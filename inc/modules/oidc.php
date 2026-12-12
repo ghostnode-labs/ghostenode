@@ -32,7 +32,7 @@ const OIDC_DOCS_NAME = '📝 GhostNode-Dokumente (CryptPad)';
 const OIDC_NEXTCLOUD_NAME = '☁️ GhostNode-Cloud (Nextcloud)';
 /** feste Kennung der Pixelfed-App (Einstellung „pixelfed_oidc_client“, Recht pixelfed.access – server/module/66-pixelfed.sh) */
 const OIDC_PIXELFED_NAME = '📸 GhostNode-Bilder (Pixelfed)';
-/** feste Kennung der Darkroom-App (zweite Pixelfed-Instanz, 18+; Einstellung „darkroom_oidc_client“, Recht darkroom.access – server/module/67-darkroom.sh) */
+/** feste Kennung der Darkroom-App (zweite Pixelfed-Instanz, 18+; Einstellung „darkroom_oidc_client“, Recht darkroom.access – server/module/68-darkroom.sh) */
 const OIDC_DARKROOM_NAME = '🔞 GhostNode-Darkroom (Pixelfed 18+)';
 const OIDC_WEBMAIL_TTL = 43200;   // = MP_WEBMAIL_TTL: so lange gilt eine Roundcube-Sitzung (Roundcube beendet sie nach „expires_in“)
 

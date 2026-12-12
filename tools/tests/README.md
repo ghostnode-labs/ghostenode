@@ -593,3 +593,21 @@ bash tools/tests/videocheck_root_test.sh < /dev/null  # Block gn-videocheck: fes
 
 Geprüft werden u. a.: Aufgabe zufällig/einmalig/an Konto gebunden, Einwilligung Pflicht (Art. 9), Einzelbilder neu kodiert und verschlüsselt,
 nur bekannte Ergebnis-Felder (nie ein Datum), Zentrale nur für die Besitzerin mit Step-up + Einmal-Link, Löschung mit der Kopie, Export, Dienst fehlt → kein Angebot.
+
+## Game Hub (gamehub.php, inc/modules/gamehub*.php, tools/gamehub-import.php, Admin → Game Hub)
+
+Nur Attrappen – nie echtes Wikidata, GamerPower, Steam oder echte Feeds: alle Abrufe laufen über `net_fetch()` und werden im Test über
+`$GLOBALS['__net_http']` ersetzt (Wegwerf-Ordner, Testkonten; startet kurz einen eingebauten PHP-Server für `gamehub.php`, `admin.php`, `search.php`).
+Die Fixtures liegen in `tools/tests/fixtures/gamehub/` (zwei gekürzte echte Feeds, die GamerPower-Antwort).
+
+```bash
+php tools/tests/gamehub_test.php                       # SQLite
+php tools/ci/my.php tools/tests/gamehub_test.php       # Test-MySQL/MariaDB (GN_TEST_MYSQL_*)
+bash tools/tests/gamehub_root_test.sh < /dev/null      # Block gn-gamehub (Befehle, Cron-Zeitplan, install/update, check) – läuft auch in server_root_test.sh
+```
+
+Geprüft werden u. a.: Import (Upsert, idempotent, nur Geändertes neu geladen, verschwundene Spiele nur markiert, Blockfehler → „partial“ ohne Löschmarkierung,
+HTTP 429 mit Wiederholung, Sperre gegen Parallel-Läufe, unsichere Werte verworfen), Suche/Filter/Seiten/SQL-Einschleusung, Geschwindigkeit mit 180 000 Zeilen (SQLite),
+News-Parser (XXE, Entity-Bombe, Skripte, falsche Links, Kürzung auf 300 Zeichen) und Titel-Zuordnung, GamerPower (Cache 1 h, alter Stand bei Ausfall, Filter),
+Cheats (Regeln, Links, Tageslimit/Minutenbremse, Moderation mit Recht und Protokoll, Melden ab 3 → zurück in die Warteschlange, Abstimmen, Panik/Wartung),
+Merkliste, die Seite über HTTP (CSRF `_csrf` + `_t`, Escaping, 4er-Raster, keine externen Bilder), die Zentrale (Rechte, Feeds, Import anfordern) und das Steam-Titelbild (nur Server-Abruf, nur mit Schalter).

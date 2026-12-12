@@ -508,6 +508,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/nexuslic.php'; $lo = nl_user_overview($uid); $out['licences'] = ['vrc_id' => $lo['vrc_id'], 'keys' => $lo['keys'], 'remind_days' => $lo['remind'], 'note' => 'Die signierten Schlüssel selbst werden nicht exportiert (sie stehen in der App).']; } catch (Throwable $e) { /* 9.9: Lizenzen 2.0 */ }
     try { require_once __DIR__ . '/avatar.php'; $out['profile_picture'] = av_export_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild */ }
     try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostNode Upload (Liste mit Links, ohne IP-Prüfsummen) */ }
+    try { require_once __DIR__ . '/gamehub.php'; $out['game_hub'] = gh_export_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub: Merkliste, Cheats, Stimmen, Meldungen */ }
     try { require_once __DIR__ . '/idcheck.php'; $out['age_id_check'] = idc_export_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: nur Ergebnis-Daten, nie das Bild */ }
     try { require_once __DIR__ . '/videocheck.php'; if ($v = vc_export_user($uid)) $out['age_id_check_video'] = $v; } catch (Throwable $e) { /* 🎥 Video-Hilfe: nur ob genutzt/gespeichert, nie Bilder oder Werte */ }
     return $out;
@@ -535,6 +536,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/spaces.php'; cs_delete_user($uid); am_delete_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume (eigene Räume übertragen/löschen), Auto-Moderation */ }
     try { require_once __DIR__ . '/avatar.php'; av_delete_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild samt Dateien */ }
     try { require_once __DIR__ . '/upload.php'; upl_delete_user($uid); } catch (Throwable $e) { /* 📤 GhostNode Upload: alle Dateien weg (410) */ }
+    try { require_once __DIR__ . '/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub: Merkliste, Stimmen, Meldungen weg; Beiträge anonym/weg */ }
     try { require_once __DIR__ . '/idcheck.php'; idc_delete_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg */ }
     try { require_once __DIR__ . '/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* ⌚ Uhren, Fluffogotchi-Stand und Sicherungen */ }
     $db = site_db();

@@ -57,7 +57,7 @@ PXF_KV_RUN=${PXF_KV_RUN:-/run/ghostnode-pixelfed-kv}
 PXF_BACKUPS=${PXF_BACKUPS:-/var/backups/ghostnode}
 PXF_BACKUP_BIN=${PXF_BACKUP_BIN:-/usr/local/sbin/ghostnode-backup}
 PXF_LOCK=${PXF_LOCK:-/run/ghostnode-pixelfed.lock}   # eigene kleine Sperre (Not-Aus-Wache, nginx-Block, FPM-Pool) – nie die globale
-# Kennung der Instanz – Standard „pixelfed“ (pixel.<domain>). Eine zweite Instanz (🔞 Darkroom, Block „gn-darkroom“, 67-darkroom.sh) nutzt
+# Kennung der Instanz – Standard „pixelfed“ (pixel.<domain>). Eine zweite Instanz (🔞 Darkroom, Block „gn-darkroom“, 68-darkroom.sh) nutzt
 # dieselben Funktionen in einer Subshell mit eigenen Werten (dr_ctx): Dienste ghostnode-<ID>-*, FPM-Pool [<ID>] + Socket, nginx-Block,
 # Backup-Hook backup.d/<ID>.sh + Fehler-Variable, Befehl in den Timern, Werkzeug der Webseite, Recht.
 PXF_ID=${PXF_ID:-pixelfed}

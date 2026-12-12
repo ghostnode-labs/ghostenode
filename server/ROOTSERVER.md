@@ -949,6 +949,30 @@ ghostnode fdroid aus      # aus der Webseite nehmen (Schlüssel + Arbeitsordner 
 |---|---|---|
 | fdroidserver (Debian/Ubuntu-Paket `fdroidserver`, gitlab.com/fdroid/fdroidserver) | aus der Distribution, mindestens 2.2 (index-v2 und Anti-Feature „NSFW“): Debian 12 2.2.1, Debian 13 2.4.2, Ubuntu 24.04 2.2.1 – ältere werden abgelehnt | AGPL-3.0-or-later – eigenständiges Programm, unverändert; das Script ruft nur `fdroid update` auf (bringt `apksigner`, `androguard`, ein JDK mit) |
 
+## Game Hub (🎮, Webseite `gamehub.php`)
+
+Die Seite hat eine eigene Spiele-Datenbank (rund 180 000 Einträge) aus **Wikidata (CC0)**, dazu News-Feeds (nur Überschriften/Links), Gratis-Spiele
+(GamerPower) und Cheats & Codes der Community. Abgerufen wird **nur vom Server** – Besucher kontaktieren nie Wikidata, GamerPower, Steam oder die Feeds.
+Der Befehl `ghostnode gamehub` richtet nur den Zeitplan ein und startet die Abrufe; die Abrufe selbst macht PHP (`tools/gamehub-import.php`) als Web-Benutzer.
+
+```bash
+ghostnode gamehub                       # status: Zahlen, letzter Import, News-Feeds, Schalter, Zeitplan
+ghostnode gamehub import                # Spieldaten bei Wikidata abgleichen (beim ersten Mal ≈ 20 Minuten, danach nur Neues/Geändertes)
+ghostnode gamehub import --limit=500    # Probelauf mit den ersten 500 Spielen (markiert nichts als entfernt)
+ghostnode gamehub import --force        # alles neu laden
+ghostnode gamehub news                  # News-Feeds und Gratis-Spiele jetzt abrufen
+ghostnode gamehub aus | an              # Zeitplan entfernen / wieder einrichten („aus“ bleibt bei „ghostnode update“ aus)
+```
+
+| Teil | Was |
+|---|---|
+| Zeitplan | `/etc/cron.d/ghostnode-gamehub`: stündlich (Minute 17) News, sonntags 03:40 Spieldaten, alle 5 Minuten „pending“ (nur wenn in Admin → Game Hub „Import starten“ gedrückt wurde; sonst ohne Netz und ohne Ausgabe, Protokoll `/var/log/ghostnode-gamehub.log`). Läuft als Web-Benutzer (`runuser`), nie als root. `ghostnode install` und `ghostnode update` richten ihn ein und fordern beim allerersten Mal einen ersten Import an. |
+| Wikidata | `https://query.wikidata.org/sparql` (POST), User-Agent `GhostNodeGameHub/1.0 (https://ghostnode-labs.dev)` (ohne E-Mail), erst die ID-Liste mit Änderungsdatum (`schema:dateModified`), dann Blöcke zu 500 (`VALUES`), 1 s Pause, Wiederholung bei 429/5xx (Retry-After). Beim zweiten Lauf werden nur neue/geänderte Spiele geladen. Verschwundene Einträge werden nur als `deleted` markiert (nie hart gelöscht; nicht bei Fehlern und nicht, wenn die Liste auffällig klein ist). |
+| Datenbank | eigenes Datenbank-Modul „gamehub“: SQLite `data/db/gamehub_*.sqlite` bzw. MySQL-Tabellen `gh_games`, `gh_terms`, `gh_game_terms`, `gh_imports`, `gh_news`, `gh_news_games`, `gh_cheats`, `gh_cheat_votes`, `gh_cheat_reports`, `gh_watch` (nur hinzufügend, legt sich beim ersten Zugriff an; im Server-Backup mit der Datenbank bzw. `data/`). |
+| Schalter | Admin → Game Hub: Steam-Titelbilder (Standard **aus**; der Server holt jedes Bild einmal bei Valve – US-Anbieter, CLOUD Act – und liefert es selbst aus), Gratis-Spiele an/aus, News-Feeds (Name, https-Adresse, Sprache). |
+| Moderation | Recht `gamehub.moderate` (Administratoren haben es): Cheats & Codes prüfen; ab 3 Meldungen geht ein freigegebener Beitrag automatisch zurück in die Warteschlange. Alles steht im Protokoll. Bei Not-Aus/Wartung sind Einreichen, Bewerten, Melden gesperrt. |
+| Tests | `tools/tests/gamehub_test.php` (SQLite und MySQL, nur Attrappen – nie echtes Wikidata), `tools/tests/gamehub_root_test.sh`. |
+
 ## Social API (🌐 optional)
 
 Ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube und X: Webseite (Nexus Pulse) und später der Discord-Bot fragen nur noch ihn, nicht mehr jede Plattform einzeln. Konzept, Rechtsprüfung je Plattform, Endpunkte und Modelle: [`docs/social-api.md`](../docs/social-api.md). Ohne den Befehl ändert sich auf dem Server nichts.

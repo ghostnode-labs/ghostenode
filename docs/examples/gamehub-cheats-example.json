@@ -1,0 +1,6 @@
+{"format":"ghostnode-cheats-v1","source":"Beispiel",
+ "cheats":[
+  {"game":{"qid":"Q110607"},"platform":"PC","kind":"tipp","title":"Beispiel-Tipp","text":"Im ersten Kapitel lohnt es sich, alle Gespräche zu führen.","version":""},
+  {"game":{"steam":213330},"platform":"PC","kind":"code","title":"Beispiel-Code","text":"Im Menü eingeben: oben oben unten unten"},
+  {"game":{"title":"Mega Man X2","year":1994},"platform":"SNES","kind":"code","title":"Level-Auswahl","text":"Im Titelbild A B A B drücken"}
+ ]}

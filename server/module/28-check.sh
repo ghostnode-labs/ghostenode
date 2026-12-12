@@ -121,6 +121,7 @@ check_all() {
     sp_check   # 🗄 Zusatzspeicher (nur wenn eingerichtet)
     ver_check   # neuere stabile Versionen / Sicherheitsupdates der fest eingetragenen Werkzeuge (Zwischenspeicher ≤ 6 h, offline kein Fehler)
     want web && fd_check   # 9.6: F-Droid-Paketquelle (nur wenn eingerichtet)
+    want web && gh_check   # 🎮 Game Hub: Zeitplan und letzter News-Abruf (nur lesen)
     if [ -d /etc/letsencrypt/live/ghostnode ]; then
         local exp; exp=$(openssl x509 -enddate -noout -in /etc/letsencrypt/live/ghostnode/fullchain.pem | cut -d= -f2)
         ok "Zertifikat gültig bis $exp"

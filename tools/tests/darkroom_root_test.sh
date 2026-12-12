@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC1111,SC2317,SC2319   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht; Mocks werden indirekt aufgerufen
 # SPDX-License-Identifier: AGPL-3.0-only
-# Tests für den Block „gn-darkroom“ (🔞 zweite Pixelfed-Instanz auf darkroom.<domain>, server/module/67-darkroom.sh) – nur Mocks: kein apt,
+# Tests für den Block „gn-darkroom“ (🔞 zweite Pixelfed-Instanz auf darkroom.<domain>, server/module/68-darkroom.sh) – nur Mocks: kein apt,
 # kein git-Netz, keine MariaDB, kein echtes Pixelfed, kein systemd. Prüft: Tor (auth_request) vor JEDEM Ort im nginx-Block (auch Medien),
 # Ausnahmen nur die Tor-Pfade, echter „nginx -t“ in einem Wegwerf-Ordner, Föderation/Registrierung/Mail aus, eigene Namen (nichts von
 # pixel.<domain> wird berührt), Tor-Schlüssel (0640, nie in argv/Ausgaben), fail closed ohne Webseite/auth_request/Werkzeug, Not-Aus → Wartung,
@@ -10,7 +10,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d); [ -n "${KEEP:-}" ] || trap 'rm -rf "$T"' EXIT; [ -n "${KEEP:-}" ] && echo "T=$T"
 . "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)
-MOD="$HERE/../../server/module/67-darkroom.sh"
+MOD="$HERE/../../server/module/68-darkroom.sh"
 eval "$(root_func conf_source_ok)"
 PASS=0; FAILN=0
 t() { [ -n "${VERBOSE:-}" ] && echo "· $2"; if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
@@ -18,8 +18,8 @@ is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1
 has() { grep -qE -- "$2" "$1"; }
 
 # ---- Einbindung ins Root-Script
-bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh (mit Modul 67-darkroom.sh)"
-grep -q '^gn_modul_ok 67-darkroom.sh && \. "\$GN_MOD_DIR/67-darkroom.sh"   # gn-darkroom$' "$RSRC"; t $(( $? == 0 )) "Modul wird geladen"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh (mit Modul 68-darkroom.sh)"
+grep -q '^gn_modul_ok 68-darkroom.sh && \. "\$GN_MOD_DIR/68-darkroom.sh"   # gn-darkroom$' "$RSRC"; t $(( $? == 0 )) "Modul wird geladen"
 grep -qE '^    darkroom\) \[ -f "\$CONF" \] \|\| die .*cmd_darkroom ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode darkroom“ (nur nach ghostnode install)"
 grep -qE 'if dr_installed; then dr_run pxf_install pflege \|\| warn' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt den Darkroom (Modus pflege, eigene Subshell)"
 grep -qE '\[ "\$CMD" = darkroom \] && continue' "$RSRC"; t $(( $? == 0 )) "Optionen von „darkroom“ werden durchgereicht"

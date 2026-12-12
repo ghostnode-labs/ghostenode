@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🔞 Darkroom-Tor – nur für nginx auf darkroom.<domain> (Server-Block von „ghostnode darkroom install“, server/module/67-darkroom.sh).
+ * 🔞 Darkroom-Tor – nur für nginx auf darkroom.<domain> (Server-Block von „ghostnode darkroom install“, server/module/68-darkroom.sh).
  * nginx ruft dieses Script direkt über den PHP-Pool der Webseite auf (fastcgi_pass, SCRIPT_FILENAME fest) und setzt GN_DARKROOM_TOR
  * auf pruefen | start | einlass | abmelden – Besucher können diesen Wert nicht setzen (nur HTTP_*-Köpfe kommen von außen).
  * Über die Webseite selbst ist tools/ gesperrt; ohne den Wert von nginx antwortet das Script mit 404. Logik: inc/modules/darkroom.php (dr_tor).

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * 🔞 Darkroom (zweite Pixelfed-Instanz, 18+) ↔ Webseite – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite; Block
- * „gn-darkroom“, server/module/67-darkroom.sh). Gleiche Befehle wie tools/pixelfed-oidc.php, aber App „darkroom“ mit Recht darkroom.access:
+ * „gn-darkroom“, server/module/68-darkroom.sh). Gleiche Befehle wie tools/pixelfed-oidc.php, aber App „darkroom“ mit Recht darkroom.access:
  *   php tools/darkroom-oidc.php ensure --url=https://darkroom.example.org [--rotate]
  *       OIDC-App „🔞 GhostNode-Darkroom“ anlegen/prüfen: Recht darkroom.access, genau eine Weiterleitung …/auth/oidc/callback. Anmelden darf
  *       nur, wer JETZT auch durch das Tor dürfte (dr_deny_reason: Verified 18+, kein Not-Aus …) – siehe oidc_user_allowed.

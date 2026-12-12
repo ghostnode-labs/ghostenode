@@ -46,6 +46,7 @@ const PAGE_DEFAULTS = [
     'creatorboard.php'     => ['Auftrags-Board', '📋', 'Auftrags-Board für Avatare, Welten und Kunst – Anfragen einstellen, Creator bieten an', 'Community', 'users'],
     'contests.php'         => ['Wettbewerbe & Game-Jams', '🏆', 'Mitmachen, einreichen und abstimmen – mit Kategorien, geheimer Abstimmung und Ergebnissen', 'Community', 'public'],
     'showcase.php'         => ['Showcase', '✨', 'Wöchentliche Highlights: Gewinner, Welten, Avatare, Tutorials und Projekte aus der Community – mit Archiv', 'Community', 'public'],
+    'gamehub.php'          => ['Game Hub', '🎮', 'Spiele-Datenbank mit Neuerscheinungen, News, Gratis-Spielen sowie Cheats und Codes für Einzelspieler – Spieldaten von Wikidata (CC0)', 'Community', 'public'],
     'tutorials.php'        => ['Tutorials', '📘', 'Schritt-für-Schritt-Anleitungen mit Bildern und Videos – geprüft von der Redaktion', 'Community', 'public'],
     'medien.php'           => ['Medien', '🖼️', 'Bilder und GIFs aus offenen Bilder-Quellen durchsuchen – Favoriten und gespeicherte Suchen für Mitglieder', 'Community', 'public'],
     'linkcheck.php'        => ['Link-Check', '🩺', 'Prüft alle Links der Hubs auf Erreichbarkeit', 'System', 'public'],
