@@ -970,7 +970,12 @@ $rm_top = [];
 foreach ($rm_counts as $k => $n) if ($n > 0 && isset($rm_votable[$k])) $rm_top[$k] = $n;
 arsort($rm_top); $rm_top = array_slice($rm_top, 0, 10, true);
 /** Text eines Punkts: 18+ nur als „🔞 ***“ */
-$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? '🔞 ***' : e($it);
+// 12.12.: angemeldet + Verified 18+ (dieselbe Prüfung wie regeln18.php: nx_nsfw_allowed – Panik, Sperre, NSFW-Schalter) sieht den Klartext,
+// alle anderen nur „🔞 ***“. Abstimmen bleibt für 18+-Punkte aus. Seite dann nie zwischenspeichern.
+$rm_v18 = false;
+if ($rm_user) { try { require_once __DIR__ . '/inc/modules/botsso.php'; $rm_v18 = botsso_verified18($rm_user); } catch (Throwable $e) { $rm_v18 = false; } }
+if ($rm_v18 && !headers_sent()) header('Cache-Control: private, no-store');
+$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? ($rm_v18 ? '🔞 ' . e($it) : '🔞 ***') : e($it);
 /** Stimmen-Knopf bzw. -Anzeige je Punkt (nicht für 18+) */
 $voteUi = function (string $k, string $s) use ($rm_adult, $rm_votable, $rm_counts, $rm_mine, $rm_locks, $rm_user, $rm_sort, $edit_mode): string {
     if (isset($rm_adult[$k])) return '';

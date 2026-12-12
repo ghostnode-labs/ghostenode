@@ -130,4 +130,22 @@ t((int)q1('SELECT COUNT(*) FROM roadmap_locks') === 0, '18+-Punkte lassen sich n
 // Alte Statusfunktion bleibt: Status ändern per roadmap_csrf nur mit Recht
 $r = req('/Roadmap.php?api=status', $jA, ['key' => $kA, 'status' => 'done', 'csrf' => 'x']);
 t($r['code'] === 403, 'Status-Schnittstelle bleibt geschützt');
+// 12.12.: angemeldet + Verified 18+ → Klartext; Gast, ohne 18+ und bei Panik → nur „🔞 ***“ (zentrale Prüfung botsso_verified18)
+$adultTxt = ['Muster am Musik-Takt ausrichten', 'Neue Schnittstellen für weitere Geräte und Inhalte', 'Protokoll nur lokal und verschlüsselt, auf Wunsch automatisch gelöscht'];
+$seesAny = fn(array $r) => (bool)array_filter($adultTxt, fn($x) => str_contains($r['body'], $x));
+t(!$seesAny(req('/Roadmap.php')) && !$seesAny(req('/Roadmap.php', $jA)), 'Gast und Konto ohne Verified 18+ sehen keinen 18+-Text (auch nicht die Spalte „🔞 NSFW-Major“)');
+require_once $root . '/inc/modules/vrchat.php'; require_once $root . '/inc/modules/nexusacct.php';
+$vB = 'usr_' . substr(md5('rv94b' . microtime()), 0, 8) . '-1111-2222-3333-444444444444';
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U['b']]);
+vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$U['b'], $vB, 'BenVR', '', time()]);
+nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$vB, 'BenVR', time(), time(), time(), time() + 86400]);
+nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vB]);
+$rb = req('/Roadmap.php', $jB);
+t(array_reduce($adultTxt, fn($c, $x) => $c && str_contains($rb['body'], $x), true) && !str_contains($rb['body'], $kAdult) && stripos($rb['head'], 'no-store') !== false, 'Verified 18+: Klartext sichtbar, weiter ohne Stimmen-Knopf, Seite nicht zwischengespeichert');
+nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vB]);
+t(!$seesAny(req('/Roadmap.php', $jB)), 'NSFW-Schalter aus → wieder maskiert');
+nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vB]);
+set_setting('discord_nsfw_off', '1');
+t(!$seesAny(req('/Roadmap.php', $jB)), 'Panik → für alle maskiert');
+set_setting('discord_nsfw_off', '');
 w94b_done();
