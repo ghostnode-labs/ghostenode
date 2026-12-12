@@ -28,7 +28,7 @@ const CR_LINK_KINDS = ['booth' => ['🛍', 'Booth'], 'gumroad' => ['🛒', 'Gumr
 const CR_LINK_HOSTS = ['booth.pm' => 'booth', 'gumroad.com' => 'gumroad', 'ko-fi.com' => 'kofi', 'patreon.com' => 'patreon', 'jinxxy.com' => 'jinxxy', 'payhip.com' => 'payhip', 'itch.io' => 'itch'];
 const CR_METRICS = ['view' => 'Seitenaufrufe', 'item' => 'Portfolio-Aufrufe', 'click' => 'Link-Klicks', 'join' => 'Wartelisten-Beitritte'];
 const CR_REPORT_REASONS = ['spam' => 'Spam / Werbung', 'scam' => 'Betrug / Abzocke', 'nsfw' => '18+-Inhalt (hier nicht erlaubt)', 'abuse' => 'Beleidigung / Belästigung', 'copy' => 'Fremde Arbeit / Urheberrecht', 'other' => 'Sonstiges'];
-const CR_REPORT_KINDS = ['request' => 'Auftrag', 'offer' => 'Angebot', 'item' => 'Portfolio-Bild', 'page' => 'Creator-Seite'];
+const CR_REPORT_KINDS = ['request' => 'Auftrag', 'offer' => 'Angebot', 'item' => 'Portfolio-Bild', 'page' => 'Creator-Seite', 'review' => 'Bewertung'];   // 9.9: „review“ (creator99.php)
 /** Einstellungen (Admin → 🎨 Creator) – Schlüssel => Standard */
 const CR_DEFAULTS = [
     'on' => '1', 'portfolio' => '1', 'wait' => '1', 'links' => '1', 'stats' => '1', 'board' => '1',
@@ -709,6 +709,7 @@ function cr_report_target(string $kind, int $ref): ?array {
         case 'offer': $st = cr_db()->prepare('SELECT * FROM creator_offers WHERE id = ?'); $st->execute([$ref]); $o = $st->fetch(PDO::FETCH_ASSOC); return $o ? [(int)$o['user_id'], mb_substr((string)$o['message'], 0, 240)] : null;
         case 'item': $it = cr_item($ref); return $it ? [$it['user_id'], $it['title'] !== '' ? $it['title'] : 'Bild #' . $ref] : null;
         case 'page': $p = cr_page($ref); return $p['created'] ? [$ref, $p['headline'] !== '' ? $p['headline'] : 'Creator-Seite'] : null;
+        case 'review': $rv = rvw_get($ref); return $rv && $rv['status'] === 'visible' ? [$rv['user_id'], str_repeat('★', $rv['stars']) . ' ' . mb_substr($rv['body'], 0, 220)] : null;   // 9.9
     }
     return null;
 }
@@ -745,6 +746,7 @@ function cr_mod_set(string $kind, int $ref, bool $remove): void {
         case 'offer': cr_db()->prepare('UPDATE creator_offers SET status = ?, updated = ? WHERE id = ?')->execute([$remove ? 'removed' : 'visible', time(), $ref]); break;
         case 'item': cr_db()->prepare('UPDATE creator_items SET hidden = ? WHERE id = ?')->execute([$remove ? 1 : 0, $ref]); break;
         case 'page': cr_db()->prepare('UPDATE creator_pages SET hidden = ? WHERE user_id = ?')->execute([$remove ? 1 : 0, $ref]); break;
+        case 'review': rvw_mod_set($ref, $remove); break;   // 9.9
         default: throw new CrError('Unbekannter Inhalt.');
     }
 }
@@ -797,11 +799,13 @@ function cr_export(int $uid): array {
     $q = function (string $sql) use ($db, $uid) { $st = $db->prepare($sql); $st->execute([$uid]); return $st->fetchAll(PDO::FETCH_ASSOC); };
     return ['page' => cr_page($uid), 'portfolio' => $q('SELECT id, category, title, descr, w, h, created, hidden FROM creator_items WHERE user_id = ?'), 'links' => $q('SELECT kind, label, url FROM creator_links WHERE user_id = ?'),
         'my_waiting_lists' => $q('SELECT creator_id, note, status, joined FROM creator_wait WHERE user_id = ?'), 'board_requests' => $q('SELECT id, category, title, budget, descr, deadline, status, created FROM creator_requests WHERE user_id = ?'),
-        'board_offers' => $q('SELECT request_id, message, status, created FROM creator_offers WHERE user_id = ?'), 'stats_days' => $q('SELECT day, metric, ref, n FROM creator_stats WHERE creator_id = ?')];
+        'board_offers' => $q('SELECT request_id, message, status, created FROM creator_offers WHERE user_id = ?'), 'stats_days' => $q('SELECT day, metric, ref, n FROM creator_stats WHERE creator_id = ?')]
+        + cr99_export($uid);
 }
 function cr_user_deleted(int $uid): void {
     if (setting('creator_schema', '0') === '0') return;
     cr_schema();
+    cr99_user_deleted($uid);
     foreach (cr_items($uid, '', true) as $it) cr_item_unlink($it);
     $db = cr_db();
     foreach (['DELETE FROM creator_pages WHERE user_id = ?', 'DELETE FROM creator_links WHERE user_id = ?', 'DELETE FROM creator_wait WHERE user_id = ? OR creator_id = ' . $uid,
@@ -809,3 +813,5 @@ function cr_user_deleted(int $uid): void {
               'DELETE FROM creator_requests WHERE user_id = ?', 'DELETE FROM creator_reports WHERE reporter = ?'] as $sql)
         try { $db->prepare($sql)->execute([$uid]); } catch (Throwable $e) { error_log('cr_user_deleted: ' . $e->getMessage()); }
 }
+
+require_once __DIR__ . '/creator99.php';   // 9.9: Verifizierung, Bewertungen

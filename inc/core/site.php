@@ -71,6 +71,7 @@ const PERMISSIONS = [
     'voice.moderate'         => ['Sprachräume moderieren: in allen Kanälen stumm schalten, verschieben, hinauswerfen', 'Community'],
     'creator.page'           => ['Creator: eigene Creator-Seite (Portfolio, Aufträge, Warteliste, Shop-Links, Statistik) und Angebote im Auftrags-Board', 'Creator'],
     'creator.moderate'       => ['Creator: Meldungen bearbeiten, Creator-Seiten, Bilder, Aufträge und Angebote ausblenden, Konten sperren, Einstellungen', 'Creator'],
+    'creator.verify'         => ['Creator: Verifizierungs-Anträge prüfen (freigeben, ablehnen) und Abzeichen entziehen – jede Entscheidung wird protokolliert', 'Creator'],
     'contests.create'        => ['Wettbewerbe & Game-Jams: eigene anlegen, bearbeiten und deren Einreichungen/Stimmen moderieren', 'Community'],
     'contests.manage'        => ['Wettbewerbe & Game-Jams: alle verwalten, disqualifizieren, Stimmen ungültig machen, Meldungen & Einstellungen', 'Community'],
     'showcase.edit'          => ['Showcase: wöchentliche Highlights auswählen, ordnen und bearbeiten', 'Community'],

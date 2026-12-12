@@ -76,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$me) { header('Location: admin.php?next=' . urlencode('creator.php'), true, 303); exit; }
     $uid = (int)$me['id'];
     $tab = preg_replace('/[^a-z]/', '', (string)($_POST['tab'] ?? 'page')) ?: 'page';
-    $back = !empty($_POST['slug']) && preg_match(ME_SLUG_RE, (string)$_POST['slug']) && in_array($act, ['wait_join', 'wait_leave', 'report'], true)
+    $back = !empty($_POST['slug']) && preg_match(ME_SLUG_RE, (string)$_POST['slug']) && in_array($act, ['wait_join', 'wait_leave', 'report', 'review_save', 'review_del'], true)
         ? cr_url((string)$_POST['slug']) : 'creator.php?studio=1&tab=' . $tab;
     try {
         if (!cr_csrf_ok((string)($_POST['cr_t'] ?? ''))) throw new CrError('Formular abgelaufen – bitte die Seite neu laden und noch einmal versuchen.');
@@ -117,6 +117,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pr = cr_public((string)($_POST['slug'] ?? ''), $me);
                 if ($pr) cr_wait_leave($pr['uid'], $uid);
                 cr_back($back . '#wait', 'Du hast die Warteliste verlassen.');
+            }
+            case 'verify_request': cv_request($me, (string)($_POST['note'] ?? '')); cr_back($back, 'Antrag gesendet – die Moderation prüft ihn.');
+            case 'verify_cancel': cv_cancel($me); cr_back($back, 'Antrag zurückgezogen.');
+            case 'review_save': {
+                $pr = cr_public((string)($_POST['slug'] ?? ''), $me);
+                if (!$pr || !$pr['live']) throw new CrError('Creator nicht gefunden.');
+                rvw_save($me, 'creator', (string)$pr['uid'], (int)($_POST['stars'] ?? 0), (string)($_POST['body'] ?? ''));
+                cr_back($back . '#reviews', 'Danke für deine Bewertung!');
+            }
+            case 'review_del': {
+                $pr = cr_public((string)($_POST['slug'] ?? ''), $me);
+                if ($pr) rvw_delete_own($me, 'creator', (string)$pr['uid']);
+                cr_back($back . '#reviews', 'Bewertung zurückgenommen.');
             }
             case 'report':
                 cr_report($me, (string)($_POST['kind'] ?? ''), (int)($_POST['ref'] ?? 0), (string)($_POST['reason'] ?? ''), (string)($_POST['detail'] ?? ''));
@@ -191,7 +204,11 @@ body.cr{padding:0;display:block}
 .cr-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 .cr-av{flex:0 0 auto;width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-gold));color:#04060a}
 .cr-chip{display:inline-flex;align-items:center;min-height:24px;padding:2px 10px;margin:4px 6px 0 0;font-size:.8rem;border:1px solid var(--border-color);border-radius:999px;color:var(--text-main)}
-.cr-chip.ok{border-color:var(--accent-green);color:var(--accent-green)}.cr-chip.off{color:var(--text-muted)}.cr-chip.badge{border-color:var(--accent-purple);color:var(--accent-purple)}
+.cr-chip.ok{border-color:var(--accent-green);color:var(--accent-green)}.cr-chip.off{color:var(--text-muted)}.cr-chip.badge{border-color:var(--accent-purple);color:var(--accent-purple)}.cr-chip.cr-ok{border-color:var(--accent-green);color:var(--accent-green)}
+.cr-stars{color:var(--accent-gold);letter-spacing:2px}.cr-revs li{margin:10px 0}
+.cr-stars-in{border:0;margin:0 0 8px;padding:0;display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:2px}.cr-stars-in legend{float:left;width:100%;font-size:.85rem;color:var(--text-muted);margin-bottom:4px}
+.cr-stars-in input{position:absolute;opacity:0;width:1px;height:1px}.cr-stars-in label{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;font-size:1.6rem;color:var(--text-muted);cursor:pointer}
+.cr-stars-in input:checked~label,.cr-stars-in label:hover,.cr-stars-in label:hover~label{color:var(--accent-gold)}.cr-stars-in input:focus-visible+label{outline:2px solid var(--accent-cyan);outline-offset:2px}
 .cr-text{white-space:pre-wrap;line-height:1.55;margin:0;overflow-wrap:anywhere}
 .muted{color:var(--text-muted);font-size:.85rem}
 .cr-ok{border-color:var(--accent-green)}.cr-bad{border-color:var(--accent-red);color:var(--text-main)}
@@ -252,7 +269,7 @@ if ($mode === 'dir'):
     if (!cr_on()) echo '<section class="cr-card sz-xl"><p class="muted">Der Creator-Bereich ist gerade ausgeschaltet.</p></section>';
     elseif (!$dir) echo '<section class="cr-card sz-xl"><p class="muted">Noch keine öffentlichen Creator-Seiten.</p></section>';
     foreach ($dir as $d) $cards[] = [1, '<a class="cr-dir" href="' . e(cr_url($d['slug'])) . '">' . ($d['cover'] ? '<img src="creator.php?img=' . $d['cover'] . '&amp;s=t" alt="" loading="lazy">' : '<span class="ph" aria-hidden="true">🎨</span>')
-        . '<b data-no-i18n>' . e($d['name']) . '</b>' . ($d['headline'] !== '' ? '<span class="muted user-content">' . e($d['headline']) . '</span>' : '')
+        . '<b data-no-i18n>' . e($d['name']) . '</b>' . cv_badge_html((int)$d['user_id']) . ($d['headline'] !== '' ? '<span class="muted user-content">' . e($d['headline']) . '</span>' : '')
         . '<span>' . ($d['comm_status'] === 'open' ? $chip('Aufträge offen', 'ok') : $chip('Aufträge geschlossen', 'off')) . ((int)$d['wait_open'] && cr_on('wait') ? $chip('Warteliste') : '') . '</span></a>'];
     if ($cards) echo $fill($cards);
     if ($me && cr_on('wait') && ($mw = cr_my_waits((int)$me['id']))) {
@@ -278,7 +295,7 @@ elseif ($mode === 'page'):
         echo '<div class="cr-grid nx-masonry">';
         if (!$pr['live']) echo '<section class="cr-card sz-xl cr-bad" role="status">' . ($p['hidden'] ? '⚠ Diese Seite wurde von der Moderation ausgeblendet und ist nicht öffentlich.' : 'ℹ Vorschau – diese Seite ist noch nicht öffentlich.') . ($pr['own'] ? ' <a href="creator.php?studio=1">Im Creator-Studio bearbeiten</a>' : '') . '</section>';
         $head = '<div class="cr-head"><div class="cr-av" aria-hidden="true" data-no-i18n>' . e(mb_strtoupper(mb_substr($pr['name'], 0, 1))) . '</div><div style="min-width:0;flex:1">'
-            . '<h1 data-no-i18n>' . e($pr['name']) . '</h1>' . $chip('🎨 Creator', 'badge')
+            . '<h1 data-no-i18n>' . e($pr['name']) . '</h1>' . $chip('🎨 Creator', 'badge') . ($pr['live'] ? cv_badge_html($pr['uid']) : '')
             . ($p['headline'] !== '' ? '<p class="user-content" style="margin:8px 0 0">' . e($p['headline']) . '</p>' : '')
             . '<div>' . ($open ? $chip('Aufträge offen', 'ok') : $chip('Aufträge geschlossen', 'off')) . ($p['comm_price'] !== '' ? $chip('💶 <span class="user-content">' . e($p['comm_price']) . '</span>') : '')
             . ($p['slots_total'] > 0 ? $chip($p['slots_free'] . ' von ' . $p['slots_total'] . ' Plätzen frei', $p['slots_free'] > 0 ? 'ok' : 'off') : '') . '</div></div>'
@@ -324,6 +341,35 @@ elseif ($mode === 'page'):
             }
             $cards[] = [4, $h];
         }
+        // 9.9 Bewertungen & Erfahrungsberichte
+        if ($pr['live']) {
+            [$avg, $cnt] = rvw_summary('creator', (string)$pr['uid']);
+            $h = '<h2 id="reviews">⭐ Bewertungen' . ($cnt ? ' (' . $cnt . ')' : '') . '</h2>'
+                . ($cnt ? '<p style="margin:0 0 10px">' . rvw_stars_html($avg) . ' <b>' . e(number_format($avg, 1, ',', '')) . '</b> <span class="muted">von 5 · ' . $cnt . ' Bericht' . ($cnt === 1 ? '' : 'e') . '</span></p>' : '<p class="muted">Noch keine Bewertungen.</p>');
+            $revs = rvw_list('creator', (string)$pr['uid'], 30);
+            if ($revs) {
+                $h .= '<ul class="cr-list cr-revs">';
+                foreach ($revs as $rv) $h .= '<li>' . rvw_stars_html((float)$rv['stars']) . ' <b data-no-i18n>' . e($rv['name']) . '</b> <small class="muted">' . e(date('d.m.Y', $rv['created'])) . '</small>'
+                    . ($rv['body'] !== '' ? '<p class="cr-text user-content" style="margin:4px 0 0">' . e($rv['body']) . '</p>' : '')
+                    . ($me && (int)$me['id'] !== $rv['user_id'] ? $reportForm('review', $rv['id'], $pr['slug']) : '') . '</li>';
+                $h .= '</ul>';
+            }
+            if (!$me) $h .= '<p class="muted">Zum Bewerten bitte <a href="admin.php?next=' . e(urlencode(cr_url($pr['slug']) . '#reviews')) . '">anmelden</a>.</p>';
+            elseif ($pr['own']) $h .= '<p class="muted">Die eigene Seite kannst du nicht bewerten.</p>';
+            elseif (cr_banned((int)$me['id'])) $h .= '<p class="muted">Dein Konto ist für den Creator-Bereich gesperrt.</p>';
+            else {
+                $mine = rvw_mine((int)$me['id'], 'creator', (string)$pr['uid']);
+                if ($mine && $mine['status'] === 'removed') $h .= '<p class="cr-bad">Dein Bericht wurde von der Moderation entfernt.</p>';
+                else {
+                    $h .= $form('review_save', ['slug' => $pr['slug'], 'tab' => 'page']) . '<fieldset class="cr-stars-in"><legend>' . ($mine ? 'Deine Bewertung ändern' : 'Deine Bewertung') . '</legend>';
+                    for ($i = 5; $i >= 1; $i--) $h .= '<input type="radio" name="stars" id="rs' . $i . '" value="' . $i . '" required' . ($mine && $mine['stars'] === $i ? ' checked' : '') . '><label for="rs' . $i . '" title="' . $i . ' Sterne"><span class="sr-only">' . $i . ' von 5 Sternen</span><span aria-hidden="true">★</span></label>';
+                    $h .= '</fieldset><label class="cr-f"><span>Erfahrungsbericht (optional, mindestens ' . RVW_TEXT_MIN . ' Zeichen)</span><textarea name="body" rows="3" maxlength="' . RVW_TEXT_MAX . '">' . e($mine['body'] ?? '') . '</textarea></label>'
+                        . '<button class="btn btn-gold">' . ($mine ? 'Speichern' : 'Bewertung abgeben') . '</button></form>';
+                    if ($mine) $h .= $form('review_del', ['slug' => $pr['slug'], 'tab' => 'page'], ' class="cr-inline"') . '<button class="btn btn-sm">Meine Bewertung zurücknehmen</button></form>';
+                }
+            }
+            $cards[] = [4, $h];
+        }
         if ($me && !$pr['own']) $cards[] = [4, '<p class="muted" style="margin:0">Etwas stimmt nicht? Alle Inhalte hier müssen jugendfrei sein.</p>' . $reportForm('page', $pr['uid'], $pr['slug'])];
         echo $fill($cards) . '</div>';
         if ($shown): ?>
@@ -336,25 +382,7 @@ elseif ($mode === 'page'):
       <?php if ($me && !$pr['own']) { echo '<div id="crLbR">' . $reportForm('item', 0, $pr['slug']) . '</div>'; } ?></div>
   </div>
 </dialog>
-<script>
-(function () {
-  var lb = document.getElementById('crLb'); if (!lb || typeof lb.showModal !== 'function') return;
-  var th = Array.prototype.slice.call(document.querySelectorAll('.cr-th')), cur = 0, last = null, seen = {};
-  function show(i) {
-    cur = (i + th.length) % th.length; var a = th[cur];
-    document.getElementById('crLbI').src = a.href; document.getElementById('crLbI').alt = a.dataset.title || 'Portfolio-Bild';
-    document.getElementById('crLbT').textContent = a.dataset.title || '';
-    document.getElementById('crLbC').textContent = a.dataset.cat || '';
-    document.getElementById('crLbD').textContent = a.dataset.descr || '';
-    var r = document.querySelector('#crLbR input[name=ref]'); if (r) r.value = a.dataset.id;
-    if (!seen[a.dataset.id]) { seen[a.dataset.id] = 1; try { var f = new FormData(); f.append('action', 'hit'); f.append('item', a.dataset.id); fetch('creator.php', { method: 'POST', body: f, keepalive: true, credentials: 'same-origin' }); } catch (e) {} }
-  }
-  th.forEach(function (a, i) { a.addEventListener('click', function (ev) { if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; ev.preventDefault(); last = a; show(i); lb.showModal(); }); });
-  lb.addEventListener('click', function (ev) { var b = ev.target.closest('[data-lb]'); if (b) { var k = b.dataset.lb; if (k === 'close') lb.close(); else show(cur + (k === 'next' ? 1 : -1)); } else if (ev.target === lb) lb.close(); });
-  lb.addEventListener('keydown', function (ev) { if (ev.target.closest('textarea, select, input')) return; if (ev.key === 'ArrowRight') show(cur + 1); if (ev.key === 'ArrowLeft') show(cur - 1); });
-  lb.addEventListener('close', function () { if (last) last.focus(); });
-})();
-</script>
+<script src="assets/js/creator.js" defer></script>
 <?php endif;
     }
 
@@ -397,6 +425,18 @@ else:
                 . '<p class="cr-hint">Bezahlt wird nie über GhostNode – nur direkt bei dir. GhostNode nimmt keine Provision.</p><button class="btn btn-gold">Speichern</button></form>';
             // Ein Formular über zwei Karten geht nicht – beide Teile in einer XL-Karte, innen zweispaltig
             $cards[] = [4, '<div class="cr-two" style="gap:24px"><div>' . $h . '</div><div>' . $c . '</div></div>'];
+            // 9.9 Verifizierung
+            $v = cv_row($uid);
+            $vh = '<h2>✔ Verifizierung</h2><p class="muted">Ein Abzeichen auf deiner Seite zeigt, dass die Moderation geprüft hat, dass du zu deinen Shops und Arbeiten gehörst. Es lässt sich jederzeit entziehen.</p>';
+            if ($v && $v['status'] === 'verified') $vh .= '<p>' . $chip('✔ Verifizierter Creator', 'ok') . ' <small class="muted">seit ' . e(date('d.m.Y', $v['decided_at'])) . '</small></p>';
+            elseif ($v && $v['status'] === 'requested') $vh .= '<p>⏳ Dein Antrag vom ' . e(date('d.m.Y', $v['requested'])) . ' wartet auf die Prüfung.</p>' . $form('verify_cancel', ['tab' => 'page']) . '<button class="btn btn-sm">Antrag zurückziehen</button></form>';
+            elseif ($v && $v['status'] === 'revoked') $vh .= '<p class="cr-bad">⛔ Die Verifizierung wurde entzogen' . ($v['reason'] !== '' ? ': <span class="user-content">' . e($v['reason']) . '</span>' : '') . '. Bei Fragen wende dich an die Moderation.</p>';
+            else {
+                if ($v && $v['status'] === 'rejected') $vh .= '<p class="cr-bad">✖ Letzter Antrag abgelehnt' . ($v['reason'] !== '' ? ': <span class="user-content">' . e($v['reason']) . '</span>' : '') . '.</p>';
+                if (!$p['created']) $vh .= '<p class="muted">Speichere zuerst deine Creator-Seite.</p>';
+                else $vh .= $form('verify_request', ['tab' => 'page']) . '<label class="cr-f"><span>Woran erkennt dich die Moderation? (mindestens ' . CV_NOTE_MIN . ' Zeichen, z. B. Links zu deinen Shops oder Profilen)</span><textarea name="note" rows="3" maxlength="' . CV_NOTE_MAX . '" required></textarea></label><button class="btn btn-gold">Verifizierung beantragen</button></form>';
+            }
+            $cards[] = [4, $vh];
         } elseif ($tab === 'portfolio') {
             $items = cr_items($uid, '', true);
             $cats = cr_cats($p);
@@ -492,5 +532,5 @@ else:
     }
 endif; ?>
 </main>
-<script>document.addEventListener('submit', function (e) { var m = e.target.getAttribute('data-confirm'); if (m && !confirm(m)) e.preventDefault(); });</script>
+<script src="assets/js/creator.js" defer></script>
 </body></html>

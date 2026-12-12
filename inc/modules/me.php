@@ -494,6 +494,7 @@ function me_export(array $u): array {
         if ($acc) $out['vrchat'] = ['vrc_id' => $acc['vrc_id'] ?? '', 'display_name' => $acc['display_name'] ?? '', 'note' => 'Sitzungs-Cookies werden verschlüsselt gespeichert und nicht exportiert.'];
     } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; if ($c = cr_export($uid)) $out['creator'] = $c; } catch (Throwable $e) { /* 9.3: Creator-Seite, Portfolio, Wartelisten, Board */ }
+    try { require_once APP_ROOT . '/inc/modules/pageblocks.php'; $out += pb_export($uid); } catch (Throwable $e) { /* 9.9: Seiten-Baukasten */ }
     try { require_once __DIR__ . '/roadmapvote.php'; $out['roadmap_votes'] = array_keys(rv_mine($uid)); } catch (Throwable $e) { /* 9.4: Roadmap-Abstimmung */ }
     try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_export($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center */ }
     try { require_once __DIR__ . '/spaces.php'; $out['community_spaces'] = cs_export_user($uid); $out['automod'] = am_export_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume, Auto-Moderation */ }
@@ -514,6 +515,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower, Schlüssel nach der Zustellung weg
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
+    try { require_once APP_ROOT . '/inc/modules/pageblocks.php'; pb_user_deleted($uid); } catch (Throwable $e) { /* 9.9: Seiten-Baukasten */ }
     try { require_once __DIR__ . '/collab.php'; cb_delete_user($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
     try { require_once __DIR__ . '/avatarbasen.php'; ab_delete_user($uid); } catch (Throwable $e) { /* 🧩 Avatar-Basen & Favoriten */ }
     try { require_once __DIR__ . '/newsletter.php'; news_delete_user($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }

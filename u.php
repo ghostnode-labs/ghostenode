@@ -48,6 +48,9 @@ body.up{padding:0;display:block}
 .up-links a{display:flex;align-items:center;min-height:28px;margin:4px 0;word-break:break-all}
 .up-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:#8696ab;vertical-align:middle}.up-dot.on{background:var(--accent-green,#4ade80)}
 .muted{color:var(--text-muted);font-size:.85rem}
+.pb-fig{margin:0}.pb-fig img{max-width:100%;height:auto;border-radius:6px;display:block}.pb-fig figcaption{margin-top:6px}
+.pb-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.pb-gal a{display:block;min-height:44px}.pb-gal img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:6px;display:block}
+.pb-events{list-style:none;margin:0;padding:0}.pb-events li{margin:6px 0;overflow-wrap:anywhere}.pb-events time{color:var(--accent-gold);font-weight:700}
 </style><?php echo roles_badges_css(); ?></head><body class="up">
 <main class="wrapper up-wrap" id="main">
 <div class="up-grid nx-masonry">
@@ -99,6 +102,13 @@ if ($pr['custom']) {
     for ($i = count($keys) - 1; $i >= 0 && array_sum($rest) % 4; $i--) if ($rest[$keys[$i]] === 1) $rest[$keys[$i]] = 2;
     $widths = ['head' => 4] + me_layout_fill($rest);
 }
+// 9.9: Seiten-Baukasten (inc/modules/pageblocks.php): eigene Blöcke der Person nach den Standardkarten, jeder Block mit seiner Größe im 4er-Raster
+try {
+    require_once __DIR__ . '/inc/modules/pageblocks.php';
+    $pbw = [];
+    if ($puid > 0) foreach (pb_cards($puid) as $i => $c) { $html['pb' . $i] = $c['html']; $pbw['pb' . $i] = $W[$c['sz']]; }
+    if ($pbw) $widths += me_layout_fill($pbw);
+} catch (Throwable $e) { error_log('u.php pageblocks: ' . $e->getMessage()); }
 foreach ($widths as $id => $w) echo '<section class="up-card sz-' . ['', 's', 'm', 'l', 'xl'][$w] . '" data-w="' . e($id) . '">' . $html[$id] . '</section>';
 ?>
 <?php endif; ?>

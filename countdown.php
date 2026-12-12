@@ -266,16 +266,16 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
         <div class="panel-title">// Countdown bearbeiten</div>
         <form method="POST">
             <input type="hidden" name="event_id" id="ed_id">
-            <div style="margin-bottom: 10px;"><label class="field">Bezeichnung</label><input type="text" name="title" id="ed_title" maxlength="80" required></div>
+            <div style="margin-bottom: 10px;"><label class="field" for="ed_title">Bezeichnung</label><input type="text" name="title" id="ed_title" maxlength="80" required></div>
             <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-bottom: 10px;">
-                <div><label class="field">Datum &amp; Uhrzeit</label><input type="datetime-local" name="date" id="ed_date" required></div>
-                <div><label class="field">Icon</label><input type="text" name="icon" id="ed_icon" maxlength="4"></div>
+                <div><label class="field" for="ed_date">Datum &amp; Uhrzeit</label><input type="datetime-local" name="date" id="ed_date" required></div>
+                <div><label class="field" for="ed_icon">Icon</label><input type="text" name="icon" id="ed_icon" maxlength="4"></div>
             </div>
             <div class="icon-pick" data-target="ed_icon">
                 <?php foreach ($icons as $ic): ?><button type="button"><?php echo $ic; ?></button><?php endforeach; ?>
             </div>
-            <div style="margin-bottom: 10px;"><label class="field">Notiz</label><input type="text" name="note" id="ed_note" maxlength="300" data-format="inline"></div>
-            <div style="margin-bottom: 10px;"><label class="field">Link</label><input type="url" name="link" id="ed_link"></div>
+            <div style="margin-bottom: 10px;"><label class="field" for="ed_note">Notiz</label><input type="text" name="note" id="ed_note" maxlength="300" data-format="inline"></div>
+            <div style="margin-bottom: 10px;"><label class="field" for="ed_link">Link</label><input type="url" name="link" id="ed_link"></div>
             <div class="form-row"><label><input type="checkbox" name="repeat" value="yearly" id="ed_repeat"> Jährlich wiederholen</label></div>
             <button type="submit" name="edit_event" class="btn btn-gold" style="width: 100%;">Speichern</button>
         </form>
