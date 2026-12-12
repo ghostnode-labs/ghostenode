@@ -187,6 +187,9 @@ function mk_base_url(): string {
 /** Öffentlicher, signierter Katalog für die App */
 function mk_index(): array {
     $out = [];
+    // 9.9: Bewertungen (Durchschnitt + Anzahl) – nur lesen, die App verlinkt zum Bewerten auf die Webseite; ohne Stimmen bleibt der Eintrag unverändert
+    $rat = [];
+    if (function_exists('mkt_ratings_all')) { try { $rat = mkt_ratings_all()['plugin'] ?? []; } catch (Throwable $e) { $rat = []; } }
     foreach (mk_load() as $p) {
         $v = mk_latest($p);
         if (!$v) continue;
@@ -195,7 +198,8 @@ function mk_index(): array {
             'size' => $v['size'], 'sha256' => $v['sha256'], 'updated' => $v['uploaded'], 'downloads' => (int)($p['downloads'] ?? 0), 'changelog' => $v['changelog'] ?? '',
             'url' => mk_base_url() . '/market.php?dl=' . rawurlencode($p['id']) . '&v=' . rawurlencode($v['version'])]
             // 9.4 Plugins 2.0: Zusatzfelder nur bei Format 2 – Einträge für Format 1 bleiben genau wie bisher
-            + (($v['format'] ?? 1) === 2 ? ['format' => 2, 'settings' => (int)($v['settings'] ?? 0), 'panel' => !empty($v['panel'])] : []);
+            + (($v['format'] ?? 1) === 2 ? ['format' => 2, 'settings' => (int)($v['settings'] ?? 0), 'panel' => !empty($v['panel'])] : [])
+            + (!empty($rat[$p['id']][1]) ? ['rating' => (float)$rat[$p['id']][0], 'votes' => (int)$rat[$p['id']][1]] : []);
     }
     usort($out, fn($a, $b) => strcasecmp($a['name'], $b['name']));
     $index = json_encode(['format' => 1, 'generated' => time(), 'apps' => array_keys(MK_APPS), 'plugins' => $out], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
