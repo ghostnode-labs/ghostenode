@@ -106,8 +106,9 @@ t($okn === 18 && str_contains($lastErr, 'Höchstens 20'), "[$engine] höchstens 
 // Löschen ohne offene/bestätigte Meldungen: endgültig, Meldungs-Ergebnisse bleiben (Zuverlässigkeit)
 $act($A, 'tpl_del', ['id' => $tid]);
 $st = nc_db()->prepare('SELECT COUNT(*) FROM adult_templates WHERE id = ?'); $st->execute([$tid]);
-$st2 = nc_db()->prepare("SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ? AND outcome = 'rejected'"); $st2->execute([$tid]);
-t((int)$st->fetchColumn() === 0 && (int)$st2->fetchColumn() === 3, "[$engine] Löschen: Vorlage weg, Meldungs-Ergebnisse bleiben");
+$st2 = nc_db()->prepare("SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ?"); $st2->execute([$tid]);
+$st3 = nc_db()->query("SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = 0 AND outcome = 'rejected'");
+t((int)$st->fetchColumn() === 0 && (int)$st2->fetchColumn() === 0 && (int)$st3->fetchColumn() === 3, "[$engine] Löschen: Vorlage weg, Meldungs-Ergebnisse bleiben (ohne Bezug zur Vorlage, tpl_id 0)");
 // ---------- weiches Löschen, Hash, Protokoll ----------
 $H = $who('h'); $I = $who('i');
 $z = (int)$act($H, 'tpl_save', ['kind' => 'scene', 'title' => 'Zett', 'body' => $sc(300)])['item']['id'];
@@ -124,10 +125,12 @@ t($act($H, 'tpl_save', ['kind' => 'scene', 'title' => 'Anders', 'body' => $sc(36
 $act($M, 'tpl_queue', ['id' => $z, 'ok' => 1]);
 $st = nc_db()->prepare('SELECT COUNT(*) FROM adult_templates WHERE id = ?'); $st->execute([$z]);
 t((int)$st->fetchColumn() === 0 && ad99_open_reports($z) === 0, "[$engine] Mod-Freigabe einer weich gelöschten Vorlage löscht sie endgültig");
-$st = nc_db()->prepare("SELECT outcome FROM adult_tpl_reports WHERE tpl_id = ?"); $st->execute([$z]);
+$st = nc_db()->prepare("SELECT outcome FROM adult_tpl_reports WHERE vrc_id = ? AND tpl_id = 0"); $st->execute([$I['vrc_id']]);
 t($st->fetchColumn() === 'rejected', "[$engine] … Meldungs-Ergebnis bleibt für die Zuverlässigkeit");
 t(str_contains($re['msg'], 'früher gesperrt'), "[$engine] Hinweis beim erneuten Hochladen nennt die frühere Sperre");
-$aud = function (string $like): int { $st = site_db()->prepare('SELECT COUNT(*) FROM audit_log WHERE action LIKE ?'); $st->execute([$like]); return (int)$st->fetchColumn(); };
+$aud = function (string $like): int { $st = site_db()->prepare('SELECT COUNT(*) FROM event_log WHERE action LIKE ? AND nsfw = 1'); $st->execute([$like]); return (int)$st->fetchColumn(); };
+$old = site_db()->prepare("SELECT COUNT(*) FROM audit_log WHERE action LIKE ? OR detail LIKE ?"); $old->execute(['%Vorlagen%', '%usr_%' . $tag . '%']);
+t((int)$old->fetchColumn() === 0, "[$engine] altes Protokoll ohne 18+-Einzelheiten (nur „🔞 ***“)");
 t($aud('18+-Vorlagen: Mod-Entscheidung%') >= 3 && $aud('18+-Vorlagen: Hinweis auf Minderjährige%') >= 1 && $aud('18+-Vorlagen: Gesperrter Inhalt%') >= 1, "[$engine] Mod-Entscheidungen, Minderjährigen-Hinweise und gesperrte Uploads protokolliert");
 
 // ---------- erneut zurückhalten nach Mod-Freigabe: ab 2 neuen Meldungen ----------
@@ -173,8 +176,8 @@ t(ad_tpl_row($u)['status'] === 'deleted' && !array_filter($act($P, 'tpl_list', [
 // nach 90 Tagen endgültig löschen, Hash und Ergebnis bleiben
 nc_db()->prepare('UPDATE adult_templates SET updated = ? WHERE id = ?')->execute([time() - 91 * 86400, $u]);
 t(ad99_cleanup() >= 1 && throws(fn() => ad_tpl_row($u)), "[$engine] weich gelöscht: nach 90 Tagen endgültig weg");
-$st = nc_db()->prepare("SELECT outcome FROM adult_tpl_reports WHERE tpl_id = ?"); $st->execute([$u]);
-t($st->fetchColumn() === 'upheld' && $act($P, 'tpl_save', ['kind' => 'scene', 'title' => 'Uh 2', 'body' => $sc(520)])['item']['status'] === 'pending', "[$engine] … Ergebnis und Sperre bleiben");
+$st = nc_db()->prepare("SELECT COUNT(*) FROM adult_tpl_reports WHERE vrc_id = ? AND outcome = 'upheld' AND tpl_id = 0"); $st->execute([$Q['vrc_id']]);
+t((int)$st->fetchColumn() === 1 && $act($P, 'tpl_save', ['kind' => 'scene', 'title' => 'Uh 2', 'body' => $sc(520)])['item']['status'] === 'pending', "[$engine] … Ergebnis und Sperre bleiben");
 // 18+-Export/-Löschung: eigene Meldungen dabei, Meldungen über eigene Vorlagen bleiben ohne Personenbezug, Sperre bleibt
 $exp = a94_collect(0, $Q['vrc_id']);
 t(count($exp['data']['adult_tpl_reports'] ?? []) >= 2, "[$engine] 18+-Export enthält die eigenen Meldungen");
@@ -187,8 +190,33 @@ t((int)$st->fetchColumn() === 0, "[$engine] 18+-Löschung entfernt die eigenen M
 a94_delete(0, $P['vrc_id']);
 $st = nc_db()->prepare('SELECT COUNT(*) FROM adult_templates WHERE author = ?'); $st->execute([$P['vrc_id']]);
 $st2 = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ?'); $st2->execute([$k]);
-t((int)$st->fetchColumn() === 0 && (int)$st2->fetchColumn() === 1, "[$engine] Meldungen über gelöschte Vorlagen bleiben (nur Melder-Bezug, kein Bezug zur Person)");
-t($act($who('p3'), 'tpl_save', ['kind' => 'scene', 'title' => 'Ka wieder', 'body' => $sc(540)])['item']['status'] === 'pending', "[$engine] gemeldeter Inhalt bleibt nach „alle 18+-Daten löschen“ gesperrt");
+$st3 = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = 0 AND vrc_id = ?'); $st3->execute([$who('b2')['vrc_id']]);
+t((int)$st->fetchColumn() === 0 && (int)$st2->fetchColumn() === 0 && (int)$st3->fetchColumn() === 1, "[$engine] Meldungen über gelöschte Vorlagen bleiben (tpl_id 0, kein Bezug zur Person)");
+t($act($who('p3'), 'tpl_save', ['kind' => 'scene', 'title' => 'Weh wieder', 'body' => $sc(500)])['item']['status'] === 'pending', "[$engine] von Mods ausgeblendeter Inhalt bleibt nach „alle 18+-Daten löschen“ gesperrt");
+t($act($who('p4'), 'tpl_save', ['kind' => 'scene', 'title' => 'Kaa wieder', 'body' => $sc(540)])['item']['status'] === 'ok', "[$engine] nur gemeldeter (unbestätigter) Inhalt wird nicht fest gesperrt");
+
+// ---------- Kopie + bestellte Meldung + Löschen blockiert nicht das Original (Probe 3) ----------
+$V = $who('vic'); $X = $who('atk'); $Y = $who('acc'); $Z = $who('third');
+$victim = ['steps' => [['pattern' => 'welle', 'strength' => 52, 'speed' => 1, 'seconds' => 30], ['pause' => true, 'seconds' => 10]], 'rounds' => 5, 'ramp' => 0];
+$copy   = ['steps' => [['pause' => true, 'seconds' => 12], ['pattern' => 'welle', 'strength' => 48, 'speed' => 2, 'seconds' => 33]], 'rounds' => 1, 'ramp' => 20];
+$vt = $act($V, 'tpl_save', ['kind' => 'scene', 'title' => 'Opfer', 'body' => $victim])['item'];
+$ct = $act($X, 'tpl_save', ['kind' => 'scene', 'title' => 'Kopie', 'body' => $copy])['item'];
+$act($Y, 'tpl_report', ['id' => $ct['id'], 'reason' => 'spam']);
+$act($X, 'tpl_del', ['id' => $ct['id']]);
+$st = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_blocked WHERE chash = ?'); $st->execute([ad_tpl_row($vt['id'])['chash']]);
+t((int)$st->fetchColumn() === 0, "[$engine] weiches Löschen mit nur offener Meldung sperrt nicht fest");
+t($act($V, 'tpl_save', ['id' => $vt['id'], 'kind' => 'scene', 'title' => 'Opfer neu', 'descr' => 'x', 'body' => $victim])['item']['status'] === 'ok', "[$engine] Original der Autorin bleibt ok (auch beim Bearbeiten)");
+t($act($Z, 'tpl_save', ['kind' => 'scene', 'title' => 'Dritte', 'body' => $victim])['item']['status'] === 'pending', "[$engine] neuer Upload gleichen Inhalts: vorläufig in Prüfung");
+// Mod blendet etwas aus und gibt es später frei → Sperre aufgehoben (protokolliert)
+$ht = (int)$act($V, 'tpl_save', ['kind' => 'scene', 'title' => 'Hin und her', 'body' => $sc(580)])['item']['id'];
+$act($Y, 'tpl_report', ['id' => $ht, 'reason' => 'harm']);
+$act($M, 'tpl_queue', ['id' => $ht, 'ok' => 0]);
+t($act($who('h2'), 'tpl_save', ['kind' => 'scene', 'title' => 'Kopie 2', 'body' => $sc(580)])['item']['status'] === 'pending', "[$engine] ausgeblendet → fest gesperrt");
+$act($M, 'tpl_queue', ['id' => $ht, 'ok' => 1]);
+$st = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_blocked WHERE chash = ?'); $st->execute([ad_tpl_row($ht)['chash']]);
+t((int)$st->fetchColumn() === 0 && $aud('18+-Vorlagen: Sperre aufgehoben%') >= 1, "[$engine] Mod-Freigabe hebt die Sperre auf (protokolliert)");
+// Aufräumen läuft auch im Aufgabenplaner
+t(str_contains(file_get_contents($root . '/inc/core/tasks.php'), 'ad99_cleanup()'), "[$engine] Aufräumen im Aufgabenplaner (cron.php → cleanup)");
 $cols = array_map('strtolower', array_keys(nc_db()->query('SELECT * FROM adult_tpl_blocked LIMIT 1')->fetch(PDO::FETCH_ASSOC) ?: []));
 sort($cols);
 t($cols === ['chash', 'created', 'id', 'reason'], "[$engine] Sperrliste ohne Personenbezug");

@@ -15,9 +15,15 @@ declare(strict_types=1);
  *   • Löscht die teilende Person eine Vorlage mit offenen oder bestätigten Meldungen oder eine von Mods ausgeblendete, wird sie nur
  *     weich gelöscht (status 'deleted', unsichtbar, bleibt 'deleted' auch nach einer Mod-Entscheidung) – die Meldungen bleiben für
  *     die Mods. Nach 90 Tagen wird sie endgültig gelöscht; Meldungs-Ergebnisse (Zuverlässigkeit) und Sperr-Hash bleiben.
- *   • Sperrliste adult_tpl_blocked (nur Hash + Grund + Zeit, kein Personenbezug): befüllt beim Ausblenden durch Mods, beim weichen
- *     Löschen und beim Löschen aller 18+-Daten (gemeldete/ausgeblendete Vorlagen). Gleicher Inhalt landet beim erneuten Hochladen
- *     sofort in der Prüfung. GRENZE: Der Hash ist eine Hürde, keine sichere Erkennung – er nimmt den Ablauf normalisiert (Muster,
+ *   • Sperrliste adult_tpl_blocked (nur Hash + Grund + Zeit, kein Personenbezug): NUR von Mods bestätigte Inhalte (Ausblenden,
+ *     Mod-Löschung, Meldung mit Ergebnis „bestätigt“) – auch nach dem endgültigen Löschen bzw. „alle 18+-Daten löschen“.
+ *     Gleicher Inhalt landet beim Hochladen sofort in der Prüfung. Solange eine Vorlage nur offene (unbestätigte) Meldungen hat,
+ *     gilt die Sperre vorläufig und nur für NEUE Uploads (nicht für das Bearbeiten bestehender Vorlagen) – so kann eine grobe Kopie
+ *     mit einer bestellten Meldung keine fremde, ältere Vorlage blockieren. Gibt ein Mod eine Vorlage frei, wird die Sperre ihres
+ *     Hashes aufgehoben (protokolliert).
+ *   • Protokoll: über log_record_nsfw (altes Protokoll nur „🔞 ***“; Einzelheiten mit VRChat-IDs im Ereignis-Log, das nach der Frist
+ *     audit_keep_days – Voreinstellung 365 Tage, mindestens 30 – gelöscht wird; Mod-Entscheidungen zusätzlich maskiert im Audit-Log).
+ *   • Endgültig gelöschte Vorlagen: Meldungen bleiben mit tpl_id = 0 (nur Ergebnis für die Zuverlässigkeit). GRENZE: Der Hash ist eine Hürde, keine sichere Erkennung – er nimmt den Ablauf normalisiert (Muster,
  *     Stärke auf 10 % gerundet, Dauer auf 15 s, Pausen; Reihenfolge, Runden, Steigerung, Tempo, Titel und Beschreibung zählen nicht;
  *     Fantasien: Wörter von Ort, Stimmung und Rollen, klein, sortiert). Wer den Inhalt wirklich umbaut, kommt durch – dafür bleiben
  *     Wortfilter, Meldungen und Mods.
@@ -75,7 +81,19 @@ function ad99_block(string $hash, string $reason): void {
 }
 function ad99_block_row(array $r, string $reason): void { ad99_schema(); ad99_block((string)($r['chash'] ?? '') ?: ad99_hash((string)$r['kind'], (string)$r['body']), $reason); }
 
-function ad99_audit(string $what, string $detail, string $level = 'info'): void { if (function_exists('audit')) audit('18+-Vorlagen: ' . $what, $detail, $level); }
+/** 18+-Protokoll: altes audit_log nur „🔞 ***“, Einzelheiten im Ereignis-Log (Frist audit_keep_days) bzw. maskiert im Audit-Log ($admin) */
+function ad99_audit(string $what, string $target, string $detail, string $level = 'info', bool $admin = false): void {
+    try {
+        require_once APP_ROOT . '/inc/core/logs.php';
+        log_record_nsfw('18+-Vorlagen: ' . $what, ['target' => $target, 'detail' => $detail, 'level' => $level], $admin);
+    } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+}
+/** Mod-Freigabe: Sperre dieses Inhalts aufheben */
+function ad99_unblock(string $hash, string $by): void {
+    if ($hash === '') return;
+    $st = nc_db()->prepare('DELETE FROM adult_tpl_blocked WHERE chash = ?'); $st->execute([$hash]);
+    if ($st->rowCount()) ad99_audit('Sperre aufgehoben (Mod-Freigabe)', substr($hash, 0, 12), 'von ' . $by, 'warn', true);
+}
 function ad99_license(array $r): string { $l = (string)($r['license'] ?? 'adapt'); return isset(AD99_LIC[$l]) ? $l : 'adapt'; }
 function ad99_is_mod18(array $who): bool { return !empty($who['_mod']) && !empty($who['_nsfw']); }
 
@@ -115,8 +133,9 @@ function ad99_hash_blocked(string $hash, int $except = 0): bool {
     ad99_schema();
     $st = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_blocked WHERE chash = ?'); $st->execute([$hash]);
     if ((int)$st->fetchColumn() > 0) return true;
-    $st = nc_db()->prepare("SELECT COUNT(*) FROM adult_templates t WHERE t.chash = ? AND t.id <> ? AND t.status = 'pending' AND EXISTS (SELECT 1 FROM adult_tpl_reports r WHERE r.tpl_id = t.id AND r.resolved = 0)");
-    $st->execute([$hash, $except]);
+    if ($except > 0) return false;   // vorläufige Sperre (nur offene Meldungen) gilt nur für neue Uploads
+    $st = nc_db()->prepare("SELECT COUNT(*) FROM adult_templates t WHERE t.chash = ? AND t.status IN ('pending', 'deleted') AND EXISTS (SELECT 1 FROM adult_tpl_reports r WHERE r.tpl_id = t.id AND r.resolved = 0)");
+    $st->execute([$hash]);
     return (int)$st->fetchColumn() > 0;
 }
 function ad99_set_hash(int $id, string $hash): void { ad99_schema(); nc_db()->prepare('UPDATE adult_templates SET chash = ? WHERE id = ?')->execute([$hash, $id]); }
@@ -168,7 +187,7 @@ function ad99_report(array $who, int $id, string $reason, string $note): array {
         $db->prepare("UPDATE adult_templates SET status = 'pending' WHERE id = ? AND status = 'ok'")->execute([$id]);
         $held = true;
     }
-    if ($reason === 'minor') ad99_audit('Hinweis auf Minderjährige', 'Vorlage #' . $id . ' · gemeldet von ' . $who['vrc_id'] . ' · ' . ($held ? 'zurückgehalten' : 'an Mods (' . ($reliable ? 'Tageslimit erreicht' : 'Melder unzuverlässig') . ')'), 'security');
+    if ($reason === 'minor') ad99_audit('Hinweis auf Minderjährige', 'Vorlage #' . $id, 'gemeldet von ' . $who['vrc_id'] . ' · ' . ($held ? 'zurückgehalten' : 'an Mods (' . ($reliable ? 'Tageslimit erreicht' : 'Melder unzuverlässig') . ')'), 'warn');
     return ['msg' => $held ? '⚑ Gemeldet – die Vorlage ist bis zur Prüfung ausgeblendet.' : '⚑ Gemeldet – das Mod-Team schaut es sich an.', 'held' => $held];
 }
 
@@ -200,6 +219,13 @@ function ad99_open_reports(int $id): int {
 function ad99_forget(int $id): void {
     ad99_schema();
     nc_db()->prepare('UPDATE adult_tpl_reports SET resolved = 1 WHERE tpl_id = ? AND resolved = 0')->execute([$id]);
+    nc_db()->prepare('UPDATE adult_tpl_reports SET tpl_id = 0 WHERE tpl_id = ?')->execute([$id]);   // kein Bezug mehr zur (gelöschten) Vorlage
+}
+/** von Mods bestätigt? (ausgeblendet oder bestätigte Meldung) – nur dann fest sperren */
+function ad99_confirmed(array $r): bool {
+    if ($r['status'] === 'hidden') return true;
+    $st = nc_db()->prepare("SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ? AND outcome = 'upheld'"); $st->execute([$r['id']]);
+    return (int)$st->fetchColumn() > 0;
 }
 /** muss die teilende Person weich löschen? (offene/bestätigte Meldungen oder von Mods ausgeblendet) */
 function ad99_soft_needed(array $r): bool {
@@ -215,7 +241,7 @@ function ad99_cleanup(): int {
     $st = $db->prepare("SELECT * FROM adult_templates WHERE status = 'deleted' AND updated < ?"); $st->execute([time() - AD99_SOFT_DAYS * 86400]);
     $n = 0;
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        ad99_block_row($r, 'deleted');
+        if (ad99_confirmed($r)) ad99_block_row($r, 'upheld');
         ad99_forget((int)$r['id']);
         $db->prepare('DELETE FROM adult_tpl_votes WHERE tpl_id = ?')->execute([$r['id']]);
         $db->prepare('DELETE FROM adult_templates WHERE id = ?')->execute([$r['id']]);
@@ -227,7 +253,7 @@ function ad99_cleanup(): int {
 function ad99_before_account_delete(string $vid): void {
     ad99_schema();
     $st = nc_db()->prepare('SELECT * FROM adult_templates WHERE author = ?'); $st->execute([strtolower($vid)]);
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { if (ad99_soft_needed($r) || $r['status'] === 'deleted') ad99_block_row($r, 'account'); ad99_forget((int)$r['id']); }
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { if (ad99_confirmed($r)) ad99_block_row($r, 'upheld'); ad99_forget((int)$r['id']); }
 }
 
 function ad99_action(array $who, string $a, array $in): ?array {

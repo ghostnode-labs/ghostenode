@@ -205,7 +205,7 @@ function ad_tpl_save(array $who, array $in): array {
     $db = nc_db(); $id = (int)($in['id'] ?? 0);
     $hash = ad99_hash($kind, $body);   // 9.9: gleicher Inhalt einer gesperrten/gemeldeten Vorlage → sofort in die Prüfung
     $blocked = ad99_hash_blocked($hash, $id);
-    if ($blocked) { $held = true; ad99_audit('Gesperrter Inhalt erneut hochgeladen', 'von ' . $who['vrc_id'] . ($id ? ' · Vorlage #' . $id : ''), 'warn'); }
+    if ($blocked) { $held = true; ad99_audit('Gesperrter Inhalt erneut hochgeladen', $id ? 'Vorlage #' . $id : 'neu', 'von ' . $who['vrc_id'], 'warn'); }
     if ($id) {
         $r = ad_tpl_row($id);
         if ($r['author'] !== $who['vrc_id'] || $r['status'] === 'deleted') throw new NcError('Nur die eigene Vorlage lässt sich ändern.');
@@ -258,11 +258,10 @@ function ad_tpl_del(array $who, int $id): array {
     if (!$own) { if (empty($who['_mod'])) throw new NcError('Nur die eigene Vorlage lässt sich löschen.'); nc_need_nsfw($who); }   // 9.9: Mods nur mit eigener 18+-Freigabe
     if ($own && $r['status'] === 'deleted') throw new NcError('Vorlage nicht gefunden.');
     if ($own && empty($who['_mod']) && ad99_soft_needed($r)) {   // 9.9: gemeldet/ausgeblendet → nur weich löschen, die Mods prüfen weiter
-        nc_db()->prepare("UPDATE adult_templates SET status = 'deleted', updated = ? WHERE id = ?")->execute([time(), $id]);
-        ad99_block_row($r, 'deleted');
+        nc_db()->prepare("UPDATE adult_templates SET status = 'deleted', updated = ? WHERE id = ?")->execute([time(), $id]);   // fest gesperrt wird nur, was Mods bestätigt haben
         return ['msg' => 'Vorlage gelöscht.'];
     }
-    if (!$own) { ad99_audit('Mod-Löschung', 'Vorlage #' . $id . ' von ' . $who['vrc_id'], 'warn'); ad99_block_row($r, 'mod'); ad99_resolve($id, true); }
+    if (!$own) { ad99_audit('Mod-Löschung', 'Vorlage #' . $id, 'von ' . $who['vrc_id'], 'warn', true); ad99_block_row($r, 'mod'); ad99_resolve($id, true); }
     ad99_forget($id);   // 9.9
     nc_db()->prepare('DELETE FROM adult_tpl_votes WHERE tpl_id = ?')->execute([$id]);
     nc_db()->prepare('DELETE FROM adult_templates WHERE id = ?')->execute([$id]);
@@ -277,16 +276,17 @@ function ad_tpl_queue(array $who, ?int $id = null, bool $ok = false): array {
             ad99_resolve($id, !$ok);
             if (!$ok) ad99_block_row($r, 'hidden');
             if ($ok) {   // abgelehnt → so wollte es die Person: jetzt endgültig löschen, Meldungs-Ergebnis bleibt
-                nc_db()->prepare("DELETE FROM adult_tpl_blocked WHERE chash = ? AND reason = 'deleted'")->execute([(string)$r['chash']]);   // nur das weiche Löschen sperrte – Meldungen abgelehnt
+                ad99_unblock((string)$r['chash'], $who['vrc_id']);
+                ad99_forget($id);
                 nc_db()->prepare('DELETE FROM adult_tpl_votes WHERE tpl_id = ?')->execute([$id]);
                 nc_db()->prepare('DELETE FROM adult_templates WHERE id = ?')->execute([$id]);
             }
         } else {
-            if (!$ok) ad99_block_row($r, 'hidden');
+            if (!$ok) ad99_block_row($r, 'hidden'); else ad99_unblock((string)$r['chash'], $who['vrc_id']);
             nc_db()->prepare('UPDATE adult_templates SET status = ? WHERE id = ?')->execute([$ok ? 'ok' : 'hidden', $id]);
             ad99_resolve($id, !$ok);   // Entscheidung schließt und bewertet die Meldungen
         }
-        ad99_audit('Mod-Entscheidung', 'Vorlage #' . $id . ' · ' . ($ok ? 'freigegeben' : 'ausgeblendet') . ' · ' . $n . ' Meldung(en) · von ' . $who['vrc_id'], 'warn');
+        ad99_audit('Mod-Entscheidung', 'Vorlage #' . $id, ($ok ? 'freigegeben' : 'ausgeblendet') . ' · ' . $n . ' Meldung(en) · von ' . $who['vrc_id'], 'warn', true);
     }
     $st = nc_db()->prepare("SELECT * FROM adult_templates WHERE status = 'pending' ORDER BY id LIMIT 100"); $st->execute();
     return ['items' => array_map(fn($r) => ad_tpl_pub($r, $who, true), $st->fetchAll(PDO::FETCH_ASSOC))];
