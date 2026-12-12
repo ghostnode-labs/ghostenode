@@ -12,8 +12,8 @@
 PXF_VERSION=v0.15.2
 PXF_COMMIT=b19607f1315b45aead25bc827c5e691a62317894
 PXF_REPO=https://github.com/pixelfed/pixelfed
-PXF_COMPOSER_VERSION=2.11.3
-PXF_COMPOSER_SHA256=04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec
+PXF_COMPOSER_VERSION=2.11.4
+PXF_COMPOSER_SHA256=564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
 PXF_PHP=8.4                                # Pixelfed v0.15.2: PHP ^8.4|^8.5 (composer.json)
 
 # >>> gn-pixelfed (📸 Pixelfed auf pixel.<domain> – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/pixelfed_root_test.sh)

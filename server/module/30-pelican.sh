@@ -2,17 +2,17 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Module gn-pelican + gn-pelcmd (zwei Blöcke, ein Bereich: Gameserver-Panel Pelican): geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
-# Gameserver-Panel (Pelican, optional – „ghostnode pelican install“): feste Versionen + SHA-256 (Stand 2026-11-29).
+# Gameserver-Panel (Pelican, optional – „ghostnode pelican install“): feste Versionen + SHA-256 (Stand 2026-12-12, Pelican 1.0.0 final; Prüfsummen aus checksum.txt/checksums.txt und selbst nachgerechnet).
 # Auf 1.0.0 final (oder neuer) umstellen: Tags aus „git ls-remote --tags https://github.com/pelican-dev/panel“ bzw. „…/wings“,
 # Prüfsummen aus checksum.txt (Panel) und checksums.txt (Wings) der jeweiligen GitHub-Veröffentlichung hier eintragen, Release-Hinweise
 # lesen, dann „ghostnode update“ (macht vorher ein Backup, aktualisiert Panel + Wings und migriert die Datenbank).
-PEL_PANEL_VERSION=v1.0.0-rc.4
-PEL_PANEL_SHA256=7017c8ee2a91ed687994e2b94ce51b29487bfcae70d92861d7afcc0e0caf65af
-PEL_WINGS_VERSION=v1.0.0-rc.3
-PEL_WINGS_SHA256_AMD64=36d62d41d6112e9cc855e0f75fd6cd07c3e541363c5ddb74df48c297a1af8bf4
-PEL_WINGS_SHA256_ARM64=7ef63feaa5c869fa14fbc5cadcd3ad63cadfeda3e54a4c4a68450687e8babf8f
-PEL_COMPOSER_VERSION=2.11.3                # getcomposer.org/download/<v>/composer.phar(.sha256sum)
-PEL_COMPOSER_SHA256=04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec
+PEL_PANEL_VERSION=v1.0.0
+PEL_PANEL_SHA256=0c902f9757d8f5f876d57d26d0c4be821f3f0b074dc7cb5000028c79f6fd1d0d
+PEL_WINGS_VERSION=v1.0.0
+PEL_WINGS_SHA256_AMD64=384c869e94ce691474efe4443bfcdd393d7fa648dc4c3fef7ed8121188a60767
+PEL_WINGS_SHA256_ARM64=e4c589bc0c085b13af9d8b33f4d1d1e8186f154e0ac5d86755f346034c407d23
+PEL_COMPOSER_VERSION=2.11.4                # getcomposer.org/download/<v>/composer.phar(.sha256sum)
+PEL_COMPOSER_SHA256=564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
 PEL_PLUGINS_COMMIT=3a2a0bb42b4fdc1aede6a99659ba3eedab04018f   # github.com/pelican-dev/plugins (Generic OIDC Providers 1.2.0)
 PEL_PHP=8.4                                # Panel braucht PHP 8.4/8.5; ältere PHP der Webseite bleibt, 8.4 kommt daneben
 PEL_DOCKER_MAJOR=29                        # Docker CE aus download.docker.com, nur Updates innerhalb dieser Hauptversion
