@@ -498,6 +498,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_export($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center */ }
     try { require_once __DIR__ . '/spaces.php'; $out['community_spaces'] = cs_export_user($uid); $out['automod'] = am_export_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume, Auto-Moderation */ }
     try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/rooms.php'; $out['chatrooms'] = rm_export_vrc($vid); } } catch (Throwable $e) { /* 9.5: Chaträume */ }
+    try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/chatwait.php'; $out['nexus_chat_waiting'] = cw_export($vid); } } catch (Throwable $e) { /* 9.9: Warte-Einträge + Blockliste (Inhalte liegen nur auf den Geräten) */ }
     try { require_once __DIR__ . '/avatar.php'; $out['profile_picture'] = av_export_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild */ }
     try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostNode Upload (Liste mit Links, ohne IP-Prüfsummen) */ }
     try { require_once __DIR__ . '/idcheck.php'; $out['age_id_check'] = idc_export_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: nur Ergebnis-Daten, nie das Bild */ }
@@ -512,6 +513,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     $uid = (int)$u['id'];
     audit('Konto gelöscht', 'auf eigenen Wunsch', 'warn', $u);
     me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower, Schlüssel nach der Zustellung weg
+    try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/chatwait.php'; cw_delete_vrc($vid); } } catch (Throwable $e) { /* 9.9: Warte-Einträge + eigene Blockliste */ }
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
     try { require_once __DIR__ . '/collab.php'; cb_delete_user($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }

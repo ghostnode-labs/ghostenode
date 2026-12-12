@@ -21,10 +21,11 @@ $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
 $engine = db_is_mysql() ? 'MySQL' : 'SQLite';
 $db = nx_db(); $vdb = vrc_db();
-$TB = ['chat_devices', 'chat_opks', 'chat_sig_opks', 'chat_kyber_keys', 'chat_inbox', 'chat_blobs', 'chat_wait', 'chat_blocks', 'nexus_accounts', 'nexus_devices'];
+$TB = ['chat_devices', 'chat_opks', 'chat_sig_opks', 'chat_kyber_keys', 'chat_inbox', 'chat_blobs', 'chat_wait', 'chat_blocks', 'chat_wait_rate', 'nexus_accounts', 'nexus_devices'];
 if (db_is_mysql()) { foreach ($TB as $tb) $db->exec('DELETE FROM ' . $tb); $vdb->exec('DELETE FROM accounts'); }
-t((int)$db->query('PRAGMA user_version')->fetchColumn() >= 25, 'Migration: Schema-Version ≥ 25 (' . $engine . ')');
-t(in_array('chat_wait', db_tables($db), true) && in_array('chat_blocks', db_tables($db), true), 'Migration: Tabellen chat_wait + chat_blocks');
+t((int)$db->query('PRAGMA user_version')->fetchColumn() >= 26, 'Migration: Schema-Version ≥ 26 (' . $engine . ')');
+t(in_array('chat_wait', db_tables($db), true) && in_array('chat_blocks', db_tables($db), true) && in_array('chat_wait_rate', db_tables($db), true), 'Migration: Tabellen chat_wait + chat_blocks + chat_wait_rate');
+t(in_array('gn_uid', db_columns($db, 'chat_devices'), true), 'Migration: chat_devices.gn_uid');
 t(!in_array('body', db_columns($db, 'chat_wait'), true) && !in_array('text', db_columns($db, 'chat_wait'), true), 'chat_wait hat keine Inhalts-Spalte');
 
 // ---------- Testkonten ----------
@@ -133,25 +134,51 @@ try {
     call('wait_cancel', ['token' => $tok['m'], 'to' => $V['b']]);
     $r = call('wait_put', ['token' => $tok['m'], 'device' => $devM, 'to' => $V['b']]);
     t(!empty($r['ok']) && $state('m', $V['b']) === 'wait' && call('wait_inbox', ['token' => $tok['b']])['items'] === [], 'blockiert: neuer Eintrag still als abgelehnt, Empfänger sieht nichts');
+    $cnt = fn(string $f, string $to) => (int)(function () use ($db, $f, $to) { $s = $db->prepare('SELECT COUNT(*) FROM chat_wait WHERE from_uid = ? AND to_uid = ? AND state = ?'); $s->execute([$f, $to, 'no']); $v = $s->fetchColumn(); $s->closeCursor(); return $v; })();
+    t($cnt($V['m'], $V['b']) === 1, 'Grabstein bleibt nach Zurückziehen (zurückziehen + neu anfragen umgeht das Ablehnen nicht)');
+    // M2: Ablehnen hält auch ohne Blockieren
+    call('block', ['token' => $tok['b'], 'uid' => $V['m'], 'on' => false]);
+    call('wait_cancel', ['token' => $tok['m'], 'to' => $V['b']]);
+    $r = call('wait_put', ['token' => $tok['m'], 'device' => $devM, 'to' => $V['b']]);
+    t(!empty($r['ok']) && call('wait_inbox', ['token' => $tok['b']])['items'] === [] && $cnt($V['m'], $V['b']) === 1, 'abgelehnt + zurückgezogen + neu: keine neue Anfrage, gleiche Antwort');
+    call('block', ['token' => $tok['b'], 'uid' => $V['m'], 'on' => true]);
+    // M5: Melden nur mit Bezug, höchstens 10 je Tag
+    t(strpos((string)(call('wait_answer', ['token' => $tok['b'], 'from' => $V['c'], 'answer' => 'report'])['error'] ?? ''), 'nur bei einer Anfrage') !== false, 'melden ohne Anfrage dieser Person abgelehnt');
+    $db->prepare('DELETE FROM chat_wait_rate WHERE k = ?')->execute(['cwr|' . $V['b']]);
+    $rerr = '';
+    for ($i = 0; $i < CW_REPORT_DAY + 1; $i++) { $r = call('wait_answer', ['token' => $tok['b'], 'from' => $V['m'], 'answer' => 'report']); if (isset($r['error'])) $rerr = $r['error']; }
+    t(strpos($rerr, 'Meldungen pro Tag') !== false, 'Melden: Tageslimit');
     // Blockieren gilt auch für normale Nachrichten
     $devB = call('publish', ['token' => $tok['b']] + pub(keys()))['device'] ?? '';
     $r = call('send', ['token' => $tok['m'], 'device' => $devM, 'msgs' => [['to' => $V['b'], 'dev' => $devB, 'body' => '{"x":1}']]]);
     $f = call('fetch', ['token' => $tok['b'], 'device' => $devB]);
     t(($r['ok'] ?? 0) === 1 && $f['msgs'] === [], 'send von Blockierten: still verworfen');
+    $fake = ['token' => $tok['m'], 'device' => $devM, 'msgs' => [['to' => $V['b'], 'dev' => 'ffffffffffffffff', 'body' => '{"x":9}']]];
+    $r1 = call('send', $fake);
+    call('block', ['token' => $tok['b'], 'uid' => $V['m'], 'on' => false]);
+    $r2 = call('send', $fake);
+    $r3 = call('send', ['token' => $tok['m'], 'device' => $devM, 'msgs' => [['to' => $V['b'], 'dev' => $devB, 'body' => '{"x":3}']]]);
+    call('fetch', ['token' => $tok['b'], 'device' => $devB]); call('ack', ['token' => $tok['b'], 'device' => $devB, 'ids' => array_column(call('fetch', ['token' => $tok['b'], 'device' => $devB])['msgs'], 'id')]);
+    call('block', ['token' => $tok['b'], 'uid' => $V['m'], 'on' => true]);
+    t($r1 === $r2 && ($r1['ok'] ?? -1) === 0 && $r3 === $r, 'erfundene Geräte-ID: Antwort gleich, ob blockiert oder nicht; echtes Gerät: blockiert = nicht blockiert');
     $r = call('send', ['token' => $tok['a'], 'device' => $devA, 'msgs' => [['to' => $V['b'], 'dev' => $devB, 'body' => '{"x":2}']]]);
     t(count(call('fetch', ['token' => $tok['b'], 'device' => $devB])['msgs']) === 1, 'nicht Blockierte: zugestellt');
     $bl = call('block', ['token' => $tok['b'], 'uid' => $V['m'], 'on' => false]);
     t($bl['items'] === [] && !cw_blocked($V['b'], $V['m']), 'Blockierung aufheben');
 
     // 6) Limits: je Absender CW_SENDER_DAY neue je Tag, je Empfänger CW_TO_OPEN offene Anfragen
-    $db->exec('DELETE FROM chat_wait');
+    $db->exec('DELETE FROM chat_wait'); $db->exec('DELETE FROM chat_wait_rate');
     $err = '';
     for ($i = 0; $i <= CW_SENDER_DAY; $i++) { $r = call('wait_put', ['token' => $tok['a'], 'device' => $devA, 'to' => 'usr_' . sprintf('%08x', $i) . '-9999-2222-3333-' . substr($tag . '000000000000', 0, 12)]); if (isset($r['error'])) $err = $r['error']; }
     t(strpos($err, 'pro Tag') !== false && (int)$db->query('SELECT COUNT(*) FROM chat_wait')->fetchColumn() === CW_SENDER_DAY, 'Limit je Absender und Tag');
+    $db->exec('DELETE FROM chat_wait');   // z. B. alles zurückgezogen/abgelaufen – der Tageszähler bleibt
+    t(strpos((string)(call('wait_put', ['token' => $tok['a'], 'device' => $devA, 'to' => $V['c']])['error'] ?? ''), 'pro Tag') !== false, 'Tageslimit unabhängig vom Löschen der Einträge');
+    $db->exec('DELETE FROM chat_wait_rate');
     $db->exec('DELETE FROM chat_wait');
     $ins = $db->prepare("INSERT INTO chat_wait (from_uid, to_uid, state, acc_gn, created, expires, decided) VALUES (?, ?, 'wait', 0, ?, ?, 0)");
     for ($i = 0; $i < CW_TO_OPEN; $i++) $ins->execute(['usr_' . sprintf('%08x', $i) . '-8888-2222-3333-444444444444', $V['c'], time() - 2 * 86400, time() + 86400]);
-    t(strpos((string)(call('wait_put', ['token' => $tok['a'], 'device' => $devA, 'to' => $V['c']])['error'] ?? ''), 'keine weiteren') !== false, 'Limit je Empfänger (offene Anfragen)');
+    $r = call('wait_put', ['token' => $tok['a'], 'device' => $devA, 'to' => $V['c']]);
+    t(!empty($r['ok']) && !isset($r['error']) && $state('a', $V['c']) === 'wait' && count(call('wait_inbox', ['token' => $tok['c']])['items']) === CW_TO_OPEN, 'Limit je Empfänger: still wie „wartet“ (kein Orakel), Empfänger bekommt nichts Neues');
     // 7) Ablauf: abgelaufene Einträge verschwinden (Absender sieht „gone“)
     $db->exec('DELETE FROM chat_wait');
     $ins->execute([$V['a'], $V['c'], time() - 31 * 86400, time() - 86400]);
@@ -163,6 +190,37 @@ try {
     t(strlen(call('blob_get', ['token' => $tok['b'], 'id' => $id], true)) === 200, 'Empfänger lädt Chiffretext');
     t(!empty(call('blob_del', ['token' => $tok['a'], 'id' => $id])['ok']) && !is_file(DATA_DIR . '/chatblobs/' . $id . '.bin'), 'blob_del: Absender löscht sofort');
     t(strpos((string)(call('blob_get', ['token' => $tok['b'], 'id' => $id])['error'] ?? ''), 'nicht gefunden') !== false, 'danach nicht mehr abrufbar');
+    // 9) M4: Warte-Zustellung nur an Geräte des annehmenden GhostNode-Kontos
+    $db->exec('DELETE FROM chat_wait'); $db->exec('DELETE FROM chat_wait_rate');
+    $q1 = fn(string $sql, array $p) => (function () use ($db, $sql, $p) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; })();
+    t((int)$q1('SELECT gn_uid FROM chat_devices WHERE device_id = ?', [$devB]) === $G['b'], 'Chat-Gerät merkt das GhostNode-Konto des Tokens');
+    $oldTok = bin2hex(random_bytes(32));
+    $db->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, last_seen, gn_uid) VALUES (?, ?, ?, ?, ?, 0)')->execute([hash('sha256', $oldTok), $V['b'], 'Alt', time(), time()]);
+    $devB0 = call('publish', ['token' => $oldTok] + pub(keys()))['device'] ?? '';
+    t((int)$q1('SELECT gn_uid FROM chat_devices WHERE device_id = ?', [$devB0]) === 0, 'Gerät über altes Token: gn_uid 0');
+    t(count(call('devices', ['token' => $tok['a'], 'uid' => $V['b']])['devices']) === 2, 'normaler Chat: alle Geräte');
+    t(call('devices', ['token' => $tok['a'], 'uid' => $V['b'], 'wait' => 1])['devices'] === [] && call('bundles', ['token' => $tok['a'], 'uid' => $V['b'], 'wait' => 1])['bundles'] === [], 'wait=1 ohne Annahme: keine Geräte, keine Einmal-Schlüssel');
+    $db->prepare("INSERT INTO chat_wait (from_uid, to_uid, state, acc_gn, created, expires, decided) VALUES (?, ?, 'ok', ?, ?, ?, ?)")->execute([$V['a'], $V['b'], $G['b'], time(), time() + 86400, time()]);
+    $wd = call('devices', ['token' => $tok['a'], 'uid' => $V['b'], 'wait' => 1])['devices'];
+    $wb = call('bundles', ['token' => $tok['a'], 'uid' => $V['b'], 'wait' => 1])['bundles'];
+    t(array_column($wd, 'device') === [$devB] && array_column($wb, 'device') === [$devB], 'wait=1: nur das Gerät des annehmenden Kontos');
+    $db->exec('DELETE FROM chat_devices WHERE device_id = ' . $db->quote($devB));
+    t($state('a', $V['b']) === 'wait', 'nur altes Gerät übrig → nicht „bereit“');
+    $devB = call('publish', ['token' => $tok['b']] + pub(keys()))['device'] ?? '';
+    t($state('a', $V['b']) === 'ready', 'Gerät des annehmenden Kontos → bereit');
+    vrc_nexus_revoke_gn($G['b'], $V['b']);
+    t((int)$q1('SELECT COUNT(*) FROM chat_devices WHERE device_id = ?', [$devB]) === 0 && (int)$q1('SELECT COUNT(*) FROM chat_devices WHERE device_id = ?', [$devB0]) === 1, 'Widerruf der GhostNode-Verbindung entfernt dessen Chat-Geräte (alte bleiben)');
+    // 10) N1: Chiffretext nach 30 Tagen nie mehr ausgeliefert; Aufräumen per Aufgabe
+    $id = call('blob_put', ['token' => $tok['a'], 'data' => base64_encode(random_bytes(100)), 'allow' => [$V['c']]])['id'] ?? '';
+    $db->prepare('UPDATE chat_blobs SET created = ? WHERE id = ?')->execute([time() - 31 * 86400, $id]);
+    t(strpos((string)(call('blob_get', ['token' => $tok['c'], 'id' => $id])['error'] ?? ''), 'nicht gefunden') !== false, 'blob_get: älter als 30 Tage → nicht mehr ausgeliefert');
+    $db->prepare("INSERT INTO chat_wait (from_uid, to_uid, state, acc_gn, created, expires, decided) VALUES (?, ?, 'wait', 0, ?, ?, 0)")->execute([$V['m'], $V['c'], time() - 40 * 86400, time() - 10]);
+    t(cw_cron() >= 2 && !is_file(DATA_DIR . '/chatblobs/' . $id . '.bin') && (int)$q1('SELECT COUNT(*) FROM chat_wait WHERE expires < ?', [time()]) === 0, 'Aufgabe räumt abgelaufene Einträge und Chiffretexte auf');
+    // 11) N5: Export + Löschen
+    $ex = cw_export($V['a']);
+    t(isset($ex['waiting_sent'], $ex['waiting_received'], $ex['blocked']) && count($ex['waiting_sent']) >= 1 && strpos(json_encode($ex), 'body') === false, 'Export: Warte-Einträge (ohne Inhalt) + Blockliste');
+    cw_delete_vrc($V['b']);
+    t((int)$q1('SELECT COUNT(*) FROM chat_wait WHERE from_uid = ? OR to_uid = ?', [$V['b'], $V['b']]) === 0 && (int)$q1('SELECT COUNT(*) FROM chat_blocks WHERE owner = ?', [$V['b']]) === 0, 'Konto-Löschung: Warte-Einträge + eigene Blockliste weg');
 } finally {
     proc_terminate($proc); proc_close($proc);
     if ($fails) echo "--- Server-Log ---\n" . @file_get_contents($tmp . '/srv.log') . "\n";

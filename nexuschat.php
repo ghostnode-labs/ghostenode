@@ -109,10 +109,17 @@ function ch_sig_bundle(PDO $db, array $d): array {
     return ['reg' => (int)$d['reg_id'], 'ik' => $d['sig_ik'], 'bind' => $d['sig_bind'], 'spk' => json_decode((string)$d['sig_spk'], true), 'kyber' => $ky,
         'opk' => $opk ? ['id' => (int)$opk['opk_id'], 'pub' => $opk['pub']] : null];
 }
-function ch_devices(string $uid): array {
-    $st = ch_db()->prepare('SELECT * FROM chat_devices WHERE vrc_id = ? AND last_seen > ? ORDER BY created');
-    $st->execute([$uid, time() - 60 * 86400]);
+/** $gn !== null: nur Geräte, die über dieses GhostNode-Konto angemeldet wurden (9.9 Warte-Zustellung) */
+function ch_devices(string $uid, ?int $gn = null): array {
+    $st = ch_db()->prepare('SELECT * FROM chat_devices WHERE vrc_id = ? AND last_seen > ?' . ($gn !== null ? ' AND gn_uid = ?' : '') . ' ORDER BY created');
+    $st->execute($gn !== null ? [$uid, time() - 60 * 86400, $gn] : [$uid, time() - 60 * 86400]);
     return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+/** 9.9: wait=1 → nur Geräte des GhostNode-Kontos, das die Warte-Anfrage angenommen hat (keine gültige Annahme → keine Geräte) */
+function ch_devices_for(PDO $db, array $acc, string $uid, array $in): array {
+    if (empty($in['wait'])) return ch_devices($uid);
+    $gn = cw_accept_gn($db, (string)$acc['vrc_id'], $uid);
+    return $gn > 0 ? ch_devices($uid, $gn) : [];
 }
 
 try {
@@ -131,10 +138,10 @@ try {
             if ($owner !== '' && $owner !== $acc['vrc_id']) throw new NxError('Gerät gehört zu einem anderen Konto.');
             if ($owner === '') {
                 if (count(ch_devices($acc['vrc_id'])) >= 10) throw new NxError('Höchstens 10 Geräte – erst ein altes entfernen.');
-                $db->prepare('INSERT INTO chat_devices (device_id, vrc_id, ik_dh, ik_sig, spk_id, spk_pub, spk_sig, created, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$dev, $acc['vrc_id'], base64_encode($ikd), base64_encode($iks), (int)($spk['id'] ?? 0), base64_encode($sp), base64_encode($sig), time(), time()]);
+                $db->prepare('INSERT INTO chat_devices (device_id, vrc_id, ik_dh, ik_sig, spk_id, spk_pub, spk_sig, created, last_seen, gn_uid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$dev, $acc['vrc_id'], base64_encode($ikd), base64_encode($iks), (int)($spk['id'] ?? 0), base64_encode($sp), base64_encode($sig), time(), time(), cw_gn_uid($acc)]);
                 nw_log($acc['vrc_id'], 'Chat-Gerät angemeldet', $acc['vrc_id'], $dev);
-            } else $db->prepare('UPDATE chat_devices SET spk_id = ?, spk_pub = ?, spk_sig = ?, last_seen = ? WHERE device_id = ?')->execute([(int)($spk['id'] ?? 0), base64_encode($sp), base64_encode($sig), time(), $dev]);
+            } else $db->prepare('UPDATE chat_devices SET spk_id = ?, spk_pub = ?, spk_sig = ?, last_seen = ?, gn_uid = ? WHERE device_id = ?')->execute([(int)($spk['id'] ?? 0), base64_encode($sp), base64_encode($sig), time(), cw_gn_uid($acc), $dev]);   // 9.9: über welches GhostNode-Konto zuletzt angemeldet
             $ins = $db->prepare('INSERT OR IGNORE INTO chat_opks (device_id, opk_id, pub) VALUES (?, ?, ?)');
             foreach (array_slice((array)($in['opks'] ?? []), 0, 100) as $o) $ins->execute([$dev, (int)($o['id'] ?? 0), base64_encode(ch_key((string)($o['pub'] ?? '')))]);
             // 8.3: Protokoll-Liste + signal-v1-Schlüssel (fehlen bei alten Clients und auf Android → bleibt wie es war)
@@ -174,7 +181,7 @@ try {
             if (!nx_uid_ok($uid)) throw new NxError('Ungültige VRChat-User-ID.');
             $own = $uid === strtolower((string)$acc['vrc_id']);   // „zuletzt aktiv“ nur für die eigenen Geräte (3.4 Geräte-Übersicht)
             $out(['devices' => array_map(fn($d) => ['device' => $d['device_id'], 'ik_dh' => $d['ik_dh'], 'ik_sig' => $d['ik_sig'], 'created' => (int)$d['created']] + ($own ? ['last_seen' => (int)$d['last_seen']] : [])
-                + (ch_sig_ok($d) ? ['protos' => ch_protos($d), 'sig_ik' => $d['sig_ik'], 'sig_bind' => $d['sig_bind'], 'reg' => (int)$d['reg_id']] : ['protos' => ['nexus-v1']]), ch_devices($uid))]);
+                + (ch_sig_ok($d) ? ['protos' => ch_protos($d), 'sig_ik' => $d['sig_ik'], 'sig_bind' => $d['sig_bind'], 'reg' => (int)$d['reg_id']] : ['protos' => ['nexus-v1']]), ch_devices_for($db, $acc, $uid, $in))]);
         }
         case 'bundles': {
             $uid = strtolower((string)($in['uid'] ?? ''));
@@ -183,7 +190,7 @@ try {
             $skip = array_map('strval', (array)($in['skip'] ?? []));
             $wantSig = !empty($in['sig']);   // Abfragender kann signal-v1
             $res = [];
-            foreach (ch_devices($uid) as $d) {
+            foreach (ch_devices_for($db, $acc, $uid, $in) as $d) {
                 if (in_array($d['device_id'], $skip, true)) continue;
                 $useSig = $wantSig && ch_sig_ok($d);
                 $opk = false;
@@ -209,11 +216,12 @@ try {
             foreach ($msgs as $m) {
                 $to = strtolower((string)($m['to'] ?? '')); $dev = (string)($m['dev'] ?? ''); $body = (string)($m['body'] ?? '');
                 if (!nx_uid_ok($to) || $body === '' || strlen($body) > 30000) continue;
-                // 9.9: hat mich der Empfänger blockiert, wird still verworfen (zählt als „ok“ – der Absender erfährt nichts)
+                $chk->execute([$dev, $to]);
+                $real = (bool)$chk->fetchColumn(); $chk->closeCursor();
+                if (!$real) continue;   // erst die Geräteprüfung – sonst verriete „ok“ bei erfundenen Geräten die Blockierung
+                // 9.9: hat mich der Empfänger blockiert, wird still verworfen (zählt als „ok“ wie eine Zustellung – der Absender erfährt nichts)
                 if (!isset($blk[$to])) $blk[$to] = cw_blocked($to, (string)$acc['vrc_id']);
                 if ($blk[$to]) { $ok++; continue; }
-                $chk->execute([$dev, $to]);
-                if (!$chk->fetchColumn()) continue;
                 $ins->execute([$dev, $to, $acc['vrc_id'], $from['device_id'], $body, time()]);
                 $ok++;
             }
@@ -247,8 +255,8 @@ try {
         case 'blob_get': {
             $id = (string)($in['id'] ?? '');
             if (!preg_match('/^[0-9a-f]{32}$/', $id)) throw new NxError('Unbekanntes Bild.');
-            $st = $db->prepare('SELECT allow FROM chat_blobs WHERE id = ?'); $st->execute([$id]);
-            $allow = $st->fetchColumn();
+            $st = $db->prepare('SELECT allow FROM chat_blobs WHERE id = ? AND created > ?'); $st->execute([$id, time() - 30 * 86400]);   // 9.9: nach 30 Tagen nie mehr ausliefern, auch wenn das Aufräumen noch nicht lief
+            $allow = $st->fetchColumn(); $st->closeCursor();
             if ($allow === false || !in_array(strtolower($acc['vrc_id']), explode(',', (string)$allow), true)) throw new NxError('Bild nicht gefunden oder abgelaufen.');
             $bin = @file_get_contents(ch_blob_dir() . '/' . $id . '.bin');
             if ($bin === false) throw new NxError('Bild nicht gefunden oder abgelaufen.');
@@ -270,7 +278,7 @@ try {
             $to = strtolower((string)($in['to'] ?? ''));
             $out(cw_put($db, $acc, $to, nx_uid_ok($to) && count(ch_devices($to)) > 0));
         }
-        case 'wait_status': $out(cw_status($db, $acc, fn(string $u) => count(ch_devices($u))));
+        case 'wait_status': $out(cw_status($db, $acc, fn(string $u, int $gn) => count(ch_devices($u, $gn))));
         case 'wait_inbox': $out(cw_inbox($db, $acc));
         case 'wait_answer': $out(cw_answer($db, $acc, (string)($in['from'] ?? ''), (string)($in['answer'] ?? ''), (string)($in['note'] ?? '')));
         case 'wait_cancel':
