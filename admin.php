@@ -21,6 +21,7 @@ require_once __DIR__ . '/inc/admin/voice_tab.php';   // Voice 2.0: Sprachräume 
 require_once __DIR__ . '/inc/admin/market_tab.php';   // 9.3: Marktplatz 2.0 – Prüfung, Meldungen, Einstellungen (Recht market.manage)
 require_once __DIR__ . '/inc/admin/creator_tab.php';   // 9.3: Creator-Seiten & Auftrags-Board (Recht creator.moderate)
 require_once __DIR__ . '/inc/admin/community_tab.php';   // 9.3: Newsletter (newsletter.manage) + Kollab-Suche (collab.moderate)
+require_once __DIR__ . '/inc/admin/gamehub_tab.php';   // 🎮 Game Hub: Import, Feeds, Schalter, Prüf-Warteschlange (gamehub.moderate / system.manage)
 require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showcase, Tutorials (contests.manage / showcase.edit / tutorials.review)
 require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
 require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (feedback.manage) + Archiv (archive.manage)
@@ -238,6 +239,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
       + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
+    $perm_for += GH_ADMIN_ACTIONS;   // 🎮 Game Hub (inc/admin/gamehub_tab.php)
     $perm_for += NCT_ADMIN_ACTIONS;   // ☁️ Nextcloud → Werkzeuge (inc/admin/nextcloud_tools.php, über sv_request)
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
@@ -301,6 +303,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(MSTDN_ADMIN_ACTIONS[$act])) { $msg = admin_mstdn_post($act, $_POST); $act = '__done'; }
         if (isset(ROLES_ADMIN_ACTIONS[$act])) { $msg = admin_roles_post($act, $_POST); $act = '__done'; }
         if ($act === 'rl_selfcolor') { if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.'); $msg = roles_self_color((int)$me['id'], (int)($_POST['self_color'] ?? 0)); $act = '__done'; }   // Farbrolle selbst wählen (Mein Konto)   // 🛡️ Rollen (Rangfolge-Regeln in inc/core/roles.php)   // 9.6: Mastodon (Rollen, Altersfrage, Sperrliste)
+        if (isset(GH_ADMIN_ACTIONS[$act])) { $msg = admin_gh_post($act, $_POST); $act = '__done'; }   // 🎮 Game Hub (Rechte prüft das Modul)
         if (isset(C93_ADMIN_ACTIONS[$act])) { $msg = admin_c93_post($act, $_POST); $act = '__done'; }   // Rechte je Aktion in admin_c93_post
         switch ($act) {
             case 'logout':
@@ -1034,7 +1037,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + SV_ADMIN_TABS + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + SV_ADMIN_TABS + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -2209,6 +2212,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_w94_view($tab); ?>
 <?php elseif (isset(C93_ADMIN_TABS[$tab])): ?>
         <?php admin_c93_view(); ?>
+<?php elseif (isset(GH_ADMIN_TABS[$tab])): ?>
+        <?php admin_gh_view(); ?>
 <?php elseif ($tab === 'account'): ?>
         <?php $quick = $locked_ui ? [] : admin_member_links($me, true); if ($quick): ?>
         <nav class="gna-quick" aria-label="Schnellzugriff">

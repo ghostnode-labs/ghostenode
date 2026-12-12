@@ -13,7 +13,7 @@
 
 /** Öffentliche Inhaltsseiten ohne eigene Seitenleiste, auf denen Knopf und Fußzeile erscheinen (alles andere: nie) */
 const SUPPORT_PAGES = ['index.php', 'downloads.php', 'changelog.php', 'Roadmap.php', 'market.php', 'poster.php', 'events.php', 'wiki.php', 'status.php', 'infrastruktur.php',
-    'api.php', 'themes.php', 'uebersetzen.php', 'doku.php', 'hilfe.php', 'datenschutz.php', 'archiv.php', 'contests.php', 'showcase.php', 'tutorials.php', 'collab.php',
+    'api.php', 'themes.php', 'uebersetzen.php', 'doku.php', 'hilfe.php', 'datenschutz.php', 'archiv.php', 'contests.php', 'showcase.php', 'tutorials.php', 'gamehub.php', 'collab.php',
     'countdown.php', 'fdroid.php', 'assets.php', 'creator.php', 'newsletter.php', 'feedback.php', 'moderation.php', 'design.php', 'linkcheck.php', 'search.php'];
 /** Nie: Zentrale, Datenbank-Anmeldung, 18+-Bereiche (nsfw/daten18/regeln18, Medien mit 18+-Schalter) – hat Vorrang vor SUPPORT_PAGES */
 const SUPPORT_NEVER = ['admin.php', 'pma.php', 'postfach.php', 'nsfw.php', 'daten18.php', 'regeln18.php', 'medien.php', 'nexus.php', 'nexusclubs.php', 'nexuswiki.php', 'dashboard.php', 'me.php', 'u.php'];

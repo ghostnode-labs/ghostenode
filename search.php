@@ -65,7 +65,7 @@ if (mb_strlen($q) >= 2) {
         foreach (widgets_available() as $type => $m) if (empty($m['error']) && widget_allowed($m) && $has((string)$m['name'], (string)$m['description']))
             $hits[] = ['k' => '🧩 Widget', 'icon' => (string)$m['icon'], 't' => (string)$m['name'], 's' => $snip((string)$m['description']), 'h' => 'dashboard.php'];
     } catch (Throwable $e) { /* Widgets optional */ }
-    foreach ([['changelog.php', '📜', 'Changelog'], ['downloads.php', '⬇', 'Downloads'], ['Roadmap.php', '🗺', 'Roadmap'], ['api.php', '🔌', 'API-Dokumentation'], ['market.php', '🧩', 'Marktplatz'], ['nexus.php', '🥽', 'VRC Nexus'], ['contests.php', '🏆', 'Wettbewerbe & Game-Jams'], ['showcase.php', '✨', 'Showcase'], ['tutorials.php', '📘', 'Tutorials']] as [$h, $i, $t])
+    foreach ([['changelog.php', '📜', 'Changelog'], ['downloads.php', '⬇', 'Downloads'], ['Roadmap.php', '🗺', 'Roadmap'], ['api.php', '🔌', 'API-Dokumentation'], ['market.php', '🧩', 'Marktplatz'], ['nexus.php', '🥽', 'VRC Nexus'], ['contests.php', '🏆', 'Wettbewerbe & Game-Jams'], ['showcase.php', '✨', 'Showcase'], ['tutorials.php', '📘', 'Tutorials'], ['gamehub.php', '🎮', 'Game Hub']] as [$h, $i, $t])
         if ($has($t, $h)) $hits[] = ['k' => '🗂 Seite', 'icon' => $i, 't' => $t, 's' => '', 'h' => $h];
     try {   // Changelog
         require_once __DIR__ . '/inc/modules/changelog.php';
@@ -101,6 +101,12 @@ if (mb_strlen($q) >= 2) {
         foreach ($st->fetchAll() as $it) if ($has((string)$it['title'], (string)$it['description']))
             $hits[] = ['k' => '✨ Showcase · ' . $it['week'], 'icon' => SC_KINDS[$it['kind']][0] ?? '✨', 't' => (string)$it['title'], 's' => $snip((string)$it['description']), 'h' => 'showcase.php?w=' . $it['week'] . '#h' . (int)$it['id']];
     } catch (Throwable $e) { /* Bereiche aus */ }
+    try {   // 🎮 Game Hub: Spiele aus der eigenen Datenbank (nur Titel/Datum, Treffer des Suchworts)
+        require_once __DIR__ . '/inc/modules/gamehub.php';
+        $gs = gh_search(['q' => $q, 'sort' => 'rel']);
+        $gp = gh_platforms_for(array_column(array_slice($gs['rows'], 0, 6), 'qid'), 2);
+        foreach (array_slice($gs['rows'], 0, 6) as $g) $hits[] = ['k' => '🎮 Spiel', 'icon' => '🎮', 't' => (string)$g['title'], 's' => trim(gh_date_label($g) . ' · ' . implode(' · ', $gp[(int)$g['qid']] ?? []), ' ·'), 'h' => 'gamehub.php?g=' . gh_qid_label((int)$g['qid'])];
+    } catch (Throwable $e) { /* Game Hub noch nicht eingerichtet */ }
 }
 $hits = array_slice($hits, 0, 80);
 if (!empty($_GET['json'])) {

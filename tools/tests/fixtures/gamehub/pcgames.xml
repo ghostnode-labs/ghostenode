@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<title>PCGames: Wissen, was gespielt wird!</title>
+<link>https://www.pcgames.de/</link>
+<description>PC Games Online</description>
+<atom:link href="https://www.pcgames.de/feed.cfm?menu_alias=home" rel="self" type="application/rss+xml" />	
+<language>de</language>
+<generator>CCMS</generator>
+<docs>http://blogs.law.harvard.edu/tech/rss</docs>
+<copyright>Copyright 2026 Computec Media GmbH</copyright>
+<lastBuildDate>Fri, 11 Dec 2026 06:00:00 +0100</lastBuildDate><image><url>https://www.pcgames.de/bcommon/gfx/logos/150_pcg.png</url><title>PCGames: Wissen, was gespielt wird!</title><link>https://www.pcgames.de/</link></image>
+<item>
+<title>Grand Theft Auto 6: Wir beleuchten Gameplay, Story und Technik in der PC Games 01/27 – das erwartet euch in der PC-Version!</title>
+<guid><![CDATA[https://www.pcgames.de/PC-Games-Brands-19921/Specials/01-27-Grand-Theft-Auto-6-1562299/]]></guid>
+<description>Die PC Games 01/27 ist da! Mit Coverstory zu Grand Theft Auto 6, Test zu Warhammer 40k: Dawn of War 4, Previews zu Final Fantasy 14: Evercold, Subnautica 2, Stronghold 4, Perfect Hosts u. v. m.</description>
+<link>https://www.pcgames.de/PC-Games-Brands-19921/Specials/01-27-Grand-Theft-Auto-6-1562299/</link>	
+<pubDate>Fri, 11 Dec 2026 18:00:00 +0100</pubDate>
+<dc:creator>Uwe Hönig</dc:creator>
+<enclosure url="https://www.pcgames.de/screenshots/970x546/2026/12/PCG_0127_Cover_Promo_layer_1920x1080-pcgh.jpg" type="image/jpeg" length="67564" /> 
+</item>
+<item>
+<title>Game of Thrones völlig albern: Der erste Trailer zu Staffel 2 kommt genau richtig — im Winter brauche ich A Knight of the Seven Kingdoms</title>
+<guid><![CDATA[https://www.pcgames.de/Game-of-Thrones-Serie-259930/Kolumnen/erster-trailer-staffel-2-A-Knight-of-the-Seven-Kingdoms-reaktion-1562377/]]></guid>
+<description>In seiner Kolumne erklärt unser Autor, warum A Knight of the Seven Kingdoms für ihn zum perfekten Zeitpunkt weitergeht.</description>
+<link>https://www.pcgames.de/Game-of-Thrones-Serie-259930/Kolumnen/erster-trailer-staffel-2-A-Knight-of-the-Seven-Kingdoms-reaktion-1562377/</link>	
+<pubDate>Fri, 11 Dec 2026 18:00:00 +0100</pubDate>
+<dc:creator>Tobias Tengler-Boehm</dc:creator>
+<enclosure url="https://www.pcgames.de/screenshots/970x546/2026/12/A_Knight_of_the_Seven_Kingdoms-_staffel2-pcgh.jpg" type="image/jpeg" length="53170" /> 
+</item>
+<item>
+<title>Steam: 7 Spiele im Wert von über 200 Euro jetzt kostenlos testen</title>
+<guid><![CDATA[https://www.pcgames.de/Steam-Software-69900/News/Gratis-Aktionen-mit-Ark-und-Palworld-1562385/]]></guid>
+<description>Bei Steam ist der Startschuss für ein besonders umfangreiches Gratis-Wochenende gefallen. Gleich sieben komplette Spiele könnt ihr derzeit unverbindlich ausprobieren. Darunter befinden sich auch einige ziemlich prominente Vertreter.</description>
+<link>https://www.pcgames.de/Steam-Software-69900/News/Gratis-Aktionen-mit-Ark-und-Palworld-1562385/</link>	
+<pubDate>Fri, 11 Dec 2026 16:45:00 +0100</pubDate>
+<dc:creator>André Linken</dc:creator>
+<enclosure url="https://www.pcgames.de/screenshots/970x546/2026/12/Steam-Gratis-Aktion-pc-games.jpg" type="image/jpeg" length="108507" /> 
+</item>
+</channel>
+</rss>

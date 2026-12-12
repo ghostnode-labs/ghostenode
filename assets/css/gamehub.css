@@ -1,0 +1,71 @@
+/* 🎮 Game Hub (gamehub.php) – ergänzt community.css (4er-Raster, Karten, Chips) um Suche, Trefferliste, Platzhalter-Titelbilder und Cheat-Texte.
+ * Farben nur über die HUD-Variablen (damit „Warm“ passt); Text ≥ 12 px, Trefferflächen ≥ 28 px, sichtbarer Fokus, keine Inline-Stile. */
+body.cm .gh-src { font-size: .78rem; color: var(--text-muted); margin: 0; }
+body.cm .gh-src a { color: var(--accent-cyan); }
+
+/* Suche */
+.gh-search { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; margin-top: 12px; }
+.gh-search .gh-q { grid-column: 1 / -1; }
+.gh-search label.field { margin-bottom: 4px; }
+.gh-search input, .gh-search select { min-height: 36px; }
+.gh-search .btn { min-height: 36px; }
+
+/* Trefferliste */
+.gh-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.gh-item { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-color); align-items: center; }
+.gh-item:last-child { border-bottom: 0; }
+.gh-item a.gh-t { color: inherit; text-decoration: none; display: inline-flex; align-items: center; min-height: 28px; font-weight: 600; overflow-wrap: anywhere; }
+.gh-item a.gh-t:hover, .gh-item a.gh-t:focus-visible { color: var(--accent-cyan); text-decoration: underline; }
+.gh-item .cm-meta { margin-top: 2px; }
+.gh-mini { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.gh-mini li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding: 3px 0; }
+.gh-mini li:last-child { border-bottom: 0; }
+.gh-mini a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; min-height: 28px; overflow-wrap: anywhere; }
+.gh-mini a:hover, .gh-mini a:focus-visible { color: var(--accent-cyan); text-decoration: underline; }
+.gh-mini time, .gh-mini .gh-d { color: var(--text-muted); font-size: .78rem; white-space: nowrap; }
+.gh-news p { margin: 2px 0 0; font-size: .82rem; color: var(--text-muted); overflow-wrap: anywhere; }
+
+/* Platzhalter-Titelbild: Verlauf + Initialen (ohne externe Bilder). Weißer Text auf dunklem Verlauf in jedem Theme ≥ 4.5:1 */
+.gh-cover { position: relative; aspect-ratio: 460 / 215; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 1.5rem; letter-spacing: 1px; border: 1px solid var(--border-color); }
+.gh-cover > span { text-shadow: 0 1px 6px rgba(0, 0, 0, .55); }
+.gh-cover > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gh-cover.big { font-size: 2.6rem; max-width: 460px; }
+.gh-h0 { background: linear-gradient(135deg, #17475c, #0b2431); } .gh-h1 { background: linear-gradient(135deg, #1d3d68, #0e2038); }
+.gh-h2 { background: linear-gradient(135deg, #32306b, #1a1838); } .gh-h3 { background: linear-gradient(135deg, #52306b, #2b1838); }
+.gh-h4 { background: linear-gradient(135deg, #6b2f55, #381829); } .gh-h5 { background: linear-gradient(135deg, #6b2f3a, #381820); }
+.gh-h6 { background: linear-gradient(135deg, #6b4128, #382015); } .gh-h7 { background: linear-gradient(135deg, #5f5321, #302a12); }
+.gh-h8 { background: linear-gradient(135deg, #3f5d25, #202f13); } .gh-h9 { background: linear-gradient(135deg, #226043, #11301f); }
+.gh-h10 { background: linear-gradient(135deg, #1f5f58, #102f2c); } .gh-h11 { background: linear-gradient(135deg, #1d5870, #0e2c37); }
+
+/* Seitenwechsel */
+.gh-pager { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: center; margin-top: 12px; }
+.gh-pager a, .gh-pager span { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 2px 10px; border: 1px solid var(--border-color); border-radius: 6px; font-size: .85rem; color: var(--text-muted); text-decoration: none; }
+.gh-pager a:hover, .gh-pager a:focus-visible { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+.gh-pager .on { border-color: var(--accent-gold); color: var(--accent-gold); font-weight: 700; }
+
+/* Detail */
+.gh-hero { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 719px) { .gh-hero { grid-template-columns: minmax(0, 1fr); } }
+.gh-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: .88rem; }
+.gh-facts dt { color: var(--text-muted); }
+.gh-facts dd { margin: 0; overflow-wrap: anywhere; }
+.gh-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.gh-links a, .gh-links .btn { min-height: 32px; }
+
+/* Cheats & Codes */
+.gh-rules { margin: 0 0 10px; padding-left: 1.2em; font-size: .85rem; color: var(--text-muted); display: grid; gap: 4px; }
+.gh-cheat { border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; margin-bottom: 10px; }
+.gh-cheat h3 { margin: 0; }
+.gh-cheat pre { margin: 0; padding: 10px 12px; background: rgba(255, 255, 255, .06); border: 1px solid var(--border-color); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; line-height: 1.5; color: var(--text-main); }
+.gh-cheat .gh-tip { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.gh-vote { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.gh-vote form { display: inline; margin: 0; }
+.gh-vote .btn[aria-pressed="true"] { background: var(--accent-cyan); color: var(--bg-color, #040609); }
+.gh-warn { border: 1px solid var(--accent-gold); color: var(--accent-gold); border-radius: 8px; padding: 8px 12px; font-size: .85rem; margin: 0 0 10px; }
+.gh-queue { display: grid; gap: 12px; }
+.gh-queue .gh-cheat form.cm-row input[name="note"] { flex: 1 1 220px; width: auto; min-height: 32px; }
+.gh-giveaway-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.gh-giveaway-form select { width: auto; min-height: 32px; }
+.gh-worth { text-decoration: line-through; color: var(--text-muted); font-size: .78rem; }
+@media (prefers-reduced-motion: reduce) { .gh-item a.gh-t, .gh-mini a { transition: none; } }
+@media (forced-colors: active) { .gh-cover { border: 1px solid CanvasText; } .gh-cheat pre { border: 1px solid CanvasText; } }

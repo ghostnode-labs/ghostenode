@@ -89,6 +89,7 @@ const PERMISSIONS = [
     'bans.manage'            => ['🚫 Banne & Sperren: Personen dauerhaft bannen oder zeitlich sperren (Webseite, Discord, VRChat/Nexus, Mastodon, verknüpfte Zweitkonten), ändern, aufheben, Einsprüche – Besitzerin geschützt, Admins nur durch Admins, protokolliert', 'Sicherheit'],
     'status.manage'          => ['Status-Seite: Hinweise zu Störungen und Wartungen schreiben, ändern, erledigen (erbt jede Rolle mit „System“; protokolliert)', 'Verwaltung'],
     'server.actions'         => ['🔌 Claude-Konnektor „Server-Aktionen“: Server über Claude lesen (Prüfung, Dienste, Protokolle) und Änderungen anfragen – wirkt NUR für die Besitzerin, jede Änderung erst nach ihrer Freigabe in der Admin-App, protokolliert', 'Verwaltung'],
+    'gamehub.moderate'       => ['🎮 Game Hub: Cheats & Codes der Community prüfen (freigeben, ablehnen, gemeldete Beiträge) – nur Einzelspieler/Offline-Texte, protokolliert', 'Community'],
     'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
 ];
 

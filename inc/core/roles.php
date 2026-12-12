@@ -49,7 +49,7 @@ const ROLE_PERM_TITLES = [
     'tutorials.review' => 'Tutorials prüfen', 'spaces.manage' => 'Community-Räume', 'automod.review' => 'Auto-Moderation prüfen',
     'avatars.moderate' => 'Profilbilder moderieren', 'upload.moderate' => 'Uploads moderieren', 'automod.manage' => 'Auto-Moderation einstellen', 'mail.send' => 'Mails senden',
     'mail.webmail' => 'Webmail', 'mail.admin' => 'Admin-Postfach', 'bans.manage' => 'Banne & Sperren', 'status.manage' => 'Status-Hinweise',
-    'instagram.manage' => 'Instagram', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud',
+    'instagram.manage' => 'Instagram', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'gamehub.moderate' => 'Game Hub moderieren',
 ];
 
 class RoleDenied extends InvalidArgumentException {}
