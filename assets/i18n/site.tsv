@@ -2104,6 +2104,30 @@ Trennen	Disconnect	Déconnecter	接続解除
 ⚠ Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.	⚠ Only enter codes that your own watch is showing right now.	⚠ Ne saisis que des codes affichés en ce moment par ta propre montre.	⚠ 自分のウォッチが今表示しているコードだけを入力してください。
 Angefordert	Requested	Demandé	リクエスト日時
 Herkunft (grob)	Origin (approx.)	Origine (approx.)	接続元（おおよそ）
+// 9.9 Lizenzen 2.0 (Mein Bereich → 🔑 Lizenzen)
+🔑 Meine Lizenzen	🔑 My licences	🔑 Mes licences	🔑 マイライセンス
+⏰ Ablauf-Erinnerung	⏰ Expiry reminder	⏰ Rappel d'expiration	⏰ 期限切れのリマインダー
+Erinnern	Remind	Rappeler	通知
+nie	never	jamais	しない
+# Tage vor Ablauf	# days before expiry	# jours avant l'expiration	期限の#日前
+✕ Entfernen	✕ Remove	✕ Retirer	✕ 削除
+↺ Wieder zulassen	↺ Allow again	↺ Autoriser à nouveau	↺ 再許可
+⇄ Übertragen	⇄ Transfer	⇄ Transférer	⇄ 譲渡
+GhostNode-Benutzername	GhostNode username	Nom d'utilisateur GhostNode	GhostNode ユーザー名
+gültig bis	valid until	valable jusqu'au	有効期限
+abgelaufen	expired	expiré	期限切れ
+⛔ gesperrt	⛔ revoked	⛔ révoquée	⛔ 無効化済み
+⏳ läuft bald ab	⏳ expires soon	⏳ expire bientôt	⏳ まもなく期限切れ
+✓ gültig	✓ valid	✓ valable	✓ 有効
+💻 Geräte (#)	💻 Devices (#)	💻 Appareils (#)	💻 デバイス (#)
+📨 Übertragung an dich	📨 Transfer to you	📨 Transfert pour toi	📨 あなたへの譲渡
+Annehmen oder ablehnen	Accept or decline	Accepter ou refuser	承認または拒否
+Gerät entfernt – die App auf diesem Gerät legt den Schlüssel bei der nächsten Prüfung weg.	Device removed – the app on this device drops the key at the next check.	Appareil retiré – l'application sur cet appareil supprime la clé à la prochaine vérification.	デバイスを削除しました – このデバイスのアプリは次回の確認時にキーを破棄します。
+Gerät wieder zugelassen.	Device allowed again.	Appareil à nouveau autorisé.	デバイスを再許可しました。
+Übertragung abgelehnt.	Transfer declined.	Transfert refusé.	譲渡を拒否しました。
+Übertragung zurückgezogen.	Transfer withdrawn.	Transfert retiré.	譲渡を取り下げました。
+Schlüssel übernommen – er erscheint in der App über dein Nexus-Konto automatisch.	Key accepted – it appears automatically in the app via your Nexus account.	Clé acceptée – elle apparaît automatiquement dans l'application via ton compte Nexus.	キーを受け取りました – Nexus アカウント経由でアプリに自動的に表示されます。
+Erinnerung ausgeschaltet.	Reminder turned off.	Rappel désactivé.	リマインダーをオフにしました。
 // 9.9 Discord ↔ Nexus (Datenschutz-Center)
 💬 Discord-Abgleich	💬 Discord sync	💬 Synchronisation Discord	💬 Discord 同期
 🟢 Online in VRChat (Discord)	🟢 Online in VRChat (Discord)	🟢 En ligne sur VRChat (Discord)	🟢 VRChat オンライン（Discord）

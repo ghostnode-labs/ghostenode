@@ -18,6 +18,7 @@ const TASKS = [
     'backup'    => ['💾', 'Automatisches Backup', 'Datenbank & JSON-Daten nach data/backups sichern (ohne Bilder).', 1440, false],
     'linkcheck' => ['🔗', 'Link-Check', 'Alle Links der Link-Hubs prüfen.', 10080, false],
     'vrcpush'   => ['🔔', 'VRC-Nexus-Push', 'VRChat abgleichen und Push-Benachrichtigungen schicken (beobachtete Freunde, Einladungen, Gruppen-Events) – für Handy-Meldungen am besten mit echtem Cron.', 15, true],
+    'nexuslic'  => ['🔑', 'Nexus: Lizenz-Erinnerungen', 'Ablauf-Erinnerungen für Lizenz-Schlüssel ins interne Postfach schicken (je Konto einstellbar, je Schlüssel einmal) und offene Übertragungen nach 7 Tagen verfallen lassen.', 360, true],
     'nexusage'  => ['🔞', 'Nexus: 18+-Freigaben', 'Abgelaufene Freigaben „Verified 18+“ aufräumen (NSFW aus). Neu geprüft wird in der App.', 60, true],
     'nexuschat' => ['💬', 'Nexus-Chat aufräumen', 'Im Briefkasten des Privat-Chats abgelaufene Warte-Einträge, verschlüsselte Bilder/Sprach-Nachrichten und Nachrichten nach 30 Tagen löschen.', 60, true],
     'posters'   => ['🖼️', 'VRChat-Poster', 'Bilder aus den FTP-Eingangsordnern übernehmen und „live“ Bildlinks neu laden.', 15, true],
@@ -135,6 +136,9 @@ function task_run(string $id): string {
         case 'vrcpush':
             require_once APP_ROOT . '/inc/modules/nexus_push.php';
             return nx_push_run();
+        case 'nexuslic':
+            require_once APP_ROOT . '/inc/modules/nexuslic.php';
+            return nl_remind_cron(50) . ' Ablauf-Erinnerung(en) verschickt';
         case 'nexusage':
             require_once APP_ROOT . '/inc/modules/nexusacct.php';
             return nx_cron(20) . ' abgelaufene Freigaben aufgeräumt';

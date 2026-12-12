@@ -49,7 +49,7 @@ function admin_lic_post(string $act, array $in): string {
                 nl_admin_revoke((string)($in['id'] ?? ''), $on, $actor);
                 nw_log($actor, $on ? 'Admin: Schlüssel gesperrt' : 'Admin: Schlüssel entsperrt', (string)($in['id'] ?? ''));
                 audit($on ? 'Nexus-Lizenz gesperrt' : 'Nexus-Lizenz entsperrt', (string)($in['id'] ?? ''), 'security');
-                return $on ? 'Schlüssel gesperrt – sofort für Warnliste & Community, in allen Apps beim nächsten Abgleich (spätestens 6 h).' : 'Schlüssel entsperrt.';
+                return $on ? 'Schlüssel gesperrt – sofort für Warnliste & Community, alle Geräte entzogen, in allen Apps beim nächsten Abgleich (spätestens 6 h).' : 'Schlüssel entsperrt – durch die Sperre entzogene Geräte sind wieder zugelassen.';
             }
             case 'lic_note': {
                 nl_set_note((string)($in['id'] ?? ''), (string)($in['name'] ?? ''), (string)($in['note'] ?? ''), $actor);
@@ -115,6 +115,9 @@ function admin_lic_view(): void {
     $sign = nl_can_sign();
     $pub = nw_server_pub();
     $new = $_SESSION['lic_new'] ?? null; unset($_SESSION['lic_new']);
+    // 9.9: aktive Geräte je Schlüssel (Sperren entzieht sie, Liste/Entfernen im Konto der Person und in der App)
+    $devCount = [];
+    foreach (nl_db()->query('SELECT kid, COUNT(*) AS n FROM lic_devices WHERE removed = 0 GROUP BY kid')->fetchAll(PDO::FETCH_ASSOC) as $dc) $devCount[(string)$dc['kid']] = (int)$dc['n'];
 
     echo '<div class="kpis lic-kpis"><div class="kpi"><span class="k">Schlüssel</span><span class="v">' . count($all) . '</span></div>'
         . '<div class="kpi"><span class="k">Gültig</span><span class="v">' . (int)($cnt['valid'] ?? 0) . '</span></div>'
@@ -192,7 +195,8 @@ function admin_lic_view(): void {
             . ($live && !empty($r['delivered']) ? '<br><small class="muted">📨 automatisch zugestellt</small>' : '') . '</td>'
             . '<td>' . ($r['exp'] ? e(date('d.m.Y', (int)$r['exp'])) : '∞') . ((int)($r['ext'] ?? 0) ? '<br><small class="muted">' . (int)$r['ext'] . '× verlängert</small>' : '') . '</td>'
             . '<td>' . e(nx_adm_when($r['iat'])) . '<br><small class="muted">' . ($web ? '🌐 ' . e($r['issued_by'] ?: 'Webseite') : '📱 App der Besitzerin') . ' · <code>' . e($id) . '</code></small></td>'
-            . '<td>' . e(nx_adm_when($r['last_check'])) . ($r['last_version'] ? '<br><small class="muted">v' . e($r['last_version']) . ' · ' . (int)$r['checks'] . '×</small>' : '') . '</td><td class="lic-act">'
+            . '<td>' . e(nx_adm_when($r['last_check'])) . ($r['last_version'] ? '<br><small class="muted">v' . e($r['last_version']) . ' · ' . (int)$r['checks'] . '×</small>' : '')
+            . (($dn = (int)($devCount[$id] ?? 0)) ? '<br><small class="muted">💻 ' . $dn . ' Gerät' . ($dn === 1 ? '' : 'e') . '</small>' : '') . '</td><td class="lic-act">'
             . lic_form('lic_revoke', ['id' => $id, 'on' => $r['revoked'] ? '0' : '1'], $r['revoked'] ? '' : ' onsubmit="return confirm(\'Schlüssel sperren? Das gilt in jeder App.\')"')
             . '<button class="btn btn-sm' . ($r['revoked'] ? '' : ' btn-danger') . '">' . ($r['revoked'] ? 'Entsperren' : 'Sperren') . '</button></form>'
             . '<details class="lic-more"><summary class="btn btn-sm">✎ Bearbeiten</summary><div class="lic-pop">'
