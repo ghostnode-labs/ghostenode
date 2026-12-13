@@ -664,6 +664,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
                 try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
                 try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
+                try { require_once __DIR__ . '/inc/modules/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                 audit('Benutzer gelöscht', $u['username'], 'security');
                 $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.';
@@ -727,6 +728,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
                             try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
                             try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
+                            try { require_once __DIR__ . '/inc/modules/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
                             $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                             break;
                         default: throw new InvalidArgumentException('Unbekannte Aktion.');

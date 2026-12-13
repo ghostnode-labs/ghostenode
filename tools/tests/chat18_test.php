@@ -102,8 +102,10 @@ $sess($A); $msg = ch18_optin_set(user_load($A), true);
 t(ch18_optin_time($A) > 0 && str_contains($msg, 'innerhalb einer Minute'), 'Zustimmen mit Tor + Zwei-Faktor-Anmeldung → gespeichert');
 $sess($M); ch18_optin_set(user_load($M), true);
 $p = user_load($A); $p['preview'] = 1; t(throws(fn() => ch18_optin_set($p, false)), 'nicht während „Ansicht als Rolle“');
-$aud = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action LIKE '🔞 GhostStrip Chat:%'")->fetchColumn();
-t($aud >= 3, 'Zustimmungen/Ablehnungen stehen im Audit-Log');
+$aud = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action LIKE '%GhostStrip Chat: Zustimmung%' OR action LIKE '%GhostStrip Chat: Beitritt%' OR username = " . $db->quote('c18anna' . $tag))->fetchColumn();
+$ev = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND (action LIKE '%GhostStrip Chat: Zustimmung%' OR action LIKE '%GhostStrip Chat: Beitritt abgelehnt%')")->fetchColumn();
+$star = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = '🔞 ***' AND username = ''")->fetchColumn();
+t($aud === 0 && $ev >= 3 && $star >= 3, 'Zustimmungen/Ablehnungen nur im 18+-markierten Protokoll (altes audit_log: nur „🔞 ***“, ohne Person)');
 
 // ---------- Plan ----------
 $plan = ch18_plan();
@@ -123,6 +125,7 @@ $sess($A); ch18_optin_set(user_load($A), true);
 
 // ---------- Räume (Wunsch) + Bericht ----------
 $k = ch18_room_wish($O, 'Plaudern');
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE detail LIKE '%Plaudern%' OR action LIKE '%Raum angefragt%'")->fetchColumn() === 0, 'Raum-Namen nie im alten audit_log (nur 18+-Protokoll)');
 t((bool)preg_match('/^w[0-9a-f]{8}$/', $k) && count(ch18_rooms()) === 2 && ch18_plan()['space'] === true && ch18_plan()['rooms'][0]['name'] === 'Plaudern', 'Raum-Wunsch: Schlüssel, Space mit angefragt, im Plan');
 t(throws(fn() => ch18_room_wish($O, 'X<script>')) && throws(fn() => ch18_room_wish($O, '')) && throws(fn() => ch18_room_wish($O, 'plaudern')), 'Raum-Name: < >, leer, doppelt → abgelehnt');
 $rep = ['v' => 1, 'lock' => false, 'invited' => 4, 'kicked' => 1, 'promoted' => 1, 'demoted' => 0, 'fixed' => 0, 'ohne_konto' => [(string)$A, 'x;y'], 'fehler' => [],
@@ -133,6 +136,9 @@ $rows = []; foreach (ch18_rooms() as $r) $rows[$r['rkey']] = $r;
 t($rows['space']['room_id'] === '!sp:site.test' && $rows[$k]['status'] === 'aktiv' && $rows['r0000abcd']['status'] === 'unsicher' && !isset($rows['r00001111']), 'Bericht: Raum-IDs + Zustand (unsicher) gespeichert');
 t(ch18_status()['ohne_konto'] === [(string)$A] && ch18_plan()['space_id'] === '!sp:site.test', 'Bericht: „noch kein GhostChat-Konto“ gemerkt; Space-ID im Plan (Wiederherstellung)');
 t(throws(fn() => ch18_report(['v' => 2])), 'Bericht mit falscher Version → abgelehnt');
+ch18_report(['v' => 1, 'fremd' => 2, 'fehler' => ['Raum !rm:site.test: 2 Änderung(en) nicht vom System-Konto'], 'rooms' => []]);
+t(ch18_status()['fremd'] === 2 && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE detail LIKE '%!rm:site.test%'")->fetchColumn() === 0
+    && (int)$db->query("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND detail LIKE '%nicht vom System-Konto%'")->fetchColumn() >= 1, 'Bericht: fremde Änderungen gezählt; Raum-IDs nur im 18+-Protokoll');
 
 // ---------- Brücken/Bots ----------
 t(!ch18_bridge_allowed('!rm:site.test') && !ch18_bridge_allowed('!sp:site.test') && !mx_bridge_allowed('!cli:site.test'), 'Brücken/Bots: 🔞-Räume und Space gesperrt (mx_bridge_allowed)');
@@ -152,6 +158,11 @@ t(!ch18_locked() && ch18_serial() === $s0 + 1 && ch18_plan()['members'] === [(st
 ch18_report(['v' => 1, 'notaus' => true, 'rooms' => []]);
 t(ch18_locked() && ch18_plan()['lock'] === true, 'Bericht „Not-Aus vom Server“ (Darkroom/Rückfall) → Sperre');
 ch18_unlock($O);
+// Not-Aus über den Schalter → Sperre SOFORT (auch wenn er vor dem nächsten Abgleich wieder aus ist)
+require_once $root . '/inc/modules/botlink.php';
+botlink_nsfw_set(false, $O); $l1 = ch18_locked(); botlink_nsfw_set(true, $O);
+t($l1 && ch18_locked() && ch18_plan()['members'] === [], 'Not-Aus-Schalter → sofort gesperrt; nach „aus“ bleibt gesperrt bis zur Freigabe');
+ch18_unlock($O);
 set_setting('chat18_lock', 'kaputt'); t(ch18_locked(), 'unbekannter Sperr-Wert → gesperrt (fail closed)'); set_setting('chat18_lock', '0');
 
 // ---------- Verwaltung nur durch die Besitzerin ----------
@@ -161,6 +172,54 @@ t(throws(fn() => admin_chat18_post(user_load($M), ['op' => 'raum', 'name' => 'Ne
 t(throws(fn() => admin_chat18_post(user_load($owner), ['op' => 'raum', 'name' => 'Neu']), '/Passwort und 2FA/'), 'Besitzerin: nur mit Passwort + 2FA');
 t(sv_chat18_card(user_load($M), true) === '' && sv_chat18_card(user_load($owner), false) === '' && str_contains(sv_chat18_card(user_load($owner), true), 'GhostStrip Chat'), 'Karte nur für die Besitzerin und nur mit GhostChat');
 t(isset(DR_ADMIN_ACTIONS['sv_ch18']), 'Aktion sv_ch18 bekannt (admin.php prüft Herkunft + Formular-Schlüssel)');
+
+// ---------- Freigabe nach Not-Aus: mit Freigabe-Gerät nur über die Geräte-Freigabe der Besitzerin ----------
+require_once $root . '/inc/modules/admindev.php';
+$saveS = $_SESSION; $_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];
+$apState = function (string $state, array $fps) { file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => false,
+    'approvers' => ['state' => $state, 'count' => count($fps), 'fps' => $fps, 'error' => $state === 'fehler' ? 'kaputt' : '']])); };
+$mkKey = function () { $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); $pem = openssl_pkey_get_details($k)['key'];
+    return [$k, base64_encode(base64_decode(preg_replace('/-----[^-]+-----|\s+/', '', $pem)))]; };
+[$kO, $pubO] = $mkKey(); [$kA, $pubA] = $mkKey(); [$kX, $pubX] = $mkKey();
+$fpO = adm_key_fp($pubO); $fpA = adm_key_fp($pubA);
+$devO = ['id' => 901, 'user_id' => $owner, 'pubkey' => $pubO, 'key_fp' => $fpO, 'kind' => 'phone', 'name' => 'T-Besitzerin'];
+$devA = ['id' => 902, 'user_id' => $M, 'pubkey' => $pubA, 'key_fp' => $fpA, 'kind' => 'phone', 'name' => 'T-Mod'];
+$sigOf = function ($key, array $r) { openssl_sign(fg_canonical((string)$r['rid'], (string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], (int)$r['expires']), $sg, $key, OPENSSL_ALGO_SHA256); return base64_encode($sg); };
+fg_schema(); $c18Rows = fn() => $db->query("SELECT * FROM admin_approvals WHERE action = 'chat18_frei' ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+ch18_lock_set('Test', $O);
+$apState('fehler', []);
+t(throws(fn() => admin_chat18_post(user_load($owner), ['op' => 'freigeben']), '/fehlerhaft/') && ch18_locked() && !$c18Rows(), 'Freigeben: Liste der Freigabe-Geräte fehlerhaft → abgelehnt, bleibt gesperrt (fail closed)');
+$apState('an', [$fpO, $fpA]);
+$msg = admin_chat18_post(user_load($owner), ['op' => 'freigeben']); $rq = $c18Rows()[0] ?? null;
+t(str_contains($msg, 'Admin-App') && ch18_locked() && $rq && $rq['status'] === 'offen' && $rq['arg'] === 'frei ' . ch18_serial() && (int)$rq['self_req'] === 1 && (int)$rq['requester_id'] === $owner
+    && !glob(SV_DIR . '/requests/*.json'), 'Freigeben mit Freigabe-Gerät → nur Anfrage „chat18_frei“ (bleibt gesperrt, kein Auftrag für den Agent)');
+t(str_contains(admin_chat18_post(user_load($owner), ['op' => 'freigeben']), 'wartet schon') && count($c18Rows()) === 1, 'zweite Anfrage → keine doppelte');
+t(str_contains(sv_chat18_card(user_load($owner), true), 'Anfrage „freigeben“'), 'Karte zeigt die offene Anfrage');
+t(throws(fn() => fg_decide(user_load($M), $devA, $rq['rid'], true, $sigOf($kA, $rq)), '/nur die Besitzerin/') && ch18_locked(), 'Gerät einer anderen Person → abgelehnt, bleibt gesperrt');
+t(throws(fn() => fg_decide(user_load($owner), $devA, $rq['rid'], true, $sigOf($kA, $rq)), '/nur die Besitzerin/') && ch18_locked(), 'Besitzerin mit fremdem Gerät → abgelehnt');
+t(throws(fn() => fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kX, $rq)), '/Signatur/') && ch18_locked(), 'falsche Signatur → abgelehnt, bleibt gesperrt');
+set_setting('discord_nsfw_off', '1');
+t(throws(fn() => fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq)), '/Not-Aus/') && ch18_locked(), 'Bestätigung während Not-Aus → wirkt nie');
+set_setting('discord_nsfw_off', '');
+$stale = fg_create(user_load($owner), FG_CH18_ACTION, 'frei ' . (ch18_serial() + 7), true);
+t(throws(fn() => fg_decide(user_load($owner), $devO, $stale['rid'], true, $sigOf($kO, $stale)), '/passt nicht/') && ch18_locked(), 'Anfrage für eine andere Sperre (Nummer) → wirkt nie');
+$msg = admin_chat18_post(user_load($owner), ['op' => 'freigeben']); $rq = $c18Rows()[0]; $s0 = ch18_serial();
+$res = fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq));
+t(!empty($res['ok']) && !ch18_locked() && ch18_serial() === $s0 + 1 && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = '🔞 GhostStrip Chat: Sperre aufgehoben' AND detail LIKE '%Geräte-Freigabe%'")->fetchColumn() >= 1,
+    'Besitzerin bestätigt auf ihrem Gerät → frei (neue Nummer, Audit mit Gerät)');
+t(throws(fn() => fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq)), '/schon/'), 'Freigabe gilt nur einmal');
+t(throws(fn() => fg_request(user_load($M) + ['permissions' => ['system.manage']], FG_CH18_ACTION, 'frei 1'), '/Unbekannter Auftrag|Superuser|System/'), 'kein anderer Weg: normale Freigabe-Anfrage „chat18_frei“ → abgelehnt');
+t(str_contains((string)file_get_contents($root . '/inc/modules/admindev.php'), 'FG_CH18_ACTION], true)'), 'Admin-App: Anfrage sieht nur die Besitzerin');
+@unlink(SV_DIR . '/status.json');
+ch18_lock_set('Test', $O);
+t(str_contains(admin_chat18_post(user_load($owner), ['op' => 'freigeben']), 'aufgehoben') && !ch18_locked(), 'ohne eingetragenes Freigabe-Gerät: Besitzerin mit Passwort + 2FA gibt sofort frei');
+$_SESSION = $saveS;
+
+// ---------- Konto gelöscht → Zustimmung weg ----------
+$db->prepare('INSERT INTO chat18_optin (user_id, created) VALUES (?, ?)')->execute([$NV, time()]);
+ch18_delete_user($NV);
+t(ch18_optin_time($NV) === 0 && substr_count((string)file_get_contents($root . '/admin.php'), 'ch18_delete_user($uid)') === 2 && str_contains((string)file_get_contents($root . '/inc/modules/me.php'), 'ch18_delete_user($uid)'),
+    'Konto gelöscht (Zentrale, Mehrfachauswahl, selbst) → Zustimmung entfernt');
 
 // ---------- Dateien ----------
 $pg = (string)file_get_contents($root . '/chat18.php');

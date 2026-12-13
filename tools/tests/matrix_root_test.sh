@@ -154,6 +154,7 @@ class H(BaseHTTPRequestHandler):
             rid = urllib.parse.unquote(m.group(1))
             if rid not in R: return self.send(404, {"errcode": "M_NOT_FOUND"})
             if m.group(2) == "block": return self.send(200, {"block": R[rid]["blocked"]})
+            if R[rid].get("state_fail"): return self.send(500, {"errcode": "M_UNKNOWN"})
             return self.send(200, {"state": [{"type": k.split("\x00")[0], "state_key": k.split("\x00")[1], "content": v["content"], "sender": v["sender"]} for k, v in R[rid]["state"].items()]})
         m = re.fullmatch(r"/_synapse/admin/v1/auth_providers/([^/]+)/users/([^/]+)", path)
         if m:
@@ -471,6 +472,46 @@ s = json.load(open(sys.argv[2])); s["rooms"].append({"key": "r0000beef", "id": "
 PY
 strip auto
 [ "$(mem '!fremd:gn.example' @alice:gn.example)" = leave ] && [ "$(synj "d['mx']['!fremd:gn.example']['blocked']")" = True ] && grep -q '"ok": false' "$T/melden"; t $(( $? == 0 )) "🔞 Raum mit fremdem Ersteller/Föderation → alle hinaus, blockiert, als unsicher gemeldet"
+# Not-Aus, Zustand eines Raums gerade nicht lesbar → trotzdem ZUERST blockiert; sobald lesbar, alle hinaus
+sflag() { command python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); r=d["mx"][sys.argv[2]]; r["state_fail"]=sys.argv[3]=="1"; json.dump(d,open(f,"w"))' "$T/syn.json" "$@"; }
+ncreate() { synj 'sum(1 for p, b in d["calls"] if p == "/_matrix/client/v3/createRoom")'; }
+setmem "$RM" @carol:gn.example join @carol:gn.example; sflag "$RM" 1
+splan true true 2 '[]' '[]' '[]' true "$ROOMS1"; strip auto
+[ "$(synj "d['mx']['$RM']['blocked']")" = True ] && [ "$(mem "$RM" @carol:gn.example)" = join ]; t $(( $? == 0 )) "🔞 Not-Aus, Raum-Zustand nicht lesbar → trotzdem sofort blockiert"
+sflag "$RM" 0; strip auto; is "$(mem "$RM" @carol:gn.example)" "leave" "🔞 … beim nächsten Lauf (Zustand lesbar) alle hinaus"
+splan false false 3 '["11","14"]' '[]' '["14"]' true "$ROOMS1"; strip auto
+[ "$(synj "d['mx']['$RM']['blocked']")" = False ]; t $(( $? == 0 )) "🔞 Freigabe (neue Nummer) → wieder frei"
+# Stand-Datei verloren + Not-Aus → Räume aus dem Plan der Webseite (nur eigene mit 🔞-Markierung) werden trotzdem geräumt und blockiert
+NC=$(ncreate); setmem "$RM" @carol:gn.example join @carol:gn.example; rm -f "$MX_HOME/strip.json"
+PIDS="[{\"key\":\"w00000001\",\"name\":\"Plaudern\",\"id\":\"$RM\"}]"
+STRIP_PLAN="{\"v\":1,\"ok\":true,\"lock\":true,\"panik\":true,\"serial\":3,\"name\":\"🔞 GhostStrip Chat\",\"members\":[],\"mods\":[],\"fresh\":[],\"space\":true,\"space_id\":\"$SP\",\"rooms\":$PIDS}"; strip auto
+[ "$(synj "d['mx']['$RM']['blocked'], d['mx']['$SP']['blocked']")" = "(True, True)" ] && [ "$(mem "$RM" @carol:gn.example)" = leave ] && [ "$(ncreate)" = "$NC" ]
+t $(( $? == 0 )) "🔞 Stand verloren + Not-Aus → bekannte Räume trotzdem geräumt und blockiert (nichts neu angelegt)"
+STRIP_PLAN="{\"v\":1,\"ok\":true,\"lock\":false,\"panik\":false,\"serial\":4,\"name\":\"🔞 GhostStrip Chat\",\"members\":[\"11\",\"14\"],\"mods\":[],\"fresh\":[\"14\"],\"space\":true,\"space_id\":\"$SP\",\"rooms\":$PIDS}"; strip auto
+[ "$(synj "d['mx']['$RM']['blocked']")" = False ] && [ "$(mem "$RM" @carol:gn.example)" = invite ] && [ "$(ncreate)" = "$NC" ] && grep -q "$RM" "$MX_EXCLUDE"
+t $(( $? == 0 )) "🔞 … nach der Freigabe wieder frei, Stand + Ausschluss-Liste neu aufgebaut (Räume übernommen, nicht doppelt)"
+# Einladung, die nicht vom System-Konto kommt (z. B. Synapse-Admin über make_room_admin) → zurückgenommen und als „fremd“ gemeldet
+setmem "$RM" @bob:gn.example invite @frank:gn.example
+command python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["mx"][sys.argv[2]]["state"]["m.space.child\x00!offen:gn.example"]={"content":{"via":["gn.example"]},"sender":"@frank:gn.example"}; json.dump(d,open(f,"w"))' "$T/syn.json" "$SP"
+strip auto
+is "$(synj "d['mx']['$SP']['state']['m.space.child\\x00!offen:gn.example']['content']")" "{}" "🔞 fremdes Kind im 🔞-Space (Raum ohne Tor) → entfernt"
+[ "$(mem "$RM" @bob:gn.example)" = leave ] && command python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["fremd"]>=1 and any("System-Konto" in f for f in r["fehler"])' "$T/melden"
+t $(( $? == 0 )) "🔞 fremde Einladung → zurückgenommen, als „fremd“ gemeldet"
+# Raum-ID der Webseite, die zwar gnsystem gehört, aber keine 🔞-Markierung trägt → nie übernommen (neuer Raum stattdessen)
+command python3 -I - "$T/syn.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+d["mx"]["!ohne:gn.example"] = {"blocked": False, "public": False, "state": {
+    "m.room.create\x00": {"content": {"m.federate": False, "room_version": "12"}, "sender": "@gnsystem:gn.example"},
+    "m.room.member\x00@gnsystem:gn.example": {"content": {"membership": "join"}, "sender": "@gnsystem:gn.example"},
+    "m.room.member\x00@alice:gn.example": {"content": {"membership": "join"}, "sender": "@alice:gn.example"}}}
+json.dump(d, open(sys.argv[1], "w"))
+PY
+NC=$(ncreate); PIDS2="[{\"key\":\"w00000001\",\"name\":\"Plaudern\",\"id\":\"$RM\"},{\"key\":\"w0000000f\",\"name\":\"Ohne\",\"id\":\"!ohne:gn.example\"}]"
+STRIP_PLAN="{\"v\":1,\"ok\":true,\"lock\":false,\"panik\":false,\"serial\":4,\"name\":\"🔞 GhostStrip Chat\",\"members\":[\"11\",\"14\"],\"mods\":[],\"fresh\":[],\"space\":true,\"space_id\":\"$SP\",\"rooms\":$PIDS2}"; strip auto
+[ "$(mem '!ohne:gn.example' @alice:gn.example)" = join ] && [ "$(ncreate)" = $((NC + 1)) ] && ! grep -q '!ohne:gn.example' "$MX_HOME/strip.json"
+t $(( $? == 0 )) "🔞 Raum ohne 🔞-Markierung wird nie übernommen (eigener neuer Raum)"
+splan false false 4 '["11","14"]' '[]' '[]' true "$ROOMS1"
 # Kommandozeile: weiterer Raum
 : > "$OUT"; strip raum 'Nacht <b>' >/dev/null 2>&1; t $(( $? != 0 )) "🔞 raum: Name mit < > → abgelehnt"
 strip raum 'Spätschicht' >/dev/null; [ "$(synj 'sum(1 for r in d["mx"].values() if r["state"].get("m.room.name\x00",{}).get("content",{}).get("name")=="Spätschicht")')" = 1 ] && grep -q 'Spätschicht' "$T/melden"

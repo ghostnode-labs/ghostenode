@@ -791,7 +791,7 @@ rooms = [r for r in st.get("rooms", []) if isinstance(r, dict) and isinstance(r.
 blocked = set(x for x in st.get("blocked", []) if isinstance(x, str))
 plan = inp.get("plan") if isinstance(inp.get("plan"), dict) else None
 lock, block, only_rm = bool(inp["lock"]), bool(inp["block"]), bool(inp.get("nur_entfernen"))
-rep = {"v": 1, "lock": lock, "invited": 0, "kicked": 0, "promoted": 0, "demoted": 0, "fixed": 0, "ohne_konto": [], "fehler": [], "rooms": [], "space": None}
+rep = {"v": 1, "lock": lock, "invited": 0, "kicked": 0, "promoted": 0, "demoted": 0, "fixed": 0, "fremd": 0, "ohne_konto": [], "fehler": [], "rooms": [], "space": None}
 def err(m):
     if len(rep["fehler"]) < 10: rep["fehler"].append(m[:120])
 c = lambda m, p, b=None: http(B, m, p, T, b)
@@ -831,11 +831,22 @@ if not st.get("rl"):
     s, _ = c("POST", "/_synapse/admin/v1/users/%s/override_ratelimit" % q(BOT), {"messages_per_second": 0, "burst_count": 0})
     if s == 200: st["rl"] = True
 allow = not lock and not only_rm
+def ours(rid, kind):   # → True (von gnsystem ohne Föderation angelegt UND mit 🔞-Markierung) / False / None (nicht lesbar)
+    ok, ev = verify(rid, kind)
+    if ok is None: return None
+    return bool(ok) and (((ev.get((FLAG, "")) or {}).get("content") or {}).get("adult") is True)
+# Räume, die die Webseite kennt, gehören IMMER in den Abgleich – auch gesperrt/nur entfernen (Stand-Datei verloren → Not-Aus wirkt trotzdem)
+if plan:
+    sid = plan.get("space_id") or ""
+    if not space and sid and ours(sid, "space"): space = {"key": "space", "id": sid, "name": NAME}
+    for w in plan.get("rooms", []):
+        if w.get("id") and w["key"] not in {r["key"] for r in rooms} and w["id"] not in {r["id"] for r in rooms} and ours(w["id"], "room"):
+            rooms.append({"key": w["key"], "id": w["id"], "name": w["name"]})
 neu = [w for w in inp.get("neu", []) if isinstance(w, dict)]
 want_space = bool(inp.get("create_space")) or bool(neu) or bool(plan and plan.get("space"))
 if allow and want_space and not space:
     sid = (plan or {}).get("space_id") or ""
-    if sid and verify(sid, "space")[0]: space = {"key": "space", "id": sid, "name": NAME}
+    if sid and ours(sid, "space") is None: err("Space nicht lesbar – nichts angelegt")
     else:
         rid = create("space", NAME, None)
         if rid: space = {"key": "space", "id": rid, "name": NAME}
@@ -844,7 +855,8 @@ if allow and space:
     for w in list((plan or {}).get("rooms", [])) + neu:
         if w["key"] in have: continue
         if len(rooms) >= 20: err("höchstens 20 Räume"); break
-        rid = w["id"] if w.get("id") and verify(w["id"], "room")[0] else create("room", w["name"], space["id"])
+        if w.get("id") and ours(w["id"], "room") is None: err("Raum nicht lesbar – nichts angelegt"); continue
+        rid = create("room", w["name"], space["id"])   # bekannte eigene Räume sind oben schon übernommen
         if rid: rooms.append({"key": w["key"], "id": rid, "name": w["name"]}); have.add(w["key"])
 members = {}
 if allow and plan:
@@ -855,24 +867,36 @@ if allow and plan:
         else: err("Konto-Zuordnung nicht lesbar (%d)" % s)
 mods = {m for m, sub in members.items() if sub in set(plan.get("mods", []))} if plan else set()
 fresh = {m for m, sub in members.items() if sub in set(plan.get("fresh", []))} if plan else set()
+def set_block(rid, on):
+    s, j = c("GET", "/_synapse/admin/v1/rooms/%s/block" % q(rid))
+    isb = s == 200 and j.get("block") is True
+    if on and not isb:
+        s, _ = c("PUT", "/_synapse/admin/v1/rooms/%s/block" % q(rid), {"block": True})
+        if s == 200: blocked.add(rid)
+        else: err("Blockieren fehlgeschlagen (%d)" % s)
+    elif not on and isb and rid in blocked:   # nur selbst blockierte Räume wieder freigeben
+        s, _ = c("PUT", "/_synapse/admin/v1/rooms/%s/block" % q(rid), {"block": False})
+        if s == 200: blocked.discard(rid)
+# Zustand, den nur gnsystem setzt – ein anderer Absender heißt: jemand mit Synapse-Admin-Rechten (make_room_admin) oder ein Fehler
+WATCH = ("m.room.power_levels", "m.room.join_rules", "m.room.history_visibility", "m.room.guest_access", "m.room.encryption", "m.room.canonical_alias",
+         "m.room.server_acl", "m.room.avatar", "m.room.name", "m.room.topic", FLAG)
 def sync_room(R, kind):
     rid = R["id"]
+    if block: set_block(rid, True)   # Not-Aus: ZUERST blockieren – auch wenn der Zustand gerade nicht lesbar ist
     ok, ev = verify(rid, kind)
     if ok is None: err("Raum %s nicht lesbar" % rid[:40]); return False
     if not ok: err("Raum %s ist nicht sicher (Ersteller/Föderation) – gesperrt" % rid[:40])
     want = members if ok else {}
     wmods = (mods & set(want)) if ok else set()
     need_block = block or not ok
-    s, j = c("GET", "/_synapse/admin/v1/rooms/%s/block" % q(rid))
-    isb = s == 200 and j.get("block") is True
-    if need_block and not isb:
-        s, _ = c("PUT", "/_synapse/admin/v1/rooms/%s/block" % q(rid), {"block": True})
-        if s == 200: blocked.add(rid)
-        else: err("Blockieren fehlgeschlagen (%d)" % s)
-    elif not need_block and isb and rid in blocked:   # nur selbst blockierte Räume wieder freigeben
-        s, _ = c("PUT", "/_synapse/admin/v1/rooms/%s/block" % q(rid), {"block": False})
-        if s == 200: blocked.discard(rid)
+    set_block(rid, need_block)
     mem = {sk: e for (t, sk), e in ev.items() if t == "m.room.member" and isinstance(sk, str)}
+    nf = sum(1 for u, e in mem.items() if u != BOT and (e.get("content") or {}).get("membership") == "invite" and e.get("sender") != BOT)
+    nf += sum(1 for (t, sk), e in ev.items() if t in WATCH and e.get("sender") not in (None, BOT))
+    nf += sum(1 for (t, sk), e in ev.items() if t in ("m.space.child", "m.space.parent") and e.get("sender") not in (None, BOT))
+    if nf:
+        rep["fremd"] += nf
+        err("Raum %s: %d Änderung(en) nicht vom System-Konto (Synapse-Admin?) – wird zurückgesetzt" % (rid[:40], nf))
     for uid, e in sorted(mem.items()):
         if uid == BOT: continue
         if (e.get("content") or {}).get("membership") in ("join", "invite", "knock") and uid not in want:
@@ -902,6 +926,9 @@ def sync_room(R, kind):
     if kind == "space":
         for r in rooms:
             if not cont("m.space.child", r["id"]).get("via"): fix("m.space.child", r["id"], {"via": [SN]})
+    own = {r["id"] for r in rooms} | ({space["id"]} if space else set())
+    for (t, sk), e in sorted(ev.items(), key=lambda x: (str(x[0][0]), str(x[0][1]))):   # fremde Kinder/Eltern (z. B. ein Raum ohne Tor im 🔞-Space) → entfernen
+        if t in ("m.space.child", "m.space.parent") and isinstance(sk, str) and sk not in own and (e.get("content") or {}).get("via"): fix(t, sk, {})
     s, j = c("GET", "/_matrix/client/v3/directory/list/room/%s" % q(rid))
     if s == 200 and j.get("visibility") != "private":
         s, _ = c("PUT", "/_matrix/client/v3/directory/list/room/%s" % q(rid), {"visibility": "private"})
@@ -1005,7 +1032,7 @@ print(json.dumps({"v": 1, "hinweis": "Diese Matrix-Räume sind für jede Brücke
         | mx_strip_write "$MX_EXCLUDE" 644 || warn "🔞-Räume: Ausschluss-Liste nicht geschrieben ($MX_EXCLUDE)."
     MX_J_R=$res MX_J_N=$notaus python3 -I -c 'import json,os,time; r=json.loads(os.environ["MX_J_R"]); rep=r["report"]
 print(json.dumps({"v": 1, "time": int(time.time()), "lock": rep["lock"], "notaus": os.environ["MX_J_N"] == "1", "rooms": len(r["state"]["rooms"]), "space": bool(r["state"].get("space")),
-    "invited": rep["invited"], "kicked": rep["kicked"], "promoted": rep["promoted"], "demoted": rep["demoted"], "fixed": rep["fixed"], "fehler": rep["fehler"]}))' \
+    "invited": rep["invited"], "kicked": rep["kicked"], "promoted": rep["promoted"], "demoted": rep["demoted"], "fixed": rep["fixed"], "fremd": rep["fremd"], "fehler": rep["fehler"]}))' \
         | mx_strip_write "$MX_STRIP_STATE" 640 "${APP_USER:-root}" || true
     MX_J_R=$res MX_J_N=$notaus python3 -I -c 'import json,os; r=json.loads(os.environ["MX_J_R"])["report"]; r["notaus"]=os.environ["MX_J_N"]=="1"; print(json.dumps(r, ensure_ascii=False))' \
         | mx_web_in timeout 60 php "$WEB_DIR/$MX_TOOL" strip-melden >/dev/null 2>>"$MX_LOG" || { [ "$mode" = auto ] || warn "🔞-Räume: Bericht an die Webseite fehlgeschlagen."; }

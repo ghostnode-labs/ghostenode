@@ -119,7 +119,8 @@ function sv_darkroom_card(?array $me, ?array $state = null): string {
 // ---------------------------------------------------------------- 🔞 GhostStrip Chat (18+-Räume in GhostChat, inc/modules/chat18.php)
 /**
  * POST „sv_ch18“: nur die Besitzerin (nx_age_is_owner) mit Passwort + 2FA (sv_stepup, 5 min). op = space (Space anlegen lassen) | raum
- * (Raum anlegen lassen, name) | freigeben (Sperre nach Not-Aus aufheben – nur ohne Not-Aus). Angelegt wird vom Root-Script beim nächsten
+ * (Raum anlegen lassen, name) | freigeben (Sperre nach Not-Aus aufheben – nur ohne Not-Aus; mit eingetragenem Freigabe-Gerät nur über die
+ * Geräte-Freigabe der Besitzerin, Anfrage chat18_frei; Liste der Geräte fehlerhaft → abgelehnt). Angelegt wird vom Root-Script beim nächsten
  * Abgleich (≤ 1 min, System-Konto). Jeder Versuch steht im Audit-Log (security).
  */
 function admin_chat18_post(?array $me, array $in): string {
@@ -135,7 +136,7 @@ function admin_chat18_post(?array $me, array $in): string {
         if (trim((string)($in['password'] ?? '')) === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen.');
         sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));
     }
-    if ($op === 'freigeben') return ch18_unlock($me);
+    if ($op === 'freigeben') return ch18_release_request($me);   // mit eingetragenem Freigabe-Gerät nur über die Geräte-Freigabe (Liste kaputt → abgelehnt)
     if (ch18_locked()) throw new InvalidArgumentException('Die 🔞-Räume sind nach einem Not-Aus gesperrt – erst freigeben.');
     if ($op === 'space') return ch18_space_wish($me) ? 'Space angefragt – das System-Konto legt ihn innerhalb einer Minute an.' : 'Der Space ist schon angelegt bzw. angefragt.';
     ch18_room_wish($me, (string)($in['name'] ?? ''));
@@ -168,7 +169,8 @@ function sv_chat18_card(?array $me, bool $installed): string {
         . 'für Brücken und Bots gesperrt. Eingeladen wird, wer auf <a href="chat18.php">🔞 GhostChat-Räume</a> zugestimmt hat und durchs Darkroom-Tor kommt; alle anderen entfernt der Abgleich jede Minute. '
         . 'Moderation: Recht „' . e(CH18_PERM_MOD) . '“ (nur du vergibst es). Not-Aus → alle hinaus, Räume blockiert; freigeben nur du.</p>';
     if ($lock) {
-        $h .= $form('freigeben', '', 'Räume wieder freigeben', 'btn-danger', 'Sperre aufheben? Danach lädt der Abgleich wieder alle ein, die zugestimmt haben und durchs Tor kommen.');
+        if (($pend = ch18_release_pending()) > 0) $h .= $row('Anfrage „freigeben“', 'wartet auf deine Freigabe in der Admin-App (bis ' . e(date('H:i', $pend)) . ')', 'sv-warn');
+        $h .= $form('freigeben', '', 'Räume wieder freigeben (mit Freigabe-Gerät: Bestätigung in der Admin-App)', 'btn-danger', 'Sperre aufheben? Danach lädt der Abgleich wieder alle ein, die zugestimmt haben und durchs Tor kommen.');
     } else {
         if (!array_filter($rooms, fn($r) => $r['kind'] === 'space')) $h .= $form('space', '', 'Space anlegen');
         $h .= $form('raum', '<input type="text" name="name" maxlength="60" required placeholder="Raum-Name" aria-label="Name des neuen Raums" style="min-height:32px">', 'Raum anlegen');

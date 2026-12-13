@@ -47,6 +47,12 @@ const FG_AGE_ACTION = 'age_grant';  // 🔞 manuelle 18+-Freigabe der Besitzerin
  * (Schutz steigt) geht sofort ohne Gerät und bricht offene Anfragen ab. Nie ein Auftrag für den Agent.
  */
 const FG_DR_ACTION = 'darkroom_weich';
+/**
+ * 🔞 GhostStrip Chat: 18+-Räume nach einem Not-Aus wieder freigeben (Leitung 2026-12-13, Schutz sinkt) – wie darkroom_weich nur die Besitzerin
+ * (Zentrale, Passwort + 2FA) UND ihre Geräte-Freigabe, sobald ein Gerät eingetragen ist. Argument „frei <Freigabe-Nummer>“ (gilt nur für die
+ * Sperre, für die es angefragt wurde). Die Webseite prüft die Signatur selbst und hebt die Sperre erst dann auf (fg_ch18_apply). Nie ein Auftrag für den Agent.
+ */
+const FG_CH18_ACTION = 'chat18_frei';
 const FG_MAINT_ACTION = 'site_maintenance';   // 🔌 Wartungsmodus der Webseite an/aus (Claude-Anfrage; setzt die Webseite selbst, nie der Agent)
 const FG_SELF_CLAUDE = 2;           // self_req: Anfrage aus dem Claude-Konnektor „Server-Aktionen“ (nur die Besitzerin entscheidet)
 const FG_STATES = ['offen' => '⏳ offen', 'freigegeben' => '✅ freigegeben', 'abgelehnt' => '❌ abgelehnt', 'abgelaufen' => '⌛ abgelaufen'];
@@ -61,6 +67,7 @@ const FG_LABELS = [
     'backup_plan' => 'Backup-Plan ändern', 'backup_verify' => 'Neuestes Backup prüfen', 'superuser_add' => 'Superuser ernennen', 'superuser_del' => 'Superuser entfernen',
     'age_grant' => '🔞 Verified 18+ manuell vergeben (Besitzerin)',
     'darkroom_weich' => '🔞 Darkroom-Sperre auf „weich“ (ohne Recht – Verified 18+ + Zwei-Faktor bleiben; Besitzerin)',
+    'chat18_frei' => '🔞 GhostStrip Chat: Räume nach Not-Aus wieder freigeben (Besitzerin)',
     'speicher_test' => 'Zusatzspeicher testen', 'speicher_bereich' => 'Zusatzspeicher: Bereich auslagern/zurückholen',
     'site_maintenance' => '🛠 Wartungsmodus der Webseite an/aus', 'mstdn_quelle' => 'Mastodon-Quelle umschalten (offiziell/GhostNode-Fork)',
     'tempo_status' => 'Speedboost-Stand ansehen', 'mstdn_status' => 'Mastodon-Zustand ansehen',
@@ -273,10 +280,12 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     $age = (string)$r['action'] === FG_AGE_ACTION;
     $dr = (string)$r['action'] === FG_DR_ACTION;
     $tf = (string)$r['action'] === 'twofa_senken';   // 🔐 2FA-Hebel senken (inc/core/twofa.php, TWOFA_FG_ACTION)
-    if ($age || $dr || $tf) {   // 🔞/🔐 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
+    $c18 = (string)$r['action'] === FG_CH18_ACTION;   // 🔞 GhostStrip Chat nach Not-Aus freigeben (inc/modules/chat18.php)
+    if ($age || $dr || $tf || $c18) {   // 🔞/🔐 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
         $own = adm_owner_id();
         if ($own <= 0 || (int)$u['id'] !== $own || (int)($dev['user_id'] ?? 0) !== $own || (int)$r['requester_id'] !== $own) {
-            fg_log(($tf ? '2FA-Hebel' : ($dr ? 'Darkroom-Sperre' : '18+-Freigabe')) . ': Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
+            fg_log(($c18 ? 'GhostStrip Chat' : ($tf ? '2FA-Hebel' : ($dr ? 'Darkroom-Sperre' : '18+-Freigabe'))) . ': Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
+            if ($c18) throw new AdmError(403, 'Die 🔞-Räume nach einem Not-Aus gibt nur die Besitzerin auf ihrem eigenen Gerät frei.');
             throw new AdmError(403, $tf ? 'Das Senken des 2FA-Schutzes bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : ($dr ? 'Die Darkroom-Sperre „weich“ bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.'));
         }
     }
@@ -319,6 +328,7 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     if ($age) return fg_age_apply($u, $dev, $r, is_array($extra) ? (array)($extra['age'] ?? []) : [], $fp);
     if ($dr) return fg_dr_apply($u, $dev, $r, $fp);
     if ($tf) return fg_2fa_apply($u, $dev, $r, $fp);
+    if ($c18) return fg_ch18_apply($u, $dev, $r, $fp);
     if ((string)$r['action'] === FG_MAINT_ACTION) return fg_maint_apply($u, $dev, $r, $fp);
     try {
         sv_job_write((string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], '',
@@ -402,6 +412,29 @@ function fg_2fa_apply(array $u, array $dev, array $r, string $fp): array {
     $db->prepare("UPDATE admin_approvals SET agent_state = 'angewendet', agent_note = ?, extra = '' WHERE id = ?")->execute([mb_substr(twofa_change_label($c), 0, 200), (int)$r['id']]);
     fg_log('freigegeben (2FA-Hebel gesenkt)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
     return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – ' . ltrim($msg, '✔ ')];
+}
+
+/**
+ * 🔞 freigegebene „Räume nach Not-Aus freigeben“ anwenden (Signatur, Fingerabdruck, Besitzerin sind in fg_decide geprüft). Nur eigene Anfrage der
+ * Besitzerin (self_req 1), Argument genau „frei <aktuelle Freigabe-Nummer>“ (eine ältere Anfrage hebt nie eine neuere Sperre auf), nie während Not-Aus.
+ */
+function fg_ch18_apply(array $u, array $dev, array $r, string $fp): array {
+    $db = site_db();
+    try {
+        require_once __DIR__ . '/chat18.php';
+        if ((int)$r['self_req'] !== 1 || !hash_equals(ch18_fg_arg(), (string)$r['arg'])) throw new InvalidArgumentException('Die Anfrage passt nicht (mehr) zur aktuellen Sperre – bitte neu anfragen.');
+        if (!ch18_locked()) throw new InvalidArgumentException('Die Räume sind nicht gesperrt.');
+        ch18_unlock($u, 'Geräte-Freigabe ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
+        if (ch18_locked()) throw new RuntimeException('Sperre nicht aufgehoben.');
+    } catch (Throwable $e) {
+        $msg = $e instanceof InvalidArgumentException ? $e->getMessage() : 'Interner Fehler.';
+        $db->prepare("UPDATE admin_approvals SET agent_state = 'Fehler', agent_note = ?, extra = '' WHERE id = ?")->execute([mb_substr($msg, 0, 200), (int)$r['id']]);
+        fg_log('GhostStrip Chat konnte nicht freigegeben werden', $r, $u, $msg, 'fehler');
+        throw new AdmError(409, $msg);
+    }
+    $db->prepare("UPDATE admin_approvals SET agent_state = 'angewendet', agent_note = ?, extra = '' WHERE id = ?")->execute(['🔞-Räume freigegeben', (int)$r['id']]);
+    fg_log('freigegeben (🔞-Räume nach Not-Aus)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
+    return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – der nächste Abgleich (≤ 1 min) gibt die 🔞-Räume frei und lädt wieder ein.'];
 }
 
 /** offene Anfragen „Darkroom-Sperre weich“ abbrechen (beim Schalten auf „hart“) → Anzahl */

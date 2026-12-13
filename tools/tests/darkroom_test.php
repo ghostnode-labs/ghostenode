@@ -606,7 +606,7 @@ t(throws(fn() => fg_decide(user_load($owner), $devO, $fake['rid'], true, $sigOf(
 t(throws(fn() => fg_request(user_load($ADM) + ['permissions' => ['system.manage']], FG_DR_ACTION, 'weich'), '/Unbekannter Auftrag|Superuser/'), 'kein anderer Weg: normale Freigabe-Anfrage „darkroom_weich“ → abgelehnt');
 $ownApp = fn(int $uid) => array_column(array_filter(fg_open(), fn($r) => (string)$r['action'] !== FG_DR_ACTION || $uid === adm_owner_id()), 'action');
 admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'weich']);
-t(in_array(FG_DR_ACTION, $ownApp($owner), true) && !in_array(FG_DR_ACTION, $ownApp($ADM), true) && str_contains((string)file_get_contents($root . '/inc/modules/admindev.php'), '[FG_AGE_ACTION, FG_DR_ACTION]'),
+t(in_array(FG_DR_ACTION, $ownApp($owner), true) && !in_array(FG_DR_ACTION, $ownApp($ADM), true) && str_contains((string)file_get_contents($root . '/inc/modules/admindev.php'), '[FG_AGE_ACTION, FG_DR_ACTION'),
     'Admin-App: „weich“-Anfrage sieht nur die Besitzerin');
 admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']);
 @unlink(SV_DIR . '/status.json');

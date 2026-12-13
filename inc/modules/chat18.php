@@ -28,6 +28,20 @@ const CH18_FLAG = 'dev.ghostnode-labs.adult';
 const CH18_ROOM_MAX = 20;
 /** frisch zugestimmt (Sekunden): der Abgleich lädt auch ein, wer einen Raum vorher selbst verlassen hat („Einladungen erneut senden“) */
 const CH18_FRESH = 900;
+/** Freigabe-Anfrage „Räume nach Not-Aus freigeben“ (Geräte-Freigabe der Besitzerin, inc/modules/freigabe.php; Argument „frei <Freigabe-Nummer>“) */
+const CH18_FG_ACTION = 'chat18_frei';
+
+/**
+ * Protokoll für 🔞-Vorgänge mit Personen- oder Raumbezug (Zustimmung, Raum-Namen, Raum-IDs, Abgleich): NUR ins 18+-markierte Ereignis-/Audit-Log
+ * (log_record_nsfw – maskiert für alle ohne 18+-Zugang, nach Discord nur „🔞 ***“); das alte audit_log bekommt nur „🔞 ***“.
+ */
+function ch18_log(string $action, string $detail, string $level, ?array $actor): void {
+    try {
+        require_once __DIR__ . '/../core/logs.php';
+        log_record_nsfw($action, ['actor_id' => isset($actor['id']) ? (int)$actor['id'] : null, 'actor' => (string)($actor['username'] ?? ''),
+            'detail' => mb_substr($detail, 0, 500), 'level' => $level === 'info' ? 'info' : 'warn'], $actor !== null && !empty($actor['id']));
+    } catch (Throwable $e) { error_log('chat18: Protokoll – ' . $e->getMessage()); }
+}
 
 /** eigene Tabellen (additiv, SQLite + MySQL) */
 function ch18_schema(): void {
@@ -68,17 +82,62 @@ function ch18_lock_set(string $why, ?array $actor = null): void {
 }
 
 /**
- * Sperre aufheben – NUR die Besitzerin (prüft der Aufrufer: inc/admin/darkroom_card.php mit Passwort + 2FA) und nur ohne Not-Aus.
+ * Sperre aufheben – NUR die Besitzerin und nur ohne Not-Aus. Aufrufer: ch18_release_request (Zentrale, Passwort + 2FA, ohne eingetragenes
+ * Freigabe-Gerät) bzw. fg_ch18_apply (nach der signierten Geräte-Freigabe der Besitzerin). $via steht im Audit-Log.
  * Erhöht die Freigabe-Nummer: das Root-Script hebt seine eigene Sperr-Marke erst bei einer neueren Nummer auf.
  */
-function ch18_unlock(array $owner): string {
+function ch18_unlock(array $owner, string $via = 'Zentrale (Passwort + 2FA)'): string {
     require_once __DIR__ . '/oidc.php';
     if (oidc_site_panic()) throw new InvalidArgumentException('Der Not-Aus der Webseite ist noch an – erst ausschalten, dann die Räume freigeben.');
     if (!ch18_locked()) return 'Die Räume sind nicht gesperrt.';
     set_setting('chat18_serial', (string)(ch18_serial() + 1));
     set_setting('chat18_lock', '0');
-    audit('🔞 GhostStrip Chat: Sperre aufgehoben', 'durch die Besitzerin – Einladungen gehen beim nächsten Abgleich (≤ 1 min) wieder an alle, die zugestimmt haben und durchs Tor kommen', 'security', $owner);
+    audit('🔞 GhostStrip Chat: Sperre aufgehoben', 'durch die Besitzerin (' . mb_substr($via, 0, 160) . ') – Einladungen gehen beim nächsten Abgleich (≤ 1 min) wieder an alle, die zugestimmt haben und durchs Tor kommen', 'security', $owner);
     return 'Sperre aufgehoben – der nächste Abgleich (≤ 1 min) gibt die Räume frei und lädt wieder ein.';
+}
+
+/** Argument (= signierter Text) der Geräte-Freigabe: an die aktuelle Freigabe-Nummer gebunden – gilt nur für DIESE Sperre */
+function ch18_fg_arg(): string { return 'frei ' . ch18_serial(); }
+
+/**
+ * „Räume wieder freigeben“ (Zentrale, Besitzerin + Passwort/2FA prüft der Aufrufer). Schutz sinkt → wie Darkroom „weich“ und der 2FA-Hebel:
+ * ist auf dem Server ein Freigabe-Gerät eingetragen, NUR mit Geräte-Freigabe der Besitzerin (Anfrage CH18_FG_ACTION, fg_decide → fg_ch18_apply);
+ * Liste der Freigabe-Geräte fehlerhaft → abgelehnt (fail closed); ohne eingetragenes Gerät sofort. Nie während Not-Aus. → Meldung
+ */
+function ch18_release_request(array $owner): string {
+    require_once __DIR__ . '/oidc.php';
+    if (oidc_site_panic()) throw new InvalidArgumentException('Der Not-Aus der Webseite ist noch an – erst ausschalten, dann die Räume freigeben.');
+    if (!ch18_locked()) return 'Die Räume sind nicht gesperrt.';
+    if (!function_exists('fg_create')) require_once __DIR__ . '/freigabe.php';
+    if (!function_exists('sv_status')) require_once __DIR__ . '/../admin/server_tab.php';   // fg_approvers liest den Stand des Root-Agents über sv_status
+    $ap = function_exists('sv_status') ? fg_approvers() : ['state' => 'fehler'];   // ohne Stand nie „kein Gerät“ annehmen (fail closed)
+    if ($ap['state'] === 'fehler') {
+        audit('🔞 GhostStrip Chat: Freigabe abgelehnt', 'Liste der Freigabe-Geräte fehlerhaft – ohne Geräte-Freigabe nicht möglich', 'security', $owner);
+        throw new InvalidArgumentException('Die Liste der Freigabe-Geräte auf dem Server ist fehlerhaft – die Räume bleiben gesperrt, bis sie wieder lesbar ist (als root: ghostnode freigabe status).');
+    }
+    if ($ap['state'] !== 'an') return ch18_unlock($owner, 'Zentrale, Passwort + 2FA – kein Freigabe-Gerät eingetragen');
+    $r = fg_create($owner, CH18_FG_ACTION, ch18_fg_arg(), true);
+    if (!empty($r['existing'])) return 'Die Anfrage „Räume freigeben“ wartet schon auf deine Freigabe in der Admin-App (bis ' . date('H:i', (int)$r['expires']) . ').';
+    audit('🔞 GhostStrip Chat: Freigabe angefragt', 'wartet auf die Geräte-Freigabe der Besitzerin (Anfrage ' . $r['rid'] . ')', 'security', $owner);
+    return '🔐 Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann werden die Räume freigegeben.';
+}
+
+/** offene Anfrage „Räume freigeben“ (Ablauf-Zeit) oder 0 – nur Anzeige */
+function ch18_release_pending(): int {
+    try {
+        if (!function_exists('fg_schema')) require_once __DIR__ . '/freigabe.php';
+        fg_schema();
+        $st = site_db()->prepare("SELECT MAX(expires) FROM admin_approvals WHERE action = ? AND status = 'offen' AND expires >= ?"); $st->execute([CH18_FG_ACTION, fg_now()]);
+        return (int)$st->fetchColumn();
+    } catch (Throwable $e) { return 0; }
+}
+
+/** Konto gelöscht: Zustimmung entfernen (Konto-Nummern werden nie wieder vergeben – trotzdem keine Zustimmung „erben“ lassen) */
+function ch18_delete_user(int $uid): void {
+    try {
+        if (setting('chat18_schema', '0') !== '1') return;
+        site_db()->prepare('DELETE FROM chat18_optin WHERE user_id = ?')->execute([$uid]);
+    } catch (Throwable $e) { error_log('chat18: Zustimmung beim Löschen nicht entfernt – ' . $e->getMessage()); }
 }
 
 /**
@@ -137,19 +196,19 @@ function ch18_optin_set(array $me, bool $on): string {
     if (!$on) {
         $had = ch18_optin_time($uid) > 0;
         $db->prepare('DELETE FROM chat18_optin WHERE user_id = ?')->execute([$uid]);
-        if ($had) audit('🔞 GhostStrip Chat: Zustimmung widerrufen', 'keine Einladungen mehr; der nächste Abgleich (≤ 1 min) entfernt das Konto aus allen Räumen', 'security', $me);
+        if ($had) ch18_log('🔞 GhostStrip Chat: Zustimmung widerrufen', 'keine Einladungen mehr; der nächste Abgleich (≤ 1 min) entfernt das Konto aus allen Räumen', 'security', $me);
         return 'Zustimmung widerrufen – du wirst innerhalb einer Minute aus allen 🔞-Räumen entfernt und nicht mehr eingeladen. '
             . 'Nachrichten, die schon auf deinen Geräten geladen sind, bleiben dort, bis du sie in deinem Chat-Programm löschst.';
     }
     $why = ch18_deny_reason($me, true);
     if ($why !== '') {
-        audit('🔞 GhostStrip Chat: Beitritt abgelehnt', ch18_reason_text($why), 'security', $me);
+        ch18_log('🔞 GhostStrip Chat: Beitritt abgelehnt', ch18_reason_text($why), 'security', $me);
         throw new InvalidArgumentException(ch18_reason_text($why));
     }
     $again = ch18_optin_time($uid) > 0;
     $db->prepare('DELETE FROM chat18_optin WHERE user_id = ?')->execute([$uid]);
     $db->prepare('INSERT INTO chat18_optin (user_id, created) VALUES (?, ?)')->execute([$uid, time()]);
-    audit('🔞 GhostStrip Chat: ' . ($again ? 'Einladungen erneut angefragt' : 'Zustimmung (Beitritt)'), 'Einladung beim nächsten Abgleich (≤ 1 min), solange das Konto durchs Tor kommt', 'security', $me);
+    ch18_log('🔞 GhostStrip Chat: ' . ($again ? 'Einladungen erneut angefragt' : 'Zustimmung (Beitritt)'), 'Einladung beim nächsten Abgleich (≤ 1 min), solange das Konto durchs Tor kommt', 'security', $me);
     return $again ? 'Einladungen werden innerhalb einer Minute erneut gesendet – auch in Räume, die du vorher verlassen hast.'
         : 'Zugestimmt – die Einladungen kommen innerhalb einer Minute in GhostChat (Space „' . CH18_NAME . '“).';
 }
@@ -168,7 +227,7 @@ function ch18_space_wish(?array $actor): bool {
     $st = $db->prepare("SELECT COUNT(*) FROM chat18_rooms WHERE rkey = 'space'"); $st->execute();
     if ((int)$st->fetchColumn() > 0) return false;
     $db->prepare("INSERT INTO chat18_rooms (rkey, kind, name, room_id, status, created, updated) VALUES ('space', 'space', ?, '', 'wunsch', ?, ?)")->execute([CH18_NAME, time(), time()]);
-    audit('🔞 GhostStrip Chat: Space angefragt', 'wird beim nächsten Abgleich (≤ 1 min) vom System-Konto angelegt', 'security', $actor);
+    ch18_log('🔞 GhostStrip Chat: Space angefragt', 'wird beim nächsten Abgleich (≤ 1 min) vom System-Konto angelegt', 'security', $actor);
     return true;
 }
 
@@ -183,7 +242,7 @@ function ch18_room_wish(?array $actor, string $name): string {
     ch18_space_wish($actor);
     $key = 'w' . bin2hex(random_bytes(4));
     $db->prepare("INSERT INTO chat18_rooms (rkey, kind, name, room_id, status, created, updated) VALUES (?, 'room', ?, '', 'wunsch', ?, ?)")->execute([$key, $n, time(), time()]);
-    audit('🔞 GhostStrip Chat: Raum angefragt', '„' . $n . '“ – wird beim nächsten Abgleich (≤ 1 min) angelegt', 'security', $actor);
+    ch18_log('🔞 GhostStrip Chat: Raum angefragt', '„' . $n . '“ – wird beim nächsten Abgleich (≤ 1 min) angelegt', 'security', $actor);
     return $key;
 }
 
@@ -252,11 +311,12 @@ function ch18_report(array $r): int {
     $ohne = array_values(array_filter((array)($r['ohne_konto'] ?? []), fn($s) => is_string($s) && preg_match('/^[0-9]{1,12}$/', $s)));
     $fehler = array_values(array_map(fn($s) => mb_substr((string)$s, 0, 120), array_slice(array_filter((array)($r['fehler'] ?? []), 'is_string'), 0, 10)));
     $stat = ['time' => time(), 'lock' => !empty($r['lock']), 'invited' => $num('invited'), 'kicked' => $num('kicked'), 'promoted' => $num('promoted'),
-        'demoted' => $num('demoted'), 'fixed' => $num('fixed'), 'ohne_konto' => array_slice($ohne, 0, 500), 'fehler' => $fehler];
+        'demoted' => $num('demoted'), 'fixed' => $num('fixed'), 'fremd' => $num('fremd'), 'ohne_konto' => array_slice($ohne, 0, 500), 'fehler' => $fehler];
     set_setting('chat18_status', json_encode($stat, JSON_UNESCAPED_UNICODE));
-    if ($stat['invited'] + $stat['kicked'] + $stat['promoted'] + $stat['demoted'] + $stat['fixed'] > 0 || $fehler) {
-        audit('🔞 GhostStrip Chat: Abgleich', sprintf('%d eingeladen · %d entfernt · %d Moderation vergeben · %d entzogen · %d Einstellungen korrigiert%s', $stat['invited'], $stat['kicked'],
-            $stat['promoted'], $stat['demoted'], $stat['fixed'], $fehler ? ' · Fehler: ' . implode('; ', $fehler) : ''), $stat['kicked'] + $stat['demoted'] + $stat['fixed'] > 0 || $fehler ? 'security' : 'info', ['id' => null, 'username' => 'ghostnode-root']);
+    if ($stat['invited'] + $stat['kicked'] + $stat['promoted'] + $stat['demoted'] + $stat['fixed'] + $stat['fremd'] > 0 || $fehler) {   // Raum-IDs/Fehler nur ins 18+-Protokoll
+        ch18_log('🔞 GhostStrip Chat: Abgleich', sprintf('%d eingeladen · %d entfernt · %d Moderation vergeben · %d entzogen · %d Einstellungen korrigiert%s%s', $stat['invited'], $stat['kicked'],
+            $stat['promoted'], $stat['demoted'], $stat['fixed'], $stat['fremd'] ? ' · ⚠ ' . $stat['fremd'] . ' Änderung(en) nicht vom System-Konto' : '', $fehler ? ' · Fehler: ' . implode('; ', $fehler) : ''),
+            $stat['kicked'] + $stat['demoted'] + $stat['fixed'] + $stat['fremd'] > 0 || $fehler ? 'security' : 'info', ['id' => null, 'username' => 'ghostnode-root']);
     }
     return $n;
 }

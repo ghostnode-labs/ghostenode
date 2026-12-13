@@ -70,6 +70,9 @@ function botlink_nsfw_set(bool $on, array $who): array {
     set_setting('discord_nsfw_off', $on ? '' : '1');
     audit($on ? '18+: Panik aufgehoben (18+ wieder erlaubt)' : '18+: Panik – 18+ überall aus (Webseite, Apps, Bot)', '', $on ? 'info' : 'security', $who);
     try { if (!function_exists('sa_panic')) require_once __DIR__ . '/socialapi.php'; sa_panic(!$on); } catch (Throwable $e) { /* GhostSocial API ist optional – das Tor des Bots gilt unabhängig davon */ }
+    if (!$on) {   // 🔞 GhostStrip Chat: Sperre SOFORT (bleibt bis zur Freigabe der Besitzerin – auch wenn der Not-Aus vor dem nächsten Abgleich wieder aus ist)
+        try { if (setting('chat18_schema', '0') === '1') { require_once __DIR__ . '/chat18.php'; ch18_lock_set('Not-Aus der Webseite', $who); } } catch (Throwable $e) { error_log('chat18: Sperre beim Not-Aus nicht gesetzt – ' . $e->getMessage()); }
+    }
     if ($on) return ['pushed' => false];
     try { botlink_call('nsfw_off', []); return ['pushed' => true]; } catch (Throwable $e) { return ['pushed' => false, 'error' => $e->getMessage()]; }
 }

@@ -32,3 +32,27 @@ The web server never serves this file (`.htaccess`).
 - **Admin:** card "🔞 GhostStrip Chat" (owner only) – request space/rooms, list rooms, release after panic; root CLI
   `ghostnode matrix strip status|sync|einrichten|raum NAME`. Everything is audit-logged.
 - **Hint in the UI:** messages already loaded on a device stay there after removal.
+
+### New in GhostStrip Chat – security review (2026-12-13)
+- **Release after panic needs the owner's device:** as soon as an approval device is registered on the server, "Räume wieder freigeben"
+  only creates a request `chat18_frei` (argument `frei <release number>`). Only the owner decides it, on her own device, with a valid
+  signature over the canonical text (same pattern as `darkroom_weich` / `twofa_senken`); the website checks signature, fingerprint list
+  and owner, and only then lifts the lock. The request is bound to the current release number, so an old request never releases a later
+  lock; never while panic is on; one-time. Broken device list → refused (fail closed); no device registered → password + 2FA as before.
+  Only the owner sees the request in the admin app.
+- **Panic switch locks immediately:** switching the website panic on (`botlink_nsfw_set`) sets the GhostStrip lock at once – it stays
+  even if panic is switched off again before the next sync run.
+- **Panic always blocks first:** in lock mode every known room is blocked in Synapse *before* its state is read, so a room whose state
+  is temporarily unreadable is still closed; members are kicked as soon as the state is readable again.
+- **Rooms known to the website are always synced:** if the root's state file is lost, rooms and space from the website plan are adopted
+  (also in lock/remove-only mode), but only if `gnsystem` created them without federation **and** they carry the 18+ marker
+  `dev.ghostnode-labs.adult` – nothing is created twice, and a foreign room id from the website is never adopted.
+- **Foreign changes are detected and undone:** invites, power levels, join rules, history, guest access, encryption, aliases, names and
+  space children/parents not sent by `gnsystem` (e.g. a Synapse admin using `make_room_admin`, which in room v12 borrows the creator's
+  power and grants PL 100) are counted as "fremd", reported (owner card + 18+ log) and reset on the same run; foreign
+  `m.space.child`/`m.space.parent` entries (e.g. an ungated room advertised in the 18+ space) are removed. Remaining risk: a Synapse
+  server admin can still get into a room for up to one sync interval (≤ 1 min) – Synapse admins are server operators by design.
+- **No 18+ details in the plain audit log:** opt-in, opt-out, refused join, room/space requests (room names) and sync reports (room ids,
+  errors) go only to the 18+-marked event/audit log (`log_record_nsfw`, masked for everybody without 18+ access, "🔞 ***" to Discord);
+  the old `audit_log` only gets "🔞 ***" without person or text. Lock/release entries (no person, no room) stay in the normal audit log.
+- **Account deletion** (admin, bulk, self-deletion) removes the opt-in row.
