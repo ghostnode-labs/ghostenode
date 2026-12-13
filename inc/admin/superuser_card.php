@@ -10,6 +10,7 @@
  *
  * Kette (alles muss stimmen, sonst nichts):
  *   admin.php: Recht system.manage (SV_SU_ADMIN_ACTIONS) → sv_su_post: kein „Ansicht als Rolle“, nur bestehende Superuser (sv_is_superuser;
+ *   ernennen seit 2026-12-13 nur die Besitzerin, weil Superuser immer alle Rechte haben;
  *   reine system.manage-Admins nie – auch nicht bei leerer Liste; den ersten Superuser trägt immer root im Terminal ein) →
  *   sv_request → sv_su_check: nie aus der Admin-App, immer Passwort + 2FA
  *   (SV_ALWAYS_STEPUP, 5 Minuten), Ziel: Konto da, aktiv, nicht abgelaufen/gebannt, mit 2FA, mit Recht system.manage; entfernen: nur
@@ -20,6 +21,7 @@
  * Admins in Panel/Mastodon ab (ghostnode sso admin-sync, wie im Terminal).
  */
 const SV_SU_ACTIONS = ['superuser_add', 'superuser_del'];
+const SV_SU_OWNER_ADD = 'Superuser ernennt nur die Besitzerin (oder root im Terminal) – Superuser haben immer alle Rechte, auch „🔞 Darkroom“.';
 /** Aktionen der Karte → Recht (admin.php $perm_for); Superuser, Step-up und Server-Code prüfen sv_su_post/sv_request/der Agent */
 const SV_SU_ADMIN_ACTIONS = ['sv_su_add' => 'system.manage', 'sv_su_del' => 'system.manage'];
 /** Benutzername wie auf der Webseite (auth.php), aber nie mit „.“ oder „-“ am Anfang (gleiche Regel im Agent und im Root-Script) */
@@ -66,6 +68,9 @@ function sv_su_pending_dels(): array {
 function sv_su_check(string $action, string $arg, ?array $me, ?array $as): void {
     if ($as !== null) throw new InvalidArgumentException('Superuser ernennen oder entfernen geht nur in der Zentrale (mit Passwort + 2FA) – nie über die Admin-App.');
     if (!$me || !empty($me['preview']) || !sv_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser dürfen Superuser ernennen oder entfernen.');
+    // Besitzerin, 2026-12-13: Superuser haben immer ALLE Rechte (auch 🔞 Darkroom, das nur sie vergibt) → ernennen = alle Rechte vergeben = nur sie
+    // (oder root im Terminal). Entfernen nimmt nur Rechte und bleibt bei allen Superusern.
+    if ($action === 'superuser_add' && !roles_is_owner($me)) throw new InvalidArgumentException(SV_SU_OWNER_ADD);
     if (!sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Superuser ernennen oder entfernen.');
     if (!sv_su_name_ok($arg)) throw new InvalidArgumentException('Ungültiger Benutzername (3–32 Zeichen: Buchstaben, Ziffern, _ . -; nicht mit . oder - am Anfang).');
     $list = sv_su_list(); $n = sv_su_norm($arg);
@@ -98,6 +103,10 @@ function sv_su_post(string $act, array $in): string {
     if (!sv_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser dürfen Superuser ernennen oder entfernen – du kannst hier nur schauen.');
     $name = ltrim(trim((string)($in['name'] ?? '')), '@');
     $add = $act === 'sv_su_add';
+    if ($add && !roles_is_owner($me)) {   // vor jeder Konto-Prüfung: keine Auskunft über Konten
+        sv_su_log('Superuser: ernennen abgelehnt', $me, mb_substr($name, 0, 40), 'nicht die Besitzerin', 'abgelehnt');
+        throw new InvalidArgumentException(SV_SU_OWNER_ADD);
+    }
     $label = $add ? 'Superuser: ernennen' : 'Superuser: entfernen';
     try {
         if ($add) {
@@ -152,6 +161,7 @@ function sv_su_card(): string {
     if (!$ok) return $h . '<p class="muted small">Ernennen und entfernen braucht jedes Mal dein Passwort + 2FA (gilt 5 Minuten).</p>'
         . '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth">'
         . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form></div>';
+    if (!roles_is_owner($me)) return $h . '<p class="muted small">👑 Ernennen kann nur die Besitzerin (oder root: <code>ghostnode superuser @name</code>) – Superuser haben immer alle Rechte.</p></div>';
     $h .= '<form method="POST" class="sv-su-add"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_su_add">'
         . '<label class="field" for="sv-su-name">Superuser ernennen (Konto mit 2FA und dem Recht „System“)</label>'
         . '<div class="sv-su-row"><input id="sv-su-name" name="name" required minlength="3" maxlength="33" autocomplete="off" spellcheck="false" pattern="@?[\p{L}\p{N}_][\p{L}\p{N}_.\-]{2,31}" placeholder="Benutzername" style="flex:1;min-width:10em"> '
