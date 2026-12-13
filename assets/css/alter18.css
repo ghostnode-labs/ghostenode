@@ -43,3 +43,19 @@ body.a18{padding:0;display:block}
 .a18-prog{height:6px;background:rgba(255,255,255,.18)}
 .a18-prog span{display:block;height:100%;width:0;background:var(--accent-cyan)}
 @media (prefers-contrast:more){.a18-cue{background:#000}}
+/* Hauptaktion links oben (Formular bzw. „VRChat verbinden“ / Stand) – eine prominente Aktion, Info-Karten rechts (Mauerwerk füllt auf) */
+.a18-main{border-color:var(--accent-gold)}
+.a18-act{margin:14px 0 6px}
+.a18-card .a18-big{min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 20px;font-size:1rem}
+/* 👁 Vorschau der Besitzerin */
+.a18-pv{border-color:var(--accent-cyan)}
+.a18-pvnav{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:6px;font-size:.9rem}
+.a18-pvnav a{display:inline-flex;align-items:center;min-height:28px}
+.a18-pvnav a[aria-current="page"]{font-weight:700;text-decoration:underline}
+@media (pointer:coarse){.a18-pvnav a{min-height:44px}}
+/* Hauptaktion | Info-Karten: zwei sz-m-Spalten im 4er-Raster, immer gleich hoch (keine Lücke unten links oder rechts) */
+.a18-split{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:stretch;min-width:0}
+.a18-split>.sz-m{grid-column:span 2}
+@media (max-width:979px){.a18-split{grid-template-columns:minmax(0,1fr)}.a18-split>.sz-m{grid-column:1 / -1}}
+.a18-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.a18-col>:last-child{flex-grow:1}

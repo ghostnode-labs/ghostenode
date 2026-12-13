@@ -18,7 +18,7 @@
  *   Agent: nur Superuser (SUPERUSER_ONLY – normale Admins auch mit Server-Code nie) + Name/letzter Superuser noch einmal → Root-Script: Name/letzter Superuser ein drittes Mal.
  * Protokoll: jeder Antrag (und jede Ablehnung) als Sicherheits-Eintrag + Ereignis-Log (Bereich 🛡️ Rechte & Rollen, Stufe Warnung →
  * Versand wie alle Ereignisse über „📣 Logs → Discord“) + Audit-Log (log_record). Nach jeder Änderung gleicht das Root-Script die
- * Admins in Panel/Mastodon ab (ghostnode sso admin-sync, wie im Terminal).
+ * Admins in Panel/Mastodon/Pixelfed/Darkroom ab (ghostnode sso admin-sync, wie im Terminal).
  */
 const SV_SU_ACTIONS = ['superuser_add', 'superuser_del'];
 const SV_SU_OWNER_ADD = 'Superuser ernennt nur die Besitzerin (oder root im Terminal) – Superuser haben immer alle Rechte, auch „🔞 Darkroom“.';
@@ -124,7 +124,7 @@ function sv_su_post(string $act, array $in): string {
         throw $e;
     }
     if (str_starts_with($msg, 'Auftrag wartet schon')) return $msg;   // nichts Neues – nicht doppelt protokollieren
-    sv_su_log($label . ' beantragt', $me, $name, 'über die Zentrale (Passwort + 2FA) – der Server führt den Auftrag aus und gleicht danach die Admins in Panel/Mastodon ab');
+    sv_su_log($label . ' beantragt', $me, $name, 'über die Zentrale (Passwort + 2FA) – der Server führt den Auftrag aus und gleicht danach die Admins in Panel, Mastodon und Pixelfed ab');
     return $msg;
 }
 
@@ -134,7 +134,7 @@ function sv_su_card(): string {
     $list = sv_su_list(); $su = sv_is_superuser($me ?: null); $ok = sv_stepup_ok($me ?: null);
     $pend = array_values(array_filter(sv_pending(), fn($p) => in_array((string)($p['action'] ?? ''), SV_SU_ACTIONS, true)));
     $h = '<div class="panel sz-m sv-su" id="sv-su"><div class="panel-title"><span>// 👑 Superuser</span><span class="muted small">' . count($list) . ' eingetragen</span></div>'
-        . '<p class="muted small">Superuser dürfen Server-Aufträge geben und werden über „Mit GhostNode anmelden“ auch Admin im Gameserver-Panel und in Mastodon. Sie haben auf der Webseite immer <b>alle Rechte</b> – auch ohne Rolle und auch „🔞 Darkroom“ (hinein nur mit eigenem Verified 18+ und 2FA; weitergeben können sie es nicht). Entfernen nimmt die Rechte sofort.</p>';
+        . '<p class="muted small">Superuser dürfen Server-Aufträge geben und werden über „Mit GhostNode anmelden“ auch Admin im Gameserver-Panel, in Mastodon, Pixelfed und im Darkroom. Sie haben auf der Webseite immer <b>alle Rechte</b> – auch ohne Rolle und auch „🔞 Darkroom“ (hinein nur mit eigenem Verified 18+ und 2FA; weitergeben können sie es nicht). Entfernen nimmt die Rechte sofort.</p>';
     if (!$list) return $h . '<p class="sv-warn small">▲ Noch kein Superuser. Den ersten trägt immer root im Terminal ein: <code>ghostnode superuser @' . e((string)($me['username'] ?? 'name')) . '</code></p></div>';
     $owner = auth_account(); $ownerN = $owner ? sv_su_norm((string)$owner['username']) : '';
     $pdel = sv_su_pending_dels();
@@ -166,6 +166,6 @@ function sv_su_card(): string {
         . '<label class="field" for="sv-su-name">Superuser ernennen (Konto mit 2FA und dem Recht „System“)</label>'
         . '<div class="sv-su-row"><input id="sv-su-name" name="name" required minlength="3" maxlength="33" autocomplete="off" spellcheck="false" pattern="@?[\p{L}\p{N}_][\p{L}\p{N}_.\-]{2,31}" placeholder="Benutzername" style="flex:1;min-width:10em"> '
         . '<button class="btn btn-sm btn-gold">Ernennen</button></div></form>'
-        . '<p class="muted small">Der Server prüft noch einmal, trägt die Person ein und gleicht danach die Admins in Panel/Mastodon ab. Jede Änderung steht im Ereignis- und Audit-Log.</p>';
+        . '<p class="muted small">Der Server prüft noch einmal, trägt die Person ein und gleicht danach die Admins in Panel, Mastodon und Pixelfed ab. Jede Änderung steht im Ereignis- und Audit-Log.</p>';
     return $h . '</div>';
 }

@@ -125,6 +125,27 @@ function dr_deny_reason(?array $u, bool $sync = false): string {
 }
 
 /**
+ * Link „🔞 Darkroom“ für das Menü und die 18+-Startseite: nur, wenn das Tor diese Person JETZT einlassen würde (dr_deny_reason: Recht
+ * darkroom.access, Verified 18+ mit eigenem NSFW-Schalter, kein Not-Aus/Wartung, nicht gesperrt/gebannt/abgelaufen) UND der Darkroom
+ * eingerichtet ist (Adresse der OIDC-App „darkroom“, sitenav_service_urls). Sonst '' – dann erscheint nichts davon im HTML.
+ * Ohne das Recht wird gar nichts weiter geprüft (Menü auf jeder Seite: keine Abfragen für alle anderen).
+ */
+function dr_link_url(?array $u): string {
+    try {
+        if (!$u || empty($u['id']) || !empty($u['preview'])) return '';
+        $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']);
+        if (!in_array(DR_PERM, $perms, true)) return '';
+        if (!function_exists('sitenav_service_urls')) require_once __DIR__ . '/../core/sitenav.php';
+        $url = (string)(sitenav_service_urls()['darkroom'] ?? '');
+        if (!preg_match('#^https://[a-z0-9.-]+/$#', $url)) return '';
+        return dr_deny_reason($u) === '' ? $url : '';
+    } catch (Throwable $e) {
+        error_log('darkroom: Link-Prüfung fehlgeschlagen – ' . $e->getMessage());
+        return '';
+    }
+}
+
+/**
  * Prüfung beim Ausstellen eines Tickets (Webseite, mit der laufenden Anmeldung): dr_deny_reason + Passwortwechsel fällig + Sicherheitsstufe
  * DIESER Anmeldung (sec_session_ok wie bei den Dienst-Apps mit eigenem Recht) + Zwei-Faktor, falls die Webseite ihn für Apps verlangt.
  */

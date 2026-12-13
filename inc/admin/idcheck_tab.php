@@ -7,6 +7,8 @@
  * Einmal-Link · ✅ bestätigen (bestehender manueller Weg, höchstens 90 Tage) / ❌ ablehnen mit Grund → Bild sofort gelöscht.
  * 🎥 Video-Hilfe (inc/modules/videocheck.php): Ergebnis-Karte mit Ampel und Klartext neben der Kopie, Einzelbilder als Übersichtsbild über
  * einen eigenen Einmal-Link (gleiche Regeln), „Jetzt auswerten“ – nur eine Hilfe, bestätigt wird weiter über den bestehenden Weg.
+ * 🎥 Das Video ist PFLICHT (Besitzerin 2026-12-13): ohne Auswerte-Dienst ist der Ausweis-Weg geschlossen. „👁 Formular-Vorschau“ öffnet
+ * alter18.php?vorschau=1 (nur die Besitzerin, Hochladen/Video-Senden aus, auch ohne verbundenes VRChat-Konto).
  * Logik: inc/modules/idcheck.php. Kein Inline-Skript: Rückfragen über form[data-confirm] (assets/js/roles.js), Passkey über webauthn.js.
  */
 require_once __DIR__ . '/../modules/idcheck.php';
@@ -85,6 +87,7 @@ function admin_idc_view(?array $me = null): void {
 
     // ---- Bestätigung
     echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔐 Bestätigung</span><span class="muted small">nur Besitzerin</span></div>';
+    echo '<p class="small"><a class="btn btn-sm" href="alter18.php?vorschau=1">👁 Formular-Vorschau</a> <span class="muted">so sieht alter18.php für Personen aus – Hochladen und Video-Senden sind dort abgeschaltet.</span></p>';
     if ($ok) echo '<p class="small">✓ Bestätigt – gilt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) . ' Uhr. Danach erneut mit Passwort + 2FA bestätigen.</p>';
     else echo '<p class="small">Ausweis-Kopien siehst du erst nach einer frischen Bestätigung mit Passwort + 2FA (gilt 5 Minuten). Jeder Abruf steht im Protokoll.</p>'
         . idc_h_form('idc_stepup', '<div class="idc-row">' . sv_stepup_fields($me) . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></div>');
@@ -92,9 +95,9 @@ function admin_idc_view(?array $me = null): void {
         . 'Keine automatische Freigabe, keine Weitergabe. Freigabe höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage.</p>';
     if ($vcOn) {
         $pg = vc_ping();
-        echo $pg['ok'] ? '<p class="small">🎥 Video-Hilfe: bereit – wertet lokal auf diesem Server aus (ohne Netz)' . ($pg['ocr'] ? '' : ', <span class="red">Texterkennung liest nicht (Geburtsdatum bleibt „unsicher“)</span>') . '. Nur eine Hilfe, kein Beweis.</p>'
+        echo $pg['ok'] ? '<p class="small">🎥 Video-Hilfe: bereit – wertet lokal auf diesem Server aus (ohne Netz)' . ($pg['ocr'] ? '' : ', <span class="red">Texterkennung liest nicht (Geburtsdatum bleibt „unsicher“)</span>') . '. Das Video ist Pflicht für den Ausweis-Weg – das Ergebnis bleibt nur eine Hilfe, kein Beweis.</p>'
             : '<p class="small red" role="alert">🎥 Video-Hilfe: Dienst antwortet nicht (' . e(VC_ERR[$pg['err']] ?? $pg['err']) . ') – auf dem Server: <code data-no-i18n>ghostnode videocheck test</code>.</p>';
-    } else echo '<p class="small vc-note">🎥 Video-Hilfe: <b>nicht verfügbar</b> – ' . e(vc_unavailable_reason()) . '. Personen sehen dann kein Video-Angebot, die Prüfung läuft wie bisher.</p>';
+    } else echo '<p class="small vc-note" role="alert">🎥 Video-Hilfe: <b>nicht verfügbar</b> – ' . e(vc_unavailable_reason()) . '. Weil das Video Pflicht ist, ist der <b>Ausweis-Weg geschlossen</b>: Personen sehen „' . e(IDC_CLOSED) . '“ und können nichts hochladen.</p>';
     echo '</div>';
 
     // ---- Ansicht einer Anfrage

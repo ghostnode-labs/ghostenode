@@ -221,7 +221,7 @@ if ($mode === 'panel' && ($_GET['sv_procs'] ?? '') === '1') {
 if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = $_POST['action'] ?? '';
     $perm_for = [
-        'toggle_nsfw' => 'settings.nsfw', 'user_save' => 'users.manage', 'user_delete' => 'users.manage', 'user_logout' => 'users.manage', 'user_bulk' => 'users.manage',
+        'toggle_nsfw' => 'settings.nsfw', 'user_save' => 'users.manage', 'user_delete' => 'users.manage', 'user_logout' => 'users.manage', 'user_bulk' => 'users.manage', 'user_pw_link' => 'users.manage',
         'role_save' => 'roles.manage', 'role_delete' => 'roles.manage', 'role_copy' => 'roles.manage', 'matrix_save' => 'roles.manage', 'preview_start' => 'roles.manage',
         'settings_save' => 'system.manage', 'privacy_save' => 'system.manage', 'support_save' => 'system.manage', 'clear_feed_cache' => 'system.manage', 'db_optimize' => 'system.manage',
         'reset_hub' => 'system.manage', 'logout_all' => 'system.manage', 'audit_prune' => 'system.manage', 'unlock_ips' => 'system.manage',
@@ -385,6 +385,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     require_once __DIR__ . '/inc/modules/disposable.php';
                     if (($de = dsp_check_email($em)) !== '') throw new InvalidArgumentException($de);
                 }
+                if (strcasecmp($em, (string)($me['email'] ?? '')) !== 0) $db->prepare('UPDATE users SET email_verified = 0 WHERE id = ?')->execute([$me['id']]);   // neue Adresse = unbestätigt (Passwort-Links nur an bestätigte)
                 $db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute([mb_substr($em, 0, 190), $me['id']]);
                 $msg = 'E-Mail gespeichert.';
                 break;
@@ -634,6 +635,13 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                 audit('Benutzer gelöscht', $u['username'], 'security');
                 $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.';
+                break;
+
+            case 'user_pw_link':   // 🔑 Neues Passwort senden: Einmal-Link an die eigenen Kanäle des Kontos (inc/modules/pwlink.php) – der Admin sieht weder Token noch Passwort
+                require_once __DIR__ . '/inc/modules/pwlink.php';
+                try { $r = pwl_send($me, (int)($_POST['id'] ?? 0)); } catch (PwlError $e) { throw new InvalidArgumentException($e->getMessage()); }
+                if (!empty($r['none'])) throw new InvalidArgumentException('Kein Zustellweg – bitte Passwort erzeugen und persönlich weitergeben. (Das Konto hat keine bestätigte E-Mail-Adresse.)');
+                $msg = '🔑 Link zum Setzen eines neuen Passworts gesendet: ' . implode(', ', $r['to']) . (in_array('inbox', $r['sent'], true) ? ' + Hinweis im Postfach' : '') . ' · gültig 24 Stunden, einmal nutzbar.';
                 break;
 
             case 'user_logout':
@@ -1744,8 +1752,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <?php endforeach; ?>
                 </div></div>
                 <label class="field" id="pwLabel">Passwort *</label>
-                <div class="pw-row"><input type="text" name="password" id="userPw" minlength="8" autocomplete="new-password" spellcheck="false"><button type="button" class="btn btn-sm" id="genPw" title="Sicheres Passwort erzeugen">🎲 Erzeugen</button><button type="button" class="btn btn-sm" id="copyPw" title="Kopieren">⧉</button></div>
+                <div class="pw-row"><input type="text" name="password" id="userPw" minlength="8" autocomplete="new-password" spellcheck="false"><button type="button" class="btn btn-sm" id="genPw" title="Sicheres Passwort erzeugen">🎲 Erzeugen</button><button type="button" class="btn btn-sm" id="copyPw" title="Kopieren">⧉</button><button type="submit" class="btn btn-sm" id="sendPw" form="pwLinkForm" hidden title="Einmal-Link (24 h) an die eigene, bestätigte E-Mail-Adresse des Kontos senden – du siehst weder Link noch Passwort">🔑 Neues Passwort senden</button></div>
                 <p class="muted small" id="pwHint">Mindestens <?php echo $pol['min']; ?> Zeichen<?php echo $pol['classes'] ? ', ' . $pol['classes'] . ' Zeichenarten' : ''; ?>. Gib es dem Benutzer sicher weiter – er kann es danach unter „Mein Konto“ ändern.</p>
+                <p class="muted small" id="pwSendHint" hidden>Besser ohne Weitergeben: „🔑 Neues Passwort senden“ schickt dem Konto einen Einmal-Link (24 Stunden) an seine bestätigte E-Mail-Adresse. Du siehst weder Link noch Passwort; ältere Links werden ungültig.</p>
                 <label class="field">Notiz (nur für Admins)</label>
                 <input type="text" name="note" maxlength="200" placeholder="z. B. Discord-Name, Zweck des Kontos">
                 <div class="f2">
@@ -1755,6 +1764,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <label class="check"><input type="checkbox" name="active" value="1" checked> Konto aktiv</label>
                 <button type="submit" class="btn btn-gold" style="width: 100%;">Speichern</button>
             </form>
+            <form method="POST" id="pwLinkForm" hidden data-confirm="Link zum Setzen eines neuen Passworts an die eigenen Kanäle dieses Kontos senden? Ältere, noch offene Links werden ungültig."><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_pw_link"><input type="hidden" name="id" value=""></form>
         </div>
 
 <?php elseif ($tab === 'roles'): ?>

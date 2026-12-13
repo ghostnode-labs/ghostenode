@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // 🪪 alter18.php – Ausweis-Vorderseite im Browser schwärzen und als Kopie kennzeichnen; hochgeladen wird NUR das fertige Canvas-Bild.
 // Das Original verlässt den Browser nie (das Dateifeld hat keinen Namen, wird also nicht mitgeschickt). Eigene Umsetzung (Canvas-API).
-// 🎥 Optional: Video-Hilfe (nur wenn #a18-vc da ist = Dienst eingerichtet): zufällige Aufgabe vom Server (3 Bewegungen mit vom Server vorgegebenen
+// 🎥 PFLICHT (Besitzerin 2026-12-13): kurzes Video (#a18-vc – ohne Dienst zeigt der Server gar kein Formular): zufällige Aufgabe vom Server (3 Bewegungen mit vom Server vorgegebenen
 // Einsatzfenstern), ca. 7 s Kamera (getUserMedia, ohne Ton), bis 20 JPEG-Einzelbilder (≤ 640 px, Zeit in ms) nur im Arbeitsspeicher; die Kamera geht nach der Aufnahme sofort aus. Nichts wird im Browser
-// gespeichert (kein Browser-Speicher); die Bilder gehen nur zusammen mit der Kopie und nur mit Einwilligung an den Server.
+// gespeichert (kein Browser-Speicher); die Bilder gehen nur zusammen mit der Kopie und nur mit Einwilligung an den Server. Hochladen erst mit Bild UND Video
+// (der Server prüft das ebenfalls). 👁 Vorschau der Besitzerin (data-preview): Aufgabe nur im Browser gewürfelt, nichts wird gesendet oder gezählt.
 (function () {
   'use strict';
   var form = document.getElementById('a18-form');
@@ -17,11 +18,13 @@
   var MAX_OUT = 2400, MAX_IN = 30 * 1024 * 1024, maxBytes = parseInt(form.getAttribute('data-max'), 10) || 8 * 1048576;
   var mark = form.getAttribute('data-mark') || 'KOPIE';
   var base = null, rects = [], drag = null, kb = null, busy = false;
+  var preview = form.getAttribute('data-preview') === '1';
+  var vc = { frames: null, task: null, stream: null, busy: false, consent: null };
   form.hidden = false;
 
   function tools(on) {
     form.querySelectorAll('[data-a18]').forEach(function (b) { b.disabled = !on || (b.getAttribute('data-a18') === 'undo' && !rects.length); });
-    send.disabled = !on || busy;
+    send.disabled = preview || !on || busy || !vc.frames;   // 🎥 Video ist Pflicht
     count.textContent = on ? (rects.length === 1 ? '1 Bereich geschwärzt' : rects.length + ' Bereiche geschwärzt') : '';
   }
   function today() { var d = new Date(); return ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear(); }
@@ -119,8 +122,7 @@
   }
   fileIn.addEventListener('change', function () { load(fileIn.files && fileIn.files[0]); });
 
-  // ---------------------------------------------------------------- 🎥 Video-Hilfe (optional)
-  var vc = { frames: null, task: null, stream: null, busy: false, consent: null };
+  // ---------------------------------------------------------------- 🎥 Video (Pflicht)
   var vcBox = document.getElementById('a18-vc');
   function csrfHeaders() { var m = document.querySelector('meta[name="csrf-token"]'); return Object.assign({ Accept: 'application/json' }, m ? { 'X-CSRF-Token': m.content } : {}); }
   if (vcBox) (function () {
@@ -129,12 +131,22 @@
     var bStart = vcBox.querySelector('[data-vc="start"]'), bRec = vcBox.querySelector('[data-vc="rec"]'), bDrop = vcBox.querySelector('[data-vc="drop"]');
     var cam = document.getElementById('a18-cam'), video = document.getElementById('a18-video'), cue = document.getElementById('a18-cue'), prog = document.getElementById('a18-prog');
     var canUse = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext !== false);
-    if (!canUse) st.textContent = 'Dieser Browser erlaubt hier keine Kamera – lade die Kopie einfach ohne Video hoch.';
+    if (!canUse) st.textContent = '⚠ Dieser Browser erlaubt hier keine Kamera. Das Video ist Pflicht – bitte einen anderen Browser oder ein Gerät mit Kamera nehmen, oder über VRChat bestätigen.';
     function buttons() {
       var on = consent.checked && !vc.busy && canUse;
       bStart.disabled = !on || !!vc.stream;
       bRec.disabled = !on || !vc.stream || !vc.task;
       bDrop.disabled = vc.busy || (!vc.stream && !vc.frames);
+      tools(!!base);   // Hochladen erst mit Video
+    }
+    /** 👁 Vorschau: Aufgabe nur im Browser würfeln (wie vc_task_new, aber ohne Server, ohne Zählung) */
+    function demoTask() {
+      var all = JSON.parse(vcBox.getAttribute('data-moves') || '{}'), keys = Object.keys(all), r = new Uint32Array(8), moves = [], win = [], t;
+      window.crypto.getRandomValues(r);
+      for (var i = keys.length - 1; i > 0; i--) { var j = r[i] % (i + 1), x = keys[i]; keys[i] = keys[j]; keys[j] = x; }
+      moves = keys.slice(0, 3); t = 1000 + (r[4] % 7) * 100;
+      for (var k = 0; k < 3; k++) { win.push([t, t + 1200]); t += 1200 + (4 + r[5 + k] % 6) * 100; }
+      return { id: '', moves: moves, win: win, steps: moves.map(function (m) { return all[m]; }), step: 400 };
     }
     function stopCam() {
       if (vc.stream) vc.stream.getTracks().forEach(function (t) { t.stop(); });
@@ -145,21 +157,25 @@
     function labels() { return vc.task.steps.map(function (s, i) { return label(i); }).join(', dann '); }
     function total() { var w = vc.task.win; return w[w.length - 1][1] + 800; }
     consent.addEventListener('change', function () {
-      if (!consent.checked && (vc.stream || vc.frames)) drop('Ohne Einwilligung kein Video – die Kopie wird ohne Video hochgeladen.');
+      if (!consent.checked && (vc.stream || vc.frames)) drop('Ohne Einwilligung kein Video – und ohne Video kein Hochladen.');
       buttons();
     });
-    bDrop.addEventListener('click', function () { drop('Video verworfen – die Kopie wird ohne Video hochgeladen.'); });
+    bDrop.addEventListener('click', function () { drop('Video verworfen – bitte neu aufnehmen (das Video ist Pflicht).'); });
     window.addEventListener('pagehide', stopCam);
     bStart.addEventListener('click', function () {
       vc.busy = true; buttons(); st.textContent = 'Aufgabe wird geholt …';
       (async function () {
-        var fd = new FormData(); fd.append('action', 'vc_task');
-        var r = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: csrfHeaders() });
-        var j = await r.json().catch(function () { return { ok: false, msg: 'Unerwartete Antwort (' + r.status + ').' }; });
+        var j;
+        if (preview) j = { ok: true, task: demoTask() };   // 👁 nichts an den Server
+        else {
+          var fd = new FormData(); fd.append('action', 'vc_task');
+          var r = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: csrfHeaders() });
+          j = await r.json().catch(function () { return { ok: false, msg: 'Unerwartete Antwort (' + r.status + ').' }; });
+        }
         if (!j.ok || !j.task) throw new Error(j.msg || 'Keine Aufgabe erhalten.');
         vc.task = j.task; vc.frames = null;
         try { vc.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
-        catch (e) { throw new Error(e && e.name === 'NotAllowedError' ? 'Kamera nicht erlaubt – du kannst die Kopie auch ohne Video hochladen.' : 'Keine Kamera gefunden – du kannst die Kopie auch ohne Video hochladen.'); }
+        catch (e) { throw new Error((e && e.name === 'NotAllowedError' ? 'Kamera nicht erlaubt' : 'Keine Kamera gefunden') + ' – das Video ist Pflicht. Bitte die Kamera erlauben (oder ein anderes Gerät nehmen) – oder über VRChat bestätigen.'); }
         video.srcObject = vc.stream; cam.hidden = false; await video.play();
         cue.textContent = 'Deine Aufgabe: ' + labels();
         st.textContent = 'Kamera an. Gesicht mittig, gutes Licht, allein im Bild. Dann „Aufnahme starten“ (ca. ' + Math.round(total() / 1000) + ' s): erst geradeaus, dann ' + labels()
@@ -203,8 +219,10 @@
           }
         } finally { window.clearInterval(tick); c.width = c.height = 1; }
         stopCam();
-        vc.frames = out; cue.textContent = ''; prog.style.width = '100%';
-        st.textContent = '✓ ' + out.length + ' Einzelbilder aufgenommen (nur im Arbeitsspeicher). Die Kamera ist aus. Sie werden mit der Kopie hochgeladen – oder „Video verwerfen“.';
+        var got = out.length;
+        vc.frames = preview ? null : out; out = null; cue.textContent = ''; prog.style.width = '100%';
+        st.textContent = preview ? '✓ ' + got + ' Einzelbilder aufgenommen (Vorschau – werden nicht gesendet und gleich verworfen). Die Kamera ist aus.'
+          : '✓ ' + got + ' Einzelbilder aufgenommen (nur im Arbeitsspeicher). Die Kamera ist aus. Sie werden mit der Kopie hochgeladen – oder „Video verwerfen“ und neu aufnehmen.';
       })().catch(function (e) { drop('⚠ ' + e.message); }).then(function () { vc.busy = false; buttons(); });
     });
     buttons();
@@ -213,7 +231,9 @@
   function blobOf(q) { return new Promise(function (res) { cv.toBlob(res, 'image/jpeg', q); }); }
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
+    if (preview) { stat.textContent = 'Vorschau – Hochladen und Video-Senden sind abgeschaltet.'; return; }
     if (busy || !base) return;
+    if (!vc.frames || !vc.task) { stat.textContent = '⚠ Das kurze Video ist Pflicht – bitte zuerst das Video aufnehmen (Schritt 4), dann hochladen.'; return; }
     if (!form.reportValidity()) return;
     if (!rects.length && !window.confirm('Du hast nichts geschwärzt. Trotzdem hochladen? Empfohlen: alles außer Foto, Geburtsdatum und „Gültig bis“ schwärzen.')) return;
     busy = true; tools(true); stat.textContent = 'Wird vorbereitet …';
@@ -224,10 +244,9 @@
       if (!b || b.size > maxBytes) throw new Error('Das Bild ist zu groß.');
       var fd = new FormData(form);   // ohne das Dateifeld (kein name) – nur Einwilligung, Aktion, CSRF-Token
       fd.append('bild', b, 'ausweis-kopie.jpg');
-      if (vc.frames) {   // 🎥 nur mit Einwilligung (sonst wurde gar nicht aufgenommen)
-        if (!vc.consent || !vc.consent.checked) throw new Error('Für das Video bitte einwilligen – oder „Video verwerfen“.');
-        fd.append('vc', '1'); fd.append('vc_task', vc.task.id); fd.append('vc_frames', JSON.stringify(vc.frames));
-      }
+      // 🎥 Pflicht: nur mit Einwilligung (sonst wurde gar nicht aufgenommen)
+      if (!vc.consent || !vc.consent.checked) throw new Error('Für das Video bitte ausdrücklich einwilligen (Art. 9 DSGVO).');
+      fd.append('vc', '1'); fd.append('vc_task', vc.task.id); fd.append('vc_frames', JSON.stringify(vc.frames));
       var meta = document.querySelector('meta[name="csrf-token"]');
       stat.textContent = 'Wird hochgeladen …';
       var r = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: Object.assign({ Accept: 'application/json' }, meta ? { 'X-CSRF-Token': meta.content } : {}) });

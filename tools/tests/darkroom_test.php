@@ -451,7 +451,38 @@ t(in_array((string)$A, $subs, true) && !array_intersect([(string)$N, (string)$X,
 t(!array_diff([(string)$N, (string)$B, (string)$I, (string)$E], $blk) && !in_array((string)$A, $blk, true) && !in_array((string)$X, $blk, true),
     'Abgleich: sofort gesperrt = ohne Verified 18+, gebannt, gesperrt, abgelaufen (ohne Recht nur mit Grenze je Lauf)');
 set_setting('discord_nsfw_off', '1'); t(in_array((string)$A, oidc_darkroom_allowed_subs(), true), 'Abgleich während Not-Aus sperrt keine Konten (die Wache schließt die Instanz)'); set_setting('discord_nsfw_off', '');
+// ---------- Eintrag „🔞 Darkroom“ (Menü + 18+-Startseite): nur mit derselben Prüfung wie das Tor, sonst gar nicht im HTML ----------
+require_once $root . '/inc/modules/medien_nsfw.php';
+sitenav_service_urls(true);
+$PL = auth_create('drp' . $tag, 'Test-Passwort-123!', $RX, 'Paul');                       // normales Konto
+$Z = auth_create('drz' . $tag, 'Test-Passwort-123!', $R, 'Zoe'); $mkv($Z, false);         // Recht + Verified, aber eigener NSFW-Schalter aus
+$durl = sitenav_service_urls()['darkroom'];
+$vis = function (?int $uid) { $u = $uid ? user_load($uid) : null; $nav = sitenav_model($u); $in = false;
+    foreach ($nav['groups'] as [, , , $items]) foreach ($items as $i) if (($i['key'] ?? '') === '@darkroom') $in = true;
+    return [dr_link_url($u), $in, medien_darkroom_html($u)]; };
+t($durl === 'https://darkroom.site.test/', 'Darkroom eingerichtet (Adresse aus der OIDC-App)');
+[$l, $in, $h] = $vis($A);
+t($l === $durl && $in && str_contains($h, 'href="https://darkroom.site.test/"') && str_contains($h, '🔞 Darkroom öffnen'), 'Recht + Verified 18+: Eintrag im Menü und auf der 18+-Startseite');
+foreach (['Gast' => null, 'normales Konto' => $PL, 'Verified ohne Recht' => $X, 'Recht ohne Verified' => $N, 'NSFW-Schalter des Kontos aus' => $Z, 'gebannt' => $B, 'Admin ohne Recht' => $ADM] as $who => $uid) {
+    [$l, $in, $h] = $vis($uid);
+    t($l === '' && !$in && $h === '', "$who: kein Darkroom-Eintrag (weder Menü noch 18+-Startseite)");
+}
+set_setting('discord_nsfw_off', '1'); [$l, $in, $h] = $vis($A); set_setting('discord_nsfw_off', '');
+t($l === '' && !$in && $h === '', 'Panik/Not-Aus an: Eintrag weg (auch mit Recht + Verified 18+)');
+set_setting('maintenance', '1'); [$l] = $vis($A); set_setting('maintenance', '0'); t($l === '', 'Wartung: Eintrag weg');
+$sv = setting('darkroom_oidc_client', ''); set_setting('darkroom_oidc_client', ''); sitenav_service_urls(true); [$l, $in, $h] = $vis($A); set_setting('darkroom_oidc_client', $sv); sitenav_service_urls(true);
+t($l === '' && !$in && $h === '', 'Darkroom nicht eingerichtet: kein Eintrag');
+$px = (string)file_get_contents($root . '/server/module/66-pixelfed.sh');
+t(preg_match("/^PXF_RULES='(.*)'$/m", $px, $mm) === 1 && str_contains($mm[1], 'Für verifizierte Erwachsene gibt es einen eigenen, geschützten Bereich über das GhostNode-Konto.') && stripos($mm[1], 'darkroom') === false,
+    'Pixelfed (jugendfrei): nur der allgemeine Hinweis in Regel 1 – kein Name, kein Link');
 t(oidc_darkroom_client_remove() && setting('darkroom_oidc_client', '') === '', 'OIDC-App entfernbar');
+// Superuser → Darkroom-Admin (#62, tools/sso-admin.php subs --dienst=darkroom): nur mit darkroom.access UND Verified 18+ (gleiche Prüfung wie der Abgleich)
+$argv0 = $argv[0] ?? ''; require_once $root . '/tools/sso-admin.php';
+$nm = fn(int $id) => (string)user_load($id)['username'];
+$su = ssoa_subs(implode("\n", [$nm($A), $nm($N), $nm($X), $nm($B), $nm($ADM), 'gibtsnicht']), 'darkroom');
+t(array_values($su) === [(string)$A], 'Superuser → Darkroom-Admin nur mit darkroom.access + Verified 18+ (ohne 18+, ohne Recht, gebannt, Admin ohne Recht: nein)');
+set_setting('discord_nsfw_off', '1'); t(array_values(ssoa_subs($nm($A), 'darkroom')) === [(string)$A], 'Not-Aus entzieht keine Admin-Rechte (die Wache schließt die Instanz)'); set_setting('discord_nsfw_off', '');
+t(ssoa_subs($nm($A), 'pixelfed') === [] && SSOA_NAMES['darkroom'] === 'Darkroom' && SSOA_NAMES['pixelfed'] === 'Pixelfed', 'Pixelfed verlangt pixelfed.access (darkroom.access reicht dort nicht); Namen fürs Protokoll');
 
 // ---------- Dateien ----------
 $gate = (string)file_get_contents($root . '/darkroom-gate.php');

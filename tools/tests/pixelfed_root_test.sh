@@ -22,9 +22,9 @@ grep -q '^gn_modul_ok 66-pixelfed.sh && \. "\$GN_MOD_DIR/66-pixelfed.sh"   # gn-
 grep -qE '^    pixelfed\|pixel\) \[ -f "\$CONF" \] \|\| die .*cmd_pixelfed ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode pixelfed“ (nur nach ghostnode install)"
 grep -qE 'if pxf_installed; then \( pxf_install pflege \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt Pixelfed (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in pixelfed\|pixel\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „pixelfed“ werden durchgereicht"
-grep -qE 'compgen -W "status install update backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -qE 'compgen -W "status install update passwort backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
-grep -q 'pixelfed \[status|install \[--domain=pixel.D\]' <<<"$HELP" && grep -q '📸 Pixelfed (Bilder) auf pixel.<domain>' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
+grep -q 'pixelfed \[status|install|update \[--domain=pixel.D\]' <<<"$HELP" && grep -q '📸 Pixelfed (Bilder) auf pixel.<domain>' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
 
 # ---- feste Werte (vor dem Block) + Block
 eval "$(grep -E '^PXF_(VERSION|COMMIT|REPO|COMPOSER_VERSION|COMPOSER_SHA256|PHP)=' "$MOD")"
@@ -118,9 +118,12 @@ runuser() {
                      *GNSET*) echo "GNSET=ok" ;;
                      *GNADMIN*) if [ -e "$T/admin-made" ]; then echo "GNADMIN=1"; else echo "GNADMIN=0"; fi ;;
                      *GNOK*) cat > "$T/admin-stdin"; echo "GNOK=1"; : > "$T/admin-made" ;;
+                     *GNPW*) cat > "$T/pw-stdin"; env | grep '^GN_' > "$T/pw-env"; echo "$PW_OUT" ;;
+                     *'"admins" =>'*) env | grep '^GN_' > "$T/adm-env"; echo "$ADM_OUT" ;;   # Superuser → Admin (vor dem Zugangs-Abgleich prüfen)
                      *GNSYNC*) env | grep '^GN_' > "$T/sync-env"; echo "$SYNC_OUT" ;;
                      *GNIF*) cat > "$T/iftas.in"; echo "$IFTAS_OUT" ;;
                    esac ;;
+               *sso-admin.php) echo "sso-admin.php ${*:2}" >> "$ARGV"; case "$2" in subs) cat >/dev/null; echo "$SSO_SUBS" ;; log) cat > "$T/ssolog"; echo '{"logged":1}' ;; esac ;;
                *pixelfed-oidc.php) case "$2" in
                      ensure) echo "oidc ${*:2}" >> "$LOG"; if [[ " $* " == *" --rotate "* ]]; then echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"gns_0123456789abcdef0123456789abcdef0123456789abcdef","created":true}'
                              else echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"","created":false}'; fi ;;
@@ -195,7 +198,62 @@ grep -qx 'PF_OIDC_ENABLED=true' "$T/env1" && grep -qx 'PF_OIDC_AUTHORIZE_URL=htt
     && grep -qx 'PF_OIDC_PROFILE_URL=https://gn.example/oauth/userinfo' "$T/env1" && grep -qx 'PF_OIDC_FIELD_ID=sub' "$T/env1" && grep -qx 'PF_OIDC_ENABLED=false' "$T/env0" && ! grep -q '^PF_OIDC_AUTH' "$T/env0"
 t $(( $? == 0 )) ".env: PF_OIDC_* (Kennung sub) nur mit eingerichteter Anmeldung"
 ! grep -qiE 'PASSWORD=[^n]|SECRET|CLIENT_ID' "$T/env1"; t $(( $? == 0 )) "verwaltete .env-Zeilen enthalten keine Geheimnisse (die kommen getrennt)"
-PF_ON=1; pxf_dotenv_plain | grep -qx 'MAIL_HOST=127.0.0.1'; t $(( $? == 0 )) "Mail über das vorhandene Postfach (Postfix lokal), wenn eingeschaltet"; PF_ON=0
+PF_ON=1; pxf_dotenv_plain > "$T/dbgmail"; grep -qx "MAIL_HOST=127.0.0.1" "$T/dbgmail"; t $(( $? == 0 )) "Mail über das vorhandene Postfach (Postfix lokal), wenn eingeschaltet"; PF_ON=0
+# ---- Medien für nginx lesbar (echter Server: neue Uploads „No Preview Available“ – Flysystem schreibt „private“ = 0640/0750)
+pxf_horizon_unit_text | grep -qx 'UMask=0022'; t $(( $? == 0 )) "Horizon schreibt mit UMask=0022"
+MH=$T/mh; mkdir -p "$MH/storage/app/public/m/_v2/neu" "$T/geheim"; echo x > "$MH/storage/app/public/m/_v2/neu/bild.jpg"; echo y > "$MH/storage/app/public/m/_v2/neu/bild_thumb.jpg"
+chmod 0750 "$MH/storage/app/public/m/_v2/neu"; chmod 0640 "$MH/storage/app/public/m/_v2/neu/bild.jpg" "$MH/storage/app/public/m/_v2/neu/bild_thumb.jpg"
+echo s > "$T/geheim/privat.txt"; chmod 0600 "$T/geheim/privat.txt"; ln -s "$T/geheim/privat.txt" "$MH/storage/app/public/m/verweis.txt"; ln -s "$T/geheim" "$MH/storage/app/public/m/verweisordner"
+n=$( PXF_DIR=$MH; pxf_media_heal )
+[ "$n" = 3 ] && [ "$(stat -c %a "$MH/storage/app/public/m/_v2/neu")" = 755 ] && [ "$(stat -c %a "$MH/storage/app/public/m/_v2/neu/bild_thumb.jpg")" = 644 ] && [ "$(stat -c %a "$T/geheim/privat.txt")" = 600 ] && [ "$(stat -c %a "$T/geheim")" = 700 -o "$(stat -c %a "$T/geheim")" = 755 ]
+t $(( $? == 0 )) "Selbstheilung: neue Ordner/Dateien (auch _thumb) o+r/o+x, Verweise nach außen unberührt (gefunden: $n)"
+chmod 0700 "$T/geheim"; ( PXF_DIR=$MH; pxf_media_heal ) >/dev/null; [ "$(stat -c %a "$T/geheim")" = 700 ]; t $(( $? == 0 )) "Selbstheilung folgt keinem Ordner-Verweis"
+is "$( PXF_DIR=$MH; pxf_media_heal )" 0 "Selbstheilung idempotent (zweiter Lauf: nichts zu tun)"
+is "$( PXF_DIR=$MH; pxf_as() { [ "$1" = stat ] && { echo fuseblk; return 0; }; "$@"; }; pxf_media_heal )" 0 "auf FUSE (eingehängte Storage-Box) nichts anfassen"
+setfacl() { echo "setfacl $*" >> "$LOG"; }; : > "$LOG"; ( PXF_DIR=$MH; pxf_media_acl ); grep -qx "setfacl -R -P -m u:www-data:rX -m d:u:www-data:rX $MH/storage/app/public" "$LOG"
+t $(( $? == 0 )) "Standard-ACL für nginx (www-data r-x, vererbt) auf storage/app/public – ohne Verweisen zu folgen"
+grep -q 'fd9 setfacl\|fd200 setfacl' "$T/fd200.log" 2>/dev/null; t $(( $? != 0 )) "ACL als pixelfed gesetzt (über runuser, ohne Sperren)"; unset -f setfacl
+grep -q 'pxf_media_acl;$' <<<"$(declare -f pxf_perms)" && grep -q 'healed=$(pxf_media_heal);' <<<"$(declare -f pxf_sync)" && grep -q ' acl |' <<<"$(declare -f pxf_php_setup)"; t $(( $? == 0 )) "ACL bei install/update, Selbstheilung im 10-min-Abgleich, Paket acl"
+if command -v setfacl >/dev/null && [ "$(command id -u)" = 0 ] && command id -u nobody >/dev/null 2>&1; then   # echte ACL: 0640/0750 (Flysystem „private“) bleibt für den nginx-Benutzer lesbar
+    AD=/tmp/gn-acl-$$; mkdir -p "$AD/pub"; chmod 711 "$AD"
+    if command setfacl -R -P -m u:nobody:rX -m d:u:nobody:rX "$AD/pub" 2>/dev/null; then
+        mkdir "$AD/pub/neu"; chmod 0750 "$AD/pub/neu"; echo z > "$AD/pub/neu/f.jpg"; chmod 0640 "$AD/pub/neu/f.jpg"
+        command runuser -u nobody -- cat "$AD/pub/neu/f.jpg" >/dev/null 2>&1; t $(( $? == 0 )) "echte ACL: Datei 0640 in neuem Ordner 0750 bleibt für nginx lesbar"
+    fi
+    rm -rf "$AD"
+fi
+# ---- eigene Registrierung (--registrierung=aus|pruefung|offen) – nur mit Mailversand nach außen (Mailcow oder Postfach mit Weg nach außen)
+mcow_live() { [ "${MC_ON:-0}" = 1 ]; }; MC_PW=NoReplyGeheim0123456789abcdefghijklmnopqrstuvwx
+mcow_env_get() { [ "$1" = MCOW_NOREPLY_PASS ] && echo "$MC_PW"; return 0; }; mcow_load() { MCOW_HOST=mail.gn.example; MCOW_DOMAIN=gn.example; }
+pf_relay_ok() { [ "${RELAY:-0}" = 1 ]; }
+( unset PXF_REG; pxf_load; [ "$PXF_REG" = aus ] ) && ( PXF_REG=quatsch; pxf_load; [ "$PXF_REG" = aus ] ); t $(( $? == 0 )) "Registrierung: Standard aus, ungültiger Wert → aus"
+( PXF_REG=pruefung; [ "$(pxf_reg)" = aus ] ) && ( PXF_REG=offen; PF_ON=1; [ "$(pxf_reg)" = aus ] ); t $(( $? == 0 )) "ohne Mailweg nach außen (auch Postfach ohne SMTP-Konto) wirkt pruefung/offen als aus"
+( PXF_REG=pruefung; MC_ON=1; [ "$(pxf_reg)" = pruefung ] ) && ( PXF_REG=offen; PF_ON=1; RELAY=1; [ "$(pxf_reg)" = offen ] && [ "$(pxf_mail_avail)" = postfach ] ); t $(( $? == 0 )) "mit Mailcow bzw. Postfach + SMTP-Konto wirkt die Einstellung"
+: > "$OUT"; ( PXF_ARG_REG=pruefung; pxf_reg_arg ) >/dev/null 2>&1; rc=$?; [ "$rc" != 0 ] && has "$OUT" 'DIE .*--registrierung=pruefung braucht Mailversand'; t $(( $? == 0 )) "--registrierung=pruefung ohne Mail → klar abgelehnt"
+( PXF_ARG_REG=offen; MC_ON=1; PXF_REG=aus; pxf_reg_arg; [ "$PXF_REG" = offen ] ) && ( PXF_ARG_REG=aus; PXF_REG=offen; pxf_reg_arg; [ "$PXF_REG" = aus ] ); t $(( $? == 0 )) "--registrierung=offen (mit Mail) / aus (immer) wird übernommen"
+grep -q 'PXF_CONF_VARS=(.* PXF_REG)' "$MOD"; t $(( $? == 0 )) "Registrierung wird in pixelfed.conf gespeichert (wie --foederation)"
+( PXF_REG=pruefung; MC_ON=1; pxf_dotenv_plain ) > "$T/envreg"
+for k in OPEN_REGISTRATION=false INSTANCE_CUR_REG=true ENFORCE_EMAIL_VERIFICATION=true INSTANCE_CUR_REG_NOTIFY_ADMIN_ON_VERIFY=false PF_ALLOW_APP_REGISTRATION=false MAIL_MAILER=smtp \
+         MAIL_HOST=mail.gn.example MAIL_PORT=587 MAIL_SCHEME=smtp MAIL_AUTO_TLS=true MAIL_USERNAME=no-reply@gn.example MAIL_FROM_ADDRESS=no-reply@gn.example; do
+    grep -qxF "$k" "$T/envreg" || t 0 ".env (pruefung): $k fehlt"; done
+! grep -q "$MC_PW\|^MAIL_PASSWORD" "$T/envreg" && [ "$(cut -d= -f1 "$T/envreg" | sort | uniq -d | wc -l)" = 0 ]; t $(( $? == 0 )) ".env (pruefung): Antrag an, Bestätigung Pflicht, Mailcow-Submission – Passwort nicht in den verwalteten Zeilen, jeder Schlüssel einmal"
+( PXF_REG=offen; MC_ON=1; pxf_dotenv_plain ) > "$T/envoff"; grep -qx 'OPEN_REGISTRATION=true' "$T/envoff" && grep -qx 'INSTANCE_CUR_REG=false' "$T/envoff"; t $(( $? == 0 )) ".env (offen): offene Registrierung, kein Antrag"
+( PXF_REG=pruefung; PF_ON=1; RELAY=1; pxf_dotenv_plain ) > "$T/envpf"; grep -qx 'MAIL_HOST=127.0.0.1' "$T/envpf" && grep -qx 'MAIL_FROM_ADDRESS=noreply@gn.example' "$T/envpf"; t $(( $? == 0 )) ".env (Postfach): lokales Postfix, Absender noreply@<domain>"
+grep -qx 'MAIL_PASSWORD=null' "$T/env1" && grep -qx 'INSTANCE_CUR_REG=false' "$T/env1" && grep -qx 'OPEN_REGISTRATION=false' "$T/env1"; t $(( $? == 0 )) ".env (aus): keine Registrierung, kein Mail-Zugang bleibt stehen"
+( PXF_REG=pruefung; MC_ON=1; PXF_SSO=0; PXF_DIR=$T/regdir; mkdir -p "$PXF_DIR"; : > "$ARGV"; pxf_dotenv; grep -qx "MAIL_PASSWORD=$MC_PW" "$PXF_DIR/.env" && [ "$(stat -c %a "$PXF_DIR/.env")" = 600 ] && ! grep -q "$MC_PW" "$ARGV" "$OUT" "$LOG" )
+t $(( $? == 0 )) "Mailcow-Passwort nur in der .env (0600), nie in argv/Ausgabe/Protokoll"
+( PXF_REG=pruefung; MC_ON=1; PXF_HOST=pixel.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; pxf_nginx_text 1 ) > "$T/ngreg"
+! has "$T/ngreg" 'location = /register' && ! has "$T/ngreg" 'location \^~ /password/' && has "$T/ngreg" 'location \^~ /i/app-email-verify \{ return 404; \}'; t $(( $? == 0 )) "nginx (pruefung): /register + Passwort-Zurücksetzen an Pixelfed, App-Registrierung bleibt zu"
+r=$( PXF_REG=pruefung; MC_ON=1; pxf_rules_reg "$PXF_RULES" ); python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); assert "von der Moderation geprüft" in l[-1] and len(l)==5' "$r"; t $(( $? == 0 )) "Regeln (pruefung): „Registrierung wird von der Moderation geprüft“"
+[ "$( PXF_REG=pruefung; pxf_rules_reg "$PXF_RULES" )" = "$PXF_RULES" ]; t $(( $? == 0 )) "Regeln (ohne Mail = aus): unverändert"
+for M in 66-pixelfed.sh 68-darkroom.sh; do
+    MP="$HERE/../../server/module/$M"
+    oa=$(GN_REG=aus desc_run "$MP" x); op=$(GN_REG=pruefung desc_run "$MP" x); oo=$(GN_REG=offen desc_run "$MP" x)
+    grep -qx 'pixelfed.open_registration=false' <<<"$oa" && grep -qx 'instance.curated_registration.enabled=false' <<<"$oa" && grep -qx 'pixelfed.enforce_email_verification=true' <<<"$oa" \
+      && grep -qx 'pixelfed.open_registration=false' <<<"$op" && grep -qx 'instance.curated_registration.enabled=true' <<<"$op" \
+      && grep -qx 'pixelfed.open_registration=true' <<<"$oo" && grep -qx 'instance.curated_registration.enabled=false' <<<"$oo"
+    t $(( $? == 0 )) "$M: Admin-Oberfläche folgt der Registrierung (aus/pruefung/offen), E-Mail-Bestätigung immer Pflicht"
+done
 PXF_UPLOAD_VIDEO_MB=0; is "$(pxf_media_types)/$(pxf_upload_mb)" "image/jpeg,image/png,image/gif,image/webp/15" "--video-mb=0: keine Videos, Grenze = Bild"; PXF_UPLOAD_VIDEO_MB=50
 pxf_backup_hook_text > "$T/hook"
 has "$T/hook" 'mysqldump --single-transaction .* pixelfed \| gzip' && has "$T/hook" "tar -czf .*pixelfed-daten\.tar\.gz\" -C $PXF_DIR .*--exclude=\./storage/logs .* \.env storage"; t $(( $? == 0 )) "Backup-Hook: Datenbank + storage/ (ohne Protokolle/Zwischenspeicher) + .env"
@@ -209,7 +267,7 @@ pxf_load
 is "$PXF_HOST/$PXF_INSTALLED/$PXF_PHPV/$PXF_SSO" "pixel.gn.example/v0.15.2/8.4/1" "Einstellungen: Adresse (klein), Stand, PHP 8.4 neben der Webseite (8.2), Anmeldung an"
 has "$LOG" "^fetch refs/tags/v0\.15\.2:refs/tags/v0\.15\.2\$" && has "$LOG" "^checkout $PXF_COMMIT\$"; t $(( $? == 0 )) "Code: Tag geholt, fester Commit ausgecheckt"
 is "$(cat "$PXF_DIR/.git/origin")" "https://github.com/pixelfed/pixelfed" "Quelle: offizielles Repository"
-has "$LOG" '^apt php8\.4-fpm php8\.4-cli php8\.4-bcmath .*php8\.4-redis git unzip jpegoptim optipng pngquant ffmpeg$'; t $(( $? == 0 )) "Pakete: PHP-Erweiterungen + jpegoptim/optipng/pngquant/ffmpeg"
+has "$LOG" '^apt php8\.4-fpm php8\.4-cli php8\.4-bcmath .*php8\.4-redis git unzip jpegoptim optipng pngquant ffmpeg acl$'; t $(( $? == 0 )) "Pakete: PHP-Erweiterungen + jpegoptim/optipng/pngquant/ffmpeg + acl"
 has "$LOG" '^apt redis-server$' && ! has "$LOG" '^apt valkey'; t $(( $? == 0 )) "ohne Valkey in den Quellen: Redis 7.0 (BSD) als eigene Instanz"
 has "$LOG" '^systemctl disable --now redis-server$'; t $(( $? == 0 )) "Standard-Instanz des Pakets (Port 6379) abgeschaltet"
 has "$PXF_CONF" "^PXF_KV_BIN='/usr/bin/redis-server'\$" && has "$PXF_UNIT_DIR/ghostnode-pixelfed-kv.service" '^ExecStart=/usr/bin/redis-server '; t $(( $? == 0 )) "Dienst nutzt den gewählten Server"
@@ -345,6 +403,50 @@ t $(( $? == 0 )) "M3: Grenze überschritten → Warnung + Stand für die Admin-K
 SYNC_OUT='GNSYNC={"off":0,"hard":0,"on":0,"ueber":0,"mine":[12,13]}'
 grep -q 'GN_SUBS' "$ARGV" && ! grep -qE "$SECRETS_RX" "$ARGV"; t $(( $? == 0 )) "argv weiter ohne Geheimnisse"
 
+# ---- Superuser → Admin (#62): gleiche Quelle wie Panel/Mastodon (gn-sso), nur über die OIDC-Zuordnung, im 10-min-Zugangs-Abgleich
+cat > "$T/admstub.php" <<'PHP'
+<?php
+namespace App\Models {
+    class GnQ { public function __construct(public array $items) {} public function first() { return $this->items[0] ?? null; } }
+    class UserOidcMapping { public $user_id; public $oidc_id; public static array $all = [];
+        public static function where($k, $v) { return new GnQ(array_values(array_filter(self::$all, fn($m) => (string)$m->$k === (string)$v))); } }
+    class User { public $id; public $username; public $is_admin = false; public $status = null; public static array $all = [];
+        public static function find($id) { return self::$all[(int)$id] ?? null; }
+        public static function where($k, $v) { return new GnQ(array_values(array_filter(self::$all, fn($u) => $u->$k === $v))); }
+        public function save() { return true; } }
+}
+namespace {
+    use App\Models\{User, UserOidcMapping};
+    foreach ([[1, 'gnnotfall', false, null], [12, 'anna', false, null], [13, 'hand', true, null], [14, 'alt', true, null], [15, 'gesperrt', false, 'suspended'], [16, 'lokal', false, null], [17, 'raten', false, null]] as [$id, $n, $a, $s]) {
+        $u = new User; $u->id = $id; $u->username = $n; $u->is_admin = $a; $u->status = $s; User::$all[$id] = $u; }
+    foreach ([[12, '5'], [13, '6'], [14, '7'], [15, '8']] as [$uid, $sub]) { $m = new UserOidcMapping; $m->user_id = $uid; $m->oidc_id = $sub; UserOidcMapping::$all[] = $m; }
+    eval(file_get_contents($argv[1]));
+    foreach (User::$all as $u) echo "ADMIN ", $u->username, "=", $u->is_admin ? 1 : 0, "\n";
+}
+PHP
+printf '%s' "$PXF_ADMIN_SYNC_PHP" > "$T/admcode.php"
+o=$(GN_SUBS=5,8,99,x GN_PREV='[14,1]' GN_KEEP=gnnotfall php "$T/admstub.php" "$T/admcode.php" 2>&1)
+r=$(sed -n 's/^GNSYNC=//p' <<<"$o")
+grep -qx 'ADMIN anna=1' <<<"$o" && grep -qx 'ADMIN alt=0' <<<"$o" && grep -qx 'ADMIN hand=1' <<<"$o" && grep -qx 'ADMIN gnnotfall=1' <<<"$o" && grep -qx 'ADMIN gesperrt=0' <<<"$o" \
+    && grep -qx 'ADMIN lokal=0' <<<"$o" && grep -qx 'ADMIN raten=0' <<<"$o" && [ "$r" = '{"managed":[12],"granted":["5"],"revoked":["7"],"admins":["5"]}' ]
+t $(( $? == 0 )) "Admin-Abgleich (PHP): Superuser über sub → Admin, Entzug nur für selbst vergebene, Admins von Hand bleiben, gnnotfall immer Admin, gesperrte nie, nie über Namen ($r)"
+o=$(GN_SUBS= GN_PREV='[12]' GN_KEEP=gnnotfall php "$T/admstub.php" "$T/admcode.php" 2>&1); grep -qx 'ADMIN gnnotfall=1' <<<"$o" && grep -q '"revoked":\[\]' <<<"$o"; t $(( $? == 0 )) "keine Superuser: nichts vergeben, Notfall-Konto bleibt Admin"
+! grep -qE 'username|User::where\("(name|email)' <<<"$(sed 's/\$u->username === \$keep//; s/User::where("username", \$keep)//' <<<"$PXF_ADMIN_SYNC_PHP")"; t $(( $? == 0 )) "Zuordnung nur über user_oidc_mappings (Benutzername nur fürs Notfall-Konto)"
+eval "$(root_block sso)"
+declare -F sso_subs >/dev/null && grep -q 'pxf_admin_sync_now || rc=1' <<<"$(declare -f sso_cmd)" && grep -q 'dr_run pxf_admin_sync_now || rc=1' <<<"$(declare -f sso_cmd)"; t $(( $? == 0 )) "ghostnode sso admin-sync (auch nach „ghostnode superuser …“): Pixelfed + Darkroom sofort mit"
+: > "$WEB_DIR/tools/sso-admin.php"; printf '# Superuser\nanna\nbert\ncara\n' > "$CONF_DIR/superusers"
+SSO_SUBS='{"subs":{"anna":"5","bert":"9","cara":"8"}}'; ADM_OUT='GNSYNC={"managed":[12],"granted":["5"],"revoked":[],"admins":["5"]}'
+SUBS='["5","7","8"]'; GESPERRT='["9","8"]'; SYNC_OUT='GNSYNC={"off":0,"hard":0,"on":0,"ueber":0,"mine":[]}'
+: > "$OUT"; : > "$T/adm-env"; rm -f "$CONF_DIR/sso-admin-pixelfed.json"; pxf_sync
+grep -qx 'GN_SUBS=5' "$T/adm-env" && grep -qx 'GN_KEEP=gnnotfall' "$T/adm-env" && grep -qx 'GN_PREV=\[\]' "$T/adm-env" && grep -q 'sso-admin.php subs --dienst=pixelfed' "$ARGV"
+t $(( $? == 0 )) "Abgleich: Superuser ∩ Zugang (erlaubt, nicht gesperrt) → nur sub 5 (9 + 8 gesperrt, 7 kein Superuser)"
+[ "$(stat -c %a "$CONF_DIR/sso-admin-pixelfed.json")" = 600 ] && grep -q '"granted":\["5"\]' "$CONF_DIR/sso-admin-pixelfed.json" && grep -q '"granted":\["5"\]' "$T/ssolog" && has "$OUT" 'OK Pixelfed-Admin für Superuser: 1 Admin\(s\) .* 1 vergeben'
+t $(( $? == 0 )) "Stand 0600 (wie Panel/Mastodon), Protokoll der Webseite, Meldung"
+ADM_OUT='GNSYNC={"managed":[12],"granted":[],"revoked":[],"admins":["5"]}'; : > "$OUT"; pxf_sync; grep -qx 'GN_PREV=\[12\]' "$T/adm-env" && ! has "$OUT" 'Admin für Superuser'; t $(( $? == 0 )) "zweiter Lauf: vergebene Liste geht mit, ohne Änderung keine Meldung (alle 10 min still)"
+cp "$CONF_DIR/sso-admin-pixelfed.json" "$T/adm.bak"; ADM_OUT='kaputt'; : > "$OUT"; pxf_sync; cmp -s "$CONF_DIR/sso-admin-pixelfed.json" "$T/adm.bak" && has "$OUT" 'WARN Pixelfed-Admin für Superuser: Abgleich fehlgeschlagen'; t $(( $? == 0 )) "kaputte Antwort → Stand unverändert, Warnung"
+SSO_SUBS='nicht json'; : > "$T/adm-env"; : > "$OUT"; pxf_sync; [ ! -s "$T/adm-env" ] && has "$OUT" 'Webseite nicht erreichbar'; t $(( $? == 0 )) "Superuser-Liste nicht lesbar → kein Abgleich (nichts entzogen)"
+SSO_SUBS='{"subs":{"anna":"5"}}'; ADM_OUT='GNSYNC={"managed":[12],"granted":[],"revoked":[],"admins":["5"]}'
+
 # ---- Föderation an: IFTAS-Sperrliste (wiederverwendet aus dem Mastodon-Modul)
 mstdn_iftas_fetch() { echo "fetch-iftas $1" >> "$LOG"; printf '#domain,#severity\nboese.example,suspend\n' > "$2"; }
 mstdn_py() { [ "$1" = ifcsv ] && echo '[{"d":"boese.example","s":"suspend","m":0,"r":0,"o":0,"c":""}]'; }
@@ -385,6 +487,32 @@ mkdir -p "$PXF_DIR/storage/logs"; printf 'zeile1\033[31mrot\001\n' > "$PXF_DIR/s
 ARGS=(logs); cmd_pixelfed > "$T/logs.out" 2>&1; grep -q 'zeile1\[31mrot' "$T/logs.out" && ! grep -q $'\033' "$T/logs.out" && grep -q "sh -c f=\$(ls -t" "$ARGV"
 t $(( $? == 0 )) "L1: logs als pixelfed (pxf_as) gelesen, Steuerzeichen gefiltert"
 unset -f journalctl
+
+# ---- lokales Passwort (#64): ghostnode pixelfed passwort NAME – zweimal unsichtbar, nur über stdin an PHP, Mindestlänge 12, Protokoll ohne Passwort
+PW='Sehr-Geheim-Pw-4711'; PW_OUT='GNPW=ok 12'; logger() { echo "logger $*" >> "$T/syslog"; }
+: > "$OUT"; ( ARGS=(passwort anna); cmd_pixelfed ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Passwort nur im Terminal'; t $(( $? == 0 )) "passwort: ohne Terminal abgelehnt (keine Pipe/Skript)"
+pxf_tty() { return 0; }
+: > "$OUT"; : > "$ARGV"; : > "$T/pw-stdin"; : > "$T/syslog"; rm -f "$T/pw-env"
+( ARGS=(passwort @anna); cmd_pixelfed ) <<<"$PW"$'\n'"$PW" > "$T/pw-screen" 2>&1
+[ "$(cat "$T/pw-stdin")" = "$PW" ] && grep -qx 'GN_NAME=anna' "$T/pw-env" && has "$OUT" 'OK Pixelfed: Passwort für @anna gesetzt' && has "$PXF_LOG" 'passwort: lokales Passwort für @anna \(Konto 12\) von root gesetzt' && has "$T/syslog" '^logger -p auth.notice -t ghostnode-pixelfed'
+t $(( $? == 0 )) "passwort: Passwort nur über stdin an PHP, Konto über den Namen, Protokoll-Zeile (Datei + syslog)"
+! grep -qF "$PW" "$ARGV" "$OUT" "$LOG" "$PXF_LOG" "$T/pw-screen" "$T/syslog" "$T/pw-env"; t $(( $? == 0 )) "passwort: nie in argv, Umgebung, Ausgabe oder Protokoll"
+: > "$T/pw-stdin"; : > "$OUT"; ( ARGS=(passwort anna); cmd_pixelfed ) <<<"$PW"$'\n'"anders-${PW}" >/dev/null 2>&1; has "$OUT" 'DIE Die beiden Eingaben sind verschieden' && [ ! -s "$T/pw-stdin" ]; t $(( $? == 0 )) "passwort: zwei verschiedene Eingaben → nichts geändert"
+: > "$OUT"; ( ARGS=(passwort anna); cmd_pixelfed ) <<<$'kurz-123\nkurz-123' >/dev/null 2>&1; has "$OUT" 'DIE Zu kurz \(mindestens 12 Zeichen\)' && [ ! -s "$T/pw-stdin" ]; t $(( $? == 0 )) "passwort: unter 12 Zeichen → abgelehnt, PHP nicht aufgerufen"
+: > "$OUT"; PW_OUT='GNPW=nouser'; ( ARGS=(passwort niemand); cmd_pixelfed ) <<<"$PW"$'\n'"$PW" >/dev/null 2>&1; has "$OUT" 'DIE Kein Konto @niemand'; t $(( $? == 0 )) "passwort: unbekanntes Konto → klare Meldung"; PW_OUT='GNPW=ok 12'
+: > "$OUT"; ( ARGS=(passwort 'a b;rm'); cmd_pixelfed ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode pixelfed passwort NAME'; t $(( $? == 0 )) "passwort: ungültiger Name → Aufruf-Hinweis"
+cat > "$T/pwstub.php" <<'PHP'
+<?php
+namespace Illuminate\Support\Facades { class Hash { public static function make($p) { return 'HASH(' . strlen($p) . ')'; } } }
+namespace App\Models { class GnQ { public function __construct(public array $i) {} public function first() { return $this->i[0] ?? null; } }
+    class User { public $id; public $username; public $password = 'alt'; public static array $all = []; public static function where($k, $v) { return new GnQ(array_values(array_filter(self::$all, fn($u) => $u->$k === $v))); } public function save() { echo "SAVE ", $this->username, "=", $this->password, "\n"; } } }
+namespace { $u = new App\Models\User; $u->id = 12; $u->username = 'anna'; App\Models\User::$all[] = $u; eval(file_get_contents($argv[1])); }
+PHP
+printf '%s' "$PXF_PASSWORT_PHP" > "$T/pwcode.php"
+o1=$(printf '%s\n' "$PW" | GN_NAME=anna php "$T/pwstub.php" "$T/pwcode.php"); o2=$(printf 'kurz\n' | GN_NAME=anna php "$T/pwstub.php" "$T/pwcode.php"); o3=$(printf '%s\n' "$PW" | GN_NAME=Anna php "$T/pwstub.php" "$T/pwcode.php")
+grep -qx 'SAVE anna=HASH(19)' <<<"$o1" && grep -qx 'GNPW=ok 12' <<<"$o1" && grep -qx 'GNPW=kurz' <<<"$o2" && ! grep -q SAVE <<<"$o2$o3" && grep -qx 'GNPW=nouser' <<<"$o3"
+t $(( $? == 0 )) "passwort (PHP): Hash über App\\\\Models\\\\User, Zeilenende nicht im Passwort, kurz/unbekannt → nichts gespeichert"
+unset -f pxf_tty logger; eval "pxf_tty() { [ -t 0 ]; }"
 
 # ---- Status, Befehle
 ARGS=(status); cmd_pixelfed > "$T/st" 2>&1; grep -q 'https://pixel.gn.example' "$T/st" && grep -q 'Registrierung: aus' "$T/st" && ! grep -qE "$SECRETS_RX" "$T/st"; t $(( $? == 0 )) "status: Adresse, Registrierung aus, keine Geheimnisse"

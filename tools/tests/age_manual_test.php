@@ -253,7 +253,7 @@ admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok);
 ob_start(); admin_nexus_view('nx_accounts'); $h = ob_get_clean();
 t(strpos($h, 'name="action" value="nx_age_grant"') !== false && strpos($h, 'nachweislich volljährig') !== false && strpos($h, 'max="90"') !== false && strpos($h, 'Wie geprüft?') !== false && strpos($h, 'persönlich sicher kennst') !== false, 'Zentrale (Besitzerin): Formular mit Hilfetext, Notiz, Haken, max. 90 Tage');
 t(strpos($h, '18+ manuell bis ' . date('d.m.Y', (int)$acc('tam')['age_manual_until'])) !== false && strpos($h, 'von Besitzerin') !== false, 'Konten-Liste: Abzeichen „18+ manuell bis …“ mit von/Notiz');
-$me = (string)file_get_contents(__DIR__ . '/../../me.php');
+$me = (string)file_get_contents(__DIR__ . '/../../me.php') . (string)file_get_contents(__DIR__ . '/../../inc/modules/me.php');   // Karte: me_age_card()
 t(strpos($me, '18+ manuell freigegeben bis') !== false && strpos($me, '(von der Besitzerin)') !== false, 'me.php#age zeigt die manuelle Freigabe');
 
 echo "\n$n Tests, $fails Fehler ($engine)\n";

@@ -13,8 +13,10 @@
 #               eigenes Cookie auf darkroom.<domain>. Ausnahmen vom Tor gibt es nur für die Tor-Pfade selbst (/_gn_tor/…, @gn_tor_…).
 #               Schlüssel: $DR_TOR_ENV (0640 root:<Web-Benutzer>, nie in Git/DB/Protokoll/argv); Tor schützt auch ein unverändertes Pixelfed.
 #   Föderation  immer aus (ACTIVITY_PUB, AP_*, NODEINFO, WEBFINGER, ATOM_FEEDS = false; --foederation wird abgelehnt), keine IFTAS-Liste nötig
-#   Öffentlich  nichts: keine Registrierung, keine öffentlichen Zeitleisten/Hashtags/Entdecken/Einbettungen, X-Robots-Tag noindex überall
-#   Mail        nie (MAIL_MAILER=log) – nichts aus dem 18+-Bereich verlässt den Server per Mail
+#   Öffentlich  nichts: keine öffentlichen Zeitleisten/Hashtags/Entdecken/Einbettungen, X-Robots-Tag noindex überall. Eigene Registrierung
+#               Standard aus; mit „--registrierung=pruefung“ Antrag + Prüfung durch die Moderation (nie „offen“) – auch der Antrag nur hinter dem Tor
+#   Mail        nur bei „pruefung“ (Bestätigungsmails über Mailcow/Postfach, Absender „GhostNode“, Inhalt = Vorlagen von Pixelfed ohne 18+-Details);
+#               sonst nie (MAIL_MAILER=log)
 #   Not-Aus     Tor sperrt bei jeder Anfrage sofort; die Wache (1 min) setzt zusätzlich Wartung + nginx 503 + Pool aus (wie Pixelfed)
 #   Abgleich    alle 10 min: ohne Verified 18+, gesperrt, gebannt, abgelaufen → Konto in Pixelfed sofort gesperrt; ohne Recht (Grenze je Lauf)
 #   Backup      nur verschlüsselt: der Hook sichert nur, wenn die age-Empfänger vertrauenswürdig sind (sonst Fehler, nichts im Klartext);
@@ -37,6 +39,7 @@ DR_WEB_SOCK=${DR_WEB_SOCK:-/run/php/ghostnode.sock}     # PHP-Pool der Webseite 
 # feste Schutzsätze (immer angehängt, nie überschreibbar); alle anderen Regeln schreibt die Besitzerin (Platzhalter, bis sie da sind)
 DR_RULES_FIXED='["Nur volljährige Personen – niemals Minderjährige, auch nicht gezeichnet, angedeutet oder als „älter“ ausgegeben.","Nur mit dem Einverständnis aller gezeigten Personen."]'
 DR_RULES_PLACEHOLDER='["[Platzhalter darkroom.regeln – Text der Besitzerin folgt]"]'
+DR_RULE_REG='Eigene Registrierung nur mit Antrag: die Registrierung wird von der Moderation geprüft.'
 
 dr_installed() { [ -f "$DR_PXF_CONF" ]; }
 
@@ -49,8 +52,8 @@ dr_ctx() {
         PXF_DIR=$DR_DIR; PXF_USER=$DR_USER; PXF_HOME=$DR_HOMEDIR; PXF_CONF=$DR_PXF_CONF; PXF_ENV=$DR_ENV; PXF_ADMIN_FILE=$DR_ADMIN_FILE
         PXF_STATE=$DR_STATE; PXF_LOG=$DR_LOG; PXF_CRON=$DR_CRON; PXF_KV_RUN=$DR_KV_RUN; PXF_LOCK=$DR_LOCK
         PXF_SOCK=/run/php/darkroom.sock; PXF_SITE=ghostnode-darkroom.conf; PXF_DB_NAME=darkroom; PXF_DB_USER=darkroom
-        PXF_NUR_VERSCHLUESSELT=1; PXF_FED=0
-        unset PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_READY PXF_NOTAUS PXF_ARG_FED
+        PXF_NUR_VERSCHLUESSELT=1; PXF_FED=0; PXF_REG_OFFEN_OK=0; PXF_MAIL_NUR_REG=1
+        unset PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_READY PXF_NOTAUS PXF_ARG_FED PXF_REG PXF_ARG_REG
     }
     # jugendfreie Bausteine durch die der 18+-Instanz ersetzen (Originale bleiben als dr__… erreichbar)
     eval "dr__pxf_dotenv_plain() $(declare -f pxf_dotenv_plain | tail -n +2)"
@@ -58,7 +61,7 @@ dr_ctx() {
     eval "dr__pxf_preflight() $(declare -f pxf_preflight | tail -n +2)"
     eval "dr__pxf_check() $(declare -f pxf_check | tail -n +2)"
     eval "dr__pxf_load() $(declare -f pxf_load | tail -n +2)"
-    pxf_load() { dr__pxf_load; PXF_FED=0; }                     # Föderation nie an – egal, was in der Datei steht
+    pxf_load() { dr__pxf_load; PXF_FED=0; [ "$PXF_REG" = offen ] && PXF_REG=aus; return 0; }   # Föderation nie an, Registrierung nie offen – egal, was in der Datei steht
     pxf_dotenv_plain() { dr_dotenv_plain; }
     pxf_nginx_text() { dr_nginx_text "$@"; }
     pxf_backup_hook_text() { dr_backup_hook_text; }
@@ -95,24 +98,29 @@ dr_tor_env() {
     ok "Darkroom-Tor: Schlüssel in $DR_TOR_ENV (0640, nur root + Webseite)"
 }
 
-# ---- .env der 18+-Instanz: Grundlage wie Pixelfed, dann feste 18+-Werte (überschreiben, fehlende anhängen, Mail-Versand entfernt)
+# ---- .env der 18+-Instanz: Grundlage wie Pixelfed, dann feste 18+-Werte (überschreiben, fehlende anhängen). Mail-Versand nur bei der geprüften
+# Registrierung (pxf_mail_mode: PXF_MAIL_NUR_REG=1) – sonst MAIL_MAILER=log, Server-Angaben entfernt, Zugang „null“ (nichts bleibt stehen)
 dr_dotenv_over() {
-    printf '%s\n' 'APP_NAME="GhostNode Darkroom"' 'MAIL_FROM_NAME="GhostNode Darkroom"' "MAIL_FROM_ADDRESS=darkroom@${DOMAIN:-$PXF_HOST}" \
+    local mail=0; pxf_mail_mode >/dev/null && mail=1
+    printf '%s\n' 'APP_NAME="GhostNode Darkroom"' \
         'INSTANCE_DESCRIPTION="GhostNode Darkroom – nur mit Verified 18+ über das GhostNode-Konto, nichts davon ist öffentlich."' \
         ACTIVITY_PUB=false AP_REMOTE_FOLLOW=false AP_INBOX=false AP_OUTBOX=false AP_SHAREDINBOX=false NODEINFO=false WEBFINGER=false ATOM_FEEDS=false \
-        OPEN_REGISTRATION=false PF_ALLOW_APP_REGISTRATION=false PF_LOGIN_WITH_MASTODON_ENABLED=false INSTANCE_CUR_REG=false PF_ADMIN_INVITES_ENABLED=false \
+        OPEN_REGISTRATION=false PF_ALLOW_APP_REGISTRATION=false PF_LOGIN_WITH_MASTODON_ENABLED=false "INSTANCE_CUR_REG=$([ "$(pxf_reg)" = pruefung ] && echo true || echo false)" PF_ADMIN_INVITES_ENABLED=false \
         INSTANCE_DISCOVER_PUBLIC=false INSTANCE_PUBLIC_LOCAL_TIMELINE=false INSTANCE_PUBLIC_HASHTAGS=false INSTANCE_POST_EMBEDS=false INSTANCE_PROFILE_EMBEDS=false \
         INSTANCE_LANDING_SHOW_DIRECTORY=false INSTANCE_LANDING_SHOW_EXPLORE=false PF_HIDE_NSFW_ON_PUBLIC_FEEDS=false STORIES_ENABLED=false INSTANCE_CONTACT_FORM=false \
-        MAIL_MAILER=log MAIL_DRIVER=log
+        INSTANCE_CUR_REG_NOTIFY_ADMIN_ON_VERIFY=false INSTANCE_CUR_REG_NOTIFY_ADMIN_ON_USER_RESPONSE=false
+    if [ "$mail" = 1 ]; then printf '%s\n' 'MAIL_FROM_NAME="GhostNode"'   # neutraler Absender-Name (Adresse: no-reply@/noreply@ aus pxf_mail_lines)
+    else printf '%s\n' 'MAIL_FROM_NAME="GhostNode Darkroom"' "MAIL_FROM_ADDRESS=darkroom@${DOMAIN:-$PXF_HOST}" MAIL_MAILER=log MAIL_DRIVER=log MAIL_USERNAME=null MAIL_PASSWORD=null; fi
     [ "${PXF_SSO:-0}" = 1 ] && printf '%s\n' "PF_OIDC_LOGOUT_URL=https://$PXF_HOST/_gn_tor/abmelden"
     return 0
 }
 dr_dotenv_plain() {
     # shellcheck disable=SC2034   # gelesen von dr__pxf_dotenv_plain (Föderation in der Grundlage aus)
-    local PXF_FED=0
-    dr__pxf_dotenv_plain | GN_OVER="$(dr_dotenv_over)" awk '
+    local PXF_FED=0 dropm="MAIL_HOST MAIL_PORT MAIL_ENCRYPTION MAIL_SCHEME MAIL_AUTO_TLS"
+    pxf_mail_mode >/dev/null && dropm=""
+    dr__pxf_dotenv_plain | GN_OVER="$(dr_dotenv_over)" GN_DROP="$dropm" awk '
         BEGIN { n = split(ENVIRON["GN_OVER"], w, "\n"); for (i = 1; i <= n; i++) { if (w[i] == "") continue; p = index(w[i], "="); k = substr(w[i], 1, p - 1); v[k] = w[i]; ord[++m] = k }
-                split("MAIL_HOST MAIL_PORT MAIL_ENCRYPTION MAIL_SCHEME MAIL_USERNAME MAIL_PASSWORD MAIL_AUTO_TLS", d, " "); for (i in d) drop[d[i]] = 1 }
+                split(ENVIRON["GN_DROP"], d, " "); for (i in d) drop[d[i]] = 1 }
         { p = index($0, "="); k = p > 1 ? substr($0, 1, p - 1) : ""; if (k in drop) next; if (k in v) { if (!(k in done)) { print v[k]; done[k] = 1 } next } print }
         END { for (i = 1; i <= m; i++) if (!(ord[i] in done)) print v[ord[i]] }'
 }
@@ -134,16 +142,18 @@ print(json.dumps((own or json.loads(sys.argv[2])) + json.loads(sys.argv[3]), ens
 dr_settings() {
     local rules; rules=$(dr_rules_json) || rules=""
     [ -n "$rules" ] || { warn "Darkroom: Regeln nicht erzeugt – nichts gesetzt."; return 1; }
+    [ "$(pxf_reg)" = pruefung ] && rules=$(python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); print(json.dumps([sys.argv[2]] + l, ensure_ascii=False))' "$rules" "$DR_RULE_REG")
     pxf_php_boot '$s = App\Services\ConfigCacheService::class;
-        $s::put("pixelfed.open_registration", false); $s::put("instance.curated_registration.enabled", false);
+        $s::put("pixelfed.open_registration", getenv("GN_REG") === "offen"); $s::put("instance.curated_registration.enabled", getenv("GN_REG") === "pruefung");
+        $s::put("pixelfed.enforce_email_verification", true);
         $s::put("app.rules", getenv("GN_RULES")); $c = (string)$s::get("app.short_description"); if (trim($c) === "" || in_array(trim($c), explode("\n", getenv("GN_DESC_OLD")), true)) $s::put("app.short_description", getenv("GN_DESC"));   // Texte der Besitzerin (Admin-Oberfläche) bleiben
         $s::put("pixelfed.media_types", getenv("GN_TYPES")); $s::put("pixelfed.max_photo_size", (int)getenv("GN_MAX"));
         $s::put("federation.activitypub.enabled", false); echo "GNSET=ok";' \
-        GN_RULES="$rules" GN_DESC="GhostNode Darkroom – nur mit Verified 18+." GN_DESC_OLD="$(printf "%s\n" "GhostNode Darkroom – nur mit Verified 18+." "GhostNode Darkroom – nur mit Verified 18+ über das GhostNode-Konto, nichts davon ist öffentlich." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) \
+        GN_REG="$(pxf_reg)" GN_RULES="$rules" GN_DESC="GhostNode Darkroom – nur mit Verified 18+." GN_DESC_OLD="$(printf "%s\n" "GhostNode Darkroom – nur mit Verified 18+." "GhostNode Darkroom – nur mit Verified 18+ über das GhostNode-Konto, nichts davon ist öffentlich." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) \
         2>>"$PXF_LOG" > "$PXF_HOME/.set.out" || true
     grep -q '^GNSET=ok' "$PXF_HOME/.set.out" 2>/dev/null || { rm -f "$PXF_HOME/.set.out"; warn "Darkroom: Regeln/Registrierung nicht gesetzt (Protokoll: $PXF_LOG)."; return 1; }
     rm -f "$PXF_HOME/.set.out"
-    ok "Darkroom: Regeln (mit festen Schutzsätzen), Registrierung aus, Föderation aus, Upload bis $(pxf_upload_mb) MB"
+    ok "Darkroom: Regeln (mit festen Schutzsätzen), Registrierung $(pxf_reg_text), Föderation aus, Upload bis $(pxf_upload_mb) MB"
 }
 
 # ---- nginx: Tor vor allem (auth_request auf Server-Ebene); Ausnahmen nur die Tor-Pfade selbst
@@ -200,10 +210,14 @@ dr_nginx_text() {   # dr_nginx_text MIT_TLS(0|1)
     echo "    location = /_gn_tor/abmelden {"; dr_nginx_tor abmelden ohne-body; echo "    }"
     echo "    location @gn_tor_anmelden {"; dr_nginx_tor start ohne-body; echo "    }"
     echo "    location @gn_tor_verweigert { auth_request off; default_type text/plain; return 403 \"Kein Zugang zum Darkroom.\"; }"
-    # ab hier wie Pixelfed – alles hinter dem Tor
-    echo "    location = /register { return 302 /login; }"
-    echo "    location ^~ /i/app-email-verify { return 404; }"
-    echo "    location ^~ /password/ { return 404; }"
+    # ab hier wie Pixelfed – alles hinter dem Tor. Sperren hier nie mit „return“ (läuft in nginx VOR auth_request, also ohne Tor), sondern mit
+    # try_files (nach der Zugriffsprüfung): ohne Tor-Sitzung leiten auch /register, /auth/sign_up, /password/ … zur Webseite um.
+    if [ "$(pxf_reg)" = aus ]; then
+        echo "    location = /register { try_files /_gn_gesperrt =404; }"
+        echo "    location ^~ /auth/sign_up { try_files /_gn_gesperrt =404; }"
+        echo "    location ^~ /password/ { try_files /_gn_gesperrt =404; }"
+    fi
+    echo "    location ^~ /i/app-email-verify { try_files /_gn_gesperrt =404; }"
     echo "    location ~ \\.php\$ {"
     echo "        if (\$uri != /index.php) { return 404; }"
     echo "        fastcgi_split_path_info ^(.+\\.php)(/.+)\$;"
@@ -240,7 +254,7 @@ dr_tor_check() {
     [ -s "$PXF_LE_LIVE/$PXF_HOST/fullchain.pem" ] || return 0
     [ -f "$PXF_HOME/panik-down" ] && { ok "Darkroom: Not-Aus – nginx 503"; return 0; }
     local p r bad=0
-    for p in / /login /storage/m/_test.jpg /api/v1/accounts/verify_credentials /.well-known/nodeinfo /auth/oidc/callback; do
+    for p in / /login /register /auth/sign_up /password/reset /storage/m/_test.jpg /api/v1/accounts/verify_credentials /.well-known/nodeinfo /auth/oidc/callback; do
         r=$(curl --noproxy '*' -sk -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' --resolve "$PXF_HOST:443:127.0.0.1" "https://$PXF_HOST$p" 2>/dev/null) || r="000"
         case "$r" in "302 https://${DOMAIN:-x}/darkroom-gate.php"*|401*) ;; *) bad=1; fail "Darkroom-Tor: $p ohne Anmeldung → $r (erwartet: 302 zur Webseite bzw. 401)" ;; esac
     done
@@ -253,7 +267,7 @@ dr_status() {
     pxf_installed || return 0
     if [ -f "$DR_TOR_ENV" ] && [ "$(stat -c %a "$DR_TOR_ENV" 2>/dev/null)" = 640 ]; then echo "  Tor:         auth_request vor jeder Anfrage – Schlüssel in $DR_TOR_ENV (0640)"
     else echo "  ⚠ Tor:       Einstellung $DR_TOR_ENV fehlt/unsicher – niemand kommt hinein; neu: ghostnode darkroom install"; fi
-    echo "  Föderation:  immer aus   Mail: nie   Backup: nur verschlüsselt"
+    echo "  Föderation:  immer aus   Mail: $([ "$(pxf_reg)" = pruefung ] && echo "nur Bestätigungsmails der Registrierung ($(pxf_mail_mode))" || echo nie)   Backup: nur verschlüsselt"
 }
 dr_logs() {
     pxf_installed || die "Nicht eingerichtet."; pxf_load
@@ -271,7 +285,10 @@ dr_remove() {   # wie Pixelfed (Daten bleiben außer --daten-loeschen, dann nur 
 
 cmd_darkroom() {
     local sub=${ARGS[0]:-status} a
-    for a in "${ARGS[@]}"; do case "$a" in --foederation=*|--föderation=*) die "Darkroom: Föderation ist immer aus (18+-Instanz – nichts verlässt den Server)." ;; esac; done
+    for a in "${ARGS[@]}"; do case "$a" in
+        --foederation=*|--föderation=*) die "Darkroom: Föderation ist immer aus (18+-Instanz – nichts verlässt den Server)." ;;
+        --registrierung=offen) die "Darkroom: --registrierung=offen gibt es nicht – nur aus oder pruefung (Antrag, die Moderation prüft)." ;;
+    esac; done
     case "$sub" in
         status) dr_run dr_status ;;
         install) dr_run pxf_install neu ;;
@@ -280,8 +297,9 @@ cmd_darkroom() {
         backup|sichern) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_backup_now ;;
         wache) dr_run pxf_wache "${ARGS[1]:-}" ;;
         sync|abgleich) dr_run pxf_sync "${ARGS[1]:-}" ;;
+        passwort|password) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_passwort "${ARGS[1]:-}" ;;
         logs|log) dr_run dr_logs ;;
-        *) die "Aufruf: ghostnode darkroom [status|install [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50]|update|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung]|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-darkroom

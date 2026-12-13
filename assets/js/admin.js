@@ -128,6 +128,9 @@
             $('#userFormTitle').textContent = u ? '// ' + (u.display_name || u.username) + ' bearbeiten' : '// Benutzer anlegen';
             $('#pwLabel').textContent = u ? 'Neues Passwort (leer = unverändert)' : 'Passwort *';
             F('password').required = !u;
+            // 🔑 Neues Passwort senden: nur für bestehende Konten (Link geht an die eigenen Kanäle des Kontos, admin.php user_pw_link)
+            const sp = $('#sendPw'), pl = $('#pwLinkForm');
+            if (sp && pl) { sp.hidden = !u; pl.elements.namedItem('id').value = u ? u.id : ''; const sh = $('#pwSendHint'); if (sh) sh.hidden = !u; }
             const pick = $('#rolePickWrap');   // Rollen bestehender Konten: über die Rollen-Chips
             if (pick) { pick.hidden = !!u; $$('input[name=role_id]', pick).forEach(x => { x.disabled = !!u; }); }
             if (u) {
@@ -139,6 +142,8 @@
             $('#userModal').classList.add('open');
             F('username').focus();
         }));
+        const plf = $('#pwLinkForm');
+        if (plf) plf.addEventListener('submit', e => { if (!plf.elements.namedItem('id').value || !window.confirm(plf.dataset.confirm)) e.preventDefault(); });
         $('#genPw').addEventListener('click', () => {
             const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!$%&?#+';
             const a = new Uint32Array(14);
