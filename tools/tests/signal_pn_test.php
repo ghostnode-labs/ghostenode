@@ -30,7 +30,7 @@ $ub = user_load($B); $um = user_load($M);
 // ---- Prüfung
 $ok = ['anna.42', 'Anna_X.07', '@anna.42', '_abc.99', 'abc.123456789', 'a1b.10'];
 foreach ($ok as $v) t(sg_parse($v) !== null, "gültig: $v");
-t(sg_parse('Anna_X.07')['value'] === 'anna_x.07' && sg_parse('anna.42')['url'] === 'https://signal.me/#u/anna.42', 'normalisiert (klein) + Adresse');
+t(sg_parse('Anna_X.07')['value'] === 'anna_x.07' && sg_parse('anna.42')['url'] === '', 'normalisiert (klein) + Adresse');
 t(sg_parse('') === null && sg_parse('   ') === null, 'leer → null (löschen)');
 $link = 'https://signal.me/#eu/' . str_repeat('Ab-_9', 8);
 t(sg_parse($link)['kind'] === 'link' && sg_parse($link)['url'] === $link, 'signal.me-Link #eu/ gültig');
@@ -59,12 +59,12 @@ t(sg_visible($A, $ub) === null && sg_card($A, $ub) === '', 'niemand: auch Mitgli
 $d['signal_vis'] = 'members'; me_put($A, $d);
 t(sg_visible($A, null) === null && sg_card($A, null) === '', 'Gast sieht nie etwas');
 t(sg_visible($A, ['id' => 0]) === null, 'Besucher ohne Konto-ID: nichts');
-t(sg_visible($A, $ub)['url'] === 'https://signal.me/#u/anna.42', 'angemeldetes Mitglied sieht es');
+t(sg_visible($A, $ub)['value'] === 'anna.42', 'angemeldetes Mitglied sieht es');
 t(sg_visible($B, $ub) === null, 'leeres Feld → nichts');
 
 // ---- Knopf + Maskierung
 $h = sg_card($A, $ub);
-t(str_contains($h, 'href="https://signal.me/#u/anna.42"') && str_contains($h, 'target="_blank"') && str_contains($h, 'rel="noopener noreferrer"') && str_contains($h, '✉️ PN über Signal'), 'Knopf: Link, target, rel');
+t(str_contains($h, '<code data-no-i18n>anna.42</code>') && !str_contains($h, 'signal.me/#u/'), 'Benutzername: angezeigt, kein erfundener Link');
 t(str_contains($h, 'US-Anbieter (CLOUD Act)') && str_contains($h, 'freiwillig'), 'Hinweis CLOUD Act');
 t(!str_contains($h, 'GhostChat'), 'ohne GhostChat-Dienst kein GhostChat-Knopf (Haken false)');
 // Altlast mit Skript im Feld wird nie ausgegeben

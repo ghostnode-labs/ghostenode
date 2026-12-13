@@ -32,7 +32,7 @@ function sg_parse(string $in): ?array {
     if (preg_match('/^([_a-z][_a-z0-9]{2,31})\.(\d{2,9})$/', $u, $m)) {
         $d = $m[2];
         if (preg_match('/^0+$/', $d) || (strlen($d) > 2 && $d[0] === '0')) throw new RuntimeException('Signal: Die Zahl hinter dem Punkt ist ungültig (nicht 00, ab drei Stellen ohne führende Null).');
-        return ['kind' => 'username', 'value' => $u, 'url' => 'https://signal.me/#u/' . $u];
+        return ['kind' => 'username', 'value' => $u, 'url' => ''];   // Signal kennt keinen offenen Link für Benutzernamen (nur verschlüsselte #eu/-Links aus der App) – Name wird angezeigt
     }
     throw new RuntimeException('Signal: Erlaubt sind nur ein Signal-Benutzername wie name.42 (3–32 Zeichen a–z, 0–9, _ – beginnt nicht mit einer Ziffer – plus Punkt und 2–9 Ziffern) oder ein Link https://signal.me/#eu/…');
 }
@@ -66,16 +66,19 @@ function sg_visible(int $uid, ?array $viewer): ?array {
     if (sg_hidden_account($uid)) return null;
     return sg_parse($s['value']);
 }
-/** Haken für GhostChat (Matrix, Zweig work/matrix): solange der Dienst nicht auf main ist, immer false. Später: Dienst eingerichtet → true */
-function sg_ghostchat_available(): bool { return false; }
-function sg_ghostchat_url(int $uid): string { return ''; }
+/** 💬 GhostChat (Matrix) eingerichtet? (sitenav_service_urls: OIDC-Client der Rolle „ghostnode matrix install“) */
+function sg_ghostchat_available(): bool { return function_exists('sitenav_service_urls') && (sitenav_service_urls()['chat'] ?? '') !== ''; }
+/** Startseite von GhostChat (Direktnachricht startet man dort über die Suche nach dem Namen) */
+function sg_ghostchat_url(int $uid): string { $u = function_exists('sitenav_service_urls') ? (string)(sitenav_service_urls()['chat'] ?? '') : ''; return preg_match('#^https://[^\s"<>]+$#', $u) ? $u : ''; }
 /** HTML der Profilkarte (leer, wenn nichts zu zeigen ist) */
 function sg_card(int $uid, ?array $viewer): string {
     $p = sg_visible($uid, $viewer);
     $gc = sg_ghostchat_available() && ($u = sg_ghostchat_url($uid)) !== '' && preg_match('#^https://#', $u) ? '<a class="btn btn-sm" href="' . e($u) . '" target="_blank" rel="noopener noreferrer">💬 In GhostChat schreiben</a>' : '';
     if (!$p && $gc === '') return '';
     $h = '<h2>Private Nachricht</h2>';
-    if ($p) $h .= '<p style="margin:0 0 8px"><a class="btn btn-sm" href="' . e($p['url']) . '" target="_blank" rel="noopener noreferrer">✉️ PN über Signal</a> ' . $gc . '</p>'
+    if ($p && ($p['url'] ?? '') !== '') $h .= '<p style="margin:0 0 8px"><a class="btn btn-sm" href="' . e($p['url']) . '" target="_blank" rel="noopener noreferrer">✉️ PN über Signal</a> ' . $gc . '</p>'
+        . '<p class="muted" style="margin:0">' . e(SG_NOTE) . '</p>';
+    elseif ($p) $h .= '<p style="margin:0 0 8px">✉️ Signal: <code data-no-i18n>' . e($p['value']) . '</code> – in Signal unter „Neuer Chat → Benutzername suchen“ eingeben. ' . $gc . '</p>'
         . '<p class="muted" style="margin:0">' . e(SG_NOTE) . '</p>';
     else $h .= '<p style="margin:0">' . $gc . '</p>';
     return $h;
