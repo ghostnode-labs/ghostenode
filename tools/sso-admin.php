@@ -7,7 +7,10 @@
  *        --dienst=pelican|mastodon|pixelfed|darkroom|matrix  Recht des Dienstes (panel.access, social.access, pixelfed.access, darkroom.access, chat.access)
  *                                                     muss vorhanden sein; Darkroom stattdessen dieselbe Prüfung wie das Tor beim Abgleich
  *                                                     (dr_deny_reason: Verified 18+, nicht gesperrt/gebannt/abgelaufen, Recht darkroom.access
- *                                                     bei Sperre „hart“) – sonst nie Admin
+ *                                                     bei Sperre „hart“) – sonst nie Admin; GhostChat (Besitzerin 2026-12-13, Entscheidung „A“): chat.access
+ *                                                     UND dieselbe Tor-Prüfung wie der Darkroom (dr_deny_reason) UND Zwei-Faktor eingerichtet – ein
+ *                                                     Synapse-Admin könnte sich per Admin-API in die 🔞-Räume setzen; ohne das fällt der Admin beim
+ *                                                     nächsten Abgleich weg (entzogen wird nur, was der Abgleich selbst vergab)
  *   php tools/sso-admin.php user NAME                 → {"sub": "…", "username": "…", "email": "…"} (für „ghostnode mastodon sso verknuepfen“)
  *   php tools/sso-admin.php log --dienst=… < {"granted": [sub…], "revoked": [sub…]}   → Protokoll-Einträge (Admin → Protokoll)
  */
@@ -42,9 +45,24 @@ function ssoa_subs(string $list, string $svc): array {
         if ($svc === 'darkroom') {   // 🔞 Admin nur mit Verified 18+ – genau die Prüfung des Abgleichs (Recht darkroom.access nur bei Sperre „hart“)
             require_once __DIR__ . '/../inc/modules/darkroom.php'; if (dr_deny_reason($u, true) !== '') continue;
         } elseif (!in_array($perm, $u['permissions'] ?? wa_permissions($u), true)) continue;
+        if ($svc === 'matrix' && !ssoa_matrix_admin_ok($u)) continue;   // 💬 Synapse-Admin nur, wer selbst durchs 🔞-Tor käme (+ 2FA)
         $out[strtolower(ltrim($l, '@'))] = (string)$u['id'];
     }
     return $out;
+}
+/**
+ * 💬 GhostChat: Synapse-Server-Admin (Admin-API: make_room_admin, Räume lesen, Konten) nur für Superuser, die JETZT selbst durch das Tor des
+ * Darkroom kämen – dr_deny_reason($u, true): Verified 18+, nicht gesperrt/gebannt/abgelaufen, Recht darkroom.access bei Sperre „hart“ (Not-Aus
+ * zählt hier nicht: der schließt GhostChat selbst) – UND Zwei-Faktor eingerichtet. Jeder Fehler → nein (fail closed).
+ */
+function ssoa_matrix_admin_ok(array $u): bool {
+    try {
+        require_once __DIR__ . '/../inc/modules/darkroom.php';
+        return dr_deny_reason($u, true) === '' && dr_2fa_reason(user_load((int)$u['id']) ?: $u) === '';
+    } catch (Throwable $e) {
+        error_log('sso-admin: GhostChat-Admin-Prüfung fehlgeschlagen – ' . $e->getMessage());
+        return false;
+    }
 }
 function ssoa_log(string $svc, array $r): int {
     $n = 0;

@@ -484,6 +484,25 @@ $su = ssoa_subs(implode("\n", [$nm($A), $nm($N), $nm($X), $nm($B), $nm($ADM), 'g
 t(array_values($su) === [(string)$A], 'Superuser → Darkroom-Admin nur mit darkroom.access + Verified 18+ (ohne 18+, ohne Recht, gebannt, Admin ohne Recht: nein)');
 set_setting('discord_nsfw_off', '1'); t(array_values(ssoa_subs($nm($A), 'darkroom')) === [(string)$A], 'Not-Aus entzieht keine Admin-Rechte (die Wache schließt die Instanz)'); set_setting('discord_nsfw_off', '');
 t(ssoa_subs($nm($A), 'pixelfed') === [] && SSOA_NAMES['darkroom'] === 'Darkroom' && SSOA_NAMES['pixelfed'] === 'Pixelfed', 'Pixelfed verlangt pixelfed.access (darkroom.access reicht dort nicht); Namen fürs Protokoll');
+// 💬 Superuser → Synapse-Admin (Besitzerin 2026-12-13, Entscheidung „A“): chat.access UND Darkroom-Tor (dr_deny_reason) UND Zwei-Faktor – sonst nie
+t(OIDC_SERVICE_APPS['matrix'][2] === 'chat.access', 'GhostChat: Recht chat.access');
+$RC = $mkrole(['chat.access', 'darkroom.access']); $RCX = $mkrole(['chat.access']);
+$MA = auth_create('drma' . $tag, 'Test-Passwort-123!', $RC, 'Mara'); $mkv($MA);                       // alles erfüllt
+$MN = auth_create('drmn' . $tag, 'Test-Passwort-123!', $RC, 'Mino'); $mkv($MN);                       // ohne Zwei-Faktor
+$MV = auth_create('drmv' . $tag, 'Test-Passwort-123!', $RC, 'Mavi');                                    // ohne Verified 18+
+$MR = auth_create('drmr' . $tag, 'Test-Passwort-123!', $RCX, 'Mats'); $mkv($MR);                       // ohne darkroom.access (Sperre hart)
+$MB = auth_create('drmb' . $tag, 'Test-Passwort-123!', $RC, 'Mila'); $mkv($MB);                        // gebannt
+$MZ = auth_create('drmz' . $tag, 'Test-Passwort-123!', $RC, 'Moni'); $mkv($MZ, false);                 // Verified 18+, eigener NSFW-Schalter aus
+foreach ([$MA, $MV, $MR, $MB, $MZ] as $id) $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $id]);
+$db->prepare("INSERT INTO bans (user_id, label, kind, start_at, state, created) VALUES (?, 'Test', 'perm', ?, 'active', ?)")->execute([$MB, time(), time()]);
+$db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([(int)$db->lastInsertId(), (string)$MB, time()]);
+set_setting('darkroom_sperre', 'hart');
+$msu = ssoa_subs(implode("\n", [$nm($MA), $nm($MN), $nm($MV), $nm($MR), $nm($MB), $nm($MZ), $nm($A), $nm($ADM)]), 'matrix');
+t(array_values($msu) === [(string)$MA], 'GhostChat-Admin („A“): nur Superuser mit chat.access + Verified 18+ + Zwei-Faktor (+ darkroom.access bei Sperre hart) – ohne 2FA, ohne 18+, NSFW-Schalter aus, gebannt, ohne chat.access: nie');
+set_setting('discord_nsfw_off', '1'); t(array_values(ssoa_subs($nm($MA), 'matrix')) === [(string)$MA], 'GhostChat-Admin: Not-Aus allein entzieht nicht (GhostChat ist dann ohnehin zu)'); set_setting('discord_nsfw_off', '');
+set_setting('darkroom_sperre', 'weich'); t(array_values(ssoa_subs($nm($MR) . "\n" . $nm($MN), 'matrix')) === [(string)$MR], 'GhostChat-Admin bei Sperre weich: ohne darkroom.access ja, ohne Zwei-Faktor weiter nein'); set_setting('darkroom_sperre', 'hart');
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute(['', $MA]); t(ssoa_subs($nm($MA), 'matrix') === [], 'GhostChat-Admin: Zwei-Faktor abgeschaltet → beim nächsten Abgleich kein Admin mehr');
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $MA]);
 
 // ---------- 🔞 Sperre hart|weich (Besitzerin 2026-12-13) ----------
 // hart (Standard) = Recht darkroom.access nötig; weich = ohne Recht – Verified 18+ (eigener NSFW-Schalter), Zwei-Faktor, Bann, Not-Aus gelten IMMER

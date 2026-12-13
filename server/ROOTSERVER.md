@@ -1430,7 +1430,9 @@ wenn der Dienst eingerichtet ist.
   `/etc/ghostnode/matrix.env`) gleicht ab.
 - **Zugangs-Abgleich (alle 5 min):** gesperrte, gebannte, abgelaufene Konten sofort gesperrt (`locked` – alle Sitzungen wirkungslos);
   ohne Recht höchstens 25 je Lauf (mehr → nichts davon, Warnung); mit Recht wieder frei (nur, was der Abgleich selbst gesperrt hat).
-  Superuser der Webseite werden Synapse-Admin (nur über die OIDC-Zuordnung); entzogen wird nur, was der Abgleich vergeben hat.
+  Superuser der Webseite werden Synapse-Admin (nur über die OIDC-Zuordnung) – aber nur, wer selbst durchs 🔞-Tor käme (Verified 18+, nicht
+  gesperrt/gebannt, bei Sperre „hart“ Recht darkroom.access, Zwei-Faktor eingerichtet; Besitzerin 2026-12-13, „A“), denn ein Synapse-Admin könnte
+  sich per Admin-API in die 🔞-Räume setzen. Fällt das weg, entzieht der nächste Abgleich den Admin; entzogen wird nur, was der Abgleich vergeben hat.
 - **Föderation:** Standard **aus** (`federation_domain_whitelist: []`, kein Federation-Listener, nginx 404). Mit `--foederation=an` über
   Port **443** (Delegation per `/.well-known/matrix/server`) – Port 8448 bleibt zu; mit `--erlaubt=…` nur diese Server. Schlüssel nie über matrix.org.
 - **Jugendschutz / Not-Aus:** keine 18+-Räume; öffentliche Raumliste nur durch Admins. Not-Aus der Webseite → innerhalb einer Minute nginx 503

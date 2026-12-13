@@ -29,7 +29,8 @@ MX_ELEMENT_SHA256=505a513b5d7957ddec9d6a443b683ec0bf2cf550b9297f4efffb32bde770be
 #               PostgreSQL im eigenen Container (eigene Datenbank „synapse“, eigener Benutzer, nur im internen Netz)
 #   Anmeldung   nur „Mit GhostNode anmelden“ (OIDC der Webseite, App „matrix“, Recht chat.access); eigene Registrierung und Passwörter aus.
 #               Abgleich alle 5 min: Konten ohne Recht → in Synapse gesperrt („locked“, Sitzungen wirkungslos), mit Recht wieder frei (nur selbst
-#               gesperrte); Superuser der Webseite → Synapse-Admin (nur über die OIDC-Zuordnung, entzogen wird nur selbst vergebenes)
+#               gesperrte); Superuser der Webseite → Synapse-Admin (nur über die OIDC-Zuordnung, entzogen wird nur selbst vergebenes) – und nur,
+#               wer selbst durchs 🔞-Tor käme (Verified 18+, 2FA; tools/sso-admin.php ssoa_matrix_admin_ok, Besitzerin 2026-12-13 „A“)
 #   System      lokales Admin-Konto „gnsystem“ (über das gemeinsame Geheimnis angelegt, Passwort zufällig und verworfen) – nur sein Token
 #               (in $MX_ENV) spricht die Admin-Schnittstelle an; /_synapse/admin ist von außen nie erreichbar
 #   Föderation  Standard AUS (federation_domain_whitelist: [] + kein Federation-Listener + nginx 404). --foederation=an [--erlaubt=a.org,b.org]
@@ -723,7 +724,7 @@ mx_wache() {
     return 0
 }
 
-# ---- Zugang abgleichen (alle 5 min): ohne Recht chat.access → in Synapse gesperrt; Superuser → Admin
+# ---- Zugang abgleichen (alle 5 min): ohne Recht chat.access → in Synapse gesperrt; Superuser mit Verified 18+ + 2FA → Admin (sonst entzogen)
 mx_liste() {   # → Zeile 1: erlaubte „sub“, Zeile 2: sofort gesperrte „sub“ (Komma-Listen); Rückgabe 1 = nicht lesbar/ungültig
     local out
     out=$(mx_web timeout 60 php "$WEB_DIR/$MX_TOOL" liste 2>/dev/null) || { warn "Abgleich: Liste der Webseite nicht lesbar – nichts geändert."; return 1; }
