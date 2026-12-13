@@ -119,7 +119,7 @@ body.a94{padding:0;display:block}
         <div class="a94-row"><input type="text" name="confirm" required autocomplete="off" placeholder="LÖSCHEN" aria-label="Zum Bestätigen LÖSCHEN eintippen"><button class="btn btn-danger">Endgültig löschen</button></div></form>
 </section>
 <section class="a94-card sz-xl">
-    <p class="a94-muted" style="margin:0"><?php if ($v18): ?><a href="regeln18.php">📜 Community-Regeln 18+</a> · <?php endif; ?><a href="me.php#age">🪪 Altersstatus in „Mein Bereich“</a> · Daten in der App: VRC Nexus → 18+ → 🧭 18+-Zentrale → Export & Löschen.</p>
+    <p class="a94-muted" style="margin:0"><?php if ($v18): ?><a href="regeln18.php">📜 Community-Regeln 18+</a> · <a href="chat18.php">🔞 GhostChat-Räume</a> · <?php endif; ?><a href="me.php#age">🪪 Altersstatus in „Mein Bereich“</a> · Daten in der App: VRC Nexus → 18+ → 🧭 18+-Zentrale → Export & Löschen.</p>
 </section>
 </div>
 </main>
