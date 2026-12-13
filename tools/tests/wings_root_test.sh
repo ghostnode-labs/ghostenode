@@ -70,6 +70,13 @@ is "$(wng_ssh_ports | paste -sd' ' -)" "2222 2200" "SSH-Ports: sshd -T, lauschen
 SSH_CONNECTION="1.2.3.4 50000 5.6.7.8 2299"; SSHD_PORTS="2222 22"; SS_SSH=2222
 is "$(wng_ssh_ports | paste -sd' ' -)" "2222 22 2299 2200" "SSH-Ports: dazu der Port der laufenden Sitzung"
 SSH_CONNECTION="x y z ';id'"; is "$(wng_ssh_ports | paste -sd' ' -)" "2222 22 2200" "SSH-Ports: Müll in SSH_CONNECTION wird verworfen"
+# neu: Sitzungs-Port auch durch sudo/„curl | bash“ (SSH_CONNECTION fehlt, steht aber in der Umgebung eines Elternprozesses) und aus bestehenden sshd-Verbindungen
+unset SSH_CONNECTION; SSHD_PORTS=""; SS_SSH=""
+declare -f wng_ssh_conn_port > "$T/connport.sh"; echo 'wng_ssh_conn_port' >> "$T/connport.sh"
+OUTER=$(SSH_CONNECTION="1.2.3.4 50000 5.6.7.8 2345" bash -c "env -u SSH_CONNECTION bash $T/connport.sh; :")
+is "$OUTER" "2345" "SSH-Port der Sitzung wird aus der Umgebung eines Elternprozesses gelesen (sudo räumt SSH_CONNECTION weg)"
+ss() { case "$*" in *established*) printf '0 0 5.6.7.8:2468 1.2.3.4:50000 users:(("sshd",pid=9,fd=4))\n' ;; *) : ;; esac; }
+is "$(wng_ssh_ports | paste -sd' ' -)" "2468 2200" "SSH-Port aus bestehender sshd-Verbindung (ss … established), auch ohne sshd -T"
 unset SSH_CONNECTION; unset -f sshd ss systemctl
 
 # ---- SSH prüfen: nur warnen, nie ändern
@@ -167,6 +174,7 @@ t 1 "YAML: kein Token und keine Token-ID in irgendeiner Fehlermeldung"
 out=$(wng_yaml_check "$FQ" "$PN" < "$T/ok.yml"); [[ "$out" != *"$TOK"* && "$out" != *"$TID"* ]]; t $(( $? == 0 )) "YAML: auch bei Erfolg kein Token in der Ausgabe"
 
 # ---- wng_config: schreiben, sichern, ablehnen
+export WNG_CHECK_WAIT=0   # Wartezeit der Lauf-Prüfung nach dem Neustart (sonst 10 s)
 HAS_SYSTEMD=1; is_active() { return 1; }; svc() { echo "svc $*" >> "$LOG"; }
 systemctl() { echo "systemctl $*" >> "$LOG"; return 0; }
 wng_firewall() { echo "wng_firewall" >> "$LOG"; }
@@ -194,6 +202,17 @@ WNG_O_FILE=$T/nicht-da.yml; ( wng_config ) >/dev/null 2>&1; t $(( $? != 0 )) "Da
 ln -s "$T/ok.yml" "$T/link.yml"; WNG_O_FILE=$T/link.yml; ( wng_config ) >/dev/null 2>&1; t $(( $? != 0 )) "Verknüpfung als --datei: abgelehnt"
 WNG_O_FILE=; ( wng_config < "$T/ok.yml" ) >/dev/null 2>&1; t $(( $? == 0 )) "Konfiguration von stdin"
 ( wng_config < "$T/bad1.yml" ) >/dev/null 2>&1; t $(( $? != 0 )) "Konfiguration von stdin: falsche Panel-URL abgelehnt"
+# Lauf-Prüfung nach dem Neustart: läuft → ok; läuft nicht → letzte Fehlerzeile (ohne Token), bei HTTP/404 der Hinweis
+systemctl() { echo "systemctl $*" >> "$LOG"; [ "${1:-}" = is-active ] && return "${WNG_ACTIVE_RC:-0}"; return 0; }
+journalctl() { echo "journalctl $*" >> "$LOG"; printf '%s\n' 'INFO starting' 'ERROR failed to fetch configuration token=SECRETTOKENVALUE12345 from panel: HTTP/404 Not Found' ; }
+WNG_ACTIVE_RC=0; : > "$OUT"; : > "$LOG"; ( wng_config < "$T/ok.yml" ) >"$T/cfg5.out" 2>&1; grep -q '^OK Wings läuft nach dem Neustart' "$OUT" && ! grep -q 'journalctl' "$LOG"; t $(( $? == 0 )) "wings config: Dienst läuft nach dem Neustart → OK-Meldung, kein Journal gelesen"
+WNG_ACTIVE_RC=3; : > "$OUT"; : > "$LOG"; ( wng_config < "$T/ok.yml" ) >"$T/cfg6.out" 2>&1
+grep -q '^WARN Wings läuft nach dem Neustart nicht – letzte Fehlerzeile: .*HTTP/404' "$OUT" && grep -q 'journalctl -u pelican-wings' "$LOG"; t $(( $? == 0 )) "wings config: Dienst läuft nicht → letzte Fehlerzeile aus journalctl"
+! grep -q 'SECRETTOKENVALUE12345' "$OUT" "$T/cfg6.out"; t $(( $? == 0 )) "Fehlerzeile ohne Token-Wert"
+grep -q '^WARN token_id/uuid passen nicht zum Knoten im Panel – Konfiguration frisch aus dem Panel kopieren' "$OUT"; t $(( $? == 0 )) "HTTP/404 → Hinweis: token_id/uuid passen nicht zum Knoten"
+journalctl() { printf '%s\n' 'ERROR bind: address already in use'; }; : > "$OUT"; ( wng_config < "$T/ok.yml" ) >/dev/null 2>&1
+grep -q 'address already in use' "$OUT" && ! grep -q 'token_id/uuid' "$OUT"; t $(( $? == 0 )) "andere Fehler: Zeile ja, 404-Hinweis nein"
+unset -f journalctl; WNG_ACTIVE_RC=0; systemctl() { echo "systemctl $*" >> "$LOG"; return 0; }
 rm -f "$WNG_LE_LIVE/$FQ/fullchain.pem"; : > "$LOG"; ( wng_config < "$T/ok.yml" ) >"$T/cfg4.out" 2>&1; grep -q '^WARN Wings startet erst mit Zertifikat' "$OUT" && ! grep -q 'restart' "$LOG"; t $(( $? == 0 )) "ohne Zertifikat: Konfiguration ja, Wings-Start erst mit Zertifikat (keine Absturzschleife)"
 echo x > "$WNG_LE_LIVE/$FQ/fullchain.pem"
 # Befehlszeile enthält die Konfiguration nie: wng_config nimmt keine Argumente für Inhalte

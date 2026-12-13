@@ -88,12 +88,30 @@ wng_ports_norm() {   # Liste („25565-25600,27015“) → geprüft + normalisie
     if [ "$n" -lt 1 ] || [ "$n" -gt "$FW_MAX_SPECS" ]; then echo "1 bis $FW_MAX_SPECS Ports/Bereiche angeben" >&2; return 1; fi
     ( IFS=,; printf '%s' "${out[*]}" )
 }
-wng_ssh_ports() {   # alle Ports, über die man sich per SSH anmelden kann: sshd -T, laufende Sitzung, lauschende sshd, ssh.socket → Zeilen (Duplikate weg)
-    local sp=''
+wng_ssh_conn_port() {   # Port der laufenden SSH-Sitzung: SSH_CONNECTION, sonst aus den Elternprozessen (sudo/„curl | bash“ räumen die Umgebung auf) → Port oder nichts
+    local c=${SSH_CONNECTION:-} pid=$$ i sp=''
+    if [ -z "$c" ]; then
+        for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            pid=$(awk '{ sub(/^.*\) /, ""); print $2; exit }' "/proc/$pid/stat" 2>/dev/null) || break   # Eltern-PID (nach dem „(name)“)
+            [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" -gt 1 ] || break
+            c=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n 's/^SSH_CONNECTION=//p' | head -n 1 || true)
+            [ -n "$c" ] && break
+        done
+    fi
+    # shellcheck disable=SC2034
+    [ -n "$c" ] && { read -r _ _ _ sp _ <<<"$c"; echo "$sp"; }
+    return 0
+}
+wng_ssh_ports() {   # alle Ports, über die man sich per SSH anmelden kann: sshd -T (auch ohne /usr/sbin im PATH), sshd_config, laufende Sitzung (auch durch sudo hindurch), lauschende + verbundene sshd, ssh.socket → Zeilen (Duplikate weg)
     {
-        if command -v sshd >/dev/null 2>&1; then { sshd -T 2>/dev/null || true; } | awk '$1 == "port" {print $2}'; fi
-        if [ -n "${SSH_CONNECTION:-}" ]; then read -r _ _ _ sp _ <<<"$SSH_CONNECTION"; echo "$sp"; fi
-        { ss -ltnpH 2>/dev/null || true; } | awk '/"sshd"/ {n = split($4, a, ":"); print a[n]}'
+        PATH="$PATH:/usr/sbin:/sbin:/usr/local/sbin"   # nur in dieser Gruppe: „su“ ohne „-“ lässt /usr/sbin im PATH weg (dann fand command -v sshd nichts)
+        local t=''
+        if command -v sshd >/dev/null 2>&1; then t=$({ sshd -T 2>/dev/null || true; } | awk '$1 == "port" {print $2}'); fi
+        if [ -n "$t" ]; then printf '%s\n' "$t"
+        else cat /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null | awk 'tolower($1) == "port" {print $2}' || true; fi
+        wng_ssh_conn_port
+        { ss -ltnpH 2>/dev/null || true; } | awk '/"sshd"/ {n = split($4, a, ":"); print a[n]}'          # lauschende sshd
+        { ss -tnpH state established 2>/dev/null || true; } | awk '/"sshd"/ {for (i = 1; i <= NF; i++) if ($i ~ /:[0-9]+$/) { n = split($i, a, ":"); print a[n]; break }}'   # bestehende Sitzungen (lokaler Port)
         { systemctl show ssh.socket sshd.socket -p Listen 2>/dev/null || true; } | { grep -oE ':[0-9]+ \(Stream\)' || true; } | tr -dc '0-9\n'
     } | awk '/^[1-9][0-9]{0,4}$/ && $1 + 0 <= 65535 && !s[$1]++'
 }
@@ -439,6 +457,22 @@ wng_config() {   # ghostnode wings config [--datei=PFAD]  (sonst stdin; nie als 
         wng_firewall
     fi
     WNG_RESTART=1; wng_service_apply
+    wng_health_check
+}
+wng_log_line() {   # letzte Fehlerzeile von Wings aus dem Journal – Token/Schlüssel/lange Werte unkenntlich (nie ins Terminal)
+    { journalctl -u pelican-wings -n 40 --no-pager -o cat 2>/dev/null || true; } | { grep -iE 'error|fatal|panic|fail|http/[0-9]|40[0-9]|50[0-9]' || true; } | tail -n 1 \
+        | sed -E "s/(token[_a-z]*[\"']?[=: ]+[\"']?)[A-Za-z0-9_.+\/=-]{4,}/\1•••/Ig; s/[A-Za-z0-9_.+\/=-]{24,}/•••/g" | cut -c1-300
+}
+wng_health_check() {   # nach „wings config“: ~10 s warten, ob pelican-wings läuft; sonst die letzte Fehlerzeile zeigen (bei HTTP/404 mit Hinweis auf Knoten-ID/Token)
+    [ "$HAS_SYSTEMD" = 1 ] && [ -f "$WNG_YML" ] && wng_cert_ok || return 0
+    sleep "${WNG_CHECK_WAIT:-10}"
+    if systemctl is-active --quiet pelican-wings 2>/dev/null; then ok "Wings läuft nach dem Neustart (Dienst aktiv)"; return 0; fi
+    local l; l=$(wng_log_line)
+    warn "Wings läuft nach dem Neustart nicht${l:+ – letzte Fehlerzeile: $l}"
+    if grep -qiE 'http/404|404 not found|status code[^0-9]*404|\b404\b' <<<"$l"; then
+        warn "token_id/uuid passen nicht zum Knoten im Panel – Konfiguration frisch aus dem Panel kopieren (Panel → Knoten → Konfiguration) und erneut: ghostnode wings config"
+    fi
+    return 0
 }
 
 # ---------------------------------------------------------------- Backup
