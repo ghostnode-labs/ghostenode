@@ -27,7 +27,7 @@ function admin_gsa_post(string $act, array $in, ?array $me = null): string {
         case 'gsa_reject':  return gsa_reject($me, $id, (string)($in['note'] ?? ''));
         case 'gsa_revoke':  return gsa_revoke($me, $id, (string)($in['note'] ?? ''));
         case 'gsa_wait':    return gsa_waitlist($me, $id);
-        case 'gsa_tier':    return gsa_set_tier($me, $id);
+        case 'gsa_tier':    return gsa_set_tier($me, $id, (string)($in['tier'] ?? ''));
         case 'gsa_settings': return gsa_settings_save($me, ['max' => $in['max'] ?? '']);
         case 'gsa_upload':  return gsa_upload_save($me, (string)($in['upload_mb'] ?? ''));
     }
@@ -84,16 +84,20 @@ function admin_gsa_view(): void {
     if (!$ok) echo '<p class="muted">Noch nichts genehmigt.</p>';
     foreach ($ok as $r) {
         $id = (int)$r['id']; $k = GSA_KINDS[(string)$r['kind']] ?? ['', $r['kind']];
-        $legacy = $r['kind'] === 'gameserver' && $r['tier'] === 'supporter';
+        $gs = $r['kind'] === 'gameserver'; $tl = ['genehmigt' => PLIM_TIERS['genehmigt'], 'supporter' => PLIM_TIERS['supporter'], 'redakteure' => PLIM_TIERS['redakteure']];
         echo '<div class="gsa-row"><div><b>' . $h($k[0] . ' ' . $k[1]) . '</b> · ' . $who($r) . ' · seit ' . $h($d((int)$r['decided_at'])) . ' <span class="gsa-chip">' . ($r['origin'] === 'bestand' ? 'Bestand (übernommen)' : 'Antrag') . '</span>'
-            . ($r['kind'] === 'gameserver' ? ' <span class="gsa-chip">Stufe: ' . $h($legacy ? PLIM_TIERS['supporter'] : PLIM_TIERS['genehmigt']) . '</span>' : '') . '</div>'
+            . ($gs ? ' <span class="gsa-chip">Stufe: ' . $h($tl[(string)$r['tier']] ?? PLIM_TIERS['genehmigt']) . '</span>' . (gsa_takes_slot($r) ? ' <span class="gsa-chip">belegt einen Platz</span>' : '') : '') . '</div>'
             . ((string)$r['game'] !== '' ? '<div>Spiel: <b data-no-i18n>' . $h($r['game']) . '</b></div>' : '')
             . ((string)$r['note'] !== '' ? '<div class="gsa-why" data-no-i18n>' . $h($r['note']) . '</div>' : '') . '<div class="gsa-acts">';
         echo $f('gsa_revoke', $id) . '<input type="text" name="note" required minlength="3" maxlength="' . GSA_NOTE_MAX . '" placeholder="Grund (sieht die Person)" aria-label="Grund für das Zurückziehen"><button class="btn btn-danger">Genehmigung zurückziehen</button></form>';
-        if ($legacy) echo $f('gsa_tier', $id) . '<button class="btn" title="1 Server, verringerte Leistung – vorhandene Server werden nie gelöscht">Auf Stufe „genehmigt“ setzen</button></form>';
+        if ($gs && $decide) {
+            echo $f('gsa_tier', $id) . '<select name="tier" aria-label="Stufe für Genehmigung ' . $id . '" style="min-height:32px">';
+            foreach (GSA_TIERS as $tk => $tt) echo '<option value="' . $h($tk) . '"' . ((string)$r['tier'] === $tk ? ' selected' : '') . '>' . $h($tt) . '</option>';
+            echo '</select><button class="btn" title="Vorhandene Server werden nie gelöscht; Bestand → „genehmigt“ braucht einen freien Platz">Stufe setzen</button></form>';
+        }
         echo '</div></div>';
     }
-    if ($ok) echo '<p class="muted small">Zurückziehen: Bei Gameservern wird die Rolle entzogen, der Abgleich sperrt die Server im Panel (nie löschen – Löschen nur von Hand im Panel).</p>';
+    if ($ok) echo '<p class="muted small">Zurückziehen: Bei Gameservern wird die Rolle entzogen, der Abgleich sperrt die eigenen Server der Person im Panel – auch wenn sie das Panel über eine andere Rolle weiter nutzen darf (nie löschen – Löschen nur von Hand im Panel).</p>';
     echo '</div>';
     // Verlauf
     $no = gsa_list('abgelehnt', '', 100);

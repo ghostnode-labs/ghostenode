@@ -19,6 +19,8 @@
 #     wird entfernt (ohne Eintrag kann das Plugin nichts anlegen), Server bleiben unberührt und werden deswegen nie gesperrt. Gebannte/gesperrte
 #     Konten fehlen im Soll-Stand → Server gesperrt (nie gelöscht), nach Bann-Ende (wieder im Soll-Stand) freigegeben – der Agent prüft jede
 #     Minute den Hash, es dauert also höchstens etwa eine Minute. Von Hand gesperrte Server (nicht in unserer Liste) werden nie freigegeben.
+#   • Genehmigung zurückgezogen (Soll-Stand v 2, Liste „lock“): Panel nutzen weiter (falls über eine andere Rolle erlaubt), aber die EIGENEN
+#     Server der Person (owner_id) werden gesperrt, unsere Grenzen-Zeile entfernt; neue Genehmigung → nur unsere Sperren wieder frei.
 # Läuft bei „ghostnode update“ (pel_install), mit „ghostnode pelican grenzen sync“ und jede Minute über den Agent („auto“: nur bei
 # geändertem Soll-Stand – Hash – oder spätestens alle $PLIM_FULL_EVERY Sekunden, damit neue Server gesperrter Personen auffallen).
 PLIM_STATE=$CONF_DIR/pellimits-state.json          # 0600 root: Hash, von uns gesperrte Server, von uns gesetzte Grenzen
@@ -70,6 +72,11 @@ if cmd == "plan":
         ks = [k for k in cand if isinstance(k, str) and k in tv]
         best = min(ks, key=order.index) if ks else order[-1]   # Recht da, aber keine Stufe erkannt → unterste Stufe
         res[sub] = dict(tv[best], t=best)
+    lock = d.get("lock", []) if d["v"] == 2 else []   # v 2: Genehmigung zurückgezogen → eigene Server sperren (Panel nutzen weiter)
+    assert isinstance(lock, list) and len(lock) <= 100000
+    for sub in lock:
+        assert isinstance(sub, str) and SUB.fullmatch(sub)
+        if sub in res: res[sub]["lock"] = True; res[sub]["create"] = False
     man = d.get("manual", []); assert isinstance(man, list) and len(man) <= 500 and all(idok(i) for i in man)
     out({"users": res, "manual": sorted(set(man))})
 elif cmd == "input":
@@ -152,7 +159,8 @@ foreach ($linked as [$u, $sub]) {
         $row["tier"] = preg_replace("/[^a-z]/", "", (string)($w["t"] ?? ""));
         $lim = ["cpu" => max(0, (int)($w["cpu"] ?? 0)), "memory" => max(0, (int)($w["memory"] ?? 0)), "disk" => max(0, (int)($w["disk"] ?? 0))];
         $cnt = max(0, (int)($w["servers"] ?? 0)); $lim["server_limit"] = $cnt > 0 ? $cnt : null;
-        $crt = !array_key_exists("create", $w) || !empty($w["create"]);
+        $lck = !empty($w["lock"]);   // Genehmigung zurückgezogen: eigene Server sperren, nichts anlegen (Panel nutzen weiter)
+        $crt = !$lck && (!array_key_exists("create", $w) || !empty($w["create"]));
         if (!$crt) {
             // Panel-Recht ja, selbst anlegen nein: nur UNSERE Grenzen-Zeile entfernen (ohne Eintrag kann das Plugin nichts anlegen); fremde Zeilen, Server und Sperren bleiben
             $cnt = 0;
@@ -169,7 +177,15 @@ foreach ($linked as [$u, $sub]) {
             if (!$cur || in_array($uid, $prevManaged, true) || !$same) $managed[] = $uid;
         }
         if ($cnt > 0 && $servers->count() > $cnt) { $row["over"] = true; $r["over"][] = ["user" => $uid, "sub" => $sub, "servers" => $servers->count(), "allowed" => $cnt]; }
-        foreach ($servers as $s) {
+        if ($lck) {
+            // nur Server, die der Person gehören (owner_id); nie löschen; Panel-Root-Admins nie
+            if (!$stop && !$u->isRootAdmin()) {
+                foreach ($servers as $s) {
+                    if ($s->isSuspended()) continue;
+                    if ($toggle($s, true)) { $susp[(int)$s->id] = $uid; $r["suspended"][] = ["server" => (int)$s->id, "user" => $uid, "sub" => $sub]; }
+                }
+            } elseif (!$stop) { $r["errors"][] = "Panel-Benutzer #" . $uid . ": Genehmigung zurückgezogen, ist im Panel aber Root Admin – Server nicht gesperrt (bitte selbst prüfen)."; }
+        } else foreach ($servers as $s) {   // freigeben: nur, was WIR gesperrt haben (von Hand gesperrte nie)
             if (($susp[(int)$s->id] ?? null) !== $uid) continue;
             if (!$s->isSuspended()) { unset($susp[(int)$s->id]); continue; }
             if ($toggle($s, false)) { unset($susp[(int)$s->id]); $r["unsuspended"][] = ["server" => (int)$s->id, "user" => $uid, "sub" => $sub]; }

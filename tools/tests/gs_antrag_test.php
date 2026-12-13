@@ -217,11 +217,55 @@ t(str_contains($agent, 'PLIM_EVERY = 55') && str_contains($agent, "'pelican', 'g
 
 // ---------- Bestand: je Konto auf „genehmigt“ setzen (H) ----------
 $g1 = gsa_grant($S1, 'gameserver');
-t(throws(fn() => gsa_set_tier($nd, (int)$g1['id'])) && throws(fn() => gsa_set_tier($o, (int)$ga['id']), '/schon auf der Stufe/'), 'Stufe setzen: nur mit Recht, nur für Bestand');
+t(throws(fn() => gsa_set_tier($nd, (int)$g1['id'])) && throws(fn() => gsa_set_tier($o, (int)$ga['id'], 'genehmigt'), '/diese Stufe schon/'), 'Stufe setzen: nur mit Recht, nicht dieselbe Stufe');
 set_setting(GSA_SETTING_MAX, '20');
 $usedBefore = gsa_used();
 gsa_set_tier($o, (int)$g1['id']);
 t(gsa_grant($S1, 'gameserver')['tier'] === 'genehmigt' && gsa_used() === $usedBefore + 1 && ($px()['users'][(string)$S1] ?? null) === ['genehmigt', 'mitglied'] && gsa_grant($S2, 'gameserver')['tier'] === 'supporter', 'Bestand: Knopf setzt nur dieses Konto auf „genehmigt“ (zählt dann als Platz), das andere bleibt');
+
+// ---------- Leitung 2026-12-12: Antrag = immer „genehmigt“, höher nur ausdrücklich; nie „admin“; nie die eigene ----------
+$redRole = $mkrole('Redakteure', ['panel.access']);   // Rollen-Name der alten Stufe „redakteure“
+$RD = auth_create('red' . $sfx, $PW, $mem, 'Red'); $addrole($RD, $redRole);
+t(($px()['users'][(string)$RD] ?? null) === ['mitglied'], 'Rolle „Redakteure“ mit Panel-Recht, aber ohne Antrag: kein Anlegen (nur „mitglied“)');
+gsa_approve($o, (int)$req($actor($RD), 'gameserver')['id']);
+$grd = gsa_grant($RD, 'gameserver');
+t($grd['tier'] === 'genehmigt' && ($px()['users'][(string)$RD] ?? null) === ['genehmigt', 'mitglied'], 'Redakteur mit genehmigtem Antrag: Stufe „genehmigt“ (1 Server), nicht „redakteure“');
+t(throws(fn() => gsa_set_tier($o, (int)$grd['id'], 'admin'), '/gibt es nicht/') && throws(fn() => gsa_set_tier($o, (int)$grd['id'], 'mitglied'), '/gibt es nicht/'), 'Stufe setzen: nie „admin“ (und keine unbekannte Stufe)');
+$addrole($decider, $redRole);
+gsa_approve($o, (int)$req($de, 'gameserver')['id']);
+$gde = gsa_grant($decider, 'gameserver');
+t(throws(fn() => gsa_set_tier($de, (int)$gde['id'], 'redakteure'), '/eigene Stufe/') && gsa_grant($decider, 'gameserver')['tier'] === 'genehmigt', 'Stufe setzen: nie die eigene (außer Besitzerin)');
+$u0 = gsa_used();
+gsa_set_tier($de, (int)$grd['id'], 'redakteure');
+t(gsa_grant($RD, 'gameserver')['tier'] === 'redakteure' && ($px()['users'][(string)$RD] ?? null) === ['redakteure', 'mitglied'] && gsa_used() === $u0, 'ausdrücklich „redakteure“ gesetzt → Stufe im Soll-Stand; Antrag belegt weiter seinen Platz');
+// Bestand → „genehmigt“ nur mit freiem Platz
+$g2 = gsa_grant($S2, 'gameserver');
+set_setting(GSA_SETTING_MAX, (string)gsa_used());
+t(throws(fn() => gsa_set_tier($o, (int)$g2['id'], 'genehmigt'), '/Plätze sind vergeben/') && gsa_grant($S2, 'gameserver')['tier'] === 'supporter', 'Bestand → „genehmigt“ ohne freien Platz: Hinweis, nichts geändert');
+set_setting(GSA_SETTING_MAX, '20');
+// Plätze: gebannt behält, inaktiv/abgelaufen/gelöscht nicht
+$u1 = gsa_used();
+$bidR = ban_create($o, ['who' => '#' . $RD, 'reason' => 'Testbann Platz', 'kind' => 'temp', 'preset' => '1h', 'category' => 'spam']);
+$uBan = gsa_used();
+ban_lift($o, $bidR, 'Test'); $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$RD]);
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$RD]); $uOff = gsa_used();
+$db->prepare('UPDATE users SET active = 1, expires_at = ? WHERE id = ?')->execute(['2000-01-01 00:00:00', $RD]); $uExp = gsa_used();
+$db->prepare('UPDATE users SET expires_at = NULL WHERE id = ?')->execute([$RD]);
+t($uBan === $u1 && $uOff === $u1 - 1 && $uExp === $u1 - 1 && gsa_used() === $u1, 'Plätze: gebanntes Konto behält seinen Platz, inaktives/abgelaufenes belegt keinen');
+// Zurückziehen bei weiterem Panel-Recht (Rolle „Redakteure“): Panel nutzen ja, eigene Server sperren („lock“)
+gsa_revoke($o, (int)$grd['id'], 'Test: Server nicht genutzt.');
+$ex = $px();
+$mr = $mails($RD); $last = end($mr);
+t(($ex['users'][(string)$RD] ?? null) === ['mitglied'] && in_array((string)$RD, $ex['lock'], true) && !in_array((string)$U['a'], $ex['lock'], true)
+  && str_contains((string)$last['body_text'], 'eigenen Server') && str_contains((string)$last['body_text'], 'nicht gelöscht'), 'Zurückziehen mit weiterem Panel-Recht: Panel nutzen (mitglied), Konto in „lock“ → eigene Server gesperrt; Nachricht stimmt');
+gsa_approve($o, (int)$req($actor($RD), 'gameserver')['id']);
+t(!in_array((string)$RD, $px()['lock'], true), 'neue Genehmigung → nicht mehr gesperrt');
+// fail-closed: Bann-Liste nicht lesbar
+$pfx = db_is_mysql() ? (string)($GLOBALS['__db_cfg']['prefix'] ?? '') : '';
+$db->exec('ALTER TABLE ban_links RENAME TO ' . $pfx . 'ban_links_x');
+$fc = [gsa_banned($U['h']), gsa_user_block($actor($U['h'])), throws(fn() => plim_export(''), '/Bann-Liste/')];
+$db->exec('ALTER TABLE ban_links_x RENAME TO ' . $pfx . 'ban_links');
+t($fc[0] === true && $fc[1] !== '' && $fc[2] && !gsa_banned($U['h']), 'Bann-Liste nicht lesbar: als gebannt behandeln (kein Antrag/keine Genehmigung), Soll-Stand wird nicht erzeugt (nie „alle sperren“)');
 
 // ---------- Mehr Speicher ----------
 $gsp = gsa_grant($U['g'], 'speicher');
@@ -270,7 +314,7 @@ ob_start(); admin_gsa_view(); $html = (string)ob_get_clean();
 set_setting(GSA_SETTING_MAX, '1');   // voll
 ob_start(); admin_gsa_view(); $htmlFull = (string)ob_get_clean();
 t(str_contains($html, 'Offene Anträge') && str_contains($html, 'Genehmigt (') && str_contains($html, 'Abgelehnt / zurückgezogen') && str_contains($html, 'name="action" value="gsa_approve"') && str_contains($html, 'name="action" value="gsa_reject"')
-  && str_contains($html, 'name="action" value="gsa_revoke"') && str_contains($html, 'Auf Stufe „genehmigt“ setzen') && str_contains($html, 'name="action" value="gsa_settings"') && str_contains($html, 'Höchstzahl'), 'Zentrale: offen/genehmigt/abgelehnt, Genehmigen, Ablehnen, Zurückziehen, Stufe setzen, Höchstzahl');
+  && str_contains($html, 'name="action" value="gsa_revoke"') && str_contains($html, 'name="action" value="gsa_tier"') && str_contains($html, '<option value="redakteure"') && !str_contains($html, '<option value="admin"') && str_contains($html, 'name="action" value="gsa_settings"') && str_contains($html, 'Höchstzahl'), 'Zentrale: offen/genehmigt/abgelehnt, Genehmigen, Ablehnen, Zurückziehen, Stufe setzen, Höchstzahl');
 t(!str_contains($html, '<script') && !str_contains($html, '<img src=x') && str_contains($html, '&lt;script&gt;alert(1)&lt;/script&gt;') && !str_contains($html, 'onclick') && !str_contains($html, 'example.invalid'), 'Zentrale: Eingaben der Personen maskiert, keine Inline-Skripte');
 t(str_contains($htmlFull, 'Alle 1 Plätze belegt') && !str_contains($htmlFull, 'name="action" value="gsa_approve"'), 'Zentrale: bei vollen Plätzen Hinweis statt Genehmigen-Knopf');
 $_SESSION = []; current_user(true);

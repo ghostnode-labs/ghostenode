@@ -55,7 +55,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
         $num = fn(string $f) => '<input type="number" min="0" max="' . PLIM_MAX[$f] . '" step="1" name="' . $n . '[' . $f . ']" value="' . (int)$t[$f] . '" aria-label="' . e($label . ': ' . $f) . '"' . $dis . '>';
         $grant = in_array($k, PLIM_GRANT_TIERS, true);
         $h .= '<tr><th scope="row">' . e($label) . '</th>'
-            . '<td>' . ($grant ? '<span class="muted small">hängt am genehmigten Antrag (Admin → 🎮 Anträge), nicht an Rollen' . ($k === 'supporter' ? ' – Bestand, wird je Konto auf „genehmigt“ gesetzt' : '') . '</span>'
+            . '<td>' . ($grant ? '<span class="muted small">hängt am genehmigten Antrag (Admin → 🎮 Anträge), nicht an Rollen' . ($k === 'supporter' ? ' – Bestand' : ($k === 'redakteure' ? ' – nur ausdrücklich per „Stufe setzen“ oder Bestand' : ($k === 'genehmigt' ? ' – jede Genehmigung' : ''))) . '</span>'
                 : '<input type="text" maxlength="400" name="' . $n . '[roles]" value="' . e(implode(', ', $t['roles'])) . '" aria-label="' . e($label . ': Rollen') . '"' . $dis . '>')
             . ($k === 'mitglied' ? '<div class="muted small">+ alle anderen mit Panel-Recht: Panel nutzen und eingeladene Server bedienen, aber keine eigenen anlegen</div>' : ($k === 'admin' ? '<div class="muted small">+ Superuser</div>' : '')) . '</td>'
             . '<td><label><input type="checkbox" name="' . $n . '[unlimited]" value="1"' . (!empty($t['unlimited']) ? ' checked' : '') . $dis . '> ja</label></td>'

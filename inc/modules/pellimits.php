@@ -30,7 +30,7 @@ require_once __DIR__ . '/gsantrag.php';
 const PLIM_TIERS = ['admin' => 'GhostNode Admin / Superuser', 'redakteure' => 'Redakteure', 'supporter' => 'Bestand: bisherige Supporter', 'genehmigt' => 'Genehmigter Antrag',
     'mitglied' => 'Mitglied (alle anderen mit Panel-Recht – kein Anlegen)'];
 /** Stufen, die der genehmigte Antrag bestimmt (nicht Rollen-Namen) */
-const PLIM_GRANT_TIERS = ['supporter', 'genehmigt'];
+const PLIM_GRANT_TIERS = ['redakteure', 'supporter', 'genehmigt'];   // Besitzerin 2026-12-12: auch „redakteure“ nur über die Genehmigung (ausdrücklich per „Stufe setzen“)
 const PLIM_DEFAULT = [
     'admin'      => ['roles' => ['GhostNode Admin', 'Administrator'], 'unlimited' => true,  'create' => true,  'servers' => 0, 'cpu' => 0,   'ram_gb' => 0,  'disk_gb' => 0],
     'redakteure' => ['roles' => ['Redakteure', 'Redakteur'], 'unlimited' => false, 'create' => true,  'servers' => 5, 'cpu' => 600, 'ram_gb' => 16, 'disk_gb' => 120],
@@ -168,12 +168,17 @@ function plim_export(string $superusers): array {
         $tiers[] = ['key' => $k, 'create' => (bool)$t['create'], 'servers' => $u ? 0 : $t['servers'], 'cpu' => $u ? 0 : $t['cpu'], 'memory' => $u ? 0 : $t['ram_gb'] * 1024, 'disk' => $u ? 0 : $t['disk_gb'] * 1024];
     }
     $grants = [];
-    try { $grants = gsa_panel_tiers(); } catch (Throwable $e) { error_log('pellimits: ' . $e->getMessage()); }   // ohne Antrags-Tabelle: niemand mit Antrag-Stufe
+    try { $grants = gsa_panel_tiers(); } catch (Throwable $e) { error_log('pellimits: ' . $e->getMessage()); throw new RuntimeException('Anträge nicht lesbar – Soll-Stand nicht erzeugt.'); }   // nichts ändern statt Stufen verlieren
+    $locked = [];
+    try { $locked = gsa_locked(); } catch (Throwable $e) { error_log('pellimits: ' . $e->getMessage()); throw new RuntimeException('Anträge nicht lesbar – Soll-Stand nicht erzeugt.'); }
     $permCache = [];
-    $users = [];
+    $users = []; $lock = [];
     $rows = site_db()->query('SELECT u.id, u.username, u.active, u.expires_at, u.role_id FROM users u ORDER BY u.id')->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as $r) {
-        if (!(int)$r['active'] || user_expired($r) || gsa_banned((int)$r['id'])) continue;   // gesperrt/gebannt → fehlt im Export → der Abgleich sperrt die Server (nie löschen); Bann vorbei → wieder drin
+        if (!(int)$r['active'] || user_expired($r)) continue;
+        $ban = gsa_ban_state((int)$r['id']);
+        if ($ban === null) throw new RuntimeException('Bann-Liste nicht lesbar – Soll-Stand nicht erzeugt (nichts wird geändert).');   // nie „alle fehlen“ → nie alle sperren
+        if ($ban) continue;   // gesperrt/gebannt → fehlt im Export → der Abgleich sperrt die Server (nie löschen); Bann vorbei → wieder drin
         // mehrere Rollen: Recht aus allen Rollen, Stufe = großzügigste passende Stufe über alle Rollennamen (plim_candidates nimmt die höchste)
         $rr = roles_user_reconcile((int)$r['id'], (int)$r['role_id']);
         [$have, $sysRole] = roles_perms_of($rr);
@@ -181,19 +186,20 @@ function plim_export(string $superusers): array {
         $names = array_map(fn($x) => (string)$x['name'], $rr);
         if (in_array(1, array_map(fn($x) => (int)$x['id'], $rr), true)) { $names[] = 'Administrator'; $names[] = 'Admin'; }   // Rolle 1 heißt seit Migration 12 „Admin“
         $grant = $grants[(int)$r['id']] ?? '';
-        // Sicherheitsprüfung 2026-12-12 (Besitzerin: eigener Server NUR nach Antrag + Genehmigung): Rollen-NAMEN geben ohne Systemrolle keine
-        // Stufe mit Anlegen – sonst käme, wer Rollen verwalten darf, per Rollenname („Redakteure“, „Administrator“ …) an gameserver.approve
-        // vorbei. Ohne Systemrolle: ohne genehmigten Antrag nur „mitglied“ (kein Anlegen); mit Antrag nie die Stufe „admin“ über einen Namen.
-        // „admin“ also nur für Superuser (Liste von root) und Systemrollen (die ohnehin alle Rechte haben, auch gameserver.approve).
-        if (!$sysRole) {
-            $admNames = array_map(fn($x) => mb_strtolower(trim((string)$x)), $cfg['tiers']['admin']['roles']);
-            $names = $grant === '' ? [] : array_values(array_filter($names, fn($x) => !in_array(mb_strtolower(trim($x)), $admNames, true)));
-        }
-        $users[(string)(int)$r['id']] = plim_candidates($cfg, array_values(array_unique($names)), isset($supers[strtolower((string)$r['username'])]), $grant);
+        // Sicherheitsprüfung 2026-12-12 (Besitzerin: eigener Server NUR nach Antrag + Genehmigung, dann genau 1 Server): Rollen-NAMEN geben ohne
+        // Systemrolle gar keine Stufe – sonst käme, wer Rollen verwalten darf, per Rollenname („Redakteure“, „Administrator“ …) an gameserver.approve
+        // vorbei. Die Stufe kommt allein aus der Genehmigung (genehmigt; höher nur ausdrücklich per „Stufe setzen“), „admin“ nur für Superuser
+        // (Liste von root) und Systemrollen (die ohnehin alle Rechte haben, auch gameserver.approve).
+        if (!$sysRole) $names = [];
+        else $names[] = 'Administrator';   // jede Systemrolle (Admin, SuperAdmin …) hat alle Rechte → Stufe „admin“ (sofern so eingestellt)
+        $cand = plim_candidates($cfg, array_values(array_unique($names)), isset($supers[strtolower((string)$r['username'])]), $grant);
+        $users[(string)(int)$r['id']] = $cand;
+        if (isset($locked[(int)$r['id']]) && $grant === '' && $cand[0] !== 'admin') $lock[] = (string)(int)$r['id'];   // Genehmigung zurückgezogen → eigene Server sperren
     }
     // v 2 (Sicherheitsprüfung 2026-12-12): Stufen tragen „create“. Ein älteres Root-Script (nur v 1) kennt „create“ nicht und läse die
     // Stufe „mitglied“ (0/0/0/0) als UNBEGRENZT – es lehnt v 2 ab und ändert dann nichts, bis „ghostnode update“ es erneuert.
-    return ['v' => 2, 'ok' => true, 'perm' => $perm, 'tiers' => $tiers, 'users' => (object)$users, 'manual' => $cfg['manual']];
+    // „lock“ (v 2): Konten mit zurückgezogener Genehmigung – Panel nutzen ja (Stufe „mitglied“), ihre EIGENEN Server sperrt der Abgleich (nie löschen)
+    return ['v' => 2, 'ok' => true, 'perm' => $perm, 'tiers' => $tiers, 'users' => (object)$users, 'lock' => $lock, 'manual' => $cfg['manual']];
 }
 
 /** Ergebnis eines Abgleichs (vom Root-Script) ins Protokoll – nur Änderungen; → Anzahl Einträge */
@@ -205,7 +211,7 @@ function plim_log(array $r): int {
     };
     $root = ['id' => null, 'username' => 'ghostnode-root'];
     $n = 0;
-    $lists = ['suspended' => ['Panel-Server gesperrt', 'Recht „Panel“ entzogen oder Konto gesperrt'], 'unsuspended' => ['Panel-Server freigegeben', 'Recht „Panel“ wieder da'],
+    $lists = ['suspended' => ['Panel-Server gesperrt', 'Recht „Panel“ entzogen, Gameserver-Genehmigung zurückgezogen oder Konto gesperrt'], 'unsuspended' => ['Panel-Server freigegeben', 'Recht bzw. Genehmigung wieder da'],
         'over' => ['Panel: mehr Server als erlaubt', 'nichts gelöscht – bitte selbst klären']];
     foreach ($lists as $k => [$action, $why]) {
         foreach ((array)($r[$k] ?? []) as $x) {

@@ -88,37 +88,63 @@ function gsa_schema(): void {
 }
 
 /**
- * Bestand (Besitzerin 2026-12-12 „niemand verliert etwas“): wer beim ersten Gebrauch die Rolle „Supporter“ hat, bekommt „Mehr Speicher“
- * als genehmigt (origin bestand) und – falls er das Panel-Recht hatte – „Gameserver“ mit der bisherigen Stufe „supporter“ (keine Herabstufung
- * der bestehenden Server). Danach verliert die Rolle „Supporter“ das Recht panel.access (sie ist nur noch ein Dank-Abzeichen). Einmalig
- * (Einstellung gsa_seeded), idempotent (UNIQUE slot) – läuft beliebig oft ohne Doppeleinträge.
+ * Bestand (Besitzerin 2026-12-12 „niemand verliert etwas“) – einmalig beim ersten Gebrauch (Einstellung gsa_seeded = GSA_SEED_VERSION),
+ * idempotent (UNIQUE slot), nachholbar (bricht ein Lauf ab, läuft er beim nächsten Gebrauch erneut; Version 1 → 2 holt Version 2 nach):
+ *  • Rolle „Supporter“ → „Mehr Speicher“ genehmigt (origin bestand).
+ *  • Wer (ohne Systemrolle) das Panel-Recht hat, durfte bisher selbst anlegen (alte Stufen nach Rollen-Namen) → „Gameserver“ genehmigt mit
+ *    der bisherigen Stufe: Rollen-Name der alten Stufe „redakteure“ (oder ein nicht-System-Name der alten Stufe „admin“ – „admin“ vergibt ein
+ *    Antrag nie, daher die höchste erlaubte) → „redakteure“; Supporter bzw. alte Stufe „supporter“ → „supporter“; sonst (z. B. Gameserver-Team,
+ *    alte Stufe „mitglied“ mit 1 Server) → „genehmigt“. Systemrollen/Superuser brauchen keinen Bestand (Stufe „admin“ im Abgleich).
+ *  • Danach verliert die Rolle „Supporter“ das Recht panel.access (nur noch Dank-Abzeichen).
  */
+const GSA_SEED_VERSION = '2';
+const GSA_LEGACY_NAMES = ['admin' => ['GhostNode Admin', 'Administrator'], 'redakteure' => ['Redakteure', 'Redakteur'], 'supporter' => ['Supporter']];
+/** Rollen-Namen der alten Stufen (aus der gespeicherten Einstellung pel_limits, roh gelesen – sonst die alte Vorgabe), klein geschrieben */
+function gsa_legacy_names(): array {
+    $j = json_decode(setting('pel_limits', ''), true);
+    $o = [];
+    foreach (GSA_LEGACY_NAMES as $k => $def) {
+        $names = is_array($j['tiers'][$k]['roles'] ?? null) ? $j['tiers'][$k]['roles'] : $def;
+        if (is_string($names)) $names = explode(',', $names);
+        $o[$k] = array_values(array_filter(array_map(fn($x) => is_string($x) ? mb_strtolower(trim($x)) : '', $names)));
+    }
+    return $o;
+}
 function gsa_seed(): void {
-    if (setting('gsa_seeded', '0') === '1') return;
+    if (setting('gsa_seeded', '0') === GSA_SEED_VERSION) return;
     $db = site_db(); $now = time();
     $sup = role_by_slug('supporter');
-    $n = 0; $nGs = 0; $stripped = false;
+    $perm = function_exists('plim_perm') ? plim_perm() : 'panel.access';
+    $legacy = gsa_legacy_names();
+    $supIds = [];
     if ($sup) {
         $st = $db->prepare('SELECT user_id FROM user_roles WHERE role_id = ? UNION SELECT id FROM users WHERE role_id = ?');
         $st->execute([(int)$sup['id'], (int)$sup['id']]);
-        $ids = array_values(array_unique(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN))));
-        sort($ids);
-        $perm = 'panel.access';
-        foreach ($ids as $uid) {
-            if ($uid <= 0) continue;
-            if (gsa_insert($uid, 'speicher', 'genehmigt', '', '', 'bestand', $now)) $n++;
-            $row = $db->prepare('SELECT role_id FROM users WHERE id = ?'); $row->execute([$uid]); $rid = $row->fetchColumn(); $row->closeCursor();
-            if ($rid === false) continue;
-            $has = false;
-            try { $has = in_array($perm, roles_perms_of(roles_user_reconcile($uid, (int)$rid))[0], true); } catch (Throwable $e) { $has = false; }
-            if ($has && gsa_insert($uid, 'gameserver', 'genehmigt', 'supporter', '', 'bestand', $now)) { $nGs++; gsa_sync_role($uid); }
-        }
-        // erst NACH der Übernahme: die Rolle „Supporter“ gibt kein Panel-Recht mehr (Ko-fi ist ohne Gegenleistung)
-        $q = $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?'); $q->execute([(int)$sup['id'], $perm]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) $supIds[(int)$x] = true;
+    }
+    $n = 0; $nGs = ['redakteure' => 0, 'supporter' => 0, 'genehmigt' => 0]; $stripped = false;
+    foreach ($db->query('SELECT id, role_id FROM users ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $u) {
+        $uid = (int)$u['id'];
+        if ($uid <= 0) continue;
+        $isSup = isset($supIds[$uid]);
+        $had = gsa_db()->prepare('SELECT kind FROM gsa_requests WHERE user_id = ?'); $had->execute([$uid]);
+        $had = array_flip(array_map('strval', $had->fetchAll(PDO::FETCH_COLUMN)));   // schon eine Zeile (auch abgelehnt/zurückgezogen) → nie neu übernehmen
+        if ($isSup && !isset($had['speicher']) && gsa_insert($uid, 'speicher', 'genehmigt', '', '', 'bestand', $now)) $n++;
+        if (isset($had['gameserver'])) continue;
+        try { $rr = roles_user_reconcile($uid, (int)$u['role_id']); [$have, $sys] = roles_perms_of($rr); } catch (Throwable $e) { continue; }
+        if ($sys || !in_array($perm, $have, true)) continue;
+        $names = array_map(fn($x) => mb_strtolower(trim((string)$x['name'])), $rr);
+        $tier = array_intersect($names, array_merge($legacy['redakteure'], $legacy['admin'])) ? 'redakteure'
+            : ($isSup || array_intersect($names, $legacy['supporter']) ? 'supporter' : 'genehmigt');
+        if (gsa_insert($uid, 'gameserver', 'genehmigt', $tier, '', 'bestand', $now)) { $nGs[$tier]++; gsa_sync_role($uid); }
+    }
+    if ($sup) {   // erst NACH der Übernahme: die Rolle „Supporter“ gibt kein Panel-Recht mehr (Ko-fi ist ohne Gegenleistung)
+        $q = $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?'); $q->execute([(int)$sup['id'], 'panel.access']);
         $stripped = $q->rowCount() > 0;
     }
-    set_setting('gsa_seeded', '1');
-    audit('Anträge: Bestand übernommen', $n . ' Supporter mit „Mehr Speicher“, ' . $nGs . ' mit Gameserver (Stufe „supporter“ bleibt)' . ($stripped ? ', Recht panel.access von der Rolle „Supporter“ entfernt' : ''), 'security', GSA_SYS);
+    set_setting('gsa_seeded', GSA_SEED_VERSION);
+    audit('Anträge: Bestand übernommen', $n . ' Supporter mit „Mehr Speicher“; Gameserver: ' . $nGs['redakteure'] . ' Redakteure, ' . $nGs['supporter'] . ' Supporter, ' . $nGs['genehmigt'] . ' genehmigt (bisherige Stufe bleibt)'
+        . ($stripped ? '; Recht panel.access von der Rolle „Supporter“ entfernt' : ''), 'security', GSA_SYS);
 }
 
 /** Zeile einfügen (genehmigt, Bestand) – false, wenn der Slot schon belegt ist (idempotent) */
@@ -138,11 +164,23 @@ function gsa_insert(int $uid, string $kind, string $status, string $tier, string
 
 function gsa_max(): int { $v = (int)setting(GSA_SETTING_MAX, (string)GSA_DEFAULT_MAX); return $v >= 0 && $v <= GSA_MAX_LIMIT ? $v : GSA_DEFAULT_MAX; }
 function gsa_upload_mb(): int { $v = (int)setting(GSA_SETTING_UPLOAD, (string)GSA_UPLOAD_DEFAULT_MB); return $v >= 1 && $v <= GSA_UPLOAD_MAX_MB ? $v : GSA_UPLOAD_DEFAULT_MB; }
-/** belegte Plätze = genehmigte Gameserver der Stufe „genehmigt“ (Bestand mit der höheren Stufe „supporter“ zählt nicht – bestehende Server) */
+/** Stufen, die eine Genehmigung haben kann (Besitzerin 2026-12-12: Antrag = immer „genehmigt“; höher nur ausdrücklich per „Stufe setzen“; nie „admin“) */
+const GSA_TIERS = ['genehmigt' => '1 Server, verringerte Leistung', 'supporter' => 'Stufe „Supporter“ (Bestand)', 'redakteure' => 'Stufe „Redakteure“'];
+/** belegt diese Genehmigung einen Platz? Jede aus einem Antrag (egal welche Stufe) und jeder Bestand auf der Stufe „genehmigt“ */
+function gsa_takes_slot(array $r): bool { return (string)$r['tier'] === 'genehmigt' || (string)$r['origin'] === 'antrag'; }
+/**
+ * belegte Plätze (Besitzerin 2026-12-12): genehmigte Gameserver, die einen Platz belegen, von Konten, die es noch gibt und die aktiv und
+ * nicht abgelaufen sind. Gebannte Konten (auch vorübergehend) behalten ihren Platz.
+ */
 function gsa_used(): int {
-    $st = gsa_db()->prepare("SELECT COUNT(*) FROM gsa_requests g JOIN users u ON u.id = g.user_id WHERE g.kind = 'gameserver' AND g.status = 'genehmigt' AND g.tier = 'genehmigt'"); $st->execute();   // nur noch vorhandene Konten
-    $v = (int)$st->fetchColumn(); $st->closeCursor();
-    return $v;
+    $st = gsa_db()->prepare("SELECT g.user_id, g.tier, g.origin, u.active, u.expires_at FROM gsa_requests g JOIN users u ON u.id = g.user_id WHERE g.kind = 'gameserver' AND g.status = 'genehmigt'"); $st->execute();
+    $n = 0;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if (!gsa_takes_slot($r) || (function_exists('user_expired') && user_expired($r))) continue;
+        // ein Bann setzt das Konto inaktiv – gebannte (auch vorübergehend) behalten ihren Platz; sonst inaktiv = kein Platz (Bann-Liste unlesbar → Platz zählt)
+        if ((int)$r['active'] || gsa_ban_state((int)$r['user_id']) !== false) $n++;
+    }
+    return $n;
 }
 function gsa_free(): int { return max(0, gsa_max() - gsa_used()); }
 
@@ -207,10 +245,18 @@ function gsa_grants(string $kind): array {
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['user_id']] = $r;
     return $o;
 }
-/** Stufe je Konto für den Panel-Abgleich: Konto-Nr. → „genehmigt“ | „supporter“ */
+/** Stufe je Konto für den Panel-Abgleich: Konto-Nr. → „genehmigt“ | „supporter“ | „redakteure“ (Unbekanntes → „genehmigt“, nie „admin“) */
 function gsa_panel_tiers(): array {
     $o = [];
-    foreach (gsa_grants('gameserver') as $uid => $r) $o[$uid] = (string)$r['tier'] === 'supporter' ? 'supporter' : 'genehmigt';
+    foreach (gsa_grants('gameserver') as $uid => $r) $o[$uid] = isset(GSA_TIERS[(string)$r['tier']]) ? (string)$r['tier'] : 'genehmigt';
+    return $o;
+}
+/** Konten, deren Gameserver-Genehmigung zurückgezogen wurde und die keine neue haben → ihre eigenen Server sperrt der Abgleich (Panel nutzen dürfen sie weiter) */
+function gsa_locked(): array {
+    $st = gsa_db()->prepare("SELECT DISTINCT user_id FROM gsa_requests WHERE kind = 'gameserver' AND status = 'zurueckgezogen'"); $st->execute();
+    $grants = gsa_grants('gameserver');
+    $o = [];
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) if (!isset($grants[(int)$uid])) $o[(int)$uid] = true;
     return $o;
 }
 /** Warteliste-Platz (1 = nächste/r) */
@@ -245,9 +291,12 @@ function gsa_clean(string $s, bool $multiline = false): string {
     $s = preg_replace($multiline ? '/[\x00-\x09\x0B-\x1F\x7F]+/u' : '/[\x00-\x1F\x7F]+/u', ' ', $s) ?? '';
     return trim($s);
 }
-function gsa_banned(int $uid): bool {
-    try { require_once __DIR__ . '/bans.php'; return ban_user_banned($uid); } catch (Throwable $e) { return false; }
+/** Bann-Stand: true/false, null = nicht lesbar */
+function gsa_ban_state(int $uid): ?bool {
+    try { require_once __DIR__ . '/bans.php'; return ban_user_banned($uid); } catch (Throwable $e) { error_log('gsantrag: Bann-Liste nicht lesbar: ' . $e->getMessage()); return null; }
 }
+/** gebannt? Nicht lesbar → als gebannt behandeln (fail-closed: kein Antrag, keine Genehmigung) */
+function gsa_banned(int $uid): bool { return gsa_ban_state($uid) !== false; }
 /** Darf dieses Konto Anträge stellen bzw. etwas bekommen? → '' oder Grund */
 function gsa_user_block(?array $u): string {
     if (!$u || empty($u['id'])) return 'Bitte anmelden.';
@@ -373,9 +422,9 @@ function gsa_revoke(array $actor, int $id, string $reason, ?int $now = null): st
     if ($kind === 'gameserver') gsa_sync_role((int)$r['user_id']);
     audit('Genehmigung zurückgezogen: ' . GSA_KINDS[$kind][1], gsa_label($r) . ' – ' . $note, 'security', $actor);
     gsa_notify((int)$r['user_id'], GSA_KINDS[$kind][1] . ': Genehmigung zurückgezogen', $kind === 'gameserver'
-        ? "Deine Gameserver-Genehmigung wurde zurückgezogen.\n\nGrund: " . $note . "\n\nDeine Server im Panel werden gesperrt, aber nicht gelöscht."
+        ? "Deine Gameserver-Genehmigung wurde zurückgezogen.\n\nGrund: " . $note . "\n\nDeine eigenen Server im Panel werden gesperrt, aber nicht gelöscht, und du kannst keine eigenen Server mehr anlegen. Server anderer, zu denen du eingeladen bist, kannst du weiter bedienen, solange du Zugang zum Panel hast."
         : "Deine Genehmigung für mehr Speicher wurde zurückgezogen.\n\nGrund: " . $note . "\n\nEs gilt wieder der normale Speicher.", $now);
-    return 'Genehmigung zurückgezogen: ' . gsa_label($r) . '.' . ($kind === 'gameserver' ? ' Die Server werden beim nächsten Abgleich (etwa eine Minute) gesperrt – nie gelöscht.' : '');
+    return 'Genehmigung zurückgezogen: ' . gsa_label($r) . '.' . ($kind === 'gameserver' ? ' Die eigenen Server der Person werden beim nächsten Abgleich (etwa eine Minute) gesperrt – auch wenn sie das Panel über eine andere Rolle weiter nutzen darf; nie gelöscht.' : '');
 }
 function gsa_waitlist(array $actor, int $id, ?int $now = null): string {
     $r = gsa_pending_row($actor, $id, 'Warteliste', ['offen']);
@@ -383,14 +432,34 @@ function gsa_waitlist(array $actor, int $id, ?int $now = null): string {
     audit('Antrag auf die Warteliste', gsa_label($r), 'info', $actor);
     return 'Auf die Warteliste gesetzt: ' . gsa_label($r) . '.';
 }
-/** Bestand (Stufe „supporter“) je Konto auf die Stufe „genehmigt“ setzen (1 Server, verringerte Leistung) – vorhandene Server werden nie gelöscht */
-function gsa_set_tier(array $actor, int $id, ?int $now = null): string {
+/**
+ * Stufe einer Gameserver-Genehmigung ausdrücklich setzen (Besitzerin/gameserver.approve): genehmigt | supporter | redakteure – nie „admin“.
+ * Nie die eigene (außer Besitzerin). Belegt die neue Stufe einen Platz, die alte aber nicht (Bestand → „genehmigt“), braucht es einen freien Platz.
+ * Vorhandene Server werden nie gelöscht (zu viele → nur gemeldet).
+ */
+function gsa_set_tier(array $actor, int $id, string $tier = 'genehmigt', ?int $now = null): string {
+    $now = $now ?? time();
     $r = gsa_pending_row($actor, $id, 'Stufe setzen', ['genehmigt']);
-    if ((string)$r['kind'] !== 'gameserver' || (string)$r['tier'] !== 'supporter') throw new InvalidArgumentException('Dieses Konto ist schon auf der Stufe „genehmigt“.');
-    gsa_db()->prepare("UPDATE gsa_requests SET tier = 'genehmigt', updated = ? WHERE id = ? AND status = 'genehmigt' AND tier = 'supporter'")->execute([$now ?? time(), $id]);
-    audit('Gameserver: Stufe auf „genehmigt“ gesetzt', gsa_label($r) . ' – vorhandene Server bleiben, werden aber ggf. als „mehr als erlaubt“ gemeldet (nie gelöscht)', 'security', $actor);
-    gsa_notify((int)$r['user_id'], 'Gameserver: deine Stufe wurde angepasst', "Dein Gameserver wurde auf die Stufe „genehmigt“ gesetzt (1 Server, verringerte Leistung). Vorhandene Server werden nicht gelöscht.", $now ?? time());
-    return 'Stufe „genehmigt“ gesetzt: ' . gsa_label($r) . '.';
+    if ((string)$r['kind'] !== 'gameserver') throw new InvalidArgumentException('Stufen gibt es nur für Gameserver.');
+    if (!isset(GSA_TIERS[$tier])) { audit('Antrag: Aktion verweigert', 'Stufe „' . mb_substr($tier, 0, 20) . '“ für ' . gsa_label($r), 'security', $actor); throw new InvalidArgumentException('Diese Stufe gibt es nicht (erlaubt: ' . implode(', ', array_keys(GSA_TIERS)) . ').'); }
+    if ((int)$r['user_id'] === (int)$actor['id'] && !roles_is_owner($actor)) {
+        audit('Antrag: eigene Stufe verweigert', gsa_label($r), 'security', $actor);
+        throw new InvalidArgumentException('Die eigene Stufe setzt jemand anderes.');
+    }
+    if ((string)$r['tier'] === $tier) throw new InvalidArgumentException('Das Konto hat diese Stufe schon.');
+    $new = ['tier' => $tier, 'origin' => (string)$r['origin']];
+    if (gsa_takes_slot($new) && !gsa_takes_slot($r) && gsa_free() <= 0)
+        throw new InvalidArgumentException('Alle ' . gsa_max() . ' Plätze sind vergeben (belegt: ' . gsa_used() . ') – nichts geändert. Erst einen Platz freigeben oder die Höchstzahl erhöhen.');
+    $q = gsa_db()->prepare("UPDATE gsa_requests SET tier = ?, updated = ? WHERE id = ? AND status = 'genehmigt' AND tier = ?");
+    $q->execute([$tier, $now, $id, (string)$r['tier']]);
+    if ($q->rowCount() !== 1) throw new InvalidArgumentException('Genehmigung hat sich geändert – bitte neu laden.');
+    if (gsa_takes_slot($new) && !gsa_takes_slot($r) && gsa_used() > gsa_max()) {   // gleichzeitig vergeben → zurück
+        gsa_db()->prepare("UPDATE gsa_requests SET tier = ?, updated = ? WHERE id = ? AND tier = ?")->execute([(string)$r['tier'], $now, $id, $tier]);
+        throw new InvalidArgumentException('Gerade eben wurde der letzte Platz vergeben – nichts geändert. Bitte neu laden.');
+    }
+    audit('Gameserver: Stufe gesetzt', gsa_label($r) . ' – ' . (string)$r['tier'] . ' → ' . $tier . ' (vorhandene Server bleiben; zu viele werden nur gemeldet, nie gelöscht)', 'security', $actor);
+    gsa_notify((int)$r['user_id'], 'Gameserver: deine Stufe wurde angepasst', 'Deine Gameserver-Stufe ist jetzt: ' . GSA_TIERS[$tier] . '. Vorhandene Server werden nicht gelöscht.', $now);
+    return 'Stufe gesetzt: ' . gsa_label($r) . ' → ' . GSA_TIERS[$tier] . '.';
 }
 
 // ---------------------------------------------------------------- Rolle (Panel-Recht) und Benachrichtigung

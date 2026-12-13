@@ -322,13 +322,13 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <p class="muted">Die Erinnerung kommt in dein internes Postfach und unter 🔔 Benachrichtigungen. Die App erinnert zusätzlich selbst 14, 7 und 1 Tag vorher.</p></form>
 
 <?php elseif ($tab === 'gameserver' || $tab === 'speicher'): require_once __DIR__ . '/inc/modules/gsantrag.php'; require_once __DIR__ . '/inc/modules/pellimits.php'; require_once __DIR__ . '/inc/modules/upload.php'; $gk = $tab; $gp = gsa_profile($me)[$gk]; $gg = $gp['grant']; $go = $gp['open']; $gl = $gp['last']; $gcfg = $gk === 'gameserver' ? plim_config() : null; ?>
-<?php if ($gk === 'gameserver'): $gtier = $gg && $gg['tier'] === 'supporter' ? 'supporter' : 'genehmigt'; $gpanel = sitenav_service_urls()['panel'] ?? ''; ?>
+<?php if ($gk === 'gameserver'): $gtier = $gg && isset(GSA_TIERS[(string)$gg['tier']]) ? (string)$gg['tier'] : 'genehmigt'; $gpanel = sitenav_service_urls()['panel'] ?? ''; ?>
 <div class="me-card"><h3>🎮 Gameserver</h3>
 <p class="muted">Eigene Server im Gameserver-Panel gibt es nur auf Antrag und nach Genehmigung – nicht für Geld. Wer sich im Panel anmeldet, kann auch ohne eigenen Server eingeladene Server bedienen.</p>
 <?php if ($gg): ?><p class="ok">✓ <b>Genehmigt</b><?php echo (int)$gg['decided_at'] ? ' seit ' . e(date('d.m.Y', (int)$gg['decided_at'])) : ''; ?> – du kannst im Panel einen Server anlegen.</p>
 <p>Deine Grenzen (Stufe „<?php echo e(PLIM_TIERS[$gtier]); ?>“): <b><?php echo e(plim_tier_text($gcfg['tiers'][$gtier])); ?></b></p>
 <?php if ($gpanel !== ''): ?><p><a class="btn btn-gold" href="<?php echo e($gpanel); ?>" target="_blank" rel="noopener noreferrer">🎮 Zum Gameserver-Panel ↗</a></p><?php endif; ?>
-<p class="muted">Die Genehmigung kann bei Missbrauch zurückgezogen werden; deine Server werden dann gesperrt, aber nicht gelöscht. Bei einer Sperre deines Kontos gilt dasselbe, bis die Sperre endet.</p>
+<p class="muted">Die Genehmigung kann bei Missbrauch zurückgezogen werden; deine eigenen Server werden dann gesperrt, aber nicht gelöscht. Bei einer Sperre deines Kontos gilt dasselbe, bis die Sperre endet.</p>
 <?php elseif ($go): ?><p><b>Dein Antrag ist offen</b> (<?php echo $go['status'] === 'warteliste' ? 'Warteliste, Platz ' . (int)gsa_wait_pos($go) : 'wird geprüft'; ?>) – gestellt am <?php echo e(date('d.m.Y', (int)$go['created'])); ?>.</p>
 <p class="muted">Spiel: <span data-no-i18n><?php echo e($go['game']); ?></span></p><p class="gsa-why" data-no-i18n><?php echo e($go['reason']); ?></p>
 <form method="POST" class="me-row"><input type="hidden" name="tab" value="gameserver"><input type="hidden" name="action" value="gsa_cancel"><input type="hidden" name="id" value="<?php echo (int)$go['id']; ?>"><button class="btn btn-sm">Antrag zurückziehen</button></form>
