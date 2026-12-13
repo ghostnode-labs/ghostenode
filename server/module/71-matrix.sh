@@ -775,7 +775,7 @@ def http(base, method, path, token=None, body=None):
     if data is not None: req.add_header("Content-Type", "application/json")
     op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with op.open(req, timeout=30) as r: return r.status, json.loads(r.read().decode() or "{}")
+        with op.open(req, timeout=10) as r: return r.status, json.loads(r.read().decode() or "{}")
     except urllib.error.HTTPError as e:
         try: j = json.loads(e.read().decode() or "{}")
         except Exception: j = {}
