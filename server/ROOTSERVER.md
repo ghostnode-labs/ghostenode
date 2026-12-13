@@ -1657,6 +1657,12 @@ Hosters als externe Sekundär-Nameserver (siehe unten). Beide sind öffentlich u
 autoritativ (keine Rekursion, Antwort-Bremse `mod-rrl`). Software: Knot DNS aus den Paketquellen (`knot`, `knot-dnsutils`, `knot-dnssecutils`, GPL-3.0).
 GhostNode ändert beim Registrar **nie** etwas – `ghostnode dns pruefen DOMAIN` zeigt die Schritte.
 
+**🎮 Spiel-Adresse ohne Port:** `ghostnode dns spiel minecraft 25565` legt `mc.<domain>` an (SRV `_minecraft._tcp.mc` → Ziel:Port, dazu ein CNAME `mc` → Ziel, wenn der Name frei ist) –
+Spieler tippen nur `mc.<domain>`. Dienste: `minecraft`, `ts3`, `mumble` (nur Programme, die SRV selbst auflösen; Minecraft Bedrock und die meisten Steam-Spiele wie Valheim,
+Rust, ARK, CS2 nicht). Vorgaben: Name `mc`/`ts`/`mumble` (belegt → `mc2` …), Ziel = `ghostnode dns spiel ziel node2` (sonst erster A/AAAA-Name `node2`/`node`/`play`/`game`);
+Änderungen mit `--name=`, `--ziel=`, `--zone=`, `--ohne-cname`, `--prio=`, `--gewicht=`. `ghostnode dns spiel liste` zeigt sie, `ghostnode dns spiel pruefen NAME DIENST` fragt ns1/ns2.
+Vorhandene Einträge werden nie überschrieben (Konflikt → Abbruch). Dasselbe in der Zentrale: Bereich DNS → Karte „🎮 Spiel-Adresse ohne Port“.
+
 **Auf dem GhostNode-Server (ns1):**
 ```
 ghostnode dns install --sekundaer-ip=IP-DES-ZWEITEN-SERVERS      # Namen: --ns1=ns1.<domain> --ns2=ns2.<domain> (Standard)

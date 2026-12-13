@@ -60,6 +60,7 @@ PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}   # lesen/siche
 SUPERUSER_ONLY = {'superuser_add', 'superuser_del', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'cloud_add', 'cloud_wipe',
                   'pel_local_login', 'mstdn_local_login', 'fw_open',   # Zugänge, Superuser, Ports öffnen
                   'dns_zone_add', 'dns_zone_del', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit', 'dns_takeover_on', 'dns_dnssec', 'dns_import',   # 🌐 DNS ändern
+                  'dns_spiel_add',   # 🎮 Spiel-Adresse ohne Port (SRV + CNAME)
                   'dns_ext_add', 'dns_ext_del',   # 🌐 externe Sekundär-Nameserver (Zonenübertragung an fremde Server)
                   'speicher_bereich'}   # 🗄 Zusatzspeicher: Bereiche auslagern/zurückholen (Daten ziehen um)
 def su_only(act, arg):
@@ -1499,12 +1500,14 @@ def fw_tick():
 #   dns_zone_add „DOMAIN [ghostnode|leer]“ · dns_zone_del / dns_check / dns_takeover_on „DOMAIN“ · dns_dnssec „DOMAIN an|aus|status“
 #   dns_takeover „DOMAIN [name,name…]“ · dns_import „DOMAIN ID“ (Datei requests/dnsimport-ID.zone)
 #   dns_rr_add „D|NAME|TYP|TTL|WERT“ · dns_rr_del „D|NAME|TYP|[WERT]“ · dns_rr_edit „D|NAME|TYP|ALT|TTL|NEU“  (Werte ohne " \ |)
+#   dns_spiel_add „NAME DIENST ZIEL PORT PRIO GEWICHT cname|ohne“ · dns_spiel_check „NAME DIENST“   (DIENST minecraft|ts3|mumble; NAME voll, ZIEL relativ oder voll mit Punkt)
 #   dns_ext_add „NS-NAME IP[,IP…] tsig|ohne [TRANSFER-IP,…]“ · dns_ext_del „NS-NAME“   (externe Sekundär-Nameserver, nur Superuser)
 DNS_JSON = S + '/dns/dns.json'; DNS_CONF_F = '/etc/ghostnode/dns/dns.conf'
 DNS_DOM_RE = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
 DNS_LBL = r'[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?'
 DNS_NAME_RE = re.compile(r'@|\*|(?:\*\.)?%s(?:\.%s)*' % (DNS_LBL, DNS_LBL))
 DNS_TYPES = ('A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'CAA', 'NS')
+DNS_SPIEL = ('minecraft', 'ts3', 'mumble')   # nur Dienste, deren Programm SRV selbst auflöst (wie im Root-Script)
 DNS_VAL_RE = re.compile(r'[\x20\x21\x23-\x5b\x5d-\x7b\x7d\x7e]{1,2048}')   # druckbar ohne " \ |
 def dns_dom_ok(d): return bool(DNS_DOM_RE.fullmatch(d or '')) and len(d) <= 200
 def dns_name_ok(n): return bool(DNS_NAME_RE.fullmatch(n or '')) and len(n) <= 253
@@ -1543,6 +1546,14 @@ def dns_action(act, arg):
             return (R + ['eintrag', 'del', '--', d, n, t] + ([p[3]] if p[3] else []), 120)
         if len(p) != 6 or not dns_val_ok(p[3]) or not dns_ttl_ok(p[4]) or not dns_val_ok(p[5]): return bad
         return (R + ['eintrag', 'aendern', '--ttl=' + p[4], '--', d, n, t, p[3], p[5]], 120)
+    if act in ('dns_spiel_add', 'dns_spiel_check'):   # 🎮 Spiel-Adresse: Name voll (mc.beispiel.org), Dienst aus fester Liste
+        p = arg.split(' ')
+        if len(p) < 2 or not dns_dom_ok(p[0]) or p[1] not in DNS_SPIEL: return bad
+        if act == 'dns_spiel_check': return (R + ['spiel', 'pruefen', '--', p[0], p[1]], 120) if len(p) == 2 else bad
+        if len(p) != 7 or not re.fullmatch(r'@|%s(?:\.%s)*\.?' % (DNS_LBL, DNS_LBL), p[2]) or len(p[2]) > 253: return bad
+        if not re.fullmatch(r'[1-9][0-9]{0,4}', p[3]) or int(p[3]) > 65535: return bad
+        if not all(re.fullmatch(r'0|[1-9][0-9]{0,4}', x) and int(x) <= 65535 for x in p[4:6]) or p[6] not in ('cname', 'ohne'): return bad
+        return (R + ['spiel', '--prio=' + p[4], '--gewicht=' + p[5]] + (['--ohne-cname'] if p[6] == 'ohne' else []) + ['--', p[0], p[1], p[2], p[3]], 120)
     p = arg.split(' ')
     if not p or not dns_dom_ok(p[0]): return bad
     d = p[0]

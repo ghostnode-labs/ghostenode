@@ -185,6 +185,90 @@ $_FILES = ['zone' => ['name' => 'big.txt', 'tmp_name' => $tmp . '/up/big.txt', '
 t(throws(fn() => admin_dns_post('dns_upload', ['domain' => 'imp.example']), '/256 KB/'), 'Upload: höchstens 256 KB');
 $_FILES = [];
 
+// ---------- 🎮 Spiel-Adresse ohne Port (SRV-Helfer)
+foreach ([['dns_spiel_add', 'mc.gn.example minecraft node2 25565 0 5 cname'], ['dns_spiel_add', 'ts.gn.example ts3 host.anbieter.example. 9987 10 20 ohne'], ['dns_spiel_add', 'gn.example mumble @ 64738 0 5 ohne'],
+          ['dns_spiel_check', 'mc.gn.example minecraft']] as [$a, $x]) t(sv_arg_ok($a, $x), "gültig: $a $x");
+foreach ([['dns_spiel_add', 'mc.gn.example bedrock node2 19132 0 5 cname'], ['dns_spiel_add', 'mc.gn.example valheim node2 2456 0 5 cname'], ['dns_spiel_add', 'mc.gn.example minecraft node2 0 0 5 cname'],
+          ['dns_spiel_add', 'mc.gn.example minecraft node2 70000 0 5 cname'], ['dns_spiel_add', 'mc.gn.example minecraft node2 25565 0 5'], ['dns_spiel_add', 'mc.gn.example minecraft node2;id 25565 0 5 cname'],
+          ['dns_spiel_add', 'mc.gn.example minecraft node2 25565 0 5 ja'], ['dns_spiel_add', '_mc.gn.example minecraft node2 25565 0 5 cname'], ['dns_spiel_add', 'mc.gn.example minecraft node2 25565 99999 5 cname'],
+          ['dns_spiel_add', 'MC.gn.example minecraft node2 25565 0 5 cname'], ['dns_spiel_check', 'mc.gn.example minecraft x'], ['dns_spiel_check', 'mc.gn.example ts3;id']] as [$a, $x]) t(!sv_arg_ok($a, $x), "abgelehnt: $a $x");
+t(sv_superuser_only('dns_spiel_add', 'x') && !sv_superuser_only('dns_spiel_check', 'x') && in_array('dns_spiel_check', SV_DNS_ACTIONS, true), 'Spiel-Adresse anlegen nur Superuser, Prüfen auch für normale Admins (mit Code)');
+t((bool)preg_match("/^SUPERUSER_ONLY = \{[^}]*'dns_spiel_add'/ms", $agentSrc) && !preg_match("/^SUPERUSER_ONLY = \{[^}]*'dns_spiel_check'/ms", $agentSrc), 'Agent hat dieselbe Rechte-Aufteilung');
+t((bool)preg_match("/DNS_SPIEL = \('minecraft', 'ts3', 'mumble'\)/", $agentSrc) && array_keys(DNS_SPIEL) === ['minecraft', 'ts3', 'mumble'], 'Dienste-Liste im Agent und hier gleich');
+t(array_column(DNS_SPIEL, 'srv') === ['_minecraft._tcp', '_ts3._udp', '_mumble._tcp'] && array_column(DNS_SPIEL, 'base') === ['mc', 'ts', 'mumble'], 'Vorgaben je Spiel: SRV-Name und Standardname');
+$sz = ['name' => 'gn.example', 'records' => [
+    ['name' => 'node2', 'ttl' => 3600, 'type' => 'A', 'value' => '192.0.2.60'], ['name' => 'cn', 'ttl' => 3600, 'type' => 'CNAME', 'value' => 'node2'], ['name' => 'voice', 'ttl' => 3600, 'type' => 'A', 'value' => '192.0.2.61'],
+    ['name' => '_minecraft._tcp.mc', 'ttl' => 3600, 'type' => 'SRV', 'value' => '0 5 25565 node2'], ['name' => 'mc', 'ttl' => 3600, 'type' => 'CNAME', 'value' => 'node2'],
+    ['name' => '_ts3._udp.ts', 'ttl' => 3600, 'type' => 'SRV', 'value' => '0 5 9987 node2.gn.example.']]];
+set_setting('dns_spiel_ziel', '');
+$p = dns_spiel_plan(['records' => []], 'gn.example', ['dienst' => 'minecraft']);
+t(str_contains($p['err'], 'Standard-Ziel'), 'Plan: ohne bekanntes Ziel → einmal nachfragen');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'minecraft', 'cname' => '1']);
+t($p['err'] === '' && $p['fq'] === 'mc2.gn.example' && $p['arg'] === 'mc2.gn.example minecraft node2 25565 0 5 cname' && $p['target_full'] === 'node2.gn.example', 'Plan: nur Spiel → Name mc belegt → mc2, Ziel node2 erkannt, Standardport, 0 5, CNAME');
+t(sv_arg_ok('dns_spiel_add', $p['arg']), 'Plan-Argument besteht die Agent-Form');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'ts3', 'port' => '9988']);
+t($p['err'] === '' && $p['fq'] === 'ts2.gn.example' && !$p['cname'] && str_ends_with($p['arg'], '9988 0 5 ohne'), 'Plan: ts belegt → ts2; Häkchen aus → kein CNAME');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'mumble', 'cname' => '1']);
+t($p['err'] === '' && $p['fq'] === 'mumble.gn.example' && $p['cname'] && $p['arg'] === 'mumble.gn.example mumble node2 64738 0 5 cname', 'Plan: Mumble → mumble, Port 64738');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'minecraft', 'name' => 'mc', 'port' => '25570']);
+t(str_contains($p['err'], 'Konflikt') && str_contains($p['err'], '0 5 25565 node2'), 'Plan: anderer SRV am Namen → Konflikt, kein Überschreiben');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'minecraft', 'name' => 'mc.gn.example']);
+t(str_contains($p['err'], 'gibt es schon'), 'Plan: gleicher Eintrag → „gibt es schon“');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'minecraft', 'name' => 'voice', 'cname' => '1']);
+t($p['err'] === '' && !$p['cname'] && str_contains(implode(' ', $p['notes']), 'kein CNAME angelegt'), 'Plan: Name hat schon einen A-Eintrag → kein CNAME daneben (Hinweis)');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'minecraft', 'name' => 'x1', 'ziel' => 'cn']);
+t(str_contains($p['err'], 'CNAME') && str_contains($p['err'], 'RFC 2782'), 'Plan: Ziel ist ein CNAME → abgelehnt');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'minecraft', 'name' => 'x2', 'ziel' => 'host.anbieter.example']);
+t(str_contains($p['err'], 'Ungültiges Ziel'), 'Plan: Name außerhalb der Zone ohne Punkt am Ende → abgelehnt');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'minecraft', 'name' => 'x3', 'ziel' => 'Host.Anbieter.example.', 'cname' => '1']);
+t($p['err'] === '' && $p['arg'] === 'x3.gn.example minecraft host.anbieter.example. 25565 0 5 cname' && $p['target_full'] === 'host.anbieter.example', 'Plan: Ziel außerhalb der Zone mit Punkt');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'minecraft', 'name' => 'x4', 'ziel' => 'node2.gn.example']);
+t($p['err'] === '' && str_contains($p['arg'], ' node2 25565 '), 'Plan: Ziel als voller Name in der Zone → relativ');
+$p = dns_spiel_plan($sz, 'gn.example', ['dienst' => 'minecraft', 'name' => 'x5', 'ziel' => 'nirgends']);
+t($p['err'] === '' && str_contains(implode(' ', $p['notes']), 'keinen A/AAAA'), 'Plan: Ziel ohne A/AAAA → Hinweis');
+foreach ([[['dienst' => 'bedrock'], 'kein SRV'], [['dienst' => 'valheim'], 'Unbekannter Dienst'], [['dienst' => 'minecraft', 'port' => '0'], 'Port'], [['dienst' => 'minecraft', 'port' => '70000'], 'Port'],
+          [['dienst' => 'minecraft', 'port' => '25a'], 'Port'], [['dienst' => 'minecraft', 'name' => '_x'], 'Ungültiger Name'], [['dienst' => 'minecraft', 'name' => 'a;b'], 'Ungültiger Name'], [['dienst' => 'minecraft', 'name' => '*'], 'Ungültiger Name'],
+          [['dienst' => 'minecraft', 'name' => 'y', 'prio' => '70000'], 'Priorität'], [['dienst' => 'minecraft', 'name' => 'y', 'gewicht' => 'x'], 'Priorität'], [['dienst' => 'minecraft', 'name' => 'y', 'ziel' => '$(id)'], 'Ungültiges Ziel']] as [$in, $why])
+    t(str_contains(dns_spiel_plan($sz, 'gn.example', $in)['err'], $why), 'Plan abgelehnt: ' . json_encode($in));
+t(array_column(dns_spiel_list($sz, 'gn.example'), 'fq') === ['mc.gn.example', 'ts.gn.example'] && dns_spiel_list($sz, 'gn.example')[1]['target_full'] === 'node2.gn.example' && dns_spiel_list($sz, 'gn.example')[0]['port'] === 25565, 'Liste: Spiel-Adressen in Klartext (Name, Ziel, Port)');
+$writeStatus(array_merge($dns, ['zones' => [array_merge($dns['zones'][0], ['records' => $sz['records']]), $dns['zones'][1]]]));
+file_put_contents(SV_SUPERUSERS_FILE, "@" . $uname . "\n");
+$clear();
+$m = admin_dns_post('dns_do', ['do' => 'spiel_add', 'domain' => 'gn.example', 'dienst' => 'minecraft', 'cname' => '1']);
+$r = $reqs();
+t(str_contains($m, 'Auftrag angenommen') && str_contains($m, 'Spieler verbinden sich mit mc2.gn.example') && count($r) === 1 && $r[0]['action'] === 'dns_spiel_add' && $r[0]['arg'] === 'mc2.gn.example minecraft node2 25565 0 5 cname', 'Auftrag: nur Spiel → dns_spiel_add mit Vorgaben');
+$a = $db->prepare("SELECT level, detail FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? ORDER BY id DESC"); $a->execute([$uname]); $row = $a->fetch(PDO::FETCH_ASSOC);
+t($row && $row['level'] === 'security' && str_contains($row['detail'], 'dns_spiel_add mc2.gn.example'), "Audit: Spiel-Adresse als Sicherheits-Eintrag ($engine)");
+$clear();
+foreach ([[['dienst' => 'minecraft', 'name' => 'mc', 'port' => '25570'], '/Konflikt/'], [['dienst' => 'bedrock'], '/kein SRV/'], [['dienst' => 'minecraft', 'port' => '0'], '/Port/'], [['dienst' => 'minecraft', 'ziel' => 'cn', 'name' => 'q'], '/CNAME/']] as [$in, $rx])
+    t(throws(fn() => admin_dns_post('dns_do', ['do' => 'spiel_add', 'domain' => 'gn.example'] + $in), $rx) && !$reqs(), 'abgelehnt, kein Auftrag: Spiel ' . json_encode($in));
+t(throws(fn() => admin_dns_post('dns_do', ['do' => 'spiel_add', 'domain' => 'fremd.example', 'dienst' => 'minecraft']), '/gibt es auf dem Server nicht/') && !$reqs(), 'abgelehnt: unbekannte Zone');
+admin_dns_post('dns_do', ['do' => 'spiel_check', 'domain' => 'gn.example', 'dienst' => 'ts3', 'name' => 'ts']);
+t(($reqs()[0]['action'] ?? '') === 'dns_spiel_check' && ($reqs()[0]['arg'] ?? '') === 'ts.gn.example ts3' && sv_arg_ok('dns_spiel_check', $reqs()[0]['arg']), 'Prüfen → dns_spiel_check');
+$clear();
+t(throws(fn() => admin_dns_post('dns_do', ['do' => 'spiel_check', 'domain' => 'gn.example', 'dienst' => 'ts3', 'name' => 'a;b']), '/Ungültiger Name/') && !$reqs(), 'Prüfen: ungültiger Name abgelehnt');
+$m = admin_dns_post('dns_do', ['do' => 'spiel_ziel', 'domain' => 'gn.example', 'ziel' => 'Node.GN.example']);
+t(setting('dns_spiel_ziel') === 'node.gn.example.' && str_contains($m, 'node.gn.example') && !$reqs(), 'Standard-Ziel gespeichert (voller Name, kein Agent-Auftrag)');
+t(dns_spiel_default_target($sz['records'], 'sylvan.example') === 'node.gn.example.' && dns_spiel_default_target($sz['records'], 'gn.example') === 'node', 'Standard-Ziel: gespeichert gilt für jede Zone, in der eigenen Zone relativ');
+t(throws(fn() => admin_dns_post('dns_do', ['do' => 'spiel_ziel', 'domain' => 'gn.example', 'ziel' => 'a b;']), '/Ungültiges Ziel/'), 'Standard-Ziel: ungültig abgelehnt');
+set_setting('dns_spiel_ziel', '');
+$_GET['zone'] = 'gn.example';
+ob_start(); admin_dns_view(); $hs = (string)ob_get_clean();
+t(str_contains($hs, 'Spiel-Adresse ohne Port') && str_contains($hs, 'Spieler verbinden sich mit <code>mc2.gn.example</code>') && str_contains($hs, 'Spieler verbinden sich mit <code>ts2.gn.example</code>') && str_contains($hs, 'name="do" value="spiel_add"'), 'Ansicht: Karte mit Adresse vor dem Speichern, Formular je Spiel');
+t(str_contains($hs, 'Bedrock') && str_contains($hs, 'kein SRV') && str_contains($hs, 'Valheim'), 'Ansicht: Hinweis, dass Bedrock/Steam-Spiele kein SRV können');
+t(str_contains($hs, '<summary>Erweitert</summary>') && str_contains($hs, 'name="prio"') && str_contains($hs, 'name="gewicht"') && str_contains($hs, 'name="cname" value="1" checked'), 'Ansicht: „Erweitert“ mit Name, Ziel, Priorität/Gewicht, CNAME (Vorgabe an)');
+t(str_contains($hs, '<code>mc.gn.example</code></td><td class="dns-v"><code>node2.gn.example:25565</code></td><td>Minecraft Java') && str_contains($hs, 'name="do" value="spiel_check"') && str_contains($hs, 'name="do" value="rr_del"'), 'Ansicht: Liste „mc.gn.example → node2.gn.example:25565 (Minecraft)“ mit Prüfen und Löschen (vorhandener Löschweg)');
+t(substr_count($hs, 'btn-gold') === 1 && !preg_match('/<script\b/i', $hs) && !str_contains($hs, 'name="otp"'), 'Ansicht: eine hervorgehobene Aktion, keine Inline-Skripte');
+$writeStatus(array_merge($dns, ['zones' => [array_merge($dns['zones'][0], ['records' => []])]]));
+ob_start(); admin_dns_view(); $hs2 = (string)ob_get_clean();
+t(str_contains($hs2, 'Noch kein Ziel bekannt') && str_contains($hs2, 'name="do" value="spiel_ziel"'), 'Ansicht: ohne bekanntes Ziel einmal nachfragen');
+file_put_contents(SV_SUPERUSERS_FILE, "@jemand-anderes\n");
+t(throws(fn() => admin_dns_post('dns_do', ['do' => 'spiel_add', 'domain' => 'gn.example', 'dienst' => 'minecraft']), '/Nur Superuser/') && throws(fn() => admin_dns_post('dns_do', ['do' => 'spiel_ziel', 'domain' => 'gn.example', 'ziel' => 'node2']), '/Nur Superuser/') && !$reqs(), 'ohne Superuser: kein Auftrag, kein Ziel');
+ob_start(); admin_dns_view(); $hs3 = (string)ob_get_clean();
+t(!str_contains($hs3, 'name="do" value="spiel_add"') && str_contains($hs3, 'Spiel-Adresse ohne Port'), 'Ansicht ohne Superuser: nur lesen');
+file_put_contents(SV_SUPERUSERS_FILE, "@" . $uname . "\n");
+$writeStatus($dns); $clear();
+
 // ---------- Ansicht: kein Geheimnis, kein ungeprüftes HTML, Raster, eine hervorgehobene Aktion
 $_GET['zone'] = 'gn.example';
 ob_start(); admin_dns_view(); $h = (string)ob_get_clean();
