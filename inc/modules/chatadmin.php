@@ -263,11 +263,17 @@ function mxa_reason_text(string $why): string {
     ][$why] ?? 'Kein Zugang.';
 }
 
-/** Rücksprung nur auf /admin/… dieses Hosts */
+/**
+ * Rücksprung nur auf /admin/… dieses Hosts – ohne Anfrage-Teil: Die SSO-Rückkehr kommt als /admin/?loginToken=… an; läuft gerade dann die
+ * Tor-Sitzung ab, darf der Anmelde-Token nie über die Webseite (Adresse, Protokolle, Ticket-Tabelle) weiterwandern. Synapse Admin führt
+ * seine Ansichten im #-Teil, der bleibt.
+ */
 function mxa_clean_return(string $r): string {
     $r = dr_clean_return($r);
-    $p = (string)strtok($r, '?#');
-    return str_starts_with($r, '/admin/') && !preg_match('#/\.{1,2}(/|$)|%2e|%2f|//#i', $p) ? $r : '/admin/';
+    $h = strpos($r, '#');
+    $frag = $h === false ? '' : substr($r, $h);
+    $p = (string)strtok($h === false ? $r : substr($r, 0, $h), '?');
+    return str_starts_with($p, '/admin/') && !preg_match('#/\.{1,2}(/|$)|%2e|%2f|//#i', $p) ? $p . $frag : '/admin/';
 }
 
 // ---------------------------------------------------------------- Ticket + Bindung
@@ -580,7 +586,9 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
     $qpos = strpos($uri, '?');
     $path = $qpos === false ? $uri : substr($uri, 0, $qpos);
     $query = $qpos === false ? '' : substr($uri, $qpos + 1);
-    if (!str_starts_with($path, '/admin-api/') || strlen($uri) > 2048 || strlen($query) > 1500 || !preg_match('#^[A-Za-z0-9._~%&=+\-:!@,*/$\'()]*$#', $query)) {
+    // access_token als Anfrage-Parameter nie (Token nur im Kopf – gleicher Weg wie die Bindung an das Tor-Konto, nie in Adressen/Protokollen)
+    if (!str_starts_with($path, '/admin-api/') || strlen($uri) > 2048 || strlen($query) > 1500 || !preg_match('#^[A-Za-z0-9._~%&=+\-:!@,*/$\'()]*$#', $query)
+        || in_array('access_token', array_map(fn($kv) => strtolower(urldecode(explode('=', $kv, 2)[0])), explode('&', $query)), true)) {
         mxa_audit($u, $method, '(ungültige Adresse)', '', 403, []);
         return mxa_deny(403, 'Ungültige Adresse.');
     }

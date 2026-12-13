@@ -123,6 +123,8 @@ $loc = hdr($h1, 'Location'); $sc = hdr($h1, 'Set-Cookie');
 t($c1 === 302 && str_starts_with($loc, 'https://site.test/chatadmin-gate.php?r=%2Fadmin%2F') && preg_match('/[?&]b=[A-Za-z0-9_-]{43}$/', $loc) && str_contains($sc, MXA_BIND_COOKIE) && str_contains($sc, 'HttpOnly') && str_contains($sc, 'Secure'),
     'ohne Sitzung: 302 zur Webseite mit Rücksprung + Browser-Bindung (Cookie HttpOnly/Secure)');
 [$c1, $h1] = mxa_tor('start', $srv('GET', '/admin/../../etc'), [], []); t(str_contains(hdr($h1, 'Location'), 'r=%2Fadmin%2F&'), 'Rücksprung nur auf /admin/…');
+[$c1, $h1] = mxa_tor('start', $srv('GET', '/admin/?loginToken=lt123geheim'), [], []); t(str_contains(hdr($h1, 'Location'), 'r=%2Fadmin%2F&') && !str_contains(hdr($h1, 'Location'), 'lt123'), 'Rücksprung ohne Anfrage-Teil: SSO-Anmelde-Token wandert nie über die Webseite');
+t(mxa_clean_return('/admin/?x=1#/rooms') === '/admin/#/rooms', 'Rücksprung behält den #-Teil (Ansichten von Synapse Admin)');
 [$c1, $h1] = mxa_tor('start', $srv('POST', '/admin-api/x'), [], []); t($c1 === 401 && str_contains($h1[array_key_last($h1)], 'json'), 'POST ohne Sitzung → 401 (keine Weiterleitung)');
 [$c1] = mxa_tor('pruefen', ['HTTP_HOST' => 'evil.test'], [], []); t($c1 === 403, 'fremder Host → 403');
 $bindRaw = dr_b64u(random_bytes(32)); $BC = [MXA_BIND_COOKIE => $bindRaw];
@@ -231,6 +233,11 @@ if (db_is_mysql()) $audLast = fn() => (string)$db->query("SELECT CONCAT(action, 
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/%23alias:site.test', $T['R']); t($c1 === 403, 'Raum-Alias statt ID → 403 (nur Raum-IDs)');
 [$c1] = $api('POST', '/admin-api/_synapse/admin/v1/register', null, '{}'); t($c1 === 403, 'Registrierung über die Admin-Schnittstelle → 403');
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/..%2F..%2Fx', $T['R']); t($c1 === 403, 'Pfad mit ../ (kodiert) → 403');
+[$c1] = $api('GET', '/admin-api/_synapse/admin/v2/users?access%5Ftoken=' . $T['X'], $T['R']); [$c2] = $api('GET', '/admin-api/_synapse/admin/v2/users?limit=1&access_token=x', $T['R']);
+t($c1 === 403 && $c2 === 403, 'access_token als Anfrage-Parameter (auch kodiert) → 403');
+[$c1] = $api('GET', '/admin-api//_synapse/admin/v2/users', $T['R']); [$c2] = $api('GET', '/admin-api/_Synapse/admin/v2/users', $T['R']); [$c3] = $api('HEAD', '/admin-api/_synapse/admin/v2/users', $T['R']);
+[$c4] = $api('GET', '/admin-api/_synapse%2Fadmin/v2/users', $T['R']); [$c5] = $api('GET', '/admin/../admin-api/_synapse/admin/v2/users', $T['R']);
+t($c1 === 403 && $c2 === 403 && $c3 === 403 && $c4 === 403 && $c5 === 403, 'Umgehungen: //, Groß/Klein, HEAD, %2F im Teil, /admin/../ → 403');
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v2/users', $T['R'], '', ['HTTP_ORIGIN' => 'https://evil.test']); t($c1 === 403, 'fremde Herkunft (Origin) → 403');
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v2/users', $T['R'], '', ['HTTP_SEC_FETCH_SITE' => 'cross-site', 'HTTP_ORIGIN' => '']); t($c1 === 403, 'fremde Herkunft (Sec-Fetch-Site) → 403');
 [$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v2/users'); t($c1 === 401 && ($j['errcode'] ?? '') === 'M_MISSING_TOKEN', 'ohne Matrix-Token → 401');
