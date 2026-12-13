@@ -1,0 +1,53 @@
+// 🔐 2FA-Hebel (Besitzerin 2026-12-13) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
+2FA-Hebel	2FA lever	Levier 2FA	2FA レバー
+2FA-Pflicht	2FA requirement	Obligation 2FA	2FA の必須設定
+2FA beim Anmelden	2FA at sign-in	2FA à la connexion	サインイン時に 2FA
+2FA für heikle Aktionen	2FA for sensitive actions	2FA pour les actions sensibles	重要な操作に 2FA
+keine Pflicht	not required	non obligatoire	必須ではない
+Zwei-Faktor beim Anmelden Pflicht (Einrichtung wird erzwungen) – Änderungen nur mit 2FA	Two-factor required at sign-in (setup is enforced) – changes only with 2FA	Double authentification obligatoire à la connexion (configuration imposée) – modifications uniquement avec 2FA	サインイン時に二要素認証が必須（設定を強制）– 変更は 2FA でのみ
+Anmelden ohne 2FA erlaubt – jede Änderung mit Rechten braucht eine 2FA-Bestätigung in dieser Anmeldung	Sign-in without 2FA allowed – every change that needs a permission requires a 2FA confirmation in this session	Connexion sans 2FA autorisée – chaque modification nécessitant un droit demande une confirmation 2FA dans cette session	2FA なしのサインインを許可 – 権限が必要な変更には、このセッションでの 2FA 確認が必要
+Keine 2FA-Pflicht durch diese Rolle (Rechte-Liste und fester Boden gelten trotzdem)	No 2FA requirement from this role (the permission list and the fixed floor still apply)	Aucune obligation 2FA par ce rôle (la liste des droits et le socle fixe s'appliquent quand même)	このロールによる 2FA 必須なし（権限リストと固定の下限は引き続き適用）
+Rechte, die immer 2FA brauchen	Permissions that always need 2FA	Droits qui exigent toujours la 2FA	常に 2FA が必要な権限
+🧱 Fester Boden – kein Hebel senkt ihn	🧱 Fixed floor – no lever lowers it	🧱 Socle fixe – aucun levier ne l'abaisse	🧱 固定の下限 – どのレバーでも下げられない
+Rechte-Liste speichern	Save permission list	Enregistrer la liste des droits	権限リストを保存
+(Standard)	(default)	(par défaut)	（既定）
+nur ansehen – stellt nur die Besitzerin	view only – only the owner can change it	lecture seule – seule la propriétaire peut le modifier	閲覧のみ – 変更できるのはオーナーだけ
+● gesperrt – erst bestätigen	● locked – confirm first	● verrouillé – confirmer d'abord	● ロック中 – 先に確認してください
+// 🔐 Diese Anmeldung (Mein Konto)
+mit 2FA bestätigt	confirmed with 2FA	confirmé avec 2FA	2FA で確認済み
+ohne zweiten Faktor	without a second factor	sans second facteur	第二要素なし
+Diese Anmeldung mit 2FA bestätigen	Confirm this session with 2FA	Confirmer cette session avec la 2FA	このセッションを 2FA で確認
+Frisch bestätigen (5 Minuten)	Confirm again (5 minutes)	Confirmer à nouveau (5 minutes)	再確認（5 分間）
+Anmeldung ohne 2FA einschalten	Turn on sign-in without 2FA	Activer la connexion sans 2FA	2FA なしのサインインを有効にする
+2FA beim Anmelden wieder einschalten	Turn 2FA at sign-in back on	Réactiver la 2FA à la connexion	サインイン時の 2FA を再度有効にする
+an – Passwort reicht	on – password is enough	activé – le mot de passe suffit	オン – パスワードのみ
+aus – 2FA beim Anmelden	off – 2FA at sign-in	désactivé – 2FA à la connexion	オフ – サインイン時に 2FA
+Jetzt bestätigen	Confirm now	Confirmer maintenant	今すぐ確認
+Ohne zweiten Faktor angemeldet – Änderungen mit Rechten fragen 2FA ab.	Signed in without a second factor – changes that need permissions ask for 2FA.	Connecté sans second facteur – les modifications nécessitant des droits demandent la 2FA.	第二要素なしでサインイン中 – 権限が必要な変更では 2FA を求めます。
+// 🔑 Stufe „Nur Passkey/Schlüssel“
+Nur Passkey/Schlüssel	Passkey/security key only	Clé d'accès/clé de sécurité uniquement	パスキー/セキュリティキーのみ
+Weiter zur Zentrale	Continue to the admin centre	Continuer vers le centre d'administration	管理センターへ進む
+🔑 Passkey einrichten	🔑 Set up a passkey	🔑 Configurer une clé d'accès	🔑 パスキーを設定
+„Nur Passkey“ einschalten	Turn on “passkey only”	Activer « clé d'accès uniquement »	「パスキーのみ」を有効にする
+„Nur Passkey“ ausschalten (Geräte-Freigabe)	Turn off “passkey only” (device approval)	Désactiver « clé d'accès uniquement » (approbation sur l'appareil)	「パスキーのみ」を無効にする（デバイス承認）
+Sitzung gesperrt	Session locked	Session verrouillée	セッションはロック中
+Nach längerer Zeit ohne Aktivität ist diese Sitzung gesperrt – du bist weiter angemeldet, deine Eingaben auf der Seite bleiben erhalten.	After a long time without activity this session is locked – you are still signed in and what you entered on the page is kept.	Après une longue inactivité, cette session est verrouillée – vous restez connecté·e et vos saisies sur la page sont conservées.	長時間操作がなかったため、このセッションはロックされました。サインインは続いており、ページの入力内容は保持されています。
+Mit Passkey / Windows Hello entsperren	Unlock with passkey / Windows Hello	Déverrouiller avec une clé d’accès / Windows Hello	パスキー / Windows Hello でロック解除
+Code aus der Authenticator-App	Code from the authenticator app	Code de l’application d’authentification	認証アプリのコード
+Entsperren	Unlock	Déverrouiller	ロック解除
+Not-Aus (18+ aus)	Emergency stop (18+ off)	Arrêt d’urgence (18+ désactivé)	緊急停止（18+ オフ）
+Entsperren mit Passkey (PIN, Fingerabdruck, Gesicht) oder mit Passwort und Code.	Unlock with a passkey (PIN, fingerprint, face) or with password and code.	Déverrouillez avec une clé d’accès (PIN, empreinte, visage) ou avec mot de passe et code.	パスキー（PIN・指紋・顔）またはパスワードとコードでロック解除します。
+Deine 2FA-Stufe erlaubt nur Passkey oder Sicherheitsschlüssel mit PIN/Biometrie.	Your 2FA level only allows a passkey or security key with PIN/biometrics.	Votre niveau 2FA n’autorise qu’une clé d’accès ou une clé de sécurité avec PIN/biométrie.	あなたの 2FA レベルでは、PIN/生体認証付きのパスキーまたはセキュリティキーのみ使用できます。
+Für dein Konto ist kein passender Weg zum Entsperren eingerichtet – bitte abmelden und neu anmelden.	No suitable way to unlock is set up for your account – please sign out and sign in again.	Aucun moyen de déverrouillage adapté n’est configuré pour votre compte – veuillez vous déconnecter puis vous reconnecter.	このアカウントには適切なロック解除方法が設定されていません。サインアウトして再度サインインしてください。
+Entsperren fehlgeschlagen.	Unlock failed.	Échec du déverrouillage.	ロック解除に失敗しました。
+Dieser Browser kann keine Passkeys.	This browser cannot use passkeys.	Ce navigateur ne prend pas en charge les clés d’accès.	このブラウザーはパスキーに対応していません。
+Bitte am Gerät bestätigen (PIN, Fingerabdruck oder Gesicht) …	Please confirm on your device (PIN, fingerprint or face) …	Veuillez confirmer sur l’appareil (PIN, empreinte ou visage) …	デバイスで確認してください（PIN・指紋・顔）…
+Abgebrochen – bitte noch einmal versuchen.	Cancelled – please try again.	Annulé – veuillez réessayer.	キャンセルされました。もう一度お試しください。
+Prüfe …	Checking …	Vérification …	確認中 …
+Keine Verbindung – bitte noch einmal versuchen.	No connection – please try again.	Pas de connexion – veuillez réessayer.	接続できません。もう一度お試しください。
+Not-Aus: 18+ überall ausschalten?	Emergency stop: turn 18+ off everywhere?	Arrêt d’urgence : désactiver le 18+ partout ?	緊急停止：18+ をすべてオフにしますか？
+Not-Aus gesendet.	Emergency stop sent.	Arrêt d’urgence envoyé.	緊急停止を送信しました。
+Not-Aus konnte nicht gesendet werden.	Emergency stop could not be sent.	Impossible d’envoyer l’arrêt d’urgence.	緊急停止を送信できませんでした。
+Sperre nach Leerlauf (kein Abmelden)	Lock after idle (no sign-out)	Verrouillage après inactivité (sans déconnexion)	無操作後にロック（サインアウトなし）
+nur Admin-Zentrale	admin centre only	centre d’administration uniquement	管理センターのみ
+ganze angemeldete Seite	whole signed-in site	tout le site connecté	サインイン中のサイト全体

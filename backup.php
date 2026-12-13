@@ -9,6 +9,14 @@ require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/auth.php';
 require_once __DIR__ . '/inc/core/backup.php';
 require_permission('backup.download');
+// 🧱 fester Boden (inc/core/twofa.php): Backups enthalten alle Daten – immer nur mit frischem Passwort + 2FA (5 Minuten), auch nach einer
+// Anmeldung ohne zweiten Faktor; ohne eingerichteten zweiten Faktor gar nicht über das Web
+if (($fw = twofa_floor_reason(current_user())) !== '') {
+    audit('Backup-Download verweigert', $fw, 'security');
+    header('Cache-Control: no-store');
+    header('Location: admin.php?tab=backup&error=' . urlencode($fw));
+    exit;
+}
 
 if (isset($_GET['auto'])) {
     $f = backup_file((string)$_GET['auto']);

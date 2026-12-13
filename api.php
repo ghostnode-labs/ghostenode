@@ -52,6 +52,11 @@ $newKey = ''; $msg = ''; $err = '';
 if ($u && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     guard_post();
     try {
+        // 🔐 Anmeldung ohne zweiten Faktor (Schalter der Besitzerin): kein dauerhafter Schlüssel, bevor 2FA nachgereicht ist (inc/core/twofa.php)
+        if (($_POST['action'] ?? '') === 'key_create' && twofa_session_unproved(user_load((int)$u['id']) ?: $u)) {
+            audit('API-Schlüssel verweigert (2FA-Hebel)', 'Anmeldung ohne zweiten Faktor', 'security');
+            throw new InvalidArgumentException('Diese Anmeldung lief ohne zweiten Faktor – bitte zuerst unter „Mein Konto → Diese Anmeldung“ mit Passwort und 2FA bestätigen.');
+        }
         if (($_POST['action'] ?? '') === 'key_create') $newKey = wa_create((int)$u['id'], (string)($_POST['name'] ?? ''), (array)($_POST['scopes'] ?? ['read']));
         if (($_POST['action'] ?? '') === 'key_revoke') { wa_revoke((int)$u['id'], (int)($_POST['id'] ?? 0)); $msg = 'Schlüssel widerrufen.'; }
     } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }

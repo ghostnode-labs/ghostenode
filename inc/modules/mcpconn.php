@@ -348,7 +348,7 @@ function mcc_user_block(?array $u, string $ep, bool $session = true): string {
     if ($session) {   // DIESE Anmeldung muss den zweiten Faktor bewiesen haben (nicht nur das Konto ihn besitzen) und die Sicherheitsstufe erfüllen
         $f = $_SESSION['auth']['factors'] ?? null;
         $proved = is_array($f) && (sec_done_types($f) || !empty($_SESSION['auth']['rec']));
-        if (!$proved || !sec_session_ok($u)) return 'Bitte melde dich ab und mit deinem zweiten Faktor (Code, Passkey oder Sicherheitsschlüssel) neu an – erst dann lässt sich ein Claude-Konnektor erlauben.';
+        if (!$proved || !sec_session_ok($u)) return 'Diese Anmeldung hat deinen zweiten Faktor nicht bewiesen – bitte unter „Mein Konto → Diese Anmeldung“ mit Passwort und 2FA bestätigen (oder mit Passkey neu anmelden), erst dann lässt sich ein Claude-Konnektor erlauben.';
     }
     return '';
 }

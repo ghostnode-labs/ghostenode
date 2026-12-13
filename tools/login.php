@@ -9,6 +9,8 @@
  *   php tools/login.php passwort BENUTZER         neues Einmal-Passwort (muss beim nächsten Login geändert werden)
  *   php tools/login.php 2fa-aus BENUTZER          Zwei-Faktor-Anmeldung abschalten (z. B. Handy verloren)
  *   php tools/login.php aktivieren BENUTZER       gesperrtes/abgelaufenes Konto wieder freischalten
+ *   php tools/login.php 2fa-hebel-zuruecksetzen   🔐 2FA-Hebel der Besitzerin zurück: „nur Passkey“ und „Anmeldung ohne 2FA“ aus, ihre Rollen mit
+ *                                                 „nur Passkey“ → „2FA beim Anmelden“ (Passkey verloren – nie über das Web)
  * Auf dem Root-Server bequemer:  bash /root/ghostenode/server/ghostnode-root.sh login …
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -76,8 +78,13 @@ try {
             $log('Konto freigeschaltet', $u['username']);
             $say("✔ Konto „{$u['username']}“ ist wieder aktiv.");
             break;
+        case '2fa-hebel-zuruecksetzen': case '2fa-lever-reset':
+            $done = twofa_root_reset();   // inc/core/twofa.php – protokolliert (security, „root (Server)“)
+            $say($done ? "✔ 2FA-Hebel zurückgesetzt:\n  - " . implode("\n  - ", $done) . "\nAnmelden mit Passwort + Code aus der App (oder Passkey), dann unter „Rollen & Rechte → 🔐 2FA-Hebel“ neu einstellen."
+                : '✔ Nichts zu ändern – kein Passkey-Hebel und keine Anmeldung ohne 2FA für die Besitzerin.');
+            break;
         default:
-            $say("Notfall-Zugang:\n  liste · entsperren · passwort BENUTZER · 2fa-aus BENUTZER · aktivieren BENUTZER");
+            $say("Notfall-Zugang:\n  liste · entsperren · passwort BENUTZER · 2fa-aus BENUTZER · aktivieren BENUTZER · 2fa-hebel-zuruecksetzen");
             exit($cmd === 'hilfe' || $cmd === 'help' ? 0 : 1);
     }
 } catch (Throwable $e) { $fail($e->getMessage()); }

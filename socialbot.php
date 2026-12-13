@@ -17,7 +17,7 @@ $qs = (string)($_SERVER['QUERY_STRING'] ?? '');
 if (!is_logged_in()) { header('Location: admin.php?next=' . urlencode(SOCIALBOT_SELF . ($qs !== '' && strlen($qs) < 200 ? '?' . $qs : ''))); exit; }
 $me = current_user();
 // Zwei-Faktor-Pflicht für Administratoren (wie admin.php): erst einrichten, dann weiter
-if (empty($me['preview']) && !empty($me['role_is_system']) && password_policy()['admin_2fa'] && !user_has_2fa($me)) { header('Location: admin.php?tab=account'); exit; }
+if (empty($me['preview']) && user_2fa_required($me) && !user_has_2fa($me)) { header('Location: admin.php?tab=account'); exit; }
 if (!empty($me['preview'])) render_notice_page(403, '⛔', 'Kein Zugriff', 'Nicht während „Ansicht als Rolle“.');
 if (!can('instagram.manage')) {
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') audit('Aktion verweigert', 'Fehlendes Recht: instagram.manage auf ' . SOCIALBOT_SELF, 'warn');
