@@ -14,6 +14,9 @@
  *   php tools/matrix-oidc.php liste      nur lesen: {"v":1,"ok":true,"subs":["12",…],"gesperrt":["7",…]} – wer darf gerade chatten (Recht
  *       chat.access, aktiv, nicht gebannt, nicht abgelaufen) / wer wird sofort gesperrt (gesperrt, gebannt, abgelaufen). „sub“ = Konto-Nummer.
  *   php tools/matrix-oidc.php zustand    nur lesen: {"v":1,"panik":bool,"wartung":bool} – Not-Aus der Webseite (ghostnode matrix wache)
+ *   php tools/matrix-oidc.php strip-plan     🔞 GhostStrip Chat (inc/modules/chat18.php ch18_plan): wer eingeladen wird, wer Moderation bekommt,
+ *       Sperre (Not-Aus → bleibt bis zur Freigabe durch die Besitzerin), gewünschte Räume – für „ghostnode matrix strip sync“ (jede Minute)
+ *   php tools/matrix-oidc.php strip-melden   Bericht des Abgleichs als JSON auf stdin (höchstens 256 KB) → {"v":1,"ok":true,"rooms":n}
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 chdir(dirname(__DIR__));
@@ -21,6 +24,7 @@ $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 require_once __DIR__ . '/../inc/core/pages.php';
 require_once __DIR__ . '/../inc/modules/oidc.php';
 require_once __DIR__ . '/../inc/modules/matrix.php';
+require_once __DIR__ . '/../inc/modules/chat18.php';
 
 $cmd = $argv[1] ?? '';
 $opt = [];
@@ -47,6 +51,16 @@ try {
         echo json_encode(['v' => 1, 'panik' => oidc_site_panic(), 'wartung' => setting('maintenance', '0') === '1']), "\n";
         exit(0);
     }
+    if ($cmd === 'strip-plan') {
+        echo json_encode(ch18_plan(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+        exit(0);
+    }
+    if ($cmd === 'strip-melden') {
+        $in = json_decode((string)stream_get_contents(STDIN, 262144), true, 8);
+        if (!is_array($in)) throw new InvalidArgumentException('Bericht: kein gültiges JSON.');
+        echo json_encode(['v' => 1, 'ok' => true, 'rooms' => ch18_report($in)]), "\n";
+        exit(0);
+    }
     if ($cmd === 'remove') {
         $r = oidc_matrix_client_remove();
         set_setting('matrix_host', '');
@@ -54,7 +68,7 @@ try {
         echo json_encode(['removed' => $r]), "\n";
         exit(0);
     }
-    fwrite(STDERR, "Aufruf: php tools/matrix-oidc.php ensure --url=https://matrix.<domain> --web=https://chat.<domain> [--foederation=0|1] [--rotate] | remove | liste | zustand\n");
+    fwrite(STDERR, "Aufruf: php tools/matrix-oidc.php ensure --url=https://matrix.<domain> --web=https://chat.<domain> [--foederation=0|1] [--rotate] | remove | liste | zustand | strip-plan | strip-melden\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");

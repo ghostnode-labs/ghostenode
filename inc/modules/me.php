@@ -542,6 +542,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub: Merkliste, Stimmen, Meldungen weg; Beiträge anonym/weg */ }
     try { require_once __DIR__ . '/idcheck.php'; idc_delete_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg */ }
     try { require_once __DIR__ . '/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* ⌚ Uhren, Fluffogotchi-Stand und Sicherungen */ }
+    try { require_once __DIR__ . '/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
         try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }

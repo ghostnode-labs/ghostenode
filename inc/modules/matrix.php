@@ -33,3 +33,19 @@ function mx_wellknown(string $kind): ?array {
     if ($kind === 'server') return setting('matrix_federation', '0') === '1' ? ['m.server' => $h . ':443'] : null;
     return null;
 }
+
+/**
+ * Darf eine Brücke (Bridge), ein Ankündigungs- oder sonstiger Bot diesen Matrix-Raum benutzen? DIE zentrale Prüfung für jeden künftigen
+ * Brücken-/Bot-Code der Webseite: nein für alle 🔞-Räume und den 🔞-Space (inc/modules/chat18.php, auch nur angefragte), für ungültige IDs
+ * und bei jedem Fehler (fail closed). Auf dem Server gilt dasselbe über /var/lib/ghostnode/matrix-ausschluss.json (Root-Script, mx_bridge_ok)
+ * und das Zustands-Ereignis CH18_FLAG in jedem dieser Räume. Details: CHANGELOG-NSFW.md.
+ */
+function mx_bridge_allowed(string $roomId): bool {
+    try {
+        require_once __DIR__ . '/chat18.php';
+        return ch18_bridge_allowed($roomId);
+    } catch (Throwable $e) {
+        error_log('matrix: Brücken-Prüfung fehlgeschlagen – ' . $e->getMessage());
+        return false;
+    }
+}

@@ -3,6 +3,11 @@
     Require all denied
 </FilesMatch>
 
+# 🔞-Änderungsnotizen nur im Repository, nie über die Webseite
+<Files "CHANGELOG-NSFW.md">
+    Require all denied
+</Files>
+
 # Versteckte Dateien (Zugangsdaten, Protokoll, Einstellungen) sperren – außer /.well-known/ (WebFinger, NodeInfo, OpenID-Metadaten:
 # der Ordner existiert nicht, Apache sieht „.well-known“ sonst als Dateinamen und sperrt ihn vor den RewriteRules unten)
 <FilesMatch "^\.(?!well-known$)">
