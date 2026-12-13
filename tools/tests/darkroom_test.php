@@ -205,6 +205,27 @@ rmdir(SV_SUPERUSERS_FILE); $suList(['drsn' . $tag]);
 if (function_exists('posix_geteuid') && posix_geteuid() !== 0) { chmod(SV_SUPERUSERS_FILE, 0); t(!roles_is_superuser(user_load($SN)) && !in_array('darkroom.access', user_load($SN)['permissions'], true), 'fail closed: Liste ohne Leserecht → keine Superuser-Rechte'); chmod(SV_SUPERUSERS_FILE, 0644); }
 unlink(SV_SUPERUSERS_FILE);
 t(!roles_is_superuser(user_load($SN)) && !in_array('darkroom.access', user_load($SN)['permissions'], true), 'Liste fehlt → keine Superuser-Rechte');
+// Namens-Kollisionen: wer einen Namen von der Liste „beerbt“, wird nie Superuser (Besitzerin, 2026-12-13 – Prüfung)
+$UE = auth_create('Ärsu' . $tag, 'Test-Passwort-123!', $RX);   // Konto vor dem Eintrag (Name gehört ihm)
+$suList(['drsn' . $tag, 'Ärsu' . $tag, 'weg' . $tag]);   // „weg…“: Superuser-Konto gelöscht/umbenannt – Name bleibt auf der Liste
+t(roles_su_name_blocked('WEG' . $tag) && roles_su_name_blocked('@weg' . $tag) && roles_su_name_blocked(' weg' . $tag . ' ') && !roles_su_name_blocked('weg2' . $tag), 'Name von der Liste gesperrt (Groß/Klein, „@“, Leerzeichen)');
+t(throws(fn() => auth_create('Weg' . $tag, 'Test-Passwort-123!', $RX), '/gibt es schon/') && auth_validate('weg' . $tag, 'Test-Passwort-123!x', 'Test-Passwort-123!x') !== ''
+  && !roles_su_holders('weg' . $tag), 'neues Konto mit Superuser-Namen: abgelehnt (auth_create = jeder Weg, auth_validate = Einrichtung/Einladung/Registrierung)');
+$fr = acc_free_username('weg' . $tag); t($fr !== 'weg' . $tag && !roles_su_name_blocked($fr), 'Discord-Anmeldung weicht dem Superuser-Namen aus (' . $fr . ')');
+t(roles_su_name_blocked('weg' . $tag, $X) && !roles_su_name_blocked('DRSN' . $tag, $SN) && roles_su_name_blocked('drsn' . $tag, $X), 'Umbenennen auf einen Superuser-Namen: nur das Konto, das ihn schon hat');
+$adm = (string)file_get_contents($root . '/admin.php');
+t(str_contains($adm, 'roles_su_name_blocked($username, $uid)'), 'admin.php: Benutzer anlegen/umbenennen prüft die Superuser-Liste');
+t(roles_is_superuser(user_load($UE)) && !roles_su_name_blocked('ärsu' . $tag, $UE), 'Superuser mit Umlaut im Namen erkannt');
+// Altlast/anderer Weg: zweites Konto, das sich nur in Groß/Klein eines Umlauts unterscheidet (SQLite-NOCASE trennt das) → fail closed
+$dup = 0; try { $db->prepare('INSERT INTO users (username, display_name, password_hash, role_id) VALUES (?, ?, ?, ?)')->execute(['ärsu' . $tag, 'x', 'x', $RX]); $dup = (int)$db->lastInsertId(); } catch (Throwable $e) { $dup = 0; }
+if ($dup) {
+    t(!roles_is_superuser(user_load($dup)) && !roles_is_superuser(user_load($UE)) && !in_array('darkroom.access', user_load($dup)['permissions'], true), 'Namens-Doppelgänger (ä/Ä): niemand ist Superuser (fail closed)');
+    $db->prepare('DELETE FROM users WHERE id = ?')->execute([$dup]);
+} else t(true, 'Namens-Doppelgänger (ä/Ä): Datenbank lässt ihn gar nicht zu');
+t(roles_is_superuser(user_load($UE)), 'Doppelgänger weg → der echte Superuser wieder erkannt');
+t(!roles_is_superuser(['id' => $X, 'username' => 'Ärsu' . $tag]), 'Konto-ID passt nicht zum Namen → kein Superuser');
+unlink(SV_SUPERUSERS_FILE);
+t(!roles_su_name_blocked('weg' . $tag), 'ohne Liste: Name frei');
 
 // ---------- Rücksprung: nur Pfade dieses Hosts ----------
 $rcases = ['/' => '/', '/p/anna/12?x=1#a' => '/p/anna/12?x=1#a', '//evil.example/x' => '/', '/\\evil.example' => '/', 'https://evil.example/' => '/', 'evil' => '/',

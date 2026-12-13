@@ -147,14 +147,44 @@ function sv_superusers(): array {
     if (!is_array($l)) return [];
     return array_values(array_filter(array_map(fn($x) => strtolower(trim((string)$x)), $l), fn($x) => $x !== '' && $x[0] !== '#'));
 }
-/** Steht dieses Konto auf der Superuser-Liste? Nie während „Ansicht als Rolle“; ohne lesbare Liste nie (fail closed). */
+/** Name so, wie die Superuser-Liste vergleicht: ohne „@“, ohne Leerzeichen außen, ohne Groß/Klein (auch Umlaute) */
+function roles_su_norm(string $n): string { return mb_strtolower(ltrim(trim($n), '@')); }
+/** IDs aller Konten, deren Name normalisiert $norm ist (SQLite-NOCASE kennt nur A–Z → in PHP vergleichen) */
+function roles_su_holders(string $norm): array {
+    $ids = [];
+    foreach (site_db()->query('SELECT id, username FROM users')->fetchAll(PDO::FETCH_ASSOC) as $r) if (roles_su_norm((string)$r['username']) === $norm) $ids[] = (int)$r['id'];
+    return $ids;
+}
+/**
+ * Steht dieses Konto auf der Superuser-Liste? Nie während „Ansicht als Rolle“; ohne lesbare Liste nie (fail closed).
+ * Die Liste kennt nur Namen: gibt es mehr als ein Konto mit diesem Namen (z. B. „Ärger“/„ärger“ – SQLite-NOCASE trennt Umlaute)
+ * oder ist dieses Konto nicht das eine, ist niemand Superuser (fail closed – nie die falsche Person).
+ */
 function roles_is_superuser(?array $u): bool {
     if (!$u || !empty($u['preview'])) return false;
-    $name = mb_strtolower(ltrim(trim((string)($u['username'] ?? '')), '@'));
+    $name = roles_su_norm((string)($u['username'] ?? ''));
     if ($name === '') return false;
-    try { $list = sv_superusers(); } catch (Throwable $e) { return false; }
-    foreach ($list as $x) if (mb_strtolower(ltrim($x, '@')) === $name) return true;
-    return false;
+    try {
+        if (!in_array($name, array_map('roles_su_norm', sv_superusers()), true)) return false;
+        $h = roles_su_holders($name);
+    } catch (Throwable $e) { return false; }
+    return count($h) === 1 && (empty($u['id']) || $h[0] === (int)$u['id']);
+}
+/**
+ * Name gesperrt, weil er auf der Superuser-Liste steht und nicht schon der eigene des Kontos $uid ist (0 = neues Konto)?
+ * Sonst würde, wer ein gelöschtes/umbenanntes Superuser-Konto „beerbt“ (Registrierung, Discord, Einladung, Umbenennen), Superuser
+ * mit allen Rechten. Ausnahme: allererstes Konto (Einrichtung, noch niemand da). Liste nicht lesbar → niemand ist Superuser → frei.
+ */
+function roles_su_name_blocked(string $name, int $uid = 0): bool {
+    $n = roles_su_norm($name);
+    if ($n === '') return false;
+    try { if (!in_array($n, array_map('roles_su_norm', sv_superusers()), true)) return false; } catch (Throwable $e) { return false; }
+    if ($uid > 0) {
+        $st = site_db()->prepare('SELECT username FROM users WHERE id = ?'); $st->execute([$uid]); $cur = $st->fetchColumn(); $st->closeCursor();
+        if ($cur !== false && roles_su_norm((string)$cur) === $n) return false;   // eigener Name (auch andere Schreibweise)
+        return true;
+    }
+    return (int)site_db()->query('SELECT COUNT(*) FROM users')->fetchColumn() > 0;
 }
 
 /**

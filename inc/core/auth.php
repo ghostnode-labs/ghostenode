@@ -278,6 +278,7 @@ function auth_username_reserved(string $user): bool { return in_array(mb_strtolo
 function auth_validate(string $user, string $pass, string $pass2): string {
     if (!preg_match('/^[\p{L}\p{N}_.\-]{3,32}$/u', $user)) return 'Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _ . -).';
     if (auth_username_reserved($user)) return 'Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen.';
+    if (roles_su_name_blocked($user)) return 'Den Benutzernamen gibt es schon.';   // 👑 Name auf der Superuser-Liste (inc/core/roles.php)
     return auth_validate_password($pass, $pass2, $user);
 }
 
@@ -294,6 +295,8 @@ function auth_validate_password(string $pass, string $pass2, string $user = ''):
 
 /** Neues Konto anlegen (Standard: Administrator-Rolle). Liefert die ID. */
 function auth_create(string $user, string $pass, int $role_id = 1, string $display = ''): int {
+    // letzte Sperre für jeden Weg (Einrichtung, Einladung, Registrierung, Discord, Zentrale): nie ein Name von der Superuser-Liste
+    if (roles_su_name_blocked($user)) throw new InvalidArgumentException('Den Benutzernamen gibt es schon.');
     site_db()->prepare('INSERT INTO users (username, display_name, password_hash, role_id) VALUES (?, ?, ?, ?)')
              ->execute([$user, $display, password_hash($pass, PASSWORD_DEFAULT), $role_id]);
     $id = (int)site_db()->lastInsertId();

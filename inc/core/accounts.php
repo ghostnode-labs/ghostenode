@@ -140,6 +140,7 @@ function acc_free_username(string $want): string {
     for ($i = 0; $i < 50; $i++) {
         $name = $i === 0 ? $base : $base . '_' . ($i < 10 ? $i : random_int(100, 9999));
         if (auth_username_reserved($name)) continue;   // 9.6: Systemadressen (admin, contact, no-reply …) nie als Benutzername
+        if (roles_su_name_blocked($name)) continue;     // 👑 nie einen Namen von der Superuser-Liste (inc/core/roles.php)
         $st->execute([$name]);
         if (!$st->fetchColumn()) return $name;
     }
