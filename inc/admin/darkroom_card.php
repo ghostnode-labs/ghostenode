@@ -18,7 +18,9 @@ const DR_ADMIN_ACTIONS = ['sv_dr_sperre' => 'system.manage', 'sv_dr_strip' => 's
 
 /**
  * POST „sv_dr_strip“: 🔞 GhostStrip an/aus bzw. Bild-Vorschau in Discord an/aus (inc/modules/strip.php). Einschalten (Schutz sinkt) NUR die
- * Besitzerin mit Passwort + 2FA (sv_stepup); Ausschalten (Schutz steigt) jede Person mit system.manage. Jeder Versuch im Audit-Log (security).
+ * Besitzerin mit Passwort + 2FA (sv_stepup) und – sobald ein Freigabe-Gerät eingetragen ist – mit ihrer Geräte-Freigabe (FG_STRIP_ACTION, wie
+ * Darkroom „weich“ und der 2FA-Hebel; Geräte-Liste fehlerhaft → gar nicht). Ausschalten (Schutz steigt) sofort, jede Person mit system.manage,
+ * offene Anfragen verfallen. Jeder Versuch im Audit-Log (security).
  */
 function admin_darkroom_strip_post(?array $me, array $in): string {
     require_once __DIR__ . '/../modules/strip.php';
@@ -37,7 +39,22 @@ function admin_darkroom_strip_post(?array $me, array $in): string {
             sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));
         }
     }
+    if (!function_exists('fg_create')) require_once __DIR__ . '/../modules/freigabe.php';
+    if (!$on) fg_dr_cancel($me, FG_STRIP_ACTION, $what, $label . ' ausgeschaltet');   // Schutz steigt → offene Anfragen verfallen
     if (setting($key, '0') === ($on ? '1' : '0')) return $label . ' ist schon ' . ($on ? 'an' : 'aus') . '.';
+    if ($on) {
+        $ap = fg_approvers();
+        if ($ap['state'] === 'fehler') {
+            audit('GhostStrip: Einschalten abgelehnt', $label . ' – Liste der Freigabe-Geräte fehlerhaft', 'security', $me);
+            throw new InvalidArgumentException('Die Liste der Freigabe-Geräte ist fehlerhaft – Schutz senken geht gerade nicht (als root prüfen: ghostnode freigabe geraet).');
+        }
+        if ($ap['state'] === 'an') {
+            $r = fg_create($me, FG_STRIP_ACTION, $what, true);
+            if (!empty($r['existing'])) return $label . ': die Anfrage wartet schon auf deine Freigabe in der Admin-App (bis ' . date('H:i', (int)$r['expires']) . ').';
+            audit('GhostStrip: Einschalten angefragt', $label . ' – wartet auf die Geräte-Freigabe der Besitzerin (Anfrage ' . $r['rid'] . ')', 'security', $me);
+            return '🔐 Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann gilt: ' . $label . ' an.';
+        }
+    }
     set_setting($key, $on ? '1' : '0');
     audit('GhostStrip: ' . $label . ' ' . ($on ? 'an' : 'aus'), $what === 'vorschau' && $on ? 'Bilder gehen an Discord (US-Anbieter, CLOUD Act) – nur auf Servern, die es selbst einschalten' : '', 'security', $me);
     return $label . ' ist jetzt ' . ($on ? 'an' : 'aus') . '.';

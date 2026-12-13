@@ -47,6 +47,12 @@ const FG_AGE_ACTION = 'age_grant';  // 🔞 manuelle 18+-Freigabe der Besitzerin
  * (Schutz steigt) geht sofort ohne Gerät und bricht offene Anfragen ab. Nie ein Auftrag für den Agent.
  */
 const FG_DR_ACTION = 'darkroom_weich';
+/**
+ * 🔞 *** an bzw. Vorschau in Discord erlauben (Review 2026-12-13): der Schutz sinkt (Darkroom-Beiträge mit Freigabe erscheinen auf der NSFW-Seite/
+ * im Bot) – wie FG_DR_ACTION nur die Besitzerin (Zentrale, Passwort + 2FA) UND, sobald ein Freigabe-Gerät eingetragen ist, ihre Geräte-Freigabe.
+ * Argument fest „strip“ oder „vorschau“. Die Webseite schaltet erst nach der Signaturprüfung (fg_strip_apply). Ausschalten geht sofort.
+ */
+const FG_STRIP_ACTION = 'strip_an';
 const FG_MAINT_ACTION = 'site_maintenance';   // 🔌 Wartungsmodus der Webseite an/aus (Claude-Anfrage; setzt die Webseite selbst, nie der Agent)
 const FG_SELF_CLAUDE = 2;           // self_req: Anfrage aus dem Claude-Konnektor „Server-Aktionen“ (nur die Besitzerin entscheidet)
 const FG_STATES = ['offen' => '⏳ offen', 'freigegeben' => '✅ freigegeben', 'abgelehnt' => '❌ abgelehnt', 'abgelaufen' => '⌛ abgelaufen'];
@@ -61,6 +67,7 @@ const FG_LABELS = [
     'backup_plan' => 'Backup-Plan ändern', 'backup_verify' => 'Neuestes Backup prüfen', 'superuser_add' => 'Superuser ernennen', 'superuser_del' => 'Superuser entfernen',
     'age_grant' => '🔞 Verified 18+ manuell vergeben (Besitzerin)',
     'darkroom_weich' => '🔞 Darkroom-Sperre auf „weich“ (ohne Recht – Verified 18+ + Zwei-Faktor bleiben; Besitzerin)',
+    'strip_an' => '🔞 GhostStrip einschalten bzw. Vorschau in Discord erlauben (Besitzerin)',
     'speicher_test' => 'Zusatzspeicher testen', 'speicher_bereich' => 'Zusatzspeicher: Bereich auslagern/zurückholen',
     'site_maintenance' => '🛠 Wartungsmodus der Webseite an/aus', 'mstdn_quelle' => 'Mastodon-Quelle umschalten (offiziell/GhostNode-Fork)',
     'tempo_status' => 'Speedboost-Stand ansehen', 'mstdn_status' => 'Mastodon-Zustand ansehen',
@@ -273,11 +280,12 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     $age = (string)$r['action'] === FG_AGE_ACTION;
     $dr = (string)$r['action'] === FG_DR_ACTION;
     $tf = (string)$r['action'] === 'twofa_senken';   // 🔐 2FA-Hebel senken (inc/core/twofa.php, TWOFA_FG_ACTION)
-    if ($age || $dr || $tf) {   // 🔞/🔐 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
+    $gs = (string)$r['action'] === FG_STRIP_ACTION;   // 🔞 *** an / Vorschau erlauben (inc/admin/darkroom_card.php)
+    if ($age || $dr || $tf || $gs) {   // 🔞/🔐 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
         $own = adm_owner_id();
         if ($own <= 0 || (int)$u['id'] !== $own || (int)($dev['user_id'] ?? 0) !== $own || (int)$r['requester_id'] !== $own) {
-            fg_log(($tf ? '2FA-Hebel' : ($dr ? 'Darkroom-Sperre' : '18+-Freigabe')) . ': Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
-            throw new AdmError(403, $tf ? 'Das Senken des 2FA-Schutzes bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : ($dr ? 'Die Darkroom-Sperre „weich“ bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.'));
+            fg_log(($gs ? 'GhostStrip' : ($tf ? '2FA-Hebel' : ($dr ? 'Darkroom-Sperre' : '18+-Freigabe'))) . ': Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
+            throw new AdmError(403, $gs ? 'GhostStrip schaltet nur die Besitzerin auf ihrem eigenen Gerät frei.' : ($tf ? 'Das Senken des 2FA-Schutzes bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : ($dr ? 'Die Darkroom-Sperre „weich“ bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.')));
         }
     }
     $claude = (int)$r['self_req'] === FG_SELF_CLAUDE;
@@ -319,6 +327,7 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     if ($age) return fg_age_apply($u, $dev, $r, is_array($extra) ? (array)($extra['age'] ?? []) : [], $fp);
     if ($dr) return fg_dr_apply($u, $dev, $r, $fp);
     if ($tf) return fg_2fa_apply($u, $dev, $r, $fp);
+    if ($gs) return fg_strip_apply($u, $dev, $r, $fp);
     if ((string)$r['action'] === FG_MAINT_ACTION) return fg_maint_apply($u, $dev, $r, $fp);
     try {
         sv_job_write((string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], '',
@@ -405,16 +414,42 @@ function fg_2fa_apply(array $u, array $dev, array $r, string $fp): array {
 }
 
 /** offene Anfragen „Darkroom-Sperre weich“ abbrechen (beim Schalten auf „hart“) → Anzahl */
-function fg_dr_cancel(?array $actor): int {
+function fg_dr_cancel(?array $actor, string $action = FG_DR_ACTION, string $arg = '', string $why = 'Sperre auf hart geschaltet'): int {
     fg_schema();
     $db = site_db(); $n = 0; $now = fg_now();
-    $st = $db->prepare("SELECT * FROM admin_approvals WHERE action = ? AND status = 'offen'"); $st->execute([FG_DR_ACTION]);
+    $st = $db->prepare("SELECT * FROM admin_approvals WHERE action = ? AND status = 'offen'"); $st->execute([$action]);
     $up = $db->prepare("UPDATE admin_approvals SET status = 'abgelehnt', decided = ?, decided_by = ?, extra = '' WHERE id = ? AND status = 'offen'");
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $up->execute([$now, 'Sperre auf hart geschaltet', (int)$r['id']]);
-        if ($up->rowCount() === 1) { $n++; fg_log('abgebrochen (Darkroom-Sperre auf hart geschaltet)', $r, $actor); }
+        if ($arg !== '' && (string)$r['arg'] !== $arg) continue;
+        $up->execute([$now, mb_substr($why, 0, 120), (int)$r['id']]);
+        if ($up->rowCount() === 1) { $n++; fg_log('abgebrochen (' . $why . ')', $r, $actor); }
     }
     return $n;
+}
+
+/**
+ * 🔞 freigegebenes „*** an“ bzw. „Vorschau in Discord erlauben“ schalten (Signatur, Fingerabdruck, Besitzerin sind in fg_decide geprüft). Nur das
+ * feste Argument „strip“/„vorschau“ aus einer eigenen Anfrage der Besitzerin (self_req 1). Ergebnis in agent_state (fg_sync lässt die Zeile aus).
+ */
+function fg_strip_apply(array $u, array $dev, array $r, string $fp): array {
+    $db = site_db();
+    try {
+        if (!in_array((string)$r['arg'], ['strip', 'vorschau'], true) || (int)$r['self_req'] !== 1) throw new InvalidArgumentException('Ungültige Angabe.');
+        require_once __DIR__ . '/strip.php';
+        $key = (string)$r['arg'] === 'strip' ? STRIP_ON_SETTING : STRIP_PREVIEW_SETTING;
+        set_setting($key, '1');
+        if (setting($key, '0') !== '1') throw new RuntimeException('Nicht gespeichert.');
+        $label = (string)$r['arg'] === 'strip' ? 'GhostStrip an' : 'GhostStrip-Vorschau in Discord erlaubt (Bilder gehen an Discord – US-Anbieter, CLOUD Act)';
+        audit('GhostStrip: ' . $label, 'Geräte-Freigabe ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…', 'security', $u);
+    } catch (Throwable $e) {
+        $msg = $e instanceof InvalidArgumentException ? $e->getMessage() : 'Interner Fehler.';
+        $db->prepare("UPDATE admin_approvals SET agent_state = 'Fehler', agent_note = ?, extra = '' WHERE id = ?")->execute([mb_substr($msg, 0, 200), (int)$r['id']]);
+        fg_log('GhostStrip konnte nicht geschaltet werden', $r, $u, $msg, 'fehler');
+        throw new AdmError(409, $msg);
+    }
+    $db->prepare("UPDATE admin_approvals SET agent_state = 'angewendet', agent_note = ?, extra = '' WHERE id = ?")->execute([$label, (int)$r['id']]);
+    fg_log('freigegeben (' . $label . ')', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
+    return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – ' . $label . '.'];
 }
 
 /**

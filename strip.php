@@ -6,7 +6,8 @@
  *                          kein Zwischenspeicher (no-store) – Freigabe zurück, Not-Aus oder gelöschter Beitrag wirken sofort bzw. nach dem Export.
  *   GET ?p=<id>            ein Beitrag (Ziel der Links aus Discord) – nur mit vollem Tor
  *   GET                    Übersicht; ohne Tor nur der Knopf „Freigabe zurücknehmen“ (falls an) – sonst nichts 18+
- *   POST act=optin|optout  Freigabe an (nur mit Tor) / aus (immer, für sich selbst) – CSRF + eigene Herkunft (guard_post)
+ *   POST act=optin|strip_optout  Freigabe an (nur mit Tor) / aus (immer, für sich selbst – auch aus einer Anmeldung ohne 2FA: TWOFA_NO2FA_FREE)
+ *                          – CSRF + eigene Herkunft (guard_post)
  */
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/strip.php';
@@ -25,7 +26,7 @@ if ($method === 'POST') {
     $act = (string)($_POST['act'] ?? '');
     $back = ($_POST['back'] ?? '') === 'strip' ? 'strip.php' : 'medien.php';
     try {
-        if ($act !== 'optin' && $act !== 'optout') throw new StripError('Unbekannte Aktion.', 400);
+        if ($act !== 'optin' && $act !== STRIP_OPTOUT_ACT && $act !== 'optout') throw new StripError('Unbekannte Aktion.', 400);
         strip_optin_set($me, $act === 'optin');
         header('Location: ' . $back, true, 303);
     } catch (StripError $e) {

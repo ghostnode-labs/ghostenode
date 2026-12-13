@@ -265,6 +265,77 @@ $uo = user_load($owner); $uo['permissions'][] = 'system.manage';
 $card = sv_darkroom_card($uo, ['reg' => 'aus', 'reg_mail' => false]);
 echo $card === '' ? "   Karte leer\n" : ''; t(str_contains($card, 'GhostStrip') && str_contains($card, 'sv_dr_strip') && str_contains($card, 'CLOUD Act') && str_contains($card, 'Abrufe'), 'Karte: Schalter, Hinweis US-Anbieter, Zähler');
 
+// ---------- Review 2026-12-13: Einschalten mit Geräte-Freigabe der Besitzerin (sobald ein Gerät eingetragen ist) ----------
+require_once $root . '/inc/modules/admindev.php';
+$apState = function (string $state, array $fps) { file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => false,
+    'approvers' => ['state' => $state, 'count' => count($fps), 'fps' => $fps, 'error' => $state === 'fehler' ? 'kaputt' : '']])); };
+$gsRows = fn() => $db->query("SELECT * FROM admin_approvals WHERE action = 'strip_an' ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+$mkKey = function () { $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); $pem = openssl_pkey_get_details($k)['key'];
+    return [$k, base64_encode(base64_decode(preg_replace('/-----[^-]+-----|\s+/', '', $pem)))]; };
+[$kO, $pubO] = $mkKey(); [$kA, $pubA] = $mkKey();
+$fpO = adm_key_fp($pubO); $fpA = adm_key_fp($pubA);
+$devO = ['id' => 911, 'user_id' => $owner, 'pubkey' => $pubO, 'key_fp' => $fpO, 'kind' => 'phone', 'name' => 'T-Besitzerin'];
+$devA = ['id' => 912, 'user_id' => $ADM, 'pubkey' => $pubA, 'key_fp' => $fpA, 'kind' => 'phone', 'name' => 'T-Admin'];
+$sigOf = function ($key, array $r) { openssl_sign(fg_canonical((string)$r['rid'], (string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], (int)$r['expires']), $sg, $key, OPENSSL_ALGO_SHA256); return base64_encode($sg); };
+set_setting(STRIP_ON_SETTING, '0'); set_setting(STRIP_PREVIEW_SETTING, '0');
+$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];
+$apState('fehler', []);
+t(throws(fn() => admin_darkroom_strip_post(user_load($owner), ['was' => 'strip', 'an' => '1']), '/fehlerhaft/') && setting(STRIP_ON_SETTING) === '0', 'Einschalten bei fehlerhafter Geräte-Liste → abgelehnt (fail closed)');
+$apState('an', [$fpO, $fpA]);
+$msg = admin_darkroom_strip_post(user_load($owner), ['was' => 'strip', 'an' => '1']); $rq = $gsRows()[0] ?? null;
+t(str_contains($msg, 'Admin-App') && setting(STRIP_ON_SETTING) === '0' && $rq && $rq['arg'] === 'strip' && (int)$rq['self_req'] === 1 && !glob(SV_DIR . '/requests/*.json'),
+    'mit Freigabe-Gerät: Einschalten nur als Anfrage „strip_an“ (noch aus, kein Auftrag für den Agent)');
+t(throws(fn() => fg_decide(user_load($ADM), $devA, $rq['rid'], true, $sigOf($kA, $rq)), '/nur die Besitzerin/') && setting(STRIP_ON_SETTING) === '0', 'Gerät eines Admins kann GhostStrip nicht freischalten');
+$rqX = $rq; $rqX['arg'] = 'vorschau';
+t(throws(fn() => fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rqX)), '/Signatur/') && setting(STRIP_ON_SETTING) === '0', 'Signatur über anderes Argument passt nicht');
+$res = fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq));
+t(!empty($res['ok']) && setting(STRIP_ON_SETTING) === '1' && !strip_preview_allowed(), 'Besitzerin bestätigt auf ihrem Gerät → GhostStrip an (Vorschau bleibt aus)');
+admin_darkroom_strip_post(user_load($owner), ['was' => 'vorschau', 'an' => '1']); $rqV = $gsRows()[0];
+admin_darkroom_strip_post(user_load($ADM), ['was' => 'vorschau', 'an' => '0']);
+t(!strip_preview_allowed() && $db->query("SELECT status FROM admin_approvals WHERE rid = '" . $rqV['rid'] . "'")->fetchColumn() === 'abgelehnt'
+    && throws(fn() => fg_decide(user_load($owner), $devO, $rqV['rid'], true, $sigOf($kO, $rqV)), '/schon/') && !strip_preview_allowed(), 'Ausschalten bricht offene Anfrage ab – spätere Bestätigung wirkt nicht');
+$fake = fg_create(user_load($owner), FG_STRIP_ACTION, 'alles', true);
+t(throws(fn() => fg_decide(user_load($owner), $devO, $fake['rid'], true, $sigOf($kO, $fake)), '/Ungültige Angabe/') && !strip_preview_allowed(), 'Anfrage mit fremdem Argument schaltet nie');
+t(str_contains((string)file_get_contents($root . '/inc/modules/admindev.php'), 'FG_DR_ACTION, FG_STRIP_ACTION]'), 'Admin-App: „strip_an“-Anfragen sieht nur die Besitzerin');
+@unlink(SV_DIR . '/status.json'); $_SESSION = [];
+set_setting(STRIP_ON_SETTING, '1');
+
+// ---------- Review 2026-12-13: Anmeldung ohne zweiten Faktor (2FA-Hebel, Markierung „no2fa“) zählt nie ----------
+$session($A); $_SESSION['auth']['no2fa'] = true; $_SESSION['auth']['factors'] = ['password'];
+$ua = user_load($A);
+t(in_array(strip_viewer_reason($ua), ['zweifaktor_anmeldung', 'sicherheit'], true) && medien_strip_html($ua) === '', 'no2fa-Anmeldung: kein GhostStrip (Seite, Abschnitt)');
+t(throws(fn() => strip_optin_set(user_load($A), true)), 'no2fa-Anmeldung: keine Freigabe erteilen');
+$session($A); $_SESSION['auth']['no2fa'] = true;   // Markierung bleibt, auch wenn Faktoren (fälschlich) dabei stünden → ohne aktive, bewiesene Sitzung nie
+t(strip_viewer_2fa_reason($ua) === 'zweifaktor_anmeldung', 'no2fa-Markierung ohne bewiesene Sitzung → nein (doppelt geprüft)');
+t(in_array(STRIP_OPTOUT_ACT, TWOFA_NO2FA_FREE, true) && !in_array('optin', TWOFA_NO2FA_FREE, true) && twofa_no2fa_reason(null, STRIP_OPTOUT_ACT) === ''
+    && str_contains(strip_optin_form_html($A), 'value="' . STRIP_OPTOUT_ACT . '"'), 'Zurücknehmen geht auch aus einer no2fa-Anmeldung (Schutz steigt); Erteilen nicht');
+$session($A);
+
+// ---------- Review 2026-12-13: Freigabe an Konto-ID UND Namen gebunden; gelöschte Konten verlieren sie ----------
+t(strip_optin_on($A) && (string)$db->query("SELECT uname FROM strip_optin WHERE user_id = $A")->fetchColumn() === 'gsa' . $tag, 'Freigabe speichert den Benutzernamen');
+$db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute(['gsa' . $tag . 'neu', $A]);
+t(!strip_optin_on($A) && !in_array($A, strip_optin_ids(), true) && strip_api('web', 'strip', $WK)['posts'] === [] && !in_array((string)$A, strip_export_subs()['subs'], true),
+    'anderer Name unter derselben ID (z. B. wiederverwendete ID) → Freigabe gilt nicht');
+$db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute(['gsa' . $tag, $A]);
+t(strip_optin_on($A) && count(strip_api('web', 'strip', $WK)['posts']) === 1, 'Name wieder passend → Freigabe gilt');
+$db->prepare('INSERT INTO strip_optin (user_id, created, uname) VALUES (?, ?, ?)')->execute([987654321, time(), 'weg']);
+strip_export_subs();
+t((int)$db->query('SELECT COUNT(*) FROM strip_optin WHERE user_id = 987654321')->fetchColumn() === 0, 'Export entfernt Freigaben gelöschter Konten');
+$db->prepare("UPDATE strip_optin SET uname = '' WHERE user_id = ?")->execute([$A]);
+t(!strip_optin_on($A), 'alte Zeile ohne Namen → gilt nicht (neu erteilen)');
+t(strip_optin_set(user_load($A), true) === true && strip_optin_on($A), 'neu erteilen ersetzt die alte Zeile');
+
+// ---------- Review 2026-12-13: Bildtexte – Darkroom-Adressen in jeder Schreibweise, Erwähnungen anderer Konten ----------
+$H = 'darkroom.site.test';
+$cases = ['siehe https://darkroom.site.test/p/1' => false, 'DARKROOM.SITE.TEST/x' => false, 'darkroom%2esite%2etest/a' => false, 'darkroom[.]site[.]test' => false,
+    'darkroom(.)site(.)test' => false, 'darkroom。site。test' => false, 'darkroom．site．test/p' => false, 'www.darkroom.site.test' => false, 'darkroom.site.test' => false,
+    "darkroom.\u{200b}site.test" => false, 'darkroom [dot] site [dot] test' => false];
+$okH = true; foreach ($cases as $in => $_) { $o = strip_clean_text($in, 500, $H); if (preg_match('~darkroom.{0,8}site~iu', $o)) { $okH = false; echo "   bleibt: $in → $o\n"; } }
+t($okH, 'Darkroom-Adresse in jeder Schreibweise entfernt (Schema, Großschreibung, %2e, [.], (.), 。, ．, Nullbreite, [dot])');
+t(strip_clean_text('mysite.test und site.test bleiben', 200, $H) === 'mysite.test und site.test bleiben', 'andere Adressen bleiben');
+$o = strip_clean_text('mit @bea und @carl@darkroom.site.test, ich @anna, Mail a@b.de', 300, $H, 'anna');
+t(!str_contains($o, 'bea') && !str_contains($o, 'carl') && str_contains($o, '@anna') && str_contains($o, 'a@b.de'), 'Erwähnungen anderer Konten unkenntlich (die haben nicht freigegeben), eigener Name + E-Mail-Text bleiben');
+
 rmrf($tmp);
 echo "\nstrip_test ($engine): $n Tests, $fails Fehler\n";
 exit($fails ? 1 : 0);

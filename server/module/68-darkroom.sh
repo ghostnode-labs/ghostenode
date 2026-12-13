@@ -372,26 +372,37 @@ DR_STRIP_ENV=${DR_STRIP_ENV:-$CONF_DIR/strip.env}
 DR_STRIP_BOT_ENV=${DR_STRIP_BOT_ENV:-$CONF_DIR/strip-bot.env}
 DR_STRIP_BOT_USER=${DR_STRIP_BOT_USER:-gn-bot}
 DR_STRIP_EVERY=${DR_STRIP_EVERY:-110}
-# Laravel (Pixelfed v0.15.2, Tabellen statuses/media/profiles/users/user_oidc_mappings): fehlt eine Pflicht-Spalte → ok=false (nichts exportiert)
-DR_STRIP_PHP='$DB = Illuminate\Support\Facades\DB::class; $has = fn($t, $c) => Illuminate\Support\Facades\Schema::hasColumn($t, $c);
-$need = ["statuses" => ["id", "profile_id", "caption", "visibility", "scope", "type", "created_at"], "media" => ["id", "status_id", "media_path", "mime"],
-    "profiles" => ["id", "user_id", "username", "status"], "users" => ["id", "status"], "user_oidc_mappings" => ["oidc_id", "user_id"]];
-foreach ($need as $t => $cols) foreach ($cols as $c) if (!$has($t, $c)) { echo PHP_EOL, "GNSTRIP=", json_encode(["ok" => false, "fehlt" => $t . "." . $c]), PHP_EOL; exit; }
-$subs = array_values(array_filter(explode(",", (string)getenv("GN_SUBS")), fn($s) => (bool)preg_match("/^[1-9][0-9]{0,11}$/", $s)));
+# Laravel (Pixelfed v0.15.2 – Schema geprüft am Quelltext des Tags v0.15.2, Review 2026-12-13: database/migrations/*, app/Models/{Status,Profile,
+# Media,User}.php mit SoftDeletes, app/Http/Controllers/RemoteOidcController.php, app/Services/MediaPathService.php):
+#   statuses: visibility UND scope = public (unlisted/private/direct/draft/archived fallen weg), type photo|photo:album, local = 1, keine
+#             Antwort/Geteiltes (in_reply_to_id/reblog_of_id NULL), nicht gelöscht (deleted_at NULL – SoftDeletes)
+#   profiles: lokal (domain NULL), status NULL (sonst disabled/delete/deleted/suspended…), nicht privat (is_private), von der Moderation nicht
+#             versteckt (unlisted) und nicht in moderated_profiles gesperrt/versteckt (is_banned/is_unlisted), nicht gelöscht (deleted_at)
+#   users:    status NULL (delete/deleted/disabled …), deleted_at NULL; Zuordnung NUR über user_oidc_mappings.oidc_id = sub der Webseite – Konten
+#             aus eigener Registrierung des Darkrooms (ohne OIDC) haben keine Zuordnung und fallen weg
+#   media:    gehört zum Beitrag UND zum Profil, nicht entfernt (remote_media = 0), nicht gelöscht, verarbeitet (processed_at gesetzt: nach
+#             ImageResize/ImageOptimize neu kodiert – Original mit EXIF/GPS nie), media_path relativ zu storage/app („public/m/…“)
+# Fehlt eine Pflicht-Spalte/-Tabelle → ok=false (nichts exportiert, fail closed). Liste der Konten über stdin (nicht in argv: wer freigegeben hat, ist privat).
+DR_STRIP_PHP='$DB = Illuminate\Support\Facades\DB::class; $S = Illuminate\Support\Facades\Schema::class;
+$need = ["statuses" => ["id", "profile_id", "caption", "visibility", "scope", "type", "local", "reblog_of_id", "in_reply_to_id", "deleted_at", "created_at"],
+    "media" => ["id", "status_id", "profile_id", "media_path", "mime", "caption", "order", "remote_media", "processed_at", "deleted_at"],
+    "profiles" => ["id", "user_id", "username", "name", "status", "domain", "is_private", "unlisted", "deleted_at"], "users" => ["id", "status", "deleted_at"],
+    "user_oidc_mappings" => ["oidc_id", "user_id"], "moderated_profiles" => ["profile_id", "is_banned", "is_unlisted"]];
+foreach ($need as $t => $cols) foreach ($cols as $c) if (!$S::hasColumn($t, $c)) { echo PHP_EOL, "GNSTRIP=", json_encode(["ok" => false, "fehlt" => $t . "." . $c]), PHP_EOL; exit; }
+$subs = array_values(array_unique(array_filter(explode(",", trim((string)stream_get_contents(STDIN, 65536))), fn($s) => (bool)preg_match("/^[1-9][0-9]{0,11}$/", $s))));
 $mimes = ["image/jpeg", "image/png", "image/gif", "image/webp"]; $posts = [];
-foreach ($subs as $sub) {
+foreach (array_slice($subs, 0, 5000) as $sub) {
     $m = $DB::table("user_oidc_mappings")->where("oidc_id", $sub)->first(); if (!$m) continue;
-    $q = $DB::table("users")->where("id", $m->user_id); if ($has("users", "deleted_at")) $q->whereNull("deleted_at");
-    $u = $q->first(); if (!$u || $u->status !== null) continue;
-    $q = $DB::table("profiles")->where("user_id", $u->id); foreach (["domain", "deleted_at"] as $c) if ($has("profiles", $c)) $q->whereNull($c);
-    $p = $q->first(); if (!$p || $p->status !== null || ($has("profiles", "is_private") && !empty($p->is_private))) continue;
-    $q = $DB::table("statuses")->where("profile_id", $p->id)->where("visibility", "public")->where("scope", "public")->whereIn("type", ["photo", "photo:album"]);
-    foreach (["deleted_at", "reblog_of_id", "in_reply_to_id"] as $c) if ($has("statuses", $c)) $q->whereNull($c);
+    $u = $DB::table("users")->where("id", $m->user_id)->whereNull("deleted_at")->whereNull("status")->first(); if (!$u) continue;
+    $p = $DB::table("profiles")->where("user_id", $u->id)->whereNull("domain")->whereNull("deleted_at")->whereNull("status")->where("is_private", false)->where("unlisted", false)->first();
+    if (!$p) continue;
+    if ($DB::table("moderated_profiles")->where("profile_id", $p->id)->where(fn($x) => $x->where("is_banned", true)->orWhere("is_unlisted", true))->first()) continue;
+    $q = $DB::table("statuses")->where("profile_id", $p->id)->where("visibility", "public")->where("scope", "public")->whereIn("type", ["photo", "photo:album"])
+        ->where("local", true)->whereNull("deleted_at")->whereNull("reblog_of_id")->whereNull("in_reply_to_id");
     foreach ($q->orderByDesc("id")->limit(30)->get() as $s) {
-        $mq = $DB::table("media")->where("status_id", $s->id); if ($has("media", "deleted_at")) $mq->whereNull("deleted_at");
-        if ($has("media", "remote_media")) $mq->where(fn($x) => $x->whereNull("remote_media")->orWhere("remote_media", false));
+        $mq = $DB::table("media")->where("status_id", $s->id)->where("profile_id", $p->id)->where("remote_media", false)->whereNull("deleted_at")->whereNotNull("processed_at");
         $ms = [];
-        foreach ($mq->orderBy($has("media", "order") ? "order" : "id")->limit(10)->get() as $d) {
+        foreach ($mq->orderBy("order")->orderBy("id")->limit(10)->get() as $d) {
             if (!in_array((string)$d->mime, $mimes, true)) continue;
             $ms[] = ["mid" => (int)$d->id, "path" => (string)$d->media_path, "mime" => (string)$d->mime, "w" => (int)($d->width ?? 0), "h" => (int)($d->height ?? 0), "alt" => (string)($d->caption ?? "")];
         }
@@ -427,11 +438,12 @@ def sweep(keep):
 if act == "leeren":
     write_index([], sys.argv[4] if len(sys.argv) > 4 else "aus"); print(json.dumps({"posts": 0, "media": 0, "neu": 0, "weg": sweep(set())})); sys.exit(0)
 src, uid, saltf = sys.argv[4], int(sys.argv[5]), sys.argv[6]
-if not os.path.exists(saltf):
-    fd = os.open(saltf, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600); os.write(fd, os.urandom(32).hex().encode()); os.close(fd)
-st = os.lstat(saltf)
-if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077: sys.exit("Salz-Datei unsicher")
-salt = open(saltf, "rb").read().strip()
+if not os.path.lexists(saltf):
+    fd = os.open(saltf, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600); os.write(fd, os.urandom(32).hex().encode()); os.close(fd)
+fd = os.open(saltf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+st = os.fstat(fd)
+if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077 or st.st_size > 4096: sys.exit("Salz-Datei unsicher")
+salt = os.read(fd, 4096).strip(); os.close(fd)
 if len(salt) < 32: sys.exit("Salz-Datei ungültig")
 def tag(s, n): return hmac.new(salt, s.encode(), hashlib.sha256).hexdigest()[:n]
 def magic_ok(mime, b):
@@ -535,7 +547,7 @@ dr_strip_export() {   # dr_strip_export [auto] – Export jetzt (eigene Sperre; 
         subs=$(dr_strip_subs) || { [ "${1:-}" = auto ] || warn "GhostStrip: Liste der Webseite nicht lesbar – Index geleert."; dr_strip_leeren liste; return 0; }
         [ "$subs" = AUS ] && { dr_strip_leeren aus; return 0; }
         [ -n "$subs" ] || { dr_strip_leeren leer; return 0; }
-        res=$(pxf_php_boot "$DR_STRIP_PHP" GN_SUBS="$subs" 2>>"$PXF_LOG" 7>&-) || res=""
+        res=$(pxf_php_boot_in "$DR_STRIP_PHP" <<<"$subs" 2>>"$PXF_LOG" 7>&-) || res=""   # Liste über stdin (nicht in argv)
         res=$(sed -n 's/^GNSTRIP=//p' <<<"$res" | tail -n 1)
         case "$res" in '{"ok":true,'*) ;; *) warn "GhostStrip: Darkroom-Abfrage fehlgeschlagen (Protokoll: $PXF_LOG) – Index geleert."; dr_strip_leeren fehler; return 0 ;; esac
         [ -f "$PXF_HOME/panik-down" ] && { dr_strip_leeren panik; return 0; }   # Not-Aus während der Abfrage

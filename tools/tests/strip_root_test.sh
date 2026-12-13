@@ -33,7 +33,8 @@ id() { case "${1:-}" in -u) if [ "${2:-}" = darkroom ]; then command id -u; elif
 LISTE='{"v":1,"ok":true,"on":true,"subs":["5","7"]}'
 pxf_web() { echo "$*" >> "$ARGV"; [ "${LISTE_FAIL:-0}" = 1 ] && return 1; case "$*" in *strip-liste*) echo "$LISTE" ;; esac; }
 GNSTRIP=""
-pxf_php_boot() { local code=$1; shift; echo "php_boot $*" >> "$ARGV"; printf '%s\n' "$@" > "$T/boot-env"; echo "noise"; echo "GNSTRIP=$GNSTRIP"; }
+pxf_php_boot_in() { local code=$1; shift; echo "php_boot $*" >> "$ARGV"; printf '%s\n' "$@" > "$T/boot-env"; cat > "$T/boot-in"; echo "noise"; echo "GNSTRIP=$GNSTRIP"; }
+pxf_php_boot() { pxf_php_boot_in "$@" </dev/null; }
 
 # Umgebung einer Darkroom-Instanz (dr_ctx + feste Werte statt pxf_load)
 strip_ctx() { dr_ctx; PXF_HOME=$DR_HOMEDIR; PXF_DIR=$DR_DIR; PXF_USER=darkroom; PXF_LOG=$DR_LOG; PXF_TOOL=tools/darkroom-oidc.php; pxf_load() { :; }; }
@@ -88,7 +89,8 @@ t $(( $? == 0 )) "3 Bilder kopiert, undurchsichtige Namen, Index 0640, Ordner 07
 for f in "$DR_STRIP_DIR"/m/*; do [ "$(stat -c %a "$f")" = 640 ] || t 0 "Bild nicht 0640: $f"; done; t 1 "Bilder 0640 (root + Webseite)"
 cmp -s "$M/gut.jpg" "$DR_STRIP_DIR/m/$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["posts"][0]["media"][0]["f"])' "$IX")"; t $(( $? == 0 )) "Inhalt unverändert kopiert"
 [ "$(stat -c %a "$DR_HOMEDIR/strip-salt")" = 600 ]; t $(( $? == 0 )) "Salz für die Namen: 0600 root"
-grep -q '^GN_SUBS=5,7$' "$T/boot-env" && grep -q 'strip-liste' "$ARGV" && ! grep -qF -e "$W" -e "$B" "$ARGV" "$OUT"; t $(( $? == 0 )) "Darkroom-Abfrage nur für die Konten der Liste; Schlüssel nie in argv"
+[ "$(cat "$T/boot-in")" = 5,7 ] && [ -z "$(tr -d "\n" < "$T/boot-env")" ] && ! grep -q 'GN_SUBS\|5,7' "$ARGV" && grep -q 'strip-liste' "$ARGV" && ! grep -qF -e "$W" -e "$B" "$ARGV" "$OUT"
+t $(( $? == 0 )) "Darkroom-Abfrage nur für die Konten der Liste – über stdin (wer freigegeben hat, nie in argv); Schlüssel nie in argv"
 ID1=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["posts"][0]["id"])' "$IX")
 ( strip_ctx; dr_strip_export ); ID2=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["posts"][0]["id"])' "$IX")
 [ "$ID1" = "$ID2" ] && [[ "$ID1" =~ ^[0-9a-f]{24}$ ]]; t $(( $? == 0 )) "Beitrags-ID stabil und undurchsichtig"
@@ -137,6 +139,80 @@ UD=$T/units; mkdir -p "$UD"; HAS_SYSTEMD=1
 grep -qx 'EnvironmentFile=-/etc/ghostnode/strip-bot.env' "$UD/ghostnode-bot.service" && grep -qx 'EnvironmentFile=-/etc/ghostnode/socialapi-bot.env' "$UD/ghostnode-bot.service"; t $(( $? == 0 )) "Bot-Einheit liest strip-bot.env (optional)"
 grep -q '"$CONF_DIR/socialapi-bot.env" "$CONF_DIR/strip-bot.env"' "$HERE/../../server/module/10-bot.sh"; t $(( $? == 0 )) "gn-bot übergibt strip-bot.env"
 ! grep -rqiE 'ghoststrip|darkroom|stripapi|strip\.php|strip_' "$HERE/../../server/socialapi/app.js" "$HERE/../../server/socialapi/lib"; t $(( $? == 0 )) "GhostStrip ist kein Teil der GhostSocial-API (server/socialapi)"
+
+# ---- Darkroom-Abfrage (PHP, Laravel-Attrappe über Arrays): Schema-Annahmen Pixelfed v0.15.2 (Review 2026-12-13) – nur öffentliche, lokale,
+# nicht gelöschte Foto-Beiträge mit verarbeiteten Bildern von OIDC-Konten ohne Sperre/Löschung/Privat/Moderation
+cat > "$T/stripstub.php" <<'PHP'
+<?php
+namespace Illuminate\Support\Facades {
+    class GnOr { public array $alts = [];
+        public function where($c, $v) { $this->alts[] = fn($r) => ($r[$c] ?? null) !== null && $r[$c] == $v; return $this; }
+        public function orWhere($c, $v) { return $this->where($c, $v); }
+        public function ok($r) { foreach ($this->alts as $a) if ($a($r)) return true; return false; } }
+    class GnQ { public array $f = []; public array $ord = []; public ?int $lim = null;
+        public function __construct(public string $t) {}
+        public function where($c, $v = null) { if ($c instanceof \Closure) { $o = new GnOr; $c($o); $this->f[] = fn($r) => $o->ok($r); return $this; }
+            $this->f[] = fn($r) => ($r[$c] ?? null) !== null && $r[$c] == $v; return $this; }
+        public function whereNull($c) { $this->f[] = fn($r) => ($r[$c] ?? null) === null; return $this; }
+        public function whereNotNull($c) { $this->f[] = fn($r) => ($r[$c] ?? null) !== null; return $this; }
+        public function whereIn($c, array $v) { $this->f[] = fn($r) => in_array($r[$c] ?? null, $v, true); return $this; }
+        public function orderBy($c) { $this->ord[] = [$c, 1]; return $this; }
+        public function orderByDesc($c) { $this->ord[] = [$c, -1]; return $this; }
+        public function limit($n) { $this->lim = $n; return $this; }
+        public function get() { $rows = array_values(array_filter(DB::$data[$this->t] ?? [], function ($r) { foreach ($this->f as $f) if (!$f($r)) return false; return true; }));
+            usort($rows, function ($a, $b) { foreach ($this->ord as [$c, $d]) { $x = ($a[$c] <=> $b[$c]) * $d; if ($x) return $x; } return 0; });
+            return array_map(fn($r) => (object)$r, $this->lim === null ? $rows : array_slice($rows, 0, $this->lim)); }
+        public function first() { return $this->get()[0] ?? null; } }
+    class DB { public static array $data = []; public static function table($t) { return new GnQ($t); } }
+    class Schema { public static string $missing = '';
+        public static function hasColumn($t, $c) { return "$t.$c" !== self::$missing && isset(DB::$data[$t][0]) && array_key_exists($c, DB::$data[$t][0]); } }
+}
+namespace {
+    use Illuminate\Support\Facades\{DB, Schema};
+    Schema::$missing = (string)getenv('GN_MISSING');
+    $U = fn($id, $st = null, $del = null) => ['id' => $id, 'status' => $st, 'deleted_at' => $del];
+    $P = fn($id, $uid, $name, $o = []) => $o + ['id' => $id, 'user_id' => $uid, 'username' => $name, 'name' => ucfirst($name), 'status' => null, 'domain' => null,
+        'is_private' => false, 'unlisted' => false, 'deleted_at' => null];
+    $S = fn($id, $pid, $o = []) => $o + ['id' => $id, 'profile_id' => $pid, 'caption' => 'B' . $id, 'visibility' => 'public', 'scope' => 'public', 'type' => 'photo', 'local' => true,
+        'reblog_of_id' => null, 'in_reply_to_id' => null, 'deleted_at' => null, 'created_at' => '2026-12-01 10:00:' . sprintf('%02d', $id % 60)];
+    $M = fn($id, $sid, $pid, $o = []) => $o + ['id' => $id, 'status_id' => $sid, 'profile_id' => $pid, 'media_path' => "public/m/_v2/x/$id.jpg", 'mime' => 'image/jpeg',
+        'caption' => 'alt' . $id, 'order' => 1, 'remote_media' => false, 'processed_at' => '2026-12-01 10:01:00', 'deleted_at' => null];
+    DB::$data = [
+        'user_oidc_mappings' => [['oidc_id' => '5', 'user_id' => 12], ['oidc_id' => '6', 'user_id' => 13], ['oidc_id' => '7', 'user_id' => 14], ['oidc_id' => '8', 'user_id' => 15],
+            ['oidc_id' => '9', 'user_id' => 16], ['oidc_id' => '10', 'user_id' => 17], ['oidc_id' => '11', 'user_id' => 18], ['oidc_id' => '12', 'user_id' => 19],
+            ['oidc_id' => '13', 'user_id' => 20]],
+        'users' => [$U(12), $U(13, 'deleted'), $U(14, null, '2026-12-01'), $U(15), $U(16), $U(17), $U(18), $U(19), $U(20, 'disabled'), $U(21)],
+        'profiles' => [$P(100, 12, 'anna'), $P(101, 13, 'weg'), $P(102, 14, 'soft'), $P(103, 15, 'privat', ['is_private' => true]), $P(104, 16, 'versteckt', ['unlisted' => true]),
+            $P(105, 17, 'mod'), $P(106, 18, 'fremd', ['domain' => 'example.org']), $P(107, 19, 'profilweg', ['deleted_at' => '2026-12-01']), $P(108, 20, 'aus'), $P(109, 21, 'ohneoidc')],
+        'moderated_profiles' => [['profile_id' => 105, 'is_banned' => true, 'is_unlisted' => false], ['profile_id' => 100, 'is_banned' => false, 'is_unlisted' => false]],
+        'statuses' => [$S(1, 100), $S(2, 100, ['scope' => 'unlisted']), $S(3, 100, ['visibility' => 'private', 'scope' => 'private']), $S(4, 100, ['deleted_at' => '2026-12-02']),
+            $S(5, 100, ['in_reply_to_id' => 1]), $S(6, 100, ['reblog_of_id' => 1, 'type' => 'share']), $S(7, 100, ['type' => 'text']), $S(8, 100, ['local' => false]),
+            $S(9, 100, ['scope' => 'archived', 'visibility' => 'draft']), $S(10, 100, ['visibility' => 'unlisted']), $S(11, 100, ['type' => 'photo:album']),
+            $S(20, 101), $S(21, 102), $S(22, 103), $S(23, 104), $S(24, 105), $S(25, 106), $S(26, 107), $S(27, 108), $S(28, 109)],
+        'media' => [$M(1, 1, 100), $M(2, 1, 100, ['processed_at' => null]), $M(3, 1, 100, ['remote_media' => true]), $M(4, 1, 999), $M(5, 1, 100, ['mime' => 'video/mp4']),
+            $M(6, 1, 100, ['deleted_at' => '2026-12-02']), $M(7, 1, 100, ['order' => 0, 'mime' => 'image/png', 'media_path' => 'public/m/_v2/x/7.png']),
+            $M(11, 11, 100, ['mime' => 'image/webp']), $M(12, 11, 100, ['order' => 2])],
+    ];
+    foreach ([2, 3, 4, 5, 6, 7, 8, 9, 10] as $sid) DB::$data['media'][] = $M(500 + $sid, $sid, 100);
+    foreach ([20, 21, 22, 23, 24, 25, 26, 27, 28] as $sid) DB::$data['media'][] = $M(500 + $sid, $sid, $sid + 81);
+    eval(file_get_contents($argv[1]));
+}
+PHP
+php -r 'preg_match("/\nDR_STRIP_PHP=\x27(.*?)\x27\n/s", file_get_contents($argv[1]), $m); file_put_contents($argv[2], $m[1]);' "$HERE/../../server/module/68-darkroom.sh" "$T/stripcode.php"
+o=$(printf '5,6,7,8,9,10,11,12,13,14,x,5' | php "$T/stripstub.php" "$T/stripcode.php" 2>&1); r=$(sed -n 's/^GNSTRIP=//p' <<<"$o")
+python3 -I -c '
+import json,sys
+d=json.loads(sys.argv[1]); assert d["ok"] is True, d
+p=d["posts"]; assert [x["sid"] for x in p]==[11,1], [(x["sid"],x["user"]) for x in p]
+assert {x["sub"] for x in p}=={"5"} and {x["user"] for x in p}=={"anna"}
+assert [m["mid"] for m in p[1]["media"]]==[7,1], p[1]["media"]
+assert [m["mid"] for m in p[0]["media"]]==[11,12] and p[0]["media"][0]["mime"]=="image/webp"
+assert p[1]["media"][1]["path"]=="public/m/_v2/x/1.jpg" and p[1]["media"][1]["alt"]=="alt1" and p[1]["caption"]=="B1" and p[1]["name"]=="Anna"
+' "$r" 2>&1; t $(( $? == 0 )) "Abfrage: nur öffentlich (visibility+scope), Foto/Album, lokal, nicht gelöscht/Antwort/geteilt; Bilder verarbeitet, eigenes Profil, nicht entfernt/gelöscht; Konto ohne Sperre/Löschung/Privat/Moderation, nur über OIDC ($r)"
+for col in statuses.deleted_at statuses.local profiles.unlisted profiles.deleted_at users.deleted_at media.processed_at media.deleted_at moderated_profiles.is_banned; do
+    o=$(printf '5' | GN_MISSING=$col php "$T/stripstub.php" "$T/stripcode.php" 2>&1); grep -qx "GNSTRIP={\"ok\":false,\"fehlt\":\"$col\"}" <<<"$o" || t 0 "fehlende Spalte $col → ok=false"
+done; t 1 "fail closed: fehlt eine Pflicht-Spalte (Löschmarke, lokal, Moderation, verarbeitet …) → ok=false, nichts exportiert"
+o=$(printf '' | php "$T/stripstub.php" "$T/stripcode.php" 2>&1); grep -qx 'GNSTRIP={"ok":true,"posts":\[\]}' <<<"$o"; t $(( $? == 0 )) "leere Liste → keine Beiträge"
 
 echo "strip_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

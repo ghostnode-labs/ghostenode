@@ -39,6 +39,8 @@ const STRIP_BOT_MEDIA_MAX = 8388608;                       // 8 MB je Bild an de
 const STRIP_SIG_CONTEXT = 'gn-strip-v1|';
 const STRIP_WINDOW = 120;
 const STRIP_MAX_BODY = 4096;
+/** Formular-Aktion „Freigabe zurücknehmen“ – eigener Name, steht in TWOFA_NO2FA_FREE (Schutz steigt: geht auch aus einer Anmeldung ohne 2FA) */
+const STRIP_OPTOUT_ACT = 'strip_optout';
 const STRIP_OPTIN_TEXT = 'Meine Beiträge dürfen im 🔞-Bereich der GhostNode-Webseite und im 🔞-Discord gezeigt werden.';
 
 final class StripError extends RuntimeException {}
@@ -73,10 +75,13 @@ function strip_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('strip_schema', '0') !== '1' || !in_array('strip_optin', db_tables($db), true)) {
-        $db->exec('CREATE TABLE IF NOT EXISTS strip_optin (user_id INTEGER PRIMARY KEY, created INTEGER NOT NULL DEFAULT 0)');
+    if (setting('strip_schema', '0') !== '2' || !in_array('strip_optin', db_tables($db), true)) {
+        // uname: Benutzername beim Erteilen – die Freigabe gilt nur, solange Konto-ID UND Name passen (Review 2026-12-13: nie auf ein neues Konto
+        // mit wiederverwendeter ID übertragen, z. B. MySQL/MariaDB setzt AUTO_INCREMENT nach Neustart zurück; umbenannt → Freigabe neu erteilen)
+        $db->exec("CREATE TABLE IF NOT EXISTS strip_optin (user_id INTEGER PRIMARY KEY, created INTEGER NOT NULL DEFAULT 0, uname TEXT NOT NULL DEFAULT '')");
+        if (!in_array('uname', db_columns($db, 'strip_optin'), true)) $db->exec("ALTER TABLE strip_optin ADD COLUMN uname TEXT NOT NULL DEFAULT ''");
         $db->exec("CREATE TABLE IF NOT EXISTS strip_stats (day TEXT NOT NULL, consumer TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, consumer))");
-        set_setting('strip_schema', '1');
+        set_setting('strip_schema', '2');
     }
     $done = true;
 }
@@ -154,20 +159,35 @@ function strip_stats(int $days = 7): array {
 
 // ---------------------------------------------------------------- Freigabe (Opt-in je Konto, Standard aus)
 
+/** passt eine Freigabe-Zeile zu diesem Konto? (gleiche ID UND gleicher Benutzername wie beim Erteilen – sonst gilt sie nicht) */
+function strip_optin_match(?array $u, string $uname): bool {
+    return $u && !empty($u['id']) && $uname !== '' && mb_strtolower((string)($u['username'] ?? '')) === mb_strtolower($uname);
+}
 function strip_optin_on(int $uid): bool {
     if ($uid <= 0) return false;
     try {
         strip_schema();
-        $st = site_db()->prepare('SELECT 1 FROM strip_optin WHERE user_id = ?'); $st->execute([$uid]);
+        $st = site_db()->prepare('SELECT uname FROM strip_optin WHERE user_id = ?'); $st->execute([$uid]);
         $v = $st->fetchColumn(); $st->closeCursor();
-        return $v !== false;
+        return $v !== false && strip_optin_match(user_load($uid), (string)$v);
     } catch (Throwable $e) { return false; }
 }
-/** alle Konten mit Freigabe (IDs) */
-function strip_optin_ids(): array {
+/**
+ * alle Konten mit GÜLTIGER Freigabe → [ID => Konto] (ID + Name passen). Zeilen gelöschter Konten werden dabei entfernt ($prune, nur der Export –
+ * so kann eine alte Freigabe nie an ein späteres Konto mit derselben ID fallen).
+ */
+function strip_optin_users(bool $prune = false): array {
     strip_schema();
-    return array_map('intval', site_db()->query('SELECT user_id FROM strip_optin ORDER BY user_id')->fetchAll(PDO::FETCH_COLUMN));
+    $db = site_db(); $out = [];
+    foreach ($db->query('SELECT user_id, uname FROM strip_optin ORDER BY user_id')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $id = (int)$r['user_id']; $u = $id > 0 ? user_load($id) : null;
+        if (strip_optin_match($u, (string)$r['uname'])) { $out[$id] = $u; continue; }
+        if ($prune && !$u) { $db->prepare('DELETE FROM strip_optin WHERE user_id = ?')->execute([$id]); audit('GhostStrip: Freigabe eines gelöschten Kontos entfernt', 'Konto-ID ' . $id, 'security'); }
+    }
+    return $out;
 }
+/** alle Konten mit gültiger Freigabe (IDs) */
+function strip_optin_ids(): array { return array_keys(strip_optin_users()); }
 /**
  * Freigabe setzen. Einschalten nur, wer gerade durch das Darkroom-Tor dürfte (dr_issue_reason – inkl. Zwei-Faktor dieser Anmeldung) und
  * GhostStrip an ist; Zurücknehmen geht IMMER (jede angemeldete Person für sich selbst). Audit (security). → true = geändert
@@ -183,10 +203,13 @@ function strip_optin_set(array $u, bool $on): bool {
         audit('GhostStrip: Freigabe zurückgenommen', 'Beiträge erscheinen ab dem nächsten Abruf nicht mehr (Webseite + Discord)', 'security', $u);
         return true;
     }
-    $why = strip_off_reason() ?: dr_issue_reason($u);
+    $why = strip_off_reason() ?: dr_issue_reason($u) ?: strip_viewer_2fa_reason($u);
     if ($why !== '') throw new StripError(strip_reason_text($why), 403);
     if (strip_optin_on($uid)) return false;
-    $db->prepare('INSERT INTO strip_optin (user_id, created) VALUES (?, ?)')->execute([$uid, time()]);
+    $full = user_load($uid);
+    if (!$full || (string)($full['username'] ?? '') === '') throw new StripError(strip_reason_text('konto'), 403);
+    $db->prepare('DELETE FROM strip_optin WHERE user_id = ?')->execute([$uid]);   // alte, nicht mehr passende Zeile (z. B. umbenannt)
+    $db->prepare('INSERT INTO strip_optin (user_id, created, uname) VALUES (?, ?, ?)')->execute([$uid, time(), (string)$full['username']]);
     audit('GhostStrip: Freigabe erteilt', STRIP_OPTIN_TEXT, 'security', $u);
     return true;
 }
@@ -199,19 +222,26 @@ function strip_export_subs(): array {
     $why = strip_off_reason();
     if ($why !== '') return ['on' => false, 'why' => $why, 'subs' => []];
     $subs = [];
-    foreach (strip_optin_ids() as $id) {
-        $u = user_load($id);
-        if ($u && dr_deny_reason($u, true) === '') $subs[] = (string)$id;
-    }
+    foreach (strip_optin_users(true) as $id => $u) if (dr_deny_reason($u, true) === '') $subs[] = (string)$id;
     return ['on' => true, 'why' => '', 'subs' => $subs];
 }
 
 // ---------------------------------------------------------------- Index (vom Root-Export)
 
-/** Text bereinigen: Steuerzeichen weg, Länge begrenzen, Darkroom-Adressen entfernen (nie ein Weg am Tor vorbei) */
-function strip_clean_text(string $s, int $max, string $host): string {
-    $s = (string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u', '', $s);
-    if ($host !== '') $s = (string)preg_replace('~(?:https?://)?(?:[a-z0-9-]+\.)*' . preg_quote($host, '~') . '\S*~iu', '[Link entfernt]', $s);
+/**
+ * Text bereinigen: Steuerzeichen und unsichtbare Zeichen weg, Länge begrenzen, Darkroom-Adressen in jeder Schreibweise entfernen (Punkt als
+ * „.“, „%2e“, „[.]“, „(.)“, „。“/„．“/„｡“, mit/ohne Schema/Unterdomain), Erwähnungen anderer Darkroom-Konten (@name, @name@host) unkenntlich –
+ * die haben NICHT freigegeben ($self = eigener Benutzername bleibt). Nie ein Weg am Tor vorbei.
+ */
+function strip_clean_text(string $s, int $max, string $host, string $self = ''): string {
+    $s = (string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x{200b}-\x{200f}\x{202a}-\x{202e}\x{2060}-\x{2064}\x{feff}\x{00ad}]/u', '', $s);
+    if ($host !== '') {
+        $dot = '(?:\.|%2e|\[\.\]|\(\.\)|\{\.\}|\s*\[dot\]\s*|\s*\(dot\)\s*|\x{3002}|\x{ff0e}|\x{ff61})';
+        $rx = implode($dot, array_map(fn($l) => preg_quote($l, '~'), explode('.', $host)));
+        $s = (string)preg_replace('~(?:[a-z][a-z0-9+.-]*:(?://)?)?(?:[\p{L}\p{N}-]+' . $dot . ')*' . $rx . '(?![\p{L}\p{N}-])\S*~iu', '[Link entfernt]', $s);
+    }
+    $s = (string)preg_replace_callback('~(?<![\p{L}\p{N}_./@])@([A-Za-z0-9_.-]{1,64})(?:@[\p{L}\p{N}.-]+)?~u',
+        fn($m) => ($self !== '' && strcasecmp($m[1], $self) === 0 && !str_contains($m[0], '@' . $m[1] . '@')) ? $m[0] : '@…', $s);
     $s = trim($s);
     return mb_strlen($s) > $max ? mb_substr($s, 0, $max - 1) . '…' : $s;
 }
@@ -229,10 +259,10 @@ function strip_post_ok($p, string $host): ?array {
         $ext = STRIP_MIMES[$m['mime']] ?? '';
         if ($ext === '' || !preg_match('/^[0-9a-f]{32}\.' . $ext . '$/', $m['f'])) return null;
         $ms[] = ['f' => $m['f'], 'mime' => $m['mime'], 'w' => max(0, min(20000, (int)($m['w'] ?? 0))), 'h' => max(0, min(20000, (int)($m['h'] ?? 0))),
-                 'alt' => strip_clean_text(is_string($m['alt'] ?? null) ? $m['alt'] : '', 1000, $host)];
+                 'alt' => strip_clean_text(is_string($m['alt'] ?? null) ? $m['alt'] : '', 1000, $host, $user)];
     }
-    return ['id' => $id, 'sub' => $sub, 'user' => $user, 'name' => strip_clean_text(is_string($p['name'] ?? null) ? $p['name'] : '', 80, $host),
-            'caption' => strip_clean_text(is_string($p['caption'] ?? null) ? $p['caption'] : '', 2200, $host), 'at' => $at, 'media' => $ms];
+    return ['id' => $id, 'sub' => $sub, 'user' => $user, 'name' => strip_clean_text(is_string($p['name'] ?? null) ? $p['name'] : '', 80, $host, $user),
+            'caption' => strip_clean_text(is_string($p['caption'] ?? null) ? $p['caption'] : '', 2200, $host, $user), 'at' => $at, 'media' => $ms];
 }
 
 /** Index lesen → ['t' => Zeit, 'posts' => [...], 'why' => ''] – ohne Datei, unsicher, kaputt oder zu alt: leer mit Grund */
@@ -259,13 +289,13 @@ function strip_visible_posts(?int $now = null): array {
     if (strip_off_reason() !== '') return [];
     $ix = strip_index($now);
     if (!$ix['posts']) return [];
-    $opt = array_flip(strip_optin_ids());
+    $opt = strip_optin_users();
     $ok = [];
     $out = [];
     foreach ($ix['posts'] as $p) {
         $uid = (int)$p['sub'];
         if (!isset($opt[$uid])) continue;
-        if (!array_key_exists($uid, $ok)) { $u = user_load($uid); $ok[$uid] = $u && dr_deny_reason($u, true) === ''; }
+        if (!array_key_exists($uid, $ok)) $ok[$uid] = dr_deny_reason($opt[$uid], true) === '';
         if ($ok[$uid]) $out[] = $p;
     }
     return $out;
@@ -310,11 +340,22 @@ function strip_viewer_reason(?array $u): string {
         if (!empty($u['preview'])) return 'vorschau';
         require_once __DIR__ . '/medien.php';
         if (medien_gate($u)['mode'] !== 'nsfw') return 'nsfw';
-        return dr_issue_reason($u);
+        return dr_issue_reason($u) ?: strip_viewer_2fa_reason($u);
     } catch (Throwable $e) {
         error_log('strip: Prüfung fehlgeschlagen – ' . $e->getMessage());
         return 'fehler';
     }
+}
+
+/**
+ * 🔐 Anmeldung ohne zweiten Faktor (2FA-Hebel, inc/core/twofa.php: Schalter der Besitzerin, Markierung „no2fa“) zählt NIE – auch nicht, wenn
+ * dr_2fa_reason() sie einmal anders sähe (doppelt, fail closed). '' = ok
+ */
+function strip_viewer_2fa_reason(array $u): string {
+    if (!function_exists('twofa_session_unproved')) require_once dirname(__DIR__) . '/core/twofa.php';
+    if (!empty($_SESSION['auth']['no2fa']) && !twofa_session_proved($u)) return 'zweifaktor_anmeldung';   // Markierung der Anmeldung (auch ohne aktive Sitzung)
+    if (twofa_session_unproved($u)) return 'zweifaktor_anmeldung';
+    return '';
 }
 
 /** Discord-Betrachter (Bot): '' = darf sehen. Verknüpftes, aktives Konto + NSFW-Tor (nsfw.browse, Verified 18+) + Darkroom-Tor + Zwei-Faktor am Konto. */
@@ -451,7 +492,7 @@ function strip_card_html(array $p, bool $full = false): string {
 function strip_optin_form_html(int $uid, string $back = 'medien'): string {
     $on = strip_optin_on($uid);
     return '<form method="post" action="strip.php" class="gs-optin" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:.6rem 0">' . csrf_field()
-        . '<input type="hidden" name="act" value="' . ($on ? 'optout' : 'optin') . '"><input type="hidden" name="back" value="' . ($back === 'strip' ? 'strip' : 'medien') . '">'
+        . '<input type="hidden" name="act" value="' . ($on ? STRIP_OPTOUT_ACT : 'optin') . '"><input type="hidden" name="back" value="' . ($back === 'strip' ? 'strip' : 'medien') . '">'
         . '<span><b>' . ($on ? '✅ Freigabe an' : 'Freigabe aus (Standard)') . '</b> – „' . htmlspecialchars(STRIP_OPTIN_TEXT, ENT_QUOTES, 'UTF-8') . '“ '
         . '<span class="muted small">Nur deine öffentlichen Darkroom-Beiträge, nie Follower-/private Beiträge oder Nachrichten. Zurücknehmen wirkt beim nächsten Abruf.</span></span>'
         . '<button type="submit" class="btn btn-sm' . ($on ? '' : ' btn-gold') . '" style="min-height:44px">' . ($on ? 'Freigabe zurücknehmen' : 'Meine Beiträge freigeben') . '</button></form>';
