@@ -2295,3 +2295,11 @@ Domain freigeben	Unblock domain	Débloquer le domaine	ドメインのブロッ�
 Domain-Sperren anzeigen	Show domain blocks	Afficher les domaines bloqués	ドメインのブロックを表示
 keine Rolle	no role	aucun rôle	ロールなし
 Sperre	Lock	Verrou	ロック
+Private Nachricht	Private message	Message privé	プライベートメッセージ
+✉️ PN über Signal	✉️ DM via Signal	✉️ MP via Signal	✉️ Signalでメッセージ
+💬 In GhostChat schreiben	💬 Write in GhostChat	💬 Écrire dans GhostChat	💬 GhostChatで書く
+Signal (freiwillig)	Signal (optional)	Signal (facultatif)	Signal（任意）
+Wer sieht Signal?	Who sees Signal?	Qui voit Signal ?	Signalを見られる人
+niemand	nobody	personne	誰にも見せない
+angemeldete Mitglieder	logged-in members	membres connectés	ログイン中のメンバー
+Signal ist ein US-Anbieter (CLOUD Act) – Nachrichten sind Ende-zu-Ende-verschlüsselt; die Nutzung ist freiwillig.	Signal is a US provider (CLOUD Act) – messages are end-to-end encrypted; use is voluntary.	Signal est un fournisseur américain (CLOUD Act) – les messages sont chiffrés de bout en bout ; l'utilisation est volontaire.	Signalは米国企業のサービス（CLOUD Act）です。メッセージはエンドツーエンド暗号化され、利用は任意です。
