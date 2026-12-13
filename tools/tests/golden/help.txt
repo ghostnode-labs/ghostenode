@@ -45,6 +45,7 @@ Einstellungen
   superuser [@name|add @name|-d @name [--force]|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
                     (Superuser werden über die GhostNode-Anmeldung auch Admin im Panel und in Mastodon; den letzten Superuser
                     entfernt nur „-d @name --force“; in der Zentrale → 🖥 Server → 👑 Superuser können Superuser das auch – mit Passwort + 2FA + Server-Code)
+           besitzerin [NAME|--entfernen]   👑 Besitzerin der Webseite eintragen (nur im Terminal): darf alles, was Superuser dürfen
   admin-geraet [neu [@konto] [handy|uhr] [--tage=N] [--rechte=…]|liste [@konto]|sperren gnd_…]
                     📱 Admin-App (Handy/Uhr): Einmal-Code + QR zum Anmelden eines Geräts, Geräte anzeigen, sofort sperren
   freigabe [status|geraete|geraet add <fingerabdruck>|geraet entfernen <fingerabdruck>] [--yes]
