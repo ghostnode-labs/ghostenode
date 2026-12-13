@@ -296,7 +296,7 @@ t(!strip_preview_allowed() && $db->query("SELECT status FROM admin_approvals WHE
     && throws(fn() => fg_decide(user_load($owner), $devO, $rqV['rid'], true, $sigOf($kO, $rqV)), '/schon/') && !strip_preview_allowed(), 'Ausschalten bricht offene Anfrage ab – spätere Bestätigung wirkt nicht');
 $fake = fg_create(user_load($owner), FG_STRIP_ACTION, 'alles', true);
 t(throws(fn() => fg_decide(user_load($owner), $devO, $fake['rid'], true, $sigOf($kO, $fake)), '/Ungültige Angabe/') && !strip_preview_allowed(), 'Anfrage mit fremdem Argument schaltet nie');
-t(str_contains((string)file_get_contents($root . '/inc/modules/admindev.php'), 'FG_DR_ACTION, FG_STRIP_ACTION]'), 'Admin-App: „strip_an“-Anfragen sieht nur die Besitzerin');
+t((bool)preg_match('/FG_DR_ACTION, FG_STRIP_ACTION[,\]]/', (string)file_get_contents($root . '/inc/modules/admindev.php')), 'Admin-App: „strip_an“-Anfragen sieht nur die Besitzerin');
 @unlink(SV_DIR . '/status.json'); $_SESSION = [];
 set_setting(STRIP_ON_SETTING, '1');
 

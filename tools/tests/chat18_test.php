@@ -210,7 +210,7 @@ $res = fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq));
 t(!empty($res['ok']) && !ch18_locked() && ch18_serial() === $s0 + 1 && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = '🔞 GhostStrip Chat: Sperre aufgehoben' AND detail LIKE '%Geräte-Freigabe%'")->fetchColumn() >= 1,
     'Besitzerin bestätigt auf ihrem Gerät → frei (neue Nummer, Audit mit Gerät)');
 t(throws(fn() => fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq)), '/schon/'), 'Freigabe gilt nur einmal');
-t(throws(fn() => fg_request(user_load($M) + ['permissions' => ['system.manage']], FG_CH18_ACTION, 'frei 1'), '/Unbekannter Auftrag|Superuser|System/'), 'kein anderer Weg: normale Freigabe-Anfrage „chat18_frei“ → abgelehnt');
+t(throws(fn() => fg_request(user_load($M) + ['permissions' => ['system.manage']], FG_CH18_ACTION, 'frei 1'), '/Unbekannter Auftrag|Superuser|RootAdmin|System/'), 'kein anderer Weg: normale Freigabe-Anfrage „chat18_frei“ → abgelehnt');
 t(str_contains((string)file_get_contents($root . '/inc/modules/admindev.php'), 'FG_CH18_ACTION], true)'), 'Admin-App: Anfrage sieht nur die Besitzerin');
 @unlink(SV_DIR . '/status.json');
 ch18_lock_set('Test', $O);
