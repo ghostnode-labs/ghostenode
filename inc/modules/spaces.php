@@ -194,7 +194,7 @@ function cs_create(int $uid, array $in): int {
     if ((int)$o['last'] > time() - 86400) throw new CsError('Ein neuer Raum je 24 Stunden – bitte morgen wieder.');
     $slug = strtolower(trim((string)($in['slug'] ?? '')));
     if (!preg_match(CS_SLUG_RE, $slug)) throw new CsError('Kürzel: 3–32 Zeichen, nur a–z, 0–9 und Bindestrich, nicht mit Bindestrich beginnen.');
-    if (in_array($slug, CS_RESERVED, true)) throw new CsError('Dieses Kürzel ist reserviert.');
+    if (in_array($slug, CS_RESERVED, true) && !roles_is_owner($u)) throw new CsError('Dieses Kürzel ist reserviert.');   // reservierte Kürzel (team, ghostnode …) darf nur die Besitzerin vergeben
     if (cs_space($slug)) throw new CsError('Dieses Kürzel ist schon vergeben.');
     $v = cs_validate($in);
     $now = time();

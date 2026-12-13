@@ -219,7 +219,7 @@ function cr_page_save(int $uid, array $in): array {
 function cr_slug_set(int $uid, string $slug): string {
     $slug = strtolower(trim($slug));
     if (!preg_match(ME_SLUG_RE, $slug)) throw new CrError('Adresse: 3–24 Zeichen, nur a–z, 0–9, - und _.');
-    if (in_array($slug, ME_SLUG_RESERVED, true)) throw new CrError('Diese Adresse ist reserviert.');
+    if (in_array($slug, ME_SLUG_RESERVED, true) && !roles_is_owner(user_load($uid) ?: [])) throw new CrError('Diese Adresse ist reserviert.');
     $st = site_db()->prepare('SELECT user_id FROM user_prefs WHERE slug = ? AND user_id <> ?');
     $st->execute([$slug, $uid]);
     if ($st->fetch()) throw new CrError('Diese Adresse ist schon vergeben.');

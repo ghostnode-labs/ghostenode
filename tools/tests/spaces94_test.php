@@ -69,6 +69,19 @@ t(throws(fn() => cs_create($U['gus'], array_merge($okIn, ['slug' => 'gusraum']))
 t(throws(fn() => cs_create($U['ann'], array_diff_key($okIn, ['terms' => 1])), '/Bedingungen/'), 'Bedingungen müssen bestätigt werden');
 t(throws(fn() => cs_create($U['ann'], array_merge($okIn, ['slug' => 'A b'])), '/Kürzel/'), 'Kürzel prüfen');
 t(throws(fn() => cs_create($U['ann'], array_merge($okIn, ['slug' => 'admin'])), '/reserviert/'), 'reserviertes Kürzel');
+t(throws(fn() => cs_create($U['ann'], array_merge($okIn, ['slug' => 'team'])), '/reserviert/'), 'reserviertes Kürzel „team“ für normales Konto gesperrt');
+t(!roles_is_owner(user_load($U['ann'])), 'Testkonto ann ist nicht die Besitzerin');
+$ownerId = roles_owner_id();
+if ($ownerId > 0) {   // Besitzerin darf reservierte Kürzel anlegen (Einmal-Raum, danach aufräumen)
+    $o = user_load($ownerId); $db->prepare('UPDATE users SET created_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 30 * 86400), $ownerId]); rl();
+    $okOwn = false; $idO = 0;
+    try { $idO = cs_create($ownerId, array_merge($okIn, ['slug' => 'team', 'name' => 'Team-Raum'])); $okOwn = $idO > 0; } catch (Throwable $e) { echo '   (Besitzerin: ' . $e->getMessage() . ")\n"; }
+    t($okOwn, 'Besitzerin darf reserviertes Kürzel „team“ anlegen');
+    t(throws(fn() => me_profile_save($U['ann'], ['public' => 1, 'slug' => 'ghostnode']), '/reserviert/'), 'Profil-Adresse „ghostnode“ für normales Konto gesperrt');
+    $okMe = true; try { me_profile_save($ownerId, ['public' => 1, 'slug' => 'ghostnode']); } catch (Throwable $e) { $okMe = false; echo '   (' . $e->getMessage() . ")\n"; }
+    t($okMe, 'Besitzerin darf reservierte Profil-Adresse nutzen');
+    if ($idO) { $db->prepare('DELETE FROM cs_members WHERE space_id = ?')->execute([$idO]); $db->prepare('DELETE FROM cs_spaces WHERE id = ?')->execute([$idO]); }
+}
 t(throws(fn() => cs_create($U['ann'], array_merge($okIn, ['vrc_group' => 'grp_<x>'])), '/Gruppen-ID/'), 'VRChat-Gruppen-ID prüfen');
 t(throws(fn() => cs_create(0, $okIn), '/anmelden/'), 'ohne Konto kein Raum');
 $A = cs_create($U['ann'], array_merge($okIn, ['vrc_group' => 'grp_12345678-1234-1234-1234-123456789abc']));

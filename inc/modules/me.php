@@ -198,7 +198,7 @@ function me_profile_save(int $uid, array $in): array {
     $public = !empty($in['public']) ? 1 : 0;
     if ($public) {
         if (!preg_match(ME_SLUG_RE, $slug)) throw new RuntimeException('Adresse: 3–24 Zeichen, nur a–z, 0–9, - und _.');
-        if (in_array($slug, ME_SLUG_RESERVED, true)) throw new RuntimeException('Diese Adresse ist reserviert.');
+        if (in_array($slug, ME_SLUG_RESERVED, true) && !roles_is_owner(user_load($uid) ?: [])) throw new RuntimeException('Diese Adresse ist reserviert.');   // nur die Besitzerin darf reservierte Adressen nutzen
         $st = site_db()->prepare('SELECT user_id FROM user_prefs WHERE slug = ? AND user_id <> ?');
         $st->execute([$slug, $uid]);
         if ($st->fetch()) throw new RuntimeException('Diese Adresse ist schon vergeben.');
