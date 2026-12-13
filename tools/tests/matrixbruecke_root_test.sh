@@ -123,6 +123,9 @@ class H(BaseHTTPRequestHandler):
         me, asn = self.who(d, qs)
         if not me: return self.send(401, {"errcode": "M_UNKNOWN_TOKEN"})
         R = d["rooms"]
+        if path == "/_synapse/admin/v2/users" and method == "GET":   # Liste (Filter „name“ = Teil des Namens)
+            nm = qs.get("name", [""])[0]
+            return self.send(200, {"users": [{"name": k} for k in sorted(d["users"]) if nm in k.split(":")[0]], "total": len(d["users"])})
         m = re.fullmatch(r"/_synapse/admin/v2/users/(.+)", path)
         if m and method == "GET":
             u = d["users"].get(m.group(1)); return self.send(200, u) if u is not None else self.send(404, {})
@@ -264,6 +267,19 @@ syned "d['as']['telegram']={'token':'$TAS','bot':'@gnbruecke_telegram:gn.example
 syned "d['users']['@gnbruecke_discord:gn.example']={'name':'x','appservice_id':None}"
 ( mxb_bot_frei discord ); t $(( $? != 0 )) "Bot-Name als echtes Konto vergeben → Brücke wird nicht eingeschaltet"
 syned "d['users'].pop('@gnbruecke_discord:gn.example')"
+( mxb_bot_frei discord ); t $(( $? == 0 )) "Bot-Name frei, Namensraum leer → Einschalten erlaubt"
+syned "d['users']['@discord_123456789012345678:gn.example']={'name':'x','appservice_id':None}"
+( mxb_bot_frei discord ); t $(( $? != 0 )) "echtes Konto im Namensraum (discord_<Snowflake>) → Brücke wird nicht eingeschaltet (Appservice handelte sonst für einen Menschen)"
+syned "d['users']['@discord_123456789012345678:gn.example']['appservice_id']='ghostnode-discord'; d['users']['@discord_fan:gn.example']={'name':'x','appservice_id':None}"
+( mxb_bot_frei discord ); t $(( $? == 0 )) "Geist der Brücke selbst + Konto außerhalb des Namensraums (discord_fan) → erlaubt"
+syned "d['users']['@telegram_42:gn.example']={'name':'x','appservice_id':None}"
+( mxb_bot_frei telegram ); t $(( $? != 0 )) "Telegram: echtes Konto telegram_<Zahl> → nicht eingeschaltet"
+syned "[d['users'].pop(k) for k in ('@discord_123456789012345678:gn.example','@discord_fan:gn.example','@telegram_42:gn.example')]"
+has "$CFG" "^    displayname_template: '.*\\(Discord\\)'$" && has "$TCFG" '^    displayname_template: ".*\(Telegram\)"$'
+t $(( $? == 0 )) "Geister immer mit „(Discord)“/„(Telegram)“ im Anzeigenamen (keine Verwechslung mit Konten dieses Servers)"
+grep -q '^SET log_min_error_statement TO panic;$' "$T/psql.in" && grep -q '^REVOKE CONNECT ON DATABASE mautrix_discord FROM PUBLIC;$' "$T/psql.in" && grep -q '^REVOKE CONNECT ON DATABASE synapse FROM PUBLIC;$' "$T/psql.in" \
+    && [ "$(grep -n 'log_min_error_statement' "$T/psql.in" | head -1 | cut -d: -f1)" -lt "$(grep -n 'ALTER ROLE' "$T/psql.in" | head -1 | cut -d: -f1)" ]
+t $(( $? == 0 )) "Datenbank: Passwort nie im Fehler-Protokoll, fremde Konten ohne CONNECT auf Synapse/andere Brücke"
 
 # ---- Anmeldung (Bot-Token): nur im Terminal, nie in argv
 ( ARGS=(bruecke discord zugang); mxb_cmd ) < /dev/null >/dev/null 2>&1; t $(( $? != 0 )) "zugang ohne Terminal → abgelehnt (Token nie als Argument)"
@@ -350,13 +366,21 @@ syned "d['rooms']['$R1']['state']['dev.ghostnode-labs.adult\x00']={'content':{'v
 is "$(memb "$R1" @gnbruecke_discord:gn.example)/$(memb "$R1" @discord_111222333444555666:gn.example)" "leave/leave" "🔞-Markierung nachträglich → Brücken-Bot + Geister sofort hinaus"
 command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert [x["room"] for x in d["links"]]==[sys.argv[3]] and d["entfernt"][-1]["grund"]=="18" and d["entfernt"][-1]["room"]==sys.argv[2]' "$MXB_LINKS" "$R1" "$R2"
 t $(( $? == 0 )) "… Verbindung gelöscht, Grund vermerkt"
-! command python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1]))["rooms"][sys.argv[2]]; sys.exit(0 if any(m["content"].get("body","").endswith("unbridge") for m in r["msgs"][-3:]) else 1)' "$T/syn.json" "$R1"
-t $(( $? == 0 )) "🔞: kein Befehl an die Brücke nötig – der Appservice entfernt die Konten selbst"
+command python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1]))["rooms"][sys.argv[2]]; sys.exit(0 if any(m["content"].get("body","") == "!discord unbridge" for m in r["msgs"]) else 1)' "$T/syn.json" "$R1"
+t $(( $? == 0 )) "🔞-Markierung (kein Raum der Ausschluss-Liste): „unbridge“ an die Brücke – ihr Portal ist danach wirklich weg"
+command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert [(x["bridge"],x["room"]) for x in d["nachsorge"]]==[("discord",sys.argv[2])]' "$MXB_LINKS" "$R1"
+t $(( $? == 0 )) "… und der Raum kommt in die Nachsorge"
 grep -q '🔗 discord-Brücke aus Raum' "$OUT"; t $(( $? == 0 )) "Wache meldet den Verstoß"
 syned "d['rooms']['$R2']['state']['m.room.encryption\x00']={'content':{'algorithm':'m.megolm.v1.aes-sha2'},'sender':'@owner:gn.example'}"
 ( ARGS=(bruecke auto); mxb_cmd )
 [ "$(memb "$R2" @gnbruecke_telegram:gn.example)" = leave ] && [ "$(memb "$R2" "$GN")" = leave ] && command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["links"]==[] and d["entfernt"][-1]["grund"]=="e2e"' "$MXB_LINKS"
 t $(( $? == 0 )) "Raum nachträglich verschlüsselt → getrennt, System-Konto geht wieder"
+# Nachsorge: Geist tritt nach dem Trennen wieder bei (öffentlicher Raum, Portal der Brücke noch da) → Wache entfernt ihn
+syned "d['rooms']['$R1']['state']['m.room.member\x00@discord_111222333444555666:gn.example']={'content':{'membership':'join'},'sender':'@discord_111222333444555666:gn.example'}"
+: > "$OUT"; ( ARGS=(bruecke auto); mxb_cmd )
+[ "$(memb "$R1" @discord_111222333444555666:gn.example)" = leave ] && grep -q 'nach dem Trennen wieder im Raum' "$OUT"; t $(( $? == 0 )) "Nachsorge: Geist nach dem Trennen wieder im Raum → entfernt und gemeldet"
+command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert {(x["bridge"],x["room"]) for x in d["nachsorge"]}=={("discord",sys.argv[2]),("telegram",sys.argv[3])}' "$MXB_LINKS" "$R1" "$R2"
+t $(( $? == 0 )) "Nachsorge-Liste: beide getrennten Räume (30 Tage)"
 # fremde Räume des Bots: von der Brücke angelegt → gelöscht; anderswo eingeladen/beigetreten → verlassen; 🔞-Raum → hinaus
 room '!dm:gn.example' '@gnbruecke_discord:gn.example'
 room '!anderswo:gn.example'; syned "d['rooms']['!anderswo:gn.example']['state']['m.room.member\x00@gnbruecke_telegram:gn.example']={'content':{'membership':'join'},'sender':'@gnbruecke_telegram:gn.example'}"
@@ -398,6 +422,8 @@ PY
 t $(( $? == 0 )) "trennen: unbridge, Hinweis, Bot hinaus, Markierung + Rechte entfernt, System-Konto geht wieder"
 ( ARGS=(bruecke discord trennen "$R3"); mxb_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "nicht verbundener Raum → Hinweis, nichts getan"
 ( ARGS=(bruecke discord verbinden "$R3" 112233445566778899); mxb_cmd ) >/dev/null
+command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert ("discord",sys.argv[2]) not in {(x["bridge"],x["room"]) for x in d["nachsorge"]}' "$MXB_LINKS" "$R3"
+t $(( $? == 0 )) "wieder verbunden → nicht mehr in der Nachsorge"
 : > "$ARGV"; ( ARGS=(bruecke discord aus); mxb_cmd ) >/dev/null; is "$?" 0 "Discord-Brücke ausschalten"
 mxb_load
 ! mxb_on discord && [ ! -f "$MX_DATA/synapse/appservices/discord.yaml" ] && ! has "$MX_DATA/synapse/homeserver.yaml" 'appservices/discord.yaml' && ! has "$C" 'bruecke-discord' \

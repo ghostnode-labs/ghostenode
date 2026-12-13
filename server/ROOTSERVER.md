@@ -1452,7 +1452,9 @@ ghostnode matrix integrationen an|aus|status [--ja]      # Integrations-Manager 
   wie sie sind; in einem Raum lässt sich Verschlüsselung nie wieder abschalten.
 - **Integrations-Manager** („Scalar“ von Element/New Vector Ltd., UK; `scalar.vector.im` liegt bei Amazon Web Services in Frankfurt – US-Konzern,
   also CLOUD Act/FISA): nur mit Bestätigung (`EXTERN`) oder `--ja`; beim Öffnen gehen Konto-ID, Raum-ID und ein Scalar-Token dorthin, Widgets laden
-  fremde Seiten. Not-Aus schaltet ihn aus (bleibt aus). 🔞-Räume bekommen nie Widgets: der 🔞-Abgleich löscht jede Minute alle Widget-Zustände dort.
+  fremde Seiten. Not-Aus schaltet ihn aus (bleibt aus). 🔞-Räume bekommen nie Widgets: dort darf nur das System-Konto Zustände setzen, und der
+  🔞-Abgleich löscht jede Minute alle Widget-Zustände. Element sperrt den Manager selbst aber nicht je Raum – öffnet ihn jemand in einem 🔞-Raum,
+  erfährt Scalar Konto- und Raum-ID (nicht Inhalte).
 
 ## GhostChat-Brücken – Discord und Telegram (🔗 optional, `ghostnode matrix bruecke`)
 

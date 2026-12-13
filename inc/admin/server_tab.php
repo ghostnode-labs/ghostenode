@@ -239,8 +239,8 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
     if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter Superuser
     if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur Superuser; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
-    if ($action === 'dienst') dst_request_check($arg, $as, $me);
-    if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);   // 🔗 nur Superuser/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus   // 🧩 nur Superuser/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
+    if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur Superuser/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
+    if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);   // 🔗 nur Superuser/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
     if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
@@ -272,9 +272,9 @@ function admin_server_post(string $act, array $in): string {
         return sv_request('fw_open', $arg, (string)($in['otp'] ?? ''));
     }
     if ($act === 'sv_dr_sperre') return admin_darkroom_sperre_post(current_user(), $in);   // 🔞 nur die Besitzerin (prüft die Karte)
-    if ($act === 'sv_ch18') return admin_chat18_post(current_user(), $in);
+    if ($act === 'sv_ch18') return admin_chat18_post(current_user(), $in);   // 🔞 GhostStrip Chat: nur die Besitzerin (prüft die Karte)
     if ($act === 'sv_mxb') return admin_mxb_post(current_user(), $in);   // 🔗 GhostChat-Brücken (prüft die Karte: Superuser/Besitzerin + Step-up)
-    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_MXB_ACTIONS, true)) throw new InvalidArgumentException('GhostChat-Brücken bitte über die Karte „🔗 GhostChat-Brücken“ (mit Bestätigung).');   // 🔞 GhostStrip Chat: nur die Besitzerin (prüft die Karte)
+    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_MXB_ACTIONS, true)) throw new InvalidArgumentException('GhostChat-Brücken bitte über die Karte „🔗 GhostChat-Brücken“ (mit Bestätigung).');
     if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 Superuser ernennen/entfernen
     if (isset(UF_ADMIN_ACTIONS[$act])) return sv_upd_post($in);   // ⬆️ Update-Freigabe anfragen (freigegeben wird nur per Passkey)
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_DST_ACTIONS, true)) throw new InvalidArgumentException('Dienste-Aufträge bitte über „🧩 Dienste“ (mit Bestätigung).');

@@ -89,7 +89,7 @@ mx_integ_apply() {   # config.json von Element neu (ohne Download)
     local d=$MX_WEB_ROOT/current; [ -d "$d" ] || return 0
     mx_element_json > "$d/config.json.tmp" && chmod 644 "$d/config.json.tmp" && mv -f "$d/config.json.tmp" "$d/config.json"
 }
-mx_integ_text() { mx_integ_on && echo 'AN – externer Dienst (Element „Scalar“, Hosting AWS/USA-Konzern → CLOUD Act): Raum-/Kontodaten gehen dorthin; nie in 🔞-Räumen' || echo 'aus (Standard)'; }
+mx_integ_text() { mx_integ_on && echo 'AN – externer Dienst (Element „Scalar“, Hosting AWS/USA-Konzern → CLOUD Act): Raum-/Kontodaten gehen dorthin; 🔞-Räume ohne Widgets, den Manager selbst sperrt Element dort aber nicht' || echo 'aus (Standard)'; }
 mx_integ_cmd() {   # ghostnode matrix integrationen an|aus|status [--ja]
     mx_installed || die "GhostChat ist nicht eingerichtet."
     mx_load
@@ -101,7 +101,8 @@ mx_integ_cmd() {   # ghostnode matrix integrationen an|aus|status [--ja]
             [ -f "$MX_HOME/panik-down" ] && die "Not-Aus ist an – der Integrations-Manager bleibt aus."
             echo "  ⚠ Der Integrations-Manager ist ein EXTERNER Dienst: Element „Scalar“ (New Vector Ltd., UK), gehostet bei Amazon Web Services"
             echo "    (US-Konzern – CLOUD Act/FISA). Wer ihn in GhostChat öffnet, schickt Konto-ID, Raum-ID und ein Zugangs-Token an Scalar; Widgets"
-            echo "    laden fremde Seiten. Nie in 🔞-Räumen (Widgets dort entfernt der Abgleich jede Minute). Not-Aus schaltet ihn aus."
+            echo "    laden fremde Seiten. In 🔞-Räumen gibt es keine Widgets (setzen darf sie dort nur das System, der Abgleich entfernt sie jede Minute) –"
+            echo "    Element sperrt den Manager aber nicht je Raum: öffnet ihn jemand IN einem 🔞-Raum, erfährt Scalar dessen Raum-ID. Not-Aus schaltet ihn aus."
             if [ "$ja" != 1 ]; then
                 [ -t 0 ] || die "Zum Einschalten bitte im Terminal bestätigen oder --ja angeben."
                 read -r -p "  Integrations-Manager einschalten? Tippe EXTERN: " ans; [ "$ans" = EXTERN ] || die "Abgebrochen."

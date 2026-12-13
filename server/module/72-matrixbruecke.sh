@@ -36,7 +36,10 @@ MXB_TELEGRAM_IMAGE=dock.mau.dev/mautrix/telegram:v0.2611.0@sha256:fe78dbce96dca8
 #               Prüfung beim Verbinden UND jede Minute (Timer „bruecke“): nie 🔞 (Ausschluss-Liste $MX_EXCLUDE, Zustand dev.ghostnode-labs.adult,
 #               Eltern-Space), nie verschlüsselt (Ende-zu-Ende ginge sonst kaputt – die Brücke müsste mitlesen), nie Spaces, nur Räume dieses Servers,
 #               nie blockierte. Verstoß → sofort getrennt (Brücken-Bot + Geister verlassen den Raum über den Appservice – auch bei gestoppter Brücke).
-#               Ausschluss-Liste nicht lesbar → Brücken angehalten (fail closed), Verbinden abgelehnt
+#               Ausschluss-Liste nicht lesbar → Brücken angehalten (fail closed), Verbinden abgelehnt. Beim Trennen immer „unbridge“ an die Brücke
+#               (außer in Räumen der 🔞-Ausschluss-Liste – die sind verschlüsselt und nur auf Einladung); danach 30 Tage „Nachsorge“: kommen Geister
+#               wieder in den Raum (öffentliche Räume, Portal der Brücke noch da, z. B. weil sie beim Trennen nicht lief), entfernt die Wache sie
+#   Geister     Anzeigename immer mit „(Discord)“/„(Telegram)“; Namensraum beim Einschalten geprüft: kein bestehendes Konto darin (sonst aus)
 #   Hinweis     beim Verbinden: Hinweis im Raum (keine Ende-zu-Ende-Verschlüsselung, Discord/Telegram = externe Anbieter, Discord: USA/CLOUD Act) +
 #               Zustand dev.ghostnode-labs.bridge (Anzeige)
 #   Not-Aus     der Webseite → Brücken-Container gestoppt und aus dem Compose genommen (auch nach Neustart aus), danach wieder an
@@ -60,7 +63,7 @@ mxb_p() {   # mxb_p NAME SCHLÜSSEL → fester Wert der Brücke
         discord:port) echo 29334 ;;             telegram:port) echo 29317 ;;
         discord:hostport) echo 18131 ;;         telegram:hostport) echo 18132 ;;
         discord:prefix) echo '!discord' ;;      telegram:prefix) echo '!tg' ;;
-        discord:ghost) echo 'discord_[0-9]{1,20}' ;;   telegram:ghost) echo 'telegram_(channel-)?[0-9]{1,20}' ;;
+        discord:ghost) echo 'discord_[1-9][0-9]{14,20}' ;;   telegram:ghost) echo 'telegram_(channel-)?[0-9]{1,20}' ;;   # Discord: Snowflake (15–21 Stellen)
         discord:anbieter) echo 'Discord ist ein externer Anbieter mit Sitz in den USA (CLOUD Act: US-Behörden können Daten verlangen)' ;;
         telegram:anbieter) echo 'Telegram ist ein externer Anbieter (Sitz Dubai, Server weltweit)' ;;
         *:bot) echo "gnbruecke_$1" ;;
@@ -178,6 +181,8 @@ appservice:
     hs_token: "$(mxb_secret discord HS)"
 bridge:
     username_template: "discord_{{.}}"
+    # Geister immer mit „(Discord)“ – niemand von außen sieht in GhostChat aus wie ein Konto dieses Servers (Vorgabe der Brücke + Zusatz)
+    displayname_template: '{{if .Webhook}}Webhook{{else}}{{or .GlobalName .Username}}{{if .Bot}} (bot){{end}}{{end}} (Discord)'
     public_address: null
     avatar_proxy_key: "$(mxb_secret discord AVKEY)"
     startup_private_channel_create_limit: 0
@@ -245,6 +250,8 @@ network:
     contact_avatars: false
     contact_names: false
     bridge_communities: false
+    # Geister immer mit „(Telegram)“ – niemand von außen sieht in GhostChat aus wie ein Konto dieses Servers
+    displayname_template: "{{ if .Deleted }}Gelöschtes Konto {{ .UserID }}{{ else }}{{ .FullName }}{{ end }} (Telegram)"
 bridge:
     command_prefix: "$(mxb_p telegram prefix)"
     personal_filtering_spaces: false
@@ -395,10 +402,13 @@ mxb_files() {   # mxb_files NAME – Registrierung (Synapse + Brücke) und Einst
 mxb_db() {   # mxb_db NAME – eigene Datenbank + Benutzer im PostgreSQL von GhostChat (Passwort nur über stdin an psql, nie argv)
     local n=$1 have
     have=$(mx_dc exec -T db psql -U "$MX_DB_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$(mxb_p "$n" db)'" 2>>"$MX_LOG") || return 1
-    { printf '%s\n' "\\set ON_ERROR_STOP on" \
+    # Fehler-Protokoll des Servers ohne Anweisungstext (sonst stünde das Passwort bei einem Fehler im Container-Protokoll); fremde Konten kommen
+    # nie in die Datenbank von Synapse oder der anderen Brücke (CONNECT nur für die Besitzer – Synapse selbst ist Superuser)
+    { printf '%s\n' "\\set ON_ERROR_STOP on" "SET log_min_error_statement TO panic;" "SET log_statement TO 'none';" \
         "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$(mxb_p "$n" dbuser)') THEN CREATE ROLE $(mxb_p "$n" dbuser) LOGIN; END IF; END \$\$;"
       printf "ALTER ROLE %s WITH LOGIN PASSWORD '%s';\n" "$(mxb_p "$n" dbuser)" "$(mxb_secret "$n" DBPASS)"
       [ "$(printf '%s' "$have" | tr -cd 1)" = 1 ] || printf "CREATE DATABASE %s OWNER %s ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0;\n" "$(mxb_p "$n" db)" "$(mxb_p "$n" dbuser)"
+      printf 'REVOKE CONNECT ON DATABASE %s FROM PUBLIC;\n' "$(mxb_p "$n" db)" "$MX_DB_NAME"
     } | mx_dc exec -T db psql -q -U "$MX_DB_USER" -d postgres >/dev/null 2>>"$MX_LOG"
 }
 mxb_compose_write() {   # nur die Compose-Datei neu (Not-Aus an/aus) – gleicher Text wie mx_files
@@ -623,7 +633,7 @@ elif cmd == "trennen":
     n, bad = trennen(inp["br"], inp["room"], bool(inp.get("gn_joined")), bool(inp.get("still")), str(inp.get("grund", ""))[:80])
     out({"ok": bad == 0, "entfernt": n}); sys.exit(0 if bad == 0 else 1)
 elif cmd == "wache":
-    rep = {"verstoss": [], "ok": [], "fremd": 0, "geloescht": 0, "fehler": []}
+    rep = {"verstoss": [], "ok": [], "fremd": 0, "geloescht": 0, "nachsorge": 0, "fehler": []}
     brs = inp["brs"]; linked = {}
     for L in inp.get("links", []):
         br = brs.get(L.get("bridge"))
@@ -632,7 +642,7 @@ elif cmd == "wache":
         why, _ = check(L["room"])
         if why in ("", "unlesbar", "ausschluss"):
             (rep["ok"] if why == "" else rep["fehler"]).append(L["room"] if why == "" else "Raum %s nicht prüfbar (%s)" % (L["room"][:40], why)); continue
-        n, bad = trennen(br, L["room"], bool(L.get("gn_joined")), why == "18", {"18": "🔞-Raum", "e2e": "Raum ist jetzt verschlüsselt", "space": "Space", "fremd": "fremder Raum",
+        n, bad = trennen(br, L["room"], bool(L.get("gn_joined")), L["room"] in EXCL, {"18": "🔞-Raum", "e2e": "Raum ist jetzt verschlüsselt", "space": "Space", "fremd": "fremder Raum",
                          "webseite": "von der Webseite gesperrt", "blockiert": "Raum blockiert", "id": "ungültig"}.get(why, why))
         rep["verstoss"].append({"bridge": L["bridge"], "room": L["room"], "grund": why})
         if bad: rep["fehler"].append("Raum %s: %d Brücken-Konto(en) nicht entfernt" % (L["room"][:40], bad))
@@ -649,6 +659,12 @@ elif cmd == "wache":
             else:
                 cleanup(br, rid); rep["fremd"] += 1
                 if rid in (EXCL or set()): rep["verstoss"].append({"bridge": name, "room": rid, "grund": "18"})
+        for N in inp.get("nachsorge", []):   # getrennte Räume: Geister träten bei öffentlichen Räumen sonst wieder bei, wenn die Brücke ihr Portal noch kennt
+            if not isinstance(N, dict) or N.get("bridge") != name or not isinstance(N.get("room"), str) or N["room"] in linked.get(name, set()) or N["room"] in (EXCL or set()): continue
+            ev = state(N["room"])
+            if ev and any(t == "m.room.member" and in_ns(br, k) and (e.get("content") or {}).get("membership") in ("join", "invite", "knock") for (t, k), e in ev.items()):
+                cleanup(br, N["room"]); rep["nachsorge"] += 1
+                rep["fehler"].append("Raum %s: %s-Konten nach dem Trennen wieder im Raum – entfernt (Portal der Brücke prüfen: ghostnode matrix bruecke logs %s)" % (N["room"][:40], name, name))
         for rid in sorted(EXCL or set()):   # 🔞-Räume: kein Konto einer Brücke, auch nicht eingeladen
             ev = state(rid)
             if ev and any(t == "m.room.member" and in_ns(br, k) and (e.get("content") or {}).get("membership") in ("join", "invite", "knock") for (t, k), e in ev.items()):
@@ -700,11 +716,12 @@ print(json.dumps({k: v is True for k, v in j["erlaubt"].items() if isinstance(k,
 }
 
 # ---- verbundene Räume ($MXB_LINKS, 0600)
-mxb_links() { local s; s=$(cat "$MXB_LINKS" 2>/dev/null) || s='{}'; python3 -I -c 'import json,sys
+mxb_links() { local s; s=$(cat "$MXB_LINKS" 2>/dev/null) || s='{}'; python3 -I -c 'import json,sys,time
 try: d=json.loads(sys.argv[1])
 except Exception: d={}
 L=[x for x in (d.get("links") or []) if isinstance(x,dict) and x.get("bridge") in ("discord","telegram") and isinstance(x.get("room"),str)]
-print(json.dumps({"v":1,"links":L,"entfernt":[x for x in (d.get("entfernt") or []) if isinstance(x,dict)][-20:]}))' "$s"; }
+N=[x for x in (d.get("nachsorge") or []) if isinstance(x,dict) and x.get("bridge") in ("discord","telegram") and isinstance(x.get("room"),str) and isinstance(x.get("since"),int) and x["since"] > time.time() - 30 * 86400][-100:]
+print(json.dumps({"v":1,"links":L,"entfernt":[x for x in (d.get("entfernt") or []) if isinstance(x,dict)][-20:],"nachsorge":N}))' "$s"; }
 mxb_links_put() { install -d -m 0700 "$(dirname "$MXB_LINKS")"; printf '%s\n' "$1" | mx_strip_write "$MXB_LINKS" 600; }
 mxb_link_find() { python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); m=[x for x in d["links"] if x["room"]==sys.argv[2] and (not sys.argv[3] or x["bridge"]==sys.argv[3])]; print(json.dumps(m[0]) if m else "")' "$(mxb_links)" "$1" "${2:-}"; }
 
@@ -776,7 +793,7 @@ mxb_an() {
     mxb_pins_ok || die "Brücken-Stand nicht fest eingetragen (siehe oben) – nichts eingeschaltet."
     [ -f "$MX_HOME/bruecke-panik" ] && die "Not-Aus der Webseite ist an – Brücken bleiben aus."
     [ -n "$(mx_env_get MX_ADMIN_TOKEN)" ] || die "GhostChat hat kein System-Konto (ghostnode matrix install)."
-    ex=$(mxb_bot_frei "$n") || die "Konto $(mxb_bot_id "$n") gibt es schon (nicht von der Brücke) – Brücke nicht eingeschaltet."
+    ex=$(mxb_bot_frei "$n") || die "Konto $(mxb_bot_id "$n") oder ein Konto im Namensraum $(mxb_p "$n" ghost) gibt es schon (nicht von der Brücke) bzw. nicht prüfbar – Brücke nicht eingeschaltet."
     step "🔗 GhostChat ↔ $(mxb_p "$n" label): einschalten (Relay-Bot, nur ausdrücklich verbundene Räume)"
     mxb_env_ensure "$n"
     v=MXB_$(mxb_up "$n")_ON; printf -v "$v" 1
@@ -795,14 +812,33 @@ mxb_an() {
     mxb_state || true
     echo "  Weiter: ghostnode matrix bruecke $n zugang   (Bot-Token verdeckt eingeben$([ "$n" = telegram ] && echo ', dazu api_id/api_hash'))"
 }
-mxb_bot_frei() {   # Bot-Name darf kein echtes Konto sein (sonst gehörte ein Mensch zum Appservice)
+mxb_bot_frei() {   # Bot-Name UND Namensraum der Geister dürfen kein echtes Konto sein (sonst handelte der Appservice für einen Menschen – exklusiv
+    #                    sperrt Synapse nur NEUE Konten; ein schon bestehendes „discord_…“/„telegram_…“ der Webseite gehörte sonst der Brücke)
     local out
-    out=$(MX_J_B=$(mx_base) MX_J_T=$(mx_env_get MX_ADMIN_TOKEN) MX_J_U=$(mxb_bot_id "$1") MX_J_A=$(mxb_p "$1" as_id) python3 -I -c 'import json,os,urllib.request,urllib.parse,urllib.error
-e=os.environ; r=urllib.request.Request(e["MX_J_B"]+"/_synapse/admin/v2/users/"+urllib.parse.quote(e["MX_J_U"],safe="")); r.add_header("Authorization","Bearer "+e["MX_J_T"])
-op=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-try: d=json.loads(op.open(r,timeout=20).read().decode() or "{}"); print("frei" if d.get("appservice_id") == e["MX_J_A"] else "belegt")
-except urllib.error.HTTPError as x: print("frei" if x.code == 404 else "fehler")
-except Exception: print("fehler")' 2>/dev/null)
+    out=$(MX_J_B=$(mx_base) MX_J_T=$(mx_env_get MX_ADMIN_TOKEN) MX_J_U=$(mxb_bot_id "$1") MX_J_A=$(mxb_p "$1" as_id) MX_J_NS=$(mxb_ns_re "$1") MX_J_P="$1_" python3 -I -c 'import json,os,re,urllib.request,urllib.parse,urllib.error
+e=os.environ; op=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def get(p):
+    r=urllib.request.Request(e["MX_J_B"]+p); r.add_header("Authorization","Bearer "+e["MX_J_T"])
+    try: return 200, json.loads(op.open(r,timeout=20).read().decode() or "{}")
+    except urllib.error.HTTPError as x: return x.code, {}
+    except Exception: return 0, {}
+def mine(uid):   # → "frei" (gibt es nicht oder gehört dem Appservice) / "belegt" / "fehler"
+    s, d = get("/_synapse/admin/v2/users/"+urllib.parse.quote(uid,safe=""))
+    return "frei" if s == 404 or (s == 200 and d.get("appservice_id") == e["MX_J_A"]) else "belegt" if s == 200 else "fehler"
+res = mine(e["MX_J_U"]); frm = "0"
+for _ in range(50):   # Konten mit „<name>_“ im Namen (Admin-API, seitenweise) → im Namensraum? dann muss es dem Appservice gehören
+    if res != "frei": break
+    s, d = get("/_synapse/admin/v2/users?guests=false&limit=500&from=%s&name=%s" % (urllib.parse.quote(frm), urllib.parse.quote(e["MX_J_P"])))
+    if s != 200 or not isinstance(d.get("users"), list): res = "fehler"; break
+    for u in d["users"]:
+        uid = u.get("name") if isinstance(u, dict) else None
+        if isinstance(uid, str) and re.fullmatch(e["MX_J_NS"], uid): res = mine(uid)
+        if res != "frei": break
+    frm = d.get("next_token")
+    if frm is None: break
+    frm = str(frm)
+else: res = "fehler"
+print(res)' 2>/dev/null)
     [ "$out" = frei ]
 }
 mxb_aus() {
@@ -879,7 +915,8 @@ mxb_verbinden() {   # mxb_verbinden NAME RAUM FERN
         local g; g=$(mxb_jget "$out" grund)
         die "Nicht verbunden: $(mxb_grund_text "${g:-fehler}")$([ -n "$(mxb_jget "$out" text)" ] && echo " – Brücke: $(mxb_jget "$out" text)")"
     fi
-    mxb_links_put "$(python3 -I -c 'import json,sys,time; d=json.loads(sys.argv[1]); d["links"].append({"bridge": sys.argv[2], "room": sys.argv[3], "remote": sys.argv[4], "name": sys.argv[5][:80], "gn_joined": sys.argv[6] == "1", "since": int(time.time())}); print(json.dumps(d, ensure_ascii=False))' \
+    mxb_links_put "$(python3 -I -c 'import json,sys,time; d=json.loads(sys.argv[1]); d["links"].append({"bridge": sys.argv[2], "room": sys.argv[3], "remote": sys.argv[4], "name": sys.argv[5][:80], "gn_joined": sys.argv[6] == "1", "since": int(time.time())})
+d["nachsorge"]=[x for x in d["nachsorge"] if not (x["room"]==sys.argv[3] and x["bridge"]==sys.argv[2])]; print(json.dumps(d, ensure_ascii=False))' \
         "$(mxb_links)" "$n" "$room" "$remote" "$(mxb_jget "$out" name)" "$(mxb_jget "$out" gn_joined)")" || warn "Liste der verbundenen Räume nicht gespeichert ($MXB_LINKS)."
     mxb_state || true
     ok "Raum $room$([ -n "$(mxb_jget "$out" name)" ] && echo " („$(mxb_jget "$out" name)“)") ist mit $(mxb_p "$n" label) $remote verbunden (Hinweis im Raum gesendet; geprüft wird jede Minute)"
@@ -887,7 +924,9 @@ mxb_verbinden() {   # mxb_verbinden NAME RAUM FERN
 mxb_trennen_eins() {   # mxb_trennen_eins NAME RAUM GN_JOINED GRUND [still] – ohne die globale Prüfung; entfernt den Eintrag
     local n=$1 room=$2 out
     out=$(mxb_call trennen "$(mxb_br_json "$n" | python3 -I -c 'import json,sys; b=json.load(sys.stdin); print(json.dumps({"br": b, "room": sys.argv[1], "gn_joined": sys.argv[2] == "1", "grund": sys.argv[3], "still": sys.argv[4] == "1"}))' "$room" "${3:-0}" "${4:-}" "${5:-0}")")
-    mxb_links_put "$(python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); d["links"]=[x for x in d["links"] if not (x["room"]==sys.argv[2] and x["bridge"]==sys.argv[3])]; print(json.dumps(d, ensure_ascii=False))' "$(mxb_links)" "$room" "$n")" || true
+    mxb_links_put "$(python3 -I -c 'import json,sys,time; d=json.loads(sys.argv[1]); d["links"]=[x for x in d["links"] if not (x["room"]==sys.argv[2] and x["bridge"]==sys.argv[3])]
+d["nachsorge"]=[x for x in d["nachsorge"] if not (x["room"]==sys.argv[2] and x["bridge"]==sys.argv[3])][-99:]+[{"bridge": sys.argv[3], "room": sys.argv[2], "since": int(time.time())}]
+print(json.dumps(d, ensure_ascii=False))' "$(mxb_links)" "$room" "$n")" || true
     [ "$(mxb_jget "$out" ok)" = 1 ]
 }
 mxb_trennen() {
@@ -945,7 +984,7 @@ mxb_wache() {   # mxb_wache [auto]
     mx_installed || return 0
     mxb_load
     mxb_any_on || { [ -f "$MXB_STATE" ] && mxb_state; return 0; }
-    local p out brs links rooms n
+    local p out brs links nach rooms n
     if p=$(mx_panik_lesen 2>/dev/null); then mxb_panik_apply "$p"; fi   # unbekannt → nichts ändern (wie die Wache von GhostChat)
     if MXB_EXCL=$(mxb_excl_json); then mxb_halt_apply 0; else MXB_EXCL=null; mxb_halt_apply 1; fi
     [ -n "$(mx_env_get MX_ADMIN_TOKEN)" ] || { mxb_state; return 0; }
@@ -958,12 +997,14 @@ mxb_wache() {   # mxb_wache [auto]
         brs=$(python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); b=json.load(sys.stdin); d[b["name"]]=b; print(json.dumps(d, ensure_ascii=False))' "$brs" < <(mxb_br_json "$n"))
     done
     links=$(python3 -I -c 'import json,sys; print(json.dumps(json.loads(sys.argv[1])["links"]))' "$(mxb_links)")
-    out=$(MXB_ANTWORT_WAIT=${MXB_ANTWORT_WAIT:-6} mxb_call wache "$(MX_J_BR=$brs MX_J_LI=$links python3 -I -c 'import json,os; print(json.dumps({"brs": json.loads(os.environ["MX_J_BR"]), "links": json.loads(os.environ["MX_J_LI"])}))')")
+    nach=$(python3 -I -c 'import json,sys; print(json.dumps(json.loads(sys.argv[1])["nachsorge"]))' "$(mxb_links)")
+    out=$(MXB_ANTWORT_WAIT=${MXB_ANTWORT_WAIT:-6} mxb_call wache "$(MX_J_BR=$brs MX_J_LI=$links MX_J_NA=$nach python3 -I -c 'import json,os; e=os.environ; print(json.dumps({"brs": json.loads(e["MX_J_BR"]), "links": json.loads(e["MX_J_LI"]), "nachsorge": json.loads(e["MX_J_NA"])}))')")
     if [ -z "$out" ]; then [ "${1:-}" = auto ] || warn "Brücken-Wache: Prüfung fehlgeschlagen (läuft Synapse? Protokoll: $MX_LOG)."; mxb_state; return 1; fi
     # getrennte Räume aus der Liste nehmen (mit Grund, die letzten 20 bleiben für die Anzeige)
     mxb_links_put "$(python3 -I -c 'import json,sys,time; d=json.loads(sys.argv[1]); r=json.loads(sys.argv[2]); v={(x["bridge"],x["room"]):x["grund"] for x in r["verstoss"]}
 d["entfernt"]=(d.get("entfernt") or [])+[{"bridge":x["bridge"],"room":x["room"],"grund":v[(x["bridge"],x["room"])],"time":int(time.time())} for x in d["links"] if (x["bridge"],x["room"]) in v]
-d["links"]=[x for x in d["links"] if (x["bridge"],x["room"]) not in v]; d["entfernt"]=d["entfernt"][-20:]; print(json.dumps(d, ensure_ascii=False))' "$(mxb_links)" "$out")" || true
+d["nachsorge"]=[x for x in d["nachsorge"] if (x["bridge"],x["room"]) not in v]+[{"bridge":b,"room":r,"since":int(time.time())} for (b,r) in sorted(v) if (b,r) in {(x["bridge"],x["room"]) for x in d["links"]}]
+d["nachsorge"]=d["nachsorge"][-100:]; d["links"]=[x for x in d["links"] if (x["bridge"],x["room"]) not in v]; d["entfernt"]=d["entfernt"][-20:]; print(json.dumps(d, ensure_ascii=False))' "$(mxb_links)" "$out")" || true
     python3 -I -c 'import json,sys; r=json.loads(sys.argv[1])
 for x in r["verstoss"]: print("WARN 🔗 %s-Brücke aus Raum %s entfernt (%s)" % (x["bridge"], x["room"][:44], x["grund"]))
 for f in r["fehler"]: print("WARN 🔗 " + f)' "$out" | while IFS= read -r l; do warn "${l#WARN }"; done
