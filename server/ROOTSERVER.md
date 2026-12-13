@@ -89,7 +89,15 @@ bash /root/ghostenode/server/ghostnode-root.sh login entsperren         # „Zu 
 bash /root/ghostenode/server/ghostnode-root.sh login passwort BENUTZER   # Einmal-Passwort, beim Login neu setzen
 bash /root/ghostenode/server/ghostnode-root.sh login 2fa-aus BENUTZER   # Zwei-Faktor aus (Handy verloren)
 bash /root/ghostenode/server/ghostnode-root.sh login aktivieren BENUTZER
+bash /root/ghostenode/server/ghostnode-root.sh login 2fa-hebel-zuruecksetzen   # 🔐 2FA-Hebel der Besitzerin zurück (Passkey verloren)
 ```
+
+**🔐 2FA-Hebel (Zentrale → Rollen & Rechte, nur die Besitzerin):** Stufe je Rolle `passkey` (Admin-Zentrale nur mit Passkey/Schlüssel mit PIN oder
+Biometrie, z. B. Windows Hello) · `login` · `heikel` · `aus`, Rechte-Liste „immer 2FA“, Schalter „Anmeldung ohne 2FA“ und „nur Passkey“ für ihr
+eigenes Konto. Senken nur mit Geräte-Freigabe (sobald ein Freigabe-Gerät eingetragen ist). Fester Boden (18+ manuell, Darkroom, phpMyAdmin, Superuser,
+Admin-Geräte, Backups, Dienste, der Hebel selbst) verlangt immer frisch Passwort + 2FA (Stufe `passkey`: Passwort + Passkey). Passkey verloren:
+`login 2fa-hebel-zuruecksetzen` schaltet „nur Passkey“ und „Anmeldung ohne 2FA“ der Besitzerin aus und setzt ihre Rollen von `passkey` auf `login`
+(2FA bleibt Pflicht) – nur als root, protokolliert, nie über die Webseite.
 
 ## Server-Dashboard im Admin-Panel
 
@@ -1690,6 +1698,12 @@ Primärer Nameserver **ns1** auf diesem Server, sekundärer **ns2** auf einem zw
 Hosters als externe Sekundär-Nameserver (siehe unten). Beide sind öffentlich und nur
 autoritativ (keine Rekursion, Antwort-Bremse `mod-rrl`). Software: Knot DNS aus den Paketquellen (`knot`, `knot-dnsutils`, `knot-dnssecutils`, GPL-3.0).
 GhostNode ändert beim Registrar **nie** etwas – `ghostnode dns pruefen DOMAIN` zeigt die Schritte.
+
+**🎮 Spiel-Adresse ohne Port:** `ghostnode dns spiel minecraft 25565` legt `mc.<domain>` an (SRV `_minecraft._tcp.mc` → Ziel:Port, dazu ein CNAME `mc` → Ziel, wenn der Name frei ist) –
+Spieler tippen nur `mc.<domain>`. Dienste: `minecraft`, `ts3`, `mumble` (nur Programme, die SRV selbst auflösen; Minecraft Bedrock und die meisten Steam-Spiele wie Valheim,
+Rust, ARK, CS2 nicht). Vorgaben: Name `mc`/`ts`/`mumble` (belegt → `mc2` …), Ziel = `ghostnode dns spiel ziel node2` (sonst erster A/AAAA-Name `node2`/`node`/`play`/`game`);
+Änderungen mit `--name=`, `--ziel=`, `--zone=`, `--ohne-cname`, `--prio=`, `--gewicht=`. `ghostnode dns spiel liste` zeigt sie, `ghostnode dns spiel pruefen NAME DIENST` fragt ns1/ns2.
+Vorhandene Einträge werden nie überschrieben (Konflikt → Abbruch). Dasselbe in der Zentrale: Bereich DNS → Karte „🎮 Spiel-Adresse ohne Port“.
 
 **Auf dem GhostNode-Server (ns1):**
 ```

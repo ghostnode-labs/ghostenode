@@ -426,7 +426,8 @@ good = [('dns_export', ''), ('dns_sync', ''), ('dns_zone_add', 'gn.example'), ('
         ('dns_dnssec', 'gn.example aus'), ('dns_import', 'gn.example 0123456789abcdef'), ('dns_rr_add', 'gn.example|www|A|3600|192.0.2.1'),
         ('dns_rr_add', 'gn.example|@|TXT|600|v=spf1 mx -all'), ('dns_rr_del', 'gn.example|www|A|'), ('dns_rr_del', 'gn.example|www|A|192.0.2.1'),
         ('dns_rr_edit', 'gn.example|www|A|192.0.2.1|300|192.0.2.2'), ('dns_ext_add', 'ns1.hoster.example 192.0.2.53,2001:db8::53 tsig 192.0.2.54'),
-        ('dns_ext_add', 'ns2.hoster.example 198.51.100.53 ohne'), ('dns_ext_del', 'ns1.hoster.example')]
+        ('dns_ext_add', 'ns2.hoster.example 198.51.100.53 ohne'), ('dns_ext_del', 'ns1.hoster.example'),
+        ('dns_spiel_add', 'mc.gn.example minecraft node2 25565 0 5 cname'), ('dns_spiel_add', 'ts.gn.example ts3 host.anbieter.example. 9987 0 5 ohne'), ('dns_spiel_check', 'mc.gn.example minecraft')]
 bad = [('dns_ext_add', 'ns1.hoster.example 192.0.2.53'), ('dns_ext_add', 'ns1.hoster.example 192.0.2.53 tsig;id'), ('dns_ext_add', 'ns1.hoster.example 10.0.0.0/8 tsig'),
        ('dns_ext_add', 'ns1.hoster.example 0.0.0.0 ohne'), ('dns_ext_add', 'ns1.hoster.example :: ohne'), ('dns_ext_add', 'ns1.hoster.example 2001:DB8::1 ohne'),
        ('dns_ext_add', 'ns1.hoster.example 2001:db8:0::1 ohne'), ('dns_ext_add', 'ns1.hoster.example 1.2.3.4,1.2.3.4 ohne'), ('dns_ext_add', 'ns1.hoster.example 01.2.3.4 ohne'),
@@ -437,7 +438,11 @@ bad = [('dns_ext_add', 'ns1.hoster.example 192.0.2.53'), ('dns_ext_add', 'ns1.ho
        ('dns_rr_add', 'gn.example|www|PTR|3600|x.'), ('dns_rr_add', 'gn.example|www|A|30|192.0.2.1'), ('dns_rr_add', 'gn.example|w w|A|3600|1.2.3.4'),
        ('dns_rr_add', 'gn.example|www|TXT|3600|-all'), ('dns_rr_add', 'gn.example|www|TXT|3600|a"b'), ('dns_rr_add', 'gn.example|www|TXT|3600|a\\b'),
        ('dns_rr_add', 'gn.example|www|A|3600|1.2.3.4|x'), ('dns_rr_add', 'gn.example|www|TXT|3600|a\nb'), ('dns_rr_edit', 'gn.example|www|A|1.2.3.4|300'),
-       ('dns_unbekannt', 'gn.example'), ('dns_rr_add', 'GN.EXAMPLE|www|A|3600|1.2.3.4')]
+       ('dns_unbekannt', 'gn.example'), ('dns_rr_add', 'GN.EXAMPLE|www|A|3600|1.2.3.4'),
+       ('dns_spiel_add', 'mc.gn.example bedrock node2 19132 0 5 cname'), ('dns_spiel_add', 'mc.gn.example valheim node2 2456 0 5 cname'), ('dns_spiel_add', 'mc.gn.example minecraft node2 0 0 5 cname'),
+       ('dns_spiel_add', 'mc.gn.example minecraft node2 70000 0 5 cname'), ('dns_spiel_add', 'mc.gn.example minecraft node2 25565 0 5'), ('dns_spiel_add', 'mc.gn.example minecraft node2;id 25565 0 5 cname'),
+       ('dns_spiel_add', 'mc.gn.example minecraft node2 25565 0 5 ja'), ('dns_spiel_add', '_mc.gn.example minecraft node2 25565 0 5 cname'), ('dns_spiel_add', 'mc.gn.example minecraft node2 25565 99999 5 cname'),
+       ('dns_spiel_check', 'mc.gn.example minecraft x'), ('dns_spiel_check', 'mc.gn.example ts3;id')]
 for a, x in good:
     c = dns_action(a, x); print('GOOD', a, json.dumps(c[0]))
 print('BADALL', all(dns_action(a, x)[0][0] == 'sh' for a, x in bad), [x for a, x in bad if dns_action(a, x)[0][0] != 'sh'])
@@ -451,6 +456,9 @@ t $(( $? == 0 )) "Agent: DNSSEC aus, Import, Übernahme, Ändern"
 has "$T/agent.txt" '^GOOD dns_ext_add \[.*"dns", "sekundaer", "extern", "add", "--ip=192.0.2.53,2001:db8::53", "--transfer-ip=192.0.2.54", "--tsig", "--", "ns1.hoster.example"\]$' \
   && has "$T/agent.txt" '^GOOD dns_ext_add \[.*"add", "--ip=198.51.100.53", "--ohne-tsig", "--", "ns2.hoster.example"\]$' && has "$T/agent.txt" '^GOOD dns_ext_del \[.*"extern", "entfernen", "--", "ns1.hoster.example"\]$'
 t $(( $? == 0 )) "Agent: externe Nameserver als einzelne Argumente (Name nach „--“)"
+has "$T/agent.txt" '^GOOD dns_spiel_add \[.*"dns", "spiel", "--prio=0", "--gewicht=5", "--", "mc.gn.example", "minecraft", "node2", "25565"\]$' && has "$T/agent.txt" '^GOOD dns_spiel_add \[.*"--ohne-cname", "--", "ts.gn.example", "ts3", "host.anbieter.example.", "9987"\]$' \
+  && has "$T/agent.txt" '^GOOD dns_spiel_check \[.*"spiel", "pruefen", "--", "mc.gn.example", "minecraft"\]$'; t $(( $? == 0 )) "Agent: Spiel-Adresse als einzelne Argumente (Dienst aus fester Liste)"
+sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$RSRC" | grep -q "'dns_spiel_add'" && ! sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$RSRC" | grep -q "'dns_spiel_check'"; t $(( $? == 0 )) "Agent: dns_spiel_add nur Superuser, Prüfen auch für Admins mit Code"
 sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$RSRC" | grep -q "'dns_ext_add', 'dns_ext_del'"; t $(( $? == 0 )) "Agent: dns_ext_add/dns_ext_del nur für Superuser (mit Geräte-Freigabe, falls eingerichtet)"
 has "$T/agent.txt" '^BADALL True \[\]$' && has "$T/agent.txt" '^OTHER True$'; t $(( $? == 0 )) "Agent: ungültige/eingeschleuste DNS-Aufträge abgelehnt, andere Aufträge unberührt"
 root_grep -q "special = dns_action(act, arg) or special_action(act, arg)" && root_grep -q "out\['dns'\] = dn" && root_grep -q "try: dns_tick()"; t $(( $? == 0 )) "Agent: Aufträge, Status (dns.json) und Export alle 10 Minuten eingehängt"
@@ -488,6 +496,50 @@ grep -q '^rc=0' "$T/pair.out" && grep -q 'Glue ns2.gn.example → 198.51.100.7' 
 )
 grep -q '^rc=1' "$T/pair2.out" && grep -q 'verbinden root@IPv4' "$T/pair2.out"; t $(( $? == 0 )) "ns2 verbinden mit Hostnamen ohne bekannte IP → klare Meldung"
 cp -p "$T/dns.conf.vor-ns2" "$DNS_CONF"   # Ausgangsstand für die folgenden Tests
+
+# ---- 🎮 Spiel-Adresse ohne Port (SRV-Helfer): nur Spiel + Port, Vorgaben für Name/Ziel, nichts wird still überschrieben
+# (läuft hier, weil danach „remove“ den DNS-Stand abschaltet)
+run eintrag add gn.example node2 A 192.0.2.60
+: > "$OUT"; run spiel minecraft 25565; is "$?" "1" "spiel: mehrere Zonen ohne --zone → Fehler"; has "$OUT" '^DIE Mehrere'; t $(( $? == 0 )) "spiel: Hinweis auf --zone"
+: > "$OUT"; run spiel minecraft 25565 --zone=gn.example; is "$?" "0" "spiel minecraft 25565 $(grep DIE "$OUT")"
+has "$Z" '^_minecraft\._tcp\.mc	3600	IN	SRV	0 5 25565 node2$' && has "$Z" '^mc	3600	IN	CNAME	node2$'; t $(( $? == 0 )) "spiel: Vorgaben – Name mc, Ziel node2 (erkannt), SRV 0 5 25565 + CNAME mc → node2"
+has "$OUT" 'OK Spiel-Adresse mc\.gn\.example → node2\.gn\.example:25565 \(Minecraft\), CNAME mc → node2 angelegt'; t $(( $? == 0 )) "spiel: Meldung in Klartext"
+S3=$(dns_zone_serial "$Z"); [ "$S3" -gt "$S1" ]; t $(( $? == 0 )) "spiel: Serial erhöht (ein Commit für SRV + CNAME)"
+run spiel minecraft 25566 --zone=gn.example; has "$Z" '^_minecraft\._tcp\.mc2	3600	IN	SRV	0 5 25566 node2$' && has "$Z" '^mc2	3600	IN	CNAME	node2$'; t $(( $? == 0 )) "spiel: Name belegt → nächster freier (mc2)"
+cp "$Z" "$T/z.spiel"
+: > "$OUT"; run spiel minecraft 25570 --zone=gn.example --name=mc; has "$OUT" '^DIE Konflikt: _minecraft\._tcp\.mc hat schon einen SRV-Eintrag'; t $(( $? == 0 )) "spiel: Konflikt (anderer SRV am Namen) → Abbruch, nichts überschrieben"
+cmp -s "$Z" "$T/z.spiel"; t $(( $? == 0 )) "spiel: Konflikt ändert die Zone nicht"
+: > "$OUT"; run spiel minecraft 25565 --zone=gn.example --name=mc --ziel=node2; has "$OUT" '^DIE Konflikt|OK Spiel-Adresse mc\.gn\.example gibt es schon'; t $(( $? == 0 )) "spiel: gleicher Eintrag nochmal → „gibt es schon“ oder Konflikt (kein Doppel)"
+run eintrag add gn.example mumble TXT 'frei=nein'; run spiel mumble 64738 --zone=gn.example; has "$Z" '^_mumble\._tcp\.mumble2	3600	IN	SRV	0 5 64738 node2$'; t $(( $? == 0 )) "spiel: Name mit fremden Einträgen gilt als belegt → mumble2"
+run eintrag add gn.example voice A 192.0.2.61; : > "$OUT"; run spiel ts3 9987 --zone=gn.example --name=voice; has "$Z" '^_ts3\._udp\.voice	3600	IN	SRV	0 5 9987 node2$' && ! has "$Z" '^voice	3600	IN	CNAME'; t $(( $? == 0 )) "spiel: Name hat schon A → kein CNAME daneben (nichts überschrieben)"
+has "$OUT" '^WARN .*kein CNAME angelegt'; t $(( $? == 0 )) "spiel: Hinweis, dass kein CNAME angelegt wurde"
+run spiel ts3 9987 --zone=gn.example --name=ts --ohne-cname --prio=10 --gewicht=20; has "$Z" '^_ts3\._udp\.ts	3600	IN	SRV	10 20 9987 node2$' && ! has "$Z" '^ts	'; t $(( $? == 0 )) "spiel: --ohne-cname, --prio, --gewicht"
+run spiel minecraft 25577 --zone=gn.example --name=ext --ziel=host.anbieter.example.; has "$Z" '^_minecraft\._tcp\.ext	3600	IN	SRV	0 5 25577 host\.anbieter\.example\.$' && has "$Z" '^ext	3600	IN	CNAME	host\.anbieter\.example\.$'; t $(( $? == 0 )) "spiel: Ziel außerhalb der Zone mit Punkt am Ende"
+run spiel minecraft 25578 --zone=gn.example --name=voll --ziel=node2.gn.example; has "$Z" '^_minecraft\._tcp\.voll	3600	IN	SRV	0 5 25578 node2$'; t $(( $? == 0 )) "spiel: Ziel als voller Name in der Zone → relativ"
+for bad in "minecraft 25565 --name=x1 --ziel=host.anbieter.example|DIE Ziel .*Namen außerhalb" "minecraft 0 --name=x2|DIE Port" "minecraft 70000 --name=x3|DIE Port" "minecraft 25565x --name=x4|DIE Port" \
+           "bedrock 19132 --name=x5|DIE Unbekannter Dienst" "valheim 2456 --name=x6|DIE Unbekannter Dienst" "minecraft 25565 --name=_x|DIE " 'minecraft 25565 --name=a;b|DIE ' "minecraft 25565 --name=x7 --ziel=ftp|DIE Ziel ftp ist ein CNAME" \
+           "minecraft 25565 --name=x8 --prio=70000|DIE Priorität" "minecraft 25565 --name=x9 --ziel=\$(id)|DIE " "minecraft 25565 --name=x10 --zone=sylvan.example|DIE Kein Standard-Ziel" "minecraft 25565 --zone=fremd.example|DIE Zone fremd"; do
+    : > "$OUT"; cp "$Z" "$T/z.before2"; if [[ "${bad%%|*}" == *--zone=* ]]; then run spiel ${bad%%|*}; else run spiel ${bad%%|*} --zone=gn.example; fi; has "$OUT" "^${bad#*|}"; t $(( $? == 0 )) "spiel abgelehnt: ${bad%%|*}"
+done
+cmp -s "$Z" "$T/z.before2"; t $(( $? == 0 )) "spiel: abgelehnte Eingaben ändern nichts"
+: > "$OUT"; run spiel minecraft 25565 --name=nz --zone=sylvan.example; has "$OUT" '^DIE Kein Standard-Ziel bekannt'; t $(( $? == 0 )) "spiel: kein Ziel bekannt → fragt einmal nach (spiel ziel NAME)"
+run spiel ziel node2; is "$(cat "$DNS_DIR/spiel-ziel")" "node2" "spiel ziel: Standard-Ziel gespeichert"
+run spiel minecraft 25565 --name=nz --zone=sylvan.example; has "$KNOT_ZDIR/sylvan.example.zone" '^_minecraft\._tcp\.nz	3600	IN	SRV	0 5 25565 node2$'; t $(( $? == 0 )) "spiel: gespeichertes Standard-Ziel wird benutzt"
+run spiel ziel 'a;b'; has "$T/screen.txt" 'Ungültiges Ziel'; t $(( $? == 0 )) "spiel ziel: ungültig abgelehnt"
+run spiel liste; grep -q 'mc.gn.example → node2.gn.example:25565 (Minecraft)' "$T/screen.txt" && grep -q 'ts.gn.example → node2.gn.example:9987 (TeamSpeak 3)' "$T/screen.txt" && grep -q 'mumble2.gn.example → node2.gn.example:64738 (Mumble)' "$T/screen.txt" && grep -q 'ext.gn.example → host.anbieter.example:25577' "$T/screen.txt"
+t $(( $? == 0 )) "spiel liste: Klartext „name → ziel:port (Dienst)“"
+# Prüfen: SRV + Ziel auf ns1/ns2 (Antworten aus der Tabelle)
+for ip in 203.0.113.10 198.51.100.20; do
+    ans $ip _minecraft._tcp.mc.gn.example SRV "_minecraft._tcp.mc.gn.example. 3600 IN SRV 0 5 25565 node2.gn.example."
+    ans $ip node2.gn.example A "node2.gn.example. 3600 IN A 192.0.2.60"
+    ans $ip mc.gn.example CNAME "mc.gn.example. 3600 IN CNAME node2.gn.example."
+done
+: > "$OUT"; run spiel pruefen mc.gn.example minecraft; is "$?" "0" "spiel pruefen: alles da"
+has "$OUT" '^OK 203\.0\.113\.10: _minecraft\._tcp\.mc\.gn\.example\. → node2\.gn\.example\. Port 25565' && has "$OUT" '^OK 203\.0\.113\.10: Ziel node2\.gn\.example\. → 192\.0\.2\.60' && has "$OUT" '^OK 198\.51\.100\.20: _minecraft' && has "$OUT" '^OK Name mc\.gn\.example löst auch ohne SRV auf'; t $(( $? == 0 )) "spiel pruefen: SRV, Ziel (A) und Name ohne SRV auf ns1 und ns2"
+grep -q 'dig +short SRV _minecraft._tcp.mc.gn.example.' "$T/screen.txt"; t $(( $? == 0 )) "spiel pruefen: dig-Befehl zum Kopieren"
+NX["203.0.113.10|_minecraft._tcp.nix.gn.example"]=1; : > "$OUT"; run spiel pruefen nix.gn.example minecraft; is "$?" "1" "spiel pruefen: SRV fehlt → Fehler"; has "$OUT" '^FAIL .*gibt es nicht'; t $(( $? == 0 )) "spiel pruefen: Meldung"
+ans 203.0.113.10 _ts3._udp.ts.gn.example SRV "_ts3._udp.ts.gn.example. 3600 IN SRV 0 5 9987 leer.gn.example."; : > "$OUT"; run spiel pruefen ts.gn.example ts3; has "$OUT" '^FAIL .*Ziel leer\.gn\.example\. hat keine A/AAAA'; t $(( $? == 0 )) "spiel pruefen: Ziel ohne A/AAAA → Fehler"
+run hilfe; grep -q 'spiel DIENST PORT' "$T/screen.txt"; t $(( $? == 0 )) "hilfe: Spiel-Adresse"
 
 # ---- Status, Hilfe, remove
 ans 198.51.100.20 gn.example SOA "gn.example. 3600 IN SOA ns1.gn.example. hostmaster.gn.example. 2026120503 3600 900 1209600 300"

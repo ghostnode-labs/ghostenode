@@ -658,6 +658,149 @@ dns_rr_change() {   # dns_rr_change add|del|aendern DOMAIN NAME TYP [WERT] [NEUW
     dns_export >/dev/null 2>&1 || true
 }
 
+# ---- 🎮 Spiel-Adresse ohne Port (SRV-Helfer): „mc.D“ statt „host:25565“ – ein SRV-Eintrag (RFC 2782) + optional ein CNAME auf den Namen
+# Nur Dienste, deren Programm SRV wirklich selbst auflöst (eigene Umsetzung; gelesen zur Orientierung, nicht live geprüft):
+#   Minecraft Java  _minecraft._tcp – Minecraft Wiki „Tutorials/Setting up a server“ (SRV-Auflösung, solange kein Port angegeben ist)
+#   TeamSpeak 3     _ts3._udp       – TeamSpeak-Wissensdatenbank „DNS SRV records“ (der Client fragt _ts3._udp.<Name>)
+#   Mumble          _mumble._tcp    – Mumble-Wiki „Murmur / SRV records“ (Client fragt _mumble._tcp.<Name>)
+# NICHT: Minecraft Bedrock und die meisten Steam-Spiele (Valheim, Rust, ARK, CS2 …) – dort bleibt der Port nötig.
+dns_spiel_dienst() { case "${1:-}" in minecraft) echo _minecraft._tcp ;; ts3) echo _ts3._udp ;; mumble) echo _mumble._tcp ;; *) return 1 ;; esac; }
+dns_spiel_label() { case "${1:-}" in _minecraft._tcp) echo Minecraft ;; _ts3._udp) echo TeamSpeak\ 3 ;; _mumble._tcp) echo Mumble ;; *) echo "$1" ;; esac; }
+dns_spiel_zone() {   # dns_spiel_zone VOLLER-NAME → längste eigene Zone, unter der der Name liegt (sonst Rückgabe 1)
+    local n=$1 z best=""
+    while read -r z; do [ -n "$z" ] || continue; if [ "$n" = "$z" ] || [[ "$n" == *".$z" ]]; then [ "${#z}" -gt "${#best}" ] && best=$z; fi; done < <(dns_zones)
+    [ -n "$best" ] && echo "$best"
+}
+dns_spiel_full() {   # dns_spiel_full DOMAIN ZIEL → voller Name ohne Punkt („@“ = Domain, relativ = darunter, sonst wie angegeben)
+    case "$2" in '@') echo "$1" ;; *.) echo "${2%.}" ;; *) echo "$2.$1" ;; esac
+}
+dns_spiel_target() {   # dns_spiel_target DOMAIN ZIEL → Ziel für den SRV-Wert (relativ oder voller Name mit Punkt), sonst Rückgabe 1 (Grund auf stdout)
+    local d=$1 t; t=$(printf '%s' "${2:-}" | tr 'A-Z' 'a-z')
+    case "$t" in *.|'@') ;; "$d") t="$d." ;; *".$d") t="$t." ;; *.*) echo "Ziel „$2“: Namen außerhalb der Zone mit Punkt am Ende angeben (z. B. host.anbieter.example.)"; return 1 ;; esac
+    t=$(dns_target_norm "$t" "$d") || { echo "Ungültiges Ziel „$2“"; return 1; }
+    echo "$t"
+}
+dns_spiel_add() {   # dns_spiel_add NAME DIENST ZIEL PORT [--prio=N] [--gewicht=N] [--ttl=N] [--ohne-cname] – ein Zonen-Commit (SRV + ggf. CNAME)
+    local fq dienst=${2:-} ziel=${3:-} port=${4:-} d nn svc own tgt prio gew ttl rr tmp x have cn=0 note="" tfull
+    fq=$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z'); fq=${fq%.}
+    dns_need_primary
+    dns_domain_ok "$fq" || die "Aufruf: ghostnode dns spiel NAME DIENST ZIEL PORT [--ohne-cname]   (NAME voll, z. B. mc.beispiel.org)"
+    svc=$(dns_spiel_dienst "$dienst") || die "Unbekannter Dienst „$dienst“ (erlaubt: minecraft, ts3, mumble). Minecraft Bedrock und die meisten Steam-Spiele (Valheim, Rust, ARK, CS2 …) kennen kein SRV – dort bleibt der Port nötig."
+    d=$(dns_spiel_zone "$fq") || die "Für $fq gibt es hier keine Zone (ghostnode dns zone liste)."
+    nn=$(dns_name_norm "$fq" "$d") || die "Ungültiger Name „$fq“."
+    case "$nn" in _*|*'*'*) die "Ungültiger Name „$nn“ (kein „_“ am Anfang, kein Platzhalter)." ;; esac
+    { [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$port" -le 65535 ]; } || die "Port: 1 bis 65535."
+    prio=$(dns_opt --prio || echo 0); gew=$(dns_opt --gewicht || echo 5); ttl=$(dns_opt --ttl || echo "$DNS_TTL")
+    for x in "$prio" "$gew"; do { [[ "$x" =~ ^(0|[1-9][0-9]{0,4})$ ]] && [ "$x" -le 65535 ]; } || die "Priorität/Gewicht: 0 bis 65535."; done
+    dns_ttl_ok "$ttl" || die "--ttl: 60 bis 604800 Sekunden"
+    tgt=$(dns_spiel_target "$d" "$ziel") || die "$tgt"
+    if [ "$nn" = '@' ]; then own=$svc; else own=$svc.$nn; fi
+    rr=$(dns_rr_file "$d"); tmp=$(mktemp "$DNS_DIR/.rr.XXXXXX"); [ -f "$rr" ] && cp "$rr" "$tmp"
+    x=$(dns_rr_norm "$d" SRV "$prio $gew $port $tgt") || { rm -f "$tmp"; die "Ungültiger Wert: $DNS_WHY"; }
+    # Konflikte nie still überschreiben: gleicher Eintrag = nichts zu tun, anderer SRV/CNAME am Namen = Abbruch mit Hinweis
+    if awk -F'\t' -v n="$own" -v v="$x" '$1==n && $3=="SRV" && $4==v {f=1} END{exit !f}' "$tmp"; then rm -f "$tmp"; ok "Spiel-Adresse $fq gibt es schon."; return 0; fi
+    have=$(awk -F'\t' -v n="$own" '$1==n && $3=="SRV" {print $4; exit}' "$tmp")
+    [ -z "$have" ] || { rm -f "$tmp"; die "Konflikt: $own hat schon einen SRV-Eintrag ($have) – erst löschen: ghostnode dns eintrag del $d $own SRV"; }
+    if awk -F'\t' -v n="$own" '$1==n && $3=="CNAME" {f=1} END{exit !f}' "$tmp"; then rm -f "$tmp"; die "Konflikt: $own ist ein CNAME – daneben darf es keinen SRV-Eintrag geben."; fi
+    case "$tgt" in
+        *.|'@') ;;
+        *) if awk -F'\t' -v n="$tgt" '$1==n && $3=="CNAME" {f=1} END{exit !f}' "$tmp"; then rm -f "$tmp"; die "Ziel $tgt ist ein CNAME – das SRV-Ziel muss ein Name mit A/AAAA sein (RFC 2782)."; fi
+           awk -F'\t' -v n="$tgt" '$1==n && ($3=="A" || $3=="AAAA") {f=1} END{exit !f}' "$tmp" || note="Hinweis: Ziel $tgt hat in der Zone keinen A/AAAA-Eintrag." ;;
+    esac
+    printf '%s\t%s\tSRV\t%s\n' "$own" "$ttl" "$x" >> "$tmp"
+    # CNAME auf den Namen selbst (für Clients ohne SRV), nur wenn dort noch nichts steht, das daneben nicht erlaubt ist
+    if [ "$nn" != '@' ] && ! dns_flag --ohne-cname && [ "$tgt" != "$nn" ]; then
+        if awk -F'\t' -v n="$nn" '$1==n {f=1} END{exit !f}' "$tmp"; then note="${note:+$note }Der Name $nn hat schon Einträge – kein CNAME angelegt (nichts überschrieben)."
+        else printf '%s\t%s\tCNAME\t%s\n' "$nn" "$ttl" "$tgt" >> "$tmp"; cn=1; fi
+    fi
+    dns_commit "$d" "$tmp" || { rm -f "$tmp"; die "$DNS_WHY"; }
+    rm -f "$tmp"
+    tfull=$(dns_spiel_full "$d" "$tgt")
+    ok "Spiel-Adresse $fq → $tfull:$port ($(dns_spiel_label "$svc"))$([ "$cn" = 1 ] && echo ", CNAME $nn → $tgt") angelegt (Serial $DNS_SERIAL)"
+    [ -z "$note" ] || warn "$note"
+    dns_export >/dev/null 2>&1 || true
+}
+dns_spiel_ziel_file() { echo "$DNS_DIR/spiel-ziel"; }
+dns_spiel_free() {   # dns_spiel_free ZONE SRV-NAME BASIS → erster freier Name: BASIS, BASIS2, BASIS3 … (frei = kein SRV dort und der Name selbst ohne Einträge)
+    local d=$1 svc=$2 b=$3 rr i=1 n; rr=$(dns_rr_file "$d")
+    while :; do
+        if [ "$i" = 1 ]; then n=$b; else n=$b$i; fi
+        if ! { [ -f "$rr" ] && awk -F'\t' -v a="$n" -v s="$svc.$n" '$1==a || $1==s {f=1} END{exit !f}' "$rr"; }; then echo "$n"; return 0; fi
+        i=$((i + 1)); [ "$i" -le 99 ] || return 1
+    done
+}
+dns_spiel_auto() {   # dns_spiel_auto DIENST PORT [--zone=D] [--name=N] [--ziel=Z] – nur Spiel + Port nötig, der Rest sind Vorgaben
+    local dienst=${1:-} port=${2:-} svc d z n ziel c base rr zl
+    dns_need_primary
+    svc=$(dns_spiel_dienst "$dienst") || die "Unbekannter Dienst „$dienst“ (erlaubt: minecraft, ts3, mumble). Minecraft Bedrock und die meisten Steam-Spiele (Valheim, Rust, ARK, CS2 …) kennen kein SRV – dort bleibt der Port nötig."
+    d=$(dns_opt --zone || true)
+    if [ -z "$d" ]; then
+        zl=$(dns_zones | head -2); [ "$(printf '%s\n' "$zl" | grep -c .)" = 1 ] || die "Mehrere (oder keine) Zonen – --zone=DOMAIN angeben (ghostnode dns zone liste)."
+        d=$zl
+    fi
+    d=$(printf '%s' "$d" | tr 'A-Z' 'a-z'); dns_has_zone "$d" || die "Zone $d gibt es hier nicht."
+    rr=$(dns_rr_file "$d")
+    ziel=$(dns_opt --ziel || true)
+    [ -n "$ziel" ] || { [ -f "$(dns_spiel_ziel_file)" ] && ziel=$(head -1 "$(dns_spiel_ziel_file)"); }
+    if [ -z "$ziel" ] && [ -f "$rr" ]; then for c in node2 node play game; do awk -F'\t' -v n="$c" '$1==n && ($3=="A" || $3=="AAAA") {f=1} END{exit !f}' "$rr" && { ziel=$c; break; }; done; fi
+    [ -n "$ziel" ] || die "Kein Standard-Ziel bekannt – einmal angeben: ghostnode dns spiel ziel node2   (oder --ziel=node2)."
+    n=$(dns_opt --name || true)
+    if [ -z "$n" ]; then
+        case "$svc" in _minecraft._tcp) base=mc ;; _ts3._udp) base=ts ;; *) base=mumble ;; esac
+        n=$(dns_spiel_free "$d" "$svc" "$base") || die "Kein freier Name (${base}2 … ${base}99 belegt)."
+    fi
+    dns_spiel_add "$n.$d" "$dienst" "$ziel" "$port"
+}
+dns_spiel_list() {   # alle SRV-Spiel-Adressen aller Zonen: „mc.D → ziel:port (Dienst)“
+    local z rr own t v p w port tgt svc nm any=0
+    while read -r z; do
+        [ -n "$z" ] || continue
+        rr=$(dns_rr_file "$z"); [ -f "$rr" ] || continue
+        while IFS=$'\t' read -r own _ t v; do
+            [ "$t" = SRV ] || continue
+            case "$own" in _minecraft._tcp|_minecraft._tcp.*) svc=_minecraft._tcp ;; _ts3._udp|_ts3._udp.*) svc=_ts3._udp ;; _mumble._tcp|_mumble._tcp.*) svc=_mumble._tcp ;; *) continue ;; esac
+            nm=${own#"$svc"}; nm=${nm#.}; if [ -n "$nm" ]; then nm=$nm.$z; else nm=$z; fi
+            read -r p w port tgt <<<"$v"
+            printf '  %s → %s:%s (%s)\n' "$nm" "$(dns_spiel_full "$z" "$tgt")" "$port" "$(dns_spiel_label "$svc")"; any=1
+        done < "$rr"
+    done < <(dns_zones)
+    [ "$any" = 1 ] || echo "  Noch keine Spiel-Adresse (ghostnode dns spiel NAME DIENST ZIEL PORT)."
+    return 0
+}
+dns_spiel_check() {   # dns_spiel_check NAME DIENST → SRV + Ziel (A/AAAA) auf ns1 (und ns2) wie ein Spieler-Client es auflöst
+    local fq dienst=${2:-} svc d own nn ip out rc vals ttl v p w port tgt got4 got6
+    fq=$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z'); fq=${fq%.}
+    dns_need_primary
+    dns_domain_ok "$fq" || die "Aufruf: ghostnode dns spiel pruefen NAME DIENST"
+    svc=$(dns_spiel_dienst "$dienst") || die "Unbekannter Dienst „$dienst“ (erlaubt: minecraft, ts3, mumble)."
+    d=$(dns_spiel_zone "$fq") || die "Für $fq gibt es hier keine Zone."
+    nn=$(dns_name_norm "$fq" "$d") || die "Ungültiger Name."
+    if [ "$nn" = '@' ]; then own=$svc.$d.; else own=$svc.$fq.; fi
+    step "Spiel-Adresse prüfen: $fq ($(dns_spiel_label "$svc"))"
+    for ip in "$DNS_IP4" ${DNS_PEER_IP:+"$DNS_PEER_IP"}; do
+        rc=0; out=$(dns_q "$ip" "$own" SRV) || rc=$?
+        if [ "$rc" = 3 ]; then fail "$ip: $own gibt es nicht (SRV-Eintrag fehlt)"; continue; fi
+        [ "$rc" = 0 ] || { fail "$ip: keine Antwort auf $own"; continue; }
+        vals=$(dns_answer_vals "$own" SRV <<<"$out")
+        [ -n "$vals" ] || { fail "$ip: kein SRV-Eintrag für $own"; continue; }
+        while IFS=$'\t' read -r ttl v; do
+            read -r p w port tgt <<<"$v"
+            ok "$ip: $own → $tgt Port $port (Priorität $p, Gewicht $w)"
+            got4=$(dns_q "$ip" "$tgt" A | dns_answer_vals "$tgt" A | cut -f2 | paste -sd' ' -) || got4=""
+            got6=$(dns_q "$ip" "$tgt" AAAA | dns_answer_vals "$tgt" AAAA | cut -f2 | paste -sd' ' -) || got6=""
+            if [ -n "$got4$got6" ]; then ok "$ip: Ziel $tgt → ${got4}${got4:+ }${got6}"
+            else fail "$ip: Ziel $tgt hat keine A/AAAA-Antwort (SRV-Ziel muss auflösbar und kein CNAME sein)"; fi
+        done <<<"$vals"
+    done
+    if [ "$nn" != '@' ]; then
+        out=$(dns_q "$DNS_IP4" "$fq." A) || out=""
+        if [ -n "$(dns_answer_vals "$fq." A <<<"$out")" ] || [ -n "$(dns_q "$DNS_IP4" "$fq." CNAME | dns_answer_vals "$fq." CNAME)" ]; then ok "Name $fq löst auch ohne SRV auf (für Clients ohne SRV-Unterstützung)"
+        else warn "Name $fq selbst löst nicht auf (nur mit SRV-Unterstützung nutzbar – Bedrock/Steam-Spiele brauchen A/CNAME + Port)"; fi
+    fi
+    echo "  Von außen prüfen (nach der Umstellung beim Registrar): dig +short SRV $own"
+    return 0
+}
+
 # ---- Import (BIND-Format, z. B. Export aus dem netcup-CCP) – Parser ohne eval, nur bekannte Typen
 dns_parse_bind() {   # dns_parse_bind DOMAIN DATEI → „NAME<TAB>TTL<TAB>TYP<TAB>WERT“ (roh); Hinweise auf stderr (nur Zeilennummern)
     python3 -I - "$1" "$2" <<'PY'
@@ -1394,6 +1537,12 @@ dns_help() {
     zone liste | domain add D [--vorlage=ghostnode|leer] | domain remove D          Zonen
     eintrag liste D | add D NAME TYP WERT [--ttl=N] | del D NAME TYP [WERT] | aendern D NAME TYP ALT NEU [--ttl=N]
                                              Typen: A AAAA CNAME MX TXT SRV CAA NS – geprüft, Serial +1, kzonecheck vor dem Aktivieren
+    spiel DIENST PORT [--name=mc] [--ziel=node2] [--zone=D] [--ohne-cname] [--prio=N] [--gewicht=N]
+                                             🎮 Spiel-Adresse ohne Port: nur Spiel + Port – Name (mc/ts/mumble, sonst mc2 …) und Ziel (gespeichert oder
+                                             node2/node/play/game) sind Vorgaben; legt SRV (+ CNAME auf den Namen) an. DIENST minecraft|ts3|mumble;
+                                             Bedrock/Steam-Spiele (Valheim, Rust, ARK, CS2 …) kennen kein SRV
+    spiel ziel [NAME]                        Standard-Ziel für Spiele zeigen/setzen
+    spiel liste | spiel pruefen NAME DIENST  vorhandene Spiel-Adressen / SRV + Ziel auf ns1 (ns2) prüfen
     import D --datei=zone.txt                BIND-Export (z. B. netcup) übernehmen; NS/SOA werden ersetzt
     uebernehmen D [--namen=a,b] [--von=NS] [--aktivieren]   aktuelle öffentliche Einträge abfragen → Vorschau → Zone
     dnssec an|aus|status D                   automatisches Signieren (ECDSA P-256), DS-Eintrag für den Registrar
@@ -1438,6 +1587,15 @@ cmd_dns() {   # ghostnode dns …
                 aendern|ändern|edit) [ "${#pos[@]}" -eq 7 ] || die "Aufruf: ghostnode dns eintrag aendern DOMAIN NAME TYP \"ALTER WERT\" \"NEUER WERT\" [--ttl=N]"
                     dns_rr_change aendern "${d,,}" "${pos[3]}" "${pos[4]}" "${pos[5]}" "${pos[6]}" ;;
                 *) die "Aufruf: ghostnode dns eintrag liste D | add D NAME TYP WERT [--ttl=N] | del D NAME TYP [WERT] | aendern D NAME TYP ALT NEU" ;;
+            esac ;;
+        spiel|spiele|spieladresse)
+            case "${pos[1]:-}" in
+                liste|list|'') dns_need_primary; dns_spiel_list ;;
+                pruefen|prüfen|check) dns_spiel_check "${pos[2]:-}" "${pos[3]:-}"; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
+                ziel) dns_need_primary; if [ -z "${pos[2]:-}" ]; then cat "$(dns_spiel_ziel_file)" 2>/dev/null || echo "(kein Standard-Ziel gesetzt)"
+                      else dns_host_ok "${pos[2]}" || die "Ungültiges Ziel."; printf '%s\n' "${pos[2],,}" > "$(dns_spiel_ziel_file)"; ok "Standard-Ziel für Spiele: ${pos[2],,}"; fi ;;
+                *) [ "${#pos[@]}" -eq 3 ] || die "Aufruf: ghostnode dns spiel DIENST PORT [--name=mc] [--ziel=node2] [--zone=D] [--ohne-cname] [--prio=N] [--gewicht=N] | liste | pruefen NAME DIENST | ziel [NAME]   (DIENST: minecraft|ts3|mumble)"
+                   dns_spiel_auto "${pos[1]}" "${pos[2]}" ;;
             esac ;;
         import) dns_need_primary; dns_import "$(printf '%s' "${pos[1]:-}" | tr 'A-Z' 'a-z')" ;;
         uebernehmen|übernehmen|takeover) dns_need_primary; dns_takeover "$(printf '%s' "${pos[1]:-}" | tr 'A-Z' 'a-z')" ;;
