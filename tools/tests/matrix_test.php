@@ -95,7 +95,8 @@ t(throws(fn() => oidc_service_allowed_subs('gibtsnicht')), 'unbekannter Dienst �
 // ---------- /.well-known/matrix/* ----------
 t(mx_wellknown('client') === null && mx_wellknown('server') === null, 'ohne eingerichteten Homeserver: beide 404');
 set_setting('matrix_host', 'matrix.site.test'); set_setting('matrix_federation', '0');
-t(mx_wellknown('client') === ['m.homeserver' => ['base_url' => 'https://matrix.site.test']] && mx_wellknown('server') === null, 'Föderation aus (Standard): client zeigt auf matrix.<domain>, server = 404');
+t(mx_wellknown('client') === ['m.homeserver' => ['base_url' => 'https://matrix.site.test'], 'io.element.voip' => ['disable_fallback_ice' => true]] && mx_wellknown('server') === null, 'Föderation aus (Standard): client zeigt auf matrix.<domain>, server = 404');
+t(!str_contains(json_encode(mx_wellknown('client')), 'matrix.org') && !str_contains(json_encode(mx_wellknown('client')), 'jitsi'), '📞 .well-known: nie Rückfall auf turn.matrix.org (disable_fallback_ice), kein Jitsi');
 set_setting('matrix_federation', '1');
 t(mx_wellknown('server') === ['m.server' => 'matrix.site.test:443'], 'Föderation an: Delegation auf matrix.<domain>:443 (kein Port 8448)');
 set_setting('matrix_host', 'evil.test/"><x'); t(mx_wellknown('client') === null, 'ungültiger Host in der Einstellung → 404');
@@ -162,6 +163,20 @@ t(str_contains(sv_matrix_card(['users' => -1, 'rooms' => -1] + $st, null, $admin
 t(!preg_match('/gns_|syt_|secret|password/i', $html), 'Admin-Karte: keine Geheimnisse');
 t(sv_matrix_card($st, $btn, ['id' => 2, 'permissions' => ['admin.access']]) === '' && sv_matrix_card($st, $btn, null) === '' && sv_matrix_card($st, $btn, ['preview' => 3] + $admin) === '', 'Admin-Karte: nur mit system.manage (nicht in „Ansicht als Rolle“)');
 t(sv_matrix_card(null, $btn, $admin) === '' && sv_matrix_card(['installed' => false], $btn, $admin) === '', 'Admin-Karte: unsichtbar ohne GhostChat');
+// 📞 Anrufe
+$cOn = ['wanted' => true, 'one_to_one' => true, 'turn' => 'bereit', 'turn_host' => 'turn.site.test', 'turn_reachable' => true, 'turn_tls' => true, 'relay_only' => true, 'groups' => false];
+$h1 = sv_matrix_card(['calls' => $cOn] + $st, null, $admin);
+t(str_contains($h1, 'Anrufe 1:1</span><b class="sv-ok">an') && str_contains($h1, 'turn.site.test ● erreichbar') && str_contains($h1, 'auch TLS 5349') && str_contains($h1, 'Gruppenanrufe</span><b>aus'),
+    'Admin-Karte: Anrufe 1:1 an, TURN erreichbar (TLS), Gruppen aus');
+$h2 = sv_matrix_card(['calls' => ['turn_reachable' => false] + $cOn] + $st, null, $admin);
+t(str_contains($h2, 'class="sv-bad">turn.site.test ● nicht erreichbar'), 'Admin-Karte: TURN nicht erreichbar rot');
+$h3 = sv_matrix_card(['calls' => ['wanted' => true, 'one_to_one' => false, 'turn' => 'fehlt', 'turn_host' => '', 'turn_reachable' => null, 'groups' => false]] + $st, null, $admin);
+t(str_contains($h3, 'aus – kein eigener TURN-Server') && !str_contains($h3, 'TURN-Server</span>'), 'Admin-Karte: ohne TURN aus (fail closed), keine TURN-Zeile');
+$h4 = sv_matrix_card(['calls' => ['wanted' => false, 'one_to_one' => false, 'turn' => 'bereit', 'turn_host' => 'turn.site.test', 'turn_reachable' => true]] + $st, null, $admin);
+t(str_contains($h4, 'aus (von Hand)') && str_contains($h4, 'ghostnode matrix anrufe an'), 'Admin-Karte: Anrufe von Hand aus');
+$h5 = sv_matrix_card(['calls' => ['turn_host' => 'x"><script>'] + $cOn] + $st, null, $admin);
+t(!str_contains($h5, 'script') && str_contains($h5, '● erreichbar'), 'Admin-Karte: ungültige TURN-Werte nie ausgegeben');
+t(str_contains($html, 'Anrufe 1:1</span><b>–'), 'Admin-Karte: älterer Stand ohne Anruf-Angaben → „–“');
 $bad = sv_matrix_card(['installed' => true, 'url' => 'javascript:alert(1)', 'web_url' => 'https://x.test/"><b>', 'version' => '1<b>', 'server_name' => '<i>'], null, $admin);
 t(!str_contains($bad, 'href=') && !str_contains($bad, '1<b>') && !str_contains($bad, '<i>') && str_contains($bad, '>?<'), 'Admin-Karte: fremdes Schema nie als Link, ungültige Werte als „?“');
 t(in_array($RC, array_column(sv_mx_access_roles(), 'id'), true), 'Rollen mit Zugang: die mit chat.access (+ Systemrolle)');

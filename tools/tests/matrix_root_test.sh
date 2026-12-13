@@ -25,7 +25,7 @@ grep -q '^gn_modul_ok 71-matrix.sh && \. "\$GN_MOD_DIR/71-matrix.sh"   # gn-matr
 grep -qE '^    matrix\|chat\|ghostchat\) \[ -f "\$CONF" \] \|\| die .*cmd_matrix ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode matrix“ (nur nach ghostnode install)"
 grep -qE 'if mx_installed; then \( mx_install pflege \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt GhostChat (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in matrix\|chat\|ghostchat\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „matrix“ werden durchgereicht"
-grep -qE 'compgen -W "status install update sync strip backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -qE 'compgen -W "status install update sync strip anrufe backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 grep -qE 'matrix\|chat\|ghostchat\) case "\$sub" in wache\|strip\|18\) return 0' "$RSRC"; t $(( $? == 0 )) "Not-Aus-Wache läuft ohne globale Sperre (eigene Sperre)"
 grep -qE 'mx_admin_sync_now \|\| rc=1' "$RSRC"; t $(( $? == 0 )) "„ghostnode sso admin-sync“ gleicht GhostChat-Admins sofort ab"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
@@ -40,7 +40,7 @@ CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
 MX_DATA=$T/data; MX_COMPOSE_DIR=$T/compose; MX_WEB_ROOT=$T/www/chat; MX_STATE=$T/state/matrix.json; MX_SAFETY=$T/state/safety.json; MX_LOG=$T/matrix.log
 MX_STRIP_STATE=$T/state/matrix-strip.json; MX_EXCLUDE=$T/state/matrix-ausschluss.json; MX_STRIP_LOCKF=$T/strip.lock; MX_DR_PANIK=$T/dr-panik-down
 MX_UNIT_DIR=$T/systemd; MX_NGINX_DIR=$T/nginx; MX_LE_LIVE=$T/le; MX_BACKUPS=$T/backups; MX_BACKUP_BIN=$T/ghostnode-backup; MX_LOCK=$T/matrix.lock
-MX_MEMINFO=$T/meminfo; printf 'MemTotal: 8000000 kB\n' > "$MX_MEMINFO"
+MX_TURN_CONF=$T/turnserver.conf; MX_TURN_CERT=$T/turn-fullchain.pem; MX_MEMINFO=$T/meminfo; printf 'MemTotal: 8000000 kB\n' > "$MX_MEMINFO"
 mkdir -p "$T/state" "$MX_UNIT_DIR" "$T/web/tools" "$MX_BACKUPS"; printf '#!/bin/sh\n# backup.d\n' > "$MX_BACKUP_BIN"; chmod 755 "$MX_BACKUP_BIN"
 eval "$(root_block matrix)"
 eval "$(root_block sso)"
@@ -519,6 +519,82 @@ t $(( $? == 0 )) "🔞 ghostnode matrix strip raum NAME → Raum angelegt und de
 strip status > "$T/ststatus"; grep -q 'GhostStrip Chat' "$T/ststatus" && grep -q 'Spätschicht' "$T/ststatus"; t $(( $? == 0 )) "🔞 strip status zeigt Space und Räume"
 ! grep -q 'syt_geheimerToken' "$ARGV" "$MX_LOG" "$T/ststatus"; t $(( $? == 0 )) "🔞 kein Token in argv/Protokoll/Ausgabe"
 splan false false 2 '[]' '[]' '[]' false '[]'
+
+# ---- 📞 Anrufe 1:1 über den eigenen TURN-Server (coturn) – fail closed ohne TURN, Geheimnis nie in argv/Protokoll/Stand
+grep -q 'anrufe|anruf|calls) mx_calls_cmd' "$MOD" && grep -q 'anrufe \[status|an|aus\]' <<<"$HELP" && grep -qE 'compgen -W "status install update sync strip anrufe backup remove logs"' "$RSRC"
+t $(( $? == 0 )) "📞 Befehl „ghostnode matrix anrufe“ + Hilfe + Vervollständigung"
+grep -qE 'anrufe\|anruf\|calls\) \[ "\$\{ARGS\[1\]:-status\}" = status \] && return 0' "$RSRC"; t $(( $? == 0 )) "📞 „anrufe status“ liest nur (ohne globale Sperre), an/aus sperren"
+mx_load; : > "$OUT"; : > "$ARGV"
+rm -f "$MX_TURN_CONF"; mx_turn_ready; t $(( $? != 0 )) "📞 ohne coturn-Einstellung: TURN nicht bereit"
+is "$MX_TURN_STATE" fehlt "📞 Zustand „fehlt“"
+mx_files; mx_hs_yaml > "$T/hs-nocall.yaml"
+has "$T/hs-nocall.yaml" '^turn_uris: \[\]$' && ! has "$T/hs-nocall.yaml" 'turn_shared_secret' && [ ! -e "$MX_DATA/synapse/turn.secret" ] && has "$MX_DATA/synapse/homeserver.yaml" '^turn_uris: \[\]$'
+t $(( $? == 0 )) "📞 ohne TURN: turn_uris leer, kein Geheimnis-Pfad (fail closed)"
+mx_element_json > "$T/el-nocall.json"
+command python3 -I -c 'import json,sys
+c=json.load(open(sys.argv[1])); s=c["setting_defaults"]
+assert s["UIFeature.voip"] is False and s["UIFeature.widgets"] is False and s["webRtcAllowPeerToPeer"] is False and c["element_call"]["disable"] is True
+assert c["jitsi"] == {"preferred_domain": "chat.gn.example"} and c["voip"] == {"obey_asserted_identity": False}' "$T/el-nocall.json"
+t $(( $? == 0 )) "📞 Element ohne TURN: kein Anruf-Knopf, Jitsi nie meet.element.io, kein Element Call"
+mx_calls_hint; grep -q 'Anrufe bleiben AUS: kein eigener TURN-Server' "$OUT" && grep -q 'fremder STUN/TURN-Dienst wird nie benutzt' "$OUT"; t $(( $? == 0 )) "📞 klarer Hinweis, wenn TURN fehlt"
+# coturn eingerichtet (wie gn-turn: use-auth-secret, 0640)
+TSEC=TurnGeheim$(printf 'Q%.0s' {1..38})
+printf '%s\n' '# erzeugt von ghostnode-root.sh' 'listening-port=3478' 'fingerprint' 'use-auth-secret' "static-auth-secret=$TSEC" 'realm=gn.example' 'server-name=turn.gn.example' > "$MX_TURN_CONF"; chmod 640 "$MX_TURN_CONF"
+mx_turn_ready; t $(( $? == 0 )) "📞 coturn-Einstellung erkannt"; is "$(mx_turn_host)" turn.gn.example "📞 TURN-Adresse aus server-name"
+mx_files; is "$MX_CALLS_SEC_CHANGED/$MX_HS_CHANGED" "1/1" "📞 Geheimnis neu → Synapse muss neu starten"
+[ "$(cat "$MX_DATA/synapse/turn.secret")" = "$TSEC" ] && [ "$(stat -c %a "$MX_DATA/synapse/turn.secret")" = 600 ] && [ "$(stat -c %a "$MX_DATA/synapse/homeserver.yaml")" = 600 ]
+t $(( $? == 0 )) "📞 turn.secret = Geheimnis von coturn (0600), homeserver.yaml bleibt 0600"
+mx_files; is "$MX_CALLS_SEC_CHANGED/$MX_HS_CHANGED" "0/0" "📞 zweiter Lauf: nichts geändert, kein Neustart"
+HS=$MX_DATA/synapse/homeserver.yaml
+has "$HS" '^  - "turn:turn.gn.example:3478\?transport=udp"$' && has "$HS" '^  - "turn:turn.gn.example:3478\?transport=tcp"$' && ! has "$HS" 'turns:' && has "$HS" '^turn_shared_secret_path: /data/turn.secret$' \
+    && has "$HS" '^turn_user_lifetime: 1h$' && has "$HS" '^turn_allow_guests: false$' && ! grep -q "$TSEC" "$HS" && ! has "$HS" 'stun:|google|matrix.org'
+t $(( $? == 0 )) "📞 homeserver.yaml: nur eigener TURN (udp/tcp), Geheimnis nur als Datei, 1 h gültig, keine Gäste, kein fremder STUN"
+echo cert > "$MX_TURN_CERT"; echo 'tls-listening-port=5349' >> "$MX_TURN_CONF"; mx_files
+has "$HS" '^  - "turns:turn.gn.example:5349\?transport=tcp"$'; t $(( $? == 0 )) "📞 mit Zertifikat: zusätzlich turns: 5349"
+mx_element_json > "$T/el-call.json"
+command python3 -I -c 'import json,sys
+c=json.load(open(sys.argv[1])); s=c["setting_defaults"]; j=json.dumps(c)
+assert s["UIFeature.voip"] is True and s["enableLegacyCallsVoip"] is True and s["webRtcAllowPeerToPeer"] is False and s["UIFeature.widgets"] is False
+assert c["element_call"]["disable"] is True and c["jitsi"]["preferred_domain"] == "chat.gn.example" and "widget_build_url" not in c and "audio_stream_url" not in c
+for bad in ("element.io", "matrix.org", "google", "stun:", "jit.si", "vector.im"): assert bad not in j, bad' "$T/el-call.json"
+t $(( $? == 0 )) "📞 Element mit TURN: 1:1-Anrufe an, nur Relais (keine IP an die Gegenseite), keine Widgets/Jitsi/Element Call, kein fremder ICE-Server"
+# unsichere oder falsche coturn-Einstellung → aus
+cp "$MX_TURN_CONF" "$T/turn.ok"
+chmod 666 "$MX_TURN_CONF"; mx_turn_ready; t $(( $? != 0 )) "📞 für andere schreibbare TURN-Einstellung → nicht benutzt"; chmod 640 "$MX_TURN_CONF"
+sed -i '/^use-auth-secret$/d' "$MX_TURN_CONF"; mx_turn_ready; t $(( $? != 0 )) "📞 ohne use-auth-secret → nicht benutzt"; is "$MX_TURN_STATE" ungueltig "📞 Zustand „ungueltig“"; cp "$T/turn.ok" "$MX_TURN_CONF"
+sed -i 's/^static-auth-secret=.*/static-auth-secret=kurz/' "$MX_TURN_CONF"; mx_turn_ready; t $(( $? != 0 )) "📞 zu kurzes Geheimnis → nicht benutzt"; cp "$T/turn.ok" "$MX_TURN_CONF"
+mv "$MX_TURN_CONF" "$T/turn.real"; ln -s "$T/turn.real" "$MX_TURN_CONF"; mx_turn_ready; t $(( $? != 0 )) "📞 TURN-Einstellung als Verknüpfung → nicht benutzt"; rm -f "$MX_TURN_CONF"; cp "$T/turn.ok" "$MX_TURN_CONF"; chmod 640 "$MX_TURN_CONF"
+# Stand für die Admin-Karte
+SS_OUT="udp UNCONN 0 0 0.0.0.0:3478 0.0.0.0:*"; ss() { echo "$SS_OUT"; }
+mx_state
+command python3 -I -c 'import json,sys
+c=json.load(open(sys.argv[1]))["calls"]
+assert c == {"wanted": True, "one_to_one": True, "turn": "bereit", "turn_host": "turn.gn.example", "turn_reachable": True, "turn_tls": True, "relay_only": True, "groups": False}, c' "$MX_STATE"
+t $(( $? == 0 )) "📞 Stand: Anrufe an, TURN erreichbar, Gruppen aus"
+ACTIVE=0; mx_state; ACTIVE=1
+command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1]))["calls"]; assert c["turn_reachable"] is False and c["one_to_one"] is True' "$MX_STATE"; t $(( $? == 0 )) "📞 Stand: coturn aus → nicht erreichbar"
+SS_OUT=""; mx_turn_reachable; t $(( $? != 0 )) "📞 coturn lauscht nicht auf 3478 → nicht erreichbar"; SS_OUT="udp UNCONN 0 0 0.0.0.0:3478 0.0.0.0:*"
+# ghostnode matrix anrufe aus|an|--gruppen=an
+: > "$OUT"; : > "$ARGV"
+( ARGS=(anrufe an --gruppen=an); mx_calls_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "📞 --gruppen=an → abgelehnt (noch nicht verfügbar)"
+grep -q 'Synapse ≥ 1.167' "$OUT"; t $(( $? == 0 )) "📞 Grund für fehlende Gruppenanrufe genannt"
+( ARGS=(anrufe vielleicht); mx_calls_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "📞 unbekannte Angabe → abgelehnt"
+( ARGS=(anrufe aus); mx_calls_cmd ) >/dev/null; is "$?" 0 "📞 anrufe aus läuft durch"
+grep -q "^MX_CALLS='0'" "$MX_CONF" && has "$HS" '^turn_uris: \[\]$' && [ ! -e "$MX_DATA/synapse/turn.secret" ] && grep -q 'restart synapse' "$ARGV" \
+    && command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["setting_defaults"]["UIFeature.voip"] is False' "$MX_WEB_ROOT/current/config.json"
+t $(( $? == 0 )) "📞 aus: gespeichert, keine TURN-Adressen, Geheimnis-Datei weg, Element ohne Anruf-Knopf, Synapse neu gestartet"
+( ARGS=(anrufe status); mx_calls_cmd ) > "$T/cstat"; grep -q 'aus (von Hand' "$T/cstat"; t $(( $? == 0 )) "📞 status zeigt „aus (von Hand)“"
+( ARGS=(install); mx_install neu ) >/dev/null 2>&1; mx_load; is "$MX_CALLS" 0 "📞 install/update behält „aus“"
+: > "$ARGV"; ( ARGS=(anrufe an); mx_calls_cmd ) >/dev/null; is "$?" 0 "📞 anrufe an läuft durch"
+grep -q "^MX_CALLS='1'" "$MX_CONF" && has "$HS" 'turn_shared_secret_path' && [ -f "$MX_DATA/synapse/turn.secret" ] && grep -q 'restart synapse' "$ARGV" \
+    && command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["setting_defaults"]["UIFeature.voip"] is True' "$MX_WEB_ROOT/current/config.json"
+t $(( $? == 0 )) "📞 an: TURN-Adressen, Geheimnis-Datei, Element mit Anruf-Knopf, Synapse neu gestartet"
+( ARGS=(anrufe status); mx_calls_cmd ) > "$T/cstat"; grep -q 'an – nur über den eigenen TURN-Server turn.gn.example' "$T/cstat" && grep -q 'Gruppen:     aus' "$T/cstat"; t $(( $? == 0 )) "📞 status: an, TURN, Gruppen aus"
+mx_status > "$T/mxstat"; grep -q 'Anrufe 1:1:' "$T/mxstat"; t $(( $? == 0 )) "📞 ghostnode matrix status nennt die Anrufe"
+! grep -qF "$TSEC" "$ARGV" "$MX_LOG" "$MX_STATE" "$OUT" "$T/cstat" "$T/mxstat" "$MX_WEB_ROOT/current/config.json" "$MX_COMPOSE_DIR/docker-compose.yml" "$MX_CONF" "$MX_ENV"
+t $(( $? == 0 )) "📞 TURN-Geheimnis nie in argv, Protokoll, Stand, Ausgaben, Element-Konfiguration, Compose, Einstellungen"
+# 🔞-Räume: kein eigener Weg – dieselben (Ende-zu-Ende-)Regeln, kein Dienst außerhalb des Servers
+! grep -qE 'jitsi|element_call|turn_|mx_calls|mx_turn' <(sed -n '/^mx_strip_sync()/,/^}/p' "$MOD"); t $(( $? == 0 )) "📞 🔞-Abgleich richtet keinen eigenen Anruf-Weg ein"
 
 # ---- Entfernen (Daten bleiben)
 : > "$LOG"; : > "$OUT"
