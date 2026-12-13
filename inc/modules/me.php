@@ -644,8 +644,8 @@ function me_privacy_act(int $uid, string $act, array $in): string {
 }
 
 /**
- * 🔞 Karte „Altersfreigabe (Verified 18+)“ in Mein Bereich (Reiter age/notes). Zwei gleichwertige Wege (Besitzerin 2026-12-13):
- * „18+ über VRChat bestätigen“ (Formular action=age18) und „🪪 Per Ausweis prüfen (mit Video)“ (alter18.php), dazu der Stand einer
+ * 🔞 Karte „Altersfreigabe (Verified 18+)“ in Mein Bereich (Reiter age/notes). Zwei Wege (Besitzerin 2026-12-13), HIG „eine Hauptaktion je Ansicht“:
+ * „18+ über VRChat bestätigen“ (Formular action=age18, Gold = Hauptaktion) und „🪪 Per Ausweis prüfen (mit Video)“ (alter18.php, zweitrangig im Standard-Stil), dazu der Stand einer
  * Ausweis-Anfrage (offen / abgelehnt mit Grund). Ohne verbundenes VRChat-Konto: beide Wege kurz erklärt, Hauptaktion „VRChat verbinden“.
  * Ist der Ausweis-Weg geschlossen (Video ist Pflicht, Auswerte-Dienst fehlt), steht das statt des Knopfs da. $ag = nx_web_age_state().
  */
@@ -672,7 +672,7 @@ function me_age_card(int $uid, array $ag, string $tab): string {
     elseif ($id && $last && $last['status'] === 'rejected') $o .= '<p class="me-age-st bad">✖ Ausweis-Anfrage abgelehnt (' . e(date('d.m.Y', (int)$last['decided_at'])) . '): ' . e((string)$last['reason']) . ' – Kopie und Video sind gelöscht.</p>';
     $o .= '<div class="me-age-acts"><button class="btn btn-gold me-age-btn">18+ über VRChat bestätigen</button>';
     if ($id) $o .= $closed !== '' ? '<span class="btn me-age-btn" aria-disabled="true">🪪 Per Ausweis prüfen (mit Video)</span>'
-        : '<a class="btn btn-gold me-age-btn" href="alter18.php">' . ($open ? '🪪 Ausweis-Anfrage ansehen' : '🪪 Per Ausweis prüfen (mit Video)') . '</a>';
+        : '<a class="btn me-age-btn" href="alter18.php">' . ($open ? '🪪 Ausweis-Anfrage ansehen' : '🪪 Per Ausweis prüfen (mit Video)') . '</a>';
     $o .= '</div>';
     if ($id && $closed !== '') $o .= '<p class="muted">' . e($closed) . '</p>';
     elseif ($id && !$open) $o .= '<p class="muted">Klappt VRChat nicht? Per Ausweis: geschwärzte Vorderseite + kurzes Video (Pflicht), die Besitzerin prüft persönlich, danach wird alles gelöscht.</p>';

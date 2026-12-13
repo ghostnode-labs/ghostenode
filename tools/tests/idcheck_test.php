@@ -6,7 +6,7 @@
  * Bot/Vorschau → 403), Step-up + Einmal-Link, no-store, Bestätigen über den bestehenden manuellen Weg (max. 90 Tage), Ablehnen, Löschen nach
  * Entscheidung/7 Tagen/Zurückziehen/Kontolöschung, Panik, Bremse, Datenexport, kein Abruf per erratenem Pfad.
  * 🎥 Video ist Pflicht (2026-12-13): ohne Video/Einwilligung kein Upload (serverseitig), ohne Auswerte-Dienst ist der Weg geschlossen;
- * Seitenaufbau (Hauptaktion zuerst, Info-Karten daneben), Vorschau nur für die Besitzerin, Mein Bereich mit zwei gleichwertigen Knöpfen.
+ * Seitenaufbau (Hauptaktion zuerst, Info-Karten daneben), Vorschau nur für die Besitzerin, Mein Bereich: VRChat als Hauptaktion, Ausweis zweitrangig.
  * Der Auswerte-Dienst ist eine ATTRAPPE (Funktion $GLOBALS['__vc_transport'], im HTTP-Teil im Router).
  * Nur Attrappen: Wegwerf-Ordner, Testschlüssel, erzeugte Bilder – keine echten Konten oder Ausweise.
  *   php tools/tests/idcheck_test.php            (SQLite)
@@ -485,8 +485,8 @@ try {
     t(strpos($r['body'], 'wartet auf die Prüfung') !== false && strpos($r['body'], 'value="withdraw"') !== false && strpos($r['body'], 'id="a18-form"') === false, 'HTTP: Seite zeigt offene Anfrage + Zurückziehen (statt Formular)');
     // Mein Bereich: zwei gleichwertige Knöpfe + Stand der offenen Ausweis-Anfrage
     $r = req('/me.php?tab=age', $jar5);
-    t(preg_match('/<button class="btn btn-gold me-age-btn">18\+ über VRChat bestätigen<\/button><a class="btn btn-gold me-age-btn" href="alter18\.php">/u', $r['body']) === 1 && strpos($r['body'], 'Ausweis-Anfrage vom') !== false && strpos($r['body'], '<b>offen</b>') !== false,
-        'HTTP Mein Bereich: VRChat- und Ausweis-Knopf gleichwertig nebeneinander, Stand „offen“');
+    t(preg_match('/<button class="btn btn-gold me-age-btn">18\+ über VRChat bestätigen<\/button><a class="btn me-age-btn" href="alter18\.php">/u', $r['body']) === 1 && substr_count($r['body'], 'btn-gold me-age-btn') === 1 && strpos($r['body'], 'Ausweis-Anfrage vom') !== false && strpos($r['body'], '<b>offen</b>') !== false,
+        'HTTP Mein Bereich: VRChat-Knopf als einzige Hauptaktion (Gold), Ausweis-Knopf zweitrangig daneben, Stand „offen“');
     // nicht verbunden: Karte „VRChat verbinden“ als Hauptaktion statt Formular, Info-Karten bleiben
     $jarN = $tmp . '/jar_nv'; req('/__testlogin/' . (int)$NV['id'], $jarN);
     $r = req('/alter18.php', $jarN);
