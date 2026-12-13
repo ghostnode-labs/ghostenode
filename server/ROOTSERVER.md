@@ -1406,6 +1406,40 @@ Einstellungen, Instanzen) öffnen; danach `ghostnode pixelfed logs` bzw. `storag
 eintragen (wird beim nächsten Lauf überschrieben), sondern im Script `pxf_pool_text` anpassen – bei Bedarf als Einstellung in
 `/etc/ghostnode/pixelfed.conf` (z. B. eigener Schlüssel für die gesperrten Funktionen) nachrüsten und dann `ghostnode pixelfed install`.
 
+## GhostChat – Matrix-Chat (💬 optional, `ghostnode matrix`)
+
+```bash
+ghostnode matrix install [--domain=matrix.<domain>] [--web=chat.<domain>] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]
+ghostnode matrix update        # festen Stand (MX_IMAGE + MX_ELEMENT_* oben in server/module/71-matrix.sh) einspielen – Backup vorher
+ghostnode matrix backup        # nur GhostChat: geprüft, mit den age-Empfängern verschlüsselt → /var/backups/ghostnode/matrix-*.tar.age
+ghostnode matrix sync | status | logs | remove [--daten-loeschen]
+```
+
+**Vorher:** DNS-Einträge `matrix.<domain>` und `chat.<domain>` (A/AAAA auf den Server, oder Wildcard `*`), dann `ghostnode backup` und
+`ghostnode update` (die Webseite muss `tools/matrix-oidc.php` kennen). **Danach:** Zentrale → Rollen → Recht **`chat.access`** an die
+Rollen geben, die chatten dürfen – keine Rolle bekommt es von selbst. Die Webseite zeigt „💬 Chat“ (Leiste, Mein Bereich, Startseite) erst,
+wenn der Dienst eingerichtet ist.
+
+- **Homeserver:** Synapse (offizielles Abbild, Tag + Digest) + PostgreSQL (eigener Container, eigene Datenbank `synapse`, nur internes Netz),
+  Docker Compose `ghostnode-matrix`, Port nur `127.0.0.1:18130`. Konten heißen **`@name:<domain>`** (server_name = Hauptdomain, fest für immer);
+  `/.well-known/matrix/client` (und bei Föderation `/server`) liefert die Webseite selbst (`matrixwk.php`) – kein Eingriff in den nginx-Block der Hauptdomain.
+- **Web-Client:** Element Web auf `chat.<domain>` (fester Release, SHA-256), Marke „GhostChat“, eigener Server fest eingestellt; keine
+  Integrationen, Analyse, Karten, Jitsi/Element Call von element.io (Anrufe vorerst aus).
+- **Anmeldung:** nur „Mit GhostNode anmelden“ (OIDC, Recht `chat.access`, Kennung = Konto-Nummer). Eigene Registrierung, Passwörter und
+  Gäste sind aus. Admin-Schnittstelle `/_synapse/admin` ist von außen gesperrt; ein lokaler System-Admin `gnsystem` (Token nur in
+  `/etc/ghostnode/matrix.env`) gleicht ab.
+- **Zugangs-Abgleich (alle 5 min):** gesperrte, gebannte, abgelaufene Konten sofort gesperrt (`locked` – alle Sitzungen wirkungslos);
+  ohne Recht höchstens 25 je Lauf (mehr → nichts davon, Warnung); mit Recht wieder frei (nur, was der Abgleich selbst gesperrt hat).
+  Superuser der Webseite werden Synapse-Admin (nur über die OIDC-Zuordnung); entzogen wird nur, was der Abgleich vergeben hat.
+- **Föderation:** Standard **aus** (`federation_domain_whitelist: []`, kein Federation-Listener, nginx 404). Mit `--foederation=an` über
+  Port **443** (Delegation per `/.well-known/matrix/server`) – Port 8448 bleibt zu; mit `--erlaubt=…` nur diese Server. Schlüssel nie über matrix.org.
+- **Jugendschutz / Not-Aus:** keine 18+-Räume; öffentliche Raumliste nur durch Admins. Not-Aus der Webseite → innerhalb einer Minute nginx 503
+  für matrix. und chat. (`ghostnode-matrix-wache.timer`, eigene Sperre).
+- **Firewall:** nichts Neues – nur 80/443.
+- **Backups:** Hook `backup.d/matrix.sh` im täglichen, verschlüsselten Server-Backup: `pg_dump`, `/var/lib/ghostnode-matrix/synapse`
+  (Signaturschlüssel, homeserver.yaml, eigene Medien) und die Einstellungen. Ohne Signaturschlüssel ist der Server für andere ein neuer.
+- **Update:** Synapse migriert die Datenbank beim Start; ein Zurück auf eine ältere Version geht nur mit dem Backup von vorher.
+
 ## Darkroom – zweite Pixelfed-Instanz nur 18+ (🔞 optional, `ghostnode darkroom`)
 
 ```bash

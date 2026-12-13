@@ -8,7 +8,8 @@
 # (OIDC-„sub“ = Konto-Nummer der Webseite, inc/modules/oidc.php). Entzogen wird nur, was dieser Abgleich selbst vergeben hat
 # (Liste in /etc/ghostnode/sso-admin-<dienst>.json, 0600 root). Das lokale Panel-Konto „admin“ und Mastodon-„Owner“ bleiben unberührt.
 # Läuft bei „ghostnode pelican|mastodon update“, nach „ghostnode superuser …“ und alle 10 Minuten über den Agent.
-# Pixelfed + 🔞 Darkroom (is_admin, Block gn-pixelfed: pxf_admin_sync) gleichen im eigenen 10-min-Zugangs-Abgleich ab – hier zusätzlich sofort.
+# Pixelfed + 🔞 Darkroom (is_admin, Block gn-pixelfed: pxf_admin_sync) gleichen im eigenen 10-min-Zugangs-Abgleich ab – hier zusätzlich sofort;
+# 💬 GhostChat (Synapse-Admin, Block gn-matrix: mx_sync) ebenso im 5-min-Abgleich.
 sso_superusers_text() { if [ -f "$CONF_DIR/superusers" ]; then grep -v '^[[:space:]]*\(#\|$\)' "$CONF_DIR/superusers" || true; fi; }
 sso_web_tool() { (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/sso-admin.php" "$@") 200>&- 9>&-; }   # Sperren (fd 200/9) erbt das Werkzeug nie
 sso_web_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/sso-admin.php" ]; }
@@ -88,6 +89,7 @@ sso_cmd() {   # ghostnode sso [status|admin-sync]
             if declare -F mstdn_admin_sync >/dev/null; then mstdn_admin_sync || rc=1; fi
             if declare -F pxf_admin_sync_now >/dev/null; then pxf_admin_sync_now || rc=1; fi   # 📸 Pixelfed (sonst im 10-min-Zugangs-Abgleich)
             if declare -F dr_run >/dev/null; then dr_run pxf_admin_sync_now || rc=1; fi       # 🔞 Darkroom (nur mit darkroom.access + Verified 18+)
+            if declare -F mx_admin_sync_now >/dev/null; then mx_admin_sync_now || rc=1; fi    # 💬 GhostChat (sonst im 5-min-Zugangs-Abgleich)
             return $rc ;;
         status) pel_installed && pel_sso_cmd status; if mstdn_installed; then mstdn_sso_cmd status; fi; return 0 ;;
         *) die "Aufruf: ghostnode sso [status|admin-sync]" ;;

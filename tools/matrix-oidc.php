@@ -1,0 +1,62 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 💬 GhostChat (Matrix/Synapse) ↔ Webseite – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite; Block „gn-matrix“,
+ * server/module/71-matrix.sh):
+ *   php tools/matrix-oidc.php ensure --url=https://matrix.example.org --web=https://chat.example.org [--foederation=0|1] [--rotate]
+ *       legt die OIDC-App „💬 GhostChat (Matrix)“ an (oder prüft sie): Recht chat.access, genau eine Weiterleitung
+ *       https://matrix.<domain>/_synapse/client/oidc/callback (Synapse: OIDC-Rückruf unter public_baseurl), Startseite = Element Web.
+ *       Merkt sich Homeserver-Adresse und Föderation (Einstellungen „matrix_host“, „matrix_federation“) für /.well-known/matrix/* der
+ *       Hauptdomain (matrixwk.php, inc/modules/matrix.php). Ausgabe (JSON, nur stdout → das Root-Script schreibt das Geheimnis nach
+ *       /etc/ghostnode/matrix.env und in die Synapse-Einstellungen, nie ins Protokoll, nie auf den Bildschirm):
+ *       {"client_id": "gnc_…", "secret": "gns_…" | "", "created": bool}
+ *   php tools/matrix-oidc.php remove     App löschen (alle Anmeldungen über GhostNode widerrufen), .well-known aus; Daten in Synapse bleiben
+ *   php tools/matrix-oidc.php liste      nur lesen: {"v":1,"ok":true,"subs":["12",…],"gesperrt":["7",…]} – wer darf gerade chatten (Recht
+ *       chat.access, aktiv, nicht gebannt, nicht abgelaufen) / wer wird sofort gesperrt (gesperrt, gebannt, abgelaufen). „sub“ = Konto-Nummer.
+ *   php tools/matrix-oidc.php zustand    nur lesen: {"v":1,"panik":bool,"wartung":bool} – Not-Aus der Webseite (ghostnode matrix wache)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+chdir(dirname(__DIR__));
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+require_once __DIR__ . '/../inc/core/pages.php';
+require_once __DIR__ . '/../inc/modules/oidc.php';
+require_once __DIR__ . '/../inc/modules/matrix.php';
+
+$cmd = $argv[1] ?? '';
+$opt = [];
+foreach (array_slice($argv, 2) as $a) if (preg_match('/^--([a-z-]+)(?:=(.*))?$/', $a, $m)) $opt[$m[1]] = $m[2] ?? '1';
+try {
+    if ($cmd === 'ensure') {
+        $url = mx_clean_url((string)($opt['url'] ?? ''));
+        $web = mx_clean_url((string)($opt['web'] ?? ''));
+        if ($url === '' || $web === '') throw new InvalidArgumentException('--url=https://matrix.<domain> und --web=https://chat.<domain> fehlen oder sind ungültig.');
+        $fed = (string)($opt['foederation'] ?? '0');
+        if (!in_array($fed, ['0', '1'], true)) throw new InvalidArgumentException('--foederation=0|1');
+        $r = oidc_matrix_client($url . '/_synapse/client/oidc/callback', $web . '/', isset($opt['rotate']));
+        oidc_key();   // Schlüssel jetzt erzeugen (nicht erst bei der ersten Anmeldung)
+        set_setting('matrix_host', substr($url, 8));
+        set_setting('matrix_federation', $fed);
+        echo json_encode($r, JSON_UNESCAPED_SLASHES), "\n";
+        exit(0);
+    }
+    if ($cmd === 'liste') {
+        echo json_encode(['v' => 1, 'ok' => true, 'subs' => oidc_service_allowed_subs('matrix'), 'gesperrt' => oidc_service_blocked_subs()]), "\n";
+        exit(0);
+    }
+    if ($cmd === 'zustand') {
+        echo json_encode(['v' => 1, 'panik' => oidc_site_panic(), 'wartung' => setting('maintenance', '0') === '1']), "\n";
+        exit(0);
+    }
+    if ($cmd === 'remove') {
+        $r = oidc_matrix_client_remove();
+        set_setting('matrix_host', '');
+        set_setting('matrix_federation', '0');
+        echo json_encode(['removed' => $r]), "\n";
+        exit(0);
+    }
+    fwrite(STDERR, "Aufruf: php tools/matrix-oidc.php ensure --url=https://matrix.<domain> --web=https://chat.<domain> [--foederation=0|1] [--rotate] | remove | liste | zustand\n");
+    exit(2);
+} catch (Throwable $e) {
+    fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");
+    exit(1);
+}

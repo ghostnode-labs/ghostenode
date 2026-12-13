@@ -14,6 +14,8 @@ pages_sync();
 $db = site_db();
 $settings = site_settings();
 $user = current_user();
+/** 💬 GhostChat (Matrix): Knopf nur, wenn der Dienst eingerichtet ist (ghostnode matrix install → OIDC-App „matrix“, Startseite chat.<domain>) */
+$chatUrl = function_exists('sitenav_service_urls') ? sitenav_service_urls()['chat'] : '';
 
 /** rel="me": bestätigt die Mastodon-Profile (grüner Haken am Webseiten-Link im Profil) – Besitzerin und GhostNode-Bot */
 const LANDING_REL_ME = ['https://social.ghostnode-labs.dev/@xXLoonaXx', 'https://social.ghostnode-labs.dev/@8'];
@@ -150,6 +152,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
             <a class="btn btn-gold ld-big" href="#projekte">🧩 Projekte ansehen</a>
             <a class="btn ld-big" href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener">🐙 GitHub</a>
             <a class="btn ld-big ld-discord" href="<?php echo e(LANDING_LINKS['discord']); ?>" target="_blank" rel="noopener">💬 Discord</a>
+            <?php if ($chatUrl !== ''): ?><a class="btn ld-big" href="<?php echo e($chatUrl); ?>" title="GhostChat – unser eigener Chat (Matrix), Gruppen und Direktnachrichten, verschlüsselt">💬 GhostChat</a><?php endif; ?>
             <a class="btn ld-big" href="<?php echo e(LANDING_LINKS['mastodon']); ?>" target="_blank" rel="me noopener">🐘 Mastodon</a>
         </div>
         <div class="ld-badges"><span>⬢ Node.js</span><span>⚛ Electron</span><span>🐘 PHP</span><span>🤖 Kotlin / Android</span><span>♯ C# / Unity</span><span>🐍 Python</span><span>🐧 Linux & systemd</span></div>

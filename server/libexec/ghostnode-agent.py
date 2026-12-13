@@ -856,7 +856,9 @@ ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit
            'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120),
            'backup_verify': (['bash', ROOT_SCRIPT, 'backup', 'pruefen'], 900),   # 💾 neuestes Archiv prüfen (nie entschlüsseln)
            'pixelfed_update': (['bash', ROOT_SCRIPT, 'pixelfed', 'update', '--yes'], 3600),   # 📸 festen Pixelfed-Stand einspielen (Backup, Sicherungspunkt, Rücknahme)
-           'pixelfed_backup': (['bash', ROOT_SCRIPT, 'pixelfed', 'backup'], 3600)}   # 📸 nur Pixelfed sichern (Datenbank + Medien + .env)
+           'pixelfed_backup': (['bash', ROOT_SCRIPT, 'pixelfed', 'backup'], 3600),   # 📸 nur Pixelfed sichern (Datenbank + Medien + .env)
+           'matrix_update': (['bash', ROOT_SCRIPT, 'matrix', 'update', '--yes'], 3600),   # 💬 festen GhostChat-Stand einspielen (Backup vorher)
+           'matrix_backup': (['bash', ROOT_SCRIPT, 'matrix', 'backup'], 3600)}   # 💬 nur GhostChat sichern (Datenbank + Signaturschlüssel + Medien)
 CLOUD_CONF = '/etc/ghostnode/cloud.conf'; CLOUD_STATUS = S + '/cloud.status'; CLOUD_BIN = '/usr/local/bin/rclone'   # bis 9.5 (ein Ziel)
 CLOUD_CONF_D = '/etc/ghostnode/cloud.d'; CLOUD_STATUS_D = S + '/cloud.d'                                          # ab 9.6: je Ziel <name>.conf/.status
 CLOUD_KEYS_D = '/etc/ghostnode/cloud-keys'                                                                         # eigene SSH-Schlüssel (cloud neu --typ=sftp)
@@ -1387,6 +1389,14 @@ def status():
             x['services'] = {'horizon': active('ghostnode-pixelfed-horizon'), 'kv': active('ghostnode-pixelfed-kv'),
                              'wache': active('ghostnode-pixelfed-wache.timer'), 'sync': active('ghostnode-pixelfed-sync.timer')}
             out['pixelfed'] = x
+    except Exception: pass
+    try:   # 💬 GhostChat (optional, Block „gn-matrix“): Stand vom Root-Script (ohne Geheimnisse) + Container/Timer live
+        mx = json.load(open(S + '/matrix.json'))
+        if isinstance(mx, dict) and mx.get('installed'):
+            rc, o = sh(['docker', 'ps', '-a', '--filter', 'label=com.docker.compose.project=ghostnode-matrix', '--format', '{{.Label "com.docker.compose.service"}} {{.State}}'], 10)
+            c = {} if rc else {l.split()[0]: l.split()[1] == 'running' for l in o.splitlines() if len(l.split()) == 2}
+            mx['services'] = {'synapse': c.get('synapse'), 'db': c.get('db'), 'wache': active('ghostnode-matrix-wache.timer'), 'sync': active('ghostnode-matrix-sync.timer')}
+            out['matrix'] = mx
     except Exception: pass
     try:   # 9.7: Mailserver (ghostnode mail …): Stand vom Root-Script + Dienste, Warteschlange, Zahlen der letzten 24 h
         mi = mail_info()
