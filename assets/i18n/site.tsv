@@ -2295,7 +2295,6 @@ Domain freigeben	Unblock domain	Débloquer le domaine	ドメインのブロッ�
 Domain-Sperren anzeigen	Show domain blocks	Afficher les domaines bloqués	ドメインのブロックを表示
 keine Rolle	no role	aucun rôle	ロールなし
 Sperre	Lock	Verrou	ロック
-<<<<<<< HEAD
 Private Nachricht	Private message	Message privé	プライベートメッセージ
 ✉️ PN über Signal	✉️ DM via Signal	✉️ MP via Signal	✉️ Signalでメッセージ
 💬 In GhostChat schreiben	💬 Write in GhostChat	💬 Écrire dans GhostChat	💬 GhostChatで書く
@@ -2304,7 +2303,6 @@ Wer sieht Signal?	Who sees Signal?	Qui voit Signal ?	Signalを見られる人
 niemand	nobody	personne	誰にも見せない
 angemeldete Mitglieder	logged-in members	membres connectés	ログイン中のメンバー
 Signal ist ein US-Anbieter (CLOUD Act) – Nachrichten sind Ende-zu-Ende-verschlüsselt; die Nutzung ist freiwillig.	Signal is a US provider (CLOUD Act) – messages are end-to-end encrypted; use is voluntary.	Signal est un fournisseur américain (CLOUD Act) – les messages sont chiffrés de bout en bout ; l'utilisation est volontaire.	Signalは米国企業のサービス（CLOUD Act）です。メッセージはエンドツーエンド暗号化され、利用は任意です。
-=======
 // Startseite (Community & freie Dienste)
 Was ist GhostNode?	What is GhostNode?	Qu'est-ce que GhostNode ?	GhostNode とは？
 Wofür wir stehen	What we stand for	Nos valeurs	私たちの考え方
@@ -2396,4 +2394,3 @@ Alle Downloads	All downloads	Tous les téléchargements	すべてのダウンロ
 Android, Uhr, Stream Deck, Twitch und Unity-Werkzeuge. Alles an einem Ort.	Android, watch, Stream Deck, Twitch and Unity tools. All in one place.	Android, montre, Stream Deck, Twitch et outils Unity. Tout au même endroit.	Android、ウォッチ、Stream Deck、Twitch、Unityツール。すべて1か所に。
 Zu den Downloads →	To the downloads →	Vers les téléchargements →	ダウンロードへ →
 Die Downloadseite mit allen Apps und Werkzeugen	The download page with all apps and tools	La page de téléchargement avec toutes les applications et tous les outils	すべてのアプリとツールのダウンロードページ
->>>>>>> origin/work/landing
