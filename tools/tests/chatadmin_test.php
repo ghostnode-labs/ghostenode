@@ -303,6 +303,7 @@ t($c1 === 200 && $j['joined_rooms'] === ['!pub:site.test', '!botok:site.test', '
 [$c1] = $api('DELETE', '/admin-api/_synapse/admin/v1/event_reports/2', $T['R']); t($c1 === 403, 'Meldung aus 🔞-Raum löschen → 403');
 [$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/event_reports/1', $T['R']); t($c1 === 200 && $j['id'] === 1, 'Meldung aus normalem Raum → sichtbar');
 [$c1, $j] = $api('GET', '/admin-api/_matrix/client/r0/publicRooms', $T['R']); t($c1 === 200 && array_column($j['chunk'], 'room_id') === ['!pub:site.test'], 'öffentliche Raumliste: 🔞 ausgeblendet');
+[$c1] = $api('GET', '/admin-api/_matrix/client/r0/publicRooms?server=evil.test', $T['R']); t($c1 === 403, 'öffentliche Raumliste eines fremden Servers (server=) → 403');
 // Liste nicht lesbar → Raum-Funktionen ganz gesperrt
 rename($excl, $excl . '.weg');
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms', $T['R']); [$c2] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!pub:site.test', $T['R']);

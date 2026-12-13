@@ -602,6 +602,10 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
     $logPath = '/' . implode('/', $segs);
     if (!$rt) { mxa_audit($u, $method, $logPath, $query, 403, [], 'nicht freigegeben'); return mxa_deny(403, 'Diese Funktion ist im GhostChat-Admin nicht freigegeben.'); }
     [$kind, $par] = $rt;
+    // öffentliche Raumliste nur des eigenen Servers: „server=“ ließe Synapse fremde Server abfragen (und deren Räume ungeprüft zeigen)
+    if ($kind === 'public' && in_array('server', array_map(fn($kv) => strtolower(urldecode(explode('=', $kv, 2)[0])), explode('&', $query)), true)) {
+        mxa_audit($u, $method, $logPath, '', 403, [], 'fremder Server'); return mxa_deny(403, 'Nur die Raumliste dieses Servers.');
+    }
     $fwd = '/' . implode('/', array_map('rawurlencode', $segs)) . ($query !== '' ? '?' . $query : '');
 
     // ---- Anmeldung (ohne Token)
