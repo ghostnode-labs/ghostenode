@@ -20,7 +20,8 @@ const ROLE_KINDS = ['normal' => 'Normal', 'trenner' => 'Trenner', 'farbe' => 'Fa
 const ROLE_MANAGED = [
     'verified18' => ['Nexus-Altersverifizierung (Verified 18+)', false],
     'vrchat'     => ['VRChat-Verknüpfung (Nexus)', true],
-    'supporter'  => ['Nexus-Lizenz-Tag „Supporter“ / „Early Supporter“ oder Ko-fi-Mitgliedschaft', true],
+    'supporter'  => ['Nexus-Lizenz-Tag „Supporter“ / „Early Supporter“ oder Ko-fi-Mitgliedschaft – nur ein Dank-Abzeichen, ohne Vorteile', true],
+    'gameserver_nutzer' => ['genehmigter Gameserver-Antrag (inc/modules/gsantrag.php) – gibt nur die Anmeldung im Gameserver-Panel', false],
     'creator'    => ['Creator-Seite (freigeschaltet) oder Nexus-Tag „creator“', true],
 ];
 /** Rechte, die die Rolle „Verified 18+“ nie geben kann (18+ prüft immer die Verifizierung selbst) */
@@ -51,7 +52,7 @@ const ROLE_PERM_TITLES = [
     'tutorials.review' => 'Tutorials prüfen', 'spaces.manage' => 'Community-Räume', 'automod.review' => 'Auto-Moderation prüfen',
     'avatars.moderate' => 'Profilbilder moderieren', 'upload.moderate' => 'Uploads moderieren', 'automod.manage' => 'Auto-Moderation einstellen', 'mail.send' => 'Mails senden',
     'mail.webmail' => 'Webmail', 'mail.admin' => 'Admin-Postfach', 'bans.manage' => 'Banne & Sperren', 'status.manage' => 'Status-Hinweise',
-    'instagram.manage' => 'Instagram', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'Bilder (Pixelfed)', 'gamehub.moderate' => 'Game Hub moderieren',
+    'instagram.manage' => 'Instagram', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'Bilder (Pixelfed)', 'gamehub.moderate' => 'Game Hub moderieren',
     'darkroom.access' => '🔞 Darkroom',
 ];
 
@@ -647,6 +648,8 @@ function roles_managed_state(int $uid): array {
     $out['supporter'] = $tags === null ? null : (bool)array_intersect(['supporter', 'og'], $tags);
     // Ko-fi-Mitgliedschaft (inc/modules/kofirole.php): aktive Stufe „Supporter“ hält die Rolle zusätzlich zur Nexus-Lizenz
     try { require_once APP_ROOT . '/inc/modules/kofirole.php'; if (kr_active($uid)) $out['supporter'] = true; } catch (Throwable $e) { /* ohne Ko-fi-Tabellen: nur Nexus */ }
+    // Gameserver-Antrag (inc/modules/gsantrag.php): genehmigt → Rolle mit panel.access; zurückgezogen → weg (der Panel-Abgleich sperrt die Server)
+    try { require_once APP_ROOT . '/inc/modules/gsantrag.php'; $out['gameserver_nutzer'] = gsa_role_state($uid); } catch (Throwable $e) { $out['gameserver_nutzer'] = null; }
     $cr = null;
     try {
         $st = site_db()->prepare('SELECT enabled FROM creator_pages WHERE user_id = ?'); $st->execute([$uid]); $cr = (int)$st->fetchColumn() === 1; $st->closeCursor();

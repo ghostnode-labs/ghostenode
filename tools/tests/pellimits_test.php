@@ -27,18 +27,23 @@ if (db_is_mysql()) { set_setting(PLIM_SETTING, ''); set_setting('pelican_oidc_cl
 
 // ---------- Prüfung ----------
 $def = plim_config();
-t($def['tiers']['redakteure'] === ['roles' => ['Redakteure', 'Redakteur'], 'unlimited' => false, 'servers' => 5, 'cpu' => 600, 'ram_gb' => 16, 'disk_gb' => 120], 'Vorgabe Redakteure: 5 Server, 600 % CPU, 16 GB, 120 GB');
+t($def['tiers']['redakteure'] === ['roles' => [], 'unlimited' => false, 'create' => true, 'servers' => 5, 'cpu' => 600, 'ram_gb' => 16, 'disk_gb' => 120], 'Vorgabe Redakteure: 5 Server, 600 % CPU, 16 GB, 120 GB');
 t($def['tiers']['supporter']['servers'] === 2 && $def['tiers']['supporter']['cpu'] === 300 && $def['tiers']['supporter']['ram_gb'] === 8 && $def['tiers']['supporter']['disk_gb'] === 50, 'Vorgabe Supporter: 2 / 300 / 8 / 50');
-t($def['tiers']['mitglied']['servers'] === 1 && $def['tiers']['mitglied']['cpu'] === 200 && $def['tiers']['mitglied']['ram_gb'] === 4 && $def['tiers']['mitglied']['disk_gb'] === 20, 'Vorgabe Mitglied: 1 / 200 / 4 / 20');
+t($def['tiers']['genehmigt']['servers'] === 1 && $def['tiers']['genehmigt']['cpu'] === 200 && $def['tiers']['genehmigt']['ram_gb'] === 4 && $def['tiers']['genehmigt']['disk_gb'] === 20 && $def['tiers']['genehmigt']['create'] === true && $def['tiers']['genehmigt']['roles'] === [],
+  'Vorgabe „genehmigt“ (Antrag): 1 Server / 200 % (2 Kerne) / 4 GB / 20 GB, Anlegen erlaubt, hängt nicht an Rollen');
+t($def['tiers']['mitglied']['create'] === false && $def['tiers']['mitglied']['servers'] === 0 && $def['tiers']['admin']['create'] === true && array_keys(PLIM_TIERS) === ['admin', 'redakteure', 'supporter', 'genehmigt', 'mitglied'],
+  'Vorgabe Mitglied: kein Anlegen (Panel nutzen ja), Admin darf immer; Stufen-Reihenfolge');
 t($def['tiers']['admin']['unlimited'] === true && $def['tiers']['admin']['roles'] === ['GhostNode Admin', 'Administrator'] && $def['manual'] === [], 'Vorgabe GhostNode Admin: unbegrenzt, keine manuellen Einträge');
-$v = plim_validate(['tiers' => ['supporter' => ['roles' => ' Supporter ,supporter, Helfer  Team ', 'servers' => '3', 'cpu' => '', 'ram_gb' => 8, 'disk_gb' => '50']], 'manual' => '7, 3 ;7']);
-t($v['tiers']['supporter']['roles'] === ['Supporter', 'Helfer Team'] && $v['tiers']['supporter']['servers'] === 3 && $v['tiers']['supporter']['cpu'] === 0, 'Rollen: getrimmt, ohne Doppelte (Groß/Klein egal), leere Zahl = 0 (unbegrenzt)');
-t($v['manual'] === [3, 7] && $v['tiers']['redakteure'] === $def['tiers']['redakteure'], 'manuelle Nummern sortiert ohne Doppelte; fehlende Stufen = Vorgabe');
+$v = plim_validate(['tiers' => ['admin' => ['roles' => ' Supporter ,supporter, Helfer  Team ', 'unlimited' => 1], 'redakteure' => ['roles' => 'Redakteure', 'servers' => '3', 'cpu' => '', 'ram_gb' => 8, 'disk_gb' => '50'], 'genehmigt' => ['roles' => 'Supporter', 'servers' => '1']], 'manual' => '7, 3 ;7']);
+t($v['tiers']['admin']['roles'] === ['Supporter', 'Helfer Team'] && $v['tiers']['redakteure']['servers'] === 3 && $v['tiers']['redakteure']['cpu'] === 0 && $v['tiers']['genehmigt']['roles'] === [] && $v['tiers']['redakteure']['roles'] === [], 'Rollen: getrimmt, ohne Doppelte (Groß/Klein egal), leere Zahl = 0 (unbegrenzt); „redakteure“/„genehmigt“ ignorieren Rollen-Namen (nur Genehmigung)');
+$old = plim_validate(['tiers' => ['mitglied' => ['roles' => 'Mitglied', 'unlimited' => 0, 'servers' => 1, 'cpu' => 200, 'ram_gb' => 4, 'disk_gb' => 20]]]);
+t($old['tiers']['mitglied']['create'] === false && plim_validate(['tiers' => ['mitglied' => ['create' => '1']]])['tiers']['mitglied']['create'] === true && plim_validate(['tiers' => ['admin' => ['create' => '0', 'unlimited' => 1]]])['tiers']['admin']['create'] === true, 'ältere Einstellung ohne „create“ → Standard der Stufe (Mitglied: kein Anlegen); Häkchen gilt; Admin immer');
+t($v['manual'] === [3, 7] && $v['tiers']['mitglied'] === $def['tiers']['mitglied'], 'manuelle Nummern sortiert ohne Doppelte; fehlende Stufen = Vorgabe');
 $bad = [
     ['tiers' => ['mitglied' => ['servers' => '-1']]], ['tiers' => ['mitglied' => ['cpu' => '2.5']]], ['tiers' => ['mitglied' => ['ram_gb' => '1e3']]],
     ['tiers' => ['mitglied' => ['disk_gb' => '100001']]], ['tiers' => ['mitglied' => ['servers' => '1001']]], ['tiers' => ['mitglied' => ['cpu' => [1]]]],
-    ['tiers' => ['supporter' => ['roles' => '<script>alert(1)</script>']]], ['tiers' => ['supporter' => ['roles' => "x'; DROP TABLE users;--"]]],
-    ['tiers' => ['supporter' => ['roles' => implode(',', array_map(fn($i) => 'R' . $i, range(1, 11)))]]], ['tiers' => ['supporter' => ['roles' => [['x']]]]],
+    ['tiers' => ['redakteure' => ['roles' => '<script>alert(1)</script>']]], ['tiers' => ['redakteure' => ['roles' => "x'; DROP TABLE users;--"]]],
+    ['tiers' => ['redakteure' => ['roles' => implode(',', array_map(fn($i) => 'R' . $i, range(1, 11)))]]], ['tiers' => ['redakteure' => ['roles' => [['x']]]]],
     ['manual' => '1; DROP'], ['manual' => '0'], ['manual' => '-3'], ['manual' => '99999999999'], ['manual' => [1.5]], ['manual' => range(1, 501)],
 ];
 $all = true; foreach ($bad as $i => $b) if (!throws(fn() => plim_validate($b))) { $all = false; echo "  angenommen: #$i\n"; }
@@ -50,23 +55,24 @@ $cnt = fn(string $a) => (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE ac
 $a0 = $cnt('Panel-Grenzen geändert');
 $msg = plim_save(['tiers' => ['supporter' => ['roles' => 'Supporter', 'servers' => 3, 'cpu' => 300, 'ram_gb' => 8, 'disk_gb' => 50]], 'manual' => '12'], $admin);
 $cfg = plim_config();
-t(strpos($msg, 'gespeichert') !== false && $cfg['tiers']['supporter']['servers'] === 3 && $cfg['manual'] === [12], 'speichern: Wert und manuelle Liste übernommen');
+t(strpos($msg, 'gespeichert') !== false && $cfg['tiers']['supporter']['servers'] === 3 && $cfg['tiers']['supporter']['roles'] === [] && $cfg['manual'] === [12], 'speichern: Wert und manuelle Liste übernommen');
 t($cnt('Panel-Grenzen geändert') === $a0 + 1, 'speichern: Protokoll-Eintrag');
 $st = $db->prepare('SELECT detail, level FROM audit_log WHERE action = ? ORDER BY id DESC'); $st->execute(['Panel-Grenzen geändert']); $row = $st->fetch();
-t(strpos($row['detail'], 'Supporter: 3 Server') !== false && strpos($row['detail'], 'manuell neu: #12') !== false && $row['level'] === 'security', 'Protokoll nennt die Änderung (Stufe + manuell), Stufe „security“');
+t(strpos($row['detail'], PLIM_TIERS['supporter'] . ': 3 Server') !== false && strpos($row['detail'], 'manuell neu: #12') !== false && $row['level'] === 'security', 'Protokoll nennt die Änderung (Stufe + manuell), Stufe „security“');
 t(strpos(plim_save(['tiers' => $cfg['tiers'], 'manual' => [12]], $admin), 'unverändert') !== false && $cnt('Panel-Grenzen geändert') === $a0 + 1, 'unverändert: kein neuer Protokoll-Eintrag');
 t(throws(fn() => plim_save(['tiers' => ['mitglied' => ['servers' => 'viele']]], $admin)) && plim_config()['tiers']['supporter']['servers'] === 3, 'ungültig: nichts gespeichert');
 set_setting(PLIM_SETTING, '{kaputt'); t(plim_config()['tiers']['supporter']['servers'] === 2, 'kaputte Einstellung → Vorgabe der Besitzerin');
-set_setting(PLIM_SETTING, json_encode(['tiers' => ['mitglied' => ['servers' => -5]]])); t(plim_config()['tiers']['mitglied']['servers'] === 1, 'ungültig gespeicherte Werte → Vorgabe');
+set_setting(PLIM_SETTING, json_encode(['tiers' => ['mitglied' => ['servers' => -5]]])); t(plim_config()['tiers']['mitglied']['servers'] === 0 && plim_config()['tiers']['mitglied']['create'] === false, 'ungültig gespeicherte Werte → Vorgabe');
 plim_save(['tiers' => PLIM_DEFAULT, 'manual' => [12]], $admin);
 
 // ---------- Stufen ----------
 $cfg = plim_config();
-t(plim_effective($cfg, ['Redakteure'], false) === 'redakteure' && plim_effective($cfg, ['redakteur'], false) === 'redakteure', 'Rolle „Redakteure“/„Redakteur“ (Groß/Klein egal) → Redakteure');
-t(plim_effective($cfg, ['Supporter'], false) === 'supporter' && plim_effective($cfg, ['Mitglied'], false) === 'mitglied' && plim_effective($cfg, ['Irgendwas'], false) === 'mitglied', 'Supporter → Supporter, sonst Mitglied');
+t(plim_effective($cfg, ['Redakteure'], false) === 'mitglied' && plim_effective($cfg, ['redakteur'], false) === 'mitglied', 'Rolle „Redakteure“ allein gibt keine Stufe (Besitzerin 2026-12-12: nur die Genehmigung)');
+t(plim_effective($cfg, ['Supporter'], false) === 'mitglied' && plim_effective($cfg, ['Mitglied'], false) === 'mitglied' && plim_effective($cfg, ['Irgendwas'], false) === 'mitglied', 'Rolle „Supporter“ (Dank-Abzeichen) gibt keine Stufe – sonst Mitglied (kein Anlegen)');
+t(plim_effective($cfg, [], false, 'genehmigt') === 'genehmigt' && plim_effective($cfg, [], false, 'supporter') === 'supporter' && plim_effective($cfg, ['Redakteure'], false, 'genehmigt') === 'genehmigt' && plim_effective($cfg, [], false, 'redakteure') === 'redakteure' && plim_effective($cfg, [], true, 'genehmigt') === 'admin', 'Stufe nur aus der Genehmigung (auch Redakteure: „genehmigt“, außer ausdrücklich gesetzt); Superuser bleibt „admin“');
 t(plim_effective($cfg, ['Supporter'], true) === 'admin' && plim_effective($cfg, ['GhostNode Admin'], false) === 'admin', 'Superuser oder Rolle „GhostNode Admin“ → unbegrenzt');
-t(plim_candidates($cfg, ['Supporter', 'Redakteure'], false) === ['redakteure', 'supporter', 'mitglied'], 'mehrere Rollen: alle passenden Stufen, höchste zuerst');
-t(plim_tier_text($cfg['tiers']['redakteure']) === '5 Server · 600 % CPU · 16 GB RAM · 120 GB Platte' && plim_tier_text($cfg['tiers']['admin']) === 'unbegrenzt', 'Kurztext einer Stufe');
+t(plim_candidates($cfg, ['Supporter', 'Redakteure', 'Administrator'], false) === ['admin', 'mitglied'] && plim_candidates($cfg, ['Redakteure'], false, 'genehmigt') === ['genehmigt', 'mitglied'], 'mehrere Rollen: alle passenden Stufen, höchste zuerst (Rollen-Namen nur noch für „admin“ bei Systemrollen)');
+t(plim_tier_text($cfg['tiers']['redakteure']) === '5 Server · 600 % CPU · 16 GB RAM · 120 GB Platte' && plim_tier_text($cfg['tiers']['admin']) === 'unbegrenzt' && str_contains(plim_tier_text($cfg['tiers']['mitglied']), 'kein eigenes Anlegen'), 'Kurztext einer Stufe');
 
 // ---------- Soll-Stand fürs Root-Script ----------
 $sfx = bin2hex(random_bytes(3));
@@ -75,6 +81,8 @@ $mkrole = function (string $name, array $perms, int $sys = 0) use ($db) {
     foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]);
     return $id;
 };
+// Übernahme des Bestands (gsantrag) vorher auslösen – sonst würden die folgenden Test-Konten als Bestand übernommen
+require_once __DIR__ . '/../../inc/modules/gsantrag.php'; gsa_schema();
 // eigene Rollen-Namen je Lauf (MySQL-Testdatenbank wird geteilt) – Zuordnung über die Einstellung
 plim_save(['tiers' => ['admin' => ['roles' => 'GhostNode Admin ' . $sfx, 'unlimited' => 1], 'redakteure' => ['roles' => 'Redakteure ' . $sfx, 'servers' => 5, 'cpu' => 600, 'ram_gb' => 16, 'disk_gb' => 120],
     'supporter' => ['roles' => 'Supporter ' . $sfx, 'servers' => 2, 'cpu' => 300, 'ram_gb' => 8, 'disk_gb' => 50], 'mitglied' => PLIM_DEFAULT['mitglied']], 'manual' => [12, 40]], $admin);
@@ -85,15 +93,27 @@ $uA = $mk('pa', $rA); $uR = $mk('pr', $rR); $uS = $mk('ps', $rS); $uM = $mk('pm'
 $uSup = $mk('pz', $rS); $uOff = $mk('po', $rR); $uExp = $mk('pe', $rR); $uSuNo = $mk('pq', $rN);
 $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$uOff]);
 $db->prepare('UPDATE users SET expires_at = ? WHERE id = ?')->execute(['2000-01-01 00:00:00', $uExp]);
+// Anträge: Stufe „genehmigt“ für $uM, Bestand „supporter“ für $uS – nur der genehmigte Antrag zählt, nie die Rolle „Supporter“
+require_once __DIR__ . '/../../inc/modules/gsantrag.php';
+$uPlain = $mk('pp', $rM);   // Panel-Recht, aber kein genehmigter Antrag
+// Sicherheitsprüfung 2026-12-12: Rollen-Namen ohne Antrag geben kein Anlegen; mit Antrag nie „admin“ über einen Namen (nur Superuser/Systemrolle)
+$uRG = $mk('prg', $rR); $uAG = $mk('pag', $rA);
+gsa_insert($uRG, 'gameserver', 'genehmigt', 'genehmigt', '', 'antrag', time());
+$uRX = $mk('prx', $rM); gsa_insert($uRX, 'gameserver', 'genehmigt', 'redakteure', '', 'antrag', time());   // ausdrücklich gesetzte Stufe
+gsa_insert($uAG, 'gameserver', 'genehmigt', 'genehmigt', '', 'antrag', time());
+gsa_insert($uM, 'gameserver', 'genehmigt', 'genehmigt', '', 'antrag', time());
+gsa_insert($uS, 'gameserver', 'genehmigt', 'supporter', '', 'bestand', time());
 $ex = json_decode(json_encode(plim_export("# Kommentar\n@pz" . $sfx . "\nPQ" . $sfx . "\n")), true);
 $u = $ex['users'];
-t($ex['v'] === 1 && $ex['ok'] === true && $ex['perm'] === 'panel.access' && $ex['manual'] === [12, 40], 'Soll-Stand: Version, Recht, manuelle Liste');
-t(($u[(string)$uA] ?? null) === ['admin', 'mitglied'] && ($u[(string)$uR] ?? null) === ['redakteure', 'mitglied'] && ($u[(string)$uS] ?? null) === ['supporter', 'mitglied'] && ($u[(string)$uM] ?? null) === ['mitglied'], 'Stufen je Rolle (Kandidaten, höchste zuerst)');
-t(($u[(string)$uSup] ?? null) === ['admin', 'supporter', 'mitglied'], 'Superuser (Liste von root über stdin, „@“ und Groß/Klein egal) → admin');
-t(isset($u[(string)$uSys]) && !isset($u[(string)$uN]) && !isset($u[(string)$uSuNo]), 'System-Rolle hat alle Rechte; ohne Panel-Recht fehlt man (auch als Superuser)');
+t($ex['v'] === 2 && $ex['ok'] === true && $ex['perm'] === 'panel.access' && $ex['manual'] === [12, 40], 'Soll-Stand: Version, Recht, manuelle Liste');
+t(($u[(string)$uS] ?? null) === ['supporter', 'mitglied'] && ($u[(string)$uM] ?? null) === ['genehmigt', 'mitglied'], 'Stufen: Antrag (genehmigt/Bestand supporter), sonst Mitglied – die Rolle „Supporter“ gibt nichts');
+t(($u[(string)$uA] ?? null) === ['mitglied'] && ($u[(string)$uR] ?? null) === ['mitglied'], 'ohne Antrag: Rollen-Name „GhostNode Admin“/„Redakteure“ (keine Systemrolle) gibt kein Anlegen – nur „mitglied“');
+t(($u[(string)$uRG] ?? null) === ['genehmigt', 'mitglied'] && ($u[(string)$uAG] ?? null) === ['genehmigt', 'mitglied'], 'mit Antrag: immer „genehmigt“ – Rollen-Name „Redakteure“/„GhostNode Admin“ hebt die Stufe nicht');
+t(($u[(string)$uSup] ?? null) === ['admin', 'mitglied'], 'Superuser (Liste von root über stdin, „@“ und Groß/Klein egal) → admin');
+t(($u[(string)$uPlain] ?? null) === ['mitglied'] && isset($u[(string)$uSys]) && !isset($u[(string)$uN]) && !isset($u[(string)$uSuNo]), 'System-Rolle hat alle Rechte; ohne Panel-Recht fehlt man (auch als Superuser)');
 t(!isset($u[(string)$uOff]) && !isset($u[(string)$uExp]), 'deaktivierte und abgelaufene Konten fehlen (→ Server werden gesperrt)');
 $tiers = array_column($ex['tiers'], null, 'key');
-t(array_keys($tiers) === ['admin', 'redakteure', 'supporter', 'mitglied'] && $tiers['redakteure']['memory'] === 16384 && $tiers['redakteure']['disk'] === 122880 && $tiers['admin'] === ['key' => 'admin', 'servers' => 0, 'cpu' => 0, 'memory' => 0, 'disk' => 0], 'Stufen in Rangfolge, RAM/Platte in MiB, unbegrenzt = 0');
+t(array_keys($tiers) === ['admin', 'redakteure', 'supporter', 'genehmigt', 'mitglied'] && $tiers['mitglied']['create'] === false && $tiers['genehmigt'] === ['key' => 'genehmigt', 'create' => true, 'servers' => 1, 'cpu' => 200, 'memory' => 4096, 'disk' => 20480] && $tiers['redakteure']['memory'] === 16384 && $tiers['redakteure']['disk'] === 122880 && $tiers['admin'] === ['key' => 'admin', 'create' => true, 'servers' => 0, 'cpu' => 0, 'memory' => 0, 'disk' => 0], 'Stufen in Rangfolge, RAM/Platte in MiB, unbegrenzt = 0');
 t(strpos((string)json_encode(plim_export('')), '"users":{') !== false, 'Soll-Stand: „users“ ist ein JSON-Objekt');
 // Zusammenspiel: der Soll-Stand besteht die strenge Prüfung des Root-Scripts (plim_py plan aus server/ghostnode-root.sh)
 $sh = (string)root_src(dirname(__DIR__, 2));
@@ -102,8 +122,8 @@ if (preg_match("/^PLIM_PY='(.*?)\n'\n/ms", $sh, $m) && is_executable('/usr/bin/p
     $p = proc_open(['/usr/bin/python3', '-I', $tmp . '/plim.py', 'plan'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     fwrite($pipes[0], json_encode(plim_export("pz" . $sfx . "\n"), JSON_UNESCAPED_SLASHES)); fclose($pipes[0]);
     $plan = json_decode((string)stream_get_contents($pipes[1]), true); proc_close($p);
-    t(($plan['users'][(string)$uSup]['t'] ?? '') === 'admin' && ($plan['users'][(string)$uR]['t'] ?? '') === 'redakteure' && ($plan['users'][(string)$uR]['memory'] ?? 0) === 16384
-        && ($plan['users'][(string)$uM]['t'] ?? '') === 'mitglied' && ($plan['manual'] ?? null) === [12, 40], 'Root-Script nimmt den Soll-Stand an: höchste Stufe, MiB, manuelle Liste');
+    t(($plan['users'][(string)$uSup]['t'] ?? '') === 'admin' && ($plan['users'][(string)$uRX]['t'] ?? '') === 'redakteure' && ($plan['users'][(string)$uRX]['memory'] ?? 0) === 16384 && ($plan['users'][(string)$uRG]['t'] ?? '') === 'genehmigt' && ($plan['users'][(string)$uR]['create'] ?? true) === false
+        && ($plan['users'][(string)$uM]['t'] ?? '') === 'genehmigt' && ($plan['users'][(string)$uM]['create'] ?? null) === true && ($plan['users'][(string)$uPlain]['create'] ?? false) === false && ($plan['manual'] ?? null) === [12, 40], 'Root-Script nimmt den Soll-Stand an: höchste Stufe, MiB, manuelle Liste, „create“');
 } else t(false, 'PLIM_PY im Root-Script gefunden');
 // Recht der Panel-App aus der OIDC-App (vom Root-Script eingestellt)
 oidc_schema(); oidc_pelican_client('https://panel.site.test/auth/oauth/callback/ghostnode', false, 'links.edit');

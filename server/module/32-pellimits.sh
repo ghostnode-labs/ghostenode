@@ -15,6 +15,12 @@
 #     (app/Services/Servers/SuspensionService.php in $PEL_PANEL_VERSION: setzt servers.status und meldet es an Wings). Nie löschen.
 #     Recht zurück → nur die Server freigeben, die WIR gesperrt haben (Liste in $PLIM_STATE). Panel-Root-Admins werden nie gesperrt.
 #   • Zu viele Server (z. B. Stufe gesenkt): nichts löschen, nur melden (Karte, Protokoll).
+#   • Gameserver-Anträge (Besitzerin 2026-12-12): Stufe mit „create“ = false → Panel nutzen ja, selbst anlegen nein: nur unsere Grenzen-Zeile
+#     wird entfernt (ohne Eintrag kann das Plugin nichts anlegen), Server bleiben unberührt und werden deswegen nie gesperrt. Gebannte/gesperrte
+#     Konten fehlen im Soll-Stand → Server gesperrt (nie gelöscht), nach Bann-Ende (wieder im Soll-Stand) freigegeben – der Agent prüft jede
+#     Minute den Hash, es dauert also höchstens etwa eine Minute. Von Hand gesperrte Server (nicht in unserer Liste) werden nie freigegeben.
+#   • Genehmigung zurückgezogen (Soll-Stand v 2, Liste „lock“): Panel nutzen weiter (falls über eine andere Rolle erlaubt), aber die EIGENEN
+#     Server der Person (owner_id) werden gesperrt, unsere Grenzen-Zeile entfernt; neue Genehmigung → nur unsere Sperren wieder frei.
 # Läuft bei „ghostnode update“ (pel_install), mit „ghostnode pelican grenzen sync“ und jede Minute über den Agent („auto“: nur bei
 # geändertem Soll-Stand – Hash – oder spätestens alle $PLIM_FULL_EVERY Sekunden, damit neue Server gesperrter Personen auffallen).
 PLIM_STATE=$CONF_DIR/pellimits-state.json          # 0600 root: Hash, von uns gesperrte Server, von uns gesetzte Grenzen
@@ -48,7 +54,7 @@ def load(s):
 def out(d): print(json.dumps(d, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
 if cmd == "plan":
     d = load(sys.stdin.read())
-    assert d.get("v") == 1 and d.get("ok") is True
+    assert d.get("v") in (1, 2) and type(d.get("v")) is int and d.get("ok") is True   # v 2 = mit „create“ (ältere Scripts lehnen v 2 ab, statt „mitglied“ 0/0/0/0 als unbegrenzt zu lesen)
     tiers = d["tiers"]; assert isinstance(tiers, list) and 1 <= len(tiers) <= 10
     order = []; tv = {}
     for t in tiers:
@@ -57,6 +63,7 @@ if cmd == "plan":
         v = {}
         for f, mx in (("servers", 1000), ("cpu", 100000), ("memory", 4096 * 1024), ("disk", 100000 * 1024)):
             x = t[f]; assert type(x) is int and 0 <= x <= mx; v[f] = x
+        c = t.get("create", True) if d["v"] == 1 else t["create"]; assert type(c) is bool; v["create"] = c   # false = Panel nutzen ja, selbst Server anlegen nein (v 1 = ältere Webseite: fehlt → true; v 2: Pflicht)
         tv[k] = v; order.append(k)
     users = d["users"]; assert isinstance(users, dict) and len(users) <= 100000
     res = {}
@@ -65,6 +72,11 @@ if cmd == "plan":
         ks = [k for k in cand if isinstance(k, str) and k in tv]
         best = min(ks, key=order.index) if ks else order[-1]   # Recht da, aber keine Stufe erkannt → unterste Stufe
         res[sub] = dict(tv[best], t=best)
+    lock = d.get("lock", []) if d["v"] == 2 else []   # v 2: Genehmigung zurückgezogen → eigene Server sperren (Panel nutzen weiter)
+    assert isinstance(lock, list) and len(lock) <= 100000
+    for sub in lock:
+        assert isinstance(sub, str) and SUB.fullmatch(sub)
+        if sub in res: res[sub]["lock"] = True; res[sub]["create"] = False
     man = d.get("manual", []); assert isinstance(man, list) and len(man) <= 500 and all(idok(i) for i in man)
     out({"users": res, "manual": sorted(set(man))})
 elif cmd == "input":
@@ -147,7 +159,16 @@ foreach ($linked as [$u, $sub]) {
         $row["tier"] = preg_replace("/[^a-z]/", "", (string)($w["t"] ?? ""));
         $lim = ["cpu" => max(0, (int)($w["cpu"] ?? 0)), "memory" => max(0, (int)($w["memory"] ?? 0)), "disk" => max(0, (int)($w["disk"] ?? 0))];
         $cnt = max(0, (int)($w["servers"] ?? 0)); $lim["server_limit"] = $cnt > 0 ? $cnt : null;
-        if ($plugin) {
+        $lck = !empty($w["lock"]);   // Genehmigung zurückgezogen: eigene Server sperren, nichts anlegen (Panel nutzen weiter)
+        $crt = !$lck && (!array_key_exists("create", $w) || !empty($w["create"]));
+        if (!$crt) {
+            // Panel-Recht ja, selbst anlegen nein: nur UNSERE Grenzen-Zeile entfernen (ohne Eintrag kann das Plugin nichts anlegen); fremde Zeilen, Server und Sperren bleiben
+            $cnt = 0;
+            if ($plugin && in_array($uid, $prevManaged, true)) {
+                Illuminate\Support\Facades\DB::table("user_resource_limits")->where("user_id", $uid)->delete();
+                $r["removed"][] = ["user" => $uid, "sub" => $sub];
+            }
+        } elseif ($plugin) {
             $cur = Illuminate\Support\Facades\DB::table("user_resource_limits")->where("user_id", $uid)->first();
             $same = $cur && (int)$cur->cpu === $lim["cpu"] && (int)$cur->memory === $lim["memory"] && (int)$cur->disk === $lim["disk"] && (is_null($cur->server_limit) ? null : (int)$cur->server_limit) === $lim["server_limit"];
             if (!$cur) { Illuminate\Support\Facades\DB::table("user_resource_limits")->insert($lim + ["user_id" => $uid, "created_at" => now(), "updated_at" => now()]); }
@@ -156,7 +177,15 @@ foreach ($linked as [$u, $sub]) {
             if (!$cur || in_array($uid, $prevManaged, true) || !$same) $managed[] = $uid;
         }
         if ($cnt > 0 && $servers->count() > $cnt) { $row["over"] = true; $r["over"][] = ["user" => $uid, "sub" => $sub, "servers" => $servers->count(), "allowed" => $cnt]; }
-        foreach ($servers as $s) {
+        if ($lck) {
+            // nur Server, die der Person gehören (owner_id); nie löschen; Panel-Root-Admins nie
+            if (!$stop && !$u->isRootAdmin()) {
+                foreach ($servers as $s) {
+                    if ($s->isSuspended()) continue;
+                    if ($toggle($s, true)) { $susp[(int)$s->id] = $uid; $r["suspended"][] = ["server" => (int)$s->id, "user" => $uid, "sub" => $sub]; }
+                }
+            } elseif (!$stop) { $r["errors"][] = "Panel-Benutzer #" . $uid . ": Genehmigung zurückgezogen, ist im Panel aber Root Admin – Server nicht gesperrt (bitte selbst prüfen)."; }
+        } else foreach ($servers as $s) {   // freigeben: nur, was WIR gesperrt haben (von Hand gesperrte nie)
             if (($susp[(int)$s->id] ?? null) !== $uid) continue;
             if (!$s->isSuspended()) { unset($susp[(int)$s->id]); continue; }
             if ($toggle($s, false)) { unset($susp[(int)$s->id]); $r["unsuspended"][] = ["server" => (int)$s->id, "user" => $uid, "sub" => $sub]; }

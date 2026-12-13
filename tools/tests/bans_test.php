@@ -23,6 +23,7 @@ require_once __DIR__ . '/../../inc/modules/oauth.php';
 require_once __DIR__ . '/../../inc/modules/webapi.php';
 require_once __DIR__ . '/../../inc/modules/nexusacct.php';
 require_once __DIR__ . '/../../inc/modules/bans.php';
+require_once __DIR__ . '/../../inc/modules/gsantrag.php';
 require_once __DIR__ . '/../../inc/admin/bans_tab.php';
 require_once __DIR__ . '/../../inc/admin/logs_tab.php';
 
@@ -321,6 +322,22 @@ t(strpos($html, 'Bann #' . $B1) !== false && strpos($html, 'Null-Toleranz') !== 
 $_GET = [];
 ob_start(); try { admin_logs_view('events'); admin_logs_view('adminaudit'); admin_logs_send_view(); $html = ob_get_clean(); } catch (Throwable $e) { ob_end_clean(); $html = 'ERR ' . $e->getMessage(); }
 t(strpos($html, 'Ereignis-Log') !== false && strpos($html, 'Prüfsummen-Kette') !== false && strpos($html, '18+-Freigabe') !== false && strpos($html, 'ERR ') !== 0, 'Zentrale: Ereignis-Log, Audit-Log (mit Kettenprüfung), Logs → Discord');
+// ---------- Gameserver-Anträge × Bann (Besitzerin 2026-12-12): gebannte Konten verlieren im Soll-Stand der Panel-Grenzen das Recht → Server gesperrt; Bann vorbei → frei ----------
+require_once $root . '/inc/modules/pellimits.php';
+$gsU = auth_create('gs' . $sfx, $PW, $rUser, 'GS');
+gsa_insert($gsU, 'gameserver', 'genehmigt', 'genehmigt', 'Minecraft', 'antrag', time()); gsa_sync_role($gsU);
+$pxs = fn() => json_decode(json_encode(plim_export('')), true)['users'][(string)$gsU] ?? null;
+t($pxs() === ['genehmigt', 'mitglied'], 'Panel-Soll-Stand: genehmigtes Konto mit Stufe „genehmigt“');
+$gsb = ban_create($M, ['who' => '#' . $gsU, 'reason' => 'Testbann Panel', 'kind' => 'temp', 'preset' => '1h', 'category' => 'spam']);
+t($pxs() === null && gsa_active($gsU, 'gameserver') && $db->query('SELECT active FROM users WHERE id = ' . $gsU)->fetchColumn() == 0, 'zeitlicher Bann: Konto fehlt im Soll-Stand (→ Abgleich sperrt die Server, löscht nie), Genehmigung bleibt');
+$db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$gsU]);
+t($pxs() === null, 'Bann zählt auch bei active = 1 (eigene Prüfung gegen den Bann)');
+ban_lift($M, $gsb, 'Bann beendet');
+t($pxs() === ['genehmigt', 'mitglied'], 'Bann aufgehoben: Konto wieder im Soll-Stand (Server werden wieder freigegeben, solange die Genehmigung gilt)');
+$gsb2 = ban_create($M, ['who' => '#' . $gsU, 'reason' => 'Testbann Zwei', 'kind' => 'perm', 'category' => 'spam']);
+t((bool)gsa_user_block(user_load($gsU)), 'gebanntes Konto: keine neuen Anträge');
+ban_lift($M, $gsb2, 'Test');
+
 $bp = (string)file_get_contents($root . '/bann.php');
 t(strpos($bp, 'ban_public(') !== false && strpos($bp, "['note']") === false && strpos($bp, 'same_origin_request()') !== false && strpos($bp, 'nw_rate_over') !== false, 'bann.php: nur öffentliche Angaben, CSRF + Bremse beim Einspruch');
 

@@ -104,7 +104,7 @@ $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
             <span class="if-tag">nur freiwillig</span>
             <p>Diese Dienste brauchst du für keine Funktion von GhostNode. Sie sind nur Angebote, die du selbst aufrufst.</p>
             <ul>
-                <li><b>Ko-fi, PayPal, Stripe</b> – für freiwillige Spenden. Ko-fi gehört zur Ko-Fi Labs Limited (England und Wales); bezahlt wird über PayPal oder Stripe, beides US-Anbieter. Wer nichts spenden will, braucht sie nie.</li>
+                <li><b>Ko-fi, PayPal, Stripe</b> – für freiwillige Beiträge zu den Serverkosten, ohne Gegenleistung (Gameserver und mehr Speicher gibt es nur auf Antrag, nicht für Geld). Ko-fi gehört zur Ko-Fi Labs Limited (England und Wales); bezahlt wird über PayPal oder Stripe, beides US-Anbieter. Wer nichts geben will, braucht sie nie.</li>
                 <li><b>GitHub</b> – hier liegt unser Code und es werden Apps veröffentlicht (ein US-Anbieter, Microsoft). Unser Ziel ist ein eigener Spiegel und eigener Speicher für Downloads, sodass GitHub nur noch ein zusätzlicher Spiegel ist.</li>
             </ul>
             <p class="if-muted"><a href="datenschutz.php#affiliate">Mehr dazu, welche Daten dabei fließen, in der Datenschutzerklärung</a></p>

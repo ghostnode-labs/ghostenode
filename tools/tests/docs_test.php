@@ -163,17 +163,24 @@ t(docs_key_valid($k1) && !docs_key_valid($k1 . 'x') && !docs_key_valid(str_repea
 
 $sup = role_by_slug('supporter');
 t($sup !== null, 'Rolle „Supporter“ (slug supporter) ist vorhanden (' . $engine . ')');
+require_once __DIR__ . '/../../inc/modules/gsantrag.php';
+// „Mehr Speicher“ gibt es nur mit genehmigtem Antrag (Art „speicher“) – nie über die Rolle „Supporter“ (Besitzerin 2026-12-12)
+$grant = fn(int $uid) => gsa_insert($uid, 'speicher', 'genehmigt', '', '', 'antrag', time());
+$ungrant = fn(int $uid) => $db->prepare("UPDATE gsa_requests SET status = 'zurueckgezogen', slot = NULL WHERE user_id = ? AND kind = 'speicher' AND status = 'genehmigt'")->execute([$uid]);
 $addrole = fn(int $uid, int $rid) => $db->prepare('INSERT ' . (db_is_mysql() ? 'IGNORE ' : 'OR IGNORE ') . 'INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$uid, $rid]);
 $delrole = fn(int $uid, int $rid) => $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, $rid]);
 $exp = fn() => docs_supporters_export();
 $expkeys = fn() => array_column($exp()['entries'], 'key');
 $ud = user_load($UD);
-t(docs_key_get($UD) === '' && !docs_is_supporter($UD) && !in_array($k1, $expkeys(), true), 'vorher: kein Schlüssel, kein Supporter, nicht im Export');
+t(docs_key_get($UD) === '' && !docs_more_storage($UD) && !in_array($k1, $expkeys(), true), 'vorher: kein Schlüssel, kein „Mehr Speicher“, nicht im Export');
 t(throws(fn() => docs_key_set($up, $in1), '/Zugang/'), 'ohne docs.access kein Schlüssel');
 t(docs_key_set($ud, $in1) === $k1 && docs_key_get($UD) === $k1, 'Schlüssel speichern (Mein Bereich)');
 $lastAudit = (string)$db->query("SELECT action FROM audit_log WHERE action LIKE 'Dokumente: CryptPad-Schlüssel%' ORDER BY id DESC LIMIT 1")->fetchColumn();
 t($lastAudit === 'Dokumente: CryptPad-Schlüssel gespeichert', 'Schlüssel speichern: Audit-Eintrag');
-t(!in_array($k1, $expkeys(), true), 'Export: Konto mit Schlüssel, aber ohne Supporter-Rolle → nicht enthalten');
+t(!in_array($k1, $expkeys(), true), 'Export: Konto mit Schlüssel, aber ohne genehmigten Antrag → nicht enthalten');
+$addrole($UD, (int)$sup['id']);
+t(!docs_more_storage($UD) && !in_array($k1, $expkeys(), true) && docs_storage_for($UD)[2] === false, 'Rolle „Supporter“ (Ko-fi/Nexus) gibt KEINEN Speicher – nur ein Dank-Abzeichen');
+$delrole($UD, (int)$sup['id']);
 // Eindeutigkeit
 $ud2 = user_load($UD); $umem = user_load($MEM);
 t(throws(fn() => docs_key_set($umem, $in1), '/anderen Konto/'), 'Eindeutigkeit: derselbe Schlüssel für ein zweites Konto wird abgelehnt');
@@ -185,17 +192,17 @@ $k2case = preg_replace_callback('/[A-Za-z]/', fn($m) => ctype_upper($m[0]) ? str
 t($k2case !== $k2 && docs_key_owner($k2case) === null, 'Besitzer-Suche beachtet Groß/Klein (' . $engine . ')');
 
 // Export: nur Supporter mit Schlüssel (+ Zugang, aktiv, nicht gebannt)
-t($sup && $addrole($UD, (int)$sup['id']) !== null && docs_is_supporter($UD), 'Konto bekommt die Rolle Supporter (zusätzlich zur eigenen Rolle)');
+t($grant($UD) && docs_more_storage($UD), 'Konto bekommt „Mehr Speicher“ (genehmigter Antrag)');
 $e = $exp();
-t($e['ok'] === true && $e['v'] === 1 && $e['limit_mb'] === 5000 && in_array($k1, array_column($e['entries'], 'key'), true) && !in_array($k2, array_column($e['entries'], 'key'), true), 'Export: Supporter mit Schlüssel enthalten, Mitglied ohne Supporter-Rolle nicht');
+t($e['ok'] === true && $e['v'] === 1 && $e['limit_mb'] === 5000 && in_array($k1, array_column($e['entries'], 'key'), true) && !in_array($k2, array_column($e['entries'], 'key'), true), 'Export: genehmigt mit Schlüssel enthalten, Mitglied ohne Genehmigung nicht');
 $row = array_values(array_filter($e['entries'], fn($x) => $x['key'] === $k1))[0] ?? [];
 t($row === ['key' => $k1, 'limit_mb' => 5000, 'plan' => 'supporter', 'note' => 'GhostNode-Supporter'], 'Export: Eintrag {key, limit_mb, plan, note} wie von CryptPad (SET_QUOTA) verlangt');
-t($e['supporters'] >= 1 && $e['with_key'] === count($e['entries']) && $e['with_key'] <= $e['supporters'], 'Export: Zahlen Supporter / mit Schlüssel');
-// Supporter ohne Schlüssel
-$addrole($UP, (int)$sup['id']);
+t($e['supporters'] >= 1 && $e['with_key'] === count($e['entries']) && $e['with_key'] <= $e['supporters'], 'Export: Zahlen genehmigt / mit Schlüssel');
+// genehmigt ohne Schlüssel
+$grant($UP);
 $e2 = $exp();
-t($e2['supporters'] === $e['supporters'] + 1 && $e2['with_key'] === $e['with_key'], 'Export: Supporter ohne Schlüssel zählt als Supporter, steht aber nicht in der Liste');
-$delrole($UP, (int)$sup['id']);
+t($e2['supporters'] === $e['supporters'] + 1 && $e2['with_key'] === $e['with_key'], 'Export: genehmigt ohne Schlüssel zählt, steht aber nicht in der Liste');
+$ungrant($UP);
 // Wert ändern
 t(docs_supporter_mb() === 5000 && docs_fmt_mb(5000) === '5 GB' && docs_fmt_mb(1000) === '1 GB' && docs_fmt_mb(1500) === '1,5 GB' && docs_fmt_mb(500) === '500 MB', 'Supporter-Speicher: Standard 5000 MB, Anzeige in GB');
 t(docs_supporter_save('8000', $ud) === 8000 && $exp()['limit_mb'] === 8000 && array_column($exp()['entries'], 'limit_mb') === array_fill(0, count($exp()['entries']), 8000), 'Supporter-Speicher ändern → Export folgt');
@@ -203,7 +210,7 @@ foreach (['0', '-5', '1e3', 'abc', '', '1000001', '5 0', '05'] as $badmb) t(thro
 set_setting(DOCS_SUPPORTER_SETTING, '99999999'); t(docs_supporter_mb() === 5000, 'Supporter-Speicher: kaputte Einstellung → Standard'); docs_supporter_save('5000');
 // Anzeige in „Mein Bereich“
 set_setting('docs_quota_mb', '1000');
-t(docs_storage_for($UD) === [5000, '5 GB (Supporter)', true] && docs_storage_for($MEM)[1] === '1 GB' && docs_storage_for($MEM)[2] === false, 'Anzeige: „5 GB (Supporter)“ bzw. „1 GB“');
+t(docs_storage_for($UD) === [5000, '5 GB (genehmigt)', true] && docs_storage_for($MEM)[1] === '1 GB' && docs_storage_for($MEM)[2] === false, 'Anzeige: „5 GB (genehmigt)“ bzw. „1 GB“');
 // gesperrt/gebannt/Zugang weg
 $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$UD]); t(!in_array($k1, $expkeys(), true), 'Export: gesperrtes Konto fällt heraus'); $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$UD]);
 t(in_array($k1, $expkeys(), true), 'Export: wieder aktiv → wieder drin');
@@ -213,15 +220,15 @@ $db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'u
 t(!in_array($k1, $expkeys(), true), 'Export: gebanntes Konto fällt heraus');
 $db->prepare('DELETE FROM ban_links WHERE ban_id = ?')->execute([$bid]); $db->prepare('DELETE FROM bans WHERE id = ?')->execute([$bid]);
 t(in_array($k1, $expkeys(), true), 'Export: Bann aufgehoben → wieder drin');
-// Rollenwechsel → fällt heraus
-$delrole($UD, (int)$sup['id']);
-t(!docs_is_supporter($UD) && !in_array($k1, $expkeys(), true), 'Rollenwechsel: Supporter-Rolle weg → nicht mehr im Export');
-// Rolle als einzige (users.role_id) → ebenfalls Supporter
+// Genehmigung zurückgezogen → fällt heraus
+$ungrant($UD);
+t(!docs_more_storage($UD) && !in_array($k1, $expkeys(), true), 'Genehmigung zurückgezogen → nicht mehr im Export, Anzeige zurück auf Standard');
+// die Rolle „Supporter“ als einzige Rolle (users.role_id) gibt ebenfalls nichts
 $db->prepare('UPDATE users SET role_id = ? WHERE id = ?')->execute([(int)$sup['id'], $UD]);
-t(docs_is_supporter($UD), 'Supporter auch, wenn die Rolle nur in users.role_id steht');
+t(!docs_more_storage($UD) && !in_array($k1, $expkeys(), true), 'Rolle „Supporter“ nur in users.role_id: weiterhin kein Speicher');
 $db->prepare('UPDATE users SET role_id = ? WHERE id = ?')->execute([(int)$ud['role_id'], $UD]);
 // Duplikate (Altlast): nur das älteste Konto
-$addrole($UD, (int)$sup['id']); $addrole($MEM, (int)$sup['id']);
+$grant($UD); $grant($MEM);
 $db->prepare("UPDATE user_kv SET value = ? WHERE user_id = ? AND pkey = ?")->execute([$k1, $MEM, DOCS_KEY_PREF]);
 $e3 = $exp();
 t(count(array_keys(array_column($e3['entries'], 'key'), $k1, true)) === 1 && $e3['duplicates'] === 1, 'Export: derselbe Schlüssel bei zwei Konten (Altlast) → nur einmal, gezählt');
@@ -232,14 +239,14 @@ docs_key_set(user_load($UD), $in1);
 // Löschen
 docs_key_clear($ud);
 t(docs_key_get($UD) === '' && !in_array($k1, $expkeys(), true) && (string)$db->query("SELECT action FROM audit_log WHERE action LIKE 'Dokumente: CryptPad-Schlüssel%' ORDER BY id DESC LIMIT 1")->fetchColumn() === 'Dokumente: CryptPad-Schlüssel gelöscht', 'Schlüssel löschen: weg aus dem Export, Audit-Eintrag');
-$delrole($UD, (int)$sup['id']); $delrole($MEM, (int)$sup['id']);
+$ungrant($UD); $ungrant($MEM);
 // Admin-Aktion
 $su = ['id' => 1, 'permissions' => ['system.manage', 'admin.access']];
 t(isset(DOCS_ADMIN_ACTIONS['docs_supporter_save']) && DOCS_ADMIN_ACTIONS['docs_supporter_save'] === 'system.manage', 'Admin-Aktion braucht system.manage');
 $adm = (string)file_get_contents(__DIR__ . '/../../admin.php');
 t(str_contains($adm, 'DOCS_ADMIN_ACTIONS[$act]') && str_contains($adm, 'admin_docs_post($act, $_POST)') && str_contains($adm, '+ DOCS_ADMIN_ACTIONS +'), 'admin.php: Aktion angeschlossen (mit Rechteprüfung über die Aktionsliste)');
 $html2 = sv_docs_card($st, $admin);
-t(str_contains($html2, 'Supporter mit Schlüssel') && str_contains($html2, 'name="docs_supporter_mb"') && str_contains($html2, 'value="5000"') && str_contains($html2, 'ohne Schlüssel'), 'Admin-Karte: Supporter mit/ohne Schlüssel + Einstellung (5000 MB)');
+t(str_contains($html2, 'Genehmigt mit Schlüssel') && str_contains($html2, 'name="docs_supporter_mb"') && str_contains($html2, 'value="5000"') && str_contains($html2, 'ohne Schlüssel'), 'Admin-Karte: genehmigt mit/ohne Schlüssel + Einstellung (5000 MB)');
 // Mein Bereich + Werkzeug
 $me = (string)file_get_contents(__DIR__ . '/../../me.php');
 t(str_contains($me, "case 'docs_key_save'") && str_contains($me, "docs_key_set(\$me") && str_contains($me, "\$tab === 'docs'") && str_contains($me, 'docs_user_allowed($me)'), 'Mein Bereich: Reiter „Dokumente“ nur mit Zugang, Schlüssel speichern/löschen');

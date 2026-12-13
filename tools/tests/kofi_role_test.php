@@ -100,7 +100,7 @@ $paid1 = $now - 20 * 86400;
 $m1 = $mk(['message' => 'Hallo! mein code: ' . strtolower($code) . ' danke', 'email' => 'Code-' . $sfx . '@Example.invalid', 'from_name' => 'Kofi Codename', 'timestamp' => gmdate('Y-m-d\TH:i:s\Z', $paid1)]);
 $r = vip_kofi_handle($m1);
 $m = $M($U['code']);
-t($r[0] === 200 && $has($U['code']) && $m && $m['state'] === 'aktiv' && $m['origin'] === 'kofi' && $m['via'] === 'code' && abs((int)$m['expires'] - ($paid1 + 35 * 86400)) < 5, 'Code in der Nachricht (Groß/Klein egal) → Rolle „Supporter“, läuft 35 Tage nach der Zahlung ab');
+t($r[0] === 200 && $has($U['code']) && $m && $m['state'] === 'aktiv' && $m['origin'] === 'kofi' && $m['via'] === 'code' && abs((int)$m['expires'] - ($paid1 + 31 * 86400)) < 5, 'Code in der Nachricht (Groß/Klein egal) → Rolle „Supporter“, läuft 31 Tage nach der Zahlung ab');
 t(str_contains($r[1], 'Supporter: aktiv') && (int)$one('SELECT used FROM kofi_codes WHERE user_id = ?', [$U['code']]) > 0 && $m['mkey'] !== '' && !str_contains($m['mkey'], '@'), 'Code eingelöst (einmalig), Ko-fi-E-Mail nur als Prüfsumme am Konto gemerkt');
 $exp1 = (int)$m['expires'];
 t(vip_kofi_handle($m1) === [200, 'Schon verarbeitet.'] && (int)$M($U['code'])['expires'] === $exp1, 'Replay (gleiche message_id) wird abgewiesen – keine zweite Verlängerung');
@@ -112,16 +112,48 @@ t($cntP() === $before + 1 && str_contains($p['hint'], 'ungültig') && (int)$p['u
 // Monatszahlung ohne Code, gleiche E-Mail → verlängert
 vip_kofi_handle($mk(['email' => 'code-' . $sfx . '@example.invalid', 'is_first_subscription_payment' => false]));
 $m = $M($U['code']);
-t($m['via'] === 'verknuepft' && abs((int)$m['expires'] - ($now + 35 * 86400)) < 60 && (int)$m['first_paid'] === $paid1, 'nächste Monatszahlung (ohne Code, gleiche Ko-fi-E-Mail) verlängert auf 35 Tage ab dieser Zahlung');
-// andere Stufe / andere Art → nichts
+t($m['via'] === 'verknuepft' && abs((int)$m['expires'] - ($now + 31 * 86400)) < 60 && (int)$m['first_paid'] === $paid1, 'nächste Zahlung (ohne Code, gleiche Ko-fi-E-Mail) verlängert auf 31 Tage ab dieser Zahlung');
+// ---------- Spenden (Besitzerin 2026-12-12: keine Stufen mehr – Spende ab Mindestbetrag in EUR = 1 Monat Dank-Rolle) ----------
+$don = fn(array $o) => $mk(array_merge(['type' => 'Donation', 'tier_name' => null, 'is_subscription_payment' => false, 'is_first_subscription_payment' => false], $o));
 $cnt = (int)$one('SELECT COUNT(*) FROM kofi_members');
+$cU = kr_code_new($U['name']);
+$r = vip_kofi_handle($don(['amount' => '4.99', 'message' => $cU, 'email' => 'name-' . $sfx . '@example.invalid']));
+t(str_contains($r[1], 'unter dem Mindestbetrag') && !$has($U['name']) && (int)$one('SELECT COUNT(*) FROM kofi_members') === $cnt && (int)$one('SELECT COUNT(*) FROM kofi_codes WHERE user_id = ? AND used = 0', [$U['name']]) === 1,
+  'Spende unter 5,00 €: keine Rolle, nichts am Konto, Code bleibt gültig – nur Dank im Protokoll');
+$pBefore = (int)$one("SELECT COUNT(*) FROM kofi_pending WHERE reason = 'unklar'");
+$r = vip_kofi_handle($don(['amount' => '50.00', 'currency' => 'USD', 'message' => $cU, 'email' => 'name-' . $sfx . '@example.invalid']));
+$pu = $db->query("SELECT * FROM kofi_pending WHERE reason = 'unklar' ORDER BY id DESC")->fetch(PDO::FETCH_ASSOC);
+t(str_contains($r[1], 'unklar') && !$has($U['name']) && (int)$one("SELECT COUNT(*) FROM kofi_pending WHERE reason = 'unklar'") === $pBefore + 1 && str_contains((string)$pu['hint'], '50.00 USD') && str_contains((string)$pu['hint'], 'nicht umgerechnet') && (int)$pu['user_id'] === $U['name'],
+  'andere Währung (USD): nie umgerechnet, keine Rolle – Eintrag „Betrag unklar“ für die Besitzerin, Konto vorbelegt');
+$r2 = vip_kofi_handle($don(['amount' => 'fünf', 'email' => 'x-' . $sfx . '@example.invalid']));
+t(str_contains($r2[1], 'unklar') && (int)$one("SELECT COUNT(*) FROM kofi_pending WHERE reason = 'unklar'") === $pBefore + 2, 'unlesbarer Betrag → ebenfalls „unklar“, keine Rolle');
+t(throws(fn() => kr_assign($L($U['vipmgr']), (int)$pu['id'], '#' . $U['name']), '/Besitzerin/') && !$has($U['name']), 'unklaren Eintrag zuordnen: nur Besitzerin/Superuser');
+t(str_contains(kr_assign($L($owner), (int)$pu['id'], '#' . $U['name']), 'Supporter') && $has($U['name']), 'Besitzerin prüft „unklar“ und ordnet zu → Dank-Rolle');
+$db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$U['name'], $rid]); $db->prepare('DELETE FROM kofi_members WHERE user_id = ?')->execute([$U['name']]);
+$r = vip_kofi_handle($don(['amount' => '5,00', 'message' => kr_code_new($U['name']), 'email' => 'name-' . $sfx . '@example.invalid']));
+$mm = $M($U['name']);
+t(str_contains($r[1], 'Supporter: aktiv') && $has($U['name']) && abs((int)$mm['expires'] - (time() + 31 * 86400)) < 60 && $mm['tier'] === 'Spende', 'Spende genau 5,00 € (EUR) mit Code → Dank-Rolle für 31 Tage');
+$e1 = (int)$mm['expires'];
+vip_kofi_handle($don(['amount' => '20.00', 'email' => 'name-' . $sfx . '@example.invalid']));
+vip_kofi_handle($don(['amount' => '7.50', 'email' => 'name-' . $sfx . '@example.invalid']));
+t(abs((int)$M($U['name'])['expires'] - $e1) < 60, 'mehrere Spenden addieren sich nicht – höchstens 31 Tage ab der letzten Zahlung');
+vip_kofi_handle($don(['amount' => '9.00', 'email' => 'name-' . $sfx . '@example.invalid', 'timestamp' => gmdate('Y-m-d\TH:i:s\Z', time() - 10 * 86400)]));
+t(abs((int)$M($U['name'])['expires'] - $e1) < 60, 'ältere Spende verkürzt nie');
+$db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$U['name'], $rid]); $db->prepare('DELETE FROM kofi_members WHERE user_id = ?')->execute([$U['name']]);
 vip_kofi_handle($mk(['tier_name' => 'Gold', 'message' => kr_code_new($U['name'])]));
-vip_kofi_handle($mk(['type' => 'Donation', 'tier_name' => null, 'is_subscription_payment' => false, 'email' => 'code-' . $sfx . '@example.invalid']));
-t((int)$one('SELECT COUNT(*) FROM kofi_members') === $cnt && !$has($U['name']), 'andere Stufe („Gold“) oder Einzelspende: keine Rolle');
-set_setting('kofi_role_tier', 'Nexus Supporter');
-vip_kofi_handle($mk(['tier_name' => 'nexus supporter', 'message' => kr_code_new($U['name'])]));
-t($has($U['name']), 'Stufenname ist einstellbar (Groß/Klein egal)');
-set_setting('kofi_role_tier', 'Supporter');
+t($has($U['name']), 'Altfall „Subscription“ (Stufe egal) zählt wie eine Spende ab dem Mindestbetrag');
+$db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$U['name'], $rid]); $db->prepare('DELETE FROM kofi_members WHERE user_id = ?')->execute([$U['name']]);
+vip_kofi_handle($mk(['type' => 'Commission', 'tier_name' => null, 'message' => kr_code_new($U['name'])]));
+t(!$has($U['name']), 'andere Art („Commission“): keine Rolle');
+t(!array_diff(roles_user_permissions($U['code']), roles_user_permissions($U['rechte'])) && !in_array('panel.access', role_permissions($rid), true), 'Dank-Rolle trägt kein Recht (kein panel.access)');
+// Mindestbetrag einstellbar (nur Besitzerin/Superuser)
+t(throws(fn() => kr_settings_save($L($U['vipmgr']), ['on' => 1, 'min' => '1,00']), '/Besitzerin/') && kr_min_cents() === 500, 'Mindestbetrag ändern: nur Besitzerin/Superuser');
+t(throws(fn() => kr_settings_save($L($owner), ['on' => 1, 'min' => '-3']), '/Mindestbetrag/') && throws(fn() => kr_settings_save($L($owner), ['on' => 1, 'min' => '0']), '/Mindestbetrag/'), 'Mindestbetrag: ungültige Eingaben abgelehnt');
+kr_settings_save($L($owner), ['on' => 1, 'min' => '10,00 €']);
+$r = vip_kofi_handle($don(['amount' => '9.99', 'message' => kr_code_new($U['name']), 'email' => 'name-' . $sfx . '@example.invalid']));
+t(kr_min_cents() === 1000 && !$has($U['name']) && str_contains($r[1], 'unter dem Mindestbetrag'), 'Mindestbetrag 10,00 € eingestellt: 9,99 € gibt keine Rolle');
+kr_settings_save($L($owner), ['on' => 1, 'min' => '5']);
+t(kr_min_cents() === 500, 'Mindestbetrag zurück auf 5,00 €');
 $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$U['name'], $rid]); $db->prepare('DELETE FROM kofi_members WHERE user_id = ?')->execute([$U['name']]);
 
 // ---------- K1: keine Zuordnung über Newsletter-/Konto-E-Mails ----------
@@ -203,22 +235,29 @@ $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')
 vip_kofi_handle($mk(['message' => kr_code_new($U['rechte'])]));
 t(!$has($U['rechte']) && $M($U['rechte'])['state'] === 'vermerk' && (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Ko-fi: Supporter nur vermerkt' AND level = 'security'") >= 1, 'Rolle mit Rechten wird nie automatisch vergeben (Vermerk + Sicherheits-Protokoll)');
 $db->prepare('DELETE FROM role_permissions WHERE role_id = ?')->execute([$rid]);
-t(KOFI_ROLE_ALLOWED_PERMS === ['panel.access'], 'Positivliste KOFI_ROLE_ALLOWED_PERMS = [panel.access]');
-// panel.access erlaubt (Gameserver-Vorteil) – zusammen mit einem weiteren Recht wieder verboten
+t(KOFI_ROLE_ALLOWED_PERMS === [], 'Positivliste KOFI_ROLE_ALLOWED_PERMS = [] (Ko-fi gibt nur ein Dank-Abzeichen, keine Rechte – Besitzerin 2026-12-12)');
+// Entkopplung: ein Recht – auch panel.access (früher der „Gameserver-Vorteil“) – verbietet die automatische Vergabe
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, 'panel.access']);
-t(kr_role_why(kr_role()) === '', 'Rolle mit nur „panel.access“ darf vergeben werden');
+t(str_contains(kr_role_why(kr_role()), 'panel.access'), 'Rolle mit „panel.access“ darf NICHT mehr vergeben werden (kein Gameserver-Vorteil für Zahlende)');
+$secN0 = (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Ko-fi: Supporter nur vermerkt' AND level = 'security'");
 vip_kofi_handle($mk(['message' => kr_code_new($U['panel']), 'email' => 'panel-' . $sfx . '@example.invalid']));
-t($has($U['panel']) && in_array('panel.access', roles_user_permissions($U['panel']), true) && !array_diff(roles_user_permissions($U['panel']), ['panel.access', 'calendar.private', 'media.browse']),
-  'Ko-fi-Supporter bekommt panel.access – und sonst nichts außer den Mitglied-Rechten');
+t(!$has($U['panel']) && $M($U['panel'])['state'] === 'vermerk' && !in_array('panel.access', roles_user_permissions($U['panel']), true)
+  && (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Ko-fi: Supporter nur vermerkt' AND level = 'security'") === $secN0 + 1, 'Ko-fi-Zahlung bei einer Rolle mit panel.access: nur Vermerk (Audit „security“), kein Panel-Recht');
+$db->prepare('DELETE FROM role_permissions WHERE role_id = ?')->execute([$rid]);
+t(kr_role_why(kr_role()) === '', 'Rolle ohne Rechte darf vergeben werden');
+$db->prepare('DELETE FROM kofi_members WHERE user_id = ?')->execute([$U['panel']]);
+vip_kofi_handle($mk(['message' => kr_code_new($U['panel']), 'email' => 'panel2-' . $sfx . '@example.invalid']));
+t($has($U['panel']) && !in_array('panel.access', roles_user_permissions($U['panel']), true) && !array_diff(roles_user_permissions($U['panel']), ['calendar.private', 'media.browse']),
+  'Ko-fi-Supporter bekommt die Rolle – aber kein panel.access und sonst nichts außer den Mitglied-Rechten');
 ob_start(); vip_kr_view($L($owner)); $hp = (string)ob_get_clean();
-t(str_contains($hp, 'Gameserver-Vorteil aktiv') && !str_contains($hp, 'greift nicht'), 'Zentrale: „🎮 Gameserver-Vorteil aktiv“, wenn die Rolle panel.access hat');
+t(str_contains($hp, 'Nur Dank-Abzeichen') && str_contains($hp, 'ohne Gegenleistung') && !str_contains($hp, 'Gameserver-Vorteil aktiv'), 'Zentrale: „Nur Dank-Abzeichen“, freiwilliger Beitrag ohne Gegenleistung');
 $secN = (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Ko-fi: Supporter nur vermerkt' AND level = 'security'");
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, 'nsfw.view']);
 $db->prepare("UPDATE kofi_codes SET used = 1 WHERE user_id = ?")->execute([$U['rechte']]);
 $db->prepare('DELETE FROM kofi_members WHERE user_id = ?')->execute([$U['rechte']]);
 vip_kofi_handle($mk(['message' => kr_code_new($U['rechte'])]));
 t(!$has($U['rechte']) && $M($U['rechte'])['state'] === 'vermerk' && str_contains($M($U['rechte'])['note'], '(nsfw.view)')
-  && (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Ko-fi: Supporter nur vermerkt' AND level = 'security'") === $secN + 1, 'panel.access + anderes Recht: nie vergeben (Vermerk + Audit „security“)');
+  && (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Ko-fi: Supporter nur vermerkt' AND level = 'security'") === $secN + 1, 'anderes Recht: nie vergeben (Vermerk + Audit „security“)');
 $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([$rid, 'nsfw.view']);
 
 // ---------- Shop-Bestellung ----------
@@ -276,16 +315,16 @@ t(!$o1 && !$o2 && $o3 && str_contains($adm, "array_fill_keys(VIP_ADMIN_ACTIONS, 
 require_once __DIR__ . '/../../inc/modules/pellimits.php';
 $pex = plim_export('');
 $pu = ((array)$pex['users'])[(string)$U['panel']] ?? null;
-t($pu !== null && str_contains(json_encode($pu), 'supporter') && !str_contains(json_encode($pu), '"admin"'), 'Panel-Soll-Stand: Ko-fi-Supporter mit Stufe „supporter“, nicht „admin“: ' . json_encode($pu));
+t($pu === null, 'Panel-Soll-Stand: Ko-fi-Supporter steht NICHT drin (kein Panel-Recht, kein Gameserver-Vorteil): ' . json_encode($pu));
 
-// ---------- Ablauf nach 35 Tagen ----------
+// ---------- Ablauf nach 31 Tagen ----------
 $later = time() + 36 * 86400;
 $res = kr_task($later);
-t(!$has($U['code']) && $M($U['code'])['state'] === 'abgelaufen' && !$has($U['mail']) && !$has($U['zuordnen']) && !$has($U['panik']), 'nach 35 Tagen ohne Zahlung: Ko-fi-Rolle entzogen (' . $res . ')');
+t(!$has($U['code']) && $M($U['code'])['state'] === 'abgelaufen' && !$has($U['mail']) && !$has($U['zuordnen']) && !$has($U['panik']), 'nach 31 Tagen ohne Zahlung: Ko-fi-Rolle entzogen (' . $res . ')');
 require_once __DIR__ . '/../../inc/modules/pellimits.php';
 $pex = plim_export('');
-t(!$has($U['panel']) && !in_array('panel.access', roles_user_permissions($U['panel']), true) && !isset(((array)$pex['users'])[(string)$U['panel']]),
-  'Entzug nach 35 Tagen: panel.access weg, Konto fehlt im Soll-Stand der Panel-Grenzen (gn-pellimits sperrt dann die Server, löscht nie)');
+t(!$has($U['panel']) && !isset(((array)$pex['users'])[(string)$U['panel']]),
+  'Entzug nach 31 Tagen: Dank-Abzeichen weg, das Konto steht (wie vorher) nicht im Soll-Stand der Panel-Grenzen');
 t($has($U['hand']) && $M($U['hand'])['state'] === 'abgelaufen', 'von Hand vergebene Supporter-Rolle bleibt nach dem Ablauf');
 t($M($owner)['state'] === 'abgelaufen' && in_array(1, array_map(fn($x) => (int)$x['id'], roles_user_rows($owner)), true) && roles_owner_id() === $owner, 'Besitzerin: Vermerk abgelaufen, Rollen unverändert');
 roles_sync_managed($U['code']);
@@ -357,7 +396,7 @@ $r = vip_kofi_handle($mk(['message' => kr_code_new($ts1), 'email' => 'ts-' . $sf
 $r2 = vip_kofi_handle($mk(['message' => kr_code_new($ts1), 'email' => 'ts2-' . $sfx . '@example.invalid', 'timestamp' => '']));
 $pp = $db->query("SELECT * FROM kofi_pending WHERE reason = 'pruefen' AND status = 'offen' AND user_id = " . (int)$ts1)->fetchAll(PDO::FETCH_ASSOC);
 t(!$has($ts1) && str_contains($r[1], 'Prüfung') && str_contains($r2[1], 'Prüfung') && count($pp) === 2, 'Zeitstempel älter als 40 Tage oder fehlend: keine Verlängerung, „zur Prüfung vorgemerkt“');
-t(str_contains(kr_assign($L($owner), (int)$pp[0]['id'], '#' . $ts1), 'Supporter') && $has($ts1) && abs((int)$M($ts1)['expires'] - (time() + 35 * 86400)) < 60, 'Besitzerin gibt die geprüfte Zahlung frei (35 Tage ab Freigabe)');
+t(str_contains(kr_assign($L($owner), (int)$pp[0]['id'], '#' . $ts1), 'Supporter') && $has($ts1) && abs((int)$M($ts1)['expires'] - (time() + 31 * 86400)) < 60, 'Besitzerin gibt die geprüfte Zahlung frei (31 Tage ab Freigabe)');
 
 // ---------- roles_sync_managed: Rolle mit Rechten entzogen → Sitzungen erneuert ----------
 $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, 'panel.access']);
@@ -366,6 +405,7 @@ $db->prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute
 $svx = (int)$one('SELECT session_version FROM users WHERE id = ?', [$sx]);
 roles_sync_managed($sx);
 t(!$has($sx) && (int)$one('SELECT session_version FROM users WHERE id = ?', [$sx]) === $svx + 1, 'Abgleich entzieht verwaltete Rolle mit Recht → Sitzungen erneuert');
+$db->prepare('DELETE FROM role_permissions WHERE role_id = ?')->execute([$rid]);   // Rolle wieder ohne Rechte (Positivliste leer)
 
 
 // ---------- Protokoll + Datenschutz ----------
@@ -375,13 +415,13 @@ t(str_contains($aud, 'Supporter-Rolle vergeben') && !str_contains($aud, 'example
   'Audit-Log: Vergabe protokolliert, ohne E-Mail und ohne Ko-fi-Namen');
 t(!str_contains($mem2, 'example.invalid') && !str_contains($mem2, 'mein code') && !str_contains($mem2, '5.00'), 'Mitglieder/Warteliste: keine E-Mail, keine Nachricht, kein Betrag');
 $ds = (string)file_get_contents(__DIR__ . '/../../datenschutz.php');
-t(str_contains($ds, 'Ko-fi-Mitgliedschaft → Rolle „Supporter“') && str_contains($ds, '35 Tage nach der letzten Zahlung') && str_contains($ds, 'Ko-fi-Shop-Bestellungen'), 'Datenschutz nennt Daten, Zweck und Speicherdauer');
+t(str_contains($ds, 'Ko-fi-Spende → Dank-Rolle „Supporter“') && str_contains($ds, '1 Monat Dank-Rolle, ohne Gegenleistung') && str_contains($ds, '31 Tage nach der letzten Spende') && str_contains($ds, 'Betrag und Währung') && str_contains($ds, 'Ko-fi-Shop-Bestellungen'), 'Datenschutz nennt Daten, Zweck und Speicherdauer');
 
 // ---------- Profil ----------
 $pf = kr_profile($U['zuordnen']);
 $mp = (string)file_get_contents(__DIR__ . '/../../me.php');
-t($pf['state'] === 'abgelaufen' && $pf['linked'] && str_contains($mp, "'kofi' => ['💖', 'Ko-fi']") && str_contains($mp, 'in die Ko-fi-Nachricht schreiben') && str_contains($mp, 'Supporter bis') && !preg_match('/<script(?![^>]*\bsrc=)/i', $mp),
-  'Profil: Reiter „💖 Ko-fi“ mit Code, Anleitung und „Supporter bis …“, keine Inline-Skripte');
+t($pf['state'] === 'abgelaufen' && $pf['linked'] && str_contains($mp, "'kofi' => ['💖', 'Ko-fi']") && str_contains($mp, 'in die Ko-fi-Nachricht schreiben') && str_contains($mp, 'Dank-Abzeichen „Supporter“ bis') && str_contains($mp, 'Freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung') && !preg_match('/<script(?![^>]*\bsrc=)/i', $mp),
+  'Profil: Reiter „💖 Ko-fi“ mit Code, Anleitung, „Dank-Abzeichen bis …“ und „ohne Gegenleistung“, keine Inline-Skripte');
 kr_unlink($U['zuordnen']);
 t(!kr_profile($U['zuordnen'])['linked'], 'Verknüpfung lösen entfernt die E-Mail-Prüfsumme');
 kr_delete_user($U['code']);
@@ -392,7 +432,7 @@ $_SESSION = [];
 ob_start(); vip_kr_view($L($U['vipmgr'])); $hv = (string)ob_get_clean();
 t(str_contains($hv, 'nur die Besitzerin und Superuser') && !str_contains($hv, 'Shopper') && !str_contains($hv, '🛒 Ko-fi-Shop') && !str_contains($hv, '@code' . $sfx), 'Zentrale ohne Besitzerin/Superuser: keine Ko-fi-Namen, Konten oder Shop-Liste');
 ob_start(); vip_kr_view($L($owner)); $html = (string)ob_get_clean();
-t(str_contains($html, '💖 Supporter-Rolle über Ko-fi') && str_contains($html, '🛒 Ko-fi-Shop') && !str_contains($html, '<script') && !str_contains($html, 'onsubmit') && !str_contains($html, 'example.invalid'), 'Zentrale: Ko-fi-Bereich ohne Inline-Skripte und ohne E-Mail');
+t(str_contains($html, '💖 Dank-Abzeichen „Supporter“ über Ko-fi') && str_contains($html, '🛒 Ko-fi-Shop') && !str_contains($html, '<script') && !str_contains($html, 'onsubmit') && !str_contains($html, 'example.invalid'), 'Zentrale: Ko-fi-Bereich ohne Inline-Skripte und ohne E-Mail');
 
 // ---------- echter Weg über kofi.php (eingebauter PHP-Server, wie vip_test) ----------
 file_put_contents($tmp . '/cfg.json', json_encode($GLOBALS['__db_cfg'] ?? null));

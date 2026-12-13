@@ -74,7 +74,9 @@ t(vip_kofi_handle($mk(['verification_token' => 'falsch']))[0] === 401, 'falsches
 t(vip_kofi_handle('kein json')[0] === 400, 'kaputte Daten: 400');
 $cnt = fn() => (int)$db->query('SELECT COUNT(*) FROM vip_entries WHERE list_id = ' . (int)$kofi)->fetchColumn();
 $m1 = $mk(['from_name' => 'Kofi Kim', 'message' => 'Liebe Grüße! vrc: Neon Kim ✨']);
-t(vip_kofi_handle($m1) === [200, 'OK'] && $cnt() === 1, 'richtiges Token: 200, Eintrag angelegt');
+$r1 = vip_kofi_handle($m1);
+t($r1[0] === 200 && str_starts_with($r1[1], 'OK') && $cnt() === 1,   // seit 2026-12-12 hängt die Dank-Rolle für Spenden ihren Stand an („OK · Spende: …“)
+  'richtiges Token: 200, Eintrag angelegt');
 $k = $db->query('SELECT * FROM vip_entries WHERE list_id = ' . (int)$kofi)->fetch(PDO::FETCH_ASSOC);
 t($k['name'] === 'Neon Kim ✨' && $k['grp'] === 'KOFI' && $k['source'] === 'kofi' && (int)$k['expires'] === 0 && $k['status'] === 'ok', 'Name aus „vrc: …“ in der Nachricht, Gruppe KOFI, dauerhaft');
 t(vip_kofi_handle($m1) === [200, 'Schon verarbeitet.'] && $cnt() === 1, 'doppelte Zustellung (gleiche message_id) erkannt');
@@ -102,7 +104,7 @@ t($rr['status'] === 'pending' && $pp['status'] === 'pending' && !str_contains(vi
 vip_entry_approve((int)$rr['id']);
 t(str_contains(vip_text(vip_list($kofi)), 'KOFI|Review Rita'), 'nach „Freigeben“ in der Liste');
 set_setting('vip_kofi_types', 'Subscription');
-t(vip_kofi_handle($mk(['from_name' => 'Nur Spende']))[1] === 'Art ignoriert (Donation).', 'nicht gewählte Art wird ignoriert (trotzdem 200)');
+t(str_starts_with(vip_kofi_handle($mk(['from_name' => 'Nur Spende']))[1], 'Art ignoriert (Donation).'), 'nicht gewählte Art wird ignoriert (trotzdem 200)');
 set_setting('vip_kofi_types', implode(',', VIP_KOFI_TYPES));
 
 // ---------- Gist-Spiegel (gemocktes HTTP) ----------

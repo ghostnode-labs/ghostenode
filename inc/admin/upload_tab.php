@@ -9,6 +9,7 @@
  *    Datei per ID/Adresse direkt sperren oder löschen; ausgeschlossene Konten wieder zulassen. Alles im Protokoll.
  */
 require_once __DIR__ . '/../modules/upload.php';
+require_once __DIR__ . '/../modules/gsantrag.php';
 
 const UPL_ADMIN_TABS = ['uploads' => ['📤', 'Upload', ['upload.moderate', 'system.manage']]];
 const UPL_ADMIN_ACTIONS = ['upl_settings' => 'system.manage', 'upl_block' => 'upload.moderate', 'upl_unblock' => 'upload.moderate', 'upl_delete' => 'upload.moderate',
@@ -73,9 +74,10 @@ function admin_upl_view(): void {
             . '<label>Höchstens automatische Sperren je Stunde<input type="number" name="auto_hour" min="0" max="1000" value="' . (int)$s['auto_hour'] . '"></label>'
             . '<label>Mindestens frei auf dem Speicher (MB)<input type="number" name="min_free_mb" min="0" max="1048576" value="' . (int)$s['min_free_mb'] . '"></label>'
             . '<label>Gesamtgrenze aller Uploads (GB, 0 = keine)<input type="number" name="total_gb" min="0" max="100000" value="' . (int)$s['total_gb'] . '"></label>'
-            . '<details class="wide"><summary>Kontingent je Rolle (leer = Standard; es gilt der größte Wert der eigenen Rollen)</summary><div class="upa-set" style="margin-top:8px">';
+            . '<details class="wide"><summary>Kontingent je Rolle (leer = Standard; es gilt der größte Wert der eigenen Rollen – „Supporter“ gibt nichts, mehr Speicher gibt es auf Antrag: ' . (int)gsa_upload_mb() . ' MB)</summary><div class="upa-set" style="margin-top:8px">';
         foreach ($roles as $r) {
-            $def = (string)$r['slug'] === 'supporter' ? UPL_QUOTA_SUPPORTER_MB : ((int)$r['is_system'] ? UPL_QUOTA_ADMIN_MB : null);
+            if ((string)$r['slug'] === 'supporter') continue;   // nur Dank-Abzeichen – mehr Kontingent gibt „Mehr Speicher“ auf Antrag (Zentrale → Anträge)
+            $def = (int)$r['is_system'] ? UPL_QUOTA_ADMIN_MB : null;
             $v = $s['quota_roles'][(string)(int)$r['id']] ?? null;
             echo '<label>' . $h($r['name']) . ' (MB)<input type="number" name="role_quota[' . (int)$r['id'] . ']" min="0" max="1048576" value="' . ($v !== null ? (int)$v : '') . '" placeholder="' . ($def !== null ? $def . ' (Standard der Rolle)' : 'Standard') . '"></label>';
         }

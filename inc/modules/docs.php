@@ -112,10 +112,12 @@ function docs_access_roles(): array {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
-// Supporter-Speicher: Wer Supporter ist (Rolle „supporter“, automatisch über die Nexus-Lizenz/Ko-fi/Patreon), bekommt in CryptPad mehr Speicher
-// (Standard 5 GB statt dem Standard der Instanz). CryptPad kennt Konten nur über den öffentlichen Signaturschlüssel (Einstellungen → Konto) – den
+// Mehr Speicher auf Antrag (Besitzerin 2026-12-12; vorher „Supporter-Speicher“): Wer einen genehmigten Antrag „Mehr Speicher“ hat
+// (inc/modules/gsantrag.php, Art „speicher“ – Ko-fi/Supporter-Rolle zählen NICHT), bekommt in CryptPad mehr Speicher (Standard 5 GB statt dem
+// Standard der Instanz). CryptPad kennt Konten nur über den öffentlichen Signaturschlüssel (Einstellungen → Konto) – den
 // trägt jede Person selbst unter „Mein Bereich → Dokumente“ ein (Persönliche Einstellung „docs_key“ in user_kv: kein neues Schema). Der Root-Agent
-// (server/module/52-docs.sh, „ghostnode docs supporter“) holt die Liste über tools/docs-quota.php und trägt sie als Admin-Regeln (SET_QUOTA) ein.
+// (server/module/52-docs.sh, „ghostnode docs supporter“ – Name und Plan „supporter“ bleiben, damit der Server nichts umstellen muss) holt die Liste
+// über tools/docs-quota.php und trägt sie als Admin-Regeln (SET_QUOTA) ein.
 // Der Schlüssel ist öffentlich (CryptPad zeigt ihn auch anderen) – er darf im Protokoll stehen, gibt aber keinen Zugriff auf Inhalte.
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 const DOCS_KEY_PREF = 'docs_key';
@@ -182,17 +184,17 @@ function docs_key_clear(array $u): void {
     if ($old !== '') audit('Dokumente: CryptPad-Schlüssel gelöscht', 'Konto #' . $uid . ' · ' . $old, 'info', $u);
 }
 
-/** Speicher für Supporter in MB (Webseiten-Einstellung, Standard 5000) */
+/** Speicher bei genehmigtem „Mehr Speicher“ in MB (Webseiten-Einstellung docs_supporter_mb, Standard 5000) */
 function docs_supporter_mb(): int {
     $v = (int)setting(DOCS_SUPPORTER_SETTING, (string)DOCS_SUPPORTER_DEFAULT_MB);
     return $v >= 1 && $v <= DOCS_SUPPORTER_MAX_MB ? $v : DOCS_SUPPORTER_DEFAULT_MB;
 }
 function docs_supporter_save(string $mb, ?array $actor = null): int {
     $mb = trim($mb);
-    if (!preg_match('/^[1-9][0-9]{0,6}$/', $mb) || (int)$mb > DOCS_SUPPORTER_MAX_MB) throw new InvalidArgumentException('Supporter-Speicher: 1 bis ' . DOCS_SUPPORTER_MAX_MB . ' MB.');
+    if (!preg_match('/^[1-9][0-9]{0,6}$/', $mb) || (int)$mb > DOCS_SUPPORTER_MAX_MB) throw new InvalidArgumentException('Mehr Speicher: 1 bis ' . DOCS_SUPPORTER_MAX_MB . ' MB.');
     $old = docs_supporter_mb();
     set_setting(DOCS_SUPPORTER_SETTING, (string)(int)$mb);
-    if ($old !== (int)$mb) audit('Dokumente: Supporter-Speicher geändert', $old . ' → ' . (int)$mb . ' MB', 'info', $actor);
+    if ($old !== (int)$mb) audit('Dokumente: Mehr-Speicher-Wert geändert', $old . ' → ' . (int)$mb . ' MB', 'info', $actor);
     return (int)$mb;
 }
 /** „1 GB“, „5 GB“, „1,5 GB“, „500 MB“ (1 GB = 1000 MB wie in den Einstellungen) */
@@ -202,39 +204,35 @@ function docs_fmt_mb(int $mb): string {
     return rtrim(rtrim(number_format($g, 1, ',', ''), '0'), ',') . ' GB';
 }
 
-/** Ist das Konto Supporter? (Rolle „supporter“ – auch als eine von mehreren Rollen) */
-function docs_is_supporter(int $uid): bool {
+/** Hat das Konto „Mehr Speicher“ genehmigt bekommen? (Antrag Art „speicher“ – nie wegen Ko-fi oder der Rolle „Supporter“) */
+function docs_more_storage(int $uid): bool {
     if ($uid <= 0) return false;
-    $role = role_by_slug('supporter');
-    if (!$role) return false;
-    $st = site_db()->prepare('SELECT 1 FROM user_roles WHERE user_id = ? AND role_id = ?'); $st->execute([$uid, (int)$role['id']]);
-    $has = (bool)$st->fetchColumn(); $st->closeCursor();
-    if ($has) return true;
-    $st = site_db()->prepare('SELECT 1 FROM users WHERE id = ? AND role_id = ?'); $st->execute([$uid, (int)$role['id']]);
-    $has = (bool)$st->fetchColumn(); $st->closeCursor();
-    return $has;
+    try { require_once __DIR__ . '/gsantrag.php'; return gsa_active($uid, 'speicher'); } catch (Throwable $e) { return false; }
 }
-/** Anzeige für „Mein Bereich“: [MB, Text] – nach dem Plan (Supporter ja/nein); Standard = Einstellung der Instanz (docs_quota_mb), 0 = unbekannt */
+/** Anzeige für „Mein Bereich“: [MB, Text, mehr Speicher?] – nach dem Antrag; Standard = Einstellung der Instanz (docs_quota_mb), 0 = unbekannt */
 function docs_storage_for(int $uid): array {
-    $sup = docs_is_supporter($uid);
-    if ($sup) return [docs_supporter_mb(), docs_fmt_mb(docs_supporter_mb()) . ' (Supporter)', true];
+    $sup = docs_more_storage($uid);
+    if ($sup) return [docs_supporter_mb(), docs_fmt_mb(docs_supporter_mb()) . ' (genehmigt)', true];
     $q = docs_quota_mb();
     return [$q, $q > 0 ? docs_fmt_mb($q) : 'Standard der Instanz', false];
 }
 
 /**
- * Soll-Stand für den Server: alle aktiven, nicht gesperrten Supporter-Konten mit Schlüssel (und Zugang zu den Dokumenten).
- * Ein Schlüssel zweimal (nur durch Zufall/Altlast möglich) → nur das älteste Konto. → ['v','ok','limit_mb','supporters','with_key','duplicates','entries'=>[…]]
+ * Soll-Stand für den Server: alle aktiven, nicht gesperrten/gebannten Konten mit genehmigtem „Mehr Speicher“, mit Schlüssel (und Zugang zu den
+ * Dokumenten). Ein Schlüssel zweimal (nur durch Zufall/Altlast möglich) → nur das älteste Konto.
+ * → ['v','ok','limit_mb','supporters' (= genehmigte Konten),'with_key','duplicates','entries'=>[…]] – die Schlüsselnamen bleiben für das Root-Script.
  */
 function docs_supporters_export(): array {
     require_once __DIR__ . '/../core/roles.php';
+    require_once __DIR__ . '/gsantrag.php';
     $mb = docs_supporter_mb();
     $total = 0; $entries = []; $seen = []; $dupes = 0;
+    $grants = gsa_grants('speicher');
     $rows = site_db()->query('SELECT u.id, u.active, u.expires_at, u.role_id FROM users u ORDER BY u.id')->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as $r) {
+        if (!isset($grants[(int)$r['id']])) continue;
         if (!(int)$r['active'] || user_expired($r) || oidc_user_banned((int)$r['id'])) continue;
         $rr = roles_user_reconcile((int)$r['id'], (int)$r['role_id']);
-        if (!array_filter($rr, fn($x) => (string)($x['slug'] ?? '') === 'supporter')) continue;
         $total++;
         $key = docs_key_get((int)$r['id']);
         if ($key === '') continue;
