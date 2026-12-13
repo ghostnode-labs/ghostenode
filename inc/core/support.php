@@ -16,7 +16,7 @@ const SUPPORT_PAGES = ['index.php', 'downloads.php', 'changelog.php', 'Roadmap.p
     'api.php', 'themes.php', 'uebersetzen.php', 'doku.php', 'hilfe.php', 'datenschutz.php', 'archiv.php', 'contests.php', 'showcase.php', 'tutorials.php', 'gamehub.php', 'collab.php',
     'countdown.php', 'fdroid.php', 'assets.php', 'creator.php', 'newsletter.php', 'feedback.php', 'moderation.php', 'design.php', 'linkcheck.php', 'search.php'];
 /** Nie: Zentrale, Datenbank-Anmeldung, 18+-Bereiche (nsfw/daten18/regeln18, Medien mit 18+-Schalter) – hat Vorrang vor SUPPORT_PAGES */
-const SUPPORT_NEVER = ['admin.php', 'pma.php', 'postfach.php', 'nsfw.php', 'darkroom-gate.php', 'daten18.php', 'regeln18.php', 'medien.php', 'nexus.php', 'nexusclubs.php', 'nexuswiki.php', 'dashboard.php', 'me.php', 'u.php'];
+const SUPPORT_NEVER = ['admin.php', 'pma.php', 'postfach.php', 'nsfw.php', 'darkroom-gate.php', 'strip.php', 'stripapi.php', 'daten18.php', 'regeln18.php', 'medien.php', 'nexus.php', 'nexusclubs.php', 'nexuswiki.php', 'dashboard.php', 'me.php', 'u.php'];
 
 const SUPPORT_DEFAULT_KOFI = 'ghostnodelabs';
 const SUPPORT_DEFAULT_DONATE = 'https://mc-host24.de/donate/ghostnode';

@@ -47,7 +47,7 @@ setup_bot() {
     save_kv "$CONF_DIR/bot.env" DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET DASHBOARD_URL NEXUS_BASE HYPERATE_RELAY BOT_DATA BOT_STATE XDG_CACHE_HOME PORT HOST BOT_SSO_SECRET LAVALINK_URL LAVALINK_PASSWORD YTDLP YTDLP_COOKIES
     chmod 600 "$CONF_DIR/bot.env"
     need_port "$BOT_PORT" node
-    write_unit ghostnode-bot "GhostNode Discord-Bot (VRC Nexus)" "$dir" bot.js "$CONF_DIR/bot.env" gn-bot "$dir/data" "$CONF_DIR/socialapi-bot.env"
+    write_unit ghostnode-bot "GhostNode Discord-Bot (VRC Nexus)" "$dir" bot.js "$CONF_DIR/bot.env" gn-bot "$dir/data" "$CONF_DIR/socialapi-bot.env" "$CONF_DIR/strip-bot.env"   # strip-bot.env: 🔞 *** (Block gn-darkroom)
     proxy_vhost ghostnode-bot "$BOT_HOST" "$BOT_PORT"
     [ -n "${DISCORD_TOKEN:-}" ] || warn "Kein Bot-Token – der Bot zeigt nur eine Hinweisseite (später: $0 secrets)."
     [ -n "${DISCORD_CLIENT_SECRET:-}" ] || warn "Kein OAuth2-Secret – Dashboard-Anmeldung aus. Im Discord-Portal Redirect https://$BOT_HOST/callback eintragen."

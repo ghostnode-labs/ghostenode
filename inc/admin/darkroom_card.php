@@ -14,7 +14,55 @@
 require_once __DIR__ . '/../modules/darkroom.php';
 
 /** Aktion der Karte → Recht (admin.php: guard_post); umschalten prüft zusätzlich die Besitzerin + Passwort/2FA */
-const DR_ADMIN_ACTIONS = ['sv_dr_sperre' => 'system.manage'];
+const DR_ADMIN_ACTIONS = ['sv_dr_sperre' => 'system.manage', 'sv_dr_strip' => 'system.manage'];
+
+/**
+ * POST „sv_dr_strip“: 🔞 GhostStrip an/aus bzw. Bild-Vorschau in Discord an/aus (inc/modules/strip.php). Einschalten (Schutz sinkt) NUR die
+ * Besitzerin mit Passwort + 2FA (sv_stepup); Ausschalten (Schutz steigt) jede Person mit system.manage. Jeder Versuch im Audit-Log (security).
+ */
+function admin_darkroom_strip_post(?array $me, array $in): string {
+    require_once __DIR__ . '/../modules/strip.php';
+    $what = (string)($in['was'] ?? ''); $on = ($in['an'] ?? '') === '1';
+    $key = ['strip' => STRIP_ON_SETTING, 'vorschau' => STRIP_PREVIEW_SETTING][$what] ?? '';
+    if ($key === '') throw new InvalidArgumentException('Unbekannte Einstellung.');
+    $label = $what === 'strip' ? 'GhostStrip' : 'GhostStrip-Vorschau in Discord';
+    if ($on) {
+        if (!dr_card_is_owner($me)) {
+            audit('GhostStrip: Einschalten abgelehnt', $label . ' – nicht die Besitzerin', 'security', $me);
+            throw new InvalidArgumentException('Einschalten darf nur die Besitzerin.');
+        }
+        if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
+        if (!sv_stepup_ok($me)) {
+            if (trim((string)($in['password'] ?? '')) === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen.');
+            sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));
+        }
+    }
+    if (setting($key, '0') === ($on ? '1' : '0')) return $label . ' ist schon ' . ($on ? 'an' : 'aus') . '.';
+    set_setting($key, $on ? '1' : '0');
+    audit('GhostStrip: ' . $label . ' ' . ($on ? 'an' : 'aus'), $what === 'vorschau' && $on ? 'Bilder gehen an Discord (US-Anbieter, CLOUD Act) – nur auf Servern, die es selbst einschalten' : '', 'security', $me);
+    return $label . ' ist jetzt ' . ($on ? 'an' : 'aus') . '.';
+}
+
+/** Zeilen „GhostStrip“ der Karte (Anzeige + Schalter) */
+function dr_card_strip_html(?array $me): string {
+    require_once __DIR__ . '/../modules/strip.php';
+    $on = setting(STRIP_ON_SETTING, '0') === '1'; $pv = strip_preview_allowed();
+    $st = strip_stats(7); $why = strip_off_reason();
+    $owner = dr_card_is_owner($me);
+    if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
+    $form = function (string $was, bool $to, string $label, bool $danger) use ($me, $owner): string {
+        if ($to && !$owner) return '';
+        return '<form method="POST" style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center">' . csrf_field()
+            . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_dr_strip"><input type="hidden" name="was" value="' . e($was) . '"><input type="hidden" name="an" value="' . ($to ? '1' : '0') . '">'
+            . ($to && !sv_stepup_ok($me) ? sv_stepup_fields($me) . ' ' : '')
+            . '<button class="btn btn-sm' . ($danger ? ' btn-danger' : '') . '">' . e($label) . '</button></form>';
+    };
+    $row = fn(string $k, string $v) => '<div class="sv-k"><span>' . e($k) . '</span><b>' . $v . '</b></div>';
+    return $row('🔞 GhostStrip', e($on ? ($why === '' ? 'an' : 'an, aber geschlossen: ' . strip_reason_text($why)) : 'aus (Standard)') . ' ' . $form('strip', !$on, $on ? 'Ausschalten' : 'Einschalten', !$on))
+        . $row('Vorschau in Discord', e($pv ? 'erlaubt (Bilder gehen an Discord – US-Anbieter, CLOUD Act)' : 'aus – nur Links zur Webseite (Standard; Bilder in Discord lägen bei einem US-Anbieter, CLOUD Act)') . ' ' . $form('vorschau', !$pv, $pv ? 'Verbieten' : 'Erlauben', !$pv))
+        . $row('Abrufe (7 Tage)', 'Webseite ' . (int)$st['web'] . ' · Bot ' . (int)$st['bot'])
+        . '<p class="muted small">Nur Beiträge mit Freigabe der Person (Standard aus) und Sichtbarkeit „öffentlich“; nur NSFW-Seite und Bot mit eigenem Schlüssel. Einschalten nur die Besitzerin.</p>';
+}
 
 /** Stand des Darkrooms vom Root-Script (Registrierung gespeichert + Mailweg) oder null (Tests: Umgebung GN_DARKROOM_STATE) */
 function dr_card_state(): ?array {
@@ -92,7 +140,8 @@ function sv_darkroom_card(?array $me, ?array $state = null): string {
     $row = fn(string $k, string $v, string $cls = '') => '<div class="sv-k"><span>' . e($k) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . $v . '</b></div>';
     $h = '<div class="panel sv-darkroom sz-m"><div class="panel-title"><span>// 🔞 Darkroom – Sperre</span></div>'
         . $row('Sperre', $sperre === 'weich' ? 'weich – ohne Recht „🔞 Darkroom“' : 'hart – nur mit Recht „🔞 Darkroom“', $sperre === 'weich' ? 'sv-warn' : 'sv-ok')
-        . $row('Immer Pflicht', 'angemeldet · Verified 18+ mit eigenem NSFW-Schalter · Zwei-Faktor · aktiv, nicht gebannt · kein Not-Aus/Wartung');
+        . $row('Immer Pflicht', 'angemeldet · Verified 18+ mit eigenem NSFW-Schalter · Zwei-Faktor · aktiv, nicht gebannt · kein Not-Aus/Wartung')
+        . dr_card_strip_html($me);
     if ($stored === '') $h .= $row('Eigene Registrierung', 'unbekannt (Stand vom Server fehlt)');
     else {
         $h .= $row('Eigene Registrierung', e(dr_card_reg_text($eff)) . ($eff !== $stored ? ' <span class="muted small">(gespeichert: ' . e($stored) . ($stored === 'offen' && $sperre !== 'weich' && $mail ? ' – „offen“ nur bei Sperre weich' : (!$mail ? ' – ohne Mailversand aus' : '')) . ')</span>' : ''));

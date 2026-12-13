@@ -33,7 +33,7 @@ eval "$(grep -E '^PXF_(VERSION|COMMIT|REPO|COMPOSER_VERSION|COMPOSER_SHA256|PHP)
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
 PXF_BIN=$T/bin; PXF_UNIT_DIR=$T/systemd; PXF_NGINX_DIR=$T/nginx; PXF_LE_LIVE=$T/le; PXF_PHP_ETC=$T/php; PXF_PHP_BIN_DIR=$T/usrbin; PXF_SAFETY=$T/state/safety.json
 PXF_BACKUPS=$T/backups; PXF_BACKUP_BIN=$T/ghostnode-backup; PXF_GHOSTNODE_BIN=/usr/local/bin/ghostnode
-DR_DIR=$T/www/darkroom; DR_HOMEDIR=$T/lib/darkroom; DR_STATE=$T/state/darkroom.json; DR_LOG=$T/darkroom.log; DR_CRON=$T/cron.d/ghostnode-darkroom
+DR_DIR=$T/www/darkroom; DR_HOMEDIR=$T/lib/darkroom; DR_STATE=$T/state/darkroom.json; DR_LOG=$T/darkroom.log; DR_CRON=$T/cron.d/ghostnode-darkroom; DR_STRIP_DIR=$T/strip; DR_STRIP_EVERY=110   # 🔞 GhostStrip-Export nur im Wegwerf-Ordner
 DR_KV_RUN=$T/run/dkv; DR_LOCK=$T/darkroom.lock; DR_WEB_SOCK=$T/web.sock
 printf '#!/bin/sh\n# backup.d\n' > "$T/ghostnode-backup"; chmod 755 "$T/ghostnode-backup"; mkdir -p "$T/state" "$T/cron.d" "$T/usrbin" "$T/web/tools" "$T/web/inc/modules" "$PXF_BACKUPS"; : > "$DR_WEB_SOCK"
 eval "$(root_block pixelfed)"

@@ -74,13 +74,13 @@ dr_ctx() {
     pxf_load() { dr__pxf_load; PXF_FED=0; dr_sperre_laden; return 0; }   # Föderation nie an – egal, was in der Datei steht
     pxf_reg() { local r; r=$(dr__pxf_reg); [ "$r" = offen ] && [ "${DR_SPERRE:-hart}" != weich ] && r=pruefung; echo "$r"; }   # „offen“ nur bei Sperre weich
     pxf_reg_arg() { dr__pxf_reg_arg; dr_sperre_laden; dr_reg_hinweis; }
-    pxf_wache() { dr__pxf_wache "$@"; dr_reg_wache; }
+    pxf_wache() { dr__pxf_wache "$@"; dr_reg_wache; dr_strip_wache; }   # 🔞 GhostStrip-Export im selben Takt (Not-Aus → sofort leer)
     pxf_dotenv_plain() { dr_dotenv_plain; }
     pxf_nginx_text() { dr_nginx_text "$@"; }
     pxf_backup_hook_text() { dr_backup_hook_text; }
     pxf_settings() { dr_settings; }
     pxf_iftas() { return 0; }
-    pxf_preflight() { dr__pxf_preflight; dr_preflight; dr_sperre_schreiben; dr_tor_env; }
+    pxf_preflight() { dr__pxf_preflight; dr_preflight; dr_sperre_schreiben; dr_tor_env; dr_strip_env; }
     pxf_check() { dr__pxf_check; dr_tor_check; }
 }
 dr_run() { ( dr_ctx; "$@" ); }
@@ -339,6 +339,7 @@ dr_status() {
     DR_SPERRE=$(dr_sperre_lesen)
     echo "  Sperre:      $DR_SPERRE – $([ "$DR_SPERRE" = weich ] && echo 'ohne Recht darkroom.access' || echo 'nur mit Recht darkroom.access') · immer: Verified 18+, Zwei-Faktor, kein Bann/Not-Aus/Wartung (umschalten: ghostnode darkroom sperre hart|weich)"
     [ "${PXF_REG:-aus}" = offen ] && [ "$(pxf_reg)" = pruefung ] && echo "  Hinweis:     Registrierung „offen“ gespeichert – wirkt bei Sperre hart als „pruefung“"
+    [ -f "$DR_STRIP_ENV" ] && echo "  GhostStrip:  Export freigegebener öffentlicher Beiträge alle ~2 min (ghostnode darkroom strip) – an/aus nur die Besitzerin"
     echo "  Föderation:  immer aus   Mail: $([ "$(pxf_reg)" != aus ] && echo "nur Bestätigungsmails der Registrierung ($(pxf_mail_mode))" || echo nie)   Backup: nur verschlüsselt"
 }
 dr_logs() {
@@ -351,8 +352,223 @@ dr_logs() {
 dr_remove() {   # wie Pixelfed (Daten bleiben außer --daten-loeschen, dann nur nach eigenem verschlüsseltem Backup) + Tor-Schlüssel weg
     pxf_remove
     pxf_installed && return 0   # abgebrochen
-    rm -f "$DR_TOR_ENV"
-    ok "Darkroom-Tor: Schlüssel entfernt (Tor-Sitzungen ungültig)"
+    rm -f "$DR_TOR_ENV" "$DR_STRIP_ENV" "$DR_STRIP_BOT_ENV"; rm -rf "${DR_STRIP_DIR:?}"
+    ok "Darkroom-Tor: Schlüssel entfernt (Tor-Sitzungen ungültig) – GhostStrip: Schlüssel + Export (Kopien) entfernt"
+}
+
+# ---- 🔞 GhostStrip (Besitzerin 2026-12-13: geschlossene API, nur NSFW-Seite + Bot) – Export freigegebener, öffentlicher Darkroom-Beiträge.
+# Eigene Umsetzung. Kein Teil der GhostSocial-API (server/socialapi). Ablauf (nur auf diesem Server, nichts geht nach außen):
+#   1. Webseite: Liste der Konten mit Freigabe (tools/darkroom-oidc.php strip-liste; GhostStrip aus/Not-Aus/Wartung → keine)
+#   2. Darkroom (als Benutzer „darkroom“, Laravel): NUR Beiträge mit visibility = scope = public, Typ Foto/Album, keine Antworten/Geteilten,
+#      kein privates/gesperrtes Profil; nur Bilder (jpeg/png/gif/webp). Ausgabe ohne E-Mail, ohne IP – nur Name, Benutzername, Bildtext, Zeit.
+#   3. root (Python): Bilder einzeln öffnen (ohne Symlinks auf dem ganzen Weg, nur reguläre Dateien des darkroom-Benutzers mit einem Link,
+#      Signatur = Bildtyp, ≤ 15 MB) → $DR_STRIP_DIR/m/<undurchsichtiger Name> (0640 root:Web-Benutzer); index.json atomar; Übriges gelöscht.
+#   Not-Aus (Marke der Wache), GhostStrip aus, Webseite/Liste/Darkroom nicht lesbar → leerer Index + alle Bilder weg (fail closed).
+#   Takt: in der Not-Aus-Wache (jede Minute), Export höchstens alle $DR_STRIP_EVERY s; die Webseite filtert zusätzlich LIVE (Freigabe,
+#   Darkroom-Tor, Not-Aus) und nimmt einen Index älter als 10 min nicht an. Schlüssel der zwei Verbraucher: $DR_STRIP_ENV (0640 root:Web-Benutzer,
+#   STRIP_WEB_KEY + STRIP_BOT_KEY), $DR_STRIP_BOT_ENV (0640 root:gn-bot, GN_STRIP_KEY – zweite EnvironmentFile des Bots). Nie in argv/Ausgaben.
+DR_STRIP_DIR=${DR_STRIP_DIR:-/var/lib/ghostnode-strip}
+DR_STRIP_ENV=${DR_STRIP_ENV:-$CONF_DIR/strip.env}
+DR_STRIP_BOT_ENV=${DR_STRIP_BOT_ENV:-$CONF_DIR/strip-bot.env}
+DR_STRIP_BOT_USER=${DR_STRIP_BOT_USER:-gn-bot}
+DR_STRIP_EVERY=${DR_STRIP_EVERY:-110}
+# Laravel (Pixelfed v0.15.2, Tabellen statuses/media/profiles/users/user_oidc_mappings): fehlt eine Pflicht-Spalte → ok=false (nichts exportiert)
+DR_STRIP_PHP='$DB = Illuminate\Support\Facades\DB::class; $has = fn($t, $c) => Illuminate\Support\Facades\Schema::hasColumn($t, $c);
+$need = ["statuses" => ["id", "profile_id", "caption", "visibility", "scope", "type", "created_at"], "media" => ["id", "status_id", "media_path", "mime"],
+    "profiles" => ["id", "user_id", "username", "status"], "users" => ["id", "status"], "user_oidc_mappings" => ["oidc_id", "user_id"]];
+foreach ($need as $t => $cols) foreach ($cols as $c) if (!$has($t, $c)) { echo PHP_EOL, "GNSTRIP=", json_encode(["ok" => false, "fehlt" => $t . "." . $c]), PHP_EOL; exit; }
+$subs = array_values(array_filter(explode(",", (string)getenv("GN_SUBS")), fn($s) => (bool)preg_match("/^[1-9][0-9]{0,11}$/", $s)));
+$mimes = ["image/jpeg", "image/png", "image/gif", "image/webp"]; $posts = [];
+foreach ($subs as $sub) {
+    $m = $DB::table("user_oidc_mappings")->where("oidc_id", $sub)->first(); if (!$m) continue;
+    $q = $DB::table("users")->where("id", $m->user_id); if ($has("users", "deleted_at")) $q->whereNull("deleted_at");
+    $u = $q->first(); if (!$u || $u->status !== null) continue;
+    $q = $DB::table("profiles")->where("user_id", $u->id); foreach (["domain", "deleted_at"] as $c) if ($has("profiles", $c)) $q->whereNull($c);
+    $p = $q->first(); if (!$p || $p->status !== null || ($has("profiles", "is_private") && !empty($p->is_private))) continue;
+    $q = $DB::table("statuses")->where("profile_id", $p->id)->where("visibility", "public")->where("scope", "public")->whereIn("type", ["photo", "photo:album"]);
+    foreach (["deleted_at", "reblog_of_id", "in_reply_to_id"] as $c) if ($has("statuses", $c)) $q->whereNull($c);
+    foreach ($q->orderByDesc("id")->limit(30)->get() as $s) {
+        $mq = $DB::table("media")->where("status_id", $s->id); if ($has("media", "deleted_at")) $mq->whereNull("deleted_at");
+        if ($has("media", "remote_media")) $mq->where(fn($x) => $x->whereNull("remote_media")->orWhere("remote_media", false));
+        $ms = [];
+        foreach ($mq->orderBy($has("media", "order") ? "order" : "id")->limit(10)->get() as $d) {
+            if (!in_array((string)$d->mime, $mimes, true)) continue;
+            $ms[] = ["mid" => (int)$d->id, "path" => (string)$d->media_path, "mime" => (string)$d->mime, "w" => (int)($d->width ?? 0), "h" => (int)($d->height ?? 0), "alt" => (string)($d->caption ?? "")];
+        }
+        if ($ms) $posts[] = ["sid" => (int)$s->id, "sub" => $sub, "user" => (string)$p->username, "name" => (string)($p->name ?? ""), "caption" => (string)($s->caption ?? ""),
+            "at" => (int)strtotime((string)$s->created_at), "media" => $ms];
+    }
+}
+echo PHP_EOL, "GNSTRIP=", json_encode(["ok" => true, "posts" => $posts], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), PHP_EOL;'
+# root: Bilder sicher kopieren + Index schreiben („bauen“) bzw. alles leeren („leeren“). Argumente: Aktion, Ziel, Web-Gruppe, …
+DR_STRIP_PY='import grp, hashlib, hmac, json, os, re, stat, sys, time
+MAX = 15728640; TOTAL = 2147483648; EXT = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
+act, out, group = sys.argv[1], sys.argv[2], sys.argv[3]
+gid = -1
+if group and os.geteuid() == 0:
+    try: gid = grp.getgrnam(group).gr_gid
+    except KeyError: gid = -1
+def own(p, mode):
+    os.chmod(p, mode)
+    if gid >= 0: os.chown(p, 0, gid)
+os.makedirs(out + "/m", exist_ok=True)
+for d in (out, out + "/m"):
+    if os.path.islink(d): sys.exit("Ziel ist ein Symlink")
+    own(d, 0o750)
+def write_index(posts, why=""):
+    tmp = out + "/index.json.tmp"
+    with open(tmp, "w", encoding="utf-8") as f: json.dump({"v": 1, "t": int(time.time()), "aus": why, "posts": posts}, f, ensure_ascii=False, separators=(",", ":"))
+    own(tmp, 0o640); os.replace(tmp, out + "/index.json")
+def sweep(keep):
+    n = 0
+    for name in os.listdir(out + "/m"):
+        if name not in keep: os.unlink(out + "/m/" + name); n += 1
+    return n
+if act == "leeren":
+    write_index([], sys.argv[4] if len(sys.argv) > 4 else "aus"); print(json.dumps({"posts": 0, "media": 0, "neu": 0, "weg": sweep(set())})); sys.exit(0)
+src, uid, saltf = sys.argv[4], int(sys.argv[5]), sys.argv[6]
+if not os.path.exists(saltf):
+    fd = os.open(saltf, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600); os.write(fd, os.urandom(32).hex().encode()); os.close(fd)
+st = os.lstat(saltf)
+if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077: sys.exit("Salz-Datei unsicher")
+salt = open(saltf, "rb").read().strip()
+if len(salt) < 32: sys.exit("Salz-Datei ungültig")
+def tag(s, n): return hmac.new(salt, s.encode(), hashlib.sha256).hexdigest()[:n]
+def magic_ok(mime, b):
+    if mime == "image/webp": return len(b) > 12 and b[:4] == b"RIFF" and b[8:12] == b"WEBP"
+    return b.startswith({"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n", "image/gif": b"GIF8"}[mime])
+base = os.open(src, os.O_RDONLY | os.O_DIRECTORY)
+def read_safe(rel):
+    if not re.fullmatch(r"public/[A-Za-z0-9_./-]{1,300}", rel): return None
+    parts = ("storage/app/" + rel).split("/")
+    if any(p in ("", ".", "..") for p in parts): return None
+    fd = os.dup(base)
+    try:
+        for p in parts[:-1]:
+            nfd = os.open(p, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd); os.close(fd); fd = nfd
+        f = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+    try:
+        s = os.fstat(f)
+        if not stat.S_ISREG(s.st_mode) or s.st_uid != uid or s.st_nlink != 1 or s.st_size <= 0 or s.st_size > MAX: return None
+        b = b""
+        while len(b) <= MAX:
+            c = os.read(f, 1048576)
+            if not c: break
+            b += c
+        return b if 0 < len(b) <= MAX else None
+    finally:
+        os.close(f)
+def txt(v, n): return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", v)[:n] if isinstance(v, str) else ""
+d = json.load(sys.stdin)
+if d.get("ok") is not True or not isinstance(d.get("posts"), list): sys.exit("Antwort des Darkrooms ungültig")
+posts, keep, new, total = [], set(), 0, 0
+for p in sorted([x for x in d["posts"] if isinstance(x, dict)], key=lambda x: x.get("at") if isinstance(x.get("at"), int) else 0, reverse=True)[:300]:
+    sub, user, sid, at = p.get("sub"), p.get("user"), p.get("sid"), p.get("at")
+    if not (isinstance(sub, str) and re.fullmatch(r"[1-9][0-9]{0,11}", sub) and isinstance(user, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", user)
+            and isinstance(sid, int) and sid > 0 and isinstance(at, int) and at > 0 and isinstance(p.get("media"), list)): continue
+    ms = []
+    for m in p["media"][:10]:
+        if not isinstance(m, dict) or m.get("mime") not in EXT or not isinstance(m.get("mid"), int) or not isinstance(m.get("path"), str): continue
+        b = read_safe(m["path"])
+        if b is None or not magic_ok(m["mime"], b) or total + len(b) > TOTAL: continue
+        total += len(b)
+        name = tag("media|%d|%s" % (m["mid"], hashlib.sha256(b).hexdigest()), 32) + "." + EXT[m["mime"]]
+        dst = out + "/m/" + name
+        if not os.path.exists(dst):
+            tmp = dst + ".tmp"
+            with open(tmp, "wb") as f: f.write(b)
+            own(tmp, 0o640); os.replace(tmp, dst); new += 1
+        keep.add(name)
+        w, h = m.get("w"), m.get("h")
+        ms.append({"f": name, "mime": m["mime"], "w": w if isinstance(w, int) and 0 <= w <= 20000 else 0, "h": h if isinstance(h, int) and 0 <= h <= 20000 else 0, "alt": txt(m.get("alt"), 1000)})
+    if ms: posts.append({"id": tag("post|%d" % sid, 24), "sub": sub, "user": user, "name": txt(p.get("name"), 80), "caption": txt(p.get("caption"), 2200), "at": at, "media": ms})
+write_index(posts)
+print(json.dumps({"posts": len(posts), "media": len(keep), "neu": new, "weg": sweep(keep)}))'
+dr_strip_env() {   # Schlüssel der zwei Verbraucher (bleiben, solange gültig) + Export-Ordner; neuer Bot-Schlüssel → Bot neu starten (liest ihn beim Start)
+    # shellcheck disable=SC2034   # über save_kv geschrieben
+    local STRIP_WEB_KEY STRIP_BOT_KEY GN_STRIP_KEY neu=0
+    STRIP_WEB_KEY=$(sed -n "s/^STRIP_WEB_KEY='\\([A-Za-z0-9]*\\)'\$/\\1/p" "$DR_STRIP_ENV" 2>/dev/null | tail -n 1) || STRIP_WEB_KEY=""
+    STRIP_BOT_KEY=$(sed -n "s/^STRIP_BOT_KEY='\\([A-Za-z0-9]*\\)'\$/\\1/p" "$DR_STRIP_ENV" 2>/dev/null | tail -n 1) || STRIP_BOT_KEY=""
+    [[ "$STRIP_WEB_KEY" =~ ^[A-Za-z0-9]{64,256}$ ]] || { STRIP_WEB_KEY=$(rand 64); neu=1; }
+    [[ "$STRIP_BOT_KEY" =~ ^[A-Za-z0-9]{64,256}$ ]] && [ "$STRIP_BOT_KEY" != "$STRIP_WEB_KEY" ] || { STRIP_BOT_KEY=$(rand 80); neu=1; }   # andere Länge als der Web-Schlüssel
+    [[ "$STRIP_WEB_KEY" =~ ^[A-Za-z0-9]{64,256}$ ]] && [[ "$STRIP_BOT_KEY" =~ ^[A-Za-z0-9]{64,256}$ ]] && [ "$STRIP_WEB_KEY" != "$STRIP_BOT_KEY" ] || die "GhostStrip-Schlüssel ließen sich nicht erzeugen."
+    install -d -m 0750 "$CONF_DIR"
+    ( umask 077; save_kv "$DR_STRIP_ENV.neu" STRIP_WEB_KEY STRIP_BOT_KEY ) || die "GhostStrip-Schlüssel nicht geschrieben."
+    chown root:"${APP_USER:-root}" "$DR_STRIP_ENV.neu" 2>/dev/null || true; chmod 640 "$DR_STRIP_ENV.neu"; mv -f "$DR_STRIP_ENV.neu" "$DR_STRIP_ENV"
+    GN_STRIP_KEY=$STRIP_BOT_KEY
+    ( umask 077; save_kv "$DR_STRIP_BOT_ENV.neu" GN_STRIP_KEY ) || die "GhostStrip-Schlüssel (Bot) nicht geschrieben."
+    if id -u "$DR_STRIP_BOT_USER" >/dev/null 2>&1; then chown root:"$DR_STRIP_BOT_USER" "$DR_STRIP_BOT_ENV.neu" 2>/dev/null || true; chmod 640 "$DR_STRIP_BOT_ENV.neu"
+    else chmod 600 "$DR_STRIP_BOT_ENV.neu"; fi
+    mv -f "$DR_STRIP_BOT_ENV.neu" "$DR_STRIP_BOT_ENV"
+    install -d -m 0750 "$DR_STRIP_DIR"; chown root:"${APP_USER:-root}" "$DR_STRIP_DIR" 2>/dev/null || true
+    if [ "$neu" = 1 ] && [ "${HAS_SYSTEMD:-1}" = 1 ]; then systemctl try-restart ghostnode-bot >/dev/null 2>&1 || true; fi
+    ok "GhostStrip: Schlüssel für NSFW-Seite und Bot in $DR_STRIP_ENV (0640, nur root + Webseite) und $DR_STRIP_BOT_ENV (nur root + Bot)"
+}
+dr_strip_leeren() {   # dr_strip_leeren GRUND – leerer Index, alle Bilder weg (Not-Aus, aus, Fehler)
+    [ -d "$DR_STRIP_DIR" ] || install -d -m 0750 "$DR_STRIP_DIR"
+    python3 -I -c "$DR_STRIP_PY" leeren "$DR_STRIP_DIR" "${APP_USER:-}" "$1" > /dev/null 2>>"$PXF_LOG" || warn "GhostStrip: Index ließ sich nicht leeren ($DR_STRIP_DIR) – die Webseite nimmt ihn nach 10 min ohnehin nicht mehr an."
+    return 0
+}
+dr_strip_subs() {   # Liste der Webseite → „AUS“ oder Komma-Liste (auch leer); Rückgabe 1 = nicht lesbar/ungültig
+    local out
+    out=$(pxf_web timeout 60 php "$WEB_DIR/$PXF_TOOL" strip-liste 2>/dev/null) || return 1
+    printf '%s' "$out" | python3 -I -c 'import json,re,sys
+j=json.load(sys.stdin)
+assert j.get("v")==1 and j.get("ok") is True and isinstance(j.get("on"),bool) and isinstance(j.get("subs"),list)
+assert all(isinstance(x,str) and re.fullmatch(r"[1-9][0-9]{0,11}",x) for x in j["subs"])
+print(",".join(j["subs"]) if j["on"] else "AUS")' 2>/dev/null
+}
+dr_strip_export() {   # dr_strip_export [auto] – Export jetzt (eigene Sperre; nie „die“: Fehler → leer, nächster Lauf versucht es erneut)
+    dr_installed || return 0
+    pxf_load
+    [ -f "$PXF_DIR/artisan" ] || return 0
+    install -d -m 0750 "$DR_STRIP_DIR"
+    {   flock -n 7 || return 0
+        local subs res uid
+        if [ -f "$PXF_HOME/panik-down" ]; then dr_strip_leeren panik; return 0; fi
+        [ -f "$DR_STRIP_ENV" ] || { dr_strip_leeren schluessel; return 0; }
+        { want web && [ -f "$WEB_DIR/$PXF_TOOL" ]; } || { dr_strip_leeren webseite; return 0; }
+        subs=$(dr_strip_subs) || { [ "${1:-}" = auto ] || warn "GhostStrip: Liste der Webseite nicht lesbar – Index geleert."; dr_strip_leeren liste; return 0; }
+        [ "$subs" = AUS ] && { dr_strip_leeren aus; return 0; }
+        [ -n "$subs" ] || { dr_strip_leeren leer; return 0; }
+        res=$(pxf_php_boot "$DR_STRIP_PHP" GN_SUBS="$subs" 2>>"$PXF_LOG" 7>&-) || res=""
+        res=$(sed -n 's/^GNSTRIP=//p' <<<"$res" | tail -n 1)
+        case "$res" in '{"ok":true,'*) ;; *) warn "GhostStrip: Darkroom-Abfrage fehlgeschlagen (Protokoll: $PXF_LOG) – Index geleert."; dr_strip_leeren fehler; return 0 ;; esac
+        [ -f "$PXF_HOME/panik-down" ] && { dr_strip_leeren panik; return 0; }   # Not-Aus während der Abfrage
+        uid=$(id -u "$PXF_USER" 2>/dev/null) || { dr_strip_leeren fehler; return 0; }
+        if ! printf '%s' "$res" | python3 -I -c "$DR_STRIP_PY" bauen "$DR_STRIP_DIR" "${APP_USER:-}" "$PXF_DIR" "$uid" "$PXF_HOME/strip-salt" > "$PXF_HOME/.strip.out" 2>>"$PXF_LOG"; then
+            warn "GhostStrip: Export fehlgeschlagen (Protokoll: $PXF_LOG) – Index geleert."; dr_strip_leeren fehler; return 0
+        fi
+        [ "${1:-}" = auto ] || ok "GhostStrip: $(cat "$PXF_HOME/.strip.out" 2>/dev/null)"
+    } 7>"$PXF_HOME/.strip.lock"
+    return 0
+}
+dr_strip_wache() {   # aus der Not-Aus-Wache (jede Minute): Not-Aus sofort leeren, sonst Export höchstens alle $DR_STRIP_EVERY s
+    dr_installed && [ -f "$DR_STRIP_ENV" ] || return 0
+    if [ -f "$PXF_HOME/panik-down" ]; then dr_strip_export auto; return 0; fi
+    local t; t=$(stat -c %Y "$DR_STRIP_DIR/index.json" 2>/dev/null || echo 0)
+    [ $(( $(date +%s) - t )) -ge "$DR_STRIP_EVERY" ] || return 0
+    dr_strip_export auto
+}
+dr_strip_cmd() {   # ghostnode darkroom strip [status|export]
+    dr_installed || die "Darkroom ist hier nicht eingerichtet."
+    case "${1:-status}" in
+        export) dr_strip_export ;;
+        status) ;;
+        *) die "Aufruf: ghostnode darkroom strip [status|export]" ;;
+    esac
+    pxf_load
+    local t; t=$(stat -c %Y "$DR_STRIP_DIR/index.json" 2>/dev/null || echo 0)
+    echo "  GhostStrip:  $([ -f "$DR_STRIP_ENV" ] && echo "Schlüssel da ($DR_STRIP_ENV)" || echo 'Schlüssel fehlen – ghostnode darkroom update')$([ "$t" -gt 0 ] && echo " · letzter Export vor $(( $(date +%s) - t )) s")"
+    python3 -I -c 'import json,sys
+try:
+    d=json.load(open(sys.argv[1])); print("  Index:       %d Beiträge%s" % (len(d.get("posts",[])), (" (leer: " + d["aus"] + ")") if d.get("aus") else ""))
+except Exception: print("  Index:       keiner")' "$DR_STRIP_DIR/index.json"
+    echo "  Ein/aus und Vorschau in Discord: nur die Besitzerin (Zentrale → Server → 🔞 Darkroom)."
 }
 
 cmd_darkroom() {
@@ -374,9 +590,10 @@ cmd_darkroom() {
         passwort|password) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_passwort "${ARGS[1]:-}" ;;
         logs|log) dr_run dr_logs ;;
         sperre) dr_run dr_sperre_cmd "${ARGS[1]:-}" ;;
+        strip) dr_run dr_strip_cmd "${ARGS[1]:-}" ;;   # 🔞 GhostStrip: Stand bzw. Export jetzt
         einstellen|settings) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_einstellen ;;   # 🧩 Registrierung + Grenzen (nie Föderation, nie die Sperre)
         benutzer|pflege|zahlen) declare -F dst_cmd >/dev/null || die "Modul gn-dienste fehlt (server/module/70-dienste.sh)."; dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run dst_cmd darkroom "${ARGS[@]}" ;;   # 🧩 Block „gn-dienste“ (keine Domain-Sperren: Föderation immer aus)
-        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|einstellen [--registrierung=…] [--bild-mb=…] [--video-mb=…] [--bio=…] [--name=…] [--bildtext=…] [--album=…] [--import=an|aus]|zahlen|benutzer suche TEXT|rolle NAME admin|keine|sperren|entsperren|bestaetigen|freigeben NAME|antraege|pflege cache|medien|sync|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|strip [status|export]|einstellen [--registrierung=…] [--bild-mb=…] [--video-mb=…] [--bio=…] [--name=…] [--bildtext=…] [--album=…] [--import=an|aus]|zahlen|benutzer suche TEXT|rolle NAME admin|keine|sperren|entsperren|bestaetigen|freigeben NAME|antraege|pflege cache|medien|sync|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-darkroom

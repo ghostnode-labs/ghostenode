@@ -3,7 +3,7 @@
 # GhostNode – Modul gn-unit: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
 # >>> gn-unit (systemd-Dienst-Datei mit Härtung – von Bot, Live, HypeRate u. a. benutzt)
-write_unit() {   # write_unit NAME BESCHREIBUNG VERZEICHNIS DATEI ENV [BENUTZER] [SCHREIBBARE_ORDNER]
+write_unit() {   # write_unit NAME BESCHREIBUNG VERZEICHNIS DATEI ENV [BENUTZER] [SCHREIBBARE_ORDNER] [ENV2] [ENV3]
     [ "$HAS_SYSTEMD" = 1 ] || return 0
     # 9.4: je Dienst ein eigener Benutzer; Code-Ordner nur lesbar, schreiben nur in den genannten Ordnern; fremde Prozesse unsichtbar
     local user=${6:-$APP_USER} rw=${7:-}
@@ -20,6 +20,7 @@ Group=$user
 WorkingDirectory=$3
 EnvironmentFile=$5
 ${8:+EnvironmentFile=-$8}
+${9:+EnvironmentFile=-$9}
 ExecStart=/usr/bin/node $4
 Restart=always
 RestartSec=5

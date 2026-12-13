@@ -1,0 +1,269 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Tests für die geschlossene 🔞 GhostStrip-API (inc/modules/strip.php, strip.php, stripapi.php, tools/darkroom-oidc.php strip-liste,
+ * Karte in der Zentrale): Freigabe (Standard aus, nur mit Darkroom-Tor inkl. Zwei-Faktor, Zurücknehmen immer, wirkt sofort), nur Beiträge aus
+ * dem Root-Export (öffentlich) und nur von Konten mit Freigabe + Darkroom-Zugang, Schlüssel/Bereich je Verbraucher (web, bot) – alle anderen
+ * (Web-API, Claude-Konnektor, Social-API, Bot-SSO/botapi, Apps, öffentlich) abgelehnt, Tore der Betrachter (NSFW + Darkroom + 2FA), Not-Aus/
+ * Wartung/aus → nichts, Bild-Proxy nur für freigegebene Dateien, keine Darkroom-Adressen, Zähler, Besitzerin-Schalter.
+ * Nur Testdaten – kein echtes Pixelfed, keine echten Konten.
+ *   php tools/tests/strip_test.php                 (SQLite in einem Wegwerf-Ordner)
+ *   php tools/ci/my.php tools/tests/strip_test.php (MySQL/MariaDB-Testdatenbank)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnstrip-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+define('SV_DIR', $tmp . '/sv'); mkdir(SV_DIR, 0700, true);
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/strip.php';
+$root = realpath(__DIR__ . '/../..');
+require $root . '/inc/core/pages.php';
+require_once $root . '/inc/core/roles.php';
+require_once $root . '/inc/modules/vrchat.php';
+require_once $root . '/inc/modules/nexusacct.php';
+require_once $root . '/inc/modules/strip.php';
+require_once $root . '/inc/modules/botapi.php';
+require_once $root . '/inc/core/accounts.php';
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function throws(callable $f, string $rx = ''): bool { try { $f(); } catch (Throwable $e) { return $rx === '' || (bool)preg_match($rx, $e->getMessage()); } return false; }
+function rmrf(string $d): void { foreach (glob($d . '/{,.}[!.,!..]*', GLOB_BRACE) ?: [] as $f) is_dir($f) && !is_link($f) ? rmrf($f) : @unlink($f); @rmdir($d); }
+$engine = db_is_mysql() ? 'MySQL' : 'SQLite';
+$db = site_db();
+$tag = bin2hex(random_bytes(3));
+set_setting('discord_nsfw_off', ''); set_setting('maintenance', '0'); set_setting(STRIP_ON_SETTING, ''); set_setting(STRIP_PREVIEW_SETTING, ''); set_setting('darkroom_sperre', '');
+if (db_is_mysql()) { foreach (['strip_optin', 'strip_stats'] as $tb) { try { $db->exec('DELETE FROM ' . $tb); } catch (Throwable $e) {} } }
+
+// ---------- Einstellungen: Darkroom-Tor + GhostStrip-Schlüssel (nur Wegwerf-Dateien) ----------
+$drc = $tmp . '/darkroom-tor.env';
+file_put_contents($drc, "DR_HOST='darkroom.site.test'\nDR_SITE='https://site.test'\nDR_KEY='" . str_repeat('Ab3', 22) . "'\n"); chmod($drc, 0640);
+putenv('GN_DARKROOM_CONF=' . $drc); dr_conf(true);
+$WK = str_repeat('Wk7', 22); $BK = str_repeat('Bk9', 24);   // nur Testwerte
+$sc = $tmp . '/strip.env';
+$writeSc = function (string $body, int $mode = 0640) use ($sc) { file_put_contents($sc, $body); chmod($sc, $mode); strip_conf(true); };
+putenv('GN_STRIP_CONF=' . $sc);
+$good = "STRIP_WEB_KEY='$WK'\nSTRIP_BOT_KEY='$BK'\n";
+$writeSc($good); t(strip_conf() === ['web' => $WK, 'bot' => $BK], 'Schlüssel gelesen (' . $engine . ')');
+$writeSc($good, 0644); t(strip_conf() === null, 'fail closed: Schlüssel-Datei für Andere lesbar → aus');
+$writeSc("STRIP_WEB_KEY='$WK'\nSTRIP_BOT_KEY='$WK'\n"); t(strip_conf() === null, 'fail closed: gleicher Schlüssel für beide Verbraucher → aus');
+$writeSc("STRIP_WEB_KEY='kurz'\nSTRIP_BOT_KEY='$BK'\n"); t(strip_conf() === null, 'fail closed: zu kurzer Schlüssel → aus');
+unlink($sc); strip_conf(true); t(strip_conf() === null, 'ohne Datei → aus');
+$writeSc($good);
+$SD = $tmp . '/strip'; mkdir($SD . '/m', 0750, true); putenv('GN_STRIP_DIR=' . $SD);
+
+// ---------- Konten ----------
+$mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['GsT' . bin2hex(random_bytes(4))]); $id = (int)$db->lastInsertId();
+    foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
+auth_create('gsown' . $tag, 'Test-Passwort-123!', 1, 'Besitzerin');
+$owner = roles_owner_id();
+$ADM = auth_create('gsadm' . $tag, 'Test-Passwort-123!', 1, 'Admin');
+$R = $mkrole(['darkroom.access', 'nsfw.browse', 'media.browse']);
+$RX = $mkrole(['nsfw.browse', 'media.browse']);   // ohne Darkroom-Recht
+$mkv = function (int $uid, bool $on = true) use ($tag) {
+    $va = 'usr_' . substr(md5($uid . $tag), 0, 8) . '-1111-2222-3333-444444444444';
+    vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
+    vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $va, 'VR' . $uid, '', time()]);
+    nx_db()->prepare('DELETE FROM nexus_accounts WHERE vrc_id = ?')->execute([$va]);
+    nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, ?, 0)")
+        ->execute([$va, 'VR' . $uid, time(), time(), time(), time() + 86400, $on ? 1 : 0]);
+    nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$va]);
+    return $va;
+};
+$TOTP = 'JBSWY3DPEHPK3PXP';   // nur Testwert
+$mk = function (string $name, int $role, bool $v18 = true, bool $tfa = true, string $discord = '') use ($tag, $db, $mkv, $TOTP) {
+    $id = auth_create($name . $tag, 'Test-Passwort-123!', $role, ucfirst($name));
+    if ($v18) $mkv($id);
+    if ($tfa) $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $id]);
+    if ($discord !== '') $db->prepare('UPDATE users SET discord_id = ? WHERE id = ?')->execute([$discord, $id]);
+    set_setting('nsfw_age_' . $id, date('c')); set_setting('media_mode_' . $id, 'nsfw');
+    return $id;
+};
+$dA = (string)(100000000000000000 + random_int(1, 99999999)); $dB = (string)((int)$dA + 1); $dX = (string)((int)$dA + 2); $dN = (string)((int)$dA + 3);
+acc_schema();
+$A = $mk('gsa', $R, true, true, $dA);        // alles erfüllt
+$B = $mk('gsb', $R, true, true, $dB);        // erfüllt, aber ohne Freigabe
+$X = $mk('gsx', $RX, true, true, $dX);       // ohne Darkroom-Recht
+$N = $mk('gsn', $R, true, false, $dN);       // ohne Zwei-Faktor
+$session = function (int $uid, array $factors = ['password', 'totp']) use ($db) {
+    $wsid = bin2hex(random_bytes(16));
+    $db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsid, $uid, '127.0.0.1', 'test']);
+    $_SESSION = ['auth' => ['uid' => $uid, 'sid' => $wsid, 'version' => 1, 'last' => time(), 'factors' => $factors, 'rec' => false]];
+};
+
+// ---------- aus (Standard) ----------
+t(setting(STRIP_ON_SETTING, '0') !== '1' && strip_off_reason() === 'aus', 'GhostStrip ist standardmäßig AUS');
+$session($A);
+t(strip_viewer_reason(user_load($A)) === 'aus' && medien_strip_html(user_load($A)) === '', 'aus: kein Abschnitt auf der NSFW-Seite');
+t(throws(fn() => strip_optin_set(user_load($A), true), '/ausgeschaltet/') && !strip_optin_on($A), 'aus: Freigabe kann nicht erteilt werden');
+set_setting(STRIP_ON_SETTING, '1');
+t(strip_off_reason() === '', 'an: GhostStrip offen');
+
+// ---------- Freigabe (Standard aus, nur mit Tor, Zurücknehmen immer) ----------
+t(!strip_optin_on($A) && !strip_optin_on($B) && strip_optin_ids() === [], 'Freigabe ist für jedes Konto standardmäßig aus');
+$session($A, ['password']);
+t(throws(fn() => strip_optin_set(user_load($A), true), '/zweiten Faktor|Sicherheitsstufe|Faktoren/') && !strip_optin_on($A), 'Freigabe nur mit Zwei-Faktor DIESER Anmeldung (wie das Darkroom-Tor)');
+$session($X);
+t(throws(fn() => strip_optin_set(user_load($X), true), '/Recht/') && !strip_optin_on($X), 'ohne Darkroom-Recht (Sperre hart) keine Freigabe');
+$session($N);
+t(throws(fn() => strip_optin_set(user_load($N), true), '/Zwei-Faktor/') && !strip_optin_on($N), 'Konto ohne Zwei-Faktor: keine Freigabe');
+$pv = user_load($A); $pv['preview'] = 1; t(throws(fn() => strip_optin_set($pv, true)) && !strip_optin_on($A), '„Ansicht als Rolle“: keine Freigabe');
+$session($A);
+t(strip_optin_set(user_load($A), true) === true && strip_optin_on($A) && strip_optin_set(user_load($A), true) === false, 'Freigabe mit vollem Tor erteilt (einmal)');
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostStrip: Freigabe erteilt'")->fetchColumn() >= 1, 'Freigabe im Audit-Log');
+
+// ---------- Index des Root-Exports ----------
+$now = time();
+$img = "\xff\xd8\xff\xe0JFIFtest";
+$f1 = str_repeat('a', 32) . '.jpg'; $f2 = str_repeat('b', 32) . '.jpg'; $f3 = str_repeat('c', 32) . '.png';
+file_put_contents("$SD/m/$f1", $img); file_put_contents("$SD/m/$f2", $img . 'B'); file_put_contents("$SD/m/$f3", "\x89PNG\r\n\x1a\nx");
+$post = fn(string $id, int $sub, string $user, string $f, string $cap = '', int $age = 10, string $mime = 'image/jpeg') =>
+    ['id' => $id, 'sub' => (string)$sub, 'user' => $user, 'name' => ucfirst($user), 'caption' => $cap, 'at' => $now - $age, 'media' => [['f' => $f, 'mime' => $mime, 'w' => 10, 'h' => 10, 'alt' => '']]];
+$PA = str_repeat('1', 24); $PB = str_repeat('2', 24);
+$ix = function (array $posts, ?int $t = null, int $mode = 0640) use ($SD, $now) { $f = "$SD/index.json"; file_put_contents($f, json_encode(['v' => 1, 't' => $t ?? $now, 'aus' => '', 'posts' => $posts])); chmod($f, $mode); };
+$ix([$post($PA, $A, 'anna', $f1, 'Neu! https://darkroom.site.test/p/anna/123 und darkroom.site.test/storage/m/x.jpg'), $post($PB, $B, 'bea', $f2),
+     ['id' => 'xx', 'sub' => (string)$A, 'user' => 'anna', 'at' => $now, 'media' => []],                                         // ungültig
+     $post(str_repeat('3', 24), $A, 'anna', '../../etc/passwd'),                                                                // ungültiger Dateiname
+     $post(str_repeat('4', 24), $A, 'anna', $f3, '', 20, 'image/svg+xml')]);                                                    // falscher Typ
+$vis = strip_visible_posts();
+t(count($vis) === 1 && $vis[0]['id'] === $PA, 'nur Beiträge von Konten mit Freigabe; ungültige Einträge (Name, Pfad, Typ) fallen weg');
+t(!str_contains(json_encode($vis), 'darkroom.site.test') && str_contains($vis[0]['caption'], '[Link entfernt]'), 'keine Darkroom-Adressen im Bildtext (entfernt)');
+t(!array_diff(array_keys($vis[0]), ['id', 'sub', 'user', 'name', 'caption', 'at', 'media']), 'nur Name, Benutzername, Bildtext, Zeit, Bilder – keine weiteren Kontodaten');
+$ix([$post($PA, $A, 'anna', $f1)], $now - STRIP_MAX_AGE - 5); t(strip_visible_posts() === [] && strip_index()['why'] === 'veraltet', 'Index älter als 10 min → nichts (Export ausgefallen)');
+$ix([$post($PA, $A, 'anna', $f1)], null, 0644); t(strip_visible_posts() === [] && strip_index()['why'] === 'unsicher', 'Index für Andere lesbar → nichts');
+@unlink("$SD/index.json"); symlink($tmp . '/fremd.json', "$SD/index.json"); file_put_contents($tmp . '/fremd.json', json_encode(['v' => 1, 't' => $now, 'posts' => [$post($PA, $A, 'anna', $f1)]]));
+t(strip_visible_posts() === [], 'Index als Symlink → nichts'); unlink("$SD/index.json");
+$ix([$post($PA, $A, 'anna', $f1), $post($PB, $B, 'bea', $f2)]);
+
+// ---------- Verbraucher + Schlüssel ----------
+$c = strip_conf();
+t(strip_auth('web', 'strip', $WK) && strip_auth('bot', 'strip', $BK), 'web und bot je mit eigenem Schlüssel, Bereich „strip“');
+t(!strip_auth('web', 'strip', $BK) && !strip_auth('bot', 'strip', $WK), 'Schlüssel vertauscht → abgelehnt');
+$okAll = true;
+foreach (['app', 'apps', 'api', 'webapi', 'mcp', 'mcpconn', 'claude', 'socialapi', 'ghostsocial', 'public', 'nexus', 'watch', ''] as $who) foreach ([$WK, $BK] as $k) if (strip_auth($who, 'strip', $k)) $okAll = false;
+t($okAll, 'jeder andere Verbraucher (Apps, Web-API, Claude-Konnektor/mcpconn, Social-API, öffentlich …) abgelehnt – auch mit gültigem Schlüssel');
+t(!strip_auth('web', 'read', $WK) && !strip_auth('bot', 'adult', $BK) && !strip_auth('bot', '', $BK), 'anderer Bereich (read, adult, leer) → abgelehnt');
+require_once $root . '/inc/modules/webapi.php';
+$waKey = wa_create($A, 'Test', ['read']);
+$mccTok = 'gnmat_' . str_repeat('A', 43);
+$botapiKey = hash_hmac('sha256', 'botapi-v1', str_repeat('s', 40));
+$refused = true;
+foreach (['web', 'bot'] as $who) foreach ([$waKey, $mccTok, $botapiKey, 'Bearer ' . $BK, '', str_repeat('x', 64)] as $k) if (strip_auth($who, 'strip', $k)) $refused = false;
+t($refused, 'fremde Schlüssel (Web-API-Schlüssel, Claude-Konnektor-Token, botapi-Schlüssel, Unsinn) → abgelehnt');
+t(throws(fn() => strip_api('mcpconn', 'strip', $WK)) && throws(fn() => strip_api('socialapi', 'strip', $BK)) && throws(fn() => strip_api('web', 'strip', $waKey)), 'strip_api: fremder Verbraucher/Schlüssel → Fehler 403, keine Daten');
+$r = strip_api('web', 'strip', $WK); t(count($r['posts']) === 1 && $r['posts'][0]['id'] === $PA, 'web: freigegebene Beiträge');
+t(strip_stats(1)['web'] >= 1, 'Abruf gezählt (je Tag + Verbraucher, ohne Personen)');
+
+// ---------- Zurücknehmen wirkt sofort; Zugang des Kontos live geprüft ----------
+strip_optin_set(user_load($A), false);
+t(!strip_optin_on($A) && strip_api('web', 'strip', $WK)['posts'] === [], 'Freigabe zurückgenommen → beim nächsten Abruf weg');
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostStrip: Freigabe zurückgenommen'")->fetchColumn() >= 1, 'Zurücknehmen im Audit-Log');
+$session($A); strip_optin_set(user_load($A), true);
+$db->prepare("INSERT INTO bans (user_id, label, kind, start_at, state, created) VALUES (?, 'Test', 'perm', ?, 'active', ?)")->execute([$A, time(), time()]);
+$banId = (int)$db->lastInsertId(); $db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([$banId, (string)$A, time()]);
+t(strip_api('web', 'strip', $WK)['posts'] === [], 'Konto gebannt → Beiträge weg (trotz Freigabe)');
+$db->prepare("UPDATE bans SET state = 'lifted' WHERE id = ?")->execute([$banId]); $db->prepare('DELETE FROM ban_links WHERE ban_id = ?')->execute([$banId]);
+t(count(strip_api('web', 'strip', $WK)['posts']) === 1, 'Bann aufgehoben → wieder sichtbar');
+$va = $mkv($A, false); t(strip_api('web', 'strip', $WK)['posts'] === [], 'Verified 18+/NSFW-Schalter weg → Beiträge weg'); $mkv($A, true);
+$prevOff = function (string $k, string $v, string $why) use ($WK) { set_setting($k, $v); $r = strip_api('web', 'strip', $WK); return $r['posts'] === [] && $r['why'] === $why && strip_off_reason() === $why; };
+t($prevOff('discord_nsfw_off', '1', 'panik'), 'Not-Aus der Webseite → nichts'); set_setting('discord_nsfw_off', '');
+t($prevOff('maintenance', '1', 'wartung'), 'Wartung → nichts'); set_setting('maintenance', '0');
+t($prevOff(STRIP_ON_SETTING, '0', 'aus'), 'GhostStrip aus → nichts'); set_setting(STRIP_ON_SETTING, '1');
+putenv('GN_DARKROOM_CONF=' . $tmp . '/fehlt'); dr_conf(true); t(strip_off_reason() === 'darkroom' && strip_api('web', 'strip', $WK)['posts'] === [], 'Darkroom nicht eingerichtet → nichts');
+putenv('GN_DARKROOM_CONF=' . $drc); dr_conf(true);
+
+// ---------- Export-Liste (Root) ----------
+$ex = strip_export_subs(); t($ex['on'] === true && $ex['subs'] === [(string)$A], 'Export-Liste: nur Konten mit Freigabe + Darkroom-Zugang');
+set_setting('discord_nsfw_off', '1'); $ex = strip_export_subs(); t($ex['on'] === false && $ex['subs'] === [], 'Export-Liste bei Not-Aus: aus, leer'); set_setting('discord_nsfw_off', '');
+$out = shell_exec('cd ' . escapeshellarg($root) . ' && GN_STRIP_CONF=' . escapeshellarg($sc) . ' GN_DARKROOM_CONF=' . escapeshellarg($drc) . ' php tools/darkroom-oidc.php strip-liste 2>/dev/null');
+$j = json_decode((string)$out, true);
+t(is_array($j) && ($j['v'] ?? 0) === 1 && ($j['ok'] ?? false) === true && is_bool($j['on'] ?? null) && is_array($j['subs'] ?? null), 'tools/darkroom-oidc.php strip-liste: JSON für das Root-Script');
+
+// ---------- Betrachter auf der Webseite: NSFW-Tor UND Darkroom-Tor inkl. Zwei-Faktor ----------
+$session($A);
+t(strip_viewer_reason(user_load($A)) === '', 'Betrachter mit allen Toren → darf sehen');
+t(strip_viewer_reason(null) === 'login', 'nicht angemeldet → nein');
+set_setting('media_mode_' . $A, 'sfw'); t(strip_viewer_reason(user_load($A)) === 'nsfw' && medien_strip_html(user_load($A)) === '', 'SFW-Modus der Medien → nein (nichts im HTML)'); set_setting('media_mode_' . $A, 'nsfw');
+set_setting('nsfw_age_' . $A, ''); t(strip_viewer_reason(user_load($A)) === 'nsfw', 'Alter nicht bestätigt → nein'); set_setting('nsfw_age_' . $A, date('c'));
+$session($A, ['password']); t(in_array(strip_viewer_reason(user_load($A)), ['zweifaktor_anmeldung', 'sicherheit'], true), 'Anmeldung ohne zweiten Faktor → nein (wie das Darkroom-Tor)');
+$session($X); t(strip_viewer_reason(user_load($X)) === 'recht', 'ohne Darkroom-Recht (Sperre hart) → nein');
+$session($N); t(strip_viewer_reason(user_load($N)) === 'zweifaktor', 'Konto ohne Zwei-Faktor → nein');
+$session($A);
+$html = medien_strip_html(user_load($A));
+t(str_contains($html, 'strip.php?m=' . $f1) && str_contains($html, 'GhostStrip') && !str_contains($html, 'darkroom.site.test') && str_contains($html, 'Freigabe zurücknehmen'),
+    'NSFW-Seite: Abschnitt mit Bildern nur über strip.php, ohne Darkroom-Adressen, mit Freigabe-Schalter');
+t(str_contains($html, 'sz-xl') && str_contains($html, 'method="post" action="strip.php"'), 'Abschnitt im 4-Spalten-Raster (sz-xl), Formular mit CSRF');
+
+// ---------- Bild-Proxy: nur freigegebene Dateien ----------
+$posts = strip_web_posts(['id' => $PA]);
+t(($m = strip_media_file($posts, $f1)) !== null && $m['mime'] === 'image/jpeg', 'Bild eines freigegebenen Beitrags → ja');
+t(strip_media_file($posts, $f2) === null && strip_media_file(strip_web_posts(['id' => $PB]), $f2) === null, 'Bild eines Beitrags ohne Freigabe → nein');
+t(strip_media_file($posts, '../index.json') === null && strip_media_file($posts, str_repeat('a', 32) . '.php') === null, 'fremde Dateinamen/Pfade → nein');
+$proxy = (string)file_get_contents($root . '/strip.php');
+t(str_contains($proxy, "header('Cache-Control: no-store')") && str_contains($proxy, '$why === \'\' ? strip_web_posts(') && str_contains($proxy, 'strip_media_file($posts')
+    && str_contains($proxy, "X-Content-Type-Options: nosniff") && str_contains($proxy, 'guard_post()'), 'strip.php: Tor vor jedem Bild, kein Zwischenspeicher, nosniff, POST nur mit CSRF');
+t(in_array('strip.php', PAGE_IGNORE, true) && in_array('stripapi.php', PAGE_IGNORE, true) && in_array('strip.php', SUPPORT_NEVER, true), 'strip.php/stripapi.php in keinem Menü/Index, nie im Support');
+
+// ---------- Bot-Schnittstelle (stripapi.php) ----------
+$req = function (array $d, ?string $key = null, ?int $now = null) use ($BK) {
+    $raw = json_encode($d + ['ts' => $now ?? time(), 'n' => bin2hex(random_bytes(16))]);
+    return [$raw, strip_sign($raw, $key ?? $BK)];
+};
+[$raw, $sig] = $req(['a' => 'feed', 'discord' => $dA, 'limit' => 5]);
+[$code, $o] = strip_bot_handle($raw, $sig);
+t($code === 200 && $o['allowed'] === true && count($o['posts']) === 1 && $o['posts'][0]['url'] === 'https://site.test/strip.php?p=' . $PA && $o['preview'] === false, 'Bot: freigegebene Beiträge mit Link auf die Seite mit Tor (Vorschau aus)');
+t(!str_contains($raw . json_encode($o), 'darkroom.site.test') && !isset($o['posts'][0]['sub']) && !str_contains(json_encode($o), $f1), 'Bot: keine Darkroom-Adresse, keine Konto-ID, keine Dateinamen');
+[$code] = strip_bot_handle($raw, $sig); t($code === 403, 'Bot: gleiche Anfrage noch einmal → abgelehnt (Einmal-Nummer)');
+[$raw, $sig] = $req(['a' => 'feed', 'discord' => $dA], $WK); [$code] = strip_bot_handle($raw, $sig); t($code === 403, 'Bot: mit Web-Schlüssel signiert → abgelehnt');
+[$raw] = $req(['a' => 'feed', 'discord' => $dA]); [$code] = strip_bot_handle($raw, botapi_sign($raw, str_repeat('s', 40))); t($code === 403, 'Bot: mit botapi-Schlüssel (Bot-SSO) signiert → abgelehnt');
+[$raw, $sig] = $req(['a' => 'feed', 'discord' => $dA], null, time() - 500); [$code] = strip_bot_handle($raw, $sig); t($code === 403, 'Bot: alter Zeitstempel → abgelehnt');
+[$raw, $sig] = $req(['a' => 'liste', 'discord' => $dA]); [$code] = strip_bot_handle($raw, $sig); t($code === 400, 'Bot: unbekannte Aktion → abgelehnt');
+[$code] = strip_bot_handle('', ''); t($code === 400 || $code === 403, 'Bot: ohne Signatur → abgelehnt');
+$bot = function (string $did) use ($req) { [$raw, $sig] = $req(['a' => 'feed', 'discord' => $did]); return strip_bot_handle($raw, $sig)[1]; };
+t(($o = $bot($dB))['allowed'] === true && $o['posts'] && true, 'Bot: andere verifizierte Person sieht freigegebene Beiträge');
+t(($o = $bot($dX))['allowed'] === false && $o['why'] === 'recht' && $o['posts'] === [], 'Bot: Person ohne Darkroom-Recht → nichts');
+t(($o = $bot($dN))['allowed'] === false && $o['why'] === 'zweifaktor', 'Bot: Konto ohne Zwei-Faktor → nichts');
+t(($o = $bot('123456789012345678'))['allowed'] === false && $o['why'] === 'konto', 'Bot: Discord-Konto ohne GhostNode-Konto → nichts');
+$mkv($B, false); t(($o = $bot($dB))['allowed'] === false && $o['why'] === 'nsfw', 'Bot: ohne Verified 18+/NSFW → nichts'); $mkv($B, true);
+set_setting('discord_nsfw_off', '1'); $o = $bot($dA); t($o['on'] === false && $o['posts'] === [] && !isset($o['b64']), 'Bot: Not-Aus → nichts'); set_setting('discord_nsfw_off', '');
+set_setting('maintenance', '1'); $o = $bot($dA); t($o['on'] === false && $o['posts'] === [], 'Bot: Wartung → nichts'); set_setting('maintenance', '0');
+$med = function (string $id, int $i = 0) use ($req, $dA) { [$raw, $sig] = $req(['a' => 'media', 'discord' => $dA, 'id' => $id, 'i' => $i]); return strip_bot_handle($raw, $sig)[1]; };
+t(!isset($med($PA)['b64']) && $med($PA)['preview'] === false, 'Bot-Bild: ohne Erlaubnis der Besitzerin nie (Vorschau aus = nur Links)');
+set_setting(STRIP_PREVIEW_SETTING, '1');
+$o = $med($PA); t(isset($o['b64']) && base64_decode($o['b64']) === $img && $o['mime'] === 'image/jpeg' && $o['name'] === 'ghoststrip.jpg', 'Bot-Bild mit Erlaubnis: Inhalt, neutraler Dateiname');
+t(!isset($med($PB)['b64']) && !isset($med(str_repeat('9', 24))['b64']), 'Bot-Bild: Beitrag ohne Freigabe/unbekannt → nichts');
+set_setting(STRIP_PREVIEW_SETTING, '');
+t(strip_stats(1)['bot'] >= 1, 'Bot-Abrufe gezählt');
+$ep = (string)file_get_contents($root . '/stripapi.php');
+t(str_contains($ep, 'strip_bot_endpoint()') && !str_contains($ep, 'botapi_endpoint'), 'stripapi.php: eigener Einstieg (nicht botapi)');
+
+// ---------- getrennt von Web-API, Claude-Konnektor, Social-API ----------
+$sep = true;
+foreach (['api.php', 'mcpconn.php', 'inc/modules/webapi.php', 'inc/modules/mcpconn.php', 'inc/modules/mcpconn_tools.php', 'inc/modules/mcpconn_aktionen.php', 'inc/modules/mcp_http.php', 'inc/modules/socialapi.php', 'inc/modules/botapi.php'] as $f)
+    if (is_file($root . '/' . $f) && preg_match('/\bstrip_(api|auth|conf|optin|viewer|bot|web|index|visible|export|media|discord)|stripapi|ghoststrip/i', (string)file_get_contents($root . '/' . $f))) { $sep = false; echo "   $f nennt GhostStrip\n"; }
+foreach (glob($root . '/server/socialapi/{app.js,lib/*.js,lib/*/*.js}', GLOB_BRACE) ?: [] as $f) if (preg_match('/ghoststrip|stripapi|darkroom/i', (string)file_get_contents($f))) { $sep = false; echo "   $f nennt GhostStrip\n"; }
+t($sep, 'GhostStrip ist weder in der Web-API, im Claude-Konnektor (mcpconn), in botapi noch in der GhostSocial-API');
+
+// ---------- Zentrale: Schalter der Besitzerin ----------
+require_once $root . '/inc/admin/darkroom_card.php';
+set_setting(STRIP_ON_SETTING, '0');
+$_SESSION = [];
+t(throws(fn() => admin_darkroom_strip_post(user_load($ADM), ['was' => 'strip', 'an' => '1']), '/Besitzerin/') && setting(STRIP_ON_SETTING) === '0', 'Admin (nicht Besitzerin) kann GhostStrip nicht einschalten');
+t(throws(fn() => admin_darkroom_strip_post(user_load($owner), ['was' => 'strip', 'an' => '1']), '/Passwort/') && setting(STRIP_ON_SETTING) === '0', 'Besitzerin ohne Passwort + 2FA → nicht eingeschaltet');
+$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];
+admin_darkroom_strip_post(user_load($owner), ['was' => 'strip', 'an' => '1']); t(setting(STRIP_ON_SETTING) === '1', 'Besitzerin (bestätigt) schaltet GhostStrip ein');
+t(throws(fn() => admin_darkroom_strip_post(user_load($ADM), ['was' => 'vorschau', 'an' => '1']), '/Besitzerin/') && !strip_preview_allowed(), 'Vorschau in Discord erlauben: nur die Besitzerin');
+$_SESSION = [];
+admin_darkroom_strip_post(user_load($ADM), ['was' => 'strip', 'an' => '0']); t(setting(STRIP_ON_SETTING) === '0', 'Ausschalten darf jede Person mit Zugang zur Karte (Schutz steigt)');
+t(throws(fn() => admin_darkroom_strip_post(user_load($owner), ['was' => 'sperre', 'an' => '1'])), 'unbekannte Einstellung → abgelehnt');
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action LIKE 'GhostStrip: %'")->fetchColumn() >= 5, 'Schalter und Versuche im Audit-Log');
+t(isset(DR_ADMIN_ACTIONS['sv_dr_strip']) && str_contains((string)file_get_contents($root . '/inc/admin/server_tab.php'), "admin_darkroom_strip_post(current_user(), \$in)"), 'Aktion in der Zentrale verdrahtet (Recht system.manage + Prüfung der Besitzerin)');
+$uo = user_load($owner); $uo['permissions'][] = 'system.manage';
+$card = sv_darkroom_card($uo, ['reg' => 'aus', 'reg_mail' => false]);
+echo $card === '' ? "   Karte leer\n" : ''; t(str_contains($card, 'GhostStrip') && str_contains($card, 'sv_dr_strip') && str_contains($card, 'CLOUD Act') && str_contains($card, 'Abrufe'), 'Karte: Schalter, Hinweis US-Anbieter, Zähler');
+
+rmrf($tmp);
+echo "\nstrip_test ($engine): $n Tests, $fails Fehler\n";
+exit($fails ? 1 : 0);

@@ -230,6 +230,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     <section data-pane="start" aria-label="Start">
         <?php echo $startHtml; ?>
         <?php echo medien_darkroom_html(current_user()); ?>
+        <?php require_once __DIR__ . '/strip.php'; echo medien_strip_html(current_user()); /* 🔞 GhostStrip – nur mit NSFW- UND Darkroom-Tor */ ?>
         <div class="nl-grid" style="margin-top: 18px;"><?php echo fastatus_card_html(null, 'panel'); ?></div>
         <?php if ($owner) echo nsfw_start_editor_html(); ?>
     </section>
