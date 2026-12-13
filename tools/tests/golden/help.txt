@@ -119,7 +119,7 @@ Einstellungen
   matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat]|sync|backup|remove [--daten-loeschen]|logs]
                     💬 GhostChat (Matrix) – optional: Synapse (offizielles Abbild, Tag + Digest) + PostgreSQL in Docker, Element Web (SHA-256) auf chat.<domain>,
                     Homeserver matrix.<domain>, Konten @name:<domain> (.well-known über die Webseite); Anmeldung nur „Mit GhostNode“ (Recht chat.access),
-                    Passwörter/Registrierung aus, Abgleich alle 5 min (ohne Recht/gebannt → gesperrt, Superuser → Admin); Föderation Standard aus
+                    Passwörter/Registrierung aus, Abgleich alle 5 min (ohne Recht/gebannt → gesperrt, Superuser mit 18+/2FA → Admin); Föderation Standard aus
                     (an = über 443, optional nur erlaubte Domains); Not-Aus → nginx 503; update = Backup → neuer fester Stand (nie durch „ghostnode update“)
                     --verschluesselung: privat (Standard) = private Räume/Direktnachrichten Ende-zu-Ende, alle = JEDER neue Raum (bleibt gespeichert;
                     Brücken dann nur in bewusst unverschlüsselt angelegten Räumen; bestehende Räume bleiben; abschalten geht in einem Raum nie)
