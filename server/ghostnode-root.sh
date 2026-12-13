@@ -248,6 +248,7 @@ ${b}Einstellungen${z}
                     Homeserver matrix.<domain>, Konten @name:<domain> (.well-known über die Webseite); Anmeldung nur „Mit GhostNode“ (Recht chat.access),
                     Passwörter/Registrierung aus, Abgleich alle 5 min (ohne Recht/gebannt → gesperrt, Superuser → Admin); Föderation Standard aus
                     (an = über 443, optional nur erlaubte Domains); Not-Aus → nginx 503; update = Backup → neuer fester Stand (nie durch „ghostnode update“)
+       strip [status|sync|einrichten|raum NAME]   🔞 GhostStrip Chat (***) – einrichten = Space + erster Raum, raum = weiterer Raum; Abgleich jede Minute; Details: CHANGELOG-NSFW.md
   darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     🔞 Darkroom: zweite Pixelfed-Instanz (gleicher fester Stand) auf darkroom.<domain> – jede Anfrage erst durchs Tor der Webseite
                     (nginx auth_request: angemeldet + Verified 18+ + Zwei-Faktor + kein Not-Aus; Sperre hart (Standard) zusätzlich Recht darkroom.access,
@@ -414,7 +415,7 @@ _ghostnode() {
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = matrix ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update sync backup remove logs" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update sync strip backup remove logs" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sperre passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then

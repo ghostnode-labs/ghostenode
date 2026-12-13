@@ -14,7 +14,7 @@
 require_once __DIR__ . '/../modules/darkroom.php';
 
 /** Aktion der Karte → Recht (admin.php: guard_post); umschalten prüft zusätzlich die Besitzerin + Passwort/2FA */
-const DR_ADMIN_ACTIONS = ['sv_dr_sperre' => 'system.manage'];
+const DR_ADMIN_ACTIONS = ['sv_dr_sperre' => 'system.manage', 'sv_ch18' => 'system.manage'];   // sv_ch18: 🔞 GhostStrip Chat (nur die Besitzerin, prüft admin_chat18_post)
 
 /** Stand des Darkrooms vom Root-Script (Registrierung gespeichert + Mailweg) oder null (Tests: Umgebung GN_DARKROOM_STATE) */
 function dr_card_state(): ?array {
@@ -113,5 +113,66 @@ function sv_darkroom_card(?array $me, ?array $state = null): string {
     } else {
         $h .= '<p class="muted small">' . e(dr_reason_text('besitzerin')) . '</p>';
     }
+    return $h . '</div>';
+}
+
+// ---------------------------------------------------------------- 🔞 GhostStrip Chat (18+-Räume in GhostChat, inc/modules/chat18.php)
+/**
+ * POST „sv_ch18“: nur die Besitzerin (nx_age_is_owner) mit Passwort + 2FA (sv_stepup, 5 min). op = space (Space anlegen lassen) | raum
+ * (Raum anlegen lassen, name) | freigeben (Sperre nach Not-Aus aufheben – nur ohne Not-Aus). Angelegt wird vom Root-Script beim nächsten
+ * Abgleich (≤ 1 min, System-Konto). Jeder Versuch steht im Audit-Log (security).
+ */
+function admin_chat18_post(?array $me, array $in): string {
+    require_once __DIR__ . '/../modules/chat18.php';
+    $op = (string)($in['op'] ?? '');
+    if (!dr_card_is_owner($me)) {
+        audit('🔞 GhostStrip Chat: Verwaltung abgelehnt', (!$me ? 'nicht angemeldet' : (!empty($me['preview']) ? 'während „Ansicht als Rolle“' : 'nicht die Besitzerin')) . ' → ' . mb_substr($op, 0, 12), 'security', $me);
+        throw new InvalidArgumentException('Die 🔞-Räume verwaltet nur die Besitzerin.');
+    }
+    if (!in_array($op, ['space', 'raum', 'freigeben'], true)) throw new InvalidArgumentException('Unbekannte Aktion.');
+    if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
+    if (!sv_stepup_ok($me)) {
+        if (trim((string)($in['password'] ?? '')) === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen.');
+        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));
+    }
+    if ($op === 'freigeben') return ch18_unlock($me);
+    if (ch18_locked()) throw new InvalidArgumentException('Die 🔞-Räume sind nach einem Not-Aus gesperrt – erst freigeben.');
+    if ($op === 'space') return ch18_space_wish($me) ? 'Space angefragt – das System-Konto legt ihn innerhalb einer Minute an.' : 'Der Space ist schon angelegt bzw. angefragt.';
+    ch18_room_wish($me, (string)($in['name'] ?? ''));
+    return 'Raum angefragt – das System-Konto legt ihn innerhalb einer Minute an und lädt alle Mitglieder ein.';
+}
+
+/** Karte „🔞 GhostStrip Chat“ – nur für die Besitzerin (sonst ''), nur wenn GhostChat eingerichtet ist ($installed: Stand matrix.json) */
+function sv_chat18_card(?array $me, bool $installed): string {
+    if (!$installed || !$me || !empty($me['preview']) || !dr_card_is_owner($me)) return '';
+    try {
+        require_once __DIR__ . '/../modules/chat18.php';
+        $rooms = ch18_rooms(); $stat = ch18_status(); $lock = ch18_locked();
+        $ops = (int)site_db()->query('SELECT COUNT(*) FROM chat18_optin')->fetchColumn();
+    } catch (Throwable $e) { error_log('chat18 card: ' . $e->getMessage()); return ''; }
+    if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
+    $row = fn(string $k, string $v, string $cls = '') => '<div class="sv-k"><span>' . e($k) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . $v . '</b></div>';
+    $form = fn(string $op, string $inner, string $btn, string $cls = 'btn-gold', string $ask = '') => '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"'
+        . ($ask !== '' ? ' onsubmit="return confirm(' . e(json_encode($ask, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>' . csrf_field()
+        . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_ch18"><input type="hidden" name="op" value="' . e($op) . '">' . $inner
+        . (sv_stepup_ok($me) ? '' : sv_stepup_fields($me) . ' ') . '<button class="btn btn-sm ' . $cls . '">' . e($btn) . '</button></form>';
+    $h = '<div class="panel sv-chat18 sz-m"><div class="panel-title"><span>// ' . e(CH18_NAME) . '</span></div>'
+        . $row('Zustand', $lock ? 'gesperrt (Not-Aus) – alle entfernt, Räume blockiert' : 'frei', $lock ? 'sv-bad' : 'sv-ok')
+        . $row('Zustimmungen', (string)$ops)
+        . $row('Letzter Abgleich', isset($stat['time']) ? e(date('d.m.Y H:i', (int)$stat['time'])) . ' · ' . (int)($stat['invited'] ?? 0) . ' eingeladen · ' . (int)($stat['kicked'] ?? 0) . ' entfernt'
+            . (!empty($stat['fehler']) ? ' · <span class="sv-warn">' . e(implode('; ', (array)$stat['fehler'])) . '</span>' : '') : 'noch keiner');
+    $list = '';
+    foreach ($rooms as $r) $list .= '<li>' . ($r['kind'] === 'space' ? '🗂 ' : '# ') . e((string)$r['name']) . ' <span class="muted small">(' . e((string)$r['status']) . ($r['room_id'] !== '' ? ' · ' . e((string)$r['room_id']) : '') . ')</span></li>';
+    $h .= $list !== '' ? '<ul class="small" style="margin:6px 0 10px;padding-left:18px;overflow-wrap:anywhere">' . $list . '</ul>' : '<p class="muted small">Noch kein Space – unten anlegen (oder als root: <code>ghostnode matrix strip einrichten</code>).</p>';
+    $h .= '<p class="muted small">Nur auf Einladung (durch das System-Konto), nie im Raumverzeichnis, keine Gäste, Verlauf erst ab Beitritt, Ende-zu-Ende-verschlüsselt, ohne Föderation, '
+        . 'für Brücken und Bots gesperrt. Eingeladen wird, wer auf <a href="chat18.php">🔞 GhostChat-Räume</a> zugestimmt hat und durchs Darkroom-Tor kommt; alle anderen entfernt der Abgleich jede Minute. '
+        . 'Moderation: Recht „' . e(CH18_PERM_MOD) . '“ (nur du vergibst es). Not-Aus → alle hinaus, Räume blockiert; freigeben nur du.</p>';
+    if ($lock) {
+        $h .= $form('freigeben', '', 'Räume wieder freigeben', 'btn-danger', 'Sperre aufheben? Danach lädt der Abgleich wieder alle ein, die zugestimmt haben und durchs Tor kommen.');
+    } else {
+        if (!array_filter($rooms, fn($r) => $r['kind'] === 'space')) $h .= $form('space', '', 'Space anlegen');
+        $h .= $form('raum', '<input type="text" name="name" maxlength="60" required placeholder="Raum-Name" aria-label="Name des neuen Raums" style="min-height:32px">', 'Raum anlegen');
+    }
+    $h .= '<span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>';
     return $h . '</div>';
 }

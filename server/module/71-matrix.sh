@@ -34,7 +34,8 @@ MX_ELEMENT_SHA256=505a513b5d7957ddec9d6a443b683ec0bf2cf550b9297f4efffb32bde770be
 #               (in $MX_ENV) spricht die Admin-Schnittstelle an; /_synapse/admin ist von außen nie erreichbar
 #   Föderation  Standard AUS (federation_domain_whitelist: [] + kein Federation-Listener + nginx 404). --foederation=an [--erlaubt=a.org,b.org]
 #               = Delegation über /.well-known/matrix/server auf matrix.<domain>:443 – Port 8448 bleibt zu; trusted_key_servers: [] (nie matrix.org)
-#   Jugendfrei  keine 18+-Räume/-Flags; öffentliche Raumliste nur durch Admins (Synapse-Standard); Not-Aus der Webseite → nginx 503 (1 min)
+#   Jugendfrei  allgemein ja; öffentliche Raumliste nur durch Admins (Synapse-Standard); Not-Aus der Webseite → nginx 503 (1 min).
+#               Einzige Ausnahme: 🔞 GhostStrip Chat (eigener Space, nur Einladung durch gnsystem, Abgleich jede Minute – Abschnitt unten, CHANGELOG-NSFW.md)
 #   Backup      Hook in /etc/ghostnode/backup.d: pg_dump + Signaturschlüssel/homeserver.yaml/Medien + Einstellungen (verschlüsselt ghostnode-backup)
 #   Geheimnisse nie in argv, nie im Protokoll, nie im Stand für die Webseite; nur $MX_ENV (0640 root), $MX_DB_ENV (0600) und homeserver.yaml (0600, UID 991)
 MX_REPO=${MX_REPO:-docker.io/matrixdotorg/synapse}
@@ -601,9 +602,9 @@ mx_backup_hook() {
 mx_units() {
     if [ "${HAS_SYSTEMD:-1}" = 1 ]; then
         mx_unit_text > "$MX_UNIT_DIR/$MX_UNIT.service"
-        mx_timer_texts wache 1min; mx_timer_texts sync 5min
-        systemctl daemon-reload; systemctl enable "$MX_UNIT" ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer >/dev/null 2>&1 || true
-        systemctl start ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer >/dev/null 2>&1 || true
+        mx_timer_texts wache 1min; mx_timer_texts sync 5min; mx_timer_texts strip 1min   # strip: 🔞-Räume (Mitglieder, Not-Aus) – ohne Space nur ein kurzer Blick auf die Webseite
+        systemctl daemon-reload; systemctl enable "$MX_UNIT" ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer ghostnode-matrix-strip.timer >/dev/null 2>&1 || true
+        systemctl start ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer ghostnode-matrix-strip.timer >/dev/null 2>&1 || true
         if is_active "$MX_UNIT"; then
             mx_log mx_dc up -d --remove-orphans || die "GhostChat startet nicht – Protokoll: $MX_LOG"
             if [ "${MX_HS_CHANGED:-0}" = 1 ]; then mx_log mx_dc restart synapse || true; fi   # neue Einstellungen (Föderation, Anmeldung …) – Synapse liest sie nur beim Start
@@ -611,7 +612,7 @@ mx_units() {
     else
         mx_log mx_dc up -d --remove-orphans || die "GhostChat startet nicht – Protokoll: $MX_LOG"
     fi
-    ok "Dienst $MX_UNIT (Docker Compose) + Not-Aus-Wache (1 min) + Zugangs-Abgleich (5 min)"
+    ok "Dienst $MX_UNIT (Docker Compose) + Not-Aus-Wache (1 min) + Zugangs-Abgleich (5 min) + 🔞-Räume (1 min)"
 }
 mx_bot() {   # System-Admin „gnsystem“: Token prüfen, sonst über das gemeinsame Geheimnis neu anlegen → Token nur in $MX_ENV
     local tok out sec f=$MX_DATA/synapse/registration.secret u
@@ -739,6 +740,318 @@ print(json.dumps({"installed": True, "url": "https://" + a[1], "web_url": "https
     chown root:"${APP_USER:-root}" "$MX_STATE.tmp" 2>/dev/null || true; chmod 640 "$MX_STATE.tmp"; mv -f "$MX_STATE.tmp" "$MX_STATE"
 }
 
+# ---- 🔞 GhostStrip Chat: 18+-Räume (Space + Räume) – nur das System-Konto verwaltet Mitglieder; Webseite: inc/modules/chat18.php, chat18.php.
+# Eigene Umsetzung. Gelesen (nichts übernommen) in Synapse v1.166.0 (raw.githubusercontent.com/element-hq/synapse/v1.166.0/…):
+#   synapse/handlers/room.py      createRoom: preset private_chat setzt join_rules invite + guest_access can_join, AUSSER die Einträge stehen in
+#                                 initial_state (dort überschrieben: invite, guest_access forbidden, history_visibility joined); ein gültiges
+#                                 m.room.encryption in initial_state wird genommen; power_level_content_override ersetzt Schlüssel per update();
+#                                 creation_content wird in m.room.create übernommen (m.federate: false – später nicht mehr änderbar)
+#   synapse/config/server.py      DEFAULT_ROOM_VERSION = "12" – wir setzen room_version "12" ausdrücklich
+#   synapse/event_auth.py         Raumversion 12 (MSC4289): Ersteller (= gnsystem) hat unbegrenzte Macht und darf NICHT in „users“ der
+#                                 power_levels stehen – darum steht dort nur die Moderation (50)
+#   synapse/handlers/room_member.py  blockierter Raum: jede Mitgliedschaft außer leave/ban wird abgelehnt (Einladung UND Beitritt) – hinauswerfen geht
+#   synapse/handlers/directory.py + config/room_directory.py  ohne room_list_publication_rules darf niemand veröffentlichen; wir prüfen trotzdem
+#   synapse/api/ratelimiting.py   Eintrag in ratelimit_override mit messages_per_second 0 → keine Begrenzung (auch Einladungen) für gnsystem
+#   docs/admin_api/rooms.md       GET …/rooms/<id>/state (Zustand ohne Mitgliedschaft), PUT/GET …/rooms/<id>/block
+#   docs/admin_api/user_admin_api.md  GET …/auth_providers/<idp>/users/<sub>, POST …/users/<id>/override_ratelimit
+#   Client-API (Matrix-Spezifikation): createRoom, rooms/<id>/invite|kick, rooms/<id>/state/<typ>/<key>, directory/list/room/<id>
+# Abgleich jede Minute (Timer „strip“, eigene Sperre – nie hinter der globalen): Plan der Webseite (strip-plan) → Synapse → Bericht (strip-melden).
+#   Not-Aus (Plan: Webseite; Datei $MX_DR_PANIK: Darkroom; Rückfall-Stand des Agents, wenn die Webseite nicht antwortet) → Sperr-Marke: alle
+#   hinaus, Räume blockiert. Die Marke fällt erst, wenn die Webseite eine NEUERE Freigabe-Nummer meldet (nur die Besitzerin erhöht sie).
+#   Webseite $MX_STRIP_FAIL_MAX-mal nicht lesbar → alle hinaus (ohne Sperre: zurück, sobald die Webseite wieder antwortet).
+# Ausschluss für Brücken/Bots: $MX_EXCLUDE (Raum-IDs von Space + Räumen) + Zustand CH18_FLAG in jedem Raum – mx_bridge_ok ROOM_ID.
+MX_STRIP=${MX_STRIP:-$MX_HOME/strip.json}                                     # Raum-IDs, selbst blockierte Räume, letzte Freigabe-Nummer (0600)
+MX_STRIP_STATE=${MX_STRIP_STATE:-/var/lib/ghostnode/matrix-strip.json}        # Stand für die Anzeige (ohne Namen von Personen, 0640 root:Web)
+MX_EXCLUDE=${MX_EXCLUDE:-/var/lib/ghostnode/matrix-ausschluss.json}           # Ausschluss-Liste für Brücken und Bots (0644, nur Raum-IDs)
+MX_STRIP_LOCKF=${MX_STRIP_LOCKF:-/run/ghostnode-matrix-strip.lock}
+MX_DR_PANIK=${MX_DR_PANIK:-/var/lib/ghostnode-darkroom/panik-down}           # Not-Aus-Marke der Darkroom-Wache
+MX_STRIP_FAIL_MAX=${MX_STRIP_FAIL_MAX:-5}
+MX_STRIP_NAME='🔞 GhostStrip Chat'
+MX_STRIP_PY='import json, sys, urllib.error, urllib.parse, urllib.request
+def http(base, method, path, token=None, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(base + path, data=data, method=method)
+    if token: req.add_header("Authorization", "Bearer " + token)
+    if data is not None: req.add_header("Content-Type", "application/json")
+    op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with op.open(req, timeout=30) as r: return r.status, json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        try: j = json.loads(e.read().decode() or "{}")
+        except Exception: j = {}
+        return e.code, j
+    except Exception: return 0, {}
+q = lambda s: urllib.parse.quote(s, safe="")
+inp = json.load(sys.stdin)
+B, T, BOT, SN, IDP, NAME = inp["base"], inp["token"], inp["bot"], inp["sn"], inp["idp"], inp["name"]
+FLAG = "dev.ghostnode-labs.adult"; FLAG_C = {"v": 1, "adult": True, "bridges": False, "bots": False}
+st = inp.get("state") if isinstance(inp.get("state"), dict) else {}
+space = st.get("space") if isinstance(st.get("space"), dict) and isinstance(st["space"].get("id"), str) else None
+rooms = [r for r in st.get("rooms", []) if isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("key"), str)]
+blocked = set(x for x in st.get("blocked", []) if isinstance(x, str))
+plan = inp.get("plan") if isinstance(inp.get("plan"), dict) else None
+lock, block, only_rm = bool(inp["lock"]), bool(inp["block"]), bool(inp.get("nur_entfernen"))
+rep = {"v": 1, "lock": lock, "invited": 0, "kicked": 0, "promoted": 0, "demoted": 0, "fixed": 0, "ohne_konto": [], "fehler": [], "rooms": [], "space": None}
+def err(m):
+    if len(rep["fehler"]) < 10: rep["fehler"].append(m[:120])
+c = lambda m, p, b=None: http(B, m, p, T, b)
+def pl_want(kind, mods):
+    ev = {t: 100 for t in ("m.room.name", "m.room.power_levels", "m.room.history_visibility", "m.room.canonical_alias", "m.room.avatar", "m.room.server_acl",
+                           "m.room.encryption", "m.room.join_rules", "m.room.guest_access", "m.room.topic", "m.space.child", "m.space.parent", "m.room.pinned_events", FLAG)}
+    ev["m.room.tombstone"] = 150
+    return {"users": {m: 50 for m in sorted(mods)}, "users_default": 0, "events": ev, "events_default": 100 if kind == "space" else 0, "state_default": 100,
+            "invite": 100, "kick": 50, "ban": 50, "redact": 50, "notifications": {"room": 100}}
+def init_state(kind, sid):
+    s = [{"type": "m.room.join_rules", "state_key": "", "content": {"join_rule": "invite"}},
+         {"type": "m.room.history_visibility", "state_key": "", "content": {"history_visibility": "joined"}},
+         {"type": "m.room.guest_access", "state_key": "", "content": {"guest_access": "forbidden"}},
+         {"type": FLAG, "state_key": "", "content": FLAG_C}]
+    if kind == "room":
+        s.append({"type": "m.room.encryption", "state_key": "", "content": {"algorithm": "m.megolm.v1.aes-sha2"}})
+        if sid: s.append({"type": "m.space.parent", "state_key": sid, "content": {"via": [SN], "canonical": True}})
+    return s
+def create(kind, name, sid):
+    cc = {"m.federate": False}
+    if kind == "space": cc["type"] = "m.space"
+    body = {"name": name, "topic": "Nur Verified 18+ · Einladung nur über die Webseite" + (" · Ende-zu-Ende-verschlüsselt" if kind == "room" else ""),
+            "visibility": "private", "preset": "private_chat", "room_version": "12", "creation_content": cc,
+            "initial_state": init_state(kind, sid), "power_level_content_override": pl_want(kind, [])}
+    s, j = c("POST", "/_matrix/client/v3/createRoom", body)
+    if s != 200 or not isinstance(j.get("room_id"), str): err("Anlegen von %s fehlgeschlagen (%d)" % (kind, s)); return None
+    return j["room_id"]
+def verify(rid, kind):   # → (sicher?, Zustand) oder (None, None) wenn nicht lesbar
+    s, j = c("GET", "/_synapse/admin/v1/rooms/%s/state" % q(rid))
+    if s != 200 or not isinstance(j.get("state"), list): return None, None
+    ev = {(e.get("type"), e.get("state_key")): e for e in j["state"] if isinstance(e, dict)}
+    cr = (ev.get(("m.room.create", "")) or {})
+    cc = cr.get("content") if isinstance(cr.get("content"), dict) else {}
+    ok = cr.get("sender") == BOT and cc.get("m.federate") is False and (cc.get("type") == "m.space") == (kind == "space")
+    return ok, ev
+if not st.get("rl"):
+    s, _ = c("POST", "/_synapse/admin/v1/users/%s/override_ratelimit" % q(BOT), {"messages_per_second": 0, "burst_count": 0})
+    if s == 200: st["rl"] = True
+allow = not lock and not only_rm
+neu = [w for w in inp.get("neu", []) if isinstance(w, dict)]
+want_space = bool(inp.get("create_space")) or bool(neu) or bool(plan and plan.get("space"))
+if allow and want_space and not space:
+    sid = (plan or {}).get("space_id") or ""
+    if sid and verify(sid, "space")[0]: space = {"key": "space", "id": sid, "name": NAME}
+    else:
+        rid = create("space", NAME, None)
+        if rid: space = {"key": "space", "id": rid, "name": NAME}
+have = {r["key"] for r in rooms}
+if allow and space:
+    for w in list((plan or {}).get("rooms", [])) + neu:
+        if w["key"] in have: continue
+        if len(rooms) >= 20: err("höchstens 20 Räume"); break
+        rid = w["id"] if w.get("id") and verify(w["id"], "room")[0] else create("room", w["name"], space["id"])
+        if rid: rooms.append({"key": w["key"], "id": rid, "name": w["name"]}); have.add(w["key"])
+members = {}
+if allow and plan:
+    for sub in plan["members"]:
+        s, j = c("GET", "/_synapse/admin/v1/auth_providers/%s/users/%s" % (q(IDP), q(sub)))
+        if s == 200 and isinstance(j.get("user_id"), str) and j["user_id"] != BOT: members[j["user_id"]] = sub
+        elif s == 404: rep["ohne_konto"].append(sub)
+        else: err("Konto-Zuordnung nicht lesbar (%d)" % s)
+mods = {m for m, sub in members.items() if sub in set(plan.get("mods", []))} if plan else set()
+fresh = {m for m, sub in members.items() if sub in set(plan.get("fresh", []))} if plan else set()
+def sync_room(R, kind):
+    rid = R["id"]
+    ok, ev = verify(rid, kind)
+    if ok is None: err("Raum %s nicht lesbar" % rid[:40]); return False
+    if not ok: err("Raum %s ist nicht sicher (Ersteller/Föderation) – gesperrt" % rid[:40])
+    want = members if ok else {}
+    wmods = (mods & set(want)) if ok else set()
+    need_block = block or not ok
+    s, j = c("GET", "/_synapse/admin/v1/rooms/%s/block" % q(rid))
+    isb = s == 200 and j.get("block") is True
+    if need_block and not isb:
+        s, _ = c("PUT", "/_synapse/admin/v1/rooms/%s/block" % q(rid), {"block": True})
+        if s == 200: blocked.add(rid)
+        else: err("Blockieren fehlgeschlagen (%d)" % s)
+    elif not need_block and isb and rid in blocked:   # nur selbst blockierte Räume wieder freigeben
+        s, _ = c("PUT", "/_synapse/admin/v1/rooms/%s/block" % q(rid), {"block": False})
+        if s == 200: blocked.discard(rid)
+    mem = {sk: e for (t, sk), e in ev.items() if t == "m.room.member" and isinstance(sk, str)}
+    for uid, e in sorted(mem.items()):
+        if uid == BOT: continue
+        if (e.get("content") or {}).get("membership") in ("join", "invite", "knock") and uid not in want:
+            s, _ = c("POST", "/_matrix/client/v3/rooms/%s/kick" % q(rid), {"user_id": uid, "reason": "Kein Zugang (mehr) zu den 🔞-Räumen"})
+            if s == 200: rep["kicked"] += 1
+            else: err("Entfernen fehlgeschlagen (%d)" % s)
+    if not ok: return False
+    cont = lambda t, sk="": ((ev.get((t, sk)) or {}).get("content") or {})
+    def fix(t, sk, content, count=True):
+        s, _ = c("PUT", "/_matrix/client/v3/rooms/%s/state/%s/%s" % (q(rid), q(t), q(sk)), content)
+        if s == 200:
+            if count: rep["fixed"] += 1
+            return True
+        err("Einstellung %s nicht gesetzt (%d)" % (t, s)); return False
+    if cont("m.room.join_rules").get("join_rule") != "invite": fix("m.room.join_rules", "", {"join_rule": "invite"})
+    if cont("m.room.history_visibility").get("history_visibility") != "joined": fix("m.room.history_visibility", "", {"history_visibility": "joined"})
+    if cont("m.room.guest_access").get("guest_access") != "forbidden": fix("m.room.guest_access", "", {"guest_access": "forbidden"})
+    if kind == "room" and not cont("m.room.encryption").get("algorithm"): fix("m.room.encryption", "", {"algorithm": "m.megolm.v1.aes-sha2"})
+    if cont(FLAG) != FLAG_C: fix(FLAG, "", FLAG_C)
+    cur, wpl = cont("m.room.power_levels"), pl_want(kind, wmods)
+    if any(cur.get(k) != v for k, v in wpl.items()):
+        other = any(cur.get(k) != v for k, v in wpl.items() if k != "users")
+        old = set((cur.get("users") or {}).keys()) - {BOT}
+        if fix("m.room.power_levels", "", wpl, other):
+            rep["promoted"] += len(wmods - old); rep["demoted"] += len(old - wmods)
+    if kind == "room" and space and not cont("m.space.parent", space["id"]).get("via"): fix("m.space.parent", space["id"], {"via": [SN], "canonical": True})
+    if kind == "space":
+        for r in rooms:
+            if not cont("m.space.child", r["id"]).get("via"): fix("m.space.child", r["id"], {"via": [SN]})
+    s, j = c("GET", "/_matrix/client/v3/directory/list/room/%s" % q(rid))
+    if s == 200 and j.get("visibility") != "private":
+        s, _ = c("PUT", "/_matrix/client/v3/directory/list/room/%s" % q(rid), {"visibility": "private"})
+        if s == 200: rep["fixed"] += 1
+        else: err("Raumverzeichnis nicht korrigiert (%d)" % s)
+    if not need_block:
+        for uid in sorted(want):
+            e = mem.get(uid) or {}; m = (e.get("content") or {}).get("membership")
+            if m in ("join", "invite", "ban"): continue
+            if m == "leave" and e.get("sender") == uid and uid not in fresh: continue   # selbst verlassen/abgelehnt → nicht erneut, außer frisch zugestimmt
+            s, _ = c("POST", "/_matrix/client/v3/rooms/%s/invite" % q(rid), {"user_id": uid})
+            if s == 200: rep["invited"] += 1
+            else: err("Einladen fehlgeschlagen (%d)" % s)
+    return True
+if space: rep["space"] = {"id": space["id"], "ok": sync_room(space, "space")}
+for r in rooms: rep["rooms"].append({"key": r["key"], "id": r["id"], "name": r["name"], "ok": sync_room(r, "room")})
+out = {"v": 1, "space": space, "rooms": rooms, "blocked": sorted(blocked), "rl": bool(st.get("rl"))}
+print("GNSTRIP=" + json.dumps({"state": out, "report": rep}, ensure_ascii=False))'
+mx_web_in() { ( cd /tmp && setsid -w runuser -u "$APP_USER" -- "$@" ) 200>&- 9>&-; }   # wie mx_web, aber mit stdin des Aufrufers (Bericht an die Webseite)
+mx_strip_plan() {   # Plan der Webseite, streng geprüft → JSON auf stdout; Rückgabe 1 = nicht lesbar/ungültig
+    local out
+    out=$(mx_web timeout 60 php "$WEB_DIR/$MX_TOOL" strip-plan 2>/dev/null) || return 1
+    printf '%s' "$out" | python3 -I -c 'import json,re,sys
+j=json.load(sys.stdin)
+assert j.get("v")==1 and j.get("ok") is True
+for k in ("lock","panik","space"): assert isinstance(j.get(k),bool)
+assert type(j.get("serial")) is int and j["serial"]>=0
+sub=re.compile(r"[0-9]{1,12}")
+for k in ("members","mods","fresh"): assert isinstance(j.get(k),list) and all(isinstance(x,str) and sub.fullmatch(x) for x in j[k])
+assert set(j["mods"])<=set(j["members"]) and set(j["fresh"])<=set(j["members"])
+rid=re.compile(r"![A-Za-z0-9._~=+/-]{1,200}:[a-z0-9.-]{1,200}(:[0-9]{1,5})?")
+assert isinstance(j.get("space_id"),str) and (j["space_id"]=="" or rid.fullmatch(j["space_id"]))
+assert isinstance(j.get("name"),str) and 0<len(j["name"])<=80
+assert isinstance(j.get("rooms"),list) and len(j["rooms"])<=20
+for r in j["rooms"]:
+    assert isinstance(r,dict) and isinstance(r.get("key"),str) and re.fullmatch(r"[wr][0-9a-f]{8}",r["key"])
+    assert isinstance(r.get("name"),str) and 0<len(r["name"])<=60 and not re.search(r"[\x00-\x1f\x7f<>]",r["name"])
+    assert isinstance(r.get("id"),str) and (r["id"]=="" or rid.fullmatch(r["id"]))
+if j["lock"]: assert not j["members"] and not j["mods"]
+print(json.dumps(j, ensure_ascii=False))' 2>/dev/null
+}
+mx_strip_jget() { python3 -I -c 'import json,sys; v=json.loads(sys.argv[1]).get(sys.argv[2]); print("1" if v is True else "0" if v is False else v)' "$1" "$2" 2>/dev/null; }
+mx_bridge_ok() {   # mx_bridge_ok ROOM_ID → 0 nur, wenn die Ausschluss-Liste lesbar ist UND der Raum nicht darin steht (jede Brücke/jeder Bot MUSS das prüfen)
+    [ -f "$MX_EXCLUDE" ] && [ ! -L "$MX_EXCLUDE" ] || return 1
+    python3 -I -c 'import json,sys; j=json.load(open(sys.argv[1])); assert j.get("v")==1 and isinstance(j.get("rooms"),list); sys.exit(1 if sys.argv[2] in j["rooms"] or not sys.argv[2].startswith("!") else 0)' "$MX_EXCLUDE" "${1:-}" 2>/dev/null
+}
+mx_strip_write() {   # mx_strip_write DATEI MODUS GRUPPE < Inhalt – atomar
+    local f=$1 tmp; install -d -m 0750 "$(dirname "$f")" 2>/dev/null || true
+    tmp=$(mktemp "$(dirname "$f")/.strip.XXXXXX") || return 1
+    cat > "$tmp" && chmod "$2" "$tmp" && { [ -z "${3:-}" ] || chown "root:$3" "$tmp" 2>/dev/null || true; } && mv -f "$tmp" "$f" || { rm -f "$tmp"; return 1; }
+}
+mx_strip_sync() {   # mx_strip_sync [auto] – Optionen über Umgebung: MX_STRIP_NEU (JSON-Liste {key,name}), MX_STRIP_SPACE=1 (Space anlegen)
+    mx_installed || return 0
+    mx_load
+    local mode=${1:-} plan="" lock=0 rmall=0 notaus=0 srv=0 serial=0 fails=0 state out res mark=$MX_HOME/strip-lock ff=$MX_HOME/strip-fehler p
+    if ! { want web && [ -f "$WEB_DIR/$MX_TOOL" ]; }; then [ "$mode" = auto ] || warn "🔞-Räume: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
+    [ -n "$(mx_env_get MX_ADMIN_TOKEN)" ] || { [ "$mode" = auto ] || warn "🔞-Räume: kein System-Admin (ghostnode matrix install)."; return 0; }
+    install -d -m 0700 "$MX_HOME"
+    state=$(cat "$MX_STRIP" 2>/dev/null) || state='{}'
+    python3 -I -c 'import json,sys; assert isinstance(json.loads(sys.argv[1]),dict)' "$state" 2>/dev/null || state='{}'
+    serial=$(mx_strip_jget "$state" serial); [[ "$serial" =~ ^[0-9]{1,12}$ ]] || serial=0
+    [ -f "$MX_DR_PANIK" ] && srv=1   # Not-Aus des Darkrooms (Marke der Darkroom-Wache)
+    plan=$(mx_strip_plan) || plan=""
+    if [ -n "$plan" ]; then
+        echo 0 > "$ff"
+        serial=$(mx_strip_jget "$plan" serial)
+        [ "$(mx_strip_jget "$plan" lock)$(mx_strip_jget "$plan" panik)" != 00 ] && lock=1
+        if [ "$srv" = 1 ]; then lock=1; [ "$(mx_strip_jget "$plan" lock)" = 1 ] || notaus=1; fi
+    else
+        fails=$(( $(cat "$ff" 2>/dev/null | tr -cd 0-9 | cut -c1-6 || echo 0) + 1 )); echo "$fails" > "$ff"
+        if [ "$srv" = 0 ]; then p=$(MX_SAFETY=$MX_SAFETY mx_panik_lesen 2>/dev/null) || p=""; [ "$p" = 1 ] && srv=1; fi   # Rückfall: Stand des Agents
+        if [ "$srv" = 1 ]; then lock=1; notaus=1
+        elif [ "$fails" -ge "$MX_STRIP_FAIL_MAX" ]; then rmall=1; [ "$mode" = auto ] || warn "🔞-Räume: Webseite $fails-mal nicht lesbar – alle werden entfernt (fail closed)."
+        else [ "$mode" = auto ] || warn "🔞-Räume: Plan der Webseite nicht lesbar – nichts geändert (Versuch $fails/$MX_STRIP_FAIL_MAX)."; return 1; fi
+    fi
+    if [ "$lock" = 1 ]; then
+        [ -f "$mark" ] || { ( umask 077; echo "$serial" > "$mark" ); warn "🔞-Räume: Not-Aus – alle werden entfernt, Räume blockiert (freigeben nur die Besitzerin)."; }
+    elif [ -f "$mark" ]; then
+        if [ -n "$plan" ] && [ "$serial" -gt "$(m=$(tr -cd 0-9 < "$mark" | cut -c1-12); echo "${m:-0}")" ]; then rm -f "$mark"; ok "🔞-Räume: von der Besitzerin freigegeben"
+        else lock=1; [ -n "$plan" ] && notaus=1; fi   # Webseite ohne Sperre, Marke noch da → Webseite sperren lassen
+    fi
+    if [ -n "${MX_STRIP_NEU:-}${MX_STRIP_SPACE:-}" ] && [ "$lock$rmall" != 00 ]; then warn "🔞-Räume gesperrt bzw. Webseite nicht lesbar – nichts angelegt."; fi
+    if [ "$(mx_strip_jget "$state" space)" = None ] || [ -z "$(mx_strip_jget "$state" space)" ]; then   # noch kein Space: nur arbeiten, wenn etwas gewünscht ist
+        if [ -z "${MX_STRIP_NEU:-}${MX_STRIP_SPACE:-}" ] && { [ -z "$plan" ] || [ "$(mx_strip_jget "$plan" space)" != 1 ]; }; then
+            printf '{"v":1,"time":%s,"lock":%s,"rooms":0}\n' "$(date +%s)" "$([ "$lock" = 1 ] && echo true || echo false)" | mx_strip_write "$MX_STRIP_STATE" 640 "${APP_USER:-root}" || true
+            return 0
+        fi
+    fi
+    out=$(MX_J_B=$(mx_base) MX_J_T=$(mx_env_get MX_ADMIN_TOKEN) MX_J_BOT="${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}" MX_J_SN=$MX_SERVER_NAME MX_J_ST=$state MX_J_P=$plan \
+        MX_J_L=$lock MX_J_R=$rmall MX_J_NEU="${MX_STRIP_NEU:-[]}" MX_J_CS="${MX_STRIP_SPACE:-0}" MX_J_NAME="$MX_STRIP_NAME" python3 -I -c 'import json,os
+e=os.environ; p=json.loads(e["MX_J_P"]) if e["MX_J_P"] else None
+print(json.dumps({"base": e["MX_J_B"], "token": e["MX_J_T"], "bot": e["MX_J_BOT"], "sn": e["MX_J_SN"], "idp": "oidc-'"$MX_IDP"'", "name": (p or {}).get("name") or e["MX_J_NAME"],
+    "state": json.loads(e["MX_J_ST"]), "plan": p, "lock": e["MX_J_L"] == "1", "block": e["MX_J_L"] == "1", "nur_entfernen": e["MX_J_R"] == "1",
+    "neu": json.loads(e["MX_J_NEU"]), "create_space": e["MX_J_CS"] == "1"}))' | python3 -I -c "$MX_STRIP_PY" 2>>"$MX_LOG") || true
+    res=$(sed -n 's/^GNSTRIP=//p' <<<"$out" | tail -1)
+    [ -n "$res" ] || { warn "🔞-Räume: Abgleich in GhostChat fehlgeschlagen (läuft Synapse? Protokoll: $MX_LOG)."; return 1; }
+    MX_J_R=$res MX_J_S=$serial python3 -I -c 'import json,os; d=json.loads(os.environ["MX_J_R"])["state"]; d["serial"]=int(os.environ["MX_J_S"]); print(json.dumps(d, ensure_ascii=False))' \
+        | mx_strip_write "$MX_STRIP" 600 || warn "🔞-Räume: Stand nicht gespeichert ($MX_STRIP)."
+    MX_J_R=$res python3 -I -c 'import json,os; d=json.loads(os.environ["MX_J_R"])["state"]; ids=([d["space"]["id"]] if d.get("space") else [])+[r["id"] for r in d.get("rooms",[])]
+print(json.dumps({"v": 1, "hinweis": "Diese Matrix-Räume sind für jede Brücke und jeden Bot gesperrt (ghostnode matrix strip).", "rooms": ids}))' \
+        | mx_strip_write "$MX_EXCLUDE" 644 || warn "🔞-Räume: Ausschluss-Liste nicht geschrieben ($MX_EXCLUDE)."
+    MX_J_R=$res MX_J_N=$notaus python3 -I -c 'import json,os,time; r=json.loads(os.environ["MX_J_R"]); rep=r["report"]
+print(json.dumps({"v": 1, "time": int(time.time()), "lock": rep["lock"], "notaus": os.environ["MX_J_N"] == "1", "rooms": len(r["state"]["rooms"]), "space": bool(r["state"].get("space")),
+    "invited": rep["invited"], "kicked": rep["kicked"], "promoted": rep["promoted"], "demoted": rep["demoted"], "fixed": rep["fixed"], "fehler": rep["fehler"]}))' \
+        | mx_strip_write "$MX_STRIP_STATE" 640 "${APP_USER:-root}" || true
+    MX_J_R=$res MX_J_N=$notaus python3 -I -c 'import json,os; r=json.loads(os.environ["MX_J_R"])["report"]; r["notaus"]=os.environ["MX_J_N"]=="1"; print(json.dumps(r, ensure_ascii=False))' \
+        | mx_web_in timeout 60 php "$WEB_DIR/$MX_TOOL" strip-melden >/dev/null 2>>"$MX_LOG" || { [ "$mode" = auto ] || warn "🔞-Räume: Bericht an die Webseite fehlgeschlagen."; }
+    if [ "$mode" != auto ]; then
+        MX_J_R=$res python3 -I -c 'import json,os; r=json.loads(os.environ["MX_J_R"]); p=r["report"]; s=r["state"]
+print("  🔞 %s Space · %d Raum/Räume · %d eingeladen · %d entfernt · Moderation +%d/−%d · %d Einstellungen korrigiert%s" % ("1" if s.get("space") else "kein", len(s["rooms"]),
+    p["invited"], p["kicked"], p["promoted"], p["demoted"], p["fixed"], (" · gesperrt" if p["lock"] else "")))
+for f in p["fehler"]: print("  ⚠ " + f)'
+    fi
+    return 0
+}
+mx_strip_sperre() { ( flock -w "${MX_STRIP_WAIT:-50}" 9 || { warn "Sperre $MX_STRIP_LOCKF belegt – nächster Versuch."; exit 1; }; "$@" ) 9>"$MX_STRIP_LOCKF"; }
+mx_strip_status() {
+    mx_installed || { echo "💬 GhostChat ist nicht eingerichtet."; return 0; }
+    mx_load
+    local s; s=$(cat "$MX_STRIP" 2>/dev/null) || s='{}'
+    echo "🔞 GhostStrip Chat (18+-Räume in GhostChat) – Mitglieder verwaltet nur ${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}"
+    MX_J_S=$s python3 -I -c 'import json,os
+try: d=json.loads(os.environ["MX_J_S"])
+except Exception: d={}
+sp=d.get("space") if isinstance(d.get("space"),dict) else None
+print("  Space:       " + (sp["id"] if sp else "keiner – ghostnode matrix strip einrichten"))
+for r in d.get("rooms",[]): print("  Raum:        %s  %s%s" % (r.get("name","?"), r.get("id","?"), " (blockiert)" if r.get("id") in d.get("blocked",[]) else ""))' 2>/dev/null
+    echo "  Sperre:      $([ -f "$MX_HOME/strip-lock" ] && echo 'AN (Not-Aus) – alle entfernt, Räume blockiert; freigeben nur die Besitzerin (Zentrale → Server)' || echo aus)"
+    printf '  %-32s %s\n' ghostnode-matrix-strip.timer "$(is_active ghostnode-matrix-strip.timer && echo läuft || echo aus)"
+    [ -f "$MX_STRIP_STATE" ] && python3 -I -c 'import json,sys,time; d=json.load(open(sys.argv[1])); print("  Letzter Lauf: %s · %s eingeladen · %s entfernt%s" % (time.strftime("%d.%m. %H:%M", time.localtime(d.get("time",0))), d.get("invited",0), d.get("kicked",0), "".join(" · ⚠ "+f for f in d.get("fehler",[]))))' "$MX_STRIP_STATE" 2>/dev/null
+    echo "  Brücken/Bots: ausgeschlossen über $MX_EXCLUDE (mx_bridge_ok) + Zustand dev.ghostnode-labs.adult in jedem Raum"
+}
+mx_strip_cmd() {   # ghostnode matrix strip [status|sync [auto]|einrichten|raum NAME]
+    local sub=${ARGS[1]:-status} name
+    case "$sub" in
+        status) mx_strip_status ;;
+        auto) mx_strip_sperre mx_strip_sync auto || true ;;
+        sync|abgleich) mx_installed || die "GhostChat ist nicht eingerichtet."; mx_strip_sperre mx_strip_sync "${ARGS[2]:-}" ;;
+        einrichten) mx_installed || die "GhostChat ist nicht eingerichtet."
+            MX_STRIP_SPACE=1 MX_STRIP_NEU="[{\"key\":\"r$(mx_hex 4)\",\"name\":\"Allgemein\"}]" mx_strip_sperre mx_strip_sync || die "🔞-Räume nicht eingerichtet." ;;
+        raum) mx_installed || die "GhostChat ist nicht eingerichtet."
+            name=${ARGS[2]:-}
+            name=$(printf '%s' "$name" | python3 -I -c 'import re,sys; n=" ".join(sys.stdin.read().split()); assert 0<len(n)<=60 and not re.search(r"[\x00-\x1f\x7f<>]",n); print(n)' 2>/dev/null) \
+                || die "Aufruf: ghostnode matrix strip raum NAME (1–60 Zeichen, ohne < >)"
+            MX_STRIP_NEU=$(MX_J_N=$name MX_J_K="r$(mx_hex 4)" python3 -I -c 'import json,os; print(json.dumps([{"key": os.environ["MX_J_K"], "name": os.environ["MX_J_N"]}], ensure_ascii=False))') \
+                mx_strip_sperre mx_strip_sync || die "Raum nicht angelegt." ;;
+        *) die "Aufruf: ghostnode matrix strip [status|sync|einrichten|raum NAME] – 🔞 GhostStrip Chat (18+-Räume, nur Verified 18+ über die Webseite)" ;;
+    esac
+}
+
 # ---- install / update / status / backup / remove
 mx_install() {   # mx_install [neu|update|pflege] – „pflege“ (aus „ghostnode update“): nie den Synapse-/Element-Stand wechseln
     local mode=${1:-neu} fresh=0 brc switch=0
@@ -793,7 +1106,7 @@ mx_status() {
     echo "  Anmeldung:   $([ "${MX_SSO:-0}" = 1 ] && echo 'nur Mit GhostNode (Recht chat.access)' || echo 'aus (HTTPS/Webseite fehlt)')   Passwörter/Registrierung: aus   Upload bis ${MX_UPLOAD_MB} MB"
     echo "  Föderation:  $([ "${MX_FED:-0}" = 1 ] && echo "an${MX_FED_ALLOW:+ – nur: $MX_FED_ALLOW}" || echo 'aus (Standard)')"
     echo "  Not-Aus:     $([ -f "$MX_HOME/panik-down" ] && echo 'an – GhostChat gesperrt' || echo aus)"
-    local u; for u in "$MX_UNIT" ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer; do printf '  %-32s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
+    local u; for u in "$MX_UNIT" ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer ghostnode-matrix-strip.timer; do printf '  %-32s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
     printf '  %-32s %s\n' "Synapse /health" "$(MX_WAIT=1 mx_healthy && echo OK || echo 'keine Antwort')"
     echo "  Backup:      täglich ($CONF_DIR/backup.d/matrix.sh) – jetzt: ghostnode matrix backup"
 }
@@ -839,11 +1152,11 @@ mx_remove() {   # Dienst, Container, nginx, Timer, Hook, OIDC-App weg – Daten 
     step "💬 GhostChat entfernen"
     if [ "$wipe" = 1 ]; then ( mx_backup_now ) || die "GhostChat-Backup fehlgeschlagen – NICHTS entfernt, Daten bleiben."
     elif [ -x "$MX_BACKUP_BIN" ]; then if run_backup; then ok "Backup vorher"; else warn "Backup fehlgeschlagen – weiter, Daten bleiben ohnehin."; fi; fi
-    for u in ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer "$MX_UNIT.service"; do [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl disable --now "$u" >/dev/null 2>&1 || true; }; done
+    for u in ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer ghostnode-matrix-strip.timer "$MX_UNIT.service"; do [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl disable --now "$u" >/dev/null 2>&1 || true; }; done
     [ -f "$MX_COMPOSE_DIR/docker-compose.yml" ] && { mx_log mx_dc down || true; }
-    rm -f "$MX_UNIT_DIR/$MX_UNIT.service" "$MX_UNIT_DIR/ghostnode-matrix-"{wache,sync}.{service,timer}
+    rm -f "$MX_UNIT_DIR/$MX_UNIT.service" "$MX_UNIT_DIR/ghostnode-matrix-"{wache,sync,strip}.{service,timer}
     [ "${HAS_SYSTEMD:-1}" = 1 ] && systemctl daemon-reload
-    rm -f "$MX_NGINX_DIR/sites-enabled/$MX_SITE" "$MX_NGINX_DIR/sites-available/$MX_SITE" "$CONF_DIR/backup.d/matrix.sh" "$MX_STATE"
+    rm -f "$MX_NGINX_DIR/sites-enabled/$MX_SITE" "$MX_NGINX_DIR/sites-available/$MX_SITE" "$CONF_DIR/backup.d/matrix.sh" "$MX_STATE" "$MX_STRIP_STATE"   # Ausschluss-Liste für Brücken bleibt (fail closed)
     nginx -t >/dev/null 2>&1 && { svc reload nginx 9>&- 2>/dev/null || true; }
     if want web && [ -f "$WEB_DIR/$MX_TOOL" ]; then mx_web php "$WEB_DIR/$MX_TOOL" remove >/dev/null 2>&1 && ok "OIDC-App auf der Webseite entfernt (.well-known/matrix aus)"; fi
     rm -rf "$MX_WEB_ROOT"
@@ -866,9 +1179,10 @@ cmd_matrix() {
         backup|sichern) mx_backup_now ;;
         wache) mx_wache "${ARGS[1]:-}" ;;
         sync|abgleich) mx_sync "${ARGS[1]:-}" ;;
+        strip|18) mx_strip_cmd ;;   # 🔞 GhostStrip Chat (eigene Sperre, nie die globale)
         logs|log) mx_installed || die "Nicht eingerichtet."; mx_load
             mx_dc logs --no-color --tail 60 synapse 2>&1 | cut -c1-240 | LC_ALL=C sed -E 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/(access_token|password|secret|token)([=:"]+ *)[^ ,;&"]{6,}/\1\2•••/Ig' || true ;;
-        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]|sync|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]|sync|strip [status|sync|einrichten|raum NAME]|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-matrix

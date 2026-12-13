@@ -25,8 +25,8 @@ grep -q '^gn_modul_ok 71-matrix.sh && \. "\$GN_MOD_DIR/71-matrix.sh"   # gn-matr
 grep -qE '^    matrix\|chat\|ghostchat\) \[ -f "\$CONF" \] \|\| die .*cmd_matrix ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode matrix“ (nur nach ghostnode install)"
 grep -qE 'if mx_installed; then \( mx_install pflege \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt GhostChat (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in matrix\|chat\|ghostchat\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „matrix“ werden durchgereicht"
-grep -qE 'compgen -W "status install update sync backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
-grep -qE 'matrix\|chat\|ghostchat\) case "\$sub" in wache\) return 0' "$RSRC"; t $(( $? == 0 )) "Not-Aus-Wache läuft ohne globale Sperre (eigene Sperre)"
+grep -qE 'compgen -W "status install update sync strip backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -qE 'matrix\|chat\|ghostchat\) case "\$sub" in wache\|strip\|18\) return 0' "$RSRC"; t $(( $? == 0 )) "Not-Aus-Wache läuft ohne globale Sperre (eigene Sperre)"
 grep -qE 'mx_admin_sync_now \|\| rc=1' "$RSRC"; t $(( $? == 0 )) "„ghostnode sso admin-sync“ gleicht GhostChat-Admins sofort ab"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
 grep -q 'matrix \[status|install|update \[--domain=matrix.D\] \[--web=chat.D\] \[--foederation=an|aus\]' <<<"$HELP" && grep -q '💬 GhostChat (Matrix)' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
@@ -38,6 +38,7 @@ is "$MX_VERSION" "v1.166.0" "fester Stand: Synapse v1.166.0"
 [[ "$MX_IMAGE" == docker.io/matrixdotorg/synapse:v1.166.0@sha256:* ]] && [[ "$MX_ELEMENT_SHA256" =~ ^[0-9a-f]{64}$ ]]; t $(( $? == 0 )) "Synapse mit Tag + Digest, Element Web mit SHA-256"
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
 MX_DATA=$T/data; MX_COMPOSE_DIR=$T/compose; MX_WEB_ROOT=$T/www/chat; MX_STATE=$T/state/matrix.json; MX_SAFETY=$T/state/safety.json; MX_LOG=$T/matrix.log
+MX_STRIP_STATE=$T/state/matrix-strip.json; MX_EXCLUDE=$T/state/matrix-ausschluss.json; MX_STRIP_LOCKF=$T/strip.lock; MX_DR_PANIK=$T/dr-panik-down
 MX_UNIT_DIR=$T/systemd; MX_NGINX_DIR=$T/nginx; MX_LE_LIVE=$T/le; MX_BACKUPS=$T/backups; MX_BACKUP_BIN=$T/ghostnode-backup; MX_LOCK=$T/matrix.lock
 MX_MEMINFO=$T/meminfo; printf 'MemTotal: 8000000 kB\n' > "$MX_MEMINFO"
 mkdir -p "$T/state" "$MX_UNIT_DIR" "$T/web/tools" "$MX_BACKUPS"; printf '#!/bin/sh\n# backup.d\n' > "$MX_BACKUP_BIN"; chmod 755 "$MX_BACKUP_BIN"
@@ -85,6 +86,7 @@ curl() { local o="" a; for a in "$@"; do :; done
         while [ $# -gt 0 ]; do [ "$1" = -o ] && { o=$2; shift; }; shift; done; echo "curl element" >> "$LOG"; cp "$T/element.tar.gz" "$o"; return 0; fi
     command curl "$@"; }
 # Webseite (php als Web-Benutzer) – Antworten wie tools/matrix-oidc.php und tools/sso-admin.php
+STRIP_PLAN='{"v":1,"ok":true,"lock":false,"panik":false,"serial":0,"name":"🔞 GhostStrip Chat","members":[],"mods":[],"fresh":[],"space":false,"space_id":"","rooms":[]}'
 PANIK=false; SUBS='["11","13","14","15"]'; GESPERRT='["13"]'; SSO_SUBS='{"subs":{"carol":"14"}}'
 OIDC_SEC=gns_0123456789abcdef0123456789abcdef0123456789abcdef
 runuser() { while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift; echo "$*" >> "$ARGV"; "$@"; }
@@ -95,6 +97,8 @@ php() { case "$1" in
         zustand) [ "$PANIK" = kaputt ] && return 1; echo "{\"v\":1,\"panik\":$PANIK,\"wartung\":false}" ;;
         liste) echo "{\"v\":1,\"ok\":true,\"subs\":$SUBS,\"gesperrt\":$GESPERRT}" ;;
         remove) echo '{"removed":true}'; echo "oidc remove" >> "$LOG" ;;
+        strip-plan) [ "$STRIP_PLAN" = kaputt ] && return 1; echo "$STRIP_PLAN" ;;
+        strip-melden) cat > "$T/melden"; echo '{"v":1,"ok":true,"rooms":0}' ;;
         esac ;;
     *sso-admin.php) case "$2" in subs) cat >/dev/null; echo "$SSO_SUBS" ;; log) cat > "$T/ssolog"; echo '{"logged":1}' ;; esac ;;
     esac; }
@@ -112,7 +116,7 @@ cat > "$T/syn.json" <<EOF
   "@frank:gn.example": {"sub": "16", "admin": true,  "locked": false}}}
 EOF
 cat > "$T/fakesyn.py" <<'PY'
-import hashlib, hmac, json, sys, urllib.parse
+import hashlib, hmac, json, re, sys, urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 F = sys.argv[1]
 def load(): return json.load(open(F))
@@ -144,6 +148,23 @@ class H(BaseHTTPRequestHandler):
             uid = urllib.parse.unquote(path.rsplit("/", 1)[1])
             return self.send(200, self.user(d, uid)) if uid in d["users"] else self.send(404, {})
         if path == "/_synapse/admin/v1/rooms": return self.send(200, {"rooms": [], "total_rooms": d["rooms"]})
+        R = d.setdefault("mx", {})   # 🔞 Räume: {room_id: {"state": {"typ\\x00key": {content, sender}}, "blocked": bool, "public": bool}}
+        m = re.fullmatch(r"/_synapse/admin/v1/rooms/([^/]+)/(state|block)", path)
+        if m:
+            rid = urllib.parse.unquote(m.group(1))
+            if rid not in R: return self.send(404, {"errcode": "M_NOT_FOUND"})
+            if m.group(2) == "block": return self.send(200, {"block": R[rid]["blocked"]})
+            return self.send(200, {"state": [{"type": k.split("\x00")[0], "state_key": k.split("\x00")[1], "content": v["content"], "sender": v["sender"]} for k, v in R[rid]["state"].items()]})
+        m = re.fullmatch(r"/_synapse/admin/v1/auth_providers/([^/]+)/users/([^/]+)", path)
+        if m:
+            sub = urllib.parse.unquote(m.group(2))
+            for uid, u in d["users"].items():
+                if m.group(1) == "oidc-ghostnode" and u.get("sub") == sub: return self.send(200, {"user_id": uid})
+            return self.send(404, {"errcode": "M_NOT_FOUND"})
+        m = re.fullmatch(r"/_matrix/client/v3/directory/list/room/([^/]+)", path)
+        if m:
+            rid = urllib.parse.unquote(m.group(1))
+            return self.send(200, {"visibility": "public" if R[rid]["public"] else "private"}) if rid in R else self.send(404, {})
         self.send(404, {})
     def do_POST(self):
         d = load(); body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
@@ -155,11 +176,54 @@ class H(BaseHTTPRequestHandler):
             if uid in d["users"]: return self.send(400, {"errcode": "M_USER_IN_USE"})
             d["users"][uid] = {"sub": "", "admin": True, "locked": False}; tok = "syt_geheimerToken_" + body["username"]; d["tokens"][tok] = uid; save(d)
             return self.send(200, {"user_id": uid, "access_token": tok})
+        me = self.me(d); R = d.setdefault("mx", {})
+        if not me: return self.send(401, {"errcode": "M_UNKNOWN_TOKEN"})
+        d.setdefault("calls", []).append([self.path, body])
+        if self.path == "/_matrix/client/v3/createRoom":
+            rid = "!r%d:gn.example" % (len(R) + 1)
+            st = {"m.room.create\x00": {"content": dict(body.get("creation_content", {}), room_version=body.get("room_version", "10")), "sender": me},
+                  "m.room.member\x00" + me: {"content": {"membership": "join"}, "sender": me},
+                  "m.room.power_levels\x00": {"content": body.get("power_level_content_override", {}), "sender": me},
+                  "m.room.name\x00": {"content": {"name": body.get("name", "")}, "sender": me}}
+            for e in body.get("initial_state", []): st[e["type"] + "\x00" + e.get("state_key", "")] = {"content": e["content"], "sender": me}
+            R[rid] = {"state": st, "blocked": False, "public": body.get("visibility") == "public"}
+            save(d); return self.send(200, {"room_id": rid})
+        m = re.fullmatch(r"/_matrix/client/v3/rooms/([^/]+)/(kick|invite)", self.path)
+        if m:
+            rid = urllib.parse.unquote(m.group(1)); r = R.get(rid)
+            if not r or r["state"].get("m.room.member\x00" + me, {}).get("content", {}).get("membership") != "join": return self.send(403, {"errcode": "M_FORBIDDEN"})
+            k = "m.room.member\x00" + body["user_id"]; cur = r["state"].get(k, {}).get("content", {}).get("membership")
+            if m.group(2) == "kick":
+                if cur not in ("join", "invite", "knock"): return self.send(403, {"errcode": "M_FORBIDDEN"})
+                r["state"][k] = {"content": {"membership": "leave", "reason": body.get("reason", "")}, "sender": me}
+            else:
+                if r["blocked"]: return self.send(403, {"errcode": "M_UNKNOWN", "error": "This room has been blocked on this server"})
+                if cur in ("join", "ban"): return self.send(403, {"errcode": "M_FORBIDDEN"})
+                r["state"][k] = {"content": {"membership": "invite"}, "sender": me}
+            save(d); return self.send(200, {})
+        m = re.fullmatch(r"/_synapse/admin/v1/users/([^/]+)/override_ratelimit", self.path)
+        if m: d["ratelimit"] = urllib.parse.unquote(m.group(1)); save(d); return self.send(200, {"messages_per_second": 0, "burst_count": 0})
         self.send(404, {})
     def do_PUT(self):
         d = load(); body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
         me = self.me(d)
         if not me or not d["users"].get(me, {}).get("admin"): return self.send(403, {})
+        R = d.setdefault("mx", {})
+        m = re.fullmatch(r"/_matrix/client/v3/rooms/([^/]+)/state/([^/]+)/([^/]*)", self.path)
+        if m:
+            rid = urllib.parse.unquote(m.group(1)); r = R.get(rid)
+            if not r or r["state"].get("m.room.member\x00" + me, {}).get("content", {}).get("membership") != "join": return self.send(403, {"errcode": "M_FORBIDDEN"})
+            if m.group(2) == "m.room.power_levels" and me in body.get("users", {}): return self.send(400, {"errcode": "M_BAD_JSON", "error": "creator in users (v12)"})
+            r["state"][urllib.parse.unquote(m.group(2)) + "\x00" + urllib.parse.unquote(m.group(3))] = {"content": body, "sender": me}
+            d.setdefault("calls", []).append([self.path, body]); save(d); return self.send(200, {"event_id": "$x"})
+        m = re.fullmatch(r"/_synapse/admin/v1/rooms/([^/]+)/block", self.path)
+        if m:
+            rid = urllib.parse.unquote(m.group(1))
+            if rid not in R: return self.send(404, {})
+            R[rid]["blocked"] = bool(body["block"]); save(d); return self.send(200, {"block": R[rid]["blocked"]})
+        m = re.fullmatch(r"/_matrix/client/v3/directory/list/room/([^/]+)", self.path)
+        if m:
+            rid = urllib.parse.unquote(m.group(1)); R[rid]["public"] = body.get("visibility") == "public"; save(d); return self.send(200, {})
         uid = urllib.parse.unquote(self.path.rsplit("/", 1)[1])
         for k in ("locked", "admin"):
             if k in body: d["users"][uid][k] = bool(body[k])
@@ -307,10 +371,118 @@ PANIK=kaputt; mx_wache auto; [ -f "$MX_HOME/panik-down" ]; t $(( $? == 0 )) "Not
 PANIK=false; mx_wache auto; ! has "$MX_NGINX_DIR/sites-available/ghostnode-matrix.conf" 'GN-MATRIX-NOTAUS' && [ ! -f "$MX_HOME/panik-down" ]; t $(( $? == 0 )) "Not-Aus aus → wieder erreichbar"
 NGINX_FAIL=1; PANIK=true; mx_wache auto; [ -f "$MX_HOME/panik-down" ] && grep -q 'nicht übernommen' "$OUT"; t $(( $? == 0 )) "nginx-Fehler bei Not-Aus → Warnung, nächster Versuch"; NGINX_FAIL=0; PANIK=false; mx_wache auto
 
+# ---- 🔞 GhostStrip Chat: Räume, Mitglieder nur durch gnsystem, Not-Aus, Ausschluss für Brücken (Attrappe: Synapse-Client- + Admin-API)
+grep -q 'OnUnitActiveSec=1min' "$MX_UNIT_DIR/ghostnode-matrix-strip.timer" && grep -q 'ExecStart=/usr/local/bin/ghostnode matrix strip auto' "$MX_UNIT_DIR/ghostnode-matrix-strip.service"
+t $(( $? == 0 )) "🔞 Timer: Abgleich der Räume jede Minute (ghostnode matrix strip auto)"
+grep -q 'strip|18) mx_strip_cmd' "$MOD" && grep -q 'strip \[status|sync|einrichten|raum NAME\]' <<<"$HELP"; t $(( $? == 0 )) "🔞 Befehl „ghostnode matrix strip“ + Hilfe"
+splan() {   # splan LOCK PANIK SERIAL MEMBERS MODS FRESH SPACE ROOMS
+    STRIP_PLAN="{\"v\":1,\"ok\":true,\"lock\":$1,\"panik\":$2,\"serial\":$3,\"name\":\"🔞 GhostStrip Chat\",\"members\":$4,\"mods\":$5,\"fresh\":$6,\"space\":$7,\"space_id\":\"\",\"rooms\":$8}"; }
+strip() { ( ARGS=(strip "$@"); mx_strip_cmd ); }
+mem() { synj "d['mx']['$1']['state'].get('m.room.member\\x00$2',{}).get('content',{}).get('membership')"; }
+setmem() { command python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["mx"][sys.argv[2]]["state"]["m.room.member\x00"+sys.argv[3]]={"content":{"membership":sys.argv[4]},"sender":sys.argv[5]}; json.dump(d,open(f,"w"))' "$T/syn.json" "$@"; }
+setst() { command python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["mx"][sys.argv[2]]["state"][sys.argv[3]+"\x00"]={"content":json.loads(sys.argv[4]),"sender":"@eve:gn.example"}; json.dump(d,open(f,"w"))' "$T/syn.json" "$@"; }
+ROOMS1='[{"key":"w00000001","name":"Plaudern","id":""}]'
+: > "$OUT"; strip sync >/dev/null
+[ "$(synj 'len(d.get("mx",{}))')" = 0 ] && grep -q '"rooms":0' "$MX_STRIP_STATE"; t $(( $? == 0 )) "🔞 ohne Wunsch: kein Space, keine Räume (nur Stand)"
+splan false false 0 '["11","14"]' '["14"]' '[]' true "$ROOMS1"; : > "$OUT"
+strip sync >/dev/null; is "$?" 0 "🔞 Abgleich mit Raum-Wunsch läuft durch"
+SP='!r1:gn.example'; RM='!r2:gn.example'
+command python3 -I - "$T/syn.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); cr = [b for p, b in d["calls"] if p == "/_matrix/client/v3/createRoom"]
+assert len(cr) == 2, cr
+sp, rm = cr
+for b in cr:
+    assert b["creation_content"]["m.federate"] is False and b["room_version"] == "12" and b["visibility"] == "private" and b["preset"] == "private_chat"
+    st = {(e["type"], e.get("state_key", "")): e["content"] for e in b["initial_state"]}
+    assert st[("m.room.join_rules", "")] == {"join_rule": "invite"} and st[("m.room.history_visibility", "")] == {"history_visibility": "joined"}
+    assert st[("m.room.guest_access", "")] == {"guest_access": "forbidden"} and st[("dev.ghostnode-labs.adult", "")]["adult"] is True
+    pl = b["power_level_content_override"]
+    assert pl["invite"] == 100 and pl["users"] == {} and pl["state_default"] == 100 and pl["kick"] == 50
+assert sp["creation_content"]["type"] == "m.space" and "type" not in rm["creation_content"]
+st = {(e["type"], e.get("state_key", "")): e["content"] for e in rm["initial_state"]}
+assert st[("m.room.encryption", "")]["algorithm"] == "m.megolm.v1.aes-sha2" and st[("m.space.parent", "!r1:gn.example")]["canonical"] is True
+assert d["ratelimit"] == "@gnsystem:gn.example"
+PY
+t $(( $? == 0 )) "🔞 Space + Raum: nur Einladung, Verlauf ab Beitritt, keine Gäste, E2E, ohne Föderation, Raumversion 12, nur gnsystem lädt ein, Markierung für Brücken"
+is "$(mem "$SP" @alice:gn.example)/$(mem "$RM" @alice:gn.example)/$(mem "$RM" @carol:gn.example)/$(mem "$RM" @bob:gn.example)" "invite/invite/invite/None" "🔞 eingeladen: genau die erlaubten Konten (Space + Raum)"
+is "$(synj "d['mx']['$RM']['state']['m.room.power_levels\\x00']['content']['users']")" "{'@carol:gn.example': 50}" "🔞 Moderation (50) nur für Konten mit Recht + Tor"
+synj "d['mx']['$SP']['state']['m.space.child\\x00$RM']['content']['via']" | grep -q gn.example; t $(( $? == 0 )) "🔞 Raum hängt im Space"
+[ "$(stat -c %a "$MX_HOME/strip.json")" = 600 ] && grep -q "$RM" "$MX_EXCLUDE" && grep -q "$SP" "$MX_EXCLUDE"; t $(( $? == 0 )) "🔞 Stand 0600; Ausschluss-Liste für Brücken enthält Space + Raum"
+mx_bridge_ok "$RM"; t $(( $? != 0 )) "🔞 mx_bridge_ok: 🔞-Raum → gesperrt"
+mx_bridge_ok '!anders:gn.example'; t $(( $? == 0 )) "mx_bridge_ok: anderer Raum → erlaubt"
+( MX_EXCLUDE=$T/fehlt.json; mx_bridge_ok '!anders:gn.example' ); t $(( $? != 0 )) "🔞 mx_bridge_ok: Liste fehlt → alles gesperrt (fail closed)"
+command python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["v"]==1 and r["space"]["id"]=="!r1:gn.example" and r["rooms"][0]["key"]=="w00000001" and r["rooms"][0]["ok"] is True and r["invited"]==4 and r["notaus"] is False' "$T/melden"
+t $(( $? == 0 )) "🔞 Bericht an die Webseite (Raum-IDs, Zahlen)"
+! grep -q 'syt_geheimerToken' "$ARGV" "$T/melden" "$MX_STRIP_STATE" "$MX_EXCLUDE"; t $(( $? == 0 )) "🔞 Token nie in argv, Bericht, Stand oder Ausschluss-Liste"
+# andere Wege hinein → hinaus; Einladung ohne Recht → zurückgenommen
+setmem "$RM" @alice:gn.example join @alice:gn.example; setmem "$RM" @carol:gn.example join @carol:gn.example
+setmem "$RM" @bob:gn.example join @bob:gn.example; setmem "$SP" @frank:gn.example invite @carol:gn.example
+strip sync >/dev/null
+is "$(mem "$RM" @bob:gn.example)/$(mem "$SP" @frank:gn.example)/$(mem "$RM" @alice:gn.example)" "leave/leave/join" "🔞 wer auf anderem Weg hineinkam → hinaus; erlaubte bleiben"
+# Recht weg → Moderation weg; Zustimmung widerrufen → hinaus
+splan false false 0 '["11","14"]' '[]' '[]' true "$ROOMS1"; strip sync >/dev/null
+is "$(synj "d['mx']['$RM']['state']['m.room.power_levels\\x00']['content']['users']")" "{}" "🔞 Moderation entzogen, sobald Recht/Tor fehlt"
+splan false false 0 '["14"]' '[]' '[]' true "$ROOMS1"; strip sync >/dev/null
+is "$(mem "$RM" @alice:gn.example)/$(mem "$SP" @alice:gn.example)" "leave/leave" "🔞 Zustimmung widerrufen bzw. Tor zu → aus Space und Raum entfernt"
+# selbst verlassen → nicht erneut einladen, außer frisch zugestimmt
+splan false false 0 '["11","14"]' '[]' '[]' true "$ROOMS1"; setmem "$RM" @alice:gn.example leave @alice:gn.example; setmem "$SP" @alice:gn.example leave @alice:gn.example
+strip sync >/dev/null; is "$(mem "$RM" @alice:gn.example)" "leave" "🔞 selbst verlassen → keine neue Einladung"
+splan false false 0 '["11","14"]' '[]' '["11"]' true "$ROOMS1"; strip sync >/dev/null; is "$(mem "$RM" @alice:gn.example)" "invite" "🔞 „Einladungen erneut senden“ → wieder eingeladen"
+# Einstellungen verändert → zurückgesetzt
+setst "$RM" m.room.join_rules '{"join_rule":"public"}'; setst "$RM" m.room.history_visibility '{"history_visibility":"shared"}'; setst "$RM" m.room.guest_access '{"guest_access":"can_join"}'
+command python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["mx"]["!r2:gn.example"]["public"]=True; json.dump(d,open(f,"w"))' "$T/syn.json"
+strip sync >/dev/null
+is "$(synj "d['mx']['$RM']['state']['m.room.join_rules\\x00']['content']['join_rule'], d['mx']['$RM']['state']['m.room.history_visibility\\x00']['content']['history_visibility'], d['mx']['$RM']['state']['m.room.guest_access\\x00']['content']['guest_access'], d['mx']['$RM']['public']")" \
+    "('invite', 'joined', 'forbidden', False)" "🔞 veränderte Einstellungen (Beitritt, Verlauf, Gäste, Raumverzeichnis) → zurückgesetzt"
+# Not-Aus der Webseite → alle hinaus, blockiert; Freigabe erst mit neuer Nummer der Besitzerin
+setmem "$RM" @carol:gn.example join @carol:gn.example
+splan true true 0 '[]' '[]' '[]' true "$ROOMS1"; : > "$OUT"; strip auto
+is "$(mem "$RM" @carol:gn.example)/$(mem "$RM" @alice:gn.example)/$(synj "d['mx']['$RM']['blocked'], d['mx']['$SP']['blocked']")" "leave/leave/(True, True)" "🔞 Not-Aus → alle hinaus, Space + Räume blockiert"
+[ -f "$MX_HOME/strip-lock" ] && [ "$(mem "$RM" @gnsystem:gn.example)" = join ]; t $(( $? == 0 )) "🔞 Sperr-Marke gesetzt; System-Konto bleibt"
+splan false false 0 '["11","14"]' '[]' '[]' true "$ROOMS1"; strip auto
+[ "$(synj "d['mx']['$RM']['blocked']")" = True ] && [ "$(mem "$RM" @carol:gn.example)" = leave ] && grep -q '"notaus": true' "$T/melden"; t $(( $? == 0 )) "🔞 Not-Aus vorbei, aber ohne Freigabe der Besitzerin → bleibt gesperrt (Webseite wird gesperrt)"
+splan false false 1 '["11","14"]' '[]' '[]' true "$ROOMS1"; strip auto
+[ "$(synj "d['mx']['$RM']['blocked']")" = False ] && [ ! -f "$MX_HOME/strip-lock" ] && [ "$(mem "$RM" @carol:gn.example)" = invite ]; t $(( $? == 0 )) "🔞 Freigabe der Besitzerin (neue Nummer) → frei, wieder eingeladen"
+# Not-Aus des Darkrooms (Marke der Darkroom-Wache)
+touch "$MX_DR_PANIK"; strip auto
+[ "$(synj "d['mx']['$RM']['blocked']")" = True ] && [ "$(mem "$RM" @carol:gn.example)" = leave ] && grep -q '"notaus": true' "$T/melden"; t $(( $? == 0 )) "🔞 Not-Aus des Darkrooms → alle hinaus, Webseite wird gesperrt"
+rm -f "$MX_DR_PANIK"; splan false false 2 '["11","14"]' '[]' '[]' true "$ROOMS1"; strip auto
+# Webseite nicht lesbar → erst nichts, nach MX_STRIP_FAIL_MAX alle hinaus (ohne Sperre)
+setmem "$RM" @carol:gn.example join @carol:gn.example
+STRIP_PLAN=kaputt; MX_STRIP_FAIL_MAX=2; ( ARGS=(strip sync); mx_strip_cmd ) >/dev/null 2>&1; RC=$?
+[ "$RC" != 0 ] && [ "$(mem "$RM" @carol:gn.example)" = join ]; t $(( $? == 0 )) "🔞 Plan einmal nicht lesbar → nichts geändert"
+strip auto; [ "$(mem "$RM" @carol:gn.example)" = leave ] && [ ! -f "$MX_HOME/strip-lock" ]; t $(( $? == 0 )) "🔞 Plan wiederholt nicht lesbar → alle hinaus (fail closed, ohne Sperre)"
+MX_STRIP_FAIL_MAX=5; STRIP_PLAN='{"v":1,"ok":true,"lock":false,"panik":false,"serial":2,"name":"x","members":["1;rm"],"mods":[],"fresh":[],"space":true,"space_id":"","rooms":[]}'
+( ARGS=(strip sync); mx_strip_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "🔞 ungültiger Plan (Kennung) → abgelehnt"
+STRIP_PLAN='{"v":1,"ok":true,"lock":true,"panik":false,"serial":2,"name":"x","members":["11"],"mods":[],"fresh":[],"space":true,"space_id":"","rooms":[]}'
+( ARGS=(strip sync); mx_strip_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "🔞 Plan „gesperrt“ mit Mitgliedern → abgelehnt"
+splan false false 2 '["11","14"]' '[]' '["14"]' true "$ROOMS1"; strip auto; is "$(mem "$RM" @carol:gn.example)" "invite" "🔞 Plan wieder lesbar → wieder eingeladen"
+# fremder/unsicherer Raum im Stand → alle hinaus, blockiert, gemeldet
+command python3 -I - "$T/syn.json" "$MX_HOME/strip.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+d["mx"]["!fremd:gn.example"] = {"blocked": False, "public": False, "state": {
+    "m.room.create\x00": {"content": {"m.federate": True, "room_version": "12"}, "sender": "@eve:gn.example"},
+    "m.room.member\x00@gnsystem:gn.example": {"content": {"membership": "join"}, "sender": "@gnsystem:gn.example"},
+    "m.room.member\x00@alice:gn.example": {"content": {"membership": "join"}, "sender": "@alice:gn.example"}}}
+json.dump(d, open(sys.argv[1], "w"))
+s = json.load(open(sys.argv[2])); s["rooms"].append({"key": "r0000beef", "id": "!fremd:gn.example", "name": "Fremd"}); json.dump(s, open(sys.argv[2], "w"))
+PY
+strip auto
+[ "$(mem '!fremd:gn.example' @alice:gn.example)" = leave ] && [ "$(synj "d['mx']['!fremd:gn.example']['blocked']")" = True ] && grep -q '"ok": false' "$T/melden"; t $(( $? == 0 )) "🔞 Raum mit fremdem Ersteller/Föderation → alle hinaus, blockiert, als unsicher gemeldet"
+# Kommandozeile: weiterer Raum
+: > "$OUT"; strip raum 'Nacht <b>' >/dev/null 2>&1; t $(( $? != 0 )) "🔞 raum: Name mit < > → abgelehnt"
+strip raum 'Spätschicht' >/dev/null; [ "$(synj 'sum(1 for r in d["mx"].values() if r["state"].get("m.room.name\x00",{}).get("content",{}).get("name")=="Spätschicht")')" = 1 ] && grep -q 'Spätschicht' "$T/melden"
+t $(( $? == 0 )) "🔞 ghostnode matrix strip raum NAME → Raum angelegt und der Webseite gemeldet"
+strip status > "$T/ststatus"; grep -q 'GhostStrip Chat' "$T/ststatus" && grep -q 'Spätschicht' "$T/ststatus"; t $(( $? == 0 )) "🔞 strip status zeigt Space und Räume"
+! grep -q 'syt_geheimerToken' "$ARGV" "$MX_LOG" "$T/ststatus"; t $(( $? == 0 )) "🔞 kein Token in argv/Protokoll/Ausgabe"
+splan false false 2 '[]' '[]' '[]' false '[]'
+
 # ---- Entfernen (Daten bleiben)
 : > "$LOG"; : > "$OUT"
 ( YES=1; ARGS=(remove); mx_remove ); is "$?" 0 "Entfernen läuft durch"
-[ ! -f "$MX_CONF" ] && [ -d "$MX_DATA/synapse" ] && [ -f "$MX_ENV" ] && [ ! -f "$CONF_DIR/backup.d/matrix.sh" ] && [ ! -f "$MX_NGINX_DIR/sites-available/ghostnode-matrix.conf" ] && grep -q 'oidc remove' "$LOG" && grep -q run_backup "$LOG"
+[ ! -f "$MX_UNIT_DIR/ghostnode-matrix-strip.timer" ] && [ ! -f "$MX_CONF" ] && [ -d "$MX_DATA/synapse" ] && [ -f "$MX_ENV" ] && [ ! -f "$CONF_DIR/backup.d/matrix.sh" ] && [ ! -f "$MX_NGINX_DIR/sites-available/ghostnode-matrix.conf" ] && grep -q 'oidc remove' "$LOG" && grep -q run_backup "$LOG"
 t $(( $? == 0 )) "Entfernen: Dienst, nginx, Hook, OIDC-App weg – Datenbank, Signaturschlüssel, Geheimnisse bleiben (Backup vorher)"
 
 echo "matrix_root_test: $PASS ok, $FAILN Fehler"

@@ -45,6 +45,7 @@ const PERMISSIONS = [
     'media.browse'           => ['Medien (medien.php): Favoriten, gespeicherte Suchen und eigene Listen – stöbern geht auch ohne Anmeldung', 'Inhalte'],
     'nsfw.browse'            => ['NSFW-Galerie (e621, Rule34, Danbooru …) öffnen – nur für Volljährige', 'Inhalte'],
     'darkroom.access'        => ['🔞 Darkroom (darkroom.<domain>, zweite Pixelfed-Instanz): durchs Tor + „Mit GhostNode anmelden“ – nur zusammen mit Verified 18+ (das Recht allein reicht nie), vergibt nur die Besitzerin; Not-Aus sperrt sofort; bei Sperre „weich“ (schaltet nur die Besitzerin) nicht nötig – Verified 18+ + Zwei-Faktor bleiben Pflicht', 'Inhalte'],
+    'chat18.moderate'        => ['🔞 GhostStrip Chat (18+-Räume in GhostChat) moderieren: hinauswerfen, bannen, Nachrichten löschen – wirkt nur, wenn das Konto selbst durchs Darkroom-Tor kommt (Verified 18+, Zwei-Faktor) und den Räumen zugestimmt hat; nie einladen (das macht nur das System-Konto), vergibt nur die Besitzerin', 'Inhalte'],
     'countdown.edit'         => ['Countdowns bearbeiten', 'Kalender'],
     'calendar.edit'          => ['Kalender-Termine anlegen & bearbeiten', 'Kalender'],
     'calendar.private'       => ['Private Kalender-Termine sehen', 'Kalender'],

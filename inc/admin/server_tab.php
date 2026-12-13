@@ -268,6 +268,7 @@ function admin_server_post(string $act, array $in): string {
         return sv_request('fw_open', $arg, (string)($in['otp'] ?? ''));
     }
     if ($act === 'sv_dr_sperre') return admin_darkroom_sperre_post(current_user(), $in);   // 🔞 nur die Besitzerin (prüft die Karte)
+    if ($act === 'sv_ch18') return admin_chat18_post(current_user(), $in);   // 🔞 GhostStrip Chat: nur die Besitzerin (prüft die Karte)
     if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 Superuser ernennen/entfernen
     if (isset(UF_ADMIN_ACTIONS[$act])) return sv_upd_post($in);   // ⬆️ Update-Freigabe anfragen (freigegeben wird nur per Passkey)
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_DST_ACTIONS, true)) throw new InvalidArgumentException('Dienste-Aufträge bitte über „🧩 Dienste“ (mit Bestätigung).');
@@ -570,6 +571,7 @@ function admin_server_view(): void {
         <?= sv_pixelfed_card($s['pixelfed'] ?? null, $btn, current_user()) ?>
         <?= sv_matrix_card($s['matrix'] ?? null, $btn, current_user()) ?>
         <?= sv_darkroom_card(current_user()) ?>
+        <?= sv_chat18_card(current_user(), !empty($s['matrix']['installed'])) ?>
         <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>
         <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>
         <?= sv_su_card() ?>
