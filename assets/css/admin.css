@@ -152,8 +152,10 @@ a.kpi:hover { border-color: var(--accent-cyan); transform: translateY(-2px); box
 .rp b { color: var(--rc); font-size: 0.88rem; }
 .rp small { display: block; color: var(--text-muted); font-size: .75rem; }
 .rp input:checked + span { background: color-mix(in srgb, var(--rc) 12%, transparent); border-color: var(--rc); }
-.pw-row { display: flex; gap: 6px; }
-.pw-row input { font-family: ui-monospace, Consolas, monospace; }
+.pw-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.pw-row input { font-family: ui-monospace, Consolas, monospace; flex: 1 1 12em; min-width: 0; }
+.pw-row .btn[hidden], #pwSendHint[hidden] { display: none; }
+#sendPw:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 
 /* ---------- Rollen ---------- */
 .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
