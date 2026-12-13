@@ -311,6 +311,11 @@ grep -q 'case "$a" in --fqdn=\*|--panel=\*|--ports=\*|--email=\*|--datei=\*) cas
 grep -q 'wng_only && wng_route\|if wng_only; then wng_route; fi' "$SCRIPT"; t $(( $? == 0 )) "Einstieg: reiner Wings-Knoten wird vor der normalen Verteilung abgefangen"
 grep -q '^  wings \[status' "$REPO/server/ghostnode-root.sh" && grep -q 'install --rolle=wings' "$REPO/server/ghostnode-root.sh"; t $(( $? == 0 )) "Hilfe nennt wings und install --rolle=wings"
 grep -q '\[ "\$prev" = wings \]' "$SCRIPT" && grep -q -- '--rolle=wings' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung kennt wings und --rolle=wings"
+# pgrep-Warnung beim Start (Muster > 15 Zeichen mit -x): apt_busy fragt je Name einzeln, ein Treffer = belegt
+eval "$(sed -n '/^apt_busy() {/p' "$REPO/server/install.sh")"
+mkdir -p "$T/pg"; printf '#!/bin/sh\necho "$*" >> "%s/pg.log"\n[ "$1" = -x ] && [ ${#2} -gt 15 ] && { echo "pgrep: pattern that searches for process name longer than 15 characters will result in zero matches" >&2; exit 2; }\n[ "$2" = "$PG_HIT" ]\n' "$T" > "$T/pg/pgrep"; chmod +x "$T/pg/pgrep"
+( export PATH="$T/pg:$PATH" PG_HIT; PG_HIT=none; apt_busy 2>"$T/pg.err"; echo $? > "$T/pg.rc0"; PG_HIT=dpkg; apt_busy; echo $? > "$T/pg.rc1"; PG_HIT=unattended-upgr; apt_busy; echo $? > "$T/pg.rc2" )
+[ "$(cat "$T/pg.rc0")" = 1 ] && [ "$(cat "$T/pg.rc1")" = 0 ] && [ "$(cat "$T/pg.rc2")" = 0 ] && [ ! -s "$T/pg.err" ]; t $(( $? == 0 )) "install.sh: apt_busy ohne pgrep-Warnung (Namen je einzeln ≤ 15 Zeichen), Treffer = belegt"
 grep -q 'WINGS_CONF' "$REPO/server/install.sh"; t $(( $? == 0 )) "install.sh: ein Wings-Knoten bekommt beim erneuten Aufruf „update“, nie „install“"
 
 # ====================================================================== Teil 2: ganzer Ablauf im Mount-Namespace

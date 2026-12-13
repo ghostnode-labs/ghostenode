@@ -23,9 +23,12 @@ case "${ID:-}" in debian|ubuntu) ;; *) die "Nur Debian 12 / Ubuntu 22.04 / 24.04
 
 export DEBIAN_FRONTEND=noninteractive
 # frischer Server: automatische Updates laufen oft noch → warten; unterbrochene Installationen reparieren
+# pgrep -x vergleicht gegen den auf 15 Zeichen gekürzten Prozessnamen: ein langes Muster (apt|apt-get|…) löst „pattern that searches for process name
+# longer than 15 characters“ aus – deshalb je Name ein Aufruf (gleiche Logik: irgendein Treffer = belegt)
+apt_busy() { local n; for n in apt apt-get dpkg unattended-upgr; do pgrep -x "$n" >/dev/null 2>&1 && return 0; done; return 1; }
 apt_wait() {
     local i=0
-    while { command -v fuser >/dev/null && fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock >/dev/null 2>&1; } || pgrep -x 'apt|apt-get|dpkg|unattended-upgr' >/dev/null; do
+    while { command -v fuser >/dev/null && fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock >/dev/null 2>&1; } || apt_busy; do
         [ $i = 0 ] && say "Warte auf laufende System-Updates (automatische Updates des Servers) …"
         i=$((i+1)); [ $i -gt 120 ] && die "Paketverwaltung seit 10 Minuten blockiert – Server neu starten und erneut versuchen."
         sleep 5
