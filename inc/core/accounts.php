@@ -125,6 +125,18 @@ function acc_link_discord(int $uid, array $me): void {
     $other = acc_by_discord((string)$me['id']);
     if ($other && (int)$other['id'] !== $uid) throw new InvalidArgumentException('Dieses Discord-Konto ist schon mit einem anderen GhostNode-Konto verknüpft.');
     site_db()->prepare('UPDATE users SET discord_id = ?, discord_name = ?, discord_avatar = ? WHERE id = ?')->execute([(string)$me['id'], acc_discord_label($me), acc_discord_avatar($me), $uid]);
+    acc_mark_email_verified($uid, $me);
+}
+/**
+ * E-Mail-Adresse des Kontos als bestätigt markieren, wenn Discord GENAU diese Adresse als bestätigt meldet (Scope „email“, verified = true).
+ * Nur so wird eine selbst eingetragene Adresse bestätigt; eine Änderung unter „Mein Konto“ setzt die Markierung wieder zurück (admin.php acc_email).
+ */
+function acc_mark_email_verified(int $uid, array $me): bool {
+    $m = trim((string)($me['email'] ?? ''));
+    if (empty($me['verified']) || $m === '' || !filter_var($m, FILTER_VALIDATE_EMAIL)) return false;
+    $st = site_db()->prepare("UPDATE users SET email_verified = 1 WHERE id = ? AND email <> '' AND LOWER(email) = LOWER(?)");
+    $st->execute([$uid, $m]);
+    return $st->rowCount() > 0;
 }
 function acc_unlink_discord(array $u): void {
     acc_schema();
@@ -155,7 +167,8 @@ function acc_create_from_discord(array $me): array {
     $id = auth_create($user, bin2hex(random_bytes(24)), (int)$role['id'], acc_discord_label($me));
     $email = !empty($me['verified']) && filter_var((string)($me['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? mb_substr((string)$me['email'], 0, 190) : '';
     if ($email !== '') { require_once __DIR__ . '/../modules/disposable.php'; if (dsp_check_email($email, false) !== '') $email = ''; }   // 9.6: Wegwerf-Adresse nicht übernehmen (Konto wird trotzdem angelegt)
-    site_db()->prepare("UPDATE users SET pw_set = 0, registered_via = 'discord', email = ?, note = ? WHERE id = ?")->execute([$email, 'Registriert mit Discord', $id]);
+    // email_verified: Discord hat die Adresse bestätigt (sonst wäre sie leer) – nur bestätigte Adressen bekommen z. B. Passwort-Links (pwlink.php)
+    site_db()->prepare("UPDATE users SET pw_set = 0, registered_via = 'discord', email = ?, email_verified = ?, note = ? WHERE id = ?")->execute([$email, $email !== '' ? 1 : 0, 'Registriert mit Discord', $id]);
     acc_link_discord($id, $me);
     $u = user_load($id);
     audit('Registriert mit Discord', $user . ' · Rolle ' . $role['name'], 'security', $u);

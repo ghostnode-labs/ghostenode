@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 13;
+const SITE_SCHEMA_VERSION = 14;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -622,6 +622,28 @@ function site_migrate(PDO $db): void {
                 PRIMARY KEY (user_id, role_id)
             );
             CREATE INDEX IF NOT EXISTS idx_user_roles_role ON user_roles(role_id);
+        ");
+    }
+    if ($version < 14) {
+        // „🔑 Neues Passwort senden“ (Besitzerin, 2026-12-13; inc/modules/pwlink.php, passwort-neu.php): Einmal-Links zum Zurücksetzen –
+        // nur der SHA-256 des Tokens, gebunden an Konto + session_version, 24 h, einmal nutzbar. Dazu „E-Mail bestätigt“ am Konto
+        // (nur bestätigte Adressen bekommen einen Link). Rein additiv – nichts Bestehendes wird geändert.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS pw_links (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id         INTEGER NOT NULL,
+                token_hash      TEXT NOT NULL,
+                session_version INTEGER NOT NULL DEFAULT 0,
+                created         INTEGER NOT NULL DEFAULT 0,
+                expires         INTEGER NOT NULL DEFAULT 0,
+                used_at         INTEGER NOT NULL DEFAULT 0,
+                revoked         INTEGER NOT NULL DEFAULT 0,
+                created_by      INTEGER,
+                channels        TEXT NOT NULL DEFAULT ''
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_pw_links_hash ON pw_links(token_hash);
+            CREATE INDEX IF NOT EXISTS idx_pw_links_user ON pw_links(user_id, created);
+            ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
