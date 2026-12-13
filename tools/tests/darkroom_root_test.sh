@@ -95,7 +95,7 @@ runuser() {
              case "${1:-}" in
                artisan) echo "artisan ${*:2}" >> "$LOG"
                    case "${2:-}" in down) : > storage/framework/down ;; up) rm -f storage/framework/down ;; passport:keys) : > storage/oauth-private.key ;;
-                     key:generate) sed -i 's/^APP_KEY=.*//' .env; echo 'APP_KEY=base64:dGVzdA==' >> .env ;; esac ;;
+                     key:generate) grep -q '^APP_KEY=' .env && sed -i 's/^APP_KEY=.*/APP_KEY=base64:ZnJlbWQ=/' .env ;; esac ;;
                */composer) echo "composer ${*:2}" >> "$LOG" ;;
                -r) case "$2" in
                      *GNSET*) env | grep '^GN_' > "$T/set-env"; echo "GNSET=ok" ;;
@@ -217,6 +217,7 @@ SECRETS_RX="$KEY|$DBPW|$OIDCSEC"
 ! grep -qE "$SECRETS_RX" "$ARGV" "$LOG"; t $(( $? == 0 )) "kein Geheimnis (Tor-Schlüssel, DB, OIDC) in argv oder Protokoll"
 ! grep -qE "$SECRETS_RX" "$OUT" "$T/screen1" "$DR_STATE" "$DRC"; t $(( $? == 0 )) "kein Geheimnis in Ausgaben, Stand oder darkroom.conf"
 grep -q "$KEY" "$DR_DIR/.env" 2>/dev/null; t $(( $? != 0 )) "Tor-Schlüssel nie in der .env von Pixelfed (Pixelfed kennt ihn nicht)"
+grep -qE "^APP_KEY=base64:[A-Za-z0-9+/]{43}=\$" "$DR_DIR/.env"; t $(( $? == 0 )) "Darkroom: APP_KEY von root erzeugt (base64, vorhanden)"
 # Idempotenz: Schlüssel bleibt
 : > "$LOG"; ARGS=(install); ( set -e; cmd_darkroom ) >/dev/null 2>&1; is "$(sed -n "s/^DR_KEY='\(.*\)'\$/\1/p" "$TOR")" "$KEY" "zweiter install: gleicher Tor-Schlüssel (Sitzungen bleiben gültig)"
 ! has "$LOG" '^checkout ' && ! has "$LOG" 'artisan (key:generate|migrate)'; t $(( $? == 0 )) "zweiter install: kein Code-Wechsel, keine Migration"

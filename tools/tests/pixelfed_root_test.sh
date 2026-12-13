@@ -111,7 +111,7 @@ runuser() {
                      down) : > storage/framework/down ;; up) rm -f storage/framework/down ;;
                      migrate) if [ "$FAIL_MIGRATE" = 1 ]; then return 1; fi ;;
                      passport:keys) : > storage/oauth-private.key ;;
-                     key:generate) sed -i 's/^APP_KEY=.*//' .env; echo 'APP_KEY=base64:dGVzdA==' >> .env ;;
+                     key:generate) grep -q '^APP_KEY=' .env && sed -i 's/^APP_KEY=.*/APP_KEY=base64:ZnJlbWQ=/' .env ;;   # wie Laravel: ohne APP_KEY-Zeile passiert nichts
                    esac ;;
                */composer) echo "composer ${*:2}" >> "$LOG" ;;
                -r) case "$2" in
@@ -194,9 +194,13 @@ is "$(stat -c %a "$PXF_ENV")" "640" "pixelfed.env 0640"
 is "$(stat -c %a "$PXF_DIR/.env")" "600" ".env von Pixelfed 0600"
 grep -qxF "DB_PASSWORD=$DBPW" "$PXF_DIR/.env" && grep -qxF "PF_OIDC_CLIENT_SECRET=$OIDCSEC" "$PXF_DIR/.env" && grep -qx 'PF_OIDC_CLIENT_ID=gnc_0123456789abcdef01234567' "$PXF_DIR/.env" && grep -q '^APP_KEY=base64:' "$PXF_DIR/.env"
 t $(( $? == 0 )) ".env: Datenbank-Zugang, OIDC-Zugang, APP_KEY"
+grep -qE '^APP_KEY=base64:[A-Za-z0-9+/]{43}=$' "$PXF_DIR/.env" && [ "$(grep -c '^APP_KEY=' "$PXF_DIR/.env")" = 1 ]; t $(( $? == 0 )) "APP_KEY: von root erzeugt (base64, 32 Byte), genau eine Zeile – nicht über artisan key:generate"
+! has "$LOG" 'key:generate'; t $(( $? == 0 )) "kein key:generate (ersetzt nur vorhandene Zeile)"
+APPKEY=$(sed -n 's/^APP_KEY=//p' "$PXF_DIR/.env"); pxf_appkey_ok; t $(( $? == 0 )) "pxf_appkey_ok: APP_KEY gesetzt"
+! grep -qF "$APPKEY" "$ARGV" "$LOG"; t $(( $? == 0 )) "APP_KEY nicht in argv oder Protokoll"
 ! grep -qiE "PASS|SECRET" "$PXF_CONF"; t $(( $? == 0 )) "pixelfed.conf ohne Geheimnisse"
-awk '/^artisan key:generate/{k=NR} /^artisan migrate --force/{m=NR} /^artisan passport:keys/{p=NR} /^artisan instance:actor/{a=NR} /^artisan config:cache/{c=NR} /^composer install --no-dev --optimize-autoloader/{o=NR} END{exit !(o && k && m && p && a && c && o<k && k<m && m<p && p<a && a<c)}' "$LOG"
-t $(( $? == 0 )) "Reihenfolge: composer install --no-dev -o → key:generate → migrate --force → passport:keys → instance:actor → Caches"
+awk '/^artisan migrate --force/{m=NR} /^artisan passport:keys/{p=NR} /^artisan instance:actor/{a=NR} /^artisan config:cache/{c=NR} /^composer install --no-dev --optimize-autoloader/{o=NR} END{exit !(o && m && p && a && c && o<m && m<p && p<a && a<c)}' "$LOG"
+t $(( $? == 0 )) "Reihenfolge: composer install --no-dev -o → migrate --force → passport:keys → instance:actor → Caches"
 has "$LOG" "^oidc ensure --url=https://pixel\.gn\.example --rotate\$"; t $(( $? == 0 )) "OIDC-App „pixelfed“ auf der Webseite angelegt (neues Geheimnis nur beim ersten Mal)"
 grep -qx "$(printf '%s' "$(cat "$T/admin-stdin")")" <<<"$(sed -n 's/^Passwort: //p' "$PXF_ADMIN_FILE")" && [ "$(stat -c %a "$PXF_ADMIN_FILE")" = 600 ]; t $(( $? == 0 )) "Notfall-Konto: Passwort nur über stdin an PHP, Zugang in 0600-Datei"
 for u in ghostnode-pixelfed-horizon.service ghostnode-pixelfed-kv.service ghostnode-pixelfed-wache.timer ghostnode-pixelfed-sync.timer ghostnode-pixelfed-wache.service ghostnode-pixelfed-sync.service; do [ -f "$PXF_UNIT_DIR/$u" ] || t 0 "Einheit $u fehlt"; done
@@ -213,6 +217,7 @@ SECRETS_RX="$DBPW|$OIDCSEC|$(sed -n 's/^Passwort: //p' "$PXF_ADMIN_FILE")"
 # ---- Idempotenz: zweiter Lauf ändert nichts Wesentliches
 cp "$PXF_DIR/.env" "$T/env.before"; : > "$LOG"; : > "$OUT"; ARGS=(install)
 ( set -e; pxf_install neu ) > "$T/screen2" 2>&1; is "$?" "0" "zweiter install läuft durch"
+grep -qxF "APP_KEY=$APPKEY" "$PXF_DIR/.env"; t $(( $? == 0 )) "APP_KEY bleibt bei erneutem Lauf unverändert (nie neu erzeugt)"
 cmp -s "$PXF_DIR/.env" "$T/env.before"; t $(( $? == 0 )) "Idempotent: .env unverändert (gleiches DB-Passwort, gleicher APP_KEY)"
 ! has "$LOG" '^checkout ' && ! has "$LOG" '^fetch ' && ! has "$LOG" 'artisan (key:generate|passport:keys|migrate)' && ! has "$LOG" 'config:cache'; t $(( $? == 0 )) "Idempotent: kein Code-Wechsel, keine Schlüssel/Migrationen, keine Zwischenspeicher ohne Änderung"
 has "$LOG" '^oidc ensure --url=https://pixel\.gn\.example$' && [ "$(pxf_env_get PXF_OIDC_SECRET)" = "$OIDCSEC" ]; t $(( $? == 0 )) "Idempotent: OIDC-App nur geprüft, Geheimnis bleibt"

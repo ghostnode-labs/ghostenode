@@ -251,11 +251,15 @@ pxf_as() { setsid -w runuser -u "$PXF_USER" -- "$@" 200>&- 9>&-; }   # stdin ble
 pxf_dotenv_read() { pxf_as sh -c '[ -f "$1" ] && cat "$1"; exit 0' sh "$PXF_DIR/.env" </dev/null 2>/dev/null || true; }
 pxf_dotenv_write() { pxf_as sh -c 'umask 077; cat > "$1.gn-neu" && mv -f "$1.gn-neu" "$1"' sh "$PXF_DIR/.env"; }   # stdin → .env (0600, als pixelfed)
 pxf_dotenv_get() { pxf_dotenv_read | sed -n "s/^$1=//p" | tail -n 1; return 0; }
+pxf_appkey_ok() { case "$(pxf_dotenv_get APP_KEY)" in base64:?*) return 0 ;; esac; return 1; }   # „APP_KEY gesetzt“ (Wert wird nie ausgegeben)
 pxf_dotenv() {   # alle verwalteten Schlüssel + Geheimnisse setzen (übrige Zeilen bleiben); → PXF_ENV_CHANGED=1, wenn sich etwas geändert hat
     local cur want new
     PXF_ENV_CHANGED=0
     cur=$(pxf_dotenv_read)
     want=$(pxf_dotenv_plain; printf 'DB_PASSWORD=%s\n' "$(pxf_env_get PXF_DB_PASS)"
+        # APP_KEY: nur setzen, wenn noch keiner da ist (nie neu erzeugen – sonst sind verschlüsselte Daten/Sitzungen verloren). Root erzeugt ihn selbst:
+        # „artisan key:generate“ ersetzt nur eine vorhandene APP_KEY=-Zeile und tut sonst nichts (Pixelfed liefert nur .env.example, unsere .env hat keine).
+        case "$(printf '%s\n' "$cur" | sed -n 's/^APP_KEY=//p' | tail -n 1)" in base64:?*) ;; *) printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" ;; esac
         if [ "${PXF_SSO:-0}" = 1 ]; then printf 'PF_OIDC_CLIENT_ID=%s\nPF_OIDC_CLIENT_SECRET=%s\n' "$(pxf_env_get PXF_OIDC_CLIENT_ID)" "$(pxf_env_get PXF_OIDC_SECRET)"; fi)
     # Werte nur über die Umgebung an awk (nie in argv): je Schlüssel die erste Zeile ersetzen, weitere gleiche Zeilen entfernen, fehlende anhängen
     new=$(printf '%s\n' "$cur" | GN_WANT="$want" awk 'BEGIN { n = split(ENVIRON["GN_WANT"], w, "\n"); for (i = 1; i <= n; i++) { if (w[i] == "") continue; p = index(w[i], "="); k = substr(w[i], 1, p - 1); v[k] = w[i]; ord[++m] = k } }
@@ -485,7 +489,7 @@ pxf_perms() {   # als pixelfed (Besitzer): Code privat; andere (auch nginx) sehe
 pxf_build() {   # nach dem Code-Wechsel: Pakete, Schlüssel (einmal), Migrationen, Zwischenspeicher → 0 ok, 1 Fehler
     pxf_log pxf_composer_run || { warn "composer install fehlgeschlagen – Protokoll: $PXF_LOG"; return 1; }
     pxf_dotenv
-    case "$(pxf_dotenv_get APP_KEY)" in base64:?*) ;; *) pxf_log pxf_artisan key:generate --force --no-interaction || return 1 ;; esac
+    pxf_appkey_ok || { warn "Pixelfed: APP_KEY fehlt in der .env (sie lässt sich nicht schreiben?) – Protokoll: $PXF_LOG"; return 1; }
     pxf_log pxf_artisan storage:link --no-interaction || true
     PXF_MIGRATE_RAN=1   # ab hier kann die Datenbank verändert sein (auch eine halb gelaufene Migration) → Rücknahme spielt den Dump zurück
     pxf_log pxf_artisan migrate --force --no-interaction || { warn "Datenbank-Migration fehlgeschlagen – Protokoll: $PXF_LOG"; return 1; }
@@ -849,6 +853,7 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
         ok "Pixelfed $PXF_VERSION (Commit ${PXF_COMMIT:0:12}, Tag geprüft)"
     else
         pxf_dotenv
+        pxf_appkey_ok || die "Pixelfed: APP_KEY fehlt in der .env – ohne ihn antwortet Laravel mit Fehler 500."
         if [ "$PXF_ENV_CHANGED" = 1 ]; then pxf_caches || warn "Pixelfed: Zwischenspeicher nicht neu erzeugt (Protokoll: $PXF_LOG)"; fi
     fi
     pxf_perms
