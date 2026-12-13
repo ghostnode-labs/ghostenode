@@ -141,6 +141,25 @@ runuser() {
   chmod 0750 "$T/optgn"; chmod() { [ "${1:-}" = 0755 ] && return 0; command chmod "$@"; }; : > "$OUT"; pxf_bin_access; echo $? > "$T/binacc2.rc"; grep -q "nicht lesen" "$OUT"; echo $? > "$T/binacc2.msg" )
 is "$(cat "$T/binacc.rc")" 0 "PXF_BIN unlesbar (Elternordner 0750) → auf 0755 gesetzt, ok-Meldung"
 [ "$(cat "$T/binacc2.rc")" = 1 ] && [ "$(cat "$T/binacc2.msg")" = 0 ]; t $(( $? == 0 )) "Weg bleibt gesperrt → klare Fehlermeldung statt composer-Absturz"
+# ---- short_description: Texte der Besitzerin (Admin-Oberfläche) bleiben – gesetzt wird nur, wenn leer oder noch der alte Standardtext; Sicherheitswerte immer
+cat > "$T/cfgstub.php" <<'PHP'
+<?php
+namespace App\Services { class ConfigCacheService { static $d = []; static function get($k) { return self::$d[$k] ?? null; } static function put($k, $v) { self::$d[$k] = $v; return $v; } } }
+namespace { $code = file_get_contents($argv[1]); eval($code); echo "\n"; foreach (\App\Services\ConfigCacheService::$d as $k => $v) echo $k, "=", is_bool($v) ? ($v ? "true" : "false") : $v, "\n"; }
+PHP
+desc_run() {   # desc_run MODUL VORHER → gesetzte Werte (VORHER = bisheriger Wert von app.short_description, leer = keiner); nur die Logik – Texte werden unten geprüft
+    local mod=$1 pre=$2
+    sed -n '/\$s = App\\Services\\ConfigCacheService::class;/,/GNSET=ok/p' "$mod" | sed -e '1s/^[[:space:]]*pxf_php_boot .//' -e 's/GNSET=ok";.*$/GNSET=ok";/' > "$T/setcode.php"
+    GN_PRE="$pre" GN_DESC="NEUER STANDARD" GN_DESC_OLD="$(printf '%s\n' 'alter Standard' 'Pixelfed - Photo sharing for everyone')" GN_RULES=r GN_TYPES=image/png GN_MAX=1 GN_FED=0 php -r 'namespace App\Services { class ConfigCacheService { static function get($k) { return $k === "app.short_description" && getenv("GN_PRE") !== "" ? getenv("GN_PRE") : null; } static function put($k, $v) { echo $k, "=", is_bool($v) ? ($v ? "true" : "false") : $v, "\n"; return $v; } } } namespace { eval(file_get_contents($argv[1])); }' "$T/setcode.php" 2>&1
+}
+for M in 66-pixelfed.sh 68-darkroom.sh; do
+    MP="$HERE/../../server/module/$M"
+    o1=$(desc_run "$MP" "GhostPictures – meine eigene Beschreibung"); o2=$(desc_run "$MP" ""); o3=$(desc_run "$MP" "alter Standard")
+    ! grep -q '^app.short_description=' <<<"$o1" && grep -q '^pixelfed.open_registration=false' <<<"$o1" && grep -q '^instance.curated_registration.enabled=false' <<<"$o1" && grep -q '^pixelfed.media_types=image/png' <<<"$o1" && grep -q '^app.rules=r' <<<"$o1"
+    t $(( $? == 0 )) "$M: eigene short_description bleibt, Sicherheitswerte (Registrierung, Regeln, Medien) werden trotzdem gesetzt"
+    grep -q '^app.short_description=NEUER STANDARD' <<<"$o2" && grep -q '^app.short_description=NEUER STANDARD' <<<"$o3" && grep -q 'GN_DESC_OLD=' "$MP"; t $(( $? == 0 )) "$M: leere/alte Standard-short_description wird auf den Standardtext gesetzt"
+    ! grep -qE '^app\.(name|description)=' <<<"$o1$o2$o3"; t $(( $? == 0 )) "$M: app.name und lange Beschreibung werden nie angefasst"
+done
 sha_of() { sha256sum "$1" | cut -c1-64; }
 
 # ---- Grenze root ↔ pixelfed: root schreibt/ändert nie selbst etwas unter $PXF_DIR (Verweise könnten root umlenken) – nur als pixelfed

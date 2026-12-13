@@ -520,10 +520,10 @@ PXF_RULES='["Jugendfrei: keine 18+-Inhalte (keine Nacktheit, keine sexuellen Inh
 pxf_settings() {
     pxf_php_boot '$s = App\Services\ConfigCacheService::class;
         $s::put("pixelfed.open_registration", false); $s::put("instance.curated_registration.enabled", false);
-        $s::put("app.rules", getenv("GN_RULES")); $s::put("app.short_description", getenv("GN_DESC"));
+        $s::put("app.rules", getenv("GN_RULES")); $c = (string)$s::get("app.short_description"); if (trim($c) === "" || in_array(trim($c), explode("\n", getenv("GN_DESC_OLD")), true)) $s::put("app.short_description", getenv("GN_DESC"));   // Texte der Besitzerin (Admin-Oberfläche) bleiben
         $s::put("pixelfed.media_types", getenv("GN_TYPES")); $s::put("pixelfed.max_photo_size", (int)getenv("GN_MAX"));
         $s::put("federation.activitypub.enabled", getenv("GN_FED") === "1"); echo "GNSET=ok";' \
-        GN_RULES="$PXF_RULES" GN_DESC="GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) GN_FED="${PXF_FED:-0}" \
+        GN_RULES="$PXF_RULES" GN_DESC="GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." GN_DESC_OLD="$(printf "%s\n" "GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." "GhostNode Bilder – jugendfrei: keine 18+-Inhalte. Anmeldung nur mit dem GhostNode-Konto." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) GN_FED="${PXF_FED:-0}" \
         2>>"$PXF_LOG" > "$PXF_HOME/.set.out" || true
     grep -q '^GNSET=ok' "$PXF_HOME/.set.out" 2>/dev/null || { rm -f "$PXF_HOME/.set.out"; warn "Pixelfed: Regeln/Registrierung nicht gesetzt (Protokoll: $PXF_LOG)."; return 1; }
     rm -f "$PXF_HOME/.set.out"
