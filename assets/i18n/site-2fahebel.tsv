@@ -28,7 +28,5 @@ Ohne zweiten Faktor angemeldet – Änderungen mit Rechten fragen 2FA ab.	Signed
 Nur Passkey/Schlüssel	Passkey/security key only	Clé d'accès/clé de sécurité uniquement	パスキー/セキュリティキーのみ
 Weiter zur Zentrale	Continue to the admin centre	Continuer vers le centre d'administration	管理センターへ進む
 🔑 Passkey einrichten	🔑 Set up a passkey	🔑 Configurer une clé d'accès	🔑 パスキーを設定
-🔑 Mit Passkey bestätigen	🔑 Confirm with passkey	🔑 Confirmer avec une clé d'accès	🔑 パスキーで確認
-🗝️ Mit Sicherheitsschlüssel bestätigen	🗝️ Confirm with security key	🗝️ Confirmer avec une clé de sécurité	🗝️ セキュリティキーで確認
 „Nur Passkey“ einschalten	Turn on “passkey only”	Activer « clé d'accès uniquement »	「パスキーのみ」を有効にする
 „Nur Passkey“ ausschalten (Geräte-Freigabe)	Turn off “passkey only” (device approval)	Désactiver « clé d'accès uniquement » (approbation sur l'appareil)	「パスキーのみ」を無効にする（デバイス承認）
