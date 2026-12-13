@@ -501,6 +501,13 @@ function bk_restore_card(): string {
 function bk_web_card(array $web, ?array $me): string {
     $dl = can('backup.download'); $owner = !empty($me['role_is_system']);
     $h = '<div class="panel sz-m"><div class="panel-title"><span>// 💾 Webseiten-Backups</span><span class="muted small">data/backups · ' . count($web) . '</span></div>';
+    // 🧱 fester Boden: Herunterladen und Wiederherstellen nur frisch mit Passwort + 2FA (inc/core/twofa.php)
+    if (($dl || $owner) && $me && ($fw = twofa_floor_reason($me)) !== '') {
+        $h .= '<p class="muted small">🔐 ' . e($fw) . '</p>';
+        if ($me && user_has_2fa(user_load((int)$me['id']) ?: $me) && empty($me['preview']))
+            $h .= '<form method="POST" class="bk-inline" autocomplete="off"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="tf_stepup">'
+                . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+    }
     if (!$web) $h .= '<p class="muted small">Noch keine. Aufgabe „Automatisches Backup“ einschalten oder jetzt eines erstellen.</p>';
     foreach (array_slice($web, 0, 15) as $b) {
         $h .= '<div class="stor"><span>📦 ' . e(date('d.m.Y H:i', (int)$b['time'])) . '</span><span class="mono small">' . e(sv_bytes((float)$b['size'])) . '</span><span class="tools">';

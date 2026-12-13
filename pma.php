@@ -49,6 +49,13 @@ if ($st['state'] !== 'ready') {
     header('Location: ' . $back . '&error=' . urlencode($st['state'] === 'sqlite' ? 'Die Webseite nutzt SQLite – phpMyAdmin gibt es nur mit MariaDB/MySQL.' : 'phpMyAdmin ist auf diesem Server nicht eingerichtet (ghostnode pma update).'));
     exit;
 }
+// 🧱 fester Boden (inc/core/twofa.php): direkter Datenbank-Zugriff immer nur frisch mit Passwort + 2FA – nie allein, weil die Anmeldung
+// irgendwann 2FA hatte (Schalter „Anmeldung ohne 2FA“ der Besitzerin)
+if (($fw = twofa_floor_reason($me)) !== '') {
+    audit('phpMyAdmin verweigert', $fw, 'security', $me);
+    header('Location: ' . $back . '&error=' . urlencode($fw));
+    exit;
+}
 try {
     $path = pma_signon($me, pma_conf());
 } catch (Throwable $e) {

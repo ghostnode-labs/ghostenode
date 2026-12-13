@@ -11,7 +11,7 @@ require_once __DIR__ . '/../core/roles.php';
 const ROLES_ADMIN_ACTIONS = ['rl_create' => 'roles.manage', 'rl_save' => 'roles.manage', 'rl_delete' => 'roles.manage', 'rl_dup' => 'roles.manage',
     'rl_copyperms' => 'roles.manage', 'rl_reorder' => 'roles.manage', 'rl_move' => 'roles.manage', 'rl_member_add' => 'roles.manage',
     'rl_member_remove' => 'roles.manage', 'rl_settings' => 'roles.manage', 'rl_stepup' => 'roles.manage', 'rl_preview' => 'roles.manage',
-    'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage'];
+    'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage', 'tf_role' => 'roles.manage', 'tf_perms' => 'roles.manage', 'tf_idle' => 'roles.manage'];
 
 /** Kontext für SuperAdmin: nur Zentrale (Web) und mit frischer Bestätigung (Passwort + 2FA, sv_stepup_ok aus server_tab.php) */
 function admin_roles_ctx(): array { return ['via' => 'web', 'stepup' => function_exists('sv_stepup_ok') && sv_stepup_ok()]; }
@@ -76,6 +76,22 @@ function admin_roles_post(string $act, array $in): string {
             $back($rid, 'members');
             if (!roles_is_owner($me)) throw new InvalidArgumentException('Nur die Besitzerin bestätigt für SuperAdmin.');
             return sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']));
+        case 'tf_role':   // 🔐 2FA-Hebel je Rolle – nur die Besitzerin, frisch bestätigt; Senken mit Geräte-Freigabe (inc/core/twofa.php)
+            $_POST['back_q'] = 'role=' . $rid;
+            return twofa_request($me, 'rolle ' . $rid . ' ' . preg_replace('/[^a-z]/', '', (string)($in['mode'] ?? '')));
+        case 'tf_perms':   // 🔐 Rechte-Liste: Hinzufügen sofort, Entfernen = Schutz sinkt (eigene Anfrage)
+            $_POST['back_q'] = 'twofa=1';
+            $want = array_values(array_intersect(array_keys(PERMISSIONS), array_map('strval', (array)($in['perms'] ?? []))));
+            $cur = twofa_perms();
+            $add = array_values(array_diff($want, $cur)); $del = array_values(array_diff($cur, $want));
+            if (!$add && !$del) return 'Rechte-Liste unverändert.';
+            $out = [];
+            if ($add) $out[] = twofa_request($me, 'rechte-dazu ' . implode(',', $add));
+            if ($del) $out[] = twofa_request($me, 'rechte-weg ' . implode(',', $del));
+            return implode(' ', $out);
+        case 'tf_idle':   // 🔐 Stufe „passkey“: Minuten ohne Zentrale bis zur neuen Bestätigung (länger = Schutz sinkt)
+            $_POST['back_q'] = 'twofa=1';
+            return twofa_request($me, 'leerlauf ' . (int)($in['min'] ?? 0));
         case 'rl_preview':
             $r = role_row($rid);
             if (!$r) throw new InvalidArgumentException('Rolle nicht gefunden.');
@@ -176,7 +192,107 @@ function admin_roles_view(array $me): void {
     } else {
         admin_roles_detail($me, $cur, $roles, $counts, $rt, $owner, $def);
     }
-    echo '</div></div></section></div>';
+    echo '</div></div></section>';
+    echo admin_twofa_card($me);
+    echo '</div>';
+}
+
+/**
+ * 🔐 Karte „2FA-Hebel“ (inc/core/twofa.php): Stufe je Rolle, Rechte-Liste, fester Boden. Ändern nur die Besitzerin (frisch bestätigt);
+ * alle anderen sehen den Stand nur an.
+ */
+function admin_twofa_card(array $me): string {
+    $owner = roles_is_owner($me);
+    $fresh = $owner && twofa_fresh_ok($me);
+    $ro = !$owner || !$fresh;
+    $h = '<section class="panel sz-xl tf-card" id="twofa" aria-labelledby="tfTitle"><div class="panel-title"><span id="tfTitle">// 🔐 2FA-Hebel</span>'
+        . '<span class="muted small">' . ($owner ? ($fresh ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt – erst bestätigen') : 'nur ansehen – stellt nur die Besitzerin') . '</span></div>';
+    $h .= '<p class="rl-note">Je Rolle, wie streng Zwei-Faktor gilt. Für ein Konto zählt die <b>strengste</b> seiner Rollen. Wer 2FA eingerichtet hat, wird beim Anmelden weiter danach gefragt.</p><ul class="tf-modes">';
+    foreach (TWOFA_MODES as $mk => [$ml, $md]) $h .= '<li><b>' . e($ml) . '</b> – ' . e($md) . '</li>';
+    $h .= '</ul>';
+    if ($owner && !$fresh) {
+        $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-step"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_stepup">'
+            . '<p class="rl-note">Zum Ändern mit Passwort und 2FA bestätigen (gilt 5 Minuten):</p>' . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+    }
+    $map = twofa_role_map();
+    $h .= '<div class="tf-table" role="table" aria-label="2FA-Pflicht je Rolle"><div class="tf-row tf-head" role="row"><span role="columnheader">Rolle</span><span role="columnheader">2FA-Pflicht</span></div>';
+    foreach (roles_all() as $r) {
+        $k = role_kind($r);
+        if ($k === 'trenner' || $k === 'farbe') continue;
+        $id = (int)$r['id']; $lv = twofa_role_level($r);
+        [$c] = roles_color_fix((string)$r['color']);
+        $h .= '<div class="tf-row" role="row"><span role="cell" class="tf-rn" style="--rc: ' . e($c) . ';"><span class="rl-dot" aria-hidden="true"></span><span data-no-i18n>' . e($r['name']) . '</span>'
+            . (isset($map[$id]) ? '' : ' <small class="muted">(Standard)</small>') . '</span><span role="cell">';
+        if ($ro) $h .= '<b>' . e(TWOFA_MODES[$lv][0]) . '</b>';
+        else {
+            $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-f"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_role"><input type="hidden" name="id" value="' . $id . '">'
+                . '<label class="sr-only" for="tf' . $id . '">2FA-Pflicht für ' . e($r['name']) . '</label><select id="tf' . $id . '" name="mode">';
+            foreach (TWOFA_MODES as $mk => [$ml]) $h .= '<option value="' . e($mk) . '"' . ($mk === $lv ? ' selected' : '') . '>' . e($ml) . '</option>';
+            $h .= '</select><button class="btn btn-sm">Speichern</button></form>';
+        }
+        $h .= '</span></div>';
+    }
+    $h .= '</div>';
+    // Rechte-Liste
+    $tp = twofa_perms();
+    $h .= '<h3 class="tf-h">Rechte, die immer 2FA brauchen</h3><p class="rl-note">Änderungen mit diesen Rechten gehen nur mit einer Anmeldung, die einen zweiten Faktor bewiesen hat – egal welche Rolle.</p>';
+    if ($ro) {
+        $h .= '<ul class="tf-perms">' . ($tp ? implode('', array_map(fn($p) => '<li>' . e(ROLE_PERM_TITLES[$p] ?? $p) . ' <code>' . e($p) . '</code></li>', $tp)) : '<li class="muted">keine</li>') . '</ul>';
+    } else {
+        $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-pf"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_perms"><div class="tf-perms-grid">';
+        foreach (PERMISSIONS as $pk => [$pl]) {
+            $pid = 'tfp_' . str_replace('.', '_', $pk);
+            $h .= '<label class="tf-pc" for="' . $pid . '"><input type="checkbox" id="' . $pid . '" name="perms[]" value="' . e($pk) . '"' . (in_array($pk, $tp, true) ? ' checked' : '') . '> <span>' . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</span></label>';
+        }
+        $h .= '</div><button class="btn btn-sm">Rechte-Liste speichern</button></form>';
+    }
+    // Stufe „passkey“: Leerlauf bis zur neuen Bestätigung
+    $idle = twofa_pk_idle();
+    $h .= '<h3 class="tf-h">🔑 Nur Passkey: neue Bestätigung nach</h3>';
+    if ($ro) $h .= '<p class="rl-note"><b>' . $idle . ' Minuten</b> ohne Admin-Zentrale.</p>';
+    else {
+        $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-f"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_idle"><label class="sr-only" for="tfIdle">Minuten</label><select id="tfIdle" name="min">';
+        foreach ([5, 10, 15, 30, 45, 60, 90, 120] as $mi) $h .= '<option value="' . $mi . '"' . ($mi === $idle ? ' selected' : '') . '>' . $mi . ' Minuten ohne Zentrale</option>';
+        $h .= '</select><button class="btn btn-sm">Speichern</button></form>';
+    }
+    $h .= '<p class="rl-note">„Nur Passkey/Schlüssel“ einschalten geht für eine eigene Rolle nur mit mindestens einem eingetragenen Passkey (besser zwei). Notfall nur als root: <code>ghostnode login 2fa-hebel-zuruecksetzen</code>.</p>';
+    $h .= '<p class="rl-note">Schutz <b>senken</b> (niedrigere Stufe, Recht aus der Liste nehmen) braucht zusätzlich die Freigabe auf deinem Gerät (Admin-App), sobald ein Freigabe-Gerät eingetragen ist. Erhöhen gilt sofort. Alles steht im Audit-Log.</p>';
+    // fester Boden
+    $h .= '<h3 class="tf-h">🧱 Fester Boden – kein Hebel senkt ihn</h3><p class="rl-note">Hier gilt immer eine frische Bestätigung mit Passwort und zweitem Faktor (Code oder Passkey) – auch nach einer Anmeldung ohne 2FA. Auf Stufe „Nur Passkey/Schlüssel“ zählt dabei nur ein Passkey mit PIN/Biometrie, kein App-Code. Ohne eingerichteten zweiten Faktor bleiben diese Bereiche im Web gesperrt.</p><ul class="tf-floor">';
+    foreach (TWOFA_HARD_FLOOR as $fl => $where) $h .= '<li><b>' . e($fl) . '</b><small>' . e($where) . '</small></li>';
+    return $h . '</ul></section>';
+}
+
+/**
+ * 🔐 Passkey-Tor der Admin-Zentrale (Stufe „passkey“): eigene, schlichte Seite. $kind = 'gate' (bestätigen) | 'setup' (erst Passkey einrichten).
+ * Bestätigen: assets/js/webauthn.js (data-wa-prove) → webauthn.php?a=stepup_* fordert hier userVerification = required und vermerkt die
+ * Bestätigung (twofa_pk_mark); „Weiter“ lädt die Zentrale neu.
+ */
+function admin_twofa_gate_page(array $me, string $kind): void {
+    header('Cache-Control: no-store');
+    header('Content-Type: text/html; charset=utf-8');
+    $av = sec_available(user_load((int)$me['id']) ?: $me);
+    $v = fn(string $f) => (int)@filemtime(APP_ROOT . '/' . $f);
+    echo '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex, nofollow">'
+        . '<title>Admin-Zentrale – Passkey bestätigen</title><link rel="stylesheet" href="assets/css/hig.css?v=' . $v('assets/css/hig.css') . '"><link rel="stylesheet" href="assets/css/admin.css?v=' . $v('assets/css/admin.css') . '">'
+        . '<link rel="stylesheet" href="assets/css/roles.css?v=' . $v('assets/css/roles.css') . '"></head><body class="tf-gate-body"><main class="tf-gate" aria-labelledby="tfgT"><div class="panel">'
+        . '<div class="panel-title"><span id="tfgT">// 🔐 Admin-Zentrale</span><span class="muted small">' . e(user_label($me)) . '</span></div>';
+    if ($kind === 'setup') {
+        echo '<p>Für dein Konto gilt die 2FA-Stufe <b>„Nur Passkey/Schlüssel“</b>: die Admin-Zentrale öffnet sich nur mit einem Passkey oder Sicherheitsschlüssel mit PIN oder Biometrie (z. B. Windows Hello).</p>'
+            . '<p>Du hast noch keinen eingetragen. Richte ihn unter „Mein Konto“ ein – <b>am besten zwei</b> (z. B. Windows Hello und einen Stick), falls einer verloren geht.</p>'
+            . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#passkeys">🔑 Passkey einrichten</a></p>';
+    } else {
+        echo '<p>Bitte mit deinem <b>Passkey oder Sicherheitsschlüssel</b> bestätigen – mit PIN, Fingerabdruck oder Gesicht (z. B. Windows Hello). Code aus der App und Passwort allein reichen hier nicht.</p>'
+            . '<form method="GET" action="admin.php" class="tf-gate-act">';
+        foreach (['tab', 'user', 'role'] as $k) if (isset($_GET[$k]) && is_scalar($_GET[$k])) echo '<input type="hidden" name="' . $k . '" value="' . e(mb_substr((string)$_GET[$k], 0, 60)) . '">';
+        foreach (['passkey' => '🔑 Mit Passkey bestätigen', 'key' => '🗝️ Mit Sicherheitsschlüssel bestätigen'] as $c => $l)
+            if ($av[$c]) echo '<button type="button" class="btn" data-wa-need data-wa-prove="' . $c . '" hidden>' . e($l) . '</button> ';
+        echo '<button class="btn btn-gold">Weiter zur Zentrale</button><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p></form>'
+            . '<p class="muted small" data-wa-unsupported hidden>Dieser Browser kann keine Passkeys – bitte einen aktuellen Browser nutzen.</p>'
+            . '<p class="muted small">Gilt, bis du ' . twofa_pk_idle() . ' Minuten nicht in der Zentrale warst. Passkey verloren? Nur als root auf dem Server: <code>ghostnode login 2fa-hebel-zuruecksetzen</code>.</p>';
+    }
+    echo '<form method="POST" action="admin.php" class="tf-gate-out"><input type="hidden" name="action" value="logout"><button class="btn btn-sm">Abmelden</button></form>'
+        . '</div></main><script src="assets/js/webauthn.js?v=' . $v('assets/js/webauthn.js') . '"></script></body></html>';
 }
 
 function admin_roles_detail(array $me, array $r, array $roles, array $counts, string $rt, bool $owner, int $def): void {
@@ -203,6 +319,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
     }
     echo '<a class="btn btn-sm rl-close" href="admin.php?tab=roles&amp;role=0" data-rl-close aria-label="Schließen (Esc)" title="Schließen (Esc)">✕</a></div>';
 
+    if ($k !== 'trenner' && $k !== 'farbe') echo '<p class="rl-note tf-inline">🔐 2FA-Pflicht: <b>' . e(TWOFA_MODES[twofa_role_level($r)][0]) . '</b> · <a href="admin.php?tab=roles&amp;role=' . $id . '#twofa">2FA-Hebel</a></p>';
     if ($k === 'verwaltet') echo '<div class="rl-banner" role="note">⚙ Diese Rolle wird durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? 'eine Integration') . '</b> verwaltet – sie wird automatisch vergeben und entzogen und lässt sich nicht von Hand zuweisen.'
         . ((string)$r['slug'] === 'verified18' ? ' Sie gibt selbst nie Zugang zum 18+-Bereich.' : '') . '</div>';
     if ($ro) echo '<div class="rl-banner rl-banner-lock" role="note">🔒 ' . e($why) . ' Du kannst sie nur ansehen.</div>';
