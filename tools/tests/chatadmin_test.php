@@ -347,6 +347,11 @@ t(str_contains($tor, "PHP_SAPI === 'cli'") && str_contains($tor, "http_response_
 t(str_contains($gate, 'mxa_issue_reason($me)') && str_contains($gate, 'guard_post()') && str_contains($gate, 'HTTP_SEC_FETCH_SITE'), 'Einlass-Seite: Prüfung, Formular-Schutz, fremde Herkunft erst bestätigen');
 t(in_array('chatadmin-gate.php', PAGE_IGNORE, true), 'chatadmin-gate.php erscheint in keinem Menü/Index');
 
+// Synapse Admin nimmt nur einen Ursprung ohne Pfad: /_matrix/client/ und /_synapse/admin/ auf chat.<domain> → derselbe Filter wie /admin-api/
+t(mxa_api_uri('/_synapse/admin/v2/users?from=0') === '/admin-api/_synapse/admin/v2/users?from=0' && mxa_api_uri('/_matrix/client/r0/login') === '/admin-api/_matrix/client/r0/login'
+  && mxa_api_uri('/admin-api/_matrix/client/r0/login') === '/admin-api/_matrix/client/r0/login' && mxa_api_uri('/_synapse%2Fadmin/v2/users') === '/_synapse%2Fadmin/v2/users'
+  && mxa_api_uri('//_synapse/admin/v2/users') === '//_synapse/admin/v2/users' && mxa_api_uri('/_matrix/federation/v1/version') === '/_matrix/federation/v1/version',
+  'Ursprung ohne Pfad: nur /_matrix/client/ und /_synapse/admin/ werden auf /admin-api/ abgebildet, alles andere bleibt (→ 403)');
 session_write_close();
 rmrf($tmp);
 echo "\nchatadmin_test ($engine): $n Tests, $fails Fehler\n";

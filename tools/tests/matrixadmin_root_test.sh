@@ -109,7 +109,7 @@ D=$MX_ADM_ROOT/current
 [ -L "$D" ] && [ "$(readlink "$D")" = "synapse-admin-$MX_ADM_VERSION" ] && [ -f "$D/assets/index-Ab12_c.js" ]; t $(( $? == 0 )) "Dateien unter $MX_ADM_ROOT/current (fester Stand)"
 grep -q '<script type="module" src="./assets/index-Ab12_c.js"></script>' "$D/index.html" && ! grep -qE 'textContent|__SYNAPSE|https?://' "$D/index.html" && grep -q 'Apache-2.0' "$D/index.html"
 t $(( $? == 0 )) "eigene index.html: nur das Bündel, kein Inline-Skript, keine fremden Links, Lizenz-Hinweis"
-[ "$(command python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])))' "$D/config.json")" = "{'restrictBaseUrl': 'https://chat.gn.example/admin-api'}" ]
+[ "$(command python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])))' "$D/config.json")" = "{'restrictBaseUrl': 'https://chat.gn.example'}" ]
 t $(( $? == 0 )) "config.json: nur der eigene Filter (restrictBaseUrl), nichts sonst"
 [ -f "$MX_EXCLUDE" ] && command python3 -I -c 'import json,sys; j=json.load(open(sys.argv[1])); assert j["v"]==1 and j["rooms"]==[]' "$MX_EXCLUDE"
 t $(( $? == 0 )) "🔞-Ausschluss-Liste angelegt (sonst sperrt die Webseite alle Raum-Funktionen)"
@@ -119,7 +119,7 @@ has "$NG" 'GN-MATRIX-ADMIN'; t $(( $? == 0 )) "nginx neu geschrieben mit /admin/
 awk -v d="$T" '/^server \{/{n++} {print > (d "/srv" n)}' "$NG"
 HS=$(grep -l 'server_name matrix.gn.example;' "$T"/srv* | grep -v srv1 | head -1); WEB=$(grep -l 'server_name chat.gn.example;' "$T"/srv* | grep -v srv1 | head -1)
 ! grep -qE 'location [=^~ ]*/admin|_gn_admin|auth_request' "$HS" && has "$HS" 'location \^~ /_synapse/admin \{ return 404; \}'; t $(( $? == 0 )) "matrix.<domain>: kein /admin/, /_synapse/admin weiter 404"
-! grep -q '_synapse/admin' "$WEB" && ! grep -q "proxy_pass" "$WEB"; t $(( $? == 0 )) "chat.<domain>: nirgends /_synapse/admin oder proxy_pass (Schnittstelle nur über PHP)"
+! grep -q "proxy_pass" "$WEB" && has "$WEB" 'location \^~ /_synapse/ \{ return 404; \}'; t $(( $? == 0 )) "chat.<domain>: kein proxy_pass (Schnittstelle nur über PHP), übriges /_synapse 404"
 command python3 -I - "$WEB" <<'PY'; t $(( $? == 0 )) "Tor (auth_request + 401/403-Seiten) in /admin/ UND /admin-api/, Prüf-Ort intern, Tor-Pfade ohne Tor"
 import re, sys
 s = open(sys.argv[1]).read()
@@ -131,14 +131,15 @@ def block(head):
             d -= 1
             if d == 0: return s[i:j + 1]
     raise SystemExit("kein Block " + head)
-for loc in ("location ^~ /admin/ {", "location ^~ /admin-api/ {"):
+for loc in ("location ^~ /admin/ {", "location ^~ /admin-api/ {", "location ^~ /_matrix/client/ {", "location ^~ /_synapse/admin/ {"):
     b = block(loc)
     for need in ("auth_request /_gn_admin/pruefen;", "error_page 401 = @gn_adm_anmelden;", "error_page 403 = @gn_adm_verweigert;", "access_log off;"):
         assert need in b, (loc, need)
     assert "auth_request off" not in b
 a = block("location ^~ /admin/ {"); api = block("location ^~ /admin-api/ {")
 assert "limit_except GET HEAD { deny all; }" in a and "frame-ancestors 'none'" in a and "script-src 'self';" in a and "unsafe-eval" not in a and "X-Frame-Options DENY" in a
-assert "GN_CHATADMIN api;" in api and "client_max_body_size 64k;" in api and "chatadmin-tor.php" in api
+for b in (api, block("location ^~ /_matrix/client/ {"), block("location ^~ /_synapse/admin/ {")):   # Synapse Admin braucht einen Ursprung ohne Pfad
+    assert "GN_CHATADMIN api;" in b and "client_max_body_size 64k;" in b and "chatadmin-tor.php" in b and "proxy_pass" not in b and "return" not in b
 p = block("location = /_gn_admin/pruefen {"); assert "internal;" in p and "GN_CHATADMIN pruefen;" in p and "fastcgi_pass_request_body off;" in p
 v = block("location @gn_adm_verweigert {"); assert "if ($gn_adm_why = panik)" in v and "return 503" in v
 for named in ("location @gn_adm_anmelden {", "location @gn_adm_verweigert {", "location = /_gn_admin/einlass {"):
@@ -179,18 +180,18 @@ if command -v openssl >/dev/null && [ -x /usr/sbin/nginx ] && /usr/sbin/nginx -V
                 bad=""
                 case $mode in
                 keine)
-                    for p in /admin/ /admin/index.html /admin/config.json /admin/assets/index-Ab12_c.js /admin-api/_synapse/admin/v2/users /admin-api/_matrix/client/r0/login; do
+                    for p in /admin/ /admin/index.html /admin/config.json /admin/assets/index-Ab12_c.js /admin-api/_synapse/admin/v2/users /admin-api/_matrix/client/r0/login /_synapse/admin/v1/server_version /_matrix/client/r0/login; do
                         r=$(q GET chat.gn.example "$p"); case "$r" in "302 https://gn.example/chatadmin-gate.php"*) ;; *) bad="$bad GET$p→$r" ;; esac; done
                     r=$(q POST chat.gn.example /admin-api/_synapse/admin/v1/deactivate/x); case "$r" in "302 https://gn.example/chatadmin-gate.php"*) ;; *) bad="$bad POST-api→$r" ;; esac ;;
                 panik)
-                    for p in /admin/ /admin-api/_synapse/admin/v2/users; do r=$(q GET chat.gn.example "$p"); case "$r" in "503 "*) ;; *) bad="$bad $p→$r" ;; esac; done ;;
+                    for p in /admin/ /admin-api/_synapse/admin/v2/users /_synapse/admin/v2/users /_matrix/client/r0/login; do r=$(q GET chat.gn.example "$p"); case "$r" in "503 "*) ;; *) bad="$bad $p→$r" ;; esac; done ;;
                 offen)
                     r=$(q GET chat.gn.example /admin/); case "$r" in "200 "*) ;; *) bad="$bad /admin/→$r" ;; esac
                     r=$(q POST chat.gn.example /admin/); case "$r" in "403 "*) ;; *) bad="$bad POST/admin/→$r" ;; esac
-                    r=$(q GET chat.gn.example /admin-api/_synapse/admin/v2/users); case "$r" in "502 "*) ;; *) bad="$bad api→$r(erwartet 502: PHP-Pool fehlt im Test)" ;; esac ;;
+                    for p in /admin-api/_synapse/admin/v2/users /_synapse/admin/v2/users /_matrix/client/r0/login; do r=$(q GET chat.gn.example "$p"); case "$r" in "502 "*) ;; *) bad="$bad api$p→$r(erwartet 502: PHP-Pool fehlt im Test)" ;; esac; done ;;
                 esac
                 for h in chat.gn.example matrix.gn.example; do for p in /_synapse/admin/v1/server_version /_synapse/admin/v2/users //_synapse/admin/v1/rooms "/_synapse/%61dmin/v2/users" "/_synapse%2Fadmin/v2/users" "/_matrix/../_synapse/admin/v2/users" "/_matrix/%2e%2e/_synapse/admin/v2/users" "/_SYNAPSE/admin/v2/users"; do
-                    r=$(q GET "$h" "$p"); case "$r" in "404 "*|"503 "*|"302 https://chat.gn.example/") ;; *) bad="$bad $h$p→$r" ;; esac; done; done   # 302 = nicht an Synapse (Groß/Klein: Synapse kennt nur /_synapse)
+                    r=$(q GET "$h" "$p"); case "$h $r" in *" 404 "*|*" 503 "*|*" 302 https://chat.gn.example/"|"chat.gn.example 502 "*|"chat.gn.example 302 https://gn.example/chatadmin-gate.php"*) ;; *) bad="$bad $h$p→$r" ;; esac; done; done   # chat: 502/302 = nur PHP bzw. Tor (dort gibt es kein proxy_pass)   # 302 = nicht an Synapse (Groß/Klein: Synapse kennt nur /_synapse)
                 /usr/sbin/nginx -p "$N" -c "$N/conf/nginx-run.conf" -s stop 2>/dev/null; sleep 0.3
                 [ -z "$bad" ]; t $(( $? == 0 )) "echter nginx ($mode): $(case $mode in keine) echo 'ohne Tor-Sitzung → Webseite (auch API)';; panik) echo 'Not-Aus → 503';; offen) echo 'Sitzung gültig → Dateien, API nur an PHP';; esac); /_synapse/admin überall 404 $bad"
             else

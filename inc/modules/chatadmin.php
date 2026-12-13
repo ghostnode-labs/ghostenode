@@ -568,6 +568,15 @@ function mxa_audit(?array $u, string $method, string $path, string $query, int $
 }
 
 /**
+ * Synapse Admin 0.11.4 nimmt als Server-Adresse nur einen Ursprung ohne Pfad (isValidBaseUrl in src/synapse/synapse.ts) – darum ist
+ * restrictBaseUrl https://chat.<domain>, und nginx reicht dort /_matrix/client/… und /_synapse/admin/… (hinter dem Tor) an diesen Filter.
+ * Beide Wege landen in derselben Prüfung: nur diese zwei Anfänge werden auf /admin-api/… abgebildet, alles andere bleibt, wie es ist (→ 403).
+ */
+function mxa_api_uri(string $uri): string {
+    return str_starts_with($uri, '/_matrix/client/') || str_starts_with($uri, '/_synapse/admin/') ? '/admin-api' . $uri : $uri;
+}
+
+/**
  * Eine Anfrage an /admin-api/… (nach gültiger Tor-Sitzung $s) → [Status, Köpfe, Inhalt].
  * $hdr: authorization, origin, sec_fetch_site (kleingeschriebene Schlüssel), $uri = REQUEST_URI.
  */
@@ -855,7 +864,7 @@ function mxa_tor(string $aktion, array $srv, array $cookies, array $get, string 
             if ($why === 'panik') return mxa_deny(503, 'Not-Aus – GhostChat-Admin geschlossen.', 'M_UNKNOWN');
             if ($why !== '' || !$s) return mxa_deny(401, 'GhostChat-Admin: bitte neu öffnen.', 'M_UNKNOWN_TOKEN');
             try {
-                return mxa_api($s, $method, (string)($srv['REQUEST_URI'] ?? ''), [
+                return mxa_api($s, $method, mxa_api_uri((string)($srv['REQUEST_URI'] ?? '')), [
                     'authorization' => (string)($srv['HTTP_AUTHORIZATION'] ?? ''), 'origin' => (string)($srv['HTTP_ORIGIN'] ?? ''),
                     'sec_fetch_site' => (string)($srv['HTTP_SEC_FETCH_SITE'] ?? '')], $body, $c);
             } catch (Throwable $e) {

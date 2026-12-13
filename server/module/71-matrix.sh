@@ -857,7 +857,7 @@ mx_turn_ready() {   # 0 = coturn hier eingerichtet + Geheimnis brauchbar; sonst 
 mx_turn_reachable() {   # coturn läuft und lauscht auf 3478
     is_active coturn || return 1
     command -v ss >/dev/null 2>&1 || return 0
-    ss -lntuH 2>/dev/null | awk '{print $5}' | grep -qE ':3478$'
+    ss -lntuH 2>/dev/null | awk '$5 ~ /:3478$/ {f=1} END {exit !f}'   # ohne „grep -q“: bei vielen Sockets bräche awk mit SIGPIPE ab (pipefail → falsche Warnung)
 }
 mx_calls_on() { [ "${MX_CALLS:-1}" = 1 ] && mx_turn_ready; }
 mx_calls_cut() {   # 📞 Not-Aus: laufende Anrufe sofort beenden – coturn neu starten verwirft ALLE Relais-Zuteilungen. Synapse ist ab jetzt
@@ -1303,7 +1303,7 @@ mx_strip_cmd() {   # ghostnode matrix strip [status|sync [auto]|einrichten|raum 
 #   Anmeldung in Synapse Admin nur „Mit GhostNode anmelden“ (SSO über matrix.<domain>) mit dem EIGENEN Matrix-Konto – Synapse-Admin ist es
 #            nur über den Abgleich (Superuser der Webseite). Das Token von gnsystem verlässt den Server nie.
 #   Dateien  $MX_ADM_ROOT/synapse-admin-<v> (root, nur lesbar), eigene index.html (ohne Inline-Skript, ohne fremde Links) + config.json
-#            (restrictBaseUrl = nur https://chat.<domain>/admin-api); Einstellung für die Webseite $MX_ADM_ENV (0640 root:<Web-Benutzer>)
+#            (restrictBaseUrl = nur https://chat.<domain> – /_matrix/client/ und /_synapse/admin/ dort nur über den Filter); Einstellung für die Webseite $MX_ADM_ENV (0640 root:<Web-Benutzer>)
 MX_ADM_VERSION=0.11.4
 MX_ADM_SHA256=fe76fc198540b6ecd29cca0f689e61c6de1183f9d2a4b6662734c2e69cbcb2c9
 MX_ADM_URL=${MX_ADM_URL:-https://github.com/Awesome-Technologies/synapse-admin/releases/download}
@@ -1338,8 +1338,8 @@ mx_adm_index_html() {   # eigene Startseite (statt der mitgelieferten): kein Inl
 </html>
 EOT
 }
-mx_adm_config_json() {   # nur der eigene Homeserver – über den Filter /admin-api/ (nie direkt /_synapse/admin)
-    MX_J_U="https://$MX_WEB_HOST/admin-api" python3 -I -c 'import json,os; print(json.dumps({"restrictBaseUrl": os.environ["MX_J_U"]}))'
+mx_adm_config_json() {   # nur der eigene Ursprung chat.<domain> – dort gehen die Schnittstellen-Pfade nur an den Filter (nie direkt an Synapse)
+    MX_J_U="https://$MX_WEB_HOST" python3 -I -c 'import json,os; print(json.dumps({"restrictBaseUrl": os.environ["MX_J_U"]}))'
 }
 mx_adm_fetch() {   # mx_adm_fetch VERSION – laden (nur wenn nötig), SHA-256 + Inhalt prüfen, eigene index.html + config.json, „current“ umstellen
     local v=$1 dir=$MX_ADM_ROOT/synapse-admin-$1 tmp out js n
@@ -1423,12 +1423,19 @@ mx_adm_nginx() {   # Orte im Server-Block von chat.<domain> (nur bei „admin an
     echo "        add_header X-Robots-Tag \"noindex, nofollow\" always;"
     echo "        add_header Content-Security-Policy \"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'\" always;"
     echo "    }"
-    echo "    location ^~ /admin-api/ {"   # einziger Weg zur Admin-Schnittstelle: Liste erlaubter Pfade + 🔞-Filter in PHP, dann 127.0.0.1:$MX_PORT
-    mx_adm_gate
-    echo "        client_max_body_size 64k;"
-    mx_adm_tor api
-    echo "        fastcgi_read_timeout 120s;"
-    echo "    }"
+    local loc
+    # /admin-api/ = Weg zur Admin-Schnittstelle: Liste erlaubter Pfade + 🔞-Filter in PHP, dann 127.0.0.1:$MX_PORT. Synapse Admin 0.11.4 nimmt als
+    # Server-Adresse nur einen Ursprung ohne Pfad – darum gehen auf chat.<domain> auch /_matrix/client/ und /_synapse/admin/ an denselben Filter
+    # (mxa_api_uri bildet sie auf /admin-api/… ab). Element spricht nie mit chat.<domain>/_matrix (Homeserver ist matrix.<domain>); Synapse direkt nie.
+    for loc in /admin-api/ /_matrix/client/ /_synapse/admin/; do
+        echo "    location ^~ $loc {"
+        mx_adm_gate
+        echo "        client_max_body_size 64k;"
+        mx_adm_tor api
+        echo "        fastcgi_read_timeout 120s;"
+        echo "    }"
+    done
+    echo "    location ^~ /_synapse/ { return 404; }"   # alles andere unter /_synapse (auch /_synapse/admin ohne Schrägstrich) nie
     echo "    location = /_gn_admin/pruefen {"; echo "        internal;"; mx_adm_tor pruefen ohne-body; echo "    }"
     echo "    location = /_gn_admin/einlass {"; echo "        access_log off;"; mx_adm_tor einlass ohne-body; echo "    }"   # Ticket im Link: nie ins Protokoll
     echo "    location = /_gn_admin/abmelden {"; mx_adm_tor abmelden ohne-body; echo "    }"
