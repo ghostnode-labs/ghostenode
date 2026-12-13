@@ -1450,7 +1450,7 @@
         const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
         const show = d => {
             info = d;
-            for (const k of ['watch', 'favorites', 'notifs', 'events', 'clubs', 'battery']) pp[k].checked = !!d.prefs[k];
+            for (const k of ['watch', 'favorites', 'notifs', 'events', 'clubs', 'battery', 'mentions']) pp[k].checked = !!d.prefs[k];
             pp.events_min.value = d.prefs.events_min; pp.quiet_from.value = d.prefs.quiet_from; pp.quiet_to.value = d.prefs.quiet_to;
             $('#pushDev').innerHTML = (!supported ? '⚠ Dieser Browser kann keine Push-Meldungen.' : Notification.permission === 'denied' ? '⚠ Benachrichtigungen sind für diese Seite im Browser blockiert.' : '')
                 + (d.subs.length ? '<div>' + d.subs.map(s => '📱 ' + esc(s.ua || 'Gerät') + ' · seit ' + new Date(s.created * 1000).toLocaleDateString('de-DE') + (s.last_ok ? ' · zuletzt zugestellt ' + new Date(s.last_ok * 1000).toLocaleString('de-DE') : '') + ' <a href="#" data-pushdel="' + s.id + '">abmelden</a>').join('<br>') + '</div>' : '<div>Noch kein Gerät angemeldet.</div>');
@@ -1479,7 +1479,7 @@
         pp.addEventListener('submit', e => {
             e.preventDefault();
             const data = { quiet_from: pp.quiet_from.value, quiet_to: pp.quiet_to.value, events_min: pp.events_min.value };
-            for (const k of ['watch', 'favorites', 'notifs', 'events', 'clubs', 'battery']) data[k] = pp[k].checked ? 1 : '';
+            for (const k of ['watch', 'favorites', 'notifs', 'events', 'clubs', 'battery', 'mentions']) data[k] = pp[k].checked ? 1 : '';
             api('push_prefs', data).then(d => { toast(d.msg); show(d); }).catch(x => toast(x.message, true));
         });
     }

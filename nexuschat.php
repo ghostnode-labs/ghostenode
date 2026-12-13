@@ -26,12 +26,18 @@
  *   wait_inbox {token} → Anfragen an mich (nur über GhostNode verbunden)   wait_answer {token, from, answer: accept|decline|block|report, note?}
  *   wait_cancel / wait_done {token, to}   blocks {token}   block {token, uid, on}
  *   Blockierte Absender: ihre Nachrichten an mich werden in „send“ still verworfen.
+ * Chat-Paket 1 (inc/modules/chatevents.php, Format docs/chat-events.md): Antworten, Weiterleiten, Reaktionen, Bearbeiten, Löschen und Lesebestätigungen
+ *   sind verschlüsselte Ereignisse in ganz normalen Nachrichten – der Server sieht davon nichts. Zusätzlich je Eintrag in „send“:
+ *   eph = 1     → flüchtig („schreibt gerade …“): nur an gerade aktive Geräte, höchstens 20 s, kommt bei fetch als „eph“ und wird sofort gelöscht
+ *   mention = 1 → Erwähnung: Benachrichtigung ohne Inhalt an genau diesen Empfänger (nur wenn er die Nachricht auch bekommt, nicht bei Blockierung)
+ *   Alte Clients schicken/lesen diese Felder nicht und arbeiten unverändert.
  * Nachrichten liegen höchstens 30 Tage und werden nach dem Abholen gelöscht; Bilder höchstens 30 Tage.
  */
 require_once __DIR__ . '/inc/core/jsonguard.php'; json_guard();
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/nexusacct.php';
 require_once __DIR__ . '/inc/modules/chatwait.php';
+require_once __DIR__ . '/inc/modules/chatevents.php';
 
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -125,7 +131,7 @@ function ch_devices_for(PDO $db, array $acc, string $uid, array $in): array {
 try {
     $acc = nx_auth((string)($in['token'] ?? ''));
     $db = ch_db();
-    if (mt_rand(1, 100) === 1) { $db->prepare('DELETE FROM chat_inbox WHERE created < ?')->execute([time() - 30 * 86400]); ch_blob_cleanup($db); cw_cleanup($db); }
+    if (mt_rand(1, 100) === 1) { $db->prepare('DELETE FROM chat_inbox WHERE created < ?')->execute([time() - 30 * 86400]); ch_blob_cleanup($db); cw_cleanup($db); ch_events_cleanup($db); }
     switch ($a) {
         case 'publish': {
             $ikd = ch_key((string)($in['ik_dh'] ?? '')); $iks = ch_key((string)($in['ik_sig'] ?? ''));
@@ -210,28 +216,39 @@ try {
             if (!$msgs || count($msgs) > 50) throw new NxError('1 bis 50 Nachrichten je Aufruf.');
             $n = $db->prepare('SELECT COUNT(*) FROM chat_inbox WHERE from_uid = ? AND created > ?'); $n->execute([$acc['vrc_id'], time() - 3600]);
             if ((int)$n->fetchColumn() > 3000) throw new NxError('Zu viele Nachrichten – kurz Pause.');
-            $chk = $db->prepare('SELECT 1 FROM chat_devices WHERE device_id = ? AND vrc_id = ?');
+            $chk = $db->prepare('SELECT * FROM chat_devices WHERE device_id = ? AND vrc_id = ?');
             $ins = $db->prepare('INSERT INTO chat_inbox (to_device, to_uid, from_uid, from_device, body, created) VALUES (?, ?, ?, ?, ?, ?)');
-            $ok = 0; $blk = [];
+            $ok = 0; $blk = []; $poke = []; $ment = [];
+            $me = strtolower((string)$acc['vrc_id']);
+            $ephOver = null;   // Chat-Paket 1: Grenze für flüchtige Ereignisse (Aufrufe je Minute) erst prüfen, wenn welche dabei sind
             foreach ($msgs as $m) {
                 $to = strtolower((string)($m['to'] ?? '')); $dev = (string)($m['dev'] ?? ''); $body = (string)($m['body'] ?? '');
                 if (!nx_uid_ok($to) || $body === '' || strlen($body) > 30000) continue;
                 $chk->execute([$dev, $to]);
-                $real = (bool)$chk->fetchColumn(); $chk->closeCursor();
-                if (!$real) continue;   // erst die Geräteprüfung – sonst verriete „ok“ bei erfundenen Geräten die Blockierung
+                $drow = $chk->fetch(PDO::FETCH_ASSOC); $chk->closeCursor();
+                if (!$drow) continue;   // erst die Geräteprüfung – sonst verriete „ok“ bei erfundenen Geräten die Blockierung
                 // 9.9: hat mich der Empfänger blockiert, wird still verworfen (zählt als „ok“ wie eine Zustellung – der Absender erfährt nichts)
                 if (!isset($blk[$to])) $blk[$to] = cw_blocked($to, (string)$acc['vrc_id']);
                 if ($blk[$to]) { $ok++; continue; }
+                if (!empty($m['eph'])) {   // flüchtig: nie in den Briefkasten; nicht zustellbar (offline/zu viele) = still verworfen
+                    if ($ephOver === null) $ephOver = nw_rate_over('che|' . $me, CH_EPH_RATE);
+                    if (!$ephOver && ch_eph_put($db, $acc, $from, $drow, $body) && $to !== $me) $poke[$to] = 'chat_typing';
+                    $ok++; continue;
+                }
                 $ins->execute([$dev, $to, $acc['vrc_id'], $from['device_id'], $body, time()]);
+                if ($to !== $me) { $poke[$to] = 'chat'; if (!empty($m['mention'])) $ment[$to] = true; }
                 $ok++;
             }
+            foreach (array_keys($ment) as $to) ch_mention_note($db, $me, $to);
+            foreach ($poke as $to => $kind) ch_live_notify((string)$to, $kind);
             $out(['ok' => $ok]);
         }
         case 'fetch': {
             $d = ch_dev($acc, (string)($in['device'] ?? ''));
             $st = $db->prepare('SELECT id, from_uid, from_device, body, created FROM chat_inbox WHERE to_device = ? ORDER BY id LIMIT 200');
             $st->execute([$d['device_id']]);
-            $out(['msgs' => array_map(fn($m) => ['id' => (int)$m['id'], 'from' => $m['from_uid'], 'from_dev' => $m['from_device'], 'body' => $m['body'], 'at' => (int)$m['created']], $st->fetchAll(PDO::FETCH_ASSOC)), 'opks' => ch_opks($d['device_id'])] + ch_sig_counts($d['device_id']));
+            $msgs = array_map(fn($m) => ['id' => (int)$m['id'], 'from' => $m['from_uid'], 'from_dev' => $m['from_device'], 'body' => $m['body'], 'at' => (int)$m['created']], $st->fetchAll(PDO::FETCH_ASSOC));
+            $out(['msgs' => $msgs, 'opks' => ch_opks($d['device_id'])] + ch_sig_counts($d['device_id']) + ['eph' => ch_eph_take($db, $d['device_id'])]);
         }
         case 'ack': {
             $d = ch_dev($acc, (string)($in['device'] ?? ''));
@@ -289,7 +306,7 @@ try {
             $dev = (string)($in['device'] ?? '');
             $own = $db->prepare('SELECT 1 FROM chat_devices WHERE device_id = ? AND vrc_id = ?'); $own->execute([$dev, $acc['vrc_id']]);
             if (!$own->fetchColumn()) throw new NxError('Gerät nicht gefunden.');
-            foreach (['chat_opks WHERE device_id', 'chat_sig_opks WHERE device_id', 'chat_kyber_keys WHERE device_id', 'chat_inbox WHERE to_device', 'chat_devices WHERE device_id'] as $t) $db->prepare('DELETE FROM ' . $t . ' = ?')->execute([$dev]);
+            foreach (['chat_opks WHERE device_id', 'chat_sig_opks WHERE device_id', 'chat_kyber_keys WHERE device_id', 'chat_inbox WHERE to_device', 'chat_eph WHERE to_device', 'chat_devices WHERE device_id'] as $t) $db->prepare('DELETE FROM ' . $t . ' = ?')->execute([$dev]);
             nw_log($acc['vrc_id'], 'Chat-Gerät entfernt', $acc['vrc_id'], $dev);
             $out(['ok' => true]);
         }

@@ -466,6 +466,20 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 26;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 27) {
+        // Chat-Paket 1 (docs/chat-events.md): chat_eph = flüchtige Ereignisse („schreibt gerade …“) – nur Chiffretext, höchstens 20 s, nur an
+        // gerade aktive Geräte, einmal ausgeliefert und dann gelöscht (nie im 30-Tage-Briefkasten). chat_mentions = „A hat B erwähnt“ ohne Inhalt,
+        // ohne Gruppe, nur für die Benachrichtigung (Aufgabe vrcpush), höchstens 7 Tage. Nur neue Tabellen, idempotent.
+        $db->exec("
+        CREATE TABLE IF NOT EXISTS chat_eph (id INTEGER PRIMARY KEY AUTOINCREMENT, to_device TEXT NOT NULL, from_uid TEXT NOT NULL, from_device TEXT NOT NULL,
+                                body TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_chat_eph_dev ON chat_eph(to_device, id);
+        CREATE INDEX IF NOT EXISTS idx_chat_eph_exp ON chat_eph(expires);
+        CREATE TABLE IF NOT EXISTS chat_mentions (id INTEGER PRIMARY KEY AUTOINCREMENT, to_uid TEXT NOT NULL, from_uid TEXT NOT NULL, created INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_chat_mentions_to ON chat_mentions(to_uid, created);
+        PRAGMA user_version = 27;
+    ");
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------
@@ -628,7 +642,7 @@ function vrc_nexus_revoke_gn(int $uid, string $vid = ''): int {
             $cd = $vid === '' ? vrc_db()->prepare('SELECT device_id FROM chat_devices WHERE gn_uid = ?') : vrc_db()->prepare('SELECT device_id FROM chat_devices WHERE gn_uid = ? AND LOWER(vrc_id) = ?');
             $cd->execute($vid === '' ? [$uid] : [$uid, strtolower($vid)]);
             foreach ($cd->fetchAll(PDO::FETCH_COLUMN) as $dev)
-                foreach (['chat_opks WHERE device_id', 'chat_sig_opks WHERE device_id', 'chat_kyber_keys WHERE device_id', 'chat_inbox WHERE to_device', 'chat_devices WHERE device_id'] as $t) vrc_db()->prepare('DELETE FROM ' . $t . ' = ?')->execute([$dev]);
+                foreach (['chat_opks WHERE device_id', 'chat_sig_opks WHERE device_id', 'chat_kyber_keys WHERE device_id', 'chat_inbox WHERE to_device', 'chat_eph WHERE to_device', 'chat_devices WHERE device_id'] as $t) vrc_db()->prepare('DELETE FROM ' . $t . ' = ?')->execute([$dev]);
         } catch (Throwable $e) { /* Chat-Tabellen fehlen */ }
     } catch (Throwable $e) { error_log('vrc_nexus_revoke_gn: ' . $e->getMessage()); return 0; }
     if ($n > 0 && function_exists('audit')) audit('Nexus: Geräte widerrufen (GhostNode-Verbindung)', 'Konto #' . $uid . ($vid !== '' ? ' · ' . strtolower($vid) : '') . ' · ' . $n . ' Gerät(e)', 'security');

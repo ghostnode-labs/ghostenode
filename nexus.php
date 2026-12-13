@@ -1433,6 +1433,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
                 <label class="check"><input type="checkbox" name="events"> 📅 Gruppen-Events <input type="number" name="events_min" min="5" max="240" style="width:60px"> min vorher</label>
                 <label class="check"><input type="checkbox" name="clubs"> 🏠 zugesagte Club-Events (gleiche Vorlaufzeit)</label>
                 <label class="check"><input type="checkbox" name="battery"> 🔋 schwacher Akku (Uhr, Tracker, Controller)</label>
+                <label class="check"><input type="checkbox" name="mentions"> 📣 @Erwähnungen im Nexus-Gruppenchat (ohne Inhalt)</label>
             </div>
             <div style="display:flex;gap:8px;align-items:center;margin-top:8px;" class="vx-small">🌙 Ruhezeit <input type="time" name="quiet_from"> bis <input type="time" name="quiet_to"> <button class="btn btn-sm">Speichern</button></div>
             <p class="vx-small" id="pushTask"></p>
