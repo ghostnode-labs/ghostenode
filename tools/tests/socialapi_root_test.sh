@@ -275,6 +275,21 @@ grep -q 'pixiv zugang \[--stdin\] | pixiv zugang loeschen' "$RSRC"; t $(( $? == 
 : > "$LOG"; ( ARGS=(pixiv zugang loeschen); cmd_socialapi ) >/dev/null 2>&1; [ ! -e "$PX" ] && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "pixiv zugang loeschen: Datei weg, Dienst neu gestartet"
 ( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<"$PXV" >/dev/null 2>&1
 
+# ---- GhostStrip (18+, Darkroom) nie eine Quelle: Sperrliste aus darkroom.conf + darkroom-tor.env, fail closed, GhostPictures nie auf den Darkroom
+DRC=$CONF_DIR/darkroom.conf; DRT=$CONF_DIR/darkroom-tor.env; PXC=$CONF_DIR/pixelfed.conf
+printf "PXF_HOST='Bilder18.Example.org'\n" > "$DRC"; printf "DR_HOST='tor18.example.org'\n" > "$DRT"
+sed -i "/^SOCIALAPI_GHOSTPICTURES_HOST=/d" "$E"; printf "PXF_HOST='cdn.bilder18.example.org'\n" > "$PXC"
+( DR_PXF_CONF=$DRC DR_TOR_ENV=$DRT PXF_CONF=$PXC; sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_DENY_HOSTS='bilder18\.example\.org,tor18\.example\.org'\$" && has "$E" "^SOCIALAPI_GHOSTPICTURES_HOST=''\$"; t $(( $? == 0 )) "Darkroom-Rechner (auch Tor) gesperrt; GhostPictures auf einem Unter-Rechner davon wird ausgeschaltet"
+printf "PXF_INSTALLED='1'\n" > "$DRC"; printf "PXF_HOST='pixel.example.org'\n" > "$PXC"; : > "$OUT"
+( DR_PXF_CONF=$DRC DR_TOR_ENV=$T/fehlt.env PXF_CONF=$PXC DOMAIN=example.org; sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_DENY_HOSTS='darkroom\.example\.org'\$" && has "$E" "^SOCIALAPI_GHOSTPICTURES_HOST=''\$" && has "$OUT" 'GhostPictures bleibt aus'; t $(( $? == 0 )) "Darkroom ohne lesbaren Rechner: fail closed (GhostPictures aus, Vorgabe-Rechner gesperrt)"
+rm -f "$DRC" "$DRT"
+( DR_PXF_CONF=$DRC DR_TOR_ENV=$DRT PXF_CONF=$PXC; sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_GHOSTPICTURES_HOST='pixel\.example\.org'\$" && has "$E" "^SOCIALAPI_DENY_HOSTS=''\$"; t $(( $? == 0 )) "ohne Darkroom: GhostPictures aus pixelfed.conf"
+printf "SOCIALAPI_GHOSTSOCIALS_TOKEN='GS-geheim-1234567890'\nSOCIALAPI_GHOSTPICTURES='0'\n" >> "$E"; ( sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_GHOSTSOCIALS_TOKEN='GS-geheim-1234567890'\$" && has "$E" "^SOCIALAPI_GHOSTPICTURES='0'\$" && [ "$(stat -c %a "$E")" = 600 ]; t $(( $? == 0 )) "GhostSocials-Token und Schalter bleiben beim Neuschreiben (0600)"
+rm -f "$PXC"
 # ---- remove: Dienst, Code, Zwischenspeicher, Schlüssel der Aufrufer weg – Zugänge bleiben
 touch "$SA_DATA/cache.sqlite" "$SA_DATA/panic.json"; : > "$LOG"
 ( sa_remove ) >/dev/null 2>&1

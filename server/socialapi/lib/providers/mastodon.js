@@ -35,17 +35,25 @@ function build({ cfg, http, kv }, o) {
     async function get(h, path) {
         if (o.needsToken && !c.token && !path.startsWith('/api/v1/accounts/lookup')) throw M.err(501, 'not_supported', 'Pixelfed liefert Beiträge nur mit Zugang (Token) – nur Profile gehen ohne.');
         const headers = c.token && h === c.defaultHost ? { Authorization: 'Bearer ' + c.token } : {};
-        return (await http('mastodon', 'https://' + h + path, { headers })).data;
+        // Weiterleitungen nur zum selben Rechner (eigene Dienste) bzw. nie zu einer gesperrten 18+-Instanz – sonst könnte eine Instanz auf den Darkroom umlenken
+        const allowHost = n => (fixed ? n === h : true) && !deniedHost(n, c.deny || []);
+        return (await http('mastodon', 'https://' + h + path, { headers, allowHost })).data;
     }
     const pub = s => s && (s.visibility === 'public' || s.visibility === 'unlisted');
     function userOf(a, h) {
         const acct = String(a.acct || a.username || ''), full = acct.includes('@') ? acct : acct + '@' + h;
+        if (fromDenied(full.split('@').pop(), urlHost(a.url))) return null;
         return M.user({ provider: ID, id: full.toLowerCase(), handle: '@' + full, name: a.display_name || a.username, url: a.url, description: M.htmlToText(a.note, 2000), avatar: a.avatar_static || a.avatar, banner: a.header_static || a.header,
             followers: a.followers_count, following: a.following_count, posts: a.statuses_count, nsfw: false, created_at: a.created_at, platform: { bot: a.bot === true, locked: a.locked === true, instance: h } });
     }
+    /** Rechner einer Adresse ('' = keine/ungültige) */
+    const urlHost = u => { try { return new URL(String(u || '')).hostname.toLowerCase(); } catch (e) { return ''; } };
+    /** 18+: Konten/Beiträge/Medien, die von einer gesperrten Instanz stammen (Föderation), verlassen den Dienst nie */
+    const fromDenied = (...hs) => hs.some(x => x && deniedHost(x, c.deny || []));
     function postOf(s, h) {
         if (!pub(s)) return null;
         const a = s.account || {}, acct = String(a.acct || ''), full = acct.includes('@') ? acct : acct + '@' + h;
+        if (fromDenied(full.split('@').pop(), urlHost(s.url), urlHost(s.uri), urlHost(a.url), ...(s.media_attachments || []).flatMap(m => [urlHost(m && m.url), urlHost(m && m.remote_url), urlHost(m && m.preview_url)]))) return null;
         const types = { image: 'image', gifv: 'gif', video: 'video', audio: 'audio' };
         return M.post({
             provider: ID, id: String(s.id) + '@' + h, url: s.url || s.uri,
@@ -105,18 +113,20 @@ function build({ cfg, http, kv }, o) {
             const p = parse(id), a = await get(p.host, '/api/v1/accounts/lookup?acct=' + encodeURIComponent(p.name));
             if (!a || !a.id) throw M.err(404, 'not_found', 'Konto nicht gefunden.');
             if (a.suspended) throw M.err(410, 'gone', 'Konto ist gesperrt.');
-            return { item: userOf(a, p.host) };
+            const u = userOf(a, p.host);
+            if (!u) throw M.err(404, 'not_found', 'Konto nicht gefunden.');
+            return { item: u };
         },
         async search(q, { type, limit, source }) {
             const h = host(source);
             if (o.needsToken && !c.token) throw M.err(501, 'not_supported', 'Die Suche braucht bei Pixelfed den Zugang (Token) auf der eigenen Instanz.');
             if (type !== 'users' && !(c.token && h === c.defaultHost)) throw M.err(501, 'not_supported', 'Beiträge durchsuchen geht bei Mastodon nur mit Zugang auf der eigenen Instanz – Konten suchen: type=users.');
             const j = await get(h, '/api/v2/search?limit=' + Math.min(40, limit) + '&type=' + (type === 'users' ? 'accounts' : 'statuses') + '&q=' + encodeURIComponent(q)) || {};
-            return { items: type === 'users' ? (j.accounts || []).map(a => userOf(a, h)) : (j.statuses || []).map(s => postOf(s, h)).filter(Boolean) };
+            return { items: type === 'users' ? (j.accounts || []).map(a => userOf(a, h)).filter(Boolean) : (j.statuses || []).map(s => postOf(s, h)).filter(Boolean) };
         },
         async autocomplete(q, { source } = {}) {
             const h = host(source), j = await get(h, '/api/v2/search?limit=8&type=accounts&q=' + encodeURIComponent(q)) || {};
-            return { items: (j.accounts || []).filter(a => a && a.acct).map(a => { const full = String(a.acct).includes('@') ? a.acct : a.acct + '@' + h; return M.suggestion({ provider: ID, kind: 'user', value: full, label: (a.display_name ? a.display_name + ' · ' : '') + '@' + full, followers: a.followers_count, avatar: a.avatar_static || a.avatar }); }) };
+            return { items: (j.accounts || []).filter(a => a && a.acct && !fromDenied(String(a.acct).includes('@') ? String(a.acct).split('@').pop() : '', urlHost(a.url))).map(a => { const full = String(a.acct).includes('@') ? a.acct : a.acct + '@' + h; return M.suggestion({ provider: ID, kind: 'user', value: full, label: (a.display_name ? a.display_name + ' · ' : '') + '@' + full, followers: a.followers_count, avatar: a.avatar_static || a.avatar }); }) };
         },
     };
 }

@@ -41,7 +41,13 @@ const NITTER_MAX = 10;
  * (2) alles in SOCIALAPI_DENY_HOSTS (vom Root-Script aus der Darkroom-Einrichtung gesetzt).
  */
 const DENY_PART = /(^|[.-])(darkroom|ghoststrip|strip|nsfw|adult|porn|18plus)([.-]|$)/;
-function deniedHost(h, extra = []) { h = String(h || '').toLowerCase(); return DENY_PART.test(h) || extra.includes(h); }
+function deniedHost(h, extra = []) {
+    h = String(h || '').trim().toLowerCase().replace(/\.+$/, '');   // Punkt am Ende („host.“) ist derselbe Rechner
+    if (!h) return false;
+    if (DENY_PART.test(h)) return true;
+    if (!HOST.test(h)) return true;   // IP-Literale, Unicode (statt Punycode), Port/Pfad: nie eine Quelle – fail closed
+    return extra.some(d => { d = String(d || '').trim().toLowerCase().replace(/\.+$/, ''); return d !== '' && (h === d || h.endsWith('.' + d)); });   // auch Unter-Rechner der 18+-Instanz
+}
 /** Eigener Dienst: genau ein fester, gültiger, nicht gesperrter Rechner; sonst '' + Warnung */
 function ownHost(raw, name, deny, warnings) {
     const h = String(raw || '').trim().toLowerCase().replace(/^https:\/\//, '').replace(/\/$/, '');
@@ -131,7 +137,7 @@ function load(env = process.env) {
     const as = accessMode(env.SOCIALAPI_ARCTICSHIFT, 'besitzerin');   // Grauzone (Dritter, kostenlos): Vorgabe besitzerin; „alle“ nur auf ausdrücklichen Wunsch der Besitzerin
     const deny = list(env.SOCIALAPI_DENY_HOSTS);
     let mastoDefault = String(env.SOCIALAPI_MASTODON_DEFAULT || '').toLowerCase();
-    if (mastoDefault && deniedHost(mastoDefault, deny)) { warnings.push('SOCIALAPI_MASTODON_DEFAULT: 18+-Instanz (Darkroom/GhostStrip) ist nie eine Quelle – ignoriert.'); mastoDefault = ''; }
+    if (mastoDefault && HOST.test(mastoDefault) && deniedHost(mastoDefault, deny)) { warnings.push('SOCIALAPI_MASTODON_DEFAULT: 18+-Instanz (Darkroom/GhostStrip) ist nie eine Quelle – ignoriert.'); mastoDefault = ''; }
     // GhostSocials = eigenes Mastodon (Vorgabe: die eingestellte eigene Instanz), GhostPictures = eigenes Pixelfed (jugendfrei). Nur lesen, nur Öffentliches.
     const gsHost = ownHost(env.SOCIALAPI_GHOSTSOCIALS_HOST || mastoDefault, 'SOCIALAPI_GHOSTSOCIALS_HOST', deny, warnings);
     const gpHost = ownHost(env.SOCIALAPI_GHOSTPICTURES_HOST, 'SOCIALAPI_GHOSTPICTURES_HOST', deny, warnings);

@@ -18,8 +18,8 @@ SA_ENV=${SA_ENV:-$CONF_DIR/socialapi.env}
 SA_WEB_ENV=${SA_WEB_ENV:-$CONF_DIR/socialapi-web.env}
 SA_BOT_ENV=${SA_BOT_ENV:-$CONF_DIR/socialapi-bot.env}
 SA_PIXIV_ENV=${SA_PIXIV_ENV:-$CONF_DIR/socialapi-pixiv.env}   # Pixiv-Login der Besitzerin (PIXIV_PHPSESSID), 0600 root – zweite EnvironmentFile der Unit, nur über „pixiv zugang“
-SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET REDDITAPIS_KEY REDDIT_APP_CLIENT_ID REDDIT_APP_USER_AGENT REDDIT_APP_HEADERS OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN SOCIALAPI_GHOSTPICTURES_TOKEN)
-SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDIT_APP SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_ARCTICSHIFT SOCIALAPI_REDGIFS SOCIALAPI_FXTWITTER SOCIALAPI_X SOCIALAPI_PIXIV SOCIALAPI_NITTER SOCIALAPI_NITTER_INSTANCES SOCIALAPI_NITTER_LOCAL SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_GHOSTSOCIALS_HOST SOCIALAPI_GHOSTPICTURES_HOST SOCIALAPI_DENY_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
+SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET REDDITAPIS_KEY REDDIT_APP_CLIENT_ID REDDIT_APP_USER_AGENT REDDIT_APP_HEADERS OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN SOCIALAPI_GHOSTSOCIALS_TOKEN SOCIALAPI_GHOSTPICTURES_TOKEN)
+SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDIT_APP SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_ARCTICSHIFT SOCIALAPI_REDGIFS SOCIALAPI_FXTWITTER SOCIALAPI_X SOCIALAPI_PIXIV SOCIALAPI_NITTER SOCIALAPI_NITTER_INSTANCES SOCIALAPI_NITTER_LOCAL SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_GHOSTSOCIALS SOCIALAPI_GHOSTSOCIALS_HOST SOCIALAPI_GHOSTPICTURES SOCIALAPI_GHOSTPICTURES_HOST SOCIALAPI_DENY_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
 SA_CLIENT_VARS=(SOCIALAPI_CLIENT_WEB SOCIALAPI_CLIENT_BOT SOCIALAPI_CLIENT_OWNER SOCIALAPI_CLIENT_BOTOWNER)
 sa_src() { echo "${SA_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/socialapi}"; }
 sa_installed() { [ -f "$SA_DIR/app.js" ] && [ -f "$SA_ENV" ]; }
@@ -113,8 +113,21 @@ sa_env_write() {   # $SA_ENV (0600 root) + Schlüsseldateien der Aufrufer; vorha
     # GhostStrip (18+, Darkroom) ist NIE eine Quelle: sein Rechner steht in SOCIALAPI_DENY_HOSTS (wird jedes Mal neu aus darkroom.conf gesetzt) und der Dienst
     # nimmt ihn für keinen Anbieter an (server/socialapi/lib/config.js deniedHost).
     if [ -z "${SOCIALAPI_GHOSTPICTURES_HOST:-}" ] && [ -f "${PXF_CONF:-$CONF_DIR/pixelfed.conf}" ]; then SOCIALAPI_GHOSTPICTURES_HOST=$(sa_file_val "${PXF_CONF:-$CONF_DIR/pixelfed.conf}" PXF_HOST); fi
-    SOCIALAPI_DENY_HOSTS=$(sa_file_val "${DR_PXF_CONF:-$CONF_DIR/darkroom.conf}" PXF_HOST)
-    [ -z "$SOCIALAPI_DENY_HOSTS" ] || [ "${SOCIALAPI_GHOSTPICTURES_HOST:-}" != "$SOCIALAPI_DENY_HOSTS" ] || SOCIALAPI_GHOSTPICTURES_HOST=''
+    local sa_dr_conf=${DR_PXF_CONF:-$CONF_DIR/darkroom.conf} sa_dr_host sa_dr_tor
+    sa_dr_host=$(sa_file_val "$sa_dr_conf" PXF_HOST | tr '[:upper:]' '[:lower:]')
+    sa_dr_tor=$(sa_file_val "${DR_TOR_ENV:-$CONF_DIR/darkroom-tor.env}" DR_HOST | tr '[:upper:]' '[:lower:]')
+    # fail closed: Darkroom eingerichtet, aber Rechner nicht lesbar → Vorgabe-Rechner sperren und GhostPictures aus (lieber keine Quelle als die 18+-Instanz)
+    if [ -e "$sa_dr_conf" ] && [ -z "$sa_dr_host" ]; then
+        warn "GhostSocial API: Darkroom-Einstellung ($sa_dr_conf) ohne lesbaren Rechner – GhostPictures bleibt aus, bis das geklärt ist."
+        sa_dr_host="darkroom.${DOMAIN:-example.org}"; SOCIALAPI_GHOSTPICTURES_HOST=''
+    fi
+    SOCIALAPI_DENY_HOSTS=$(printf '%s\n' "$sa_dr_host" "$sa_dr_tor" | sed '/^$/d' | sort -u | paste -sd, -)
+    if [ -n "${SOCIALAPI_GHOSTPICTURES_HOST:-}" ]; then
+        local sa_gp; sa_gp=$(printf '%s' "$SOCIALAPI_GHOSTPICTURES_HOST" | tr '[:upper:]' '[:lower:]'); sa_gp=${sa_gp%.}
+        for sa_dr_host in ${SOCIALAPI_DENY_HOSTS//,/ }; do
+            case "$sa_gp" in "$sa_dr_host"|*."$sa_dr_host") SOCIALAPI_GHOSTPICTURES_HOST=''; warn "GhostSocial API: GhostPictures zeigte auf die 18+-Instanz – ausgeschaltet." ;; esac
+        done
+    fi
     SA_KEYS_NEW=0
     GN_SOCIALAPI_URL="http://127.0.0.1:$SA_PORT"; SOCIALAPI_URL=$GN_SOCIALAPI_URL
     sa_client WEB read,adult,panic "$SA_WEB_ENV" GN_SOCIALAPI_KEY; GN_SOCIALAPI_KEY=$SA_KEY
@@ -225,6 +238,7 @@ sa_zugang() {   # Zugangsdaten der Plattformen eintragen (unsichtbar, nie auf de
             X_BEARER_TOKEN) lbl="X: Bearer-Token (offizielle API, kostet je Abruf)";;
             SOCIALAPI_MASTODON_TOKEN) lbl="Mastodon: Token der eigenen Instanz (read:statuses, read:search; optional)";;
             SOCIALAPI_MASTODON_DEFAULT) lbl="Mastodon: eigene Instanz (z. B. social.$DOMAIN) – ist auch GhostSocials";;
+            SOCIALAPI_GHOSTSOCIALS_TOKEN) lbl="GhostSocials: eigenes Token, nur wenn GhostSocials eine andere Instanz als oben ist (sonst gilt das Mastodon-Token; optional)";;
             SOCIALAPI_GHOSTPICTURES_TOKEN) lbl="GhostPictures (eigenes Pixelfed): Token mit Recht read (Pixelfed liefert Beiträge nur mit Token; optional)";;
             SOCIALAPI_X_DAILY_READS) lbl="X: Tagesbudget in Lesezugriffen (0 = aus)";;
             SOCIALAPI_REDDIT_OPENRSS) lbl="Reddit über Open RSS: aus | besitzerin (Grauzone – nur Besitzerin)";;
