@@ -17,7 +17,7 @@ const DNS_ADMIN_TABS = ['dns' => ['🌐', 'DNS', 'system.manage']];
 const DNS_ADMIN_ACTIONS = ['dns_do' => 'system.manage', 'dns_upload' => 'system.manage'];
 /** Agent-Aufträge dieses Bereichs (Form der Argumente: sv_dns_arg_ok – gleich im Agent und im Root-Script) */
 const SV_DNS_ACTIONS = ['dns_export', 'dns_sync', 'dns_zone_add', 'dns_zone_del', 'dns_check', 'dns_takeover', 'dns_takeover_on', 'dns_dnssec', 'dns_import', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit',
-    'dns_ext_add', 'dns_ext_del'];
+    'dns_ext_add', 'dns_ext_del', 'dns_spiel_add', 'dns_spiel_check'];
 const DNS_EXT_MAX = 6;   // wie im Root-Script
 const DNS_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'CAA', 'NS'];
 const DNS_TYPE_HINTS = ['A' => '192.0.2.10', 'AAAA' => '2001:db8::10', 'CNAME' => '@ oder www oder ziel.example.org.', 'MX' => '10 mail.example.org.',
@@ -83,6 +83,14 @@ function sv_dns_arg_ok(string $action, string $arg): bool {
         if ($action === 'dns_rr_del') return count($p) === 4 && ($p[3] === '' || sv_dns_val_chars_ok($p[3]));
         return count($p) === 6 && sv_dns_val_chars_ok($p[3]) && sv_dns_ttl_ok($p[4]) && sv_dns_val_chars_ok($p[5]);
     }
+    if (in_array($action, ['dns_spiel_add', 'dns_spiel_check'], true)) {   // 🎮 NAME(voll) DIENST [ZIEL PORT PRIO GEWICHT cname|ohne]
+        $p = explode(' ', $arg);
+        if (count($p) < 2 || !sv_dns_dom_ok($p[0]) || !isset(DNS_SPIEL[$p[1]])) return false;
+        if ($action === 'dns_spiel_check') return count($p) === 2;
+        $num = fn($x, $min = 0) => (bool)preg_match('/^(0|[1-9][0-9]{0,4})$/', $x) && (int)$x >= $min && (int)$x <= 65535;
+        return count($p) === 7 && ($p[2] === '@' || (bool)preg_match('/^' . DNS_LABEL_RX . '(?:\.' . DNS_LABEL_RX . ')*\.?$/', $p[2])) && strlen($p[2]) <= 253
+            && $num($p[3], 1) && $num($p[4]) && $num($p[5]) && in_array($p[6], ['cname', 'ohne'], true);
+    }
     $p = explode(' ', $arg);
     if (!sv_dns_dom_ok($p[0])) return false;
     switch ($action) {
@@ -116,6 +124,114 @@ function sv_dns_value_norm(string $type, string $v): string {
     if (in_array($type, ['CNAME', 'NS', 'MX', 'SRV', 'AAAA'], true)) $v = strtolower($v);
     if ($type === 'CAA') $v = str_replace('"', '', $v);
     return $v;
+}
+
+// ---------------------------------------------------------------- 🎮 Spiel-Adresse ohne Port (SRV-Helfer)
+/**
+ * Nur Dienste, deren Programm SRV wirklich selbst auflöst (eigene Umsetzung; gelesen zur Orientierung, nicht live geprüft):
+ *   Minecraft Java – Minecraft Wiki „Tutorials/Setting up a server“ (SRV _minecraft._tcp, solange kein Port angegeben ist)
+ *   TeamSpeak 3    – TeamSpeak-Wissensdatenbank „DNS SRV records“ (Client fragt _ts3._udp.<Name>)
+ *   Mumble         – Mumble-Wiki „Murmur / SRV records“ (Client fragt _mumble._tcp.<Name>)
+ * NICHT: Minecraft Bedrock und die meisten Steam-Spiele (Valheim, Rust, ARK, CS2 …) – dort bleibt der Port nötig.
+ * Gleiche Liste im Agent (DNS_SPIEL) und im Root-Script (dns_spiel_dienst).
+ */
+const DNS_SPIEL = [
+    'minecraft' => ['label' => 'Minecraft Java', 'srv' => '_minecraft._tcp', 'base' => 'mc', 'port' => 25565],
+    'ts3'       => ['label' => 'TeamSpeak 3',    'srv' => '_ts3._udp',       'base' => 'ts', 'port' => 9987],
+    'mumble'    => ['label' => 'Mumble',         'srv' => '_mumble._tcp',    'base' => 'mumble', 'port' => 64738],
+];
+const DNS_SPIEL_ZIELE = ['node2', 'node', 'play', 'game'];   // Vorgabe-Ziele, wenn nichts gespeichert ist (erster mit A/AAAA gewinnt)
+/** Ziel für den SRV-Wert: relativer Name oder voller Name mit Punkt am Ende; „@“ = Domain; sonst null (Namen außerhalb der Zone nur mit Punkt) */
+function dns_spiel_target(string $t, string $d): ?string {
+    $t = strtolower(trim($t));
+    if ($t === '') return null;
+    if ($t === $d) $t .= '.';
+    elseif (str_ends_with($t, '.' . $d)) $t .= '.';
+    elseif (!str_ends_with($t, '.') && $t !== '@' && str_contains($t, '.')) return null;
+    if ($t === $d . '.') return '@';
+    if (str_ends_with($t, '.' . $d . '.')) $t = substr($t, 0, -strlen($d) - 2);
+    return sv_dns_target_ok($t) ? $t : null;
+}
+function dns_spiel_full(string $d, string $t): string { return $t === '@' ? $d : (str_ends_with($t, '.') ? rtrim($t, '.') : $t . '.' . $d); }
+/** Einträge der Zone mit diesem Namen (und Typ) */
+function dns_spiel_rr(array $recs, string $name, string $type = ''): array {
+    return array_values(array_filter($recs, fn($r) => is_array($r) && ($r['name'] ?? '') === $name && ($type === '' || ($r['type'] ?? '') === $type)));
+}
+/** erster freier Name: mc, mc2, mc3 … (belegt = SRV dort oder der Name selbst hat Einträge) */
+function dns_spiel_free_name(array $recs, string $svc, string $base): ?string {
+    for ($i = 1; $i <= 99; $i++) {
+        $n = $i === 1 ? $base : $base . $i;
+        if (!dns_spiel_rr($recs, $n) && !dns_spiel_rr($recs, $svc . '.' . $n)) return $n;
+    }
+    return null;
+}
+/** Standard-Ziel: gespeicherte Einstellung, sonst erster Name node2/node/play/game mit A/AAAA in der Zone, sonst '' */
+function dns_spiel_default_target(array $recs, string $d): string {
+    $s = dns_spiel_target(setting('dns_spiel_ziel', ''), $d);
+    if ($s !== null && $s !== '') return $s;
+    foreach (DNS_SPIEL_ZIELE as $c) foreach ($recs as $r) if (is_array($r) && ($r['name'] ?? '') === $c && in_array($r['type'] ?? '', ['A', 'AAAA'], true)) return $c;
+    return '';
+}
+/**
+ * Formular (nur Spiel + Port nötig, alles andere Vorgaben) → Plan: ['err'], ['arg' => Agent-Argument], ['fq'], ['target_full'], ['cname'], ['notes']
+ * Nie still überschreiben: anderer SRV am Namen, CNAME am SRV-Namen oder CNAME als Ziel → Fehler mit Grund.
+ */
+function dns_spiel_plan(array $z, string $d, array $in): array {
+    $fail = fn(string $why) => ['err' => $why];
+    $key = (string)($in['dienst'] ?? '');
+    $sp = DNS_SPIEL[$key] ?? null;
+    if (!$sp) return $fail('Unbekannter Dienst. Minecraft Bedrock und die meisten Steam-Spiele (Valheim, Rust, ARK, CS2 …) kennen kein SRV – dort bleibt der Port nötig.');
+    $recs = array_values(array_filter((array)($z['records'] ?? []), 'is_array'));
+    $portIn = trim((string)($in['port'] ?? ''));
+    $port = $portIn === '' ? (string)$sp['port'] : $portIn;
+    if (!preg_match('/^[1-9][0-9]{0,4}$/', $port) || (int)$port > 65535) return $fail('Port: 1 bis 65535.');
+    $nameIn = trim((string)($in['name'] ?? ''));
+    $name = $nameIn === '' ? dns_spiel_free_name($recs, $sp['srv'], $sp['base']) : sv_dns_name_rel($nameIn, $d);
+    if ($name === null) return $fail($nameIn === '' ? 'Kein freier Name (' . $sp['base'] . '2 … ' . $sp['base'] . '99 belegt).' : 'Ungültiger Name (z. B. mc).');
+    if ($name[0] === '_' || str_contains($name, '*')) return $fail('Ungültiger Name (kein „_“ am Anfang, kein Platzhalter).');
+    $zielIn = trim((string)($in['ziel'] ?? ''));
+    $tgt = $zielIn === '' ? dns_spiel_default_target($recs, $d) : (dns_spiel_target($zielIn, $d) ?? '');
+    if ($tgt === '') return $fail($zielIn === '' ? 'Kein Standard-Ziel bekannt – unter „Standard-Ziel für Spiele“ einmal eintragen (z. B. node2).' : 'Ungültiges Ziel (Name in dieser Zone, z. B. node2, oder voller Name mit Punkt am Ende).');
+    $prio = trim((string)($in['prio'] ?? '')); $gew = trim((string)($in['gewicht'] ?? ''));
+    if ($prio === '') $prio = '0';
+    if ($gew === '') $gew = '5';
+    foreach ([$prio, $gew] as $x) if (!preg_match('/^(0|[1-9][0-9]{0,4})$/', $x) || (int)$x > 65535) return $fail('Priorität/Gewicht: 0 bis 65535.');
+    $own = $name === '@' ? $sp['srv'] : $sp['srv'] . '.' . $name;
+    $fq = $name === '@' ? $d : $name . '.' . $d;
+    $value = "$prio $gew $port $tgt";
+    $have = dns_spiel_rr($recs, $own, 'SRV');
+    foreach ($have as $r) if (strtolower((string)$r['value']) === $value) return $fail('Diese Spiel-Adresse gibt es schon (' . $fq . ').');
+    if ($have) return $fail('Konflikt: ' . $own . ' hat schon einen SRV-Eintrag (' . (string)$have[0]['value'] . ') – erst unten löschen oder einen anderen Namen wählen.');
+    if (dns_spiel_rr($recs, $own, 'CNAME')) return $fail('Konflikt: ' . $own . ' ist ein CNAME – daneben darf es keinen SRV-Eintrag geben.');
+    $notes = [];
+    if ($tgt !== '@' && !str_ends_with($tgt, '.')) {
+        if (dns_spiel_rr($recs, $tgt, 'CNAME')) return $fail('Ziel ' . $tgt . ' ist ein CNAME – das SRV-Ziel muss ein Name mit A/AAAA sein (RFC 2782).');
+        if (!dns_spiel_rr($recs, $tgt, 'A') && !dns_spiel_rr($recs, $tgt, 'AAAA')) $notes[] = 'Hinweis: Ziel ' . $tgt . ' hat in der Zone keinen A/AAAA-Eintrag.';
+    }
+    $cname = false;
+    if (!empty($in['cname']) && $name !== '@' && $tgt !== $name) {
+        if (dns_spiel_rr($recs, $name)) $notes[] = 'Der Name ' . $name . ' hat schon Einträge – kein CNAME angelegt (nichts überschrieben).';
+        else $cname = true;
+    }
+    return ['err' => '', 'arg' => $fq . ' ' . $key . ' ' . $tgt . ' ' . $port . ' ' . $prio . ' ' . $gew . ' ' . ($cname ? 'cname' : 'ohne'),
+        'fq' => $fq, 'name' => $name, 'target_full' => dns_spiel_full($d, $tgt), 'port' => (int)$port, 'cname' => $cname, 'notes' => $notes, 'label' => $sp['label']];
+}
+/** vorhandene Spiel-Adressen der Zone (SRV-Einträge der bekannten Dienste) → [['fq','dienst','label','port','target_full','owner','value','ttl']] */
+function dns_spiel_list(array $z, string $d): array {
+    $o = [];
+    foreach ((array)($z['records'] ?? []) as $r) {
+        if (!is_array($r) || ($r['type'] ?? '') !== 'SRV') continue;
+        foreach (DNS_SPIEL as $k => $sp) {
+            $own = (string)($r['name'] ?? '');
+            if ($own !== $sp['srv'] && !str_starts_with($own, $sp['srv'] . '.')) continue;
+            $p = explode(' ', (string)$r['value']);
+            if (count($p) !== 4) continue;
+            $nm = $own === $sp['srv'] ? '@' : substr($own, strlen($sp['srv']) + 1);
+            $o[] = ['fq' => $nm === '@' ? $d : $nm . '.' . $d, 'name' => $nm, 'dienst' => $k, 'label' => $sp['label'], 'port' => (int)$p[2], 'target_full' => dns_spiel_full($d, $p[3]),
+                'owner' => $own, 'value' => (string)$r['value'], 'ttl' => (int)($r['ttl'] ?? 3600)];
+        }
+    }
+    return $o;
 }
 
 // ---------------------------------------------------------------- Stand
@@ -190,6 +306,23 @@ function admin_dns_post(string $act, array $in): string {
             if (strtolower(trim((string)($in['confirm'] ?? ''))) !== $d) $reject('Zum Entfernen den Domain-Namen eintippen.');
             return sv_request('dns_zone_del', $d, $otp);
         case 'check': return sv_request('dns_check', $d, $otp);
+        case 'spiel_add':
+            $plan = dns_spiel_plan($zones[$d], $d, $in);
+            if ($plan['err'] !== '') $reject($plan['err']);
+            $m = sv_request('dns_spiel_add', $plan['arg'], $otp);
+            return $m . ' Spieler verbinden sich mit ' . $plan['fq'] . ($plan['cname'] ? ' (mit CNAME für Clients ohne SRV).' : '.') . ($plan['notes'] ? ' ' . implode(' ', $plan['notes']) : '');
+        case 'spiel_check':
+            $key = (string)($in['dienst'] ?? '');
+            if (!isset(DNS_SPIEL[$key])) $reject('Unbekannter Dienst.');
+            $nm = sv_dns_name_rel((string)($in['name'] ?? ''), $d);
+            if ($nm === null || $nm === '*' || str_contains($nm, '*') || $nm[0] === '_') $reject('Ungültiger Name.');
+            return sv_request('dns_spiel_check', ($nm === '@' ? $d : $nm . '.' . $d) . ' ' . $key, $otp);
+        case 'spiel_ziel':
+            $t = dns_spiel_target((string)($in['ziel'] ?? ''), $d);
+            if ($t === null || $t === '') $reject('Ungültiges Ziel (Name in dieser Zone, z. B. node2, oder voller Name mit Punkt am Ende).');
+            set_setting('dns_spiel_ziel', dns_spiel_full($d, $t) . '.');   // voller Name: gilt für jede Zone
+            audit('DNS: Standard-Ziel für Spiele', mb_substr($d . ' → ' . $t, 0, 200), 'security');
+            return 'Standard-Ziel für Spiele: ' . dns_spiel_full($d, $t) . '.'; 
         case 'takeover':
             $names = [];
             foreach (preg_split('/[\s,;]+/', strtolower((string)($in['namen'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) as $n) {
@@ -402,6 +535,50 @@ function dns_records_card(string $d, array $z, bool $can, array $nsSet = []): st
     }
     return $h . '</div>';
 }
+function dns_spiel_card(string $d, array $z, bool $can): string {
+    $recs = array_values(array_filter((array)($z['records'] ?? []), 'is_array'));
+    $def = dns_spiel_default_target($recs, $d);
+    $h = '<div class="panel sz-xl" id="spiele"><div class="panel-title"><span>// 🎮 Spiel-Adresse ohne Port · ' . e($d) . '</span><span class="muted small">' . ($def !== '' ? 'Ziel: ' . e(dns_spiel_full($d, $def)) : 'Ziel fehlt') . '</span></div>';
+    $h .= '<p class="small">Spieler tippen <code>mc.' . e($d) . '</code> statt <code>host:25565</code>. Ein SRV-Eintrag (<code>_dienst._protokoll.name</code> → Ziel + Port) sagt dem Spiel, wohin es sich verbinden soll; dazu kommt ein CNAME auf den Namen, damit er auch ohne SRV-Unterstützung auflöst. Es wird nie ein vorhandener Eintrag überschrieben.</p>';
+    $h .= '<p class="small sv-warn">⚠ Nur Dienste, die SRV selbst auflösen: Minecraft Java, TeamSpeak 3, Mumble. <b>Minecraft Bedrock und die meisten Steam-Spiele (Valheim, Rust, ARK, CS2 …) unterstützen kein SRV</b> – dort bleibt der Port nötig.</p>';
+    if ($can) {
+        if ($def === '') $h .= '<p class="sv-warn small">Noch kein Ziel bekannt (kein A/AAAA-Eintrag node2, node, play oder game in dieser Zone). Einmal eintragen – danach genügt Spiel + Port:</p>';
+        $h .= dns_form('spiel_ziel', $d, ' class="dns-f"') . '<label>Standard-Ziel für Spiele<input name="ziel" required maxlength="253" value="' . e($def !== '' ? dns_spiel_full($d, $def) . '.' : '') . '" placeholder="node2" autocomplete="off"></label>'
+            . '<button class="btn btn-sm">Ziel merken</button></form>'
+            . '<p class="muted small">Ein Name aus dieser Zone (z. B. <code>node2</code>, braucht dort einen A/AAAA-Eintrag) oder ein voller Name mit Punkt am Ende. Den Namen eines Wings-Knotens kennt die Webseite nicht – hier einmal eintragen.</p>';
+        foreach (DNS_SPIEL as $k => $sp) {
+            $free = dns_spiel_free_name($recs, $sp['srv'], $sp['base']);
+            $adr = $free !== null ? $free . '.' . $d : '–';
+            $h .= '<div class="dns-game">' . dns_form('spiel_add', $d, ' class="dns-f"') . '<input type="hidden" name="dienst" value="' . e($k) . '">'
+                . '<div class="dns-wide"><b>' . e($sp['label']) . '</b><div class="small">Spieler verbinden sich mit <code>' . e($adr) . '</code></div></div>'
+                . '<label>Port<input name="port" inputmode="numeric" pattern="[0-9]{1,5}" value="' . (int)$sp['port'] . '" size="7" required></label>'
+                . dns_otp('dns_spiel_add') . '<button class="btn btn-sm">➕ Anlegen</button>'
+                . '<details class="dns-more dns-wide"><summary>Erweitert</summary>'
+                . '<label>Name<input name="name" maxlength="253" placeholder="' . e($free ?? $sp['base']) . '" autocomplete="off"></label>'
+                . '<label>Ziel<input name="ziel" maxlength="253" placeholder="' . e($def !== '' ? dns_spiel_full($d, $def) : 'node2') . '" autocomplete="off"></label>'
+                . '<label>Priorität<input name="prio" inputmode="numeric" pattern="[0-9]{1,5}" placeholder="0" size="5"></label>'
+                . '<label>Gewicht<input name="gewicht" inputmode="numeric" pattern="[0-9]{1,5}" placeholder="5" size="5"></label>'
+                . '<label class="dns-cb"><input type="checkbox" name="cname" value="1" checked> Auch den Namen selbst auflösen (CNAME, nur wenn dort noch nichts steht)</label>'
+                . '</details></form></div>';
+        }
+    }
+    $list = dns_spiel_list($z, $d);
+    $h .= '<h3 class="dns-h">Vorhandene Spiel-Adressen</h3>';
+    if (!$list) $h .= '<p class="muted small">Noch keine.</p>';
+    else {
+        $h .= '<div class="sv-p-scroll"><table class="sv-t dns-t"><thead><tr><th scope="col">Adresse</th><th scope="col">Ziel</th><th scope="col">Dienst</th>' . ($can ? '<th scope="col">Aktionen</th>' : '') . '</tr></thead><tbody>';
+        foreach ($list as $g) {
+            $h .= '<tr><td><code>' . e($g['fq']) . '</code></td><td class="dns-v"><code>' . e($g['target_full'] . ':' . $g['port']) . '</code></td><td>' . e($g['label']) . '</td>';
+            if ($can) $h .= '<td><div class="dns-row">' . dns_form('spiel_check', $d, ' class="dns-row"') . '<input type="hidden" name="dienst" value="' . e($g['dienst']) . '"><input type="hidden" name="name" value="' . e($g['name']) . '">'
+                . dns_otp('dns_spiel_check') . '<button class="btn btn-sm" aria-label="' . e('Prüfen: ' . $g['fq']) . '">🩺 Prüfen</button></form>'
+                . dns_form('rr_del', $d, ' class="dns-row"') . '<input type="hidden" name="name" value="' . e($g['owner']) . '"><input type="hidden" name="type" value="SRV"><input type="hidden" name="value" value="' . e($g['value']) . '">'
+                . dns_otp('dns_rr_del') . '<button class="btn btn-sm btn-danger" aria-label="' . e('Spiel-Adresse ' . $g['fq'] . ' löschen') . '">🗑 Löschen</button></form></div></td>';
+            $h .= '</tr>';
+        }
+        $h .= '</tbody></table></div><p class="muted small">Löschen entfernt den SRV-Eintrag; ein angelegter CNAME bleibt (unter „Einträge“ löschbar). „Prüfen“ fragt ns1/ns2 nach SRV und Ziel – das Ergebnis steht unter „Letzte DNS-Aufträge“. Von außen: <code>dig +short SRV _minecraft._tcp.mc.' . e($d) . '</code></p>';
+    }
+    return $h . '</div>';
+}
 function dns_dnssec_card(string $d, array $z, bool $can): string {
     $on = !empty($z['dnssec']);
     $h = '<div class="panel sz-m"><div class="panel-title"><span>// 🔏 DNSSEC · ' . e($d) . '</span><span class="' . ($on ? 'sv-ok' : 'muted') . '">' . ($on ? '● an' : '○ aus') . '</span></div>';
@@ -493,7 +670,7 @@ function admin_dns_view(): void {
         . '.dns-f label.dns-cb{flex-direction:row;align-items:center;gap:6px;color:inherit;min-height:28px}.dns-otp{width:7.5em}.btn{min-height:28px}'
         . '.dns-more{margin:6px 0}.dns-more>summary{cursor:pointer;min-height:28px;display:flex;align-items:center}.dns-h{font-size:.9rem;margin:14px 0 4px}'
         . '.dns-code{display:block;font-family:var(--font-mono,monospace);font-size:.78rem;padding:6px 8px;margin:4px 0;background:rgba(0,0,0,.25);overflow-wrap:anywhere;user-select:all}'
-        . '.dns-list{margin:6px 0;padding-left:0;list-style:none;font-size:.85rem}.dns-list li{margin:3px 0}.dns-hints{display:flex;flex-wrap:wrap;gap:4px 14px;list-style:none;padding:0;font-size:.78rem;color:var(--text-muted)}'
+        . '.dns-list{margin:6px 0;padding-left:0;list-style:none;font-size:.85rem}.dns-list li{margin:3px 0}.dns-game{border-top:1px solid rgba(56,213,230,.12);padding:6px 0}.dns-hints{display:flex;flex-wrap:wrap;gap:4px 14px;list-style:none;padding:0;font-size:.78rem;color:var(--text-muted)}'
         . '@media (pointer:coarse){.dns-f input:not([type=checkbox]),.dns-f select,.btn,.dns-more>summary,.dns-otp{min-height:44px}}</style>';
     if (!can('system.manage')) { echo '<div class="gna-grid nx-masonry"><div class="panel sz-m"><p>Nur mit dem Recht „System“ (system.manage).</p></div></div>'; return; }
     if (!$s) {
@@ -520,6 +697,6 @@ function admin_dns_view(): void {
     if (!isset($zones[$sel])) $sel = (string)(array_key_first($zones) ?? '');
     if (time() - (int)($st['time'] ?? 0) > 1800) echo '<p class="sv-warn small">⚠ Der DNS-Stand ist älter als 30 Minuten – „Stand aktualisieren“ oder auf dem Server: ghostnode dns export</p>';
     echo '<div class="gna-grid nx-masonry">' . dns_overview_card($st, $can, $why) . dns_zones_card($st, $sel, $can);
-    if ($sel !== '') echo dns_records_card($sel, $zones[$sel], $can, dns_ns_set($st)) . dns_check_card($sel, $zones[$sel], $can) . dns_dnssec_card($sel, $zones[$sel], $can);
+    if ($sel !== '') echo dns_records_card($sel, $zones[$sel], $can, dns_ns_set($st)) . dns_spiel_card($sel, $zones[$sel], $can) . dns_check_card($sel, $zones[$sel], $can) . dns_dnssec_card($sel, $zones[$sel], $can);
     echo dns_extern_card($st, $can) . dns_takeover_card($st, $sel, $can) . dns_import_card($can, $sel) . dns_jobs_card() . ($sel !== '' ? dns_zone_del_card($sel, $can) : '') . '</div>';
 }

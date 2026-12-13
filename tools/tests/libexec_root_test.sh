@@ -310,7 +310,12 @@ SPEC = {
     ("'sqlite_copy': True}   # jedes Backup enthält datenbank-sqlite/webseite (Spiegel in die alte MySQL entfällt, 2026-12-08)\n", "'mirror': conf().get('OLD_DB_MIRROR') == '1'}\n"),
     ("    rs_ok, rs_why = root_script_ok()\n    if not rs_ok:   # S2: keine Hintergrund-Läufe mit unsicherem Root-Script; Aufträge damit lehnt requests() mit Grund ab (sichtbar im Admin-Panel)\n"
      "        log('Root-Script unsicher – Hintergrund-Läufe und Aufträge damit gesperrt: ' + rs_why)\n"
-     "        open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'root-script: ' + rs_why + '\\n')\n        requests(); sys.exit(1)\n", '')]),
+     "        open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'root-script: ' + rs_why + '\\n')\n        requests(); sys.exit(1)\n", ''),
+    # 2026-12-13: 🎮 Spiel-Adresse ohne Port (dns_spiel_add/dns_spiel_check, SRV-Helfer)
+    ("                  'dns_spiel_add',   # 🎮 Spiel-Adresse ohne Port (SRV + CNAME)\n", ''),
+    ('#   dns_spiel_add „NAME DIENST ZIEL PORT PRIO GEWICHT cname|ohne“ · dns_spiel_check „NAME DIENST“   (DIENST minecraft|ts3|mumble; NAME voll, ZIEL relativ oder voll mit Punkt)\n', ''),
+    ("DNS_SPIEL = ('minecraft', 'ts3', 'mumble')   # nur Dienste, deren Programm SRV selbst auflöst (wie im Root-Script)\n", ''),
+    ("    if act in ('dns_spiel_add', 'dns_spiel_check'):   # 🎮 Spiel-Adresse: Name voll (mc.beispiel.org), Dienst aus fester Liste\n        p = arg.split(' ')\n        if len(p) < 2 or not dns_dom_ok(p[0]) or p[1] not in DNS_SPIEL: return bad\n        if act == 'dns_spiel_check': return (R + ['spiel', 'pruefen', '--', p[0], p[1]], 120) if len(p) == 2 else bad\n        if len(p) != 7 or not re.fullmatch(r'@|%s(?:\\.%s)*\\.?' % (DNS_LBL, DNS_LBL), p[2]) or len(p[2]) > 253: return bad\n        if not re.fullmatch(r'[1-9][0-9]{0,4}', p[3]) or int(p[3]) > 65535: return bad\n        if not all(re.fullmatch(r'0|[1-9][0-9]{0,4}', x) and int(x) <= 65535 for x in p[4:6]) or p[6] not in ('cname', 'ohne'): return bad\n        return (R + ['spiel', '--prio=' + p[4], '--gewicht=' + p[5]] + (['--ohne-cname'] if p[6] == 'ohne' else []) + ['--', p[0], p[1], p[2], p[3]], 120)\n", ''),]),
  'ghostnode-run.sh': ([], []),
 }
 # Blöcke, die in BASE durch einen Platzhalter ersetzt werden (Gegenstück zu einem Schnitt in SPEC – gewollt anderer Inhalt an genau dieser Stelle)
