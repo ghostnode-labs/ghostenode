@@ -101,6 +101,7 @@ runuser() {
                      *GNSET*) env | grep '^GN_' > "$T/set-env"; echo "GNSET=ok" ;;
                      *GNADMIN*) if [ -e "$T/admin-made" ]; then echo "GNADMIN=1"; else echo "GNADMIN=0"; fi ;;
                      *GNOK*) cat > "$T/admin-stdin"; echo "GNOK=1"; : > "$T/admin-made" ;;
+                     *GNPW*) cat > "$T/pw-stdin"; env | grep '^GN_' > "$T/pw-env"; echo "GNPW=ok 21" ;;
                      *'"admins" =>'*) env | grep '^GN_' > "$T/adm-env"; echo "$ADM_OUT" ;;
                      *GNSYNC*) env | grep '^GN_' > "$T/sync-env"; echo "$SYNC_OUT" ;;
                    esac ;;
@@ -294,6 +295,14 @@ SSO_SUBS='{"subs":{"anna":"5","nora":"9"}}'; ADM_OUT='GNSYNC={"managed":[21],"gr
 ARGS=(sync auto); cmd_darkroom
 grep -qx 'GN_SUBS=5' "$T/adm-env" && grep -q 'sso-admin.php subs --dienst=darkroom' "$ARGV" && [ "$(stat -c %a "$CONF_DIR/sso-admin-darkroom.json")" = 600 ] && [ ! -e "$CONF_DIR/sso-admin-pixelfed.json" ] && has "$OUT" 'OK Darkroom-Admin für Superuser'
 t $(( $? == 0 )) "Darkroom-Admin: nur Superuser mit Zugang (darkroom.access + Verified 18+; gesperrte 9 nie), eigener Stand sso-admin-darkroom.json"
+
+# ---- lokales Passwort (#64): gleiche Funktion wie Pixelfed, Werte der 18+-Instanz
+: > "$OUT"; ( ARGS=(passwort mara); cmd_darkroom ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Passwort nur im Terminal'; t $(( $? == 0 )) "passwort: ohne Terminal abgelehnt"
+PW='Darkroom-Geheim-0815'; : > "$OUT"; : > "$ARGV"
+( pxf_tty() { return 0; }; logger() { :; }; ARGS=(passwort mara); cmd_darkroom ) <<<"$PW"$'\n'"$PW" >/dev/null 2>&1
+[ "$(cat "$T/pw-stdin")" = "$PW" ] && grep -qx 'GN_NAME=mara' "$T/pw-env" && has "$OUT" 'OK Darkroom: Passwort für @mara gesetzt' && has "$DR_LOG" 'passwort: lokales Passwort für @mara \(Konto 21\)' && ! grep -qF "$PW" "$ARGV" "$OUT" "$DR_LOG" "$LOG"
+t $(( $? == 0 )) "ghostnode darkroom passwort NAME: in der Darkroom-Instanz (eigenes Protokoll), Passwort nur über stdin"
+grep -q 'compgen -W "status install update passwort backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung kennt passwort"
 
 # ---- Backup: nur verschlüsselt
 : > "$OUT"; ARGS=(backup); ( set -e; cmd_darkroom ) >/dev/null 2>&1; is "$?" "1" "Handbackup ohne age-Empfänger → Abbruch"

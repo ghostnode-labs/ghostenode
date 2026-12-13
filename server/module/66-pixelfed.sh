@@ -368,7 +368,7 @@ pxf_nginx_text() {   # pxf_nginx_text MIT_TLS(0|1) → nginx-Block (ohne Zertifi
     # (pruefung/offen) leitet Pixelfed /register selbst weiter (Antrag /auth/sign_up bzw. Formular) und Passwort-Zurücksetzen per Mail ist nötig
     if [ "$(pxf_reg)" = aus ]; then
         echo "    location = /register { return 302 /login; }"
-        echo "    location ^~ /password/ { return 404; }"   # kein Passwort-Zurücksetzen per Mail: Konten kommen nur über GhostNode (Notfall-Konto: Zugang in der Datei)
+        echo "    location ^~ /password/ { return 404; }"   # kein Passwort-Zurücksetzen per Mail: Konten kommen nur über GhostNode (lokales Passwort: ghostnode $PXF_CMD passwort NAME)
     fi
     echo "    location ^~ /i/app-email-verify { return 404; }"   # App-Registrierung bleibt immer aus
     echo "    location ~ \\.php\$ {"
@@ -1152,6 +1152,42 @@ pxf_remove() {   # Dienste, nginx, Pool, Timer, Hook und OIDC-App weg – Code, 
         ok "Pixelfed abgeschaltet. Erhalten: $PXF_DIR (Code, Medien, .env), Datenbank „$PXF_DB_NAME“, $PXF_ENV (erneut einschalten: ghostnode $PXF_CMD install)"
     fi
 }
+# ---- lokales Passwort setzen (#64): z. B. für den Sudo-Modus („Passwort bestätigen“) von Konten, die über GhostNode angelegt wurden
+# (RemoteOidcController vergibt ein zufälliges, unbekanntes Passwort) oder für das Notfall-Konto. Eingabe zweimal unsichtbar im Terminal,
+# Weitergabe nur über stdin an PHP (nie argv/Umgebung/Protokoll), Mindestlänge 12; Konto genau über den Benutzernamen (App\Models\User,
+# v0.15.2). Protokoll-Zeile ohne Passwort ($PXF_LOG + syslog auth).
+PXF_PASSWORT_PHP='$pw = rtrim((string)fgets(STDIN), "\r\n");
+if (mb_strlen($pw) < 12) { echo PHP_EOL, "GNPW=kurz", PHP_EOL; exit; }
+$u = App\Models\User::where("username", (string)getenv("GN_NAME"))->first();
+if (!$u) { echo PHP_EOL, "GNPW=nouser", PHP_EOL; exit; }
+$u->password = Illuminate\Support\Facades\Hash::make($pw); $u->save();
+echo PHP_EOL, "GNPW=ok ", (int)$u->id, PHP_EOL;'
+pxf_tty() { [ -t 0 ]; }
+pxf_passwort() {   # pxf_passwort NAME
+    pxf_installed || die "$PXF_LABEL ist hier nicht eingerichtet."
+    pxf_load
+    local name=${1#@} p1 p2 out id
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,29}$ ]] || die "Aufruf: ghostnode $PXF_CMD passwort NAME (Benutzername in $PXF_LABEL, ohne @)"
+    [ -f "$PXF_DIR/artisan" ] || die "$PXF_LABEL ist nicht vollständig eingerichtet – zuerst: ghostnode $PXF_CMD install"
+    pxf_tty || die "Passwort nur im Terminal eingeben (unsichtbar) – nicht über eine Pipe oder ein Skript."
+    read -r -s -p "  Neues Passwort für @$name ($PXF_LABEL, mind. 12 Zeichen, unsichtbar): " p1; echo
+    read -r -s -p "  Noch einmal: " p2; echo
+    if [ "$p1" != "$p2" ]; then p1=""; p2=""; die "Die beiden Eingaben sind verschieden – nichts geändert."; fi
+    if [ "${#p1}" -lt 12 ]; then p1=""; p2=""; die "Zu kurz (mindestens 12 Zeichen) – nichts geändert."; fi
+    case "$p1" in *$'\n'*|*$'\r'*) p1=""; p2=""; die "Zeilenumbrüche sind im Passwort nicht erlaubt – nichts geändert." ;; esac
+    out=$(printf '%s\n' "$p1" | pxf_php_boot_in "$PXF_PASSWORT_PHP" GN_NAME="$name" 2>>"$PXF_LOG") || true
+    p1=""; p2=""
+    case "$out" in
+        *GNPW=ok*) id=$(sed -n 's/^GNPW=ok \([0-9]*\)$/\1/p' <<<"$out" | tail -1)
+            local line; line="$(date '+%F %T') passwort: lokales Passwort für @$name (Konto ${id:-?}) von root gesetzt (ghostnode $PXF_CMD passwort)"
+            ( umask 077; printf '%s\n' "$line" >> "$PXF_LOG" )
+            command -v logger >/dev/null 2>&1 && logger -p auth.notice -t "ghostnode-$PXF_ID" -- "$line" 2>/dev/null || true
+            ok "$PXF_LABEL: Passwort für @$name gesetzt – gilt für die Anmeldung mit Passwort und „Passwort bestätigen“; „Mit GhostNode anmelden“ bleibt unverändert." ;;
+        *GNPW=nouser*) die "Kein Konto @$name in $PXF_LABEL (Benutzername genau wie in $PXF_LABEL)." ;;
+        *GNPW=kurz*) die "Zu kurz (mindestens 12 Zeichen) – nichts geändert." ;;
+        *) die "Passwort nicht gesetzt – läuft $PXF_LABEL? Protokoll: $PXF_LOG" ;;
+    esac
+}
 cmd_pixelfed() {
     local sub=${ARGS[0]:-status}
     case "$sub" in
@@ -1162,12 +1198,13 @@ cmd_pixelfed() {
         backup|sichern) pxf_backup_now ;;
         wache) pxf_wache "${ARGS[1]:-}" ;;
         sync|abgleich) pxf_sync "${ARGS[1]:-}" ;;
+        passwort|password) pxf_passwort "${ARGS[1]:-}" ;;
         logs|log) pxf_installed || die "Nicht eingerichtet."; pxf_load
             journalctl -u ghostnode-pixelfed-horizon -u ghostnode-pixelfed-kv -u ghostnode-pixelfed-wache -n 60 --no-pager 2>/dev/null | LC_ALL=C sed 's/[\x00-\x08\x0b-\x1f\x7f]//g' || true
             echo "── Pixelfed (storage/logs, gelesen als $PXF_USER)"
             pxf_as sh -c 'f=$(ls -t "$1"/storage/logs/*.log 2>/dev/null | head -n 1); [ -n "$f" ] && tail -n 40 "$f"; exit 0' sh "$PXF_DIR" </dev/null 2>/dev/null \
                 | LC_ALL=C sed 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/\x1b//g' || true ;;
-        *) die "Aufruf: ghostnode pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-pixelfed

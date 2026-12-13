@@ -22,7 +22,7 @@ grep -q '^gn_modul_ok 66-pixelfed.sh && \. "\$GN_MOD_DIR/66-pixelfed.sh"   # gn-
 grep -qE '^    pixelfed\|pixel\) \[ -f "\$CONF" \] \|\| die .*cmd_pixelfed ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode pixelfed“ (nur nach ghostnode install)"
 grep -qE 'if pxf_installed; then \( pxf_install pflege \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt Pixelfed (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in pixelfed\|pixel\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „pixelfed“ werden durchgereicht"
-grep -qE 'compgen -W "status install update backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -qE 'compgen -W "status install update passwort backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
 grep -q 'pixelfed \[status|install|update \[--domain=pixel.D\]' <<<"$HELP" && grep -q '📸 Pixelfed (Bilder) auf pixel.<domain>' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
 
@@ -118,6 +118,7 @@ runuser() {
                      *GNSET*) echo "GNSET=ok" ;;
                      *GNADMIN*) if [ -e "$T/admin-made" ]; then echo "GNADMIN=1"; else echo "GNADMIN=0"; fi ;;
                      *GNOK*) cat > "$T/admin-stdin"; echo "GNOK=1"; : > "$T/admin-made" ;;
+                     *GNPW*) cat > "$T/pw-stdin"; env | grep '^GN_' > "$T/pw-env"; echo "$PW_OUT" ;;
                      *'"admins" =>'*) env | grep '^GN_' > "$T/adm-env"; echo "$ADM_OUT" ;;   # Superuser → Admin (vor dem Zugangs-Abgleich prüfen)
                      *GNSYNC*) env | grep '^GN_' > "$T/sync-env"; echo "$SYNC_OUT" ;;
                      *GNIF*) cat > "$T/iftas.in"; echo "$IFTAS_OUT" ;;
@@ -486,6 +487,32 @@ mkdir -p "$PXF_DIR/storage/logs"; printf 'zeile1\033[31mrot\001\n' > "$PXF_DIR/s
 ARGS=(logs); cmd_pixelfed > "$T/logs.out" 2>&1; grep -q 'zeile1\[31mrot' "$T/logs.out" && ! grep -q $'\033' "$T/logs.out" && grep -q "sh -c f=\$(ls -t" "$ARGV"
 t $(( $? == 0 )) "L1: logs als pixelfed (pxf_as) gelesen, Steuerzeichen gefiltert"
 unset -f journalctl
+
+# ---- lokales Passwort (#64): ghostnode pixelfed passwort NAME – zweimal unsichtbar, nur über stdin an PHP, Mindestlänge 12, Protokoll ohne Passwort
+PW='Sehr-Geheim-Pw-4711'; PW_OUT='GNPW=ok 12'; logger() { echo "logger $*" >> "$T/syslog"; }
+: > "$OUT"; ( ARGS=(passwort anna); cmd_pixelfed ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Passwort nur im Terminal'; t $(( $? == 0 )) "passwort: ohne Terminal abgelehnt (keine Pipe/Skript)"
+pxf_tty() { return 0; }
+: > "$OUT"; : > "$ARGV"; : > "$T/pw-stdin"; : > "$T/syslog"; rm -f "$T/pw-env"
+( ARGS=(passwort @anna); cmd_pixelfed ) <<<"$PW"$'\n'"$PW" > "$T/pw-screen" 2>&1
+[ "$(cat "$T/pw-stdin")" = "$PW" ] && grep -qx 'GN_NAME=anna' "$T/pw-env" && has "$OUT" 'OK Pixelfed: Passwort für @anna gesetzt' && has "$PXF_LOG" 'passwort: lokales Passwort für @anna \(Konto 12\) von root gesetzt' && has "$T/syslog" '^logger -p auth.notice -t ghostnode-pixelfed'
+t $(( $? == 0 )) "passwort: Passwort nur über stdin an PHP, Konto über den Namen, Protokoll-Zeile (Datei + syslog)"
+! grep -qF "$PW" "$ARGV" "$OUT" "$LOG" "$PXF_LOG" "$T/pw-screen" "$T/syslog" "$T/pw-env"; t $(( $? == 0 )) "passwort: nie in argv, Umgebung, Ausgabe oder Protokoll"
+: > "$T/pw-stdin"; : > "$OUT"; ( ARGS=(passwort anna); cmd_pixelfed ) <<<"$PW"$'\n'"anders-${PW}" >/dev/null 2>&1; has "$OUT" 'DIE Die beiden Eingaben sind verschieden' && [ ! -s "$T/pw-stdin" ]; t $(( $? == 0 )) "passwort: zwei verschiedene Eingaben → nichts geändert"
+: > "$OUT"; ( ARGS=(passwort anna); cmd_pixelfed ) <<<$'kurz-123\nkurz-123' >/dev/null 2>&1; has "$OUT" 'DIE Zu kurz \(mindestens 12 Zeichen\)' && [ ! -s "$T/pw-stdin" ]; t $(( $? == 0 )) "passwort: unter 12 Zeichen → abgelehnt, PHP nicht aufgerufen"
+: > "$OUT"; PW_OUT='GNPW=nouser'; ( ARGS=(passwort niemand); cmd_pixelfed ) <<<"$PW"$'\n'"$PW" >/dev/null 2>&1; has "$OUT" 'DIE Kein Konto @niemand'; t $(( $? == 0 )) "passwort: unbekanntes Konto → klare Meldung"; PW_OUT='GNPW=ok 12'
+: > "$OUT"; ( ARGS=(passwort 'a b;rm'); cmd_pixelfed ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode pixelfed passwort NAME'; t $(( $? == 0 )) "passwort: ungültiger Name → Aufruf-Hinweis"
+cat > "$T/pwstub.php" <<'PHP'
+<?php
+namespace Illuminate\Support\Facades { class Hash { public static function make($p) { return 'HASH(' . strlen($p) . ')'; } } }
+namespace App\Models { class GnQ { public function __construct(public array $i) {} public function first() { return $this->i[0] ?? null; } }
+    class User { public $id; public $username; public $password = 'alt'; public static array $all = []; public static function where($k, $v) { return new GnQ(array_values(array_filter(self::$all, fn($u) => $u->$k === $v))); } public function save() { echo "SAVE ", $this->username, "=", $this->password, "\n"; } } }
+namespace { $u = new App\Models\User; $u->id = 12; $u->username = 'anna'; App\Models\User::$all[] = $u; eval(file_get_contents($argv[1])); }
+PHP
+printf '%s' "$PXF_PASSWORT_PHP" > "$T/pwcode.php"
+o1=$(printf '%s\n' "$PW" | GN_NAME=anna php "$T/pwstub.php" "$T/pwcode.php"); o2=$(printf 'kurz\n' | GN_NAME=anna php "$T/pwstub.php" "$T/pwcode.php"); o3=$(printf '%s\n' "$PW" | GN_NAME=Anna php "$T/pwstub.php" "$T/pwcode.php")
+grep -qx 'SAVE anna=HASH(19)' <<<"$o1" && grep -qx 'GNPW=ok 12' <<<"$o1" && grep -qx 'GNPW=kurz' <<<"$o2" && ! grep -q SAVE <<<"$o2$o3" && grep -qx 'GNPW=nouser' <<<"$o3"
+t $(( $? == 0 )) "passwort (PHP): Hash über App\\\\Models\\\\User, Zeilenende nicht im Passwort, kurz/unbekannt → nichts gespeichert"
+unset -f pxf_tty logger; eval "pxf_tty() { [ -t 0 ]; }"
 
 # ---- Status, Befehle
 ARGS=(status); cmd_pixelfed > "$T/st" 2>&1; grep -q 'https://pixel.gn.example' "$T/st" && grep -q 'Registrierung: aus' "$T/st" && ! grep -qE "$SECRETS_RX" "$T/st"; t $(( $? == 0 )) "status: Adresse, Registrierung aus, keine Geheimnisse"

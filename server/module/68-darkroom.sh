@@ -297,8 +297,9 @@ cmd_darkroom() {
         backup|sichern) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_backup_now ;;
         wache) dr_run pxf_wache "${ARGS[1]:-}" ;;
         sync|abgleich) dr_run pxf_sync "${ARGS[1]:-}" ;;
+        passwort|password) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_passwort "${ARGS[1]:-}" ;;
         logs|log) dr_run dr_logs ;;
-        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung]|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung]|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-darkroom
