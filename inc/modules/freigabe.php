@@ -41,6 +41,12 @@ const FG_TTL = 600;                 // eine Anfrage gilt 10 Minuten
 const FG_SIG_PREFIX = 'gn-approve-v1';
 const FG_MAX_OPEN = 5;              // offene Anfragen je Person
 const FG_AGE_ACTION = 'age_grant';  // 🔞 manuelle 18+-Freigabe der Besitzerin (nie ein Auftrag für den Agent)
+/**
+ * 🔞 Darkroom-Sperre „hart“ → „weich“ (Leitung 2026-12-13): der Schutz sinkt – darum wie age_grant nur die Besitzerin (Zentrale, Passwort + 2FA)
+ * UND ihre Geräte-Freigabe; Argument fest „weich“. Die Webseite prüft die Signatur selbst und schaltet erst dann (fg_dr_apply). „weich“ → „hart“
+ * (Schutz steigt) geht sofort ohne Gerät und bricht offene Anfragen ab. Nie ein Auftrag für den Agent.
+ */
+const FG_DR_ACTION = 'darkroom_weich';
 const FG_MAINT_ACTION = 'site_maintenance';   // 🔌 Wartungsmodus der Webseite an/aus (Claude-Anfrage; setzt die Webseite selbst, nie der Agent)
 const FG_SELF_CLAUDE = 2;           // self_req: Anfrage aus dem Claude-Konnektor „Server-Aktionen“ (nur die Besitzerin entscheidet)
 const FG_STATES = ['offen' => '⏳ offen', 'freigegeben' => '✅ freigegeben', 'abgelehnt' => '❌ abgelehnt', 'abgelaufen' => '⌛ abgelaufen'];
@@ -54,6 +60,7 @@ const FG_LABELS = [
     'cloud_edit' => 'Cloud-Ziel ändern', 'cloud_remove' => 'Cloud-Ziel entfernen', 'cloud_add' => 'Cloud-Ziel anlegen', 'cloud_wipe' => 'Alle Cloud-Zugänge löschen',
     'backup_plan' => 'Backup-Plan ändern', 'backup_verify' => 'Neuestes Backup prüfen', 'superuser_add' => 'Superuser ernennen', 'superuser_del' => 'Superuser entfernen',
     'age_grant' => '🔞 Verified 18+ manuell vergeben (Besitzerin)',
+    'darkroom_weich' => '🔞 Darkroom-Sperre auf „weich“ (ohne Recht – Verified 18+ + Zwei-Faktor bleiben; Besitzerin)',
     'speicher_test' => 'Zusatzspeicher testen', 'speicher_bereich' => 'Zusatzspeicher: Bereich auslagern/zurückholen',
     'site_maintenance' => '🛠 Wartungsmodus der Webseite an/aus', 'mstdn_quelle' => 'Mastodon-Quelle umschalten (offiziell/GhostNode-Fork)',
     'tempo_status' => 'Speedboost-Stand ansehen', 'mstdn_status' => 'Mastodon-Zustand ansehen',
@@ -245,11 +252,12 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     $db = site_db();
     $who = (string)$u['username'] . ' (' . adm_device_label($dev) . ')';
     $age = (string)$r['action'] === FG_AGE_ACTION;
-    if ($age) {   // 🔞 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
+    $dr = (string)$r['action'] === FG_DR_ACTION;
+    if ($age || $dr) {   // 🔞 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
         $own = adm_owner_id();
         if ($own <= 0 || (int)$u['id'] !== $own || (int)($dev['user_id'] ?? 0) !== $own || (int)$r['requester_id'] !== $own) {
-            fg_log('18+-Freigabe: Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
-            throw new AdmError(403, 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.');
+            fg_log(($dr ? 'Darkroom-Sperre' : '18+-Freigabe') . ': Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
+            throw new AdmError(403, $dr ? 'Die Darkroom-Sperre „weich“ bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.');
         }
     }
     $claude = (int)$r['self_req'] === FG_SELF_CLAUDE;
@@ -285,6 +293,7 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     if ($up->rowCount() !== 1) throw new AdmError(409, 'Diese Anfrage wurde gerade schon entschieden.');
     $extra = json_decode((string)$r['extra'], true);
     if ($age) return fg_age_apply($u, $dev, $r, is_array($extra) ? (array)($extra['age'] ?? []) : [], $fp);
+    if ($dr) return fg_dr_apply($u, $dev, $r, $fp);
     if ((string)$r['action'] === FG_MAINT_ACTION) return fg_maint_apply($u, $dev, $r, $fp);
     try {
         sv_job_write((string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], '',
@@ -325,6 +334,40 @@ function fg_age_apply(array $u, array $dev, array $r, array $g, string $fp): arr
         'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note . ' · Gerät ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…', 'level' => 'warn']);
     fg_log('freigegeben (18+ manuell eingetragen)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
     return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – Verified 18+ ist bis ' . date('d.m.Y', $until) . ' eingetragen. NSFW schaltet die Person selbst ein.'];
+}
+
+/**
+ * 🔞 freigegebene Darkroom-Sperre „weich“ schalten (Signatur, Fingerabdruck, Besitzerin sind in fg_decide geprüft). Nur das feste Argument
+ * „weich“ aus einer eigenen Anfrage der Besitzerin (self_req 1). Ergebnis in agent_state (fg_sync lässt die Zeile aus).
+ */
+function fg_dr_apply(array $u, array $dev, array $r, string $fp): array {
+    $db = site_db();
+    try {
+        if ((string)$r['arg'] !== 'weich' || (int)$r['self_req'] !== 1) throw new InvalidArgumentException('Ungültige Angabe.');
+        require_once __DIR__ . '/darkroom.php';
+        dr_sperre_set('weich', $u, 'Zentrale (Besitzerin, Geräte-Freigabe ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…)');
+        if (dr_sperre() !== 'weich') throw new RuntimeException('Sperre nicht gespeichert.');
+    } catch (Throwable $e) {
+        $msg = $e instanceof InvalidArgumentException ? $e->getMessage() : 'Interner Fehler.';
+        $db->prepare("UPDATE admin_approvals SET agent_state = 'Fehler', agent_note = ?, extra = '' WHERE id = ?")->execute([mb_substr($msg, 0, 200), (int)$r['id']]);
+        fg_log('Darkroom-Sperre konnte nicht geschaltet werden', $r, $u, $msg, 'fehler');
+        throw new AdmError(409, $msg);
+    }
+    $db->prepare("UPDATE admin_approvals SET agent_state = 'angewendet', agent_note = ?, extra = '' WHERE id = ?")->execute(['Darkroom-Sperre weich', (int)$r['id']]);
+    fg_log('freigegeben (Darkroom-Sperre weich)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
+    return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – Darkroom-Sperre ist „weich“ (ohne Recht; Verified 18+ + Zwei-Faktor bleiben Pflicht).'];
+}
+/** offene Anfragen „Darkroom-Sperre weich“ abbrechen (beim Schalten auf „hart“) → Anzahl */
+function fg_dr_cancel(?array $actor): int {
+    fg_schema();
+    $db = site_db(); $n = 0; $now = fg_now();
+    $st = $db->prepare("SELECT * FROM admin_approvals WHERE action = ? AND status = 'offen'"); $st->execute([FG_DR_ACTION]);
+    $up = $db->prepare("UPDATE admin_approvals SET status = 'abgelehnt', decided = ?, decided_by = ?, extra = '' WHERE id = ? AND status = 'offen'");
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $up->execute([$now, 'Sperre auf hart geschaltet', (int)$r['id']]);
+        if ($up->rowCount() === 1) { $n++; fg_log('abgebrochen (Darkroom-Sperre auf hart geschaltet)', $r, $actor); }
+    }
+    return $n;
 }
 
 /**

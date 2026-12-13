@@ -88,31 +88,42 @@ t(!sv_can_act() && throws(fn() => sv_request('update', '', '123456'), '/system\.
 $status(false);   // Server-Code nicht eingerichtet – für Superuser egal
 $login($A); $stepup(false);
 t(sv_is_superuser() && sv_can_act() && !sv_needs_code('superuser_add') && !sv_needs_code('update'), 'Superuser: kein Server-Code nötig');
-t(throws(fn() => sv_su_post('sv_su_add', ['name' => $b]), '/Passwort und 2FA/') && !$reqs(), 'ernennen: ohne Passwort/2FA abgelehnt (auch wenn die Zusatz-Bestätigung aus ist)');
+t(throws(fn() => sv_su_post('sv_su_add', ['name' => $b]), '/nur die Besitzerin/') && !$reqs(), 'ernennen als Superuser (nicht Besitzerin): abgelehnt, noch vor Passwort/2FA');
 t(throws(fn() => sv_request('superuser_add', $b, '', user_load($A)), '/Admin-App/') && !$reqs(), 'ernennen: aus der Admin-App (adminapi) nie');
 $stepup(true);
 t(throws(fn() => sv_request('superuser_add', $b, '', user_load($A)), '/Admin-App/') && !$reqs(), 'Admin-App auch mit bestätigter Sitzung nie');
+// Besitzerin, 2026-12-13: Superuser haben immer alle Rechte (auch 🔞 Darkroom) → ernennen nur die Besitzerin (Weitergeben = Besitzerin-only)
+t(throws(fn() => sv_su_post('sv_su_add', ['name' => $b]), '/nur die Besitzerin/') && throws(fn() => sv_request('superuser_add', $b), '/nur die Besitzerin/')
+  && throws(fn() => admin_server_post('sv_do', ['do' => 'superuser_add', 'arg' => $b]), '/nur die Besitzerin/') && !$reqs(), 'Superuser (nicht Besitzerin): ernennen abgelehnt – auch über sv_request/„sv_do“');
+t(throws(fn() => sv_su_post('sv_su_add', ['name' => 'gibtsnicht' . $b]), '/nur die Besitzerin/'), 'Superuser (nicht Besitzerin): keine Auskunft über Konten');
+$login($OWN); $stepup(false);
+t(throws(fn() => sv_su_post('sv_su_add', ['name' => $b]), '/Passwort und 2FA/') && !$reqs(), 'Besitzerin: ernennen ohne Passwort/2FA abgelehnt');
+$stepup(true);
 foreach ([[$no2fa, '/Zwei-Faktor/'], [$nosys, '/system\.manage/'], ['gibtsnicht' . $b, '/gibt es nicht/'], [$off, '/deaktiviert/'], [$ban, '/gebannt/'], [$a, '/schon Superuser/'],
           ['x;reboot', '/Ungültige Angabe/'], ['--force', '/Ungültige Angabe/'], ["ab\ncd", '/Ungültige Angabe/']] as [$name, $rx])
     t(throws(fn() => sv_su_post('sv_su_add', ['name' => $name]), $rx) && !$reqs(), 'ernennen abgelehnt: ' . json_encode($name));
 $msg = sv_su_post('sv_su_add', ['name' => '@' . strtoupper($b)]);
 $r = $reqs();
-t(str_contains($msg, 'Auftrag angenommen') && count($r) === 1 && $r[0]['action'] === 'superuser_add' && $r[0]['arg'] === $b && $r[0]['by'] === $a && !isset($r[0]['otp']) && preg_match('/^[0-9a-f]{16}$/', $r[0]['id'])
+t(str_contains($msg, 'Auftrag angenommen') && count($r) === 1 && $r[0]['action'] === 'superuser_add' && $r[0]['arg'] === $b && $r[0]['by'] === $own && !isset($r[0]['otp']) && preg_match('/^[0-9a-f]{16}$/', $r[0]['id'])
   && array_keys($r[0]) === ['id', 'action', 'arg', 'by', 'ts'], 'ernennen → Auftrag superuser_add mit dem Namen wie im Konto, ohne Server-Code, nur bekannte Felder');
 t(str_contains(sv_su_post('sv_su_add', ['name' => $b]), 'wartet schon') && count($reqs()) === 1, 'gleicher Auftrag nicht doppelt');
 $clear();
-$q = $db->prepare("SELECT level, detail FROM audit_log WHERE action = 'Superuser: ernennen beantragt' AND username = ?"); $q->execute([$a]); $row = $q->fetch(PDO::FETCH_ASSOC);
+$q = $db->prepare("SELECT level, detail FROM audit_log WHERE action = 'Superuser: ernennen beantragt' AND username = ?"); $q->execute([$own]); $row = $q->fetch(PDO::FETCH_ASSOC);
 t($row && $row['level'] === 'security' && str_contains($row['detail'], $b), "Audit: ernennen als Sicherheits-Eintrag mit Ziel ($engine)");
-$q = $db->prepare("SELECT area, level, target, result FROM event_log WHERE action = 'Superuser: ernennen beantragt' AND actor = ?"); $q->execute([$a]); $ev = $q->fetch(PDO::FETCH_ASSOC);
+$q = $db->prepare("SELECT area, level, target, result FROM event_log WHERE action = 'Superuser: ernennen beantragt' AND actor = ?"); $q->execute([$own]); $ev = $q->fetch(PDO::FETCH_ASSOC);
 t($ev && $ev['area'] === 'rechte' && $ev['level'] === 'warn' && $ev['target'] === $b && $ev['result'] === 'ok', "Ereignis-Log: Bereich Rechte & Rollen, Stufe Warnung (→ 📣 Logs → Discord) ($engine)");
-$q = $db->prepare("SELECT COUNT(*) FROM admin_audit WHERE action = 'Superuser: ernennen beantragt' AND actor = ? AND target = ?"); $q->execute([$a, $b]);
+$q = $db->prepare("SELECT COUNT(*) FROM admin_audit WHERE action = 'Superuser: ernennen beantragt' AND actor = ? AND target = ?"); $q->execute([$own, $b]);
 t((int)$q->fetchColumn() === 1 && log_audit_verify()['ok'], "Audit-Log (Kette) mit genau einem Eintrag – „wartet schon“ zählt nicht doppelt ($engine)");
-$q = $db->prepare("SELECT COUNT(*) FROM event_log WHERE action = 'Superuser: ernennen abgelehnt' AND actor = ? AND result = 'abgelehnt'"); $q->execute([$a]);
+$q = $db->prepare("SELECT COUNT(*) FROM event_log WHERE action = 'Superuser: ernennen abgelehnt' AND actor = ? AND result = 'abgelehnt'"); $q->execute([$own]);
 t((int)$q->fetchColumn() >= 9, "Ereignis-Log: Ablehnungen protokolliert ($engine)");
-$q = $db->prepare("SELECT level FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? AND detail = ?"); $q->execute([$a, 'superuser_add ' . $b]);
+$q = $db->prepare("SELECT level FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? AND detail = ?"); $q->execute([$own, 'superuser_add ' . $b]);
 t($q->fetchColumn() === 'security', "Audit: Server-Auftrag superuser_add als Sicherheits-Eintrag ($engine)");
+$q = $db->prepare("SELECT COUNT(*) FROM event_log WHERE action = 'Superuser: ernennen abgelehnt' AND actor = ? AND detail = 'nicht die Besitzerin'"); $q->execute([$a]);
+$okNo = (int)$q->fetchColumn() >= 2;
+t($okNo, "Ereignis-Log: Ernennen durch Nicht-Besitzerin protokolliert ($engine)");
 
-// ---------- entfernen: nie den letzten, die Besitzerin nur sie selbst, sich selbst nur mit Bestätigung
+// ---------- entfernen: nie den letzten, die Besitzerin nur sie selbst, sich selbst nur mit Bestätigung (alle Superuser)
+$login($A); $stepup(true);
 $su([$a, $b]);
 t(throws(fn() => sv_su_post('sv_su_del', ['name' => 'gibtsnicht' . $b]), '/kein Superuser/') && !$reqs(), 'entfernen: nur eingetragene');
 t(throws(fn() => sv_su_post('sv_su_del', ['name' => $a]), '/eintippen/') && !$reqs(), 'sich selbst entfernen: nur mit eingetipptem eigenen Namen');
@@ -144,8 +155,12 @@ $c = sv_su_card();
 t(str_contains($c, 'sv_reauth') && !str_contains($c, 'sv_su_add') && !str_contains($c, 'name="otp"'), 'Superuser ohne Bestätigung: erst Passwort + 2FA (kein Server-Code-Feld)');
 $stepup(true);
 $c = sv_su_card();
-t(str_contains($c, 'value="sv_su_add"') && substr_count($c, 'btn-gold') === 1 && substr_count($c, 'value="sv_su_del"') === 1 && str_contains($c, 'nur sie selbst') && str_contains($c, 'confirm_self') && !str_contains($c, 'name="otp"'),
-    'Superuser bestätigt: Ernennen (eine Hauptaktion), Entfernen (sich selbst mit Bestätigung, Besitzerin geschützt), kein Server-Code');
+t(!str_contains($c, 'value="sv_su_add"') && str_contains($c, 'Ernennen kann nur die Besitzerin') && substr_count($c, 'value="sv_su_del"') === 1 && str_contains($c, 'nur sie selbst') && str_contains($c, 'confirm_self') && !str_contains($c, 'name="otp"'),
+    'Superuser bestätigt: kein Ernennen (nur die Besitzerin), Entfernen (sich selbst mit Bestätigung, Besitzerin geschützt), kein Server-Code');
+$login($OWN); $stepup(true);
+$c = sv_su_card();
+t(str_contains($c, 'value="sv_su_add"') && substr_count($c, 'btn-gold') === 1 && substr_count($c, 'value="sv_su_del"') === 2 && !str_contains($c, 'name="otp"'), 'Besitzerin bestätigt: Ernennen (eine Hauptaktion) + Entfernen');
+$login($A); $stepup(true);
 $su([$a]);
 t(str_contains(sv_su_card(), 'letzter – nur im Terminal') && !str_contains(sv_su_card(), 'value="sv_su_del"'), 'letzter Superuser: kein Entfernen-Knopf');
 $su([$a, 'weg' . $b]);

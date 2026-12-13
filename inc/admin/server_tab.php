@@ -16,14 +16,15 @@ const SV_ARG_ACTIONS = ['ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban
 /** 9.8: Firewall-Aufträge (Argumente: sv_fw_arg_ok in fw_card.php – gleiche Form prüfen der Agent und das Root-Script) */
 const SV_FW_ACTIONS = ['fw_open', 'fw_close', 'fw_pelican'];
 if (!defined('SV_SUPERUSERS_FILE')) define('SV_SUPERUSERS_FILE', '/etc/ghostnode/superusers');
+require_once __DIR__ . '/../core/roles.php';   // sv_superusers / roles_is_superuser
 const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Webseite)', 'php-fpm' => 'PHP-FPM', 'mariadb' => 'MariaDB (Datenbank)',
     'ghostnode-live' => 'Live-Dienst (Echtzeit)', 'ghostnode-bot' => 'Discord-Bot', 'ghostnode-hr' => 'HypeRate-Weiterleitung', 'coturn' => 'TURN (Anrufe)', 'mumble-server' => 'Mumble (Voice)',
     'vsftpd' => 'Poster-FTPS', 'cron' => 'Cron', 'fail2ban' => 'fail2ban', 'pelican-queue' => 'Gameserver-Panel (Queue)', 'pelican-wings' => 'Gameserver-Wings', 'ghostnode-mastodon' => 'Mastodon (Docker)', 'ghostnode-docs' => 'Dokumente (CryptPad)', 'ghostnode-nextcloud' => 'Nextcloud (Docker)', 'postfix' => 'Postfix (Mail)', 'rspamd' => 'rspamd (Spamfilter)'];
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/docs_card.php';   // 📝 Dokumente (CryptPad) – nur Anzeige, prüft system.manage selbst
-require_once __DIR__ . '/pixelfed_card.php';
-require_once __DIR__ . '/darkroom_card.php';   // 🔞 Darkroom – Sperre hart/weich (umschalten nur die Besitzerin, Passwort + 2FA)   // 📸 Pixelfed – Anzeige + Aufträge pixelfed_update/pixelfed_backup (prüft system.manage selbst)
+require_once __DIR__ . '/pixelfed_card.php';   // 📸 Pixelfed – Anzeige + Aufträge pixelfed_update/pixelfed_backup (prüft system.manage selbst)
+require_once __DIR__ . '/darkroom_card.php';   // 🔞 Darkroom – Sperre hart/weich (nur die Besitzerin, Passwort + 2FA; weich zusätzlich Geräte-Freigabe)
 require_once __DIR__ . '/nextcloud_card.php';   // ☁️ Nextcloud – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/nextcloud_tools.php';   // ☁️ Nextcloud → Werkzeuge: feste occ-Aufgaben (Auftrag nc_tool, Agent-Block gn-nctool-agent)
 require_once __DIR__ . '/cloud_card.php';
@@ -97,13 +98,9 @@ function sv_backup_plan_ok(string $arg): bool {
 }
 /** verändert dieser Auftrag den Server? (dann Passwort + 2FA auf der Webseite UND Server-Code für den Agent) */
 function sv_critical(string $action): bool { return sv_strict() && !in_array($action, SV_PLAIN, true); }
-/** 9.5.3 (Besitzerin): Superuser-Liste vom Server (ghostnode superuser @name) – leer/fehlend = alle mit system.manage */
-function sv_superusers(): array {
-    $f = SV_SUPERUSERS_FILE;
-    $l = @is_readable($f) ? (array)@file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
-    return array_values(array_filter(array_map(fn($x) => strtolower(trim((string)$x)), $l), fn($x) => $x !== '' && $x[0] !== '#'));
-}
-function sv_is_superuser(?array $u = null): bool { $u = $u ?? current_user(); return $u && empty($u['preview']) && in_array(mb_strtolower((string)$u['username']), array_map(fn($x) => mb_strtolower(ltrim($x, '@')), sv_superusers()), true); }
+// sv_superusers() + roles_is_superuser() stehen in inc/core/roles.php (eine Stelle, auch für „Superuser = alle Rechte“, Besitzerin 2026-12-13);
+// leer/fehlend/unlesbar = niemand ist Superuser
+function sv_is_superuser(?array $u = null): bool { $u = $u ?? current_user(); return roles_is_superuser($u); }
 /** 9.5.3 (Besitzerin): zusätzliche Bestätigung (Passwort + 2FA + Server-Code) nur, wenn ausdrücklich eingeschaltet – Standard aus */
 function sv_strict(): bool { return setting('server_stepup', '0') === '1'; }
 /** 9.6: verlangt der Agent einen Server-Code? (Schlüssel aus „ghostnode agent-2fa“ vorhanden – meldet der Agent im Status) */

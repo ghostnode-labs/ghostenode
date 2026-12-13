@@ -158,14 +158,16 @@ dr_tor_env() {
     ok "Darkroom-Tor: Schlüssel in $DR_TOR_ENV (0640, nur root + Webseite)"
 }
 
-# ---- .env der 18+-Instanz: Grundlage wie Pixelfed, dann feste 18+-Werte (überschreiben, fehlende anhängen). Mail-Versand nur bei der geprüften
+# ---- .env der 18+-Instanz: Grundlage wie Pixelfed, dann feste 18+-Werte (überschreiben, fehlende anhängen). OPEN_REGISTRATION immer false:
+# „offen“ schaltet NUR dr_settings über ConfigCacheService (Pixelfed v0.15.2: config_cache() liest bei ENABLE_CONFIG_CACHE=true zuerst die
+# Tabelle config_cache, die .env ist nur der Rückfall) – so bleibt nach weich → hart (Wache stellt nur ConfigCache um) nie ein „offen“ in der .env. Mail-Versand nur bei der geprüften
 # Registrierung (pxf_mail_mode: PXF_MAIL_NUR_REG=1) – sonst MAIL_MAILER=log, Server-Angaben entfernt, Zugang „null“ (nichts bleibt stehen)
 dr_dotenv_over() {
     local mail=0; pxf_mail_mode >/dev/null && mail=1
     printf '%s\n' 'APP_NAME="GhostNode Darkroom"' \
         'INSTANCE_DESCRIPTION="GhostNode Darkroom – nur mit Verified 18+ über das GhostNode-Konto, nichts davon ist öffentlich."' \
         ACTIVITY_PUB=false AP_REMOTE_FOLLOW=false AP_INBOX=false AP_OUTBOX=false AP_SHAREDINBOX=false NODEINFO=false WEBFINGER=false ATOM_FEEDS=false \
-        "OPEN_REGISTRATION=$([ "$(pxf_reg)" = offen ] && echo true || echo false)" PF_ALLOW_APP_REGISTRATION=false PF_LOGIN_WITH_MASTODON_ENABLED=false "INSTANCE_CUR_REG=$([ "$(pxf_reg)" = pruefung ] && echo true || echo false)" PF_ADMIN_INVITES_ENABLED=false \
+        OPEN_REGISTRATION=false PF_ALLOW_APP_REGISTRATION=false PF_LOGIN_WITH_MASTODON_ENABLED=false "INSTANCE_CUR_REG=$([ "$(pxf_reg)" = pruefung ] && echo true || echo false)" PF_ADMIN_INVITES_ENABLED=false \
         INSTANCE_DISCOVER_PUBLIC=false INSTANCE_PUBLIC_LOCAL_TIMELINE=false INSTANCE_PUBLIC_HASHTAGS=false INSTANCE_POST_EMBEDS=false INSTANCE_PROFILE_EMBEDS=false \
         INSTANCE_LANDING_SHOW_DIRECTORY=false INSTANCE_LANDING_SHOW_EXPLORE=false PF_HIDE_NSFW_ON_PUBLIC_FEEDS=false STORIES_ENABLED=false INSTANCE_CONTACT_FORM=false \
         INSTANCE_CUR_REG_NOTIFY_ADMIN_ON_VERIFY=false INSTANCE_CUR_REG_NOTIFY_ADMIN_ON_USER_RESPONSE=false

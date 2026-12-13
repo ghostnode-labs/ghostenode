@@ -258,8 +258,10 @@ python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); assert "von der Moder
 grep -q 'GN_RULES="$rules"' "$HERE/../../server/module/68-darkroom.sh" && grep -q 'pruefung) rules=.*"$DR_RULE_REG")' "$HERE/../../server/module/68-darkroom.sh" \
     && grep -q 'offen) rules=.*"$DR_RULE_REG_OFFEN")' "$HERE/../../server/module/68-darkroom.sh"; t $(( $? == 0 )) "dr_settings: Hinweis je nach wirksamer Registrierung (pruefung bzw. offen)"
 ( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_SSO=1; PF_ON=1; PXF_REG=offen; DR_SPERRE=weich; MC_ON=1; dr_dotenv_plain ) > "$T/envdro"
-grep -qx 'OPEN_REGISTRATION=true' "$T/envdro" && grep -qx 'INSTANCE_CUR_REG=false' "$T/envdro" && grep -qx 'ENFORCE_EMAIL_VERIFICATION=true' "$T/envdro" && grep -qx 'MAIL_MAILER=smtp' "$T/envdro" \
-    && grep -qx 'ACTIVITY_PUB=false' "$T/envdro" && [ "$(cut -d= -f1 "$T/envdro" | sort | uniq -d | wc -l)" = 0 ]; t $(( $? == 0 )) ".env (Darkroom, offen + weich): offene Registrierung mit E-Mail-Bestätigung, Föderation aus"
+grep -qx 'OPEN_REGISTRATION=false' "$T/envdro" && grep -qx 'INSTANCE_CUR_REG=false' "$T/envdro" && grep -qx 'ENFORCE_EMAIL_VERIFICATION=true' "$T/envdro" && grep -qx 'MAIL_MAILER=smtp' "$T/envdro" \
+    && grep -qx 'ACTIVITY_PUB=false' "$T/envdro" && [ "$(cut -d= -f1 "$T/envdro" | sort | uniq -d | wc -l)" = 0 ]; t $(( $? == 0 )) ".env (Darkroom, offen + weich): Mailversand mit E-Mail-Bestätigung, Föderation aus – OPEN_REGISTRATION in der .env immer false (offen schaltet nur ConfigCache)"
+grep -q 's::put("pixelfed.open_registration", getenv("GN_REG") === "offen")' "$HERE/../../server/module/68-darkroom.sh" && ! grep -q 'OPEN_REGISTRATION=\$' "$HERE/../../server/module/68-darkroom.sh"
+t $(( $? == 0 )) "Registrierung „offen“ nur über ConfigCache (dr_settings, Wache) – nie über die .env (Rückfall bleibt zu)"
 ( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_SSO=1; PF_ON=1; PXF_REG=offen; DR_SPERRE=hart; MC_ON=1; dr_dotenv_plain ) > "$T/envdroh"
 grep -qx 'OPEN_REGISTRATION=false' "$T/envdroh" && grep -qx 'INSTANCE_CUR_REG=true' "$T/envdroh"; t $(( $? == 0 )) ".env (Darkroom, offen gespeichert + hart): wirkt als Antrag (pruefung)"
 ( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_NOTAUS=0; PXF_REG=offen; DR_SPERRE=weich; MC_ON=1; dr_nginx_text 1 ) | awk '/^server \{/{s++} s==2' > "$T/ngdro443"
