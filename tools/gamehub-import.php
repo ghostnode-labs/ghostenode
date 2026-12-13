@@ -46,7 +46,7 @@ try {
             $say('Letzter erfolgreicher Import: ' . ($o ? date('d.m.Y H:i', (int)$o['finished']) : 'noch keiner'));
             $st = json_decode(setting('gh_feed_state', ''), true) ?: [];
             foreach (gh_feeds_all() as $f) { $x = $st[$f['key']] ?? null; $say(sprintf('Feed %-14s %s', $f['name'], !$f['enabled'] ? 'aus' : ($x ? ($x['ok'] ? 'ok (' . date('d.m. H:i', (int)$x['at']) . ')' : 'FEHLER: ' . $x['error']) : 'noch nie abgerufen'))); }
-            $say('Steam-Titelbilder: ' . (gh_covers_on() ? 'an (Server holt Bilder bei Valve, US-Anbieter)' : 'aus') . ' · Gratis-Spiele: ' . (gh_giveaways_on() ? 'an' : 'aus'));
+            $say('Steam-Titelbilder: ' . (gh_covers_on() ? 'an (Server holt Bilder bei Valve, US-Anbieter)' : 'aus') . ' · GOG-Titelbilder: ' . (gh_gog_covers_on() ? 'an (CD PROJEKT, EU)' : 'aus') . ' · Commons-Bilder: ' . (gh_commons_covers_on() ? 'an (Wikimedia, US-Stiftung)' : 'aus') . ' · Gratis-Spiele: ' . (gh_giveaways_on() ? 'an' : 'aus'));
             $say('Import angefordert: ' . (setting('gh_import_req', '') !== '' ? 'ja' : 'nein') . ($s['last'] && $s['last']['status'] === 'running' ? ' · läuft gerade' : ''));
             exit(0);
         case 'import':

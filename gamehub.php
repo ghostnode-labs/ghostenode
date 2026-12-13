@@ -6,7 +6,7 @@
  *   gamehub.php                      Start: Suche + Karten (Termine, News, Gratis-Spiele, neueste Cheats, Merkliste, Prüf-Warteschlange)
  *   gamehub.php?q=…&platform=…       Suche mit Filtern (Titel, Plattform, Genre, Jahr, Einzelspieler), seitenweise
  *   gamehub.php?g=Q12345             Spiel: Fakten, News, Cheats & Codes, Links, Merken
- *   gamehub.php?cover=Q12345         Titelbild (Platzhalter oder – wenn eingeschaltet – vom Server zwischengespeichertes Steam-Bild)
+ *   gamehub.php?cover=Q12345         Titelbild (Upload der Moderation, GOG/Steam/Commons-Bild vom Server zwischengespeichert – je mit Schalter – oder Platzhalter)
  *   gamehub.php?map=12               Interaktive Spielkarte (Leaflet, Marker, Filter, Fortschritt, Liste) · ?mapimg=12 Kartenbild · ?mapexport=12 Marker als JSON
  * Logik: inc/modules/gamehub.php (Datenbank, Suche, Cheats), inc/modules/gamehub_data.php (Wikidata, News, GamerPower).
  * Kein 18+-Inhalt. Besucher kontaktieren nie Steam, Wikidata oder GamerPower – das macht nur der Server.
@@ -95,6 +95,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'watch':
                 $on = gh_watch_toggle($me, $qid);
                 gm_flash($on ? 'Zur Merkliste hinzugefügt.' : 'Von der Merkliste entfernt.');
+                $to = $back($to);
+                break;
+            case 'cover_upload':   // Titelbild der Moderation (Quelle Pflicht)
+                gh_cover_upload($me, $qid, (string)($_POST['credit'] ?? ''), $_FILES['image'] ?? null);
+                gm_flash('Titelbild gespeichert.');
+                $to = $back($to);
+                break;
+            case 'cover_remove':
+                gh_cover_remove($me, $qid);
+                gm_flash('Titelbild entfernt.');
                 $to = $back($to);
                 break;
             case 'cheat_submit':
@@ -368,7 +378,7 @@ if (isset($_GET['g'])) {
     gh_head((string)$g['title'], 'Spiel-Datenbank: Fakten, News, Cheats und Codes zu ' . $g['title']);
     $watching = $me ? gh_watching((int)$me['id'], $qid) : false;
     $other = $g['title_en'] !== '' && $g['title_de'] !== '' && $g['title_en'] !== $g['title_de'] ? ($g['title'] === $g['title_de'] ? $g['title_en'] : $g['title_de']) : '';
-    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="gh-hero">' . gh_cover_html($g, 'big') . '<div><div class="cm-eyebrow">Game Hub</div><h1 data-no-i18n>' . e($g['title']) . '</h1>'
+    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="gh-hero"><div class="gh-coverbox">' . gh_cover_html($g, 'big') . gh_cover_credit_html($g) . gh_cover_admin_html($g, $me, $self) . '</div><div><div class="cm-eyebrow">Game Hub</div><h1 data-no-i18n>' . e($g['title']) . '</h1>'
         . ($other !== '' ? '<p class="cm-lead" data-no-i18n>' . e($other) . '</p>' : '')
         . '<div class="cm-row" style="margin-top:10px"><span class="cm-chip" data-no-i18n>' . e(gh_date_label($g)) . '</span>'
         . ((int)$g['solo'] === 1 ? '<span class="cm-chip on">Einzelspieler</span>' : '') . ((int)$g['multi'] === 1 ? '<span class="cm-chip">Mehrspieler</span>' : '')

@@ -6,13 +6,14 @@
  *  - Datenbank: eigenes Modul „gamehub“ (SQLite-Datei data/db/gamehub_*.sqlite bzw. MySQL-Tabellen mit Präfix gh_). Nur hinzufügend; der
  *    Import (inc/modules/gamehub_data.php, CLI tools/gamehub-import.php) schreibt per Upsert und markiert verschwundene Einträge nur als „deleted“.
  *  - Spieldaten: Wikidata (CC0) – Angabe auf der Seite. Bilder: Standard keine externen Bilder (Platzhalter aus Farbe + Initialen); optional
- *    holt der SERVER das Steam-Titelbild einmal und liefert es selbst aus (Besucher kontaktieren Steam nie).
+ *    holt der SERVER ein Titelbild (Upload der Moderation, GOG, Steam oder Wikimedia Commons – je mit eigenem Schalter) einmal und liefert es selbst aus (Besucher kontaktieren Steam nie).
  *  - Cheats & Codes: nur Einzelspieler/Offline, nur Text (keine Links, keine Downloads), jede Einreichung wird geprüft (gamehub.moderate).
  *  - Kein 18+-Inhalt, keine NSFW-Flags: der Game Hub kennt kein 18+-Tor und liest nichts aus den NSFW-Modulen.
  * Studiert (nur Ideen, nichts kopiert): Wikidata-Dokumentation zu P31/Q7889 und SPARQL-Endpunkt, GamerPower-API-Beschreibung.
  */
 require_once __DIR__ . '/gnmedia.php';       // gm_* (Formular-Schlüssel, Bremse, Namen) + Site-Datenbank
 require_once __DIR__ . '/../core/netguard.php';
+require_once __DIR__ . '/gamehub_cover.php';   // Titelbild-Quellen (Upload, GOG, Commons)
 
 const GH_UA = 'GhostNodeGameHub/1.0 (https://ghostnode-labs.dev)';   // bewusst ohne E-Mail-Adresse
 const GH_PAGE_SIZE = 24;
@@ -44,9 +45,15 @@ function gh_db(): Db { return db_get('gamehub'); }
 /** Tabellen anlegen (nur hinzufügend; Versionsnummer über PRAGMA user_version → schema_versions bei MySQL) */
 function gh_migrate(PDO $db): void {
     $v = (int)$db->query('PRAGMA user_version')->fetchColumn();
-    if ($v >= 2) return;
+    if ($v >= 3) return;
     if ($v < 1) gh_migrate_v1($db);
-    gh_migrate_v2($db);
+    if ($v < 2) gh_migrate_v2($db);
+    gh_migrate_v3($db);
+}
+/** Version 3 (Titelbilder): Spalte games.img_wd = Dateiname des freien Bildes auf Wikimedia Commons (Wikidata P18/P154) – nur hinzufügend, idempotent */
+function gh_migrate_v3(PDO $db): void {
+    if (!in_array('img_wd', db_columns($db, 'games'), true)) $db->exec("ALTER TABLE games ADD COLUMN img_wd TEXT NOT NULL DEFAULT ''");
+    $db->exec('PRAGMA user_version = 3');
 }
 /** Version 1: Spiele, News, Cheats, Merkliste */
 function gh_migrate_v1(PDO $db): void {
@@ -187,6 +194,8 @@ function gh_feeds_save(array $in): array {
     return $l;
 }
 function gh_covers_on(): bool { return setting('gh_steam_covers', '0') === '1'; }
+function gh_gog_covers_on(): bool { return setting('gh_gog_covers', '0') === '1'; }
+function gh_commons_covers_on(): bool { return setting('gh_commons_covers', '0') === '1'; }
 function gh_giveaways_on(): bool { return setting('gh_giveaways', '1') === '1'; }
 
 /** Warum darf gerade niemand mitmachen (Cheat einreichen, bewerten, melden)? '' = darf. Panik und Wartung wie bei den anderen Mitmach-Funktionen. */
@@ -633,10 +642,10 @@ function gh_initials(string $title): string {
     return count($w) > 1 ? $a . mb_strtoupper(mb_substr($w[1], 0, 1)) : $a . mb_strtolower(mb_substr($w[0], 1, 1));
 }
 function gh_hue(int $qid): int { return $qid % 12; }
-/** Platzhalter als HTML (Farbe über die Klasse gh-h0…gh-h11 – keine Inline-Stile) */
+/** Platzhalter als HTML (Farbe über die Klasse gh-h0…gh-h11 – keine Inline-Stile); das <img> nur, wenn irgendeine Bildquelle in Frage kommt, die Initialen bleiben als Rückfall darunter */
 function gh_cover_html(array $g, string $cls = ''): string {
     $q = (int)$g['qid'];
-    $img = (gh_covers_on() && preg_match('/^\d{1,10}$/', (string)$g['steam_id']))
+    $img = gh_cover_possible($g)
         ? '<img src="gamehub.php?cover=' . $q . '" alt="" loading="lazy" decoding="async" width="460" height="215">' : '';
     return '<div class="gh-cover gh-h' . gh_hue($q) . ($cls !== '' ? ' ' . e($cls) : '') . '" aria-hidden="true"><span data-no-i18n>' . e(gh_initials((string)$g['title'])) . '</span>' . $img . '</div>';
 }
@@ -654,31 +663,41 @@ function gh_cover_svg(array $g): string {
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 215" width="460" height="215"><defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(' . $h . ',45%,24%)"/><stop offset="1" stop-color="hsl(' . (($h + 40) % 360) . ',50%,13%)"/></linearGradient></defs>'
         . '<rect width="460" height="215" fill="url(#a)"/><text x="230" y="125" text-anchor="middle" font-family="sans-serif" font-size="72" font-weight="700" fill="#fff" fill-opacity=".85">' . e(gh_initials((string)$g['title'])) . '</text></svg>';
 }
+/** Steam-Titelbild holen (unverändertes Verhalten): JPEG 100–1200 × 50–700, höchstens 1 MB; false = Fehlschlag (wird 7 Tage nicht wiederholt) */
+function gh_cover_fetch_steam(string $app, string $f): bool {
+    $r = net_fetch('https://cdn.akamai.steamstatic.com/steam/apps/' . $app . '/header.jpg', ['max' => 1048576, 'timeout' => 10, 'redirects' => 0, 'agent' => GH_UA,
+        'headers' => ['Accept: image/jpeg'], 'host_ok' => fn($h) => $h === 'cdn.akamai.steamstatic.com']);
+    $ok = (int)$r['code'] === 200 && $r['type'] === 'image/jpeg' && strlen((string)$r['body']) > 500;
+    if ($ok) { $info = @getimagesizefromstring((string)$r['body']); $ok = $info && $info[2] === IMAGETYPE_JPEG && $info[0] >= 100 && $info[0] <= 1200 && $info[1] >= 50 && $info[1] <= 700; }
+    if (!$ok) return false;
+    @file_put_contents($f, $r['body'], LOCK_EX);
+    return true;
+}
 /**
- * Titelbild ausliefern: lokal gespeichert (nur JPEG, geprüft) oder – bei eingeschaltetem Schalter – einmal vom Server geholt, sonst Platzhalter-SVG.
- * Der Besucher spricht immer nur mit dieser Seite. Höchstens 40 neue Abrufe je Stunde; Fehlschläge werden 7 Tage nicht wiederholt.
+ * Titelbild ausliefern, erste Quelle gewinnt: 1. Upload der Moderation (eigener Server), 2. GOG, 3. Steam, 4. Wikimedia Commons (GOG/Steam/Commons nur mit eigenem Schalter,
+ * der Server holt jedes Bild einmal und liefert es selbst aus), 5. Platzhalter-SVG. Der Besucher spricht immer nur mit dieser Seite.
+ * Höchstens 40 neue Abrufe je Stunde (alle Quellen zusammen); Fehlschläge werden 7 Tage (vorübergehende Fehler: 1 Stunde) nicht wiederholt.
  * @return array [Content-Type, Inhalt, Cache-Sekunden]
  */
 function gh_cover_response(int $qid, ?Db $db = null): array {
     $g = gh_game($qid, $db);
     if (!$g) return ['image/svg+xml', gh_cover_svg(['qid' => $qid, 'title' => '?']), 60];
     $svg = ['image/svg+xml', gh_cover_svg($g), 3600];
-    $app = (string)$g['steam_id'];
-    if (!gh_covers_on() || !preg_match('/^\d{1,10}$/', $app)) return $svg;
-    $dir = gh_cover_dir(); $f = $dir . '/' . $app . '.jpg'; $none = $dir . '/' . $app . '.none';
-    if (is_file($f)) return ['image/jpeg', (string)file_get_contents($f), 86400 * 7];
-    if (is_file($none) && time() - filemtime($none) < 7 * 86400) return $svg;
-    $budget = DATA_DIR . '/cache/gamehub_cover_budget.json';
-    $b = is_file($budget) ? (json_decode((string)file_get_contents($budget), true) ?: []) : [];
-    $hr = (int)floor(time() / 3600);
-    if (($b['h'] ?? 0) !== $hr) $b = ['h' => $hr, 'n' => 0];
-    if ((int)$b['n'] >= 40) return $svg;
-    $b['n'] = (int)$b['n'] + 1; @mkdir(DATA_DIR . '/cache', 0755, true); @file_put_contents($budget, json_encode($b), LOCK_EX);
-    $r = net_fetch('https://cdn.akamai.steamstatic.com/steam/apps/' . $app . '/header.jpg', ['max' => 1048576, 'timeout' => 10, 'redirects' => 0, 'agent' => GH_UA,
-        'headers' => ['Accept: image/jpeg'], 'host_ok' => fn($h) => $h === 'cdn.akamai.steamstatic.com']);
-    $ok = (int)$r['code'] === 200 && $r['type'] === 'image/jpeg' && strlen((string)$r['body']) > 500;
-    if ($ok) { $info = @getimagesizefromstring((string)$r['body']); $ok = $info && $info[2] === IMAGETYPE_JPEG && $info[0] >= 100 && $info[0] <= 1200 && $info[1] >= 50 && $info[1] <= 700; }
-    if (!$ok) { @file_put_contents($none, (string)time()); return $svg; }
-    @file_put_contents($f, $r['body'], LOCK_EX);
-    return ['image/jpeg', (string)$r['body'], 86400 * 7];
+    if (gh_cover_up_exists($qid)) return ['image/jpeg', (string)file_get_contents(gh_cover_up_file($qid)), 3600];
+    $dir = gh_cover_dir();   // legt Ordner und .htaccess an
+    foreach (gh_cover_sources($g) as $s) {
+        if (is_file($s['file'])) return ['image/jpeg', (string)file_get_contents($s['file']), 86400 * 7];
+        if (gh_cover_none_active($s['none'])) continue;
+        if ($s['kind'] === 'steam') {
+            if (!gh_cover_budget_take()) return $svg;
+            if (gh_cover_fetch_steam($s['id'], $s['file'])) return ['image/jpeg', (string)file_get_contents($s['file']), 86400 * 7];
+            @file_put_contents($s['none'], (string)time());
+            continue;
+        }
+        [$jpg, $err] = $s['kind'] === 'gog' ? gh_cover_fetch_gog($s['id']) : gh_cover_fetch_commons($s['id']);
+        if ($err === 'budget') return $svg;
+        if ($jpg !== null && gh_cover_write($s['file'], $jpg)) return ['image/jpeg', $jpg, 86400 * 7];
+        gh_cover_none_set($s['none'], $err === 'transient' ? 3600 : 7 * 86400);
+    }
+    return $svg;
 }
