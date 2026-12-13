@@ -385,14 +385,14 @@ ghostnode motd an           # wieder einschalten
 
 ## Video-Hilfe der 18+-Prüfung (🎥 `ghostnode videocheck`)
 
-Optionale Hilfe für die Ausweis-Prüfung (`alter18.php`, Zentrale → 🪪 Ausweis-Prüfung): wertet 10–20 Einzelbilder einer ca. 7-Sekunden-Aufnahme
+Pflicht-Video der Ausweis-Prüfung (`alter18.php`, Zentrale → 🪪 Ausweis-Prüfung; ohne diesen Dienst ist der Ausweis-Weg geschlossen): wertet 10–20 Einzelbilder einer ca. 7-Sekunden-Aufnahme
 **lokal** aus – drei Kopfbewegungen nach Zufallsaufgabe und vom Server vorgegebenen Zeitfenstern („Aufgabe erfüllt“, nur Hinweis), Gesichtsabgleich mit dem Passbild (SFace), Alter aus dem
 Geburtsdatum (Tesseract, MRZ mit Prüfziffern). Nur eine Hilfe: Verified 18+ vergibt weiter nur die Besitzerin.
 
 ```bash
 ghostnode videocheck          # status: Modelle (SHA-256), Python-Umgebung, Tesseract, Socket
 ghostnode videocheck test     # Selbsttest über den Socket als Web-Benutzer
-ghostnode videocheck aus      # Webseite bietet kein Video mehr an; install/update lassen es aus
+ghostnode videocheck aus      # Dienst aus → Ausweis-Weg geschlossen (nur VRChat); install/update lassen es aus
 ghostnode videocheck an       # wieder einrichten
 ```
 
@@ -407,7 +407,7 @@ ghostnode videocheck an       # wieder einrichten
   `server/videocheck/requirements.txt`), `models/` (YuNet + SFace aus opencv_zoo, Commit + SHA-256 fest), `ghostnode-videocheck.py`.
   Pakete aus apt: `python3-venv`, `tesseract-ocr`, `tesseract-ocr-deu`, `tesseract-ocr-eng`. Einmalige Downloads: PyPI und GitHub (Modelle).
 - **Apache:** `Permissions-Policy` erlaubt die Kamera nur für `/alter18.php` (vorhandene Einrichtungen werden beim Update umgestellt,
-  `apachectl configtest` + Rückbau).
+  `apachectl configtest` + Rückbau). Enthält die Apache-Datei gar keine `Permissions-Policy`, ist nichts zu tun (die Webseite setzt den Kopf selbst).
 - **Daten:** Bilder liegen nur verschlüsselt in `data/idcheck` (nicht im Backup) und werden mit der Ausweis-Kopie gelöscht.
   Datenschutz: `datenschutz.php#ausweis-video`, Folgenabschätzung: `docs/dsfa-videocheck.md`.
 - Tests: `tools/tests/videocheck_root_test.sh` (mit `server_root_test.sh`), `tools/tests/videocheck_py_test.py`, `tools/tests/videocheck_test.php`.

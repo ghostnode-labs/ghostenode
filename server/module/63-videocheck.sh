@@ -168,6 +168,8 @@ vchk_apache_migrate() {
     local f=$VCHK_APACHE_CONF old='Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"' snap
     [ -f "$f" ] || return 0
     grep -q 'camera=(self)' "$f" && return 0
+    # gar keine Permissions-Policy in der Apache-Datei: nichts zu tun – die Webseite setzt den Kopf selbst (alter18.php erlaubt die Kamera)
+    grep -qi 'Permissions-Policy' "$f" || { ok "Apache: keine eigene Permissions-Policy – die Webseite setzt sie selbst (Kamera auf alter18.php erlaubt)"; return 0; }
     grep -qxF "$old" "$f" || { warn "Apache: Permissions-Policy-Zeile nicht gefunden – Kamera für alter18.php nicht freigegeben (Video-Hilfe im Browser blockiert)."; return 1; }
     snap=$(mktemp); cp -a "$f" "$snap"
     awk -v old="$old" '$0 == old {
