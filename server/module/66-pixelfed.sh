@@ -215,6 +215,7 @@ WorkingDirectory=$PXF_DIR
 Environment=PATH=$PXF_BIN:/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/bin/php${PXF_PHPV:-$PXF_PHP} $PXF_DIR/artisan horizon
 ExecStop=/usr/bin/php${PXF_PHPV:-$PXF_PHP} $PXF_DIR/artisan horizon:terminate
+UMask=0022
 Restart=always
 RestartSec=5
 TimeoutStopSec=120
@@ -385,7 +386,7 @@ pxf_php_setup() {
         apt-get update -qq || true
     fi
     install_quiet "$p-fpm" "$p-cli" "$p-bcmath" "$p-curl" "$p-gd" "$p-intl" "$p-mbstring" "$p-xml" "$p-zip" "$p-mysql" "$p-redis" \
-        git unzip jpegoptim optipng pngquant ffmpeg \
+        git unzip jpegoptim optipng pngquant ffmpeg acl \
         || die "PHP $PXF_PHPV/Werkzeuge für Pixelfed ließen sich nicht installieren – nichts weiter verändert. Details: apt-get install $p-fpm $p-redis"
     local mods m; mods=$("$PXF_PHP_BIN_DIR/php$PXF_PHPV" -m 2>/dev/null || true)
     for m in bcmath ctype curl exif gd iconv intl json mbstring openssl redis tokenizer xml zip pdo_mysql; do grep -qix "$m" <<<"$mods" || die "PHP $PXF_PHPV: Erweiterung $m fehlt."; done
@@ -497,8 +498,35 @@ pxf_perms() {   # als pixelfed (Besitzer): Code privat; andere (auch nginx) sehe
         if [ -d storage/app/public ]; then chmod o+x storage storage/app; chmod -R o+rX storage/app/public; fi
         [ -f .env ] && chmod 600 .env
         exit 0' sh "$PXF_DIR" </dev/null || true
+    pxf_media_acl
     declare -F gn_path_traverse >/dev/null && gn_path_traverse "$PXF_DIR"
     return 0
+}
+# Medien für nginx lesbar halten (echter Server 2026-12-13: neue Uploads „No Preview Available“). Grund, gelesen in v0.15.2: Medien landen über
+# die Disk „local“ (config/filesystems.php, root storage/app) mit Sichtbarkeit „private“ → Flysystem setzt ausdrücklich 0640/0750 (chmod nach dem
+# Schreiben – eine umask hilft dort nicht). Die Schalter PF_FILESYSTEM_LOCAL_*_PRIVATE taugen nicht: aus der .env kommen Zeichenketten, Flysystem
+# verlangt Zahlen (strict_types) – das bräche jeden Upload. Darum ohne Eingriff in Pixelfed:
+#   1. Standard-ACL auf storage/app/public: nginx-Benutzer (www-data) r-x, wird an neue Ordner/Dateien vererbt; 0640/0750 lassen über die
+#      ACL-Maske genau Lesen/Durchgehen zu. Gesetzt als Besitzer (pixelfed), ohne Verweisen zu folgen (setfacl -P), nur, wenn das Dateisystem ACLs kann.
+#   2. Horizon mit UMask=0022 (Dateien, die Bildwerkzeuge direkt schreiben). PHP-FPM kennt keine umask je Pool – dafür 1. und 3.
+#   3. Selbstheilung im Abgleich (10 min): fehlendes o+r/o+x in storage/app/public nachtragen (find -xdev, keine Verweise, nie auf FUSE/Netz).
+PXF_WEB_USER=${PXF_WEB_USER:-www-data}
+pxf_media_fs_ok() {   # storage/app/public liegt auf einem lokalen Dateisystem (nicht FUSE/Netz – z. B. eine eingehängte Storage-Box)
+    local t; t=$(pxf_as stat -f -c %T "$PXF_DIR/storage/app/public" </dev/null 2>/dev/null) || return 1
+    case "$t" in fuse*|nfs*|cifs|smb*|smb2|sshfs|9p) return 1 ;; esac
+    return 0
+}
+pxf_media_acl() {   # → 0 gesetzt/nicht nötig, 1 nicht möglich (Selbstheilung übernimmt)
+    command -v setfacl >/dev/null 2>&1 || { warn "$PXF_LABEL: setfacl fehlt (Paket acl) – Medien-Rechte nur über den 10-min-Abgleich."; return 1; }
+    pxf_media_fs_ok || return 1
+    pxf_as setfacl -R -P -m "u:$PXF_WEB_USER:rX" -m "d:u:$PXF_WEB_USER:rX" "$PXF_DIR/storage/app/public" </dev/null >>"$PXF_LOG" 2>&1 \
+        || { warn "$PXF_LABEL: ACL für $PXF_WEB_USER auf storage/app/public nicht gesetzt (Dateisystem ohne ACL?) – Medien-Rechte nur über den 10-min-Abgleich."; return 1; }
+}
+pxf_media_heal() {   # als pixelfed: fehlende Leserechte in storage/app/public nachtragen → Anzahl auf stdout
+    [ -n "${PXF_DIR:-}" ] || return 0
+    pxf_media_fs_ok || { echo 0; return 0; }
+    pxf_as sh -c 'd="$1/storage/app/public"; [ -d "$d" ] && [ ! -L "$d" ] || { echo 0; exit 0; }
+        find "$d" -xdev \( -type d ! -perm -o=rx -print -exec chmod o+rx {} + \) -o \( -type f ! -perm -o=r -print -exec chmod o+r {} + \) 2>/dev/null | wc -l' sh "$PXF_DIR" </dev/null 2>/dev/null || echo 0
 }
 pxf_build() {   # nach dem Code-Wechsel: Pakete, Schlüssel (einmal), Migrationen, Zwischenspeicher → 0 ok, 1 Fehler
     pxf_log pxf_composer_run || { warn "composer install fehlgeschlagen – Protokoll: $PXF_LOG"; return 1; }
@@ -729,6 +757,8 @@ pxf_sync() {   # alle 10 min (Timer): immer, sobald es Pixelfed gibt (auch ohne 
     pxf_load
     [ -f "$PXF_DIR/artisan" ] || return 0
     pxf_iftas || true   # Föderation an: Domain-Sperrliste (höchstens einmal am Tag)
+    local healed; healed=$(pxf_media_heal); [[ "$healed" =~ ^[0-9]+$ ]] || healed=0   # Medien für nginx lesbar (auch ohne Webseite)
+    [ "$healed" = 0 ] || ok "$PXF_LABEL: Leserechte für $healed neue Medien-Dateien/-Ordner nachgetragen (nginx)"
     if ! { want web && [ -f "$WEB_DIR/$PXF_TOOL" ]; }; then [ "${1:-}" = auto ] || warn "Abgleich: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
     local st=$PXF_HOME/sync.json out lists subs block mine res
     out=$(pxf_web timeout 60 php "$WEB_DIR/$PXF_TOOL" liste 2>/dev/null) || { warn "Abgleich: Liste der Webseite nicht lesbar – nichts geändert."; return 0; }

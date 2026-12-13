@@ -196,6 +196,29 @@ grep -qx 'PF_OIDC_ENABLED=true' "$T/env1" && grep -qx 'PF_OIDC_AUTHORIZE_URL=htt
 t $(( $? == 0 )) ".env: PF_OIDC_* (Kennung sub) nur mit eingerichteter Anmeldung"
 ! grep -qiE 'PASSWORD=[^n]|SECRET|CLIENT_ID' "$T/env1"; t $(( $? == 0 )) "verwaltete .env-Zeilen enthalten keine Geheimnisse (die kommen getrennt)"
 PF_ON=1; pxf_dotenv_plain | grep -qx 'MAIL_HOST=127.0.0.1'; t $(( $? == 0 )) "Mail über das vorhandene Postfach (Postfix lokal), wenn eingeschaltet"; PF_ON=0
+# ---- Medien für nginx lesbar (echter Server: neue Uploads „No Preview Available“ – Flysystem schreibt „private“ = 0640/0750)
+pxf_horizon_unit_text | grep -qx 'UMask=0022'; t $(( $? == 0 )) "Horizon schreibt mit UMask=0022"
+MH=$T/mh; mkdir -p "$MH/storage/app/public/m/_v2/neu" "$T/geheim"; echo x > "$MH/storage/app/public/m/_v2/neu/bild.jpg"; echo y > "$MH/storage/app/public/m/_v2/neu/bild_thumb.jpg"
+chmod 0750 "$MH/storage/app/public/m/_v2/neu"; chmod 0640 "$MH/storage/app/public/m/_v2/neu/bild.jpg" "$MH/storage/app/public/m/_v2/neu/bild_thumb.jpg"
+echo s > "$T/geheim/privat.txt"; chmod 0600 "$T/geheim/privat.txt"; ln -s "$T/geheim/privat.txt" "$MH/storage/app/public/m/verweis.txt"; ln -s "$T/geheim" "$MH/storage/app/public/m/verweisordner"
+n=$( PXF_DIR=$MH; pxf_media_heal )
+[ "$n" = 3 ] && [ "$(stat -c %a "$MH/storage/app/public/m/_v2/neu")" = 755 ] && [ "$(stat -c %a "$MH/storage/app/public/m/_v2/neu/bild_thumb.jpg")" = 644 ] && [ "$(stat -c %a "$T/geheim/privat.txt")" = 600 ] && [ "$(stat -c %a "$T/geheim")" = 700 -o "$(stat -c %a "$T/geheim")" = 755 ]
+t $(( $? == 0 )) "Selbstheilung: neue Ordner/Dateien (auch _thumb) o+r/o+x, Verweise nach außen unberührt (gefunden: $n)"
+chmod 0700 "$T/geheim"; ( PXF_DIR=$MH; pxf_media_heal ) >/dev/null; [ "$(stat -c %a "$T/geheim")" = 700 ]; t $(( $? == 0 )) "Selbstheilung folgt keinem Ordner-Verweis"
+is "$( PXF_DIR=$MH; pxf_media_heal )" 0 "Selbstheilung idempotent (zweiter Lauf: nichts zu tun)"
+is "$( PXF_DIR=$MH; pxf_as() { [ "$1" = stat ] && { echo fuseblk; return 0; }; "$@"; }; pxf_media_heal )" 0 "auf FUSE (eingehängte Storage-Box) nichts anfassen"
+setfacl() { echo "setfacl $*" >> "$LOG"; }; : > "$LOG"; ( PXF_DIR=$MH; pxf_media_acl ); grep -qx "setfacl -R -P -m u:www-data:rX -m d:u:www-data:rX $MH/storage/app/public" "$LOG"
+t $(( $? == 0 )) "Standard-ACL für nginx (www-data r-x, vererbt) auf storage/app/public – ohne Verweisen zu folgen"
+grep -q 'fd9 setfacl\|fd200 setfacl' "$T/fd200.log" 2>/dev/null; t $(( $? != 0 )) "ACL als pixelfed gesetzt (über runuser, ohne Sperren)"; unset -f setfacl
+grep -q 'pxf_media_acl;$' <<<"$(declare -f pxf_perms)" && grep -q 'healed=$(pxf_media_heal);' <<<"$(declare -f pxf_sync)" && grep -q ' acl |' <<<"$(declare -f pxf_php_setup)"; t $(( $? == 0 )) "ACL bei install/update, Selbstheilung im 10-min-Abgleich, Paket acl"
+if command -v setfacl >/dev/null && [ "$(command id -u)" = 0 ] && command id -u nobody >/dev/null 2>&1; then   # echte ACL: 0640/0750 (Flysystem „private“) bleibt für den nginx-Benutzer lesbar
+    AD=/tmp/gn-acl-$$; mkdir -p "$AD/pub"; chmod 711 "$AD"
+    if command setfacl -R -P -m u:nobody:rX -m d:u:nobody:rX "$AD/pub" 2>/dev/null; then
+        mkdir "$AD/pub/neu"; chmod 0750 "$AD/pub/neu"; echo z > "$AD/pub/neu/f.jpg"; chmod 0640 "$AD/pub/neu/f.jpg"
+        command runuser -u nobody -- cat "$AD/pub/neu/f.jpg" >/dev/null 2>&1; t $(( $? == 0 )) "echte ACL: Datei 0640 in neuem Ordner 0750 bleibt für nginx lesbar"
+    fi
+    rm -rf "$AD"
+fi
 PXF_UPLOAD_VIDEO_MB=0; is "$(pxf_media_types)/$(pxf_upload_mb)" "image/jpeg,image/png,image/gif,image/webp/15" "--video-mb=0: keine Videos, Grenze = Bild"; PXF_UPLOAD_VIDEO_MB=50
 pxf_backup_hook_text > "$T/hook"
 has "$T/hook" 'mysqldump --single-transaction .* pixelfed \| gzip' && has "$T/hook" "tar -czf .*pixelfed-daten\.tar\.gz\" -C $PXF_DIR .*--exclude=\./storage/logs .* \.env storage"; t $(( $? == 0 )) "Backup-Hook: Datenbank + storage/ (ohne Protokolle/Zwischenspeicher) + .env"
@@ -209,7 +232,7 @@ pxf_load
 is "$PXF_HOST/$PXF_INSTALLED/$PXF_PHPV/$PXF_SSO" "pixel.gn.example/v0.15.2/8.4/1" "Einstellungen: Adresse (klein), Stand, PHP 8.4 neben der Webseite (8.2), Anmeldung an"
 has "$LOG" "^fetch refs/tags/v0\.15\.2:refs/tags/v0\.15\.2\$" && has "$LOG" "^checkout $PXF_COMMIT\$"; t $(( $? == 0 )) "Code: Tag geholt, fester Commit ausgecheckt"
 is "$(cat "$PXF_DIR/.git/origin")" "https://github.com/pixelfed/pixelfed" "Quelle: offizielles Repository"
-has "$LOG" '^apt php8\.4-fpm php8\.4-cli php8\.4-bcmath .*php8\.4-redis git unzip jpegoptim optipng pngquant ffmpeg$'; t $(( $? == 0 )) "Pakete: PHP-Erweiterungen + jpegoptim/optipng/pngquant/ffmpeg"
+has "$LOG" '^apt php8\.4-fpm php8\.4-cli php8\.4-bcmath .*php8\.4-redis git unzip jpegoptim optipng pngquant ffmpeg acl$'; t $(( $? == 0 )) "Pakete: PHP-Erweiterungen + jpegoptim/optipng/pngquant/ffmpeg + acl"
 has "$LOG" '^apt redis-server$' && ! has "$LOG" '^apt valkey'; t $(( $? == 0 )) "ohne Valkey in den Quellen: Redis 7.0 (BSD) als eigene Instanz"
 has "$LOG" '^systemctl disable --now redis-server$'; t $(( $? == 0 )) "Standard-Instanz des Pakets (Port 6379) abgeschaltet"
 has "$PXF_CONF" "^PXF_KV_BIN='/usr/bin/redis-server'\$" && has "$PXF_UNIT_DIR/ghostnode-pixelfed-kv.service" '^ExecStart=/usr/bin/redis-server '; t $(( $? == 0 )) "Dienst nutzt den gewählten Server"
