@@ -140,10 +140,21 @@ function fg_row(string $rid): ?array {
     return $r ?: null;
 }
 
+/**
+ * Argument für Protokolle (Audit, Logs – lesen auch Admins ohne Darkroom-Zugang): bei 🔞 Darkroom-Aufgaben aus „🧩 Dienste“ wird der Kontoname
+ * durch „[Konto]“ ersetzt (Dienst, Aufgabe und Einstellungen bleiben sichtbar). Alles andere unverändert.
+ */
+function fg_arg_logged(string $action, string $arg): string {
+    if ($action !== 'dienst' || !str_starts_with($arg, 'darkroom ')) return $arg;
+    $p = explode(' ', $arg);
+    if (isset($p[2]) && in_array($p[1] ?? '', ['suche', 'rolle', 'sperren', 'entsperren', 'bestaetigen', 'freigeben'], true)) $p[2] = '[Konto]';
+    return implode(' ', $p);
+}
 function fg_log(string $what, array $row, ?array $actor, string $detail = '', string $result = 'ok'): void {
     require_once __DIR__ . '/../core/logs.php';
+    $arg = fg_arg_logged((string)$row['action'], (string)$row['arg']);
     log_record('rechte', 'Freigabe: ' . $what, ['actor_id' => $actor['id'] ?? null, 'actor' => $actor ? (string)$actor['username'] : 'System', 'target' => '@' . (string)$row['requester'],
-        'detail' => fg_label((string)$row['action']) . ($row['arg'] !== '' ? ' (' . mb_substr((string)$row['arg'], 0, 80) . ')' : '') . ' · Anfrage ' . $row['rid'] . ($detail !== '' ? ' · ' . $detail : ''),
+        'detail' => fg_label((string)$row['action']) . ($arg !== '' ? ' (' . mb_substr($arg, 0, 80) . ')' : '') . ' · Anfrage ' . $row['rid'] . ($detail !== '' ? ' · ' . $detail : ''),
         'level' => 'warn', 'result' => $result], $actor !== null);
 }
 
@@ -202,8 +213,8 @@ function fg_request(?array $me, string $action, string $arg = ''): string {
     if (!sv_action_known($action)) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if (sv_superuser_only($action, $arg)) throw new InvalidArgumentException('Das dürfen nur Superuser – auch mit Freigabe nicht.');
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException('Ungültige Angabe.');
-    if ($action === 'nc_tool' && function_exists('nct_request_check')) nct_request_check($arg, null, $me);
-    if ($action === 'dienst') { if (!function_exists('dst_request_check')) throw new InvalidArgumentException('Unbekannter Auftrag.'); dst_request_check($arg, null, $me); }   // 🧩 nur Superuser/Besitzerin + Step-up   // ☁️ geschützte Konten, Step-up, nicht bei Not-Aus
+    if ($action === 'nc_tool' && function_exists('nct_request_check')) nct_request_check($arg, null, $me);   // ☁️ geschützte Konten, Step-up, nicht bei Not-Aus
+    if ($action === 'dienst') { if (!function_exists('dst_request_check')) throw new InvalidArgumentException('Unbekannter Auftrag.'); dst_request_check($arg, null, $me); }   // 🧩 nur Superuser/Besitzerin + Step-up
     if (!fg_active()) throw new InvalidArgumentException('Auf diesem Server ist noch kein Freigabe-Gerät eingetragen (als root: ghostnode freigabe geraet add <fingerabdruck>) – bitte den Server-Code benutzen.');
     if (sv_critical($action) && !sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     $r = fg_create($me, $action, $arg, false);
@@ -211,6 +222,12 @@ function fg_request(?array $me, string $action, string $arg = ''): string {
         : '🔐 Freigabe angefragt – ein Superuser bestätigt sie in der Admin-App (Handy/Uhr), gültig bis ' . date('H:i', (int)$r['expires']) . '. Der Stand erscheint unten.';
 }
 
+/** 🔞 Darkroom-Aufgabe aus „🧩 Dienste“? (Kontonamen des Darkrooms im Argument) */
+function fg_dr_dienst(array $r): bool { return (string)($r['action'] ?? '') === 'dienst' && str_starts_with((string)($r['arg'] ?? ''), 'darkroom '); }
+/** 🔞 darf $u Darkroom-Aufgaben sehen/bestätigen? Nur, wer selbst gerade durchs Tor dürfte (dr_deny_reason: Verified 18+, kein Not-Aus/Wartung …) */
+function fg_dr_viewer_ok(?array $u): bool {
+    try { require_once __DIR__ . '/darkroom.php'; return dr_deny_reason($u) === ''; } catch (Throwable $e) { return false; }
+}
 /** Anfrage für die App (alles, was das Gerät anzeigt und signiert) */
 function fg_out(array $r): array {
     $now = fg_now();
@@ -271,6 +288,10 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
         if ($approve && setting('discord_nsfw_off', '') === '1') throw new AdmError(423, 'Not-Aus ist an – Claude-Aktionen werden gerade nicht ausgeführt.');
         if ($approve && site_settings()['maintenance'] && !((string)$r['action'] === FG_MAINT_ACTION && (string)$r['arg'] === 'aus'))
             throw new AdmError(423, 'Wartungsmodus ist an – über Claude geht gerade nur „Wartung aus“.');
+    }
+    if (fg_dr_dienst($r) && !fg_dr_viewer_ok($u)) {   // 🔞 Darkroom-Konten sieht und bestätigt nur, wer selbst durchs Tor dürfte (auch Superuser sonst nicht)
+        fg_log('Darkroom-Aufgabe: Entscheidung ohne Darkroom-Zugang abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
+        throw new AdmError(403, '🔞 Darkroom-Aufgaben entscheidet nur, wer selbst gerade in den Darkroom dürfte (Verified 18+, kein Not-Aus).');
     }
     if (!$approve) {
         $up = $db->prepare("UPDATE admin_approvals SET status = 'abgelehnt', decided = ?, decided_by = ?, device_id = ?, extra = '' WHERE id = ? AND status = 'offen'");

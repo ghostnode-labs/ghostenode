@@ -223,8 +223,8 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     }
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
     if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter Superuser
-    if ($action === 'nc_tool') nct_request_check($arg, $as, $me);
-    if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur Superuser/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person   // ☁️ geschützte Konten nur Superuser; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
+    if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur Superuser; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
+    if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur Superuser/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
     if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
@@ -243,7 +243,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     $u = $me;
     $id = (string)($extra['id'] ?? bin2hex(random_bytes(8)));
     sv_job_write($id, $action, $arg, (string)($u['username'] ?? '?'), $otp, $extra);
-    $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
+    $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : fg_arg_logged($action, $arg);   // 🔞 Darkroom-Kontonamen nie ins Protokoll
     audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'pixelfed_update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || ($action === 'nc_tool' && nct_kind($arg) !== 'lesen') || $action === 'dienst' || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
@@ -373,7 +373,8 @@ function sv_fg_card(): string {
         $open = fg_open();
         if ($open) {
             $h .= '<div class="panel-title" style="margin-top:10px"><span>// Offen – in der Admin-App bestätigen</span></div><table class="sv-t">';
-            foreach ($open as $r) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] === FG_SELF_CLAUDE ? ' (🔌 Claude – entscheidet nur die Besitzerin)' : ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '')) . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
+            $drok = null;
+            foreach ($open as $r) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(fg_dr_dienst($r) && !($drok ??= fg_dr_viewer_ok($me)) ? 'darkroom …' : mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] === FG_SELF_CLAUDE ? ' (🔌 Claude – entscheidet nur die Besitzerin)' : ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '')) . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
             $h .= '</table>';
         }
     }

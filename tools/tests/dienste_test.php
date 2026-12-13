@@ -131,16 +131,37 @@ t(str_contains($html, 'name="set_fed"') && substr_count($html, 'name="set_fed"')
   'Föderation nur bei Pixelfed als Feld; keine Inline-Skripte');
 t(str_contains($html, 'fest eingebaut') && str_contains($html, 'Fork'), 'Mastodon: Hinweis auf fest eingebaute Grenzen (Fork)');
 
-// Besitzerin ohne Superuser-Eintrag
+// Besitzerin ohne Server-Eintrag: sieht den Bereich + den Befehl, Aufträge erst nach „ghostnode superuser besitzerin NAME“ (Agent nimmt „dienst“ nie mit Server-Code)
 $login($OWN); $stepup();
+$ownName = (string)user_load($OWN)['username'];
 t(dst_tab_visible(current_user()), 'Besitzerin: Bereich sichtbar');
-t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']), '/nur Superuser/') && !$reqs(), 'Besitzerin ohne Superuser-Eintrag: Rollen (Schutz senken) nur Superuser');
-t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'sperren', 'name' => 'anna']), '/Server-Code/') && !$reqs(), 'Besitzerin ohne Superuser-Eintrag und ohne Server-Code-Schlüssel: nur Ansicht');
 $writeStatus(['otp' => true, 'mastodon' => $mst]);
-admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'sperren', 'name' => 'anna', 'otp' => '123 456']);
+t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']), '/superuser besitzerin/') && !$reqs(), 'Besitzerin ohne Server-Eintrag: Rollen abgelehnt, Befehl genannt');
+t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'sperren', 'name' => 'anna', 'otp' => '123456']), '/superuser besitzerin/') && !$reqs(), 'Besitzerin ohne Server-Eintrag: auch mit Server-Code nichts (der Agent würde es ablehnen)');
+$html = dst_view(current_user(), ['mastodon' => $mst], []);
+t(str_contains($html, 'ghostnode superuser besitzerin ' . e($ownName)) && !str_contains($html, 'name="otp"'), 'Besitzerin ohne Server-Eintrag: Hinweis mit ihrem Befehl, kein Server-Code-Feld');
+// 👑 root trägt sie ein → Superuser für Webseite (und Agent): alles, was Superuser dürfen, ohne Server-Code
+file_put_contents(SV_OWNER_FILE, "# Besitzerin\n@" . strtoupper($ownName) . "\n");
+t(sv_owner_anchor() === roles_su_norm($ownName) && sv_is_superuser(user_load($OWN)) && roles_is_superuser(current_user()), 'Besitzerin eingetragen: Superuser (Name ohne @, Groß/Klein egal)');
+admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']);
 $r = $reqs();
-t(count($r) === 1 && $r[0]['arg'] === 'mastodon sperren anna' && ($r[0]['otp'] ?? '') === '123456', 'Besitzerin mit Server-Code: sperren geht (der Agent prüft den Code)');
+t(count($r) === 1 && $r[0]['arg'] === 'mastodon rolle anna admin' && $r[0]['by'] === $ownName && !isset($r[0]['otp']), 'eingetragene Besitzerin: Rolle setzen geht (ohne Server-Code)');
 $clear();
+t(roles_su_name_blocked(strtoupper($ownName)) && !roles_su_name_blocked($ownName, $OWN), 'Name der Besitzerin für neue Konten gesperrt (eigenes Konto frei)');
+// der Server-Eintrag gilt nur für das Konto, das wirklich die Besitzerin ist – nie für ein anderes Konto mit diesem Namen
+file_put_contents(SV_OWNER_FILE, (string)user_load($ADM)['username'] . "\n");
+t(!sv_is_superuser(user_load($ADM)) && !sv_is_superuser(user_load($OWN)), 'Server-Eintrag mit dem Namen eines anderen Kontos: niemand wird Superuser');
+file_put_contents(SV_OWNER_FILE, $ownName . "\n" . $suName . "\n");
+t(sv_owner_anchor() === '' && !sv_is_superuser(user_load($OWN)), 'zwei Namen im Eintrag: niemand (fail closed)');
+file_put_contents(SV_OWNER_FILE, $ownName . "\n");
+t(!sv_is_superuser(['preview' => 2] + user_load($OWN)), '„Ansicht als Rolle“: auch die eingetragene Besitzerin nicht');
+// Not-Aus: Schutz senken nie (alle Dienste), lesen/sperren weiter
+$login($OWN); $stepup(); set_setting('discord_nsfw_off', '1');
+t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'pixelfed', 'befehl' => 'einstellen', 'set_reg' => 'offen']), '/Not-Aus/') && throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'entsperren', 'name' => 'anna']), '/Not-Aus/') && !$reqs(),
+  'Not-Aus: Registrierung öffnen/entsperren abgelehnt');
+admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'sperren', 'name' => 'anna']);
+t(count($reqs()) === 1, 'Not-Aus: sperren geht weiter'); $clear(); set_setting('discord_nsfw_off', '');
+unlink(SV_OWNER_FILE);
 
 // ---------- 🔞 Darkroom
 $conf = $tmp . '/darkroom-tor.env';
@@ -171,6 +192,16 @@ t(count(dst_results_visible($rs, user_load($ADM))) === 1, 'Ergebnisse: normale A
 t(str_contains((string)file_get_contents($root . '/inc/admin/server_tab.php'), '$res = dst_results_visible(sv_results(), current_user());'), 'Server-Bereich filtert die Ergebnisliste');
 set_setting('discord_nsfw_off', '1');
 t(dr_deny_reason(current_user()) === 'panik' || dr_deny_reason(current_user()) !== '', 'Not-Aus: Darkroom-Aufgaben gesperrt (Tor-Prüfung)'); set_setting('discord_nsfw_off', '');
+
+// 🔞 Darkroom-Kontonamen nie in Protokolle/Freigabe-Listen für Personen ohne Tor
+t(fg_arg_logged('dienst', 'darkroom rolle anna admin') === 'darkroom rolle [Konto] admin' && fg_arg_logged('dienst', 'darkroom suche ann') === 'darkroom suche [Konto]'
+  && fg_arg_logged('dienst', 'darkroom einstellen reg=aus') === 'darkroom einstellen reg=aus' && fg_arg_logged('dienst', 'mastodon rolle anna admin') === 'mastodon rolle anna admin'
+  && fg_arg_logged('logs', 'nginx') === 'nginx' && str_contains((string)file_get_contents($root . '/inc/admin/server_tab.php'), ": fg_arg_logged(\$action, \$arg);"), 'Protokoll (Audit + Freigabe-Log): Darkroom-Kontonamen → [Konto], sonst unverändert');
+t(fg_dr_dienst(['action' => 'dienst', 'arg' => 'darkroom rolle a admin']) && !fg_dr_dienst(['action' => 'dienst', 'arg' => 'mastodon rolle a admin']) && !fg_dr_viewer_ok(user_load($SU)),
+  'Freigabe-Liste: Darkroom-Aufgaben erkannt; Superuser ohne Verified 18+ sieht/entscheidet sie nicht');
+$fsrc = (string)file_get_contents($root . '/inc/modules/freigabe.php'); $asrc = (string)file_get_contents($root . '/inc/modules/admindev.php');
+t(str_contains($fsrc, "if (fg_dr_dienst(\$r) && !fg_dr_viewer_ok(\$u)) {") && strpos($fsrc, "if (fg_dr_dienst(\$r) && !fg_dr_viewer_ok(\$u)) {") < strpos($fsrc, '$pem = adm_pubkey_pem(')
+  && str_contains($asrc, 'if (fg_dr_dienst($r)) return $drok ??= fg_dr_viewer_ok($u);'), 'Admin-App: Darkroom-Aufgaben nur sichtbar/entscheidbar mit Darkroom-Zugang (vor der Signaturprüfung)');
 
 // ---------- Einbindung
 $adm = (string)file_get_contents($root . '/admin.php');

@@ -147,6 +147,17 @@ function sv_superusers(): array {
     if (!is_array($l)) return [];
     return array_values(array_filter(array_map(fn($x) => strtolower(trim((string)$x)), $l), fn($x) => $x !== '' && $x[0] !== '#'));
 }
+/**
+ * 👑 Besitzerin auf dem Server (owner > superuser, Lead 2026-12-13): root trägt ihren Webseiten-Namen einmal ein („ghostnode superuser besitzerin NAME“,
+ * /etc/ghostnode/besitzerin, genau ein Name) – der Root-Agent kennt sie sonst nicht. Fehlt/unlesbar/mehr als ein Name → '' (fail closed).
+ */
+if (!defined('SV_OWNER_FILE')) define('SV_OWNER_FILE', dirname(SV_SUPERUSERS_FILE) . '/besitzerin');   // Tests: liegt neben der Wegwerf-Liste
+function sv_owner_anchor(): string {
+    $l = @is_readable(SV_OWNER_FILE) ? @file(SV_OWNER_FILE, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+    if (!is_array($l)) return '';
+    $n = array_values(array_filter(array_map(fn($x) => roles_su_norm((string)$x), $l), fn($x) => $x !== '' && $x[0] !== '#'));
+    return count($n) === 1 ? $n[0] : '';
+}
 /** Name so, wie die Superuser-Liste vergleicht: ohne „@“, ohne Leerzeichen außen, ohne Groß/Klein (auch Umlaute) */
 function roles_su_norm(string $n): string { return mb_strtolower(ltrim(trim($n), '@')); }
 /** IDs aller Konten, deren Name normalisiert $norm ist (SQLite-NOCASE kennt nur A–Z → in PHP vergleichen) */
@@ -165,8 +176,11 @@ function roles_is_superuser(?array $u): bool {
     $name = roles_su_norm((string)($u['username'] ?? ''));
     if ($name === '') return false;
     try {
-        if (!in_array($name, array_map('roles_su_norm', sv_superusers()), true)) return false;
+        $listed = in_array($name, array_map('roles_su_norm', sv_superusers()), true);
+        $owner = !$listed && $name === sv_owner_anchor();   // 👑 Besitzerin (Server-Eintrag) – zählt nur, wenn dieses Konto wirklich die Besitzerin ist
+        if (!$listed && !$owner) return false;
         $h = roles_su_holders($name);
+        if ($owner && (count($h) !== 1 || $h[0] !== auth_owner_id())) return false;
     } catch (Throwable $e) { return false; }
     return count($h) === 1 && (empty($u['id']) || $h[0] === (int)$u['id']);
 }
@@ -178,7 +192,7 @@ function roles_is_superuser(?array $u): bool {
 function roles_su_name_blocked(string $name, int $uid = 0): bool {
     $n = roles_su_norm($name);
     if ($n === '') return false;
-    try { if (!in_array($n, array_map('roles_su_norm', sv_superusers()), true)) return false; } catch (Throwable $e) { return false; }
+    try { if (!in_array($n, array_map('roles_su_norm', sv_superusers()), true) && $n !== sv_owner_anchor()) return false; } catch (Throwable $e) { return false; }   // 👑 auch der Name der Besitzerin
     if ($uid > 0) {
         $st = site_db()->prepare('SELECT username FROM users WHERE id = ?'); $st->execute([$uid]); $cur = $st->fetchColumn(); $st->closeCursor();
         if ($cur !== false && roles_su_norm((string)$cur) === $n) return false;   // eigener Name (auch andere Schreibweise)

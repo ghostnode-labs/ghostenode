@@ -56,6 +56,25 @@ a.approvers = lambda: ('aus', {})
 print('JA', a.job_allowed('dienst', 'mastodon rolle a admin', 'chefin', '', None, '0123456789abcdef')[0], a.job_allowed('dienst', 'mastodon rolle a admin', 'admin2', '123456', None, '0123456789abcdef')[0])
 a.approvers = lambda: ('an', {'f': '/x'})
 print('FG', a.job_allowed('dienst', 'mastodon rolle a admin', 'chefin', '', None, '0123456789abcdef')[0], a.job_allowed('dienst', 'mastodon zahlen', 'chefin', '', None, '0123456789abcdef')[0])
+# 🧩 normale Admins nie – auch nicht mit Server-Code oder Geräte-Freigabe (der Agent prüft das selbst, nicht nur die Webseite)
+a.approvers = lambda: ('aus', {}); a.admin_ok = lambda act, arg, otp: (True, ''); a.approval_check = lambda *x: (True, 'ok')
+print('NOADM', a.job_allowed('dienst', 'mastodon zahlen', 'admin2', '123456', None, '0123456789abcdef')[0], a.job_allowed('dienst', 'darkroom suche x', 'admin2', '', {'rid': 'x'}, '0123456789abcdef')[0],
+      a.job_allowed('backup', '', 'admin2', '123456', None, '0123456789abcdef')[0])
+# 👑 Besitzerin: von root eingetragener Name gilt wie ein Superuser – genau ein Name, nur root-eigene, nicht fremd-schreibbare Datei
+import os, importlib, tempfile
+spec2 = importlib.util.spec_from_file_location('agent2', T + '/agent.py'); b = importlib.util.module_from_spec(spec2); sys.argv = ['agent']; spec2.loader.exec_module(b)
+d = tempfile.mkdtemp(dir=T); os.chmod(d, 0o755); b.SUPERUSERS = d + '/superusers'; b.OWNER_FILE = d + '/besitzerin'
+open(b.SUPERUSERS, 'w').write('chefin\n'); os.chmod(b.SUPERUSERS, 0o644)
+r = [b.superuser_ok('Mama')[0]]
+open(b.OWNER_FILE, 'w').write('# Besitzerin\n@Mama\n'); os.chmod(b.OWNER_FILE, 0o644)
+r += [b.superuser_ok('mama')[0], b.superuser_ok('MAMA')[0], b.superuser_ok('chefin')[0], b.superuser_ok('anna')[0], b.superuser_ok('')[0]]
+os.unlink(b.SUPERUSERS); r.append(b.superuser_ok('mama')[0])                 # auch ohne Superuser-Liste
+os.chmod(b.OWNER_FILE, 0o666); r.append(b.superuser_ok('mama')[0]); os.chmod(b.OWNER_FILE, 0o644)   # fremd schreibbar → niemand
+open(b.OWNER_FILE, 'w').write('mama\nanna\n'); r.append(b.superuser_ok('mama')[0])                   # zwei Namen → niemand
+open(b.OWNER_FILE, 'w').write('mama\n'); os.chmod(d, 0o777); r.append(b.superuser_ok('mama')[0]); os.chmod(d, 0o755)   # unsicherer Ordner → niemand
+b.approvers = lambda: ('aus', {})
+r.append(b.job_allowed('dienst', 'mastodon rolle a admin', 'mama', '', None, '0123456789abcdef')[0])
+print('OWN', *r)
 PYT
 python3 "$T/agent_dst.py" "$T" > "$T/agent_dst.log" 2>&1
 g() { grep -F "G|$1|" "$T/agent_dst.log" | cut -d'|' -f3; }
@@ -74,6 +93,8 @@ is "$(sed -n 's/^NOSU //p' "$T/agent_dst.log")" "False False False False False" 
 is "$(sed -n 's/^RE //p' "$T/agent_dst.log")" "True" "Agent: Auftragsname passt in die Form des Agents"
 is "$(sed -n 's/^JA //p' "$T/agent_dst.log")" "True False" "Agent: Rolle – Superuser ja, normaler Admin auch mit Code nein"
 is "$(sed -n 's/^FG //p' "$T/agent_dst.log")" "False True" "Agent: mit Freigabe-Geräten braucht der Superuser für Rollen die Geräte-Freigabe, lesen nicht"
+is "$(sed -n 's/^NOADM //p' "$T/agent_dst.log")" "False False True" "Agent: Dienste nie für normale Admins (auch mit Server-Code/Freigabe), andere Aufträge wie bisher"
+is "$(sed -n 's/^OWN //p' "$T/agent_dst.log")" "False True True True False False True False False False True" "Agent: 👑 eingetragene Besitzerin = Superuser (genau ein Name, nur sichere Datei; auch ohne Superuser-Liste)"
 
 # ---- Root-Script: Block gn-dienste mit Mocks
 eval "$(root_block dienste)"
@@ -107,6 +128,9 @@ rc=$(run dst_cmd mastodon benutzer entsperren anna); grep -q -- '-e GN_BANNED=7 
 RB_OUT='GNDST=ok'
 rc=$(run dst_cmd mastodon domain sperren social.gn.example); [ "$rc" != 0 ] && grep -q 'Eigene Domains' "$T/run.out" && ! grep -q RAILS "$CALLS"; t $(( $? == 0 )) "eigene Domain nie gesperrt"
 rc=$(run dst_cmd mastodon domain sperren gn.example); [ "$rc" != 0 ] && ! grep -q RAILS "$CALLS"; t $(( $? == 0 )) "Hauptdomain nie gesperrt"
+printf "ZD_DOMAIN='gn-zwei.example'\nZD_APPLIED='1'\n" > "$CONF_DIR/zweitdomain.conf"
+rc=$(run dst_cmd mastodon domain sperren gn-zwei.example); [ "$rc" != 0 ] && grep -q 'Eigene Domains' "$T/run.out" && ! grep -q RAILS "$CALLS"; t $(( $? == 0 )) "Zweit-Domain nie gesperrt"
+rc=$(run dst_cmd mastodon domain sperren www.gn-zwei.example); [ "$rc" != 0 ] && ! grep -q RAILS "$CALLS"; t $(( $? == 0 )) "Unterdomain der Zweit-Domain nie gesperrt"
 rc=$(run dst_cmd mastodon domain sperren 'bad.example;id'); [ "$rc" != 0 ] && ! [ -s "$CALLS" ]; t $(( $? == 0 )) "Domain mit ; abgelehnt"
 echo '{"adopted":true,"managed":{"iftas.example":"suspend|1|1|0"}}' > "$MSTDN_IFTAS_STATE"
 rc=$(run dst_cmd mastodon domain freigeben iftas.example); [ "$rc" != 0 ] && grep -q 'IFTAS' "$OUT" && ! [ -s "$CALLS" ]; t $(( $? == 0 )) "IFTAS-Domain wird nicht freigegeben"
@@ -144,6 +168,10 @@ PXF_ID=darkroom; PXF_CMD=darkroom; PXF_LABEL=Darkroom
 rc=$(run dst_pixelfed benutzer rolle anna admin); grep -q '^PHP GN_OP=rolle GN_NAME=anna GN_ROLE=admin GN_KEEP=gnnotfall GN_GATE=1 GN_ALLOWED=21,22 GN_BLOCKED=23$' "$CALLS"
 t $(( $? == 0 )) "🔞 Darkroom: Admin nur mit der Tor-Liste der Webseite (erlaubt/gesperrt) $(cat "$CALLS")"
 LISTE_OK=0; rc=$(run dst_pixelfed benutzer rolle anna admin); [ "$rc" != 0 ] && grep -q 'fail closed' "$OUT" && ! grep -q '^PHP' "$CALLS"; t $(( $? == 0 )) "🔞 Darkroom: Tor-Liste nicht lesbar → keine Rolle (fail closed)"
+LISTE_OK=1; pxf_liste_echt=$(declare -f pxf_liste); dst_pxf_gate_env_echt=$(declare -f dst_pxf_gate_env)
+dst_pxf_gate_env() { echo "GN_ALLOWED=21"; }   # kaputte Ausgabe ohne GN_GATE=1 → nie ohne Tor-Prüfung an PHP
+rc=$(run dst_pixelfed benutzer rolle anna admin); [ "$rc" != 0 ] && grep -q 'fail closed' "$OUT" && ! grep -q '^PHP' "$CALLS"; t $(( $? == 0 )) "🔞 Darkroom: Admin nie ohne GN_GATE=1 (fail closed)"
+eval "$dst_pxf_gate_env_echt"; LISTE_OK=0
 rc=$(run dst_pixelfed benutzer entsperren anna); [ "$rc" != 0 ] && ! grep -q '^PHP' "$CALLS"; t $(( $? == 0 )) "🔞 Darkroom: ohne Tor-Liste nicht entsperrt"; LISTE_OK=1
 rc=$(run dst_pixelfed benutzer entsperren anna); grep -q 'GN_GATE=1 GN_ALLOWED=21,22 GN_BLOCKED=23' "$CALLS"; t $(( $? == 0 )) "🔞 Darkroom: entsperren prüft die Tor-Sperrliste"
 rc=$(run dst_pixelfed domain sperren bad.example); [ "$rc" != 0 ] && grep -q 'Föderation ist immer aus' "$OUT"; t $(( $? == 0 )) "🔞 Darkroom: keine Domain-Befehle"

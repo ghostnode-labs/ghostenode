@@ -298,8 +298,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(ADMDEV_ADMIN_ACTIONS[$act])) { $msg = admin_admindev_post($act, $_POST); $act = '__done'; }   // 📱 Admin-Geräte
         if (isset(BK_ADMIN_ACTIONS[$act])) { $msg = admin_bk_post($act, $_POST); $act = '__done'; }   // 💾 Backup: Server-Backup + Cloud-Ziele (über sv_request)
         if (isset(DNS_ADMIN_ACTIONS[$act])) { $msg = admin_dns_post($act, $_POST); $act = '__done'; }   // 🌐 DNS (über sv_request)
-        if (isset(NCT_ADMIN_ACTIONS[$act])) { $msg = admin_nct_post($act, $_POST); $act = '__done'; }
-        if (isset(DST_ADMIN_ACTIONS[$act])) { $msg = admin_dst_post($act, $_POST); $act = '__done'; }   // 🧩 Dienste (über sv_request)   // ☁️ Nextcloud-Werkzeuge (über sv_request)
+        if (isset(NCT_ADMIN_ACTIONS[$act])) { $msg = admin_nct_post($act, $_POST); $act = '__done'; }   // ☁️ Nextcloud-Werkzeuge (über sv_request)
+        if (isset(DST_ADMIN_ACTIONS[$act])) { $msg = admin_dst_post($act, $_POST); $act = '__done'; }   // 🧩 Dienste (über sv_request)
         if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (Superuser-Prüfung in admin_mcp_post)
         if (isset(VG_ADMIN_ACTIONS[$act])) { $msg = admin_vg_post($act, $_POST); $act = '__done'; }   // 👥 VRChat-Gruppenkonto (Besitzerin/Step-up/Rechte prüft das Modul)
         if (isset(IDC_ADMIN_ACTIONS[$act])) { $msg = admin_idc_post($act, $_POST); $act = '__done'; }   // 🪪 Ausweis-Prüfung (Besitzerin/Step-up prüft das Modul, Ablehnung wird protokolliert)

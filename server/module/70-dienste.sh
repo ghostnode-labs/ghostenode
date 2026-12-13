@@ -209,9 +209,14 @@ dst_mastodon() {   # dst_mastodon UNTERBEFEHL … (ARGS ohne „--yes“)
     esac
 }
 mstdn_log_line() { ( umask 077; printf '%s dienste: %s\n' "$(date '+%F %T')" "$1" >> "$MSTDN_LOG" ) 2>/dev/null || true; }
-dst_own_domain() {   # dst_own_domain DOMAIN HOST → 0, wenn DOMAIN eine eigene ist (Hauptdomain, Dienst-Host oder Unterdomain davon)
-    local d=$1 h=${2:-} m=${DOMAIN:-}
-    [ -n "$m" ] && { [ "$d" = "$m" ] || [[ "$d" == *".$m" ]] || [[ "$m" == *".$d" ]]; } && return 0
+dst_own_domain() {   # dst_own_domain DOMAIN HOST → 0, wenn DOMAIN eine eigene ist (Hauptdomain, Zweit-Domain, Dienst-Host oder Unter-/Oberdomain davon)
+    local d=$1 h=${2:-} m z=""
+    if [ -r "${ZD_CONF:-$CONF_DIR/zweitdomain.conf}" ]; then   # 🌐 Zweit-Domain (Block gn-zweitdomain, Format ZD_DOMAIN='…' von save_kv) – nur gelesen, nie geladen
+        z=$(sed -n "s/^ZD_DOMAIN='\([a-z0-9.-]\{1,253\}\)'$/\1/p" "${ZD_CONF:-$CONF_DIR/zweitdomain.conf}" 2>/dev/null | tail -1)
+    fi
+    for m in "${DOMAIN:-}" "$z"; do
+        [ -n "$m" ] && { [ "$d" = "$m" ] || [[ "$d" == *".$m" ]] || [[ "$m" == *".$d" ]]; } && return 0
+    done
     [ -n "$h" ] && { [ "$d" = "$h" ] || [[ "$h" == *".$d" ]]; } && return 0
     return 1
 }
@@ -337,6 +342,7 @@ dst_pixelfed() {   # dst_pixelfed UNTERBEFEHL … – läuft mit den Werten von 
                     if [ "$c" = admin ]; then
                         mapfile -t env < <(dst_pxf_gate_env) || true
                         [ "${#env[@]}" -gt 0 ] || die "🔞 Darkroom: Tor-Liste der Webseite nicht lesbar – keine Rolle vergeben (fail closed)."
+                        [ "$PXF_ID" != darkroom ] || [[ " ${env[*]} " == *" GN_GATE=1 "* ]] || die "🔞 Darkroom: Tor-Liste der Webseite nicht lesbar – keine Rolle vergeben (fail closed)."
                     else
                         env=("GN_MANAGED=$([ -s "$CONF_DIR/sso-admin-$PXF_ID.json" ] && dst_csv_keys "$CONF_DIR/sso-admin-$PXF_ID.json" managed)" "$(dst_su_env "$PXF_ID")")
                     fi

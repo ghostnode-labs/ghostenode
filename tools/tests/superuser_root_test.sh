@@ -51,6 +51,21 @@ printf 'axb\n' > "$F"; run add a.b-c >/dev/null
 o=$(run -d a.b); case "$o" in *"DIE „a.b“ ist kein Superuser"*) t 1 "" ;; *) t 0 "-d vergleicht genau (kein Muster: a.b ≠ axb) ($o)" ;; esac
 grep -q '^axb$' "$F"; t $(( $? == 0 )) "-d: ähnliche Namen bleiben"
 [ "$(root_func cmd_superuser | grep -c 'ARGS=(admin-sync); sso_cmd || true')" = 2 ]; t $(( $? == 0 )) "nach jeder Änderung Panel/Mastodon-Abgleich (wie bisher)"
+# 👑 Besitzerin (owner > superuser): nur im Terminal, genau ein Name, Bestätigung (ohne Terminal nur mit --yes), 0644 root
+OF=$CONF_DIR/besitzerin; rm -f "$OF"
+o=$(run besitzerin); case "$o" in *"Keine Besitzerin eingetragen"*"rc=0"*) t 1 "" ;; *) t 0 "besitzerin ohne Eintrag: Hinweis ($o)" ;; esac
+o=$(run besitzerin Mama < /dev/null); case "$o" in *"DIE Ohne Terminal nur mit --yes"*"rc=1"*) t 1 "" ;; *) t 0 "besitzerin NAME ohne Terminal und ohne --yes → abgebrochen ($o)" ;; esac
+[ ! -e "$OF" ]; t $(( $? == 0 )) "abgebrochen → keine Datei"
+for bad in '-x' 'a' 'x;reboot' 'a$(id)'; do o=$(run besitzerin "$bad" --yes); case "$o" in *"DIE Ungültiger Benutzername"*"rc=1"*) t 1 "" ;; *) t 0 "besitzerin: ungültiger Name abgelehnt: $bad ($o)" ;; esac; done
+o=$(run besitzerin @Mama --yes); case "$o" in *"„Mama“ ist als Besitzerin eingetragen"*"rc=0"*) t 1 "" ;; *) t 0 "besitzerin @Mama --yes ($o)" ;; esac
+case "$o" in *SYNC*) t 0 "besitzerin: kein Admin-Abgleich (nur Auftragsrecht)" ;; *) t 1 "" ;; esac
+is "$(grep -v '^#' "$OF")" "Mama" "besitzerin: genau ein Name in der Datei"
+is "$(stat -c %a "$OF")" "644" "besitzerin: Datei 0644 (Webseite liest, nur root schreibt)"
+run besitzerin Papa --yes >/dev/null; is "$(grep -v '^#' "$OF")" "Papa" "besitzerin: neuer Name ersetzt den alten (nie zwei)"
+o=$(run list); case "$o" in *"Besitzerin (darf alles, was Superuser dürfen): papa"*) t 1 "" ;; *) t 0 "list zeigt die Besitzerin ($o)" ;; esac
+o=$(run besitzerin --entfernen --yes); case "$o" in *"ausgetragen"*"rc=0"*) t 1 "" ;; *) t 0 "besitzerin --entfernen --yes ($o)" ;; esac
+[ ! -e "$OF" ]; t $(( $? == 0 )) "besitzerin --entfernen: Datei weg"
+grep -q "superuser', 'add', arg\]" "$RSRC" && grep -q "superuser', '-d', arg\]" "$RSRC" && ! grep -q "'superuser', 'besitzerin'" "$RSRC"; t $(( $? == 0 )) "Agent ruft nie „superuser besitzerin“ auf (nur add/-d mit geprüftem Namen)"
 grep -qF 'superuser [@name|add @name|-d @name [--force]|list]' "$RSRC"; t $(( $? == 0 )) "Hilfe nennt add und --force"
 
 # ---- Agent: superuser_add / superuser_del (Python-Teil mit Testpfaden)

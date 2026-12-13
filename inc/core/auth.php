@@ -308,8 +308,12 @@ function auth_create(string $user, string $pass, int $role_id = 1, string $displ
 function auth_account(): ?array {
     // Besitzerin = ältestes Konto mit der Rolle 1 (Admin) – auch wenn es weitere Rollen hat (user_roles); Rolle 1 an ein älteres Konto
     // zu geben, verweigert roles_assign_why() (würde die Besitzerin ändern)
-    $id = site_db()->query('SELECT MIN(id) FROM users WHERE role_id = 1 OR id IN (SELECT user_id FROM user_roles WHERE role_id = 1)')->fetchColumn();
-    return $id ? user_load((int)$id) : null;
+    $id = auth_owner_id();
+    return $id ? user_load($id) : null;
+}
+/** ID der Besitzerin (0 = noch keine) – nur die Abfrage, ohne user_load (roles_is_superuser braucht sie ohne Rechte-Auflösung, sonst Rekursion) */
+function auth_owner_id(): int {
+    return (int)site_db()->query('SELECT MIN(id) FROM users WHERE role_id = 1 OR id IN (SELECT user_id FROM user_roles WHERE role_id = 1)')->fetchColumn();
 }
 
 /** Liefert true (angemeldet), false (falsch) oder '2fa' (Passwort ok, Code nötig) */

@@ -28,8 +28,21 @@ def root_script_ok():
 OTP_KEY = '/etc/ghostnode/agent-otp.key'; OTP_LAST = '/etc/ghostnode/.agent-otp-last'
 # 9.5.3 (Besitzerin): wer Server-Aufträge geben darf, legt root fest – „ghostnode superuser <name>“ (eine Zeile je Webseiten-Benutzername).
 SUPERUSERS = '/etc/ghostnode/superusers'
+# 👑 Besitzerin (owner > superuser, Lead 2026-12-13): root trägt ihren Webseiten-Namen einmal ein („ghostnode superuser besitzerin NAME“,
+# nur im Terminal – kein Auftrag schreibt diese Datei). Gleiche Prüfungen wie die Superuser-Liste (root, nicht für andere schreibbar, sicherer
+# Ordner/Link); genau EIN Name, sonst niemand. Dieser Name gilt hier wie ein Superuser (Freigabe-Geräte gelten für ihn genauso).
+OWNER_FILE = '/etc/ghostnode/besitzerin'
+def owner_name():
+    # → eingetragener Name (ohne „@“, klein) oder '' (fehlt, unsicher, leer oder mehr als ein Name)
+    try: st = os.stat(OWNER_FILE)
+    except OSError: return ''
+    if st.st_uid != 0 or st.st_mode & 0o022 or not path_trusted(OWNER_FILE)[0]: return ''
+    try: names = [l.strip().lstrip('@').lower() for l in open(OWNER_FILE, encoding='utf-8', errors='replace') if l.strip() and not l.lstrip().startswith('#')]
+    except OSError: return ''
+    return names[0] if len(names) == 1 and names[0] else ''
 def superuser_ok(by):
-    # → (True|False, Grund). Nur eingetragene Superuser dürfen Aufträge geben; alle anderen Admins können nur schauen.
+    # → (True|False, Grund). Nur eingetragene Superuser (und die von root eingetragene Besitzerin) dürfen Aufträge geben; alle anderen Admins können nur schauen.
+    if isinstance(by, str) and by.strip() and by.strip().lower() == owner_name(): return True, ''   # 👑 Besitzerin
     try: st = os.stat(SUPERUSERS)
     except FileNotFoundError: return False, 'Noch kein Superuser eingetragen – auf dem Server: ghostnode superuser @' + by
     if st.st_uid != 0 or st.st_mode & 0o022: return False, 'Superuser-Liste hat falsche Rechte (nur root darf schreiben).'
@@ -800,6 +813,7 @@ def job_allowed(act, arg, by, otp, appr, rid):
             ok, why = approval_check(appr, rid, act, arg, by)
             return ok, why, (why if ok else '')
         return True, '', ''
+    if act == 'dienst': return False, 'Dienste-Aufträge geben nur Superuser und die eingetragene Besitzerin (ghostnode superuser besitzerin NAME) – nie mit Server-Code oder Freigabe.', ''   # 🧩 gn-dienste-agent
     if appr is not None:   # 🔐 normaler Admin mit Freigabe: statt Server-Code, nie Superuser-Aufträge
         if su_only(act, arg): return False, 'Das dürfen nur Superuser – auch mit Freigabe nicht.', ''
         ok, why = approval_check(appr, rid, act, arg, by)

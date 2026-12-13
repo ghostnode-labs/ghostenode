@@ -8,7 +8,10 @@
  * Liste bzw. Server-Code, Freigabe-Geräte, Audit) → Root-Agent prüft dieselbe Liste noch einmal (Block „gn-dienste-agent“: dst_parse) →
  * „ghostnode mastodon|pixelfed|darkroom …“ (Block „gn-dienste“: prüft ein drittes Mal, Werte einzeln an tootctl/rails/php, nie durch eine Shell).
  * Nur Superuser (auch mit Server-Code nie andere): Rollen, entsperren, E-Mail bestätigen, Anträge freigeben, Domains freigeben, Registrierung
- * prüfen/offen, Föderation an, Instagram-Import an (= alles, was Schutz senkt). Die Besitzerin ohne Superuser-Eintrag kann den Rest mit Server-Code.
+ * prüfen/offen, Föderation an, Instagram-Import an (= alles, was Schutz senkt); bei Not-Aus der Webseite gar nicht.
+ * Aufträge geben nur Superuser – Webseite (dst_request_check) UND Agent (job_allowed: „dienst“ nie mit Server-Code oder Fremd-Freigabe eines normalen
+ * Admins). Besitzerin > Superuser: root trägt sie einmal ein („ghostnode superuser besitzerin NAME“, /etc/ghostnode/besitzerin) – dann ist sie für
+ * Webseite und Agent Superuser (roles_is_superuser prüft zusätzlich, dass das Konto wirklich die Besitzerin ist); vorher sieht sie den Bereich und den Befehl.
  * 🔞 Darkroom: Föderation nie (kein Feld, Agent + Root-Script lehnen ab); jede Darkroom-Aufgabe außer „zahlen“ nur, wenn die handelnde Person selbst
  * gerade durchs Tor dürfte (dr_deny_reason – Verified 18+, kein Not-Aus/Wartung); Registrierung nur die Besitzerin; die Sperre hart/weich bleibt
  * allein in der Karte „🔞 Darkroom – Sperre“ (Bereich Server, Geräte-Freigabe). Admin im Darkroom vergibt das Root-Script nur einem Konto, das über
@@ -97,9 +100,12 @@ function dst_request_check(string $arg, ?array $as = null, ?array $me = null): v
     $me = $me ?? $as ?? current_user();
     if ($as !== null) throw new InvalidArgumentException('Dienste-Aufträge gehen nur in der Zentrale (mit Passwort + 2FA), nie aus der Admin-App.');
     if (!dst_allowed($me)) throw new InvalidArgumentException('Die Dienste-Verwaltung ist nur für Superuser und die Besitzerin.');
+    if (!sv_is_superuser($me)) throw new InvalidArgumentException('👑 Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode superuser besitzerin ' . (string)($me['username'] ?? 'NAME') . ' (dann darfst du hier alles, was Superuser dürfen).');
     if (!sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst im Bereich „🧩 Dienste“ mit Passwort und 2FA bestätigen (gilt 5 Minuten).');
     $p = dst_parse($arg);
     if (!$p) throw new InvalidArgumentException('Ungültige Angabe.');
+    require_once __DIR__ . '/../modules/nexusacct.php';
+    if ($p[3] === 'su' && nx_panic_on()) throw new InvalidArgumentException('Not-Aus ist an – Aufgaben, die Schutz senken (Rollen, entsperren, freigeben, Registrierung/Föderation/Import an), gehen erst danach wieder.');
     if ($p[0] === 'darkroom') {
         if (!dr_conf()) throw new InvalidArgumentException('Der Darkroom ist auf diesem Server nicht eingerichtet.');
         if ($p[1] !== 'zahlen' && ($why = dst_dr_block($me)) !== '') throw new InvalidArgumentException('🔞 Darkroom: ' . $why);
@@ -225,9 +231,6 @@ function dst_hidden(string $svc, string $cmd = ''): string {
     return csrf_field() . '<input type="hidden" name="tab" value="dienste"><input type="hidden" name="action" value="dst_do"><input type="hidden" name="dienst" value="' . e($svc) . '">'
         . ($cmd !== '' ? '<input type="hidden" name="befehl" value="' . e($cmd) . '">' : '');
 }
-function dst_otp(bool $code): string {
-    return $code ? '<label class="dst-f"><span>Server-Code</span><input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required placeholder="6 Ziffern"></label>' : '';
-}
 /** Optionen einer Auswahl; nur-Superuser-Aufgaben für andere ausgegraut */
 function dst_opts(array $cmds, bool $su, array $suonly): string {
     $o = '';
@@ -264,7 +267,7 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
         if ($svc === 'pixelfed') $h .= $sel('fed', ['aus' => 'aus', 'an' => 'an (nur Superuser)']);
         $h .= $num('bild') . $num('video') . $num('bio') . $num('name') . $num('text') . $num('album') . $sel('import', ['aus' => 'aus', 'an' => 'an (nur Superuser)']);
     }
-    $h .= dst_otp($ctx['code']) . '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Übernehmen</button></div></form></details>';
+    $h .= '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Übernehmen</button></div></form></details>';
     // Konten
     $roles = $svc === 'mastodon' ? ['admin' => 'Admin', 'moderator' => 'Moderator', 'keine' => 'keine Rolle'] : ['admin' => 'Admin', 'keine' => 'keine Rolle'];
     $h .= '<details class="dst-sec"><summary>👤 Konten</summary><form method="POST" class="dst-form" data-confirm="' . e('Konto-Aufgabe in ' . $name . ' ausführen?') . '">' . dst_hidden($svc)
@@ -274,7 +277,7 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
         . '<p class="muted small">' . ($svc === 'mastodon' ? 'Owner bleibt unberührt. ' : 'Das Notfall-Konto bleibt Admin. ')
         . 'Rollen, die der Abgleich der Webseite vergibt (Superuser → Admin), entzieht der Server nicht – dann erscheint ein Hinweis. Vom Bann-Abgleich gesperrte Konten bleiben gesperrt.'
         . ($svc === 'darkroom' ? ' 🔞 Admin nur für Konten, die über GhostNode verknüpft sind und gerade durchs Tor dürfen (Verified 18+) – das prüft der Server selbst; sonst keine Rolle.' : '')
-        . ' Passwörter nie hier.</p>' . dst_otp($ctx['code']) . '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Auftrag senden</button></div></form></details>';
+        . ' Passwörter nie hier.</p>' . '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Auftrag senden</button></div></form></details>';
     // Pflege
     $pf = ['zahlen', 'cache', 'medien', 'abgleich'];
     if ($svc !== 'darkroom') $pf = array_merge($pf, ['domliste', 'domsperren', 'domfreigeben']);
@@ -285,7 +288,7 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
         . '<p class="muted small">' . ($svc === 'mastodon' ? 'Zwischenspeicher: tootctl cache clear · Medien: tootctl media remove (eigene Medien bleiben) · Abgleich: Rollen + Superuser-Admins.'
             : 'Zwischenspeicher: config:cache' . ($svc === 'pixelfed' ? ', danach Instanz-Akteur neu und /i/actor abrufen (bei Föderation an)' : '') . ' · Medien: nicht verwendete Uploads (media:gc) · Abgleich: Zugang + Superuser-Admins.')
         . ($svc === 'pixelfed' ? ' Domains der IFTAS-Liste gibt der Server nicht frei.' : '') . '</p>'
-        . dst_otp($ctx['code']) . '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Ausführen</button></div></form></details>';
+        . '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Ausführen</button></div></form></details>';
     return $h . '</div>';
 }
 function dst_sel(array $opts, string $cur): string {
@@ -319,15 +322,15 @@ function admin_dienste_view(?array $me = null): void {
     echo dst_view($me, sv_status(), dst_results_visible(sv_results(30), $me));
 }
 function dst_view(array $me, ?array $status, array $results): string {
-    $su = sv_is_superuser($me);
-    $can = sv_can_act($me) || $su;
-    $ctx = ['me' => $me, 'su' => $su, 'owner' => roles_is_owner($me), 'code' => !$su, 'off' => !$can || !sv_stepup_ok($me)];
+    $su = sv_is_superuser($me);   // 👑 auch die vom Server eingetragene Besitzerin
+    $can = $su;   // Dienste-Aufträge nur Superuser (Agent: nie mit Server-Code)
+    $ctx = ['me' => $me, 'su' => $su, 'owner' => roles_is_owner($me), 'off' => !$can || !sv_stepup_ok($me)];
     $h = '<style>.dst-scroll{overflow-x:auto}.dst-card .dst-sec{margin-top:10px;border-top:1px solid rgba(56,213,230,.12);padding-top:6px}.dst-sec>summary{cursor:pointer;min-height:28px;display:flex;align-items:center;font-weight:600}'
         . '.dst-form{display:grid;gap:8px;margin-top:6px}.dst-f{display:grid;gap:4px;font-size:.85rem}.dst-f>span{color:var(--text-muted)}.dst-f input,.dst-f select{min-height:32px}'
         . '.dst-go{display:flex;justify-content:flex-end}.dst-res summary{cursor:pointer;min-height:28px;overflow-wrap:anywhere}@media (max-width:900px){.dst-grid>.sz-m{grid-column:1/-1}}</style>'
         . '<section aria-labelledby="dst-h"><h2 id="dst-h" class="nct-h">🧩 Dienste</h2><p class="muted small">GhostSocials, GhostPictures und 🔞 GhostStrip verwalten – nur Superuser und die Besitzerin, '
-        . 'jede Aufgabe mit Passwort + 2FA' . ($su ? '' : ' und Server-Code') . '. Der Server prüft jede Angabe noch einmal und führt sie innerhalb einer Minute aus. Alles steht im Protokoll.</p>'
-        . (!$can ? '<p class="sv-warn small" role="status">Auf diesem Server ist für dich kein Server-Code eingerichtet – nur Ansicht (als root: <code>ghostnode superuser @name</code> oder <code>ghostnode agent-2fa</code>).</p>' : '')
+        . 'jede Aufgabe mit Passwort + 2FA. Der Server prüft jede Angabe noch einmal und führt sie innerhalb einer Minute aus. Alles steht im Protokoll.</p>'
+        . (!$su ? '<p class="sv-warn small" role="status">👑 Als Besitzerin darfst du alles, was Superuser dürfen – der Server kennt dich dafür aber erst nach einem Eintrag. Bis dahin nur Ansicht. Einmal als root: <code>ghostnode superuser besitzerin ' . e((string)($me['username'] ?? '')) . '</code></p>' : '')
         . '<div class="gna-grid dst-grid">' . dst_overview($status, $results);
     foreach (array_keys(DST_SVCS) as $svc) $h .= dst_card($svc, dst_state($svc, $status), $ctx);
     return $h . dst_results_card($me, $results, $can) . '</div></section>';
