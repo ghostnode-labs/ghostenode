@@ -150,3 +150,26 @@
 .on-grp { list-style: none; padding: 8px 4px 2px; }
 .on-grp small { color: #8696ab; font-size: .75rem; letter-spacing: 1.5px; }
 .gx-main .rl-badges { margin: 2px 0; }
+
+/* ---------- 🔐 2FA-Hebel (Karte unter dem Rollen-Editor) ---------- */
+.tf-card .tf-modes, .tf-card .tf-floor, .tf-card .tf-perms { margin: 6px 0 12px 18px; font-size: .875rem; line-height: 1.55; color: #cbd5e1; }
+.tf-card .tf-floor small { display: block; color: #8696ab; font-size: .75rem; }
+.tf-card .tf-h { font-size: .95rem; margin: 18px 0 4px; }
+.tf-table { display: grid; gap: 2px; margin: 10px 0; }
+.tf-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(220px, 2fr); gap: 10px; align-items: center; min-height: 44px; padding: 4px 8px; border-bottom: 1px solid #1d2a3b; }
+.tf-head { min-height: 28px; color: #8696ab; font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; }
+.tf-rn { display: inline-flex; align-items: center; gap: 8px; color: var(--rc, #e2e8f0); }
+.tf-f, .tf-step { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+.tf-f select { min-height: 32px; }
+.tf-perms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; margin: 8px 0 10px; }
+.tf-pc { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: .8125rem; cursor: pointer; }
+.tf-pc input { width: 18px; height: 18px; flex: none; }
+.tf-inline { margin: 4px 0 8px; }
+@media (max-width: 640px) { .tf-row { grid-template-columns: 1fr; } }
+@media (pointer: coarse) { .tf-row, .tf-pc, .tf-f select { min-height: 44px; } }
+.tf-gate-body { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.tf-gate { width: min(560px, 100%); }
+.tf-gate p { line-height: 1.55; }
+.tf-gate-act { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0; }
+.tf-gate-act .btn { min-height: 44px; }
+.tf-gate-out { margin-top: 12px; }

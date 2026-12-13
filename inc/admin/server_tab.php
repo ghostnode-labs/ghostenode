@@ -160,15 +160,19 @@ function sv_stepup(array $u, string $pass, string $code, bool $passkey = false):
     if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
     $okp = (string)$full['password_hash'] !== '' && password_verify($pass, (string)$full['password_hash']);
     $done = webauthn_proof_take((int)$full['id']);
-    if (trim($code) !== '' && preg_match('/^\d{3}\s?\d{3}$/', trim($code)) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $code) === 'totp') $done[] = 'totp';
+    // 🔐 2FA-Hebel Stufe „passkey“: nur Passwort + frische Passkey-Bestätigung MIT Prüfung am Gerät – der Code aus der App zählt nicht
+    $pkLevel = function_exists('twofa_level') && twofa_level($full) === 'passkey';
+    if (!$pkLevel && trim($code) !== '' && preg_match('/^\d{3}\s?\d{3}$/', trim($code)) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $code) === 'totp') $done[] = 'totp';
     $need = max(1, sec_required($full));
-    $okc = sec_satisfied($need, $done);
+    $okc = $pkLevel ? ($done !== [] && twofa_pk_fresh($full, PK_STEPUP_TTL)) : sec_satisfied($need, $done);
     if (!$okp || !$okc) {
         auth_register_fail(); auth_account_fail((string)$full['username'], $full);
         audit('Server: Bestätigung fehlgeschlagen', $okp ? 'zweite Faktoren fehlen/falsch (' . count(sec_done_types($done)) . ' von ' . $need . ')' : 'Passwort falsch', 'security');
+        if ($okp && $pkLevel) throw new InvalidArgumentException('Deine 2FA-Stufe „Nur Passkey/Schlüssel“ verlangt Passwort + Passkey oder Sicherheitsschlüssel mit PIN/Biometrie (z. B. Windows Hello) – der Code aus der App zählt hier nicht.');
         throw new InvalidArgumentException($okp && $need > 1 ? 'Deine Sicherheitsstufe verlangt ' . $need . ' verschiedene Faktoren (Code, Passkey, Sicherheitsschlüssel) – bitte alle bestätigen.' : 'Passwort oder 2FA-Code falsch.');
     }
     $_SESSION['sv_stepup'] = ['uid' => (int)$full['id'], 'until' => time() + SV_STEPUP_TTL];
+    if (function_exists('twofa_session_mark')) twofa_session_mark($full, sec_done_types($done));   // 🔐 zählt auch als 2FA-Beweis dieser Anmeldung (2FA-Hebel)
     audit('Server: erneut bestätigt (Passwort + ' . implode(' + ', sec_done_types($done)) . ')', '5 Minuten', 'security');
     return 'Bestätigt – Server-Aufträge sind für 5 Minuten freigeschaltet.';
 }
@@ -179,7 +183,13 @@ function sv_stepup_fields(array $u): string {
     $av = $full ? sec_available($full) : ['totp' => false, 'passkey' => false, 'key' => false];
     $need = $full ? max(1, sec_required($full)) : 1;
     $keys = $av['passkey'] || $av['key'];
+    $pkLevel = $full && function_exists('twofa_level') && twofa_level($full) === 'passkey';
     $h = '<input type="hidden" name="wa_ok" value=""><input type="password" name="password" autocomplete="current-password" required placeholder="Passwort" aria-label="Passwort">';
+    if ($pkLevel) {   // 🔐 Stufe „passkey“: kein Code-Feld – nur Passkey/Sicherheitsschlüssel mit PIN/Biometrie
+        foreach (['passkey' => '🔑 Passkey bestätigen', 'key' => '🗝️ Sicherheitsschlüssel bestätigen'] as $c => $l)
+            if ($av[$c]) $h .= ' <button type="button" class="btn btn-sm" data-wa-need data-wa-prove="' . $c . '" hidden>' . $l . '</button>';
+        return $h . ' <span class="muted small">Stufe „Nur Passkey/Schlüssel“: mit PIN, Fingerabdruck oder Gesicht (z. B. Windows Hello) – kein App-Code.</span>';
+    }
     if ($av['totp']) $h .= ' <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{3} ?\d{3}"' . ($keys ? ' data-wa-optional' : ' required') . ' placeholder="2FA-Code" aria-label="2FA-Code" style="width:8em">';
     foreach (['passkey' => '🔑 Passkey bestätigen', 'key' => '🗝️ Sicherheitsschlüssel bestätigen'] as $c => $l)
         if ($av[$c]) $h .= ' <button type="button" class="btn btn-sm" data-wa-need data-wa-prove="' . $c . '" hidden>' . $l . '</button>';

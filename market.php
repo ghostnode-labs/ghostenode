@@ -66,6 +66,7 @@ if (isset($_GET['api'])) {
         if (!is_logged_in()) throw new InvalidArgumentException('Bitte anmelden.');
         if (!same_origin_request()) throw new InvalidArgumentException('Anfrage abgelehnt (fremde Herkunft).');
         $me = current_user();
+        if (($tfw = twofa_no2fa_reason($me)) !== '') { audit('Aktion verweigert (2FA-Hebel)', basename(__FILE__) . ' – Anmeldung ohne zweiten Faktor', 'security'); throw new InvalidArgumentException($tfw); }   // 🔐 Anmeldung ohne 2FA (Schalter der Besitzerin)
         $raw = function (): string {   // Paket aus Textfeld oder Datei
             $j = (string)($_POST['json'] ?? '');
             $f = $_FILES['file'] ?? null;

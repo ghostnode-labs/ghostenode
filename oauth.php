@@ -96,6 +96,13 @@ if ($req && in_array('login', $prompt, true) && !oidc_login_fresh()) {
     auth_logout(); auth_session(); $_SESSION['oa_relogin'] = time();
     $toLogin();
 }
+// 🔐 Anmeldung ohne zweiten Faktor (Schalter der Besitzerin, inc/core/twofa.php): keine App-Anmeldung (= dauerhafter Zugang), bevor 2FA nachgereicht ist
+if ($req && twofa_session_unproved(user_load((int)$u['id']) ?: $u)) {
+    audit('App-Anmeldung verweigert', $req[0]['name'] . ' – Anmeldung ohne zweiten Faktor (2FA-Hebel)', 'security');
+    if ($none) $back(['error' => 'interaction_required']);
+    header('Location: admin.php?tab=account&error=' . urlencode('Für die Anmeldung bei „' . $req[0]['name'] . '“ bitte zuerst diese Anmeldung mit Passwort und 2FA bestätigen – danach die App-Anmeldung neu starten.') . '#tfa-session');
+    exit;
+}
 if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B. panel.access für das Gameserver-Panel) + Zwei-Faktor
     $rp = (string)($req[0]['req_perm'] ?? '');
     $hasPerm = (bool)array_intersect(oidc_perm_list($rp), $u['permissions'] ?? wa_permissions($u));   // „a|b“: eines genügt (Mailcow)
@@ -121,7 +128,7 @@ if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B
 if ($req && (string)($req[0]['req_perm'] ?? '') !== '' && !sec_session_ok(user_load((int)$u['id']) ?: $u)) {
     audit('App-Anmeldung verweigert', $req[0]['name'] . ' – Sicherheitsstufe ' . SEC_LEVELS[sec_level(user_load((int)$u['id']) ?: $u)][0] . ' bei dieser Anmeldung nicht erfüllt', 'security');
     if ($none) $back(['error' => 'login_required']);
-    $err = 'Deine Sicherheitsstufe „' . SEC_LEVELS[sec_level(user_load((int)$u['id']) ?: $u)][0] . '“ verlangt für „' . $req[0]['name'] . '“ eine Anmeldung mit allen Faktoren dieser Stufe. Bitte abmelden und mit allen Faktoren neu anmelden.';
+    $err = 'Deine Sicherheitsstufe „' . SEC_LEVELS[sec_level(user_load((int)$u['id']) ?: $u)][0] . '“ verlangt für „' . $req[0]['name'] . '“ eine Anmeldung mit allen Faktoren dieser Stufe. Bitte auf der Webseite unter „Mein Konto → Diese Anmeldung“ mit Passwort und 2FA bestätigen (oder abmelden und mit allen Faktoren neu anmelden).';
     $req = null;
 }
 // 🔞 Darkroom: Zwei-Faktor IMMER – auch DIESE Anmeldung muss mit zweitem Faktor gelaufen sein (inc/modules/darkroom.php)

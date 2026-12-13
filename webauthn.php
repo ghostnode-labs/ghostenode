@@ -62,9 +62,12 @@ try {
         }
         if (auth_locked_seconds() > 0 || auth_account_wait((string)$me['username']) > 0) wn_out(['error' => 'Zu viele Fehlversuche – bitte warten.'], 429);
         $cls = in_array($in['cls'] ?? '', ['passkey', 'key'], true) ? [(string)$in['cls']] : [];
-        if ($a === 'stepup_options') wn_out(['options' => webauthn_login_options('stepup', (int)$me['id'], $cls)]);
-        [$u, $row] = webauthn_login_finish('stepup', $cred, (int)$me['id']);
+        // 🔐 2FA-Hebel Stufe „passkey“ (inc/core/twofa.php): Bestätigung nur MIT Prüfung am Gerät (PIN/Biometrie, userVerification = required)
+        $uvMode = function_exists('twofa_level') && twofa_level($me) === 'passkey' ? 'uvstep' : 'stepup';
+        if ($a === 'stepup_options') wn_out(['options' => webauthn_login_options($uvMode, (int)$me['id'], $cls)]);
+        [$u, $row] = webauthn_login_finish($uvMode, $cred, (int)$me['id']);
         webauthn_proof_add((int)$u['id'], webauthn_kind($row));
+        if ($uvMode === 'uvstep') { twofa_pk_mark($u); audit('Admin-Zentrale: mit Passkey (PIN/Biometrie) bestätigt', $row['name'], 'security', $u); }
         audit('Mit Passkey bestätigt', $row['name'] . ' · ' . webauthn_kind_label($row), 'info', $u);
         // noch nicht bestätigte Schlüssel-Arten (für 3FA/4FA nacheinander) – der Code aus der App kommt über das Formular
         $av = sec_available($u);

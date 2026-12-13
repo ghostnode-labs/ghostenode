@@ -65,6 +65,7 @@ const FG_LABELS = [
     'site_maintenance' => '🛠 Wartungsmodus der Webseite an/aus', 'mstdn_quelle' => 'Mastodon-Quelle umschalten (offiziell/GhostNode-Fork)',
     'tempo_status' => 'Speedboost-Stand ansehen', 'mstdn_status' => 'Mastodon-Zustand ansehen',
     'update_commit' => '⬆️ Update freigeben (bestimmter Commit, nur Passkey der Besitzerin)',
+    'twofa_senken' => '🔐 2FA-Schutz senken (Hebel je Rolle, Rechte-Liste oder Anmeldung ohne 2FA; Besitzerin)',
 ];
 
 function fg_now(): int { return (int)($GLOBALS['__adm_now'] ?? time()); }
@@ -271,11 +272,12 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     $who = (string)$u['username'] . ' (' . adm_device_label($dev) . ')';
     $age = (string)$r['action'] === FG_AGE_ACTION;
     $dr = (string)$r['action'] === FG_DR_ACTION;
-    if ($age || $dr) {   // 🔞 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
+    $tf = (string)$r['action'] === 'twofa_senken';   // 🔐 2FA-Hebel senken (inc/core/twofa.php, TWOFA_FG_ACTION)
+    if ($age || $dr || $tf) {   // 🔞/🔐 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
         $own = adm_owner_id();
         if ($own <= 0 || (int)$u['id'] !== $own || (int)($dev['user_id'] ?? 0) !== $own || (int)$r['requester_id'] !== $own) {
-            fg_log(($dr ? 'Darkroom-Sperre' : '18+-Freigabe') . ': Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
-            throw new AdmError(403, $dr ? 'Die Darkroom-Sperre „weich“ bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.');
+            fg_log(($tf ? '2FA-Hebel' : ($dr ? 'Darkroom-Sperre' : '18+-Freigabe')) . ': Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
+            throw new AdmError(403, $tf ? 'Das Senken des 2FA-Schutzes bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : ($dr ? 'Die Darkroom-Sperre „weich“ bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.'));
         }
     }
     $claude = (int)$r['self_req'] === FG_SELF_CLAUDE;
@@ -316,6 +318,7 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     $extra = json_decode((string)$r['extra'], true);
     if ($age) return fg_age_apply($u, $dev, $r, is_array($extra) ? (array)($extra['age'] ?? []) : [], $fp);
     if ($dr) return fg_dr_apply($u, $dev, $r, $fp);
+    if ($tf) return fg_2fa_apply($u, $dev, $r, $fp);
     if ((string)$r['action'] === FG_MAINT_ACTION) return fg_maint_apply($u, $dev, $r, $fp);
     try {
         sv_job_write((string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], '',
@@ -379,6 +382,28 @@ function fg_dr_apply(array $u, array $dev, array $r, string $fp): array {
     fg_log('freigegeben (Darkroom-Sperre weich)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
     return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – Darkroom-Sperre ist „weich“ (ohne Recht; Verified 18+ + Zwei-Faktor bleiben Pflicht).'];
 }
+/**
+ * 🔐 freigegebenes Senken des 2FA-Schutzes anwenden (Signatur, Fingerabdruck, Besitzerin sind in fg_decide geprüft). Nur eigene Anfragen der
+ * Besitzerin (self_req 1) mit gültigem Argument (twofa_arg_parse). Ergebnis in agent_state (fg_sync lässt die Zeile aus).
+ */
+function fg_2fa_apply(array $u, array $dev, array $r, string $fp): array {
+    $db = site_db();
+    try {
+        if (!function_exists('twofa_arg_parse')) require_once __DIR__ . '/../core/twofa.php';
+        $c = twofa_arg_parse((string)$r['arg']);
+        if (!$c || (int)$r['self_req'] !== 1) throw new InvalidArgumentException('Ungültige Angabe.');
+        $msg = twofa_apply($c, $u, 'Zentrale (Besitzerin, Geräte-Freigabe ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…)');
+    } catch (Throwable $e) {
+        $msg = $e instanceof InvalidArgumentException ? $e->getMessage() : 'Interner Fehler.';
+        $db->prepare("UPDATE admin_approvals SET agent_state = 'Fehler', agent_note = ?, extra = '' WHERE id = ?")->execute([mb_substr($msg, 0, 200), (int)$r['id']]);
+        fg_log('2FA-Hebel konnte nicht geändert werden', $r, $u, $msg, 'fehler');
+        throw new AdmError(409, $msg);
+    }
+    $db->prepare("UPDATE admin_approvals SET agent_state = 'angewendet', agent_note = ?, extra = '' WHERE id = ?")->execute([mb_substr(twofa_change_label($c), 0, 200), (int)$r['id']]);
+    fg_log('freigegeben (2FA-Hebel gesenkt)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
+    return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – ' . ltrim($msg, '✔ ')];
+}
+
 /** offene Anfragen „Darkroom-Sperre weich“ abbrechen (beim Schalten auf „hart“) → Anzahl */
 function fg_dr_cancel(?array $actor): int {
     fg_schema();

@@ -357,7 +357,7 @@ function pk_login_verify(array $rp, string $challenge, array $resp, array $cred,
     $ad = pk_parse_authdata($adRaw);
     if (!hash_equals(hash('sha256', (string)$rp['id'], true), $ad['rpIdHash'])) throw new PkError('Falsche Webseite (rpId).');
     if (!$ad['up']) throw new PkError('Der Schlüssel wurde nicht berührt (Anwesenheit fehlt).');
-    if ($requireUv && !$ad['uv']) throw new PkError('Ohne Passwort geht es nur mit PIN/Fingerabdruck/Gesicht am Schlüssel.');
+    if ($requireUv && !$ad['uv']) throw new PkError('Dafür ist die Prüfung am Gerät Pflicht (PIN, Fingerabdruck oder Gesicht, z. B. Windows Hello).');
     if (!pk_verify_sig((int)$cred['alg'], (string)$cred['public_key'], $adRaw . $cdh, $sig)) throw new PkError('Die Signatur des Schlüssels stimmt nicht.');
     $old = (int)$cred['sign_count'];
     $new = (int)$ad['signCount'];
@@ -518,6 +518,8 @@ function user_has_2fa(array $u): bool {
 }
 /** Ist Zwei-Faktor für dieses Konto Pflicht? (Administratoren, wenn die Richtlinie es verlangt) */
 function user_2fa_required(array $u): bool {
+    // 🔐 2FA-Hebel (inc/core/twofa.php): Rolle „login“ (ohne Eintrag: Systemrolle + Richtlinie) – ohne geladenen Hebel wie bisher
+    if (function_exists('twofa_must_have')) return twofa_must_have($u);
     return !empty($u['role_is_system']) && password_policy()['admin_2fa'];
 }
 /** Eingerichtete Faktor-Arten: ['totp' => bool, 'passkey' => bool, 'key' => bool] */
@@ -650,9 +652,17 @@ function webauthn_stepup_take(int $uid): bool { return webauthn_proof_take($uid)
 function webauthn_reauth_ok(array $u, string $confirm, bool $passkey): bool {
     $full = user_load((int)$u['id']);
     if (!$full) return false;
+    // 🔐 Review 2026-12-13: 2FA-Hebel Stufe „passkey“ mit eingetragenem Passkey – nur eine frische Passkey-Bestätigung MIT Prüfung am Gerät
+    // (uvstep) zählt. Sonst könnte, wer Passwort + Code hat, einen eigenen Passkey eintragen (webauthn.php?a=reg_options) und damit das
+    // Passkey-Tor der Zentrale öffnen.
+    if (function_exists('twofa_level') && twofa_level($full) === 'passkey' && webauthn_count((int)$full['id']) > 0)
+        return $passkey && twofa_pk_fresh($full, PK_STEPUP_TTL) && webauthn_stepup_take((int)$full['id']);
     if ($passkey && webauthn_stepup_take((int)$full['id'])) return true;
     $confirm = (string)$confirm;
-    if ($confirm !== '' && (string)$full['password_hash'] !== '' && (int)($full['pw_set'] ?? 1) !== 0 && password_verify($confirm, (string)$full['password_hash'])) return true;
+    // 🔐 Anmeldung ohne zweiten Faktor (Schalter der Besitzerin): am eigenen 2FA (Schlüssel hinzufügen/entfernen …) reicht das Passwort NICHT –
+    // sonst könnte, wer nur das Passwort kennt, einen eigenen Passkey eintragen und damit den festen Boden öffnen. Nur Code oder Passkey.
+    $pwOk = !function_exists('twofa_session_unproved') || !twofa_session_unproved($full);
+    if ($pwOk && $confirm !== '' && (string)$full['password_hash'] !== '' && (int)($full['pw_set'] ?? 1) !== 0 && password_verify($confirm, (string)$full['password_hash'])) return true;
     if (preg_match('/^\d{3}\s?\d{3}$/', trim($confirm)) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $confirm) === 'totp') return true;
     if ((int)($full['pw_set'] ?? 1) === 0 && !user_has_2fa($full)) return true;
     return false;
@@ -721,7 +731,7 @@ function webauthn_login_options(string $mode, int $uid = 0, array $classes = [],
         $list = webauthn_list($uid);
         if ($classes) $list = array_values(array_filter($list, fn($r) => in_array(webauthn_kind($r), $classes, true)));
         if (!$list) throw new PkError($classes === ['key'] ? 'Für dieses Konto ist kein Sicherheitsschlüssel eingerichtet.' : 'Für dieses Konto ist kein passender Passkey eingerichtet.');
-        $o['userVerification'] = 'discouraged';
+        $o['userVerification'] = $mode === 'uvstep' ? 'required' : 'discouraged';   // uvstep: 2FA-Hebel „passkey“ (PIN/Biometrie Pflicht)
         $o['allowCredentials'] = array_map('webauthn_cred_desc', $list);
     }
     return $o;
@@ -749,7 +759,7 @@ function webauthn_login_finish(string $mode, array $resp, int $uid = 0): array {
     if (auth_account_wait((string)$u['username']) > 0) { auth_register_fail(); throw new PkError('Zu viele Fehlversuche – bitte warten.'); }
     if ($rp['id'] !== ($ch['rp'] ?? '')) { $fail('Falsche rpId', $u); throw new PkError('Falsche Webseite (rpId).'); }
     try {
-        $r = pk_login_verify($rp, $ch['raw'], $resp, ['cred_raw' => $raw] + $row, $mode === 'passwordless');
+        $r = pk_login_verify($rp, $ch['raw'], $resp, ['cred_raw' => $raw] + $row, $mode === 'passwordless' || $mode === 'uvstep');   // UV-Flag Pflicht
         if ($mode === 'passwordless') {
             // auffindbarer Schlüssel: userHandle muss zum Konto passen; Stick ohne userHandle nur, wenn vorher genau dieses Konto genannt wurde
             if ((string)$r['userHandle'] !== '') { if (!hash_equals(webauthn_user_handle((int)$u['id']), (string)$r['userHandle'])) throw new PkError('Der Schlüssel meldet ein anderes Konto.'); }

@@ -22,6 +22,7 @@ if (isset($_GET['api'])) {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!is_logged_in()) throw new InvalidArgumentException('Bitte anmelden.');
             if (!same_origin_request()) { audit('Anfrage abgelehnt', 'Poster: fremde Herkunft', 'security'); throw new InvalidArgumentException('Anfrage abgelehnt (fremde Herkunft).'); }
+            if (($tfw = twofa_no2fa_reason(current_user())) !== '') { audit('Aktion verweigert (2FA-Hebel)', 'Poster – Anmeldung ohne zweiten Faktor', 'security'); throw new InvalidArgumentException($tfw); }   // 🔐 z. B. Upload-Token
         } elseif (!in_array($act, ['list', 'slot', 'schedule', 'stats'], true)) throw new InvalidArgumentException('Nur per POST.');
         $id = (int)($in['id'] ?? $_GET['id'] ?? 0);
         $u = current_user();

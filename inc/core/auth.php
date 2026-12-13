@@ -12,6 +12,7 @@ require_once __DIR__ . '/site.php';
 require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/webauthn.php';   // 9.7: Passkeys & Sicherheitsschlüssel
 require_once __DIR__ . '/roles.php';      // Rollen wie bei Discord: mehrere Rollen je Konto, Rangfolge, Regeln
+require_once __DIR__ . '/twofa.php';      // 🔐 2FA-Hebel je Rolle, Schalter der Besitzerin, fester Boden (Besitzerin 2026-12-13)
 
 const AUTH_MAX_FAILS = 5;          // Fehlversuche pro IP …
 const AUTH_LOCK_SECONDS = 600;     // … dann 10 Minuten Sperre
@@ -124,7 +125,10 @@ function current_user(bool $refresh = false): ?array {
     }
     $_SESSION['auth']['last'] = time();
     if (!empty($s['preview'])) $u = role_preview_apply($u, (int)$s['preview']);
-    return $user = $u;
+    $user = $u;
+    // 🔒 Sperre nach Leerlauf (inc/core/twofa_lock.php): gesperrt → 423/Sperrseite statt der Antwort (Abmelden + Not-Aus gehen immer)
+    if (function_exists('twofa_lock_enforce')) twofa_lock_enforce($user);
+    return $user;
 }
 
 /** Restzeit der Anmeldung in Sekunden, OHNE sie zu verlängern (für den Sitzungs-Wächter); null = nicht (mehr) angemeldet */
@@ -349,11 +353,16 @@ function auth_login(string $username, string $pass, bool $remember) {
         site_db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $row['id']]);
     }
     $u = user_load((int)$row['id']);
-    if (sec_required($u) > 0) {   // 9.7: Code, Passkey oder Sicherheitsschlüssel – so viele Arten, wie die Sicherheitsstufe verlangt
+    if (twofa_login_factors($u, 'password') > 0) {   // 9.7: Code, Passkey oder Sicherheitsschlüssel – so viele Arten, wie die Sicherheitsstufe verlangt
         auth_pending_begin($u, $remember, ['password']);
         return '2fa';
     }
-    auth_finish_login($u, $remember, '', ['password']);
+    // 🔐 Besitzerin mit Schalter „Anmeldung ohne 2FA“ (inc/core/twofa.php): nur Passwort – die Anmeldung gilt als NICHT 2FA-bewiesen
+    // (Faktoren = nur „password“); Änderungen mit Rechten und der feste Boden fragen den zweiten Faktor später ab.
+    $skip = sec_required($u) > 0;
+    auth_finish_login($u, $remember, $skip ? 'ohne zweiten Faktor (Schalter der Besitzerin)' : '', ['password']);
+    if ($skip) $_SESSION['auth']['no2fa'] = true;   // bleibt an DIESER Sitzung (twofa_session_unproved), bis 2FA nachgereicht ist
+    if ($skip) audit('Anmeldung ohne zweiten Faktor', 'Schalter „Anmeldung ohne 2FA“ der Besitzerin – heikle Aktionen fragen 2FA ab', 'security', $u);
     return true;
 }
 
@@ -396,6 +405,7 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
     auth_start_session(user_load((int)$u['id']), $remember);
     $_SESSION['auth']['factors'] = array_values(array_unique($factors));   // 9.7: womit angemeldet (für OIDC-Freigaben nach Sicherheitsstufe)
     $_SESSION['auth']['rec'] = $recovery;
+    unset($_SESSION['auth']['no2fa'], $_SESSION['auth']['mfa_at'], $_SESSION['gn_lock']);   // neue Anmeldung: Stand nur aus DIESER Anmeldung (auth_login setzt no2fa danach)
     auth_clear_fails();
     audit('Login', trim(($remember ? 'angemeldet bleiben' : '') . ($how ? ' · ' . $how : ''), ' ·'), 'info', $u);
 }
@@ -403,7 +413,11 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
 function auth_start_session(array $u, bool $remember = false): void {
     auth_session();
     session_regenerate_id(true);
+    $prev = is_array($_SESSION['auth'] ?? null) ? $_SESSION['auth'] : [];
     $_SESSION['auth'] = ['uid' => (int)$u['id'], 'version' => (int)$u['session_version'], 'last' => time(), 'since' => time(), 'remember' => $remember, 'sid' => session_row_create((int)$u['id'], $remember)];
+    // 🔐 Review 2026-12-13: neue Sitzungs-Zeile für DASSELBE Konto (eigenes Passwort geändert, „andere Geräte abmelden“ …) behält, womit die
+    // Anmeldung bewiesen wurde – vorher gingen Faktoren UND die Markierung „ohne 2FA“ verloren (Umgehung des 2FA-Hebels)
+    if ((int)($prev['uid'] ?? 0) === (int)$u['id']) foreach (['factors', 'rec', 'no2fa', 'mfa_at'] as $k) if (array_key_exists($k, $prev)) $_SESSION['auth'][$k] = $prev[$k];
     current_user(true);   // Zwischenspeicher auffrischen
     if ($remember) {
         $p = session_get_cookie_params();
@@ -554,6 +568,14 @@ function guard_post(?string $permission = null): void {
     if ($permission !== null && !can($permission)) {
         audit('Aktion verweigert', 'Fehlendes Recht: ' . $permission . ' auf ' . basename($_SERVER['SCRIPT_NAME']), 'warn');
         render_notice_page(403, '⛔', 'Keine Berechtigung', 'Dafür fehlt deiner Rolle das Recht „' . (PERMISSIONS[$permission][0] ?? $permission) . '“.');
+    }
+    // 🔐 2FA-Hebel (inc/core/twofa.php): Rolle „heikel“/„login“ oder Recht auf der 2FA-Liste → nur mit 2FA-bewiesener Anmeldung
+    if (($why = twofa_guard(current_user(), $permission, twofa_request_action())) !== '') {
+        audit('Aktion verweigert (2FA-Hebel)', ($permission ?? twofa_request_action()) . ' auf ' . basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) . ' – Anmeldung ohne zweiten Faktor', 'security');
+        if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false) { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['error' => $why], JSON_UNESCAPED_UNICODE)); }
+        http_response_code(303);   // zur Bestätigung „Diese Anmeldung mit 2FA bestätigen“ (Mein Konto) – danach die Aktion erneut abschicken
+        header('Location: admin.php?tab=account&error=' . urlencode($why) . '#tfa-session');
+        exit;
     }
 }
 
