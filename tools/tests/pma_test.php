@@ -119,6 +119,7 @@ file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export(realpath(__DIR__ . '/../..'), true) . ');'
     . ' if (strpos($_SERVER["REQUEST_URI"], "/__testtoken/") === 0) { require "inc/core/pages.php"; auth_session(); $_SESSION["pma_csrf"] = substr($_SERVER["REQUEST_URI"], 13); echo "ok"; exit; }'
+    . ' if (strpos($_SERVER["REQUEST_URI"], "/__teststepup") === 0) { require "inc/core/pages.php"; auth_session(); $_SESSION["sv_stepup"] = ["uid" => (int)($_SESSION["auth"]["uid"] ?? 0), "until" => time() + 300]; echo "ok"; exit; }'
     . ' if (strpos($_SERVER["REQUEST_URI"], "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($_SERVER["REQUEST_URI"], 13))); echo "ok"; exit; }'
     . ' if (strpos($_SERVER["REQUEST_URI"], "/pma.php") === 0) { require "pma.php"; exit; } require "admin.php";');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
@@ -187,6 +188,12 @@ try {
         $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
         t($r['code'] === 403 && !$sess_files(), 'ohne 2FA (Richtlinie an): 403, keine Sitzung');
         $sdb->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$UA['dba']]);
+        // 🧱 fester Boden (2FA-Hebel, inc/core/twofa.php): mit 2FA zusätzlich frisch Passwort + 2FA bestätigen
+        $r = req('/admin.php?tab=pma', $jd);
+        t(str_contains($r['body'], 'value="tf_stepup"') && !str_contains($r['body'], 'action="pma.php"'), 'mit 2FA, ohne frische Bestätigung: Karte zeigt Bestätigung statt „Öffnen“');
+        $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
+        t($r['code'] === 302 && str_contains(urldecode($r['head']), 'Passwort und 2FA') && !$sess_files() && $audit_has('phpMyAdmin verweigert', $uname('dba')), 'mit 2FA, ohne frische Bestätigung: abgelehnt, keine Sitzung, Protokoll');
+        req('/__teststepup', $jd);
         $r = req('/admin.php?tab=pma', $jd);
         t($token($jd) === $tok && str_contains($r['body'], 'target="_blank"') && !str_contains($r['body'], ' disabled aria-disabled="true"'), 'mit 2FA: „Öffnen“ (neuer Tab) aktiv, gleicher Formular-Schlüssel');
         $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);

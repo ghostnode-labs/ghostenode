@@ -89,7 +89,15 @@ bash /root/ghostenode/server/ghostnode-root.sh login entsperren         # „Zu 
 bash /root/ghostenode/server/ghostnode-root.sh login passwort BENUTZER   # Einmal-Passwort, beim Login neu setzen
 bash /root/ghostenode/server/ghostnode-root.sh login 2fa-aus BENUTZER   # Zwei-Faktor aus (Handy verloren)
 bash /root/ghostenode/server/ghostnode-root.sh login aktivieren BENUTZER
+bash /root/ghostenode/server/ghostnode-root.sh login 2fa-hebel-zuruecksetzen   # 🔐 2FA-Hebel der Besitzerin zurück (Passkey verloren)
 ```
+
+**🔐 2FA-Hebel (Zentrale → Rollen & Rechte, nur die Besitzerin):** Stufe je Rolle `passkey` (Admin-Zentrale nur mit Passkey/Schlüssel mit PIN oder
+Biometrie, z. B. Windows Hello) · `login` · `heikel` · `aus`, Rechte-Liste „immer 2FA“, Schalter „Anmeldung ohne 2FA“ und „nur Passkey“ für ihr
+eigenes Konto. Senken nur mit Geräte-Freigabe (sobald ein Freigabe-Gerät eingetragen ist). Fester Boden (18+ manuell, Darkroom, phpMyAdmin, Superuser,
+Admin-Geräte, Backups, Dienste, der Hebel selbst) verlangt immer frisch Passwort + 2FA (Stufe `passkey`: Passwort + Passkey). Passkey verloren:
+`login 2fa-hebel-zuruecksetzen` schaltet „nur Passkey“ und „Anmeldung ohne 2FA“ der Besitzerin aus und setzt ihre Rollen von `passkey` auf `login`
+(2FA bleibt Pflicht) – nur als root, protokolliert, nie über die Webseite.
 
 ## Server-Dashboard im Admin-Panel
 
