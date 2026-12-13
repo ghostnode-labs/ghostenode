@@ -83,7 +83,7 @@ function user_load(int $id): ?array {
     if (!$u) return null;
     // Mehrere Rollen (inc/core/roles.php): Rechte = alle Rollen zusammen; role_id/role_name = höchste Rolle (für ältere Stellen)
     $rows = roles_user_reconcile((int)$u['id'], (int)$u['role_id']);
-    [$perms, $sys] = roles_perms_of($rows);
+    [$perms, $sys] = roles_perms_of($rows, $u);   // 👑 Superuser (Server-Liste): immer alle Rechte (inc/core/roles.php)
     $top = roles_top($rows);
     if ($top) { $u['role_id'] = (int)$top['id']; $u['role_name'] = $top['name']; }
     $u['roles'] = $rows;

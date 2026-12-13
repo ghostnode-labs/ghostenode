@@ -286,7 +286,7 @@ function wa_route(string $method, string $path, ?array $key): array {
 /** Recht/Seite für den Schlüssel-Besitzer prüfen (nicht für die Sitzung des Aufrufers) */
 function wa_can(array $u, string $perm): bool {
     $rows = roles_user_reconcile((int)$u['id'], (int)$u['role_id']);   // alle Rollen des Kontos
-    [$perms, $sys] = roles_perms_of($rows);
+    [$perms, $sys] = roles_perms_of($rows, $u);   // 👑 Superuser: alle Rechte
     return $sys || in_array($perm, $perms, true);
 }
 function wa_page_ok(array $p, array $u): bool {

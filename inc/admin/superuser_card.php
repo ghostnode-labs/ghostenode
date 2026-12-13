@@ -125,7 +125,7 @@ function sv_su_card(): string {
     $list = sv_su_list(); $su = sv_is_superuser($me ?: null); $ok = sv_stepup_ok($me ?: null);
     $pend = array_values(array_filter(sv_pending(), fn($p) => in_array((string)($p['action'] ?? ''), SV_SU_ACTIONS, true)));
     $h = '<div class="panel sz-m sv-su" id="sv-su"><div class="panel-title"><span>// 👑 Superuser</span><span class="muted small">' . count($list) . ' eingetragen</span></div>'
-        . '<p class="muted small">Superuser dürfen Server-Aufträge geben und werden über „Mit GhostNode anmelden“ auch Admin im Gameserver-Panel und in Mastodon.</p>';
+        . '<p class="muted small">Superuser dürfen Server-Aufträge geben und werden über „Mit GhostNode anmelden“ auch Admin im Gameserver-Panel und in Mastodon. Sie haben auf der Webseite immer <b>alle Rechte</b> – auch ohne Rolle und auch „🔞 Darkroom“ (hinein nur mit eigenem Verified 18+ und 2FA; weitergeben können sie es nicht). Entfernen nimmt die Rechte sofort.</p>';
     if (!$list) return $h . '<p class="sv-warn small">▲ Noch kein Superuser. Den ersten trägt immer root im Terminal ein: <code>ghostnode superuser @' . e((string)($me['username'] ?? 'name')) . '</code></p></div>';
     $owner = auth_account(); $ownerN = $owner ? sv_su_norm((string)$owner['username']) : '';
     $pdel = sv_su_pending_dels();

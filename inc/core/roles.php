@@ -133,8 +133,38 @@ function roles_sync_compat(int $uid): void {
     if ($top) site_db()->prepare('UPDATE users SET role_id = ? WHERE id = ? AND role_id <> ?')->execute([(int)$top['id'], $uid, (int)$top['id']]);
 }
 
-/** Rechte aus Rollen-Zeilen (Vereinigung; Trenner/Farbrollen nie; „Verified 18+“ nie 18+-Rechte) → [Rechte, Systemrolle?] */
-function roles_perms_of(array $rows): array {
+// ---------------------------------------------------------------- 👑 Superuser (Server-Liste)
+
+if (!defined('SV_SUPERUSERS_FILE')) define('SV_SUPERUSERS_FILE', '/etc/ghostnode/superusers');   // Tests lenken auf einen Wegwerf-Ordner um
+/**
+ * 9.5.3 (Besitzerin): Superuser-Liste vom Server (nur root schreibt: „ghostnode superuser @name“, Zentrale → 👑 Superuser über den Agent).
+ * Fehlt die Datei, ist sie nicht lesbar oder leer → [] = niemand ist Superuser (fail closed). Eine Stelle für Webseite, Server-Aufträge,
+ * Admin-Geräte und die Rechte-Auflösung (roles_perms_of).
+ */
+function sv_superusers(): array {
+    $f = SV_SUPERUSERS_FILE;
+    $l = @is_readable($f) ? @file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+    if (!is_array($l)) return [];
+    return array_values(array_filter(array_map(fn($x) => strtolower(trim((string)$x)), $l), fn($x) => $x !== '' && $x[0] !== '#'));
+}
+/** Steht dieses Konto auf der Superuser-Liste? Nie während „Ansicht als Rolle“; ohne lesbare Liste nie (fail closed). */
+function roles_is_superuser(?array $u): bool {
+    if (!$u || !empty($u['preview'])) return false;
+    $name = mb_strtolower(ltrim(trim((string)($u['username'] ?? '')), '@'));
+    if ($name === '') return false;
+    try { $list = sv_superusers(); } catch (Throwable $e) { return false; }
+    foreach ($list as $x) if (mb_strtolower(ltrim($x, '@')) === $name) return true;
+    return false;
+}
+
+/**
+ * Rechte aus Rollen-Zeilen (Vereinigung; Trenner/Farbrollen nie; „Verified 18+“ nie 18+-Rechte) → [Rechte, Systemrolle?]
+ * $who = das Konto (mit „username“): Besitzerin, 2026-12-13 – jeder Superuser (sv_superusers) hat IMMER ALLE Rechte, auch die, die nur die
+ * Besitzerin vergibt (ROLE_OWNER_GRANT_PERMS, z. B. 🔞 Darkroom), unabhängig von seinen Rollen. Nur durch den Status – vergeben kann er sie
+ * trotzdem nicht (roles_set_perms/roles_assign_why prüfen roles_is_owner). Liste weg/unlesbar → nur die Rechte der Rollen.
+ * Das Recht allein öffnet nie den Darkroom: dr_deny_reason prüft weiter Verified 18+, 2FA, Bann, Not-Aus je Person.
+ */
+function roles_perms_of(array $rows, ?array $who = null): array {
     $ids = []; $sys = false; $v18 = [];
     foreach ($rows as $r) {
         $k = role_kind($r);
@@ -143,6 +173,7 @@ function roles_perms_of(array $rows): array {
         $ids[] = (int)$r['id'];
         if ((string)($r['slug'] ?? '') === 'verified18') $v18[(int)$r['id']] = true;
     }
+    if ($who !== null && roles_is_superuser($who)) return [array_keys(PERMISSIONS), $sys];
     if (!$ids) return [[], false];
     $st = site_db()->prepare('SELECT role_id, permission FROM role_permissions WHERE role_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
     $st->execute($ids);
@@ -159,9 +190,9 @@ function roles_perms_of(array $rows): array {
 
 /** Rechte eines Kontos ohne Sitzung (API, Abgleiche) */
 function roles_user_permissions(int $uid): array {
-    $st = site_db()->prepare('SELECT role_id FROM users WHERE id = ?'); $st->execute([$uid]); $rid = $st->fetchColumn(); $st->closeCursor();
-    if ($rid === false) return [];
-    return roles_perms_of(roles_user_reconcile($uid, (int)$rid))[0];
+    $st = site_db()->prepare('SELECT id, username, role_id FROM users WHERE id = ?'); $st->execute([$uid]); $row = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    if (!$row) return [];
+    return roles_perms_of(roles_user_reconcile($uid, (int)$row['role_id']), $row)[0];   // 👑 Superuser: alle Rechte
 }
 
 /** Anzeigefarbe: gewählte Farbrolle, sonst Farbe der höchsten Rolle */
@@ -233,7 +264,10 @@ function role_is_fixed(array $r): bool { return (int)$r['is_system'] === 1 || (i
 
 /** Darf $actor alle Rechte vergeben? (Besitzerin, Systemrolle) */
 function roles_actor_all(array $actor): bool { return roles_is_owner($actor) || (!empty($actor['role_is_system']) && empty($actor['preview'])); }
-function roles_can_grant(array $actor, string $perm): bool { return roles_actor_all($actor) || in_array($perm, (array)($actor['permissions'] ?? []), true); }
+function roles_can_grant(array $actor, string $perm): bool {
+    if (in_array($perm, ROLE_OWNER_GRANT_PERMS, true)) return roles_is_owner($actor);   // 🔞 Darkroom vergibt nur die Besitzerin – auch Superuser nicht (die haben es nur durch ihren Status)
+    return roles_actor_all($actor) || in_array($perm, (array)($actor['permissions'] ?? []), true);
+}
 
 /** Verweigern + protokollieren */
 function roles_deny(array $actor, string $what, string $msg): void {
