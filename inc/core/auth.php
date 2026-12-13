@@ -431,6 +431,8 @@ function auth_logout(): void {
     try { require_once APP_ROOT . '/inc/modules/pma.php'; pma_signon_end(); } catch (Throwable $e) { /* nie die Abmeldung stoppen */ }
     // 🔞 Darkroom: Tor-Sitzungen aus dieser Anmeldung enden mit ihr (inc/modules/darkroom.php)
     try { if (!empty($_SESSION['auth']['sid'])) { require_once APP_ROOT . '/inc/modules/darkroom.php'; dr_revoke_ws((string)$_SESSION['auth']['sid']); } } catch (Throwable $e) { /* nie die Abmeldung stoppen */ }
+    // 🛠 GhostChat-Admin: Tor-Sitzungen aus dieser Anmeldung enden mit ihr (inc/modules/chatadmin.php)
+    try { if (!empty($_SESSION['auth']['sid'])) { require_once APP_ROOT . '/inc/modules/chatadmin.php'; mxa_revoke_ws((string)$_SESSION['auth']['sid']); } } catch (Throwable $e) { /* nie die Abmeldung stoppen */ }
     if (!empty($_SESSION['auth']['sid'])) site_db()->prepare('DELETE FROM user_sessions WHERE id = ?')->execute([$_SESSION['auth']['sid']]);
     $_SESSION = [];
     $p = session_get_cookie_params();
@@ -444,6 +446,7 @@ function user_bump_sessions(int $uid): void {
     site_db()->prepare('UPDATE users SET session_version = session_version + 1 WHERE id = ?')->execute([$uid]);
     site_db()->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$uid]);
     try { require_once APP_ROOT . '/inc/modules/darkroom.php'; dr_revoke_user($uid); } catch (Throwable $e) { /* 🔞 Tor prüft die Sitzung ohnehin alle 2 min */ }
+    try { require_once APP_ROOT . '/inc/modules/chatadmin.php'; mxa_revoke_user($uid); } catch (Throwable $e) { /* 🛠 Tor prüft die Sitzung ohnehin jede Minute */ }
 }
 
 // ---------- Schutz für Seiten & Formulare ----------

@@ -84,5 +84,28 @@ function sv_matrix_card(?array $d, ?callable $btn, ?array $u): string {
     }
     if (!empty($d['updated']) && is_int($d['updated'])) $h .= '<p class="muted small">Stand: ' . e(date('d.m.Y H:i', $d['updated'])) . ' · auf dem Server: <code>ghostnode matrix status|update|backup</code></p>';
     if ($web !== '') $h .= '<p style="margin:10px 0 0"><a class="btn btn-sm" href="' . e($web . '/') . '" target="_blank" rel="noopener noreferrer">GhostChat öffnen ↗</a></p>';
-    return $h . '</div>';
+    return $h . sv_matrix_admin_box($u) . '</div>';
+}
+
+/**
+ * 🛠 GhostChat-Admin (Synapse Admin auf chat.<domain>/admin/, inc/modules/chatadmin.php): nur für RootAdmins (Superuser-Liste) und die
+ * Besitzerin, nur wenn „ghostnode matrix admin an“. Ohne frische Bestätigung (Passwort + 2FA bzw. Passkey, 5 min) erst das Formular.
+ */
+function sv_matrix_admin_box(?array $u): string {
+    try {
+        require_once dirname(__DIR__) . '/modules/chatadmin.php';
+        if (!mxa_is_rootadmin($u)) return '';
+        $url = mxa_url();
+        if ($url === '') return '<p class="muted small" id="sv-matrix-admin" style="margin:10px 0 0">🛠 GhostChat-Admin (Synapse Admin) ist aus – einschalten als root: <code>ghostnode matrix admin an</code></p>';
+        $h = '<div id="sv-matrix-admin" style="margin:12px 0 0"><p class="muted small" style="margin:0 0 6px">🛠 GhostChat-Admin: Konten, Räume, Meldungen und Medien in Synapse verwalten – nur RootAdmins, '
+            . 'nur nach frischer Bestätigung, jeder Aufruf im Audit-Log; 🔞-Räume sind dort gesperrt. Anmeldung dort mit „Mit GhostNode anmelden“ (dein Matrix-Konto ist Synapse-Admin über den Abgleich).</p>';
+        if (twofa_fresh_ok($u)) return $h . '<a class="btn btn-sm btn-gold" href="' . e($url) . '" target="_blank" rel="noopener noreferrer">🛠 GhostChat-Admin ↗</a></div>';
+        if (!function_exists('sv_stepup_fields')) return $h . '<p class="sv-warn small">Bitte zuerst unter Server mit Passwort und 2FA bestätigen.</p></div>';
+        return $h . '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">' . (function_exists('csrf_field') ? csrf_field() : '')
+            . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth">' . sv_stepup_fields($u)
+            . ' <button class="btn btn-sm">Bestätigen, dann öffnen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form></div>';
+    } catch (Throwable $e) {
+        error_log('matrix_card: GhostChat-Admin – ' . $e->getMessage());
+        return '';
+    }
 }
