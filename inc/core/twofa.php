@@ -51,6 +51,8 @@ const TWOFA_PK_GATE_FREE = ['logout', 'preview_end'];
 /** eigenes Konto: Aktionen, die ein Konto der Stufe „passkey“ OHNE eingetragenen Passkey braucht, um einen einzurichten (kein Aussperren) */
 const TWOFA_PK_SETUP_ACTIONS = ['account_save', 'totp_begin', 'totp_confirm', 'totp_disable', 'totp_recovery', 'wa_rename', 'wa_cls', 'wa_delete', 'sec_level',
     'session_revoke', 'account_logout_everywhere', 'acc_email', 'acc_unlink', 'acc_first_pw', 'tf_stepup'];
+/** GET-Parameter, die die Ansicht „Mein Konto“ im Einrichtungs-Modus (Stufe „passkey“ ohne Passkey) tragen darf */
+const TWOFA_PK_SETUP_GET = ['tab', 'msg', 'error', 'totp', 'welcome', 'next'];
 /** Standard der Rechte-Liste: Rechte, deren Bereiche schon bisher 2FA verlangen bzw. Sicherheit/Daten direkt betreffen */
 const TWOFA_DEFAULT_PERMS = ['database.admin', 'database.manage', 'backup.download', 'security.manage'];
 /** Freigabe-Anfrage (inc/modules/freigabe.php): Schutz senken – nur die Besitzerin, auf ihrem Gerät */
@@ -71,7 +73,7 @@ const TWOFA_HARD_FLOOR = [
     '👑 Superuser und SuperAdmin ändern' => 'Server → Superuser, Rollen → SuperAdmin (sv_stepup)',
     '📱 Admin-Geräte / Freigabe-Geräte' => 'Admin-Geräte ausstellen (sv_stepup); Freigabe-Geräte nur als root',
     '💾 Backups herunterladen und wiederherstellen' => 'backup.php, Backup → Wiederherstellen (frische Bestätigung)',
-    '🧩 Dienste und Server-Aufträge' => 'Dienste, Server, Backup-Ziele (sv_stepup)',
+    '🧩 Dienste und Server-Aufträge' => 'Dienste, Superuser, Backup-Ziele/Cloud-Zugänge (immer sv_stepup); übrige Server-Aufträge mit „Zusatz-Bestätigung“ (server_stepup) frisch, sonst 2FA-Beweis der Anmeldung',
     '🔐 Dieser 2FA-Hebel selbst' => 'nur die Besitzerin, frische Bestätigung, Senken mit Geräte-Freigabe',
 ];
 
@@ -161,7 +163,9 @@ function twofa_admin_gate(?array $u, string $tab, string $action): string {
     if (!$u || empty($u['id']) || twofa_level($u) !== 'passkey') return '';
     if ($action !== '' && in_array($action, TWOFA_PK_GATE_FREE, true)) return '';
     if (webauthn_count((int)$u['id']) === 0) {   // kein Aussperren: nur das eigene Konto, um einen Passkey einzurichten
-        if ($action === '' ? $tab === 'account' : in_array($action, TWOFA_PK_SETUP_ACTIONS, true)) return '';
+        // GET: nur die Ansicht „Mein Konto“ – keine Neben-Ausgänge derselben Seite (Prozessliste, Ausweis-/Video-Bilder, CSV-Export …)
+        $getOk = $tab === 'account' && !array_diff(array_keys($_GET), TWOFA_PK_SETUP_GET);
+        if ($action === '' ? $getOk : in_array($action, TWOFA_PK_SETUP_ACTIONS, true)) return '';
         return 'setup';
     }
     return twofa_pk_gate_ok($u) ? '' : 'gate';
@@ -209,7 +213,21 @@ function twofa_session_proved(?array $u): bool {
  */
 function twofa_session_unproved(array $u): bool {
     if (session_status() !== PHP_SESSION_ACTIVE || (int)($_SESSION['auth']['uid'] ?? 0) !== (int)($u['id'] ?? -1)) return false;
-    return !empty($_SESSION['auth']['no2fa']) && !twofa_session_proved($u);
+    // Review 2026-12-13: auch ohne Markierung, solange der Schalter für dieses Konto an ist (fail closed – z. B. wenn eine Sitzung neu
+    // aufgebaut wurde und die Markierung fehlt)
+    return (!empty($_SESSION['auth']['no2fa']) || twofa_is_owner_nologin($u)) && !twofa_session_proved($u);
+}
+/**
+ * Aktionen OHNE Recht, die eine Anmeldung ohne zweiten Faktor (Schalter der Besitzerin) trotzdem ausführen darf: Abmelden, Not-Aus,
+ * die Bestätigungen selbst, Ansicht/Darstellung. Alles andere (Webhooks, Profil, Tokens, Postfach …) erst nach der Bestätigung.
+ */
+const TWOFA_NO2FA_FREE = ['logout', 'preview_end', 'sitetheme', 'look', 'seen', 'session_revoke', 'account_logout_everywhere', 'watch_cancel', 'cancel_login',
+    'lock_unlock', 'lock_ping'];
+/** Sperrgrund für eine schreibende Anfrage aus einer Anmeldung ohne zweiten Faktor ('' = weiter) – für Seiten ohne guard_post() */
+function twofa_no2fa_reason(?array $u, string $action = ''): string {
+    if (!$u || empty($u['id']) || !twofa_session_unproved($u)) return '';
+    if (in_array($action, TWOFA_NO2FA_FREE, true) || in_array($action, TWOFA_GATE_EXEMPT, true)) return '';
+    return 'Diese Anmeldung lief ohne zweiten Faktor. Bitte unter „Mein Konto → Diese Anmeldung“ mit Passwort und 2FA bestätigen (oder mit Passkey anmelden) – danach geht es weiter.';
 }
 /** bestätigte Faktoren in die Anmeldung übernehmen (nach Passwort + 2FA bzw. Passkey) */
 function twofa_session_mark(array $u, array $types): void {
@@ -248,7 +266,9 @@ function twofa_request_action(): string {
 }
 /** Prüfung für guard_post(): '' = weiter, sonst deutscher Grund (403) */
 function twofa_guard(?array $u, ?string $perm, string $action = ''): string {
-    if (!$u || !twofa_perm_needs_proof($u, $perm)) return '';
+    if (!$u) return '';
+    if (($perm === null || $perm === '') && !empty($u['id'])) return twofa_no2fa_reason($u, $action);   // ohne Recht: nur Anmeldungen ohne 2FA (Schalter)
+    if (!twofa_perm_needs_proof($u, $perm)) return '';
     if (in_array($action, TWOFA_GATE_EXEMPT, true)) return '';
     if (twofa_session_proved($u)) return '';
     $full = user_load((int)$u['id']) ?: $u;

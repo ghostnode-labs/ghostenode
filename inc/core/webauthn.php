@@ -652,6 +652,11 @@ function webauthn_stepup_take(int $uid): bool { return webauthn_proof_take($uid)
 function webauthn_reauth_ok(array $u, string $confirm, bool $passkey): bool {
     $full = user_load((int)$u['id']);
     if (!$full) return false;
+    // 🔐 Review 2026-12-13: 2FA-Hebel Stufe „passkey“ mit eingetragenem Passkey – nur eine frische Passkey-Bestätigung MIT Prüfung am Gerät
+    // (uvstep) zählt. Sonst könnte, wer Passwort + Code hat, einen eigenen Passkey eintragen (webauthn.php?a=reg_options) und damit das
+    // Passkey-Tor der Zentrale öffnen.
+    if (function_exists('twofa_level') && twofa_level($full) === 'passkey' && webauthn_count((int)$full['id']) > 0)
+        return $passkey && twofa_pk_fresh($full, PK_STEPUP_TTL) && webauthn_stepup_take((int)$full['id']);
     if ($passkey && webauthn_stepup_take((int)$full['id'])) return true;
     $confirm = (string)$confirm;
     // 🔐 Anmeldung ohne zweiten Faktor (Schalter der Besitzerin): am eigenen 2FA (Schlüssel hinzufügen/entfernen …) reicht das Passwort NICHT –

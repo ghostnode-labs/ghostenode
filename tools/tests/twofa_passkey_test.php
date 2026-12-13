@@ -121,6 +121,25 @@ t(twofa_admin_gate($mQ, 'account', '') === '' && twofa_admin_gate($mQ, '', 'wa_r
     'ohne Passkey: „Mein Konto“ zum Einrichten offen, alles andere zeigt „erst Passkey einrichten“');
 $KQ = new WatAuth(); $reg(user_load($Q), $KQ);
 t(twofa_admin_gate($mQ, 'account', '') === 'gate', 'mit eingetragenem Passkey: auch „Mein Konto“ erst nach Bestätigung');
+// Review 2026-12-13: Einrichtungs-Modus (noch kein Passkey) lässt per GET nur die reine Ansicht „Mein Konto“ durch – keine Neben-Ausgänge
+$mQ2 = $login($S2 = auth_create('tpq2' . $tag, $pw, $RP), ['password', 'totp']);
+$_GET = ['tab' => 'account', 'sv_procs' => '1'];
+$g1 = twofa_admin_gate($mQ2, 'account', '');
+$_GET = ['tab' => 'account', 'idc_img' => 'x'];
+$g2 = twofa_admin_gate($mQ2, 'account', '');
+$_GET = ['tab' => 'account', 'msg' => 'x'];
+$g3 = twofa_admin_gate($mQ2, 'account', '');
+$_GET = [];
+t($g1 === 'setup' && $g2 === 'setup' && $g3 === '', 'Einrichtungs-Modus: „Mein Konto“ ja, Prozessliste/Ausweis-Bilder über ?tab=account nein');
+// Review 2026-12-13 (hoch): Stufe „passkey“ mit Passkey – einen WEITEREN Passkey eintragen nur nach frischer Passkey-Bestätigung mit UV,
+// nie mit Passwort oder Code (sonst: Passwort + Code → eigener Passkey → Tor offen)
+$mQ = $login($Q, ['password', 'totp']);
+t(!webauthn_reauth_ok(user_load($Q), $pw, false) && !webauthn_reauth_ok(user_load($Q), $code($Q), false), 'Stufe „passkey“: Passwort bzw. Code reichen nicht, um einen Passkey hinzuzufügen');
+webauthn_proof_add($Q, 'passkey'); unset($_SESSION['pk_uv']);
+t(!webauthn_reauth_ok(user_load($Q), '', true), '… auch eine Bestätigung ohne Prüfung am Gerät (kein uvstep) nicht');
+auth_clear_fails(); auth_account_clear('tpq' . $tag);
+$prove($mQ, $KQ, true);
+t(webauthn_reauth_ok(user_load($Q), '', true) && !webauthn_reauth_ok(user_load($Q), '', true), '… nur frischer Passkey mit UV (einmalig)');
 // Senken (passkey → login) mit Freigabe-Gerät nur als Anfrage
 file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'approvers' => ['state' => 'an', 'count' => 1, 'fps' => [str_repeat('a', 64)]]]));
 $mO = $login($OWN, ['password', 'totp']); $fresh($mO);

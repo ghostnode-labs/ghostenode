@@ -105,7 +105,23 @@ $_SESSION = $keep; $me = current_user(true);
 // ---------- 3. fester Boden + Gate nach Anmeldung ohne 2FA
 t(!twofa_fresh_ok($me) && str_contains(twofa_floor_reason($me), 'Passwort und 2FA') && !sv_stepup_ok($me), 'fester Boden: ohne frische Bestätigung gesperrt');
 t(dr_2fa_reason(user_load($OWN), true) === 'zweifaktor_anmeldung' && !sec_session_ok(user_load($OWN)), 'Darkroom-Tor und Apps mit Sicherheitsstufe: Anmeldung ohne 2FA zählt nicht');
-t(twofa_guard($me, 'users.manage') !== '' && twofa_guard($me, 'users.manage', 'nsfw_off') === '' && twofa_guard($me, null) === '', 'Gate: Änderung mit Recht blockiert, Not-Aus und Aktionen ohne Recht nie');
+t(twofa_guard($me, 'users.manage') !== '' && twofa_guard($me, 'users.manage', 'nsfw_off') === '', 'Gate: Änderung mit Recht blockiert, Not-Aus nie');
+// Review 2026-12-13: Aktionen OHNE Recht (Webhooks, Profil, Uhr koppeln, Poster-Token …) aus einer Anmeldung ohne 2FA ebenfalls erst nach Bestätigung
+t(twofa_guard($me, null, 'hooks') !== '' && twofa_guard($me, null, 'watch_confirm') !== '' && twofa_guard($me, null, '') !== '' && twofa_no2fa_reason($me) !== '',
+    'Anmeldung ohne 2FA: auch Aktionen ohne Recht (Webhooks, Uhr koppeln, Seiten ohne guard_post) blockiert');
+t(twofa_guard($me, null, 'logout') === '' && twofa_guard($me, null, 'tf_stepup') === '' && twofa_guard($me, null, 'nsfw_off') === '' && twofa_guard($me, null, 'sitetheme') === '',
+    '… Abmelden, Bestätigen, Not-Aus und Darstellung gehen immer');
+$mA0 = $login($A, ['password']); t(twofa_guard($mA0, null, 'hooks') === '', 'andere Konten ohne Schalter: Aktionen ohne Recht wie bisher');
+$_SESSION = $keep; $me = current_user(true);
+// Review 2026-12-13 (hoch): neue Sitzungs-Zeile (z. B. „andere Geräte abmelden“, eigenes Passwort ändern) verlor Faktoren UND Markierung → Passwort allein
+// reichte danach für einen eigenen Passkey (fester Boden offen). Jetzt bleibt beides; zusätzlich zählt der Schalter selbst (fail closed).
+auth_start_session(user_load($OWN), false); $me = current_user(true);
+t(!empty($_SESSION['auth']['no2fa']) && ($_SESSION['auth']['factors'] ?? null) === ['password'] && twofa_session_unproved(user_load($OWN)) && !webauthn_reauth_ok(user_load($OWN), $pw, false),
+    'Sitzung neu aufgebaut (gleiches Konto): Markierung „ohne 2FA“ und Faktoren bleiben – Passwort allein reicht weiter nicht');
+$sv = $_SESSION['auth']; unset($_SESSION['auth']['no2fa']);
+t(twofa_session_unproved(user_load($OWN)) && !webauthn_reauth_ok(user_load($OWN), $pw, false), 'Markierung fehlt, Schalter an, nicht bewiesen → trotzdem eingeschränkt (fail closed)');
+$_SESSION['auth'] = $sv;
+$keep = $_SESSION;
 t(!webauthn_reauth_ok(user_load($OWN), $pw, false), 'eigene Faktoren: Passwort allein reicht ohne 2FA-Anmeldung nicht (kein fremder Passkey nur mit Passwort)');
 t(webauthn_reauth_ok(user_load($OWN), $code($OWN), false), '… mit Code aus der App schon');
 t(throws(fn() => sv_stepup($me, $pw, '000000'), '/falsch/') && !twofa_session_proved($me) && !twofa_fresh_ok($me), 'Bestätigung mit falschem Code: bleibt gesperrt');

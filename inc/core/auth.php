@@ -402,6 +402,7 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
     auth_start_session(user_load((int)$u['id']), $remember);
     $_SESSION['auth']['factors'] = array_values(array_unique($factors));   // 9.7: womit angemeldet (für OIDC-Freigaben nach Sicherheitsstufe)
     $_SESSION['auth']['rec'] = $recovery;
+    unset($_SESSION['auth']['no2fa'], $_SESSION['auth']['mfa_at']);   // neue Anmeldung: Stand nur aus DIESER Anmeldung (auth_login setzt no2fa danach)
     auth_clear_fails();
     audit('Login', trim(($remember ? 'angemeldet bleiben' : '') . ($how ? ' · ' . $how : ''), ' ·'), 'info', $u);
 }
@@ -409,7 +410,11 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
 function auth_start_session(array $u, bool $remember = false): void {
     auth_session();
     session_regenerate_id(true);
+    $prev = is_array($_SESSION['auth'] ?? null) ? $_SESSION['auth'] : [];
     $_SESSION['auth'] = ['uid' => (int)$u['id'], 'version' => (int)$u['session_version'], 'last' => time(), 'since' => time(), 'remember' => $remember, 'sid' => session_row_create((int)$u['id'], $remember)];
+    // 🔐 Review 2026-12-13: neue Sitzungs-Zeile für DASSELBE Konto (eigenes Passwort geändert, „andere Geräte abmelden“ …) behält, womit die
+    // Anmeldung bewiesen wurde – vorher gingen Faktoren UND die Markierung „ohne 2FA“ verloren (Umgehung des 2FA-Hebels)
+    if ((int)($prev['uid'] ?? 0) === (int)$u['id']) foreach (['factors', 'rec', 'no2fa', 'mfa_at'] as $k) if (array_key_exists($k, $prev)) $_SESSION['auth'][$k] = $prev[$k];
     current_user(true);   // Zwischenspeicher auffrischen
     if ($remember) {
         $p = session_get_cookie_params();
@@ -562,8 +567,8 @@ function guard_post(?string $permission = null): void {
         render_notice_page(403, '⛔', 'Keine Berechtigung', 'Dafür fehlt deiner Rolle das Recht „' . (PERMISSIONS[$permission][0] ?? $permission) . '“.');
     }
     // 🔐 2FA-Hebel (inc/core/twofa.php): Rolle „heikel“/„login“ oder Recht auf der 2FA-Liste → nur mit 2FA-bewiesener Anmeldung
-    if ($permission !== null && ($why = twofa_guard(current_user(), $permission, twofa_request_action())) !== '') {
-        audit('Aktion verweigert (2FA-Hebel)', $permission . ' auf ' . basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) . ' – Anmeldung ohne zweiten Faktor', 'security');
+    if (($why = twofa_guard(current_user(), $permission, twofa_request_action())) !== '') {
+        audit('Aktion verweigert (2FA-Hebel)', ($permission ?? twofa_request_action()) . ' auf ' . basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) . ' – Anmeldung ohne zweiten Faktor', 'security');
         if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false) { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['error' => $why], JSON_UNESCAPED_UNICODE)); }
         http_response_code(303);   // zur Bestätigung „Diese Anmeldung mit 2FA bestätigen“ (Mein Konto) – danach die Aktion erneut abschicken
         header('Location: admin.php?tab=account&error=' . urlencode($why) . '#tfa-session');
