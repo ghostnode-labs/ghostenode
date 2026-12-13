@@ -157,7 +157,8 @@ $SYN = ['tokens' => [$T['R'] => '@rooty:site.test', $T['X'] => '@bob:site.test',
         '@own:site.test' => ['admin' => true, 'sub' => (string)$OWN], '@gnsystem:site.test' => ['admin' => true, 'sub' => ''], '@carl:site.test' => ['admin' => false, 'sub' => '77']],
     'rooms' => ['!pub:site.test' => ['creator' => '@carl:site.test', 'flag' => false], '!adult1:site.test' => ['creator' => '@gnsystem:site.test', 'flag' => true],
         '!adult2:site.test' => ['creator' => '@gnsystem:site.test', 'flag' => true], '!flag:site.test' => ['creator' => '@gnsystem:site.test', 'flag' => true],
-        '!botok:site.test' => ['creator' => '@gnsystem:site.test', 'flag' => false]],
+        '!botok:site.test' => ['creator' => '@gnsystem:site.test', 'flag' => false],
+        '!sneak:site.test' => ['creator' => '@carl:site.test', 'flag' => true, 'flagby' => '@carl:site.test']],   // Markierung selbst gesetzt (kein 🔞-Raum)
     'reports' => [1 => '!pub:site.test', 2 => '!adult1:site.test'], 'calls' => [], 'down' => false];
 $GLOBALS['mxa_transport'] = function (string $method, string $path, ?string $token, ?string $body) use (&$SYN) {
     $SYN['calls'][] = [$method, $path, $token, $body];
@@ -189,7 +190,7 @@ $GLOBALS['mxa_transport'] = function (string $method, string $path, ?string $tok
     if ($seg[2] === 'v1' && $seg[3] === 'rooms' && isset($seg[4])) {
         $r = $SYN['rooms'][$seg[4]] ?? null;
         if (!$r) return [404, $j(['errcode' => 'M_NOT_FOUND'])];
-        if (($seg[5] ?? '') === 'state') return [200, $j(['state' => array_merge([['type' => 'm.room.create', 'state_key' => '', 'sender' => $r['creator']]], $r['flag'] ? [['type' => 'dev.ghostnode-labs.adult', 'state_key' => '']] : [])])];
+        if (($seg[5] ?? '') === 'state') return [200, $j(['state' => array_merge([['type' => 'm.room.create', 'state_key' => '', 'sender' => $r['creator']]], $r['flag'] ? [['type' => 'dev.ghostnode-labs.adult', 'state_key' => '', 'sender' => $r['flagby'] ?? $r['creator']]] : [])])];
         return [200, $j(['room_id' => $seg[4], 'name' => 'Raum'])];
     }
     if ($seg[2] === 'v2' && $seg[3] === 'rooms') return [200, $j(['delete_id' => 'del1'])];
@@ -253,7 +254,7 @@ t($c1 === 200 && $SYN['put'] === ['displayname' => 'Carl', 'locked' => true], 'B
 $db->prepare("INSERT INTO chat18_rooms (rkey, kind, name, room_id, status, created, updated) VALUES ('w00000001', 'room', 'X', '!adult2:site.test', 'aktiv', 1, 1)")->execute();
 [$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/rooms?from=0&limit=10', $T['R']);
 $ids = array_column($j['rooms'] ?? [], 'room_id');
-t($c1 === 200 && $ids === ['!pub:site.test', '!botok:site.test'] && ($j['total_rooms'] ?? 0) === 2, 'Raumliste: 🔞-Räume (Liste des Servers, Webseite, Zustand bei Räumen des System-Kontos) ausgeblendet');
+t($c1 === 200 && $ids === ['!pub:site.test', '!botok:site.test', '!sneak:site.test'] && ($j['total_rooms'] ?? 0) === 3, 'Raumliste: 🔞-Räume (Liste des Servers, Webseite, Zustand bei Räumen des System-Kontos) ausgeblendet');
 t(str_contains($audLast(), '3 🔞 ausgeblendet') && !str_contains($audLast(), 'adult'), 'Audit: Zahl ausgeblendeter Räume, keine 🔞-Raum-IDs');
 foreach (['!adult1:site.test' => 'Liste des Servers', '!adult2:site.test' => 'Webseite (chat18_rooms)', '!flag:site.test' => 'Zustand dev.ghostnode-labs.adult'] as $rid => $src) {
     [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/' . rawurlencode($rid) . '/members', $T['R']);
@@ -262,8 +263,10 @@ foreach (['!adult1:site.test' => 'Liste des Servers', '!adult2:site.test' => 'We
 [$c1] = $api('DELETE', '/admin-api/_synapse/admin/v2/rooms/!adult1:site.test', $T['R'], '{"block":false}'); t($c1 === 403, '🔞-Raum löschen (roh im Pfad) → 403');
 $al = $audLast(); t(str_contains($al, '🔞***') && !str_contains($al, 'adult1'), 'Audit: 🔞-Raum-ID maskiert („🔞***“)');
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!pub:site.test/state', $T['R']); t($c1 === 200, 'normaler Raum → erreichbar');
+[$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!sneak:site.test/members', $T['R']); [$c2] = $api('DELETE', '/admin-api/_synapse/admin/v2/rooms/!sneak:site.test', $T['R'], '{"block":true}');
+t($c1 === 200 && $c2 === 200, '🔞-Markierung, die ein Konto selbst in seinen Raum setzt, versteckt den Raum nicht vor der Moderation (nur die von gnsystem zählt)');
 [$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/users/' . rawurlencode('@carl:site.test') . '/joined_rooms', $T['R']);
-t($c1 === 200 && $j['joined_rooms'] === ['!pub:site.test', '!botok:site.test'] && $j['total'] === 2, 'Räume eines Kontos: 🔞 ausgeblendet');
+t($c1 === 200 && $j['joined_rooms'] === ['!pub:site.test', '!botok:site.test', '!sneak:site.test'] && $j['total'] === 3, 'Räume eines Kontos: 🔞 ausgeblendet');
 [$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/event_reports', $T['R']); t($c1 === 200 && array_column($j['event_reports'], 'id') === [1] && $j['total'] === 1, 'Meldungen: aus 🔞-Räumen ausgeblendet');
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/event_reports/2', $T['R']); t($c1 === 403, 'Meldung aus 🔞-Raum direkt → 403');
 [$c1] = $api('DELETE', '/admin-api/_synapse/admin/v1/event_reports/2', $T['R']); t($c1 === 403, 'Meldung aus 🔞-Raum löschen → 403');
@@ -283,7 +286,7 @@ $SYN['login'] = [$LT => $T['O']]; $api('POST', '/admin-api/_matrix/client/r0/log
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!adult1:site.test/members', $T['O'], '', [], $cookieO); t($c1 === 403, 'Besitzerin ohne Darkroom-Zugang (kein Verified 18+) → 🔞-Raum 403');
 $mkv($OWN);
 t(dr_deny_reason(user_load($OWN)) === '', 'Testaufbau: Besitzerin käme durchs Darkroom-Tor');
-[$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/rooms', $T['O'], '', [], $cookieO); t($c1 === 200 && count($j['rooms']) === 5, 'Besitzerin mit Darkroom-Tor: alle Räume sichtbar');
+[$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/rooms', $T['O'], '', [], $cookieO); t($c1 === 200 && count($j['rooms']) === 6, 'Besitzerin mit Darkroom-Tor: alle Räume sichtbar');
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!adult1:site.test/members', $T['O'], '', [], $cookieO); t($c1 === 200, 'Besitzerin mit Darkroom-Tor: 🔞-Raum erreichbar');
 $al = $audLast(); t(str_contains($al, '🔞***') && !str_contains($al, 'adult1'), 'Audit auch bei der Besitzerin maskiert');
 $ev = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND action LIKE '%GhostChat-Admin%'")->fetchColumn(); t($ev >= 1, 'volle Angabe nur im 18+-Protokoll');

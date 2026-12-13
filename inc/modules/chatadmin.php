@@ -416,7 +416,12 @@ function mxa_http(array $c, string $method, string $path, ?string $token, ?strin
     return [$code, $buf];
 }
 
-/** Ziel-Raum 🔞? true/false, null = nicht feststellbar (fail closed). Liste ODER Zustand dev.ghostnode-labs.adult im Raum. */
+/**
+ * Ziel-Raum 🔞? true/false, null = nicht feststellbar (fail closed). Liste ODER Zustand dev.ghostnode-labs.adult im Raum – der Zustand zählt
+ * nur, wenn ihn das System-Konto gesetzt hat: Sonst könnte jede Person, die in ihrem eigenen Raum Zustände setzen darf, den Raum mit
+ * dieser Markierung vor der Moderation verstecken (Raum + Meldungen daraus wären für RootAdmins unsichtbar). Echte 🔞-Räume legt nur
+ * gnsystem an und markiert sie selbst (ghostnode matrix strip) – sie stehen außerdem auf der Ausschluss-Liste.
+ */
 function mxa_room_adult(array $c, string $room, ?array $excl, string $token): ?bool {
     if ($excl === null) return null;
     if (isset($excl[$room])) return true;
@@ -424,7 +429,7 @@ function mxa_room_adult(array $c, string $room, ?array $excl, string $token): ?b
     if ($st === 404) return false;   // Raum gibt es nicht – Synapse antwortet selbst
     $j = $st === 200 ? json_decode($b, true) : null;
     if (!is_array($j) || !is_array($j['state'] ?? null)) return null;
-    foreach ($j['state'] as $e) if (is_array($e) && ($e['type'] ?? null) === MXA_FLAG) return true;
+    foreach ($j['state'] as $e) if (is_array($e) && ($e['type'] ?? null) === MXA_FLAG && ($e['sender'] ?? null) === $c['bot']) return true;
     return false;
 }
 
