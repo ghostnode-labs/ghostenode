@@ -155,6 +155,15 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
 }
 
 /** Seite im NSFW-Modus (HTML). $switch = Schalter SFW/NSFW (HTML). */
+/** 🔞 Darkroom-Eintrag auf der 18+-Startseite – nur mit derselben Prüfung wie das Tor (dr_link_url), sonst '' (nichts im HTML) */
+function medien_darkroom_html(?array $u): string {
+    require_once __DIR__ . '/darkroom.php';
+    $url = dr_link_url($u);
+    if ($url === '') return '';
+    return '<div class="ns-darkroom" style="margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:12px">'
+        . '<a class="btn" href="' . htmlspecialchars($url, ENT_QUOTES) . '" rel="noopener noreferrer">🔞 Darkroom öffnen</a>'
+        . '<span>Eigene Bilder teilen – nur für verifizierte Erwachsene, Einlass über dein GhostNode-Konto.</span></div>';
+}
 function medien_nsfw_page(array $G, string $switch): void {
     $uid = (int)$G['uid'];
     $cfg = nsfw_cfg();
@@ -220,6 +229,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 
     <section data-pane="start" aria-label="Start">
         <?php echo $startHtml; ?>
+        <?php echo medien_darkroom_html(current_user()); ?>
         <div class="nl-grid" style="margin-top: 18px;"><?php echo fastatus_card_html(null, 'panel'); ?></div>
         <?php if ($owner) echo nsfw_start_editor_html(); ?>
     </section>
