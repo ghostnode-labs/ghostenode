@@ -243,12 +243,21 @@ ${b}Einstellungen${z}
        einstellen [--registrierung=…] [--foederation=an|aus] [--bild-mb=…] [--video-mb=…] [--bio=1…2000] [--name=1…100] [--bildtext=1…5000] [--album=1…20] [--import=an|aus]
                                             🧩 Einstellungen ohne Stand-Wechsel (bleiben bei update) · zahlen · benutzer suche|antraege|rolle NAME admin|keine|
                                             sperren|entsperren|bestaetigen|freigeben NAME · domain liste|sperren D|freigeben D · pflege cache|medien
-  matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]|sync|backup|remove [--daten-loeschen]|logs]
+  matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat]|sync|backup|remove [--daten-loeschen]|logs]
                     💬 GhostChat (Matrix) – optional: Synapse (offizielles Abbild, Tag + Digest) + PostgreSQL in Docker, Element Web (SHA-256) auf chat.<domain>,
                     Homeserver matrix.<domain>, Konten @name:<domain> (.well-known über die Webseite); Anmeldung nur „Mit GhostNode“ (Recht chat.access),
                     Passwörter/Registrierung aus, Abgleich alle 5 min (ohne Recht/gebannt → gesperrt, Superuser → Admin); Föderation Standard aus
                     (an = über 443, optional nur erlaubte Domains); Not-Aus → nginx 503; update = Backup → neuer fester Stand (nie durch „ghostnode update“)
+                    --verschluesselung: privat (Standard) = private Räume/Direktnachrichten Ende-zu-Ende, alle = JEDER neue Raum (bleibt gespeichert;
+                    Brücken dann nur in bewusst unverschlüsselt angelegten Räumen; bestehende Räume bleiben; abschalten geht in einem Raum nie)
        strip [status|sync|einrichten|raum NAME]   🔞 GhostStrip Chat (***) – einrichten = Space + erster Raum, raum = weiterer Raum; Abgleich jede Minute; Details: CHANGELOG-NSFW.md
+  matrix integrationen an|aus|status [--ja]
+                    🧩 Integrations-Manager von Element („Scalar“, externer Dienst: New Vector Ltd./UK, Hosting AWS → CLOUD Act) – Standard aus;
+                    an nur mit Bestätigung (EXTERN) oder --ja; Not-Aus schaltet ihn aus; 🔞-Räume bekommen nie Widgets (Abgleich entfernt sie jede Minute)
+  matrix bruecke [status|pruefen !RAUM|discord|telegram an|aus|zugang|abmelden|verbinden !RAUM KANAL-ID|trennen !RAUM|logs]
+                    🔗 GhostChat ↔ Discord/Telegram (mautrix, offizielle Abbilder mit Tag + Digest): nur Relay-Bot (zugang = Bot-Token verdeckt,
+                    nie persönliche Konten), nur ausdrücklich verbundene, unverschlüsselte Räume – nie 🔞 (Prüfung beim Verbinden + jede Minute,
+                    Verstoß → sofort getrennt); Hinweis im Raum (externer Anbieter, Discord: USA/CLOUD Act); Not-Aus → Brücken angehalten
   darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     🔞 Darkroom: zweite Pixelfed-Instanz (gleicher fester Stand) auf darkroom.<domain> – jede Anfrage erst durchs Tor der Webseite
                     (nginx auth_request: angemeldet + Verified 18+ + Zwei-Faktor + kein Not-Aus; Sperre hart (Standard) zusätzlich Recht darkroom.access,
@@ -415,9 +424,15 @@ _ghostnode() {
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = matrix ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update sync strip backup remove logs" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update sync strip bruecke integrationen backup remove logs" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = integrationen ]; then
+        COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = strip ]; then
         COMPREPLY=($(compgen -W "status sync einrichten raum" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = bruecke ]; then
+        COMPREPLY=($(compgen -W "status pruefen discord telegram" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 4 ] && [ "${COMP_WORDS[2]:-}" = bruecke ] && { [ "${COMP_WORDS[3]:-}" = discord ] || [ "${COMP_WORDS[3]:-}" = telegram ]; }; then
+        COMPREPLY=($(compgen -W "an aus zugang abmelden verbinden trennen logs" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sperre passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -697,6 +712,7 @@ gn_modul_ok 68-darkroom.sh && . "$GN_MOD_DIR/68-darkroom.sh"   # gn-darkroom
 gn_modul_ok 69-wings.sh && . "$GN_MOD_DIR/69-wings.sh"   # gn-wings
 gn_modul_ok 70-dienste.sh && . "$GN_MOD_DIR/70-dienste.sh"   # gn-dienste (🧩 Zentrale → Dienste: Konten, Rollen, Domains, Pflege für Mastodon/Pixelfed/Darkroom)
 gn_modul_ok 71-matrix.sh && . "$GN_MOD_DIR/71-matrix.sh"   # gn-matrix (💬 GhostChat: Synapse + Element Web)
+gn_modul_ok 72-matrixbruecke.sh && . "$GN_MOD_DIR/72-matrixbruecke.sh"   # gn-matrixbruecke (🔗 GhostChat ↔ Discord/Telegram, nur Relay, je Raum)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly

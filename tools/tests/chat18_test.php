@@ -144,6 +144,8 @@ t(ch18_status()['fremd'] === 2 && (int)$db->query("SELECT COUNT(*) FROM audit_lo
 t(!ch18_bridge_allowed('!rm:site.test') && !ch18_bridge_allowed('!sp:site.test') && !mx_bridge_allowed('!cli:site.test'), 'Brücken/Bots: 🔞-Räume und Space gesperrt (mx_bridge_allowed)');
 t(ch18_bridge_allowed('!anders:site.test') && mx_bridge_allowed('!anders:site.test'), 'Brücken/Bots: andere Räume erlaubt');
 t(!mx_bridge_allowed('kein raum') && !mx_bridge_allowed(''), 'Brücken/Bots: ungültige ID → gesperrt (fail closed)');
+t(ch18_room_id_ok('!' . str_repeat('aZ09_-', 7) . 'x') && ch18_room_id_ok('!alt:site.test') && !ch18_room_id_ok('!' . str_repeat('a', 42)) && !ch18_room_id_ok('!' . str_repeat('a', 44)) && !ch18_room_id_ok('!' . str_repeat('a', 42) . '+')
+  && mx_bridge_allowed('!' . str_repeat('b', 43)), 'Raum-IDs: Raumversion 12 (Hash ohne Server, MSC4291) und alte Form erkannt');
 
 // ---------- Not-Aus ----------
 set_setting('discord_nsfw_off', '1');

@@ -62,7 +62,8 @@ SUPERUSER_ONLY = {'superuser_add', 'superuser_del', 'ssh_key_add', 'ssh_key_del'
                   'dns_zone_add', 'dns_zone_del', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit', 'dns_takeover_on', 'dns_dnssec', 'dns_import',   # 🌐 DNS ändern
                   'dns_spiel_add',   # 🎮 Spiel-Adresse ohne Port (SRV + CNAME)
                   'dns_ext_add', 'dns_ext_del',   # 🌐 externe Sekundär-Nameserver (Zonenübertragung an fremde Server)
-                  'speicher_bereich'}   # 🗄 Zusatzspeicher: Bereiche auslagern/zurückholen (Daten ziehen um)
+                  'speicher_bereich',   # 🗄 Zusatzspeicher: Bereiche auslagern/zurückholen (Daten ziehen um)
+                  'matrix_bruecke'}   # 🔗 GhostChat ↔ Discord/Telegram: Brücke an/aus, Räume verbinden/trennen (Daten gehen an externe Anbieter)
 def su_only(act, arg):
     # → True, wenn nur Superuser diesen Auftrag geben dürfen (auch abhängig vom Argument)
     if act in SUPERUSER_ONLY: return True
@@ -814,6 +815,7 @@ def job_allowed(act, arg, by, otp, appr, rid):
             ok, why = approval_check(appr, rid, act, arg, by)
             return ok, why, (why if ok else '')
         return True, '', ''
+    if act == 'matrix_bruecke': return False, 'GhostChat-Brücken steuern nur Superuser und die eingetragene Besitzerin – nie mit Server-Code oder Freigabe.', ''   # 🔗 gn-matrixbruecke-agent
     if act == 'dienst': return False, 'Dienste-Aufträge geben nur Superuser und die eingetragene Besitzerin (ghostnode superuser besitzerin NAME) – nie mit Server-Code oder Freigabe.', ''   # 🧩 gn-dienste-agent
     if appr is not None:   # 🔐 normaler Admin mit Freigabe: statt Server-Code, nie Superuser-Aufträge
         if su_only(act, arg): return False, 'Das dürfen nur Superuser – auch mit Freigabe nicht.', ''
@@ -1397,6 +1399,13 @@ def status():
             c = {} if rc else {l.split()[0]: l.split()[1] == 'running' for l in o.splitlines() if len(l.split()) == 2}
             mx['services'] = {'synapse': c.get('synapse'), 'db': c.get('db'), 'wache': active('ghostnode-matrix-wache.timer'), 'sync': active('ghostnode-matrix-sync.timer')}
             out['matrix'] = mx
+            try:   # 🔗 Brücken (Block „gn-matrixbruecke“): Stand ohne Geheimnisse + Container/Timer live
+                if os.path.getsize(S + '/matrix-bruecken.json') < 256 * 1024:
+                    mb = json.load(open(S + '/matrix-bruecken.json'))
+                    if isinstance(mb, dict) and mb.get('v') == 1:
+                        mb['services'] = {'discord': c.get('bruecke-discord'), 'telegram': c.get('bruecke-telegram'), 'wache': active('ghostnode-matrix-bruecke.timer')}
+                        out['matrix_bruecken'] = mb
+            except (OSError, ValueError): pass
     except Exception: pass
     try:   # 9.7: Mailserver (ghostnode mail …): Stand vom Root-Script + Dienste, Warteschlange, Zahlen der letzten 24 h
         mi = mail_info()
@@ -1769,10 +1778,31 @@ def dst_action(arg):
     else: a, t = ['einstellen'] + sorted(DST_SET[k][0] + x for k, _, x in (tk.partition('=') for tk in v)) + ['--yes'], 1800
     return (['bash', ROOT_SCRIPT, svc] + a, t)
 # <<< gn-dienste-agent
+# >>> gn-matrixbruecke-agent
+# 🔗 GhostChat ↔ Discord/Telegram (Zentrale → Server, Karte „🔗 GhostChat-Brücken“, inc/admin/matrix_bruecken_card.php): Auftrag „matrix_bruecke“,
+# Argument „BRÜCKE an|aus“ | „BRÜCKE verbinden !RAUM FERN“ | „BRÜCKE trennen !RAUM“ → bash ROOT_SCRIPT matrix bruecke … (Block „gn-matrixbruecke“ prüft
+# ein drittes Mal – 🔞, Verschlüsselung, Webseite). Nur Superuser/Besitzerin (SUPERUSER_ONLY; job_allowed: nie Server-Code/Fremd-Freigabe). Tokens nie.
+MXB_ROOM = re.compile(r'!(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9._~=+/-]{1,200}:[a-z0-9.-]{1,200}(?::[0-9]{1,5})?)')
+MXB_REMOTE = {'discord': re.compile(r'[0-9]{15,21}'), 'telegram': re.compile(r'-?[0-9]{1,20}|(?:channel|chat):[0-9]{1,15}')}
+def mxb_parse(arg):
+    # → [Brücke, Befehl, Werte…] oder None
+    if not isinstance(arg, str) or len(arg) > 320 or arg != arg.strip() or '  ' in arg: return None
+    p = arg.split(' ')
+    if len(p) < 2 or p[0] not in MXB_REMOTE: return None
+    if p[1] in ('an', 'aus') and len(p) == 2: return p
+    if p[1] == 'trennen' and len(p) == 3 and MXB_ROOM.fullmatch(p[2]): return p
+    if p[1] == 'verbinden' and len(p) == 4 and MXB_ROOM.fullmatch(p[2]) and MXB_REMOTE[p[0]].fullmatch(p[3]): return p
+    return None
+def mxb_action(arg):
+    p = mxb_parse(arg)
+    if p is None: return (['sh', '-c', 'echo "Ungültiger Brücken-Auftrag oder ungültige Angabe"; exit 1'], 5)
+    return (['bash', ROOT_SCRIPT, 'matrix', 'bruecke'] + p, 900)
+# <<< gn-matrixbruecke-agent
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
     if act == 'nc_tool': return nct_action(arg)   # ☁️ Nextcloud-Werkzeuge (Block gn-nctool-agent)
     if act == 'dienst': return dst_action(arg)   # 🧩 Zentrale → Dienste (Block gn-dienste-agent)
+    if act == 'matrix_bruecke': return mxb_action(arg)   # 🔗 GhostChat-Brücken (Block gn-matrixbruecke-agent)
     if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)   # 👑 eigener Abschnitt gn-superuser-agent (Namen hier als Text: Tests laden special_action allein)
     if act == 'ssh_key_add':
         if not KEYRE.match(arg.strip()): return (['sh', '-c', 'echo "Ungültiger SSH-Schlüssel (erwartet: ssh-ed25519 AAAA… Name)"; exit 1'], 10)

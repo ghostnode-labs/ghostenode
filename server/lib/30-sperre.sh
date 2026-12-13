@@ -34,7 +34,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
             return 1 ;; esac ;;
         pixelfed|pixel) case "$sub" in wache) return 0 ;; esac ;;   # 📸 Not-Aus-Wache (jede Minute): eigene Sperre /run/ghostnode-pixelfed.lock – nie hinter einem langen Update warten
         darkroom) case "$sub" in wache) return 0 ;; esac ;;
-        matrix|chat|ghostchat) case "$sub" in wache|strip|18) return 0 ;; esac ;;   # 💬 Not-Aus-Wache von GhostChat (jede Minute): eigene Sperre /run/ghostnode-matrix.lock; 🔞-Räume (strip, jede Minute – Not-Aus ≤ 1 min auch während eines Updates): eigene Sperre /run/ghostnode-matrix-strip.lock   # 🔞 Not-Aus-Wache des Darkroom (jede Minute): eigene Sperre /run/ghostnode-darkroom.lock
+        matrix|chat|ghostchat) case "$sub" in wache|strip|18) return 0 ;; bruecke|bruecken) case "${ARGS[1]:-status}" in auto|status) return 0 ;; esac ;; esac ;;   # 💬 Not-Aus-Wache von GhostChat (jede Minute): eigene Sperre /run/ghostnode-matrix.lock; 🔞-Räume (strip, jede Minute – Not-Aus ≤ 1 min auch während eines Updates): eigene Sperre /run/ghostnode-matrix-strip.lock; 🔗 Brücken-Wache (bruecke auto, jede Minute): eigene Sperre /run/ghostnode-matrix-bruecke.lock   # 🔞 Not-Aus-Wache des Darkroom (jede Minute): eigene Sperre /run/ghostnode-darkroom.lock
         speicher|zusatzspeicher) case "$sub:${ARGS[1]:-status}" in import:status|import:hilfe|import:help|import:lauf) return 0 ;; esac ;;   # 📥 Import: eigene Sperre (läuft Tage – nie die globale halten)
     esac
     case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac

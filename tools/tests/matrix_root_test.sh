@@ -25,7 +25,7 @@ grep -q '^gn_modul_ok 71-matrix.sh && \. "\$GN_MOD_DIR/71-matrix.sh"   # gn-matr
 grep -qE '^    matrix\|chat\|ghostchat\) \[ -f "\$CONF" \] \|\| die .*cmd_matrix ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode matrix“ (nur nach ghostnode install)"
 grep -qE 'if mx_installed; then \( mx_install pflege \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt GhostChat (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in matrix\|chat\|ghostchat\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „matrix“ werden durchgereicht"
-grep -qE 'compgen -W "status install update sync strip backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -qE 'compgen -W "status install update sync strip bruecke integrationen backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 grep -qE 'matrix\|chat\|ghostchat\) case "\$sub" in wache\|strip\|18\) return 0' "$RSRC"; t $(( $? == 0 )) "Not-Aus-Wache läuft ohne globale Sperre (eigene Sperre)"
 grep -qE 'mx_admin_sync_now \|\| rc=1' "$RSRC"; t $(( $? == 0 )) "„ghostnode sso admin-sync“ gleicht GhostChat-Admins sofort ab"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
@@ -352,6 +352,31 @@ grep -q 'v1.167.0' "$T/img" && grep -q run_backup "$LOG"; t $(( $? == 0 )) "upda
 ( MX_BACKUP_BIN=$T/fehlt; mx_backup_now() { echo "mx_backup_now" >> "$LOG"; return 1; }; MX_IMAGE=docker.io/matrixdotorg/synapse:v1.168.0@sha256:$(printf 'e%.0s' {1..64}); MX_VERSION=v1.168.0; ARGS=(update); mx_install update >/dev/null ); RC=$?
 mx_load; [ "$RC" != 0 ] && grep -q mx_backup_now "$LOG" && grep -q 'Update abgebrochen' "$OUT" && [[ "$MX_IMAGE_RUN" != *v1.168.0* ]]; t $(( $? == 0 )) "update ohne Backup-Programm: eigenes Backup Pflicht, Fehler → Abbruch ohne Wechsel"
 ( ARGS=(update); mx_install update ) >/dev/null 2>&1   # zurück auf den Pin dieses Tests
+# 🔐 Verschlüsselung neuer Räume: --verschluesselung=alle|privat (Standard privat = invite), bleibt bei späteren Läufen
+argtest --verschluesselung=keine; t $(( $? != 0 )) "--verschluesselung nur alle|privat"
+argtest --verschlüsselung=alle; t $(( $? == 0 )) "--verschlüsselung (mit Umlaut) angenommen"
+( mx_load; [ "$MX_E2E" = privat ] && [ "$(mx_e2e_room_type)" = invite ] ); t $(( $? == 0 )) "Vorgabe: privat (encryption_enabled_by_default_for_room_type: invite)"
+: > "$OUT"; ( ARGS=(update --verschluesselung=alle); mx_install update ) >/dev/null
+has "$MX_DATA/synapse/homeserver.yaml" '^encryption_enabled_by_default_for_room_type: all$' && grep -q "^MX_E2E='alle'$" "$MX_CONF" && grep -q 'Brücken (Discord/Telegram) gehen nur' "$OUT"
+t $(( $? == 0 )) "update --verschluesselung=alle → all, gespeichert, Hinweis zu Brücken"
+( mx_install pflege ) >/dev/null; has "$MX_DATA/synapse/homeserver.yaml" '^encryption_enabled_by_default_for_room_type: all$'; t $(( $? == 0 )) "späteres Update (Pflege) behält „alle“"
+mx_status > "$T/st-e2e.txt"; grep -q 'Verschlüsselung: alle neuen Räume' "$T/st-e2e.txt" && command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["e2e"]=="alle"' "$MX_STATE"
+t $(( $? == 0 )) "Status + Stand für die Admin-Karte zeigen die Verschlüsselung"
+( ARGS=(update --verschluesselung=privat); mx_install update ) >/dev/null; has "$MX_DATA/synapse/homeserver.yaml" '^encryption_enabled_by_default_for_room_type: invite$'; t $(( $? == 0 )) "zurück auf privat"
+# 🧩 Integrations-Manager von Element: Standard aus, an nur mit Bestätigung, Not-Aus → aus
+EL=$MX_WEB_ROOT/current/config.json
+command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"] is None and c["setting_defaults"]["UIFeature.widgets"] is False' "$EL"; t $(( $? == 0 )) "Integrations-Manager: Standard aus"
+( ARGS=(integrationen an); mx_integ_cmd ) < /dev/null >/dev/null 2>&1; t $(( $? != 0 )) "integrationen an ohne Terminal und ohne --ja → abgelehnt"
+: > "$OUT"; ( ARGS=(integrationen an --ja); mx_integ_cmd ) >> "$OUT"; is "$?" 0 "integrationen an --ja"
+command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"]=="https://scalar.vector.im/" and c["integrations_rest_url"]=="https://scalar.vector.im/api" and "https://scalar.vector.im/_matrix/integrations/v1" in c["integrations_widgets_urls"] and c["setting_defaults"]["UIFeature.widgets"] is True and c["setting_defaults"]["UIFeature.voip"] is False' "$EL" \
+    && grep -q "^MX_INTEG='1'$" "$MX_CONF" && grep -q 'CLOUD Act' "$OUT" && command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["integrations"] is True' "$MX_STATE"
+t $(( $? == 0 )) "an: Scalar (Element-Doku), Widgets an, gespeichert, Warnung (CLOUD Act), Stand für die Karte"
+( mx_install pflege ) >/dev/null; command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["integrations_ui_url"]' "$MX_WEB_ROOT/current/config.json"; t $(( $? == 0 )) "Pflege (ghostnode update) behält die Einstellung"
+mx_load; PANIK=true; mx_wache auto
+command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"] is None and c["setting_defaults"]["UIFeature.widgets"] is False' "$EL" && grep -q "^MX_INTEG='0'$" "$MX_CONF"
+t $(( $? == 0 )) "Not-Aus → Integrations-Manager aus (bleibt aus)"
+( ARGS=(integrationen an --ja); mx_integ_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "während Not-Aus nicht einschaltbar"
+PANIK=false; mx_wache auto; mx_load; [ "$MX_INTEG" = 0 ]; t $(( $? == 0 )) "nach dem Not-Aus bleibt er aus"
 
 # ---- Abgleich: Freigeben nur selbst gesperrter Konten, Grenze, Admin-Entzug
 SUBS='["11","12","13","14","15"]'; : > "$OUT"
@@ -415,6 +440,8 @@ mx_bridge_ok '!anders:gn.example'; t $(( $? == 0 )) "mx_bridge_ok: anderer Raum 
 ( MX_EXCLUDE=$T/fehlt.json; mx_bridge_ok '!anders:gn.example' ); t $(( $? != 0 )) "🔞 mx_bridge_ok: Liste fehlt → alles gesperrt (fail closed)"
 command python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["v"]==1 and r["space"]["id"]=="!r1:gn.example" and r["rooms"][0]["key"]=="w00000001" and r["rooms"][0]["ok"] is True and r["invited"]==4 and r["notaus"] is False' "$T/melden"
 t $(( $? == 0 )) "🔞 Bericht an die Webseite (Raum-IDs, Zahlen)"
+command python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["mx"][sys.argv[2]]["state"]["im.vector.modular.widgets\x00w1"]={"content":{"type":"m.custom","url":"https://scalar.vector.im/x"},"sender":"@eve:gn.example"}; json.dump(d,open(f,"w"))' "$T/syn.json" "$RM"
+strip sync >/dev/null; is "$(synj "d['mx']['$RM']['state']['im.vector.modular.widgets\\x00w1']['content']")" "{}" "🔞 Widgets (Integrations-Manager) in 🔞-Räumen werden entfernt"
 ! grep -q 'syt_geheimerToken' "$ARGV" "$T/melden" "$MX_STRIP_STATE" "$MX_EXCLUDE"; t $(( $? == 0 )) "🔞 Token nie in argv, Bericht, Stand oder Ausschluss-Liste"
 # andere Wege hinein → hinaus; Einladung ohne Recht → zurückgenommen
 setmem "$RM" @alice:gn.example join @alice:gn.example; setmem "$RM" @carol:gn.example join @carol:gn.example

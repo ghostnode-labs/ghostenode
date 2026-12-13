@@ -65,7 +65,8 @@ function ch18_name_clean(string $n): string {
 }
 function ch18_key_ok(string $k): bool { return $k === 'space' || (bool)preg_match('/^[wr][0-9a-f]{8}$/', $k); }
 /** Matrix-Raum-ID (!opaque:server) – nur prüfen, nie auflösen */
-function ch18_room_id_ok(string $id): bool { return strlen($id) <= 255 && (bool)preg_match('/^![A-Za-z0-9._~=+\/-]{1,200}:[a-z0-9.-]{1,200}(:[0-9]{1,5})?$/', $id); }
+/** Raum-ID: ab Raumversion 12 (Synapse-Standard, MSC4291) „!“ + 43 Zeichen Hash ohne Server, ältere Räume „!lokal:server“ */
+function ch18_room_id_ok(string $id): bool { return strlen($id) <= 255 && (bool)preg_match('/^!(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9._~=+\/-]{1,200}:[a-z0-9.-]{1,200}(:[0-9]{1,5})?)$/D', $id); }
 
 /** Sperre aktiv? Fehler beim Lesen → ja (fail closed) */
 function ch18_locked(): bool {
