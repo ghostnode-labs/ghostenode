@@ -9,11 +9,12 @@ require_once __DIR__ . '/support.php';
 
 const SITENAV_SKIP = ['index.php', 'p.php', 'cron.php', 'session.php', 'toyrelay.php', 'client.php', 'backup.php',
     'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'vip.php', 'kofi.php', 'botapi.php', 'media.php', 'adminapi.php',
-    'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php'];
+    'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php', 'matrixwk.php'];
 // Leiste (owner, 2026-12-01): nur das Wichtigste – alles andere steht gruppiert unter „Mehr ▾“.
 // [Ziel, Symbol, Name, nötiges Recht]; Ziel „@social“/„@panel“ = eigener Dienst (Adresse aus der OIDC-App, siehe sitenav_service_urls()).
+// 💬 GhostChat (Matrix): gut sichtbar direkt nach dem Dashboard – nur mit Recht chat.access und eingerichtetem Dienst (ghostnode matrix install).
 const SITENAV_MAIN_USER = [
-    ['dashboard.php', '🧭', 'Dashboard', null], ['nexus.php', '🥽', 'VRC Nexus', 'vrcx.access'], ['@social', '🐘', 'Sozial', 'social.access'],
+    ['dashboard.php', '🧭', 'Dashboard', null], ['@chat', '💬', 'GhostChat', 'chat.access'], ['nexus.php', '🥽', 'VRC Nexus', 'vrcx.access'], ['@social', '🐘', 'Sozial', 'social.access'],
     ['@panel', '🎮', 'Panel', 'panel.access'], ['downloads.php', '⬇', 'Downloads', null], ['events.php', '🗓️', 'Events', null],
 ];
 const SITENAV_MAIN_GUEST = [['downloads.php', '⬇', 'Downloads', null], ['market.php', '🧩', 'Marktplatz', null], ['events.php', '🗓️', 'Events', null], ['changelog.php', '📜', 'Changelog', null]];
@@ -22,7 +23,7 @@ const SITENAV_MAIN = [...SITENAV_MAIN_USER, ...SITENAV_MAIN_GUEST];
 
 // Reihenfolge, in der Menüpunkte bei Platzmangel aus der Leiste in „Mehr ▾“ wandern (höher = früher; gemessen per Skript, siehe fit());
 // angemeldet bleibt das Dashboard, als Gast „Downloads“ immer sichtbar
-const SITENAV_HIDE = ['events.php' => 5, 'downloads.php' => 4, '@panel' => 3, '@social' => 2, 'nexus.php' => 1];
+const SITENAV_HIDE = ['events.php' => 5, 'downloads.php' => 4, '@panel' => 3, '@social' => 2, 'nexus.php' => 1];   // 💬 GhostChat (wie das Dashboard) wandert nie
 const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php' => 2];
 
 /**
@@ -31,7 +32,7 @@ const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php
  * Sichtbar ist nur, was die Person öffnen darf (page_visible_in_index bzw. das Recht am Eintrag der Leiste).
  */
 const SITENAV_GROUPS = [
-    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@social', '@pixel', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'socialbot.php', 'medien.php', 'furhub.php']],
+    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@chat', '@social', '@pixel', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'socialbot.php', 'medien.php', 'furhub.php']],
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
@@ -45,7 +46,7 @@ const SITENAV_GROUP_OTHER = ['📁', 'Weitere Seiten', 'Eigene Seiten und alles 
 const SITENAV_NOT_IN_MORE = ['index.php', 'admin.php', 'postfach.php', 'pma.php', 'ap.php'];
 /** Kurze Beschreibung je Kachel (sonst die gekürzte Beschreibung aus der Seitenverwaltung) */
 const SITENAV_SHORT = [
-    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen', '@pixel' => 'Fotos teilen (Pixelfed)',
+    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen', '@pixel' => 'Fotos teilen (Pixelfed)', '@chat' => 'Gruppenchats, verschlüsselt',
     'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Wer ist wer in der Community', 'contests.php' => 'Mitmachen, einreichen, abstimmen',
     'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'avatarbasen.php' => 'Avatar-Basen und Favoriten', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten', 'socialbot.php' => 'Beiträge für Instagram, Mastodon, Telegram',
     'furhub.php' => 'Fursona, Spiele, Cons, Stammtische, Shops', 'medien.php' => 'Bilder und GIFs durchsuchen', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
@@ -68,9 +69,9 @@ function sitenav_service_urls(bool $reset = false): array {
     static $cache = null;
     if ($reset) $cache = null;
     if ($cache !== null) return $cache;
-    $cache = ['social' => '', 'panel' => '', 'docs' => '', 'pixel' => '', 'cloud' => '', 'darkroom' => ''];
+    $cache = ['social' => '', 'panel' => '', 'docs' => '', 'pixel' => '', 'cloud' => '', 'darkroom' => '', 'chat' => ''];
     if (!function_exists('setting') || !function_exists('site_db')) return $cache;
-    foreach (['social' => 'mastodon_oidc_client', 'panel' => 'pelican_oidc_client', 'docs' => 'docs_oidc_client', 'pixel' => 'pixelfed_oidc_client', 'cloud' => 'nextcloud_oidc_client', 'darkroom' => 'darkroom_oidc_client'] as $k => $key) {
+    foreach (['social' => 'mastodon_oidc_client', 'panel' => 'pelican_oidc_client', 'docs' => 'docs_oidc_client', 'pixel' => 'pixelfed_oidc_client', 'cloud' => 'nextcloud_oidc_client', 'darkroom' => 'darkroom_oidc_client', 'chat' => 'matrix_oidc_client'] as $k => $key) {
         try {
             $cid = setting($key, '');
             if (!preg_match('/^gnc_[0-9a-f]{24}$/', $cid)) continue;
@@ -94,7 +95,7 @@ function sitenav_service_urls(bool $reset = false): array {
 /** Ziel eines Eintrags der Leiste für $u: '' = ausblenden (kein Recht oder Dienst nicht eingerichtet) */
 function sitenav_target(string $href, ?string $perm, ?array $u): string {
     if ($perm !== null && !($u && in_array($perm, (array)($u['permissions'] ?? []), true))) return '';
-    if ($href === '@social' || $href === '@panel' || $href === '@docs' || $href === '@pixel') return sitenav_service_urls()[substr($href, 1)];
+    if ($href === '@social' || $href === '@panel' || $href === '@docs' || $href === '@pixel' || $href === '@chat') return sitenav_service_urls()[substr($href, 1)];
     return $href;
 }
 

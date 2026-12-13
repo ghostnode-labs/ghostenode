@@ -1,0 +1,307 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034,SC1111,SC2317,SC2319   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht; Mocks werden indirekt aufgerufen
+# SPDX-License-Identifier: AGPL-3.0-only
+# Tests für den Block „gn-matrix“ (💬 GhostChat: Synapse + Element Web) – nur Mocks: kein Docker, kein apt, kein Netz, keine echte
+# Datenbank, kein echtes Synapse (ein kleiner Python-Server auf 127.0.0.1 spielt die Admin-Schnittstelle nach). Prüft Befehle, Hilfe,
+# Pins, Argumente, erzeugte Dateien (homeserver.yaml, Compose, nginx, Element-Konfiguration), Föderation aus als Standard, OIDC-Anmeldung,
+# Einrichtung, Abgleich (Sperren/Freigeben/Admin), Not-Aus-Wache, Backup-Hook, Entfernen – und dass kein Geheimnis in argv steht.
+# Aufruf: bash tools/tests/matrix_root_test.sh
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+T=$(mktemp -d); SRV_PID=""
+cleanup() { [ -n "$SRV_PID" ] && kill "$SRV_PID" 2>/dev/null; [ -n "${KEEP:-}" ] || rm -rf "$T"; }
+trap cleanup EXIT; [ -n "${KEEP:-}" ] && echo "T=$T"
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)
+MOD="$HERE/../../server/module/71-matrix.sh"
+eval "$(root_func conf_source_ok)"
+PASS=0; FAILN=0
+t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
+is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
+has() { grep -qE -- "$2" "$1"; }
+
+# ---- Syntax, Einbindung ins Root-Script, Hilfe, Sperre
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh (mit Modul 71-matrix.sh)"
+grep -q '^gn_modul_ok 71-matrix.sh && \. "\$GN_MOD_DIR/71-matrix.sh"   # gn-matrix' "$RSRC"; t $(( $? == 0 )) "Modul wird geladen"
+grep -qE '^    matrix\|chat\|ghostchat\) \[ -f "\$CONF" \] \|\| die .*cmd_matrix ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode matrix“ (nur nach ghostnode install)"
+grep -qE 'if mx_installed; then \( mx_install pflege \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt GhostChat (Modus pflege: nie Versionswechsel)"
+grep -qE 'case "\$CMD" in matrix\|chat\|ghostchat\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „matrix“ werden durchgereicht"
+grep -qE 'compgen -W "status install update sync backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -qE 'matrix\|chat\|ghostchat\) case "\$sub" in wache\) return 0' "$RSRC"; t $(( $? == 0 )) "Not-Aus-Wache läuft ohne globale Sperre (eigene Sperre)"
+grep -qE 'mx_admin_sync_now \|\| rc=1' "$RSRC"; t $(( $? == 0 )) "„ghostnode sso admin-sync“ gleicht GhostChat-Admins sofort ab"
+HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
+grep -q 'matrix \[status|install|update \[--domain=matrix.D\] \[--web=chat.D\] \[--foederation=an|aus\]' <<<"$HELP" && grep -q '💬 GhostChat (Matrix)' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
+grep -q "'matrix_update': (\['bash', ROOT_SCRIPT, 'matrix', 'update', '--yes'\]" "$RSRC" && grep -q "S + '/matrix.json'" "$RSRC"; t $(( $? == 0 )) "Agent: Aufträge matrix_update/matrix_backup + Stand für die Admin-Karte"
+
+# ---- feste Werte + Block
+eval "$(grep -E '^MX_(VERSION|IMAGE|PG_IMAGE|ELEMENT_VERSION|ELEMENT_SHA256)=' "$MOD" | sed 's/[[:space:]]*#.*$//')"
+is "$MX_VERSION" "v1.166.0" "fester Stand: Synapse v1.166.0"
+[[ "$MX_IMAGE" == docker.io/matrixdotorg/synapse:v1.166.0@sha256:* ]] && [[ "$MX_ELEMENT_SHA256" =~ ^[0-9a-f]{64}$ ]]; t $(( $? == 0 )) "Synapse mit Tag + Digest, Element Web mit SHA-256"
+CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
+MX_DATA=$T/data; MX_COMPOSE_DIR=$T/compose; MX_WEB_ROOT=$T/www/chat; MX_STATE=$T/state/matrix.json; MX_SAFETY=$T/state/safety.json; MX_LOG=$T/matrix.log
+MX_UNIT_DIR=$T/systemd; MX_NGINX_DIR=$T/nginx; MX_LE_LIVE=$T/le; MX_BACKUPS=$T/backups; MX_BACKUP_BIN=$T/ghostnode-backup; MX_LOCK=$T/matrix.lock
+MX_MEMINFO=$T/meminfo; printf 'MemTotal: 8000000 kB\n' > "$MX_MEMINFO"
+mkdir -p "$T/state" "$MX_UNIT_DIR" "$T/web/tools" "$MX_BACKUPS"; printf '#!/bin/sh\n# backup.d\n' > "$MX_BACKUP_BIN"; chmod 755 "$MX_BACKUP_BIN"
+eval "$(root_block matrix)"
+eval "$(root_block sso)"
+declare -F mx_install mx_wache mx_sync mx_remove mx_status cmd_matrix mx_hs_yaml mx_nginx_text mx_element_json >/dev/null; t $(( $? == 0 )) "gn-matrix-Block gefunden"
+mx_pins_ok 2>/dev/null; t $(( $? == 0 )) "Pins gültig"
+( MX_IMAGE=docker.io/matrixdotorg/synapse:latest; mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Abbild ohne Digest → abgelehnt"
+( MX_IMAGE=docker.io/fremd/synapse:v1.166.0@sha256:$(printf '%064d' 0); mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "fremdes Abbild → abgelehnt"
+( MX_IMAGE=${MX_IMAGE/v1.166.0/v1.165.0}; mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Tag passt nicht zu MX_VERSION → abgelehnt"
+( MX_ELEMENT_SHA256=abc; mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Element ohne gültige Prüfsumme → abgelehnt"
+( MX_ELEMENT_URL=https://example.org/element; mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Element aus fremder Quelle → abgelehnt"
+
+# ---- Umgebung (Mocks)
+OUT=$T/out.log; ARGV=$T/argv.log; LOG=$T/act.log; : > "$OUT"; : > "$ARGV"; : > "$LOG"
+ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }; step() { echo "STEP $*" >> "$OUT"; }
+die() { echo "DIE $*" >> "$OUT"; exit 1; }
+DOMAIN=gn.example; LE_EMAIL=admin@gn.example; NO_TLS=0; FRONT=nginx; HAS_SYSTEMD=1; YES=0
+APP_USER=ghostnode; WEB_DIR=$T/web; : > "$WEB_DIR/tools/matrix-oidc.php"; : > "$WEB_DIR/tools/sso-admin.php"
+WANT="web cron"; want() { [[ " $WANT " == *" $1 "* ]]; }
+save_kv() { local f=$1 v; shift; : > "$f"; for v in "$@"; do printf "%s='%s'\n" "$v" "${!v:-}" >> "$f"; done; }
+install_quiet() { echo "apt $*" >> "$LOG"; }
+dpkg() { [ "${1:-}" = --print-architecture ] && echo amd64; }
+svc() { echo "svc $*" >> "$LOG"; }
+systemctl() { echo "systemctl $*" >> "$LOG"; echo "systemctl $*" >> "$ARGV"; return 0; }
+ACTIVE=1; is_active() { [ "$ACTIVE" = 1 ]; }
+chown() { :; }
+install() { local a=() mode=''; while [ $# -gt 0 ]; do case "$1" in -d) shift ;; -m) mode=$2; shift 2 ;; -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done
+    local m; for m in "${a[@]}"; do mkdir -p "$m"; done; }
+NGINX_FAIL=0; nginx() { echo "nginx $*" >> "$LOG"; [ "$NGINX_FAIL" = 1 ] && { echo "nginx: [emerg] Testfehler" >&2; return 1; }; return 0; }
+nginx_h2_listen() { :; }; nginx_h2_on() { :; }
+dns_ok() { return 0; }; public_ip() { echo 203.0.113.7; }
+certbot() { echo "certbot $*" >> "$ARGV"; mkdir -p "$MX_LE_LIVE/matrix.gn.example"; echo cert > "$MX_LE_LIVE/matrix.gn.example/fullchain.pem"; echo key > "$MX_LE_LIVE/matrix.gn.example/privkey.pem"; return 0; }
+setsid() { [ "${1:-}" = -w ] && shift; "$@"; }
+timeout() { shift; "$@"; }
+run_backup() { echo "run_backup" >> "$LOG"; return 0; }
+setup_cron() { :; }
+docker() { echo "docker $*" >> "$ARGV"; echo "docker $*" >> "$LOG"; return 0; }
+python3() { printf 'python3' >> "$ARGV"; printf ' %q' "$@" >> "$ARGV"; echo >> "$ARGV"; command python3 "$@"; }
+# Element-Release: echtes kleines Archiv (Pfad element-<v>/…); Prüfsumme nur für die Mocks ersetzt (der echte Pin ist oben geprüft)
+mkdir -p "$T/rel/element-$MX_ELEMENT_VERSION"; echo '<html>Element</html>' > "$T/rel/element-$MX_ELEMENT_VERSION/index.html"
+tar -czf "$T/element.tar.gz" -C "$T/rel" "element-$MX_ELEMENT_VERSION"; MX_ELEMENT_SHA256=$(sha256sum "$T/element.tar.gz" | cut -c1-64)
+curl() { local o="" a; for a in "$@"; do :; done
+    if [[ " $* " == *" https://github.com/element-hq/element-web/releases/download/"* ]]; then
+        while [ $# -gt 0 ]; do [ "$1" = -o ] && { o=$2; shift; }; shift; done; echo "curl element" >> "$LOG"; cp "$T/element.tar.gz" "$o"; return 0; fi
+    command curl "$@"; }
+# Webseite (php als Web-Benutzer) – Antworten wie tools/matrix-oidc.php und tools/sso-admin.php
+PANIK=false; SUBS='["11","13","14","15"]'; GESPERRT='["13"]'; SSO_SUBS='{"subs":{"carol":"14"}}'
+OIDC_SEC=gns_0123456789abcdef0123456789abcdef0123456789abcdef
+runuser() { while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift; echo "$*" >> "$ARGV"; "$@"; }
+php() { case "$1" in
+    *matrix-oidc.php) case "$2" in
+        ensure) echo "oidc ${*:2}" >> "$LOG"; if [[ " $* " == *" --rotate "* ]]; then echo "{\"client_id\":\"gnc_0123456789abcdef01234567\",\"secret\":\"$OIDC_SEC\",\"created\":true}"
+                else echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"","created":false}'; fi ;;
+        zustand) [ "$PANIK" = kaputt ] && return 1; echo "{\"v\":1,\"panik\":$PANIK,\"wartung\":false}" ;;
+        liste) echo "{\"v\":1,\"ok\":true,\"subs\":$SUBS,\"gesperrt\":$GESPERRT}" ;;
+        remove) echo '{"removed":true}'; echo "oidc remove" >> "$LOG" ;;
+        esac ;;
+    *sso-admin.php) case "$2" in subs) cat >/dev/null; echo "$SSO_SUBS" ;; log) cat > "$T/ssolog"; echo '{"logged":1}' ;; esac ;;
+    esac; }
+
+# ---- Attrappe der Synapse-Admin-Schnittstelle (nur 127.0.0.1, Zustand in $T/syn.json)
+REG_SECRET=regGeheim$(printf '%040d' 7)
+cat > "$T/syn.json" <<EOF
+{"secret": "$REG_SECRET", "tokens": {}, "rooms": 3, "puts": [],
+ "users": {
+  "@alice:gn.example": {"sub": "11", "admin": false, "locked": false},
+  "@bob:gn.example":   {"sub": "12", "admin": false, "locked": false},
+  "@eve:gn.example":   {"sub": "13", "admin": false, "locked": false},
+  "@carol:gn.example": {"sub": "14", "admin": false, "locked": false},
+  "@dave:gn.example":  {"sub": "15", "admin": false, "locked": true},
+  "@frank:gn.example": {"sub": "16", "admin": true,  "locked": false}}}
+EOF
+cat > "$T/fakesyn.py" <<'PY'
+import hashlib, hmac, json, sys, urllib.parse
+from http.server import BaseHTTPRequestHandler, HTTPServer
+F = sys.argv[1]
+def load(): return json.load(open(F))
+def save(d): json.dump(d, open(F, "w"))
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, code, obj):
+        b = (obj if isinstance(obj, str) else json.dumps(obj)).encode()
+        self.send_response(code); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def me(self, d):
+        a = self.headers.get("Authorization", "")
+        return d["tokens"].get(a[7:]) if a.startswith("Bearer ") else None
+    def user(self, d, uid):
+        u = d["users"][uid]; ext = [{"auth_provider": "oidc-ghostnode", "external_id": u["sub"]}] if u.get("sub") else []
+        return {"name": uid, "admin": u["admin"], "locked": u["locked"], "deactivated": False, "external_ids": ext}
+    def do_GET(self):
+        d = load(); p = urllib.parse.urlparse(self.path); path = p.path
+        if path == "/health": return self.send(200, "OK")
+        if path == "/_synapse/admin/v1/register": return self.send(200, {"nonce": "n0nce"})
+        me = self.me(d)
+        if path == "/_matrix/client/v3/account/whoami": return self.send(200, {"user_id": me}) if me else self.send(401, {"errcode": "M_UNKNOWN_TOKEN"})
+        if not me or not d["users"].get(me, {}).get("admin"): return self.send(403, {"errcode": "M_FORBIDDEN"})
+        if path == "/_synapse/admin/v2/users":
+            q = urllib.parse.parse_qs(p.query); frm = int(q.get("from", ["0"])[0]); ids = sorted(d["users"])
+            page = ids[frm:frm + 2]; r = {"users": [{"name": i, "locked": d["users"][i]["locked"]} for i in page], "total": len(ids)}
+            if frm + 2 < len(ids): r["next_token"] = str(frm + 2)
+            return self.send(200, r)
+        if path.startswith("/_synapse/admin/v2/users/"):
+            uid = urllib.parse.unquote(path.rsplit("/", 1)[1])
+            return self.send(200, self.user(d, uid)) if uid in d["users"] else self.send(404, {})
+        if path == "/_synapse/admin/v1/rooms": return self.send(200, {"rooms": [], "total_rooms": d["rooms"]})
+        self.send(404, {})
+    def do_POST(self):
+        d = load(); body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+        if self.path == "/_synapse/admin/v1/register":
+            mac = hmac.new(d["secret"].encode(), digestmod=hashlib.sha1)
+            for x in (body["nonce"].encode(), b"\x00", body["username"].encode(), b"\x00", body["password"].encode(), b"\x00", b"admin" if body.get("admin") else b"notadmin"): mac.update(x)
+            if not hmac.compare_digest(mac.hexdigest(), body["mac"]): return self.send(403, {"errcode": "M_FORBIDDEN"})
+            uid = "@%s:gn.example" % body["username"]
+            if uid in d["users"]: return self.send(400, {"errcode": "M_USER_IN_USE"})
+            d["users"][uid] = {"sub": "", "admin": True, "locked": False}; tok = "syt_geheimerToken_" + body["username"]; d["tokens"][tok] = uid; save(d)
+            return self.send(200, {"user_id": uid, "access_token": tok})
+        self.send(404, {})
+    def do_PUT(self):
+        d = load(); body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+        me = self.me(d)
+        if not me or not d["users"].get(me, {}).get("admin"): return self.send(403, {})
+        uid = urllib.parse.unquote(self.path.rsplit("/", 1)[1])
+        for k in ("locked", "admin"):
+            if k in body: d["users"][uid][k] = bool(body[k])
+        d["puts"].append([uid, body]); save(d); self.send(200, self.user(d, uid))
+s = HTTPServer(("127.0.0.1", 0), H); open(sys.argv[2], "w").write(str(s.server_port)); s.serve_forever()
+PY
+command python3 -I "$T/fakesyn.py" "$T/syn.json" "$T/port" & SRV_PID=$!
+for _ in $(seq 1 50); do [ -s "$T/port" ] && break; sleep 0.1; done
+MX_API_BASE=http://127.0.0.1:$(cat "$T/port"); MX_WAIT=3
+synj() { command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$T/syn.json" "$1"; }
+
+# ---- Argumente
+argtest() { ( ARGS=(install "$@"); mx_args ); }
+: > "$OUT"; argtest --domain=gn.example; t $(( $? != 0 )) "--domain = Hauptdomain → abgelehnt"
+argtest --web=www.gn.example; t $(( $? != 0 )) "--web = www.<domain> → abgelehnt"
+argtest --domain='matrix.gn.example;rm' ; t $(( $? != 0 )) "--domain mit Sonderzeichen → abgelehnt"
+argtest --foederation=vielleicht; t $(( $? != 0 )) "--foederation nur an|aus"
+argtest --erlaubt='a.org,b..org'; t $(( $? != 0 )) "--erlaubt mit ungültiger Domain → abgelehnt"
+argtest --upload-mb=500; t $(( $? != 0 )) "--upload-mb über 200 → abgelehnt"
+argtest --unbekannt=1; t $(( $? != 0 )) "unbekannte Angabe → abgelehnt"
+argtest --domain=matrix.gn.example --web=chat.gn.example --foederation=an --erlaubt=a.org,b.org --upload-mb=20; t $(( $? == 0 )) "gültige Angaben angenommen"
+( mx_load; [ "$MX_HOST/$MX_WEB_HOST/$MX_SERVER_NAME/$MX_FED/$MX_UPLOAD_MB" = "matrix.gn.example/chat.gn.example/gn.example/0/50" ] ); t $(( $? == 0 )) "Vorgaben: matrix./chat.<domain>, Konten @…:<domain>, Föderation AUS, 50 MB"
+
+# ---- erzeugte Texte (Föderation aus = Standard)
+mx_load
+mx_env_set MX_DB_PASS="$(printf 'a%.0s' {1..64})" MX_MACAROON="$(printf 'b%.0s' {1..64})" MX_FORM="$(printf 'c%.0s' {1..64})" MX_OIDC_CLIENT_ID=gnc_0123456789abcdef01234567 MX_OIDC_SECRET="$OIDC_SEC"
+MX_SSO=1; mx_hs_yaml > "$T/hs0.yaml"
+has "$T/hs0.yaml" '^federation_domain_whitelist: \[\]$' && has "$T/hs0.yaml" 'names: \[client\]$' && ! has "$T/hs0.yaml" 'federation\]' && has "$T/hs0.yaml" '^trusted_key_servers: \[\]$' \
+    && has "$T/hs0.yaml" '^allow_public_rooms_over_federation: false$'
+t $(( $? == 0 )) "homeserver.yaml: Föderation aus (leere Erlaubt-Liste, kein Federation-Listener, keine Schlüssel von matrix.org)"
+has "$T/hs0.yaml" '^enable_registration: false$' && has "$T/hs0.yaml" '^  enabled: false$' && has "$T/hs0.yaml" '^report_stats: false$' && has "$T/hs0.yaml" '^url_preview_enabled: false$' \
+    && has "$T/hs0.yaml" '^server_name: "gn.example"$' && has "$T/hs0.yaml" '^public_baseurl: "https://matrix.gn.example/"$' && has "$T/hs0.yaml" '^encryption_enabled_by_default_for_room_type: invite$'
+t $(( $? == 0 )) "homeserver.yaml: Registrierung + Passwörter aus, keine Statistik, Konten @…:gn.example, E2E in privaten Räumen"
+has "$T/hs0.yaml" '^  - idp_id: ghostnode$' && has "$T/hs0.yaml" 'issuer: "https://gn.example"$' && has "$T/hs0.yaml" 'client_id: "gnc_0123456789abcdef01234567"$' && has "$T/hs0.yaml" 'pkce_method: always$' \
+    && has "$T/hs0.yaml" 'scopes: \["openid", "profile"\]$' && has "$T/hs0.yaml" 'subject_template: "\{\{ user.sub \}\}"$' && has "$T/hs0.yaml" 'localpart_template: "\{\{ user.preferred_username \}\}"$' \
+    && has "$T/hs0.yaml" 'client_whitelist: \["https://chat.gn.example/"\]'
+t $(( $? == 0 )) "homeserver.yaml: OIDC gegen die Webseite (Kennung sub, Name preferred_username, PKCE, nur openid+profile)"
+MX_SSO=0; mx_hs_yaml > "$T/hs-nosso.yaml"; ! has "$T/hs-nosso.yaml" 'oidc_providers' && ! has "$T/hs-nosso.yaml" "$OIDC_SEC"; t $(( $? == 0 )) "ohne eingerichtete Anmeldung kein OIDC-Block (und kein Geheimnis)"
+MX_SSO=1; MX_FED=1; MX_FED_ALLOW=a.org,b.org; mx_hs_yaml > "$T/hs1.yaml"
+has "$T/hs1.yaml" 'names: \[client, federation\]$' && has "$T/hs1.yaml" '^  - "a.org"$' && has "$T/hs1.yaml" '^  - "b.org"$' && has "$T/hs1.yaml" '^trusted_key_servers: \[\]$'; t $(( $? == 0 )) "Föderation an mit Erlaubt-Liste (federation_domain_whitelist)"
+MX_FED_ALLOW=""; mx_hs_yaml > "$T/hs2.yaml"; ! has "$T/hs2.yaml" 'federation_domain_whitelist'; t $(( $? == 0 )) "Föderation an ohne Liste: alle Server (nur bewusst)"
+MX_FED=0
+mx_compose_yml > "$T/compose.yml"
+has "$T/compose.yml" "- '127.0.0.1:18130:8008'" && ! grep -E "^\s+- '?[0-9]" "$T/compose.yml" | grep -v "127.0.0.1" | grep -q . && has "$T/compose.yml" "image: $MX_IMAGE\$" && has "$T/compose.yml" "image: $MX_PG_IMAGE\$" \
+    && has "$T/compose.yml" 'internal: true' && has "$T/compose.yml" '"gn.example:host-gateway"'
+t $(( $? == 0 )) "Compose: Port nur 127.0.0.1, feste Abbilder, Datenbank nur im internen Netz, Webseite über host-gateway"
+mx_nginx_text 0 > "$T/ng0"; has "$T/ng0" 'return 503' && ! has "$T/ng0" 'listen 443' && ! has "$T/ng0" 'proxy_pass'; t $(( $? == 0 )) "nginx ohne Zertifikat: nur ACME + 503"
+mx_nginx_text 1 > "$T/ng1"
+has "$T/ng1" 'location \^~ /_synapse/admin \{ return 404; \}' && has "$T/ng1" 'location ~ \^/_matrix/\(federation\|key\)/ \{ return 404; \}' && has "$T/ng1" 'proxy_pass http://127.0.0.1:18130;' \
+    && has "$T/ng1" "root $MX_WEB_ROOT/current;" && has "$T/ng1" 'server_name chat.gn.example;' && has "$T/ng1" 'X-Frame-Options SAMEORIGIN' && has "$T/ng1" 'client_max_body_size 55m;'
+t $(( $? == 0 )) "nginx: Admin-Schnittstelle nie von außen, Föderation aus = 404, Element statisch auf chat.<domain>"
+MX_FED=1; mx_nginx_text 1 > "$T/ngf"; ! has "$T/ngf" '_matrix/\(federation'; t $(( $? == 0 )) "nginx: Föderation an → Federation-Pfade erreichbar (über 443)"; MX_FED=0
+MX_NOTAUS=1 mx_nginx_text 1 > "$T/ngp"; has "$T/ngp" 'GN-MATRIX-NOTAUS' && has "$T/ngp" 'return 503' && ! has "$T/ngp" 'proxy_pass'; t $(( $? == 0 )) "nginx bei Not-Aus: 503, nichts erreicht Synapse"
+# echter „nginx -t“ mit den erzeugten Blöcken (Wegwerf-Ordner, selbst signiertes Zertifikat) – normal, Föderation an, Not-Aus
+if command -v openssl >/dev/null && [ -x /usr/sbin/nginx ]; then
+    N=$T/ngx; mkdir -p "$N/conf" "$N/logs" "$N/le/matrix.gn.example" "$N/www/current"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=matrix.gn.example -keyout "$N/le/matrix.gn.example/privkey.pem" -out "$N/le/matrix.gn.example/fullchain.pem" >/dev/null 2>&1
+    ( MX_LE_LIVE=$N/le; MX_WEB_ROOT=$N/www; mx_nginx_text 1 > "$N/conf/normal.conf"; MX_FED=1 mx_nginx_text 1 > "$N/conf/fed.conf"; MX_NOTAUS=1 mx_nginx_text 1 > "$N/conf/notaus.conf"; mx_nginx_text 0 > "$N/conf/ohne.conf" )
+    for site in normal fed notaus ohne; do
+        printf 'pid %s/logs/nginx.pid;\nerror_log %s/logs/error.log;\nevents {}\nhttp {\n    access_log off;\n    include %s/conf/%s.conf;\n}\n' "$N" "$N" "$N" "$site" > "$N/conf/nginx-$site.conf"
+        sed -i "s#/var/log/nginx/#$N/logs/#g; s#root /var/www/letsencrypt;#root $N/www;#" "$N/conf/$site.conf"
+        out=$(/usr/sbin/nginx -t -p "$N" -c "$N/conf/nginx-$site.conf" 2>&1); rc=$?
+        t $(( rc == 0 )) "echter „nginx -t“: GhostChat-Block ($site) gültig $( [ $rc = 0 ] || echo "$out" | tail -2)"
+    done
+fi
+mx_element_json > "$T/el.json"
+command python3 -I -c 'import json,sys
+c=json.load(open(sys.argv[1]))
+assert c["default_server_config"]["m.homeserver"]["base_url"] == "https://matrix.gn.example" and c["brand"] == "GhostChat" and c["disable_custom_urls"] and c["disable_guests"]
+assert c["default_federate"] is False and c["integrations_ui_url"] is None and "posthog" not in c and "bug_report_endpoint_url" not in c and c["element_call"]["disable"]
+assert c["setting_defaults"]["UIFeature.registration"] is False and c["setting_defaults"]["UIFeature.locationSharing"] is False and c["setting_defaults"]["UIFeature.voip"] is False
+assert "element.io" not in json.dumps(c) and "vector.im" not in json.dumps(c) and "matrix.org" not in json.dumps(c)' "$T/el.json"
+t $(( $? == 0 )) "Element-Konfiguration: eigener Server fest, keine Integrationen/Analyse/Element-Call/Karten von Dritten, keine Registrierung"
+mx_backup_hook_text > "$T/hook"
+has "$T/hook" 'pg_dump -U synapse -Fc synapse' && has "$T/hook" 'matrix-daten.tar.gz' && has "$T/hook" '\./synapse' && has "$T/hook" 'MX_BACKUP_FEHLER=1' && has "$T/hook" 'matrix.env' && has "$T/hook" 'exclude=./synapse/media_store/remote_content'
+t $(( $? == 0 )) "Backup-Hook: pg_dump + Synapse-Ordner (Signaturschlüssel, homeserver.yaml, Medien) + Einstellungen, Fehler wird gemeldet"
+bash -n "$T/hook"; t $(( $? == 0 )) "Backup-Hook ist gültiges bash"
+
+# ---- Einrichten (frisch) mit Attrappen
+rm -f "$MX_ENV"; : > "$OUT"; : > "$ARGV"; : > "$LOG"
+mkdir -p "$MX_DATA/synapse"; echo "$REG_SECRET" > "$MX_DATA/synapse/registration.secret"   # legt sonst Synapse beim ersten Start an
+( ARGS=(install); mx_install neu ) >/dev/null; RC=$?
+is "$RC" 0 "Einrichten läuft durch"
+grep -q '^DIE' "$OUT" && sed -n '/^DIE/p' "$OUT"
+[ -f "$MX_CONF" ] && [ "$(stat -c %a "$MX_ENV")" = 640 ] && [ "$(stat -c %a "$MX_DB_ENV")" = 600 ] && [ "$(stat -c %a "$MX_DATA/synapse/homeserver.yaml")" = 600 ]; t $(( $? == 0 )) "Rechte: matrix.env 0640, matrix-db.env 0600, homeserver.yaml 0600"
+DBP=$(mx_env_get MX_DB_PASS); MAC=$(mx_env_get MX_MACAROON); FRM=$(mx_env_get MX_FORM); TOK=$(mx_env_get MX_ADMIN_TOKEN)
+[[ "$DBP" =~ ^[0-9a-f]{64}$ ]] && [[ "$MAC" =~ ^[0-9a-f]{64}$ ]] && [ "$DBP" != "$MAC" ] && [ "$TOK" = syt_geheimerToken_gnsystem ]; t $(( $? == 0 )) "Geheimnisse erzeugt (Datenbank, Macaroon), System-Admin-Token in matrix.env"
+grep -q "POSTGRES_PASSWORD=$DBP" "$MX_DB_ENV" && grep -q 'lc-collate=C' "$MX_DB_ENV"; t $(( $? == 0 )) "PostgreSQL: eigenes Passwort, C-Sortierung (Synapse-Pflicht)"
+grep -q 'oidc ensure --url=https://matrix.gn.example --web=https://chat.gn.example --foederation=0 --rotate' "$LOG"; t $(( $? == 0 )) "OIDC-App angelegt (Weiterleitung matrix., Startseite chat., Föderation 0)"
+grep -q "client_secret: \"$OIDC_SEC\"" "$MX_DATA/synapse/homeserver.yaml" && [ "$(mx_env_get MX_OIDC_SECRET)" = "$OIDC_SEC" ]; t $(( $? == 0 )) "OIDC-Geheimnis nur in matrix.env + homeserver.yaml"
+[ -f "$MX_WEB_ROOT/current/index.html" ] && [ -f "$MX_WEB_ROOT/current/config.json" ] && grep -q "curl element" "$LOG"; t $(( $? == 0 )) "Element Web geladen, Prüfsumme ok, config.json geschrieben"
+[ -f "$MX_UNIT_DIR/ghostnode-matrix.service" ] && grep -q 'ExecStart=/usr/local/bin/ghostnode matrix wache auto' "$MX_UNIT_DIR/ghostnode-matrix-wache.service" && grep -q 'OnUnitActiveSec=5min' "$MX_UNIT_DIR/ghostnode-matrix-sync.timer"
+t $(( $? == 0 )) "Dienst + Timer (Wache 1 min, Abgleich 5 min)"
+[ -f "$CONF_DIR/backup.d/matrix.sh" ] && has "$MX_NGINX_DIR/sites-available/ghostnode-matrix.conf" 'listen 443'; t $(( $? == 0 )) "Backup-Hook + nginx mit HTTPS"
+grep -q 'certbot .* -d matrix.gn.example -d chat.gn.example' "$ARGV"; t $(( $? == 0 )) "ein Zertifikat für matrix. + chat."
+# Abgleich beim Einrichten: eve (gesperrt auf der Webseite) + bob (ohne Recht) gesperrt, dave bleibt (nicht von uns gesperrt), carol (Superuser) Admin
+is "$(synj 'd["users"]["@eve:gn.example"]["locked"], d["users"]["@bob:gn.example"]["locked"], d["users"]["@alice:gn.example"]["locked"], d["users"]["@dave:gn.example"]["locked"]')" "(True, True, False, True)" "Abgleich: gesperrt/gebannt + ohne Recht → gesperrt, erlaubt bleibt frei, fremde Sperre bleibt"
+is "$(synj 'd["users"]["@carol:gn.example"]["admin"], d["users"]["@frank:gn.example"]["admin"], d["users"]["@alice:gn.example"]["admin"]')" "(True, True, False)" "Superuser → Admin; Admin von Hand bleibt; andere nie Admin"
+grep -q '"granted": \["14"\]' "$T/ssolog" 2>/dev/null || grep -q '"granted":\["14"\]' "$T/ssolog"; t $(( $? == 0 )) "Admin-Vergabe ins Protokoll der Webseite"
+command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["installed"] and d["url"]=="https://matrix.gn.example" and d["web_url"]=="https://chat.gn.example" and d["federation"] is False and d["users"]==7 and d["rooms"]==3 and d["sso"] is True' "$MX_STATE"
+t $(( $? == 0 )) "Stand für die Admin-Karte (Adressen, Föderation aus, Konten, Räume)"
+! grep -qE "$DBP|$MAC|$FRM|$OIDC_SEC|$TOK|$REG_SECRET" "$MX_STATE" "$MX_COMPOSE_DIR/docker-compose.yml" "$MX_WEB_ROOT/current/config.json" "$OUT" "$MX_UNIT_DIR"/* "$CONF_DIR/backup.d/matrix.sh"
+t $(( $? == 0 )) "kein Geheimnis in Stand, Compose, Element-Konfiguration, Ausgaben, Diensten, Backup-Hook"
+! grep -qE "$DBP|$MAC|$FRM|$OIDC_SEC|$TOK|$REG_SECRET" "$ARGV"; t $(( $? == 0 )) "kein Geheimnis in argv (docker, php, python3, certbot, systemctl)"
+! grep -qE "$DBP|$OIDC_SEC|$TOK|$REG_SECRET" "$MX_LOG" 2>/dev/null; t $(( $? == 0 )) "kein Geheimnis im Protokoll"
+
+# ---- zweiter Lauf: idempotent, kein neuer Download, Token bleibt, Geheimnis nicht neu
+: > "$LOG"; : > "$OUT"
+( ARGS=(install); mx_install neu ) >/dev/null; is "$?" 0 "zweiter Lauf ok"
+! grep -q 'curl element' "$LOG" && ! grep -q -- '--rotate' "$LOG" && [ "$(mx_env_get MX_ADMIN_TOKEN)" = "$TOK" ] && [ "$(mx_env_get MX_DB_PASS)" = "$DBP" ]; t $(( $? == 0 )) "idempotent: kein Download, kein neues Geheimnis, Token bleibt"
+# Pflege mit neuem Pin: nie wechseln (nur Hinweis); update wechselt mit Backup
+: > "$LOG"; : > "$OUT"
+( MX_IMAGE=docker.io/matrixdotorg/synapse:v1.167.0@sha256:$(printf 'f%.0s' {1..64}); MX_VERSION=v1.167.0; ARGS=(--warten=5); mx_install pflege >/dev/null; mx_load; echo "$MX_IMAGE_RUN" > "$T/img" )
+grep -q 'v1.166.0' "$T/img" && grep -q 'neuer fester Stand wartet' "$OUT" && ! grep -q run_backup "$LOG"; t $(( $? == 0 )) "Pflege (ghostnode update): kein Versionswechsel, fremde Optionen stören nicht"
+( MX_IMAGE=docker.io/matrixdotorg/synapse:v1.167.0@sha256:$(printf 'f%.0s' {1..64}); MX_VERSION=v1.167.0; ARGS=(update); mx_install update >/dev/null; mx_load; echo "$MX_IMAGE_RUN" > "$T/img" )
+grep -q 'v1.167.0' "$T/img" && grep -q run_backup "$LOG"; t $(( $? == 0 )) "update: Backup, dann neuer fester Stand"
+( ARGS=(update); mx_install update ) >/dev/null 2>&1   # zurück auf den Pin dieses Tests
+
+# ---- Abgleich: Freigeben nur selbst gesperrter Konten, Grenze, Admin-Entzug
+SUBS='["11","12","13","14","15"]'; : > "$OUT"
+mx_sync; is "$(synj 'd["users"]["@bob:gn.example"]["locked"], d["users"]["@dave:gn.example"]["locked"]')" "(False, True)" "Recht wieder da → selbst gesperrtes Konto frei; fremde Sperre bleibt"
+SSO_SUBS='{"subs":{}}'; mx_sync; is "$(synj 'd["users"]["@carol:gn.example"]["admin"], d["users"]["@frank:gn.example"]["admin"]')" "(False, True)" "kein Superuser mehr → selbst vergebener Admin entzogen, Admin von Hand bleibt"
+SUBS='[]'; GESPERRT='["13"]'; MX_SYNC_MAX=2; : > "$OUT"; mx_sync
+is "$(synj 'd["users"]["@alice:gn.example"]["locked"], d["users"]["@eve:gn.example"]["locked"]')" "(False, True)" "zu viele ohne Recht auf einmal → nichts gesperrt (gebannte trotzdem)"
+grep -q 'zu viele Konten ohne Recht' "$OUT"; t $(( $? == 0 )) "Warnung bei zu vielen Sperren"
+MX_SYNC_MAX=25; SUBS='["11","12","14","15"]'
+( printf '{"v":1,"ok":true,"subs":["1;rm"],"gesperrt":[]}' > "$T/bad"; php() { cat "$T/bad"; }; mx_liste ); t $(( $? != 0 )) "ungültige Liste der Webseite → nichts geändert"
+
+# ---- Not-Aus-Wache
+PANIK=true; : > "$OUT"; mx_wache auto
+has "$MX_NGINX_DIR/sites-available/ghostnode-matrix.conf" 'GN-MATRIX-NOTAUS' && [ -f "$MX_HOME/panik-down" ]; t $(( $? == 0 )) "Not-Aus an → nginx 503 innerhalb einer Minute"
+mx_wache auto; [ "$(grep -c 'GhostChat gesperrt' "$OUT")" = 1 ]; t $(( $? == 0 )) "Wache ist idempotent (keine doppelte Meldung)"
+command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["panik"] is True' "$MX_STATE"; t $(( $? == 0 )) "Stand zeigt den Not-Aus"
+PANIK=kaputt; mx_wache auto; [ -f "$MX_HOME/panik-down" ]; t $(( $? == 0 )) "Not-Aus-Stand unlesbar → bleibt, wie es ist"
+PANIK=false; mx_wache auto; ! has "$MX_NGINX_DIR/sites-available/ghostnode-matrix.conf" 'GN-MATRIX-NOTAUS' && [ ! -f "$MX_HOME/panik-down" ]; t $(( $? == 0 )) "Not-Aus aus → wieder erreichbar"
+NGINX_FAIL=1; PANIK=true; mx_wache auto; [ -f "$MX_HOME/panik-down" ] && grep -q 'nicht übernommen' "$OUT"; t $(( $? == 0 )) "nginx-Fehler bei Not-Aus → Warnung, nächster Versuch"; NGINX_FAIL=0; PANIK=false; mx_wache auto
+
+# ---- Entfernen (Daten bleiben)
+: > "$LOG"; : > "$OUT"
+( YES=1; ARGS=(remove); mx_remove ); is "$?" 0 "Entfernen läuft durch"
+[ ! -f "$MX_CONF" ] && [ -d "$MX_DATA/synapse" ] && [ -f "$MX_ENV" ] && [ ! -f "$CONF_DIR/backup.d/matrix.sh" ] && [ ! -f "$MX_NGINX_DIR/sites-available/ghostnode-matrix.conf" ] && grep -q 'oidc remove' "$LOG" && grep -q run_backup "$LOG"
+t $(( $? == 0 )) "Entfernen: Dienst, nginx, Hook, OIDC-App weg – Datenbank, Signaturschlüssel, Geheimnisse bleiben (Backup vorher)"
+
+echo "matrix_root_test: $PASS ok, $FAILN Fehler"
+[ "$FAILN" = 0 ]

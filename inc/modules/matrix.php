@@ -1,0 +1,35 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 💬 GhostChat (Matrix) – Webseiten-Seite der optionalen Rolle „ghostnode matrix install“ (server/module/71-matrix.sh):
+ *   - /.well-known/matrix/client und /.well-known/matrix/server auf der Hauptdomain (matrixwk.php, Rewrite in .htaccess), damit Konten
+ *     @name:<domain> heißen, der Homeserver aber auf matrix.<domain> läuft (Matrix-Spezifikation: Client-Server-API „Server Discovery“ und
+ *     Server-Server-API „Resolving server names“ – nur die Spezifikation gelesen, eigene Umsetzung).
+ *   - server: nur bei eingeschalteter Föderation (sonst 404 – kein fremder Server findet uns); Delegation auf matrix.<domain>:443, darum
+ *     braucht es nie Port 8448.
+ * Quelle der Werte: Einstellungen „matrix_host“ und „matrix_federation“ (setzt nur tools/matrix-oidc.php ensure/remove, also das Root-Script).
+ */
+
+/** nur https://host (ohne Pfad, Abfrage, Port, Zugangsdaten) → kanonisch kleingeschrieben, sonst '' */
+function mx_clean_url(string $u): string {
+    $u = rtrim(trim($u), '/');
+    if ($u === '' || strlen($u) > 200) return '';
+    $p = parse_url($u);
+    if (!$p || strtolower((string)($p['scheme'] ?? '')) !== 'https' || empty($p['host']) || isset($p['path']) || isset($p['query']) || isset($p['fragment']) || isset($p['user']) || isset($p['pass']) || isset($p['port'])) return '';
+    return preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/i', $p['host']) ? 'https://' . strtolower($p['host']) : '';
+}
+
+/** Host des Homeservers (matrix.<domain>) oder '' (nicht eingerichtet / ungültig) */
+function mx_host(): string {
+    $h = function_exists('setting') ? (string)setting('matrix_host', '') : '';
+    return preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/', $h) && strlen($h) <= 200 ? $h : '';
+}
+
+/** Antwort für /.well-known/matrix/{client|server} → Array (JSON) oder null (404) */
+function mx_wellknown(string $kind): ?array {
+    $h = mx_host();
+    if ($h === '') return null;
+    if ($kind === 'client') return ['m.homeserver' => ['base_url' => 'https://' . $h]];
+    if ($kind === 'server') return setting('matrix_federation', '0') === '1' ? ['m.server' => $h . ':443'] : null;
+    return null;
+}

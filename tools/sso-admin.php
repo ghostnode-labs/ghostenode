@@ -1,10 +1,10 @@
 <?php
 /**
- * Superuser → Admin in den Diensten (Gameserver-Panel, Mastodon, Pixelfed, 🔞 Darkroom) – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite).
+ * Superuser → Admin in den Diensten (Gameserver-Panel, Mastodon, Pixelfed, 🔞 Darkroom, 💬 GhostChat) – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite).
  * Die Webseite gibt hier nur heraus, welches OIDC-„sub“ (= Konto-Nummer, siehe oidc_id_token) zu den Superusern gehört, und schreibt
  * das Ergebnis ins Protokoll. Welche Namen Superuser sind, bestimmt allein root (/etc/ghostnode/superusers, Eingabe über stdin).
  *   php tools/sso-admin.php subs < superusers        → {"subs": {"name": "<sub>", …}}  (nur aktive Konten MIT dem Recht des Dienstes)
- *        --dienst=pelican|mastodon|pixelfed|darkroom  Recht des Dienstes (panel.access, social.access, pixelfed.access, darkroom.access)
+ *        --dienst=pelican|mastodon|pixelfed|darkroom|matrix  Recht des Dienstes (panel.access, social.access, pixelfed.access, darkroom.access, chat.access)
  *                                                     muss vorhanden sein; Darkroom stattdessen dieselbe Prüfung wie das Tor beim Abgleich
  *                                                     (dr_deny_reason: Verified 18+, nicht gesperrt/gebannt/abgelaufen, Recht darkroom.access
  *                                                     bei Sperre „hart“) – sonst nie Admin
@@ -18,7 +18,7 @@ require_once __DIR__ . '/../inc/core/pages.php';
 require_once __DIR__ . '/../inc/modules/oidc.php';
 
 const SSOA_ROOT = ['id' => null, 'username' => 'ghostnode-root'];
-const SSOA_NAMES = ['pelican' => 'Gameserver-Panel', 'mastodon' => 'Mastodon', 'pixelfed' => 'Pixelfed', 'darkroom' => 'Darkroom'];
+const SSOA_NAMES = ['pelican' => 'Gameserver-Panel', 'mastodon' => 'Mastodon', 'pixelfed' => 'Pixelfed', 'darkroom' => 'Darkroom', 'matrix' => 'GhostChat (Matrix)'];
 
 /** Website-Konto zum Namen (ohne „@“, Groß/Klein egal) oder null */
 function ssoa_user(string $name): ?array {
@@ -65,7 +65,7 @@ if (realpath($argv[0] ?? '') === __FILE__) {
     foreach (array_slice($argv, 2) as $a) if (preg_match('/^--([a-z-]+)(?:=(.*))?$/', $a, $m)) $opt[$m[1]] = $m[2] ?? '1';
     $svc = (string)($opt['dienst'] ?? '');
     try {
-        if (in_array($cmd, ['subs', 'log'], true) && !isset(SSOA_NAMES[$svc])) throw new InvalidArgumentException('--dienst=pelican|mastodon|pixelfed|darkroom fehlt.');
+        if (in_array($cmd, ['subs', 'log'], true) && !isset(SSOA_NAMES[$svc])) throw new InvalidArgumentException('--dienst=pelican|mastodon|pixelfed|darkroom|matrix fehlt.');
         if ($cmd === 'subs') { echo json_encode(['subs' => (object)ssoa_subs((string)stream_get_contents(STDIN), $svc)]), "\n"; exit(0); }
         if ($cmd === 'log') { echo json_encode(['logged' => ssoa_log($svc, json_decode((string)stream_get_contents(STDIN), true) ?: [])]), "\n"; exit(0); }
         if ($cmd === 'user') {
@@ -74,7 +74,7 @@ if (realpath($argv[0] ?? '') === __FILE__) {
             echo json_encode(['sub' => (string)$u['id'], 'username' => (string)$u['username'], 'email' => oidc_email($u)], JSON_UNESCAPED_UNICODE), "\n";
             exit(0);
         }
-        fwrite(STDERR, "Aufruf: php tools/sso-admin.php subs|log --dienst=pelican|mastodon|pixelfed|darkroom  |  user NAME\n");
+        fwrite(STDERR, "Aufruf: php tools/sso-admin.php subs|log --dienst=pelican|mastodon|pixelfed|darkroom|matrix  |  user NAME\n");
         exit(2);
     } catch (Throwable $e) {
         fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");
