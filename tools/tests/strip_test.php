@@ -244,7 +244,7 @@ t(str_contains($ep, 'strip_bot_endpoint()') && !str_contains($ep, 'botapi_endpoi
 $sep = true;
 foreach (['api.php', 'mcpconn.php', 'inc/modules/webapi.php', 'inc/modules/mcpconn.php', 'inc/modules/mcpconn_tools.php', 'inc/modules/mcpconn_aktionen.php', 'inc/modules/mcp_http.php', 'inc/modules/socialapi.php', 'inc/modules/botapi.php'] as $f)
     if (is_file($root . '/' . $f) && preg_match('/\bstrip_(api|auth|conf|optin|viewer|bot|web|index|visible|export|media|discord)|stripapi|ghoststrip/i', (string)file_get_contents($root . '/' . $f))) { $sep = false; echo "   $f nennt GhostStrip\n"; }
-foreach (glob($root . '/server/socialapi/{app.js,lib/*.js,lib/*/*.js}', GLOB_BRACE) ?: [] as $f) if (preg_match('/ghoststrip|stripapi|darkroom/i', (string)file_get_contents($f))) { $sep = false; echo "   $f nennt GhostStrip\n"; }
+foreach (glob($root . '/server/socialapi/{app.js,lib/*.js,lib/*/*.js}', GLOB_BRACE) ?: [] as $f) if (preg_match('/stripapi|strip\.php|ghostnode-strip|STRIP_(WEB|BOT)_KEY|GN_STRIP|strip_optin|strip\.env/i', (string)file_get_contents($f)))   // Sperrlisten-Erwähnungen (darkroom/ghoststrip als gesperrter Rechner) sind gewollt { $sep = false; echo "   $f nennt GhostStrip\n"; }
 t($sep, 'GhostStrip ist weder in der Web-API, im Claude-Konnektor (mcpconn), in botapi noch in der GhostSocial-API');
 
 // ---------- Zentrale: Schalter der Besitzerin ----------
