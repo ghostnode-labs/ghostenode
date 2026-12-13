@@ -1417,7 +1417,11 @@ zusätzlich immer **Verified 18+** mit eingeschaltetem NSFW-Schalter, Zwei-Fakto
 - Gilt gleich für das Tor (Einlass + Neu-Prüfung alle 2 min), „Mit GhostNode anmelden“ (App „darkroom“), den Darkroom-Link auf der Webseite
   und den Abgleich (Darkroom-Admin nur Superuser + Verified 18+; bei hart zusätzlich das Recht). Umschalten wirkt bei der nächsten Prüfung:
   hart → weich beendet keine Sitzung, weich → hart beendet Sitzungen ohne Recht bei der nächsten Anfrage.
-- Umschalten auch in der Zentrale (Server → „🔞 Darkroom – Sperre“) – **nur die Besitzerin**, mit Passwort + 2FA, im Audit-Log.
+- Umschalten auch in der Zentrale (Server → „🔞 Darkroom – Sperre“) – **nur die Besitzerin**, mit Passwort + 2FA, im Audit-Log. Auf **weich**
+  (Schutz sinkt) zusätzlich nur mit **Geräte-Freigabe** auf ihrem eingetragenen Gerät (Admin-App, wie die manuelle 18+-Vergabe); ohne
+  Freigabe-Gerät geht weich nur im Terminal. Auf **hart** sofort (offene weich-Anfragen verfallen). `remove` setzt die Sperre auf hart zurück.
+- Registrierung „offen“ schaltet nur Pixelfeds ConfigCache (`config_cache` hat in v0.15.2 Vorrang vor der .env); `OPEN_REGISTRATION` in der
+  .env des Darkrooms bleibt immer `false`.
 
 **Eigene Registrierung (`--registrierung=aus|pruefung|offen`, Standard aus; pruefung/offen brauchen Mailversand über Mailcow oder Postfach):**
 - `pruefung` – Antrag, die Moderation prüft. `offen` – jede Person, die durchs Tor kommt, kann ein eigenes Konto anlegen.
