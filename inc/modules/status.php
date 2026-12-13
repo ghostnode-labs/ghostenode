@@ -112,6 +112,8 @@ function st_public_services(): array {
     }
     $px = $ag['pixelfed'] ?? null;   // 📸 Pixelfed (Block gn-pixelfed): /api/v1/instance antwortet ohne Anmeldung (bei Not-Aus/Wartung 503 → „gestört“)
     if (is_array($px) && !empty($px['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($px['url'] ?? ''))) $out['pixelfed'] = ['📸', 'Bilder (Pixelfed)', 'http', $px['url'] . '/api/v1/instance', '2xx'];
+    $mx = $ag['matrix'] ?? null;   // 💬 GhostChat (Block gn-matrix): /_matrix/client/versions antwortet ohne Anmeldung (bei Not-Aus 503 → „gestört“)
+    if (is_array($mx) && !empty($mx['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($mx['url'] ?? ''))) $out['matrix'] = ['💬', 'GhostChat (Chat)', 'http', $mx['url'] . '/_matrix/client/versions', '2xx'];
     if (st_agent_unit($ag, 'mumble-server') !== null && $host !== '') $out['mumble'] = ['🎙', 'Mumble (Sprachchat)', 'tcp', $host, 64738];
     if (function_exists('fd_info') || is_file(APP_ROOT . '/inc/modules/fdroid.php')) {
         require_once APP_ROOT . '/inc/modules/fdroid.php';
