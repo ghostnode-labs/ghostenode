@@ -215,6 +215,37 @@ t(str_contains($src, "'user_pw_link' => 'users.manage'") && str_contains($src, '
 $dict = (string)file_get_contents($root . '/assets/js/site-dict.js');
 t(str_contains($dict, '"Neues Passwort senden":"Send new password"') && str_contains($dict, '新しいパスワードを送信'), 'Knopftext übersetzt (de/en/fr/ja)');
 
+// ---------- Adresse der Webseite im Link (kein Host-Header-Trick) ----------
+$srvBak = $_SERVER; $suBak = setting('site_url', ''); $envBak = getenv('GN_SITE_URL');
+set_setting('site_url', ''); putenv('GN_SITE_URL');
+$web = function (array $srv) use ($srvBak) { $_SERVER = array_merge($srvBak, ['HTTPS' => 'on', 'SCRIPT_NAME' => '/admin.php'], $srv); return errmsg(fn() => pwl_base('fpm-fcgi')) ?: pwl_base('fpm-fcgi'); };
+t($web(['HTTP_HOST' => 'ghostnode.test', 'SERVER_NAME' => 'ghostnode.test']) === 'https://ghostnode.test', 'Link-Adresse: passender Host → https://host');
+t($web(['HTTP_HOST' => 'www.ghostnode.test', 'SERVER_NAME' => 'ghostnode.test']) === 'https://www.ghostnode.test', 'Link-Adresse: www.-Variante des vhosts erlaubt');
+t(str_contains($web(['HTTP_HOST' => 'evil.example', 'SERVER_NAME' => 'ghostnode.test']), 'nicht eindeutig'), 'Link-Adresse: fremder Host-Kopf (≠ server_name) → abgelehnt');
+t(str_contains($web(['HTTP_HOST' => 'ghostnode.test:evil.example', 'SERVER_NAME' => 'ghostnode.test']), 'nicht eindeutig'), 'Link-Adresse: „host:fremd“ → abgelehnt');
+t(str_contains($web(['HTTP_HOST' => 'ghostnode.test', 'SERVER_NAME' => 'ghostnode.test', 'HTTPS' => '']), 'nicht eindeutig'), 'Link-Adresse: ohne https → abgelehnt');
+putenv('GN_SITE_URL=https://ghostnode.example');
+t($web(['HTTP_HOST' => 'evil.example', 'SERVER_NAME' => 'evil.example']) === 'https://ghostnode.example', 'Link-Adresse: GN_SITE_URL geht vor dem Host-Kopf');
+putenv('GN_SITE_URL');
+$_SERVER = array_merge($srvBak, ['HTTP_HOST' => 'evil.example', 'SERVER_NAME' => 'ghostnode.test']);
+$gotMail = false;
+// pwl_send läuft hier unter PHP_SAPI cli (fester Rückfall); der Web-Fall ist oben über pwl_base geprüft – hier nur: nie der Host-Kopf
+$mailTo = '';
+try { pwl_send($owner, $M, function ($to, $sub, $txt) use (&$gotMail, &$mailTo) { $gotMail = true; $mailTo = $txt; return true; }, fn() => true); } catch (Throwable $e) {}
+t($gotMail && !str_contains($mailTo, 'evil.example'), 'Senden: Link enthält nie den Host-Kopf der Anfrage');
+$_SERVER = $srvBak; set_setting('site_url', $suBak); if ($envBak !== false) putenv('GN_SITE_URL=' . $envBak);
+
+// ---------- Nur diese Wege ändern users.email / email_verified ----------
+$writers = [];
+$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+foreach ($it as $f) {
+    $pth = substr((string)$f, strlen($root) + 1);
+    if (!str_ends_with($pth, '.php') || preg_match('#^(tools/tests|vendor|\.claude|node_modules|server/pelican-plugins)/#', $pth)) continue;
+    if (preg_match_all('/UPDATE\s+users\s+SET[^;\n]*?\b(email|email_verified)\s*=/i', (string)file_get_contents((string)$f), $mm)) $writers[$pth] = count($mm[0]);
+}
+ksort($writers);
+t($writers === ['admin.php' => 2, 'inc/core/accounts.php' => 3], 'nur bekannte Stellen schreiben users.email/email_verified (eigenes Konto, Discord, Registrierung): ' . json_encode($writers));
+
 // ---------- HTTP: admin.php + passwort-neu.php ----------
 $cfgFile = $tmp . '/cfg.json'; file_put_contents($cfgFile, json_encode($cfg));
 $mailLog = $tmp . '/mails.log';

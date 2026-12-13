@@ -116,6 +116,31 @@ function pwl_notice_default(int $uid, string $subject, string $text): bool {
     } catch (Throwable $e) { return false; }
 }
 
+/**
+ * Adresse der Webseite für den Link. Nie blind aus dem Host-Kopf der Admin-Anfrage: sonst könnte ein Admin mit einem gefälschten
+ * „Host:“ den Link des Opfers auf eine eigene Domain lenken und das Token abgreifen (Host-Header-Injection, OWASP Forgot Password
+ * Cheat Sheet). Reihenfolge: Einstellung site_url → GN_SITE_URL → aus der Anfrage nur, wenn der Host ein schlichter Name ist, zum
+ * server_name des vhosts passt (SERVER_NAME, ohne „www.“) und https benutzt wird (http nur für localhost). Sonst PwlError.
+ */
+function pwl_base(?string $sapi = null): string {   // $sapi: nur Tests
+    $rx = '#^https://[A-Za-z0-9.\-]+(:\d{1,5})?(/[\w./\-]*)?$#';
+    foreach ([(string)setting('site_url', ''), (string)getenv('GN_SITE_URL')] as $s) if (preg_match($rx, trim($s))) return rtrim(trim($s), '/');
+    if (($sapi ?? PHP_SAPI) === 'cli') { require_once __DIR__ . '/me.php'; return me_site(); }
+    $raw = (string)($_SERVER['HTTP_HOST'] ?? '');
+    $bad = new PwlError('Die Adresse der Webseite ist nicht eindeutig (Einstellung site_url bzw. GN_SITE_URL fehlt) – Link nicht gesendet.');
+    if (!preg_match('/^([A-Za-z0-9.\-]+)(:\d{1,5})?$/', $raw, $m)) throw $bad;
+    $host = strtolower($m[1]);
+    $local = (bool)preg_match('/^(localhost|127\.\d+\.\d+\.\d+)$/', $host);
+    $sn = strtolower((string)($_SERVER['SERVER_NAME'] ?? ''));
+    $strip = fn(string $h) => preg_replace('/^www\./', '', $h);
+    if (preg_match('/^[a-z0-9\-]+(\.[a-z0-9\-]+)+$/', $sn) && $strip($sn) !== $strip($host)) throw $bad;
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    if (!$https && !$local) throw $bad;
+    $dir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
+    if (!preg_match('#^(/[\w.\-]+)*$#', $dir)) $dir = '';
+    return ($https ? 'https' : 'http') . '://' . $raw . $dir;
+}
+
 // ---------------------------------------------------------------- Senden
 
 /**
@@ -136,6 +161,7 @@ function pwl_send(array $actor, int $uid, ?callable $mail = null, ?callable $not
         audit('Passwort-Link: kein Zustellweg', '@' . $t['username'] . ' – keine bestätigte E-Mail-Adresse; nichts gesendet', 'info', $actor);
         return ['none' => true];
     }
+    $base = pwl_base();   // vor dem Anlegen: ohne eindeutige Adresse kein Link
     $now = pwl_now();
     $db->prepare('DELETE FROM pw_links WHERE created < ?')->execute([$now - PWL_KEEP_DAYS * 86400]);
     $db->prepare('UPDATE pw_links SET revoked = 1 WHERE user_id = ? AND used_at = 0 AND revoked = 0')->execute([$uid]);   // neuer Link → alte ungültig
@@ -143,8 +169,7 @@ function pwl_send(array $actor, int $uid, ?callable $mail = null, ?callable $not
     $db->prepare('INSERT INTO pw_links (user_id, token_hash, session_version, created, expires, created_by, channels) VALUES (?, ?, ?, ?, ?, ?, ?)')
         ->execute([$uid, pwl_hash($token), (int)$t['session_version'], $now, $now + PWL_TTL, (int)$actor['id'], implode(',', array_keys($ch))]);
     $lid = (int)$db->lastInsertId();
-    require_once __DIR__ . '/me.php';
-    $url = me_site() . '/passwort-neu.php#t=' . $token;
+    $url = $base . '/passwort-neu.php#t=' . $token;
     $sent = []; $to = [];
     if (isset($ch['email'])) {
         $ok = false;
