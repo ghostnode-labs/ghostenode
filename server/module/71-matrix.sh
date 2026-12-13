@@ -68,7 +68,7 @@ MX_UID=991                                            # Benutzer im Synapse-Abbi
 MX_IDP=ghostnode                                      # idp_id → auth_provider „oidc-ghostnode“ (nie ändern: Konten hängen daran)
 MX_BOT=gnsystem
 MX_SYNC_MAX=${MX_SYNC_MAX:-25}                        # mehr Sperren ohne Recht auf einmal → nichts tun (Schutz bei falscher Antwort der Webseite)
-MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID)
+MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS)
 MX_ENV_VARS=(MX_DB_PASS MX_MACAROON MX_FORM MX_OIDC_CLIENT_ID MX_OIDC_SECRET MX_ADMIN_TOKEN)
 
 mx_installed() { [ -f "$MX_CONF" ]; }
@@ -95,6 +95,7 @@ mx_load() {
     mx_allow_ok "${MX_FED_ALLOW:-}" || MX_FED_ALLOW=""
     [[ "${MX_UPLOAD_MB:-}" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$MX_UPLOAD_MB" -le 200 ] || MX_UPLOAD_MB=50
     [ "${MX_SSO:-0}" = 1 ] || MX_SSO=0
+    [ "${MX_CALLS:-1}" = 0 ] || MX_CALLS=1                     # 📞 Anrufe 1:1: Standard AN (wirksam nur mit eigenem TURN-Server – Abschnitt „Anrufe“)
     mx_img_ok "${MX_IMAGE_RUN:-}" || MX_IMAGE_RUN=""
     [[ "${MX_ELEMENT_RUN:-}" =~ ^v[0-9]{1,2}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || MX_ELEMENT_RUN=""
     [[ "${MX_BOT_ID:-}" =~ ^@[a-z0-9._=-]{1,64}:[a-z0-9.-]{1,200}$ ]] || MX_BOT_ID=""
@@ -260,12 +261,13 @@ user_directory:
   search_all_users: true
   prefer_local_users: true
 redaction_retention_period: 7d
+$(mx_calls_yaml)
 $oidc
 EOF
 }
 mx_element_json() {   # config.json von Element Web – keine Geheimnisse; nichts von US-Clouds (keine Integrationen, Analyse, Karten, Jitsi/Element-Call von element.io)
     local base="https://${DOMAIN:-$MX_SERVER_NAME}"
-    MX_J_HS="https://$MX_HOST" MX_J_SN="$MX_SERVER_NAME" MX_J_WEB="https://$MX_WEB_HOST" MX_J_BASE="$base" MX_J_FED="${MX_FED:-0}" python3 -I -c '
+    MX_J_HS="https://$MX_HOST" MX_J_SN="$MX_SERVER_NAME" MX_J_WEB="https://$MX_WEB_HOST" MX_J_BASE="$base" MX_J_FED="${MX_FED:-0}" MX_J_CALLS="$(mx_calls_on && echo 1 || echo 0)" python3 -I -c '
 import json, os
 e = os.environ
 c = {"default_server_config": {"m.homeserver": {"base_url": e["MX_J_HS"], "server_name": e["MX_J_SN"]}},
@@ -275,8 +277,11 @@ c = {"default_server_config": {"m.homeserver": {"base_url": e["MX_J_HS"], "serve
      "sso_redirect_options": {"on_welcome_page": True, "on_login_page": True}, "logout_redirect_url": e["MX_J_BASE"] + "/",
      "help_url": e["MX_J_BASE"] + "/hilfe.php", "terms_and_conditions_links": [{"text": "Datenschutz", "url": e["MX_J_BASE"] + "/datenschutz.php"}, {"text": "Regeln", "url": e["MX_J_BASE"] + "/moderation.php"}],
      "integrations_ui_url": None, "integrations_rest_url": None, "integrations_widgets_urls": None,
-     "element_call": {"disable": True}, "show_labs_settings": False, "mobile_guide_toast": False, "enable_presence_by_hs_url": {e["MX_J_HS"]: True},
-     "setting_defaults": {"UIFeature.voip": False, "UIFeature.widgets": False, "UIFeature.locationSharing": False, "UIFeature.identityServer": False,
+     "element_call": {"disable": True}, "show_labs_settings": False,
+     # 📞 nie ein fremder Anruf-Dienst: Jitsi zeigt auf den eigenen Web-Client (dort gibt es kein Jitsi → schlägt fehl statt meet.element.io),
+     # Widgets bleiben aus (ohne sie zeigt Element in Räumen mit mehr als 2 Personen keinen Anruf-Knopf), 1:1 nur über Legacy-VoIP + eigenen TURN
+     "jitsi": {"preferred_domain": e["MX_J_WEB"][8:]}, "voip": {"obey_asserted_identity": False}, "mobile_guide_toast": False, "enable_presence_by_hs_url": {e["MX_J_HS"]: True},
+     "setting_defaults": {"UIFeature.voip": e["MX_J_CALLS"] == "1", "enableLegacyCallsVoip": e["MX_J_CALLS"] == "1", "webRtcAllowPeerToPeer": False, "UIFeature.widgets": False, "UIFeature.locationSharing": False, "UIFeature.identityServer": False,
                           "UIFeature.thirdPartyId": False, "UIFeature.registration": False, "UIFeature.passwordReset": False, "UIFeature.deactivate": False,
                           "UIFeature.feedback": False, "UIFeature.shareSocial": False, "UIFeature.urlPreviews": False}}
 print(json.dumps(c, indent=2, ensure_ascii=False))'
@@ -518,11 +523,14 @@ mx_files() {   # Compose, homeserver.yaml (0600, UID 991), Datenordner
     install -d -m 0750 "$MX_COMPOSE_DIR" "$MX_DATA"
     install -d -m 0700 "$MX_DATA/$MX_PG_DIR" "$MX_HOME"
     install -d -m 0750 -o "$MX_UID" -g "$MX_UID" "$MX_DATA/synapse"
+    mx_calls_files   # 📞 vor homeserver.yaml: TURN-Geheimnis als Datei (setzt MX_CALLS_OK / MX_CALLS_SEC_CHANGED)
     local tmp; tmp=$(mktemp "$MX_COMPOSE_DIR/.compose.XXXXXX")
     mx_compose_yml > "$tmp"; chmod 640 "$tmp"; mv -f "$tmp" "$MX_COMPOSE_DIR/docker-compose.yml"
     tmp=$(umask 077; mktemp "$MX_DATA/synapse/.homeserver.XXXXXX")
     mx_hs_yaml > "$tmp"; chmod 600 "$tmp"; chown "$MX_UID:$MX_UID" "$tmp" 2>/dev/null || true
     if cmp -s "$tmp" "$MX_DATA/synapse/homeserver.yaml"; then rm -f "$tmp"; MX_HS_CHANGED=0; else mv -f "$tmp" "$MX_DATA/synapse/homeserver.yaml"; MX_HS_CHANGED=1; fi
+    [ "${MX_CALLS_SEC_CHANGED:-0}" = 1 ] && MX_HS_CHANGED=1   # Synapse liest turn.secret nur beim Start
+    return 0
 }
 mx_element() {   # Element Web: fester Release, SHA-256 geprüft, entpackt nach $MX_WEB_ROOT/element-<v>, „current“ zeigt darauf; config.json immer neu
     local v=$1 dir=$MX_WEB_ROOT/element-$1 tmp out
@@ -650,7 +658,9 @@ mx_wache_apply() {   # mx_wache_apply 1|0 – idempotent; nie „die“
     local mark=$MX_HOME/panik-down
     if [ "$1" = 1 ]; then
         if [ ! -f "$mark" ] || ! grep -q 'GN-MATRIX-NOTAUS' "$MX_NGINX_DIR/sites-available/$MX_SITE" 2>/dev/null; then
+            local neu=0; [ -f "$mark" ] || neu=1
             install -d -m 0700 "$MX_HOME"; date +%s > "$mark"
+            [ "$neu" = 1 ] && mx_calls_cut
             if MX_NOTAUS=1 mx_nginx_write leise; then ok "Not-Aus der Webseite: GhostChat gesperrt (nginx 503 – auch keine Föderation)"; mx_state || true
             else warn "Not-Aus: nginx-503-Block nicht übernommen (nginx -t: $MX_NGINX_WHY) – nächster Versuch in 1 min."; return 1; fi
         fi
@@ -725,7 +735,7 @@ mx_state() {   # Stand für Admin → Server (ohne Geheimnisse; der Agent ergän
     local z='{}' sy='{}'
     if [ -n "$(mx_env_get MX_ADMIN_TOKEN)" ]; then z=$(mx_tok_json | mx_py zahlen 2>/dev/null) || z='{}'; fi
     sy=$(cat "$MX_HOME/sync-stand.json" 2>/dev/null) || sy='{}'
-    MX_J_Z=$z MX_J_S=$sy python3 -I -c 'import json,os,sys,time
+    MX_J_Z=$z MX_J_S=$sy MX_J_C=$(mx_calls_state_json) python3 -I -c 'import json,os,sys,time
 e=os.environ; a=sys.argv
 def j(k):
     try: d=json.loads(e[k]); return d if isinstance(d, dict) else {}
@@ -735,9 +745,146 @@ n = lambda d, k: d[k] if isinstance(d.get(k), int) and d[k] >= 0 else -1
 print(json.dumps({"installed": True, "url": "https://" + a[1], "web_url": "https://" + a[2], "server_name": a[3], "version": a[4], "pinned": a[5],
     "element": a[6], "element_pinned": a[7], "sso": a[8] == "1", "federation": a[9] == "1", "federation_allow": [x for x in a[10].split(",") if x],
     "panik": a[11] == "1", "upload_mb": int(a[12]), "users": n(z, "users"), "users_locked": n(z, "locked"), "rooms": n(z, "rooms"),
-    "sync_time": n(s, "time"), "sync_over": n(s, "ueber"), "updated": int(time.time())}))' "$MX_HOST" "$MX_WEB_HOST" "$MX_SERVER_NAME" "$(mx_run_version)" "$MX_VERSION" \
+    "sync_time": n(s, "time"), "sync_over": n(s, "ueber"), "calls": j("MX_J_C"), "updated": int(time.time())}))' "$MX_HOST" "$MX_WEB_HOST" "$MX_SERVER_NAME" "$(mx_run_version)" "$MX_VERSION" \
         "$(mx_element_ver)" "$MX_ELEMENT_VERSION" "${MX_SSO:-0}" "${MX_FED:-0}" "${MX_FED_ALLOW:-}" "$([ -f "$MX_HOME/panik-down" ] && echo 1 || echo 0)" "$MX_UPLOAD_MB" > "$MX_STATE.tmp" || { rm -f "$MX_STATE.tmp"; return 1; }
     chown root:"${APP_USER:-root}" "$MX_STATE.tmp" 2>/dev/null || true; chmod 640 "$MX_STATE.tmp"; mv -f "$MX_STATE.tmp" "$MX_STATE"
+}
+
+# ---- 📞 Anrufe (1:1, Legacy-Matrix-VoIP) über den eigenen TURN-Server (Modul gn-turn, coturn auf turn.<domain>)
+# Eigene Umsetzung. Gelesen (nichts übernommen): Synapse v1.166.0 docs/usage/configuration/config_documentation.md (turn_uris,
+# turn_shared_secret_path – liest die Datei einmal beim Start und schneidet Leerzeichen ab, turn_user_lifetime, turn_allow_guests),
+# synapse/config/voip.py + synapse/rest/client/voip.py (Benutzername „Ablauf:@name:domain“, Passwort HMAC-SHA1 = coturn „use-auth-secret“);
+# Element Web v1.12.36 docs/config.md (jitsi, voip, element_call, UIFeature.voip/widgets), apps/web/src/hooks/room/useRoomCall.ts (Räume mit mehr
+# als 2 Personen brauchen Widgets → ohne Widgets kein Jitsi/Element Call), LegacyCallHandler.tsx + settings/controllers/FallbackIceServerController.ts
+# (Rückfall turn.matrix.org nur, wenn der Server KEINE TURN-Adressen liefert; abschaltbar nur über .well-known „io.element.voip.disable_fallback_ice“
+# – liefert die Webseite, matrixwk.php), settings/Settings.tsx (webRtcAllowPeerToPeer, enableLegacyCallsVoip: Ebene CONFIG erlaubt).
+#   Standard      an, sobald coturn hier eingerichtet ist; ohne TURN bleiben Anrufe AUS (fail closed: kein Anruf-Knopf, kein fremder STUN/TURN)
+#   Geheimnis     static-auth-secret aus /etc/turnserver.conf (was coturn wirklich nutzt) → $MX_DATA/synapse/turn.secret (0600, UID 991),
+#                 nur über Umleitungen – nie in argv, nie im Protokoll, nie im Stand für die Webseite
+#   Datenschutz   webRtcAllowPeerToPeer=false: Medien laufen nur über das Relais (die Gegenseite sieht keine IP-Adresse); Medien bleiben
+#                 Ende-zu-Ende verschlüsselt (DTLS-SRTP) – coturn leitet nur weiter. Gilt gleich für 🔞-Räume (nichts verlässt den Server).
+#   Firewall      nichts Neues: 3478, 5349/tcp und die Relais-Ports öffnet gn-firewall für den Teil „turn“
+#   Gruppen       noch nicht (Element Call + LiveKit + lk-jwt-service braucht Synapse ≥ 1.167) – „--gruppen=an“ wird abgelehnt
+MX_TURN_CONF=${MX_TURN_CONF:-/etc/turnserver.conf}
+MX_TURN_CERT=${MX_TURN_CERT:-/etc/coturn/certs/fullchain.pem}
+mx_turn_secret() {   # → Geheimnis von coturn auf stdout (nur in Datei/Variable umleiten, nie als Argument); Rückgabe 1 = fehlt/unsicher/ungültig
+    # Prüfen und Lesen über DIESELBE geöffnete Datei (fd 0): kein Austausch zwischen Prüfung und Lesen (TOCTOU), keine Verknüpfung
+    local f=$MX_TURN_CONF s c st
+    [ -f "$f" ] && [ ! -L "$f" ] || return 1
+    {
+        st=$(stat -L -c '%u %a %d:%i' /dev/stdin 2>/dev/null) || return 1
+        [ "${st##* }" = "$(stat -c %d:%i "$f" 2>/dev/null)" ] || return 1          # geöffnete Datei = der Pfad selbst (keine Verknüpfung/kein Tausch)
+        [ "${st%% *}" = "$(id -u)" ] || return 1                                      # root (in Tests: der ausführende Benutzer)
+        st=${st#* }; st=${st%% *}
+        (( ! (8#$st & 8#022) )) || return 1                                           # von niemand sonst änderbar
+        c=$(head -c 65536)
+    } < "$f" || return 1
+    grep -qx 'use-auth-secret' <<<"$c" || return 1                                   # nur zeitlich begrenzte Zugangsdaten (REST-API-Verfahren)
+    s=$(sed -n 's/^static-auth-secret=//p' <<<"$c" | tail -n 1)
+    [[ "$s" =~ ^[A-Za-z0-9]{32,128}$ ]] || return 1
+    printf '%s\n' "$s"
+}
+mx_turn_host() {   # Adresse des TURN-Servers: server-name aus der coturn-Einstellung, sonst TURN_HOST
+    local h; h=$(sed -n 's/^server-name=//p' "$MX_TURN_CONF" 2>/dev/null | tail -n 1)
+    mx_dom_ok "$h" || h=${TURN_HOST:-}
+    mx_dom_ok "$h" && echo "$h"
+}
+mx_turn_tls() { [ -s "$MX_TURN_CERT" ] && grep -qx 'tls-listening-port=5349' "$MX_TURN_CONF" 2>/dev/null; }
+mx_turn_ready() {   # 0 = coturn hier eingerichtet + Geheimnis brauchbar; sonst Grund in MX_TURN_WHY / MX_TURN_STATE
+    MX_TURN_WHY=""; MX_TURN_STATE=bereit
+    if [ ! -e "$MX_TURN_CONF" ]; then MX_TURN_STATE=fehlt; MX_TURN_WHY="kein eigener TURN-Server (coturn) auf diesem Server"; return 1; fi
+    if ! mx_turn_secret >/dev/null; then MX_TURN_STATE=ungueltig; MX_TURN_WHY="TURN-Einstellung $MX_TURN_CONF unbrauchbar (use-auth-secret, Geheimnis oder Rechte)"; return 1; fi
+    if [ -z "$(mx_turn_host)" ]; then MX_TURN_STATE=ungueltig; MX_TURN_WHY="Adresse des TURN-Servers fehlt/ungültig"; return 1; fi
+    return 0
+}
+mx_turn_reachable() {   # coturn läuft und lauscht auf 3478
+    is_active coturn || return 1
+    command -v ss >/dev/null 2>&1 || return 0
+    ss -lntuH 2>/dev/null | awk '{print $5}' | grep -qE ':3478$'
+}
+mx_calls_on() { [ "${MX_CALLS:-1}" = 1 ] && mx_turn_ready; }
+mx_calls_cut() {   # 📞 Not-Aus: laufende Anrufe sofort beenden – coturn neu starten verwirft ALLE Relais-Zuteilungen. Synapse ist ab jetzt
+    # hinter nginx 503: kein neuer Anruf, kein ICE-Neustart (Kandidaten laufen über Synapse) – die Anrufe kommen nicht wieder.
+    # Nur einmal beim Übergang in den Not-Aus; betrifft auch Nexus-Chat-Anrufe (data/keys/turn.json), die sich danach neu verbinden können.
+    [ -e "$MX_TURN_CONF" ] || return 0                                            # coturn nicht auf diesem Server
+    if systemctl try-restart coturn >/dev/null 2>&1; then ok "Not-Aus: laufende Anrufe beendet (TURN-Server neu gestartet)"
+    else warn "Not-Aus: TURN-Server nicht neu gestartet – laufende Anrufe enden spätestens, wenn ihre Zugangsdaten ablaufen (≤ 1 h)."; fi
+    return 0
+}
+mx_calls_files() {   # turn.secret schreiben/entfernen (atomar, 0600, UID 991) → MX_CALLS_OK=1|0, MX_CALLS_SEC_CHANGED=1|0
+    local f=$MX_DATA/synapse/turn.secret tmp
+    MX_CALLS_OK=0; MX_CALLS_SEC_CHANGED=0
+    if mx_calls_on; then
+        tmp=$(umask 077; mktemp "$MX_DATA/synapse/.turn.XXXXXX") || return 0
+        if ! mx_turn_secret > "$tmp"; then rm -f "$tmp"; return 0; fi
+        chmod 600 "$tmp"; chown "$MX_UID:$MX_UID" "$tmp" 2>/dev/null || true
+        if cmp -s "$tmp" "$f"; then rm -f "$tmp"; else mv -f "$tmp" "$f"; MX_CALLS_SEC_CHANGED=1; fi
+        MX_CALLS_OK=1
+    elif [ -e "$f" ] || [ -L "$f" ]; then rm -f "$f"; MX_CALLS_SEC_CHANGED=1; fi
+    return 0
+}
+mx_calls_yaml() {   # Abschnitt für homeserver.yaml – nur mit geschriebener turn.secret (sonst würde Synapse nicht starten)
+    local h
+    if [ "${MX_CALLS_OK:-0}" = 1 ] && h=$(mx_turn_host); then
+        echo "# 📞 Anrufe 1:1 nur über den eigenen TURN-Server – Zugangsdaten je Konto, nach 1 h ungültig (HMAC mit turn.secret = coturn static-auth-secret)"
+        echo "turn_uris:"
+        mx_turn_tls && echo "  - \"turns:$h:5349?transport=tcp\""
+        echo "  - \"turn:$h:3478?transport=udp\""
+        echo "  - \"turn:$h:3478?transport=tcp\""
+        echo "turn_shared_secret_path: /data/turn.secret"
+        echo "turn_user_lifetime: 1h"
+        echo "turn_allow_guests: false"
+    else
+        echo "# 📞 Anrufe aus (keine TURN-Adressen → Element zeigt keinen Anruf; nie ein fremder Dienst). Einschalten: ghostnode matrix anrufe an"
+        echo "turn_uris: []"
+    fi
+}
+mx_calls_state_json() {   # Teil „calls“ für den Stand der Admin-Karte (ohne Geheimnisse)
+    local on=false ready=false reach=null h
+    mx_turn_ready && ready=true
+    if [ "$ready" = true ]; then mx_turn_reachable && reach=true || reach=false; fi
+    [ "${MX_CALLS:-1}" = 1 ] && [ "$ready" = true ] && on=true
+    h=$(mx_turn_host 2>/dev/null) || h=""
+    printf '{"wanted":%s,"one_to_one":%s,"turn":"%s","turn_host":"%s","turn_reachable":%s,"turn_tls":%s,"relay_only":true,"groups":false}' \
+        "$([ "${MX_CALLS:-1}" = 1 ] && echo true || echo false)" "$on" "${MX_TURN_STATE:-fehlt}" "$h" "$reach" "$(mx_turn_tls && echo true || echo false)"
+}
+mx_calls_hint() {   # Zeile(n) für install/update/anrufe
+    if [ "${MX_CALLS:-1}" != 1 ]; then echo "  📞 Anrufe: aus (von Hand) – einschalten: ghostnode matrix anrufe an"; return 0; fi
+    if ! mx_turn_ready; then
+        warn "📞 Anrufe bleiben AUS: $MX_TURN_WHY. Einrichten: DNS-Eintrag „turn“ setzen, „ghostnode update“ (richtet coturn ein), danach „ghostnode matrix install“ – ein fremder STUN/TURN-Dienst wird nie benutzt."
+        return 0
+    fi
+    ok "📞 Anrufe 1:1 (Sprache + Video) über den eigenen TURN-Server $(mx_turn_host)$(mx_turn_tls && echo ' (auch TLS 5349)') – nur Relais, keine fremden Dienste; Gruppenanrufe: noch nicht"
+    mx_turn_reachable || warn "📞 coturn läuft nicht oder lauscht nicht auf 3478 – Anrufe kommen so nicht zustande (ghostnode check)."
+}
+mx_calls_status() {
+    mx_turn_ready || true
+    echo "  Anrufe 1:1:  $(if [ "${MX_CALLS:-1}" != 1 ]; then echo 'aus (von Hand – ghostnode matrix anrufe an)'; elif [ "$MX_TURN_STATE" = bereit ]; then echo "an – nur über den eigenen TURN-Server $(mx_turn_host)"; else echo "aus – $MX_TURN_WHY"; fi)"
+    if [ "$MX_TURN_STATE" = bereit ]; then echo "  TURN:        $(mx_turn_reachable && echo 'coturn läuft (3478)' || echo 'coturn läuft NICHT')$(mx_turn_tls && echo ', TLS 5349' || echo ', ohne TLS')"; fi
+    echo "  Gruppen:     aus (Element Call/LiveKit noch nicht – braucht Synapse ≥ 1.167)"
+}
+mx_calls_apply() {   # homeserver.yaml + turn.secret + Element-Konfiguration neu, Synapse nur bei Änderung neu starten (unter $MX_LOCK)
+    mx_files
+    mx_element "$(mx_element_ver)" || warn "Element-Konfiguration nicht erneuert – erneut: ghostnode matrix install"
+    if [ "${MX_HS_CHANGED:-0}" = 1 ] && [ -f "$MX_COMPOSE_DIR/docker-compose.yml" ]; then mx_log mx_dc restart synapse || warn "Synapse-Neustart fehlgeschlagen – ghostnode matrix logs"; fi
+    mx_state || true
+    mx_calls_hint
+}
+mx_calls_cmd() {   # ghostnode matrix anrufe [status|an|aus] [--gruppen=aus]
+    mx_installed || die "GhostChat ist hier nicht eingerichtet – zuerst: ghostnode matrix install"
+    mx_load
+    local sub=${ARGS[1]:-status} a
+    for a in "${ARGS[@]:2}"; do case "$a" in
+        --gruppen=aus|--yes|-y) ;;
+        --gruppen=an) die "Gruppenanrufe gibt es noch nicht: Element Call + LiveKit + lk-jwt-service brauchen Synapse ≥ 1.167 (fest eingetragen: $MX_VERSION). Bis dahin nur 1:1-Anrufe." ;;
+        *) die "Aufruf: ghostnode matrix anrufe [status|an|aus]" ;;
+    esac; done
+    case "$sub" in
+        status) mx_calls_status ;;
+        an|aus) MX_CALLS=$([ "$sub" = an ] && echo 1 || echo 0); mx_save
+            mx_mit_sperre mx_calls_apply || die "Anrufe: Änderung nicht übernommen (Sperre belegt?) – erneut versuchen." ;;
+        *) die "Aufruf: ghostnode matrix anrufe [status|an|aus]" ;;
+    esac
 }
 
 # ---- 🔞 GhostStrip Chat: 18+-Räume (Space + Räume) – nur das System-Konto verwaltet Mitglieder; Webseite: inc/modules/chat18.php, chat18.php.
@@ -1121,6 +1268,7 @@ mx_install() {   # mx_install [neu|update|pflege] – „pflege“ (aus „ghost
     mx_bot || true
     mx_sync || true
     mx_state || true
+    mx_calls_hint
     ok "GhostChat bereit: https://$MX_WEB_HOST · Homeserver https://$MX_HOST · Konten @name:$MX_SERVER_NAME · Föderation $([ "${MX_FED:-0}" = 1 ] && echo "an${MX_FED_ALLOW:+ (nur $MX_FED_ALLOW)}" || echo aus)"
     [ "${MX_SSO:-0}" = 1 ] || warn "Noch keine Anmeldung möglich – HTTPS + Webseite nötig, dann erneut: ghostnode matrix install"
     echo "  Zugang: Recht „chat.access“ in einer Rolle vergeben (Zentrale → Rollen); Firewall: nur 443 (Föderation läuft über 443, Port 8448 bleibt zu)."
@@ -1133,6 +1281,7 @@ mx_status() {
     echo "  Anmeldung:   $([ "${MX_SSO:-0}" = 1 ] && echo 'nur Mit GhostNode (Recht chat.access)' || echo 'aus (HTTPS/Webseite fehlt)')   Passwörter/Registrierung: aus   Upload bis ${MX_UPLOAD_MB} MB"
     echo "  Föderation:  $([ "${MX_FED:-0}" = 1 ] && echo "an${MX_FED_ALLOW:+ – nur: $MX_FED_ALLOW}" || echo 'aus (Standard)')"
     echo "  Not-Aus:     $([ -f "$MX_HOME/panik-down" ] && echo 'an – GhostChat gesperrt' || echo aus)"
+    mx_calls_status
     local u; for u in "$MX_UNIT" ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer ghostnode-matrix-strip.timer; do printf '  %-32s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
     printf '  %-32s %s\n' "Synapse /health" "$(MX_WAIT=1 mx_healthy && echo OK || echo 'keine Antwort')"
     echo "  Backup:      täglich ($CONF_DIR/backup.d/matrix.sh) – jetzt: ghostnode matrix backup"
@@ -1207,9 +1356,10 @@ cmd_matrix() {
         wache) mx_wache "${ARGS[1]:-}" ;;
         sync|abgleich) mx_sync "${ARGS[1]:-}" ;;
         strip|18) mx_strip_cmd ;;   # 🔞 GhostStrip Chat (eigene Sperre, nie die globale)
+        anrufe|anruf|calls) mx_calls_cmd ;;   # 📞 Anrufe 1:1 über den eigenen TURN-Server
         logs|log) mx_installed || die "Nicht eingerichtet."; mx_load
             mx_dc logs --no-color --tail 60 synapse 2>&1 | cut -c1-240 | LC_ALL=C sed -E 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/(access_token|password|secret|token)([=:"]+ *)[^ ,;&"]{6,}/\1\2•••/Ig' || true ;;
-        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]|sync|strip [status|sync|einrichten|raum NAME]|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]|sync|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-matrix

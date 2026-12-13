@@ -27,15 +27,24 @@ stale-nonce=600
 no-cli
 no-multicast-peers
 no-loopback-peers
-# keine Weiterleitung in private Netze (Schutz vor Missbrauch als Brücke ins Server-Netz)
+# kein TCP-Relais (RFC 6062): WebRTC braucht es nie; ohne es kann niemand über TURN TCP-Dienste erreichen – auch nicht die
+# eigene öffentliche Adresse (die darf nicht gesperrt werden, sonst gehen Relais-zu-Relais-Anrufe über diesen Server nicht)
+no-tcp-relay
+# keine Weiterleitung in private/besondere Netze (Schutz vor Missbrauch als Brücke ins Server-Netz, SSRF; Cloud-Metadaten 169.254.169.254)
 denied-peer-ip=0.0.0.0-0.255.255.255
 denied-peer-ip=10.0.0.0-10.255.255.255
 denied-peer-ip=100.64.0.0-100.127.255.255
 denied-peer-ip=127.0.0.0-127.255.255.255
 denied-peer-ip=169.254.0.0-169.254.255.255
 denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.0.0.0-192.0.0.255
 denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=198.18.0.0-198.19.255.255
+denied-peer-ip=240.0.0.0-255.255.255.255
+denied-peer-ip=::
 denied-peer-ip=::1
+denied-peer-ip=::ffff:0.0.0.0-::ffff:255.255.255.255
+denied-peer-ip=64:ff9b::-64:ff9b::ffff:ffff
 denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 simple-log

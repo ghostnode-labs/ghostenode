@@ -31,6 +31,22 @@ function sv_mx_access_roles(): array {
     return $out;
 }
 
+/** 📞 Zeilen „Anrufe“ (Stand vom Root-Script, Block gn-matrix: mx_calls_state_json) – ohne Stand nur „–“ */
+function sv_mx_calls_rows(?array $c, callable $row): string {
+    if ($c === null) return $row('Anrufe 1:1', '–');
+    $host = is_string($c['turn_host'] ?? null) && preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/', $c['turn_host']) ? $c['turn_host'] : '';
+    $turn = in_array($c['turn'] ?? null, ['bereit', 'fehlt', 'ungueltig'], true) ? $c['turn'] : 'fehlt';
+    if (!empty($c['one_to_one'])) $h = $row('Anrufe 1:1', 'an – Sprache + Video nur über den eigenen TURN-Server (Relais, keine IP an die Gegenseite)', 'sv-ok');
+    elseif (empty($c['wanted'])) $h = $row('Anrufe 1:1', 'aus (von Hand) – <code>ghostnode matrix anrufe an</code>');
+    else $h = $row('Anrufe 1:1', $turn === 'fehlt' ? 'aus – kein eigener TURN-Server (coturn) auf diesem Server' : 'aus – TURN-Einstellung unbrauchbar (<code>ghostnode matrix anrufe status</code>)', 'sv-warn');
+    if ($turn === 'bereit') {
+        $reach = $c['turn_reachable'] ?? null;
+        $h .= $row('TURN-Server', ($host !== '' ? e($host) . ' ' : '') . ($reach === true ? '● erreichbar' : ($reach === false ? '● nicht erreichbar' : '–'))
+            . (!empty($c['turn_tls']) ? ' <span class="muted small">(auch TLS 5349)</span>' : ''), $reach === true ? 'sv-ok' : ($reach === false ? 'sv-bad' : ''));
+    }
+    return $h . $row('Gruppenanrufe', !empty($c['groups']) ? 'an' : 'aus <span class="muted small">(noch nicht – kein Jitsi, kein fremder Dienst)</span>');
+}
+
 /** Karte (HTML) oder '' – $d = Stand vom Agent, $btn = Auftrags-Knopf (oder null), $u = angemeldete Person */
 function sv_matrix_card(?array $d, ?callable $btn, ?array $u): string {
     if (!$u || !empty($u['preview']) || !in_array('system.manage', (array)($u['permissions'] ?? []), true)) return '';
@@ -61,6 +77,7 @@ function sv_matrix_card(?array $d, ?callable $btn, ?array $u): string {
     $h .= $row('Anmeldung', $sso ? 'nur „Mit GhostNode anmelden“' : 'aus (noch kein HTTPS oder Webseite nicht hier)', $sso ? 'sv-ok' : 'sv-warn')
         . $row('Eigene Registrierung / Passwörter', 'aus')
         . $row('Föderation', $fed ? 'an' . ($allow ? ' – nur: ' . e(implode(', ', array_slice($allow, 0, 8))) . (count($allow) > 8 ? ' …' : '') : ' – mit allen Servern') : 'aus (Standard – nur dieser Server)', $fed ? 'sv-warn' : '')
+        . sv_mx_calls_rows(is_array($d['calls'] ?? null) ? $d['calls'] : null, $row)
         . $row('Verschlüsselung', 'Ende-zu-Ende in privaten Räumen und Direktnachrichten (Standard)')
         . $row('Backup', 'täglich: Datenbank + Signaturschlüssel + Medien + Einstellungen');
     $over = isset($d['sync_over']) && is_int($d['sync_over']) ? $d['sync_over'] : 0;

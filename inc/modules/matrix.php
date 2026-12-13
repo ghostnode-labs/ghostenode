@@ -29,7 +29,9 @@ function mx_host(): string {
 function mx_wellknown(string $kind): ?array {
     $h = mx_host();
     if ($h === '') return null;
-    if ($kind === 'client') return ['m.homeserver' => ['base_url' => 'https://' . $h]];
+    // 📞 io.element.voip.disable_fallback_ice: Element fragt nie, ob es den fremden STUN-Server turn.matrix.org benutzen darf
+    // (Element Web v1.12.36 settings/controllers/FallbackIceServerController.ts) – Anrufe laufen nur über den eigenen TURN-Server
+    if ($kind === 'client') return ['m.homeserver' => ['base_url' => 'https://' . $h], 'io.element.voip' => ['disable_fallback_ice' => true]];
     if ($kind === 'server') return setting('matrix_federation', '0') === '1' ? ['m.server' => $h . ':443'] : null;
     return null;
 }
