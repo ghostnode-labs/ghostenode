@@ -64,16 +64,16 @@ function gh_wd_enumerate(int $page = GH_ENUM_PAGE, int $limit = 0): array {
     ksort($out);
     return $limit > 0 ? array_slice($out, 0, $limit, true) : $out;
 }
-/** Grunddaten eines Blocks → [qid => [de, en, date, steam, gog, pcgw, site]] */
+/** Grunddaten eines Blocks → [qid => [de, en, date, steam, gog, pcgw, site, img]] (img = Wikidata P18/P154: Bild bzw. Logo auf Wikimedia Commons) */
 function gh_wd_main(array $ids): array {
-    $q = 'SELECT ?g (MIN(?d) AS ?date) (SAMPLE(?lde) AS ?de) (SAMPLE(?len) AS ?en) (SAMPLE(?steam) AS ?steam) (SAMPLE(?gog) AS ?gog) (SAMPLE(?pcgw) AS ?pcgw) (SAMPLE(?site) AS ?site) WHERE { VALUES ?g { ' . gh_wd_values($ids) . ' } '
+    $q = 'SELECT ?g (MIN(?d) AS ?date) (SAMPLE(?lde) AS ?de) (SAMPLE(?len) AS ?en) (SAMPLE(?steam) AS ?steam) (SAMPLE(?gog) AS ?gog) (SAMPLE(?pcgw) AS ?pcgw) (SAMPLE(?site) AS ?site) (SAMPLE(?img) AS ?img) WHERE { VALUES ?g { ' . gh_wd_values($ids) . ' } '
         . 'OPTIONAL { ?g wdt:P577 ?d } OPTIONAL { ?g rdfs:label ?lde . FILTER(LANG(?lde) = "de") } OPTIONAL { ?g rdfs:label ?len . FILTER(LANG(?len) = "en") } '
-        . 'OPTIONAL { ?g wdt:P1733 ?steam } OPTIONAL { ?g wdt:P2725 ?gog } OPTIONAL { ?g wdt:P6337 ?pcgw } OPTIONAL { ?g wdt:P856 ?site } } GROUP BY ?g';
+        . 'OPTIONAL { ?g wdt:P1733 ?steam } OPTIONAL { ?g wdt:P2725 ?gog } OPTIONAL { ?g wdt:P6337 ?pcgw } OPTIONAL { ?g wdt:P856 ?site } OPTIONAL { ?g wdt:P18 ?i18 } OPTIONAL { ?g wdt:P154 ?i154 } BIND(COALESCE(?i18, ?i154) AS ?img) } GROUP BY ?g';
     $out = [];
     foreach (gh_sparql($q) as $r) {
         $id = gh_wd_qid(gh_wd_val($r, 'g'));
         if ($id > 0) $out[$id] = ['de' => gh_wd_val($r, 'de'), 'en' => gh_wd_val($r, 'en'), 'date' => gh_wd_val($r, 'date'), 'steam' => gh_wd_val($r, 'steam'), 'gog' => gh_wd_val($r, 'gog'),
-            'pcgw' => gh_wd_val($r, 'pcgw'), 'site' => gh_wd_val($r, 'site')];
+            'pcgw' => gh_wd_val($r, 'pcgw'), 'site' => gh_wd_val($r, 'site'), 'img' => gh_wd_val($r, 'img')];
     }
     return $out;
 }
@@ -150,11 +150,11 @@ function gh_import_batch(array $ids, array $mods, int $runId, ?Db $db = null): i
             $st = $db->prepare('SELECT id, name_de, name_en FROM terms WHERE id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')'); $st->execute($chunk);
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $names[(int)$r['id']] = ['de' => (string)$r['name_de'], 'en' => (string)$r['name_en']];
         }
-        $gu = $db->prepare('INSERT INTO games (qid, title, title_de, title_en, norm, n_de, n_en, tsort, rel_date, rel_prec, rel_year, steam_id, gog_id, pcgw_id, website, solo, multi, deleted, seen, updated, wd_mod)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+        $gu = $db->prepare('INSERT INTO games (qid, title, title_de, title_en, norm, n_de, n_en, tsort, rel_date, rel_prec, rel_year, steam_id, gog_id, pcgw_id, website, img_wd, solo, multi, deleted, seen, updated, wd_mod)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
             ON CONFLICT(qid) DO UPDATE SET title = excluded.title, title_de = excluded.title_de, title_en = excluded.title_en, norm = excluded.norm, n_de = excluded.n_de, n_en = excluded.n_en, tsort = excluded.tsort,
                 rel_date = excluded.rel_date, rel_prec = excluded.rel_prec, rel_year = excluded.rel_year, steam_id = excluded.steam_id, gog_id = excluded.gog_id, pcgw_id = excluded.pcgw_id,
-                website = excluded.website, solo = excluded.solo, multi = excluded.multi, deleted = 0, seen = excluded.seen, updated = excluded.updated, wd_mod = excluded.wd_mod');
+                website = excluded.website, img_wd = excluded.img_wd, solo = excluded.solo, multi = excluded.multi, deleted = 0, seen = excluded.seen, updated = excluded.updated, wd_mod = excluded.wd_mod');
         $su = $db->prepare('INSERT INTO games (qid, deleted, seen, updated, wd_mod) VALUES (?, 2, ?, ?, ?) ON CONFLICT(qid) DO UPDATE SET deleted = 2, seen = excluded.seen, updated = excluded.updated, wd_mod = excluded.wd_mod');
         $gd = $db->prepare('DELETE FROM game_terms WHERE game = ?');
         $gi = $db->prepare('INSERT OR IGNORE INTO game_terms (game, role, term) VALUES (?, ?, ?)');
@@ -177,7 +177,7 @@ function gh_import_batch(array $ids, array $mods, int $runId, ?Db $db = null): i
             [$solo, $multi] = gh_mode_flags(array_values($rel[$q]['mode'] ?? []), $names);
             $nde = gh_norm($de); $nen = gh_norm($en);
             $norm = trim($nen . ($nde !== '' && $nde !== $nen ? ' ' . $nde : ''));
-            $gu->execute([$q, $title, $de, $en, $norm, $nde, $nen, gh_norm($title), $rd, $rp, $ry, $steam, $gog, $pcgw, $site, $solo, $multi, $runId, $now, (int)($mods[$q] ?? 0)]);
+            $gu->execute([$q, $title, $de, $en, $norm, $nde, $nen, gh_norm($title), $rd, $rp, $ry, $steam, $gog, $pcgw, $site, gh_wd_commons_file($m['img']), $solo, $multi, $runId, $now, (int)($mods[$q] ?? 0)]);
             $gd->execute([$q]);
             foreach ($rel[$q] ?? [] as $role => $ts) foreach ($ts as $t) $gi->execute([$q, $role, $t]);
             $n++;
