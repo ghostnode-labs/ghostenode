@@ -178,6 +178,7 @@ body.me{padding:0;display:block}
 .lic-key{border-bottom:1px solid rgba(255,255,255,.08);padding:6px 0 10px}.lic-key:last-child{border-bottom:0}
 .lic-dev summary{cursor:pointer;min-height:28px;display:flex;align-items:center;color:var(--accent-cyan);font-size:.85rem}.lic-dev summary:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
 .muted{color:var(--text-muted);font-size:.85rem}
+.me-age-acts{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.me-card .me-age-btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;flex:1 1 240px;box-sizing:border-box;text-decoration:none}.me-card .me-age-btn[aria-disabled="true"]{cursor:not-allowed;border-style:dashed}.me-age-st{margin:8px 0}
 code{background:rgba(255,255,255,.06);padding:1px 6px}
 </style></head><body class="me">
 <div class="me-wrap">
@@ -188,14 +189,7 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 <?php if ($err): ?><div class="me-card bad">⚠ <?php echo e($err); ?></div><?php endif; ?>
 
 <?php if ($tab === 'notes' || $tab === 'age'): require_once __DIR__ . '/inc/modules/nexusacct.php'; $ag = nx_web_age_state($uid); ?>
-<form method="POST" class="me-card" id="age"><input type="hidden" name="tab" value="<?php echo e($tab); ?>"><input type="hidden" name="action" value="age18"><h3>🔞 Altersfreigabe (Verified 18+)</h3>
-<?php if (!$ag['linked']): ?><p class="muted">Für „Verified 18+“ (18+-Bereich der Webseite, VRC Nexus, Discord-Bot) braucht die Webseite dein VRChat-Konto: zuerst im <a href="nexus.php">Dashboard → VRC Nexus</a> mit VRChat anmelden.</p>
-<?php else: ?>
-<p><?php if ($ag['banned']): ?><span class="bad">Dein Nexus-Konto ist gesperrt.</span><?php elseif ($ag['verified'] && !empty($ag['manual'])): ?><span class="ok">✔ 18+ manuell freigegeben bis <?php echo e(date('d.m.Y', $ag['until'])); ?> (von der Besitzerin)</span><?php echo $ag['nsfw'] ? ' · NSFW an' : ' · NSFW aus (in der App oder Nexus Web einschalten)'; ?> · Mit „18+ über VRChat bestätigen“ ersetzt du sie durch VRChats eigene Verifizierung.<?php elseif ($ag['verified']): ?><span class="ok">✔ Verified 18+</span> – gültig bis <?php echo e(date('d.m.Y', $ag['until'])); ?><?php echo $ag['nsfw'] ? ' · NSFW an' : ' · NSFW aus (in der App oder Nexus Web einschalten)'; ?><?php else: ?><span class="muted">Noch nicht bestätigt<?php echo $ag['status'] !== '' ? ' (' . e($ag['status']) . ')' : ''; ?>.</span><?php endif; ?></p>
-<p class="muted">Die Webseite fragt dein verbundenes VRChat-Konto (<code data-no-i18n><?php echo e($ag['name'] ?: $ag['vrc_id']); ?></code>) selbst ab und übernimmt nur VRChats eigene Altersverifizierung. Es wird kein Ausweis und kein Geburtsdatum gespeichert – nur „bestätigt“ und das Datum. Gültig <?php echo (int)(nx_age_valid() / 86400); ?> Tage, danach hier neu bestätigen.</p>
-<?php if (!$ag['banned']): ?><button class="btn btn-gold">18+ über VRChat bestätigen</button><?php endif; ?>
-<?php if (!$ag['banned'] && !$ag['verified']): ?><p class="muted">Klappt die Bestätigung über VRChat nicht? <a href="alter18.php">🪪 18+ per Ausweis-Prüfung</a> – freiwillig, die Besitzerin prüft persönlich, die Kopie wird danach gelöscht.</p><?php endif; ?>
-<?php endif; ?></form>
+<?php echo me_age_card($uid, $ag, $tab); ?>
 <?php endif; ?>
 <?php if ($tab === 'notes'): ?>
 <div class="me-card"><h3>🔔 Benachrichtigungen <?php if ($unread): ?><small class="muted">(<?php echo $unread; ?> neu)</small><?php endif; ?></h3>

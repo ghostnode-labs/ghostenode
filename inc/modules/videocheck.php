@@ -5,13 +5,14 @@ declare(strict_types=1);
  * 🎥 Video-Hilfe zur 18+-Prüfung per Ausweis-Upload (Besitzerin 2026-12-11) – NUR eine Hilfe, NIE eine automatische Freigabe.
  *
  * Ablauf
- *  1. alter18.php: nach dem Ausweis-Bild OPTIONAL – eigene, ausdrückliche Einwilligung (Art. 9 Abs. 2 lit. a DSGVO, biometrische Daten).
+ *  1. alter18.php: nach dem Ausweis-Bild PFLICHT (Besitzerin 2026-12-13, vorher optional) – eigene, ausdrückliche Einwilligung (Art. 9 Abs. 2
+ *     lit. a DSGVO, biometrische Daten), getrennt vom Häkchen für die Ausweis-Kopie; idc_submit nimmt ohne Video nichts an.
  *     Der Server vergibt je Aufnahme eine zufällige Aufgabe (3 verschiedene aus: Kopf links, rechts, nach oben, nach unten) mit zufälligen
  *     Einsatzfenstern (vc_task_new), gültig VC_TASK_TTL Sekunden, nur einmal (an Sitzung + Konto gebunden), höchstens VC_TASK_DAY je Konto
  *     in 24 Stunden (Tabelle idcheck_vctask; die Zahl steht an der Video-Zeile). Der Browser (assets/js/alter18.js, getUserMedia) nimmt
  *     ca. 7 Sekunden auf und schickt statt einer Videodatei 10–20 JPEG-Einzelbilder (≤ 640 px, alle VC_STEP_MS, Zeitstempel in ms – vom
  *     Browser, also nur ein Hinweis) zusammen mit der Ausweis-Kopie. Im Browser
- *     wird nichts gespeichert (nur Arbeitsspeicher, Kamera wird gleich nach der Aufnahme ausgeschaltet). Ohne Video: alles wie bisher.
+ *     wird nichts gespeichert (nur Arbeitsspeicher, Kamera wird gleich nach der Aufnahme ausgeschaltet). Ohne Video: kein Upload.
  *  2. Ablage wie die Ausweis-Kopie (inc/modules/idcheck.php): jedes Bild mit GD neu kodiert (ohne Metadaten), alle zusammen SOFORT mit
  *     AES-256-GCM verschlüsselt, eigener Zufallsschlüssel je Anfrage, nur verschlüsselt (crypto_key('idcheck')) in der Datenbank; Datei
  *     v<zufall>.bin in IDC_DIR (0600, nicht im Backup). Gelöscht mit der Ausweis-Kopie: nach der Entscheidung sofort, ohne Entscheidung
@@ -20,7 +21,7 @@ declare(strict_types=1);
  *     Schreibrechte, Unix-Socket VC_SOCK): PHP entschlüsselt nur im Speicher und schickt Ausweis-Bild + Einzelbilder über den Socket.
  *     Zurück kommen nur Zahlen/Flags und das Alter in Jahren (nie das Geburtsdatum, nie Gesichtsmerkmale) – vc_clean_result() lässt nur
  *     bekannte Felder durch. Läuft direkt nach dem Hochladen (nach fastcgi_finish_request), sonst in der Aufgabe „idcheck“ oder per
- *     Knopf in der Zentrale. Fehlt der Dienst (z. B. Plesk), wird gar kein Video angeboten – die Prüfung läuft wie bisher manuell.
+ *     Knopf in der Zentrale. Fehlt der Dienst (z. B. Plesk), ist der Ausweis-Weg geschlossen (IDC_CLOSED) – dann nur über VRChat.
  *  4. Zentrale → 🪪 Ausweis-Prüfung (nur die Besitzerin): Ergebnis-Karte mit Ampel und Klartext, Einzelbilder nur nach Step-up über
  *     einen Einmal-Link (vc_image_response, im Speicher zu einem Übersichtsbild zusammengesetzt). Bestätigen bleibt der bestehende Weg.
  *
@@ -180,7 +181,7 @@ function vc_windows(int $n): array {
 /** Neue Aufgabe für die Aufnahme → ['id', 'moves' => [a, b, c], 'win' => [[von, bis], …], 'steps' => [[Pfeil, Text], …], 'ttl', 'left'] */
 function vc_task_new(?array $u): array {
     if (($why = idc_block_reason($u)) !== '') throw new IdcError($why, 403);
-    if (!vc_available()) throw new IdcError('Die Video-Hilfe ist auf diesem Server nicht eingerichtet – die Prüfung läuft wie bisher ohne Video.', 503);
+    if (!vc_available()) throw new IdcError(IDC_CLOSED, 503);
     if (nw_rate_over('vctask|' . (int)$u['id'], 8)) throw new IdcError('Zu viele Versuche – bitte kurz warten.', 429);
     $uid = (int)$u['id'];
     // erst eintragen, dann zählen (gleichzeitige Anfragen können die Grenze so nicht überholen); zu viele → eigene Zeile wieder weg
@@ -189,7 +190,7 @@ function vc_task_new(?array $u): array {
     $mine = (int)$db->lastInsertId();
     if (vc_task_count($uid) > VC_TASK_DAY) {
         $db->prepare('DELETE FROM idcheck_vctask WHERE id = ?')->execute([$mine]);
-        throw new IdcError('Höchstens ' . VC_TASK_DAY . ' Video-Aufgaben in 24 Stunden – lade die Kopie ohne Video hoch oder versuche es morgen.', 429);
+        throw new IdcError('Höchstens ' . VC_TASK_DAY . ' Video-Aufgaben in 24 Stunden – bitte morgen noch einmal oder über VRChat bestätigen.', 429);
     }
     $keys = array_keys(VC_MOVES);
     for ($i = count($keys) - 1; $i > 0; $i--) { $j = random_int(0, $i); [$keys[$i], $keys[$j]] = [$keys[$j], $keys[$i]]; }   // Fisher-Yates mit random_int
@@ -244,8 +245,8 @@ function vc_process_frame(string $bytes): string {
  * 3,5–9,5 Sekunden → ['moves', 'win', 'frames' => [[ms, jpg], …], 'fetches' (Aufgaben in 24 h)]. $in['vc_frames'] = JSON [{"t": ms, "d": base64}, …].
  */
 function vc_prepare(array $u, array $in): array {
-    if (empty($in['vc_consent'])) throw new IdcError('Für die Video-Hilfe bitte ausdrücklich in die Verarbeitung der Gesichtsbilder einwilligen – oder ohne Video hochladen.');
-    if (!vc_available()) throw new IdcError('Die Video-Hilfe ist gerade nicht verfügbar – bitte ohne Video hochladen (die Prüfung läuft dann wie bisher).', 503);
+    if (empty($in['vc_consent'])) throw new IdcError(IDC_VC_CONSENT);
+    if (!vc_available()) throw new IdcError(IDC_CLOSED, 503);
     $task = vc_task_take($u, (string)($in['vc_task'] ?? ''));
     $raw = (string)($in['vc_frames'] ?? '');
     if ($raw === '' || strlen($raw) > VC_FIELD_MAX) throw new IdcError('Die Einzelbilder des Videos fehlen oder sind zu groß.', 413);

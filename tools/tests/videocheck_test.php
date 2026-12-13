@@ -95,9 +95,11 @@ $scan = function () use ($tmp, $jpegSig): array {   // Dateien mit Bild-Kopfdate
 unset($GLOBALS['__vc_transport']);
 t(!vc_available(), 'ohne Dienst (kein Socket): Video-Hilfe nicht verfügbar');
 $rl();
-t(throws(fn() => vc_task_new($M), '/nicht eingerichtet/', 503), 'ohne Dienst: keine Aufgabe');
+t(throws(fn() => vc_task_new($M), '/Ausweis-Prüfung gerade nicht verfügbar/', 503), 'ohne Dienst: keine Aufgabe (Ausweis-Weg geschlossen)');
+t(throws(fn() => idc_submit($M, $ok + ['vc' => '1', 'vc_consent' => '1', 'vc_task' => str_repeat('a', 32), 'vc_frames' => json_encode($frames())], $img()), '/gerade nicht verfügbar/', 503) && !idc_open_for((int)$M['id']), 'ohne Dienst: kein Upload (Video ist Pflicht → Weg geschlossen)');
 $a18 = (string)file_get_contents(__DIR__ . '/../../alter18.php');
-t(strpos($a18, '<?php if ($vcOn): ?>') !== false && preg_match('/if \(\$vcOn\) header\(\'Permissions-Policy: camera=\(self\)/', $a18) === 1, 'alter18.php: Video-Teil und Kamera-Erlaubnis nur, wenn der Dienst da ist');
+t(strpos($a18, "elseif (\$closed !== '') \$mode = 'closed';") !== false && strpos($a18, '$video = $vcOn || $preview;') !== false && preg_match('/if \(\$vcOn \|\| \$preview\) header\(\'Permissions-Policy: camera=\(self\)/', $a18) === 1,
+    'alter18.php: ohne Dienst kein Formular (Weg geschlossen); Kamera-Erlaubnis nur mit Dienst oder in der Vorschau der Besitzerin');
 $calls = []; $reply = null;
 $GLOBALS['__vc_transport'] = function (string $p) use (&$calls, &$reply) { $calls[] = $p; if ($reply instanceof Throwable) throw $reply; return is_callable($reply) ? $reply($p) : (string)$reply; };
 t(vc_available(), 'mit Dienst (Attrappe): verfügbar');
@@ -157,7 +159,10 @@ $cases = [
     ['kaputtes Base64', fn() => $withVc($M, array_replace($frames(12), [3 => ['t' => 1150, 'd' => '!!!']])), '/beschädigt/'],
     ['Zeit nicht steigend', fn() => $withVc($M, array_replace($frames(12), [3 => ['t' => 100, 'd' => $frames(1)[0]['d']]])), '/Zeitstempel/'],
     ['zu kurz (1 s)', fn() => $withVc($M, $frames(12, 90)), '/Sekunden dauern/'],
-    ['ohne Aufgabe', fn() => ['vc_task' => ''] + $withVc($M, $frames()), '/ungültig/'],
+    ['ohne Aufgabe', fn() => ['vc_task' => ''] + $withVc($M, $frames()), '/Video ist Pflicht/'],
+    ['erfundene Aufgabe', fn() => ['vc_task' => str_repeat('b', 32)] + $withVc($M, $frames()), '/ungültig/'],
+    ['ohne Einzelbilder', fn() => ['vc_frames' => ''] + $withVc($M, $frames()), '/Video ist Pflicht/'],
+    ['ganz ohne Video', fn() => $ok, '/Video ist Pflicht/'],
 ];
 foreach ($cases as [$what, $mkIn, $rx]) {
     $in = $mkIn(); unset($in['_moves']); $rl();
@@ -188,9 +193,12 @@ t(is_array($fr) && count($fr) === 15 && $fr[0][0] === 100 && strncmp($fr[0][1], 
 t(vc_frames(['req_id' => (int)$V1['req_id'] + 1] + $V1) === null && vc_frames(['user_id' => (int)$M2['id']] + $V1) === null, 'falsche Zuordnung → nicht entschlüsselbar (GCM)');
 t(throws(fn() => idc_submit($M2, ['vc_task' => $in['vc_task']] + $in, $img()), '/ungültig/'), 'dieselbe Aufgabe ein zweites Mal (anderes Konto) → abgelehnt');
 t(strpos($r1['msg'], 'Video-Hilfe') !== false && $events('Ausweis-Prüfung: Anfrage gestellt') === 1, 'Rückmeldung + Protokoll nennen die Video-Hilfe');
-// Kopie ohne Video bleibt wie bisher
-$rl(); $r0 = idc_submit($M4, $ok, $img(), '203.0.113.84');
-t(empty($r0['video']) && $vrow($r0['rid']) === null, 'ohne Video: Anfrage wie bisher, kein Video-Eintrag');
+// Kopie ohne Video: seit 2026-12-13 abgelehnt (Pflicht)
+$rl(); t(throws(fn() => idc_submit($M4, $ok, $img(), '203.0.113.84'), '/Video ist Pflicht/') && !idc_open_for((int)$M4['id']), 'ohne Video: abgelehnt (Pflicht), nichts gespeichert');
+// alte Anfrage aus der Zeit vor der Pflicht (ohne Video-Eintrag) – nachgestellt: mit Video anlegen, Video-Eintrag entfernen
+$in0 = $withVc($M4, $frames(12)); unset($in0['_moves']); $r0 = idc_submit($M4, $in0, $img(), '203.0.113.84');
+$v0 = $vrow($r0['rid']); @unlink(DATA_DIR . '/idcheck/' . $v0['file']); $db->prepare('DELETE FROM idcheck_video WHERE id = ?')->execute([(int)$v0['id']]);
+t(!empty($r0['video']) && $vrow($r0['rid']) === null, 'alte Anfrage ohne Video-Eintrag nachgestellt');
 // Orphan-Suche der Ausweis-Prüfung lässt Video-Dateien offener Anfragen in Ruhe
 touch($vpath, time() - 7200); idc_task();
 t(is_file($vpath) && $vrow($r1['rid'])['file'] === $V1['file'], 'Aufgabe „idcheck“: Video-Datei einer offenen Anfrage bleibt');
@@ -392,7 +400,8 @@ $js = (string)file_get_contents(__DIR__ . '/../../assets/js/alter18.js');
 t(strpos($js, 'getUserMedia') !== false && strpos($js, 'audio: false') !== false && strpos($js, '.stop()') !== false && !preg_match('/localStorage|sessionStorage|indexedDB|MediaRecorder/', $js), 'Browser: Kamera ohne Ton, wird gestoppt, nichts im Browser gespeichert, keine Videodatei');
 t(strpos($js, "fd.append('vc_frames'") !== false && strpos($js, 'image/jpeg') !== false && strpos($js, 'SIDE = 640') !== false, 'Browser: Einzelbilder als JPEG ≤ 640 px');
 t(strpos($a18, '<script>') === false && strpos($a18, 'name="vc_consent"') !== false && strpos($a18, 'Art. 9 Abs. 2 lit. a') !== false && strpos($a18, 'required') !== false, 'alter18.php: ausdrückliche Einwilligung (Art. 9), kein Inline-Skript');
-t(preg_match('/name="vc_consent"[^>]*required/', $a18) !== 1, 'Video-Einwilligung ist freiwillig (kein Pflichtfeld)');
+t(preg_match('/name="vc_consent"[^>]*required/', $a18) === 1 && preg_match('/name="consent"[^>]*required/', $a18) === 1 && strpos($a18, 'name="vc_consent" value="1" id="a18-vc-consent" required') !== false,
+    'Video ist Pflicht beim Ausweis-Weg: eigenes, getrenntes Pflicht-Häkchen (Art. 9) neben dem Häkchen zur Kopie');
 $ds = (string)file_get_contents(__DIR__ . '/../../datenschutz.php');
 t(strpos($ds, 'id="ausweis-video"') !== false && strpos($ds, 'Art. 9 Abs. 2 lit. a') !== false && stripos($ds, 'biometrisch') !== false && strpos($ds, 'lokal') !== false, 'Datenschutz: Abschnitt Video-Hilfe (biometrisch, Art. 9, lokal)');
 t(is_file(__DIR__ . '/../../docs/dsfa-videocheck.md'), 'Kurzfassung der Datenschutz-Folgenabschätzung liegt bei');

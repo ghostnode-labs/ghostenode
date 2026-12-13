@@ -5,6 +5,9 @@
  * Upload nur angemeldet/Einwilligung/Canvas, kein Klartext auf der Platte, EXIF weg, nur die Besitzerin sieht/entscheidet (Admin/Superuser/
  * Bot/Vorschau → 403), Step-up + Einmal-Link, no-store, Bestätigen über den bestehenden manuellen Weg (max. 90 Tage), Ablehnen, Löschen nach
  * Entscheidung/7 Tagen/Zurückziehen/Kontolöschung, Panik, Bremse, Datenexport, kein Abruf per erratenem Pfad.
+ * 🎥 Video ist Pflicht (2026-12-13): ohne Video/Einwilligung kein Upload (serverseitig), ohne Auswerte-Dienst ist der Weg geschlossen;
+ * Seitenaufbau (Hauptaktion zuerst, Info-Karten daneben), Vorschau nur für die Besitzerin, Mein Bereich mit zwei gleichwertigen Knöpfen.
+ * Der Auswerte-Dienst ist eine ATTRAPPE (Funktion $GLOBALS['__vc_transport'], im HTTP-Teil im Router).
  * Nur Attrappen: Wegwerf-Ordner, Testschlüssel, erzeugte Bilder – keine echten Konten oder Ausweise.
  *   php tools/tests/idcheck_test.php            (SQLite)
  *   php my.php tools/tests/idcheck_test.php     (Test-MySQL/MariaDB)
@@ -15,6 +18,8 @@ mkdir($tmp . '/data', 0700, true); mkdir($tmp . '/sv/requests', 0700, true); mkd
 define('DATA_DIR', $tmp . '/data');
 define('SV_DIR', $tmp . '/sv');
 define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+define('VC_SOCK', $tmp . '/vc.sock');
+define('VC_APACHE_CONF', $tmp . '/apache-security.conf');   // fehlt → Apache sperrt die Kamera nicht
 $_SERVER['REMOTE_ADDR'] = '203.0.113.71';
 $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/admin.php';
 require_once __DIR__ . '/../../inc/core/pages.php';
@@ -61,10 +66,12 @@ file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . $uO['username'] . "\n" . $uS[
 $vid = fn(string $c) => 'usr_' . str_repeat($c, 8) . '-4444-5555-6666-' . substr(str_repeat($c, 12) . $sfx, 0, 12);
 $mk = function (string $name, ?string $v) use ($PW) { $id = auth_create($name, $PW, 2); if ($v) vrc_save_account($id, ['id' => $v, 'displayName' => ucfirst($name)], ['auth' => 'testcookie']); return user_load($id); };
 $M = $mk('icmia' . $sfx, $vid('a')); $M2 = $mk('icmib' . $sfx, $vid('b')); $M3 = $mk('icmic' . $sfx, $vid('c')); $M4 = $mk('icmid' . $sfx, $vid('d')); $NV = $mk('icnov' . $sfx, null);
-$ok = ['consent' => '1', 'own' => '1', 'canvas' => '1'];
+// 🎥 Video ist Pflicht: Felder vorhanden (für Fehlerfälle, die vorher abbrechen); echte Aufgabe + Einzelbilder über $okv()
+$ok = ['consent' => '1', 'own' => '1', 'canvas' => '1', 'vc' => '1', 'vc_consent' => '1', 'vc_task' => str_repeat('0', 32), 'vc_frames' => '[]'];
+$GLOBALS['__vc_transport'] = fn(string $p): string => '{"ok":false,"err":"intern"}';   // Attrappe des lokalen Auswerte-Dienstes
 $stepup = function (int $uid) { $_SESSION['sv_stepup'] = ['uid' => $uid, 'until' => time() + 300]; };
 $nostep = function () { unset($_SESSION['sv_stepup']); };
-$rl = function () { foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f); };   // Minuten-Bremse zwischen den Testschritten leeren
+$rl = function () use ($db) { foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f); vc_schema(); $db->exec('DELETE FROM idcheck_vctask'); };   // Minuten-Bremse + 24-h-Zählung der Video-Aufgaben leeren (nur Test)
 
 // ---------- Testbilder (GD) mit EXIF/GPS-Block ----------
 $img = function (int $w = 1200, int $h = 760, string $kind = 'jpg'): string {
@@ -78,6 +85,16 @@ $img = function (int $w = 1200, int $h = 760, string $kind = 'jpg'): string {
     }
     return $b;
 };
+$frames = function (int $n = 12, int $step = 380): array {   // Einzelbilder des Videos (GD, ohne Gesichter)
+    $o = [];
+    for ($i = 0; $i < $n; $i++) {
+        $im = imagecreatetruecolor(640, 480); imagefill($im, 0, 0, imagecolorallocate($im, 30 + $i * 5, 60, 90)); imagestring($im, 5, 40, 40, 'FRAME ' . $i, imagecolorallocate($im, 255, 255, 255));
+        ob_start(); imagejpeg($im, null, 80); $o[] = ['t' => 100 + $i * $step, 'd' => base64_encode((string)ob_get_clean())]; imagedestroy($im);
+    }
+    return $o;
+};
+/** gültige Eingabe MIT Pflicht-Video: frische Aufgabe vom Server (Sitzung) + Einzelbilder */
+$okv = function (array $u, array $over = []) use ($ok, $rl, $frames): array { $rl(); $tk = vc_task_new($u); return array_replace($ok, ['vc_task' => $tk['id'], 'vc_frames' => json_encode($frames())], $over); };
 $jpg = $img();
 t(strpos($jpg, 'SECRET-EXIF-MARKER') !== false && @getimagesizefromstring($jpg) !== false, 'Testbild: JPEG mit EXIF/GPS-Block lesbar');
 $scan = function () use ($tmp): array {   // alle Dateien im Wegwerf-Ordner, die mit Bild-Kopfdaten beginnen oder die Markierung enthalten
@@ -119,9 +136,36 @@ t(!glob(DATA_DIR . '/idcheck/*.bin'), 'nach allen Fehlversuchen keine Datei');
 $rl(); $hit = false; for ($i = 0; $i < 8 && !$hit; $i++) $hit = throws(fn() => idc_submit($M, $ok, 'x'), '/Zu viele Versuche/', 429);
 t($hit, 'Minuten-Bremse: zu viele Versuche → 429');
 
+// ---------- 🎥 Video ist Pflicht (serverseitig) ----------
+foreach (['vc' => 'ohne vc=1', 'vc_task' => 'ohne Aufgabe', 'vc_frames' => 'ohne Einzelbilder'] as $k => $l) {
+    $in = $okv($M); unset($in[$k]);
+    t(throws(fn() => idc_submit($M, $in, $jpg), '/Video ist Pflicht/', 400) && !idc_open_for((int)$M['id']) && !glob(DATA_DIR . '/idcheck/*.bin'), 'Upload ' . $l . ' → abgelehnt („Video ist Pflicht“), nichts gespeichert');
+}
+$in = $okv($M); $in['vc'] = '0';
+t(throws(fn() => idc_submit($M, $in, $jpg), '/Video ist Pflicht/') && !idc_open_for((int)$M['id']), 'vc=0 (Video abgewählt) → abgelehnt');
+$in = $okv($M); unset($in['vc_consent']);
+t(throws(fn() => idc_submit($M, $in, $jpg), '/ausdrücklich.*Art\. 9/u') && !idc_open_for((int)$M['id']) && !glob(DATA_DIR . '/idcheck/*.bin'), 'ohne Einwilligung zum Video (Art. 9) → abgelehnt, nichts gespeichert');
+$rl(); $in = $ok;
+t(throws(fn() => idc_submit($M, $in, $jpg), '/ungültig/') && !idc_open_for((int)$M['id']), 'erfundene Aufgabe (nicht vom Server) → abgelehnt');
+$in = $okv($M, ['vc_frames' => json_encode(array_slice($frames(), 0, 4))]);
+t(throws(fn() => idc_submit($M, $in, $jpg), '/Einzelbilder/') && !idc_open_for((int)$M['id']) && !glob(DATA_DIR . '/idcheck/*.bin'), 'zu wenige Einzelbilder → abgelehnt, keine Kopie ohne Video gespeichert');
+// Dienst aus → Ausweis-Weg geschlossen (auch mit vollständigem Video)
+$in = $okv($M);
+set_setting('vc_off', '1');
+t(idc_closed_reason() === IDC_CLOSED && strpos(IDC_CLOSED, 'Ausweis-Prüfung gerade nicht verfügbar – bitte später oder über VRChat') === 0, 'Dienst aus → Weg geschlossen, klare Meldung');
+t(throws(fn() => idc_submit($M, $in, $jpg), '/gerade nicht verfügbar/', 503) && !idc_open_for((int)$M['id']) && !glob(DATA_DIR . '/idcheck/*.bin'), 'Dienst aus → Upload 503, nichts gespeichert');
+$rl(); t(throws(fn() => vc_task_new($M), '/gerade nicht verfügbar/', 503), 'Dienst aus → keine Video-Aufgabe');
+set_setting('vc_off', '0');
+unset($GLOBALS['__vc_transport']);
+t(idc_closed_reason() === IDC_CLOSED && throws(fn() => idc_submit($M, $okv0 = $ok, $jpg), '/gerade nicht verfügbar/', 503), 'Dienst nicht eingerichtet (kein Socket) → Weg geschlossen');
+$GLOBALS['__vc_transport'] = fn(string $p): string => '{"ok":false,"err":"intern"}';
+t(idc_closed_reason() === '', 'Dienst da → Weg offen');
+$src = (string)file_get_contents(__DIR__ . '/../../inc/modules/idcheck.php');
+t(preg_match('/\$video = vc_prepare\(\$u, \$in\);/', $src) === 1 && strpos($src, "if ((\$in['vc'] ?? '') === '1')") === false, 'idc_submit prüft das Video immer (nicht mehr optional)');
+
 // ---------- Anfrage: speichern ----------
 $rl();
-$r1 = idc_submit($M, $ok, $jpg, '203.0.113.71');
+$r1 = idc_submit($M, $okv($M), $jpg, '203.0.113.71');
 $R = $row($r1['rid']);
 $path = DATA_DIR . '/idcheck/' . $R['file'];
 t($R && $R['status'] === 'open' && $R['method'] === 'ausweis_upload' && (int)$R['user_id'] === (int)$M['id'] && $R['vrc_id'] === $vid('a'), 'Anfrage offen: Konto, VRChat-ID, Methode „ausweis_upload“');
@@ -250,7 +294,7 @@ set_setting('discord_nsfw_off', '');
 
 // ---------- Ablehnen ----------
 $rl();
-$r2 = idc_submit($M2, $ok, $img(1000, 640), '203.0.113.72');
+$r2 = idc_submit($M2, $okv($M2), $img(1000, 640), '203.0.113.72');
 $p2 = DATA_DIR . '/idcheck/' . $row($r2['rid'])['file'];
 t(throws(fn() => idc_reject($uO, $r2['rid'], ['reason' => 'nö']), '/5 bis 300/'), 'Grund: Pflicht');
 foreach (['Geburtsdatum 12.08.2010 zu jung', 'geboren 1.2.09, zu jung', 'Datum 2010-08-12 zu jung', 'Nummer L01X00T47 lesbar', 'CAN 123456789 sichtbar'] as $bad)
@@ -286,7 +330,7 @@ t(throws(fn() => idc_submit($M2, $ok, $jpg), '/Höchstens 3 Anfragen in 24 Stund
 
 // ---------- Ablauf nach 7 Tagen ----------
 $rl();
-$r3 = idc_submit($M3, $ok, $img(), '203.0.113.73');
+$r3 = idc_submit($M3, $okv($M3), $img(), '203.0.113.73');
 $p3 = DATA_DIR . '/idcheck/' . $row($r3['rid'])['file'];
 $db->prepare('UPDATE idcheck_requests SET created = ? WHERE rid = ?')->execute([time() - 6 * 86400, $r3['rid']]);
 idc_task();
@@ -311,7 +355,7 @@ t($row($r3['rid']) === null && $row($r1['rid']) !== null, 'abgelaufene Einträge
 
 // ---------- Zurückziehen ----------
 $rl();
-$r3b = idc_submit($M3, $ok, $img(), '203.0.113.73');
+$r3b = idc_submit($M3, $okv($M3), $img(), '203.0.113.73');
 $p3b = DATA_DIR . '/idcheck/' . $row($r3b['rid'])['file'];
 t(strpos(idc_withdraw($M3), 'gelöscht') !== false && $row($r3b['rid'])['status'] === 'withdrawn' && !is_file($p3b), 'Zurückziehen → Bild sofort gelöscht');
 t(throws(fn() => idc_withdraw($M3), '/Keine offene/'), 'nichts mehr zum Zurückziehen');
@@ -322,7 +366,7 @@ t(throws(fn() => idc_process_image($jpg), '/ausgelastet/', 503), 'kein Dekodier-
 unset($GLOBALS['__upl_slot_tries']);
 
 // ---------- Datei fehlt / nicht lesbar ----------
-$rl(); $r6 = idc_submit($M3, $ok, $img(), '203.0.113.73');
+$rl(); $r6 = idc_submit($M3, $okv($M3), $img(), '203.0.113.73');
 $R6 = $row($r6['rid']); idc_wipe_file(DATA_DIR . '/idcheck/' . $R6['file']);
 $stepup($O);
 t(!idc_file_ok($R6), 'fehlende Datei erkannt');
@@ -336,7 +380,7 @@ t($row($r6['rid'])['status'] === 'rejected', 'Ablehnen geht auch ohne Datei');
 
 // ---------- Ablauf ohne laufenden Aufgabenplaner (gedrosselt beim Öffnen) ----------
 $rl(); $db->prepare("DELETE FROM idcheck_requests WHERE user_id = ? AND status <> 'open'")->execute([(int)$M3['id']]);
-$r7 = idc_submit($M3, $ok, $img(), '203.0.113.73');
+$r7 = idc_submit($M3, $okv($M3), $img(), '203.0.113.73');
 $db->prepare('UPDATE idcheck_requests SET created = ? WHERE rid = ?')->execute([time() - 8 * 86400, $r7['rid']]);
 set_setting('idc_task_last', (string)time());
 ob_start(); admin_idc_view($uO); ob_end_clean();
@@ -358,7 +402,7 @@ if ($inbox) t((int)$one('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND s
 
 // ---------- Datenexport + Kontolöschung ----------
 $rl();
-$r4 = idc_submit($M4, $ok, $img(), '203.0.113.74');
+$r4 = idc_submit($M4, $okv($M4), $img(), '203.0.113.74');
 $p4 = DATA_DIR . '/idcheck/' . $row($r4['rid'])['file'];
 $ex = me_export(user_load((int)$M4['id']));
 $exj = json_encode($ex['age_id_check'] ?? null);
@@ -377,10 +421,12 @@ $cfg = $GLOBALS['__db_cfg'] ?? null;
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_DIR", ' . var_export(SV_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . ');'
+    . ' define("VC_SOCK", ' . var_export(VC_SOCK, true) . '); define("VC_APACHE_CONF", ' . var_export(VC_APACHE_CONF, true) . ');'
+    . ' $GLOBALS["__vc_transport"] = function ($p) { return "{\\"ok\\":false,\\"err\\":\\"intern\\"}"; };'   // Attrappe des Auswerte-Dienstes
     . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
-    . ' $f = ltrim($u, "/"); if (!in_array($f, ["alter18.php", "admin.php"], true)) { http_response_code(404); exit; }'
+    . ' $f = ltrim($u, "/"); if (!in_array($f, ["alter18.php", "admin.php", "me.php"], true)) { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2']);
@@ -403,6 +449,9 @@ try {
     t($r['code'] === 302 && strpos($r['head'], 'Location: admin.php?next=alter18.php') !== false, 'HTTP: ohne Anmeldung → Weiterleitung zur Anmeldung');
     $up = tempnam(sys_get_temp_dir(), 'gnidcup'); file_put_contents($up, $img(1100, 700));   // Testbild außerhalb des geprüften Ordners
     $form = fn() => ['action' => 'submit', 'canvas' => '1', 'consent' => '1', 'own' => '1', 'bild' => new CURLFile($up, 'image/jpeg', 'ausweis-kopie.jpg')];
+    // 🎥 Pflicht-Video: Aufgabe über action=vc_task (JSON) holen, dann Einzelbilder mitschicken
+    $vtask = function (string $jar) { $r = req('/alter18.php', $jar, ['action' => 'vc_task'], ['Accept: application/json']); $j = json_decode($r['body'], true); return (string)($j['task']['id'] ?? ''); };
+    $formV = fn(string $tid, bool $consent = true) => $form() + ['vc' => '1', 'vc_task' => $tid, 'vc_frames' => json_encode($frames())] + ($consent ? ['vc_consent' => '1'] : []);
     $r = req('/alter18.php', $jarG, $form(), ['Accept: application/json']);
     t($r['code'] >= 300 && !glob(DATA_DIR . '/idcheck/*.bin'), 'HTTP: Upload ohne Anmeldung → abgelehnt, nichts gespeichert');
     req('/__testlogin/' . (int)$M5['id'], $jar5);
@@ -415,11 +464,38 @@ try {
     t($r['code'] === 400 && strpos($r['body'], 'willige') !== false && !glob(DATA_DIR . '/idcheck/*.bin'), 'HTTP: ohne Einwilligung → 400');
     $rl();
     $r = req('/alter18.php', $jar5, $form(), ['Accept: application/json']);
+    t($r['code'] === 400 && strpos($r['body'], 'Video ist Pflicht') !== false && !glob(DATA_DIR . '/idcheck/*.bin'), 'HTTP: Upload ohne Video → 400 „Video ist Pflicht“, nichts gespeichert');
+    $rl(); $tid = $vtask($jar5);
+    $r = req('/alter18.php', $jar5, $formV($tid, false), ['Accept: application/json']);
+    t(preg_match('/^[0-9a-f]{32}$/', $tid) === 1 && $r['code'] === 400 && strpos($r['body'], 'Art. 9') !== false && !glob(DATA_DIR . '/idcheck/*.bin'), 'HTTP: Video ohne eigene Einwilligung (Art. 9) → 400, nichts gespeichert');
+    set_setting('vc_off', '1');
+    $r = req('/alter18.php', $jar5);
+    t(strpos($r['body'], 'id="a18-form"') === false && strpos($r['body'], 'Ausweis-Prüfung gerade nicht verfügbar – bitte später oder über VRChat') !== false && strpos($r['body'], 'me.php?tab=age#age') !== false, 'HTTP: Dienst aus → kein Formular, klare Meldung + Weg über VRChat');
+    $r = req('/alter18.php', $jar5, $form(), ['Accept: application/json']);
+    t($r['code'] === 503 && strpos($r['body'], 'gerade nicht verfügbar') !== false && !glob(DATA_DIR . '/idcheck/*.bin'), 'HTTP: Dienst aus → Upload 503');
+    set_setting('vc_off', '0');
+    $rl(); $tid = $vtask($jar5);
+    $r = req('/alter18.php', $jar5, $formV($tid), ['Accept: application/json']);
     $j = json_decode($r['body'], true);
     $R5 = idc_open_for((int)$M5['id']);
-    t($r['code'] === 200 && !empty($j['ok']) && $R5 && is_file(DATA_DIR . '/idcheck/' . $R5['file']) && $scan() === [], 'HTTP: echter Upload (multipart) → verschlüsselt gespeichert, kein Klartext im Datenordner');
+    $V5 = $R5 ? vc_for_request((int)$R5['id']) : null;
+    t($r['code'] === 200 && !empty($j['ok']) && $R5 && is_file(DATA_DIR . '/idcheck/' . $R5['file']) && $V5 && (string)$V5['file'] !== '' && $scan() === [], 'HTTP: echter Upload (multipart) mit Video → verschlüsselt gespeichert, kein Klartext im Datenordner');
     $r = req('/alter18.php', $jar5);
-    t(strpos($r['body'], 'wartet auf die Prüfung') !== false && strpos($r['body'], 'value="withdraw"') !== false, 'HTTP: Seite zeigt offene Anfrage + Zurückziehen');
+    t(strpos($r['body'], 'wartet auf die Prüfung') !== false && strpos($r['body'], 'value="withdraw"') !== false && strpos($r['body'], 'id="a18-form"') === false, 'HTTP: Seite zeigt offene Anfrage + Zurückziehen (statt Formular)');
+    // Mein Bereich: zwei gleichwertige Knöpfe + Stand der offenen Ausweis-Anfrage
+    $r = req('/me.php?tab=age', $jar5);
+    t(preg_match('/<button class="btn btn-gold me-age-btn">18\+ über VRChat bestätigen<\/button><a class="btn btn-gold me-age-btn" href="alter18\.php">/u', $r['body']) === 1 && strpos($r['body'], 'Ausweis-Anfrage vom') !== false && strpos($r['body'], '<b>offen</b>') !== false,
+        'HTTP Mein Bereich: VRChat- und Ausweis-Knopf gleichwertig nebeneinander, Stand „offen“');
+    // nicht verbunden: Karte „VRChat verbinden“ als Hauptaktion statt Formular, Info-Karten bleiben
+    $jarN = $tmp . '/jar_nv'; req('/__testlogin/' . (int)$NV['id'], $jarN);
+    $r = req('/alter18.php', $jarN);
+    $pm = strpos($r['body'], 'id="a18-main"'); $pw = strpos($r['body'], '<h2>Wozu?</h2>');
+    t(strpos($r['body'], 'id="a18-form"') === false && strpos($r['body'], '<a class="btn btn-gold a18-big" href="nexus.php">VRChat verbinden</a>') !== false && $pm !== false && $pw !== false && $pm < $pw && strpos($r['body'], 'Ehrlich gesagt') !== false,
+        'HTTP ohne VRChat: Karte „VRChat verbinden“ als Hauptaktion oben, Info-Karten weiter sichtbar');
+    t(strpos($r['body'], 'data-preview') === false && strpos(req('/alter18.php?vorschau=1', $jarN)['body'], 'data-preview') === false, 'HTTP: ?vorschau=1 für normale Konten wirkungslos');
+    $r = req('/me.php?tab=age', $jarN);
+    t(strpos($r['body'], 'Über VRChat') !== false && strpos($r['body'], 'Per Ausweis mit Video') !== false && strpos($r['body'], '<a class="btn btn-gold me-age-btn" href="nexus.php">VRChat verbinden</a>') !== false && strpos($r['body'], 'href="alter18.php"') === false,
+        'HTTP Mein Bereich ohne VRChat: beide Wege erklärt, Hauptaktion „VRChat verbinden“');
     // Bild-Abruf: weiterer Admin, Besitzerin ohne/mit Step-up
     req('/__testlogin/' . $A2, $jarA);
     $r = req('/admin.php?idc_img=' . $R5['rid'] . '&n=' . str_repeat('a', 32), $jarA);
@@ -428,9 +504,21 @@ try {
     t(strpos($r['body'], 'idc_img') === false && strpos($r['body'], 'Ausweis-Prüfung</') === false, 'HTTP: weiterer Admin sieht den Bereich nicht');
     $r = req('/admin.php?idc_img=' . $R5['rid'] . '&n=' . str_repeat('a', 32), $jarG);
     t($r['code'] !== 200 || strpos($r['body'], "\xFF\xD8") === false, 'HTTP: Gast → kein Bild');
+    $r = req('/alter18.php?vorschau=1', $jarA);
+    t($r['code'] === 200 && strpos($r['body'], 'data-preview') === false && strpos($r['body'], '👁 Vorschau') === false, 'HTTP: Vorschau nicht für weitere Admins');
     req('/__testlogin/' . $O, $jarO);
     $r = req('/admin.php?idc_img=' . $R5['rid'] . '&n=' . str_repeat('a', 32), $jarO);
     t($r['code'] === 403, 'HTTP: Besitzerin ohne Step-up → 403');
+    // 👁 Vorschau nur für die Besitzerin – auch ohne verbundenes VRChat-Konto, alles sichtbar, Hochladen aus
+    $r = req('/alter18.php?vorschau=1', $jarO);
+    t($r['code'] === 200 && empty(vrc_account($O)) && preg_match('/<form [^>]*id="a18-form"[^>]*data-preview="1"/', $r['body']) === 1 && strpos($r['body'], '👁 Vorschau') !== false && strpos($r['body'], 'id="a18-vc"') !== false
+        && strpos($r['body'], 'data-moves=') !== false && strpos($r['body'], 'Hochladen (in der Vorschau aus)') !== false && stripos($r['head'], 'camera=(self)') !== false,
+        'HTTP: Besitzerin → Vorschau mit Formular + Video-Teil, Hinweis „Vorschau“, Hochladen aus (ohne VRChat-Konto)');
+    t(strpos(req('/alter18.php?vorschau=vrchat', $jarO)['body'], 'VRChat verbinden</a>') !== false && strpos(req('/alter18.php?vorschau=zu', $jarO)['body'], 'Ausweis-Prüfung gerade nicht verfügbar</h2>') !== false, 'HTTP: Vorschau-Varianten „ohne VRChat“ und „Weg geschlossen“');
+    $n0 = (int)$one('SELECT COUNT(*) FROM idcheck_vctask');
+    t(strpos(req('/alter18.php?vorschau=1', $jarO)['body'], 'vc_task') === false && (int)$one('SELECT COUNT(*) FROM idcheck_vctask') === $n0, 'HTTP: Vorschau holt keine Aufgabe und zählt nichts');
+    $r = req('/admin.php?tab=idcheck', $jarO);
+    t(strpos($r['body'], 'href="alter18.php?vorschau=1"') !== false && strpos($r['body'], 'Formular-Vorschau') !== false, 'HTTP Zentrale: Link „Formular-Vorschau“ für die Besitzerin');
     auth_account_clear((string)$uO['username']); $db->exec('DELETE FROM login_attempts'); set_setting('totp_last_' . $O, '0');   // nur Test: Code-Sperre gegen Wiederverwendung zurücksetzen
     $rs = req('/admin.php', $jarO, http_build_query(['tab' => 'idcheck', 'action' => 'idc_stepup', 'password' => $PW, 'code' => totp_code($SECRET, intdiv(time(), 30))]));
     $r = req('/admin.php?tab=idcheck&idc=' . $R5['rid'], $jarO);
@@ -453,10 +541,26 @@ t(preg_match('/<input type="file" id="a18-file"[^>]*>/', $page, $fm) === 1 && st
 t(strpos($page, '<noscript>') !== false && preg_match('/<form [^>]*id="a18-form"[^>]*\bhidden\b/', $page) === 1, 'ohne JavaScript: Formular verborgen + Hinweis');
 t(strpos($page, 'name="consent"') !== false && strpos($page, '§ 20 PAuswG') !== false && strpos($page, 'kein</b> von der KJM') !== false && strpos($page, 'EU-Wallet') !== false && strpos($page, 'freiwillig') !== false, 'Einwilligung, § 20 PAuswG, ehrlicher KJM-Hinweis, andere Wege');
 t(strpos($page, 'sz-xl') !== false && strpos($page, 'sz-m') !== false && strpos((string)file_get_contents(__DIR__ . '/../../assets/css/alter18.css'), 'repeat(4,minmax(0,1fr))') !== false, '4-Spalten-Raster mit sz-*');
+// Aufbau: Hauptaktion (Formular bzw. Karte) vor den Info-Karten; zwei sz-m-Spalten in einem XL-Block, beide gleich hoch (keine Lücke)
+$iSplit = strpos($page, '<div class="a18-split sz-xl">'); $iForm = strpos($page, 'id="a18-form"'); $iConn = strpos($page, 'Zuerst: VRChat verbinden'); $iEcho = strpos($page, "if (\$mode !== 'form') echo \$info['wozu'] . \$info['ehrlich'];");
+t($iSplit !== false && $iForm > $iSplit && $iConn > $iSplit && $iEcho > $iForm && strpos($page, "echo (\$mode === 'form' ? \$info['wozu'] . \$info['ehrlich'] : '') . \$info['gespeichert'] . \$info['sogehts'];") !== false,
+    'Hauptaktion (Formular / VRChat verbinden) zuerst (Handy oben); ohne Formular zwei Info-Karten links darunter, sonst alle rechts');
+$css = (string)file_get_contents(__DIR__ . '/../../assets/css/alter18.css');
+t(strpos($page, '<div class="a18-split sz-xl">') !== false && substr_count($page, '<div class="a18-col sz-m') === 2 && strpos($page, '<div class="a18-col sz-m a18-colmain">') < strpos($page, '<div class="a18-col sz-m a18-colinfo">')
+    && strpos($css, '.a18-split{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))') !== false && strpos($css, 'align-items:stretch') !== false && strpos($css, '.a18-col>:last-child{flex-grow:1}') !== false,
+    'Raster: Hauptaktion links (sz-m), Info-Karten rechts (sz-m), beide Spalten gleich hoch – keine Lücke');
+preg_match_all('/class="a18-card (sz-[a-z]+)/', $page, $cm);
+t(!array_diff($cm[1], ['sz-xl']) && preg_match('/<form class="a18-card a18-tool a18-main" id="a18-form"/', $page) === 1, 'keine einzelne Karte am Ende, die ein Loch lässt (außer Kopf/Hinweisen nur Karten in den zwei Spalten)');
+foreach (['Wozu?', 'Ehrlich gesagt', 'Was wird gespeichert – und wann gelöscht?', 'So geht’s'] as $hd) $ok4 = ($ok4 ?? true) && strpos($page, '<h2>' . $hd . '</h2>') !== false;
+t($ok4 && strpos($page, 'Das Video ist Pflicht.') !== false && strpos($page, 'Optional') === false && strpos($page, 'ohne Video hoch') === false, 'Info-Karten vollständig, Texte: Video ist Pflicht (kein „optional“ mehr)');
+t(preg_match('/name="vc_consent"[^>]*required/', $page) === 1 && preg_match('/name="consent"[^>]*required/', $page) === 1 && strpos($page, '§ 20 PAuswG') < strpos($page, 'Art. 9 Abs. 2 lit. a'), 'zwei getrennte, ausdrückliche Einwilligungen (Kopie § 20 PAuswG, Video Art. 9)');
+t(preg_match('/\$preview = in_array\(\$pv, \[[^\]]+\], true\) && idc_is_owner\(\$me\);/', $page) === 1 && strpos($page, "\$pv = \$isPost ? '' :") !== false, 'Vorschau nur für die Besitzerin (nx_age_is_owner) und nie bei POST');
 $js = (string)file_get_contents(__DIR__ . '/../../assets/js/alter18.js');
+t(strpos($js, 'send.disabled = preview || !on || busy || !vc.frames;') !== false && strpos($js, "if (preview) { stat.textContent") !== false && strpos($js, 'if (preview) j = { ok: true, task: demoTask() };') !== false, 'Browser: Hochladen erst mit Video; Vorschau sendet nichts (Aufgabe nur lokal)');
 t(strpos($js, "toBlob") !== false && strpos($js, "fd.append('bild'") !== false && strpos($js, 'fillRect(r.x, r.y, r.w, r.h)') !== false && strpos($js, 'data-mark') !== false, 'Browser: Canvas schwärzt, Wasserzeichen, nur Canvas-Bild wird gesendet');
 t(in_array('alter18.php', PAGE_IGNORE, true), 'Seite steht nicht im öffentlichen Menü');
 $ds = (string)file_get_contents(__DIR__ . '/../../datenschutz.php');
+t(strpos($ds, 'ohne Video wird keine Kopie angenommen') !== false && strpos($ds, 'Ausweis-Prüfung gerade nicht verfügbar – bitte später oder über VRChat') !== false && strpos($ds, 'Ohne Video läuft die Prüfung genauso') === false, 'Datenschutz #ausweis: Video ist Pflicht, Weg geschlossen ohne Dienst');
 t(strpos($ds, 'id="ausweis"') !== false && strpos($ds, 'nie auf der Festplatte') === false && strpos($ds, 'Zwischendatei beim Hochladen') !== false && strpos($page, 'Zwischendatei beim Hochladen') !== false, 'Datenschutz-Text ergänzt, ehrlich zur Zwischendatei');
 t(strpos((string)file_get_contents(__DIR__ . '/../../server/module/04-web.sh'), 'location ^~ /data/ { return 404; }') !== false, 'nginx liefert data/ nie aus (Verteidigung in der Tiefe)');
 t(strpos((string)file_get_contents(__DIR__ . '/../../server/libexec/ghostnode-backup.sh'), '--exclude=data/idcheck') !== false, 'Ausweis-Kopien nicht im Server-Backup');

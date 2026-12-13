@@ -25,10 +25,11 @@ declare(strict_types=1);
  *     Danach wird das Bild SOFORT gelöscht (überschreiben + unlink, Schlüssel aus der Datenbank entfernt). Ohne Entscheidung:
  *     automatisch nach IDC_KEEP_DAYS Tagen (Aufgabe „idcheck“) + Hinweis an das Konto (internes Postfach).
  *  5. Gespeichert bleibt nur: Ergebnis, Methode „ausweis_upload“, Datum, Prüferin, Ablauf (bei Ablehnung der Grund).
- *  6. Nie automatisch freigeben, keine Weitergabe. Optional (Besitzerin 2026-12-11, eigene Einwilligung nach Art. 9 DSGVO): Video-Hilfe
- *     (inc/modules/videocheck.php) – 10–15 Einzelbilder mit zufälliger Kopf-Aufgabe, lokal auf dem eigenen Server ausgewertet
- *     („Aufgabe erfüllt“ als Hinweis, Gesichtsabgleich mit dem Passbild, Alter aus dem Geburtsdatum). Das Ergebnis ist NUR eine Hilfe für
- *     die Besitzerin; gespeichert und gelöscht wie die Kopie selbst.
+ *  6. Nie automatisch freigeben, keine Weitergabe. PFLICHT (Besitzerin 2026-12-13, vorher optional; eigene, getrennte Einwilligung nach
+ *     Art. 9 DSGVO): Video-Hilfe (inc/modules/videocheck.php) – 10–20 Einzelbilder mit zufälliger Kopf-Aufgabe, lokal auf dem eigenen Server
+ *     ausgewertet („Aufgabe erfüllt“ als Hinweis, Gesichtsabgleich mit dem Passbild, Alter aus dem Geburtsdatum). idc_submit nimmt keine
+ *     Kopie ohne gültiges Video an; fehlt der Auswerte-Dienst (vc_unavailable_reason), ist der Ausweis-Weg ganz geschlossen (IDC_CLOSED).
+ *     Das Ergebnis ist NUR eine Hilfe für die Besitzerin; gespeichert und gelöscht wie die Kopie selbst.
  *
  * Hinweis (ehrlich, auch im Seitentext): Eine Sichtprüfung einer Ausweiskopie ist KEIN von der KJM positiv bewertetes
  * Altersverifikationssystem (AVS) – sie ist die persönliche Prüfung der Besitzerin als Rückfall-Weg.
@@ -55,6 +56,10 @@ const IDC_VIEW_TTL = 120;            // Einmal-Link zum Ansehen (Sekunden)
 const IDC_PURGE_DAYS = 90;           // abgelehnte/abgelaufene/zurückgezogene Einträge (ohne Bild) danach ganz weg
 const IDC_WATERMARK = 'KOPIE – nur zur Altersprüfung GhostNode';
 const IDC_FILE_MAGIC = "GNIDC1";
+/** 🎥 Video ist Pflicht (Besitzerin 2026-12-13): ohne Auswerte-Dienst ist der Ausweis-Weg geschlossen – kein Upload ohne Video */
+const IDC_CLOSED = 'Ausweis-Prüfung gerade nicht verfügbar – bitte später oder über VRChat.';
+const IDC_VC_NEEDED = 'Das kurze Video ist Pflicht – bitte zuerst das Video aufnehmen (Schritt 4), dann hochladen.';
+const IDC_VC_CONSENT = 'Bitte ausdrücklich in die Auswertung des Videos einwilligen (Art. 9 DSGVO) – ohne Video wird keine Kopie angenommen.';
 const IDC_FILE_GONE = 'Die Datei fehlt oder ist nicht lesbar – bitte ablehnen (Datei fehlt); die Person kann neu hochladen.';
 
 class IdcError extends RuntimeException {
@@ -247,6 +252,12 @@ function idc_recent(int $n = 20): array {
 function idc_expired(array $r): bool { return (int)$r['created'] < idc_now() - IDC_KEEP_DAYS * 86400; }
 
 /** Stand für die Seite: VRChat-Verbindung + Verified 18+ (nx_web_age_state) */
+/** Ist der Ausweis-Weg gerade geschlossen? '' = offen; sonst IDC_CLOSED (Video ist Pflicht, der lokale Auswerte-Dienst fehlt oder ist aus) */
+function idc_closed_reason(): string {
+    if (!function_exists('vc_available')) require_once __DIR__ . '/videocheck.php';
+    return vc_available() ? '' : IDC_CLOSED;
+}
+
 function idc_age_state(int $uid): array { try { return nx_web_age_state($uid); } catch (Throwable $e) { return ['linked' => false]; } }
 
 /** Warum kann dieses Konto gerade keine Anfrage stellen? '' = kann */
@@ -303,22 +314,25 @@ function idc_submit_upload(array $u, array $in, array $file, string $ip): array 
     return idc_submit($u, $in, $bytes, $ip);
 }
 /**
- * Anfrage anlegen. $in: consent=1 (Einwilligung), own=1 (eigener Ausweis), canvas=1 (im Browser bearbeitet); optional Video-Hilfe:
- * vc=1, vc_consent=1 (Art. 9 DSGVO), vc_task (Aufgabe), vc_frames (Einzelbilder) – siehe inc/modules/videocheck.php.
+ * Anfrage anlegen. $in: consent=1 (Einwilligung), own=1 (eigener Ausweis), canvas=1 (im Browser bearbeitet) und – PFLICHT seit 2026-12-13 –
+ * das Video: vc=1, vc_consent=1 (Art. 9 DSGVO, eigenes Häkchen), vc_task (Aufgabe vom Server), vc_frames (Einzelbilder) – siehe
+ * inc/modules/videocheck.php. Ohne Video oder ohne Auswerte-Dienst wird nichts gespeichert.
  * → ['rid' => …, 'msg' => Text, 'video' => bool]. Wirft IdcError.
  */
 function idc_submit(array $u, array $in, string $bytes, string $ip = ''): array {
     if (empty($in['consent'])) throw new IdcError('Bitte willige ein, dass die Kopie zur Altersprüfung gespeichert und von der Besitzerin angesehen wird.');
     if (empty($in['own'])) throw new IdcError('Bitte bestätige, dass es dein eigener Ausweis ist.');
     if (($in['canvas'] ?? '') !== '1') throw new IdcError('Bitte das Bild im Bearbeitungsfeld vorbereiten (JavaScript nötig) – nur das bearbeitete Bild wird hochgeladen.');
+    if (idc_closed_reason() !== '') throw new IdcError(IDC_CLOSED, 503);   // 🎥 Video ist Pflicht – ohne Dienst kein Ausweis-Weg
     $why = idc_block_reason($u);
     if ($why !== '') throw new IdcError($why, 403);
+    if (($in['vc'] ?? '') !== '1' || (string)($in['vc_task'] ?? '') === '' || (string)($in['vc_frames'] ?? '') === '') throw new IdcError(IDC_VC_NEEDED);
+    if (empty($in['vc_consent'])) throw new IdcError(IDC_VC_CONSENT);
     $uid = (int)$u['id'];
     if (nw_rate_over('idc|' . $uid, 4)) throw new IdcError('Zu viele Versuche – bitte kurz warten.', 429);
     $jpg = idc_process_image($bytes);
     $bytes = '';
-    $video = null;
-    if (($in['vc'] ?? '') === '1') { require_once __DIR__ . '/videocheck.php'; $video = vc_prepare($u, $in); }   // 🎥 optional, vor dem Speichern geprüft
+    $video = vc_prepare($u, $in);   // 🎥 Pflicht: Einwilligung, Aufgabe (einmalig), Einzelbilder – vor dem Speichern geprüft
     $st = idc_age_state($uid);
     $vid = strtolower((string)($st['vrc_id'] ?? ''));
     if (!nx_uid_ok($vid)) throw new IdcError('VRChat-Verbindung nicht gefunden.', 403);
@@ -339,15 +353,14 @@ function idc_submit(array $u, array $in, string $bytes, string $ip = ''): array 
         @chmod($path, 0600);
         idc_db()->prepare("INSERT INTO idcheck_requests (rid, user_id, vrc_id, created, status, method, file, wkey, size) VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?)")
             ->execute([$rid, $uid, $vid, idc_now(), IDC_METHOD, $file, crypto_encrypt('idcheck', base64_encode($key)), strlen($blob)]);
-        if ($video) {   // 🎥 Einzelbilder verschlüsselt an dieselbe Anfrage – scheitert das, wird die ganze Anfrage zurückgenommen
-            try { vc_store((int)idc_row($rid)['id'], $uid, $video); }
-            catch (Throwable $e) {
-                idc_wipe_file($path);
-                idc_db()->prepare('DELETE FROM idcheck_requests WHERE rid = ?')->execute([$rid]);
-                throw $e instanceof IdcError ? $e : new IdcError('Speichern fehlgeschlagen.', 500);
-            }
-            $video = true;
+        // 🎥 Einzelbilder verschlüsselt an dieselbe Anfrage – scheitert das, wird die ganze Anfrage zurückgenommen (nie eine Kopie ohne Video)
+        try { vc_store((int)idc_row($rid)['id'], $uid, $video); }
+        catch (Throwable $e) {
+            idc_wipe_file($path);
+            idc_db()->prepare('DELETE FROM idcheck_requests WHERE rid = ?')->execute([$rid]);
+            throw $e instanceof IdcError ? $e : new IdcError('Speichern fehlgeschlagen.', 500);
         }
+        $video = true;
     } finally { if ($lock) { flock($lock, LOCK_UN); fclose($lock); } }
     idc_log('Ausweis-Prüfung: Anfrage gestellt', ['actor_id' => $uid, 'actor' => (string)($u['username'] ?? ''), 'target' => '#' . $rid, 'detail' => 'wartet auf die Besitzerin' . ($video ? ' · mit Video-Hilfe' : '')], false);
     idc_notify(idc_owner_id(), 'Neue Ausweis-Prüfung wartet', "Konto @" . ($u['username'] ?? '?') . " hat eine Ausweis-Kopie zur 18+-Prüfung hochgeladen.\n\n"

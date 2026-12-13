@@ -1898,11 +1898,11 @@ Ehrlich gesagt	To be honest	Pour être honnête	正直に言うと
 So geht’s	How it works	Comment ça marche	使い方
 Ausweis-Prüfung	ID check	Vérification d'identité	身分証の確認
 Ausweis-Vorderseite vorbereiten	Prepare the front of your ID	Préparer le recto de la pièce d'identité	身分証の表面を準備
-Geschwärzte Kopie hochladen	Upload redacted copy	Envoyer la copie masquée	黒塗りしたコピーをアップロード
+Kopie mit Video hochladen	Upload copy with video	Envoyer la copie avec la vidéo	動画付きでコピーをアップロード
 ↶ Rückgängig	↶ Undo	↶ Annuler	↶ 元に戻す
 Alles zurücksetzen	Reset all	Tout réinitialiser	すべてリセット
 ⟳ Drehen	⟳ Rotate	⟳ Pivoter	⟳ 回転
-3. Einwilligung	3. Consent	3. Consentement	3. 同意
+3. Einwilligung zur Ausweis-Kopie	3. Consent to the ID copy	3. Consentement à la copie de la pièce d'identité	3. 身分証コピーへの同意
 Noch kein Bild ausgewählt.	No image selected yet.	Aucune image sélectionnée.	まだ画像が選択されていません。
 Was wird gespeichert – und wann gelöscht?	What is stored – and when is it deleted?	Qu'est-ce qui est conservé – et quand est-ce supprimé ?	何が保存され、いつ削除されるか
 Anfrage zurückziehen & Kopie löschen	Withdraw request & delete copy	Retirer la demande et supprimer la copie	申請を取り下げてコピーを削除
@@ -1912,7 +1912,16 @@ Zuletzt entschieden	Recently decided	Décidé récemment	最近の判断
 // 🎥 Video-Hilfe der Ausweis-Prüfung (alter18.php, Zentrale)
 Video-Hilfe	Video help	Aide vidéo	動画サポート
 Video	Video	Vidéo	動画
-4. Optional: Video-Hilfe (ca. 7 Sekunden)	4. Optional: video help (about 7 seconds)	4. Facultatif : aide vidéo (environ 7 secondes)	4. 任意：動画サポート（約7秒）
+4. Kurzes Video (Pflicht, ca. 7 Sekunden)	4. Short video (required, about 7 seconds)	4. Courte vidéo (obligatoire, environ 7 secondes)	4. 短い動画（必須、約7秒）
+Zuerst: VRChat verbinden	First: connect VRChat	D'abord : connecter VRChat	まず VRChat を連携
+Ausweis-Prüfung gerade nicht verfügbar	ID check currently unavailable	Vérification d'identité indisponible pour le moment	身分証の確認は現在利用できません
+Dein Stand	Your status	Ton statut	あなたの状況
+👁 Formular-Vorschau	👁 Form preview	👁 Aperçu du formulaire	👁 フォームのプレビュー
+🪪 Per Ausweis prüfen (mit Video)	🪪 Verify by ID (with video)	🪪 Vérifier par pièce d'identité (avec vidéo)	🪪 身分証で確認（動画付き）
+🪪 Ausweis-Anfrage ansehen	🪪 View ID request	🪪 Voir la demande d'identité	🪪 身分証の申請を見る
+Hochladen (in der Vorschau aus)	Upload (off in preview)	Envoyer (désactivé dans l'aperçu)	アップロード（プレビューでは無効）
+18+ über VRChat bestätigen	Confirm 18+ via VRChat	Confirmer 18+ via VRChat	VRChat で 18+ を確認
+Zu Mein Bereich → Altersfreigabe	To My area → Age release	Vers Mon espace → Validation d'âge	マイエリア → 年齢確認へ
 📷 Kamera starten	📷 Start camera	📷 Démarrer la caméra	📷 カメラを起動
 ⏺ Aufnahme starten	⏺ Start recording	⏺ Démarrer l'enregistrement	⏺ 録画を開始
 Video verwerfen	Discard video	Supprimer la vidéo	動画を破棄

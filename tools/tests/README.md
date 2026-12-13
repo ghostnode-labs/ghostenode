@@ -592,7 +592,9 @@ bash tools/tests/videocheck_root_test.sh < /dev/null  # Block gn-videocheck: fes
 ```
 
 Geprüft werden u. a.: Aufgabe zufällig/einmalig/an Konto gebunden, Einwilligung Pflicht (Art. 9), Einzelbilder neu kodiert und verschlüsselt,
-nur bekannte Ergebnis-Felder (nie ein Datum), Zentrale nur für die Besitzerin mit Step-up + Einmal-Link, Löschung mit der Kopie, Export, Dienst fehlt → kein Angebot.
+nur bekannte Ergebnis-Felder (nie ein Datum), Zentrale nur für die Besitzerin mit Step-up + Einmal-Link, Löschung mit der Kopie, Export, Dienst fehlt → Ausweis-Weg geschlossen.
+Seit 2026-12-13 ist das Video Pflicht: `idcheck_test.php` prüft, dass `idc_submit` ohne Video/Einwilligung nichts annimmt (auch per HTTP), den
+Seitenaufbau von `alter18.php` (Hauptaktion zuerst, zwei gleich hohe sz-m-Spalten), die Vorschau nur für die Besitzerin und die zwei Knöpfe in Mein Bereich.
 
 ## Game Hub (gamehub.php, inc/modules/gamehub*.php, tools/gamehub-import.php, Admin → Game Hub)
 

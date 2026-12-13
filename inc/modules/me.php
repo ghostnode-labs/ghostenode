@@ -642,3 +642,39 @@ function me_privacy_act(int $uid, string $act, array $in): string {
     }
     throw new RuntimeException('Unbekannte Aktion.');
 }
+
+/**
+ * 🔞 Karte „Altersfreigabe (Verified 18+)“ in Mein Bereich (Reiter age/notes). Zwei gleichwertige Wege (Besitzerin 2026-12-13):
+ * „18+ über VRChat bestätigen“ (Formular action=age18) und „🪪 Per Ausweis prüfen (mit Video)“ (alter18.php), dazu der Stand einer
+ * Ausweis-Anfrage (offen / abgelehnt mit Grund). Ohne verbundenes VRChat-Konto: beide Wege kurz erklärt, Hauptaktion „VRChat verbinden“.
+ * Ist der Ausweis-Weg geschlossen (Video ist Pflicht, Auswerte-Dienst fehlt), steht das statt des Knopfs da. $ag = nx_web_age_state().
+ */
+function me_age_card(int $uid, array $ag, string $tab): string {
+    require_once APP_ROOT . '/inc/modules/idcheck.php';
+    $o = '<form method="POST" class="me-card" id="age"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="age18"><h3>🔞 Altersfreigabe (Verified 18+)</h3>';
+    if (empty($ag['linked'])) {
+        return $o . '<p>Für „Verified 18+“ (18+-Bereich der Webseite, VRC Nexus, Discord-Bot) braucht die Webseite dein VRChat-Konto. Danach gibt es zwei Wege:</p>'
+            . '<ul><li><b>Über VRChat</b> – VRChats eigene Altersverifizierung wird übernommen, ohne Ausweis (ein Klick hier).</li>'
+            . '<li><b>Per Ausweis mit Video</b> – geschwärzte Ausweis-Vorderseite und ein kurzes Video; die Besitzerin prüft persönlich, danach wird alles gelöscht.</li></ul>'
+            . '<div class="me-age-acts"><a class="btn btn-gold me-age-btn" href="nexus.php">VRChat verbinden</a></div></form>';
+    }
+    $open = null; $last = null; $closed = '';
+    try { $open = idc_open_for($uid); $last = $open ? null : idc_last_for($uid); $closed = idc_closed_reason(); } catch (Throwable $e) { /* Ausweis-Weg ohne Stand anzeigen */ }
+    $o .= '<p>';
+    if (!empty($ag['banned'])) $o .= '<span class="bad">Dein Nexus-Konto ist gesperrt.</span>';
+    elseif (!empty($ag['verified']) && !empty($ag['manual'])) $o .= '<span class="ok">✔ 18+ manuell freigegeben bis ' . e(date('d.m.Y', (int)$ag['until'])) . ' (von der Besitzerin)</span>' . (!empty($ag['nsfw']) ? ' · NSFW an' : ' · NSFW aus (in der App oder Nexus Web einschalten)') . ' · Mit „18+ über VRChat bestätigen“ ersetzt du sie durch VRChats eigene Verifizierung.';
+    elseif (!empty($ag['verified'])) $o .= '<span class="ok">✔ Verified 18+</span> – gültig bis ' . e(date('d.m.Y', (int)$ag['until'])) . (!empty($ag['nsfw']) ? ' · NSFW an' : ' · NSFW aus (in der App oder Nexus Web einschalten)');
+    else $o .= '<span class="muted">Noch nicht bestätigt' . ((string)($ag['status'] ?? '') !== '' ? ' (' . e($ag['status']) . ')' : '') . '.</span>';
+    $o .= '</p><p class="muted">Die Webseite fragt dein verbundenes VRChat-Konto (<code data-no-i18n>' . e((string)(($ag['name'] ?? '') ?: ($ag['vrc_id'] ?? ''))) . '</code>) selbst ab und übernimmt nur VRChats eigene Altersverifizierung. Es wird kein Ausweis und kein Geburtsdatum gespeichert – nur „bestätigt“ und das Datum. Gültig ' . (int)(nx_age_valid() / 86400) . ' Tage, danach hier neu bestätigen.</p>';
+    if (!empty($ag['banned'])) return $o . '</form>';
+    $id = empty($ag['verified']);   // Ausweis-Weg nur, solange nicht bestätigt
+    if ($id && $open) $o .= '<p class="me-age-st">⏳ Deine Ausweis-Anfrage vom ' . e(date('d.m.Y H:i', (int)$open['created'])) . ' ist <b>offen</b> – die Besitzerin prüft persönlich, spätestens am ' . e(date('d.m.Y', (int)$open['created'] + IDC_KEEP_DAYS * 86400)) . ' wird die Kopie gelöscht.</p>';
+    elseif ($id && $last && $last['status'] === 'rejected') $o .= '<p class="me-age-st bad">✖ Ausweis-Anfrage abgelehnt (' . e(date('d.m.Y', (int)$last['decided_at'])) . '): ' . e((string)$last['reason']) . ' – Kopie und Video sind gelöscht.</p>';
+    $o .= '<div class="me-age-acts"><button class="btn btn-gold me-age-btn">18+ über VRChat bestätigen</button>';
+    if ($id) $o .= $closed !== '' ? '<span class="btn me-age-btn" aria-disabled="true">🪪 Per Ausweis prüfen (mit Video)</span>'
+        : '<a class="btn btn-gold me-age-btn" href="alter18.php">' . ($open ? '🪪 Ausweis-Anfrage ansehen' : '🪪 Per Ausweis prüfen (mit Video)') . '</a>';
+    $o .= '</div>';
+    if ($id && $closed !== '') $o .= '<p class="muted">' . e($closed) . '</p>';
+    elseif ($id && !$open) $o .= '<p class="muted">Klappt VRChat nicht? Per Ausweis: geschwärzte Vorderseite + kurzes Video (Pflicht), die Besitzerin prüft persönlich, danach wird alles gelöscht.</p>';
+    return $o . '</form>';
+}
