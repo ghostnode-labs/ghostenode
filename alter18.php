@@ -36,6 +36,7 @@ $vcOn = vc_available();
 // 👁 Vorschau nur für die Besitzerin (nie bei POST; alle anderen sehen mit ?vorschau die normale Seite)
 $pv = $isPost ? '' : (string)($_GET['vorschau'] ?? '');
 $preview = in_array($pv, ['1', 'vrchat', 'zu'], true) && idc_is_owner($me);
+if (!$preview) $pv = '';   // alle anderen: ?vorschau wirkt nirgends (auch nicht auf Hinweise)
 // 🎥 Kamera nur auf dieser Seite und nur, wenn die Video-Hilfe eingerichtet ist oder die Besitzerin die Vorschau ansieht (sonst bleibt camera=() wie überall)
 if ($vcOn || $preview) header('Permissions-Policy: camera=(self), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()');
 

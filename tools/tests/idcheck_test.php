@@ -207,6 +207,7 @@ foreach ([['weiterer Administrator', $uA2, $A2], ['Superuser', $uS, $S]] as [$wh
 $stepup($O);
 [$c] = idc_image_response($uO + ['preview' => ['role' => 'Admin']], $r1['rid'], str_repeat('a', 32));
 t($c === 403, 'Besitzerin in „Ansicht als Rolle“ → 403');
+t(idc_is_owner($uO) && !idc_is_owner($uO + ['preview' => ['role' => 'Admin']]) && !idc_is_owner(null) && !idc_is_owner(['id' => (int)$uO['id']]), 'Vorschau-Recht: Besitzerin ja; in „Ansicht als Rolle“, ohne Konto oder ohne aktiv-Kennung nein (fail-closed)');
 [$c] = idc_image_response(null, $r1['rid'], str_repeat('a', 32));
 t($c === 403, 'ohne Anmeldung (Bot/CLI) → 403');
 t($events('Ausweis-Prüfung: Zugriff abgelehnt') - $ref >= 10, 'abgelehnte Zugriffe protokolliert (Ereignis-Log, 18+-markiert)');
@@ -493,6 +494,8 @@ try {
     t(strpos($r['body'], 'id="a18-form"') === false && strpos($r['body'], '<a class="btn btn-gold a18-big" href="nexus.php">VRChat verbinden</a>') !== false && $pm !== false && $pw !== false && $pm < $pw && strpos($r['body'], 'Ehrlich gesagt') !== false,
         'HTTP ohne VRChat: Karte „VRChat verbinden“ als Hauptaktion oben, Info-Karten weiter sichtbar');
     t(strpos($r['body'], 'data-preview') === false && strpos(req('/alter18.php?vorschau=1', $jarN)['body'], 'data-preview') === false, 'HTTP: ?vorschau=1 für normale Konten wirkungslos');
+    $r = req('/alter18.php?vorschau=zu', $jarN);
+    t(strpos($r['body'], 'Hinweis: ' . IDC_CLOSED) === false && strpos($r['body'], '👁 Vorschau') === false, 'HTTP: ?vorschau=zu für normale Konten wirkungslos (kein falscher „geschlossen“-Hinweis)');
     $r = req('/me.php?tab=age', $jarN);
     t(strpos($r['body'], 'Über VRChat') !== false && strpos($r['body'], 'Per Ausweis mit Video') !== false && strpos($r['body'], '<a class="btn btn-gold me-age-btn" href="nexus.php">VRChat verbinden</a>') !== false && strpos($r['body'], 'href="alter18.php"') === false,
         'HTTP Mein Bereich ohne VRChat: beide Wege erklärt, Hauptaktion „VRChat verbinden“');
