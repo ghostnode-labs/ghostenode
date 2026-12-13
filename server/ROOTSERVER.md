@@ -983,7 +983,7 @@ ghostnode gamehub aus | an              # Zeitplan entfernen / wieder einrichten
 | Moderation | Recht `gamehub.moderate` (Administratoren haben es): Cheats & Codes prüfen; ab 3 Meldungen geht ein freigegebener Beitrag automatisch zurück in die Warteschlange. Alles steht im Protokoll. Bei Not-Aus/Wartung sind Einreichen, Bewerten, Melden gesperrt. |
 | Tests | `tools/tests/gamehub_test.php` (SQLite und MySQL, nur Attrappen – nie echtes Wikidata), `tools/tests/gamehub_root_test.sh`. |
 
-## Social API (🌐 optional)
+## GhostSocial API (🌐 optional)
 
 Ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube und X: Webseite (Nexus Pulse) und später der Discord-Bot fragen nur noch ihn, nicht mehr jede Plattform einzeln. Konzept, Rechtsprüfung je Plattform, Endpunkte und Modelle: [`docs/social-api.md`](../docs/social-api.md). Ohne den Befehl ändert sich auf dem Server nichts.
 
@@ -1035,16 +1035,16 @@ ghostnode socialapi remove      # Dienst, Code, Zwischenspeicher und Schlüssel 
 
 ## Eigene Nitter-Instanz (🐦 optional, Grauzone – nur für die Besitzerin)
 
-Alle öffentlichen Nitter-Instanzen blockieren Server-RSS; deshalb kann die Social API eine **eigene** Nitter-Instanz fragen. Konzept und Einstufung: [`docs/social-api.md`](../docs/social-api.md) 3.2c.
+Alle öffentlichen Nitter-Instanzen blockieren Server-RSS; deshalb kann die GhostSocial API eine **eigene** Nitter-Instanz fragen. Konzept und Einstufung: [`docs/social-api.md`](../docs/social-api.md) 3.2c.
 
 ```bash
 ghostnode nitter install            # Docker (wie Panel/Mastodon), Abbilder zedeus/nitter + Valkey (Tag + Digest), Dienst ghostnode-nitter, nur 127.0.0.1:18100;
-                                    # stellt die Social API auf die eigene Instanz (zuerst) und startet sie neu
+                                    # stellt die GhostSocial API auf die eigene Instanz (zuerst) und startet sie neu
 ghostnode nitter konto              # X-ZWEITKONTO: Cookies auth_token + ct0 unsichtbar eingeben (Browser → Entwicklerwerkzeuge → Cookies von x.com)
 ghostnode nitter konto liste        # nur Namen · konto entfernen NR|@NAME
-ghostnode nitter status             # Dienst, lokale Antwort, Anzahl Konten (nie Werte), letzter Fehler (geschwärzt), Kopplung an die Social API
+ghostnode nitter status             # Dienst, lokale Antwort, Anzahl Konten (nie Werte), letzter Fehler (geschwärzt), Kopplung an die GhostSocial API
 ghostnode nitter update             # feste Abbilder abgleichen (macht auch „ghostnode update“, nur wenn eingerichtet)
-ghostnode nitter entfernen          # Dienst + Compose + hinterlegte Cookies löschen, Social API lösen
+ghostnode nitter entfernen          # Dienst + Compose + hinterlegte Cookies löschen, GhostSocial API lösen
 ```
 
 - **Grauzone:** Nitter liest X mit einem echten X-Konto – X kann es sperren. **Nie das Hauptkonto.** Abmelden im Browser macht die Cookies ungültig (dann neu eintragen).
@@ -1659,7 +1659,7 @@ Der Knoten kann zusätzlich der Sekundär-Nameserver ns2 sein (`ghostnode dns se
 
 ### Not-Aus / Wartung
 
-Auf Node 1 gibt es **keine** Wache, die Wings anhält (die Not-Aus-Wachen betreffen Pixelfed/FediFetcher/Social API; das Panel hat nur `ghostnode pelican wartung` für sich selbst). Der Not-Aus der Webseite betrifft 18+-Inhalte, nicht die Spielserver – Node 2 braucht deshalb keine eigene Wache (und hat auch keine Webseite, die ihn auslösen könnte). Wartung: Spielserver im Panel stoppen, dann `ghostnode wings stop`.
+Auf Node 1 gibt es **keine** Wache, die Wings anhält (die Not-Aus-Wachen betreffen Pixelfed/FediFetcher/GhostSocial API; das Panel hat nur `ghostnode pelican wartung` für sich selbst). Der Not-Aus der Webseite betrifft 18+-Inhalte, nicht die Spielserver – Node 2 braucht deshalb keine eigene Wache (und hat auch keine Webseite, die ihn auslösen könnte). Wartung: Spielserver im Panel stoppen, dann `ghostnode wings stop`.
 
 ### Zusatzspeicher (Storage Box) – **unsicher, nicht freigeschaltet**
 
@@ -1866,7 +1866,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/cloud.d/<name>.conf`, `/etc/ghostnode/rclone.conf`, `/var/lib/ghostnode/cloud.d/<name>.status` | nur mit Cloud-Kopie: Ziele (ohne Geheimnisse), Zugang (0600, nur root), letztes Ergebnis je Ziel (bis 9.5: `cloud.conf`/`cloud.status`, bleibt als `cloud.conf.vor-9.6`) |
 | `/var/lib/ghostnode-upload/` | 📤 GhostNode Upload: `pub/` (Dateien, Vorschau, Ansichtsseiten, Marken – liefert nginx unter `up.<domain>` aus), `q/` Quarantäne (0700), `upload.conf` (root) |
 | `/etc/ghostnode/fdroid/`, `/var/lib/ghostnode-fdroid/`, `$WEB_DIR/fdroid/` | nur mit F-Droid-Paketquelle: Signier-Schlüssel + Passwort (0600, nur root), Arbeitsordner (0700), veröffentlichte Quelle (statisch, root-eigen) |
-| `/opt/ghostnode/socialapi`, `/var/lib/ghostnode-socialapi`, `/etc/ghostnode/socialapi*.env` | nur mit Social API: Code (root-eigen), Zwischenspeicher + Not-Aus-Merker (0700 `gn-social`), Zugänge der Plattformen (0600) und Schlüssel der Aufrufer (0640) |
+| `/opt/ghostnode/socialapi`, `/var/lib/ghostnode-socialapi`, `/etc/ghostnode/socialapi*.env` | nur mit GhostSocial API: Code (root-eigen), Zwischenspeicher + Not-Aus-Merker (0700 `gn-social`), Zugänge der Plattformen (0600) und Schlüssel der Aufrufer (0640) |
 | `/opt/ghostnode/mcpvault`, `/var/lib/ghostnode-mcp`, `/etc/ghostnode/mcp*.env` | nur mit MCP-Server: Code (root-eigen), Vault-Klon + Tokens (SHA-256) + Audit-Log + Deploy-Key (0700 `gn-mcp`), Einstellungen (0600) und Verwaltungsschlüssel der Zentrale (0640) |
 | `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
 | `/opt/ghostnode/nextcloud`, `/var/lib/ghostnode-nextcloud`, `/etc/ghostnode/nextcloud*`, `/run/ghostnode-ncdb` | nur mit Nextcloud: Compose-Datei, Code/config (`html/`, gehört www-data), Daten (`data/`), Sicherungspunkt (`rollback/`, 0700 root), MariaDB-Weiterleitung, Einstellungen (0640), Schlüssel + Notfall-Admin + Storage-Box-Zugang (0600) |

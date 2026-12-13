@@ -19,7 +19,7 @@ NIT_KV_IMAGE=docker.io/valkey/valkey:8.1.12-alpine@sha256:c3b7a10e8080c9de0c6179
 # >>> gn-nitter (🐦 eigene Nitter-Instanz NUR für die Besitzerin – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/nitter_root_test.sh)
 # GRAUZONE (Auftrag der Besitzerin 2026-12-07): Nitter liest X über ein echtes X-Konto (Cookies auth_token + ct0) – berührt die
 # X-Nutzungsbedingungen, X kann das Konto sperren. Nur ein ZWEITKONTO, nie das Hauptkonto. Grund: alle öffentlichen Instanzen blockieren
-# Server-RSS (410/451/403/Bot-Schutz). Die Social API fragt diese Instanz zuerst (SOCIALAPI_NITTER_LOCAL), fremde danach; Zugriff dort
+# Server-RSS (410/451/403/Bot-Schutz). Die GhostSocial API fragt diese Instanz zuerst (SOCIALAPI_NITTER_LOCAL), fremde danach; Zugriff dort
 # weiter nur mit dem Besitzerin-Schlüssel (onlyClients owner, Freigabe „besitzerin“) – an den Rechten ändert dieses Modul nichts.
 # Eigene Umsetzung. Gelesen (nur zur Orientierung, nichts übernommen): github.com/zedeus/nitter (AGPL-3.0), Commit 8142bab/145ca9e –
 # README.md (Installation, Docker, systemd), nitter.example.conf, Dockerfile, src/nitter.nim (NITTER_CONF_FILE, NITTER_SESSIONS_FILE;
@@ -76,7 +76,7 @@ nit_conf_text() {   # nitter.conf (Format: nitter.example.conf) – RSS an, Debu
     cat <<EOF
 # erzeugt von ghostnode-root.sh (ghostnode nitter install) – nicht von Hand ändern, wird bei jedem Update neu geschrieben
 [Server]
-# nur für Links in RSS; die Social API wandelt Medien ohnehin in pbs.twimg.com/video.twimg.com zurück
+# nur für Links in RSS; die GhostSocial API wandelt Medien ohnehin in pbs.twimg.com/video.twimg.com zurück
 hostname = "127.0.0.1:$NIT_PORT"
 title = "nitter"
 # im Container auf allen Adressen – von außen nur 127.0.0.1:$NIT_PORT (Docker-Port nur an 127.0.0.1)
@@ -167,7 +167,7 @@ nit_unit_text() {
     cat <<EOF
 # erzeugt von ghostnode-root.sh – eigene Nitter-Instanz (Docker Compose, Projekt $NIT_PROJECT), nur 127.0.0.1:$NIT_PORT
 [Unit]
-Description=Nitter nur für die Social API (GhostNode, 127.0.0.1:$NIT_PORT)
+Description=Nitter nur für die GhostSocial API (GhostNode, 127.0.0.1:$NIT_PORT)
 After=docker.service network-online.target
 Requires=docker.service
 Wants=network-online.target
@@ -203,9 +203,9 @@ nit_files() {   # Ordner, nitter.conf, leere sessions.jsonl (Nitter bricht ohne 
 }
 nit_health() { [ "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$NIT_PORT/about" 2>/dev/null)" = 200 ]; }
 nit_count() { local s n=0; s=$(nit_sessions); [ -f "$s" ] && { n=$(grep -c '"auth_token"' "$s" 2>/dev/null) || true; }; echo "${n:-0}"; }   # nur zählen – nie Werte ausgeben
-nit_socialapi() {   # nit_socialapi an|aus – Social API auf die eigene Instanz stellen (127.0.0.1:$NIT_PORT, Freigabe besitzerin) bzw. lösen
+nit_socialapi() {   # nit_socialapi an|aus – GhostSocial API auf die eigene Instanz stellen (127.0.0.1:$NIT_PORT, Freigabe besitzerin) bzw. lösen
     if ! declare -F sa_installed >/dev/null || ! sa_installed; then
-        [ "$1" = an ] && warn "Social API ist nicht eingerichtet – danach verbinden: ghostnode socialapi install, dann ghostnode nitter install"
+        [ "$1" = an ] && warn "GhostSocial API ist nicht eingerichtet – danach verbinden: ghostnode socialapi install, dann ghostnode nitter install"
         return 0
     fi
     if [ "$1" = an ]; then
@@ -217,8 +217,8 @@ nit_socialapi() {   # nit_socialapi an|aus – Social API auf die eigene Instanz
     fi
     sa_env_write
     if declare -F sa_restart >/dev/null; then sa_restart; else svc restart "$SA_UNIT"; fi
-    if [ "$1" = an ]; then ok "Social API fragt jetzt zuerst die eigene Instanz (127.0.0.1:$NIT_PORT), fremde Instanzen danach – Freigabe: nur Besitzerin"
-    else ok "Social API nutzt die eigene Instanz nicht mehr"; fi
+    if [ "$1" = an ]; then ok "GhostSocial API fragt jetzt zuerst die eigene Instanz (127.0.0.1:$NIT_PORT), fremde Instanzen danach – Freigabe: nur Besitzerin"
+    else ok "GhostSocial API nutzt die eigene Instanz nicht mehr"; fi
 }
 nit_preflight() {
     [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
@@ -330,7 +330,7 @@ nit_status() {
     echo "  Abbild: Nitter ${NIT_VERSION:0:7} · Valkey ${NIT_KV_IMAGE##*:}" | sed -E 's/@sha256:[0-9a-f]{64}//g'
     e=$(nit_last_error); [ -n "$e" ] && echo "  Letzter Fehler: $e"
     if declare -F sa_installed >/dev/null && sa_installed; then
-        [ "$(sa_file_val "$SA_ENV" SOCIALAPI_NITTER_LOCAL)" = "127.0.0.1:$NIT_PORT" ] && ok "Social API fragt die eigene Instanz zuerst" || warn "Social API kennt die eigene Instanz nicht – ghostnode nitter install"
+        [ "$(sa_file_val "$SA_ENV" SOCIALAPI_NITTER_LOCAL)" = "127.0.0.1:$NIT_PORT" ] && ok "GhostSocial API fragt die eigene Instanz zuerst" || warn "GhostSocial API kennt die eigene Instanz nicht – ghostnode nitter install"
     fi
     return 0
 }

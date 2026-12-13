@@ -69,7 +69,7 @@ function botlink_nsfw_on(): bool { return setting('discord_nsfw_off', '') !== '1
 function botlink_nsfw_set(bool $on, array $who): array {
     set_setting('discord_nsfw_off', $on ? '' : '1');
     audit($on ? '18+: Panik aufgehoben (18+ wieder erlaubt)' : '18+: Panik – 18+ überall aus (Webseite, Apps, Bot)', '', $on ? 'info' : 'security', $who);
-    try { if (!function_exists('sa_panic')) require_once __DIR__ . '/socialapi.php'; sa_panic(!$on); } catch (Throwable $e) { /* Social API ist optional – das Tor des Bots gilt unabhängig davon */ }
+    try { if (!function_exists('sa_panic')) require_once __DIR__ . '/socialapi.php'; sa_panic(!$on); } catch (Throwable $e) { /* GhostSocial API ist optional – das Tor des Bots gilt unabhängig davon */ }
     if ($on) return ['pushed' => false];
     try { botlink_call('nsfw_off', []); return ['pushed' => true]; } catch (Throwable $e) { return ['pushed' => false, 'error' => $e->getMessage()]; }
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
-/* Test-Helfer: Social API mit nachgebildeter Außenwelt (kein Netz, keine echten Konten). */
+/* Test-Helfer: GhostSocial API mit nachgebildeter Außenwelt (kein Netz, keine echten Konten). */
 const crypto = require('crypto');
 const { load } = require('../lib/config');
 const { createCache } = require('../lib/cache');

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /*
- * GhostNode Social API – Einstellungen aus der Umgebung (/etc/ghostnode/socialapi.env, vom Root-Script geschrieben).
+ * GhostSocial API – Einstellungen aus der Umgebung (/etc/ghostnode/socialapi.env, vom Root-Script geschrieben).
  * Schlüssel der Aufrufer stehen dort nur als SHA-256:  SOCIALAPI_CLIENT_<NAME>='<rechte,…>:<sha256-hex>'
  */
 const SCOPES = ['read', 'adult', 'grauzone', 'panic', 'admin'];
@@ -15,6 +15,8 @@ const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     'reddit-direkt': { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 3600 },   // Webcache: Beitragslisten 10 min, Subreddit-Vorschläge 1 h
     bluesky:  { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
     mastodon: { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
+    ghostsocials: { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },    // eigene Mastodon-Instanz: gleiche Laufzeiten wie Mastodon
+    ghostpictures: { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },  // eigene Pixelfed-Instanz (jugendfrei)
     youtube:  { feed: 900, post: 3600, user: 21600, search: 21600, autocomplete: 86400 },
     x:        { feed: 1800, post: 3600, user: 21600, search: 1800, autocomplete: 86400 },   // kostet je Beitrag: Suchen (Hashtags) 30 min, je Abfrage geteilt
     pixiv:    { feed: 1800, post: 3600, user: 3600, search: 1800, autocomplete: 3600 },     // Grauzone (Login der Besitzerin): 15–60 min, schont Pixiv
@@ -23,7 +25,7 @@ const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     nitter:   { feed: 900, post: 1800, user: 3600, search: 900, autocomplete: 3600 },               // Grauzone (fremde Nitter-Instanzen): Listen 15 min, schont die Instanzen
 };
 const TTL_TAGS = 86400;   // Vorgabe für „tags“, wo die Zeile oben nichts sagt
-const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 20, redgifs: 60, fxtwitter: 30, nitter: 30 };
+const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, ghostsocials: 60, ghostpictures: 60, youtube: 60, x: 15, pixiv: 20, redgifs: 60, fxtwitter: 30, nitter: 30 };
 const TTL_MAX = 86400, STALE_MAX = 6 * 3600, NEG_TTL = 300;
 
 const int = (v, def, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
@@ -32,6 +34,28 @@ const list = v => String(v || '').split(/[\s,]+/).map(s => s.trim().toLowerCase(
 const PIXIV_SESSION = /^[0-9]{1,12}_[A-Za-z0-9]{16,80}$/;
 const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 const NITTER_MAX = 10;
+/**
+ * 18+-Sperre für Hosts (GhostStrip = die 18+-Pixelfed-Instanz „Darkroom“ hinter ihrem Tor): 18+-Inhalte dürfen die Instanz nie verlassen – die GhostSocial API
+ * wird vom Bot, den Apps und vom Claude-Anschluss genutzt. Darum ist so ein Rechner NIE eine Quelle – weder für Mastodon noch für GhostSocials/GhostPictures.
+ * Gesperrt sind (1) Rechnernamen, in denen ein Namensteil (getrennt durch „.“ oder „-“) darkroom/ghoststrip/strip/nsfw/adult/porn/18plus ist, und
+ * (2) alles in SOCIALAPI_DENY_HOSTS (vom Root-Script aus der Darkroom-Einrichtung gesetzt).
+ */
+const DENY_PART = /(^|[.-])(darkroom|ghoststrip|strip|nsfw|adult|porn|18plus)([.-]|$)/;
+function deniedHost(h, extra = []) {
+    h = String(h || '').trim().toLowerCase().replace(/\.+$/, '');   // Punkt am Ende („host.“) ist derselbe Rechner
+    if (!h) return false;
+    if (DENY_PART.test(h)) return true;
+    if (!HOST.test(h)) return true;   // IP-Literale, Unicode (statt Punycode), Port/Pfad: nie eine Quelle – fail closed
+    return extra.some(d => { d = String(d || '').trim().toLowerCase().replace(/\.+$/, ''); return d !== '' && (h === d || h.endsWith('.' + d)); });   // auch Unter-Rechner der 18+-Instanz
+}
+/** Eigener Dienst: genau ein fester, gültiger, nicht gesperrter Rechner; sonst '' + Warnung */
+function ownHost(raw, name, deny, warnings) {
+    const h = String(raw || '').trim().toLowerCase().replace(/^https:\/\//, '').replace(/\/$/, '');
+    if (!h) return '';
+    if (!HOST.test(h)) { warnings.push(name + ': kein gültiger Rechnername – ignoriert.'); return ''; }
+    if (deniedHost(h, deny)) { warnings.push(name + ': 18+-Instanz (Darkroom/GhostStrip) ist nie eine Quelle – ignoriert.'); return ''; }
+    return h;
+}
 /**
  * SOCIALAPI_NITTER_INSTANCES: kommagetrennte Rechnernamen (https wird immer verwendet; „https://“ davor und „/“ dahinter werden geduldet).
  * Nur gültige öffentliche Namen (HOST), keine IP, kein Port, kein Pfad, kein http://; höchstens 10, doppelte raus. Ungültiges ⇒ Warnung, ignoriert.
@@ -111,7 +135,12 @@ function load(env = process.env) {
     const app = String(env.SOCIALAPI_REDDIT_APP || 'aus').toLowerCase();   // Grauzone (anonymer App-Client): Vorgabe aus, nur Besitzerin, es gibt keinen Modus „alle“
     const ra = String(env.SOCIALAPI_REDDITAPIS || (env.REDDITAPIS_KEY ? 'besitzerin' : 'aus')).toLowerCase();   // Grauzone (Dritter): nur Besitzerin; ohne Schlüssel aus
     const as = accessMode(env.SOCIALAPI_ARCTICSHIFT, 'besitzerin');   // Grauzone (Dritter, kostenlos): Vorgabe besitzerin; „alle“ nur auf ausdrücklichen Wunsch der Besitzerin
-    const mastoDefault = String(env.SOCIALAPI_MASTODON_DEFAULT || '').toLowerCase();
+    const deny = list(env.SOCIALAPI_DENY_HOSTS);
+    let mastoDefault = String(env.SOCIALAPI_MASTODON_DEFAULT || '').toLowerCase();
+    if (mastoDefault && HOST.test(mastoDefault) && deniedHost(mastoDefault, deny)) { warnings.push('SOCIALAPI_MASTODON_DEFAULT: 18+-Instanz (Darkroom/GhostStrip) ist nie eine Quelle – ignoriert.'); mastoDefault = ''; }
+    // GhostSocials = eigenes Mastodon (Vorgabe: die eingestellte eigene Instanz), GhostPictures = eigenes Pixelfed (jugendfrei). Nur lesen, nur Öffentliches.
+    const gsHost = ownHost(env.SOCIALAPI_GHOSTSOCIALS_HOST || mastoDefault, 'SOCIALAPI_GHOSTSOCIALS_HOST', deny, warnings);
+    const gpHost = ownHost(env.SOCIALAPI_GHOSTPICTURES_HOST, 'SOCIALAPI_GHOSTPICTURES_HOST', deny, warnings);
     const cfg = {
         version: '0.1.0',
         host: env.HOST || '127.0.0.1', port: int(env.PORT, 18094, 1, 65535), workers: int(env.SOCIALAPI_WORKERS, 1, 1, 8),
@@ -137,7 +166,11 @@ function load(env = process.env) {
         redditapis: { mode: ra === 'besitzerin' && env.REDDITAPIS_KEY ? 'besitzerin' : 'aus', key: env.REDDITAPIS_KEY || '', budget: int(env.SOCIALAPI_REDDITAPIS_BUDGET, 500, 0, 1000000) },   // Aufrufe je Tag
         arcticshift: { mode: as, intervalMs: int(env.SOCIALAPI_ARCTICSHIFT_INTERVAL_MS, 1000, 1000, 60000), userAgent: String(env.ARCTICSHIFT_USER_AGENT || 'GhostNodeWebcache/0.1 (+https://ghostnode-labs.dev; read-only listing cache)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
         bluesky: { host: HOST.test(String(env.SOCIALAPI_BLUESKY_HOST || '')) ? env.SOCIALAPI_BLUESKY_HOST : 'public.api.bsky.app', on: env.SOCIALAPI_BLUESKY !== '0' },
-        mastodon: { on: env.SOCIALAPI_MASTODON !== '0', defaultHost: HOST.test(mastoDefault) ? mastoDefault : '', token: env.SOCIALAPI_MASTODON_TOKEN || '', hosts: list(env.SOCIALAPI_MASTODON_HOSTS).filter(h => HOST.test(h)) },
+        mastodon: { on: env.SOCIALAPI_MASTODON !== '0', defaultHost: HOST.test(mastoDefault) ? mastoDefault : '', token: env.SOCIALAPI_MASTODON_TOKEN || '', hosts: list(env.SOCIALAPI_MASTODON_HOSTS).filter(h => HOST.test(h) && !deniedHost(h, deny)), deny },
+        // Token nur an den eigenen Rechner (nie an fremde). GhostSocials nimmt den Mastodon-Token mit, wenn es dieselbe Instanz ist.
+        ghostsocials: { on: env.SOCIALAPI_GHOSTSOCIALS !== '0' && !!gsHost, host: gsHost, deny, token: env.SOCIALAPI_GHOSTSOCIALS_TOKEN || (gsHost && gsHost === mastoDefault ? env.SOCIALAPI_MASTODON_TOKEN || '' : '') },
+        // Pixelfed v0.15.2 beantwortet fast alle Abrufe (Konto-Beiträge, Beitrag, Zeitleisten, Suche) nur mit einem OAuth-Token (Recht read) – ohne Token geht nur die Profilsuche.
+        ghostpictures: { on: env.SOCIALAPI_GHOSTPICTURES !== '0' && !!gpHost, host: gpHost, deny, token: env.SOCIALAPI_GHOSTPICTURES_TOKEN || '' },
         youtube: { on: env.SOCIALAPI_YOUTUBE !== '0', key: env.YOUTUBE_API_KEY || '', searchPerDay: int(env.SOCIALAPI_YOUTUBE_SEARCH_PER_DAY, 90, 0, 100) },
         // X: offizielle API v2 (kostenpflichtig) – Freigabe wie die anderen Quellen, Vorgabe besitzerin (kostet Geld), „alle“ erlaubt.
         // Mehrere Worker: jeder bekommt einen festen Anteil des Tagesbudgets (Platz SOCIALAPI_WORKER_SLOT, von app.js gesetzt) – so wird es nie überschritten.
@@ -164,11 +197,12 @@ function load(env = process.env) {
             userAgent: String(env.NITTER_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev; private RSS reader)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
         warnings,
     };
-    if (cfg.nitter.local && cfg.nitter.local.port === cfg.port) { warnings.push('SOCIALAPI_NITTER_LOCAL zeigt auf die Social API selbst – ignoriert.'); cfg.nitter.local = null; }
+    if (cfg.nitter.local && cfg.nitter.local.port === cfg.port) { warnings.push('SOCIALAPI_NITTER_LOCAL zeigt auf die GhostSocial API selbst – ignoriert.'); cfg.nitter.local = null; }
     if (ra === 'besitzerin' && !env.REDDITAPIS_KEY) warnings.push('SOCIALAPI_REDDITAPIS ist an, aber REDDITAPIS_KEY fehlt.');
     if (env.PIXIV_PHPSESSID && !cfg.pixiv.session) warnings.push('PIXIV_PHPSESSID hat nicht die erwartete Form – ignoriert (ghostnode socialapi pixiv zugang).');
     if (mastoDefault && !cfg.mastodon.defaultHost) warnings.push('SOCIALAPI_MASTODON_DEFAULT ist kein gültiger Rechnername – ignoriert.');
+    if (cfg.ghostpictures.on && !cfg.ghostpictures.token) warnings.push('GhostPictures: SOCIALAPI_GHOSTPICTURES_TOKEN fehlt – Pixelfed liefert Beiträge nur mit Zugang (nur Profile gehen ohne).');
     if (!clients.length) warnings.push('Kein Aufrufer eingetragen (SOCIALAPI_CLIENT_…) – jede Anfrage wird abgelehnt.');
     return cfg;
 }
-module.exports = { load, SCOPES, TYPES, WEBCACHE_TYPES, HOST, ACCESS, accessMode, PIXIV_SESSION, nitterInstances, nitterLocal };
+module.exports = { load, deniedHost, DENY_PART, SCOPES, TYPES, WEBCACHE_TYPES, HOST, ACCESS, accessMode, PIXIV_SESSION, nitterInstances, nitterLocal };

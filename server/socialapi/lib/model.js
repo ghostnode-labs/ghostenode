@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /*
- * GhostNode Social API – einheitliche Modelle (SocialPost, SocialUser, SocialMedia, Vorschlag) und Fehler.
+ * GhostSocial API – einheitliche Modelle (SocialPost, SocialUser, SocialMedia, Vorschlag) und Fehler.
  * Eigene Umsetzung. Die Idee „ein Beitragsmodell für alle Plattformen“ stammt aus der Anfrage der Besitzerin; als Anschauung
  * wurde das Beitragsmodell des Bots Lawliet gelesen (github.com/Aninoss/lawliet-bot, GPL-3.0, modules/reddit/RedditPost.java) –
  * nichts davon übernommen: andere Felder, andere Namen, verschachtelte Objekte statt flacher Liste.

@@ -142,16 +142,16 @@ test('Zwischenspeicher leeren: nur mit Recht „admin“, gezielt je Quelle', as
     assert.equal((await s.post('/v1/admin/invalidate', '{"kaputt', KEYS.owner)).status, 400);
 });
 test('nichts Geheimes in Antworten, Status oder Protokoll; Protokoll ohne Suchtext', async () => {
-    const s = mk({ env: Object.assign({ YOUTUBE_API_KEY: 'YTKEY-geheim', X_BEARER_TOKEN: 'XBEARER-geheim', SOCIALAPI_MASTODON_TOKEN: 'MTOKEN-geheim', OPENRSS_TOKEN: 'ORTOKEN-geheim' }, REDDIT),
+    const s = mk({ env: Object.assign({ YOUTUBE_API_KEY: 'YTKEY-geheim', X_BEARER_TOKEN: 'XBEARER-geheim', SOCIALAPI_MASTODON_TOKEN: 'MTOKEN-geheim', SOCIALAPI_GHOSTPICTURES_TOKEN: 'GPTOKEN-geheim', OPENRSS_TOKEN: 'ORTOKEN-geheim' }, REDDIT),
         routes: [...redditRoutes([t3('a1')]), [/oauth\.reddit\.com\/search/, { json: { data: { children: [t3('a1')] } } }], ['https://www.googleapis.com/', { status: 403, json: { error: { errors: [{ reason: 'forbidden' }], message: 'key YTKEY-geheim' } } }]] });
     const out = [await s.get('/v1/reddit/feed/vrchat'), await s.get('/v1/reddit/search?q=' + encodeURIComponent('sehr privater suchtext')), await s.get('/v1/youtube/post/dQw4w9WgXcQ'),
         await s.get('/v1/status'), await s.get('/v1/providers'), await s.get('/v1/x/feed/' + encodeURIComponent('a b'))];
     const all = JSON.stringify(out) + JSON.stringify(s.logs);
-    for (const secret of ['RSECRET', 'TOKEN-abc', 'YTKEY', 'XBEARER', 'MTOKEN', 'ORTOKEN', KEYS.web, 'privater suchtext', ENV.SOCIALAPI_CLIENT_WEB.split(':')[1]]) assert.ok(!all.includes(secret), secret);
+    for (const secret of ['RSECRET', 'TOKEN-abc', 'YTKEY', 'XBEARER', 'MTOKEN', 'GPTOKEN', 'ORTOKEN', KEYS.web, 'privater suchtext', ENV.SOCIALAPI_CLIENT_WEB.split(':')[1]]) assert.ok(!all.includes(secret), secret);
     const line = s.logs.find(l => l.event === 'request' && l.type === 'search');
     assert.deepEqual(Object.keys(line).sort(), ['client', 'event', 'hit', 'level', 'ms', 'provider', 'stale', 'status', 'type']);
     const st = out[3].body;
-    assert.deepEqual(st.providers.map(p => p.id), ['reddit', 'reddit-direkt', 'reddit-app', 'redditapis', 'arcticshift', 'bluesky', 'mastodon', 'youtube', 'x', 'pixiv', 'redgifs', 'fxtwitter', 'nitter']);
+    assert.deepEqual(st.providers.map(p => p.id), ['reddit', 'reddit-direkt', 'reddit-app', 'redditapis', 'arcticshift', 'bluesky', 'mastodon', 'ghostsocials', 'ghostpictures', 'youtube', 'x', 'pixiv', 'redgifs', 'fxtwitter', 'nitter']);
     assert.equal(st.providers.find(p => p.id === 'x').budget.limit, 200);
     assert.ok(st.errors.length >= 1 && st.cache.backend === 'memory');
 });
@@ -162,7 +162,7 @@ test('echter HTTP-Server auf 127.0.0.1: Kopfzeilen, 401, zu großer Körper', as
     const req = (method, p, headers = {}, body) => new Promise((resolve, reject) => { const q = http.request({ host: '127.0.0.1', port, path: p, method, headers }, res => { let d = ''; res.on('data', c => d += c); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: d })); }); q.on('error', reject); q.end(body); });
     let r = await req('GET', '/health'); assert.equal(r.status, 200); assert.equal(r.headers['x-content-type-options'], 'nosniff'); assert.equal(JSON.parse(r.body).ok, true);
     r = await req('GET', '/v1/status'); assert.equal(r.status, 401);
-    r = await req('GET', '/v1/providers', { Authorization: 'Bearer ' + KEYS.plain }); assert.equal(JSON.parse(r.body).providers.length, 13);
+    r = await req('GET', '/v1/providers', { Authorization: 'Bearer ' + KEYS.plain }); assert.equal(JSON.parse(r.body).providers.length, 15);
     await assert.rejects(req('POST', '/v1/admin/panic', { Authorization: 'Bearer ' + KEYS.web }, 'x'.repeat(10000)));   // Verbindung wird getrennt
     await new Promise(r2 => server.close(r2));
 });

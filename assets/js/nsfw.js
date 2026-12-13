@@ -192,7 +192,7 @@
         toast('Dein Browser konnte die Bilder nicht direkt laden – sie kommen ab jetzt über deinen Server.');
     }, true);
     const dur = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');   // 9.6: Iwara-Videolänge
-    /** 9.8: Abzeichen für Social-API-Beiträge (Video/GIF/Galerie/RedGIFs-Link) */
+    /** 9.8: Abzeichen für GhostSocial-API-Beiträge (Video/GIF/Galerie/RedGIFs-Link) */
     function socialBadge(p) {
         const m = p.media || [], f = m[0] || {};
         let b = f.t === 'video' ? '▶ Video' + (f.dur ? ' ' + dur(f.dur) : '') : f.t === 'gif' ? 'GIF' : p.rg ? '▶ RedGIFs' : '';

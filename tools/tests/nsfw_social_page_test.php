@@ -1,8 +1,8 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 9.8: Galerie-Seite (seit „Medien“: medien.php im NSFW-Modus) mit den Social-API-Quellen (Reddit, RedGIFs, X) – wer sieht was?
- * Startet zwei eingebaute PHP-Server auf 127.0.0.1 (freie Ports): die Webseite und eine nachgebildete Social API (gibt nur
+ * 9.8: Galerie-Seite (seit „Medien“: medien.php im NSFW-Modus) mit den GhostSocial-API-Quellen (Reddit, RedGIFs, X) – wer sieht was?
+ * Startet zwei eingebaute PHP-Server auf 127.0.0.1 (freie Ports): die Webseite und eine nachgebildete GhostSocial API (gibt nur
  * Test-Antworten, protokolliert, welcher Schlüssel benutzt wurde). Testkonten: A = Besitzerin (Superuser), B = normales Konto mit
  * Verified 18+. Kein Netz, keine echten Konten. NIE gegen die echte Datenbank laufen lassen.
  *   php tools/tests/nsfw_social_page_test.php            (SQLite in einem Wegwerf-Ordner)
@@ -43,7 +43,7 @@ set_setting('nsfw_x_' . $B, json_encode(['accounts' => [['name' => 'esa', 'media
 file_put_contents($tmp . '/superusers', 'nspa' . $tag . "\n");
 $W = str_repeat('w', 64); $O = str_repeat('o', 64);
 
-// ---- nachgebildete Social API
+// ---- nachgebildete GhostSocial API
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $saPort = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 file_put_contents($tmp . '/access.json', json_encode(['arcticshift' => 'besitzerin', 'redgifs' => 'alle', 'fxtwitter' => 'besitzerin', 'pixiv' => 'besitzerin', 'x' => 'besitzerin']));
 file_put_contents($tmp . '/sa.php', '<?php $d = ' . var_export($tmp, true) . '; $a = json_decode(file_get_contents($d . "/access.json"), true); $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
@@ -148,7 +148,7 @@ try {
     $r = req('/medien.php', $jb, ['act' => 'search', 'provider' => 'x', 'q' => '#fuchs', 'rating' => 'nsfw', 'page' => 1]);
     t($x['code'] === 200 && $r['code'] === 200 && str_contains($log(), 'web /v1/x/search?type=hashtags&q=fuchs&limit=25&source=de&adult=1') && !str_contains($log(), 'owner '), '„alle“: Hashtags speichern und suchen über den normalen Schlüssel');
     $r = req('/medien.php', $jb, ['act' => 'saved_add', 'provider' => 'redgifs', 'q' => 'dance', 'name' => 'x']);
-    t($r['code'] === 400, 'keine gespeicherte Suche für Social-API-Quellen');
+    t($r['code'] === 400, 'keine gespeicherte Suche für GhostSocial-API-Quellen');
     // Not-Aus: nichts mehr (Seite selbst zu)
     set_setting('discord_nsfw_off', '1');
     $r = req('/medien.php', $jb); $ra = req('/medien.php', $ja);

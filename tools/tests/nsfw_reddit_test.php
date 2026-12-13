@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für die 18+-Galerie-Quelle „Reddit“ über die GhostNode Social API (9.7) – nur Mocks ($GLOBALS['__sa_transport'],
+ * Tests für die 18+-Galerie-Quelle „Reddit“ über die GhostSocial API (9.7) – nur Mocks ($GLOBALS['__sa_transport'],
  * $GLOBALS['__sa_superuser']), kein Netz, kein Reddit, kein Arctic Shift, keine echten Konten.
  *   php tools/tests/nsfw_reddit_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/nsfw_reddit_test.php     (gegen ein lokales Test-MySQL/MariaDB)
@@ -56,7 +56,7 @@ $GLOBALS['__nsfw_superuser'] = true;   // Iwara-Haken schaltet Reddit NICHT frei
 t(!nsfw_provider_on('reddit'), 'Iwara-Freigabe gilt nicht für Reddit');
 unset($GLOBALS['__nsfw_superuser']);
 
-// ---- Besitzerin, Social API nicht eingerichtet: ruhiger Hinweis mit dem Root-Befehl
+// ---- Besitzerin, GhostSocial API nicht eingerichtet: ruhiger Hinweis mit dem Root-Befehl
 $GLOBALS['__sa_superuser'] = true;
 t(nsfw_provider_on('reddit') && nsfw_host_allowed('i.redd.it') && !nsfw_host_allowed('i.redd.it.evil.example') && !nsfw_host_allowed('v.redd.it'), 'Besitzerin: an; Proxy nur für die Reddit-Bildserver');
 t(!nsfw_reddit_ready() && nsfw_reddit_view($uid)['ready'] === false, 'nicht eingerichtet: Status „nicht bereit“');
@@ -164,7 +164,7 @@ t(count($r['posts']) === 40 && strpos(implode(' ', $r['notes']), 'r/Second_Sub: 
 $replies = [];
 
 // ---- Fehler des Dienstes: ruhige Meldungen
-foreach ([[403, 'grauzone_only', 'darf die Grauzone nicht nutzen'], [403, 'adult_paused', '18+ ist in der Social API gerade abgeschaltet'], [403, 'adult_scope', 'keine 18+-Inhalte'],
+foreach ([[403, 'grauzone_only', 'darf die Grauzone nicht nutzen'], [403, 'adult_paused', '18+ ist in der GhostSocial API gerade abgeschaltet'], [403, 'adult_scope', 'keine 18+-Inhalte'],
           [503, 'provider_not_configured', 'ghostnode socialapi arcticshift an'], [429, 'rate_limited', 'bremst gerade'], [0, '', 'antwortet gerade nicht'], [200, '', 'Fehler 200']] as [$c, $code, $want]) {
     $reply = $c === 0 ? [0, []] : [$c, $c === 200 ? ['ok' => true] : ['ok' => false, 'error' => ['code' => $code]]];
     $m = $err(fn() => nsfw_search('reddit', 'NsfwArt', 'nsfw', 'new', 1, 40));

@@ -123,12 +123,12 @@ printf "IG_API_HOST='graph.facebook.com'\nIG_USER_ID='17841400000000001'\nIG_TOK
 : > "$OUT"; ig_update >/dev/null 2>&1; ig_status >/dev/null 2>&1
 grep -q "gültig bis 2030-03-17" "$OUT" && ! grep -q "EAAGtestTOKEN\|appgeheimnis" "$OUT"; t $(( $? == 0 )) "Status: „Token gültig bis …“, nie Token oder App-Geheimnis"
 grep -q "Mastodon: Token fehlt" "$OUT" && grep -q "Telegram: Token fehlt" "$OUT"; t $(( $? == 0 )) "Status ohne Mastodon-/Telegram-Zugang: „Token fehlt“"
-printf "MASTODON_BOT_TOKEN='mdGeheimNICHTzeigen0123456789abc'\nTELEGRAM_BOT_TOKEN='123456789:AAtgGeheimNICHTzeigen_0123456789abcd'\nTELEGRAM_CHAT_ID='@ghostnode_news'\n" >> "$IG_ENV_FILE"
+printf "MASTODON_BOT_TOKEN='mdGeheimNICHTzeigen0123456789abc'\nPIXELFED_BOT_TOKEN='pfGeheimNICHTzeigen0123456789abc'\nTELEGRAM_BOT_TOKEN='123456789:AAtgGeheimNICHTzeigen_0123456789abcd'\nTELEGRAM_CHAT_ID='@ghostnode_news'\n" >> "$IG_ENV_FILE"
 : > "$OUT"; ig_status >/dev/null 2>&1
-grep -q "OK Mastodon: Token gesetzt" "$OUT" && grep -q "OK Telegram: Token gesetzt" "$OUT" && grep -q "OK Telegram: Ziel gesetzt" "$OUT" && ! grep -q "GeheimNICHTzeigen\|ghostnode_news" "$OUT"
+grep -q "OK Mastodon: Token gesetzt" "$OUT" && grep -q "OK Telegram: Token gesetzt" "$OUT" && grep -q "OK Telegram: Ziel gesetzt" "$OUT" && grep -q "OK GhostPictures (Pixelfed): Token gesetzt" "$OUT" && ! grep -q "GeheimNICHTzeigen\|ghostnode_news" "$OUT"
 t $(( $? == 0 )) "Status: „Mastodon: Token gesetzt“ / Telegram gesetzt – nie die Werte"
-is "${IG_ENV_VARS[*]}" "IG_API_HOST IG_USER_ID IG_TOKEN IG_TOKEN_KIND IG_TOKEN_EXPIRES IG_TOKEN_UPDATED IG_APP_ID IG_APP_SECRET MASTODON_BOT_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID" "Zugangsdatei: auch MASTODON_BOT_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (save_kv schreibt alle)"
-root_grep -q 'if \[ "\$v" = IG_APP_SECRET \] || \[ "\$v" = IG_TOKEN \] || \[ "\$v" = MASTODON_BOT_TOKEN \] || \[ "\$v" = TELEGRAM_BOT_TOKEN \]; then read -r -s -p'
+is "${IG_ENV_VARS[*]}" "IG_API_HOST IG_USER_ID IG_TOKEN IG_TOKEN_KIND IG_TOKEN_EXPIRES IG_TOKEN_UPDATED IG_APP_ID IG_APP_SECRET MASTODON_BOT_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID PIXELFED_BOT_TOKEN" "Zugangsdatei: auch MASTODON_BOT_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, PIXELFED_BOT_TOKEN (save_kv schreibt alle)"
+root_grep -q 'if \[ "\$v" = IG_APP_SECRET \] || \[ "\$v" = IG_TOKEN \] || \[ "\$v" = MASTODON_BOT_TOKEN \] || \[ "\$v" = PIXELFED_BOT_TOKEN \] || \[ "\$v" = TELEGRAM_BOT_TOKEN \]; then read -r -s -p'
 t $(( $? == 0 )) "„zugang“: Mastodon- und Telegram-Token unsichtbar (read -s), nie als Argument"
 ( ig_zugang </dev/null ) >/dev/null 2>&1; t $(( $? != 0 )) "„zugang“ nur im Terminal (Eingabe unsichtbar)"
 root_grep -q 'read -r -s -p "  $lbl ($st, unsichtbar): " nv' && grep -q 'save_kv "$IG_ENV_FILE" "${IG_ENV_VARS\[@\]}"; chown root:"$APP_USER" "$IG_ENV_FILE" 2>/dev/null || true; chmod 640 "$IG_ENV_FILE"' "$RSRC"

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests der Claude-Konnektoren (mcpconn.php, inc/modules/mcpconn.php, mcp_http.php, mcpconn_tools.php) – NUR mit Mocks:
- * Wegwerf-Datenordner, Testkonten, gefälschter Server-Status, Social-API-Attrappe ($GLOBALS['__sa_transport']), Platzhalter-Modul – kein Netz.
+ * Wegwerf-Datenordner, Testkonten, gefälschter Server-Status, GhostSocial-API-Attrappe ($GLOBALS['__sa_transport']), Platzhalter-Modul – kein Netz.
  *   php tools/tests/mcpconn_test.php            (SQLite)
  *   php my.php tools/tests/mcpconn_test.php     (MySQL/MariaDB: $GLOBALS['__db_cfg'] vorher setzen)
  * Startet kurz einen eingebauten PHP-Server (127.0.0.1, freier Port) mit nachgebildeten Rewrite-Regeln der .htaccess.

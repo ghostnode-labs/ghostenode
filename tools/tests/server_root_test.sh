@@ -503,7 +503,7 @@ bash "$HERE/mailprog_root_test.sh"; MPR=$?
 bash "$HERE/avatar_root_test.sh"; AVR=$?
 # 9.6: Mailcow statt eigenem Mail-Stack (Block „gn-mailcow“: fester Tag + Commit, Stufen parallel → umschalten → zurueck, Geheimnisse nie auf argv, nichts wird gelöscht)
 bash "$HERE/mailcow_root_test.sh"; MCR=$?
-# Social API (Block „gn-socialapi“: nur 127.0.0.1, Schlüssel je Aufrufer nur als SHA-256 im Dienst, Grauzone nur Besitzerin, Schlüssel nie auf argv/Bildschirm)
+# GhostSocial API (Block „gn-socialapi“: nur 127.0.0.1, Schlüssel je Aufrufer nur als SHA-256 im Dienst, Grauzone nur Besitzerin, Schlüssel nie auf argv/Bildschirm)
 bash "$HERE/socialapi_root_test.sh"; SAR=$?
 # 🐦 eigene Nitter-Instanz (Block „gn-nitter“: nur 127.0.0.1:18100, feste Abbilder, Cookies nur unsichtbar/stdin und 0600, nie auf Bildschirm/argv)
 bash "$HERE/nitter_root_test.sh" < /dev/null; NTR=$?

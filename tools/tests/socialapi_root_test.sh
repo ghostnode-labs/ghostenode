@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC1111   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
-# Tests für die Social-API-Rolle in server/ghostnode-root.sh (Block „gn-socialapi“) – nur mit Mocks:
+# Tests für die GhostSocial-API-Rolle in server/ghostnode-root.sh (Block „gn-socialapi“) – nur mit Mocks:
 # systemctl/useradd/curl sind Platzhalter, alle Pfade liegen in einem Wegwerf-Ordner; kein Netz, kein /etc, kein echter Dienst.
 # Aufruf: bash tools/tests/socialapi_root_test.sh   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
 set -uo pipefail
@@ -79,7 +79,7 @@ SRC2=$T/src2; cp -R "$SA_SRC" "$SRC2"; echo "// neu" >> "$SRC2/lib/model.js"; : 
 has "$LOG" '^svc restart ghostnode-socialapi$' && grep -q '^// neu$' "$SA_DIR/lib/model.js"; t $(( $? == 0 )) "update mit neuem Code: eingespielt und neu gestartet"
 echo "das ist ( kein gültiges js" > "$SRC2/lib/model.js"; : > "$LOG"; : > "$OUT"
 ( SA_SRC=$SRC2; sa_update ) >/dev/null 2>&1; rc=$?
-[ "$rc" != 0 ] && grep -q '^// neu$' "$SA_DIR/lib/model.js" && ! has "$LOG" '^svc restart' && has "$OUT" 'WARN Social API: Code fehlerhaft'; t $(( $? == 0 )) "fehlerhafter Code wird nicht eingespielt, alte Version läuft weiter"
+[ "$rc" != 0 ] && grep -q '^// neu$' "$SA_DIR/lib/model.js" && ! has "$LOG" '^svc restart' && has "$OUT" 'WARN GhostSocial API: Code fehlerhaft'; t $(( $? == 0 )) "fehlerhafter Code wird nicht eingespielt, alte Version läuft weiter"
 
 # ---- passt die Schlüsseldatei nicht mehr zum Eintrag, wird neu gewürfelt (nie ein halber Zustand)
 sed -i "s/^SOCIALAPI_KEY='.*'\$/SOCIALAPI_KEY='manipuliert-manipuliert-manipuliert-manipuliert-1234'/" "$CONF_DIR/socialapi-bot.env"
@@ -111,7 +111,7 @@ HEALTH=000; : > "$OUT"; sa_status >/dev/null 2>&1; has "$OUT" 'WARN antwortet ni
 : > "$OUT"; ( sa_zugang ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Bitte direkt im Terminal'; t $(( $? == 0 )) "zugang: nur im Terminal (keine Geheimnisse über Pipes/Cron)"
 : > "$OUT"; ( ARGS=(quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi'; t $(( $? == 0 )) "unbekannter Unterbefehl → Hilfe"
 grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$RSRC" && grep -q '^  socialapi \[status|install|update|restart|zugang|remove|reddit <subreddit> \[neu|hot|top\] \[--nsfw\]|<quelle> an|aus|besitzerin|alle|status\]' "$RSRC" && root_grep -q '^  webcache \[' && grep -q 'socialapi|social-api|webcache)' "$RSRC"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
-grep -q 'sa_installed && { sa_update || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update aktualisiert die Social API (nur wenn eingerichtet)"
+grep -q 'sa_installed && { sa_update || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update aktualisiert die GhostSocial API (nur wenn eingerichtet)"
 ! root_block socialapi | grep -v '^#' | grep -qE 'nginx|proxy_vhost|ufw|0\.0\.0\.0'; t $(( $? == 0 )) "kein nginx-Block, keine Firewall-Öffnung: der Dienst bleibt intern"
 
 # ---- Webcache-Schalter (Grauzone, nur Besitzerin): reddit-direkt und redditapis – Vorgaben, an/aus/status, kein „alle“
@@ -275,6 +275,21 @@ grep -q 'pixiv zugang \[--stdin\] | pixiv zugang loeschen' "$RSRC"; t $(( $? == 
 : > "$LOG"; ( ARGS=(pixiv zugang loeschen); cmd_socialapi ) >/dev/null 2>&1; [ ! -e "$PX" ] && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "pixiv zugang loeschen: Datei weg, Dienst neu gestartet"
 ( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<"$PXV" >/dev/null 2>&1
 
+# ---- GhostStrip (18+, Darkroom) nie eine Quelle: Sperrliste aus darkroom.conf + darkroom-tor.env, fail closed, GhostPictures nie auf den Darkroom
+DRC=$CONF_DIR/darkroom.conf; DRT=$CONF_DIR/darkroom-tor.env; PXC=$CONF_DIR/pixelfed.conf
+printf "PXF_HOST='Bilder18.Example.org'\n" > "$DRC"; printf "DR_HOST='tor18.example.org'\n" > "$DRT"
+sed -i "/^SOCIALAPI_GHOSTPICTURES_HOST=/d" "$E"; printf "PXF_HOST='cdn.bilder18.example.org'\n" > "$PXC"
+( DR_PXF_CONF=$DRC DR_TOR_ENV=$DRT PXF_CONF=$PXC; sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_DENY_HOSTS='bilder18\.example\.org,tor18\.example\.org'\$" && has "$E" "^SOCIALAPI_GHOSTPICTURES_HOST=''\$"; t $(( $? == 0 )) "Darkroom-Rechner (auch Tor) gesperrt; GhostPictures auf einem Unter-Rechner davon wird ausgeschaltet"
+printf "PXF_INSTALLED='1'\n" > "$DRC"; printf "PXF_HOST='pixel.example.org'\n" > "$PXC"; : > "$OUT"
+( DR_PXF_CONF=$DRC DR_TOR_ENV=$T/fehlt.env PXF_CONF=$PXC DOMAIN=example.org; sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_DENY_HOSTS='darkroom\.example\.org'\$" && has "$E" "^SOCIALAPI_GHOSTPICTURES_HOST=''\$" && has "$OUT" 'GhostPictures bleibt aus'; t $(( $? == 0 )) "Darkroom ohne lesbaren Rechner: fail closed (GhostPictures aus, Vorgabe-Rechner gesperrt)"
+rm -f "$DRC" "$DRT"
+( DR_PXF_CONF=$DRC DR_TOR_ENV=$DRT PXF_CONF=$PXC; sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_GHOSTPICTURES_HOST='pixel\.example\.org'\$" && has "$E" "^SOCIALAPI_DENY_HOSTS=''\$"; t $(( $? == 0 )) "ohne Darkroom: GhostPictures aus pixelfed.conf"
+printf "SOCIALAPI_GHOSTSOCIALS_TOKEN='GS-geheim-1234567890'\nSOCIALAPI_GHOSTPICTURES='0'\n" >> "$E"; ( sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_GHOSTSOCIALS_TOKEN='GS-geheim-1234567890'\$" && has "$E" "^SOCIALAPI_GHOSTPICTURES='0'\$" && [ "$(stat -c %a "$E")" = 600 ]; t $(( $? == 0 )) "GhostSocials-Token und Schalter bleiben beim Neuschreiben (0600)"
+rm -f "$PXC"
 # ---- remove: Dienst, Code, Zwischenspeicher, Schlüssel der Aufrufer weg – Zugänge bleiben
 touch "$SA_DATA/cache.sqlite" "$SA_DATA/panic.json"; : > "$LOG"
 ( sa_remove ) >/dev/null 2>&1
@@ -282,9 +297,9 @@ touch "$SA_DATA/cache.sqlite" "$SA_DATA/panic.json"; : > "$LOG"
 [ -f "$E" ] && [ -f "$SA_DATA/panic.json" ] && has "$E" "^YOUTUBE_API_KEY='YT-von-hand'\$" && [ -f "$PX" ]; t $(( $? == 0 )) "remove: Zugänge (auch Pixiv-Login) und Not-Aus-Merker bleiben"
 has "$LOG" '^systemctl disable --now ghostnode-socialapi$'; t $(( $? == 0 )) "remove: Dienst gestoppt und abgeschaltet"
 : > "$OUT"; ( SA_DIR=$T/opt/irgendwas; sa_remove ) >/dev/null 2>&1; has "$OUT" 'DIE Ordner unklar'; t $(( $? == 0 )) "remove: löscht nur den eigenen Ordner"
-: > "$OUT"; ( sa_update ) >/dev/null 2>&1; has "$OUT" 'WARN Social API ist nicht eingerichtet'; t $(( $? == 0 )) "update ohne Einrichtung: Hinweis statt Fehler im Code"
+: > "$OUT"; ( sa_update ) >/dev/null 2>&1; has "$OUT" 'WARN GhostSocial API ist nicht eingerichtet'; t $(( $? == 0 )) "update ohne Einrichtung: Hinweis statt Fehler im Code"
 
-# 2.11: Bot-Schlüssel für die Besitzerin nur mit gültiger Discord-ID; der Bot-Dienst lädt die Social-API-Datei
+# 2.11: Bot-Schlüssel für die Besitzerin nur mit gültiger Discord-ID; der Bot-Dienst lädt die GhostSocial-API-Datei
 root_grep -q 'sa_client BOTOWNER read,adult,grauzone "$SA_BOT_ENV" SOCIALAPI_OWNER_KEY' && grep -qF "OWNER_ID=''; SOCIALAPI_CLIENT_BOTOWNER=''" "$RSRC"; t $(( $? == 0 )) "Bot: Besitzer-Schlüssel nur mit OWNER_ID, sonst kein Eintrag"
 root_grep -q 'gn-bot "$dir/data" "$CONF_DIR/socialapi-bot.env"' && root_grep -q '^${8:+EnvironmentFile=-$8}$'; t $(( $? == 0 )) "Bot-Dienst lädt socialapi-bot.env (optional)"
 

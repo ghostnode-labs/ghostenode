@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * „Reddit (privat)“ in Nexus Pulse – NUR für die Besitzerin der Webseite (page_is_site_owner()), alles serverseitig.
- * Die Social API (inc/modules/socialapi.php) wird mit dem Besitzerin-Schlüssel (Recht `grauzone`) gefragt; der Schlüssel erreicht nie den Browser.
+ * Die GhostSocial API (inc/modules/socialapi.php) wird mit dem Besitzerin-Schlüssel (Recht `grauzone`) gefragt; der Schlüssel erreicht nie den Browser.
  * Wege des Dienstes: /v1/reddit/bulk (Liste), /single (zufälliger Beitrag je channel=web-owner), /autocomplete (Subreddit-Vorschläge) – docs/social-api.md 4.3a.
  * 18+: nur mit Verified 18+ und NSFW an (nx_nsfw_allowed über das Nexus-Konto) und ohne Not-Aus der Seite (botlink_nsfw_on); sonst immer nsfw=0.
  * Alle anderen Besucher: 404, nichts im Menü, nichts im HTML (rp_visible()).
@@ -31,7 +31,7 @@ class RpError extends RuntimeException {}
 /** Fehler des Dienstes → deutscher Text */
 function rp_error_text(int $code, array $j): string {
     $c = (string)($j['error']['code'] ?? '');
-    if ($code === 0) return 'Die Social API ist nicht erreichbar oder nicht eingerichtet (ghostnode socialapi install).';
+    if ($code === 0) return 'Die GhostSocial API ist nicht erreichbar oder nicht eingerichtet (ghostnode socialapi install).';
     if ($code === 503 || $c === 'provider_not_configured') return 'Keine Quelle eingerichtet – ghostnode socialapi zugang (RedditAPIs, reddit-direkt oder offizieller Zugang).';
     if ($code === 429 || $c === 'budget_exhausted' || $c === 'rate_limited') return 'Das Tageskontingent ist aufgebraucht oder die Quelle bremst gerade – später noch einmal versuchen.';
     if ($code === 403) return $c === 'grauzone_only' ? 'Dieser Zugang darf die Grauzonen-Quelle nicht nutzen.' : 'Der Dienst verweigert den Zugriff (403).';

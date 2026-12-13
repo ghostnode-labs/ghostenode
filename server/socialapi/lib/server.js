@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /*
- * GhostNode Social API – Wege /v1/…, Schlüssel und Rechte, Prüfung der Eingaben, Bremse je Aufrufer, Zwischenspeicher,
+ * GhostSocial API – Wege /v1/…, Schlüssel und Rechte, Prüfung der Eingaben, Bremse je Aufrufer, Zwischenspeicher,
  * 18+-Filter und Not-Aus, einheitliches Fehlerformat, Protokoll ohne Personendaten. Eigene Umsetzung (Aufbau: docs/social-api.md).
  * Die Idee „ein Zwischenspeicher-Dienst vor allen Plattformen“ kennt man u. a. vom Bot Lawliet (github.com/Aninoss/lawliet-bot,
  * GPL-3.0; dort nur der Client öffentlich: core/restclient/RestClient.java). Wege, Rechte-Modell und Antwortformat sind hier eigene.

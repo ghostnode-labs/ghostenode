@@ -199,7 +199,7 @@
 ## Logs erweitert + an Discord senden (Besitzerin, 2026-12-04)
 - **Mehr Protokolle:** Bann/Sperren (setzen, ändern, ablaufen, aufheben, Umgehung), Mastodon (Rollen-Abgleich, Altersfrage, IP-Sperren, IFTAS-Import),
   Mail/Mailcow (Postfach gesperrt/freigegeben, Admin-Postfach-Zugriff), Panel (Server suspendiert/freigegeben, Grenzen), Firewall (Ports auf/zu),
-  Backups (Erfolg/Fehler je Ziel), Anmeldungen (fehlgeschlagen, 2FA, neue Geräte), Profilbilder (gemeldet/entfernt), Social API (Fehler, Grauzonen-Zugriffe).
+  Backups (Erfolg/Fehler je Ziel), Anmeldungen (fehlgeschlagen, 2FA, neue Geräte), Profilbilder (gemeldet/entfernt), GhostSocial API (Fehler, Grauzonen-Zugriffe).
   Einheitliches Format: Zeit, Bereich, Aktion, wer, Ziel, Ergebnis; nie Passwörter, Schlüssel, Mail-Inhalte oder volle IPs.
 - **Zwei getrennte Ströme:**
   - **Audit-Log** (wer hat was in der Verwaltung getan – Rechte, Rollen, Banne, Einstellungen, Freigaben): eigene Ansicht in der Zentrale,
