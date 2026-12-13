@@ -141,6 +141,8 @@ assert "limit_except GET HEAD { deny all; }" in a and "frame-ancestors 'none'" i
 assert "GN_CHATADMIN api;" in api and "client_max_body_size 64k;" in api and "chatadmin-tor.php" in api
 p = block("location = /_gn_admin/pruefen {"); assert "internal;" in p and "GN_CHATADMIN pruefen;" in p and "fastcgi_pass_request_body off;" in p
 v = block("location @gn_adm_verweigert {"); assert "if ($gn_adm_why = panik)" in v and "return 503" in v
+for named in ("location @gn_adm_anmelden {", "location @gn_adm_verweigert {", "location = /_gn_admin/einlass {"):
+    assert "access_log off;" in block(named), named   # Adresse kann ?loginToken=… bzw. das Einlass-Ticket tragen
 assert "return" not in a and "return" not in api   # Sperren nie mit „return“ (liefe vor auth_request)
 PY
 MX_NOTAUS=1 mx_nginx_text 1 > "$T/ng-notaus"; ! has "$T/ng-notaus" 'GN-MATRIX-ADMIN|location [=^~ ]*/admin|_gn_admin|chatadmin' && has "$T/ng-notaus" 'GN-MATRIX-NOTAUS'
@@ -187,8 +189,8 @@ if command -v openssl >/dev/null && [ -x /usr/sbin/nginx ] && /usr/sbin/nginx -V
                     r=$(q POST chat.gn.example /admin/); case "$r" in "403 "*) ;; *) bad="$bad POST/admin/→$r" ;; esac
                     r=$(q GET chat.gn.example /admin-api/_synapse/admin/v2/users); case "$r" in "502 "*) ;; *) bad="$bad api→$r(erwartet 502: PHP-Pool fehlt im Test)" ;; esac ;;
                 esac
-                for h in chat.gn.example matrix.gn.example; do for p in /_synapse/admin/v1/server_version /_synapse/admin/v2/users //_synapse/admin/v1/rooms "/_synapse/%61dmin/v2/users"; do
-                    r=$(q GET "$h" "$p"); case "$r" in "404 "*|"503 "*) ;; *) bad="$bad $h$p→$r" ;; esac; done; done
+                for h in chat.gn.example matrix.gn.example; do for p in /_synapse/admin/v1/server_version /_synapse/admin/v2/users //_synapse/admin/v1/rooms "/_synapse/%61dmin/v2/users" "/_synapse%2Fadmin/v2/users" "/_matrix/../_synapse/admin/v2/users" "/_matrix/%2e%2e/_synapse/admin/v2/users" "/_SYNAPSE/admin/v2/users"; do
+                    r=$(q GET "$h" "$p"); case "$r" in "404 "*|"503 "*|"302 https://chat.gn.example/") ;; *) bad="$bad $h$p→$r" ;; esac; done; done   # 302 = nicht an Synapse (Groß/Klein: Synapse kennt nur /_synapse)
                 /usr/sbin/nginx -p "$N" -c "$N/conf/nginx-run.conf" -s stop 2>/dev/null; sleep 0.3
                 [ -z "$bad" ]; t $(( $? == 0 )) "echter nginx ($mode): $(case $mode in keine) echo 'ohne Tor-Sitzung → Webseite (auch API)';; panik) echo 'Not-Aus → 503';; offen) echo 'Sitzung gültig → Dateien, API nur an PHP';; esac); /_synapse/admin überall 404 $bad"
             else

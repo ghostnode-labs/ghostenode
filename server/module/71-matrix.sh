@@ -1222,9 +1222,10 @@ mx_adm_nginx() {   # Orte im Server-Block von chat.<domain> (nur bei „admin an
     echo "    location = /_gn_admin/pruefen {"; echo "        internal;"; mx_adm_tor pruefen ohne-body; echo "    }"
     echo "    location = /_gn_admin/einlass {"; echo "        access_log off;"; mx_adm_tor einlass ohne-body; echo "    }"   # Ticket im Link: nie ins Protokoll
     echo "    location = /_gn_admin/abmelden {"; mx_adm_tor abmelden ohne-body; echo "    }"
-    echo "    location @gn_adm_anmelden {"; mx_adm_tor start ohne-body; echo "    }"
+    echo "    location @gn_adm_anmelden {"; echo "        access_log off;"; mx_adm_tor start ohne-body; echo "    }"   # Adresse kann ?loginToken=… tragen (SSO-Rückkehr)
     echo "    location @gn_adm_verweigert {"
     echo "        auth_request off;"
+    echo "        access_log off;"
     echo "        default_type text/plain;"
     echo "        if (\$gn_adm_why = panik) { add_header Retry-After 600 always; return 503 \"GhostChat-Admin: Not-Aus der Webseite – geschlossen.\"; }"
     echo "        return 403 \"Kein Zugang zum GhostChat-Admin.\";"
