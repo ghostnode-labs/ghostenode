@@ -68,10 +68,10 @@ case "${args[0]}" in
         (cd "$s" && find . -type f) | while read -r f; do [ -f "$d/$f" ] && [ "$(stat -c %s "$s/$f")" = "$(stat -c %s "$d/$f")" ] || exit 1; done || exit 1
         [ "$oneway" = 1 ] || (cd "$d" && find . -type f) | while read -r f; do [ -f "$s/$f" ] || exit 1; done ;;
   purge) rm -rf "$(p "${args[1]}")" ;;
-  size) d=$(p "${args[-1]}"); [ -d "$d" ] || exit 1
+  size) d=$(p "${args[1]}"); [ -d "$d" ] || exit 1
         c=$(find "$d" \( -type f -o -type l \) | wc -l); b=$(find "$d" -type f -printf '%s\n' | awk '{s+=$1} END{print s+0}')
         [ "${MOCK_SIZE_OFF:-}" = 1 ] && [ "$d" = "${MOCK_SIZE_PATH:-}" ] && c=$((c + ${MOCK_SIZE_ADD:-1}))
-        [ -n "${MOCK_SIZE_REMOTE_ADD:-}" ] && [[ "${args[-1]}" == gn-speicher:* ]] && c=$((c + MOCK_SIZE_REMOTE_ADD))
+        [ -n "${MOCK_SIZE_REMOTE_ADD:-}" ] && [[ "${args[1]}" == gn-speicher:* ]] && c=$((c + MOCK_SIZE_REMOTE_ADD))
         echo "{\"count\":$c,\"bytes\":$b}" ;;
   moveto) s=$(p "${args[1]}"); d=$(p "${args[2]}"); mkdir -p "$(dirname "$d")"; mv "$s" "$d" ;;
   *) echo "unbekannt ${args[0]}" >&2; exit 2 ;;
@@ -109,14 +109,17 @@ MOCK
 cat > "$T/bin/mount" <<'MOCK'
 #!/bin/bash
 echo "mount $*" >> "$MOCK_LOG"
+[ "${1:-}" = --no-canonicalize ] && shift
 [ "${1:-}" = --bind ] || exit 2
+case "$3" in /proc/self/cwd/*) set -- "$1" "$2" "$(pwd -P)/${3#/proc/self/cwd/}" ;; esac   # Probe im festgehaltenen Elternordner → wie der Kernel
 [ "${MOCK_BIND_FAIL:-}" = 1 ] && { echo "mount: $3: permission denied." >&2; exit 32; }
 grep -qxF "$2" "$MOCK_MOUNTS" || { echo "mount: $2: not mounted" >&2; exit 32; }
 echo "$3" >> "$MOCK_MOUNTS"
 MOCK
-printf '#!/bin/bash\n[ "$1" = -q ] && shift; [ "$1" = -- ] && shift; grep -qxF "$1" "$MOCK_MOUNTS"\n' > "$T/bin/mountpoint"
+printf '#!/bin/bash\n[ "$1" = -q ] && shift; [ "$1" = -- ] && shift; case "$1" in /proc/self/cwd/*) set -- "$(pwd -P)/${1#/proc/self/cwd/}" ;; esac; grep -qxF "$1" "$MOCK_MOUNTS"\n' > "$T/bin/mountpoint"
 cat > "$T/bin/findmnt" <<'MOCK'
 #!/bin/bash
+a=("$@"); case "${a[-1]}" in /proc/self/cwd/*) a[-1]="$(pwd -P)/${a[-1]#/proc/self/cwd/}"; set -- "${a[@]}" ;; esac   # festgehaltener Elternordner
 case " $* " in
   *" -o ID "*) m=${*: -1}; grep -qxF "$m" "$MOCK_MOUNTS" && cat "$MOCK_T/mid.$(echo "$m" | md5sum | cut -c1-12)" 2>/dev/null ;;
   *" -o TARGET"*) cat "$MOCK_MOUNTS"; [ -n "${MOCK_SUBMOUNT:-}" ] && echo "$MOCK_SUBMOUNT" ;;
@@ -149,6 +152,10 @@ eval "$(root_func save_kv)"
 eval "$(root_block speicher)"
 declare -F sp_setup sp_test sp_on sp_off sp_b_on sp_b_off sp_bereich sp_watch sp_check sp_status cmd_speicher sp_conflict >/dev/null; t $(( $? == 0 )) "gn-speicher-Block gefunden"
 OUT=$T/out.log; : > "$OUT"
+# rclone mit lokalen Ordnern läuft in Wirklichkeit in einem eigenen Mount-Namensraum (sp_pinexec, Binds mit nosymfollow) – hier unten echt geprüft;
+# für die Abläufe mit dem rclone-Platzhalter reicht der Aufruf selbst. Aushängen ohne Verfolgen (sp_umnt_nf, python3) → umount-Platzhalter
+eval "$(declare -f sp_pinexec | sed '1s/^sp_pinexec/sp_pinexec_echt/')"; sp_pinexec() { shift; "$@"; }
+eval "$(declare -f sp_umnt_nf | sed '1s/^sp_umnt_nf/sp_umnt_nf_echt/')"; sp_umnt_nf() { umount -l "$1/$2"; }
 sp_toplist() { local d; d=$(mockmap "$1"); ( cd -- "$d" 2>/dev/null && find . -mindepth 1 -maxdepth 2 -printf '%P\n' | LC_ALL=C sort ) || true; }   # FUSE nachgebildet: über einen „eingehängten“ Pfad sieht man die Box
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
 die() { echo "DIE $*" >> "$OUT"; exit 1; }
@@ -260,7 +267,7 @@ run bereich an fdroid --ja; t $(( $? == 0 )) "bereich an fdroid --ja $(tail -n 3
 is "$(find "$T/box/ghostnode-speicher/bereiche/fdroid" -type f | wc -l)" "4" "Dateien auf der Box"
 grep -q "^rclone sync $SP_P_FDROID gn-speicher:ghostnode-speicher/bereiche/fdroid --links --create-empty-src-dirs " "$MOCK_LOG" && grep -q "^rclone check $SP_P_FDROID gn-speicher:ghostnode-speicher/bereiche/fdroid --one-way --links --checkers 4 --min-age " "$MOCK_LOG"; t $(( $? == 0 )) "rclone sync (Vorab) + Prüfsummen der unveränderten Dateien (--min-age)"
 grep -q "^rclone check $SP_P_FDROID gn-speicher:ghostnode-speicher/bereiche/fdroid --links --checkers 4 --max-age " "$MOCK_LOG"; t $(( $? == 0 )) "… nach dem Anhalten nur noch geänderte Dateien (--max-age)"
-grep -q "^rclone mount gn-speicher:ghostnode-speicher $SP_BMNT/.probe-fdroid --read-only .*--daemon" "$MOCK_LOG" && grep -q "^mount --bind $SP_BMNT/.probe-fdroid $T/web/.ghostnode-speicher-probe-fdroid$" "$MOCK_LOG" && grep -q "^chattr +i $T/web/.ghostnode-speicher-probe-fdroid$" "$MOCK_LOG"; t $(( $? == 0 )) "Probe vor dem Kopieren: FUSE (nur lesen) + Bind auf leeren, unveränderlichen Ordner neben dem Ziel"
+grep -q "^rclone mount gn-speicher:ghostnode-speicher $SP_BMNT/.probe-fdroid --read-only .*--daemon" "$MOCK_LOG" && grep -q "^mount --no-canonicalize --bind $SP_BMNT/.probe-fdroid $T/web/.ghostnode-speicher-probe-fdroid$" "$MOCK_LOG" && grep -q "^chattr +i $T/web/.ghostnode-speicher-probe-fdroid$" "$MOCK_LOG"; t $(( $? == 0 )) "Probe vor dem Kopieren: FUSE (nur lesen) + Bind auf leeren, unveränderlichen Ordner neben dem Ziel"
 [ ! -e "$T/web/.ghostnode-speicher-probe-fdroid" ] && [ ! -e "$SP_BMNT/.probe-fdroid" ] && ! grep -q "probe" "$MOCK_MOUNTS"; t $(( $? == 0 )) "… Probe aufgeräumt"
 [ "$(grep -n "^rclone mount" "$MOCK_LOG" | head -n 1 | cut -d: -f1)" -lt "$(grep -n "^rclone sync" "$MOCK_LOG" | head -n 1 | cut -d: -f1)" ]; t $(( $? == 0 )) "… Probe vor der ersten Kopie"
 grep -qxF "$SP_BMNT/fdroid" "$MOCK_MOUNTS"; t $(( $? == 0 )) "FUSE unter $SP_BMNT/fdroid + Bind am Original-Pfad"
@@ -353,7 +360,7 @@ printf '#!/bin/bash\nprintf neu > "%s/neu.png"; rm -f "%s/cache/b.png"\n' "$SP_P
 printf y > "$SP_P_MASTODON/cache/b.png"; : > "$MOCK_LOG"
 : > "$OUT"; MOCK_MOUNT_FAIL=ghostnode-speicher-pelican-backups run bereich an alle --ja; t $(( $? != 0 )) "an alle: Fehler beim zweiten Bereich"
 l() { grep -n "$1" "$MOCK_LOG" | sed -n "${2:-1}p" | cut -d: -f1; }
-L1=$(l "^rclone sync $SP_P_MASTODON " 1); LS=$(l "^systemctl stop ghostnode-mastodon"); L2=$(l "^rclone sync $SP_P_MASTODON " 2); LZ=$(l "^rclone size --json --links $SP_P_MASTODON"); LE=$(l "^systemctl enable --now ghostnode-speicher-mastodon-medien"); LG=$(l "^systemctl start ghostnode-mastodon")
+L1=$(l "^rclone sync $SP_P_MASTODON " 1); LS=$(l "^systemctl stop ghostnode-mastodon"); L2=$(l "^rclone sync $SP_P_MASTODON " 2); LZ=$(l "^rclone size $SP_P_MASTODON --json --links"); LE=$(l "^systemctl enable --now ghostnode-speicher-mastodon-medien"); LG=$(l "^systemctl start ghostnode-mastodon")
 [ -n "$L1" ] && [ -n "$LS" ] && [ -n "$L2" ] && [ -n "$LZ" ] && [ -n "$LE" ] && [ -n "$LG" ] && [ "$L1" -lt "$LS" ] && [ "$LS" -lt "$L2" ] && [ "$L2" -lt "$LZ" ] && [ "$LZ" -lt "$LE" ] && [ "$LE" -lt "$LG" ]
 t $(( $? == 0 )) "Reihenfolge: Vorab-Kopie (Dienst läuft) → anhalten → letzter Abgleich → Prüfung → einhängen → starten ($L1/$LS/$L2/$LZ/$LE/$LG)"
 is "$(grep -c "^systemctl stop ghostnode-mastodon" "$MOCK_LOG")/$(grep -c "^rclone sync $SP_P_MASTODON " "$MOCK_LOG")" "1/2" "… Dienst genau einmal angehalten, kein zweiter Vorab-Durchlauf bei kurzem ersten"
@@ -710,6 +717,47 @@ mkdir -p "$T/pin/app/public" "$T/pinfremd/public"; : > "$T/pin/app/public/echt";
   ls "$(sp_here "$T/pin/app/public")"; /bin/sh -c 'ls "$1"' sh "$(sp_here "$T/pin/app/public")" ) > "$T/pinls" 2>&1
 is "$(tr '\n' ' ' < "$T/pinls")" "echt echt " "🔒 sp_here: nach dem Festhalten wirkt ein später auf den Weg gelegter Verweis nicht (Shell + fremder Prozess)"
 rm -rf "$T/pin" "$T/pinfremd" "$T/pinls"
+# Drittprüfung (echt, nicht gemockt – root + unshare): rclone und Aushängen folgen nie einem Verweis des Dienst-Benutzers
+if [ "$(id -u)" = 0 ] && unshare -m --propagation private true 2>/dev/null; then
+    RRC=$(PATH=/usr/local/bin:/usr/bin:/bin command -v rclone || true); Q=$T/dritt; mkdir -p "$Q/app" "$Q/opfer" "$Q/box/sub"; printf behalten > "$Q/opfer/wichtig"; printf medien > "$Q/box/sub/a.jpg"
+    # (1) Ziel-Name mitten im Lauf getauscht (Ordner weg, Verweis auf einen fremden Ordner hin): der Bind hält den echten Ordner – sonst schrieb/löschte rclone dort als root
+    ( cd -P "$Q/app" && sp_mkd "$(sp_here "$Q/app/public.zurueck-1")" && mv public.zurueck-1 x && ln -s ../opfer public.zurueck-1 \
+      && PATH=/usr/sbin:/usr/bin:/sbin:/bin sp_pinexec_echt " 4" /bin/sh -c 'printf b > "$1/neu"' sh "$(sp_here "$Q/app/public.zurueck-1")" ) > "$Q/o1" 2>&1; rc=$?
+    [ "$rc" = 97 ] && [ ! -e "$Q/opfer/neu" ] && [ -f "$Q/opfer/wichtig" ] && grep -q 'kein Ordner an seinem Platz' "$Q/o1"; t $(( $? == 0 )) "🛡 Pin: Ziel gegen Verweis getauscht → Abbruch, fremder Ordner unberührt (rc=$rc $(head -c 200 "$Q/o1"))"
+    rm -rf "$Q/app/x" "$Q/app/public.zurueck-1"
+    ( cd -P "$Q/app" && sp_mkd "$(sp_here "$Q/app/public.zurueck-2")" && PATH=/usr/sbin:/usr/bin:/sbin:/bin sp_pinexec_echt " 4" /bin/sh -c 'mv "$0/../x" . 2>/dev/null; printf b > "$1/neu"' "$Q/app" "$(sp_here "$Q/app/public.zurueck-2")" ) >/dev/null 2>&1
+    [ -f "$Q/app/public.zurueck-2/neu" ] && [ ! -e "$Q/opfer/neu" ]; t $(( $? == 0 )) "🛡 Pin: echter Ordner → wirkt"
+    # (2) Verweis unter dem gebundenen Ordner wird nie aufgelöst (nosymfollow): Zwischenordner gegen Verweis getauscht → kein Lesen woanders
+    mkdir -p "$Q/app/public/d1"; ln -s "$Q/opfer" "$Q/app/public/d1/x"
+    ( cd -P "$Q/app" && PATH=/usr/sbin:/usr/bin:/sbin:/bin sp_pinexec_echt " 4" /bin/sh -c 'cat "$1/d1/x/wichtig"' sh "$(sp_here "$Q/app/public")" ) > "$Q/o2" 2>&1; rc=$?
+    [ "$rc" != 0 ] && ! grep -q behalten "$Q/o2"; t $(( $? == 0 )) "🛡 nosymfollow: Verweis im Ordner des Dienst-Benutzers wird nicht verfolgt ($(head -c 120 "$Q/o2"))"
+    is "$(cd -P "$Q/app" && PATH=/usr/sbin:/usr/bin:/sbin:/bin sp_pinexec_echt " 4" /bin/sh -c 'readlink "$1/d1/x"' sh "$(sp_here "$Q/app/public")")" "$Q/opfer" "🛡 … Verweise bleiben als Verweise lesbar (rclone --links)"
+    if [ -n "$RRC" ]; then
+        # (3) Verweis aus der Box im lokalen Ziel, der im nächsten Durchlauf ein Ordner ist: rclone schrieb sonst durch ihn (z. B. nach /etc/cron.d)
+        rm -rf "$Q/box/sub"; ln -s "$Q/opfer" "$Q/box/sub"; mkdir -p "$Q/app/public.zurueck-3"
+        ( cd -P "$Q/app" && SP_BIN=$RRC SP_RCONF=/dev/null PATH=/usr/sbin:/usr/bin:/sbin:/bin; sp_pinexec() { sp_pinexec_echt "$@"; }
+          sp_rc sync "$Q/box" "$(sp_here "$Q/app/public.zurueck-3")" --links -q; rm "$Q/box/sub"; mkdir "$Q/box/sub"; printf boese > "$Q/box/sub/evil"
+          sp_rc sync "$Q/box" "$(sp_here "$Q/app/public.zurueck-3")" --links --retries 1 -q ) > "$Q/o3" 2>&1
+        [ -L "$Q/app/public.zurueck-3/sub" ] || [ -d "$Q/app/public.zurueck-3/sub" ]; a=$?
+        [ "$a" = 0 ] && [ ! -e "$Q/opfer/evil" ] && [ -f "$Q/opfer/wichtig" ]; t $(( $? == 0 )) "🛡 rclone (echt): Verweis im Ziel wird im nächsten Durchlauf nie durchschrieben – fremder Ordner unberührt (a=$a)"
+        # (4) dieselbe Lage ohne Pin schreibt wirklich hindurch (Gegenprobe: der Test misst etwas)
+        rm -rf "$Q/box/sub" "$Q/g"; mkdir -p "$Q/g"; ln -s "$Q/opfer" "$Q/box/sub"; "$RRC" --config /dev/null sync "$Q/box" "$Q/g" --links -q
+        rm "$Q/box/sub"; mkdir "$Q/box/sub"; printf boese > "$Q/box/sub/evil2"; "$RRC" --config /dev/null sync "$Q/box" "$Q/g" --links -q 2>/dev/null
+        [ -e "$Q/opfer/evil2" ]; t $(( $? == 0 )) "🛡 Gegenprobe: ohne Pin schreibt rclone durch den Verweis (deshalb sp_pinexec)"
+    else echo "(rclone fehlt – echte rclone-Proben übersprungen)"; fi
+    # (5) Aushängen ohne Verfolgen: ein Verweis an der Stelle des Binds (Elternordner umbenannt, Verweis auf einen anderen Mount) bleibt unberührt
+    rm -rf "$Q/u"; mkdir -p "$Q/u/app/public" "$Q/u/src" "$Q/u/opfer"
+    unshare -m --propagation private bash -c "PATH=/usr/sbin:/usr/bin:/sbin:/bin; $(declare -f sp_umnt_nf_echt); SP_UMNT_PY=\$1; Q=\$2
+        mount -t tmpfs o \"\$Q/u/opfer\" && mount --bind \"\$Q/u/src\" \"\$Q/u/app/public\" || exit 9
+        mv \"\$Q/u/app\" \"\$Q/u/app.weg\"; mkdir \"\$Q/u/app\"; ln -s ../opfer \"\$Q/u/app/public\"
+        sp_umnt_nf_echt \"\$Q/u/app\" public; mountpoint -q \"\$Q/u/opfer\" && echo opfer-bleibt
+        cd -P \"\$Q/u/app.weg\" && sp_umnt_nf_echt \"\$Q/u/app.weg\" public && ! mountpoint -q \"\$Q/u/app.weg/public\" && echo eigener-weg" sh "$SP_UMNT_PY" "$Q" > "$Q/o5" 2>&1
+    is "$(tr '\n' ' ' < "$Q/o5")" "opfer-bleibt eigener-weg " "🛡 umount2 ohne Verfolgen: fremder Mount hinter einem Verweis bleibt, der eigene Bind geht (umount -l folgte dem Verweis)"
+    rm -rf "$Q"
+else echo "(nicht root oder unshare fehlt – echte Pin-/Aushänge-Proben übersprungen)"; fi
+PU2=$(SP_B_PATH=$SP_P_PIXELFED; SP_B_UID=1000; SP_B_GID=1000; SP_B_MODE=755; sp_b_unit_text pixelfed-medien)
+! grep -q "umount -l $SP_P_PIXELFED" <<<"$PU2" && [ "$(grep -c "^Exec\(StartPre\|Stop\|StopPost\)=-/usr/bin/python3 -I -c '.*umount2.*' ${SP_P_PIXELFED%/*} public$" <<<"$PU2")" = 3 ]
+t $(( $? == 0 )) "🛡 Bereich-Dienst (Pixelfed): Bind nie per „umount -l PFAD“ lösen – umount2 ohne Verfolgen im Elternordner (Start, Stop, nach Stop)"
 # ganzer Lauf: Verweis auf storage/app nach dem ersten Abgleich – alle weiteren rclone-Läufe bleiben im festgehaltenen Ordner
 mkdir -p "$T/fremd/public/geheim"; printf s > "$T/fremd/public/geheim/x"; chmod 755 "$T/fremd/public"; rm -f "$T/syncs"; : > "$MOCK_LOG"
 printf '#!/bin/bash\nmv "%s" "%s.weg" && ln -s "%s" "%s"\n' "$PXF_DIR/storage/app" "$PXF_DIR/storage/app" "$T/fremd" "$PXF_DIR/storage/app" > "$T/hook1"; chmod +x "$T/hook1"

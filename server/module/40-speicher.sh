@@ -74,6 +74,7 @@ SP_LOCAL_RESERVE=${SP_LOCAL_RESERVE:-10737418240}         # „bereich aus“: l
 SP_RUN_UNIT_DIR=${SP_RUN_UNIT_DIR:-/run/systemd/system}   # Laufzeit-Drop-ins: während eines Umzugs startet kein Bereichs-Dienst
 SP_SD_DIR=${SP_SD_DIR:-/run/systemd/system}               # vorhanden = systemd läuft (Umzüge im Hintergrund)
 SP_JOURNAL=${SP_JOURNAL:-/var/lib/ghostnode/speicher.journal}   # Umschalten begonnen: Bereich, Richtung, Pfade – für Wiederherstellung nach Abbruch
+SP_PIN_D=${SP_PIN_D:-/run}                                # rclone mit lokalen Ordnern: Binds (nosymfollow) nur im eigenen Mount-Namensraum, Platzhalter hier
 declare -gA SP_SIZES=()                                   # gemessene Größen je Pfad (ein Lauf misst nur einmal)
 SP_CONF_VARS=(SP_ON SP_HOST SP_USER SP_PORT SP_PFAD SP_CACHE_MODE SP_CACHE_MAX SP_ID SP_MBPS)
 SP_B_VARS=(SP_B_PATH SP_B_UID SP_B_GID SP_B_MODE SP_B_SINCE SP_B_SIZE)
@@ -159,12 +160,63 @@ sp_b_save() { install -d -m 700 "$SP_B_D" && save_kv "$SP_B_D/$1.conf" "${SP_B_V
 sp_b_active() { [ -f "$SP_B_D/$1.conf" ]; }
 sp_active_names() { local n; while IFS= read -r n; do sp_b_active "$n" && echo "$n"; done < <(sp_names); return 0; }
 sp_b_installed() { local p; p=$(sp_b_path "$1") && [ -d "$p" ] && [ ! -L "$p" ]; }
-sp_rc() { "$SP_BIN" --config "$SP_RCONF" "$@"; }
+sp_rc() {   # rclone mit unserer Konfiguration (SP_RC_TO=SEKUNDEN: mit Zeitlimit). sync/check/size mit lokalen Ordnern (beginnen mit „/“, auch
+    # sp_here) laufen über sp_pinexec: root kopiert dort aus/in Ordner, in die Dienst-Benutzer schreiben – rclone darf keinem ihrer Verweise folgen
+    local pre=() idx="" i a
+    [ -z "${SP_RC_TO:-}" ] || pre=(timeout "$SP_RC_TO")
+    case "${1:-}" in
+        sync|check|size) i=$(( ${#pre[@]} + 4 ))
+            for a in "${@:2}"; do case "$a" in -*) break ;; /*) idx="$idx $i" ;; esac; i=$(( i + 1 )); done ;;
+    esac
+    sp_pinexec "$idx" "${pre[@]}" "$SP_BIN" --config "$SP_RCONF" "$@"
+}
+# sp_pinexec "INDIZES" BEFEHL … – die Argumente an INDIZES (lokale Ordner) werden in einem eigenen Mount-Namensraum (unshare, privat) per Bind
+# mit „nosymfollow“ an einen root-eigenen Ort gelegt und der Befehl bekommt diesen Ort. Warum (Angreifer = Dienst-Benutzer, der in den Ordner
+# schreibt – Pixelfed, Mastodon-Container): (1) ein Name auf dem Weg kann mitten im Lauf gegen einen Verweis getauscht werden (rclone löst jeden
+# Pfad je Datei neu auf) → Schreiben/Löschen/Lesen woanders als root; (2) ein Verweis im Ziel (aus .rclonelink der Box), der im nächsten
+# Durchlauf zum Ordner wird, ließe rclone durch den Verweis schreiben (z. B. nach /etc). Der Bind hält genau den geprüften Ordner fest
+# (Arbeitsordner, /proc/self/cwd), „nosymfollow“ lässt keinen Verweis darunter auflösen; --links liest/schreibt Verweise nur als Verweise.
+# Ohne nosymfollow (Kernel < 5.10, util-linux zu alt) oder bei einem Verweis: Abbruch (exit 97), nichts kopiert. Die Binds sterben mit dem Prozess.
+SP_PIN_SH='set -u; pin=$1; idx=$2; shift 2; args=("$@"); base=$(pwd -P) || exit 97
+for i in $idx; do
+  a=${args[$i]}
+  case "$a" in
+    /proc/self/cwd/*) n=${a#/proc/self/cwd/}; want=${base%/}/$n
+      case "$n" in ""|*/*|.|..) echo "ghostnode-speicher: Pfad $a ungültig – nichts kopiert." >&2; exit 97 ;; esac ;;
+    /*) n=$a; want=$a ;;
+    *) echo "ghostnode-speicher: $a ist kein lokaler Ordner – nichts kopiert." >&2; exit 97 ;;
+  esac
+  mkdir -m 700 "$pin/$i" || exit 97
+  ( cd -P -- "$n" 2>/dev/null && [ "$(pwd -P)" = "$want" ] && exec mount --no-canonicalize --bind /proc/self/cwd "$pin/$i" ) \
+    || { echo "ghostnode-speicher: $want ist kein Ordner an seinem Platz (Verweis?) – nichts kopiert." >&2; exit 97; }
+  mount -o remount,bind,nosymfollow "$pin/$i" \
+    || { echo "ghostnode-speicher: nosymfollow nicht möglich (Kernel ab 5.10 + util-linux ab 2.38 nötig) – nichts kopiert." >&2; exit 97; }
+  args[$i]=$pin/$i
+done
+exec "${args[@]}"'
+sp_pinexec() {
+    local idx=$1 pin rc; shift
+    [ -n "${idx// /}" ] || { "$@"; return; }
+    command -v unshare >/dev/null 2>&1 || { echo "ghostnode-speicher: unshare fehlt (util-linux) – nichts kopiert." >&2; return 97; }
+    pin=$(mktemp -d "$SP_PIN_D/ghostnode-speicher-pin.XXXXXX") || return 97
+    unshare -m --propagation private -- bash -c "$SP_PIN_SH" sp-pin "$pin" "$idx" "$@"; rc=$?
+    rmdir -- "$pin"/* "$pin" 2>/dev/null   # nur leere Ordner (die Binds lebten nur im eigenen Namensraum)
+    return $rc
+}
 sp_rroot() { printf '%s:%s' "$SP_REMOTE" "$SP_PFAD"; }
 sp_rpath() { printf '%s:%s/bereiche/%s' "$SP_REMOTE" "$SP_PFAD" "$1"; }
 sp_unit_of() { echo "$SP_UNIT-$1"; }
 sp_b_src() { printf '%s/%s' "$SP_BMNT" "$1"; }   # FUSE-Einhängepunkt des Bereichs (der Original-Pfad bekommt davon einen Bind)
 sp_mounted() { mountpoint -q -- "$1" 2>/dev/null; }
+# umount2(NAME, MNT_DETACH|UMOUNT_NOFOLLOW) im Ordner ELTERN (nach chdir geprüft: wirklich dort, kein Verweis; „.“ = Arbeitsordner): ein Verweis an NAME wird nie
+# verfolgt (EINVAL), auch nicht einer, der zwischen Prüfung und Aushängen gelegt würde; ein toter FUSE-Mount (ENOTCONN) lässt sich trotzdem lösen.
+# „umount“ von util-linux kann das nicht (macht den Pfad absolut). Eine Zeile ohne Anführungszeichen, $, %, \ – steht so auch in der Dienst-Datei.
+SP_UMNT_PY='import ctypes,os,sys;p,n=sys.argv[1:3];p==os.curdir or os.chdir(p);sys.exit(3 if (p!=os.curdir and os.getcwd()!=p) or not n or n in(os.curdir,os.pardir) or os.path.basename(n)!=n else (0 if ctypes.CDLL(None,use_errno=True).umount2(n.encode(),10)==0 else 1))'
+sp_umnt_nf() {   # sp_umnt_nf ELTERN NAME – ist ELTERN der festgehaltene Arbeitsordner (sp_pin), dann relativ zu ihm („.“: auch wenn der
+    # Dienst-Benutzer ihn inzwischen umbenannt hat, trifft es genau unseren Mount)
+    local d=$1; [ "$d" != "$PWD" ] || d=.
+    python3 -I -c "$SP_UMNT_PY" "$d" "$2"
+}
 sp_main_ok() {   # Box eingehängt UND es ist unsere (Kennung in .ghostnode-speicher-id)?
     sp_mounted "$SP_MNT" || return 1
     local id; id=$(head -c 64 "$SP_MNT/.ghostnode-speicher-id" 2>/dev/null || true)
@@ -174,8 +226,10 @@ sp_b_ok() {   # Bereich eingehängt (FUSE unter $SP_BMNT UND Bind am Original-Pf
     local p; p=$(sp_b_path "$1") || return 1
     sp_mounted "$(sp_b_src "$1")" && sp_mounted "$p" && [ "$(findmnt -n -o FSTYPE -M "$p" 2>/dev/null | head -n 1)" = fuse.rclone ]
 }
-sp_b_umount() {   # sp_b_umount NAME PFAD – Bind und FUSE lösen (erst der Bind)
-    sp_mounted "$2" && { umount -l "$2" 2>/dev/null || true; }
+sp_b_umount() {   # sp_b_umount NAME PFAD – Bind und FUSE lösen (erst der Bind). Ordner darüber gehören dem Dienst-Benutzer: nie über den
+    # ganzen Weg (er könnte storage/app umbenennen und dort einen Verweis auf /run, /proc, die Box … legen – „umount -l“ folgte ihm)
+    if sp_b_guarded "$1"; then sp_umnt_nf "${2%/*}" "${2##*/}" 2>/dev/null || true
+    else sp_mounted "$2" && { umount -l "$2" 2>/dev/null || true; }; fi
     sp_mounted "$(sp_b_src "$1")" && { umount -l "$(sp_b_src "$1")" 2>/dev/null || true; }
     return 0
 }
@@ -317,6 +371,8 @@ sp_b_unit_text() {   # sp_b_unit_text NAME (SP_B_* geladen)
     [ -n "$svcs" ] && restart="ExecStartPost=-/bin/systemctl --no-block try-restart $svcs"
     # Ordner darüber gehören dem Dienst-Benutzer: vor dem Einhängen prüfen, dass kein Verweis auf dem Weg liegt (sonst Abbruch, nichts eingehängt)
     local guard=""; sp_b_guarded "$1" && guard="ExecStartPre=/bin/sh -c 'test \"\$\$(/usr/bin/readlink -f -- $SP_B_PATH)\" = $SP_B_PATH'"
+    # … und den Bind nie über den ganzen Weg lösen (ein später gelegter Verweis lenkte „umount -l“ auf /run, /proc …): umount2 ohne Verfolgen im Elternordner
+    local um="/bin/umount -l $SP_B_PATH"; sp_b_guarded "$1" && um="/usr/bin/python3 -I -c '$SP_UMNT_PY' ${SP_B_PATH%/*} ${SP_B_PATH##*/}"
     cat <<EOF
 # erzeugt von ghostnode-root.sh (Block gn-speicher) – Bereich „$1“ auf der Storage Box: FUSE unter $src (das AppArmor-Profil
 # von fusermount3 erlaubt /mnt), dann Bind auf den Original-Pfad. Ohne diesen Dienst ist $SP_B_PATH ein leerer, unveränderlicher
@@ -332,14 +388,14 @@ StartLimitBurst=5
 [Service]
 Type=notify${guard:+
 $guard}
-ExecStartPre=-/bin/umount -l $SP_B_PATH
+ExecStartPre=-$um
 ExecStartPre=-/bin/umount -l $src
 ExecStartPre=/usr/bin/install -d -m 0700 $SP_BMNT $src
 ExecStart=$SP_BIN mount $(sp_rpath "$1") $src $(sp_mount_flags "$1") --allow-other --default-permissions --uid $SP_B_UID --gid $SP_B_GID --umask $(sp_umask_of "$SP_B_MODE")
 $(sp_b_bind_line "$1" "$src")${restart:+
 $restart}
-ExecStop=-/bin/umount -l $SP_B_PATH
-ExecStopPost=-/bin/umount -l $SP_B_PATH
+ExecStop=-$um
+ExecStopPost=-$um
 ExecStopPost=-/bin/umount -l $src
 Restart=on-failure
 RestartSec=20
@@ -737,7 +793,7 @@ sp_precopy() {   # sp_precopy QUELLE ZIEL NAME – Vorab-Kopie, Dienste laufen; 
 }
 sp_rsize() {   # sp_rsize PFAD [SEKUNDEN] → „ANZAHL BYTES“ (rclone size, Links als .rclonelink wie beim Kopieren)
     local j c
-    j=$(timeout "${2:-0}" "$SP_BIN" --config "$SP_RCONF" size --json --links "$1" 2>/dev/null | tr -d ' \n') || return 1
+    j=$(SP_RC_TO=${2:-0} sp_rc size "$1" --json --links 2>/dev/null | tr -d ' \n') || return 1
     [[ "$j" =~ \"count\":([0-9]+) ]] || return 1; c=${BASH_REMATCH[1]}
     [[ "$j" =~ \"bytes\":([0-9]+) ]] || return 1
     echo "$c ${BASH_REMATCH[1]}"
@@ -776,11 +832,14 @@ sp_verify() {   # sp_verify QUELLE ZIEL hash|zeit [FENSTER] – nach dem letzten
 sp_toplist() { ( cd -- "$1" 2>/dev/null && find . -mindepth 1 -maxdepth 2 -printf '%P\n' 2>/dev/null | LC_ALL=C sort ) || true; }   # Inhalt (2 Ebenen) – Mount gegen lokal
 sp_b_probe() {   # sp_b_probe NAME PFAD UID GID MODUS – vor dem Kopieren genau das spätere Einhängen nachstellen (nur lesen): FUSE unter
                  # $SP_BMNT/.probe-NAME, Bind auf einen leeren, unveränderlichen Probe-Ordner (chmod 000 + chattr +i) neben dem Ziel
-    local src="$SP_BMNT/.probe-$1" pr out rc=0
-    pr="$(dirname "$2")/.ghostnode-speicher-probe-$1"
+    local src="$SP_BMNT/.probe-$1" pr out rc=0 pp
+    pr="$(dirname "$2")/.ghostnode-speicher-probe-$1"; pp=$pr
+    # Ordner darüber gehören dem Dienst-Benutzer: Probe-Ordner nur im festgehaltenen Elternordner (sp_pin des Aufrufers), Aushängen ohne Verfolgen –
+    # sonst legte er dort vorab einen Verweis (z. B. auf /run) und „umount -l“ hängte den aus
+    sp_b_guarded "$1" && pr=$(sp_here "$pp")
     sp_job läuft "Probe: Einhängen wie später testen" probe
     sp_say "Probe: FUSE unter $SP_BMNT + Bind neben $2 (kopiert wird erst, wenn das klappt)"
-    if [ -e "$pr" ]; then { sp_mounted "$pr" && umount -l "$pr" 2>/dev/null; } || true; sp_immutable "$pr" aus; rmdir "$pr" 2>/dev/null || { sp_err "Probe: $pr ist nicht leer – bitte prüfen."; return 1; }; fi
+    if [ -e "$pr" ] || [ -L "$pr" ]; then sp_probe_umount "$1" "$pr" "$pp"; sp_immutable "$pr" aus; rmdir "$pr" 2>/dev/null || { sp_err "Probe: $pp ist nicht leer oder kein Ordner – bitte prüfen."; return 1; }; fi
     sp_mounted "$src" && { umount -l "$src" 2>/dev/null || true; }
     if ! install -d -m 700 "$SP_BMNT" "$src" || ! sp_mkd "$pr" "$3" "$4"; then sp_err "Probe: Ordner ließen sich nicht anlegen."; rmdir "$pr" "$src" 2>/dev/null; return 1; fi
     if ! sp_immutable "$pr" an $(sp_b_guarded "$1" && echo pflicht); then sp_immutable "$pr" aus; rmdir "$pr" "$src" 2>/dev/null; sp_err "Probe: Platzhalter nicht sperrbar – nichts kopiert, nichts verändert."; return 1; fi
@@ -791,16 +850,21 @@ sp_b_probe() {   # sp_b_probe NAME PFAD UID GID MODUS – vor dem Kopieren genau
     if ! sp_rc mount "$(sp_rroot)" "$src" --read-only --allow-other --default-permissions --uid 0 --gid 0 --umask 0077 \
             --dir-cache-time 5s --log-level NOTICE --daemon --daemon-wait 60s > "$out" 2>&1 < /dev/null 9>&- || ! sp_mounted "$src"; then
         sp_err "Probe: FUSE-Einhängen unter $src scheitert: $(sp_outerr "$(cat "$out")")"; rc=1
-    elif ! mount --bind "$src" "$pr" > "$out" 2>&1 || [ "$(findmnt -n -o FSTYPE -M "$pr" 2>/dev/null | head -n 1)" != fuse.rclone ]; then
-        sp_err "Probe: Bind auf $pr scheitert: $(sp_outerr "$(cat "$out")")"; rc=1
+    elif ! mount --no-canonicalize --bind "$src" "$pr" > "$out" 2>&1 || [ "$(findmnt -n -o FSTYPE -M "$pr" 2>/dev/null | head -n 1)" != fuse.rclone ]; then
+        sp_err "Probe: Bind auf $pp scheitert: $(sp_outerr "$(cat "$out")")"; rc=1
     fi
     rm -f "$out"
-    sp_mounted "$pr" && { umount "$pr" 2>/dev/null || umount -l "$pr" 2>/dev/null || true; }
+    sp_probe_umount "$1" "$pr" "$pp"
     sp_mounted "$src" && { umount "$src" 2>/dev/null || umount -l "$src" 2>/dev/null || true; }
     sp_immutable "$pr" aus; rmdir "$pr" "$src" 2>/dev/null || true
     if [ "$rc" = 0 ]; then sp_say "✔ Probe: FUSE + Bind klappen"; return 0; fi
     sp_err "Nichts kopiert, nichts verändert. Ursache suchen: dmesg | grep -i 'apparmor=\"DENIED\"' · rclone-Fehler oben"
     return 1
+}
+sp_probe_umount() {   # sp_probe_umount NAME PFAD ABSOLUT – Probe-Bind lösen (Bereich mit Dienst-Benutzer darüber: ohne Verfolgen)
+    if sp_b_guarded "$1"; then sp_umnt_nf "${3%/*}" "${3##*/}" 2>/dev/null || true
+    else sp_mounted "$2" && { umount "$2" 2>/dev/null || umount -l "$2" 2>/dev/null || true; }; fi
+    return 0
 }
 sp_b_path_ok() {   # sp_b_path_ok NAME PFAD – nur der erwartete Ordner je Bereich (z. B. nie ein falscher backup_directory aus der Wings-Konfiguration)
     local n=$1 p=$2 d
