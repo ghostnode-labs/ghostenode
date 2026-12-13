@@ -147,6 +147,12 @@ APACHE_OK=0; vchk_apache_migrate > /dev/null 2>&1; rc=$?
 t $(( rc != 0 )) "Apache: configtest-Fehler gemeldet"
 cmp -s "$T/apache.orig" "$VCHK_APACHE_CONF"; t $(( $? == 0 )) "Apache: configtest-Fehler → alter Stand zurück"
 APACHE_OK=1
+# Apache-Datei ganz ohne Permissions-Policy → ok statt Warnung, Datei unverändert, kein Neuladen
+printf 'ServerTokens Prod\nProtocols http/1.1\n' > "$VCHK_APACHE_CONF"; cp "$VCHK_APACHE_CONF" "$T/apache.nopp"; : > "$CALLS"; : > "$OUT"
+vchk_apache_migrate > "$T/nopp.out" 2>&1; rc=$?
+t $(( rc == 0 )) "Apache ohne Permissions-Policy: kein Fehler (rc=$rc)"
+cmp -s "$T/apache.nopp" "$VCHK_APACHE_CONF" && ! grep -q 'svc reload' "$CALLS" && ! grep -q 'WARN' "$OUT" "$T/nopp.out"; t $(( $? == 0 )) "Apache ohne Permissions-Policy: Datei unverändert, kein Neuladen, keine Warnung"
+grep -q 'setzt sie selbst' "$OUT" "$T/nopp.out"; t $(( $? == 0 )) "Apache ohne Permissions-Policy: ok-Meldung"
 # Selbsttest-Fehler bricht update nicht ab
 VCHK_TEST_RC=1; ( vchk_auto ) > /dev/null 2>&1; t $(( $? == 0 )) "vchk_auto: Fehler brechen das Update nicht ab"; VCHK_TEST_RC=0
 # aus / an

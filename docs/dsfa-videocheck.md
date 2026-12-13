@@ -10,9 +10,12 @@ Stand 2026-12-11 (überarbeitet nach der Sicherheitsprüfung) · gilt für `inc/
 - **Daten:** 10–20 JPEG-Einzelbilder des Gesichts (≤ 640 px, Zeitstempel), die vorhandene Ausweis-Kopie, daraus abgeleitet: Ähnlichkeitswert
   (Kosinus), Ampel, Flags zur Kopfbewegung („Aufgabe erfüllt“), Alter in Jahren, Quelle des Datums; Zeitpunkte geholter Aufgaben (24 h). **Nicht gespeichert:** Geburtsdatum, Gesichtsmerkmale
   (Vektoren), erkannter Text, Videodatei, Ton.
-- **Betroffene:** angemeldete Konten mit verbundenem VRChat-Konto, die freiwillig die Ausweis-Prüfung mit Video wählen.
+- **Betroffene:** angemeldete Konten mit verbundenem VRChat-Konto, die freiwillig die Ausweis-Prüfung wählen (seit 2026-12-13 immer mit Video).
 - **Rechtsgrundlage:** ausdrückliche Einwilligung, Art. 9 Abs. 2 lit. a DSGVO (biometrische Daten zur Identifizierung/Verifikation),
-  getrennt von der Einwilligung zur Kopie (Art. 6 Abs. 1 lit. a, § 20 PAuswG). Freiwillig: ohne Video gleicher Weg, nur von Hand.
+  getrennt von der Einwilligung zur Kopie (Art. 6 Abs. 1 lit. a, § 20 PAuswG). Seit 2026-12-13 (Besitzerin) ist das Video beim Ausweis-Weg
+  Pflicht (serverseitig in `idc_submit` erzwungen; ohne Auswerte-Dienst ist der Ausweis-Weg geschlossen). Die Einwilligung bleibt freiwillig
+  im Sinne von Art. 7 Abs. 4: Der Ausweis-Weg ist selbst nur ein Rückfall-Weg – die gleichwertige Bestätigung über VRChat (ohne Ausweis,
+  ohne Video) steht jederzeit offen, niemand muss biometrische Daten abgeben, um „Verified 18+“ zu bekommen.
 - **Ablauf:** Server vergibt eine Zufallsaufgabe (3 aus 4 Bewegungen mit zufälligen Einsatzfenstern, 10 Minuten gültig, einmalig, an Sitzung
   + Konto gebunden, höchstens 3 je Konto in 24 h, dauerhaft gezählt; die Zahl steht in der Zentrale) → Browser nimmt ca. 7 s auf
   (getUserMedia, ohne Ton), Bilder nur im Arbeitsspeicher → Upload zusammen mit der Kopie → GD kodiert neu (ohne Metadaten)
@@ -55,5 +58,5 @@ Stand 2026-12-11 (überarbeitet nach der Sicherheitsprüfung) · gilt für `inc/
   beschriftete Daten oder unplausibles Alter → „unsicher“.
 
 ## 5. Ergebnis
-Mit den Maßnahmen ist das Restrisiko vertretbar: freiwillig, lokal, kurzlebig, verschlüsselt, nur eine Hilfe für eine menschliche
+Mit den Maßnahmen ist das Restrisiko vertretbar: freiwillig (Alternative VRChat ohne Video), lokal, kurzlebig, verschlüsselt, nur eine Hilfe für eine menschliche
 Entscheidung. Überprüfen bei Änderungen an Modellen, Schwellen, Speicherdauer oder wenn ein externer Dienst hinzukäme (dann neu bewerten).
