@@ -612,7 +612,7 @@ News-Parser (XXE, Entity-Bombe, Skripte, falsche Links, Kürzung auf 300 Zeichen
 Cheats (Regeln, Links, Tageslimit/Minutenbremse, Moderation mit Recht und Protokoll, Melden ab 3 → zurück in die Warteschlange, Abstimmen, Panik/Wartung),
 Merkliste, die Seite über HTTP (CSRF `_csrf` + `_t`, Escaping, 4er-Raster, keine externen Bilder), die Zentrale (Rechte, Feeds, Import anfordern) und das Steam-Titelbild (nur Server-Abruf, nur mit Schalter).
 
-## Zweiter Knoten „nur Wings“ (server/module/68-wings.sh, `ghostnode install --rolle=wings`)
+## Zweiter Knoten „nur Wings“ (server/module/69-wings.sh, `ghostnode install --rolle=wings`)
 
 Nur Attrappen (apt, systemd, ufw, docker, certbot, curl, sshd, iptables); der ganze Ablauf läuft als root in einem eigenen Mount-Namespace (`unshare -m`, tmpfs über /etc/ghostnode, /etc/pelican, /usr/local, …) – nie das echte System.
 

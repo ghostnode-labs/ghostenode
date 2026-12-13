@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC1111,SC2317,SC2319,SC2016   # Variablen werden von eval-geladenen Funktionen gelesen; Mocks werden indirekt aufgerufen; „…“ ist Absicht
 # SPDX-License-Identifier: AGPL-3.0-only
-# Tests für den zweiten Knoten „nur Wings“ (server/module/68-wings.sh, Block „gn-wings“) – nur Attrappen, kein echtes Netz, nie das echte /etc.
+# Tests für den zweiten Knoten „nur Wings“ (server/module/69-wings.sh, Block „gn-wings“) – nur Attrappen, kein echtes Netz, nie das echte /etc.
 #   Teil 1 (Funktionen): Eingaben (FQDN, Panel-URL, Ports), SSH-Ports, YAML-Prüfung (falsche Panel-URL, kaputte YAML, Token nie in der Ausgabe),
 #          Wings-Konfiguration schreiben (0600, Sicherung, abgelehnt = unverändert), Hooks (Port 80 nur für ACME), eine Quelle der Wahrheit (Pins).
 #   Teil 2 (ganzer Ablauf in einem Mount-Namespace, nur als root mit „unshare -m“): ghostnode install --rolle=wings auf Debian 12 UND Ubuntu mit
@@ -19,7 +19,7 @@ fails() { "$@" >/dev/null 2>&1 && return 1 || return 0; }
 has() { grep -qF -- "$2" "$1" 2>/dev/null; }
 
 bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
-bash -n "$REPO/server/module/68-wings.sh"; t $(( $? == 0 )) "bash -n 68-wings.sh"
+bash -n "$REPO/server/module/69-wings.sh"; t $(( $? == 0 )) "bash -n 69-wings.sh"
 
 # ====================================================================== Teil 1: Funktionen
 mkdir -p "$T/bin" "$T/etc/ghostnode" "$T/pelican" "$T/le/live" "$T/le/hooks" "$T/state"
@@ -186,7 +186,7 @@ WNG_O_FILE=; ( wng_config < "$T/ok.yml" ) >/dev/null 2>&1; t $(( $? == 0 )) "Kon
 rm -f "$WNG_LE_LIVE/$FQ/fullchain.pem"; : > "$LOG"; ( wng_config < "$T/ok.yml" ) >"$T/cfg4.out" 2>&1; grep -q '^WARN Wings startet erst mit Zertifikat' "$OUT" && ! grep -q 'restart' "$LOG"; t $(( $? == 0 )) "ohne Zertifikat: Konfiguration ja, Wings-Start erst mit Zertifikat (keine Absturzschleife)"
 echo x > "$WNG_LE_LIVE/$FQ/fullchain.pem"
 # Befehlszeile enthält die Konfiguration nie: wng_config nimmt keine Argumente für Inhalte
-! grep -nE 'wng_config[^(]*\$[0-9@*]' "$REPO/server/module/68-wings.sh" | grep -v '^.*#' >/dev/null; t $(( $? == 0 )) "wng_config liest den Inhalt nie aus Argumenten"
+! grep -nE 'wng_config[^(]*\$[0-9@*]' "$REPO/server/module/69-wings.sh" | grep -v '^.*#' >/dev/null; t $(( $? == 0 )) "wng_config liest den Inhalt nie aus Argumenten"
 unset -f wng_firewall systemctl svc is_active; eval "$(root_block wings)"   # echte Funktionen wieder laden (die Attrappe hat wng_firewall überdeckt)
 WNG_FQDN=$FQ; WNG_PANEL=$PN; wng_load
 
@@ -290,11 +290,11 @@ CONF_DIR=$T/etc/ghostnode; wng_backup_hook; [ "$(stat -c %a "$CONF_DIR/backup.d/
 grep -q 'tar -czf "\$W/wings-konfig.tar.gz" -C /etc pelican' "$CONF_DIR/backup.d/wings.sh" && ! grep -q 'volumes' "$CONF_DIR/backup.d/wings.sh"; t $(( $? == 0 )) "Backup-Hook: sichert /etc/pelican (Konfiguration), nicht die Spielserver-Daten"
 ( W=$T/work; mkdir -p "$W"; mkdir -p "$T/fakeetc/pelican"; echo cfg > "$T/fakeetc/pelican/config.yml"; sed "s#-C /etc pelican#-C $T/fakeetc pelican#" "$CONF_DIR/backup.d/wings.sh" > "$T/hook.sh"; . "$T/hook.sh"; tar -tzf "$W/wings-konfig.tar.gz" | grep -q 'pelican/config.yml' ); t $(( $? == 0 )) "Backup-Hook: Archiv enthält die Wings-Konfiguration"
 
-# ---- eine Quelle der Wahrheit für Wings (Version + SHA-256 + Docker-Schlüssel): nichts davon steht in 68-wings.sh
-! grep -qE '[0-9a-f]{64}' "$REPO/server/module/68-wings.sh"; t $(( $? == 0 )) "68-wings.sh enthält keine eigene SHA-256 (Pins nur in 30-pelican.sh)"
-! grep -qE 'v[0-9]+\.[0-9]+\.[0-9]+' "$REPO/server/module/68-wings.sh"; t $(( $? == 0 )) "68-wings.sh enthält keine eigene Wings-Version"
-! grep -qE '[0-9A-F]{40}' "$REPO/server/module/68-wings.sh"; t $(( $? == 0 )) "68-wings.sh enthält keinen eigenen Schlüssel-Fingerabdruck"
-grep -q 'pel_wings$' "$REPO/server/module/68-wings.sh" && grep -q 'pel_docker$' "$REPO/server/module/68-wings.sh" && grep -q 'pel_arch_set' "$REPO/server/module/68-wings.sh"; t $(( $? == 0 )) "Wings-Knoten nutzt pel_wings/pel_docker/pel_arch_set aus gn-pelican"
+# ---- eine Quelle der Wahrheit für Wings (Version + SHA-256 + Docker-Schlüssel): nichts davon steht in 69-wings.sh
+! grep -qE '[0-9a-f]{64}' "$REPO/server/module/69-wings.sh"; t $(( $? == 0 )) "69-wings.sh enthält keine eigene SHA-256 (Pins nur in 30-pelican.sh)"
+! grep -qE 'v[0-9]+\.[0-9]+\.[0-9]+' "$REPO/server/module/69-wings.sh"; t $(( $? == 0 )) "69-wings.sh enthält keine eigene Wings-Version"
+! grep -qE '[0-9A-F]{40}' "$REPO/server/module/69-wings.sh"; t $(( $? == 0 )) "69-wings.sh enthält keinen eigenen Schlüssel-Fingerabdruck"
+grep -q 'pel_wings$' "$REPO/server/module/69-wings.sh" && grep -q 'pel_docker$' "$REPO/server/module/69-wings.sh" && grep -q 'pel_arch_set' "$REPO/server/module/69-wings.sh"; t $(( $? == 0 )) "Wings-Knoten nutzt pel_wings/pel_docker/pel_arch_set aus gn-pelican"
 grep -q '^PEL_WINGS_SHA256_AMD64=[0-9a-f]\{64\}$' "$REPO/server/module/30-pelican.sh" && grep -q '^PEL_WINGS_SHA256_ARM64=[0-9a-f]\{64\}$' "$REPO/server/module/30-pelican.sh"; t $(( $? == 0 )) "Pins für amd64 und arm64 in 30-pelican.sh"
 grep -q '^        --fqdn=\*|--panel=\*|--ports=\*|--email=\*|--datei=\*)' "$SCRIPT"; t $(( $? == 0 )) "Optionen --fqdn/--panel/--ports/--email/--datei im Einstieg"
 grep -q 'wng_only && wng_route\|if wng_only; then wng_route; fi' "$SCRIPT"; t $(( $? == 0 )) "Einstieg: reiner Wings-Knoten wird vor der normalen Verteilung abgefangen"

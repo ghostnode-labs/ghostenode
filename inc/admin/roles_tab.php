@@ -244,7 +244,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
         $permEdit = !$ro && !$sys && ($k === 'normal' || $owner);
         echo '<div class="rl-pane" role="tabpanel" id="rlp-perms" aria-labelledby="rlt-perms"' . ($rt === 'perms' ? '' : ' hidden') . '>';
         if ($permEdit) echo '<input type="hidden" name="perms_present" value="1">';
-        if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat immer alle Rechte.</p>';
+        if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat immer alle Rechte (außer „🔞 Darkroom“: das gibt nur die Besitzerin über eine eigene Rolle).</p>';
         elseif ($k === 'verwaltet' && !$owner) echo '<p class="rl-note">Rechte verwalteter Rollen setzt nur die Besitzerin (Standard: keine).</p>';
         echo '<label class="rl-search"><span class="sr-only">Berechtigungen suchen</span><input type="search" placeholder="Berechtigungen suchen …" data-rl-psearch aria-label="Berechtigungen suchen"></label>';
         $groups = []; foreach (PERMISSIONS as $pk => [$label, $g]) $groups[$g][$pk] = $label;

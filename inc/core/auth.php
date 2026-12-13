@@ -95,7 +95,7 @@ function user_load(int $id): ?array {
 }
 
 function role_permissions(int $role_id, bool $is_system = false): array {
-    if ($is_system) return array_keys(PERMISSIONS);
+    if ($is_system) return array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_GRANT_PERMS));   // 🔞 Darkroom: nie von selbst über eine Systemrolle (inc/core/roles.php)
     $st = site_db()->prepare('SELECT permission FROM role_permissions WHERE role_id = ?');
     $st->execute([$role_id]);
     $p = array_values(array_intersect($st->fetchAll(PDO::FETCH_COLUMN), array_keys(PERMISSIONS)));
@@ -408,6 +408,8 @@ function auth_logout(): void {
     auth_session();
     // phpMyAdmin-Sitzung (pma.php) endet mit der Abmeldung der Webseite
     try { require_once APP_ROOT . '/inc/modules/pma.php'; pma_signon_end(); } catch (Throwable $e) { /* nie die Abmeldung stoppen */ }
+    // 🔞 Darkroom: Tor-Sitzungen aus dieser Anmeldung enden mit ihr (inc/modules/darkroom.php)
+    try { if (!empty($_SESSION['auth']['sid'])) { require_once APP_ROOT . '/inc/modules/darkroom.php'; dr_revoke_ws((string)$_SESSION['auth']['sid']); } } catch (Throwable $e) { /* nie die Abmeldung stoppen */ }
     if (!empty($_SESSION['auth']['sid'])) site_db()->prepare('DELETE FROM user_sessions WHERE id = ?')->execute([$_SESSION['auth']['sid']]);
     $_SESSION = [];
     $p = session_get_cookie_params();
@@ -420,6 +422,7 @@ function auth_logout(): void {
 function user_bump_sessions(int $uid): void {
     site_db()->prepare('UPDATE users SET session_version = session_version + 1 WHERE id = ?')->execute([$uid]);
     site_db()->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$uid]);
+    try { require_once APP_ROOT . '/inc/modules/darkroom.php'; dr_revoke_user($uid); } catch (Throwable $e) { /* 🔞 Tor prüft die Sitzung ohnehin alle 2 min */ }
 }
 
 // ---------- Schutz für Seiten & Formulare ----------

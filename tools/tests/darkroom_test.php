@@ -1,0 +1,389 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Tests für das 🔞 Darkroom-Tor (inc/modules/darkroom.php, darkroom-gate.php, tools/darkroom-tor.php, tools/darkroom-oidc.php):
+ * Recht darkroom.access (nur die Besitzerin vergibt, nie über „Verified 18+“), Entscheidungs-Matrix (nicht angemeldet, ohne Recht, ohne
+ * Verified 18+, Not-Aus, Wartung, Ein-Klick-Privat, gesperrt, gebannt, abgelaufen, Vorschau → nein; alles erfüllt → ja; Admins ohne
+ * Verified 18+ → nein), Rücksprung-Prüfung (kein offener Redirect), Einlass-Ticket (einmalig, ≤ 60 s, Host, Signatur, Schlüssel),
+ * Tor-Sitzung (Cookie-Flags, Leerlauf, Höchstdauer, Not-Aus sofort, Neu-Prüfung schneidet Recht/18+/Bann/Abmelden ab), fail closed ohne
+ * oder mit unsicherer Einstellung, OIDC-App „darkroom“ + Listen für den Abgleich. Nur Testdaten – kein echtes Pixelfed, keine echten Konten.
+ *   php tools/tests/darkroom_test.php                 (SQLite in einem Wegwerf-Ordner)
+ *   php tools/ci/my.php tools/tests/darkroom_test.php (MySQL/MariaDB-Testdatenbank)
+ * NIE gegen die echte Datenbank laufen lassen.
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gndr-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/darkroom-gate.php';
+$root = realpath(__DIR__ . '/../..');
+require $root . '/inc/core/pages.php';
+require_once $root . '/inc/core/roles.php';
+require_once $root . '/inc/modules/vrchat.php';
+require_once $root . '/inc/modules/nexusacct.php';
+require_once $root . '/inc/modules/oidc.php';
+require_once $root . '/inc/modules/darkroom.php';
+require_once $root . '/inc/core/accounts.php';
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function throws(callable $f, string $rx = ''): bool { try { $f(); } catch (Throwable $e) { return $rx === '' || (bool)preg_match($rx, $e->getMessage()); } return false; }
+function rmrf(string $d): void { foreach (glob($d . '/{,.}[!.,!..]*', GLOB_BRACE) ?: [] as $f) is_dir($f) && !is_link($f) ? rmrf($f) : @unlink($f); @rmdir($d); }
+$engine = db_is_mysql() ? 'MySQL' : 'SQLite';
+$db = site_db();
+$tag = bin2hex(random_bytes(3));
+set_setting('discord_nsfw_off', ''); set_setting('maintenance', '0'); set_setting('oidc_require_2fa', '0');
+if (db_is_mysql()) {
+    foreach (['oauth_codes', 'oauth_grants', 'oauth_apps'] as $tb) { try { $db->exec('DELETE FROM ' . $tb); } catch (Throwable $e) {} }
+    set_setting('darkroom_oidc_client', '');
+}
+
+// ---------- Einstellung (Schlüssel nur in der Datei, 0640) ----------
+$KEY = str_repeat('Ab3', 22);   // 66 Zeichen, nur Testwert
+$conf = $tmp . '/darkroom-tor.env';
+$writeConf = function (string $body, int $mode = 0640) use ($conf) { file_put_contents($conf, $body); chmod($conf, $mode); dr_conf(true); };
+putenv('GN_DARKROOM_CONF=' . $conf);
+$good = "DR_HOST='darkroom.site.test'\nDR_SITE='https://site.test'\nDR_KEY='$KEY'\n";
+$writeConf($good);
+$C = dr_conf(true);
+t($C !== null && $C['host'] === 'darkroom.site.test' && $C['site'] === 'https://site.test' && $C['key'] === $KEY, 'Einstellung gelesen (' . $engine . ')');
+$writeConf($good, 0644); t(dr_conf() === null, 'fail closed: Schlüssel-Datei für Andere lesbar → Tor geschlossen');
+$writeConf("DR_HOST='darkroom.site.test'\nDR_SITE='https://site.test'\nDR_KEY='kurz'\n"); t(dr_conf() === null, 'fail closed: zu kurzer Schlüssel → Tor geschlossen');
+$writeConf("DR_HOST='darkroom.site.test'\nDR_SITE='http://site.test'\nDR_KEY='$KEY'\n"); t(dr_conf() === null, 'fail closed: Webseite ohne https → Tor geschlossen');
+$writeConf("DR_HOST='site.test'\nDR_SITE='https://site.test'\nDR_KEY='$KEY'\n"); t(dr_conf() === null, 'fail closed: Darkroom-Host = Webseite → abgelehnt');
+unlink($conf); dr_conf(true);
+[$code] = dr_tor('pruefen', ['HTTP_HOST' => 'darkroom.site.test'], [], []);
+t($code === 503 && dr_conf() === null, 'fail closed: ohne Einstellung lässt das Tor niemanden durch (503)');
+$writeConf($good);
+
+// ---------- Recht darkroom.access ----------
+t(isset(PERMISSIONS['darkroom.access']) && isset(ROLE_PERM_TITLES['darkroom.access']) && in_array('darkroom.access', ROLE_NSFW_PERMS, true) && in_array('darkroom.access', ROLE_OWNER_GRANT_PERMS, true),
+    'Recht darkroom.access: mit Kurztitel, 18+-Recht (nie über „Verified 18+“), nur die Besitzerin vergibt es');
+t(str_contains(PERMISSIONS['darkroom.access'][0], 'Verified 18+') && str_contains(PERMISSIONS['darkroom.access'][0], 'reicht nie'), 'Beschreibung: Recht allein reicht nie, Verified 18+ nötig');
+// Test-Rollen (DrT…) früherer Läufe auf derselben MySQL-Testdatenbank zählen nicht
+t((int)$db->query("SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE rp.permission = 'darkroom.access' AND r.name NOT LIKE 'DrT%'")->fetchColumn() === 0, 'konservativ: keine Rolle bekommt darkroom.access von selbst');
+
+$OWN = auth_create('drown' . $tag, 'Test-Passwort-123!', 1, 'Besitzerin');
+$owner = roles_owner_id();
+$ADM = auth_create('dradm' . $tag, 'Test-Passwort-123!', 1, 'Admin');
+$mkrole = function (array $perms) use ($db) { static $i = 0; $i++; $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['DrT' . $i . bin2hex(random_bytes(3))]); $id = (int)$db->lastInsertId();
+    foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
+$uOwn = user_load($owner); $uAdm = user_load($ADM);
+t($owner > 0 && $owner !== $ADM && roles_is_owner($uOwn) && !roles_is_owner($uAdm), 'Testaufbau: Besitzerin + weiteres Admin-Konto');
+$RT = $mkrole(['media.browse']);
+t(throws(fn() => roles_set_perms($uAdm, $RT, ['media.browse', 'darkroom.access']), '/nur die Besitzerin/') && !in_array('darkroom.access', role_permissions($RT), true),
+    'Admin (nicht Besitzerin) kann darkroom.access keiner Rolle geben');
+roles_set_perms($uOwn, $RT, ['media.browse', 'darkroom.access']);
+t(in_array('darkroom.access', role_permissions($RT), true), 'Besitzerin vergibt darkroom.access');
+$dup = roles_duplicate($uAdm, $RT);
+t(!in_array('darkroom.access', role_permissions($dup), true) && in_array('media.browse', role_permissions($dup), true), '„Rolle kopieren“ durch Admin übernimmt darkroom.access nicht');
+roles_set_perms($uAdm, $RT, ['media.browse']);
+t(!in_array('darkroom.access', role_permissions($RT), true), 'Entziehen darf auch ein Admin (macht den Zugang nur enger)');
+$v18 = role_by_slug('verified18');
+if ($v18) t(throws(fn() => roles_set_perms($uOwn, (int)$v18['id'], ['darkroom.access'])), 'Rolle „Verified 18+“ kann darkroom.access nie geben – auch nicht durch die Besitzerin');
+
+// ---------- Konten ----------
+$R = $mkrole(['darkroom.access']);
+$RX = $mkrole(['media.browse']);
+$mkv = function (int $uid, bool $on = true) use ($tag) {
+    $va = 'usr_' . substr(md5($uid . $tag), 0, 8) . '-1111-2222-3333-444444444444';
+    vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
+    vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $va, 'VR' . $uid, '', time()]);
+    nx_db()->prepare('DELETE FROM nexus_accounts WHERE vrc_id = ?')->execute([$va]);
+    nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, ?, 0)")
+        ->execute([$va, 'VR' . $uid, time(), time(), time(), time() + 86400, $on ? 1 : 0]);
+    nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$va]);
+    return $va;
+};
+$A = auth_create('dra' . $tag, 'Test-Passwort-123!', $R, 'Anna');   $vaA = $mkv($A);
+$N = auth_create('drn' . $tag, 'Test-Passwort-123!', $R, 'Nora');   // Recht, aber kein Verified 18+
+$X = auth_create('drx' . $tag, 'Test-Passwort-123!', $RX, 'Xaver'); $mkv($X);   // Verified 18+, aber kein Recht
+$B = auth_create('drb' . $tag, 'Test-Passwort-123!', $R, 'Bea');    $mkv($B);
+$I = auth_create('dri' . $tag, 'Test-Passwort-123!', $R, 'Ida');    $mkv($I);
+$E = auth_create('dre' . $tag, 'Test-Passwort-123!', $R, 'Emil');   $mkv($E);
+$TOTP = 'JBSWY3DPEHPK3PXP';   // nur Testwert
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $A]);   // Darkroom: Zwei-Faktor ist immer Pflicht
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$I]);
+$db->prepare('UPDATE users SET expires_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 3600), $E]);
+$db->prepare("INSERT INTO bans (user_id, label, kind, start_at, state, created) VALUES (?, 'Test', 'perm', ?, 'active', ?)")->execute([$B, time(), time()]);
+$db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([(int)$db->lastInsertId(), (string)$B, time()]);
+$nsfw = fn(bool $on) => nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = ? WHERE vrc_id = ?')->execute([$on ? 1 : 0, $vaA]);
+
+// ---------- Entscheidungs-Matrix ----------
+$why = fn(int $id, bool $sync = false) => dr_deny_reason(user_load($id), $sync);
+t($why($A) === '', 'alles erfüllt (Recht + Verified 18+ + NSFW an, kein Not-Aus) → Zugang');
+t(dr_deny_reason(null) === 'login', 'nicht angemeldet → nein');
+t($why($N) === 'alter', 'Recht ohne Verified 18+ → nein');
+t($why($X) === 'recht', 'Verified 18+ ohne Recht → nein');
+t($why($B) === 'gebannt', 'gebannt → nein');
+t($why($I) === 'gesperrt', 'gesperrt (inaktiv) → nein');
+t($why($E) === 'abgelaufen', 'abgelaufen → nein');
+t($why($ADM) === 'recht' && $why($owner) === 'recht', 'Systemrolle (Admin, auch die Besitzerin) gibt darkroom.access nie von selbst → nein');
+// Prüfer 2026-12-12: Systemrollen hatten „alle Rechte“ inkl. darkroom.access – jede/r Admin mit Verified 18+ kam ohne die Besitzerin hinein
+$mkv($ADM); $mkv($owner);
+t(!in_array('darkroom.access', user_load($ADM)['permissions'], true) && !in_array('darkroom.access', role_permissions(1, true), true) && !in_array('darkroom.access', roles_user_permissions($ADM), true),
+    'Admin (Systemrolle) hat darkroom.access nicht – auch nicht über role_permissions/roles_user_permissions');
+t($why($ADM) === 'recht', 'Admin MIT Verified 18+ ohne Darkroom-Rolle der Besitzerin → nein');
+t(throws(fn() => roles_assign(user_load($ADM), $ADM, $R), '/nur die Besitzerin/') && $why($ADM) === 'recht', 'Admin kann sich die Darkroom-Rolle der Besitzerin nicht selbst geben');
+t(throws(fn() => roles_assign(user_load($ADM), $X, $R), '/nur die Besitzerin/') && $why($X) === 'recht', 'Admin kann die Darkroom-Rolle keinem anderen Konto geben');
+t(roles_assign_why(user_load($ADM), ['id' => 0, 'username' => ''], role_row($R)) !== '', 'Admin: keine neuen Konten/Einladungen mit der Darkroom-Rolle');
+// Einladung eines Admins mit einer Rolle, der die Besitzerin ERST SPÄTER darkroom.access gibt → gilt nicht mehr; Einladung der Besitzerin schon
+$RI = $mkrole(['media.browse']);
+$invAdm = invite_new($RI, 5, 7, '', (string)$uAdm['username']); $invOwn = invite_new($RI, 5, 7, '', (string)$uOwn['username']);
+$invOk = invite_find($invAdm) !== null && invite_find($invOwn) !== null;
+roles_set_perms($uOwn, $RI, ['media.browse', 'darkroom.access']);
+t($invOk && invite_find($invAdm) === null && invite_find($invOwn) !== null, 'Einladung eines Admins: Rolle bekommt später darkroom.access → Einladung ungültig (nur Einladungen der Besitzerin gelten)');
+roles_assign(user_load($owner), $owner, $R);
+t($why($owner) === '' && in_array('darkroom.access', user_load($owner)['permissions'], true), 'Besitzerin gibt sich die Darkroom-Rolle → Zugang (mit Verified 18+)');
+roles_remove(user_load($owner), $owner, $R);
+set_setting('reg_role', (string)$R); t(acc_reg_role() === null, 'Registrierung: Standardrolle mit darkroom.access gilt nie (neue Konten nie automatisch im Darkroom)'); set_setting('reg_role', '0');
+$ddup = $mkrole(['media.browse']); [, $skipped] = roles_copy_perms($uAdm, $ddup, 1);
+t(!in_array('darkroom.access', role_permissions($ddup), true), '„Rechte kopieren von Admin“ übernimmt darkroom.access nicht');
+$nsfw(false); t($why($A) === 'alter', 'NSFW-Schalter aus → nein'); $nsfw(true);
+set_setting('nx_priv_' . strtolower($vaA), json_encode(['on' => true])); t($why($A) === 'alter', 'Ein-Klick-Privat an → nein'); set_setting('nx_priv_' . strtolower($vaA), '');
+set_setting('discord_nsfw_off', '1'); t($why($A) === 'panik' && $why($A, true) === '', 'Not-Aus → nein (der Abgleich ignoriert ihn: die Wache sperrt die ganze Instanz)'); set_setting('discord_nsfw_off', '');
+set_setting('maintenance', '1'); t($why($A) === 'wartung' && $why($A, true) === '', 'Wartung der Webseite → nein'); set_setting('maintenance', '0');
+$pv = user_load($A); $pv['preview'] = 1; t(dr_deny_reason($pv) === 'vorschau', '„Ansicht als Rolle“ → nein');
+$all = true; foreach (['login', 'recht', 'alter', 'panik', 'wartung', 'gesperrt', 'gebannt', 'abgelaufen', 'sicherheit', 'aus', 'fehler'] as $k) if (dr_reason_text($k) === 'Kein Zugang.') $all = false;
+t($all, 'jeder Grund hat eine deutsche Erklärung');
+
+// ---------- Rücksprung: nur Pfade dieses Hosts ----------
+$rcases = ['/' => '/', '/p/anna/12?x=1#a' => '/p/anna/12?x=1#a', '//evil.example/x' => '/', '/\\evil.example' => '/', 'https://evil.example/' => '/', 'evil' => '/',
+    "/a\nb" => '/', '/a b' => '/', '/_gn_tor/einlass?t=x' => '/', '//_gn_tor/abmelden' => '/', '' => '/', '/' . str_repeat('a', 2100) => '/', '/storage/m/1.jpg' => '/storage/m/1.jpg'];
+$ok = true; foreach ($rcases as $in => $want) if (dr_clean_return((string)$in) !== $want) { $ok = false; echo "   Rücksprung $in → " . dr_clean_return((string)$in) . "\n"; }
+t($ok, 'Rücksprung: nur Pfade auf darkroom.<domain>, nie //fremd, \\fremd, http(s)://, Steuerzeichen, Tor-Pfade');
+
+// ---------- Ausstellen (Webseite) ----------
+$BR = dr_b64u(random_bytes(32)); $BH = dr_bind_hash($BR); $BC = [DR_BIND_COOKIE => $BR];   // Bindungs-Cookie dieses „Browsers“
+$wsid = bin2hex(random_bytes(16));
+$db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsid, $A, '127.0.0.1', 'test']);
+$_SESSION = ['auth' => ['uid' => $A, 'sid' => $wsid, 'version' => 1, 'last' => time(), 'factors' => ['password', 'totp'], 'rec' => false]];
+t(dr_issue_reason(user_load($A)) === '', 'Ausstellen: angemeldet, Sicherheitsstufe erfüllt, alles erfüllt → ja');
+$mc = user_load($A); $mc['must_change_pw'] = 1; t(dr_issue_reason($mc) === 'passwort', 'Ausstellen: Passwortwechsel fällig → nein');
+// Zwei-Faktor IMMER Pflicht (Leitung 2026-12-12) – auch wenn die Webseite ihn für Apps nicht verlangt (oidc_require_2fa = 0)
+$set2fa = fn(string $v) => $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$v, $A]);
+$set2fa(''); t(setting('oidc_require_2fa', '0') === '0' && dr_issue_reason(user_load($A)) === 'zweifaktor', 'Ausstellen: Konto ohne Zwei-Faktor → nein (auch ohne oidc_require_2fa)');
+t(str_contains(dr_reason_text('zweifaktor'), 'Mein Konto → Zwei-Faktor') && DR_2FA_SETUP === 'admin.php?tab=account#tfa', 'Meldung nennt die Einrichtung, Link zur Zwei-Faktor-Einrichtung');
+$set2fa($TOTP);
+$_SESSION['auth']['factors'] = ['password']; t(in_array(dr_issue_reason(user_load($A)), ['sicherheit', 'zweifaktor_anmeldung'], true), 'Ausstellen: Konto hat 2FA, aber DIESE Anmeldung nur mit Passwort → nein');
+unset($_SESSION['auth']['factors']); t(dr_issue_reason(user_load($A)) === 'zweifaktor_anmeldung', 'Ausstellen: alte Sitzung ohne Angabe der Faktoren → nein');
+$_SESSION['auth']['factors'] = ['password']; $_SESSION['auth']['rec'] = true; t(dr_issue_reason(user_load($A)) === '', 'Ausstellen: Wiederherstellungscode zählt als zweiter Faktor');
+$_SESSION['auth']['factors'] = ['passkey']; $_SESSION['auth']['rec'] = false; t(dr_issue_reason(user_load($A)) === '', 'Ausstellen: Passkey-Anmeldung → ja');
+$_SESSION['auth']['factors'] = ['password', 'totp'];
+$gsv = (int)user_load($A)['session_version'];
+$set2fa(''); t(dr_revalidate($A, $wsid, $gsv) === 'zweifaktor', 'Neu-Prüfung: Zwei-Faktor entfernt → Tor-Sitzung endet'); $set2fa($TOTP);
+t(dr_revalidate($A, $wsid, $gsv) === '', 'Neu-Prüfung mit Zwei-Faktor → gültig');
+t(dr_issue_reason(user_load($N)) === 'alter', 'Ausstellen: ohne Verified 18+ → nein');
+t(throws(fn() => dr_ticket_issue(user_load($A), '', '/', $C, $BH)), 'Ticket nur mit Sitzung der Webseite');
+
+// ---------- Ticket: einmalig, ≤ 60 s, Host, Signatur, Schlüssel, Browser-Bindung ----------
+$now = time();
+$tok = dr_ticket_issue(user_load($A), $wsid, '/p/anna', $C, $BH, $now);
+$pl = json_decode(dr_b64u_dec(explode('.', $tok)[0]), true);
+t((bool)preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/', $tok) && is_array($pl) && array_keys($pl) === ['v', 'n', 'h', 'e', 'b'] && $pl['b'] === $BH && !str_contains($tok, $wsid) && !str_contains($tok, $BR),
+    'Ticket: nur Nonce/Host/Ablauf/Bindungs-Hash + Signatur – keine Konto-Nummer, keine Sitzung, nie der Cookie-Wert im Link');
+t(throws(fn() => dr_ticket_issue(user_load($A), $wsid, '/', $C, '')) && throws(fn() => dr_ticket_issue(user_load($A), $wsid, '/', $C, 'kurz')), 'Ticket nur mit Browser-Bindung');
+$tokB = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH, $now);
+$BR2 = dr_b64u(random_bytes(32));
+t(dr_ticket_redeem($tokB, 'darkroom.site.test', $C, $BR2, $now) === null && dr_ticket_redeem($tokB, 'darkroom.site.test', $C, '', $now) === null && dr_ticket_redeem($tokB, 'darkroom.site.test', $C, $BH, $now) === null,
+    'Browser-Bindung: anderer Browser, kein Cookie oder nur der Hash statt des Cookies → nein');
+t(dr_ticket_redeem($tokB, 'darkroom.site.test', $C, $BR, $now) !== null, '… der eigene Browser löst dasselbe Ticket danach noch ein (fremder Versuch verbrennt es nicht)');
+[$pB, ] = explode('.', $tokB); $dB = json_decode(dr_b64u_dec($pB), true);
+$forgeB = function (array $d) use ($C) { $p = dr_b64u(json_encode($d)); return $p . '.' . dr_sign($p, $C['key']); };
+$tokB2 = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH, $now); [$pB2, ] = explode('.', $tokB2); $dB2 = json_decode(dr_b64u_dec($pB2), true); unset($dB2['b']);
+t(dr_ticket_redeem($forgeB($dB2), 'darkroom.site.test', $C, $BR, $now) === null, 'Ticket ohne Bindung (selbst gültig signiert) → nein');
+$tk = dr_ticket_redeem($tok, 'darkroom.site.test', $C, $BR, $now + 5);
+t($tk !== null && (int)$tk['user_id'] === $A && $tk['wsid'] === $wsid && $tk['ret'] === '/p/anna', 'Ticket einlösbar (Konto, Sitzung, Rücksprung aus der Datenbank)');
+t(dr_ticket_redeem($tok, 'darkroom.site.test', $C, $BR, $now + 6) === null, 'Ticket nur einmal (zweites Einlösen → nein)');
+$tok2 = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH, $now);
+t(dr_ticket_redeem($tok2, 'darkroom.site.test', $C, $BR, $now + DR_TICKET_TTL + 1) === null, 'Ticket nach 60 s abgelaufen → nein');
+$tok3 = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH, $now);
+t(dr_ticket_redeem($tok3, 'site.test', $C, $BR, $now) === null && dr_ticket_redeem($tok3, 'evil.example', $C, $BR, $now) === null, 'falscher Host der Anfrage → nein');
+t(dr_ticket_redeem($tok3, 'darkroom.site.test', ['key' => str_repeat('Zz9', 22)] + $C, $BR, $now) === null, 'falscher Schlüssel → nein');
+[$p3, $s3] = explode('.', $tok3);
+$d3 = json_decode(dr_b64u_dec($p3), true);
+$forge = function (array $d) use ($C) { $p = dr_b64u(json_encode($d)); return $p . '.' . dr_sign($p, $C['key']); };
+t(dr_ticket_redeem(dr_b64u(json_encode(['e' => $d3['e'] + 1000] + $d3)) . '.' . $s3, 'darkroom.site.test', $C, $BR, $now) === null, 'veränderter Inhalt (alte Signatur) → nein');
+t(dr_ticket_redeem($p3 . '.' . strrev($s3), 'darkroom.site.test', $C, $BR, $now) === null, 'veränderte Signatur → nein');
+t(dr_ticket_redeem($forge(['h' => 'other.site.test'] + $d3), 'other.site.test', ['host' => 'other.site.test'] + $C, $BR, $now) === null, 'Ticket für einen anderen Host (Datenbank-Eintrag) → nein');
+t(dr_ticket_redeem($forge(['n' => bin2hex(random_bytes(16))] + $d3), 'darkroom.site.test', $C, $BR, $now) === null, 'gültig signiert, aber unbekannte Nonce → nein');
+t(dr_ticket_redeem($forge(['e' => $now + 3600] + $d3), 'darkroom.site.test', $C, $BR, $now) === null, 'Ablauf weiter als 60 s in der Zukunft → nein');
+t(dr_ticket_redeem($tok3, 'darkroom.site.test', $C, $BR, $now) !== null, 'nach allen Fehlversuchen: das echte Ticket geht noch genau einmal');
+
+// ---------- Tor (darkroom.<domain>) ----------
+$srv = fn(string $m = 'GET', string $uri = '/') => ['HTTP_HOST' => 'darkroom.site.test', 'REQUEST_METHOD' => $m, 'REQUEST_URI' => $uri, 'REMOTE_ADDR' => '127.0.0.' . random_int(2, 250)];
+$hdr = function (array $hs, string $name): string { foreach ($hs as $h) if (stripos($h, $name . ':') === 0) return trim(substr($h, strlen($name) + 1)); return ''; };
+[$c1, $h1] = dr_tor('start', $srv('GET', '/p/anna?x=1'), [], []);
+$bc = $hdr($h1, 'Set-Cookie'); preg_match('/^__Host-gn-darkroom-bind=([A-Za-z0-9_-]{43}); Max-Age=600; Path=\/; Secure; HttpOnly; SameSite=Lax$/', $bc, $bm);
+t($c1 === 302 && !empty($bm[1]) && $hdr($h1, 'Location') === 'https://site.test/darkroom-gate.php?r=' . rawurlencode('/p/anna?x=1') . '&b=' . dr_bind_hash($bm[1]),
+    'ohne Sitzung: GET → Bindungs-Cookie (__Host-, HttpOnly, Secure, Lax, 10 min) + Webseite mit Rücksprung und NUR dem Hash');
+[$c1, $h1] = dr_tor('start', $srv('GET', '/'), $BC, []);
+t($hdr($h1, 'Location') === 'https://site.test/darkroom-gate.php?b=' . $BH && str_contains($hdr($h1, 'Set-Cookie'), '=' . $BR . ';'), 'vorhandenes Bindungs-Cookie wird weiter genutzt (mehrere Tabs)');
+[$c1, $h1] = dr_tor('start', $srv('GET', '//evil.example/'), [], []);
+t($c1 === 302 && str_starts_with($hdr($h1, 'Location'), 'https://site.test/darkroom-gate.php?b='), 'Rücksprung //fremd → nur „/“');
+[$c1] = dr_tor('start', $srv('POST', '/api/v1/statuses'), [], []); t($c1 === 401, 'ohne Sitzung: POST/API → 401 (keine Weiterleitung)');
+[$c1] = dr_tor('pruefen', ['HTTP_HOST' => 'evil.example'] + $srv(), [], []); t($c1 === 403, 'fremder Host → 403');
+[$c1] = dr_tor('pruefen', $srv(), [], []); t($c1 === 401, 'ohne Cookie → 401');
+[$c1] = dr_tor('pruefen', $srv(), [DR_COOKIE => str_repeat('A', 43)], []); t($c1 === 401, 'erfundenes Cookie → 401');
+[$c1] = dr_tor('quatsch', $srv(), [], []); t($c1 === 404, 'unbekannte Aktion → 404');
+// Einlass
+$now = time();
+$tok = dr_ticket_issue(user_load($A), $wsid, '/p/anna', $C, $BH, $now);
+[$c1] = dr_tor('einlass', $srv('POST'), $BC, ['t' => $tok], $now); t($c1 === 405, 'Einlass nur mit GET');
+[$c1, $h1] = dr_tor('einlass', $srv(), [DR_BIND_COOKIE => dr_b64u(random_bytes(32))], ['t' => $tok], $now);
+t($c1 === 403 && $hdr($h1, 'Set-Cookie') === '', 'Einlass-Link in einem anderen Browser (anderes Bindungs-Cookie) → 403, kein Cookie');
+[$c1] = dr_tor('einlass', $srv(), [], ['t' => $tok], $now); t($c1 === 403, 'Einlass-Link ohne Bindungs-Cookie (weitergegebener Link) → 403');
+[$c1, $h1] = dr_tor('einlass', $srv(), $BC, ['t' => $tok], $now);
+$sc = $hdr($h1, 'Set-Cookie');
+t($c1 === 303 && $hdr($h1, 'Location') === '/p/anna', 'Einlass → 303 auf den Rücksprung (Pfad dieses Hosts)');
+t(in_array('Set-Cookie: ' . DR_BIND_COOKIE . '=x; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax', $h1, true), 'Einlass löscht das Bindungs-Cookie');
+t((bool)preg_match('/^__Host-gn-darkroom=[A-Za-z0-9_-]{43}; Max-Age=43200; Path=\/; Secure; HttpOnly; SameSite=Lax$/', $sc) && stripos($sc, 'domain=') === false,
+    'Cookie: __Host-, HttpOnly, Secure, SameSite=Lax, Pfad /, ohne Domain, höchstens 12 h');
+t($hdr($h1, 'Referrer-Policy') === 'no-referrer' && $hdr($h1, 'Cache-Control') === 'no-store', 'Einlass: kein Referer (Ticket im Link), nicht zwischenspeichern');
+$cookie = substr($sc, strlen(DR_COOKIE) + 1, 43);
+$inDb = (int)$db->query('SELECT COUNT(*) FROM dr_sessions WHERE id = ' . $db->quote($cookie))->fetchColumn();
+t($inDb === 0 && (int)$db->query('SELECT COUNT(*) FROM dr_sessions WHERE id = ' . $db->quote(hash('sha256', $cookie)))->fetchColumn() === 1, 'in der Datenbank nur der SHA-256-Wert des Cookies');
+[$c1] = dr_tor('einlass', $srv(), $BC, ['t' => $tok], $now); t($c1 === 403, 'Einlass-Link zweimal → 403 (Wiederholung abgewehrt)');
+$ck = [DR_COOKIE => $cookie];
+[$c1] = dr_tor('pruefen', $srv(), $ck, [], $now + 10); t($c1 === 204, 'gültige Sitzung → durch (204)');
+// Leerlauf + Höchstdauer
+$sess = function () use ($A, $wsid, $C, $srv, $hdr, $BH, $BC) { $t0 = time(); $tk = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH, $t0); [, $h] = dr_tor('einlass', $srv(), $BC, ['t' => $tk], $t0);
+    return [DR_COOKIE => substr($hdr($h, 'Set-Cookie'), strlen(DR_COOKIE) + 1, 43)]; };
+$s2 = $sess(); [$c1] = dr_tor('pruefen', $srv(), $s2, [], time() + DR_IDLE + 5); t($c1 === 401, 'Leerlauf > 15 min → 401');
+[$c1] = dr_tor('pruefen', $srv(), $s2, [], time()); t($c1 === 401, '… und die Sitzung ist gelöscht');
+$s3 = $sess(); $t0 = time(); $alive = true;
+for ($k = 1; $k * 600 <= DR_MAX; $k++) { [$c1] = dr_tor('pruefen', $srv(), $s3, [], $t0 + $k * 600); if ($c1 !== 204) $alive = false; }
+[$c2] = dr_tor('pruefen', $srv(), $s3, [], $t0 + DR_MAX + 60);
+t($alive && $c2 === 401, 'gleitend aktiv bis 12 h, danach immer neu über die Webseite (Höchstdauer)');
+// Not-Aus: sofort (ohne Warten auf die Neu-Prüfung), alle Sitzungen weg
+$s4 = $sess(); $s5 = $sess();
+set_setting('discord_nsfw_off', '1');
+[$c1] = dr_tor('pruefen', $srv(), $s4, [], time() + 1);
+set_setting('discord_nsfw_off', '');
+[$c2] = dr_tor('pruefen', $srv(), $s5, [], time() + 2);
+t($c1 === 401 && $c2 === 401 && (int)$db->query('SELECT COUNT(*) FROM dr_sessions')->fetchColumn() === 0, 'Not-Aus → sofort 401, alle Tor-Sitzungen gelöscht (auch nach dem Not-Aus nicht wieder gültig)');
+set_setting('maintenance', '1'); $s6 = $sess();
+t($s6[DR_COOKIE] === '', 'Wartung → kein Einlass'); set_setting('maintenance', '0');
+$s6 = $sess(); set_setting('maintenance', '1'); [$c1] = dr_tor('pruefen', $srv(), $s6, [], time() + 1); set_setting('maintenance', '0');
+t($c1 === 401, 'Wartung → sofort 401');
+// Neu-Prüfung schneidet ab (spätestens nach DR_RECHECK s)
+$cut = function (callable $break, callable $fix, string $name) use ($sess, $srv) {
+    $s = $sess(); $t0 = time();
+    [$a] = dr_tor('pruefen', $srv(), $s, [], $t0 + 5);
+    $break();
+    [$b] = dr_tor('pruefen', $srv(), $s, [], $t0 + 10);              // vor der Neu-Prüfung: noch drin (höchstens 2 min)
+    [$c] = dr_tor('pruefen', $srv(), $s, [], $t0 + DR_RECHECK + 11);  // Neu-Prüfung: raus
+    $fix();
+    [$d] = dr_tor('pruefen', $srv(), $s, [], $t0 + DR_RECHECK + 12);  // Sitzung bleibt weg
+    t($a === 204 && $b === 204 && $c === 401 && $d === 401, $name . ' → spätestens nach ' . DR_RECHECK . ' s kein Zugang, Sitzung gelöscht');
+};
+$cut(fn() => $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([$R, 'darkroom.access']),
+     fn() => $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, 'darkroom.access']), 'Recht entzogen');
+$cut(fn() => nx_db()->prepare("UPDATE nexus_accounts SET age_until = ? WHERE vrc_id = ?")->execute([time() - 10, $vaA]),
+     fn() => nx_db()->prepare("UPDATE nexus_accounts SET age_until = ? WHERE vrc_id = ?")->execute([time() + 86400, $vaA]), 'Verified 18+ abgelaufen');
+$bid = 0;
+$cut(function () use ($db, $A, &$bid) { $db->prepare("INSERT INTO bans (user_id, label, kind, start_at, state, created) VALUES (?, 'Test', 'perm', ?, 'active', ?)")->execute([$A, time(), time()]);
+        $bid = (int)$db->lastInsertId(); $db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([$bid, (string)$A, time()]); },
+     function () use ($db, &$bid) { $db->prepare('DELETE FROM ban_links WHERE ban_id = ?')->execute([$bid]); $db->prepare('DELETE FROM bans WHERE id = ?')->execute([$bid]); }, 'Bann');
+$cut(fn() => $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$A]), fn() => $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$A]), 'Konto gesperrt');
+$cut(fn() => $db->prepare('DELETE FROM user_sessions WHERE id = ?')->execute([$wsid]),
+     fn() => $db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsid, $A, '127.0.0.1', 'test']), 'Sitzung der Webseite beendet (Admin/anderes Gerät)');
+$cut(fn() => $db->prepare('UPDATE users SET session_version = session_version + 1 WHERE id = ?')->execute([$A]), fn() => null, 'session_version erhöht (Passwortwechsel)');
+// Abmelden auf der Webseite / überall abmelden → sofort
+$s7 = $sess(); dr_revoke_ws($wsid); [$c1] = dr_tor('pruefen', $srv(), $s7, [], time() + 1); t($c1 === 401, 'Abmelden auf der Webseite beendet die Tor-Sitzung sofort');
+$s8 = $sess(); user_bump_sessions($A);
+[$c1] = dr_tor('pruefen', $srv(), $s8, [], time() + 1); t($c1 === 401, '„überall abmelden“/Passwortwechsel beendet Tor-Sitzungen sofort');
+$db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsid, $A, '127.0.0.1', 'test']);
+// Einlass prüft sofort voll (nicht erst nach 2 min)
+$tk = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH);
+$db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([$R, 'darkroom.access']);
+[$c1, $h1] = dr_tor('einlass', $srv(), $BC, ['t' => $tk]);
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, 'darkroom.access']);
+t($c1 === 403 && $hdr($h1, 'Set-Cookie') === '', 'Recht zwischen Ausstellen und Einlösen entzogen → kein Einlass, kein Cookie');
+// Abmelden im Darkroom
+$s9 = $sess(); $k9 = dr_logout_token($s9[DR_COOKIE], $C);
+[$c1, $h1, $b1] = dr_tor('abmelden', $srv(), $s9, []);
+[$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
+t($c1 === 200 && $hdr($h1, 'Set-Cookie') === '' && str_contains($b1, '<form method="post" action="/_gn_tor/abmelden?k=' . $k9 . '"') && !str_contains($b1, '<script') && $c2 === 204,
+    'Abmelden per GET (Link/Bild fremder Seiten, Pixelfed-Abmeldung): nur Bestätigungsseite, Sitzung bleibt');
+t(str_contains($hdr($h1, 'Content-Security-Policy'), "form-action 'self' " . $C['site'] . ";"),
+    'Abmelde-Seite: form-action erlaubt die Weiterleitung zur Webseite (Browser prüfen form-action auch für die 303-Weiterleitung)');
+$post = fn(array $extra) => array_merge($srv('POST'), $extra);
+[$c1] = dr_tor('abmelden', $post([]), $s9, ['k' => $k9]); [$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
+t($c1 === 403 && $c2 === 204, 'POST ohne Origin/Sec-Fetch-Site → 403, Sitzung bleibt');
+[$c1] = dr_tor('abmelden', $post(['HTTP_ORIGIN' => 'https://evil.example', 'HTTP_SEC_FETCH_SITE' => 'cross-site']), $s9, ['k' => $k9]);
+t($c1 === 403, 'POST von fremder Seite → 403');
+[$c1] = dr_tor('abmelden', $post(['HTTP_ORIGIN' => 'https://site.test', 'HTTP_SEC_FETCH_SITE' => 'same-site']), $s9, ['k' => $k9]);
+t($c1 === 403, 'POST von der Webseite selbst (same-site, nicht same-origin) → 403');
+[$c1] = dr_tor('abmelden', $post(['HTTP_ORIGIN' => 'https://darkroom.site.test']), $s9, ['k' => dr_logout_token(str_repeat('A', 43), $C)]);
+[$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
+t($c1 === 403 && $c2 === 204, 'POST mit Schlüssel einer anderen Sitzung → 403');
+[$c1] = dr_tor('abmelden', $srv('PUT'), $s9, ['k' => $k9]); t($c1 === 405, 'Abmelden: andere Methoden → 405');
+[$c1, $h1] = dr_tor('abmelden', $post(['HTTP_ORIGIN' => 'https://darkroom.site.test', 'HTTP_SEC_FETCH_SITE' => 'same-origin']), $s9, ['k' => $k9]);
+[$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
+t($c1 === 303 && str_contains($hdr($h1, 'Set-Cookie'), 'Max-Age=0') && $hdr($h1, 'Location') === 'https://site.test/' && $c2 === 401, 'Abmelden im Darkroom (POST, gleiche Herkunft, Schlüssel): Sitzung + Cookie weg, zurück zur Webseite');
+$s10 = $sess(); [$c1] = dr_tor('abmelden', $post(['HTTP_SEC_FETCH_SITE' => 'same-origin']), $s10, ['k' => dr_logout_token($s10[DR_COOKIE], $C)]);
+[$c2] = dr_tor('pruefen', $srv(), $s10, [], time() + 1); t($c1 === 303 && $c2 === 401, 'ohne Origin, aber Sec-Fetch-Site same-origin + Schlüssel → abgemeldet');
+[$c1, $h1] = dr_tor('abmelden', $srv(), [], []); t($c1 === 303 && str_contains($hdr($h1, 'Set-Cookie'), 'Max-Age=0'), 'ohne Sitzung: nur Cookie wegräumen');
+// Webseiten-Sitzung von selbst abgelaufen (ohne Abmelden; Zeile steht noch) → Tor-Sitzung endet bei der Neu-Prüfung
+$age = function (string $mod, int $rem) use ($db, $wsid) { $db->prepare("UPDATE user_sessions SET remember = ?, last_seen = datetime('now','localtime','$mod') WHERE id = ?")->execute([$rem, $wsid]); };
+$age('-11 hours', 0); t(dr_ws_alive($wsid, $A), 'Webseiten-Sitzung 11 h ohne Aktivität (Grenze 12 h) → gilt noch');
+$age('-13 hours', 0); t(!dr_ws_alive($wsid, $A), 'Webseiten-Sitzung 13 h ohne Aktivität → abgelaufen, auch wenn die Zeile noch steht');
+$age('-13 hours', 1); t(dr_ws_alive($wsid, $A), '… mit „angemeldet bleiben“ (30 Tage) → gilt noch');
+$age('-31 days', 1); t(!dr_ws_alive($wsid, $A), '„angemeldet bleiben“ nach 31 Tagen → abgelaufen');
+$age('-1 seconds', 0); $s11 = $sess(); $age('-13 hours', 0);
+[$c1] = dr_tor('pruefen', $srv(), $s11, [], time() + DR_RECHECK + 1); t($c1 === 401, 'Neu-Prüfung (2 min): abgelaufene Webseiten-Sitzung beendet die Tor-Sitzung');
+[$c1] = dr_tor('pruefen', $srv(), $s11, [], time() + 1); t($c1 === 401, '… und sie ist gelöscht');
+$age('-1 seconds', 0);
+// Schlüssel nie in der Datenbank
+// Aufräumen (Aufgabe „Aufräumen“): nur Abgelaufenes, gültige Sitzungen bleiben
+$tn = time();
+$db->prepare('INSERT INTO dr_tickets (nonce, user_id, wsid, ret, host, expires) VALUES (?, ?, ?, ?, ?, ?)')->execute([str_repeat('c', 32), $A, $wsid, '/', 'darkroom.site.test', $tn - 10]);
+$db->prepare('INSERT INTO dr_sessions (id, user_id, wsid, sv, created, seen, checked) VALUES (?, ?, ?, 0, ?, ?, ?)')->execute([str_repeat('d', 64), $A, $wsid, $tn - 100, $tn - DR_IDLE - 10, $tn - 100]);
+$db->prepare('INSERT INTO dr_sessions (id, user_id, wsid, sv, created, seen, checked) VALUES (?, ?, ?, 0, ?, ?, ?)')->execute([str_repeat('e', 64), $A, $wsid, $tn - DR_MAX - 10, $tn, $tn]);
+$db->prepare('INSERT INTO dr_sessions (id, user_id, wsid, sv, created, seen, checked) VALUES (?, ?, ?, 0, ?, ?, ?)')->execute([str_repeat('f', 64), $A, $wsid, $tn - 100, $tn - 5, $tn - 5]);
+$cnt = fn(string $sql) => (int)$db->query($sql)->fetchColumn();
+$nc = dr_cleanup($tn);
+t($nc >= 3 && $cnt("SELECT COUNT(*) FROM dr_tickets WHERE nonce = '" . str_repeat('c', 32) . "'") === 0
+    && $cnt("SELECT COUNT(*) FROM dr_sessions WHERE id IN ('" . str_repeat('d', 64) . "', '" . str_repeat('e', 64) . "')") === 0
+    && $cnt("SELECT COUNT(*) FROM dr_sessions WHERE id = '" . str_repeat('f', 64) . "'") === 1, 'Aufräumen: abgelaufene Tickets, Leerlauf- und Höchstdauer-Sitzungen weg, gültige bleiben');
+$db->exec("DELETE FROM dr_sessions WHERE id = '" . str_repeat('f', 64) . "'");
+t(str_contains((string)file_get_contents($root . '/inc/core/tasks.php'), 'dr_cleanup()'), 'Aufräumen hängt an der Aufgabe „🧹 Aufräumen“ (tasks.php)');
+$dump = json_encode([$db->query('SELECT * FROM dr_tickets')->fetchAll(), $db->query('SELECT * FROM dr_sessions')->fetchAll(), $db->query("SELECT * FROM settings WHERE key LIKE 'dr%' OR key LIKE 'darkroom%'")->fetchAll()]);
+t(!str_contains((string)$dump, $KEY), 'Tor-Schlüssel steht nie in der Datenbank');
+
+// ---------- OIDC-App „darkroom“ (zweite Schicht in Pixelfed) ----------
+$red = 'https://darkroom.site.test/auth/oidc/callback';
+$c1 = oidc_darkroom_client($red); $c2 = oidc_darkroom_client($red);
+$app = oa_app_by_client($c1['client_id']);
+t($c1['created'] && !$c2['created'] && $c2['secret'] === '' && $app['req_perm'] === 'darkroom.access' && $app['redirects'] === [$red] && (int)$app['user_id'] === 0 && oidc_first_party($app),
+    'OIDC-App darkroom: einmal angelegt, Recht darkroom.access, genau eine Weiterleitung, eigene Dienst-App');
+$pxf = oidc_pixelfed_client('https://pixel.site.test/auth/oidc/callback');
+t($pxf['client_id'] !== $c1['client_id'] && !oidc_user_allowed(oa_app_by_client($pxf['client_id']), user_load($A)), 'getrennt von der SFW-App „pixelfed“ (darkroom.access öffnet pixel nicht)');
+t(oidc_user_allowed($app, user_load($A)) && !oidc_user_allowed($app, user_load($N)) && !oidc_user_allowed($app, user_load($X)) && !oidc_user_allowed($app, user_load($ADM)),
+    'OIDC-Anmeldung: nur mit Recht UND Verified 18+ (Admin ohne Verified 18+ → nein)');
+set_setting('discord_nsfw_off', '1'); t(!oidc_user_allowed($app, user_load($A)), 'OIDC-Anmeldung während Not-Aus → nein'); set_setting('discord_nsfw_off', '');
+$set2fa(''); t(setting('oidc_require_2fa', '0') === '0' && !oidc_user_allowed($app, user_load($A)), 'OIDC-Anmeldung Darkroom ohne Zwei-Faktor → nein (auch ohne oidc_require_2fa)'); $set2fa($TOTP);
+$oa = (string)file_get_contents($root . '/oauth.php');
+t(str_contains($oa, "dr_2fa_reason(user_load((int)\$u['id']) ?: \$u, true)"), 'oauth.php: Darkroom verlangt, dass DIESE Anmeldung mit zweitem Faktor lief');
+$subs = oidc_darkroom_allowed_subs(); $blk = oidc_darkroom_blocked_subs();
+t(in_array((string)$A, $subs, true) && !array_intersect([(string)$N, (string)$X, (string)$B, (string)$I, (string)$E], $subs), 'Abgleich: erlaubt nur Recht + Verified 18+');
+t(!array_diff([(string)$N, (string)$B, (string)$I, (string)$E], $blk) && !in_array((string)$A, $blk, true) && !in_array((string)$X, $blk, true),
+    'Abgleich: sofort gesperrt = ohne Verified 18+, gebannt, gesperrt, abgelaufen (ohne Recht nur mit Grenze je Lauf)');
+set_setting('discord_nsfw_off', '1'); t(in_array((string)$A, oidc_darkroom_allowed_subs(), true), 'Abgleich während Not-Aus sperrt keine Konten (die Wache schließt die Instanz)'); set_setting('discord_nsfw_off', '');
+t(oidc_darkroom_client_remove() && setting('darkroom_oidc_client', '') === '', 'OIDC-App entfernbar');
+
+// ---------- Dateien ----------
+$gate = (string)file_get_contents($root . '/darkroom-gate.php');
+t(str_contains($gate, 'HTTP_SEC_FETCH_SITE') && str_contains($gate, 'guard_post()') && str_contains($gate, 'csrf_field()') && str_contains($gate, "Referrer-Policy: no-referrer")
+    && str_contains($gate, 'dr_issue_reason($me)') && str_contains($gate, 'if (!dr_bind_ok($bind))') && str_contains($gate, 'dr_ticket_issue($me, current_session_id(), $ret, $c, $bind)') && str_contains($gate, "'/_gn_tor/einlass?t='"), 'darkroom-gate.php: CSRF-Schutz (Sec-Fetch-Site/Bestätigung), kein Referer, Prüfung vor dem Ticket');
+t(in_array('darkroom-gate.php', PAGE_IGNORE, true), 'darkroom-gate.php erscheint in keinem Menü/Index');
+$tor = (string)file_get_contents($root . '/tools/darkroom-tor.php');
+t(str_contains($tor, "\$_SERVER['GN_DARKROOM_TOR']") && str_contains($tor, "http_response_code(404)") && str_contains($tor, "'pruefen' ? 403"), 'Tor-Script: nur mit Wert von nginx, Fehler → 403 (fail closed)');
+$out = shell_exec('php ' . escapeshellarg($root . '/tools/darkroom-tor.php') . ' 2>&1; echo "rc=$?"');
+t(str_contains((string)$out, 'rc=2'), 'Tor-Script auf der Kommandozeile → Abbruch');
+
+rmrf($tmp);
+echo "\ndarkroom_test ($engine): $n Tests, $fails Fehler\n";
+exit($fails ? 1 : 0);

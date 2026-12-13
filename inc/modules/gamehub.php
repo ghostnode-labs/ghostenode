@@ -43,7 +43,13 @@ function gh_db(): Db { return db_get('gamehub'); }
 
 /** Tabellen anlegen (nur hinzufügend; Versionsnummer über PRAGMA user_version → schema_versions bei MySQL) */
 function gh_migrate(PDO $db): void {
-    if ((int)$db->query('PRAGMA user_version')->fetchColumn() >= 1) return;
+    $v = (int)$db->query('PRAGMA user_version')->fetchColumn();
+    if ($v >= 2) return;
+    if ($v < 1) gh_migrate_v1($db);
+    gh_migrate_v2($db);
+}
+/** Version 1: Spiele, News, Cheats, Merkliste */
+function gh_migrate_v1(PDO $db): void {
     $db->exec("
         CREATE TABLE IF NOT EXISTS games (
             qid INTEGER PRIMARY KEY,
@@ -98,6 +104,45 @@ function gh_migrate(PDO $db): void {
         CREATE TABLE IF NOT EXISTS watch (uid INTEGER NOT NULL, game INTEGER NOT NULL, created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (uid, game));
         CREATE INDEX IF NOT EXISTS idx_gh_watch_game ON watch (game);
         PRAGMA user_version = 1;
+    ");
+}
+/**
+ * Version 2 (Phase 2, interaktive Spielkarten) – nur hinzufügend, nichts wird geändert oder gelöscht:
+ *  maps (Bildkarte je Spiel; Bilddatei liegt in data/uploads/gamehub/maps/), map_cats (Kategorien je Karte: Name, Farbe, Symbol),
+ *  map_markers (x/y in Bildpunkten, Titel, Beschreibung als Klartext, Spoiler-Flag, Prüfstatus), map_found (Fortschritt je Konto), map_imports (JSON-Importe).
+ */
+function gh_migrate_v2(PDO $db): void {
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS maps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, game INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', file TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL DEFAULT '',
+            w INTEGER NOT NULL DEFAULT 0, h INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', rights INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'pending', author INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0,
+            reviewed_by INTEGER NOT NULL DEFAULT 0, reviewed INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_gh_maps_game ON maps (game, status);
+        CREATE INDEX IF NOT EXISTS idx_gh_maps_status ON maps (status, created);
+        CREATE INDEX IF NOT EXISTS idx_gh_maps_author ON maps (author, created);
+        CREATE TABLE IF NOT EXISTS map_cats (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, map INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT '#3aa0ff', icon TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_gh_mcats_map ON map_cats (map);
+        CREATE TABLE IF NOT EXISTS map_markers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, map INTEGER NOT NULL, cat INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
+            x INTEGER NOT NULL DEFAULT 0, y INTEGER NOT NULL DEFAULT 0, spoiler INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'pending', author INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0,
+            reviewed_by INTEGER NOT NULL DEFAULT 0, reviewed INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', import_id INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_gh_mm_map ON map_markers (map, status);
+        CREATE INDEX IF NOT EXISTS idx_gh_mm_status ON map_markers (status, created);
+        CREATE INDEX IF NOT EXISTS idx_gh_mm_author ON map_markers (author, created);
+        CREATE INDEX IF NOT EXISTS idx_gh_mm_import ON map_markers (import_id);
+        CREATE TABLE IF NOT EXISTS map_found (uid INTEGER NOT NULL, marker INTEGER NOT NULL, created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (uid, marker));
+        CREATE INDEX IF NOT EXISTS idx_gh_mf_marker ON map_found (marker);
+        CREATE TABLE IF NOT EXISTS map_imports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL DEFAULT 0, map INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0,
+            n_new INTEGER NOT NULL DEFAULT 0, n_dup INTEGER NOT NULL DEFAULT 0, n_rejected INTEGER NOT NULL DEFAULT 0, approved INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active'
+        );
+        PRAGMA user_version = 2;
     ");
 }
 
@@ -314,7 +359,9 @@ function gh_stats(?Db $db = null): array {
     $db = $db ?: gh_db();
     $one = fn(string $sql) => (int)$db->query($sql)->fetchColumn();
     return ['games' => $one('SELECT COUNT(*) FROM games WHERE deleted = 0'), 'deleted' => $one('SELECT COUNT(*) FROM games WHERE deleted = 1'), 'terms' => $one('SELECT COUNT(*) FROM terms'),
-        'news' => $one('SELECT COUNT(*) FROM news'), 'cheats' => $one("SELECT COUNT(*) FROM cheats WHERE status = 'approved'"), 'pending' => $one("SELECT COUNT(*) FROM cheats WHERE status = 'pending'")];
+        'news' => $one('SELECT COUNT(*) FROM news'), 'cheats' => $one("SELECT COUNT(*) FROM cheats WHERE status = 'approved'"), 'pending' => $one("SELECT COUNT(*) FROM cheats WHERE status = 'pending'"),
+        'maps' => $one("SELECT COUNT(*) FROM maps WHERE status = 'approved'"), 'markers' => $one("SELECT COUNT(*) FROM map_markers WHERE status = 'approved'"),
+        'maps_pending' => $one("SELECT COUNT(*) FROM maps WHERE status = 'pending'"), 'markers_pending' => $one("SELECT COUNT(*) FROM map_markers WHERE status = 'pending'")];
 }
 
 // ---------------------------------------------------------------- News lesen
@@ -387,6 +434,12 @@ const GH_CHEAT_RULES = [
 /** Wörter/Muster, die nie in einen Beitrag gehören (Download-, Online-Cheat- und Handels-Angebote) */
 const GH_CHEAT_BANNED = '/\b(trainer|aimbot|wallhack|triggerbot|spoofer|hwid|injector|inject(?:ion)?|bypass|undetected|anti-?cheat|easy ?anti|battleye|vac ban|unban|download|herunterladen|exe|dll|msi|apk|zip|rar|7z|torrent|crack(?:ed)?|keygen|serial key|gold kaufen|kaufen|verkaufen|buy|sell|shop|boosting?|elo|rank boost|coins? kaufen|hack tool|generator)\b/iu';
 
+/** Enthält der (kleingeschriebene, einzeilige) Text eine Web-/Mailadresse, einen Link oder eine Einladung? */
+function gh_text_has_link(string $flat): bool {
+    $tld = 'com|net|org|de|eu|io|gg|tv|ru|cn|xyz|info|biz|me|co|to|ly|cc|app|dev|top|site|online|shop|store|link|click|club|live|pro|vip|fun|ws|su|ua|fr|uk|us|ch|at|nl|pl|it|es|jp|kr|br';
+    return (bool)preg_match('~(?:[a-z][a-z0-9+.-]{1,12}:/?/|\bwww\.|//[a-z0-9]|\]\(|\bhxxp|\bdiscord\.gg|\bt\.me/|@[a-z0-9_]+\.(?:' . $tld . ')\b|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:' . $tld . ')(?:/|\b))~iu', $flat);
+}
+
 /** Text eines Beitrags prüfen: Länge, keine Adressen/Links, keine verbotenen Begriffe → bereinigter Text; wirft GhRule */
 function gh_cheat_text(string $s, int $min, int $max, string $what, bool $multiline): string
 {
@@ -394,8 +447,7 @@ function gh_cheat_text(string $s, int $min, int $max, string $what, bool $multil
     if (mb_strlen($s) < $min) throw new GhRule($what . ' ist zu kurz (mindestens ' . $min . ' Zeichen).');
     if (mb_strlen($s) > $max) throw new GhRule($what . ' ist zu lang (höchstens ' . $max . ' Zeichen).');
     $flat = mb_strtolower((string)preg_replace('/\s+/u', ' ', $s));
-    $tld = 'com|net|org|de|eu|io|gg|tv|ru|cn|xyz|info|biz|me|co|to|ly|cc|app|dev|top|site|online|shop|store|link|click|club|live|pro|vip|fun|ws|su|ua|fr|uk|us|ch|at|nl|pl|it|es|jp|kr|br';
-    if (preg_match('~(?:[a-z][a-z0-9+.-]{1,12}:/?/|\bwww\.|//[a-z0-9]|\]\(|\bhxxp|\bdiscord\.gg|\bt\.me/|@[a-z0-9_]+\.(?:' . $tld . ')\b|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:' . $tld . ')(?:/|\b))~iu', $flat))
+    if (gh_text_has_link($flat))
         throw new GhRule($what . ': Links und Webadressen sind nicht erlaubt – bitte nur den Text selbst.');
     if (preg_match(GH_CHEAT_BANNED, $flat)) throw new GhRule($what . ' enthält einen Begriff, der gegen die Regeln verstößt (keine Downloads, Trainer, Online-/Anti-Cheat-Umgehung, Kauf- oder Handelsangebote).');
     return $s;
@@ -541,7 +593,9 @@ function gh_cheat_reports_of(int $id, ?Db $db = null): array {
 function gh_export_user(int $uid, ?Db $db = null): array {
     $db = $db ?: gh_db();
     $q = function (string $sql) use ($db, $uid) { $st = $db->prepare($sql); $st->execute([$uid]); return $st->fetchAll(PDO::FETCH_ASSOC); };
+    require_once __DIR__ . '/gamehub_maps.php';
     return [
+        'maps' => gh_maps_export_user($uid, $db),   // Karten, Marker, Fortschritts-Häkchen (Phase 2)
         'watchlist' => $q('SELECT w.game AS wikidata_id, g.title, w.created FROM watch w LEFT JOIN games g ON g.qid = w.game WHERE w.uid = ? ORDER BY w.created'),
         'cheats' => $q('SELECT id, game AS wikidata_id, platform, kind, title, body, version, status, created, note FROM cheats WHERE author = ? ORDER BY id'),
         'votes' => $q('SELECT cheat, vote, created FROM cheat_votes WHERE uid = ? ORDER BY created'),
@@ -552,6 +606,8 @@ function gh_export_user(int $uid, ?Db $db = null): array {
 function gh_delete_user(int $uid, ?Db $db = null): void {
     if ($uid <= 0) return;
     $db = $db ?: gh_db();
+    require_once __DIR__ . '/gamehub_maps.php';
+    gh_maps_delete_user($uid, $db);
     $st = $db->prepare('SELECT DISTINCT cheat FROM cheat_votes WHERE uid = ?'); $st->execute([$uid]); $voted = $st->fetchAll(PDO::FETCH_COLUMN);
     $st = $db->prepare('SELECT DISTINCT cheat FROM cheat_reports WHERE uid = ?'); $st->execute([$uid]); $reported = $st->fetchAll(PDO::FETCH_COLUMN);
     foreach (['DELETE FROM watch WHERE uid = ?', 'DELETE FROM cheat_votes WHERE uid = ?', 'DELETE FROM cheat_reports WHERE uid = ?',

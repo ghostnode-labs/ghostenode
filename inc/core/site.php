@@ -42,6 +42,7 @@ const PERMISSIONS = [
     'widgets.manage'         => ['Startseiten-Widgets hinzufügen, anordnen & einstellen', 'Inhalte'],
     'media.browse'           => ['Medien (medien.php): Favoriten, gespeicherte Suchen und eigene Listen – stöbern geht auch ohne Anmeldung', 'Inhalte'],
     'nsfw.browse'            => ['NSFW-Galerie (e621, Rule34, Danbooru …) öffnen – nur für Volljährige', 'Inhalte'],
+    'darkroom.access'        => ['🔞 Darkroom (darkroom.<domain>, zweite Pixelfed-Instanz): durchs Tor + „Mit GhostNode anmelden“ – nur zusammen mit Verified 18+ (das Recht allein reicht nie), vergibt nur die Besitzerin; Not-Aus sperrt sofort', 'Inhalte'],
     'countdown.edit'         => ['Countdowns bearbeiten', 'Kalender'],
     'calendar.edit'          => ['Kalender-Termine anlegen & bearbeiten', 'Kalender'],
     'calendar.private'       => ['Private Kalender-Termine sehen', 'Kalender'],
