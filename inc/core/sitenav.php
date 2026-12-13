@@ -35,7 +35,7 @@ const SITENAV_GROUPS = [
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
-    'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'moderation.php', 'design.php', 'infrastruktur.php', 'datenschutz.php']],
+    'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'moderation.php', 'design.php', 'infrastruktur.php', 'datenschutz.php', 'impressum.php']],
     'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['upload.php', '1linkseite.php', 'linkcheck.php', 'backup.php']],
 ];
 /** Nur für die Besitzerin (erstes Administrator-Konto, page_is_site_owner()): eigene Gruppe für PAGE_OWNER_ONLY */
@@ -54,7 +54,7 @@ const SITENAV_SHORT = [
     'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',
     'archiv.php' => 'Alle Versionen und Ankündigungen', 'feed.php' => 'Neuigkeiten aus dem Netz', 'calendar.php' => 'Termine und Kalender-Abos', 'countdown.php' => 'Countdowns bis zum Ereignis',
     'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
-    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
+    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'impressum.php' => 'Anbieter, Kontakt, Geltungsbereich', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
     'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'conplan.php' => 'Con-Budget und Planung',
 ];
 
@@ -68,9 +68,9 @@ function sitenav_service_urls(bool $reset = false): array {
     static $cache = null;
     if ($reset) $cache = null;
     if ($cache !== null) return $cache;
-    $cache = ['social' => '', 'panel' => '', 'docs' => '', 'pixel' => ''];
+    $cache = ['social' => '', 'panel' => '', 'docs' => '', 'pixel' => '', 'cloud' => '', 'darkroom' => ''];
     if (!function_exists('setting') || !function_exists('site_db')) return $cache;
-    foreach (['social' => 'mastodon_oidc_client', 'panel' => 'pelican_oidc_client', 'docs' => 'docs_oidc_client', 'pixel' => 'pixelfed_oidc_client'] as $k => $key) {
+    foreach (['social' => 'mastodon_oidc_client', 'panel' => 'pelican_oidc_client', 'docs' => 'docs_oidc_client', 'pixel' => 'pixelfed_oidc_client', 'cloud' => 'nextcloud_oidc_client', 'darkroom' => 'darkroom_oidc_client'] as $k => $key) {
         try {
             $cid = setting($key, '');
             if (!preg_match('/^gnc_[0-9a-f]{24}$/', $cid)) continue;

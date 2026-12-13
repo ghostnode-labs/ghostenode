@@ -135,7 +135,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
 
 <?php if ($view === 'report'): ?>
 <?php if (!empty($_GET['done']) && $pub && $pub[0] === 'ok'): ?>
-<section class="up-card sz-xl"><h1>⚑ Meldung gesendet</h1><p>Die Moderation prüft die Datei. Bei rechtswidrigen Inhalten wird sie gesperrt; dann liefert der Upload-Server nur noch „451 – aus rechtlichen Gründen nicht verfügbar“.</p><a class="btn" href="datenschutz.php#verantwortlicher">Kontakt &amp; Impressum</a></section>
+<section class="up-card sz-xl"><h1>⚑ Meldung gesendet</h1><p>Die Moderation prüft die Datei. Bei rechtswidrigen Inhalten wird sie gesperrt; dann liefert der Upload-Server nur noch „451 – aus rechtlichen Gründen nicht verfügbar“.</p><a class="btn" href="impressum.php">Kontakt &amp; Impressum</a></section>
 <?php elseif (!$file || $file['status'] === 'deleted'): ?>
 <section class="up-card sz-xl"><h1>🔍 Datei nicht gefunden</h1><p class="up-muted">Diese Datei gibt es nicht (mehr) – sie wurde gelöscht oder ist abgelaufen.</p></section>
 <?php else: $ts = time(); ?>
@@ -157,7 +157,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
     <li>Rechtswidrige oder nicht jugendfreie Inhalte werden gesperrt (451) oder gelöscht (410).</li>
     <li>Melden mehrere Personen dieselbe Datei, wird sie bis zur Prüfung automatisch gesperrt.</li>
     <li>Gespeichert wird deine IP nur als Prüfsumme (30 Tage), zum Schutz vor Missbrauch.</li>
-</ul><p><a href="datenschutz.php#upload">Datenschutz</a> · <a href="datenschutz.php#verantwortlicher">Kontakt &amp; Impressum</a></p></aside>
+</ul><p><a href="datenschutz.php#upload">Datenschutz</a> · <a href="impressum.php">Kontakt &amp; Impressum</a></p></aside>
 <?php endif; ?>
 
 <?php elseif ($view === 'del'): $tok = (string)($_POST['t'] ?? ''); /* Schlüssel kommt aus dem Fragment (#t=…, setzt upload.js) oder wird eingefügt – nie in der Adresse an den Server */ ?>
