@@ -106,6 +106,10 @@ LISTE='{"v":1,"ok":true,"on":false,"subs":[]}'; ( strip_ctx; dr_strip_export ); 
 LISTE='{"v":1,"ok":true,"on":true,"subs":["5"]}'; ( strip_ctx; dr_strip_export ); [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 0 ] || true
 GNSTRIP=$(printf '{"ok":true,"posts":[%s]}' "{\"sid\":101,\"sub\":\"5\",\"user\":\"anna\",\"name\":\"\",\"caption\":\"\",\"at\":1700000300,\"media\":[$(med 1 public/m/a/gut.jpg image/jpeg)]}")
 ( strip_ctx; dr_strip_export ); [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 1 ]; t $(( $? == 0 )) "wieder an → Export"
+GNSTRIP0=$GNSTRIP; GNSTRIP=$(printf '{"ok":true,"posts":[%s,%s]}' "{\"sid\":101,\"sub\":\"5\",\"user\":\"anna\",\"name\":\"\",\"caption\":\"\",\"at\":1700000300,\"media\":[$(med 1 public/m/a/gut.jpg image/jpeg)]}" \
+  "{\"sid\":102,\"sub\":\"7\",\"user\":\"bea\",\"name\":\"\",\"caption\":\"\",\"at\":1700000200,\"media\":[$(med 6 public/m/a/gut.webp image/webp)]}")
+( strip_ctx; dr_strip_export ); python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert [p["sub"] for p in d["posts"]]==["5"], d' "$IX" && [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 1 ]
+t $(( $? == 0 )) "Antwort des Darkrooms mit Konto außerhalb der Liste der Webseite → verworfen (Darkroom gilt als nicht vertrauenswürdig)"; GNSTRIP=$GNSTRIP0
 LISTE='{"v":1,"ok":true,"on":true,"subs":["5x"]}'; ( strip_ctx; dr_strip_export ); leer liste; t $(( $? == 0 )) "ungültige Liste → leer"
 LISTE='{"v":1,"ok":true,"on":true,"subs":["5"]}'; LISTE_FAIL=1; ( strip_ctx; dr_strip_export ); leer liste; t $(( $? == 0 )) "Webseite nicht lesbar → leer"; LISTE_FAIL=0
 LISTE='{"v":1,"ok":true,"on":true,"subs":[]}'; ( strip_ctx; dr_strip_export ); leer leer; t $(( $? == 0 )) "niemand mit Freigabe → leer"

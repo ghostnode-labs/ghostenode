@@ -476,11 +476,12 @@ def read_safe(rel):
         os.close(f)
 def txt(v, n): return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", v)[:n] if isinstance(v, str) else ""
 d = json.load(sys.stdin)
+allowed = set(x for x in os.environ.get("GN_STRIP_SUBS", "").split(",") if re.fullmatch(r"[1-9][0-9]{0,11}", x))   # nur Konten der Liste der Webseite
 if d.get("ok") is not True or not isinstance(d.get("posts"), list): sys.exit("Antwort des Darkrooms ungültig")
 posts, keep, new, total = [], set(), 0, 0
 for p in sorted([x for x in d["posts"] if isinstance(x, dict)], key=lambda x: x.get("at") if isinstance(x.get("at"), int) else 0, reverse=True)[:300]:
     sub, user, sid, at = p.get("sub"), p.get("user"), p.get("sid"), p.get("at")
-    if not (isinstance(sub, str) and re.fullmatch(r"[1-9][0-9]{0,11}", sub) and isinstance(user, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", user)
+    if not (isinstance(sub, str) and sub in allowed and isinstance(user, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", user)
             and isinstance(sid, int) and sid > 0 and isinstance(at, int) and at > 0 and isinstance(p.get("media"), list)): continue
     ms = []
     for m in p["media"][:10]:
@@ -552,7 +553,7 @@ dr_strip_export() {   # dr_strip_export [auto] – Export jetzt (eigene Sperre; 
         case "$res" in '{"ok":true,'*) ;; *) warn "GhostStrip: Darkroom-Abfrage fehlgeschlagen (Protokoll: $PXF_LOG) – Index geleert."; dr_strip_leeren fehler; return 0 ;; esac
         [ -f "$PXF_HOME/panik-down" ] && { dr_strip_leeren panik; return 0; }   # Not-Aus während der Abfrage
         uid=$(id -u "$PXF_USER" 2>/dev/null) || { dr_strip_leeren fehler; return 0; }
-        if ! printf '%s' "$res" | python3 -I -c "$DR_STRIP_PY" bauen "$DR_STRIP_DIR" "${APP_USER:-}" "$PXF_DIR" "$uid" "$PXF_HOME/strip-salt" > "$PXF_HOME/.strip.out" 2>>"$PXF_LOG"; then
+        if ! printf '%s' "$res" | GN_STRIP_SUBS=$subs python3 -I -c "$DR_STRIP_PY" bauen "$DR_STRIP_DIR" "${APP_USER:-}" "$PXF_DIR" "$uid" "$PXF_HOME/strip-salt" > "$PXF_HOME/.strip.out" 2>>"$PXF_LOG"; then
             warn "GhostStrip: Export fehlgeschlagen (Protokoll: $PXF_LOG) – Index geleert."; dr_strip_leeren fehler; return 0
         fi
         [ "${1:-}" = auto ] || ok "GhostStrip: $(cat "$PXF_HOME/.strip.out" 2>/dev/null)"
