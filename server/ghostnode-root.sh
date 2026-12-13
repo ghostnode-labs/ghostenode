@@ -24,6 +24,7 @@
 #    docs  Dokumente: CryptPad (optional: ghostnode docs install, docs.<domain> + docs-sandbox.<domain>, „Mit GhostNode anmelden“)
 #    cloud Nextcloud (optional: ghostnode nextcloud install, cloud.<domain>, Docker Compose, „Mit GhostNode anmelden“ mit Recht cloud.access)
 #    pixel Pixelfed (optional: ghostnode pixelfed install, pixel.<domain>, fester Commit, eigener PHP-Pool, „Mit GhostNode anmelden“ mit Recht pixelfed.access)
+#    darkroom zweite Pixelfed-Instanz nur 18+ (optional: ghostnode darkroom install, darkroom.<domain>, Tor vor jeder Anfrage, Recht darkroom.access + Verified 18+)
 #    mailcow Mailcow (optional: ghostnode mailcow install → import → umschalten; ersetzt Postfix/Dovecot/rspamd/Roundcube, mail.<domain>)
 #
 #  Aufruf (als root):   ghostnode <befehl>   (Befehl wird bei install/update angelegt; sonst einmal: bash ghostnode-root.sh cli)
@@ -230,6 +231,10 @@ ${b}Einstellungen${z}
                     📸 Pixelfed (Bilder) auf pixel.<domain> – optional: fester Tag + Commit, eigener PHP-FPM-Pool + Benutzer, eigene Datenbank,
                     eigener Valkey (nur Socket), Horizon; Anmeldung nur „Mit GhostNode“ (Recht pixelfed.access), Registrierung aus, jugendfrei;
                     Föderation Standard aus; Not-Aus → nginx 503 + Pool aus; update = Backup → Sicherungspunkt → neuer Stand, sonst Rücknahme (nie durch „ghostnode update“)
+  darkroom [status|install [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50]|update|backup|remove [--daten-loeschen]|logs]
+                    🔞 Darkroom: zweite Pixelfed-Instanz (gleicher fester Stand) auf darkroom.<domain> – jede Anfrage erst durchs Tor der Webseite
+                    (nginx auth_request: angemeldet + Recht darkroom.access + Verified 18+ + kein Not-Aus); Föderation, Registrierung, Mail immer aus;
+                    noindex; Not-Aus → Tor sofort zu + Wartung; Backup nur verschlüsselt; braucht die Webseite auf diesem Server
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
@@ -323,7 +328,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -383,6 +388,8 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|sync|push|office)$ ]]; then
         if [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); elif [ "${COMP_WORDS[2]}" = office ]; then COMPREPLY=($(compgen -W "an aus ersatz auto status pruefen" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update backup remove logs" -- "$cur"))
+    elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update backup remove logs" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs admin register theme abzeichen farben rollen quelle bauen fetcher" -- "$cur"))
@@ -518,6 +525,7 @@ for a in "$@"; do
            case "$CMD" in dns|nameserver) continue ;; esac
            case "$CMD" in docs|dokumente|cryptpad) continue ;; esac
            case "$CMD" in pixelfed|pixel) continue ;; esac   # status|install --domain= --bild-mb= --video-mb= --foederation=|update|backup|remove --daten-loeschen|wache auto|sync auto
+           [ "$CMD" = darkroom ] && continue   # status|install --domain= --bild-mb= --video-mb=|update|backup|remove --daten-loeschen|wache auto|sync auto
            case "$CMD" in nextcloud|nc) continue ;; esac   # status|install --domain=|update|remove --daten-loeschen|occ … (Optionen gehen an occ)|sso an|aus|speicher an --host= --user= --port= --stdin   # status|install --domain= --sandbox=|admin add KEY|quota MB --upload=|supporter status|sync|office an --lizenz-ok|sso nur|offen
            case "$CMD" in waechter|watchdog) continue ;; esac   # einrichten --ziel= --ip= --standard|pruefen --leise|check add NAME TYP ZIEL|entfernen --ja …   # status|install|domain add D|eintrag add D NAME TYP WERT|… --ns1= --ttl= --datei= --namen= --aktivieren
            [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …
@@ -653,6 +661,7 @@ gn_modul_ok 64-loginip.sh && . "$GN_MOD_DIR/64-loginip.sh"   # gn-loginip
 gn_modul_ok 65-zweitdomain.sh && . "$GN_MOD_DIR/65-zweitdomain.sh"   # gn-zweitdomain
 gn_modul_ok 66-pixelfed.sh && . "$GN_MOD_DIR/66-pixelfed.sh"   # gn-pixelfed
 gn_modul_ok 67-gamehub.sh && . "$GN_MOD_DIR/67-gamehub.sh"   # gn-gamehub
+gn_modul_ok 68-darkroom.sh && . "$GN_MOD_DIR/68-darkroom.sh"   # gn-darkroom
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -751,6 +760,7 @@ case "$CMD" in
         if docs_installed; then ( docs_install ) || warn "Dokumente (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
         if nc_installed; then ( nc_install ) || warn "Nextcloud: Update übersprungen/fehlgeschlagen – Details: $0 nextcloud status"; fi
         if pxf_installed; then ( pxf_install pflege ) || warn "Pixelfed: Pflege fehlgeschlagen – Details: $0 pixelfed status"; fi   # 📸 nur Einstellungen/Dienste – den Pixelfed-Stand wechselt nur „ghostnode pixelfed update“   # nur wenn eingerichtet: feste Abbilder, Backup + Sicherungspunkt + Rücknahme
+        if dr_installed; then dr_run pxf_install pflege || warn "Darkroom: Pflege fehlgeschlagen – Details: $0 darkroom status"; fi   # 🔞 nur Einstellungen/Dienste/Tor – Stand wechselt nur „ghostnode darkroom update“
         if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
         ( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)
@@ -853,6 +863,7 @@ case "$CMD" in
     docs|dokumente|cryptpad) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_docs ;;   # 📝 Dokumente: CryptPad (Block „gn-docs“)
     nextcloud|nc) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_nextcloud ;;   # ☁️ Nextcloud (Block „gn-nextcloud“)
     pixelfed|pixel) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pixelfed ;;   # 📸 Pixelfed (Block „gn-pixelfed“)
+    darkroom) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_darkroom ;;   # 🔞 Darkroom: zweite Pixelfed-Instanz hinter dem Tor (Block „gn-darkroom“)
     cloud) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_cloud ;;
     speicher|zusatzspeicher) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_speicher ;;   # 🗄 Zusatzspeicher (Block „gn-speicher“)
     versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“

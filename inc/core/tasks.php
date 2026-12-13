@@ -86,6 +86,9 @@ function task_run(string $id): string {
             try {   // 9.9: weich gelöschte Vorlagen der 18+-Bibliothek nach 90 Tagen endgültig löschen (nur wenn das Modul eingerichtet ist)
                 if (setting('adult99_schema', '0') !== '0') { require_once APP_ROOT . '/inc/modules/clubs.php'; $n = ad99_cleanup(); if ($n) $out .= ' · ' . $n . ' gelöschte Vorlage(n) endgültig entfernt'; }
             } catch (Throwable $e) { error_log('ad99_cleanup: ' . $e->getMessage()); }
+            try {   // 🔞 Darkroom: abgelaufene Einlass-Tickets und Tor-Sitzungen (nur wenn eingerichtet; inc/modules/darkroom.php)
+                if (setting('darkroom_schema', '0') === '1') { require_once APP_ROOT . '/inc/modules/darkroom.php'; $n = dr_cleanup(); if ($n) $out .= ' · ' . $n . ' abgelaufene Darkroom-Einträge entfernt'; }
+            } catch (Throwable $e) { error_log('dr_cleanup: ' . $e->getMessage()); }
             return $out;
         case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
             require_once APP_ROOT . '/inc/modules/mailcow.php';

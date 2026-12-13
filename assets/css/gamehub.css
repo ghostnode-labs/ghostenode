@@ -74,3 +74,80 @@ body.cm .gh-src a, .gh-facts a { color: var(--accent-cyan); display: inline-flex
 #import .cm-hint { margin-bottom: 14px; }
 #import label.field { display: block; margin: 4px 0 6px; }
 #import .cm-f2 { margin-bottom: 12px; }
+
+/* ===== Phase 2: interaktive Karten (gamehub.php?map=…) – Leaflet (assets/vendor/leaflet-1.9.4) + eigene Marker =====
+ * Farben nur über die HUD-Variablen (Warm passt mit); Text ≥ 12 px, Trefferflächen ≥ 28 px (Touch 44 px), sichtbarer Fokus, ruhige Bewegung bei „reduzierte Bewegung“. */
+.gh-vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.gh-jsonly { display: none; } .gh-js .gh-jsonly { display: inline-flex; } .gh-js label.gh-jsonly { display: flex; } .gh-js th .gh-jsonly { display: inline; }
+.gh-js .gh-nojs-only { display: none; }
+.gh-maplist { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 0; }
+.gh-maplist li { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-bottom: 1px solid var(--border-color); padding: 4px 0; }
+.gh-maplist li:last-child { border-bottom: 0; }
+.gh-maplist a.gh-t { color: inherit; text-decoration: none; display: inline-flex; align-items: center; min-height: 32px; font-weight: 600; overflow-wrap: anywhere; }
+.gh-maplist a.gh-t:hover, .gh-maplist a.gh-t:focus-visible { color: var(--accent-cyan); text-decoration: underline; }
+.gh-add > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 32px; }
+.gh-add > summary::-webkit-details-marker { display: none; }
+.gh-add[open] > summary { margin-bottom: 12px; }
+.gh-prev img, .gh-previmg { display: block; max-width: 100%; height: auto; max-height: 360px; object-fit: contain; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-color); }
+.gh-prev { display: inline-block; max-width: 100%; }
+.gh-mapbar { display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: end; margin-bottom: 10px; }
+.gh-mapbar > div { flex: 1 1 240px; min-width: 0; }
+.gh-mapbar input[type="search"] { min-height: 36px; }
+.gh-chk { margin: 0; min-height: 32px; align-items: center; }
+.gh-chk input, .gh-fl input, .gh-catchip input { width: 20px; height: 20px; }
+fieldset.gh-cats { display: flex; gap: 6px 8px; flex-wrap: wrap; align-items: center; border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; min-width: 0; }
+fieldset.gh-cats legend { padding: 0 6px; font-size: .78rem; color: var(--text-muted); }
+.gh-catchip { display: inline-flex; gap: 6px; align-items: center; min-height: 32px; padding: 2px 10px 2px 8px; border: 1px solid var(--border-color); border-radius: 999px; font-size: .85rem; cursor: pointer; }
+.gh-catchip:has(input:checked) { border-color: var(--accent-cyan); }
+.gh-catchip:focus-within { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+.gh-cn { color: var(--text-muted); font-size: .78rem; }
+.gh-catbtns { display: inline-flex; gap: 6px; margin-left: auto; }
+.gh-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--c, #3aa0ff); border: 2px solid var(--text-main); flex: 0 0 auto; vertical-align: middle; }
+.gh-mapbox { border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--bg-color); }
+.gh-map { width: 100%; height: clamp(360px, 68vh, 780px); background: var(--bg-color); }
+.gh-map:focus-visible { outline: 3px solid var(--accent-gold); outline-offset: -3px; }
+.gh-live { min-height: 1.2em; margin: 0; font-size: .85rem; color: var(--text-muted); }
+/* Marker: Farbkreis mit Symbol, doppelter Ring (hell + dunkel) – auf jedem Kartenbild sichtbar; „gefunden“ zusätzlich mit Haken (nicht nur Farbe) */
+.gh-pin-wrap { background: transparent; border: 0; }
+.gh-pin-wrap:focus-visible { outline: 3px solid #f3c262; outline-offset: 2px; border-radius: 50%; }
+.gh-pin { position: relative; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--c, #3aa0ff); border: 2px solid #ffffff; box-shadow: 0 0 0 2px #10151c, 0 2px 6px rgba(0, 0, 0, .5); font-size: 16px; line-height: 1; cursor: pointer; }
+.gh-pin-wrap.is-found .gh-pin { opacity: .6; }
+.gh-pin-wrap.is-found .gh-pin::after { content: "✓"; position: absolute; right: -6px; bottom: -6px; width: 16px; height: 16px; border-radius: 50%; background: #1f7a3a; color: #ffffff; font: 700 12px/16px sans-serif; text-align: center; border: 1px solid #ffffff; }
+.leaflet-container { font-family: inherit; }
+.gh-mapbox .leaflet-container { background: var(--bg-color, #0b0f14); }
+.gh-mapbox .leaflet-container a { color: var(--accent-cyan); }
+.gh-mapbox .leaflet-popup-content-wrapper, .gh-mapbox .leaflet-popup-tip { background: var(--bg-color); color: var(--text-main); border: 1px solid var(--border-color); }
+.gh-mapbox .leaflet-popup-content { margin: 12px 14px; font-size: .88rem; }
+.gh-pop h3 { color: var(--accent-gold); margin: 0 0 4px; font-size: 1rem; overflow-wrap: anywhere; }
+.gh-mapbox .gh-pop p { margin: 0 0 8px; color: var(--text-main); }
+.gh-mapbox .gh-pop p.gh-pop-cat { color: var(--text-muted); font-size: .8rem; }
+.gh-pop .gh-pop-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.gh-mapbox .leaflet-container .leaflet-control-attribution, .gh-mapbox .leaflet-control-attribution { font-size: .75rem; background: var(--bg-color); color: var(--text-main); }
+.leaflet-touch .leaflet-bar a { width: 32px; height: 32px; line-height: 32px; }
+@media (pointer: coarse) { .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; } }
+/* Fortschritt */
+.gh-big { font-size: 1.15rem; margin: 0 0 6px; }
+progress.gh-bar { width: 100%; height: 14px; accent-color: var(--accent-cyan); }
+.gh-prog { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
+.gh-prog li { display: grid; grid-template-columns: auto minmax(0, 9em) minmax(60px, 1fr) auto; gap: 8px; align-items: center; font-size: .85rem; }
+.gh-prog .gh-pl { overflow-wrap: anywhere; }
+.gh-prog .gh-pn { color: var(--text-muted); white-space: nowrap; }
+@media (max-width: 560px) { .gh-prog li { grid-template-columns: auto minmax(0, 1fr) auto; } .gh-prog li progress { grid-column: 1 / -1; order: 5; } }
+/* Liste */
+table.gh-mt { min-width: 560px; }
+.gh-cap { text-align: left; color: var(--text-muted); font-size: .78rem; padding: 0 0 6px; caption-side: top; }
+.gh-mt tr.is-found > td { opacity: .75; }
+.gh-mt tr.is-found strong { text-decoration: line-through; text-decoration-thickness: 1px; }
+.gh-fl { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; cursor: pointer; }
+@media (pointer: coarse) { .gh-fl { min-width: 44px; min-height: 44px; } .gh-catchip { min-height: 44px; } }
+.gh-desc { margin-top: 2px; font-size: .85rem; color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+details.gh-spoil > summary { cursor: pointer; min-height: 28px; display: inline-flex; align-items: center; color: var(--accent-gold); }
+details.gh-spoil:focus-within { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+/* Moderation */
+.gh-catform { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0; }
+.gh-catform input[type="text"], .gh-catform input:not([type]) { min-height: 32px; width: auto; flex: 1 1 140px; }
+.gh-catform input[type="color"] { width: 44px; min-height: 32px; padding: 2px; }
+.gh-catnew { margin-top: 12px; }
+#moderation h3, #moderation h4 { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .gh-map *, .leaflet-fade-anim .leaflet-popup { transition: none !important; animation: none !important; } }
+@media (forced-colors: active) { .gh-pin { border: 2px solid CanvasText; forced-color-adjust: none; } .gh-mapbox, .gh-prev img { border: 1px solid CanvasText; } }

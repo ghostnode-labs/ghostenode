@@ -7,6 +7,7 @@
  *   gamehub.php?q=…&platform=…       Suche mit Filtern (Titel, Plattform, Genre, Jahr, Einzelspieler), seitenweise
  *   gamehub.php?g=Q12345             Spiel: Fakten, News, Cheats & Codes, Links, Merken
  *   gamehub.php?cover=Q12345         Titelbild (Platzhalter oder – wenn eingeschaltet – vom Server zwischengespeichertes Steam-Bild)
+ *   gamehub.php?map=12               Interaktive Spielkarte (Leaflet, Marker, Filter, Fortschritt, Liste) · ?mapimg=12 Kartenbild · ?mapexport=12 Marker als JSON
  * Logik: inc/modules/gamehub.php (Datenbank, Suche, Cheats), inc/modules/gamehub_data.php (Wikidata, News, GamerPower).
  * Kein 18+-Inhalt. Besucher kontaktieren nie Steam, Wikidata oder GamerPower – das macht nur der Server.
  */
@@ -15,6 +16,7 @@ require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/gamehub_data.php';
 require_once __DIR__ . '/inc/modules/gamehub_cheats_io.php';
+require_once __DIR__ . '/inc/modules/gamehub_maps_view.php';   // Phase 2: interaktive Karten (Logik: gamehub_maps.php)
 
 $me = current_user();
 $back = fn(string $fallback): string => gm_back('gamehub.php', $fallback);
@@ -47,10 +49,45 @@ if (isset($_GET['cover'])) {
     exit;
 }
 
+// ---------- Kartenbild (Phase 2): freigegeben für alle; wartend nur Moderation und Einreichende(r) ----------
+if (isset($_GET['mapimg'])) {
+    $m = gh_map((int)$_GET['mapimg']);
+    $path = $m && gh_map_file_ok((string)$m['file']) ? gh_map_dir() . '/' . $m['file'] : '';
+    if (!$m || !gh_map_visible($m, $me) || $path === '' || !is_file($path) || !in_array($m['mime'], ['image/png', 'image/jpeg', 'image/webp'], true)) { http_response_code(404); exit; }
+    header('Content-Type: ' . $m['mime']);
+    header('Content-Length: ' . filesize($path));
+    header('X-Content-Type-Options: nosniff');
+    header("Content-Security-Policy: default-src 'none'; sandbox");
+    header('Cross-Origin-Resource-Policy: same-origin');
+    header('Cache-Control: ' . ($m['status'] === 'approved' ? 'public, max-age=604800' : 'private, no-store'));
+    readfile($path);
+    exit;
+}
+// ---------- Export der freigegebenen Marker einer Karte (jeder darf) ----------
+if (isset($_GET['mapexport'])) {
+    $json = gh_mio_export((int)$_GET['mapexport']);
+    if ($json === null) { http_response_code(404); render_notice_page(404, '🔍', 'Nicht gefunden', 'Diese Karte gibt es nicht (oder nicht mehr).'); }
+    header('Content-Type: application/json; charset=utf-8');
+    header('Content-Disposition: attachment; filename="gamehub-karte-' . (int)$_GET['mapexport'] . '.json"');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store');
+    echo $json;
+    exit;
+}
+
 // ---------- Aktionen ----------
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     gm_guard_post();
     $act = (string)($_POST['action'] ?? '');
+    if ($act === 'map_found' && ($_POST['ajax'] ?? '') === '1') {   // Abhaken ohne Neuladen (assets/js/gamehub-map.js)
+        header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff');
+        try { gh_map_found_set($me, (int)($_POST['m'] ?? 0), ($_POST['on'] ?? '') === '1'); echo json_encode(['ok' => true]); }
+        catch (InvalidArgumentException $e) { http_response_code(400); echo json_encode(['ok' => false, 'error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); }
+        catch (Throwable $e) { error_log('gamehub: ' . $e->getMessage()); http_response_code(500); echo json_encode(['ok' => false, 'error' => 'Interner Fehler']); }
+        exit;
+    }
+    $mapId = (int)($_POST['map'] ?? 0);
+    $toMap = $mapId > 0 ? 'gamehub.php?map=' . $mapId : 'gamehub.php';
     $qid = gh_qid_parse('Q' . ltrim((string)($_POST['g'] ?? ''), 'Qq'));
     $to = $qid > 0 ? 'gamehub.php?g=' . gh_qid_label($qid) : 'gamehub.php';
     try {
@@ -116,6 +153,109 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 gm_flash('Import rückgängig gemacht – ' . $n . ' Beiträge entfernt.');
                 $to = 'gamehub.php#import';
                 break;
+            // ----- Phase 2: interaktive Karten -----
+            case 'map_create':
+                $newId = gh_map_create($me, $qid, $_POST, $_FILES['image'] ?? null);
+                if (gh_is_moderator($me)) { gm_flash('Karte veröffentlicht.'); $to = 'gamehub.php?map=' . $newId; }
+                else { gm_flash('Danke! Deine Karte wartet auf die Prüfung durch die Moderation und erscheint nach der Freigabe.'); $to .= '#karten'; }
+                break;
+            case 'map_moderate':
+                gh_map_moderate($me, (int)($_POST['id'] ?? 0), (string)($_POST['decision'] ?? ''), (string)($_POST['note'] ?? ''));
+                gm_flash(($_POST['decision'] ?? '') === 'approve' ? 'Karte freigegeben.' : 'Karte abgelehnt.');
+                $to = 'gamehub.php#pruefung';
+                break;
+            case 'map_remove':
+                gh_map_remove($me, $mapId);
+                gm_flash('Karte entfernt (ausgeblendet).');
+                $to = $qid > 0 ? 'gamehub.php?g=' . gh_qid_label($qid) . '#karten' : 'gamehub.php';
+                break;
+            case 'cat_save':
+                $to = $toMap . '#moderation';
+                gh_map_cat_save($me, $mapId, ['id' => (int)($_POST['cat'] ?? 0), 'name' => (string)($_POST['name'] ?? ''), 'color' => (string)($_POST['color'] ?? ''), 'icon' => (string)($_POST['icon'] ?? '')]);
+                gm_flash('Kategorie gespeichert.');
+                $to = $back($to);
+                break;
+            case 'cat_delete':
+                $to = $toMap . '#moderation';
+                gh_map_cat_delete($me, (int)($_POST['cat'] ?? 0));
+                gm_flash('Kategorie gelöscht.');
+                $to = $back($to);
+                break;
+            case 'marker_submit':
+                $to = $toMap . '#liste';
+                gh_marker_submit($me, $mapId, $_POST);
+                gm_flash(gh_is_moderator($me) ? 'Marker hinzugefügt.' : 'Danke! Dein Marker wartet auf die Prüfung durch die Moderation und erscheint nach der Freigabe.');
+                $to = $back($to);
+                break;
+            case 'marker_moderate':
+                $to = $toMap . '#moderation';
+                gh_marker_moderate($me, (int)($_POST['id'] ?? 0), (string)($_POST['decision'] ?? ''), (string)($_POST['note'] ?? ''));
+                gm_flash(($_POST['decision'] ?? '') === 'approve' ? 'Marker freigegeben.' : 'Marker abgelehnt.');
+                $to = $back($to);
+                break;
+            case 'marker_delete':
+                $to = $toMap . '#moderation';
+                gh_marker_delete($me, (int)($_POST['id'] ?? 0));
+                gm_flash('Marker gelöscht.');
+                $to = $back($to);
+                break;
+            case 'map_found':   // ohne Skript (mit Skript siehe oben): einzelnes Häkchen
+                $to = $toMap . '#liste';
+                gh_map_found_set($me, (int)($_POST['m'] ?? 0), ($_POST['on'] ?? '') === '1');
+                $to = $back($to);
+                break;
+            case 'map_found_sync':   // Formular der Liste (ohne Skript): alle Häkchen der Karte
+                $to = $toMap . '#liste';
+                $ids = [];
+                foreach ($_POST as $k => $v) if (preg_match('/^f_(\d{1,10})$/', (string)$k, $mm)) $ids[] = (int)$mm[1];
+                if (count($ids) > GH_MAP_MARKERS_MAX) throw new GhRule('Zu viele Häkchen.');
+                $n = gh_map_found_sync($me, $mapId, $ids);
+                gm_flash('Fortschritt gespeichert (' . $n . ' gefunden).');
+                $to = $back($to);
+                break;
+            case 'map_reset':
+                $to = $toMap . '#fortschritt';
+                $n = gh_map_reset($me, $mapId);
+                gm_flash('Fortschritt zurückgesetzt (' . $n . ' Häkchen entfernt).');
+                $to = $back($to);
+                break;
+            case 'mio_check':   // Marker-JSON prüfen (Trockenlauf): Datei oder eingefügter Text → Vorschau
+                $to = $toMap . '#mio';
+                gh_map_mod_only($me, 'Karten-Import');
+                $raw = '';
+                $f = $_FILES['file'] ?? null;
+                if (is_array($f) && ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                    $tmp = (string)($f['tmp_name'] ?? '');
+                    if (($f['error'] ?? 1) !== UPLOAD_ERR_OK || !(is_uploaded_file($tmp) || !empty($GLOBALS['__gm_test_upload']))) throw new GhRule('Upload fehlgeschlagen oder Datei zu groß (höchstens 2 MB).');
+                    if ((int)@filesize($tmp) > GH_MIO_MAX_BYTES) throw new GhRule('Die Datei ist zu groß (höchstens 2 MB).');
+                    $raw = (string)file_get_contents($tmp);
+                } else $raw = (string)($_POST['json'] ?? '');
+                if (trim($raw) === '') throw new GhRule('Bitte eine Datei wählen oder JSON einfügen.');
+                $plan = gh_mio_plan($raw, $mapId);
+                $tok = bin2hex(random_bytes(16));
+                $dir = DATA_DIR . '/cache'; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+                foreach (glob($dir . '/gamehub-mio-*.json') ?: [] as $old) if (@filemtime($old) < time() - 3600) @unlink($old);
+                if (file_put_contents($dir . '/gamehub-mio-' . $tok . '.json', $raw, LOCK_EX) === false) throw new GhRule('Zwischenspeichern fehlgeschlagen.');
+                $_SESSION['gh_mio'] = ['token' => $tok, 'map' => $mapId, 'plan' => ['source' => $plan['source'], 'new' => $plan['new'], 'dup' => $plan['dup'], 'rejected' => $plan['rejected'], 'cats_new' => $plan['cats_new'],
+                    'items' => array_slice(array_values(array_filter($plan['items'], fn($i) => $i['status'] !== 'new')), 0, 200)]];
+                gm_flash('Prüfung fertig – bitte die Vorschau ansehen und dann „Importieren“.');
+                break;
+            case 'mio_run':
+                $to = $toMap . '#mio';
+                gh_map_mod_only($me, 'Karten-Import');
+                $tok = (string)($_POST['token'] ?? '');
+                if (!preg_match('/^[0-9a-f]{32}$/', $tok) || !hash_equals((string)($_SESSION['gh_mio']['token'] ?? ''), $tok) || (int)($_SESSION['gh_mio']['map'] ?? 0) !== $mapId) throw new GhRule('Die Vorschau ist abgelaufen – bitte noch einmal prüfen.');
+                $file = DATA_DIR . '/cache/gamehub-mio-' . $tok . '.json';
+                if (!is_file($file)) throw new GhRule('Die Vorschau ist abgelaufen – bitte noch einmal prüfen.');
+                $rep = gh_mio_commit($me, (string)file_get_contents($file), $mapId, ($_POST['approve'] ?? '') === '1');
+                @unlink($file); unset($_SESSION['gh_mio']);
+                gm_flash('Import #' . $rep['import_id'] . ': ' . $rep['new'] . ' neu, ' . $rep['dup'] . ' doppelt, ' . $rep['rejected'] . ' abgelehnt.');
+                break;
+            case 'mio_undo':
+                $to = $toMap . '#mio';
+                $n = gh_mio_undo($me, (int)($_POST['id'] ?? 0));
+                gm_flash('Import rückgängig gemacht – ' . $n . ' Marker entfernt.');
+                break;
             default: throw new GhRule('Unbekannte Aktion.');
         }
     } catch (InvalidArgumentException $e) {   // GhRule und die Regeln aus gnmedia.php
@@ -129,13 +269,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // ---------- Seitengerüst ----------
-function gh_head(string $title, string $desc = ''): void {
+function gh_head(string $title, string $desc = '', string $extra = ''): void {
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('X-Content-Type-Options: nosniff');
     header("Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
     echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<title>' . e($title) . ' · GhostNode</title>' . ($desc !== '' ? '<meta name="description" content="' . e($desc) . '">' : '')
-        . emoji_favicon('🎮') . '<link rel="stylesheet" href="assets/css/hud.css"><link rel="stylesheet" href="assets/css/community.css"><link rel="stylesheet" href="assets/css/gamehub.css"><script src="assets/js/gamehub.js" defer></script></head>'
+        . emoji_favicon('🎮') . '<link rel="stylesheet" href="assets/css/hud.css"><link rel="stylesheet" href="assets/css/community.css"><link rel="stylesheet" href="assets/css/gamehub.css"><script src="assets/js/gamehub.js" defer></script>' . $extra . '</head>'
         . '<body class="cm"><main class="wrapper cm-wrap" id="main">' . gm_flash_html();
 }
 function gh_foot(): void { echo '</main></body></html>'; }
@@ -216,6 +356,9 @@ function gh_review_card(array $c, string $backTo): string {
     return $h;
 }
 
+// ---------- Eine Karte (Phase 2) ----------
+if (isset($_GET['map'])) gh_map_view((int)$_GET['map'], $me);
+
 // ---------- Ein Spiel ----------
 if (isset($_GET['g'])) {
     $qid = gh_qid_parse((string)$_GET['g']);
@@ -241,6 +384,9 @@ if (isset($_GET['g'])) {
         if ($g['terms'][$role]) $facts .= '<dt>' . e($label) . '</dt><dd data-no-i18n>' . e(implode(', ', array_slice($g['terms'][$role], 0, 14))) . '</dd>';
     $facts .= '<dt>Wikidata</dt><dd><a href="https://www.wikidata.org/wiki/' . gh_qid_label($qid) . '" target="_blank" rel="noopener noreferrer" data-no-i18n>' . gh_qid_label($qid) . ' ↗</a></dd></dl>';
     gh_grid([[2, '<h2>Fakten</h2>' . $facts . GH_SRC_WIKIDATA], [2, '<h2>News zu diesem Spiel</h2>' . gh_news_list(gh_news_for_game($qid), 'Keine passenden News gefunden.')]]);
+
+    // Interaktive Karten (Phase 2)
+    echo '<section class="cm-card sz-xl" id="karten">' . gh_maps_game_card($g, $me, $self) . '</section>';
 
     // Cheats & Codes
     $cheats = gh_cheats_for_game($qid);
@@ -338,6 +484,12 @@ $h = '<h2>🔑 Neueste Cheats &amp; Codes</h2>';
 if (!$lc) $h .= '<p class="cm-empty">Noch keine freigegebenen Beiträge.</p>';
 else { $h .= '<ul class="gh-mini">'; foreach ($lc as $c) $h .= '<li><a href="gamehub.php?g=' . gh_qid_label((int)$c['game']) . '#c' . (int)$c['id'] . '" data-no-i18n>' . e($c['game_title'] . ' – ' . $c['title']) . '</a><span class="gh-d">' . e(GH_CHEAT_KINDS[$c['kind']] ?? $c['kind']) . '</span></li>'; $h .= '</ul>'; }
 $cards[] = [2, $h . '<p class="gh-src" style="margin-top:8px">Nur Einzelspieler/Offline – von der Community, von der Moderation geprüft.</p>'];
+// Neueste interaktive Karten (Phase 2)
+$lm = gh_maps_latest(6);
+$h = '<h2>🗺 Interaktive Karten</h2>';
+if (!$lm) $h .= '<p class="cm-empty">Noch keine Karten – auf der Seite eines Spiels lässt sich eine Karte vorschlagen.</p>';
+else { $h .= '<ul class="gh-mini">'; foreach ($lm as $c) $h .= '<li><a href="gamehub.php?map=' . (int)$c['id'] . '" data-no-i18n>' . e($c['game_title'] . ' – ' . $c['name']) . '</a><span class="gh-d"><span data-no-i18n>' . (int)$c['n_markers'] . '</span> Marker</span></li>'; $h .= '</ul>'; }
+$cards[] = [2, $h . '<p class="gh-src" style="margin-top:8px">Bildkarten mit Markern, Filtern und Sammel-Fortschritt – die Bilder stammen von der Community.</p>'];
 // Merkliste
 if ($me) {
     $wo = gh_watch_overview((int)$me['id']);
@@ -352,8 +504,12 @@ if ($me) {
     }
     $cards[] = [2, $h];
     $mine = gh_cheats_mine((int)$me['id']);
-    if ($mine) {
+    $mineMaps = array_filter(gh_maps_mine((int)$me['id']), fn($x) => $x['status'] !== 'removed');
+    $mineMarks = gh_markers_mine((int)$me['id']);
+    if ($mine || $mineMaps || $mineMarks) {
         $h = '<h2>✍ Meine Beiträge</h2><ul class="gh-mini">';
+        foreach (array_slice($mineMaps, 0, 5) as $c) $h .= '<li style="display:block"><a href="' . ($c['status'] === 'rejected' ? 'gamehub.php?g=' . gh_qid_label((int)$c['game']) : e(gh_map_link($c))) . '" data-no-i18n>🗺 ' . e((string)$c['game_title'] . ' – ' . $c['name']) . '</a><div class="cm-meta">' . gh_status_chip((string)$c['status']) . ($c['status'] === 'rejected' && $c['note'] !== '' ? '<span data-no-i18n>' . e($c['note']) . '</span>' : '') . '</div></li>';
+        foreach (array_slice($mineMarks, 0, 5) as $c) $h .= '<li style="display:block"><a href="gamehub.php?map=' . (int)$c['map'] . '" data-no-i18n>📍 ' . e((string)$c['map_name'] . ' – ' . $c['title']) . '</a><div class="cm-meta">' . gh_status_chip((string)$c['status']) . ($c['status'] === 'rejected' && $c['note'] !== '' ? '<span data-no-i18n>' . e($c['note']) . '</span>' : '') . '</div></li>';
         foreach (array_slice($mine, 0, 10) as $c) $h .= '<li style="display:block"><a href="gamehub.php?g=' . gh_qid_label((int)$c['game']) . '" data-no-i18n>' . e((string)$c['game_title'] . ' – ' . $c['title']) . '</a><div class="cm-meta"><span class="cm-chip '
             . ['approved' => 'on', 'pending' => 'gold', 'rejected' => 'bad'][$c['status']] . '">' . e(['approved' => 'Freigegeben', 'pending' => 'In Prüfung', 'rejected' => 'Abgelehnt'][$c['status']] ?? $c['status']) . '</span>'
             . ($c['status'] === 'rejected' && $c['note'] !== '' ? '<span data-no-i18n>' . e($c['note']) . '</span>' : '') . '</div></li>';
@@ -369,6 +525,12 @@ if (gh_is_moderator($me)) {
     echo '<section class="cm-card sz-xl" id="pruefung"><h2>🔎 Zur Prüfung · ' . count($q) . '</h2>';
     if (!$q) echo '<p class="cm-empty">Nichts zu prüfen.</p>';
     else { echo '<div class="gh-queue">'; foreach ($q as $c) echo gh_review_card($c, 'gamehub.php#pruefung'); echo '</div>'; }
+    $mq = gh_map_queue(); $mkq = gh_marker_queue_by_map();
+    if ($mq || $mkq) {
+        echo '<h3 style="margin-top:16px">🗺 Karten &amp; Marker zur Prüfung</h3>';
+        if ($mq) { echo '<div class="gh-queue">'; foreach ($mq as $c) echo gh_map_review_card($c, 'gamehub.php#pruefung'); echo '</div>'; }
+        if ($mkq) { echo '<ul class="gh-mini">'; foreach ($mkq as $c) echo '<li><a href="gamehub.php?map=' . (int)$c['id'] . '#moderation" data-no-i18n>' . e((string)$c['game_title'] . ' – ' . $c['name']) . '</a><span class="gh-d"><span data-no-i18n>' . (int)$c['n'] . '</span> Marker warten</span></li>'; echo '</ul>'; }
+    }
     echo '</section>';
     $pv = $_SESSION['gh_cio'] ?? null;
     echo '<section class="cm-card sz-xl" id="import"><h2>⇅ Cheats importieren / exportieren</h2><p class="cm-hint">Format „ghostnode-cheats-v1“ (nur Text, keine Links; Einzelspieler/Offline). Erst prüfen, dann importieren – neue Beiträge landen in der Warteschlange.</p>'

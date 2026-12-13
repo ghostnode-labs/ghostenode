@@ -6,6 +6,7 @@
  * Der Import selbst läuft auf dem Server (ghostnode gamehub …, Cron) – hier wird er nur angefordert (der Server startet ihn innerhalb von 5 Minuten).
  */
 require_once __DIR__ . '/../modules/gamehub_data.php';
+require_once __DIR__ . '/../modules/gamehub_maps.php';   // Phase 2: Karten/Marker (Prüf-Zahlen)
 
 const GH_ADMIN_TABS = ['gamehub' => ['🎮', 'Game Hub', ['gamehub.moderate', 'system.manage']]];
 /** Aktion => nötiges Recht */
@@ -57,6 +58,18 @@ function admin_gh_view(): void {
     if ($mod) echo '<div class="panel"><div class="panel-title"><span>// 🔎 Prüf-Warteschlange</span><a class="btn btn-sm" href="gamehub.php#pruefung">Beiträge prüfen</a></div>'
         . '<p class="muted small">' . ($st['pending'] ? (int)$st['pending'] . ' Beitrag/Beiträge warten auf Freigabe oder Ablehnung. Geprüft wird auf der Seite „Game Hub“ – jede Entscheidung steht im Protokoll.' : 'Nichts zu prüfen.')
         . ' Regeln: nur Einzelspieler/Offline, nur Text, keine Links, Downloads oder Online-Cheats. Ab ' . GH_REPORT_LIMIT . ' Meldungen geht ein freigegebener Beitrag automatisch zurück in die Warteschlange.</p></div>';
+    if ($mod) {
+        $qm = gh_marker_queue_by_map();
+        echo '<div class="kpis"><div class="kpi"><span class="k">Karten</span><span class="v">' . (int)$st['maps'] . '</span></div><div class="kpi"><span class="k">Marker</span><span class="v">' . (int)$st['markers'] . '</span></div>'
+            . '<div class="kpi"><span class="k">Karten in Prüfung</span><span class="v"' . ($st['maps_pending'] ? ' style="color:var(--accent-gold)"' : '') . '>' . (int)$st['maps_pending'] . '</span></div>'
+            . '<div class="kpi"><span class="k">Marker in Prüfung</span><span class="v"' . ($st['markers_pending'] ? ' style="color:var(--accent-gold)"' : '') . '>' . (int)$st['markers_pending'] . '</span></div></div>'
+            . '<div class="panel"><div class="panel-title"><span>// 🗺 Karten &amp; Marker (interaktive Spielkarten)</span><a class="btn btn-sm" href="gamehub.php#pruefung">Karten prüfen</a></div>'
+            . '<p class="muted small">Karten-Bilder und Marker kommen von der Community und werden hier wie die Cheats geprüft: Kartenvorschläge auf der Seite „Game Hub“ (Karte „Zur Prüfung“), wartende Marker je Karte (Bereich „Moderation dieser Karte“). '
+            . 'Pflicht bei jedem Bild: Quelle/Lizenz-Hinweis und die Bestätigung „Ich darf dieses Bild verwenden“. Es liegen keine Spiel-Dateien im Repository; Bilder liegen unter <code>data/uploads/gamehub/maps/</code> (wird im täglichen Backup mitgesichert). '
+            . 'Import/Export der Marker: Format <code>' . e(GH_MAP_FORMAT) . '</code> (docs/gamehub-maps-json.md), Import nur mit dem Recht „Game Hub moderieren“, jede Aktion steht im Protokoll.</p>';
+        if ($qm) { echo '<ul class="muted small" style="margin:0;padding-left:18px;display:grid;gap:2px">'; foreach ($qm as $r) echo '<li><a href="gamehub.php?map=' . (int)$r['id'] . '#moderation">' . e((string)$r['game_title'] . ' – ' . $r['name']) . '</a>: ' . (int)$r['n'] . ' Marker warten</li>'; echo '</ul>'; }
+        echo '</div>';
+    }
     if (!$sys) return;
     $l = $s['last']; $ok = $s['last_ok'];
     echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// 🗄 Spiele-Datenbank (Wikidata, CC0)</span></div>'

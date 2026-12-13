@@ -25,7 +25,9 @@ const ROLE_MANAGED = [
     'creator'    => ['Creator-Seite (freigeschaltet) oder Nexus-Tag „creator“', true],
 ];
 /** Rechte, die die Rolle „Verified 18+“ nie geben kann (18+ prüft immer die Verifizierung selbst) */
-const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age'];
+const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access'];
+/** Rechte, die nur die Besitzerin einer Rolle HINZUFÜGEN darf (Entziehen darf, wer die Rolle verwalten darf) – 🔞 Darkroom */
+const ROLE_OWNER_GRANT_PERMS = ['darkroom.access'];
 /** Hintergrund, gegen den Rollenfarben ≥ 4.5:1 haben müssen (hellste dunkle Fläche: --gn-surface-2) */
 const ROLE_BG = '#121c2a';
 const ROLE_MIN_CONTRAST = 4.5;
@@ -51,6 +53,7 @@ const ROLE_PERM_TITLES = [
     'avatars.moderate' => 'Profilbilder moderieren', 'upload.moderate' => 'Uploads moderieren', 'automod.manage' => 'Auto-Moderation einstellen', 'mail.send' => 'Mails senden',
     'mail.webmail' => 'Webmail', 'mail.admin' => 'Admin-Postfach', 'bans.manage' => 'Banne & Sperren', 'status.manage' => 'Status-Hinweise',
     'instagram.manage' => 'Instagram', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'Bilder (Pixelfed)', 'gamehub.moderate' => 'Game Hub moderieren',
+    'darkroom.access' => '🔞 Darkroom',
 ];
 
 class RoleDenied extends InvalidArgumentException {}
@@ -140,7 +143,6 @@ function roles_perms_of(array $rows): array {
         $ids[] = (int)$r['id'];
         if ((string)($r['slug'] ?? '') === 'verified18') $v18[(int)$r['id']] = true;
     }
-    if ($sys) return [array_keys(PERMISSIONS), true];
     if (!$ids) return [[], false];
     $st = site_db()->prepare('SELECT role_id, permission FROM role_permissions WHERE role_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
     $st->execute($ids);
@@ -149,6 +151,8 @@ function roles_perms_of(array $rows): array {
         if (isset($v18[(int)$r['role_id']]) && in_array($r['permission'], ROLE_NSFW_PERMS, true)) continue;
         if (isset(PERMISSIONS[$r['permission']])) $p[$r['permission']] = true;
     }
+    // Systemrollen: alle Rechte – außer denen, die nur die Besitzerin vergibt (🔞 Darkroom); die kommen nur aus einer Rolle, der sie sie gegeben hat
+    if ($sys) return [array_values(array_filter(array_keys(PERMISSIONS), fn($k) => !in_array($k, ROLE_OWNER_GRANT_PERMS, true) || isset($p[$k]))), true];
     if (isset($p['system.manage'])) $p['status.manage'] = true;   // 9.6: Status-Hinweise erbt von „System“
     return [array_keys($p), false];
 }
@@ -287,6 +291,9 @@ function roles_assign_why(array $actor, array $target, array $role, array $ctx =
         if (empty($ctx['stepup'])) return 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).';
     }
     if (((int)$role['is_system'] === 1) && $owner > 0 && (int)$target['id'] < $owner) return 'Das würde die Besitzerin der Webseite ändern – nicht erlaubt.';
+    // 🔞 Darkroom: eine Rolle mit einem Recht, das nur die Besitzerin vergibt, vergibt auch nur sie (sonst könnte jede/r mit „Rollen verwalten“ es verteilen)
+    if (!roles_is_owner($actor) && ($own = array_values(array_intersect(role_permissions((int)$role['id'], (bool)(int)$role['is_system']), ROLE_OWNER_GRANT_PERMS))))
+        return 'Diese Rolle gibt das Recht „' . (ROLE_PERM_TITLES[$own[0]] ?? $own[0]) . '“ – sie vergibt nur die Besitzerin.';
     if (!roles_actor_all($actor) && (int)$role['is_system'] === 0) {
         $lack = array_diff(role_permissions((int)$role['id']), (array)$actor['permissions']);
         if ($lack) return 'Diese Rolle hat Rechte, die du selbst nicht hast (' . implode(', ', array_slice($lack, 0, 3)) . ').';
@@ -427,6 +434,8 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
     $wanted = array_values(array_intersect(array_keys(PERMISSIONS), array_map('strval', $wanted)));
     if ((string)$r['slug'] === 'verified18' && array_intersect($wanted, ROLE_NSFW_PERMS)) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', '„Verified 18+“ gibt nie 18+-Rechte – der Zugang prüft immer die Verifizierung selbst.');
     $prev = role_permissions($rid);
+    if (!roles_is_owner($actor) && ($own = array_values(array_intersect(array_diff($wanted, $prev), ROLE_OWNER_GRANT_PERMS))))
+        roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Das Recht „' . (ROLE_PERM_TITLES[$own[0]] ?? $own[0]) . '“ vergibt nur die Besitzerin.');
     if (!roles_actor_all($actor)) {
         $mine = (array)$actor['permissions'];
         $add = array_diff($wanted, $prev, $mine);
@@ -482,6 +491,7 @@ function roles_duplicate(array $actor, int $rid): int {
     for ($n = 2; !roles_name_free($name); $n++) $name = mb_substr($r['name'] . ' (Kopie ' . $n . ')', 0, 40);
     $perms = role_permissions($rid);
     if (!roles_actor_all($actor)) $perms = array_values(array_intersect($perms, (array)$actor['permissions']));
+    if (!roles_is_owner($actor)) $perms = array_values(array_diff($perms, ROLE_OWNER_GRANT_PERMS));   // nur die Besitzerin vergibt sie
     $db = site_db();
     $db->beginTransaction();
     try {
@@ -505,6 +515,7 @@ function roles_copy_perms(array $actor, int $rid, int $src): array {
     $skip = roles_actor_all($actor) ? [] : array_values(array_diff($want, (array)($actor['permissions'] ?? [])));
     $t = role_row($rid);
     if ($t && (string)$t['slug'] === 'verified18') { $skip = array_values(array_unique(array_merge($skip, array_intersect($want, ROLE_NSFW_PERMS)))); }
+    if (!roles_is_owner($actor) && $t) $skip = array_values(array_unique(array_merge($skip, array_diff(array_intersect($want, ROLE_OWNER_GRANT_PERMS), role_permissions($rid)))));
     $n = roles_set_perms($actor, $rid, array_values(array_diff($want, $skip)));
     return [$n, count($skip)];
 }
