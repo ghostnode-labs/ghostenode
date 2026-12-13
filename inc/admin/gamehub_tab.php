@@ -23,8 +23,10 @@ function admin_gh_post(string $act, array $in): string {
     switch ($act) {
         case 'gh_settings':
             set_setting('gh_steam_covers', !empty($in['covers']) ? '1' : '0');
+            set_setting('gh_gog_covers', !empty($in['gog_covers']) ? '1' : '0');
+            set_setting('gh_commons_covers', !empty($in['commons_covers']) ? '1' : '0');
             set_setting('gh_giveaways', !empty($in['giveaways']) ? '1' : '0');
-            audit('Game Hub: Einstellungen gespeichert', 'Steam-Titelbilder ' . (gh_covers_on() ? 'an' : 'aus') . ', Gratis-Spiele ' . (gh_giveaways_on() ? 'an' : 'aus'));
+            audit('Game Hub: Einstellungen gespeichert', 'Steam-Titelbilder ' . (gh_covers_on() ? 'an' : 'aus') . ', GOG-Titelbilder ' . (gh_gog_covers_on() ? 'an' : 'aus') . ', Wikimedia-Commons-Bilder ' . (gh_commons_covers_on() ? 'an' : 'aus') . ', Gratis-Spiele ' . (gh_giveaways_on() ? 'an' : 'aus'));
             return 'Einstellungen gespeichert.';
         case 'gh_feeds':
             $rows = [];
@@ -80,6 +82,9 @@ function admin_gh_view(): void {
         . '<p class="muted small">Der Server holt die Daten selbst (nie die Besucher): wöchentlicher Voll-Import, danach nur neue und geänderte Spiele. Auf dem Server: <code>ghostnode gamehub status|import|news</code>.</p></div>';
     echo gh_admin_form('gh_settings', [], ' class="panel"') . '<div class="panel-title"><span>// ⚙ Schalter</span></div>'
         . '<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" name="covers" value="1"' . (gh_covers_on() ? ' checked' : '') . '><span>Steam-Titelbilder zeigen – der <b>Server</b> holt jedes Bild einmal bei Valve (US-Anbieter, CLOUD Act) und liefert es selbst aus; Besucher kontaktieren Steam nie. Standard: aus (eigene Platzhalter-Grafik).</span></label>'
+        . '<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" name="gog_covers" value="1"' . (gh_gog_covers_on() ? ' checked' : '') . '><span>GOG-Titelbilder zeigen – der <b>Server</b> holt jedes Bild einmal bei GOG (CD PROJEKT, Polen – EU) und liefert es selbst aus; Besucher kontaktieren GOG nie. Nur für Spiele mit GOG-Kennung. Standard: aus.</span></label>'
+        . '<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" name="commons_covers" value="1"' . (gh_commons_covers_on() ? ' checked' : '') . '><span>Freie Bilder von Wikimedia Commons zeigen (Wikidata-Bild bzw. -Logo) – der <b>Server</b> holt jedes Bild einmal bei der Wikimedia-Stiftung (US-Stiftung, CLOUD Act) und liefert es selbst aus; Besucher kontaktieren Wikimedia nie. Unter dem Bild steht „Bild: Wikimedia Commons“ mit Link zur Datei. Standard: aus.</span></label>'
+        . '<p class="muted small">Reihenfolge: hochgeladenes Bild der Moderation (Seite des Spiels → „Titelbild verwalten“) → GOG → Steam → Wikimedia Commons → Platzhalter. Neue Abrufe: höchstens 40 je Stunde.</p>'
         . '<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" name="giveaways" value="1"' . (gh_giveaways_on() ? ' checked' : '') . '><span>Gratis-Spiele von GamerPower anzeigen (Server ruft höchstens stündlich ab, Quelle wird genannt).</span></label>'
         . '<button class="btn btn-gold" style="margin-top:8px">Speichern</button></form></div>';
     // Feeds

@@ -30,7 +30,7 @@ foreach (['discord_nsfw_off' => '0', 'maintenance' => '0', 'maintenance_from' =>
 // ---------- Tabellen, Migration, Dateien ----------
 $tables = db_tables($db);
 t(count(array_intersect(['maps', 'map_cats', 'map_markers', 'map_found', 'map_imports'], $tables)) === 5, 'neue Tabellen angelegt (' . $engine . ')');
-t((int)$db->query('PRAGMA user_version')->fetchColumn() === 2, 'Schema-Version 2');
+t((int)$db->query('PRAGMA user_version')->fetchColumn() >= 2, 'Schema-Version ≥ 2 (Karten-Tabellen aus Version 2, Titelbild-Spalte aus Version 3)');
 gh_migrate_v2($db); gh_migrate($db);
 t(count(array_intersect(['games', 'cheats', 'watch', 'maps'], db_tables($db))) === 4, 'Migration ist wiederholbar (CREATE … IF NOT EXISTS), alte Tabellen bleiben');
 t(!preg_match('/\b(nsfw|adult|18)/i', implode(' ', db_tables($db))), 'keine 18+-Tabellen');

@@ -1,0 +1,9 @@
+// Wörterbuch: Game Hub Titelbilder (Quellenangabe, Upload der Moderation) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch
+Bild:	Image:	Image :	画像:
+🖼 Titelbild verwalten	🖼 Manage cover image	🖼 Gérer l'image de couverture	🖼 カバー画像を管理
+Bild (PNG, JPEG oder WebP, höchstens 5 MB)	Image (PNG, JPEG or WebP, max. 5 MB)	Image (PNG, JPEG ou WebP, 5 Mo max.)	画像(PNG、JPEG、WebP、最大5 MB)
+Quelle / Urheber (Pflicht, wird unter dem Bild gezeigt)	Source / author (required, shown below the image)	Source / auteur (obligatoire, affiché sous l'image)	出典/作者(必須、画像の下に表示)
+Nur Bilder, die ihr verwenden dürft. Das Bild wird auf dem Server neu kodiert (Metadaten entfernt) und von dort ausgeliefert.	Only images you are allowed to use. The image is re-encoded on the server (metadata removed) and served from there.	Uniquement des images que vous avez le droit d'utiliser. L'image est ré-encodée sur le serveur (métadonnées supprimées) et servie depuis celui-ci.	使用が許可されている画像のみ。画像はサーバー上で再エンコード(メタデータ削除)され、サーバーから配信されます。
+Hochgeladenes Bild entfernen	Remove uploaded image	Supprimer l'image téléversée	アップロードした画像を削除
+Titelbild gespeichert.	Cover image saved.	Image de couverture enregistrée.	カバー画像を保存しました。
+Titelbild entfernt.	Cover image removed.	Image de couverture supprimée.	カバー画像を削除しました。

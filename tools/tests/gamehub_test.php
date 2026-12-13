@@ -32,7 +32,7 @@ $db = gh_db();
 $sdb = site_db();
 $tag = bin2hex(random_bytes(3));
 $NOW = (int)strtotime('2026-12-12 12:00:00');
-foreach (['gh_steam_covers' => '0', 'gh_giveaways' => '1', 'gh_feeds' => '', 'gh_feed_state' => '', 'gh_import_req' => '', 'discord_nsfw_off' => '0', 'maintenance' => '0', 'maintenance_from' => '', 'maintenance_until' => ''] as $k => $v) set_setting($k, $v);
+foreach (['gh_steam_covers' => '0', 'gh_gog_covers' => '0', 'gh_commons_covers' => '0', 'gh_giveaways' => '1', 'gh_feeds' => '', 'gh_feed_state' => '', 'gh_import_req' => '', 'discord_nsfw_off' => '0', 'maintenance' => '0', 'maintenance_from' => '', 'maintenance_until' => ''] as $k => $v) set_setting($k, $v);
 
 // ---------- Registrierung ----------
 t(isset(PERMISSIONS['gamehub.moderate']) && isset(ROLE_PERM_TITLES['gamehub.moderate']) && in_array('gamehub.moderate', role_permissions(1, true), true), 'Recht gamehub.moderate (mit Kurztitel); Administratoren haben es (' . $engine . ')');
@@ -53,7 +53,7 @@ $fx = $root . '/tools/tests/fixtures/gamehub';
 $NET = ['fixtures' => $fx, 'real' => false, 'calls' => [], 'fail_main' => false, 'rate429' => 0, 'feeds' => [], 'gp' => (string)file_get_contents($fx . '/gamerpower.json'), 'gp_code' => 200, 'bytes' => []];
 $ymd = fn(int $days) => date('Y-m-d', $NOW + $days * 86400) . 'T00:00:00Z';
 $WD = ['games' => [
-    1 => ['mod' => 1000, 'de' => 'The Legend of Zelda: Breath of the Wild', 'en' => 'The Legend of Zelda: Breath of the Wild', 'date' => '2017-03-03T00:00:00Z', 'site' => 'https://www.zelda.com/breath-of-the-wild/'],
+    1 => ['mod' => 1000, 'de' => 'The Legend of Zelda: Breath of the Wild', 'en' => 'The Legend of Zelda: Breath of the Wild', 'date' => '2017-03-03T00:00:00Z', 'site' => 'https://www.zelda.com/breath-of-the-wild/', 'img' => 'http://commons.wikimedia.org/wiki/Special:FilePath/Zelda%20BOTW%20cover.jpg'],
     2 => ['mod' => 1000, 'de' => 'Portal 2', 'en' => 'Portal 2', 'date' => '2011-04-18T00:00:00Z', 'steam' => '620', 'gog' => 'portal_2', 'pcgw' => 'Portal_2'],
     3 => ['mod' => 1000, 'de' => 'Die Siedler', 'en' => 'The Settlers', 'date' => '1993-01-01T00:00:00Z'],
     4 => ['mod' => 1000, 'de' => '', 'en' => 'Counter-Strike 2', 'date' => '2023-09-27T00:00:00Z', 'steam' => '730'],
@@ -69,7 +69,7 @@ $WD = ['games' => [
     15 => ['mod' => 1000, 'de' => 'Adult Test Game', 'en' => 'Adult Test Game', 'date' => '2019-01-02T00:00:00Z'],
     16 => ['mod' => 1000, 'de' => '', 'en' => 'Hidden Hentai Title', 'date' => '2019-01-03T00:00:00Z'],
     17 => ['mod' => 1000, 'de' => 'Erotik Beispiel', 'en' => '', 'date' => '2019-01-04T00:00:00Z'],
-    14 => ['mod' => 1000, 'de' => 'Unsichere Werte', 'en' => 'Unsafe Values', 'steam' => 'abc', 'site' => 'javascript:alert(1)', 'gog' => '../etc', 'pcgw' => 'Mit Leerzeichen', 'date' => '1850-05-05T00:00:00Z'],
+    14 => ['mod' => 1000, 'de' => 'Unsichere Werte', 'en' => 'Unsafe Values', 'steam' => 'abc', 'site' => 'javascript:alert(1)', 'gog' => '../etc', 'pcgw' => 'Mit Leerzeichen', 'img' => '../../etc/passwd.png', 'date' => '1850-05-05T00:00:00Z'],
 ], 'rel' => [
     1 => ['platform' => [19610114, 15618653], 'genre' => [501], 'developer' => [601], 'publisher' => [601], 'mode' => [208850], 'usk' => [701]],
     2 => ['platform' => [1406], 'genre' => [502], 'developer' => [602], 'publisher' => [602], 'mode' => [208850, 6895044]],
@@ -118,7 +118,7 @@ $GLOBALS['__net_http'] = function ($method, $url, $ip, $headers, $body) use (&$N
             $rows = [];
             foreach ($ids as $id) { $g = $WD['games'][$id] ?? null; if (!$g) continue; $r = ['g' => $uri($id)];
                 if (($g['de'] ?? '') !== '') $r['de'] = $lit($g['de'], 'de'); if (($g['en'] ?? '') !== '') $r['en'] = $lit($g['en'], 'en');
-                foreach (['date', 'steam', 'gog', 'pcgw', 'site'] as $k) if (($g[$k] ?? '') !== '') $r[$k] = $lit($g[$k]);
+                foreach (['date', 'steam', 'gog', 'pcgw', 'site', 'img'] as $k) if (($g[$k] ?? '') !== '') $r[$k] = $lit($g[$k]);
                 $rows[] = $r; }
             return $ok($sparql($rows));
         }
@@ -160,6 +160,10 @@ t(gh_game(3)['title'] === 'Die Siedler' && gh_game(3)['title_en'] === 'The Settl
 t($g1['terms']['platform'] === [15618653 => 'Wii U', 19610114 => 'Nintendo Switch'] && $g1['terms']['genre'][501] === 'Action-Adventure' && $g1['terms']['developer'][601] === 'Nintendo' && $g1['terms']['usk'][701] === 'USK 12', 'Begriffe: Plattformen/Genre/Entwickler/USK mit deutschem Namen, sonst englisch');
 $g14 = gh_game(14);
 t($g14 && $g14['steam_id'] === '' && $g14['website'] === '' && $g14['gog_id'] === '' && $g14['pcgw_id'] === '' && (int)$g14['rel_date'] === 0, 'Q14: unsichere Werte (Steam „abc“, javascript:-Adresse, GOG „../etc“, PCGW mit Leerzeichen, Jahr 1850) werden verworfen');
+$g1i = gh_game(1);
+t($g1i && $g1i['img_wd'] === 'Zelda BOTW cover.jpg' && $g14['img_wd'] === '' && $g2['img_wd'] === '', 'Import: Wikidata-Bild (P18/P154) als Commons-Dateiname gespeichert (aus der Special:FilePath-Adresse), unsichere Namen (../) verworfen');
+t(gh_wd_commons_file('http://commons.wikimedia.org/wiki/Special:FilePath/A%20b%28c%29.PNG') === 'A b(c).PNG' && gh_wd_commons_file('x.exe') === '' && gh_wd_commons_file('a/b.png') === '' && gh_wd_commons_file('a#b.png') === '' && gh_wd_commons_file('') === '', 'gh_wd_commons_file: nur sichere Bilddateinamen');
+t(in_array('img_wd', db_columns($db, 'games'), true) && (int)$db->query('PRAGMA user_version')->fetchColumn() === 3, 'Schema: Spalte games.img_wd (Version 3, additiv) (' . $engine . ')');
 t(gh_norm('Ärger im Paradies') === $db->query('SELECT n_de FROM games WHERE qid = 8')->fetchColumn() && strpos((string)$db->query('SELECT norm FROM games WHERE qid = 8')->fetchColumn(), 'trouble in paradise') !== false, 'Suchform (norm, n_de) gespeichert, beide Sprachen durchsuchbar');
 // 18+: der Game Hub zeigt keine 18+-Spiele (Genre „adult video game“ u. Ä.) – nur unsichtbare Platzhalter
 t((int)$db->query('SELECT COUNT(*) FROM games WHERE qid IN (15, 16, 17) AND deleted = 2')->fetchColumn() === 3 && gh_game(15) === null && gh_game(16) === null && gh_game(17) === null && gh_search(['q' => 'adult test'])['total'] === 0 && gh_search(['q' => 'hentai'])['total'] === 0 && gh_search(['q' => 'erotik'])['total'] === 0
@@ -765,6 +769,13 @@ try {
     $r = http('GET', '/gamehub.php?g=Q1');
     t(!str_contains($r['body'], 'gamehub.php?cover=1'), 'Spiel ohne Steam-Kennung: weiter Platzhalter');
     set_setting('gh_steam_covers', '0');
+    $r = http('GET', '/gamehub.php?g=Q2', $login('mod'));
+    t(str_contains($r['body'], 'Titelbild verwalten') && str_contains($r['body'], 'name="action" value="cover_upload"') && str_contains($r['body'], 'enctype="multipart/form-data"') && str_contains($r['body'], 'name="credit"'), 'Moderation: „Titelbild verwalten“ mit Upload-Formular und Pflicht-Quellenzeile');
+    $r = http('GET', '/gamehub.php?g=Q2', $login('a'));
+    t(!str_contains($r['body'], 'Titelbild verwalten') && !str_contains($r['body'], 'cover_upload'), 'Mitglied und Gast sehen kein Upload-Formular');
+    t(!str_contains(http('GET', '/gamehub.php?g=Q2')['body'], 'cover_upload'), 'Gast: kein Upload-Formular');
+    $r = http('POST', '/gamehub.php', $login('a'), ['action' => 'cover_upload', 'g' => 'Q2', 'credit' => 'x y z', '_t' => $token(http('GET', '/gamehub.php?g=Q2', $login('a'))['body'])], $origin);
+    t($r['code'] === 303 && !gh_cover_up_exists(2), 'Upload als Mitglied über die Seite: abgewiesen, nichts gespeichert');
 
     // Zentrale
     $jadm = $login('adm');
@@ -772,8 +783,12 @@ try {
     t($r['code'] === 200 && str_contains($r['body'], 'Import starten') && str_contains($r['body'], 'Steam-Titelbilder') && str_contains($r['body'], 'News-Feeds') && str_contains($r['body'], 'Prüf-Warteschlange') && str_contains($r['body'], 'Kurzhilfe'), 'Admin → Game Hub: Import, Schalter, Feeds, Warteschlange, Kurzhilfe');
     t(str_contains($r['body'], 'US-Anbieter') && str_contains($r['body'], 'CLOUD Act'), 'Steam-Schalter nennt den Grund (US-Anbieter, CLOUD Act)');
     $adminPost = fn(string $jar, array $p) => http('POST', '/admin.php', $jar, ['tab' => 'gamehub'] + $p, $origin);
-    $r = $adminPost($jadm, ['action' => 'gh_settings', 'covers' => '1', 'giveaways' => '1']);
-    t(in_array($r['code'], [200, 302, 303], true) && $dbset('gh_steam_covers') === '1' && $dbset('gh_giveaways') === '1', 'Admin speichert die Schalter');
+    $r = $adminPost($jadm, ['action' => 'gh_settings', 'covers' => '1', 'gog_covers' => '1', 'commons_covers' => '1', 'giveaways' => '1']);
+    t(in_array($r['code'], [200, 302, 303], true) && $dbset('gh_steam_covers') === '1' && $dbset('gh_gog_covers') === '1' && $dbset('gh_commons_covers') === '1' && $dbset('gh_giveaways') === '1', 'Admin speichert die Schalter (Steam, GOG, Commons, Gratis-Spiele)');
+    $r = http('GET', '/admin.php?tab=gamehub', $jadm);
+    t(str_contains($r['body'], 'GOG-Titelbilder') && str_contains($r['body'], 'CD PROJEKT, Polen – EU') && str_contains($r['body'], 'Wikimedia Commons') && str_contains($r['body'], 'US-Stiftung, CLOUD Act') && substr_count($r['body'], 'name="gog_covers" value="1" checked') === 1, 'Admin: GOG-/Commons-Schalter mit Anbieter und Land (EU bzw. US-Stiftung, CLOUD Act), Zustand sichtbar');
+    $adminPost($jadm, ['action' => 'gh_settings', 'giveaways' => '1']);
+    t($dbset('gh_gog_covers') === '0' && $dbset('gh_commons_covers') === '0' && $dbset('gh_steam_covers') === '0', 'Admin: ohne Häkchen sind alle Bild-Schalter aus');
     $r = $adminPost($jadm, ['action' => 'gh_feeds', 'feed_name' => ['PCG', 'Neu'], 'feed_url' => [$f1, 'http://unsicher.example/x'], 'feed_lang' => ['de', 'de'], 'feed_on' => [0 => '1', 1 => '1']]);
     t(!in_array('http://unsicher.example/x', array_column(json_decode($dbset('gh_feeds') ?: '[]', true), 'url'), true) && str_contains(urldecode($r['head']), 'error=') && str_contains(urldecode($r['head']), 'https'), 'Admin: unsichere Feed-Adresse (http) wird abgelehnt (Fehlermeldung, nichts gespeichert)');
     $r = $adminPost($jadm, ['action' => 'gh_feeds', 'feed_name' => ['PCG', 'GOL'], 'feed_url' => [$f1, $f2], 'feed_lang' => ['de', 'en'], 'feed_on' => [0 => '1', 1 => '1']]);
@@ -872,6 +887,159 @@ t($ct === 'image/svg+xml' && !is_file(gh_cover_dir() . '/620.jpg'), 'Inhalt ist 
 set_setting('gh_steam_covers', '0'); @unlink(gh_cover_dir() . '/620.none'); $c3 = count($NET['calls']); [$ct] = gh_cover_response(2);
 t($ct === 'image/svg+xml' && count($NET['calls']) === $c3, 'Schalter aus: nie ein Abruf bei Steam');
 t(gh_covers_on() === false && strpos(strtolower((string)file_get_contents($root . '/inc/modules/gamehub.php')), 'steamstatic.com/steam/apps/') !== false && substr_count((string)file_get_contents($root . '/inc/modules/gamehub.php'), "net_fetch('https://cdn.akamai.steamstatic.com") === 1 && substr_count((string)file_get_contents($root . '/gamehub.php'), 'steamstatic') === 0, 'der Steam-Abruf steht nur an einer Stelle im Server-Code (net_fetch) und nie in der Seite');
+
+// ---------- Weitere Bildquellen: Upload der Moderation, GOG, Wikimedia Commons (Reihenfolge, Schalter, Fehlerfälle) ----------
+$mkimg = function (string $type, int $w, int $h): string { $im = imagecreatetruecolor($w, $h); imagefill($im, 0, 0, imagecolorallocate($im, 200, 90, 30)); imagefilledellipse($im, (int)($w / 2), (int)($h / 2), (int)($w / 2), (int)($h / 2), imagecolorallocate($im, 20, 200, 120));
+    ob_start(); $type === 'png' ? imagepng($im) : ($type === 'gif' ? imagegif($im) : imagejpeg($im, null, 80)); imagedestroy($im); return ob_get_clean(); };
+$up = fn(string $p) => ['tmp_name' => $p, 'error' => UPLOAD_ERR_OK, 'name' => basename($p), 'size' => (int)filesize($p)];
+$GLOBALS['__gm_test_upload'] = true;
+$resetRate = fn() => array_map('unlink', glob(DATA_DIR . '/nexuswarn/rate_*') ?: []);
+$wipeCovers = function () { foreach (glob(gh_cover_dir() . '/*') ?: [] as $f) @unlink($f); @unlink(DATA_DIR . '/cache/gamehub_cover_budget.json'); };
+foreach (['gh_steam_covers', 'gh_gog_covers', 'gh_commons_covers'] as $k) set_setting($k, '0');
+$wipeCovers();
+file_put_contents($tmp . '/c.png', $mkimg('png', 1400, 700)); file_put_contents($tmp . '/c.jpg', $mkimg('jpg', 640, 300)); file_put_contents($tmp . '/c.gif', $mkimg('gif', 300, 200));
+file_put_contents($tmp . '/c.txt', '<?php echo 1; ?>'); file_put_contents($tmp . '/big.jpg', $mkimg('jpg', 300, 200) . str_repeat('A', GH_COVER_UPLOAD_MAX + 10)); file_put_contents($tmp . '/tiny.png', $mkimg('png', 40, 20));
+$resetRate();
+t(throws(fn() => gh_cover_upload($u('a'), 2, 'Quelle Test', $up($tmp . '/c.png')), 'Recht', GhRule::class) && throws(fn() => gh_cover_upload(null, 2, 'Quelle Test', $up($tmp . '/c.png')), 'anmelden') && !gh_cover_up_exists(2), 'Upload: Mitglied ohne Recht und Gast abgewiesen, nichts gespeichert');
+t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Aktion verweigert' AND detail LIKE '%Titelbild hochladen%'")->fetchColumn() >= 1, 'Upload ohne Recht steht im Protokoll');
+t(throws(fn() => gh_cover_upload($u('mod'), 2, 'Quelle Test', $up($tmp . '/c.txt')), 'PNG, JPEG') && throws(fn() => gh_cover_upload($u('mod'), 2, 'Quelle Test', $up($tmp . '/c.gif')), 'PNG, JPEG')
+    && throws(fn() => gh_cover_upload($u('mod'), 2, 'Quelle Test', $up($tmp . '/big.jpg')), 'zu groß') && throws(fn() => gh_cover_upload($u('mod'), 2, 'Quelle Test', $up($tmp . '/tiny.png')), 'unpassende Größe')
+    && throws(fn() => gh_cover_upload($u('mod'), 2, 'Quelle Test', null), 'wählen') && throws(fn() => gh_cover_upload($u('mod'), 999999, 'Quelle Test', $up($tmp . '/c.png')), 'Spiel'), 'Upload: Text, GIF, über 5 MB, zu klein, fehlend, unbekanntes Spiel abgelehnt');
+t(throws(fn() => gh_cover_upload($u('mod'), 2, '', $up($tmp . '/c.png')), 'Quelle') && throws(fn() => gh_cover_upload($u('mod'), 2, "  \n ", $up($tmp . '/c.png')), 'Quelle') && !gh_cover_up_exists(2), 'Upload: Quellenzeile ist Pflicht');
+$GLOBALS['__gm_test_upload'] = false;
+t(throws(fn() => gh_cover_upload($u('mod'), 2, 'Quelle Test', $up($tmp . '/c.png')), 'fehlgeschlagen') && !gh_cover_up_exists(2), 'Upload: nur echte HTTP-Uploads (is_uploaded_file)');
+$GLOBALS['__gm_test_upload'] = true;
+// Attrappe für GOG, Steam und Commons (nie echtes Netz)
+$CV = ['gog_catalog' => '', 'gog_img' => ['code' => 200, 'headers' => ['content-type' => 'image/png'], 'body' => '', 'error' => ''], 'steam' => ['code' => 200, 'headers' => ['content-type' => 'image/jpeg'], 'body' => $jpeg, 'error' => ''],
+    'thumb' => ['code' => 200, 'headers' => ['content-type' => 'image/jpeg'], 'body' => '', 'error' => ''], 'orig' => ['code' => 200, 'headers' => ['content-type' => 'image/jpeg'], 'body' => '', 'error' => ''], 'log' => []];
+$CV['gog_img']['body'] = $mkimg('png', 1400, 700); $CV['thumb']['body'] = $mkimg('jpg', 500, 300); $CV['orig']['body'] = $mkimg('png', 3000, 1500);
+$GLOBALS['__net_http'] = function ($m, $u, $ip, $h, $b) use ($prevHttp, &$CV, &$NET) {
+    $host = (string)parse_url($u, PHP_URL_HOST);
+    if (in_array($host, ['catalog.gog.com', 'cdn.akamai.steamstatic.com', 'upload.wikimedia.org'], true) || str_ends_with($host, 'gog-statics.com') || $host === 'images.gog-statics.com.evil.example') {
+        $CV['log'][] = $host . (str_contains($u, '/thumb/') ? ' thumb' : ($host === 'upload.wikimedia.org' ? ' orig' : '')) . ' ' . $u;
+        if ($host === 'catalog.gog.com') return $CV['gog_catalog'] instanceof Closure ? ($CV['gog_catalog'])($u) : ['code' => 200, 'headers' => ['content-type' => 'application/json'], 'body' => $CV['gog_catalog'], 'error' => ''];
+        if (str_ends_with($host, 'gog-statics.com')) return $CV['gog_img'];
+        if ($host === 'cdn.akamai.steamstatic.com') return $CV['steam'];
+        return str_contains($u, '/thumb/') ? $CV['thumb'] : $CV['orig'];
+    }
+    return $prevHttp($m, $u, $ip, $h, $b);
+};
+$h64 = str_repeat('ab', 32);
+$cat = fn(array $products) => json_encode(['products' => $products, 'productCount' => count($products)]);
+// 1. Upload (Moderation)
+$resetRate();
+foreach (['gh_steam_covers', 'gh_gog_covers', 'gh_commons_covers'] as $k) set_setting($k, '1');
+$db->exec("UPDATE games SET img_wd = 'Portal 2 logo.png' WHERE qid = 2");
+gh_cover_upload($u('mod'), 2, 'Pressekit <b>Valve</b> & "Co"', $up($tmp . '/c.png'));
+$upf = gh_cover_up_file(2);
+$ib = (string)file_get_contents($upf); $ii = getimagesizefromstring($ib);
+t(gh_cover_up_exists(2) && $ii && $ii[2] === IMAGETYPE_JPEG && $ii[0] === 1000 && gh_cover_up_credit(2) === 'Pressekit <b>Valve</b> & "Co"', 'Upload: als JPEG neu kodiert (auf 1000 px verkleinert), Quelle gespeichert');
+$c0 = count($CV['log']); [$ct, $body, $ttl] = gh_cover_response(2);
+t($ct === 'image/jpeg' && $body === $ib && count($CV['log']) === $c0, 'Quelle 1: hochgeladenes Bild gewinnt vor GOG/Steam/Commons – kein Abruf bei Dritten, vom eigenen Server');
+$gh = gh_game(2); $html = gh_cover_credit_html($gh);
+t(str_contains($html, 'Bild:') && str_contains($html, 'Pressekit &lt;b&gt;Valve&lt;/b&gt; &amp; &quot;Co&quot;') && !str_contains($html, '<b>Valve') && str_contains(gh_cover_html($gh), 'gamehub.php?cover=2'), 'Quellenzeile unter dem Bild („Bild: …“) ist escaped; <img> zeigt auf die eigene Seite');
+file_put_contents($tmp . '/exif.jpg', substr($mkimg('jpg', 640, 300), 0, 2) . "\xFF\xE1\x00\x10Exif\x00\x00GEHEIMGPS" . substr($mkimg('jpg', 640, 300), 2));
+$resetRate(); gh_cover_upload($u('mod'), 2, 'Zweites Bild', $up($tmp . '/exif.jpg'));
+t(gh_cover_up_credit(2) === 'Zweites Bild' && !str_contains((string)file_get_contents($upf), 'GEHEIMGPS') && count(glob(gh_cover_dir() . '/q2.*')) === 2, 'neuer Upload ersetzt das alte Bild; Metadaten (EXIF) sind weg');
+t(throws(fn() => gh_cover_remove($u('a'), 2), 'Recht', GhRule::class) && gh_cover_up_exists(2), 'Entfernen: Mitglied abgewiesen');
+gh_cover_remove($u('mod'), 2);
+t(!gh_cover_up_exists(2) && !is_file(gh_cover_up_meta_file(2)) && (int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action IN ('Game Hub: Titelbild hochgeladen', 'Game Hub: Titelbild entfernt')")->fetchColumn() >= 3 && throws(fn() => gh_cover_remove($u('mod'), 2), 'kein hochgeladenes'), 'Entfernen: Dateien weg, Hochladen/Entfernen im Protokoll');
+// 2. GOG
+$wipeCovers();
+foreach (['gh_steam_covers', 'gh_gog_covers', 'gh_commons_covers'] as $k) set_setting($k, '0');
+$CV['log'] = []; [$ct] = gh_cover_response(2);
+t($ct === 'image/svg+xml' && !$CV['log'] && !str_contains(gh_cover_html(gh_game(2)), '<img'), 'alle Schalter aus: kein Abruf bei GOG/Steam/Commons, Platzhalter ohne <img>');
+set_setting('gh_gog_covers', '1');
+t(str_contains(gh_cover_html(gh_game(2)), 'gamehub.php?cover=2') && str_contains(gh_cover_html(gh_game(2)), 'alt=""') && str_contains(gh_cover_html(gh_game(2)), 'aria-hidden="true"') && str_contains(gh_cover_html(gh_game(2)), 'data-no-i18n>P'), 'GOG-Schalter an + GOG-Kennung: <img> auf die eigene Seite, Initialen und aria-hidden bleiben');
+t(!str_contains(gh_cover_html(gh_game(3)), '<img') && !str_contains(gh_cover_html(gh_game(1)), '<img'), 'Spiele ohne GOG-Kennung (Schalter nur GOG): kein <img>');
+$CV['gog_catalog'] = $cat([['slug' => 'portal_2_soundtrack', 'coverHorizontal' => 'https://images.gog-statics.com/' . $h64 . '.png'], ['slug' => 'portal_2', 'coverHorizontal' => 'https://images-3.gog-statics.com/' . $h64 . '.png']]);
+$CV['log'] = []; [$ct, $body] = gh_cover_response(2);
+$ii = getimagesizefromstring($body);
+t($ct === 'image/jpeg' && $ii && $ii[2] === IMAGETYPE_JPEG && $ii[0] === 800 && count($CV['log']) === 2 && str_starts_with($CV['log'][0], 'catalog.gog.com https://catalog.gog.com/v1/catalog?query=portal%202&') && str_starts_with($CV['log'][1], 'images-3.gog-statics.com') && is_file(gh_cover_dir() . '/gog-portal_2.jpg'), 'GOG: Katalog nach dem Titel, Produkt mit gleichem Slug, Bild von images-N.gog-statics.com; als JPEG (800 px) lokal gespeichert');
+$CV['log'] = []; [$ct] = gh_cover_response(2);
+t($ct === 'image/jpeg' && !$CV['log'], 'GOG: zweiter Aufruf aus dem lokalen Speicher');
+t(gh_cover_credit(gh_game(2)) === null, 'GOG-Bild: keine Commons-Quellenzeile');
+// Reihenfolge GOG vor Steam
+set_setting('gh_steam_covers', '1');
+t($ct === 'image/jpeg', 'Reihenfolge: GOG (lokal) wird vor Steam geliefert');
+$wipeCovers(); $CV['log'] = []; [$ct] = gh_cover_response(2);
+t($ct === 'image/jpeg' && count($CV['log']) === 2 && !array_filter($CV['log'], fn($l) => str_starts_with($l, 'cdn.akamai')), 'Reihenfolge: bei beiden Schaltern holt der Server zuerst GOG – Steam wird nicht mehr gefragt');
+// falsche Hosts / unpassende Antworten
+$bad = function (string $why, string $catalog, ?array $img = null) use (&$CV, $wipeCovers, $cat) {
+    $wipeCovers(); set_setting('gh_steam_covers', '0'); $CV['gog_catalog'] = $catalog; $keep = $CV['gog_img']; if ($img) $CV['gog_img'] = $img; $CV['log'] = [];
+    [$ct] = gh_cover_response(2); $log = $CV['log']; $CV['gog_img'] = $keep;
+    return [$ct === 'image/svg+xml' && !is_file(gh_cover_dir() . '/gog-portal_2.jpg') && is_file(gh_cover_dir() . '/gog-portal_2.none'), $log];
+};
+[$ok, $log] = $bad('fremder Host', $cat([['slug' => 'portal_2', 'coverHorizontal' => 'https://evil.example/' . $h64 . '.png']]));
+t($ok && count($log) === 1, 'GOG: Bild-Adresse mit fremdem Host wird nie abgerufen (nur der Katalog-Abruf), Platzhalter, Fehlschlag gemerkt');
+[$ok, $log] = $bad('Host-Trick', $cat([['slug' => 'portal_2', 'coverHorizontal' => 'https://images.gog-statics.com.evil.example/' . $h64 . '.png']]));
+t($ok && count($log) === 1, 'GOG: Host mit angehängter fremder Domain abgelehnt');
+[$ok, $log] = $bad('Pfad', $cat([['slug' => 'portal_2', 'coverHorizontal' => 'https://images.gog-statics.com/../x.png?a=b']]));
+t($ok && count($log) === 1, 'GOG: unerwarteter Bild-Pfad abgelehnt');
+[$ok] = $bad('anderer Slug', $cat([['slug' => 'portal_2_deluxe', 'coverHorizontal' => 'https://images.gog-statics.com/' . $h64 . '.png']]));
+t($ok, 'GOG: nur Produkt mit exakt gleichem Slug zählt');
+[$ok] = $bad('kein JSON', '<html>blockiert</html>');
+t($ok, 'GOG: keine JSON-Antwort → Platzhalter');
+[$ok] = $bad('HTML statt Bild', $cat([['slug' => 'portal_2', 'coverHorizontal' => 'https://images.gog-statics.com/' . $h64 . '.png']]), ['code' => 200, 'headers' => ['content-type' => 'text/html'], 'body' => '<html>', 'error' => '']);
+t($ok, 'GOG: falscher Inhaltstyp → nichts gespeichert');
+[$ok] = $bad('kaputtes Bild', $cat([['slug' => 'portal_2', 'coverHorizontal' => 'https://images.gog-statics.com/' . $h64 . '.png']]), ['code' => 200, 'headers' => ['content-type' => 'image/png'], 'body' => 'kein bild' . str_repeat('x', 900), 'error' => '']);
+t($ok, 'GOG: Inhalt ist kein Bild → nichts gespeichert');
+$c0 = count($CV['log']); gh_cover_response(2);
+t(count($CV['log']) === $c0, 'GOG: nach Fehlschlag kein erneuter Abruf');
+// vorübergehender Fehler: nur 1 Stunde Pause
+$wipeCovers(); $CV['gog_catalog'] = fn($u) => ['code' => 429, 'headers' => [], 'body' => 'slow', 'error' => '']; $CV['log'] = []; gh_cover_response(2);
+$nf = (string)file_get_contents(gh_cover_dir() . '/gog-portal_2.none');
+t(preg_match('/^\d+:3600$/', $nf) === 1 && gh_cover_none_active(gh_cover_dir() . '/gog-portal_2.none'), 'GOG: 429 → nur 1 Stunde Pause (kein 7-Tage-Sperre)');
+file_put_contents(gh_cover_dir() . '/gog-portal_2.none', (time() - 4000) . ':3600'); $CV['gog_catalog'] = $cat([['slug' => 'portal_2', 'coverHorizontal' => 'https://images.gog-statics.com/' . $h64 . '.png']]); $CV['log'] = [];
+[$ct] = gh_cover_response(2);
+t($ct === 'image/jpeg' && count($CV['log']) === 2, 'GOG: nach Ablauf der Pause wird erneut geholt');
+// Stundenbudget
+$wipeCovers(); file_put_contents(DATA_DIR . '/cache/gamehub_cover_budget.json', json_encode(['h' => (int)floor(time() / 3600), 'n' => 40])); $CV['log'] = []; [$ct] = gh_cover_response(2);
+t($ct === 'image/svg+xml' && !$CV['log'] && !is_file(gh_cover_dir() . '/gog-portal_2.none'), 'Stundenbudget (40) aufgebraucht: kein Abruf, Platzhalter, kein Fehlschlag-Merker');
+// 3. Commons
+$wipeCovers();
+foreach (['gh_steam_covers', 'gh_gog_covers', 'gh_commons_covers'] as $k) set_setting($k, '0');
+t(!str_contains(gh_cover_html(gh_game(1)), '<img'), 'Commons-Schalter aus: auch mit Wikidata-Bild kein <img>');
+$CV['log'] = []; [$ct] = gh_cover_response(1); t($ct === 'image/svg+xml' && !$CV['log'], 'Commons-Schalter aus: kein Abruf bei Wikimedia');
+set_setting('gh_commons_covers', '1');
+t(str_contains(gh_cover_html(gh_game(1)), 'gamehub.php?cover=1') && !str_contains(gh_cover_html(gh_game(3)), '<img'), 'Commons-Schalter an: <img> nur bei Spielen mit Wikidata-Bild');
+$CV['log'] = []; [$ct, $body] = gh_cover_response(1);
+$ii = getimagesizefromstring($body); $nm = 'Zelda_BOTW_cover.jpg'; $hh = md5($nm);
+t($ct === 'image/jpeg' && $ii && $ii[2] === IMAGETYPE_JPEG && count($CV['log']) === 1 && $CV['log'][0] === 'upload.wikimedia.org thumb https://upload.wikimedia.org/wikipedia/commons/thumb/' . $hh[0] . '/' . substr($hh, 0, 2) . '/' . $nm . '/500px-' . $nm, 'Commons: Vorschaubild (500 px) von upload.wikimedia.org nach dem MediaWiki-Pfadschema (md5 des Dateinamens)');
+$cr = gh_cover_credit(gh_game(1)); $chtml = gh_cover_credit_html(gh_game(1));
+t($cr && $cr['kind'] === 'commons' && str_contains($chtml, 'href="https://commons.wikimedia.org/wiki/File:Zelda_BOTW_cover.jpg"') && str_contains($chtml, 'Bild:') && str_contains($chtml, 'Wikimedia Commons') && str_contains($chtml, 'rel="noopener noreferrer nofollow"'), 'Commons: „Bild: Wikimedia Commons“ mit Link auf die Datei-Seite');
+$CV['log'] = []; gh_cover_response(1); t(!$CV['log'], 'Commons: zweiter Aufruf lokal');
+// Vorschau scheitert (400) → Original, serverseitig verkleinert
+$wipeCovers(); $CV['thumb'] = ['code' => 400, 'headers' => ['content-type' => 'text/html'], 'body' => 'x', 'error' => '']; $CV['log'] = []; [$ct, $body] = gh_cover_response(1); $ii = getimagesizefromstring($body);
+t($ct === 'image/jpeg' && $ii && $ii[0] === 800 && count($CV['log']) === 2 && str_contains($CV['log'][1], 'orig https://upload.wikimedia.org/wikipedia/commons/' . $hh[0] . '/' . substr($hh, 0, 2) . '/' . $nm), 'Commons: Vorschau nicht verfügbar → Original (3000 px) wird auf dem Server auf 800 px verkleinert');
+$wipeCovers(); $CV['orig'] = ['code' => 404, 'headers' => [], 'body' => '', 'error' => '']; $CV['log'] = []; [$ct] = gh_cover_response(1);
+t($ct === 'image/svg+xml' && is_file(gh_cover_dir() . '/wc-' . substr(sha1('Zelda BOTW cover.jpg'), 0, 16) . '.none') && gh_cover_credit(gh_game(1)) === null, 'Commons: beide Abrufe fehlgeschlagen → Platzhalter, Merker, keine Quellenzeile');
+$CV['thumb'] = ['code' => 200, 'headers' => ['content-type' => 'text/html'], 'body' => '<html>', 'error' => '']; $wipeCovers(); $CV['log'] = []; [$ct] = gh_cover_response(1);
+t($ct === 'image/svg+xml' && count($CV['log']) === 1, 'Commons: 200 mit falschem Inhaltstyp → Platzhalter, kein zweiter Versuch');
+$CV['thumb'] = ['code' => 200, 'headers' => ['content-type' => 'image/jpeg'], 'body' => $mkimg('jpg', 500, 300), 'error' => ''];
+// Dateinamen mit Sonderzeichen werden nie als Adresse benutzt
+$db->exec("UPDATE games SET img_wd = '../../x/y.png' WHERE qid = 3"); $db->exec("UPDATE games SET img_wd = 'Datei.svg' WHERE qid = 4");
+$wipeCovers(); $CV['log'] = []; [$ct] = gh_cover_response(3);
+t($ct === 'image/svg+xml' && !$CV['log'] && !str_contains(gh_cover_html(gh_game(3)), '<img'), 'Commons: unsicherer Dateiname in der Datenbank wird nie abgerufen');
+[, $o] = gh_commons_urls('Datei.svg'); [$th] = gh_commons_urls('Datei.svg');
+t($o === '' && str_ends_with($th, '/500px-Datei.svg.png'), 'Commons: SVG nur als PNG-Vorschau (kein Original-Abruf)');
+// Reihenfolge GOG → Steam → Commons mit allen Schaltern
+foreach (['gh_steam_covers', 'gh_gog_covers', 'gh_commons_covers'] as $k) set_setting($k, '1');
+$db->exec("UPDATE games SET img_wd = 'Portal 2 logo.png' WHERE qid = 2");
+$wipeCovers(); $CV['gog_catalog'] = $cat([]); $CV['log'] = []; [$ct] = gh_cover_response(2);
+$hosts = array_map(fn($l) => explode(' ', $l)[0], $CV['log']);
+t($ct === 'image/jpeg' && $hosts === ['catalog.gog.com', 'cdn.akamai.steamstatic.com'], 'Reihenfolge: GOG ohne Treffer → Steam liefert; Commons wird nicht mehr gefragt');
+$wipeCovers(); $CV['steam'] = ['code' => 404, 'headers' => [], 'body' => '', 'error' => '']; $CV['log'] = []; [$ct] = gh_cover_response(2);
+$hosts = array_map(fn($l) => explode(' ', $l)[0], $CV['log']);
+t($ct === 'image/jpeg' && $hosts === ['catalog.gog.com', 'cdn.akamai.steamstatic.com', 'upload.wikimedia.org'] && gh_cover_credit(gh_game(2))['kind'] === 'commons', 'Reihenfolge: GOG → Steam → Commons (erst wenn die früheren nichts liefern); Quellenzeile nennt Commons');
+gh_cover_upload($u('mod'), 2, 'Eigenes Bild', $up($tmp . '/c.jpg')); $CV['log'] = []; [$ct, $body] = gh_cover_response(2);
+t($ct === 'image/jpeg' && !$CV['log'] && gh_cover_credit(gh_game(2))['kind'] === 'upload' && gh_cover_credit(gh_game(2))['text'] === 'Eigenes Bild', 'Reihenfolge: der Upload der Moderation steht vor allem anderen');
+gh_cover_remove($u('mod'), 2);
+t(str_contains(gh_cover_credit_html(gh_game(2)), 'commons.wikimedia.org'), 'nach dem Entfernen greift wieder die nächste Quelle (lokal vorhanden)');
+$wipeCovers(); foreach (['gh_steam_covers', 'gh_gog_covers', 'gh_commons_covers'] as $k) set_setting($k, '0');
+$cs = (string)file_get_contents($root . '/inc/modules/gamehub_cover.php') . (string)file_get_contents($root . '/inc/modules/gamehub.php');
+t(substr_count($cs, 'net_fetch(') === 4 && substr_count((string)file_get_contents($root . '/gamehub.php'), 'net_fetch') === 0 && substr_count($cs, "'host_ok'") === 4, 'jeder Abruf (Steam, GOG-Katalog, GOG-Bild, Commons) hat ein eigenes host_ok; die Seite ruft nie selbst ab');
+$GLOBALS['__gm_test_upload'] = false;
 
 $rm = function (string $d) use (&$rm) { foreach (glob($d . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (in_array(basename($f), ['.', '..'], true)) continue; is_dir($f) && !is_link($f) ? $rm($f) : @unlink($f); } @rmdir($d); };
 if (!getenv('GH_TEST_KEEP')) $rm($tmp);
