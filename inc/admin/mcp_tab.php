@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Zentrale → „🧠 MCP-Zugänge“ (System & Sicherheit, NUR Superuser): Tokens für KI-Clients (Claude, Claude Desktop/Code, andere MCP-Clients),
+ * Zentrale → „🧠 MCP-Zugänge“ (System & Sicherheit, NUR RootAdmins): Tokens für KI-Clients (Claude, Claude Desktop/Code, andere MCP-Clients),
  * die über https://mcp.<domain>/mcp den Obsidian-Vault der Besitzerin lesen und schreiben (server/mcpvault/, „ghostnode mcp install“).
  * Ausstellen nur mit erneuter Bestätigung (Passwort + 2FA, sv_stepup – gilt einige Minuten); das Token erscheint genau einmal.
  * Der Dienst speichert nur den SHA-256; die Webseite speichert gar nichts davon (nur das Protokoll „MCP: Token …“).
@@ -11,10 +11,10 @@ require_once __DIR__ . '/../modules/mcpconn.php';   // 🔌 Claude-Konnektoren (
 
 const MCP_ADMIN_TABS = ['mcp' => ['🧠', 'MCP-Zugänge', 'admin.access']];
 const MCP_ADMIN_ACTIONS = ['mcp_issue' => 'admin.access', 'mcp_revoke' => 'admin.access',
-    // 🔌 Claude-Konnektoren (/mcp/social|server|medien|aktionen, inc/modules/mcpconn.php) – ebenfalls nur Superuser
+    // 🔌 Claude-Konnektoren (/mcp/social|server|medien|aktionen, inc/modules/mcpconn.php) – ebenfalls nur RootAdmin
     'mcp_cc_client_del' => 'admin.access', 'mcp_cc_conn_del' => 'admin.access', 'mcp_cc_revoke_all' => 'admin.access', 'mcp_cc_settings' => 'admin.access'];
 
-/** Bereich nur für Superuser sichtbar (admin.php nimmt ihn sonst gar nicht in die Liste auf) */
+/** Bereich nur für RootAdmin sichtbar (admin.php nimmt ihn sonst gar nicht in die Liste auf) */
 function mcp_tab_visible(): bool {
     if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/server_tab.php';
     $u = current_user();
@@ -24,7 +24,7 @@ function mcp_tab_visible(): bool {
 function admin_mcp_post(string $act, array $in): string {
     $me = current_user();
     if (!$me || !empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
-    if (!sv_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser verwalten MCP-Zugänge.');
+    if (!sv_is_superuser($me)) throw new InvalidArgumentException('Nur RootAdmins verwalten MCP-Zugänge.');
     if (strpos($act, 'mcp_cc_') === 0) return admin_mcc_post($act, $in, $me);
     if (!mcp_ready()) throw new InvalidArgumentException('Der MCP-Server ist nicht eingerichtet (auf dem Server: ghostnode mcp install).');
     if ($act === 'mcp_issue') {
@@ -68,7 +68,7 @@ function admin_mcp_view(): void {
         . '@media (pointer:coarse){.mcp-f input:not([type=checkbox]),.mcp-f .btn,.mcp-inline .btn,.mcp-f label.mcp-cb{min-height:44px}}</style>';
     echo '<div class="grid mcp-grid">';
     if (!sv_is_superuser($me)) {
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// MCP-Zugänge</span></div><p>Diesen Bereich verwalten nur Superuser.</p></div></div>';
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// MCP-Zugänge</span></div><p>Diesen Bereich verwalten nur RootAdmins.</p></div></div>';
         return;
     }
     admin_mcc_view($me, $form = fn(string $act) => '<form method="POST" action="admin.php?tab=mcp" class="mcp-f"><input type="hidden" name="tab" value="mcp"><input type="hidden" name="action" value="' . $h($act) . '">', $h, $dt);
@@ -153,7 +153,7 @@ function admin_mcp_view(): void {
     echo '</div></div>';
 }
 
-// ======================================================================= 🔌 Claude-Konnektoren (nur Superuser)
+// ======================================================================= 🔌 Claude-Konnektoren (nur RootAdmins)
 
 function admin_mcc_post(string $act, array $in, array $me): string {
     switch ($act) {

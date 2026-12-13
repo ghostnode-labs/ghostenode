@@ -146,7 +146,7 @@ function admin_nexus_age_grant(?array $me, array $in): string {
 
 /**
  * Besitzerin 2026-12-11: ein GhostNode-Konto je VRChat-Konto. Altbestand mit doppelten Verbindungen löst NUR die Besitzerin oder ein
- * Superuser (echt angemeldet, nicht „Ansicht als Rolle“), mit frischem Passwort + 2FA (sv_stepup wie bei der manuellen 18+-Freigabe),
+ * RootAdmin (echt angemeldet, nicht „Ansicht als Rolle“), mit frischem Passwort + 2FA (sv_stepup wie bei der manuellen 18+-Freigabe),
  * CSRF über guard_post in admin.php. Nur für IDs, die wirklich doppelt sind; gelöscht wird nur die Verbindung (Zeile in accounts),
  * keine Freunde/Verläufe/Nexus-Daten. Alles im Sicherheits-Audit.
  */
@@ -156,8 +156,8 @@ function admin_nexus_vrc_unlink(?array $me, array $in): string {
     if (!nx_uid_ok($vid) || $uid <= 0) throw new InvalidArgumentException('Ungültige Angabe.');
     if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/server_tab.php';
     if (!$me || !empty($me['preview']) || !(nx_age_is_owner($me) || sv_is_superuser($me))) {
-        audit('Nexus: VRChat-Verbindung lösen abgelehnt', $vid . ' · Konto #' . $uid . ' (nicht Besitzerin/Superuser)', 'security', $me);
-        throw new InvalidArgumentException('Doppelte VRChat-Verbindungen lösen nur die Besitzerin oder Superuser.');
+        audit('Nexus: VRChat-Verbindung lösen abgelehnt', $vid . ' · Konto #' . $uid . ' (nicht Besitzerin/RootAdmin)', 'security', $me);
+        throw new InvalidArgumentException('Doppelte VRChat-Verbindungen lösen nur die Besitzerin oder RootAdmin.');
     }
     $users = vrc_users_for($vid);
     if (count($users) < 2 || !in_array($uid, $users, true)) throw new InvalidArgumentException('Diese VRChat-ID ist (nicht mehr) doppelt verbunden – nichts zu tun.');
@@ -181,7 +181,7 @@ function nx_adm_form(string $tab, string $action, string $inner, string $cls = '
     return '<form method="POST" class="' . $cls . '"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="' . e($action) . '">' . $inner . '</form>';
 }
 
-/** Liste der VRChat-IDs, die an mehreren GhostNode-Konten hängen (Altbestand) – „Verbindung lösen“ nur für Besitzerin/Superuser */
+/** Liste der VRChat-IDs, die an mehreren GhostNode-Konten hängen (Altbestand) – „Verbindung lösen“ nur für Besitzerin/RootAdmin */
 function admin_nexus_dup_panel(?array $me): string {
     $dups = vrc_duplicates();
     if (!$dups) return '';
@@ -190,7 +190,7 @@ function admin_nexus_dup_panel(?array $me): string {
     $fresh = $may && sv_stepup_ok($me);
     $h = '<div class="panel"><div class="panel-title"><span>// Doppelte VRChat-Verbindungen (' . count($dups) . ')</span></div>'
         . '<p class="muted small">Pro VRChat-Konto ist nur ein GhostNode-Konto erlaubt. Diese VRChat-IDs hängen noch aus der Zeit davor an mehreren Konten – „Mit GhostNode verbinden“ wird für sie abgelehnt, bis nur noch eine Verbindung übrig ist. '
-        . ($may ? 'Lösen geht mit Passwort + 2FA und wird protokolliert; gelöscht wird nur die Verbindung, keine Daten.' : 'Lösen können nur die Besitzerin und Superuser.') . '</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>VRChat-ID</th><th>GhostNode-Konto</th><th>verbunden seit</th><th></th></tr></thead><tbody>';
+        . ($may ? 'Lösen geht mit Passwort + 2FA und wird protokolliert; gelöscht wird nur die Verbindung, keine Daten.' : 'Lösen können nur die Besitzerin und RootAdmin.') . '</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>VRChat-ID</th><th>GhostNode-Konto</th><th>verbunden seit</th><th></th></tr></thead><tbody>';
     foreach ($dups as $vid => $uids) foreach ($uids as $uid) {
         $u = user_load($uid); $acc = vrc_account($uid);
         $h .= '<tr><td><code>' . e($vid) . '</code>' . ($acc && ($acc['display_name'] ?? '') !== '' ? ' ' . e((string)$acc['display_name']) : '') . '</td><td>' . e((string)($u['username'] ?? ('#' . $uid))) . ' <span class="muted">#' . (int)$uid . '</span></td>'

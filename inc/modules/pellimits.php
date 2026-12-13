@@ -14,7 +14,7 @@
  *
  * Einstellung „pel_limits“ (JSON): {"tiers": {Stufe: {"roles": [Rollen-Namen], "unlimited": bool, "create": bool, "servers", "cpu", "ram_gb", "disk_gb"}},
  *                                   "manual": [Panel-Benutzer-Nummern, die der Abgleich nie anfasst]}
- * Rangfolge = Reihenfolge in PLIM_TIERS (oben = höchste Stufe). Superuser (/etc/ghostnode/superusers, vom Root-Script übergeben)
+ * Rangfolge = Reihenfolge in PLIM_TIERS (oben = höchste Stufe). RootAdmin (/etc/ghostnode/superusers, vom Root-Script übergeben)
  * sind immer „admin“; „mitglied“ gilt für alle anderen mit dem Recht des Panels. Bei mehreren passenden Stufen gilt die höchste.
  *
  * Gameserver-Anträge (Besitzerin 2026-12-12, inc/modules/gsantrag.php): Panel-Nutzung und Anlegen sind getrennt. „create“ = false heißt: die
@@ -27,7 +27,7 @@
 require_once __DIR__ . '/gsantrag.php';
 
 /** Stufen in Rangfolge (höchste zuerst) → Anzeige-Name */
-const PLIM_TIERS = ['admin' => 'GhostNode Admin / Superuser', 'redakteure' => 'Redakteure', 'supporter' => 'Bestand: bisherige Supporter', 'genehmigt' => 'Genehmigter Antrag',
+const PLIM_TIERS = ['admin' => 'GhostNode Admin / RootAdmin', 'redakteure' => 'Redakteure', 'supporter' => 'Bestand: bisherige Supporter', 'genehmigt' => 'Genehmigter Antrag',
     'mitglied' => 'Mitglied (alle anderen mit Panel-Recht – kein Anlegen)'];
 /** Stufen, die der genehmigte Antrag bestimmt (nicht Rollen-Namen) */
 const PLIM_GRANT_TIERS = ['redakteure', 'supporter', 'genehmigt'];   // Besitzerin 2026-12-12: auch „redakteure“ nur über die Genehmigung (ausdrücklich per „Stufe setzen“)
@@ -152,7 +152,7 @@ function plim_perm(): string {
 }
 
 /**
- * Soll-Stand für das Root-Script. $superusers = Text der Superuser-Liste (eine Zeile je Name, # = Kommentar).
+ * Soll-Stand für das Root-Script. $superusers = Text der RootAdmin-Liste (eine Zeile je Name, # = Kommentar).
  * Nur aktive, nicht abgelaufene Konten MIT dem Recht des Panels stehen in „users“ (Schlüssel = OIDC-„sub“ = Konto-Nummer);
  * jedes mit GhostNode verknüpfte Panel-Konto, das hier fehlt, gilt als „Recht entzogen/gesperrt“.
  * Werte in Pelican-Einheiten: memory/disk MiB, cpu %, 0 = unbegrenzt.
@@ -181,14 +181,14 @@ function plim_export(string $superusers): array {
         if ($ban) continue;   // gesperrt/gebannt → fehlt im Export → der Abgleich sperrt die Server (nie löschen); Bann vorbei → wieder drin
         // mehrere Rollen: Recht aus allen Rollen, Stufe = großzügigste passende Stufe über alle Rollennamen (plim_candidates nimmt die höchste)
         $rr = roles_user_reconcile((int)$r['id'], (int)$r['role_id']);
-        [$have, $sysRole] = roles_perms_of($rr, $r);   // 👑 Superuser: alle Rechte (inc/core/roles.php)
+        [$have, $sysRole] = roles_perms_of($rr, $r);   // 👑 RootAdmin: alle Rechte (inc/core/roles.php)
         if (!in_array($perm, $have, true)) continue;
         $names = array_map(fn($x) => (string)$x['name'], $rr);
         if (in_array(1, array_map(fn($x) => (int)$x['id'], $rr), true)) { $names[] = 'Administrator'; $names[] = 'Admin'; }   // Rolle 1 heißt seit Migration 12 „Admin“
         $grant = $grants[(int)$r['id']] ?? '';
         // Sicherheitsprüfung 2026-12-12 (Besitzerin: eigener Server NUR nach Antrag + Genehmigung, dann genau 1 Server): Rollen-NAMEN geben ohne
         // Systemrolle gar keine Stufe – sonst käme, wer Rollen verwalten darf, per Rollenname („Redakteure“, „Administrator“ …) an gameserver.approve
-        // vorbei. Die Stufe kommt allein aus der Genehmigung (genehmigt; höher nur ausdrücklich per „Stufe setzen“), „admin“ nur für Superuser
+        // vorbei. Die Stufe kommt allein aus der Genehmigung (genehmigt; höher nur ausdrücklich per „Stufe setzen“), „admin“ nur für RootAdmin
         // (Liste von root) und Systemrollen (die ohnehin alle Rechte haben, auch gameserver.approve).
         if (!$sysRole) $names = [];
         else $names[] = 'Administrator';   // jede Systemrolle (Admin, SuperAdmin …) hat alle Rechte → Stufe „admin“ (sofern so eingestellt)

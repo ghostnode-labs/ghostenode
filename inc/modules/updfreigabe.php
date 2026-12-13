@@ -85,7 +85,7 @@ function uf_request(?array $me, string $teil, string $sha, bool $claude = false,
     if (uf_panic()) throw new InvalidArgumentException('Not-Aus ist an – Update-Freigaben sind gesperrt.');
     if (!isset(UF_TEILE[$teil])) throw new InvalidArgumentException('Unbekannter Teil.');
     if (!preg_match('/^[0-9a-f]{40}$/', $sha)) throw new InvalidArgumentException('Bitte den vollständigen Commit (40 Hex-Zeichen) angeben – nie einen gekürzten.');
-    if (!function_exists('sv_is_superuser') || !sv_is_superuser($me)) throw new InvalidArgumentException('Server-Aufträge gibt nur ein Superuser – auf dem Server als root: ghostnode superuser @' . (string)($me['username'] ?? ''));
+    if (!function_exists('sv_is_superuser') || !sv_is_superuser($me)) throw new InvalidArgumentException('Server-Aufträge gibt nur ein RootAdmin – auf dem Server als root: ghostnode rootadmin @' . (string)($me['username'] ?? ''));
     $inf = uf_info();
     if ($inf['state'] !== 'an') throw new InvalidArgumentException('Auf dem Server ist noch kein Update-Passkey eingetragen (einmalig als root: ghostnode freigabe passkey neu).');
     if ($inf['sperre']) throw new InvalidArgumentException('Die Update-Sperre ist an (Not-Aus wurde gesehen) – aufheben nur als root: ghostnode freigabe sperre aus.');

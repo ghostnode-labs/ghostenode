@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → 🧠 MCP-Zugänge (inc/admin/mcp_tab.php + inc/modules/mcpvault.php).
- * Nur Mocks: Superuser-Liste und mcp-web.env liegen in einem Wegwerf-Ordner, der MCP-Dienst ist ein Platzhalter ($GLOBALS['__mcp_transport']).
+ * Nur Mocks: RootAdmin-Liste und mcp-web.env liegen in einem Wegwerf-Ordner, der MCP-Dienst ist ein Platzhalter ($GLOBALS['__mcp_transport']).
  * Läuft auf beiden Treibern (Audit-Protokoll in der Datenbank):
  *   php tools/tests/mcp_tab_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/mcp_tab_test.php     (gegen ein lokales Test-MySQL/MariaDB: $GLOBALS['__db_cfg'] vorher setzen)
@@ -68,7 +68,7 @@ $GLOBALS['__mcp_transport'] = function (string $m, string $url, array $hd, ?stri
 };
 t(mcp_admin_call('GET', '../../etc') === [0, []] && mcp_admin_call('GET', 'tokens?x=1') === [0, []] && !$calls, 'nur bekannte Verwaltungs-Wege');
 
-// ---------- Rechte: nur Superuser
+// ---------- Rechte: nur RootAdmin
 $pw = 'Test-Passwort-123!';
 $uname = 'mcpadm' . bin2hex(random_bytes(3));
 $uid = auth_create($uname, $pw, 1, 'MCP-Admin');
@@ -76,12 +76,12 @@ $x = user_load($uid);
 $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)];
 t(current_user(true) !== null, 'Test-Admin angemeldet');
 file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n");
-t(!mcp_tab_visible(), 'kein Superuser → Bereich unsichtbar');
-t(throws(fn() => admin_mcp_post('mcp_issue', ['name' => 'claude']), '/Nur Superuser/') && !$calls, 'kein Superuser → kein Token');
-t(throws(fn() => admin_mcp_post('mcp_revoke', ['id' => 't_000000000000']), '/Nur Superuser/') && !$calls, 'kein Superuser → kein Sperren');
-t(str_contains($view(), 'nur Superuser') && !str_contains($view(), 'Token ausstellen'), 'Ansicht ohne Superuser: nur Hinweis');
+t(!mcp_tab_visible(), 'kein RootAdmin → Bereich unsichtbar');
+t(throws(fn() => admin_mcp_post('mcp_issue', ['name' => 'claude']), '/Nur RootAdmins/') && !$calls, 'kein RootAdmin → kein Token');
+t(throws(fn() => admin_mcp_post('mcp_revoke', ['id' => 't_000000000000']), '/Nur RootAdmins/') && !$calls, 'kein RootAdmin → kein Sperren');
+t(str_contains($view(), 'nur RootAdmins') && !str_contains($view(), 'Token ausstellen'), 'Ansicht ohne RootAdmin: nur Hinweis');
 file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n@" . $uname . "\n");
-t(mcp_tab_visible(), 'Superuser → Bereich sichtbar');
+t(mcp_tab_visible(), 'RootAdmin → Bereich sichtbar');
 
 // ---------- Ausstellen nur mit erneuter Bestätigung
 t(throws(fn() => admin_mcp_post('mcp_issue', ['name' => '<script>']), '/Name/') && !$calls, 'ungültiger Name → kein Aufruf');

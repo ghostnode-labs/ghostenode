@@ -6,9 +6,9 @@
 # Gameserver-Panel (Pelican) mit dem Plugin „User Creatable Servers“ (Boy132, github.com/pelican-dev/plugins, GPL-3.0 – nur das
 # Datenmodell gelesen, kein Code übernommen): Tabelle user_resource_limits (user_id eindeutig, cpu %, memory MiB, disk MiB,
 # server_limit; 0/leer = unbegrenzt). Das Plugin prüft die Grenzen selbst beim Anlegen (auch die Server-Anzahl).
-# Soll-Stand kommt von der Webseite (tools/pel-limits.php export, Superuser-Liste über stdin wie bei „gn-sso“): wer das Recht des
+# Soll-Stand kommt von der Webseite (tools/pel-limits.php export, RootAdmin-Liste über stdin wie bei „gn-sso“): wer das Recht des
 # Panels hat und welche Stufen passen; die höchste Stufe gewinnt (hier, plim_py plan). Verknüpfung Webseite ↔ Panel wie beim
-# Superuser-Abgleich: users.oauth->ghostnode = OIDC-„sub“ = Konto-Nummer der Webseite.
+# RootAdmin-Abgleich: users.oauth->ghostnode = OIDC-„sub“ = Konto-Nummer der Webseite.
 #   • Grenzen: nur für verknüpfte Konten, nie für die als „manuell“ markierten (Liste aus der Admin-Karte); Einträge, die wir angelegt
 #     haben, werden wieder entfernt, wenn das Recht weg ist (ohne Eintrag kann man im Plugin nichts anlegen).
 #   • Recht entzogen / Konto gesperrt oder abgelaufen: alle Server der Person sperren – über Pelicans eigenen SuspensionService

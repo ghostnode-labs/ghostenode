@@ -49,7 +49,7 @@ $mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (n
 $owner = auth_account(); if (!$owner) { auth_create('mcaown' . $sfx, $PW, 1, 'Besitzerin'); $owner = auth_account(); }
 $O = (int)$owner['id'];
 $rAll = $mkrole(['admin.access', 'system.manage', 'server.actions', 'audit.view']);
-$S = auth_create('mcasup' . $sfx, $PW, $rAll);   // Superuser mit dem Recht server.actions – aber nicht die Besitzerin
+$S = auth_create('mcasup' . $sfx, $PW, $rAll);   // RootAdmin mit dem Recht server.actions – aber nicht die Besitzerin
 foreach ([$O, $S] as $id) $db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$id]);
 file_put_contents(SV_SUPERUSERS_FILE, $owner['username'] . "\nmcasup$sfx\n");
 $uO = user_load($O); $uS = user_load($S);
@@ -75,7 +75,7 @@ $status = function (string $appr = 'an', array $extra = []) use ($fpO, $fpS) {
         'secret_token' => 'NIEMALS-ZEIGEN', 'approvers' => ['state' => $appr, 'count' => $appr === 'an' ? 2 : 0, 'fps' => $appr === 'an' ? [$fpO, $fpS] : [], 'error' => '']]));
 };
 $status();
-t($devO !== '' && $devS !== '' && sv_is_superuser($uO) && sv_is_superuser($uS), 'Testkonten + Geräte (Besitzerin, weiterer Superuser) (' . $engine . ')');
+t($devO !== '' && $devS !== '' && sv_is_superuser($uO) && sv_is_superuser($uS), 'Testkonten + Geräte (Besitzerin, weiterer RootAdmin) (' . $engine . ')');
 
 // ---------- Endpunkt, Scopes, Recht ----------
 t(isset(MCC_ENDPOINTS['aktionen']) && MCC_ENDPOINTS['aktionen'][2] === 'server.actions' && MCC_ENDPOINTS['aktionen'][3] === ['aktionen.read', 'aktionen.write'] && in_array('aktionen', MCC_OWNER_ONLY, true),
@@ -83,7 +83,7 @@ t(isset(MCC_ENDPOINTS['aktionen']) && MCC_ENDPOINTS['aktionen'][2] === 'server.a
 t(isset(PERMISSIONS['server.actions'], ROLE_PERM_TITLES['server.actions']) && in_array('server.actions', role_permissions(1, true), true), 'Recht server.actions existiert (mit Kurztitel)');
 t(mcc_prm('aktionen')['resource'] === 'https://site.test/mcp/aktionen' && mcc_prm('aktionen')['scopes_supported'] === ['aktionen.read', 'aktionen.write'], 'PRM für /mcp/aktionen');
 t(mcc_user_block($uO, 'aktionen', false) === '', 'Besitzerin darf verbinden');
-t(str_contains(mcc_user_block($uS, 'aktionen', false), 'nur die Besitzerin'), 'anderer Superuser MIT Recht server.actions → verweigert (nur Besitzerin)');
+t(str_contains(mcc_user_block($uS, 'aktionen', false), 'nur die Besitzerin'), 'anderer RootAdmin MIT Recht server.actions → verweigert (nur Besitzerin)');
 t(mcc_user_block(['preview' => 1] + $uO, 'aktionen', false) !== '', 'Besitzerin in „Ansicht als Rolle“ → verweigert');
 $db->prepare("UPDATE users SET totp_secret = '' WHERE id = ?")->execute([$O]);
 t(str_contains(mcc_user_block(user_load($O), 'aktionen', false), 'Zwei-Faktor'), 'ohne Zwei-Faktor → verweigert');
@@ -97,7 +97,7 @@ $tokFor = function (array $u, string $scope) use ($q, $ver) {
     return mcc_token(['grant_type' => 'authorization_code', 'client_id' => $q['client_id'], 'code' => mcc_issue_code($req, $u), 'redirect_uri' => $q['redirect_uri'], 'code_verifier' => $ver, 'resource' => $q['resource']]);
 };
 $eS = oerr(fn() => $tokFor($uS, 'aktionen.read aktionen.write'));
-t($eS !== '' && !(int)$one("SELECT COUNT(*) FROM mcc_tokens WHERE user_id = ? AND endpoint = 'aktionen' AND revoked = 0", [$S]), 'anderer Superuser bekommt kein Token für /mcp/aktionen (' . $eS . ')');
+t($eS !== '' && !(int)$one("SELECT COUNT(*) FROM mcc_tokens WHERE user_id = ? AND endpoint = 'aktionen' AND revoked = 0", [$S]), 'anderer RootAdmin bekommt kein Token für /mcp/aktionen (' . $eS . ')');
 $tW = $tokFor($uO, 'aktionen.read aktionen.write'); $tR = $tokFor($uO, 'aktionen.read');
 $ctxW = mcc_auth('aktionen', 'Bearer ' . $tW['access_token']); $ctxR = mcc_auth('aktionen', 'Bearer ' . $tR['access_token']);
 t($ctxW['scopes'] === ['aktionen.read', 'aktionen.write'] && $ctxR['scopes'] === ['aktionen.read'], 'Besitzerin: Token mit Lese- bzw. Lese+Schreib-Freigabe');
@@ -166,9 +166,9 @@ t($sc($r)['status'] === 'fertig' && count(explode("\n", $o)) === 5 && str_starts
 t(!str_contains($o, 's3cr3tW3rt') && !str_contains($o, 'luna@ghostnode.test') && !str_contains($o, 'xyz12345') && mb_strlen($o) < 1000, 'protokoll: geschwärzt, überlange Zeile gekürzt');
 $result($idT, ['action' => 'tempo_status', 'state' => 'läuft', 'started' => time()]);
 t($sc($call($ctxW, 'status_anfrage', ['id' => $idT]))['status'] === 'laeuft', 'status_anfrage: läuft');
-$result($idT, ['action' => 'tempo_status', 'state' => 'abgelehnt', 'rc' => 1, 'out' => 'Nur Superuser dürfen Server-Aufträge geben']);
+$result($idT, ['action' => 'tempo_status', 'state' => 'abgelehnt', 'rc' => 1, 'out' => 'Nur RootAdmins dürfen Server-Aufträge geben']);
 $r = $call($ctxW, 'status_anfrage', ['id' => $idT]);
-t($sc($r)['status'] === 'vom_server_abgelehnt' && str_contains($sc($r)['output'], 'Superuser'), 'status_anfrage: vom Server abgelehnt (mit Grund)');
+t($sc($r)['status'] === 'vom_server_abgelehnt' && str_contains($sc($r)['output'], 'RootAdmin'), 'status_anfrage: vom Server abgelehnt (mit Grund)');
 t($err($call($ctxW, 'status_anfrage', ['id' => 'ffffffffffffffff']), 'nicht gefunden') && $err($call($ctxW, 'status_anfrage', ['id' => '../../x']), 'Eingabe ungültig'), 'status_anfrage: unbekannte/ungültige Kennung');
 $db->prepare("INSERT INTO mcc_actions (job_id, rid, user_id, family, tool, action, arg, zeilen, created) VALUES ('abababababababab', '', ?, '', 'pruefung', 'check', '', 0, ?)")->execute([$S, time()]);
 t($err($call($ctxW, 'status_anfrage', ['id' => 'abababababababab']), 'nicht gefunden'), 'status_anfrage: Aufträge anderer Konten nie sichtbar');
@@ -198,13 +198,13 @@ t(!$jobs() && (int)$one("SELECT COUNT(*) FROM admin_approvals WHERE status = 'of
 
 // Admin-App: nur die Besitzerin sieht und entscheidet Claude-Anfragen
 [$c, $j] = $signed($devS, $kS, 'GET', 'approvals');
-t($c === 200 && !in_array($ap['rid'], array_column((array)$j['approvals'], 'id'), true), 'anderer Superuser sieht Claude-Anfragen nicht');
+t($c === 200 && !in_array($ap['rid'], array_column((array)$j['approvals'], 'id'), true), 'anderer RootAdmin sieht Claude-Anfragen nicht');
 [$c, $j] = $signed($devO, $kO, 'GET', 'approvals');
 $it = null; foreach ((array)$j['approvals'] as $y) if ($y['id'] === $ap['rid']) $it = $y;
 t($c === 200 && $it && $it['via'] === 'claude' && $it['job_id'] === $idB && str_contains($it['label'], 'Backup'), 'Besitzerin sieht die Anfrage (via=claude)');
 $canon = fg_canonical($ap['rid'], $ap['job_id'], 'backup', '', $owner['username'], (int)$ap['expires']);
 [$c, $j] = $signed($devS, $kS, 'POST', 'approval_approve', ['id' => $ap['rid'], 'sig' => $sign($kS, $canon)]);
-t($c === 403 && !$jobs() && fg_row($ap['rid'])['status'] === 'offen', 'anderer Superuser kann nicht freigeben (403), nichts abgelegt');
+t($c === 403 && !$jobs() && fg_row($ap['rid'])['status'] === 'offen', 'anderer RootAdmin kann nicht freigeben (403), nichts abgelegt');
 [$c, $j] = $signed($devO, $kO, 'POST', 'approval_approve', ['id' => $ap['rid'], 'sig' => $sign($kS, $canon)]);
 t($c === 400 && !$jobs(), 'Signatur mit fremdem Schlüssel → abgelehnt');
 set_setting('discord_nsfw_off', '1');
@@ -229,7 +229,7 @@ $r = $call($ctxW, 'dienst_neustarten', ['dienst' => 'nginx']); $idN = (string)$s
 $apN = $db->query("SELECT * FROM admin_approvals WHERE job_id = " . $db->quote($idN))->fetch(PDO::FETCH_ASSOC);
 t($ok($r) && $apN['action'] === 'restart:nginx' && $apN['arg'] === '', 'dienst_neustarten: Anfrage restart:nginx');
 [$c] = $signed($devS, $kS, 'POST', 'approval_deny', ['id' => $apN['rid']]);
-t($c === 403 && fg_row($apN['rid'])['status'] === 'offen', 'anderer Superuser kann auch nicht ablehnen');
+t($c === 403 && fg_row($apN['rid'])['status'] === 'offen', 'anderer RootAdmin kann auch nicht ablehnen');
 [$c] = $signed($devO, $kO, 'POST', 'approval_deny', ['id' => $apN['rid']]);
 t($c === 200 && $sc($call($ctxW, 'status_anfrage', ['id' => $idN]))['status'] === 'abgelehnt' && !$jobs(), 'Besitzerin lehnt ab → abgelehnt, kein Auftrag');
 // Ablauf
@@ -243,7 +243,7 @@ t($c === 409 && !$jobs(), 'abgelaufene Anfrage freigeben → 409, kein Auftrag')
 // Mastodon-Quelle
 $r = $call($ctxW, 'mastodon_quelle', ['quelle' => 'ghostnode']); $idM = (string)$sc($r)['id'];
 $apM = $db->query("SELECT * FROM admin_approvals WHERE job_id = " . $db->quote($idM))->fetch(PDO::FETCH_ASSOC);
-t($ok($r) && $apM['action'] === 'mstdn_quelle' && $apM['arg'] === 'ghostnode' && sv_superuser_only('mstdn_quelle', 'ghostnode') && !sv_superuser_only('mstdn_quelle', 'status'), 'mastodon_quelle: Anfrage mstdn_quelle ghostnode (Superuser-Auftrag)');
+t($ok($r) && $apM['action'] === 'mstdn_quelle' && $apM['arg'] === 'ghostnode' && sv_superuser_only('mstdn_quelle', 'ghostnode') && !sv_superuser_only('mstdn_quelle', 'status'), 'mastodon_quelle: Anfrage mstdn_quelle ghostnode (RootAdmin-Auftrag)');
 $db->exec("UPDATE admin_approvals SET status = 'abgelehnt' WHERE status = 'offen'");
 
 // ---------- Wartung ----------
@@ -266,9 +266,9 @@ $apW2 = $db->query("SELECT * FROM admin_approvals WHERE job_id = " . $db->quote(
 t($ok($r) && $c === 200 && setting('maintenance', '1') === '0', 'Wartung: „Wartung aus“ geht weiter (Anfrage + Freigabe)');
 $db->exec("UPDATE admin_approvals SET status = 'abgelehnt' WHERE status = 'offen'");
 
-// ---------- Superuser, Agent, Bremsen ----------
+// ---------- RootAdmin, Agent, Bremsen ----------
 file_put_contents(SV_SUPERUSERS_FILE, "mcasup$sfx\n");
-t($err($call($ctxW, 'pruefung'), 'Superuser') && $err($call($ctxW, 'backup_starten'), 'Superuser') && !$jobs(), 'Besitzerin ohne Superuser-Eintrag: keine Aufträge (Agent würde ablehnen)');
+t($err($call($ctxW, 'pruefung'), 'RootAdmin') && $err($call($ctxW, 'backup_starten'), 'RootAdmin') && !$jobs(), 'Besitzerin ohne RootAdmin-Eintrag: keine Aufträge (Agent würde ablehnen)');
 file_put_contents(SV_SUPERUSERS_FILE, $owner['username'] . "\nmcasup$sfx\n");
 rename(SV_DIR . '/status.json', SV_DIR . '/status.off');
 t($err($call($ctxW, 'dienste'), 'Kein Root-Agent'), 'ohne Root-Agent: verständlicher Fehler');

@@ -2,18 +2,18 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Modul gn-sso: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
-# >>> gn-sso (Superuser → Admin in Panel/Mastodon, GhostNode-Anmeldung als Standard – Tests: tools/tests/sso_root_test.sh)
-# Wer auf der Webseite Superuser ist (/etc/ghostnode/superusers, „ghostnode superuser @name“), wird im Gameserver-Panel „Root Admin“
+# >>> gn-sso (RootAdmin → Admin in Panel/Mastodon, GhostNode-Anmeldung als Standard – Tests: tools/tests/sso_root_test.sh)
+# Wer auf der Webseite RootAdmin ist (/etc/ghostnode/superusers, „ghostnode rootadmin @name“), wird im Gameserver-Panel „Root Admin“
 # und in Mastodon „Admin“ – aber nur das Konto, das über „Mit GhostNode anmelden“ mit genau diesem Webseiten-Konto verknüpft ist
 # (OIDC-„sub“ = Konto-Nummer der Webseite, inc/modules/oidc.php). Entzogen wird nur, was dieser Abgleich selbst vergeben hat
 # (Liste in /etc/ghostnode/sso-admin-<dienst>.json, 0600 root). Das lokale Panel-Konto „admin“ und Mastodon-„Owner“ bleiben unberührt.
-# Läuft bei „ghostnode pelican|mastodon update“, nach „ghostnode superuser …“ und alle 10 Minuten über den Agent.
+# Läuft bei „ghostnode pelican|mastodon update“, nach „ghostnode rootadmin …“ und alle 10 Minuten über den Agent.
 # Pixelfed + 🔞 Darkroom (is_admin, Block gn-pixelfed: pxf_admin_sync) gleichen im eigenen 10-min-Zugangs-Abgleich ab – hier zusätzlich sofort;
 # 💬 GhostChat (Synapse-Admin, Block gn-matrix: mx_sync) ebenso im 5-min-Abgleich.
 sso_superusers_text() { if [ -f "$CONF_DIR/superusers" ]; then grep -v '^[[:space:]]*\(#\|$\)' "$CONF_DIR/superusers" || true; fi; }
 sso_web_tool() { (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/sso-admin.php" "$@") 200>&- 9>&-; }   # Sperren (fd 200/9) erbt das Werkzeug nie
 sso_web_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/sso-admin.php" ]; }
-sso_subs() {   # sso_subs DIENST → Komma-Liste der „sub“ aller Superuser mit dem Recht des Dienstes (Rückgabe 1 = Webseite nicht erreichbar)
+sso_subs() {   # sso_subs DIENST → Komma-Liste der „sub“ aller RootAdmin mit dem Recht des Dienstes (Rückgabe 1 = Webseite nicht erreichbar)
     local out
     out=$(sso_superusers_text | sso_web_tool subs "--dienst=$1" 2>/dev/null) || return 1
     printf '%s' "$out" | python3 -I -c 'import sys,json,re; d=json.load(sys.stdin)["subs"]; print(",".join(sorted({str(v) for v in d.values() if re.fullmatch(r"\d{1,12}", str(v))})))' 2>/dev/null
@@ -55,22 +55,22 @@ pel_admin_sync() {   # → 0 abgeglichen/nichts zu tun, 1 Fehler (nichts veränd
     [ "${PEL_SSO:-0}" = 1 ] || return 0
     sso_web_ok || return 0
     local subs prev out res
-    subs=$(sso_subs pelican) || { warn "Panel-Admin für Superuser: Webseite nicht erreichbar – übersprungen."; return 1; }
+    subs=$(sso_subs pelican) || { warn "Panel-Admin für RootAdmin: Webseite nicht erreichbar – übersprungen."; return 1; }
     prev=$(sso_state_get pelican '{"managed":[],"granted":[],"revoked":[],"admins":[]}')
     out=$(pel_php_boot "$PEL_ADMIN_SYNC_PHP" GN_SUBS="$subs" GN_PREV="$(sso_json "$prev" managed)" 2>&1) || true
     res=$(sso_result "$out")
-    sso_valid "$res" || { warn "Panel-Admin für Superuser: Abgleich im Panel fehlgeschlagen (Protokoll: $PEL_DIR/storage/logs/)."; return 1; }
+    sso_valid "$res" || { warn "Panel-Admin für RootAdmin: Abgleich im Panel fehlgeschlagen (Protokoll: $PEL_DIR/storage/logs/)."; return 1; }
     sso_state_put pelican "$res"
     printf '%s' "$res" | sso_web_tool log --dienst=pelican >/dev/null 2>&1 || true
     pel_state
-    ok "Panel-Admin für Superuser: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+    ok "Panel-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
 }
 pel_sso_cmd() {   # ghostnode pelican sso [an|aus|status]
     pel_installed || die "Nicht eingerichtet – zuerst: ghostnode pelican install"
     pel_load
     case "${1:-status}" in
         status) echo "Anmeldung im Panel: $(pel_sso_auto_on && echo 'nur GhostNode (automatisch) – Notzugang https://'"$PEL_HOST"'/login?lokal=1' || { [ "${PEL_SSO:-0}" = 1 ] && echo 'GhostNode + eigene (Knopf auf der Login-Seite)' || echo 'nur eigene Panel-Konten (GhostNode nicht eingerichtet)'; })"
-            echo "  Superuser = Panel-Admin (über GhostNode-Anmeldung): $(sso_json "$(sso_state_get pelican '{}')" '#admins') verknüpft · ändern: ghostnode pelican sso an|aus" ;;
+            echo "  RootAdmin = Panel-Admin (über GhostNode-Anmeldung): $(sso_json "$(sso_state_get pelican '{}')" '#admins') verknüpft · ändern: ghostnode pelican sso an|aus" ;;
         an|aus)
             [ "$1" = an ] && [ "${PEL_SSO:-0}" != 1 ] && die "„Mit GhostNode anmelden“ ist im Panel nicht eingerichtet – zuerst: ghostnode pelican update"
             local want_v; want_v=$([ "$1" = an ] && echo 1 || echo 0)

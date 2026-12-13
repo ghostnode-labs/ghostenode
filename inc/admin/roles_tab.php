@@ -119,6 +119,8 @@ function rl_form(string $act, string $inner, array $hidden = [], string $cls = '
 function admin_roles_chips(array $me, array $target, array $rows, bool $manage): string {
     $h = '<div class="rl-chips" role="list" aria-label="Rollen von ' . e(user_label($target)) . '">';
     if ((int)$target['id'] === roles_owner_id()) $h .= '<span class="rl-badge rl-owner" role="listitem" title="Besitzerin der Webseite (keine Rolle)"><span aria-hidden="true">👑</span> Besitzerin</span>';
+    // RootAdmin (Server-Liste, nicht die Rolle „SuperAdmin“): gleiches Chip-Muster wie die Rollen, ohne ×
+    if (function_exists('sv_is_superuser') && sv_is_superuser($target)) $h .= '<span class="rl-chip rl-chip-root" role="listitem" style="--rc: #5ec8ff;" title="RootAdmin – Server-Admin in allen Diensten (ghostnode rootadmin)"><span class="rl-dot" aria-hidden="true"></span><span aria-hidden="true">🗝️</span><span>RootAdmin</span></span>';
     $def = roles_default_id();
     foreach ($rows as $r) {
         $k = role_kind($r);
@@ -328,7 +330,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
     if ($k === 'verwaltet') echo '<div class="rl-banner" role="note">⚙ Diese Rolle wird durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? 'eine Integration') . '</b> verwaltet – sie wird automatisch vergeben und entzogen und lässt sich nicht von Hand zuweisen.'
         . ((string)$r['slug'] === 'verified18' ? ' Sie gibt selbst nie Zugang zum 18+-Bereich.' : '') . '</div>';
     if ($ro) echo '<div class="rl-banner rl-banner-lock" role="note">🔒 ' . e($why) . ' Du kannst sie nur ansehen.</div>';
-    if (role_is_super($r)) echo '<div class="rl-banner rl-banner-gold" role="note">👑 Geschützte Rolle: alle Rechte der Webseite, steht direkt unter der Besitzerin. Vergeben und entziehen nur die Besitzerin – mit Passwort + 2FA, nie über App, API oder Bot. Kein Server-Superuser.</div>';
+    if (role_is_super($r)) echo '<div class="rl-banner rl-banner-gold" role="note">👑 Geschützte Rolle: alle Rechte der Webseite, steht direkt unter der Besitzerin. Vergeben und entziehen nur die Besitzerin – mit Passwort + 2FA, nie über App, API oder Bot. Die Rolle „SuperAdmin“ ist nicht dasselbe wie ein RootAdmin des Servers (Liste per „ghostnode rootadmin“).</div>';
 
     $tabs = ['display' => 'Anzeige', 'perms' => 'Berechtigungen', 'links' => 'Verknüpfungen', 'members' => 'Mitglieder verwalten (' . $n . ')'];
     if ($k === 'trenner') unset($tabs['perms'], $tabs['members']);
@@ -366,7 +368,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
         $permEdit = !$ro && !$sys && ($k === 'normal' || $owner);
         echo '<div class="rl-pane" role="tabpanel" id="rlp-perms" aria-labelledby="rlt-perms"' . ($rt === 'perms' ? '' : ' hidden') . '>';
         if ($permEdit) echo '<input type="hidden" name="perms_present" value="1">';
-        if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat immer alle Rechte (außer „🔞 Darkroom“: das gibt nur die Besitzerin über eine eigene Rolle). 👑 Server-Superuser haben immer alle Rechte – auch ohne Rolle.</p>';
+        if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat immer alle Rechte (außer „🔞 Darkroom“: das gibt nur die Besitzerin über eine eigene Rolle). 👑 RootAdmins (Server-Liste, nicht die Rolle „SuperAdmin“) haben immer alle Rechte – auch ohne Rolle.</p>';
         elseif ($k === 'verwaltet' && !$owner) echo '<p class="rl-note">Rechte verwalteter Rollen setzt nur die Besitzerin (Standard: keine).</p>';
         echo '<label class="rl-search"><span class="sr-only">Berechtigungen suchen</span><input type="search" placeholder="Berechtigungen suchen …" data-rl-psearch aria-label="Berechtigungen suchen"></label>';
         $groups = []; foreach (PERMISSIONS as $pk => [$label, $g]) $groups[$g][$pk] = $label;

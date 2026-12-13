@@ -38,15 +38,15 @@ t(!sa_ready(), 'zu kurzer Schlüssel gilt als nicht eingerichtet');
 file_put_contents($env, "GN_SOCIALAPI_URL='http://127.0.0.1:18094'\nGN_SOCIALAPI_KEY='$W'\nGN_SOCIALAPI_OWNER_KEY='$O'\n");
 sa_cfg(true);
 
-// ---- Aufruf: normaler Schlüssel; Besitzerin-Schlüssel nur für Superuser
+// ---- Aufruf: normaler Schlüssel; Besitzerin-Schlüssel nur für RootAdmin
 $calls = [];
 [$code, $j] = sa_call('/v1/providers');
 t($code === 200 && $calls[0][0] === 'http://127.0.0.1:18094/v1/providers' && in_array('Authorization: Bearer ' . $W, $calls[0][1], true), 'Aufruf mit dem Schlüssel der Webseite');
 $GLOBALS['__sa_superuser'] = false; $calls = [];
-t(sa_call('/v1/reddit/feed/vrchat', [], ['owner' => true]) === [0, []] && $calls === [], 'Besitzerin-Schlüssel: ohne Superuser kein Aufruf');
+t(sa_call('/v1/reddit/feed/vrchat', [], ['owner' => true]) === [0, []] && $calls === [], 'Besitzerin-Schlüssel: ohne RootAdmin kein Aufruf');
 $GLOBALS['__sa_superuser'] = true;
 sa_call('/v1/reddit/feed/vrchat', [], ['owner' => true]);
-t(count($calls) === 1 && in_array('Authorization: Bearer ' . $O, $calls[0][1], true), 'Besitzerin-Schlüssel: nur in einer Superuser-Sitzung');
+t(count($calls) === 1 && in_array('Authorization: Bearer ' . $O, $calls[0][1], true), 'Besitzerin-Schlüssel: nur in einer RootAdmin-Sitzung');
 $calls = [];
 t(sa_call('/v2/x') === [0, []] && sa_call('/v1/../etc') === [0, []] && sa_call("/v1/a\nb") === [0, []] && $calls === [], 'nur Wege unter /v1/ mit erlaubten Zeichen');
 
@@ -115,7 +115,7 @@ botlink_nsfw_set(true, ['id' => 1, 'username' => 'test']);
 $GLOBALS['__sa_superuser'] = false;   // Sitzungsprüfung bleibt aus: der Besitzerin-Weg hier läuft nur über das vom Server geprüfte Kennzeichen
 wipe(); $calls = []; $reply = [200, ['ok' => true, 'items' => [$post('own001')]]];
 $o = np_social_feed($E, 'new', true);
-t(is_array($o) && $o[0]['id'] === 'reddit:t3_own001' && in_array('Authorization: Bearer ' . $O, $calls[0][1], true), 'Besitzerin: Besitzerin-Schlüssel (ohne Superuser-Sitzung, da vom Server geprüft)');
+t(is_array($o) && $o[0]['id'] === 'reddit:t3_own001' && in_array('Authorization: Bearer ' . $O, $calls[0][1], true), 'Besitzerin: Besitzerin-Schlüssel (ohne RootAdmin-Sitzung, da vom Server geprüft)');
 t(is_file(DATA_DIR . '/cache/pulse_vrchat_social_new_owner.json') && !is_file(DATA_DIR . '/cache/pulse_vrchat_social_new.json'), 'Besitzerin: eigener Zwischenspeicher (_owner), nichts im gemeinsamen');
 $reply = [200, ['ok' => true, 'items' => [$post('pub001')]]]; $calls = [];
 $o = np_social_feed($E, 'new');
@@ -124,7 +124,7 @@ $calls = []; $o = np_feed('vrchat', 'new', true);
 t(count($calls) === 0 && $o[0]['id'] === 'reddit:t3_own001', 'np_feed(owner): Besitzerin-Zwischenspeicher');
 $calls = []; $o = np_feed('vrchat', 'new', false);
 t($o[0]['id'] === 'reddit:t3_pub001', 'np_feed(ohne owner): gemeinsamer Zwischenspeicher');
-t(sa_call('/v1/reddit/feed/x', [], ['owner' => true]) === [0, []], 'ohne owner_verified und ohne Superuser: kein Besitzerin-Aufruf');
+t(sa_call('/v1/reddit/feed/x', [], ['owner' => true]) === [0, []], 'ohne owner_verified und ohne RootAdmin: kein Besitzerin-Aufruf');
 // Besitzerin-Weg fällt bei Fehler auf den normalen Weg zurück
 wipe(); $reply = [403, ['ok' => false]];
 $err = ''; try { np_feed('vrchat', 'new', true); } catch (Throwable $e2) { $err = $e2->getMessage(); }

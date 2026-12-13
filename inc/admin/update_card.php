@@ -64,7 +64,7 @@ function sv_upd_card(): string {
         $h .= '</fieldset><button class="btn btn-sm"' . ($ok ? '' : ' disabled title="' . e(!$owner ? 'Nur die Besitzerin' : (!$on ? 'Erst einen Update-Passkey anlegen (Terminal)' : (!$inf['seite'] ? 'Freigabe-Seite fehlt (DNS, ghostnode update)' : ($panic || $inf['sperre'] ? 'Gesperrt (Not-Aus)' : 'Erst oben mit Passwort + 2FA bestätigen')))) . '"') . '>Update anfragen</button></form>';
     }
     if (!$inf['teile']) $h .= '<p class="muted small">Der Server meldet noch keinen Stand (wird alle 10 Minuten geprüft).</p>';
-    if ($can && !$ok && $inf['teile']) $h .= '<p class="muted small">Anfragen braucht dein Passwort + 2FA (gilt 5 Minuten) – Formular „Bestätigen“ oben im Server-Bereich bzw. bei 👑 Superuser.</p>';
+    if ($can && !$ok && $inf['teile']) $h .= '<p class="muted small">Anfragen braucht dein Passwort + 2FA (gilt 5 Minuten) – Formular „Bestätigen“ oben im Server-Bereich bzw. bei 👑 RootAdmin.</p>';
     $open = $owner ? uf_open() : [];
     if ($open) {
         $h .= '<div class="panel-title" style="margin-top:12px"><span>// Wartet auf deinen Update-Passkey</span></div><table class="sv-t"><tbody>';

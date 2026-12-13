@@ -12,7 +12,7 @@ declare(strict_types=1);
  *   • Grenzen    10 MB je Mail, 500 Mails / 50 MB je Konto (älteste fallen weg), 90 Tage Aufbewahrung (Aufgabe „postfach“).
  *   • Zustellung unabhängig davon, wie die Mail ankam (lokal oder über den öffentlichen MX) – nur Rohtext + Empfänger.
  *   • Phase 2 (9.7, „ghostnode mail an“): zusätzlich <benutzername>@<domain> (Einstellung „mail_domain“, setzt das Root-Script),
- *                alte Namen 90 Tage als Alias (inbox_alias), RFC-2142-Adressen an die Superuser, Spam-Markierung von rspamd,
+ *                alte Namen 90 Tage als Alias (inbox_alias), RFC-2142-Adressen an die RootAdmin, Spam-Markierung von rspamd,
  *                Schreiben/Antworten nach außen (mail_send: eigener Absender, ≤ 10 Empfänger, ≤ 50 am Tag, Recht mail.send).
  *                Postfix kennt die gültigen Empfänger nur über die Liste aus „inbox-deliver.php --export-addresses“ (kein DB-Zugang).
  * Eigener MIME-Parser (RFC 2045–2047, 2231 nur für Dateinamen-Erkennung); Vorbild für Ablauf und Randfälle waren die RFCs selbst,
@@ -60,7 +60,7 @@ function inbox_recipient_uid(string $rcpt): int {
 // ------------------------------------------------------------------ Phase 2: <benutzername>@<domain>, Aliasse, Sammeladressen
 /** Lokale Teile, die nie einem Konto gehören (Rollen, Dienste, typische Missbrauchsziele) */
 const MAIL_RESERVED = ['postmaster', 'abuse', 'hostmaster', 'webmaster', 'root', 'admin', 'noreply', 'no-reply', 'mailer-daemon', 'panel', 'social', 'security', 'info', 'support', 'contact', 'mail', 'dmarc'];
-/** RFC 2142: diese gehen an die Postfächer aller Superuser */
+/** RFC 2142: diese gehen an die Postfächer aller RootAdmin */
 const MAIL_ROLE_ADDRS = ['postmaster', 'abuse', 'hostmaster', 'security'];
 const MAIL_ALIAS_DAYS = 90;     // alte Adresse nach einer Umbenennung
 const MAIL_MAX_RCPT = 10;       // Empfänger je Mail
@@ -95,7 +95,7 @@ function inbox_active_ids(array $ids): array {
     $st->execute($ids);
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 }
-/** Superuser (Liste des Servers, „ghostnode superuser @name“); ohne Liste die aktiven Administratoren */
+/** RootAdmin (Liste des Servers, „ghostnode rootadmin @name“); ohne Liste die aktiven Administratoren */
 function inbox_superuser_ids(): array {
     $names = [];
     $f = INBOX_SUPERUSERS_FILE;
@@ -118,8 +118,8 @@ function inbox_alias_uid(string $local, ?int $now = null): int {
 
 /**
  * Empfänger → Konto-IDs (leer = unbekannt → 5.1.1). Für Zustellung UND die Empfänger-Liste von Postfix:
- *   u<ID>[+x]@post.<domain> · postmaster|abuse@post.<domain> → Superuser
- *   <name>[+x]@<mail_domain>: reservierte Namen nie ein Konto (RFC 2142 → Superuser), sonst zuerst ein gültiger Alias
+ *   u<ID>[+x]@post.<domain> · postmaster|abuse@post.<domain> → RootAdmin
+ *   <name>[+x]@<mail_domain>: reservierte Namen nie ein Konto (RFC 2142 → RootAdmin), sonst zuerst ein gültiger Alias
  *   (schützt die bisherige Person 90 Tage lang), dann der aktuelle Benutzername. Nur aktive Konten.
  */
 function inbox_resolve(string $rcpt, ?int $now = null): array {

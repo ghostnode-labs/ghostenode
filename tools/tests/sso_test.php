@@ -1,7 +1,7 @@
 <?php
 /**
  * Tests für die nahtlose Anmeldung (SSO) der eigenen Dienste: eigene Dienst-Apps (Gameserver-Panel, Mastodon) ohne Zustimmungs-Seite,
- * fremde Apps weiter mit Zustimmung, OIDC prompt=none / prompt=login, Recht + Sicherheitsstufe, Protokoll; Superuser → Admin
+ * fremde Apps weiter mit Zustimmung, OIDC prompt=none / prompt=login, Recht + Sicherheitsstufe, Protokoll; RootAdmin → Admin
  * (tools/sso-admin.php) und die Anmelde-Zeilen der Admin-Karten. Nur Testdaten, Mock-Server (php -S) – keine echten Konten.
  *   php tools/tests/sso_test.php                 (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/sso_test.php          (dasselbe gegen ein lokales Test-MySQL: $GLOBALS['__db_cfg'] vorher setzen)
@@ -139,10 +139,10 @@ try {
     if ($fails) echo "--- Server-Log ---\n" . @file_get_contents($tmp . '/srv.log');
 }
 
-// ---------- Superuser → Admin (Webseiten-Teil von ghostnode sso admin-sync) ----------
+// ---------- RootAdmin → Admin (Webseiten-Teil von ghostnode sso admin-sync) ----------
 $ua = user_load($UA); $ub = user_load($UB);
 $subs = ssoa_subs("# Kommentar\n@" . $ua['username'] . "\n" . strtoupper($ub['username']) . "\ngibtsnicht\n\n", 'pelican');
-t($subs === [strtolower($ua['username']) => (string)$UA], 'Superuser-Liste → sub nur für aktive Konten MIT Recht des Dienstes (ohne Recht, Unbekannte, Kommentare raus)');
+t($subs === [strtolower($ua['username']) => (string)$UA], 'RootAdmin-Liste → sub nur für aktive Konten MIT Recht des Dienstes (ohne Recht, Unbekannte, Kommentare raus)');
 $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$UA]);
 t(ssoa_subs($ua['username'], 'pelican') === [] && ssoa_user($ua['username']) === null, 'deaktiviertes Konto: kein sub (wird beim nächsten Abgleich kein Admin / Admin entzogen)');
 $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$UA]);
@@ -158,12 +158,12 @@ $btn = fn(string $do, string $label, string $confirm = '', string $arg = '') => 
 $p = ['installed' => true, 'url' => 'https://panel.site.test', 'sso' => true, 'sso_auto' => true, 'admin_subs' => [(string)$UA]];
 $h = sv_pelican_card($p, $btn, true, $UA);
 t(str_contains($h, 'nur GhostNode (automatisch)') && str_contains($h, 'ausgeblendet') && str_contains($h, 'data-do="pel_local_login" data-arg="an"') && str_contains($h, 'Eigene Anmeldung einblenden'), 'Panel-Karte: „nur GhostNode (automatisch)“, Knopf „Eigene Anmeldung einblenden“ (Auftrag pel_local_login an)');
-t(str_contains($h, 'https://panel.site.test/login?lokal=1') && str_contains($h, 'Notfall') && str_contains($h, 'Superuser = Panel-Admin (über GhostNode-Anmeldung)'), 'Panel-Karte: Notfall-Zugang und „Superuser = Panel-Admin“');
-t(str_contains($h, 'href="https://panel.site.test/admin" target="_blank"') && str_contains($h, '🔑 Panel-Admin öffnen') && !str_contains($h, 'einmal über GhostNode anmelden'), 'Panel-Karte: Superuser (verknüpft) → Knopf „Panel-Admin öffnen“ in neuem Tab');
+t(str_contains($h, 'https://panel.site.test/login?lokal=1') && str_contains($h, 'Notfall') && str_contains($h, 'RootAdmin = Panel-Admin (über GhostNode-Anmeldung)'), 'Panel-Karte: Notfall-Zugang und „RootAdmin = Panel-Admin“');
+t(str_contains($h, 'href="https://panel.site.test/admin" target="_blank"') && str_contains($h, '🔑 Panel-Admin öffnen') && !str_contains($h, 'einmal über GhostNode anmelden'), 'Panel-Karte: RootAdmin (verknüpft) → Knopf „Panel-Admin öffnen“ in neuem Tab');
 $h2 = sv_pelican_card(['sso_auto' => false] + $p, $btn, true, $UB);
 t(str_contains($h2, 'GhostNode + eigene') && str_contains($h2, 'data-arg="aus"') && str_contains($h2, 'einmal über GhostNode anmelden, dann wirst du Admin'), 'Panel-Karte: eigene Anmeldung eingeblendet → Knopf ausblenden; nicht verknüpft → Hinweis');
 $h3 = sv_pelican_card($p, $btn, false, $UA);
-t(!str_contains($h3, 'Panel-Admin öffnen') && !str_contains(sv_pelican_card($p), '<form'), 'Panel-Karte: Admin-Knopf nur für Superuser, ohne Auftrags-Knopf keine Formulare');
+t(!str_contains($h3, 'Panel-Admin öffnen') && !str_contains(sv_pelican_card($p), '<form'), 'Panel-Karte: Admin-Knopf nur für RootAdmin, ohne Auftrags-Knopf keine Formulare');
 $m = ['installed' => true, 'url' => 'https://social.site.test', 'domain' => 'social.site.test', 'sso' => true, 'sso_auto' => true, 'admin_subs' => []];
 $hm = sv_mastodon_card($m, $btn, true, $UA);
 t(str_contains($hm, 'data-do="mstdn_local_login"') && str_contains($hm, 'https://social.site.test/admin/dashboard') && str_contains($hm, '🔑 Mastodon-Verwaltung öffnen') && str_contains($hm, '/auth/sign_in?lokal=1') && str_contains($hm, 'einmal über GhostNode anmelden'), 'Mastodon-Karte: Auftrag mstdn_local_login, Verwaltung öffnen, Notfall, Hinweis');
@@ -172,7 +172,7 @@ t(!str_contains(sv_pelican_card(['installed' => true, 'url' => 'https://panel.si
 // ---------- Server-Aufträge: Liste + Argumente ----------
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
 t(str_contains($tab, "'pel_local_login', 'mstdn_local_login'];") && str_contains($tab, "case 'pel_local_login': case 'mstdn_local_login': return in_array(\$arg, ['an', 'aus'], true);"), 'Server-Aufträge: pel_local_login / mstdn_local_login nur mit an|aus');
-t(str_contains($tab, "if (!sv_is_superuser(\$me)) {   // normale Admins") && str_contains($tab, "if (sv_superuser_only(\$action, \$arg)) throw") && str_contains($tab, "'pel_local_login', 'mstdn_local_login', 'fw_open',"), 'Server-Aufträge: Superuser frei, normale Admins nur mit Code und nie eigene Anmeldung ein/aus');
+t(str_contains($tab, "if (!sv_is_superuser(\$me)) {   // normale Admins") && str_contains($tab, "if (sv_superuser_only(\$action, \$arg)) throw") && str_contains($tab, "'pel_local_login', 'mstdn_local_login', 'fw_open',"), 'Server-Aufträge: RootAdmin frei, normale Admins nur mit Code und nie eigene Anmeldung ein/aus');
 
 echo ($fails ? "\n✖ $fails von $n fehlgeschlagen ($engine)\n" : "\n✔ $n Tests bestanden ($engine)\n");
 exit($fails ? 1 : 0);

@@ -945,7 +945,7 @@ pxf_sync() {   # alle 10 min (Timer): immer, sobald es Pixelfed gibt (auch ohne 
         && { chmod 644 "$PXF_HOME/sync-stand.json.tmp"; mv -f "$PXF_HOME/sync-stand.json.tmp" "$PXF_HOME/sync-stand.json"; }
     case "$res" in *'"ueber":0,'*) ;; *) warn "Abgleich: $(sed -E 's/.*"ueber":([0-9]+).*/\1/' <<<"$res") Konten ohne Recht auf einmal (mehr als $PXF_SYNC_MAX) – NICHT gesperrt (gesperrte/gebannte schon). Webseite/Rollen prüfen." ;; esac
     case "$res" in *'"off":0,'*'"on":0,'*) ;; *) ok "Abgleich: $res" ;; esac
-    pxf_admin_sync "$subs" "$block" || true   # Superuser → Admin (gleiche Liste, gleicher Lauf)
+    pxf_admin_sync "$subs" "$block" || true   # RootAdmin → Admin (gleiche Liste, gleicher Lauf)
     pxf_state || true
     return 0
 }
@@ -960,7 +960,7 @@ for k in ("subs","gesperrt"):
 print(",".join(j["subs"])); print(",".join(j["gesperrt"]))' 2>/dev/null || { warn "Abgleich: Antwort der Webseite ungültig – nichts geändert."; return 1; }
 }
 
-# ---- Superuser → Admin (#62, Block gn-sso wie Panel/Mastodon): Superuser der Webseite (/etc/ghostnode/superusers, sso_subs mit dem Recht der
+# ---- RootAdmin → Admin (#62, Block gn-sso wie Panel/Mastodon): RootAdmin der Webseite (/etc/ghostnode/superusers, sso_subs mit dem Recht der
 # Instanz) werden in Pixelfed/Darkroom is_admin=1 – NUR über die OIDC-Zuordnung (user_oidc_mappings.oidc_id = sub), nie über Benutzernamen.
 # Zusätzlich muss das Konto gerade Zugang haben (Liste des Abgleichs: erlaubt und nicht gesperrt) – im Darkroom heißt das darkroom.access +
 # Verified 18+ (oidc_darkroom_allowed_subs); in Pixelfed gesperrte Konten (users.status) werden nie Admin. Entzogen wird nur, was dieser Abgleich
@@ -988,11 +988,11 @@ pxf_admin_sync() {   # pxf_admin_sync ERLAUBT GESPERRT (Komma-Listen aus pxf_lis
     declare -F sso_subs sso_state_get sso_state_put sso_json sso_valid sso_result sso_web_ok sso_web_tool >/dev/null || return 0
     sso_web_ok || return 0
     local su want prev out res rc=0
-    su=$(sso_subs "$PXF_ID") || { warn "$PXF_LABEL-Admin für Superuser: Webseite nicht erreichbar – übersprungen."; return 1; }
+    su=$(sso_subs "$PXF_ID") || { warn "$PXF_LABEL-Admin für RootAdmin: Webseite nicht erreichbar – übersprungen."; return 1; }
     want=$(python3 -I -c 'import sys
 s=lambda x: {v for v in x.split(",") if v}
 print(",".join(sorted(s(sys.argv[1]) & s(sys.argv[2]) - s(sys.argv[3]), key=int)))' "$su" "${1:-}" "${2:-}") || return 1
-    {   flock -w 60 8 || { warn "$PXF_LABEL-Admin für Superuser: Abgleich läuft schon."; return 0; }
+    {   flock -w 60 8 || { warn "$PXF_LABEL-Admin für RootAdmin: Abgleich läuft schon."; return 0; }
         prev=$(sso_state_get "$PXF_ID" '{"managed":[],"granted":[],"revoked":[],"admins":[]}')
         out=$(pxf_php_boot "$PXF_ADMIN_SYNC_PHP" GN_SUBS="$want" GN_PREV="$(sso_json "$prev" managed)" GN_KEEP="$PXF_ADMIN_NAME" 2>>"$PXF_LOG" 8>&-) || true
         res=$(sso_result "$out")
@@ -1000,13 +1000,13 @@ print(",".join(sorted(s(sys.argv[1]) & s(sys.argv[2]) - s(sys.argv[3]), key=int)
             sso_state_put "$PXF_ID" "$res"
             printf '%s' "$res" | sso_web_tool log "--dienst=$PXF_ID" >/dev/null 2>&1 8>&- || true
             if [ "$(sso_json "$res" '#granted')$(sso_json "$res" '#revoked')" != 00 ] || [ "${PXF_ADMIN_LAUT:-0}" = 1 ]; then
-                ok "$PXF_LABEL-Admin für Superuser: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+                ok "$PXF_LABEL-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
             fi
-        else warn "$PXF_LABEL-Admin für Superuser: Abgleich fehlgeschlagen (Protokoll: $PXF_LOG)."; rc=1; fi
+        else warn "$PXF_LABEL-Admin für RootAdmin: Abgleich fehlgeschlagen (Protokoll: $PXF_LOG)."; rc=1; fi
     } 8>"$PXF_HOME/.admin-sync.lock"
     return $rc
 }
-pxf_admin_sync_now() {   # aus „ghostnode sso admin-sync“ (auch nach „ghostnode superuser …“): sofort, ohne auf den 10-min-Abgleich zu warten
+pxf_admin_sync_now() {   # aus „ghostnode sso admin-sync“ (auch nach „ghostnode rootadmin …“): sofort, ohne auf den 10-min-Abgleich zu warten
     pxf_installed || return 0
     pxf_load
     [ -f "$PXF_DIR/artisan" ] || return 0

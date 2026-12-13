@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Zentrale → 🥽 Nexus & Apps → „🪪 Ausweis-Prüfung“ – NUR die Besitzerin (nx_age_is_owner: nie weitere Admins, Superuser, „Ansicht
+ * Zentrale → 🥽 Nexus & Apps → „🪪 Ausweis-Prüfung“ – NUR die Besitzerin (nx_age_is_owner: nie weitere Admins, RootAdmin, „Ansicht
  * als Rolle“, Admin-App, Bot oder API; der Bereich ist für alle anderen unsichtbar, die Aktionen lehnen zusätzlich ab und protokollieren).
  * Liste offener Anfragen (Konto, Datum, Restzeit) · Ansehen erst nach frischem Step-up (Passwort + 2FA, 5 Minuten) über einen
  * Einmal-Link · ✅ bestätigen (bestehender manueller Weg, höchstens 90 Tage) / ❌ ablehnen mit Grund → Bild sofort gelöscht.
@@ -58,7 +58,7 @@ function admin_idc_view(?array $me = null): void {
     $me = $me ?? current_user();
     echo IDC_CSS . '<div class="grid2 idc-grid">';
     if (!idc_is_owner($me)) {
-        echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🪪 Ausweis-Prüfung</span></div><p>Nur die Besitzerin prüft Ausweis-Kopien – nie andere Admins, Superuser, Bot, Admin-App oder API.</p></div></div>';
+        echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🪪 Ausweis-Prüfung</span></div><p>Nur die Besitzerin prüft Ausweis-Kopien – nie andere Admins, RootAdmin, Bot, Admin-App oder API.</p></div></div>';
         return;
     }
     idc_task_maybe();   // Ablauf nach 7 Tagen auch, wenn der Aufgabenplaner ruht (gedrosselt)

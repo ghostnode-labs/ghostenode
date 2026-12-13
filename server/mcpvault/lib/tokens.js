@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /*
- * Zugangs-Tokens der KI-Clients (eigene Umsetzung). Ausgestellt nur über die Verwaltung (Webseite: Superuser in der Zentrale,
+ * Zugangs-Tokens der KI-Clients (eigene Umsetzung). Ausgestellt nur über die Verwaltung (Webseite: RootAdmin in der Zentrale,
  * Server: „ghostnode mcp token neu“). Gespeichert wird nur der SHA-256 – der Klartext erscheint genau einmal beim Ausstellen.
  * Rechte: read (suchen, lesen, auflisten, Verlauf) und write (zusätzlich anlegen, ändern, anhängen, verlinken, Papierkorb).
  * Datei: <Datenordner>/tokens.json (0600, atomar geschrieben: temporäre Datei + rename).

@@ -260,9 +260,9 @@ grep -q "client_secret: \"$OIDC_SEC\"" "$MX_DATA/synapse/homeserver.yaml" && [ "
 t $(( $? == 0 )) "Dienst + Timer (Wache 1 min, Abgleich 5 min)"
 [ -f "$CONF_DIR/backup.d/matrix.sh" ] && has "$MX_NGINX_DIR/sites-available/ghostnode-matrix.conf" 'listen 443'; t $(( $? == 0 )) "Backup-Hook + nginx mit HTTPS"
 grep -q 'certbot .* -d matrix.gn.example -d chat.gn.example' "$ARGV"; t $(( $? == 0 )) "ein Zertifikat für matrix. + chat."
-# Abgleich beim Einrichten: eve (gesperrt auf der Webseite) + bob (ohne Recht) gesperrt, dave bleibt (nicht von uns gesperrt), carol (Superuser) Admin
+# Abgleich beim Einrichten: eve (gesperrt auf der Webseite) + bob (ohne Recht) gesperrt, dave bleibt (nicht von uns gesperrt), carol (RootAdmin) Admin
 is "$(synj 'd["users"]["@eve:gn.example"]["locked"], d["users"]["@bob:gn.example"]["locked"], d["users"]["@alice:gn.example"]["locked"], d["users"]["@dave:gn.example"]["locked"]')" "(True, True, False, True)" "Abgleich: gesperrt/gebannt + ohne Recht → gesperrt, erlaubt bleibt frei, fremde Sperre bleibt"
-is "$(synj 'd["users"]["@carol:gn.example"]["admin"], d["users"]["@frank:gn.example"]["admin"], d["users"]["@alice:gn.example"]["admin"]')" "(True, True, False)" "Superuser → Admin; Admin von Hand bleibt; andere nie Admin"
+is "$(synj 'd["users"]["@carol:gn.example"]["admin"], d["users"]["@frank:gn.example"]["admin"], d["users"]["@alice:gn.example"]["admin"]')" "(True, True, False)" "RootAdmin → Admin; Admin von Hand bleibt; andere nie Admin"
 grep -q '"granted": \["14"\]' "$T/ssolog" 2>/dev/null || grep -q '"granted":\["14"\]' "$T/ssolog"; t $(( $? == 0 )) "Admin-Vergabe ins Protokoll der Webseite"
 command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["installed"] and d["url"]=="https://matrix.gn.example" and d["web_url"]=="https://chat.gn.example" and d["federation"] is False and d["users"]==7 and d["rooms"]==3 and d["sso"] is True' "$MX_STATE"
 t $(( $? == 0 )) "Stand für die Admin-Karte (Adressen, Föderation aus, Konten, Räume)"
@@ -291,7 +291,7 @@ mx_load; [ "$RC" != 0 ] && grep -q mx_backup_now "$LOG" && grep -q 'Update abgeb
 # ---- Abgleich: Freigeben nur selbst gesperrter Konten, Grenze, Admin-Entzug
 SUBS='["11","12","13","14","15"]'; : > "$OUT"
 mx_sync; is "$(synj 'd["users"]["@bob:gn.example"]["locked"], d["users"]["@dave:gn.example"]["locked"]')" "(False, True)" "Recht wieder da → selbst gesperrtes Konto frei; fremde Sperre bleibt"
-SSO_SUBS='{"subs":{}}'; mx_sync; is "$(synj 'd["users"]["@carol:gn.example"]["admin"], d["users"]["@frank:gn.example"]["admin"]')" "(False, True)" "kein Superuser mehr → selbst vergebener Admin entzogen, Admin von Hand bleibt"
+SSO_SUBS='{"subs":{}}'; mx_sync; is "$(synj 'd["users"]["@carol:gn.example"]["admin"], d["users"]["@frank:gn.example"]["admin"]')" "(False, True)" "kein RootAdmin mehr → selbst vergebener Admin entzogen, Admin von Hand bleibt"
 SUBS='[]'; GESPERRT='["13"]'; MX_SYNC_MAX=2; : > "$OUT"; mx_sync
 is "$(synj 'd["users"]["@alice:gn.example"]["locked"], d["users"]["@eve:gn.example"]["locked"]')" "(False, True)" "zu viele ohne Recht auf einmal → nichts gesperrt (gebannte trotzdem)"
 grep -q 'zu viele Konten ohne Recht' "$OUT"; t $(( $? == 0 )) "Warnung bei zu vielen Sperren"

@@ -289,7 +289,7 @@ grep -q "^info 2 25565 1 True False ab 1 True$" "$T/agent.log" || grep -q "^info
 t $(( $? == 0 )) "Agent: Stand nur mit geprüften Feldern ($(grep '^info' "$T/agent.log"))"
 root_grep -q "^    try: fw_tick()$" && root_grep -q "        fw = fw_info(out\['ufw'\])" && root_grep -q "if act in ('fw_open', 'fw_close', 'fw_pelican'):"
 t $(( $? == 0 )) "Agent: Stand im status.json, Abgleich jede Minute, Aufträge eingehängt"
-root_grep -q "ok, why = superuser_ok(by)" && root_grep -q "PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}"; t $(( $? == 0 )) "Agent: Firewall-Aufträge nur für Superuser und mit Server-Code (nicht in PLAIN)"
+root_grep -q "ok, why = superuser_ok(by)" && root_grep -q "PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}"; t $(( $? == 0 )) "Agent: Firewall-Aufträge nur für RootAdmin und mit Server-Code (nicht in PLAIN)"
 
 # ---- shellcheck (falls vorhanden)
 if command -v shellcheck >/dev/null 2>&1; then

@@ -100,7 +100,7 @@ S2 `conf_source_ok` (nur Dateien, die nur root ändern kann – Datei, Ordner, V
 haben je eine eigene Prüfung mit derselben Regel (Tests: `tools/tests/libexec_trust_root_test.sh`): Backup überspringt unsichere
 Hooks/`old-db.cnf`/Empfänger/`backup.conf` laut und endet mit Code 4 („gespeichert, aber unvollständig“ – Updates mit Vorab-Backup
 brechen dann ab), Wächter läuft mit Vorgaben weiter (rc=1), Cron startet `cron.php` ohne sichere `web.env` nicht, der Agent lehnt
-Aufträge bei unsicherer Superuser-Liste, OTP-Schlüssel, Freigabe-Ordner, Seal-Schlüssel oder unsicherem Root-Script ab · S3 Geheimnisse nicht exportiert (`gn_secrets_unexport`) ·
+Aufträge bei unsicherer RootAdmin-Liste, OTP-Schlüssel, Freigabe-Ordner, Seal-Schlüssel oder unsicherem Root-Script ab · S3 Geheimnisse nicht exportiert (`gn_secrets_unexport`) ·
 S4 `NODESOURCE_FPR` + `nodesource_key_ok` · S5 `gn_err_trap` (Datei:Zeile + Funktion) · S6 `zs_*` unter `/var/lib/ghostnode/zustand/`
 (Vermerk je Schritt; `check`/`bericht` melden einen abgebrochenen Lauf; kein Fortsetzen, der nächste Lauf beginnt von vorn).
 

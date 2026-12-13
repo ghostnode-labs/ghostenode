@@ -3,8 +3,8 @@
 /**
  * Freigabe-Anfragen (Besitzerin, 2026-12-05) – eigene Umsetzung.
  *
- * Ein normaler Admin (Recht system.manage, kein Superuser) tippt in der Zentrale statt des Server-Codes „🔐 Freigabe anfragen“.
- * Ein Superuser bestätigt auf seinem gekoppelten Handy oder seiner Uhr (Admin-App, Freigabe „approve“). Das Gerät signiert dabei mit
+ * Ein normaler Admin (Recht system.manage, kein RootAdmin) tippt in der Zentrale statt des Server-Codes „🔐 Freigabe anfragen“.
+ * Ein RootAdmin bestätigt auf seinem gekoppelten Handy oder seiner Uhr (Admin-App, Freigabe „approve“). Das Gerät signiert dabei mit
  * seinem Schlüssel aus dem Android Keystore (ECDSA P-256, SHA-256) einen festen Text:
  *
  *     gn-approve-v1\n<Anfrage-ID>\n<Auftrags-ID>\n<Auftrag>\n<Argument>\n<Antragsteller>\n<gültig bis>
@@ -14,9 +14,9 @@
  * „ghostnode freigabe geraet add <fingerabdruck>“) – die Webseite kann dort nie einen Schlüssel eintragen. Jede Freigabe gilt einmal.
  *
  * Erweiterung (Lead, 2026-12-05): sobald auf dem Server mindestens ein Freigabe-Gerät eingetragen ist, brauchen auch die
- * Superuser-Aufträge (SV_SUPERUSER_ONLY: Zugänge, Superuser, Ports öffnen, DNS ändern) von Superusern eine Geräte-Freigabe – der
- * Superuser bestätigt die eigene Anfrage auf seinem Gerät. Damit kann eine übernommene Webseite keine kritischen Aufträge mehr
- * „als Superuser“ abgeben. Normale Aufträge (Neustarts, Backups …) bleiben für Superuser frei. Panik/18+ sind nicht betroffen.
+ * RootAdmin-Aufträge (SV_SUPERUSER_ONLY: Zugänge, RootAdmin, Ports öffnen, DNS ändern) von RootAdmins eine Geräte-Freigabe – der
+ * RootAdmin bestätigt die eigene Anfrage auf seinem Gerät. Damit kann eine übernommene Webseite keine kritischen Aufträge mehr
+ * „als RootAdmin“ abgeben. Normale Aufträge (Neustarts, Backups …) bleiben für RootAdmin frei. Panik/18+ sind nicht betroffen.
  *
  * 🔞 Besitzerin, 2026-12-05: manuelle „Verified 18+“-Freigabe (Auftrag FG_AGE_ACTION = „age_grant“, Argument „<vrc_id> <Tage> <Notiz-Hash>“).
  * Nur die Besitzerin stellt die Anfrage (Zentrale, Passwort + 2FA) und nur sie entscheidet sie auf IHREM Gerät. Anders als Server-Aufträge
@@ -64,7 +64,7 @@ const FG_LABELS = [
     'fw_open' => 'Firewall: Port öffnen', 'fw_close' => 'Firewall: Port schließen', 'fw_pelican' => 'Firewall: Spielserver-Ports automatisch',
     'cloud_test' => 'Cloud-Backup testen', 'cloud_upload' => 'Cloud-Backup hochladen', 'cloud_toggle' => 'Cloud-Ziel an/aus', 'cloud_list' => 'Cloud-Ziel auflisten',
     'cloud_edit' => 'Cloud-Ziel ändern', 'cloud_remove' => 'Cloud-Ziel entfernen', 'cloud_add' => 'Cloud-Ziel anlegen', 'cloud_wipe' => 'Alle Cloud-Zugänge löschen',
-    'backup_plan' => 'Backup-Plan ändern', 'backup_verify' => 'Neuestes Backup prüfen', 'superuser_add' => 'Superuser ernennen', 'superuser_del' => 'Superuser entfernen',
+    'backup_plan' => 'Backup-Plan ändern', 'backup_verify' => 'Neuestes Backup prüfen', 'superuser_add' => 'RootAdmin ernennen', 'superuser_del' => 'RootAdmin entfernen',
     'age_grant' => '🔞 Verified 18+ manuell vergeben (Besitzerin)',
     'darkroom_weich' => '🔞 Darkroom-Sperre auf „weich“ (ohne Recht – Verified 18+ + Zwei-Faktor bleiben; Besitzerin)',
     'strip_an' => '🔞 GhostStrip einschalten bzw. Vorschau in Discord erlauben (Besitzerin)',
@@ -120,7 +120,7 @@ function fg_approvers(): array {
 }
 /** Freigabe-Anfragen möglich? (mindestens ein Gerät auf dem Server eingetragen) */
 function fg_active(): bool { return fg_approvers()['state'] === 'an'; }
-/** brauchen Superuser-Aufträge von Superusern eine Geräte-Freigabe? (eingetragen – oder Liste kaputt: dann lehnt der Agent ohnehin ab) */
+/** brauchen RootAdmin-Aufträge von RootAdmins eine Geräte-Freigabe? (eingetragen – oder Liste kaputt: dann lehnt der Agent ohnehin ab) */
 function fg_required_for_superuser(): bool { return fg_approvers()['state'] !== 'aus'; }
 
 /** Fingerabdruck in Vierergruppen */
@@ -189,7 +189,7 @@ function fg_extra_json(array $extra): string {
 function fg_age_arg(string $vrc_id, int $days, string $note): string { return strtolower($vrc_id) . ' ' . $days . ' ' . substr(hash('sha256', $note), 0, 16); }
 
 /**
- * Anfrage anlegen (Prüfungen macht der Aufrufer: fg_request bzw. sv_request). $self: Superuser bestätigt eigenen kritischen Auftrag.
+ * Anfrage anlegen (Prüfungen macht der Aufrufer: fg_request bzw. sv_request). $self: RootAdmin bestätigt eigenen kritischen Auftrag.
  * $extra (nur cloud_add): ['id' => Auftrags-ID, 'seal' => Umschlag] – der Umschlag ist an root verschlüsselt und bleibt höchstens 10 Minuten.
  */
 function fg_create(array $me, string $action, string $arg, bool $self, array $extra = [], bool $claude = false): array {
@@ -204,30 +204,30 @@ function fg_create(array $me, string $action, string $arg, bool $self, array $ex
     $db->prepare('INSERT INTO admin_approvals (rid, job_id, action, arg, requester_id, requester, self_req, extra, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
        ->execute([$rid, $job, $action, $arg, $uid, (string)$me['username'], $claude ? FG_SELF_CLAUDE : ($self ? 1 : 0), fg_extra_json($extra), $now, $now + FG_TTL]);
     $row = fg_row($rid);
-    fg_log($claude ? 'von Claude angefragt (Konnektor „Server-Aktionen“, nur die Besitzerin entscheidet)' : ($self ? 'eigene Bestätigung angefragt (Superuser-Auftrag)' : 'angefragt'), $row, $me,
+    fg_log($claude ? 'von Claude angefragt (Konnektor „Server-Aktionen“, nur die Besitzerin entscheidet)' : ($self ? 'eigene Bestätigung angefragt (RootAdmin-Auftrag)' : 'angefragt'), $row, $me,
         'gilt bis ' . date('H:i', $now + FG_TTL) . ($claude && isset($extra['client']) ? ' · Client „' . mb_substr((string)$extra['client'], 0, 60) . '“' : ''));
     return $row;
 }
 
 /**
  * Zentrale: normaler Admin fragt statt des Server-Codes eine Freigabe an. → Meldung
- * Regeln wie sv_request (Recht „System“, Auftrag + Argument gültig, nie Superuser-Aufträge), dazu: mindestens ein Freigabe-Gerät eingetragen.
+ * Regeln wie sv_request (Recht „System“, Auftrag + Argument gültig, nie RootAdmin-Aufträge), dazu: mindestens ein Freigabe-Gerät eingetragen.
  */
 function fg_request(?array $me, string $action, string $arg = ''): string {
     $arg = trim((string)preg_replace('/\s+/', ' ', $arg));
     if (!$me || !empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
-    if (sv_is_superuser($me)) throw new InvalidArgumentException('Superuser brauchen für diesen Auftrag keine Freigabe – einfach den Knopf benutzen.');
+    if (sv_is_superuser($me)) throw new InvalidArgumentException('RootAdmin brauchen für diesen Auftrag keine Freigabe – einfach den Knopf benutzen.');
     if (!in_array('system.manage', (array)($me['permissions'] ?? []), true)) throw new InvalidArgumentException('Server-Aufträge brauchen das Recht „System“ (system.manage).');
     if (!sv_action_known($action)) throw new InvalidArgumentException('Unbekannter Auftrag.');
-    if (sv_superuser_only($action, $arg)) throw new InvalidArgumentException('Das dürfen nur Superuser – auch mit Freigabe nicht.');
+    if (sv_superuser_only($action, $arg)) throw new InvalidArgumentException('Das dürfen nur RootAdmins – auch mit Freigabe nicht.');
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException('Ungültige Angabe.');
     if ($action === 'nc_tool' && function_exists('nct_request_check')) nct_request_check($arg, null, $me);   // ☁️ geschützte Konten, Step-up, nicht bei Not-Aus
-    if ($action === 'dienst') { if (!function_exists('dst_request_check')) throw new InvalidArgumentException('Unbekannter Auftrag.'); dst_request_check($arg, null, $me); }   // 🧩 nur Superuser/Besitzerin + Step-up
+    if ($action === 'dienst') { if (!function_exists('dst_request_check')) throw new InvalidArgumentException('Unbekannter Auftrag.'); dst_request_check($arg, null, $me); }   // 🧩 nur RootAdmins/Besitzerin + Step-up
     if (!fg_active()) throw new InvalidArgumentException('Auf diesem Server ist noch kein Freigabe-Gerät eingetragen (als root: ghostnode freigabe geraet add <fingerabdruck>) – bitte den Server-Code benutzen.');
     if (sv_critical($action) && !sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     $r = fg_create($me, $action, $arg, false);
     return !empty($r['existing']) ? 'Diese Anfrage wartet schon auf eine Freigabe (bis ' . date('H:i', (int)$r['expires']) . ').'
-        : '🔐 Freigabe angefragt – ein Superuser bestätigt sie in der Admin-App (Handy/Uhr), gültig bis ' . date('H:i', (int)$r['expires']) . '. Der Stand erscheint unten.';
+        : '🔐 Freigabe angefragt – ein RootAdmin bestätigt sie in der Admin-App (Handy/Uhr), gültig bis ' . date('H:i', (int)$r['expires']) . '. Der Stand erscheint unten.';
 }
 
 /** 🔞 Darkroom-Aufgabe aus „🧩 Dienste“? (Kontonamen des Darkrooms im Argument) */
@@ -259,7 +259,7 @@ function fg_recent(int $uid = 0, int $n = 10): array {
 }
 
 /**
- * Entscheidung auf dem Gerät (adminapi.php, Freigabe „approve“, nur Superuser – geprüft in adm_handle).
+ * Entscheidung auf dem Gerät (adminapi.php, Freigabe „approve“, nur RootAdmins – geprüft in adm_handle).
  * $approve: Signatur ($sig, Base64) über fg_canonical, mit dem Geräteschlüssel. Die Webseite prüft sie hier schon (Tippfehler/fremde Geräte
  * fallen sofort auf); verbindlich prüft der Root-Agent. → Antwort für die App
  */
@@ -299,7 +299,7 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
         if ($approve && site_settings()['maintenance'] && !((string)$r['action'] === FG_MAINT_ACTION && (string)$r['arg'] === 'aus'))
             throw new AdmError(423, 'Wartungsmodus ist an – über Claude geht gerade nur „Wartung aus“.');
     }
-    if (fg_dr_dienst($r) && !fg_dr_viewer_ok($u)) {   // 🔞 Darkroom-Konten sieht und bestätigt nur, wer selbst durchs Tor dürfte (auch Superuser sonst nicht)
+    if (fg_dr_dienst($r) && !fg_dr_viewer_ok($u)) {   // 🔞 Darkroom-Konten sieht und bestätigt nur, wer selbst durchs Tor dürfte (auch RootAdmin sonst nicht)
         fg_log('Darkroom-Aufgabe: Entscheidung ohne Darkroom-Zugang abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
         throw new AdmError(403, '🔞 Darkroom-Aufgaben entscheidet nur, wer selbst gerade in den Darkroom dürfte (Verified 18+, kein Not-Aus).');
     }

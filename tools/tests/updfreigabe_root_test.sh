@@ -456,10 +456,10 @@ W=$(sed -n 's/^OFFREJ //p' "$L")
 python3 -c '
 import json, sys; w = json.loads(sys.argv[1].rsplit(" ", 2)[0]) if False else None
 s = sys.argv[1]; j = json.loads(s[:s.rindex("}") + 1])
-exp = {"seite": "nicht auf dem Zweig main", "alt": "kein Nachfolger", "kurz": "40-stelliger", "fremd": "gibt es nach dem Abruf nicht", "kein_su": "Superuser",
+exp = {"seite": "nicht auf dem Zweig main", "alt": "kein Nachfolger", "kurz": "40-stelliger", "fremd": "gibt es nach dem Abruf nicht", "kein_su": "RootAdmin",
        "doppelt": "schon angeboten", "mastodon": "nicht mit dem GhostNode-Fork", "panik_unlesbar": "nicht lesbar", "panik": "Not-Aus ist an", "sperre": "Update-Sperre"}
 bad = [k for k, v in exp.items() if v not in j.get(k, "")]
-print(bad); sys.exit(1 if bad else 0)' "$W" > "$T/o.out"; t $(( $? == 0 )) "Angebot abgelehnt: nur auf dev (fester Zweig), Rückschritt, kurz, unbekannt, kein Superuser, doppelt, Mastodon ohne Fork, Not-Aus (auch unlesbar), Sperre $(cat "$T/o.out") $W"
+print(bad); sys.exit(1 if bad else 0)' "$W" > "$T/o.out"; t $(( $? == 0 )) "Angebot abgelehnt: nur auf dev (fester Zweig), Rückschritt, kurz, unbekannt, kein RootAdmin, doppelt, Mastodon ohne Fork, Not-Aus (auch unlesbar), Sperre $(cat "$T/o.out") $W"
 grep -q "^OFFREJ .* True \['aaaaaaaaaaaaaaaa.json'\]$" "$L"; t $(( $? == 0 )) "Not-Aus gesehen → Sperre gesetzt; abgelehnte Angebote liegen nicht auf der Seite"
 W=$(sed -n 's/^ANSREJ //p' "$L")
 python3 -c '

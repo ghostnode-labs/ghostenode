@@ -37,7 +37,7 @@ fg_add() {   # fg_add FINGERABDRUCK – öffentlichen Schlüssel von der Webseit
     name=$(admdev_get name <<<"$out" | tr -d '\000-\037' | head -c 60); kind=$(admdev_get kind <<<"$out"); owner=$(admdev_get owner <<<"$out" | tr -cd '[:alnum:]._-' | head -c 40)
     [[ $pub =~ ^[A-Za-z0-9+/]{80,400}={0,2}$ ]] || die "Freigabe-Gerät: Webseite nicht erreichbar oder unerwartete Antwort."
     [ "$state" = aktiv ] || die "Das Gerät ist nicht aktiv (Zustand: ${state:-?}) – nur gekoppelte, nicht gesperrte Geräte."
-    [ "$sup" = True ] || die "Das Gerät gehört @$owner – kein Superuser. Freigaben geben nur Superuser (ghostnode superuser @name)."
+    [ "$sup" = True ] || die "Das Gerät gehört @$owner – kein RootAdmin. Freigaben geben nur RootAdmins (ghostnode rootadmin @name)."
     [ "$appr" = True ] || warn "Dem Gerät fehlt auf der Webseite die Freigabe „approve“ – es sieht keine Anfragen, bis es neu ausgestellt wird (📱 Admin-Geräte)."
     tmp=$(mktemp -d); chmod 700 "${tmp:?}"
     if ! base64 -d <<<"$pub" > "${tmp:?}/k.der" 2>/dev/null; then rm -rf -- "${tmp:?}"; die "Schlüssel nicht lesbar."; fi
@@ -58,7 +58,7 @@ fg_add() {   # fg_add FINGERABDRUCK – öffentlichen Schlüssel von der Webseit
     install -m 0600 -o root -g root "${tmp:?}/k.txt" "$FG_DIR/$fp.txt"
     rm -rf -- "${tmp:?}"
     logger -t ghostnode "Freigabe-Gerät eingetragen: ${fp:0:16}… (@$owner)" 2>/dev/null || true
-    ok "Freigabe-Gerät eingetragen ($(fg_keys | wc -l) insgesamt). Ab jetzt: normale Admins können „🔐 Freigabe anfragen“, und Superuser-Aufträge brauchen die Bestätigung auf einem eingetragenen Gerät."
+    ok "Freigabe-Gerät eingetragen ($(fg_keys | wc -l) insgesamt). Ab jetzt: normale Admins können „🔐 Freigabe anfragen“, und RootAdmin-Aufträge brauchen die Bestätigung auf einem eingetragenen Gerät."
 }
 fg_del() {   # fg_del FINGERABDRUCK|Anfang (mind. 12 Hex-Zeichen, eindeutig)
     local p=${1//[[:space:]:]/} hits yn fp; p=${p,,}
@@ -69,7 +69,7 @@ fg_del() {   # fg_del FINGERABDRUCK|Anfang (mind. 12 Hex-Zeichen, eindeutig)
     fp=$hits
     [[ $fp =~ ^[0-9a-f]{64}$ ]] || die "Ungültiger Eintrag."
     if [ "$(fg_keys | wc -l)" = 1 ] && [ "${YES:-0}" != 1 ]; then
-        [ -t 0 ] || die "Das ist das letzte Freigabe-Gerät – danach brauchen Superuser-Aufträge keine Geräte-Freigabe mehr. Ohne Terminal nur mit --yes."
+        [ -t 0 ] || die "Das ist das letzte Freigabe-Gerät – danach brauchen RootAdmin-Aufträge keine Geräte-Freigabe mehr. Ohne Terminal nur mit --yes."
         read -r -p "Letztes Freigabe-Gerät entfernen? Danach gelten wieder die Regeln ohne Geräte-Freigabe. [j/N] " yn
         case "$yn" in j|J|ja|y|yes) ;; *) die "Abgebrochen." ;; esac
     fi
@@ -218,10 +218,10 @@ cmd_freigabe() {   # ghostnode freigabe [status] | geraete [liste] | geraet add 
     local sub=${ARGS[0]:-status} why n
     case "$sub" in
         status|--yes|-y)
-            why=$(fg_dir_ok) || warn "Freigabe-Ordner: $why – Superuser-Aufträge nimmt der Agent so nicht an. Reparieren: chown -R root:root $FG_DIR; chmod 700 $FG_DIR; chmod 600 $FG_DIR/*"
+            why=$(fg_dir_ok) || warn "Freigabe-Ordner: $why – RootAdmin-Aufträge nimmt der Agent so nicht an. Reparieren: chown -R root:root $FG_DIR; chmod 700 $FG_DIR; chmod 600 $FG_DIR/*"
             n=$(fg_keys | wc -l)
-            if [ "$n" -gt 0 ]; then ok "$n Freigabe-Gerät(e) eingetragen ($FG_DIR) – normale Admins können „🔐 Freigabe anfragen“, Superuser-Aufträge brauchen eine Geräte-Freigabe."
-            else ok "Keine Freigabe-Geräte – Superuser-Aufträge laufen ohne Geräte-Freigabe. Empfohlen: ghostnode freigabe geraet add <fingerabdruck>"; fi
+            if [ "$n" -gt 0 ]; then ok "$n Freigabe-Gerät(e) eingetragen ($FG_DIR) – normale Admins können „🔐 Freigabe anfragen“, RootAdmin-Aufträge brauchen eine Geräte-Freigabe."
+            else ok "Keine Freigabe-Geräte – RootAdmin-Aufträge laufen ohne Geräte-Freigabe. Empfohlen: ghostnode freigabe geraet add <fingerabdruck>"; fi
             fg_list
             why=$(upk_dir_ok) || warn "Passkey-Ordner: $why – Update-Freigaben nimmt der Agent so nicht an."
             n=$(upk_keys | wc -l)

@@ -11,7 +11,7 @@ require_once __DIR__ . '/inc/modules/hub.php';
 require_once __DIR__ . '/inc/admin/nexus_tabs.php';
 require_once __DIR__ . '/inc/admin/poster_tab.php';
 require_once __DIR__ . '/inc/admin/server_tab.php';
-require_once __DIR__ . '/inc/admin/backup_tab.php';   // 💾 Backup: Server-, Cloud- und Webseiten-Backups an einer Stelle (ansehen: backup.download; auslösen: system.manage + Superuser)
+require_once __DIR__ . '/inc/admin/backup_tab.php';   // 💾 Backup: Server-, Cloud- und Webseiten-Backups an einer Stelle (ansehen: backup.download; auslösen: system.manage + RootAdmin)
 require_once __DIR__ . '/inc/admin/vip_tab.php';
 require_once __DIR__ . '/inc/admin/lic_tab.php';   // 9.0: Lizenzen & Tags (Recht licenses.manage)
 require_once __DIR__ . '/inc/admin/pma_tab.php';   // phpMyAdmin über die Anmeldung der Webseite (Recht database.admin)
@@ -37,9 +37,9 @@ require_once __DIR__ . '/inc/admin/ext_tab.php';     // 9.6: optionale Zusatzmod
 require_once __DIR__ . '/inc/admin/mailcow_card.php';   // 9.6: Karte „✉️ Mail“ in „Mein Konto“ (nur mit eingerichtetem Mailcow; Verwaltungs-Link nur mit mail.admin)
 require_once __DIR__ . '/inc/admin/bans_tab.php';   // 9.6: 🚫 Banne & Sperren (Recht bans.manage)
 require_once __DIR__ . '/inc/admin/logs_tab.php';
-require_once __DIR__ . '/inc/admin/dns_tab.php';   // 🌐 DNS: eigene Nameserver ns1/ns2 (Aufträge an den Server-Agent, Recht system.manage + Superuser)
-require_once __DIR__ . '/inc/admin/mcp_tab.php';   // 🧠 MCP-Zugänge (Tokens für KI-Clients → Obsidian-Vault; nur Superuser)
-require_once __DIR__ . '/inc/admin/admindev_tab.php';   // 📱 Admin-Geräte (GhostNode Admin-App: Handy + Uhr; ausstellen nur Superuser)   // 9.6: 📋 Ereignis-Log, 🧾 Audit-Log (audit.view), 📣 Logs → Discord (system.manage)
+require_once __DIR__ . '/inc/admin/dns_tab.php';   // 🌐 DNS: eigene Nameserver ns1/ns2 (Aufträge an den Server-Agent, Recht system.manage + RootAdmin)
+require_once __DIR__ . '/inc/admin/mcp_tab.php';   // 🧠 MCP-Zugänge (Tokens für KI-Clients → Obsidian-Vault; nur RootAdmins)
+require_once __DIR__ . '/inc/admin/admindev_tab.php';   // 📱 Admin-Geräte (GhostNode Admin-App: Handy + Uhr; ausstellen nur RootAdmins)   // 9.6: 📋 Ereignis-Log, 🧾 Audit-Log (audit.view), 📣 Logs → Discord (system.manage)
 require_once __DIR__ . '/inc/admin/roles_tab.php';   // 🛡️ Rollen wie bei Discord: mehrere Rollen, Rangfolge, Editor (Regeln: inc/core/roles.php)
 require_once __DIR__ . '/inc/admin/nav.php';      // Aufbau wie die VRC-Nexus-App: Menü-Gruppen (eine Tabelle), Schnellinfo rechts
 require_once __DIR__ . '/inc/core/accounts.php';
@@ -255,7 +255,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $perm_for += LEGAL_ADMIN_ACTIONS;   // 📜 Rechtstexte
     $perm_for += LANDING_ADMIN_ACTIONS;   // 🖼 Startseite: Bilder der Dienste (inc/admin/landing_card.php)
     $perm_for += GH_ADMIN_ACTIONS;   // 🎮 Game Hub (inc/admin/gamehub_tab.php)
-    $perm_for += DST_ADMIN_ACTIONS;   // 🧩 Dienste (inc/admin/dienste_tab.php, über sv_request; Superuser/Besitzerin + Step-up prüft das Modul)
+    $perm_for += DST_ADMIN_ACTIONS;   // 🧩 Dienste (inc/admin/dienste_tab.php, über sv_request; RootAdmin/Besitzerin + Step-up prüft das Modul)
     $perm_for += NCT_ADMIN_ACTIONS;   // ☁️ Nextcloud → Werkzeuge (inc/admin/nextcloud_tools.php, über sv_request)
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
@@ -332,7 +332,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(DNS_ADMIN_ACTIONS[$act])) { $msg = admin_dns_post($act, $_POST); $act = '__done'; }   // 🌐 DNS (über sv_request)
         if (isset(NCT_ADMIN_ACTIONS[$act])) { $msg = admin_nct_post($act, $_POST); $act = '__done'; }   // ☁️ Nextcloud-Werkzeuge (über sv_request)
         if (isset(DST_ADMIN_ACTIONS[$act])) { $msg = admin_dst_post($act, $_POST); $act = '__done'; }   // 🧩 Dienste (über sv_request)
-        if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (Superuser-Prüfung in admin_mcp_post)
+        if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (RootAdmin-Prüfung in admin_mcp_post)
         if (isset(VG_ADMIN_ACTIONS[$act])) { $msg = admin_vg_post($act, $_POST); $act = '__done'; }   // 👥 VRChat-Gruppenkonto (Besitzerin/Step-up/Rechte prüft das Modul)
         if (isset(IDC_ADMIN_ACTIONS[$act])) { $msg = admin_idc_post($act, $_POST); $act = '__done'; }   // 🪪 Ausweis-Prüfung (Besitzerin/Step-up prüft das Modul, Ablehnung wird protokolliert)
         if (isset($perm_for[$act]) && ext_module_for_action($act) !== null) { $msg = admin_ext_post($act, $_POST); $act = '__done'; }   // 9.6: Zusatzmodule
@@ -614,8 +614,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!preg_match('/^[\p{L}\p{N}_.\-]{3,32}$/u', $username)) throw new InvalidArgumentException('Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _ . -).');
                 // 9.6: Systemadressen (admin, contact, no-reply …) sind für neue Namen gesperrt – ein bestehendes Konto darf seinen Namen behalten
                 if (auth_username_reserved($username)) { $keep = $uid ? user_load($uid) : null; if (!$keep || mb_strtolower((string)$keep['username']) !== mb_strtolower($username)) throw new InvalidArgumentException('Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen.'); }
-                // 👑 Namen auf der Superuser-Liste bekommt kein anderes Konto (sonst wird es Superuser mit allen Rechten) – eigener Name bleibt
-                if (roles_su_name_blocked($username, $uid)) { audit('Benutzername abgelehnt (Superuser-Liste)', mb_substr($username, 0, 40), 'security'); throw new InvalidArgumentException('Den Benutzernamen gibt es schon.'); }
+                // 👑 Namen auf der RootAdmin-Liste bekommt kein anderes Konto (sonst wird es RootAdmin mit allen Rechten) – eigener Name bleibt
+                if (roles_su_name_blocked($username, $uid)) { audit('Benutzername abgelehnt (RootAdmin-Liste)', mb_substr($username, 0, 40), 'security'); throw new InvalidArgumentException('Den Benutzernamen gibt es schon.'); }
                 $dupe = $db->prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id <> ?');
                 $dupe->execute([$username, $uid]);
                 if ($dupe->fetchColumn()) throw new InvalidArgumentException('Den Benutzernamen gibt es schon.');
@@ -1748,7 +1748,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <tr class="<?php echo $u['active'] ? '' : 'off'; ?>" data-role="<?php echo e(implode(' ', array_map(fn($x) => (int)$x['id'], $user_roles[(int)$u['id']] ?? [])) ?: (int)$u['role_id']); ?>" data-flags="<?php echo $flags; ?>" data-search="<?php echo e(mb_strtolower($u['username'] . ' ' . $u['display_name'] . ' ' . $u['note'] . ' ' . $u['last_ip'])); ?>">
                             <?php if ($can_um): ?><td class="cb"><?php if ($touch): ?><input type="checkbox" name="ids[]" value="<?php echo (int)$u['id']; ?>" form="bulkForm" class="u-cb"><?php endif; ?></td><?php endif; ?>
                             <td><a class="ucell" href="admin.php?tab=users&amp;user=<?php echo (int)$u['id']; ?>"><?php echo avatar($u, $online ? 'online' : ''); ?><div><b><?php echo e($u['display_name'] ?: $u['username']); ?></b><small>@<?php echo e($u['username']); ?><?php echo $u['id'] == $me['id'] ? ' · du' : ''; ?><?php echo $u['note'] !== '' ? ' · ' . e($u['note']) : ''; ?></small></div></a></td>
-                            <td><?php echo admin_roles_chips($me, $u, $user_roles[(int)$u['id']] ?? [], can('roles.manage')); ?><?php if (function_exists('sv_is_superuser') && sv_is_superuser($u)): ?> <span class="role-pill" style="--rc: #ff5ec4;" title="Darf Server-Aufträge geben (ghostnode superuser)">SuperUser</span><?php endif; ?></td>
+                            <td><?php echo admin_roles_chips($me, $u, $user_roles[(int)$u['id']] ?? [], can('roles.manage')); ?></td>
                             <td>
                                 <?php echo $u['active'] ? (user_expired($u) ? '<span class="dot-off">abgelaufen</span>' : '<span class="dot-ok">aktiv</span>') : '<span class="dot-off">deaktiviert</span>'; ?>
                                 <span class="mini-badges"><?php echo $has2($u) ? '<i title="Zwei-Faktor aktiv">🔐</i>' : ''; ?><?php echo $lvl_badge($u); ?><?php echo $u['must_change_pw'] ? '<i title="Muss Passwort ändern">🔑</i>' : ''; ?><?php echo (function_exists('dsp_email_listed') && dsp_email_listed((string)($u['email'] ?? ''))) ? '<i title="Wegwerf-E-Mail-Adresse (nur Hinweis)">🚫</i>' : ''; ?><?php echo $u['expires_at'] && !user_expired($u) ? '<i title="Läuft ab am ' . e(date('d.m.Y', strtotime($u['expires_at']))) . '">⌛</i>' : ''; ?></span>

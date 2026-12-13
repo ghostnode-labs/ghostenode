@@ -4,8 +4,8 @@
  * Zentrale → 💾 Backup & Speicher, Abschnitt „🗄 Zusatzspeicher“ (ghostnode speicher, Block „gn-speicher“ im Root-Script).
  * Daten: status.json → „speicher“ (der Root-Agent liest /var/lib/ghostnode/speicher.json – ohne Schlüssel, ohne rclone.conf).
  * Aufträge an den Root-Agent (wie alle Server-Aufträge über sv_request):
- *   speicher_test     Verbindung prüfen – Superuser, normale Admins mit Server-Code
- *   speicher_bereich  „NAME an|aus“ / „alle an“ – Daten ziehen um: NUR Superuser (Webseite: sv_superuser_only, Agent: SUPERUSER_ONLY),
+ *   speicher_test     Verbindung prüfen – RootAdmin, normale Admins mit Server-Code
+ *   speicher_bereich  „NAME an|aus“ / „alle an“ – Daten ziehen um: NUR RootAdmins (Webseite: sv_superuser_only, Agent: SUPERUSER_ONLY),
  *                     zusätzlich immer Passwort + 2FA; „alle“ nur mit eingetipptem ALLE. Der Agent startet den Umzug im Hintergrund.
  * Einrichten (Zugang, SSH-Schlüssel) nur im Terminal: ghostnode speicher einrichten --host=… --user=…
  * 📥 Umzug aus einer Cloud (ghostnode speicher import, Block „gn-speicherimport“): status.json → „speicher_import“ – nur Anzeige,
@@ -143,7 +143,7 @@ function bk_speicher_post(array $in, string $otp): string {
     $do = (string)($in['do'] ?? '');
     if ($do === 'test') return sv_request('speicher_test', '', $otp);
     if (!in_array($do, ['an', 'aus', 'alle'], true)) throw new InvalidArgumentException('Unbekannter Auftrag.');
-    if (!sv_is_superuser()) throw new InvalidArgumentException('Bereiche auslagern oder zurückholen dürfen nur Superuser – auch mit Server-Code nicht (als root: ghostnode superuser @name).');
+    if (!sv_is_superuser()) throw new InvalidArgumentException('Bereiche auslagern oder zurückholen dürfen nur RootAdmins – auch mit Server-Code nicht (als root: ghostnode rootadmin @name).');
     if (($sp['job']['state'] ?? '') === 'läuft') throw new InvalidArgumentException('Es läuft schon ein Umzug – bitte warten, bis er fertig ist.');
     if (!sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig, weil Daten umziehen.');
     if ($do === 'alle') {
@@ -235,7 +235,7 @@ function bk_speicher_section(?array $s, int $now): string {
             . '<label class="bk-f">Zum Bestätigen ALLE eintippen<input name="confirm" required pattern="ALLE" autocomplete="off" aria-label="Zum Bestätigen ALLE eintippen"></label>'
             . '<button class="btn btn-sm"' . ($busy ? ' disabled' : '') . '>Alle Bereiche auslagern</button></form></details>';
     } elseif (!$su) {
-        $h .= '<p class="muted small">Auslagern und Zurückholen dürfen nur Superuser (Passwort + 2FA). Auf dem Server: <code>ghostnode speicher bereich an|aus NAME|alle</code></p>';
+        $h .= '<p class="muted small">Auslagern und Zurückholen dürfen nur RootAdmins (Passwort + 2FA). Auf dem Server: <code>ghostnode speicher bereich an|aus NAME|alle</code></p>';
     }
     return $h . '</div>' . bk_speicher_import_card($s, $now) . '</div>';
 }

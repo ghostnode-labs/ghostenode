@@ -79,7 +79,7 @@
 - Grenzen je Person (Summe über alle eigenen Server; Server: 16 Kerne, 64 GB RAM – ca. 20 GB bleiben für Webseite, Datenbank, Mastodon, Mail, Voice):
   | Rolle | Server | CPU | RAM | Festplatte |
   |---|---|---|---|---|
-  | Superuser/Besitzerin, „GhostNode Admin“ | unbegrenzt | unbegrenzt | unbegrenzt | unbegrenzt |
+  | RootAdmin/Besitzerin, „GhostNode Admin“ | unbegrenzt | unbegrenzt | unbegrenzt | unbegrenzt |
   | Redakteure | 5 | 600 % (6 Kerne) | 16 GB | 120 GB |
   | Supporter | 2 | 300 % (3 Kerne) | 8 GB | 50 GB |
   | Mitglied (mit panel.access) | 1 | 200 % (2 Kerne) | 4 GB | 20 GB |

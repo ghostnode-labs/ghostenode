@@ -67,7 +67,7 @@ foreach ([[503, 'Keine Quelle'], [429, 'Tageskontingent'], [403, 'verweigert'], 
     $reply = [$code, ['ok' => false, 'error' => ['code' => 'x']]];
     try { rp_action(1, 'rp_list', ['sub' => 'VRChat']); t(false, "Fehler $code"); } catch (RpError $e) { t(strpos($e->getMessage(), $txt) !== false, "Fehler $code → deutscher Text"); }
 }
-// ---- ohne Besitzerin-Schlüssel (kein Superuser) kein Aufruf
+// ---- ohne Besitzerin-Schlüssel (kein RootAdmin) kein Aufruf
 $GLOBALS['__sa_superuser'] = false; $calls = []; $reply = [200, ['ok' => true, 'items' => []]];
-try { rp_action(1, 'rp_list', ['sub' => 'VRChat']); t(false, 'ohne Superuser-Sitzung'); } catch (RpError $e) { t(!$calls, 'ohne Superuser-Sitzung: kein Aufruf mit dem Besitzerin-Schlüssel'); }
+try { rp_action(1, 'rp_list', ['sub' => 'VRChat']); t(false, 'ohne RootAdmin-Sitzung'); } catch (RpError $e) { t(!$calls, 'ohne RootAdmin-Sitzung: kein Aufruf mit dem Besitzerin-Schlüssel'); }
 echo "\n$n Prüfungen, $fails Fehler\n"; exit($fails ? 1 : 0);

@@ -11,7 +11,7 @@
 .rl-badge.rl-more { --rc: #8696ab; }
 .rl-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .rl-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 4px 0 9px; border-radius: 999px; font-size: .75rem;
-    color: #e2e8f0; border: 1px solid #3a4456; background: #0b121b; }
+    color: #e2e8f0; border: 1px solid #3a4456; background: #0b121b; white-space: nowrap; }
 .rl-chip > span:last-of-type { color: var(--rc); }
 .rl-chip form { display: inline; margin: 0; }
 .rl-chip-x { min-width: 28px; min-height: 28px; border: 0; background: transparent; color: #8696ab; cursor: pointer; border-radius: 50%; font-size: .9rem; }

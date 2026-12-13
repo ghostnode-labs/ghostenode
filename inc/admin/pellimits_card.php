@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Admin → 🖥 Server: Karte „🎮 Panel-Grenzen je Rolle“ (Gameserver-Panel Pelican, Plugin „User Creatable Servers“).
- * Einstellen (Werte je Stufe, Rollen-Zuordnung, manuelle Panel-Konten) dürfen nur Superuser mit system.manage; gespeichert wird die
+ * Einstellen (Werte je Stufe, Rollen-Zuordnung, manuelle Panel-Konten) dürfen nur RootAdmins mit system.manage; gespeichert wird die
  * Einstellung „pel_limits“ (inc/modules/pellimits.php), übernommen wird sie vom Root-Agent (ghostnode pelican grenzen, jede Minute
  * bei Änderung). Anzeige des letzten Abgleichs aus /var/lib/ghostnode/pellimits.json (schreibt nur root).
  */
@@ -14,7 +14,7 @@ function admin_plim_post(string $act, array $in): string {
     if ($act !== 'plim_save') throw new InvalidArgumentException('Unbekannte Aktion.');
     $u = current_user();
     if (!$u || !empty($u['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
-    if (!function_exists('sv_is_superuser') || !sv_is_superuser($u)) throw new InvalidArgumentException('Nur Superuser können die Panel-Grenzen ändern (ghostnode superuser @name).');
+    if (!function_exists('sv_is_superuser') || !sv_is_superuser($u)) throw new InvalidArgumentException('Nur RootAdmins können die Panel-Grenzen ändern (ghostnode rootadmin @name).');
     return plim_save(plim_form_input($in), $u);
 }
 
@@ -45,7 +45,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
     elseif (empty($st['plugin'])) $h .= '<span class="sv-warn">● Plugin fehlt</span>';
     else $h .= '<span class="' . (empty($st['errors']) ? 'sv-ok' : 'sv-bad') . '">' . (empty($st['errors']) ? '● abgeglichen' : '● Fehler') . '</span>';
     $h .= '</div><p class="muted small">Wie viel jede Person im Panel selbst anlegen darf (Summe über ihre Server) – Plugin „User Creatable Servers“. '
-        . '0 = unbegrenzt (nur bei „Anlegen erlaubt“). Bei mehreren passenden Stufen gilt die höchste; Superuser sind immer „GhostNode Admin“. '
+        . '0 = unbegrenzt (nur bei „Anlegen erlaubt“). Bei mehreren passenden Stufen gilt die höchste; RootAdmin sind immer „GhostNode Admin“. '
         . 'Wer das Recht „' . e(plim_perm()) . '“ verliert oder gesperrt wird, dessen Server werden im Panel <b>gesperrt</b> (nie gelöscht) und beim Zurückgeben wieder freigegeben.</p>';
 
     $h .= '<form method="POST"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="plim_save">'
@@ -57,7 +57,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
         $h .= '<tr><th scope="row">' . e($label) . '</th>'
             . '<td>' . ($grant ? '<span class="muted small">hängt am genehmigten Antrag (Admin → 🎮 Anträge), nicht an Rollen' . ($k === 'supporter' ? ' – Bestand' : ($k === 'redakteure' ? ' – nur ausdrücklich per „Stufe setzen“ oder Bestand' : ($k === 'genehmigt' ? ' – jede Genehmigung' : ''))) . '</span>'
                 : '<input type="text" maxlength="400" name="' . $n . '[roles]" value="' . e(implode(', ', $t['roles'])) . '" aria-label="' . e($label . ': Rollen') . '"' . $dis . '>')
-            . ($k === 'mitglied' ? '<div class="muted small">+ alle anderen mit Panel-Recht: Panel nutzen und eingeladene Server bedienen, aber keine eigenen anlegen</div>' : ($k === 'admin' ? '<div class="muted small">+ Superuser</div>' : '')) . '</td>'
+            . ($k === 'mitglied' ? '<div class="muted small">+ alle anderen mit Panel-Recht: Panel nutzen und eingeladene Server bedienen, aber keine eigenen anlegen</div>' : ($k === 'admin' ? '<div class="muted small">+ RootAdmin</div>' : '')) . '</td>'
             . '<td><label><input type="checkbox" name="' . $n . '[unlimited]" value="1"' . (!empty($t['unlimited']) ? ' checked' : '') . $dis . '> ja</label></td>'
             . '<td>' . ($k === 'admin' ? '<span class="muted small">immer</span>' : '<label><input type="checkbox" name="' . $n . '[create]" value="1"' . (!empty($t['create']) ? ' checked' : '') . $dis . ' aria-label="' . e($label . ': darf eigene Server anlegen') . '"> ja</label>') . '</td>'
             . '<td>' . $num('servers') . '</td><td>' . $num('cpu') . '</td><td>' . $num('ram_gb') . '</td><td>' . $num('disk_gb') . '</td></tr>';
@@ -89,7 +89,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
     $extra = array_values(array_filter($cfg['manual'], fn($i) => !isset($known[$i])));
     $h .= '<p style="margin:8px 0 0"><label for="plimExtra" class="small">Weitere manuelle Panel-Benutzer-Nummern</label><input type="text" id="plimExtra" name="plim_manual_extra" maxlength="2000" value="' . e(implode(', ', $extra)) . '"' . $dis . '></p>'
         . '<p class="muted small">„Manuell“: Grenzen und Sperren dieses Panel-Kontos stellst du im Panel selbst ein – der Abgleich ändert dort nichts.</p>'
-        . '<p style="margin:10px 0 0">' . ($super ? '<button class="btn btn-sm btn-gold">Grenzen speichern</button>' : '<button class="btn btn-sm" disabled title="Nur Superuser (ghostnode superuser @name)">Grenzen speichern</button>') . '</p></form>';
+        . '<p style="margin:10px 0 0">' . ($super ? '<button class="btn btn-sm btn-gold">Grenzen speichern</button>' : '<button class="btn btn-sm" disabled title="Nur RootAdmins (ghostnode rootadmin @name)">Grenzen speichern</button>') . '</p></form>';
 
     if ($st) {
         $over = array_values(array_filter($users, fn($u) => !empty($u['over'])));

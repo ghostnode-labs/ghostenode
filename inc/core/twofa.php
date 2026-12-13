@@ -22,7 +22,7 @@
  * 3. Schalter der Besitzerin „twofa_owner_nologin“ (Wert = ihre Konto-ID): Anmeldung mit Passwort ohne zweiten Faktor – nur für SIE, nur mit
  *    Passwort + aktuellem 2FA/Passkey umschaltbar; für sie gilt dann „heikel“. Discord-Anmeldung fragt weiter nach dem zweiten Faktor.
  *
- * Ändern: nur die Besitzerin (nie Superuser, nie Admins, nie Admin-App/API/Bot), nur mit frischem Passwort + 2FA (sv_stepup, 5 Minuten), alles im
+ * Ändern: nur die Besitzerin (nie RootAdmin, nie Admins, nie Admin-App/API/Bot), nur mit frischem Passwort + 2FA (sv_stepup, 5 Minuten), alles im
  * Audit-Log. Schutz SENKEN (Stufe niedriger, Recht aus der Liste nehmen, Schalter „ohne 2FA“ an) braucht zusätzlich die Freigabe auf ihrem
  * Gerät (Admin-App, Anfrage TWOFA_FG_ACTION wie age_grant/darkroom_weich), sobald auf dem Server ein Freigabe-Gerät eingetragen ist; ist die
  * Geräte-Liste fehlerhaft, geht Senken gar nicht (fail closed). Schutz ERHÖHEN gilt sofort.
@@ -70,10 +70,10 @@ const TWOFA_HARD_FLOOR = [
     '🔞 Verified 18+ manuell vergeben (nur Besitzerin)' => 'Nexus → Konten (nx_age_grant, sv_stepup + Geräte-Freigabe)',
     '🔞 Darkroom-Tor und Darkroom-Anmeldung' => 'Zwei-Faktor dieser Anmeldung (Login oder Bestätigung), darkroom.php / oauth.php',
     '🗄 phpMyAdmin / direkter Datenbank-Zugriff' => 'pma.php (frische Bestätigung)',
-    '👑 Superuser und SuperAdmin ändern' => 'Server → Superuser, Rollen → SuperAdmin (sv_stepup)',
+    '👑 RootAdmin und SuperAdmin ändern' => 'Server → RootAdmin, Rollen → SuperAdmin (sv_stepup)',
     '📱 Admin-Geräte / Freigabe-Geräte' => 'Admin-Geräte ausstellen (sv_stepup); Freigabe-Geräte nur als root',
     '💾 Backups herunterladen und wiederherstellen' => 'backup.php, Backup → Wiederherstellen (frische Bestätigung)',
-    '🧩 Dienste und Server-Aufträge' => 'Dienste, Superuser, Backup-Ziele/Cloud-Zugänge (immer sv_stepup); übrige Server-Aufträge mit „Zusatz-Bestätigung“ (server_stepup) frisch, sonst 2FA-Beweis der Anmeldung',
+    '🧩 Dienste und Server-Aufträge' => 'Dienste, RootAdmin, Backup-Ziele/Cloud-Zugänge (immer sv_stepup); übrige Server-Aufträge mit „Zusatz-Bestätigung“ (server_stepup) frisch, sonst 2FA-Beweis der Anmeldung',
     '🔐 Dieser 2FA-Hebel selbst' => 'nur die Besitzerin, frische Bestätigung, Senken mit Geräte-Freigabe',
 ];
 
@@ -351,7 +351,7 @@ function twofa_request(?array $me, string $arg): string {
     if (!$me || empty($me['id'])) throw new InvalidArgumentException('Bitte anmelden.');
     $deny = function (string $why) use ($me, $arg) { audit('2FA-Hebel: Änderung abgelehnt', mb_substr($arg, 0, 120) . ' – ' . $why, 'security', $me); throw new InvalidArgumentException($why); };
     if (!empty($me['preview'])) $deny('Nicht während „Ansicht als Rolle“.');
-    if (!roles_is_owner($me)) $deny('Den 2FA-Hebel stellt nur die Besitzerin – auch Superuser und Admins nicht.');
+    if (!roles_is_owner($me)) $deny('Den 2FA-Hebel stellt nur die Besitzerin – auch RootAdmin und Admins nicht.');
     $c = twofa_arg_parse($arg);
     if (!$c) $deny('Ungültige Angabe.');
     if ($c['kind'] === 'rolle' && !role_row($c['rid'])) $deny('Rolle nicht gefunden.');

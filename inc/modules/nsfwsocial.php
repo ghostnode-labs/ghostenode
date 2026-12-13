@@ -6,7 +6,7 @@
  * Freigabe je Quelle kommt aus dem Dienst (GET /v1/providers → access: aus | besitzerin | alle; gesetzt mit
  * „ghostnode socialapi <quelle> an|aus|besitzerin|alle“). Die Webseite prüft zusätzlich selbst:
  *   - Not-Aus (nx_panic_on) ⇒ keine dieser Quellen, für niemanden.
- *   - Besitzerin (Superuser-Sitzung) ⇒ Quelle sichtbar (auch ohne Dienst – dann mit Einrichtungs-Hinweis).
+ *   - Besitzerin (RootAdmin-Sitzung) ⇒ Quelle sichtbar (auch ohne Dienst – dann mit Einrichtungs-Hinweis).
  *   - alle anderen ⇒ nur bei access = „alle“ UND dem 18+-Tor der Galerie: angemeldet, Recht nsfw.browse, Verified 18+
  *     (botsso_verified18 – schließt den Not-Aus ein) und bestätigtes Alter. Ohne Sitzung (Bot, Cron, CLI) nie.
  * Schlüssel: die Besitzerin nutzt den Besitzerin-Schlüssel (sa_call prüft die Sitzung selbst noch einmal), alle anderen IMMER
@@ -60,7 +60,7 @@ function nsfw_social_panic(): bool {
     return nx_panic_on();
 }
 
-/** Besitzerin? Superuser-Sitzung (Test-Haken $GLOBALS['__sa_superuser']). Ohne Sitzung (CLI, Bot) nie. */
+/** Besitzerin? RootAdmin-Sitzung (Test-Haken $GLOBALS['__sa_superuser']). Ohne Sitzung (CLI, Bot) nie. */
 function nsfw_social_owner(): bool {
     if (isset($GLOBALS['__sa_superuser'])) return (bool)$GLOBALS['__sa_superuser'];
     if (!function_exists('current_user')) return false;

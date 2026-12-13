@@ -1,8 +1,8 @@
 <?php
 /**
- * Superuser → Admin in den Diensten (Gameserver-Panel, Mastodon, Pixelfed, 🔞 Darkroom, 💬 GhostChat) – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite).
- * Die Webseite gibt hier nur heraus, welches OIDC-„sub“ (= Konto-Nummer, siehe oidc_id_token) zu den Superusern gehört, und schreibt
- * das Ergebnis ins Protokoll. Welche Namen Superuser sind, bestimmt allein root (/etc/ghostnode/superusers, Eingabe über stdin).
+ * RootAdmin → Admin in den Diensten (Gameserver-Panel, Mastodon, Pixelfed, 🔞 Darkroom, 💬 GhostChat) – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite).
+ * Die Webseite gibt hier nur heraus, welches OIDC-„sub“ (= Konto-Nummer, siehe oidc_id_token) zu den RootAdmins gehört, und schreibt
+ * das Ergebnis ins Protokoll. Welche Namen RootAdmins sind, bestimmt allein root (/etc/ghostnode/superusers, Eingabe über stdin).
  *   php tools/sso-admin.php subs < superusers        → {"subs": {"name": "<sub>", …}}  (nur aktive Konten MIT dem Recht des Dienstes)
  *        --dienst=pelican|mastodon|pixelfed|darkroom|matrix  Recht des Dienstes (panel.access, social.access, pixelfed.access, darkroom.access, chat.access)
  *                                                     muss vorhanden sein; Darkroom stattdessen dieselbe Prüfung wie das Tor beim Abgleich
@@ -30,7 +30,7 @@ function ssoa_user(string $name): ?array {
     $u = $id ? user_load($id) : null;
     return $u && (!isset($u['active']) || (int)$u['active']) ? $u : null;
 }
-/** Superuser-Namen (eine Zeile je Name, # = Kommentar) → [name => sub] für Konten, die den Dienst nutzen dürfen */
+/** RootAdmin-Namen (eine Zeile je Name, # = Kommentar) → [name => sub] für Konten, die den Dienst nutzen dürfen */
 function ssoa_subs(string $list, string $svc): array {
     $perm = OIDC_SERVICE_APPS[$svc][2];
     $out = [];
@@ -52,7 +52,7 @@ function ssoa_log(string $svc, array $r): int {
         foreach ((array)($r[$k] ?? []) as $sub) {
             if (!preg_match('/^\d{1,12}$/', (string)$sub)) continue;
             $u = user_load((int)$sub);
-            audit('Dienst-Admin ' . $verb, SSOA_NAMES[$svc] . ': ' . ($u ? '@' . $u['username'] : '#' . $sub) . ' (Superuser über GhostNode-Anmeldung)', 'security', SSOA_ROOT);
+            audit('Dienst-Admin ' . $verb, SSOA_NAMES[$svc] . ': ' . ($u ? '@' . $u['username'] : '#' . $sub) . ' (RootAdmin über GhostNode-Anmeldung)', 'security', SSOA_ROOT);
             $n++;
         }
     }

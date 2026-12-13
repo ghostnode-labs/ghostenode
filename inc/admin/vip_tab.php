@@ -11,7 +11,7 @@ const VIP_ADMIN_ACTIONS = ['vip_list_save', 'vip_list_delete', 'vip_entry_save',
 function admin_vip_post(string $act, array $in): string {
     vip_schema();
     switch ($act) {
-        // 💖 Ko-fi → Rolle „Supporter“ (inc/modules/kofirole.php): Zuordnen/Einstellungen = Rechte-Vergabe → nur Besitzerin/Superuser (prüft das Modul)
+        // 💖 Ko-fi → Rolle „Supporter“ (inc/modules/kofirole.php): Zuordnen/Einstellungen = Rechte-Vergabe → nur Besitzerin/RootAdmin (prüft das Modul)
         case 'vip_kr_assign':
         case 'vip_kr_dismiss':
         case 'vip_kr_settings':
@@ -113,7 +113,7 @@ function admin_vip_post(string $act, array $in): string {
             vip_entry_approve((int)$en['id']); audit('VIP-Eintrag freigegeben', $en['name']);
             return 'Eintrag freigegeben.';
         case 'vip_kofi_settings':
-            // Wer den Verification Token setzt, kann Zustellungen fälschen und sich so die Rolle „Supporter“ geben → nur Besitzerin/Superuser
+            // Wer den Verification Token setzt, kann Zustellungen fälschen und sich so die Rolle „Supporter“ geben → nur Besitzerin/RootAdmin
             $tokChange = !empty($in['token_clear']) || trim((string)($in['token'] ?? '')) !== '';
             if ($tokChange) { require_once __DIR__ . '/../modules/kofirole.php'; $_SESSION['vip_list'] = 'settings'; kr_need_assign(current_user(), 'Ko-fi-Verification-Token ändern'); }
             set_setting('vip_kofi_review', !empty($in['review']) ? '1' : '0');
@@ -174,7 +174,7 @@ function admin_vip_post(string $act, array $in): string {
     throw new InvalidArgumentException('Unbekannte Aktion.');
 }
 
-/** Darf das aktuelle Konto den Ko-fi-Token sehen/ändern? (Besitzerin/Superuser – inc/modules/kofirole.php) */
+/** Darf das aktuelle Konto den Ko-fi-Token sehen/ändern? (Besitzerin/RootAdmin – inc/modules/kofirole.php) */
 function vip_tok_can(): bool { require_once __DIR__ . '/../modules/kofirole.php'; return kr_can_assign(current_user()); }
 /** kleines Formular mit Aktion (+ versteckte Felder) */
 function vip_form(string $act, array $hidden = [], string $attrs = ''): string {
@@ -337,7 +337,7 @@ function vip_settings_view(array $lists, array $kc, string $base, bool $gist_on,
         . (vip_tok_can()
             ? '<label class="field">Verification Token (leer = behalten)</label><input type="password" name="token" autocomplete="new-password"' . ($kofi_tok === 'env' ? ' disabled placeholder="kommt vom Server"' : '') . '>'
               . ($kofi_tok === 'admin' ? '<label class="check"><input type="checkbox" name="token_clear" value="1"> gespeicherten Token löschen</label>' : '')
-            : '<p class="muted small">Den Verification Token ändern nur die Besitzerin und Superuser (damit lässt sich die Rolle „Supporter“ vergeben).</p>')
+            : '<p class="muted small">Den Verification Token ändern nur die Besitzerin und RootAdmin (damit lässt sich die Rolle „Supporter“ vergeben).</p>')
         . '<div class="f2"><div><label class="field">Neue Unterstützer landen in</label><select name="list"><option value="0">– keine Liste (Ko-fi aus) –</option>';
     foreach ($lists as $l) echo '<option value="' . (int)$l['id'] . '"' . ($kc['list'] === (int)$l['id'] ? ' selected' : '') . '>' . e($l['title']) . ' (' . e($l['slug']) . ')</option>';
     echo '</select></div><div><label class="field">Gruppe für neue Einträge</label><input type="text" name="group" value="' . e($kc['grp']) . '" maxlength="20"></div>'
@@ -494,10 +494,10 @@ function vip_kr_view(?array $me = null): void {
         . '<div><label class="field" for="krmin">Mindestbetrag (€) für 1 Monat Dank-Rolle</label><input type="text" id="krmin" name="min" maxlength="10" inputmode="decimal" pattern="[0-9]{1,4}([.,][0-9]{1,2})?" value="' . e(number_format(kr_min_cents() / 100, 2, ',', '')) . '"></div>'
         . '<div class="vip-actions"><button class="btn btn-sm btn-gold">Speichern</button></div></form>'
         . vip_form('vip_kr_run') . '<button class="btn btn-sm" title="Abgelaufene entziehen, Vorgemerkte anwenden (sonst täglich)">🔄 Jetzt abgleichen</button></form>';
-    else echo '<p class="muted small">Zuordnen und Einstellungen: nur die Besitzerin und Superuser (Rechte-Vergabe).</p>';
+    else echo '<p class="muted small">Zuordnen und Einstellungen: nur die Besitzerin und RootAdmin (Rechte-Vergabe).</p>';
     echo '<h4>⏳ Wartet auf Verknüpfung oder Prüfung (' . count($link) . ')</h4>';
-    if (!$can) {   // Ko-fi-Namen, Konten und Shop nur für Besitzerin/Superuser
-        echo '<p class="muted small">' . ($link ? count($link) . ' offen – ' : '') . 'Einzelheiten sehen nur die Besitzerin und Superuser.</p></div>';
+    if (!$can) {   // Ko-fi-Namen, Konten und Shop nur für Besitzerin/RootAdmin
+        echo '<p class="muted small">' . ($link ? count($link) . ' offen – ' : '') . 'Einzelheiten sehen nur die Besitzerin und RootAdmin.</p></div>';
         return;
     }
     if (!$link) echo '<p class="muted small">Nichts offen.</p>';
@@ -510,7 +510,7 @@ function vip_kr_view(?array $me = null): void {
                 . '<input type="text" name="user" maxlength="64" required placeholder="@benutzername oder #ID" aria-label="Konto für Ko-fi-Eintrag ' . (int)$p['id'] . '"' . ((int)$p['user_id'] > 0 ? ' value="#' . (int)$p['user_id'] . '"' : '') . '>'
                 . '<button class="btn btn-sm btn-gold">' . ($p['reason'] === 'pruefen' ? 'Freigeben' : 'Zuordnen') . '</button></form>'
                 . vip_form('vip_kr_dismiss', ['id' => (int)$p['id']], ' data-confirm="Eintrag verwerfen?"') . '<button class="btn btn-sm" title="Verwerfen">🗑</button></form>';
-            else echo '<span class="muted small">nur Besitzerin/Superuser</span>';
+            else echo '<span class="muted small">nur Besitzerin/RootAdmin</span>';
             echo '</td></tr>';
         }
         echo '</tbody></table></div>';

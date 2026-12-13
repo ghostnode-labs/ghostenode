@@ -50,7 +50,7 @@ foreach (['admin.access', 'system.manage'] as $p) $db->prepare('INSERT INTO role
 $S = auth_create('ufsup' . $sfx, $PW, $rid0);
 file_put_contents(SV_SUPERUSERS_FILE, $owner['username'] . "\nufsup$sfx\n");
 $uO = user_load((int)$owner['id']); $uS = user_load($S);
-t(sv_is_superuser($uO) && sv_is_superuser($uS) && uf_is_owner($uO) && !uf_is_owner($uS), 'Besitzerin + zweiter Superuser angelegt (' . $engine . ')');
+t(sv_is_superuser($uO) && sv_is_superuser($uS) && uf_is_owner($uO) && !uf_is_owner($uS), 'Besitzerin + zweiter RootAdmin angelegt (' . $engine . ')');
 
 // ---------- Stand vom Agent (status.json) ----------
 $C = [str_repeat('1', 40), str_repeat('2', 40)]; $INST = str_repeat('0', 40); $M = str_repeat('3', 40);
@@ -76,7 +76,7 @@ t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/DNS-Eintrag/'), 'ohne Fre
 $status('an', ['sperre' => true]);
 t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/sperre aus/'), 'Update-Sperre (Not-Aus gesehen): keine Anfrage');
 $status('an');
-t(throws(fn() => uf_request($uS, 'webseite', $C[1]), '/nur die Besitzerin/'), 'anderer Superuser → keine Anfrage');
+t(throws(fn() => uf_request($uS, 'webseite', $C[1]), '/nur die Besitzerin/'), 'anderer RootAdmin → keine Anfrage');
 t(throws(fn() => uf_request($uO + ['preview' => 1], 'webseite', $C[1]), '/nur die Besitzerin/'), '„Ansicht als Rolle“ → keine Anfrage');
 t(throws(fn() => uf_request($uO, 'webseite', substr($C[1], 0, 12)), '/vollständigen Commit/'), 'kurzer Commit → abgelehnt');
 t(throws(fn() => uf_request($uO, 'webseite', str_repeat('9', 40)), '/kein neuer Stand/'), 'Commit nicht in der Liste des Agents → abgelehnt');
@@ -101,7 +101,7 @@ t(!function_exists('uf_options') && !function_exists('uf_finish') && !str_contai
 t(!str_contains((string)file_get_contents(__DIR__ . '/../../tools/admin-devices.php'), 'passkey-schluessel'), 'Terminal-Werkzeug liefert keine Anmelde-Passkeys mehr (alter Weg entfernt)');
 
 // ---------- durchgehend: Agent legt Angebot ab → Passkey → Ablage → Agent prüft selbst ----------
-// Der Agent läuft auf dem Server als root und prüft Besitzer root (Passkey-Ordner, Superuser-Liste, Freigabe-Seite) und chown – als anderer
+// Der Agent läuft auf dem Server als root und prüft Besitzer root (Passkey-Ordner, RootAdmin-Liste, Freigabe-Seite) und chown – als anderer
 // Benutzer kann er kein Angebot ablegen. Klar melden statt eines Folgefehlers (CI: tools/ci/php-tests.sh startet diesen Test mit sudo).
 if (!function_exists('posix_geteuid') || posix_geteuid() !== 0) {
     t(false, 'Agent-Teil läuft nur als root (wie auf dem Server) – Test als root starten, z. B. sudo -E php tools/tests/updfreigabe_test.php');

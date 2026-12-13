@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Zentrale → 🖥 Server & Dienste → „🧩 Dienste“: Verwaltung von GhostSocials (Mastodon), GhostPictures (Pixelfed) und 🔞 GhostStrip (Darkroom).
- * Zugang NUR für Superuser (roles_is_superuser) und die Besitzerin (roles_is_owner) – nicht für normale Admins, nie in „Ansicht als Rolle“, nie aus
+ * Zugang NUR für RootAdmin (roles_is_superuser) und die Besitzerin (roles_is_owner) – nicht für normale Admins, nie in „Ansicht als Rolle“, nie aus
  * der Admin-App. JEDER Auftrag (auch Suchen/Zählen: Kontonamen) nur nach frischem Passwort + 2FA (sv_stepup, 5 Minuten).
- * Weg: Formular (CSRF über guard_post, Recht system.manage) → admin_dst_post baut „DIENST BEFEHL [WERT …]“ → sv_request('dienst', …) (Superuser-
+ * Weg: Formular (CSRF über guard_post, Recht system.manage) → admin_dst_post baut „DIENST BEFEHL [WERT …]“ → sv_request('dienst', …) (RootAdmin-
  * Liste bzw. Server-Code, Freigabe-Geräte, Audit) → Root-Agent prüft dieselbe Liste noch einmal (Block „gn-dienste-agent“: dst_parse) →
  * „ghostnode mastodon|pixelfed|darkroom …“ (Block „gn-dienste“: prüft ein drittes Mal, Werte einzeln an tootctl/rails/php, nie durch eine Shell).
- * Nur Superuser (auch mit Server-Code nie andere): Rollen, entsperren, E-Mail bestätigen, Anträge freigeben, Domains freigeben, Registrierung
+ * Nur RootAdmins (auch mit Server-Code nie andere): Rollen, entsperren, E-Mail bestätigen, Anträge freigeben, Domains freigeben, Registrierung
  * prüfen/offen, Föderation an, Instagram-Import an (= alles, was Schutz senkt); bei Not-Aus der Webseite gar nicht.
- * Aufträge geben nur Superuser – Webseite (dst_request_check) UND Agent (job_allowed: „dienst“ nie mit Server-Code oder Fremd-Freigabe eines normalen
- * Admins). Besitzerin > Superuser: root trägt sie einmal ein („ghostnode superuser besitzerin NAME“, /etc/ghostnode/besitzerin) – dann ist sie für
- * Webseite und Agent Superuser (roles_is_superuser prüft zusätzlich, dass das Konto wirklich die Besitzerin ist); vorher sieht sie den Bereich und den Befehl.
+ * Aufträge geben nur RootAdmins – Webseite (dst_request_check) UND Agent (job_allowed: „dienst“ nie mit Server-Code oder Fremd-Freigabe eines normalen
+ * Admins). Besitzerin > RootAdmin: root trägt sie einmal ein („ghostnode rootadmin besitzerin NAME“, /etc/ghostnode/besitzerin) – dann ist sie für
+ * Webseite und Agent RootAdmin (roles_is_superuser prüft zusätzlich, dass das Konto wirklich die Besitzerin ist); vorher sieht sie den Bereich und den Befehl.
  * 🔞 Darkroom: Föderation nie (kein Feld, Agent + Root-Script lehnen ab); jede Darkroom-Aufgabe außer „zahlen“ nur, wenn die handelnde Person selbst
  * gerade durchs Tor dürfte (dr_deny_reason – Verified 18+, kein Not-Aus/Wartung); Registrierung nur die Besitzerin; die Sperre hart/weich bleibt
  * allein in der Karte „🔞 Darkroom – Sperre“ (Bereich Server, Geräte-Freigabe). Admin im Darkroom vergibt das Root-Script nur einem Konto, das über
@@ -22,7 +22,7 @@ require_once __DIR__ . '/../modules/darkroom.php';
 
 const DST_ADMIN_TABS = ['dienste' => ['🧩', 'Dienste', 'system.manage']];
 const SV_DST_ACTIONS = ['dienst'];
-/** Aktion des Bereichs → Recht (admin.php: $perm_for + guard_post); Superuser/Besitzerin + Step-up prüft admin_dst_post / dst_request_check */
+/** Aktion des Bereichs → Recht (admin.php: $perm_for + guard_post); RootAdmin/Besitzerin + Step-up prüft admin_dst_post / dst_request_check */
 const DST_ADMIN_ACTIONS = ['dst_do' => 'system.manage'];
 const DST_SVCS = ['mastodon' => ['🐘', 'GhostSocials', 'Mastodon'], 'pixelfed' => ['📸', 'GhostPictures', 'Pixelfed'], 'darkroom' => ['🔞', 'GhostStrip', 'Darkroom']];
 /** Einstellungen: Schlüssel → [Bezeichnung, min, max] (Zahlen) bzw. [Bezeichnung, Liste] – gleiche Liste: DST_SET im Agent, pxf_einstellen im Root-Script */
@@ -37,7 +37,7 @@ const DST_LABELS = ['zahlen' => 'Zahlen & Warteschlange', 'suche' => 'Konto such
     'domsperren' => 'Domain sperren', 'domfreigeben' => 'Domain freigeben', 'cache' => 'Zwischenspeicher neu', 'medien' => 'Medien aufräumen', 'abgleich' => 'Abgleich mit der Webseite',
     'einstellen' => 'Einstellungen'];
 
-/** Bereich sichtbar? Nur Superuser und die Besitzerin (nie in der Vorschau) */
+/** Bereich sichtbar? Nur RootAdmins und die Besitzerin (nie in der Vorschau) */
 function dst_allowed(?array $me): bool {
     if (!$me || !empty($me['preview'])) return false;
     if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/server_tab.php';
@@ -54,7 +54,7 @@ function dst_set_ok(string $k, string $v): bool {
     if (!$d) return false;
     return is_array($d[1]) ? in_array($v, $d[1], true) : dst_int_ok($v, $d[1], $d[2]);
 }
-/** „DIENST BEFEHL [WERT …]“ → [Dienst, Befehl, Werte, Art] oder null. Art: lesen | aendern | su (nur Superuser). Gleiche Regeln: dst_parse im Agent. */
+/** „DIENST BEFEHL [WERT …]“ → [Dienst, Befehl, Werte, Art] oder null. Art: lesen | aendern | su (nur RootAdmins). Gleiche Regeln: dst_parse im Agent. */
 function dst_parse(string $arg): ?array {
     if ($arg === '' || strlen($arg) > 300 || $arg !== trim($arg) || str_contains($arg, '  ') || !preg_match('/^[\x21-\x7e ]+$/D', $arg)) return null;
     $p = explode(' ', $arg);
@@ -84,7 +84,7 @@ function dst_parse(string $arg): ?array {
 }
 function dst_arg_ok(string $arg): bool { return dst_parse($arg) !== null; }
 function dst_kind(string $arg): string { $p = dst_parse($arg); return $p ? $p[3] : 'su'; }
-/** nur Superuser (gleich: dst_su_only im Agent) – unbekannt → ja */
+/** nur RootAdmins (gleich: dst_su_only im Agent) – unbekannt → ja */
 function dst_su_only(string $arg): bool { return dst_kind($arg) === 'su'; }
 
 /** Darkroom: darf $me gerade selbst durchs Tor? '' = ja, sonst Grund (Text) */
@@ -93,14 +93,14 @@ function dst_dr_block(?array $me): string {
     return $why === '' ? '' : dr_reason_text($why);
 }
 /**
- * Zusatzregeln für „dienst“ in sv_request (nach Recht, Superuser-Liste und Argument): nur Superuser/Besitzerin, nie Admin-App, immer Step-up;
+ * Zusatzregeln für „dienst“ in sv_request (nach Recht, RootAdmin-Liste und Argument): nur RootAdmins/Besitzerin, nie Admin-App, immer Step-up;
  * Darkroom: handelnde Person muss durchs Tor dürfen (außer „zahlen“), Registrierung nur die Besitzerin. Fehler: InvalidArgumentException.
  */
 function dst_request_check(string $arg, ?array $as = null, ?array $me = null): void {
     $me = $me ?? $as ?? current_user();
     if ($as !== null) throw new InvalidArgumentException('Dienste-Aufträge gehen nur in der Zentrale (mit Passwort + 2FA), nie aus der Admin-App.');
-    if (!dst_allowed($me)) throw new InvalidArgumentException('Die Dienste-Verwaltung ist nur für Superuser und die Besitzerin.');
-    if (!sv_is_superuser($me)) throw new InvalidArgumentException('👑 Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode superuser besitzerin ' . (string)($me['username'] ?? 'NAME') . ' (dann darfst du hier alles, was Superuser dürfen).');
+    if (!dst_allowed($me)) throw new InvalidArgumentException('Die Dienste-Verwaltung ist nur für RootAdmin und die Besitzerin.');
+    if (!sv_is_superuser($me)) throw new InvalidArgumentException('👑 Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode rootadmin besitzerin ' . (string)($me['username'] ?? 'NAME') . ' (dann darfst du hier alles, was RootAdmins dürfen).');
     if (!sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst im Bereich „🧩 Dienste“ mit Passwort und 2FA bestätigen (gilt 5 Minuten).');
     $p = dst_parse($arg);
     if (!$p) throw new InvalidArgumentException('Ungültige Angabe.');
@@ -161,13 +161,13 @@ function dst_form_arg(array $in, ?array $st = null): string {
         : ($cmd === 'medien' ? 'Tage: 7–90.' : (str_starts_with($cmd, 'dom') ? 'Ungültige Domain (z. B. beispiel.org).' : 'Ungültige Angabe.')));
     return $arg;
 }
-/** POST dst_do: Formular → sv_request('dienst', …). Recht + CSRF prüft admin.php (guard_post), Superuser/Besitzerin/Step-up dst_request_check. */
+/** POST dst_do: Formular → sv_request('dienst', …). Recht + CSRF prüft admin.php (guard_post), RootAdmin/Besitzerin/Step-up dst_request_check. */
 function admin_dst_post(string $act, array $in): string {
     if ($act !== 'dst_do') throw new InvalidArgumentException('Unbekannte Aktion.');
     $me = current_user();
     if (!dst_allowed($me)) {
-        audit('Dienste: abgelehnt', 'kein Superuser/keine Besitzerin' . (!empty($me['preview']) ? ' (Ansicht als Rolle)' : ''), 'security', $me);
-        throw new InvalidArgumentException('Die Dienste-Verwaltung ist nur für Superuser und die Besitzerin.');
+        audit('Dienste: abgelehnt', 'kein RootAdmin/keine Besitzerin' . (!empty($me['preview']) ? ' (Ansicht als Rolle)' : ''), 'security', $me);
+        throw new InvalidArgumentException('Die Dienste-Verwaltung ist nur für RootAdmin und die Besitzerin.');
     }
     $svc = (string)($in['dienst'] ?? '');
     try { $arg = dst_form_arg($in, isset(DST_SVCS[$svc]) ? dst_state($svc, function_exists('sv_status') ? sv_status() : null) : null); dst_request_check($arg, null, $me); }
@@ -176,7 +176,7 @@ function admin_dst_post(string $act, array $in): string {
 }
 
 /**
- * Ergebnisse für die Anzeige: „dienst“-Aufträge (Kontonamen, Rollen) sehen nur Superuser/Besitzerin – auch nicht in der Liste des Server-Bereichs;
+ * Ergebnisse für die Anzeige: „dienst“-Aufträge (Kontonamen, Rollen) sehen nur RootAdmins/Besitzerin – auch nicht in der Liste des Server-Bereichs;
  * Ausgaben von 🔞 Darkroom-Aufträgen nur, wer selbst gerade durchs Tor dürfte (sonst nur Zustand ohne Ausgabe).
  */
 function dst_results_visible(array $results, ?array $me): array {
@@ -231,10 +231,10 @@ function dst_hidden(string $svc, string $cmd = ''): string {
     return csrf_field() . '<input type="hidden" name="tab" value="dienste"><input type="hidden" name="action" value="dst_do"><input type="hidden" name="dienst" value="' . e($svc) . '">'
         . ($cmd !== '' ? '<input type="hidden" name="befehl" value="' . e($cmd) . '">' : '');
 }
-/** Optionen einer Auswahl; nur-Superuser-Aufgaben für andere ausgegraut */
+/** Optionen einer Auswahl; nur-RootAdmin-Aufgaben für andere ausgegraut */
 function dst_opts(array $cmds, bool $su, array $suonly): string {
     $o = '';
-    foreach ($cmds as $c) $o .= '<option value="' . e($c) . '"' . (!$su && in_array($c, $suonly, true) ? ' disabled' : '') . '>' . e(DST_LABELS[$c]) . (in_array($c, $suonly, true) ? ' (nur Superuser)' : '') . '</option>';
+    foreach ($cmds as $c) $o .= '<option value="' . e($c) . '"' . (!$su && in_array($c, $suonly, true) ? ' disabled' : '') . '>' . e(DST_LABELS[$c]) . (in_array($c, $suonly, true) ? ' (nur RootAdmins)' : '') . '</option>';
     return $o;
 }
 /** Karte eines Dienstes (M): Stand, Einstellungen, Konten, Pflege – jede Form mit einer Aktion */
@@ -255,7 +255,7 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
     // Einstellungen
     $h .= '<details class="dst-sec"><summary>⚙️ Einstellungen</summary><form method="POST" class="dst-form" data-confirm="' . e('Einstellungen von ' . $name . ' übernehmen? Der Dienst lädt danach neu.') . '">' . dst_hidden($svc, 'einstellen');
     if ($svc === 'mastodon') {
-        $h .= '<label class="dst-f"><span>Registrierung</span><select name="set_reg">' . dst_sel(['aus' => 'aus', 'pruefung' => 'mit Prüfung (Antrag, nur Superuser)', 'offen' => 'offen (nur Superuser)'], dst_cur($st, 'reg')) . '</select></label>'
+        $h .= '<label class="dst-f"><span>Registrierung</span><select name="set_reg">' . dst_sel(['aus' => 'aus', 'pruefung' => 'mit Prüfung (Antrag, nur RootAdmins)', 'offen' => 'offen (nur RootAdmins)'], dst_cur($st, 'reg')) . '</select></label>'
             . '<p class="muted small">Zeichengrenzen für Beiträge und Profiltext sind in Mastodon fest eingebaut – ändern geht nur im eigenen GhostNode-Fork (eigene Aufgabe). Föderation bleibt wie eingerichtet.</p>';
     } else {
         $sel = function (string $k, array $o) use ($st) { return '<label class="dst-f"><span>' . e(DST_SET[$k][0]) . '</span><select name="set_' . $k . '">' . dst_sel($o, dst_cur($st, $k)) . '</select></label>'; };
@@ -264,8 +264,8 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
         if ($svc === 'darkroom' && !$ctx['owner']) $h .= dst_row('Registrierung', e(dst_reg_text($svc, (string)($st['reg'] ?? ''))) . ' <span class="muted small">(ändert nur die Besitzerin)</span>');
         else $h .= $sel('reg', $reg);
         if ($svc === 'darkroom') $h .= '<p class="muted small">„offen“ wirkt nur bei Sperre weich, sonst als „mit Prüfung“. Ohne Mailversand bleibt die Registrierung aus.</p>';
-        if ($svc === 'pixelfed') $h .= $sel('fed', ['aus' => 'aus', 'an' => 'an (nur Superuser)']);
-        $h .= $num('bild') . $num('video') . $num('bio') . $num('name') . $num('text') . $num('album') . $sel('import', ['aus' => 'aus', 'an' => 'an (nur Superuser)']);
+        if ($svc === 'pixelfed') $h .= $sel('fed', ['aus' => 'aus', 'an' => 'an (nur RootAdmins)']);
+        $h .= $num('bild') . $num('video') . $num('bio') . $num('name') . $num('text') . $num('album') . $sel('import', ['aus' => 'aus', 'an' => 'an (nur RootAdmins)']);
     }
     $h .= '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Übernehmen</button></div></form></details>';
     // Konten
@@ -275,7 +275,7 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
         . '<label class="dst-f"><span>Kontoname bzw. Suchtext</span><input name="name" maxlength="30" pattern="[A-Za-z0-9_][A-Za-z0-9_.\-]{0,29}" autocomplete="off" spellcheck="false" placeholder="z. B. anna_b"></label>'
         . '<label class="dst-f"><span>Rolle (nur „Rolle setzen“)</span><select name="rolle">' . dst_sel($roles, 'keine') . '</select></label>'
         . '<p class="muted small">' . ($svc === 'mastodon' ? 'Owner bleibt unberührt. ' : 'Das Notfall-Konto bleibt Admin. ')
-        . 'Rollen, die der Abgleich der Webseite vergibt (Superuser → Admin), entzieht der Server nicht – dann erscheint ein Hinweis. Vom Bann-Abgleich gesperrte Konten bleiben gesperrt.'
+        . 'Rollen, die der Abgleich der Webseite vergibt (RootAdmin → Admin), entzieht der Server nicht – dann erscheint ein Hinweis. Vom Bann-Abgleich gesperrte Konten bleiben gesperrt.'
         . ($svc === 'darkroom' ? ' 🔞 Admin nur für Konten, die über GhostNode verknüpft sind und gerade durchs Tor dürfen (Verified 18+) – das prüft der Server selbst; sonst keine Rolle.' : '')
         . ' Passwörter nie hier.</p>' . '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Auftrag senden</button></div></form></details>';
     // Pflege
@@ -285,8 +285,8 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
         . '<label class="dst-f"><span>Aufgabe</span><select name="befehl">' . dst_opts($pf, $su, ['domfreigeben']) . '</select></label>'
         . ($svc !== 'darkroom' ? '<label class="dst-f"><span>Domain (nur Domain-Aufgaben)</span><input name="domain" maxlength="253" autocomplete="off" spellcheck="false" placeholder="beispiel.org"></label>' : '')
         . ($svc === 'mastodon' ? '<label class="dst-f"><span>Tage (Medien: fremde, zwischengespeicherte Medien älter als …)</span><input type="number" name="tage" min="7" max="90" value="30"></label>' : '')
-        . '<p class="muted small">' . ($svc === 'mastodon' ? 'Zwischenspeicher: tootctl cache clear · Medien: tootctl media remove (eigene Medien bleiben) · Abgleich: Rollen + Superuser-Admins.'
-            : 'Zwischenspeicher: config:cache' . ($svc === 'pixelfed' ? ', danach Instanz-Akteur neu und /i/actor abrufen (bei Föderation an)' : '') . ' · Medien: nicht verwendete Uploads (media:gc) · Abgleich: Zugang + Superuser-Admins.')
+        . '<p class="muted small">' . ($svc === 'mastodon' ? 'Zwischenspeicher: tootctl cache clear · Medien: tootctl media remove (eigene Medien bleiben) · Abgleich: Rollen + RootAdmin-Admins.'
+            : 'Zwischenspeicher: config:cache' . ($svc === 'pixelfed' ? ', danach Instanz-Akteur neu und /i/actor abrufen (bei Föderation an)' : '') . ' · Medien: nicht verwendete Uploads (media:gc) · Abgleich: Zugang + RootAdmin-Admins.')
         . ($svc === 'pixelfed' ? ' Domains der IFTAS-Liste gibt der Server nicht frei.' : '') . '</p>'
         . '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Ausführen</button></div></form></details>';
     return $h . '</div>';
@@ -318,19 +318,19 @@ function dst_results_card(?array $me, array $results, bool $can): string {
 /** Bereich „🧩 Dienste“ (4-Spalten-Raster: Übersicht XL, je Dienst M, Ergebnis M) */
 function admin_dienste_view(?array $me = null): void {
     $me = $me ?? current_user();
-    if (!dst_allowed($me)) { echo '<div class="panel"><p class="muted">Die Dienste-Verwaltung ist nur für Superuser und die Besitzerin.</p></div>'; return; }
+    if (!dst_allowed($me)) { echo '<div class="panel"><p class="muted">Die Dienste-Verwaltung ist nur für RootAdmin und die Besitzerin.</p></div>'; return; }
     echo dst_view($me, sv_status(), dst_results_visible(sv_results(30), $me));
 }
 function dst_view(array $me, ?array $status, array $results): string {
     $su = sv_is_superuser($me);   // 👑 auch die vom Server eingetragene Besitzerin
-    $can = $su;   // Dienste-Aufträge nur Superuser (Agent: nie mit Server-Code)
+    $can = $su;   // Dienste-Aufträge nur RootAdmins (Agent: nie mit Server-Code)
     $ctx = ['me' => $me, 'su' => $su, 'owner' => roles_is_owner($me), 'off' => !$can || !sv_stepup_ok($me)];
     $h = '<style>.dst-scroll{overflow-x:auto}.dst-card .dst-sec{margin-top:10px;border-top:1px solid rgba(56,213,230,.12);padding-top:6px}.dst-sec>summary{cursor:pointer;min-height:28px;display:flex;align-items:center;font-weight:600}'
         . '.dst-form{display:grid;gap:8px;margin-top:6px}.dst-f{display:grid;gap:4px;font-size:.85rem}.dst-f>span{color:var(--text-muted)}.dst-f input,.dst-f select{min-height:32px}'
         . '.dst-go{display:flex;justify-content:flex-end}.dst-res summary{cursor:pointer;min-height:28px;overflow-wrap:anywhere}@media (max-width:900px){.dst-grid>.sz-m{grid-column:1/-1}}</style>'
-        . '<section aria-labelledby="dst-h"><h2 id="dst-h" class="nct-h">🧩 Dienste</h2><p class="muted small">GhostSocials, GhostPictures und 🔞 GhostStrip verwalten – nur Superuser und die Besitzerin, '
+        . '<section aria-labelledby="dst-h"><h2 id="dst-h" class="nct-h">🧩 Dienste</h2><p class="muted small">GhostSocials, GhostPictures und 🔞 GhostStrip verwalten – nur RootAdmins und die Besitzerin, '
         . 'jede Aufgabe mit Passwort + 2FA. Der Server prüft jede Angabe noch einmal und führt sie innerhalb einer Minute aus. Alles steht im Protokoll.</p>'
-        . (!$su ? '<p class="sv-warn small" role="status">👑 Als Besitzerin darfst du alles, was Superuser dürfen – der Server kennt dich dafür aber erst nach einem Eintrag. Bis dahin nur Ansicht. Einmal als root: <code>ghostnode superuser besitzerin ' . e((string)($me['username'] ?? '')) . '</code></p>' : '')
+        . (!$su ? '<p class="sv-warn small" role="status">👑 Als Besitzerin darfst du alles, was RootAdmins dürfen – der Server kennt dich dafür aber erst nach einem Eintrag. Bis dahin nur Ansicht. Einmal als root: <code>ghostnode rootadmin besitzerin ' . e((string)($me['username'] ?? '')) . '</code></p>' : '')
         . '<div class="gna-grid dst-grid">' . dst_overview($status, $results);
     foreach (array_keys(DST_SVCS) as $svc) $h .= dst_card($svc, dst_state($svc, $status), $ctx);
     return $h . dst_results_card($me, $results, $can) . '</div></section>';

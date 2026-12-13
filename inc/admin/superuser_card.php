@@ -1,35 +1,35 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Admin → 🖥 Server: Karte „👑 Superuser“ – Superuser ernennen und entfernen (Besitzerin, 2026-12-05). Eigene Umsetzung für GhostNode.
+ * Admin → 🖥 Server: Karte „👑 RootAdmin“ – RootAdmin ernennen und entfernen (Besitzerin, 2026-12-05). Eigene Umsetzung für GhostNode.
  *
- * Besitzerin, 2026-12-05: Superuser brauchen keinen Server-Code (der ist nur für normale Admins) – Schutz hier: Passwort + 2FA jedes Mal.
- * Superuser (Liste /etc/ghostnode/superusers, nur root schreibt) dürfen Server-Aufträge geben. Bisher nur im Terminal
- * („ghostnode superuser …“); jetzt können bestehende Superuser das auch hier – die Webseite schreibt die Datei nie selbst, sie legt
- * nur einen geprüften Auftrag für den Root-Agent ab (superuser_add / superuser_del → „ghostnode superuser add NAME“ / „-d NAME“).
+ * Besitzerin, 2026-12-05: RootAdmin brauchen keinen Server-Code (der ist nur für normale Admins) – Schutz hier: Passwort + 2FA jedes Mal.
+ * RootAdmin (Liste /etc/ghostnode/superusers, nur root schreibt) dürfen Server-Aufträge geben. Bisher nur im Terminal
+ * („ghostnode rootadmin …“); jetzt können bestehende RootAdmins das auch hier – die Webseite schreibt die Datei nie selbst, sie legt
+ * nur einen geprüften Auftrag für den Root-Agent ab (superuser_add / superuser_del → „ghostnode rootadmin add NAME“ / „-d NAME“).
  *
  * Kette (alles muss stimmen, sonst nichts):
- *   admin.php: Recht system.manage (SV_SU_ADMIN_ACTIONS) → sv_su_post: kein „Ansicht als Rolle“, nur bestehende Superuser (sv_is_superuser;
- *   ernennen seit 2026-12-13 nur die Besitzerin, weil Superuser immer alle Rechte haben;
- *   reine system.manage-Admins nie – auch nicht bei leerer Liste; den ersten Superuser trägt immer root im Terminal ein) →
+ *   admin.php: Recht system.manage (SV_SU_ADMIN_ACTIONS) → sv_su_post: kein „Ansicht als Rolle“, nur bestehende RootAdmins (sv_is_superuser;
+ *   ernennen seit 2026-12-13 nur die Besitzerin, weil RootAdmin immer alle Rechte haben;
+ *   reine system.manage-Admins nie – auch nicht bei leerer Liste; den ersten RootAdmin trägt immer root im Terminal ein) →
  *   sv_request → sv_su_check: nie aus der Admin-App, immer Passwort + 2FA
  *   (SV_ALWAYS_STEPUP, 5 Minuten), Ziel: Konto da, aktiv, nicht abgelaufen/gebannt, mit 2FA, mit Recht system.manage; entfernen: nur
  *   eingetragene, nie den letzten (auch nicht durch wartende Aufträge), die Besitzerin nur sie selbst; sich selbst nur mit Bestätigung →
- *   Agent: nur Superuser (SUPERUSER_ONLY – normale Admins auch mit Server-Code nie) + Name/letzter Superuser noch einmal → Root-Script: Name/letzter Superuser ein drittes Mal.
+ *   Agent: nur RootAdmins (SUPERUSER_ONLY – normale Admins auch mit Server-Code nie) + Name/letzter RootAdmin noch einmal → Root-Script: Name/letzter RootAdmin ein drittes Mal.
  * Protokoll: jeder Antrag (und jede Ablehnung) als Sicherheits-Eintrag + Ereignis-Log (Bereich 🛡️ Rechte & Rollen, Stufe Warnung →
  * Versand wie alle Ereignisse über „📣 Logs → Discord“) + Audit-Log (log_record). Nach jeder Änderung gleicht das Root-Script die
  * Admins in Panel/Mastodon/Pixelfed/Darkroom ab (ghostnode sso admin-sync, wie im Terminal).
  */
 const SV_SU_ACTIONS = ['superuser_add', 'superuser_del'];
-const SV_SU_OWNER_ADD = 'Superuser ernennt nur die Besitzerin (oder root im Terminal) – Superuser haben immer alle Rechte, auch „🔞 Darkroom“.';
-/** Aktionen der Karte → Recht (admin.php $perm_for); Superuser, Step-up und Server-Code prüfen sv_su_post/sv_request/der Agent */
+const SV_SU_OWNER_ADD = 'RootAdmin ernennt nur die Besitzerin (oder root im Terminal) – RootAdmin haben immer alle Rechte, auch „🔞 Darkroom“.';
+/** Aktionen der Karte → Recht (admin.php $perm_for); RootAdmin, Step-up und Server-Code prüfen sv_su_post/sv_request/der Agent */
 const SV_SU_ADMIN_ACTIONS = ['sv_su_add' => 'system.manage', 'sv_su_del' => 'system.manage'];
 /** Benutzername wie auf der Webseite (auth.php), aber nie mit „.“ oder „-“ am Anfang (gleiche Regel im Agent und im Root-Script) */
 const SV_SU_NAME_RX = '/^[\p{L}\p{N}_][\p{L}\p{N}_.\-]{2,31}$/u';
 
 function sv_su_name_ok(string $n): bool { return (bool)preg_match(SV_SU_NAME_RX, $n); }
 function sv_su_norm(string $n): string { return mb_strtolower(ltrim(trim($n), '@')); }
-/** eingetragene Superuser (normalisiert, ohne Doppelte) */
+/** eingetragene RootAdmins (normalisiert, ohne Doppelte) */
 function sv_su_list(): array { return array_values(array_unique(array_map('sv_su_norm', sv_superusers()))); }
 
 /** Konto zum Namen (ohne Groß/Klein) oder null */
@@ -42,7 +42,7 @@ function sv_su_user(string $name): ?array {
     }
     return $id ? user_load($id) : null;
 }
-/** Darf dieses Konto Superuser werden? '' = ja, sonst Grund (deutsch, ohne Geheimnisse) */
+/** Darf dieses Konto RootAdmin werden? '' = ja, sonst Grund (deutsch, ohne Geheimnisse) */
 function sv_su_ineligible(?array $u): string {
     if (!$u) return 'Dieses Konto gibt es nicht.';
     if (empty($u['active'])) return 'Das Konto ist deaktiviert oder gesperrt.';
@@ -66,26 +66,26 @@ function sv_su_pending_dels(): array {
  * $as !== null = Admin-App (adminapi.php) → nie.
  */
 function sv_su_check(string $action, string $arg, ?array $me, ?array $as): void {
-    if ($as !== null) throw new InvalidArgumentException('Superuser ernennen oder entfernen geht nur in der Zentrale (mit Passwort + 2FA) – nie über die Admin-App.');
-    if (!$me || !empty($me['preview']) || !sv_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser dürfen Superuser ernennen oder entfernen.');
-    // Besitzerin, 2026-12-13: Superuser haben immer ALLE Rechte (auch 🔞 Darkroom, das nur sie vergibt) → ernennen = alle Rechte vergeben = nur sie
-    // (oder root im Terminal). Entfernen nimmt nur Rechte und bleibt bei allen Superusern.
+    if ($as !== null) throw new InvalidArgumentException('RootAdmin ernennen oder entfernen geht nur in der Zentrale (mit Passwort + 2FA) – nie über die Admin-App.');
+    if (!$me || !empty($me['preview']) || !sv_is_superuser($me)) throw new InvalidArgumentException('Nur RootAdmins dürfen RootAdmin ernennen oder entfernen.');
+    // Besitzerin, 2026-12-13: RootAdmin haben immer ALLE Rechte (auch 🔞 Darkroom, das nur sie vergibt) → ernennen = alle Rechte vergeben = nur sie
+    // (oder root im Terminal). Entfernen nimmt nur Rechte und bleibt bei allen RootAdmins.
     if ($action === 'superuser_add' && !roles_is_owner($me)) throw new InvalidArgumentException(SV_SU_OWNER_ADD);
-    if (!sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Superuser ernennen oder entfernen.');
+    if (!sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für RootAdmin ernennen oder entfernen.');
     if (!sv_su_name_ok($arg)) throw new InvalidArgumentException('Ungültiger Benutzername (3–32 Zeichen: Buchstaben, Ziffern, _ . -; nicht mit . oder - am Anfang).');
     $list = sv_su_list(); $n = sv_su_norm($arg);
     if ($action === 'superuser_add') {
-        if (in_array($n, $list, true)) throw new InvalidArgumentException('„' . $arg . '“ ist schon Superuser.');
+        if (in_array($n, $list, true)) throw new InvalidArgumentException('„' . $arg . '“ ist schon RootAdmin.');
         $why = sv_su_ineligible(sv_su_user($arg));
-        if ($why !== '') throw new InvalidArgumentException('„' . $arg . '“ kann nicht Superuser werden: ' . $why);
+        if ($why !== '') throw new InvalidArgumentException('„' . $arg . '“ kann nicht RootAdmin werden: ' . $why);
         return;
     }
-    if (!in_array($n, $list, true)) throw new InvalidArgumentException('„' . $arg . '“ ist kein Superuser.');
+    if (!in_array($n, $list, true)) throw new InvalidArgumentException('„' . $arg . '“ ist kein RootAdmin.');
     $owner = auth_account();
     if ($owner && sv_su_norm((string)$owner['username']) === $n && (int)$owner['id'] !== (int)$me['id'])
-        throw new InvalidArgumentException('Die Besitzerin bleibt Superuser – entfernen kann sie nur sich selbst (oder root im Terminal).');
+        throw new InvalidArgumentException('Die Besitzerin bleibt RootAdmin – entfernen kann sie nur sich selbst (oder root im Terminal).');
     $left = array_diff($list, sv_su_pending_dels(), [$n]);
-    if (!$left) throw new InvalidArgumentException('Der letzte Superuser kann nicht entfernt werden – sonst dürfte niemand mehr Server-Aufträge geben. Erst einen anderen ernennen (im Terminal notfalls: ghostnode superuser -d @name --force).');
+    if (!$left) throw new InvalidArgumentException('Der letzte RootAdmin kann nicht entfernt werden – sonst dürfte niemand mehr Server-Aufträge geben. Erst einen anderen ernennen (im Terminal notfalls: ghostnode rootadmin -d @name --force).');
 }
 
 /** Protokoll: Sicherheits-Eintrag + Ereignis-Log (🛡️ Rechte & Rollen) + Audit-Log */
@@ -100,14 +100,14 @@ function sv_su_post(string $act, array $in): string {
     $me = current_user();
     if (!$me || !empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
     // reine system.manage-Admins: gleiche Antwort wie bei Server-Aufträgen, keine Auskunft über Konten
-    if (!sv_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser dürfen Superuser ernennen oder entfernen – du kannst hier nur schauen.');
+    if (!sv_is_superuser($me)) throw new InvalidArgumentException('Nur RootAdmins dürfen RootAdmin ernennen oder entfernen – du kannst hier nur schauen.');
     $name = ltrim(trim((string)($in['name'] ?? '')), '@');
     $add = $act === 'sv_su_add';
     if ($add && !roles_is_owner($me)) {   // vor jeder Konto-Prüfung: keine Auskunft über Konten
-        sv_su_log('Superuser: ernennen abgelehnt', $me, mb_substr($name, 0, 40), 'nicht die Besitzerin', 'abgelehnt');
+        sv_su_log('RootAdmin: ernennen abgelehnt', $me, mb_substr($name, 0, 40), 'nicht die Besitzerin', 'abgelehnt');
         throw new InvalidArgumentException(SV_SU_OWNER_ADD);
     }
-    $label = $add ? 'Superuser: ernennen' : 'Superuser: entfernen';
+    $label = $add ? 'RootAdmin: ernennen' : 'RootAdmin: entfernen';
     try {
         if ($add) {
             $u = sv_su_name_ok($name) ? sv_su_user($name) : null;
@@ -128,17 +128,17 @@ function sv_su_post(string $act, array $in): string {
     return $msg;
 }
 
-/** Karte „👑 Superuser“ */
+/** Karte „👑 RootAdmin“ */
 function sv_su_card(): string {
     $me = current_user() ?: [];
     $list = sv_su_list(); $su = sv_is_superuser($me ?: null); $ok = sv_stepup_ok($me ?: null);
     $pend = array_values(array_filter(sv_pending(), fn($p) => in_array((string)($p['action'] ?? ''), SV_SU_ACTIONS, true)));
-    $h = '<div class="panel sz-m sv-su" id="sv-su"><div class="panel-title"><span>// 👑 Superuser</span><span class="muted small">' . count($list) . ' eingetragen</span></div>'
-        . '<p class="muted small">Superuser dürfen Server-Aufträge geben und werden über „Mit GhostNode anmelden“ auch Admin im Gameserver-Panel, in Mastodon, Pixelfed und im Darkroom. Sie haben auf der Webseite immer <b>alle Rechte</b> – auch ohne Rolle und auch „🔞 Darkroom“ (hinein nur mit eigenem Verified 18+ und 2FA; weitergeben können sie es nicht). Entfernen nimmt die Rechte sofort.</p>';
-    if (!$list) return $h . '<p class="sv-warn small">▲ Noch kein Superuser. Den ersten trägt immer root im Terminal ein: <code>ghostnode superuser @' . e((string)($me['username'] ?? 'name')) . '</code></p></div>';
+    $h = '<div class="panel sz-m sv-su" id="sv-su"><div class="panel-title"><span>// 👑 RootAdmin</span><span class="muted small">' . count($list) . ' eingetragen</span></div>'
+        . '<p class="muted small">RootAdmin dürfen Server-Aufträge geben und werden über „Mit GhostNode anmelden“ auch Admin im Gameserver-Panel, in Mastodon, Pixelfed und im Darkroom. Sie haben auf der Webseite immer <b>alle Rechte</b> – auch ohne Rolle und auch „🔞 Darkroom“ (hinein nur mit eigenem Verified 18+ und 2FA; weitergeben können sie es nicht). Entfernen nimmt die Rechte sofort.</p>';
+    if (!$list) return $h . '<p class="sv-warn small">▲ Noch kein RootAdmin. Den ersten trägt immer root im Terminal ein: <code>ghostnode rootadmin @' . e((string)($me['username'] ?? 'name')) . '</code></p></div>';
     $owner = auth_account(); $ownerN = $owner ? sv_su_norm((string)$owner['username']) : '';
     $pdel = sv_su_pending_dels();
-    $can = $su && $ok;   // Superuser brauchen keinen Server-Code
+    $can = $su && $ok;   // RootAdmin brauchen keinen Server-Code
     $h .= '<table class="sv-t"><tbody>';
     foreach ($list as $n) {
         $u = sv_su_user($n); $why = sv_su_ineligible($u);
@@ -148,7 +148,7 @@ function sv_su_card(): string {
         if ($can && !in_array($n, $pdel, true)) {
             if (!array_diff($list, $pdel, [$n])) $act = '<span class="muted small">letzter – nur im Terminal</span>';
             elseif ($n === $ownerN && !$self) $act = '<span class="muted small">nur sie selbst</span>';
-            else $act = '<form method="POST" class="sv-su-row" onsubmit="return confirm(' . e(json_encode('„' . $n . '“ als Superuser entfernen? Danach kann ' . ($self ? 'du' : 'diese Person') . ' keine Server-Aufträge mehr geben.', JSON_UNESCAPED_UNICODE)) . ')">'
+            else $act = '<form method="POST" class="sv-su-row" onsubmit="return confirm(' . e(json_encode('„' . $n . '“ als RootAdmin entfernen? Danach kann ' . ($self ? 'du' : 'diese Person') . ' keine Server-Aufträge mehr geben.', JSON_UNESCAPED_UNICODE)) . ')">'
                 . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_su_del"><input type="hidden" name="name" value="' . e($n) . '">'
                 . ($self ? '<input name="confirm_self" required autocomplete="off" placeholder="eigenen Namen eintippen" aria-label="Zum Bestätigen deinen Benutzernamen eintippen" style="width:11em"> ' : '')
                 . '<button class="btn btn-sm btn-danger">Entfernen</button></form>';
@@ -157,13 +157,13 @@ function sv_su_card(): string {
     }
     $h .= '</tbody></table>';
     if ($pend) $h .= '<p class="sv-warn small">⏳ Wartet: ' . e(implode(', ', array_map(fn($p) => ($p['action'] === 'superuser_add' ? 'ernennen ' : 'entfernen ') . (string)($p['arg'] ?? ''), $pend))) . ' – der Server holt den Auftrag innerhalb einer Minute ab.</p>';
-    if (!$su) return $h . '<p class="muted small">👁 Ernennen und entfernen können nur Superuser – auch mit Server-Code nicht (hier oder als root: <code>ghostnode superuser @name</code> / <code>-d @name</code>).</p></div>';
+    if (!$su) return $h . '<p class="muted small">👁 Ernennen und entfernen können nur RootAdmins – auch mit Server-Code nicht (hier oder als root: <code>ghostnode rootadmin @name</code> / <code>-d @name</code>).</p></div>';
     if (!$ok) return $h . '<p class="muted small">Ernennen und entfernen braucht jedes Mal dein Passwort + 2FA (gilt 5 Minuten).</p>'
         . '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth">'
         . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form></div>';
-    if (!roles_is_owner($me)) return $h . '<p class="muted small">👑 Ernennen kann nur die Besitzerin (oder root: <code>ghostnode superuser @name</code>) – Superuser haben immer alle Rechte.</p></div>';
+    if (!roles_is_owner($me)) return $h . '<p class="muted small">👑 Ernennen kann nur die Besitzerin (oder root: <code>ghostnode rootadmin @name</code>) – RootAdmin haben immer alle Rechte.</p></div>';
     $h .= '<form method="POST" class="sv-su-add"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_su_add">'
-        . '<label class="field" for="sv-su-name">Superuser ernennen (Konto mit 2FA und dem Recht „System“)</label>'
+        . '<label class="field" for="sv-su-name">RootAdmin ernennen (Konto mit 2FA und dem Recht „System“)</label>'
         . '<div class="sv-su-row"><input id="sv-su-name" name="name" required minlength="3" maxlength="33" autocomplete="off" spellcheck="false" pattern="@?[\p{L}\p{N}_][\p{L}\p{N}_.\-]{2,31}" placeholder="Benutzername" style="flex:1;min-width:10em"> '
         . '<button class="btn btn-sm btn-gold">Ernennen</button></div></form>'
         . '<p class="muted small">Der Server prüft noch einmal, trägt die Person ein und gleicht danach die Admins in Panel, Mastodon und Pixelfed ab. Jede Änderung steht im Ereignis- und Audit-Log.</p>';

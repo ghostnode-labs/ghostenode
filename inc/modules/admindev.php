@@ -5,7 +5,7 @@
  * Plan im Admin-Repo: docs/plan-admin-app.md, Vertrag für die Apps: docs/adminapi.md). Eigene Umsetzung.
  *
  * Ablauf:
- *  1. Nur Superuser (/etc/ghostnode/superusers, sv_is_superuser) stellen in der Zentrale → „📱 Admin-Geräte“ ein Gerät aus (2FA wird dabei
+ *  1. Nur RootAdmins (/etc/ghostnode/superusers, sv_is_superuser) stellen in der Zentrale → „📱 Admin-Geräte“ ein Gerät aus (2FA wird dabei
  *     erneut abgefragt) – auch für andere Admins; root kann es auf dem Server mit „ghostnode admin-geraet neu“ (tools/admin-devices.php).
  *     Für das Konto der Besitzerin stellt nur sie selbst (oder root) aus. Ergebnis: Einmal-Code (12 Zeichen, 10 Minuten, einmal verwendbar;
  *     gespeichert nur als SHA-256) + QR-Code.
@@ -32,10 +32,10 @@ const ADM_SCOPES = [
     'confirm'   => 'Einfache Bestätigungen (Backup starten, eigene Geräte sperren)',
     'manage'    => 'Verwalten (Wartungsmodus, Geräte anderer sperren)',
     'dangerous' => 'Gefährliche Aktionen (Bann, Sperre, Firewall)',
-    'approve'   => 'Freigaben bestätigen (🔐 Server-Aufträge; nur Superuser, Schlüssel muss root auf dem Server eintragen)',
+    'approve'   => 'Freigaben bestätigen (🔐 Server-Aufträge; nur RootAdmins, Schlüssel muss root auf dem Server eintragen)',
 ];
 const ADM_KINDS = ['phone' => 'Handy', 'watch' => 'Uhr'];
-const ADM_WATCH_DEFAULT = ['read', 'panic', 'confirm', 'approve'];   // 🔐 approve: wirkt nur für Superuser und erst, wenn root den Schlüssel einträgt
+const ADM_WATCH_DEFAULT = ['read', 'panic', 'confirm', 'approve'];   // 🔐 approve: wirkt nur für RootAdmin und erst, wenn root den Schlüssel einträgt
 const ADM_PAIR_TTL = 600;          // Einmal-Code: 10 Minuten
 const ADM_SKEW = 120;              // erlaubte Uhrzeit-Abweichung in Sekunden
 const ADM_NONCE_KEEP = 600;        // Zufallswerte so lange merken (deutlich länger als das Zeitfenster)
@@ -52,7 +52,7 @@ const ADM_RATE_IP = [600, 60];     // Aufrufe je IP
 
 function adm_now(): int { return (int)($GLOBALS['__adm_now'] ?? time()); }
 
-/** Superuser? (Liste des Servers, wie Server-Aufträge) – nie während „Ansicht als Rolle“ */
+/** RootAdmin? (Liste des Servers, wie Server-Aufträge) – nie während „Ansicht als Rolle“ */
 function adm_is_superuser(?array $u): bool {
     if (!$u || !empty($u['preview'])) return false;
     if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/../admin/server_tab.php';
@@ -129,13 +129,13 @@ function adm_pair_uri(string $code): string {
 }
 
 /**
- * Gerät ausstellen. $issuer: Person in der Zentrale (Superuser, 2FA vorher erneut geprüft) oder null = root auf dem Server (CLI).
+ * Gerät ausstellen. $issuer: Person in der Zentrale (RootAdmin, 2FA vorher erneut geprüft) oder null = root auf dem Server (CLI).
  * $o: name, kind (phone|watch), scopes (Liste; leer = Vorgabe), days (1–365), watch_dangerous (bool, nur Uhr).
  * → ['code' => 'ABCD…', 'shown' => 'ABCD-EFGH-JKLM', 'uri' => 'gnadmin://…', 'device' => Zeile, 'pair_expires' => ts]
  */
 function adm_issue(?array $issuer, int $uid, array $o): array {
     $now = adm_now();
-    if ($issuer !== null && !adm_is_superuser($issuer)) throw new AdmError(403, 'Nur Superuser dürfen Admin-Geräte ausstellen.');
+    if ($issuer !== null && !adm_is_superuser($issuer)) throw new AdmError(403, 'Nur RootAdmins dürfen Admin-Geräte ausstellen.');
     $u = user_load($uid);
     if (($why = adm_ineligible($u)) !== '') throw new AdmError(400, 'Für dieses Konto geht das nicht (' . $why . ').');
     if (!function_exists('user_has_2fa')) require_once __DIR__ . '/../core/webauthn.php';
@@ -239,12 +239,12 @@ function adm_revoke_user(int $uid, string $why, string $by = 'System'): int {
     }
     return $n;
 }
-/** Gerät sperren durch eine Person: eigene immer, fremde nur Superuser; Geräte der Besitzerin nur sie selbst */
+/** Gerät sperren durch eine Person: eigene immer, fremde nur RootAdmins; Geräte der Besitzerin nur sie selbst */
 function adm_revoke(array $actor, string $pub, string $why = ''): array {
     $d = adm_device_by_pub($pub);
     if (!$d) throw new AdmError(404, 'Gerät nicht gefunden.');
     $own = (int)$d['user_id'] === (int)$actor['id'];
-    if (!$own && !adm_is_superuser($actor)) throw new AdmError(403, 'Fremde Geräte sperren nur Superuser.');
+    if (!$own && !adm_is_superuser($actor)) throw new AdmError(403, 'Fremde Geräte sperren nur RootAdmins.');
     if (!$own && (int)$d['user_id'] === adm_owner_id()) throw new AdmError(403, 'Geräte der Besitzerin sperrt nur sie selbst.');
     if ((int)$d['revoked'] > 0) return ['ok' => true, 'device' => (string)$d['pub_id'], 'message' => 'War schon gesperrt.'];
     $why = trim(mb_substr($why, 0, 120)) ?: ($own ? 'selbst gesperrt' : 'gesperrt');
@@ -454,8 +454,8 @@ function adm_device_out(array $d, int $current = 0): array {
 // ---------------------------------------------------------------- Aktionen
 
 /**
- * Endpunkte: Methode, nötige Freigaben (alle), nötiges Webseiten-Recht, nur Superuser?
- * Gefährlich (Bann, Firewall) = Freigabe „dangerous“ – bei Uhren nur, wenn ein Superuser es beim Ausstellen freigegeben hat.
+ * Endpunkte: Methode, nötige Freigaben (alle), nötiges Webseiten-Recht, nur RootAdmins?
+ * Gefährlich (Bann, Firewall) = Freigabe „dangerous“ – bei Uhren nur, wenn ein RootAdmin es beim Ausstellen freigegeben hat.
  */
 const ADM_ENDPOINTS = [
     'overview'       => ['GET', ['read'], 'admin.access', false],
@@ -585,7 +585,7 @@ function adm_handle(array $req): array {
         $have = adm_scopes_parse((string)$dev['scopes']);
         if (array_diff($needScopes, $have)) throw new AdmError(403, 'Dieses Gerät hat dafür keine Freigabe (' . implode(', ', array_diff($needScopes, $have)) . ').');
         if (!adm_can($u, $perm)) throw new AdmError(403, 'Dafür fehlt dir das Recht „' . $perm . '“.');
-        if ($super && !adm_is_superuser($u)) throw new AdmError(403, 'Nur Superuser dürfen Server-Aufträge geben.');
+        if ($super && !adm_is_superuser($u)) throw new AdmError(403, 'Nur RootAdmins dürfen Server-Aufträge geben.');
         if ($m === 'GET') {
             switch ($a) {
                 case 'overview': return [200, adm_overview($u)];

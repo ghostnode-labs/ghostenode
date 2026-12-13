@@ -8,7 +8,7 @@
 #   ghostnode logs DIENST [--zeilen=N]   letzte Zeilen aus journalctl – nur Dienste, die dieses Script verwaltet; Geheimnisse geschwärzt
 # Läuft vor load_conf (wie der Wächter), damit die App auch den Zweitserver ohne GhostNode-Installation lesen kann; liest
 # /etc/ghostnode/setup.conf nur, legt nichts an und ändert nichts. Flags im Katalog: gefahr = Bestätigung in der App (Wort eintippen),
-# superuser = auf der Webseite nur Superuser (SUPERUSER_ONLY/su_only im Agent), geheim = verdeckte Eingabe oder Geheimnis in der Ausgabe,
+# superuser = auf der Webseite nur RootAdmins (SUPERUSER_ONLY/su_only im Agent), geheim = verdeckte Eingabe oder Geheimnis in der Ausgabe,
 # terminal = fragt selbst nach (TTY nötig) – beides öffnet die App in einem echten Terminal (ssh -t), nie mitgeschnitten.
 UI_KATALOG_V=1
 # Dienste, die dieses Script einrichtet (Kandidaten – angezeigt werden nur vorhandene); php*-fpm je nach PHP-Version
@@ -139,7 +139,7 @@ GRUPPEN = [
     ('speicher', 'Speicher & Cloud', 'Cloud-Kopie der Backups und Zusatzspeicher (Storage Box)'),
     ('dns', 'DNS', 'Eigene Nameserver (Knot): Zonen, Einträge, DNSSEC, Sekundär'),
     ('mail', 'Mail', 'Postfach, öffentlicher Mailserver, Mail-Programme, Webmail, Mailcow'),
-    ('superuser', 'Superuser & Freigaben', 'Superuser, Server-Code, Freigabe-Geräte, Admin-Geräte, Notfall-Zugang'),
+    ('superuser', 'RootAdmin & Freigaben', 'RootAdmin, Server-Code, Freigabe-Geräte, Admin-Geräte, Notfall-Zugang'),
     ('sicherheit', 'Sicherheit, Firewall & SSH', 'SSH-Schlüssel, Passwort-Anmeldung, Ports'),
     ('socialapi', 'GhostSocial API & MCP', 'GhostSocial API (Zwischenspeicher) und MCP-Server'),
     ('pelican', 'Pelican', 'Gameserver-Panel (Pelican + Wings)'),
@@ -304,15 +304,15 @@ C('mailcow-theme', 'mail', 'Mailcow-Look', 'GhostNode-Look in Mailcow', 'mailcow
 C('mailcow-avatar', 'mail', 'Mailcow-Profilbilder', 'Profilbilder der Webseite in Mailcow', 'mailcow avatar {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
 C('mailcow-logs', 'mail', 'Mailcow-Protokolle', 'Letzte Zeilen der Mailcow-Container', 'mailcow logs', nur_lesen=True)
 C('mailcow-remove', 'mail', 'Mailcow entfernen', 'Mailcow entfernen (Bestätigung im Terminal)', 'mailcow remove', gefahr=True, terminal=True)
-# --- Superuser & Freigaben
-C('superuser-liste', 'superuser', 'Superuser', 'Wer Server-Aufträge geben darf', 'superuser list', nur_lesen=True)
-C('superuser-add', 'superuser', 'Superuser ernennen', 'Webseiten-Konto als Superuser eintragen', 'superuser add {konto}', [TXT('konto', RX_USER, True, 'Benutzername der Webseite')], superuser=True)
-C('superuser-del', 'superuser', 'Superuser entfernen', 'Superuser austragen (den letzten nur mit „letzten erzwingen“)', 'superuser -d {konto} --{force}',
-  [TXT('konto', RX_USER, True, 'Benutzername'), ENUM('force', ['force'], False, 'auch den letzten Superuser entfernen')], gefahr=True, superuser=True, wort='ENTFERNEN')
+# --- RootAdmin & Freigaben
+C('superuser-liste', 'superuser', 'RootAdmin', 'Wer Server-Aufträge geben darf', 'superuser list', nur_lesen=True)
+C('superuser-add', 'superuser', 'RootAdmin ernennen', 'Webseiten-Konto als RootAdmin eintragen', 'superuser add {konto}', [TXT('konto', RX_USER, True, 'Benutzername der Webseite')], superuser=True)
+C('superuser-del', 'superuser', 'RootAdmin entfernen', 'RootAdmin austragen (den letzten nur mit „letzten erzwingen“)', 'superuser -d {konto} --{force}',
+  [TXT('konto', RX_USER, True, 'Benutzername'), ENUM('force', ['force'], False, 'auch den letzten RootAdmin entfernen')], gefahr=True, superuser=True, wort='ENTFERNEN')
 C('agent-2fa-status', 'superuser', 'Server-Code', 'Server-Code (Authenticator) für normale Admins', 'agent-2fa status', nur_lesen=True)
 C('agent-2fa-neu', 'superuser', 'Server-Code einrichten', 'Neuen Server-Code anlegen (QR + Probe-Code im Terminal)', 'agent-2fa neu', geheim=True)
 C('agent-2fa-reset', 'superuser', 'Server-Code erneuern', 'Neuen Schlüssel – der alte gilt nicht mehr', 'agent-2fa reset', geheim=True, gefahr=True)
-C('agent-2fa-aus', 'superuser', 'Server-Code aus', 'Danach geben nur Superuser Server-Aufträge', 'agent-2fa aus', gefahr=True)
+C('agent-2fa-aus', 'superuser', 'Server-Code aus', 'Danach geben nur RootAdmins Server-Aufträge', 'agent-2fa aus', gefahr=True)
 C('freigabe-status', 'superuser', 'Freigabe-Geräte', 'Zustand der Freigabe-Geräte', 'freigabe status', nur_lesen=True)
 C('freigabe-geraete', 'superuser', 'Freigabe-Geräte anzeigen', 'Eingetragene Geräte mit Fingerabdruck', 'freigabe geraete', nur_lesen=True)
 FP = TXT('fingerabdruck', r'^[A-Za-z0-9:+/=_-]{8,128}$', True, 'Fingerabdruck aus der Admin-App')
@@ -323,7 +323,7 @@ C('admin-geraet-neu', 'superuser', 'Admin-Gerät anmelden', 'Einmal-Code + QR (n
   [TXT('konto', RX_USER, True, 'Webseiten-Konto (Admin)'), ENUM('art', ['handy', 'uhr']), INT('tage', 1, 365, False, 'gültig (Tage)')], geheim=True)
 C('admin-geraet-sperren', 'superuser', 'Admin-Gerät sperren', 'Gerät sofort sperren', 'admin-geraet sperren {id}', [TXT('id', r'^gnd_[0-9a-f]{24}$', True, 'Kennung gnd_… aus der Liste')], gefahr=True, wort='SPERREN')
 C('sso-status', 'superuser', 'GhostNode-Anmeldung', 'Anmeldung der Dienste über GhostNode', 'sso status', nur_lesen=True)
-C('sso-admin-sync', 'superuser', 'Superuser → Admin abgleichen', 'Admin in Panel/Mastodon jetzt abgleichen', 'sso admin-sync')
+C('sso-admin-sync', 'superuser', 'RootAdmin → Admin abgleichen', 'Admin in Panel/Mastodon jetzt abgleichen', 'sso admin-sync')
 C('login-liste', 'superuser', 'Webseiten-Konten', 'Notfall: Konten mit Rolle, Status, Zwei-Faktor', 'login liste', nur_lesen=True)
 C('login-entsperren', 'superuser', 'Sperren aufheben', 'Notfall: Sperre „Zu viele Fehlversuche“ aufheben', 'login entsperren')
 C('login-passwort', 'superuser', 'Einmal-Passwort', 'Notfall: neues Einmal-Passwort (nur im Terminal sichtbar)', 'login passwort {konto}', [TXT('konto', RX_USER, True, 'Benutzername')], geheim=True, gefahr=True, wort='PASSWORT')
@@ -347,7 +347,7 @@ C('firewall-auf', 'sicherheit', 'Port öffnen', 'Port freigeben (ufw + Docker-Ke
   [PORT, PROTO, CIDR, TXT('kommentar', r'^[A-Za-z0-9ÄÖÜäöüß _.-]{1,60}$', False, 'Kommentar')], gefahr=True, superuser=True, wort='OEFFNEN')
 C('firewall-zu', 'sicherheit', 'Port schließen', 'Freigabe entfernen', 'firewall zu {port} {proto} --von={von}', [PORT, PROTO, CIDR], gefahr=True, wort='SCHLIESSEN')
 C('firewall-sync', 'sicherheit', 'Firewall abgleichen', 'Eigene Regeln + Pelican-Ports anwenden', 'firewall sync')
-C('firewall-pelican', 'sicherheit', 'Pelican-Ports automatisch', 'Ports der Pelican-Server automatisch freigeben (an = nur Superuser)', 'firewall pelican {wert}', [ENUM('wert', AN_AUS)], superuser=True)
+C('firewall-pelican', 'sicherheit', 'Pelican-Ports automatisch', 'Ports der Pelican-Server automatisch freigeben (an = nur RootAdmins)', 'firewall pelican {wert}', [ENUM('wert', AN_AUS)], superuser=True)
 # --- GhostSocial API & MCP
 C('socialapi-status', 'socialapi', 'GhostSocial API', 'Dienst, Zwischenspeicher, Quellen', 'socialapi status', nur_lesen=True)
 C('socialapi-install', 'socialapi', 'GhostSocial API einrichten', 'Dienst einrichten (nur 127.0.0.1)', 'socialapi install', lang=True)

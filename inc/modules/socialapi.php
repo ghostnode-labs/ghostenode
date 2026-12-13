@@ -7,7 +7,7 @@
  * Zugang NUR aus /etc/ghostnode/socialapi-web.env (0640 root:<Web-Benutzer>, vom Root-Script geschrieben) oder aus der Umgebung
  * (GN_SOCIALAPI_URL, GN_SOCIALAPI_KEY, GN_SOCIALAPI_OWNER_KEY) – nie im Git, nie in der Datenbank, nie im HTML.
  *  - GN_SOCIALAPI_KEY:       für alle Konten (read, adult, panic). 18+ nur, wenn der Aufrufer die Freigabe der Person geprüft hat.
- *  - GN_SOCIALAPI_OWNER_KEY: Grauzonen-Wege – NUR für Superuser-Sitzungen (sa_owner_ok), nie für andere, nie in gemeinsame Zwischenspeicher.
+ *  - GN_SOCIALAPI_OWNER_KEY: Grauzonen-Wege – NUR für RootAdmin-Sitzungen (sa_owner_ok), nie für andere, nie in gemeinsame Zwischenspeicher.
  */
 const SA_ENV_FILE = '/etc/ghostnode/socialapi-web.env';
 
@@ -30,7 +30,7 @@ function sa_cfg(bool $fresh = false): array {
 }
 function sa_ready(): bool { $c = sa_cfg(); return $c['url'] !== '' && $c['key'] !== ''; }
 
-/** Grauzone – nur Besitzerin: true nur in einer Superuser-Sitzung (wie nsfw_provider_on() bei Iwara) */
+/** Grauzone – nur Besitzerin: true nur in einer RootAdmin-Sitzung (wie nsfw_provider_on() bei Iwara) */
 function sa_owner_ok(): bool {
     if (isset($GLOBALS['__sa_superuser'])) return (bool)$GLOBALS['__sa_superuser'];   // Test-Haken
     if (sa_cfg()['owner'] === '' || !function_exists('current_user')) return false;

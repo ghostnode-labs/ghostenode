@@ -41,7 +41,7 @@ Bewusst ohne Prüfung (nur im Terminal): `ghostnode update --unsigned`.
 Gilt für Webseite, Installer, Discord-Bot und vrc_nexus (HypeRate/Live).
 
 **Zweiter Weg ohne PC (⬆️ Update-Freigabe per Passkey):** Für Webseite (mit Installer) und den Mastodon-Fork kann die Besitzerin einen bestimmten Commit auf der eigenen, statischen Seite `https://freigabe.<DOMAIN>` mit einem eigenen Update-Passkey (rpId `freigabe.<DOMAIN>`, nie die Anmelde-Passkeys) freigeben. Der Root-Agent legt das Angebot (Commit-Liste aus seinem eigenen git) selbst auf die Seite, prüft die WebAuthn-Antwort selbst (Herkunft, Challenge, rpId, UP + UV, Zähler, Signatur), sperrt sich bei Not-Aus selbst und installiert dann genau diesen Commit – nur auf dem festen Zweig, nur vorwärts, einmalig. Update-Passkeys entstehen nur mit `ghostnode freigabe passkey neu` (Fingerabdruck im Terminal mit der Seite vergleichen). Grenze: wer bei GitHub auf den Zweig schreiben kann, kann Commits ablegen – die Seite zeigt deren Betreffzeilen. Details: `server/ROOTSERVER.md` → „Update-Freigabe per Passkey“. Signierte Tags vom PC funktionieren unverändert weiter.
-Wichtig: Der Passkey-Weg ist nur dann stärker als ein Server ohne ihn, wenn auch **Freigabe-Geräte** eingetragen sind (`ghostnode freigabe geraet add`). Sonst kann eine übernommene Webseite über Superuser-Aufträge (DNS ändern, Zugänge, Ports) andere Wege gehen, ohne dass ein Gerät bestätigen muss. Die Bot-Release-ZIP hat keine Signatur und wird mit eingerichteten Schlüsseln nicht mehr benutzt.
+Wichtig: Der Passkey-Weg ist nur dann stärker als ein Server ohne ihn, wenn auch **Freigabe-Geräte** eingetragen sind (`ghostnode freigabe geraet add`). Sonst kann eine übernommene Webseite über RootAdmin-Aufträge (DNS ändern, Zugänge, Ports) andere Wege gehen, ohne dass ein Gerät bestätigen muss. Die Bot-Release-ZIP hat keine Signatur und wird mit eingerichteten Schlüsseln nicht mehr benutzt.
 
 ## 3. Verschlüsselte Backups
 
@@ -74,7 +74,7 @@ Docker veröffentlicht Container-Ports an ufw vorbei. Ab 9.4 lässt die Kette `D
 
 ## Server-Aufträge aus dem Admin-Bereich (ab 9.5.3)
 
-- **Superuser:** Nur Webseiten-Benutzer, die root auf dem Server freischaltet, dürfen Server-Aufträge geben (Backup, Updates, Neustarts, SSH, Firewall …). Alle anderen Admins sehen die Server-Seite nur an.
-  `ghostnode superuser @name` (freischalten), `ghostnode superuser -d @name` (entziehen), `ghostnode superuser list`.
-  Die Liste liegt in `/etc/ghostnode/superusers` (nur root darf schreiben); der Server prüft sie selbst bei jedem Auftrag. In der Benutzerliste steht bei diesen Konten „SuperUser“.
+- **RootAdmin:** Nur Webseiten-Benutzer, die root auf dem Server freischaltet, dürfen Server-Aufträge geben (Backup, Updates, Neustarts, SSH, Firewall …). Alle anderen Admins sehen die Server-Seite nur an.
+  `ghostnode rootadmin @name` (freischalten), `ghostnode rootadmin -d @name` (entziehen), `ghostnode rootadmin list`.
+  Die Liste liegt in `/etc/ghostnode/superusers` (nur root darf schreiben); der Server prüft sie selbst bei jedem Auftrag. In der Benutzerliste steht bei diesen Konten „RootAdmin“. Nicht zu verwechseln mit der Webseiten-Rolle „SuperAdmin“ (geschützte Rolle direkt unter der Besitzerin): SuperAdmin-Rolle ≠ RootAdmin. Der frühere Name von RootAdmin war „Superuser“; `ghostnode superuser …` bleibt als Alias.
 - **Zusätzliche Bestätigung (optional, Standard aus):** Passwort + 2FA auf der Webseite (Einstellung `server_stepup = 1`) und/oder Server-Code je Auftrag (`ghostnode agent-2fa neu`, ausschalten mit `ghostnode agent-2fa aus`).

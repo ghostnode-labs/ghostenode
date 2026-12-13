@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die manuelle „Verified 18+“-Freigabe der Besitzerin (Entscheidung 2026-12-05):
- * nx_verified18 mit age_src = manual, nur die Besitzerin (nie andere Admins/Superuser, nie „Ansicht als Rolle“, nie Admin-App),
+ * nx_verified18 mit age_src = manual, nur die Besitzerin (nie andere Admins/RootAdmin, nie „Ansicht als Rolle“, nie Admin-App),
  * Passwort + 2FA, Pflichtfelder, Panik, Ablauf (nx_cron), Entziehen, VRChat-Bestätigung ersetzt manuell, Geräte-Freigabe
  * (Auftrag „age_grant“, Signatur über gn-approve-v1, Fingerabdruck in der Liste des Root-Agents), Protokolle.
  * Nur Attrappen: Wegwerf-Ordner, eigene Testschlüssel, VRChat-Mock – keine echten Konten.
@@ -49,11 +49,11 @@ $owner = auth_account(); if (!$owner) { auth_create('agown' . $sfx, $PW, 1, 'Bes
 $O = (int)$owner['id'];
 $db->prepare('UPDATE users SET password_hash = ?, active = 1 WHERE id = ?')->execute([password_hash($PW, PASSWORD_DEFAULT), $O]);   // nur Test-Datenbank
 $A2 = auth_create('agadm' . $sfx, $PW, 1, 'Zweit-Admin');   // weiterer Administrator (jüngeres Konto) – NICHT die Besitzerin
-$S = auth_create('agsup' . $sfx, $PW, 1, 'Superuser');      // Superuser laut Server-Liste, aber nicht die Besitzerin
+$S = auth_create('agsup' . $sfx, $PW, 1, 'RootAdmin');      // RootAdmin laut Server-Liste, aber nicht die Besitzerin
 foreach ([$O, $A2, $S] as $id) totp_enable($id, $SECRET);
 $uO = user_load($O); $uA2 = user_load($A2); $uS = user_load($S);
 file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . $uO['username'] . "\n" . $uS['username'] . "\n");
-t(nx_age_is_owner($uO) && !nx_age_is_owner($uA2) && !nx_age_is_owner($uS) && sv_is_superuser($uS), 'Besitzerin = auth_account(); weitere Admins/Superuser sind es nicht');
+t(nx_age_is_owner($uO) && !nx_age_is_owner($uA2) && !nx_age_is_owner($uS) && sv_is_superuser($uS), 'Besitzerin = auth_account(); weitere Admins/RootAdmin sind es nicht');
 t(!nx_age_is_owner($uO + ['preview' => ['role' => 'x']]) && !nx_age_is_owner(null), '„Ansicht als Rolle“ / ohne Anmeldung → nicht die Besitzerin');
 
 $vid = fn(string $c) => 'usr_' . str_repeat($c, 8) . '-1111-2222-3333-' . substr(str_repeat($c, 12) . $sfx, 0, 12);
@@ -79,7 +79,7 @@ $ref0 = $audits('Nexus: 18+ manuell vergeben abgelehnt');
 $_SESSION['sv_stepup'] = ['uid' => $A2, 'until' => time() + 300];
 t(throws(fn() => admin_nexus_age_grant($uA2, ['vrc_id' => $V['ann']] + $ok + ['password' => $PW]), '/Nur die Besitzerin/') && !nx_verified18($acc('ann')), 'weiterer Administrator (mit Passwort + 2FA) → abgelehnt');
 $_SESSION['sv_stepup'] = ['uid' => $S, 'until' => time() + 300];
-t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['ann']] + $ok), '/Nur die Besitzerin/') && !nx_verified18($acc('ann')), 'Superuser (nicht Besitzerin) → abgelehnt');
+t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['ann']] + $ok), '/Nur die Besitzerin/') && !nx_verified18($acc('ann')), 'RootAdmin (nicht Besitzerin) → abgelehnt');
 $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300];
 t(throws(fn() => admin_nexus_age_grant($uO + ['preview' => ['role' => 'Admin']], ['vrc_id' => $V['ann']] + $ok), '/Nur die Besitzerin/'), 'Besitzerin in „Ansicht als Rolle“ → abgelehnt');
 t(throws(fn() => admin_nexus_age_grant(null, ['vrc_id' => $V['ann']] + $ok), '/Nur die Besitzerin/'), 'ohne Anmeldung (CLI/Bot) → abgelehnt');
@@ -190,7 +190,7 @@ $sign = function ($key, string $text) { openssl_sign($text, $s, $key, OPENSSL_AL
 [$kO, $pubO] = $mkkey(); [$kS, $pubS] = $mkkey(); [$kO2, $pubO2] = $mkkey();
 $devO = $pair(adm_issue(null, $O, ['kind' => 'phone']), $pubO); $devS = $pair(adm_issue(null, $S, ['kind' => 'phone']), $pubS); $devO2 = $pair(adm_issue(null, $O, ['kind' => 'phone']), $pubO2);
 $fpO = adm_key_fp($pubO); $fpS = adm_key_fp($pubS);
-t($devO !== '' && $devS !== '' && $devO2 !== '', 'Geräte gekoppelt (Besitzerin, Superuser)');
+t($devO !== '' && $devS !== '' && $devO2 !== '', 'Geräte gekoppelt (Besitzerin, RootAdmin)');
 $status('an', [$fpO, $fpS]);
 $m = admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok);
 $row = $db->query("SELECT * FROM admin_approvals WHERE action = 'age_grant' ORDER BY id DESC")->fetch(PDO::FETCH_ASSOC);
@@ -198,15 +198,15 @@ t(strpos($m, 'Admin-App') !== false && $row && $row['status'] === 'offen' && (in
     'Freigabe-Geräte eingetragen → Anfrage „age_grant“, noch NICHT eingetragen');
 t($row['arg'] === fg_age_arg($V['tam'], 30, $ok['note']) && preg_match('/^usr_\S+ 30 [0-9a-f]{16}$/', $row['arg']) && !glob(SV_DIR . '/requests/*.json'), 'Argument: VRChat-ID, Tage, Notiz-Hash; kein Auftrag für den Root-Agent');
 [$c, $j] = $signed($devS, $kS, 'GET', 'approvals');
-t($c === 200 && !array_filter((array)$j['approvals'], fn($x) => $x['action'] === 'age_grant'), 'Liste am Gerät eines anderen Superusers: Anfrage nicht sichtbar');
+t($c === 200 && !array_filter((array)$j['approvals'], fn($x) => $x['action'] === 'age_grant'), 'Liste am Gerät eines anderen RootAdmins: Anfrage nicht sichtbar');
 [$c, $j] = $signed($devO, $kO, 'GET', 'approvals');
 $it = null; foreach ((array)($j['approvals'] ?? []) as $x) if ($x['action'] === 'age_grant') $it = $x;
 t($c === 200 && $it && $it['id'] === $row['rid'] && strpos($it['label'], '18+') !== false && $it['self'] === true, 'Liste am Gerät der Besitzerin: Anfrage mit Text zum Signieren');
 $canon = fg_canonical($row['rid'], $row['job_id'], 'age_grant', $row['arg'], $row['requester'], (int)$row['expires']);
 [$c, $j] = $signed($devS, $kS, 'POST', 'approval_approve', ['id' => $row['rid'], 'sig' => $sign($kS, $canon)]);
-t($c === 403 && !nx_verified18($acc('tam')) && fg_row($row['rid'])['status'] === 'offen', 'Superuser (nicht Besitzerin) bestätigt → 403, nichts eingetragen');
+t($c === 403 && !nx_verified18($acc('tam')) && fg_row($row['rid'])['status'] === 'offen', 'RootAdmin (nicht Besitzerin) bestätigt → 403, nichts eingetragen');
 [$c, $j] = $signed($devS, $kS, 'POST', 'approval_deny', ['id' => $row['rid']]);
-t($c === 403 && fg_row($row['rid'])['status'] === 'offen', 'Superuser (nicht Besitzerin) lehnt ab → 403');
+t($c === 403 && fg_row($row['rid'])['status'] === 'offen', 'RootAdmin (nicht Besitzerin) lehnt ab → 403');
 [$c, $j] = $signed($devO, $kO, 'POST', 'approval_approve', ['id' => $row['rid'], 'sig' => $sign($kO, str_replace(' 30 ', ' 90 ', $canon))]);
 t($c === 400 && !nx_verified18($acc('tam')), 'Signatur über veränderten Text (90 statt 30 Tage) → abgelehnt');
 [$c, $j] = $signed($devO2, $kO2, 'POST', 'approval_approve', ['id' => $row['rid'], 'sig' => $sign($kO2, $canon)]);
@@ -241,7 +241,7 @@ t(throws(fn() => admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok), '/fe
 // Nicht-Besitzerin auch hier abgelehnt
 $status('an', [$fpO]);
 $_SESSION['sv_stepup'] = ['uid' => $S, 'until' => time() + 300];
-t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['tam']] + $ok), '/Nur die Besitzerin/') && !(int)$one($db, "SELECT COUNT(*) FROM admin_approvals WHERE action = 'age_grant' AND requester_id = ?", [$S]), 'Superuser kann auch keine Geräte-Anfrage stellen');
+t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['tam']] + $ok), '/Nur die Besitzerin/') && !(int)$one($db, "SELECT COUNT(*) FROM admin_approvals WHERE action = 'age_grant' AND requester_id = ?", [$S]), 'RootAdmin kann auch keine Geräte-Anfrage stellen');
 $status('aus', []);
 
 // ---------- Oberfläche ----------

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Admin → 🖥 Server → 🧱 Firewall (inc/admin/fw_card.php + Aufträge in inc/admin/server_tab.php).
- * Nur Mocks: Agent-Ordner und Superuser-Liste liegen in einem Wegwerf-Ordner (SV_DIR / SV_SUPERUSERS_FILE), keine echte Firewall,
+ * Nur Mocks: Agent-Ordner und RootAdmin-Liste liegen in einem Wegwerf-Ordner (SV_DIR / SV_SUPERUSERS_FILE), keine echte Firewall,
  * keine echten Konten. Läuft auf beiden Treibern (Einstellungen + Audit-Protokoll in der Datenbank):
  *   php tools/tests/fw_card_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/fw_card_test.php     (gegen ein lokales Test-MySQL/MariaDB: $GLOBALS['__db_cfg'] vorher setzen)
@@ -58,7 +58,7 @@ t(throws(fn() => sv_fw_open_arg('25565', 'tcp', '', 'a$(id)'), '/Kommentar/') &&
 t(throws(fn() => sv_fw_open_arg('1,2,3,4,5,6,7', 'tcp', '', ''), '/Höchstens 6/') && throws(fn() => sv_fw_open_arg('', 'tcp', '', ''), '/Port oder Bereich/'), 'Formular: 1–6 Angaben');
 foreach (FW_CARD_PRESETS as [$name, $ports, $proto]) t(sv_fw_arg_ok('fw_open', sv_fw_open_arg($ports, $proto, '', $name)), "Vorlage ergibt gültigen Auftrag: $name");
 
-// ---------- Aufträge (Superuser, Agent-Ordner, Audit)
+// ---------- Aufträge (RootAdmin, Agent-Ordner, Audit)
 $pw = 'Test-Passwort-123!';
 $uname = 'fwadm' . bin2hex(random_bytes(3));
 $uid = auth_create($uname, $pw, 1, 'Firewall-Admin');
@@ -66,9 +66,9 @@ $x = user_load($uid);
 $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)];
 t(current_user(true) !== null, 'Test-Admin angemeldet');
 $writeStatus(['otp' => false, 'firewall' => ['protected' => [['port' => '22', 'label' => 'SSH']], 'rules' => []]]);
-t(throws(fn() => admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp']), '/nur Superuser/i') && !$reqs(), 'ohne Superuser-Eintrag: kein Auftrag (Port öffnen nur Superuser)');
+t(throws(fn() => admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp']), '/nur RootAdmins/i') && !$reqs(), 'ohne RootAdmin-Eintrag: kein Auftrag (Port öffnen nur RootAdmins)');
 file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n@" . $uname . "\n");
-t(sv_is_superuser(), 'Superuser aus der (Test-)Liste');
+t(sv_is_superuser(), 'RootAdmin aus der (Test-)Liste');
 $msg = admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp', 'src' => '', 'comment' => 'Minecraft Java']);
 $r = $reqs();
 t(str_contains($msg, 'Auftrag angenommen') && count($r) === 1 && $r[0]['action'] === 'fw_open' && $r[0]['arg'] === '25565/tcp - Minecraft Java' && $r[0]['by'] === $uname && !isset($r[0]['otp']),
@@ -86,11 +86,11 @@ t(($acts['fw_close'] ?? '') === '25565/tcp -' && ($acts['fw_pelican'] ?? '') ===
 t(throws(fn() => sv_request('fw_close', '25565/tcp; reboot'), '/Ungültige Angabe/') && throws(fn() => sv_request('fw_pelican', 'vielleicht'), '/Ungültige Angabe/'), 'ungültige Argumente abgelehnt');
 t(throws(fn() => sv_request('fw_flush', ''), '/Unbekannter Auftrag/'), 'nur die drei Firewall-Aufträge');
 $clear();
-// Server-Code (Besitzerin, 2026-12-05): Superuser nie; normale Admins nur mit Code und nie Ports öffnen
+// Server-Code (Besitzerin, 2026-12-05): RootAdmin nie; normale Admins nur mit Code und nie Ports öffnen
 $writeStatus(['otp' => true]);
-t(!sv_needs_code('fw_open') && !sv_needs_code('fw_close') && !sv_needs_code('fw_pelican'), 'Superuser: Firewall-Aufträge ohne Server-Code, auch wenn er eingerichtet ist');
+t(!sv_needs_code('fw_open') && !sv_needs_code('fw_close') && !sv_needs_code('fw_pelican'), 'RootAdmin: Firewall-Aufträge ohne Server-Code, auch wenn er eingerichtet ist');
 admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp', 'otp' => '123 456']);
-t(count($reqs()) === 1 && !isset($reqs()[0]['otp']), 'Superuser: Port freigeben ohne Server-Code');
+t(count($reqs()) === 1 && !isset($reqs()[0]['otp']), 'RootAdmin: Port freigeben ohne Server-Code');
 $clear();
 file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n@jemand-anders\n");
 t(sv_needs_code('fw_close') && sv_can_act(), 'normaler Admin + Server-Code eingerichtet: darf mit Code');
@@ -98,7 +98,7 @@ t(throws(fn() => sv_request('fw_close', '25565/tcp -'), '/Server-Code/') && !$re
 sv_request('fw_close', '25565/tcp -', '123 456'); sv_request('fw_pelican', 'aus', '234567');
 t(array_column($reqs(), 'otp', 'action') == ['fw_close' => '123456', 'fw_pelican' => '234567'], 'normaler Admin: schließen / Automatik aus mit Code → Code geht mit an den Agent');
 $clear();
-t(throws(fn() => admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp', 'otp' => '123456']), '/nur Superuser/') && throws(fn() => sv_request('fw_pelican', 'an', '123456'), '/nur Superuser/') && !$reqs(),
+t(throws(fn() => admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp', 'otp' => '123456']), '/nur RootAdmins/') && throws(fn() => sv_request('fw_pelican', 'an', '123456'), '/nur RootAdmins/') && !$reqs(),
     'normaler Admin: Ports öffnen / Automatik an nie – auch mit Code');
 $writeStatus(['otp' => false]);
 t(!sv_can_act() && throws(fn() => sv_request('fw_close', '25565/tcp -', '123456'), '/nicht eingerichtet/') && !$reqs(), 'normaler Admin ohne eingerichteten Server-Code: nur Ansicht');
@@ -133,7 +133,7 @@ foreach (['Minecraft Java', 'Minecraft Bedrock', 'Valheim', 'Palworld', 'Terrari
 t(str_contains($h, 'data-fw-ports="7777/udp, 15000/udp, 15777/udp"') && str_contains($h, 'data-fw-ports="9987/udp, 30033/tcp"') && str_contains($h, 'data-fw-ports="7777-7778/udp, 27015/udp"'), 'Vorlagen mit mehreren Regeln');
 t(substr_count($h, 'btn-gold') === 1, 'Karte: eine hervorgehobene Aktion');
 $h2 = sv_fw_card($fw, null, false, false);
-t(str_contains($h2, 'disabled title="Nur Superuser"') && !str_contains($h2, 'data-do='), 'Karte ohne Superuser: nur Ansicht');
+t(str_contains($h2, 'disabled title="Nur RootAdmins"') && !str_contains($h2, 'data-do='), 'Karte ohne RootAdmin: nur Ansicht');
 $tab = (string)file_get_contents($root . '/inc/admin/server_tab.php');
 t(str_contains($tab, "require_once __DIR__ . '/fw_card.php'") && str_contains($tab, "sv_fw_card(\$s['firewall'] ?? null") && str_contains($tab, 'assets/js/sv-fw.js'), 'Server-Bereich: Karte + Skript eingebunden');
 $js = (string)file_get_contents($root . '/assets/js/sv-fw.js');

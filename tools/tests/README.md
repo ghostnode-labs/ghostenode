@@ -161,7 +161,7 @@ php my.php tools/tests/pellimits_test.php       # gleiche Tests gegen ein lokale
 bash tools/tests/pellimits_root_test.sh         # Root-Script-Block „gn-pellimits“ (läuft auch in server_root_test.sh mit)
 ```
 
-Geprüft: Vorgaben (Redakteure 5/600 %/16 GB/120 GB, Supporter 2/300 %/8 GB/50 GB, Mitglied 1/200 %/4 GB/20 GB, Admin/Superuser unbegrenzt), strenge Prüfung
+Geprüft: Vorgaben (Redakteure 5/600 %/16 GB/120 GB, Supporter 2/300 %/8 GB/50 GB, Mitglied 1/200 %/4 GB/20 GB, Admin/RootAdmin unbegrenzt), strenge Prüfung
 (keine negativen/Komma-Werte, kein HTML/SQL in Rollen-Namen), höchste Stufe gewinnt, deaktivierte/abgelaufene Konten und Konten ohne Panel-Recht fehlen im
 Soll-Stand, Hash-Sperre (Panel nur bei Änderung), „manuell“ wird nie angefasst, nur von uns gesperrte Server werden freigegeben, Panel-Root-Admins nie gesperrt,
 Sicherheitsstopp bei leerer Liste, Panel-PHP gegen Platzhalter-Klassen (nur SuspensionService + Tabelle user_resource_limits, kein rohes SQL).
@@ -449,7 +449,7 @@ bash tools/tests/mail_root_test.sh              # Postfix/rspamd/Agent mit Mocks
 ```
 
 Geprüft werden Migration 6 (`inbox_mail.spam/rcpt/kind`, `inbox_alias`, `inbox_sent`), Adressen `<name>@<domain>` (Benutzername, Alias 90 Tage nach Umbenennung
-mit Vorrang vor einem neuen Konto gleichen Namens, reservierte/ungeeignete Namen, RFC-2142-Adressen an die Superuser), Empfänger-Liste für Postfix, Spam-Markierung
+mit Vorrang vor einem neuen Konto gleichen Namens, reservierte/ungeeignete Namen, RFC-2142-Adressen an die RootAdmin), Empfänger-Liste für Postfix, Spam-Markierung
 von rspamd + Ordner, Bounces ins Postfach des Absenders, Schreiben/Antworten (eigener Absender, ≤ 10 Empfänger, ≤ 50 am Tag, Recht `mail.send`, neue/gesperrte/
 abgelaufene Konten, Header-Injection in Betreff/Name/Empfängern, sendmail-Attrappe ohne Shell), Admin-Karte; im Root-Script: kein offenes Relay
 (`reject_unauth_destination` vor jedem `permit` für fremde Absender), postscreen, TLS-Pfade, ufw Port 25 nur mit „mail an“, DKIM-Schlüssel 0600 (nie ausgegeben),

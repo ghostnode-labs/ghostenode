@@ -168,17 +168,18 @@ ${b}Einstellungen${z}
   musik-login [neu|aus]   YouTube-Anmeldung für die Bot-Musik („This video requires login“)
   sshkey [status|add|list|remove N|lock|unlock]   SSH-Schlüssel für root; „lock“ schaltet die Passwort-Anmeldung sicher ab
   agent-2fa [status|neu|reset|aus]  Server-Code (Authenticator) für normale Admins – nur damit dürfen sie Server-Aufträge geben;
-                    Superuser brauchen keinen (Zugänge, Superuser, Ports öffnen bleiben Superusern vorbehalten)
-  superuser [@name|add @name|-d @name [--force]|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
-                    (Superuser werden über die GhostNode-Anmeldung auch Admin im Panel und in Mastodon; den letzten Superuser
-                    entfernt nur „-d @name --force“; in der Zentrale → 🖥 Server → 👑 Superuser können Superuser das auch – mit Passwort + 2FA + Server-Code)
-           besitzerin [NAME|--entfernen]   👑 Besitzerin der Webseite eintragen (nur im Terminal): darf alles, was Superuser dürfen
+                    RootAdmins brauchen keinen (Zugänge, RootAdmin, Ports öffnen bleiben RootAdmins vorbehalten)
+  rootadmin [@name|add @name|-d @name [--force]|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
+                    (RootAdmins werden über die GhostNode-Anmeldung auch Admin im Panel und in Mastodon; den letzten RootAdmin
+                    entfernt nur „-d @name --force“; in der Zentrale → 🖥 Server → 👑 RootAdmin können RootAdmins das auch – mit Passwort + 2FA + Server-Code)
+                    (Alias: ghostnode superuser … – der alte Name funktioniert weiter)
+           besitzerin [NAME|--entfernen]   👑 Besitzerin der Webseite eintragen (nur im Terminal): darf alles, was RootAdmins dürfen
   admin-geraet [neu [@konto] [handy|uhr] [--tage=N] [--rechte=…]|liste [@konto]|sperren gnd_…]
                     📱 Admin-App (Handy/Uhr): Einmal-Code + QR zum Anmelden eines Geräts, Geräte anzeigen, sofort sperren
   freigabe [status|geraete|geraet add <fingerabdruck>|geraet entfernen <fingerabdruck>] [--yes]
-                    🔐 Freigabe-Geräte (nur root, nur im Terminal): Superuser bestätigen Aufträge in der Admin-App, der Agent prüft die
-                    Signatur selbst. Normale Admins können dann „Freigabe anfragen“ statt Server-Code; Superuser-Aufträge (Zugänge,
-                    Superuser, Ports öffnen, DNS) brauchen ab dem ersten Gerät auch für Superuser eine Bestätigung auf dem Gerät
+                    🔐 Freigabe-Geräte (nur root, nur im Terminal): RootAdmin bestätigen Aufträge in der Admin-App, der Agent prüft die
+                    Signatur selbst. Normale Admins können dann „Freigabe anfragen“ statt Server-Code; RootAdmin-Aufträge (Zugänge,
+                    RootAdmin, Ports öffnen, DNS) brauchen ab dem ersten Gerät auch für RootAdmin eine Bestätigung auf dem Gerät
   freigabe passkey [liste|neu|entfernen <fingerabdruck>] | freigabe sperre [status|an|aus]
                     ⬆️ Update-Freigabe per Passkey (zweiter Weg neben signierten Tags vom PC): eigener Update-Passkey nur für
                     https://freigabe.<domain> (statische Seite, nie die Anmelde-Passkeys); der Agent prüft selbst, nur neuere Commits
@@ -186,7 +187,7 @@ ${b}Einstellungen${z}
   firewall [status|auf <port[-port]> <tcp|udp|beide> [kommentar] [--von=CIDR]|zu <port[-port]> <tcp|udp|beide>|sync|pelican [an|aus]]
                     🧱 Ports freigeben/schließen (ufw + Docker-Kette für Spielserver); SSH, 80, 443 und eigene Dienst-Ports sind geschützt;
                     pelican an|aus = Ports der Pelican-Server automatisch freigeben (Standard: an, jede Minute abgeglichen)
-  sso [status|admin-sync]   GhostNode-Anmeldung der Dienste · Superuser → Admin jetzt abgleichen (sonst alle 10 min)
+  sso [status|admin-sync]   GhostNode-Anmeldung der Dienste · RootAdmin → Admin jetzt abgleichen (sonst alle 10 min)
   avatare [status|sync]     Profilbilder der Webseite → Mastodon + Gameserver-Panel (GhostNode ist die einzige Quelle; sonst automatisch)
   bann [status|sync]        GhostNode-Bann → Mastodon: sperren/entsperren, Löschung nach der Frist (sonst automatisch jede Minute)
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
@@ -246,7 +247,7 @@ ${b}Einstellungen${z}
   matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]|sync|backup|remove [--daten-loeschen]|logs]
                     💬 GhostChat (Matrix) – optional: Synapse (offizielles Abbild, Tag + Digest) + PostgreSQL in Docker, Element Web (SHA-256) auf chat.<domain>,
                     Homeserver matrix.<domain>, Konten @name:<domain> (.well-known über die Webseite); Anmeldung nur „Mit GhostNode“ (Recht chat.access),
-                    Passwörter/Registrierung aus, Abgleich alle 5 min (ohne Recht/gebannt → gesperrt, Superuser → Admin); Föderation Standard aus
+                    Passwörter/Registrierung aus, Abgleich alle 5 min (ohne Recht/gebannt → gesperrt, RootAdmin → Admin); Föderation Standard aus
                     (an = über 443, optional nur erlaubte Domains); Not-Aus → nginx 503; update = Backup → neuer fester Stand (nie durch „ghostnode update“)
   darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|strip [status|export]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     🔞 Darkroom: zweite Pixelfed-Instanz (gleicher fester Stand) auf darkroom.<domain> – jede Anfrage erst durchs Tor der Webseite
@@ -286,7 +287,7 @@ $(sa_sources_help)
                     MariaDB ab 1 s). „check“ misst nur (OPcache-Treffer, max_children, DB-Puffer, Swap, I/O, BBR, Brotli/HTTP2) und nennt „Das bremst bei dir“;
                     „an“/„aus“ schalten Punkte (ohne Angabe alle 6), Einstellungen /etc/ghostnode/tempo.conf, „ghostnode update“ wendet an Punkte erneut an
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
-                    https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur Superuser stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
+                    https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur RootAdmins stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
   dns [status|install|zone liste|domain add D|domain remove D|eintrag …|import D|uebernehmen D|dnssec an|aus|status D|sekundaer …|pruefen D|remove]
                     🌐 eigene Nameserver mit Knot DNS: ns1 = dieser Server (primär), ns2 = zweiter Server (sekundär, TSIG) und/oder externe
                     Sekundär-Nameserver des Hosters („sekundaer extern add NAME --ip=…“, AXFR/IXFR + NOTIFY); Einträge geprüft,
@@ -350,7 +351,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain wings agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain wings agent-2fa rootadmin superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -574,7 +575,7 @@ for a in "$@"; do
            case "$CMD" in freigabe|freigaben) continue ;; esac
            case "$CMD" in ui-katalog|ui-status|logs|protokolle) continue ;; esac   # logs DIENST --zeilen=N (Block „gn-uikatalog“)   # status|geraete|geraet add|entfernen <fingerabdruck>
            [ "$CMD" = firewall ] && continue   # 9.8: auf|zu PORT PROTO [kommentar] --von=CIDR --kommentar=… | sync | tick | pelican an|aus
-           [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
+           [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = rootadmin ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
 done
 gn_lib_ok 30-sperre.sh && . "$GN_LIB_DIR/30-sperre.sh"   # Kern: sperre
@@ -886,7 +887,7 @@ case "$CMD" in
         [ -n "$n" ] && [ -x "$SCRIPTS_DST/$n" ] || die "Skript nicht gefunden: ${ARGS[0]} (Liste: ghostnode scripts)"; exec "$SCRIPTS_DST/$n" "${ARGS[@]:1}" ;;
     sshkey|ssh-key|ssh) cmd_sshkey ;;
     agent-2fa|agent2fa) cmd_agent_2fa ;;
-    superuser|superusers) cmd_superuser ;;
+    rootadmin|superuser|superusers) cmd_superuser ;;   # rootadmin = Hauptname, superuser = Alias (alter Name)
     admin-geraet|admin-geraete|admin-device) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_admin_geraet ;;   # Admin-App: Geräte (Block „gn-admindev“)
     freigabe|freigaben) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_freigabe ;;   # 🔐 Freigabe-Geräte (Block „gn-freigabe“), nur Terminal
     sso) sso_cmd ;;

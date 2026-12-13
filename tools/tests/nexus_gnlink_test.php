@@ -3,7 +3,7 @@
 /**
  * Tests für „Mit GhostNode verbinden“ (Besitzerin 2026-12-11): Nexus-Konto nur noch über das GhostNode-Konto (act=link_gn,
  * Bearer gno_ der eingebauten App), Bio-Prüfung abgeschaltet (410), ein GhostNode-Konto je VRChat-Konto (vrc_save_account),
- * Altbestand mit doppelten Verbindungen (Liste + „Verbindung lösen“ nur Besitzerin/Superuser mit Step-up), nie 18+ über link_gn.
+ * Altbestand mit doppelten Verbindungen (Liste + „Verbindung lösen“ nur Besitzerin/RootAdmin mit Step-up), nie 18+ über link_gn.
  * Nur Attrappen: Wegwerf-Ordner, Test-Konten, Test-Token – keine echten Konten, kein Netz außer 127.0.0.1.
  *   php tools/tests/nexus_gnlink_test.php            (SQLite)
  *   php my.php tools/tests/nexus_gnlink_test.php     (gegen ein lokales Test-MySQL/MariaDB: $GLOBALS['__db_cfg'] vorher setzen)
@@ -210,18 +210,18 @@ try {
 // ---------- Verwaltung: Doppelte lösen ----------
 $uOwner = user_load((int)$owner['id']); $uAdm = user_load($U['adm']); $uSup = user_load($U['sup']);
 $html = admin_nexus_dup_panel($uAdm);
-t(str_contains($html, $V['dup']) && str_contains($html, 'gldup1' . $tag) && !str_contains($html, 'nx_vrc_unlink') && str_contains($html, 'nur die Besitzerin und Superuser'), 'Liste der Doppelten: für normale Admins sichtbar, ohne Knopf');
+t(str_contains($html, $V['dup']) && str_contains($html, 'gldup1' . $tag) && !str_contains($html, 'nx_vrc_unlink') && str_contains($html, 'nur die Besitzerin und RootAdmin'), 'Liste der Doppelten: für normale Admins sichtbar, ohne Knopf');
 $html = admin_nexus_dup_panel($uOwner);
 t(str_contains($html, 'nx_vrc_unlink') && str_contains($html, 'name="password"'), 'Besitzerin: Knopf „Verbindung lösen“ mit Passwort-/2FA-Feldern');
-t(throws(fn() => admin_nexus_post('nx_vrc_unlink', ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/Besitzerin oder Superuser/') && count(vrc_users_for($V['dup'])) === 2, 'ohne Anmeldung / normaler Admin: abgelehnt');
-t(throws(fn() => admin_nexus_vrc_unlink($uAdm, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/Besitzerin oder Superuser/'), 'weiterer Administrator: abgelehnt');
-t(throws(fn() => admin_nexus_vrc_unlink($uOwner + ['preview' => ['role' => 'x']], ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/Besitzerin oder Superuser/'), '„Ansicht als Rolle“: abgelehnt');
+t(throws(fn() => admin_nexus_post('nx_vrc_unlink', ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/Besitzerin oder RootAdmin/') && count(vrc_users_for($V['dup'])) === 2, 'ohne Anmeldung / normaler Admin: abgelehnt');
+t(throws(fn() => admin_nexus_vrc_unlink($uAdm, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/Besitzerin oder RootAdmin/'), 'weiterer Administrator: abgelehnt');
+t(throws(fn() => admin_nexus_vrc_unlink($uOwner + ['preview' => ['role' => 'x']], ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/Besitzerin oder RootAdmin/'), '„Ansicht als Rolle“: abgelehnt');
 t(throws(fn() => admin_nexus_vrc_unlink($uOwner, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/Passwort und 2FA/') && count(vrc_users_for($V['dup'])) === 2, 'Besitzerin ohne Step-up: abgelehnt');
 t(throws(fn() => admin_nexus_vrc_unlink($uOwner, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2'], 'password' => 'falsch']), '/Zwei-Faktor|falsch/') && count(vrc_users_for($V['dup'])) === 2, 'Besitzerin mit falschem Passwort/ohne 2FA: abgelehnt');
 t(throws(fn() => admin_nexus_vrc_unlink($uOwner, ['vrc_id' => $V['ann'], 'user_id' => $U['ann']]), '/nicht mehr\) doppelt/') && vrc_account($U['ann']) !== null, 'nicht doppelte ID: nichts gelöst');
 $_SESSION['sv_stepup'] = ['uid' => (int)$uSup['id'], 'until' => time() + 300];
 $msg = admin_nexus_vrc_unlink($uSup, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]);
-t(str_contains($msg, 'gelöst') && vrc_users_for($V['dup']) === [$U['dup1']] && vrc_account($U['dup1']) !== null && vrc_duplicates() === [], 'Superuser mit Step-up: Verbindung gelöst, die andere bleibt');
+t(str_contains($msg, 'gelöst') && vrc_users_for($V['dup']) === [$U['dup1']] && vrc_account($U['dup1']) !== null && vrc_duplicates() === [], 'RootAdmin mit Step-up: Verbindung gelöst, die andere bleibt');
 t((int)$one($db, "SELECT COUNT(*) FROM audit_log WHERE action = 'Nexus: doppelte VRChat-Verbindung gelöst' AND level = 'security'") === 1 && (int)$one($db, "SELECT COUNT(*) FROM audit_log WHERE action = 'Nexus: VRChat-Verbindung lösen abgelehnt'") >= 2, 'Audit: gelöst + abgelehnte Versuche');
 t(admin_nexus_dup_panel($uOwner) === '', 'keine Doppelten mehr → keine Liste');
 t(throws(fn() => admin_nexus_vrc_unlink($uSup, ['vrc_id' => $V['dup'], 'user_id' => $U['dup1']]), '/nicht mehr\) doppelt/') && vrc_account($U['dup1']) !== null, 'letzte Verbindung lässt sich hier nicht lösen');

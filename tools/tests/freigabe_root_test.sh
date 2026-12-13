@@ -62,7 +62,7 @@ YES=1
 resp "$B2" "$FP1"; reset; run geraet add "$FP1"; rc=$?
 t $(( rc != 0 )) "Webseite liefert fremden Schlüssel → abgebrochen"; has "$OUT" 'passt NICHT zum Fingerabdruck' "fremder Schlüssel: Meldung"
 t "$([ -e "$FG_DIR/$FP1.pem" ] && echo 0 || echo 1)" "fremder Schlüssel: nichts eingetragen"
-resp "$B1" "$FP1" phone false; reset; run geraet add "$FP1"; has "$OUT" 'DIE Das Gerät gehört @mia – kein Superuser' "Gerät eines Nicht-Superusers → abgelehnt"
+resp "$B1" "$FP1" phone false; reset; run geraet add "$FP1"; has "$OUT" 'DIE Das Gerät gehört @mia – kein RootAdmin' "Gerät eines Nicht-RootAdmins → abgelehnt"
 resp "$B1" "$FP1" phone true gesperrt; reset; run geraet add "$FP1"; has "$OUT" 'DIE Das Gerät ist nicht aktiv' "gesperrtes Gerät → abgelehnt"
 echo '{"error":"Kein gekoppeltes Admin-Gerät mit diesem Fingerabdruck."}' > "$T/resp.json"; reset; run geraet add "$FP1"; has "$OUT" 'DIE Freigabe-Gerät: Kein gekoppeltes' "unbekannter Fingerabdruck: Meldung der Webseite"
 reset; run geraet add 'abc;id'; has "$OUT" 'DIE Aufruf: ghostnode freigabe geraet add' "ungültiger Fingerabdruck → Webseite nicht gefragt"; t "$([ -e "$T/calls" ] && echo 0 || echo 1)" "ungültig: kein Aufruf der Webseite"
@@ -71,7 +71,7 @@ openssl ecparam -name secp384r1 -genkey -noout -out "$T/k3.key" 2>/dev/null; ope
 FP3=$(sha256sum "$T/k3.der" | cut -d' ' -f1); resp "$(base64 -w0 "$T/k3.der")" "$FP3"; reset; run geraet add "$FP3"; has "$OUT" 'DIE Kein ECDSA-P-256' "P-384-Schlüssel → abgelehnt"
 # gültig
 resp "$B1" "$FP1" watch true aktiv true; reset; run geraet add "$G"; rc=$?
-t $(( rc == 0 )) "add (Uhr, Superuser, aktiv) → eingetragen $(cat "$OUT")"
+t $(( rc == 0 )) "add (Uhr, RootAdmin, aktiv) → eingetragen $(cat "$OUT")"
 has "$T/calls" "^freigabe-schluessel $FP1$" "add: Webseite nur nach dem öffentlichen Schlüssel gefragt"
 t "$([ "$(stat -c '%u %a' "$FG_DIR")" = "0 700" ] && echo 1 || echo 0)" "Ordner: root 0700"
 t "$([ "$(stat -c '%u %a' "$FG_DIR/$FP1.pem")" = "0 600" ] && [ "$(stat -c '%a' "$FG_DIR/$FP1.txt")" = 600 ] && echo 1 || echo 0)" "Schlüsseldatei: root 0600"
@@ -126,7 +126,7 @@ def run():
     a.requests()
     return {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob(a.RES + '/*.json')}
 H = lambda c: c * 16
-# 1) ohne Freigabe-Geräte: wie bisher (Superuser frei, auch kritisch); Freigabe eines Admins → Gerät nicht eingetragen
+# 1) ohne Freigabe-Geräte: wie bisher (RootAdmin frei, auch kritisch); Freigabe eines Admins → Gerät nicht eingetragen
 print('INFO0', json.dumps(a.approvers_info()))
 req(H('a'), 'ssh_key_del', 'SHA256:' + 'A' * 43, by='besitzerin')
 req(H('b'), 'restart:nginx', '', appr=appr('1' * 16, H('b'), 'restart:nginx', ''))
@@ -140,7 +140,7 @@ req(H('e'), 'check', '', appr=appr('4' * 16, H('e'), 'check', '', key='k2'))    
 req(H('f'), 'check', '', appr=appr('5' * 16, H('f'), 'check', '', exp=int(time.time()) - 200))                       # abgelaufen
 req(H('0'), 'check', '', appr=appr('6' * 16, H('0'), 'check', '', exp=int(time.time()) + 2000))                     # zu lange gültig
 req(H('1'), 'check', '', appr=appr('7' * 16, H('1'), 'check', '', key='k2', fp=FP2))                                 # Schlüssel nicht in der Liste
-req(H('2'), 'ssh_key_del', 'SHA256:' + 'A' * 43, appr=appr('8' * 16, H('2'), 'ssh_key_del', 'SHA256:' + 'A' * 43))  # Superuser-Auftrag
+req(H('2'), 'ssh_key_del', 'SHA256:' + 'A' * 43, appr=appr('8' * 16, H('2'), 'ssh_key_del', 'SHA256:' + 'A' * 43))  # RootAdmin-Auftrag
 req(H('3'), 'check', '', by='admin3', appr=appr('9' * 16, H('3'), 'check', '', by='admin2'))                        # anderer Antragsteller
 req(H('4'), 'check', '')                                                                                             # ohne alles
 req(H('5'), 'check', '', appr={'rid': 'x', 'key': FP1, 'sig': 'AAAA', 'exp': 1})                                     # kaputte Form
@@ -154,7 +154,7 @@ same = appr('2' * 16, H('c'), 'restart:nginx', '')
 req(H('c'), 'restart:nginx', '', appr=same)
 r = run(); print('REUSE', r[H('c')]['state'], 'schon benutzt' in r[H('c')]['out'], len(calls))
 print('USEDPERM', oct(os.stat(a.APPROVALS_USED).st_mode & 0o777))
-# 4) Superuser: kritisch nur mit Freigabe; normale Aufträge frei
+# 4) RootAdmin: kritisch nur mit Freigabe; normale Aufträge frei
 ka = 'SHA256:' + 'C' * 43
 req(H('7'), 'ssh_key_del', ka, by='besitzerin')                                                                      # ohne Freigabe
 req(H('8'), 'ssh_key_del', ka, by='besitzerin', appr=appr('a' * 16, H('8'), 'ssh_key_del', ka, by='besitzerin'))   # mit eigener Freigabe
@@ -176,7 +176,7 @@ shutil.copy(T + '/k2.pub.pem', a.APPROVERS + '/' + FP1 + '.pem'); os.chmod(a.APP
 req(H('0'), 'check', '', appr=appr('f' * 16, H('0'), 'check', '', key='k2', fp=FP1))
 r = run(); print('FPMISMATCH', r[H('0')]['state'], 'passt nicht zum Fingerabdruck' in r[H('0')]['out'])
 shutil.copy(T + '/k1.pub.pem', a.APPROVERS + '/' + FP1 + '.pem')
-# 7) leere Liste = aus: Superuser wieder frei
+# 7) leere Liste = aus: RootAdmin wieder frei
 os.unlink(a.APPROVERS + '/' + FP1 + '.pem')
 req(H('1'), 'ssh_key_del', ka, by='besitzerin')
 r = run(); print('EMPTY', r[H('1')]['state'], a.approvers_info()['state'])
@@ -189,23 +189,23 @@ mkdir -p "$AG"
 python3 "$T/agent_fg.py" "$T" "$AG" "$FP1" "$FP2" > "$T/agent_fg.log" 2>&1
 L=$T/agent_fg.log
 grep -q '^INFO0 {"state": "aus", "count": 0, "fps": \[\], "error": ""}$' "$L"; t $(( $? == 0 )) "Agent: ohne Liste „aus“ $(head -c 600 "$L")"
-grep -q "^NOAPP ok abgelehnt True$" "$L"; t $(( $? == 0 )) "ohne Freigabe-Geräte: Superuser frei, Admin-Freigabe abgelehnt (Gerät nicht eingetragen) $(grep '^NOAPP' "$L")"
+grep -q "^NOAPP ok abgelehnt True$" "$L"; t $(( $? == 0 )) "ohne Freigabe-Geräte: RootAdmin frei, Admin-Freigabe abgelehnt (Gerät nicht eingetragen) $(grep '^NOAPP' "$L")"
 grep -q "^INFO1 {\"state\": \"an\", \"count\": 1, \"fps\": \[\"$FP1\"\], \"error\": \"\"}$" "$L"; t $(( $? == 0 )) "status.json: nur Fingerabdrücke $(grep '^INFO1' "$L")"
 grep -q "^ADMIN \['ok', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'abgelehnt'\]$" "$L"
-t $(( $? == 0 )) "Admin: nur gültige Freigabe; Argument verändert, falscher Schlüssel, abgelaufen, zu lange, nicht in der Liste, Superuser-Auftrag, anderer Antragsteller, ohne, kaputt → abgelehnt $(grep '^ADMIN' "$L")"
+t $(( $? == 0 )) "Admin: nur gültige Freigabe; Argument verändert, falscher Schlüssel, abgelaufen, zu lange, nicht in der Liste, RootAdmin-Auftrag, anderer Antragsteller, ohne, kaputt → abgelehnt $(grep '^ADMIN' "$L")"
 W=$(sed -n 's/^WHY //p' "$L")
 python3 -c '
 import json, sys; w = json.loads(sys.argv[1])
 exp = {"d": "Signatur der Freigabe ungültig", "e": "Signatur der Freigabe ungültig", "f": "abgelaufen", "0": "zu lange", "1": "nicht als Freigabe-Gerät eingetragen",
-       "2": "nur Superuser", "3": "Signatur der Freigabe ungültig", "4": "agent-2fa", "5": "Form", "6": "Freigabe fehlt"}
+       "2": "nur RootAdmins", "3": "Signatur der Freigabe ungültig", "4": "agent-2fa", "5": "Form", "6": "Freigabe fehlt"}
 bad = [k for k, v in exp.items() if v not in w.get(k, "")]
 sys.exit(1 if bad else 0)' "$W"; t $(( $? == 0 )) "Gründe stimmen $W"
 grep -Eq "^NOTE True \['(systemctl restart nginx|service nginx restart)'\]$" "$L"; t $(( $? == 0 )) "Admin mit Freigabe: genau ein Auftrag ausgeführt, Hinweis im Ergebnis $(grep '^NOTE' "$L")"
 grep -q "^REUSE abgelehnt True 0$" "$L"; t $(( $? == 0 )) "Wiederholung derselben Freigabe → abgelehnt, nichts ausgeführt $(grep '^REUSE' "$L")"
 grep -q "^USEDPERM 0o600$" "$L"; t $(( $? == 0 )) "Liste benutzter Freigaben: 0600"
 grep -Eq "^SUPER \['abgelehnt', 'ok', 'ok', 'abgelehnt'\] \[.*SHA256:C{43}.*'bash /x update --yes'\]$" "$L"
-t $(( $? == 0 )) "Superuser: kritisch nur mit eigener Freigabe, normale Aufträge frei, Freigabe für andere Person ungültig $(grep '^SUPER' "$L")"
-grep -q "^PERMDIR \['abgelehnt', 'abgelehnt', 'ok'\] True fehler$" "$L"; t $(( $? == 0 )) "Ordner 0755: kritisch + Admin-Freigaben abgelehnt, normale Superuser-Aufträge weiter $(grep '^PERMDIR' "$L")"
+t $(( $? == 0 )) "RootAdmin: kritisch nur mit eigener Freigabe, normale Aufträge frei, Freigabe für andere Person ungültig $(grep '^SUPER' "$L")"
+grep -q "^PERMDIR \['abgelehnt', 'abgelehnt', 'ok'\] True fehler$" "$L"; t $(( $? == 0 )) "Ordner 0755: kritisch + Admin-Freigaben abgelehnt, normale RootAdmin-Aufträge weiter $(grep '^PERMDIR' "$L")"
 grep -q "^PERMFILE abgelehnt True$" "$L"; t $(( $? == 0 )) "Schlüsseldatei 0644 → abgelehnt"
 grep -q "^FPMISMATCH abgelehnt True$" "$L"; t $(( $? == 0 )) "Schlüsseldatei ≠ Fingerabdruck (Dateiname) → abgelehnt $(grep '^FPMISMATCH' "$L")"
 grep -q "^EMPTY ok aus$" "$L"; t $(( $? == 0 )) "leere Liste: wieder wie ohne Freigabe-Geräte"

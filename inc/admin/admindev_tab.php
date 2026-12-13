@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Zentrale → „📱 Admin-Geräte“ (System & Sicherheit, Recht admin.access): Geräteschlüssel der GhostNode Admin-App (Handy + Uhr).
- * Jede Person mit Admin-Recht sieht und sperrt ihre eigenen Geräte. Nur Superuser stellen neue aus (auch für andere Admins) –
+ * Jede Person mit Admin-Recht sieht und sperrt ihre eigenen Geräte. Nur RootAdmins stellen neue aus (auch für andere Admins) –
  * dabei werden Passwort + 2FA erneut abgefragt (sv_stepup, gilt 5 Minuten) – und sehen/sperren alle Geräte (außer denen der Besitzerin).
  * Logik und Schutz: inc/modules/admindev.php. QR-Code zeichnet assets/js/qr.js (data-qr, ohne externe Bibliothek).
  */
@@ -17,7 +17,7 @@ function admin_admindev_post(string $act, array $in): string {
     try {
         if ($act === 'adm_revoke') return adm_revoke($me, (string)($in['device'] ?? ''), (string)($in['why'] ?? ''))['message'];
         if ($act === 'adm_issue') {
-            if (!adm_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser dürfen Admin-Geräte ausstellen – deine eigenen Geräte siehst und sperrst du hier.');
+            if (!adm_is_superuser($me)) throw new InvalidArgumentException('Nur RootAdmins dürfen Admin-Geräte ausstellen – deine eigenen Geräte siehst und sperrst du hier.');
             if (!sv_stepup_ok($me)) sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']));   // 2FA erneut (wirft bei Fehler)
             $uid = ban_resolve_user((string)($in['who'] ?? ''));
             if ($uid <= 0) throw new InvalidArgumentException('Konto nicht gefunden.');
@@ -91,7 +91,7 @@ function admin_admindev_view(): void {
             . '<p class="muted small">Auch auf dem Server: <code>ghostnode admin-geraet neu</code>. Die App erzeugt ihren Schlüssel selbst – die Webseite sieht nie den privaten Teil.</p></div>';
         echo '<div class="panel sz-xl"><div class="panel-title"><span>// Alle Admin-Geräte</span></div>' . $table(adm_devices(0), true) . '</div>';
     } else {
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// Neues Gerät</span></div><p>Neue Admin-Geräte stellen nur Superuser aus. Bitte eine Person mit Superuser-Recht fragen.</p></div>';
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// Neues Gerät</span></div><p>Neue Admin-Geräte stellen nur RootAdmins aus. Bitte eine Person mit RootAdmin-Recht fragen.</p></div>';
     }
     echo '</div>';
 }

@@ -82,10 +82,10 @@ MOCK_RES=$RES0
 : > "$OUT"; ( plim_sync auto ); rc=$?
 is "$rc/$(boots)" "0/0" "ohne Pelican: nichts (kein Fehler, kein Panel-Start)"
 echo "PEL_HOST=x" > "$PEL_CONF"
-printf '%s\n' '# Superuser' anna > "$CONF_DIR/superusers"
+printf '%s\n' '# RootAdmin' anna > "$CONF_DIR/superusers"
 plim_sync auto; rc=$?
 is "$rc/$(boots)" "0/1" "erster Lauf: Panel wird abgeglichen"
-grep -qx anna "$T/su.in" && ! grep -q Superuser "$T/su.in"; t $(( $? == 0 )) "Superuser-Liste geht über stdin an die Webseite (ohne Kommentare)"
+grep -qx anna "$T/su.in" && ! grep -q RootAdmin "$T/su.in"; t $(( $? == 0 )) "RootAdmin-Liste geht über stdin an die Webseite (ohne Kommentare)"
 grep -q '^{"managed":\[\],"susp":{},"want":{"manual":\[\],"users":{"5":{' "$T/boot.in" && ! grep -q '^GN_' "$T/boot.args"; t $(( $? == 0 )) "Panel bekommt den Soll-Stand nur als JSON über stdin, Code unverändert (erster Lauf ohne frühere Sperren)"
 [ "$(stat -c %a "$PLIM_STATE")" = 600 ] && grep -q '"susp":{"12":2}' "$PLIM_STATE" && grep -q '"managed":\[1\]' "$PLIM_STATE"; t $(( $? == 0 )) "Zustand 0600: von uns gesperrte Server + gesetzte Grenzen gemerkt"
 [ "$(stat -c %a "$PLIM_STATUS")" = 640 ] && grep -q '"suspended_total":1' "$PLIM_STATUS" && grep -q '"username":"anna"' "$PLIM_STATUS"; t $(( $? == 0 )) "Status für die Admin-Karte (0640)"

@@ -365,12 +365,12 @@ PANIK=false; : > "$LOG"; cmd_darkroom; [ ! -f "$DR_DIR/storage/framework/down" ]
 : > "$LOG"; ARGS=(sync auto); cmd_darkroom
 has "$LOG" '^droidc liste$' && grep -qx 'GN_SUBS=5,7' "$T/sync-env" && grep -qx 'GN_BLOCK=9,11' "$T/sync-env"; t $(( $? == 0 )) "Abgleich mit der Liste der Webseite (Darkroom-Werkzeug, Sofort-Sperren ohne Verified 18+)"
 ! has "$LOG" 'fetch-iftas'; t $(( $? == 0 )) "keine Föderations-Sperrliste (Föderation immer aus)"
-# Superuser → Darkroom-Admin (#62): Recht darkroom.access + Verified 18+ prüft die Webseite (sso-admin.php --dienst=darkroom, Liste des Abgleichs)
+# RootAdmin → Darkroom-Admin (#62): Recht darkroom.access + Verified 18+ prüft die Webseite (sso-admin.php --dienst=darkroom, Liste des Abgleichs)
 eval "$(root_block sso)"; : > "$WEB_DIR/tools/sso-admin.php"; printf 'anna\nnora\n' > "$CONF_DIR/superusers"
 SSO_SUBS='{"subs":{"anna":"5","nora":"9"}}'; ADM_OUT='GNSYNC={"managed":[21],"granted":["5"],"revoked":[],"admins":["5"]}'; : > "$T/adm-env"; : > "$OUT"
 ARGS=(sync auto); cmd_darkroom
-grep -qx 'GN_SUBS=5' "$T/adm-env" && grep -q 'sso-admin.php subs --dienst=darkroom' "$ARGV" && [ "$(stat -c %a "$CONF_DIR/sso-admin-darkroom.json")" = 600 ] && [ ! -e "$CONF_DIR/sso-admin-pixelfed.json" ] && has "$OUT" 'OK Darkroom-Admin für Superuser'
-t $(( $? == 0 )) "Darkroom-Admin: nur Superuser mit Zugang (darkroom.access + Verified 18+; gesperrte 9 nie), eigener Stand sso-admin-darkroom.json"
+grep -qx 'GN_SUBS=5' "$T/adm-env" && grep -q 'sso-admin.php subs --dienst=darkroom' "$ARGV" && [ "$(stat -c %a "$CONF_DIR/sso-admin-darkroom.json")" = 600 ] && [ ! -e "$CONF_DIR/sso-admin-pixelfed.json" ] && has "$OUT" 'OK Darkroom-Admin für RootAdmin'
+t $(( $? == 0 )) "Darkroom-Admin: nur RootAdmins mit Zugang (darkroom.access + Verified 18+; gesperrte 9 nie), eigener Stand sso-admin-darkroom.json"
 
 # ---- lokales Passwort (#64): gleiche Funktion wie Pixelfed, Werte der 18+-Instanz
 : > "$OUT"; ( ARGS=(passwort mara); cmd_darkroom ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Passwort nur im Terminal'; t $(( $? == 0 )) "passwort: ohne Terminal abgelehnt"

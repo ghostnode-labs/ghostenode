@@ -127,7 +127,7 @@ t(str_contains($r[1], 'unklar') && !$has($U['name']) && (int)$one("SELECT COUNT(
   'andere Währung (USD): nie umgerechnet, keine Rolle – Eintrag „Betrag unklar“ für die Besitzerin, Konto vorbelegt');
 $r2 = vip_kofi_handle($don(['amount' => 'fünf', 'email' => 'x-' . $sfx . '@example.invalid']));
 t(str_contains($r2[1], 'unklar') && (int)$one("SELECT COUNT(*) FROM kofi_pending WHERE reason = 'unklar'") === $pBefore + 2, 'unlesbarer Betrag → ebenfalls „unklar“, keine Rolle');
-t(throws(fn() => kr_assign($L($U['vipmgr']), (int)$pu['id'], '#' . $U['name']), '/Besitzerin/') && !$has($U['name']), 'unklaren Eintrag zuordnen: nur Besitzerin/Superuser');
+t(throws(fn() => kr_assign($L($U['vipmgr']), (int)$pu['id'], '#' . $U['name']), '/Besitzerin/') && !$has($U['name']), 'unklaren Eintrag zuordnen: nur Besitzerin/RootAdmin');
 t(str_contains(kr_assign($L($owner), (int)$pu['id'], '#' . $U['name']), 'Supporter') && $has($U['name']), 'Besitzerin prüft „unklar“ und ordnet zu → Dank-Rolle');
 $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$U['name'], $rid]); $db->prepare('DELETE FROM kofi_members WHERE user_id = ?')->execute([$U['name']]);
 $r = vip_kofi_handle($don(['amount' => '5,00', 'message' => kr_code_new($U['name']), 'email' => 'name-' . $sfx . '@example.invalid']));
@@ -146,8 +146,8 @@ $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execut
 vip_kofi_handle($mk(['type' => 'Commission', 'tier_name' => null, 'message' => kr_code_new($U['name'])]));
 t(!$has($U['name']), 'andere Art („Commission“): keine Rolle');
 t(!array_diff(roles_user_permissions($U['code']), roles_user_permissions($U['rechte'])) && !in_array('panel.access', role_permissions($rid), true), 'Dank-Rolle trägt kein Recht (kein panel.access)');
-// Mindestbetrag einstellbar (nur Besitzerin/Superuser)
-t(throws(fn() => kr_settings_save($L($U['vipmgr']), ['on' => 1, 'min' => '1,00']), '/Besitzerin/') && kr_min_cents() === 500, 'Mindestbetrag ändern: nur Besitzerin/Superuser');
+// Mindestbetrag einstellbar (nur Besitzerin/RootAdmin)
+t(throws(fn() => kr_settings_save($L($U['vipmgr']), ['on' => 1, 'min' => '1,00']), '/Besitzerin/') && kr_min_cents() === 500, 'Mindestbetrag ändern: nur Besitzerin/RootAdmin');
 t(throws(fn() => kr_settings_save($L($owner), ['on' => 1, 'min' => '-3']), '/Mindestbetrag/') && throws(fn() => kr_settings_save($L($owner), ['on' => 1, 'min' => '0']), '/Mindestbetrag/'), 'Mindestbetrag: ungültige Eingaben abgelehnt');
 kr_settings_save($L($owner), ['on' => 1, 'min' => '10,00 €']);
 $r = vip_kofi_handle($don(['amount' => '9.99', 'message' => kr_code_new($U['name']), 'email' => 'name-' . $sfx . '@example.invalid']));
@@ -203,7 +203,7 @@ vip_kofi_handle($mk(['message' => kr_code_new($owner)]));
 vip_kofi_handle($mk(['message' => kr_code_new($adm2)]));
 $ownerRoles = array_map(fn($x) => (int)$x['id'], roles_user_rows($owner));
 vip_kofi_handle($mk(['message' => kr_code_new($U['su'])]));
-t(!$has($U['su']) && $M($U['su'])['state'] === 'vermerk' && $M($U['su'])['note'] === 'Superuser', 'Superuser: nur Vermerk');
+t(!$has($U['su']) && $M($U['su'])['state'] === 'vermerk' && $M($U['su'])['note'] === 'RootAdmin', 'RootAdmin: nur Vermerk');
 t(!$has($owner) && !$has($adm2) && $M($owner)['state'] === 'vermerk' && $M($adm2)['state'] === 'vermerk' && $M($owner)['note'] === 'Besitzerin' && roles_owner_id() === $owner && in_array(1, $ownerRoles, true),
   'Besitzerin und Admin: nur Vermerk, keine Rollenänderung');
 $st = roles_managed_state($owner);
@@ -273,11 +273,11 @@ t(count($shop) === 1 && $shop[0]['items'] === 'Sticker Blau × 2' && $shop[0]['a
   'Shop-Liste: Artikel und Betrag, keine Adresse/Name der Lieferung/E-Mail');
 t(vip_kofi_status(['c' => 200, 'm' => $r[1]])[0] === 'Shop-Bestellung', 'Protokoll zeigt „Shop-Bestellung“');
 
-// ---------- Zuordnung in der Zentrale (nur Besitzerin/Superuser) ----------
+// ---------- Zuordnung in der Zentrale (nur Besitzerin/RootAdmin) ----------
 vip_kofi_handle($mk(['email' => 'zuord-' . $sfx . '@example.invalid', 'from_name' => 'Zuord Ko']));
 $pid = (int)$one("SELECT MAX(id) FROM kofi_pending WHERE status = 'offen' AND reason = 'link'");
 $secBefore = (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Ko-fi: Aktion verweigert' AND level = 'security'");
-t(throws(fn() => kr_assign($L($U['vipmgr']), $pid, '@zuordnen' . $sfx), '/Besitzerin und Superuser/') && in_array('vip.manage', $L($U['vipmgr'])['permissions'] ?? roles_user_permissions($U['vipmgr']), true),
+t(throws(fn() => kr_assign($L($U['vipmgr']), $pid, '@zuordnen' . $sfx), '/Besitzerin und RootAdmin/') && in_array('vip.manage', $L($U['vipmgr'])['permissions'] ?? roles_user_permissions($U['vipmgr']), true),
   'Recht vip.manage allein reicht nicht zum Zuordnen (Rechte-Vergabe)');
 $prev = $L($owner) + ['preview' => 1];
 t(throws(fn() => kr_assign($prev, $pid, '@zuordnen' . $sfx)) && throws(fn() => kr_assign($L($adm2), $pid, '@zuordnen' . $sfx)) && throws(fn() => kr_dismiss($L($U['vipmgr']), $pid)),
@@ -285,7 +285,7 @@ t(throws(fn() => kr_assign($prev, $pid, '@zuordnen' . $sfx)) && throws(fn() => k
 t((int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Ko-fi: Aktion verweigert' AND level = 'security'") >= $secBefore + 4, 'verweigerte Versuche landen als „security“ im Protokoll');
 t(throws(fn() => kr_assign($L($U['su']), $pid, '@gibtesnicht' . $sfx), '/nicht gefunden/'), 'unbekanntes Konto: Fehler');
 $msg = kr_assign($L($U['su']), $pid, '@zuordnen' . $sfx);
-t($has($U['zuordnen']) && $M($U['zuordnen'])['via'] === 'zuordnung' && $one('SELECT status FROM kofi_pending WHERE id = ?', [$pid]) === 'erledigt' && str_contains($msg, 'automatisch'), 'Superuser ordnet zu → Rolle, Eintrag erledigt');
+t($has($U['zuordnen']) && $M($U['zuordnen'])['via'] === 'zuordnung' && $one('SELECT status FROM kofi_pending WHERE id = ?', [$pid]) === 'erledigt' && str_contains($msg, 'automatisch'), 'RootAdmin ordnet zu → Rolle, Eintrag erledigt');
 t(throws(fn() => kr_assign($L($U['su']), $pid, '@zuordnen' . $sfx), '/nicht \(mehr\) offen/'), 'derselbe Eintrag kein zweites Mal');
 vip_kofi_handle($mk(['email' => 'ZUORD-' . $sfx . '@example.invalid', 'from_name' => 'Zuord Ko']));
 t($M($U['zuordnen'])['via'] === 'verknuepft', 'danach: Zahlungen derselben Ko-fi-E-Mail werden automatisch zugeordnet');
@@ -332,7 +332,7 @@ t(!$has($U['code']), 'Abgleich der verwalteten Rollen vergibt die abgelaufene Ro
 $res2 = kr_task($later);
 t(!str_contains($res2, 'entzogen') && !str_contains($res2, 'abgelaufen'), 'zweiter Lauf: nichts mehr zu entziehen (' . $res2 . ')');
 
-// ---------- K2: Ko-fi-Token nur Besitzerin/Superuser ----------
+// ---------- K2: Ko-fi-Token nur Besitzerin/RootAdmin ----------
 $tokEnc = setting('vip_kofi_token_enc');
 auth_start_session(user_load($U['vipmgr'])); current_user(true);
 $k2 = null; try { admin_vip_post('vip_kofi_settings', ['token' => 'selbst-gesetzt', 'list' => 0]); } catch (Throwable $e) { $k2 = $e; }
@@ -430,7 +430,7 @@ t(!$M($U['code']) && !(int)$one('SELECT COUNT(*) FROM kofi_codes WHERE user_id =
 // ---------- Zentrale-Ansicht ----------
 $_SESSION = [];
 ob_start(); vip_kr_view($L($U['vipmgr'])); $hv = (string)ob_get_clean();
-t(str_contains($hv, 'nur die Besitzerin und Superuser') && !str_contains($hv, 'Shopper') && !str_contains($hv, '🛒 Ko-fi-Shop') && !str_contains($hv, '@code' . $sfx), 'Zentrale ohne Besitzerin/Superuser: keine Ko-fi-Namen, Konten oder Shop-Liste');
+t(str_contains($hv, 'nur die Besitzerin und RootAdmin') && !str_contains($hv, 'Shopper') && !str_contains($hv, '🛒 Ko-fi-Shop') && !str_contains($hv, '@code' . $sfx), 'Zentrale ohne Besitzerin/RootAdmin: keine Ko-fi-Namen, Konten oder Shop-Liste');
 ob_start(); vip_kr_view($L($owner)); $html = (string)ob_get_clean();
 t(str_contains($html, '💖 Dank-Abzeichen „Supporter“ über Ko-fi') && str_contains($html, '🛒 Ko-fi-Shop') && !str_contains($html, '<script') && !str_contains($html, 'onsubmit') && !str_contains($html, 'example.invalid'), 'Zentrale: Ko-fi-Bereich ohne Inline-Skripte und ohne E-Mail');
 

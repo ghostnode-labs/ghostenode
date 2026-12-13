@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # Tests für 🔌 Claude-Konnektor „Server-Aktionen“ im Root-Agent (Block „gn-claude-agent“ in server/libexec/ghostnode-agent.py):
-# Aufträge mit „via“: „claude“ → nur die feste Liste; lesende nur für Superuser, ändernde NUR mit gültiger Geräte-Freigabe (echte
-# ECDSA-P-256-Signaturen mit Wegwerf-Schlüsseln), auch für Superuser; alles andere abgelehnt, ohne die Freigabe zu verbrauchen.
+# Aufträge mit „via“: „claude“ → nur die feste Liste; lesende nur für RootAdmin, ändernde NUR mit gültiger Geräte-Freigabe (echte
+# ECDSA-P-256-Signaturen mit Wegwerf-Schlüsseln), auch für RootAdmin; alles andere abgelehnt, ohne die Freigabe zu verbrauchen.
 # Keine echten Befehle (sh() ist eine Attrappe), nichts unter /etc. Aufruf: bash tools/tests/aktionen_root_test.sh < /dev/null
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -60,23 +60,23 @@ print('KIND', [a.claude_kind(x, y) for x, y in [('check', ''), ('logs', 'nginx')
 print('SUONLY', a.su_only('mstdn_quelle', 'ghostnode'), a.su_only('mstdn_quelle', 'original'), a.su_only('mstdn_quelle', 'status'))
 print('SPECIAL', [a.special_action(x, y) for x, y in [('tempo_status', ''), ('mstdn_status', ''), ('mstdn_quelle', 'status'), ('mstdn_quelle', 'ghostnode')]])
 print('SPECBAD', [a.special_action(x, y)[0][0] for x, y in [('tempo_status', '; id'), ('mstdn_status', 'x'), ('mstdn_quelle', 'ghostnode; reboot')]])
-# 1) ohne Freigabe-Geräte: lesen geht (Superuser), ändern nie
+# 1) ohne Freigabe-Geräte: lesen geht (RootAdmin), ändern nie
 req(H('a'), 'check'); req(H('b'), 'backup'); req(H('c'), 'restart:nginx', appr=appr('1' * 16, H('c'), 'restart:nginx'))
 r = run(); print('NOAPP', st(r, 'abc'), 'Freigabe-Gerät' in out(r, 'b'), 'Freigabe-Gerät' in out(r, 'c'), cmds())
 os.makedirs(a.APPROVERS, exist_ok=True); os.chmod(a.APPROVERS, 0o700)
 shutil.copy(T + '/k1.pub.pem', a.APPROVERS + '/' + FP1 + '.pem'); os.chmod(a.APPROVERS + '/' + FP1 + '.pem', 0o600)
 # 2) lesen
 req(H('d'), 'check'); req(H('e'), 'logs', 'nginx'); req(H('f'), 'tempo_status'); req(H('0'), 'mstdn_status'); req(H('1'), 'mstdn_quelle', 'status')
-req(H('2'), 'check', by='mallory')   # kein Superuser
-r = run(); print('READ', st(r, 'def012'), 'Superuser' in out(r, '2'), cmds())
-# 3) ändern: nur mit gültiger Freigabe – auch für Superuser
+req(H('2'), 'check', by='mallory')   # kein RootAdmin
+r = run(); print('READ', st(r, 'def012'), 'RootAdmin' in out(r, '2'), cmds())
+# 3) ändern: nur mit gültiger Freigabe – auch für RootAdmin
 req(H('3'), 'backup')                                                                                        # ohne Freigabe
 req(H('4'), 'backup', appr=appr('2' * 16, H('4'), 'backup'))                                                  # gültig
 req(H('5'), 'restart:nginx', appr=appr('3' * 16, H('5'), 'restart:mariadb'))                                  # Signatur über anderen Auftrag
 req(H('6'), 'update', appr=appr('4' * 16, H('6'), 'update', key='k2', fp=FP2))                                # Gerät nicht eingetragen
 req(H('7'), 'mstdn_quelle', 'ghostnode', appr=appr('5' * 16, H('7'), 'mstdn_quelle', 'ghostnode'))            # gültig
 req(H('8'), 'mstdn_quelle', 'original')                                                                       # ohne Freigabe
-req(H('9'), 'restart:nginx', by='mallory', appr=appr('6' * 16, H('9'), 'restart:nginx', by='mallory'))        # gültige Freigabe, aber kein Superuser
+req(H('9'), 'restart:nginx', by='mallory', appr=appr('6' * 16, H('9'), 'restart:nginx', by='mallory'))        # gültige Freigabe, aber kein RootAdmin
 r = run(); print('CHANGE', st(r, '3456789'), 'Freigabe fehlt' in out(r, '3'), 'Signatur' in out(r, '5'), cmds())
 print('VIA', r[H('4')].get('via'), 'Freigabe von Gerät' in r[H('4')].get('approval', ''))
 # 4) nie über Claude – auch nicht mit gültiger Freigabe, und die Freigabe wird dabei NICHT verbraucht
@@ -101,21 +101,21 @@ L=$T/out.log
 g() { local rc k; grep -E "$1" "$L" >/dev/null; rc=$?; k=${1#^}; k=${k%% *}; t $(( rc == 0 )) "$2 $(grep "^$k " "$L" | head -c 700)"; }
 [ "$(grep -c '' "$L")" -ge 12 ]; t $(( $? == 0 )) "Testlauf vollständig $(tail -c 600 "$L")"
 g "^KIND \['lesen', 'lesen', 'lesen', 'lesen', 'lesen', 'aendern', None, 'aendern', 'aendern', 'aendern', None, None, None, None, None, None, None, None, None, None\]$" \
-  "feste Liste: lesen/ändern/nie (Zugänge, Firewall, Neustart, System-Updates, Superuser, Cloud, DNS, Zertifikate, unbekannte Dienste)"
-g "^SUONLY True True False$" "mstdn_quelle original|ghostnode = Superuser-Auftrag, status nicht"
+  "feste Liste: lesen/ändern/nie (Zugänge, Firewall, Neustart, System-Updates, RootAdmin, Cloud, DNS, Zertifikate, unbekannte Dienste)"
+g "^SUONLY True True False$" "mstdn_quelle original|ghostnode = RootAdmin-Auftrag, status nicht"
 g "^SPECIAL \[\(\['bash', '/x', 'tempo', 'status'\], 120\), \(\['bash', '/x', 'mastodon', 'status'\], 120\), \(\['bash', '/x', 'mastodon', 'quelle', 'status'\], 120\), \(\['bash', '/x', 'mastodon', 'quelle', 'ghostnode'\], 7200\)\]$" \
   "Lese-/Quell-Aufträge: feste Argumentlisten (keine Shell)"
 g "^SPECBAD \['sh', 'sh', 'sh'\]$" "ungültige Argumente → nur Fehlermeldung, nie das Root-Script"
 g "^NOAPP \['ok', 'abgelehnt', 'abgelehnt'\] True True \['bash /x check'\]$" "ohne Freigabe-Geräte: lesen ja, ändern nie (auch nicht mit Signatur)"
 g "^READ \['ok', 'ok', 'ok', 'ok', 'ok', 'abgelehnt'\] True \['bash /x check', 'bash /x mastodon quelle status', 'bash /x mastodon status', 'bash /x tempo status', 'journalctl -u nginx -n 80 --no-pager -o short-iso'\]$" \
-  "lesen: nur Superuser, genau die festen Befehle"
+  "lesen: nur RootAdmins, genau die festen Befehle"
 g "^CHANGE \['abgelehnt', 'ok', 'abgelehnt', 'abgelehnt', 'ok', 'abgelehnt', 'abgelehnt'\] True True \['/usr/local/sbin/ghostnode-backup', 'bash /x mastodon quelle ghostnode'\]$" \
-  "ändern: nur mit gültiger Freigabe eines eingetragenen Geräts über genau diesen Auftrag, nur Superuser"
+  "ändern: nur mit gültiger Freigabe eines eingetragenen Geräts über genau diesen Auftrag, nur RootAdmins"
 g "^VIA claude True$" "Ergebnis vermerkt via=claude und die Freigabe"
 g "^NEVER \['abgelehnt'\] True 9 \['0'\] \[\]$" "nie über Claude: alles andere abgelehnt, nichts ausgeführt (restart:sshd ist schon ein unbekannter Auftrag)"
 g "^UNUSED True$" "abgelehnte Aufträge verbrauchen keine Freigabe"
 g "^OTHER \['abgelehnt', 'ok', 'ok'\] True \['/usr/local/sbin/ghostnode-backup', 'systemctl restart nginx'\]$|^OTHER \['abgelehnt', 'ok', 'ok'\] True \['/usr/local/sbin/ghostnode-backup', 'service nginx restart'\]$" \
-  "fremde Herkunft abgelehnt; ohne „via“ unverändert (Superuser frei)"
+  "fremde Herkunft abgelehnt; ohne „via“ unverändert (RootAdmin frei)"
 g "^REUSE ok abgelehnt True$" "dieselbe Freigabe nur einmal"
 g "^LEAK False$" "Signaturen nie in results/ oder im Agent-Protokoll"
 root_grep -q '^# >>> gn-claude-agent' && root_grep -q '^# <<< gn-claude-agent$'; t $(( $? == 0 )) "Marker gn-claude-agent"

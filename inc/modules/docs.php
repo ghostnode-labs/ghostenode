@@ -236,7 +236,7 @@ function docs_supporters_export(): array {
         $total++;
         $key = docs_key_get((int)$r['id']);
         if ($key === '') continue;
-        if (!in_array('docs.access', roles_perms_of($rr, $r)[0], true)) continue;   // 👑 Superuser: alle Rechte
+        if (!in_array('docs.access', roles_perms_of($rr, $r)[0], true)) continue;   // 👑 RootAdmin: alle Rechte
         if (isset($seen[$key])) { $dupes++; continue; }
         $seen[$key] = true;
         $entries[] = ['key' => $key, 'limit_mb' => $mb, 'plan' => DOCS_SUPPORTER_PLAN, 'note' => DOCS_SUPPORTER_NOTE];

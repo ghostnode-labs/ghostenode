@@ -10,8 +10,8 @@
  *   • Plan & Prüfung: Aufbewahrung + Uhrzeit (ghostnode backup einstellen), neuestes Archiv prüfen (ghostnode backup pruefen – nie entschlüsseln)
  *   • Webseiten-Backups (data/backups): Liste + Aktionen wie bisher im Bereich „System“ (gleiche Rechte, Wiederherstellen nur Besitzer-Konto)
  * Rechte: Ansehen = backup.download (oder system.manage, wie bisher im Server-/System-Bereich). Alles, was am Server etwas auslöst
- * = system.manage + (Superuser oder – Besitzerin, 2026-12-05 – normale Admins mit Server-Code des Agents) über sv_request. Zugänge
- * anlegen/löschen nur Superuser (SV_SUPERUSER_ONLY, Agent SUPERUSER_ONLY) und zusätzlich IMMER Passwort + 2FA (SV_ALWAYS_STEPUP).
+ * = system.manage + (RootAdmin oder – Besitzerin, 2026-12-05 – normale Admins mit Server-Code des Agents) über sv_request. Zugänge
+ * anlegen/löschen nur RootAdmins (SV_SUPERUSER_ONLY, Agent SUPERUSER_ONLY) und zusätzlich IMMER Passwort + 2FA (SV_ALWAYS_STEPUP).
  * S3-Zugang: wird hier nie gespeichert oder protokolliert; er geht nur verschlüsselt (RSA-OAEP an den öffentlichen Schlüssel des Agents
  * aus status.json, gebunden an Auftrag, Ziel und Zeit) in die Auftragsdatei – entschlüsseln kann nur root.
  * Server-Archive werden nie über die Webseite ausgeliefert (sehr groß, enthalten alles; verschlüsselt, Schlüssel nur offline).
@@ -20,7 +20,7 @@
 require_once __DIR__ . '/server_tab.php';
 
 const BK_ADMIN_TABS = ['backup' => ['💾', 'Backup & Speicher', ['backup.download', 'system.manage']]];   // Schlüssel/Adresse bleiben „backup“ (Links)
-/** Aktion des Bereichs → Recht (admin.php: $perm_for + guard_post); Superuser und Server-Code prüft sv_request bzw. der Agent */
+/** Aktion des Bereichs → Recht (admin.php: $perm_for + guard_post); RootAdmin und Server-Code prüft sv_request bzw. der Agent */
 const BK_ADMIN_ACTIONS = ['bk_do' => 'system.manage', 'bk_plan' => 'system.manage', 'bk_cloud_add' => 'system.manage', 'bk_cloud_edit' => 'system.manage',
     'bk_cloud_remove' => 'system.manage', 'bk_cloud_wipe' => 'system.manage', 'bk_speicher' => 'system.manage'];   // 🗄 Zusatzspeicher (speicher_card.php)
 /** erlaubte Knöpfe → Agent-Auftrag */
@@ -151,10 +151,10 @@ function bk_can_act(): array {
     $u = current_user();
     if (!can('system.manage')) return [false, 'Nur mit dem Recht „System“ (system.manage)'];
     if (!$u || !empty($u['preview'])) return [false, 'Nicht während „Ansicht als Rolle“'];
-    if (!sv_can_act($u)) return [false, 'Nur Superuser oder Admins mit Server-Code (ghostnode superuser @name bzw. ghostnode agent-2fa)'];   // 2026-12-05: normale Admins nur mit Server-Code
+    if (!sv_can_act($u)) return [false, 'Nur RootAdmins oder Admins mit Server-Code (ghostnode rootadmin @name bzw. ghostnode agent-2fa)'];   // 2026-12-05: normale Admins nur mit Server-Code
     return [true, ''];
 }
-/** Feld „Server-Code“ – nur für normale Admins (Superuser brauchen keinen) */
+/** Feld „Server-Code“ – nur für normale Admins (RootAdmin brauchen keinen) */
 function bk_otp_field(string $action): string {
     return sv_needs_code($action) ? '<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" size="7" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:7.5em"> ' : '';
 }
@@ -172,15 +172,15 @@ function bk_field(string $k, string $v, string $label): string {
     return $v;
 }
 /** Zugänge anlegen/löschen: immer Passwort + 2FA (zusätzlich zum Server-Code des Agents) */
-/** neue Ziele / alle Zugänge löschen / Zugang mit entfernen: nur Superuser (Besitzerin, 2026-12-05 – auch mit Server-Code nie normale Admins; Agent: SUPERUSER_ONLY) */
+/** neue Ziele / alle Zugänge löschen / Zugang mit entfernen: nur RootAdmins (Besitzerin, 2026-12-05 – auch mit Server-Code nie normale Admins; Agent: SUPERUSER_ONLY) */
 function bk_need_superuser(): void {
-    if (!sv_is_superuser()) throw new InvalidArgumentException('Cloud-Zugänge anlegen oder löschen dürfen nur Superuser – auch mit Server-Code nicht (als root: ghostnode superuser @name).');
+    if (!sv_is_superuser()) throw new InvalidArgumentException('Cloud-Zugänge anlegen oder löschen dürfen nur RootAdmins – auch mit Server-Code nicht (als root: ghostnode rootadmin @name).');
 }
 function bk_need_stepup(): void {
     if (!sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
 }
 
-/** POST: nur die Aktionen aus BK_ADMIN_ACTIONS → sv_request (Superuser, Argumente, Step-up, Server-Code, Agent-Ordner, Audit) */
+/** POST: nur die Aktionen aus BK_ADMIN_ACTIONS → sv_request (RootAdmin, Argumente, Step-up, Server-Code, Agent-Ordner, Audit) */
 function admin_bk_post(string $act, array $in): string {
     if (!isset(BK_ADMIN_ACTIONS[$act])) throw new InvalidArgumentException('Unbekannte Aktion.');
     $u = current_user();
@@ -416,7 +416,7 @@ function bk_cloud_details(array $targets, array $arch, bool $can, int $now): str
                 . '</div>' . bk_otp_field('cloud_edit') . '<button class="btn btn-sm">Speichern</button></form>'
                 . '<form method="POST" class="bk-form bk-danger"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_cloud_remove"><input type="hidden" name="target" value="' . $n . '">'
                 . '<p class="small">Entfernen: das Ziel wird nicht mehr beschickt, die Backups in der Cloud bleiben (Einstellungen werden auf dem Server nur umbenannt). Nötig: Bestätigung oben (5 Minuten).</p>'
-                . (sv_is_superuser() ? '<label class="small"><input type="checkbox" name="zugang" value="1"> auch den gespeicherten Zugang löschen' . ($t['pubkey'] !== '' ? ' (und den SSH-Schlüssel)' : '') . ' – nur, wenn kein anderes Ziel ihn nutzt</label>' : '<p class="muted small">Den gespeicherten Zugang löschen nur Superuser.</p>')
+                . (sv_is_superuser() ? '<label class="small"><input type="checkbox" name="zugang" value="1"> auch den gespeicherten Zugang löschen' . ($t['pubkey'] !== '' ? ' (und den SSH-Schlüssel)' : '') . ' – nur, wenn kein anderes Ziel ihn nutzt</label>' : '<p class="muted small">Den gespeicherten Zugang löschen nur RootAdmins.</p>')
                 . '<label class="bk-f">Name zum Bestätigen<input name="confirm" autocomplete="off" required placeholder="' . $n . '"></label>'
                 . bk_otp_field('cloud_remove') . '<button class="btn btn-sm btn-danger">Ziel entfernen</button></form>';
         }
@@ -430,7 +430,7 @@ function bk_cloud_add_card(array $s): string {
     [$can, $why] = bk_can_act();
     $h = '<div class="panel sz-m"><div class="panel-title"><span>// ＋ Cloud-Ziel hinzufügen</span></div>';
     if (!$can) return $h . '<p class="muted small">' . e($why) . '.</p>' . bk_oauth_hint() . '</div>';
-    if (!sv_is_superuser()) return $h . '<p class="muted small">Neue Ziele (neue Zugänge) legen nur Superuser an – auch mit Server-Code nicht. Im Terminal: <code>ghostnode cloud neu NAME --typ=sftp --host=… --benutzer=…</code> bzw. <code>--typ=s3 --endpoint=…</code> (fragt den S3-Zugang verdeckt ab).</p>' . bk_oauth_hint() . '</div>';
+    if (!sv_is_superuser()) return $h . '<p class="muted small">Neue Ziele (neue Zugänge) legen nur RootAdmins an – auch mit Server-Code nicht. Im Terminal: <code>ghostnode cloud neu NAME --typ=sftp --host=… --benutzer=…</code> bzw. <code>--typ=s3 --endpoint=…</code> (fragt den S3-Zugang verdeckt ab).</p>' . bk_oauth_hint() . '</div>';
     $su = sv_stepup_ok();
     if (!$su) $h .= '<p class="sv-warn small">▲ Neue Zugänge brauchen immer die Bestätigung oben (Kennwort + 2FA, 5 Minuten).</p>';
     $common = fn(string $dirPh) => '<label class="bk-f">Name des Ziels<input name="name" required maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,31}" placeholder="z. B. storagebox"></label>'
@@ -470,7 +470,7 @@ function bk_plan_card(array $s, array $pend): string {
     if ($can) $h .= '<form method="POST" class="bk-form"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_plan"><div class="bk-fields">'
         . '<label class="bk-f">Aufbewahrung (Tage, 3–365)<input name="tage" type="number" min="3" max="365" value="' . $keep . '" required></label>'
         . '<label class="bk-f">Uhrzeit (Serverzeit)<input name="zeit" type="time" value="' . bk_hm($hm) . '" required></label></div>'
-        . (sv_is_superuser() ? '' : '<p class="muted small">Eine kürzere Aufbewahrung dürfen nur Superuser.</p>')
+        . (sv_is_superuser() ? '' : '<p class="muted small">Eine kürzere Aufbewahrung dürfen nur RootAdmins.</p>')
         . bk_otp_field('backup_plan') . '<button class="btn btn-sm" onclick="return confirm(' . e(json_encode('Plan speichern? Wird die Aufbewahrung kürzer, löscht der nächste Lauf ältere Archive auf dem Server.', JSON_UNESCAPED_UNICODE)) . ')">Plan speichern</button></form>';
     $h .= '<div class="sv-k" style="margin-top:10px"><span>Letzte Prüfung</span><b class="' . (!$v ? 'muted' : ($v['rc'] === 0 ? 'sv-ok' : ($v['rc'] === 2 ? 'sv-warn' : 'sv-bad'))) . '">'
         . ($v ? bk_when($v['time']) . ' · ' . ($v['rc'] === 0 ? '✔ ok' : ($v['rc'] === 2 ? '▲ Warnung' : '✖ Fehler')) : 'noch keine') . '</b></div>';

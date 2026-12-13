@@ -13,7 +13,7 @@
  *  - Unter dem Mindestbetrag: keine Rolle, nur ein Dank im Protokoll (Code bleibt ungenutzt).
  *  - Zuordnung zum Konto NUR sicher: (a) Verknüpfungs-Code GN-XXXX-XXXX aus „Mein Bereich → 💖 Ko-fi“ in der Ko-fi-Nachricht
  *    (zufällig, nur als HMAC gespeichert, 30 Tage gültig, einmalig), (b) früher sicher verknüpfte Ko-fi-E-Mail (nur HMAC am Konto).
- *    Nie über den Anzeigenamen und nie über Konto-/Newsletter-E-Mails (Sicherheitsprüfung 2026-12-11). Sonst: Eintrag „wartet auf Verknüpfung“ – die Besitzerin bzw. ein Superuser ordnet in der Zentrale zu.
+ *    Nie über den Anzeigenamen und nie über Konto-/Newsletter-E-Mails (Sicherheitsprüfung 2026-12-11). Sonst: Eintrag „wartet auf Verknüpfung“ – die Besitzerin bzw. ein RootAdmin ordnet in der Zentrale zu.
  *  - Ablauf 31 Tage nach der letzten Zahlung (täglicher Task „kofirole“); jede weitere Spende ab dem Mindestbetrag verlängert. Entzogen wird nur, was
  *    Ko-fi selbst vergeben hat (Herkunft „kofi“) – von Hand vergebene bzw. schon vorhandene Rolle bleibt.
  *  - Schutz: die Rolle darf keine Rechte tragen (KOFI_ROLE_ALLOWED_PERMS = []), nie Systemrolle/18+; Besitzerin, Admins (Systemrolle) und gesperrte Konten bekommen nur einen
@@ -142,12 +142,12 @@ function kr_role_why(?array $r): string {
     if ($bad) return 'Die Rolle gibt Rechte (' . implode(', ', array_slice($bad, 0, 3)) . ') – Ko-fi vergibt nur ein Dank-Abzeichen ohne Rechte' . (KOFI_ROLE_ALLOWED_PERMS ? ' (erlaubt höchstens: ' . implode(', ', KOFI_ROLE_ALLOWED_PERMS) . ')' : '') . '. Gameserver und Speicher gibt es nur auf Antrag.';
     return '';
 }
-/** Besitzerin, Admins (Systemrolle), Superuser und gesperrte Konten: nur Vermerk → '' oder Grund */
+/** Besitzerin, Admins (Systemrolle), RootAdmin und gesperrte Konten: nur Vermerk → '' oder Grund */
 function kr_protected_why(array $u): string {
     $uid = (int)$u['id'];
     if ($uid === roles_owner_id()) return 'Besitzerin';
     foreach (roles_user_rows($uid) as $r) if ((int)$r['is_system'] === 1) return 'Admin/Systemrolle';
-    try { if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/../admin/server_tab.php'; if (sv_is_superuser($u)) return 'Superuser'; } catch (Throwable $e) { /* ohne Server-Bereich */ }
+    try { if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/../admin/server_tab.php'; if (sv_is_superuser($u)) return 'RootAdmin'; } catch (Throwable $e) { /* ohne Server-Bereich */ }
     if (empty($u['active'])) return 'Konto gesperrt/inaktiv';
     return '';
 }
@@ -367,7 +367,7 @@ function kr_shop_list(int $limit = 100): array {
 
 // ---------------------------------------------------------------- Zentrale: zuordnen / verwerfen
 
-/** Wer darf Ko-fi-Zahlungen Konten zuordnen (= Rollen vergeben)? Nur die Besitzerin und Superuser – nie in „Ansicht als Rolle“ */
+/** Wer darf Ko-fi-Zahlungen Konten zuordnen (= Rollen vergeben)? Nur die Besitzerin und RootAdmin – nie in „Ansicht als Rolle“ */
 function kr_can_assign(?array $actor): bool {
     if (!$actor || empty($actor['id']) || !empty($actor['preview'])) return false;
     if (roles_is_owner($actor)) return true;
@@ -378,8 +378,8 @@ function kr_can_assign(?array $actor): bool {
 }
 function kr_need_assign(?array $actor, string $what): void {
     if (kr_can_assign($actor)) return;
-    audit('Ko-fi: Aktion verweigert', $what . ' – nur Besitzerin/Superuser', 'security', $actor);
-    throw new InvalidArgumentException('Diese Ko-fi-Aktion dürfen nur die Besitzerin und Superuser ausführen.');
+    audit('Ko-fi: Aktion verweigert', $what . ' – nur Besitzerin/RootAdmin', 'security', $actor);
+    throw new InvalidArgumentException('Diese Ko-fi-Aktion dürfen nur die Besitzerin und RootAdmin ausführen.');
 }
 function kr_pending_list(string $status = 'offen'): array {
     $st = kr_db()->prepare('SELECT * FROM kofi_pending WHERE status = ? ORDER BY created DESC, id DESC LIMIT 200'); $st->execute([$status]);

@@ -1764,7 +1764,7 @@ NC_TOOL_MAX=${NC_TOOL_MAX:-58}
 NC_SYSTEMD_RUN=${NC_SYSTEMD_RUN:-/run/systemd/system}   # gibt es nur mit laufendem systemd (sonst laufen lange Aufgaben im Vordergrund)
 NC_TOOL_LOCK=${NC_TOOL_LOCK:-/run/ghostnode-nc-werkzeug.lock}   # eigene Sperre der Hintergrund-Läufe (nie die globale Sperre über Stunden halten)
 NC_TOOL_WSEIT=${NC_TOOL_WSEIT:-$(dirname "$NC_STATE")/nc-wartung-seit}   # Zeitpunkt „wartung an“ über die Werkzeuge (Anzeige „Wartung an seit …“)
-# Wer ruft? Der Root-Agent setzt GN_NCT_VON=web für jeden Auftrag aus der Zentrale und GN_NCT_SU=1 nur, wenn er den Auftraggeber selbst als Superuser
+# Wer ruft? Der Root-Agent setzt GN_NCT_VON=web für jeden Auftrag aus der Zentrale und GN_NCT_SU=1 nur, wenn er den Auftraggeber selbst als RootAdmin
 # geprüft hat (Liste nur root). Aus dem root-Terminal (ohne GN_NCT_VON) ist alles erlaubt.
 nc_tool_su() { [ "${GN_NCT_VON:-}" != web ] || [ "${GN_NCT_SU:-}" = 1 ]; }
 NC_2FA_PROVIDERS="totp backup_codes twofactor_webauthn email twofactor_nextcloud_notification"   # bekannte Anbieter-Kennungen (occ twofactorauth:disable UID ANBIETER)
@@ -1843,7 +1843,7 @@ nc_tool_guard() {   # nc_tool_guard AUFGABE UID – echte Kennung holen; Notfall
         die "Der Notfall-Admin ($NC_ADMIN_NAME) wird nie über die Werkzeuge deaktiviert – er ist der Notzugang."
     fi
     if [ "$NC_T_ADMIN" = 1 ] || [ "${NC_T_ID,,}" = "${NC_ADMIN_NAME,,}" ]; then
-        nc_tool_su || die "Konto „$NC_T_ID“ ist in Nextcloud Admin (Gruppe admin) – das dürfen nur Superuser ändern."
+        nc_tool_su || die "Konto „$NC_T_ID“ ist in Nextcloud Admin (Gruppe admin) – das dürfen nur RootAdmins ändern."
     fi
 }
 nc_tool_extern() {   # files_external:list ohne Zugangsdaten: nur Nummer, Ordner, Art, Anmeldeart, für wen
@@ -1879,7 +1879,7 @@ Nextcloud-Werkzeuge (auch in der Zentrale → Server → ☁️ Nextcloud → We
  benutzer: aktivieren UID · deaktivieren UID · email UID ADRESSE · quota UID none|default|10GB · gruppe_rein UID GRUPPE · gruppe_raus UID GRUPPE
            zweifaktor_aus UID
  Nie hier: Passwörter (Anmeldung über GhostNode, Notzugang /login?direct=1), Konten anlegen/löschen, Apps installieren, Gruppe „admin“.
- Aus der Zentrale nur Superuser: log, gruppe_rein, zweifaktor_aus, „alle“-Läufe und Konten der Nextcloud-Gruppe admin (im root-Terminal immer).
+ Aus der Zentrale nur RootAdmins: log, gruppe_rein, zweifaktor_aus, „alle“-Läufe und Konten der Nextcloud-Gruppe admin (im root-Terminal immer).
 TXT
 }
 nc_tool_job_show() {
@@ -1919,9 +1919,9 @@ nc_tool_cmd() {   # ghostnode nextcloud werkzeug NAME [WERT …] – nur feste A
         *) die "Unbekanntes Werkzeug „$name“ – ghostnode nextcloud werkzeug liste" ;;
     esac
     [ "$name" = deaktivieren ] && [ "${v[0],,}" = "${NC_ADMIN_NAME,,}" ] && die "Der Notfall-Admin ($NC_ADMIN_NAME) wird nie über die Werkzeuge deaktiviert – er ist der Notzugang."
-    case "$name" in   # nur Superuser (aus der Zentrale; gleiche Liste wie Agent und Webseite) – aus dem root-Terminal immer
-        log|gruppe_rein|zweifaktor_aus) nc_tool_su || die "„$name“ dürfen aus der Zentrale nur Superuser." ;;
-        scan|papierkorb|versionen) [ "${v[0]}" != alle ] || nc_tool_su || die "„$name alle“ dürfen aus der Zentrale nur Superuser." ;;
+    case "$name" in   # nur RootAdmins (aus der Zentrale; gleiche Liste wie Agent und Webseite) – aus dem root-Terminal immer
+        log|gruppe_rein|zweifaktor_aus) nc_tool_su || die "„$name“ dürfen aus der Zentrale nur RootAdmins." ;;
+        scan|papierkorb|versionen) [ "${v[0]}" != alle ] || nc_tool_su || die "„$name alle“ dürfen aus der Zentrale nur RootAdmins." ;;
     esac
     case "$name" in   # Konto-Aufgaben: echte Kennung von Nextcloud (Groß-/Kleinschreibung!), Notfall-Admin + Admins geschützt
         aktivieren|deaktivieren|email|quota|gruppe_rein|gruppe_raus|zweifaktor_aus) nc_tool_guard "$name" "${v[0]}"; v[0]=$NC_T_ID ;;

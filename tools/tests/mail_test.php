@@ -2,7 +2,7 @@
 /**
  * Tests für den öffentlichen Mailserver (Phase 2 des Postfachs, inc/modules/inbox.php, tools/inbox-deliver.php, postfach.php,
  * inc/admin/mail_card.php): Adressen <name>@<domain> (Benutzername, Alias nach Umbenennung, reservierte und ungeeignete Namen,
- * Sammeladressen an die Superuser), Empfänger-Liste für Postfix, Spam-Markierung + Ordner, Unzustellbar-Meldungen ins Postfach
+ * Sammeladressen an die RootAdmin), Empfänger-Liste für Postfix, Spam-Markierung + Ordner, Unzustellbar-Meldungen ins Postfach
  * des Absenders, Schreiben/Antworten (eigener Absender, Empfänger- und Tagesgrenze, Recht, gesperrtes Konto, Header-Injection).
  * Nur Testdaten (Wegwerf-Ordner, Test-Konten) – kein Postfix, kein echter Versand (sendmail ist eine Attrappe).
  *   php tools/tests/mail_test.php                 (SQLite)
@@ -74,11 +74,11 @@ t(inbox_username_local('.dot' . $sfx) === '' && inbox_username_local('a..b') ===
     'ungeeignete lokale Teile (Punkt am Rand, „..“, „+“, „-“ vorn) abgelehnt');
 t(inbox_resolve('info@example.org') === [] && inbox_user_address(user_load($UR)) === 'u' . $UR . '@post.example.org' && inbox_resolve('admin@example.org') === [] && inbox_resolve('noreply@example.org') === [] && inbox_resolve('mailer-daemon@example.org') === [],
     'reservierte Namen (info, admin, noreply, mailer-daemon) gehören nie einem Konto – auch nicht dem Konto „Info“');
-t(inbox_resolve('postmaster@example.org') === [$UADM] && inbox_resolve('abuse@example.org') === [$UADM] && inbox_resolve('postmaster@post.example.org') === [$UADM], 'ohne Superuser-Liste: postmaster/abuse → aktive Administratoren');
-file_put_contents(INBOX_SUPERUSERS_FILE, "# Superuser\n@" . strtoupper($la) . "\n" . $lb . "\nunbekannt\n");
+t(inbox_resolve('postmaster@example.org') === [$UADM] && inbox_resolve('abuse@example.org') === [$UADM] && inbox_resolve('postmaster@post.example.org') === [$UADM], 'ohne RootAdmin-Liste: postmaster/abuse → aktive Administratoren');
+file_put_contents(INBOX_SUPERUSERS_FILE, "# RootAdmin\n@" . strtoupper($la) . "\n" . $lb . "\nunbekannt\n");
 $su = inbox_resolve('security@example.org'); sort($su);
 $want = [$UA, $UB]; sort($want);
-t($su === $want && inbox_resolve('hostmaster@example.org') === $su, 'RFC 2142 (postmaster, abuse, hostmaster, security) → alle Superuser aus der Liste des Servers');
+t($su === $want && inbox_resolve('hostmaster@example.org') === $su, 'RFC 2142 (postmaster, abuse, hostmaster, security) → alle RootAdmins aus der Liste des Servers');
 
 // ---------- Umbenennen → Alias 90 Tage ----------
 $UC = auth_create('carla' . $sfx, 'Test-Passwort-123!', $rid, 'Carla');
@@ -121,7 +121,7 @@ $sid = (int)inbox_list($UA, 50, 0, 'spam')[0]['id'];
 t(!inbox_mark_spam($UB, $sid, false) && inbox_mark_spam($UA, $sid, false) && count(inbox_list($UA)) === 3 && inbox_mark_spam($UA, $sid, true) && count(inbox_list($UA)) === 2, 'Spam ↔ Posteingang verschieben (nur eigene)');
 t(inbox_mark_all($UA) === 2 && inbox_counts($UA)['spam'] === 2 && (int)$db->query('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ' . $UA . ' AND spam = 1 AND read_at IS NULL')->fetchColumn() === 2, '„Alle gelesen“ lässt Spam ungelesen');
 $before = $cnt($UA) + $cnt($UB);
-t(inbox_deliver("From: melder@fremd.org\nSubject: Abuse\nMessage-ID: <ab1@x>\n\nBitte prüfen", 'abuse@example.org', $now) === 0 && $cnt($UA) + $cnt($UB) === $before + 2, 'abuse@ → je eine Kopie für jeden Superuser');
+t(inbox_deliver("From: melder@fremd.org\nSubject: Abuse\nMessage-ID: <ab1@x>\n\nBitte prüfen", 'abuse@example.org', $now) === 0 && $cnt($UA) + $cnt($UB) === $before + 2, 'abuse@ → je eine Kopie für jeden RootAdmin');
 $dsn = "From: MAILER-DAEMON@mail.example.org (Mail Delivery System)\nTo: $la@example.org\nSubject: Undelivered Mail Returned to Sender\nMIME-Version: 1.0\nContent-Type: multipart/report; report-type=delivery-status; boundary=\"B\"\n\n--B\nContent-Type: text/plain\n\nIhre Nachricht konnte nicht zugestellt werden.\n--B\nContent-Type: message/delivery-status\n\nReporting-MTA: dns; mail.example.org\n\nFinal-Recipient: rfc822; weg@fremd.org\nAction: failed\nStatus: 5.1.1\n--B\nContent-Type: message/rfc822\n\nSubject: Original\n\ngeheim\n--B--\n";
 t(inbox_deliver($dsn, $la . '@example.org', $now + 5) === 0, 'Unzustellbar-Meldung (Bounce) an die Absender-Adresse zugestellt');
 $bm = null; foreach (inbox_list($UA) as $r) if ($r['kind'] === 'bounce') $bm = inbox_get($UA, (int)$r['id']);
@@ -275,7 +275,7 @@ $h = sv_mail_card(['on' => true, 'domain' => 'example.org', 'relay' => false, 't
 t(str_contains($h, '● an') && str_contains($h, 'Selektor gn2026') && str_contains($h, '3 Mail(s)') && str_contains($h, '5 an, 2 raus, 9 abgewiesen, 1 unzustellbar') && str_contains($h, '2 als Spam markiert')
     && str_contains($h, '✔ passt') && str_contains($h, '✖ stimmt nicht') && str_contains($h, '✖ fehlt') && str_contains($h, 'data-arg="aus"') && str_contains($h, 'nicht prüfen'), 'Karte an: Dienste, Warteschlange, 24 h, DNS-Prüfung, Knopf „ausschalten“');
 $h = sv_mail_card(['on' => true, 'domain' => '<script>x</script>', 'dkim_selector' => '"><b>', 'queue' => '<i>'], null);
-t(!str_contains($h, '<script>') && !str_contains($h, '"><b>') && !str_contains($h, '<i>') && !str_contains($h, 'data-do'), 'Karte: fremde Werte maskiert, ohne Superuser kein Knopf');
+t(!str_contains($h, '<script>') && !str_contains($h, '"><b>') && !str_contains($h, '<i>') && !str_contains($h, 'data-do'), 'Karte: fremde Werte maskiert, ohne RootAdmin kein Knopf');
 $tab = (string)file_get_contents($root . '/inc/admin/server_tab.php');
 t(str_contains($tab, "'logs', 'mail_server', 'pel_local_login'") && str_contains($tab, "case 'mail_server': return in_array(\$arg, ['an', 'aus'], true);") && str_contains($tab, "sv_mail_card(\$s['mail'] ?? null, \$btn, \$mstats)"), 'Server-Bereich: Auftrag mail_server nur mit an|aus, Karte eingebunden');
 require_once $root . '/inc/admin/server_tab.php';

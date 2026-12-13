@@ -12,11 +12,11 @@ grauzone ist nur für mich“. Daraus folgt für jede Quelle genau eine von drei
 | Einstufung | Bedeutung | Technik |
 |---|---|---|
 | **offiziell (für alle)** | dokumentierter, erlaubter Zugang | Standardweg, kein besonderes Recht |
-| **Grauzone (nur Besitzerin)** | nicht strafbar, aber gegen Nutzungsbedingungen oder ungeklärt | aus; eigener Schalter je Anbieter; nur Schlüssel mit Recht `grauzone` (nur Superuser-Sitzungen der Webseite); nie für normale Konten, Öffentlichkeit, Bot-Server oder Apps |
+| **Grauzone (nur Besitzerin)** | nicht strafbar, aber gegen Nutzungsbedingungen oder ungeklärt | aus; eigener Schalter je Anbieter; nur Schlüssel mit Recht `grauzone` (nur RootAdmin-Sitzungen der Webseite); nie für normale Konten, Öffentlichkeit, Bot-Server oder Apps |
 | **nicht** | rechtswidrig oder technisch nicht sauber möglich | wird nicht gebaut |
 
 Das ist dasselbe Muster wie bei Iwara (`nsfw_provider_on()` in `inc/modules/nsfw.php`: aus, bis es eine Erlaubnis gibt; bis dahin nur
-Superuser). Dieses Dokument ist keine Rechtsberatung; wo etwas nicht geprüft werden konnte, steht **unklar**.
+RootAdmin). Dieses Dokument ist keine Rechtsberatung; wo etwas nicht geprüft werden konnte, steht **unklar**.
 
 ---
 
@@ -141,7 +141,7 @@ mehr hat und die offizielle API je Beitrag kostet. Darum gibt es den Anbieter `n
 | Medien | Nitter-Proxy-Adressen (`/pic/…`, `/pic/orig/…`, `/pic/enc/…`, `/video/[enc/]<sig>/…`) werden auf die Originale zurückgeführt; erlaubt sind nur `pbs.twimg.com` (Bilder, Vorschaubilder) und `video.twimg.com` (GIF-mp4) – alles andere wird verworfen. So greift die Host-Allowlist des Bild-Proxys der Webseite. Zitate/Karten/Artikel (nach `<hr/>`) werden nicht übernommen. |
 | 18+ | RSS hat **kein** Sensibel-Kennzeichen ⇒ jeder Beitrag `nsfw: true`, `platform.nsfw_known: false`. Ohne `adult=1` liefert der Dienst nichts; die Webseite fragt Nitter nur im NSFW-Modus der Medien-Seite (Inhalt ≠ „sicher“), im SFW-Modus nie (Regel „fehlende Angabe → verwerfen“). |
 | Schonung | je Instanz höchstens 1 Abruf je 2 s (`SOCIALAPI_NITTER_INTERVAL_MS`, nie schneller), fehlgeschlagene Instanz (Fehler, Zeitüberschreitung, HTTP ≠ 200, kein RSS) 10 min zurückgestellt (`SOCIALAPI_NITTER_BACKOFF_MIN`), dann die nächste; Zwischenspeicher 15 min; Status je Instanz (letzter Erfolg/Fehler, Fehlercode) in `/v1/status` – ohne Konto- oder Suchnamen. |
-| Rechte | Freigabe `SOCIALAPI_NITTER` = `aus` \| `besitzerin` (kein `alle`); zusätzlich nimmt der Dienst nur den Aufrufer `owner` (Besitzerin-Schlüssel der Webseite) – nie den Bot (auch nicht `BOTOWNER`), nie andere Aufrufer, nie Föderation. Webseite: nur Superuser-Sitzung mit ihrem Schlüssel, Not-Aus ⇒ aus. |
+| Rechte | Freigabe `SOCIALAPI_NITTER` = `aus` \| `besitzerin` (kein `alle`); zusätzlich nimmt der Dienst nur den Aufrufer `owner` (Besitzerin-Schlüssel der Webseite) – nie den Bot (auch nicht `BOTOWNER`), nie andere Aufrufer, nie Föderation. Webseite: nur RootAdmin-Sitzung mit ihrem Schlüssel, Not-Aus ⇒ aus. |
 | Webseite | Quelle „𝕏 X“ der Medien-Seite (`inc/modules/nsfwx.php`): Konten und Hashtags wie bisher; Reihenfolge wählt die Besitzerin (Vorgabe „Nitter zuerst“ – greift nur mit Instanzen –, sonst FxTwitter/offizielle API), fällt die erste Quelle aus, kommt die zweite. Grauzonen-Hinweis, Instanzliste und Status nur für sie. Tests: `server/socialapi/test/nitter.test.js`, `tools/tests/nsfw_x_nitter_test.php`, `tools/tests/socialapi_root_test.sh`. |
 | **Einstufung** | **Grauzone (nur Besitzerin)** – inoffiziell über fremde Instanzen, berührt die X-Nutzungsbedingungen (Crawlen/Scrapen ohne Zustimmung), unzuverlässig. Keine Aussage, dass es erlaubt ist; die Verantwortung trägt die Besitzerin. |
 
@@ -414,7 +414,7 @@ Betrieb: `ghostnode webcache arcticshift an|aus|status`, `ghostnode webcache red
 |---|---|---|
 | `WEB` | `read,adult,panic` | Webseite für alle Konten (18+ nur nach `nx_nsfw_allowed`/Verified 18+) |
 | `BOT` | `read,adult` | Discord-Bot (18+ nur durch `adult.js`) |
-| `OWNER` | `read,adult,grauzone,admin` | Webseite **nur** in Superuser-Sitzungen (`sv_is_superuser`) – nie Bot, nie App |
+| `OWNER` | `read,adult,grauzone,admin` | Webseite **nur** in RootAdmin-Sitzungen (`sv_is_superuser`) – nie Bot, nie App |
 
 - Zugangsdaten der Plattformen stehen nur in `socialapi.env` und verlassen den Dienst nie (nicht in Antworten, Protokollen, `status`).
 
@@ -436,7 +436,7 @@ Root-Script (Block `gn-socialapi-quellen`) steuert Hilfe, Tab-Vervollständigung
 - Dienst: `status().access` je Anbieter (`aus` | `besitzerin` | `alle`), sichtbar in `/v1/status` und `/v1/providers`.
   `besitzerin` ⇒ nur Schlüssel mit Recht `grauzone`; `alle` ⇒ jeder Schlüssel mit `read` (18+ wie immer nur mit `adult`, `adult=1`, ohne Not-Aus).
   Die Freigabe steht in jedem Schlüssel des Zwischenspeichers – Ergebnisse aus `besitzerin` werden nie unter `alle` ausgeliefert.
-- Webseite (`inc/modules/nsfwsocial.php`): Not-Aus ⇒ aus für alle; Besitzerin (Superuser) ⇒ an, mit ihrem Schlüssel; alle anderen nur bei
+- Webseite (`inc/modules/nsfwsocial.php`): Not-Aus ⇒ aus für alle; Besitzerin (RootAdmin) ⇒ an, mit ihrem Schlüssel; alle anderen nur bei
   `alle` und nach dem 18+-Tor der Galerie, immer mit dem normalen Schlüssel. Kein Zwischenspeicher auf der Webseite; nie Bot/Discord/gespeicherte Suchen.
 - Root-Extras (nur Text und Links, nie Downloads, Besitzerin-Schlüssel nur über stdin): `ghostnode socialapi redgifs suche <text>
   [--sort=] [--seite=] | creator <name> | tags | gif <id|adresse>`, `ghostnode socialapi fxtwitter konto <name> | post <id> [--nsfw]`.
@@ -498,7 +498,7 @@ Abrufe werden zusammengelegt. Laufzeiten in Sekunden (änderbar: `SOCIALAPI_TTL_
   Weg zurück. Abschaltbar über die Einstellung `np_socialapi` = `0`.
 - Pulse nutzt **immer den normalen Schlüssel**, nie den der Besitzerin: das Ergebnis liegt im gemeinsamen 10-Minuten-Speicher der
   Webseite, Grauzonen-Daten dürfen dort nicht hineingeraten. Grauzonen-Wege sind über `sa_call(…, ['owner' => true])` nur in
-  Superuser-Sitzungen erreichbar; eine Oberfläche dafür gibt es noch nicht (Phase 3).
+  RootAdmin-Sitzungen erreichbar; eine Oberfläche dafür gibt es noch nicht (Phase 3).
 - Der 18+-Not-Aus (`botlink_nsfw_set`) wird zusätzlich an den Dienst gemeldet.
 
 ---

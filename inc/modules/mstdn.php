@@ -45,7 +45,7 @@ function mstdn_role_map(): array {
     }
     return $out;
 }
-/** Namen der Mastodon-Rollen speichern (nur Superuser, protokolliert) → Meldung */
+/** Namen der Mastodon-Rollen speichern (nur RootAdmins, protokolliert) → Meldung */
 function mstdn_role_map_save(array $in, array $u): string {
     $map = [];
     foreach (MSTDN_ROLE_LEVELS as $k => $def) {
@@ -198,7 +198,7 @@ function mstdn_iftas_url_ok(string $u): bool {
     return strlen($u) <= 300 && $p && strtolower((string)($p['scheme'] ?? '')) === 'https' && !empty($p['host']) && preg_match('/^[a-z0-9.-]+$/i', $p['host'])
         && !isset($p['user']) && !isset($p['pass']) && !isset($p['port']) && !isset($p['fragment']) && preg_match('/^[\x21-\x7e]+$/', $u);
 }
-/** Einstellungen aus dem Formular (Superuser) */
+/** Einstellungen aus dem Formular (RootAdmin) */
 function mstdn_settings_save(array $in, array $u): string {
     $days = (int)($in['mstdn_ip_days'] ?? MSTDN_IP_DAYS_DEFAULT);
     if ($days < 1 || $days > 3650) throw new InvalidArgumentException('Dauer der IP-Sperre: 1 bis 3650 Tage.');

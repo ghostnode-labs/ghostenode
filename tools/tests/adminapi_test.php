@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die GhostNode Admin-App auf der Webseite (inc/modules/admindev.php, adminapi.php, inc/admin/admindev_tab.php, tools/admin-devices.php):
- * Migration 11, Ausstellen nur durch Superuser (Besitzerin geschützt, nur Konten mit Admin-Recht + 2FA), Einmal-Code (einmal verwendbar, 10 Minuten),
- * Signatur (gültig / falsch / Wiederholung / Uhrzeit), Freigaben des Geräts UND Recht der Person, Superuser-Aufträge, Widerruf bei Bann und
+ * Migration 11, Ausstellen nur durch RootAdmin (Besitzerin geschützt, nur Konten mit Admin-Recht + 2FA), Einmal-Code (einmal verwendbar, 10 Minuten),
+ * Signatur (gültig / falsch / Wiederholung / Uhrzeit), Freigaben des Geräts UND Recht der Person, RootAdmin-Aufträge, Widerruf bei Bann und
  * Rechte-Entzug, Panik mit Uhren-Freigabe, kein 18+ nach außen, Audit „über Admin-App (Gerät …)“, Grenzen gegen Missbrauch.
  * Nur Attrappen: eigene Testschlüssel, kein Bot, kein Server-Agent (Wegwerf-Ordner), keine echten Konten.
  *   php tools/tests/adminapi_test.php           (SQLite)
@@ -60,13 +60,13 @@ $plain = auth_create('pl' . $sfx, $PW, $rNone);
 $no2fa = auth_create('nf' . $sfx, $PW, $rRead);
 foreach ([$owner, $super, $adm2, $reader, $plain] as $id) $db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$id]);
 file_put_contents(SV_SUPERUSERS_FILE, "# Test\n@sup$sfx\nown$sfx\n");
-t(adm_owner_id() === $owner && adm_is_superuser(user_load($super)) && !adm_is_superuser(user_load($adm2)), 'Superuser aus der Server-Liste, Besitzerin erkannt');
+t(adm_owner_id() === $owner && adm_is_superuser(user_load($super)) && !adm_is_superuser(user_load($adm2)), 'RootAdmin aus der Server-Liste, Besitzerin erkannt');
 
 // ---------- Ausstellen ----------
-t($err(fn() => adm_issue(user_load($adm2), $reader, ['kind' => 'watch']), 403, 'Superuser'), 'Ausstellen: Admin ohne Superuser → 403');
+t($err(fn() => adm_issue(user_load($adm2), $reader, ['kind' => 'watch']), 403, 'RootAdmin'), 'Ausstellen: Admin ohne RootAdmin → 403');
 t($err(fn() => adm_issue(user_load($super), $plain, []), 400, 'Admin-Recht'), 'Ausstellen: Konto ohne admin.access → abgelehnt');
 t($err(fn() => adm_issue(user_load($super), $no2fa, []), 400, 'Zwei-Faktor'), 'Ausstellen: Konto ohne 2FA → abgelehnt');
-t($err(fn() => adm_issue(user_load($super), $owner, []), 403, 'Besitzerin'), 'Ausstellen: Superuser für die Besitzerin → 403 (Besitzer-Schutz)');
+t($err(fn() => adm_issue(user_load($super), $owner, []), 403, 'Besitzerin'), 'Ausstellen: RootAdmin für die Besitzerin → 403 (Besitzer-Schutz)');
 $iw = adm_issue(user_load($super), $adm2, ['kind' => 'watch', 'name' => 'Uhr von adm', 'scopes' => ['read', 'panic', 'confirm', 'dangerous']]);
 t((bool)preg_match('/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/', $iw['shown']) && $iw['device']['kind'] === 'watch' && adm_scopes_parse($iw['device']['scopes']) === ['read', 'panic', 'confirm']
     && strpos($iw['uri'], 'gnadmin://pair?v=1&code=') === 0 && (int)$iw['pair_expires'] - time() <= 600, 'Uhr: Code 12 Zeichen, QR-Inhalt, „dangerous“ ohne ausdrückliche Uhren-Freigabe entfernt');
@@ -74,7 +74,7 @@ t((int)$one('SELECT COUNT(*) FROM admin_pair_codes WHERE code_hash = ?', [$iw['c
 $ip = adm_issue(user_load($super), $adm2, ['kind' => 'phone', 'name' => 'Handy adm']);
 t(adm_scopes_parse($ip['device']['scopes']) === array_keys(ADM_SCOPES), 'Handy: Vorgabe = alle Freigaben (begrenzt durch die Rechte der Person)');
 $iwd = adm_issue(user_load($super), $adm2, ['kind' => 'watch', 'scopes' => ['read', 'manage', 'dangerous'], 'watch_dangerous' => true]);
-t(adm_scopes_parse($iwd['device']['scopes']) === ['read', 'manage', 'dangerous'], 'Uhr: „dangerous“ nur mit ausdrücklicher Freigabe des Superusers');
+t(adm_scopes_parse($iwd['device']['scopes']) === ['read', 'manage', 'dangerous'], 'Uhr: „dangerous“ nur mit ausdrücklicher Freigabe des RootAdmins');
 $io = adm_issue(null, $owner, ['kind' => 'phone']);
 t($io['device']['created_name'] === 'root (Server)', 'root (Server) darf auch für die Besitzerin ausstellen');
 t($one("SELECT COUNT(*) FROM admin_audit WHERE action = 'Admin-App: Gerät ausgestellt'") >= 3, 'Ausstellen steht im Audit-Log');
@@ -170,7 +170,7 @@ t($c === 403 && setting('discord_nsfw_off', '') === '1', 'Panik aus nur mit disc
 [$c, $j] = $signed($devW, $kW, 'POST', 'panic', ['on' => 'ja']);
 t($c === 400, 'Panik: „on“ muss true/false sein');
 [$c, $j] = $signed($devP, $kP, 'POST', 'backup_run', []);
-t($c === 403 && strpos($j['error'], 'Superuser') !== false && !glob(SV_DIR . '/requests/*.json'), 'Backup über Handy eines Nicht-Superusers → 403');
+t($c === 403 && strpos($j['error'], 'RootAdmin') !== false && !glob(SV_DIR . '/requests/*.json'), 'Backup über Handy eines Nicht-RootAdmins → 403');
 [$c, $j] = $signed($devP, $kP, 'POST', 'maintenance', ['on' => true]);
 t($c === 200 && setting('maintenance', '0') === '1', 'Handy (manage + system.manage): Wartungsmodus an');
 [$c] = $signed($devP, $kP, 'POST', 'maintenance', ['on' => false]);
@@ -202,12 +202,12 @@ t($c === 400 && strpos($j['error'], 'Besitzerin') !== false, 'Besitzerin kann au
 t($c === 200 && !ban_user_banned($plain), 'Bann aufgehoben');
 t((int)$one("SELECT COUNT(*) FROM admin_audit WHERE action = 'Admin-App: Aktion abgelehnt'") >= 3, 'abgelehnte Aktionen stehen im Audit-Log');
 
-// ---------- Superuser: Server-Aufträge ----------
+// ---------- RootAdmin: Server-Aufträge ----------
 $is = adm_issue(user_load($super), $super, ['kind' => 'phone']); [$kS, $pubS] = $mkkey();
 [, $j] = $pair($is['shown'], $pubS, 'phone'); $devS = (string)$j['device_id'];
 [$c, $j] = $signed($devS, $kS, 'POST', 'backup_run', []);
 $req = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob(SV_DIR . '/requests/*.json'));
-t($c === 200 && count($req) === 1 && $req[0]['action'] === 'backup' && $req[0]['by'] === 'sup' . $sfx, 'Superuser: Backup-Auftrag für den Agent (by = Person)');
+t($c === 200 && count($req) === 1 && $req[0]['action'] === 'backup' && $req[0]['by'] === 'sup' . $sfx, 'RootAdmin: Backup-Auftrag für den Agent (by = Person)');
 [$c, $j] = $signed($devS, $kS, 'POST', 'firewall_open', ['ports' => '25565', 'proto' => 'tcp', 'comment' => 'Minecraft']);
 $req = array_values(array_filter(array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob(SV_DIR . '/requests/*.json')), fn($r) => $r['action'] === 'fw_open'));
 t($c === 200 && count($req) === 1 && $req[0]['arg'] === '25565/tcp - Minecraft', 'Firewall öffnen → Auftrag fw_open');
@@ -222,14 +222,14 @@ set_setting('server_stepup', '1');
 set_setting('server_stepup', '0');
 t($c === 400 && strpos($j['error'], 'Zentrale') !== false, 'Zusatz-Bestätigung an → Firewall nur in der Zentrale');
 [$c, $j] = $signed($devS, $kS, 'GET', 'devices', null, ['all' => '1']);
-t($c === 200 && $j['all'] === true && count($j['devices']) >= 6, 'Superuser: alle Geräte');
+t($c === 200 && $j['all'] === true && count($j['devices']) >= 6, 'RootAdmin: alle Geräte');
 
 // ---------- Geräte sperren ----------
 [$c, $j] = $signed($devR, $kR, 'POST', 'device_revoke', ['device' => $devP]);
-t($c === 403 && adm_device_state(adm_device_by_pub($devP)) === 'aktiv', 'Fremdes Gerät sperren ohne Superuser → 403');
+t($c === 403 && adm_device_state(adm_device_by_pub($devP)) === 'aktiv', 'Fremdes Gerät sperren ohne RootAdmin → 403');
 [$c, $j] = $signed($devS, $kS, 'POST', 'device_revoke', ['device' => (string)$io['device']['pub_id']]);
 t($c === 403 && strpos($j['error'], 'Besitzerin') !== false, 'Gerät der Besitzerin sperrt nur sie selbst');
-t($err(fn() => adm_revoke(user_load($adm2), $devS), 403), 'adm_revoke: fremdes Gerät ohne Superuser → 403');
+t($err(fn() => adm_revoke(user_load($adm2), $devS), 403), 'adm_revoke: fremdes Gerät ohne RootAdmin → 403');
 
 // ---------- Widerruf bei Bann ----------
 [$c, $j] = $signed($devS, $kS, 'POST', 'ban', ['who' => 'adm' . $sfx, 'reason' => 'Test: Admin gebannt', 'kind' => 'perm']);
@@ -282,7 +282,7 @@ file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time() - 30, '
 [$c, $j] = $signed($devS, $kS, 'GET', 'overview');
 t($c === 200 && $j['server']['cpu']['pct'] === 50.0 && $j['server']['ram']['pct'] === 75.0 && $j['server']['disk'][0]['pct'] === 25.0 && $j['server']['net']['rx_bps'] === 10
     && $j['server']['services'][1]['active'] === false && count($j['backups']) === 2 && $j['backups'][1]['name'] === 'box' && $j['backups'][1]['ok'] === true, 'Übersicht: CPU/RAM/Platte/Netz, Dienste, letztes Backup je Ziel');
-t(isset($j['bans']['active']) && $j['superuser'] === true, 'Übersicht: Banne mit Aufmerksamkeit, Superuser-Kennzeichen');
+t(isset($j['bans']['active']) && $j['superuser'] === true, 'Übersicht: Banne mit Aufmerksamkeit, RootAdmin-Kennzeichen');
 [$c, $j] = $signed((string)$io['device']['pub_id'], $kO, 'GET', 'overview');
 t($c === 200 && is_array($j['open']) && isset($j['server'], $j['bans'], $j['recent_audit']), 'Übersicht der Besitzerin (alle Rechte, alle Meldungs-Quellen geladen)');
 
@@ -300,13 +300,13 @@ $_SERVER['REMOTE_ADDR'] = '203.0.113.50';
 // ---------- Zentrale (Bereich) ----------
 $tab = (string)file_get_contents($root . '/inc/admin/admindev_tab.php');
 t(strpos($tab, 'if (!adm_is_superuser($me))') !== false && strpos($tab, 'sv_stepup($me') !== false && strpos($tab, 'data-qr=') !== false && strpos($tab, 'sz-') !== false,
-    'Bereich: ausstellen nur Superuser mit erneuter 2FA, QR über qr.js, 4er-Raster');
+    'Bereich: ausstellen nur RootAdmins mit erneuter 2FA, QR über qr.js, 4er-Raster');
 $render = function (int $uid) { auth_start_session(user_load($uid)); current_user(true); ob_start(); try { admin_admindev_view(); } catch (Throwable $e) { echo 'EXC ' . $e->getMessage(); } return (string)ob_get_clean(); };
 $hS = $render($super); $hA = $render($adm2);
-t(strpos($hS, 'Gerät hinzufügen') !== false && strpos($hS, 'Alle Admin-Geräte') !== false && strpos($hS, 'name="password"') !== false && strpos($hS, 'EXC') === false, 'Ansicht Superuser: ausstellen (mit Passwort + 2FA) + alle Geräte');
-t(strpos($hA, 'Gerät hinzufügen') === false && strpos($hA, 'Meine Admin-Geräte') !== false && strpos($hA, 'nur Superuser') !== false && strpos($hA, 'EXC') === false, 'Ansicht Admin: nur eigene Geräte, kein Ausstellen');
+t(strpos($hS, 'Gerät hinzufügen') !== false && strpos($hS, 'Alle Admin-Geräte') !== false && strpos($hS, 'name="password"') !== false && strpos($hS, 'EXC') === false, 'Ansicht RootAdmin: ausstellen (mit Passwort + 2FA) + alle Geräte');
+t(strpos($hA, 'Gerät hinzufügen') === false && strpos($hA, 'Meine Admin-Geräte') !== false && strpos($hA, 'nur RootAdmins') !== false && strpos($hA, 'EXC') === false, 'Ansicht Admin: nur eigene Geräte, kein Ausstellen');
 auth_start_session(user_load($adm2)); current_user(true);
-t((function () use ($reader) { try { admin_admindev_post('adm_issue', ['who' => '#' . $reader]); return false; } catch (InvalidArgumentException $e) { return strpos($e->getMessage(), 'Superuser') !== false; } })(), 'Zentrale: Ausstellen als Nicht-Superuser abgelehnt');
+t((function () use ($reader) { try { admin_admindev_post('adm_issue', ['who' => '#' . $reader]); return false; } catch (InvalidArgumentException $e) { return strpos($e->getMessage(), 'RootAdmin') !== false; } })(), 'Zentrale: Ausstellen als Nicht-RootAdmin abgelehnt');
 auth_start_session(user_load($super)); current_user(true); unset($_SESSION['sv_stepup']);
 t((function () use ($owner) { try { admin_admindev_post('adm_issue', ['who' => '#' . $owner, 'password' => 'falsch', 'code' => '000000']); return false; } catch (InvalidArgumentException $e) { return true; } })()
     && !isset($_SESSION['adm_new']), 'Zentrale: Ausstellen ohne gültige 2FA-Bestätigung abgelehnt');

@@ -1141,8 +1141,8 @@ ausgeblendet	hidden	masquée	非表示
 eingeblendet	shown	affichée	表示
 Eigene Anmeldung einblenden	Show own sign-in	Afficher la connexion propre	独自ログインを表示
 Eigene Anmeldung ausblenden	Hide own sign-in	Masquer la connexion propre	独自ログインを非表示
-Superuser = Panel-Admin (über GhostNode-Anmeldung)	Superuser = panel admin (via GhostNode sign-in)	Superutilisateur = admin du panneau (via la connexion GhostNode)	スーパーユーザー = パネル管理者（GhostNode ログイン経由）
-Superuser = Mastodon-Admin (über GhostNode-Anmeldung)	Superuser = Mastodon admin (via GhostNode sign-in)	Superutilisateur = admin Mastodon (via la connexion GhostNode)	スーパーユーザー = Mastodon 管理者（GhostNode ログイン経由）
+RootAdmin = Panel-Admin (über GhostNode-Anmeldung)	RootAdmin = panel admin (via GhostNode sign-in)	RootAdmin = admin du panneau (via la connexion GhostNode)	RootAdmin = パネル管理者（GhostNode ログイン経由）
+RootAdmin = Mastodon-Admin (über GhostNode-Anmeldung)	RootAdmin = Mastodon admin (via GhostNode sign-in)	RootAdmin = admin Mastodon (via la connexion GhostNode)	RootAdmin = Mastodon 管理者（GhostNode ログイン経由）
 # verknüpft	# linked	# lié(s)	# 件連携
 🔑 Panel-Admin öffnen ↗	🔑 Open panel admin ↗	🔑 Ouvrir l’admin du panneau ↗	🔑 パネル管理を開く ↗
 🔑 Mastodon-Verwaltung öffnen ↗	🔑 Open Mastodon administration ↗	🔑 Ouvrir l’administration Mastodon ↗	🔑 Mastodon 管理を開く ↗
@@ -1269,12 +1269,12 @@ Unbegrenzt	Unlimited	Illimité	無制限
 CPU %	CPU %	CPU %	CPU %
 RAM GB	RAM GB	RAM Go	RAM GB
 Platte GB	Disk GB	Disque Go	ディスク GB
-GhostNode Admin / Superuser	GhostNode Admin / superuser	GhostNode Admin / superutilisateur	GhostNode Admin / スーパーユーザー
+GhostNode Admin / RootAdmin	GhostNode Admin / RootAdmin	GhostNode Admin / RootAdmin	GhostNode Admin / RootAdmin
 Redakteure	Editors	Rédacteurs	編集者
 Supporter	Supporters	Supporters	サポーター
 Mitglied (alle mit Panel-Recht)	Member (everyone with panel access)	Membre (toute personne avec accès au panneau)	メンバー(パネル権限を持つ全員)
 + alle anderen mit Panel-Recht	+ everyone else with panel access	+ toutes les autres personnes avec accès au panneau	+ パネル権限を持つその他全員
-+ Superuser	+ superusers	+ superutilisateurs	+ スーパーユーザー
++ RootAdmin	+ RootAdmins	+ RootAdmins	+ RootAdmin
 Panel-Konten (mit GhostNode verknüpft)	Panel accounts (linked with GhostNode)	Comptes du panneau (liés à GhostNode)	パネルアカウント(GhostNode と連携)
 Panel-Konto	Panel account	Compte du panneau	パネルアカウント
 manuell	manual	manuel	手動
@@ -1290,7 +1290,7 @@ Mehr Server als erlaubt	More servers than allowed	Plus de serveurs que permis	�
 ⚠ Der letzte Abgleich ist über 2 Stunden alt – läuft der Agent?	⚠ The last sync is more than 2 hours old – is the agent running?	⚠ La dernière synchronisation date de plus de 2 heures – l'agent tourne-t-il ?	⚠ 前回の同期から2時間以上経過しています – エージェントは動いていますか?
 Panel-Grenzen gespeichert – der Server übernimmt sie innerhalb einer Minute.	Panel limits saved – the server applies them within a minute.	Limites du panneau enregistrées – le serveur les applique en moins d'une minute.	パネル上限を保存しました – サーバーが1分以内に反映します。
 Panel-Grenzen unverändert.	Panel limits unchanged.	Limites du panneau inchangées.	パネル上限は変更されていません。
-Nur Superuser können die Panel-Grenzen ändern (ghostnode superuser @name).	Only superusers can change the panel limits (ghostnode superuser @name).	Seuls les superutilisateurs peuvent modifier les limites du panneau (ghostnode superuser @name).	パネル上限を変更できるのはスーパーユーザーのみです(ghostnode superuser @name)。
+Nur RootAdmins können die Panel-Grenzen ändern (ghostnode rootadmin @name).	Only RootAdmins can change the panel limits (ghostnode rootadmin @name).	Seuls les RootAdmins peuvent modifier les limites du panneau (ghostnode rootadmin @name).	パネル上限を変更できるのはRootAdminのみです(ghostnode rootadmin @name)。
 // 9.6 Mail-Programme (postfach.php?ordner=programme, inc/modules/mailprog_view.php)
 Mail-Programm	Mail app	Logiciel de messagerie	メールアプリ
 Mail-Programm einrichten	Set up a mail app	Configurer un logiciel de messagerie	メールアプリの設定
@@ -1508,7 +1508,7 @@ Mastodon steht für dieses Konto nicht zur Verfügung.	Mastodon is not available
 zurücksetzen	reset	réinitialiser	リセット
 entfernen	remove	retirer	削除
 alle IP-Sperren entfernen	remove all IP blocks	retirer tous les blocages d'IP	すべての IP ブロックを削除
-Ändern: nur Superuser.	Changing: superusers only.	Modification : superutilisateurs uniquement.	変更: スーパーユーザーのみ。
+Ändern: nur RootAdmins.	Changing: RootAdmins only.	Modification : RootAdmins uniquement.	変更: RootAdminのみ。
 // Reddit (privat) – nur Besitzerin (assets/js/reddit-private.js, inc/modules/redditprivate.php)
 Reddit (privat)	Reddit (private)	Reddit (privé)	Reddit（非公開）
 🎲 Zufälliger Beitrag	🎲 Random post	🎲 Publication au hasard	🎲 ランダムな投稿
@@ -1554,7 +1554,7 @@ Freigaben (leer = Vorgabe: Uhr ansehen + Panik + Bestätigen · Handy alles, beg
 Zur Sicherheit Passwort und 2FA erneut bestätigen:	For security, confirm your password and 2FA again:	Par sécurité, confirmez à nouveau votre mot de passe et la 2FA :	安全のため、パスワードと2FAをもう一度確認してください：
 ✓ Bestätigt (gilt noch einige Minuten).	✓ Confirmed (valid for a few more minutes).	✓ Confirmé (valable encore quelques minutes).	✓ 確認済み（あと数分有効）。
 In der Admin-App „Gerät anmelden“ wählen und den QR-Code scannen oder den Code eintippen:	In the admin app choose “Register device” and scan the QR code or type the code:	Dans l'app d'administration, choisissez « Enregistrer l'appareil » et scannez le QR code ou saisissez le code :	管理アプリで「デバイスを登録」を選び、QRコードを読み取るかコードを入力してください：
-Neue Admin-Geräte stellen nur Superuser aus. Bitte eine Person mit Superuser-Recht fragen.	Only superusers issue new admin devices. Please ask a person with superuser rights.	Seuls les superutilisateurs émettent de nouveaux appareils d'administration. Demandez à une personne ayant ce droit.	新しい管理デバイスを発行できるのはスーパーユーザーだけです。スーパーユーザー権限を持つ人に依頼してください。
+Neue Admin-Geräte stellen nur RootAdmins aus. Bitte eine Person mit RootAdmin-Recht fragen.	Only RootAdmins issue new admin devices. Please ask a person with RootAdmin rights.	Seuls les RootAdmins émettent de nouveaux appareils d'administration. Demandez à une personne ayant ce droit.	新しい管理デバイスを発行できるのはRootAdminだけです。RootAdmin権限を持つ人に依頼してください。
 Uhr oder Handy verloren? Hier sofort sperren – auch aus der Handy-App. Ein Bann oder der Entzug des Admin-Rechts sperrt alle Geräte automatisch.	Lost your watch or phone? Block it here right away – also from the phone app. A ban or losing the admin right blocks all devices automatically.	Montre ou téléphone perdu ? Bloquez-le ici immédiatement – aussi depuis l'app mobile. Un bannissement ou le retrait du droit d'admin bloque automatiquement tous les appareils.	ウォッチやスマートフォンを紛失しましたか？ここですぐにブロックできます（スマートフォンアプリからも可）。BANまたは管理者権限の剥奪で、すべてのデバイスが自動的にブロックされます。
 Gerät ausgestellt – Einmal-Code unten (10 Minuten gültig).	Device issued – one-time code below (valid for 10 minutes).	Appareil émis – code à usage unique ci-dessous (valable 10 minutes).	デバイスを発行しました。ワンタイムコードは下にあります（10分間有効）。
 // 🔄 Updates: Admin → Server, Karte „Updates“ (inc/admin/versionen_card.php, ghostnode versionen)
@@ -1595,7 +1595,7 @@ Noch keine Änderungen.	No changes yet.	Aucune modification pour l'instant.	変�
 So verbindest du einen Client	How to connect a client	Comment connecter un client	クライアントの接続方法
 🧠 Token ausstellen	🧠 Issue token	🧠 Émettre un jeton	🧠 トークンを発行
 MCP-Server ist nicht eingerichtet	MCP server is not set up	Le serveur MCP n'est pas configuré	MCP サーバーは未設定です
-Diesen Bereich verwalten nur Superuser.	Only superusers manage this area.	Seuls les superutilisateurs gèrent cette section.	この領域はスーパーユーザーのみが管理します。
+Diesen Bereich verwalten nur RootAdmins.	Only RootAdmins manage this area.	Seuls les RootAdmins gèrent cette section.	この領域はRootAdminのみが管理します。
 Nur lesen (suchen, lesen, Verlauf – keine Änderungen)	Read only (search, read, history – no changes)	Lecture seule (recherche, lecture, historique – aucune modification)	読み取り専用（検索・閲覧・履歴のみ、変更不可）
 jede Änderung ist ein Git-Commit	every change is a Git commit	chaque modification est un commit Git	変更はすべて Git コミットになります
 nicht erreichbar	unreachable	injoignable	接続できません
@@ -1663,7 +1663,7 @@ Neues Ziel oder Zugang ändern nur im Terminal	New destination or access changes
 Der private age-Schlüssel gehört nie auf den Server	The private age key never belongs on the server	La clé privée age ne doit jamais se trouver sur le serveur	age の秘密鍵は決してサーバーに置かないでください
 Test, Hochladen und An/Aus auch im Bereich	Test, upload and on/off also in the section	Test, envoi et activation aussi dans la section	テスト、アップロード、オン/オフはこのセクションでも
 Nur mit dem Recht „System“ (system.manage)	Only with the “System” permission (system.manage)	Uniquement avec le droit « Système » (system.manage)	「システム」権限（system.manage）が必要です
-Nur Superuser (ghostnode superuser @name)	Superusers only (ghostnode superuser @name)	Superutilisateurs uniquement (ghostnode superuser @name)	スーパーユーザーのみ（ghostnode superuser @name）
+Nur RootAdmins (ghostnode rootadmin @name)	RootAdmins only (ghostnode rootadmin @name)	RootAdmins uniquement (ghostnode rootadmin @name)	RootAdminのみ（ghostnode rootadmin @name）
 Bestätigung für Server-Aufträge	Confirmation for server jobs	Confirmation des tâches serveur	サーバージョブの確認
 Details nur mit dem Recht „System“	Details only with the “System” permission	Détails uniquement avec le droit « Système »	詳細は「システム」権限が必要です
 Server & Cloud	Server & cloud	Serveur & cloud	サーバーとクラウド

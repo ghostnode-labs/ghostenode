@@ -5,9 +5,9 @@
  *   • Stand: Knot läuft?, ns1/ns2 (Namen, Adressen), Serial je Zone auf ns1 und ns2 (gleich?), Kopplung, DNSSEC mit DS-Eintrag
  *   • Zonen anlegen/entfernen, Einträge je Zone (anlegen, ändern, löschen – Prüfung je Typ hier, im Agent und im Root-Script)
  *   • Übernahme der aktuell öffentlichen Einträge (Vorschau → aktivieren), Import einer Zonendatei (Upload), Prüfung mit Registrar-Schritten
- *   • Externe Sekundär-Nameserver (z. B. die des Hosters): eintragen/entfernen (Aufträge dns_ext_add/dns_ext_del, nur Superuser),
+ *   • Externe Sekundär-Nameserver (z. B. die des Hosters): eintragen/entfernen (Aufträge dns_ext_add/dns_ext_del, nur RootAdmins),
  *     Serial-Stand je Zone; der TSIG-Schlüssel für den Anbieter liegt nur auf dem Server (Datei 0600), nie hier
- * Die Webseite führt nie selbst etwas als root aus: jede Änderung ist ein Auftrag an den Server-Agent (sv_request – Superuser,
+ * Die Webseite führt nie selbst etwas als root aus: jede Änderung ist ein Auftrag an den Server-Agent (sv_request – RootAdmin,
  * ggf. Passwort + 2FA und Server-Code, Protokoll), den das Root-Script mit denselben Funktionen wie im Terminal ausführt.
  * Der Stand kommt aus status.json → „dns“ (vom Root-Script ohne Schlüssel geschrieben). Der TSIG-Schlüssel erscheint hier nie.
  * Recht: system.manage (wie alle Server-Bereiche). Eigene Umsetzung für GhostNode.
@@ -281,7 +281,7 @@ function dns_preview_for(?array $st, string $d): ?array {
 function admin_dns_post(string $act, array $in): string {
     $u = current_user();
     if (!$u || !empty($u['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
-    if (!sv_is_superuser($u)) throw new InvalidArgumentException('Nur Superuser dürfen Server-Aufträge geben – auf dem Server: ghostnode superuser @' . (string)$u['username']);
+    if (!sv_is_superuser($u)) throw new InvalidArgumentException('Nur RootAdmins dürfen Server-Aufträge geben – auf dem Server: ghostnode rootadmin @' . (string)$u['username']);
     $st = dns_state();
     if (!$st || ($st['role'] ?? '') !== 'primaer') throw new InvalidArgumentException('Die eigenen Nameserver sind auf diesem Server nicht eingerichtet (auf dem Server: ghostnode dns install).');
     $zones = dns_zones($st);
@@ -685,7 +685,7 @@ function admin_dns_view(): void {
             . '<p class="muted small">Danach erscheinen hier Zonen, Einträge, Übernahme, DNSSEC und die Prüfung. Anleitung: server/ROOTSERVER.md → „Eigene Nameserver“.</p></div></div>';
         return;
     }
-    $can = sv_is_superuser($me) && empty($me['preview']); $why = $can ? '' : 'Nur Superuser dürfen DNS ändern (ghostnode superuser @name).';
+    $can = sv_is_superuser($me) && empty($me['preview']); $why = $can ? '' : 'Nur RootAdmins dürfen DNS ändern (ghostnode rootadmin @name).';
     if ($st['role'] !== 'primaer') { echo '<div class="gna-grid nx-masonry"><div class="panel sz-m"><p>Dieser Server ist der Sekundär-Nameserver (ns2) – verwaltet wird auf ns1.</p></div></div>'; return; }
     if ($can && sv_strict()) {
         $su = sv_stepup_ok();

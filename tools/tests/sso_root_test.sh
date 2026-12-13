@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC1111,SC2218   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
-# Tests für die GhostNode-Anmeldung als Standard (Panel + Mastodon), „ghostnode … sso an|aus“, Superuser → Admin (Block „gn-sso“,
+# Tests für die GhostNode-Anmeldung als Standard (Panel + Mastodon), „ghostnode … sso an|aus“, RootAdmin → Admin (Block „gn-sso“,
 # mstdn_admin_sync, mstdn_sso_link) und die Agent-Aufträge pel_local_login / mstdn_local_login – nur mit Mocks: kein Panel, kein Docker,
 # keine Dienste, alle Pfade in einem Wegwerf-Ordner. Ist nginx installiert, werden die erzeugten Blöcke zusätzlich mit „nginx -t“ geprüft
 # (eigene Test-Konfiguration, kein laufender nginx). Aufruf: bash tools/tests/sso_root_test.sh (läuft auch in server_root_test.sh mit)
@@ -110,8 +110,8 @@ if [ -n "$REAL_NGINX" ]; then
     done
 fi
 
-# ---- Superuser → Panel-Admin (pel_php_boot + Webseite gemockt)
-printf '%s\n' '# Superuser' anna bert > "$CONF_DIR/superusers"
+# ---- RootAdmin → Panel-Admin (pel_php_boot + Webseite gemockt)
+printf '%s\n' '# RootAdmin' anna bert > "$CONF_DIR/superusers"
 runuser() { shift 3; "$@"; }   # runuser -u BENUTZER -- php … → Mock-php
 php() {   # Mock der Webseite (tools/sso-admin.php)
     case "$2" in
@@ -125,12 +125,12 @@ pel_save
 MOCK_SUBS='{"anna":"5","bert":"9"}'; MOCK_PEL='{"managed":[11],"granted":["5"],"revoked":[],"admins":["5"]}'
 : > "$OUT"; pel_admin_sync; rc=$?
 is "$rc" 0 "Panel-Admin-Abgleich läuft"
-grep -qx 'anna' "$T/subs.in" && ! grep -q 'Superuser' "$T/subs.in"; t $(( $? == 0 )) "Superuser-Liste an die Webseite (ohne Kommentare)"
+grep -qx 'anna' "$T/subs.in" && ! grep -q 'RootAdmin' "$T/subs.in"; t $(( $? == 0 )) "RootAdmin-Liste an die Webseite (ohne Kommentare)"
 grep -qx 'GN_SUBS=5,9' "$T/boot.args" && grep -qx 'GN_PREV=\[\]' "$T/boot.args"; t $(( $? == 0 )) "Panel bekommt die subs über Umgebungsvariablen, erster Lauf ohne frühere Vergaben"
 grep -q '"managed":\[11\]' "$CONF_DIR/sso-admin-pelican.json" && [ "$(stat -c %a "$CONF_DIR/sso-admin-pelican.json")" = 600 ]; t $(( $? == 0 )) "Zustand (wer vom Abgleich Admin wurde) in sso-admin-pelican.json, 0600"
 grep -q '"granted":\["5"\]' "$T/weblog"; t $(( $? == 0 )) "Ergebnis geht ins Protokoll der Webseite"
 grep -q '"admin_subs":\["5"\]' "$PEL_STATE"; t $(( $? == 0 )) "Status für die Admin-Karte: admin_subs"
-grep -q 'OK Panel-Admin für Superuser: 1 Admin(s) über GhostNode · 1 vergeben · 0 entzogen' "$OUT"; t $(( $? == 0 )) "Meldung mit Anzahl"
+grep -q 'OK Panel-Admin für RootAdmin: 1 Admin(s) über GhostNode · 1 vergeben · 0 entzogen' "$OUT"; t $(( $? == 0 )) "Meldung mit Anzahl"
 MOCK_PEL='{"managed":[],"granted":[],"revoked":["5"],"admins":[]}'; pel_admin_sync
 grep -qx 'GN_PREV=\[11\]' "$T/boot.args"; t $(( $? == 0 )) "zweiter Lauf: frühere Vergaben gehen mit (nur diese dürfen entzogen werden)"
 cp "$CONF_DIR/sso-admin-pelican.json" "$T/st.bak"; MOCK_PEL='kaputt'; : > "$OUT"; pel_admin_sync; rc=$?
@@ -147,7 +147,7 @@ if command -v php >/dev/null 2>&1 || [ -x /usr/bin/php ]; then
     "$PHPBIN" -l "$T/lint.php" >/dev/null 2>&1; t $(( $? == 0 )) "Panel-PHP: Syntax (php -l)"
 fi
 
-# ---- Superuser → Mastodon-Admin (Rails runner gemockt)
+# ---- RootAdmin → Mastodon-Admin (Rails runner gemockt)
 mstdn_rails_in() { printf '%s\n' "$@" > "$T/rails.args"; printf '%s\n' "${MOCK_RB:-}"; }
 MSTDN_SSO=1; mstdn_save
 MOCK_SUBS='{"anna":"5"}'; MOCK_RB='GNSYNC={"managed":{"3":0},"granted":["5"],"revoked":[],"admins":["5"]}'
@@ -175,7 +175,7 @@ unset MOCK_LINK
 
 # ---- ghostnode sso admin-sync / superuser lösen den Abgleich aus
 SD=$(root_func sso_cmd); grep -q 'flock -n 9' <<<"$SD" && grep -q 'pel_admin_sync || rc=1' <<<"$SD" && grep -q 'mstdn_admin_sync || rc=1' <<<"$SD"; t $(( $? == 0 )) "ghostnode sso admin-sync: Panel + Mastodon, ein Lauf zur Zeit"
-[ "$(root_func cmd_superuser | grep -c 'ARGS=(admin-sync); sso_cmd || true')" = 2 ]; t $(( $? == 0 )) "ghostnode superuser @name / -d @name: Abgleich gleich danach"
+[ "$(root_func cmd_superuser | grep -c 'ARGS=(admin-sync); sso_cmd || true')" = 2 ]; t $(( $? == 0 )) "ghostnode rootadmin @name / -d @name: Abgleich gleich danach"
 grep -q '    sso) sso_cmd ;;' "$RSRC" && grep -q '\[ "\$CMD" = sso \] && continue' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode sso“ eingehängt"
 grep -q 'pel_admin_sync || true' <<<"$(root_func pel_install)"; t $(( $? == 0 )) "ghostnode pelican update: Abgleich"
 grep -q 'mstdn_admin_sync || true' <<<"$(root_func mstdn_install)"; t $(( $? == 0 )) "ghostnode mastodon update: Abgleich"
@@ -211,7 +211,7 @@ grep -q "^an \['bash', '/opt/x/ghostnode-root.sh', 'pelican', 'sso', 'aus'\]" "$
 grep -q "^aus \['bash', '/opt/x/ghostnode-root.sh', 'mastodon', 'sso', 'an'\]" "$T/agent.log"; t $(( $? == 0 )) "Agent: mstdn_local_login aus → ghostnode mastodon sso an"
 grep -q "^bad sh sh" "$T/agent.log"; t $(( $? == 0 )) "Agent: Argument außer an|aus abgelehnt"
 grep -q "^none False" "$T/agent.log" && grep -q "^first True soon False later True \['bash', '/opt/x/ghostnode-root.sh', 'sso', 'admin-sync'\]" "$T/agent.log"; t $(( $? == 0 )) "Agent: Abgleich alle 10 Minuten (nur mit Panel/Mastodon), im Hintergrund"
-root_grep -q "ok, why = superuser_ok(by)" && root_grep -q "if act in ('pel_local_login', 'mstdn_local_login'):"; t $(( $? == 0 )) "Agent: neue Aufträge laufen durch die Superuser-Prüfung wie alle anderen"
+root_grep -q "ok, why = superuser_ok(by)" && root_grep -q "if act in ('pel_local_login', 'mstdn_local_login'):"; t $(( $? == 0 )) "Agent: neue Aufträge laufen durch die RootAdmin-Prüfung wie alle anderen"
 [[ "mstdn_local_login" =~ ^[a-z_]{2,20}$ ]]; t $(( $? == 0 )) "Agent: Auftragsnamen passen ins Muster [a-z_]{2,20}"
 
 [ -n "$REAL_NGINX" ] && echo "  (nginx -t geprüft: $(grep -c "NGXRAN 0" "$T/ngxran" 2>/dev/null || echo 0) Blöcke)"

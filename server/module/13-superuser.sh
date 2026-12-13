@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Modul gn-superuser: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
-# >>> gn-superuser (Superuser-Liste /etc/ghostnode/superusers – Terminal „ghostnode superuser …“ und Zentrale → 👑 Superuser über die
+# >>> gn-superuser (RootAdmin-Liste /etc/ghostnode/superusers – Terminal „ghostnode rootadmin …“ und Zentrale → 👑 RootAdmin über die
 # Agent-Aufträge superuser_add/superuser_del; Tests: tools/tests/superuser_root_test.sh). Eine Zeile je Webseiten-Benutzername, „#“ = Kommentar;
 # verglichen wird ohne „@“ und ohne Groß/Klein (wie superuser_ok im Agent und sv_superusers auf der Webseite). Namen wie auf der Webseite
 # (Buchstaben, Ziffern, _ . -; 3–32 Zeichen), aber nie mit „.“ oder „-“ am Anfang – so kann ein Name nie als Option gelesen werden.
-# Der letzte Superuser wird nie ohne „--force“ entfernt (sonst dürfte niemand mehr Server-Aufträge geben).
+# Der letzte RootAdmin wird nie ohne „--force“ entfernt (sonst dürfte niemand mehr Server-Aufträge geben).
 su_py() {   # su_py ok NAME | list DATEI | has DATEI NAME | left DATEI NAME | del DATEI NAME
     python3 -I -c '
 import os, sys, unicodedata
@@ -33,7 +33,7 @@ if op == "del":
     os.chmod(tmp, 0o644); os.replace(tmp, f); sys.exit(0)
 sys.exit(2)' "$@"
 }
-cmd_superuser() {   # ghostnode superuser [list|NAME|add NAME|-d NAME [--force]] – 9.5.3: wer Server-Aufträge aus dem Admin-Bereich geben darf
+cmd_superuser() {   # ghostnode rootadmin [list|NAME|add NAME|-d NAME [--force]] – 9.5.3: wer Server-Aufträge aus dem Admin-Bereich geben darf
     local f=$CONF_DIR/superusers sub name force=0 yes=${YES:-0} a pos=()
     for a in "${ARGS[@]}"; do case "$a" in --force) force=1 ;; --yes|-y) yes=1 ;; *) pos+=("$a") ;; esac; done
     sub=${pos[0]:-list}; name=${pos[1]:-}
@@ -41,46 +41,46 @@ cmd_superuser() {   # ghostnode superuser [list|NAME|add NAME|-d NAME [--force]]
     touch "$f"; chown root:root "$f"; chmod 644 "$f"
     case "$sub" in
         list|-l|liste)
-            if [ -n "$(su_py list "$f")" ]; then ok "Superuser (dürfen Server-Aufträge geben):"; su_py list "$f" | sed 's/^/    /'
-            else ok "Keine Superuser eingetragen – niemand darf Server-Aufträge geben. Eintragen: ghostnode superuser <Benutzername>"; fi
-            if [ -n "$(su_py list "$CONF_DIR/besitzerin")" ]; then ok "Besitzerin (darf alles, was Superuser dürfen): $(su_py list "$CONF_DIR/besitzerin")"; fi ;;
-        besitzerin|besitzer|owner)   # 👑 Besitzerin = mehr als Superuser – nur hier im Terminal (der Agent ruft nur „add NAME“/„-d NAME“ auf, nie diesen Zweig)
+            if [ -n "$(su_py list "$f")" ]; then ok "RootAdmin (dürfen Server-Aufträge geben):"; su_py list "$f" | sed 's/^/    /'
+            else ok "Keine RootAdmins eingetragen – niemand darf Server-Aufträge geben. Eintragen: ghostnode rootadmin <Benutzername>"; fi
+            if [ -n "$(su_py list "$CONF_DIR/besitzerin")" ]; then ok "Besitzerin (darf alles, was RootAdmins dürfen): $(su_py list "$CONF_DIR/besitzerin")"; fi ;;
+        besitzerin|besitzer|owner)   # 👑 Besitzerin = mehr als RootAdmin – nur hier im Terminal (der Agent ruft nur „add NAME“/„-d NAME“ auf, nie diesen Zweig)
             su_owner_cmd "$name" "$yes" ;;
         -d|--del|entfernen|weg)
-            [ -n "$name" ] || die "Aufruf: ghostnode superuser -d <Benutzername> [--force]"
-            su_py has "$f" "$name" || die "„$name“ ist kein Superuser (Liste: ghostnode superuser list)."
+            [ -n "$name" ] || die "Aufruf: ghostnode rootadmin -d <Benutzername> [--force]"
+            su_py has "$f" "$name" || die "„$name“ ist kein RootAdmin (Liste: ghostnode rootadmin list)."
             if [ "$(su_py left "$f" "$name")" = 0 ] && [ "$force" != 1 ]; then
-                die "„$name“ ist der letzte Superuser – danach dürfte niemand mehr Server-Aufträge geben. Erst einen anderen eintragen, oder absichtlich: ghostnode superuser -d $name --force"
+                die "„$name“ ist der letzte RootAdmin – danach dürfte niemand mehr Server-Aufträge geben. Erst einen anderen eintragen, oder absichtlich: ghostnode rootadmin -d $name --force"
             fi
-            su_py del "$f" "$name" || die "Superuser-Liste konnte nicht geschrieben werden."
+            su_py del "$f" "$name" || die "RootAdmin-Liste konnte nicht geschrieben werden."
             chown root:root "$f"; chmod 644 "$f"
-            ok "„$name“ ist kein Superuser mehr."
+            ok "„$name“ ist kein RootAdmin mehr."
             ARGS=(admin-sync); sso_cmd || true ;;   # Admin in Panel/Mastodon wieder entziehen (nur, was der Abgleich vergeben hat)
         *)
-            case "$sub" in add|neu|ernennen) [ -n "$name" ] || die "Aufruf: ghostnode superuser add <Benutzername>" ;; *) name=$sub ;; esac
+            case "$sub" in add|neu|ernennen) [ -n "$name" ] || die "Aufruf: ghostnode rootadmin add <Benutzername>" ;; *) name=$sub ;; esac
             su_py ok "$name" || die "Ungültiger Benutzername: $name (3–32 Zeichen: Buchstaben, Ziffern, _ . -; nicht mit . oder - am Anfang)"
             su_py has "$f" "$name" || printf '%s\n' "$name" >> "$f"
-            ok "„$name“ ist jetzt Superuser – nur eingetragene Superuser dürfen Server-Aufträge geben (Liste: ghostnode superuser list)."
+            ok "„$name“ ist jetzt RootAdmin – nur eingetragene RootAdmins dürfen Server-Aufträge geben (Liste: ghostnode rootadmin list)."
             ARGS=(admin-sync); sso_cmd || true ;;   # Admin in Panel/Mastodon (sobald das Konto einmal über GhostNode angemeldet war)
     esac
 }
 # 👑 Besitzerin (owner > superuser, Lead 2026-12-13): die Webseite kennt die Besitzerin (ältestes Admin-Konto), der Root-Agent aber nur, was root festlegt.
 # Darum trägt root ihren Webseiten-Namen einmal ein: /etc/ghostnode/besitzerin (0644 root, genau ein Name). Der Agent (superuser_ok) behandelt diesen
-# Namen wie einen Superuser; die Webseite (roles_is_superuser) nur, wenn das Konto mit diesem Namen auch wirklich die Besitzerin ist. Die Zentrale kann
-# diese Datei nie schreiben (kein Agent-Auftrag dafür); der Name ist für neue Konten gesperrt (roles_su_name_blocked), wie Superuser-Namen.
+# Namen wie einen RootAdmin; die Webseite (roles_is_superuser) nur, wenn das Konto mit diesem Namen auch wirklich die Besitzerin ist. Die Zentrale kann
+# diese Datei nie schreiben (kein Agent-Auftrag dafür); der Name ist für neue Konten gesperrt (roles_su_name_blocked), wie RootAdmin-Namen.
 su_owner_cmd() {   # su_owner_cmd NAME|--entfernen|'' JA(0|1)
     local of=$CONF_DIR/besitzerin name=${1#@} yes=${2:-0} cur yn
     cur=$(su_py list "$of")
     if [ -z "$name" ]; then
-        if [ -n "$cur" ]; then ok "Besitzerin: $cur – darf alles, was Superuser dürfen (ändern: ghostnode superuser besitzerin NAME · entfernen: ghostnode superuser besitzerin --entfernen)"
-        else ok "Keine Besitzerin eingetragen – eintragen: ghostnode superuser besitzerin <Benutzername der Besitzerin auf der Webseite>"; fi
+        if [ -n "$cur" ]; then ok "Besitzerin: $cur – darf alles, was RootAdmins dürfen (ändern: ghostnode rootadmin besitzerin NAME · entfernen: ghostnode rootadmin besitzerin --entfernen)"
+        else ok "Keine Besitzerin eingetragen – eintragen: ghostnode rootadmin besitzerin <Benutzername der Besitzerin auf der Webseite>"; fi
         return 0
     fi
     if [ "$name" = --entfernen ]; then
         [ -n "$cur" ] || { ok "Keine Besitzerin eingetragen – nichts zu tun."; return 0; }
         if [ "$yes" != 1 ]; then
             [ -t 0 ] || die "Ohne Terminal nur mit --yes."
-            read -r -p "Besitzerin „$cur“ austragen (sie darf dann nur noch, was ihr Superuser-Eintrag erlaubt)? [j/N] " yn
+            read -r -p "Besitzerin „$cur“ austragen (sie darf dann nur noch, was ihr RootAdmin-Eintrag erlaubt)? [j/N] " yn
             case "$yn" in j|J|ja|y|yes) ;; *) die "Abgebrochen – nichts geändert." ;; esac
         fi
         rm -f -- "$of"; logger -t ghostnode "Besitzerin ausgetragen: $cur" 2>/dev/null || true
@@ -89,12 +89,12 @@ su_owner_cmd() {   # su_owner_cmd NAME|--entfernen|'' JA(0|1)
     su_py ok "$name" || die "Ungültiger Benutzername: $name (3–32 Zeichen: Buchstaben, Ziffern, _ . -; nicht mit . oder - am Anfang)"
     if [ "$yes" != 1 ]; then
         [ -t 0 ] || die "Ohne Terminal nur mit --yes (bitte vorher den Namen in der Zentrale → Mein Konto prüfen)."
-        read -r -p "Ist „$name“ genau der Benutzername der Besitzerin auf der Webseite? Er darf danach alles, was Superuser dürfen. [j/N] " yn
+        read -r -p "Ist „$name“ genau der Benutzername der Besitzerin auf der Webseite? Er darf danach alles, was RootAdmins dürfen. [j/N] " yn
         case "$yn" in j|J|ja|y|yes) ;; *) die "Abgebrochen – nichts geändert." ;; esac
     fi
-    printf '# 👑 Besitzerin der Webseite (ghostnode superuser besitzerin) – genau ein Name\n%s\n' "$name" > "$of.tmp" || die "Konnte $of nicht schreiben."
+    printf '# 👑 Besitzerin der Webseite (ghostnode rootadmin besitzerin) – genau ein Name\n%s\n' "$name" > "$of.tmp" || die "Konnte $of nicht schreiben."
     chown root:root "$of.tmp"; chmod 644 "$of.tmp"; mv -f -- "$of.tmp" "$of"
     logger -t ghostnode "Besitzerin eingetragen: $name" 2>/dev/null || true
-    ok "„$name“ ist als Besitzerin eingetragen – darf alles, was Superuser dürfen (die Webseite prüft zusätzlich, dass dieses Konto die Besitzerin ist)."
+    ok "„$name“ ist als Besitzerin eingetragen – darf alles, was RootAdmins dürfen (die Webseite prüft zusätzlich, dass dieses Konto die Besitzerin ist)."
 }
 # <<< gn-superuser

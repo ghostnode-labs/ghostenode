@@ -880,7 +880,7 @@ wz hintergrund; grep -q '^Hintergrund: ok' "$WZ"; t $(( $? == 0 )) "hintergrund:
 echo 0 > "$ST/running"; wz status; rc=$?; echo 1 > "$ST/running"; t $(( rc != 0 )) "Container läuft nicht → abgelehnt"; has "$OUT" 'Nextcloud läuft nicht'; t $(( $? == 0 )) "… mit Hinweis"
 sed -i "s/^NC_READY=.*/NC_READY='0'/" "$NC_CONF"; wz status; rc=$?; sed -i "s/^NC_READY=.*/NC_READY='1'/" "$NC_CONF"; t $(( rc != 0 && $(occ_count) == 0 )) "Einrichtung nicht fertig → abgelehnt"
 grep -q 'occ maintenance:mode 2>/dev/null | grep -q "currently enabled"' <<<"$(nc_backup_hook_text)"; t $(( $? == 0 )) "Backup-Hook: beendet keine Wartung, die schon vorher an war (z. B. von den Werkzeugen)"
-# ---- Sicherheitsprüfung (M1–M3, G1–G5): echte Kennung, geschützte Konten, Superuser-Merkmal, Sperren, Abbruch, Wartungs-Marke, Freigabe-Links
+# ---- Sicherheitsprüfung (M1–M3, G1–G5): echte Kennung, geschützte Konten, RootAdmin-Merkmal, Sperren, Abbruch, Wartungs-Marke, Freigabe-Links
 # M1: NOTFALL-ADMIN – schon vor jedem occ-Aufruf abgelehnt, in jeder Schreibweise
 for x in NOTFALL-ADMIN Notfall-Admin notfall-ADMIN; do wz deaktivieren "$x"; rc=$?; t $(( rc != 0 && $(occ_count) == 0 )) "NOTFALL-ADMIN: deaktivieren $x → abgelehnt ohne occ"; done
 has "$OUT" 'nie über die Werkzeuge deaktiviert'; t $(( $? == 0 )) "… mit Grund"
@@ -894,26 +894,26 @@ STUB_UINFO_RAW='kaputt'; export STUB_UINFO_RAW; wz deaktivieren 42; rc=$?; unset
 STUB_UINFO_RAW='{"user_id":"notfall-admin","groups":["admin"]}'; export STUB_UINFO_RAW
 printf '%s\n' 'notfall-admin admin' '42 team' '7 admin,team' 'Anna team' 'nfa team' > "$ST/nc_konten"
 wz deaktivieren nfa; rc=$?; unset STUB_UINFO_RAW; t $(( rc != 0 )) "M1: Kennung, hinter der Nextcloud den Notfall-Admin meldet → nie deaktiviert"; ! occ_called "user:disable"; t $(( $? == 0 )) "… kein user:disable"
-# M2: Konten der Nextcloud-Gruppe admin (+ Notfall-Admin) aus der Zentrale nur mit Superuser-Merkmal; aus dem root-Terminal immer
+# M2: Konten der Nextcloud-Gruppe admin (+ Notfall-Admin) aus der Zentrale nur mit RootAdmin-Merkmal; aus dem root-Terminal immer
 web() { ( GN_NCT_VON=web; export GN_NCT_VON; [ "${1:-}" = su ] && { GN_NCT_SU=1; export GN_NCT_SU; }; shift; wz "$@" ); }
 for c in "aktivieren 7|user:enable" "deaktivieren 7|user:disable" "gruppe_raus 7 team|group:removeuser" "email 7 x@mail.example.org|user:setting" "quota 7 1GB|user:setting" \
          "zweifaktor_aus 7|twofactorauth:disable" "aktivieren NOTFALL-ADMIN|user:enable" "email notfall-admin x@mail.example.org|user:setting" "papierkorb 7|trashbin:cleanup" "versionen 7|versions:cleanup"; do
     in=${c%%|*}; o=${c#*|}
     # shellcheck disable=SC2086
-    web - $in; rc=$?; ! occ_called "$o"; t $(( rc != 0 && $? == 0 )) "M2: Zentrale ohne Superuser: $in (Gruppe admin) → abgelehnt, kein $o"
+    web - $in; rc=$?; ! occ_called "$o"; t $(( rc != 0 && $? == 0 )) "M2: Zentrale ohne RootAdmin: $in (Gruppe admin) → abgelehnt, kein $o"
 done
-has "$OUT" 'Gruppe admin\) – das dürfen nur Superuser'; t $(( $? == 0 )) "… mit Grund"
-web su quota 7 1GB; occ_called "user:setting -- 7 files quota 1 GB"; t $(( $? == 0 )) "M2: Zentrale mit Superuser-Merkmal (vom Agent geprüft): Admin-Konto geht"
+has "$OUT" 'Gruppe admin\) – das dürfen nur RootAdmins'; t $(( $? == 0 )) "… mit Grund"
+web su quota 7 1GB; occ_called "user:setting -- 7 files quota 1 GB"; t $(( $? == 0 )) "M2: Zentrale mit RootAdmin-Merkmal (vom Agent geprüft): Admin-Konto geht"
 wz quota 7 1GB; occ_called "user:setting -- 7 files quota 1 GB"; t $(( $? == 0 )) "M2: root-Terminal: Admin-Konto geht"
 ( GN_NCT_SU=1; export GN_NCT_SU; GN_NCT_VON=web; export GN_NCT_VON; GN_NCT_SU=0 wz quota 7 1GB ); ! occ_called "user:setting"; t $(( $? == 0 )) "M2: Merkmal zählt nur als genau 1"
-web - quota 42 1GB; occ_called "user:setting -- 42 files quota 1 GB"; t $(( $? == 0 )) "M2: Zentrale ohne Superuser: gewöhnliches Konto geht"
+web - quota 42 1GB; occ_called "user:setting -- 42 files quota 1 GB"; t $(( $? == 0 )) "M2: Zentrale ohne RootAdmin: gewöhnliches Konto geht"
 web - gruppe_raus 42 team; occ_called "group:removeuser -- team 42"; t $(( $? == 0 )) "M2: gruppe_raus gewöhnliches Konto geht"
 for in in "gruppe_rein 42 team" "log" "log 5" "zweifaktor_aus 42" "scan alle" "papierkorb alle" "versionen alle"; do
     # shellcheck disable=SC2086
-    web - $in; rc=$?; t $(( rc != 0 && $(occ_count) == 0 )) "M2/M3/G2: Zentrale ohne Superuser: $in → nur Superuser, ohne occ"
+    web - $in; rc=$?; t $(( rc != 0 && $(occ_count) == 0 )) "M2/M3/G2: Zentrale ohne RootAdmin: $in → nur RootAdmins, ohne occ"
 done
-web su gruppe_rein 42 team; occ_called "group:adduser -- team 42"; t $(( $? == 0 )) "gruppe_rein: Superuser geht"
-web su log 5; occ_called "log:tail -- 5"; t $(( $? == 0 )) "log: Superuser geht"
+web su gruppe_rein 42 team; occ_called "group:adduser -- team 42"; t $(( $? == 0 )) "gruppe_rein: RootAdmin geht"
+web su log 5; occ_called "log:tail -- 5"; t $(( $? == 0 )) "log: RootAdmin geht"
 # M2: lost_password_link bleibt „disabled“ – eine neue E-Mail-Adresse führt nie zu einem Passwort-Reset per Mail
 wz email 42 neu@mail.example.org; python3 -I "$NCCFG" config:system:get lost_password_link > "$T/lpl" 2>/dev/null
 is "$(cat "$T/lpl")" "disabled" "M2: lost_password_link bleibt disabled (auch nach email)"
@@ -1015,16 +1015,16 @@ is "$(g 'scan alle')" "/x nextcloud werkzeug scan alle t=3600" "Agent: scan alle
 is "$(g 'email 42 a.b@x.example')" "/x nextcloud werkzeug email 42 a.b@x.example t=120" "Agent: email"
 is "$(grep -c '^G|.*|ERR$' "$T/agent_nct.log")" "0" "Agent: alle gültigen Formen angenommen"
 grep -q '^BAD 0 27$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Injektionen/ungültige Werte abgelehnt ($(grep '^BAD' "$T/agent_nct.log"))"
-grep -q '^SU True True True False False True$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: nur Superuser – 2FA aus, Papierkorb/Versionen aller Konten (unbekannt → ja)"
+grep -q '^SU True True True False False True$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: nur RootAdmins – 2FA aus, Papierkorb/Versionen aller Konten (unbekannt → ja)"
 grep -q '^RE True$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Auftragsname passt zur Prüfung in requests()"
 J=$(sed -n 's/^JOB //p' "$T/agent_nct.log"); python3 -c 'import json,sys; j=json.loads(sys.argv[1]); assert len(j["msg"])==200 and j["time"]==5 and "Geheim12345" not in j["out"]' "$J" 2>/dev/null; t $(( $? == 0 )) "Agent: Hintergrund-Stand begrenzt + geschwärzt"
 grep -q '^JOB2 None None 0$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: ungültiger Stand verworfen"
-grep -q '^SU2 True True True True False False$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: nur Superuser auch Protokoll, gruppe_rein, scan alle – nicht scan/gruppe_raus eines Kontos"
+grep -q '^SU2 True True True True False False$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: nur RootAdmins auch Protokoll, gruppe_rein, scan alle – nicht scan/gruppe_raus eines Kontos"
 grep -q '^NFA ERR ERR ERR ERR ERR$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: NOTFALL-ADMIN nie deaktivieren, „ALLE“ nie als Kennung ($(grep '^NFA' "$T/agent_nct.log"))"
 grep -q '^JOB3 abgebrochen läuft läuft$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: „läuft“ ohne aktive Einheit → abgebrochen"
 grep -q '^MASK https://c.example/s/••• /index.php/s/••• password=•••$' "$T/agent_nct.log" && grep -q '^MASKJOB link /s/•••$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Freigabe-Links + Geheimnisse geschwärzt ($(grep '^MASK ' "$T/agent_nct.log"))"
-grep -q '^ENV env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web GN_NCT_SU=1 bash /x | env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web bash /x$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Herkunft immer, Superuser-Merkmal nur nach eigener Prüfung, geerbte Merkmale entfernt (N3)"
-grep -q '^ENVFG env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web bash /x | env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web GN_NCT_SU=1 bash /x$' "$T/agent_nct.log"; t $(( $? == 0 )) "N1: mit Freigabe-Geräten Superuser-Merkmal nur nach bestätigter Freigabe ($(grep '^ENVFG' "$T/agent_nct.log"))"
+grep -q '^ENV env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web GN_NCT_SU=1 bash /x | env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web bash /x$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Herkunft immer, RootAdmin-Merkmal nur nach eigener Prüfung, geerbte Merkmale entfernt (N3)"
+grep -q '^ENVFG env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web bash /x | env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web GN_NCT_SU=1 bash /x$' "$T/agent_nct.log"; t $(( $? == 0 )) "N1: mit Freigabe-Geräten RootAdmin-Merkmal nur nach bestätigter Freigabe ($(grep '^ENVFG' "$T/agent_nct.log"))"
 grep -q '^MASKJ .*s\\/•••' "$T/agent_nct.log" && ! grep -q 'AbCdEf123456' <(grep '^MASKJ' "$T/agent_nct.log"); t $(( $? == 0 )) "N4: Freigabe-Links in JSON-Schreibweise geschwärzt ($(grep '^MASKJ' "$T/agent_nct.log"))"
 grep -q '^WS (None, None) backup True (1765000000, .werkzeuge.) backup$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Wartung an seit … (Werkzeuge vor Backup-Marke, kaputte Datei ignoriert) ($(grep '^WS' "$T/agent_nct.log"))"
 grep -q "if act == 'nc_tool': cmd = nct_env(cmd, by, fgnote)" "$HERE/../../server/libexec/ghostnode-agent.py" && grep -q "if act == 'nc_tool': o = nct_mask(o)" "$HERE/../../server/libexec/ghostnode-agent.py"; t $(( $? == 0 )) "Agent: requests() reicht Merkmal durch und schwärzt Freigabe-Links"

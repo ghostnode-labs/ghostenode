@@ -637,8 +637,8 @@ function vip_kofi_status(array $x): array {
     if (str_starts_with($m, 'Art ignoriert')) return ['Art ignoriert', 'warn', 'Diese Art ist oben nicht angehakt – anhaken, wenn sie übernommen werden soll.'];
     if (str_starts_with($m, 'Keine Ko-fi-Liste')) return ['keine Liste', 'bad', 'Oben „Neue Unterstützer landen in“ wählen – sonst geht nichts in eine Liste.'];
     if (str_starts_with($m, 'Shop-Bestellung')) return ['Shop-Bestellung', 'ok', 'Steht unten unter „🛒 Ko-fi-Shop“ – nicht in der VIP-Liste.'];
-    if (str_contains($m, 'Supporter: zur Prüfung vorgemerkt')) return ['Supporter – zur Prüfung vorgemerkt', 'warn', 'Zeitstempel fehlt/unplausibel – unten bei „💖 Supporter-Rolle“ prüfen und freigeben (nur Besitzerin/Superuser).'];
-    if (str_contains($m, 'Supporter: wartet auf Verknüpfung')) return ['Supporter – wartet auf Verknüpfung', 'warn', 'Unten bei „💖 Supporter-Rolle“ einem Konto zuordnen (nur Besitzerin/Superuser).'];
+    if (str_contains($m, 'Supporter: zur Prüfung vorgemerkt')) return ['Supporter – zur Prüfung vorgemerkt', 'warn', 'Zeitstempel fehlt/unplausibel – unten bei „💖 Supporter-Rolle“ prüfen und freigeben (nur Besitzerin/RootAdmin).'];
+    if (str_contains($m, 'Supporter: wartet auf Verknüpfung')) return ['Supporter – wartet auf Verknüpfung', 'warn', 'Unten bei „💖 Supporter-Rolle“ einem Konto zuordnen (nur Besitzerin/RootAdmin).'];
     if (str_starts_with($m, 'Schon verarbeitet')) return ['doppelt zugestellt', 'ok', 'Ko-fi hat dieselbe Zahlung zweimal geschickt – nichts zu tun.'];
     if ($m === 'Kein Name.') return ['kein Name', 'warn', 'Anonyme Unterstützung ohne Namen – bei Bedarf von Hand eintragen.'];
     if (str_starts_with($m, 'Selbsttest')) return ['Selbsttest', 'ok', ''];

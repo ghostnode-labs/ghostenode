@@ -11,7 +11,7 @@ Tests: `tools/tests/adminapi_test.php` · Plan: admin repo `docs/plan-admin-app.
 
 ## 1. Device keys and pairing
 
-1. A **superuser** issues a device in the website's control centre (Zentrale → System & Sicherheit → „📱 Admin-Geräte“, password + 2FA are
+1. A **RootAdmin** issues a device in the website's control centre (Zentrale → System & Sicherheit → „📱 Admin-Geräte“, password + 2FA are
    asked again) or root runs `ghostnode admin-geraet neu @account [handy|uhr]` on the server. Only accounts with the right `admin.access`
    and 2FA (TOTP or passkey) can get devices. Devices for the owner's account are issued only by the owner herself (or root).
 2. The website shows a **one-time code** (`XXXX-XXXX-XXXX`, alphabet `A–Z` without `I`/`O` plus `2–9`, case-insensitive, dashes/spaces ignored),
@@ -77,12 +77,12 @@ A device never gets more than its person.
 | `read` | view (overview, logs, bans, devices) – always set |
 | `panic` | panic switch |
 | `confirm` | simple confirmations: start a backup, revoke own devices |
-| `manage` | maintenance mode, revoke other people's devices (superusers) |
+| `manage` | maintenance mode, revoke other people's devices (RootAdmins) |
 | `dangerous` | ban / temporary ban / unban / extend, firewall |
-| `approve` | 🔐 approval requests: list, approve, deny (superusers only; the key must also be registered by root on the server) |
+| `approve` | 🔐 approval requests: list, approve, deny (RootAdmins only; the key must also be registered by root on the server) |
 
 Defaults: **watch** `read, panic, confirm, approve`; **phone** all scopes (effective rights = the person's permissions). A watch gets `dangerous`
-only if the superuser explicitly allowed it when issuing. The app should still ask for the watch PIN / device credential before dangerous
+only if the RootAdmin explicitly allowed it when issuing. The app should still ask for the watch PIN / device credential before dangerous
 actions (app-side rule from the plan).
 
 | Endpoint | Method | Scopes | Permission | Extra |
@@ -90,15 +90,15 @@ actions (app-side rule from the plan).
 | `overview` | GET | read | `admin.access` | sections depend on permissions (see below) |
 | `logs` | GET | read | `audit.view` | |
 | `bans` | GET | read | `bans.manage` | |
-| `devices` | GET | read | `admin.access` | own devices; `all=1` for superusers |
+| `devices` | GET | read | `admin.access` | own devices; `all=1` for RootAdmins |
 | `panic` | POST | panic | `admin.access` | turning 18+ back **on** also needs `discord.manage` + Verified 18+ with NSFW right |
 | `maintenance` | POST | manage | `system.manage` | |
 | `ban`, `unban`, `ban_extend` | POST | manage, dangerous | `bans.manage` | owner, self and admins (unless by an admin) are protected |
-| `backup_run` | POST | confirm | `system.manage` | superuser only |
-| `firewall_open`, `firewall_close` | POST | manage, dangerous | `system.manage` | superuser only |
-| `device_revoke` | POST | confirm | `admin.access` | own devices; others: superuser + device scope `manage`; owner's devices only by the owner |
-| `approvals` | GET | approve | `system.manage` | superuser only – open approval requests |
-| `approval_approve`, `approval_deny` | POST | approve | `system.manage` | superuser only – see “Approval requests” below |
+| `backup_run` | POST | confirm | `system.manage` | RootAdmin only |
+| `firewall_open`, `firewall_close` | POST | manage, dangerous | `system.manage` | RootAdmin only |
+| `device_revoke` | POST | confirm | `admin.access` | own devices; others: RootAdmin + device scope `manage`; owner's devices only by the owner |
+| `approvals` | GET | approve | `system.manage` | RootAdmin only – open approval requests |
+| `approval_approve`, `approval_deny` | POST | approve | `system.manage` | RootAdmin only – see “Approval requests” below |
 
 Every action is written to the event log and the append-only audit log with the suffix
 `über Admin-App (Gerät „<name>“ #<n>)`; refused actions are logged as `Admin-App: Aktion abgelehnt`.
@@ -145,7 +145,7 @@ Query: `state=active|lifted|expired|appeals|all` (default `active`), `q=<text>`,
 ```
 Internal notes/evidence are never returned.
 
-### `GET a=devices` (`all=1` for superusers)
+### `GET a=devices` (`all=1` for RootAdmins)
 ```json
 {"devices": [{"id": "gnd_…", "name": "Pixel Watch", "kind": "watch", "owner": "mia", "scopes": ["read","panic","confirm"],
   "state": "aktiv|wartet|abgelaufen|gesperrt", "created": 1, "created_by": "sup", "paired": 2, "expires": 3, "last_used": 4,
@@ -182,7 +182,7 @@ Internal notes/evidence are never returned.
  "approvers": {"state": "an|aus|fehler", "count": 1}, "device_registered": true, "key": "<SHA-256 of this device's SPKI, hex>",
  "sig_prefix": "gn-approve-v1", "server_time": 1780000042}
 ```
-`self = true`: a superuser confirms their own superuser-only order. `overview` additionally returns `approvals_open` (count) for superusers.
+`self = true`: a RootAdmin confirms their own RootAdmin-only order. `overview` additionally returns `approvals_open` (count) for RootAdmins.
 
 `POST a=approval_approve` `{"id": "<request id>", "sig": "<Base64 DER ECDSA signature>"}` – the device signs (SHA256withECDSA, Keystore key)
 ```
@@ -202,7 +202,7 @@ Always `{"error": "<German text for the user>"}` – never stack traces or inter
 |---|---|
 | 400 | bad input, rule violation (text says why), `v` missing |
 | 401 | not paired / revoked / expired / bad signature / replay / clock skew |
-| 403 | HTTPS missing, device scope missing, permission missing, not a superuser, owner protection, pairing code invalid |
+| 403 | HTTPS missing, device scope missing, permission missing, not a RootAdmin, owner protection, pairing code invalid |
 | 404 | unknown endpoint / device |
 | 405 | wrong method (`Allow` header set) |
 | 409 | pairing: wrong kind or key already registered |
@@ -212,7 +212,7 @@ Always `{"error": "<German text for the user>"}` – never stack traces or inter
 
 ## 7. Server side (for operators)
 
-- Website: Zentrale → System & Sicherheit → „📱 Admin-Geräte“ (own devices for every admin; issue + all devices for superusers).
+- Website: Zentrale → System & Sicherheit → „📱 Admin-Geräte“ (own devices for every admin; issue + all devices for RootAdmins).
 - Server: `ghostnode admin-geraet neu [@account] [handy|uhr] [--name=…] [--tage=N] [--rechte=read,panic,…] [--uhr-gefaehrlich]`,
   `ghostnode admin-geraet liste [@account]`, `ghostnode admin-geraet sperren gnd_…` (root only; QR code via `qrencode` if installed).
 - Storage: only the public key (SPKI) and its SHA-256 fingerprint; pairing codes only as SHA-256; used nonces for 10 minutes.

@@ -161,7 +161,7 @@ ghostnode socialapi reddit vrchat neu  # Testabruf im Terminal (auch: hot / top)
 - Schlüssel nie im Chat posten, nur über `zugang` eingeben.
 - `ghostnode webcache …` funktioniert genauso wie `ghostnode socialapi …`.
 
-**Private Reddit-Ansicht:** Webseite → Nexus Web → **Pulse → „Reddit (privat)“**. Nur du siehst sie, als Superuser angemeldet.
+**Private Reddit-Ansicht:** Webseite → Nexus Web → **Pulse → „Reddit (privat)“**. Nur du siehst sie, als RootAdmin angemeldet.
 Es gibt Suche mit Vorschlägen, Sortierung, „🎲 Zufälliger Beitrag“ und Vorschau. 🔞 nur mit Verified 18+, offenem 18+-Bereich und ohne Panik.
 
 **Geändert:** Der öffentliche Reddit-RSS-Ausgang (`nexuspulse.php?rss=…`) ist **aus**, weil Open RSS die Weitergabe verbietet.
@@ -174,7 +174,7 @@ Er geht automatisch wieder an, sobald ein offizieller Reddit-Zugang eingetragen 
 ## Teil G – Mastodon
 
 - **Rollen aus der Webseite:** Recht `social.moderate` → Moderator, Webseiten-Admins → Admin, du → Owner.
-  Die Zuordnung stellst du in der Zentrale ein (Server-Bereich → Karte „Rollen, Alter, Sperrliste“, nur Superuser).
+  Die Zuordnung stellst du in der Zentrale ein (Server-Bereich → Karte „Rollen, Alter, Sperrliste“, nur RootAdmins).
 - **Altersfrage statt Verified 18+:** Vor dem ersten Mastodon-Login kommt „Bist du mindestens 18?“.
   „Nein“ sperrt das Konto dauerhaft für Mastodon und die IP 90 Tage. Gespeichert wird nur ein Fingerabdruck der IP.
   Die IP-Sperre trifft nur noch unbestätigte Konten, damit Erwachsene am selben Anschluss nicht mitgesperrt werden.
@@ -230,7 +230,7 @@ Er geht automatisch wieder an, sobald ein offizieller Reddit-Zugang eingetragen 
    `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
 2. Claude Bescheid sagen. Der Build wird neu gestartet und das Zertifikat geprüft (muss mit `14b6f326…` beginnen, wie VRC Nexus).
 3. Danach Gerät koppeln:
-   - **Zentrale → System & Sicherheit → 📱 Admin-Geräte → Gerät hinzufügen.** Nur Superuser, Passwort und 2FA werden erneut abgefragt.
+   - **Zentrale → System & Sicherheit → 📱 Admin-Geräte → Gerät hinzufügen.** Nur RootAdmins, Passwort und 2FA werden erneut abgefragt.
      Es erscheinen ein Einmal-Code und ein QR-Code, 10 Minuten gültig.
    - oder auf dem Server: `ghostnode admin-geraet neu` (auch `liste` und `sperren`).
    - In der App den QR-Code scannen oder den Code eintippen.

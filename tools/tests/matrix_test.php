@@ -120,7 +120,7 @@ $run = function (string $args) use ($tool): array { $out = []; exec(escapeshella
 [$rc, $o] = $run('ensure --url=https://matrix.x.test --web=https://chat.x.test --foederation=ja'); t($rc === 1 && str_contains($o, 'foederation'), 'Werkzeug: --foederation nur 0|1');
 [$rc, $o] = $run(''); t($rc === 2 && str_contains($o, 'Aufruf'), 'Werkzeug: ohne Befehl → Aufruf-Hinweis, Exit 2');
 $sso = (string)file_get_contents(__DIR__ . '/../sso-admin.php');
-t(str_contains($sso, "'matrix' => 'GhostChat (Matrix)'"), 'sso-admin.php kennt den Dienst matrix (Superuser → Synapse-Admin, Recht chat.access)');
+t(str_contains($sso, "'matrix' => 'GhostChat (Matrix)'"), 'sso-admin.php kennt den Dienst matrix (RootAdmin → Synapse-Admin, Recht chat.access)');
 
 // ---------- Navigation „💬 Chat“ ----------
 sitenav_service_urls(true);

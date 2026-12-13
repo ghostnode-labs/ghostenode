@@ -4,7 +4,7 @@
  * Panel-Grenzen je Rolle – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite), Block „gn-pellimits“.
  *   php tools/pel-limits.php export < superusers   → Soll-Stand (JSON, siehe plim_export in inc/modules/pellimits.php)
  *   php tools/pel-limits.php log < ergebnis.json     → Änderungen des Abgleichs ins Protokoll (Admin → Protokoll)
- * Welche Namen Superuser sind, bestimmt allein root (/etc/ghostnode/superusers, Eingabe über stdin).
+ * Welche Namen RootAdmins sind, bestimmt allein root (/etc/ghostnode/superusers, Eingabe über stdin).
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 chdir(dirname(__DIR__));

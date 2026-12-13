@@ -121,8 +121,8 @@ t($d === '12 neu, 0 aufgehoben', 'Protokolltext bereinigt');
 
 // ---------- Verwaltung (Formular) ----------
 $html = sv_mstdn_admin_card(true);
-t(str_contains($html, 'name="action" value="mstdn_save"') && str_contains($html, 'sz-m') && !str_contains($html, 'disabled'), 'Karte: Einstellungen für Superuser');
-t(str_contains(sv_mstdn_admin_card(false), 'disabled') && str_contains(sv_mstdn_admin_card(false), 'nur Superuser'), 'Karte: ohne Superuser nur Anzeige');
+t(str_contains($html, 'name="action" value="mstdn_save"') && str_contains($html, 'sz-m') && !str_contains($html, 'disabled'), 'Karte: Einstellungen für RootAdmin');
+t(str_contains(sv_mstdn_admin_card(false), 'disabled') && str_contains(sv_mstdn_admin_card(false), 'nur RootAdmins'), 'Karte: ohne RootAdmin nur Anzeige');
 $admin = (string)file_get_contents(__DIR__ . '/../../admin.php');
 t(str_contains($admin, 'MSTDN_ADMIN_ACTIONS[$act]') && isset(MSTDN_ADMIN_ACTIONS['mstdn_save']), 'admin.php: Aktionen angebunden');
 

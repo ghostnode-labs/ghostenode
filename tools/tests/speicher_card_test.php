@@ -4,7 +4,7 @@ require_once __DIR__ . '/lib/rootsrc.php';
 /**
  * Tests für Zentrale → 💾 Backup & Speicher, Abschnitt „🗄 Zusatzspeicher“ (inc/admin/speicher_card.php + Einbindung in server_tab/backup_tab)
  * und den Hinweis „Zusatzspeicher nicht erreichbar“ (inc/modules/speicher.php, fdroid.php). Nur Mocks: Agent-Ordner, Status und
- * Superuser-Liste in einem Wegwerf-Ordner; Rollen/Konten/Audit in der Datenbank (beide Treiber):
+ * RootAdmin-Liste in einem Wegwerf-Ordner; Rollen/Konten/Audit in der Datenbank (beide Treiber):
  *   php tools/tests/speicher_card_test.php          (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/speicher_card_test.php   (lokales Test-MySQL/MariaDB)
  */
@@ -46,7 +46,7 @@ foreach (['fdroid an', 'mastodon-medien aus', 'alle an', 'alle aus', 'pelican-ba
 foreach (['fdroid', 'mysql an', '../x an', 'fdroid an x', 'fdroid  an', 'fdroid vielleicht', '', "fdroid an\n"] as $a) t(!sv_speicher_arg_ok('speicher_bereich', $a), 'Argument abgelehnt: ' . json_encode($a));
 t(sv_speicher_arg_ok('speicher_test', '') && !sv_speicher_arg_ok('speicher_test', 'x') && !sv_speicher_arg_ok('cloud_test', ''), 'speicher_test: ohne Argument');
 t(sv_action_known('speicher_test') && sv_action_known('speicher_bereich') && sv_arg_ok('speicher_bereich', 'fdroid an') && !sv_arg_ok('speicher_bereich', 'fdroid'), 'server_tab: Aufträge bekannt, Argumente geprüft');
-t(sv_superuser_only('speicher_bereich', 'fdroid an') && sv_superuser_only('speicher_bereich', 'alle an') && !sv_superuser_only('speicher_test', ''), 'nur Superuser: Bereiche umziehen; Test auch normale Admins (mit Code)');
+t(sv_superuser_only('speicher_bereich', 'fdroid an') && sv_superuser_only('speicher_bereich', 'alle an') && !sv_superuser_only('speicher_test', ''), 'nur RootAdmins: Bereiche umziehen; Test auch normale Admins (mit Code)');
 
 // ---------- Säubern
 $i = sv_speicher_info(['speicher' => ['configured' => true, 'on' => 'ja', 'host' => '<b>x</b>', 'user' => 'u1', 'total' => '5', 'used' => -1, 'bereiche' => [['name' => '../etc'], ['name' => 'fdroid', 'active' => 1, 'size' => 'x'], 'kein'], 'job' => ['state' => '<x>'], 'key' => 'GEHEIM']]);
@@ -73,35 +73,35 @@ $login($SYS);
 $c = bk_speicher_section(sv_status(), $now);
 t(str_contains($c, '🗄 Zusatzspeicher') && str_contains($c, 'u1-sub2@u1-sub2.your-storagebox.de:23') && str_contains($c, 'value="test"') && !str_contains($c, 'value="an"') && !str_contains($c, 'value="aus"') && !str_contains($c, 'value="alle"'),
     'normaler Admin: Zustand + Test, keine Umzugs-Knöpfe');
-t(str_contains($c, 'nur Superuser'), '… mit Hinweis');
+t(str_contains($c, 'nur RootAdmins'), '… mit Hinweis');
 admin_bk_post('bk_speicher', ['do' => 'test', 'otp' => '123456']);
 t(($reqs()[0]['action'] ?? '') === 'speicher_test' && ($reqs()[0]['otp'] ?? '') === '123456', 'normaler Admin: Test mit Server-Code an den Agent'); $clear();
 $_SESSION['sv_stepup'] = ['uid' => (int)$SYS, 'until' => time() + 300];
-t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien', 'otp' => '123456']), '/nur Superuser/') && throws(fn() => admin_bk_post('bk_speicher', ['do' => 'alle', 'confirm' => 'ALLE', 'otp' => '123456']), '/nur Superuser/')
-  && throws(fn() => sv_request('speicher_bereich', 'fdroid aus', '123456'), '/nur Superuser/') && !$reqs(), 'normaler Admin: Bereiche umziehen nie (auch mit Code und Bestätigung)');
+t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien', 'otp' => '123456']), '/nur RootAdmins/') && throws(fn() => admin_bk_post('bk_speicher', ['do' => 'alle', 'confirm' => 'ALLE', 'otp' => '123456']), '/nur RootAdmins/')
+  && throws(fn() => sv_request('speicher_bereich', 'fdroid aus', '123456'), '/nur RootAdmins/') && !$reqs(), 'normaler Admin: Bereiche umziehen nie (auch mit Code und Bestätigung)');
 unset($_SESSION['sv_stepup']);
 $login($DL);
 t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'test'])) && !$reqs(), 'nur backup.download: kein Auftrag');
 ob_start(); admin_bk_view(); $v = ob_get_clean();
 t(!str_contains($v, 'Zusatzspeicher') && !str_contains($v, 'u1-sub2'), 'nur backup.download: Abschnitt Zusatzspeicher unsichtbar (Recht „System“)');
 
-// Superuser
+// RootAdmin
 $writeStatus($st);
 $login($OWN);
 $c = bk_speicher_section(sv_status(), $now);
 preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $c, $m);
-t($m[1] === ['m', 'm'] && str_contains($c, '<h2 class="bk-sec"') && substr_count($c, 'gna-grid nx-masonry') === 1, 'Superuser: eigener Abschnitt mit eigenem Raster, M+M (keine Lücke)');
+t($m[1] === ['m', 'm'] && str_contains($c, '<h2 class="bk-sec"') && substr_count($c, 'gna-grid nx-masonry') === 1, 'RootAdmin: eigener Abschnitt mit eigenem Raster, M+M (keine Lücke)');
 t(str_contains($c, 'value="aus"') && str_contains($c, 'name="bereich" value="fdroid"') && str_contains($c, 'name="bereich" value="mastodon-medien"') && !str_contains($c, 'value="pelican-backups"'),
-    'Superuser: fdroid zurückholen, mastodon-medien auslagern, nicht vorhandener Bereich ohne Knopf');
+    'RootAdmin: fdroid zurückholen, mastodon-medien auslagern, nicht vorhandener Bereich ohne Knopf');
 t(str_contains($c, 'Alle Bereiche auslagern (1)') && str_contains($c, 'pattern="ALLE"') && str_contains($c, 'name="confirm"'), '„Alle Bereiche auslagern“ mit eingetipptem ALLE');
-t(!str_contains($c, 'name="otp"'), 'Superuser: kein Server-Code-Feld');
+t(!str_contains($c, 'name="otp"'), 'RootAdmin: kein Server-Code-Feld');
 t(str_contains($c, 'nicht</b> im täglichen Backup') && str_contains($c, '100,0 GB von 1.000,0 GB'), 'Hinweis Backup + Platz');
-t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien']), '/Passwort und 2FA/') && !$reqs(), 'Superuser ohne Passwort + 2FA: abgelehnt');
+t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien']), '/Passwort und 2FA/') && !$reqs(), 'RootAdmin ohne Passwort + 2FA: abgelehnt');
 $_SESSION['sv_stepup'] = ['uid' => (int)$OWN, 'until' => time() + 300];
 admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien']);
-t(($reqs()[0]['action'] ?? '') === 'speicher_bereich' && ($reqs()[0]['arg'] ?? '') === 'mastodon-medien an', 'Superuser: Auslagern → Auftrag „mastodon-medien an“'); $clear();
+t(($reqs()[0]['action'] ?? '') === 'speicher_bereich' && ($reqs()[0]['arg'] ?? '') === 'mastodon-medien an', 'RootAdmin: Auslagern → Auftrag „mastodon-medien an“'); $clear();
 admin_bk_post('bk_speicher', ['do' => 'aus', 'bereich' => 'fdroid']);
-t(($reqs()[0]['arg'] ?? '') === 'fdroid aus', 'Superuser: Zurückholen → „fdroid aus“'); $clear();
+t(($reqs()[0]['arg'] ?? '') === 'fdroid aus', 'RootAdmin: Zurückholen → „fdroid aus“'); $clear();
 t(admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'fdroid']) === 'Bereich „fdroid“ ist schon ausgelagert.' && !$reqs(), 'schon ausgelagert: kein Auftrag');
 t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'pelican-backups']), '/gibt es auf diesem Server nicht/') && throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => '../etc']), '/gibt es nicht/') && !$reqs(),
     'nicht vorhandener/unbekannter Bereich: abgelehnt');

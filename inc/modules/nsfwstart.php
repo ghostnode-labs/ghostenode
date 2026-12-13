@@ -9,7 +9,7 @@
  *    ausgegeben wird immer maskiert (e()). Unbekannte Schlüssel oder Sprachen werden abgelehnt.
  *  - safety_footer und panic_notice bekommen einen festen Kernsatz vom Code angehängt, den kein Text entfernen kann.
  *  - Gespeichert in der Einstellung „nsfw_start_texts“ (SQLite und MySQL/MariaDB über setting()/set_setting()), Änderungen im Audit-Log.
- *  - Bearbeiten nur die Besitzerin (nsfw_social_owner(): Superuser-Sitzung) – ✎ Texte bearbeiten auf der Startansicht.
+ *  - Bearbeiten nur die Besitzerin (nsfw_social_owner(): RootAdmin-Sitzung) – ✎ Texte bearbeiten auf der Startansicht.
  * Sprache: der Browser zeigt Deutsch oder Englisch nach der Sprachwahl der Seite (localStorage „gnLang“, sonst Browsersprache);
  * alles außer Englisch fällt auf Deutsch zurück. Ohne JavaScript bleibt Deutsch sichtbar.
  */

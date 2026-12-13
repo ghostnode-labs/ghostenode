@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → 💾 Backup (inc/admin/backup_tab.php + Cloud-Aufträge in server_tab.php/cloud_card.php).
- * Nur Mocks: Agent-Ordner, Status und Superuser-Liste liegen in einem Wegwerf-Ordner (SV_DIR / SV_SUPERUSERS_FILE),
+ * Nur Mocks: Agent-Ordner, Status und RootAdmin-Liste liegen in einem Wegwerf-Ordner (SV_DIR / SV_SUPERUSERS_FILE),
  * kein echter Server, keine echte Cloud, keine echten Konten. Läuft auf beiden Treibern (Rollen, Einstellungen, Audit in der Datenbank):
  *   php tools/tests/backup_tab_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/backup_tab_test.php     (gegen ein lokales Test-MySQL/MariaDB: $GLOBALS['__db_cfg'] vorher setzen)
@@ -117,7 +117,7 @@ file_put_contents(SV_DIR . '/results/a.json', json_encode(['id' => 'a', 'action'
 file_put_contents(SV_DIR . '/results/b.json', json_encode(['id' => 'b', 'action' => 'update', 'by' => $own, 'started' => $now - 30, 'state' => 'ok', 'out' => 'x']));
 $j = bk_jobs_card(sv_results(40), []);
 t(!str_contains($j, 'GEHEIME-AUSGABE') && !str_contains($j, '>update'), 'Aufträge-Karte: Ausgabe nur mit system.manage (Karte selbst nur für system.manage)');
-t(throws(fn() => admin_bk_post('bk_do', ['do' => 'backup'])) && !$reqs(), 'nur backup.download: kein Auftrag (sv_request: Superuser)');
+t(throws(fn() => admin_bk_post('bk_do', ['do' => 'backup'])) && !$reqs(), 'nur backup.download: kein Auftrag (sv_request: RootAdmin)');
 $w = bk_web_card([['name' => 'auto_2026.zip', 'time' => $now, 'size' => 4096]], current_user());
 t(str_contains($w, 'backup.php?auto=auto_2026.zip') && str_contains($w, 'value="backup_delete"') && str_contains($w, 'value="backup_now"') && !str_contains($w, 'value="backup_restore"'),
     'Webseiten-Backups: Download/Löschen/Erstellen mit backup.download, Wiederherstellen nicht');
@@ -127,8 +127,8 @@ $login($SYS);
 $w = bk_web_card([['name' => 'auto_2026.zip', 'time' => $now, 'size' => 4096]], current_user());
 t(bk_tab_visible() && !str_contains($w, 'backup_delete') && !str_contains($w, 'backup_restore') && !str_contains($w, 'href="backup.php') && str_contains($w, '📦'),
     'system.manage ohne backup.download: Liste sichtbar, kein Download/Löschen/Wiederherstellen');
-t(!bk_can_act()[0] && str_contains(bk_can_act()[1], 'Superuser'), 'system.manage ohne Superuser-Eintrag: nur Ansicht');
-t(throws(fn() => admin_bk_post('bk_do', ['do' => 'backup']), '/kein Superuser.*Server-Code/') && !$reqs(), 'ohne Superuser und ohne eingerichteten Server-Code: kein Auftrag');
+t(!bk_can_act()[0] && str_contains(bk_can_act()[1], 'RootAdmin'), 'system.manage ohne RootAdmin-Eintrag: nur Ansicht');
+t(throws(fn() => admin_bk_post('bk_do', ['do' => 'backup']), '/kein RootAdmin.*Server-Code/') && !$reqs(), 'ohne RootAdmin und ohne eingerichteten Server-Code: kein Auftrag');
 // Besitzerin, 2026-12-05: normale Admins (system.manage) nur mit Server-Code – nur wenn der Agent ihn verlangt; Zugänge nie
 $writeStatus(['otp' => true] + $good);
 t(bk_can_act()[0] && sv_needs_code('backup') && str_contains(bk_otp_field('backup'), 'name="otp"'), 'normaler Admin + Server-Code eingerichtet: darf auslösen, mit Code-Feld');
@@ -136,8 +136,8 @@ t(throws(fn() => admin_bk_post('bk_do', ['do' => 'backup']), '/Server-Code/') &&
 admin_bk_post('bk_do', ['do' => 'backup', 'otp' => '654321']);
 t(($reqs()[0]['otp'] ?? '') === '654321' && ($reqs()[0]['action'] ?? '') === 'backup', 'normaler Admin mit Code: Auftrag mit Code an den Agent'); $clear();
 $_SESSION['sv_stepup'] = ['uid' => (int)$SYS, 'until' => time() + 300];
-t(throws(fn() => admin_bk_post('bk_cloud_wipe', ['confirm' => 'LÖSCHEN', 'otp' => '123456']), '/nur Superuser/') && throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'x2', 'host' => 'u2.example', 'user' => 'u2', 'otp' => '123456']), '/nur Superuser/')
-  && throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3', 'zugang' => '1', 'otp' => '123456']), '/nur Superuser/') && throws(fn() => sv_request('cloud_wipe', 'alle', '123456'), '/nur Superuser/') && !$reqs(),
+t(throws(fn() => admin_bk_post('bk_cloud_wipe', ['confirm' => 'LÖSCHEN', 'otp' => '123456']), '/nur RootAdmins/') && throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'x2', 'host' => 'u2.example', 'user' => 'u2', 'otp' => '123456']), '/nur RootAdmins/')
+  && throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3', 'zugang' => '1', 'otp' => '123456']), '/nur RootAdmins/') && throws(fn() => sv_request('cloud_wipe', 'alle', '123456'), '/nur RootAdmins/') && !$reqs(),
   'normaler Admin: Zugänge anlegen/löschen auch mit Code und Bestätigung nie');
 t(!str_contains(bk_cloud_card($good, $now), 'bk_cloud_wipe') && !str_contains(bk_cloud_card($good, $now), 'name="zugang"') && !str_contains(bk_cloud_add_card($good), 'name="host"'), 'normaler Admin: kein Formular für Zugänge');
 unset($_SESSION['sv_stepup']);
@@ -145,7 +145,7 @@ $writeStatus($good);
 
 $own_u = $login($OWN);
 file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n@" . $own . "\n");
-t(bk_can_act()[0], 'Besitzerin als Superuser: darf auslösen');
+t(bk_can_act()[0], 'Besitzerin als RootAdmin: darf auslösen');
 $w = bk_web_card([['name' => 'auto_2026.zip', 'time' => $now, 'size' => 4096]], current_user());
 t(str_contains($w, 'value="backup_restore"') && str_contains($w, 'WIEDERHERSTELLEN') && str_contains($w, 'enctype="multipart/form-data"'), 'Besitzer-Konto: Wiederherstellen (Liste + Upload) mit Bestätigung');
 
@@ -177,14 +177,14 @@ $q = $db->prepare("SELECT level FROM audit_log WHERE action = 'Server: Auftrag' 
 t($q->fetchColumn() === 'security', "Audit: Cloud-Ziel ausschalten als Sicherheits-Eintrag ($engine)");
 $q = $db->prepare("SELECT level FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? AND detail = 'cloud_test s3'"); $q->execute([$own]);
 t($q->fetchColumn() === 'info', 'Audit: Cloud-Test protokolliert');
-// Server-Code eingerichtet: Superuser brauchen trotzdem keinen (Besitzerin, 2026-12-05)
+// Server-Code eingerichtet: RootAdmin brauchen trotzdem keinen (Besitzerin, 2026-12-05)
 $writeStatus(['otp' => true] + $good);
-t(!sv_needs_code('cloud_test') && !sv_needs_code('cloud_upload') && !sv_needs_code('cloud_add') && !sv_needs_code('backup'), 'Superuser: kein Server-Code, auch wenn er eingerichtet ist');
+t(!sv_needs_code('cloud_test') && !sv_needs_code('cloud_upload') && !sv_needs_code('cloud_add') && !sv_needs_code('backup'), 'RootAdmin: kein Server-Code, auch wenn er eingerichtet ist');
 admin_bk_post('bk_do', ['do' => 'cloud_test', 'target' => 's3', 'otp' => '123 456']);
-t(count($reqs()) === 1 && !isset($reqs()[0]['otp']), 'Superuser: Auftrag ohne Server-Code an den Agent (ein mitgeschickter Code wird verworfen)');
+t(count($reqs()) === 1 && !isset($reqs()[0]['otp']), 'RootAdmin: Auftrag ohne Server-Code an den Agent (ein mitgeschickter Code wird verworfen)');
 $clear();
 $c = bk_cloud_card(json_decode((string)file_get_contents(SV_DIR . '/status.json'), true), $now);
-t(substr_count($c, 'name="otp"') === 0 && substr_count($c, 'class="bk-acts"') === 3 && str_contains($c, 'bk_cloud_wipe') && str_contains($c, 'name="zugang"'), 'Cloud-Karte (Superuser): je Ziel Aktionen, Bearbeiten, Entfernen, alle Zugänge löschen – ohne Server-Code-Feld');
+t(substr_count($c, 'name="otp"') === 0 && substr_count($c, 'class="bk-acts"') === 3 && str_contains($c, 'bk_cloud_wipe') && str_contains($c, 'name="zugang"'), 'Cloud-Karte (RootAdmin): je Ziel Aktionen, Bearbeiten, Entfernen, alle Zugänge löschen – ohne Server-Code-Feld');
 // Step-up
 set_setting('server_stepup', '1');
 t(throws(fn() => admin_bk_post('bk_do', ['do' => 'cloud_test', 'target' => 's3', 'otp' => '123456']), '/Passwort und 2FA/') && !$reqs(), 'mit Step-up: Cloud-Aufträge erst nach Passwort + 2FA');
@@ -260,7 +260,7 @@ t($q->fetchColumn() === 'security', "Audit: Plan ändern als Sicherheits-Eintrag
 // Prüfen: liest nur → ohne Server-Code, auch wenn der Agent einen verlangt
 $writeStatus(['otp' => true] + $ext);
 admin_bk_post('bk_do', ['do' => 'verify']);
-t(array_map(fn($x) => $x['action'] . '|' . $x['arg'] . '|' . ($x['otp'] ?? ''), $reqs()) === ['backup_verify||'] && !sv_needs_code('backup_verify') && !sv_needs_code('backup_plan') && !sv_needs_code('cloud_add'), 'Prüfen → backup_verify; Superuser nie mit Server-Code');
+t(array_map(fn($x) => $x['action'] . '|' . $x['arg'] . '|' . ($x['otp'] ?? ''), $reqs()) === ['backup_verify||'] && !sv_needs_code('backup_verify') && !sv_needs_code('backup_plan') && !sv_needs_code('cloud_add'), 'Prüfen → backup_verify; RootAdmin nie mit Server-Code');
 $clear(); $writeStatus($ext);
 // Liste
 admin_bk_post('bk_do', ['do' => 'cloud_list', 'target' => 's3']);
@@ -283,15 +283,15 @@ admin_bk_post('bk_cloud_remove', ['target' => 'box', 'confirm' => 'box']);
 $r = array_map(fn($x) => $x['action'] . '|' . $x['arg'], $reqs()); sort($r);
 t($r === ['cloud_remove|box', 'cloud_remove|s3 zugang'], 'Entfernen → cloud_remove NAME [zugang]'); $clear();
 t(throws(fn() => admin_bk_post('bk_cloud_wipe', ['confirm' => 'ja'])) && !$reqs(), 'Alle Zugänge löschen: nur mit LÖSCHEN');
-$writeStatus($ext);   // ohne eingerichteten Server-Code: für Superuser trotzdem (Besitzerin, 2026-12-05)
-t(str_contains(bk_cloud_card($ext, $now), 'bk_cloud_wipe'), 'Alle Zugänge löschen: Superuser auch ohne eingerichteten Server-Code angeboten');
+$writeStatus($ext);   // ohne eingerichteten Server-Code: für RootAdmin trotzdem (Besitzerin, 2026-12-05)
+t(str_contains(bk_cloud_card($ext, $now), 'bk_cloud_wipe'), 'Alle Zugänge löschen: RootAdmin auch ohne eingerichteten Server-Code angeboten');
 admin_bk_post('bk_cloud_wipe', ['confirm' => 'LÖSCHEN']);
 t(array_map(fn($x) => $x['action'] . '|' . $x['arg'], $reqs()) === ['cloud_wipe|alle'], 'Alle Zugänge löschen → cloud_wipe alle'); $clear();
 $q = $db->prepare("SELECT COUNT(*) FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? AND level = 'security' AND (detail LIKE 'cloud_remove%' OR detail = 'cloud_wipe alle')"); $q->execute([$own]);
 t((int)$q->fetchColumn() === 3, "Audit: Entfernen/Löschen als Sicherheits-Einträge ($engine)");
-// Anlegen: Superuser (auch ohne eingerichteten Server-Code), immer Passwort + 2FA, dann Storage Box
+// Anlegen: RootAdmin (auch ohne eingerichteten Server-Code), immer Passwort + 2FA, dann Storage Box
 $writeStatus($ext);
-t(str_contains(bk_cloud_add_card($ext), 'name="host"') && !str_contains(bk_cloud_add_card($ext), 'name="otp"'), 'Anlegen: Superuser sieht das Formular ohne Server-Code-Feld');
+t(str_contains(bk_cloud_add_card($ext), 'name="host"') && !str_contains(bk_cloud_add_card($ext), 'name="otp"'), 'Anlegen: RootAdmin sieht das Formular ohne Server-Code-Feld');
 $stepup(false);
 t(throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'box2', 'host' => 'u2.your-storagebox.de', 'user' => 'u2']), '/Passwort und 2FA/') && !$reqs(), 'Anlegen: ohne Passwort/2FA abgelehnt');
 $stepup(true);
@@ -375,7 +375,7 @@ require_once $root . '/inc/core/tasks.php';
 t(isset(TASKS['bkwatch']) && TASKS['bkwatch'][4] === true && TASKS['bkwatch'][3] === 15, 'Aufgabe „Backup-Wächter“ (alle 15 min, standardmäßig an)');
 $writeStatus($ext); set_setting('bk_watch_last', '[]');
 t(is_string(task_run('bkwatch')), 'Aufgabe bkwatch läuft im Aufgabenplaner');
-// Ansicht: Bestätigungsfeld für Superuser auch ohne Zusatz-Bestätigung
+// Ansicht: Bestätigungsfeld für RootAdmin auch ohne Zusatz-Bestätigung
 ob_start(); admin_bk_view(); $v = ob_get_clean();
 t(str_contains($v, 'Cloud-Zugänge anlegen, entfernen und löschen brauchen immer') && str_contains($v, 'value="sv_reauth"'), 'Ansicht: Bestätigung (Passwort + 2FA) für Zugänge immer angeboten');
 unlink(SV_DIR . '/status.json'); $clear();

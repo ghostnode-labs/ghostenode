@@ -4,7 +4,7 @@
  * 18+-Galerie: Quelle „🅿 Pixiv“ über die GhostSocial API (Anbieter „pixiv“, server/socialapi/lib/providers/pixiv.js).
  * GRAUZONE – NUR FÜR DIE BESITZERIN (Entscheidung 2026-12-05, „Weg A“): Pixiv verbietet automatisches Abrufen (Nutzungsbedingungen
  * Art. 14); genutzt wird ihr eigener Pixiv-Login (Zweitkonto empfohlen), der nur im Dienst liegt (/etc/ghostnode/socialapi-pixiv.env).
- *   - sichtbar nur für die Besitzerin (Superuser-Sitzung) – nie für andere, nie für den Bot, nie nach Discord, keine gespeicherten Suchen;
+ *   - sichtbar nur für die Besitzerin (RootAdmin-Sitzung) – nie für andere, nie für den Bot, nie nach Discord, keine gespeicherten Suchen;
  *   - Not-Aus ⇒ nichts; die VOLLE Sperrliste (nsfw_blacklist(): feste Liste + eigene Blacklist) gilt, weil Pixiv gezeichnete Kunst ist,
  *     dazu japanische Begriffe für Minderjährige als Teilwort-Suche (NSFW_PIXIV_BLOCK_JA);
  *   - x_restrict 0/1/2 → Bewertung s (bzw. q bei sl ≥ 4) / e / e (R-18G zusätzlich mit Schlagwort „r-18g“, damit die Blacklist greift);

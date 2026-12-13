@@ -22,7 +22,7 @@ const NSFW_REDDIT_MAX_SUBS = 25;
 const NSFW_REDDIT_MIX_SUBS = 12;   // „alle gemischt“: höchstens so viele Subreddits je Abruf (Arctic Shift: 1 Abruf je Sekunde)
 const NSFW_REDDIT_SETUP_HINT = 'Reddit kommt über die GhostSocial API. Auf dem Server als root einrichten: „ghostnode socialapi install“ und danach „ghostnode socialapi arcticshift an“ (für alle: „… arcticshift alle“).';
 
-/** Besitzerin? Superuser-Sitzung wie bei Iwara/sa_owner_ok(); Test-Haken $GLOBALS['__sa_superuser']. Ohne Sitzung (CLI, Bot) nie. */
+/** Besitzerin? RootAdmin-Sitzung wie bei Iwara/sa_owner_ok(); Test-Haken $GLOBALS['__sa_superuser']. Ohne Sitzung (CLI, Bot) nie. */
 function nsfw_reddit_owner(): bool { return nsfw_social_owner(); }
 
 /** Dienst eingerichtet; Besitzerin mit ihrem Schlüssel (oder Freigabe „alle“), alle anderen nur bei „alle“ */

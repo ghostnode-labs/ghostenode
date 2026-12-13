@@ -6,7 +6,7 @@ Claude Desktop/Code, other MCP clients) search, read and carefully write the own
 - **Transport:** Streamable HTTP, one endpoint `POST /mcp` (JSON-RPC 2.0; JSON or SSE response), `DELETE /mcp` ends a session,
   `GET /mcp` → 405 (no server-initiated stream). Protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` (negotiated in `initialize`),
   `Mcp-Session-Id` bound to the token. Own implementation after the official spec – no SDK, Node.js built-ins + the `git` program only.
-- **Auth:** `Authorization: Bearer gnmcp_…`. Tokens are issued only by superusers (website: Zentrale → „🧠 MCP-Zugänge“, server:
+- **Auth:** `Authorization: Bearer gnmcp_…`. Tokens are issued only by RootAdmins (website: Zentrale → „🧠 MCP-Zugänge“, server:
   `ghostnode mcp token neu NAME [--nur-lesen]`), stored as SHA-256 only, scopes `read` / `read+write`, revocable, last-used.
   OAuth is not built in (planned later); clients use the token mode.
 - **Storage:** a git clone of the private vault repo in `/var/lib/ghostnode-mcp/vault` (deploy key with write access). Reads pull at

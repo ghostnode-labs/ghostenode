@@ -209,7 +209,7 @@ grep -q "^bad sh sh" "$T/agent.log"; t $(( $? == 0 )) "Agent: andere Argumente a
 grep -q "^wanted True False True" "$T/agent.log"; t $(( $? == 0 )) "Agent: Postfix nur mit Postfach, rspamd nur mit Mailserver in der Dienste-Liste"
 grep -q '^counts {"bounced": 1, "in": 1, "out": 1, "rejected": 2}' "$T/agent.log"; t $(( $? == 0 )) "Agent: 24-h-Zahlen aus dem Postfix-Protokoll (an, raus, abgewiesen, unzustellbar)"
 grep -q '^info False 2 1 True' "$T/agent.log"; t $(( $? == 0 )) "Agent: mail.json nur mit bekannten Feldern weitergegeben, Warteschlange gezählt"
-[[ "mail_server" =~ ^[a-z_]{2,20}$ ]] && root_grep -q "if act == 'mail_server':" && root_grep -q "ok, why = superuser_ok(by)"; t $(( $? == 0 )) "Agent: Auftragsname passt ins Muster, läuft durch die Superuser-Prüfung"
+[[ "mail_server" =~ ^[a-z_]{2,20}$ ]] && root_grep -q "if act == 'mail_server':" && root_grep -q "ok, why = superuser_ok(by)"; t $(( $? == 0 )) "Agent: Auftragsname passt ins Muster, läuft durch die RootAdmin-Prüfung"
 
 # Regression: „ghostnode mail init/dns“ lief ohne pf_load → PF_DOMAIN: unbound variable (set -u)
 root_func mail_load | grep -q '^    pf_load'; t $(( $? == 0 )) "mail_load lädt auch die Postfach-Einstellungen (PF_DOMAIN) – kein Abbruch unter set -u"

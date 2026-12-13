@@ -39,7 +39,7 @@ $GLOBALS['__sa_transport'] = function (string $url, array $headers, ?string $bod
 };
 $W = str_repeat('w', 64); $O = str_repeat('o', 64);
 
-// ---- Zugang: nur die Besitzerin (Superuser-Sitzung), sonst unsichtbar – ohne Anfrage
+// ---- Zugang: nur die Besitzerin (RootAdmin-Sitzung), sonst unsichtbar – ohne Anfrage
 putenv('GN_SOCIALAPI_ENV=' . $tmp . '/gibtsnicht.env'); sa_cfg(true);
 $GLOBALS['__sa_superuser'] = false;
 t(isset(NSFW_PROVIDERS['reddit']) && NSFW_PROVIDERS['reddit'][3] === 'reddit', 'Quelle „Reddit“ vorhanden');
@@ -186,7 +186,7 @@ $r = nsfw_search('reddit', 'NsfwArt', 'nsfw', 'new', 1, 40);
 t(count($r['posts']) === 1 && $cacheFiles() === [], 'nichts im Zwischenspeicher der Webseite (data/cache leer)');
 $GLOBALS['__sa_superuser'] = false; $calls = [];
 t($err(fn() => nsfw_search('reddit', 'NsfwArt', 'nsfw')) === 'Unbekannte Bilder-Quelle.' && $calls === [], 'danach als andere Person: nichts, keine Anfrage');
-t(sa_call('/v1/reddit/bulk/NsfwArt/new', [], ['owner' => true]) === [0, []] && $calls === [], 'Besitzerin-Schlüssel ohne Superuser-Sitzung: nie benutzt');
+t(sa_call('/v1/reddit/bulk/NsfwArt/new', [], ['owner' => true]) === [0, []] && $calls === [], 'Besitzerin-Schlüssel ohne RootAdmin-Sitzung: nie benutzt');
 $GLOBALS['__sa_superuser'] = true;
 
 // ---- Favoriten / Discord / gespeicherte Suchen

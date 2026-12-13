@@ -848,7 +848,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
     pel_save
     pel_backup_hook
     pel_state
-    pel_admin_sync || true   # Superuser → Panel-Admin (über die GhostNode-Anmeldung)
+    pel_admin_sync || true   # RootAdmin → Panel-Admin (über die GhostNode-Anmeldung)
     plim_sync full || true   # 9.6: Panel-Grenzen je Rolle, Sperren bei entzogenem Panel-Recht (Block „gn-pellimits“)
     avs_sync full || true    # 9.6: Profilbilder → Panel (Block „gn-avatar“)
     pel_check

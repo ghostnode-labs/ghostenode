@@ -7,7 +7,7 @@ declare(strict_types=1);
  * Ablauf
  *  1. Zentrale → Benutzer → „✎ Bearbeiten“ → „🔑 Neues Passwort senden“ (admin.php, Aktion user_pw_link, Recht users.manage).
  *     pwl_send_why() prüft: kein „Ansicht als Rolle“, nicht das eigene Konto, Rangfolge (roles_user_why, Besitzerin nur durch sich selbst),
- *     Besitzerin und Superuser nur durch die Besitzerin, keine gesperrten/abgelaufenen/gebannten Konten, höchstens PWL_DAY_MAX Links je
+ *     Besitzerin und RootAdmin nur durch die Besitzerin, keine gesperrten/abgelaufenen/gebannten Konten, höchstens PWL_DAY_MAX Links je
  *     Konto in 24 Stunden.
  *  2. Zustellung NUR an eigene Kanäle des Kontos (pwl_channels): bestätigte E-Mail-Adresse (users.email_verified = 1, über den
  *     vorhandenen System-Mail-Weg news_mail()). Discord-DM: der GhostNode-Bot hat (noch) keine siteapi-Aktion zum DM-Senden – dieser
@@ -43,7 +43,7 @@ function pwl_hash(string $t): string { return hash('sha256', $t); }
 
 // ---------------------------------------------------------------- Rechte
 
-/** Besitzerin oder Superuser? (Liste des Servers „ghostnode superuser“; ohne Liste: Konten mit Systemrolle) – oder Rolle „SuperAdmin“ */
+/** Besitzerin oder RootAdmin? (Liste des Servers „ghostnode rootadmin“; ohne Liste: Konten mit Systemrolle) – oder Rolle „SuperAdmin“ */
 function pwl_protected(array $target): bool {
     if ((int)$target['id'] === roles_owner_id()) return true;
     foreach (roles_user_rows((int)$target['id']) as $r) if (role_is_super($r)) return true;
@@ -60,7 +60,7 @@ function pwl_send_why(array $actor, array $target): string {
     if (!roles_is_owner($actor) && !in_array('users.manage', (array)($actor['permissions'] ?? []), true)) return 'Dafür fehlt das Recht „Benutzer verwalten“.';
     if ((int)$target['id'] === (int)$actor['id']) return 'Dein eigenes Passwort änderst du unter „Mein Konto“.';
     if ($w = roles_user_why($actor, $target)) return $w;
-    if (pwl_protected($target) && !roles_is_owner($actor)) return 'Konten der Besitzerin und der Superuser bekommen einen Link nur von der Besitzerin.';
+    if (pwl_protected($target) && !roles_is_owner($actor)) return 'Konten der Besitzerin und der RootAdmin bekommen einen Link nur von der Besitzerin.';
     if ((int)$target['active'] !== 1 || user_expired($target) || ban_user_banned((int)$target['id'])) return 'Gesperrte, abgelaufene oder gebannte Konten bekommen keinen Link.';
     $st = site_db()->prepare('SELECT COUNT(*) FROM pw_links WHERE user_id = ? AND created > ?');
     $st->execute([(int)$target['id'], pwl_now() - 86400]);

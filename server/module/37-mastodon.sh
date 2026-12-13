@@ -578,7 +578,7 @@ mstdn_sso() {   # „Mit GhostNode anmelden“ (OIDC der Webseite, Recht social.
     if [ "$MSTDN_SSO" = 0 ] && [ "$was" = 1 ]; then mstdn_env_put OIDC_ENABLED false || true; fi
     return 0
 }
-# Superuser → Mastodon-Rolle „Admin“ (gn-sso): nur Konten mit einer Identity provider=openid_connect, uid = sub (OIDC_UID_FIELD=sub).
+# RootAdmin → Mastodon-Rolle „Admin“ (gn-sso): nur Konten mit einer Identity provider=openid_connect, uid = sub (OIDC_UID_FIELD=sub).
 # Owner (höhere Rolle) und Konten, die schon Admin waren, bleiben unberührt; entzogen wird nur, was hier vergeben wurde (alte Rolle wieder).
 MSTDN_ADMIN_SYNC_RB='want = ENV["GN_SUBS"].to_s.split(",").grep(/\A\d{1,12}\z/)
 prev = (JSON.parse(ENV["GN_PREV"].to_s) rescue {}); prev = {} unless prev.is_a?(Hash)
@@ -621,15 +621,15 @@ mstdn_admin_sync() {   # → 0 abgeglichen/nichts zu tun, 1 Fehler
     [ "${MSTDN_SSO:-0}" = 1 ] || return 0
     sso_web_ok || return 0
     local subs prev out res
-    subs=$(sso_subs mastodon) || { warn "Mastodon-Admin für Superuser: Webseite nicht erreichbar – übersprungen."; return 1; }
+    subs=$(sso_subs mastodon) || { warn "Mastodon-Admin für RootAdmin: Webseite nicht erreichbar – übersprungen."; return 1; }
     prev=$(sso_state_get mastodon '{"managed":{},"granted":[],"revoked":[],"admins":[]}')
     out=$(mstdn_rails_in -e "GN_SUBS=$subs" -e "GN_PREV=$(sso_json "$prev" managed)" web bin/rails runner "$MSTDN_ADMIN_SYNC_RB" </dev/null 2>>"$MSTDN_LOG") || true
     res=$(sso_result "$out")
-    sso_valid "$res" || { warn "Mastodon-Admin für Superuser: Abgleich fehlgeschlagen – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1; }
+    sso_valid "$res" || { warn "Mastodon-Admin für RootAdmin: Abgleich fehlgeschlagen – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1; }
     sso_state_put mastodon "$res"
     printf '%s' "$res" | sso_web_tool log --dienst=mastodon >/dev/null 2>&1 || true
     mstdn_state
-    ok "Mastodon-Admin für Superuser: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+    ok "Mastodon-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
 }
 # Eigenes (z. B. mit Passwort angelegtes Owner-)Konto mit dem GhostNode-Konto verknüpfen: Identity provider=openid_connect, uid=sub.
 # Nur, wenn die E-Mail beider Konten gleich ist – sonst nur im Terminal nach ausdrücklicher Bestätigung. Nie ein fremdes sub übernehmen.
@@ -678,7 +678,7 @@ mstdn_sso_cmd() {   # ghostnode mastodon sso [an|aus|status|verknuepfen @konto N
     mstdn_load
     case "${1:-status}" in
         status) echo "Anmeldung in Mastodon: $(mstdn_sso_auto_on && echo 'nur GhostNode (automatisch) – Notzugang https://'"$MSTDN_HOST"'/auth/sign_in?lokal=1' || { [ "${MSTDN_SSO:-0}" = 1 ] && echo 'GhostNode + eigene (Knopf auf der Anmeldeseite)' || echo 'nur eigene Konten (GhostNode nicht eingerichtet)'; })"
-            if declare -F sso_json >/dev/null; then echo "  Superuser = Mastodon-Admin (über GhostNode-Anmeldung): $(sso_json "$(sso_state_get mastodon '{}')" '#admins') verknüpft · eigenes Konto verknüpfen: ghostnode mastodon sso verknuepfen @konto NAME"; fi ;;
+            if declare -F sso_json >/dev/null; then echo "  RootAdmin = Mastodon-Admin (über GhostNode-Anmeldung): $(sso_json "$(sso_state_get mastodon '{}')" '#admins') verknüpft · eigenes Konto verknüpfen: ghostnode mastodon sso verknuepfen @konto NAME"; fi ;;
         an|aus)
             [ "$1" = an ] && [ "${MSTDN_SSO:-0}" != 1 ] && die "„Mit GhostNode anmelden“ ist in Mastodon nicht eingerichtet – zuerst: ghostnode mastodon update"
             MSTDN_SSO_AUTO=$([ "$1" = an ] && echo 1 || echo 0); mstdn_save; mstdn_nginx; mstdn_state
@@ -777,7 +777,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     if [ "$MSTDN_THEME" = 1 ] && [ "${MSTDN_MASCOT:-fuchs}" != aus ]; then mstdn_mascot_apply "${MSTDN_MASCOT:-fuchs}" 0 || true; fi   # nur, wenn noch keins gesetzt ist
     mstdn_backup_hook
     mstdn_state
-    if declare -F mstdn_admin_sync >/dev/null && declare -F sso_web_ok >/dev/null; then mstdn_admin_sync || true; fi   # Superuser → Mastodon-Admin
+    if declare -F mstdn_admin_sync >/dev/null && declare -F sso_web_ok >/dev/null; then mstdn_admin_sync || true; fi   # RootAdmin → Mastodon-Admin
     if declare -F avs_sync >/dev/null; then avs_sync full || true; fi   # 9.6: Profilbilder → Mastodon (Block „gn-avatar“, GhostNode ist die einzige Quelle)
     mstdn_roles_sync full || true   # 9.6: Moderator/Admin/Owner aus der Webseite
     mstdn_iftas_sync auto || true   # 9.6: IFTAS-Sperrliste (an, solange in der Zentrale nicht ausgeschaltet)

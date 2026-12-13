@@ -16,7 +16,7 @@
  *
  * Nitter (2026-12-07, Auftrag der Besitzerin – GRAUZONE, NUR FÜR SIE): Konten und Hashtags zusätzlich über Nitter-RSS fremder Instanzen
  * (Anbieter „nitter“ im Dienst, server/socialapi/lib/providers/nitter.js; docs/social-api.md 3.2b). Inoffiziell, X-Nutzungsbedingungen
- * berührt, unzuverlässig. Nur wenn ALLES gilt: Besitzerin (Superuser-Sitzung) mit ihrem Schlüssel, kein Not-Aus, Dienst meldet „nitter“ an
+ * berührt, unzuverlässig. Nur wenn ALLES gilt: Besitzerin (RootAdmin-Sitzung) mit ihrem Schlüssel, kein Not-Aus, Dienst meldet „nitter“ an
  * (Instanzen gesetzt, Freigabe besitzerin) UND 18+-Abruf (NSFW-Modus mit Inhalt ≠ „sicher“): RSS kennzeichnet sensible Inhalte nicht – im
  * SFW-Modus der Medien-Seite (Bewertung „general“) und bei „sicher“ wird Nitter nie gefragt (fehlende Angabe → verwerfen). Nie für andere
  * Konten, nie Bot/Discord/API (der Dienst nimmt dafür nur den Besitzerin-Schlüssel der Webseite an). Reihenfolge wählt die Besitzerin
@@ -204,7 +204,7 @@ function nsfw_x_nitter_ready(): bool {
     return nsfw_social_sa_access('nitter') === 'besitzerin';
 }
 function nsfw_x_nitter_on(bool $adult): bool { return $adult && nsfw_x_nitter_ready(); }
-/** Abruf über Nitter: immer mit 18+ und dem Besitzerin-Schlüssel (sa_call prüft die Superuser-Sitzung selbst noch einmal) */
+/** Abruf über Nitter: immer mit 18+ und dem Besitzerin-Schlüssel (sa_call prüft die RootAdmin-Sitzung selbst noch einmal) */
 function nsfw_x_nitter_call(string $path, array $query): array {
     if (!nsfw_x_nitter_on(true)) return [403, ['ok' => false, 'error' => ['code' => 'forbidden']]];
     return sa_call($path, $query + ['adult' => 1], ['owner' => true, 'timeout' => 25]);

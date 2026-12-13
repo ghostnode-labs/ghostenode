@@ -4,7 +4,7 @@
  * Admin → 🖥 Server: Karte „🧱 Firewall“ (9.8) – freigegebene Ports anzeigen, Ports freigeben/schließen, Pelican-Automatik an/aus.
  * Daten: status.json → „firewall“ (der Agent liest /var/lib/ghostnode/firewall.json, das „ghostnode firewall …“ schreibt).
  * Aufträge nur über den Server-Agent (fw_open, fw_close, fw_pelican) mit denselben Regeln wie alle verändernden Aufträge
- * (Superuser, ggf. Passwort + 2FA und Server-Code). Die Argumente werden hier, im Agent (Python) und im Root-Script (bash) geprüft.
+ * (RootAdmin, ggf. Passwort + 2FA und Server-Code). Die Argumente werden hier, im Agent (Python) und im Root-Script (bash) geprüft.
  * Geschützte Ports (SSH, 80, 443, Mail, TURN, FTPS, Wings, eigener Mumble) lehnt das Root-Script immer ab – hier nur als freundlicher Vorab-Hinweis.
  */
 const FW_CARD_PRESETS = [   // Vorlagen füllen nur das Formular (eigene Zusammenstellung der üblichen Standard-Ports)
@@ -124,7 +124,7 @@ function sv_fw_card(?array $fw, ?callable $btn = null, bool $su = false, bool $n
             . '</div><p class="muted small">Ist die Automatik an, öffnet der Server jede Minute die Ports, die im Panel einem Server zugewiesen sind, und schließt sie wieder, wenn der Server oder die Zuweisung entfernt wird.</p>';
     }
     // Formular „Port freigeben“
-    $dis = $su ? '' : ' disabled title="Nur Superuser"';
+    $dis = $su ? '' : ' disabled title="Nur RootAdmins"';
     $h .= '<form method="POST" class="sv-fw-form" id="svFwForm"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_fw_open">'
         . '<div class="sv-fw-presets" role="group" aria-label="Vorlagen"><span class="muted small">Vorlagen:</span>';
     foreach (FW_CARD_PRESETS as [$name, $ports, $proto])

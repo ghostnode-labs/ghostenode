@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Tests für „🧩 Zentrale → Dienste“: Block „gn-dienste“ (server/module/70-dienste.sh) und Block „gn-dienste-agent“ (server/libexec/ghostnode-agent.py).
 # Nur Mocks: kein Docker, kein Mastodon, kein Pixelfed, keine Webseite. Prüft Whitelist + Werte im Agent (gleiche Regeln wie die Webseite), Weg zum
-# Root-Script (einzelne Argumente, keine Shell), nur-Superuser-Aufgaben, Darkroom (nie Föderation/Domains, Admin nur mit Tor-Liste, Not-Aus),
+# Root-Script (einzelne Argumente, keine Shell), nur-RootAdmin-Aufgaben, Darkroom (nie Föderation/Domains, Admin nur mit Tor-Liste, Not-Aus),
 # Schutzregeln im Root-Script (Namen/Domains/Tage, eigene Domains, IFTAS-Domains, Abgleich-Rollen, Bann-Sperren) und die Syntax der eingebetteten
 # PHP-/Ruby-Programme. Aufruf: bash tools/tests/dienste_root_test.sh
 set -uo pipefail
@@ -60,7 +60,7 @@ print('FG', a.job_allowed('dienst', 'mastodon rolle a admin', 'chefin', '', None
 a.approvers = lambda: ('aus', {}); a.admin_ok = lambda act, arg, otp: (True, ''); a.approval_check = lambda *x: (True, 'ok')
 print('NOADM', a.job_allowed('dienst', 'mastodon zahlen', 'admin2', '123456', None, '0123456789abcdef')[0], a.job_allowed('dienst', 'darkroom suche x', 'admin2', '', {'rid': 'x'}, '0123456789abcdef')[0],
       a.job_allowed('backup', '', 'admin2', '123456', None, '0123456789abcdef')[0])
-# 👑 Besitzerin: von root eingetragener Name gilt wie ein Superuser – genau ein Name, nur root-eigene, nicht fremd-schreibbare Datei
+# 👑 Besitzerin: von root eingetragener Name gilt wie ein RootAdmin – genau ein Name, nur root-eigene, nicht fremd-schreibbare Datei
 import os, importlib, tempfile
 spec2 = importlib.util.spec_from_file_location('agent2', T + '/agent.py'); b = importlib.util.module_from_spec(spec2); sys.argv = ['agent']; spec2.loader.exec_module(b)
 d = tempfile.mkdtemp(dir=T); os.chmod(d, 0o755); b.SUPERUSERS = d + '/superusers'; b.OWNER_FILE = d + '/besitzerin'
@@ -68,7 +68,7 @@ open(b.SUPERUSERS, 'w').write('chefin\n'); os.chmod(b.SUPERUSERS, 0o644)
 r = [b.superuser_ok('Mama')[0]]
 open(b.OWNER_FILE, 'w').write('# Besitzerin\n@Mama\n'); os.chmod(b.OWNER_FILE, 0o644)
 r += [b.superuser_ok('mama')[0], b.superuser_ok('MAMA')[0], b.superuser_ok('chefin')[0], b.superuser_ok('anna')[0], b.superuser_ok('')[0]]
-os.unlink(b.SUPERUSERS); r.append(b.superuser_ok('mama')[0])                 # auch ohne Superuser-Liste
+os.unlink(b.SUPERUSERS); r.append(b.superuser_ok('mama')[0])                 # auch ohne RootAdmin-Liste
 os.chmod(b.OWNER_FILE, 0o666); r.append(b.superuser_ok('mama')[0]); os.chmod(b.OWNER_FILE, 0o644)   # fremd schreibbar → niemand
 open(b.OWNER_FILE, 'w').write('mama\nanna\n'); r.append(b.superuser_ok('mama')[0])                   # zwei Namen → niemand
 open(b.OWNER_FILE, 'w').write('mama\n'); os.chmod(d, 0o777); r.append(b.superuser_ok('mama')[0]); os.chmod(d, 0o755)   # unsicherer Ordner → niemand
@@ -88,13 +88,13 @@ is "$(g 'pixelfed einstellen fed=an bio=500 import=aus')" "/x pixelfed einstelle
 is "$(g 'darkroom einstellen reg=offen album=20 video=0')" "/x darkroom einstellen --album=20 --registrierung=offen --video-mb=0 --yes t=1800" "Agent: Darkroom-Einstellungen (ohne Föderation)"
 is "$(grep -c '^G|.*|ERR$' "$T/agent_dst.log")" "0" "Agent: alle gültigen Formen angenommen"
 is "$(sed -n 's/^BAD //p' "$T/agent_dst.log")" "0 39" "Agent: ungültige/gefährliche Formen abgelehnt (Injektion, Darkroom-Föderation/-Domains, Owner, Moderator in Pixelfed)"
-is "$(sed -n 's/^SU //p' "$T/agent_dst.log")" "True True True True True True True True True" "Agent: Schutz senken = nur Superuser (auch mit Server-Code nie)"
-is "$(sed -n 's/^NOSU //p' "$T/agent_dst.log")" "False False False False False" "Agent: lesen/sperren/Domain sperren/Grenzen nicht nur Superuser"
+is "$(sed -n 's/^SU //p' "$T/agent_dst.log")" "True True True True True True True True True" "Agent: Schutz senken = nur RootAdmins (auch mit Server-Code nie)"
+is "$(sed -n 's/^NOSU //p' "$T/agent_dst.log")" "False False False False False" "Agent: lesen/sperren/Domain sperren/Grenzen nicht nur RootAdmins"
 is "$(sed -n 's/^RE //p' "$T/agent_dst.log")" "True" "Agent: Auftragsname passt in die Form des Agents"
-is "$(sed -n 's/^JA //p' "$T/agent_dst.log")" "True False" "Agent: Rolle – Superuser ja, normaler Admin auch mit Code nein"
-is "$(sed -n 's/^FG //p' "$T/agent_dst.log")" "False True" "Agent: mit Freigabe-Geräten braucht der Superuser für Rollen die Geräte-Freigabe, lesen nicht"
+is "$(sed -n 's/^JA //p' "$T/agent_dst.log")" "True False" "Agent: Rolle – RootAdmin ja, normaler Admin auch mit Code nein"
+is "$(sed -n 's/^FG //p' "$T/agent_dst.log")" "False True" "Agent: mit Freigabe-Geräten braucht der RootAdmin für Rollen die Geräte-Freigabe, lesen nicht"
 is "$(sed -n 's/^NOADM //p' "$T/agent_dst.log")" "False False True" "Agent: Dienste nie für normale Admins (auch mit Server-Code/Freigabe), andere Aufträge wie bisher"
-is "$(sed -n 's/^OWN //p' "$T/agent_dst.log")" "False True True True False False True False False False True" "Agent: 👑 eingetragene Besitzerin = Superuser (genau ein Name, nur sichere Datei; auch ohne Superuser-Liste)"
+is "$(sed -n 's/^OWN //p' "$T/agent_dst.log")" "False True True True False False True False False False True" "Agent: 👑 eingetragene Besitzerin = RootAdmin (genau ein Name, nur sichere Datei; auch ohne RootAdmin-Liste)"
 
 # ---- Root-Script: Block gn-dienste mit Mocks
 eval "$(root_block dienste)"
@@ -118,10 +118,10 @@ rc=$(run dst_cmd mastodon benutzer rolle anna owner); [ "$rc" != 0 ] && grep -q 
 echo '{"hash":"x","full":1,"managed":{"11":"0","12":"3"}}' > "$MSTDN_ROLES_STATE"; echo '{"managed":{"13":"0"},"granted":[],"revoked":[],"admins":[]}' > "$CONF_DIR/sso-admin-mastodon.json"
 rc=$(run dst_cmd mastodon benutzer rolle anna_b keine --yes)
 grep -q 'RAILS -e GN_OP=rolle -e GN_NAME=anna_b -e GN_ROLE=keine -e GN_MANAGED=11,12,13 -e GN_SUSUBS=7,9 web bin/rails runner <rb>' "$CALLS" && [ "$rc" = 0 ] && grep -q 'OK Mastodon: @anna_b Rolle keine' "$OUT"
-t $(( $? == 0 )) "Mastodon: Rolle → Rails nur mit -e GN_*= (verwaltete Konten + Superuser-sub), --yes ignoriert $(cat "$CALLS")"
-SSO_OK=0; rc=$(run dst_cmd mastodon benutzer rolle anna keine); grep -q -- '-e GN_SU_UNKNOWN=1' "$CALLS"; t $(( $? == 0 )) "Webseite nicht erreichbar → Superuser unbekannt (Rails stuft verknüpfte Konten dann nicht herab)"; SSO_OK=1
-RB_OUT='GNDST=fehler:superuser'; rc=$(run dst_cmd mastodon benutzer rolle anna keine); [ "$rc" != 0 ] && grep -q 'Superuser der Webseite sind hier automatisch Admin' "$T/run.out" && ! grep -q '^OK' "$OUT"
-t $(( $? == 0 )) "Superuser-Admin wird nicht herabgestuft – Hinweis statt Änderung"
+t $(( $? == 0 )) "Mastodon: Rolle → Rails nur mit -e GN_*= (verwaltete Konten + RootAdmin-sub), --yes ignoriert $(cat "$CALLS")"
+SSO_OK=0; rc=$(run dst_cmd mastodon benutzer rolle anna keine); grep -q -- '-e GN_SU_UNKNOWN=1' "$CALLS"; t $(( $? == 0 )) "Webseite nicht erreichbar → RootAdmin unbekannt (Rails stuft verknüpfte Konten dann nicht herab)"; SSO_OK=1
+RB_OUT='GNDST=fehler:superuser'; rc=$(run dst_cmd mastodon benutzer rolle anna keine); [ "$rc" != 0 ] && grep -q 'RootAdmin der Webseite sind hier automatisch Admin' "$T/run.out" && ! grep -q '^OK' "$OUT"
+t $(( $? == 0 )) "RootAdmin-Admin wird nicht herabgestuft – Hinweis statt Änderung"
 RB_OUT='GNDST=fehler:verwaltet'; rc=$(run dst_cmd mastodon benutzer rolle anna moderator); [ "$rc" != 0 ] && grep -q 'Abgleich der Webseite' "$T/run.out"; t $(( $? == 0 )) "vom Rollen-Abgleich verwaltete Rolle → Hinweis"
 echo '{"7":{"since":1,"delete_after":"nie","started":false}}' > "$MSTDN_SUSP_STATE"; RB_OUT='GNDST=fehler:bann'
 rc=$(run dst_cmd mastodon benutzer entsperren anna); grep -q -- '-e GN_BANNED=7 ' "$CALLS" && [ "$rc" != 0 ] && grep -q 'Bann-/Zugangs-Abgleich' "$T/run.out"; t $(( $? == 0 )) "Mastodon: vom Bann-Abgleich gesperrte Konten bleiben gesperrt"
@@ -141,7 +141,7 @@ rc=$(run dst_cmd mastodon benutzer freigeben anna_b); grep -qx 'TOOTCTL accounts
 rc=$(run dst_cmd mastodon benutzer bestaetigen anna_b); grep -qx 'TOOTCTL accounts modify anna_b --confirm' "$CALLS"; t $(( $? == 0 )) "E-Mail bestätigen: tootctl accounts modify NAME --confirm (nie Passwort)"
 rc=$(run dst_cmd mastodon einstellen --registrierung=pruefung --yes); grep -qx 'REGISTER antrag' "$CALLS"; t $(( $? == 0 )) "Registrierung pruefung → register antrag"
 rc=$(run dst_cmd mastodon einstellen --bio=900); [ "$rc" != 0 ] && grep -q 'fest eingebaut' "$OUT"; t $(( $? == 0 )) "Mastodon: Grenzen nicht einstellbar (fest eingebaut)"
-rc=$(run dst_cmd mastodon admin-abgleich); grep -qx 'ROLESYNC full' "$CALLS" && grep -qx 'ADMINSYNC' "$CALLS"; t $(( $? == 0 )) "Abgleich: Rollen + Superuser-Admins"
+rc=$(run dst_cmd mastodon admin-abgleich); grep -qx 'ROLESYNC full' "$CALLS" && grep -qx 'ADMINSYNC' "$CALLS"; t $(( $? == 0 )) "Abgleich: Rollen + RootAdmin-Admins"
 
 # Pixelfed / Darkroom
 PXF_ID=pixelfed; PXF_CMD=pixelfed; PXF_LABEL=Pixelfed; PXF_HOME=$T/pxf; PXF_DIR=$T/pxfdir; PXF_LOG=$T/pxf.log; PXF_ADMIN_NAME=gnnotfall; PXF_HOST=pixel.gn.example; PXF_FED=0
@@ -153,7 +153,7 @@ pxf_liste() { [ "$LISTE_OK" = 1 ] || return 1; printf '21,22\n23\n'; }
 pxf_caches() { echo CACHES >> "$CALLS"; }; pxf_actor() { echo ACTOR >> "$CALLS"; }; pxf_log() { echo "LOG $*" >> "$CALLS"; }; pxf_artisan() { :; }
 rc=$(run dst_cmd pixelfed benutzer rolle anna moderator); [ "$rc" != 0 ] && grep -q 'keine Moderator-Rolle' "$OUT" && ! [ -s "$CALLS" ]; t $(( $? == 0 )) "Pixelfed: keine Moderator-Rolle"
 echo '{"managed":[31],"granted":[],"revoked":[],"admins":[]}' > "$CONF_DIR/sso-admin-pixelfed.json"
-rc=$(run dst_cmd pixelfed benutzer rolle a.b keine); grep -q '^PHP GN_OP=rolle GN_NAME=a.b GN_ROLE=keine GN_KEEP=gnnotfall GN_MANAGED=31 GN_SUSUBS=7,9$' "$CALLS"; t $(( $? == 0 )) "Pixelfed: Rolle keine → PHP mit Notfall-Konto, verwalteten Admins, Superuser-sub $(cat "$CALLS")"
+rc=$(run dst_cmd pixelfed benutzer rolle a.b keine); grep -q '^PHP GN_OP=rolle GN_NAME=a.b GN_ROLE=keine GN_KEEP=gnnotfall GN_MANAGED=31 GN_SUSUBS=7,9$' "$CALLS"; t $(( $? == 0 )) "Pixelfed: Rolle keine → PHP mit Notfall-Konto, verwalteten Admins, RootAdmin-sub $(cat "$CALLS")"
 rc=$(run dst_cmd pixelfed benutzer rolle a.b admin); grep -q '^PHP GN_OP=rolle GN_NAME=a.b GN_ROLE=admin GN_KEEP=gnnotfall GN_GATE=0$' "$CALLS"; t $(( $? == 0 )) "Pixelfed (jugendfrei): Admin ohne Tor-Liste"
 echo '[41,42]' > "$PXF_HOME/sync.json"
 rc=$(run dst_cmd pixelfed benutzer entsperren anna); grep -q 'GN_MINE=41,42' "$CALLS"; t $(( $? == 0 )) "Pixelfed: vom Zugangs-Abgleich gesperrte Konten an PHP (dort: nie entsperren)"

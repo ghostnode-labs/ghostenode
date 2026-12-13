@@ -3,9 +3,9 @@ require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für 🔐 Freigabe-Anfragen (inc/modules/freigabe.php, sv_request/server_tab.php, adminapi a=approvals|approval_approve|approval_deny):
- * Tabelle (idempotent), Anfrage nur für normale Admins mit Recht „System“ und eingetragenem Freigabe-Gerät, nie Superuser-Aufträge,
+ * Tabelle (idempotent), Anfrage nur für normale Admins mit Recht „System“ und eingetragenem Freigabe-Gerät, nie RootAdmin-Aufträge,
  * Ablauf nach 10 Minuten, Freigabe „approve“ am Gerät, Signatur über den festen Text (eigener P-256-Testschlüssel, openssl), ablehnen/freigeben,
- * Auftragsdatei mit Freigabe, Gerät nicht auf dem Server eingetragen, Superuser-Aufträge von Superusern brauchen eine eigene Bestätigung,
+ * Auftragsdatei mit Freigabe, Gerät nicht auf dem Server eingetragen, RootAdmin-Aufträge von RootAdmins brauchen eine eigene Bestätigung,
  * sobald Freigabe-Geräte eingetragen sind; Ergebnis des Agents übernehmen; Protokoll.
  * Nur Attrappen: Agent-Ordner + Status in einem Wegwerf-Ordner, eigene Testschlüssel, keine echten Konten.
  *   php tools/tests/freigabe_test.php            (SQLite)
@@ -55,7 +55,7 @@ $S = auth_create('fgsup' . $sfx, $PW, $rSys); $A = auth_create('fgadm' . $sfx, $
 foreach ([(int)$owner['id'], $S, $A, $R] as $id) $db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$id]);
 file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . $owner['username'] . "\nfgsup$sfx\n");
 $uS = user_load($S); $uA = user_load($A); $uR = user_load($R);
-t(sv_is_superuser($uS) && !sv_is_superuser($uA), 'Superuser aus der Server-Liste');
+t(sv_is_superuser($uS) && !sv_is_superuser($uA), 'RootAdmin aus der Server-Liste');
 
 $mkkey = function () { $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); $pem = openssl_pkey_get_details($k)['key'];
     return [$k, base64_encode(base64_decode(preg_replace('/-----[^-]+-----|\s+/', '', $pem)))]; };
@@ -69,10 +69,10 @@ $signed = function (string $dev, $key, string $method, string $a, $body = null) 
 };
 t(in_array('approve', ADM_WATCH_DEFAULT, true) && isset(ADM_SCOPES['approve']), 'Freigabe „approve“: neu, Vorgabe für Uhren (Handy: alle)');
 [$kSP, $pubSP] = $mkkey(); [$kSW, $pubSW] = $mkkey(); [$kAP, $pubAP] = $mkkey(); [$kX, $pubX] = $mkkey(); [$kS2, $pubS2] = $mkkey();
-$devSP = $pair(adm_issue(null, $S, ['kind' => 'phone']), $pubSP, 'phone');                                                  // Superuser, Handy (alle Freigaben)
-$devSW = $pair(adm_issue(null, $S, ['kind' => 'watch', 'scopes' => ['read', 'panic', 'confirm']]), $pubSW, 'watch');        // Superuser, Uhr ohne „approve“
+$devSP = $pair(adm_issue(null, $S, ['kind' => 'phone']), $pubSP, 'phone');                                                  // RootAdmin, Handy (alle Freigaben)
+$devSW = $pair(adm_issue(null, $S, ['kind' => 'watch', 'scopes' => ['read', 'panic', 'confirm']]), $pubSW, 'watch');        // RootAdmin, Uhr ohne „approve“
 $devAP = $pair(adm_issue(null, $A, ['kind' => 'phone']), $pubAP, 'phone');                                                  // normaler Admin, Handy
-$devS2 = $pair(adm_issue(null, $S, ['kind' => 'watch']), $pubS2, 'watch');                                                  // Superuser, Uhr (Vorgabe inkl. approve), nicht auf dem Server eingetragen
+$devS2 = $pair(adm_issue(null, $S, ['kind' => 'watch']), $pubS2, 'watch');                                                  // RootAdmin, Uhr (Vorgabe inkl. approve), nicht auf dem Server eingetragen
 $fpSP = adm_key_fp($pubSP); $fpS2 = adm_key_fp($pubS2);
 t($devSP !== '' && $devSW !== '' && $devAP !== '' && $devS2 !== '' && preg_match('/^[0-9a-f]{64}$/', $fpSP) && (string)adm_device_by_pub($devSP)['key_fp'] === $fpSP, 'Geräte gekoppelt, Fingerabdruck = SHA-256 des SPKI');
 t(in_array('approve', adm_scopes_parse((string)adm_device_by_pub($devS2)['scopes']), true), 'Uhr ohne ausdrückliche Freigaben bekommt „approve“');
@@ -84,9 +84,9 @@ t(!sv_can_act($uA), 'ohne Server-Code und ohne Freigabe-Gerät: normaler Admin n
 $status('an', [$fpSP]);
 t(sv_can_act($uA) && fg_active(), 'mit Freigabe-Gerät: normaler Admin kann Aufträge anfragen');
 t(throws(fn() => fg_request($uR, 'restart:nginx'), '/system\.manage/'), 'ohne Recht „System“ → abgelehnt');
-t(throws(fn() => fg_request($uS, 'restart:nginx'), '/keine Freigabe/'), 'Superuser fragen normale Aufträge nicht an (brauchen keine)');
-t(throws(fn() => fg_request($uA, 'ssh_key_del', 'SHA256:' . str_repeat('A', 43)), '/nur Superuser/'), 'Superuser-Auftrag (ssh_key_del) → für normale Admins nie anfragbar');
-t(throws(fn() => fg_request($uA, 'backup_plan', 'tage=5'), '/nur Superuser/'), 'kürzere Aufbewahrung (su_only nach Argument) → nie anfragbar');
+t(throws(fn() => fg_request($uS, 'restart:nginx'), '/keine Freigabe/'), 'RootAdmin fragen normale Aufträge nicht an (brauchen keine)');
+t(throws(fn() => fg_request($uA, 'ssh_key_del', 'SHA256:' . str_repeat('A', 43)), '/nur RootAdmins/'), 'RootAdmin-Auftrag (ssh_key_del) → für normale Admins nie anfragbar');
+t(throws(fn() => fg_request($uA, 'backup_plan', 'tage=5'), '/nur RootAdmins/'), 'kürzere Aufbewahrung (su_only nach Argument) → nie anfragbar');
 t(throws(fn() => fg_request($uA, 'rm -rf'), '/Unbekannter/') && throws(fn() => fg_request($uA, 'logs', 'nicht-da'), '/Ungültige/'), 'unbekannter Auftrag / ungültiges Argument → abgelehnt');
 t(throws(fn() => fg_request($uA + ['preview' => 1], 'check'), '/Ansicht/'), '„Ansicht als Rolle“ → abgelehnt');
 $t0 = time();
@@ -105,11 +105,11 @@ t(throws(fn() => admin_server_post('sv_do', ['do' => 'update']), '/Server-Code/'
 [$c, $j] = $signed($devSP, $kSP, 'GET', 'approvals');
 $it = null; foreach ((array)($j['approvals'] ?? []) as $x) if ($x['action'] === 'restart:nginx') $it = $x;
 t($c === 200 && $it && $it['id'] === $row['rid'] && $it['job_id'] === $row['job_id'] && $it['requester'] === 'fgadm' . $sfx && $it['expires'] === (int)$row['expires']
-    && strpos($it['label'], 'Neu starten') !== false && $it['self'] === false && $j['device_registered'] === true && $j['sig_prefix'] === 'gn-approve-v1', 'Liste (Superuser-Handy): alles zum Anzeigen und Signieren');
+    && strpos($it['label'], 'Neu starten') !== false && $it['self'] === false && $j['device_registered'] === true && $j['sig_prefix'] === 'gn-approve-v1', 'Liste (RootAdmin-Handy): alles zum Anzeigen und Signieren');
 [$c, $j] = $signed($devSW, $kSW, 'GET', 'approvals');
 t($c === 403 && strpos($j['error'], 'approve') !== false, 'Uhr ohne Freigabe „approve“ → 403');
 [$c, $j] = $signed($devAP, $kAP, 'GET', 'approvals');
-t($c === 403 && strpos($j['error'], 'Superuser') !== false, 'Gerät eines normalen Admins → 403 (nur Superuser)');
+t($c === 403 && strpos($j['error'], 'RootAdmin') !== false, 'Gerät eines normalen Admins → 403 (nur RootAdmins)');
 [$c, $j] = $signed($devSP, $kSP, 'GET', 'overview');
 t($c === 200 && ($j['approvals_open'] ?? -1) === 2, 'Übersicht: Zahl offener Freigaben (Kachel „Freigaben (n)“)');
 
@@ -156,29 +156,29 @@ foreach (['restart:apache2', 'restart:php-fpm', 'restart:cron', 'restart:fail2ba
 t(throws(fn() => fg_request($uA, 'restart:vsftpd'), '/offene Freigabe-Anfragen/'), 'höchstens 5 offene Anfragen je Person');
 $db->exec("UPDATE admin_approvals SET status = 'abgelehnt' WHERE status = 'offen'");
 
-// ---------- Superuser: kritische Aufträge brauchen eine eigene Bestätigung ----------
+// ---------- RootAdmin: kritische Aufträge brauchen eine eigene Bestätigung ----------
 auth_start_session($uS); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $S, 'until' => time() + 300];
 $fp43 = 'SHA256:' . str_repeat('B', 43);
 $status('aus', []);
 $m = sv_request('ssh_key_del', $fp43);
-t(strpos($m, 'Auftrag angenommen') !== false && count($jobs()) === 1 && !isset($jobs()[0]['approval']), 'ohne Freigabe-Geräte: Superuser-Auftrag direkt (wie bisher)');
+t(strpos($m, 'Auftrag angenommen') !== false && count($jobs()) === 1 && !isset($jobs()[0]['approval']), 'ohne Freigabe-Geräte: RootAdmin-Auftrag direkt (wie bisher)');
 $clear();
 $status('an', [$fpSP]);
 $m = sv_request('ssh_key_del', $fp43);
 $rs = $db->query("SELECT * FROM admin_approvals WHERE action = 'ssh_key_del' AND status = 'offen'")->fetch(PDO::FETCH_ASSOC);
-t(strpos($m, 'Bestätige in der Admin-App') !== false && !$jobs() && $rs && (int)$rs['self_req'] === 1 && $rs['requester'] === 'fgsup' . $sfx, 'mit Freigabe-Geräten: Superuser-Auftrag → „Bestätige in der Admin-App“, noch kein Auftrag');
+t(strpos($m, 'Bestätige in der Admin-App') !== false && !$jobs() && $rs && (int)$rs['self_req'] === 1 && $rs['requester'] === 'fgsup' . $sfx, 'mit Freigabe-Geräten: RootAdmin-Auftrag → „Bestätige in der Admin-App“, noch kein Auftrag');
 $m = sv_request('backup');
-t(strpos($m, 'Auftrag angenommen') !== false && count($jobs()) === 1 && $jobs()[0]['action'] === 'backup', 'normale Aufträge bleiben für Superuser frei');
+t(strpos($m, 'Auftrag angenommen') !== false && count($jobs()) === 1 && $jobs()[0]['action'] === 'backup', 'normale Aufträge bleiben für RootAdmin frei');
 $clear();
 $status('fehler', []);
-t(strpos(sv_request('fw_open', '25565/tcp - Minecraft'), 'Bestätige') !== false && !$jobs(), 'Freigabe-Liste kaputt: Superuser-Auftrag trotzdem nur mit Bestätigung (Agent lehnt sonst ab)');
+t(strpos(sv_request('fw_open', '25565/tcp - Minecraft'), 'Bestätige') !== false && !$jobs(), 'Freigabe-Liste kaputt: RootAdmin-Auftrag trotzdem nur mit Bestätigung (Agent lehnt sonst ab)');
 $status('an', [$fpSP]);
 [$c, $j] = $signed($devSP, $kSP, 'GET', 'approvals');
 $it = null; foreach ((array)($j['approvals'] ?? []) as $x) if ($x['action'] === 'ssh_key_del') $it = $x;
 t($c === 200 && $it && $it['self'] === true && $it['arg'] === $fp43, 'eigene Bestätigung erscheint auf dem Gerät (self)');
 [$c, $j] = $signed($devSP, $kSP, 'POST', 'approval_approve', ['id' => $rs['rid'], 'sig' => $sign($kSP, fg_canonical($rs['rid'], $rs['job_id'], 'ssh_key_del', $fp43, 'fgsup' . $sfx, (int)$rs['expires']))]);
 $jb = $jobs();
-t($c === 200 && count($jb) === 1 && $jb[0]['action'] === 'ssh_key_del' && $jb[0]['arg'] === $fp43 && $jb[0]['by'] === 'fgsup' . $sfx && $jb[0]['approval']['key'] === $fpSP, 'bestätigt: Superuser-Auftrag mit Freigabe abgelegt');
+t($c === 200 && count($jb) === 1 && $jb[0]['action'] === 'ssh_key_del' && $jb[0]['arg'] === $fp43 && $jb[0]['by'] === 'fgsup' . $sfx && $jb[0]['approval']['key'] === $fpSP, 'bestätigt: RootAdmin-Auftrag mit Freigabe abgelegt');
 // Ergebnis des Agents übernehmen
 file_put_contents(SV_DIR . '/results/' . $rs['job_id'] . '.json', json_encode(['id' => $rs['job_id'], 'action' => 'ssh_key_del', 'state' => 'ok', 'approval' => 'Freigabe von Gerät ' . substr($fpSP, 0, 16) . '…']));
 file_put_contents(SV_DIR . '/results/' . $row['job_id'] . '.json', json_encode(['id' => $row['job_id'], 'action' => 'restart:nginx', 'state' => 'abgelehnt', 'out' => 'Signatur der Freigabe ungültig.']));
@@ -190,11 +190,11 @@ $clear();
 // ---------- Zentrale ----------
 auth_start_session($uA); current_user(true);
 $h = sv_fg_card();
-t(strpos($h, 'Deine Anfragen') !== false && strpos($h, '❌ abgelehnt') !== false && strpos($h, 'Geräte der Superuser') === false, 'Karte (normaler Admin): eigene Anfragen mit Stand, keine Geräteliste');
+t(strpos($h, 'Deine Anfragen') !== false && strpos($h, '❌ abgelehnt') !== false && strpos($h, 'Geräte der RootAdmin') === false, 'Karte (normaler Admin): eigene Anfragen mit Stand, keine Geräteliste');
 auth_start_session($uS); current_user(true);
 $h = sv_fg_card();
 t(strpos($h, fg_fp_show($fpSP)) !== false && strpos($h, '✔ eingetragen') !== false && strpos($h, 'ghostnode freigabe geraet add ' . $fpS2) !== false && strpos($h, fg_fp_show(adm_key_fp($pubSW))) === false,
-    'Karte (Superuser): Fingerabdrücke in Vierergruppen, eingetragen/Befehl für root; Geräte ohne „approve“ fehlen');
+    'Karte (RootAdmin): Fingerabdrücke in Vierergruppen, eingetragen/Befehl für root; Geräte ohne „approve“ fehlen');
 $status('aus', []);
 t(strpos(sv_fg_card(), 'Empfehlung') !== false, 'ohne Freigabe-Geräte: Empfehlung „ghostnode freigabe geraet add“');
 

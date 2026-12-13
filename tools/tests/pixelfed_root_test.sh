@@ -120,7 +120,7 @@ runuser() {
                      *GNADMIN*) if [ -e "$T/admin-made" ]; then echo "GNADMIN=1"; else echo "GNADMIN=0"; fi ;;
                      *GNOK*) cat > "$T/admin-stdin"; echo "GNOK=1"; : > "$T/admin-made" ;;
                      *GNPW*) cat > "$T/pw-stdin"; env | grep '^GN_' > "$T/pw-env"; echo "$PW_OUT" ;;
-                     *'"admins" =>'*) env | grep '^GN_' > "$T/adm-env"; echo "$ADM_OUT" ;;   # Superuser → Admin (vor dem Zugangs-Abgleich prüfen)
+                     *'"admins" =>'*) env | grep '^GN_' > "$T/adm-env"; echo "$ADM_OUT" ;;   # RootAdmin → Admin (vor dem Zugangs-Abgleich prüfen)
                      *GNSYNC*) env | grep '^GN_' > "$T/sync-env"; echo "$SYNC_OUT" ;;
                      *GNIF*) cat > "$T/iftas.in"; echo "$IFTAS_OUT" ;;
                    esac ;;
@@ -485,7 +485,7 @@ t $(( $? == 0 )) "M3: Grenze überschritten → Warnung + Stand für die Admin-K
 SYNC_OUT='GNSYNC={"off":0,"hard":0,"on":0,"ueber":0,"mine":[12,13]}'
 grep -q 'GN_SUBS' "$ARGV" && ! grep -qE "$SECRETS_RX" "$ARGV"; t $(( $? == 0 )) "argv weiter ohne Geheimnisse"
 
-# ---- Superuser → Admin (#62): gleiche Quelle wie Panel/Mastodon (gn-sso), nur über die OIDC-Zuordnung, im 10-min-Zugangs-Abgleich
+# ---- RootAdmin → Admin (#62): gleiche Quelle wie Panel/Mastodon (gn-sso), nur über die OIDC-Zuordnung, im 10-min-Zugangs-Abgleich
 cat > "$T/admstub.php" <<'PHP'
 <?php
 namespace App\Models {
@@ -511,22 +511,22 @@ o=$(GN_SUBS=5,8,99,x GN_PREV='[14,1]' GN_KEEP=gnnotfall php "$T/admstub.php" "$T
 r=$(sed -n 's/^GNSYNC=//p' <<<"$o")
 grep -qx 'ADMIN anna=1' <<<"$o" && grep -qx 'ADMIN alt=0' <<<"$o" && grep -qx 'ADMIN hand=1' <<<"$o" && grep -qx 'ADMIN gnnotfall=1' <<<"$o" && grep -qx 'ADMIN gesperrt=0' <<<"$o" \
     && grep -qx 'ADMIN lokal=0' <<<"$o" && grep -qx 'ADMIN raten=0' <<<"$o" && [ "$r" = '{"managed":[12],"granted":["5"],"revoked":["7"],"admins":["5"]}' ]
-t $(( $? == 0 )) "Admin-Abgleich (PHP): Superuser über sub → Admin, Entzug nur für selbst vergebene, Admins von Hand bleiben, gnnotfall immer Admin, gesperrte nie, nie über Namen ($r)"
-o=$(GN_SUBS= GN_PREV='[12]' GN_KEEP=gnnotfall php "$T/admstub.php" "$T/admcode.php" 2>&1); grep -qx 'ADMIN gnnotfall=1' <<<"$o" && grep -q '"revoked":\[\]' <<<"$o"; t $(( $? == 0 )) "keine Superuser: nichts vergeben, Notfall-Konto bleibt Admin"
+t $(( $? == 0 )) "Admin-Abgleich (PHP): RootAdmin über sub → Admin, Entzug nur für selbst vergebene, Admins von Hand bleiben, gnnotfall immer Admin, gesperrte nie, nie über Namen ($r)"
+o=$(GN_SUBS= GN_PREV='[12]' GN_KEEP=gnnotfall php "$T/admstub.php" "$T/admcode.php" 2>&1); grep -qx 'ADMIN gnnotfall=1' <<<"$o" && grep -q '"revoked":\[\]' <<<"$o"; t $(( $? == 0 )) "keine RootAdmins: nichts vergeben, Notfall-Konto bleibt Admin"
 ! grep -qE 'username|User::where\("(name|email)' <<<"$(sed 's/\$u->username === \$keep//; s/User::where("username", \$keep)//' <<<"$PXF_ADMIN_SYNC_PHP")"; t $(( $? == 0 )) "Zuordnung nur über user_oidc_mappings (Benutzername nur fürs Notfall-Konto)"
 eval "$(root_block sso)"
-declare -F sso_subs >/dev/null && grep -q 'pxf_admin_sync_now || rc=1' <<<"$(declare -f sso_cmd)" && grep -q 'dr_run pxf_admin_sync_now || rc=1' <<<"$(declare -f sso_cmd)"; t $(( $? == 0 )) "ghostnode sso admin-sync (auch nach „ghostnode superuser …“): Pixelfed + Darkroom sofort mit"
-: > "$WEB_DIR/tools/sso-admin.php"; printf '# Superuser\nanna\nbert\ncara\n' > "$CONF_DIR/superusers"
+declare -F sso_subs >/dev/null && grep -q 'pxf_admin_sync_now || rc=1' <<<"$(declare -f sso_cmd)" && grep -q 'dr_run pxf_admin_sync_now || rc=1' <<<"$(declare -f sso_cmd)"; t $(( $? == 0 )) "ghostnode sso admin-sync (auch nach „ghostnode rootadmin …“): Pixelfed + Darkroom sofort mit"
+: > "$WEB_DIR/tools/sso-admin.php"; printf '# RootAdmin\nanna\nbert\ncara\n' > "$CONF_DIR/superusers"
 SSO_SUBS='{"subs":{"anna":"5","bert":"9","cara":"8"}}'; ADM_OUT='GNSYNC={"managed":[12],"granted":["5"],"revoked":[],"admins":["5"]}'
 SUBS='["5","7","8"]'; GESPERRT='["9","8"]'; SYNC_OUT='GNSYNC={"off":0,"hard":0,"on":0,"ueber":0,"mine":[]}'
 : > "$OUT"; : > "$T/adm-env"; rm -f "$CONF_DIR/sso-admin-pixelfed.json"; pxf_sync
 grep -qx 'GN_SUBS=5' "$T/adm-env" && grep -qx 'GN_KEEP=gnnotfall' "$T/adm-env" && grep -qx 'GN_PREV=\[\]' "$T/adm-env" && grep -q 'sso-admin.php subs --dienst=pixelfed' "$ARGV"
-t $(( $? == 0 )) "Abgleich: Superuser ∩ Zugang (erlaubt, nicht gesperrt) → nur sub 5 (9 + 8 gesperrt, 7 kein Superuser)"
-[ "$(stat -c %a "$CONF_DIR/sso-admin-pixelfed.json")" = 600 ] && grep -q '"granted":\["5"\]' "$CONF_DIR/sso-admin-pixelfed.json" && grep -q '"granted":\["5"\]' "$T/ssolog" && has "$OUT" 'OK Pixelfed-Admin für Superuser: 1 Admin\(s\) .* 1 vergeben'
+t $(( $? == 0 )) "Abgleich: RootAdmin ∩ Zugang (erlaubt, nicht gesperrt) → nur sub 5 (9 + 8 gesperrt, 7 kein RootAdmin)"
+[ "$(stat -c %a "$CONF_DIR/sso-admin-pixelfed.json")" = 600 ] && grep -q '"granted":\["5"\]' "$CONF_DIR/sso-admin-pixelfed.json" && grep -q '"granted":\["5"\]' "$T/ssolog" && has "$OUT" 'OK Pixelfed-Admin für RootAdmin: 1 Admin\(s\) .* 1 vergeben'
 t $(( $? == 0 )) "Stand 0600 (wie Panel/Mastodon), Protokoll der Webseite, Meldung"
-ADM_OUT='GNSYNC={"managed":[12],"granted":[],"revoked":[],"admins":["5"]}'; : > "$OUT"; pxf_sync; grep -qx 'GN_PREV=\[12\]' "$T/adm-env" && ! has "$OUT" 'Admin für Superuser'; t $(( $? == 0 )) "zweiter Lauf: vergebene Liste geht mit, ohne Änderung keine Meldung (alle 10 min still)"
-cp "$CONF_DIR/sso-admin-pixelfed.json" "$T/adm.bak"; ADM_OUT='kaputt'; : > "$OUT"; pxf_sync; cmp -s "$CONF_DIR/sso-admin-pixelfed.json" "$T/adm.bak" && has "$OUT" 'WARN Pixelfed-Admin für Superuser: Abgleich fehlgeschlagen'; t $(( $? == 0 )) "kaputte Antwort → Stand unverändert, Warnung"
-SSO_SUBS='nicht json'; : > "$T/adm-env"; : > "$OUT"; pxf_sync; [ ! -s "$T/adm-env" ] && has "$OUT" 'Webseite nicht erreichbar'; t $(( $? == 0 )) "Superuser-Liste nicht lesbar → kein Abgleich (nichts entzogen)"
+ADM_OUT='GNSYNC={"managed":[12],"granted":[],"revoked":[],"admins":["5"]}'; : > "$OUT"; pxf_sync; grep -qx 'GN_PREV=\[12\]' "$T/adm-env" && ! has "$OUT" 'Admin für RootAdmin'; t $(( $? == 0 )) "zweiter Lauf: vergebene Liste geht mit, ohne Änderung keine Meldung (alle 10 min still)"
+cp "$CONF_DIR/sso-admin-pixelfed.json" "$T/adm.bak"; ADM_OUT='kaputt'; : > "$OUT"; pxf_sync; cmp -s "$CONF_DIR/sso-admin-pixelfed.json" "$T/adm.bak" && has "$OUT" 'WARN Pixelfed-Admin für RootAdmin: Abgleich fehlgeschlagen'; t $(( $? == 0 )) "kaputte Antwort → Stand unverändert, Warnung"
+SSO_SUBS='nicht json'; : > "$T/adm-env"; : > "$OUT"; pxf_sync; [ ! -s "$T/adm-env" ] && has "$OUT" 'Webseite nicht erreichbar'; t $(( $? == 0 )) "RootAdmin-Liste nicht lesbar → kein Abgleich (nichts entzogen)"
 SSO_SUBS='{"subs":{"anna":"5"}}'; ADM_OUT='GNSYNC={"managed":[12],"granted":[],"revoked":[],"admins":["5"]}'
 
 # ---- Föderation an: IFTAS-Sperrliste (wiederverwendet aus dem Mastodon-Modul)

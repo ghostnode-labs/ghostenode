@@ -3,7 +3,7 @@
 /**
  * Admin → 🖥 Server: Karte „💬 GhostChat (Matrix)“ – Stand des Dienstes (Homeserver, Web-Client, Version, Konten, Räume, Anmeldung,
  * Föderation, Not-Aus), wer Zugang hat (Rollen mit chat.access) und zwei Server-Aufträge: „Update einspielen“ und „Backup jetzt“.
- * Die Knöpfe kommen aus admin_server_view ($btn: prüft Superuser bzw. system.manage + Server-Code/Freigabe, legt den Auftrag für den
+ * Die Knöpfe kommen aus admin_server_view ($btn: prüft RootAdmin bzw. system.manage + Server-Code/Freigabe, legt den Auftrag für den
  * Agent ab) – ohne $btn nur Anzeige. Daten: status.json → „matrix“ (der Agent liest /var/lib/ghostnode/matrix.json, das ghostnode-root.sh
  * ohne Geheimnisse schreibt, und ergänzt Container/Timer). Sichtbar nur mit system.manage – das prüft die Karte selbst (zusätzlich zu admin.php).
  */
@@ -69,7 +69,7 @@ function sv_matrix_card(?array $d, ?callable $btn, ?array $u): string {
     $roles = [];
     try { $roles = sv_mx_access_roles(); } catch (Throwable $e) { $roles = []; }
     $h .= '<p class="muted small" style="margin:10px 0 4px">Zugang (Recht „chat.access“ – vergibt die Besitzerin unter Rollen; Kennung im Chat = feste Konto-Nummer; '
-        . 'gesperrte, gebannte und abgelaufene Konten kommen nie hinein und werden dort gesperrt; Admin nur für Superuser):</p>';
+        . 'gesperrte, gebannte und abgelaufene Konten kommen nie hinein und werden dort gesperrt; Admin nur für RootAdmin):</p>';
     if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostNode anmelden.</p>';
     else {
         $h .= '<ul class="sv-mx-roles" style="margin:0;padding-left:18px">';

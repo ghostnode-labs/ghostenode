@@ -175,7 +175,7 @@ sa_install() {   # „install“: Node, Benutzer, Code, Einstellungen, Dienst �
     if sa_health; then ok "läuft auf 127.0.0.1:$SA_PORT (von außen nicht erreichbar)"; else warn "GhostSocial API antwortet noch nicht – Protokoll: journalctl -u $SA_UNIT -n 30"; fi
     [ "$SA_KEYS_NEW" = 1 ] && ok "Schlüssel der Aufrufer erzeugt: $SA_WEB_ENV (Webseite), $SA_BOT_ENV (Bot) – stehen nie auf dem Bildschirm"
     ok "Einstellungen: $SA_ENV (0600) – Zugänge eintragen: ghostnode socialapi zugang"
-    echo "  Grauzonen-Wege (Reddit über Open RSS, reddit-direkt, reddit-app, RedditAPIs) laufen nur mit dem Besitzerin-Schlüssel (Superuser auf der Webseite)."
+    echo "  Grauzonen-Wege (Reddit über Open RSS, reddit-direkt, reddit-app, RedditAPIs) laufen nur mit dem Besitzerin-Schlüssel (RootAdmin auf der Webseite)."
 }
 sa_provider_hint() {   # sa_provider_hint ID – Zeile aus dem Dienststatus des Anbieters (pausiert / letzter Fehler), still wenn der Dienst nicht antwortet
     local j; j=$(sa_api /v1/status 2>/dev/null) || return 0

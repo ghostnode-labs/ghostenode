@@ -3,8 +3,8 @@
 /**
  * Tests für den 🔐 2FA-Hebel (inc/core/twofa.php; Besitzerin 2026-12-13): Stufe je Rolle (strengste zählt), Schalter „Anmeldung ohne 2FA“ nur
  * für die Besitzerin, fester Boden verlangt nach einer Anmeldung ohne 2FA weiter frisch Passwort + 2FA, Schutz für Passwort/E-Mail/Faktoren,
- * Änderungen nur durch die Besitzerin (nie Admins/Superuser), Audit, Senken mit Geräte-Freigabe (admin_approvals, Signatur wie age_grant).
- * Nur Mocks: Agent-Stand (Freigabe-Geräte) und Superuser-Liste im Wegwerf-Ordner, Testkonten, kein Netz.
+ * Änderungen nur durch die Besitzerin (nie Admins/RootAdmin), Audit, Senken mit Geräte-Freigabe (admin_approvals, Signatur wie age_grant).
+ * Nur Mocks: Agent-Stand (Freigabe-Geräte) und RootAdmin-Liste im Wegwerf-Ordner, Testkonten, kein Netz.
  *   php tools/tests/twofa_hebel_test.php                 (SQLite in einem Wegwerf-Ordner)
  *   php tools/ci/my.php tools/tests/twofa_hebel_test.php (MySQL/MariaDB-Testdatenbank)
  * NIE gegen die echte Datenbank laufen lassen.
@@ -57,9 +57,9 @@ $R2 = $mkrole(['budget.access']);
 $RSEP = $mkrole([], 'trenner'); $RCOL = $mkrole([], 'farbe');
 $A = auth_create('tfa' . $tag, $pw, $R1); $addRole($A, $R2); $addRole($A, $RSEP); $tfa($A);   // Admin-artig mit 2FA, zwei Rollen
 $B = auth_create('tfb' . $tag, $pw, $R2); $addRole($B, $RCOL);                                  // Mitglied ohne 2FA
-$S = auth_create('tfsu' . $tag, $pw, 1); $tfa($S);                                              // Superuser (Liste) mit 2FA
+$S = auth_create('tfsu' . $tag, $pw, 1); $tfa($S);                                              // RootAdmin (Liste) mit 2FA
 file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . 'tfsu' . $tag . "\n");
-t($OWN > 0 && roles_is_owner(user_load($OWN)) && !roles_is_owner(user_load($S)) && roles_is_superuser(user_load($S)), 'Testaufbau: Besitzerin, Superuser, Konten (' . $engine . ')');
+t($OWN > 0 && roles_is_owner(user_load($OWN)) && !roles_is_owner(user_load($S)) && roles_is_superuser(user_load($S)), 'Testaufbau: Besitzerin, RootAdmin, Konten (' . $engine . ')');
 
 // ---------- 1. Stufen: Standard wie bisher, strengste Rolle zählt
 t(twofa_role_level(role_row($R1)) === 'aus' && twofa_user_role_level(user_load($A)) === 'aus' && twofa_level(user_load($OWN)) === 'aus', 'Standard ohne Eintrag: aus (Richtlinie „2FA für Admins“ aus)');
@@ -153,7 +153,7 @@ $mA = $login($A, ['password', 'totp']); $fresh($mA);
 $d0 = $audits('2FA-Hebel: Änderung abgelehnt');
 t(throws(fn() => twofa_request($mA, 'rolle ' . $R2 . ' login'), '/nur die Besitzerin/') && twofa_role_map() === [], 'Admin mit „Rollen verwalten“ + Bestätigung: abgelehnt');
 $mS = $login($S, ['password', 'totp']); $fresh($mS);
-t(throws(fn() => twofa_request($mS, 'rolle ' . $R2 . ' aus'), '/nur die Besitzerin/') && throws(fn() => twofa_request($mS, 'besitzerin ohne-2fa'), '/nur die Besitzerin/'), 'Superuser: abgelehnt (senkt und hebt nichts)');
+t(throws(fn() => twofa_request($mS, 'rolle ' . $R2 . ' aus'), '/nur die Besitzerin/') && throws(fn() => twofa_request($mS, 'besitzerin ohne-2fa'), '/nur die Besitzerin/'), 'RootAdmin: abgelehnt (senkt und hebt nichts)');
 t($audits('2FA-Hebel: Änderung abgelehnt') >= $d0 + 3, 'abgelehnte Versuche im Audit-Log');
 $mO = $login($OWN, ['password']);
 t(throws(fn() => twofa_request($mO, 'rolle ' . $R2 . ' login'), '/bestätigen/') && twofa_role_map() === [], 'Besitzerin ohne frische Bestätigung: abgelehnt');
@@ -181,7 +181,7 @@ $mkKey = function () { $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYT
 [$kO, $pubO] = $mkKey(); [$kA, $pubA] = $mkKey(); [$kX] = $mkKey();
 $fpO = adm_key_fp($pubO); $fpA = adm_key_fp($pubA);
 $devO = ['id' => 901, 'user_id' => $OWN, 'pubkey' => $pubO, 'key_fp' => $fpO, 'kind' => 'phone', 'name' => 'T-Besitzerin'];
-$devS = ['id' => 902, 'user_id' => $S, 'pubkey' => $pubA, 'key_fp' => $fpA, 'kind' => 'phone', 'name' => 'T-Superuser'];
+$devS = ['id' => 902, 'user_id' => $S, 'pubkey' => $pubA, 'key_fp' => $fpA, 'kind' => 'phone', 'name' => 'T-RootAdmin'];
 $sigOf = function ($key, array $r) { openssl_sign(fg_canonical((string)$r['rid'], (string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], (int)$r['expires']), $sg, $key, OPENSSL_ALGO_SHA256); return base64_encode($sg); };
 $rows = fn() => $db->query("SELECT * FROM admin_approvals WHERE action = 'twofa_senken' ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
 $apState('an', [$fpO, $fpA]);
@@ -190,7 +190,7 @@ $rq = $rows()[0] ?? null;
 t(str_contains($m, 'Admin-App') && twofa_role_map() === [$R2 => 'login'] && $rq && $rq['status'] === 'offen' && $rq['arg'] === 'rolle ' . $R2 . ' aus' && (int)$rq['self_req'] === 1 && (int)$rq['requester_id'] === $OWN
     && !glob(SV_DIR . '/requests/*.json') && $audits('2FA-Hebel: Senken angefragt') >= 1, 'mit Freigabe-Gerät: nur Anfrage „twofa_senken“ (Stufe bleibt, kein Auftrag für den Agent, protokolliert)');
 t(str_contains(twofa_request($mO, 'rolle ' . $R2 . ' aus'), 'wartet schon') && count($rows()) === 1, 'zweite gleiche Anfrage → keine doppelte');
-t(throws(fn() => fg_decide(user_load($S), $devS, $rq['rid'], true, $sigOf($kA, $rq)), '/nur die Besitzerin/') && twofa_role_map() === [$R2 => 'login'], 'Gerät eines Superusers kann nicht bestätigen');
+t(throws(fn() => fg_decide(user_load($S), $devS, $rq['rid'], true, $sigOf($kA, $rq)), '/nur die Besitzerin/') && twofa_role_map() === [$R2 => 'login'], 'Gerät eines RootAdmins kann nicht bestätigen');
 t(throws(fn() => fg_decide(user_load($OWN), $devS, $rq['rid'], true, $sigOf($kA, $rq)), '/nur die Besitzerin/'), 'Besitzerin mit fremdem Gerät → abgelehnt');
 t(throws(fn() => fg_decide(user_load($OWN), $devO, $rq['rid'], true, $sigOf($kX, $rq)), '/Signatur/') && twofa_role_map() === [$R2 => 'login'], 'falsche Signatur → abgelehnt');
 $rqL = $rq; $rqL['arg'] = 'rolle ' . $R2 . ' heikel';
@@ -204,7 +204,7 @@ $fk = fg_create(user_load($OWN), 'twofa_senken', 'rolle ' . $R2 . ' irgendwas', 
 t(throws(fn() => fg_decide(user_load($OWN), $devO, $fk['rid'], true, $sigOf($kO, $fk)), '/Ungültige Angabe/') && twofa_role_map() === [$R2 => 'aus'], 'Anfrage mit ungültigem Argument ändert nie etwas');
 $fk2 = fg_create(user_load($OWN), 'twofa_senken', 'rolle ' . $R2 . ' heikel', false);
 t(throws(fn() => fg_decide(user_load($OWN), $devO, $fk2['rid'], true, $sigOf($kO, $fk2)), '/Ungültige Angabe/'), 'nur eigene Anfragen der Besitzerin (self_req 1)');
-t(throws(fn() => fg_request(user_load($S), 'twofa_senken', 'rolle ' . $R2 . ' aus'), '/Superuser|Unbekannt/'), 'normale Freigabe-Anfrage kann den Hebel nie senken');
+t(throws(fn() => fg_request(user_load($S), 'twofa_senken', 'rolle ' . $R2 . ' aus'), '/RootAdmin|Unbekannt/'), 'normale Freigabe-Anfrage kann den Hebel nie senken');
 // Schalter der Besitzerin über die Freigabe; Ausschalten (Schutz steigt) sofort
 set_setting('twofa_owner_nologin', '');
 $fresh($mO);

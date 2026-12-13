@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests: 18+ per Ausweis-Upload mit manueller Prüfung durch die Besitzerin (inc/modules/idcheck.php, alter18.php, inc/admin/idcheck_tab.php).
- * Upload nur angemeldet/Einwilligung/Canvas, kein Klartext auf der Platte, EXIF weg, nur die Besitzerin sieht/entscheidet (Admin/Superuser/
+ * Upload nur angemeldet/Einwilligung/Canvas, kein Klartext auf der Platte, EXIF weg, nur die Besitzerin sieht/entscheidet (Admin/RootAdmin/
  * Bot/Vorschau → 403), Step-up + Einmal-Link, no-store, Bestätigen über den bestehenden manuellen Weg (max. 90 Tage), Ablehnen, Löschen nach
  * Entscheidung/7 Tagen/Zurückziehen/Kontolöschung, Panik, Bremse, Datenexport, kein Abruf per erratenem Pfad.
  * 🎥 Video ist Pflicht (2026-12-13): ohne Video/Einwilligung kein Upload (serverseitig), ohne Auswerte-Dienst ist der Weg geschlossen;
@@ -59,7 +59,7 @@ $owner = auth_account(); if (!$owner) { auth_create('icown' . $sfx, $PW, 1, 'Bes
 $O = (int)$owner['id'];
 $db->prepare('UPDATE users SET password_hash = ?, active = 1 WHERE id = ?')->execute([password_hash($PW, PASSWORD_DEFAULT), $O]);   // nur Test-Datenbank
 $A2 = auth_create('icadm' . $sfx, $PW, 1, 'Zweit-Admin');
-$S = auth_create('icsup' . $sfx, $PW, 1, 'Superuser');
+$S = auth_create('icsup' . $sfx, $PW, 1, 'RootAdmin');
 foreach ([$O, $A2, $S] as $id) totp_enable($id, $SECRET);
 $uO = user_load($O); $uA2 = user_load($A2); $uS = user_load($S);
 file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . $uO['username'] . "\n" . $uS['username'] . "\n");
@@ -195,7 +195,7 @@ t(idc_open_count() === 1 && isset(admin_open_items(['idcheck' => 1])['idcheck'])
 
 // ---------- Zugriff: nur die Besitzerin ----------
 $ref = $events('Ausweis-Prüfung: Zugriff abgelehnt');
-foreach ([['weiterer Administrator', $uA2, $A2], ['Superuser', $uS, $S]] as [$who, $u, $id]) {
+foreach ([['weiterer Administrator', $uA2, $A2], ['RootAdmin', $uS, $S]] as [$who, $u, $id]) {
     $stepup($id);
     $tok = '';
     t(throws(fn() => idc_view_token($u, $r1['rid']), '/Nur die Besitzerin/', 403), $who . ' (mit Passwort + 2FA) → kein Ansichts-Link');

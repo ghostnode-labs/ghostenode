@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC1111,SC2319   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht; $? nach Bedingungen ist Absicht
-# Tests für „ghostnode superuser …“ (Block „gn-superuser“) und die Agent-Aufträge superuser_add/superuser_del (Block „gn-superuser-agent“).
-# Nur Mocks: Superuser-Liste, Server-Code-Schlüssel, Auftrags-/Ergebnis-Ordner liegen in einem Wegwerf-Ordner; das Root-Script wird nie
+# Tests für „ghostnode rootadmin …“ (Block „gn-superuser“) und die Agent-Aufträge superuser_add/superuser_del (Block „gn-superuser-agent“).
+# Nur Mocks: RootAdmin-Liste, Server-Code-Schlüssel, Auftrags-/Ergebnis-Ordner liegen in einem Wegwerf-Ordner; das Root-Script wird nie
 # wirklich aufgerufen (sh() ist nachgebildet), kein Panel/Mastodon-Abgleich (sso_cmd nachgebildet). Aufruf: bash tools/tests/superuser_root_test.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
@@ -26,9 +26,9 @@ run() {   # run ARG… → Ausgabe + „rc=N“; sso_cmd nachgebildet (zählt Ab
       . "$BLK"; ARGS=("$@"); cmd_superuser ) 2>&1
     echo "rc=$?"
 }
-o=$(run list); case "$o" in *"Keine Superuser eingetragen – niemand darf"*"rc=0"*) t 1 "" ;; *) t 0 "leere Liste: Hinweis „niemand“ ($o)" ;; esac
-o=$(run @anna); case "$o" in *"OK „anna“ ist jetzt Superuser"*"SYNC admin-sync"*"rc=0"*) t 1 "" ;; *) t 0 "superuser @anna: eingetragen + Abgleich ($o)" ;; esac
-o=$(run add Bert.B); case "$o" in *"„Bert.B“ ist jetzt Superuser"*"SYNC admin-sync"*"rc=0"*) t 1 "" ;; *) t 0 "superuser add Bert.B ($o)" ;; esac
+o=$(run list); case "$o" in *"Keine RootAdmins eingetragen – niemand darf"*"rc=0"*) t 1 "" ;; *) t 0 "leere Liste: Hinweis „niemand“ ($o)" ;; esac
+o=$(run @anna); case "$o" in *"OK „anna“ ist jetzt RootAdmin"*"SYNC admin-sync"*"rc=0"*) t 1 "" ;; *) t 0 "superuser @anna: eingetragen + Abgleich ($o)" ;; esac
+o=$(run add Bert.B); case "$o" in *"„Bert.B“ ist jetzt RootAdmin"*"SYNC admin-sync"*"rc=0"*) t 1 "" ;; *) t 0 "superuser add Bert.B ($o)" ;; esac
 run add BERT.B >/dev/null; run anna >/dev/null
 is "$(grep -vc '^#' "$F")" "2" "doppelt eintragen (Groß/Klein, @) → nur einmal in der Liste"
 is "$(stat -c %a "$F")" "644" "Liste 0644 (Webseite liest, nur root schreibt)"
@@ -36,19 +36,19 @@ o=$(run add --force); case "$o" in *"DIE "*"rc=1"*) t 1 "" ;; *) t 0 "add --forc
 for bad in "a" "-dx" ".abc" "-force" "a b c" "x;reboot" 'a$(id)' "abcdefghijklmnopqrstuvwxyz0123456789" "ab/c" "ab@c"; do
     o=$(run add "$bad"); case "$o" in *"DIE Ungültiger Benutzername"*"rc=1"*) t 1 "" ;; *) t 0 "ungültiger Name abgelehnt: $bad ($o)" ;; esac
 done
-o=$(run add Jürgen_9); case "$o" in *"ist jetzt Superuser"*"rc=0"*) t 1 "" ;; *) t 0 "Umlaute wie auf der Webseite erlaubt ($o)" ;; esac
-o=$(run -d @Jürgen_9); case "$o" in *"„Jürgen_9“ ist kein Superuser mehr"*"SYNC admin-sync"*"rc=0"*) t 1 "" ;; *) t 0 "-d @Jürgen_9 ($o)" ;; esac
-o=$(run -d nobody); case "$o" in *"DIE „nobody“ ist kein Superuser"*"rc=1"*) t 1 "" ;; *) t 0 "-d unbekannt → Fehler ($o)" ;; esac
+o=$(run add Jürgen_9); case "$o" in *"ist jetzt RootAdmin"*"rc=0"*) t 1 "" ;; *) t 0 "Umlaute wie auf der Webseite erlaubt ($o)" ;; esac
+o=$(run -d @Jürgen_9); case "$o" in *"„Jürgen_9“ ist kein RootAdmin mehr"*"SYNC admin-sync"*"rc=0"*) t 1 "" ;; *) t 0 "-d @Jürgen_9 ($o)" ;; esac
+o=$(run -d nobody); case "$o" in *"DIE „nobody“ ist kein RootAdmin"*"rc=1"*) t 1 "" ;; *) t 0 "-d unbekannt → Fehler ($o)" ;; esac
 printf '# Kommentar bleibt\n@anna\n' > "$F"; printf 'BERT.B\n' >> "$F"
-o=$(run -d bert.b); case "$o" in *"kein Superuser mehr"*"rc=0"*) t 1 "" ;; *) t 0 "-d: Groß/Klein egal ($o)" ;; esac
+o=$(run -d bert.b); case "$o" in *"kein RootAdmin mehr"*"rc=0"*) t 1 "" ;; *) t 0 "-d: Groß/Klein egal ($o)" ;; esac
 is "$(cat "$F")" "# Kommentar bleibt
 @anna" "-d: nur die passende Zeile entfernt, Kommentare + „@name“ bleiben"
-o=$(run -d anna); case "$o" in *"DIE „anna“ ist der letzte Superuser"*"--force"*"rc=1"*) t 1 "" ;; *) t 0 "letzter Superuser ohne --force abgelehnt ($o)" ;; esac
-grep -q '^@anna$' "$F"; t $(( $? == 0 )) "letzter Superuser bleibt eingetragen"
-o=$(run -d anna --force); case "$o" in *"kein Superuser mehr"*"rc=0"*) t 1 "" ;; *) t 0 "-d … --force entfernt den letzten ($o)" ;; esac
-o=$(run --force -d x.y); case "$o" in *"DIE „x.y“ ist kein Superuser"*) t 1 "" ;; *) t 0 "--force an beliebiger Stelle wird nicht als Name gelesen ($o)" ;; esac
+o=$(run -d anna); case "$o" in *"DIE „anna“ ist der letzte RootAdmin"*"--force"*"rc=1"*) t 1 "" ;; *) t 0 "letzter RootAdmin ohne --force abgelehnt ($o)" ;; esac
+grep -q '^@anna$' "$F"; t $(( $? == 0 )) "letzter RootAdmin bleibt eingetragen"
+o=$(run -d anna --force); case "$o" in *"kein RootAdmin mehr"*"rc=0"*) t 1 "" ;; *) t 0 "-d … --force entfernt den letzten ($o)" ;; esac
+o=$(run --force -d x.y); case "$o" in *"DIE „x.y“ ist kein RootAdmin"*) t 1 "" ;; *) t 0 "--force an beliebiger Stelle wird nicht als Name gelesen ($o)" ;; esac
 printf 'axb\n' > "$F"; run add a.b-c >/dev/null
-o=$(run -d a.b); case "$o" in *"DIE „a.b“ ist kein Superuser"*) t 1 "" ;; *) t 0 "-d vergleicht genau (kein Muster: a.b ≠ axb) ($o)" ;; esac
+o=$(run -d a.b); case "$o" in *"DIE „a.b“ ist kein RootAdmin"*) t 1 "" ;; *) t 0 "-d vergleicht genau (kein Muster: a.b ≠ axb) ($o)" ;; esac
 grep -q '^axb$' "$F"; t $(( $? == 0 )) "-d: ähnliche Namen bleiben"
 [ "$(root_func cmd_superuser | grep -c 'ARGS=(admin-sync); sso_cmd || true')" = 2 ]; t $(( $? == 0 )) "nach jeder Änderung Panel/Mastodon-Abgleich (wie bisher)"
 # 👑 Besitzerin (owner > superuser): nur im Terminal, genau ein Name, Bestätigung (ohne Terminal nur mit --yes), 0644 root
@@ -62,7 +62,7 @@ case "$o" in *SYNC*) t 0 "besitzerin: kein Admin-Abgleich (nur Auftragsrecht)" ;
 is "$(grep -v '^#' "$OF")" "Mama" "besitzerin: genau ein Name in der Datei"
 is "$(stat -c %a "$OF")" "644" "besitzerin: Datei 0644 (Webseite liest, nur root schreibt)"
 run besitzerin Papa --yes >/dev/null; is "$(grep -v '^#' "$OF")" "Papa" "besitzerin: neuer Name ersetzt den alten (nie zwei)"
-o=$(run list); case "$o" in *"Besitzerin (darf alles, was Superuser dürfen): papa"*) t 1 "" ;; *) t 0 "list zeigt die Besitzerin ($o)" ;; esac
+o=$(run list); case "$o" in *"Besitzerin (darf alles, was RootAdmins dürfen): papa"*) t 1 "" ;; *) t 0 "list zeigt die Besitzerin ($o)" ;; esac
 o=$(run besitzerin --entfernen --yes); case "$o" in *"ausgetragen"*"rc=0"*) t 1 "" ;; *) t 0 "besitzerin --entfernen --yes ($o)" ;; esac
 [ ! -e "$OF" ]; t $(( $? == 0 )) "besitzerin --entfernen: Datei weg"
 grep -q "superuser', 'add', arg\]" "$RSRC" && grep -q "superuser', '-d', arg\]" "$RSRC" && ! grep -q "'superuser', 'besitzerin'" "$RSRC"; t $(( $? == 0 )) "Agent ruft nie „superuser besitzerin“ auf (nur add/-d mit geprüftem Namen)"
@@ -106,46 +106,46 @@ def req(rid, act, arg, by='besitzerin', otp=None):
     f = a.REQ + '/' + rid + '.json'; json.dump(d, open(f, 'w')); n[0] += 1; os.utime(f, (time.time() + n[0], time.time() + n[0]))
 def results(): return {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob(a.RES + '/*.json')}
 def run(): calls.clear(); a.requests(); return results()
-# 1) ohne eingerichteten Server-Code: Superuser frei (auch Superuser-Aufträge), normale Admins gar nicht
+# 1) ohne eingerichteten Server-Code: RootAdmin frei (auch RootAdmin-Aufträge), normale Admins gar nicht
 req('a' * 16, 'superuser_add', 'Bert'); req('b' * 16, 'update', ''); req('c' * 16, 'update', '', by='mallory'); req('d' * 16, 'superuser_add', 'Carl', by='mallory')
 r = run()
-print('NOKEY', [r[k * 16]['state'] for k in 'abcd'], 'agent-2fa' in r['c' * 16]['out'], 'nur Superuser' in r['d' * 16]['out'], [' '.join(c[4:]) for c in calls])
+print('NOKEY', [r[k * 16]['state'] for k in 'abcd'], 'agent-2fa' in r['c' * 16]['out'], 'nur RootAdmins' in r['d' * 16]['out'], [' '.join(c[4:]) for c in calls])
 print('LOGLEAK', calls[0][:4] == ['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-superuser_add'] and calls[0][4:] == ['bash', '/x', 'superuser', 'add', 'Bert'])
-# 2) mit Schlüssel: Superuser weiter ohne Code; normale Admins nur mit gültigem Code und nie Superuser-Aufträge
+# 2) mit Schlüssel: RootAdmin weiter ohne Code; normale Admins nur mit gültigem Code und nie RootAdmin-Aufträge
 fd = os.open(a.OTP_KEY, os.O_WRONLY | os.O_CREAT, 0o600); os.write(fd, b'JBSWY3DPEHPK3PXP'); os.close(fd)
 sec = base64.b32decode('JBSWY3DPEHPK3PXP'); step = [int(time.time()) // 30 - 6]
 def code(): step[0] += 1; return a.otp_code(sec, step[0])
 wrong = lambda: '000000' if a.otp_code(sec, step[0] + 1) != '000000' else '111111'
-req('e' * 16, 'superuser_del', 'anna')                                 # Superuser, ohne Code → ok
+req('e' * 16, 'superuser_del', 'anna')                                 # RootAdmin, ohne Code → ok
 req('f' * 16, 'check', '', by='mallory')                               # Admin ohne Code → abgelehnt
 req('0' * 16, 'check', '', by='mallory', otp=wrong())                  # Admin falscher Code → abgelehnt
 req('1' * 16, 'update', '', by='mallory', otp=code())                  # Admin gültiger Code → ok
-req('2' * 16, 'superuser_add', 'Carl', by='mallory', otp=code())       # Superuser-Auftrag mit Code → abgelehnt
+req('2' * 16, 'superuser_add', 'Carl', by='mallory', otp=code())       # RootAdmin-Auftrag mit Code → abgelehnt
 req('3' * 16, 'ssh_key_add', 'ssh-ed25519 AAAA x', by='mallory', otp=code())
 req('4' * 16, 'cloud_remove', 'box zugang', by='mallory', otp=code())
 req('5' * 16, 'backup_plan', 'tage=5', by='mallory', otp=code())
 req('6' * 16, 'backup_plan', 'tage=30', by='mallory', otp=code())     # längere Aufbewahrung → ok
-req('7' * 16, 'superuser_add', 'x;reboot')                             # Superuser, ungültiger Name → nur Fehlermeldung
+req('7' * 16, 'superuser_add', 'x;reboot')                             # RootAdmin, ungültiger Name → nur Fehlermeldung
 r = run()
 print('KEY', [r[k * 16]['state'] for k in 'ef01234567'], [' '.join(c[4:]) for c in calls if c[4] == 'bash'])
 PYT
 python3 "$T/agent_su.py" "$T" "$AG" > "$T/agent_su.log" 2>&1
 sa() { grep -F "SA|$1|$2|" "$T/agent_su.log" | cut -d'|' -f4; }
-is "$(sa superuser_add '"Bert"')" "/x superuser add Bert t=600" "Agent: superuser_add → ghostnode superuser add NAME $(head -c 300 "$T/agent_su.log")"
+is "$(sa superuser_add '"Bert"')" "/x superuser add Bert t=600" "Agent: superuser_add → ghostnode rootadmin add NAME $(head -c 300 "$T/agent_su.log")"
 is "$(sa superuser_add '"Jürgen_9"')" "/x superuser add Jürgen_9 t=600" "Agent: Umlaute wie auf der Webseite"
-is "$(sa superuser_del '"anna"')/$(sa superuser_del '"BESITZERIN"')" "/x superuser -d anna t=600//x superuser -d BESITZERIN t=600" "Agent: superuser_del → ghostnode superuser -d NAME (nie --force)"
-is "$(sa superuser_add '"anna"')" "ERR:Ist schon Superuser" "Agent: schon Superuser → abgelehnt"
-is "$(sa superuser_del '"bert"')" "ERR:Ist kein Superuser" "Agent: nur eingetragene entfernen"
+is "$(sa superuser_del '"anna"')/$(sa superuser_del '"BESITZERIN"')" "/x superuser -d anna t=600//x superuser -d BESITZERIN t=600" "Agent: superuser_del → ghostnode rootadmin -d NAME (nie --force)"
+is "$(sa superuser_add '"anna"')" "ERR:Ist schon RootAdmin" "Agent: schon RootAdmin → abgelehnt"
+is "$(sa superuser_del '"bert"')" "ERR:Ist kein RootAdmin" "Agent: nur eingetragene entfernen"
 is "$(grep -c '^SA|.*|ERR:Ungültiger Benutzername$' "$T/agent_su.log")" "11" "Agent: ungültige Namen (Optionen, Leerzeichen, Shell-Zeichen, Länge) abgelehnt"
-is "$(sed -n 's/^LAST|//p' "$T/agent_su.log")" "ERR:Der letzte Superuser wird nie aus der Zentrale entfernt (nur im Terminal mit --force)" "Agent: letzter Superuser nie aus der Zentrale"
-grep -q "^SETS \['superuser_add', 'superuser_del'\] PLAIN \[\] ACTRE True NONEED True$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: beide Aufträge nur Superuser (SUPERUSER_ONLY), nie PLAIN, Name passt ins Muster; kein NEED_OTP mehr $(grep '^SETS' "$T/agent_su.log")"
+is "$(sed -n 's/^LAST|//p' "$T/agent_su.log")" "ERR:Der letzte RootAdmin wird nie aus der Zentrale entfernt (nur im Terminal mit --force)" "Agent: letzter RootAdmin nie aus der Zentrale"
+grep -q "^SETS \['superuser_add', 'superuser_del'\] PLAIN \[\] ACTRE True NONEED True$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: beide Aufträge nur RootAdmins (SUPERUSER_ONLY), nie PLAIN, Name passt ins Muster; kein NEED_OTP mehr $(grep '^SETS' "$T/agent_su.log")"
 grep -q "^SUONLY \[True, True, True, True, True, True, True, True, True, True, True, True\] \[False, False, False, False, False, False, False, False, False\]$" "$T/agent_su.log"
-t $(( $? == 0 )) "Agent: nur Superuser – Zugänge, Superuser, Ports öffnen, Zugang löschen, kürzere Aufbewahrung; sonst nicht $(grep '^SUONLY' "$T/agent_su.log")"
+t $(( $? == 0 )) "Agent: nur RootAdmins – Zugänge, RootAdmin, Ports öffnen, Zugang löschen, kürzere Aufbewahrung; sonst nicht $(grep '^SUONLY' "$T/agent_su.log")"
 grep -q "^NOKEY \['ok', 'ok', 'abgelehnt', 'abgelehnt'\] True True \['bash /x superuser add Bert', 'bash /x update --yes'\]$" "$T/agent_su.log"
-t $(( $? == 0 )) "Agent ohne Schlüssel: Superuser ohne Code (auch superuser_add), normale Admins abgelehnt (Hinweis agent-2fa / nur Superuser) $(grep '^NOKEY' "$T/agent_su.log")"
+t $(( $? == 0 )) "Agent ohne Schlüssel: RootAdmin ohne Code (auch superuser_add), normale Admins abgelehnt (Hinweis agent-2fa / nur RootAdmins) $(grep '^NOKEY' "$T/agent_su.log")"
 grep -q "^LOGLEAK True$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: Aufruf über ghostnode-run, Argumente einzeln"
 grep -q "^KEY \['ok', 'abgelehnt', 'abgelehnt', 'ok', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'ok', 'Fehler'\] \['bash /x superuser -d anna', 'bash /x update --yes', 'bash /x backup einstellen --tage=30'\]$" "$T/agent_su.log"
-t $(( $? == 0 )) "Agent mit Schlüssel: Superuser ohne Code; Admin ohne/falscher Code abgelehnt, gültiger Code ok; Superuser-Aufträge auch mit Code abgelehnt $(grep '^KEY' "$T/agent_su.log")"
+t $(( $? == 0 )) "Agent mit Schlüssel: RootAdmin ohne Code; Admin ohne/falscher Code abgelehnt, gültiger Code ok; RootAdmin-Aufträge auch mit Code abgelehnt $(grep '^KEY' "$T/agent_su.log")"
 root_grep -q "if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)" && root_grep -q "ok, why = admin_ok(act, arg, otp)"; t $(( $? == 0 )) "Agent: eigener Abschnitt + Prüfung für normale Admins eingebunden"
 
 echo "superuser_root_test: $PASS ok, $FAILN Fehler"

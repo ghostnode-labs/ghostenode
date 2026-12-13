@@ -13,7 +13,7 @@
  *    bestätigen“). Die Webseite fragt das verbundene VRChat-Konto selbst ab und übernimmt nur VRChats eigene Altersverifizierung
  *    (ageVerificationStatus „18+“ bzw. ageVerified). Gültig NX_AGE_DAYS Tage (Einstellung „nexus_age_days“, Standard 90),
  *    danach neu bestätigen. Admins können entziehen, aber nicht vergeben. Die App meldet kein Alter mehr (a=age wird ignoriert).
- *    Ausnahme (Besitzerin, 2026-12-05): NUR die Besitzerin (auth_account(), nie andere Admins/Superuser, nie Admin-App/Bot/API) darf
+ *    Ausnahme (Besitzerin, 2026-12-05): NUR die Besitzerin (auth_account(), nie andere Admins/RootAdmin, nie Admin-App/Bot/API) darf
  *    „Verified 18+“ manuell vergeben (age_src = 'manual') – in der Zentrale mit Passwort + 2FA, Nachweis-Notiz „Wie geprüft?“
  *    (10–300 Zeichen, nie Ausweisbilder), Haken „nachweislich volljährig“, 1–NX_MANUAL_MAX_DAYS Tage; sind Freigabe-Geräte auf dem
  *    Server eingetragen, zusätzlich mit Geräte-Freigabe (inc/modules/freigabe.php, Auftrag „age_grant“). Panik gilt auch hier, alles

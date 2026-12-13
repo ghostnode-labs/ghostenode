@@ -168,7 +168,7 @@ $dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VR
     </section>
     <?php if ($dups): ?>
     <section class="nx-sec"><h2>Doppelte VRChat-Verbindungen (<?= count($dups) ?>)</h2>
-        <div class="nx-card"><p class="muted">Pro VRChat-Konto ist nur ein GhostNode-Konto erlaubt. Für diese IDs wird „Mit GhostNode verbinden“ abgelehnt, bis nur noch eine Verbindung übrig ist. Lösen (Besitzerin oder Superuser, mit Passwort + 2FA): <a href="admin.php?tab=nx_accounts">Admin-Zentrale → Nexus-Konten</a>.</p>
+        <div class="nx-card"><p class="muted">Pro VRChat-Konto ist nur ein GhostNode-Konto erlaubt. Für diese IDs wird „Mit GhostNode verbinden“ abgelehnt, bis nur noch eine Verbindung übrig ist. Lösen (Besitzerin oder RootAdmin, mit Passwort + 2FA): <a href="admin.php?tab=nx_accounts">Admin-Zentrale → Nexus-Konten</a>.</p>
         <table><thead><tr><th>VRChat-ID</th><th>GhostNode-Konten</th></tr></thead><tbody>
         <?php foreach ($dups as $dv => $du): ?><tr><td><code><?= e($dv) ?></code></td><td><?= e(implode(', ', array_map(fn($x) => (string)(user_load($x)['username'] ?? ('#' . $x)) . ' (#' . $x . ')', $du))) ?></td></tr><?php endforeach; ?>
         </tbody></table></div>

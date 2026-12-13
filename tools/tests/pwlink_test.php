@@ -3,7 +3,7 @@
 /**
  * Tests: „🔑 Neues Passwort senden“ (inc/modules/pwlink.php, admin.php user_pw_link, passwort-neu.php).
  * Token (Zufall, nur SHA-256 gespeichert, 24 h, einmalig, an Konto + session_version gebunden, neuer Link widerruft alte), Rechte (users.manage,
- * Rangfolge, Besitzerin/Superuser nur durch die Besitzerin, eigenes Konto, Vorschau, gesperrt/abgelaufen/gebannt, Tagesgrenze), kein Zustellweg
+ * Rangfolge, Besitzerin/RootAdmin nur durch die Besitzerin, eigenes Konto, Vorschau, gesperrt/abgelaufen/gebannt, Tagesgrenze), kein Zustellweg
  * (nur bestätigte E-Mail-Adressen), Zustellfehler, Einlösen (Richtlinie, Sitzungen beendet, 2FA bleibt), gleiche Meldung für alle ungültigen
  * Links, Bremse je IP, CSRF, Referrer-Policy, Token nie in Datenbank/Protokoll/Server-Log. Nur Attrappen (Mail-Haken), keine echten Konten.
  *   php tools/tests/pwlink_test.php                 (SQLite)
@@ -56,7 +56,7 @@ $mk = function (string $name, string $email = '', int $ver = 0) use ($PW, $mid, 
 $M = $mk('pwmem' . $sfx, 'mem' . $sfx . '@example.org', 1);    // bestätigte Adresse
 $NV = $mk('pwnov' . $sfx, 'nov' . $sfx . '@example.org', 0);   // unbestätigte Adresse
 $NE = $mk('pwnoe' . $sfx);                                      // gar keine Adresse
-$S = $mk('pwsup' . $sfx, 'sup' . $sfx . '@example.org', 1);    // Superuser laut Server-Liste
+$S = $mk('pwsup' . $sfx, 'sup' . $sfx . '@example.org', 1);    // RootAdmin laut Server-Liste
 $X = $mk('pwoff' . $sfx, 'off' . $sfx . '@example.org', 1);    // wird deaktiviert
 $EX = $mk('pwexp' . $sfx, 'exp' . $sfx . '@example.org', 1);   // abgelaufen
 $B = $mk('pwban' . $sfx, 'ban' . $sfx . '@example.org', 1);    // gebannt
@@ -94,8 +94,8 @@ t(str_contains($why($uOM, $M), 'Benutzer verwalten'), 'ohne Recht users.manage: 
 t(str_contains($why($uA2, $A2), 'Mein Konto'), 'eigenes Konto: abgelehnt (Mein Konto)');
 t($why($uA2, $O) !== '' && str_contains($why($uA2, $O), 'Besitzerin'), 'Konto der Besitzerin: niemand sonst');
 t(str_contains($why($uA2, $A3), 'gleich hohe oder höhere'), 'Rangfolge: gleich hohe Rolle → abgelehnt');
-t(pwl_protected(user_load($S)) && str_contains($why($uA2, $S), 'nur von der Besitzerin'), 'Superuser (Server-Liste): nur die Besitzerin');
-t($why($uO, $S) === '' && $why($uO, $A3) === '', 'Besitzerin: darf Superuser und Admins');
+t(pwl_protected(user_load($S)) && str_contains($why($uA2, $S), 'nur von der Besitzerin'), 'RootAdmin (Server-Liste): nur die Besitzerin');
+t($why($uO, $S) === '' && $why($uO, $A3) === '', 'Besitzerin: darf RootAdmin und Admins');
 t(str_contains($why($uA2 + ['preview' => 1], $M), 'Ansicht als Rolle'), '„Ansicht als Rolle“: abgelehnt');
 t(str_contains($why($uA2, $X), 'Gesperrte'), 'deaktiviertes Konto: kein Versand');
 t(str_contains($why($uA2, $EX), 'Gesperrte'), 'abgelaufenes Konto: kein Versand');
@@ -103,7 +103,7 @@ t(ban_user_banned($B) && str_contains($why($uA2, $B), 'Gesperrte'), 'gebanntes K
 $c0 = count($mails);
 t(throws(fn() => pwl_send($uA2, $B), '/Gesperrte/') && count($mails) === $c0 && (int)$one('SELECT COUNT(*) FROM pw_links WHERE user_id = ?', [$B]) === 0, 'pwl_send: verweigert → nichts gesendet, kein Link angelegt');
 t($audits('Passwort-Link verweigert') >= 1, 'Verweigerung im Protokoll');
-// leere Superuser-Liste: Konten mit Systemrolle gelten als Superuser
+// leere RootAdmin-Liste: Konten mit Systemrolle gelten als RootAdmin
 file_put_contents(SV_SUPERUSERS_FILE, "# leer\n");
 t(pwl_protected(user_load($A3)) && !pwl_protected(user_load($S)), 'ohne Server-Liste: Systemrollen geschützt');
 file_put_contents(SV_SUPERUSERS_FILE, "# Test\n@" . user_load($S)['username'] . "\n");

@@ -3,7 +3,7 @@ require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → 🌐 DNS (inc/admin/dns_tab.php + Aufträge über inc/admin/server_tab.php).
- * Nur Platzhalter: Agent-Ordner, Status und Superuser-Liste liegen in einem Wegwerf-Ordner (SV_DIR / SV_SUPERUSERS_FILE), keine echten
+ * Nur Platzhalter: Agent-Ordner, Status und RootAdmin-Liste liegen in einem Wegwerf-Ordner (SV_DIR / SV_SUPERUSERS_FILE), keine echten
  * Nameserver, erfundene Domains und Adressen (Dokumentationsbereiche). Läuft auf beiden Treibern (Audit-Protokoll in der Datenbank):
  *   php tools/tests/dns_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/dns_test.php     (gegen ein lokales Test-MySQL/MariaDB)
@@ -64,9 +64,9 @@ foreach ([['dns_ext_add', 'ns1.hoster.example 192.0.2.53'], ['dns_ext_add', 'ns1
           ['dns_ext_add', 'ns1.hoster.example 192.0.2.53 ja'], ['dns_ext_add', '-x.example 192.0.2.53 ohne'], ['dns_ext_add', 'ns1.hoster.example 192.0.2.53, ohne'],
           ['dns_ext_del', 'ns1.hoster.example x'], ['dns_ext_del', 'NS1.hoster.example']] as [$a, $x]) t(!sv_arg_ok($a, $x), 'abgelehnt (gleich wie im Agent): ' . $a . ' ' . $x);
 t(sv_dns_ips_norm(' 192.0.2.53 ; 2001:DB8:0:0::53, 192.0.2.53') === '192.0.2.53,2001:db8::53' && sv_dns_ips_norm('192.0.2.1/24') === null && sv_dns_ips_norm('') === null, 'Adressen aus dem Formular vereinheitlicht (IPv6 kurz/klein, ohne Doppelte)');
-t(in_array('dns_ext_add', SV_SUPERUSER_ONLY, true) && in_array('dns_ext_del', SV_SUPERUSER_ONLY, true) && sv_superuser_only('dns_ext_add', 'x') && in_array('dns_ext_add', SV_DNS_ACTIONS, true), 'externe Nameserver: nur Superuser (wie im Agent)');
+t(in_array('dns_ext_add', SV_SUPERUSER_ONLY, true) && in_array('dns_ext_del', SV_SUPERUSER_ONLY, true) && sv_superuser_only('dns_ext_add', 'x') && in_array('dns_ext_add', SV_DNS_ACTIONS, true), 'externe Nameserver: nur RootAdmins (wie im Agent)');
 $agentSrc = (string)root_src($root);
-t((bool)preg_match("/^SUPERUSER_ONLY = \{[^}]*'dns_ext_add', 'dns_ext_del',?[^}]*\}/ms", $agentSrc), 'Agent hat dieselben Superuser-Aufträge');
+t((bool)preg_match("/^SUPERUSER_ONLY = \{[^}]*'dns_ext_add', 'dns_ext_del',?[^}]*\}/ms", $agentSrc), 'Agent hat dieselben RootAdmin-Aufträge');
 foreach ([['dns_export', 'x'], ['dns_zone_add', 'gn.example;id'], ['dns_zone_add', 'GN.example'], ['dns_zone_add', 'gn.example böse'], ['dns_dnssec', 'gn.example an --ja'],
           ['dns_takeover', 'gn.example $(id)'], ['dns_takeover', 'gn.example @'], ['dns_import', 'gn.example ../../x'], ['dns_rr_add', 'gn.example|www|PTR|3600|x.'],
           ['dns_rr_add', 'gn.example|www|A|30|1.2.3.4'], ['dns_rr_add', 'gn.example|w w|A|3600|1.2.3.4'], ['dns_rr_add', 'gn.example|www|TXT|3600|-all'],
@@ -79,7 +79,7 @@ foreach ([['A', '256.0.0.1'], ['A', '01.2.3.4'], ['AAAA', '1.2.3.4'], ['CNAME', 
 t(sv_dns_name_rel('WWW.gn.example', 'gn.example') === 'www' && sv_dns_name_rel('gn.example.', 'gn.example') === '@' && sv_dns_name_rel('', 'gn.example') === '@' && sv_dns_name_rel('x.fremd.example.', 'gn.example') === null && sv_dns_name_rel('a;b', 'gn.example') === null, 'Name aus dem Formular → relativ');
 t(sv_dns_value_norm('TXT', '"v=DKIM1; k=rsa; " "p=AB"') === 'v=DKIM1; k=rsa; p=AB' && sv_dns_value_norm('MX', ' 10   MAIL.gn.example. ') === '10 mail.gn.example.', 'Werte vereinheitlicht (TXT-Stücke, Leerraum, Kleinschreibung)');
 
-// ---------- Konto, Rechte, Superuser
+// ---------- Konto, Rechte, RootAdmin
 $pw = 'Test-Passwort-123!';
 $uname = 'dnsadm' . bin2hex(random_bytes(3));
 $uid = auth_create($uname, $pw, 1, 'DNS-Admin');
@@ -90,9 +90,9 @@ t(DNS_ADMIN_TABS['dns'][2] === 'system.manage' && DNS_ADMIN_ACTIONS['dns_do'] ==
 $admin = (string)file_get_contents($root . '/admin.php');
 t(str_contains($admin, '+ DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;') && str_contains($admin, 'admin_dns_post($act, $_POST)') && str_contains($admin, 'admin_dns_view()') && str_contains($admin, 'BK_ADMIN_TABS + DNS_ADMIN_TABS'), 'admin.php: Rechte ($perm_for → guard_post mit CSRF), Aktion, Ansicht');
 t(str_contains((string)file_get_contents($root . '/inc/admin/nav.php'), "'backup', 'dns', 'database'"), 'Navigation: unter „Server & Dienste“');
-t(throws(fn() => admin_dns_post('dns_do', ['do' => 'check', 'domain' => 'gn.example']), '/Nur Superuser/') && !$reqs(), 'ohne Superuser-Eintrag: kein Auftrag');
+t(throws(fn() => admin_dns_post('dns_do', ['do' => 'check', 'domain' => 'gn.example']), '/Nur RootAdmins/') && !$reqs(), 'ohne RootAdmin-Eintrag: kein Auftrag');
 file_put_contents(SV_SUPERUSERS_FILE, "@" . $uname . "\n");
-t(sv_is_superuser(), 'Superuser aus der (Test-)Liste');
+t(sv_is_superuser(), 'RootAdmin aus der (Test-)Liste');
 
 // ---------- Aufträge
 $msg = admin_dns_post('dns_do', ['do' => 'rr_add', 'domain' => 'gn.example', 'name' => 'Spiel7.gn.example', 'type' => 'a', 'ttl' => '600', 'value' => ' 192.0.2.7 ']);
@@ -192,7 +192,7 @@ foreach ([['dns_spiel_add', 'mc.gn.example bedrock node2 19132 0 5 cname'], ['dn
           ['dns_spiel_add', 'mc.gn.example minecraft node2 70000 0 5 cname'], ['dns_spiel_add', 'mc.gn.example minecraft node2 25565 0 5'], ['dns_spiel_add', 'mc.gn.example minecraft node2;id 25565 0 5 cname'],
           ['dns_spiel_add', 'mc.gn.example minecraft node2 25565 0 5 ja'], ['dns_spiel_add', '_mc.gn.example minecraft node2 25565 0 5 cname'], ['dns_spiel_add', 'mc.gn.example minecraft node2 25565 99999 5 cname'],
           ['dns_spiel_add', 'MC.gn.example minecraft node2 25565 0 5 cname'], ['dns_spiel_check', 'mc.gn.example minecraft x'], ['dns_spiel_check', 'mc.gn.example ts3;id']] as [$a, $x]) t(!sv_arg_ok($a, $x), "abgelehnt: $a $x");
-t(sv_superuser_only('dns_spiel_add', 'x') && !sv_superuser_only('dns_spiel_check', 'x') && in_array('dns_spiel_check', SV_DNS_ACTIONS, true), 'Spiel-Adresse anlegen nur Superuser, Prüfen auch für normale Admins (mit Code)');
+t(sv_superuser_only('dns_spiel_add', 'x') && !sv_superuser_only('dns_spiel_check', 'x') && in_array('dns_spiel_check', SV_DNS_ACTIONS, true), 'Spiel-Adresse anlegen nur RootAdmins, Prüfen auch für normale Admins (mit Code)');
 t((bool)preg_match("/^SUPERUSER_ONLY = \{[^}]*'dns_spiel_add'/ms", $agentSrc) && !preg_match("/^SUPERUSER_ONLY = \{[^}]*'dns_spiel_check'/ms", $agentSrc), 'Agent hat dieselbe Rechte-Aufteilung');
 t((bool)preg_match("/DNS_SPIEL = \('minecraft', 'ts3', 'mumble'\)/", $agentSrc) && array_keys(DNS_SPIEL) === ['minecraft', 'ts3', 'mumble'], 'Dienste-Liste im Agent und hier gleich');
 t(array_column(DNS_SPIEL, 'srv') === ['_minecraft._tcp', '_ts3._udp', '_mumble._tcp'] && array_column(DNS_SPIEL, 'base') === ['mc', 'ts', 'mumble'], 'Vorgaben je Spiel: SRV-Name und Standardname');
@@ -263,9 +263,9 @@ $writeStatus(array_merge($dns, ['zones' => [array_merge($dns['zones'][0], ['reco
 ob_start(); admin_dns_view(); $hs2 = (string)ob_get_clean();
 t(str_contains($hs2, 'Noch kein Ziel bekannt') && str_contains($hs2, 'name="do" value="spiel_ziel"'), 'Ansicht: ohne bekanntes Ziel einmal nachfragen');
 file_put_contents(SV_SUPERUSERS_FILE, "@jemand-anderes\n");
-t(throws(fn() => admin_dns_post('dns_do', ['do' => 'spiel_add', 'domain' => 'gn.example', 'dienst' => 'minecraft']), '/Nur Superuser/') && throws(fn() => admin_dns_post('dns_do', ['do' => 'spiel_ziel', 'domain' => 'gn.example', 'ziel' => 'node2']), '/Nur Superuser/') && !$reqs(), 'ohne Superuser: kein Auftrag, kein Ziel');
+t(throws(fn() => admin_dns_post('dns_do', ['do' => 'spiel_add', 'domain' => 'gn.example', 'dienst' => 'minecraft']), '/Nur RootAdmins/') && throws(fn() => admin_dns_post('dns_do', ['do' => 'spiel_ziel', 'domain' => 'gn.example', 'ziel' => 'node2']), '/Nur RootAdmins/') && !$reqs(), 'ohne RootAdmin: kein Auftrag, kein Ziel');
 ob_start(); admin_dns_view(); $hs3 = (string)ob_get_clean();
-t(!str_contains($hs3, 'name="do" value="spiel_add"') && str_contains($hs3, 'Spiel-Adresse ohne Port'), 'Ansicht ohne Superuser: nur lesen');
+t(!str_contains($hs3, 'name="do" value="spiel_add"') && str_contains($hs3, 'Spiel-Adresse ohne Port'), 'Ansicht ohne RootAdmin: nur lesen');
 file_put_contents(SV_SUPERUSERS_FILE, "@" . $uname . "\n");
 $writeStatus($dns); $clear();
 
@@ -288,12 +288,12 @@ t(!str_contains($h, '<b>böse</b>') && !str_contains($h, '&lt;b&gt;böse'), 'Ans
 t(!str_contains($h, 'name="otp"'), 'Ansicht: ohne Server-Code-Pflicht kein Code-Feld');
 file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => true, 'dns' => $dns]));
 ob_start(); admin_dns_view(); $h2 = (string)ob_get_clean();
-t(!str_contains($h2, 'name="otp"'), 'Ansicht: Superuser sehen kein Server-Code-Feld, auch wenn der Agent einen Code kennt (Regel 2026-12-05)');
-t(in_array('dns_rr_add', SV_SUPERUSER_ONLY, true) && in_array('dns_zone_del', SV_SUPERUSER_ONLY, true) && !in_array('dns_check', SV_SUPERUSER_ONLY, true), 'DNS ändern nur Superuser, Prüfen auch für normale Admins (mit Code)');
+t(!str_contains($h2, 'name="otp"'), 'Ansicht: RootAdmin sehen kein Server-Code-Feld, auch wenn der Agent einen Code kennt (Regel 2026-12-05)');
+t(in_array('dns_rr_add', SV_SUPERUSER_ONLY, true) && in_array('dns_zone_del', SV_SUPERUSER_ONLY, true) && !in_array('dns_check', SV_SUPERUSER_ONLY, true), 'DNS ändern nur RootAdmins, Prüfen auch für normale Admins (mit Code)');
 $writeStatus($dns);
 file_put_contents(SV_SUPERUSERS_FILE, "@jemand-anderes\n");
 ob_start(); admin_dns_view(); $h3 = (string)ob_get_clean();
-t(!str_contains($h3, 'name="action" value="dns_do"') && str_contains($h3, 'Nur Superuser'), 'Ansicht ohne Superuser: nur lesen');
+t(!str_contains($h3, 'name="action" value="dns_do"') && str_contains($h3, 'Nur RootAdmins'), 'Ansicht ohne RootAdmin: nur lesen');
 $writeStatus(['role' => 'primaer'] + array_diff_key($dns, ['zones' => 1, 'previews' => 1]));
 ob_start(); admin_dns_view(); $h4 = (string)ob_get_clean();
 t(str_contains($h4, 'Zonen') && !str_contains($h4, 'Einträge ·'), 'Ansicht ohne Zonen');

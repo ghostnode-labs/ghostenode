@@ -485,7 +485,7 @@ bash "$HERE/mail_root_test.sh"; MLR=$?
 bash "$HERE/instagram_root_test.sh"; IR=$?
 # 9.6: eigene F-Droid-Paketquelle (Block „gn-fdroid“: Schlüssel 0600, Passwort nie auf argv, nur geprüfte APKs, atomar veröffentlicht)
 bash "$HERE/fdroid_root_test.sh"; FR=$?
-# GhostNode-Anmeldung als Standard (Panel + Mastodon), Superuser → Admin, Agent-Aufträge für die eigene Anmeldung (Block „gn-sso“)
+# GhostNode-Anmeldung als Standard (Panel + Mastodon), RootAdmin → Admin, Agent-Aufträge für die eigene Anmeldung (Block „gn-sso“)
 bash "$HERE/sso_root_test.sh"; SR=$?
 # 9.8: Firewall (Block „gn-fw“: Eingaben, geschützte Ports, nur gn-fw-Regeln auf ufw + Docker-Kette, Pelican-Abgleich, Agent-Aufträge)
 bash "$HERE/fw_root_test.sh"; FWR=$?
@@ -524,7 +524,7 @@ bash "$HERE/zugang_root_test.sh"; ZGR=$?
 bash "$HERE/dns_root_test.sh" < /dev/null; DNR=$?
 # 🌐 dauerhafte Zweit-Domain (Block „gn-zweitdomain“: nur bei passendem DNS, nginx-Block ohne Umleitung auf die Hauptdomain, eigenes Zertifikat, GN_ALT_DOMAIN nur aus der Server-Einstellung, Mastodon ALTERNATE_DOMAINS, Rückbau bei nginx-Fehler)
 bash "$HERE/zweitdomain_root_test.sh" < /dev/null; ZDR=$?
-# 👑 Superuser (Block „gn-superuser“ + Agent „gn-superuser-agent“): Namen wie auf der Webseite, letzter nur mit --force, nur Superuser (normale Admins auch mit Server-Code nie)
+# 👑 RootAdmin (Block „gn-superuser“ + Agent „gn-superuser-agent“): Namen wie auf der Webseite, letzter nur mit --force, nur RootAdmins (normale Admins auch mit Server-Code nie)
 bash "$HERE/superuser_root_test.sh"; SUR=$?
 # 🔐 Freigabe-Anfragen (Block „gn-freigabe“ + Agent approval_check): echte P-256-Signaturen, Liste nur root (0700/0600), einmalig, Ablauf
 bash "$HERE/freigabe_root_test.sh" < /dev/null; FGR=$?
@@ -581,7 +581,7 @@ bash "$HERE/pixelfed_root_test.sh" < /dev/null; PXR=$?
 bash "$HERE/darkroom_root_test.sh" < /dev/null; DRR=$?
 # 🔞 *** (Block „gn-darkroom“, Export für die geschlossene GhostStrip-API): Schlüssel, sicheres Kopieren, fail closed
 bash "$HERE/strip_root_test.sh" < /dev/null; STR=$?
-# 🧩 Dienste (Block „gn-dienste“ + Agent „gn-dienste-agent“): Whitelist/Werte, nur-Superuser, Darkroom ohne Föderation, Admin nur mit Tor-Liste, Abgleich-Rollen/Bann-Sperren bleiben
+# 🧩 Dienste (Block „gn-dienste“ + Agent „gn-dienste-agent“): Whitelist/Werte, nur-RootAdmin, Darkroom ohne Föderation, Admin nur mit Tor-Liste, Abgleich-Rollen/Bann-Sperren bleiben
 bash "$HERE/dienste_root_test.sh" < /dev/null; DSR=$?
 # 🐳 Docker-Adressbereich (pel_docker_pools): automatisch angelegte Netze nie im Bereich von Mailcow/Wings/Nextcloud/Postfach, daemon.json behutsam ergänzt
 bash "$HERE/dockerpool_root_test.sh" < /dev/null; DPR=$?

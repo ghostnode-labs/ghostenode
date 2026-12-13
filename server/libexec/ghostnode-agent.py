@@ -26,11 +26,11 @@ def root_script_ok():
 # lesen kann (/etc/ghostnode/agent-otp.key, eingerichtet mit „ghostnode agent-2fa“). Wer nur als Web-Benutzer Dateien schreiben
 # kann, kommt damit nicht an root. Ohne eingerichteten Schlüssel werden diese Aufträge abgelehnt.
 OTP_KEY = '/etc/ghostnode/agent-otp.key'; OTP_LAST = '/etc/ghostnode/.agent-otp-last'
-# 9.5.3 (Besitzerin): wer Server-Aufträge geben darf, legt root fest – „ghostnode superuser <name>“ (eine Zeile je Webseiten-Benutzername).
+# 9.5.3 (Besitzerin): wer Server-Aufträge geben darf, legt root fest – „ghostnode rootadmin <name>“ (eine Zeile je Webseiten-Benutzername).
 SUPERUSERS = '/etc/ghostnode/superusers'
-# 👑 Besitzerin (owner > superuser, Lead 2026-12-13): root trägt ihren Webseiten-Namen einmal ein („ghostnode superuser besitzerin NAME“,
-# nur im Terminal – kein Auftrag schreibt diese Datei). Gleiche Prüfungen wie die Superuser-Liste (root, nicht für andere schreibbar, sicherer
-# Ordner/Link); genau EIN Name, sonst niemand. Dieser Name gilt hier wie ein Superuser (Freigabe-Geräte gelten für ihn genauso).
+# 👑 Besitzerin (owner > superuser, Lead 2026-12-13): root trägt ihren Webseiten-Namen einmal ein („ghostnode rootadmin besitzerin NAME“,
+# nur im Terminal – kein Auftrag schreibt diese Datei). Gleiche Prüfungen wie die RootAdmin-Liste (root, nicht für andere schreibbar, sicherer
+# Ordner/Link); genau EIN Name, sonst niemand. Dieser Name gilt hier wie ein RootAdmin (Freigabe-Geräte gelten für ihn genauso).
 OWNER_FILE = '/etc/ghostnode/besitzerin'
 def owner_name():
     # → eingetragener Name (ohne „@“, klein) oder '' (fehlt, unsicher, leer oder mehr als ein Name)
@@ -41,30 +41,30 @@ def owner_name():
     except OSError: return ''
     return names[0] if len(names) == 1 and names[0] else ''
 def superuser_ok(by):
-    # → (True|False, Grund). Nur eingetragene Superuser (und die von root eingetragene Besitzerin) dürfen Aufträge geben; alle anderen Admins können nur schauen.
+    # → (True|False, Grund). Nur eingetragene RootAdmins (und die von root eingetragene Besitzerin) dürfen Aufträge geben; alle anderen Admins können nur schauen.
     if isinstance(by, str) and by.strip() and by.strip().lower() == owner_name(): return True, ''   # 👑 Besitzerin
     try: st = os.stat(SUPERUSERS)
-    except FileNotFoundError: return False, 'Noch kein Superuser eingetragen – auf dem Server: ghostnode superuser @' + by
-    if st.st_uid != 0 or st.st_mode & 0o022: return False, 'Superuser-Liste hat falsche Rechte (nur root darf schreiben).'
+    except FileNotFoundError: return False, 'Noch kein RootAdmin eingetragen – auf dem Server: ghostnode rootadmin @' + by
+    if st.st_uid != 0 or st.st_mode & 0o022: return False, 'RootAdmin-Liste hat falsche Rechte (nur root darf schreiben).'
     ok, why = path_trusted(SUPERUSERS)   # S2: auch Ordner und Link-Ziel – sonst ließe sich die Liste austauschen
-    if not ok: return False, 'Superuser-Liste: ' + why
+    if not ok: return False, 'RootAdmin-Liste: ' + why
     names = {l.strip().lstrip('@').lower() for l in open(SUPERUSERS) if l.strip() and not l.lstrip().startswith('#')}
-    return (True, '') if by.strip().lower() in names else (False, 'Nur Superuser dürfen Server-Aufträge geben – auf dem Server: ghostnode superuser ' + by)
+    return (True, '') if by.strip().lower() in names else (False, 'Nur RootAdmins dürfen Server-Aufträge geben – auf dem Server: ghostnode rootadmin ' + by)
 PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}   # lesen/sichern/prüfen (Webseite: SV_PLAIN – ohne Zusatz-Bestätigung)
-# Besitzerin, 2026-12-05: „Server-Code (ghostnode agent-2fa) nur für normale Admins – Superuser sind frei.“
-#   Superuser (SUPERUSERS): jeder Auftrag ohne Server-Code (Passwort + 2FA für Zugänge/Superuser prüft die Webseite).
+# Besitzerin, 2026-12-05: „Server-Code (ghostnode agent-2fa) nur für normale Admins – RootAdmin sind frei.“
+#   RootAdmin (SUPERUSERS): jeder Auftrag ohne Server-Code (Passwort + 2FA für Zugänge/RootAdmin prüft die Webseite).
 #   Alle anderen (Webseite: Recht system.manage): jeder Auftrag NUR mit eingerichtetem Schlüssel UND gültigem Server-Code – ohne
 #   Schlüssel gar nicht; SUPERUSER_ONLY/su_only() auch mit Code nie. Der Agent entscheidet; die Webseite hat dieselbe Liste
 #   (SV_SUPERUSER_ONLY/sv_superuser_only). Grenze: wer der Auftrag gibt („by“) und ob er system.manage hat, meldet die Webseite –
-#   der Agent prüft selbst nur die Superuser-Liste (root) und den Server-Code (Schlüssel nur root).
+#   der Agent prüft selbst nur die RootAdmin-Liste (root) und den Server-Code (Schlüssel nur root).
 SUPERUSER_ONLY = {'superuser_add', 'superuser_del', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'cloud_add', 'cloud_wipe',
-                  'pel_local_login', 'mstdn_local_login', 'fw_open',   # Zugänge, Superuser, Ports öffnen
+                  'pel_local_login', 'mstdn_local_login', 'fw_open',   # Zugänge, RootAdmin, Ports öffnen
                   'dns_zone_add', 'dns_zone_del', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit', 'dns_takeover_on', 'dns_dnssec', 'dns_import',   # 🌐 DNS ändern
                   'dns_spiel_add',   # 🎮 Spiel-Adresse ohne Port (SRV + CNAME)
                   'dns_ext_add', 'dns_ext_del',   # 🌐 externe Sekundär-Nameserver (Zonenübertragung an fremde Server)
                   'speicher_bereich'}   # 🗄 Zusatzspeicher: Bereiche auslagern/zurückholen (Daten ziehen um)
 def su_only(act, arg):
-    # → True, wenn nur Superuser diesen Auftrag geben dürfen (auch abhängig vom Argument)
+    # → True, wenn nur RootAdmins diesen Auftrag geben dürfen (auch abhängig vom Argument)
     if act in SUPERUSER_ONLY: return True
     p = arg.split(' ')
     if act == 'cloud_remove': return len(p) > 1 and p[1] == 'zugang'              # Zugang (+ SSH-Schlüssel) mit löschen
@@ -80,18 +80,18 @@ def su_only(act, arg):
                 except Exception: return True
     return False
 def admin_ok(act, arg, otp):
-    # → (True|False, Grund) für Nicht-Superuser: nie SUPERUSER_ONLY, sonst nur mit eingerichtetem Schlüssel + gültigem Code
-    if su_only(act, arg): return False, 'Das dürfen nur Superuser – auch mit Server-Code nicht (auf dem Server: ghostnode superuser @name).'
-    if not os.path.exists(OTP_KEY): return False, 'Kein Superuser: Server-Aufträge gehen dann nur mit Server-Code, und der ist nicht eingerichtet – auf dem Server: ghostnode agent-2fa (oder ghostnode superuser @name).'
+    # → (True|False, Grund) für Nicht-RootAdmin: nie SUPERUSER_ONLY, sonst nur mit eingerichtetem Schlüssel + gültigem Code
+    if su_only(act, arg): return False, 'Das dürfen nur RootAdmins – auch mit Server-Code nicht (auf dem Server: ghostnode rootadmin @name).'
+    if not os.path.exists(OTP_KEY): return False, 'Kein RootAdmin: Server-Aufträge gehen dann nur mit Server-Code, und der ist nicht eingerichtet – auf dem Server: ghostnode agent-2fa (oder ghostnode rootadmin @name).'
     return otp_check(otp)
-# 🔐 Freigabe-Anfragen (Besitzerin, 2026-12-05; Superuser-Erweiterung: Lead). Ein Superuser bestätigt einen Auftrag auf seinem Handy/seiner Uhr
+# 🔐 Freigabe-Anfragen (Besitzerin, 2026-12-05; RootAdmin-Erweiterung: Lead). Ein RootAdmin bestätigt einen Auftrag auf seinem Handy/seiner Uhr
 # (Admin-App, Schlüssel im Android Keystore, ECDSA P-256). Das Gerät signiert „gn-approve-v1\nAnfrage\nAuftrag-ID\nAuftrag\nArgument\nvon\ngültig bis“.
 # Der Agent baut diesen Text selbst aus der Auftragsdatei nach und prüft die Signatur mit openssl gegen die öffentlichen Schlüssel in
 # APPROVERS – diese Liste pflegt nur root („ghostnode freigabe geraet add <fingerabdruck>“, Ordner 0700 root, Dateien 0600 root, Dateiname =
 # SHA-256 des SPKI). Die Webseite kann dort nie etwas eintragen. Jede Freigabe gilt einmal (APPROVALS_USED, nur root) und nur bis „gültig bis“
 # (+ APPROVAL_GRACE, weil der Agent nur jede Minute läuft); länger als APPROVAL_MAX in die Zukunft wird abgelehnt.
 #   normale Admins:  mit gültiger Freigabe ohne Server-Code – SUPERUSER_ONLY/su_only() auch mit Freigabe nie.
-#   Superuser:       SUPERUSER_ONLY/su_only() nur mit gültiger Freigabe, sobald mindestens ein Gerät eingetragen ist (Liste kaputt → abgelehnt);
+#   RootAdmin:       SUPERUSER_ONLY/su_only() nur mit gültiger Freigabe, sobald mindestens ein Gerät eingetragen ist (Liste kaputt → abgelehnt);
 #                    alle anderen Aufträge weiter frei. Ohne eingetragene Geräte: wie bisher.
 APPROVERS = '/etc/ghostnode/approvers'; APPROVALS_USED = '/etc/ghostnode/.freigabe-used'
 APPROVAL_GRACE = 120; APPROVAL_MAX = 900
@@ -159,11 +159,11 @@ def approval_check(a, rid, act, arg, by, now=None):
     return True, 'Freigabe von Gerät %s… (Anfrage %s)' % (fp[:16], arid)
 # >>> gn-claude-agent: 🔌 Claude-Konnektor „Server-Aktionen“ (Webseite: inc/modules/mcpconn_aktionen.php; Tests: tools/tests/aktionen_root_test.sh).
 # Aufträge, die die Webseite für Claude ablegt, tragen „via“: „claude“. Für sie gilt – zusätzlich zur Prüfung der Webseite – nur diese feste Liste:
-#   lesen:   check, logs <Dienst>, tempo_status, mstdn_status, mstdn_quelle status          → nur, wenn „by“ ein Superuser ist (wie sonst)
+#   lesen:   check, logs <Dienst>, tempo_status, mstdn_status, mstdn_quelle status          → nur, wenn „by“ ein RootAdmin ist (wie sonst)
 #   ändern:  backup, update, restart:<Dienst>, mstdn_quelle original|ghostnode             → NUR mit gültiger Geräte-Freigabe (approval_check:
-#            ECDSA-Signatur eines von root eingetragenen Freigabe-Geräts über genau diesen Auftrag), auch für Superuser – ohne eingetragene
-#            Freigabe-Geräte gar nicht. Alles andere (Zugänge, Firewall, DNS, Superuser, Cloud …) lehnt der Agent für Claude immer ab.
-# Grenze: „via“ setzt die Webseite. Eine übernommene Webseite könnte das Feld weglassen – sie ist dann so stark wie bisher (Superuser-Name),
+#            ECDSA-Signatur eines von root eingetragenen Freigabe-Geräts über genau diesen Auftrag), auch für RootAdmin – ohne eingetragene
+#            Freigabe-Geräte gar nicht. Alles andere (Zugänge, Firewall, DNS, RootAdmin, Cloud …) lehnt der Agent für Claude immer ab.
+# Grenze: „via“ setzt die Webseite. Eine übernommene Webseite könnte das Feld weglassen – sie ist dann so stark wie bisher (RootAdmin-Name),
 # nie stärker. Der Gewinn: ein Fehler im Claude-Weg der Webseite führt nie zu einem ändernden Auftrag ohne Bestätigung auf dem Gerät.
 CLAUDE_READ = {'check', 'logs', 'tempo_status', 'mstdn_status'}
 CLAUDE_CHANGE = {'backup', 'update'}
@@ -805,18 +805,18 @@ def upk_cli(argv):
 # <<< gn-update-agent
 def job_allowed(act, arg, by, otp, appr, rid):
     # → (True|False, Grund, Hinweis zur Freigabe). Entscheidet für jeden Auftrag, wer ihn geben darf (siehe oben).
-    ok, why = superuser_ok(by)   # Superuser (ghostnode superuser @name): ohne Server-Code (Besitzerin, 2026-12-05)
+    ok, why = superuser_ok(by)   # RootAdmin (ghostnode rootadmin @name): ohne Server-Code (Besitzerin, 2026-12-05)
     if ok:
         if su_only(act, arg) and approvers()[0] != 'aus':   # 🔐 kritisch + Freigabe-Geräte eingetragen → Bestätigung auf dem Gerät
             ok, why = approval_check(appr, rid, act, arg, by)
             return ok, why, (why if ok else '')
-        if act == 'nc_tool' and appr is not None and approvers()[0] != 'aus':   # ☁️ Konto-Werkzeug mit Freigabe: Gerät bestätigt → Superuser-Merkmal (N1)
+        if act == 'nc_tool' and appr is not None and approvers()[0] != 'aus':   # ☁️ Konto-Werkzeug mit Freigabe: Gerät bestätigt → RootAdmin-Merkmal (N1)
             ok, why = approval_check(appr, rid, act, arg, by)
             return ok, why, (why if ok else '')
         return True, '', ''
-    if act == 'dienst': return False, 'Dienste-Aufträge geben nur Superuser und die eingetragene Besitzerin (ghostnode superuser besitzerin NAME) – nie mit Server-Code oder Freigabe.', ''   # 🧩 gn-dienste-agent
-    if appr is not None:   # 🔐 normaler Admin mit Freigabe: statt Server-Code, nie Superuser-Aufträge
-        if su_only(act, arg): return False, 'Das dürfen nur Superuser – auch mit Freigabe nicht.', ''
+    if act == 'dienst': return False, 'Dienste-Aufträge geben nur RootAdmins und die eingetragene Besitzerin (ghostnode rootadmin besitzerin NAME) – nie mit Server-Code oder Freigabe.', ''   # 🧩 gn-dienste-agent
+    if appr is not None:   # 🔐 normaler Admin mit Freigabe: statt Server-Code, nie RootAdmin-Aufträge
+        if su_only(act, arg): return False, 'Das dürfen nur RootAdmins – auch mit Freigabe nicht.', ''
         ok, why = approval_check(appr, rid, act, arg, by)
         return ok, why, (why if ok else '')
     ok, why = admin_ok(act, arg, otp)   # alle anderen: nie SUPERUSER_ONLY, sonst nur mit eingerichtetem + gültigem Server-Code
@@ -828,7 +828,7 @@ def otp_code(secret, step):
 def otp_check(code):
     # → (True|False, Grund). Schlüssel muss root gehören und darf für niemanden sonst lesbar sein; jeder Code nur einmal.
     try: st = os.stat(OTP_KEY)
-    except FileNotFoundError: return True, ''   # ohne Schlüssel keine Prüfung – admin_ok() lässt Nicht-Superuser ohne Schlüssel gar nicht erst zu
+    except FileNotFoundError: return True, ''   # ohne Schlüssel keine Prüfung – admin_ok() lässt Nicht-RootAdmin ohne Schlüssel gar nicht erst zu
     if st.st_uid != 0 or st.st_mode & 0o077: return False, 'Schlüssel für den Server-Code hat falsche Rechte (nur root, 0600).'
     ok, why = path_trusted(OTP_KEY)   # S2: auch Ordner und Link-Ziel
     if not ok: return False, 'Schlüssel für den Server-Code: ' + why
@@ -1511,7 +1511,7 @@ def fw_tick():
 #   dns_takeover „DOMAIN [name,name…]“ · dns_import „DOMAIN ID“ (Datei requests/dnsimport-ID.zone)
 #   dns_rr_add „D|NAME|TYP|TTL|WERT“ · dns_rr_del „D|NAME|TYP|[WERT]“ · dns_rr_edit „D|NAME|TYP|ALT|TTL|NEU“  (Werte ohne " \ |)
 #   dns_spiel_add „NAME DIENST ZIEL PORT PRIO GEWICHT cname|ohne“ · dns_spiel_check „NAME DIENST“   (DIENST minecraft|ts3|mumble; NAME voll, ZIEL relativ oder voll mit Punkt)
-#   dns_ext_add „NS-NAME IP[,IP…] tsig|ohne [TRANSFER-IP,…]“ · dns_ext_del „NS-NAME“   (externe Sekundär-Nameserver, nur Superuser)
+#   dns_ext_add „NS-NAME IP[,IP…] tsig|ohne [TRANSFER-IP,…]“ · dns_ext_del „NS-NAME“   (externe Sekundär-Nameserver, nur RootAdmins)
 DNS_JSON = S + '/dns/dns.json'; DNS_CONF_F = '/etc/ghostnode/dns/dns.conf'
 DNS_DOM_RE = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
 DNS_LBL = r'[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?'
@@ -1614,11 +1614,11 @@ def dns_tick():
 # ---- Ende DNS
 SECRET_MASK = re.compile(r"(?i)(pass(?:wor[dt])?|passwd|supw|secret|geheimnis|token|api[-_]?key)([^\n=:]{0,40}?)(\sset to\s|\s*[=:]\s*)(['\"]?)([^\s'\",;]{6,})")
 IPRE = re.compile(r'^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-fA-F:]{2,39}$')
-# >>> gn-superuser-agent: Zentrale → 👑 Superuser ernennen/entfernen (Tests: tools/tests/superuser_root_test.sh)
-#   superuser_add „NAME“ → ghostnode superuser add NAME     superuser_del „NAME“ → ghostnode superuser -d NAME (nie --force)
-# Nur Superuser (SUPERUSER_ONLY – normale Admins auch mit Server-Code nie); Passwort + 2FA + Ziel-Prüfung (Konto, 2FA, Recht
+# >>> gn-superuser-agent: Zentrale → 👑 RootAdmin ernennen/entfernen (Tests: tools/tests/superuser_root_test.sh)
+#   superuser_add „NAME“ → ghostnode rootadmin add NAME     superuser_del „NAME“ → ghostnode rootadmin -d NAME (nie --force)
+# Nur RootAdmins (SUPERUSER_ONLY – normale Admins auch mit Server-Code nie); Passwort + 2FA + Ziel-Prüfung (Konto, 2FA, Recht
 # system.manage) macht die Webseite. Hier noch einmal: Name wie im Root-Script (Buchstaben, Ziffern, _ . -; 3–32; nicht mit . oder - am Anfang), nicht doppelt
-# ernennen, nur eingetragene entfernen und nie den letzten Superuser (das Root-Script prüft beides selbst noch einmal).
+# ernennen, nur eingetragene entfernen und nie den letzten RootAdmin (das Root-Script prüft beides selbst noch einmal).
 SU_ACTIONS = {'superuser_add', 'superuser_del'}
 def su_name_ok(n):
     import unicodedata
@@ -1637,17 +1637,17 @@ def su_action(act, arg):
     if not su_name_ok(arg): return err('Ungültiger Benutzername')
     have = su_names()
     if act == 'superuser_add':
-        if arg.lower() in have: return err('Ist schon Superuser')
+        if arg.lower() in have: return err('Ist schon RootAdmin')
         return (['bash', ROOT_SCRIPT, 'superuser', 'add', arg], 600)
-    if arg.lower() not in have: return err('Ist kein Superuser')
-    if not [x for x in have if x != arg.lower()]: return err('Der letzte Superuser wird nie aus der Zentrale entfernt (nur im Terminal mit --force)')
+    if arg.lower() not in have: return err('Ist kein RootAdmin')
+    if not [x for x in have if x != arg.lower()]: return err('Der letzte RootAdmin wird nie aus der Zentrale entfernt (nur im Terminal mit --force)')
     return (['bash', ROOT_SCRIPT, 'superuser', '-d', arg], 600)
 # <<< gn-superuser-agent
 # >>> gn-nctool-agent
 # ☁️ Nextcloud → Werkzeuge (Zentrale, inc/admin/nextcloud_tools.php): Auftrag „nc_tool“, Argument „NAME [WERT …]“ → bash ROOT_SCRIPT nextcloud werkzeug NAME WERT…
 # Nur diese Namen und Formen; jeder Wert wird hier geprüft (gleiche Regeln wie nc_tool_cmd im Root-Script und nct_arg_ok auf der Webseite), einzeln
-# übergeben, nie an eine Shell. Nie ein freier occ-Befehl. Nur Superuser: 2FA abschalten, in Gruppen aufnehmen, Protokoll, Scan/Papierkorb/Versionen
-# ALLER Konten. Zu jedem Auftrag reicht der Agent GN_NCT_VON=web durch und GN_NCT_SU=1 nur, wenn er den Auftraggeber selbst als Superuser geprüft hat –
+# übergeben, nie an eine Shell. Nie ein freier occ-Befehl. Nur RootAdmins: 2FA abschalten, in Gruppen aufnehmen, Protokoll, Scan/Papierkorb/Versionen
+# ALLER Konten. Zu jedem Auftrag reicht der Agent GN_NCT_VON=web durch und GN_NCT_SU=1 nur, wenn er den Auftraggeber selbst als RootAdmin geprüft hat –
 # das Root-Script schützt damit Konten der Nextcloud-Gruppe admin (echte Gruppenliste per occ user:info) vor normalen Admins.
 NCT_UID = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}')
 NCT_MAIL = re.compile(r'[A-Za-z0-9_%+](?:[A-Za-z0-9._%+-]{0,62}[A-Za-z0-9_%+-])?@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}')
@@ -1684,8 +1684,8 @@ def nct_su_only(arg):
     if p is None: return True   # unbekannt → so streng wie möglich (wird ohnehin abgelehnt)
     return p[0] in ('zweifaktor_aus', 'gruppe_rein', 'log') or (p[0] in ('papierkorb', 'versionen', 'scan') and p[1] == ['alle'])
 def nct_env(cmd, by, fgnote=''):
-    # Herkunft + (nur wenn hier selbst geprüft) Superuser-Merkmal für das Root-Script. Sind Freigabe-Geräte eingetragen, gilt das Merkmal
-    # nur mit bestätigter Freigabe – sonst könnte eine übernommene Webseite mit by=<Superuser> Konten der Gruppe admin ändern (N1).
+    # Herkunft + (nur wenn hier selbst geprüft) RootAdmin-Merkmal für das Root-Script. Sind Freigabe-Geräte eingetragen, gilt das Merkmal
+    # nur mit bestätigter Freigabe – sonst könnte eine übernommene Webseite mit by=<RootAdmin> Konten der Gruppe admin ändern (N1).
     # Vererbte GN_NCT_* aus der Umgebung des Agents werden nie weitergereicht (N3).
     su = superuser_ok(by)[0] and (approvers()[0] == 'aus' or bool(fgnote))
     return ['env', '-u', 'GN_NCT_SU', '-u', 'GN_NCT_BG', 'GN_NCT_VON=web'] + (['GN_NCT_SU=1'] if su else []) + cmd
@@ -1712,7 +1712,7 @@ def nct_wartung_seit():
 # >>> gn-dienste-agent
 # 🧩 Zentrale → Dienste (inc/admin/dienste_tab.php): Auftrag „dienst“, Argument „DIENST BEFEHL [WERT …]“ (DIENST = mastodon | pixelfed | darkroom)
 # → bash ROOT_SCRIPT DIENST … (Block „gn-dienste“, server/module/70-dienste.sh). Nur diese Befehle und Formen; jeder Wert wird hier geprüft (gleiche
-# Regeln wie dst_parse auf der Webseite und dst_* im Root-Script), einzeln übergeben, nie an eine Shell, nie Passwörter. Nur Superuser (auch mit
+# Regeln wie dst_parse auf der Webseite und dst_* im Root-Script), einzeln übergeben, nie an eine Shell, nie Passwörter. Nur RootAdmins (auch mit
 # Server-Code nie normale Admins): alles, was Schutz senkt – Rollen, entsperren, E-Mail bestätigen, Anträge freigeben, Domains freigeben,
 # Registrierung prüfen/offen, Föderation an, Instagram-Import an. Darkroom: nie Föderation, nie Domain-Befehle.
 DST_SVCS = ('mastodon', 'pixelfed', 'darkroom')
@@ -1725,7 +1725,7 @@ DST_SET = {'reg': ('--registrierung=', lambda v: v in ('aus', 'pruefung', 'offen
            'name': ('--name=', _dst_int(1, 100)), 'text': ('--bildtext=', _dst_int(1, 5000)), 'album': ('--album=', _dst_int(1, 20)), 'import': ('--import=', lambda v: v in ('an', 'aus'))}
 DST_USER_CMDS = ('sperren', 'entsperren', 'bestaetigen', 'freigeben')
 def dst_parse(arg):
-    # → (Dienst, Befehl, [Werte], Art) oder None. Art: lesen | aendern | su (nur Superuser)
+    # → (Dienst, Befehl, [Werte], Art) oder None. Art: lesen | aendern | su (nur RootAdmins)
     if not isinstance(arg, str) or not arg or len(arg) > 300 or arg != arg.strip() or '  ' in arg or not re.fullmatch(r'[\x21-\x7e ]+', arg): return None
     p = arg.split(' ')
     if len(p) < 2 or p[0] not in DST_SVCS: return None
@@ -1842,7 +1842,7 @@ def special_action(act, arg):
     if act == 'speicher_test':   # 🗄 Zusatzspeicher: Verbindung prüfen (schreibt nur eine kleine Testdatei auf die Box)
         if arg != '': return (['sh', '-c', 'echo "Ungültige Angabe"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'speicher', 'test'], 300)
-    if act == 'speicher_bereich':   # 🗄 „NAME an|aus“ oder „alle an|aus“ – nur Superuser; läuft im Hintergrund (systemd-run), Stand in status.json
+    if act == 'speicher_bereich':   # 🗄 „NAME an|aus“ oder „alle an|aus“ – nur RootAdmins; läuft im Hintergrund (systemd-run), Stand in status.json
         p = arg.split(' ')
         if len(p) != 2 or p[1] not in ('an', 'aus') or p[0] not in ('fdroid', 'mastodon-medien', 'pelican-backups', 'alle'):
             return (['sh', '-c', 'echo "Ungültige Angabe (NAME an|aus)"; exit 1'], 5)
@@ -1850,7 +1850,7 @@ def special_action(act, arg):
     if act in ('tempo_status', 'mstdn_status'):   # 🔌 nur lesen (Claude „Server-Aktionen“): ghostnode tempo status | mastodon status
         if arg != '': return (['sh', '-c', 'echo "Ungültige Angabe"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'tempo', 'status'] if act == 'tempo_status' else ['bash', ROOT_SCRIPT, 'mastodon', 'status'], 120)
-    if act == 'mstdn_quelle':   # 🔌 ghostnode mastodon quelle status|original|ghostnode – Umschalten nur Superuser (su_only), mit Freigabe-Geräten nur mit Freigabe
+    if act == 'mstdn_quelle':   # 🔌 ghostnode mastodon quelle status|original|ghostnode – Umschalten nur RootAdmins (su_only), mit Freigabe-Geräten nur mit Freigabe
         if arg not in ('status', 'original', 'ghostnode'): return (['sh', '-c', 'echo "Ungültige Angabe (status|original|ghostnode)"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'mastodon', 'quelle', arg], 120 if arg == 'status' else 7200)   # Fork bauen dauert
     if act == 'apt_upgrade': return (['sh', '-c', 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -q -o Dpkg::Options::=--force-confold upgrade'], 1800)
@@ -1883,7 +1883,7 @@ def ssh_password(mode):
     unitn = 'ssh' if os.path.exists('/lib/systemd/system/ssh.service') else 'sshd'
     sh(['systemctl', 'reload', unitn], 20)
     print('✔ Passwort-Login per SSH ist jetzt ' + ('an' if mode == 'on' else 'aus (nur noch mit Schlüssel)') + '.'); return 0
-# Superuser → Admin im Gameserver-Panel / in Mastodon (über die GhostNode-Anmeldung): alle SSO_SYNC_EVERY Sekunden im Hintergrund
+# RootAdmin → Admin im Gameserver-Panel / in Mastodon (über die GhostNode-Anmeldung): alle SSO_SYNC_EVERY Sekunden im Hintergrund
 # „ghostnode sso admin-sync“ starten (nur, wenn eines der beiden eingerichtet ist; ein Lauf zur Zeit – Sperre im Root-Script).
 SSO_SYNC_EVERY = 600; SSO_SYNC_MARK = S + '/.sso-admin-sync'
 def sso_admin_tick(now=None):
@@ -2015,7 +2015,7 @@ def requests():
         via = r.get('via')   # 🔌 „claude“: Auftrag aus dem Claude-Konnektor → nur feste Liste, ändernde nur mit Geräte-Freigabe (gn-claude-agent)
         rs_ok, rs_why = root_script_ok() if ROOT_SCRIPT in cmd else (True, '')   # S2: unsicheres Root-Script → ablehnen, bevor Code/Freigabe verbraucht wird
         if via is not None: ok, why, fgnote = (False, 'Root-Script: ' + rs_why, '') if not rs_ok else claude_job_allowed(act, arg, by, appr, rid) if via == 'claude' else (False, 'Unbekannte Herkunft des Auftrags.', '')
-        else: ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid) if rs_ok else (False, 'Root-Script: ' + rs_why, '')   # Superuser frei (kritisch ggf. mit Freigabe), sonst Freigabe oder Server-Code
+        else: ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid) if rs_ok else (False, 'Root-Script: ' + rs_why, '')   # RootAdmin frei (kritisch ggf. mit Freigabe), sonst Freigabe oder Server-Code
         if fgnote: log('Freigabe ok %s von %s: %s' % (act, by, fgnote))
         if not ok:
             log('abgelehnt %s von %s: %s' % (act, by, why))
@@ -2034,7 +2034,7 @@ def requests():
                 os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
                 continue
         seal = None
-        if act == 'nc_tool': cmd = nct_env(cmd, by, fgnote)   # ☁️ Herkunft + geprüftes Superuser-Merkmal (gn-nctool-agent)
+        if act == 'nc_tool': cmd = nct_env(cmd, by, fgnote)   # ☁️ Herkunft + geprüftes RootAdmin-Merkmal (gn-nctool-agent)
         log('ausgeführt %s von %s' % (act, by))
         def write(d):
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)

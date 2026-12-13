@@ -16,7 +16,7 @@
 #   ghostnode … pflege cache | medien [TAGE]                             Zwischenspeicher neu · Medien aufräumen (Mastodon: TAGE 7–90)
 #   ghostnode mastodon admin-abgleich | einstellen --registrierung=…     Rollen-/Admin-Abgleich mit der Webseite · Registrierung
 # Schutz (fail closed): Namen/Domains/Zahlen streng geprüft, Werte gehen als einzelne Argumente bzw. Umgebung an tootctl/rails/php – nie durch
-# eine Shell, nie Passwörter. Rollen, die der Abgleich der Webseite vergibt (Superuser → Admin, Rollen Moderator/Admin/Owner), werden hier nie
+# eine Shell, nie Passwörter. Rollen, die der Abgleich der Webseite vergibt (RootAdmin → Admin, Rollen Moderator/Admin/Owner), werden hier nie
 # entzogen (Hinweis statt Änderung); Mastodon-Owner und das Pixelfed-Notfall-Konto bleiben unberührt. Konten, die der Bann-/Zugangs-Abgleich
 # gesperrt hat, werden hier nie entsperrt. 🔞 Darkroom: Admin nur für ein Konto, das über GhostNode verknüpft ist UND laut Webseite gerade durchs
 # Tor darf (Liste von tools/darkroom-oidc.php = dr_deny_reason inkl. Verified 18+); ohne Verknüpfung oder ohne lesbare Liste keine Rolle.
@@ -52,7 +52,7 @@ dst_why() {   # Ergebnis → Text (Rückgabe 0 = ok/unverändert)
         fehler:owner) echo "✖ Owner-Konten bleiben unberührt (nur im Terminal von Mastodon selbst)." ;;
         fehler:rolle) echo "✖ Rollen Moderator (Position 10) / Admin (100) nicht eindeutig vorhanden – ghostnode mastodon farben prüfen." ;;
         fehler:verwaltet) echo "✖ Diese Rolle vergibt der Abgleich der Webseite (Rollen/Recht) – bitte dort ändern, sonst setzt der nächste Abgleich sie zurück." ;;
-        fehler:superuser) echo "✖ Superuser der Webseite sind hier automatisch Admin (ghostnode sso admin-sync) – nicht herabgestuft. Superuser-Status auf dem Server ändern (ghostnode superuser)." ;;
+        fehler:superuser) echo "✖ RootAdmin der Webseite sind hier automatisch Admin (ghostnode sso admin-sync) – nicht herabgestuft. RootAdmin-Status auf dem Server ändern (ghostnode rootadmin)." ;;
         fehler:notfall) echo "✖ Das Notfall-Konto bleibt immer Admin und wird nie gesperrt." ;;
         fehler:admin) echo "✖ Konten mit Rolle (Moderator/Admin) werden nicht gesperrt – zuerst die Rolle entziehen." ;;
         fehler:bann) echo "✖ Dieses Konto hat der Bann-/Zugangs-Abgleich der Webseite gesperrt – entsperren nur über die Webseite (Bann/Recht)." ;;
@@ -142,7 +142,7 @@ dst_mstdn_managed() {   # Mastodon-Nutzer (id), deren Rolle der Rollen- oder Adm
     b=$([ -s "$CONF_DIR/sso-admin-mastodon.json" ] && dst_csv_keys "$CONF_DIR/sso-admin-mastodon.json" managed)
     printf '%s' "${a}${a:+${b:+,}}${b}"
 }
-dst_su_env() {   # dst_su_env DIENST → GN_SUSUBS=… (Superuser-„sub“ mit dem Recht des Dienstes) oder GN_SU_UNKNOWN=1 (Webseite nicht erreichbar)
+dst_su_env() {   # dst_su_env DIENST → GN_SUSUBS=… (RootAdmin-„sub“ mit dem Recht des Dienstes) oder GN_SU_UNKNOWN=1 (Webseite nicht erreichbar)
     local s
     if declare -F sso_subs sso_web_ok >/dev/null && sso_web_ok && s=$(sso_subs "$1"); then echo "GN_SUSUBS=$s"; else echo "GN_SU_UNKNOWN=1"; fi
 }

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → Server → „☁️ Nextcloud → Werkzeuge“ (inc/admin/nextcloud_tools.php + Auftrag nc_tool in server_tab.php/freigabe.php).
- * Nur Mocks: Agent-Ordner, Status und Superuser-Liste in einem Wegwerf-Ordner (SV_DIR / SV_SUPERUSERS_FILE) – kein echter Server, kein Nextcloud,
- * keine echten Konten. Prüft Whitelist + Werte (auch Injektionsversuche), Rechte je Art, Step-up, Superuser-Pflicht, Not-Aus/Wartung, Admin-App,
+ * Nur Mocks: Agent-Ordner, Status und RootAdmin-Liste in einem Wegwerf-Ordner (SV_DIR / SV_SUPERUSERS_FILE) – kein echter Server, kein Nextcloud,
+ * keine echten Konten. Prüft Whitelist + Werte (auch Injektionsversuche), Rechte je Art, Step-up, RootAdmin-Pflicht, Not-Aus/Wartung, Admin-App,
  * Bestätigung, Audit, Darstellung (4-Spalten-Raster, kein freies occ-Feld, keine Inline-Skripte) und die Einbindung in admin.php (guard_post/CSRF).
  *   php tools/tests/nextcloud_tools_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/nextcloud_tools_test.php     (gegen ein lokales Test-MySQL/MariaDB: $GLOBALS['__db_cfg'] vorher setzen)
@@ -59,7 +59,7 @@ t(nct_kind('status') === 'lesen' && nct_kind('wartung an') === 'aendern' && nct_
 t(nct_superuser_only('zweifaktor_aus 42') && nct_superuser_only('papierkorb alle') && nct_superuser_only('versionen alle') && nct_superuser_only('scan alle') && nct_superuser_only('x;y')
   && nct_superuser_only('gruppe_rein 42 team') && nct_superuser_only('log') && nct_superuser_only('log 5')
   && !nct_superuser_only('papierkorb 42') && !nct_superuser_only('scan 42') && !nct_superuser_only('gruppe_raus 42 team') && !nct_superuser_only('wartung an') && !nct_superuser_only('status'),
-  'nur Superuser: 2FA aus, in Gruppe aufnehmen, Protokoll, Scan/Papierkorb/Versionen aller Konten (unbekannt → ja)');
+  'nur RootAdmins: 2FA aus, in Gruppe aufnehmen, Protokoll, Scan/Papierkorb/Versionen aller Konten (unbekannt → ja)');
 t(sv_superuser_only('nc_tool', 'zweifaktor_aus 42') && sv_superuser_only('nc_tool', 'scan alle') && !sv_superuser_only('nc_tool', 'scan 42'), 'sv_superuser_only nutzt dieselbe Regel');
 t(!nct_arg_ok('deaktivieren notfall-admin') && !nct_arg_ok('deaktivieren NOTFALL-ADMIN') && !nct_arg_ok('deaktivieren Notfall-Admin') && nct_arg_ok('aktivieren NOTFALL-ADMIN')
   && !nct_arg_ok('scan ALLE') && !nct_arg_ok('papierkorb Alle') && nct_arg_ok('papierkorb alle'), 'NOTFALL-ADMIN: deaktivieren in keiner Schreibweise; „ALLE“/„Alle“ nie als Kennung');
@@ -89,7 +89,7 @@ t(!array_diff(array_column(NCT_FORM, 2), array_keys(NCT_TOOLS)) && !isset(NCT_FO
 // ---------- Konten
 $own = 'nctown' . bin2hex(random_bytes(3));
 $OWN = auth_create($own, 'Test-Passwort-123!', 1, 'Besitzerin');
-$ADM = auth_create('nctadm' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'Admin ohne Superuser');
+$ADM = auth_create('nctadm' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'Admin ohne RootAdmin');
 $VIEW = auth_create('nctview' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['admin.access', 'users.view']), 'Ohne System-Recht');
 file_put_contents(SV_SUPERUSERS_FILE, '@' . $own . "\n");
 $ncst = ['installed' => true, 'url' => 'https://cloud.site.test', 'version' => '34.0.6', 'pinned' => '34.0.6', 'ready' => true, 'updated' => time()];
@@ -112,8 +112,8 @@ $msg = admin_nct_post('nct_do', ['tool' => 'benutzer_info', 'uid' => '42', 'otp'
 $r = $reqs();
 t(str_contains($msg, 'Auftrag angenommen') && count($r) === 1 && $r[0]['action'] === 'nc_tool' && $r[0]['arg'] === 'benutzer_info 42' && $r[0]['otp'] === '123456', 'normaler Admin mit Server-Code: Lesen → Auftrag nc_tool (Code geht an den Agent)');
 $clear();
-t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'zweifaktor_aus', 'uid' => '42', 'bestaetigung' => '42', 'otp' => '123456']), '/nur Superuser/') && !$reqs(), 'normaler Admin: 2FA abschalten nie (nur Superuser)');
-t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'papierkorb_alle', 'bestaetigung' => 'ALLE', 'otp' => '123456']), '/nur Superuser/') && !$reqs(), 'normaler Admin: Papierkorb ALLER Konten nie');
+t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'zweifaktor_aus', 'uid' => '42', 'bestaetigung' => '42', 'otp' => '123456']), '/nur RootAdmins/') && !$reqs(), 'normaler Admin: 2FA abschalten nie (nur RootAdmins)');
+t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'papierkorb_alle', 'bestaetigung' => 'ALLE', 'otp' => '123456']), '/nur RootAdmins/') && !$reqs(), 'normaler Admin: Papierkorb ALLER Konten nie');
 t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'wartung_an', 'otp' => '123456']), '/Passwort und 2FA/') && !$reqs(), 'normaler Admin: Ändern ohne Step-up abgelehnt');
 $stepup();
 $msg = admin_nct_post('nct_do', ['tool' => 'quota', 'uid' => '42', 'menge' => '20', 'einheit' => 'GB', 'otp' => '654321']);
@@ -122,18 +122,18 @@ t(count($r) === 1 && $r[0]['arg'] === 'quota 42 20GB', 'normaler Admin mit Step-
 $clear();
 $html = sv_nextcloud_tools($ncst, current_user(), []);
 t(str_contains($html, 'name="otp"') && str_contains($html, 'value="zweifaktor_aus" data-nct-need="uid,confirm" disabled') && str_contains($html, 'value="papierkorb_alle" data-nct-need="confirm" disabled'),
-    'normaler Admin: Server-Code-Feld, Superuser-Aufgaben in der Auswahl gesperrt');
+    'normaler Admin: Server-Code-Feld, RootAdmin-Aufgaben in der Auswahl gesperrt');
 
-// Superuser
+// RootAdmin
 $login($OWN);
 $writeStatus(['otp' => false, 'nextcloud' => $ncst]);
 $msg = admin_nct_post('nct_do', ['tool' => 'log', 'lines' => '12']);
 $r = $reqs();
-t(count($r) === 1 && $r[0]['arg'] === 'log 12' && !isset($r[0]['otp']) && $r[0]['by'] === $own, 'Superuser: Lesen ohne Step-up und ohne Server-Code');
+t(count($r) === 1 && $r[0]['arg'] === 'log 12' && !isset($r[0]['otp']) && $r[0]['by'] === $own, 'RootAdmin: Lesen ohne Step-up und ohne Server-Code');
 $clear();
-t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'deaktivieren', 'uid' => '42']), '/Passwort und 2FA/') && !$reqs(), 'Superuser: Ändern nur mit Step-up (immer, auch wenn die Zusatz-Bestätigung aus ist)');
+t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'deaktivieren', 'uid' => '42']), '/Passwort und 2FA/') && !$reqs(), 'RootAdmin: Ändern nur mit Step-up (immer, auch wenn die Zusatz-Bestätigung aus ist)');
 $_SESSION['sv_stepup'] = ['uid' => (int)$OWN, 'until' => time() - 1];
-t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'deaktivieren', 'uid' => '42'])) && !$reqs(), 'Superuser: abgelaufener Step-up zählt nicht');
+t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'deaktivieren', 'uid' => '42'])) && !$reqs(), 'RootAdmin: abgelaufener Step-up zählt nicht');
 $stepup();
 t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'papierkorb', 'uid' => '42']), '/„42“ eintippen/') && throws(fn() => admin_nct_post('nct_do', ['tool' => 'papierkorb', 'uid' => '42', 'bestaetigung' => '43'])) && !$reqs(),
     'Gefahr: Papierkorb leeren nur mit eingetippter Kennung');
@@ -143,7 +143,7 @@ admin_nct_post('nct_do', ['tool' => 'versionen_alle', 'bestaetigung' => 'ALLE'])
 admin_nct_post('nct_do', ['tool' => 'zweifaktor_aus', 'uid' => '42', 'bestaetigung' => '42']);
 admin_nct_post('nct_do', ['tool' => 'wartung_an']);
 $r = $reqs(); $args = array_column($r, 'arg'); sort($args);
-t($args === ['versionen alle', 'wartung an', 'zweifaktor_aus 42'], 'Superuser mit Step-up: Versionen aller Konten, 2FA aus, Wartung an → Aufträge');
+t($args === ['versionen alle', 'wartung an', 'zweifaktor_aus 42'], 'RootAdmin mit Step-up: Versionen aller Konten, 2FA aus, Wartung an → Aufträge');
 $a = $db->query("SELECT detail, level FROM audit_log WHERE action = 'Nextcloud-Werkzeug' ORDER BY id DESC LIMIT 3")->fetchAll(PDO::FETCH_ASSOC);
 t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Nextcloud-Werkzeug'")->fetchColumn() === $before + 3 && count(array_filter($a, fn($x) => $x['level'] === 'security')) === 3,
     'Audit: jede ändernde Aufgabe als „security“');
@@ -159,13 +159,13 @@ t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'benutzer_info', 'uid' => '
 // andere Wege
 t(throws(fn() => admin_server_post('sv_do', ['do' => 'nc_tool', 'arg' => 'papierkorb alle']), '/Werkzeuge/') && !$reqs(), 'generischer Weg sv_do: nc_tool gesperrt (nur über das Formular mit Bestätigung)');
 t(throws(fn() => sv_request('nc_tool', 'wartung an', '', user_load($OWN)), '/nur in der Zentrale/') && !$reqs(), 'Admin-App ($as): ändernde Werkzeuge nie');
-t(str_contains(sv_request('nc_tool', 'status', '', user_load($OWN)), 'Auftrag angenommen') && count($reqs()) === 1, 'Admin-App ($as): Lesen geht (Superuser)');
+t(str_contains(sv_request('nc_tool', 'status', '', user_load($OWN)), 'Auftrag angenommen') && count($reqs()) === 1, 'Admin-App ($as): Lesen geht (RootAdmin)');
 $clear();
 t(throws(fn() => sv_request('nc_tool', 'status;id')) && throws(fn() => sv_request('nc_tool', 'user:delete 42')) && !$reqs(), 'sv_request: ungültige Argumente nie als Auftrag');
 // 🔐 Freigabe-Weg (normaler Admin statt Server-Code): dieselben Zusatzregeln
 $login($ADM);
 t(throws(fn() => fg_request(current_user(), 'nc_tool', 'wartung an'), '/Passwort und 2FA/'), 'Freigabe-Anfrage: Ändern ohne Step-up abgelehnt');
-t(throws(fn() => fg_request(current_user(), 'nc_tool', 'zweifaktor_aus 42'), '/nur Superuser/'), 'Freigabe-Anfrage: Superuser-Werkzeuge nie');
+t(throws(fn() => fg_request(current_user(), 'nc_tool', 'zweifaktor_aus 42'), '/nur RootAdmins/'), 'Freigabe-Anfrage: RootAdmin-Werkzeuge nie');
 $login($OWN); $stepup();
 
 // Not-Aus / Wartung der Webseite
@@ -181,23 +181,23 @@ admin_nct_post('nct_do', ['tool' => 'db']);
 t(count($reqs()) === 1 && $reqs()[0]['arg'] === 'db' && nct_paused() === '', 'Wartung der Webseite sperrt die Werkzeuge nicht (nur der Not-Aus)');
 set_setting('maintenance', '0'); $clear();
 
-// ---------- geschützte Konten (M1/M2): Notfall-Admin in jeder Schreibweise, Besitzerin, Superuser → nur Superuser
-$SU2 = auth_create('nctsu' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'Zweiter Superuser');
+// ---------- geschützte Konten (M1/M2): Notfall-Admin in jeder Schreibweise, Besitzerin, RootAdmin → nur RootAdmin
+$SU2 = auth_create('nctsu' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'Zweiter RootAdmin');
 file_put_contents(SV_SUPERUSERS_FILE, '@' . $own . "\n@" . user_load($SU2)['username'] . "\n");
 t(nct_protected_target('aktivieren notfall-admin') && nct_protected_target('email NOTFALL-ADMIN a@b.de') && nct_protected_target('quota Notfall-Admin 1GB')
   && nct_protected_target('quota ' . $OWN . ' 1GB') && nct_protected_target('email ' . $SU2 . ' a@b.de') && !nct_protected_target('quota ' . $VIEW . ' 1GB')
-  && !nct_protected_target('quota 999999 1GB') && !nct_protected_target('benutzer_info ' . $OWN) && !nct_protected_target('papierkorb alle'), 'geschützte Ziele: Notfall-Admin (jede Schreibweise), Besitzerin, Superuser – andere nicht');
+  && !nct_protected_target('quota 999999 1GB') && !nct_protected_target('benutzer_info ' . $OWN) && !nct_protected_target('papierkorb alle'), 'geschützte Ziele: Notfall-Admin (jede Schreibweise), Besitzerin, RootAdmin – andere nicht');
 t(nct_needs_fg_su('deaktivieren 42') && nct_needs_fg_su('email 42 a@b.de') && nct_needs_fg_su('papierkorb 42') && !nct_needs_fg_su('papierkorb alle')
-  && !nct_needs_fg_su('benutzer_info 42') && !nct_needs_fg_su('status') && !nct_needs_fg_su('kaputt;x'), 'N1: Konto-Werkzeuge auf ein Konto → Superuser braucht bei Freigabe-Geräten die Freigabe');
+  && !nct_needs_fg_su('benutzer_info 42') && !nct_needs_fg_su('status') && !nct_needs_fg_su('kaputt;x'), 'N1: Konto-Werkzeuge auf ein Konto → RootAdmin braucht bei Freigabe-Geräten die Freigabe');
 $login($ADM); $stepup(); $writeStatus(['otp' => true, 'nextcloud' => $ncst]);
 foreach (['aktivieren NOTFALL-ADMIN' => ['tool' => 'aktivieren', 'uid' => 'NOTFALL-ADMIN'], 'quota Besitzerin' => ['tool' => 'quota', 'uid' => (string)$OWN, 'menge' => '1', 'einheit' => 'GB'],
-          'email Superuser' => ['tool' => 'email', 'uid' => (string)$SU2, 'mail' => 'x@mail.example.org'], 'gruppe_raus Besitzerin' => ['tool' => 'gruppe_raus', 'uid' => (string)$OWN, 'group' => 'team'],
-          'deaktivieren Superuser' => ['tool' => 'deaktivieren', 'uid' => (string)$SU2]] as $label => $in)
-    t(throws(fn() => admin_nct_post('nct_do', $in + ['otp' => '123456']), '/geschützt/') && !$reqs(), "normaler Admin: $label → nur Superuser");
+          'email RootAdmin' => ['tool' => 'email', 'uid' => (string)$SU2, 'mail' => 'x@mail.example.org'], 'gruppe_raus Besitzerin' => ['tool' => 'gruppe_raus', 'uid' => (string)$OWN, 'group' => 'team'],
+          'deaktivieren RootAdmins' => ['tool' => 'deaktivieren', 'uid' => (string)$SU2]] as $label => $in)
+    t(throws(fn() => admin_nct_post('nct_do', $in + ['otp' => '123456']), '/geschützt/') && !$reqs(), "normaler Admin: $label → nur RootAdmins");
 t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'deaktivieren', 'uid' => 'NOTFALL-ADMIN', 'otp' => '123456'])) && !$reqs(), 'NOTFALL-ADMIN: deaktivieren auch über das Formular abgelehnt');
-t(throws(fn() => fg_request(current_user(), 'nc_tool', 'quota ' . $OWN . ' 1GB'), '/geschützt/'), 'Freigabe-Anfrage: geschütztes Konto nur Superuser');
+t(throws(fn() => fg_request(current_user(), 'nc_tool', 'quota ' . $OWN . ' 1GB'), '/geschützt/'), 'Freigabe-Anfrage: geschütztes Konto nur RootAdmins');
 foreach (['gruppe_rein' => ['tool' => 'gruppe_rein', 'uid' => '42', 'group' => 'team'], 'scan alle' => ['tool' => 'scan_alle'], 'log' => ['tool' => 'log']] as $label => $in)
-    t(throws(fn() => admin_nct_post('nct_do', $in + ['otp' => '123456']), '/nur Superuser/') && !$reqs(), "normaler Admin: $label nie (nur Superuser)");
+    t(throws(fn() => admin_nct_post('nct_do', $in + ['otp' => '123456']), '/nur RootAdmins/') && !$reqs(), "normaler Admin: $label nie (nur RootAdmins)");
 admin_nct_post('nct_do', ['tool' => 'quota', 'uid' => (string)$VIEW, 'menge' => '1', 'einheit' => 'GB', 'otp' => '123456']);
 t(count($reqs()) === 1, 'normaler Admin: gewöhnliches Konto geht (Root-Script schützt zusätzlich die Nextcloud-Gruppe admin)');
 $clear(); unset($_SESSION['sv_stepup']);
@@ -207,7 +207,7 @@ $clear();
 $login($OWN); $stepup(); $writeStatus(['otp' => false, 'nextcloud' => $ncst]);
 admin_nct_post('nct_do', ['tool' => 'aktivieren', 'uid' => 'NOTFALL-ADMIN']); admin_nct_post('nct_do', ['tool' => 'gruppe_rein', 'uid' => (string)$SU2, 'group' => 'team']);
 $args = array_column($reqs(), 'arg'); sort($args);
-t($args === ['aktivieren NOTFALL-ADMIN', 'gruppe_rein ' . $SU2 . ' team'], 'Superuser: geschützte Konten und gruppe_rein gehen');
+t($args === ['aktivieren NOTFALL-ADMIN', 'gruppe_rein ' . $SU2 . ' team'], 'RootAdmin: geschützte Konten und gruppe_rein gehen');
 $clear();
 t(str_contains((string)file_get_contents($root . '/inc/admin/nextcloud_tools.php'), 'Bekannte Grenze: Step-up (Passwort + 2FA) und die eingetippte Bestätigung prüft nur die Webseite'), 'Kopfkommentar nennt die bekannte Grenze (Step-up nur Webseite)');
 

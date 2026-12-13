@@ -659,7 +659,7 @@ is "$(sa speicher_bereich 'fdroid an')" "/x speicher bereich an fdroid --ja --hi
 is "$(sa speicher_bereich 'alle aus')" "/x speicher bereich aus alle --ja --hintergrund t=300" "Agent: alle aus"
 is "$(sa speicher_test '')" "/x speicher test t=300" "Agent: speicher_test"
 is "$(grep -c '|ERR$' "$T/agent_sp.log")" "6" "Agent: ungültige Bereiche/Argumente abgelehnt"
-grep -q '^SU True False False$' "$T/agent_sp.log"; t $(( $? == 0 )) "Agent: Bereiche umziehen nur Superuser, Test braucht Server-Code"
+grep -q '^SU True False False$' "$T/agent_sp.log"; t $(( $? == 0 )) "Agent: Bereiche umziehen nur RootAdmins, Test braucht Server-Code"
 grep -q '^RE True$' "$T/agent_sp.log"; t $(( $? == 0 )) "Agent: Auftragsnamen passen zur Prüfung"
 I=$(sed -n 's/^INFO //p' "$T/agent_sp.log")
 python3 -c 'import json,sys; j=json.loads(sys.argv[1]); assert j["on"] and j["used"]==10 and [b["name"] for b in j["bereiche"]]==["fdroid"] and j["job"]["state"]=="läuft" and "key" not in j' "$I" 2>/dev/null; t $(( $? == 0 )) "Agent: speicher_info nur bekannte Felder, Namen geprüft"

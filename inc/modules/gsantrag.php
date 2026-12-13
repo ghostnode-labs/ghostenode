@@ -94,7 +94,7 @@ function gsa_schema(): void {
  *  • Wer (ohne Systemrolle) das Panel-Recht hat, durfte bisher selbst anlegen (alte Stufen nach Rollen-Namen) → „Gameserver“ genehmigt mit
  *    der bisherigen Stufe: Rollen-Name der alten Stufe „redakteure“ (oder ein nicht-System-Name der alten Stufe „admin“ – „admin“ vergibt ein
  *    Antrag nie, daher die höchste erlaubte) → „redakteure“; Supporter bzw. alte Stufe „supporter“ → „supporter“; sonst (z. B. Gameserver-Team,
- *    alte Stufe „mitglied“ mit 1 Server) → „genehmigt“. Systemrollen/Superuser brauchen keinen Bestand (Stufe „admin“ im Abgleich).
+ *    alte Stufe „mitglied“ mit 1 Server) → „genehmigt“. Systemrollen/RootAdmin brauchen keinen Bestand (Stufe „admin“ im Abgleich).
  *  • Danach verliert die Rolle „Supporter“ das Recht panel.access (nur noch Dank-Abzeichen).
  */
 const GSA_SEED_VERSION = '2';

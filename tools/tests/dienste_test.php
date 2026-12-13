@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → „🧩 Dienste“ (inc/admin/dienste_tab.php + Auftrag „dienst“ in server_tab.php/freigabe.php).
- * Nur Mocks: Agent-Ordner, Status, Superuser-Liste und Darkroom-Tor-Einstellung in einem Wegwerf-Ordner – kein echter Server, kein Mastodon/
- * Pixelfed, keine echten Konten. Prüft: Whitelist + Werte (Injektion), gleiche Liste wie der Agent, nur Superuser/Besitzerin (normale Admins und
- * Konten ohne Recht nie), Step-up immer, Server-Code für die Besitzerin ohne Superuser-Eintrag, nur-Superuser-Aufgaben, nie Admin-App, Darkroom
+ * Nur Mocks: Agent-Ordner, Status, RootAdmin-Liste und Darkroom-Tor-Einstellung in einem Wegwerf-Ordner – kein echter Server, kein Mastodon/
+ * Pixelfed, keine echten Konten. Prüft: Whitelist + Werte (Injektion), gleiche Liste wie der Agent, nur RootAdmins/Besitzerin (normale Admins und
+ * Konten ohne Recht nie), Step-up immer, Server-Code für die Besitzerin ohne RootAdmin-Eintrag, nur-RootAdmin-Aufgaben, nie Admin-App, Darkroom
  * (keine Föderation, Tor-Prüfung der handelnden Person, Registrierung nur die Besitzerin), Audit, Darstellung (4-Spalten-Raster), Einbindung.
  *   php tools/tests/dienste_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php tools/ci/my.php tools/tests/dienste_test.php   (Test-MySQL/MariaDB)
@@ -63,14 +63,14 @@ t(sv_action_known('dienst') && sv_arg_ok('dienst', 'mastodon zahlen') && !sv_arg
 t(dst_kind('mastodon zahlen') === 'lesen' && dst_kind('mastodon sperren a') === 'aendern' && dst_kind('mastodon entsperren a') === 'su' && dst_kind('mastodon rolle a keine') === 'su'
   && dst_kind('pixelfed domsperren a.example') === 'aendern' && dst_kind('pixelfed domfreigeben a.example') === 'su' && dst_kind('pixelfed einstellen bio=200') === 'aendern'
   && dst_kind('pixelfed einstellen reg=aus') === 'aendern' && dst_kind('pixelfed einstellen reg=pruefung') === 'su' && dst_kind('pixelfed einstellen fed=an') === 'su'
-  && dst_kind('pixelfed einstellen import=an') === 'su' && dst_kind('kaputt') === 'su', 'Art je Befehl: Schutz senken = nur Superuser (unbekannt → Superuser)');
+  && dst_kind('pixelfed einstellen import=an') === 'su' && dst_kind('kaputt') === 'su', 'Art je Befehl: Schutz senken = nur RootAdmins (unbekannt → RootAdmin)');
 t(sv_superuser_only('dienst', 'mastodon rolle a admin') && !sv_superuser_only('dienst', 'mastodon zahlen'), 'sv_superuser_only nutzt dieselbe Regel');
 // gleiche Liste wie der Agent
 $agent = (string)file_get_contents($root . '/server/libexec/ghostnode-agent.py');
 preg_match("/DST_SET = \{(.*?)\}\n/s", $agent, $m); preg_match_all("/'([a-z]+)': \('--/", $m[1] ?? '', $mm);
 $ak = $mm[1]; sort($ak); $pk = array_keys(DST_SET); sort($pk);
 t($ak === $pk && str_contains($agent, "DST_USER_CMDS = ('sperren', 'entsperren', 'bestaetigen', 'freigeben')") && DST_USER_CMDS === ['sperren', 'entsperren', 'bestaetigen', 'freigeben']
-  && str_contains($agent, "if act == 'dienst': return dst_action(arg)") && str_contains($agent, "if act == 'dienst': return dst_su_only(arg)"), 'gleiche Liste im Agent (Einstellungen, Konto-Befehle, Weiche + nur-Superuser)');
+  && str_contains($agent, "if act == 'dienst': return dst_action(arg)") && str_contains($agent, "if act == 'dienst': return dst_su_only(arg)"), 'gleiche Liste im Agent (Einstellungen, Konto-Befehle, Weiche + nur-RootAdmin)');
 
 // ---------- Formular
 t(dst_form_arg(['dienst' => 'mastodon', 'befehl' => 'rolle', 'name' => ' anna ', 'rolle' => 'moderator']) === 'mastodon rolle anna moderator'
@@ -89,20 +89,20 @@ t(throws(fn() => dst_form_arg(['dienst' => 'darkroom', 'befehl' => 'einstellen',
 // ---------- Konten
 $first = auth_create('dstown' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', 1, 'Besitzerin');
 $OWN = (int)(auth_account()['id'] ?? $first);
-$SU = auth_create('dstsu' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'Superuser');
-$ADM = auth_create('dstadm' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'Admin ohne Superuser');
+$SU = auth_create('dstsu' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'RootAdmin');
+$ADM = auth_create('dstadm' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'Admin ohne RootAdmin');
 $VIEW = auth_create('dstview' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['admin.access', 'users.view']), 'Ohne System-Recht');
 $suName = (string)user_load($SU)['username'];
 file_put_contents(SV_SUPERUSERS_FILE, '@' . $suName . "\n");
 $mst = ['installed' => true, 'version' => 'v4.7.7', 'registrations' => 'zu', 'containers' => ['web' => true, 'sidekiq' => true]];
 $writeStatus(['otp' => false, 'mastodon' => $mst, 'pixelfed' => $pst + ['version' => 'v0.15.2', 'services' => ['horizon' => true]]]);
-t(roles_is_owner(user_load($OWN)) && !sv_is_superuser(user_load($OWN)) && sv_is_superuser(user_load($SU)), 'Testkonten: Besitzerin (kein Superuser-Eintrag) und ein Superuser');
+t(roles_is_owner(user_load($OWN)) && !sv_is_superuser(user_load($OWN)) && sv_is_superuser(user_load($SU)), 'Testkonten: Besitzerin (kein RootAdmin-Eintrag) und ein RootAdmin');
 
 $login($VIEW);
 t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'zahlen'])) && !$reqs() && !dst_tab_visible(current_user()), 'ohne Recht „System“: kein Bereich, kein Auftrag');
 $login($ADM); $stepup();
 $before = $audits('Dienste: abgelehnt');
-t(!dst_tab_visible(current_user()) && throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'zahlen']), '/Superuser und die Besitzerin/') && !$reqs()
+t(!dst_tab_visible(current_user()) && throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'zahlen']), '/RootAdmin und die Besitzerin/') && !$reqs()
   && $audits('Dienste: abgelehnt') === $before + 1, 'normaler Admin (system.manage, mit Step-up): kein Bereich, abgelehnt + protokolliert');
 $writeStatus(['otp' => true, 'mastodon' => $mst]);
 t(throws(fn() => sv_request('dienst', 'mastodon zahlen', '123456')) && !$reqs(), 'normaler Admin auch direkt über sv_request mit Server-Code: abgelehnt');
@@ -110,17 +110,17 @@ t(throws(fn() => admin_server_post('sv_do', ['do' => 'dienst', 'arg' => 'mastodo
   'Umwege „sv_do“ und Freigabe-Anfrage für normale Admins gesperrt');
 $writeStatus(['otp' => false, 'mastodon' => $mst, 'pixelfed' => $pst + ['version' => 'v0.15.2', 'services' => ['horizon' => true]]]);
 
-// Superuser
+// RootAdmin
 $login($SU);
-t(dst_tab_visible(current_user()), 'Superuser: Bereich sichtbar');
-t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'zahlen']), '/Passwort und 2FA/') && !$reqs(), 'Superuser ohne Step-up: abgelehnt (auch nur lesen)');
+t(dst_tab_visible(current_user()), 'RootAdmin: Bereich sichtbar');
+t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'zahlen']), '/Passwort und 2FA/') && !$reqs(), 'RootAdmin ohne Step-up: abgelehnt (auch nur lesen)');
 $stepup();
 $b2 = $audits('Server: Auftrag');
 $msg = admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']);
 $r = $reqs();
 $lvl = $db->query("SELECT level, detail FROM audit_log WHERE action = 'Server: Auftrag' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 t(count($r) === 1 && $r[0]['action'] === 'dienst' && $r[0]['arg'] === 'mastodon rolle anna admin' && $r[0]['by'] === $suName && !isset($r[0]['otp'])
-  && $audits('Server: Auftrag') === $b2 + 1 && ($lvl['level'] ?? '') === 'security' && str_contains((string)$lvl['detail'], 'dienst mastodon rolle anna admin'), 'Superuser mit Step-up: Auftrag abgelegt (ohne Server-Code), Audit „security“');
+  && $audits('Server: Auftrag') === $b2 + 1 && ($lvl['level'] ?? '') === 'security' && str_contains((string)$lvl['detail'], 'dienst mastodon rolle anna admin'), 'RootAdmin mit Step-up: Auftrag abgelegt (ohne Server-Code), Audit „security“');
 $clear();
 t(throws(fn() => sv_request('dienst', 'mastodon zahlen', '', user_load($SU)), '/Admin-App/') && !$reqs(), 'nie aus der Admin-App ($as)');
 t(!dst_allowed(['preview' => 2] + current_user()), '„Ansicht als Rolle“: kein Zugang');
@@ -131,7 +131,7 @@ t(str_contains($html, 'name="set_fed"') && substr_count($html, 'name="set_fed"')
   'Föderation nur bei Pixelfed als Feld; keine Inline-Skripte');
 t(str_contains($html, 'fest eingebaut') && str_contains($html, 'Fork'), 'Mastodon: Hinweis auf fest eingebaute Grenzen (Fork)');
 
-// Besitzerin ohne Server-Eintrag: sieht den Bereich + den Befehl, Aufträge erst nach „ghostnode superuser besitzerin NAME“ (Agent nimmt „dienst“ nie mit Server-Code)
+// Besitzerin ohne Server-Eintrag: sieht den Bereich + den Befehl, Aufträge erst nach „ghostnode rootadmin besitzerin NAME“ (Agent nimmt „dienst“ nie mit Server-Code)
 $login($OWN); $stepup();
 $ownName = (string)user_load($OWN)['username'];
 t(dst_tab_visible(current_user()), 'Besitzerin: Bereich sichtbar');
@@ -139,10 +139,10 @@ $writeStatus(['otp' => true, 'mastodon' => $mst]);
 t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']), '/superuser besitzerin/') && !$reqs(), 'Besitzerin ohne Server-Eintrag: Rollen abgelehnt, Befehl genannt');
 t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'sperren', 'name' => 'anna', 'otp' => '123456']), '/superuser besitzerin/') && !$reqs(), 'Besitzerin ohne Server-Eintrag: auch mit Server-Code nichts (der Agent würde es ablehnen)');
 $html = dst_view(current_user(), ['mastodon' => $mst], []);
-t(str_contains($html, 'ghostnode superuser besitzerin ' . e($ownName)) && !str_contains($html, 'name="otp"'), 'Besitzerin ohne Server-Eintrag: Hinweis mit ihrem Befehl, kein Server-Code-Feld');
-// 👑 root trägt sie ein → Superuser für Webseite (und Agent): alles, was Superuser dürfen, ohne Server-Code
+t(str_contains($html, 'ghostnode rootadmin besitzerin ' . e($ownName)) && !str_contains($html, 'name="otp"'), 'Besitzerin ohne Server-Eintrag: Hinweis mit ihrem Befehl, kein Server-Code-Feld');
+// 👑 root trägt sie ein → RootAdmin für Webseite (und Agent): alles, was RootAdmins dürfen, ohne Server-Code
 file_put_contents(SV_OWNER_FILE, "# Besitzerin\n@" . strtoupper($ownName) . "\n");
-t(sv_owner_anchor() === roles_su_norm($ownName) && sv_is_superuser(user_load($OWN)) && roles_is_superuser(current_user()), 'Besitzerin eingetragen: Superuser (Name ohne @, Groß/Klein egal)');
+t(sv_owner_anchor() === roles_su_norm($ownName) && sv_is_superuser(user_load($OWN)) && roles_is_superuser(current_user()), 'Besitzerin eingetragen: RootAdmin (Name ohne @, Groß/Klein egal)');
 admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']);
 $r = $reqs();
 t(count($r) === 1 && $r[0]['arg'] === 'mastodon rolle anna admin' && $r[0]['by'] === $ownName && !isset($r[0]['otp']), 'eingetragene Besitzerin: Rolle setzen geht (ohne Server-Code)');
@@ -150,7 +150,7 @@ $clear();
 t(roles_su_name_blocked(strtoupper($ownName)) && !roles_su_name_blocked($ownName, $OWN), 'Name der Besitzerin für neue Konten gesperrt (eigenes Konto frei)');
 // der Server-Eintrag gilt nur für das Konto, das wirklich die Besitzerin ist – nie für ein anderes Konto mit diesem Namen
 file_put_contents(SV_OWNER_FILE, (string)user_load($ADM)['username'] . "\n");
-t(!sv_is_superuser(user_load($ADM)) && !sv_is_superuser(user_load($OWN)), 'Server-Eintrag mit dem Namen eines anderen Kontos: niemand wird Superuser');
+t(!sv_is_superuser(user_load($ADM)) && !sv_is_superuser(user_load($OWN)), 'Server-Eintrag mit dem Namen eines anderen Kontos: niemand wird RootAdmin');
 file_put_contents(SV_OWNER_FILE, $ownName . "\n" . $suName . "\n");
 t(sv_owner_anchor() === '' && !sv_is_superuser(user_load($OWN)), 'zwei Namen im Eintrag: niemand (fail closed)');
 file_put_contents(SV_OWNER_FILE, $ownName . "\n");
@@ -170,9 +170,9 @@ putenv('GN_DARKROOM_CONF=' . $conf); dr_conf(true);
 file_put_contents($tmp . '/darkroom.json', json_encode(['installed' => true, 'version' => 'v0.15.2', 'reg' => 'aus', 'reg_mail' => true, 'bio_len' => 125]));
 putenv('GN_DARKROOM_STATE=' . $tmp . '/darkroom.json');
 $login($SU); $stepup(); $writeStatus(['otp' => false]);
-t(dr_conf() !== null && dr_deny_reason(current_user()) !== '', 'Darkroom eingerichtet; Superuser ohne Verified 18+ darf nicht durchs Tor');
+t(dr_conf() !== null && dr_deny_reason(current_user()) !== '', 'Darkroom eingerichtet; RootAdmin ohne Verified 18+ darf nicht durchs Tor');
 t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'darkroom', 'befehl' => 'suche', 'name' => 'anna']), '/🔞/') && throws(fn() => admin_dst_post('dst_do', ['dienst' => 'darkroom', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']), '/🔞/')
-  && !$reqs(), 'Darkroom: Konten/Rollen nur, wenn die handelnde Person selbst durchs Tor darf (Superuser allein reicht nicht)');
+  && !$reqs(), 'Darkroom: Konten/Rollen nur, wenn die handelnde Person selbst durchs Tor darf (RootAdmin allein reicht nicht)');
 admin_dst_post('dst_do', ['dienst' => 'darkroom', 'befehl' => 'zahlen']);
 t(count($reqs()) === 1 && $reqs()[0]['arg'] === 'darkroom zahlen', 'Darkroom: Zahlen (ohne Kontodaten) geht');
 $clear();
@@ -198,7 +198,7 @@ t(fg_arg_logged('dienst', 'darkroom rolle anna admin') === 'darkroom rolle [Kont
   && fg_arg_logged('dienst', 'darkroom einstellen reg=aus') === 'darkroom einstellen reg=aus' && fg_arg_logged('dienst', 'mastodon rolle anna admin') === 'mastodon rolle anna admin'
   && fg_arg_logged('logs', 'nginx') === 'nginx' && str_contains((string)file_get_contents($root . '/inc/admin/server_tab.php'), ": fg_arg_logged(\$action, \$arg);"), 'Protokoll (Audit + Freigabe-Log): Darkroom-Kontonamen → [Konto], sonst unverändert');
 t(fg_dr_dienst(['action' => 'dienst', 'arg' => 'darkroom rolle a admin']) && !fg_dr_dienst(['action' => 'dienst', 'arg' => 'mastodon rolle a admin']) && !fg_dr_viewer_ok(user_load($SU)),
-  'Freigabe-Liste: Darkroom-Aufgaben erkannt; Superuser ohne Verified 18+ sieht/entscheidet sie nicht');
+  'Freigabe-Liste: Darkroom-Aufgaben erkannt; RootAdmin ohne Verified 18+ sieht/entscheidet sie nicht');
 $fsrc = (string)file_get_contents($root . '/inc/modules/freigabe.php'); $asrc = (string)file_get_contents($root . '/inc/modules/admindev.php');
 t(str_contains($fsrc, "if (fg_dr_dienst(\$r) && !fg_dr_viewer_ok(\$u)) {") && strpos($fsrc, "if (fg_dr_dienst(\$r) && !fg_dr_viewer_ok(\$u)) {") < strpos($fsrc, '$pem = adm_pubkey_pem(')
   && str_contains($asrc, 'if (fg_dr_dienst($r)) return $drok ??= fg_dr_viewer_ok($u);'), 'Admin-App: Darkroom-Aufgaben nur sichtbar/entscheidbar mit Darkroom-Zugang (vor der Signaturprüfung)');
@@ -207,7 +207,7 @@ t(str_contains($fsrc, "if (fg_dr_dienst(\$r) && !fg_dr_viewer_ok(\$u)) {") && st
 $adm = (string)file_get_contents($root . '/admin.php');
 t(str_contains($adm, '$perm_for += DST_ADMIN_ACTIONS;') && strpos($adm, '$perm_for += DST_ADMIN_ACTIONS;') < strpos($adm, 'guard_post($perm_for[$act] ?? null);')
   && str_contains($adm, 'admin_dst_post($act, $_POST)') && str_contains($adm, '(dst_tab_visible($me) ? DST_ADMIN_TABS : [])') && DST_ADMIN_ACTIONS === ['dst_do' => 'system.manage'],
-  'admin.php: guard_post (CSRF + Recht) vor der Aktion; Bereich nur für Superuser/Besitzerin');
+  'admin.php: guard_post (CSRF + Recht) vor der Aktion; Bereich nur für RootAdmin/Besitzerin');
 t(in_array('dienste', ADMIN_NAV_GROUPS['server'][2], true), 'Navigation: „Dienste“ unter „Server & Dienste“');
 $dict = (string)file_get_contents($root . '/assets/js/site-dict.js');
 t(str_contains($dict, '"Dienste – Übersicht"') || str_contains($dict, '"🧩 Dienste – Übersicht"'), 'Texte im Wörterbuch (i18n-build gelaufen)');

@@ -16,7 +16,7 @@ declare(strict_types=1);
  *     PHPs Upload-Datei wird gleich nach dem Lesen überschrieben und gelöscht (auf SSDs ist Überschreiben nicht garantiert).
  *     Protokoll: Einzelheiten nur im Ereignis-/Audit-Log (18+-markiert, maskiert); das alte audit_log bekommt nur „🔞 ***“ (idc_log).
  *     Je Konto höchstens 1 offene Anfrage, höchstens IDC_DAY_LIMIT Anfragen in 24 Stunden.
- *  3. Zentrale → 🪪 Ausweis-Prüfung (inc/admin/idcheck_tab.php) – NUR die Besitzerin (nx_age_is_owner: nie weitere Admins, Superuser,
+ *  3. Zentrale → 🪪 Ausweis-Prüfung (inc/admin/idcheck_tab.php) – NUR die Besitzerin (nx_age_is_owner: nie weitere Admins, RootAdmin,
  *     „Ansicht als Rolle“, Bot, Admin-App oder API). Ansehen nur nach frischem Step-up (Passwort + 2FA, 5 Minuten) über einen
  *     Einmal-Link (IDC_VIEW_TTL Sekunden, an die Sitzung gebunden, nach einem Abruf verbraucht); entschlüsselt wird nur im Speicher,
  *     Antwort mit no-store/nosniff/CSP sandbox; jeder Abruf im Protokoll.

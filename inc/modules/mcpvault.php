@@ -4,7 +4,7 @@
  * GhostNode MCP-Server (Obsidian-Vault) – Anbindung der Zentrale an die Verwaltung des Dienstes (server/mcpvault/, „ghostnode mcp install“).
  * Der Dienst läuft auf demselben Server (127.0.0.1); die Webseite spricht nur mit seiner Verwaltung (/admin/…), nie mit dem Vault selbst.
  * Zugang NUR aus /etc/ghostnode/mcp-web.env (0640 root:<Web-Benutzer>, vom Root-Script geschrieben) – nie im Git, nie in der Datenbank, nie im HTML.
- * Tokens für KI-Clients stellen ausschließlich Superuser aus (Prüfung in inc/admin/mcp_tab.php); der Dienst speichert nur ihren SHA-256.
+ * Tokens für KI-Clients stellen ausschließlich RootAdmin aus (Prüfung in inc/admin/mcp_tab.php); der Dienst speichert nur ihren SHA-256.
  */
 const MCP_ENV_FILE = '/etc/ghostnode/mcp-web.env';
 

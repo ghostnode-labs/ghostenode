@@ -458,8 +458,8 @@ has "$T/agent.txt" '^GOOD dns_ext_add \[.*"dns", "sekundaer", "extern", "add", "
 t $(( $? == 0 )) "Agent: externe Nameserver als einzelne Argumente (Name nach „--“)"
 has "$T/agent.txt" '^GOOD dns_spiel_add \[.*"dns", "spiel", "--prio=0", "--gewicht=5", "--", "mc.gn.example", "minecraft", "node2", "25565"\]$' && has "$T/agent.txt" '^GOOD dns_spiel_add \[.*"--ohne-cname", "--", "ts.gn.example", "ts3", "host.anbieter.example.", "9987"\]$' \
   && has "$T/agent.txt" '^GOOD dns_spiel_check \[.*"spiel", "pruefen", "--", "mc.gn.example", "minecraft"\]$'; t $(( $? == 0 )) "Agent: Spiel-Adresse als einzelne Argumente (Dienst aus fester Liste)"
-sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$RSRC" | grep -q "'dns_spiel_add'" && ! sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$RSRC" | grep -q "'dns_spiel_check'"; t $(( $? == 0 )) "Agent: dns_spiel_add nur Superuser, Prüfen auch für Admins mit Code"
-sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$RSRC" | grep -q "'dns_ext_add', 'dns_ext_del'"; t $(( $? == 0 )) "Agent: dns_ext_add/dns_ext_del nur für Superuser (mit Geräte-Freigabe, falls eingerichtet)"
+sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$RSRC" | grep -q "'dns_spiel_add'" && ! sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$RSRC" | grep -q "'dns_spiel_check'"; t $(( $? == 0 )) "Agent: dns_spiel_add nur RootAdmins, Prüfen auch für Admins mit Code"
+sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$RSRC" | grep -q "'dns_ext_add', 'dns_ext_del'"; t $(( $? == 0 )) "Agent: dns_ext_add/dns_ext_del nur für RootAdmin (mit Geräte-Freigabe, falls eingerichtet)"
 has "$T/agent.txt" '^BADALL True \[\]$' && has "$T/agent.txt" '^OTHER True$'; t $(( $? == 0 )) "Agent: ungültige/eingeschleuste DNS-Aufträge abgelehnt, andere Aufträge unberührt"
 root_grep -q "special = dns_action(act, arg) or special_action(act, arg)" && root_grep -q "out\['dns'\] = dn" && root_grep -q "try: dns_tick()"; t $(( $? == 0 )) "Agent: Aufträge, Status (dns.json) und Export alle 10 Minuten eingehängt"
 

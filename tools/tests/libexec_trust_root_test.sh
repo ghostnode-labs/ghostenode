@@ -6,7 +6,7 @@
 #   ghostnode-backup   (root)     backup.d-Hooks, age-Empfänger, backup.conf → unsicher: auslassen, laut melden, Backup läuft weiter (Code 4)
 #   ghostnode-watchdog (root)     setup.conf → unsicher: nicht laden, laut melden, mit Vorgaben weiterwachen (Code 1)
 #   ghostnode-cron     (APP_USER) web.env → unsicher: nicht laden, abbrechen (Code 1)
-#   ghostnode-agent    (root)     Superuser-Liste, Server-Code-Schlüssel, Freigabe-Ordner, Seal-Schlüssel, backup.conf, ROOT_SCRIPT
+#   ghostnode-agent    (root)     RootAdmin-Liste, Server-Code-Schlüssel, Freigabe-Ordner, Seal-Schlüssel, backup.conf, ROOT_SCRIPT
 # Alles in einem Wegwerf-Ordner; Programme laufen mit umgebogenen Pfaden und Attrappen (pgrep/curl/systemctl), nie gegen echte Dienste.
 # Aufruf: bash tools/tests/libexec_trust_root_test.sh < /dev/null   (läuft am Ende von tools/tests/server_root_test.sh mit)
 set -uo pipefail
@@ -194,7 +194,7 @@ os.chmod(f, 0o660); out('PT_ROOTGRUPPE', a.path_trusted(f, 'file', True)[0])
 if ROOT: os.chown(f, -1, 65534); out('PT_FREMDGRUPPE', a.path_trusted(f, 'file', True)[0]); os.chown(f, -1, 0)
 os.chmod(f, 0o600)
 print('GRUND', a.path_trusted(o + '/z')[1])
-# Superuser-Liste: sicher → ok; in unsicherem Ordner (Datei selbst 0644 root) → abgelehnt
+# RootAdmin-Liste: sicher → ok; in unsicherem Ordner (Datei selbst 0644 root) → abgelehnt
 d = fresh(E + '/su'); a.SUPERUSERS = mkfile(d + '/superusers', 'anna\n', 0o644); out('SU_SICHER', a.superuser_ok('anna')[0])
 os.chmod(d, 0o777); r = a.superuser_ok('anna'); out('SU_ORDNER', r[0]); print('SU_GRUND', r[1]); os.chmod(d, 0o750)
 o2 = fresh(E + '/su_offen'); os.chmod(o2, 0o777); mkfile(o2 + '/list', 'anna\n', 0o644); os.unlink(a.SUPERUSERS); os.symlink(o2 + '/list', a.SUPERUSERS)
@@ -243,8 +243,8 @@ for k in PT_GRUPPE PT_ANDERE PT_LINK_ORDNER PT_LINK_UNSICHER PT_ORDNER_UNSICHER 
 [ "$ROOT" = 1 ] && { is "$(v PT_FREMD)" False "Agent path_trusted: fremder Besitzer → unsicher"; is "$(v PT_FREMDGRUPPE)" False "Agent path_trusted: gruppen-schreibbar mit fremder Gruppe → unsicher (auch für das Root-Script)"; }
 is "$(v PT_LINK_SICHER)/$(v PT_DIR)/$(v PT_ROOTGRUPPE)" "True/True/True" "Agent path_trusted: Link auf sichere Datei, Ordner, Gruppe root (nur Root-Script)"
 grep -q '^GRUND .*ist unsicher (.*offen.* gehört uid 0, Rechte 777) – nur root darf ändern: chown root:root' "$T/agent_s2.log"; t $(( $? == 0 )) "Agent: Grund nennt Pfad, Besitzer, Rechte und die Abhilfe"
-is "$(v SU_SICHER)/$(v SU_ORDNER)/$(v SU_LINK_ORDNER)" "True/False/False" "Agent Superuser-Liste: sicher ok; unsicherer Ordner / Link in unsicheren Ordner → niemand ist Superuser"
-grep -q '^SU_GRUND Superuser-Liste: ' "$T/agent_s2.log"; t $(( $? == 0 )) "Agent Superuser-Liste: Grund sichtbar"
+is "$(v SU_SICHER)/$(v SU_ORDNER)/$(v SU_LINK_ORDNER)" "True/False/False" "Agent RootAdmin-Liste: sicher ok; unsicherer Ordner / Link in unsicheren Ordner → niemand ist RootAdmin"
+grep -q '^SU_GRUND RootAdmin-Liste: ' "$T/agent_s2.log"; t $(( $? == 0 )) "Agent RootAdmin-Liste: Grund sichtbar"
 is "$(v OTP_SICHER)/$(v OTP_ORDNER)" "True/False" "Agent Server-Code: Schlüssel in unsicherem Ordner → abgelehnt"
 is "$(v FG_SICHER)/$(v FG_ORDNER)" "an/fehler" "Agent Freigabe-Ordner: übergeordneter Ordner unsicher → Fehler (kritische Aufträge gesperrt)"
 is "$(v SEAL_SICHER)/$(v SEAL_ORDNER)" "True/False" "Agent Seal-Schlüssel: unsicherer Ordner → nicht benutzt"

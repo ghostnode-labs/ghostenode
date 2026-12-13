@@ -37,7 +37,7 @@ t($off === 'Unbekannte Bilder-Quelle.' && !nsfw_provider_on('iwara') && $calls =
 $e2 = ''; try { nsfw_iwara_sources('aaaa1111', true); } catch (NsfwError $e) { $e2 = $e->getMessage(); }
 t($e2 === 'Unbekannte Bilder-Quelle.' && $calls === [], 'Abspielen ohne Erlaubnis AUS');
 $GLOBALS['__nsfw_superuser'] = true;
-t(nsfw_provider_on('iwara'), 'ohne Erlaubnis: für Superuser an');
+t(nsfw_provider_on('iwara'), 'ohne Erlaubnis: für RootAdmin an');
 $GLOBALS['__nsfw_superuser'] = false;
 t(!nsfw_provider_on('iwara') && nsfw_provider_on('e621'), 'ohne Erlaubnis: für alle anderen aus, andere Quellen unberührt');
 unset($GLOBALS['__nsfw_superuser']);

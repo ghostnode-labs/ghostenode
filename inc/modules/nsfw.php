@@ -105,7 +105,7 @@ function nsfw_norm_tag(string $t): string {
 
 /**
  * 9.6: Iwara ist AUS, bis Iwara es schriftlich erlaubt. Ihre Nutzungsbedingungen (Stand 2023-03-28, Abschnitte 3 und 5) verbieten
- * Zugriffe über Bots/Skripte, systematisches Abrufen und Datensammeln ohne schriftliche Erlaubnis. Bis dahin nur für Superuser
+ * Zugriffe über Bots/Skripte, systematisches Abrufen und Datensammeln ohne schriftliche Erlaubnis. Bis dahin nur für RootAdmin
  * (Wunsch der Besitzerin, eigene Verantwortung); mit Erlaubnis (support.iwara.tv) nsfw_iwara_erlaubt = 1 – dann für alle mit Zugang + Bot.
  */
 function nsfw_provider_on(string $p): bool {
@@ -117,7 +117,7 @@ function nsfw_provider_on(string $p): bool {
         return nsfw_social_on($p);
     }
     if ($p !== 'iwara' || setting('nsfw_iwara_erlaubt', '0') === '1') return true;
-    // Besitzerin (2026-12-01): ohne Erlaubnis nur für Superuser (ghostnode superuser @name) – eigene Verantwortung, nie für den Bot
+    // Besitzerin (2026-12-01): ohne Erlaubnis nur für RootAdmin (ghostnode rootadmin @name) – eigene Verantwortung, nie für den Bot
     if (isset($GLOBALS['__nsfw_superuser'])) return (bool)$GLOBALS['__nsfw_superuser'];   // Test-Haken
     if (!function_exists('current_user')) return false;
     if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/../admin/server_tab.php';

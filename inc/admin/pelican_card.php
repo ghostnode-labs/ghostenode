@@ -1,14 +1,14 @@
 <?php
 /**
  * Admin → 🖥 Server: Karte „🎮 Gameserver-Panel (Pelican)“ – Anzeige, Links und der Auftrag „Eigene Anmeldung ein-/ausblenden“.
- * Kein Login in das gemeinsame lokale Konto „admin“ (dessen Passwort bleibt nur auf dem Server): Superuser kommen mit IHREM Konto über
- * „Mit GhostNode anmelden“ in den Admin-Bereich (Abgleich Superuser → Root Admin: ghostnode sso admin-sync). Daten: status.json → „pelican“ (Agent liest /var/lib/ghostnode/pelican.json + Dienststatus).
+ * Kein Login in das gemeinsame lokale Konto „admin“ (dessen Passwort bleibt nur auf dem Server): RootAdmin kommen mit IHREM Konto über
+ * „Mit GhostNode anmelden“ in den Admin-Bereich (Abgleich RootAdmin → Root Admin: ghostnode sso admin-sync). Daten: status.json → „pelican“ (Agent liest /var/lib/ghostnode/pelican.json + Dienststatus).
  * Sichtbar nur im Bereich Server (Recht system.manage, prüft admin.php).
  */
 /**
  * Anmelde-Teil beider Dienst-Karten (Panel, Mastodon): Art der Anmeldung, Knopf „Eigene Anmeldung ein-/ausblenden“ (Server-Auftrag,
- * nur Superuser), Notfall-Adresse, „Superuser = Admin“ und – nur für Superuser – der Knopf in den Admin-Bereich mit dem EIGENEN Konto.
- * $btn = Auftrags-Knopf aus admin_server_view (prüft Superuser + Server-Code); ohne $btn nur Anzeige.
+ * nur RootAdmins), Notfall-Adresse, „RootAdmin = Admin“ und – nur für RootAdmin – der Knopf in den Admin-Bereich mit dem EIGENEN Konto.
+ * $btn = Auftrags-Knopf aus admin_server_view (prüft RootAdmin + Server-Code); ohne $btn nur Anzeige.
  */
 function sv_sso_rows(array $d, string $svc, ?callable $btn, bool $super, int $uid): string {
     $isPel = $svc === 'pelican';
@@ -24,7 +24,7 @@ function sv_sso_rows(array $d, string $svc, ?callable $btn, bool $super, int $ui
     if ($btn) $h .= '<p style="margin:6px 0">' . ($auto
         ? $btn($act, 'Eigene Anmeldung einblenden', 'Die normale Anmeldung (Name + Passwort) wieder auf der Login-Seite zeigen? GhostNode bleibt als Knopf.', 'an')
         : $btn($act, 'Eigene Anmeldung ausblenden', 'Login-Seite direkt zu „Mit GhostNode anmelden“ leiten? Der Notfall-Zugang bleibt.', 'aus')) . '</p>';
-    $h .= $row('Superuser = ' . ($isPel ? 'Panel-Admin' : 'Mastodon-Admin') . ' (über GhostNode-Anmeldung)', e((string)count($admins)) . ' verknüpft');
+    $h .= $row('RootAdmin = ' . ($isPel ? 'Panel-Admin' : 'Mastodon-Admin') . ' (über GhostNode-Anmeldung)', e((string)count($admins)) . ' verknüpft');
     if ($url !== '') $h .= '<p class="muted small">Notfall: <code>' . e($url . ($isPel ? '/login?lokal=1' : '/auth/sign_in?lokal=1')) . '</code> zeigt immer die normale Anmeldung (z. B. für das ' . ($isPel ? 'lokale Konto „admin“' : 'Owner-Konto mit Passwort') . ').</p>';
     if ($super && $url !== '') {
         $linked = in_array((string)$uid, $admins, true);

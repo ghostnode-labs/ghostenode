@@ -3,7 +3,7 @@
 /**
  * 9.8: Galerie-Seite (seit „Medien“: medien.php im NSFW-Modus) mit den GhostSocial-API-Quellen (Reddit, RedGIFs, X) – wer sieht was?
  * Startet zwei eingebaute PHP-Server auf 127.0.0.1 (freie Ports): die Webseite und eine nachgebildete GhostSocial API (gibt nur
- * Test-Antworten, protokolliert, welcher Schlüssel benutzt wurde). Testkonten: A = Besitzerin (Superuser), B = normales Konto mit
+ * Test-Antworten, protokolliert, welcher Schlüssel benutzt wurde). Testkonten: A = Besitzerin (RootAdmin), B = normales Konto mit
  * Verified 18+. Kein Netz, keine echten Konten. NIE gegen die echte Datenbank laufen lassen.
  *   php tools/tests/nsfw_social_page_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/nsfw_social_page_test.php     (MySQL/MariaDB: $GLOBALS['__db_cfg'] vorher setzen)

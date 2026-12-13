@@ -102,13 +102,13 @@ CONF
         *) die "Aufruf: ghostnode sshkey [status|add|list|remove N|lock|unlock]" ;;
     esac
 }
-cmd_agent_2fa() {   # ghostnode agent-2fa [status|neu|reset|aus] – Server-Code (TOTP) für normale Admins; Superuser brauchen keinen (Besitzerin, 2026-12-05)
+cmd_agent_2fa() {   # ghostnode agent-2fa [status|neu|reset|aus] – Server-Code (TOTP) für normale Admins; RootAdmin brauchen keinen (Besitzerin, 2026-12-05)
     local key=$CONF_DIR/agent-otp.key sub=${ARGS[0]:-} secret uri code
     [ -n "$sub" ] || { [ -f "$key" ] && sub=status || sub=neu; }
     case "$sub" in
         status)
             if [ -f "$key" ]; then ok "Server-Code ist eingerichtet ($key, nur root). Neu: ghostnode agent-2fa reset"
-            else ok "Server-Code ist aus – normale Admins (kein Superuser) können keine Server-Aufträge geben. Einschalten: ghostnode agent-2fa neu"; fi ;;
+            else ok "Server-Code ist aus – normale Admins (kein RootAdmin) können keine Server-Aufträge geben. Einschalten: ghostnode agent-2fa neu"; fi ;;
         neu|new|einrichten|reset)
             [ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
             [ -f "$key" ] && [ "$sub" != reset ] && die "Schon eingerichtet – einen neuen Schlüssel gibt es mit: ghostnode agent-2fa reset"
@@ -129,10 +129,10 @@ PY
             then die "Code stimmt nicht – nichts gespeichert. Uhrzeit von Handy und Server prüfen und erneut versuchen."; fi
             ( umask 077; printf '%s\n' "$secret" > "$key.tmp" ); chown root:root "$key.tmp"; chmod 600 "$key.tmp"; mv -f "$key.tmp" "$key"
             rm -f "$CONF_DIR/.agent-otp-last"
-            ok "Server-Code eingerichtet. Normale Admins (kein Superuser) geben im Admin-Bereich → 🖥 Server je Auftrag den Code aus „GhostNode Server“ ein; Superuser brauchen keinen." ;;
+            ok "Server-Code eingerichtet. Normale Admins (kein RootAdmin) geben im Admin-Bereich → 🖥 Server je Auftrag den Code aus „GhostNode Server“ ein; RootAdmin brauchen keinen." ;;
         aus|off|entfernen)
             rm -f "$key" "$CONF_DIR/.agent-otp-last"
-            ok "Server-Code ausgeschaltet – Server-Aufträge aus dem Admin-Bereich geben jetzt nur noch Superuser (ghostnode superuser @name)." ;;
+            ok "Server-Code ausgeschaltet – Server-Aufträge aus dem Admin-Bereich geben jetzt nur noch RootAdmin (ghostnode rootadmin @name)." ;;
         *) die "Aufruf: ghostnode agent-2fa [status|neu|reset|aus]" ;;
     esac
 }

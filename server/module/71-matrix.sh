@@ -29,7 +29,7 @@ MX_ELEMENT_SHA256=505a513b5d7957ddec9d6a443b683ec0bf2cf550b9297f4efffb32bde770be
 #               PostgreSQL im eigenen Container (eigene Datenbank „synapse“, eigener Benutzer, nur im internen Netz)
 #   Anmeldung   nur „Mit GhostNode anmelden“ (OIDC der Webseite, App „matrix“, Recht chat.access); eigene Registrierung und Passwörter aus.
 #               Abgleich alle 5 min: Konten ohne Recht → in Synapse gesperrt („locked“, Sitzungen wirkungslos), mit Recht wieder frei (nur selbst
-#               gesperrte); Superuser der Webseite → Synapse-Admin (nur über die OIDC-Zuordnung, entzogen wird nur selbst vergebenes)
+#               gesperrte); RootAdmin der Webseite → Synapse-Admin (nur über die OIDC-Zuordnung, entzogen wird nur selbst vergebenes)
 #   System      lokales Admin-Konto „gnsystem“ (über das gemeinsame Geheimnis angelegt, Passwort zufällig und verworfen) – nur sein Token
 #               (in $MX_ENV) spricht die Admin-Schnittstelle an; /_synapse/admin ist von außen nie erreichbar
 #   Föderation  Standard AUS (federation_domain_whitelist: [] + kein Federation-Listener + nginx 404). --foederation=an [--erlaubt=a.org,b.org]
@@ -667,7 +667,7 @@ mx_wache() {
     return 0
 }
 
-# ---- Zugang abgleichen (alle 5 min): ohne Recht chat.access → in Synapse gesperrt; Superuser → Admin
+# ---- Zugang abgleichen (alle 5 min): ohne Recht chat.access → in Synapse gesperrt; RootAdmin → Admin
 mx_liste() {   # → Zeile 1: erlaubte „sub“, Zeile 2: sofort gesperrte „sub“ (Komma-Listen); Rückgabe 1 = nicht lesbar/ungültig
     local out
     out=$(mx_web timeout 60 php "$WEB_DIR/$MX_TOOL" liste 2>/dev/null) || { warn "Abgleich: Liste der Webseite nicht lesbar – nichts geändert."; return 1; }
@@ -687,7 +687,7 @@ mx_sync() {   # mx_sync [auto] → 0 ok/nichts zu tun, 1 Fehler (Zustand unverä
     lists=$(mx_liste) || return 1
     allowed=$(sed -n 1p <<<"$lists"); blocked=$(sed -n 2p <<<"$lists")
     if declare -F sso_subs sso_state_get sso_state_put sso_json sso_valid sso_result sso_web_ok >/dev/null && sso_web_ok; then
-        su=$(sso_subs matrix) || { warn "GhostChat-Admin für Superuser: Webseite nicht erreichbar – nur Zugang abgeglichen."; su=""; }
+        su=$(sso_subs matrix) || { warn "GhostChat-Admin für RootAdmin: Webseite nicht erreichbar – nur Zugang abgeglichen."; su=""; }
     fi
     want=$(python3 -I -c 'import sys
 s=lambda x: {v for v in x.split(",") if v}
@@ -711,13 +711,13 @@ print(json.dumps({"base": e["MX_J_B"], "token": e["MX_J_T"], "idp": "oidc-'"$MX_
         sso_state_put matrix "$res"
         { declare -F sso_web_ok >/dev/null && sso_web_ok && printf '%s' "$res" | sso_web_tool log --dienst=matrix >/dev/null 2>&1; } || true
         if [ "$(sso_json "$res" '#granted')$(sso_json "$res" '#revoked')" != 00 ] || [ "${MX_ADMIN_LAUT:-0}" = 1 ]; then
-            ok "GhostChat-Admin für Superuser: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+            ok "GhostChat-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
         fi
     fi
     mx_state || true
     return 0
 }
-mx_admin_sync_now() { mx_installed || return 0; MX_ADMIN_LAUT=1 mx_sync; }   # aus „ghostnode sso admin-sync“ (auch nach „ghostnode superuser …“)
+mx_admin_sync_now() { mx_installed || return 0; MX_ADMIN_LAUT=1 mx_sync; }   # aus „ghostnode sso admin-sync“ (auch nach „ghostnode rootadmin …“)
 
 mx_state() {   # Stand für Admin → Server (ohne Geheimnisse; der Agent ergänzt Container/Timer)
     install -d -m 0750 -o root -g "${APP_USER:-root}" "$(dirname "$MX_STATE")" 2>/dev/null || true

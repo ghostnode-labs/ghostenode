@@ -7,7 +7,7 @@
  *  • Genehmigte: Genehmigung zurückziehen (Grund Pflicht – Server werden gesperrt, nie gelöscht), Bestand „supporter“ je Konto auf die Stufe „genehmigt“ setzen.
  *  • Abgelehnte/zurückgezogene: Verlauf.
  * Entscheiden darf nur die Besitzerin oder wer das Recht „gameserver.approve“ hat (prüft das Modul bei JEDER Aktion, nicht nur diese Maske); Standard nur die
- * Admin-Systemrolle. Alles im Audit-Log. Die Grenzen der Stufe „genehmigt“ stellt der Superuser unter Admin → Server → Panel-Grenzen ein.
+ * Admin-Systemrolle. Alles im Audit-Log. Die Grenzen der Stufe „genehmigt“ stellt der RootAdmin unter Admin → Server → Panel-Grenzen ein.
  */
 require_once __DIR__ . '/../modules/gsantrag.php';
 require_once __DIR__ . '/../modules/pellimits.php';
@@ -54,7 +54,7 @@ function admin_gsa_view(): void {
         . '<dt>Genehmigt</dt><dd>' . (int)$cnt['genehmigt'] . '</dd><dt>Abgelehnt/zurückgezogen</dt><dd>' . (int)$cnt['abgelehnt'] . '</dd>'
         . '<dt>Gameserver-Plätze</dt><dd><b>' . $used . ' von ' . $max . '</b> belegt (' . gsa_free() . ' frei)</dd></dl>';
     if ($decide) echo $f('gsa_settings') . '<label for="gsaMax">Höchstzahl genehmigter Gameserver</label><input type="number" id="gsaMax" name="max" min="0" max="' . GSA_MAX_LIMIT . '" step="1" value="' . $max . '" style="max-width:8em"><button class="btn btn-sm">Speichern</button></form>';
-    echo '<p class="muted small">Voll → neue Gameserver-Anträge kommen auf die Warteliste, Genehmigen ist dann gesperrt. Die Grenzen der Stufe „' . $h(PLIM_TIERS['genehmigt']) . '“ (Standard 1 Server, 2 Kerne, 4 GB RAM, 20 GB Platte) stellt der Superuser unter Admin → Server → Panel-Grenzen ein; '
+    echo '<p class="muted small">Voll → neue Gameserver-Anträge kommen auf die Warteliste, Genehmigen ist dann gesperrt. Die Grenzen der Stufe „' . $h(PLIM_TIERS['genehmigt']) . '“ (Standard 1 Server, 2 Kerne, 4 GB RAM, 20 GB Platte) stellt der RootAdmin unter Admin → Server → Panel-Grenzen ein; '
         . 'der Abgleich im Panel läuft jede Minute. Panel-Konten ohne genehmigten Antrag können sich anmelden und eingeladene Server bedienen, aber keine eigenen anlegen.</p>';
     if ($sys) echo $f('gsa_upload') . '<label for="gsaUp">Upload-Kontingent bei „Mehr Speicher“ (MB)</label><input type="number" id="gsaUp" name="upload_mb" min="1" max="' . GSA_UPLOAD_MAX_MB . '" step="1" value="' . gsa_upload_mb() . '" style="max-width:9em"><button class="btn btn-sm">Speichern</button></form>'
         . '<p class="muted small">CryptPad-Speicher bei „Mehr Speicher“: ' . $h(docs_fmt_mb(docs_supporter_mb())) . ' (Admin → Server → Dokumente).</p>';

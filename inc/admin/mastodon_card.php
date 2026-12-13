@@ -1,7 +1,7 @@
 <?php
 /**
- * Admin → 🖥 Server: Karte „🐘 Mastodon“ – Anzeige, Links und der Auftrag „Eigene Anmeldung ein-/ausblenden“ (Superuser).
- * Superuser kommen mit IHREM über GhostNode verknüpften Konto in die Verwaltung (Rolle Admin per Abgleich), nie über ein gemeinsames Konto. Daten: status.json → „mastodon“ (Agent liest /var/lib/ghostnode/mastodon.json,
+ * Admin → 🖥 Server: Karte „🐘 Mastodon“ – Anzeige, Links und der Auftrag „Eigene Anmeldung ein-/ausblenden“ (RootAdmin).
+ * RootAdmin kommen mit IHREM über GhostNode verknüpften Konto in die Verwaltung (Rolle Admin per Abgleich), nie über ein gemeinsames Konto. Daten: status.json → „mastodon“ (Agent liest /var/lib/ghostnode/mastodon.json,
  * das ghostnode-root.sh schreibt, und ergänzt die laufenden Container). Sichtbar nur im Bereich Server (Recht system.manage, prüft admin.php);
  * Änderungen gehen ausschließlich über „ghostnode mastodon …“ auf dem Server.
  */
@@ -10,13 +10,13 @@ require_once __DIR__ . '/../modules/mstdn.php';
 
 const MSTDN_ADMIN_ACTIONS = ['mstdn_save' => 'system.manage', 'mstdn_age_reset' => 'system.manage', 'mstdn_ip_remove' => 'system.manage'];
 
-/** Aktionen der Karte: Rollen-Namen + Einstellungen nur Superuser, Zurücksetzen/Entfernen mit system.manage (alles protokolliert) */
+/** Aktionen der Karte: Rollen-Namen + Einstellungen nur RootAdmins, Zurücksetzen/Entfernen mit system.manage (alles protokolliert) */
 function admin_mstdn_post(string $act, array $in): string {
     if (!isset(MSTDN_ADMIN_ACTIONS[$act])) throw new InvalidArgumentException('Unbekannte Aktion.');
     $u = current_user();
     if (!$u || !empty($u['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
     if ($act === 'mstdn_save') {
-        if (!function_exists('sv_is_superuser') || !sv_is_superuser($u)) throw new InvalidArgumentException('Nur Superuser können die Mastodon-Einstellungen ändern (ghostnode superuser @name).');
+        if (!function_exists('sv_is_superuser') || !sv_is_superuser($u)) throw new InvalidArgumentException('Nur RootAdmins können die Mastodon-Einstellungen ändern (ghostnode rootadmin @name).');
         $m = mstdn_role_map_save(is_array($in['mstdn_role'] ?? null) ? $in['mstdn_role'] : [], $u);
         return mstdn_settings_save($in, $u) . ' ' . $m;
     }
@@ -55,7 +55,7 @@ function sv_mastodon_card(?array $m, ?callable $btn = null, bool $super = false,
     return $h . '</div>' . sv_mstdn_admin_card($super);
 }
 
-/** Rollen, Altersfrage + IP-Sperren, Sperrliste – Einstellungen (Superuser) und Listen */
+/** Rollen, Altersfrage + IP-Sperren, Sperrliste – Einstellungen (RootAdmin) und Listen */
 function sv_mstdn_admin_card(bool $super): string {
     $map = mstdn_role_map(); $ov = mstdn_gate_overview();
     $dis = $super ? '' : ' disabled';
@@ -67,7 +67,7 @@ function sv_mstdn_admin_card(bool $super): string {
     $h .= '<p class="muted small" style="margin-top:10px">Altersfrage (ersetzt Verified 18+ nur für Mastodon): Dauer der IP-Sperre bei „Nein“ <input type="number" min="1" max="3650" name="mstdn_ip_days" value="' . (int)mstdn_ip_days() . '" style="width:6em;min-height:28px"' . $dis . '> Tage (IP nur als Hash)</p>'
         . '<label class="muted small" style="display:block;margin:4px 0"><input type="checkbox" name="mstdn_iftas_on" value="1"' . (mstdn_iftas_on() ? ' checked' : '') . $dis . '> IFTAS-Sperrliste (DNI) automatisch übernehmen – von Hand gesetzte Sperren bleiben unberührt</label>'
         . '<label class="muted small" style="display:block;margin:4px 0">Quelle <input type="text" maxlength="300" name="mstdn_iftas_url" value="' . e(mstdn_iftas_url()) . '" style="width:100%;min-height:28px"' . $dis . '></label>'
-        . ($super ? '<p><button class="btn btn-sm btn-gold" type="submit">Speichern</button></p>' : '<p class="muted small">Ändern: nur Superuser.</p>') . '</form>';
+        . ($super ? '<p><button class="btn btn-sm btn-gold" type="submit">Speichern</button></p>' : '<p class="muted small">Ändern: nur RootAdmins.</p>') . '</form>';
     $h .= '<p class="muted small">Bestätigt „ab 18“: ' . (int)$ov['adults'] . ' · „unter 18“ markiert: ' . count($ov['minors']) . ' · aktive IP-Sperren: ' . count($ov['ips']) . '</p>';
     if ($ov['minors']) {
         $h .= '<ul class="muted small">';

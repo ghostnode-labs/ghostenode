@@ -3,7 +3,7 @@
 /**
  * Admin → 🖥 Server: Karte „📸 Pixelfed“ – Stand des Dienstes (Adresse, Version/Commit, PHP, Speicher, Anmeldung, Föderation, Not-Aus/Wartung),
  * wer Zugang hat (Rollen mit pixelfed.access) und zwei Server-Aufträge: „Update einspielen“ und „Backup jetzt“. Die Knöpfe kommen aus
- * admin_server_view ($btn: prüft Superuser bzw. system.manage + Server-Code/Freigabe, legt den Auftrag für den Agent ab) – ohne $btn nur Anzeige.
+ * admin_server_view ($btn: prüft RootAdmin bzw. system.manage + Server-Code/Freigabe, legt den Auftrag für den Agent ab) – ohne $btn nur Anzeige.
  * Daten: status.json → „pixelfed“ (der Agent liest /var/lib/ghostnode/pixelfed.json, das ghostnode-root.sh ohne Geheimnisse schreibt, und
  * ergänzt die Dienste). Sichtbar nur mit system.manage – das prüft die Karte selbst (zusätzlich zu admin.php).
  */

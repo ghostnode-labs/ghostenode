@@ -3,7 +3,7 @@ require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die Panel-Grenzen je Rolle (inc/modules/pellimits.php, tools/pel-limits.php, inc/admin/pellimits_card.php):
- * Prüfung der Einstellung, Speichern + Protokoll, Stufen je Rolle/Superuser, Soll-Stand fürs Root-Script, Protokoll der Abgleiche,
+ * Prüfung der Einstellung, Speichern + Protokoll, Stufen je Rolle/RootAdmin, Soll-Stand fürs Root-Script, Protokoll der Abgleiche,
  * Admin-Karte. Nur Testdaten – keine echten Konten, kein Panel.
  *   php tools/tests/pellimits_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/pellimits_test.php     (dasselbe gegen ein lokales Test-MySQL/MariaDB)
@@ -69,8 +69,8 @@ plim_save(['tiers' => PLIM_DEFAULT, 'manual' => [12]], $admin);
 $cfg = plim_config();
 t(plim_effective($cfg, ['Redakteure'], false) === 'mitglied' && plim_effective($cfg, ['redakteur'], false) === 'mitglied', 'Rolle „Redakteure“ allein gibt keine Stufe (Besitzerin 2026-12-12: nur die Genehmigung)');
 t(plim_effective($cfg, ['Supporter'], false) === 'mitglied' && plim_effective($cfg, ['Mitglied'], false) === 'mitglied' && plim_effective($cfg, ['Irgendwas'], false) === 'mitglied', 'Rolle „Supporter“ (Dank-Abzeichen) gibt keine Stufe – sonst Mitglied (kein Anlegen)');
-t(plim_effective($cfg, [], false, 'genehmigt') === 'genehmigt' && plim_effective($cfg, [], false, 'supporter') === 'supporter' && plim_effective($cfg, ['Redakteure'], false, 'genehmigt') === 'genehmigt' && plim_effective($cfg, [], false, 'redakteure') === 'redakteure' && plim_effective($cfg, [], true, 'genehmigt') === 'admin', 'Stufe nur aus der Genehmigung (auch Redakteure: „genehmigt“, außer ausdrücklich gesetzt); Superuser bleibt „admin“');
-t(plim_effective($cfg, ['Supporter'], true) === 'admin' && plim_effective($cfg, ['GhostNode Admin'], false) === 'admin', 'Superuser oder Rolle „GhostNode Admin“ → unbegrenzt');
+t(plim_effective($cfg, [], false, 'genehmigt') === 'genehmigt' && plim_effective($cfg, [], false, 'supporter') === 'supporter' && plim_effective($cfg, ['Redakteure'], false, 'genehmigt') === 'genehmigt' && plim_effective($cfg, [], false, 'redakteure') === 'redakteure' && plim_effective($cfg, [], true, 'genehmigt') === 'admin', 'Stufe nur aus der Genehmigung (auch Redakteure: „genehmigt“, außer ausdrücklich gesetzt); RootAdmin bleibt „admin“');
+t(plim_effective($cfg, ['Supporter'], true) === 'admin' && plim_effective($cfg, ['GhostNode Admin'], false) === 'admin', 'RootAdmin oder Rolle „GhostNode Admin“ → unbegrenzt');
 t(plim_candidates($cfg, ['Supporter', 'Redakteure', 'Administrator'], false) === ['admin', 'mitglied'] && plim_candidates($cfg, ['Redakteure'], false, 'genehmigt') === ['genehmigt', 'mitglied'], 'mehrere Rollen: alle passenden Stufen, höchste zuerst (Rollen-Namen nur noch für „admin“ bei Systemrollen)');
 t(plim_tier_text($cfg['tiers']['redakteure']) === '5 Server · 600 % CPU · 16 GB RAM · 120 GB Platte' && plim_tier_text($cfg['tiers']['admin']) === 'unbegrenzt' && str_contains(plim_tier_text($cfg['tiers']['mitglied']), 'kein eigenes Anlegen'), 'Kurztext einer Stufe');
 
@@ -96,7 +96,7 @@ $db->prepare('UPDATE users SET expires_at = ? WHERE id = ?')->execute(['2000-01-
 // Anträge: Stufe „genehmigt“ für $uM, Bestand „supporter“ für $uS – nur der genehmigte Antrag zählt, nie die Rolle „Supporter“
 require_once __DIR__ . '/../../inc/modules/gsantrag.php';
 $uPlain = $mk('pp', $rM);   // Panel-Recht, aber kein genehmigter Antrag
-// Sicherheitsprüfung 2026-12-12: Rollen-Namen ohne Antrag geben kein Anlegen; mit Antrag nie „admin“ über einen Namen (nur Superuser/Systemrolle)
+// Sicherheitsprüfung 2026-12-12: Rollen-Namen ohne Antrag geben kein Anlegen; mit Antrag nie „admin“ über einen Namen (nur RootAdmins/Systemrolle)
 $uRG = $mk('prg', $rR); $uAG = $mk('pag', $rA);
 gsa_insert($uRG, 'gameserver', 'genehmigt', 'genehmigt', '', 'antrag', time());
 $uRX = $mk('prx', $rM); gsa_insert($uRX, 'gameserver', 'genehmigt', 'redakteure', '', 'antrag', time());   // ausdrücklich gesetzte Stufe
@@ -109,8 +109,8 @@ t($ex['v'] === 2 && $ex['ok'] === true && $ex['perm'] === 'panel.access' && $ex[
 t(($u[(string)$uS] ?? null) === ['supporter', 'mitglied'] && ($u[(string)$uM] ?? null) === ['genehmigt', 'mitglied'], 'Stufen: Antrag (genehmigt/Bestand supporter), sonst Mitglied – die Rolle „Supporter“ gibt nichts');
 t(($u[(string)$uA] ?? null) === ['mitglied'] && ($u[(string)$uR] ?? null) === ['mitglied'], 'ohne Antrag: Rollen-Name „GhostNode Admin“/„Redakteure“ (keine Systemrolle) gibt kein Anlegen – nur „mitglied“');
 t(($u[(string)$uRG] ?? null) === ['genehmigt', 'mitglied'] && ($u[(string)$uAG] ?? null) === ['genehmigt', 'mitglied'], 'mit Antrag: immer „genehmigt“ – Rollen-Name „Redakteure“/„GhostNode Admin“ hebt die Stufe nicht');
-t(($u[(string)$uSup] ?? null) === ['admin', 'mitglied'], 'Superuser (Liste von root über stdin, „@“ und Groß/Klein egal) → admin');
-t(($u[(string)$uPlain] ?? null) === ['mitglied'] && isset($u[(string)$uSys]) && !isset($u[(string)$uN]) && !isset($u[(string)$uSuNo]), 'System-Rolle hat alle Rechte; ohne Panel-Recht fehlt man (auch als Superuser)');
+t(($u[(string)$uSup] ?? null) === ['admin', 'mitglied'], 'RootAdmin (Liste von root über stdin, „@“ und Groß/Klein egal) → admin');
+t(($u[(string)$uPlain] ?? null) === ['mitglied'] && isset($u[(string)$uSys]) && !isset($u[(string)$uN]) && !isset($u[(string)$uSuNo]), 'System-Rolle hat alle Rechte; ohne Panel-Recht fehlt man (auch als RootAdmin)');
 t(!isset($u[(string)$uOff]) && !isset($u[(string)$uExp]), 'deaktivierte und abgelaufene Konten fehlen (→ Server werden gesperrt)');
 $tiers = array_column($ex['tiers'], null, 'key');
 t(array_keys($tiers) === ['admin', 'redakteure', 'supporter', 'genehmigt', 'mitglied'] && $tiers['mitglied']['create'] === false && $tiers['genehmigt'] === ['key' => 'genehmigt', 'create' => true, 'servers' => 1, 'cpu' => 200, 'memory' => 4096, 'disk' => 20480] && $tiers['redakteure']['memory'] === 16384 && $tiers['redakteure']['disk'] === 122880 && $tiers['admin'] === ['key' => 'admin', 'create' => true, 'servers' => 0, 'cpu' => 0, 'memory' => 0, 'disk' => 0], 'Stufen in Rangfolge, RAM/Platte in MiB, unbegrenzt = 0');
@@ -147,19 +147,19 @@ $stat = ['updated' => time() - 60, 'plugin' => true, 'suspended_total' => 1, 'er
     'users' => [['id' => 12, 'username' => '<b>evil</b>', 'sub' => (string)$uR, 'tier' => 'redakteure', 'servers' => 6, 'over' => true, 'suspended' => 0, 'manual' => true],
                 ['id' => 13, 'username' => 'bert', 'sub' => '999999', 'tier' => '', 'servers' => 2, 'over' => false, 'suspended' => 2, 'manual' => false]]];
 $h = sv_plim_card(['installed' => true], $stat, true);
-t(strpos($h, '🎮 Panel-Grenzen je Rolle') !== false && strpos($h, 'name="action" value="plim_save"') !== false && strpos($h, ' disabled') === false, 'Karte: Formular für Superuser');
+t(strpos($h, '🎮 Panel-Grenzen je Rolle') !== false && strpos($h, 'name="action" value="plim_save"') !== false && strpos($h, ' disabled') === false, 'Karte: Formular für RootAdmin');
 t(strpos($h, '<b>evil</b>') === false && strpos($h, '&lt;b&gt;evil&lt;/b&gt;') !== false, 'Karte: Namen aus dem Panel werden maskiert');
 t(strpos($h, 'value="12" checked') !== false && strpos($h, 'value="13">') !== false && strpos($h, 'name="plim_manual_extra"') !== false && strpos($h, 'value="40"') !== false, 'Karte: manuelle Häkchen + weitere Nummern (40 nicht in der Liste)');
 t(strpos($h, '⚠ mehr als erlaubt') !== false && strpos($h, 'kein Panel-Recht · Server gesperrt') !== false && strpos($h, '@pr' . $sfx) !== false, 'Karte: zu viele Server, gesperrte Person, Webseiten-Name');
 t(strpos($h, 'name="plim[redakteure][servers]" value="5"') !== false && strpos($h, 'name="plim[redakteure][ram_gb]" value="16"') !== false, 'Karte: Werte der Stufen');
 $h2 = sv_plim_card(['installed' => true], null, false);
-t(substr_count($h2, ' disabled') >= 10 && strpos($h2, 'noch kein Abgleich') !== false && strpos($h2, 'Noch keine Liste vom Server') !== false, 'Karte: ohne Superuser nur Ansicht, ohne Abgleich Hinweis');
+t(substr_count($h2, ' disabled') >= 10 && strpos($h2, 'noch kein Abgleich') !== false && strpos($h2, 'Noch keine Liste vom Server') !== false, 'Karte: ohne RootAdmin nur Ansicht, ohne Abgleich Hinweis');
 t(strpos(sv_plim_card(['installed' => true], ['updated' => time() - 9000, 'plugin' => false, 'users' => [], 'errors' => ['x<y']], true), 'über 2 Stunden alt') !== false, 'Karte: alter Abgleich wird angezeigt');
 $fi = plim_form_input(['plim' => ['mitglied' => ['roles' => 'Mitglied', 'servers' => '1', 'cpu' => '200', 'ram_gb' => '4', 'disk_gb' => '20', 'unlimited' => '1']], 'plim_manual' => ['12'], 'plim_manual_extra' => '40, 41']);
 $vv = plim_validate($fi);
 t($vv['manual'] === [12, 40, 41] && $vv['tiers']['mitglied']['unlimited'] === true && $vv['tiers']['supporter']['servers'] === 0, 'Formular → Einstellung (Häkchen + weitere Nummern; leere Stufe = 0)');
-t(isset(PLIM_ADMIN_ACTIONS['plim_save']) && PLIM_ADMIN_ACTIONS['plim_save'] === 'system.manage', 'Aktion braucht system.manage (Superuser prüft admin_plim_post)');
-t(throws(fn() => admin_plim_post('plim_save', [])), 'ohne Anmeldung / ohne Superuser: abgelehnt');
+t(isset(PLIM_ADMIN_ACTIONS['plim_save']) && PLIM_ADMIN_ACTIONS['plim_save'] === 'system.manage', 'Aktion braucht system.manage (RootAdmin prüft admin_plim_post)');
+t(throws(fn() => admin_plim_post('plim_save', [])), 'ohne Anmeldung / ohne RootAdmin: abgelehnt');
 
 echo "\npellimits_test ($engine): " . ($n - $fails) . " ok, $fails Fehler\n";
 exec('rm -rf ' . escapeshellarg($tmp));

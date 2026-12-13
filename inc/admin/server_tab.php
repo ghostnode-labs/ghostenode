@@ -28,7 +28,7 @@ require_once __DIR__ . '/matrix_card.php';   // 💬 GhostChat – Anzeige + Auf
 require_once __DIR__ . '/darkroom_card.php';   // 🔞 Darkroom – Sperre hart/weich (nur die Besitzerin, Passwort + 2FA; weich zusätzlich Geräte-Freigabe)
 require_once __DIR__ . '/nextcloud_card.php';   // ☁️ Nextcloud – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/nextcloud_tools.php';   // ☁️ Nextcloud → Werkzeuge: feste occ-Aufgaben (Auftrag nc_tool, Agent-Block gn-nctool-agent)
-require_once __DIR__ . '/dienste_tab.php';   // 🧩 Dienste: Mastodon/Pixelfed/Darkroom verwalten (Auftrag dienst, Agent-Block gn-dienste-agent; nur Superuser + Besitzerin)
+require_once __DIR__ . '/dienste_tab.php';   // 🧩 Dienste: Mastodon/Pixelfed/Darkroom verwalten (Auftrag dienst, Agent-Block gn-dienste-agent; nur RootAdmins + Besitzerin)
 require_once __DIR__ . '/cloud_card.php';
 require_once __DIR__ . '/speicher_card.php';   // 🗄 Zusatzspeicher (Aufträge speicher_test/speicher_bereich, Anzeige im Bereich 💾 Backup & Speicher)
 require_once __DIR__ . '/versionen_card.php';   // 🔄 Updates (ghostnode versionen, Block „gn-versionen“)
@@ -36,7 +36,7 @@ require_once __DIR__ . '/fdroid_card.php';
 require_once __DIR__ . '/mail_card.php';
 require_once __DIR__ . '/fw_card.php';
 require_once __DIR__ . '/pellimits_card.php';   // 9.6: Panel-Grenzen je Rolle (Pelican, Plugin „User Creatable Servers“)
-require_once __DIR__ . '/superuser_card.php';   // 👑 Superuser ernennen/entfernen (Agent-Aufträge superuser_add/superuser_del)
+require_once __DIR__ . '/superuser_card.php';   // 👑 RootAdmin ernennen/entfernen (Agent-Aufträge superuser_add/superuser_del)
 require_once __DIR__ . '/dns_tab.php';   // 🌐 DNS: eigene Nameserver (Aufträge dns_*, Bereich „DNS“)
 require_once __DIR__ . '/../modules/freigabe.php';   // 🔐 Freigabe-Anfragen (Admin-App bestätigt, Root-Agent prüft die Signatur)
 require_once __DIR__ . '/update_card.php';   // ⬆️ Update-Freigabe per Passkey der Besitzerin (Root-Agent prüft die WebAuthn-Bestätigung selbst)
@@ -88,7 +88,7 @@ const SV_PLAIN = ['backup', 'check', 'watchdog', 'logs', 'backup_verify'];   // 
 /** 💾 Backup-Bereich: Plan (Aufbewahrung/Uhrzeit) und Prüfung des neuesten Archivs (Agent prüft gleich) */
 const SV_BK_ACTIONS = ['backup_plan', 'backup_verify'];
 /** Aufträge mit Zugangsdaten bzw. Löschen von Zugängen: immer Passwort + 2FA (auch wenn die Zusatz-Bestätigung sonst aus ist) */
-const SV_ALWAYS_STEPUP = ['cloud_add', 'cloud_remove', 'cloud_wipe', 'superuser_add', 'superuser_del'];   // 👑 Superuser: immer, auch bei ausgeschalteter Zusatz-Bestätigung
+const SV_ALWAYS_STEPUP = ['cloud_add', 'cloud_remove', 'cloud_wipe', 'superuser_add', 'superuser_del'];   // 👑 RootAdmin: immer, auch bei ausgeschalteter Zusatz-Bestätigung
 function sv_backup_plan_ok(string $arg): bool {
     $o = [];
     foreach (explode(' ', $arg) as $t) {
@@ -101,23 +101,23 @@ function sv_backup_plan_ok(string $arg): bool {
 }
 /** verändert dieser Auftrag den Server? (dann Passwort + 2FA auf der Webseite UND Server-Code für den Agent) */
 function sv_critical(string $action): bool { return sv_strict() && !in_array($action, SV_PLAIN, true); }
-// sv_superusers() + roles_is_superuser() stehen in inc/core/roles.php (eine Stelle, auch für „Superuser = alle Rechte“, Besitzerin 2026-12-13);
-// leer/fehlend/unlesbar = niemand ist Superuser
+// sv_superusers() + roles_is_superuser() stehen in inc/core/roles.php (eine Stelle, auch für „RootAdmin = alle Rechte“, Besitzerin 2026-12-13);
+// leer/fehlend/unlesbar = niemand ist RootAdmin
 function sv_is_superuser(?array $u = null): bool { $u = $u ?? current_user(); return roles_is_superuser($u); }
 /** 9.5.3 (Besitzerin): zusätzliche Bestätigung (Passwort + 2FA + Server-Code) nur, wenn ausdrücklich eingeschaltet – Standard aus */
 function sv_strict(): bool { return setting('server_stepup', '0') === '1'; }
 /** 9.6: verlangt der Agent einen Server-Code? (Schlüssel aus „ghostnode agent-2fa“ vorhanden – meldet der Agent im Status) */
 function sv_otp_on(): bool { $s = sv_status(); return !empty($s['otp']); }
 /**
- * Besitzerin, 2026-12-05: „Server-Code (ghostnode agent-2fa) nur für normale Admins – Superuser sind frei.“
- * Superuser: nie ein Server-Code (Schutz für Zugänge/Superuser: Passwort + 2FA, SV_ALWAYS_STEPUP). Normale Admins (Recht system.manage,
- * kein Superuser): JEDER Auftrag nur mit Server-Code – also nur, wenn der Agent ihn verlangt (Schlüssel eingerichtet); sonst nur Ansicht.
+ * Besitzerin, 2026-12-05: „Server-Code (ghostnode agent-2fa) nur für normale Admins – RootAdmin sind frei.“
+ * RootAdmin: nie ein Server-Code (Schutz für Zugänge/RootAdmin: Passwort + 2FA, SV_ALWAYS_STEPUP). Normale Admins (Recht system.manage,
+ * kein RootAdmin): JEDER Auftrag nur mit Server-Code – also nur, wenn der Agent ihn verlangt (Schlüssel eingerichtet); sonst nur Ansicht.
  * $action bleibt als Parameter (Aufrufer), entscheidet aber nicht mehr.
  */
 function sv_needs_code(string $action, ?array $u = null): bool { return !sv_is_superuser($u); }
 /**
- * Nur Superuser – auch mit Server-Code nie normale Admins (gleiche Liste/Regeln im Agent: SUPERUSER_ONLY + su_only(), der Agent entscheidet).
- * Zugänge (SSH, eigene Anmeldung in Panel/Mastodon, Cloud-Zugänge), Superuser, Ports öffnen, kürzere Backup-Aufbewahrung.
+ * Nur RootAdmins – auch mit Server-Code nie normale Admins (gleiche Liste/Regeln im Agent: SUPERUSER_ONLY + su_only(), der Agent entscheidet).
+ * Zugänge (SSH, eigene Anmeldung in Panel/Mastodon, Cloud-Zugänge), RootAdmin, Ports öffnen, kürzere Backup-Aufbewahrung.
  */
 const SV_SUPERUSER_ONLY = ['superuser_add', 'superuser_del', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'cloud_add', 'cloud_wipe', 'pel_local_login', 'mstdn_local_login', 'fw_open',
     // 🌐 DNS: alles, was Zonen oder Einträge ändert (Web/Mail könnten umgeleitet werden) – Prüfen/Vorschau/Export dürfen auch normale Admins mit Server-Code
@@ -138,7 +138,7 @@ function sv_superuser_only(string $action, string $arg = ''): bool {
     }
     return false;
 }
-/** darf diese Person überhaupt Server-Aufträge geben? Superuser immer; normale Admins (system.manage) nur mit eingerichtetem Server-Code */
+/** darf diese Person überhaupt Server-Aufträge geben? RootAdmin immer; normale Admins (system.manage) nur mit eingerichtetem Server-Code */
 function sv_can_act(?array $u = null): bool {
     $u = $u ?? current_user();
     if (!$u || !empty($u['preview'])) return false;
@@ -228,15 +228,15 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if (!sv_action_known($action)) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if ($extra && ($action !== 'cloud_add' || array_diff(array_keys($extra), ['id', 'seal']) || !preg_match('/^[0-9a-f]{16}$/', (string)($extra['id'] ?? '')) || !preg_match('#^[A-Za-z0-9+/]{300,1400}={0,2}$#', (string)($extra['seal'] ?? ''))))
         throw new InvalidArgumentException('Ungültige Angabe.');
-    if (!sv_is_superuser($me)) {   // normale Admins: nur mit Recht „System“, eingerichtetem Server-Code und nie Superuser-Aufträge
+    if (!sv_is_superuser($me)) {   // normale Admins: nur mit Recht „System“, eingerichtetem Server-Code und nie RootAdmin-Aufträge
         if (!$me || !empty($me['preview']) || !in_array('system.manage', (array)($me['permissions'] ?? []), true)) throw new InvalidArgumentException('Server-Aufträge brauchen das Recht „System“ (system.manage).');
-        if (sv_superuser_only($action, $arg)) throw new InvalidArgumentException('Das dürfen nur Superuser – auch mit Server-Code nicht. Superuser freischalten (auf dem Server, als root): ghostnode superuser @' . (string)($me['username'] ?? 'name'));
-        if (!sv_otp_on()) throw new InvalidArgumentException('Du bist kein Superuser – Server-Aufträge gehen für dich nur mit Server-Code, und der ist auf diesem Server nicht eingerichtet (als root: ghostnode agent-2fa). Du kannst hier nur schauen.');
+        if (sv_superuser_only($action, $arg)) throw new InvalidArgumentException('Das dürfen nur RootAdmins – auch mit Server-Code nicht. RootAdmin freischalten (auf dem Server, als root): ghostnode rootadmin @' . (string)($me['username'] ?? 'name'));
+        if (!sv_otp_on()) throw new InvalidArgumentException('Du bist kein RootAdmin – Server-Aufträge gehen für dich nur mit Server-Code, und der ist auf diesem Server nicht eingerichtet (als root: ghostnode agent-2fa). Du kannst hier nur schauen.');
     }
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
-    if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter Superuser
-    if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur Superuser; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
-    if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur Superuser/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
+    if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter RootAdmin
+    if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur RootAdmins; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
+    if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
     if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
@@ -245,8 +245,8 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     } else $otp = '';
     if (!@is_dir(SV_DIR . '/requests') || !@is_writable(SV_DIR . '/requests')) throw new InvalidArgumentException('Aufträge gehen nur auf dem GhostNode-Root-Server (Agent nicht gefunden).');
     if (sv_is_superuser($me) && (sv_superuser_only($action, $arg) || ($action === 'nc_tool' && nct_needs_fg_su($arg))) && fg_required_for_superuser()) {
-        // 🔐 Lead, 2026-12-05: sind Freigabe-Geräte eingetragen, bestätigt der Superuser kritische Aufträge zusätzlich auf seinem Gerät –
-        // der Agent nimmt sie sonst nicht an (schützt gegen eine übernommene Webseite, die sich als Superuser ausgibt).
+        // 🔐 Lead, 2026-12-05: sind Freigabe-Geräte eingetragen, bestätigt der RootAdmin kritische Aufträge zusätzlich auf seinem Gerät –
+        // der Agent nimmt sie sonst nicht an (schützt gegen eine übernommene Webseite, die sich als RootAdmin ausgibt).
         $r = fg_create($me, $action, $arg, true, $extra);
         return !empty($r['existing']) ? 'Diese Bestätigung wartet schon – bitte in der Admin-App (Handy/Uhr) unter „Freigaben“ bestätigen.'
             : '🔐 Bestätige in der Admin-App: dieser Auftrag braucht deine Freigabe auf dem Handy oder der Uhr („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann führt der Server ihn aus.';
@@ -269,7 +269,7 @@ function admin_server_post(string $act, array $in): string {
     }
     if ($act === 'sv_dr_sperre') return admin_darkroom_sperre_post(current_user(), $in);   // 🔞 nur die Besitzerin (prüft die Karte)
     if ($act === 'sv_dr_strip') return admin_darkroom_strip_post(current_user(), $in);   // 🔞 GhostStrip: an nur die Besitzerin (Passwort + 2FA), aus jede Person mit system.manage
-    if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 Superuser ernennen/entfernen
+    if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 RootAdmin ernennen/entfernen
     if (isset(UF_ADMIN_ACTIONS[$act])) return sv_upd_post($in);   // ⬆️ Update-Freigabe anfragen (freigegeben wird nur per Passkey)
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_DST_ACTIONS, true)) throw new InvalidArgumentException('Dienste-Aufträge bitte über „🧩 Dienste“ (mit Bestätigung).');
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_NCT_ACTIONS, true)) throw new InvalidArgumentException('Nextcloud-Werkzeuge bitte über „☁️ Nextcloud → Werkzeuge“ (mit Bestätigung).');
@@ -355,7 +355,7 @@ function sv_fg_waiting(): bool {
     try { foreach (fg_recent((int)$u['id'], 5) as $r) if ($r['status'] === 'offen' || ($r['status'] === 'freigegeben' && $r['agent_state'] === '')) return true; } catch (Throwable $e) { /* Tabelle fehlt */ }
     return false;
 }
-/** 🔐 Karte „Freigaben“: Stand der Freigabe-Geräte auf dem Server, Geräte der Superuser mit Fingerabdruck, offene + eigene Anfragen */
+/** 🔐 Karte „Freigaben“: Stand der Freigabe-Geräte auf dem Server, Geräte der RootAdmin mit Fingerabdruck, offene + eigene Anfragen */
 function sv_fg_card(): string {
     $me = current_user(); if (!$me) return '';
     try { fg_expire(); fg_sync(); } catch (Throwable $e) { return ''; }
@@ -365,9 +365,9 @@ function sv_fg_card(): string {
     if ($ap['state'] === 'fehler') $h .= '<p class="sv-bad small" role="alert">⚠ ' . e($ap['error'] ?: 'Freigabe-Liste auf dem Server ist nicht in Ordnung.') . ' Kritische Aufträge nimmt der Server so nicht an – als root: <code>ghostnode freigabe status</code></p>';
     if ($su) {
         $h .= $ap['state'] === 'an'
-            ? '<p class="muted small">Superuser-Aufträge (Zugänge, Superuser, Ports öffnen, DNS ändern) bestätigst du zusätzlich in der Admin-App – der Server prüft die Signatur deines Geräts selbst. Neustarts, Backups usw. bleiben ohne.</p>'
-            : '<p class="sv-warn small">Empfehlung: ein Freigabe-Gerät auf dem Server eintragen. Dann nimmt der Server Superuser-Aufträge nur noch mit Bestätigung auf deinem Handy/deiner Uhr an (Schutz, falls jemand die Webseite übernimmt), und normale Admins können „🔐 Freigabe anfragen“. Als root: <code>ghostnode freigabe geraet add &lt;fingerabdruck&gt;</code></p>';
-        // Geräte der Superuser mit Freigabe „approve“ (Fingerabdruck wie in der App unter „Gerät“)
+            ? '<p class="muted small">RootAdmin-Aufträge (Zugänge, RootAdmin, Ports öffnen, DNS ändern) bestätigst du zusätzlich in der Admin-App – der Server prüft die Signatur deines Geräts selbst. Neustarts, Backups usw. bleiben ohne.</p>'
+            : '<p class="sv-warn small">Empfehlung: ein Freigabe-Gerät auf dem Server eintragen. Dann nimmt der Server RootAdmin-Aufträge nur noch mit Bestätigung auf deinem Handy/deiner Uhr an (Schutz, falls jemand die Webseite übernimmt), und normale Admins können „🔐 Freigabe anfragen“. Als root: <code>ghostnode freigabe geraet add &lt;fingerabdruck&gt;</code></p>';
+        // Geräte der RootAdmin mit Freigabe „approve“ (Fingerabdruck wie in der App unter „Gerät“)
         $rows = '';
         try {
             require_once APP_ROOT . '/inc/modules/admindev.php';
@@ -380,9 +380,9 @@ function sv_fg_card(): string {
                     . '<td style="text-align:right" class="' . ($on ? 'sv-ok' : 'sv-warn') . '">' . ($on ? '✔ eingetragen' : 'nicht eingetragen') . '</td></tr>';
             }
         } catch (Throwable $e) { $rows = ''; }
-        $h .= '<div class="panel-title" style="margin-top:10px"><span>// Geräte der Superuser</span></div>'
+        $h .= '<div class="panel-title" style="margin-top:10px"><span>// Geräte der RootAdmin</span></div>'
             . ($rows !== '' ? '<table class="sv-t">' . $rows . '</table><p class="muted small">Fingerabdruck vor dem Eintragen mit der Anzeige in der App vergleichen (Handy: Einstellungen, Uhr: Gerät) – nur root kann Geräte eintragen, nie die Webseite.</p>'
-                : '<p class="muted small">Kein Superuser-Gerät mit der Freigabe „approve“ gekoppelt (📱 Admin-Geräte).</p>');
+                : '<p class="muted small">Kein RootAdmin-Gerät mit der Freigabe „approve“ gekoppelt (📱 Admin-Geräte).</p>');
         $open = fg_open();
         if ($open) {
             $h .= '<div class="panel-title" style="margin-top:10px"><span>// Offen – in der Admin-App bestätigen</span></div><table class="sv-t">';
@@ -407,10 +407,10 @@ function sv_fg_card(): string {
 
 function admin_server_view(): void {
     $s = sv_status();
-    $res = dst_results_visible(sv_results(), current_user()); $pend = array_values(array_filter(sv_pending(), fn($p) => ($p['action'] ?? '') !== 'dienst' || dst_allowed(current_user())));   // 🧩 Dienste-Ergebnisse nur Superuser/Besitzerin
+    $res = dst_results_visible(sv_results(), current_user()); $pend = array_values(array_filter(sv_pending(), fn($p) => ($p['action'] ?? '') !== 'dienst' || dst_allowed(current_user())));   // 🧩 Dienste-Ergebnisse nur RootAdmins/Besitzerin
     $when = fn($t) => $t ? date('d.m. H:i', (int)$t) : '–';
     $btn = function (string $do, string $label, string $confirm = '', string $arg = '') {
-        if (!sv_can_act() || (!sv_is_superuser() && sv_superuser_only($do, $arg))) return '<button class="btn btn-sm" disabled title="' . (sv_can_act() ? 'Nur Superuser' : 'Nur Superuser oder Admins mit Server-Code (ghostnode agent-2fa) bzw. Freigabe-Gerät (ghostnode freigabe)') . '">' . e($label) . '</button>';
+        if (!sv_can_act() || (!sv_is_superuser() && sv_superuser_only($do, $arg))) return '<button class="btn btn-sm" disabled title="' . (sv_can_act() ? 'Nur RootAdmins' : 'Nur RootAdmins oder Admins mit Server-Code (ghostnode agent-2fa) bzw. Freigabe-Gerät (ghostnode freigabe)') . '">' . e($label) . '</button>';
         $crit = sv_needs_code($do) && sv_otp_on();
         $fg = !sv_is_superuser() && fg_active();   // 🔐 normale Admins: statt Server-Code eine Freigabe in der Admin-App anfragen
         return '<form method="POST" style="display:inline"' . ($confirm ? ' onsubmit="return confirm(' . e(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>'
@@ -418,14 +418,14 @@ function admin_server_view(): void {
             . ($arg !== '' ? '<input type="hidden" name="arg" value="' . e($arg) . '">' : '')
             . ($crit ? '<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" size="7" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:7.5em"> ' : '')
             . ($crit || !$fg ? '<button class="btn btn-sm">' . e($label) . '</button>' : '')
-            . ($fg ? ($crit ? ' ' : '') . '<button class="btn btn-sm" name="fg" value="1" formnovalidate title="' . e(fg_label($do) . ': statt Server-Code eine Freigabe anfragen – ein Superuser bestätigt in der Admin-App') . '">'
+            . ($fg ? ($crit ? ' ' : '') . '<button class="btn btn-sm" name="fg" value="1" formnovalidate title="' . e(fg_label($do) . ': statt Server-Code eine Freigabe anfragen – ein RootAdmin bestätigt in der Admin-App') . '">'
                 . ($crit ? '🔐 Freigabe anfragen' : '🔐 ' . e($label)) . '</button>' : '')
             . '</form>';
     };
     $su = sv_stepup_ok();
     if (!sv_is_superuser()) echo '<div class="panel"><p class="sv-warn">' . (sv_can_act()
-            ? '🔢 Du bist kein Superuser: Server-Aufträge gehen für dich nur mit dem <b>Server-Code</b> (Authenticator-Eintrag „GhostNode Server“)' . (fg_active() ? ' oder per <b>🔐 Freigabe anfragen</b> – ein Superuser bestätigt dann in der Admin-App' : '') . '. Zugänge, Superuser und Ports öffnen bleiben Superusern vorbehalten.'
-            : '👁 Nur Ansicht: Du bist auf diesem Server kein Superuser. Mit dem Server-Code könntest du Server-Aufträge geben, sobald root ihn einrichtet (<code>ghostnode agent-2fa</code>); Superuser freischalten (als root): <code>ghostnode superuser @' . e((string)(current_user()['username'] ?? 'name')) . '</code>')
+            ? '🔢 Du bist kein RootAdmin: Server-Aufträge gehen für dich nur mit dem <b>Server-Code</b> (Authenticator-Eintrag „GhostNode Server“)' . (fg_active() ? ' oder per <b>🔐 Freigabe anfragen</b> – ein RootAdmin bestätigt dann in der Admin-App' : '') . '. Zugänge, RootAdmin und Ports öffnen bleiben RootAdmins vorbehalten.'
+            : '👁 Nur Ansicht: Du bist auf diesem Server kein RootAdmin. Mit dem Server-Code könntest du Server-Aufträge geben, sobald root ihn einrichtet (<code>ghostnode agent-2fa</code>); RootAdmin freischalten (als root): <code>ghostnode rootadmin @' . e((string)(current_user()['username'] ?? 'name')) . '</code>')
         . '</p></div>';
     if (sv_strict()) echo '<div class="panel" id="sv-stepup"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
         . '<p class="muted small">Alles, was den Server verändert (Updates, Neustarts, SSH, Firewall-Sperren), braucht dein Passwort + 2FA-Code (gilt 5 Minuten)' . (sv_is_superuser() ? '.' : ' und je Auftrag den <b>Server-Code</b> aus dem Authenticator-Eintrag „GhostNode Server“ (<code>ghostnode agent-2fa</code>). Den Server-Code prüft der Server selbst – ohne ihn führt er nichts aus.') . '</p>'
@@ -610,7 +610,7 @@ function admin_server_view(): void {
             <form method="POST" style="margin-top:10px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="ssh_key_add">
                 <label class="field" for="sv-key">Öffentlichen Schlüssel hinzufügen (Inhalt von <code>id_ed25519.pub</code>)</label>
                 <textarea id="sv-key" name="arg" rows="3" placeholder="ssh-ed25519 AAAA… dein-pc" style="width:100%;font-family:monospace;font-size:.78rem"></textarea>
-                <button class="btn btn-sm" style="margin-top:6px"<?= sv_is_superuser() ? '' : ' disabled title="Nur Superuser"' ?>>＋ Schlüssel hinzufügen</button> <span class="muted small">nur Superuser</span></form>
+                <button class="btn btn-sm" style="margin-top:6px"<?= sv_is_superuser() ? '' : ' disabled title="Nur RootAdmins"' ?>>＋ Schlüssel hinzufügen</button> <span class="muted small">nur RootAdmins</span></form>
             <p class="muted small">Schlüssel erzeugen (Windows/Mac/Linux): <code>ssh-keygen -t ed25519</code> – dann den Inhalt der <b>.pub</b>-Datei einfügen. Den privaten Schlüssel nie hier eintragen.</p>
             <p class="muted small">🔑 Mit Sicherheitsschlüssel (Stick, z. B. YubiKey): Stick einstecken und <code>ssh-keygen -t ed25519-sk</code> (ältere Sticks: <code>ssh-keygen -t ecdsa-sk</code>; mit <code>-O resident</code> liegt der Schlüssel auf dem Stick) – dann die <b>.pub</b>-Datei (beginnt mit <code>sk-ssh-ed25519@openssh.com</code>) einfügen. Bei jeder SSH-Anmeldung den Stick berühren.</p>
             <?php else: ?><p class="muted">Nach dem nächsten Update des Servers verfügbar.</p><?php endif; ?>

@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Zentrale → 🖥 Server → „☁️ Nextcloud → Werkzeuge“: die wichtigen occ-Aufgaben als feste, geprüfte Aktionen – nie ein freies occ-Eingabefeld.
- * Weg: Formular (CSRF über guard_post, Recht system.manage) → admin_nct_post baut „NAME [WERT …]“ → sv_request('nc_tool', …) (Superuser bzw.
+ * Weg: Formular (CSRF über guard_post, Recht system.manage) → admin_nct_post baut „NAME [WERT …]“ → sv_request('nc_tool', …) (RootAdmin bzw.
  * Server-Code, Step-up, Audit) → Root-Agent prüft dieselbe Liste noch einmal (Block „gn-nctool-agent“: nct_action) → „ghostnode nextcloud werkzeug
  * NAME WERT…“ (Root-Script: nc_tool_cmd prüft ein drittes Mal und gibt die Werte einzeln an occ). Ausgabe kommt gekürzt und geschwärzt zurück.
  * Rechte (Art je Form, z. B. „appstore status“ = lesen):
- *   lesen    status, Prüfung, Apps, Konten, Gruppen, Hintergrundjobs, externer Speicher, 2FA-Stand → system.manage (+ Superuser oder Server-Code)
+ *   lesen    status, Prüfung, Apps, Konten, Gruppen, Hintergrundjobs, externer Speicher, 2FA-Stand → system.manage (+ RootAdmin oder Server-Code)
  *   ändern   Wartungsmodus, Datenbank-Reparaturen, Scan, Aufräumen, App-Store/-Updates, Konto an/aus, E-Mail, Quota, Gruppen → zusätzlich IMMER
  *            Passwort + 2FA (Step-up, 5 Minuten), nie aus der Admin-App, nicht bei Not-Aus (Wartung der Webseite sperrt nicht – Lead, 2026-12-09)
  *   Gefahr   Papierkorb/Versionen leeren, 2FA abschalten → zusätzlich eingetippte Bestätigung
- *   nur Superuser: 2FA abschalten, in Gruppen aufnehmen, Protokoll lesen, Scan/Papierkorb/Versionen ALLER Konten; dazu Konten der Besitzerin, der
- *            Superuser und der Systemrolle (Nextcloud-Kennung = GhostNode-Konto-Nummer) sowie der Notfall-Admin. Das Root-Script schützt zusätzlich
+ *   nur RootAdmins: 2FA abschalten, in Gruppen aufnehmen, Protokoll lesen, Scan/Papierkorb/Versionen ALLER Konten; dazu Konten der Besitzerin, der
+ *            RootAdmin und der Systemrolle (Nextcloud-Kennung = GhostNode-Konto-Nummer) sowie der Notfall-Admin. Das Root-Script schützt zusätzlich
  *            alle Konten der Nextcloud-Gruppe admin (echte Gruppenliste per occ user:info; Merkmal GN_NCT_SU setzt nur der Agent).
  * Bekannte Grenze: Step-up (Passwort + 2FA) und die eingetippte Bestätigung prüft nur die Webseite – der Agent kennt keine Sitzung. Er prüft
- *            selbst Superuser-Liste, Server-Code/Freigabe und dieselbe Werkzeug-Liste; das Root-Script die Werte und geschützten Konten.
+ *            selbst RootAdmin-Liste, Server-Code/Freigabe und dieselbe Werkzeug-Liste; das Root-Script die Werte und geschützten Konten.
  * Nie: Passwörter (Anmeldung über GhostNode, Notzugang /login?direct=1), Konten anlegen/löschen, Apps installieren, Gruppe „admin“.
  * Eigene Umsetzung für GhostNode (occ-Befehle nach docs.nextcloud.com, Admin-Handbuch „Using the occ command“ – nur gelesen).
  */
@@ -37,7 +37,7 @@ const NCT_TOOLS = [
     'papierkorb' => [['gefahr', ['uid']]], 'versionen' => [['gefahr', ['uid']]], 'zweifaktor_aus' => [['gefahr', ['uid']]],
 ];
 const NCT_ADMIN_NAME = 'notfall-admin';   // Notfall-Admin in Nextcloud (NC_ADMIN_NAME im Root-Script) – Nextcloud vergleicht Kennungen ohne Groß-/Kleinschreibung
-/** Konto-Aufgaben (Ziel = ein Konto) – geschützte Konten nur für Superuser */
+/** Konto-Aufgaben (Ziel = ein Konto) – geschützte Konten nur für RootAdmin */
 const NCT_ACCOUNT_TOOLS = ['aktivieren', 'deaktivieren', 'email', 'quota', 'gruppe_rein', 'gruppe_raus', 'zweifaktor_aus', 'papierkorb', 'versionen'];   // gleiche Liste wie nc_tool_guard im Root-Script
 /**
  * Auswahl in den Karten: Wert im Formular → [Karte, Beschriftung, Werkzeug, Felder]. Felder: uid, mail, quota, group, page, lines, min oder =wort.
@@ -52,7 +52,7 @@ const NCT_FORM = [
     'benutzer' => ['lesen', 'Konten auflisten (50 je Seite)', 'benutzer', ['page']],
     'benutzer_info' => ['lesen', 'Konto: Speicher, letzte Anmeldung, Gruppen', 'benutzer_info', ['uid']],
     'gruppen' => ['lesen', 'Gruppen', 'gruppen', []],
-    'log' => ['lesen', 'Protokoll: letzte Einträge (nur Superuser)', 'log', ['lines']],
+    'log' => ['lesen', 'Protokoll: letzte Einträge (nur RootAdmins)', 'log', ['lines']],
     'jobs' => ['lesen', 'Hintergrundjobs (Auszug)', 'jobs', []],
     'extern' => ['lesen', 'Externer Speicher (ohne Zugangsdaten)', 'extern', []],
     'zweifaktor_status' => ['lesen', 'Konto: 2FA-Stand', 'zweifaktor_status', ['uid']],
@@ -63,12 +63,12 @@ const NCT_FORM = [
     'reparieren' => ['wartung', 'Reparatur (maintenance:repair)', 'reparieren', []],
     'reparieren_teuer' => ['wartung', 'Reparatur inkl. aufwendiger Schritte *', 'reparieren', ['=teuer']],
     'scan' => ['wartung', 'Dateien neu einlesen – ein Konto', 'scan', ['uid']],
-    'scan_alle' => ['wartung', 'Dateien neu einlesen – alle Konten * (nur Superuser)', 'scan', ['=alle']],
+    'scan_alle' => ['wartung', 'Dateien neu einlesen – alle Konten * (nur RootAdmins)', 'scan', ['=alle']],
     'aufraeumen' => ['wartung', 'Dateicache aufräumen (files:cleanup)', 'aufraeumen', []],
     'papierkorb' => ['wartung', 'Papierkorb leeren – ein Konto', 'papierkorb', ['uid']],
-    'papierkorb_alle' => ['wartung', 'Papierkorb leeren – ALLE Konten * (nur Superuser)', 'papierkorb', ['=alle']],
+    'papierkorb_alle' => ['wartung', 'Papierkorb leeren – ALLE Konten * (nur RootAdmins)', 'papierkorb', ['=alle']],
     'versionen' => ['wartung', 'Alte Versionen löschen – ein Konto', 'versionen', ['uid']],
-    'versionen_alle' => ['wartung', 'Alte Versionen löschen – ALLE Konten * (nur Superuser)', 'versionen', ['=alle']],
+    'versionen_alle' => ['wartung', 'Alte Versionen löschen – ALLE Konten * (nur RootAdmins)', 'versionen', ['=alle']],
     'appstore_an' => ['wartung', 'App-Store-Fenster öffnen (schließt sich selbst)', 'appstore', ['=an', 'min']],
     'appstore_aus' => ['wartung', 'App-Store-Fenster schließen', 'appstore', ['=aus']],
     'app_update' => ['wartung', 'Store-Apps aktualisieren (nur bei offenem App-Store)', 'app_update', []],
@@ -77,9 +77,9 @@ const NCT_FORM = [
     'deaktivieren' => ['benutzer', 'Konto deaktivieren', 'deaktivieren', ['uid']],
     'email' => ['benutzer', 'E-Mail-Adresse setzen', 'email', ['uid', 'mail']],
     'quota' => ['benutzer', 'Speicher-Quota setzen', 'quota', ['uid', 'quota']],
-    'gruppe_rein' => ['benutzer', 'Zu Gruppe hinzufügen (nur Superuser)', 'gruppe_rein', ['uid', 'group']],
+    'gruppe_rein' => ['benutzer', 'Zu Gruppe hinzufügen (nur RootAdmins)', 'gruppe_rein', ['uid', 'group']],
     'gruppe_raus' => ['benutzer', 'Aus Gruppe entfernen', 'gruppe_raus', ['uid', 'group']],
-    'zweifaktor_aus' => ['benutzer', '2FA des Kontos abschalten (nur Superuser)', 'zweifaktor_aus', ['uid']],
+    'zweifaktor_aus' => ['benutzer', '2FA des Kontos abschalten (nur RootAdmins)', 'zweifaktor_aus', ['uid']],
 ];
 const NCT_CARDS = ['lesen' => ['🔎 Ansehen', 'Anzeigen'], 'wartung' => ['🛠 Wartung', 'Ausführen'], 'benutzer' => ['👤 Konten', 'Übernehmen']];
 const NCT_OUT_MAX = 4000;   // Zeichen je Ergebnis in der Karte (der Agent liefert höchstens 60 Zeilen, das Root-Script höchstens 58 à 300 Zeichen)
@@ -117,15 +117,15 @@ function nct_parse(string $arg): ?array {
 function nct_arg_ok(string $arg): bool { return nct_parse($arg) !== null; }
 /** lesen | aendern | gefahr (unbekannt → gefahr) */
 function nct_kind(string $arg): string { $p = nct_parse($arg); return $p ? $p[2] : 'gefahr'; }
-/** nur Superuser (gleich: nct_su_only im Agent) – 2FA abschalten, in Gruppen aufnehmen, Protokoll, Scan/Papierkorb/Versionen ALLER Konten */
+/** nur RootAdmins (gleich: nct_su_only im Agent) – 2FA abschalten, in Gruppen aufnehmen, Protokoll, Scan/Papierkorb/Versionen ALLER Konten */
 function nct_superuser_only(string $arg): bool {
     $p = nct_parse($arg);
     if (!$p) return true;
     return in_array($p[0], ['zweifaktor_aus', 'gruppe_rein', 'log'], true) || (in_array($p[0], ['papierkorb', 'versionen', 'scan'], true) && $p[1] === ['alle']);
 }
 /**
- * Geschütztes Ziel-Konto für Nicht-Superuser? Notfall-Admin (jede Schreibweise) und – über die Kennung = GhostNode-Konto-Nummer (OIDC „sub“) –
- * Konten der Superuser und der Systemrolle (Besitzerin/Administratoren). Admins in Nextcloud prüft zusätzlich das Root-Script.
+ * Geschütztes Ziel-Konto für Nicht-RootAdmin? Notfall-Admin (jede Schreibweise) und – über die Kennung = GhostNode-Konto-Nummer (OIDC „sub“) –
+ * Konten der RootAdmin und der Systemrolle (Besitzerin/Administratoren). Admins in Nextcloud prüft zusätzlich das Root-Script.
  */
 function nct_protected_target(string $arg): bool {
     $p = nct_parse($arg);
@@ -137,8 +137,8 @@ function nct_protected_target(string $arg): bool {
     if (!$u) return false;
     return !empty($u['role_is_system']) || roles_is_owner($u) || sv_is_superuser(['username' => (string)$u['username']]);   // N2: Besitzerin immer
 }
-/** N1: Konto-Werkzeug auf EIN Konto – ein Superuser bestätigt es bei eingetragenen Freigabe-Geräten auf dem Gerät (nur dann reicht der Agent
- *  das Superuser-Merkmal weiter; die Webseite kennt die Nextcloud-Gruppe admin nicht vorab). */
+/** N1: Konto-Werkzeug auf EIN Konto – ein RootAdmin bestätigt es bei eingetragenen Freigabe-Geräten auf dem Gerät (nur dann reicht der Agent
+ *  das RootAdmin-Merkmal weiter; die Webseite kennt die Nextcloud-Gruppe admin nicht vorab). */
 function nct_needs_fg_su(string $arg): bool {
     $p = nct_parse($arg);
     return $p !== null && in_array($p[0], NCT_ACCOUNT_TOOLS, true) && ($p[1][0] ?? '') !== 'alle';
@@ -148,13 +148,13 @@ function nct_paused(): string {
     return setting('discord_nsfw_off', '') === '1' ? 'Not-Aus ist an – ändernde Nextcloud-Werkzeuge sind gesperrt (Ansehen geht weiter).' : '';
 }
 /**
- * Zusatzregeln für „nc_tool“ in sv_request/fg_request (nach Recht, Superuser-Liste und Argument): geschützte Konten nur Superuser ($me);
+ * Zusatzregeln für „nc_tool“ in sv_request/fg_request (nach Recht, RootAdmin-Liste und Argument): geschützte Konten nur RootAdmins ($me);
  * Ändern immer mit Passwort + 2FA (Step-up), nie aus der Admin-App ($as), nicht bei Not-Aus. Fehler: InvalidArgumentException.
  */
 function nct_request_check(string $arg, ?array $as = null, ?array $me = null): void {
     if (nct_kind($arg) === 'lesen') return;
     $me = $me ?? $as ?? current_user();
-    if (nct_protected_target($arg) && !sv_is_superuser($me)) throw new InvalidArgumentException('Dieses Konto ist geschützt (Notfall-Admin, Besitzerin, Superuser oder Administrator) – das dürfen nur Superuser ändern.');
+    if (nct_protected_target($arg) && !sv_is_superuser($me)) throw new InvalidArgumentException('Dieses Konto ist geschützt (Notfall-Admin, Besitzerin, RootAdmin oder Administrator) – das dürfen nur RootAdmins ändern.');
     if ($as !== null) throw new InvalidArgumentException('Ändernde Nextcloud-Werkzeuge gehen nur in der Zentrale (mit Passwort + 2FA).');
     if (($why = nct_paused()) !== '') throw new InvalidArgumentException($why);
     if (!sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst in „☁️ Nextcloud → Werkzeuge“ mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für ändernde Werkzeuge.');
@@ -190,7 +190,7 @@ function nct_form_arg(array $in): string {
     if (!nct_arg_ok($arg)) throw new InvalidArgumentException('Ungültige Angabe.');
     return $arg;
 }
-/** POST nct_do: Formular → sv_request('nc_tool', …). Recht + CSRF prüft admin.php (guard_post), Superuser/Server-Code/Step-up sv_request, der Agent noch einmal. */
+/** POST nct_do: Formular → sv_request('nc_tool', …). Recht + CSRF prüft admin.php (guard_post), RootAdmin/Server-Code/Step-up sv_request, der Agent noch einmal. */
 function admin_nct_post(string $act, array $in): string {
     if ($act !== 'nct_do') throw new InvalidArgumentException('Unbekannte Aktion.');
     $me = current_user();
@@ -273,7 +273,7 @@ function sv_nextcloud_tools(?array $d, ?array $u, array $results): string {
     $step = sv_stepup_ok($u);
     $h = '<section class="nct" id="nc-werkzeuge" aria-labelledby="nct-h"><h2 class="nct-h" id="nct-h">☁️ Nextcloud → Werkzeuge</h2>'
         . '<p class="muted small">Feste occ-Aufgaben – kein freier Befehl. Der Server prüft jede Angabe noch einmal und führt sie innerhalb einer Minute aus; '
-        . 'Ergebnisse erscheinen rechts. ' . ($can ? ($su ? '' : 'Für dich je Auftrag mit Server-Code. ') : '<b>Nur Ansicht</b> – Aufträge geben Superuser oder Admins mit Server-Code. ')
+        . 'Ergebnisse erscheinen rechts. ' . ($can ? ($su ? '' : 'Für dich je Auftrag mit Server-Code. ') : '<b>Nur Ansicht</b> – Aufträge geben RootAdmin oder Admins mit Server-Code. ')
         . 'Passwörter nie hier: Konten melden sich mit GhostNode an, der Notfall-Admin über <code>/login?direct=1</code>.</p>'
         . '<div class="gna-grid nct-grid">'
         . nct_card('lesen', $can, $su, $paused, $code, '')

@@ -107,13 +107,13 @@ function mcca_check_summary(string $out): array {
 // ---------------------------------------------------------------- Prüfungen
 
 function mcca_iso(int $t): string { return $t > 0 ? date('c', $t) : ''; }
-/** Besitzerin + Superuser + Root-Agent – sonst verständlicher Fehler */
+/** Besitzerin + RootAdmin + Root-Agent – sonst verständlicher Fehler */
 function mcca_require(array $u, bool $agent = true): void {
     $own = auth_account();
     if (!$own || (int)$own['id'] !== (int)$u['id'] || !empty($u['preview'])) throw new McpToolError('Nur die Besitzerin der Webseite darf Server-Aktionen benutzen.');
     mcca_sv();
     if ($agent && sv_status() === null) throw new McpToolError('Kein Root-Agent gefunden – Server-Aktionen gehen nur auf dem GhostNode-Root-Server.');
-    if (!sv_is_superuser($u)) throw new McpToolError('Server-Aufträge gibt nur ein Superuser – auf dem Server als root: ghostnode superuser @' . (string)$u['username']);
+    if (!sv_is_superuser($u)) throw new McpToolError('Server-Aufträge gibt nur ein RootAdmin – auf dem Server als root: ghostnode rootadmin @' . (string)$u['username']);
 }
 function mcca_present_services(): array {
     $s = sv_status();

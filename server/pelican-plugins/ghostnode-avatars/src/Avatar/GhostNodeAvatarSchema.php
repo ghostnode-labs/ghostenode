@@ -3,7 +3,7 @@
 
 /*
  * Avatar-Anbieter „GhostNode“: Profilbild von der GhostNode-Webseite für Panel-Konten, die über „Mit GhostNode anmelden“
- * verknüpft sind (users.oauth->ghostnode = OIDC-„sub“ = Konto-Nummer der Webseite, wie beim Superuser-Abgleich).
+ * verknüpft sind (users.oauth->ghostnode = OIDC-„sub“ = Konto-Nummer der Webseite, wie beim RootAdmin-Abgleich).
  * Die Adressen (signiert, mit Version) schreibt das Root-Script nach storage/app/ghostnode-avatars.json, sobald sich ein Bild
  * ändert – das Panel fragt die Webseite dafür nie selbst. Nicht verknüpfte Konten: null → Panel-Standard (Initialen).
  */

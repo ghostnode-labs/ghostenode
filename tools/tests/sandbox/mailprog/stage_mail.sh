@@ -60,7 +60,7 @@ n=$(runuser -u ghostnode -- php -r 'require "/srv/web/inc/core/auth.php"; requir
 r=$($C imap "$A" "$PA" 'STATUS Junk (MESSAGES)' 'STATUS INBOX (MESSAGES)'); chk "Spam (X-Spam-Status: Yes) liegt im Ordner Junk, nicht im Posteingang" '[[ "$r" == *"Junk (MESSAGES 1)"* && "$r" == *"INBOX (MESSAGES 0)"* ]]' "$r"
 ls /var/vmail | sort | paste -sd' ' - | sed 's/^/   Maildir: /'
 chk "Maildir je Konto unter /var/vmail/u<ID>, 0700 vmail" '[ -d /var/vmail/u'"$UA"'/Maildir ] && [ "$(stat -c %U:%a /var/vmail/u'"$UA"')" = vmail:700 ]' "$(stat -c %U:%a /var/vmail/u$UA 2>&1)"
-chk "Sammeladresse postmaster@ → Postfach der Superuserin (u3) in IMAP" '[ -n "$(ls /var/vmail/u3/Maildir/new 2>/dev/null)" ]' "$(ls /var/vmail 2>&1)"
+chk "Sammeladresse postmaster@ → Postfach der RootAdmin (u3) in IMAP" '[ -n "$(ls /var/vmail/u3/Maildir/new 2>/dev/null)" ]' "$(ls /var/vmail 2>&1)"
 chk "Received-Kopf nennt die Anmeldung (Nachvollziehbarkeit)" 'grep -rqs "Authenticated sender: u'"$UA"'@mailbox.ghostnode.invalid" /var/vmail/u'"$UB"'/Maildir' "-"
 
 echo "== Tagesgrenze (Policy)"

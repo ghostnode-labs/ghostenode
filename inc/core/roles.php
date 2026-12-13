@@ -133,12 +133,12 @@ function roles_sync_compat(int $uid): void {
     if ($top) site_db()->prepare('UPDATE users SET role_id = ? WHERE id = ? AND role_id <> ?')->execute([(int)$top['id'], $uid, (int)$top['id']]);
 }
 
-// ---------------------------------------------------------------- 👑 Superuser (Server-Liste)
+// ---------------------------------------------------------------- 👑 RootAdmin (Server-Liste)
 
 if (!defined('SV_SUPERUSERS_FILE')) define('SV_SUPERUSERS_FILE', '/etc/ghostnode/superusers');   // Tests lenken auf einen Wegwerf-Ordner um
 /**
- * 9.5.3 (Besitzerin): Superuser-Liste vom Server (nur root schreibt: „ghostnode superuser @name“, Zentrale → 👑 Superuser über den Agent).
- * Fehlt die Datei, ist sie nicht lesbar oder leer → [] = niemand ist Superuser (fail closed). Eine Stelle für Webseite, Server-Aufträge,
+ * 9.5.3 (Besitzerin): RootAdmin-Liste vom Server (nur root schreibt: „ghostnode rootadmin @name“, Zentrale → 👑 RootAdmin über den Agent).
+ * Fehlt die Datei, ist sie nicht lesbar oder leer → [] = niemand ist RootAdmin (fail closed). Eine Stelle für Webseite, Server-Aufträge,
  * Admin-Geräte und die Rechte-Auflösung (roles_perms_of).
  */
 function sv_superusers(): array {
@@ -148,7 +148,7 @@ function sv_superusers(): array {
     return array_values(array_filter(array_map(fn($x) => strtolower(trim((string)$x)), $l), fn($x) => $x !== '' && $x[0] !== '#'));
 }
 /**
- * 👑 Besitzerin auf dem Server (owner > superuser, Lead 2026-12-13): root trägt ihren Webseiten-Namen einmal ein („ghostnode superuser besitzerin NAME“,
+ * 👑 Besitzerin auf dem Server (owner > superuser, Lead 2026-12-13): root trägt ihren Webseiten-Namen einmal ein („ghostnode rootadmin besitzerin NAME“,
  * /etc/ghostnode/besitzerin, genau ein Name) – der Root-Agent kennt sie sonst nicht. Fehlt/unlesbar/mehr als ein Name → '' (fail closed).
  */
 if (!defined('SV_OWNER_FILE')) define('SV_OWNER_FILE', dirname(SV_SUPERUSERS_FILE) . '/besitzerin');   // Tests: liegt neben der Wegwerf-Liste
@@ -158,7 +158,7 @@ function sv_owner_anchor(): string {
     $n = array_values(array_filter(array_map(fn($x) => roles_su_norm((string)$x), $l), fn($x) => $x !== '' && $x[0] !== '#'));
     return count($n) === 1 ? $n[0] : '';
 }
-/** Name so, wie die Superuser-Liste vergleicht: ohne „@“, ohne Leerzeichen außen, ohne Groß/Klein (auch Umlaute) */
+/** Name so, wie die RootAdmin-Liste vergleicht: ohne „@“, ohne Leerzeichen außen, ohne Groß/Klein (auch Umlaute) */
 function roles_su_norm(string $n): string { return mb_strtolower(ltrim(trim($n), '@')); }
 /** IDs aller Konten, deren Name normalisiert $norm ist (SQLite-NOCASE kennt nur A–Z → in PHP vergleichen) */
 function roles_su_holders(string $norm): array {
@@ -167,9 +167,9 @@ function roles_su_holders(string $norm): array {
     return $ids;
 }
 /**
- * Steht dieses Konto auf der Superuser-Liste? Nie während „Ansicht als Rolle“; ohne lesbare Liste nie (fail closed).
+ * Steht dieses Konto auf der RootAdmin-Liste? Nie während „Ansicht als Rolle“; ohne lesbare Liste nie (fail closed).
  * Die Liste kennt nur Namen: gibt es mehr als ein Konto mit diesem Namen (z. B. „Ärger“/„ärger“ – SQLite-NOCASE trennt Umlaute)
- * oder ist dieses Konto nicht das eine, ist niemand Superuser (fail closed – nie die falsche Person).
+ * oder ist dieses Konto nicht das eine, ist niemand RootAdmin (fail closed – nie die falsche Person).
  */
 function roles_is_superuser(?array $u): bool {
     if (!$u || !empty($u['preview'])) return false;
@@ -185,9 +185,9 @@ function roles_is_superuser(?array $u): bool {
     return count($h) === 1 && (empty($u['id']) || $h[0] === (int)$u['id']);
 }
 /**
- * Name gesperrt, weil er auf der Superuser-Liste steht und nicht schon der eigene des Kontos $uid ist (0 = neues Konto)?
- * Sonst würde, wer ein gelöschtes/umbenanntes Superuser-Konto „beerbt“ (Registrierung, Discord, Einladung, Umbenennen), Superuser
- * mit allen Rechten. Ausnahme: allererstes Konto (Einrichtung, noch niemand da). Liste nicht lesbar → niemand ist Superuser → frei.
+ * Name gesperrt, weil er auf der RootAdmin-Liste steht und nicht schon der eigene des Kontos $uid ist (0 = neues Konto)?
+ * Sonst würde, wer ein gelöschtes/umbenanntes RootAdmin-Konto „beerbt“ (Registrierung, Discord, Einladung, Umbenennen), RootAdmin
+ * mit allen Rechten. Ausnahme: allererstes Konto (Einrichtung, noch niemand da). Liste nicht lesbar → niemand ist RootAdmin → frei.
  */
 function roles_su_name_blocked(string $name, int $uid = 0): bool {
     $n = roles_su_norm($name);
@@ -203,7 +203,7 @@ function roles_su_name_blocked(string $name, int $uid = 0): bool {
 
 /**
  * Rechte aus Rollen-Zeilen (Vereinigung; Trenner/Farbrollen nie; „Verified 18+“ nie 18+-Rechte) → [Rechte, Systemrolle?]
- * $who = das Konto (mit „username“): Besitzerin, 2026-12-13 – jeder Superuser (sv_superusers) hat IMMER ALLE Rechte, auch die, die nur die
+ * $who = das Konto (mit „username“): Besitzerin, 2026-12-13 – jeder RootAdmin (sv_superusers) hat IMMER ALLE Rechte, auch die, die nur die
  * Besitzerin vergibt (ROLE_OWNER_GRANT_PERMS, z. B. 🔞 Darkroom), unabhängig von seinen Rollen. Nur durch den Status – vergeben kann er sie
  * trotzdem nicht (roles_set_perms/roles_assign_why prüfen roles_is_owner). Liste weg/unlesbar → nur die Rechte der Rollen.
  * Das Recht allein öffnet nie den Darkroom: dr_deny_reason prüft weiter Verified 18+, 2FA, Bann, Not-Aus je Person.
@@ -236,7 +236,7 @@ function roles_perms_of(array $rows, ?array $who = null): array {
 function roles_user_permissions(int $uid): array {
     $st = site_db()->prepare('SELECT id, username, role_id FROM users WHERE id = ?'); $st->execute([$uid]); $row = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
     if (!$row) return [];
-    return roles_perms_of(roles_user_reconcile($uid, (int)$row['role_id']), $row)[0];   // 👑 Superuser: alle Rechte
+    return roles_perms_of(roles_user_reconcile($uid, (int)$row['role_id']), $row)[0];   // 👑 RootAdmin: alle Rechte
 }
 
 /** Anzeigefarbe: gewählte Farbrolle, sonst Farbe der höchsten Rolle */
@@ -309,7 +309,7 @@ function role_is_fixed(array $r): bool { return (int)$r['is_system'] === 1 || (i
 /** Darf $actor alle Rechte vergeben? (Besitzerin, Systemrolle) */
 function roles_actor_all(array $actor): bool { return roles_is_owner($actor) || (!empty($actor['role_is_system']) && empty($actor['preview'])); }
 function roles_can_grant(array $actor, string $perm): bool {
-    if (in_array($perm, ROLE_OWNER_GRANT_PERMS, true)) return roles_is_owner($actor);   // 🔞 Darkroom vergibt nur die Besitzerin – auch Superuser nicht (die haben es nur durch ihren Status)
+    if (in_array($perm, ROLE_OWNER_GRANT_PERMS, true)) return roles_is_owner($actor);   // 🔞 Darkroom vergibt nur die Besitzerin – auch RootAdmin nicht (die haben es nur durch ihren Status)
     return roles_actor_all($actor) || in_array($perm, (array)($actor['permissions'] ?? []), true);
 }
 

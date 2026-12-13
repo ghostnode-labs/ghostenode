@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin → 🖥 Server: Karte „📧 Mailserver“ (9.7, Phase 2 des Postfachs) – Anzeige + die Aufträge „Mailserver an/aus“ (nur Superuser,
+ * Admin → 🖥 Server: Karte „📧 Mailserver“ (9.7, Phase 2 des Postfachs) – Anzeige + die Aufträge „Mailserver an/aus“ (nur RootAdmins,
  * Server-Auftrag mail_server an|aus, geprüft hier, in server_tab.php und noch einmal im Agent).
  * Daten: status.json → „mail“ (der Agent liest /var/lib/ghostnode/mail.json, das „ghostnode mail …“ schreibt – ohne Schlüssel – und
  * ergänzt Postfix/rspamd, Warteschlange und die Zahlen der letzten 24 h aus dem Postfix-Protokoll) + Summen aus der Datenbank (mail_stats).
