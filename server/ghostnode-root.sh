@@ -517,11 +517,11 @@ for a in "$@"; do
         --force|--neu) ;;   # für olddb
         --auto) AUTO_RUN=1 ;;   # 9.4: vom Cron (Auto-Update) – nur mit eingerichteter Signaturprüfung
         --unsigned) [ -t 0 ] || die "--unsigned nur im Terminal (von Hand)."; GN_ALLOW_UNSIGNED=1 ;;   # 9.4: bewusst ohne Signaturprüfung aktualisieren
-        --fqdn=*|--panel=*|--ports=*|--email=*|--datei=*) case "$CMD" in install|update|wings|wing|knoten|dns|nameserver) ;; *) die "Unbekannte Option: ${a%%=*} (Hilfe: --help)" ;; esac ;;   # 🎮 Wings-Knoten (Block „gn-wings“, Werte liest wng_opts); --datei= auch für dns import/sekundaer einrichten (Block „gn-dns“)
         --rolle=*) ROLLE_OPT=${a#--rolle=} ;;   # install --rolle=panel|social → zusätzlich Gameserver-Panel (Pelican) bzw. Mastodon
         --rolle) _rolle_next=1 ;;
         -h|--help) show_help; exit 0 ;;
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
+           case "$a" in --fqdn=*|--panel=*|--ports=*|--email=*|--datei=*) case "$CMD" in install|update) continue ;; esac ;; esac   # 🎮 Wings-Knoten (Block „gn-wings“, Werte liest wng_opts); sonst wie jede Option: Befehle mit eigener Liste unten (dns --datei=, nextcloud occ …)
            [ "$CMD" = pelican ] && continue
            case "$CMD" in wings|wing|knoten) continue ;; esac   # 🎮 status|update|config|tls|firewall|backup|check|start|stop|restart|logs|remove (Block „gn-wings“)
            [ "$CMD" = sso ] && continue        # status|admin-sync

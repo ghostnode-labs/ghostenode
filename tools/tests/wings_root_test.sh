@@ -307,7 +307,7 @@ grep -q 'tar -czf "\$W/wings-konfig.tar.gz" -C /etc pelican' "$CONF_DIR/backup.d
 ! grep -qE '[0-9A-F]{40}' "$REPO/server/module/69-wings.sh"; t $(( $? == 0 )) "69-wings.sh enthält keinen eigenen Schlüssel-Fingerabdruck"
 grep -q 'pel_wings$' "$REPO/server/module/69-wings.sh" && grep -q 'pel_docker$' "$REPO/server/module/69-wings.sh" && grep -q 'pel_arch_set' "$REPO/server/module/69-wings.sh"; t $(( $? == 0 )) "Wings-Knoten nutzt pel_wings/pel_docker/pel_arch_set aus gn-pelican"
 grep -q '^PEL_WINGS_SHA256_AMD64=[0-9a-f]\{64\}$' "$REPO/server/module/30-pelican.sh" && grep -q '^PEL_WINGS_SHA256_ARM64=[0-9a-f]\{64\}$' "$REPO/server/module/30-pelican.sh"; t $(( $? == 0 )) "Pins für amd64 und arm64 in 30-pelican.sh"
-grep -q '^        --fqdn=\*|--panel=\*|--ports=\*|--email=\*|--datei=\*)' "$SCRIPT"; t $(( $? == 0 )) "Optionen --fqdn/--panel/--ports/--email/--datei im Einstieg"
+grep -q 'case "$a" in --fqdn=\*|--panel=\*|--ports=\*|--email=\*|--datei=\*) case "$CMD" in install|update) continue' "$SCRIPT"; t $(( $? == 0 )) "Optionen --fqdn/--panel/--ports/--email/--datei im Einstieg (install/update; wings über die eigene Liste)"
 grep -q 'wng_only && wng_route\|if wng_only; then wng_route; fi' "$SCRIPT"; t $(( $? == 0 )) "Einstieg: reiner Wings-Knoten wird vor der normalen Verteilung abgefangen"
 grep -q '^  wings \[status' "$REPO/server/ghostnode-root.sh" && grep -q 'install --rolle=wings' "$REPO/server/ghostnode-root.sh"; t $(( $? == 0 )) "Hilfe nennt wings und install --rolle=wings"
 grep -q '\[ "\$prev" = wings \]' "$SCRIPT" && grep -q -- '--rolle=wings' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung kennt wings und --rolle=wings"
