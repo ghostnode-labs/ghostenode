@@ -135,7 +135,7 @@ t($mrow && $mrow[0]['hide'] === 0 && SITENAV_SHORT['@chat'] !== '' && in_array('
 require_once __DIR__ . '/../../inc/admin/nav.php';
 t(isset(array_column(admin_member_links($wc), 2, 1)['GhostChat']) && !isset(array_column(admin_member_links($wo), 2, 1)['GhostChat']), 'Mein Bereich: „💬 Chat“ nur mit Recht');
 $idx = (string)file_get_contents(__DIR__ . '/../../index.php');
-t(str_contains($idx, "sitenav_service_urls()['chat']") && str_contains($idx, '<?php if ($chatUrl !== \'\'): ?>') && str_contains($idx, '💬 GhostChat</a>'), 'Landing: Knopf „💬 Chat“ nur, wenn GhostChat eingerichtet ist');
+t(str_contains($idx, "(\$urls['chat'] ?? '')") && str_contains($idx, '<?php if ($chatUrl !== \'\'): ?>') && str_contains($idx, 'GhostChat öffnen →'), 'Landing: Link „GhostChat öffnen“ nur, wenn GhostChat eingerichtet ist (sonst „kommt bald“)');
 
 // ---------- Admin-Karte ----------
 $st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test', 'version' => 'v1.166.0', 'pinned' => 'v1.166.0',

@@ -2295,6 +2295,7 @@ Domain freigeben	Unblock domain	Débloquer le domaine	ドメインのブロッ�
 Domain-Sperren anzeigen	Show domain blocks	Afficher les domaines bloqués	ドメインのブロックを表示
 keine Rolle	no role	aucun rôle	ロールなし
 Sperre	Lock	Verrou	ロック
+<<<<<<< HEAD
 Private Nachricht	Private message	Message privé	プライベートメッセージ
 ✉️ PN über Signal	✉️ DM via Signal	✉️ MP via Signal	✉️ Signalでメッセージ
 💬 In GhostChat schreiben	💬 Write in GhostChat	💬 Écrire dans GhostChat	💬 GhostChatで書く
@@ -2303,3 +2304,96 @@ Wer sieht Signal?	Who sees Signal?	Qui voit Signal ?	Signalを見られる人
 niemand	nobody	personne	誰にも見せない
 angemeldete Mitglieder	logged-in members	membres connectés	ログイン中のメンバー
 Signal ist ein US-Anbieter (CLOUD Act) – Nachrichten sind Ende-zu-Ende-verschlüsselt; die Nutzung ist freiwillig.	Signal is a US provider (CLOUD Act) – messages are end-to-end encrypted; use is voluntary.	Signal est un fournisseur américain (CLOUD Act) – les messages sont chiffrés de bout en bout ; l'utilisation est volontaire.	Signalは米国企業のサービス（CLOUD Act）です。メッセージはエンドツーエンド暗号化され、利用は任意です。
+=======
+// Startseite (Community & freie Dienste)
+Was ist GhostNode?	What is GhostNode?	Qu'est-ce que GhostNode ?	GhostNode とは？
+Wofür wir stehen	What we stand for	Nos valeurs	私たちの考え方
+Mitmachen	Join in	Participer	参加する
+Wir sind eine Community. Kostenlos. Offen. Fair.	We are a community. Free. Open. Fair.	Nous sommes une communauté. Gratuite. Ouverte. Équitable.	私たちはコミュニティです。無料。オープン。フェア。
+Wir betreiben freie Dienste auf unserem eigenen Server in der EU und geben sie an euch weiter. Ohne Tracking. Mit einem Konto für alles.	We run free services on our own server in the EU and pass them on to you. No tracking. One account for everything.	Nous exploitons des services libres sur notre propre serveur dans l'UE et nous vous les proposons. Sans pistage. Avec un seul compte pour tout.	私たちはEU内の自前のサーバーで自由なサービスを運営し、皆さんに提供します。トラッキングなし。アカウントは1つだけ。
+Das Wichtigste in Kürze	The essentials in brief	L'essentiel en bref	要点
+Kostenlos	Free of charge	Gratuit	無料
+Open Source	Open source	Open source	オープンソース
+Server in der EU	Servers in the EU	Serveurs dans l'UE	EU内のサーバー
+Kein Tracking	No tracking	Pas de pistage	トラッキングなし
+Ein Konto für alles	One account for everything	Un compte pour tout	アカウントは1つだけ
+Kostenlos mitmachen	Join for free	Participer gratuitement	無料で参加
+Das Dashboard von GhostNode mit Widgets für Termine, Neuigkeiten und Dienste	The GhostNode dashboard with widgets for dates, news and services	Le tableau de bord GhostNode avec des widgets pour les dates, les actualités et les services	予定・ニュース・サービスのウィジェットを備えたGhostNodeのダッシュボード
+ÜBER UNS	ABOUT US	À PROPOS	私たちについて
+GhostNode ist ein Zuhause im Netz für Leute, die gern zusammen spielen, bauen und quatschen. Wir betreiben freie Software auf unserem Server. Du meldest dich einmal an und kannst alles nutzen.	GhostNode is a home on the web for people who like to play, build and chat together. We run free software on our server. You sign in once and can use everything.	GhostNode est un chez-soi sur le web pour celles et ceux qui aiment jouer, construire et discuter ensemble. Nous exploitons des logiciels libres sur notre serveur. Tu te connectes une fois et tu peux tout utiliser.	GhostNodeは、一緒に遊んだり、作ったり、おしゃべりしたりする人のためのネット上の居場所です。自由なソフトウェアを私たちのサーバーで運営しています。一度ログインすれば、すべて使えます。
+Eine Community	A community	Une communauté	コミュニティ
+Hier sind Menschen, keine Zahlen. Wir helfen uns gegenseitig.	Here are people, not numbers. We help each other.	Ici, ce sont des personnes, pas des chiffres. Nous nous entraidons.	ここにいるのは数字ではなく人です。お互いに助け合います。
+Die Dienste kosten dich nichts. Spenden sind freiwillig.	The services cost you nothing. Donations are voluntary.	Les services ne te coûtent rien. Les dons sont volontaires.	サービスは無料です。寄付は任意です。
+Die Software kommt aus der Open-Source-Welt. Der Quelltext ist offen.	The software comes from the open-source world. The source code is open.	Les logiciels viennent du monde de l'open source. Le code source est ouvert.	ソフトウェアはオープンソースの世界から来ています。ソースコードは公開されています。
+Ein Konto	One account	Un compte	アカウントは1つ
+Ein Login für alle Dienste. Einmal anmelden, überall drin.	One login for all services. Sign in once, you're in everywhere.	Une seule connexion pour tous les services. Connecte-toi une fois, tu es partout chez toi.	すべてのサービスに共通のログイン。一度ログインすればどこでも使えます。
+UNSERE DIENSTE	OUR SERVICES	NOS SERVICES	私たちのサービス
+Das betreiben wir für euch	What we run for you	Ce que nous exploitons pour vous	私たちが運営しているもの
+Wir betreiben die Dienste. Die Software kommt aus der Open-Source-Welt – danke an alle, die sie bauen. Wir nennen jedes Projekt und seine Lizenz.	We run the services. The software comes from the open-source world – thanks to everyone who builds it. We name every project and its licence.	Nous exploitons les services. Les logiciels viennent du monde de l'open source – merci à toutes celles et ceux qui les construisent. Nous citons chaque projet et sa licence.	サービスは私たちが運営しています。ソフトウェアはオープンソースの世界から来ています。開発者の皆さんに感謝します。各プロジェクトとそのライセンスを明記します。
+Kurze Beiträge, Bilder und Antworten im Fediverse – mit Leuten von hier und aus der ganzen Welt.	Short posts, pictures and replies in the fediverse – with people from here and around the world.	Courts messages, images et réponses dans le fédiverse – avec des gens d'ici et du monde entier.	フェディバースでの短い投稿、画像、返信。ここにいる人も世界中の人ともつながれます。
+Fotos und Kunst zeigen, folgen und kommentieren – ohne Algorithmus, der dir etwas vorschreibt.	Show, follow and comment on photos and art – without an algorithm telling you what to see.	Montre, suis et commente des photos et de l'art – sans algorithme qui décide à ta place.	写真やアートを見せたり、フォローしたり、コメントしたり。何を見るかを決めるアルゴリズムはありません。
+Gruppen und Direktnachrichten, Ende-zu-Ende-verschlüsselt. Unser Treffpunkt zum Quatschen und Helfen.	Groups and direct messages, end-to-end encrypted. Our meeting point for chatting and helping.	Groupes et messages directs, chiffrés de bout en bout. Notre point de rencontre pour discuter et s'entraider.	グループとダイレクトメッセージ。エンドツーエンドで暗号化。おしゃべりと助け合いの集合場所です。
+Cloud (Nextcloud)	Cloud (Nextcloud)	Cloud (Nextcloud)	クラウド（Nextcloud）
+Dateien, Kalender und Kontakte auf unserem Server – zum Teilen und zum Mitnehmen aufs Handy.	Files, calendars and contacts on our server – to share and to take along on your phone.	Fichiers, calendriers et contacts sur notre serveur – à partager et à emporter sur ton téléphone.	ファイル、カレンダー、連絡先を私たちのサーバーに。共有もスマホへの持ち出しもできます。
+Texte, Tabellen und Notizen gemeinsam schreiben – verschlüsselt, schon im Browser.	Write texts, spreadsheets and notes together – encrypted, right in the browser.	Écrire ensemble des textes, tableaux et notes – chiffrés, directement dans le navigateur.	文章、表、メモを一緒に書けます。ブラウザ上で暗号化されます。
+Gameserver für die Community: starten, stoppen und einstellen im Browser. Auf Antrag.	Game servers for the community: start, stop and configure in the browser. On request.	Serveurs de jeu pour la communauté : démarrer, arrêter et configurer dans le navigateur. Sur demande.	コミュニティ向けのゲームサーバー。ブラウザで起動・停止・設定できます。申請制です。
+Upload	Upload	Téléversement	アップロード
+Bilder hochladen und teilen: Direktlink, BBCode oder Markdown. Nur mit Link sichtbar, mit Ablaufdatum.	Upload and share pictures: direct link, BBCode or Markdown. Only visible with the link, with an expiry date.	Téléverser et partager des images : lien direct, BBCode ou Markdown. Visibles uniquement avec le lien, avec une date d'expiration.	画像をアップロードして共有。直接リンク、BBCode、Markdownに対応。リンクを知っている人だけが見られ、有効期限付きです。
+Spiele finden, Neuerscheinungen, News und Gratis-Spiele – Daten aus Wikidata.	Find games, new releases, news and free games – data from Wikidata.	Trouver des jeux, nouveautés, actualités et jeux gratuits – données de Wikidata.	ゲーム探し、新作、ニュース、無料ゲーム。データはWikidataから。
+Gebaut von uns	Built by us	Construit par nous	私たちが開発
+Basiert auf	Based on	Basé sur	ベース:
+Öffnen →	Open →	Ouvrir →	開く →
+Anmelden & öffnen →	Sign in & open →	Se connecter et ouvrir →	ログインして開く →
+Bald	Soon	Bientôt	近日公開
+Ansicht von	View of	Aperçu de	表示:
+Alle Programme und Lizenzen stehen offen in unserer Liste der Fremdsoftware.	All programs and licences are listed openly in our list of third-party software.	Tous les programmes et licences figurent ouvertement dans notre liste des logiciels tiers.	すべてのプログラムとライセンスは、外部ソフトウェア一覧で公開しています。
+Quelltext auf GitHub	Source code on GitHub	Code source sur GitHub	GitHubのソースコード
+UNSERE APPS	OUR APPS	NOS APPLICATIONS	私たちのアプリ
+Apps für Spielerinnen und Spieler	Apps for players	Applications pour les joueuses et joueurs	プレイヤーのためのアプリ
+Auch unsere eigenen Apps sind offen und kostenlos. Alle Downloads findest du an einem Ort.	Our own apps are open and free too. You find all downloads in one place.	Nos propres applications sont aussi ouvertes et gratuites. Tous les téléchargements sont au même endroit.	私たち自身のアプリもオープンで無料です。ダウンロードは1か所にまとまっています。
+Die Desktop-App VRC Nexus mit Freunden, Welten und Verlauf	The VRC Nexus desktop app with friends, worlds and history	L'application de bureau VRC Nexus avec amis, mondes et historique	フレンド、ワールド、履歴を表示するデスクトップアプリVRC Nexus
+Der Begleiter für VRChat. Am PC, auf dem Handy und an der Uhr.	The companion for VRChat. On PC, phone and watch.	Le compagnon pour VRChat. Sur PC, téléphone et montre.	VRChatのお供。PC、スマホ、ウォッチで使えます。
+Marktplatz →	Marketplace →	Place de marché →	マーケットプレイス →
+Die App D2 Nexus für Destiny 2	The D2 Nexus app for Destiny 2	L'application D2 Nexus pour Destiny 2	Destiny 2向けアプリD2 Nexus
+Inventar, Loadouts und Builds für Destiny 2.	Inventory, loadouts and builds for Destiny 2.	Inventaire, équipements et builds pour Destiny 2.	Destiny 2のインベントリ、ロードアウト、ビルド。
+Discord-Bot	Discord bot	Bot Discord	Discordボット
+Das Dashboard des GhostNode-Bots für Discord	The dashboard of the GhostNode bot for Discord	Le tableau de bord du bot GhostNode pour Discord	Discord用GhostNodeボットのダッシュボード
+Willkommen, Rollen, Level und Moderation für euren Server.	Welcome messages, roles, levels and moderation for your server.	Accueil, rôles, niveaux et modération pour votre serveur.	サーバー向けの歓迎メッセージ、ロール、レベル、モデレーション。
+Mehr →	More →	Plus →	詳しく →
+WOFÜR WIR STEHEN	WHAT WE STAND FOR	NOS VALEURS	私たちの考え方
+Unsere Regeln für uns	Our rules for ourselves	Nos règles pour nous-mêmes	私たち自身のルール
+Unsere Daten liegen auf eigenen Servern in Deutschland.	Our data lives on our own servers in Germany.	Nos données se trouvent sur nos propres serveurs en Allemagne.	データはドイツにある自前のサーバーに置いています。
+Keine US-Cloud	No US cloud	Pas de cloud américain	米国クラウドなし
+Wegen CLOUD Act und FISA nutzen wir keine US-Dienste als Pflicht. Sie sind nur freiwillig und klar benannt.	Because of the CLOUD Act and FISA we never require US services. They are optional only and clearly labelled.	À cause du CLOUD Act et du FISA, nous n'imposons aucun service américain. Ils sont facultatifs et clairement indiqués.	CLOUD Act と FISA のため、米国のサービスを必須にはしません。任意で、明示された場合のみです。
+Kein Tracking, keine Werbung. Du bestimmst, was du teilst.	No tracking, no ads. You decide what you share.	Pas de pistage, pas de publicité. Tu décides de ce que tu partages.	トラッキングも広告もありません。共有する内容は自分で決められます。
+Unser Code steht unter AGPL-3.0. Jede und jeder darf nachlesen.	Our code is under AGPL-3.0. Anyone can read it.	Notre code est sous AGPL-3.0. Tout le monde peut le lire.	私たちのコードはAGPL-3.0です。誰でも読めます。
+Moderation aus der Community	Moderation from the community	Modération par la communauté	コミュニティによるモデレーション
+Ein Team aus Moderatorinnen, Moderatoren und Admins achtet auf einen freundlichen Ton. Entscheidungen sind nachvollziehbar, und du kannst Einspruch einlegen.	A team of moderators and admins keeps the tone friendly. Decisions are transparent, and you can appeal.	Une équipe de modératrices, modérateurs et admins veille à une ambiance amicale. Les décisions sont compréhensibles et tu peux faire appel.	モデレーターと管理者のチームが、気持ちよいやり取りを守ります。決定は理由がわかり、異議申し立てもできます。
+Spenden sind freiwillig	Donations are voluntary	Les dons sont volontaires	寄付は任意です
+Alles hier ist kostenlos und bleibt es. Wer mag, hilft bei den Serverkosten. Dafür gibt es keine Gegenleistung.	Everything here is free and stays free. Those who want to can help with server costs. There is nothing in return.	Tout ici est gratuit et le restera. Celles et ceux qui le souhaitent aident à payer le serveur. Il n'y a pas de contrepartie.	ここにあるものはすべて無料で、これからも無料です。希望する方はサーバー費用を支援できます。見返りはありません。
+Ko-fi (US-Anbieter, freiwillig)	Ko-fi (US provider, voluntary)	Ko-fi (fournisseur américain, volontaire)	Ko-fi（米国の事業者・任意）
+SO MACHST DU MIT	HOW TO JOIN IN	COMMENT PARTICIPER	参加のしかた
+In drei Schritten dabei	In three steps	En trois étapes	3ステップで参加
+Konto anlegen	Create an account	Créer un compte	アカウントを作る
+Ein Konto reicht für alle Dienste.	One account is enough for all services.	Un seul compte suffit pour tous les services.	アカウントは1つで全サービスに使えます。
+Zur Anmeldung →	To sign-in →	Vers la connexion →	ログインへ →
+Zum Dashboard →	To the dashboard →	Vers le tableau de bord →	ダッシュボードへ →
+Dienste nutzen	Use the services	Utiliser les services	サービスを使う
+Such dir aus, was dir gefällt, und leg los.	Pick what you like and get started.	Choisis ce qui te plaît et lance-toi.	好きなものを選んで始めましょう。
+Zu den Diensten →	To the services →	Vers les services →	サービスへ →
+Mitquatschen	Join the chat	Rejoindre la discussion	おしゃべりに参加
+Komm in den GhostChat und sag Hallo.	Come to GhostChat and say hello.	Viens sur GhostChat et dis bonjour.	GhostChatに来て、あいさつしてください。
+GhostChat öffnen →	Open GhostChat →	Ouvrir GhostChat →	GhostChatを開く →
+GhostChat kommt bald	GhostChat is coming soon	GhostChat arrive bientôt	GhostChatは近日公開
+Mithelfen	Help out	Aider	手伝う
+Ideen, Fehler, Übersetzungen – alles ist willkommen.	Ideas, bugs, translations – everything is welcome.	Idées, bogues, traductions – tout est bienvenu.	アイデア、バグ報告、翻訳など、何でも歓迎です。
+GitHub →	GitHub →	GitHub →	GitHub →
+Feedback	Feedback	Retour d'expérience	フィードバック
+Moderation & Regeln	Moderation & rules	Modération et règles	モデレーションとルール
+Rechtliches und Regeln	Legal and rules	Mentions légales et règles	法的事項とルール
+GhostNode · Community & freie Dienste	GhostNode · Community & free services	GhostNode · Communauté et services libres	GhostNode · コミュニティと自由なサービス
+Alle Downloads	All downloads	Tous les téléchargements	すべてのダウンロード
+Android, Uhr, Stream Deck, Twitch und Unity-Werkzeuge. Alles an einem Ort.	Android, watch, Stream Deck, Twitch and Unity tools. All in one place.	Android, montre, Stream Deck, Twitch et outils Unity. Tout au même endroit.	Android、ウォッチ、Stream Deck、Twitch、Unityツール。すべて1か所に。
+Zu den Downloads →	To the downloads →	Vers les téléchargements →	ダウンロードへ →
+Die Downloadseite mit allen Apps und Werkzeugen	The download page with all apps and tools	La page de téléchargement avec toutes les applications et tous les outils	すべてのアプリとツールのダウンロードページ
+>>>>>>> origin/work/landing
