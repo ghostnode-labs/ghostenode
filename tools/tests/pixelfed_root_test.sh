@@ -129,9 +129,18 @@ runuser() {
                      remove) echo '{"removed":true}'; echo "oidc remove" >> "$LOG" ;;
                    esac ;;
              esac ;;
+        test) if [ -n "${SIM_BIN_PARENT:-}" ] && [ -d "$SIM_BIN_PARENT" ] && [ $(( 0$(stat -c %a "$SIM_BIN_PARENT") & 1 )) = 0 ]; then return 1; fi; "$@" ;;   # Weg gesperrt, solange der Elternordner kein o+x hat
         *) "$@" ;;   # sh -c …, cat … (Dateien als pixelfed)
       esac )
 }
+# ---- /opt/ghostnode 0750 (echter Server): pxf_bin_access macht den Weg für den Dienst-Benutzer frei, sonst klarer Abbruch
+( PXF_BIN=$T/optgn/pixelfed-bin; mkdir -p "$PXF_BIN"; : > "$PXF_BIN/php"; : > "$PXF_BIN/composer"; chmod 755 "$PXF_BIN/php" "$PXF_BIN/composer"
+  chmod 0750 "$T/optgn"; SIM_BIN_PARENT=$T/optgn
+  pxf_bin_ok; r0=$?; : > "$OUT"; pxf_bin_access; r1=$?; cp "$OUT" "$T/binacc.out"; m=$(stat -c %a "$T/optgn")
+  [ "$r0" = 1 ] && [ "$r1" = 0 ] && [ "$m" = 755 ] && grep -q "durchgängig" "$T/binacc.out"; echo $? > "$T/binacc.rc"
+  chmod 0750 "$T/optgn"; chmod() { [ "${1:-}" = 0755 ] && return 0; command chmod "$@"; }; : > "$OUT"; pxf_bin_access; echo $? > "$T/binacc2.rc"; grep -q "nicht lesen" "$OUT"; echo $? > "$T/binacc2.msg" )
+is "$(cat "$T/binacc.rc")" 0 "PXF_BIN unlesbar (Elternordner 0750) → auf 0755 gesetzt, ok-Meldung"
+[ "$(cat "$T/binacc2.rc")" = 1 ] && [ "$(cat "$T/binacc2.msg")" = 0 ]; t $(( $? == 0 )) "Weg bleibt gesperrt → klare Fehlermeldung statt composer-Absturz"
 sha_of() { sha256sum "$1" | cut -c1-64; }
 
 # ---- Grenze root ↔ pixelfed: root schreibt/ändert nie selbst etwas unter $PXF_DIR (Verweise könnten root umlenken) – nur als pixelfed

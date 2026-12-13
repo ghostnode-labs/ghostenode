@@ -126,7 +126,21 @@ pxf_media_types() { printf 'image/jpeg,image/png,image/gif,image/webp'; [ "${PXF
 # setsid -w (eigene Sitzung: kein Zugriff auf das Terminal des Root-Scripts, TIOCSTI); stdin nur, wo Daten übergeben werden, sonst /dev/null.
 pxf_run() { ( cd "$PXF_DIR" && setsid -w runuser -u "$PXF_USER" -- env -i PATH="$PXF_BIN:/usr/local/bin:/usr/bin:/bin" HOME="$PXF_HOME" COMPOSER_HOME="$PXF_HOME/composer" LANG=C.UTF-8 "$@" ) 200>&- 9>&-; }
 pxf_artisan() { pxf_run php artisan "$@" </dev/null; }
-pxf_composer_run() { pxf_run php "$PXF_BIN/composer" install --no-dev --optimize-autoloader --no-interaction --no-progress </dev/null; }
+# Der Dienst-Benutzer muss PHP + Composer in $PXF_BIN erreichen (echter Server 2026-12-13: /opt/ghostnode war 0750 root:root → „Could not open input file“).
+# Prüft als pixelfed; ist der Weg gesperrt, wird der Elternordner (/opt/ghostnode, wie bei live/hr/bot/socialapi/mcp) auf 0755 gesetzt – sonst klarer Abbruch.
+pxf_bin_ok() { local f; for f in "$PXF_BIN" "$PXF_BIN/php"; do pxf_as test -x "$f" </dev/null 2>/dev/null || return 1; done; pxf_as test -r "$PXF_BIN/composer" </dev/null 2>/dev/null; }
+pxf_bin_access() {
+    local par; par=$(dirname "$PXF_BIN")
+    pxf_bin_ok && return 0
+    if [ -d "$par" ] && [ ! -L "$par" ]; then
+        chmod 0755 "$par" 2>/dev/null || true
+        declare -F gn_path_traverse >/dev/null && gn_path_traverse "$PXF_BIN"
+        if pxf_bin_ok; then ok "$par für Benutzer $PXF_USER durchgängig gemacht (0755) – PHP/Composer in $PXF_BIN sind lesbar"; return 0; fi
+    fi
+    warn "Benutzer $PXF_USER kann $PXF_BIN (php, composer) nicht lesen/ausführen – Ordner $par und Rechte prüfen (z. B. chmod 755 $par)."
+    return 1
+}
+pxf_composer_run() { pxf_bin_access || return 1; pxf_run php "$PXF_BIN/composer" install --no-dev --optimize-autoloader --no-interaction --no-progress </dev/null; }
 pxf_web() { ( cd /tmp && setsid -w runuser -u "$APP_USER" -- "$@" ) </dev/null 200>&- 9>&-; }   # Werkzeug der Webseite als Web-Benutzer
 pxf_is_down() { [ -f "$PXF_DIR/storage/framework/down" ]; }
 # kleines PHP im gestarteten Pixelfed (Laravel) – Werte über Umgebungsvariablen (GN_*, stehen in argv von env/runuser: nur Unkritisches);
