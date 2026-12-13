@@ -1434,6 +1434,11 @@ wenn der Dienst eingerichtet ist.
   Anrufe aus** (kein Anruf-Knopf, kein fremder STUN/TURN) – `ghostnode matrix install` sagt das; dann DNS `turn` setzen, `ghostnode update`,
   `ghostnode matrix install`. Gilt gleich in 🔞-Räumen (nichts verlässt den Server). Räume mit mehr als 2 Personen: kein Anruf-Knopf
   (Widgets aus). **Gruppenanrufe** (Element Call + LiveKit + lk-jwt-service) kommen erst mit Synapse ≥ 1.167 – `--gruppen=an` wird abgelehnt.
+  coturn (Teil „turn“) ist kein offenes Relais: nur zeitlich begrenzte Zugangsdaten (`use-auth-secret`), kein TCP-Relais, keine Ziele in
+  privaten/besonderen Netzen (10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, 100.64/10, 0/8, ::1, fc00::/7, fe80::/10, IPv4-in-IPv6 …).
+  Grenzen: Wer in Element „Peer-to-Peer erlauben“ selbst einschaltet, gibt der Gegenseite seine eigene IP-Adresse. Bei Sperre/Bann gelten schon
+  ausgegebene TURN-Zugangsdaten bis zu 1 h weiter (Synapse gibt danach keine neuen aus). Element X (neue Mobil-App) ruft nur über Element Call
+  an – dafür gibt es hier noch keinen eigenen Dienst (s. Gruppenanrufe); die klassische Element-App nutzt `turn_uris` wie Element Web.
 - **Anmeldung:** nur „Mit GhostNode anmelden“ (OIDC, Recht `chat.access`, Kennung = Konto-Nummer). Eigene Registrierung, Passwörter und
   Gäste sind aus. Admin-Schnittstelle `/_synapse/admin` ist von außen gesperrt; ein lokaler System-Admin `gnsystem` (Token nur in
   `/etc/ghostnode/matrix.env`) gleicht ab.
@@ -1443,7 +1448,8 @@ wenn der Dienst eingerichtet ist.
 - **Föderation:** Standard **aus** (`federation_domain_whitelist: []`, kein Federation-Listener, nginx 404). Mit `--foederation=an` über
   Port **443** (Delegation per `/.well-known/matrix/server`) – Port 8448 bleibt zu; mit `--erlaubt=…` nur diese Server. Schlüssel nie über matrix.org.
 - **Jugendschutz / Not-Aus:** keine 18+-Räume; öffentliche Raumliste nur durch Admins. Not-Aus der Webseite → innerhalb einer Minute nginx 503
-  für matrix. und chat. (`ghostnode-matrix-wache.timer`, eigene Sperre).
+  für matrix. und chat. (`ghostnode-matrix-wache.timer`, eigene Sperre); beim Übergang in den Not-Aus startet die Wache coturn einmal neu →
+  laufende Anrufe enden sofort (ohne Synapse kein ICE-Neustart, kein neuer Anruf); Nexus-Chat-Anrufe verbinden sich danach ggf. neu.
 - **Firewall:** nichts Neues – nur 80/443 (Anrufe nutzen die TURN-Ports 3478, 5349/tcp und das Relais 49160–49400/udp, die der Teil „turn“ öffnet).
 - **Backups:** Hook `backup.d/matrix.sh` im täglichen, verschlüsselten Server-Backup: `pg_dump`, `/var/lib/ghostnode-matrix/synapse`
   (Signaturschlüssel, homeserver.yaml, eigene Medien) und die Einstellungen. Ohne Signaturschlüssel ist der Server für andere ein neuer.

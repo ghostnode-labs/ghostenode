@@ -593,6 +593,25 @@ t $(( $? == 0 )) "📞 an: TURN-Adressen, Geheimnis-Datei, Element mit Anruf-Kno
 mx_status > "$T/mxstat"; grep -q 'Anrufe 1:1:' "$T/mxstat"; t $(( $? == 0 )) "📞 ghostnode matrix status nennt die Anrufe"
 ! grep -qF "$TSEC" "$ARGV" "$MX_LOG" "$MX_STATE" "$OUT" "$T/cstat" "$T/mxstat" "$MX_WEB_ROOT/current/config.json" "$MX_COMPOSE_DIR/docker-compose.yml" "$MX_CONF" "$MX_ENV"
 t $(( $? == 0 )) "📞 TURN-Geheimnis nie in argv, Protokoll, Stand, Ausgaben, Element-Konfiguration, Compose, Einstellungen"
+# Not-Aus beendet laufende Anrufe (coturn-Neustart verwirft alle Relais-Zuteilungen) – nur einmal beim Übergang
+: > "$LOG"; PANIK=true; mx_wache auto; mx_wache auto
+[ "$(grep -c 'systemctl try-restart coturn' "$LOG")" = 1 ] && [ -f "$MX_HOME/panik-down" ]; t $(( $? == 0 )) "📞 Not-Aus: TURN-Server einmal neu gestartet (laufende Anrufe enden sofort)"
+PANIK=false; mx_wache auto; [ "$(grep -c 'coturn' "$LOG")" = 1 ]; t $(( $? == 0 )) "📞 Not-Aus vorbei: kein weiterer Neustart"
+mv "$MX_TURN_CONF" "$T/turn.weg"; : > "$LOG"; PANIK=true; mx_wache auto; PANIK=false; mx_wache auto; mv "$T/turn.weg" "$MX_TURN_CONF"
+! grep -q 'coturn' "$LOG"; t $(( $? == 0 )) "📞 Not-Aus ohne coturn hier: kein Neustart-Versuch"
+# Prüfen und Lesen über dieselbe geöffnete Datei
+( stat() { if [ "${*: -1}" = "$MX_TURN_CONF" ]; then echo 1:1; else command stat "$@"; fi; }; mx_turn_secret >/dev/null ); t $(( $? != 0 )) "📞 geöffnete Datei ≠ Pfad (Tausch zwischen Prüfung und Lesen) → nicht benutzt"
+mx_turn_secret > "$T/tsec.out"; is "$(cat "$T/tsec.out")" "$TSEC" "📞 Geheimnis über die geprüfte Datei gelesen"; rm -f "$T/tsec.out"
+# coturn (Teil „turn“): kein offenes Relais, keine Brücke ins Server-Netz (SSRF), Zugangsdaten nur zeitlich begrenzt
+TMOD="$HERE/../../server/module/18-turn.sh"
+for l in use-auth-secret no-cli no-multicast-peers no-loopback-peers no-tcp-relay fingerprint 'realm=\$DOMAIN' 'user-quota=[0-9]+' 'total-quota=[0-9]+' \
+    'denied-peer-ip=0\.0\.0\.0-0\.255\.255\.255' 'denied-peer-ip=10\.0\.0\.0-10\.255\.255\.255' 'denied-peer-ip=100\.64\.0\.0-100\.127\.255\.255' \
+    'denied-peer-ip=127\.0\.0\.0-127\.255\.255\.255' 'denied-peer-ip=169\.254\.0\.0-169\.254\.255\.255' 'denied-peer-ip=172\.16\.0\.0-172\.31\.255\.255' \
+    'denied-peer-ip=192\.168\.0\.0-192\.168\.255\.255' 'denied-peer-ip=::' 'denied-peer-ip=::1' 'denied-peer-ip=::ffff:0\.0\.0\.0-::ffff:255\.255\.255\.255' \
+    'denied-peer-ip=fc00::-fdff(:ffff){7}' 'denied-peer-ip=fe80::-febf(:ffff){7}'; do
+    grep -qxE "$l" "$TMOD" || { t 0 "📞 coturn-Einstellung enthält „$l“"; continue; }; t 1 "coturn $l"; done
+grep -qF 'no-tlsv1\nno-tlsv1_1\n' "$TMOD" && ! grep -qE '^(allowed-peer-ip|lt-cred-mech|no-auth|cli-password)' "$TMOD"; t $(( $? == 0 )) "📞 coturn: kein TLS 1.0/1.1, keine Ausnahmen, keine Dauer-Passwörter, keine Konsole"
+
 # 🔞-Räume: kein eigener Weg – dieselben (Ende-zu-Ende-)Regeln, kein Dienst außerhalb des Servers
 ! grep -qE 'jitsi|element_call|turn_|mx_calls|mx_turn' <(sed -n '/^mx_strip_sync()/,/^}/p' "$MOD"); t $(( $? == 0 )) "📞 🔞-Abgleich richtet keinen eigenen Anruf-Weg ein"
 

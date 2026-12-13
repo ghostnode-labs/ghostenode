@@ -658,7 +658,9 @@ mx_wache_apply() {   # mx_wache_apply 1|0 – idempotent; nie „die“
     local mark=$MX_HOME/panik-down
     if [ "$1" = 1 ]; then
         if [ ! -f "$mark" ] || ! grep -q 'GN-MATRIX-NOTAUS' "$MX_NGINX_DIR/sites-available/$MX_SITE" 2>/dev/null; then
+            local neu=0; [ -f "$mark" ] || neu=1
             install -d -m 0700 "$MX_HOME"; date +%s > "$mark"
+            [ "$neu" = 1 ] && mx_calls_cut
             if MX_NOTAUS=1 mx_nginx_write leise; then ok "Not-Aus der Webseite: GhostChat gesperrt (nginx 503 – auch keine Föderation)"; mx_state || true
             else warn "Not-Aus: nginx-503-Block nicht übernommen (nginx -t: $MX_NGINX_WHY) – nächster Versuch in 1 min."; return 1; fi
         fi
@@ -766,12 +768,19 @@ print(json.dumps({"installed": True, "url": "https://" + a[1], "web_url": "https
 MX_TURN_CONF=${MX_TURN_CONF:-/etc/turnserver.conf}
 MX_TURN_CERT=${MX_TURN_CERT:-/etc/coturn/certs/fullchain.pem}
 mx_turn_secret() {   # → Geheimnis von coturn auf stdout (nur in Datei/Variable umleiten, nie als Argument); Rückgabe 1 = fehlt/unsicher/ungültig
-    local f=$MX_TURN_CONF s
+    # Prüfen und Lesen über DIESELBE geöffnete Datei (fd 0): kein Austausch zwischen Prüfung und Lesen (TOCTOU), keine Verknüpfung
+    local f=$MX_TURN_CONF s c st
     [ -f "$f" ] && [ ! -L "$f" ] || return 1
-    [ "$(stat -c %u "$f" 2>/dev/null)" = "$(id -u)" ] || return 1                 # root (in Tests: der ausführende Benutzer)
-    (( ! (8#$(stat -c %a "$f" 2>/dev/null || echo 777) & 8#022) )) || return 1   # von niemand sonst änderbar
-    grep -qx 'use-auth-secret' "$f" || return 1                                   # nur zeitlich begrenzte Zugangsdaten (REST-API-Verfahren)
-    s=$(sed -n 's/^static-auth-secret=//p' "$f" | tail -n 1)
+    {
+        st=$(stat -L -c '%u %a %d:%i' /dev/stdin 2>/dev/null) || return 1
+        [ "${st##* }" = "$(stat -c %d:%i "$f" 2>/dev/null)" ] || return 1          # geöffnete Datei = der Pfad selbst (keine Verknüpfung/kein Tausch)
+        [ "${st%% *}" = "$(id -u)" ] || return 1                                      # root (in Tests: der ausführende Benutzer)
+        st=${st#* }; st=${st%% *}
+        (( ! (8#$st & 8#022) )) || return 1                                           # von niemand sonst änderbar
+        c=$(head -c 65536)
+    } < "$f" || return 1
+    grep -qx 'use-auth-secret' <<<"$c" || return 1                                   # nur zeitlich begrenzte Zugangsdaten (REST-API-Verfahren)
+    s=$(sed -n 's/^static-auth-secret=//p' <<<"$c" | tail -n 1)
     [[ "$s" =~ ^[A-Za-z0-9]{32,128}$ ]] || return 1
     printf '%s\n' "$s"
 }
@@ -794,6 +803,14 @@ mx_turn_reachable() {   # coturn läuft und lauscht auf 3478
     ss -lntuH 2>/dev/null | awk '{print $5}' | grep -qE ':3478$'
 }
 mx_calls_on() { [ "${MX_CALLS:-1}" = 1 ] && mx_turn_ready; }
+mx_calls_cut() {   # 📞 Not-Aus: laufende Anrufe sofort beenden – coturn neu starten verwirft ALLE Relais-Zuteilungen. Synapse ist ab jetzt
+    # hinter nginx 503: kein neuer Anruf, kein ICE-Neustart (Kandidaten laufen über Synapse) – die Anrufe kommen nicht wieder.
+    # Nur einmal beim Übergang in den Not-Aus; betrifft auch Nexus-Chat-Anrufe (data/keys/turn.json), die sich danach neu verbinden können.
+    [ -e "$MX_TURN_CONF" ] || return 0                                            # coturn nicht auf diesem Server
+    if systemctl try-restart coturn >/dev/null 2>&1; then ok "Not-Aus: laufende Anrufe beendet (TURN-Server neu gestartet)"
+    else warn "Not-Aus: TURN-Server nicht neu gestartet – laufende Anrufe enden spätestens, wenn ihre Zugangsdaten ablaufen (≤ 1 h)."; fi
+    return 0
+}
 mx_calls_files() {   # turn.secret schreiben/entfernen (atomar, 0600, UID 991) → MX_CALLS_OK=1|0, MX_CALLS_SEC_CHANGED=1|0
     local f=$MX_DATA/synapse/turn.secret tmp
     MX_CALLS_OK=0; MX_CALLS_SEC_CHANGED=0
@@ -1338,8 +1355,8 @@ cmd_matrix() {
         backup|sichern) mx_backup_now ;;
         wache) mx_wache "${ARGS[1]:-}" ;;
         sync|abgleich) mx_sync "${ARGS[1]:-}" ;;
-        strip|18) mx_strip_cmd ;;
-        anrufe|anruf|calls) mx_calls_cmd ;;   # 📞 Anrufe 1:1 über den eigenen TURN-Server   # 🔞 GhostStrip Chat (eigene Sperre, nie die globale)
+        strip|18) mx_strip_cmd ;;   # 🔞 GhostStrip Chat (eigene Sperre, nie die globale)
+        anrufe|anruf|calls) mx_calls_cmd ;;   # 📞 Anrufe 1:1 über den eigenen TURN-Server
         logs|log) mx_installed || die "Nicht eingerichtet."; mx_load
             mx_dc logs --no-color --tail 60 synapse 2>&1 | cut -c1-240 | LC_ALL=C sed -E 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/(access_token|password|secret|token)([=:"]+ *)[^ ,;&"]{6,}/\1\2•••/Ig' || true ;;
         *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]|sync|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|backup|remove [--daten-loeschen]|logs]" ;;
