@@ -11,7 +11,7 @@ require_once __DIR__ . '/../core/roles.php';
 const ROLES_ADMIN_ACTIONS = ['rl_create' => 'roles.manage', 'rl_save' => 'roles.manage', 'rl_delete' => 'roles.manage', 'rl_dup' => 'roles.manage',
     'rl_copyperms' => 'roles.manage', 'rl_reorder' => 'roles.manage', 'rl_move' => 'roles.manage', 'rl_member_add' => 'roles.manage',
     'rl_member_remove' => 'roles.manage', 'rl_settings' => 'roles.manage', 'rl_stepup' => 'roles.manage', 'rl_preview' => 'roles.manage',
-    'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage', 'tf_role' => 'roles.manage', 'tf_perms' => 'roles.manage', 'tf_idle' => 'roles.manage'];
+    'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage', 'tf_role' => 'roles.manage', 'tf_perms' => 'roles.manage', 'tf_idle' => 'roles.manage', 'tf_lock' => 'roles.manage'];
 
 /** Kontext für SuperAdmin: nur Zentrale (Web) und mit frischer Bestätigung (Passwort + 2FA, sv_stepup_ok aus server_tab.php) */
 function admin_roles_ctx(): array { return ['via' => 'web', 'stepup' => function_exists('sv_stepup_ok') && sv_stepup_ok()]; }
@@ -89,9 +89,12 @@ function admin_roles_post(string $act, array $in): string {
             if ($add) $out[] = twofa_request($me, 'rechte-dazu ' . implode(',', $add));
             if ($del) $out[] = twofa_request($me, 'rechte-weg ' . implode(',', $del));
             return implode(' ', $out);
-        case 'tf_idle':   // 🔐 Stufe „passkey“: Minuten ohne Zentrale bis zur neuen Bestätigung (länger = Schutz sinkt)
+        case 'tf_idle':   // 🔒 Sperre nach Leerlauf (Minuten; länger = Schutz sinkt)
             $_POST['back_q'] = 'twofa=1';
             return twofa_request($me, 'leerlauf ' . (int)($in['min'] ?? 0));
+        case 'tf_lock':   // 🔒 Bereich der Sperre: ganze Seite (Schutz steigt) oder nur Admin-Zentrale (Schutz sinkt → Geräte-Freigabe)
+            $_POST['back_q'] = 'twofa=1';
+            return twofa_request($me, 'sperre ' . (($in['scope'] ?? '') === 'seite' ? 'seite' : 'zentrale'));
         case 'rl_preview':
             $r = role_row($rid);
             if (!$r) throw new InvalidArgumentException('Rolle nicht gefunden.');
@@ -246,14 +249,16 @@ function admin_twofa_card(array $me): string {
         }
         $h .= '</div><button class="btn btn-sm">Rechte-Liste speichern</button></form>';
     }
-    // Stufe „passkey“: Leerlauf bis zur neuen Bestätigung
-    $idle = twofa_pk_idle();
-    $h .= '<h3 class="tf-h">🔑 Nur Passkey: neue Bestätigung nach</h3>';
-    if ($ro) $h .= '<p class="rl-note"><b>' . $idle . ' Minuten</b> ohne Admin-Zentrale.</p>';
+    // 🔒 Sperre nach Leerlauf (inc/core/twofa_lock.php): sperrt statt abzumelden; Passkey-Stufe: danach neue Bestätigung mit UV
+    $idle = twofa_pk_idle(); $site = twofa_lock_site();
+    $h .= '<h3 class="tf-h">🔒 Sperre nach Leerlauf (kein Abmelden)</h3><p class="rl-note">Für die Besitzerin, Konten mit Admin-Zugang und die Stufe „Nur Passkey/Schlüssel“: nach dieser Zeit ohne Aktivität wird die Sitzung <b>gesperrt</b> – die Seite bleibt mit allen Eingaben stehen. Entsperren mit Passkey/Windows Hello oder (wenn die Stufe es erlaubt) Passwort + Code. Abmelden und der Not-Aus gehen immer.</p>';
+    if ($ro) $h .= '<p class="rl-note"><b>' . $idle . ' Minuten</b> · ' . ($site ? 'ganze angemeldete Seite' : 'nur Admin-Zentrale') . '</p>';
     else {
         $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-f"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_idle"><label class="sr-only" for="tfIdle">Minuten</label><select id="tfIdle" name="min">';
-        foreach ([5, 10, 15, 30, 45, 60, 90, 120] as $mi) $h .= '<option value="' . $mi . '"' . ($mi === $idle ? ' selected' : '') . '>' . $mi . ' Minuten ohne Zentrale</option>';
+        foreach ([5, 10, 15, 30, 45, 60, 90, 120] as $mi) $h .= '<option value="' . $mi . '"' . ($mi === $idle ? ' selected' : '') . '>' . $mi . ' Minuten ohne Aktivität</option>';
         $h .= '</select><button class="btn btn-sm">Speichern</button></form>';
+        $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-f"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_lock"><label class="sr-only" for="tfLock">Bereich</label><select id="tfLock" name="scope">'
+            . '<option value="zentrale"' . ($site ? '' : ' selected') . '>nur Admin-Zentrale</option><option value="seite"' . ($site ? ' selected' : '') . '>ganze angemeldete Seite</option></select><button class="btn btn-sm">Speichern</button></form>';
     }
     $h .= '<p class="rl-note">„Nur Passkey/Schlüssel“ einschalten geht für eine eigene Rolle nur mit mindestens einem eingetragenen Passkey (besser zwei). Notfall nur als root: <code>ghostnode login 2fa-hebel-zuruecksetzen</code>.</p>';
     $h .= '<p class="rl-note">Schutz <b>senken</b> (niedrigere Stufe, Recht aus der Liste nehmen) braucht zusätzlich die Freigabe auf deinem Gerät (Admin-App), sobald ein Freigabe-Gerät eingetragen ist. Erhöhen gilt sofort. Alles steht im Audit-Log.</p>';
@@ -289,7 +294,7 @@ function admin_twofa_gate_page(array $me, string $kind): void {
             if ($av[$c]) echo '<button type="button" class="btn" data-wa-need data-wa-prove="' . $c . '" hidden>' . e($l) . '</button> ';
         echo '<button class="btn btn-gold">Weiter zur Zentrale</button><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p></form>'
             . '<p class="muted small" data-wa-unsupported hidden>Dieser Browser kann keine Passkeys – bitte einen aktuellen Browser nutzen.</p>'
-            . '<p class="muted small">Gilt, bis du ' . twofa_pk_idle() . ' Minuten nicht in der Zentrale warst. Passkey verloren? Nur als root auf dem Server: <code>ghostnode login 2fa-hebel-zuruecksetzen</code>.</p>';
+            . '<p class="muted small">Gilt, bis die Sitzung nach ' . twofa_pk_idle() . ' Minuten ohne Aktivität gesperrt wird. Passkey verloren? Nur als root auf dem Server: <code>ghostnode login 2fa-hebel-zuruecksetzen</code>.</p>';
     }
     echo '<form method="POST" action="admin.php" class="tf-gate-out"><input type="hidden" name="action" value="logout"><button class="btn btn-sm">Abmelden</button></form>'
         . '</div></main><script src="assets/js/webauthn.js?v=' . $v('assets/js/webauthn.js') . '"></script></body></html>';

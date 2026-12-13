@@ -30,3 +30,24 @@ Weiter zur Zentrale	Continue to the admin centre	Continuer vers le centre d'admi
 🔑 Passkey einrichten	🔑 Set up a passkey	🔑 Configurer une clé d'accès	🔑 パスキーを設定
 „Nur Passkey“ einschalten	Turn on “passkey only”	Activer « clé d'accès uniquement »	「パスキーのみ」を有効にする
 „Nur Passkey“ ausschalten (Geräte-Freigabe)	Turn off “passkey only” (device approval)	Désactiver « clé d'accès uniquement » (approbation sur l'appareil)	「パスキーのみ」を無効にする（デバイス承認）
+Sitzung gesperrt	Session locked	Session verrouillée	セッションはロック中
+Nach längerer Zeit ohne Aktivität ist diese Sitzung gesperrt – du bist weiter angemeldet, deine Eingaben auf der Seite bleiben erhalten.	After a long time without activity this session is locked – you are still signed in and what you entered on the page is kept.	Après une longue inactivité, cette session est verrouillée – vous restez connecté·e et vos saisies sur la page sont conservées.	長時間操作がなかったため、このセッションはロックされました。サインインは続いており、ページの入力内容は保持されています。
+Mit Passkey / Windows Hello entsperren	Unlock with passkey / Windows Hello	Déverrouiller avec une clé d’accès / Windows Hello	パスキー / Windows Hello でロック解除
+Code aus der Authenticator-App	Code from the authenticator app	Code de l’application d’authentification	認証アプリのコード
+Entsperren	Unlock	Déverrouiller	ロック解除
+Not-Aus (18+ aus)	Emergency stop (18+ off)	Arrêt d’urgence (18+ désactivé)	緊急停止（18+ オフ）
+Entsperren mit Passkey (PIN, Fingerabdruck, Gesicht) oder mit Passwort und Code.	Unlock with a passkey (PIN, fingerprint, face) or with password and code.	Déverrouillez avec une clé d’accès (PIN, empreinte, visage) ou avec mot de passe et code.	パスキー（PIN・指紋・顔）またはパスワードとコードでロック解除します。
+Deine 2FA-Stufe erlaubt nur Passkey oder Sicherheitsschlüssel mit PIN/Biometrie.	Your 2FA level only allows a passkey or security key with PIN/biometrics.	Votre niveau 2FA n’autorise qu’une clé d’accès ou une clé de sécurité avec PIN/biométrie.	あなたの 2FA レベルでは、PIN/生体認証付きのパスキーまたはセキュリティキーのみ使用できます。
+Für dein Konto ist kein passender Weg zum Entsperren eingerichtet – bitte abmelden und neu anmelden.	No suitable way to unlock is set up for your account – please sign out and sign in again.	Aucun moyen de déverrouillage adapté n’est configuré pour votre compte – veuillez vous déconnecter puis vous reconnecter.	このアカウントには適切なロック解除方法が設定されていません。サインアウトして再度サインインしてください。
+Entsperren fehlgeschlagen.	Unlock failed.	Échec du déverrouillage.	ロック解除に失敗しました。
+Dieser Browser kann keine Passkeys.	This browser cannot use passkeys.	Ce navigateur ne prend pas en charge les clés d’accès.	このブラウザーはパスキーに対応していません。
+Bitte am Gerät bestätigen (PIN, Fingerabdruck oder Gesicht) …	Please confirm on your device (PIN, fingerprint or face) …	Veuillez confirmer sur l’appareil (PIN, empreinte ou visage) …	デバイスで確認してください（PIN・指紋・顔）…
+Abgebrochen – bitte noch einmal versuchen.	Cancelled – please try again.	Annulé – veuillez réessayer.	キャンセルされました。もう一度お試しください。
+Prüfe …	Checking …	Vérification …	確認中 …
+Keine Verbindung – bitte noch einmal versuchen.	No connection – please try again.	Pas de connexion – veuillez réessayer.	接続できません。もう一度お試しください。
+Not-Aus: 18+ überall ausschalten?	Emergency stop: turn 18+ off everywhere?	Arrêt d’urgence : désactiver le 18+ partout ?	緊急停止：18+ をすべてオフにしますか？
+Not-Aus gesendet.	Emergency stop sent.	Arrêt d’urgence envoyé.	緊急停止を送信しました。
+Not-Aus konnte nicht gesendet werden.	Emergency stop could not be sent.	Impossible d’envoyer l’arrêt d’urgence.	緊急停止を送信できませんでした。
+Sperre nach Leerlauf (kein Abmelden)	Lock after idle (no sign-out)	Verrouillage après inactivité (sans déconnexion)	無操作後にロック（サインアウトなし）
+nur Admin-Zentrale	admin centre only	centre d’administration uniquement	管理センターのみ
+ganze angemeldete Seite	whole signed-in site	tout le site connecté	サインイン中のサイト全体

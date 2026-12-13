@@ -125,7 +125,10 @@ function current_user(bool $refresh = false): ?array {
     }
     $_SESSION['auth']['last'] = time();
     if (!empty($s['preview'])) $u = role_preview_apply($u, (int)$s['preview']);
-    return $user = $u;
+    $user = $u;
+    // 🔒 Sperre nach Leerlauf (inc/core/twofa_lock.php): gesperrt → 423/Sperrseite statt der Antwort (Abmelden + Not-Aus gehen immer)
+    if (function_exists('twofa_lock_enforce')) twofa_lock_enforce($user);
+    return $user;
 }
 
 /** Restzeit der Anmeldung in Sekunden, OHNE sie zu verlängern (für den Sitzungs-Wächter); null = nicht (mehr) angemeldet */
@@ -402,7 +405,7 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
     auth_start_session(user_load((int)$u['id']), $remember);
     $_SESSION['auth']['factors'] = array_values(array_unique($factors));   // 9.7: womit angemeldet (für OIDC-Freigaben nach Sicherheitsstufe)
     $_SESSION['auth']['rec'] = $recovery;
-    unset($_SESSION['auth']['no2fa'], $_SESSION['auth']['mfa_at']);   // neue Anmeldung: Stand nur aus DIESER Anmeldung (auth_login setzt no2fa danach)
+    unset($_SESSION['auth']['no2fa'], $_SESSION['auth']['mfa_at'], $_SESSION['gn_lock']);   // neue Anmeldung: Stand nur aus DIESER Anmeldung (auth_login setzt no2fa danach)
     auth_clear_fails();
     audit('Login', trim(($remember ? 'angemeldet bleiben' : '') . ($how ? ' · ' . $how : ''), ' ·'), 'info', $u);
 }

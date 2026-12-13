@@ -43,7 +43,7 @@ const TWOFA_MODES = [
 ];
 const TWOFA_RANK = ['aus' => 0, 'heikel' => 1, 'login' => 2, 'passkey' => 3];
 /** Stufe „passkey“: so viele Minuten ohne Admin-Zentrale, dann neue Bestätigung mit Passkey (Einstellung twofa_pk_idle, 5–120) */
-const TWOFA_PK_IDLE_DEFAULT = 30;
+const TWOFA_PK_IDLE_DEFAULT = 60;   // Besitzerin 2026-12-13: „Nach 60 Min Sperre, kein Logout.“ (inc/core/twofa_lock.php)
 const TWOFA_PK_IDLE_MIN = 5;
 const TWOFA_PK_IDLE_MAX = 120;
 /** Aktionen der Admin-Zentrale, die ohne Passkey-Tor gehen (Abmelden, Vorschau beenden) */
@@ -76,6 +76,8 @@ const TWOFA_HARD_FLOOR = [
     '🧩 Dienste und Server-Aufträge' => 'Dienste, Superuser, Backup-Ziele/Cloud-Zugänge (immer sv_stepup); übrige Server-Aufträge mit „Zusatz-Bestätigung“ (server_stepup) frisch, sonst 2FA-Beweis der Anmeldung',
     '🔐 Dieser 2FA-Hebel selbst' => 'nur die Besitzerin, frische Bestätigung, Senken mit Geräte-Freigabe',
 ];
+
+require_once __DIR__ . '/twofa_lock.php';   // 🔒 Sperre nach Leerlauf statt Abmelden
 
 // ---------------------------------------------------------------- Stufen
 
@@ -146,7 +148,9 @@ function twofa_pk_gate_ok(?array $u, bool $touch = true): bool {
     if (!$u || empty($u['id']) || session_status() !== PHP_SESSION_ACTIVE) return false;
     $s = $_SESSION['pk_uv'] ?? null;
     if (!is_array($s) || (int)($s['uid'] ?? 0) !== (int)$u['id'] || (int)($_SESSION['auth']['uid'] ?? 0) !== (int)$u['id']) return false;
-    if (time() - (int)($s['seen'] ?? 0) > twofa_pk_idle() * 60) { unset($_SESSION['pk_uv']); return false; }
+    // Leerlauf: seit 2026-12-13 über die Sperre (inc/core/twofa_lock.php) – sie sperrt die Sitzung nach twofa_pk_idle() Minuten ohne Aktivität
+    // (statt die Seite durch das Tor zu ersetzen; Eingaben bleiben) und verwirft dabei pk_uv
+    if (twofa_lock_eval($u)['locked']) return false;
     if ($touch) $_SESSION['pk_uv']['seen'] = time();
     return true;
 }
@@ -284,6 +288,7 @@ function twofa_arg_parse(string $arg): ?array {
     if (preg_match('/^besitzerin-passkey (an|aus)$/', $arg, $m)) return ['kind' => 'ownpk', 'on' => $m[1] === 'an'];
     if (preg_match('/^leerlauf (\d{1,3})$/', $arg, $m) && (int)$m[1] >= TWOFA_PK_IDLE_MIN && (int)$m[1] <= TWOFA_PK_IDLE_MAX) return ['kind' => 'idle', 'min' => (int)$m[1]];
     if (preg_match('/^besitzerin (ohne-2fa|mit-2fa)$/', $arg, $m)) return ['kind' => 'besitzerin', 'on' => $m[1] === 'ohne-2fa'];
+    if (preg_match('/^sperre (seite|zentrale)$/', $arg, $m)) return ['kind' => 'sperre', 'on' => $m[1] === 'seite'];
     if (preg_match('/^rechte-(weg|dazu) ([a-z0-9_.]+(?:,[a-z0-9_.]+){0,79})$/', $arg, $m)) {
         $p = explode(',', $m[2]);
         if (array_diff($p, array_keys(PERMISSIONS)) || count(array_unique($p)) !== count($p)) return null;
@@ -297,6 +302,7 @@ function twofa_change_lowers(array $c): bool {
     if ($c['kind'] === 'besitzerin') return $c['on'];
     if ($c['kind'] === 'ownpk') return !$c['on'];
     if ($c['kind'] === 'idle') return $c['min'] > twofa_pk_idle();
+    if ($c['kind'] === 'sperre') return !$c['on'];
     return !$c['add'];
 }
 /** Text fürs Protokoll */
@@ -304,7 +310,8 @@ function twofa_change_label(array $c): string {
     if ($c['kind'] === 'rolle') { $r = role_row($c['rid']); return 'Rolle „' . ($r['name'] ?? '#' . $c['rid']) . '“: ' . TWOFA_MODES[$c['mode']][0]; }
     if ($c['kind'] === 'besitzerin') return $c['on'] ? 'Besitzerin: Anmeldung ohne 2FA AN' : 'Besitzerin: Anmeldung ohne 2FA AUS (2FA beim Anmelden)';
     if ($c['kind'] === 'ownpk') return $c['on'] ? 'Besitzerin: Admin-Zentrale nur mit Passkey AN' : 'Besitzerin: Admin-Zentrale nur mit Passkey AUS';
-    if ($c['kind'] === 'idle') return 'Passkey-Stufe: neue Bestätigung nach ' . $c['min'] . ' Minuten ohne Zentrale';
+    if ($c['kind'] === 'idle') return 'Sperre nach ' . $c['min'] . ' Minuten ohne Aktivität (Passkey-Stufe: danach neue Bestätigung)';
+    if ($c['kind'] === 'sperre') return $c['on'] ? 'Sperre nach Leerlauf: ganze angemeldete Seite' : 'Sperre nach Leerlauf: nur Admin-Zentrale';
     return ($c['add'] ? 'Rechte-Liste + ' : 'Rechte-Liste − ') . implode(', ', $c['perms']);
 }
 /** Änderung schreiben (Prüfungen macht der Aufrufer) → Meldung */
@@ -320,6 +327,8 @@ function twofa_apply(array $c, ?array $actor, string $via): string {
         set_setting('twofa_owner_passkey', $c['on'] ? (string)$own : '');
     } elseif ($c['kind'] === 'idle') {
         set_setting('twofa_pk_idle', (string)$c['min']);
+    } elseif ($c['kind'] === 'sperre') {
+        set_setting('twofa_lock_site', $c['on'] ? '1' : '0');
     } elseif ($c['kind'] === 'besitzerin') {
         $own = auth_owner_id();
         if ($own <= 0) throw new InvalidArgumentException('Keine Besitzerin eingetragen.');

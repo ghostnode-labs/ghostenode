@@ -93,17 +93,18 @@ t(throws(fn() => $prove($mO, $KA, false), '/Prüfung am Gerät/') && twofa_admin
 auth_clear_fails(); auth_account_clear($ownName);
 $prove($mO, $KA, true);
 t(twofa_admin_gate($mO, 'overview', '') === '' && twofa_session_proved($mO), 'Passkey mit Prüfung am Gerät: Zentrale offen, Anmeldung gilt als 2FA-bewiesen');
-// Leerlauf
-$_SESSION['pk_uv']['seen'] = time() - 29 * 60;
-t(twofa_admin_gate($mO, 'overview', '') === '' && time() - (int)$_SESSION['pk_uv']['seen'] < 5, 'innerhalb von 30 Minuten: offen, jeder Aufruf verlängert');
-$_SESSION['pk_uv']['seen'] = time() - 31 * 60;
-t(twofa_admin_gate($mO, 'overview', '') === 'gate' && !isset($_SESSION['pk_uv']), 'nach 30 Minuten ohne Zentrale: neue Bestätigung nötig');
+// Leerlauf (seit 2026-12-13 über die Sperre, inc/core/twofa_lock.php: Standard 60 Minuten, sperrt statt abzumelden)
+$_SESSION['gn_lock']['last'] = time() - 59 * 60;
+t(twofa_admin_gate($mO, 'overview', '') === '' && twofa_pk_idle() === 60, 'innerhalb von 60 Minuten (Standard): offen');
+$_SESSION['gn_lock']['last'] = time() - 61 * 60;
+t(twofa_admin_gate($mO, 'overview', '') === 'gate' && !isset($_SESSION['pk_uv']) && !empty($_SESSION['gn_lock']['locked']) && !empty($_SESSION['auth']['uid']),
+    'nach 60 Minuten ohne Aktivität: Sitzung gesperrt (nicht abgemeldet), Passkey-Bestätigung verworfen');
 $mO2 = $login($OWN, ['password', 'totp']); $fresh($mO2);   // (Anmeldung neu, frisch bestätigt – für die Leerlauf-Einstellung)
 $_SESSION['pk_uv'] = ['uid' => $OWN, 'at' => time(), 'seen' => time()];
 twofa_request($mO2, 'leerlauf 10');
 t(twofa_pk_idle() === 10 && throws(fn() => twofa_request($mO2, 'leerlauf 3')) && throws(fn() => twofa_request($mO2, 'leerlauf 200')), 'Leerlauf einstellbar (5–120 Minuten), kürzer gilt sofort');
-$_SESSION['pk_uv']['seen'] = time() - 11 * 60;
-t(twofa_admin_gate($mO2, 'overview', '') === 'gate', 'Leerlauf 10 Minuten: nach 11 Minuten neu bestätigen');
+$_SESSION['gn_lock'] = ['uid' => $OWN, 'last' => time() - 11 * 60, 'locked' => 0, 'at' => 0, 'tries' => 0, 'try_at' => 0];
+t(twofa_admin_gate($mO2, 'overview', '') === 'gate' && twofa_lock_eval($mO2)['locked'], 'Leerlauf 10 Minuten: nach 11 Minuten gesperrt, neu bestätigen');
 // fester Boden mit Passkey
 $mO = $login($OWN, ['password']);
 t(throws(fn() => sv_stepup($mO, $pw, '', true)) && !twofa_fresh_ok($mO), 'fester Boden: Passwort ohne Passkey-Bestätigung reicht nicht');
