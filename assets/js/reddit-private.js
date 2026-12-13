@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only
  * „Reddit (privat)“ in Nexus Pulse – wird nur für die Besitzerin ins HTML geschrieben (nexus.php, rp_visible()).
- * Alle Daten kommen serverseitig über die Social API; hier gibt es keinen Schlüssel und keine Adresse eines Dienstes. Texte werden maskiert. */
+ * Alle Daten kommen serverseitig über die GhostSocial API; hier gibt es keinen Schlüssel und keine Adresse eines Dienstes. Texte werden maskiert. */
 (function () {
     'use strict';
     const K = window.NexusWebKit, box = document.getElementById('rpPane');

@@ -21,6 +21,7 @@ require_once __DIR__ . '/inc/admin/voice_tab.php';   // Voice 2.0: Sprachräume 
 require_once __DIR__ . '/inc/admin/market_tab.php';   // 9.3: Marktplatz 2.0 – Prüfung, Meldungen, Einstellungen (Recht market.manage)
 require_once __DIR__ . '/inc/admin/creator_tab.php';   // 9.3: Creator-Seiten & Auftrags-Board (Recht creator.moderate)
 require_once __DIR__ . '/inc/admin/community_tab.php';   // 9.3: Newsletter (newsletter.manage) + Kollab-Suche (collab.moderate)
+require_once __DIR__ . '/inc/admin/landing_card.php';   // 🖼 Startseite: Bilder der Dienste (pages.manage)
 require_once __DIR__ . '/inc/admin/gamehub_tab.php';   // 🎮 Game Hub: Import, Feeds, Schalter, Prüf-Warteschlange (gamehub.moderate / system.manage)
 require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showcase, Tutorials (contests.manage / showcase.edit / tutorials.review)
 require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
@@ -252,6 +253,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
       + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     $perm_for += LEGAL_ADMIN_ACTIONS;   // 📜 Rechtstexte
+    $perm_for += LANDING_ADMIN_ACTIONS;   // 🖼 Startseite: Bilder der Dienste (inc/admin/landing_card.php)
     $perm_for += GH_ADMIN_ACTIONS;   // 🎮 Game Hub (inc/admin/gamehub_tab.php)
     $perm_for += DST_ADMIN_ACTIONS;   // 🧩 Dienste (inc/admin/dienste_tab.php, über sv_request; Superuser/Besitzerin + Step-up prüft das Modul)
     $perm_for += NCT_ADMIN_ACTIONS;   // ☁️ Nextcloud → Werkzeuge (inc/admin/nextcloud_tools.php, über sv_request)
@@ -340,6 +342,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(ROLES_ADMIN_ACTIONS[$act])) { $msg = admin_roles_post($act, $_POST); $act = '__done'; }
         if ($act === 'rl_selfcolor') { if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.'); $msg = roles_self_color((int)$me['id'], (int)($_POST['self_color'] ?? 0)); $act = '__done'; }   // Farbrolle selbst wählen (Mein Konto)   // 🛡️ Rollen (Rangfolge-Regeln in inc/core/roles.php)   // 9.6: Mastodon (Rollen, Altersfrage, Sperrliste)
         if (isset(LEGAL_ADMIN_ACTIONS[$act])) { $msg = admin_legal_post($act, $_POST); $act = '__done'; }   // 📜 Rechtstexte (Recht + Besitzerin prüft das Modul, Audit dort)
+        if (isset(LANDING_ADMIN_ACTIONS[$act])) { $msg = admin_landing_post($act, $_POST); $act = '__done'; }   // 🖼 Startseite: Bilder (Recht prüft das Modul)
         if (isset(GH_ADMIN_ACTIONS[$act])) { $msg = admin_gh_post($act, $_POST); $act = '__done'; }   // 🎮 Game Hub (Rechte prüft das Modul)
         if (isset(C93_ADMIN_ACTIONS[$act])) { $msg = admin_c93_post($act, $_POST); $act = '__done'; }   // Rechte je Aktion in admin_c93_post
         switch ($act) {
@@ -1959,6 +1962,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 </table>
             </div>
         </div>
+        <?php admin_landing_view(); ?>
         <div class="tpl-info">
             <?php foreach (PAGE_TEMPLATES as [$ic, $name, $desc]): ?><div class="panel"><b><?php echo $ic . ' ' . e($name); ?></b><p class="muted small"><?php echo e($desc); ?></p></div><?php endforeach; ?>
         </div>

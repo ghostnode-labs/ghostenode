@@ -142,7 +142,8 @@ UD=$T/units; mkdir -p "$UD"; HAS_SYSTEMD=1
 ( unit_dir() { :; }; write_unit_dir=$UD; f() { sed "s#/etc/systemd/system#$UD#g" <(declare -f write_unit) > "$T/wu.sh"; . "$T/wu.sh"; write_unit ghostnode-bot "Bot" /opt/bot bot.js /etc/ghostnode/bot.env gn-bot /opt/bot/data /etc/ghostnode/socialapi-bot.env /etc/ghostnode/strip-bot.env; }; f )
 grep -qx 'EnvironmentFile=-/etc/ghostnode/strip-bot.env' "$UD/ghostnode-bot.service" && grep -qx 'EnvironmentFile=-/etc/ghostnode/socialapi-bot.env' "$UD/ghostnode-bot.service"; t $(( $? == 0 )) "Bot-Einheit liest strip-bot.env (optional)"
 grep -q '"$CONF_DIR/socialapi-bot.env" "$CONF_DIR/strip-bot.env"' "$HERE/../../server/module/10-bot.sh"; t $(( $? == 0 )) "gn-bot übergibt strip-bot.env"
-! grep -rqiE 'ghoststrip|darkroom|stripapi|strip\.php|strip_' "$HERE/../../server/socialapi/app.js" "$HERE/../../server/socialapi/lib"; t $(( $? == 0 )) "GhostStrip ist kein Teil der GhostSocial-API (server/socialapi)"
+# (Erwähnungen von „darkroom/ghoststrip“ in der Sperrliste der GhostSocial-API sind gewollt – geprüft wird, dass sie den Strip-Weg nie benutzt)
+! grep -rqiE 'stripapi|strip\.php|ghostnode-strip|STRIP_(WEB|BOT)_KEY|GN_STRIP|strip_optin|strip\.env' "$HERE/../../server/socialapi/app.js" "$HERE/../../server/socialapi/lib"; t $(( $? == 0 )) "GhostStrip ist kein Teil der GhostSocial-API (server/socialapi)"
 
 # ---- Darkroom-Abfrage (PHP, Laravel-Attrappe über Arrays): Schema-Annahmen Pixelfed v0.15.2 (Review 2026-12-13) – nur öffentliche, lokale,
 # nicht gelöschte Foto-Beiträge mit verarbeiteten Bildern von OIDC-Konten ohne Sperre/Löschung/Privat/Moderation

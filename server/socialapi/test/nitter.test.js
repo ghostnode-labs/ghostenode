@@ -207,7 +207,7 @@ test('Nitter: zu große Antwort und fremde Medien-Rechner werden verworfen', asy
 const { createUpstream } = require('../lib/upstream');
 const LENV = { SOCIALAPI_NITTER: 'besitzerin', SOCIALAPI_NITTER_LOCAL: '127.0.0.1:18100', SOCIALAPI_NITTER_INSTANCES: 'a.example' };
 
-test('Nitter lokal: Konfiguration – nur genau 127.0.0.1:<Port 1024–65535>, nie die Social API selbst', () => {
+test('Nitter lokal: Konfiguration – nur genau 127.0.0.1:<Port 1024–65535>, nie die GhostSocial API selbst', () => {
     const { nitterLocal } = require('../lib/config');
     assert.deepEqual(nitterLocal('127.0.0.1:18100'), { host: '127.0.0.1', port: 18100, id: '127.0.0.1:18100' });
     assert.equal(nitterLocal(''), null);
@@ -222,7 +222,7 @@ test('Nitter lokal: Konfiguration – nur genau 127.0.0.1:<Port 1024–65535>, n
     assert.deepEqual([c.nitter.local && c.nitter.local.port, c.nitter.instances, c.nitter.localBackoffMs], [18100, [], 60000]);
     c = load({ SOCIALAPI_NITTER_LOCAL: '127.0.0.1:18094', PORT: '18094' });
     assert.equal(c.nitter.local, null);
-    assert.ok(c.warnings.some(w => /Social API selbst/.test(w)));
+    assert.ok(c.warnings.some(w => /GhostSocial API selbst/.test(w)));
     // localhost-Namen bleiben in der Liste fremder Instanzen weiterhin verboten
     assert.deepEqual(nitterInstances('127.0.0.1:18100,localhost,a.example'), ['a.example']);
 });

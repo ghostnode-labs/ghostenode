@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für die 18+-Galerie-Quelle „𝕏 X“ (FxTwitter über die GhostNode Social API, 9.8) – nur Mocks, kein Netz, keine echten Konten.
+ * Tests für die 18+-Galerie-Quelle „𝕏 X“ (FxTwitter über die GhostSocial API, 9.8) – nur Mocks, kein Netz, keine echten Konten.
  *   php tools/tests/nsfw_x_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/nsfw_x_test.php     (gegen ein lokales Test-MySQL/MariaDB)
  */

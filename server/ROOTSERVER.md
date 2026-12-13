@@ -983,7 +983,7 @@ ghostnode gamehub aus | an              # Zeitplan entfernen / wieder einrichten
 | Moderation | Recht `gamehub.moderate` (Administratoren haben es): Cheats & Codes prüfen; ab 3 Meldungen geht ein freigegebener Beitrag automatisch zurück in die Warteschlange. Alles steht im Protokoll. Bei Not-Aus/Wartung sind Einreichen, Bewerten, Melden gesperrt. |
 | Tests | `tools/tests/gamehub_test.php` (SQLite und MySQL, nur Attrappen – nie echtes Wikidata), `tools/tests/gamehub_root_test.sh`. |
 
-## Social API (🌐 optional)
+## GhostSocial API (🌐 optional)
 
 Ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube und X: Webseite (Nexus Pulse) und später der Discord-Bot fragen nur noch ihn, nicht mehr jede Plattform einzeln. Konzept, Rechtsprüfung je Plattform, Endpunkte und Modelle: [`docs/social-api.md`](../docs/social-api.md). Ohne den Befehl ändert sich auf dem Server nichts.
 
@@ -1035,16 +1035,16 @@ ghostnode socialapi remove      # Dienst, Code, Zwischenspeicher und Schlüssel 
 
 ## Eigene Nitter-Instanz (🐦 optional, Grauzone – nur für die Besitzerin)
 
-Alle öffentlichen Nitter-Instanzen blockieren Server-RSS; deshalb kann die Social API eine **eigene** Nitter-Instanz fragen. Konzept und Einstufung: [`docs/social-api.md`](../docs/social-api.md) 3.2c.
+Alle öffentlichen Nitter-Instanzen blockieren Server-RSS; deshalb kann die GhostSocial API eine **eigene** Nitter-Instanz fragen. Konzept und Einstufung: [`docs/social-api.md`](../docs/social-api.md) 3.2c.
 
 ```bash
 ghostnode nitter install            # Docker (wie Panel/Mastodon), Abbilder zedeus/nitter + Valkey (Tag + Digest), Dienst ghostnode-nitter, nur 127.0.0.1:18100;
-                                    # stellt die Social API auf die eigene Instanz (zuerst) und startet sie neu
+                                    # stellt die GhostSocial API auf die eigene Instanz (zuerst) und startet sie neu
 ghostnode nitter konto              # X-ZWEITKONTO: Cookies auth_token + ct0 unsichtbar eingeben (Browser → Entwicklerwerkzeuge → Cookies von x.com)
 ghostnode nitter konto liste        # nur Namen · konto entfernen NR|@NAME
-ghostnode nitter status             # Dienst, lokale Antwort, Anzahl Konten (nie Werte), letzter Fehler (geschwärzt), Kopplung an die Social API
+ghostnode nitter status             # Dienst, lokale Antwort, Anzahl Konten (nie Werte), letzter Fehler (geschwärzt), Kopplung an die GhostSocial API
 ghostnode nitter update             # feste Abbilder abgleichen (macht auch „ghostnode update“, nur wenn eingerichtet)
-ghostnode nitter entfernen          # Dienst + Compose + hinterlegte Cookies löschen, Social API lösen
+ghostnode nitter entfernen          # Dienst + Compose + hinterlegte Cookies löschen, GhostSocial API lösen
 ```
 
 - **Grauzone:** Nitter liest X mit einem echten X-Konto – X kann es sperren. **Nie das Hauptkonto.** Abmelden im Browser macht die Cookies ungültig (dann neu eintragen).
@@ -1406,6 +1406,40 @@ Einstellungen, Instanzen) öffnen; danach `ghostnode pixelfed logs` bzw. `storag
 eintragen (wird beim nächsten Lauf überschrieben), sondern im Script `pxf_pool_text` anpassen – bei Bedarf als Einstellung in
 `/etc/ghostnode/pixelfed.conf` (z. B. eigener Schlüssel für die gesperrten Funktionen) nachrüsten und dann `ghostnode pixelfed install`.
 
+## GhostChat – Matrix-Chat (💬 optional, `ghostnode matrix`)
+
+```bash
+ghostnode matrix install [--domain=matrix.<domain>] [--web=chat.<domain>] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]
+ghostnode matrix update        # festen Stand (MX_IMAGE + MX_ELEMENT_* oben in server/module/71-matrix.sh) einspielen – Backup vorher
+ghostnode matrix backup        # nur GhostChat: geprüft, mit den age-Empfängern verschlüsselt → /var/backups/ghostnode/matrix-*.tar.age
+ghostnode matrix sync | status | logs | remove [--daten-loeschen]
+```
+
+**Vorher:** DNS-Einträge `matrix.<domain>` und `chat.<domain>` (A/AAAA auf den Server, oder Wildcard `*`), dann `ghostnode backup` und
+`ghostnode update` (die Webseite muss `tools/matrix-oidc.php` kennen). **Danach:** Zentrale → Rollen → Recht **`chat.access`** an die
+Rollen geben, die chatten dürfen – keine Rolle bekommt es von selbst. Die Webseite zeigt „💬 Chat“ (Leiste, Mein Bereich, Startseite) erst,
+wenn der Dienst eingerichtet ist.
+
+- **Homeserver:** Synapse (offizielles Abbild, Tag + Digest) + PostgreSQL (eigener Container, eigene Datenbank `synapse`, nur internes Netz),
+  Docker Compose `ghostnode-matrix`, Port nur `127.0.0.1:18130`. Konten heißen **`@name:<domain>`** (server_name = Hauptdomain, fest für immer);
+  `/.well-known/matrix/client` (und bei Föderation `/server`) liefert die Webseite selbst (`matrixwk.php`) – kein Eingriff in den nginx-Block der Hauptdomain.
+- **Web-Client:** Element Web auf `chat.<domain>` (fester Release, SHA-256), Marke „GhostChat“, eigener Server fest eingestellt; keine
+  Integrationen, Analyse, Karten, Jitsi/Element Call von element.io (Anrufe vorerst aus).
+- **Anmeldung:** nur „Mit GhostNode anmelden“ (OIDC, Recht `chat.access`, Kennung = Konto-Nummer). Eigene Registrierung, Passwörter und
+  Gäste sind aus. Admin-Schnittstelle `/_synapse/admin` ist von außen gesperrt; ein lokaler System-Admin `gnsystem` (Token nur in
+  `/etc/ghostnode/matrix.env`) gleicht ab.
+- **Zugangs-Abgleich (alle 5 min):** gesperrte, gebannte, abgelaufene Konten sofort gesperrt (`locked` – alle Sitzungen wirkungslos);
+  ohne Recht höchstens 25 je Lauf (mehr → nichts davon, Warnung); mit Recht wieder frei (nur, was der Abgleich selbst gesperrt hat).
+  Superuser der Webseite werden Synapse-Admin (nur über die OIDC-Zuordnung); entzogen wird nur, was der Abgleich vergeben hat.
+- **Föderation:** Standard **aus** (`federation_domain_whitelist: []`, kein Federation-Listener, nginx 404). Mit `--foederation=an` über
+  Port **443** (Delegation per `/.well-known/matrix/server`) – Port 8448 bleibt zu; mit `--erlaubt=…` nur diese Server. Schlüssel nie über matrix.org.
+- **Jugendschutz / Not-Aus:** keine 18+-Räume; öffentliche Raumliste nur durch Admins. Not-Aus der Webseite → innerhalb einer Minute nginx 503
+  für matrix. und chat. (`ghostnode-matrix-wache.timer`, eigene Sperre).
+- **Firewall:** nichts Neues – nur 80/443.
+- **Backups:** Hook `backup.d/matrix.sh` im täglichen, verschlüsselten Server-Backup: `pg_dump`, `/var/lib/ghostnode-matrix/synapse`
+  (Signaturschlüssel, homeserver.yaml, eigene Medien) und die Einstellungen. Ohne Signaturschlüssel ist der Server für andere ein neuer.
+- **Update:** Synapse migriert die Datenbank beim Start; ein Zurück auf eine ältere Version geht nur mit dem Backup von vorher.
+
 ## Darkroom – zweite Pixelfed-Instanz nur 18+ (🔞 optional, `ghostnode darkroom`)
 
 ```bash
@@ -1625,7 +1659,7 @@ Der Knoten kann zusätzlich der Sekundär-Nameserver ns2 sein (`ghostnode dns se
 
 ### Not-Aus / Wartung
 
-Auf Node 1 gibt es **keine** Wache, die Wings anhält (die Not-Aus-Wachen betreffen Pixelfed/FediFetcher/Social API; das Panel hat nur `ghostnode pelican wartung` für sich selbst). Der Not-Aus der Webseite betrifft 18+-Inhalte, nicht die Spielserver – Node 2 braucht deshalb keine eigene Wache (und hat auch keine Webseite, die ihn auslösen könnte). Wartung: Spielserver im Panel stoppen, dann `ghostnode wings stop`.
+Auf Node 1 gibt es **keine** Wache, die Wings anhält (die Not-Aus-Wachen betreffen Pixelfed/FediFetcher/GhostSocial API; das Panel hat nur `ghostnode pelican wartung` für sich selbst). Der Not-Aus der Webseite betrifft 18+-Inhalte, nicht die Spielserver – Node 2 braucht deshalb keine eigene Wache (und hat auch keine Webseite, die ihn auslösen könnte). Wartung: Spielserver im Panel stoppen, dann `ghostnode wings stop`.
 
 ### Zusatzspeicher (Storage Box) – **unsicher, nicht freigeschaltet**
 
@@ -1832,7 +1866,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/cloud.d/<name>.conf`, `/etc/ghostnode/rclone.conf`, `/var/lib/ghostnode/cloud.d/<name>.status` | nur mit Cloud-Kopie: Ziele (ohne Geheimnisse), Zugang (0600, nur root), letztes Ergebnis je Ziel (bis 9.5: `cloud.conf`/`cloud.status`, bleibt als `cloud.conf.vor-9.6`) |
 | `/var/lib/ghostnode-upload/` | 📤 GhostNode Upload: `pub/` (Dateien, Vorschau, Ansichtsseiten, Marken – liefert nginx unter `up.<domain>` aus), `q/` Quarantäne (0700), `upload.conf` (root) |
 | `/etc/ghostnode/fdroid/`, `/var/lib/ghostnode-fdroid/`, `$WEB_DIR/fdroid/` | nur mit F-Droid-Paketquelle: Signier-Schlüssel + Passwort (0600, nur root), Arbeitsordner (0700), veröffentlichte Quelle (statisch, root-eigen) |
-| `/opt/ghostnode/socialapi`, `/var/lib/ghostnode-socialapi`, `/etc/ghostnode/socialapi*.env` | nur mit Social API: Code (root-eigen), Zwischenspeicher + Not-Aus-Merker (0700 `gn-social`), Zugänge der Plattformen (0600) und Schlüssel der Aufrufer (0640) |
+| `/opt/ghostnode/socialapi`, `/var/lib/ghostnode-socialapi`, `/etc/ghostnode/socialapi*.env` | nur mit GhostSocial API: Code (root-eigen), Zwischenspeicher + Not-Aus-Merker (0700 `gn-social`), Zugänge der Plattformen (0600) und Schlüssel der Aufrufer (0640) |
 | `/opt/ghostnode/mcpvault`, `/var/lib/ghostnode-mcp`, `/etc/ghostnode/mcp*.env` | nur mit MCP-Server: Code (root-eigen), Vault-Klon + Tokens (SHA-256) + Audit-Log + Deploy-Key (0700 `gn-mcp`), Einstellungen (0600) und Verwaltungsschlüssel der Zentrale (0640) |
 | `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
 | `/opt/ghostnode/nextcloud`, `/var/lib/ghostnode-nextcloud`, `/etc/ghostnode/nextcloud*`, `/run/ghostnode-ncdb` | nur mit Nextcloud: Compose-Datei, Code/config (`html/`, gehört www-data), Daten (`data/`), Sicherungspunkt (`rollback/`, 0700 root), MariaDB-Weiterleitung, Einstellungen (0640), Schlüssel + Notfall-Admin + Storage-Box-Zugang (0600) |

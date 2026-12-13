@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für die 18+-Galerie-Quelle „🅿 Pixiv“ (Grauzone, nur Besitzerin) über die GhostNode Social API – nur Mocks
+ * Tests für die 18+-Galerie-Quelle „🅿 Pixiv“ (Grauzone, nur Besitzerin) über die GhostSocial API – nur Mocks
  * ($GLOBALS['__sa_transport'], '__sa_superuser', '__nsfw_gate18', '__sa_access', '__net_http', '__net_resolve'), kein Netz, keine echten Konten.
  *   php tools/tests/nsfw_pixiv_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/nsfw_pixiv_test.php     (gegen ein lokales Test-MySQL/MariaDB)
@@ -45,7 +45,7 @@ $GLOBALS['__sa_transport'] = function (string $url, array $headers, ?string $bod
 $keyOf = fn(array $c) => in_array('Authorization: Bearer ' . $O, $c[1], true) ? 'owner' : (in_array('Authorization: Bearer ' . $W, $c[1], true) ? 'web' : '?');
 $qs = function (string $url) { parse_str((string)parse_url($url, PHP_URL_QUERY), $q); return $q; };
 
-t(isset(NSFW_PROVIDERS['pixiv']) && NSFW_PROVIDERS['pixiv'][3] === 'pixiv' && in_array('pixiv', NSFW_SOCIAL_SOURCES, true), 'Quelle „Pixiv“ vorhanden und als Social-API-Quelle markiert (nie Bot/Discord/gespeicherte Suchen)');
+t(isset(NSFW_PROVIDERS['pixiv']) && NSFW_PROVIDERS['pixiv'][3] === 'pixiv' && in_array('pixiv', NSFW_SOCIAL_SOURCES, true), 'Quelle „Pixiv“ vorhanden und als GhostSocial-API-Quelle markiert (nie Bot/Discord/gespeicherte Suchen)');
 t(NSFW_SOCIAL_IMG_HOSTS['pixiv'] === ['i.pximg.net'] && NSFW_SOCIAL_VIDEO_HOSTS['pixiv'] === [], 'Pixiv: nur Bilder von i.pximg.net, keine Videos');
 
 // ---- nur Besitzerin – unabhängig von der Freigabe im Dienst; Not-Aus ⇒ nichts
@@ -166,7 +166,7 @@ t(array_column(nsfw_autocomplete('pixiv', 'fo'), 'tag') === ['風景', 'fox girl
 // ---- Webseite gibt nie Pixiv an Bot/Discord/gespeicherte Suchen (Quelltext-Prüfung)
 require_once __DIR__ . '/_medien_src.php';
 $page = medien_src();
-t(str_contains($page, "in_array(\$in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw") && str_contains($page, "if (in_array(\$p['provider'], NSFW_SOCIAL_SOURCES, true)) throw"), 'gespeicherte Suchen und Discord sperren alle Social-API-Quellen (inkl. Pixiv)');
+t(str_contains($page, "in_array(\$in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw") && str_contains($page, "if (in_array(\$p['provider'], NSFW_SOCIAL_SOURCES, true)) throw"), 'gespeicherte Suchen und Discord sperren alle GhostSocial-API-Quellen (inkl. Pixiv)');
 
 echo ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";
 ob_end_flush();

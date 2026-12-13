@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 18+-Galerie: Quelle „𝕏 X“ über die GhostNode Social API (Anbieter „fxtwitter“: api.fxtwitter.com, MIT-Projekt FxEmbed eines
+ * 18+-Galerie: Quelle „𝕏 X“ über die GhostSocial API (Anbieter „fxtwitter“: api.fxtwitter.com, MIT-Projekt FxEmbed eines
  * Dritten – GRAUZONE). Freigabe (inc/modules/nsfwsocial.php): Vorgabe „besitzerin“ = nur du; „… fxtwitter alle“ = jedes Konto,
  * das durch das 18+-Tor der Galerie kommt (normaler Schlüssel der Webseite). Nie für den Bot, nie nach Discord, keine gespeicherten Suchen.
  * Je Konto eine eigene Liste von X-Konten (wie die Subreddit-Liste), „alle gemischt“ oder ein Konto; Fotos (pbs.twimg.com) und
@@ -27,7 +27,7 @@ require_once __DIR__ . '/nsfwsocial.php';
 
 const NSFW_X_MAX = 25;
 const NSFW_X_MIX = 8;   // „alle gemischt“: höchstens so viele Konten je Abruf
-const NSFW_X_SETUP = 'X kommt über die GhostNode Social API (FxTwitter – Grauzone). Auf dem Server als root: „ghostnode socialapi install“ und „ghostnode socialapi fxtwitter an“ (für alle: „… fxtwitter alle“).';
+const NSFW_X_SETUP = 'X kommt über die GhostSocial API (FxTwitter – Grauzone). Auf dem Server als root: „ghostnode socialapi install“ und „ghostnode socialapi fxtwitter an“ (für alle: „… fxtwitter alle“).';
 const NSFW_X_TAGS_MAX = 10;
 const NSFW_X_QUERY_MAX = 480;   // Länge der ODER-Abfrage (X erlaubt 512; Rest für has:media -is:retweet lang:xx)
 const NSFW_X_LANGS = ['' => 'alle Sprachen', 'de' => 'Deutsch', 'en' => 'Englisch', 'ja' => 'Japanisch', 'fr' => 'Französisch', 'es' => 'Spanisch'];
@@ -128,7 +128,7 @@ function nsfw_x_cfg_save(int $uid, string $json, string $block, ?string $tags = 
     return nsfw_x_cfg($uid);
 }
 
-/** Beitrag der Social API → Galerie-Format; null = verwerfen ($blocked = true bei Sperrliste) */
+/** Beitrag der GhostSocial API → Galerie-Format; null = verwerfen ($blocked = true bei Sperrliste) */
 function nsfw_x_post(array $it, array $P, array $block, ?bool &$blocked = null): ?array {
     $blocked = false;
     $id = (string)($it['id'] ?? '');

@@ -107,7 +107,7 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'event.php', 'nexusclubs.php', '
     // Besitzerin 2026-12-07: die frühere 18+-Galerie ist jetzt „Medien“ (medien.php, Schalter SFW/NSFW) – nsfw.php leitet nur noch weiter
     'nsfw.php',
     // Schnittstellen ohne eigene Seite (Besitzerin 2026-12-07: „einsortieren“): Admin-App, Profilbilder, Mail-Anmeldung/-Einrichtung
-    'adminapi.php', 'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php'];
+    'adminapi.php', 'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php', 'matrixwk.php'];
 
 /** Umbenannte Dateien: alter Name => neuer Name (Einstellungen der Kachel bleiben erhalten) */
 /** Umbenannte Seiten (alter Dateiname → neuer): das Seitenregister zieht Titel, Zugriff und Reihenfolge mit. con.php → conplan.php: „con“ ist unter Windows reserviert. */

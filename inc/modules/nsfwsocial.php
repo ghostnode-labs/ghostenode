@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 18+-Galerie: gemeinsame Regeln für die Quellen über die GhostNode Social API (Reddit, RedGIFs, X) – eigene Umsetzung.
+ * 18+-Galerie: gemeinsame Regeln für die Quellen über die GhostSocial API (Reddit, RedGIFs, X) – eigene Umsetzung.
  *
  * Freigabe je Quelle kommt aus dem Dienst (GET /v1/providers → access: aus | besitzerin | alle; gesetzt mit
  * „ghostnode socialapi <quelle> an|aus|besitzerin|alle“). Die Webseite prüft zusätzlich selbst:
@@ -39,7 +39,7 @@ const NSFW_SOCIAL_HLS_HOSTS = ['v.redd.it', 'video.twimg.com'];
 function nsfw_social_is(string $p): bool { return isset(NSFW_SOCIAL_SA[$p]); }
 
 /**
- * Medien (SFW-Modus): Rohkennzeichen eines Beitrags der Social API → 'sfw' | 'nsfw' | '' (keine Angabe). Gelesen werden die Felder
+ * Medien (SFW-Modus): Rohkennzeichen eines Beitrags der GhostSocial API → 'sfw' | 'nsfw' | '' (keine Angabe). Gelesen werden die Felder
  * nsfw (Dienst), over_18 (Reddit), possibly_sensitive (X) – direkt und unter „platform“ – sowie die 18+-Kennzeichen des Subreddits
  * (subreddit_over18, over18). 'sfw' nur, wenn mindestens eine Angabe da ist und ALLE vorhandenen ausdrücklich „nein“ sagen.
  */
@@ -186,7 +186,7 @@ function nsfw_social_blocked(array $texts, array $whole, array $extra = [], ?arr
     return false;
 }
 
-/** Medienliste eines Beitrags der Social API → geprüfte Liste für den Browser [['t' => image|video|gif, 'src', 'poster', 'hls'?, 'sd'?, 'audio'?, 'w', 'h', 'alt']] */
+/** Medienliste eines Beitrags der GhostSocial API → geprüfte Liste für den Browser [['t' => image|video|gif, 'src', 'poster', 'hls'?, 'sd'?, 'audio'?, 'w', 'h', 'alt']] */
 function nsfw_social_media(string $p, array $list, int $max = 20): array {
     $out = [];
     foreach ($list as $m) {
@@ -228,19 +228,19 @@ function nsfw_social_media_input(string $p, $list): array {
     return nsfw_social_media($p, $in);
 }
 
-/** Fehler der Social API → ruhige deutsche Meldung (Quelle im Text) */
+/** Fehler der GhostSocial API → ruhige deutsche Meldung (Quelle im Text) */
 function nsfw_social_err(string $label, int $code, array $j, string $setup): string {
     $c = (string)($j['error']['code'] ?? '');
-    if ($code === 0) return 'Die Social API antwortet gerade nicht' . (nsfw_social_owner() ? ' (Dienst läuft? „ghostnode socialapi status“).' : ' – bitte später erneut.');
-    if ($c === 'adult_paused') return '18+ ist in der Social API gerade abgeschaltet (Not-Aus).';
-    if ($c === 'grauzone_only') return nsfw_social_owner() ? 'Der Besitzerin-Schlüssel der Social API darf die Grauzone nicht nutzen – „ghostnode socialapi install“ erneut ausführen.' : $label . ' ist gerade nur für die Besitzerin freigegeben.';
-    if ($c === 'adult_scope') return 'Der Schlüssel der Social API darf keine 18+-Inhalte abrufen – „ghostnode socialapi install“ erneut ausführen.';
+    if ($code === 0) return 'Die GhostSocial API antwortet gerade nicht' . (nsfw_social_owner() ? ' (Dienst läuft? „ghostnode socialapi status“).' : ' – bitte später erneut.');
+    if ($c === 'adult_paused') return '18+ ist in der GhostSocial API gerade abgeschaltet (Not-Aus).';
+    if ($c === 'grauzone_only') return nsfw_social_owner() ? 'Der Besitzerin-Schlüssel der GhostSocial API darf die Grauzone nicht nutzen – „ghostnode socialapi install“ erneut ausführen.' : $label . ' ist gerade nur für die Besitzerin freigegeben.';
+    if ($c === 'adult_scope') return 'Der Schlüssel der GhostSocial API darf keine 18+-Inhalte abrufen – „ghostnode socialapi install“ erneut ausführen.';
     if ($c === 'provider_not_configured') return nsfw_social_owner() ? $setup : $label . ' ist gerade abgeschaltet.';
     if ($c === 'not_found' || $code === 404) return 'Bei ' . $label . ' nicht gefunden.';
     if ($code === 410) return 'Bei ' . $label . ' nicht (mehr) öffentlich.';
     if ($c === 'budget_exhausted') return 'Das Tagesbudget für ' . $label . ' ist für heute aufgebraucht – morgen geht es weiter.';
     if ($code === 429 || in_array($c, ['rate_limited', 'upstream_budget', 'provider_paused'], true)) return $label . ' bremst gerade – bitte kurz warten.';
-    if ($code === 401) return 'Die Social API kennt den Schlüssel der Webseite nicht – „ghostnode socialapi install“ erneut ausführen.';
+    if ($code === 401) return 'Die GhostSocial API kennt den Schlüssel der Webseite nicht – „ghostnode socialapi install“ erneut ausführen.';
     if ($c === 'forbidden') return 'Unbekannte Bilder-Quelle.';
     return $label . ' meldet Fehler ' . $code . ($c !== '' ? ' (' . preg_replace('/[^a-z_]/', '', $c) . ')' : '') . '.';
 }

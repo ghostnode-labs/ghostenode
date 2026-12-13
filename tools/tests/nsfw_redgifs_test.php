@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für die 18+-Galerie-Quelle „RedGIFs“ über die GhostNode Social API (9.8) – nur Mocks ($GLOBALS['__sa_transport'],
+ * Tests für die 18+-Galerie-Quelle „RedGIFs“ über die GhostSocial API (9.8) – nur Mocks ($GLOBALS['__sa_transport'],
  * $GLOBALS['__sa_superuser'], $GLOBALS['__nsfw_gate18'], $GLOBALS['__sa_access']), kein Netz, keine echten Konten.
  *   php tools/tests/nsfw_redgifs_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/nsfw_redgifs_test.php     (gegen ein lokales Test-MySQL/MariaDB)

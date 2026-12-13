@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /*
- * GhostNode Social API – Webcache für Reddit: /v1/reddit/single|bulk|autocomplete.
+ * GhostSocial API – Webcache für Reddit: /v1/reddit/single|bulk|autocomplete.
  * Die Idee (ein Dienst vor Reddit, der Listen vorab holt und zwischenspeichert; der Client fragt „ein Beitrag“, „alle Beiträge“,
  * „Subreddit-Vorschläge“) stammt aus dem Client des Bots Lawliet (github.com/Aninoss/lawliet-bot, GPL-3.0,
  * modules/reddit/RedditDownloader.java: reddit/single/…, reddit/bulk/…, reddit_autocomplete/…). Dessen Server-Code ist nicht

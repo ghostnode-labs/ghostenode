@@ -141,7 +141,7 @@ GRUPPEN = [
     ('mail', 'Mail', 'Postfach, öffentlicher Mailserver, Mail-Programme, Webmail, Mailcow'),
     ('superuser', 'Superuser & Freigaben', 'Superuser, Server-Code, Freigabe-Geräte, Admin-Geräte, Notfall-Zugang'),
     ('sicherheit', 'Sicherheit, Firewall & SSH', 'SSH-Schlüssel, Passwort-Anmeldung, Ports'),
-    ('socialapi', 'Social API & MCP', 'Social API (Zwischenspeicher) und MCP-Server'),
+    ('socialapi', 'GhostSocial API & MCP', 'GhostSocial API (Zwischenspeicher) und MCP-Server'),
     ('pelican', 'Pelican', 'Gameserver-Panel (Pelican + Wings)'),
     ('mastodon', 'Mastodon', 'Mastodon, Profilbilder, Bann-Abgleich'),
     ('dokumente', 'Dokumente (CryptPad)', 'Verschlüsselte Dokumente auf docs.<domain>: Zustand, Look, Speicher, Office, Anmeldung'),
@@ -348,18 +348,18 @@ C('firewall-auf', 'sicherheit', 'Port öffnen', 'Port freigeben (ufw + Docker-Ke
 C('firewall-zu', 'sicherheit', 'Port schließen', 'Freigabe entfernen', 'firewall zu {port} {proto} --von={von}', [PORT, PROTO, CIDR], gefahr=True, wort='SCHLIESSEN')
 C('firewall-sync', 'sicherheit', 'Firewall abgleichen', 'Eigene Regeln + Pelican-Ports anwenden', 'firewall sync')
 C('firewall-pelican', 'sicherheit', 'Pelican-Ports automatisch', 'Ports der Pelican-Server automatisch freigeben (an = nur Superuser)', 'firewall pelican {wert}', [ENUM('wert', AN_AUS)], superuser=True)
-# --- Social API & MCP
-C('socialapi-status', 'socialapi', 'Social API', 'Dienst, Zwischenspeicher, Quellen', 'socialapi status', nur_lesen=True)
-C('socialapi-install', 'socialapi', 'Social API einrichten', 'Dienst einrichten (nur 127.0.0.1)', 'socialapi install', lang=True)
-C('socialapi-update', 'socialapi', 'Social API aktualisieren', 'Code holen und neu starten', 'socialapi update', lang=True)
-C('socialapi-zugang', 'socialapi', 'Social-API-Zugänge', 'API-Schlüssel der Quellen – verdeckt im Terminal', 'socialapi zugang', geheim=True)
-C('socialapi-restart', 'socialapi', 'Social API neu starten', 'Rechte des Code-Ordners prüfen und neu starten', 'socialapi restart')
+# --- GhostSocial API & MCP
+C('socialapi-status', 'socialapi', 'GhostSocial API', 'Dienst, Zwischenspeicher, Quellen', 'socialapi status', nur_lesen=True)
+C('socialapi-install', 'socialapi', 'GhostSocial API einrichten', 'Dienst einrichten (nur 127.0.0.1)', 'socialapi install', lang=True)
+C('socialapi-update', 'socialapi', 'GhostSocial API aktualisieren', 'Code holen und neu starten', 'socialapi update', lang=True)
+C('socialapi-zugang', 'socialapi', 'GhostSocial-API-Zugänge', 'API-Schlüssel der Quellen – verdeckt im Terminal', 'socialapi zugang', geheim=True)
+C('socialapi-restart', 'socialapi', 'GhostSocial API neu starten', 'Rechte des Code-Ordners prüfen und neu starten', 'socialapi restart')
 C('nitter-status', 'socialapi', 'Eigene Nitter-Instanz', 'Dienst, Konten-Anzahl, letzter Fehler (Grauzone, nur Besitzerin)', 'nitter status', nur_lesen=True)
-C('nitter-install', 'socialapi', 'Nitter einrichten', 'Eigene Nitter-Instanz nur auf 127.0.0.1, an die Social API gekoppelt', 'nitter install', lang=True, superuser=True)
+C('nitter-install', 'socialapi', 'Nitter einrichten', 'Eigene Nitter-Instanz nur auf 127.0.0.1, an die GhostSocial API gekoppelt', 'nitter install', lang=True, superuser=True)
 C('nitter-update', 'socialapi', 'Nitter aktualisieren', 'Feste, geprüfte Abbilder', 'nitter update', lang=True, superuser=True)
 C('nitter-konto', 'socialapi', 'Nitter-Konto', 'X-Zweitkonto: Cookies auth_token + ct0 verdeckt eintragen', 'nitter konto', geheim=True, superuser=True)
 C('nitter-entfernen', 'socialapi', 'Nitter entfernen', 'Container, Dienst und Cookie-Datei löschen', 'nitter entfernen', gefahr=True, superuser=True)
-C('socialapi-remove', 'socialapi', 'Social API entfernen', 'Dienst und Code entfernen (Einstellungen bleiben)', 'socialapi remove', gefahr=True)
+C('socialapi-remove', 'socialapi', 'GhostSocial API entfernen', 'Dienst und Code entfernen (Einstellungen bleiben)', 'socialapi remove', gefahr=True)
 if SA:
     C('socialapi-quelle', 'socialapi', 'Quelle schalten', 'an = Vorgabe, besitzerin = nur die Besitzerin, alle = jedes berechtigte Konto, aus', 'socialapi {quelle} {wert}',
       [ENUM('quelle', SA), ENUM('wert', ['status', 'an', 'aus', 'besitzerin', 'alle'])])

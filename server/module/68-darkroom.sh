@@ -41,6 +41,7 @@ DR_LOG=${DR_LOG:-/var/log/ghostnode-darkroom.log}
 DR_CRON=${DR_CRON:-/etc/cron.d/ghostnode-darkroom}
 DR_KV_RUN=${DR_KV_RUN:-/run/ghostnode-darkroom-kv}
 DR_LOCK=${DR_LOCK:-/run/ghostnode-darkroom.lock}
+DR_CSS_FILE=${DR_CSS_FILE:-$CONF_DIR/darkroom-custom.css}   # eigene CSS (≤ 5000 Bytes, root), siehe „ghostnode darkroom css“
 DR_WEB_SOCK=${DR_WEB_SOCK:-/run/php/ghostnode.sock}     # PHP-Pool der Webseite (gn-web) – dort läuft das Tor
 # feste Schutzsätze (immer angehängt, nie überschreibbar); alle anderen Regeln schreibt die Besitzerin (Platzhalter, bis sie da sind)
 DR_RULES_FIXED='["Nur volljährige Personen – niemals Minderjährige, auch nicht gezeichnet, angedeutet oder als „älter“ ausgegeben.","Nur mit dem Einverständnis aller gezeigten Personen."]'
@@ -57,7 +58,7 @@ dr_ctx() {
         PXF_ID=darkroom; PXF_CMD=darkroom; PXF_TOOL=tools/darkroom-oidc.php; PXF_PERM=darkroom.access; PXF_BK_VAR=DR_BACKUP_FEHLER
         PXF_LABEL=Darkroom; PXF_TITLE="🔞 Darkroom"; PXF_PREFIX=darkroom
         PXF_DIR=$DR_DIR; PXF_USER=$DR_USER; PXF_HOME=$DR_HOMEDIR; PXF_CONF=$DR_PXF_CONF; PXF_ENV=$DR_ENV; PXF_ADMIN_FILE=$DR_ADMIN_FILE
-        PXF_STATE=$DR_STATE; PXF_LOG=$DR_LOG; PXF_CRON=$DR_CRON; PXF_KV_RUN=$DR_KV_RUN; PXF_LOCK=$DR_LOCK
+        PXF_CSS_FILE=$DR_CSS_FILE; PXF_STATE=$DR_STATE; PXF_LOG=$DR_LOG; PXF_CRON=$DR_CRON; PXF_KV_RUN=$DR_KV_RUN; PXF_LOCK=$DR_LOCK
         PXF_SOCK=/run/php/darkroom.sock; PXF_SITE=ghostnode-darkroom.conf; PXF_DB_NAME=darkroom; PXF_DB_USER=darkroom
         PXF_NUR_VERSCHLUESSELT=1; PXF_FED=0; PXF_REG_OFFEN_OK=1; PXF_MAIL_NUR_REG=1   # „offen“ nur bei Sperre weich (pxf_reg unten)
         unset PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_READY PXF_NOTAUS PXF_ARG_FED PXF_REG PXF_ARG_REG DR_SPERRE PXF_BIO_LEN PXF_NAME_LEN PXF_CAPTION_LEN PXF_ALBUM_LEN PXF_IMPORT PXF_ARG_BILD PXF_ARG_VIDEO
@@ -604,9 +605,10 @@ cmd_darkroom() {
         logs|log) dr_run dr_logs ;;
         sperre) dr_run dr_sperre_cmd "${ARGS[1]:-}" ;;
         strip) dr_run dr_strip_cmd "${ARGS[1]:-}" ;;   # 🔞 GhostStrip: Stand bzw. Export jetzt
+        css) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_css_cmd ;;   # eigene CSS (bleibt bei update/einstellen gesetzt)
         einstellen|settings) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_einstellen ;;   # 🧩 Registrierung + Grenzen (nie Föderation, nie die Sperre)
         benutzer|pflege|zahlen) declare -F dst_cmd >/dev/null || die "Modul gn-dienste fehlt (server/module/70-dienste.sh)."; dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run dst_cmd darkroom "${ARGS[@]}" ;;   # 🧩 Block „gn-dienste“ (keine Domain-Sperren: Föderation immer aus)
-        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|strip [status|export]|einstellen [--registrierung=…] [--bild-mb=…] [--video-mb=…] [--bio=…] [--name=…] [--bildtext=…] [--album=…] [--import=an|aus]|zahlen|benutzer suche TEXT|rolle NAME admin|keine|sperren|entsperren|bestaetigen|freigeben NAME|antraege|pflege cache|medien|sync|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|strip [status|export]|css [zeigen|datei PFAD|entfernen]|einstellen [--registrierung=…] [--bild-mb=…] [--video-mb=…] [--bio=…] [--name=…] [--bildtext=…] [--album=…] [--import=an|aus]|zahlen|benutzer suche TEXT|rolle NAME admin|keine|sperren|entsperren|bestaetigen|freigeben NAME|antraege|pflege cache|medien|sync|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-darkroom

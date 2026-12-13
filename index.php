@@ -1,93 +1,34 @@
 <?php
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Startseite als Landing Page (allgemein: Software & Programmierung): eigene Projekte mit Technik und Versionen,
- * Arbeitsweise, Neuigkeiten aller Repositories, Werkzeuge der Seite, Community-Links und der Weg ins Dashboard. Das bisherige Kachel-Dashboard liegt unter dashboard.php.
- * Inhalte kommen aus dem Seitenregister (Titel, Icon, Beschreibung, Zugriff) – öffentliche Seiten für alle,
- * geschützte nur mit 🔒-Hinweis. Neuigkeiten = die letzten Versionen aller Projekte von GitHub (1 Std. zwischengespeichert).
+ * Startseite: GhostNode ist eine Community und ein kostenloser Dienst, der freie Software (Open Source) an alle weitergibt.
+ * Aufbau: Hero (eine Hauptaktion) → Was ist GhostNode? → Unsere Dienste (Karten je Dienst, Live-Link nur wenn eingerichtet, sonst „bald“,
+ * mit Projekt + Lizenz + Link) → Unsere Apps → Wofür wir stehen → So machst du mit → Fußzeile.
+ * Daten der Dienste: inc/modules/landing.php. Bilder-Plätze: eigenes Bild hochladen in der Zentrale (Seiten → „Startseite: Bilder der Dienste“).
+ * Raster: 4 Spalten (schmal 2, Handy 1), Kacheln sz-s/m/l/xl, lückenlos (assets/css/landing.css). Kein 18+-Inhalt, kein Hinweis darauf.
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/dcwidget.php';
+require_once __DIR__ . '/inc/modules/landing.php';
 
 auth_require_setup();
 pages_sync();
 $db = site_db();
 $settings = site_settings();
 $user = current_user();
+$urls = function_exists('sitenav_service_urls') ? sitenav_service_urls() : [];
+$chatUrl = (string)($urls['chat'] ?? '');
 
 /** rel="me": bestätigt die Mastodon-Profile (grüner Haken am Webseiten-Link im Profil) – Besitzerin und GhostNode-Bot */
 const LANDING_REL_ME = ['https://social.ghostnode-labs.dev/@xXLoonaXx', 'https://social.ghostnode-labs.dev/@8'];
 const LANDING_LINKS = [
-    'github'   => 'https://github.com/ghostnode-labs',
-    'download' => 'https://github.com/ghostnode-labs/vrc_nexus/releases/latest',
-    'discord'  => 'https://discord.gg/YaktdxVr2C',
-    'mastodon' => 'https://social.ghostnode-labs.dev/@xXLoonaXx',
-    'patreon'  => 'https://www.patreon.com/cw/VRCNexusTools',
-    'signing'  => 'https://github.com/ghostnode-labs/vrc_nexus/blob/claude/friendly-gates-kzgsll/CODE_SIGNING_POLICY.md',
-];
-/** Repositories mit Releases für „Neuigkeiten“: Repo => [Name, Tag-Präfix] */
-const LANDING_REPOS = [
-    'ghostnode-labs/vrc_nexus'    => ['VRC Nexus', 'vrc-nexus-v'],
-    'ghostnode-labs/d2_nexus'     => ['D2 Nexus', 'v'],
-    'ghostnode-labs/node_discord' => ['GhostNode-Bot', 'v'],
+    'github'  => 'https://github.com/ghostnode-labs',
+    'discord' => 'https://discord.gg/YaktdxVr2C',
+    'signing' => 'https://github.com/ghostnode-labs/vrc_nexus/blob/claude/friendly-gates-kzgsll/CODE_SIGNING_POLICY.md',
 ];
 
-/** Letzte Versionen aller Projekte (GitHub, öffentlich) – höchstens einmal pro Stunde abgefragt */
-function landing_releases(): array {
-    $file = DATA_DIR . '/cache/landing_releases_all.json';
-    $cached = load_json($file, null);
-    if (is_array($cached) && time() - (int)($cached['at'] ?? 0) < 3600) return $cached['items'] ?? [];
-    $items = [];
-    $old = is_array($cached) ? ($cached['items'] ?? []) : [];
-    foreach (LANDING_REPOS as $repo => [$label, $prefix]) {
-        if (!function_exists('curl_init')) break;
-        $ch = curl_init('https://api.github.com/repos/' . $repo . '/releases?per_page=4');
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 4, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-            CURLOPT_HTTPHEADER => ['Accept: application/vnd.github+json', 'User-Agent: GhostNode-Landing']]);
-        $body = curl_exec($ch);
-        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
-        $list = $code === 200 ? json_decode((string)$body, true) : null;
-        if (!is_array($list)) { foreach ($old as $o) if (($o['repo'] ?? '') === $repo) $items[] = $o; continue; }   // GitHub weg → alter Stand
-        $n = 0;
-        foreach ($list as $r) {
-            $tag = (string)($r['tag_name'] ?? '');
-            if (!empty($r['draft']) || !empty($r['prerelease']) || !str_starts_with($tag, $prefix)) continue;
-            // Titel ohne NSFW-Inhalt: nur Projekt + Version
-            $items[] = ['repo' => $repo, 'project' => $label, 'ver' => substr($tag, strlen($prefix)), 'url' => (string)($r['html_url'] ?? ''), 'date' => substr((string)($r['published_at'] ?? ''), 0, 10)];
-            if (++$n >= 2) break;
-        }
-    }
-    usort($items, fn($a, $b) => strcmp($b['date'], $a['date']));
-    $items = array_slice($items, 0, 8);
-    @save_json($file, ['at' => time(), 'items' => $items]);
-    return $items;
-}
-/** Eigene Projekte: Name, Icon, Beschreibung, Technik, Links, Versions-Quelle (Projektname in LANDING_REPOS) */
-const LANDING_PROJECTS = [
-    ['name' => 'VRC Nexus', 'icon' => '🥽', 'ver' => 'VRC Nexus', 'desc' => 'All-in-one-Begleiter für VRChat: Freunde, Verlauf, OSC/OSCQuery, Chatbox, SteamVR-Overlay, Stream Deck, Community mit Ende-zu-Ende-Verschlüsselung.',
-     'tech' => ['Electron', 'Node.js', 'SQLite', 'OSC', 'C# Overlay'], 'links' => [['Download', 'https://github.com/ghostnode-labs/vrc_nexus/releases/latest'], ['Changelog', 'changelog.php']]],
-    ['name' => 'D2 Nexus', 'icon' => '💠', 'ver' => 'D2 Nexus', 'desc' => 'Destiny-2-Begleiter: Inventar & Tresor, Loadouts, Rüstungs-Optimierer, Raids, Triumphe, Händler und Hüter-Karte – über die offizielle Bungie-API.',
-     'tech' => ['Electron', 'Bungie API', 'OAuth'], 'links' => [['Download', 'https://github.com/ghostnode-labs/D2_Nexus/releases/latest'], ['Im Web', 'd2nexus.php']]],
-    ['name' => 'Nexus für Android & Wear OS', 'icon' => '⌚', 'ver' => '', 'desc' => 'Handy-App und Uhr-App: Puls vom Handgelenk, Schlafmodus, Fernsteuerung des PCs im WLAN, Updates von selbst.',
-     'tech' => ['Kotlin', 'Wear OS', 'WebView'], 'links' => [['Downloads', 'downloads.php']]],
-    ['name' => 'GhostNode-Bot', 'icon' => '🤖', 'ver' => 'GhostNode-Bot', 'desc' => 'Discord-Bot ohne Pakete: Begrüßung, Rollen, Level, AutoMod, eigene Befehle und Web-Dashboard mit Anmeldung über das GhostNode-Konto.',
-     'tech' => ['Node.js', 'Discord Gateway', 'WebSocket'], 'links' => [['Dashboard', 'discord.php']]],
-    ['name' => 'Nexus Live & HypeRate-Relay', 'icon' => '⚡', 'ver' => '', 'desc' => 'Echtzeit-Server für Fernsteuerung, Puls und Benachrichtigungen – eigener WebSocket-Server nach RFC 6455, als systemd-Dienst.',
-     'tech' => ['Node.js', 'WebSocket', 'systemd'], 'links' => []],
-    ['name' => 'Web-Plattform & Dashboard', 'icon' => '🌐', 'ver' => '', 'desc' => 'Diese Seite: Konten mit Rollen und 2FA, Admin-Zentrale, Web-Nexus, Plugin-Marktplatz, VRChat-Poster, API, Kalender, Budget und mehr.',
-     'tech' => ['PHP 8', 'SQLite / MySQL', 'Web Push'], 'links' => [['Dashboard', 'dashboard.php'], ['API', 'api.php']]],
-    ['name' => 'Root-Server-Installer', 'icon' => '🐧', 'ver' => '', 'desc' => 'Ein Befehl für den ganzen Server: nginx als Reverse Proxy, MariaDB, Zertifikate, Dienste, Cron, Wächter, Backups, Auto-Update und Server-Verwaltung im Admin.',
-     'tech' => ['Bash', 'Python', 'nginx', 'systemd'], 'links' => [['GitHub', 'https://github.com/ghostnode-labs']]],
-    ['name' => 'Stream Deck, Twitch & Unity', 'icon' => '🎛', 'ver' => '', 'desc' => 'Stream-Deck-Plugin, Twitch-Panel-Erweiterung und Unity-Editor-Werkzeuge für VRChat-Creator – alles an VRC Nexus angebunden.',
-     'tech' => ['JavaScript', 'Twitch Ext.', 'C# / Unity'], 'links' => [['Downloads', 'downloads.php']]],
-    ['name' => 'Nexus Pet', 'icon' => '🐾', 'ver' => '', 'desc' => 'Ein virtuelles Haustier für Android: füttern, spielen, putzen, 13 Entwicklungsformen und ein Widget – ohne Konto und ohne Internet.',
-     'tech' => ['Kotlin', 'Android'], 'links' => [['Downloads', 'downloads.php']]],
-];
-$releases = landing_releases();
-$latestOf = function (string $project) use ($releases) { foreach ($releases as $r) if ($r['project'] === $project) return $r['ver']; return ''; };
-
-// Seiten aus dem Register: Highlights + alle sichtbaren
+// Seiten aus dem Register (für „offen für Gäste?“ der eigenen Seiten)
 $pages = [];
 foreach ($db->query('SELECT * FROM pages ORDER BY sort, title')->fetchAll() as $p) {
     if (!page_visible_in_index($p, false)) continue;
@@ -95,22 +36,24 @@ foreach ($db->query('SELECT * FROM pages ORDER BY sort, title')->fetchAll() as $
     $p['href'] = $p['ok'] ? page_href($p) : 'admin.php?next=' . urlencode(page_href($p));
     $pages[$p['slug']] = $p;
 }
-$HIGHLIGHT = ['api.php', 'd2nexus.php', 'discord.php', 'poster.php', 'market.php', 'downloads.php', 'feed.php', '1linkseite.php', '2VRchat.php'];
-$highlights = array_values(array_filter(array_map(fn($s) => $pages[$s] ?? null, $HIGHLIGHT)));
-$counts = ['pages' => count(array_filter($pages, fn($p) => $p['ok'])), 'posters' => 0, 'community' => 0];
-try { require_once __DIR__ . '/inc/modules/posters.php'; $counts['posters'] = (int)ps_db()->query("SELECT COUNT(*) FROM slots WHERE enabled = 1")->fetchColumn(); } catch (Throwable $e) { /* ohne Poster-Datenbank */ }
-try { require_once __DIR__ . '/inc/modules/nexusacct.php'; $counts['community'] = (int)nx_db()->query('SELECT COUNT(*) FROM nexus_accounts WHERE banned = 0')->fetchColumn(); } catch (Throwable $e) { /* ohne Nexus-Datenbank */ }
+$services = landing_services($urls, $pages);
+require_once __DIR__ . '/inc/core/support.php';
+$support = support_cfg();
 $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNode' : $settings['site_title'];
+$joinHref = $user ? 'dashboard.php' : 'admin.php?next=dashboard.php';
+$joinText = $user ? 'Zum Dashboard' : 'Kostenlos mitmachen';
+/** Beschriftung der Alternativtexte der Dienste (was auf dem Bild zu sehen ist) */
+$shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
 ?>
 <!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo e($title); ?> · Software & Programmierung</title>
-    <meta name="description" content="<?php echo e($title); ?> – eigene Software: Desktop- und Handy-Apps (VRC Nexus, D2 Nexus), Discord-Bot, Echtzeit-Server, Web-Plattform und Linux-Automatisierung. Selbst programmiert, ohne fremde Pakete, mit Tests und Auto-Updates.">
-    <meta property="og:title" content="<?php echo e($title); ?> · Software & Programmierung">
-    <meta property="og:description" content="Apps, Bots, Server und Web – selbst programmiert. Node.js, Electron, PHP, Kotlin, C#, Python und Linux.">
+    <title><?php echo e($title); ?> · Community & freie Dienste</title>
+    <meta name="description" content="<?php echo e($title); ?> ist eine Community: kostenlose Dienste aus der Open-Source-Welt – Soziales Netz, Fotos, Chat, Cloud, Dokumente und Gameserver. Eigener Server in der EU, kein Tracking, ein Konto für alles.">
+    <meta property="og:title" content="<?php echo e($title); ?> · Community & freie Dienste">
+    <meta property="og:description" content="Wir geben freie Software an euch weiter – kostenlos, auf eigenem Server in der EU, ohne Tracking.">
     <meta property="og:image" content="assets/img/landing/nexus-home.jpg">
     <?php foreach (LANDING_REL_ME as $rm) echo '<link rel="me" href="' . e($rm) . '">' . "\n    "; ?>
 <?php echo emoji_favicon('◈'); ?>
@@ -119,19 +62,19 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
     <link rel="stylesheet" href="assets/css/dcwidget.css">
 </head>
 <body class="ld">
-<nav class="ld-top"><div class="ld-top-in">
+<nav class="ld-top" aria-label="Hauptmenü"><div class="ld-top-in">
     <a href="index.php" class="ld-brand"><span>◈</span> GHOST<b>NODE</b></a>
     <div class="ld-nav">
-        <a href="#projekte">Projekte</a><a href="#technik">Technik</a><a href="#news">Neuigkeiten</a><a href="#werkzeuge">Werkzeuge</a><a href="#community">Community</a>
+        <a href="#was">Was ist GhostNode?</a><a href="#dienste">Dienste</a><a href="#apps">Apps</a><a href="#werte">Wofür wir stehen</a><a href="#mitmachen">Mitmachen</a>
     </div>
     <div class="ld-right">
     <?php echo sitenav_theme_switch($user !== null); ?>
     <div class="ld-acc">
         <?php if ($user): ?>
-            <a href="dashboard.php" class="btn btn-sm btn-gold" title="Dashboard" aria-label="Dashboard">🧭<span class="ld-bt"> Dashboard</span></a>
-            <?php if (can('admin.access')): ?><a href="admin.php" class="btn btn-sm">⚙</a><?php endif; ?>
+            <a href="dashboard.php" class="btn btn-sm" title="Dashboard" aria-label="Dashboard">🧭<span class="ld-bt"> Dashboard</span></a>
+            <?php if (can('admin.access')): ?><a href="admin.php" class="btn btn-sm" title="Zentrale" aria-label="Zentrale">⚙<span class="ld-bt"> Zentrale</span></a><?php endif; ?>
         <?php else: ?>
-            <a href="dashboard.php" class="btn btn-sm" title="Dashboard" aria-label="Dashboard">🧭<span class="ld-bt"> Dashboard</span></a><a href="admin.php?next=dashboard.php" class="btn btn-sm btn-gold" title="Anmelden" aria-label="Anmelden">🔒<span class="ld-bt"> Anmelden</span></a>
+            <a href="admin.php?next=dashboard.php" class="btn btn-sm" title="Anmelden" aria-label="Anmelden">🔒<span class="ld-bt"> Anmelden</span></a>
         <?php endif; ?>
     </div>
     </div>
@@ -139,130 +82,112 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
 
 <main id="main" class="ld-main">
 <header class="ld-hero">
-    <div class="ld-hero-txt">
-        <div class="ld-eyebrow">SOFTWARE // PROGRAMMIERUNG // OPEN RELEASES</div>
-        <h1><?php echo e($title); ?></h1>
-        <p class="ld-slogan">Aus dem Kopf. Mit KI gebaut. Für Menschen gemacht.</p>
-        <p class="ld-slogan-sub">Jede Software beginnt als Gedanke – am Ende zählt, was sie für Menschen tut.</p>
-        <p class="ld-lead">Wir programmieren eigene Software – Desktop- und Handy-Apps, Discord-Bots, Echtzeit-Server, Web-Plattformen und Server-Automatisierung. Alles selbst geschrieben, getestet und mit Auto-Updates.</p>
-        <p class="ld-sub"><?php echo e($settings['site_tagline']); ?></p>
-        <div class="ld-cta">
-            <a class="btn btn-gold ld-big" href="#projekte">🧩 Projekte ansehen</a>
-            <a class="btn ld-big" href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener">🐙 GitHub</a>
-            <a class="btn ld-big ld-discord" href="<?php echo e(LANDING_LINKS['discord']); ?>" target="_blank" rel="noopener">💬 Discord</a>
-            <a class="btn ld-big" href="<?php echo e(LANDING_LINKS['mastodon']); ?>" target="_blank" rel="me noopener">🐘 Mastodon</a>
-        </div>
-        <div class="ld-badges"><span>⬢ Node.js</span><span>⚛ Electron</span><span>🐘 PHP</span><span>🤖 Kotlin / Android</span><span>♯ C# / Unity</span><span>🐍 Python</span><span>🐧 Linux & systemd</span></div>
+    <div class="ld-eyebrow">COMMUNITY // OPEN SOURCE // EU</div>
+    <h1><?php echo e($title); ?></h1>
+    <p class="ld-slogan">Wir sind eine Community. Kostenlos. Offen. Fair.</p>
+    <p class="ld-lead">Wir betreiben freie Dienste auf unserem eigenen Server in der EU und geben sie an euch weiter. Ohne Tracking. Mit einem Konto für alles.</p>
+    <ul class="ld-chips" aria-label="Das Wichtigste in Kürze">
+        <li>🫂 Community</li><li>🆓 Kostenlos</li><li>🔓 Open Source</li><li>🇪🇺 Server in der EU</li><li>🙈 Kein Tracking</li><li>🔑 Ein Konto für alles</li>
+    </ul>
+    <div class="ld-cta">
+        <a class="btn btn-gold ld-big" href="<?php echo e($joinHref); ?>"><?php echo e($joinText); ?></a>
+        <a class="ld-quiet" href="#was">Was ist GhostNode?</a>
     </div>
-    <div class="ld-hero-img ld-code" aria-hidden="true">
-<pre><span class="c">// ghostnode – so bauen wir</span>
-<span class="k">const</span> projekt = {
-  name: <span class="s">'eigene Idee'</span>,
-  pakete: <span class="n">0</span>,          <span class="c">// nur Bordmittel</span>
-  tests: <span class="s">'grün'</span>,
-  secrets: <span class="s">'nie im Code'</span>,
-  release: <span class="s">'bei jedem Push'</span>,
-  updates: <span class="s">'automatisch'</span>,
-};
-<span class="k">await</span> bauen(projekt);   <span class="c">// ✔ fertig</span></pre>
-    </div>
+    <?php if (landing_static_shot('hero') !== ''): ?><div class="ld-hero-shot"><?php echo img_pic(landing_static_shot('hero'), 'Das Dashboard von GhostNode mit Widgets für Termine, Neuigkeiten und Dienste', 'eager'); ?></div><?php endif; ?>
 </header>
 
-<section class="ld-stats">
-    <div><b><?php echo count(LANDING_PROJECTS); ?></b><span>eigene Projekte</span></div>
-    <div><b>7</b><span>Sprachen & Plattformen</span></div>
-    <div><b><?php echo $counts['pages']; ?></b><span>Werkzeuge auf dieser Seite</span></div>
-    <?php if ($counts['community']): ?><div><b><?php echo $counts['community']; ?></b><span>Community-Konten</span></div><?php endif; ?>
-    <div><b>0</b><span>fremde Laufzeit-Pakete*</span></div>
+<section class="ld-sec" id="was" aria-labelledby="h-was">
+    <div class="ld-head"><span class="ld-eyebrow">ÜBER UNS</span><h2 id="h-was">Was ist GhostNode?</h2>
+        <p>GhostNode ist ein Zuhause im Netz für Leute, die gern zusammen spielen, bauen und quatschen. Wir betreiben freie Software auf unserem Server. Du meldest dich einmal an und kannst alles nutzen.</p></div>
+    <div class="ld-grid">
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🫂</span><b>Eine Community</b><p>Hier sind Menschen, keine Zahlen. Wir helfen uns gegenseitig.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🆓</span><b>Kostenlos</b><p>Die Dienste kosten dich nichts. Spenden sind freiwillig.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🔓</span><b>Open Source</b><p>Die Software kommt aus der Open-Source-Welt. Der Quelltext ist offen.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🔑</span><b>Ein Konto</b><p>Ein Login für alle Dienste. Einmal anmelden, überall drin.</p></div>
+    </div>
 </section>
 
-<section class="ld-sec" id="projekte">
-    <div class="ld-head"><span class="ld-eyebrow">PROJEKTE</span><h2>🧩 Was wir programmiert haben</h2><p>Jedes Projekt mit eigenem Repository, automatischen Tests und Releases auf GitHub.</p></div>
-    <div class="ld-feat ld-projects">
-        <?php foreach (LANDING_PROJECTS as $pr): $v = $pr['ver'] ? $latestOf($pr['ver']) : ''; ?>
-            <div class="ld-card ld-prj sz-m">
-                <span class="ld-ic"><?php echo $pr['icon']; ?></span>
-                <b><?php echo e($pr['name']); ?><?php echo $v ? ' <span class="ld-tag">v' . e($v) . '</span>' : ''; ?></b>
-                <p><?php echo e($pr['desc']); ?></p>
-                <div class="ld-tech"><?php foreach ($pr['tech'] as $t) echo '<span>' . e($t) . '</span>'; ?></div>
-                <div class="ld-plinks">
-                    <?php foreach ($pr['links'] as [$label, $href]): $ext = str_starts_with($href, 'http'); ?>
-                        <a href="<?php echo e($href); ?>"<?php echo $ext ? ' target="_blank" rel="noopener"' : ''; ?>><?php echo e($label); ?> →</a>
-                    <?php endforeach; ?>
+<section class="ld-sec" id="dienste" aria-labelledby="h-dienste">
+    <div class="ld-head"><span class="ld-eyebrow">UNSERE DIENSTE</span><h2 id="h-dienste">Das betreiben wir für euch</h2>
+        <p>Wir betreiben die Dienste. Die Software kommt aus der Open-Source-Welt – danke an alle, die sie bauen. Wir nennen jedes Projekt und seine Lizenz.</p></div>
+    <div class="ld-grid">
+        <?php foreach ($services as $s): $own = $s['project'] === 'eigener Code'; ?>
+            <article class="ld-card ld-svc sz-m" id="dienst-<?php echo e($s['key']); ?>">
+                <?php echo landing_shot_html($s['key'], $shotAlt($s['name']), $s['icon'], $s['color']); ?>
+                <h3><span aria-hidden="true"><?php echo e($s['icon']); ?></span> <?php echo e($s['name']); ?></h3>
+                <p><?php echo e($s['text']); ?></p>
+                <p class="ld-oss"><span class="ld-oss-k"><?php echo $own ? 'Gebaut von uns' : 'Basiert auf'; ?></span>
+                    <a href="<?php echo e($s['purl']); ?>" target="_blank" rel="noopener"><?php echo e($s['project']); ?></a> · <span data-no-i18n><?php echo e($s['license']); ?></span></p>
+                <div class="ld-svc-foot">
+                    <?php if ($s['live'] !== ''): ?>
+                        <a class="btn btn-sm" href="<?php echo e($s['live']); ?>"<?php echo str_starts_with($s['live'], 'http') ? ' target="_blank" rel="noopener"' : ''; ?>><?php echo !empty($s['lock']) ? 'Anmelden &amp; öffnen →' : 'Öffnen →'; ?></a>
+                    <?php else: ?>
+                        <span class="ld-soon">Bald</span>
+                    <?php endif; ?>
                 </div>
-            </div>
+            </article>
         <?php endforeach; ?>
+    </div>
+    <p class="ld-note">Alle Programme und Lizenzen stehen offen in unserer Liste der Fremdsoftware. <a href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener">Quelltext auf GitHub</a></p>
+</section>
+
+<section class="ld-sec" id="apps" aria-labelledby="h-apps">
+    <div class="ld-head"><span class="ld-eyebrow">UNSERE APPS</span><h2 id="h-apps">Apps für Spielerinnen und Spieler</h2>
+        <p>Auch unsere eigenen Apps sind offen und kostenlos. Alle Downloads findest du an einem Ort.</p></div>
+    <div class="ld-grid">
+        <article class="ld-card ld-svc sz-m">
+            <?php echo landing_shot_html('app-vrc', 'Die Desktop-App VRC Nexus mit Freunden, Welten und Verlauf', '🥽', '#38d5e6'); ?>
+            <h3><span aria-hidden="true">🥽</span> VRC Nexus</h3>
+            <p>Der Begleiter für VRChat. Am PC, auf dem Handy und an der Uhr.</p>
+            <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Downloads →</a></div>
+        </article>
+        <article class="ld-card ld-svc sz-m">
+            <?php echo landing_shot_html('app-d2', 'Die App D2 Nexus für Destiny 2', '💠', '#6a9bcc'); ?>
+            <h3><span aria-hidden="true">💠</span> D2 Nexus</h3>
+            <p>Inventar, Loadouts und Builds für Destiny 2.</p>
+            <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Downloads →</a></div>
+        </article>
+        <article class="ld-card ld-svc sz-m">
+            <?php echo landing_shot_html('app-bot', 'Das Dashboard des GhostNode-Bots für Discord', '🤖', '#8b95ff'); ?>
+            <h3><span aria-hidden="true">🤖</span> Discord-Bot</h3>
+            <p>Willkommen, Rollen, Level und Moderation für euren Server.</p>
+            <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Mehr →</a></div>
+        </article>
+        <article class="ld-card ld-svc sz-m">
+            <?php echo landing_shot_html('app-all', 'Die Downloadseite mit allen Apps und Werkzeugen', '⬇️', '#f3c262'); ?>
+            <h3><span aria-hidden="true">⬇️</span> Alle Downloads</h3>
+            <p>Android, Uhr, Stream Deck, Twitch und Unity-Werkzeuge. Alles an einem Ort.</p>
+            <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Zu den Downloads →</a><a class="btn btn-sm" href="market.php">Marktplatz →</a></div>
+        </article>
     </div>
     <p class="ld-note ld-sign">🔏 <span data-no-i18n lang="en">Free code signing provided by <a href="https://about.signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a></span> · <a href="<?php echo e(LANDING_LINKS['signing']); ?>" target="_blank" rel="noopener">Code-Signing-Richtlinie</a></p>
-    <div class="ld-shots">
-        <?php foreach ([['nexus-home.jpg', 'VRC Nexus – Desktop-App'], ['nexus-client.jpg', 'VRC Nexus – OSC & Chatbox'], ['nexus-stats.jpg', 'VRC Nexus – Statistik']] as [$f, $cap]): ?>
-            <figure><a href="assets/img/landing/<?php echo $f; ?>" target="_blank" rel="noopener"><?php echo img_pic('assets/img/landing/' . $f, $cap); ?></a><figcaption><?php echo e($cap); ?></figcaption></figure>
-        <?php endforeach; ?>
+</section>
+
+<section class="ld-sec" id="werte" aria-labelledby="h-werte">
+    <div class="ld-head"><span class="ld-eyebrow">WOFÜR WIR STEHEN</span><h2 id="h-werte">Unsere Regeln für uns</h2></div>
+    <div class="ld-grid">
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🇪🇺</span><b>Server in der EU</b><p>Unsere Daten liegen auf eigenen Servern in Deutschland.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">☁️</span><b>Keine US-Cloud</b><p>Wegen CLOUD Act und FISA nutzen wir keine US-Dienste als Pflicht. Sie sind nur freiwillig und klar benannt.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🛡</span><b>Datenschutz</b><p>Kein Tracking, keine Werbung. Du bestimmst, was du teilst.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">📖</span><b>Offener Quelltext</b><p>Unser Code steht unter AGPL-3.0. Jede und jeder darf nachlesen.</p></div>
+        <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true">🤝</span><b>Moderation aus der Community</b><p>Ein Team aus Moderatorinnen, Moderatoren und Admins achtet auf einen freundlichen Ton. Entscheidungen sind nachvollziehbar, und du kannst Einspruch einlegen.</p>
+            <p><a href="moderation.php">Moderations-Hinweise</a></p></div>
+        <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true">☕</span><b>Spenden sind freiwillig</b><p>Alles hier ist kostenlos und bleibt es. Wer mag, hilft bei den Serverkosten. Dafür gibt es keine Gegenleistung.</p>
+            <p><a href="<?php echo e($support['kofi']); ?>" target="_blank" rel="noopener noreferrer">Ko-fi (US-Anbieter, freiwillig)</a></p></div>
     </div>
 </section>
 
-<section class="ld-sec" id="technik">
-    <div class="ld-head"><span class="ld-eyebrow">TECHNIK</span><h2>⚙ Wie wir programmieren</h2><p>Ein paar Regeln, an die sich jedes Projekt hält.</p></div>
-    <div class="ld-feat">
-        <?php foreach ([
-            ['📦', 'Ohne fremde Pakete', 'Apps, Bot und Server laufen mit den Bordmitteln von Node.js, PHP und Android. Weniger Abhängigkeiten, weniger Sicherheitslücken, schnellere Updates.'],
-            ['🧪', 'Tests bei jedem Push', 'Automatische Tests mit Attrappen statt echter Konten – erst wenn alles grün ist, entsteht ein Release.'],
-            ['🚀', 'Releases & Auto-Update', 'Jeder Push baut Windows-, Linux- und Android-Dateien und veröffentlicht sie; die Apps aktualisieren sich selbst.'],
-            ['🔐', 'Keine Geheimnisse im Code', 'Schlüssel und Passwörter nur verschlüsselt auf dem Gerät oder als Server-Geheimnis – nie im Repository.'],
-            ['🛡', 'Sicherheit zuerst', 'Strenge Content-Security-Policy, Freigabelisten statt freier Befehle, verschlüsselte Ablage, Prüfung jeder Eingabe.'],
-            ['🐧', 'Server per Skript', 'Ein Befehl richtet den ganzen Linux-Server ein: nginx, Datenbank, Dienste, Zertifikate, Backups, Wächter und Auto-Update.'],
-            ['🌍', 'Mehrsprachig', 'Oberflächen in Deutsch, Englisch, Französisch und Japanisch – Übersetzungen zentral gepflegt.'],
-            ['♿', 'Barrierearm', 'Tastaturbedienung, Kontraste, Screenreader-Texte und Hinweise beim Überfahren.'],
-            ['🔓', 'Daten bleiben bei dir', 'Die Apps sprechen direkt mit den offiziellen Diensten – ohne Umweg über unsere Server.'],
-            ['📖', 'Offener Quelltext', 'Die Apps stehen unter AGPL-3.0 – jeder kann nachlesen, was der Code macht, und Verbesserungen vorschlagen.'],
-            ['⚡', 'Schnell & sparsam', 'Kleine Bundles, wenig Speicher, Hintergrund-Aufgaben nur wenn nötig – auch auf älteren PCs und Handys flüssig.'],
-            ['🧩', 'Erweiterbar', 'Plugins, Web- und Client-API, Stream Deck und Webhooks – eigene Ideen lassen sich anbinden, ohne den Kern zu ändern.'],
-        ] as [$ic, $t, $d]): ?>
-            <div class="ld-card sz-s"><span class="ld-ic"><?php echo $ic; ?></span><b><?php echo e($t); ?></b><p><?php echo e($d); ?></p></div>
-        <?php endforeach; ?>
-    </div>
-    <p class="ld-note">* zur Laufzeit; zum Bauen der Desktop-Apps nutzen wir Electron und electron-builder, für Android Gradle.</p>
-</section>
-
-<section class="ld-sec" id="news">
-    <div class="ld-head"><span class="ld-eyebrow">NEUIGKEITEN</span><h2>📰 Letzte Versionen</h2></div>
-    <?php if ($releases): ?>
-        <div class="ld-news">
-            <?php foreach ($releases as $i => $r): ?>
-                <a class="ld-ncard sz-s<?php echo $i === 0 ? ' new' : ''; ?>" href="<?php echo e($r['url']); ?>" target="_blank" rel="noopener">
-                    <span class="ld-tag"><?php echo e($r['project']); ?></span>
-                    <b>v<?php echo e($r['ver']); ?></b>
-                    <small><?php echo $r['date'] ? e(date('d.m.Y', strtotime($r['date']))) : ''; ?><?php echo $i === 0 ? ' · neu' : ''; ?></small>
-                </a>
-            <?php endforeach; ?>
-        </div>
-    <?php else: ?>
-        <p class="ld-note">Gerade keine Verbindung zu GitHub – alle Projekte gibt es unter <a href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener">github.com/ghostnode-labs</a>.</p>
-    <?php endif; ?>
-</section>
-
-<section class="ld-sec" id="werkzeuge">
-    <div class="ld-head"><span class="ld-eyebrow">AUF DIESER SEITE</span><h2>🧰 Werkzeuge & Seiten</h2><p>Vieles öffentlich, manches nur mit Konto.</p></div>
-    <div class="ld-proj">
-        <?php foreach ($highlights as $p): ?>
-            <a class="ld-pcard sz-m<?php echo $p['ok'] ? '' : ' locked'; ?>" href="<?php echo e($p['href']); ?>">
-                <span class="ld-ic"><?php echo e($p['icon'] ?: '📄'); ?></span>
-                <span><b><?php echo e($p['title']); ?><?php echo $p['ok'] ? '' : ' 🔒'; ?></b><small><?php echo e(mb_strimwidth(strip_tags((string)$p['description']), 0, 140, '…')); ?></small></span>
-                <i>→</i>
-            </a>
-        <?php endforeach; ?>
-    </div>
-    <div class="ld-cta center"><a class="btn btn-gold" href="dashboard.php">🧭 Alle <?php echo $counts['pages']; ?> Seiten im Dashboard</a></div>
-</section>
-
-<section class="ld-sec" id="community">
-    <div class="ld-head"><span class="ld-eyebrow">COMMUNITY</span><h2>💬 Mach mit</h2></div>
-    <div class="ld-links">
-        <a class="ld-lcard sz-s discord" href="<?php echo e(LANDING_LINKS['discord']); ?>" target="_blank" rel="noopener"><span>💬</span><b>Discord</b><small>Hilfe, Ideen, Updates und Community</small></a>
-        <a class="ld-lcard sz-s" href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener"><span>🐙</span><b>GitHub</b><small>Quelltext-Projekte, Downloads, Fehler melden</small></a>
-        <a class="ld-lcard sz-s patreon" href="<?php echo e(LANDING_LINKS['patreon']); ?>" target="_blank" rel="noopener"><span>❤️</span><b>Patreon</b><small>Die Entwicklung unterstützen</small></a>
-        <?php if (isset($pages['api.php'])): ?><a class="ld-lcard sz-s" href="<?php echo e($pages['api.php']['href']); ?>"><span>🔌</span><b>API</b><small>Für Entwickler: Web- und Client-API mit Doku</small></a><?php endif; ?>
-        <?php if (is_file(__DIR__ . '/Roadmap.php')): ?><a class="ld-lcard sz-s" href="Roadmap.php"><span>🗺</span><b>Roadmap</b><small>Was als Nächstes kommt</small></a><?php endif; ?>
+<section class="ld-sec" id="mitmachen" aria-labelledby="h-mit">
+    <div class="ld-head"><span class="ld-eyebrow">SO MACHST DU MIT</span><h2 id="h-mit">In drei Schritten dabei</h2></div>
+    <div class="ld-grid ld-links">
+        <div class="ld-card ld-step sz-s"><span class="ld-num" aria-hidden="true">1</span><b>Konto anlegen</b><p>Ein Konto reicht für alle Dienste.</p>
+            <p><a href="<?php echo e($joinHref); ?>"><?php echo $user ? 'Zum Dashboard' : 'Zur Anmeldung'; ?> →</a></p></div>
+        <div class="ld-card ld-step sz-s"><span class="ld-num" aria-hidden="true">2</span><b>Dienste nutzen</b><p>Such dir aus, was dir gefällt, und leg los.</p>
+            <p><a href="#dienste">Zu den Diensten →</a></p></div>
+        <div class="ld-card ld-step sz-s"><span class="ld-num" aria-hidden="true">3</span><b>Mitquatschen</b><p>Komm in den GhostChat und sag Hallo.</p>
+            <p><?php if ($chatUrl !== ''): ?><a href="<?php echo e($chatUrl); ?>" target="_blank" rel="noopener">GhostChat öffnen →</a><?php else: ?><span class="ld-soon">GhostChat kommt bald</span><?php endif; ?></p></div>
+        <div class="ld-card ld-step sz-s"><span class="ld-num" aria-hidden="true">＋</span><b>Mithelfen</b><p>Ideen, Fehler, Übersetzungen – alles ist willkommen.</p>
+            <p><a href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener">GitHub →</a> · <a href="feedback.php">Feedback</a></p></div>
         <?php echo dcwidget_card_html(LANDING_LINKS['discord']); ?>
     </div>
 </section>
@@ -270,7 +195,8 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
 
 </main>
 <footer class="ld-foot">
-    <span>◈ <?php echo e($title); ?> · Software & Programmierung · <?php echo date('Y'); ?> · <a href="datenschutz.php">Datenschutz</a> · <a href="impressum.php">Impressum</a></span>
+    <nav aria-label="Rechtliches und Regeln"><a href="impressum.php">Impressum</a> · <a href="datenschutz.php">Datenschutz</a> · <a href="moderation.php">Moderation &amp; Regeln</a> · <a href="infrastruktur.php">Infrastruktur</a> · <a href="changelog.php">Neuigkeiten</a></nav>
+    <span>◈ <?php echo e($title); ?> · <?php echo date('Y'); ?></span>
 </footer>
 <?php echo site_i18n_tags(); ?>
 </body>

@@ -731,7 +731,7 @@ ghostnode-root.sh:624	KERN	befehl	want web && voice_web_env   # Voice 2.0: Sprac
 ghostnode-root.sh:625	KERN	befehl	want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
 ghostnode-root.sh:626	KERN	befehl	want web && ig_configured && { ig_update || warn "Instagram-Modul: nicht aktualisiert – Details: $0 instagram status"; }   # 9.6: nur wenn eingerichtet (Deploy-Key + Quelle)
 ghostnode-root.sh:627	KERN	befehl	want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle: nicht (vollständig) aktualisiert – Details: $0 fdroid status"; }   # 9.6: nur wenn eingerichtet (ghostnode fdroid init)
-ghostnode-root.sh:628	KERN	befehl	sa_installed && { sa_update || warn "Social API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)
+ghostnode-root.sh:628	KERN	befehl	sa_installed && { sa_update || warn "GhostSocial API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)
 ghostnode-root.sh:629	KERN	befehl	mcp_installed && { mcp_update || warn "MCP-Server: nicht aktualisiert – Details: $0 mcp status"; }   # nur wenn eingerichtet (ghostnode mcp install)
 ghostnode-root.sh:630	KERN	gruppe	{ want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen (PHP-FPM/Datenbank unverändert)."; }   # PHP-FPM + MariaDB nach Kernen/RAM
 ghostnode-root.sh:631	KERN	befehl	want web && { nginx_h2_migrate || warn "nginx: HTTP/2 nicht nachgezogen (Server-Blöcke unverändert)."; }   # ⚡ HTTP/2 in vorhandenen Blöcken (idempotent, nginx -t + Rückbau)

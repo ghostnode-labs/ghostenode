@@ -526,7 +526,7 @@ Zertifikat + Hook, nginx (kein API-Schlüssel von außen, ohne Zertifikat keine 
 Befehlszeilen, alter Stack nur angehalten und durch keinen anderen Befehl wieder gestartet, Firewall (System-Ports, Docker-Kette), System-Mails über
 no-reply@, Übernahme alter Mails (nur lesen), Entfernen ohne Datenverlust.
 
-## Social API (`server/socialapi/`, Rolle `ghostnode socialapi`, Nexus Pulse)
+## GhostSocial API (`server/socialapi/`, Rolle `ghostnode socialapi`, Nexus Pulse)
 
 Nur Attrappen: die Plattformen sind nachgebildete Antworten, Redis ist ein kleiner Nachbau auf `127.0.0.1`, `systemctl`/`curl` sind
 Shell-Attrappen – kein Netz, keine echten Konten, kein echter Dienst:

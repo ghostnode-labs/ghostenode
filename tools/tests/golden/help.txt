@@ -108,7 +108,7 @@ Einstellungen
        office [an|aus|ersatz|auto an|aus|status]   Dokumente im Browser bearbeiten: eigener Collabora-Server (CODE) auf office.<domain> + App richdocuments, fest per
                                             Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag office.<domain>; „ersatz“ = eingebaute CODE (bleibt installiert);
                                             Automatik (Standard an): 2× ungesund → Ersatz, 2× gesund → zurück (Mindestabstand 30 min) · Office selbst: Standard aus
-  pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|passwort NAME|backup|remove [--daten-loeschen]|logs]
+  pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|css [zeigen|datei PFAD|entfernen]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     📸 Pixelfed (Bilder) auf pixel.<domain> – optional: fester Tag + Commit, eigener PHP-FPM-Pool + Benutzer, eigene Datenbank,
                     eigener Valkey (nur Socket), Horizon; Anmeldung nur „Mit GhostNode“ (Recht pixelfed.access), jugendfrei; eigene Registrierung Standard aus,
                     empfohlen „pruefung“ (Antrag, die Moderation prüft; braucht Mailversand über Mailcow oder Postfach); passwort NAME = lokales Passwort setzen;;
@@ -116,6 +116,11 @@ Einstellungen
        einstellen [--registrierung=…] [--foederation=an|aus] [--bild-mb=…] [--video-mb=…] [--bio=1…2000] [--name=1…100] [--bildtext=1…5000] [--album=1…20] [--import=an|aus]
                                             🧩 Einstellungen ohne Stand-Wechsel (bleiben bei update) · zahlen · benutzer suche|antraege|rolle NAME admin|keine|
                                             sperren|entsperren|bestaetigen|freigeben NAME · domain liste|sperren D|freigeben D · pflege cache|medien
+  matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]|sync|backup|remove [--daten-loeschen]|logs]
+                    💬 GhostChat (Matrix) – optional: Synapse (offizielles Abbild, Tag + Digest) + PostgreSQL in Docker, Element Web (SHA-256) auf chat.<domain>,
+                    Homeserver matrix.<domain>, Konten @name:<domain> (.well-known über die Webseite); Anmeldung nur „Mit GhostNode“ (Recht chat.access),
+                    Passwörter/Registrierung aus, Abgleich alle 5 min (ohne Recht/gebannt → gesperrt, Superuser → Admin); Föderation Standard aus
+                    (an = über 443, optional nur erlaubte Domains); Not-Aus → nginx 503; update = Backup → neuer fester Stand (nie durch „ghostnode update“)
   darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|strip [status|export]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     🔞 Darkroom: zweite Pixelfed-Instanz (gleicher fester Stand) auf darkroom.<domain> – jede Anfrage erst durchs Tor der Webseite
                     (nginx auth_request: angemeldet + Verified 18+ + Zwei-Faktor + kein Not-Aus; Sperre hart (Standard) zusätzlich Recht darkroom.access,
@@ -135,7 +140,7 @@ Einstellungen
                     frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
-  socialapi [status|install|update|restart|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
+  socialapi [status|install|update|restart|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 GhostSocial API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
                     (nur 127.0.0.1:18094, Schlüssel je Aufrufer; Grauzonen-Wege nur für die Besitzerin) – docs/social-api.md
                     „reddit <subreddit> [neu|hot|top] [--nsfw]“ zeigt die ersten 10 Beiträge (Titel, Autorin, Punkte, Link); --nsfw nur mit Absicht
                     Quellen (an = Vorgabe; besitzerin = nur du; alle = jedes Konto mit 18+-Freigabe der Webseite):
@@ -157,7 +162,7 @@ Einstellungen
                     unzuverlässig; Instanzen wechseln) – danach „nitter besitzerin“; eigene Instanz: „ghostnode nitter install“
   webcache [...]    🗂️ Alias von „socialapi“: Webcache für Reddit (/v1/reddit/single|bulk|autocomplete) – z. B. „ghostnode webcache redditapis an“
   nitter [status|install|update|konto [liste|entfernen NR]|entfernen]   🐦 eigene Nitter-Instanz NUR für dich (Grauzone): nur 127.0.0.1:18100,
-                    Docker (feste Abbilder), X-ZWEITKONTO über unsichtbare Eingabe (Cookies auth_token + ct0, nie das Hauptkonto) – die Social API
+                    Docker (feste Abbilder), X-ZWEITKONTO über unsichtbare Eingabe (Cookies auth_token + ct0, nie das Hauptkonto) – die GhostSocial API
                     fragt sie vor fremden Instanzen
   tempo [status|check|an [punkt…]|aus [punkt…]|reset]   ⚡ Speedboost: 1 opcache · 2 bbr (TCP BBR+fq) · 3 brotli (nginx) · 4 mastodon (Puma/Sidekiq-Größen) · 5 zram · 6 slowlog (PHP ab 2 s,
                     MariaDB ab 1 s). „check“ misst nur (OPcache-Treffer, max_children, DB-Puffer, Swap, I/O, BBR, Brotli/HTTP2) und nennt „Das bremst bei dir“;

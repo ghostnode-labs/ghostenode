@@ -207,6 +207,21 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
             <?php if ($guest): ?><a class="btn btn-sm" href="admin.php?next=medien.php">Anmelden</a><?php endif; ?>
         </section>
 <?php endif; ?>
+<?php
+// Eigene Dienste als Quellen der GhostSocial API (nur Status, jugendfrei, nur lesen). GhostStrip (18+) taucht hier nie auf.
+require_once __DIR__ . "/inc/modules/nsfwsocial.php";
+$gsRows = function_exists("nsfw_social_rows") ? nsfw_social_rows() : [];
+$gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffentliche Beiträge'], 'ghostpictures' => ['GhostPictures', '📸', 'Eigenes Pixelfed (jugendfrei) – öffentliche Bilder']];
+?>
+        <section class="cm-card sz-m" aria-labelledby="mdOwnT">
+            <h2 id="mdOwnT">👻 Eigene Dienste</h2>
+            <p class="muted small">Quellen der GhostSocial API – nur öffentliche, jugendfreie Beiträge, nur lesen.</p>
+            <ul>
+<?php foreach ($gsOwn as $gid => [$gname, $gicon, $ghint]): $gon = !empty($gsRows[$gid]['enabled']); ?>
+                <li><span aria-hidden="true"><?php echo e($gicon); ?></span> <strong><?php echo e($gname); ?></strong> · <?php echo $gon ? 'verfügbar' : 'nicht eingerichtet'; ?><br><span class="muted small"><?php echo e($ghint); ?></span></li>
+<?php endforeach; ?>
+            </ul>
+        </section>
 <?php if (can('system.manage')): ?>
         <section class="cm-card sz-m md-admin" aria-labelledby="mdVidT">
             <h2 id="mdVidT">⚙ Video-Quellen (Verwaltung)</h2>
@@ -214,7 +229,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
             <form method="post" action="medien.php" class="cm-form">
                 <input type="hidden" name="act" value="video_cfg">
 <?php foreach (MEDIEN_VIDEO_SOURCES as $vp => [$vn]): $ready = medien_video_ready($vp); ?>
-                <label class="cm-check"><input type="checkbox" name="<?php echo $vp; ?>_on" value="1"<?php echo setting('media_' . $vp . '_on', '0') === '1' ? ' checked' : ''; ?>> <?php echo e($vn); ?> einschalten (US-Anbieter)<?php echo $ready ? '' : ' – noch nicht eingerichtet: ' . ($vp === 'youtube' ? 'Social API mit YOUTUBE_API_KEY' : 'GN_TWITCH_CLIENT_ID/-SECRET in /etc/ghostnode/twitch.env'); ?></label>
+                <label class="cm-check"><input type="checkbox" name="<?php echo $vp; ?>_on" value="1"<?php echo setting('media_' . $vp . '_on', '0') === '1' ? ' checked' : ''; ?>> <?php echo e($vn); ?> einschalten (US-Anbieter)<?php echo $ready ? '' : ' – noch nicht eingerichtet: ' . ($vp === 'youtube' ? 'GhostSocial API mit YOUTUBE_API_KEY' : 'GN_TWITCH_CLIENT_ID/-SECRET in /etc/ghostnode/twitch.env'); ?></label>
                 <label class="field" for="md<?php echo $vp; ?>L">Empfohlene <?php echo $vp === 'youtube' ? 'Kanäle (UC… oder @handle)' : 'Streamer (Twitch-Namen)'; ?> – Leerzeichen oder Zeilen</label>
                 <textarea id="md<?php echo $vp; ?>L" name="<?php echo $vp; ?>_list" rows="2"><?php echo e(implode("\n", medien_video_list($vp))); ?></textarea>
 <?php endforeach; ?>

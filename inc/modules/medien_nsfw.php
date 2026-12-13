@@ -93,7 +93,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 break;
             case 'favs':
                 $out = ['posts' => array_map(function ($p) { return nsfw_view($p) + ['fav' => true]; }, array_values(array_filter(nsfw_favs($uid), function ($p) {
-                    return nsfw_allowed($p, 'all') && (!in_array($p['provider'] ?? '', NSFW_SOCIAL_SOURCES, true) || nsfw_provider_on($p['provider']));   // 9.8: Social-API-Quellen nur, wenn für diese Person an
+                    return nsfw_allowed($p, 'all') && (!in_array($p['provider'] ?? '', NSFW_SOCIAL_SOURCES, true) || nsfw_provider_on($p['provider']));   // 9.8: GhostSocial-API-Quellen nur, wenn für diese Person an
                 })))];
                 break;
             case 'saved':
@@ -119,7 +119,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 $c = nsfw_cfg();
                 $c['blacklist'] = array_slice(array_values(array_unique(array_filter(array_map('nsfw_norm_tag', preg_split('/[\s,]+/u', (string)($in['blacklist'] ?? '')) ?: []), 'strlen'))), 0, 200);
                 $c['proxy'] = !empty($in['proxy']);
-                $c['default'] = isset(NSFW_PROVIDERS[$in['default'] ?? '']) && !in_array($in['default'] ?? '', NSFW_SOCIAL_SOURCES, true) ? $in['default'] : 'e621';   // gilt für alle – nie eine Social-API-Quelle
+                $c['default'] = isset(NSFW_PROVIDERS[$in['default'] ?? '']) && !in_array($in['default'] ?? '', NSFW_SOCIAL_SOURCES, true) ? $in['default'] : 'e621';   // gilt für alle – nie eine GhostSocial-API-Quelle
                 nsfw_cfg_save($c);
                 foreach (['e621', 'danbooru', 'gelbooru', 'rule34'] as $p) {
                     if (!isset($in['user_' . $p])) continue;
@@ -139,7 +139,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 require_once __DIR__ . '/botlink.php';
                 if (!can('discord.manage')) throw new NsfwError('Dafür brauchst du das Recht „Discord verwalten“.');
                 $p = nsfw_post_from_input((string)($in['post'] ?? ''));
-                if (in_array($p['provider'], NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Beiträge aus Reddit, RedGIFs, X und Pixiv (Social API) gehen nicht nach Discord.');   // 9.7/9.8
+                if (in_array($p['provider'], NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Beiträge aus Reddit, RedGIFs, X und Pixiv (GhostSocial API) gehen nicht nach Discord.');   // 9.7/9.8
                 $adult = $p['rating'] !== 's';
                 // 18+ in Discord: nur mit Verified 18+ (Webseite) – der Bot prüft zusätzlich Not-Aus, Server-Schalter und altersbeschränkten Kanal
                 if ($adult && !botsso_nsfw18(current_user())) throw new NsfwError('NSFW-Bilder in Discord posten geht nur mit Verified 18+ (VRChat-Altersverifizierung, NSFW-Schalter in Nexus).');
@@ -301,7 +301,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <?php if ($reddit !== null): ?>
             <div class="panel sz-xl" id="redditCard" aria-labelledby="rdTitle">
                 <div class="panel-title" id="rdTitle">👽 Reddit · deine Subreddits</div>
-                <p class="ns-small">Über die GhostNode Social API (ohne offizielle Reddit-API: Arctic Shift – Grauzone). <?php echo $reddit['owner'] ? 'Freigabe: „ghostnode socialapi arcticshift besitzerin|alle“ (Vorgabe: nur du).' : 'Deine Liste ist nur für dich.'; ?> Nie für den Bot, nicht nach Discord.
+                <p class="ns-small">Über die GhostSocial API (ohne offizielle Reddit-API: Arctic Shift – Grauzone). <?php echo $reddit['owner'] ? 'Freigabe: „ghostnode socialapi arcticshift besitzerin|alle“ (Vorgabe: nur du).' : 'Deine Liste ist nur für dich.'; ?> Nie für den Bot, nicht nach Discord.
                    Bilder, Galerien, GIFs und Videos laden direkt von Reddit. Feste Sperrliste und deine Blacklist gelten auch hier.</p>
                 <?php if (!$reddit['ready']): ?><p class="ns-diaghint"><?php echo e($reddit['hint']); ?></p><?php endif; ?>
                 <div class="ns-rdadd">
@@ -327,7 +327,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <?php if ($xsrc !== null): ?>
             <div class="panel sz-xl" id="xCard" aria-labelledby="xTitle">
                 <div class="panel-title" id="xTitle">𝕏 X · deine Konten und Hashtags</div>
-                <p class="ns-small">Konten über die GhostNode Social API (FxTwitter – Grauzone, ohne offizielle X-API), Hashtags über die offizielle X-API (kostenpflichtig, Tagesbudget). <?php echo $xsrc['owner'] ? 'Freigabe: „ghostnode socialapi fxtwitter besitzerin|alle“ (Konten) bzw. „ghostnode socialapi x besitzerin|alle“ (Hashtags) – Vorgabe: nur du.' : 'Deine Listen sind nur für dich.'; ?> Nie für den Bot, nicht nach Discord.
+                <p class="ns-small">Konten über die GhostSocial API (FxTwitter – Grauzone, ohne offizielle X-API), Hashtags über die offizielle X-API (kostenpflichtig, Tagesbudget). <?php echo $xsrc['owner'] ? 'Freigabe: „ghostnode socialapi fxtwitter besitzerin|alle“ (Konten) bzw. „ghostnode socialapi x besitzerin|alle“ (Hashtags) – Vorgabe: nur du.' : 'Deine Listen sind nur für dich.'; ?> Nie für den Bot, nicht nach Discord.
                    Fotos und Videos laden direkt von X. Feste Sperrliste und deine Blacklist gelten auch hier – auch für Hashtags.</p>
                 <?php if (!$xsrc['ready'] && $xsrc['acc_on']): ?><p class="ns-diaghint"><?php echo e($xsrc['hint']); ?></p><?php endif; ?>
                 <?php if (!$xsrc['acc_on']): ?><p class="ns-small">X-Konten sind gerade nur für die Besitzerin freigegeben – Hashtags gehen trotzdem.</p><?php endif; ?>

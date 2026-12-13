@@ -235,7 +235,7 @@ ${b}Einstellungen${z}
        office [an|aus|ersatz|auto an|aus|status]   Dokumente im Browser bearbeiten: eigener Collabora-Server (CODE) auf office.<domain> + App richdocuments, fest per
                                             Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag office.<domain>; „ersatz“ = eingebaute CODE (bleibt installiert);
                                             Automatik (Standard an): 2× ungesund → Ersatz, 2× gesund → zurück (Mindestabstand 30 min) · Office selbst: Standard aus
-  pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|passwort NAME|backup|remove [--daten-loeschen]|logs]
+  pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|css [zeigen|datei PFAD|entfernen]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     📸 Pixelfed (Bilder) auf pixel.<domain> – optional: fester Tag + Commit, eigener PHP-FPM-Pool + Benutzer, eigene Datenbank,
                     eigener Valkey (nur Socket), Horizon; Anmeldung nur „Mit GhostNode“ (Recht pixelfed.access), jugendfrei; eigene Registrierung Standard aus,
                     empfohlen „pruefung“ (Antrag, die Moderation prüft; braucht Mailversand über Mailcow oder Postfach); passwort NAME = lokales Passwort setzen;;
@@ -243,6 +243,11 @@ ${b}Einstellungen${z}
        einstellen [--registrierung=…] [--foederation=an|aus] [--bild-mb=…] [--video-mb=…] [--bio=1…2000] [--name=1…100] [--bildtext=1…5000] [--album=1…20] [--import=an|aus]
                                             🧩 Einstellungen ohne Stand-Wechsel (bleiben bei update) · zahlen · benutzer suche|antraege|rolle NAME admin|keine|
                                             sperren|entsperren|bestaetigen|freigeben NAME · domain liste|sperren D|freigeben D · pflege cache|medien
+  matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50]|sync|backup|remove [--daten-loeschen]|logs]
+                    💬 GhostChat (Matrix) – optional: Synapse (offizielles Abbild, Tag + Digest) + PostgreSQL in Docker, Element Web (SHA-256) auf chat.<domain>,
+                    Homeserver matrix.<domain>, Konten @name:<domain> (.well-known über die Webseite); Anmeldung nur „Mit GhostNode“ (Recht chat.access),
+                    Passwörter/Registrierung aus, Abgleich alle 5 min (ohne Recht/gebannt → gesperrt, Superuser → Admin); Föderation Standard aus
+                    (an = über 443, optional nur erlaubte Domains); Not-Aus → nginx 503; update = Backup → neuer fester Stand (nie durch „ghostnode update“)
   darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|strip [status|export]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     🔞 Darkroom: zweite Pixelfed-Instanz (gleicher fester Stand) auf darkroom.<domain> – jede Anfrage erst durchs Tor der Webseite
                     (nginx auth_request: angemeldet + Verified 18+ + Zwei-Faktor + kein Not-Aus; Sperre hart (Standard) zusätzlich Recht darkroom.access,
@@ -262,7 +267,7 @@ ${b}Einstellungen${z}
                     frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
-  socialapi [status|install|update|restart|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
+  socialapi [status|install|update|restart|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 GhostSocial API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
                     (nur 127.0.0.1:18094, Schlüssel je Aufrufer; Grauzonen-Wege nur für die Besitzerin) – docs/social-api.md
                     „reddit <subreddit> [neu|hot|top] [--nsfw]“ zeigt die ersten 10 Beiträge (Titel, Autorin, Punkte, Link); --nsfw nur mit Absicht
                     Quellen (an = Vorgabe; besitzerin = nur du; alle = jedes Konto mit 18+-Freigabe der Webseite):
@@ -275,7 +280,7 @@ $(sa_sources_help)
                     unzuverlässig; Instanzen wechseln) – danach „nitter besitzerin“; eigene Instanz: „ghostnode nitter install“
   webcache [...]    🗂️ Alias von „socialapi“: Webcache für Reddit (/v1/reddit/single|bulk|autocomplete) – z. B. „ghostnode webcache redditapis an“
   nitter [status|install|update|konto [liste|entfernen NR]|entfernen]   🐦 eigene Nitter-Instanz NUR für dich (Grauzone): nur 127.0.0.1:18100,
-                    Docker (feste Abbilder), X-ZWEITKONTO über unsichtbare Eingabe (Cookies auth_token + ct0, nie das Hauptkonto) – die Social API
+                    Docker (feste Abbilder), X-ZWEITKONTO über unsichtbare Eingabe (Cookies auth_token + ct0, nie das Hauptkonto) – die GhostSocial API
                     fragt sie vor fremden Instanzen
   tempo [status|check|an [punkt…]|aus [punkt…]|reset]   ⚡ Speedboost: 1 opcache · 2 bbr (TCP BBR+fq) · 3 brotli (nginx) · 4 mastodon (Puma/Sidekiq-Größen) · 5 zram · 6 slowlog (PHP ab 2 s,
                     MariaDB ab 1 s). „check“ misst nur (OPcache-Treffer, max_children, DB-Puffer, Swap, I/O, BBR, Brotli/HTTP2) und nennt „Das bremst bei dir“;
@@ -345,7 +350,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain wings agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain wings agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -408,6 +413,8 @@ _ghostnode() {
         if [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); elif [ "${COMP_WORDS[2]}" = office ]; then COMPREPLY=($(compgen -W "an aus ersatz auto status pruefen" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
+    elif [ "$prev" = matrix ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update sync backup remove logs" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sperre passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -502,7 +509,7 @@ _ghostnode() {
 }
 complete -o nospace -F _ghostnode ghostnode
 EOF
-        sed -i "s/@SA_QUELLEN@/$(sa_source_ids | sed 's/ *$//')/g" /etc/bash_completion.d/ghostnode   # Quellen der Social API aus der Tabelle SA_SOURCES
+        sed -i "s/@SA_QUELLEN@/$(sa_source_ids | sed 's/ *$//')/g" /etc/bash_completion.d/ghostnode   # Quellen der GhostSocial API aus der Tabelle SA_SOURCES
     fi
 }
 
@@ -546,6 +553,7 @@ for a in "$@"; do
            case "$CMD" in dns|nameserver) continue ;; esac
            case "$CMD" in docs|dokumente|cryptpad) continue ;; esac
            case "$CMD" in pixelfed|pixel) continue ;; esac   # status|install --domain= --bild-mb= --video-mb= --foederation= --registrierung=|update|passwort NAME|backup|remove --daten-loeschen|wache auto|sync auto
+           case "$CMD" in matrix|chat|ghostchat) continue ;; esac   # 💬 status|install --domain= --web= --foederation= --erlaubt= --upload-mb=|update|sync|backup|remove --daten-loeschen|wache auto|sync auto
            [ "$CMD" = darkroom ] && continue   # status|install --domain= --bild-mb= --video-mb= --registrierung= --sperre=|update|sperre hart|weich|passwort NAME|backup|remove --daten-loeschen|wache auto|sync auto
            case "$CMD" in nextcloud|nc) continue ;; esac   # status|install --domain=|update|remove --daten-loeschen|occ … (Optionen gehen an occ)|sso an|aus|speicher an --host= --user= --port= --stdin   # status|install --domain= --sandbox=|admin add KEY|quota MB --upload=|supporter status|sync|office an --lizenz-ok|sso nur|offen
            case "$CMD" in waechter|watchdog) continue ;; esac   # einrichten --ziel= --ip= --standard|pruefen --leise|check add NAME TYP ZIEL|entfernen --ja …   # status|install|domain add D|eintrag add D NAME TYP WERT|… --ns1= --ttl= --datei= --namen= --aktivieren
@@ -685,6 +693,7 @@ gn_modul_ok 67-gamehub.sh && . "$GN_MOD_DIR/67-gamehub.sh"   # gn-gamehub
 gn_modul_ok 68-darkroom.sh && . "$GN_MOD_DIR/68-darkroom.sh"   # gn-darkroom
 gn_modul_ok 69-wings.sh && . "$GN_MOD_DIR/69-wings.sh"   # gn-wings
 gn_modul_ok 70-dienste.sh && . "$GN_MOD_DIR/70-dienste.sh"   # gn-dienste (🧩 Zentrale → Dienste: Konten, Rollen, Domains, Pflege für Mastodon/Pixelfed/Darkroom)
+gn_modul_ok 71-matrix.sh && . "$GN_MOD_DIR/71-matrix.sh"   # gn-matrix (💬 GhostChat: Synapse + Element Web)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -761,7 +770,7 @@ case "$CMD" in
         want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle: nicht (vollständig) aktualisiert – Details: $0 fdroid status"; }   # 9.6: nur wenn eingerichtet (ghostnode fdroid init)
         want web && [ "$RUN_MODE" = systemd ] && vchk_auto   # 🎥 Video-Hilfe der 18+-Prüfung: feste Pakete/Modelle, gehärteter Dienst (abgewählt mit „videocheck aus“ → bleibt aus)
         want web && [ "$RUN_MODE" = systemd ] && { gh_auto || true; }   # 🎮 Game Hub: Zeitplan erneuern (abgewählt mit „gamehub aus“ → bleibt aus); erster Import wird angefordert
-        sa_installed && { sa_update || warn "Social API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)
+        sa_installed && { sa_update || warn "GhostSocial API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)
         mcp_installed && { mcp_update || warn "MCP-Server: nicht aktualisiert – Details: $0 mcp status"; }   # nur wenn eingerichtet (ghostnode mcp install)
         { want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen (PHP-FPM/Datenbank unverändert)."; }   # PHP-FPM + MariaDB nach Kernen/RAM
         want web && { nginx_h2_migrate || warn "nginx: HTTP/2 nicht nachgezogen (Server-Blöcke unverändert)."; }   # ⚡ HTTP/2 in vorhandenen Blöcken (idempotent, nginx -t + Rückbau)
@@ -785,6 +794,7 @@ case "$CMD" in
         if docs_installed; then ( docs_install ) || warn "Dokumente (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
         if nc_installed; then ( nc_install ) || warn "Nextcloud: Update übersprungen/fehlgeschlagen – Details: $0 nextcloud status"; fi
         if pxf_installed; then ( pxf_install pflege ) || warn "Pixelfed: Pflege fehlgeschlagen – Details: $0 pixelfed status"; fi   # 📸 nur Einstellungen/Dienste – den Pixelfed-Stand wechselt nur „ghostnode pixelfed update“   # nur wenn eingerichtet: feste Abbilder, Backup + Sicherungspunkt + Rücknahme
+        if mx_installed; then ( mx_install pflege ) || warn "GhostChat: Pflege fehlgeschlagen – Details: $0 matrix status"; fi   # 💬 nur Einstellungen/Dienste – den Stand wechselt nur „ghostnode matrix update“
         if dr_installed; then dr_run pxf_install pflege || warn "Darkroom: Pflege fehlgeschlagen – Details: $0 darkroom status"; fi   # 🔞 nur Einstellungen/Dienste/Tor – Stand wechselt nur „ghostnode darkroom update“
         if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
@@ -890,6 +900,7 @@ case "$CMD" in
     nextcloud|nc) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_nextcloud ;;   # ☁️ Nextcloud (Block „gn-nextcloud“)
     pixelfed|pixel) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pixelfed ;;   # 📸 Pixelfed (Block „gn-pixelfed“)
     darkroom) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_darkroom ;;   # 🔞 Darkroom: zweite Pixelfed-Instanz hinter dem Tor (Block „gn-darkroom“)
+    matrix|chat|ghostchat) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_matrix ;;   # 💬 GhostChat: Matrix (Block „gn-matrix“)
     cloud) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_cloud ;;
     speicher|zusatzspeicher) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_speicher ;;   # 🗄 Zusatzspeicher (Block „gn-speicher“)
     versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“

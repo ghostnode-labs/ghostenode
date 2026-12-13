@@ -27,7 +27,7 @@ HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-ro
 grep -q 'pixelfed \[status|install|update \[--domain=pixel.D\]' <<<"$HELP" && grep -q '📸 Pixelfed (Bilder) auf pixel.<domain>' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
 
 # ---- feste Werte (vor dem Block) + Block
-eval "$(grep -E '^PXF_(VERSION|COMMIT|REPO|COMPOSER_VERSION|COMPOSER_SHA256|PHP)=' "$MOD")"
+eval "$(grep -E '^PXF_(VERSION|COMMIT|REPO|COMPOSER_VERSION|COMPOSER_SHA256|PHP|PHP_MIN|PHP_MIN_AB)=' "$MOD")"
 is "$PXF_VERSION/$PXF_COMMIT" "v0.15.2/b19607f1315b45aead25bc827c5e691a62317894" "fester Stand: Tag v0.15.2 = Commit b19607f…"
 [[ "$PXF_COMPOSER_SHA256" =~ ^[0-9a-f]{64}$ ]]; t $(( $? == 0 )) "Composer fest mit SHA-256"
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
@@ -80,7 +80,7 @@ mysqldump() { echo "mysqldump $*" >> "$LOG"; [ "${MYSQLDUMP_FAIL:-0}" = 1 ] && r
 age() { local o="" r=""; while [ $# -gt 0 ]; do case "$1" in -R) r=$2; shift 2 ;; -o) o=$2; shift 2 ;; *) shift ;; esac; done; echo "age -R $r" >> "$LOG"; { echo "AGE-VERSCHLUESSELT"; cat; } > "$o"; }
 BACKUP_RECIPIENTS=$T/etc/backup-recipients.txt; BACKUP_CONF=$T/etc/backup.conf; echo "BACKUP_KEEP_DAYS='14'" > "$BACKUP_CONF"
 curl() { local o=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && { o=$2; shift; }; shift; done; [ -n "$o" ] && printf 'composer-phar' > "$o"; return 0; }
-printf '#!/bin/sh\necho "[PHP Modules]"; for m in bcmath ctype curl exif gd iconv intl json mbstring openssl redis tokenizer xml zip pdo_mysql; do echo $m; done\n' > "$PXF_PHP_BIN_DIR/php8.4"
+printf '#!/bin/sh\n[ "$1" = -r ] && { cat '"$T"'/phpver 2>/dev/null || echo 8.5.12; exit 0; }\necho "[PHP Modules]"; for m in bcmath ctype curl exif gd iconv intl json mbstring openssl redis tokenizer xml zip pdo_mysql; do echo $m; done\n' > "$PXF_PHP_BIN_DIR/php8.4"
 chmod 755 "$PXF_PHP_BIN_DIR/php8.4"
 PXF_COMPOSER_SHA256=$(printf 'composer-phar' | sha256sum | cut -c1-64)   # nur für die Mocks (der echte Pin ist oben geprüft)
 # runuser: argv protokollieren, dann „env -i VAR=… BEFEHL“ nachbilden (git, artisan, composer, php -r, Webseiten-Werkzeug)
@@ -116,6 +116,7 @@ runuser() {
                */composer) echo "composer ${*:2}" >> "$LOG" ;;
                -r) case "$2" in
                      *GNSET*) echo "GNSET=ok" ;;
+                     *GNCSS*) cat > "$T/css-stdin"; echo "GNCSS=ok" ;;
                      *GNADMIN*) if [ -e "$T/admin-made" ]; then echo "GNADMIN=1"; else echo "GNADMIN=0"; fi ;;
                      *GNOK*) cat > "$T/admin-stdin"; echo "GNOK=1"; : > "$T/admin-made" ;;
                      *GNPW*) cat > "$T/pw-stdin"; env | grep '^GN_' > "$T/pw-env"; echo "$PW_OUT" ;;
@@ -188,7 +189,12 @@ has "$T/ng1" "root $PXF_DIR/public;" && has "$T/ng1" 'client_max_body_size 55m;'
 t $(( $? == 0 )) "nginx HTTPS: Web-Root public/, Upload-Grenze > Limit, nur index.php, /register gesperrt, HSTS, Punkt-Dateien gesperrt"
 PXF_SSO=1; pxf_dotenv_plain > "$T/env1"; PXF_SSO=0; pxf_dotenv_plain > "$T/env0"; PXF_FED=1; pxf_dotenv_plain > "$T/envfed"; unset PXF_FED
 grep -qx 'ACTIVITY_PUB=false' "$T/env1" && grep -qx 'AP_INBOX=false' "$T/env1" && grep -qx 'ACTIVITY_PUB=true' "$T/envfed" && grep -qx 'AP_REMOTE_FOLLOW=true' "$T/envfed"; t $(( $? == 0 )) "Föderation: Standard AUS, nur mit PXF_FED=1 an"
-( pxf_load; [ "$PXF_FED" = 0 ] ); t $(( $? == 0 )) "pxf_load: Föderation ohne Angabe = aus"
+( unset PXF_FED; pxf_load; [ "$PXF_FED" = 1 ] ); t $(( $? == 0 )) "pxf_load: GhostPictures ohne gespeicherte Wahl = Föderation an (Besitzerin 2026-12-13)"
+( PXF_FED=0; pxf_load; [ "$PXF_FED" = 0 ] ); t $(( $? == 0 )) "pxf_load: gespeichert aus (--foederation=aus) bleibt aus"
+( PXF_ID=darkroom; unset PXF_FED; pxf_load; [ "$PXF_FED" = 0 ] ); t $(( $? == 0 )) "pxf_load: Instanz „darkroom“ ohne Angabe = aus (nie an)"
+# Härtung: LOG_LEVEL, neutrale 404-Seite (config/instance.php v0.15.2: PAGE_404_HEADER/BODY, kein „Pixelfed“)
+grep -qx 'LOG_LEVEL=warning' "$T/env1" && grep -qx 'LOG_CHANNEL=daily' "$T/env1"; t $(( $? == 0 )) ".env: LOG_LEVEL=warning (LOG_CHANNEL bleibt)"
+grep -qx 'PAGE_404_HEADER="Seite nicht gefunden"' "$T/env1" && grep -q '^PAGE_404_BODY="[^"]*"$' "$T/env1" && ! grep '^PAGE_404_' "$T/env1" | grep -qi pixelfed; t $(( $? == 0 )) ".env: 404-Seite deutsch und ohne „Pixelfed“"
 for k in OPEN_REGISTRATION=false PF_ALLOW_APP_REGISTRATION=false PF_LOGIN_WITH_MASTODON_ENABLED=false PF_HIDE_NSFW_ON_PUBLIC_FEEDS=true OAUTH_ENABLED=true \
          MAX_PHOTO_SIZE=51200 "REDIS_HOST=$PXF_KV_RUN/kv.sock" REDIS_SCHEME=null QUEUE_DRIVER=redis APP_URL=https://pixel.gn.example PF_INSTANCE_USE_BEAGLE_API=false INSTANCE_NOTIFY_APP_GATEWAY=false MAIL_MAILER=log; do
     grep -qxF "$k" "$T/env1" || t 0 ".env: $k fehlt"; done
@@ -285,7 +291,7 @@ grep -qE '^APP_KEY=base64:[A-Za-z0-9+/]{43}=$' "$PXF_DIR/.env" && [ "$(grep -c '
 APPKEY=$(sed -n 's/^APP_KEY=//p' "$PXF_DIR/.env"); pxf_appkey_ok; t $(( $? == 0 )) "pxf_appkey_ok: APP_KEY gesetzt"
 ! grep -qF "$APPKEY" "$ARGV" "$LOG"; t $(( $? == 0 )) "APP_KEY nicht in argv oder Protokoll"
 ! grep -qiE "PASS|SECRET" "$PXF_CONF"; t $(( $? == 0 )) "pixelfed.conf ohne Geheimnisse"
-awk '/^artisan migrate --force/{m=NR} /^artisan passport:keys/{p=NR} /^artisan instance:actor/{a=NR} /^artisan config:cache/{c=NR} /^composer install --no-dev --optimize-autoloader/{o=NR} END{exit !(o && m && p && a && c && o<m && m<p && p<a && a<c)}' "$LOG"
+awk '/^artisan migrate --force/{m=NR} /^artisan passport:keys/{p=NR} /^artisan instance:actor/{if(!a)a=NR} /^artisan config:cache/{c=NR} /^composer install --no-dev --optimize-autoloader/{o=NR} END{exit !(o && m && p && a && c && o<m && m<p && p<a && a<c)}' "$LOG"
 t $(( $? == 0 )) "Reihenfolge: composer install --no-dev -o → migrate --force → passport:keys → instance:actor → Caches"
 has "$LOG" "^oidc ensure --url=https://pixel\.gn\.example --rotate\$"; t $(( $? == 0 )) "OIDC-App „pixelfed“ auf der Webseite angelegt (neues Geheimnis nur beim ersten Mal)"
 grep -qx "$(printf '%s' "$(cat "$T/admin-stdin")")" <<<"$(sed -n 's/^Passwort: //p' "$PXF_ADMIN_FILE")" && [ "$(stat -c %a "$PXF_ADMIN_FILE")" = 600 ]; t $(( $? == 0 )) "Notfall-Konto: Passwort nur über stdin an PHP, Zugang in 0600-Datei"
@@ -353,6 +359,62 @@ MYSQL_RESTORE_FAIL=0; FAIL_MIGRATE=0; : > "$LOG"; ( set -e; pxf_install pflege )
 pxf_load; is "$PXF_INSTALLED/$(cat "$PXF_DIR/.git/HEAD_C")" "v0.16.0/$PXF_COMMIT" "neuer Stand eingetragen und ausgecheckt"
 [ -z "$(ls -A "$PXF_HOME/rollback")" ] && [ ! -f "$PXF_HOME/rollback-fehlgeschlagen" ] && [ ! -f "$PXF_DIR/storage/framework/down" ]; t $(( $? == 0 )) "M4: nach erfolgreichem Update Sicherungspunkt geleert, Wartung aus"
 MYSQL_DOWN=0
+
+# ---- Härtung: Mindest-PHP (Konstante oben im Modul), Instanz-Akteur nach dem Cache-Leeren, eigene CSS
+is "$PXF_PHP_MIN/$PXF_PHP_MIN_AB" "8.5.12/v0.15.2" "Mindest-PHP als Konstante (8.5.12, verlangt ab v0.15.2)"
+pxf_ver_ge 8.5.12 8.5.12 && pxf_ver_ge 8.5.13 8.5.12 && pxf_ver_ge 8.10.0 8.5.12 && ! pxf_ver_ge 8.5.4 8.5.12 && ! pxf_ver_ge 8.4.30 8.5.12; t $(( $? == 0 )) "Versionsvergleich (8.5.4 < 8.5.12 < 8.10.0)"
+echo 8.5.4 > "$T/phpver"; PXF_PHPV=8.4; : > "$OUT"; pxf_php_check; [ "$?" = 1 ] && has "$OUT" "^WARN Pixelfed: PHP 8\\.5\\.4 .* 8\\.5\\.12 .*Beheben: PHP 8\\.5 einrichten"; t $(( $? == 0 )) "PHP 8.5.4 (Pool 8.4) → Warnung mit Weg auf PHP 8.5"
+cp "$PXF_PHP_BIN_DIR/php8.4" "$PXF_PHP_BIN_DIR/php8.5"; PXF_PHPV=8.5; : > "$OUT"; pxf_php_check; [ "$?" = 1 ] && has "$OUT" "apt install --only-upgrade 'php8\\.5\\*'"; t $(( $? == 0 )) "PHP 8.5.4 (Pool 8.5) → Warnung mit „apt install --only-upgrade 'php8.5*'“"
+PXF_PHPV=8.4; echo 8.5.12 > "$T/phpver"; : > "$OUT"; pxf_php_check; [ "$?" = 0 ] && ! has "$OUT" WARN; t $(( $? == 0 )) "PHP 8.5.12 → keine Warnung"
+echo "Kaputt" > "$T/phpver"; : > "$OUT"; pxf_php_check; [ "$?" = 0 ] && ! has "$OUT" WARN; t $(( $? == 0 )) "PHP-Version nicht ermittelbar → keine Warnung, kein Abbruch"
+echo 8.5.4 > "$T/phpver"; : > "$OUT"; : > "$LOG"; pxf_status >/dev/null 2>&1; has "$OUT" 'WARN Pixelfed: PHP 8\.5\.4'; t $(( $? == 0 )) "status warnt vor zu altem PHP"
+: > "$OUT"; pxf_check >/dev/null 2>&1; has "$OUT" 'WARN Pixelfed: PHP 8\.5\.4'; t $(( $? == 0 )) "check warnt vor zu altem PHP"
+: > "$OUT"; : > "$LOG"; ARGS=(); ( set -e; pxf_install update ) >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && has "$OUT" '^DIE Pixelfed: Update abgebrochen – Pixelfed v0\.16\.0 verlangt PHP ≥ 8\.5\.12' && ! has "$LOG" '^run_backup' && ! has "$LOG" '^artisan down'; t $(( $? == 0 )) "update: verlangender Stand + PHP zu alt → Abbruch vor Backup/Wartung"
+: > "$OUT"; : > "$LOG"; ( set -e; pxf_install pflege ) >/dev/null 2>&1; [ "$?" = 0 ] && has "$OUT" 'WARN Pixelfed: PHP 8\.5\.4'; t $(( $? == 0 )) "„ghostnode update“ (pflege): nur Warnung, läuft weiter"
+( PXF_PHP_MIN_AB=v9.0.0; : > "$OUT"; : > "$LOG"; set -e; pxf_install update ) >/dev/null 2>&1; [ "$?" = 0 ]; t $(( $? == 0 )) "update: Stand verlangt es (noch) nicht → nur Warnung, kein Abbruch"
+echo 8.5.12 > "$T/phpver"
+# Instanz-Akteur: nach dem Cache-Leeren, nur GhostPictures mit Föderation an, danach lokal abgerufen
+CURLS=$T/curl.log; curl() { echo "curl $*" >> "$CURLS"; local o="" a=("$@") i; for ((i = 0; i < ${#a[@]}; i++)); do [ "${a[$i]}" = -o ] && o=${a[$((i + 1))]}; done; [ -n "$o" ] && [ "$o" != /dev/null ] && printf 'composer-phar' > "$o"; return "${CURL_RC:-0}"; }
+PXF_VERSION=v0.16.1; PXF_COMMIT=cccccccccccccccccccccccccccccccccccccccc; TAG_COMMIT=$PXF_COMMIT
+PXF_FED=1; : > "$LOG"; : > "$OUT"; : > "$CURLS"; ( set -e; pxf_install update ) >/dev/null 2>&1
+awk '/^artisan optimize:clear/{c=NR} /^artisan config:cache/{k=NR} /^artisan instance:actor/{a=NR} END{exit !(c && k && a && c<k && k<a)}' "$LOG"; t $(( $? == 0 )) "Akteur: instance:actor läuft NACH optimize:clear/config:cache"
+has "$CURLS" "--resolve pixel\\.gn\\.example:443:127\\.0\\.0\\.1 -H Accept: application/activity\\+json https://pixel\\.gn\\.example/i/actor" && has "$OUT" '^OK Pixelfed: Instanz-Akteur neu erzeugt, /i/actor antwortet'; t $(( $? == 0 )) "Akteur: /i/actor lokal mit Accept activity+json abgerufen (127.0.0.1), ok gemeldet"
+[ "$(grep -c 'activity+json' "$CURLS")" -ge 1 ] && ! grep 'activity+json' "$CURLS" | grep -vq -- '--resolve pixel\.gn\.example:443:127\.0\.0\.1'; t $(( $? == 0 )) "Akteur: kein Aufruf nach außen"
+: > "$OUT"; CURL_RC=22; pxf_actor; has "$OUT" '^WARN Pixelfed: Instanz-Akteur erzeugt, aber /i/actor antwortet'; t $(( $? == 0 )) "Akteur: Abruf scheitert → warn"; CURL_RC=0
+PXF_FED=0; : > "$LOG"; : > "$CURLS"; pxf_actor; ! has "$LOG" 'instance:actor' && [ ! -s "$CURLS" ]; t $(( $? == 0 )) "Akteur: Föderation aus → nichts"
+PXF_FED=1; ( PXF_ID=darkroom; : > "$LOG"; : > "$CURLS"; pxf_actor; ! has "$LOG" 'instance:actor' && [ ! -s "$CURLS" ] ); t $(( $? == 0 )) "Akteur: Darkroom nie"
+PXF_FED=0
+curl() { local o=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && { o=$2; shift; }; shift; done; [ -n "$o" ] && printf 'composer-phar' > "$o"; return 0; }
+# eigene CSS: Prüfung + Setzen über ConfigCacheService (Datei root, ≤ 5000 Bytes)
+CSSF=$T/etc/pixelfed-custom.css; PXF_CSS_FILE=$CSSF
+cssok() { printf '%s' "$1" > "$T/c.css"; chmod 644 "$T/c.css"; pxf_css_read "$T/c.css" 1 >/dev/null 2>&1; }
+cssok '.btn { color: #123456; background: url(/img/x.png) } a > b { margin: 0 }' && cssok 'x { background: url("data:image/png;base64,AAAA") } y { background: url(#a) }'; t $(( $? == 0 )) "CSS: gültige Regeln (eigene url, data:image) angenommen"
+for bad in 'a{}</style><script>' '@import url(/a.css);' '@IMPORT "x";' 'a{background:url(https://evil.example/x.png)}' 'a{background:url(//evil.example/x.png)}' 'a{background:URL( http://evil.example/x )}' \
+           'a{background:url(/ok.png) url(https://e.example' 'a{background:image-set("//e.example/x" 1x)}' 'a{width:expression(alert(1))}' 'a{b:\75rl(http://e.example/x)}' 'a{background:url(data:text/html;base64,AAAA)}' '   ' ; do
+    cssok "$bad" && { t 0 "CSS: „$bad“ angenommen"; }
+done; t 1 "CSS: </style, @import, externe url( (auch //, Großbuchstaben, ohne schließende Klammer), image-set, expression, Escapes, fremde data:-Typen, leer → abgelehnt"
+head -c 5001 /dev/zero | tr '\0' 'a' > "$T/gross.css"; chmod 644 "$T/gross.css"; ! pxf_css_read "$T/gross.css" 1 >/dev/null 2>&1; t $(( $? == 0 )) "CSS: mehr als 5000 Bytes abgelehnt"
+head -c 5000 /dev/zero | tr '\0' 'a' > "$T/genau.css"; chmod 644 "$T/genau.css"; pxf_css_read "$T/genau.css" 1 >/dev/null 2>&1; t $(( $? == 0 )) "CSS: genau 5000 Bytes erlaubt"
+printf 'a{}' > "$T/w.css"; chmod 666 "$T/w.css"; ! pxf_css_read "$T/w.css" 1 >/dev/null 2>&1 && pxf_css_read "$T/w.css" 0 >/dev/null 2>&1; t $(( $? == 0 )) "CSS: für andere schreibbare Datei abgelehnt (nur bei root-Prüfung)"
+printf 'a{}' > "$T/real.css"; chmod 644 "$T/real.css"; ln -sf "$T/real.css" "$T/link.css"; ! pxf_css_read "$T/link.css" 0 >/dev/null 2>&1; t $(( $? == 0 )) "CSS: symbolischer Verweis abgelehnt"
+rm -f "$CSSF"; : > "$LOG"; : > "$OUT"; : > "$T/css-stdin"; pxf_css_apply; [ "$?" = 0 ] && [ ! -s "$T/css-stdin" ] && ! has "$ARGV" GNCSS; t $(( $? == 0 )) "CSS: ohne Datei wird nichts angefasst"
+printf '.x { color: #fff }\n' > "$CSSF"; chmod 644 "$CSSF"; : > "$OUT"; pxf_css_apply; rc=$?
+[ "$rc" = 0 ] && [ "$(cat "$T/css-stdin")" = ".x { color: #fff }" ] && has "$OUT" '^OK Pixelfed: eigene CSS gesetzt'; t $(( $? == 0 )) "CSS: Datei → per stdin an ConfigCacheService (uikit.custom.css + uikit.show_custom.css)"
+grep -q 'uikit.custom.css' "$MOD" && grep -q 'uikit.show_custom.css' "$MOD"; t $(( $? == 0 )) "CSS: Schlüssel uikit.custom.css / uikit.show_custom.css"
+! has "$ARGV" '\.x \{ color'; t $(( $? == 0 )) "CSS: Inhalt nicht in argv"
+printf 'a{}</style>' > "$CSSF"; : > "$T/css-stdin"; : > "$OUT"; pxf_css_apply; [ "$?" = 1 ] && has "$OUT" '^WARN Pixelfed: eigene CSS .* nicht gesetzt' && [ ! -s "$T/css-stdin" ]; t $(( $? == 0 )) "CSS: ungültige Datei → Warnung, nichts gesetzt"
+printf '.y{margin:0}' > "$T/neu.css"; chmod 644 "$T/neu.css"; rm -f "$CSSF"; : > "$OUT"; ARGS=(css datei "$T/neu.css"); ( pxf_css_cmd ) >/dev/null 2>&1
+[ "$(cat "$CSSF")" = ".y{margin:0}" ] && [ "$(stat -c %a "$CSSF")" = 644 ] && [ "$(cat "$T/css-stdin")" = ".y{margin:0}" ]; t $(( $? == 0 )) "css datei: geprüft, nach /etc kopiert (0644) und gesetzt"
+ARGS=(css zeigen); pxf_css_cmd 2>&1 | grep -q '\.y{margin:0}'; t $(( $? == 0 )) "css zeigen: Inhalt"
+printf 'a{b:url(http://e.example/)}' > "$T/boese.css"; chmod 644 "$T/boese.css"; : > "$OUT"; ARGS=(css datei "$T/boese.css"); ( pxf_css_cmd ) >/dev/null 2>&1; [ "$?" != 0 ] && has "$OUT" '^DIE .*abgelehnt' && [ "$(cat "$CSSF")" = ".y{margin:0}" ]; t $(( $? == 0 )) "css datei: unzulässige CSS abgelehnt, bestehende Datei bleibt"
+ARGS=(css datei); : > "$OUT"; ( pxf_css_cmd ) >/dev/null 2>&1; [ "$?" != 0 ] && has "$OUT" 'DIE Aufruf: ghostnode pixelfed css datei PFAD'; t $(( $? == 0 )) "css datei ohne Pfad → Aufruf-Hinweis"
+: > "$T/css-stdin"; : > "$OUT"; ARGS=(css entfernen); ( pxf_css_cmd ) >/dev/null 2>&1; [ ! -e "$CSSF" ] && has "$OUT" 'eigene CSS aus'; t $(( $? == 0 )) "css entfernen: Datei weg, in Pixelfed aus"
+ARGS=(css quatsch); : > "$OUT"; ( pxf_css_cmd ) >/dev/null 2>&1; [ "$?" != 0 ]; t $(( $? == 0 )) "css: unbekannte Aktion abgelehnt"
+printf '.z{}' > "$CSSF"; chmod 644 "$CSSF"; : > "$T/css-stdin"; ARGS=(einstellen --bio=500 --yes); ( set -e; pxf_einstellen ) >/dev/null 2>&1; [ "$(cat "$T/css-stdin")" = ".z{}" ]; t $(( $? == 0 )) "einstellen setzt die eigene CSS erneut"
+: > "$T/css-stdin"; ( set -e; pxf_install pflege ) >/dev/null 2>&1; [ "$(cat "$T/css-stdin")" = ".z{}" ]; t $(( $? == 0 )) "install/update/pflege setzt die eigene CSS erneut"
+rm -f "$CSSF"
+grep -q '^        css) pxf_css_cmd' "$MOD" && grep -q 'css \[zeigen|datei PFAD|entfernen\]' "$MOD"; t $(( $? == 0 )) "Befehl „ghostnode pixelfed css“ im Modul + Hilfe"
 
 # ---- Not-Aus-Wache (eigene Sperre, root-kontrollierter Kill-Switch: nginx 503 + FPM-Pool aus)
 grep -q 'pixelfed|pixel) case "$sub" in wache) return 0' "$HERE/../../server/lib/30-sperre.sh"; t $(( $? == 0 )) "M2: Wache nimmt nie die globale Sperre (eigene /run/ghostnode-pixelfed.lock)"

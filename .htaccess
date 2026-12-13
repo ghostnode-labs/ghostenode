@@ -38,6 +38,8 @@ RedirectMatch 404 ^.*/(data|tools|clients|server|ext)/.*$
     # 9.2: Fediverse / ActivityPub (ap.php) – WebFinger, NodeInfo, Actor, Outbox, Follower, Inbox, Beiträge, Bilder
     RewriteRule ^\.well-known/webfinger$ ap.php?r=webfinger [L,QSA]
     RewriteRule ^\.well-known/nodeinfo$ ap.php?r=nodeinfo-links [L,QSA]
+    # 💬 GhostChat (Matrix, ghostnode matrix install): Konten heißen @name:<domain>, der Homeserver läuft auf matrix.<domain> (matrixwk.php)
+    RewriteRule ^\.well-known/matrix/(client|server)$ matrixwk.php?t=$1 [L]
     RewriteRule ^ap/nodeinfo/2\.1$ ap.php?r=nodeinfo [L,QSA]
     RewriteRule ^ap/inbox$ ap.php?r=inbox [L,QSA]
     RewriteRule ^ap/u/([a-z0-9][a-z0-9_-]{2,23})$ ap.php?r=actor&n=$1 [L,QSA]

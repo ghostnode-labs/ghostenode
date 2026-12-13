@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Modul gn-socialapi-quellen: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
-# >>> gn-socialapi-quellen (Tabelle der schaltbaren Social-API-Quellen – steuert Hilfe, Tab-Vervollständigung und Prüfung von
+# >>> gn-socialapi-quellen (Tabelle der schaltbaren GhostSocial-API-Quellen – steuert Hilfe, Tab-Vervollständigung und Prüfung von
 #     „ghostnode socialapi <quelle> an|aus|besitzerin|alle|status“; eine neue Quelle = eine Zeile hier, sonst nichts.)
 # Spalten: Name | Variable in socialapi.env | Wert ohne Eintrag | Wert für „an“ | höchste Freigabe | Beschreibung
-#   besitzerin = nur der Besitzerin-Schlüssel (Recht grauzone); alle = jeder Schlüssel der Social API (18+ nur mit Recht adult + Tor des Aufrufers)
+#   besitzerin = nur der Besitzerin-Schlüssel (Recht grauzone); alle = jeder Schlüssel der GhostSocial API (18+ nur mit Recht adult + Tor des Aufrufers)
 SA_SOURCES=(
     "arcticshift|SOCIALAPI_ARCTICSHIFT|besitzerin|besitzerin|alle|Reddit über Arctic Shift (Archiv eines Dritten, Grauzone)"
     "fxtwitter|SOCIALAPI_FXTWITTER|besitzerin|besitzerin|alle|X über FxTwitter (Dritter, Grauzone)"

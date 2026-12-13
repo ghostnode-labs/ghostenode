@@ -18,7 +18,7 @@ t $(( $(wc -l < "$T/help.txt") > 100 )) "Hilfe ausgegeben"
 t $(( ! $(grep -c $'\e' "$T/help.txt") )) "Hilfe ohne Farbcodes"
 [ ! -s "$T/help.err" ]; t $(( $? == 0 )) "Hilfe ohne Fehlerausgabe"
 
-# ---- 2. Tab-Vervollständigung: Heredoc aus install_cli + Quellenliste der Social API, dann jeden Zweig mit leerem Wort abfragen
+# ---- 2. Tab-Vervollständigung: Heredoc aus install_cli + Quellenliste der GhostSocial API, dann jeden Zweig mit leerem Wort abfragen
 # (nicht root_func: die Funktion enthält ein Heredoc mit „}“ in Spalte 0)
 root_src | awk '/^install_cli\(\) \{/ {f=1} f && /cat > \/etc\/bash_completion.d\/ghostnode <<.EOF.$/ {g=1; next} g && /^EOF$/ {exit} g {print}' > "$T/completion.sh"
 t $(( $(wc -l < "$T/completion.sh") > 50 )) "Vervollständigungs-Funktion im Quelltext gefunden"

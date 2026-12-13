@@ -1,4 +1,4 @@
-# GhostNode Social API – Konzept
+# GhostSocial API – Konzept
 
 Stand: 2026-12-04 · Zweig `work/socialapi-konzept` · Code: `server/socialapi/` · Betrieb: `ghostnode socialapi …` (siehe `server/ROOTSERVER.md`)
 
@@ -157,7 +157,7 @@ Die Besitzerin hat entschieden: **eine eigene Nitter-Instanz auf ihrem Server, n
 | Einrichtung | `ghostnode nitter install` (Modul `server/module/57-nitter.sh`, Block „gn-nitter“): Docker Compose mit dem offiziellen Abbild `zedeus/nitter` (AGPL-3.0, fest mit Commit-Tag **und** Digest) und Valkey (BSD-3-Clause, fest mit Tag + Digest); Dienst `ghostnode-nitter`, Container als eigener Benutzer `gn-nitter`, schreibgeschützt, ohne Capabilities. `ghostnode update` hält sie aktuell (nur wenn eingerichtet). |
 | Netz | Nitter **nur `127.0.0.1:18100`** (kein nginx, kein vhost, keine Firewall-Regel); Valkey nur im internen Docker-Netz, ohne Port, ohne Speichern auf Platte. |
 | Konto | `ghostnode nitter konto`: Cookies `auth_token` und `ct0` des X-Zweitkontos (Browser → Entwicklerwerkzeuge → Cookies von x.com) unsichtbar eingeben, optional ein Name zur Anzeige. Nie ein Passwort, nie argv, nie Bildschirm/Protokoll. Datei `/etc/ghostnode/nitter/sessions.jsonl` (0600 `gn-nitter`, Nitter-Format: eine JSON-Zeile je Konto, `{"kind":"cookie","auth_token":…,"ct0":…,"username":…}`), höchstens 10 Konten; `konto liste` zeigt nur Namen, `konto entfernen NR\|@NAME`. Nitter liest die Datei nur beim Start ⇒ automatischer Neustart. |
-| Social API | Das Root-Script setzt `SOCIALAPI_NITTER_LOCAL='127.0.0.1:18100'` (und `SOCIALAPI_NITTER='besitzerin'`). Der Dienst prüft streng: nur genau `127.0.0.1:<Port 1024–65535>`, nicht der eigene Port. Die eigene Instanz wird **zuerst** gefragt, fremde Instanzen (`SOCIALAPI_NITTER_INSTANCES`) danach als Rückfall. Zurückgestellt wird sie nach einem Fehler nur 60 s (`SOCIALAPI_NITTER_LOCAL_BACKOFF_S`). |
+| GhostSocial API | Das Root-Script setzt `SOCIALAPI_NITTER_LOCAL='127.0.0.1:18100'` (und `SOCIALAPI_NITTER='besitzerin'`). Der Dienst prüft streng: nur genau `127.0.0.1:<Port 1024–65535>`, nicht der eigene Port. Die eigene Instanz wird **zuerst** gefragt, fremde Instanzen (`SOCIALAPI_NITTER_INSTANCES`) danach als Rückfall. Zurückgestellt wird sie nach einem Fehler nur 60 s (`SOCIALAPI_NITTER_LOCAL_BACKOFF_S`). |
 | SSRF-Schutz | Unverändert für alles andere: nur öffentliche https-Rechner. **Eine** enge Ausnahme in `lib/upstream.js` („loopback“): `http://127.0.0.1:<Port>/…` wörtlich, nur für die Bremse `nitter`, nur der konfigurierte Port, ohne Zugangsdaten; Weiterleitungen dorthin laufen weiter durch die normale Prüfung (also verboten). Eigener Transport ohne DNS. |
 | Gründe | Kein Konto ⇒ Nitter antwortet 429 „Instance has no auth tokens“ ⇒ Fehlercode `no_sessions`. Der Dienst gibt bei „nichts bekommen“ feste Gründe mit: `error.reason` = `local_no_sessions` \| `local_rate_limited` \| `local_offline` \| `local_error` \| `public_blocked` \| `all_paused`, `error.public` = Zustand der fremden Instanzen. Nitter selbst antwortet nie mit 410 – 410/451 fremder Instanzen gelten deshalb als Sperre, nicht als „nicht gefunden“. |
 | Webseite | Medien-Seite (NSFW-Modus, nur Besitzerin): bei „Nichts gefunden“ eine Zeile „Warum: …“ mit Quelle und Grund (z. B. „Nitter: eigene Instanz ohne X-Konto – auf dem Server: ghostnode nitter konto; fremde Instanzen blockieren/zurückgestellt“). Andere Konten bekommen nie Gründe (sie erreichen Nitter ohnehin nie). Statustabelle zeigt „eigene Instanz (127.0.0.1:18100)“. |
@@ -198,6 +198,20 @@ Die Besitzerin hat entschieden: **eine eigene Nitter-Instanz auf ihrem Server, n
 | 18+ | `sensitive` (+ `spoiler_text`) → `nsfw`. |
 | **Einstufung** | **offiziell (für alle)**. Fremde Instanz = fremde Adresse → Abruf nur über den geprüften Weg (keine internen Netze, optional feste Liste `SOCIALAPI_MASTODON_HOSTS`). |
 
+### 3.5a Eigene Dienste: GhostSocials und GhostPictures (2026-12-13)
+
+Namensregel der Besitzerin: System = GhostNode, Dienste = Ghost{Dienst}. Zwei eigene Dienste sind feste Quellen der GhostSocial API (Anbieter-Kennungen `ghostsocials`, `ghostpictures`; gleiche Umsetzung wie Mastodon in `lib/providers/mastodon.js`, aber **nur ein fester Rechner**, nie ein anderer):
+
+| Dienst | Anbieter | Rechner | Zugang |
+|---|---|---|---|
+| **GhostSocials** (eigenes Mastodon) | `ghostsocials` | `SOCIALAPI_GHOSTSOCIALS_HOST`, sonst `SOCIALAPI_MASTODON_DEFAULT` | wie Mastodon; Token `SOCIALAPI_GHOSTSOCIALS_TOKEN` oder (gleiche Instanz) `SOCIALAPI_MASTODON_TOKEN` |
+| **GhostPictures** (eigenes Pixelfed v0.15.2, jugendfrei) | `ghostpictures` | `SOCIALAPI_GHOSTPICTURES_HOST` (das Root-Script setzt ihn aus `pixelfed.conf`) | Token `SOCIALAPI_GHOSTPICTURES_TOKEN` (Recht `read`) |
+
+- Das Root-Script (`ghostnode socialapi install|update`) setzt die Rechner aus den eingerichteten Diensten; nur lesen, nur Öffentliches (`public`/`unlisted`), SFW, zwischengespeichert wie die anderen Anbieter. Quellen: `name` (Konto), `tag:wort`, `timeline:lokal` (öffentliche Zeitleiste der eigenen Instanz).
+- **Pixelfed v0.15.2** (Quelle: `routes/api.php`, `app/Http/Controllers/Api/ApiV1Controller.php`, `ApiV2Controller.php` im Tag v0.15.2, nur gelesen): `accounts/lookup` ist offen; `accounts/{id}/statuses`, `statuses/{id}`, `timelines/public`, `timelines/tag/{tag}` und `v2/search` verlangen einen Token mit Recht `read` (Middleware `auth:sanctum,api`). Ohne Token liefert GhostPictures darum nur Profile; alles andere antwortet 501 mit Hinweis.
+- **GhostStrip (die 18+-Pixelfed-Instanz „Darkroom“) ist nie eine Quelle.** 18+-Inhalte dürfen ihr Tor nicht verlassen – die API wird vom Bot, den Apps und vom Claude-Anschluss genutzt. `config.js` (`deniedHost`) sperrt Rechnernamen mit dem Namensteil darkroom/ghoststrip/strip/nsfw/adult/porn/18plus sowie alles in `SOCIALAPI_DENY_HOSTS` (das Root-Script trägt dort den Darkroom-Rechner aus `darkroom.conf` ein) – für GhostSocials, GhostPictures **und** Mastodon. Test: `server/socialapi/test/providers.test.js`.
+- **GhostChat** (Matrix) ist später dran: noch nicht eingerichtet, Räume sind nicht öffentlich.
+
 ### 3.6 YouTube
 
 | Punkt | Stand |
@@ -228,6 +242,7 @@ Die Besitzerin hat entschieden: **eine eigene Nitter-Instanz auf ihrem Server, n
 | Reddit | anonym `.json`/`.rss` mit Umgehung | nicht | – |
 | Bluesky | öffentliche AppView | offiziell (für alle) | gebaut |
 | Mastodon | REST je Instanz | offiziell (für alle) | gebaut |
+| GhostSocials / GhostPictures | eigenes Mastodon / Pixelfed (fester Rechner) | eigene Dienste, jugendfrei | gebaut (2026-12-13); GhostStrip nie |
 | YouTube | Data API v3 / Kanal-Feed | offiziell (für alle) | gebaut |
 | X | API v2, Bezahlen nach Verbrauch | offiziell (für alle), kostet | gebaut, aus ohne Token, Tagesbudget |
 | X | FxTwitter (Dritter, ohne Anmeldung) | Grauzone | gebaut (9.8), Vorgabe `besitzerin` |
@@ -492,11 +507,11 @@ Abrufe werden zusammengelegt. Laufzeiten in Sekunden (änderbar: `SOCIALAPI_TTL_
 
 | Heute | Danach |
 |---|---|
-| RSS-Auto-Posts mit eigener Feed-Adresse (`kind: 'rss'`) | bleiben unverändert (beliebige Feeds sind nicht Sache der Social API) |
+| RSS-Auto-Posts mit eigener Feed-Adresse (`kind: 'rss'`) | bleiben unverändert (beliebige Feeds sind nicht Sache der GhostSocial API) |
 | Reddit nur über den öffentlichen Pulse-RSS-Ausgang | neue Auto-Post-Art `kind: 'social'` mit `{ provider, source, sort }` → `GET /v1/<anbieter>/feed/<quelle>`; „schon gezeigt“ weiter je Auto-Post in `seen` |
 | kein `/reddit` | `/reddit subreddit:<…> sortierung:<…>` mit Autovervollständigung (`/v1/reddit/autocomplete`, Antwort in < 3 s, sonst leere Liste) |
 | kein X/Bluesky/Mastodon/YouTube | `/social anbieter:<…> quelle:<…>` und Feeds in Kanäle (X nur, wenn die Besitzerin das Budget freigibt) |
-| 🔞 *** über `siteCall('img_random')` | bleibt; zusätzlich 🔞 *** aus der Social API **nur** über `adult().check(gid, { channel, user })` – erst wenn das Tor „ja“ sagt, schickt der Bot `adult=1`; Not-Aus pausiert solche Auto-Posts wie bisher (`pauseAdult`) |
+| 🔞 *** über `siteCall('img_random')` | bleibt; zusätzlich 🔞 *** aus der GhostSocial API **nur** über `adult().check(gid, { channel, user })` – erst wenn das Tor „ja“ sagt, schickt der Bot `adult=1`; Not-Aus pausiert solche Auto-Posts wie bisher (`pauseAdult`) |
 
 - Neues Modul `social.js` im Bot: kleiner Client (`SOCIALAPI_URL`, `SOCIALAPI_KEY` aus `/etc/ghostnode/socialapi-bot.env` als
   zweite `EnvironmentFile` der Unit), Zeitlimit 8 s, Fehler als deutsche Meldung. Ohne Einstellung bleibt alles wie heute (die neuen
@@ -504,7 +519,7 @@ Abrufe werden zusammengelegt. Laufzeiten in Sekunden (änderbar: `SOCIALAPI_TTL_
 - **Bestehende Server-Einstellungen bleiben gültig:** `autoposts` behält `rss`/`images`; `social` kommt nur dazu. Pulse-RSS-Adressen in
   bestehenden Auto-Posts laufen weiter; das Dashboard bietet „in Social-Feed umwandeln“ an, wandelt aber nichts von selbst um.
 - Grauzonen-Wege bekommt der Bot nie (sein Schlüssel hat das Recht nicht).
-- Tests: Social API als nachgebildeter `fetch`, kein echter Discord-Server; Schwerpunkt: 18+ nie ohne Tor, Not-Aus, Budget-Fehler.
+- Tests: GhostSocial API als nachgebildeter `fetch`, kein echter Discord-Server; Schwerpunkt: 18+ nie ohne Tor, Not-Aus, Budget-Fehler.
 
 ---
 

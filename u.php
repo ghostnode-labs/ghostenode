@@ -11,6 +11,14 @@ require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/me.php';
 
+require_once __DIR__ . '/inc/modules/signalpn.php';
+// Moderation: Signal-Feld leeren (Recht automod.review, CSRF über guard_post, Audit)
+$sgMsg = '';
+if (($_GET['do'] ?? '') === 'signal_clear' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    guard_post();
+    $mu = current_user();
+    try { $sgMsg = $mu ? sg_mod_clear((int)($_POST['u'] ?? 0), $mu, (string)($_POST['reason'] ?? '')) : 'Bitte anmelden.'; } catch (Throwable $e) { $sgMsg = $e->getMessage(); }
+}
 $pr = me_public((string)($_GET['n'] ?? ''));
 if (!$pr) http_response_code(404);
 $index = $pr && $pr['index'];
@@ -87,10 +95,22 @@ if ($pr['projects']) { $h = ''; foreach ($pr['projects'] as $x) $h .= '<a href="
 // 9.3: öffentliche Creator-Seite unter derselben Adresse (nur wenn sie veröffentlicht ist)
 try { require_once __DIR__ . '/inc/modules/creator.php'; $crp = cr_on() ? cr_public($pr['slug'], null) : null; } catch (Throwable $e) { $crp = null; }
 if ($crp) $html['creator'] = '<h2>🎨 Creator</h2><p style="margin:0 0 8px">' . ($crp['page']['comm_status'] === 'open' ? 'Nimmt gerade Aufträge an.' : 'Portfolio, Shops und Warteliste.') . '</p><a class="btn btn-sm" href="' . e(cr_url($crp['slug'])) . '">Creator-Seite öffnen</a>';
+// PN über Signal / GhostChat: nur für angemeldete Mitglieder, nur wenn die Person es freigegeben hat (inc/modules/signalpn.php)
+if ($puid > 0) {
+    $sgc = sg_card($puid, $viewer);
+    if ($viewer && in_array('automod.review', (array)($viewer['permissions'] ?? []), true)) {
+        if (!empty(me_get($puid)['d']['signal']))
+            $sgc .= '<details class="up-rep"><summary>🛡 Signal-Eintrag leeren (Moderation)</summary><form method="POST" action="u.php?do=signal_clear"><input type="hidden" name="u" value="' . $puid . '">'
+                . '<input type="text" name="reason" maxlength="200" placeholder="Grund" aria-label="Grund" required><button class="btn btn-sm">Leeren</button></form></details>';
+    }
+    if ($sgMsg !== '') $sgc .= '<p class="muted" role="status">' . e($sgMsg) . '</p>';
+    if ($sgc !== '') $html['signal'] = $sgc;
+}
 $W = ['s' => 1, 'm' => 2, 'l' => 3, 'xl' => 4];
 if ($pr['custom']) {
     $widths = [];
     foreach ($pr['layout'] as $w) if ($w['on'] && isset($html[$w['id']])) $widths[$w['id']] = $W[$w['sz']];
+    if (isset($html['signal'])) $widths['signal'] = 2;
     if (isset($html['creator']) && !isset($widths['creator'])) $widths['creator'] = 1;   // Creator-Karte erscheint immer, wenn die Seite veröffentlicht ist
     $widths = me_layout_fill($widths);   // Lücke rechts in der letzten Reihe füllen
 } else {
@@ -98,6 +118,7 @@ if ($pr['custom']) {
     $rest = [];
     foreach (ME_WIDGET_DEFAULT as $w) if ($w['id'] !== 'head' && isset($html[$w['id']]) && ($w['on'] || $w['id'] === 'projects' && $pr['projects'])) $rest[$w['id']] = $W[$w['sz']];
     if (isset($html['creator'])) $rest['creator'] = 1;
+    if (isset($html['signal'])) $rest['signal'] = 2;
     $keys = array_keys($rest);
     for ($i = count($keys) - 1; $i >= 0 && array_sum($rest) % 4; $i--) if ($rest[$keys[$i]] === 1) $rest[$keys[$i]] = 2;
     $widths = ['head' => 4] + me_layout_fill($rest);

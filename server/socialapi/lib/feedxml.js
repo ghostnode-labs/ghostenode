@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /*
- * Kleiner RSS-2.0-/Atom-Leser für die Social API (Open RSS, YouTube-Kanal-Feed). Eigene Umsetzung, nur Zeichenketten-Arbeit:
+ * Kleiner RSS-2.0-/Atom-Leser für die GhostSocial API (Open RSS, YouTube-Kanal-Feed). Eigene Umsetzung, nur Zeichenketten-Arbeit:
  * kein XML-Parser, keine DTD, keine Entitäten außer den fünf festen + Zahlen – ein Feed mit <!DOCTYPE oder <!ENTITY wird abgelehnt.
  * Gleiche Aufgabe wie np_openrss() der Webseite (inc/modules/nexuspulse.php) und rssParse() des Bots – neu geschrieben, nicht kopiert.
  */

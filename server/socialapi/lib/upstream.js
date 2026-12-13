@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /*
- * GhostNode Social API – Abrufe nach außen. Eigene Umsetzung, nur eingebaute Module (https, dns, net).
+ * GhostSocial API – Abrufe nach außen. Eigene Umsetzung, nur eingebaute Module (https, dns, net).
  *  - nur https, kein Benutzer/Passwort in der Adresse, Standard-Port
  *  - jede aufgelöste Adresse (A und AAAA) muss öffentlich sein; die geprüfte Adresse wird für die Verbindung festgehalten
  *    (eigener lookup → kein Wechsel der Adresse zwischen Prüfung und Abruf). Bereiche nach der IANA-Liste besonderer Adressen
@@ -95,6 +95,7 @@ function loopbackTransport(url, { method = 'GET', headers = {}, body, timeout = 
 /**
  * createUpstream({ transport, now, log, perMin: { anbieter: n }, userAgent, loopback: { bucket, port } | null, loopbackTransport })
  * request(bucket, url, { headers, method, body, as: 'json'|'text', timeout, maxBytes, okStatus: [..], redirects: 0..3 }) → { status, data, headers }
+ * allowHost(hostname) → bool: optionale Prüfung jedes Weiterleitungsziels (z. B. nur der eigene Rechner, nie eine gesperrte 18+-Instanz).
  * „bucket“ = Name der Bremse (meist der Anbieter). Fehler sind immer ApiError – nie mit Adresse, Kopfzeilen oder Geheimnissen.
  * okStatus: diese Status wertet der Anbieter selbst aus – auch 429/5xx (dann ohne Bremse/Sicherung; nur auf ausdrücklichen Wunsch).
  * loopback: einzige Ausnahme von „nur öffentliche https-Adressen“ – http://127.0.0.1:<port>/… NUR für die Bremse loopback.bucket.
@@ -136,6 +137,7 @@ function createUpstream({ transport = httpsTransport, now = Date.now, log = () =
                 const loc = res.headers && (res.headers.location || res.headers.Location);
                 if (!loc || ++hops > (opt.redirects == null ? 3 : opt.redirects)) throw err(502, 'upstream_error', 'Zu viele Weiterleitungen.');
                 const next = checkUrl(new URL(loc, u).href);
+                if (opt.allowHost && !opt.allowHost(next.hostname)) throw err(502, 'upstream_error', 'Weiterleitung zu einem nicht erlaubten Rechner – abgebrochen.');   // feste/gesperrte Rechner (eigene Dienste, 18+-Instanz)
                 if (next.hostname !== u.hostname) { delete headers.Authorization; delete headers.Cookie; }   // Zugangsdaten nie an einen anderen Rechner
                 u = next;
             }

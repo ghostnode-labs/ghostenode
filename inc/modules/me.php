@@ -209,6 +209,7 @@ function me_profile_save(int $uid, array $in): array {
     $links = [];
     foreach (preg_split('/\s+/', (string)($in['links'] ?? '')) as $l) if (preg_match('#^https://[^\s<>"]{4,200}$#', $l) && count($links) < 4) $links[] = $l;
     $d['links'] = $links;
+    require_once __DIR__ . '/signalpn.php'; sg_apply($d, $in);   // PN über Signal: nur Benutzername/Link, nie Telefonnummer
     $d['pub'] = array_values(array_intersect(array_keys(ME_PUB_FIELDS), array_map('strval', (array)($in['pub'] ?? []))));
     $d['show_role'] = in_array('role', $d['pub'], true);   // ältere Stellen lesen noch show_role
     $d['index'] = $public && !empty($in['index']);        // Suchmaschinen: nur auf ausdrücklichen Wunsch (sonst noindex)

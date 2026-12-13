@@ -170,3 +170,97 @@ test('X: aus ohne Token; mit Token offizielle API, Tagesbudget wird eingehalten'
     assert.equal((await s.get('/v1/x/autocomplete?q=gh')).status, 501);
     assert.equal((await s.get('/v1/x/post/abc')).status, 400);
 });
+
+test('GhostSocials (eigenes Mastodon): nur der eigene Rechner, öffentliche Zeitleiste, Token nur dorthin', async () => {
+    const acct = { id: '7', username: 'ghost', acct: 'ghost', display_name: 'Ghost', url: 'https://social.example.org/@ghost', note: '<p>Hi</p>', followers_count: 1 };
+    const st = (id, vis = 'public') => ({ id, url: 'https://social.example.org/@ghost/' + id, visibility: vis, content: '<p>Neu ' + id + '</p>', account: acct, created_at: '2026-12-01T09:00:00.000Z', media_attachments: [] });
+    const s = mk({ env: { SOCIALAPI_MASTODON_DEFAULT: 'social.example.org', SOCIALAPI_MASTODON_TOKEN: 'MTOKEN' }, routes: [
+        [/^https:\/\/social\.example\.org\/api\/v1\/timelines\/public\?local=true/, { json: [st('11'), st('10', 'private')] }],
+        [/^https:\/\/social\.example\.org\/api\/v1\/accounts\/lookup\?acct=ghost$/, { json: acct }]] });
+    const p = (await s.get('/v1/providers')).body.providers.find(x => x.id === 'ghostsocials');
+    assert.deepEqual([p.label, p.enabled], ['GhostSocials', true]);
+    let r = await s.get('/v1/ghostsocials/feed/' + encodeURIComponent('timeline:lokal'));
+    assert.deepEqual(r.body.items.map(i => [i.provider, i.id]), [['ghostsocials', '11@social.example.org']]);
+    assert.equal(s.calls[0].opt.headers.Authorization, 'Bearer MTOKEN');
+    r = await s.get('/v1/ghostsocials/user/ghost'); assert.equal(r.body.item.provider, 'ghostsocials');
+    for (const bad of ['ghost@fremd.example.net', 'ghost@social.example.net']) assert.equal((await s.get('/v1/ghostsocials/feed/' + encodeURIComponent(bad))).status, 403, bad);
+    assert.ok(s.calls.every(c => c.url.startsWith('https://social.example.org/')));
+});
+
+test('GhostPictures (eigenes Pixelfed v0.15.2): Token nötig außer Profil, Bild-Beiträge, nie ein anderer Rechner', async () => {
+    const acct = { id: '42', username: 'pic', acct: 'pic', display_name: 'Pic', url: 'https://pixel.example.org/pic', note: 'Bilder', followers_count: 3, statuses_count: 5 };
+    const st = (id, extra = {}) => Object.assign({ id, url: 'https://pixel.example.org/p/pic/' + id, visibility: 'public', content: '<p>Foto</p>', sensitive: false, account: acct, created_at: '2026-12-02T10:00:00.000Z',
+        media_attachments: [{ type: 'image', url: 'https://pixel.example.org/storage/a.jpg', preview_url: 'https://pixel.example.org/storage/a_t.jpg', description: 'Alt' }] }, extra);
+    const routes = [
+        [/^https:\/\/pixel\.example\.org\/api\/v1\/accounts\/lookup\?acct=pic$/, { json: acct }],
+        [/^https:\/\/pixel\.example\.org\/api\/v1\/accounts\/42\/statuses/, { json: [st('900'), st('899', { visibility: 'private' })] }],
+        [/^https:\/\/pixel\.example\.org\/api\/v1\/statuses\/900$/, { json: st('900') }],
+        [/^https:\/\/pixel\.example\.org\/api\/v1\/timelines\/public\?local=true/, { json: [st('901')] }],
+        [/^https:\/\/pixel\.example\.org\/api\/v2\/search/, { json: { accounts: [acct], statuses: [st('900')] } }]];
+    const ohne = mk({ env: { SOCIALAPI_GHOSTPICTURES_HOST: 'pixel.example.org' }, routes });
+    assert.ok(ohne.cfg.warnings.some(w => /GHOSTPICTURES_TOKEN/.test(w)));
+    assert.equal((await ohne.get('/v1/ghostpictures/user/pic')).body.item.handle, '@pic@pixel.example.org');            // Profil geht offen
+    for (const path of ['/v1/ghostpictures/feed/pic', '/v1/ghostpictures/post/900', '/v1/ghostpictures/feed/' + encodeURIComponent('timeline:lokal')]) assert.equal((await ohne.get(path)).status, 501, path);
+    assert.ok(ohne.calls.every(c => !(c.opt.headers && c.opt.headers.Authorization)));
+    const s = mk({ env: { SOCIALAPI_GHOSTPICTURES_HOST: 'pixel.example.org', SOCIALAPI_GHOSTPICTURES_TOKEN: 'GPTOKEN' }, routes });
+    let r = await s.get('/v1/ghostpictures/feed/pic');
+    assert.deepEqual(r.body.items.map(i => [i.provider, i.id, i.media[0].type, i.media[0].alt]), [['ghostpictures', '900@pixel.example.org', 'image', 'Alt']]);
+    assert.ok(s.calls.filter(c => c.url.includes('/statuses')).every(c => c.opt.headers.Authorization === 'Bearer GPTOKEN'));
+    assert.equal((await s.get('/v1/ghostpictures/post/900')).body.item.url, 'https://pixel.example.org/p/pic/900');
+    r = await s.get('/v1/ghostpictures/feed/' + encodeURIComponent('timeline:lokal')); assert.deepEqual(r.body.items.map(i => i.id), ['901@pixel.example.org']);
+    r = await s.get('/v1/ghostpictures/search?q=foto&source=pixel.example.org'); assert.equal(r.status, 200);
+    assert.equal((await s.get('/v1/ghostpictures/feed/' + encodeURIComponent('pic@fremd.example.net'))).status, 403);
+    assert.ok(s.calls.every(c => c.url.startsWith('https://pixel.example.org/')));
+});
+
+test('GhostStrip (18+-Instanz) ist nie eine Quelle: weder Anbieter noch Einstellung kann auf den Darkroom-Rechner zeigen', async () => {
+    const routes = [[/./, { json: [] }]];
+    for (const bad of ['darkroom.example.org', 'ghoststrip.example.org', 'strip.example.org', 'x-nsfw.example.org']) {
+        const s = mk({ env: { SOCIALAPI_GHOSTPICTURES_HOST: bad, SOCIALAPI_GHOSTPICTURES_TOKEN: 'T', SOCIALAPI_GHOSTSOCIALS_HOST: bad, SOCIALAPI_MASTODON_DEFAULT: bad, SOCIALAPI_MASTODON_HOSTS: bad }, routes });
+        assert.deepEqual([s.cfg.ghostpictures.on, s.cfg.ghostsocials.on, s.cfg.mastodon.defaultHost, s.cfg.mastodon.hosts], [false, false, '', []], bad);
+        assert.equal((await s.get('/v1/mastodon/feed/' + encodeURIComponent('anna@' + bad))).status, 403, bad);
+        assert.equal((await s.get('/v1/ghostpictures/feed/anna')).status, 503, bad);   // nicht eingerichtet
+        assert.equal(s.calls.length, 0, bad);
+    }
+    // beliebiger Rechnername, den das Root-Script aus der Darkroom-Einrichtung meldet
+    const t = mk({ env: { SOCIALAPI_GHOSTPICTURES_HOST: 'bilder.example.org', SOCIALAPI_GHOSTPICTURES_TOKEN: 'T', SOCIALAPI_DENY_HOSTS: 'bilder.example.org', SOCIALAPI_MASTODON_DEFAULT: 'social.example.org' }, routes });
+    assert.equal(t.cfg.ghostpictures.on, false);
+    assert.equal((await t.get('/v1/mastodon/feed/' + encodeURIComponent('a@bilder.example.org'))).status, 403);
+    assert.equal(t.calls.length, 0);
+    // aus der Anbieterliste/Quelltext: keine Anbieter-Kennung für GhostStrip
+    assert.ok(!(await t.get('/v1/providers')).body.providers.some(p => /strip|darkroom/i.test(p.id + p.label)));
+});
+
+test('GhostStrip-Sperre robust: Unter-Rechner, Punkt am Ende, Groß/klein, IP-Literal, Weiterleitung, föderierte Beiträge', async () => {
+    const { deniedHost } = require('../lib/config');
+    const deny = ['bilder.example.org'];
+    for (const h of ['bilder.example.org', 'BILDER.Example.ORG', 'bilder.example.org.', 'cdn.bilder.example.org', '203.0.113.5', '[::1]', 'bïlder.example.org'])
+        assert.equal(deniedHost(h, deny), true, h);
+    for (const h of ['pixel.example.org', 'xbilder.example.org', 'social.example.org']) assert.equal(deniedHost(h, deny), false, h);
+    // eine (fremde oder eigene) Instanz leitet auf die 18+-Instanz um → Abbruch, kein Abruf dort
+    const acct = { id: '7', username: 'ghost', acct: 'ghost', url: 'https://social.example.org/@ghost' };
+    const s = mk({ env: { SOCIALAPI_MASTODON_DEFAULT: 'social.example.org', SOCIALAPI_DENY_HOSTS: 'bilder.example.org' }, routes: [
+        [/^https:\/\/social\.example\.org\/api\/v1\/accounts\/lookup/, { status: 302, headers: { location: 'https://cdn.bilder.example.org/api/v1/accounts/lookup?acct=ghost' } }],
+        [/^https:\/\/fremd\.example\.net\/api\/v1\/accounts\/lookup/, { status: 302, headers: { location: 'https://bilder.example.org/api/v1/accounts/lookup?acct=x' } }],
+        [/bilder\.example\.org/, { json: acct }]] });
+    assert.notEqual((await s.get('/v1/ghostsocials/user/ghost')).status, 200);
+    assert.notEqual((await s.get('/v1/mastodon/user/' + encodeURIComponent('x@fremd.example.net'))).status, 200);
+    assert.ok(s.calls.every(c => !/bilder\.example\.org/.test(c.url)), 'nie ein Abruf beim Darkroom');
+    // GhostSocials leitet auch nicht auf einen anderen (erlaubten) Rechner um
+    const s2 = mk({ env: { SOCIALAPI_MASTODON_DEFAULT: 'social.example.org' }, routes: [
+        [/^https:\/\/social\.example\.org\//, { status: 301, headers: { location: 'https://anders.example.net/api/v1/accounts/lookup?acct=ghost' } }], [/anders/, { json: acct }]] });
+    assert.notEqual((await s2.get('/v1/ghostsocials/user/ghost')).status, 200);
+    assert.ok(s2.calls.every(c => c.url.startsWith('https://social.example.org/')));
+    // föderierte Beiträge/Konten der 18+-Instanz in einer Zeitleiste der eigenen Instanz werden ausgefiltert
+    const own = { id: '1', username: 'a', acct: 'a', url: 'https://social.example.org/@a' }, dr = { id: '2', username: 'b', acct: 'b@bilder.example.org', url: 'https://bilder.example.org/b' };
+    const st = (id, account, media = []) => ({ id, url: 'https://social.example.org/@x/' + id, visibility: 'public', content: 'x', account, media_attachments: media });
+    const s3 = mk({ env: { SOCIALAPI_MASTODON_DEFAULT: 'social.example.org', SOCIALAPI_MASTODON_TOKEN: 'M', SOCIALAPI_DENY_HOSTS: 'bilder.example.org' }, routes: [
+        [/timelines\/tag\//, { json: [st('1', own), st('2', dr), st('3', own, [{ type: 'image', url: 'https://bilder.example.org/s/a.jpg' }])] }],
+        [/api\/v2\/search/, { json: { accounts: [own, dr], statuses: [] } }]] });
+    let r = await s3.get('/v1/mastodon/feed/' + encodeURIComponent('tag:foto@social.example.org'));
+    assert.deepEqual(r.body.items.map(i => i.id), ['1@social.example.org']);
+    r = await s3.get('/v1/mastodon/search?q=b&type=users&source=social.example.org');
+    assert.deepEqual(r.body.items.map(i => i.id), ['a@social.example.org']);
+    r = await s3.get('/v1/mastodon/autocomplete?q=ab&source=social.example.org');
+    assert.deepEqual(r.body.items.map(i => i.value), ['a@social.example.org']);
+});

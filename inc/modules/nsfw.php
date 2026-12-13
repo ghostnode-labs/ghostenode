@@ -4,8 +4,8 @@
  * 9.6: Iwara (MMD-/3D-Videos) – keine offizielle API; genutzt wird nur die öffentliche JSON-Liste, die auch die Webseite iwara.tv
  *      selbst lädt (api.iwara.tv/videos, ohne Anmeldung). Aufbau der Antwort per Abfrage vom eigenen Server ermittelt (2026-12-01),
  *      kein fremder Code. Nur Vorschaubild + Link: abgespielt wird auf iwara.tv, Videos werden nie geladen oder weitergegeben.
- * 9.7: Reddit über die GhostNode Social API (Arctic Shift = Grauzone) – nur Besitzerin, nur Vorschaubild + Link (inc/modules/nsfwreddit.php).
- * 9.8: Social-API-Quellen Reddit, RedGIFs (inc/modules/nsfwredgifs.php) und X über FxTwitter (inc/modules/nsfwx.php) mit Freigabe je Quelle
+ * 9.7: Reddit über die GhostSocial API (Arctic Shift = Grauzone) – nur Besitzerin, nur Vorschaubild + Link (inc/modules/nsfwreddit.php).
+ * 9.8: GhostSocial-API-Quellen Reddit, RedGIFs (inc/modules/nsfwredgifs.php) und X über FxTwitter (inc/modules/nsfwx.php) mit Freigabe je Quelle
  *      (aus | besitzerin | alle, inc/modules/nsfwsocial.php); GIFs/Videos werden direkt vom Anbieter im Browser abgespielt.
  * Alles wird auf ein gemeinsames Format gebracht. Eine feste Sperrliste (Darstellungen Minderjähriger) wird
  * IMMER angewendet – in der Suche selbst (soweit die Seite es erlaubt) und zusätzlich beim Filtern der Ergebnisse.
@@ -29,12 +29,12 @@ const NSFW_PROVIDERS = [
     'waifuim'   => ['waifu.im', '💮', 'https://api.waifu.im', 'waifuim', true, true, 'Zufallsbilder nach Kategorie', ''],
     'waifupics' => ['waifu.pics', '💕', 'https://api.waifu.pics', 'waifupics', true, true, 'Zufallsbilder & Reaktions-GIFs nach Kategorie', ''],
     'iwara'     => ['Iwara (Videos)', '🎞️', 'https://api.iwara.tv', 'iwara', true, true, 'MMD-/3D-Videos; Suche über Tags (z. B. mmd dance), abgespielt wird auf iwara.tv', 'https://www.iwara.tv/video/'],
-    'reddit'    => ['Reddit', '👽', 'https://www.reddit.com', 'reddit', true, true, 'Deine Subreddits über die GhostNode Social API (Arctic Shift – Grauzone); Bilder, Galerien, GIFs und Videos direkt von Reddit', 'https://www.reddit.com/'],
-    'redgifs'   => ['RedGIFs', '🎬', 'https://api.redgifs.com', 'redgifs', true, false, 'Kurzvideos, GIFs und Bilder über die GhostNode Social API (offizielle API); Suche, Tags, @Ersteller oder RedGIFs-Adresse', 'https://www.redgifs.com/watch/'],
-    'x'         => ['X', '𝕏', 'https://x.com', 'x', true, true, 'Deine X-Konten über die GhostNode Social API (FxTwitter – Grauzone); Fotos und Videos direkt von X', 'https://x.com/'],
-    'pixiv'     => ['Pixiv', '🅿', 'https://www.pixiv.net', 'pixiv', true, true, 'Pixiv über die GhostNode Social API mit deinem Pixiv-Login (Grauzone – nur du); Schlagwörter, leer = Rangliste, @Nutzer-Nr. oder Pixiv-Adresse', 'https://www.pixiv.net/artworks/'],
+    'reddit'    => ['Reddit', '👽', 'https://www.reddit.com', 'reddit', true, true, 'Deine Subreddits über die GhostSocial API (Arctic Shift – Grauzone); Bilder, Galerien, GIFs und Videos direkt von Reddit', 'https://www.reddit.com/'],
+    'redgifs'   => ['RedGIFs', '🎬', 'https://api.redgifs.com', 'redgifs', true, false, 'Kurzvideos, GIFs und Bilder über die GhostSocial API (offizielle API); Suche, Tags, @Ersteller oder RedGIFs-Adresse', 'https://www.redgifs.com/watch/'],
+    'x'         => ['X', '𝕏', 'https://x.com', 'x', true, true, 'Deine X-Konten über die GhostSocial API (FxTwitter – Grauzone); Fotos und Videos direkt von X', 'https://x.com/'],
+    'pixiv'     => ['Pixiv', '🅿', 'https://www.pixiv.net', 'pixiv', true, true, 'Pixiv über die GhostSocial API mit deinem Pixiv-Login (Grauzone – nur du); Schlagwörter, leer = Rangliste, @Nutzer-Nr. oder Pixiv-Adresse', 'https://www.pixiv.net/artworks/'],
 ];
-/** Quellen über die GhostNode Social API: nie für den Bot, nie nach Discord, keine gespeicherten Suchen (inc/modules/nsfwsocial.php) */
+/** Quellen über die GhostSocial API: nie für den Bot, nie nach Discord, keine gespeicherten Suchen (inc/modules/nsfwsocial.php) */
 const NSFW_SOCIAL_SOURCES = ['reddit', 'redgifs', 'x', 'pixiv'];   // pixiv: Grauzone, nur Besitzerin (inc/modules/nsfwpixiv.php)
 const IWARA_THUMB_BASE = 'https://i.iwara.tv/image/thumbnail/';
 
@@ -138,7 +138,7 @@ function nsfw_host_allowed(string $host): bool {
     foreach (['e621.net', 'e926.net', 'donmai.us', 'gelbooru.com', 'rule34.xxx', 'yande.re', 'konachan.com', 'konachan.net', 'waifu.im', 'waifu.pics', 'catbox.moe', 'iwara.tv'] as $h) {
         if ($host === $h || substr($host, -strlen($h) - 1) === '.' . $h) return true;
     }
-    require_once __DIR__ . '/nsfwsocial.php';   // 9.8: Vorschaubilder der Social-API-Quellen nur, wenn die Quelle für diese Person an ist (Videos nie über den Server)
+    require_once __DIR__ . '/nsfwsocial.php';   // 9.8: Vorschaubilder der GhostSocial-API-Quellen nur, wenn die Quelle für diese Person an ist (Videos nie über den Server)
     foreach (NSFW_SOCIAL_IMG_HOSTS as $sp => $hosts) if (in_array($host, $hosts, true) && nsfw_provider_on($sp)) return true;
     foreach (NSFW_SOCIAL_IMG_HOSTS as $hosts) if (in_array($host, $hosts, true)) return false;
     foreach (NSFW_PROVIDERS as $p => $_) {
@@ -663,7 +663,7 @@ const NSFW_RATING_LABEL = ['s' => 'Sicher', 'q' => 'Fragwürdig', 'e' => 'Expliz
 
 /** Discord-Nachricht (Embed) für einen Beitrag */
 function nsfw_discord_payload(array $p, string $note = '', bool $more_button = false, string $more_id = ''): array {
-    if (in_array($p['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Beiträge aus Reddit, RedGIFs und X (Social API) gehen nicht nach Discord.');   // 9.7/9.8
+    if (in_array($p['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Beiträge aus Reddit, RedGIFs und X (GhostSocial API) gehen nicht nach Discord.');   // 9.7/9.8
     $P = nsfw_provider($p['provider']);
     $artists = $p['artists'] ? implode(', ', array_slice($p['artists'], 0, 3)) : '';
     $e = ['title' => $P['icon'] . ' ' . $P['name'] . ' #' . $p['id'], 'url' => $p['page'], 'color' => ['s' => 0x3ba55d, 'q' => 0xf3c262, 'e' => 0xed4245][$p['rating']] ?? 0x5865f2,

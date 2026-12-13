@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 18+-Galerie: Quelle „🅿 Pixiv“ über die GhostNode Social API (Anbieter „pixiv“, server/socialapi/lib/providers/pixiv.js).
+ * 18+-Galerie: Quelle „🅿 Pixiv“ über die GhostSocial API (Anbieter „pixiv“, server/socialapi/lib/providers/pixiv.js).
  * GRAUZONE – NUR FÜR DIE BESITZERIN (Entscheidung 2026-12-05, „Weg A“): Pixiv verbietet automatisches Abrufen (Nutzungsbedingungen
  * Art. 14); genutzt wird ihr eigener Pixiv-Login (Zweitkonto empfohlen), der nur im Dienst liegt (/etc/ghostnode/socialapi-pixiv.env).
  *   - sichtbar nur für die Besitzerin (Superuser-Sitzung) – nie für andere, nie für den Bot, nie nach Discord, keine gespeicherten Suchen;
@@ -15,7 +15,7 @@
  */
 require_once __DIR__ . '/nsfwsocial.php';
 
-const NSFW_PIXIV_SETUP = 'Pixiv kommt über die GhostNode Social API mit deinem eigenen Pixiv-Login. Auf dem Server als root: „ghostnode socialapi pixiv zugang“ (Cookie PHPSESSID, unsichtbar) und „ghostnode socialapi pixiv besitzerin“.';
+const NSFW_PIXIV_SETUP = 'Pixiv kommt über die GhostSocial API mit deinem eigenen Pixiv-Login. Auf dem Server als root: „ghostnode socialapi pixiv zugang“ (Cookie PHPSESSID, unsichtbar) und „ghostnode socialapi pixiv besitzerin“.';
 const NSFW_PIXIV_NOTICE = 'Pixiv: Grauzone – nur für dich. Pixiv verbietet automatisches Abrufen; genutzt wird dein Pixiv-Login (Zweitkonto empfohlen). Pixiv kann das Konto sperren. Bilder laufen über deinen Server.';
 /** Japanische Begriffe für Minderjährige – als Teilwort gesucht (japanische Schlagwörter haben keine Leerzeichen). Im Zweifel sperren. */
 const NSFW_PIXIV_BLOCK_JA = ['ロリ', 'ショタ', '幼女', '幼児', '幼稚園', '園児', '児童', '小学生', '中学生', '女子中学生', '男子中学生', '女子小学生', '女児', '男児',
@@ -46,7 +46,7 @@ function nsfw_pixiv_query(string $q): string {
     return implode(' ', $tags);
 }
 
-/** Beitrag der Social API → Galerie-Format; null = verwerfen ($blocked = true bei Sperrliste) */
+/** Beitrag der GhostSocial API → Galerie-Format; null = verwerfen ($blocked = true bei Sperrliste) */
 function nsfw_pixiv_post(array $it, array $P, ?bool &$blocked = null): ?array {
     $blocked = false;
     $id = (string)($it['id'] ?? '');

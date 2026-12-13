@@ -40,8 +40,8 @@ require_once __DIR__ . '/../core/netguard.php';   // CIMD-Abruf (SSRF-Schutz)
 /** Endpunkt => [Symbol, Name, nötiges Recht ('' = angemeldet genügt), Scopes, Beschreibung] */
 const MCC_ENDPOINTS = [
     'social' => ['📣', 'Social-Bot', 'instagram.manage', ['social.read', 'social.write'], 'Beiträge, Warteschlange, Plan und Statistik des Social-Bots (Instagram, Mastodon, Telegram) – lesen und Beiträge planen/posten'],
-    'server' => ['🩺', 'Server-Status', 'admin.access', ['server.read'], 'Status der Dienste, letztes Backup, Not-Aus/Wartung, Social API und Versionen – nur lesen'],
-    'medien' => ['🖼', 'Medien (SFW)', '', ['medien.read'], 'Suche in Reddit, Bluesky, Mastodon und YouTube über die Social API – nur jugendfreie Inhalte, nur lesen'],
+    'server' => ['🩺', 'Server-Status', 'admin.access', ['server.read'], 'Status der Dienste, letztes Backup, Not-Aus/Wartung, GhostSocial API und Versionen – nur lesen'],
+    'medien' => ['🖼', 'Medien (SFW)', '', ['medien.read'], 'Suche in Reddit, Bluesky, Mastodon und YouTube über die GhostSocial API – nur jugendfreie Inhalte, nur lesen'],
     'aktionen' => ['🛠', 'Server-Aktionen', 'server.actions', ['aktionen.read', 'aktionen.write'], 'Server der Besitzerin über eine feste Liste bedienen: Prüfung, Dienste, Protokolle, Speicher lesen; Backup, Dienst-Neustart, Wartung, Update und Mastodon-Quelle nur nach Freigabe in der Admin-App – kein freier Befehl'],
 ];
 /** Endpunkte, die nur die Besitzerin (ältestes Admin-Konto, auth_account) freigeben und benutzen darf – zusätzlich zum Recht, auch nie in „Ansicht als Rolle“ */
@@ -50,7 +50,7 @@ const MCC_OWNER_ONLY = ['aktionen'];
 const MCC_SCOPES = [
     'social.read'  => ['social', 'Social-Bot ansehen', 'Konto-Zustand, Ziele, Beiträge, Plan und Statistik lesen'],
     'social.write' => ['social', 'Beiträge anlegen und ändern', 'Entwürfe speichern, Beiträge einplanen oder sofort senden, noch nicht gesendete ändern oder abbrechen – mit allen Schutzregeln des Dashboards'],
-    'server.read'  => ['server', 'Server-Zustand ansehen', 'Status-Seite, letztes Backup, Not-Aus/Wartung, Social-API-Zusammenfassung, Versionen'],
+    'server.read'  => ['server', 'Server-Zustand ansehen', 'Status-Seite, letztes Backup, Not-Aus/Wartung, GhostSocial-API-Zusammenfassung, Versionen'],
     'medien.read'  => ['medien', 'Medien suchen (SFW)', 'Öffentliche Beiträge suchen und lesen – nur jugendfreie Quellen, keine 18+-Inhalte'],
     'aktionen.read'  => ['aktionen', 'Server-Zustand und Protokolle lesen', 'Prüfung (ghostnode check), Dienste, Speicher/RAM, Protokolle aus einer festen Liste, Speedboost- und Mastodon-Stand – Ausgaben gekürzt und ohne Geheimnisse'],
     'aktionen.write' => ['aktionen', 'Server-Änderungen anfragen', 'Backup, Dienst neu starten, Wartung an/aus, ghostnode update, Mastodon-Quelle – jede Änderung wartet auf deine Freigabe in der Admin-App (10 Minuten), Claude kann nie selbst freigeben'],

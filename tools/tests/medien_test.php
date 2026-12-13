@@ -116,7 +116,7 @@ file_put_contents($tmp . '/mock.php', '<?php $GLOBALS["__net_resolve"] = fn($h) 
     . ' if (isset($mk[$hp])) return ["code" => 200, "headers" => ["content-type" => "application/json"], "body" => $mk[$hp], "error" => ""];'
     . ' if (preg_match("#\\.(png|jpg|gif)$#", $hp)) return ["code" => 200, "headers" => ["content-type" => "image/png"], "body" => base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), "error" => ""];'
     . ' return ["code" => 404, "headers" => [], "body" => "", "error" => ""]; };');
-// Social API (YouTube) als Mock: Antworten je Pfad; Twitch-Zugang aus einer Wegwerf-Datei (Format wie /etc/ghostnode/twitch.env)
+// GhostSocial API (YouTube) als Mock: Antworten je Pfad; Twitch-Zugang aus einer Wegwerf-Datei (Format wie /etc/ghostnode/twitch.env)
 $TWS = 'S3cr3t' . str_repeat('x', 20); $TWI = 'Cl1ent' . str_repeat('y', 20);
 file_put_contents($tmp . '/twitch.env', "GN_TWITCH_CLIENT_ID='$TWI'\nGN_TWITCH_CLIENT_SECRET='$TWS'\n");
 file_put_contents($tmp . '/sa.env', "GN_SOCIALAPI_URL='http://127.0.0.1:9999'\nGN_SOCIALAPI_KEY='" . str_repeat('k', 48) . "'\n");

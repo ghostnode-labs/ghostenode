@@ -29,7 +29,7 @@ grep -q 'darkroom \[status|install|update \[--domain=darkroom.D\]' <<<"$HELP" &&
 t $(( $? == 0 )) "Hilfe nennt den Befehl (mit --sperre und --registrierung=offen)"
 
 # ---- Umgebung (Mocks) – wie pixelfed_root_test.sh, aber mit eigenen Pfaden der zweiten Instanz
-eval "$(grep -E '^PXF_(VERSION|COMMIT|REPO|COMPOSER_VERSION|COMPOSER_SHA256|PHP)=' "$HERE/../../server/module/66-pixelfed.sh")"
+eval "$(grep -E '^PXF_(VERSION|COMMIT|REPO|COMPOSER_VERSION|COMPOSER_SHA256|PHP|PHP_MIN|PHP_MIN_AB)=' "$HERE/../../server/module/66-pixelfed.sh")"
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
 PXF_BIN=$T/bin; PXF_UNIT_DIR=$T/systemd; PXF_NGINX_DIR=$T/nginx; PXF_LE_LIVE=$T/le; PXF_PHP_ETC=$T/php; PXF_PHP_BIN_DIR=$T/usrbin; PXF_SAFETY=$T/state/safety.json
 PXF_BACKUPS=$T/backups; PXF_BACKUP_BIN=$T/ghostnode-backup; PXF_GHOSTNODE_BIN=/usr/local/bin/ghostnode
@@ -76,7 +76,7 @@ mysqldump() { echo "mysqldump $*" >> "$LOG"; [ "${MYSQLDUMP_FAIL:-0}" = 1 ] && r
 age() { local o="" r=""; while [ $# -gt 0 ]; do case "$1" in -R) r=$2; shift 2 ;; -o) o=$2; shift 2 ;; *) shift ;; esac; done; echo "age -R $r" >> "$LOG"; { echo "AGE-VERSCHLUESSELT"; cat; } > "$o"; }
 BACKUP_RECIPIENTS=$T/rcpt/backup-recipients.txt; BACKUP_CONF=$T/etc/backup.conf; echo "BACKUP_KEEP_DAYS='14'" > "$BACKUP_CONF"; mkdir -p "$T/rcpt"; chmod 755 "$T/rcpt"
 curl() { local o=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && { o=$2; shift; }; shift; done; [ -n "$o" ] && [ "$o" != /dev/null ] && printf 'composer-phar' > "$o"; echo "${CURL_OUT:-302 https://gn.example/darkroom-gate.php?r=%2F}"; return 0; }
-printf '#!/bin/sh\necho "[PHP Modules]"; for m in bcmath ctype curl exif gd iconv intl json mbstring openssl redis tokenizer xml zip pdo_mysql; do echo $m; done\n' > "$PXF_PHP_BIN_DIR/php8.4"; chmod 755 "$PXF_PHP_BIN_DIR/php8.4"
+printf '#!/bin/sh\n[ "$1" = -r ] && { cat "'"$T"'/phpver" 2>/dev/null || echo 8.5.12; exit 0; }\necho "[PHP Modules]"; for m in bcmath ctype curl exif gd iconv intl json mbstring openssl redis tokenizer xml zip pdo_mysql; do echo $m; done\n' > "$PXF_PHP_BIN_DIR/php8.4"; chmod 755 "$PXF_PHP_BIN_DIR/php8.4"
 PXF_COMPOSER_SHA256=$(printf 'composer-phar' | sha256sum | cut -c1-64)
 exec 200>"$T/globale.sperre"
 TAG_COMMIT=$PXF_COMMIT; PANIK=false; SUBS='["5","7"]'; GESPERRT='["9","11"]'; SYNC_OUT='GNSYNC={"off":2,"hard":2,"on":0,"ueber":0,"mine":[12,13]}'
@@ -100,6 +100,7 @@ runuser() {
                */composer) echo "composer ${*:2}" >> "$LOG" ;;
                -r) case "$2" in
                      *GNSET*) env | grep '^GN_' > "$T/set-env"; echo "GNSET=ok" ;;
+                     *GNCSS*) cat > "$T/css-stdin"; echo "GNCSS=ok" ;;
                      *GNADMIN*) if [ -e "$T/admin-made" ]; then echo "GNADMIN=1"; else echo "GNADMIN=0"; fi ;;
                      *GNOK*) cat > "$T/admin-stdin"; echo "GNOK=1"; : > "$T/admin-made" ;;
                      *GNPW*) cat > "$T/pw-stdin"; env | grep '^GN_' > "$T/pw-env"; echo "GNPW=ok 21" ;;
@@ -335,6 +336,23 @@ MC_ON=0
 : > "$LOG"; ARGS=(install); ( set -e; cmd_darkroom ) >/dev/null 2>&1; is "$(sed -n "s/^DR_KEY='\(.*\)'\$/\1/p" "$TOR")" "$KEY" "zweiter install: gleicher Tor-Schlüssel (Sitzungen bleiben gültig)"
 ! has "$LOG" '^checkout ' && ! has "$LOG" 'artisan (key:generate|migrate)'; t $(( $? == 0 )) "zweiter install: kein Code-Wechsel, keine Migration"
 : > "$LOG"; ( set -e; dr_run pxf_install pflege ) >/dev/null 2>&1; is "$?" "0" "„ghostnode update“ (pflege) läuft"
+
+# ---- Härtung: LOG_LEVEL, neutrale 404-Seite, Föderation nie, kein Instanz-Akteur, PHP-Minimum, eigene CSS (darkroom-custom.css)
+grep -qx 'LOG_LEVEL=warning' "$ENV1" && grep -qx 'LOG_CHANNEL=daily' "$ENV1" && grep -qx 'PAGE_404_HEADER="Seite nicht gefunden"' "$ENV1" && ! grep '^PAGE_404_' "$ENV1" | grep -qiE 'pixelfed|darkroom'; t $(( $? == 0 )) ".env (Darkroom): LOG_LEVEL=warning, neutrale 404-Seite"
+( dr_ctx; unset PXF_FED; pxf_load; [ "$PXF_FED" = 0 ] ); t $(( $? == 0 )) "Darkroom: Föderation ohne Angabe = aus (der GhostPictures-Standard „an“ gilt hier nie)"
+: > "$LOG"; : > "$T/curl-aufrufe"; ( dr_ctx; PXF_FED=1; curl() { echo c >> "$T/curl-aufrufe"; }; pxf_actor ); ! has "$LOG" 'instance:actor' && [ ! -s "$T/curl-aufrufe" ]; t $(( $? == 0 )) "Darkroom: nie Instanz-Akteur, kein /i/actor-Abruf"
+echo 8.5.4 > "$T/phpver"; : > "$OUT"; : > "$LOG"; ARGS=(update); ( set -e; cmd_darkroom ) >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && has "$OUT" '^DIE Darkroom: Update abgebrochen – Pixelfed v0\.15\.2 verlangt PHP ≥ 8\.5\.12' && has "$OUT" 'WARN Darkroom: PHP 8\.5\.4 .*Beheben: PHP 8\.5 einrichten' && ! has "$LOG" '^artisan down'; t $(( $? == 0 )) "update: PHP zu alt → Abbruch mit deutscher Warnung, nichts verändert"
+: > "$OUT"; ( dr_run pxf_install pflege ) >/dev/null 2>&1; has "$OUT" 'WARN Darkroom: PHP 8\.5\.4'; t $(( $? == 0 )) "pflege: nur Warnung"
+: > "$OUT"; ARGS=(status); cmd_darkroom >/dev/null 2>&1; has "$OUT" 'WARN Darkroom: PHP 8\.5\.4'; t $(( $? == 0 )) "status: Warnung"
+echo 8.5.12 > "$T/phpver"
+CSSF=$T/etc/darkroom-custom.css; DR_CSS_FILE=$CSSF; rm -f "$CSSF"; printf '.d { color: #eee }' > "$T/dr.css"; chmod 644 "$T/dr.css"
+: > "$OUT"; : > "$T/css-stdin"; ARGS=(css datei "$T/dr.css"); ( set -e; cmd_darkroom ) >/dev/null 2>&1
+[ "$(cat "$CSSF")" = ".d { color: #eee }" ] && [ "$(cat "$T/css-stdin")" = ".d { color: #eee }" ] && has "$OUT" '^OK Darkroom: eigene CSS gesetzt'; t $(( $? == 0 )) "darkroom css datei: eigene Datei darkroom-custom.css, gesetzt"
+: > "$T/css-stdin"; ARGS=(update); ( set -e; cmd_darkroom ) >/dev/null 2>&1; [ "$(cat "$T/css-stdin")" = ".d { color: #eee }" ]; t $(( $? == 0 )) "darkroom update setzt die CSS erneut"
+printf 'a{background:url(https://e.example/x)}' > "$T/dr2.css"; chmod 644 "$T/dr2.css"; : > "$OUT"; ARGS=(css datei "$T/dr2.css"); ( cmd_darkroom ) >/dev/null 2>&1; [ "$?" != 0 ] && has "$OUT" '^DIE Darkroom: CSS-Datei abgelehnt'; t $(( $? == 0 )) "darkroom css: externe url( abgelehnt"
+ARGS=(css zeigen); cmd_darkroom 2>&1 | grep -q '\.d { color'; t $(( $? == 0 )) "darkroom css zeigen"
+ARGS=(css entfernen); ( set -e; cmd_darkroom ) >/dev/null 2>&1; [ ! -e "$CSSF" ]; t $(( $? == 0 )) "darkroom css entfernen"
 
 # ---- Not-Aus-Wache (gleiche Logik wie Pixelfed, eigene Namen)
 NG=$PXF_NGINX_DIR/sites-available/ghostnode-darkroom.conf

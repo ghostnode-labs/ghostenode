@@ -12,7 +12,8 @@
  * tools/nextcloud-oidc.php, Recht cloud.access, Weiterleitung https://cloud.<domain>/apps/user_oidc/code), Pixelfed (ghostnode pixelfed install,
  * tools/pixelfed-oidc.php, Recht pixelfed.access, Weiterleitung https://pixel.<domain>/auth/oidc/callback; Pixelfed liest E-Mail + Name über /oauth/userinfo),
  * 🔞 Darkroom (zweite Pixelfed-Instanz, ghostnode darkroom install, tools/darkroom-oidc.php, Recht darkroom.access + immer das Darkroom-Tor:
- * Verified 18+, kein Not-Aus – inc/modules/darkroom.php).
+ * Verified 18+, kein Not-Aus – inc/modules/darkroom.php), 💬 GhostChat (Matrix-Homeserver Synapse, ghostnode matrix install, tools/matrix-oidc.php,
+ * Recht chat.access, Weiterleitung https://matrix.<domain>/_synapse/client/oidc/callback, Startseite der App = Element Web auf chat.<domain>).
  */
 require_once __DIR__ . '/oauth.php';
 
@@ -34,6 +35,8 @@ const OIDC_NEXTCLOUD_NAME = '☁️ GhostNode-Cloud (Nextcloud)';
 const OIDC_PIXELFED_NAME = '📸 GhostNode-Bilder (Pixelfed)';
 /** feste Kennung der Darkroom-App (zweite Pixelfed-Instanz, 18+; Einstellung „darkroom_oidc_client“, Recht darkroom.access – server/module/68-darkroom.sh) */
 const OIDC_DARKROOM_NAME = '🔞 GhostNode-Darkroom (Pixelfed 18+)';
+/** feste Kennung der Chat-App (Matrix/Synapse, Einstellung „matrix_oidc_client“, Recht chat.access – server/module/71-matrix.sh) */
+const OIDC_MATRIX_NAME = '💬 GhostChat (Matrix)';
 const OIDC_WEBMAIL_TTL = 43200;   // = MP_WEBMAIL_TTL: so lange gilt eine Roundcube-Sitzung (Roundcube beendet sie nach „expires_in“)
 
 /** Zusatz-Spalten für OIDC (additiv, SQLite + MySQL): oauth_codes.oidc (Nonce + Scopes), oauth_apps.req_perm */
@@ -187,6 +190,7 @@ const OIDC_SERVICE_APPS = [
     'nextcloud' => [OIDC_NEXTCLOUD_NAME, 'nextcloud_oidc_client', 'cloud.access'],   // Nextcloud (user_oidc): Weiterleitung https://cloud.<domain>/apps/user_oidc/code
     'pixelfed' => [OIDC_PIXELFED_NAME, 'pixelfed_oidc_client', 'pixelfed.access'],   // Pixelfed (PF_OIDC_*): Weiterleitung https://pixel.<domain>/auth/oidc/callback
     'darkroom' => [OIDC_DARKROOM_NAME, 'darkroom_oidc_client', 'darkroom.access'],   // 🔞 Darkroom (zweites Pixelfed): Weiterleitung https://darkroom.<domain>/auth/oidc/callback
+    'matrix'   => [OIDC_MATRIX_NAME, 'matrix_oidc_client', 'chat.access'],   // 💬 GhostChat (Synapse): Weiterleitung https://matrix.<domain>/_synapse/client/oidc/callback
 ];
 /** Recht(e) einer App: „a“ oder „a|b“ (eines genügt) → Liste; leer = kein Recht nötig */
 function oidc_perm_list(string $perm): array { return array_values(array_filter(explode('|', $perm), fn($p) => $p !== '')); }
@@ -195,7 +199,7 @@ function oidc_perm_list(string $perm): array { return array_values(array_filter(
  * → ['client_id' => …, 'secret' => neues Geheimnis oder '' (unverändert), 'created' => bool]
  * Ein neues Geheimnis gibt es nur beim Anlegen oder mit $rotate (z. B. wenn die Datei auf dem Server fehlt).
  */
-function oidc_service_client(string $svc, string $redirect, bool $rotate = false, ?string $perm = null): array {
+function oidc_service_client(string $svc, string $redirect, bool $rotate = false, ?string $perm = null, ?string $homepage = null): array {
     if (!isset(OIDC_SERVICE_APPS[$svc])) throw new InvalidArgumentException('Unbekannter Dienst: ' . $svc);
     [$name, $key, $defPerm] = OIDC_SERVICE_APPS[$svc];
     $perm = $perm ?? $defPerm;
@@ -203,6 +207,8 @@ function oidc_service_client(string $svc, string $redirect, bool $rotate = false
     foreach (oidc_perm_list($perm) ?: [''] as $one) if (!isset(PERMISSIONS[$one])) throw new InvalidArgumentException('Unbekanntes Recht: ' . $perm);
     $red = oa_clean_redirects($redirect);
     if (count($red) !== 1 || strpos($red[0], 'https://') !== 0) throw new InvalidArgumentException('Weiterleitung muss genau eine https-Adresse sein.');
+    // Startseite der App (z. B. 💬 GhostChat: Element Web auf chat.<domain>, die Weiterleitung geht an matrix.<domain>) – nur https://host/
+    if ($homepage !== null && !preg_match('#^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}/$#', $homepage)) throw new InvalidArgumentException('Startseite muss https://host/ sein.');
     $db = site_db();
     $app = null;
     $cid = setting($key, '');
@@ -212,12 +218,13 @@ function oidc_service_client(string $svc, string $redirect, bool $rotate = false
         $cid = 'gnc_' . bin2hex(random_bytes(12));
         $secret = 'gns_' . bin2hex(random_bytes(24));
         $db->prepare('INSERT INTO oauth_apps (user_id, name, client_id, secret_hash, redirects, homepage, created, req_perm) VALUES (0, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$name, $cid, hash('sha256', $secret), json_encode($red, JSON_UNESCAPED_SLASHES), preg_replace('#^(https://[^/]+).*$#', '$1', $red[0]), time(), $perm]);
+            ->execute([$name, $cid, hash('sha256', $secret), json_encode($red, JSON_UNESCAPED_SLASHES), $homepage ?? preg_replace('#^(https://[^/]+).*$#', '$1', $red[0]), time(), $perm]);
         set_setting($key, $cid);
         audit('OAuth-App angelegt', $name . ' (' . $cid . ')', 'security', ['id' => null, 'username' => 'ghostnode-root']);
         return ['client_id' => $cid, 'secret' => $secret, 'created' => true];
     }
     $sets = ['redirects = ?', 'req_perm = ?', 'name = ?']; $vals = [json_encode($red, JSON_UNESCAPED_SLASHES), $perm, $name];
+    if ($homepage !== null) { $sets[] = 'homepage = ?'; $vals[] = $homepage; }
     if ($rotate) { $secret = 'gns_' . bin2hex(random_bytes(24)); $sets[] = 'secret_hash = ?'; $vals[] = hash('sha256', $secret); }
     $vals[] = (int)$app['id'];
     $db->prepare('UPDATE oauth_apps SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($vals);
@@ -356,6 +363,26 @@ function oidc_darkroom_blocked_subs(): array {
     }
     return $out;
 }
+/** 💬 GhostChat-App (Synapse, Recht chat.access) – legt nur ghostnode-root.sh über tools/matrix-oidc.php an; Startseite = Element Web (chat.<domain>) */
+function oidc_matrix_client(string $redirect, string $homepage, bool $rotate = false): array { return oidc_service_client('matrix', $redirect, $rotate, null, $homepage); }
+function oidc_matrix_client_remove(): bool { return oidc_service_client_remove('matrix'); }
+/**
+ * Wer darf gerade ein Konto im Dienst $svc haben? → „sub“-Liste (Konto-Nummern). Gleiche Prüfung wie bei jeder Anmeldung (Recht der App,
+ * aktiv, nicht gebannt, nicht abgelaufen). Nur lesen – für die Abgleiche des Root-Scripts (z. B. „ghostnode matrix sync“).
+ */
+function oidc_service_allowed_subs(string $svc): array {
+    if (!isset(OIDC_SERVICE_APPS[$svc])) throw new InvalidArgumentException('Unbekannter Dienst: ' . $svc);
+    $app = ['req_perm' => OIDC_SERVICE_APPS[$svc][2]];   // festes Recht – auch ohne angelegte App gleich streng
+    $subs = [];
+    foreach (site_db()->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $u = user_load((int)$id);
+        if (!$u || user_expired($u) || !oidc_user_allowed($app, $u)) continue;
+        $subs[] = (string)(int)$u['id'];
+    }
+    return $subs;
+}
+/** Konten, die SOFORT gesperrt werden (gesperrt, gebannt, abgelaufen – unabhängig vom Recht) – gleiche Liste wie bei Pixelfed */
+function oidc_service_blocked_subs(): array { return oidc_pixelfed_blocked_subs(); }
 /** Gehört dieser API-Schlüssel (Bearer-Token) zur Dienst-App $svc? (Token aus dem OIDC-Austausch dieser App) */
 function oidc_service_key(string $svc, array $key): bool {
     $cid = isset(OIDC_SERVICE_APPS[$svc]) ? setting(OIDC_SERVICE_APPS[$svc][1], '') : '';
