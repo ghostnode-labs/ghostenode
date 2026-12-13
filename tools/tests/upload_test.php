@@ -137,7 +137,7 @@ t($l['direct'] === 'https://up.gn.example.test/' . $id . '.png' && $l['viewer'] 
 t($l['bbcode'] === '[img]' . $l['direct'] . '[/img]' && $l['bbthumb'] === '[url=' . $l['viewer'] . '][img]' . $l['thumb'] . '[/img][/url]' && str_contains($l['html'], '<img src="' . $l['direct'] . '"') && str_starts_with($l['md'], '[![Bild ' . $id . ']('), 'BBCode, BBCode mit Vorschau, HTML, Markdown');
 t(preg_match('#^https://gn\.example\.test/upload\.php\?del=' . $id . '\#t=[0-9A-Za-z]{32}$#', $l['delete']) === 1 && $r['del_hash'] === hash('sha256', $res['token']), 'Lösch-Link einmalig, nur Prüfsumme gespeichert');
 $v = (string)file_get_contents(upl_path('v', $id));
-t(!preg_match('/<script|\son\w+=|javascript:/i', $v) && str_contains($v, '/assets/up.css') && str_contains($v, 'https://gn.example.test/upload.php?melden=' . $id) && str_contains($v, 'datenschutz.php#verantwortlicher'), 'Ansichtsseite: ohne Skript, mit Melden-, Kontakt- und Datenschutz-Link');
+t(!preg_match('/<script|\son\w+=|javascript:/i', $v) && str_contains($v, '/assets/up.css') && str_contains($v, 'https://gn.example.test/upload.php?melden=' . $id) && str_contains($v, 'https://gn.example.test/impressum.php') && str_contains($v, 'datenschutz.php#upload'), 'Ansichtsseite: ohne Skript, mit Melden-, Kontakt- und Datenschutz-Link');
 t(!str_contains($v, 'Mein Bild') && !str_contains($v, 'Ann Test'), 'Ansichtsseite ohne Dateiname und ohne Konto (nur mit Link sichtbar)');
 t(is_file(UPL_DIR . '/pub/assets/up.css') && str_contains((string)file_get_contents(UPL_DIR . '/pub/assets/451.html'), 'https://gn.example.test/datenschutz.php'), 'statische Teile (Stil, Fehlerseiten mit Link zur Webseite) angelegt');
 $res2 = upl_store($u('ann'), gif_anim(), 'anim.gif', 'never', '203.0.113.7');

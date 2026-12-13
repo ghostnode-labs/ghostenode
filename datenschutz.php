@@ -8,11 +8,13 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/modules/privacy.php';   // lädt auch inc/core/auth.php
+require_once __DIR__ . '/inc/modules/legal.php';     // eigene, in der Zentrale bearbeitbare Abschnitte (Reiter „📜 Rechtstexte“)
 auth_require_setup();
 
 $pv = privacy_settings();
 $complete = privacy_controller_complete($pv);
-$stand = $pv['privacy_updated'] !== '' ? (strtotime($pv['privacy_updated']) ?: time()) : (int)(@filemtime(__FILE__) ?: time());
+$stand = max($pv['privacy_updated'] !== '' ? (strtotime($pv['privacy_updated']) ?: 0) : 0, strtotime(setting('legal_updated', '')) ?: 0) ?: (int)(@filemtime(__FILE__) ?: time());
+$own = legal_ds_sections();   // eigene Abschnitte, bearbeitbar in der Zentrale
 $nl = fn(string $s) => nl2br(e($s), false);
 
 /** Datenflüsse: [Funktion, Daten, Empfänger/Ort, freiwillig?, Speicherdauer & Schutz] */
@@ -39,7 +41,10 @@ $WEB = [
     ['Creator-Newsletter (9.3)', 'E-Mail-Adresse, bei Konten die Konto-Nummer, Status sowie Zeitpunkt der Anmeldung und der Bestätigung – keine IP-Adresse, kein Öffnungs- oder Klick-Tracking', 'Datenbank der Webseite; Versand über den Mail-Dienst des eigenen Servers', 'freiwillig, nur mit doppeltem Opt-in (Bestätigungslink)', 'bis zur Abmeldung (Link in jeder Mail, „Mein Bereich“ oder Datenschutz-Center) – dann sofort gelöscht; unbestätigte Anmeldungen nach 48 Std. gelöscht'],
     ['Kollab-Suche (9.3)', 'Gesuche (Titel, gesuchte Rollen, Beschreibung, Zeitraum, Vergütung, optional dein Kontakt), Kontaktanfragen (Nachricht, Kontakt), Meldungen, Zeitpunkte, Konto-Nummer', 'Datenbank der Webseite; Gesuche öffentlich mit Anzeigenamen; Kontakte sieht die andere Seite erst nach dem Annehmen einer Anfrage', 'freiwillig (mit Konto)', 'Gesuche laufen nach 60 Tagen ab und werden 90 Tage nach dem Schließen/Ablauf gelöscht, abgelehnte Anfragen nach 30 Tagen; Export und Löschen im Datenschutz-Center'],
     ['Club-Moderation (9.3)', 'Moderations-Protokoll je Club: wer (VRChat-ID) wann welche Aktion an wem ausgeführt hat, Grund und Dauer von Sperren', 'Datenbank der Webseite, nur für die Leitung des Clubs und Admins sichtbar', 'nötig für die Moderation der Clubs', 'Einträge werden nach etwa 400 Tagen gelöscht; VRChat-Gruppen werden nie verändert'],
-    ['🎮 Game Hub (Spiele-Datenbank)', 'nur mit Konto: gemerkte Spiele (Merkliste), eingereichte Cheats/Codes mit Zeitpunkt und Konto-Nummer, deine Stimmen („funktioniert / funktioniert nicht“) und Meldungen. Die Spieldaten selbst (von Wikidata, CC0), News-Überschriften und Gratis-Spiele enthalten keine Daten von Besucher:innen', 'Datenbank der Webseite; Wikidata, GamerPower und die News-Feeds ruft nur der Server ab – deine IP-Adresse geht dabei nie an diese Dienste; Steam-Titelbilder (nur wenn der Betreiber sie einschaltet) holt ebenfalls der Server', 'Lesen ohne Konto; Merken und Beiträge freiwillig', 'bis zum Löschen des Kontos bzw. Beitrags; Beiträge werden vor der Veröffentlichung geprüft, nur Text, keine Links'],
+    ['🎮 Game Hub (Spiele-Datenbank)', 'nur mit Konto: gemerkte Spiele (Merkliste), eingereichte Cheats/Codes und Karten-Vorschläge (Marker, Karten) mit Zeitpunkt und Konto-Nummer, dein Fortschritt auf Spielkarten („gefunden“-Haken je Marker), deine Stimmen („funktioniert / funktioniert nicht“) und Meldungen. Die Spieldaten selbst (von Wikidata, CC0), News-Überschriften und Gratis-Spiele enthalten keine Daten von Besucher:innen', 'Datenbank der Webseite; Wikidata, GamerPower und die News-Feeds ruft nur der Server ab – deine IP-Adresse geht dabei nie an diese Dienste; Steam-Titelbilder (nur wenn der Betreiber sie einschaltet) holt ebenfalls der Server', 'Lesen ohne Konto; Merken und Beiträge freiwillig', 'bis zum Löschen des Kontos bzw. Beitrags; Beiträge werden vor der Veröffentlichung geprüft, nur Text, keine Links; bei der Kontolöschung werden Merkliste, Stimmen, Meldungen, Fortschritt und noch nicht freigegebene Vorschläge gelöscht, bereits freigegebene Beiträge bleiben ohne Konto-Zuordnung'],
+    ['📸 GhostPictures (Pixelfed, pixel.<Domain>)', 'dein Pixelfed-Konto, wenn du dich mit GhostNode anmeldest: Anzeigename, interne Postfach-Adresse (nie deine private E-Mail-Adresse), Profilbild und alles, was du dort schreibst, folgst oder hochlädst', 'eigener Server (Adresse pixel.<Domain> dieser Webseite); Beiträge können je nach Einstellung des Betreibers im Fediverse an andere Server ausgeliefert werden, auch außerhalb der EU', 'freiwillig – nur mit Zugangsrecht und eigener Anmeldung', 'bis du dein Pixelfed-Konto bzw. deine Beiträge löschst; föderierte Kopien kann dein Konto nicht zurückholen; Sicherungen nur verschlüsselt'],
+    ['🔞 Darkroom', 'Zugang nur mit Verified 18+ und Zwei-Faktor-Anmeldung; die Webseite prüft dies bei jeder Anfrage. Die Daten des Darkrooms liegen getrennt von der übrigen Webseite', 'eigener Server (Adresse darkroom.<Domain>), keine Föderation, kein Mailversand', 'freiwillig, nur mit Zugangsrecht', 'Sicherungen nur verschlüsselt; Einzelheiten stehen bewusst nicht öffentlich'],
+
     ['Missbrauchsschutz der Schnittstellen', 'gekürzte Prüfsumme der IP-Adresse und ein Zähler', 'Dateien auf dem eigenen Server', 'technisch notwendig', 'nach spätestens etwa 24 Std. gelöscht'],
 ];
 $NEXUS = [
@@ -89,6 +94,13 @@ $table = function (array $rows): string {
     }
     return $o . '</tbody></table>';
 };
+/** eigene Abschnitte (Zentrale → 📜 Rechtstexte): Position oben/unten, Titel maskiert, Text Markdown-Light */
+$ownCards = function (string $pos) use ($own, $pv): void {
+    foreach ($own as $i => $sec) {
+        if ($sec['pos'] !== $pos) continue;
+        echo '        <section class="ds-card sz-' . (strlen($sec['text']) > 1500 ? 'xl' : 'm') . '" id="eigen-' . ($i + 1) . '" data-no-i18n><h2>' . e($sec['title']) . "</h2>\n" . legal_section_html($sec, $pv) . "        </section>\n";
+    }
+};
 ?><!doctype html>
 <html lang="de">
 <head>
@@ -136,9 +148,10 @@ $table = function (array $rows): string {
 <main class="wrapper ds-wrap" id="main">
     <div class="ds-eyebrow">GHOST NODE // RECHTLICHES</div>
     <h1>🛡 Datenschutzerklärung</h1>
-    <p class="ds-lead" data-no-i18n>Diese Erklärung gilt für die Webseite ghostnode-labs.dev und für die Apps VRC Nexus (Windows, Android, Wear OS), D2 Nexus und das Dashboard des GhostNode-Discord-Bots. Sie beschreibt, was die Software laut ihrem Quelltext mit Daten macht. Stand: <?php echo e(date('d.m.Y', $stand)); ?>. <a href="#english">English summary below.</a></p>
+    <p class="ds-lead" data-no-i18n>Diese Erklärung gilt für die Webseite ghostnode-labs.dev und für die Apps VRC Nexus (Windows, Android, Wear OS), D2 Nexus und das Dashboard des GhostNode-Discord-Bots. Sie beschreibt, was die Software laut ihrem Quelltext mit Daten macht. Stand: <?php echo e(date('d.m.Y', $stand)); ?>. <a href="#english">English summary below.</a> Wer wir sind und wie du uns erreichst: <a href="impressum.php">Impressum</a>.</p>
 
     <div class="ds-grid nx-masonry">
+<?php $ownCards('top'); ?>
         <section class="ds-card sz-m" id="verantwortlicher">
             <h2>Verantwortlicher &amp; Kontakt</h2>
             <?php if (!$complete): ?><p class="ds-todo" role="status">Angaben zum Verantwortlichen werden ergänzt</p><?php endif; ?>
@@ -148,6 +161,7 @@ $table = function (array $rows): string {
             <?php if ($pv['privacy_contact'] !== ''): ?><p>Kontakt für Datenschutz: <?php echo privacy_contact_html($pv['privacy_contact']); ?></p><?php endif; ?>
             <?php if ($pv['privacy_hoster'] !== ''): ?><h3>Hosting</h3><p><?php echo $nl($pv['privacy_hoster']); ?></p><?php endif; ?>
             </div>
+            <p class="ds-muted" data-no-i18n>Anbieterkennzeichnung und Auftritte auf anderen Plattformen: <a href="impressum.php">Impressum</a>.</p>
             <p class="ds-muted" data-no-i18n>Fragen zu deinen Daten kannst du auch über den Discord-Server des Projekts stellen – bitte dort keine persönlichen Daten öffentlich posten.</p>
         </section>
 
@@ -237,6 +251,16 @@ $table = function (array $rows): string {
             <div data-no-i18n><?php echo $table($BOT); ?></div>
         </section>
 
+        <section class="ds-card sz-m" id="hosting" data-no-i18n>
+            <h2>Hosting &amp; Standorte</h2>
+            <ul>
+                <li><b>Server (Node 1):</b> Webseite, Datenbank, Mastodon, GhostPictures, Nextcloud, Dokumente und das Gameserver-Panel laufen auf eigenen Servern bei MC-HOST24 (Anbieter mit Sitz in Deutschland; mehr unter <a href="infrastruktur.php">Infrastruktur</a>).</li>
+                <li><b>Gameserver-Knoten (Node 2):</b> Ein zweiter Server dient nur als Knoten für Gameserver (Pelican Wings). Dort können die Spielserver laufen, die du beantragt hast (mit ihren Server-Dateien); die Webseite und ihre Datenbank liegen nicht dort.</li>
+                <li><b>Speicher:</b> Sicherungen, Zusatzspeicher und der Speicher von Nextcloud liegen auf einer Storage Box der Hetzner Online GmbH in Falkenstein (Sachsen).</li>
+            </ul>
+            <p class="ds-muted">Standort und Zertifizierungen des Rechenzentrums nennt MC-HOST24 nicht; wir machen dazu nur Angaben, die der Anbieter selbst veröffentlicht.</p>
+        </section>
+
         <section class="ds-card sz-m" id="affiliate" data-no-i18n>
             <h2>Affiliate-Link &amp; Spenden-Links</h2>
             <p>Auf der Webseite stehen ein Spendenknopf („Tip Us“, Ko-fi), ein Link zur Spende für die Serverkosten bei MC-HOST24 und ein <b>Affiliate-Link</b> zu MC-HOST24 (Hoster). Es sind nur Links: Beim Laden unserer Seiten werden keine Skripte, Bilder oder Rahmen dieser Anbieter eingebunden, es fließen keine Daten dorthin.</p>
@@ -276,12 +300,14 @@ $table = function (array $rows): string {
                 <li><b>Encryption:</b> cloud backups and settings sync are encrypted on your device (AES-256-GCM, key derived from your backup password via scrypt); private chat is end-to-end encrypted. The server only stores ciphertext.</li>
                 <li><b>Website:</b> one session cookie (30 days with “stay signed in”), localStorage only for theme/language/view preferences, no tracking, no ads, no third-party cookies. Web server logs (IP, time, URL, user agent) for operation and security; failed logins kept 24 h, sessions removed 31 days after last use, audit log 365 days by default.</li>
                 <li><b>Optional video help for the ID check:</b> with your explicit consent (GDPR Art. 9(2)(a), biometric data) 10–20 still frames of a short clip (about 7 seconds) with three random head movements at server-chosen times are compared locally on our own server (no network access, no cloud) with the photo on your ID copy, and the date of birth is read. Only numbers are kept (e.g. “face matches 92 %, task done (hint), 23 years”) – never the date of birth or face templates; it is only a help, the owner decides. Frames and result are encrypted and deleted with the ID copy (after the decision, at the latest after 7 days).</li>
+                <li><b>Hosting &amp; services:</b> servers at MC-HOST24 (Germany), storage at Hetzner (Falkenstein); a second server (“Node 2”) only runs game servers. GhostPictures (Pixelfed) and the 18+ Darkroom are separate services on our own server (Darkroom: Verified 18+ and two-factor required, data kept apart, backups encrypted). Game Hub keeps your watch list, map progress, votes and suggestions while your account exists. Game-server and storage requests keep your short reason and the decision until the account is deleted. An <a href="impressum.php">imprint</a> (German) covers the site, services and our profiles on other platforms.</li>
                 <li><b>Backups:</b> daily server backup, kept for 14 days. App cloud backups: the last N copies (default 5, max 20).</li>
                 <li><b>Third parties</b> you may use through the apps: VRChat, Bungie, Discord, GitHub (updates), HypeRate (via our relay), Pulsoid, DeepL/Google/OpenAI/ElevenLabs/Azure (with your own key), Twitch, YouTube, Open-Meteo, Patreon/Ko-fi (supporter names only).</li>
                 <li><b>Your rights</b> (GDPR Art. 15–21): access, rectification, erasure, restriction, portability, objection, and withdrawal of consent. Export and delete your account under “Mein Profil → Datenschutz”. You may lodge a complaint with a supervisory authority (Art. 77).</li>
             </ul>
             <p class="ds-muted">This page describes the software's behaviour as implemented; it is not legal advice and does not claim any certification.</p>
         </section>
+<?php $ownCards('bottom'); ?>
     </div>
 </main>
 <?php echo site_i18n_tags(); ?>

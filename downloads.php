@@ -81,5 +81,5 @@ $HELP = ['d2' => 'Destiny-2-Begleiter für Windows: Inventar, Loadouts, Wochen-R
 <a class="muted" href="<?php echo e($r['page']); ?>">Zur Projektseite →</a><?php endif; ?></div>
 <?php endforeach; ?>
 </div></section>
-<p class="muted dl-foot"><a href="datenschutz.php">Datenschutz</a> – welche Daten die Apps und die Webseite verarbeiten.</p>
+<p class="muted dl-foot"><a href="datenschutz.php">Datenschutz</a> – welche Daten die Apps und die Webseite verarbeiten. · <a href="impressum.php">Impressum</a></p>
 </div></body></html>

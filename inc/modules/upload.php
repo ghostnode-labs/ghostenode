@@ -690,7 +690,7 @@ function upl_viewer_html(array $r): string {
     $o .= '<p class="up-muted">' . $h($meta) . '</p></section>'
         . '<section class="up-card up-links"><h1>Links</h1>' . $field('Direktlink', $l['direct']) . $field('Ansichtsseite', $l['viewer'])
         . $field('BBCode (Bild)', $l['bbcode']) . $field('BBCode (Vorschau mit Link)', $l['bbthumb']) . $field('HTML', $l['html']) . $field('Markdown', $l['md']) . '</section>'
-        . '<footer class="up-foot"><a href="' . $h($site) . '/upload.php?melden=' . $h($id) . '">⚑ Melden</a><a href="' . $h($site) . '/datenschutz.php#verantwortlicher">Kontakt &amp; Impressum</a>'
+        . '<footer class="up-foot"><a href="' . $h($site) . '/upload.php?melden=' . $h($id) . '">⚑ Melden</a><a href="' . $h($site) . '/impressum.php">Kontakt &amp; Impressum</a>'
         . '<a href="' . $h($site) . '/datenschutz.php#upload">Datenschutz</a><span>Nur jugendfreie Inhalte. Rechtswidrige Inhalte bitte melden.</span></footer></main></body></html>';
     return $o;
 }

@@ -69,6 +69,7 @@ const PAGE_DEFAULTS = [
     'design.php'           => ['Design-System', '🎨', 'Gemeinsame Farben, Schrift und Bausteine von Webseite und VRC Nexus – lebende Übersicht', 'System', 'public'],
     'socialbot.php'        => ['Social-Bot', '📣', 'Beiträge für Instagram, Mastodon und Telegram planen: Warteschlange, Kalender, Tagesplan, Ziele, Automatik, Statistik und Protokoll', 'System', 'users'],
     'datenschutz.php'      => ['Datenschutz', '🛡', 'Datenschutzerklärung für die Webseite und die Apps (VRC Nexus, D2 Nexus, Discord-Bot)', 'System', 'public'],
+    'impressum.php'        => ['Impressum', '⚖', 'Anbieterkennzeichnung (§ 5 DDG, § 18 MStV) für die Webseite, die internen Dienste und die Auftritte auf anderen Plattformen', 'System', 'public'],
     'infrastruktur.php'    => ['Infrastruktur', '🏗', 'Wo GhostNode läuft: eigene Server in Deutschland, Speicher bei Hetzner, US-Dienste nur freiwillig', 'System', 'public'],
 ];
 
