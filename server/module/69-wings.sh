@@ -100,16 +100,20 @@ wng_ssh_ports() {   # alle Ports, über die man sich per SSH anmelden kann: sshd
 
 # ---------------------------------------------------------------- Grundsystem
 wng_pkg_has() { [ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null || true)" = "install ok installed" ]; }
-wng_upgrades_text() {   # nur Sicherheitsquellen (Debian: -security, Ubuntu: -security + ESM-Sicherheit); „#clear“ verwirft, was die Distribution sonst erlaubt (z. B. -updates)
+wng_upgrades_text() {   # nur Sicherheitsquellen (Debian: -security, Ubuntu: -security + ESM-Sicherheit); „#clear“ verwirft, was die Distribution sonst erlaubt
+    # Beide Listen leeren: Debian erlaubt in 50unattended-upgrades per Origins-Pattern auch „label=Debian“ (Punkt-Releases), Ubuntu per
+    # Allowed-Origins den Release-Zweig. Nur Origins-Pattern (Schlüssel=Wert) verwenden: Allowed-Origins verlangt „origin:archiv“ – ein Eintrag
+    # ohne „:“ lässt unattended-upgrade mit „Unable to parse Unattended-Upgrade::Allowed-Origins“ abbrechen (dann gäbe es GAR keine Updates).
     cat <<'EOF'
 // erzeugt von ghostnode-root.sh (ghostnode install --rolle=wings) – nur Sicherheitsupdates, nie automatisch neu starten
 #clear Unattended-Upgrade::Allowed-Origins;
-Unattended-Upgrade::Allowed-Origins {
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Origins-Pattern {
     "origin=Debian,codename=${distro_codename},label=Debian-Security";
     "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
-    "${distro_id}:${distro_codename}-security";
-    "${distro_id}ESMApps:${distro_codename}-apps-security";
-    "${distro_id}ESM:${distro_codename}-infra-security";
+    "origin=${distro_id},archive=${distro_codename}-security";
+    "origin=${distro_id}ESMApps,archive=${distro_codename}-apps-security";
+    "origin=${distro_id}ESM,archive=${distro_codename}-infra-security";
 };
 Unattended-Upgrade::Automatic-Reboot "false";
 APT::Periodic::Update-Package-Lists "1";

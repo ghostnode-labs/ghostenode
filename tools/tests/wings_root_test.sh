@@ -89,12 +89,23 @@ printf 'SwapTotal: 4194304 kB\n' > "$T/meminfo"; : > "$OUT"; wng_swap_check; gre
 wng_upgrades_text > "$T/upg"
 grep -q '^#clear Unattended-Upgrade::Allowed-Origins;' "$T/upg" && grep -q 'distro_codename}-security' "$T/upg" && ! grep -qE '(-updates|-proposed|-backports)' "$T/upg" && grep -q 'Automatic-Reboot "false"' "$T/upg"
 t $(( $? == 0 )) "unattended-upgrades: nur -security, kein -updates/-backports, kein automatischer Neustart"
+# Regression: Allowed-Origins verlangt „origin:archiv“ – ein Eintrag ohne „:“ (z. B. „origin=Debian,…“) lässt unattended-upgrade abbrechen
+# („Unable to parse“ → gar keine Updates); Debians Origins-Pattern („label=Debian“ = Punkt-Releases) muss ebenfalls geleert werden
+grep -q '^#clear Unattended-Upgrade::Origins-Pattern;' "$T/upg"; t $(( $? == 0 )) "unattended-upgrades: auch Debians Origins-Pattern wird geleert"
+n=$(awk '/^Unattended-Upgrade::Allowed-Origins *\{/ {b=1; next} b && /^\};/ {b=0} b && /"/ && !/:/' "$T/upg" | wc -l)
+is "$n" "0" "unattended-upgrades: kein Allowed-Origins-Eintrag ohne „:“ (sonst bricht unattended-upgrade ab)"
+n=$(awk '/^Unattended-Upgrade::Origins-Pattern *\{/ {b=1; next} b && /^\};/ {b=0} b && /"/ && tolower($0) !~ /security/' "$T/upg" | wc -l)
+is "$n" "0" "unattended-upgrades: jedes Origins-Pattern nur für Sicherheitsquellen"
 if command -v apt-config >/dev/null 2>&1; then
     mkdir -p "$T/apt"; cp "$T/upg" "$T/apt/52x"
-    printf 'Unattended-Upgrade::Allowed-Origins { "${distro_id}:${distro_codename}-updates"; "${distro_id}:${distro_codename}"; };\n' > "$T/apt/50x"
-    n=$(apt-config -c "$T/apt/50x" -c "$T/apt/52x" dump 2>/dev/null | grep -c 'Allowed-Origins::.*-updates' || true)
-    is "$n" "0" "apt-config: #clear verwirft ein früher erlaubtes -updates"
-    n=$(apt-config -c "$T/apt/50x" -c "$T/apt/52x" dump 2>/dev/null | grep -c 'Allowed-Origins::.*-security' || true)
+    # Vorgaben wie in Ubuntus (Allowed-Origins) und Debians (Origins-Pattern) 50unattended-upgrades
+    printf 'Unattended-Upgrade::Allowed-Origins { "${distro_id}:${distro_codename}-updates"; "${distro_id}:${distro_codename}"; };\nUnattended-Upgrade::Origins-Pattern { "origin=Debian,codename=${distro_codename},label=Debian"; "origin=Debian,codename=${distro_codename}-updates"; };\n' > "$T/apt/50x"
+    d=$(apt-config -c "$T/apt/50x" -c "$T/apt/52x" dump 2>/dev/null)
+    n=$(grep -c 'Allowed-Origins::' <<<"$d" || true)
+    is "$n" "0" "apt-config: #clear verwirft alle Allowed-Origins der Distribution"
+    n=$(grep -cE 'Origins-Pattern::.*(label=Debian"|-updates)' <<<"$d" || true)
+    is "$n" "0" "apt-config: #clear verwirft Debians label=Debian/-updates"
+    n=$(grep -c 'Origins-Pattern::.*-security' <<<"$d" || true)
     t $(( n >= 3 )) "apt-config: Sicherheitsquellen bleiben ($n Einträge)"
 fi
 
