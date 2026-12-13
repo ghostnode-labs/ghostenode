@@ -97,10 +97,12 @@ mx_load() {
     mx_img_ok "${MX_IMAGE_RUN:-}" || MX_IMAGE_RUN=""
     [[ "${MX_ELEMENT_RUN:-}" =~ ^v[0-9]{1,2}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || MX_ELEMENT_RUN=""
     [[ "${MX_BOT_ID:-}" =~ ^@[a-z0-9._=-]{1,64}:[a-z0-9.-]{1,200}$ ]] || MX_BOT_ID=""
+    mx_log_init
     return 0
 }
 mx_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$MX_CONF" "${MX_CONF_VARS[@]}"; chmod 640 "$MX_CONF"; }
 mx_log() { ( umask 077; "$@" >>"$MX_LOG" 2>&1 ); }   # Ausgaben nur ins Protokoll (0600)
+mx_log_init() { [ -e "$MX_LOG" ] || ( umask 077; : >> "$MX_LOG" ) 2>/dev/null; chmod 600 "$MX_LOG" 2>/dev/null || true; }   # auch „2>>$MX_LOG“ anderer Befehle schreibt nie in eine lesbare Datei
 mx_dc() { docker compose -p "$MX_PROJECT" -f "$MX_COMPOSE_DIR/docker-compose.yml" "$@"; }
 mx_hex() { od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; }
 
@@ -161,7 +163,7 @@ services:
       SYNAPSE_CONFIG_PATH: /data/homeserver.yaml
     networks: [external_network, internal_network]
     extra_hosts:
-      - "$MX_SERVER_NAME:host-gateway"
+      - "${DOMAIN:-$MX_SERVER_NAME}:host-gateway"
     ports:
       - '127.0.0.1:$MX_PORT:8008'
     depends_on: [db]
@@ -186,7 +188,7 @@ oidc_providers:
   - idp_id: $MX_IDP
     idp_name: "GhostNode"
     discover: true
-    issuer: "https://$MX_SERVER_NAME"
+    issuer: "https://${DOMAIN:-$MX_SERVER_NAME}"
     client_id: "$(mx_env_get MX_OIDC_CLIENT_ID)"
     client_secret: "$sec"
     client_auth_method: client_secret_basic
@@ -240,6 +242,7 @@ registration_shared_secret_path: /data/registration.secret
 password_config:
   enabled: false
 enable_3pid_changes: false
+enable_3pid_lookup: false
 macaroon_secret_key: "$(mx_env_get MX_MACAROON)"
 form_secret: "$(mx_env_get MX_FORM)"
 signing_key_path: /data/signing.key
@@ -344,6 +347,8 @@ mx_nginx_text() {   # mx_nginx_text MIT_TLS(0|1) → nginx-Blöcke für matrix.<
             echo "    client_max_body_size $((MX_UPLOAD_MB + 5))m;"
             echo "    location ^~ /_synapse/admin { return 404; }"   # Admin-Schnittstelle nur lokal (127.0.0.1:$MX_PORT)
             [ "${MX_FED:-0}" = 1 ] || echo "    location ~ ^/_matrix/(federation|key)/ { return 404; }"   # Föderation aus: kein fremder Server spricht mit uns
+            # Identitätsserver: Synapse würde dafür fremde, vom Client genannte Server anfragen (3PID aus) – nie
+            echo "    location ~ ^/_matrix/client/[^/]+/account/3pid/(bind|unbind)\$ { default_type application/json; return 403 '{\"errcode\":\"M_FORBIDDEN\",\"error\":\"Identitätsserver sind aus.\"}'; }"
             echo "    location ~ ^(/_matrix|/_synapse/client) {"
             echo "        proxy_pass http://127.0.0.1:$MX_PORT;"
             echo "        proxy_http_version 1.1;"
@@ -751,9 +756,11 @@ mx_install() {   # mx_install [neu|update|pflege] – „pflege“ (aus „ghost
         else warn "GhostChat: neuer fester Stand wartet (Synapse $MX_VERSION / Element $MX_ELEMENT_VERSION, läuft: $(mx_run_version) / $(mx_element_ver)) – einspielen mit: ghostnode matrix update"; fi
     fi
     step "💬 GhostChat (Synapse $([ "$switch" = 1 ] && echo "$MX_VERSION" || mx_run_version)) – $MX_WEB_HOST · $MX_HOST · Konten @name:$MX_SERVER_NAME"
-    if [ "$switch" = 1 ] && [ "$fresh" = 0 ] && [ -x "$MX_BACKUP_BIN" ]; then
-        brc=0; run_backup || brc=$?
-        case $brc in 0|3) ok "Backup vor dem GhostChat-Update" ;; *) printf '%s\n' "${GN_BACKUP_OUT:-}" | sed 's/^/    /' >&2; die "Backup fehlgeschlagen (Code $brc) – GhostChat-Update abgebrochen (nichts verändert)." ;; esac
+    if [ "$switch" = 1 ] && [ "$fresh" = 0 ]; then   # nie ein Stand-Wechsel (Datenbank-Migration!) ohne geprüftes Backup
+        if [ -x "$MX_BACKUP_BIN" ]; then
+            brc=0; run_backup || brc=$?
+            case $brc in 0|3) ok "Backup vor dem GhostChat-Update" ;; *) printf '%s\n' "${GN_BACKUP_OUT:-}" | sed 's/^/    /' >&2; die "Backup fehlgeschlagen (Code $brc) – GhostChat-Update abgebrochen (nichts verändert)." ;; esac
+        else ( mx_backup_now ) || die "GhostChat-Backup fehlgeschlagen – Update abgebrochen (nichts verändert)."; fi
     fi
     mx_docker
     mx_env_ensure

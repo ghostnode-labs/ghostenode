@@ -197,6 +197,10 @@ has "$T/hs0.yaml" '^  - idp_id: ghostnode$' && has "$T/hs0.yaml" 'issuer: "https
     && has "$T/hs0.yaml" 'scopes: \["openid", "profile"\]$' && has "$T/hs0.yaml" 'subject_template: "\{\{ user.sub \}\}"$' && has "$T/hs0.yaml" 'localpart_template: "\{\{ user.preferred_username \}\}"$' \
     && has "$T/hs0.yaml" 'client_whitelist: \["https://chat.gn.example/"\]'
 t $(( $? == 0 )) "homeserver.yaml: OIDC gegen die Webseite (Kennung sub, Name preferred_username, PKCE, nur openid+profile)"
+has "$T/hs0.yaml" '^enable_3pid_changes: false$' && has "$T/hs0.yaml" '^enable_3pid_lookup: false$'; t $(( $? == 0 )) "homeserver.yaml: keine Anfragen an fremde Identitätsserver (3PID aus)"
+( MX_SERVER_NAME=alt.example; mx_hs_yaml > "$T/hs-dom.yaml"; mx_compose_yml > "$T/compose-dom.yml" )
+has "$T/hs-dom.yaml" 'issuer: "https://gn.example"$' && has "$T/hs-dom.yaml" '^server_name: "alt.example"$' && has "$T/compose-dom.yml" '"gn.example:host-gateway"'
+t $(( $? == 0 )) "OIDC-Issuer + host-gateway = Adresse der Webseite (auch wenn die Konten noch @…:alte-domain heißen)"
 MX_SSO=0; mx_hs_yaml > "$T/hs-nosso.yaml"; ! has "$T/hs-nosso.yaml" 'oidc_providers' && ! has "$T/hs-nosso.yaml" "$OIDC_SEC"; t $(( $? == 0 )) "ohne eingerichtete Anmeldung kein OIDC-Block (und kein Geheimnis)"
 MX_SSO=1; MX_FED=1; MX_FED_ALLOW=a.org,b.org; mx_hs_yaml > "$T/hs1.yaml"
 has "$T/hs1.yaml" 'names: \[client, federation\]$' && has "$T/hs1.yaml" '^  - "a.org"$' && has "$T/hs1.yaml" '^  - "b.org"$' && has "$T/hs1.yaml" '^trusted_key_servers: \[\]$'; t $(( $? == 0 )) "Föderation an mit Erlaubt-Liste (federation_domain_whitelist)"
@@ -211,6 +215,7 @@ mx_nginx_text 1 > "$T/ng1"
 has "$T/ng1" 'location \^~ /_synapse/admin \{ return 404; \}' && has "$T/ng1" 'location ~ \^/_matrix/\(federation\|key\)/ \{ return 404; \}' && has "$T/ng1" 'proxy_pass http://127.0.0.1:18130;' \
     && has "$T/ng1" "root $MX_WEB_ROOT/current;" && has "$T/ng1" 'server_name chat.gn.example;' && has "$T/ng1" 'X-Frame-Options SAMEORIGIN' && has "$T/ng1" 'client_max_body_size 55m;'
 t $(( $? == 0 )) "nginx: Admin-Schnittstelle nie von außen, Föderation aus = 404, Element statisch auf chat.<domain>"
+grep -q 'location ~ ^/_matrix/client/\[^/\]+/account/3pid/(bind|unbind)\$ { default_type application/json; return 403' "$T/ng1"; t $(( $? == 0 )) "nginx: 3PID-Bindung an fremde Identitätsserver gesperrt"
 MX_FED=1; mx_nginx_text 1 > "$T/ngf"; ! has "$T/ngf" '_matrix/\(federation'; t $(( $? == 0 )) "nginx: Föderation an → Federation-Pfade erreichbar (über 443)"; MX_FED=0
 MX_NOTAUS=1 mx_nginx_text 1 > "$T/ngp"; has "$T/ngp" 'GN-MATRIX-NOTAUS' && has "$T/ngp" 'return 503' && ! has "$T/ngp" 'proxy_pass'; t $(( $? == 0 )) "nginx bei Not-Aus: 503, nichts erreicht Synapse"
 # echter „nginx -t“ mit den erzeugten Blöcken (Wegwerf-Ordner, selbst signiertes Zertifikat) – normal, Föderation an, Not-Aus
@@ -265,6 +270,7 @@ t $(( $? == 0 )) "Stand für die Admin-Karte (Adressen, Föderation aus, Konten,
 t $(( $? == 0 )) "kein Geheimnis in Stand, Compose, Element-Konfiguration, Ausgaben, Diensten, Backup-Hook"
 ! grep -qE "$DBP|$MAC|$FRM|$OIDC_SEC|$TOK|$REG_SECRET" "$ARGV"; t $(( $? == 0 )) "kein Geheimnis in argv (docker, php, python3, certbot, systemctl)"
 ! grep -qE "$DBP|$OIDC_SEC|$TOK|$REG_SECRET" "$MX_LOG" 2>/dev/null; t $(( $? == 0 )) "kein Geheimnis im Protokoll"
+[ "$(stat -c %a "$MX_LOG")" = 600 ]; t $(( $? == 0 )) "Protokoll nur für root lesbar (0600)"
 
 # ---- zweiter Lauf: idempotent, kein neuer Download, Token bleibt, Geheimnis nicht neu
 : > "$LOG"; : > "$OUT"
@@ -276,6 +282,10 @@ t $(( $? == 0 )) "kein Geheimnis in Stand, Compose, Element-Konfiguration, Ausga
 grep -q 'v1.166.0' "$T/img" && grep -q 'neuer fester Stand wartet' "$OUT" && ! grep -q run_backup "$LOG"; t $(( $? == 0 )) "Pflege (ghostnode update): kein Versionswechsel, fremde Optionen stören nicht"
 ( MX_IMAGE=docker.io/matrixdotorg/synapse:v1.167.0@sha256:$(printf 'f%.0s' {1..64}); MX_VERSION=v1.167.0; ARGS=(update); mx_install update >/dev/null; mx_load; echo "$MX_IMAGE_RUN" > "$T/img" )
 grep -q 'v1.167.0' "$T/img" && grep -q run_backup "$LOG"; t $(( $? == 0 )) "update: Backup, dann neuer fester Stand"
+# update ohne ghostnode-backup: eigenes geprüftes GhostChat-Backup – schlägt es fehl, wird nichts gewechselt
+: > "$LOG"; : > "$OUT"
+( MX_BACKUP_BIN=$T/fehlt; mx_backup_now() { echo "mx_backup_now" >> "$LOG"; return 1; }; MX_IMAGE=docker.io/matrixdotorg/synapse:v1.168.0@sha256:$(printf 'e%.0s' {1..64}); MX_VERSION=v1.168.0; ARGS=(update); mx_install update >/dev/null ); RC=$?
+mx_load; [ "$RC" != 0 ] && grep -q mx_backup_now "$LOG" && grep -q 'Update abgebrochen' "$OUT" && [[ "$MX_IMAGE_RUN" != *v1.168.0* ]]; t $(( $? == 0 )) "update ohne Backup-Programm: eigenes Backup Pflicht, Fehler → Abbruch ohne Wechsel"
 ( ARGS=(update); mx_install update ) >/dev/null 2>&1   # zurück auf den Pin dieses Tests
 
 # ---- Abgleich: Freigeben nur selbst gesperrter Konten, Grenze, Admin-Entzug
