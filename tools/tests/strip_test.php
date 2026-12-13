@@ -207,6 +207,7 @@ t(str_contains($proxy, "header('Cache-Control: no-store')") && str_contains($pro
 t(in_array('strip.php', PAGE_IGNORE, true) && in_array('stripapi.php', PAGE_IGNORE, true) && in_array('strip.php', SUPPORT_NEVER, true), 'strip.php/stripapi.php in keinem Menü/Index, nie im Support');
 
 // ---------- Bot-Schnittstelle (stripapi.php) ----------
+t(strip_sign('{"a":"feed"}', str_repeat('K', 64)) === 'HC13Um9Ap_t1LJE7aoMFwLni6hYPSFjFY1tjXJbJU7c', 'Signatur = fester Prüfwert (gleich wie im Bot: node_discord test/strip.test.js)');
 $req = function (array $d, ?string $key = null, ?int $now = null) use ($BK) {
     $raw = json_encode($d + ['ts' => $now ?? time(), 'n' => bin2hex(random_bytes(16))]);
     return [$raw, strip_sign($raw, $key ?? $BK)];
