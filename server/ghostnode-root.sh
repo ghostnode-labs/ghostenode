@@ -261,6 +261,8 @@ ${b}Einstellungen${z}
                     🔗 GhostChat ↔ Discord/Telegram (mautrix, offizielle Abbilder mit Tag + Digest): nur Relay-Bot (zugang = Bot-Token verdeckt,
                     nie persönliche Konten), nur ausdrücklich verbundene, unverschlüsselte Räume – nie 🔞 (Prüfung beim Verbinden + jede Minute,
                     Verstoß → sofort getrennt); Hinweis im Raum (externer Anbieter, Discord: USA/CLOUD Act); Not-Aus → Brücken angehalten
+       admin [status|an|aus]   🛠 GhostChat-Admin: Synapse Admin (fester Release, SHA-256) auf chat.<domain>/admin/ – Standard aus; nur RootAdmins + Besitzerin
+                    mit frischer Bestätigung (Passwort + 2FA/Passkey), Tor per nginx auth_request, Admin-Schnittstelle nur gefiltert (🔞-Räume nie), Audit
   darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|strip [status|export]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     🔞 Darkroom: zweite Pixelfed-Instanz (gleicher fester Stand) auf darkroom.<domain> – jede Anfrage erst durchs Tor der Webseite
                     (nginx auth_request: angemeldet + Verified 18+ + Zwei-Faktor + kein Not-Aus; Sperre hart (Standard) zusätzlich Recht darkroom.access,
@@ -427,7 +429,7 @@ _ghostnode() {
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = matrix ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update sync strip anrufe bruecke integrationen backup remove logs" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update sync strip anrufe bruecke integrationen admin backup remove logs" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = integrationen ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = strip ]; then
@@ -437,6 +439,8 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 4 ] && [ "${COMP_WORDS[2]:-}" = bruecke ] && { [ "${COMP_WORDS[3]:-}" = discord ] || [ "${COMP_WORDS[3]:-}" = telegram ]; }; then
         COMPREPLY=($(compgen -W "an aus zugang abmelden verbinden trennen logs" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = anrufe ]; then
+        COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = admin ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sperre passwort backup remove logs" -- "$cur"))

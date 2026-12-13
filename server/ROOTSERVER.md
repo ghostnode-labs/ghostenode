@@ -1414,6 +1414,7 @@ ghostnode matrix update        # festen Stand (MX_IMAGE + MX_ELEMENT_* oben in s
 ghostnode matrix backup        # nur GhostChat: geprüft, mit den age-Empfängern verschlüsselt → /var/backups/ghostnode/matrix-*.tar.age
 ghostnode matrix sync | status | logs | remove [--daten-loeschen]
 ghostnode matrix anrufe [status|an|aus]   # 📞 Anrufe 1:1 über den eigenen TURN-Server (Standard an, sobald coturn hier läuft)
+ghostnode matrix admin an | aus | status   # 🛠 GhostChat-Admin (Synapse Admin auf chat.<domain>/admin/) – Standard aus
 ```
 
 **Vorher:** DNS-Einträge `matrix.<domain>` und `chat.<domain>` (A/AAAA auf den Server, oder Wildcard `*`), dann `ghostnode backup` und
@@ -1456,6 +1457,16 @@ wenn der Dienst eingerichtet ist.
 - **Backups:** Hook `backup.d/matrix.sh` im täglichen, verschlüsselten Server-Backup: `pg_dump`, `/var/lib/ghostnode-matrix/synapse`
   (Signaturschlüssel, homeserver.yaml, eigene Medien) und die Einstellungen. Ohne Signaturschlüssel ist der Server für andere ein neuer.
 - **Update:** Synapse migriert die Datenbank beim Start; ein Zurück auf eine ältere Version geht nur mit dem Backup von vorher.
+- **🛠 GhostChat-Admin (optional, Standard aus):** `ghostnode matrix admin an` legt Synapse Admin (fester Release + SHA-256,
+  Apache-2.0) unter `https://chat.<domain>/admin/` ab. Vor `/admin/` und `/admin-api/` steht ein Tor (nginx `auth_request` →
+  `tools/chatadmin-tor.php` im PHP-Pool der Webseite): nur RootAdmins (Superuser-Liste) und die Besitzerin, nur nach frischer
+  Bestätigung (Passwort + 2FA bzw. Passkey, 5 Minuten), nie aus einer Anmeldung ohne zweiten Faktor; Sitzung höchstens 1 h, Not-Aus → 503.
+  Die Oberfläche spricht nur mit `/admin-api/` – einer festen Liste erlaubter Admin-Aufrufe (PHP-Filter, dann `127.0.0.1:18130`);
+  `/_synapse/admin` bleibt überall 404. Anmeldung dort mit „Mit GhostNode anmelden“ und dem eigenen Matrix-Konto (Synapse-Admin nur
+  über den Abgleich); das Konto muss zur GhostNode-Anmeldung gehören. Admin-Rechte, neue Konten und das System-Konto `gnsystem` sind
+  dort tabu. 🔞-Räume werden aus allen Listen gefiltert und als Ziel abgelehnt (nur die Besitzerin mit eigenem Darkroom-Zugang sieht
+  sie); fehlt die Ausschluss-Liste, sind Raum-Funktionen gesperrt. Jeder Aufruf steht im Audit-Log (🔞-Raum-IDs maskiert).
+  Link „🛠 GhostChat-Admin“ auf der GhostChat-Karte (Zentrale → Server). `ghostnode update` hält den Stand; `aus` entfernt alles.
 
 ### GhostChat: Verschlüsselung neuer Räume, Integrations-Manager
 

@@ -426,6 +426,7 @@ mx_nginx_text() {   # mx_nginx_text MIT_TLS(0|1) → nginx-Blöcke für matrix.<
             echo "    location ~ ^/(config[^/]*\\.json|index\\.html|version|i18n/.*)\$ { expires -1; add_header Cache-Control no-cache always; add_header X-Frame-Options SAMEORIGIN always;"
             echo "        add_header Content-Security-Policy \"frame-ancestors 'self'\" always;"; mx_nginx_sec "        "; echo "        try_files \$uri =404; }"
             echo "    location ~ /\\. { deny all; }"
+            if declare -F mx_adm_on >/dev/null && mx_adm_on; then mx_adm_nginx; fi   # 🛠 GhostChat-Admin (Abschnitt unten)
         fi
         echo "}"
     done
@@ -1289,6 +1290,216 @@ mx_strip_cmd() {   # ghostnode matrix strip [status|sync [auto]|einrichten|raum 
     esac
 }
 
+# ---- 🛠 GhostChat-Admin: Synapse Admin (Awesome-Technologies/synapse-admin, Apache-2.0) auf https://chat.<domain>/admin/ – Standard AUS
+# („ghostnode matrix admin an|aus|status“). Eigene Umsetzung; gelesen (nichts übernommen): synapse-admin 0.11.4 README.md (restrictBaseUrl,
+# Pfad-Präfix), vite.config.ts (base './' → relative Pfade), src/index.tsx (config.json relativ), src/App.tsx (disableTelemetry), Release-Archiv.
+# Stand 2026-12-13: 0.11.4 (07.03.2026) – 0.11.5/0.11.6 (08./12.12.) sind jünger als zwei Wochen und ohne Sicherheitskorrektur der Oberfläche.
+# Neuer Stand: Tag aus „git ls-remote --tags https://github.com/Awesome-Technologies/synapse-admin“, synapse-admin-<v>.tar.gz der GitHub-Releases
+# laden, sha256sum eintragen (das Projekt veröffentlicht keine Signatur), Inhalt prüfen (nur synapse-admin-<v>/…, eine assets/index-*.js).
+#   Zugang   nginx auth_request vor /admin/ UND /admin-api/ → tools/chatadmin-tor.php im PHP-Pool der Webseite (inc/modules/chatadmin.php):
+#            nur RootAdmins (Superuser-Liste) + Besitzerin, frische Bestätigung (Passwort + 2FA/Passkey), nie aus Anmeldungen ohne 2FA,
+#            Not-Aus → 503. /admin-api/ = einziger Weg zur Admin-Schnittstelle: feste Liste erlaubter Pfade, 🔞-Räume gefiltert/abgelehnt,
+#            jeder Aufruf im Audit-Log. /_synapse/admin bleibt auf matrix.<domain> und überall sonst 404 (oben in mx_nginx_text).
+#   Anmeldung in Synapse Admin nur „Mit GhostNode anmelden“ (SSO über matrix.<domain>) mit dem EIGENEN Matrix-Konto – Synapse-Admin ist es
+#            nur über den Abgleich (Superuser der Webseite). Das Token von gnsystem verlässt den Server nie.
+#   Dateien  $MX_ADM_ROOT/synapse-admin-<v> (root, nur lesbar), eigene index.html (ohne Inline-Skript, ohne fremde Links) + config.json
+#            (restrictBaseUrl = nur https://chat.<domain>/admin-api); Einstellung für die Webseite $MX_ADM_ENV (0640 root:<Web-Benutzer>)
+MX_ADM_VERSION=0.11.4
+MX_ADM_SHA256=fe76fc198540b6ecd29cca0f689e61c6de1183f9d2a4b6662734c2e69cbcb2c9
+MX_ADM_URL=${MX_ADM_URL:-https://github.com/Awesome-Technologies/synapse-admin/releases/download}
+MX_ADM_ROOT=${MX_ADM_ROOT:-/var/www/ghostnode-chat-admin}
+MX_ADM_ENV=${MX_ADM_ENV:-$CONF_DIR/matrix-admin.env}
+MX_ADM_SOCK=${MX_ADM_SOCK:-/run/php/ghostnode.sock}           # PHP-Pool der Webseite (gn-web) – dort läuft das Tor
+mx_adm_on() { [ -f "$MX_ADM_ENV" ] && [ ! -L "$MX_ADM_ENV" ]; }
+mx_adm_pins_ok() {
+    local bad=0
+    [[ "${MX_ADM_VERSION:-}" =~ ^[0-9]{1,2}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "  ✖ MX_ADM_VERSION ungültig" >&2; bad=1; }
+    [[ "${MX_ADM_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "  ✖ MX_ADM_SHA256 ungültig (64 Hex-Zeichen nötig)" >&2; bad=1; }
+    [ "${MX_ADM_URL:-}" = https://github.com/Awesome-Technologies/synapse-admin/releases/download ] || { echo "  ✖ MX_ADM_URL ist nicht die offizielle Quelle" >&2; bad=1; }
+    return $bad
+}
+mx_adm_index_html() {   # eigene Startseite (statt der mitgelieferten): kein Inline-Skript (CSP script-src 'self'), keine fremden Links, Lizenz-Hinweis
+    cat <<EOT
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>GhostChat-Admin</title>
+<link rel="icon" href="./favicon.ico">
+<script type="module" src="./assets/$1"></script>
+</head>
+<body>
+<noscript>GhostChat-Admin braucht JavaScript.</noscript>
+<div id="root"></div>
+<p style="position:fixed;bottom:0;left:0;margin:0;padding:2px 8px;font:12px system-ui,sans-serif;color:#444;background:#eee">GhostChat-Admin · Synapse Admin $MX_ADM_VERSION (Apache-2.0, Awesome Technologies Innovationslabor GmbH) · unverändert, eigene Startseite</p>
+</body>
+</html>
+EOT
+}
+mx_adm_config_json() {   # nur der eigene Homeserver – über den Filter /admin-api/ (nie direkt /_synapse/admin)
+    MX_J_U="https://$MX_WEB_HOST/admin-api" python3 -I -c 'import json,os; print(json.dumps({"restrictBaseUrl": os.environ["MX_J_U"]}))'
+}
+mx_adm_fetch() {   # mx_adm_fetch VERSION – laden (nur wenn nötig), SHA-256 + Inhalt prüfen, eigene index.html + config.json, „current“ umstellen
+    local v=$1 dir=$MX_ADM_ROOT/synapse-admin-$1 tmp out js n
+    install -d -m 0755 "$MX_ADM_ROOT"
+    if [ ! -f "$dir/.gn-ok" ]; then
+        tmp=$(mktemp -d); out=$tmp/sa.tar.gz
+        curl -fsSL --proto '=https' --tlsv1.2 --max-filesize 52428800 -m 300 -o "$out" "$MX_ADM_URL/$v/synapse-admin-$v.tar.gz" 2>>"$MX_LOG" \
+            || { rm -rf "$tmp"; warn "Synapse Admin $v ließ sich nicht laden (Netz?)."; return 1; }
+        if [ "$(sha256sum "$out" | cut -d' ' -f1)" != "$MX_ADM_SHA256" ]; then rm -rf "$tmp"; warn "Synapse Admin $v: Prüfsumme stimmt NICHT – nicht installiert."; return 1; fi
+        if tar -tzf "$out" 2>/dev/null | grep -qvE "^synapse-admin-${v//./\\.}(/[A-Za-z0-9._-]+)*/?\$" || tar -tzf "$out" 2>/dev/null | grep -qE '(^|/)\.\.(/|$)' \
+            || tar -tvzf "$out" 2>/dev/null | grep -qE '^[^-d]'; then
+            rm -rf "$tmp"; warn "Synapse Admin $v: Archiv enthält fremde Pfade oder Verweise – nicht installiert."; return 1
+        fi
+        tar -xzf "$out" -C "$tmp" --no-same-owner --no-same-permissions 2>>"$MX_LOG" || { rm -rf "$tmp"; warn "Synapse Admin $v: Entpacken fehlgeschlagen."; return 1; }
+        n=$(find "$tmp/synapse-admin-$v/assets" -maxdepth 1 -type f -name 'index-*.js' 2>/dev/null | wc -l)
+        [ "$n" = 1 ] || { rm -rf "$tmp"; warn "Synapse Admin $v: unerwarteter Aufbau (assets/index-*.js) – nicht installiert."; return 1; }
+        rm -rf "$dir"; mv "$tmp/synapse-admin-$v" "$dir"; rm -rf "$tmp"
+        : > "$dir/.gn-ok"
+        ok "Synapse Admin $v (SHA-256 geprüft)"
+    fi
+    js=$(find "$dir/assets" -maxdepth 1 -type f -name 'index-*.js' -printf '%f\n' 2>/dev/null | head -n 1)
+    [[ "$js" =~ ^index-[A-Za-z0-9_-]{1,40}\.js$ ]] || { warn "Synapse Admin $v: assets/index-*.js fehlt – neu laden: ghostnode matrix admin an"; rm -f "$dir/.gn-ok"; return 1; }
+    mx_adm_index_html "$js" > "$dir/index.html.tmp" && mv -f "$dir/index.html.tmp" "$dir/index.html"
+    mx_adm_config_json > "$dir/config.json.tmp" && mv -f "$dir/config.json.tmp" "$dir/config.json"
+    chmod -R u=rwX,go=rX "$dir"; chown -R root:root "$dir" 2>/dev/null || true
+    ln -sfn "synapse-admin-$v" "$MX_ADM_ROOT/current"
+    local d; for d in "$MX_ADM_ROOT"/synapse-admin-*; do [ -d "$d" ] && [ "$d" != "$dir" ] && rm -rf "$d"; done
+    return 0
+}
+mx_adm_env() {   # mx_adm_env [neu] – Einstellung für die Webseite (0640 root:<Web-Benutzer>); „neu“ = neue Generation (alte Tor-Sitzungen enden)
+    # shellcheck disable=SC2034   # über save_kv geschrieben
+    local MXA_HOST=$MX_WEB_HOST MXA_HS=$MX_HOST MXA_SN=$MX_SERVER_NAME MXA_SITE="https://${DOMAIN:?}" MXA_API="http://127.0.0.1:$MX_PORT" \
+        MXA_BOT="${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}" MXA_IDP="oidc-$MX_IDP" MXA_EXCLUDE=$MX_EXCLUDE MXA_GEN MXA_KEY
+    MXA_KEY=$(sed -n "s/^MXA_KEY='\\([A-Za-z0-9]*\\)'\$/\\1/p" "$MX_ADM_ENV" 2>/dev/null | tail -n 1) || MXA_KEY=""
+    [[ "$MXA_KEY" =~ ^[A-Za-z0-9]{64,256}$ ]] || MXA_KEY=$(rand 64)
+    [[ "$MXA_KEY" =~ ^[A-Za-z0-9]{64,256}$ ]] || { warn "GhostChat-Admin: Schlüssel ließ sich nicht erzeugen."; return 1; }
+    MXA_GEN=$(sed -n "s/^MXA_GEN='\\([0-9a-f]*\\)'\$/\\1/p" "$MX_ADM_ENV" 2>/dev/null | tail -n 1) || MXA_GEN=""
+    { [ "${1:-}" = neu ] || ! [[ "$MXA_GEN" =~ ^[0-9a-f]{32}$ ]]; } && MXA_GEN=$(mx_hex 16)
+    install -d -m 0750 "$CONF_DIR"
+    ( umask 077; save_kv "$MX_ADM_ENV.neu" MXA_HOST MXA_HS MXA_SN MXA_SITE MXA_API MXA_BOT MXA_IDP MXA_EXCLUDE MXA_GEN MXA_KEY ) || { warn "GhostChat-Admin: Einstellung nicht geschrieben."; return 1; }
+    chown root:"${APP_USER:-root}" "$MX_ADM_ENV.neu" 2>/dev/null || true; chmod 640 "$MX_ADM_ENV.neu"; mv -f "$MX_ADM_ENV.neu" "$MX_ADM_ENV"
+}
+mx_adm_exclude_ensure() {   # die Webseite sperrt Raum-Funktionen, solange die 🔞-Ausschluss-Liste fehlt – darum einmal anlegen (aus dem Stand von „strip“)
+    [ -f "$MX_EXCLUDE" ] && return 0
+    MX_J_S=$(cat "$MX_STRIP" 2>/dev/null || echo '{}') python3 -I -c 'import json,os
+try: d=json.loads(os.environ["MX_J_S"])
+except Exception: d={}
+d=d if isinstance(d,dict) else {}
+ids=([d["space"]["id"]] if isinstance(d.get("space"),dict) and isinstance(d["space"].get("id"),str) else [])+[r["id"] for r in d.get("rooms",[]) if isinstance(r,dict) and isinstance(r.get("id"),str)]
+print(json.dumps({"v": 1, "hinweis": "Diese Matrix-Räume sind für jede Brücke und jeden Bot gesperrt (ghostnode matrix strip).", "rooms": ids}))' | mx_strip_write "$MX_EXCLUDE" 644
+}
+mx_adm_tor() {   # mx_adm_tor AKTION [ohne-body] – FastCGI an tools/chatadmin-tor.php im Pool der Webseite (api: hinter dem Tor, sonst Tor-Pfad selbst)
+    [ "$1" = api ] || echo "        auth_request off;"
+    echo "        fastcgi_pass unix:$MX_ADM_SOCK;"
+    echo "        include fastcgi_params;"
+    echo "        fastcgi_param SCRIPT_FILENAME $WEB_DIR/tools/chatadmin-tor.php;"
+    echo "        fastcgi_param SCRIPT_NAME /_gn_admin;"
+    echo "        fastcgi_param GN_CHATADMIN $1;"
+    echo "        fastcgi_param HTTPS on;"
+    echo "        fastcgi_param HTTP_PROXY \"\";"
+    if [ "${2:-}" = ohne-body ]; then echo "        fastcgi_pass_request_body off;"; echo "        fastcgi_param CONTENT_LENGTH \"\";"; echo "        fastcgi_param CONTENT_TYPE \"\";"; fi
+}
+mx_adm_gate() {   # Tor-Zeilen für /admin/ und /admin-api/ (Sperren nie mit „return“ – das liefe vor auth_request)
+    echo "        auth_request /_gn_admin/pruefen;"
+    echo "        auth_request_set \$gn_adm_why \$upstream_http_x_gn_why;"
+    echo "        error_page 401 = @gn_adm_anmelden;"
+    echo "        error_page 403 = @gn_adm_verweigert;"
+    echo "        access_log off;"   # Anmelde-Token (loginToken) und Raum-IDs nie ins nginx-Protokoll – das Audit-Log der Webseite zählt jeden Aufruf
+}
+mx_adm_nginx() {   # Orte im Server-Block von chat.<domain> (nur bei „admin an“ und mit HTTPS; bei Not-Aus gibt es sie gar nicht)
+    echo "    # GN-MATRIX-ADMIN: 🛠 GhostChat-Admin (Synapse Admin) – jede Anfrage nur mit gültiger Tor-Sitzung (inc/modules/chatadmin.php)"
+    echo "    location = /admin { return 301 /admin/; }"
+    echo "    location ^~ /admin/ {"
+    mx_adm_gate
+    echo "        alias $MX_ADM_ROOT/current/;"
+    echo "        index index.html;"
+    echo "        limit_except GET HEAD { deny all; }"
+    mx_nginx_sec "        "
+    echo "        add_header X-Frame-Options DENY always;"
+    echo "        add_header Cache-Control no-store always;"
+    echo "        add_header X-Robots-Tag \"noindex, nofollow\" always;"
+    echo "        add_header Content-Security-Policy \"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'\" always;"
+    echo "    }"
+    echo "    location ^~ /admin-api/ {"   # einziger Weg zur Admin-Schnittstelle: Liste erlaubter Pfade + 🔞-Filter in PHP, dann 127.0.0.1:$MX_PORT
+    mx_adm_gate
+    echo "        client_max_body_size 64k;"
+    mx_adm_tor api
+    echo "        fastcgi_read_timeout 120s;"
+    echo "    }"
+    echo "    location = /_gn_admin/pruefen {"; echo "        internal;"; mx_adm_tor pruefen ohne-body; echo "    }"
+    echo "    location = /_gn_admin/einlass {"; echo "        access_log off;"; mx_adm_tor einlass ohne-body; echo "    }"   # Ticket im Link: nie ins Protokoll
+    echo "    location = /_gn_admin/abmelden {"; mx_adm_tor abmelden ohne-body; echo "    }"
+    echo "    location @gn_adm_anmelden {"; echo "        access_log off;"; mx_adm_tor start ohne-body; echo "    }"   # Adresse kann ?loginToken=… tragen (SSO-Rückkehr)
+    echo "    location @gn_adm_verweigert {"
+    echo "        auth_request off;"
+    echo "        access_log off;"
+    echo "        default_type text/plain;"
+    echo "        if (\$gn_adm_why = panik) { add_header Retry-After 600 always; return 503 \"GhostChat-Admin: Not-Aus der Webseite – geschlossen.\"; }"
+    echo "        return 403 \"Kein Zugang zum GhostChat-Admin.\";"
+    echo "    }"
+}
+mx_adm_preflight() {
+    mx_installed || die "GhostChat ist nicht eingerichtet – zuerst: ghostnode matrix install"
+    mx_adm_pins_ok || die "Synapse-Admin-Stand nicht fest eingetragen (siehe oben) – nichts installiert."
+    want web || die "Der GhostChat-Admin braucht die Webseite auf diesem Server (das Tor läuft in ihrem PHP-Pool)."
+    local f; for f in chatadmin-gate.php tools/chatadmin-tor.php inc/modules/chatadmin.php; do
+        [ -f "$WEB_DIR/$f" ] || die "Webseite zu alt für den GhostChat-Admin ($f fehlt) – zuerst: ghostnode update"
+    done
+    [ -e "$MX_ADM_SOCK" ] || die "PHP-Pool der Webseite ($MX_ADM_SOCK) fehlt – zuerst: ghostnode update"
+    nginx -V 2>&1 | grep -q -- '--with-http_auth_request_module' || die "nginx ohne auth_request-Modul – ohne Tor wird der GhostChat-Admin nicht eingerichtet."
+    [ -s "$MX_LE_LIVE/$MX_HOST/fullchain.pem" ] || die "GhostChat hat noch kein HTTPS-Zertifikat – zuerst: ghostnode matrix install"
+    [ "${MX_SSO:-0}" = 1 ] || warn "„Mit GhostNode anmelden“ ist in GhostChat noch aus – im GhostChat-Admin kann sich so niemand anmelden."
+    return 0
+}
+mx_adm_an() {
+    mx_load; mx_adm_preflight
+    step "🛠 GhostChat-Admin (Synapse Admin $MX_ADM_VERSION) – https://$MX_WEB_HOST/admin/"
+    mx_adm_fetch "$MX_ADM_VERSION" || die "Synapse Admin nicht installiert – GhostChat-Admin bleibt aus."
+    mx_adm_exclude_ensure || die "🔞-Ausschluss-Liste ($MX_EXCLUDE) nicht geschrieben – GhostChat-Admin bleibt aus."
+    mx_adm_env neu || die "Einstellung für die Webseite nicht geschrieben – GhostChat-Admin bleibt aus."
+    if ! mx_mit_sperre mx_nginx_write leise; then rm -f "$MX_ADM_ENV"; die "nginx-Konfiguration fehlerhaft – zurückgenommen, GhostChat-Admin bleibt aus: ${MX_NGINX_WHY:-?}"; fi
+    ok "GhostChat-Admin an: https://$MX_WEB_HOST/admin/ – nur RootAdmins + Besitzerin, frische Bestätigung (Passwort + 2FA/Passkey), Not-Aus → 503"
+    echo "  Anmeldung dort: „Mit GhostNode anmelden“ mit dem eigenen Matrix-Konto (Synapse-Admin über den Abgleich: ghostnode superuser …)."
+    echo "  /_synapse/admin bleibt von außen gesperrt; 🔞-Räume sind im GhostChat-Admin unsichtbar (nur die Besitzerin mit Darkroom-Zugang)."
+}
+mx_adm_aus() {
+    mx_load
+    rm -f "$MX_ADM_ENV"   # zuerst: ohne Einstellung lässt das Tor niemanden durch (auch wenn nginx gleich scheitert)
+    if mx_installed; then mx_mit_sperre mx_nginx_write leise || warn "nginx nicht neu geschrieben (${MX_NGINX_WHY:-?}) – das Tor ist trotzdem zu (Einstellung entfernt)."; fi
+    rm -rf "$MX_ADM_ROOT"
+    ok "GhostChat-Admin aus (Tor zu, /admin/ entfernt; /_synapse/admin bleibt von außen gesperrt)"
+}
+mx_adm_status() {
+    mx_load
+    if mx_adm_on; then
+        echo "🛠 GhostChat-Admin: an – https://$MX_WEB_HOST/admin/ (Synapse Admin $(readlink "$MX_ADM_ROOT/current" 2>/dev/null | sed 's/^synapse-admin-//' || echo '?'), fest: $MX_ADM_VERSION)"
+        [ "$(stat -c %a "$MX_ADM_ENV" 2>/dev/null)" = 640 ] && echo "  Einstellung: $MX_ADM_ENV (0640, nur root + Webseite)" || echo "  ⚠ Einstellung $MX_ADM_ENV unsicher – das Tor lässt niemanden durch; neu: ghostnode matrix admin an"
+        [ -f "$MX_ADM_ROOT/current/index.html" ] || echo "  ⚠ Dateien fehlen – neu: ghostnode matrix admin an"
+        grep -q 'GN-MATRIX-ADMIN' "$MX_NGINX_DIR/sites-available/$MX_SITE" 2>/dev/null && echo "  nginx:       Tor (auth_request) vor /admin/ und /admin-api/" || echo "  nginx:       ohne /admin/ (Not-Aus oder noch kein HTTPS)"
+        echo "  Zugang:      RootAdmins (Superuser-Liste) + Besitzerin, frische Bestätigung, Audit jedes Aufrufs; 🔞-Räume gefiltert"
+    else
+        echo "🛠 GhostChat-Admin: aus (Standard) – einschalten: ghostnode matrix admin an"
+    fi
+}
+mx_adm_pflege() {   # aus mx_install („ghostnode update“): fester Stand, Startseite, config.json, Einstellung (gleiche Generation)
+    mx_adm_on || return 0
+    mx_adm_fetch "$MX_ADM_VERSION" || { warn "GhostChat-Admin: Dateien nicht erneuert (bleiben, wie sie sind)."; }
+    mx_adm_exclude_ensure || true
+    mx_adm_env || warn "GhostChat-Admin: Einstellung nicht erneuert."
+    return 0
+}
+mx_adm_cmd() {   # ghostnode matrix admin [status|an|aus]
+    case "${ARGS[1]:-status}" in
+        status) mx_adm_status ;;
+        an|on) mx_adm_an ;;
+        aus|off) mx_adm_aus ;;
+        *) die "Aufruf: ghostnode matrix admin [status|an|aus] – 🛠 GhostChat-Admin (Synapse Admin) auf chat.<domain>/admin/, Standard aus" ;;
+    esac
+}
+
 # ---- install / update / status / backup / remove
 mx_install() {   # mx_install [neu|update|pflege] – „pflege“ (aus „ghostnode update“): nie den Synapse-/Element-Stand wechseln
     local mode=${1:-neu} fresh=0 brc switch=0
@@ -1324,6 +1535,7 @@ mx_install() {   # mx_install [neu|update|pflege] – „pflege“ (aus „ghost
     if [ "$switch" = 1 ] || [ ! -f "$MX_WEB_ROOT/current/index.html" ]; then mx_element "$MX_ELEMENT_VERSION" || [ -f "$MX_WEB_ROOT/current/index.html" ] || warn "Web-Client fehlt noch – erneut: ghostnode matrix install"
     else mx_element "$(mx_element_ver)" || true; fi
     if declare -F mxb_vorbereiten >/dev/null; then mxb_vorbereiten "$switch" || true; fi   # 🔗 Brücken (Block „gn-matrixbruecke“, 72-matrixbruecke.sh)
+    mx_adm_pflege   # 🛠 GhostChat-Admin: nur wenn an (Standard aus)
     mx_files
     mx_backup_hook
     mx_units
@@ -1405,6 +1617,7 @@ mx_remove() {   # Dienst, Container, nginx, Timer, Hook, OIDC-App weg – Daten 
     nginx -t >/dev/null 2>&1 && { svc reload nginx 9>&- 2>/dev/null || true; }
     if want web && [ -f "$WEB_DIR/$MX_TOOL" ]; then mx_web php "$WEB_DIR/$MX_TOOL" remove >/dev/null 2>&1 && ok "OIDC-App auf der Webseite entfernt (.well-known/matrix aus)"; fi
     rm -rf "$MX_WEB_ROOT"
+    rm -rf "$MX_ADM_ROOT"; rm -f "$MX_ADM_ENV"   # 🛠 GhostChat-Admin: Tor zu, Dateien weg (neu: ghostnode matrix admin an)
     if [ "$wipe" = 1 ]; then
         rm -rf "$MX_DATA" "$MX_COMPOSE_DIR"; rm -f "$MX_ENV" "$MX_DB_ENV"
         mv -f "$MX_CONF" "$MX_CONF.entfernt-$(date +%Y%m%d)"
@@ -1428,9 +1641,10 @@ cmd_matrix() {
         anrufe|anruf|calls) mx_calls_cmd ;;   # 📞 Anrufe 1:1 über den eigenen TURN-Server
         integrationen|integration) mx_integ_cmd ;;   # 🧩 Integrations-Manager von Element (externer Dienst, Standard aus)
         bruecke|bruecken|brücke|brücken|bridge) declare -F mxb_cmd >/dev/null || die "Modul 72-matrixbruecke.sh fehlt (ghostnode update)."; mxb_cmd ;;   # 🔗 Discord/Telegram (Block „gn-matrixbruecke“)
+        admin) mx_adm_cmd ;;   # 🛠 GhostChat-Admin (Synapse Admin, Standard aus)
         logs|log) mx_installed || die "Nicht eingerichtet."; mx_load
             mx_dc logs --no-color --tail 60 synapse 2>&1 | cut -c1-240 | LC_ALL=C sed -E 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/(access_token|password|secret|token)([=:"]+ *)[^ ,;&"]{6,}/\1\2•••/Ig' || true ;;
-        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat]|sync|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|integrationen an|aus|status [--ja]|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat]|sync|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|integrationen an|aus|status [--ja]|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-matrix

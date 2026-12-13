@@ -39,6 +39,24 @@ GhostStrip (the 18+ Pixelfed instance "Darkroom" on `darkroom.<domain>`) gets a 
 
 **Tests:** `tools/tests/strip_test.php` (SQLite + MySQL), `tools/tests/strip_root_test.sh` (in `server_root_test.sh`).
 
+### New in GhostChat-Admin – 🔞 filter (Synapse Admin on chat.<domain>/admin/, 2026-12-13)
+- **18+ rooms are invisible in the admin UI** for every RootAdmin except the owner, and the owner sees them only while she herself
+  passes the Darkroom gate (`dr_deny_reason`, incl. panic/maintenance). Source of "18+ room": the server exclusion list
+  (`matrix-ausschluss.json`) ∪ `chat18_rooms` ∪ the state event `dev.ghostnode-labs.adult` – the state event counts **only when sent by
+  the system account** (otherwise any room owner could hide a room and its reports from moderation with it).
+- **Filtered:** room list (`/rooms`), public room directory, a user's joined rooms, event reports (list), federation destination rooms –
+  counts are reduced accordingly. **Refused (403) as target:** room details, members, state, forward extremities, delete/purge, single
+  event report (view/delete, room checked before the call); an 18+ room is never put into the public directory, not even by the owner.
+- **Fail closed:** exclusion list missing/invalid → all room functions 503; a room whose state cannot be read → 503/hidden.
+- **Audit:** the normal audit log only shows "🔞***" instead of 18+ room IDs and the number of hidden rooms; full details only in the
+  18+ event log (`ch18_log`).
+- **Who may use it at all (owner decision "A"):** only RootAdmins whom the sync also makes Synapse admin – on the RootAdmin list,
+  `chat.access`, passing the Darkroom gate check (Verified 18+) and 2FA; otherwise a clear message at the gate. A lapse ends running
+  sessions at the next check (≤ 1 min).
+- **Known gap (open):** a user's media list (`/users/<id>/media`) carries no room ID, so uploads made in 18+ rooms can appear there
+  (file name/type) for RootAdmins (all of them Verified 18+ under "A"); bulk media deletion (`/media/<server>/delete`) also affects
+  18+ rooms.
+
 ### New in GhostStrip Chat (18+ rooms in GhostChat, 2026-12-13)
 - **Space "🔞 GhostStrip Chat"** in GhostChat (Matrix/Synapse) with any number of rooms (max. 20). Created only by the system account
   `gnsystem` (room version 12, so the creator has unlimited power and is never in the power-level `users` map).
