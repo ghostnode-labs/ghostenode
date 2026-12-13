@@ -15,6 +15,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $tmp = sys_get_temp_dir() . '/gndr-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
+define('SV_DIR', $tmp . '/sv'); mkdir(SV_DIR, 0700, true);   // Stand des Root-Agents (Freigabe-Geräte) nur im Wegwerf-Ordner
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/darkroom-gate.php';
 $root = realpath(__DIR__ . '/../..');
@@ -474,7 +475,62 @@ t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'har
 $_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];
 t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'zu'])) && dr_sperre() === 'weich', 'Zentrale: ungültiger Wert → abgelehnt');
 $msg = admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']);
-t(dr_sperre() === 'hart' && str_contains($msg, 'hart'), 'Zentrale: Besitzerin (bestätigt) schaltet auf hart');
+t(dr_sperre() === 'hart' && str_contains($msg, 'hart'), 'Zentrale: Besitzerin (bestätigt) schaltet auf hart – sofort, ohne Geräte-Freigabe (Schutz steigt)');
+// hart → weich (Schutz sinkt): zusätzlich Geräte-Freigabe der Besitzerin (Leitung 2026-12-13, Muster age_grant)
+require_once $root . '/inc/modules/admindev.php';
+$apState = function (string $state, array $fps) { file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => false,
+    'approvers' => ['state' => $state, 'count' => count($fps), 'fps' => $fps, 'error' => $state === 'fehler' ? 'kaputt' : '']])); };
+$drRows = fn() => $db->query("SELECT * FROM admin_approvals WHERE action = 'darkroom_weich' ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+@unlink(SV_DIR . '/status.json');
+t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'weich']), '/Gerät/') && dr_sperre() === 'hart' && !$drRows(),
+    'hart → weich ohne eingetragenes Freigabe-Gerät → abgelehnt (bleibt hart, keine Anfrage) – nur root im Terminal');
+$apState('fehler', []);
+t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'weich']), '/fehlerhaft/') && dr_sperre() === 'hart', 'hart → weich mit fehlerhafter Geräte-Liste → abgelehnt (fail closed)');
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Darkroom: Sperre weich abgelehnt' AND level = 'security'")->fetchColumn() >= 2, 'abgelehnte „weich“-Versuche im Audit-Log');
+$mkKey = function () { $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); $pem = openssl_pkey_get_details($k)['key'];
+    return [$k, base64_encode(base64_decode(preg_replace('/-----[^-]+-----|\s+/', '', $pem)))]; };
+[$kO, $pubO] = $mkKey(); [$kA, $pubA] = $mkKey(); [$kX, $pubX] = $mkKey();
+$fpO = adm_key_fp($pubO); $fpA = adm_key_fp($pubA);
+$devO = ['id' => 901, 'user_id' => $owner, 'pubkey' => $pubO, 'key_fp' => $fpO, 'kind' => 'phone', 'name' => 'T-Besitzerin'];
+$devA = ['id' => 902, 'user_id' => $ADM, 'pubkey' => $pubA, 'key_fp' => $fpA, 'kind' => 'phone', 'name' => 'T-Admin'];
+$sigOf = function ($key, array $r) { openssl_sign(fg_canonical((string)$r['rid'], (string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], (int)$r['expires']), $sg, $key, OPENSSL_ALGO_SHA256); return base64_encode($sg); };
+$apState('an', [$fpO, $fpA]);
+$msg = admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'weich']);
+$rq = $drRows()[0] ?? null;
+t(str_contains($msg, 'Admin-App') && dr_sperre() === 'hart' && $rq && $rq['status'] === 'offen' && $rq['arg'] === 'weich' && (int)$rq['self_req'] === 1 && (int)$rq['requester_id'] === $owner
+    && !glob(SV_DIR . '/requests/*.json'), 'hart → weich mit Freigabe-Gerät → nur Anfrage „darkroom_weich“ (noch hart, kein Auftrag für den Agent)');
+t(str_contains(admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'weich']), 'wartet schon') && count($drRows()) === 1, 'zweite Anfrage → keine doppelte');
+$uoP = user_load($owner); $uoP['permissions'][] = 'system.manage';
+t(str_contains(sv_darkroom_card($uoP, null), 'Anfrage „weich“'), 'Zentrale zeigt die offene Anfrage');
+t(throws(fn() => fg_decide(user_load($ADM), $devA, $rq['rid'], true, $sigOf($kA, $rq)), '/nur die Besitzerin/') && dr_sperre() === 'hart', 'Gerät eines anderen Admins kann „weich“ nicht bestätigen');
+t(throws(fn() => fg_decide(user_load($owner), $devA, $rq['rid'], true, $sigOf($kA, $rq)), '/nur die Besitzerin/') && dr_sperre() === 'hart', 'Besitzerin mit fremdem Gerät → abgelehnt');
+t(throws(fn() => fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kX, $rq)), '/Signatur/') && dr_sperre() === 'hart', 'falsche Signatur → abgelehnt, bleibt hart');
+$apState('an', [$fpA]);
+t(throws(fn() => fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq)), '/nicht als Freigabe-Gerät/') && dr_sperre() === 'hart', 'Gerät nicht in der Liste von root → abgelehnt');
+$apState('an', [$fpO, $fpA]);
+$rqH = $rq; $rqH['arg'] = 'hart';
+t(throws(fn() => fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rqH)), '/Signatur/') && dr_sperre() === 'hart', 'Signatur über anderes Argument passt nicht');
+$res = fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq));
+$rq2 = $db->query("SELECT * FROM admin_approvals WHERE rid = '" . $rq['rid'] . "'")->fetch(PDO::FETCH_ASSOC);
+t(!empty($res['ok']) && dr_sperre() === 'weich' && $rq2['status'] === 'freigegeben' && $rq2['agent_state'] === 'angewendet' && $rq2['key_fp'] === $fpO
+    && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Darkroom: Sperre hart → weich' AND detail LIKE '%Geräte-Freigabe%'")->fetchColumn() >= 1,
+    'Besitzerin bestätigt auf ihrem Gerät → weich (Audit mit Gerät)');
+t(throws(fn() => fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq)), '/schon/'), 'Freigabe gilt nur einmal');
+admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']);
+admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'weich']); $rq3 = $drRows()[0];
+admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']);
+$rq3b = $db->query("SELECT status FROM admin_approvals WHERE rid = '" . $rq3['rid'] . "'")->fetchColumn();
+t(dr_sperre() === 'hart' && $rq3b === 'abgelehnt' && throws(fn() => fg_decide(user_load($owner), $devO, $rq3['rid'], true, $sigOf($kO, $rq3)), '/schon/') && dr_sperre() === 'hart',
+    'auf hart schalten bricht offene „weich“-Anfragen ab – spätere Bestätigung wirkt nicht');
+$fake = fg_create(user_load($owner), FG_DR_ACTION, 'offen', true);
+t(throws(fn() => fg_decide(user_load($owner), $devO, $fake['rid'], true, $sigOf($kO, $fake)), '/Ungültige Angabe/') && dr_sperre() === 'hart', 'Anfrage mit anderem Argument als „weich“ schaltet nie');
+t(throws(fn() => fg_request(user_load($ADM) + ['permissions' => ['system.manage']], FG_DR_ACTION, 'weich'), '/Unbekannter Auftrag|Superuser/'), 'kein anderer Weg: normale Freigabe-Anfrage „darkroom_weich“ → abgelehnt');
+$ownApp = fn(int $uid) => array_column(array_filter(fg_open(), fn($r) => (string)$r['action'] !== FG_DR_ACTION || $uid === adm_owner_id()), 'action');
+admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'weich']);
+t(in_array(FG_DR_ACTION, $ownApp($owner), true) && !in_array(FG_DR_ACTION, $ownApp($ADM), true) && str_contains((string)file_get_contents($root . '/inc/modules/admindev.php'), '[FG_AGE_ACTION, FG_DR_ACTION]'),
+    'Admin-App: „weich“-Anfrage sieht nur die Besitzerin');
+admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']);
+@unlink(SV_DIR . '/status.json');
 $_SESSION = $saveS;
 // Registrierung: „offen“ nur bei Sperre weich (hart → wirkt als „pruefung“, Wunsch bleibt); ohne Mail immer aus
 $rm = ['aus|hart|1' => 'aus', 'aus|weich|1' => 'aus', 'pruefung|hart|1' => 'pruefung', 'pruefung|weich|1' => 'pruefung', 'offen|weich|1' => 'offen', 'offen|hart|1' => 'pruefung',

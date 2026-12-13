@@ -22,8 +22,8 @@ const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Web
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/docs_card.php';   // 📝 Dokumente (CryptPad) – nur Anzeige, prüft system.manage selbst
-require_once __DIR__ . '/pixelfed_card.php';
-require_once __DIR__ . '/darkroom_card.php';   // 🔞 Darkroom – Sperre hart/weich (umschalten nur die Besitzerin, Passwort + 2FA)   // 📸 Pixelfed – Anzeige + Aufträge pixelfed_update/pixelfed_backup (prüft system.manage selbst)
+require_once __DIR__ . '/pixelfed_card.php';   // 📸 Pixelfed – Anzeige + Aufträge pixelfed_update/pixelfed_backup (prüft system.manage selbst)
+require_once __DIR__ . '/darkroom_card.php';   // 🔞 Darkroom – Sperre hart/weich (nur die Besitzerin, Passwort + 2FA; weich zusätzlich Geräte-Freigabe)
 require_once __DIR__ . '/nextcloud_card.php';   // ☁️ Nextcloud – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/nextcloud_tools.php';   // ☁️ Nextcloud → Werkzeuge: feste occ-Aufgaben (Auftrag nc_tool, Agent-Block gn-nctool-agent)
 require_once __DIR__ . '/cloud_card.php';

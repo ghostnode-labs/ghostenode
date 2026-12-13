@@ -5,6 +5,9 @@
  * (gespeichert + wirksam: „offen“ wirkt nur bei Sperre weich, sonst „pruefung“ – dr_reg_effective) und hat EINEN Schalter: Sperre umschalten.
  * Umschalten darf NUR die Besitzerin – gleiche Prüfung wie die manuelle Verified-18+-Vergabe (nx_age_is_owner: auth_account(), echt angemeldet,
  * nicht „Ansicht als Rolle“) plus frisches Passwort + 2FA (sv_stepup, 5 min). Jeder Versuch steht im Audit-Log (security).
+ * Leitung 2026-12-13: hart → weich (Schutz sinkt) zusätzlich NUR mit Geräte-Freigabe der Besitzerin (Anfrage FG_DR_ACTION, wie age_grant;
+ * ohne eingetragenes Freigabe-Gerät oder mit fehlerhafter Liste gar nicht – dann nur root im Terminal: ghostnode darkroom sperre weich).
+ * weich → hart (Schutz steigt) sofort, ohne Gerät; offene „weich“-Anfragen werden dabei abgebrochen.
  * Sichtbar mit system.manage (wie die Server-Karten), nur wenn der Darkroom auf diesem Server eingerichtet ist (Tor-Einstellung lesbar).
  * Daten der Registrierung: /var/lib/ghostnode/darkroom.json (ghostnode-root.sh, 0640 root:Web-Benutzer, ohne Geheimnisse).
  */
@@ -41,12 +44,35 @@ function admin_darkroom_sperre_post(?array $me, array $in): string {
         if (trim((string)($in['password'] ?? '')) === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen.');
         sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));   // wirft bei Fehler (protokolliert, bremst)
     }
+    if (!function_exists('fg_create')) require_once __DIR__ . '/../modules/freigabe.php';
     $old = dr_sperre();
+    if ($mode === 'weich') {   // Schutz sinkt → nur mit Geräte-Freigabe der Besitzerin (fg_decide → fg_dr_apply schaltet)
+        if ($old === 'weich') return 'Sperre ist schon „weich“.';
+        $ap = fg_approvers();
+        if ($ap['state'] !== 'an') {
+            audit('Darkroom: Sperre weich abgelehnt', 'ohne Geräte-Freigabe nicht möglich (' . ($ap['state'] === 'fehler' ? 'Liste der Freigabe-Geräte fehlerhaft' : 'kein Freigabe-Gerät eingetragen') . ')', 'security', $me);
+            throw new InvalidArgumentException('Sperre „weich“ senkt den Schutz und braucht die Freigabe auf deinem Gerät (Admin-App) – auf diesem Server ist '
+                . ($ap['state'] === 'fehler' ? 'die Liste der Freigabe-Geräte fehlerhaft' : 'noch kein Freigabe-Gerät eingetragen') . '. Als root: ghostnode freigabe geraet add <fingerabdruck> – oder im Terminal: ghostnode darkroom sperre weich.');
+        }
+        $r = fg_create($me, FG_DR_ACTION, 'weich', true);
+        if (!empty($r['existing'])) return 'Die Anfrage „Sperre weich“ wartet schon auf deine Freigabe in der Admin-App (bis ' . date('H:i', (int)$r['expires']) . ').';
+        audit('Darkroom: Sperre weich angefragt', 'wartet auf die Geräte-Freigabe der Besitzerin (Anfrage ' . $r['rid'] . ')', 'security', $me);
+        return '🔐 Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann gilt Sperre „weich“.';
+    }
+    $cancel = fg_dr_cancel($me);   // Schutz steigt → sofort; offene „weich“-Anfragen verfallen
     dr_sperre_set($mode, $me, 'Zentrale (Besitzerin)');
-    if ($old === $mode) return 'Sperre ist schon „' . $mode . '“.';
-    return $mode === 'weich'
-        ? 'Sperre „weich“: Einlass ohne Recht „🔞 Darkroom“ – Verified 18+, Zwei-Faktor und alle anderen Prüfungen bleiben. Laufende Sitzungen bleiben.'
-        : 'Sperre „hart“: nur mit Recht „🔞 Darkroom“ – Sitzungen ohne Recht enden bei der nächsten Anfrage.';
+    if ($old === $mode) return 'Sperre ist schon „' . $mode . '“.' . ($cancel ? ' Offene Anfrage „weich“ abgebrochen.' : '');
+    return 'Sperre „hart“: nur mit Recht „🔞 Darkroom“ – Sitzungen ohne Recht enden bei der nächsten Anfrage.' . ($cancel ? ' Offene Anfrage „weich“ abgebrochen.' : '');
+}
+
+/** offene Anfrage „Sperre weich“ (Ablauf-Zeit) oder 0 – nur Anzeige */
+function dr_card_pending(): int {
+    try {
+        if (!function_exists('fg_schema')) require_once __DIR__ . '/../modules/freigabe.php';
+        fg_schema();
+        $st = site_db()->prepare("SELECT MAX(expires) FROM admin_approvals WHERE action = ? AND status = 'offen' AND expires >= ?"); $st->execute([FG_DR_ACTION, fg_now()]);
+        return (int)$st->fetchColumn();
+    } catch (Throwable $e) { return 0; }
 }
 
 /** Texte der Registrierung */
@@ -71,16 +97,18 @@ function sv_darkroom_card(?array $me, ?array $state = null): string {
     else {
         $h .= $row('Eigene Registrierung', e(dr_card_reg_text($eff)) . ($eff !== $stored ? ' <span class="muted small">(gespeichert: ' . e($stored) . ($stored === 'offen' && $sperre !== 'weich' && $mail ? ' – „offen“ nur bei Sperre weich' : (!$mail ? ' – ohne Mailversand aus' : '')) . ')</span>' : ''));
     }
-    $h .= '<p class="muted small">Weich: wer durchs Tor kommt, braucht das Recht nicht mehr – Verified 18+ fällt nie weg. Umschalten wirkt bei der nächsten Prüfung '
+    $h .= '<p class="muted small">Weich: wer durchs Tor kommt, braucht das Recht nicht mehr – Verified 18+ fällt nie weg. Auf „weich“ (Schutz sinkt) nur mit Freigabe '
+        . 'auf dem Gerät der Besitzerin (Admin-App); auf „hart“ sofort. Umschalten wirkt bei der nächsten Prüfung '
         . '(hart → weich beendet keine Sitzung, weich → hart beendet Sitzungen ohne Recht). Registrierung „offen“ wirkt nur bei Sperre weich, sonst als „mit Prüfung“. '
         . 'Auf dem Server: <code>ghostnode darkroom sperre hart|weich</code>.</p>';
     if (dr_card_is_owner($me)) {
         if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
         $to = $sperre === 'weich' ? 'hart' : 'weich';
+        if ($to === 'weich' && ($pend = dr_card_pending()) > 0) $h .= $row('Anfrage „weich“', 'wartet auf deine Freigabe in der Admin-App (bis ' . e(date('H:i', $pend)) . ')', 'sv-warn');
         $h .= '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px" onsubmit="return confirm(' . e(json_encode('Darkroom-Sperre auf „' . $to . '“ umschalten?', JSON_UNESCAPED_UNICODE)) . ')">'
             . csrf_field() . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_dr_sperre"><input type="hidden" name="sperre" value="' . e($to) . '">'
             . (sv_stepup_ok($me) ? '' : sv_stepup_fields($me) . ' ')
-            . '<button class="btn btn-sm' . ($to === 'weich' ? ' btn-danger' : ' btn-gold') . '">Sperre auf „' . e($to) . '“ umschalten</button>'
+            . '<button class="btn btn-sm' . ($to === 'weich' ? ' btn-danger' : ' btn-gold') . '">' . ($to === 'weich' ? 'Sperre „weich“ anfragen (Geräte-Freigabe)' : 'Sperre auf „hart“ umschalten') . '</button>'
             . '<span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
     } else {
         $h .= '<p class="muted small">' . e(dr_reason_text('besitzerin')) . '</p>';
