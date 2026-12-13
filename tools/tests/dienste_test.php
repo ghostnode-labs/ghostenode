@@ -136,8 +136,8 @@ $login($OWN); $stepup();
 $ownName = (string)user_load($OWN)['username'];
 t(dst_tab_visible(current_user()), 'Besitzerin: Bereich sichtbar');
 $writeStatus(['otp' => true, 'mastodon' => $mst]);
-t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']), '/superuser besitzerin/') && !$reqs(), 'Besitzerin ohne Server-Eintrag: Rollen abgelehnt, Befehl genannt');
-t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'sperren', 'name' => 'anna', 'otp' => '123456']), '/superuser besitzerin/') && !$reqs(), 'Besitzerin ohne Server-Eintrag: auch mit Server-Code nichts (der Agent würde es ablehnen)');
+t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']), '/rootadmin besitzerin/') && !$reqs(), 'Besitzerin ohne Server-Eintrag: Rollen abgelehnt, Befehl genannt');
+t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'sperren', 'name' => 'anna', 'otp' => '123456']), '/rootadmin besitzerin/') && !$reqs(), 'Besitzerin ohne Server-Eintrag: auch mit Server-Code nichts (der Agent würde es ablehnen)');
 $html = dst_view(current_user(), ['mastodon' => $mst], []);
 t(str_contains($html, 'ghostnode rootadmin besitzerin ' . e($ownName)) && !str_contains($html, 'name="otp"'), 'Besitzerin ohne Server-Eintrag: Hinweis mit ihrem Befehl, kein Server-Code-Feld');
 // 👑 root trägt sie ein → RootAdmin für Webseite (und Agent): alles, was RootAdmins dürfen, ohne Server-Code

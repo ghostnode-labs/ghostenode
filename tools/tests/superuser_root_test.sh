@@ -66,7 +66,7 @@ o=$(run list); case "$o" in *"Besitzerin (darf alles, was RootAdmins dürfen): p
 o=$(run besitzerin --entfernen --yes); case "$o" in *"ausgetragen"*"rc=0"*) t 1 "" ;; *) t 0 "besitzerin --entfernen --yes ($o)" ;; esac
 [ ! -e "$OF" ]; t $(( $? == 0 )) "besitzerin --entfernen: Datei weg"
 grep -q "superuser', 'add', arg\]" "$RSRC" && grep -q "superuser', '-d', arg\]" "$RSRC" && ! grep -q "'superuser', 'besitzerin'" "$RSRC"; t $(( $? == 0 )) "Agent ruft nie „superuser besitzerin“ auf (nur add/-d mit geprüftem Namen)"
-grep -qF 'superuser [@name|add @name|-d @name [--force]|list]' "$RSRC"; t $(( $? == 0 )) "Hilfe nennt add und --force"
+grep -qF 'rootadmin [@name|add @name|-d @name [--force]|list]' "$RSRC"; t $(( $? == 0 )) "Hilfe nennt add und --force"
 
 # ---- Agent: superuser_add / superuser_del (Python-Teil mit Testpfaden)
 root_agent_body > "$T/agent_body.py"
