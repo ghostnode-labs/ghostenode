@@ -30,7 +30,8 @@ PXF_PHP=8.4                                # Pixelfed v0.15.2: PHP ^8.4|^8.5 (co
 #   Dienste     ghostnode-pixelfed-horizon (Warteschlange), ghostnode-pixelfed-kv (Valkey), Cron schedule:run jede Minute,
 #               ghostnode-pixelfed-wache.timer (jede Minute: Not-Aus → Wartung), ghostnode-pixelfed-sync.timer (10 min: Zugang abgleichen)
 #   Anmeldung   „Mit GhostNode anmelden“ (PF_OIDC_*) gegen die OIDC der Webseite, App „pixelfed“, Recht pixelfed.access (Besitzerin vergibt).
-#               Eigene Registrierung aus (OPEN_REGISTRATION, App-Registrierung, Mastodon-Anmeldung). Notzugang: lokales Konto, Zugang in
+#               Eigene Registrierung Standard aus (--registrierung=aus|pruefung|offen, „pruefung“ empfohlen, nur mit Mailversand; App-Registrierung
+#               und Mastodon-Anmeldung immer aus). Notzugang: lokales Konto, Zugang in
 #               $PXF_ADMIN_FILE (0600). Abgleich: Konten ohne Recht (gesperrt, gebannt, abgelaufen) werden in Pixelfed deaktiviert (Sitzungen,
 #               Tokens weg) – wieder aktiviert werden nur die, die der Abgleich selbst deaktiviert hat.
 #   Jugendfrei  Regeln + Beschreibung der Instanz: keine 18+-Inhalte; sensible Medien in öffentlichen Zeitleisten ausgeblendet.
@@ -74,7 +75,7 @@ PXF_DB_NAME=pixelfed
 PXF_DB_USER=pixelfed
 PXF_ADMIN_NAME=gnnotfall                              # lokales Notfall-Konto (Pixelfed erlaubt nur Buchstaben/Ziffern + ein Trennzeichen)
 PXF_SYNC_MAX=${PXF_SYNC_MAX:-25}                      # mehr Sperren auf einmal → nichts tun (Schutz bei einer fehlerhaften Antwort der Webseite)
-PXF_CONF_VARS=(PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_FED PXF_READY)
+PXF_CONF_VARS=(PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_FED PXF_READY PXF_REG)
 PXF_IFTAS_MAX_NEW=${PXF_IFTAS_MAX_NEW:-500}             # Föderation an: höchstens so viele neue Domain-Sperren je Lauf (IFTAS-Liste wie beim Mastodon-Modul)
 PXF_ENV_VARS=(PXF_DB_PASS PXF_OIDC_CLIENT_ID PXF_OIDC_SECRET)
 
@@ -88,6 +89,7 @@ pxf_load() {
     [[ "$PXF_UPLOAD_BILD_MB" =~ ^[1-9][0-9]{0,2}$ ]] || PXF_UPLOAD_BILD_MB=15
     [[ "$PXF_UPLOAD_VIDEO_MB" =~ ^[0-9]{1,3}$ ]] || PXF_UPLOAD_VIDEO_MB=50
     PXF_SSO=${PXF_SSO:-0}; PXF_FED=${PXF_FED:-0}; [ "$PXF_FED" = 1 ] || PXF_FED=0;   # Föderation: Standard AUS (nur bewusst mit --foederation=an)
+    case "${PXF_REG:-aus}" in pruefung|offen) ;; *) PXF_REG=aus ;; esac              # eigene Registrierung: Standard AUS (--registrierung=)
     PXF_READY=${PXF_READY:-0}; PXF_KV_PKG_OURS=${PXF_KV_PKG_OURS:-0}
     return 0
 }
@@ -120,6 +122,49 @@ pxf_host_ok() {   # gültige Subdomain, nicht die Hauptdomain
 }
 pxf_upload_mb() { local b=${PXF_UPLOAD_BILD_MB:-15} v=${PXF_UPLOAD_VIDEO_MB:-50}; [ "$v" -gt "$b" ] && echo "$v" || echo "$b"; }   # Pixelfed kennt nur EINE Grenze (MAX_PHOTO_SIZE)
 pxf_media_types() { printf 'image/jpeg,image/png,image/gif,image/webp'; [ "${PXF_UPLOAD_VIDEO_MB:-50}" -gt 0 ] && printf ',video/mp4'; return 0; }
+
+# ---- Mailversand + eigene Registrierung. Bestätigungsmails gehen an fremde Adressen – darum zählt nur ein Weg nach außen:
+#   mailcow   umgeschaltete Mailcow (ghostnode mailcow umschalten): Submission <mail-host>:587 (STARTTLS) als no-reply@<mail-domain>; Passwort
+#             (MCOW_NOREPLY_PASS) nur aus /etc/ghostnode/mailcow.env in die .env der Instanz (0600, Besitzer der Instanz) – nie argv/Protokoll
+#   postfach  lokales Postfix des Scripts (127.0.0.1:25, ohne Zugangsdaten) – nur mit SMTP-Konto zum Weiterleiten oder eigenem Mailserver
+# Ohne einen dieser Wege bleibt die Registrierung aus (gespeicherter Wert wirkt erst, wenn Mail wieder geht; neue Angabe wird abgelehnt).
+pxf_mail_avail() {   # → „mailcow“ | „postfach“ auf stdout; Rückgabe 1 = kein Weg nach außen
+    if declare -F mcow_live >/dev/null && mcow_live && declare -F mcow_env_get >/dev/null && [[ "$(mcow_env_get MCOW_NOREPLY_PASS)" =~ ^[A-Za-z0-9]{24,128}$ ]]; then echo mailcow; return 0; fi
+    if declare -F pf_enabled >/dev/null && pf_enabled && ! { declare -F pf_mcow_live >/dev/null && pf_mcow_live; } \
+       && { { declare -F pf_relay_ok >/dev/null && pf_relay_ok; } || { declare -F pf_mail_on >/dev/null && pf_mail_on; }; }; then echo postfach; return 0; fi
+    return 1
+}
+pxf_reg() {   # wirksame Registrierung: aus | pruefung | offen (ohne Mailweg immer aus; Darkroom: nie offen)
+    local r=${PXF_REG:-aus}
+    case "$r" in pruefung|offen) pxf_mail_avail >/dev/null || r=aus ;; *) r=aus ;; esac
+    [ "$r" = offen ] && [ "${PXF_REG_OFFEN_OK:-1}" != 1 ] && r=aus
+    echo "$r"
+}
+pxf_mail_mode() {   # → mailcow | postfach | lokal (bisher: Postfix ohne Weg nach außen, Mails nur ins Postfach der Webseite); Rückgabe 1 = nur Protokoll
+    if [ "${PXF_MAIL_NUR_REG:-0}" = 1 ] && [ "$(pxf_reg)" = aus ]; then return 1; fi   # Darkroom: Mail nur für die geprüfte Registrierung
+    pxf_mail_avail && return 0
+    if [ "${PXF_MAIL_NUR_REG:-0}" != 1 ] && declare -F pf_enabled >/dev/null && pf_enabled; then echo lokal; return 0; fi
+    return 1
+}
+pxf_mcow_addr() { ( mcow_load; printf '%s %s\n' "$MCOW_HOST" "$MCOW_DOMAIN" ); }   # „mail.<domain> <domain>“ (Subshell: Werte von Mailcow bleiben dort)
+pxf_mail_lines() {   # MAIL_*-Zeilen der .env (ohne Passwort – das setzt pxf_dotenv)
+    local mm hd; mm=$(pxf_mail_mode) || mm=""
+    case "$mm" in
+        mailcow) hd=$(pxf_mcow_addr)
+            printf '%s\n' MAIL_MAILER=smtp MAIL_DRIVER=smtp "MAIL_HOST=${hd%% *}" MAIL_PORT=587 MAIL_ENCRYPTION=tls MAIL_SCHEME=smtp "MAIL_USERNAME=no-reply@${hd#* }" MAIL_AUTO_TLS=true \
+                "MAIL_FROM_ADDRESS=no-reply@${hd#* }" ;;
+        postfach) printf '%s\n' MAIL_MAILER=smtp MAIL_DRIVER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=25 MAIL_ENCRYPTION=null MAIL_SCHEME=smtp MAIL_USERNAME=null MAIL_PASSWORD=null MAIL_AUTO_TLS=false \
+                "MAIL_FROM_ADDRESS=noreply@${DOMAIN:-$PXF_HOST}" ;;
+        lokal) printf '%s\n' MAIL_MAILER=smtp MAIL_DRIVER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=25 MAIL_ENCRYPTION=null MAIL_SCHEME=smtp MAIL_USERNAME=null MAIL_PASSWORD=null MAIL_AUTO_TLS=false ;;
+        *) printf '%s\n' MAIL_MAILER=log MAIL_DRIVER=log MAIL_USERNAME=null MAIL_PASSWORD=null ;;   # kein Zugang bleibt in der .env stehen
+    esac
+}
+pxf_reg_dotenv() {   # .env-Werte der Registrierung (die Admin-Oberfläche setzt pxf_settings zusätzlich)
+    local r; r=$(pxf_reg)
+    printf '%s\n' "OPEN_REGISTRATION=$([ "$r" = offen ] && echo true || echo false)" "INSTANCE_CUR_REG=$([ "$r" = pruefung ] && echo true || echo false)" \
+        ENFORCE_EMAIL_VERIFICATION=true INSTANCE_CUR_REG_NOTIFY_ADMIN_ON_VERIFY=false INSTANCE_CUR_REG_NOTIFY_ADMIN_ON_USER_RESPONSE=false
+}
+pxf_reg_text() { case "$(pxf_reg)" in pruefung) echo "mit Prüfung (Registrierung wird von der Moderation geprüft)" ;; offen) echo "offen (mit E-Mail-Bestätigung)" ;; *) echo aus ;; esac; }
 
 # ---- Befehle als Pixelfed-Benutzer im Code-Ordner – mit leerer Umgebung (Geheimnisse dieses Scripts gehen nie an Pixelfed).
 # Jeder Aufruf als anderer Benutzer: 200>&- (die globale Sperre /run/ghostnode.lock bleibt beim Root-Script, wie in svc/nosd_restart) und
@@ -248,13 +293,15 @@ pxf_dotenv_plain() {   # KEY=WERT je Zeile (keine Geheimnisse)
         REDIS_CLIENT=phpredis REDIS_SCHEME=null "REDIS_HOST=$PXF_KV_RUN/kv.sock" REDIS_PORT=0 REDIS_PASSWORD=null REDIS_PREFIX=pixelfed_ HORIZON_PREFIX=pixelfed-horizon- \
         CACHE_STORE=redis CACHE_DRIVER=redis QUEUE_DRIVER=redis QUEUE_CONNECTION=redis SESSION_DRIVER=database BROADCAST_DRIVER=log LOG_CHANNEL=daily \
         "ACTIVITY_PUB=$fed" "AP_REMOTE_FOLLOW=$fed" "AP_INBOX=$fed" "AP_OUTBOX=$fed" "AP_SHAREDINBOX=$fed" OAUTH_ENABLED=true \
-        OPEN_REGISTRATION=false PF_ALLOW_APP_REGISTRATION=false PF_LOGIN_WITH_MASTODON_ENABLED=false INSTANCE_CUR_REG=false PF_ADMIN_INVITES_ENABLED=false \
+        PF_ALLOW_APP_REGISTRATION=false PF_LOGIN_WITH_MASTODON_ENABLED=false PF_ADMIN_INVITES_ENABLED=false \
         PF_HIDE_NSFW_ON_PUBLIC_FEEDS=true STORIES_ENABLED=false PF_ENABLE_CLOUD=false PF_INSTANCE_USE_BEAGLE_API=false INSTANCE_NOTIFY_APP_GATEWAY=false \
         IMAGE_DRIVER=gd PF_OPTIMIZE_IMAGES=true PF_OPTIMIZE_VIDEOS=true "MAX_PHOTO_SIZE=$((mb * 1024))" "MEDIA_TYPES=$(pxf_media_types)" MAX_ALBUM_LENGTH=10 \
-        'INSTANCE_DESCRIPTION="GhostNode Bilder – jugendfrei: keine 18+-Inhalte. Anmeldung nur mit dem GhostNode-Konto."' INSTANCE_CONTACT_FORM=false \
-        "MAIL_FROM_ADDRESS=$from" 'MAIL_FROM_NAME="GhostNode Bilder"'
-    if declare -F pf_enabled >/dev/null && pf_enabled; then printf '%s\n' MAIL_MAILER=smtp MAIL_DRIVER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=25 MAIL_ENCRYPTION=null MAIL_SCHEME=smtp MAIL_USERNAME=null MAIL_PASSWORD=null MAIL_AUTO_TLS=false
-    else printf '%s\n' MAIL_MAILER=log MAIL_DRIVER=log; fi
+        "INSTANCE_DESCRIPTION=\"GhostNode Bilder – jugendfrei: keine 18+-Inhalte. $([ "$(pxf_reg)" = aus ] && echo 'Anmeldung nur mit dem GhostNode-Konto.' || echo 'Anmeldung mit dem GhostNode-Konto oder eigene Registrierung.')\"" INSTANCE_CONTACT_FORM=false \
+        'MAIL_FROM_NAME="GhostNode Bilder"'
+    pxf_reg_dotenv
+    local ml; ml=$(pxf_mail_lines)
+    printf '%s\n' "$ml"
+    grep -q '^MAIL_FROM_ADDRESS=' <<<"$ml" || printf '%s\n' "MAIL_FROM_ADDRESS=$from"
     if [ "${PXF_SSO:-0}" = 1 ]; then
         printf '%s\n' PF_OIDC_ENABLED=true 'PF_OIDC_SCOPES="openid profile email"' "PF_OIDC_AUTHORIZE_URL=https://$DOMAIN/oauth/authorize" "PF_OIDC_TOKEN_URL=https://$DOMAIN/oauth/token" \
             "PF_OIDC_PROFILE_URL=https://$DOMAIN/oauth/userinfo" "PF_OIDC_LOGOUT_URL=https://$DOMAIN/" PF_OIDC_USERNAME_FIELD=preferred_username PF_OIDC_FIELD_ID=sub
@@ -275,7 +322,8 @@ pxf_dotenv() {   # alle verwalteten Schlüssel + Geheimnisse setzen (übrige Zei
         # APP_KEY: nur setzen, wenn noch keiner da ist (nie neu erzeugen – sonst sind verschlüsselte Daten/Sitzungen verloren). Root erzeugt ihn selbst:
         # „artisan key:generate“ ersetzt nur eine vorhandene APP_KEY=-Zeile und tut sonst nichts (Pixelfed liefert nur .env.example, unsere .env hat keine).
         case "$(printf '%s\n' "$cur" | sed -n 's/^APP_KEY=//p' | tail -n 1)" in base64:?*) ;; *) printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" ;; esac
-        if [ "${PXF_SSO:-0}" = 1 ]; then printf 'PF_OIDC_CLIENT_ID=%s\nPF_OIDC_CLIENT_SECRET=%s\n' "$(pxf_env_get PXF_OIDC_CLIENT_ID)" "$(pxf_env_get PXF_OIDC_SECRET)"; fi)
+        if [ "${PXF_SSO:-0}" = 1 ]; then printf 'PF_OIDC_CLIENT_ID=%s\nPF_OIDC_CLIENT_SECRET=%s\n' "$(pxf_env_get PXF_OIDC_CLIENT_ID)" "$(pxf_env_get PXF_OIDC_SECRET)"; fi
+        if [ "$(pxf_mail_mode 2>/dev/null)" = mailcow ]; then printf 'MAIL_PASSWORD=%s\n' "$(mcow_env_get MCOW_NOREPLY_PASS)"; fi)
     # Werte nur über die Umgebung an awk (nie in argv): je Schlüssel die erste Zeile ersetzen, weitere gleiche Zeilen entfernen, fehlende anhängen
     new=$(printf '%s\n' "$cur" | GN_WANT="$want" awk 'BEGIN { n = split(ENVIRON["GN_WANT"], w, "\n"); for (i = 1; i <= n; i++) { if (w[i] == "") continue; p = index(w[i], "="); k = substr(w[i], 1, p - 1); v[k] = w[i]; ord[++m] = k } }
         { p = index($0, "="); k = (p > 1 && $0 !~ /^#/) ? substr($0, 1, p - 1) : ""; if (k != "" && (k in v)) { if (!(k in done)) { print v[k]; done[k] = 1 } next } print }
@@ -316,10 +364,13 @@ pxf_nginx_text() {   # pxf_nginx_text MIT_TLS(0|1) → nginx-Block (ohne Zertifi
         echo "}"
         return 0
     fi
-    # eigene Registrierung aus: nur „Mit GhostNode anmelden“ legt Konten an (Pixelfed prüft OPEN_REGISTRATION zusätzlich selbst)
-    echo "    location = /register { return 302 /login; }"
-    echo "    location ^~ /i/app-email-verify { return 404; }"
-    echo "    location ^~ /password/ { return 404; }"   # kein Passwort-Zurücksetzen per Mail: Konten kommen nur über GhostNode (Notfall-Konto: Zugang in der Datei)
+    # eigene Registrierung aus: nur „Mit GhostNode anmelden“ legt Konten an (Pixelfed prüft OPEN_REGISTRATION zusätzlich selbst); mit Registrierung
+    # (pruefung/offen) leitet Pixelfed /register selbst weiter (Antrag /auth/sign_up bzw. Formular) und Passwort-Zurücksetzen per Mail ist nötig
+    if [ "$(pxf_reg)" = aus ]; then
+        echo "    location = /register { return 302 /login; }"
+        echo "    location ^~ /password/ { return 404; }"   # kein Passwort-Zurücksetzen per Mail: Konten kommen nur über GhostNode (Notfall-Konto: Zugang in der Datei)
+    fi
+    echo "    location ^~ /i/app-email-verify { return 404; }"   # App-Registrierung bleibt immer aus
     echo "    location ~ \\.php\$ {"
     echo "        if (\$uri != /index.php) { return 404; }"   # nur der Einstieg – nie andere PHP-Dateien (z. B. in storage/)
     echo "        fastcgi_split_path_info ^(.+\\.php)(/.+)\$;"
@@ -543,19 +594,30 @@ pxf_build() {   # nach dem Code-Wechsel: Pakete, Schlüssel (einmal), Migratione
 }
 pxf_caches() { pxf_log pxf_artisan optimize:clear --no-interaction || true; pxf_log pxf_artisan config:cache --no-interaction && pxf_log pxf_artisan route:cache --no-interaction && pxf_log pxf_artisan view:cache --no-interaction; }
 
-# Jugendfrei + keine eigene Registrierung: Werte der Admin-Oberfläche (ConfigCacheService, überschreiben die .env) bei jedem Lauf setzen
+# Jugendfrei + Registrierung (Standard aus): Werte der Admin-Oberfläche (ConfigCacheService, überschreiben die .env) bei jedem Lauf setzen.
+# Schlüssel laut v0.15.2 (config/pixelfed.php, config/instance.php, ConfigCacheService::$allowed): pixelfed.open_registration,
+# instance.curated_registration.enabled (Antrag → Prüfung in der Admin-Oberfläche; /register leitet bei geschlossener Registrierung dorthin um),
+# pixelfed.enforce_email_verification (OIDC-Konten kommen mit email_verified_at – RemoteOidcController – und sind nicht betroffen).
 PXF_RULES='["Jugendfrei: keine 18+-Inhalte (keine Nacktheit, keine sexuellen Inhalte) – auch nicht mit Inhaltswarnung.","Keine Gewaltdarstellung, kein Hass, keine Hetze.","Nur eigene Bilder oder Bilder, an denen du die Rechte hast.","Keine Bilder von Personen ohne deren Zustimmung.","Konten gibt es nur über „Mit GhostNode anmelden“ – es gelten die Regeln von GhostNode."]'
+PXF_RULE_REG_PRUEFUNG='Konten über „Mit GhostNode anmelden“ oder eigene Registrierung – die Registrierung wird von der Moderation geprüft. Es gelten die Regeln von GhostNode.'
+PXF_RULE_REG_OFFEN='Konten über „Mit GhostNode anmelden“ oder eigene Registrierung (mit E-Mail-Bestätigung). Es gelten die Regeln von GhostNode.'
+pxf_rules_reg() {   # pxf_rules_reg JSON-LISTE → letzte Regel (Konten/Registrierung) passend zur wirksamen Registrierung ersetzt
+    local r; r=$(pxf_reg)
+    [ "$r" = aus ] && { printf '%s\n' "$1"; return 0; }
+    python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); l[-1]=sys.argv[2]; print(json.dumps(l, ensure_ascii=False))' "$1" "$([ "$r" = offen ] && echo "$PXF_RULE_REG_OFFEN" || echo "$PXF_RULE_REG_PRUEFUNG")"
+}
 pxf_settings() {
     pxf_php_boot '$s = App\Services\ConfigCacheService::class;
-        $s::put("pixelfed.open_registration", false); $s::put("instance.curated_registration.enabled", false);
+        $s::put("pixelfed.open_registration", getenv("GN_REG") === "offen"); $s::put("instance.curated_registration.enabled", getenv("GN_REG") === "pruefung");
+        $s::put("pixelfed.enforce_email_verification", true);
         $s::put("app.rules", getenv("GN_RULES")); $c = (string)$s::get("app.short_description"); if (trim($c) === "" || in_array(trim($c), explode("\n", getenv("GN_DESC_OLD")), true)) $s::put("app.short_description", getenv("GN_DESC"));   // Texte der Besitzerin (Admin-Oberfläche) bleiben
         $s::put("pixelfed.media_types", getenv("GN_TYPES")); $s::put("pixelfed.max_photo_size", (int)getenv("GN_MAX"));
         $s::put("federation.activitypub.enabled", getenv("GN_FED") === "1"); echo "GNSET=ok";' \
-        GN_RULES="$PXF_RULES" GN_DESC="GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." GN_DESC_OLD="$(printf "%s\n" "GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." "GhostNode Bilder – jugendfrei: keine 18+-Inhalte. Anmeldung nur mit dem GhostNode-Konto." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) GN_FED="${PXF_FED:-0}" \
+        GN_REG="$(pxf_reg)" GN_RULES="$(pxf_rules_reg "$PXF_RULES")" GN_DESC="GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." GN_DESC_OLD="$(printf "%s\n" "GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." "GhostNode Bilder – jugendfrei: keine 18+-Inhalte. Anmeldung nur mit dem GhostNode-Konto." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) GN_FED="${PXF_FED:-0}" \
         2>>"$PXF_LOG" > "$PXF_HOME/.set.out" || true
     grep -q '^GNSET=ok' "$PXF_HOME/.set.out" 2>/dev/null || { rm -f "$PXF_HOME/.set.out"; warn "Pixelfed: Regeln/Registrierung nicht gesetzt (Protokoll: $PXF_LOG)."; return 1; }
     rm -f "$PXF_HOME/.set.out"
-    ok "Pixelfed: jugendfreie Regeln, eigene Registrierung aus, Upload bis $(pxf_upload_mb) MB"
+    ok "Pixelfed: jugendfreie Regeln, eigene Registrierung $(pxf_reg_text), Upload bis $(pxf_upload_mb) MB"
 }
 pxf_admin() {   # lokales Notfall-Konto (Admin) – Passwort nur in $PXF_ADMIN_FILE (0600), nie auf dem Bildschirm
     local out pw
@@ -835,20 +897,30 @@ pxf_state() {
 }
 
 # ---- install / update / status / remove / backup
-pxf_args() {   # --domain=, --bild-mb=, --video-mb=, --foederation=an|aus
+pxf_args() {   # --domain=, --bild-mb=, --video-mb=, --foederation=an|aus, --registrierung=aus|pruefung|offen
     local a
     for a in "${ARGS[@]}"; do case "$a" in
         --domain=*) PXF_WANT_HOST=$(printf '%s' "${a#*=}" | tr 'A-Z' 'a-z') ;;
         --bild-mb=*) PXF_ARG_BILD=${a#*=}; [[ "$PXF_ARG_BILD" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$PXF_ARG_BILD" -le 500 ] || die "--bild-mb=1…500" ;;
         --video-mb=*) PXF_ARG_VIDEO=${a#*=}; [[ "$PXF_ARG_VIDEO" =~ ^[0-9]{1,3}$ ]] && [ "$PXF_ARG_VIDEO" -le 500 ] || die "--video-mb=0…500 (0 = keine Videos)" ;;
         --foederation=*|--föderation=*) case "${a#*=}" in an) PXF_ARG_FED=1 ;; aus) PXF_ARG_FED=0 ;; *) die "--foederation=an|aus" ;; esac ;;
+        --registrierung=*) case "${a#*=}" in aus) PXF_ARG_REG=aus ;; pruefung|prüfung) PXF_ARG_REG=pruefung ;; offen) PXF_ARG_REG=offen ;; *) die "--registrierung=aus|pruefung|offen" ;; esac ;;
     esac; done
     return 0
+}
+pxf_reg_arg() {   # --registrierung= übernehmen – ohne Mailweg nach außen wird pruefung/offen abgelehnt (nichts verändert)
+    [ -n "${PXF_ARG_REG:-}" ] || { if [ "${PXF_REG:-aus}" != aus ] && ! pxf_mail_avail >/dev/null; then warn "$PXF_LABEL: Registrierung „$PXF_REG“ eingestellt, aber kein Mailversand nach außen – bleibt aus, bis Mail geht."; fi; return 0; }
+    if [ "$PXF_ARG_REG" = offen ] && [ "${PXF_REG_OFFEN_OK:-1}" != 1 ]; then die "$PXF_LABEL: --registrierung=offen gibt es hier nicht – nur aus oder pruefung."; fi
+    if [ "$PXF_ARG_REG" != aus ] && ! pxf_mail_avail >/dev/null; then
+        die "$PXF_LABEL: --registrierung=$PXF_ARG_REG braucht Mailversand für Bestätigungsmails – keiner eingerichtet. Entweder Mailcow (ghostnode mailcow install … umschalten) oder das Postfach mit SMTP-Konto bzw. eigenem Mailserver (ghostnode postfach an, ghostnode mail an). Nichts verändert."
+    fi
+    PXF_REG=$PXF_ARG_REG
 }
 pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „ghostnode update“): nie den Pixelfed-Stand wechseln
     local mode=${1:-neu} fresh=0 brc
     pxf_args; pxf_load
     [ -n "${PXF_ARG_BILD:-}" ] && PXF_UPLOAD_BILD_MB=$PXF_ARG_BILD; [ -n "${PXF_ARG_VIDEO:-}" ] && PXF_UPLOAD_VIDEO_MB=$PXF_ARG_VIDEO; [ -n "${PXF_ARG_FED:-}" ] && PXF_FED=$PXF_ARG_FED
+    pxf_reg_arg
     pxf_installed || fresh=1
     pxf_preflight
     step "📸 Pixelfed ($PXF_VERSION) – $PXF_HOST"
@@ -937,7 +1009,7 @@ pxf_status() {
     echo "$PXF_TITLE  https://$PXF_HOST"
     echo "  Stand:       ${PXF_INSTALLED:-?} (fest: $PXF_VERSION, Commit ${PXF_COMMIT:0:12})$([ "${PXF_INSTALLED:-}" != "$PXF_VERSION" ] && echo " – einspielen: ghostnode $PXF_CMD update")"
     echo "  PHP:         ${PXF_PHPV:-?} (Pool $PXF_ID)   Upload bis $(pxf_upload_mb) MB   Föderation: $([ "${PXF_FED:-0}" = 1 ] && echo "an (mit IFTAS-Sperrliste)" || echo "aus (Standard)")"
-    echo "  Anmeldung:   $([ "${PXF_SSO:-0}" = 1 ] && echo "Mit GhostNode (Recht $PXF_PERM)" || echo 'nur Notfall-Konto')   Registrierung: aus"
+    echo "  Anmeldung:   $([ "${PXF_SSO:-0}" = 1 ] && echo "Mit GhostNode (Recht $PXF_PERM)" || echo 'nur Notfall-Konto')   Registrierung: $(pxf_reg_text)$([ "${PXF_REG:-aus}" != aus ] && [ "$(pxf_reg)" = aus ] && echo " (eingestellt: $PXF_REG – ohne Mailversand aus)")"
     echo "  Not-Aus:     $([ -f "$PXF_HOME/panik-down" ] && echo 'an – Pixelfed in Wartung' || echo aus)$(pxf_is_down && echo '   (Wartungsmodus aktiv)')"
     [ -f "$PXF_HOME/rollback-fehlgeschlagen" ] && echo "  ⚠ Rücknahme eines Updates gescheitert ($(cat "$PXF_HOME/rollback-fehlgeschlagen")) – Pixelfed bleibt in Wartung; Sicherungspunkt: $PXF_HOME/rollback"
     local u; for u in ghostnode-$PXF_ID-horizon ghostnode-$PXF_ID-kv "php${PXF_PHPV:-$PXF_PHP}-fpm" ghostnode-$PXF_ID-wache.timer ghostnode-$PXF_ID-sync.timer; do printf '  %-32s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
@@ -1035,7 +1107,7 @@ cmd_pixelfed() {
             echo "── Pixelfed (storage/logs, gelesen als $PXF_USER)"
             pxf_as sh -c 'f=$(ls -t "$1"/storage/logs/*.log 2>/dev/null | head -n 1); [ -n "$f" ] && tail -n 40 "$f"; exit 0' sh "$PXF_DIR" </dev/null 2>/dev/null \
                 | LC_ALL=C sed 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/\x1b//g' || true ;;
-        *) die "Aufruf: ghostnode pixelfed [status|install [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus]|update|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-pixelfed

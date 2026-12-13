@@ -104,13 +104,15 @@ Einstellungen
        office [an|aus|ersatz|auto an|aus|status]   Dokumente im Browser bearbeiten: eigener Collabora-Server (CODE) auf office.<domain> + App richdocuments, fest per
                                             Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag office.<domain>; „ersatz“ = eingebaute CODE (bleibt installiert);
                                             Automatik (Standard an): 2× ungesund → Ersatz, 2× gesund → zurück (Mindestabstand 30 min) · Office selbst: Standard aus
-  pixelfed [status|install [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus]|update|backup|remove [--daten-loeschen]|logs]
+  pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|backup|remove [--daten-loeschen]|logs]
                     📸 Pixelfed (Bilder) auf pixel.<domain> – optional: fester Tag + Commit, eigener PHP-FPM-Pool + Benutzer, eigene Datenbank,
-                    eigener Valkey (nur Socket), Horizon; Anmeldung nur „Mit GhostNode“ (Recht pixelfed.access), Registrierung aus, jugendfrei;
+                    eigener Valkey (nur Socket), Horizon; Anmeldung nur „Mit GhostNode“ (Recht pixelfed.access), jugendfrei; eigene Registrierung Standard aus,
+                    empfohlen „pruefung“ (Antrag, die Moderation prüft; braucht Mailversand über Mailcow oder Postfach);;
                     Föderation Standard aus; Not-Aus → nginx 503 + Pool aus; update = Backup → Sicherungspunkt → neuer Stand, sonst Rücknahme (nie durch „ghostnode update“)
-  darkroom [status|install [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50]|update|backup|remove [--daten-loeschen]|logs]
+  darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung]|backup|remove [--daten-loeschen]|logs]
                     🔞 Darkroom: zweite Pixelfed-Instanz (gleicher fester Stand) auf darkroom.<domain> – jede Anfrage erst durchs Tor der Webseite
-                    (nginx auth_request: angemeldet + Recht darkroom.access + Verified 18+ + kein Not-Aus); Föderation, Registrierung, Mail immer aus;
+                    (nginx auth_request: angemeldet + Recht darkroom.access + Verified 18+ + kein Not-Aus); Föderation immer aus; Registrierung Standard aus,
+                    höchstens „pruefung“ (Antrag hinter dem Tor, Mail nur dafür) – nie offen;
                     noindex; Not-Aus → Tor sofort zu + Wartung; Backup nur verschlüsselt; braucht die Webseite auf diesem Server
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)

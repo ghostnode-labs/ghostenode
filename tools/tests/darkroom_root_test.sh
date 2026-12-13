@@ -25,7 +25,7 @@ grep -qE 'if dr_installed; then dr_run pxf_install pflege \|\| warn' "$RSRC"; t 
 grep -qE '\[ "\$CMD" = darkroom \] && continue' "$RSRC"; t $(( $? == 0 )) "Optionen von „darkroom“ werden durchgereicht"
 grep -q 'darkroom) case "$sub" in wache) return 0' "$HERE/../../server/lib/30-sperre.sh"; t $(( $? == 0 )) "Not-Aus-Wache nimmt nie die globale Sperre"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
-grep -q 'darkroom \[status|install \[--domain=darkroom.D\]' <<<"$HELP" && grep -q '🔞 Darkroom: zweite Pixelfed-Instanz' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
+grep -q 'darkroom \[status|install|update \[--domain=darkroom.D\]' <<<"$HELP" && grep -q '🔞 Darkroom: zweite Pixelfed-Instanz' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
 
 # ---- Umgebung (Mocks) – wie pixelfed_root_test.sh, aber mit eigenen Pfaden der zweiten Instanz
 eval "$(grep -E '^PXF_(VERSION|COMMIT|REPO|COMPOSER_VERSION|COMPOSER_SHA256|PHP)=' "$HERE/../../server/module/66-pixelfed.sh")"
@@ -135,7 +135,10 @@ for a in pruefen einlass abmelden start; do has "$T/ng443" "fastcgi_param GN_DAR
 awk '/location = \/_gn_tor\/pruefen/{f=1} f&&/internal;/{print "ok"; exit} f&&/^    }/{exit}' "$T/ng443" | grep -q ok; t $(( $? == 0 )) "Prüf-Ort ist intern (von außen nicht aufrufbar)"
 awk '/location = \/_gn_tor\/einlass/{f=1} f&&/access_log off;/{print "ok"; exit} f&&/^    }/{exit}' "$T/ng443" | grep -q ok; t $(( $? == 0 )) "Einlass-Ort ohne Zugriffsprotokoll (Ticket im Link landet nie im Log)"
 has "$T/ng443" 'add_header X-Robots-Tag "noindex, nofollow, noarchive, noimageindex, nosnippet" always;' && has "$T/ng443" 'Strict-Transport-Security'; t $(( $? == 0 )) "noindex auf jeder Antwort, HSTS"
-has "$T/ng443" 'location = /register \{ return 302 /login; \}' && has "$T/ng443" 'if \(\$uri != /index\.php\) \{ return 404; \}'; t $(( $? == 0 )) "wie Pixelfed: keine Registrierung, nur index.php"
+has "$T/ng443" 'location = /register \{ try_files /_gn_gesperrt =404; \}' && has "$T/ng443" 'location \^~ /auth/sign_up \{ try_files /_gn_gesperrt =404; \}' && has "$T/ng443" 'if \(\$uri != /index\.php\) \{ return 404; \}'; t $(( $? == 0 )) "wie Pixelfed: keine Registrierung, nur index.php"
+# „return“ läuft in nginx VOR auth_request (rewrite- vor access-Phase) – darf im Darkroom nur in den Tor-Orten und im Not-Aus-Block stehen
+BADRET=$(grep -n 'return ' "$T/ng443" | grep -v 'if (\$uri != /index.php) { return 404; }' | grep -v 'location @gn_tor_verweigert' || true)
+[ -z "$BADRET" ]; t $(( $? == 0 )) "kein „return“ am Tor vorbei (Registrierungs-/Passwort-Pfade sperren mit try_files nach der Prüfung) $BADRET"
 awk '/^server \{/{s++} s==1' "$NG1" | grep -v acme-challenge | grep -qE 'fastcgi_pass|try_files|root /'; t $(( $? != 0 )) "Port 80: nur ACME + Umleitung auf HTTPS (kein Inhalt)"
 grep -qE 'fastcgi_pass|try_files|listen 443' "$NG0"; t $(( $? != 0 )) "ohne Zertifikat: kein HTTPS-Block, kein Inhalt (503)"
 has "$NGN" 'GN-PIXELFED-NOTAUS' && has "$NGN" 'return 503' && ! grep -qE 'fastcgi_pass|try_files' "$NGN"; t $(( $? == 0 )) "Not-Aus: alles 503, kein PHP, keine Dateien"
@@ -155,6 +158,33 @@ if command -v openssl >/dev/null && [ -x /usr/sbin/nginx ] && /usr/sbin/nginx -V
         out=$(/usr/sbin/nginx -t -p "$N" -c "$N/conf/nginx-$site.conf" 2>&1); rc=$?
         t $(( rc == 0 )) "echter „nginx -t“: Darkroom-Block ($site) gültig $( [ $rc = 0 ] || echo "$out" | tail -2)"
     done
+    # echter nginx im Betrieb (Wegwerf-Ports): das Tor wird nachgebildet (Prüfung → kleiner Server, der immer 401 = keine Tor-Sitzung liefert,
+    # Anmelden → 302 zur Webseite).
+    # Ohne Tor-Sitzung muss JEDER Pfad – auch /register, /auth/sign_up, /password/…, /i/app-email-verify – zur Webseite umleiten (Registrierung aus UND pruefung)
+    if [ "$(command id -u)" = 0 ] && command -v curl >/dev/null; then
+        for reg in aus pruefung; do
+            ( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_NOTAUS=0; PXF_LE_LIVE=$N/le; PXF_DIR=$N/www; WEB_DIR=$N/web; DR_WEB_SOCK=$N/web.sock
+              PXF_REG=$reg; MC_ON=1; mcow_live() { [ "${MC_ON:-0}" = 1 ]; }; mcow_env_get() { echo NoReplyGeheim0123456789abcdefghijklmnopqrstuvwx; }
+              unset -f nginx_h2_listen nginx_h2_on; nginx_h2_listen() { :; }; nginx_h2_on() { :; }; dr_nginx_text 1 ) \
+              | awk -v sock="unix:$N/web.sock;" '/^    location = \/_gn_tor\/pruefen/{loc="p"} /^    location @gn_tor_anmelden/{loc="a"} /^    }/{loc=""}
+                    index($0, "fastcgi_pass " sock) && loc=="p" { print "        proxy_pass http://127.0.0.1:18081;"; next }
+                    index($0, "fastcgi_pass " sock) && loc=="a" { print "        return 302 https://gn.example/darkroom-gate.php?b=test;"; next } { print }' \
+              | sed -e "s#/var/log/nginx/#$N/logs/#g; s#root /var/www/letsencrypt;#root $N/www;#; /listen \[::\]/d; s#listen 80;#listen 127.0.0.1:18080;#; s#listen 443 ssl#listen 127.0.0.1:18443 ssl#" > "$N/conf/run.conf"
+            printf 'server { listen 127.0.0.1:18081; location / { return 401; } }\n' >> "$N/conf/run.conf"
+            printf 'pid %s/logs/run.pid;\nerror_log %s/logs/run-error.log;\nevents {}\nhttp {\n    access_log off;\n    include %s/conf/run.conf;\n}\n' "$N" "$N" "$N" > "$N/conf/nginx-run.conf"
+            if /usr/sbin/nginx -p "$N" -c "$N/conf/nginx-run.conf" 2>"$N/logs/start.err"; then
+                bad=""
+                for p in / /login /register /auth/sign_up /auth/sign_up/confirm /password/reset /i/app-email-verify /storage/m/a.jpg /api/v1/instance /index.php /x.php; do
+                    r=$(command curl --noproxy '*' -sk -m 5 -o /dev/null -w '%{http_code} %{redirect_url}' --resolve darkroom.gn.example:18443:127.0.0.1 "https://darkroom.gn.example:18443$p" 2>/dev/null) || r=000
+                    case "$p:$r" in *:"302 https://gn.example/darkroom-gate.php"*) ;; /x.php:404*) ;; *) bad="$bad $p→$r" ;; esac   # *.php außer index.php: 404 ohne Inhalt (wie bisher)
+                done
+                /usr/sbin/nginx -p "$N" -c "$N/conf/nginx-run.conf" -s stop 2>/dev/null; sleep 0.3
+                [ -z "$bad" ]; t $(( $? == 0 )) "echter nginx ($reg): ohne Tor-Sitzung leiten Seiten, Registrierung, Passwort, Medien, API zur Webseite um $bad"
+            else
+                echo "  (übersprungen: nginx ließ sich auf 127.0.0.1:18443 nicht starten – $(tail -1 "$N/logs/start.err"))"
+            fi
+        done
+    fi
 else
     echo "  (übersprungen: echter nginx mit auth_request oder openssl fehlt)"
 fi
@@ -167,7 +197,7 @@ for k in ACTIVITY_PUB=false AP_REMOTE_FOLLOW=false AP_INBOX=false AP_OUTBOX=fals
          PF_OIDC_LOGOUT_URL=https://darkroom.gn.example/_gn_tor/abmelden; do
     grep -qxF "$k" "$ENV1" || t 0 ".env (Darkroom): $k fehlt"; done
 t 1 ".env: Föderation aus (auch mit PXF_FED=1), nichts öffentlich, Registrierung aus, sensible Medien erlaubt, eigene Datenbank/Valkey"
-! grep -qE '^MAIL_HOST|^MAIL_PORT|^MAIL_USERNAME|^MAIL_PASSWORD|jugendfrei|GhostNode Bilder' "$ENV1" && grep -qx 'APP_NAME="GhostNode Darkroom"' "$ENV1"
+! grep -qE '^MAIL_HOST|^MAIL_PORT|^MAIL_USERNAME=[^n]|^MAIL_PASSWORD=[^n]|jugendfrei|GhostNode Bilder' "$ENV1" && grep -qx 'MAIL_PASSWORD=null' "$ENV1" && grep -qx 'APP_NAME="GhostNode Darkroom"' "$ENV1"
 t $(( $? == 0 )) ".env: kein Mail-Versand (auch wenn das Postfach an ist), eigener Name, nichts Jugendfreies übernommen"
 [ "$(cut -d= -f1 "$ENV1" | sort | uniq -d | wc -l)" = 0 ]; t $(( $? == 0 )) ".env: jeder Schlüssel genau einmal"
 ( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_CONF=$T/etc/darkroom.conf; dr_backup_hook_text ) > "$T/hook"
@@ -179,6 +209,28 @@ printf '["Eigene Regel A","Eigene Regel B"]' > "$T/etc/regeln.json"; chmod 600 "
 ( dr_ctx; DR_RULES_FILE=$T/etc/regeln.json; dr_rules_json ) > "$T/rules2"; python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r[:2]==["Eigene Regel A","Eigene Regel B"] and len(r)==4' "$T/rules2"
 t $(( $? == 0 )) "Regeln der Besitzerin aus der Datei – Schutzsätze trotzdem angehängt"
 printf '"kaputt"' > "$T/etc/regeln.json"; ( dr_ctx; DR_RULES_FILE=$T/etc/regeln.json; dr_rules_json ) | grep -q 'Platzhalter'; t $(( $? == 0 )) "ungültige Regel-Datei → Platzhalter"
+
+# ---- eigene Registrierung im Darkroom: höchstens „pruefung“ (Antrag hinter dem Tor), Mail nur dafür, nie „offen“
+mcow_live() { [ "${MC_ON:-0}" = 1 ]; }; MC_PW=NoReplyGeheim0123456789abcdefghijklmnopqrstuvwx
+mcow_env_get() { [ "$1" = MCOW_NOREPLY_PASS ] && echo "$MC_PW"; return 0; }; mcow_load() { MCOW_HOST=mail.gn.example; MCOW_DOMAIN=gn.example; }
+: > "$OUT"; ARGS=(install --registrierung=offen); ( set -e; cmd_darkroom ) >/dev/null 2>&1; has "$OUT" 'DIE Darkroom: --registrierung=offen gibt es nicht'; t $(( $? == 0 )) "--registrierung=offen wird abgelehnt"
+( dr_ctx; PXF_REG=offen; MC_ON=1; pxf_load; [ "$PXF_REG" = aus ] ) && ( dr_ctx; PXF_REG=offen; MC_ON=1; [ "$(pxf_reg)" = aus ] ); t $(( $? == 0 )) "„offen“ aus der Datei wirkt nie (fail closed)"
+: > "$OUT"; ( dr_ctx; PXF_ARG_REG=pruefung; pxf_reg_arg ) >/dev/null 2>&1; has "$OUT" 'DIE Darkroom: --registrierung=pruefung braucht Mailversand'; t $(( $? == 0 )) "pruefung ohne Mailversand → abgelehnt"
+( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_SSO=1; PF_ON=1; PXF_REG=pruefung; MC_ON=1; dr_dotenv_plain ) > "$T/envdrp"
+for k in OPEN_REGISTRATION=false INSTANCE_CUR_REG=true ENFORCE_EMAIL_VERIFICATION=true INSTANCE_CUR_REG_NOTIFY_ADMIN_ON_VERIFY=false MAIL_MAILER=smtp MAIL_HOST=mail.gn.example MAIL_PORT=587 \
+         MAIL_USERNAME=no-reply@gn.example MAIL_FROM_ADDRESS=no-reply@gn.example 'MAIL_FROM_NAME="GhostNode"' ACTIVITY_PUB=false; do grep -qxF "$k" "$T/envdrp" || t 0 ".env (Darkroom, pruefung): $k fehlt"; done
+! grep -q "$MC_PW\|^MAIL_PASSWORD\|Darkroom.*MAIL\|^MAIL_FROM_NAME=.*Darkroom" "$T/envdrp" && [ "$(cut -d= -f1 "$T/envdrp" | sort | uniq -d | wc -l)" = 0 ]
+t $(( $? == 0 )) ".env (Darkroom, pruefung): Antrag an, Mail über Mailcow mit neutralem Absender „GhostNode“, Passwort nicht in den verwalteten Zeilen"
+( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PF_ON=1; RELAY=1; MC_ON=1; PXF_REG=aus; dr_dotenv_plain ) > "$T/envdra"
+grep -qx 'MAIL_MAILER=log' "$T/envdra" && grep -qx 'MAIL_PASSWORD=null' "$T/envdra" && grep -qx 'INSTANCE_CUR_REG=false' "$T/envdra" && ! grep -q '^MAIL_HOST' "$T/envdra"; t $(( $? == 0 )) ".env (Darkroom, aus): kein Mailversand, auch wenn Mailcow da ist"
+( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_NOTAUS=0; PXF_REG=pruefung; MC_ON=1; dr_nginx_text 1 ) > "$T/ngdrp"
+awk '/^server \{/{s++} s==2' "$T/ngdrp" > "$T/ngdrp443"
+grep -c '^    auth_request /_gn_tor/pruefen;$' "$T/ngdrp443" | grep -qx 1 && [ "$(grep -c 'auth_request off' "$T/ngdrp443")" = 5 ] && ! has "$T/ngdrp443" 'location = /register|location \^~ /password/|location \^~ /auth/sign_up' \
+    && has "$T/ngdrp443" 'location \^~ /i/app-email-verify \{ try_files /_gn_gesperrt =404; \}'
+t $(( $? == 0 )) "nginx (Darkroom, pruefung): Tor unverändert vor allem, Antrag/Passwort gehen hinter dem Tor an Pixelfed"
+r=$( dr_ctx; PXF_REG=pruefung; MC_ON=1; DR_RULES_FILE=$T/nicht-da.json; rules=$(dr_rules_json); [ "$(pxf_reg)" = pruefung ] && python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); print(json.dumps([sys.argv[2]] + l, ensure_ascii=False))' "$rules" "$DR_RULE_REG" )
+python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); assert "von der Moderation geprüft" in l[0] and any("Minderjährige" in x for x in l)' "$r"; t $(( $? == 0 )) "Regeln (pruefung): Hinweis „von der Moderation geprüft“ + Schutzsätze"
+grep -q 'GN_RULES="$rules"' "$HERE/../../server/module/68-darkroom.sh" && grep -q '\[ "$(pxf_reg)" = pruefung \] && rules=' "$HERE/../../server/module/68-darkroom.sh"; t $(( $? == 0 )) "dr_settings setzt den Hinweis nur bei pruefung"
 
 # ---- fail closed: ohne Webseite / ohne auth_request / alte Webseite → nichts eingerichtet
 mkdir -p "$PXF_LE_LIVE/darkroom.gn.example"; echo cert > "$PXF_LE_LIVE/darkroom.gn.example/fullchain.pem"; echo key > "$PXF_LE_LIVE/darkroom.gn.example/privkey.pem"

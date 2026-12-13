@@ -24,7 +24,7 @@ grep -qE 'if pxf_installed; then \( pxf_install pflege \)' "$RSRC"; t $(( $? == 
 grep -qE 'case "\$CMD" in pixelfed\|pixel\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „pixelfed“ werden durchgereicht"
 grep -qE 'compgen -W "status install update backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
-grep -q 'pixelfed \[status|install \[--domain=pixel.D\]' <<<"$HELP" && grep -q '📸 Pixelfed (Bilder) auf pixel.<domain>' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
+grep -q 'pixelfed \[status|install|update \[--domain=pixel.D\]' <<<"$HELP" && grep -q '📸 Pixelfed (Bilder) auf pixel.<domain>' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
 
 # ---- feste Werte (vor dem Block) + Block
 eval "$(grep -E '^PXF_(VERSION|COMMIT|REPO|COMPOSER_VERSION|COMPOSER_SHA256|PHP)=' "$MOD")"
@@ -195,7 +195,7 @@ grep -qx 'PF_OIDC_ENABLED=true' "$T/env1" && grep -qx 'PF_OIDC_AUTHORIZE_URL=htt
     && grep -qx 'PF_OIDC_PROFILE_URL=https://gn.example/oauth/userinfo' "$T/env1" && grep -qx 'PF_OIDC_FIELD_ID=sub' "$T/env1" && grep -qx 'PF_OIDC_ENABLED=false' "$T/env0" && ! grep -q '^PF_OIDC_AUTH' "$T/env0"
 t $(( $? == 0 )) ".env: PF_OIDC_* (Kennung sub) nur mit eingerichteter Anmeldung"
 ! grep -qiE 'PASSWORD=[^n]|SECRET|CLIENT_ID' "$T/env1"; t $(( $? == 0 )) "verwaltete .env-Zeilen enthalten keine Geheimnisse (die kommen getrennt)"
-PF_ON=1; pxf_dotenv_plain | grep -qx 'MAIL_HOST=127.0.0.1'; t $(( $? == 0 )) "Mail über das vorhandene Postfach (Postfix lokal), wenn eingeschaltet"; PF_ON=0
+PF_ON=1; pxf_dotenv_plain > "$T/dbgmail"; grep -qx "MAIL_HOST=127.0.0.1" "$T/dbgmail"; t $(( $? == 0 )) "Mail über das vorhandene Postfach (Postfix lokal), wenn eingeschaltet"; PF_ON=0
 # ---- Medien für nginx lesbar (echter Server: neue Uploads „No Preview Available“ – Flysystem schreibt „private“ = 0640/0750)
 pxf_horizon_unit_text | grep -qx 'UMask=0022'; t $(( $? == 0 )) "Horizon schreibt mit UMask=0022"
 MH=$T/mh; mkdir -p "$MH/storage/app/public/m/_v2/neu" "$T/geheim"; echo x > "$MH/storage/app/public/m/_v2/neu/bild.jpg"; echo y > "$MH/storage/app/public/m/_v2/neu/bild_thumb.jpg"
@@ -219,6 +219,38 @@ if command -v setfacl >/dev/null && [ "$(command id -u)" = 0 ] && command id -u 
     fi
     rm -rf "$AD"
 fi
+# ---- eigene Registrierung (--registrierung=aus|pruefung|offen) – nur mit Mailversand nach außen (Mailcow oder Postfach mit Weg nach außen)
+mcow_live() { [ "${MC_ON:-0}" = 1 ]; }; MC_PW=NoReplyGeheim0123456789abcdefghijklmnopqrstuvwx
+mcow_env_get() { [ "$1" = MCOW_NOREPLY_PASS ] && echo "$MC_PW"; return 0; }; mcow_load() { MCOW_HOST=mail.gn.example; MCOW_DOMAIN=gn.example; }
+pf_relay_ok() { [ "${RELAY:-0}" = 1 ]; }
+( unset PXF_REG; pxf_load; [ "$PXF_REG" = aus ] ) && ( PXF_REG=quatsch; pxf_load; [ "$PXF_REG" = aus ] ); t $(( $? == 0 )) "Registrierung: Standard aus, ungültiger Wert → aus"
+( PXF_REG=pruefung; [ "$(pxf_reg)" = aus ] ) && ( PXF_REG=offen; PF_ON=1; [ "$(pxf_reg)" = aus ] ); t $(( $? == 0 )) "ohne Mailweg nach außen (auch Postfach ohne SMTP-Konto) wirkt pruefung/offen als aus"
+( PXF_REG=pruefung; MC_ON=1; [ "$(pxf_reg)" = pruefung ] ) && ( PXF_REG=offen; PF_ON=1; RELAY=1; [ "$(pxf_reg)" = offen ] && [ "$(pxf_mail_avail)" = postfach ] ); t $(( $? == 0 )) "mit Mailcow bzw. Postfach + SMTP-Konto wirkt die Einstellung"
+: > "$OUT"; ( PXF_ARG_REG=pruefung; pxf_reg_arg ) >/dev/null 2>&1; rc=$?; [ "$rc" != 0 ] && has "$OUT" 'DIE .*--registrierung=pruefung braucht Mailversand'; t $(( $? == 0 )) "--registrierung=pruefung ohne Mail → klar abgelehnt"
+( PXF_ARG_REG=offen; MC_ON=1; PXF_REG=aus; pxf_reg_arg; [ "$PXF_REG" = offen ] ) && ( PXF_ARG_REG=aus; PXF_REG=offen; pxf_reg_arg; [ "$PXF_REG" = aus ] ); t $(( $? == 0 )) "--registrierung=offen (mit Mail) / aus (immer) wird übernommen"
+grep -q 'PXF_CONF_VARS=(.* PXF_REG)' "$MOD"; t $(( $? == 0 )) "Registrierung wird in pixelfed.conf gespeichert (wie --foederation)"
+( PXF_REG=pruefung; MC_ON=1; pxf_dotenv_plain ) > "$T/envreg"
+for k in OPEN_REGISTRATION=false INSTANCE_CUR_REG=true ENFORCE_EMAIL_VERIFICATION=true INSTANCE_CUR_REG_NOTIFY_ADMIN_ON_VERIFY=false PF_ALLOW_APP_REGISTRATION=false MAIL_MAILER=smtp \
+         MAIL_HOST=mail.gn.example MAIL_PORT=587 MAIL_SCHEME=smtp MAIL_AUTO_TLS=true MAIL_USERNAME=no-reply@gn.example MAIL_FROM_ADDRESS=no-reply@gn.example; do
+    grep -qxF "$k" "$T/envreg" || t 0 ".env (pruefung): $k fehlt"; done
+! grep -q "$MC_PW\|^MAIL_PASSWORD" "$T/envreg" && [ "$(cut -d= -f1 "$T/envreg" | sort | uniq -d | wc -l)" = 0 ]; t $(( $? == 0 )) ".env (pruefung): Antrag an, Bestätigung Pflicht, Mailcow-Submission – Passwort nicht in den verwalteten Zeilen, jeder Schlüssel einmal"
+( PXF_REG=offen; MC_ON=1; pxf_dotenv_plain ) > "$T/envoff"; grep -qx 'OPEN_REGISTRATION=true' "$T/envoff" && grep -qx 'INSTANCE_CUR_REG=false' "$T/envoff"; t $(( $? == 0 )) ".env (offen): offene Registrierung, kein Antrag"
+( PXF_REG=pruefung; PF_ON=1; RELAY=1; pxf_dotenv_plain ) > "$T/envpf"; grep -qx 'MAIL_HOST=127.0.0.1' "$T/envpf" && grep -qx 'MAIL_FROM_ADDRESS=noreply@gn.example' "$T/envpf"; t $(( $? == 0 )) ".env (Postfach): lokales Postfix, Absender noreply@<domain>"
+grep -qx 'MAIL_PASSWORD=null' "$T/env1" && grep -qx 'INSTANCE_CUR_REG=false' "$T/env1" && grep -qx 'OPEN_REGISTRATION=false' "$T/env1"; t $(( $? == 0 )) ".env (aus): keine Registrierung, kein Mail-Zugang bleibt stehen"
+( PXF_REG=pruefung; MC_ON=1; PXF_SSO=0; PXF_DIR=$T/regdir; mkdir -p "$PXF_DIR"; : > "$ARGV"; pxf_dotenv; grep -qx "MAIL_PASSWORD=$MC_PW" "$PXF_DIR/.env" && [ "$(stat -c %a "$PXF_DIR/.env")" = 600 ] && ! grep -q "$MC_PW" "$ARGV" "$OUT" "$LOG" )
+t $(( $? == 0 )) "Mailcow-Passwort nur in der .env (0600), nie in argv/Ausgabe/Protokoll"
+( PXF_REG=pruefung; MC_ON=1; PXF_HOST=pixel.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; pxf_nginx_text 1 ) > "$T/ngreg"
+! has "$T/ngreg" 'location = /register' && ! has "$T/ngreg" 'location \^~ /password/' && has "$T/ngreg" 'location \^~ /i/app-email-verify \{ return 404; \}'; t $(( $? == 0 )) "nginx (pruefung): /register + Passwort-Zurücksetzen an Pixelfed, App-Registrierung bleibt zu"
+r=$( PXF_REG=pruefung; MC_ON=1; pxf_rules_reg "$PXF_RULES" ); python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); assert "von der Moderation geprüft" in l[-1] and len(l)==5' "$r"; t $(( $? == 0 )) "Regeln (pruefung): „Registrierung wird von der Moderation geprüft“"
+[ "$( PXF_REG=pruefung; pxf_rules_reg "$PXF_RULES" )" = "$PXF_RULES" ]; t $(( $? == 0 )) "Regeln (ohne Mail = aus): unverändert"
+for M in 66-pixelfed.sh 68-darkroom.sh; do
+    MP="$HERE/../../server/module/$M"
+    oa=$(GN_REG=aus desc_run "$MP" x); op=$(GN_REG=pruefung desc_run "$MP" x); oo=$(GN_REG=offen desc_run "$MP" x)
+    grep -qx 'pixelfed.open_registration=false' <<<"$oa" && grep -qx 'instance.curated_registration.enabled=false' <<<"$oa" && grep -qx 'pixelfed.enforce_email_verification=true' <<<"$oa" \
+      && grep -qx 'pixelfed.open_registration=false' <<<"$op" && grep -qx 'instance.curated_registration.enabled=true' <<<"$op" \
+      && grep -qx 'pixelfed.open_registration=true' <<<"$oo" && grep -qx 'instance.curated_registration.enabled=false' <<<"$oo"
+    t $(( $? == 0 )) "$M: Admin-Oberfläche folgt der Registrierung (aus/pruefung/offen), E-Mail-Bestätigung immer Pflicht"
+done
 PXF_UPLOAD_VIDEO_MB=0; is "$(pxf_media_types)/$(pxf_upload_mb)" "image/jpeg,image/png,image/gif,image/webp/15" "--video-mb=0: keine Videos, Grenze = Bild"; PXF_UPLOAD_VIDEO_MB=50
 pxf_backup_hook_text > "$T/hook"
 has "$T/hook" 'mysqldump --single-transaction .* pixelfed \| gzip' && has "$T/hook" "tar -czf .*pixelfed-daten\.tar\.gz\" -C $PXF_DIR .*--exclude=\./storage/logs .* \.env storage"; t $(( $? == 0 )) "Backup-Hook: Datenbank + storage/ (ohne Protokolle/Zwischenspeicher) + .env"
