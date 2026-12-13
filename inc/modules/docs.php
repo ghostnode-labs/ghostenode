@@ -228,7 +228,7 @@ function docs_supporters_export(): array {
     $mb = docs_supporter_mb();
     $total = 0; $entries = []; $seen = []; $dupes = 0;
     $grants = gsa_grants('speicher');
-    $rows = site_db()->query('SELECT u.id, u.active, u.expires_at, u.role_id FROM users u ORDER BY u.id')->fetchAll(PDO::FETCH_ASSOC);
+    $rows = site_db()->query('SELECT u.id, u.username, u.active, u.expires_at, u.role_id FROM users u ORDER BY u.id')->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as $r) {
         if (!isset($grants[(int)$r['id']])) continue;
         if (!(int)$r['active'] || user_expired($r) || oidc_user_banned((int)$r['id'])) continue;
@@ -236,7 +236,7 @@ function docs_supporters_export(): array {
         $total++;
         $key = docs_key_get((int)$r['id']);
         if ($key === '') continue;
-        if (!in_array('docs.access', roles_perms_of($rr)[0], true)) continue;
+        if (!in_array('docs.access', roles_perms_of($rr, $r)[0], true)) continue;   // 👑 Superuser: alle Rechte
         if (isset($seen[$key])) { $dupes++; continue; }
         $seen[$key] = true;
         $entries[] = ['key' => $key, 'limit_mb' => $mb, 'plan' => DOCS_SUPPORTER_PLAN, 'note' => DOCS_SUPPORTER_NOTE];

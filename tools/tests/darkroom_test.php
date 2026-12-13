@@ -16,6 +16,7 @@ $tmp = sys_get_temp_dir() . '/gndr-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
 define('SV_DIR', $tmp . '/sv'); mkdir(SV_DIR, 0700, true);   // Stand des Root-Agents (Freigabe-Geräte) nur im Wegwerf-Ordner
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');   // 👑 Superuser-Liste (Wegwerf-Datei; fehlt zuerst = niemand)
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/darkroom-gate.php';
 $root = realpath(__DIR__ . '/../..');
@@ -148,6 +149,84 @@ set_setting('maintenance', '1'); t($why($A) === 'wartung' && $why($A, true) === 
 $pv = user_load($A); $pv['preview'] = 1; t(dr_deny_reason($pv) === 'vorschau', '„Ansicht als Rolle“ → nein');
 $all = true; foreach (['login', 'recht', 'alter', 'panik', 'wartung', 'gesperrt', 'gebannt', 'abgelaufen', 'sicherheit', 'aus', 'fehler'] as $k) if (dr_reason_text($k) === 'Kein Zugang.') $all = false;
 t($all, 'jeder Grund hat eine deutsche Erklärung');
+
+// ---------- 👑 Superuser: immer alle Rechte (Besitzerin, 2026-12-13) – das Tor prüft trotzdem jede Person ----------
+$suList = fn(array $names) => file_put_contents(SV_SUPERUSERS_FILE, "# Liste (Test)\n" . implode("\n", $names) . "\n");
+$SU = auth_create('drsu' . $tag, 'Test-Passwort-123!', $RX, 'Sue');   $mkv($SU);   // normale Rolle, Verified 18+ mit NSFW an
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $SU]);
+$SN = auth_create('drsn' . $tag, 'Test-Passwort-123!', $RX, 'Sven');   // Superuser ohne Verified 18+
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $SN]);
+$SA = auth_create('drsa' . $tag, 'Test-Passwort-123!', 1, 'Sam');      // Superuser mit Admin-Systemrolle (wie im Betrieb)
+$allPerms = array_keys(PERMISSIONS);
+$hasAll = fn(array $p) => !array_diff($allPerms, $p);
+t(!file_exists(SV_SUPERUSERS_FILE) && !roles_is_superuser(user_load($SU)) && $why($SU) === 'recht', 'ohne Superuser-Liste: kein Superuser, kein Darkroom-Recht');
+$suList(['@DRSU' . strtoupper($tag), 'drsn' . $tag, 'drsa' . $tag]);
+$uSU = user_load($SU);
+t(roles_is_superuser($uSU) && $hasAll($uSU['permissions']) && in_array('darkroom.access', $uSU['permissions'], true), 'Superuser hat ALLE Rechte inkl. darkroom.access – ohne passende Rolle (Name ohne „@“/Groß-Klein)');
+t($hasAll(roles_user_permissions($SU)) && $hasAll(wa_permissions(['id' => $SU])) && in_array('darkroom.access', roles_perms_of([], ['username' => 'drsu' . $tag])[0], true),
+    'gleiche Auflösung ohne Sitzung (roles_user_permissions, Web-API, roles_perms_of mit Konto)');
+t(roles_perms_of([], ['username' => 'niemand' . $tag])[0] === [] && roles_perms_of(roles_user_rows($SU))[0] !== $uSU['permissions'], 'ohne Konto/nicht auf der Liste: nur die Rechte der Rollen');
+t($why($SU) === '' && in_array((string)$SU, oidc_darkroom_allowed_subs(), true), 'Superuser mit eigenem Verified 18+ → Darkroom-Zugang (auch im Abgleich)');
+t(!in_array('darkroom.access', user_load($ADM)['permissions'], true) && $why($ADM) === 'recht' && !roles_is_superuser(user_load($ADM)), 'normaler Admin (Systemrolle, kein Superuser) bekommt darkroom.access weiterhin NICHT');
+t(in_array('darkroom.access', user_load($SN)['permissions'], true) && $why($SN) === 'alter' && dr_issue_reason(user_load($SN)) === 'alter', 'Superuser OHNE Verified 18+ → kein Zugang (das Recht allein öffnet nie)');
+nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$mkv($SU, false)]);
+t($why($SU) === 'alter', 'Superuser mit eigenem NSFW-Schalter aus → kein Zugang'); $mkv($SU);
+$db->prepare("UPDATE users SET totp_secret = '' WHERE id = ?")->execute([$SU]);
+t(dr_2fa_reason(user_load($SU)) === 'zweifaktor' && !oidc_user_allowed(['req_perm' => 'darkroom.access'], user_load($SU)), 'Superuser ohne Zwei-Faktor → kein Zugang (Tor/OIDC)');
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $SU]);
+set_setting('discord_nsfw_off', '1'); t($why($SU) === 'panik', 'Superuser bei Not-Aus → kein Zugang'); set_setting('discord_nsfw_off', '');
+$db->prepare("INSERT INTO bans (user_id, label, kind, start_at, state, created) VALUES (?, 'Test', 'perm', ?, 'active', ?)")->execute([$SU, time(), time()]);
+$suBan = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([$suBan, (string)$SU, time()]);
+t($why($SU) === 'gebannt', 'Superuser gebannt → kein Zugang');
+$db->prepare('DELETE FROM ban_links WHERE ban_id = ?')->execute([$suBan]); $db->prepare('DELETE FROM bans WHERE id = ?')->execute([$suBan]);
+t($why($SU) === '', 'Bann aufgehoben → wieder Zugang');
+$pv = user_load($SU); $pv['preview'] = 1; t(!roles_is_superuser($pv) && dr_deny_reason($pv) === 'vorschau', '„Ansicht als Rolle“: kein Superuser-Status');
+// Weitergeben: nie – Vergabe an Rollen/Personen bleibt Besitzerin-only
+$uSA = user_load($SA); $RS = $mkrole(['media.browse']);
+t(roles_is_superuser($uSA) && in_array('darkroom.access', $uSA['permissions'], true) && !roles_can_grant($uSA, 'darkroom.access') && roles_can_grant($uSA, 'media.browse'), 'Superuser: Schalter „🔞 Darkroom“ in Rollen gesperrt (nur Besitzerin)');
+t(throws(fn() => roles_set_perms($uSA, $RS, ['media.browse', 'darkroom.access']), '/nur die Besitzerin/') && !in_array('darkroom.access', role_permissions($RS), true), 'Superuser kann darkroom.access keiner Rolle geben');
+t(throws(fn() => roles_assign($uSA, $X, $R), '/nur die Besitzerin/') && $why($X) === 'recht', 'Superuser kann die Darkroom-Rolle keinem anderen Konto geben');
+t(!in_array('darkroom.access', role_permissions(roles_duplicate($uSA, $R)), true), 'Superuser: „Rolle kopieren“ übernimmt darkroom.access nicht');
+$cp = $mkrole([]); roles_copy_perms($uSA, $cp, $R); t(!in_array('darkroom.access', role_permissions($cp), true), 'Superuser: „Rechte kopieren“ übernimmt darkroom.access nicht');
+t(roles_can_grant(user_load($owner), 'darkroom.access'), 'Besitzerin vergibt darkroom.access weiterhin');
+// Entzug wirkt sofort (nächste Anfrage / Neu-Prüfung der Tor-Sitzung)
+$suWs = bin2hex(random_bytes(16));
+$db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$suWs, $SU, '127.0.0.1', 'test']);
+$suSv = (int)user_load($SU)['session_version'];
+t(dr_revalidate($SU, $suWs, $suSv) === '', 'Tor-Sitzung des Superusers gültig');
+$suList(['drsn' . $tag, 'drsa' . $tag]);
+t(!roles_is_superuser(user_load($SU)) && !in_array('darkroom.access', user_load($SU)['permissions'], true) && $why($SU) === 'recht' && dr_revalidate($SU, $suWs, $suSv) === 'recht'
+    && !in_array((string)$SU, oidc_darkroom_allowed_subs(), true), 'Superuser-Status entzogen → Rechte sofort weg, Tor-Sitzung endet bei der Neu-Prüfung');
+// fail closed: Liste nicht lesbar → keine Extra-Rechte
+unlink(SV_SUPERUSERS_FILE); mkdir(SV_SUPERUSERS_FILE);
+t(sv_superusers() === [] && !roles_is_superuser(user_load($SN)) && !in_array('darkroom.access', user_load($SN)['permissions'], true) && !in_array('darkroom.access', user_load($SA)['permissions'], true),
+    'fail closed: Liste nicht lesbar (Ordner statt Datei) → keine Superuser-Rechte');
+rmdir(SV_SUPERUSERS_FILE); $suList(['drsn' . $tag]);
+if (function_exists('posix_geteuid') && posix_geteuid() !== 0) { chmod(SV_SUPERUSERS_FILE, 0); t(!roles_is_superuser(user_load($SN)) && !in_array('darkroom.access', user_load($SN)['permissions'], true), 'fail closed: Liste ohne Leserecht → keine Superuser-Rechte'); chmod(SV_SUPERUSERS_FILE, 0644); }
+unlink(SV_SUPERUSERS_FILE);
+t(!roles_is_superuser(user_load($SN)) && !in_array('darkroom.access', user_load($SN)['permissions'], true), 'Liste fehlt → keine Superuser-Rechte');
+// Namens-Kollisionen: wer einen Namen von der Liste „beerbt“, wird nie Superuser (Besitzerin, 2026-12-13 – Prüfung)
+$UE = auth_create('Ärsu' . $tag, 'Test-Passwort-123!', $RX);   // Konto vor dem Eintrag (Name gehört ihm)
+$suList(['drsn' . $tag, 'Ärsu' . $tag, 'weg' . $tag]);   // „weg…“: Superuser-Konto gelöscht/umbenannt – Name bleibt auf der Liste
+t(roles_su_name_blocked('WEG' . $tag) && roles_su_name_blocked('@weg' . $tag) && roles_su_name_blocked(' weg' . $tag . ' ') && !roles_su_name_blocked('weg2' . $tag), 'Name von der Liste gesperrt (Groß/Klein, „@“, Leerzeichen)');
+t(throws(fn() => auth_create('Weg' . $tag, 'Test-Passwort-123!', $RX), '/gibt es schon/') && auth_validate('weg' . $tag, 'Test-Passwort-123!x', 'Test-Passwort-123!x') !== ''
+  && !roles_su_holders('weg' . $tag), 'neues Konto mit Superuser-Namen: abgelehnt (auth_create = jeder Weg, auth_validate = Einrichtung/Einladung/Registrierung)');
+$fr = acc_free_username('weg' . $tag); t($fr !== 'weg' . $tag && !roles_su_name_blocked($fr), 'Discord-Anmeldung weicht dem Superuser-Namen aus (' . $fr . ')');
+t(roles_su_name_blocked('weg' . $tag, $X) && !roles_su_name_blocked('DRSN' . $tag, $SN) && roles_su_name_blocked('drsn' . $tag, $X), 'Umbenennen auf einen Superuser-Namen: nur das Konto, das ihn schon hat');
+$adm = (string)file_get_contents($root . '/admin.php');
+t(str_contains($adm, 'roles_su_name_blocked($username, $uid)'), 'admin.php: Benutzer anlegen/umbenennen prüft die Superuser-Liste');
+t(roles_is_superuser(user_load($UE)) && !roles_su_name_blocked('ärsu' . $tag, $UE), 'Superuser mit Umlaut im Namen erkannt');
+// Altlast/anderer Weg: zweites Konto, das sich nur in Groß/Klein eines Umlauts unterscheidet (SQLite-NOCASE trennt das) → fail closed
+$dup = 0; try { $db->prepare('INSERT INTO users (username, display_name, password_hash, role_id) VALUES (?, ?, ?, ?)')->execute(['ärsu' . $tag, 'x', 'x', $RX]); $dup = (int)$db->lastInsertId(); } catch (Throwable $e) { $dup = 0; }
+if ($dup) {
+    t(!roles_is_superuser(user_load($dup)) && !roles_is_superuser(user_load($UE)) && !in_array('darkroom.access', user_load($dup)['permissions'], true), 'Namens-Doppelgänger (ä/Ä): niemand ist Superuser (fail closed)');
+    $db->prepare('DELETE FROM users WHERE id = ?')->execute([$dup]);
+} else t(true, 'Namens-Doppelgänger (ä/Ä): Datenbank lässt ihn gar nicht zu');
+t(roles_is_superuser(user_load($UE)), 'Doppelgänger weg → der echte Superuser wieder erkannt');
+t(!roles_is_superuser(['id' => $X, 'username' => 'Ärsu' . $tag]), 'Konto-ID passt nicht zum Namen → kein Superuser');
+unlink(SV_SUPERUSERS_FILE);
+t(!roles_su_name_blocked('weg' . $tag), 'ohne Liste: Name frei');
 
 // ---------- Rücksprung: nur Pfade dieses Hosts ----------
 $rcases = ['/' => '/', '/p/anna/12?x=1#a' => '/p/anna/12?x=1#a', '//evil.example/x' => '/', '/\\evil.example' => '/', 'https://evil.example/' => '/', 'evil' => '/',

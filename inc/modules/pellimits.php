@@ -181,7 +181,7 @@ function plim_export(string $superusers): array {
         if ($ban) continue;   // gesperrt/gebannt → fehlt im Export → der Abgleich sperrt die Server (nie löschen); Bann vorbei → wieder drin
         // mehrere Rollen: Recht aus allen Rollen, Stufe = großzügigste passende Stufe über alle Rollennamen (plim_candidates nimmt die höchste)
         $rr = roles_user_reconcile((int)$r['id'], (int)$r['role_id']);
-        [$have, $sysRole] = roles_perms_of($rr);
+        [$have, $sysRole] = roles_perms_of($rr, $r);   // 👑 Superuser: alle Rechte (inc/core/roles.php)
         if (!in_array($perm, $have, true)) continue;
         $names = array_map(fn($x) => (string)$x['name'], $rr);
         if (in_array(1, array_map(fn($x) => (int)$x['id'], $rr), true)) { $names[] = 'Administrator'; $names[] = 'Admin'; }   // Rolle 1 heißt seit Migration 12 „Admin“

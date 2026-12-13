@@ -579,6 +579,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!preg_match('/^[\p{L}\p{N}_.\-]{3,32}$/u', $username)) throw new InvalidArgumentException('Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _ . -).');
                 // 9.6: Systemadressen (admin, contact, no-reply …) sind für neue Namen gesperrt – ein bestehendes Konto darf seinen Namen behalten
                 if (auth_username_reserved($username)) { $keep = $uid ? user_load($uid) : null; if (!$keep || mb_strtolower((string)$keep['username']) !== mb_strtolower($username)) throw new InvalidArgumentException('Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen.'); }
+                // 👑 Namen auf der Superuser-Liste bekommt kein anderes Konto (sonst wird es Superuser mit allen Rechten) – eigener Name bleibt
+                if (roles_su_name_blocked($username, $uid)) { audit('Benutzername abgelehnt (Superuser-Liste)', mb_substr($username, 0, 40), 'security'); throw new InvalidArgumentException('Den Benutzernamen gibt es schon.'); }
                 $dupe = $db->prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id <> ?');
                 $dupe->execute([$username, $uid]);
                 if ($dupe->fetchColumn()) throw new InvalidArgumentException('Den Benutzernamen gibt es schon.');

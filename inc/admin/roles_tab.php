@@ -244,7 +244,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
         $permEdit = !$ro && !$sys && ($k === 'normal' || $owner);
         echo '<div class="rl-pane" role="tabpanel" id="rlp-perms" aria-labelledby="rlt-perms"' . ($rt === 'perms' ? '' : ' hidden') . '>';
         if ($permEdit) echo '<input type="hidden" name="perms_present" value="1">';
-        if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat immer alle Rechte (außer „🔞 Darkroom“: das gibt nur die Besitzerin über eine eigene Rolle).</p>';
+        if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat immer alle Rechte (außer „🔞 Darkroom“: das gibt nur die Besitzerin über eine eigene Rolle). 👑 Server-Superuser haben immer alle Rechte – auch ohne Rolle.</p>';
         elseif ($k === 'verwaltet' && !$owner) echo '<p class="rl-note">Rechte verwalteter Rollen setzt nur die Besitzerin (Standard: keine).</p>';
         echo '<label class="rl-search"><span class="sr-only">Berechtigungen suchen</span><input type="search" placeholder="Berechtigungen suchen …" data-rl-psearch aria-label="Berechtigungen suchen"></label>';
         $groups = []; foreach (PERMISSIONS as $pk => [$label, $g]) $groups[$g][$pk] = $label;
@@ -256,7 +256,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
                 $nsfwLock = (string)$r['slug'] === 'verified18' && in_array($pk, ROLE_NSFW_PERMS, true);
                 $grant = roles_can_grant($me, $pk);
                 $off = !$permEdit || !$grant || $nsfwLock;
-                $tip = !$permEdit ? '' : ($nsfwLock ? '„Verified 18+“ gibt nie 18+-Rechte.' : (!$grant ? 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.' : ''));
+                $tip = !$permEdit ? '' : ($nsfwLock ? '„Verified 18+“ gibt nie 18+-Rechte.' : (!$grant ? (in_array($pk, ROLE_OWNER_GRANT_PERMS, true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.') : ''));
                 $pid = 'rlp_' . str_replace('.', '_', $pk);
                 echo '<div class="rl-perm" data-q="' . e(mb_strtolower((ROLE_PERM_TITLES[$pk] ?? $pk) . ' ' . $label . ' ' . $pk)) . '"' . ($tip !== '' ? ' title="' . e($tip) . '"' : '') . '>'
                     . '<label class="rl-switch rl-pswitch" for="' . $pid . '"><span class="rl-ptext"><b>' . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</b><small id="' . $pid . '_d">' . e($label) . '</small>' . ($tip !== '' ? '<small class="rl-why">' . e($tip) . '</small>' : '') . '</span>'
