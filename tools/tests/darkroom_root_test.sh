@@ -177,10 +177,13 @@ if command -v openssl >/dev/null && [ -x /usr/sbin/nginx ] && /usr/sbin/nginx -V
             printf 'pid %s/logs/run.pid;\nerror_log %s/logs/run-error.log;\nevents {}\nhttp {\n    access_log off;\n    include %s/conf/run.conf;\n}\n' "$N" "$N" "$N" > "$N/conf/nginx-run.conf"
             if /usr/sbin/nginx -p "$N" -c "$N/conf/nginx-run.conf" 2>"$N/logs/start.err"; then
                 bad=""
-                for p in / /login /register /auth/sign_up /auth/sign_up/confirm /password/reset /i/app-email-verify /storage/m/a.jpg /api/v1/instance /index.php /x.php; do
-                    r=$(command curl --noproxy '*' -sk -m 5 -o /dev/null -w '%{http_code} %{redirect_url}' --resolve darkroom.gn.example:18443:127.0.0.1 "https://darkroom.gn.example:18443$p" 2>/dev/null) || r=000
-                    case "$p:$r" in *:"302 https://gn.example/darkroom-gate.php"*) ;; /x.php:404*) ;; *) bad="$bad $p→$r" ;; esac   # *.php außer index.php: 404 ohne Inhalt (wie bisher)
-                done
+                # Review 2026-12-13: auch POST (Formulare), Schreibvarianten der Sperr-Orte, Mail-Links (E-Mail-Bestätigung, Antrag), OAuth/App-Registrierung
+                for m in GET POST; do for p in / /login /register /register/ //register /REGISTER "/register;x" /auth/sign_up /auth/sign_up/confirm /auth/sign_up/concierge \
+                         /auth/sign_up/resend-confirmation /password/reset /password/email /password/reset/abc /i/confirm-email/a/b /i/app-email-verify /api/v1.1/auth/iarpfc \
+                         /api/v1/apps /oauth/token /oauth/authorize /storage/m/a.jpg /api/v1/instance /index.php /index.php/register /x.php; do
+                    r=$(command curl --noproxy '*' -sk -X "$m" -m 5 -o /dev/null -w '%{http_code} %{redirect_url}' --path-as-is --resolve darkroom.gn.example:18443:127.0.0.1 "https://darkroom.gn.example:18443$p" 2>/dev/null) || r=000
+                    case "$p:$r" in *:"302 https://gn.example/darkroom-gate.php"*) ;; /x.php:404*) ;; *) bad="$bad $m$p→$r" ;; esac   # *.php außer index.php: 404 ohne Inhalt (wie bisher)
+                done; done
                 /usr/sbin/nginx -p "$N" -c "$N/conf/nginx-run.conf" -s stop 2>/dev/null; sleep 0.3
                 [ -z "$bad" ]; t $(( $? == 0 )) "echter nginx ($reg): ohne Tor-Sitzung leiten Seiten, Registrierung, Passwort, Medien, API zur Webseite um $bad"
             else
