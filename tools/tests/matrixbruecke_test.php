@@ -110,9 +110,9 @@ t(count($reqs()) === 1 && $reqs()[0]['arg'] === "discord trennen $R", 'Not-Aus: 
 $clear(); set_setting('discord_nsfw_off', '');
 t(throws(fn() => sv_request('matrix_bruecke', 'discord an', '', user_load($SU)), '/Admin-App/') && !$reqs(), 'nie aus der Admin-App');
 t(!mxb_allowed(['preview' => 2] + current_user()), '„Ansicht als Rolle“: kein Zugang');
-// Besitzerin ohne Superuser-Eintrag: sieht Knöpfe, Auftrag erst nach „ghostnode superuser besitzerin“
+// Besitzerin ohne RootAdmin-Eintrag: sieht Knöpfe, Auftrag erst nach „ghostnode rootadmin besitzerin“
 $login($OWN); $stepup();
-t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'an']), '/ghostnode superuser/') && !$reqs(), 'Besitzerin ohne Server-Eintrag: abgelehnt, Hinweis auf „ghostnode superuser …“');
+t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'an']), '/ghostnode rootadmin/') && !$reqs(), 'Besitzerin ohne Server-Eintrag: abgelehnt, Hinweis auf „ghostnode rootadmin …“');
 
 // ---------- Anzeige
 $login($SU); $stepup();

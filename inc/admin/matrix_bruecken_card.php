@@ -41,7 +41,7 @@ function mxb_request_check(string $arg, ?array $as = null, ?array $me = null): v
     $me = $me ?? $as ?? current_user();
     if ($as !== null) throw new InvalidArgumentException('GhostChat-Brücken gehen nur in der Zentrale (mit Passwort + 2FA), nie aus der Admin-App.');
     if (!mxb_allowed($me)) throw new InvalidArgumentException('GhostChat-Brücken steuern nur RootAdmins und die Besitzerin.');
-    if (!sv_is_superuser($me)) throw new InvalidArgumentException('👑 Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode superuser besitzerin ' . (string)($me['username'] ?? 'NAME'));
+    if (!sv_is_superuser($me)) throw new InvalidArgumentException('👑 Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode rootadmin besitzerin ' . (string)($me['username'] ?? 'NAME'));
     if (!sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).');
     $p = mxb_parse($arg);
     if (!$p) throw new InvalidArgumentException('Ungültige Angabe.');
