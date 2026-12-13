@@ -211,11 +211,14 @@ function cw_export(string $vid): array {
     $sent = array_map(fn($r) => ['state' => $r['state'] === 'no' ? 'wait' : $r['state']] + $r, $q('SELECT to_uid, state, created, expires FROM chat_wait WHERE from_uid = ? AND sender_dropped = 0', [$vid]));
     return ['waiting_sent' => $sent,
         'waiting_received' => $q('SELECT from_uid, state, created, expires FROM chat_wait WHERE to_uid = ?', [$vid]),
-        'blocked' => $q('SELECT blocked, reported, created FROM chat_blocks WHERE owner = ?', [$vid])];
+        'blocked' => $q('SELECT blocked, reported, created FROM chat_blocks WHERE owner = ?', [$vid]),
+        // Chat-Paket 1: Erwähnungs-Hinweise (ohne Inhalt) – höchstens 7 Tage gespeichert
+        'mentions_received' => $q('SELECT from_uid, created, sent FROM chat_mentions WHERE to_uid = ?', [$vid])];
 }
 /** Konto gelöscht (me.php): eigene Warte-Einträge (beide Richtungen) und eigene Blockliste entfernen. Blockierungen anderer gegen diese ID bleiben (deren Daten). */
 function cw_delete_vrc(string $vid): void {
     $vid = strtolower($vid); $db = nx_db();
     $db->prepare('DELETE FROM chat_wait WHERE from_uid = ? OR to_uid = ?')->execute([$vid, $vid]);
     $db->prepare('DELETE FROM chat_blocks WHERE owner = ?')->execute([$vid]);
+    $db->prepare('DELETE FROM chat_mentions WHERE from_uid = ? OR to_uid = ?')->execute([$vid, $vid]);   // Chat-Paket 1
 }
