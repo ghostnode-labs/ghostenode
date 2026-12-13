@@ -25,7 +25,7 @@ grep -q '^gn_modul_ok 71-matrix.sh && \. "\$GN_MOD_DIR/71-matrix.sh"   # gn-matr
 grep -qE '^    matrix\|chat\|ghostchat\) \[ -f "\$CONF" \] \|\| die .*cmd_matrix ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode matrix“ (nur nach ghostnode install)"
 grep -qE 'if mx_installed; then \( mx_install pflege \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt GhostChat (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in matrix\|chat\|ghostchat\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „matrix“ werden durchgereicht"
-grep -qE 'compgen -W "status install update sync strip backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -qE 'compgen -W "status install update sync strip admin backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 grep -qE 'matrix\|chat\|ghostchat\) case "\$sub" in wache\|strip\|18\) return 0' "$RSRC"; t $(( $? == 0 )) "Not-Aus-Wache läuft ohne globale Sperre (eigene Sperre)"
 grep -qE 'mx_admin_sync_now \|\| rc=1' "$RSRC"; t $(( $? == 0 )) "„ghostnode sso admin-sync“ gleicht GhostChat-Admins sofort ab"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
@@ -526,5 +526,7 @@ splan false false 2 '[]' '[]' '[]' false '[]'
 [ ! -f "$MX_UNIT_DIR/ghostnode-matrix-strip.timer" ] && [ ! -f "$MX_CONF" ] && [ -d "$MX_DATA/synapse" ] && [ -f "$MX_ENV" ] && [ ! -f "$CONF_DIR/backup.d/matrix.sh" ] && [ ! -f "$MX_NGINX_DIR/sites-available/ghostnode-matrix.conf" ] && grep -q 'oidc remove' "$LOG" && grep -q run_backup "$LOG"
 t $(( $? == 0 )) "Entfernen: Dienst, nginx, Hook, OIDC-App weg – Datenbank, Signaturschlüssel, Geheimnisse bleiben (Backup vorher)"
 
+# 🛠 GhostChat-Admin (Synapse Admin, Abschnitt im Block gn-matrix): eigener Test
+bash "$HERE/matrixadmin_root_test.sh" < /dev/null; t $(( $? == 0 )) "GhostChat-Admin (matrixadmin_root_test.sh)"
 echo "matrix_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
