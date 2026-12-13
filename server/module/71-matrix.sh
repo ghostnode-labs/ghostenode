@@ -959,7 +959,7 @@ assert type(j.get("serial")) is int and j["serial"]>=0
 sub=re.compile(r"[0-9]{1,12}")
 for k in ("members","mods","fresh"): assert isinstance(j.get(k),list) and all(isinstance(x,str) and sub.fullmatch(x) for x in j[k])
 assert set(j["mods"])<=set(j["members"]) and set(j["fresh"])<=set(j["members"])
-rid=re.compile(r"![A-Za-z0-9._~=+/-]{1,200}:[a-z0-9.-]{1,200}(:[0-9]{1,5})?")
+rid=re.compile(r"!(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9._~=+/-]{1,200}:[a-z0-9.-]{1,200}(:[0-9]{1,5})?)")   # Raumversion 12: „!“ + Hash ohne Server (MSC4291)
 assert isinstance(j.get("space_id"),str) and (j["space_id"]=="" or rid.fullmatch(j["space_id"]))
 assert isinstance(j.get("name"),str) and 0<len(j["name"])<=80
 assert isinstance(j.get("rooms"),list) and len(j["rooms"])<=20
