@@ -377,11 +377,7 @@ dst_pixelfed() {   # dst_pixelfed UNTERBEFEHL … – läuft mit den Werten von 
             case "$a" in
                 cache)
                     pxf_caches || die "$PXF_LABEL: Zwischenspeicher nicht neu erzeugt (Protokoll: $PXF_LOG)."
-                    pxf_actor   # „optimize:clear“ löscht den Instanz-Akteur – bei Föderation an sofort neu
-                    if [ "$PXF_ID" != darkroom ] && [ "${PXF_FED:-0}" = 1 ]; then   # einmal lokal abrufen, damit /i/actor wieder sofort antwortet
-                        curl -fsS -m 20 -o /dev/null --resolve "$PXF_HOST:443:127.0.0.1" -H 'Accept: application/activity+json' "https://$PXF_HOST/i/actor" 2>/dev/null \
-                            && ok "$PXF_LABEL: /i/actor antwortet" || warn "$PXF_LABEL: /i/actor antwortet (noch) nicht – Föderation prüfen."
-                    fi
+                    pxf_actor   # „optimize:clear“ löscht den Instanz-Akteur – bei Föderation an sofort neu + lokal abgerufen (nie Darkroom)
                     pxf_log pxf_artisan horizon:terminate --no-interaction || true
                     ok "$PXF_LABEL: Zwischenspeicher neu erzeugt" ;;
                 medien)
