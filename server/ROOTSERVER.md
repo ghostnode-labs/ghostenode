@@ -1465,7 +1465,15 @@ Nur Superuser (auch mit Server-Code nie andere): Rollen, entsperren, E-Mail best
 prüfen/offen, Föderation an, Instagram-Import an; mit eingetragenen Freigabe-Geräten zusätzlich Bestätigung auf dem Gerät. 🔞 Darkroom: Admin nur für
 ein Konto, das über GhostNode verknüpft ist und laut Webseite gerade durchs Tor darf (`tools/darkroom-oidc.php liste`, Verified 18+) – ohne lesbare
 Liste keine Rolle; die handelnde Person muss selbst durchs Tor dürfen (Webseite), Registrierung nur die Besitzerin, Sperre hart/weich nur in der Karte
-„🔞 Darkroom – Sperre“; bei Not-Aus nur lesen, sperren, Zwischenspeicher.
+„🔞 Darkroom – Sperre“; bei Not-Aus nur lesen, sperren, Zwischenspeicher. Bei Not-Aus der Webseite nimmt die Zentrale keine Schutz senkenden Aufgaben an.
+Darkroom-Kontonamen erscheinen nie im Audit-/Freigabe-Protokoll (`[Konto]`), und Darkroom-Aufgaben in der Freigabe-Liste/Admin-App sieht und bestätigt nur,
+wer selbst gerade durchs Tor dürfte. Eigene Domains (Haupt-, Zweit-Domain, Dienst-Host) werden nie gesperrt.
+
+**👑 Besitzerin > Superuser:** Der Root-Agent kennt nur, was root festlegt. Darum einmal als root: `ghostnode superuser besitzerin NAME`
+(Webseiten-Benutzername der Besitzerin, `/etc/ghostnode/besitzerin`, 0644 root, genau ein Name; anzeigen: `ghostnode superuser besitzerin`, entfernen:
+`… besitzerin --entfernen`). Danach gilt sie für den Agent wie ein Superuser (auch ohne Superuser-Liste; Freigabe-Geräte gelten genauso), für die Webseite
+nur, wenn das Konto mit diesem Namen wirklich die Besitzerin ist. Die Zentrale kann diese Datei nie schreiben. Dienste-Aufträge nimmt der Agent nur von
+Superusern/der eingetragenen Besitzerin an – nie mit Server-Code oder der Freigabe eines normalen Admins.
 
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
