@@ -327,6 +327,10 @@ for f, (cuts, pairs) in SPEC.items():
     for c in cuts: s = cut(s, *c, f)
     for c in BCUTS.get(f, []): b = cut(b, *c, f + ' (BASE)')
     for n, o in pairs: s = back(s, n, o, f)
+    # 2026-12-13: Umbenennung Superuser → RootAdmin (nur Wortlaut in Texten/Kommentaren): BASE ist der alte Stand, daher beide Seiten auf ein Wort normalisieren
+    import re
+    rn = lambda x: re.sub(r'RootAdmins?|Superusern|Superusers?|Superuser', 'RA', x).replace('ghostnode rootadmin', 'ghostnode superuser')
+    s = rn(s); b = rn(b)
     print('%s %s' % ('GLEICH' if s == b else 'ANDERS', f))
     if s != b:
         import difflib; sys.stdout.writelines(list(difflib.unified_diff(b.splitlines(True), s.splitlines(True), 'BASE', 'zurückgerechnet', n=1))[:40])
