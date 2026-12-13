@@ -393,7 +393,7 @@ function sv_fg_card(): string {
 
 function admin_server_view(): void {
     $s = sv_status();
-    $res = sv_results(); $pend = sv_pending();
+    $res = dst_results_visible(sv_results(), current_user()); $pend = array_values(array_filter(sv_pending(), fn($p) => ($p['action'] ?? '') !== 'dienst' || dst_allowed(current_user())));   // 🧩 Dienste-Ergebnisse nur Superuser/Besitzerin
     $when = fn($t) => $t ? date('d.m. H:i', (int)$t) : '–';
     $btn = function (string $do, string $label, string $confirm = '', string $arg = '') {
         if (!sv_can_act() || (!sv_is_superuser() && sv_superuser_only($do, $arg))) return '<button class="btn btn-sm" disabled title="' . (sv_can_act() ? 'Nur Superuser' : 'Nur Superuser oder Admins mit Server-Code (ghostnode agent-2fa) bzw. Freigabe-Gerät (ghostnode freigabe)') . '">' . e($label) . '</button>';

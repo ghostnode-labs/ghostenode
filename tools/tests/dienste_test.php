@@ -163,6 +163,12 @@ $html = dst_view(current_user(), ['mastodon' => $mst], []);
 preg_match('/dst-card dst-darkroom.*?<\/div><\/details><\/div>|dst-card dst-darkroom.*$/s', $html, $dm); $dh = $dm[0] ?? '';
 t($dh !== '' && !str_contains($dh, 'name="set_fed"') && !str_contains($dh, 'domsperren') && str_contains($dh, 'immer aus') && str_contains($dh, 'Nur Ansicht') && str_contains($dh, 'tab=server'),
   'Darkroom-Karte: keine Föderation, keine Domains, Nur-Ansicht-Grund, Sperre nur in der Server-Karte');
+$rs = [['action' => 'dienst', 'arg' => 'darkroom suche anna', 'state' => 'ok', 'out' => '@anna · #3', 'started' => 1], ['action' => 'dienst', 'arg' => 'mastodon suche bob', 'state' => 'ok', 'out' => '@bob', 'started' => 1],
+    ['action' => 'backup', 'arg' => '', 'state' => 'ok', 'out' => 'x', 'started' => 1]];
+$vis = dst_results_visible($rs, current_user());
+t(count($vis) === 3 && $vis[0]['out'] === '' && $vis[0]['arg'] === 'darkroom …' && $vis[1]['out'] === '@bob', 'Ergebnisse: Darkroom-Ausgaben nur für Personen, die durchs Tor dürfen');
+t(count(dst_results_visible($rs, user_load($ADM))) === 1, 'Ergebnisse: normale Admins sehen keine Dienste-Aufträge (auch nicht im Server-Bereich)');
+t(str_contains((string)file_get_contents($root . '/inc/admin/server_tab.php'), '$res = dst_results_visible(sv_results(), current_user());'), 'Server-Bereich filtert die Ergebnisliste');
 set_setting('discord_nsfw_off', '1');
 t(dr_deny_reason(current_user()) === 'panik' || dr_deny_reason(current_user()) !== '', 'Not-Aus: Darkroom-Aufgaben gesperrt (Tor-Prüfung)'); set_setting('discord_nsfw_off', '');
 

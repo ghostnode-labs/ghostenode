@@ -169,6 +169,23 @@ function admin_dst_post(string $act, array $in): string {
     return sv_request('dienst', $arg, (string)($in['otp'] ?? ''));
 }
 
+/**
+ * Ergebnisse für die Anzeige: „dienst“-Aufträge (Kontonamen, Rollen) sehen nur Superuser/Besitzerin – auch nicht in der Liste des Server-Bereichs;
+ * Ausgaben von 🔞 Darkroom-Aufträgen nur, wer selbst gerade durchs Tor dürfte (sonst nur Zustand ohne Ausgabe).
+ */
+function dst_results_visible(array $results, ?array $me): array {
+    $ok = dst_allowed($me); $dr = null; $out = [];
+    foreach ($results as $r) {
+        if (($r['action'] ?? '') !== 'dienst') { $out[] = $r; continue; }
+        if (!$ok) continue;
+        if (str_starts_with((string)($r['arg'] ?? ''), 'darkroom ')) {
+            $dr = $dr ?? (dst_dr_block($me) === '');
+            if (!$dr) { $r['out'] = ''; $r['arg'] = 'darkroom …'; }
+        }
+        $out[] = $r;
+    }
+    return $out;
+}
 // ---------------------------------------------------------------- Darstellung
 function dst_row(string $k, string $v, string $cls = ''): string {
     return '<div class="sv-k"><span>' . e($k) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . $v . '</b></div>';
@@ -299,7 +316,7 @@ function dst_results_card(?array $me, array $results, bool $can): string {
 function admin_dienste_view(?array $me = null): void {
     $me = $me ?? current_user();
     if (!dst_allowed($me)) { echo '<div class="panel"><p class="muted">Die Dienste-Verwaltung ist nur für Superuser und die Besitzerin.</p></div>'; return; }
-    echo dst_view($me, sv_status(), sv_results());
+    echo dst_view($me, sv_status(), dst_results_visible(sv_results(30), $me));
 }
 function dst_view(array $me, ?array $status, array $results): string {
     $su = sv_is_superuser($me);

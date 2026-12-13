@@ -215,9 +215,11 @@ if s.count(a20) == 1: s = s.replace(a20, "'ghostnode-mastodon', 'ghostnode-docs'
 # ☁️ Nextcloud-Werkzeuge (Block gn-nctool-agent, Test nextcloud_root_test.sh): Block wörtlich vor special_action, Aufruf in special_action, su_only – genau diese Stellen
 a21 = "def special_action(act, arg):\n    # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben\n"
 u21 = seg('# >>> gn-nctool-agent', 'def special_action(act, arg):\n')
-if u21 and s.count(a21) == 1: s = s.replace(a21, u21 + a21 + "    if act == 'nc_tool': return nct_action(arg)   # ☁️ Nextcloud-Werkzeuge (Block gn-nctool-agent)\n")
+if u21 and s.count(a21) == 1: s = s.replace(a21, u21 + a21 + "    if act == 'nc_tool': return nct_action(arg)   # ☁️ Nextcloud-Werkzeuge (Block gn-nctool-agent)\n"
+    + "    if act == 'dienst': return dst_action(arg)   # 🧩 Zentrale → Dienste (Block gn-dienste-agent)\n")   # u21 enthält auch den Block gn-dienste-agent (steht direkt danach)
 a22 = "    if act == 'mstdn_quelle': return arg in ('original', 'ghostnode')               # Mastodon-Abbilder umschalten (Neubau/Neustart)\n"
-if s.count(a22) == 1: s = s.replace(a22, a22 + "    if act == 'nc_tool': return nct_su_only(arg)                                    # ☁️ 2FA abschalten, Papierkorb/Versionen aller Konten leeren\n")
+if s.count(a22) == 1: s = s.replace(a22, a22 + "    if act == 'nc_tool': return nct_su_only(arg)                                    # ☁️ 2FA abschalten, Papierkorb/Versionen aller Konten leeren\n"
+    + "    if act == 'dienst': return dst_su_only(arg)                                     # 🧩 Rollen, entsperren, freigeben, Registrierung/Föderation/Import an\n")
 a23 = "        seal = None\n        log('ausgeführt %s von %s' % (act, by))\n"
 if s.count(a23) == 1: s = s.replace(a23, "        seal = None\n        if act == 'nc_tool': cmd = nct_env(cmd, by, fgnote)   # ☁️ Herkunft + geprüftes Superuser-Merkmal (gn-nctool-agent)\n        log('ausgeführt %s von %s' % (act, by))\n")
 a24 = "   # nie Passwörter/Schlüssel in results/ (für die Webseite lesbar)\n"

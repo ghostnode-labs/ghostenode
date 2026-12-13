@@ -1443,6 +1443,30 @@ zusätzlich immer **Verified 18+** mit eingeschaltetem NSFW-Schalter, Zwei-Fakto
 - **Regeln:** feste Schutzsätze (nur Volljährige, nur mit Einverständnis) + Text der Besitzerin aus `/etc/ghostnode/darkroom-regeln.json`
   (JSON-Liste, root-eigen; bis dahin ein sichtbarer Platzhalter).
 
+## Dienste in der Zentrale (🧩 Mastodon, Pixelfed, Darkroom – Block `gn-dienste`)
+Zentrale → 🖥 Server & Dienste → **🧩 Dienste** – nur für Superuser und die Besitzerin (nie normale Admins, nie Admin-App), jede Aufgabe mit frischem
+Passwort + 2FA. Die Webseite legt den Auftrag `dienst` mit `DIENST BEFEHL [WERT …]` ab, der Root-Agent prüft ihn gegen seine eigene Liste
+(Block `gn-dienste-agent`) und ruft `ghostnode mastodon|pixelfed|darkroom …` auf; das Root-Script prüft ein drittes Mal und gibt die Werte einzeln an
+tootctl, `bin/rails runner` (nur `-e GN_*=`) bzw. PHP (nur Umgebung) – nie eine Shell, nie Passwörter.
+
+| Im Terminal | Wirkung |
+|---|---|
+| `ghostnode mastodon\|pixelfed\|darkroom zahlen` | Konten, Anträge, gesperrte Konten, Warteschlange (Sidekiq bzw. Horizon-Queues) |
+| `… benutzer suche TEXT` · `… benutzer antraege` | höchstens 20 Treffer · offene Anträge (ohne E-Mail-Adressen) |
+| `… benutzer rolle NAME admin\|moderator\|keine` | Moderator nur Mastodon; Owner und das Pixelfed-Notfall-Konto nie; Rollen des Webseiten-Abgleichs (Superuser → Admin, Rollen Moderator/Admin/Owner) werden nicht entzogen (Hinweis) |
+| `… benutzer sperren\|entsperren\|bestaetigen\|freigeben NAME` | Konten mit Rolle werden nicht gesperrt; vom Bann-/Zugangs-Abgleich gesperrte Konten nie entsperrt |
+| `ghostnode mastodon\|pixelfed domain liste\|sperren D\|freigeben D` | eigene Domains nie, IFTAS-Domains nie freigeben; im Darkroom gar nicht |
+| `… pflege cache` · `… pflege medien [TAGE]` | Mastodon: `tootctl cache clear` / `tootctl media remove --days 7–90`; Pixelfed: `config:cache`, Instanz-Akteur + `/i/actor` (Föderation an) / `media:gc` |
+| `ghostnode mastodon admin-abgleich` · `ghostnode pixelfed\|darkroom sync` | Rollen- und Superuser-Admin-Abgleich mit der Webseite |
+| `ghostnode pixelfed\|darkroom einstellen …` | `--registrierung=`, `--foederation=` (nur Pixelfed), `--bild-mb=`, `--video-mb=`, `--bio=1–2000`, `--name=1–100`, `--bildtext=1–5000`, `--album=1–20`, `--import=an\|aus` (Instagram) – gespeichert in der Konfiguration, `update` behält sie |
+| `ghostnode mastodon einstellen --registrierung=aus\|pruefung\|offen` | Zeichengrenzen sind in Mastodon fest eingebaut (eigener Fork) |
+
+Nur Superuser (auch mit Server-Code nie andere): Rollen, entsperren, E-Mail bestätigen, Anträge freigeben, Domains freigeben, Registrierung
+prüfen/offen, Föderation an, Instagram-Import an; mit eingetragenen Freigabe-Geräten zusätzlich Bestätigung auf dem Gerät. 🔞 Darkroom: Admin nur für
+ein Konto, das über GhostNode verknüpft ist und laut Webseite gerade durchs Tor darf (`tools/darkroom-oidc.php liste`, Verified 18+) – ohne lesbare
+Liste keine Rolle; die handelnde Person muss selbst durchs Tor dürfen (Webseite), Registrierung nur die Besitzerin, Sperre hart/weich nur in der Karte
+„🔞 Darkroom – Sperre“; bei Not-Aus nur lesen, sperren, Zwischenspeicher.
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
