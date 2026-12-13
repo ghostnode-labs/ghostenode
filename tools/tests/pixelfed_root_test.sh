@@ -367,6 +367,14 @@ echo 8.5.4 > "$T/phpver"; PXF_PHPV=8.4; : > "$OUT"; pxf_php_check; [ "$?" = 1 ] 
 cp "$PXF_PHP_BIN_DIR/php8.4" "$PXF_PHP_BIN_DIR/php8.5"; PXF_PHPV=8.5; : > "$OUT"; pxf_php_check; [ "$?" = 1 ] && has "$OUT" "apt install --only-upgrade 'php8\\.5\\*'"; t $(( $? == 0 )) "PHP 8.5.4 (Pool 8.5) → Warnung mit „apt install --only-upgrade 'php8.5*'“"
 PXF_PHPV=8.4; echo 8.5.12 > "$T/phpver"; : > "$OUT"; pxf_php_check; [ "$?" = 0 ] && ! has "$OUT" WARN; t $(( $? == 0 )) "PHP 8.5.12 → keine Warnung"
 echo "Kaputt" > "$T/phpver"; : > "$OUT"; pxf_php_check; [ "$?" = 0 ] && ! has "$OUT" WARN; t $(( $? == 0 )) "PHP-Version nicht ermittelbar → keine Warnung, kein Abbruch"
+# Distro-Paket mit zurückportierten Sicherheitskorrekturen (Ubuntu 8.5.4-0ubuntu1.8 = Kandidat) → kein Abbruch, nur Hinweis
+echo 8.5.4 > "$T/phpver"; PXF_PHPV=8.5
+dpkg-query() { case "$*" in *php8.5-fpm*) printf '%s' "${DPKGV:-}"; [ -n "${DPKGV:-}" ];; *) return 1;; esac; }
+APT_SAVE=$APT
+DPKGV=8.5.4-0ubuntu1.8; APT=" php8.5-fpm:8.5.4-0ubuntu1.8 "; : > "$OUT"; pxf_php_check; [ "$?" = 0 ] && ! has "$OUT" WARN && has "$OUT" "Distro-Paket"; t $(( $? == 0 )) "PHP 8.5.4 aus Ubuntu-Paket (aktueller Kandidat) → kein Abbruch, Hinweis Distro-Paket"
+DPKGV=8.5.4-0ubuntu1.7; APT=" php8.5-fpm:8.5.4-0ubuntu1.8 "; : > "$OUT"; pxf_php_check; [ "$?" = 1 ] && has "$OUT" WARN; t $(( $? == 0 )) "Ubuntu-Paket, aber neuerer Kandidat da → Warnung (apt upgrade fehlt)"
+DPKGV=8.5.4-1+0~20261201.1+debian12~1.gbp~sury; APT=" php8.5-fpm:8.5.4-1+0~20261201.1+debian12~1.gbp~sury "; : > "$OUT"; pxf_php_check; [ "$?" = 1 ]; t $(( $? == 0 )) "Fremde Quelle (Sury) → keine Distro-Ausnahme"
+unset -f dpkg-query; APT=$APT_SAVE; unset DPKGV
 echo 8.5.4 > "$T/phpver"; : > "$OUT"; : > "$LOG"; pxf_status >/dev/null 2>&1; has "$OUT" 'WARN Pixelfed: PHP 8\.5\.4'; t $(( $? == 0 )) "status warnt vor zu altem PHP"
 : > "$OUT"; pxf_check >/dev/null 2>&1; has "$OUT" 'WARN Pixelfed: PHP 8\.5\.4'; t $(( $? == 0 )) "check warnt vor zu altem PHP"
 : > "$OUT"; : > "$LOG"; ARGS=(); ( set -e; pxf_install update ) >/dev/null 2>&1; rc=$?

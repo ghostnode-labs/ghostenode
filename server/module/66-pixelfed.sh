@@ -470,9 +470,22 @@ pxf_php_full() {   # volle PHP-Version der Instanz (z. B. 8.5.4) auf stdout; Rü
     [ -n "$v" ] && echo "$v"
 }
 pxf_ver_ge() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$2" ]; }   # pxf_ver_ge A B → A ≥ B (Versionsvergleich)
+pxf_php_distro() {   # pxf_php_distro PAKET → Paketversion auf stdout, wenn Ubuntu/Debian-Paket (…ubuntu…/…+deb…/…-N) UND installiert = Kandidat der Quelle; sonst 1
+    command -v dpkg-query >/dev/null 2>&1 && command -v apt-cache >/dev/null 2>&1 || return 1
+    local inst cand
+    inst=$(dpkg-query -W -f='${Version}' "$1" 2>/dev/null) || return 1
+    printf '%s' "$inst" | grep -Eq '(ubuntu|\+deb[0-9]+|\+deb|-[0-9]+$)' || return 1
+    printf '%s' "$inst" | grep -Eq 'sury|~deb' && return 1   # fremde Quelle (z. B. Sury) → dort gibt es echte neue Versionen
+    cand=$(apt-cache policy "$1" 2>/dev/null | sed -n 's/^ *Candidate: *//p' | head -n 1)
+    [ -n "$cand" ] && [ "$cand" = "$inst" ] || return 1
+    printf '%s\n' "$inst"
+}
 pxf_php_check() {   # 0 = PHP ok (oder nicht ermittelbar), 1 = älter als PXF_PHP_MIN (Warnung mit Befehl zur Behebung; Abbruch entscheidet der Aufrufer)
-    local v fix; v=$(pxf_php_full) || return 0
+    local v fix pv; v=$(pxf_php_full) || return 0
     pxf_ver_ge "$v" "$PXF_PHP_MIN" && return 0
+    # Distro-Paket (Ubuntu/Debian): Sicherheitskorrekturen werden zurückportiert, die Upstream-Nummer bleibt (z. B. 8.5.4-0ubuntu1.8).
+    # Ist das installierte Paket der aktuelle Stand der Quelle, gilt es als gepflegt → nur Hinweis, kein Abbruch.
+    pv=$(pxf_php_distro "php${PXF_PHPV:-$PXF_PHP}-fpm") && { ok "$PXF_LABEL: PHP $v aus dem Distro-Paket ($pv, Sicherheitskorrekturen von Ubuntu/Debian zurückportiert) – aktueller Stand der Paketquelle"; return 0; }
     if pxf_ver_ge "${PXF_PHPV:-$PXF_PHP}" "${PXF_PHP_MIN%.*}"; then fix="apt install --only-upgrade 'php${PXF_PHPV:-$PXF_PHP}*'  (danach: ghostnode $PXF_CMD update)"
     else fix="PHP ${PXF_PHP_MIN%.*} einrichten (apt install php${PXF_PHP_MIN%.*}-cli php${PXF_PHP_MIN%.*}-fpm …), dann PXF_PHPV='${PXF_PHP_MIN%.*}' in $PXF_CONF setzen und: ghostnode $PXF_CMD update"; fi
     warn "$PXF_LABEL: PHP $v (php${PXF_PHPV:-$PXF_PHP}) ist älter als $PXF_PHP_MIN – die Sicherheitshinweise zu Pixelfed $PXF_PHP_MIN_AB verlangen mindestens $PXF_PHP_MIN. Beheben: $fix"
