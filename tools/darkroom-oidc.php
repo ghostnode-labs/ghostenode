@@ -7,7 +7,7 @@
  *       OIDC-App „🔞 GhostNode-Darkroom“ anlegen/prüfen: Recht darkroom.access, genau eine Weiterleitung …/auth/oidc/callback. Anmelden darf
  *       nur, wer JETZT auch durch das Tor dürfte (dr_deny_reason: Verified 18+, kein Not-Aus …) – siehe oidc_user_allowed.
  *       Ausgabe (JSON, nur stdout): {"client_id": "gnc_…", "secret": "gns_…" | "", "created": bool}
- *   php tools/darkroom-oidc.php remove     App löschen (alle Anmeldungen widerrufen) + alle Tor-Sitzungen beenden
+ *   php tools/darkroom-oidc.php remove     App löschen (alle Anmeldungen widerrufen) + alle Tor-Sitzungen beenden + Sperre zurück auf „hart“
  *   php tools/darkroom-oidc.php liste      {"v":1,"ok":true,"subs":[…],"gesperrt":[…]} – „gesperrt“ = gesperrt/gebannt/abgelaufen ODER ohne
  *       Verified 18+ (sofort gesperrt, ohne Grenze je Lauf); Not-Aus zählt hier nicht (der schaltet die ganze Instanz ab)
  *   php tools/darkroom-oidc.php zustand    {"v":1,"panik":bool,"wartung":bool,"sperre":"hart|weich"} – Not-Aus/Wartung der Webseite (ghostnode darkroom wache)
@@ -60,6 +60,7 @@ try {
     if ($cmd === 'remove') {
         $removed = oidc_darkroom_client_remove();
         dr_revoke_all();
+        dr_sperre_set('hart', ['id' => null, 'username' => 'ghostnode-root'], 'Root-Script (ghostnode darkroom remove)');   // neu einrichten = wieder Standard hart
         echo json_encode(['removed' => $removed]), "\n";
         exit(0);
     }
