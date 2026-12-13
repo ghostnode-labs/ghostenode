@@ -117,7 +117,7 @@ function dcwidget_card_html(string $join, ?array $res = null): string {
             $h .= '<p class="dc-voice"><span aria-hidden="true">🔊</span> ' . $e($ch) . ': ' . $e(implode(', ', array_slice($names, 0, 8))) . '</p>';
         }
     }
-    $h .= '<p class="dc-join"><a class="btn btn-gold" href="' . e($link) . '" target="_blank" rel="noopener noreferrer">💬 Discord beitreten</a></p>';
+    $h .= '<p class="dc-join"><a class="btn" href="' . e($link) . '" target="_blank" rel="noopener noreferrer">💬 Discord beitreten</a></p>';
     $h .= '<div class="dc-live" data-dc-live data-guild="' . e(dcwidget_guild()) . '"><p class="dc-note">Lädt Inhalte von Discord (US-Anbieter, CLOUD Act) – dabei wird deine IP-Adresse an Discord übertragen.</p>'
         . '<button type="button" class="btn" data-dc-load>Live-Widget von Discord laden</button></div></section>';
     return $h;
