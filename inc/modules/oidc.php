@@ -155,14 +155,15 @@ function oidc_user_allowed(array $app, ?array $u): bool {
     $perm = (string)($app['req_perm'] ?? '');
     if ($perm === '') return true;
     if (!$u) return false;
-    $perms = $u['permissions'] ?? wa_permissions($u);
-    if (!array_intersect(oidc_perm_list($perm), $perms)) return false;
-    // 🔞 Darkroom: das Recht allein reicht nie – dieselbe Prüfung wie das Tor (Verified 18+, kein Not-Aus, keine Wartung …), bei jeder Anmeldung
+    // 🔞 Darkroom: GENAU dieselbe Prüfung wie das Tor (dr_deny_reason: Recht darkroom.access nur bei Sperre „hart“, Verified 18+ immer, kein
+    // Not-Aus, keine Wartung …) + Zwei-Faktor, bei jeder Anmeldung – das Recht allein reicht nie, ohne Recht geht es nur bei Sperre „weich“
     if (in_array('darkroom.access', oidc_perm_list($perm), true)) {
         require_once __DIR__ . '/darkroom.php';
         if (dr_deny_reason($u) !== '') return false;
-        if (dr_2fa_reason(isset($u['totp_secret']) ? $u : (user_load((int)$u['id']) ?: $u)) !== '') return false;   // Zwei-Faktor IMMER (Konto); die Anmeldung selbst prüft oauth.php
+        return dr_2fa_reason(isset($u['totp_secret']) ? $u : (user_load((int)$u['id']) ?: $u)) === '';   // Zwei-Faktor IMMER (Konto); die Anmeldung selbst prüft oauth.php
     }
+    $perms = $u['permissions'] ?? wa_permissions($u);
+    if (!array_intersect(oidc_perm_list($perm), $perms)) return false;
     // Besitzerin 2026-11-30: Zwei-Faktor ist für „Mit GhostNode anmelden“ NICHT mehr Pflicht (man meldet sich ja auf der Webseite an).
     // Wieder einschaltbar mit der Einstellung „oidc_require_2fa“ = 1. Hat ein Konto selbst eine Sicherheitsstufe gewählt (2FA/3FA/4FA),
     // gilt die weiterhin (Prüfung sec_session_ok in oauth.php).
@@ -328,7 +329,7 @@ function oidc_pixelfed_userinfo_extra(array $key, array $user, ?callable $dns = 
         return ['email' => $m, 'email_verified' => true];
     } catch (Throwable $e) { error_log('oidc_pixelfed_userinfo_extra: ' . $e->getMessage()); return []; }
 }
-/** 🔞 Darkroom-App (Recht darkroom.access + Tor-Prüfung) – legt nur ghostnode-root.sh über tools/darkroom-oidc.php an */
+/** 🔞 Darkroom-App (Tor-Prüfung dr_deny_reason: Recht darkroom.access bei Sperre „hart“) – legt nur ghostnode-root.sh über tools/darkroom-oidc.php an */
 function oidc_darkroom_client(string $redirect, bool $rotate = false): array { return oidc_service_client('darkroom', $redirect, $rotate); }
 function oidc_darkroom_client_remove(): bool { return oidc_service_client_remove('darkroom'); }
 /**

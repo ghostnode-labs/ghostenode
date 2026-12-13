@@ -22,7 +22,8 @@ const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Web
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/docs_card.php';   // 📝 Dokumente (CryptPad) – nur Anzeige, prüft system.manage selbst
-require_once __DIR__ . '/pixelfed_card.php';   // 📸 Pixelfed – Anzeige + Aufträge pixelfed_update/pixelfed_backup (prüft system.manage selbst)
+require_once __DIR__ . '/pixelfed_card.php';
+require_once __DIR__ . '/darkroom_card.php';   // 🔞 Darkroom – Sperre hart/weich (umschalten nur die Besitzerin, Passwort + 2FA)   // 📸 Pixelfed – Anzeige + Aufträge pixelfed_update/pixelfed_backup (prüft system.manage selbst)
 require_once __DIR__ . '/nextcloud_card.php';   // ☁️ Nextcloud – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/nextcloud_tools.php';   // ☁️ Nextcloud → Werkzeuge: feste occ-Aufgaben (Auftrag nc_tool, Agent-Block gn-nctool-agent)
 require_once __DIR__ . '/cloud_card.php';
@@ -253,6 +254,7 @@ function admin_server_post(string $act, array $in): string {
         catch (InvalidArgumentException $e) { audit('Server: Firewall-Freigabe abgelehnt', mb_substr($e->getMessage(), 0, 160), 'security'); throw $e; }
         return sv_request('fw_open', $arg, (string)($in['otp'] ?? ''));
     }
+    if ($act === 'sv_dr_sperre') return admin_darkroom_sperre_post(current_user(), $in);   // 🔞 nur die Besitzerin (prüft die Karte)
     if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 Superuser ernennen/entfernen
     if (isset(UF_ADMIN_ACTIONS[$act])) return sv_upd_post($in);   // ⬆️ Update-Freigabe anfragen (freigegeben wird nur per Passkey)
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_NCT_ACTIONS, true)) throw new InvalidArgumentException('Nextcloud-Werkzeuge bitte über „☁️ Nextcloud → Werkzeuge“ (mit Bestätigung).');
@@ -551,6 +553,7 @@ function admin_server_view(): void {
         <?= sv_docs_card($s['docs'] ?? null, current_user()) ?>
         <?= sv_nextcloud_card($s['nextcloud'] ?? null, current_user()) ?>
         <?= sv_pixelfed_card($s['pixelfed'] ?? null, $btn, current_user()) ?>
+        <?= sv_darkroom_card(current_user()) ?>
         <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>
         <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>
         <?= sv_su_card() ?>

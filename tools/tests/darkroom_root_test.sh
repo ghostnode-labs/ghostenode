@@ -25,7 +25,8 @@ grep -qE 'if dr_installed; then dr_run pxf_install pflege \|\| warn' "$RSRC"; t 
 grep -qE '\[ "\$CMD" = darkroom \] && continue' "$RSRC"; t $(( $? == 0 )) "Optionen von „darkroom“ werden durchgereicht"
 grep -q 'darkroom) case "$sub" in wache) return 0' "$HERE/../../server/lib/30-sperre.sh"; t $(( $? == 0 )) "Not-Aus-Wache nimmt nie die globale Sperre"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
-grep -q 'darkroom \[status|install|update \[--domain=darkroom.D\]' <<<"$HELP" && grep -q '🔞 Darkroom: zweite Pixelfed-Instanz' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt den Befehl"
+grep -q 'darkroom \[status|install|update \[--domain=darkroom.D\]' <<<"$HELP" && grep -q '🔞 Darkroom: zweite Pixelfed-Instanz' <<<"$HELP" && grep -q -- '--registrierung=aus|pruefung|offen\] \[--sperre=hart|weich\]' <<<"$HELP"
+t $(( $? == 0 )) "Hilfe nennt den Befehl (mit --sperre und --registrierung=offen)"
 
 # ---- Umgebung (Mocks) – wie pixelfed_root_test.sh, aber mit eigenen Pfaden der zweiten Instanz
 eval "$(grep -E '^PXF_(VERSION|COMMIT|REPO|COMPOSER_VERSION|COMPOSER_SHA256|PHP)=' "$HERE/../../server/module/66-pixelfed.sh")"
@@ -110,6 +111,9 @@ runuser() {
                      ensure) echo "droidc ${*:2}" >> "$LOG"; if [[ " $* " == *" --rotate "* ]]; then echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"gns_0123456789abcdef0123456789abcdef0123456789abcdef","created":true}'
                              else echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"","created":false}'; fi ;;
                      zustand) echo "{\"v\":1,\"panik\":$PANIK,\"wartung\":false}" ;;
+                     sperre) echo "droidc sperre ${*:3}" >> "$LOG"; [ "${SPERRE_FAIL:-0}" = 1 ] && return 1
+                             case " $* " in *" --modus=weich "*) echo weich > "$T/sperre" ;; *" --modus=hart "*) echo hart > "$T/sperre" ;; esac
+                             echo "{\"v\":1,\"sperre\":\"$(cat "$T/sperre" 2>/dev/null || echo hart)\",\"geaendert\":false}" ;;
                      liste) echo "droidc liste" >> "$LOG"; echo "{\"v\":1,\"ok\":true,\"subs\":$SUBS,\"gesperrt\":$GESPERRT}" ;;
                      remove) echo '{"removed":true}'; echo "droidc remove" >> "$LOG" ;;
                    esac ;;
@@ -165,9 +169,9 @@ if command -v openssl >/dev/null && [ -x /usr/sbin/nginx ] && /usr/sbin/nginx -V
     # Anmelden → 302 zur Webseite).
     # Ohne Tor-Sitzung muss JEDER Pfad – auch /register, /auth/sign_up, /password/…, /i/app-email-verify – zur Webseite umleiten (Registrierung aus UND pruefung)
     if [ "$(command id -u)" = 0 ] && command -v curl >/dev/null; then
-        for reg in aus pruefung; do
+        for reg in aus pruefung offen; do   # offen: nur mit Sperre weich wirksam – das Tor steht trotzdem vor /register usw.
             ( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_NOTAUS=0; PXF_LE_LIVE=$N/le; PXF_DIR=$N/www; WEB_DIR=$N/web; DR_WEB_SOCK=$N/web.sock
-              PXF_REG=$reg; MC_ON=1; mcow_live() { [ "${MC_ON:-0}" = 1 ]; }; mcow_env_get() { echo NoReplyGeheim0123456789abcdefghijklmnopqrstuvwx; }
+              PXF_REG=$reg; DR_SPERRE=weich; MC_ON=1; mcow_live() { [ "${MC_ON:-0}" = 1 ]; }; mcow_env_get() { echo NoReplyGeheim0123456789abcdefghijklmnopqrstuvwx; }
               unset -f nginx_h2_listen nginx_h2_on; nginx_h2_listen() { :; }; nginx_h2_on() { :; }; dr_nginx_text 1 ) \
               | awk -v sock="unix:$N/web.sock;" '/^    location = \/_gn_tor\/pruefen/{loc="p"} /^    location @gn_tor_anmelden/{loc="a"} /^    }/{loc=""}
                     index($0, "fastcgi_pass " sock) && loc=="p" { print "        proxy_pass http://127.0.0.1:18081;"; next }
@@ -216,11 +220,26 @@ printf '["Eigene Regel A","Eigene Regel B"]' > "$T/etc/regeln.json"; chmod 600 "
 t $(( $? == 0 )) "Regeln der Besitzerin aus der Datei – Schutzsätze trotzdem angehängt"
 printf '"kaputt"' > "$T/etc/regeln.json"; ( dr_ctx; DR_RULES_FILE=$T/etc/regeln.json; dr_rules_json ) | grep -q 'Platzhalter'; t $(( $? == 0 )) "ungültige Regel-Datei → Platzhalter"
 
-# ---- eigene Registrierung im Darkroom: höchstens „pruefung“ (Antrag hinter dem Tor), Mail nur dafür, nie „offen“
+# ---- eigene Registrierung im Darkroom: „pruefung“ (Antrag hinter dem Tor); „offen“ nur bei Sperre weich (Besitzerin 2026-12-13), Mail nur dafür
 mcow_live() { [ "${MC_ON:-0}" = 1 ]; }; MC_PW=NoReplyGeheim0123456789abcdefghijklmnopqrstuvwx
 mcow_env_get() { [ "$1" = MCOW_NOREPLY_PASS ] && echo "$MC_PW"; return 0; }; mcow_load() { MCOW_HOST=mail.gn.example; MCOW_DOMAIN=gn.example; }
-: > "$OUT"; ARGS=(install --registrierung=offen); ( set -e; cmd_darkroom ) >/dev/null 2>&1; has "$OUT" 'DIE Darkroom: --registrierung=offen gibt es nicht'; t $(( $? == 0 )) "--registrierung=offen wird abgelehnt"
-( dr_ctx; PXF_REG=offen; MC_ON=1; pxf_load; [ "$PXF_REG" = aus ] ) && ( dr_ctx; PXF_REG=offen; MC_ON=1; [ "$(pxf_reg)" = aus ] ); t $(( $? == 0 )) "„offen“ aus der Datei wirkt nie (fail closed)"
+: > "$OUT"; ARGS=(install --sperre=locker); ( set -e; cmd_darkroom ) >/dev/null 2>&1; has "$OUT" 'DIE Darkroom: --sperre=hart\|weich'; t $(( $? == 0 )) "--sperre: nur hart|weich"
+: > "$OUT"; ARGS=(backup --sperre=weich); ( set -e; cmd_darkroom ) >/dev/null 2>&1; has "$OUT" 'DIE Darkroom: --sperre= nur mit install oder update'; t $(( $? == 0 )) "--sperre nur mit install/update"
+rm -f "$T/sperre"
+( dr_ctx; PXF_REG=offen; MC_ON=1; DR_SPERRE=weich; [ "$(pxf_reg)" = offen ] ); t $(( $? == 0 )) "Sperre weich: Registrierung „offen“ wirkt"
+( dr_ctx; PXF_REG=offen; MC_ON=1; DR_SPERRE=hart; [ "$(pxf_reg)" = pruefung ] ); t $(( $? == 0 )) "Sperre hart: „offen“ wirkt als „pruefung“"
+( dr_ctx; PXF_REG=offen; MC_ON=1; [ "$(pxf_reg)" = pruefung ] ); t $(( $? == 0 )) "Sperre unbekannt: „offen“ wirkt als „pruefung“ (fail closed)"
+( dr_ctx; PXF_REG=offen; MC_ON=0; DR_SPERRE=weich; [ "$(pxf_reg)" = aus ] ) && ( dr_ctx; PXF_REG=aus; MC_ON=1; DR_SPERRE=weich; [ "$(pxf_reg)" = aus ] ); t $(( $? == 0 )) "„aus“ bleibt aus; ohne Mailversand immer aus"
+( dr_ctx; PXF_REG=offen; MC_ON=1; DR_SPERRE=weich; PXF_HOST=darkroom.gn.example; pxf_load; [ "$PXF_REG" = offen ] && [ "$DR_SPERRE" = weich ] ); t $(( $? == 0 )) "gespeichertes „offen“ bleibt gespeichert (Wunsch), Sperre der Webseite gelesen"
+echo hart > "$T/sperre"; ( dr_ctx; PXF_CONF=$T/nicht-da.conf; PXF_REG=offen; MC_ON=1; pxf_load; [ "$PXF_REG" = offen ] && [ "$(pxf_reg)" = pruefung ] ); t $(( $? == 0 )) "Webseite sagt hart → „offen“ gespeichert, wirksam „pruefung“"
+echo weich > "$T/sperre"; ( dr_ctx; PXF_CONF=$T/nicht-da.conf; PXF_REG=offen; MC_ON=1; pxf_load; [ "$(pxf_reg)" = offen ] ); t $(( $? == 0 )) "Webseite sagt weich → „offen“ wirkt"
+rm -f "$T/sperre"
+: > "$OUT"; ( dr_ctx; MC_ON=1; PXF_ARG_REG=offen; DR_ARG_SPERRE=hart; pxf_reg_arg; [ "$PXF_REG" = offen ] && [ "$(pxf_reg)" = pruefung ] ) >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && has "$OUT" 'WARN Darkroom: Registrierung „offen“ gibt es nur bei --sperre=weich'; t $(( $? == 0 )) "--registrierung=offen --sperre=hart: herabgestuft auf pruefung, mit Hinweis"
+: > "$OUT"; ( dr_ctx; MC_ON=1; PXF_ARG_REG=offen; DR_ARG_SPERRE=weich; pxf_reg_arg; [ "$(pxf_reg)" = offen ] ) >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && ! has "$OUT" 'WARN Darkroom: Registrierung'; t $(( $? == 0 )) "--registrierung=offen --sperre=weich: erlaubt, kein Hinweis"
+: > "$OUT"; ( dr_ctx; MC_ON=1; PXF_REG=offen; DR_ARG_SPERRE=hart; pxf_reg_arg ) >/dev/null 2>&1; has "$OUT" 'WARN Darkroom: Registrierung „offen“'; t $(( $? == 0 )) "schon gespeichertes „offen“ + Sperre hart: Hinweis bei jedem Lauf"
+: > "$OUT"; ( dr_ctx; PXF_ARG_REG=offen; DR_ARG_SPERRE=weich; pxf_reg_arg ) >/dev/null 2>&1; has "$OUT" 'DIE Darkroom: --registrierung=offen braucht Mailversand'; t $(( $? == 0 )) "offen ohne Mailversand → abgelehnt"
 : > "$OUT"; ( dr_ctx; PXF_ARG_REG=pruefung; pxf_reg_arg ) >/dev/null 2>&1; has "$OUT" 'DIE Darkroom: --registrierung=pruefung braucht Mailversand'; t $(( $? == 0 )) "pruefung ohne Mailversand → abgelehnt"
 ( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_SSO=1; PF_ON=1; PXF_REG=pruefung; MC_ON=1; dr_dotenv_plain ) > "$T/envdrp"
 for k in OPEN_REGISTRATION=false INSTANCE_CUR_REG=true ENFORCE_EMAIL_VERIFICATION=true INSTANCE_CUR_REG_NOTIFY_ADMIN_ON_VERIFY=false MAIL_MAILER=smtp MAIL_HOST=mail.gn.example MAIL_PORT=587 \
@@ -236,7 +255,17 @@ grep -c '^    auth_request /_gn_tor/pruefen;$' "$T/ngdrp443" | grep -qx 1 && [ "
 t $(( $? == 0 )) "nginx (Darkroom, pruefung): Tor unverändert vor allem, Antrag/Passwort gehen hinter dem Tor an Pixelfed"
 r=$( dr_ctx; PXF_REG=pruefung; MC_ON=1; DR_RULES_FILE=$T/nicht-da.json; rules=$(dr_rules_json); [ "$(pxf_reg)" = pruefung ] && python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); print(json.dumps([sys.argv[2]] + l, ensure_ascii=False))' "$rules" "$DR_RULE_REG" )
 python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); assert "von der Moderation geprüft" in l[0] and any("Minderjährige" in x for x in l)' "$r"; t $(( $? == 0 )) "Regeln (pruefung): Hinweis „von der Moderation geprüft“ + Schutzsätze"
-grep -q 'GN_RULES="$rules"' "$HERE/../../server/module/68-darkroom.sh" && grep -q '\[ "$(pxf_reg)" = pruefung \] && rules=' "$HERE/../../server/module/68-darkroom.sh"; t $(( $? == 0 )) "dr_settings setzt den Hinweis nur bei pruefung"
+grep -q 'GN_RULES="$rules"' "$HERE/../../server/module/68-darkroom.sh" && grep -q 'pruefung) rules=.*"$DR_RULE_REG")' "$HERE/../../server/module/68-darkroom.sh" \
+    && grep -q 'offen) rules=.*"$DR_RULE_REG_OFFEN")' "$HERE/../../server/module/68-darkroom.sh"; t $(( $? == 0 )) "dr_settings: Hinweis je nach wirksamer Registrierung (pruefung bzw. offen)"
+( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_SSO=1; PF_ON=1; PXF_REG=offen; DR_SPERRE=weich; MC_ON=1; dr_dotenv_plain ) > "$T/envdro"
+grep -qx 'OPEN_REGISTRATION=true' "$T/envdro" && grep -qx 'INSTANCE_CUR_REG=false' "$T/envdro" && grep -qx 'ENFORCE_EMAIL_VERIFICATION=true' "$T/envdro" && grep -qx 'MAIL_MAILER=smtp' "$T/envdro" \
+    && grep -qx 'ACTIVITY_PUB=false' "$T/envdro" && [ "$(cut -d= -f1 "$T/envdro" | sort | uniq -d | wc -l)" = 0 ]; t $(( $? == 0 )) ".env (Darkroom, offen + weich): offene Registrierung mit E-Mail-Bestätigung, Föderation aus"
+( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_SSO=1; PF_ON=1; PXF_REG=offen; DR_SPERRE=hart; MC_ON=1; dr_dotenv_plain ) > "$T/envdroh"
+grep -qx 'OPEN_REGISTRATION=false' "$T/envdroh" && grep -qx 'INSTANCE_CUR_REG=true' "$T/envdroh"; t $(( $? == 0 )) ".env (Darkroom, offen gespeichert + hart): wirkt als Antrag (pruefung)"
+( dr_ctx; PXF_HOST=darkroom.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_NOTAUS=0; PXF_REG=offen; DR_SPERRE=weich; MC_ON=1; dr_nginx_text 1 ) | awk '/^server \{/{s++} s==2' > "$T/ngdro443"
+grep -c '^    auth_request /_gn_tor/pruefen;$' "$T/ngdro443" | grep -qx 1 && [ "$(grep -c 'auth_request off' "$T/ngdro443")" = 5 ] && ! has "$T/ngdro443" 'location = /register'
+t $(( $? == 0 )) "nginx (Darkroom, offen): Tor unverändert vor allem (auch /register), Registrierung nur hinter dem Tor"
+r=$( dr_ctx; PXF_REG=offen; DR_SPERRE=weich; MC_ON=1; echo "$DR_RULE_REG_OFFEN" ); case "$r" in *"durch das Tor"*"Verified 18+"*) t 1 "Regeln (offen): Hinweis „wer durch das Tor kommt (Verified 18+)“" ;; *) t 0 "Regeln (offen): Hinweis fehlt" ;; esac
 
 # ---- fail closed: ohne Webseite / ohne auth_request / alte Webseite → nichts eingerichtet
 mkdir -p "$PXF_LE_LIVE/darkroom.gn.example"; echo cert > "$PXF_LE_LIVE/darkroom.gn.example/fullchain.pem"; echo key > "$PXF_LE_LIVE/darkroom.gn.example/privkey.pem"
@@ -270,12 +299,36 @@ grep -qx 'GN_DESC=GhostNode Darkroom – nur mit Verified 18+.' "$T/set-env" && 
 [ -f "$CONF_DIR/backup.d/darkroom.sh" ] && has "$CONF_DIR/backup.d/darkroom.sh" 'gn_dr_rcpt_ok'; t $(( $? == 0 )) "Backup-Hook backup.d/darkroom.sh (nur verschlüsselt)"
 python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["url"]=="https://darkroom.gn.example" and d["federation"] is False' "$DR_STATE"; t $(( $? == 0 )) "Stand darkroom.json"
 has "$OUT" 'OK Darkroom-Tor aktiv'; t $(( $? == 0 )) "Prüfung: ohne Anmeldung leitet jede Adresse zur Webseite um"
+! has "$LOG" '^droidc sperre --modus' && [ ! -e "$T/sperre" ]; t $(( $? == 0 )) "install ohne --sperre: Sperre der Webseite unverändert (Standard hart)"
 DBPW=$(sed -n "s/^PXF_DB_PASS='\(.*\)'\$/\1/p" "$T/etc/darkroom.env"); OIDCSEC=gns_0123456789abcdef0123456789abcdef0123456789abcdef
 SECRETS_RX="$KEY|$DBPW|$OIDCSEC"
 ! grep -qE "$SECRETS_RX" "$ARGV" "$LOG"; t $(( $? == 0 )) "kein Geheimnis (Tor-Schlüssel, DB, OIDC) in argv oder Protokoll"
 ! grep -qE "$SECRETS_RX" "$OUT" "$T/screen1" "$DR_STATE" "$DRC"; t $(( $? == 0 )) "kein Geheimnis in Ausgaben, Stand oder darkroom.conf"
 grep -q "$KEY" "$DR_DIR/.env" 2>/dev/null; t $(( $? != 0 )) "Tor-Schlüssel nie in der .env von Pixelfed (Pixelfed kennt ihn nicht)"
 grep -qE "^APP_KEY=base64:[A-Za-z0-9+/]{43}=\$" "$DR_DIR/.env"; t $(( $? == 0 )) "Darkroom: APP_KEY von root erzeugt (base64, vorhanden)"
+# --sperre=weich bei update: auf der Webseite gespeichert (Werkzeug als Web-Benutzer), vor dem Rest
+: > "$OUT"; : > "$LOG"; ARGS=(update --sperre=weich); ( set -e; cmd_darkroom ) >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && has "$LOG" '^droidc sperre --modus=weich$' && [ "$(cat "$T/sperre")" = weich ] && has "$OUT" 'OK Darkroom-Sperre: weich' && grep -q 'darkroom-oidc.php sperre --modus=weich' "$ARGV"
+t $(( $? == 0 )) "update --sperre=weich: auf der Webseite gespeichert $(grep DIE "$OUT")"
+: > "$OUT"; ( SPERRE_FAIL=1; ARGS=(update --sperre=hart); set -e; cmd_darkroom ) >/dev/null 2>&1; has "$OUT" 'DIE Darkroom: Sperre „hart“ ließ sich auf der Webseite nicht speichern'; t $(( $? == 0 )) "Sperre nicht speicherbar → Abbruch"
+ARGS=(status); cmd_darkroom > "$T/st0" 2>&1; grep -q 'Sperre:      weich – ohne Recht darkroom.access' "$T/st0"; t $(( $? == 0 )) "status zeigt die Sperre der Webseite"
+# gespeichert „offen“ (Wunsch), Sperre weich → offen; Besitzerin schaltet in der Zentrale auf hart → Wache stellt binnen 1 min auf „pruefung“
+MC_ON=1; : > "$OUT"; ARGS=(update --registrierung=offen); ( set -e; cmd_darkroom ) >/dev/null 2>&1
+has "$DRC" "^PXF_REG='offen'\$" && grep -qx 'GN_REG=offen' "$T/set-env" && [ "$(cat "$DR_HOMEDIR/reg-wirksam")" = offen ] && ! has "$OUT" 'WARN Darkroom: Registrierung'
+t $(( $? == 0 )) "update --registrierung=offen bei Sperre weich: offen wirksam $(grep -E 'DIE|WARN' "$OUT" | head -2)"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["reg"]=="offen" and d["reg_mail"] is True' "$DR_STATE"; t $(( $? == 0 )) "Stand darkroom.json: gespeicherte Registrierung + Mailweg (für die Anzeige in der Zentrale)"
+echo hart > "$T/sperre"; : > "$T/set-env"; : > "$OUT"; PANIK=false; ARGS=(wache auto); cmd_darkroom
+grep -qx 'GN_REG=pruefung' "$T/set-env" && [ "$(cat "$DR_HOMEDIR/reg-wirksam")" = pruefung ] && has "$OUT" 'OK Darkroom: Registrierung jetzt mit Prüfung'; t $(( $? == 0 )) "weich → hart (Zentrale): Wache stellt „offen“ auf „pruefung“"
+: > "$T/set-env"; cmd_darkroom; [ ! -s "$T/set-env" ]; t $(( $? == 0 )) "Wache: nichts zu tun, solange sich nichts ändert"
+has "$DRC" "^PXF_REG='offen'\$"; t $(( $? == 0 )) "gespeicherter Wunsch „offen“ bleibt"
+: > "$OUT"; ARGS=(update); ( set -e; cmd_darkroom ) >/dev/null 2>&1; has "$OUT" 'WARN Darkroom: Registrierung „offen“ gibt es nur bei --sperre=weich' && grep -qx 'GN_REG=pruefung' "$T/set-env"
+t $(( $? == 0 )) "update bei Sperre hart mit gespeichertem „offen“: Hinweis, wirksam pruefung"
+: > "$OUT"; : > "$LOG"; : > "$T/set-env"; ARGS=(sperre weich); cmd_darkroom > "$T/sp" 2>&1
+[ "$(cat "$T/sperre")" = weich ] && grep -qx 'GN_REG=offen' "$T/set-env" && grep -q 'Sperre:      weich' "$T/sp" && grep -q 'Registrierung: offen' "$T/sp"; t $(( $? == 0 )) "ghostnode darkroom sperre weich: gespeichert, Registrierung sofort wieder offen"
+ARGS=(sperre); cmd_darkroom > "$T/sp2" 2>&1; grep -q 'Sperre:      weich' "$T/sp2"; t $(( $? == 0 )) "ghostnode darkroom sperre: zeigt die Sperre"
+: > "$OUT"; ARGS=(sperre locker); ( cmd_darkroom ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode darkroom sperre'; t $(( $? == 0 )) "sperre: nur hart|weich"
+ARGS=(sperre hart); cmd_darkroom >/dev/null 2>&1; ARGS=(update --registrierung=aus); ( set -e; cmd_darkroom ) >/dev/null 2>&1; has "$DRC" "^PXF_REG='aus'\$"; t $(( $? == 0 )) "zurück: Sperre hart, Registrierung aus"
+MC_ON=0
 # Idempotenz: Schlüssel bleibt
 : > "$LOG"; ARGS=(install); ( set -e; cmd_darkroom ) >/dev/null 2>&1; is "$(sed -n "s/^DR_KEY='\(.*\)'\$/\1/p" "$TOR")" "$KEY" "zweiter install: gleicher Tor-Schlüssel (Sitzungen bleiben gültig)"
 ! has "$LOG" '^checkout ' && ! has "$LOG" 'artisan (key:generate|migrate)'; t $(( $? == 0 )) "zweiter install: kein Code-Wechsel, keine Migration"
@@ -305,7 +358,7 @@ PW='Darkroom-Geheim-0815'; : > "$OUT"; : > "$ARGV"
 ( pxf_tty() { return 0; }; logger() { :; }; ARGS=(passwort mara); cmd_darkroom ) <<<"$PW"$'\n'"$PW" >/dev/null 2>&1
 [ "$(cat "$T/pw-stdin")" = "$PW" ] && grep -qx 'GN_NAME=mara' "$T/pw-env" && has "$OUT" 'OK Darkroom: Passwort für @mara gesetzt' && has "$DR_LOG" 'passwort: lokales Passwort für @mara \(Konto 21\)' && ! grep -qF "$PW" "$ARGV" "$OUT" "$DR_LOG" "$LOG"
 t $(( $? == 0 )) "ghostnode darkroom passwort NAME: in der Darkroom-Instanz (eigenes Protokoll), Passwort nur über stdin"
-grep -q 'compgen -W "status install update passwort backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung kennt passwort"
+grep -q 'compgen -W "status install update sperre passwort backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung kennt passwort + sperre"
 
 # ---- Backup: nur verschlüsselt
 : > "$OUT"; ARGS=(backup); ( set -e; cmd_darkroom ) >/dev/null 2>&1; is "$?" "1" "Handbackup ohne age-Empfänger → Abbruch"

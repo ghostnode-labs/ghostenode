@@ -948,11 +948,12 @@ pxf_state() {
     local ss=$PXF_HOME/sync-stand.json sy_t=0 sy_u=0 sy_h=0 ift=0
     sy_t=$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(int(d["time"]), int(d["ueber"]), int(d["hard"]))' "$ss" 2>/dev/null || echo '0 0 0'); read -r sy_t sy_u sy_h <<<"$sy_t"
     ift=$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("managed",[])))' "$PXF_HOME/iftas.json" 2>/dev/null || echo 0)
-    printf '{"installed":true,"url":"https://%s","version":"%s","pinned":"%s","commit":"%s","pinned_commit":"%s","php":"%s","sso":%s,"federation":%s,"upload_mb":%s,"panik":%s,"down":%s,"storage_bytes":%s,"admin_file":%s,"rollback_failed":%s,"sync_time":%s,"sync_over":%s,"sync_hard":%s,"iftas_domains":%s,"updated":%s}\n' \
+    printf '{"installed":true,"url":"https://%s","version":"%s","pinned":"%s","commit":"%s","pinned_commit":"%s","php":"%s","sso":%s,"federation":%s,"upload_mb":%s,"panik":%s,"down":%s,"storage_bytes":%s,"admin_file":%s,"rollback_failed":%s,"sync_time":%s,"sync_over":%s,"sync_hard":%s,"iftas_domains":%s,"reg":"%s","reg_mail":%s,"updated":%s}\n' \
         "$PXF_HOST" "${PXF_INSTALLED:-?}" "$PXF_VERSION" "${commit:0:12}" "${PXF_COMMIT:0:12}" "${PXF_PHPV:-?}" "$([ "${PXF_SSO:-0}" = 1 ] && echo true || echo false)" \
         "$([ "${PXF_FED:-0}" = 1 ] && echo true || echo false)" "$(pxf_upload_mb)" "$([ -f "$PXF_HOME/panik-down" ] && echo true || echo false)" \
         "$(pxf_is_down && echo true || echo false)" "$bytes" "$([ -f "$PXF_ADMIN_FILE" ] && echo true || echo false)" "$([ -f "$PXF_HOME/rollback-fehlgeschlagen" ] && echo true || echo false)" \
-        "${sy_t:-0}" "${sy_u:-0}" "${sy_h:-0}" "${ift:-0}" "$(date +%s)" > "$PXF_STATE.tmp"
+        "${sy_t:-0}" "${sy_u:-0}" "${sy_h:-0}" "${ift:-0}" "$(case "${PXF_REG:-aus}" in pruefung|offen) echo "$PXF_REG" ;; *) echo aus ;; esac)" \
+        "$(pxf_mail_avail >/dev/null && echo true || echo false)" "$(date +%s)" > "$PXF_STATE.tmp"   # reg = gespeichert (wirksam: pxf_reg; Darkroom-Karte rechnet mit der Sperre)
     chown root:"${APP_USER:-root}" "$PXF_STATE.tmp" 2>/dev/null || true; chmod 640 "$PXF_STATE.tmp"; mv -f "$PXF_STATE.tmp" "$PXF_STATE"
 }
 

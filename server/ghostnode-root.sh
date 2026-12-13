@@ -24,7 +24,7 @@
 #    docs  Dokumente: CryptPad (optional: ghostnode docs install, docs.<domain> + docs-sandbox.<domain>, „Mit GhostNode anmelden“)
 #    cloud Nextcloud (optional: ghostnode nextcloud install, cloud.<domain>, Docker Compose, „Mit GhostNode anmelden“ mit Recht cloud.access)
 #    pixel Pixelfed (optional: ghostnode pixelfed install, pixel.<domain>, fester Commit, eigener PHP-Pool, „Mit GhostNode anmelden“ mit Recht pixelfed.access)
-#    darkroom zweite Pixelfed-Instanz nur 18+ (optional: ghostnode darkroom install, darkroom.<domain>, Tor vor jeder Anfrage, Recht darkroom.access + Verified 18+)
+#    darkroom zweite Pixelfed-Instanz nur 18+ (optional: ghostnode darkroom install, darkroom.<domain>, Tor vor jeder Anfrage, Verified 18+, Sperre hart = + Recht darkroom.access)
 #    mailcow Mailcow (optional: ghostnode mailcow install → import → umschalten; ersetzt Postfix/Dovecot/rspamd/Roundcube, mail.<domain>)
 #    wings Zweiter Knoten „nur Wings“ (ghostnode install --rolle=wings --fqdn=node2.<domain>): Docker + Wings, ufw, Zertifikat, Backup – ohne Webseite/Datenbank/Mail
 #
@@ -236,10 +236,11 @@ ${b}Einstellungen${z}
                     eigener Valkey (nur Socket), Horizon; Anmeldung nur „Mit GhostNode“ (Recht pixelfed.access), jugendfrei; eigene Registrierung Standard aus,
                     empfohlen „pruefung“ (Antrag, die Moderation prüft; braucht Mailversand über Mailcow oder Postfach); passwort NAME = lokales Passwort setzen;;
                     Föderation Standard aus; Not-Aus → nginx 503 + Pool aus; update = Backup → Sicherungspunkt → neuer Stand, sonst Rücknahme (nie durch „ghostnode update“)
-  darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung]|passwort NAME|backup|remove [--daten-loeschen]|logs]
+  darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     🔞 Darkroom: zweite Pixelfed-Instanz (gleicher fester Stand) auf darkroom.<domain> – jede Anfrage erst durchs Tor der Webseite
-                    (nginx auth_request: angemeldet + Recht darkroom.access + Verified 18+ + kein Not-Aus); Föderation immer aus; Registrierung Standard aus,
-                    höchstens „pruefung“ (Antrag hinter dem Tor, Mail nur dafür) – nie offen;
+                    (nginx auth_request: angemeldet + Verified 18+ + Zwei-Faktor + kein Not-Aus; Sperre hart (Standard) zusätzlich Recht darkroom.access,
+                    weich ohne das Recht); Föderation immer aus; Registrierung Standard aus, „pruefung“ = Antrag hinter dem Tor, „offen“ nur bei Sperre
+                    weich (sonst wirkt sie als „pruefung“), Mail nur dafür;
                     noindex; Not-Aus → Tor sofort zu + Wartung; Backup nur verschlüsselt; braucht die Webseite auf diesem Server
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
@@ -400,7 +401,7 @@ _ghostnode() {
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update sperre passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs admin register theme abzeichen farben rollen quelle bauen fetcher" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = mastodon ] && [ "$prev" = fetcher ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -537,7 +538,7 @@ for a in "$@"; do
            case "$CMD" in dns|nameserver) continue ;; esac
            case "$CMD" in docs|dokumente|cryptpad) continue ;; esac
            case "$CMD" in pixelfed|pixel) continue ;; esac   # status|install --domain= --bild-mb= --video-mb= --foederation= --registrierung=|update|passwort NAME|backup|remove --daten-loeschen|wache auto|sync auto
-           [ "$CMD" = darkroom ] && continue   # status|install --domain= --bild-mb= --video-mb= --registrierung=|update|passwort NAME|backup|remove --daten-loeschen|wache auto|sync auto
+           [ "$CMD" = darkroom ] && continue   # status|install --domain= --bild-mb= --video-mb= --registrierung= --sperre=|update|sperre hart|weich|passwort NAME|backup|remove --daten-loeschen|wache auto|sync auto
            case "$CMD" in nextcloud|nc) continue ;; esac   # status|install --domain=|update|remove --daten-loeschen|occ … (Optionen gehen an occ)|sso an|aus|speicher an --host= --user= --port= --stdin   # status|install --domain= --sandbox=|admin add KEY|quota MB --upload=|supporter status|sync|office an --lizenz-ok|sso nur|offen
            case "$CMD" in waechter|watchdog) continue ;; esac   # einrichten --ziel= --ip= --standard|pruefen --leise|check add NAME TYP ZIEL|entfernen --ja …   # status|install|domain add D|eintrag add D NAME TYP WERT|… --ns1= --ttl= --datei= --namen= --aktivieren
            [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …

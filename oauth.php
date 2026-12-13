@@ -100,8 +100,9 @@ if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B
     $rp = (string)($req[0]['req_perm'] ?? '');
     $hasPerm = (bool)array_intersect(oidc_perm_list($rp), $u['permissions'] ?? wa_permissions($u));   // „a|b“: eines genügt (Mailcow)
     $drWhy = '';
-    if ($hasPerm && in_array('darkroom.access', oidc_perm_list($rp), true)) { require_once __DIR__ . '/inc/modules/darkroom.php'; $drWhy = dr_deny_reason($u) ?: dr_2fa_reason(user_load((int)$u['id']) ?: $u); }
-    if ($drWhy !== '') {   // 🔞 Darkroom: Recht da, aber das Tor sagt nein (Verified 18+, Not-Aus …) – Grund nennen
+    // 🔞 Darkroom: immer der Grund des Tors (Recht nur bei Sperre „hart“, Verified 18+, Not-Aus, Zwei-Faktor …) – auch ohne Recht (Sperre „weich“)
+    if (in_array('darkroom.access', oidc_perm_list($rp), true)) { require_once __DIR__ . '/inc/modules/darkroom.php'; $drWhy = dr_deny_reason($u) ?: dr_2fa_reason(user_load((int)$u['id']) ?: $u) ?: 'fehler'; }
+    if ($drWhy !== '') {   // 🔞 Darkroom: das Tor sagt nein – Grund nennen
         audit('App-Anmeldung verweigert', $req[0]['name'] . ' – ' . dr_reason_text($drWhy), 'security');
         if ($none) $back(['error' => 'access_denied']);
         $err = dr_reason_text($drWhy);

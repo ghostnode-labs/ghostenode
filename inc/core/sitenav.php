@@ -132,8 +132,8 @@ function sitenav_model(?array $u): array {
     if ($u && ($t = sitenav_target('@docs', 'docs.access', $u)) !== '') $cand['@docs'] = ['href' => $t, 'icon' => '📝', 'title' => 'Dokumente', 'desc' => 'Ende-zu-Ende-verschlüsselte Texte, Tabellen und Whiteboards (CryptPad)', 'lock' => false, 'private' => false];
     // 📸 Bilder (Pixelfed): nur mit Recht pixelfed.access und eingerichtetem Dienst (Adresse aus der OIDC-App „pixelfed“)
     if ($u && ($t = sitenav_target('@pixel', 'pixelfed.access', $u)) !== '') $cand['@pixel'] = ['href' => $t, 'icon' => '📸', 'title' => 'Bilder', 'desc' => 'Fotos teilen – jugendfrei, mit dem GhostNode-Konto (Pixelfed)', 'lock' => false, 'private' => false];
-    // 🔞 Darkroom: nur, wenn das Tor diese Person jetzt einlassen würde (inc/modules/darkroom.php dr_link_url) – sonst nicht im HTML
-    if ($u && in_array('darkroom.access', (array)($u['permissions'] ?? []), true)) {
+    // 🔞 Darkroom: nur, wenn das Tor diese Person jetzt einlassen würde (inc/modules/darkroom.php dr_link_url, auch Sperre hart/weich) – sonst nicht im HTML
+    if ($u && (in_array('darkroom.access', (array)($u['permissions'] ?? []), true) || setting('darkroom_sperre', 'hart') === 'weich')) {
         require_once __DIR__ . '/../modules/darkroom.php';
         if (($t = dr_link_url($u)) !== '') $cand['@darkroom'] = ['href' => $t, 'icon' => '🔞', 'title' => 'Darkroom', 'desc' => 'Geschützter Bereich nur für verifizierte Erwachsene', 'lock' => false, 'private' => false];
     }

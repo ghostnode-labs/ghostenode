@@ -9,7 +9,8 @@
  *
  * Ablauf (das Sitzungs-Cookie der Webseite gilt nur für <domain> – darkroom.<domain> bekommt es nie):
  *   1. darkroom.<domain>/… ohne gültige Tor-Sitzung → nginx 401 → „start“ → 302 https://<domain>/darkroom-gate.php?r=<Pfad>
- *   2. darkroom-gate.php (Webseite): angemeldet? Sicherheitsstufe dieser Anmeldung erfüllt? dr_issue_reason() = Recht darkroom.access +
+ *   2. darkroom-gate.php (Webseite): angemeldet? Sicherheitsstufe dieser Anmeldung erfüllt? dr_issue_reason() = Recht darkroom.access (nur bei
+ *      Sperre „hart“, siehe DR_SPERREN) +
  *      Verified 18+ (botsso_verified18: Nexus-Verifizierung, NSFW-Schalter, Ein-Klick-Privat, Not-Aus) + kein Not-Aus, keine Wartung, aktiv,
  *      nicht gebannt, nicht abgelaufen → Einlass-Ticket: zufällige Nonce (serverseitig gespeichert mit Konto, Sitzung der Webseite,
  *      Rücksprung, Host), höchstens DR_TICKET_TTL s gültig, nur einmal einlösbar, HMAC-SHA256 über {v, n, h, e} mit dem Schlüssel aus
@@ -26,6 +27,17 @@
  */
 
 const DR_PERM = 'darkroom.access';
+/**
+ * 🔞 Sperre (Besitzerin 2026-12-13): wer außer den Pflichten (angemeldet, Verified 18+ mit eigenem NSFW-Schalter, Zwei-Faktor, aktiv, nicht
+ * gebannt/abgelaufen, kein Not-Aus/Wartung) noch das Recht darkroom.access braucht.
+ *   hart   (Standard, auch bei fehlender/unbekannter Einstellung) – zusätzlich Recht darkroom.access (vergibt nur die Besitzerin)
+ *   weich  ohne das Recht – alles andere bleibt Pflicht; Verified 18+ fällt NIE weg
+ * Gespeichert als Webseiten-Einstellung „darkroom_sperre“: gesetzt von „ghostnode darkroom install|update --sperre=…“ (tools/darkroom-oidc.php
+ * sperre) oder von der Besitzerin in der Zentrale (inc/admin/darkroom_card.php). Gilt überall gleich: Tor (Einlass + Neu-Prüfung alle 2 min),
+ * OIDC-App „darkroom“, Link auf der Webseite, Abgleich + Darkroom-Admin (dr_deny_reason ist die eine Stelle).
+ */
+const DR_SPERREN = ['hart', 'weich'];
+const DR_SPERRE_SETTING = 'darkroom_sperre';
 const DR_TICKET_TTL = 60;          // Einlass-Ticket: höchstens 60 s, nur einmal
 const DR_IDLE = 900;               // Tor-Sitzung: 15 min ohne Anfrage → neu über die Webseite
 const DR_MAX = 43200;              // Tor-Sitzung: spätestens nach 12 h neu über die Webseite
@@ -93,6 +105,38 @@ function dr_b64u_dec(string $s): string { $r = base64_decode(strtr($s, '-_', '+/
 
 // ---------------------------------------------------------------- Entscheidung (eine Stelle für Tor, Abgleich und OIDC)
 
+/** wirksame Sperre: „weich“ nur, wenn genau so gespeichert – alles andere (leer, unbekannt, Fehler) ist „hart“ (fail closed) */
+function dr_sperre(): string {
+    try { return setting(DR_SPERRE_SETTING, 'hart') === 'weich' ? 'weich' : 'hart'; } catch (Throwable $e) { return 'hart'; }
+}
+/** Braucht der Darkroom gerade das Recht darkroom.access? (Sperre hart) */
+function dr_perm_needed(): bool { return dr_sperre() !== 'weich'; }
+
+/**
+ * Sperre umschalten (Root-Script über tools/darkroom-oidc.php oder die Besitzerin in der Zentrale – die Prüfung der Person macht der Aufrufer).
+ * Alle Tor-Sitzungen werden zur sofortigen Neu-Prüfung markiert (checked = 0): weich → hart beendet bei der nächsten Anfrage jede Sitzung
+ * ohne Recht; hart → weich beendet nichts. Audit-Log (security). → true = geändert
+ */
+function dr_sperre_set(string $mode, ?array $actor, string $via): bool {
+    if (!in_array($mode, DR_SPERREN, true)) throw new InvalidArgumentException('Sperre: nur „hart“ oder „weich“.');
+    $old = dr_sperre();
+    $stored = setting(DR_SPERRE_SETTING, '');
+    if ($old === $mode && $stored === $mode) return false;
+    set_setting(DR_SPERRE_SETTING, $mode);
+    try { if (setting('darkroom_schema', '0') === '1') site_db()->exec('UPDATE dr_sessions SET checked = 0'); } catch (Throwable $e) { error_log('darkroom: Neu-Prüfung nicht markiert – ' . $e->getMessage()); }
+    audit('Darkroom: Sperre ' . $old . ' → ' . $mode, $via . ($mode === 'weich' ? ' – ohne Recht „🔞 Darkroom“, Verified 18+ + Zwei-Faktor bleiben Pflicht' : ' – nur mit Recht „🔞 Darkroom“; Sitzungen ohne Recht enden bei der nächsten Anfrage'), 'security', $actor);
+    return $old !== $mode;
+}
+
+/**
+ * Registrierung im Darkroom, wie sie WIRKT (Besitzerin 2026-12-13): „offen“ nur bei Sperre weich – bei hart wird „offen“ zu „pruefung“
+ * (der gespeicherte Wunsch bleibt); ohne Mailversand nach außen immer „aus“. Gleiche Regel wie pxf_reg im Root-Script (68-darkroom.sh).
+ */
+function dr_reg_effective(string $stored, string $sperre, bool $mail): string {
+    if (!in_array($stored, ['pruefung', 'offen'], true) || !$mail) return 'aus';
+    return $stored === 'offen' && $sperre !== 'weich' ? 'pruefung' : $stored;
+}
+
 /** aktiver GhostNode-Bann – Fehler beim Lesen zählt als gebannt (fail closed) */
 function dr_banned(int $uid): bool {
     try { require_once __DIR__ . '/bans.php'; return ban_user_banned($uid); } catch (Throwable $e) { error_log('darkroom: Bann nicht lesbar – ' . $e->getMessage()); return true; }
@@ -113,8 +157,10 @@ function dr_deny_reason(?array $u, bool $sync = false): string {
         require_once __DIR__ . '/nexusacct.php';
         if (!$sync && setting('maintenance', '0') === '1') return 'wartung';
         if (!$sync && nx_panic_on()) return 'panik';
-        $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']);
-        if (!in_array(DR_PERM, $perms, true)) return 'recht';
+        if (dr_perm_needed()) {   // Sperre hart: Recht darkroom.access; weich: ohne – Verified 18+ unten gilt IMMER
+            $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']);
+            if (!in_array(DR_PERM, $perms, true)) return 'recht';
+        }
         require_once __DIR__ . '/botsso.php';
         if (!botsso_verified18($u, $sync)) return 'alter';
         return '';
@@ -126,18 +172,20 @@ function dr_deny_reason(?array $u, bool $sync = false): string {
 
 /**
  * Link „🔞 Darkroom“ für das Menü und die 18+-Startseite: nur, wenn das Tor diese Person JETZT einlassen würde (dr_deny_reason: Recht
- * darkroom.access, Verified 18+ mit eigenem NSFW-Schalter, kein Not-Aus/Wartung, nicht gesperrt/gebannt/abgelaufen) UND der Darkroom
+ * darkroom.access nur bei Sperre hart, Verified 18+ mit eigenem NSFW-Schalter, kein Not-Aus/Wartung, nicht gesperrt/gebannt/abgelaufen) UND der Darkroom
  * eingerichtet ist (Adresse der OIDC-App „darkroom“, sitenav_service_urls). Sonst '' – dann erscheint nichts davon im HTML.
  * Ohne das Recht wird gar nichts weiter geprüft (Menü auf jeder Seite: keine Abfragen für alle anderen).
  */
 function dr_link_url(?array $u): string {
     try {
         if (!$u || empty($u['id']) || !empty($u['preview'])) return '';
-        $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']);
-        if (!in_array(DR_PERM, $perms, true)) return '';
+        if (dr_perm_needed()) {   // Sperre hart: ohne Recht keine weiteren Abfragen
+            $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']);
+            if (!in_array(DR_PERM, $perms, true)) return '';
+        }
         if (!function_exists('sitenav_service_urls')) require_once __DIR__ . '/../core/sitenav.php';
         $url = (string)(sitenav_service_urls()['darkroom'] ?? '');
-        if (!preg_match('#^https://[a-z0-9.-]+/$#', $url)) return '';
+        if (!preg_match('#^https://[a-z0-9.-]+/$#', $url)) return '';   // Darkroom nicht eingerichtet: keine 18+-Abfragen (Sperre weich, jede Seite)
         return dr_deny_reason($u) === '' ? $url : '';
     } catch (Throwable $e) {
         error_log('darkroom: Link-Prüfung fehlgeschlagen – ' . $e->getMessage());
@@ -199,6 +247,7 @@ function dr_reason_text(string $why): string {
         'wartung' => 'Die Webseite ist gerade in Wartung – der Darkroom ist so lange geschlossen.',
         'panik' => 'Der Not-Aus der Webseite ist aktiv – alle 🔞-Bereiche sind geschlossen.',
         'recht' => 'Deinem Konto fehlt das Recht „🔞 Darkroom“ (vergibt nur die Besitzerin).',
+        'besitzerin' => 'Die Sperre des Darkrooms schaltet nur die Besitzerin um.',
         'alter' => 'Nur mit „Verified 18+“ und eingeschaltetem NSFW-Schalter (Mein Bereich → 18+). Rollen oder Rechte allein reichen nie.',
         'passwort' => 'Bitte zuerst dein Passwort ändern.',
         'sicherheit' => 'Deine Sicherheitsstufe verlangt eine Anmeldung mit allen Faktoren – bitte abmelden und mit allen Faktoren neu anmelden.',

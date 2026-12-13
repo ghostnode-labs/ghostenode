@@ -5,8 +5,9 @@
  * das Ergebnis ins Protokoll. Welche Namen Superuser sind, bestimmt allein root (/etc/ghostnode/superusers, Eingabe über stdin).
  *   php tools/sso-admin.php subs < superusers        → {"subs": {"name": "<sub>", …}}  (nur aktive Konten MIT dem Recht des Dienstes)
  *        --dienst=pelican|mastodon|pixelfed|darkroom  Recht des Dienstes (panel.access, social.access, pixelfed.access, darkroom.access)
- *                                                     muss vorhanden sein; Darkroom zusätzlich dieselbe Prüfung wie das Tor beim Abgleich
- *                                                     (dr_deny_reason: Verified 18+, nicht gesperrt/gebannt/abgelaufen) – sonst nie Admin
+ *                                                     muss vorhanden sein; Darkroom stattdessen dieselbe Prüfung wie das Tor beim Abgleich
+ *                                                     (dr_deny_reason: Verified 18+, nicht gesperrt/gebannt/abgelaufen, Recht darkroom.access
+ *                                                     bei Sperre „hart“) – sonst nie Admin
  *   php tools/sso-admin.php user NAME                 → {"sub": "…", "username": "…", "email": "…"} (für „ghostnode mastodon sso verknuepfen“)
  *   php tools/sso-admin.php log --dienst=… < {"granted": [sub…], "revoked": [sub…]}   → Protokoll-Einträge (Admin → Protokoll)
  */
@@ -37,8 +38,10 @@ function ssoa_subs(string $list, string $svc): array {
         $l = trim($l);
         if ($l === '' || $l[0] === '#') continue;
         $u = ssoa_user($l);
-        if (!$u || !in_array($perm, $u['permissions'] ?? wa_permissions($u), true)) continue;
-        if ($svc === 'darkroom') { require_once __DIR__ . '/../inc/modules/darkroom.php'; if (dr_deny_reason($u, true) !== '') continue; }   // 🔞 Admin nur mit Verified 18+
+        if (!$u) continue;
+        if ($svc === 'darkroom') {   // 🔞 Admin nur mit Verified 18+ – genau die Prüfung des Abgleichs (Recht darkroom.access nur bei Sperre „hart“)
+            require_once __DIR__ . '/../inc/modules/darkroom.php'; if (dr_deny_reason($u, true) !== '') continue;
+        } elseif (!in_array($perm, $u['permissions'] ?? wa_permissions($u), true)) continue;
         $out[strtolower(ltrim($l, '@'))] = (string)$u['id'];
     }
     return $out;

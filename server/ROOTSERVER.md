@@ -1401,23 +1401,39 @@ eintragen (wird beim nächsten Lauf überschrieben), sondern im Script `pxf_pool
 ## Darkroom – zweite Pixelfed-Instanz nur 18+ (🔞 optional, `ghostnode darkroom`)
 
 ```bash
-ghostnode darkroom install [--domain=darkroom.<domain>] [--bild-mb=15] [--video-mb=50]   # nur mit der Webseite auf diesem Server
-ghostnode darkroom update | backup | status | logs | remove [--daten-loeschen]
+ghostnode darkroom install [--domain=darkroom.<domain>] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]
+ghostnode darkroom update [--sperre=hart|weich] | backup | status | logs | remove [--daten-loeschen]
+ghostnode darkroom sperre [hart|weich]                       # Sperre anzeigen bzw. umschalten (ohne Update)
 ```
 
 **Vorher:** DNS-Eintrag `darkroom.<domain>  A/AAAA  <Server-IP>`, `ghostnode backup`, `ghostnode update` (Webseite mit `darkroom-gate.php`),
 öffentlichen age-Schlüssel in `/etc/ghostnode/backup-recipients.txt` (ohne ihn sichert der Darkroom nichts – nie im Klartext).
 **Danach:** nur die Besitzerin gibt einer Rolle das Recht **`darkroom.access`** (Zentrale → Rollen). Das Recht allein reicht nie:
-zusätzlich immer **Verified 18+** mit eingeschaltetem NSFW-Schalter, kein Ein-Klick-Privat, kein Not-Aus.
+zusätzlich immer **Verified 18+** mit eingeschaltetem NSFW-Schalter, Zwei-Faktor, kein Ein-Klick-Privat, kein Bann, kein Not-Aus.
+
+**Sperre (`--sperre=hart|weich`, Standard hart):** gespeichert als Webseiten-Einstellung `darkroom_sperre` (die Webseite entscheidet am Tor).
+- **hart** – wie bisher: Recht `darkroom.access` + Verified 18+ (eigener NSFW-Schalter) + Zwei-Faktor + aktiv, nicht gebannt, kein Not-Aus/Wartung.
+- **weich** – **kein** Recht nötig, alles andere bleibt Pflicht. **Verified 18+ fällt nie weg**, auch nicht im weichen Modus.
+- Gilt gleich für das Tor (Einlass + Neu-Prüfung alle 2 min), „Mit GhostNode anmelden“ (App „darkroom“), den Darkroom-Link auf der Webseite
+  und den Abgleich (Darkroom-Admin nur Superuser + Verified 18+; bei hart zusätzlich das Recht). Umschalten wirkt bei der nächsten Prüfung:
+  hart → weich beendet keine Sitzung, weich → hart beendet Sitzungen ohne Recht bei der nächsten Anfrage.
+- Umschalten auch in der Zentrale (Server → „🔞 Darkroom – Sperre“) – **nur die Besitzerin**, mit Passwort + 2FA, im Audit-Log.
+
+**Eigene Registrierung (`--registrierung=aus|pruefung|offen`, Standard aus; pruefung/offen brauchen Mailversand über Mailcow oder Postfach):**
+- `pruefung` – Antrag, die Moderation prüft. `offen` – jede Person, die durchs Tor kommt, kann ein eigenes Konto anlegen.
+- `offen` gibt es nur bei **Sperre weich**: bei hart wirkt `offen` automatisch als `pruefung` (mit Hinweis; der gespeicherte Wunsch bleibt).
+  Wechsel weich → hart mit gespeichertem `offen` → wirksam `pruefung` (die Wache übernimmt das binnen 1 min).
+- Das Tor bleibt vor `/register` usw. unverändert – die Registrierung sieht nur, wer durchs Tor kommt. Bann oder Entzug von Verified 18+ auf der
+  Webseite sperrt den Zugang über das Tor, nicht das Pixelfed-Konto selbst (das sperrt zusätzlich der Abgleich alle 10 min).
 
 - **Tor vor allem:** nginx prüft **jede** Anfrage (Seiten, API, OAuth, `storage/`-Medien, Profilbilder, RSS, `.well-known`) per
   `auth_request` gegen `tools/darkroom-tor.php` im PHP-Pool der Webseite. Ohne Tor-Sitzung → `https://<domain>/darkroom-gate.php`
-  (angemeldet + Sicherheitsstufe der Anmeldung + Recht + Verified 18+ + kein Not-Aus/Wartung) → Einmal-Ticket (≤ 60 s, nur einmal, HMAC)
+  (angemeldet + Sicherheitsstufe der Anmeldung + Zwei-Faktor + Verified 18+ + kein Not-Aus/Wartung, bei Sperre hart + Recht) → Einmal-Ticket (≤ 60 s, nur einmal, HMAC)
   → eigenes Cookie `__Host-gn-darkroom` (HttpOnly, Secure, SameSite=Lax). Tor-Sitzung: 15 min Leerlauf, höchstens 12 h; Not-Aus/Wartung bei
   jeder Anfrage, Recht/Verified 18+/Bann/Abmelden spätestens alle 2 min. Schlüssel nur in `/etc/ghostnode/darkroom-tor.env` (0640 root:Web-Benutzer).
 - **Gleicher fester Pixelfed-Stand** wie `ghostnode pixelfed` (dieselben Funktionen, eigene Namen): Benutzer `darkroom`, Code
   `/var/www/darkroom`, Pool `[darkroom]`, Datenbank `darkroom`, eigener Valkey, Dienste `ghostnode-darkroom-*`. pixel.<domain> bleibt unberührt.
-- **Immer aus:** Föderation (auch `--foederation` wird abgelehnt), Registrierung, öffentliche Zeitleisten/Hashtags/Einbettungen, Mail-Versand;
+- **Immer aus:** Föderation (auch `--foederation` wird abgelehnt), öffentliche Zeitleisten/Hashtags/Einbettungen, Mail-Versand (außer für die eigene Registrierung);
   `X-Robots-Tag: noindex` auf jeder Antwort. Anmeldung in Pixelfed: „Mit GhostNode anmelden“ (App „darkroom“, gleiche Tor-Prüfung).
 - **Not-Aus:** Tor sofort zu (alle Tor-Sitzungen gelöscht); die Wache setzt binnen 1 min zusätzlich Wartung + nginx 503 + Pool aus.
 - **Regeln:** feste Schutzsätze (nur Volljährige, nur mit Einverständnis) + Text der Besitzerin aus `/etc/ghostnode/darkroom-regeln.json`

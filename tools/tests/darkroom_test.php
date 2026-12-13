@@ -405,6 +405,96 @@ t(array_values($su) === [(string)$A], 'Superuser → Darkroom-Admin nur mit dark
 set_setting('discord_nsfw_off', '1'); t(array_values(ssoa_subs($nm($A), 'darkroom')) === [(string)$A], 'Not-Aus entzieht keine Admin-Rechte (die Wache schließt die Instanz)'); set_setting('discord_nsfw_off', '');
 t(ssoa_subs($nm($A), 'pixelfed') === [] && SSOA_NAMES['darkroom'] === 'Darkroom' && SSOA_NAMES['pixelfed'] === 'Pixelfed', 'Pixelfed verlangt pixelfed.access (darkroom.access reicht dort nicht); Namen fürs Protokoll');
 
+// ---------- 🔞 Sperre hart|weich (Besitzerin 2026-12-13) ----------
+// hart (Standard) = Recht darkroom.access nötig; weich = ohne Recht – Verified 18+ (eigener NSFW-Schalter), Zwei-Faktor, Bann, Not-Aus gelten IMMER
+set_setting('darkroom_sperre', '');
+t(dr_sperre() === 'hart' && dr_perm_needed(), 'Sperre: ohne Einstellung „hart“ (Standard = bisheriges Verhalten)');
+set_setting('darkroom_sperre', 'WEICH'); t(dr_sperre() === 'hart', 'Sperre: unbekannter Wert → „hart“ (fail closed)');
+t(throws(fn() => dr_sperre_set('offen', null, 'Test'), '/hart.*weich/') && dr_sperre() === 'hart', 'Sperre: nur hart|weich');
+set_setting('darkroom_sperre', 'hart');
+$setSperre = function (string $m) use ($uOwn) { dr_sperre_set($m, $uOwn, 'Test'); sitenav_service_urls(true); };
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $X]);   // Xaver: Verified 18+, Zwei-Faktor, OHNE Recht
+$NT = auth_create('drnt' . $tag, 'Test-Passwort-123!', $RX, 'Nils'); $mkv($NT);         // Verified 18+, ohne Recht, OHNE Zwei-Faktor
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $N]);   // Nora: Recht, Zwei-Faktor, aber kein Verified 18+
+$c1 = oidc_darkroom_client($red); $app = oa_app_by_client($c1['client_id']); sitenav_service_urls(true);
+// hart: ohne Recht → nein (Tor, OIDC, Link, Abgleich, Admin)
+t($why($X) === 'recht' && !oidc_user_allowed($app, user_load($X)) && dr_link_url(user_load($X)) === '' && !in_array((string)$X, oidc_darkroom_allowed_subs(), true)
+    && ssoa_subs($nm($X), 'darkroom') === [], 'hart: Verified 18+ ohne Recht → kein Einlass, keine OIDC-Anmeldung, kein Link, nicht im Abgleich, nie Admin');
+$setSperre('weich');
+$au = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Darkroom: Sperre hart → weich' AND level = 'security'")->fetchColumn();
+t(dr_sperre() === 'weich' && setting('darkroom_sperre', '') === 'weich' && $au >= 1, 'Umschalten hart → weich gespeichert + Audit-Log (security)');
+t($why($X) === '' && $why($X, true) === '', 'weich: Verified 18+ ohne Recht → Einlass (Tor + Abgleich)');
+t($why($N) === 'alter' && $why($PL) === 'alter' && $why($Z) === 'alter', 'weich: ohne Verified 18+ (oder eigener NSFW-Schalter aus) → nein – Verified 18+ fällt nie weg');
+t($why($B) === 'gebannt' && $why($I) === 'gesperrt' && $why($E) === 'abgelaufen', 'weich: gebannt/gesperrt/abgelaufen → nein');
+set_setting('discord_nsfw_off', '1'); t($why($X) === 'panik', 'weich: Not-Aus → nein'); set_setting('discord_nsfw_off', '');
+set_setting('maintenance', '1'); t($why($X) === 'wartung', 'weich: Wartung → nein'); set_setting('maintenance', '0');
+$pvx = user_load($X); $pvx['preview'] = 1; t(dr_deny_reason($pvx) === 'vorschau', 'weich: „Ansicht als Rolle“ → nein');
+// Zwei-Faktor bleibt Pflicht (Ausstellen + OIDC + Neu-Prüfung)
+t(dr_2fa_reason(user_load($NT)) === 'zweifaktor' && !oidc_user_allowed($app, user_load($NT)), 'weich: ohne Zwei-Faktor → keine OIDC-Anmeldung, kein Einlass (Zwei-Faktor fehlt)');
+$wsx = bin2hex(random_bytes(16));
+$db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsx, $X, '127.0.0.1', 'test']);
+$saveS = $_SESSION;
+$_SESSION = ['auth' => ['uid' => $X, 'sid' => $wsx, 'version' => 1, 'last' => time(), 'factors' => ['password', 'totp'], 'rec' => false]];
+t(dr_issue_reason(user_load($X)) === '', 'weich: Ausstellen für Verified 18+ ohne Recht mit Zwei-Faktor-Anmeldung → ja');
+$_SESSION['auth']['factors'] = ['password']; t(dr_issue_reason(user_load($X)) !== '', 'weich: Anmeldung ohne zweiten Faktor → kein Ticket');
+$_SESSION = $saveS;
+t(dr_revalidate($NT, '', null) !== '', 'weich: Neu-Prüfung ohne Zwei-Faktor/Sitzung → raus');
+// OIDC (App „darkroom“) – gleiche Prüfung wie das Tor
+t(oidc_user_allowed($app, user_load($X)) && !oidc_user_allowed($app, user_load($N)) && !oidc_user_allowed($app, user_load($B)) && !oidc_user_allowed($app, user_load($PL)),
+    'weich: OIDC nur mit Verified 18+ + Zwei-Faktor (ohne Recht ja; ohne 18+, gebannt, normales Konto: nein)');
+t(!oidc_user_allowed(oa_app_by_client($pxf['client_id']), user_load($X)), 'weich gilt nur für den Darkroom – die SFW-App „pixelfed“ verlangt weiter pixelfed.access');
+// Link (Menü + 18+-Startseite)
+[$l, $in, $h] = $vis($X); t($l === $durl && $in && $h !== '', 'weich: Link für Verified 18+ ohne Recht (Menü + 18+-Startseite)');
+foreach (['Gast' => null, 'normales Konto' => $PL, 'Recht ohne Verified' => $N, 'NSFW-Schalter aus' => $Z, 'gebannt' => $B] as $who => $uid) { [$l, $in, $h] = $vis($uid); t($l === '' && !$in && $h === '', "weich, $who: kein Darkroom-Link"); }
+// Abgleich + Admin
+t(in_array((string)$X, oidc_darkroom_allowed_subs(), true) && !in_array((string)$N, oidc_darkroom_allowed_subs(), true) && in_array((string)$N, oidc_darkroom_blocked_subs(), true),
+    'weich: Abgleich erlaubt Verified 18+ ohne Recht; ohne 18+ sofort gesperrt');
+t(array_values(ssoa_subs($nm($X) . "\n" . $nm($N) . "\n" . $nm($B), 'darkroom')) === [(string)$X], 'weich: Darkroom-Admin nur Superuser mit Verified 18+ (ohne 18+/gebannt nie)');
+// Tor-Sitzungen beim Umschalten
+$svX = dr_user_sv($X); $svA = dr_user_sv($A);
+$ckX = [DR_COOKIE => dr_session_create($X, $wsx, (int)$svX)]; $ckA = [DR_COOKIE => dr_session_create($A, $wsid, (int)$svA)];
+[$c1] = dr_tor('pruefen', $srv(), $ckX, [], time() + 1); [$c2] = dr_tor('pruefen', $srv(), $ckA, [], time() + 1);
+t($c1 === 204 && $c2 === 204, 'weich: Tor-Sitzung ohne Recht (Xaver) und mit Recht (Anna) gültig');
+$setSperre('hart');
+[$c1] = dr_tor('pruefen', $srv(), $ckX, [], time() + 2); [$c2] = dr_tor('pruefen', $srv(), $ckA, [], time() + 2);
+[$c3] = dr_tor('pruefen', $srv(), $ckX, [], time() + 3);
+t($c1 === 401 && $c3 === 401 && $c2 === 204, 'weich → hart: Sitzung ohne Recht endet bei der nächsten Anfrage (ohne 2 min Wartezeit), mit Recht bleibt');
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Darkroom: Sperre weich → hart'")->fetchColumn() >= 1, 'weich → hart im Audit-Log');
+$setSperre('weich');
+[$c2] = dr_tor('pruefen', $srv(), $ckA, [], time() + 4); t($c2 === 204, 'hart → weich beendet keine Sitzung');
+// Zentrale: nur die Besitzerin (gleiche Prüfung wie die manuelle 18+-Vergabe) + Passwort/2FA
+require_once $root . '/inc/admin/darkroom_card.php';
+$saveS = $_SESSION;
+t(throws(fn() => admin_darkroom_sperre_post(user_load($ADM), ['sperre' => 'hart']), '/nur die Besitzerin/') && dr_sperre() === 'weich', 'Zentrale: Admin (nicht Besitzerin) kann die Sperre nicht umschalten');
+$pvo = user_load($owner); $pvo['preview'] = 1;
+t(throws(fn() => admin_darkroom_sperre_post($pvo, ['sperre' => 'hart']), '/nur die Besitzerin/') && dr_sperre() === 'weich', 'Zentrale: Besitzerin in „Ansicht als Rolle“ → abgelehnt');
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Darkroom: Sperre umschalten abgelehnt'")->fetchColumn() >= 2, 'abgelehnte Versuche im Audit-Log');
+$_SESSION = [];
+t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']), '/Passwort/') && dr_sperre() === 'weich', 'Zentrale: Besitzerin ohne Passwort + 2FA → abgelehnt');
+$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];
+t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'zu'])) && dr_sperre() === 'weich', 'Zentrale: ungültiger Wert → abgelehnt');
+$msg = admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']);
+t(dr_sperre() === 'hart' && str_contains($msg, 'hart'), 'Zentrale: Besitzerin (bestätigt) schaltet auf hart');
+$_SESSION = $saveS;
+// Registrierung: „offen“ nur bei Sperre weich (hart → wirkt als „pruefung“, Wunsch bleibt); ohne Mail immer aus
+$rm = ['aus|hart|1' => 'aus', 'aus|weich|1' => 'aus', 'pruefung|hart|1' => 'pruefung', 'pruefung|weich|1' => 'pruefung', 'offen|weich|1' => 'offen', 'offen|hart|1' => 'pruefung',
+       'offen|weich|0' => 'aus', 'pruefung|hart|0' => 'aus', 'quatsch|weich|1' => 'aus'];
+$okr = true; foreach ($rm as $k => $w) { [$a1, $a2, $a3] = explode('|', $k); if (dr_reg_effective($a1, $a2, $a3 === '1') !== $w) { $okr = false; echo "   $k → " . dr_reg_effective($a1, $a2, $a3 === '1') . "\n"; } }
+t($okr, 'Registrierung wirksam: offen nur bei weich (hart → pruefung), aus bleibt aus, ohne Mailversand aus');
+$uo = user_load($owner); $uo['permissions'][] = 'system.manage';
+$cardH = sv_darkroom_card($uo, ['reg' => 'offen', 'reg_mail' => true]);
+t(str_contains($cardH, 'hart – nur mit Recht') && str_contains($cardH, 'mit Prüfung') && str_contains($cardH, 'gespeichert: offen') && str_contains($cardH, 'sv_dr_sperre') && str_contains($cardH, 'auf „weich“'),
+    'Zentrale (hart, gespeichert offen): wirksam „mit Prüfung“, Hinweis + Schalter für die Besitzerin');
+$setSperre('weich');
+$cardH = sv_darkroom_card($uo, ['reg' => 'offen', 'reg_mail' => true]);
+t(str_contains($cardH, 'weich – ohne Recht') && str_contains($cardH, 'offen (jede Person') && !str_contains($cardH, 'gespeichert:'), 'Zentrale (weich, offen): Registrierung offen wirksam');
+$ua = user_load($ADM); $ua['permissions'][] = 'system.manage'; $cardA = sv_darkroom_card($ua, ['reg' => 'aus', 'reg_mail' => false]);
+t($cardA !== '' && !str_contains($cardA, 'sv_dr_sperre') && str_contains($cardA, 'nur die Besitzerin'), 'Zentrale: andere Admins sehen die Sperre, aber keinen Schalter');
+t(sv_darkroom_card(user_load($PL), null) === '', 'Zentrale: ohne system.manage keine Karte');
+$setSperre('hart');
+t($why($X) === 'recht' && dr_link_url(user_load($X)) === '', 'zurück auf hart: wieder nur mit Recht');
+oidc_darkroom_client_remove(); sitenav_service_urls(true);
+
 // ---------- Dateien ----------
 $gate = (string)file_get_contents($root . '/darkroom-gate.php');
 t(str_contains($gate, 'HTTP_SEC_FETCH_SITE') && str_contains($gate, 'guard_post()') && str_contains($gate, 'csrf_field()') && str_contains($gate, "Referrer-Policy: no-referrer")

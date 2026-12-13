@@ -10,7 +10,10 @@
  *   php tools/darkroom-oidc.php remove     App löschen (alle Anmeldungen widerrufen) + alle Tor-Sitzungen beenden
  *   php tools/darkroom-oidc.php liste      {"v":1,"ok":true,"subs":[…],"gesperrt":[…]} – „gesperrt“ = gesperrt/gebannt/abgelaufen ODER ohne
  *       Verified 18+ (sofort gesperrt, ohne Grenze je Lauf); Not-Aus zählt hier nicht (der schaltet die ganze Instanz ab)
- *   php tools/darkroom-oidc.php zustand    {"v":1,"panik":bool,"wartung":bool} – Not-Aus/Wartung der Webseite (ghostnode darkroom wache)
+ *   php tools/darkroom-oidc.php zustand    {"v":1,"panik":bool,"wartung":bool,"sperre":"hart|weich"} – Not-Aus/Wartung der Webseite (ghostnode darkroom wache)
+ *   php tools/darkroom-oidc.php sperre [--modus=hart|weich]
+ *       {"v":1,"sperre":"hart|weich","geaendert":bool} – Sperre lesen bzw. setzen (ghostnode darkroom install|update --sperre=…, ghostnode darkroom
+ *       sperre …). Setzen nur hier als root-Werkzeug (Kommandozeile) oder durch die Besitzerin in der Zentrale; Audit-Log als „ghostnode-root“.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 chdir(dirname(__DIR__));
@@ -45,7 +48,13 @@ try {
         exit(0);
     }
     if ($cmd === 'zustand') {
-        echo json_encode(['v' => 1, 'panik' => oidc_site_panic(), 'wartung' => setting('maintenance', '0') === '1']), "\n";
+        echo json_encode(['v' => 1, 'panik' => oidc_site_panic(), 'wartung' => setting('maintenance', '0') === '1', 'sperre' => dr_sperre()]), "\n";
+        exit(0);
+    }
+    if ($cmd === 'sperre') {
+        $ch = false;
+        if (isset($opt['modus'])) $ch = dr_sperre_set((string)$opt['modus'], ['id' => null, 'username' => 'ghostnode-root'], 'Root-Script (ghostnode darkroom)');
+        echo json_encode(['v' => 1, 'sperre' => dr_sperre(), 'geaendert' => $ch]), "\n";
         exit(0);
     }
     if ($cmd === 'remove') {
@@ -54,7 +63,7 @@ try {
         echo json_encode(['removed' => $removed]), "\n";
         exit(0);
     }
-    fwrite(STDERR, "Aufruf: php tools/darkroom-oidc.php ensure --url=https://darkroom.<domain> [--rotate] | remove | liste | zustand\n");
+    fwrite(STDERR, "Aufruf: php tools/darkroom-oidc.php ensure --url=https://darkroom.<domain> [--rotate] | remove | liste | zustand | sperre [--modus=hart|weich]\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");
