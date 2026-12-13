@@ -25,6 +25,7 @@ require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/docs_card.php';   // 📝 Dokumente (CryptPad) – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/pixelfed_card.php';   // 📸 Pixelfed – Anzeige + Aufträge pixelfed_update/pixelfed_backup (prüft system.manage selbst)
 require_once __DIR__ . '/matrix_card.php';   // 💬 GhostChat – Anzeige + Aufträge matrix_update/matrix_backup (prüft system.manage selbst)
+require_once __DIR__ . '/matrix_bruecken_card.php';   // 🔗 GhostChat-Brücken Discord/Telegram (Auftrag matrix_bruecke; nur RootAdmins/Besitzerin + Step-up)
 require_once __DIR__ . '/darkroom_card.php';   // 🔞 Darkroom – Sperre hart/weich (nur die Besitzerin, Passwort + 2FA; weich zusätzlich Geräte-Freigabe)
 require_once __DIR__ . '/nextcloud_card.php';   // ☁️ Nextcloud – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/nextcloud_tools.php';   // ☁️ Nextcloud → Werkzeuge: feste occ-Aufgaben (Auftrag nc_tool, Agent-Block gn-nctool-agent)
@@ -77,6 +78,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'speicher_test': case 'speicher_bereich': return sv_speicher_arg_ok($action, $arg);   // 🗄 Zusatzspeicher (speicher_card.php)
         case 'backup_plan': return sv_backup_plan_ok($arg);   // 💾 „tage=N zeit=HH:MM“
         case 'superuser_add': case 'superuser_del': return sv_su_name_ok($arg);   // 👑 Benutzername (Agent + Root-Script prüfen gleich)
+        case 'matrix_bruecke': return mxb_arg_ok($arg);   // 🔗 GhostChat-Brücken (matrix_bruecken_card.php)
         case 'dienst': return dst_arg_ok($arg);   // 🧩 Dienste: nur feste Befehle + geprüfte Werte (dienste_tab.php)
         case 'nc_tool': return nct_arg_ok($arg);   // ☁️ Nextcloud-Werkzeuge: nur feste Namen + geprüfte Werte (nextcloud_tools.php)
     }
@@ -124,7 +126,8 @@ const SV_SUPERUSER_ONLY = ['superuser_add', 'superuser_del', 'ssh_key_add', 'ssh
     'dns_zone_add', 'dns_zone_del', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit', 'dns_takeover_on', 'dns_dnssec', 'dns_import',
     'dns_ext_add', 'dns_ext_del',   // externe Sekundär-Nameserver (Zonenübertragung an fremde Server)
     'dns_spiel_add',   // 🎮 Spiel-Adresse ohne Port (SRV + CNAME); Prüfen darf auch ein normaler Admin mit Code
-    'speicher_bereich'];   // 🗄 Zusatzspeicher: Bereiche auslagern/zurückholen (Daten ziehen um)
+    'speicher_bereich',   // 🗄 Zusatzspeicher: Bereiche auslagern/zurückholen (Daten ziehen um)
+    'matrix_bruecke'];   // 🔗 GhostChat-Brücken: an/aus, verbinden/trennen (Daten gehen an externe Anbieter)
 function sv_superuser_only(string $action, string $arg = ''): bool {
     if (in_array($action, SV_SUPERUSER_ONLY, true)) return true;
     $p = explode(' ', trim($arg));
@@ -200,7 +203,7 @@ function sv_stepup_fields(array $u): string {
 
 /** bekannter Auftrag? (fest erlaubte Liste – der Agent hat seine eigene) */
 function sv_action_known(string $action): bool {
-    return isset(SV_ACTIONS[$action]) || isset(SV_PXF_ACTIONS[$action]) || isset(SV_MX_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || in_array($action, SV_NCT_ACTIONS, true) || in_array($action, SV_DST_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    return isset(SV_ACTIONS[$action]) || isset(SV_PXF_ACTIONS[$action]) || isset(SV_MX_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || in_array($action, SV_NCT_ACTIONS, true) || in_array($action, SV_DST_ACTIONS, true) || in_array($action, SV_MXB_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
 }
 /**
  * Auftragsdatei für den Agent ablegen (atomar, nie für andere lesbar). $approval (🔐 Freigabe): ['rid', 'key', 'sig', 'exp', 'by'] – prüft der Agent
@@ -237,6 +240,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter RootAdmin
     if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur RootAdmins; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
     if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
+    if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
     if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
@@ -256,7 +260,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     $id = (string)($extra['id'] ?? bin2hex(random_bytes(8)));
     sv_job_write($id, $action, $arg, (string)($u['username'] ?? '?'), $otp, $extra);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : fg_arg_logged($action, $arg);   // 🔞 Darkroom-Kontonamen nie ins Protokoll
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'pixelfed_update', 'matrix_update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || ($action === 'nc_tool' && nct_kind($arg) !== 'lesen') || $action === 'dienst' || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'pixelfed_update', 'matrix_update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || ($action === 'nc_tool' && nct_kind($arg) !== 'lesen') || $action === 'dienst' || $action === 'matrix_bruecke' || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
@@ -270,6 +274,8 @@ function admin_server_post(string $act, array $in): string {
     if ($act === 'sv_dr_sperre') return admin_darkroom_sperre_post(current_user(), $in);   // 🔞 nur die Besitzerin (prüft die Karte)
     if ($act === 'sv_dr_strip') return admin_darkroom_strip_post(current_user(), $in);   // 🔞 GhostStrip: an nur die Besitzerin (Passwort + 2FA), aus jede Person mit system.manage
     if ($act === 'sv_ch18') return admin_chat18_post(current_user(), $in);   // 🔞 GhostStrip Chat: nur die Besitzerin (prüft die Karte)
+    if ($act === 'sv_mxb') return admin_mxb_post(current_user(), $in);   // 🔗 GhostChat-Brücken (prüft die Karte: RootAdmins/Besitzerin + Step-up)
+    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_MXB_ACTIONS, true)) throw new InvalidArgumentException('GhostChat-Brücken bitte über die Karte „🔗 GhostChat-Brücken“ (mit Bestätigung).');
     if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 RootAdmin ernennen/entfernen
     if (isset(UF_ADMIN_ACTIONS[$act])) return sv_upd_post($in);   // ⬆️ Update-Freigabe anfragen (freigegeben wird nur per Passkey)
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_DST_ACTIONS, true)) throw new InvalidArgumentException('Dienste-Aufträge bitte über „🧩 Dienste“ (mit Bestätigung).');
@@ -571,6 +577,7 @@ function admin_server_view(): void {
         <?= sv_nextcloud_card($s['nextcloud'] ?? null, current_user()) ?>
         <?= sv_pixelfed_card($s['pixelfed'] ?? null, $btn, current_user()) ?>
         <?= sv_matrix_card($s['matrix'] ?? null, $btn, current_user()) ?>
+        <?= sv_matrix_bruecken_card($s['matrix_bruecken'] ?? null, current_user(), !empty($s['matrix']['installed'])) ?>
         <?= sv_darkroom_card(current_user()) ?>
         <?= sv_chat18_card(current_user(), !empty($s['matrix']['installed'])) ?>
         <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>

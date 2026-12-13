@@ -1444,7 +1444,9 @@ wenn der Dienst eingerichtet ist.
   `/etc/ghostnode/matrix.env`) gleicht ab.
 - **Zugangs-Abgleich (alle 5 min):** gesperrte, gebannte, abgelaufene Konten sofort gesperrt (`locked` – alle Sitzungen wirkungslos);
   ohne Recht höchstens 25 je Lauf (mehr → nichts davon, Warnung); mit Recht wieder frei (nur, was der Abgleich selbst gesperrt hat).
-  RootAdmin der Webseite werden Synapse-Admin (nur über die OIDC-Zuordnung); entzogen wird nur, was der Abgleich vergeben hat.
+  RootAdmins der Webseite werden Synapse-Admin (nur über die OIDC-Zuordnung) – aber nur, wer selbst durchs 🔞-Tor käme (Verified 18+, nicht
+  gesperrt/gebannt, bei Sperre „hart“ Recht darkroom.access, Zwei-Faktor eingerichtet; Besitzerin 2026-12-13, „A“), denn ein Synapse-Admin könnte
+  sich per Admin-API in die 🔞-Räume setzen. Fällt das weg, entzieht der nächste Abgleich den Admin; entzogen wird nur, was der Abgleich vergeben hat.
 - **Föderation:** Standard **aus** (`federation_domain_whitelist: []`, kein Federation-Listener, nginx 404). Mit `--foederation=an` über
   Port **443** (Delegation per `/.well-known/matrix/server`) – Port 8448 bleibt zu; mit `--erlaubt=…` nur diese Server. Schlüssel nie über matrix.org.
 - **Jugendschutz / Not-Aus:** keine 18+-Räume; öffentliche Raumliste nur durch Admins. Not-Aus der Webseite → innerhalb einer Minute nginx 503
@@ -1454,6 +1456,52 @@ wenn der Dienst eingerichtet ist.
 - **Backups:** Hook `backup.d/matrix.sh` im täglichen, verschlüsselten Server-Backup: `pg_dump`, `/var/lib/ghostnode-matrix/synapse`
   (Signaturschlüssel, homeserver.yaml, eigene Medien) und die Einstellungen. Ohne Signaturschlüssel ist der Server für andere ein neuer.
 - **Update:** Synapse migriert die Datenbank beim Start; ein Zurück auf eine ältere Version geht nur mit dem Backup von vorher.
+
+### GhostChat: Verschlüsselung neuer Räume, Integrations-Manager
+
+```
+ghostnode matrix update --verschluesselung=alle|privat   # bleibt gespeichert (matrix.conf, MX_E2E); Standard privat
+ghostnode matrix integrationen an|aus|status [--ja]      # Integrations-Manager von Element (externer Dienst), Standard aus
+```
+
+- **privat** (Standard): private Räume und Direktnachrichten Ende-zu-Ende-verschlüsselt (`encryption_enabled_by_default_for_room_type: invite`).
+  **alle**: jeder NEUE Raum (`all`) – Brücken gehen dann nur in Räumen, die bewusst unverschlüsselt angelegt werden. Bestehende Räume bleiben,
+  wie sie sind; in einem Raum lässt sich Verschlüsselung nie wieder abschalten.
+- **Integrations-Manager** („Scalar“ von Element/New Vector Ltd., UK; `scalar.vector.im` liegt bei Amazon Web Services in Frankfurt – US-Konzern,
+  also CLOUD Act/FISA): nur mit Bestätigung (`EXTERN`) oder `--ja`; beim Öffnen gehen Konto-ID, Raum-ID und ein Scalar-Token dorthin, Widgets laden
+  fremde Seiten. Not-Aus schaltet ihn aus (bleibt aus). 🔞-Räume bekommen nie Widgets: dort darf nur das System-Konto Zustände setzen, und der
+  🔞-Abgleich löscht jede Minute alle Widget-Zustände. Element sperrt den Manager selbst aber nicht je Raum – öffnet ihn jemand in einem 🔞-Raum,
+  erfährt Scalar Konto- und Raum-ID (nicht Inhalte).
+
+## GhostChat-Brücken – Discord und Telegram (🔗 optional, `ghostnode matrix bruecke`)
+
+```
+ghostnode matrix bruecke discord an            # Brücke einschalten (Dienst bruecke-discord, eigene Datenbank, Appservice)
+ghostnode matrix bruecke discord zugang        # Bot-Token verdeckt eingeben (nie als Argument, nie über die Webseite)
+ghostnode matrix bruecke discord verbinden '!RAUM-ID' KANAL-ID
+ghostnode matrix bruecke discord trennen '!RAUM-ID'
+ghostnode matrix bruecke telegram an|zugang|verbinden '!RAUM-ID' -100…|trennen …|aus
+ghostnode matrix bruecke pruefen '!RAUM-ID'    # darf dieser Raum verbunden werden?
+ghostnode matrix bruecke status | discord logs
+```
+
+- **Nur Relay:** mautrix-discord v0.7.7 und mautrix-telegram v0.2611.0 (offizielle Abbilder von dock.mau.dev, Tag + Digest). Bridge-Rechte: nur das
+  System-Konto `gnsystem` ist Admin, alle Konten dieses Servers nur „relay“ – niemand meldet sich mit eigenem Discord-/Telegram-Konto oder Telefonnummer an.
+  Matrix → Discord über einen Webhook je Kanal (Name vorn), Matrix → Telegram über den Bot.
+- **Discord:** eigene Bot-Anwendung (nicht der GhostNode-Bot: der hätte sonst alle Server, DMs und sein Token läge in einer zweiten Datenbank),
+  „Message Content Intent“ an, Rechte: Kanäle ansehen, Nachrichten lesen/senden, Webhooks verwalten, Dateien anhängen.
+- **Telegram:** `api_id` + `api_hash` von https://my.telegram.org/apps (einmal mit einem Telegram-Konto der Besitzerin – nur für die App-Kennung, die Brücke
+  läuft danach als Bot) und ein EIGENER Bot von @BotFather (nicht der des Social-Bots: die Brücke meldet den Bot bei der Bot-API ab). Den Bot in die
+  Gruppe aufnehmen und dort einmal etwas schreiben, dann verbinden (Chat-ID `-100…`).
+- **Je Raum, nie 🔞:** nur ausdrücklich verbundene, unverschlüsselte Räume dieses Servers; nie Räume der Ausschluss-Liste
+  (`/var/lib/ghostnode/matrix-ausschluss.json`), mit `dev.ghostnode-labs.adult` oder im 🔞-Space; Prüfung beim Verbinden (auch auf der Webseite,
+  `mx_bridge_allowed`) und jede Minute (Timer `ghostnode-matrix-bruecke`) – Verstoß → sofort getrennt (Brücken-Bot und Geister verlassen den Raum über den
+  Appservice). Ausschluss-Liste nicht lesbar → Brücken angehalten. Verschlüsselte Räume nie (die Brücke müsste mitlesen).
+- Beim Verbinden kommt das System-Konto in den Raum (`make_room_admin`), lädt den Brücken-Bot ein (Moderation 50) und schreibt einen Hinweis in den Raum
+  (keine Ende-zu-Ende-Verschlüsselung, externer Anbieter; Discord: USA/CLOUD Act). Beim Trennen geht es wieder.
+- **Not-Aus** der Webseite → Brücken gestoppt und aus dem Compose genommen. **Backup:** `backup.d/matrix-bruecken.sh` (pg_dump je Brücken-Datenbank).
+  Gesperrte/gebannte Konten sind in Synapse „locked“ und können nichts senden – also wird von ihnen nichts weitergeleitet.
+- Zentrale → Server → Karte „🔗 GhostChat-Brücken“: Stand für Admins; an/aus, verbinden, trennen nur RootAdmins/Besitzerin mit Passwort + 2FA.
 
 ## Darkroom – zweite Pixelfed-Instanz nur 18+ (🔞 optional, `ghostnode darkroom`)
 

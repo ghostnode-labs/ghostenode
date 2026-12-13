@@ -17,6 +17,8 @@
  *   php tools/matrix-oidc.php strip-plan     🔞 GhostStrip Chat (inc/modules/chat18.php ch18_plan): wer eingeladen wird, wer Moderation bekommt,
  *       Sperre (Not-Aus → bleibt bis zur Freigabe durch die Besitzerin), gewünschte Räume – für „ghostnode matrix strip sync“ (jede Minute)
  *   php tools/matrix-oidc.php strip-melden   Bericht des Abgleichs als JSON auf stdin (höchstens 256 KB) → {"v":1,"ok":true,"rooms":n}
+ *   php tools/matrix-oidc.php bruecke-pruefen !RAUM …   🔗 nur lesen: {"v":1,"erlaubt":{"!RAUM":bool,…}} – darf eine Brücke (Discord/Telegram,
+ *       Block „gn-matrixbruecke“) diesen Raum benutzen? = mx_bridge_allowed (nie 🔞-Räume/-Space, ungültige IDs und Fehler → false). Höchstens 200 IDs.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 chdir(dirname(__DIR__));
@@ -61,6 +63,13 @@ try {
         echo json_encode(['v' => 1, 'ok' => true, 'rooms' => ch18_report($in)]), "\n";
         exit(0);
     }
+    if ($cmd === 'bruecke-pruefen') {
+        $ids = array_slice(array_values(array_filter(array_slice($argv, 2), 'is_string')), 0, 200);
+        $out = [];
+        foreach ($ids as $id) $out[$id] = mx_bridge_allowed($id);   // fail closed: Fehler → false
+        echo json_encode(['v' => 1, 'erlaubt' => (object)$out], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+        exit(0);
+    }
     if ($cmd === 'remove') {
         $r = oidc_matrix_client_remove();
         set_setting('matrix_host', '');
@@ -68,7 +77,7 @@ try {
         echo json_encode(['removed' => $r]), "\n";
         exit(0);
     }
-    fwrite(STDERR, "Aufruf: php tools/matrix-oidc.php ensure --url=https://matrix.<domain> --web=https://chat.<domain> [--foederation=0|1] [--rotate] | remove | liste | zustand | strip-plan | strip-melden\n");
+    fwrite(STDERR, "Aufruf: php tools/matrix-oidc.php ensure --url=https://matrix.<domain> --web=https://chat.<domain> [--foederation=0|1] [--rotate] | remove | liste | zustand | strip-plan | strip-melden | bruecke-pruefen !RAUM …\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");
