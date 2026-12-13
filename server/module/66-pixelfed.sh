@@ -822,14 +822,8 @@ pxf_sync() {   # alle 10 min (Timer): immer, sobald es Pixelfed gibt (auch ohne 
     local healed; healed=$(pxf_media_heal); [[ "$healed" =~ ^[0-9]+$ ]] || healed=0   # Medien für nginx lesbar (auch ohne Webseite)
     [ "$healed" = 0 ] || ok "$PXF_LABEL: Leserechte für $healed neue Medien-Dateien/-Ordner nachgetragen (nginx)"
     if ! { want web && [ -f "$WEB_DIR/$PXF_TOOL" ]; }; then [ "${1:-}" = auto ] || warn "Abgleich: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
-    local st=$PXF_HOME/sync.json out lists subs block mine res
-    out=$(pxf_web timeout 60 php "$WEB_DIR/$PXF_TOOL" liste 2>/dev/null) || { warn "Abgleich: Liste der Webseite nicht lesbar – nichts geändert."; return 0; }
-    lists=$(printf '%s' "$out" | python3 -I -c 'import json,re,sys
-j=json.load(sys.stdin)
-assert j.get("v")==1 and j.get("ok") is True and isinstance(j.get("subs"),list) and isinstance(j.get("gesperrt"),list)
-for k in ("subs","gesperrt"):
-    assert all(isinstance(x,str) and re.fullmatch(r"[0-9]{1,12}",x) for x in j[k])
-print(",".join(j["subs"])); print(",".join(j["gesperrt"]))' 2>/dev/null) || { warn "Abgleich: Antwort der Webseite ungültig – nichts geändert."; return 0; }
+    local st=$PXF_HOME/sync.json lists subs block mine res
+    lists=$(pxf_liste) || return 0
     subs=$(sed -n 1p <<<"$lists"); block=$(sed -n 2p <<<"$lists")
     mine=$(cat "$st" 2>/dev/null || echo '[]'); [[ "$mine" =~ ^\[[0-9,]*\]$ ]] || mine='[]'
     res=$(pxf_php_boot "$PXF_SYNC_PHP" GN_SUBS="$subs" GN_BLOCK="$block" GN_MINE="$mine" GN_MAX="$PXF_SYNC_MAX" 2>>"$PXF_LOG") || true
@@ -840,8 +834,74 @@ print(",".join(j["subs"])); print(",".join(j["gesperrt"]))' 2>/dev/null) || { wa
         && { chmod 644 "$PXF_HOME/sync-stand.json.tmp"; mv -f "$PXF_HOME/sync-stand.json.tmp" "$PXF_HOME/sync-stand.json"; }
     case "$res" in *'"ueber":0,'*) ;; *) warn "Abgleich: $(sed -E 's/.*"ueber":([0-9]+).*/\1/' <<<"$res") Konten ohne Recht auf einmal (mehr als $PXF_SYNC_MAX) – NICHT gesperrt (gesperrte/gebannte schon). Webseite/Rollen prüfen." ;; esac
     case "$res" in *'"off":0,'*'"on":0,'*) ;; *) ok "Abgleich: $res" ;; esac
+    pxf_admin_sync "$subs" "$block" || true   # Superuser → Admin (gleiche Liste, gleicher Lauf)
     pxf_state || true
     return 0
+}
+pxf_liste() {   # Liste der Webseite → Zeile 1: erlaubte „sub“, Zeile 2: sofort gesperrte „sub“ (Komma-Listen); Rückgabe 1 = nicht lesbar/ungültig
+    local out
+    out=$(pxf_web timeout 60 php "$WEB_DIR/$PXF_TOOL" liste 2>/dev/null) || { warn "Abgleich: Liste der Webseite nicht lesbar – nichts geändert."; return 1; }
+    printf '%s' "$out" | python3 -I -c 'import json,re,sys
+j=json.load(sys.stdin)
+assert j.get("v")==1 and j.get("ok") is True and isinstance(j.get("subs"),list) and isinstance(j.get("gesperrt"),list)
+for k in ("subs","gesperrt"):
+    assert all(isinstance(x,str) and re.fullmatch(r"[0-9]{1,12}",x) for x in j[k])
+print(",".join(j["subs"])); print(",".join(j["gesperrt"]))' 2>/dev/null || { warn "Abgleich: Antwort der Webseite ungültig – nichts geändert."; return 1; }
+}
+
+# ---- Superuser → Admin (#62, Block gn-sso wie Panel/Mastodon): Superuser der Webseite (/etc/ghostnode/superusers, sso_subs mit dem Recht der
+# Instanz) werden in Pixelfed/Darkroom is_admin=1 – NUR über die OIDC-Zuordnung (user_oidc_mappings.oidc_id = sub), nie über Benutzernamen.
+# Zusätzlich muss das Konto gerade Zugang haben (Liste des Abgleichs: erlaubt und nicht gesperrt) – im Darkroom heißt das darkroom.access +
+# Verified 18+ (oidc_darkroom_allowed_subs); in Pixelfed gesperrte Konten (users.status) werden nie Admin. Entzogen wird nur, was dieser Abgleich
+# vergeben hat (Liste /etc/ghostnode/sso-admin-<ID>.json, 0600 root) – Admins von Hand bleiben. Das Notfall-Konto gnnotfall bleibt immer Admin.
+PXF_ADMIN_SYNC_PHP='$want = array_values(array_filter(explode(",", (string)getenv("GN_SUBS")), fn($s) => (bool)preg_match("/^[0-9]{1,12}$/", $s)));
+$prev = array_values(array_map("intval", (array)(json_decode((string)getenv("GN_PREV"), true) ?: [])));
+$keep = (string)getenv("GN_KEEP");
+$managed = []; $granted = []; $revoked = []; $admins = [];
+foreach ($want as $sub) {
+    $m = App\Models\UserOidcMapping::where("oidc_id", $sub)->first(); if (!$m) continue;
+    $u = App\Models\User::find($m->user_id); if (!$u || $u->status !== null) continue;
+    if ($u->is_admin) { if (in_array((int)$u->id, $prev, true)) $managed[] = (int)$u->id; $admins[] = $sub; continue; }
+    $u->is_admin = true; $u->save(); $managed[] = (int)$u->id; $granted[] = $sub; $admins[] = $sub;
+}
+foreach ($prev as $id) {
+    if (in_array($id, $managed, true)) continue;
+    $u = App\Models\User::find($id);
+    if (!$u || !$u->is_admin || ($keep !== "" && $u->username === $keep)) continue;
+    $u->is_admin = false; $u->save();
+    $m = App\Models\UserOidcMapping::where("user_id", $u->id)->first(); $revoked[] = $m ? (string)$m->oidc_id : "";
+}
+if ($keep !== "") { $n = App\Models\User::where("username", $keep)->first(); if ($n && !$n->is_admin) { $n->is_admin = true; $n->save(); } }
+echo PHP_EOL, "GNSYNC=", json_encode(["managed" => $managed, "granted" => $granted, "revoked" => $revoked, "admins" => $admins]), PHP_EOL;'
+pxf_admin_sync() {   # pxf_admin_sync ERLAUBT GESPERRT (Komma-Listen aus pxf_liste) → 0 abgeglichen/nichts zu tun, 1 Fehler (Zustand unverändert)
+    declare -F sso_subs sso_state_get sso_state_put sso_json sso_valid sso_result sso_web_ok sso_web_tool >/dev/null || return 0
+    sso_web_ok || return 0
+    local su want prev out res rc=0
+    su=$(sso_subs "$PXF_ID") || { warn "$PXF_LABEL-Admin für Superuser: Webseite nicht erreichbar – übersprungen."; return 1; }
+    want=$(python3 -I -c 'import sys
+s=lambda x: {v for v in x.split(",") if v}
+print(",".join(sorted(s(sys.argv[1]) & s(sys.argv[2]) - s(sys.argv[3]), key=int)))' "$su" "${1:-}" "${2:-}") || return 1
+    {   flock -w 60 8 || { warn "$PXF_LABEL-Admin für Superuser: Abgleich läuft schon."; return 0; }
+        prev=$(sso_state_get "$PXF_ID" '{"managed":[],"granted":[],"revoked":[],"admins":[]}')
+        out=$(pxf_php_boot "$PXF_ADMIN_SYNC_PHP" GN_SUBS="$want" GN_PREV="$(sso_json "$prev" managed)" GN_KEEP="$PXF_ADMIN_NAME" 2>>"$PXF_LOG" 8>&-) || true
+        res=$(sso_result "$out")
+        if sso_valid "$res"; then
+            sso_state_put "$PXF_ID" "$res"
+            printf '%s' "$res" | sso_web_tool log "--dienst=$PXF_ID" >/dev/null 2>&1 8>&- || true
+            if [ "$(sso_json "$res" '#granted')$(sso_json "$res" '#revoked')" != 00 ] || [ "${PXF_ADMIN_LAUT:-0}" = 1 ]; then
+                ok "$PXF_LABEL-Admin für Superuser: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+            fi
+        else warn "$PXF_LABEL-Admin für Superuser: Abgleich fehlgeschlagen (Protokoll: $PXF_LOG)."; rc=1; fi
+    } 8>"$PXF_HOME/.admin-sync.lock"
+    return $rc
+}
+pxf_admin_sync_now() {   # aus „ghostnode sso admin-sync“ (auch nach „ghostnode superuser …“): sofort, ohne auf den 10-min-Abgleich zu warten
+    pxf_installed || return 0
+    pxf_load
+    [ -f "$PXF_DIR/artisan" ] || return 0
+    { want web && [ -f "$WEB_DIR/$PXF_TOOL" ]; } || return 0
+    local lists; lists=$(pxf_liste) || return 1
+    PXF_ADMIN_LAUT=1 pxf_admin_sync "$(sed -n 1p <<<"$lists")" "$(sed -n 2p <<<"$lists")"
 }
 
 # ---- Föderation an: IFTAS-„Do Not Interact“-Liste als Domain-Sperren (gleiche Quelle + Prüfung wie das Mastodon-Modul: mstdn_iftas_fetch,

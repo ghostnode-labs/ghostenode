@@ -373,6 +373,13 @@ t(!array_diff([(string)$N, (string)$B, (string)$I, (string)$E], $blk) && !in_arr
     'Abgleich: sofort gesperrt = ohne Verified 18+, gebannt, gesperrt, abgelaufen (ohne Recht nur mit Grenze je Lauf)');
 set_setting('discord_nsfw_off', '1'); t(in_array((string)$A, oidc_darkroom_allowed_subs(), true), 'Abgleich während Not-Aus sperrt keine Konten (die Wache schließt die Instanz)'); set_setting('discord_nsfw_off', '');
 t(oidc_darkroom_client_remove() && setting('darkroom_oidc_client', '') === '', 'OIDC-App entfernbar');
+// Superuser → Darkroom-Admin (#62, tools/sso-admin.php subs --dienst=darkroom): nur mit darkroom.access UND Verified 18+ (gleiche Prüfung wie der Abgleich)
+$argv0 = $argv[0] ?? ''; require_once $root . '/tools/sso-admin.php';
+$nm = fn(int $id) => (string)user_load($id)['username'];
+$su = ssoa_subs(implode("\n", [$nm($A), $nm($N), $nm($X), $nm($B), $nm($ADM), 'gibtsnicht']), 'darkroom');
+t(array_values($su) === [(string)$A], 'Superuser → Darkroom-Admin nur mit darkroom.access + Verified 18+ (ohne 18+, ohne Recht, gebannt, Admin ohne Recht: nein)');
+set_setting('discord_nsfw_off', '1'); t(array_values(ssoa_subs($nm($A), 'darkroom')) === [(string)$A], 'Not-Aus entzieht keine Admin-Rechte (die Wache schließt die Instanz)'); set_setting('discord_nsfw_off', '');
+t(ssoa_subs($nm($A), 'pixelfed') === [] && SSOA_NAMES['darkroom'] === 'Darkroom' && SSOA_NAMES['pixelfed'] === 'Pixelfed', 'Pixelfed verlangt pixelfed.access (darkroom.access reicht dort nicht); Namen fürs Protokoll');
 
 // ---------- Dateien ----------
 $gate = (string)file_get_contents($root . '/darkroom-gate.php');

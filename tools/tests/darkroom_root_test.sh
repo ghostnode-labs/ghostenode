@@ -101,8 +101,10 @@ runuser() {
                      *GNSET*) env | grep '^GN_' > "$T/set-env"; echo "GNSET=ok" ;;
                      *GNADMIN*) if [ -e "$T/admin-made" ]; then echo "GNADMIN=1"; else echo "GNADMIN=0"; fi ;;
                      *GNOK*) cat > "$T/admin-stdin"; echo "GNOK=1"; : > "$T/admin-made" ;;
+                     *'"admins" =>'*) env | grep '^GN_' > "$T/adm-env"; echo "$ADM_OUT" ;;
                      *GNSYNC*) env | grep '^GN_' > "$T/sync-env"; echo "$SYNC_OUT" ;;
                    esac ;;
+               *sso-admin.php) echo "sso-admin.php ${*:2}" >> "$ARGV"; case "$2" in subs) cat >/dev/null; echo "$SSO_SUBS" ;; log) cat > "$T/ssolog" ;; esac ;;
                *darkroom-oidc.php) case "$2" in
                      ensure) echo "droidc ${*:2}" >> "$LOG"; if [[ " $* " == *" --rotate "* ]]; then echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"gns_0123456789abcdef0123456789abcdef0123456789abcdef","created":true}'
                              else echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"","created":false}'; fi ;;
@@ -286,6 +288,12 @@ PANIK=false; : > "$LOG"; cmd_darkroom; [ ! -f "$DR_DIR/storage/framework/down" ]
 : > "$LOG"; ARGS=(sync auto); cmd_darkroom
 has "$LOG" '^droidc liste$' && grep -qx 'GN_SUBS=5,7' "$T/sync-env" && grep -qx 'GN_BLOCK=9,11' "$T/sync-env"; t $(( $? == 0 )) "Abgleich mit der Liste der Webseite (Darkroom-Werkzeug, Sofort-Sperren ohne Verified 18+)"
 ! has "$LOG" 'fetch-iftas'; t $(( $? == 0 )) "keine Föderations-Sperrliste (Föderation immer aus)"
+# Superuser → Darkroom-Admin (#62): Recht darkroom.access + Verified 18+ prüft die Webseite (sso-admin.php --dienst=darkroom, Liste des Abgleichs)
+eval "$(root_block sso)"; : > "$WEB_DIR/tools/sso-admin.php"; printf 'anna\nnora\n' > "$CONF_DIR/superusers"
+SSO_SUBS='{"subs":{"anna":"5","nora":"9"}}'; ADM_OUT='GNSYNC={"managed":[21],"granted":["5"],"revoked":[],"admins":["5"]}'; : > "$T/adm-env"; : > "$OUT"
+ARGS=(sync auto); cmd_darkroom
+grep -qx 'GN_SUBS=5' "$T/adm-env" && grep -q 'sso-admin.php subs --dienst=darkroom' "$ARGV" && [ "$(stat -c %a "$CONF_DIR/sso-admin-darkroom.json")" = 600 ] && [ ! -e "$CONF_DIR/sso-admin-pixelfed.json" ] && has "$OUT" 'OK Darkroom-Admin für Superuser'
+t $(( $? == 0 )) "Darkroom-Admin: nur Superuser mit Zugang (darkroom.access + Verified 18+; gesperrte 9 nie), eigener Stand sso-admin-darkroom.json"
 
 # ---- Backup: nur verschlüsselt
 : > "$OUT"; ARGS=(backup); ( set -e; cmd_darkroom ) >/dev/null 2>&1; is "$?" "1" "Handbackup ohne age-Empfänger → Abbruch"
