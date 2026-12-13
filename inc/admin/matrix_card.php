@@ -99,6 +99,8 @@ function sv_matrix_admin_box(?array $u): string {
         if ($url === '') return '<p class="muted small" id="sv-matrix-admin" style="margin:10px 0 0">🛠 GhostChat-Admin (Synapse Admin) ist aus – einschalten als root: <code>ghostnode matrix admin an</code></p>';
         $h = '<div id="sv-matrix-admin" style="margin:12px 0 0"><p class="muted small" style="margin:0 0 6px">🛠 GhostChat-Admin: Konten, Räume, Meldungen und Medien in Synapse verwalten – nur RootAdmins, '
             . 'nur nach frischer Bestätigung, jeder Aufruf im Audit-Log; 🔞-Räume sind dort gesperrt. Anmeldung dort mit „Mit GhostNode anmelden“ (dein Matrix-Konto ist Synapse-Admin über den Abgleich).</p>';
+        $sr = mxa_synapse_reason(user_load((int)($u['id'] ?? 0)) ?: (array)$u);   // gleiche Bedingung wie der Abgleich („A“) – sonst gleich hier sagen, warum
+        if ($sr !== '') return $h . '<p class="sv-warn small">' . e(mxa_reason_text($sr)) . '</p></div>';
         if (twofa_fresh_ok($u)) return $h . '<a class="btn btn-sm btn-gold" href="' . e($url) . '" target="_blank" rel="noopener noreferrer">🛠 GhostChat-Admin ↗</a></div>';
         if (!function_exists('sv_stepup_fields')) return $h . '<p class="sv-warn small">Bitte zuerst unter Server mit Passwort und 2FA bestätigen.</p></div>';
         return $h . '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">' . (function_exists('csrf_field') ? csrf_field() : '')

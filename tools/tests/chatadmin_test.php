@@ -95,7 +95,10 @@ $sess = function (int $uid, array $factors = ['password', 'totp'], bool $stepup 
 
 // ---------- Entscheidung beim Einlass ----------
 $why = fn(int $id) => mxa_issue_reason(user_load($id));
-$sess($R); t($why($R) === '', 'RootAdmin + Zwei-Faktor-Anmeldung + frische Bestätigung → Einlass');
+// Besitzerin 2026-12-13 „A“: Synapse-Admin (und damit dieses Tor) nur, wer selbst durchs 🔞-Tor käme – sonst klare Meldung statt Fehler nach der Anmeldung
+$sess($R); t($why($R) === 'synapse_18' && str_contains(mxa_reason_text('synapse_18'), 'Verified 18+'), 'RootAdmin ohne Verified 18+ → nein (kein Synapse-Admin nach „A“), klare Meldung');
+$mkv($R);
+$sess($R); t($why($R) === '', 'RootAdmin + Verified 18+ + Zwei-Faktor-Anmeldung + frische Bestätigung → Einlass');
 $sess($A); t($why($A) === 'recht', 'Administrator ohne Superuser-Eintrag → nein');
 $sess($R, ['password', 'totp'], false); t($why($R) === 'stepup', 'ohne frische Bestätigung (Passwort + 2FA) → nein');
 $sess($R); $_SESSION['sv_stepup']['until'] = time() - 1; t($why($R) === 'stepup', 'Bestätigung abgelaufen (5 min) → nein');
@@ -105,7 +108,11 @@ $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute(['', $R])
 $sess($R); t($why($R) === 'zweifaktor', 'Konto ohne Zwei-Faktor → nein');
 $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $R]);
 set_setting('discord_nsfw_off', '1'); $sess($R); t($why($R) === 'panik', 'Not-Aus → nein'); set_setting('discord_nsfw_off', '');
-$sess($OWN); t($why($OWN) === '', 'Besitzerin (ohne Superuser-Eintrag) mit frischer Bestätigung → Einlass');
+$sess($OWN); t($why($OWN) === 'synapse_liste' && str_contains(mxa_reason_text('synapse_liste'), 'ghostnode rootadmin add'),
+    'Besitzerin ohne Eintrag auf der RootAdmin-Liste → Hinweis (der Abgleich macht nur Namen der Liste zu Synapse-Admins)');
+$mkv($OWN); file_put_contents(SV_SUPERUSERS_FILE, "mxaroot$tag\nmxaown$tag\n");
+$sess($OWN); t($why($OWN) === '', 'Besitzerin auf der Liste + Verified 18+ + frische Bestätigung → Einlass');
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$OWN]); file_put_contents(SV_SUPERUSERS_FILE, "mxaroot$tag\n");
 file_put_contents(SV_SUPERUSERS_FILE, ''); $sess($R); t($why($R) === 'recht', 'Superuser-Liste leer → niemand außer der Besitzerin (fail closed)');
 file_put_contents(SV_SUPERUSERS_FILE, "mxaroot$tag\n");
 
@@ -149,6 +156,10 @@ $cookie = $newSession($R);
 file_put_contents(SV_SUPERUSERS_FILE, '');
 [$c1] = mxa_tor('pruefen', $srv(), [MXA_COOKIE => $cookie], [], '', time() + MXA_RECHECK + 1); t($c1 === 401, 'Superuser-Eintrag entfernt → Sitzung endet bei der nächsten Prüfung (≤ 1 min)');
 file_put_contents(SV_SUPERUSERS_FILE, "mxaroot$tag\n");
+$cookie = $newSession($R);
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$R]);
+[$c1] = mxa_tor('pruefen', $srv(), [MXA_COOKIE => $cookie], [], '', time() + MXA_RECHECK + 1); t($c1 === 401, 'Verified 18+ weg → Sitzung endet bei der nächsten Prüfung (gleiche Bedingung wie der Abgleich)');
+$mkv($R);
 
 // ---------- Attrappe von Synapse ----------
 $T = ['R' => 'tst' . bin2hex(random_bytes(12)), 'X' => 'tst' . bin2hex(random_bytes(12)), 'N' => 'tst' . bin2hex(random_bytes(12)), 'O' => 'tst' . bin2hex(random_bytes(12))];
@@ -302,6 +313,8 @@ $sess($R); $html = sv_matrix_card($st, null, $uR);
 t(str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, '🛠 GhostChat-Admin'), 'Karte: Link „🛠 GhostChat-Admin“ für RootAdmins (frisch bestätigt)');
 $sess($R, ['password', 'totp'], false); $html = sv_matrix_card($st, null, $uR);
 t(!str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, 'value="sv_reauth"'), 'Karte: ohne frische Bestätigung erst das Bestätigungs-Formular');
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$R]); $sess($R); $html = sv_matrix_card($st, null, $uR);
+t(!str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, 'Verified 18+'), 'Karte: RootAdmin ohne Verified 18+ → Hinweis statt Link'); $mkv($R);
 $uA = user_load($A); $uA['permissions'] = array_values(array_unique(array_merge((array)$uA['permissions'], ['system.manage'])));
 $sess($A); t(!str_contains(sv_matrix_card($st, null, $uA), 'GhostChat-Admin'), 'Karte: kein Link für Administratoren ohne Superuser-Eintrag');
 unlink($conf); mxa_conf(true); $sess($R); t(str_contains(sv_matrix_card($st, null, $uR), 'ghostnode matrix admin an') && !str_contains(sv_matrix_card($st, null, $uR), '/admin/"'), 'Karte: aus → Hinweis auf „ghostnode matrix admin an“');

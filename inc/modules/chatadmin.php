@@ -182,9 +182,36 @@ function mxa_deny_reason(?array $u): string {
         if (!mxa_is_rootadmin($u)) return 'recht';
         $full = user_load((int)$u['id']) ?: $u;
         if (!user_has_2fa($full)) return 'zweifaktor';
-        return '';
+        return mxa_synapse_reason($full);
     } catch (Throwable $e) {
         error_log('chatadmin: Prüfung fehlgeschlagen – ' . $e->getMessage());
+        return 'fehler';
+    }
+}
+
+/**
+ * Wäre dieses Konto nach dem Abgleich Synapse-Admin? '' = ja, sonst Grund. Ohne Synapse-Admin scheitert jede Anmeldung im GhostChat-Admin –
+ * darum lässt das Tor nur durch, wen auch der Abgleich zum Synapse-Admin macht (sonst verwirrender Fehler erst nach „Mit GhostNode anmelden“).
+ * Gleiche Bedingung wie der Abgleich (Besitzerin 2026-12-13, Entscheidung „A“; tools/sso-admin.php ssoa_subs + ssoa_matrix_admin_ok):
+ *   - Name auf der RootAdmin-Liste des Servers (/etc/ghostnode/superusers – nur diese Liste geht in den Abgleich, die Besitzerin-Eintragung
+ *     /etc/ghostnode/besitzerin bisher nicht; nimmt der Abgleich sie auf, hier roles_is_superuser($u) statt der Liste prüfen)
+ *   - Recht chat.access (OIDC-App „matrix“)
+ *   - dieselbe Prüfung wie das Darkroom-Tor im Abgleich: dr_deny_reason($u, true) (Verified 18+, aktiv, nicht gebannt/abgelaufen, Recht
+ *     darkroom.access bei Sperre „hart“) – ein Synapse-Admin könnte sich sonst per Admin-Schnittstelle in die 🔞-Räume setzen
+ *   - Zwei-Faktor eingerichtet (dr_2fa_reason)
+ * Fehler → 'fehler' (fail closed).
+ */
+function mxa_synapse_reason(array $u): string {
+    try {
+        $name = roles_su_norm((string)($u['username'] ?? ''));
+        if ($name === '' || !in_array($name, array_map('roles_su_norm', sv_superusers()), true) || !roles_is_superuser($u)) return 'synapse_liste';
+        $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']);
+        if (!in_array('chat.access', $perms, true)) return 'synapse_recht';
+        if (dr_deny_reason($u, true) !== '') return 'synapse_18';
+        if (dr_2fa_reason($u) !== '') return 'zweifaktor';
+        return '';
+    } catch (Throwable $e) {
+        error_log('chatadmin: Synapse-Admin-Prüfung fehlgeschlagen – ' . $e->getMessage());
         return 'fehler';
     }
 }
@@ -220,7 +247,10 @@ function mxa_reason_text(string $why): string {
         'abgelaufen' => 'Dein Konto ist abgelaufen.',
         'gebannt' => 'Für dein Konto gilt ein Bann.',
         'panik' => 'Der Not-Aus der Webseite ist aktiv – der GhostChat-Admin ist geschlossen.',
-        'recht' => 'Der GhostChat-Admin ist nur für RootAdmins (Superuser-Liste des Servers) und die Besitzerin.',
+        'recht' => 'Der GhostChat-Admin ist nur für RootAdmins (RootAdmin-Liste des Servers) und die Besitzerin.',
+        'synapse_liste' => 'Synapse-Admin vergibt der Abgleich nur an Namen auf der RootAdmin-Liste des Servers – als root eintragen: ghostnode rootadmin add <Name>. Die Eintragung als Besitzerin allein reicht dafür noch nicht.',
+        'synapse_recht' => 'Deinem Konto fehlt das Recht „💬 GhostChat“ – ohne das wird dein Matrix-Konto kein Synapse-Admin, und der GhostChat-Admin bleibt zu.',
+        'synapse_18' => 'Synapse-Admin (und damit der GhostChat-Admin) bekommen nur RootAdmins, die selbst die 18+-Prüfung der Webseite bestehen (Verified 18+, nicht gesperrt oder gebannt) – Entscheidung der Besitzerin. Dein Konto erfüllt das gerade nicht.',
         'zweifaktor' => 'Der GhostChat-Admin geht nur mit Zwei-Faktor-Anmeldung. Richte sie unter „Mein Konto → Zwei-Faktor“ ein.',
         'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte unter „Mein Konto → Diese Anmeldung“ mit Passwort und 2FA bestätigen.',
         'no2fa' => 'Diese Anmeldung hat den zweiten Faktor übersprungen – damit öffnet sich der GhostChat-Admin nie. Bitte mit allen Faktoren anmelden.',
