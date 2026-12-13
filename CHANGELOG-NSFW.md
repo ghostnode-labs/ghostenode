@@ -7,6 +7,13 @@ Minors are never involved: every 18+ path requires website "Verified 18+" (never
 
 GhostStrip (the 18+ Pixelfed instance "Darkroom" on `darkroom.<domain>`) gets a **closed** read path for posts whose authors opted in. It is **not** part of the GhostSocial API (`server/socialapi`), the Web API (`api.php`), the Claude connector (`mcpconn`) or `botapi.php` – tests check that none of them reference it.
 
+**Review fixes (2026-12-13)**
+- Switching GhostStrip **on** and allowing the Discord **preview** lowers protection: with a registered approval device it now needs the owner's device approval (request `strip_an`, argument fixed `strip` or `vorschau`, signature-checked, owner-only, shown only to her in the admin app). Without a device: password + 2FA as before; broken device list → refused. Switching off is immediate and cancels open requests.
+- Export filter also requires `local = 1`, processed media (`processed_at`, so no originals with EXIF/GPS), media owned by the post's profile, and excludes moderator-hidden/banned profiles; missing columns → nothing exported. Only accounts on the website's list are taken from the Darkroom answer.
+- Opt-in is bound to account id **and** username (no inheritance after id reuse); opt-ins of deleted accounts are removed; renaming needs a new opt-in.
+- Opt-out works from a session without second factor; viewing never does. Captions: obfuscated Darkroom links and @mentions of other accounts are removed.
+- Bot: requests without channel are refused; ephemeral answers are deleted while the interaction token lives (~14 min) on red light, safeword, panic or 18+ switched off on the server.
+
 **Consent (opt-in)**
 - Per website account, **default off**, table `strip_optin` (additive, created on first use, SQLite + MySQL). Text shown verbatim next to the switch: „Meine Beiträge dürfen im 🔞-Bereich der GhostNode-Webseite und im 🔞-Discord gezeigt werden.“
 - The switch lives in the GhostStrip section of the NSFW media page (`medien.php` in NSFW mode) and on `strip.php`. Switching **on** needs the full Darkroom gate of this login (`dr_issue_reason`: Verified 18+ with own NSFW switch, right `darkroom.access` with lock "hart", 2FA of this login, no ban/expiry/panic/maintenance) and GhostStrip on. Switching **off** always works for the account itself (even without the gate) and takes effect on the next fetch of both consumers. Both are audit-logged (`security`).
