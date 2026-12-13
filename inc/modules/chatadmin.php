@@ -479,6 +479,42 @@ function mxa_token_owner(array $c, string $token, int $uid, ?string $mxid = null
     return '';
 }
 
+/** Webseiten-Konto (OIDC-Kennung) eines Matrix-Kontos laut Synapse-Antwort → Konto-Nummer oder 0 */
+function mxa_target_sub(array $c, array $cur): int {
+    foreach ((array)($cur['external_ids'] ?? []) as $x)
+        if (is_array($x) && ($x['auth_provider'] ?? null) === $c['idp'] && preg_match('/^[1-9][0-9]{0,11}$/', (string)($x['external_id'] ?? ''))) return (int)$x['external_id'];
+    return 0;
+}
+
+/**
+ * Darf $u dieses Ziel-Konto bearbeiten/deaktivieren/Geräte löschen? '' = ja, sonst Meldung. Besitzerin-Schutz wie auf der Webseite: das
+ * Matrix-Konto der Besitzerin ändert nur sie selbst; andere Synapse-Admins (= RootAdmins über den Abgleich) ändert nur die Besitzerin –
+ * wer RootAdmin ist, regelt allein die RootAdmin-Liste des Servers. Das eigene Konto bleibt frei (z. B. eigene Geräte abmelden).
+ */
+function mxa_target_guard(array $c, array $u, array $cur, string $target, string $myMx): string {
+    if ($myMx !== '' && hash_equals($myMx, $target)) return '';
+    if (mxa_is_owner($u)) return '';
+    $own = auth_owner_id();
+    if ($own > 0 && mxa_target_sub($c, $cur) === $own) return 'Das Matrix-Konto der Besitzerin ändert nur sie selbst.';
+    if (!empty($cur['admin'])) return 'Andere Synapse-Admins (RootAdmins) ändert nur die Besitzerin – wer RootAdmin ist, regelt die RootAdmin-Liste des Servers.';
+    return '';
+}
+
+/** Entsperren/Wieder-Aktivieren erlaubt? '' = ja: verknüpftes Webseiten-Konto aktiv, nicht abgelaufen/gebannt, Recht chat.access. Fehler → nein. */
+function mxa_unlock_reason(array $c, array $cur): string {
+    $no = 'Entsperren nur für Konten, die GhostChat laut Webseite nutzen dürfen (aktiv, nicht gebannt, Recht „💬 GhostChat“) – sonst sperrt der Abgleich sie ohnehin wieder. Bann/Recht auf der Webseite ändern.';
+    try {
+        $sub = mxa_target_sub($c, $cur);
+        $w = $sub > 0 ? user_load($sub) : null;
+        if (!$w || (isset($w['active']) && !(int)$w['active']) || user_expired($w) || dr_banned($sub)) return $no;
+        $perms = isset($w['permissions']) ? (array)$w['permissions'] : roles_user_permissions($sub);
+        return in_array('chat.access', $perms, true) ? '' : $no;
+    } catch (Throwable $e) {
+        error_log('chatadmin: Entsperr-Prüfung fehlgeschlagen – ' . $e->getMessage());
+        return $no;
+    }
+}
+
 // ---------------------------------------------------------------- Schnittstellen-Filter (/admin-api/…)
 
 /** Pfad in Teile zerlegen und gegen MXA_ROUTES prüfen → [Art, Parameter] oder null */
@@ -602,10 +638,12 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
     // ---- ab hier nur mit Token des eigenen Matrix-Kontos
     if ($tok === '') { mxa_audit($u, $method, $logPath, $query, 401, [], 'ohne Token'); return mxa_deny(401, 'Bitte im GhostChat-Admin anmelden.', 'M_MISSING_TOKEN'); }
     $th = hash('sha256', $tok);
+    $myMx = (string)$s['mxid'];
     if (!hash_equals((string)$s['tok'], $th)) {
         $mx = mxa_token_owner($c, $tok, $uid);
         if ($mx === '') { mxa_audit($u, $method, $logPath, $query, 403, [], 'Token gehört nicht zur Anmeldung'); return mxa_deny(403, 'Dieses Matrix-Konto gehört nicht zu deiner GhostNode-Anmeldung.'); }
         site_db()->prepare('UPDATE mxa_sessions SET tok = ?, mxid = ? WHERE id = ?')->execute([$th, $mx, $s['id']]);
+        $myMx = $mx;
     }
     if ($kind === 'logout') {
         [$st, $b] = mxa_http($c, 'POST', $fwd, $tok, '{}');
@@ -619,6 +657,12 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
         mxa_audit($u, $method, $logPath, $query, 403, [], 'System-Konto');
         return mxa_deny(403, 'Das System-Konto von GhostChat wird nur vom Server verwaltet.');
     }
+    if ($kind === 'user_write') {   // Deaktivieren, Gerät löschen: erst das Ziel-Konto ansehen (Besitzerin, andere Synapse-Admins)
+        [$st0, $b0] = mxa_http($c, 'GET', '/_synapse/admin/v2/users/' . rawurlencode($par['user']), $tok, null);
+        $cur0 = $st0 === 200 ? json_decode($b0, true) : null;
+        if (!is_array($cur0)) { mxa_audit($u, $method, $logPath, '', $st0 ?: 502, []); return [$st0 ?: 502, ['Content-Type: application/json', 'Cache-Control: no-store'], $st0 ? $b0 : '{}']; }
+        if (($g = mxa_target_guard($c, $u, $cur0, $par['user'], $myMx)) !== '') { mxa_audit($u, $method, $logPath, '', 403, [], 'geschütztes Konto'); return mxa_deny(403, $g); }
+    }
     $send = null;
     if ($kind === 'user_put') {
         $j = json_decode($body, true);
@@ -631,11 +675,17 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
             mxa_audit($u, $method, $logPath, '', 403, [], 'Admin-Recht ändern');
             return mxa_deny(403, 'Synapse-Admin vergibt nur der Abgleich (RootAdmins der Webseite) – nicht über diese Oberfläche.');
         }
+        if (($g = mxa_target_guard($c, $u, $cur, $par['user'], $myMx)) !== '') { mxa_audit($u, $method, $logPath, '', 403, [], 'geschütztes Konto'); return mxa_deny(403, $g); }
         $send = [];
         foreach (MXA_USER_FIELDS as $k) if (array_key_exists($k, $j)) $send[$k] = $j[$k];
         if (isset($send['displayname']) && (!is_string($send['displayname']) || mb_strlen($send['displayname']) > 256)) unset($send['displayname']);
         if (isset($send['avatar_url']) && (!is_string($send['avatar_url']) || !preg_match('#^mxc://[a-z0-9.-]{1,200}(:[0-9]{1,5})?/[A-Za-z0-9_-]{1,255}$#', $send['avatar_url']))) unset($send['avatar_url']);
         foreach (['deactivated', 'locked'] as $k) if (isset($send[$k])) $send[$k] = (bool)$send[$k];
+        // Entsperren/Wieder-Aktivieren: nur Konten, die GhostChat laut Webseite nutzen dürfen – sonst hebelte das einen Bann aus, bis der
+        // Abgleich (alle 5 min) wieder sperrt. Sperren/Deaktivieren (Moderation) bleibt frei.
+        if ((($send['locked'] ?? true) === false && !empty($cur['locked'])) || (($send['deactivated'] ?? true) === false && !empty($cur['deactivated']))) {
+            if (($g = mxa_unlock_reason($c, $cur)) !== '') { mxa_audit($u, $method, $logPath, '', 403, [], 'Entsperren abgelehnt'); return mxa_deny(403, $g); }
+        }
         $send = json_encode((object)$send);
     } elseif (in_array($method, ['POST', 'PUT', 'DELETE'], true)) {
         if (strlen($body) > MXA_BODY_MAX) return mxa_deny(413, 'Zu groß.', 'M_TOO_LARGE');

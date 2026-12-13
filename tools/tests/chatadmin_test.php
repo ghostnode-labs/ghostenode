@@ -165,7 +165,8 @@ $mkv($R);
 $T = ['R' => 'tst' . bin2hex(random_bytes(12)), 'X' => 'tst' . bin2hex(random_bytes(12)), 'N' => 'tst' . bin2hex(random_bytes(12)), 'O' => 'tst' . bin2hex(random_bytes(12))];
 $SYN = ['tokens' => [$T['R'] => '@rooty:site.test', $T['X'] => '@bob:site.test', $T['N'] => '@noadm:site.test', $T['O'] => '@own:site.test'],
     'users' => ['@rooty:site.test' => ['admin' => true, 'sub' => (string)$R], '@bob:site.test' => ['admin' => true, 'sub' => (string)$A], '@noadm:site.test' => ['admin' => false, 'sub' => (string)$R],
-        '@own:site.test' => ['admin' => true, 'sub' => (string)$OWN], '@gnsystem:site.test' => ['admin' => true, 'sub' => ''], '@carl:site.test' => ['admin' => false, 'sub' => '77']],
+        '@own:site.test' => ['admin' => true, 'sub' => (string)$OWN], '@gnsystem:site.test' => ['admin' => true, 'sub' => ''], '@carl:site.test' => ['admin' => false, 'sub' => '77'],
+        '@ghost:site.test' => ['admin' => false, 'sub' => '999999', 'locked' => true], '@okay:site.test' => ['admin' => false, 'sub' => (string)$A, 'locked' => true]],
     'rooms' => ['!pub:site.test' => ['creator' => '@carl:site.test', 'flag' => false], '!adult1:site.test' => ['creator' => '@gnsystem:site.test', 'flag' => true],
         '!adult2:site.test' => ['creator' => '@gnsystem:site.test', 'flag' => true], '!flag:site.test' => ['creator' => '@gnsystem:site.test', 'flag' => true],
         '!botok:site.test' => ['creator' => '@gnsystem:site.test', 'flag' => false],
@@ -192,7 +193,7 @@ $GLOBALS['mxa_transport'] = function (string $method, string $path, ?string $tok
         $u = $SYN['users'][$seg[4]] ?? null;
         if (!$u) return [404, $j(['errcode' => 'M_NOT_FOUND'])];
         if ($method === 'PUT') { $SYN['put'] = json_decode((string)$body, true); return [200, $j(['name' => $seg[4]])]; }
-        return [200, $j(['name' => $seg[4], 'admin' => $u['admin'], 'external_ids' => $u['sub'] !== '' ? [['auth_provider' => 'oidc-ghostnode', 'external_id' => $u['sub']]] : []])];
+        return [200, $j(['name' => $seg[4], 'admin' => $u['admin'], 'locked' => $u['locked'] ?? false, 'deactivated' => false, 'external_ids' => $u['sub'] !== '' ? [['auth_provider' => 'oidc-ghostnode', 'external_id' => $u['sub']]] : []])];
     }
     if ($p === '/_synapse/admin/v1/rooms') {
         $rs = []; foreach ($SYN['rooms'] as $id => $r) $rs[] = ['room_id' => $id, 'creator' => $r['creator'], 'name' => 'Raum ' . $id];
@@ -260,6 +261,18 @@ $SYN['put'] = null;
 [$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@carl:site.test'), $T['R'], json_encode(['displayname' => 'Carl', 'locked' => true, 'admin' => false,
     'external_ids' => [['auth_provider' => 'oidc-ghostnode', 'external_id' => (string)$R]], 'password' => 'x', 'threepids' => []]));
 t($c1 === 200 && $SYN['put'] === ['displayname' => 'Carl', 'locked' => true], 'Bearbeiten: nur Anzeigename/Sperre/… – Anmelde-Kennungen, Passwort, 3PIDs nie weitergereicht');
+// Besitzerin-Schutz + andere Synapse-Admins + Entsperren nur mit Recht auf der Webseite
+[$c1] = $api('POST', '/admin-api/_synapse/admin/v1/deactivate/' . rawurlencode('@own:site.test'), $T['R'], '{"erase":true}'); [$c2] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@own:site.test'), $T['R'], '{"locked":true}');
+t($c1 === 403 && $c2 === 403, 'Matrix-Konto der Besitzerin deaktivieren/sperren (RootAdmin) → 403');
+[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test'), $T['R'], '{"locked":true}'); [$c2] = $api('DELETE', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test') . '/devices/DEV9', $T['R']);
+t($c1 === 403 && $c2 === 403, 'anderen Synapse-Admin sperren / Gerät löschen (RootAdmin) → 403 (nur die Besitzerin)');
+[$c1] = $api('DELETE', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@rooty:site.test') . '/devices/DEV1', $T['R']); t($c1 === 200, 'eigene Geräte abmelden → ok');
+[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@ghost:site.test'), $T['R'], '{"locked":false}'); t($c1 === 403, 'Konto ohne Webseiten-Konto/Recht entsperren → 403 (Bann nicht aushebeln)');
+$SYN['put'] = null;
+[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@okay:site.test'), $T['R'], '{"locked":false}'); t($c1 === 200 && $SYN['put'] === ['locked' => false], 'Konto mit Recht auf der Webseite entsperren → ok');
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$A]);
+[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@okay:site.test'), $T['R'], '{"locked":false}'); t($c1 === 403, 'Webseiten-Konto gesperrt → entsperren → 403');
+$db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$A]);
 
 // ---------- 🔞-Räume ----------
 $db->prepare("INSERT INTO chat18_rooms (rkey, kind, name, room_id, status, created, updated) VALUES ('w00000001', 'room', 'X', '!adult2:site.test', 'aktiv', 1, 1)")->execute();
@@ -301,6 +314,7 @@ t(dr_deny_reason(user_load($OWN)) === '', 'Testaufbau: Besitzerin käme durchs D
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!adult1:site.test/members', $T['O'], '', [], $cookieO); t($c1 === 200, 'Besitzerin mit Darkroom-Tor: 🔞-Raum erreichbar');
 $al = $audLast(); t(str_contains($al, '🔞***') && !str_contains($al, 'adult1'), 'Audit auch bei der Besitzerin maskiert');
 $ev = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND action LIKE '%GhostChat-Admin%'")->fetchColumn(); t($ev >= 1, 'volle Angabe nur im 18+-Protokoll');
+[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test'), $T['O'], '{"locked":true}', [], $cookieO); t($c1 === 200, 'Besitzerin darf andere Synapse-Admins sperren');
 [$c1] = $api('PUT', '/admin-api/_matrix/client/r0/directory/list/room/!adult1:site.test', $T['O'], '{"visibility":"public"}', [], $cookieO); t($c1 === 403, '🔞-Raum ins öffentliche Verzeichnis → nie (auch nicht die Besitzerin)');
 set_setting('maintenance', '1'); [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!adult1:site.test', $T['O'], '', [], $cookieO); t($c1 === 403, 'Darkroom-Tor zu (Wartung) → auch für die Besitzerin wieder 403'); set_setting('maintenance', '0');
 
