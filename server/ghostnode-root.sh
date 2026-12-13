@@ -208,6 +208,9 @@ ${b}Einstellungen${z}
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
+           zahlen | benutzer suche TEXT|antraege|rolle NAME admin|moderator|keine|sperren|entsperren|bestaetigen|freigeben NAME
+                                                   🧩 Konten verwalten (wie Zentrale → Dienste; nie Owner, nie Rollen des Webseiten-Abgleichs)
+           domain liste|sperren D|freigeben D | pflege cache|medien TAGE | admin-abgleich | einstellen --registrierung=aus|pruefung|offen
            fetcher [status|an [@konto …] [--neu]|aus [@konto …]]   🤖 FediFetcher: holt fehlende Antworten/Beiträge (nur lesen, alle 15 min;
                                                    Vorgabe Konto der Besitzerin; Not-Aus/Wartung der Webseite → übersprungen)
   docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
@@ -236,12 +239,16 @@ ${b}Einstellungen${z}
                     eigener Valkey (nur Socket), Horizon; Anmeldung nur „Mit GhostNode“ (Recht pixelfed.access), jugendfrei; eigene Registrierung Standard aus,
                     empfohlen „pruefung“ (Antrag, die Moderation prüft; braucht Mailversand über Mailcow oder Postfach); passwort NAME = lokales Passwort setzen;;
                     Föderation Standard aus; Not-Aus → nginx 503 + Pool aus; update = Backup → Sicherungspunkt → neuer Stand, sonst Rücknahme (nie durch „ghostnode update“)
+       einstellen [--registrierung=…] [--foederation=an|aus] [--bild-mb=…] [--video-mb=…] [--bio=1…2000] [--name=1…100] [--bildtext=1…5000] [--album=1…20] [--import=an|aus]
+                                            🧩 Einstellungen ohne Stand-Wechsel (bleiben bei update) · zahlen · benutzer suche|antraege|rolle NAME admin|keine|
+                                            sperren|entsperren|bestaetigen|freigeben NAME · domain liste|sperren D|freigeben D · pflege cache|medien
   darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     🔞 Darkroom: zweite Pixelfed-Instanz (gleicher fester Stand) auf darkroom.<domain> – jede Anfrage erst durchs Tor der Webseite
                     (nginx auth_request: angemeldet + Verified 18+ + Zwei-Faktor + kein Not-Aus; Sperre hart (Standard) zusätzlich Recht darkroom.access,
                     weich ohne das Recht); Föderation immer aus; Registrierung Standard aus, „pruefung“ = Antrag hinter dem Tor, „offen“ nur bei Sperre
                     weich (sonst wirkt sie als „pruefung“), Mail nur dafür;
                     noindex; Not-Aus → Tor sofort zu + Wartung; Backup nur verschlüsselt; braucht die Webseite auf diesem Server
+       einstellen (wie pixelfed, ohne --foederation) · zahlen · benutzer … (Admin nur für verknüpfte Konten, die gerade durchs Tor dürfen) · pflege cache|medien
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
@@ -676,6 +683,7 @@ gn_modul_ok 66-pixelfed.sh && . "$GN_MOD_DIR/66-pixelfed.sh"   # gn-pixelfed
 gn_modul_ok 67-gamehub.sh && . "$GN_MOD_DIR/67-gamehub.sh"   # gn-gamehub
 gn_modul_ok 68-darkroom.sh && . "$GN_MOD_DIR/68-darkroom.sh"   # gn-darkroom
 gn_modul_ok 69-wings.sh && . "$GN_MOD_DIR/69-wings.sh"   # gn-wings
+gn_modul_ok 70-dienste.sh && . "$GN_MOD_DIR/70-dienste.sh"   # gn-dienste (🧩 Zentrale → Dienste: Konten, Rollen, Domains, Pflege für Mastodon/Pixelfed/Darkroom)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly

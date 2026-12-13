@@ -56,6 +56,7 @@ def su_only(act, arg):
     if act == 'cloud_remove': return len(p) > 1 and p[1] == 'zugang'              # Zugang (+ SSH-Schlüssel) mit löschen
     if act == 'mstdn_quelle': return arg in ('original', 'ghostnode')               # Mastodon-Abbilder umschalten (Neubau/Neustart)
     if act == 'nc_tool': return nct_su_only(arg)                                    # ☁️ 2FA abschalten, Papierkorb/Versionen aller Konten leeren
+    if act == 'dienst': return dst_su_only(arg)                                     # 🧩 Rollen, entsperren, freigeben, Registrierung/Föderation/Import an
     if act in ('fw_pelican', 'mail_server'): return arg == 'an'                     # Ports automatisch öffnen / Port 25 öffentlich
     if act == 'backup_plan':                                                        # kürzere Aufbewahrung (löscht ältere Archive)
         for tkn in p:
@@ -1673,9 +1674,70 @@ def nct_wartung_seit():
     try: return int(os.stat(S + '/nc-backup-wartung').st_mtime), 'backup'
     except OSError: return None, None
 # <<< gn-nctool-agent
+# >>> gn-dienste-agent
+# 🧩 Zentrale → Dienste (inc/admin/dienste_tab.php): Auftrag „dienst“, Argument „DIENST BEFEHL [WERT …]“ (DIENST = mastodon | pixelfed | darkroom)
+# → bash ROOT_SCRIPT DIENST … (Block „gn-dienste“, server/module/70-dienste.sh). Nur diese Befehle und Formen; jeder Wert wird hier geprüft (gleiche
+# Regeln wie dst_parse auf der Webseite und dst_* im Root-Script), einzeln übergeben, nie an eine Shell, nie Passwörter. Nur Superuser (auch mit
+# Server-Code nie normale Admins): alles, was Schutz senkt – Rollen, entsperren, E-Mail bestätigen, Anträge freigeben, Domains freigeben,
+# Registrierung prüfen/offen, Föderation an, Instagram-Import an. Darkroom: nie Föderation, nie Domain-Befehle.
+DST_SVCS = ('mastodon', 'pixelfed', 'darkroom')
+DST_NAME = {'mastodon': re.compile(r'[A-Za-z0-9_]{1,30}'), 'pixelfed': re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,29}'), 'darkroom': re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,29}')}
+DST_QUERY = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,29}')
+DST_DOM = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
+def _dst_int(lo, hi): return lambda v: bool(re.fullmatch(r'0|[1-9][0-9]{0,3}', v)) and lo <= int(v) <= hi
+DST_SET = {'reg': ('--registrierung=', lambda v: v in ('aus', 'pruefung', 'offen')), 'fed': ('--foederation=', lambda v: v in ('an', 'aus')),
+           'bild': ('--bild-mb=', _dst_int(1, 500)), 'video': ('--video-mb=', _dst_int(0, 500)), 'bio': ('--bio=', _dst_int(1, 2000)),
+           'name': ('--name=', _dst_int(1, 100)), 'text': ('--bildtext=', _dst_int(1, 5000)), 'album': ('--album=', _dst_int(1, 20)), 'import': ('--import=', lambda v: v in ('an', 'aus'))}
+DST_USER_CMDS = ('sperren', 'entsperren', 'bestaetigen', 'freigeben')
+def dst_parse(arg):
+    # → (Dienst, Befehl, [Werte], Art) oder None. Art: lesen | aendern | su (nur Superuser)
+    if not isinstance(arg, str) or not arg or len(arg) > 300 or arg != arg.strip() or '  ' in arg or not re.fullmatch(r'[\x21-\x7e ]+', arg): return None
+    p = arg.split(' ')
+    if len(p) < 2 or p[0] not in DST_SVCS: return None
+    svc, cmd, v = p[0], p[1], p[2:]
+    nm = lambda x: bool(DST_NAME[svc].fullmatch(x))
+    if cmd in ('zahlen', 'antraege', 'domliste') and not v:
+        if cmd == 'domliste' and svc == 'darkroom': return None
+        return svc, cmd, v, 'lesen'
+    if cmd == 'suche' and len(v) == 1 and DST_QUERY.fullmatch(v[0]): return svc, cmd, v, 'lesen'
+    if cmd == 'rolle' and len(v) == 2 and nm(v[0]) and v[1] in (('admin', 'moderator', 'keine') if svc == 'mastodon' else ('admin', 'keine')): return svc, cmd, v, 'su'
+    if cmd in DST_USER_CMDS and len(v) == 1 and nm(v[0]): return svc, cmd, v, 'aendern' if cmd == 'sperren' else 'su'
+    if cmd in ('domsperren', 'domfreigeben') and svc != 'darkroom' and len(v) == 1 and len(v[0]) <= 253 and DST_DOM.fullmatch(v[0]):
+        return svc, cmd, v, 'aendern' if cmd == 'domsperren' else 'su'
+    if cmd in ('cache', 'abgleich') and not v: return svc, cmd, v, 'aendern'
+    if cmd == 'medien' and ((svc == 'mastodon' and len(v) == 1 and re.fullmatch(r'[1-9][0-9]?', v[0]) and 7 <= int(v[0]) <= 90) or (svc != 'mastodon' and not v)): return svc, cmd, v, 'aendern'
+    if cmd == 'einstellen' and 1 <= len(v) <= len(DST_SET):
+        seen = {}
+        for t in v:
+            k, sep, x = t.partition('=')
+            if not sep or k in seen or k not in DST_SET or not DST_SET[k][1](x): return None
+            if svc == 'mastodon' and k != 'reg': return None   # Mastodon: Grenzen fest eingebaut, Föderation nicht hier
+            if svc == 'darkroom' and k == 'fed': return None    # 🔞 Föderation immer aus
+            seen[k] = x
+        su = seen.get('reg') in ('pruefung', 'offen') or seen.get('fed') == 'an' or seen.get('import') == 'an'
+        return svc, cmd, v, 'su' if su else 'aendern'
+    return None
+def dst_su_only(arg):
+    p = dst_parse(arg)
+    return True if p is None else p[3] == 'su'   # unbekannt → so streng wie möglich (wird ohnehin abgelehnt)
+def dst_action(arg):
+    p = dst_parse(arg)
+    if p is None: return (['sh', '-c', 'echo "Ungültiger Dienst-Auftrag oder ungültige Angabe"; exit 1'], 5)
+    svc, cmd, v, kind = p
+    if cmd == 'zahlen': a, t = ['zahlen'], 300
+    elif cmd in ('suche', 'antraege', 'rolle') + DST_USER_CMDS: a, t = ['benutzer', cmd] + v, 300
+    elif cmd == 'domliste': a, t = ['domain', 'liste'], 300
+    elif cmd in ('domsperren', 'domfreigeben'): a, t = ['domain', cmd[3:]] + v, 300
+    elif cmd == 'cache': a, t = ['pflege', 'cache'], 900
+    elif cmd == 'medien': a, t = ['pflege', 'medien'] + v, 3600
+    elif cmd == 'abgleich': a, t = (['admin-abgleich'] if svc == 'mastodon' else ['sync']), 900
+    else: a, t = ['einstellen'] + sorted(DST_SET[k][0] + x for k, _, x in (tk.partition('=') for tk in v)) + ['--yes'], 1800
+    return (['bash', ROOT_SCRIPT, svc] + a, t)
+# <<< gn-dienste-agent
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
     if act == 'nc_tool': return nct_action(arg)   # ☁️ Nextcloud-Werkzeuge (Block gn-nctool-agent)
+    if act == 'dienst': return dst_action(arg)   # 🧩 Zentrale → Dienste (Block gn-dienste-agent)
     if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)   # 👑 eigener Abschnitt gn-superuser-agent (Namen hier als Text: Tests laden special_action allein)
     if act == 'ssh_key_add':
         if not KEYRE.match(arg.strip()): return (['sh', '-c', 'echo "Ungültiger SSH-Schlüssel (erwartet: ssh-ed25519 AAAA… Name)"; exit 1'], 10)

@@ -75,8 +75,8 @@ PXF_DB_NAME=pixelfed
 PXF_DB_USER=pixelfed
 PXF_ADMIN_NAME=gnnotfall                              # lokales Notfall-Konto (Pixelfed erlaubt nur Buchstaben/Ziffern + ein Trennzeichen)
 PXF_SYNC_MAX=${PXF_SYNC_MAX:-25}                      # mehr Sperren auf einmal → nichts tun (Schutz bei einer fehlerhaften Antwort der Webseite)
-PXF_CONF_VARS=(PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_FED PXF_READY PXF_REG
-    PXF_BIO_LEN PXF_NAME_LEN PXF_CAPTION_LEN PXF_ALBUM_LEN)   # 🧩 Grenzen (ghostnode pixelfed|darkroom einstellen, Zentrale → Dienste) – bleiben bei update
+# 🧩 PXF_BIO_LEN … PXF_IMPORT: Grenzen + Instagram-Import (ghostnode pixelfed|darkroom einstellen, Zentrale → Dienste) – bleiben bei update
+PXF_CONF_VARS=(PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_FED PXF_READY PXF_BIO_LEN PXF_NAME_LEN PXF_CAPTION_LEN PXF_ALBUM_LEN PXF_IMPORT PXF_REG)
 PXF_IFTAS_MAX_NEW=${PXF_IFTAS_MAX_NEW:-500}             # Föderation an: höchstens so viele neue Domain-Sperren je Lauf (IFTAS-Liste wie beim Mastodon-Modul)
 PXF_ENV_VARS=(PXF_DB_PASS PXF_OIDC_CLIENT_ID PXF_OIDC_SECRET)
 
@@ -93,6 +93,7 @@ pxf_load() {
     case "${PXF_REG:-aus}" in pruefung|offen) ;; *) PXF_REG=aus ;; esac              # eigene Registrierung: Standard AUS (--registrierung=)
     pxf_num_ok "${PXF_BIO_LEN:-}" 1 2000 || PXF_BIO_LEN=125; pxf_num_ok "${PXF_NAME_LEN:-}" 1 100 || PXF_NAME_LEN=30   # Vorgaben = Pixelfed (config/pixelfed.php)
     pxf_num_ok "${PXF_CAPTION_LEN:-}" 1 5000 || PXF_CAPTION_LEN=500; pxf_num_ok "${PXF_ALBUM_LEN:-}" 1 20 || PXF_ALBUM_LEN=10   # Album: bisher fest 10
+    [ "${PXF_IMPORT:-0}" = 1 ] || PXF_IMPORT=0   # Instagram-Import (config pixelfed.import.instagram.enabled): Standard aus
     PXF_READY=${PXF_READY:-0}; PXF_KV_PKG_OURS=${PXF_KV_PKG_OURS:-0}
     return 0
 }
@@ -301,6 +302,7 @@ pxf_dotenv_plain() {   # KEY=WERT je Zeile (keine Geheimnisse)
         PF_HIDE_NSFW_ON_PUBLIC_FEEDS=true STORIES_ENABLED=false PF_ENABLE_CLOUD=false PF_INSTANCE_USE_BEAGLE_API=false INSTANCE_NOTIFY_APP_GATEWAY=false \
         IMAGE_DRIVER=gd PF_OPTIMIZE_IMAGES=true PF_OPTIMIZE_VIDEOS=true "MAX_PHOTO_SIZE=$((mb * 1024))" "MEDIA_TYPES=$(pxf_media_types)" "MAX_ALBUM_LENGTH=${PXF_ALBUM_LEN:-10}" \
         "MAX_BIO_LENGTH=${PXF_BIO_LEN:-125}" "MAX_NAME_LENGTH=${PXF_NAME_LEN:-30}" "MAX_CAPTION_LENGTH=${PXF_CAPTION_LEN:-500}" \
+        "IMPORT_INSTAGRAM=$([ "${PXF_IMPORT:-0}" = 1 ] && echo true || echo false)" \
         "INSTANCE_DESCRIPTION=\"GhostNode Bilder – jugendfrei: keine 18+-Inhalte. $([ "$(pxf_reg)" = aus ] && echo 'Anmeldung nur mit dem GhostNode-Konto.' || echo 'Anmeldung mit dem GhostNode-Konto oder eigene Registrierung.')\"" INSTANCE_CONTACT_FORM=false \
         'MAIL_FROM_NAME="GhostNode Bilder"'
     pxf_reg_dotenv
@@ -618,9 +620,10 @@ pxf_settings() {
         $s::put("app.rules", getenv("GN_RULES")); $c = (string)$s::get("app.short_description"); if (trim($c) === "" || in_array(trim($c), explode("\n", getenv("GN_DESC_OLD")), true)) $s::put("app.short_description", getenv("GN_DESC"));   // Texte der Besitzerin (Admin-Oberfläche) bleiben
         $s::put("pixelfed.media_types", getenv("GN_TYPES")); $s::put("pixelfed.max_photo_size", (int)getenv("GN_MAX"));
         foreach (["max_album_length" => "GN_ALBUM", "max_bio_length" => "GN_BIO", "max_name_length" => "GN_NAME", "max_caption_length" => "GN_CAPTION"] as $k => $e) $s::put("pixelfed." . $k, (int)getenv($e));
+        $s::put("pixelfed.import.instagram.enabled", getenv("GN_IMPORT") === "1");
         $s::put("federation.activitypub.enabled", getenv("GN_FED") === "1"); echo "GNSET=ok";' \
         GN_REG="$(pxf_reg)" GN_RULES="$(pxf_rules_reg "$PXF_RULES")" GN_DESC="GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." GN_DESC_OLD="$(printf "%s\n" "GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." "GhostNode Bilder – jugendfrei: keine 18+-Inhalte. Anmeldung nur mit dem GhostNode-Konto." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) GN_FED="${PXF_FED:-0}" \
-        GN_ALBUM="${PXF_ALBUM_LEN:-10}" GN_BIO="${PXF_BIO_LEN:-125}" GN_NAME="${PXF_NAME_LEN:-30}" GN_CAPTION="${PXF_CAPTION_LEN:-500}" \
+        GN_ALBUM="${PXF_ALBUM_LEN:-10}" GN_BIO="${PXF_BIO_LEN:-125}" GN_NAME="${PXF_NAME_LEN:-30}" GN_CAPTION="${PXF_CAPTION_LEN:-500}" GN_IMPORT="${PXF_IMPORT:-0}" \
         2>>"$PXF_LOG" > "$PXF_HOME/.set.out" || true
     grep -q '^GNSET=ok' "$PXF_HOME/.set.out" 2>/dev/null || { rm -f "$PXF_HOME/.set.out"; warn "Pixelfed: Regeln/Registrierung nicht gesetzt (Protokoll: $PXF_LOG)."; return 1; }
     rm -f "$PXF_HOME/.set.out"
@@ -955,13 +958,13 @@ pxf_state() {
     local ss=$PXF_HOME/sync-stand.json sy_t=0 sy_u=0 sy_h=0 ift=0
     sy_t=$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(int(d["time"]), int(d["ueber"]), int(d["hard"]))' "$ss" 2>/dev/null || echo '0 0 0'); read -r sy_t sy_u sy_h <<<"$sy_t"
     ift=$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("managed",[])))' "$PXF_HOME/iftas.json" 2>/dev/null || echo 0)
-    printf '{"installed":true,"url":"https://%s","version":"%s","pinned":"%s","commit":"%s","pinned_commit":"%s","php":"%s","sso":%s,"federation":%s,"upload_mb":%s,"panik":%s,"down":%s,"storage_bytes":%s,"admin_file":%s,"rollback_failed":%s,"sync_time":%s,"sync_over":%s,"sync_hard":%s,"iftas_domains":%s,"reg":"%s","reg_mail":%s,"bild_mb":%s,"video_mb":%s,"bio_len":%s,"name_len":%s,"caption_len":%s,"album_len":%s,"updated":%s}\n' \
+    printf '{"installed":true,"url":"https://%s","version":"%s","pinned":"%s","commit":"%s","pinned_commit":"%s","php":"%s","sso":%s,"federation":%s,"upload_mb":%s,"panik":%s,"down":%s,"storage_bytes":%s,"admin_file":%s,"rollback_failed":%s,"sync_time":%s,"sync_over":%s,"sync_hard":%s,"iftas_domains":%s,"reg":"%s","reg_mail":%s,"bild_mb":%s,"video_mb":%s,"bio_len":%s,"name_len":%s,"caption_len":%s,"album_len":%s,"import":%s,"updated":%s}\n' \
         "$PXF_HOST" "${PXF_INSTALLED:-?}" "$PXF_VERSION" "${commit:0:12}" "${PXF_COMMIT:0:12}" "${PXF_PHPV:-?}" "$([ "${PXF_SSO:-0}" = 1 ] && echo true || echo false)" \
         "$([ "${PXF_FED:-0}" = 1 ] && echo true || echo false)" "$(pxf_upload_mb)" "$([ -f "$PXF_HOME/panik-down" ] && echo true || echo false)" \
         "$(pxf_is_down && echo true || echo false)" "$bytes" "$([ -f "$PXF_ADMIN_FILE" ] && echo true || echo false)" "$([ -f "$PXF_HOME/rollback-fehlgeschlagen" ] && echo true || echo false)" \
         "${sy_t:-0}" "${sy_u:-0}" "${sy_h:-0}" "${ift:-0}" "$(case "${PXF_REG:-aus}" in pruefung|offen) echo "$PXF_REG" ;; *) echo aus ;; esac)" \
         "$(pxf_mail_avail >/dev/null && echo true || echo false)" "${PXF_UPLOAD_BILD_MB:-15}" "${PXF_UPLOAD_VIDEO_MB:-50}" "${PXF_BIO_LEN:-125}" "${PXF_NAME_LEN:-30}" \
-        "${PXF_CAPTION_LEN:-500}" "${PXF_ALBUM_LEN:-10}" "$(date +%s)" > "$PXF_STATE.tmp"   # reg = gespeichert (wirksam: pxf_reg; Darkroom-Karte rechnet mit der Sperre)
+        "${PXF_CAPTION_LEN:-500}" "${PXF_ALBUM_LEN:-10}" "$([ "${PXF_IMPORT:-0}" = 1 ] && echo true || echo false)" "$(date +%s)" > "$PXF_STATE.tmp"   # reg = gespeichert (wirksam: pxf_reg; Darkroom-Karte rechnet mit der Sperre)
     chown root:"${APP_USER:-root}" "$PXF_STATE.tmp" 2>/dev/null || true; chmod 640 "$PXF_STATE.tmp"; mv -f "$PXF_STATE.tmp" "$PXF_STATE"
 }
 
@@ -985,35 +988,41 @@ pxf_reg_arg() {   # --registrierung= übernehmen – ohne Mailweg nach außen wi
     fi
     PXF_REG=$PXF_ARG_REG
 }
-# ---- 🧩 Einstellungen ohne Stand-Wechsel (Zentrale → Dienste, Auftrag „dienst“; im Terminal: ghostnode pixelfed|darkroom einstellen …)
-# Gespeichert in $PXF_CONF (bleibt bei install/update/„ghostnode update“), dann wie die Pflege: .env (MAX_*-Grenzen, Registrierung, Föderation),
-# Zwischenspeicher, Werte der Admin-Oberfläche (pxf_settings), nginx (Upload-Grenze, gesperrte Registrierungs-Orte), Horizon neu, Stand.
-# Grenzen laut config/pixelfed.php (v0.15.2): MAX_BIO_LENGTH, MAX_NAME_LENGTH, MAX_CAPTION_LENGTH, MAX_ALBUM_LENGTH – dieselben Schlüssel
-# (pixelfed.max_*) erlaubt ConfigCacheService::$allowed, darum setzt pxf_settings sie zusätzlich (die Admin-Oberfläche überschreibt die .env).
-PXF_EINSTELLEN_HILFE='[--registrierung=aus|pruefung|offen] [--foederation=an|aus] [--bild-mb=1…500] [--video-mb=0…500] [--bio=1…2000] [--name=1…100] [--bildtext=1…5000] [--album=1…20]'
+# ---- 🧩 Einstellungen ohne Stand-Wechsel (Zentrale → Dienste, Auftrag „dienst … einstellen“; im Terminal: ghostnode pixelfed|darkroom einstellen …)
+# Gespeichert in $PXF_CONF (bleibt bei install/update/„ghostnode update“), dann wie die Pflege: .env (MAX_*-Grenzen, IMPORT_INSTAGRAM, Registrierung,
+# Föderation), Zwischenspeicher, Werte der Admin-Oberfläche (pxf_settings), nginx (Upload-Grenze, gesperrte Registrierungs-Orte), Horizon neu, Stand.
+# Schlüssel laut Pixelfed v0.15.2 (nur gelesen: config/pixelfed.php, app/Services/ConfigCacheService.php): MAX_BIO_LENGTH, MAX_NAME_LENGTH,
+# MAX_CAPTION_LENGTH, MAX_ALBUM_LENGTH, IMPORT_INSTAGRAM – dieselben Schlüssel (pixelfed.max_*, pixelfed.import.instagram.enabled) erlaubt
+# ConfigCacheService::$allowed, darum setzt pxf_settings sie zusätzlich (die Admin-Oberfläche überschreibt sonst die .env). Grenzen der Spalten:
+# profiles.bio und statuses.caption sind TEXT, profiles.name VARCHAR(255) – die Bereiche unten bleiben darunter.
+PXF_EINSTELLEN_HILFE='[--registrierung=aus|pruefung|offen] [--foederation=an|aus] [--bild-mb=1…500] [--video-mb=0…500] [--bio=1…2000] [--name=1…100] [--bildtext=1…5000] [--album=1…20] [--import=an|aus]'
 pxf_actor() {   # nach „optimize:clear“ fehlt der zwischengespeicherte Instanz-Akteur (Schlüssel) – bei Föderation an sofort neu (artisan instance:actor)
     [ "${PXF_FED:-0}" = 1 ] || return 0
     pxf_log pxf_artisan instance:actor --no-interaction && ok "$PXF_LABEL: Instanz-Akteur (ActivityPub-Schlüssel) neu zwischengespeichert" \
         || warn "$PXF_LABEL: Instanz-Akteur nicht neu erzeugt (Protokoll: $PXF_LOG) – Föderation kann bis dahin scheitern."
 }
-pxf_einstellen() {   # pxf_einstellen (Optionen aus ARGS) – nie den Pixelfed-Stand wechseln
+pxf_einstellen() {   # pxf_einstellen (Optionen aus ARGS[1…]) – nie den Pixelfed-Stand wechseln, nie die Darkroom-Sperre
     pxf_installed || die "$PXF_LABEL ist hier nicht eingerichtet."
-    local a n=0 bio="" name="" cap="" alb=""
+    local a n=0 bio="" name="" cap="" alb="" imp=""
     for a in "${ARGS[@]:1}"; do case "$a" in
-        --bild-mb=*|--video-mb=*|--foederation=*|--föderation=*|--registrierung=*) n=$((n + 1)) ;;
+        --bild-mb=*|--video-mb=*|--registrierung=*) n=$((n + 1)) ;;   # Werte prüft pxf_args
+        --foederation=*|--föderation=*) [ "$PXF_ID" = darkroom ] && die "Darkroom: Föderation ist immer aus (18+-Instanz – nichts verlässt den Server)."; n=$((n + 1)) ;;
         --bio=*) bio=${a#*=}; pxf_num_ok "$bio" 1 2000 || die "--bio=1…2000 (Zeichen im Profiltext)"; n=$((n + 1)) ;;
         --name=*) name=${a#*=}; pxf_num_ok "$name" 1 100 || die "--name=1…100 (Zeichen im Anzeigenamen)"; n=$((n + 1)) ;;
         --bildtext=*) cap=${a#*=}; pxf_num_ok "$cap" 1 5000 || die "--bildtext=1…5000 (Zeichen der Bildbeschreibung)"; n=$((n + 1)) ;;
         --album=*) alb=${a#*=}; pxf_num_ok "$alb" 1 20 || die "--album=1…20 (Bilder je Beitrag)"; n=$((n + 1)) ;;
+        --import=*) case "${a#*=}" in an) imp=1 ;; aus) imp=0 ;; *) die "--import=an|aus (Instagram-Import)" ;; esac; n=$((n + 1)) ;;
         --yes|-y) ;;
-        *) die "Unbekannte Angabe „${a:0:40}“ – Aufruf: ghostnode $PXF_CMD einstellen $PXF_EINSTELLEN_HILFE" ;;
+        *) die "Unbekannte Angabe „$(printf '%s' "$a" | tr -cd '[:alnum:]=._-' | cut -c1-40)“ – Aufruf: ghostnode $PXF_CMD einstellen $PXF_EINSTELLEN_HILFE" ;;
     esac; done
     [ "$n" -gt 0 ] || die "Aufruf: ghostnode $PXF_CMD einstellen $PXF_EINSTELLEN_HILFE"
     pxf_args; pxf_load
     [ -f "$PXF_DIR/artisan" ] || die "$PXF_LABEL ist nicht vollständig eingerichtet – zuerst: ghostnode $PXF_CMD install"
-    [ -n "${PXF_ARG_BILD:-}" ] && PXF_UPLOAD_BILD_MB=$PXF_ARG_BILD; [ -n "${PXF_ARG_VIDEO:-}" ] && PXF_UPLOAD_VIDEO_MB=$PXF_ARG_VIDEO; [ -n "${PXF_ARG_FED:-}" ] && PXF_FED=$PXF_ARG_FED
-    [ -n "$bio" ] && PXF_BIO_LEN=$bio; [ -n "$name" ] && PXF_NAME_LEN=$name; [ -n "$cap" ] && PXF_CAPTION_LEN=$cap; [ -n "$alb" ] && PXF_ALBUM_LEN=$alb
+    [ -n "${PXF_ARG_BILD:-}" ] && PXF_UPLOAD_BILD_MB=$PXF_ARG_BILD; [ -n "${PXF_ARG_VIDEO:-}" ] && PXF_UPLOAD_VIDEO_MB=$PXF_ARG_VIDEO
+    [ "$PXF_ID" != darkroom ] && [ -n "${PXF_ARG_FED:-}" ] && PXF_FED=$PXF_ARG_FED
+    [ -n "$bio" ] && PXF_BIO_LEN=$bio; [ -n "$name" ] && PXF_NAME_LEN=$name; [ -n "$cap" ] && PXF_CAPTION_LEN=$cap; [ -n "$alb" ] && PXF_ALBUM_LEN=$alb; [ -n "$imp" ] && PXF_IMPORT=$imp
     pxf_reg_arg
+    [ "$PXF_ID" = darkroom ] && PXF_FED=0   # Darkroom: nie gespeichert als an
     [ "${PXF_FED:-0}" = 1 ] || PXF_FED=0
     pxf_save
     pxf_load   # Darkroom: Föderation bleibt aus (dr_ctx überschreibt pxf_load), Sperre für „offen“
@@ -1025,9 +1034,9 @@ pxf_einstellen() {   # pxf_einstellen (Optionen aus ARGS) – nie den Pixelfed-S
     pxf_log pxf_artisan horizon:terminate --no-interaction || true
     pxf_iftas || true
     pxf_state || true
-    local line; line="$(date '+%F %T') einstellen: Registrierung ${PXF_REG:-aus}, Föderation ${PXF_FED:-0}, Bild ${PXF_UPLOAD_BILD_MB} MB, Video ${PXF_UPLOAD_VIDEO_MB} MB, Profiltext ${PXF_BIO_LEN}, Name ${PXF_NAME_LEN}, Bildtext ${PXF_CAPTION_LEN}, Album ${PXF_ALBUM_LEN}"
-    ( umask 077; printf '%s\n' "$line" >> "$PXF_LOG" ) 2>/dev/null || true
-    ok "$PXF_LABEL: Registrierung $(pxf_reg_text) · Föderation $([ "${PXF_FED:-0}" = 1 ] && echo an || echo aus) · Upload Bild ${PXF_UPLOAD_BILD_MB} MB / Video ${PXF_UPLOAD_VIDEO_MB} MB · Profiltext ${PXF_BIO_LEN} · Name ${PXF_NAME_LEN} · Bildtext ${PXF_CAPTION_LEN} Zeichen · Album ${PXF_ALBUM_LEN} Bilder"
+    ( umask 077; printf '%s einstellen: Registrierung %s, Föderation %s, Bild %s MB, Video %s MB, Profiltext %s, Name %s, Bildtext %s, Album %s, Import %s\n' "$(date '+%F %T')" \
+        "${PXF_REG:-aus}" "${PXF_FED:-0}" "$PXF_UPLOAD_BILD_MB" "$PXF_UPLOAD_VIDEO_MB" "$PXF_BIO_LEN" "$PXF_NAME_LEN" "$PXF_CAPTION_LEN" "$PXF_ALBUM_LEN" "$PXF_IMPORT" >> "$PXF_LOG" ) 2>/dev/null || true
+    ok "$PXF_LABEL: Registrierung $(pxf_reg_text) · Föderation $([ "${PXF_FED:-0}" = 1 ] && echo an || echo aus) · Upload Bild ${PXF_UPLOAD_BILD_MB} MB / Video ${PXF_UPLOAD_VIDEO_MB} MB · Profiltext ${PXF_BIO_LEN} · Name ${PXF_NAME_LEN} · Bildtext ${PXF_CAPTION_LEN} Zeichen · Album ${PXF_ALBUM_LEN} Bilder · Instagram-Import $([ "$PXF_IMPORT" = 1 ] && echo an || echo aus)"
 }
 pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „ghostnode update“): nie den Pixelfed-Stand wechseln
     local mode=${1:-neu} fresh=0 brc
@@ -1253,13 +1262,13 @@ cmd_pixelfed() {
         sync|abgleich) pxf_sync "${ARGS[1]:-}" ;;
         passwort|password) pxf_passwort "${ARGS[1]:-}" ;;
         einstellen|settings) pxf_einstellen ;;   # 🧩 Registrierung, Föderation, Upload- und Text-Grenzen (bleiben bei update)
-        benutzer|konto|domain|pflege|zahlen|admin-abgleich) declare -F dst_cmd >/dev/null || die "Modul gn-dienste fehlt (server/module/70-dienste.sh)."; dst_cmd pixelfed "${ARGS[@]}" ;;   # 🧩 Block „gn-dienste“
+        benutzer|domain|pflege|zahlen) declare -F dst_cmd >/dev/null || die "Modul gn-dienste fehlt (server/module/70-dienste.sh)."; dst_cmd pixelfed "${ARGS[@]}" ;;   # 🧩 Block „gn-dienste“
         logs|log) pxf_installed || die "Nicht eingerichtet."; pxf_load
             journalctl -u ghostnode-pixelfed-horizon -u ghostnode-pixelfed-kv -u ghostnode-pixelfed-wache -n 60 --no-pager 2>/dev/null | LC_ALL=C sed 's/[\x00-\x08\x0b-\x1f\x7f]//g' || true
             echo "── Pixelfed (storage/logs, gelesen als $PXF_USER)"
             pxf_as sh -c 'f=$(ls -t "$1"/storage/logs/*.log 2>/dev/null | head -n 1); [ -n "$f" ] && tail -n 40 "$f"; exit 0' sh "$PXF_DIR" </dev/null 2>/dev/null \
                 | LC_ALL=C sed 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/\x1b//g' || true ;;
-        *) die "Aufruf: ghostnode pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|einstellen $PXF_EINSTELLEN_HILFE|zahlen|benutzer suche|rolle|sperren|entsperren|bestaetigen|2fa-aus …|domain liste|sperren|freigeben D|pflege cache|medien|admin-abgleich|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|einstellen $PXF_EINSTELLEN_HILFE|zahlen|benutzer suche TEXT|rolle NAME admin|keine|sperren|entsperren|bestaetigen|freigeben NAME|antraege|domain liste|sperren D|freigeben D|pflege cache|medien|sync|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-pixelfed

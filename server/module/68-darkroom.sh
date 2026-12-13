@@ -60,7 +60,7 @@ dr_ctx() {
         PXF_STATE=$DR_STATE; PXF_LOG=$DR_LOG; PXF_CRON=$DR_CRON; PXF_KV_RUN=$DR_KV_RUN; PXF_LOCK=$DR_LOCK
         PXF_SOCK=/run/php/darkroom.sock; PXF_SITE=ghostnode-darkroom.conf; PXF_DB_NAME=darkroom; PXF_DB_USER=darkroom
         PXF_NUR_VERSCHLUESSELT=1; PXF_FED=0; PXF_REG_OFFEN_OK=1; PXF_MAIL_NUR_REG=1   # „offen“ nur bei Sperre weich (pxf_reg unten)
-        unset PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_READY PXF_NOTAUS PXF_ARG_FED PXF_REG PXF_ARG_REG DR_SPERRE PXF_BIO_LEN PXF_NAME_LEN PXF_CAPTION_LEN PXF_ALBUM_LEN PXF_ARG_BILD PXF_ARG_VIDEO
+        unset PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_READY PXF_NOTAUS PXF_ARG_FED PXF_REG PXF_ARG_REG DR_SPERRE PXF_BIO_LEN PXF_NAME_LEN PXF_CAPTION_LEN PXF_ALBUM_LEN PXF_IMPORT PXF_ARG_BILD PXF_ARG_VIDEO
     }
     # jugendfreie Bausteine durch die der 18+-Instanz ersetzen (Originale bleiben als dr__… erreichbar)
     eval "dr__pxf_dotenv_plain() $(declare -f pxf_dotenv_plain | tail -n +2)"
@@ -214,8 +214,9 @@ dr_settings() {
         $s::put("app.rules", getenv("GN_RULES")); $c = (string)$s::get("app.short_description"); if (trim($c) === "" || in_array(trim($c), explode("\n", getenv("GN_DESC_OLD")), true)) $s::put("app.short_description", getenv("GN_DESC"));   // Texte der Besitzerin (Admin-Oberfläche) bleiben
         $s::put("pixelfed.media_types", getenv("GN_TYPES")); $s::put("pixelfed.max_photo_size", (int)getenv("GN_MAX"));
         foreach (["max_album_length" => "GN_ALBUM", "max_bio_length" => "GN_BIO", "max_name_length" => "GN_NAME", "max_caption_length" => "GN_CAPTION"] as $k => $e) $s::put("pixelfed." . $k, (int)getenv($e));   // 🧩 Grenzen (einstellen)
+        $s::put("pixelfed.import.instagram.enabled", getenv("GN_IMPORT") === "1");
         $s::put("federation.activitypub.enabled", false); echo "GNSET=ok";' \
-        GN_ALBUM="${PXF_ALBUM_LEN:-10}" GN_BIO="${PXF_BIO_LEN:-125}" GN_NAME="${PXF_NAME_LEN:-30}" GN_CAPTION="${PXF_CAPTION_LEN:-500}" \
+        GN_ALBUM="${PXF_ALBUM_LEN:-10}" GN_BIO="${PXF_BIO_LEN:-125}" GN_NAME="${PXF_NAME_LEN:-30}" GN_CAPTION="${PXF_CAPTION_LEN:-500}" GN_IMPORT="${PXF_IMPORT:-0}" \
         GN_REG="$(pxf_reg)" GN_RULES="$rules" GN_DESC="GhostNode Darkroom – nur mit Verified 18+." GN_DESC_OLD="$(printf "%s\n" "GhostNode Darkroom – nur mit Verified 18+." "GhostNode Darkroom – nur mit Verified 18+ über das GhostNode-Konto, nichts davon ist öffentlich." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) \
         2>>"$PXF_LOG" > "$PXF_HOME/.set.out" || true
     grep -q '^GNSET=ok' "$PXF_HOME/.set.out" 2>/dev/null || { rm -f "$PXF_HOME/.set.out"; warn "Darkroom: Regeln/Registrierung nicht gesetzt (Protokoll: $PXF_LOG)."; return 1; }
@@ -374,8 +375,8 @@ cmd_darkroom() {
         logs|log) dr_run dr_logs ;;
         sperre) dr_run dr_sperre_cmd "${ARGS[1]:-}" ;;
         einstellen|settings) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_einstellen ;;   # 🧩 Registrierung + Grenzen (nie Föderation, nie die Sperre)
-        benutzer|konto|domain|pflege|zahlen|admin-abgleich) declare -F dst_cmd >/dev/null || die "Modul gn-dienste fehlt (server/module/70-dienste.sh)."; dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run dst_cmd darkroom "${ARGS[@]}" ;;
-        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|einstellen [--registrierung=…] [--bild-mb=…] [--video-mb=…] [--bio=…] [--name=…] [--bildtext=…] [--album=…]|zahlen|benutzer suche|rolle|sperren|entsperren|bestaetigen|2fa-aus …|pflege cache|medien|admin-abgleich|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
+        benutzer|pflege|zahlen) declare -F dst_cmd >/dev/null || die "Modul gn-dienste fehlt (server/module/70-dienste.sh)."; dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run dst_cmd darkroom "${ARGS[@]}" ;;   # 🧩 Block „gn-dienste“ (keine Domain-Sperren: Föderation immer aus)
+        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|einstellen [--registrierung=…] [--bild-mb=…] [--video-mb=…] [--bio=…] [--name=…] [--bildtext=…] [--album=…] [--import=an|aus]|zahlen|benutzer suche TEXT|rolle NAME admin|keine|sperren|entsperren|bestaetigen|freigeben NAME|antraege|pflege cache|medien|sync|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-darkroom

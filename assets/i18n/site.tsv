@@ -2262,3 +2262,36 @@ Vorschau – Quelle	Preview – source	Aperçu – source	プレビュー – �
 Impressum	Legal notice	Mentions légales	運営者情報
 Anbieter, Kontakt, Geltungsbereich	Provider, contact, scope	Éditeur, contact, périmètre	運営者・連絡先・適用範囲
 Anbieterkennzeichnung (§ 5 DDG, § 18 MStV) für die Webseite, die internen Dienste und die Auftritte auf anderen Plattformen	Provider identification (§ 5 DDG, § 18 MStV) for the website, the internal services and the profiles on other platforms	Identification de l’éditeur (§ 5 DDG, § 18 MStV) pour le site, les services internes et les profils sur d’autres plateformes	本ウェブサイト、社内サービス、他のプラットフォーム上のアカウントに関する運営者情報（§ 5 DDG、§ 18 MStV）
+// 🧩 Dienste (Zentrale → Server & Dienste: Mastodon, Pixelfed, Darkroom)
+Dienste – Übersicht	Services – overview	Services – vue d’ensemble	サービス – 概要
+Pflege	Maintenance	Maintenance	メンテナンス
+Auftrag senden	Send job	Envoyer la tâche	ジョブを送信
+Föderation	Federation	Fédération	フェデレーション
+Letzter Auftrag	Last job	Dernière tâche	最後のジョブ
+Kontoname bzw. Suchtext	Account name or search text	Nom du compte ou texte de recherche	アカウント名または検索語
+Noch keine Dienste-Aufträge.	No service jobs yet.	Aucune tâche de service pour l’instant.	サービスのジョブはまだありません。
+nicht eingerichtet	not set up	non configuré	未設定
+Instagram-Import	Instagram import	Import Instagram	Instagram インポート
+Rolle (nur „Rolle setzen“)	Role (only “Set role”)	Rôle (uniquement « Définir le rôle »)	ロール（「ロールを設定」のみ）
+Profiltext (Zeichen)	Bio (characters)	Biographie (caractères)	プロフィール文（文字数）
+Anzeigename (Zeichen)	Display name (characters)	Nom affiché (caractères)	表示名（文字数）
+Bildbeschreibung (Zeichen)	Caption (characters)	Légende (caractères)	キャプション（文字数）
+Bilder je Beitrag	Images per post	Images par publication	投稿あたりの画像数
+Bilder (MB)	Images (MB)	Images (Mo)	画像（MB）
+Videos (MB, 0 = keine)	Videos (MB, 0 = none)	Vidéos (Mo, 0 = aucune)	動画（MB、0 = なし）
+Domain (nur Domain-Aufgaben)	Domain (domain tasks only)	Domaine (tâches de domaine uniquement)	ドメイン（ドメインのタスクのみ）
+Konto suchen	Search account	Rechercher un compte	アカウントを検索
+Offene Anträge	Open requests	Demandes en attente	未処理の申請
+Konto sperren	Suspend account	Suspendre le compte	アカウントを停止
+Konto entsperren	Unsuspend account	Réactiver le compte	アカウントの停止を解除
+E-Mail bestätigen	Confirm e-mail	Confirmer l’e-mail	メールを確認済みにする
+Antrag freigeben	Approve request	Approuver la demande	申請を承認
+Zwischenspeicher neu	Rebuild cache	Reconstruire le cache	キャッシュを再構築
+Medien aufräumen	Clean up media	Nettoyer les médias	メディアを整理
+Abgleich mit der Webseite	Sync with the website	Synchroniser avec le site	ウェブサイトと同期
+Zahlen & Warteschlange	Numbers & queue	Chiffres et file d’attente	件数とキュー
+Domain sperren	Block domain	Bloquer le domaine	ドメインをブロック
+Domain freigeben	Unblock domain	Débloquer le domaine	ドメインのブロックを解除
+Domain-Sperren anzeigen	Show domain blocks	Afficher les domaines bloqués	ドメインのブロックを表示
+keine Rolle	no role	aucun rôle	ロールなし
+Sperre	Lock	Verrou	ロック

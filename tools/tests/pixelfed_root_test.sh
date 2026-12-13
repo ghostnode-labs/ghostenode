@@ -306,6 +306,18 @@ cp "$PXF_DIR/.env" "$T/env.before"; : > "$LOG"; : > "$OUT"; ARGS=(install)
 grep -qxF "APP_KEY=$APPKEY" "$PXF_DIR/.env"; t $(( $? == 0 )) "APP_KEY bleibt bei erneutem Lauf unverändert (nie neu erzeugt)"
 cmp -s "$PXF_DIR/.env" "$T/env.before"; t $(( $? == 0 )) "Idempotent: .env unverändert (gleiches DB-Passwort, gleicher APP_KEY)"
 ! has "$LOG" '^checkout ' && ! has "$LOG" '^fetch ' && ! has "$LOG" 'artisan (key:generate|passport:keys|migrate)' && ! has "$LOG" 'config:cache'; t $(( $? == 0 )) "Idempotent: kein Code-Wechsel, keine Schlüssel/Migrationen, keine Zwischenspeicher ohne Änderung"
+# ---- 🧩 einstellen (Zentrale → Dienste): Grenzen + Instagram-Import ohne Stand-Wechsel, bleiben in pixelfed.conf (update behält sie)
+: > "$OUT"; ARGS=(einstellen --bio=500 --name=50 --bildtext=1500 --album=12 --import=an --yes)
+( set -e; pxf_einstellen ) >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -qx 'MAX_BIO_LENGTH=500' "$PXF_DIR/.env" && grep -qx 'MAX_NAME_LENGTH=50' "$PXF_DIR/.env" && grep -qx 'MAX_CAPTION_LENGTH=1500' "$PXF_DIR/.env" && grep -qx 'MAX_ALBUM_LENGTH=12' "$PXF_DIR/.env" \
+  && grep -qx 'IMPORT_INSTAGRAM=true' "$PXF_DIR/.env" && grep -qx "PXF_BIO_LEN='500'" "$PXF_CONF" && grep -qx "PXF_IMPORT='1'" "$PXF_CONF" && grep -qxF "APP_KEY=$APPKEY" "$PXF_DIR/.env"
+t $(( $? == 0 )) "einstellen: Grenzen + Import in .env und pixelfed.conf, APP_KEY bleibt (rc=$rc)"
+for bad in --bio=2001 --bio=0 --name=101 --bildtext=5001 --album=21 --import=ja --sperre=weich '--bio=5;id'; do
+    : > "$OUT"; ARGS=(einstellen "$bad"); ( set -e; pxf_einstellen ) >/dev/null 2>&1; rc=$?
+    [ "$rc" != 0 ] && grep -q '^DIE' "$OUT" || { t 0 "einstellen: „$bad“ angenommen"; break; }
+done; t 1 "einstellen: Werte außerhalb der Bereiche, fremde Optionen abgelehnt"
+: > "$OUT"; ARGS=(einstellen); ( set -e; pxf_einstellen ) >/dev/null 2>&1; [ "$?" != 0 ] && grep -q 'DIE Aufruf: ghostnode pixelfed einstellen' "$OUT"; t $(( $? == 0 )) "einstellen ohne Angabe → Aufruf-Hinweis"
+grep -qx "PXF_BIO_LEN='500'" "$PXF_CONF"; t $(( $? == 0 )) "abgelehnte Werte ändern nichts"
 has "$LOG" '^oidc ensure --url=https://pixel\.gn\.example$' && [ "$(pxf_env_get PXF_OIDC_SECRET)" = "$OIDCSEC" ]; t $(( $? == 0 )) "Idempotent: OIDC-App nur geprüft, Geheimnis bleibt"
 ! has "$LOG" '^useradd' && ! has "$LOG" '^apt redis-server' && [ "$(pxf_env_get PXF_DB_PASS)" = "$DBPW" ]; t $(( $? == 0 )) "Idempotent: Benutzer, Paket, Datenbank-Passwort bleiben"
 [ "$(grep -c 'GNOK' "$ARGV")" = 1 ]; t $(( $? == 0 )) "Idempotent: kein zweites Notfall-Konto"

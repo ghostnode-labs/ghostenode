@@ -1794,7 +1794,9 @@ cmd_mastodon() {
         fetcher|fedifetcher) ff_cmd "${pos[@]:1}" ;;   # 🤖 FediFetcher (Block „gn-fedifetcher“, Modul 59)
         konto|account) mstdn_installed || die "Nicht eingerichtet."; mstdn_account_cmd "${pos[1]:-}" "${pos[2]:-}" "${pos[3]:-}" "${pos[4]:-}" ;;   # 9.6: Hooks für den Bann-Abgleich
         auto) mstdn_auto ;;   # jede Minute über den Agent
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|quelle [status|original|ghostnode]|kofi [NAME|aus|status]|bauen|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …]" ;;
+        zahlen|benutzer|domain|pflege|admin-abgleich|einstellen) declare -F dst_cmd >/dev/null || die "Modul gn-dienste fehlt (server/module/70-dienste.sh)."
+            dst_cmd mastodon "${ARGS[@]}" ;;   # 🧩 Zentrale → Dienste (Block „gn-dienste“)
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|quelle [status|original|ghostnode]|kofi [NAME|aus|status]|bauen|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …|zahlen|benutzer suche|antraege|rolle|sperren|entsperren|bestaetigen|freigeben …|domain liste|sperren|freigeben D|pflege cache|medien TAGE|admin-abgleich|einstellen --registrierung=…]" ;;
     esac
 }
 # <<< gn-mastodon
