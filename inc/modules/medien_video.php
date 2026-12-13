@@ -5,9 +5,9 @@
  * CLOUD-Act-Regel (CLAUDE.md): beides sind US-Anbieter → nur optional, Vorgabe AUS (Schalter je Quelle in der Verwaltung,
  * Einstellungen media_youtube_on / media_twitch_on), in der Oberfläche als „US-Anbieter“ gekennzeichnet, nie für Kernfunktionen nötig.
  *
- * YouTube: über die eigene GhostNode Social API (Schlüssel YOUTUBE_API_KEY nur im Dienst, Zwischenspeicher + Tagesbudget dort;
+ * YouTube: über die eigene GhostSocial API (Schlüssel YOUTUBE_API_KEY nur im Dienst, Zwischenspeicher + Tagesbudget dort;
  *          Suche mit safeSearch=strict, Altersbeschränkung aus videos.list → platform.nsfw_known). Hier zusätzlich: nur Beiträge mit
- *          nsfw_known === true UND nsfw === false; fehlt die Angabe ⇒ verwerfen. Ohne Social API/Schlüssel ist die Quelle aus.
+ *          nsfw_known === true UND nsfw === false; fehlt die Angabe ⇒ verwerfen. Ohne GhostSocial API/Schlüssel ist die Quelle aus.
  * Twitch:  Helix-API (dev.twitch.tv/docs/api: search/channels, streams) mit App-Token (Client-Credentials). Client-ID/-Secret NUR aus
  *          der Umgebung bzw. /etc/ghostnode/twitch.env (GN_TWITCH_CLIENT_ID / GN_TWITCH_CLIENT_SECRET), nie in HTML/JS/Log/DB; das
  *          App-Token liegt verschlüsselt (crypto_encrypt) in data/medien/. Nur Live-Streams mit is_mature === false und ohne
@@ -118,9 +118,9 @@ function medien_video_thumb_ok(string $p, string $u): bool {
     return strlen($u) <= 1000 && preg_match('#^https://([a-z0-9.-]+)/[^"\'<>\s\\\\]*$#i', $u, $m) === 1 && in_array(strtolower($m[1]), MEDIEN_VIDEO_THUMB_HOSTS[$p] ?? [], true);
 }
 
-// ---------------------------------------------------------------- YouTube (über die Social API)
+// ---------------------------------------------------------------- YouTube (über die GhostSocial API)
 
-/** Antwort-Beiträge der Social API → nur sicher jugendfreie Videos */
+/** Antwort-Beiträge der GhostSocial API → nur sicher jugendfreie Videos */
 function medien_youtube_items(array $items): array {
     $out = [];
     foreach ($items as $it) {

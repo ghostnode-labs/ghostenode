@@ -14,7 +14,7 @@ has() { grep -qE -- "$2" "$1"; }
 
 bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
-# ---- Blöcke herauslösen (Nitter + Social API für die Kopplung), Umgebung nachbilden
+# ---- Blöcke herauslösen (Nitter + GhostSocial API für die Kopplung), Umgebung nachbilden
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
 NIT_COMPOSE_DIR=$T/opt/nitter; NIT_UNIT_DIR=$T/systemd; mkdir -p "$T/opt" "$NIT_UNIT_DIR"
 SA_DIR=$T/opt/socialapi; SA_DATA=$T/var/socialapi; SA_SRC=$HERE/../../server/socialapi
@@ -41,9 +41,9 @@ curl() { echo "curl $*" >> "$LOG"; case "$*" in *"127.0.0.1:18100/about"*) print
 sleep() { :; }
 HAS_SYSTEMD=1; APP_USER=ghostnode; DOMAIN=example.org; ARGS=()
 
-# Social API vorhanden (eingespielt), damit die Kopplung geprüft werden kann
+# GhostSocial API vorhanden (eingespielt), damit die Kopplung geprüft werden kann
 ( sa_install ) >/dev/null 2>&1; E=$CONF_DIR/socialapi.env
-[ -f "$E" ]; t $(( $? == 0 )) "Social API (Attrappe) eingerichtet"
+[ -f "$E" ]; t $(( $? == 0 )) "GhostSocial API (Attrappe) eingerichtet"
 
 # ---- Pins: ohne Tag+Digest keine Installation
 ( NIT_IMAGE=docker.io/zedeus/nitter:TODO; nit_pins_ok ) 2>/dev/null; t $(( $? != 0 )) "Abbild ohne Digest wird abgelehnt"
@@ -69,7 +69,7 @@ H=$(sed -n 's/^hmacKey = "\(.*\)"$/\1/p' "$N"); [[ "$H" =~ ^[0-9a-f]{64}$ ]] && 
 ! grep -qF "$H" "$T/screen.txt" "$OUT" "$LOG"; t $(( $? == 0 )) "hmacKey nie auf dem Bildschirm / in Befehlszeilen"
 U=$NIT_UNIT_DIR/ghostnode-nitter.service; has "$U" 'ExecStart=/usr/bin/docker compose -p ghostnode-nitter' && has "$U" 'Requires=docker\.service'; t $(( $? == 0 )) "systemd-Dienst ghostnode-nitter (Compose)"
 has "$LOG" '^need_port 18100 docker-proxy$' && has "$LOG" '^docker compose -p ghostnode-nitter .* pull -q$' && has "$LOG" '^svc enable ghostnode-nitter$' && has "$LOG" '^mstdn_docker$'; t $(( $? == 0 )) "Port geprüft, Abbilder geladen, Dienst an"
-has "$E" "^SOCIALAPI_NITTER_LOCAL='127\.0\.0\.1:18100'\$" && has "$E" "^SOCIALAPI_NITTER='besitzerin'\$" && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "Social API auf die eigene Instanz gestellt (nur Besitzerin) und neu gestartet"
+has "$E" "^SOCIALAPI_NITTER_LOCAL='127\.0\.0\.1:18100'\$" && has "$E" "^SOCIALAPI_NITTER='besitzerin'\$" && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "GhostSocial API auf die eigene Instanz gestellt (nur Besitzerin) und neu gestartet"
 R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log(c.nitter.mode+" "+(c.nitter.local&&c.nitter.local.id))' "$SA_DIR" 2>&1)
 is "$R" "besitzerin 127.0.0.1:18100" "Dienst liest die eigene Instanz"
 has "$OUT" 'WARN Noch kein X-Konto hinterlegt' && grep -q 'NIE dein Hauptkonto' "$T/screen.txt"; t $(( $? == 0 )) "Hinweis: Konto fehlt + Warnung Zweitkonto"
@@ -125,12 +125,12 @@ fi
 DOCKER_LOGS="[sessions] Rate limited, retrying UserTweets, session: cookie 123 (Zweit) auth_token=$TOK ct0 $CT0"
 ( nit_status ) > "$T/st2.txt" 2>&1
 grep -q 'Letzter Fehler: .*Rate limited' "$T/st2.txt" && ! grep -qF -e "$TOK" -e "$CT0" "$T/st2.txt"; t $(( $? == 0 )) "status: letzter Fehler aus dem Protokoll, Werte geschwärzt"
-has "$OUT" 'OK Social API fragt die eigene Instanz zuerst'; t $(( $? == 0 )) "status: Kopplung an die Social API"
+has "$OUT" 'OK GhostSocial API fragt die eigene Instanz zuerst'; t $(( $? == 0 )) "status: Kopplung an die GhostSocial API"
 HEALTH=000; : > "$OUT"; ( nit_status ) >/dev/null 2>&1; has "$OUT" 'WARN antwortet nicht auf 127\.0\.0\.1:18100'; t $(( $? == 0 )) "status: Health-Prüfung lokal"; HEALTH=200
 
-# ---- entfernen: Container/Unit/Compose weg, Cookies gelöscht, Social API gelöst
+# ---- entfernen: Container/Unit/Compose weg, Cookies gelöscht, GhostSocial API gelöst
 : > "$OUT"; : > "$LOG"; ( ARGS=(entfernen); cmd_nitter ) >/dev/null 2>&1
-[ ! -e "$C" ] && [ ! -e "$U" ] && [ ! -e "$S" ] && has "$LOG" 'down --remove-orphans' && has "$E" "^SOCIALAPI_NITTER_LOCAL=''\$"; t $(( $? == 0 )) "entfernen: Dienst, Compose, Cookies weg; Social API ohne eigene Instanz"
+[ ! -e "$C" ] && [ ! -e "$U" ] && [ ! -e "$S" ] && has "$LOG" 'down --remove-orphans' && has "$E" "^SOCIALAPI_NITTER_LOCAL=''\$"; t $(( $? == 0 )) "entfernen: Dienst, Compose, Cookies weg; GhostSocial API ohne eigene Instanz"
 ( NIT_COMPOSE_DIR=$T/falsch; nit_remove ) >/dev/null 2>&1; has "$OUT" 'DIE Ordner unklar'; t $(( $? == 0 )) "entfernen löscht nur den eigenen Ordner"
 : > "$OUT"; ( ARGS=(konto); cmd_nitter ) >/dev/null 2>&1; has "$OUT" 'DIE Eigene Nitter-Instanz ist nicht eingerichtet'; t $(( $? == 0 )) "konto ohne Installation: Hinweis"
 

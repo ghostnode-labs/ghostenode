@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * 🔌 Werkzeuge der Claude-Konnektoren (Endpunkte in mcpconn.php, Anmeldung in mcpconn.php/inc/modules/mcpconn.php, Transport in mcp_http.php).
- *  - server  (server.read): nur lesen – Status-Seite, letztes Backup, Schutzschalter, Social API, Versionen. Keine Aktionen.
- *  - medien  (medien.read): nur SFW – Social API mit dem normalen Schlüssel (nie der Besitzerin-Schlüssel, nie adult=1), nur Anbieter mit
+ *  - server  (server.read): nur lesen – Status-Seite, letztes Backup, Schutzschalter, GhostSocial API, Versionen. Keine Aktionen.
+ *  - medien  (medien.read): nur SFW – GhostSocial API mit dem normalen Schlüssel (nie der Besitzerin-Schlüssel, nie adult=1), nur Anbieter mit
  *            Freigabe „alle“ (nie Grauzone), jeder Beitrag mit nsfw === false, dazu eine feste Sperrliste; nur Text + Links (kein Medien-Proxy).
  *  - social  (social.read/social.write): Werkzeuge liefert das Zusatzmodul (ext_mcp('instagram')) – dieselben Funktionen und Schutzregeln wie das Dashboard.
  *  - aktionen (aktionen.read/aktionen.write): Server-Aktionen der Besitzerin (inc/modules/mcpconn_aktionen.php) – feste Liste, Änderungen nur nach Freigabe.
@@ -19,15 +19,15 @@ function mccs_tools(): array {
     $none = ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false];
     return [
         ['name' => 'get_overview', 'title' => 'Überblick', 'scope' => 'server.read', 'annotations' => $ro, 'inputSchema' => $none, 'handler' => fn($a) => mccs_overview(),
-         'description' => 'Kurzer Gesamtüberblick über die GhostNode-Webseite und ihre Dienste: Status, Backup, Schutzschalter, Social API, Versionen. Nur lesen.'],
+         'description' => 'Kurzer Gesamtüberblick über die GhostNode-Webseite und ihre Dienste: Status, Backup, Schutzschalter, GhostSocial API, Versionen. Nur lesen.'],
         ['name' => 'get_status', 'title' => 'Status der Dienste', 'scope' => 'server.read', 'annotations' => $ro, 'inputSchema' => $none, 'handler' => fn($a) => mccs_status(),
          'description' => 'Daten der öffentlichen Status-Seite: Zustand, Antwortzeit und Verfügbarkeit (24 h / 7 Tage / 90 Tage) je Dienst, Störungen, Hinweise.'],
         ['name' => 'get_backup', 'title' => 'Letztes Backup', 'scope' => 'server.read', 'annotations' => $ro, 'inputSchema' => $none, 'handler' => fn($a) => mccs_backup(),
          'description' => 'Letztes Server-Backup (Zeit, Größe, verschlüsselt?), letzter Lauf, Prüfung des neuesten Archivs und Warnungen.'],
         ['name' => 'get_safety', 'title' => 'Schutzschalter', 'scope' => 'server.read', 'annotations' => $ro, 'inputSchema' => $none, 'handler' => fn($a) => mccs_safety(),
          'description' => 'Zustand von Wartungsmodus und Social-Bot-Pause (der Not-Aus schaltet diese Schnittstelle ganz ab).'],
-        ['name' => 'get_social_api', 'title' => 'Social API', 'scope' => 'server.read', 'annotations' => $ro, 'inputSchema' => $none, 'handler' => fn($a) => mccs_socialapi(),
-         'description' => 'Zusammenfassung der Social API: eingerichtet?, Anbieter mit Freigabe (aus/besitzerin/alle) und Modus.'],
+        ['name' => 'get_social_api', 'title' => 'GhostSocial API', 'scope' => 'server.read', 'annotations' => $ro, 'inputSchema' => $none, 'handler' => fn($a) => mccs_socialapi(),
+         'description' => 'Zusammenfassung der GhostSocial API: eingerichtet?, Anbieter mit Freigabe (aus/besitzerin/alle) und Modus.'],
         ['name' => 'get_versions', 'title' => 'Versionen', 'scope' => 'server.read', 'annotations' => $ro, 'inputSchema' => $none, 'handler' => fn($a) => mccs_versions(),
          'description' => 'Installierte Stände (Webseite, Bot, HypeRate/Live, Installer, Social-Bot-Modul) und verfügbare Updates laut täglicher Prüfung.'],
     ];
@@ -77,12 +77,12 @@ function mccs_safety(): array {
 }
 function mccs_socialapi(): array {
     require_once __DIR__ . '/socialapi.php';
-    if (!sa_ready()) return ['text' => 'Social API ist nicht eingerichtet.', 'data' => ['ready' => false, 'providers' => []]];
+    if (!sa_ready()) return ['text' => 'GhostSocial API ist nicht eingerichtet.', 'data' => ['ready' => false, 'providers' => []]];
     $rows = mccm_provider_rows(true);
     $prov = [];
     foreach ($rows as $id => $p) $prov[] = ['id' => $id, 'label' => mb_substr((string)($p['label'] ?? $id), 0, 40), 'enabled' => !empty($p['enabled']), 'access' => mccm_access($p),
         'verdict' => mb_substr((string)($p['verdict'] ?? ''), 0, 20), 'mode' => mb_substr((string)($p['mode'] ?? ''), 0, 20)];
-    return ['text' => 'Social API: ' . ($rows ? count(array_filter($prov, fn($p) => $p['enabled'])) . ' von ' . count($prov) . ' Anbietern an' : 'nicht erreichbar') . '.', 'data' => ['ready' => true, 'reachable' => (bool)$rows, 'providers' => $prov]];
+    return ['text' => 'GhostSocial API: ' . ($rows ? count(array_filter($prov, fn($p) => $p['enabled'])) . ' von ' . count($prov) . ' Anbietern an' : 'nicht erreichbar') . '.', 'data' => ['ready' => true, 'reachable' => (bool)$rows, 'providers' => $prov]];
 }
 function mccs_versions(): array {
     $s = mccs_sv();
@@ -110,11 +110,13 @@ function mccs_overview(): array {
 
 // ======================================================================= medien (nur SFW)
 
-/** feste SFW-Anbieter dieses Konnektors (id der Social API) => [Name, Hinweis zu „source“] */
+/** feste SFW-Anbieter dieses Konnektors (id der GhostSocial API) => [Name, Hinweis zu „source“] */
 const MCCM_PROVIDERS = [
     'reddit'   => ['Reddit', 'Subreddit ohne „r/“, z. B. VRchat'],
     'bluesky'  => ['Bluesky', 'Handle, z. B. bsky.app'],
     'mastodon' => ['Mastodon', 'Konto @name@instanz'],
+    'ghostsocials'  => ['GhostSocials', 'Konto name (eigenes Mastodon) oder timeline:lokal'],
+    'ghostpictures' => ['GhostPictures', 'Konto name (eigenes Pixelfed) oder timeline:lokal'],
     'youtube'  => ['YouTube', 'Kanal @name oder UC…-Kennung'],
 ];
 /** feste Sperrliste (zusätzlich zu nsfw === false): Treffer in Suche, Titel oder Text ⇒ verworfen */
@@ -134,7 +136,7 @@ function mccm_tools(): array {
          'description' => 'Öffentliche Beiträge suchen. Liefert Titel, Text (gekürzt), Autor, Zeit und Link – keine Bilder/Videos. Nur SFW.'],
         ['name' => 'feed', 'title' => 'Neueste Beiträge', 'scope' => 'medien.read', 'annotations' => $ro, 'handler' => fn($a) => mccm_feed($a),
          'inputSchema' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['provider', 'source'],
-            'properties' => ['provider' => $prov, 'source' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 100, 'description' => 'Reddit: Subreddit · Bluesky: Handle · Mastodon: @name@instanz · YouTube: @kanal'], 'limit' => $lim]],
+            'properties' => ['provider' => $prov, 'source' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 100, 'description' => 'Reddit: Subreddit · Bluesky: Handle · Mastodon: @name@instanz · GhostSocials/GhostPictures: name oder timeline:lokal · YouTube: @kanal'], 'limit' => $lim]],
          'description' => 'Neueste Beiträge einer Quelle (Subreddit, Konto oder Kanal). Nur SFW, nur Text und Links.'],
         ['name' => 'get_post', 'title' => 'Beitrag lesen', 'scope' => 'medien.read', 'annotations' => $ro, 'handler' => fn($a) => mccm_post($a),
          'inputSchema' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['provider', 'id'],
@@ -171,7 +173,7 @@ function mccm_https(string $u): string {
     $p = parse_url($u);
     return is_array($p) && ($p['scheme'] ?? '') === 'https' && !empty($p['host']) && !isset($p['user']) && !isset($p['pass']) ? $u : '';
 }
-/** Beitrag der Social API → schlanke, geprüfte Ansicht oder null (verworfen) */
+/** Beitrag der GhostSocial API → schlanke, geprüfte Ansicht oder null (verworfen) */
 function mccm_item(string $prov, $it, int $textMax = 600): ?array {
     if (!is_array($it) || !array_key_exists('nsfw', $it) || $it['nsfw'] !== false) return null;   // unbekannt oder 18+ ⇒ weg
     if ($prov === 'youtube' && (($it['platform']['nsfw_known'] ?? null) !== true)) return null;  // Altersbeschränkung unbekannt ⇒ weg

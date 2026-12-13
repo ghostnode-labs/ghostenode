@@ -1,6 +1,6 @@
 name: Tests
 
-# Automatische Tests für Root-Script, Webseite und Social-API (vorher nur von Hand).
+# Automatische Tests für Root-Script, Webseite und GhostSocial-API (vorher nur von Hand).
 # Nur Attrappen – keine Geheimnisse, keine echten Konten, keine Zugriffe auf Produktivsysteme.
 # Actions sind auf volle Commit-SHA festgelegt (Lieferkette). GitHub Actions ist vorerst die bestehende CI (CLOUD-Act-Hinweis in CLAUDE.md).
 on:
@@ -120,7 +120,7 @@ jobs:
         run: bash tools/ci/php-tests.sh ${{ matrix.db }}
 
   socialapi:
-    name: Social-API (Node 22)
+    name: GhostSocial-API (Node 22)
     runs-on: ubuntu-24.04   # wie der Server (LTS, PHP 8.3) – ubuntu-latest wechselt still auf neue Versionen
     timeout-minutes: 10
     defaults:

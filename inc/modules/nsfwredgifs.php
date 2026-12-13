@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 18+-Galerie: Quelle „RedGIFs“ über die GhostNode Social API (Anbieter „redgifs“, server/socialapi/lib/providers/redgifs.js).
+ * 18+-Galerie: Quelle „RedGIFs“ über die GhostSocial API (Anbieter „redgifs“, server/socialapi/lib/providers/redgifs.js).
  * Offizielle API von RedGIFs mit vorläufigem Schlüssel – der Schlüssel bleibt im Dienst, nie im Browser.
  * Freigabe (inc/modules/nsfwsocial.php): Vorgabe „alle“ = jedes Konto, das durch das 18+-Tor der Galerie kommt; „besitzerin“ = nur du.
  * Nur 18+ (RedGIFs hat keine jugendfreien Inhalte). Not-Aus ⇒ nichts. Feste Sperrliste + Blacklist auf Beschreibung und Schlagwörter.
@@ -15,7 +15,7 @@ const NSFW_REDGIFS_SORTS = ['trending' => '🔥 Trends', 'top' => '⭐ Top', 'to
 const NSFW_REDGIFS_ORDER = ['new' => 'latest', 'score' => 'top', 'favs' => 'top28', 'random' => 'trending'];   // Sortierung der Galerie → RedGIFs
 const NSFW_REDGIFS_DEFAULT_Q = 'furry';   // Start-Suche ohne Eingabe
 const NSFW_REDGIFS_FURRY_TAGS = ['Furry', 'Yiff', 'Fursuit', 'Anthro', 'Furry Cosplay'];   // zuerst in der Tag-Auswahl
-const NSFW_REDGIFS_SETUP = 'RedGIFs kommt über die GhostNode Social API. Auf dem Server als root: „ghostnode socialapi install“ und „ghostnode socialapi redgifs an“.';
+const NSFW_REDGIFS_SETUP = 'RedGIFs kommt über die GhostSocial API. Auf dem Server als root: „ghostnode socialapi install“ und „ghostnode socialapi redgifs an“.';
 
 function nsfw_redgifs_err(int $code, array $j): string { return nsfw_social_err('RedGIFs', $code, $j, NSFW_REDGIFS_SETUP); }
 
@@ -24,7 +24,7 @@ function nsfw_redgifs_query_ok(string $q): void {
     if (nsfw_social_blocked([str_replace('_', ' ', $q)], [], [], NSFW_HARD_BLACKLIST)) throw new NsfwError('Diese Suche ist gesperrt.');   // nur die harte Liste (siehe nsfw.php)
 }
 
-/** Beitrag der Social API → Galerie-Format; null = verwerfen ($blocked = true bei Sperrliste) */
+/** Beitrag der GhostSocial API → Galerie-Format; null = verwerfen ($blocked = true bei Sperrliste) */
 function nsfw_redgifs_post(array $it, array $P, ?bool &$blocked = null): ?array {
     $blocked = false;
     $id = (string)($it['id'] ?? '');

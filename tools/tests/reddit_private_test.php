@@ -1,6 +1,6 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
-/** „Reddit (privat)“ (inc/modules/redditprivate.php) – nachgebildete Social API, kein Netz, keine echten Konten.  php tools/tests/reddit_private_test.php */
+/** „Reddit (privat)“ (inc/modules/redditprivate.php) – nachgebildete GhostSocial API, kein Netz, keine echten Konten.  php tools/tests/reddit_private_test.php */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $tmp = sys_get_temp_dir() . '/gnrp-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);

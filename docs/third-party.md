@@ -52,7 +52,7 @@ Hier steht, was die Webseite von außen übernimmt: Quelle, Lizenz, Stand. Eigen
 ## Nur gelesen (keine Abhängigkeit, kein übernommener Code)
 | Was | Wofür | Quelle | Lizenz |
 |---|---|---|---|
-| Python-Bibliothek „redgifs“ von scrazzz, v2.4.0 | Wege und Sortierungen der RedGIFs-API (Social API, `server/socialapi/lib/providers/redgifs.js`) | [github.com/scrazzz/redgifs](https://github.com/scrazzz/redgifs), [redgifs.readthedocs.io](https://redgifs.readthedocs.io/en/stable/) | MIT |
+| Python-Bibliothek „redgifs“ von scrazzz, v2.4.0 | Wege und Sortierungen der RedGIFs-API (GhostSocial API, `server/socialapi/lib/providers/redgifs.js`) | [github.com/scrazzz/redgifs](https://github.com/scrazzz/redgifs), [redgifs.readthedocs.io](https://redgifs.readthedocs.io/en/stable/) | MIT |
 | API-Beschreibung von RedGIFs | vorläufiger Schlüssel (`/v2/auth/temporary`) | [github.com/Redgifs/api](https://github.com/Redgifs/api) (Wiki) | – (Dokumentation) |
 | FxEmbed / FxTwitter-API | Wege und Antwortform von `api.fxtwitter.com` (`server/socialapi/lib/providers/fxtwitter.js`) | [github.com/FxEmbed/FxEmbed](https://github.com/FxEmbed/FxEmbed), docs.fxembed.com | MIT |
 | Nitter (Quelltext, Stand 2026-12-07: `src/routes/rss.nim`, `src/views/rss.nimf`, `src/routes/media.nim`, `src/utils.nim`, `src/query.nim`) | RSS-Wege, Antwortkopf „Min-Id“, Aufbau der Medien-Proxy-Adressen (`/pic/…`, `/video/…`) für den eigenen RSS-Leser `server/socialapi/lib/providers/nitter.js` – nichts übernommen | [github.com/zedeus/nitter](https://github.com/zedeus/nitter) | AGPL-3.0 |

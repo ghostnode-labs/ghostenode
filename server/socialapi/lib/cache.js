@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /*
- * GhostNode Social API – Zwischenspeicher in Stufen: Arbeitsspeicher (LRU) → dauerhaft (SQLite über node:sqlite, sonst JSON-Dateien,
+ * GhostSocial API – Zwischenspeicher in Stufen: Arbeitsspeicher (LRU) → dauerhaft (SQLite über node:sqlite, sonst JSON-Dateien,
  * wahlweise Redis/Valkey über einen kleinen eigenen RESP2-Client). Eigene Umsetzung, nur eingebaute Module.
  * Eintrag: { v: Wert, t: gespeichert (ms), exp: frisch bis (ms), keep: liegt höchstens bis (ms) }.
  * RESP nach der öffentlichen Protokollbeschreibung (redis.io/docs/latest/develop/reference/protocol-spec) – kein fremder Client-Code.

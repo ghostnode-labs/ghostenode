@@ -5,7 +5,7 @@
  *  - „api“: YouTube Data API v3 mit API-Schlüssel (developers.google.com/youtube/v3/docs: channels.list, playlistItems.list,
  *    videos.list, search.list). Kontingent: 10 000 Einheiten/Tag, search.list eigenes Kontingent (100 Aufrufe/Tag) → eigenes Tagesbudget.
  *  - „feed“: ohne Schlüssel der öffentliche Atom-Feed je Kanal (youtube.com/feeds/videos.xml?channel_id=UC…) – nur „feed“.
- * Developer Policies III.E.4: API-Daten höchstens 30 Tage speichern → die Social API speichert höchstens 24 h (+ 6 h im Fehlerfall).
+ * Developer Policies III.E.4: API-Daten höchstens 30 Tage speichern → die GhostSocial API speichert höchstens 24 h (+ 6 h im Fehlerfall).
  * Der Schlüssel steht nur in der Abruf-Adresse an Google und erscheint nie in Antworten, Fehlern oder Protokollen. Eigene Umsetzung.
  */
 const M = require('../model');

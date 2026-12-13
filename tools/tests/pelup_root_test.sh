@@ -36,7 +36,7 @@ pel_up_if_stuck; grep -q '^WARN Panel bleibt im Wartungsmodus' "$OUT"; t $(( $? 
 UP_OK=1; rm -f "$PEL_DIR/vendor/autoload.php"; : > "$OUT"; : > "$T/act.log"
 pel_up_if_stuck; t $(( $(wc -c < "$T/act.log") == 0 )) "ohne vendor/autoload.php: nicht einschalten"
 
-# ---- Social API: Rechte-Reparatur des Code-Ordners (sa_code_perms) – Elternordner im Besitz eines anderen Benutzers
+# ---- GhostSocial API: Rechte-Reparatur des Code-Ordners (sa_code_perms) – Elternordner im Besitz eines anderen Benutzers
 eval "$(root_func sa_code_perms)"
 declare -F sa_code_perms >/dev/null; t $(( $? == 0 )) "sa_code_perms gefunden"
 SA_DIR=$T/opt/ghostnode/socialapi; SA_USER=gn-social; mkdir -p "$SA_DIR"; : > "$SA_DIR/app.js"

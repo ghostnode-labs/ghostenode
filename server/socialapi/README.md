@@ -1,4 +1,4 @@
-# GhostNode Social API
+# GhostSocial API
 
 One internal, cached, uniform API in front of external social platforms (Reddit, Bluesky, Mastodon, YouTube, X).
 Node.js ≥ 22, built-in modules only (no dependencies). Licence: AGPL-3.0-only.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /*
- * GhostNode Social API – Start: HTTP auf 127.0.0.1 (nie öffentlich), optional mehrere Worker (SOCIALAPI_WORKERS, node:cluster).
+ * GhostSocial API – Start: HTTP auf 127.0.0.1 (nie öffentlich), optional mehrere Worker (SOCIALAPI_WORKERS, node:cluster).
  * Nur eingebaute Module. Einrichtung: „ghostnode socialapi install“ (server/ghostnode-root.sh), Konzept: docs/social-api.md.
  */
 const http = require('http');

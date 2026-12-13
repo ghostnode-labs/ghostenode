@@ -143,13 +143,13 @@ function np_feed(string $subKey, string $sort, bool $owner = false): array {
     $sub = $e['name']; $src = $e['adult'] ? 'erp' : 'reddit'; $ck = $sub . ($e['adult'] ? '_a' : '');   // 18+-Kennzeichen im Cache-Schlüssel: Umschalten mischt nichts
     $sort = in_array($sort, ['hot', 'top'], true) ? $sort : 'new';
     $add = fn(array $o) => array_map(fn($x) => $x + ['sub' => $sub], $o);
-    // $owner = die Besitzerin (vom Server geprüft, nie vom Client): Grauzonen-Wege der Social API, eigener Zwischenspeicher; bei Fehler weiter wie für alle
+    // $owner = die Besitzerin (vom Server geprüft, nie vom Client): Grauzonen-Wege der GhostSocial API, eigener Zwischenspeicher; bei Fehler weiter wie für alle
     $soc = $owner ? np_social_feed($e, $sort, true) : null;
-    if ($soc === null) $soc = np_social_feed($e, $sort);   // Social API (falls eingerichtet und der Weg für alle erlaubt ist) – sonst weiter wie bisher
+    if ($soc === null) $soc = np_social_feed($e, $sort);   // GhostSocial API (falls eingerichtet und der Weg für alle erlaubt ist) – sonst weiter wie bisher
     if ($soc !== null) return $add($soc);
     if ($owner) {
         try { return np_feed_plain($e, $sort, $ck, $sub, $src, $add); }
-        catch (RuntimeException $ex) { throw new RuntimeException('Reddit gerade nicht erreichbar – für alle braucht es einen offiziellen Reddit-Zugang; die Besitzerin nutzt die eigenen Quellen (Social API, Besitzerin-Schlüssel prüfen).'); }
+        catch (RuntimeException $ex) { throw new RuntimeException('Reddit gerade nicht erreichbar – für alle braucht es einen offiziellen Reddit-Zugang; die Besitzerin nutzt die eigenen Quellen (GhostSocial API, Besitzerin-Schlüssel prüfen).'); }
     }
     return np_feed_plain($e, $sort, $ck, $sub, $src, $add);
 }
@@ -165,7 +165,7 @@ function np_feed_plain(array $e, string $sort, string $ck, string $sub, string $
     }));
 }
 /**
- * Reddit über die GhostNode Social API (docs/social-api.md) – wahlweise: nur wenn der Dienst eingerichtet ist und die Einstellung
+ * Reddit über die GhostSocial API (docs/social-api.md) – wahlweise: nur wenn der Dienst eingerichtet ist und die Einstellung
  * np_socialapi nicht '0' ist. Ergebnis im selben Format wie np_post(); null = nicht nutzbar → der Aufrufer nimmt den bisherigen Weg.
  * Normal mit dem Schlüssel der Webseite: das Ergebnis landet im gemeinsamen 10-Minuten-Speicher, Grauzonen-Wege des Dienstes dürfen dort nie hineingeraten.
  * Nur mit $owner = true (Besitzerin, vom Server geprüft: np_owner_*) der Besitzerin-Schlüssel – dann eigener Speicher (Suffix _owner), nie der gemeinsame. 18+ (adult=1) nur für als 18+ markierte Subreddits – ob die Person

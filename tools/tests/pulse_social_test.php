@@ -1,6 +1,6 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
-/** Nexus Pulse wahlweise über die GhostNode Social API – nachgebildeter Dienst, kein Netz, keine echten Konten.  php tools/tests/pulse_social_test.php */
+/** Nexus Pulse wahlweise über die GhostSocial API – nachgebildeter Dienst, kein Netz, keine echten Konten.  php tools/tests/pulse_social_test.php */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $tmp = sys_get_temp_dir() . '/gnps-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);

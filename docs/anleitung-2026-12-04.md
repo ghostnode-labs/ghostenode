@@ -21,9 +21,9 @@ Warum `--unsigned`? Dein Server übernimmt sonst nur signierte Stände. Die heut
 Danach die neuen Dienste einrichten:
 
 ```bash
-ghostnode socialapi install      # Social API / Webcache (nur intern auf 127.0.0.1:18094)
+ghostnode socialapi install      # GhostSocial API / Webcache (nur intern auf 127.0.0.1:18094)
 ghostnode socialapi zugang       # Schlüssel eintragen (unsichtbare Eingabe) – Details in Teil F
-ghostnode bot                    # Bot neu starten, damit er die Social-API-Schlüssel lädt
+ghostnode bot                    # Bot neu starten, damit er die GhostSocial-API-Schlüssel lädt
 ```
 
 Kurz prüfen:
@@ -129,7 +129,7 @@ ghostnode cloud jetzt                 # alle Ziele sofort sichern
 
 ---
 
-## Teil F – Social API / Webcache (Reddit, Bluesky, Mastodon, YouTube)
+## Teil F – GhostSocial API / Webcache (Reddit, Bluesky, Mastodon, YouTube)
 
 **Was:** Ein eigener Dienst auf deinem Server, der fremde Plattformen abfragt und zwischenspeichert, nach dem Vorbild
 des Lawliet-Webcache, aber in eigenem Code. Webseite (Nexus Pulse) und Bot fragen nur noch ihn.

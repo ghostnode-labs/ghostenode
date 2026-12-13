@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * GhostNode Social API – Anbindung der Webseite (Konzept: docs/social-api.md, Dienst: server/socialapi/).
+ * GhostSocial API – Anbindung der Webseite (Konzept: docs/social-api.md, Dienst: server/socialapi/).
  * Der Dienst läuft nur auf demselben Server (127.0.0.1) und ist optional: ohne Einrichtung (`ghostnode socialapi install`)
  * liefert sa_ready() false und alle Aufrufer nutzen ihren bisherigen Weg.
  * Zugang NUR aus /etc/ghostnode/socialapi-web.env (0640 root:<Web-Benutzer>, vom Root-Script geschrieben) oder aus der Umgebung
@@ -40,7 +40,7 @@ function sa_owner_ok(): bool {
 }
 
 /**
- * Aufruf der Social API → [HTTP-Status, Antwort als Feld]. Wirft nie; 0 = nicht eingerichtet/nicht erreichbar.
+ * Aufruf der GhostSocial API → [HTTP-Status, Antwort als Feld]. Wirft nie; 0 = nicht eingerichtet/nicht erreichbar.
  * $opt: 'owner' => true (Besitzerin-Schlüssel – nur wenn sa_owner_ok(), oder 'owner_verified' => true: der Server-Code hat die Besitzerin selbst geprüft,
  *       z. B. Nexus Pulse über das Nexus-Konto der App – nie aus Eingaben des Clients setzen), 'post' => Feld (JSON-Körper), 'timeout' => Sekunden
  */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /*
- * GhostNode Social API – Abrufe nach außen. Eigene Umsetzung, nur eingebaute Module (https, dns, net).
+ * GhostSocial API – Abrufe nach außen. Eigene Umsetzung, nur eingebaute Module (https, dns, net).
  *  - nur https, kein Benutzer/Passwort in der Adresse, Standard-Port
  *  - jede aufgelöste Adresse (A und AAAA) muss öffentlich sein; die geprüfte Adresse wird für die Verbindung festgehalten
  *    (eigener lookup → kein Wechsel der Adresse zwischen Prüfung und Abruf). Bereiche nach der IANA-Liste besonderer Adressen
