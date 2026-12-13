@@ -1,16 +1,20 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Ko-fi-Mitgliedschaft → Dank-Abzeichen „Supporter“ (freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung – keine Rechte, keine Vorteile;
+ * Ko-fi-Spende → Dank-Abzeichen „Supporter“ für 1 Monat (freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung – keine Rechte, keine Vorteile;
  * eigene Umsetzung für GhostNode; Ko-fi-Webhook-Felder nach der öffentlichen
  * Ko-fi-Dokumentation „Webhooks“ – kein fremder Code).
  *
  * Ablauf (aus kofi.php → vip_kofi_handle, NACH Token-Prüfung und Replay-Schutz über message_id):
- *  - type = „Subscription“ und tier_name = eingestellte Stufe (Standard „Supporter“, Groß/Klein egal) → Rolle vergeben bzw. verlängern.
+ *  - Besitzerin 2026-12-12: keine Mitgliedschafts-Stufen mehr. type = „Donation“ (oder „Subscription“ – Altfälle, Stufe egal) mit
+ *    amount ≥ Mindestbetrag (Einstellung, Standard 5,00) in currency = „EUR“ → Rolle vergeben bzw. verlängern: 31 Tage ab der Zahlung,
+ *    nie verkürzt; mehrere Spenden addieren sich NICHT (höchstens 31 Tage ab der letzten Zahlung).
+ *  - Andere Währung oder unlesbarer Betrag: nie umrechnen, nie automatisch vergeben – Eintrag „unklar“ in der Zuordnungsliste für die Besitzerin.
+ *  - Unter dem Mindestbetrag: keine Rolle, nur ein Dank im Protokoll (Code bleibt ungenutzt).
  *  - Zuordnung zum Konto NUR sicher: (a) Verknüpfungs-Code GN-XXXX-XXXX aus „Mein Bereich → 💖 Ko-fi“ in der Ko-fi-Nachricht
  *    (zufällig, nur als HMAC gespeichert, 30 Tage gültig, einmalig), (b) früher sicher verknüpfte Ko-fi-E-Mail (nur HMAC am Konto).
  *    Nie über den Anzeigenamen und nie über Konto-/Newsletter-E-Mails (Sicherheitsprüfung 2026-12-11). Sonst: Eintrag „wartet auf Verknüpfung“ – die Besitzerin bzw. ein Superuser ordnet in der Zentrale zu.
- *  - Ablauf 35 Tage nach der letzten Zahlung (täglicher Task „kofirole“); jede Monatszahlung verlängert. Entzogen wird nur, was
+ *  - Ablauf 31 Tage nach der letzten Zahlung (täglicher Task „kofirole“); jede weitere Spende ab dem Mindestbetrag verlängert. Entzogen wird nur, was
  *    Ko-fi selbst vergeben hat (Herkunft „kofi“) – von Hand vergebene bzw. schon vorhandene Rolle bleibt.
  *  - Schutz: die Rolle darf keine Rechte tragen (KOFI_ROLE_ALLOWED_PERMS = []), nie Systemrolle/18+; Besitzerin, Admins (Systemrolle) und gesperrte Konten bekommen nur einen
  *    Vermerk, keine Rollenänderung; während des Not-Aus (Panik) wird nichts vergeben, die Zahlung wird vorgemerkt.
@@ -21,7 +25,11 @@ require_once __DIR__ . '/../core/crypto.php';
 require_once __DIR__ . '/../core/roles.php';
 
 const KR_SCHEMA = '2';   // Stufe 2: message_id-Prüfsumme (mid) eindeutig in kofi_pending und kofi_shop
-const KR_DAYS_DEFAULT = 35;        // Tage nach der letzten Zahlung
+const KR_DAYS = 31;                // Tage nach der letzten Zahlung (Besitzerin 2026-12-12: „1 Monat“)
+const KR_MIN_DEFAULT_CENTS = 500;  // Mindestbetrag in Cent (5,00 €), einstellbar in der Zentrale
+const KR_MIN_MAX_CENTS = 100000;   // höchstens 1000,00 € als Mindestbetrag
+const KR_TYPES = ['Donation', 'Subscription'];   // Subscription nur für Altfälle (Stufe wird nicht mehr geprüft)
+const KR_CURRENCY = 'EUR';
 const KR_CODE_DAYS = 30;           // Gültigkeit eines Verknüpfungs-Codes
 const KR_CODE_ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // ohne 0/O, 1/I/L
 const KR_KEEP_SHOP_DAYS = 180;     // Shop-Bestellungen
@@ -82,8 +90,17 @@ function kr_schema(): void {
 // ---------------------------------------------------------------- Einstellungen & Hilfen
 
 function kr_on(): bool { return setting('kofi_role_on', '1') === '1'; }
-function kr_tier(): string { $t = trim(setting('kofi_role_tier', 'Supporter')); return $t !== '' ? mb_substr($t, 0, 60) : 'Supporter'; }
-function kr_days(): int { return max(31, min(62, (int)setting('kofi_role_days', (string)KR_DAYS_DEFAULT))); }
+function kr_days(): int { return KR_DAYS; }
+/** Mindestbetrag in Cent (Einstellung kofi_role_min_cents, Standard 500 = 5,00 €) */
+function kr_min_cents(): int { $v = (int)setting('kofi_role_min_cents', (string)KR_MIN_DEFAULT_CENTS); return $v >= 1 && $v <= KR_MIN_MAX_CENTS ? $v : KR_MIN_DEFAULT_CENTS; }
+/** Cent als Text „5,00 €“ */
+function kr_eur(int $cents): string { return number_format($cents / 100, 2, ',', '.') . ' €'; }
+/** Betrag aus Ko-fi („5.00“, „5“, „5,5“) → Cent oder null (unlesbar) */
+function kr_cents(string $a): ?int {
+    $a = trim($a);
+    if (!preg_match('/^(\d{1,7})(?:[.,](\d{1,2}))?$/', $a, $m)) return null;
+    return (int)$m[1] * 100 + (isset($m[2]) ? (int)str_pad($m[2], 2, '0') : 0);
+}
 function kr_panic(): bool { return setting('discord_nsfw_off', '') === '1'; }   // Not-Aus der Webseite (wie upl_panic/nx_panic_on)
 /** Ko-fi-Name nur zur Anzeige in der Zentrale: ohne Steuerzeichen, max. 64 */
 function kr_clean(string $s, int $max = 64): string { return trim(mb_substr(trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $s) ?? ''), 0, $max)); }
@@ -249,9 +266,9 @@ function kr_grant(int $uid, int $paid, string $tier, string $via, string $mkey, 
 }
 
 /** Eintrag „wartet“ anlegen → ID */
-function kr_pending_add(string $reason, array $j, int $paid, int $uid, string $mkey, int $now): int {
+function kr_pending_add(string $reason, array $j, int $paid, int $uid, string $mkey, int $now, string $hint = '', string $tier = ''): int {
     $msg = (string)($j['message'] ?? '');
-    $hint = $reason === 'pruefen' ? 'Zeitstempel der Zahlung fehlt oder ist unplausibel – bitte in Ko-fi prüfen'
+    if ($hint === '') $hint = $reason === 'pruefen' ? 'Zeitstempel der Zahlung fehlt oder ist unplausibel – bitte in Ko-fi prüfen'
         : (preg_match('/\bGN-[A-Z0-9]{4}-[A-Z0-9]{4}\b/i', $msg) ? 'Code in der Nachricht ungültig, abgelaufen oder schon benutzt' : '');
     $mid = kr_mid($j);
     if ($mid !== null) {   // gleiche Zustellung noch einmal (z. B. nach Fehler neu zugestellt) → derselbe Eintrag
@@ -259,7 +276,7 @@ function kr_pending_add(string $reason, array $j, int $paid, int $uid, string $m
         if ($id) return $id;
     }
     kr_db()->prepare('INSERT OR IGNORE INTO kofi_pending (mkey, kofi_name, tier, paid, reason, user_id, hint, status, created, mid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([$mkey, kr_clean((string)($j['from_name'] ?? '')), kr_clean((string)($j['tier_name'] ?? ''), 60), $paid, $reason, $uid, $hint, 'offen', $now, $mid]);
+        ->execute([$mkey, kr_clean((string)($j['from_name'] ?? '')), $tier !== '' ? $tier : kr_clean((string)($j['tier_name'] ?? ''), 60), $paid, $reason, $uid, mb_substr($hint, 0, 300), 'offen', $now, $mid]);
     $st = kr_db()->prepare('SELECT id FROM kofi_pending WHERE ' . ($mid !== null ? 'mid = ?' : 'id = ?')); $st->execute([$mid ?? (int)kr_db()->lastInsertId()]);
     $id = (int)$st->fetchColumn(); $st->closeCursor();
     return $id;
@@ -273,33 +290,51 @@ function kr_handle(array $j, ?int $now = null): string {
     $now = $now ?? time();
     $type = (string)($j['type'] ?? '');
     if ($type === 'Shop Order') return kr_shop_add($j, $now);
-    if (!kr_on() || $type !== 'Subscription') return '';
-    $tier = kr_clean((string)($j['tier_name'] ?? ''), 60);
-    if ($tier === '' || mb_strtolower($tier) !== mb_strtolower(kr_tier())) return '';
+    if (!kr_on() || !in_array($type, KR_TYPES, true)) return '';
+    $tier = $type === 'Subscription' ? 'Spende (Abo, alt)' : 'Spende';
+    $cents = kr_cents((string)($j['amount'] ?? ''));
+    $cur = strtoupper(trim((string)($j['currency'] ?? '')));
+    $unclear = $cur !== KR_CURRENCY || $cents === null;
+    if (!$unclear && $cents < kr_min_cents()) {   // unter dem Mindestbetrag: keine Rolle, nur Dank (kein Name, kein Betrag im Protokoll)
+        audit('Ko-fi: Spende – danke', 'unter dem Mindestbetrag (' . kr_eur(kr_min_cents()) . ') – kein Dank-Abzeichen', 'info', KR_SYS);
+        return 'Spende: danke (unter dem Mindestbetrag, keine Rolle)';
+    }
     // eine Transaktion: Code-Einlösung, Vergabe und Einträge gemeinsam – bei einem Fehler bleibt der Code gültig (Ko-fi stellt neu zu)
     $db = kr_db();
     $own = !$db->inTransaction();
     if ($own) $db->beginTransaction();
-    try { $r = kr_handle_sub($j, $tier, $now); if ($own) $db->commit(); return $r; }
+    try { $r = $unclear ? kr_handle_unclear($j, $tier, $cur, $now) : kr_handle_sub($j, $tier, $now); if ($own) $db->commit(); return $r; }
     catch (Throwable $e) { if ($own && $db->inTransaction()) $db->rollBack(); throw $e; }
+}
+/** andere Währung / Betrag unlesbar: nie umrechnen, nie automatisch vergeben → Eintrag „unklar“ für die Besitzerin (Konto vorbelegt, wenn sicher zugeordnet) */
+function kr_handle_unclear(array $j, string $tier, string $cur, int $now): string {
+    [$paid, $plausible] = kr_paid_check($j, $now);
+    $mkey = kr_mkey((string)($j['email'] ?? ''));
+    [$uid] = kr_match($j, $now);
+    $amt = preg_match('/^\d{1,7}(?:[.,]\d{1,2})?$/', trim((string)($j['amount'] ?? ''))) ? trim((string)$j['amount']) : '?';
+    $cur = preg_match('/^[A-Z]{3}$/', $cur) ? $cur : '?';
+    $hint = 'Betrag unklar: ' . $amt . ' ' . $cur . ' – nicht umgerechnet; Dank-Abzeichen nur, wenn du es selbst prüfst (ab ' . kr_eur(kr_min_cents()) . ')';
+    $id = kr_pending_add('unklar', $j, $plausible ? $paid : $now, $uid, $mkey, $now, $hint, $tier);
+    audit('Ko-fi: Spende zur Prüfung (Betrag unklar)', 'Eintrag #' . $id . ($uid > 0 ? ' – ' . kr_label($uid) : ''), 'info', KR_SYS);
+    return 'Spende: zur Prüfung (Betrag unklar)';
 }
 function kr_handle_sub(array $j, string $tier, int $now): string {
     [$paid, $plausible] = kr_paid_check($j, $now);
     $mkey = kr_mkey((string)($j['email'] ?? ''));
     [$uid, $via] = kr_match($j, $now);
     if ($uid > 0 && !$plausible) {   // fehlender/alter Zeitstempel: nicht automatisch voll verlängern
-        $id = kr_pending_add('pruefen', $j, $now, $uid, $mkey, $now);
+        $id = kr_pending_add('pruefen', $j, $now, $uid, $mkey, $now, '', $tier);
         audit('Ko-fi: Supporter zur Prüfung vorgemerkt', kr_label($uid) . ' – Eintrag #' . $id . ' (Zeitstempel fehlt/unplausibel)', 'warn', KR_SYS);
         return 'Supporter: zur Prüfung vorgemerkt';
     }
     if ($uid <= 0) {
         // ohne Zuordnung: unplausibler Zeitstempel nie übernehmen – als „prüfen“ vormerken (Laufzeit dann ab der Freigabe)
-        $id = kr_pending_add($plausible ? 'link' : 'pruefen', $j, $plausible ? $paid : $now, 0, $mkey, $now);
+        $id = kr_pending_add($plausible ? 'link' : 'pruefen', $j, $plausible ? $paid : $now, 0, $mkey, $now, '', $tier);
         audit('Ko-fi: Supporter wartet auf Verknüpfung', 'Eintrag #' . $id . ' (keine sichere Zuordnung)', 'info', KR_SYS);
         return 'Supporter: wartet auf Verknüpfung';
     }
     if (kr_panic()) {
-        $id = kr_pending_add('panik', $j, $paid, $uid, $mkey, $now);
+        $id = kr_pending_add('panik', $j, $paid, $uid, $mkey, $now, '', $tier);
         audit('Ko-fi: Supporter vorgemerkt (Not-Aus)', kr_label($uid) . ' – Eintrag #' . $id . ', wird nach dem Not-Aus angewendet', 'warn', KR_SYS);
         return 'Supporter: vorgemerkt (Not-Aus)';
     }
@@ -370,7 +405,7 @@ function kr_assign(array $actor, int $pid, string $who, ?int $now = null): strin
     $now = $now ?? time();
     kr_need_assign($actor, 'Zuordnung #' . $pid);
     $p = kr_pending($pid);
-    if (!$p || $p['status'] !== 'offen' || !in_array($p['reason'], ['link', 'pruefen'], true)) throw new InvalidArgumentException('Eintrag nicht (mehr) offen – bitte neu laden.');
+    if (!$p || $p['status'] !== 'offen' || !in_array($p['reason'], ['link', 'pruefen', 'unklar'], true)) throw new InvalidArgumentException('Eintrag nicht (mehr) offen – bitte neu laden.');
     $u = kr_find_user($who);
     if (!$u) throw new InvalidArgumentException('Konto nicht gefunden (Benutzername oder #ID).');
     if (kr_panic()) {   // Not-Aus: Zuordnung merken, Rolle erst danach (Task „kofirole“)
@@ -397,10 +432,12 @@ function kr_dismiss(array $actor, int $pid, ?int $now = null): string {
 }
 function kr_settings_save(array $actor, array $in): string {
     kr_need_assign($actor, 'Ko-fi-Supporter-Einstellungen');
-    $tier = kr_clean((string)($in['tier'] ?? ''), 60);
+    $min = trim((string)($in['min'] ?? ''));
+    $cents = $min === '' ? kr_min_cents() : kr_cents(str_replace(['€', ' '], '', $min));
+    if ($cents === null || $cents < 1 || $cents > KR_MIN_MAX_CENTS) throw new InvalidArgumentException('Mindestbetrag: z. B. 5,00 (0,01 bis ' . kr_eur(KR_MIN_MAX_CENTS) . ').');
     set_setting('kofi_role_on', !empty($in['on']) ? '1' : '0');
-    set_setting('kofi_role_tier', $tier !== '' ? $tier : 'Supporter');
-    audit('Ko-fi: Supporter-Einstellungen gespeichert', (kr_on() ? 'an' : 'aus') . ' · Stufe „' . kr_tier() . '“', 'security', $actor);
+    set_setting('kofi_role_min_cents', (string)$cents);
+    audit('Ko-fi: Supporter-Einstellungen gespeichert', (kr_on() ? 'an' : 'aus') . ' · Spende ab ' . kr_eur(kr_min_cents()) . ' = ' . KR_DAYS . ' Tage Dank-Abzeichen', 'security', $actor);
     return 'Ko-fi-Supporter-Einstellungen gespeichert.';
 }
 /** Übersicht für die Zentrale */
@@ -458,7 +495,7 @@ function kr_task(?int $now = null): string {
     // 3) aufräumen
     foreach ([['DELETE FROM kofi_codes WHERE expires < ?', $now - KR_CODE_DAYS * 86400], ['DELETE FROM kofi_shop WHERE ts < ?', $now - KR_KEEP_SHOP_DAYS * 86400],
               ["DELETE FROM kofi_pending WHERE status <> 'offen' AND done_at < ?", $now - KR_KEEP_DONE_DAYS * 86400],
-              ["DELETE FROM kofi_pending WHERE status = 'offen' AND reason IN ('link', 'pruefen') AND created < ?", $now - KR_KEEP_OPEN_DAYS * 86400]] as [$sql, $cut]) {
+              ["DELETE FROM kofi_pending WHERE status = 'offen' AND reason IN ('link', 'pruefen', 'unklar') AND created < ?", $now - KR_KEEP_OPEN_DAYS * 86400]] as [$sql, $cut]) {
         $q = $db->prepare($sql); $q->execute([$cut]); $n['aufgeräumt'] += $q->rowCount();
     }
     $parts = [];
@@ -471,7 +508,7 @@ function kr_task(?int $now = null): string {
 /** Stand fürs Profil: ['state' => aktiv|vermerk|abgelaufen|'', 'expires' => ts, 'code_until' => ts, 'tier' => …] */
 function kr_profile(int $uid): array {
     $m = kr_member($uid);
-    return ['state' => (string)($m['state'] ?? ''), 'expires' => (int)($m['expires'] ?? 0), 'tier' => kr_tier(), 'code_until' => kr_code_valid_until($uid), 'linked' => (string)($m['mkey'] ?? '') !== ''];
+    return ['state' => (string)($m['state'] ?? ''), 'expires' => (int)($m['expires'] ?? 0), 'min' => kr_eur(kr_min_cents()), 'code_until' => kr_code_valid_until($uid), 'linked' => (string)($m['mkey'] ?? '') !== ''];
 }
 /** Ko-fi-Verknüpfung am eigenen Konto lösen (E-Mail-Prüfsumme weg, offene Codes weg – Rolle bleibt bis zum Ablauf) */
 function kr_unlink(int $uid): void {

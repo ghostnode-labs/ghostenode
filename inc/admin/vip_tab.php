@@ -481,8 +481,9 @@ function vip_kr_view(?array $me = null): void {
     $d = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '–';
     echo '<div class="panel' . ($link ? ' vip-pending' : '') . '"><div class="panel-title"><span>// 💖 Dank-Abzeichen „Supporter“ über Ko-fi (freiwilliger Beitrag, ohne Gegenleistung)</span>'
         . (kr_on() ? vip_chip('an', 'ok') : vip_chip('aus')) . '</div>'
-        . '<p class="muted small">Ko-fi-Mitgliedschaft der Stufe „' . e(kr_tier()) . '“ (Art „Subscription“) → Dank-Abzeichen „' . e((string)($role['name'] ?? 'Supporter')) . '“ (freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung – keine Rechte, kein Gameserver, kein Speicher), '
-        . kr_days() . ' Tage nach der letzten Zahlung läuft sie ab; jede Monatszahlung verlängert. Zugeordnet wird nur sicher: Verknüpfungs-Code aus „Mein Bereich → 💖 Ko-fi“ in der Ko-fi-Nachricht, '
+        . '<p class="muted small">Spende ab ' . e(kr_eur(kr_min_cents())) . ' = 1 Monat Dank-Rolle „' . e((string)($role['name'] ?? 'Supporter')) . '“, ohne Gegenleistung (freiwilliger Beitrag zu den Serverkosten – keine Rechte, kein Gameserver, kein Speicher). '
+        . 'Ko-fi-Art „Donation“ (alte „Subscription“-Zahlungen zählen wie eine Spende, die Stufe ist egal). Die Rolle läuft ' . kr_days() . ' Tage nach der letzten Spende ab; mehrere Spenden addieren sich nicht. '
+        . 'Nur Euro wird automatisch gewertet – andere Währungen werden nie umgerechnet und landen als „Betrag unklar“ unten zur Prüfung. Unter dem Mindestbetrag: keine Rolle, nur ein Dank im Protokoll. Zugeordnet wird nur sicher: Verknüpfungs-Code aus „Mein Bereich → 💖 Ko-fi“ in der Ko-fi-Nachricht, '
         . 'eine früher verknüpfte Ko-fi-E-Mail (nur als Prüfsumme gespeichert) oder von Hand hier – nie über Namen oder Konto-/Newsletter-E-Mails. Fehlt der Zeitstempel oder ist er älter als 40 Tage, wartet die Zahlung auf Prüfung. '
         . 'Besitzerin und Admins bekommen nur einen Vermerk; während des Not-Aus wird vorgemerkt. Entzogen wird nur die Rolle, die Ko-fi selbst vergeben hat.</p>'
         . ($rwhy !== '' ? '<div class="vip-warnbox"><b>⚠ Es wird keine Rolle vergeben:</b> ' . e($rwhy) . '</div>' : '')
@@ -490,7 +491,7 @@ function vip_kr_view(?array $me = null): void {
         . ($pan ? '<p>' . vip_chip('⏸ ' . count($pan) . ' wegen Not-Aus vorgemerkt', 'warn') . ' <span class="muted small">werden beim nächsten Abgleich nach dem Not-Aus angewendet.</span></p>' : '');
     if ($can) echo vip_form('vip_kr_settings', [], ' class="f2" autocomplete="off"')
         . '<div><label class="check"><input type="checkbox" name="on" value="1"' . (kr_on() ? ' checked' : '') . '> Rolle automatisch vergeben</label></div>'
-        . '<div><label class="field" for="krtier">Ko-fi-Stufe (Tier-Name)</label><input type="text" id="krtier" name="tier" maxlength="60" value="' . e(kr_tier()) . '"></div>'
+        . '<div><label class="field" for="krmin">Mindestbetrag (€) für 1 Monat Dank-Rolle</label><input type="text" id="krmin" name="min" maxlength="10" inputmode="decimal" pattern="[0-9]{1,4}([.,][0-9]{1,2})?" value="' . e(number_format(kr_min_cents() / 100, 2, ',', '')) . '"></div>'
         . '<div class="vip-actions"><button class="btn btn-sm btn-gold">Speichern</button></div></form>'
         . vip_form('vip_kr_run') . '<button class="btn btn-sm" title="Abgelaufene entziehen, Vorgemerkte anwenden (sonst täglich)">🔄 Jetzt abgleichen</button></form>';
     else echo '<p class="muted small">Zuordnen und Einstellungen: nur die Besitzerin und Superuser (Rechte-Vergabe).</p>';
@@ -501,7 +502,7 @@ function vip_kr_view(?array $me = null): void {
     }
     if (!$link) echo '<p class="muted small">Nichts offen.</p>';
     else {
-        echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Zahlung</th><th>Ko-fi-Name</th><th>Stufe</th><th>Hinweis</th><th>Konto zuordnen</th></tr></thead><tbody>';
+        echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Zahlung</th><th>Ko-fi-Name</th><th>Art</th><th>Hinweis</th><th>Konto zuordnen</th></tr></thead><tbody>';
         foreach ($link as $p) {
             echo '<tr><td>' . e($d((int)$p['paid'])) . '</td><td data-no-i18n>' . e((string)$p['kofi_name']) . '</td><td>' . e((string)$p['tier']) . '</td><td class="muted small">'
                 . e((string)$p['hint'] !== '' ? (string)$p['hint'] : 'keine sichere Zuordnung') . ((string)$p['mkey'] !== '' ? ' · E-Mail wird nach dem Zuordnen gemerkt (Prüfsumme)' : '') . '</td><td class="vip-act">';

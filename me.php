@@ -365,17 +365,17 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 
 <?php elseif ($tab === 'kofi'): require_once __DIR__ . '/inc/modules/kofirole.php'; $kp = kr_profile($uid); $kcode = (string)($GLOBALS['kofi_new_code'] ?? ''); ?>
 <div class="me-card"><h3>💖 Ko-fi-Supporter</h3>
-<?php if ($kp['state'] === 'aktiv' && $kp['expires'] > time()): ?><p class="ok">✓ Dank-Abzeichen „Supporter“ bis <b><?php echo e(date('d.m.Y', $kp['expires'])); ?></b> – jede Monatszahlung bei Ko-fi verlängert automatisch.</p>
-<?php elseif ($kp['state'] === 'vermerk' && $kp['expires'] > time()): ?><p>Deine Ko-fi-Mitgliedschaft ist bis <b><?php echo e(date('d.m.Y', $kp['expires'])); ?></b> vermerkt (dein Konto behält seine Rollen unverändert).</p>
-<?php elseif ($kp['state'] === 'abgelaufen'): ?><p class="muted">Deine Ko-fi-Mitgliedschaft ist abgelaufen. Mit einer neuen Zahlung der Stufe „<?php echo e($kp['tier']); ?>“ bekommst du das Dank-Abzeichen wieder.</p>
-<?php else: ?><p class="muted">Mit einer Ko-fi-Mitgliedschaft der Stufe „<?php echo e($kp['tier']); ?>“ bekommst du hier das Dank-Abzeichen „Supporter“.</p><?php endif; ?>
+<?php if ($kp['state'] === 'aktiv' && $kp['expires'] > time()): ?><p class="ok">✓ Dank-Abzeichen „Supporter“ bis <b><?php echo e(date('d.m.Y', $kp['expires'])); ?></b> – eine weitere Spende ab <?php echo e($kp['min']); ?> verlängert auf einen Monat ab dieser Spende.</p>
+<?php elseif ($kp['state'] === 'vermerk' && $kp['expires'] > time()): ?><p>Deine Ko-fi-Spende ist bis <b><?php echo e(date('d.m.Y', $kp['expires'])); ?></b> vermerkt (dein Konto behält seine Rollen unverändert).</p>
+<?php elseif ($kp['state'] === 'abgelaufen'): ?><p class="muted">Dein Dank-Abzeichen ist abgelaufen. Mit einer neuen Spende ab <?php echo e($kp['min']); ?> bekommst du es wieder für einen Monat.</p>
+<?php else: ?><p class="muted">Spende ab <?php echo e($kp['min']); ?> = 1 Monat Dank-Rolle „Supporter“, ohne Gegenleistung (Beträge in Euro; andere Währungen prüft die Besitzerin von Hand).</p><?php endif; ?>
 <p class="muted"><b>Freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung.</b> Das Abzeichen ist nur ein Dankeschön und gibt keine Vorteile. Gameserver und mehr Speicher gibt es nur auf Antrag: <a href="me.php?tab=gameserver">🎮 Gameserver</a> · <a href="me.php?tab=speicher">💾 Mehr Speicher</a>.</p>
-<?php if ($kp['linked']): ?><p class="muted">Deine Ko-fi-E-Mail ist verknüpft (wir speichern nur eine Prüfsumme, nie die Adresse) – Monatszahlungen werden automatisch zugeordnet.</p><?php endif; ?>
+<?php if ($kp['linked']): ?><p class="muted">Deine Ko-fi-E-Mail ist verknüpft (wir speichern nur eine Prüfsumme, nie die Adresse) – weitere Spenden werden automatisch zugeordnet.</p><?php endif; ?>
 </div>
 <div class="me-card" id="kofi-link"><h3>🔗 Ko-fi verknüpfen</h3>
 <?php if ($kcode !== ''): ?><p>Dein Code (nur jetzt sichtbar, gültig bis <?php echo e(date('d.m.Y', time() + KR_CODE_DAYS * 86400)); ?>, einmal verwendbar):</p>
 <p style="font-size:1.4rem;letter-spacing:2px"><code data-no-i18n><?php echo e($kcode); ?></code></p>
-<ol class="muted"><li>Bei Ko-fi die Mitgliedschaft „<?php echo e($kp['tier']); ?>“ abschließen.</li><li>Den Code <b>in die Ko-fi-Nachricht schreiben</b> (am besten „privat“ – dann sieht ihn niemand sonst).</li><li>Fertig: Die Rolle kommt mit der Zahlung, spätere Monatszahlungen werden über deine Ko-fi-E-Mail (nur als Prüfsumme) zugeordnet.</li></ol>
+<ol class="muted"><li>Bei Ko-fi ab <?php echo e($kp['min']); ?> spenden.</li><li>Den Code <b>in die Ko-fi-Nachricht schreiben</b> (am besten „privat“ – dann sieht ihn niemand sonst).</li><li>Fertig: Die Rolle kommt mit der Zahlung, spätere Spenden werden über deine Ko-fi-E-Mail (nur als Prüfsumme) zugeordnet.</li></ol>
 <?php else: ?><p class="muted">Erzeuge einen Code und schreib ihn in die Nachricht deiner Ko-fi-Zahlung – so wird sie sicher deinem Konto zugeordnet (nie über den Namen). <?php echo $kp['code_until'] ? 'Ein Code ist noch gültig bis ' . e(date('d.m.Y', $kp['code_until'])) . ' – ein neuer ersetzt ihn.' : ''; ?></p><?php endif; ?>
 <form method="POST" class="me-row"><input type="hidden" name="tab" value="kofi"><input type="hidden" name="action" value="kofi_code"><button class="btn btn-gold">💖 <?php echo $kcode !== '' || $kp['code_until'] ? 'Neuen Code erzeugen' : 'Ko-fi verknüpfen'; ?></button></form>
 <?php if ($kp['linked'] || $kp['code_until']): ?><form method="POST" class="me-row"><input type="hidden" name="tab" value="kofi"><input type="hidden" name="action" value="kofi_unlink"><button class="btn btn-sm">Verknüpfung lösen</button></form><?php endif; ?>
