@@ -14,6 +14,7 @@ require_once __DIR__ . '/inc/admin/server_tab.php';
 require_once __DIR__ . '/inc/admin/backup_tab.php';   // 💾 Backup: Server-, Cloud- und Webseiten-Backups an einer Stelle (ansehen: backup.download; auslösen: system.manage + RootAdmin)
 require_once __DIR__ . '/inc/admin/vip_tab.php';
 require_once __DIR__ . '/inc/admin/lic_tab.php';   // 9.0: Lizenzen & Tags (Recht licenses.manage)
+require_once __DIR__ . '/inc/admin/ghostchat_tab.php';
 require_once __DIR__ . '/inc/admin/pma_tab.php';   // phpMyAdmin über die Anmeldung der Webseite (Recht database.admin)
 require_once __DIR__ . '/inc/admin/vrcgruppe_tab.php';   // 👥 VRChat-Gruppenkonto (Besitzerin + Step-up) und 🛡 Gruppen-Moderation (vrcgroup.moderate / vrcgroup.ban)
 require_once __DIR__ . '/inc/admin/idcheck_tab.php';   // 🪪 Ausweis-Prüfung (18+ per Ausweis-Kopie, NUR die Besitzerin + Step-up)
@@ -346,6 +347,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(GH_ADMIN_ACTIONS[$act])) { $msg = admin_gh_post($act, $_POST); $act = '__done'; }   // 🎮 Game Hub (Rechte prüft das Modul)
         if (isset(C93_ADMIN_ACTIONS[$act])) { $msg = admin_c93_post($act, $_POST); $act = '__done'; }   // Rechte je Aktion in admin_c93_post
         switch ($act) {
+            case 'ghostchat_change':
+                $tab = 'ghostchat';
+                $msg = gc_post($me, $_POST);
+                break;
             case 'logout':
                 audit('Logout');
                 auth_logout();
@@ -1127,6 +1132,9 @@ if ($mode === 'panel') {
     ] + LEGAL_ADMIN_TABS + SV_ADMIN_TABS + (dst_tab_visible($me) ? DST_ADMIN_TABS : []) + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
+    if (mxa_is_rootadmin($me) && in_array(mxa_issue_reason($me), ['', 'stepup'], true)) {
+        $TABS['ghostchat'] = ['💬', 'GhostChat', null];
+    }
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
     $tab = $_GET['tab'] ?? (can('admin.access') ? 'overview' : 'account');
     if (!isset($TABS[$tab])) $tab = 'account';
@@ -1406,6 +1414,10 @@ function bytes(int $b): string {
     <title>Zentrale · GhostNode</title>
     <?php echo emoji_favicon('⚙️'); ?>
     <link rel="stylesheet" href="assets/css/hud.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/hud.css'); ?>">
+    <?php if (($tab ?? '') === 'ghostchat'): ?>
+    <link rel="stylesheet" href="assets/css/ghostchat-admin.css">
+    <script defer src="assets/js/ghostchat-admin.js"></script>
+    <?php endif; ?>
     <link rel="stylesheet" href="assets/css/admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/admin.css'); ?>">
     <link rel="stylesheet" href="assets/css/roles.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/roles.css'); ?>">
 </head>
@@ -2266,6 +2278,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_dns_view(); ?>
 <?php elseif ($tab === 'legal'): ?>
         <?php admin_legal_view(); ?>
+<?php elseif ($tab === 'ghostchat'): ?>
+        <?php gc_view($me, $_GET); ?>
 <?php elseif (isset(PMA_ADMIN_TABS[$tab])): ?>
         <?php admin_pma_view(); ?>
 <?php elseif ($tab === 'idcheck'): ?>

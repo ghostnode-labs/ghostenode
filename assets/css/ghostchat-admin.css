@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.gc-admin .panel { overflow-wrap:anywhere; min-width:0 }
+.gc-admin .gc-row { display:flex; flex-wrap:wrap; gap:.625rem; align-items:center; margin:.6rem 0 }
+.gc-admin .gc-item { padding:.75rem 0; border-top:1px solid currentColor }
+.gc-admin .gc-row > * { min-width:0; max-width:100% }
+.gc-admin .gc-row form { margin:0 }
+.gc-admin .gc-row :is(input,textarea) { flex:1 1 14rem; width:100%; font-size:1rem }
+.gc-admin .btn { min-height:44px; white-space:normal; font-size:.875rem; overflow-wrap:anywhere }
+.gc-admin .gc-value { font-size:1.35rem; font-weight:650; line-height:1.45 }
+.gc-admin .gc-row a[aria-current] { outline:2px solid currentColor; outline-offset:2px }
+.gc-admin .gc-tree { border-inline-start:2px solid currentColor; padding-inline-start:1rem }

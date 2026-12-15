@@ -1,0 +1,159 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+require_once __DIR__ . '/../modules/ghostchat.php';
+
+const GC_AREAS = ['home'=>'Übersicht', 'users'=>'Konten', 'rooms'=>'Räume', 'tree'=>'Space-Baum',
+    'reports'=>'Meldungen', 'media'=>'Medien', 'servers'=>'Föderation', 'notice'=>'Server-Mitteilung',
+    'new'=>'Raum anlegen', 'strip'=>'🔞 GhostStrip Chat'];
+const GC_OPS = ['lock'=>'Konto sperren', 'unlock'=>'Konto entsperren', 'disable'=>'Konto dauerhaft deaktivieren',
+    'device'=>'Gerät abmelden', 'notice'=>'Mitteilung senden', 'create'=>'Privaten Raum anlegen',
+    'space'=>'Private Kategorie anlegen', 'promote'=>'Mich zum Raum-Admin machen', 'block'=>'Raum blockieren',
+    'delete'=>'Raum blockieren und endgültig löschen', 'publish'=>'Im öffentlichen Raumverzeichnis anzeigen',
+    'resolve'=>'Als erledigt markieren und Meldung löschen', 'quarantine'=>'In Quarantäne verschieben',
+    'remove'=>'Medium endgültig löschen', 'reset'=>'Verbindung zurücksetzen'];
+
+function gc_input(array $data, string $key): string {
+    return is_string($data[$key] ?? null) ? $data[$key] : '';
+}
+
+// admin.php führt vor dem Dispatch guard_post() aus.
+function gc_post(array $me, array $data): string {
+    $op = gc_input($data, 'gc_op');
+    $label = GC_OPS[$op] ?? 'GhostChat';
+    try {
+        if (!isset(GC_OPS[$op]) || gc_input($data, 'gc_confirm') !== 'yes' ||
+            ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !csrf_valid()) throw new RuntimeException();
+        $client = new GhostChatAdmin($me);
+        $client->change($op, gc_input($data, 'gc_id'), gc_input($data, 'gc_value'));
+        return 'GhostChat hat die Anfrage angenommen.';
+    } catch (Throwable) {
+        audit('GhostChat-Admin', $label . ' – abgelehnt oder fehlgeschlagen', 'security', $me);
+        throw new InvalidArgumentException('Aktion fehlgeschlagen. Bitte Zugang und Ziel prüfen.');
+    }
+}
+
+function gc_link(string $area, string $label, string $id = '', array $more = [], bool $current = false): string {
+    $args = ['tab'=>'ghostchat', 'gc'=>$area] + ($id !== '' ? ['target'=>$id] : []) + $more;
+    return '<a class="btn btn-sm" ' . ($current ? 'aria-current="page" ' : '') . 'href="admin.php?' . e(http_build_query($args)) . '">' . e($label) . '</a>';
+}
+
+function gc_form(string $op, string $id = '', string $value = ''): string {
+    $fields = ['action'=>'ghostchat_change','tab'=>'ghostchat','gc_op'=>$op,'gc_id'=>$id,'gc_confirm'=>''];
+    $html = '<form class="gc-change gc-row" method="post" action="admin.php?tab=ghostchat">' . csrf_field();
+    if ($op === 'notice') {
+        unset($fields['gc_id']);
+        $html .= '<label>Matrix-ID<input required name="gc_id" maxlength="255" value="' . e($id) . '"></label>'
+            . '<label>Nachricht<textarea required name="gc_value" maxlength="2000"></textarea></label>';
+    } elseif ($op === 'create' || $op === 'space') {
+        $html .= '<label>Name<input name="gc_value" required maxlength="100"></label>';
+    } else $fields['gc_value'] = $value;
+    foreach ($fields as $key=>$v) $html .= '<input type="hidden" name="' . $key . '" value="' . e($v) . '">';
+    $danger = in_array($op, ['delete','remove','disable','resolve','block','lock'], true);
+    return $html . '<button type="submit" class="btn ' . ($danger ? 'btn-danger' : 'btn-sm') . '">' . e(GC_OPS[$op]) . '</button></form>';
+}
+
+function gc_card(string $title, string $content, string $size = 'm'): string {
+    return '<section class="panel sz-' . $size . '"><div class="panel-title"><span>' . e($title) . '</span></div>' . $content . '</section>';
+}
+
+function gc_items(array $items): string {
+    return $items ? '<div class="gc-item">' . implode('</div><div class="gc-item">', $items) . '</div>' : '<p>Keine Einträge auf dieser Seite.</p>';
+}
+
+function gc_content(GhostChatAdmin $api, string $area, array $get): string {
+    $id = gc_input($get, 'target');
+    $from = gc_input($get, 'from');
+    $q = mb_substr(gc_input($get, 'q'), 0, 100);
+    if ($area === 'home') {
+        $h = $api->health();
+        $out = gc_card('Gesundheit und Statistik', $h['filter'] ? '🟢 Bereit' : '🟡 Raumfunktionen gesperrt', 'xl');
+        foreach (['Synapse'=>'🟢 ' . $h['version'], 'Raumfilter'=>$h['filter'] ? '🟢 Aktiv' : '🔴 Gesperrt',
+            'Konten'=>$h['users'], 'Konten mit Medien'=>$h['uploaders']] as $label=>$value) {
+            $out .= gc_card($label, '<div class="gc-value">' . e($value) . '</div>', 's');
+        }
+        return $out . gc_card('Angemeldet als', e($h['actor']), 'xl');
+    }
+    if ($area === 'new') return gc_card('Raum', gc_form('create')) . gc_card('Kategorie', gc_form('space'));
+    if ($area === 'notice') return gc_card('Server-Mitteilung', gc_form('notice', $id), 'xl');
+    if ($area === 'profile') {
+        $page = max(0, (int)$from);
+        $p = $api->profile($id, $page);
+        $info = '<p>GhostID · ' . ($p['uid'] ?: '–') . '</p><p>' . e(implode(' · ', $p['roles'])) . '</p>'
+            . '<p>' . ($p['inactive'] ? 'Deaktiviert' : ($p['locked'] ? 'Gesperrt' : 'Aktiv')) . '</p>';
+        $actions = gc_link('uploads', 'Medien', $id);
+        if ($p['editable'] && !$p['inactive']) $actions .= gc_link('notice', 'Server-Mitteilung', $id)
+            . gc_form($p['locked'] ? 'unlock' : 'lock', $id) . gc_form('disable', $id);
+        $devices = [];
+        foreach ($p['devices'] as $d) {
+            $devices[] = e($d['display_name'] ?? '') . ' · ' . e($d['device_id']) . ' · '
+                . (!empty($d['last_seen_ts']) ? date('d.m.Y H:i', (int)($d['last_seen_ts']/1000)) : '–')
+                . ($p['editable'] ? gc_form('device', $id, $d['device_id']) : '');
+        }
+        $history = array_map(fn($ts)=>date('d.m.Y H:i', (int)($ts/1000)), $p['sessions']);
+        $next = $p['more'] ? gc_link('profile','Weiter',$id,['from'=>$page + 20]) : '';
+        return gc_card($id, $info . '<div class="gc-row">' . $actions . '</div>')
+            . gc_card('Geräte', gc_items($devices))
+            . gc_card('Sitzungen · zuletzt aktiv', gc_items($history))
+            . gc_card('Räume', gc_items(array_map(fn($r)=>gc_link('room', $r, $r), $p['rooms'])) . $next);
+    }
+    if ($area === 'room') {
+        [$r,$members] = $api->room($id);
+        $actions = gc_link('tree', 'Space-Baum', $id);
+        foreach (['promote','publish','block','delete'] as $op) $actions .= gc_form($op, $id);
+        return gc_card($r['name'] ?? $id, '<p>' . e($id) . '</p><p>' . e($r['topic'] ?? '') . '</p><div class="gc-row">' . $actions . '</div>')
+            . gc_card('Mitglieder', gc_items(array_map('e', $members)));
+    }
+    if ($area === 'report') {
+        $r = $api->report($id);
+        return gc_card('Meldung', gc_link('room', $r['room'], $r['room']) . '<p>' . e($r['by']) . '</p><p>'
+            . e($r['reason']) . '</p><blockquote>' . e($r['body']) . '</blockquote>' . gc_form('resolve', $id), 'xl');
+    }
+    $search = '';
+    $items = [];
+    if ($area === 'tree' && $id !== '') {
+        [$children,$next] = $api->children($id, $from);
+        $search = gc_link('room', $id, $id);
+        foreach ($children as $rid=>$name) $items[] = '<div class="gc-tree gc-row">' . gc_link('room', $name ?: $rid, $rid) . gc_link('tree','Unterräume', $rid) . '</div>';
+    } else {
+        $list = $area === 'tree' ? 'rooms' : $area;
+        if (in_array($list, ['rooms','users'], true)) {
+            $search = '<form method="get" class="gc-row"><input type="hidden" name="tab" value="ghostchat"><input type="hidden" name="gc" value="' . e($area)
+                . '"><input type="search" aria-label="Suche" name="q" maxlength="100" value="' . e($q) . '"><button class="btn">Suchen</button></form>';
+        }
+        [$rows,$next] = $api->listing($list, $from, $q, $id);
+        foreach ($rows as $r) {
+            if ($area === 'tree' && ($r['room_type'] ?? '') !== 'm.space') continue;
+            $items[] = match ($area) {
+                'users'=>gc_link('profile', $r['name'], $r['name']) . ' ' . e($r['displayname'] ?? ''),
+                'rooms','tree'=>gc_link($area === 'tree' ? 'tree' : 'room', ($r['name'] ?? '') ?: $r['room_id'], $r['room_id']) . ' · ' . e($r['room_id']),
+                'reports'=>gc_link('report', '№ ' . $r['id'], (string)$r['id']) . ' ' . e($r['reason'] ?? ''),
+                'media'=>gc_link('uploads', $r['user_id'], $r['user_id']) . ' · ' . (int)$r['media_count'] . ' 📎 · ' . (int)$r['media_length'] . ' B',
+                'uploads'=>e($r['upload_name'] ?? $r['media_id']) . ' · ' . (int)$r['media_length'] . ' B<div class="gc-row">'
+                    . gc_form('quarantine', $id, $r['media_id']) . gc_form('remove', $id, $r['media_id']) . '</div>',
+                'servers'=>e($r['destination']) . ' · ' . (int)($r['retry_interval'] ?? 0) . ' ms' . gc_form('reset', $r['destination']),
+            };
+        }
+    }
+    $more = $next !== null ? gc_link($area, 'Weiter', $id, ['q'=>$q, 'from'=>$next]) : '';
+    return gc_card($area === 'uploads' ? $id : GC_AREAS[$area], $search . gc_items($items) . $more, 'xl');
+}
+
+function gc_view(array $me, array $get): void {
+    echo '<div class="grid2 gc-admin">';
+    $why = mxa_issue_reason($me);
+    if ($why !== '') {
+        echo gc_card('GhostChat', '<p>' . e(mxa_reason_text($why)) . '</p><a class="btn" href="admin.php?tab=server#sv-matrix-admin">Jetzt bestätigen</a>', 'xl') . '</div>';
+        return;
+    }
+    $area = gc_input($get, 'gc') ?: 'home';
+    $nav = '';
+    foreach (GC_AREAS as $k=>$label) $nav .= gc_link($k, $label, '', [], $area === $k);
+    echo gc_card('GhostChat', '<nav class="gc-row">' . $nav . '</nav>', 'xl');
+    try {
+        echo $area === 'strip' ? gc_card('🔞 GhostStrip Chat', '<p>wird separat gebaut</p>')
+            : gc_content(new GhostChatAdmin($me), $area, $get);
+    } catch (Throwable) {
+        echo gc_card('🔴 GhostChat', '<p>Ansicht nicht verfügbar. Bitte Zugang und Serverstatus prüfen.</p>', 'xl');
+    }
+    echo '</div>';
+}
