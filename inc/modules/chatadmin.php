@@ -458,11 +458,11 @@ function mxa_http(array $c, string $method, string $path, ?string $token, ?strin
  * dieser Markierung vor der Moderation verstecken (Raum + Meldungen daraus wären für RootAdmins unsichtbar). Echte 🔞-Räume legt nur
  * gnsystem an und markiert sie selbst (ghostnode matrix strip) – sie stehen außerdem auf der Ausschluss-Liste.
  */
-function mxa_room_adult(array $c, string $room, ?array $excl, string $token): ?bool {
+function mxa_room_adult(array $c, string $room, ?array $excl, string $token, bool $requireState = false): ?bool {
     if ($excl === null) return null;
     if (isset($excl[$room])) return true;
     [$st, $b] = mxa_http($c, 'GET', '/_synapse/admin/v1/rooms/' . rawurlencode($room) . '/state', $token, null);
-    if ($st === 404) return false;   // Raum gibt es nicht – Synapse antwortet selbst
+    if ($st === 404 && !$requireState) return false;   // Raum gibt es nicht – Synapse antwortet selbst
     $j = $st === 200 ? json_decode($b, true) : null;
     if (!is_array($j) || !is_array($j['state'] ?? null)) return null;
     foreach ($j['state'] as $e) if (is_array($e) && ($e['type'] ?? null) === MXA_FLAG && ($e['sender'] ?? null) === $c['bot']) return true;
@@ -524,14 +524,14 @@ function mxa_unlock_reason(array $c, array $cur): string {
 // ---------------------------------------------------------------- Schnittstellen-Filter (/admin-api/…)
 
 /** Pfad in Teile zerlegen und gegen MXA_ROUTES prüfen → [Art, Parameter] oder null */
-function mxa_route(string $method, array $segs): ?array {
+function mxa_route(string $method, array $segs, array $routes = MXA_ROUTES): ?array {
     $pat = [
         'v' => '/^(r0|v3)$/', 'room' => '/^!(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9._~=+\/-]{1,200}:[a-z0-9.-]{1,200}(:[0-9]{1,5})?)$/D',
         'user' => '/^@[A-Za-z0-9._=\/+-]{1,255}:[a-z0-9.-]{1,200}(:[0-9]{1,5})?$/D', 'media' => '/^[A-Za-z0-9_-]{1,255}$/D',
         'server' => '/^[a-z0-9.-]{1,255}(:[0-9]{1,5})?$/D', 'dest' => '/^[a-z0-9.-]{1,255}(:[0-9]{1,5})?$/D', 'tok' => '/^[A-Za-z0-9._~-]{1,64}$/D',
         'id' => '/^[0-9]{1,18}$/D', 'dev' => '/^[A-Za-z0-9._~+=-]{1,255}$/D',
     ];
-    foreach (MXA_ROUTES as [$m, $p, $kind]) {
+    foreach ($routes as [$m, $p, $kind]) {
         if ($m !== $method) continue;
         $tp = explode('/', $p);
         if (count($tp) !== count($segs)) continue;
