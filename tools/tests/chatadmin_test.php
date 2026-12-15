@@ -218,6 +218,103 @@ $GLOBALS['mxa_transport'] = function (string $method, string $path, ?string $tok
     if (preg_match('#^/_matrix/client/(r0|v3)/directory/list/room/#', $p)) return [200, '{}'];
     return [200, $j(['ok' => true, 'path' => $p])];
 };
+// Zentrale: dieselben Konten, dieselbe Synapse-Attrappe, keine echten Zugänge.
+require_once $root . '/inc/admin/ghostchat_tab.php';
+$personal = $conf . '.' . $R . '.token';
+$reject = static function (callable $fn): bool {
+    try { $fn(); } catch (RuntimeException|InvalidArgumentException) { return true; }
+    return false;
+};
+$sess($R);
+$actor = user_load($R);
+t($reject(fn()=>new GhostChatAdmin($actor)), 'Zentrale ohne persönlichen Zugang geschlossen');
+file_put_contents($personal, $T['X']); chmod($personal, 0600);
+t($reject(fn()=>new GhostChatAdmin($actor)), 'Fremder Matrix-Zugang abgelehnt');
+file_put_contents($personal, $T['R']);
+$sess($R, ['password','totp'], false);
+t($reject(fn()=>new GhostChatAdmin($actor)), 'Zentrale prüft frische Bestätigung');
+$sess($R);
+$oldTransport = $GLOBALS['mxa_transport'];
+$GLOBALS['mxa_transport'] = function ($method, $path, $token, $body) use ($oldTransport) {
+    $p = rawurldecode(explode('?', $path)[0]);
+    if ($method === 'GET') {
+        $fake = [
+            '/_synapse/admin/v1/server_version'=>['server_version'=>'1.0'],
+            '/_synapse/admin/v2/users'=>['users'=>[['name'=>'@carl:site.test','displayname'=>'<img>']], 'total'=>5, 'next_token'=>'20'],
+            '/_synapse/admin/v1/statistics/users/media'=>['users'=>[['user_id'=>'@carl:site.test','media_count'=>1,'media_length'=>123]], 'total'=>1],
+            '/_synapse/admin/v1/users/@carl:site.test/media'=>['media'=>[['media_id'=>'file','media_length'=>123]]],
+            '/_synapse/admin/v1/whois/@carl:site.test'=>['devices'=>[['sessions'=>[['connections'=>[['last_seen'=>123456789]]]]]]],
+            '/_synapse/admin/v1/rooms/!pub:site.test/members'=>['members'=>['@carl:site.test']],
+            '/_synapse/admin/v1/federation/destinations'=>['destinations'=>[['destination'=>'remote.test','retry_interval'=>50]]],
+        ];
+        if (isset($fake[$p])) return [200, json_encode($fake[$p])];
+    }
+    if (str_ends_with($p, '/hierarchy')) return [200, json_encode(['rooms'=>[
+        ['room_id'=>'!pub:site.test'], ['room_id'=>'!flag:site.test'], ['room_id'=>'!unknown:site.test'],
+        ['room_id'=>'!botok:site.test','name'=>'<img>','children_state'=>[['state_key'=>'!adult1:site.test']]]]])];
+    if (str_ends_with($p, '/devices')) return [200, '{"devices":[{"device_id":"ABC"}]}'];
+    if ($method === 'GET' && $p === '/_synapse/admin/v1/media/site.test/file') return [200, '{"media_info":{"user_id":"@carl:site.test","media_id":"file"}}'];
+    return $oldTransport($method, $path, $token, $body);
+};
+$client = new GhostChatAdmin($actor);
+foreach (['home'=>'','users'=>'','rooms'=>'','profile'=>'@carl:site.test','room'=>'!pub:site.test','tree'=>'!pub:site.test',
+          'reports'=>'','report'=>'1','media'=>'','uploads'=>'@carl:site.test','servers'=>'','notice'=>'','new'=>'','strip'=>''] as $area=>$target) {
+    ob_start();
+    gc_view($actor, ['gc'=>$area,'target'=>$target]);
+    $view = ob_get_clean();
+    t(str_contains($view, 'sz-xl') && !str_contains($view, 'Ansicht nicht verfügbar')
+        && !str_contains($view, $T['R']) && !preg_match('/adult1|adult2|!flag|<img>|<script/i', $view), 'Zentrale: gefilterte Ansicht ' . $area);
+}
+t($client->profile('@carl:site.test')['sessions'] === [123456789], 'Sitzungen ohne IP oder User-Agent');
+$mkv($OWN); file_put_contents(SV_SUPERUSERS_FILE, "mxaroot$tag\nmxaown$tag\n");
+$sess($OWN);
+$ownerFile = $conf . '.' . $OWN . '.token';
+file_put_contents($ownerFile, $T['O']); chmod($ownerFile, 0600);
+$ownerClient = new GhostChatAdmin(user_load($OWN));
+t(count($ownerClient->listing('rooms','','','')[0]) === 3, 'Auch die Besitzerin sieht in der Zentrale nur normale Räume');
+unlink($ownerFile);
+vrc_db()->prepare("DELETE FROM accounts WHERE user_id = ?")->execute([$OWN]); file_put_contents(SV_SUPERUSERS_FILE, "mxaroot$tag\n");
+$sess($R);
+[$rs] = $client->listing('rooms','','','');
+t(count($rs) === 3, 'Zentrale filtert Liste und System-Markierung');
+t(count($client->profile('@carl:site.test')['rooms']) === 3, 'Kontodetail filtert Räume');
+$html = gc_content($client, 'tree', ['target'=>'!pub:site.test']);
+t(str_contains($html, '&lt;img&gt;') && !preg_match('/adult1|flag:|unknown|<img>/', $html), 'Space: nur geprüfte Kinder, kein Rohzustand, HTML escaped');
+t(count($client->listing('reports','','','')[0]) === 1 && $reject(fn()=>$client->report('2')), 'Meldungen nur sichtbarer Räume');
+foreach (['@gnsystem:site.test','@own:site.test','@bob:site.test','@unknown:site.test'] as $target) {
+    t($reject(fn()=>$client->change('lock',$target,'')), 'Geschütztes oder fehlendes Ziel gesperrt: ' . $target);
+}
+t($reject(fn()=>$client->change('unlock','@ghost:site.test','')), 'Kein Entsperren ohne Chat-Recht');
+t($reject(fn()=>$client->change('remove','@okay:site.test','file')), 'Fremdes Medium nicht unterschieben');
+t($reject(fn()=>$client->change('reset','../users','')), 'Kein fremder API-Pfad');
+t($reject(fn()=>$client->change('resolve','2','')), 'Verborgene Meldung nicht löschen');
+foreach (['delete','promote','publish','block'] as $op) {
+    t($reject(fn()=>$client->change($op,'!flag:site.test','')), 'Kein Zugriff auf ausgeschlossenen Raum: ' . $op);
+}
+t(mxa_route('POST', ['_matrix','client','v3','createRoom']) === null, 'Browser-Proxy bleibt geschlossen');
+foreach (['lock','device','disable','notice','create','space','promote','block','delete','publish','resolve','quarantine','remove','reset'] as $op) {
+    $target = match($op) {
+        'promote','block','delete','publish'=>'!pub:site.test', 'resolve'=>'1', 'reset'=>'remote.test', default=>'@carl:site.test',
+    };
+    $client->change($op, $target, 'file');
+    [$method,$path,, $sent] = end($SYN['calls']);
+    t($method !== 'GET', 'Änderung über Attrappe: ' . $op);
+    if ($op === 'space') t(json_decode($sent,true)['creation_content']['type'] === 'm.space', 'Kategorie als Space');
+    if ($op === 'promote') t(json_decode($sent,true)['user_id'] === '@rooty:site.test', 'Nur eigenes Konto zum Raum-Admin');
+}
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$input = ['gc_op'=>'lock','gc_id'=>'@carl:site.test','gc_confirm'=>'yes'];
+t($reject(fn()=>gc_post($actor, $input)), 'Ohne CSRF kein Schreiben');
+$_POST['_csrf'] = csrf_token();
+t($reject(fn()=>gc_post($actor, ['gc_confirm'=>''] + $input)), 'Ohne Dialogbestätigung kein Schreiben');
+t(gc_post($actor, $input) !== '' && $SYN['put'] === ['locked'=>true], 'Bestätigte Änderung mit CSRF, nur Sperrfeld');
+unset($_POST['_csrf']);
+$_SERVER['REQUEST_METHOD'] = 'GET';
+ob_start(); gc_view($actor, ['gc'=>'strip']); $html = ob_get_clean();
+t(str_contains($html,'wird separat gebaut') && !str_contains($html, '<form') && !str_contains($html, $T['R']), 'Platzhalter ohne Aktionen oder Zugangsdaten');
+$GLOBALS['mxa_transport'] = $oldTransport;
+unlink($personal);
+
 $cookie = $newSession($R);
 $api = function (string $m, string $uri, ?string $tok = null, string $body = '', array $extra = [], ?string $ck = null) use (&$cookie) {
     $s = ['HTTP_HOST' => 'chat.site.test', 'REQUEST_METHOD' => $m, 'REQUEST_URI' => $uri, 'HTTP_SEC_FETCH_SITE' => 'same-origin', 'HTTP_ORIGIN' => 'https://chat.site.test']
