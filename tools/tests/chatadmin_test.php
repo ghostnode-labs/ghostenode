@@ -338,7 +338,7 @@ t($c1 === 403 && $c2 === 403 && $c3 === 403 && $c4 === 403 && $c5 === 403, 'Umge
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v2/users', $T['R'], '', ['HTTP_ORIGIN' => 'https://evil.test']); t($c1 === 403, 'fremde Herkunft (Origin) → 403');
 [$c1] = $api('GET', '/admin-api/_synapse/admin/v2/users', $T['R'], '', ['HTTP_SEC_FETCH_SITE' => 'cross-site', 'HTTP_ORIGIN' => '']); t($c1 === 403, 'fremde Herkunft (Sec-Fetch-Site) → 403');
 [$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v2/users'); t($c1 === 401 && ($j['errcode'] ?? '') === 'M_MISSING_TOKEN', 'ohne Matrix-Token → 401');
-[$c1] = $api('GET', '/admin-api/_synapse/admin/v2/users', $T['R'], '', [], 'x' . substr($cookie, 1)); t($c1 === 401, 'ohne gültige Tor-Sitzung → 401');
+[$c1] = $api('GET', '/admin-api/_synapse/admin/v2/users', $T['R'], '', [], ($cookie[0] === 'x' ? 'y' : 'x') . substr($cookie, 1)); t($c1 === 401, 'ohne gültige Tor-Sitzung → 401');
 [$c1, $j] = $api('GET', '/admin-api/_matrix/client/r0/login'); t($c1 === 200 && ($j['flows'][0]['type'] ?? '') === 'm.login.sso', 'Anmeldearten ohne Token (Tor-Sitzung genügt)');
 [$c1, , $h1] = $api('GET', '/admin-api/_matrix/client/r0/login/sso/redirect?redirectUrl=' . rawurlencode('https://chat.site.test/admin/#/login'));
 t($c1 === 302 && hdr($h1, 'Location') === 'https://matrix.site.test/_matrix/client/v3/login/sso/redirect?redirectUrl=' . rawurlencode('https://chat.site.test/admin/#/login'), 'SSO: Weiterleitung zum Homeserver (Cookie von Synapse gilt dort)');
