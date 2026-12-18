@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests für die Dokumente (CryptPad) auf der Webseite: Recht docs.access (einmalige Vorgabe für die Standardrolle), OIDC-App „docs“
+ * Tests für die GhostPad (CryptPad) auf der Webseite: Recht docs.access (einmalige Vorgabe für die Standardrolle), OIDC-App „docs“
  * (idempotent, exakte Weiterleitung /ssoauth, PKCE, nur mit Recht, gesperrte/gebannte Konten nie), Widget „📝 Dokumente“ (nur mit Recht,
  * nur Verweise), Leiste/„Mein Bereich“, Admin-Karte (nur system.manage, maskiert), Werkzeug tools/docs-oidc.php.
  * Nur Testdaten – kein echtes CryptPad, keine echten Konten.
@@ -136,7 +136,7 @@ $st = ['installed' => true, 'url' => 'https://docs.site.test', 'sandbox' => 'htt
 $admin = ['id' => 1, 'permissions' => ['system.manage', 'admin.access']];
 $html = sv_docs_card($st, $admin);
 t(str_contains($html, 'class="panel sv-docs sz-m"') && str_contains($html, 'docs.site.test') && str_contains($html, 'docs-sandbox.site.test') && str_contains($html, '2026.10.2&lt;script&gt;') && !str_contains($html, '<script'), 'Admin-Karte: Adressen, Version maskiert, Größe sz-m');
-t(str_contains($html, '500 MB') && str_contains($html, '● läuft') && str_contains($html, 'nur GhostNode') && str_contains($html, 'Pflicht'), 'Admin-Karte: Speicher, Dienst, Anmeldung, CryptPad-Passwort');
+t(str_contains($html, '500 MB') && str_contains($html, '● läuft') && str_contains($html, 'nur GhostID') && str_contains($html, 'Pflicht'), 'Admin-Karte: Speicher, Dienst, Anmeldung, CryptPad-Passwort');
 t(str_contains($html, 'Systemrolle') && str_contains($html, 'docs.access') && str_contains($html, 'href="https://docs.site.test/admin/"'), 'Admin-Karte: wer Zugang hat (Rollen) + Link zur CryptPad-Verwaltung');
 t(substr_count($html, '<form') === 1 && str_contains($html, 'name="action" value="docs_supporter_save"') && !preg_match('/name="action" value="(?!docs_supporter_save)/', $html), 'Admin-Karte: genau ein Formular (Supporter-Speicher), sonst nur Anzeige (Rest über ghostnode docs …)');
 t(sv_docs_card($st, ['id' => 2, 'permissions' => ['admin.access']]) === '' && sv_docs_card($st, null) === '' && sv_docs_card($st, ['preview' => 3] + $admin) === '', 'Admin-Karte: nur mit system.manage (nicht in „Ansicht als Rolle“)');
@@ -144,7 +144,7 @@ t(sv_docs_card(null, $admin) === '' && sv_docs_card(['installed' => false], $adm
 $bad = sv_docs_card(['installed' => true, 'url' => 'javascript:alert(1)', 'sandbox' => 'https://x', 'quota_mb' => '5<b>'], $admin);
 t(!str_contains($bad, 'href=') && !str_contains($bad, '5<b>') && !str_contains($bad, '5&lt;b') && str_contains($bad, '>?<'), 'Admin-Karte: fremdes Schema nie als Link, ungültige Werte als „?“');
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
-t(str_contains($tab, "require_once __DIR__ . '/docs_card.php'") && str_contains($tab, "sv_docs_card(\$s['docs'] ?? null, current_user())") && str_contains($tab, "'ghostnode-docs' => 'Dokumente (CryptPad)'"), 'Server-Bereich: Karte + Dienst in der Liste');
+t(str_contains($tab, "require_once __DIR__ . '/docs_card.php'") && str_contains($tab, "sv_docs_card(\$s['docs'] ?? null, current_user())") && str_contains($tab, "'ghostnode-docs' => 'GhostPad (CryptPad)'"), 'Server-Bereich: Karte + Dienst in der Liste');
 
 
 // ---------- Supporter-Speicher: CryptPad-Schlüssel, Export ----------

@@ -40,8 +40,8 @@ ghostnode socialapi status
 
 ## Teil B – Profilbilder überall
 
-**Was:** Ein Profilbild pro GhostNode-Konto. Es gilt überall: Webseite, Menü, Zentrale, Postfach, Nexus Web, Mastodon,
-Gameserver-Panel und „Mit GhostNode anmelden“. **GhostNode ist die einzige Quelle.** In Mastodon oder im Panel geänderte
+**Was:** Ein Profilbild pro GhostID. Es gilt überall: Webseite, Menü, Zentrale, Postfach, Nexus Web, Mastodon,
+Gameserver-Panel und „Mit GhostID anmelden“. **GhostNode ist die einzige Quelle.** In Mastodon oder im Panel geänderte
 Bilder werden beim nächsten Abgleich (spätestens nach 10 Minuten) wieder ersetzt.
 
 **Wo:**
@@ -189,7 +189,7 @@ Er geht automatisch wieder an, sobald ein offizieller Reddit-Zugang eingetragen 
 ## Teil H – Bann, Sperren auf Zeit, Logs
 
 **Bann (Zentrale → Benutzer & Rechte → 🚫 Banne, Recht `bans.manage`):**
-- Ein Bann gilt **für die Person**, über alle Dienste: Webseite, „Mit GhostNode anmelden“, Nexus, Voice, Mailcow, Panel, Mastodon, Discord.
+- Ein Bann gilt **für die Person**, über alle Dienste: Webseite, „Mit GhostID anmelden“, Nexus, Voice, Mailcow, Panel, Mastodon, Discord.
 - **Arten:** dauerhaft oder auf Zeit (1 Stunde, 24 Stunden, 3 Tage, 7 Tage, 30 Tage oder eigenes Ende), endet automatisch.
 - **Null Toleranz, immer dauerhaft:** Diskriminierung, Extremismus (in jeder Form), Sexualisierung von Minderjährigen, Betrug/Scam.
 - Wird ein Zweitkonto verknüpft (Umgehung), wird der Bann automatisch dauerhaft.

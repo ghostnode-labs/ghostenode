@@ -321,7 +321,7 @@ mstdn_nginx_sso_map() {
 }
 mstdn_nginx_sso_locations() {
     local ck="Path=/; Secure; HttpOnly; SameSite=Lax"
-    echo "    # GhostNode-Anmeldung als Standard – Notzugang mit Passwort: https://$MSTDN_HOST/auth/sign_in?lokal=1"
+    echo "    # GhostID-Anmeldung als Standard – Notzugang mit Passwort: https://$MSTDN_HOST/auth/sign_in?lokal=1"
     echo "    location = /auth/sign_in {"
     mstdn_nginx_proxy
     echo "        proxy_set_header Accept-Encoding \"\";"
@@ -348,7 +348,7 @@ mstdn_nginx_sso_locations() {
 }
 mstdn_noreg_on() { [ "${MSTDN_SSO:-0}" = 1 ]; }
 mstdn_nginx_noreg_locations() {   # 9.6: neue Konten nur über die Webseite (Altersfrage dort) – keine Selbst-Registrierung in Mastodon
-    echo "    # keine eigene Registrierung: neue Konten kommen nur über „Mit GhostNode anmelden“ (Altersfrage auf der Webseite)"
+    echo "    # keine eigene Registrierung: neue Konten kommen nur über „Mit GhostID anmelden“ (Altersfrage auf der Webseite)"
     # Regex statt „location =“: Rails nimmt auch /auth/, /auth.json, /api/v1/accounts/ und /api/v1/accounts.json an (Schrägstrich am Ende
     # und Format-Endung) – die müssen ebenso gesperrt sein. Nur POST (Anlegen) sperren: PUT/PATCH/DELETE /auth = eigenes Konto bearbeiten/löschen,
     # GET /api/v1/accounts?id[]= = mehrere Konten abfragen. Einladungen (/invite/:code) führen zu /auth/sign_up und POST /auth – beides gesperrt.
@@ -540,13 +540,13 @@ mstdn_cert() {   # eigenes Zertifikat für social.<domain> (Webroot wie beim Pan
         || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $MSTDN_HOST nicht erhalten – Port 80 offen? Später: $0 mastodon install"; return 0; }
     ok "Zertifikat für $MSTDN_HOST (Verlängerung automatisch)"
 }
-mstdn_sso() {   # „Mit GhostNode anmelden“ (OIDC der Webseite, Recht social.access) – Mastodons eigene Anmeldung bleibt
+mstdn_sso() {   # „Mit GhostID anmelden“ (OIDC der Webseite, Recht social.access) – Mastodons eigene Anmeldung bleibt
     local was=${MSTDN_SSO:-0}
     MSTDN_SSO=0
     if ! want web || [ ! -f "${WEB_DIR:-/nonexistent}/tools/mastodon-oidc.php" ]; then
-        warn "Anmeldung mit GhostNode bleibt aus (Webseite nicht auf diesem Server oder zu alt) – Mastodon nutzt eigene Konten."
+        warn "Anmeldung mit GhostID bleibt aus (Webseite nicht auf diesem Server oder zu alt) – Mastodon nutzt eigene Konten."
     elif [ ! -s "/etc/letsencrypt/live/$MSTDN_HOST/fullchain.pem" ]; then
-        warn "Anmeldung mit GhostNode erst mit HTTPS für $MSTDN_HOST."
+        warn "Anmeldung mit GhostID erst mit HTTPS für $MSTDN_HOST."
     else
         local rot=() out cid sec
         [ -n "$(mstdn_env_get OIDC_CLIENT_SECRET)" ] || rot=(--rotate)
@@ -558,7 +558,7 @@ mstdn_sso() {   # „Mit GhostNode anmelden“ (OIDC der Webseite, Recht social.
             if [ -n "$sec" ]; then mstdn_env_put OIDC_CLIENT_SECRET "$sec" || true; fi
             mstdn_env_put OIDC_CLIENT_ID "$cid" || true
             mstdn_env_put OIDC_ENABLED true || true
-            mstdn_env_put OIDC_DISPLAY_NAME GhostNode || true
+            mstdn_env_put OIDC_DISPLAY_NAME GhostID || true
             mstdn_env_put OIDC_ISSUER "https://$DOMAIN" || true
             mstdn_env_put OIDC_DISCOVERY true || true
             mstdn_env_put OIDC_AUTH_ENDPOINT "https://$DOMAIN/oauth/authorize" || true   # Start ohne Discovery-Abruf (CSP form-action), Discovery bleibt für die Anmeldung
@@ -570,9 +570,9 @@ mstdn_sso() {   # „Mit GhostNode anmelden“ (OIDC der Webseite, Recht social.
             mstdn_env_put OMNIAUTH_ONLY false || true
             MSTDN_SSO=1
             mstdn_one_click_env || true
-            ok "„Mit GhostNode anmelden“ in Mastodon (nur Konten mit Recht „social.access“; Passwort-Anmeldung bleibt als Notzugang)"
+            ok "„Mit GhostID anmelden“ in Mastodon (nur Konten mit Recht „social.access“; Passwort-Anmeldung bleibt als Notzugang)"
         else
-            warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus (Mastodon nutzt eigene Konten)."
+            warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostID bleibt aus (Mastodon nutzt eigene Konten)."
         fi
     fi
     if [ "$MSTDN_SSO" = 0 ] && [ "$was" = 1 ]; then mstdn_env_put OIDC_ENABLED false || true; fi
@@ -629,7 +629,7 @@ mstdn_admin_sync() {   # → 0 abgeglichen/nichts zu tun, 1 Fehler
     sso_state_put mastodon "$res"
     printf '%s' "$res" | sso_web_tool log --dienst=mastodon >/dev/null 2>&1 || true
     mstdn_state
-    ok "Mastodon-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+    ok "Mastodon-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostID · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
 }
 # Eigenes (z. B. mit Passwort angelegtes Owner-)Konto mit dem GhostNode-Konto verknüpfen: Identity provider=openid_connect, uid=sub.
 # Nur, wenn die E-Mail beider Konten gleich ist – sonst nur im Terminal nach ausdrücklicher Bestätigung. Nie ein fremdes sub übernehmen.
@@ -648,9 +648,9 @@ mstdn_sso_link() {   # mstdn_sso_link @konto WEBSEITEN-NAME
     [[ "$acct" =~ ^[A-Za-z0-9_]{1,30}$ ]] && [[ "$web" =~ ^[A-Za-z0-9_.@\ -]{2,60}$ ]] || die "Aufruf: ghostnode mastodon sso verknuepfen @mastodon-konto WEBSEITEN-NAME"
     mstdn_installed || die "Mastodon ist hier nicht eingerichtet."
     mstdn_load
-    [ "${MSTDN_SSO:-0}" = 1 ] || die "„Mit GhostNode anmelden“ ist in Mastodon nicht eingerichtet – zuerst: ghostnode mastodon update"
+    [ "${MSTDN_SSO:-0}" = 1 ] || die "„Mit GhostID anmelden“ ist in Mastodon nicht eingerichtet – zuerst: ghostnode mastodon update"
     sso_web_ok || die "Webseite nicht auf diesem Server – verknüpfen geht nur hier."
-    info=$(sso_web_tool user "$web" 2>/dev/null) || die "Kein aktives Webseiten-Konto „$web“."
+    info=$(sso_web_tool user "$web" 2>/dev/null) || die "Keine aktive GhostID „$web“."
     sub=$(sso_json "$info" sub | tr -d '"'); mail=$(sso_json "$info" email | tr -d '"')
     [[ "$sub" =~ ^[0-9]{1,12}$ ]] || die "Webseite: unerwartete Antwort."
     out=$(mstdn_rails_in -e "GN_ACCT=$acct" -e GN_STEP=check -e "GN_MAIL=$mail" web bin/rails runner "$MSTDN_LINK_RB" </dev/null 2>>"$MSTDN_LOG") || true
@@ -658,17 +658,17 @@ mstdn_sso_link() {   # mstdn_sso_link @konto WEBSEITEN-NAME
         *GNLINK=nouser*) die "Kein lokales Mastodon-Konto @$acct." ;;
         *GNLINK=mail:gleich*) ;;
         *GNLINK=mail:anders*)
-            [ -t 0 ] || die "E-Mail von @$acct und vom Webseiten-Konto „$web“ sind verschieden – verknüpfen nur im Terminal mit Bestätigung."
-            read -r -p "  E-Mail-Adressen sind verschieden. @$acct trotzdem mit dem Webseiten-Konto „$web“ (#$sub) verknüpfen? Tippe VERKNUEPFEN: " a
+            [ -t 0 ] || die "E-Mail von @$acct und von der GhostID „$web“ sind verschieden – verknüpfen nur im Terminal mit Bestätigung."
+            read -r -p "  E-Mail-Adressen sind verschieden. @$acct trotzdem mit der GhostID „$web“ (#$sub) verknüpfen? Tippe VERKNUEPFEN: " a
             [ "$a" = VERKNUEPFEN ] || die "Abgebrochen." ;;
         *) die "Mastodon antwortet nicht – läuft es? (ghostnode mastodon status)" ;;
     esac
     out=$(mstdn_rails_in -e "GN_ACCT=$acct" -e "GN_SUB=$sub" web bin/rails runner "$MSTDN_LINK_RB" </dev/null 2>>"$MSTDN_LOG") || true
     case "$out" in
-        *GNLINK=ok*) ok "@$acct ist mit dem GhostNode-Konto „$web“ verknüpft – „Mit GhostNode anmelden“ landet jetzt in diesem Konto (Passwort bleibt als Notzugang)." ;;
+        *GNLINK=ok*) ok "@$acct ist mit der GhostID „$web“ verknüpft – „Mit GhostID anmelden“ landet jetzt in diesem Konto (Passwort bleibt als Notzugang)." ;;
         *GNLINK=same*) ok "@$acct war schon mit „$web“ verknüpft." ;;
-        *GNLINK=taken*) die "Das GhostNode-Konto „$web“ gehört in Mastodon schon zu einem anderen Konto – dort zuerst trennen (Mastodon → Einstellungen)." ;;
-        *GNLINK=other*) die "@$acct ist schon mit einem anderen GhostNode-Konto verknüpft." ;;
+        *GNLINK=taken*) die "Die GhostID „$web“ gehört in Mastodon schon zu einem anderen Konto – dort zuerst trennen (Mastodon → Einstellungen)." ;;
+        *GNLINK=other*) die "@$acct ist schon mit einer anderen GhostID verknüpft." ;;
         *) die "Verknüpfen fehlgeschlagen – Protokoll: $MSTDN_LOG" ;;
     esac
     mstdn_admin_sync || true
@@ -677,14 +677,14 @@ mstdn_sso_cmd() {   # ghostnode mastodon sso [an|aus|status|verknuepfen @konto N
     mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
     mstdn_load
     case "${1:-status}" in
-        status) echo "Anmeldung in Mastodon: $(mstdn_sso_auto_on && echo 'nur GhostNode (automatisch) – Notzugang https://'"$MSTDN_HOST"'/auth/sign_in?lokal=1' || { [ "${MSTDN_SSO:-0}" = 1 ] && echo 'GhostNode + eigene (Knopf auf der Anmeldeseite)' || echo 'nur eigene Konten (GhostNode nicht eingerichtet)'; })"
-            if declare -F sso_json >/dev/null; then echo "  RootAdmin = Mastodon-Admin (über GhostNode-Anmeldung): $(sso_json "$(sso_state_get mastodon '{}')" '#admins') verknüpft · eigenes Konto verknüpfen: ghostnode mastodon sso verknuepfen @konto NAME"; fi ;;
+        status) echo "Anmeldung in Mastodon: $(mstdn_sso_auto_on && echo 'nur GhostID (automatisch) – Notzugang https://'"$MSTDN_HOST"'/auth/sign_in?lokal=1' || { [ "${MSTDN_SSO:-0}" = 1 ] && echo 'GhostID + eigene (Knopf auf der Anmeldeseite)' || echo 'nur eigene Konten (GhostNode nicht eingerichtet)'; })"
+            if declare -F sso_json >/dev/null; then echo "  RootAdmin = Mastodon-Admin (über GhostID-Anmeldung): $(sso_json "$(sso_state_get mastodon '{}')" '#admins') verknüpft · eigenes Konto verknüpfen: ghostnode mastodon sso verknuepfen @konto NAME"; fi ;;
         an|aus)
-            [ "$1" = an ] && [ "${MSTDN_SSO:-0}" != 1 ] && die "„Mit GhostNode anmelden“ ist in Mastodon nicht eingerichtet – zuerst: ghostnode mastodon update"
+            [ "$1" = an ] && [ "${MSTDN_SSO:-0}" != 1 ] && die "„Mit GhostID anmelden“ ist in Mastodon nicht eingerichtet – zuerst: ghostnode mastodon update"
             MSTDN_SSO_AUTO=$([ "$1" = an ] && echo 1 || echo 0); mstdn_save; mstdn_nginx; mstdn_state
             if mstdn_one_click_env && mstdn_gn_on; then mstdn_run_log mstdn_dc up -d --force-recreate web || warn "Mastodon-Web ließ sich nicht neu starten – Protokoll: $MSTDN_LOG"; fi
-            if [ "$1" = an ] && ! mstdn_nginx_sub_ok; then warn "nginx ohne Modul „sub“ – automatische Anmeldung nicht möglich, GhostNode-Knopf bleibt."; fi
-            ok "Mastodon-Anmeldung: $([ "$1" = an ] && echo 'nur GhostNode (automatisch) · Notzugang /auth/sign_in?lokal=1' || echo 'GhostNode + eigene (normale Anmeldeseite)')" ;;
+            if [ "$1" = an ] && ! mstdn_nginx_sub_ok; then warn "nginx ohne Modul „sub“ – automatische Anmeldung nicht möglich, GhostID-Knopf bleibt."; fi
+            ok "Mastodon-Anmeldung: $([ "$1" = an ] && echo 'nur GhostID (automatisch) · Notzugang /auth/sign_in?lokal=1' || echo 'GhostID + eigene (normale Anmeldeseite)')" ;;
         verknuepfen|verknüpfen|link) mstdn_sso_link "${2:-}" "${3:-}" ;;
         *) die "Aufruf: ghostnode mastodon sso [an|aus|status|verknuepfen @konto WEBSEITEN-NAME]" ;;
     esac
@@ -769,7 +769,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     mstdn_env_tool_secrets
     mstdn_nginx; mstdn_cert; mstdn_nginx
     mstdn_sso
-    mstdn_nginx   # GhostNode-Anmeldung als Standard (nur mit eingerichtetem SSO + MSTDN_SSO_AUTO=1)
+    mstdn_nginx   # GhostID-Anmeldung als Standard (nur mit eingerichtetem SSO + MSTDN_SSO_AUTO=1)
     if [ "${MSTDN_INSTALLED:-}" != "$tv" ] || [ "${MSTDN_DB_READY:-0}" != 1 ]; then mstdn_db; fi
     MSTDN_INSTALLED=$tv; mstdn_save
     mstdn_unit
@@ -787,7 +787,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
         echo
         echo "  ${c_b}Mastodon:${c_0} https://$MSTDN_HOST   (Registrierung ist geschlossen)"
         echo "   1. Eigenes Admin-Konto: ghostnode mastodon admin @name DEINE-E-MAIL – das Passwort steht danach in $MSTDN_ADMIN_FILE."
-        echo "   2. Webseite → Admin → Rollen: Recht „social.access“ an Rollen geben, die sich mit GhostNode anmelden dürfen."
+        echo "   2. Webseite → Admin → Rollen: Recht „social.access“ an Rollen geben, die sich mit GhostID anmelden dürfen."
         echo "   3. Registrierung: ghostnode mastodon register zu|antrag|offen  (Mailversand nötig – SMTP_* in $MSTDN_ENV)."
     fi
 }
@@ -950,7 +950,7 @@ mstdn_status() {
     echo "${c_b}Mastodon${c_0}  https://$MSTDN_HOST"
     echo "  Version:      ${MSTDN_INSTALLED:-?} (fest: $MSTDN_VERSION) · PostgreSQL ${MSTDN_PG_IMAGE##*:} · Valkey ${MSTDN_KV_IMAGE##*:}" | sed -E 's/@sha256:[0-9a-f]{64}//g'
     echo "  Quelle:       $(mstdn_src_name) (ghostnode mastodon quelle original|ghostnode)"
-    echo "  Registrierung: $MSTDN_REG · Anmeldung: $(mstdn_sso_auto_on && echo 'nur GhostNode (automatisch, Recht social.access) · Notzugang /auth/sign_in?lokal=1' || { [ "$MSTDN_SSO" = 1 ] && echo 'eigene Konten + mit GhostNode (Recht social.access)' || echo 'nur eigene Konten'; })"
+    echo "  Registrierung: $MSTDN_REG · Anmeldung: $(mstdn_sso_auto_on && echo 'nur GhostID (automatisch, Recht social.access) · Notzugang /auth/sign_in?lokal=1' || { [ "$MSTDN_SSO" = 1 ] && echo 'eigene Konten + mit GhostNode (Recht social.access)' || echo 'nur eigene Konten'; })"
     echo "  Backup:       Datenbank + Schlüssel täglich$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo ' + Medien' || echo ' (ohne Medien)')"
     echo "  Aussehen:     GhostNode-Look $([ "$MSTDN_THEME" = 1 ] && echo an || echo aus) (ghostnode mastodon theme an|aus)"
     local run s; run=$(mstdn_dc ps --status running --services 2>/dev/null || true)

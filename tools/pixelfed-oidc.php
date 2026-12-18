@@ -8,7 +8,7 @@
  *       wer Pixelfed nutzen darf, entscheidet allein die Rollen-Verwaltung (Recht „pixelfed.access“, vergibt die Besitzerin).
  *       Ausgabe (JSON, nur stdout → das Root-Script schreibt das Geheimnis nach /etc/ghostnode/pixelfed.env und in die .env von Pixelfed,
  *       nie ins Protokoll, nie auf den Bildschirm): {"client_id": "gnc_…", "secret": "gns_…" | "", "created": bool}
- *   php tools/pixelfed-oidc.php remove     App löschen (alle Anmeldungen über GhostNode widerrufen); die Daten in Pixelfed bleiben
+ *   php tools/pixelfed-oidc.php remove     App löschen (alle Anmeldungen über GhostID widerrufen); die Daten in Pixelfed bleiben
  *   php tools/pixelfed-oidc.php liste      nur lesen: wer darf sich gerade anmelden? {"v":1,"ok":true,"subs":["12",…],"gesperrt":["7",…]} – „sub“ = Konto-Nummer;
  *       „gesperrt“ = gesperrte/gebannte/abgelaufene Konten (werden in Pixelfed sofort gesperrt, ohne die Grenze von 25 je Lauf)
  *       (= Kennung in Pixelfed). Der Abgleich im Root-Script (ghostnode pixelfed sync, alle 10 min) deaktiviert damit Konten ohne Zugang.

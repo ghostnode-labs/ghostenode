@@ -19,7 +19,7 @@ declare(strict_types=1);
  *   • Übersicht        Das Postfach der Webseite bleibt die schnelle Übersicht (eigene Ordner, Filter, Suche): mcow_pull() holt neue
  *                      Mails per IMAP (Dovecot-Master-Benutzer, nie ein Passwort der Person) und gibt sie an inbox_deliver(); gelesen/
  *                      gelöscht wird zurückgespiegelt (mcow_mirror). Senden: SMTP-Submission + Kopie nach „Sent“ (mail_transport_mailcow).
- *   • Anmeldung        Mailcow/SOGo melden über „Mit GhostNode anmelden“ an (Dienst-App „mailcow“, generischer OIDC-Anbieter von Mailcow).
+ *   • Anmeldung        Mailcow/SOGo melden über „Mit GhostID anmelden“ an (Dienst-App „mailcow“, generischer OIDC-Anbieter von Mailcow).
  *                      Nur diese App bekommt im userinfo die Postfach-Adresse als „email“ (so findet Mailcow das Postfach) und, falls
  *                      vorhanden, das Profilbild („picture“).
  *
@@ -302,7 +302,7 @@ function mcow_sync(?callable $transport = null, ?int $now = null): array {
         }
         if (!$is) {
             if ($b['state'] === 0) continue;   // gesperrte Konten bekommen kein neues Postfach
-            $pw = mcow_random_pw();            // kennt niemand – Anmeldung nur über GhostNode (OIDC) bzw. App-Passwörter aus Mailcow
+            $pw = mcow_random_pw();            // kennt niemand – Anmeldung nur über GhostID (OIDC) bzw. App-Passwörter aus Mailcow
             $new = ['local_part' => $local, 'domain' => $dom, 'name' => $b['name'] !== '' ? $b['name'] : $local, 'quota' => $quota, 'password' => $pw, 'password2' => $pw,
                 'active' => $b['state'], 'force_pw_update' => 0, 'tls_enforce_in' => 0, 'tls_enforce_out' => 0, 'authsource' => $oidc ? 'generic-oidc' : 'mailcow'];
             if ($try(fn() => $api('POST', 'add/mailbox', $new))) { $rep['created']++; $confirm($b['uid'], $addr, $b['state']); $cur[$addr] = ['username' => $addr, 'active' => $b['state']]; }

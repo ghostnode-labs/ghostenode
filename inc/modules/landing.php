@@ -20,14 +20,21 @@ const LANDING_SERVICES = [
     'social' => ['GhostSocials', '🐘', '#6364ff', 'Kurze Beiträge, Bilder und Antworten im Fediverse – mit Leuten von hier und aus der ganzen Welt.', 'Mastodon', 'AGPL-3.0', 'https://joinmastodon.org', 'svc:social'],
     'pixel'  => ['GhostPictures', '📸', '#2bb3a3', 'Fotos und Kunst zeigen, folgen und kommentieren – ohne Algorithmus, der dir etwas vorschreibt.', 'Pixelfed', 'AGPL-3.0', 'https://pixelfed.org', 'svc:pixel'],
     'chat'   => ['GhostChat', '💬', '#38d5e6', 'Gruppen und Direktnachrichten, Ende-zu-Ende-verschlüsselt. Unser Treffpunkt zum Quatschen und Helfen.', 'Matrix (Synapse)', 'AGPL-3.0', 'https://matrix.org', 'svc:chat'],
-    'cloud'  => ['Cloud (Nextcloud)', '☁️', '#4a90d9', 'Dateien, Kalender und Kontakte auf unserem Server – zum Teilen und zum Mitnehmen aufs Handy.', 'Nextcloud', 'AGPL-3.0-or-later', 'https://nextcloud.com', 'svc:cloud'],
-    'docs'   => ['Dokumente (CryptPad)', '📝', '#788c5d', 'Texte, Tabellen und Notizen gemeinsam schreiben – verschlüsselt, schon im Browser.', 'CryptPad', 'AGPL-3.0-or-later', 'https://cryptpad.org', 'svc:docs'],
+    'cloud'  => ['GhostCloud', '☁️', '#4a90d9', 'Dateien, Kalender und Kontakte auf unserem Server – zum Teilen und zum Mitnehmen aufs Handy.', 'Nextcloud', 'AGPL-3.0-or-later', 'https://nextcloud.com', 'svc:cloud'],
+    'docs'   => ['GhostPad', '📝', '#788c5d', 'Texte, Tabellen und Notizen gemeinsam schreiben – verschlüsselt, schon im Browser.', 'CryptPad', 'AGPL-3.0-or-later', 'https://cryptpad.org', 'svc:docs'],
     'panel'  => ['GhostServers', '🎮', '#d97757', 'Gameserver für die Community: starten, stoppen und einstellen im Browser. Auf Antrag.', 'Pelican Panel', 'AGPL-3.0', 'https://pelican.dev', 'svc:panel'],
-    'upload' => ['Upload', '📤', '#f3c262', 'Bilder hochladen und teilen: Direktlink, BBCode oder Markdown. Nur mit Link sichtbar, mit Ablaufdatum.', 'eigener Code', 'AGPL-3.0', 'https://github.com/ghostnode-labs', 'page:upload.php'],
-    'gamehub' => ['Game Hub', '🕹️', '#8b95ff', 'Spiele finden, Neuerscheinungen, News und Gratis-Spiele – Daten aus Wikidata.', 'Wikidata (CC0)', 'CC0-1.0', 'https://www.wikidata.org', 'page:gamehub.php'],
+    'upload' => ['GhostDrop', '📤', '#f3c262', 'Bilder hochladen und teilen: Direktlink, BBCode oder Markdown. Nur mit Link sichtbar, mit Ablaufdatum.', 'eigener Code', 'AGPL-3.0', 'https://github.com/ghostnode-labs', 'page:upload.php'],
+    'gamehub' => ['GhostGames', '🕹️', '#8b95ff', 'Spiele finden, Neuerscheinungen, News und Gratis-Spiele – Daten aus Wikidata.', 'Wikidata (CC0)', 'CC0-1.0', 'https://www.wikidata.org', 'page:gamehub.php'],
+];
+/** „Die Bedeutung von GhostNode“ (Wortlaut der Besitzerin, 2026-12-13): [Symbol, Wort, Satz] – Startseite und Hilfe */
+const GN_MEANING_TITLE = 'Die Bedeutung von GhostNode';
+const GN_MEANING = [
+    ['👻', 'Ghost', 'Ghost steht für Privatsphäre, digitale Selbstbestimmung und Unabhängigkeit von großen Technologiekonzernen.'],
+    ['🔗', 'Node', 'Node steht für Vernetzung, dezentrale Infrastruktur und eigenständige digitale Knotenpunkte.'],
+    ['🧪', 'Labs', 'Labs steht für Entwicklung, Forschung, Open Source und Innovation.'],
 ];
 /** Weitere Bild-Plätze: die Karten im Abschnitt „Unsere Apps“ (Schlüssel => [Name, Symbol]) */
-const LANDING_APP_SLOTS = ['app-vrc' => ['VRC Nexus', '🥽'], 'app-d2' => ['D2 Nexus', '💠'], 'app-bot' => ['Discord-Bot', '🤖'], 'app-all' => ['Alle Downloads', '⬇️']];
+const LANDING_APP_SLOTS = ['app-vrc' => ['VRC Nexus', '🥽'], 'app-d2' => ['D2 Nexus', '💠'], 'app-bot' => ['GhostBot', '🤖'], 'app-all' => ['Alle Downloads', '⬇️']];
 /** Name eines Bild-Platzes ('' wenn unbekannt) */
 function landing_slot_name(string $k): string { return LANDING_SERVICES[$k][0] ?? (LANDING_APP_SLOTS[$k][0] ?? ''); }
 

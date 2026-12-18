@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin → 🖥 Server: Karte „📝 Dokumente (CryptPad)“ – nur Anzeige: Stand des Dienstes, Adresse, Speicher je Konto, Anmeldung und wer Zugang hat
+ * Admin → 🖥 Server: Karte „📝 GhostPad (CryptPad)“ – nur Anzeige: Stand des Dienstes, Adresse, Speicher je Konto, Anmeldung und wer Zugang hat
  * (Rollen mit docs.access). Daten: status.json → „docs“ (der Agent liest /var/lib/ghostnode/docs.json, das ghostnode-root.sh schreibt, und
  * ergänzt den Dienststatus). Sichtbar nur mit system.manage – das prüft die Karte selbst (zusätzlich zu admin.php), wie beim Gameserver-Panel
  * gilt: Änderungen gehen ausschließlich über „ghostnode docs …“ auf dem Server. Inhalte der Dokumente sieht hier niemand (Ende-zu-Ende-verschlüsselt).
@@ -28,12 +28,12 @@ function sv_docs_card(?array $d, ?array $u): string {
     [$st, $sc] = $unit === null ? ['–', ''] : ($unit ? ['● läuft', 'sv-ok'] : ['● aus', 'sv-bad']);
     $q = $num($d['quota_mb'] ?? null); $up = $num($d['upload_mb'] ?? null); $adm = $num($d['admins'] ?? null);
     $sso = !empty($d['sso']);
-    $h = '<div class="panel sv-docs sz-m"><div class="panel-title"><span>// 📝 Dokumente (CryptPad)</span></div>'
+    $h = '<div class="panel sv-docs sz-m"><div class="panel-title"><span>// 📝 GhostPad (CryptPad)</span></div>'
         . $row('Adresse', $url !== '' ? e(substr($url, 8)) : '?')
         . $row('Sandbox-Adresse', $sand !== '' ? e(substr($sand, 8)) : '?')
         . $row('Version', e((string)($d['version'] ?? '?')))
         . $row('Dienst', $st, $sc)
-        . $row('Anmeldung mit GhostNode', $sso ? (!empty($d['enforced']) ? 'nur GhostNode (Recht „docs.access“)' : 'GhostNode + eigene Konten') : 'aus', $sso ? 'sv-ok' : 'sv-warn')
+        . $row('Anmeldung mit GhostID', $sso ? (!empty($d['enforced']) ? 'nur GhostID (Recht „docs.access“)' : 'GhostID + eigene Konten') : 'aus', $sso ? 'sv-ok' : 'sv-warn')
         . $row('Eigenes CryptPad-Passwort', $sso ? 'Pflicht (Schlüssel nur bei der Person)' : '–')
         . $row('Office (Tabellen, Word, Präsentationen)', !empty($d['office']) ? 'an' : 'aus')
         . $row('Speicher je Konto', $q !== null ? e((string)$q) . ' MB' : '?')

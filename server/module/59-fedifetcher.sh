@@ -174,7 +174,7 @@ ff_konto_arg() {   # ff_konto_arg @name[@domain] → Name (nur lokale Konten die
     ff_name_ok "$n" || die "Ungültiger Kontoname: @$x (Buchstaben, Ziffern, _ – höchstens 30 Zeichen)"
     echo "$n"
 }
-ff_owner_acct() {   # Konto der Besitzerin über die GhostNode-Anmeldung (Rolle „Owner“ im Rollen-Abgleich) → Name, sonst Rückgabe 1
+ff_owner_acct() {   # Konto der Besitzerin über die GhostID-Anmeldung (Rolle „Owner“ im Rollen-Abgleich) → Name, sonst Rückgabe 1
     local exp sub tmp info
     [ "${MSTDN_SSO:-0}" = 1 ] && mstdn_web_ok || return 1
     exp=$(mstdn_web_tool export 2>/dev/null) || return 1
@@ -382,7 +382,7 @@ ff_an() {   # ghostnode mastodon fetcher an [@konto …] [--neu]
     mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
     mstdn_load; ff_load
     if [ "${#ks[@]}" = 0 ]; then
-        k=$(ff_owner_acct) || die "Konto der Besitzerin nicht bestimmbar (GhostNode-Anmeldung/Rollen-Abgleich) – bitte angeben: ghostnode mastodon fetcher an @konto"
+        k=$(ff_owner_acct) || die "Konto der Besitzerin nicht bestimmbar (GhostID-Anmeldung/Rollen-Abgleich) – bitte angeben: ghostnode mastodon fetcher an @konto"
         ks=("$k"); ok "Vorgabe: Konto der Besitzerin @$k"
     fi
     mstdn_web_running || die "Mastodon (web) läuft nicht – zuerst: ghostnode mastodon status"

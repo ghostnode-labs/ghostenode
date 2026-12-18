@@ -47,6 +47,6 @@ if ($arg === '' || $arg[0] === '-') { fwrite(STDERR, "Aufruf: inbox-deliver.php 
 $raw = stream_get_contents(STDIN, INBOX_MAX_BYTES + 1);
 if ($raw === false) exit(INBOX_EX_TEMPFAIL);
 try { $code = inbox_deliver($raw, $arg); } catch (Throwable $e) { error_log('inbox-deliver: ' . $e->getMessage()); $code = INBOX_EX_TEMPFAIL; }
-if ($code === INBOX_EX_NOUSER) fwrite(STDOUT, "5.1.1 Kein GhostNode-Konto zu dieser Adresse.\n");
+if ($code === INBOX_EX_NOUSER) fwrite(STDOUT, "5.1.1 Keine GhostID zu dieser Adresse.\n");
 elseif ($code === INBOX_EX_DATAERR) fwrite(STDOUT, "5.3.4 Nachricht zu groß für das Postfach (höchstens 10 MB).\n");
 exit($code);

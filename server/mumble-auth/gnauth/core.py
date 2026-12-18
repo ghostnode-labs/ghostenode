@@ -222,7 +222,7 @@ class Core:
             sync_u = self.users.get(gid) if user.userid >= offset else None
             auth_g = self.sessions.get(user.userid)
         if user.userid < offset:
-            return 'Nur mit GhostNode-Konto (VRC Nexus).'
+            return 'Nur mit GhostID (VRC Nexus).'
         if synced and not enabled:
             return 'Die Sprachräume sind gerade ausgeschaltet.'
         if sync_u is not None and not sync_u['active']:

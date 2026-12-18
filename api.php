@@ -208,7 +208,7 @@ setInterval(async () => {
 # Direkt in einen Discord-Webhook weiterreichen
 curl -s "<?= e($base) ?>/v1/bot/feed?format=discord&amp;types=release" | curl -s -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK_URL"</pre>
 <p>Lieber Push statt Abfragen? Webhooks mit Signatur gibt es unter <a href="me.php?tab=hooks">Mein Profil → Webhooks</a> (<a href="#hooksig">Signatur prüfen</a>). Im Namen von Leuten handeln? → <a href="#oauth">OAuth</a>.</p>
-<h3 id="oauth">🔗 Mit GhostNode anmelden (OAuth 2.0)</h3>
+<h3 id="oauth">🔗 Mit GhostID anmelden (OAuth 2.0)</h3>
 <p>Für Apps, Bots und Webseiten, die im Namen anderer Leute handeln. App im <a href="dev.php#oauth">Entwickler-Portal</a> anlegen → Client-ID (und Geheimnis bei vertraulichen Apps). Ablauf: Autorisierungscode, PKCE (S256) empfohlen und für öffentliche Apps Pflicht. Codes gelten 5 Minuten und nur einmal; wird ein Code zweimal benutzt, werden alle Token daraus widerrufen. Das Token (<code>gno_…</code>) funktioniert wie ein API-Schlüssel mit den freigegebenen Rechten.</p>
 <pre>1) Weiterleiten:  <?= e(mk_base_url()) ?>/oauth.php?r=authorize&amp;client_id=gnc_…&amp;redirect_uri=https://deine.app/cb&amp;scope=read&amp;state=ZUFALL&amp;code_challenge=…&amp;code_challenge_method=S256
 2) Zurück kommt:  https://deine.app/cb?code=…&amp;state=ZUFALL   (oder ?error=access_denied)

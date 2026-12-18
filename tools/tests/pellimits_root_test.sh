@@ -200,7 +200,7 @@ PHPEOF
     is "$(jq_ "$X" 'd["ops"]')" "['insert:1']" "Grenzen: nur für das Konto mit Recht eingetragen; fremde Zeile (Konto 2) bleibt"
     is "$(jq_ "$X" '[d["rows"]["1"][k] for k in ("cpu","memory","disk","server_limit")]')" "[600, 16384, 122880, 1]" "Werte im Plugin: CPU %, RAM/Platte MiB, Server-Anzahl"
     is "$(jq_ "$R" 'd["over"]')" "[{'user': 1, 'sub': '5', 'servers': 2, 'allowed': 1}]" "zu viele Server: gemeldet, nichts gelöscht"
-    is "$(jq_ "$R" '[u["id"] for u in d["users"]]')" "[1, 2, 3, 4]" "nur mit GhostNode verknüpfte Konten (sub nur Ziffern)"
+    is "$(jq_ "$R" '[u["id"] for u in d["users"]]')" "[1, 2, 3, 4]" "nur mit GhostID verknüpfte Konten (sub nur Ziffern)"
     is "$(jq_ "$R" '[u["manual"] for u in d["users"]]')" "[False, False, True, False]" "manuelles Konto erkannt und übersprungen"
     jq_ "$R" 'd["errors"][0]' | grep -q 'Panel-Benutzer #4 .* Root Admin'; t $(( $? == 0 )) "Root-Admin ohne Recht: nicht gesperrt, Hinweis"
     is "$(jq_ "$R" 'd["managed"]')" "[1]" "von uns gesetzte Grenze gemerkt"

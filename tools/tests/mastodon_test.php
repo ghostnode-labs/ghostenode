@@ -91,7 +91,7 @@ $st = ['installed' => true, 'url' => 'https://social.site.test', 'domain' => 'so
     'updated' => time(), 'unit' => true, 'containers' => ['web' => true, 'streaming' => true, 'sidekiq' => false, 'db' => true, 'redis' => true]];
 $html = sv_mastodon_card($st);
 t(str_contains($html, 'href="https://social.site.test"') && str_contains($html, 'Mastodon öffnen') && str_contains($html, 'social.site.test') && !str_contains($html, '<script>') && str_contains($html, 'v4.7.6&lt;script&gt;'), 'Admin-Karte: Adresse, Version (maskiert), Link');
-t(str_contains($html, 'mit Freigabe') && str_contains($html, 'social.access') && str_contains($html, 'ohne Medien'), 'Admin-Karte: Registrierung, Anmeldung mit GhostNode, Backup-Umfang');
+t(str_contains($html, 'mit Freigabe') && str_contains($html, 'social.access') && str_contains($html, 'ohne Medien'), 'Admin-Karte: Registrierung, Anmeldung mit GhostID, Backup-Umfang');
 t(substr_count($html, '● läuft') === 5 && substr_count($html, '● aus') === 1 && str_contains($html, 'Hintergrund (Sidekiq)'), 'Admin-Karte: Dienst + Container einzeln (läuft/aus)');
 $main = explode('sv-mastodon-gate', $html)[0];   // 9.6: die zweite Karte (Rollen/Alter/Sperrliste) hat Einstellungen – die Haupt-Karte bleibt reine Anzeige
 t(!preg_match('/<form|<button|method=|name="action"/i', $main) && str_contains($html, 'class="panel sv-mastodon sz-m"'), 'Admin-Karte: nur Anzeige (keine Aktionen), Kartengröße sz-m');
@@ -101,7 +101,7 @@ t(!str_contains($bad, 'href=') && !str_contains($bad, '<b>x') && str_contains($b
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
 t(str_contains($tab, "require_once __DIR__ . '/mastodon_card.php'") && str_contains($tab, "sv_mastodon_card(\$s['mastodon'] ?? null, \$btn") && str_contains($tab, "'ghostnode-mastodon' => 'Mastodon (Docker)'"), 'Server-Bereich: Karte neben dem Panel, Dienst in der Liste');
 $tsv = (string)file_get_contents(__DIR__ . '/../../assets/i18n/site.tsv');
-t(str_contains($tsv, "Mastodon öffnen ↗\t") && str_contains($tsv, "Anmeldung mit GhostNode\t"), 'Übersetzungen der Karte in site.tsv');
+t(str_contains($tsv, "Mastodon öffnen ↗\t") && str_contains($tsv, "Anmeldung mit GhostID\t"), 'Übersetzungen der Karte in site.tsv');
 
 echo ($fails ? "\n✖ $fails von $n fehlgeschlagen ($engine)\n" : "\n✔ $n Tests bestanden ($engine)\n");
 exit($fails ? 1 : 0);

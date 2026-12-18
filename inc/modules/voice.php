@@ -1,7 +1,7 @@
 <?php
 /**
  * Voice 2.0 (Etappe 6) – Sprachräume auf dem eigenen Mumble-Server: Kanäle, Rechte, Einmal-Tokens, Abgleich.
- * Plan: App-Repo docs/VOICE2-PLAN.md. Die App (apps/vrc-nexus/backend/voice2.js) holt über das GhostNode-Konto (gno_-Token):
+ * Plan: App-Repo docs/VOICE2-PLAN.md. Die App (apps/vrc-nexus/backend/voice2.js) holt über die GhostID (gno_-Token):
  *
  *   POST api.php?r=voice/token     → {host, port, username, password: "gnv1.<payload>.<mac>", expires, ttl, panic_default}
  *                                    payload = base64url(JSON {v, uid, name, groups[], iat, exp, jti, aud}),
@@ -15,7 +15,7 @@
  *
  * Gruppen (nur der Authenticator vergibt sie): gn_user, gn_admin (Recht voice.admin), gn_mod (voice.moderate), gn_role_<Rollen-ID>,
  * gn_club_<Club-ID> / gn_club_<Club-ID>_mod (Owner+Mod), gn_vrcg_<VRChat-Gruppe> (zwischengespeichert), gn_v18 (Verified 18+ UND NSFW-Freigabe).
- * Gäste ohne GhostNode-Konto: nie (kein Token, keine Kanalliste). Geheimnisse nur aus der Umgebung bzw. data/keys/voice.json – nie aus Git/DB.
+ * Gäste ohne GhostID: nie (kein Token, keine Kanalliste). Geheimnisse nur aus der Umgebung bzw. data/keys/voice.json – nie aus Git/DB.
  * Tokens stehen nur als SHA-256 der jti in voice_tokens; das Token selbst wird nirgends gespeichert oder protokolliert.
  * Tabellen in der Site-Datenbank (SQLite oder MySQL über die Db-Übersetzung); Einrichtung/Migration über vo_schema().
  */
@@ -402,8 +402,8 @@ function vo_key_is_app(array $key): bool {
     return (int)$st->fetchColumn() > 0;
 }
 function vo_need_app(?array $key): array {
-    if (!$key) throw new VoError('Sprachräume gibt es nur mit einem GhostNode-Konto – bitte in VRC Nexus bei GhostNode anmelden.', 401);
-    if (!vo_key_is_app($key[0])) throw new VoError('Den Sprach-Zugang gibt es nur über die VRC-Nexus-App (Anmeldung mit dem GhostNode-Konto).', 403);
+    if (!$key) throw new VoError('Sprachräume gibt es nur mit einer GhostID – bitte in VRC Nexus bei GhostNode anmelden.', 401);
+    if (!vo_key_is_app($key[0])) throw new VoError('Den Sprach-Zugang gibt es nur über die VRC-Nexus-App (Anmeldung mit der GhostID).', 403);
     if (!in_array('read', (array)$key[0]['scopes'], true)) throw new VoError('Der Anmeldung fehlt das Recht „Lesen“ – bitte in der App neu bei GhostNode anmelden.', 403);
     return $key[1];
 }
@@ -467,7 +467,7 @@ function vo_sync_auth(string $method, string $path, string $raw): void {
 
 /** Gruppen-Beschreibungen für Admin-Oberfläche und Abgleich */
 function vo_group_labels(): array {
-    $out = ['gn_user' => 'Alle GhostNode-Konten', 'gn_admin' => 'Voice-Admins (Recht voice.admin)', 'gn_mod' => 'Voice-Moderation (voice.moderate)', 'gn_v18' => '🔞 Verified 18+ und NSFW-Freigabe'];
+    $out = ['gn_user' => 'Alle GhostIDs', 'gn_admin' => 'Voice-Admins (Recht voice.admin)', 'gn_mod' => 'Voice-Moderation (voice.moderate)', 'gn_v18' => '🔞 Verified 18+ und NSFW-Freigabe'];
     foreach (site_db()->query('SELECT id, name FROM roles ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $r) $out['gn_role_' . (int)$r['id']] = 'Rolle „' . $r['name'] . '“';
     foreach (vo_channels_all() as $c) {
         if ($c['kind'] === 'club') { $out['gn_club_' . $c['ref']] = 'Club „' . $c['name'] . '“'; $out['gn_club_' . $c['ref'] . '_mod'] = 'Club-Leitung „' . $c['name'] . '“'; }

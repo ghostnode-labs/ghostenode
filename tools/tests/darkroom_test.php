@@ -474,7 +474,7 @@ set_setting('maintenance', '1'); [$l] = $vis($A); set_setting('maintenance', '0'
 $sv = setting('darkroom_oidc_client', ''); set_setting('darkroom_oidc_client', ''); sitenav_service_urls(true); [$l, $in, $h] = $vis($A); set_setting('darkroom_oidc_client', $sv); sitenav_service_urls(true);
 t($l === '' && !$in && $h === '', 'Darkroom nicht eingerichtet: kein Eintrag');
 $px = (string)file_get_contents($root . '/server/module/66-pixelfed.sh');
-t(preg_match("/^PXF_RULES='(.*)'$/m", $px, $mm) === 1 && str_contains($mm[1], 'Für verifizierte Erwachsene gibt es einen eigenen, geschützten Bereich über das GhostNode-Konto.') && stripos($mm[1], 'darkroom') === false,
+t(preg_match("/^PXF_RULES='(.*)'$/m", $px, $mm) === 1 && str_contains($mm[1], 'Für verifizierte Erwachsene gibt es einen eigenen, geschützten Bereich über die GhostID.') && stripos($mm[1], 'darkroom') === false,
     'Pixelfed (jugendfrei): nur der allgemeine Hinweis in Regel 1 – kein Name, kein Link');
 t(oidc_darkroom_client_remove() && setting('darkroom_oidc_client', '') === '', 'OIDC-App entfernbar');
 // RootAdmin → Darkroom-Admin (#62, tools/sso-admin.php subs --dienst=darkroom): nur mit darkroom.access UND Verified 18+ (gleiche Prüfung wie der Abgleich)

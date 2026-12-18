@@ -19,7 +19,7 @@
  *  Freundes-Alben: Eingeladene zählen erst als Mitglied (und bekommen Schlüssel), wenn sie die Einladung in der App annehmen.
  *  Melden ohne Bruch der Verschlüsselung: das meldende Mitglied legt das entschlüsselte Bild + die Ed25519-Signatur der Autorin/des Autors
  *  (Identitätsschlüssel des Chat-Geräts) vor; die Webseite prüft die Signatur über sha256(Bild) – nur dieses eine Bild wird lesbar.
- *  Grenzen: Kontingent je Konto (Rollen-Kontingent des Upload-Dienstes bei verbundenem GhostNode-Konto, sonst album_quota_mb),
+ *  Grenzen: Kontingent je Konto (Rollen-Kontingent des Upload-Dienstes bei verbundener GhostID, sonst album_quota_mb),
  *  Dateigröße, 100 Mitglieder je Album (Schlüssel gehen an jedes Gerät), Bremse je Konto. Nie 18+ – Alben sind jugendfrei.
  *  Löschen: Album-Besitzer:in löscht alles; Konto-Löschung (me.php) löscht eigene Alben und eigene Bilder.
  * Eigene Umsetzung für GhostNode Labs (Aufbau nach dem eigenen Muster der verschlüsselten Kanäle, inc/modules/rooms.php).
@@ -140,7 +140,7 @@ function al_epoch(array $a, array $members): string { sort($members); return sub
 
 // ---------------------------------------------------------------- Kontingent
 
-/** Kontingent in Byte: Rollen-Kontingent des Upload-Dienstes (verbundenes GhostNode-Konto), sonst album_quota_mb */
+/** Kontingent in Byte: Rollen-Kontingent des Upload-Dienstes (verbundene GhostID), sonst album_quota_mb */
 function al_quota(string $vrc): int {
     $q = al_set('album_quota_mb') * 1048576;
     try {

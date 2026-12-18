@@ -65,7 +65,7 @@ $db->prepare("UPDATE lic_keys SET token = ?, token_enc = '', token_hash = '' WHE
 t(nl_token_get(nl_row('alt000000001')) === $legacy, 'Übergang: Altbestand im Klartext bleibt lesbar');
 t(nl_token_migrate() && nl_row('alt000000001')['token'] === '', 'Übergang: erneuter Lauf verschlüsselt ihn');
 
-// ---------- Nexus-Konten + GhostNode-Konten mit VRChat-ID ----------
+// ---------- Nexus-Konten + GhostIDs mit VRChat-ID ----------
 $mkacc = function (string $vid) use ($db) { nx_account_ensure($vid, 'T', 'test'); $tok = bin2hex(random_bytes(32)); nx_db()->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, last_seen) VALUES (?, ?, ?, ?, ?)')->execute([hash('sha256', $tok), $vid, 'Test', time(), time()]); return $tok; };
 $sdb = site_db();
 $mkuser = function (string $name, string $vid = '') { $id = auth_create($name . bin2hex(random_bytes(2)), 'Test-Passwort-123!', 2, $name); if ($vid !== '') vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $vid, $name, '', '', '{}', time()]); return $id; };
@@ -123,7 +123,7 @@ t(nl_user_overview($UA['novrc'])['linked'] === false, 'ohne VRChat-Verbindung: k
 // ---------- Übertragen ----------
 t(throws(fn() => nl_transfer_start($UA['bob'], $k1['id'], $uname('carl'), 'web:bob'), '/nicht gefunden/'), 'Übertragen: nur eigene Schlüssel');
 t(throws(fn() => nl_transfer_start($UA['alice'], $k1['id'], $uname('novrc'), 'web:alice'), '/VRChat/'), 'Übertragen: Empfänger braucht VRChat-Verbindung');
-t(throws(fn() => nl_transfer_start($UA['alice'], $k1['id'], 'gibtsnicht', 'web:alice'), '/Kein aktives/'), 'Übertragen: unbekanntes Konto');
+t(throws(fn() => nl_transfer_start($UA['alice'], $k1['id'], 'gibtsnicht', 'web:alice'), '/Keine aktive/'), 'Übertragen: unbekanntes Konto');
 t(throws(fn() => nl_transfer_start($UA['alice'], $k1['id'], $uname('alice'), 'web:alice'), '/dich selbst/'), 'Übertragen: nicht an sich selbst');
 $mod = owner_tok(['v' => 1, 'id' => 'mod000000001', 'uid' => $U('a'), 'f' => ['mod'], 'iat' => time(), 'exp' => 0, 'n' => '']);
 $db->prepare("INSERT INTO lic_keys (id, uid, roles, iat) VALUES ('mod000000001', ?, 'mod', ?)")->execute([$U('a'), time()]);

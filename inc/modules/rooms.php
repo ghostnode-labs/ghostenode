@@ -4,7 +4,7 @@
  *
  *  Aufbau: Server → Kategorien → Kanäle.
  *   - Server 0 = „GhostNode“ (eingebaut, öffentlich, jede Person mit Nexus-Konto ist Mitglied). Server > 0 = ein Community-Raum aus spaces.php
- *     (Mitglieder, Besitzer:in und Team-Rollen kommen von dort; Webseiten-Konto mit verbundenem VRChat nötig).
+ *     (Mitglieder, Besitzer:in und Team-Rollen kommen von dort; GhostID mit verbundenem VRChat nötig).
  *   - Kanal-Arten: „text“ und „announce“ (Ankündigungen: schreiben nur mit ausdrücklicher Erlaubnis oder „Nachrichten verwalten“).
  *     🌐 öffentlich (TLS + Moderation auf der Webseite, NICHT Ende-zu-Ende) oder 🔒 verschlüsselt (nur in Community-Servern: die Webseite
  *     speichert NUR Chiffretext + Metadaten – Raum, Absender, Gerät, Zeit, Größe; Schlüssel nur auf den Geräten, siehe docs/chatrooms.md der App).
@@ -121,7 +121,7 @@ function rm_is_public_post(array $p): bool { return in_array((int)($p['room_id']
 function rm_get(int $id): array { $r = $id > 0 ? rm_room($id) : null; if (!$r || $r['archived']) throw new NcError('Kanal nicht gefunden.'); return $r; }
 
 // ---------- Server, Mitglieder, Rollen ----------
-/** Webseiten-Konto zur VRChat-ID (Rollen eines Community-Raums); 0 = nicht verknüpft */
+/** GhostID zur VRChat-ID (Rollen eines Community-Raums); 0 = nicht verknüpft */
 function rm_site_uid(string $vrc): int {
     $vrc = strtolower($vrc);
     try { require_once __DIR__ . '/vrchat.php'; $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE lower(vrc_id) = ? ORDER BY user_id LIMIT 1'); $st->execute([$vrc]); $u = (int)$st->fetchColumn(); $st->closeCursor(); return $u; }
@@ -710,7 +710,7 @@ function rm_invite_new(array $who, int $sid, int $uses, int $days): array {
 }
 function rm_join(array $who, string $code): array {
     $uid = rm_site_uid((string)$who['vrc_id']);
-    if ($uid <= 0) throw new NcError('Für Community-Server brauchst du ein Webseiten-Konto mit verbundenem VRChat (Dashboard → VRC Nexus).');
+    if ($uid <= 0) throw new NcError('Für Community-Server brauchst du eine GhostID mit verbundenem VRChat (Dashboard → VRC Nexus).');
     require_once __DIR__ . '/spaces.php';
     $inv = cs_invite_find($code);
     try { cs_invite_accept($uid, $code); } catch (CsError $e) { throw new NcError($e->getMessage()); }

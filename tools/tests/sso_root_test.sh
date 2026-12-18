@@ -130,7 +130,7 @@ grep -qx 'GN_SUBS=5,9' "$T/boot.args" && grep -qx 'GN_PREV=\[\]' "$T/boot.args";
 grep -q '"managed":\[11\]' "$CONF_DIR/sso-admin-pelican.json" && [ "$(stat -c %a "$CONF_DIR/sso-admin-pelican.json")" = 600 ]; t $(( $? == 0 )) "Zustand (wer vom Abgleich Admin wurde) in sso-admin-pelican.json, 0600"
 grep -q '"granted":\["5"\]' "$T/weblog"; t $(( $? == 0 )) "Ergebnis geht ins Protokoll der Webseite"
 grep -q '"admin_subs":\["5"\]' "$PEL_STATE"; t $(( $? == 0 )) "Status für die Admin-Karte: admin_subs"
-grep -q 'OK Panel-Admin für RootAdmin: 1 Admin(s) über GhostNode · 1 vergeben · 0 entzogen' "$OUT"; t $(( $? == 0 )) "Meldung mit Anzahl"
+grep -q 'OK Panel-Admin für RootAdmin: 1 Admin(s) über GhostID · 1 vergeben · 0 entzogen' "$OUT"; t $(( $? == 0 )) "Meldung mit Anzahl"
 MOCK_PEL='{"managed":[],"granted":[],"revoked":["5"],"admins":[]}'; pel_admin_sync
 grep -qx 'GN_PREV=\[11\]' "$T/boot.args"; t $(( $? == 0 )) "zweiter Lauf: frühere Vergaben gehen mit (nur diese dürfen entzogen werden)"
 cp "$CONF_DIR/sso-admin-pelican.json" "$T/st.bak"; MOCK_PEL='kaputt'; : > "$OUT"; pel_admin_sync; rc=$?
@@ -166,10 +166,10 @@ if command -v ruby >/dev/null; then printf '%s\n' "$(sed "1s/^MSTDN_ADMIN_SYNC_R
 MOCK_USER='{"sub":"5","username":"anna","email":"anna@example.org"}'
 mstdn_rails_in() { printf '%s\n' "$@" >> "$T/link.args"; if printf '%s\n' "$@" | grep -qx 'GN_STEP=check'; then echo "GNLINK=mail:${MOCK_MAIL:-gleich}"; else echo "${MOCK_LINK:-GNLINK=ok}"; fi; }
 MOCK_RB_SAVE=1; : > "$OUT"; : > "$T/link.args"
-( mstdn_admin_sync() { :; }; mstdn_sso_link @chef anna ); grep -q 'OK @chef ist mit dem GhostNode-Konto „anna“ verknüpft' "$OUT" && grep -qx 'GN_SUB=5' "$T/link.args" && grep -qx 'GN_ACCT=chef' "$T/link.args"
+( mstdn_admin_sync() { :; }; mstdn_sso_link @chef anna ); grep -q 'OK @chef ist mit der GhostID „anna“ verknüpft' "$OUT" && grep -qx 'GN_SUB=5' "$T/link.args" && grep -qx 'GN_ACCT=chef' "$T/link.args"
 t $(( $? == 0 )) "verknuepfen: gleiche E-Mail → Identity mit sub der Webseite"
 : > "$OUT"; MOCK_MAIL=anders; ( mstdn_admin_sync() { :; }; mstdn_sso_link @chef anna ) </dev/null; grep -q 'DIE E-Mail von @chef' "$OUT"; t $(( $? == 0 )) "verknuepfen: andere E-Mail ohne Terminal → abgelehnt"
-MOCK_MAIL=gleich; : > "$OUT"; MOCK_LINK=GNLINK=taken; ( mstdn_admin_sync() { :; }; mstdn_sso_link @chef anna ); grep -q 'DIE Das GhostNode-Konto „anna“ gehört in Mastodon schon' "$OUT"; t $(( $? == 0 )) "verknuepfen: sub schon bei anderem Konto → abgelehnt"
+MOCK_MAIL=gleich; : > "$OUT"; MOCK_LINK=GNLINK=taken; ( mstdn_admin_sync() { :; }; mstdn_sso_link @chef anna ); grep -q 'DIE Die GhostID „anna“ gehört in Mastodon schon' "$OUT"; t $(( $? == 0 )) "verknuepfen: sub schon bei anderem Konto → abgelehnt"
 : > "$OUT"; ( mstdn_sso_link 'chef;rm' anna ); grep -q 'DIE Aufruf' "$OUT"; t $(( $? == 0 )) "verknuepfen: ungültiger Kontoname → abgelehnt"
 unset MOCK_LINK
 

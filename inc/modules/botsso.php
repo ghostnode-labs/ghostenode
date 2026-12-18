@@ -37,7 +37,7 @@ function botsso_b64(string $s): string { return rtrim(strtr(base64_encode($s), '
 const BOTSSO_SITE_PERMS = ['discord.manage', 'calendar.edit', 'calendar.private', 'nsfw18'];
 
 /**
- * 10.x: Verified 18+ eines Webseiten-Kontos = verknüpftes VRChat-Konto → Nexus-Konto mit gültiger 18+-Verifizierung UND
+ * 10.x: Verified 18+ einer GhostID = verknüpftes VRChat-Konto → Nexus-Konto mit gültiger 18+-Verifizierung UND
  * eingeschaltetem NSFW-Schalter, nicht gesperrt (dieselbe Prüfung wie überall im 18+-Bereich: nx_nsfw_allowed). Ohne Netz.
  */
 function botsso_verified18(array $u, bool $ignorePanic = false): bool {

@@ -90,3 +90,6 @@ body.ld { padding: 0; display: block; background: radial-gradient(1200px 600px a
 @media (prefers-reduced-motion: no-preference) { .ld-card { transition: border-color .2s, box-shadow .2s; } .ld-card:hover { border-color: var(--accent-cyan); } }
 @media (prefers-reduced-transparency: reduce) { .ld-top { backdrop-filter: none; background: #05080c; } }
 @media (max-width: 560px) { .ld-hero { padding-top: 40px; } .ld-hero h1 { letter-spacing: 4px; } }
+
+.ld-mean { padding-top: 40px; }
+.ld-mean-h { margin: 8px 0 6px; font-size: 1.15rem; letter-spacing: .3px; }

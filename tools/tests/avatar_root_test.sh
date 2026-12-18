@@ -135,7 +135,7 @@ H=$(st hash); [ -n "$H" ] && [ "$H" != None ]; t $(( $? == 0 )) "Zustand: Hash g
 touch -d '2001-01-01' "$MAP"; avs_sync full >/dev/null
 [ "$(stat -c %Y "$MAP")" -lt 1000000000 ]; t $(( $? == 0 )) "gleiche Zuordnung → Datei nicht neu geschrieben"
 MOCK_PEL_SSO=0; lst 5:neu1 7:gff8800; avs_sync full >/dev/null; MOCK_PEL_SSO=1
-grep -q 'v=abc123' "$MAP"; t $(( $? == 0 )) "Panel ohne GhostNode-Anmeldung: nichts angefasst"
+grep -q 'v=abc123' "$MAP"; t $(( $? == 0 )) "Panel ohne GhostID-Anmeldung: nichts angefasst"
 
 # ---- Mastodon: GhostNode-Bild setzen, Fingerabdruck merken
 touch "$MSTDN_CONF"; echo '{"5":"eigenes.png|100"}' > "$T/mdb.json"; echo 0 > "$T/rails"
@@ -179,7 +179,7 @@ cp "$AVS_STATE" "$T/state.vorher"; lst 5:zzz 7:gff8800 9:x9; touch "$T/mastodon-
 [ "$rc" = 1 ] && cmp -s "$AVS_STATE" "$T/state.vorher" && grep -q 'WARN Profilbilder → Mastodon: Prüfung fehlgeschlagen' "$OUT"; t $(( $? == 0 )) "Mastodon weg → Fehler gemeldet, Zustand unverändert"
 touch "$T/web-weg"; avs_sync full; rc=$?; rm -f "$T/web-weg"
 [ "$rc" = 1 ] && cmp -s "$AVS_STATE" "$T/state.vorher"; t $(( $? == 0 )) "Webseite weg → nichts geändert"
-MOCK_MSTDN_SSO=0; echo 0 > "$T/rails"; avs_sync full; is "$(cat "$T/rails")" 0 "Mastodon ohne GhostNode-Anmeldung: nichts angefasst"; MOCK_MSTDN_SSO=1
+MOCK_MSTDN_SSO=0; echo 0 > "$T/rails"; avs_sync full; is "$(cat "$T/rails")" 0 "Mastodon ohne GhostID-Anmeldung: nichts angefasst"; MOCK_MSTDN_SSO=1
 # Sperre: läuft schon ein Abgleich, startet kein zweiter
 exec 7>"$AVS_LOCK"; flock -n 7; echo 0 > "$T/rails"; ( avs_sync full ); is "$(cat "$T/rails")" 0 "Sperre: kein zweiter Lauf gleichzeitig"; exec 7>&-
 

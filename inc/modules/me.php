@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 /**
- * 6.6 „Mein Bereich“: Einstellungen und Daten je GhostNode-Konto.
+ * 6.6 „Mein Bereich“: Einstellungen und Daten je GhostID.
  *   • Darstellung: Thema, Schrift, Schriftgröße, Startseite (wirkt auf allen Seiten über das gemeinsame Menü)
  *   • Benachrichtigungs-Center: neue Versionen, kommende Termine, Antworten in der Community
  *   • Webhooks: eigene Adressen bekommen neue Versionen und Termine (nur https, keine internen Adressen)
@@ -509,8 +509,8 @@ function me_export(array $u): array {
     try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/chatwait.php'; $out['nexus_chat_waiting'] = cw_export($vid); } } catch (Throwable $e) { /* 9.9: Warte-Einträge + Blockliste (Inhalte liegen nur auf den Geräten) */ }
     try { require_once __DIR__ . '/nexuslic.php'; $lo = nl_user_overview($uid); $out['licences'] = ['vrc_id' => $lo['vrc_id'], 'keys' => $lo['keys'], 'remind_days' => $lo['remind'], 'note' => 'Die signierten Schlüssel selbst werden nicht exportiert (sie stehen in der App).']; } catch (Throwable $e) { /* 9.9: Lizenzen 2.0 */ }
     try { require_once __DIR__ . '/avatar.php'; $out['profile_picture'] = av_export_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild */ }
-    try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostNode Upload (Liste mit Links, ohne IP-Prüfsummen) */ }
-    try { require_once __DIR__ . '/gamehub.php'; $out['game_hub'] = gh_export_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub: Merkliste, Cheats, Stimmen, Meldungen */ }
+    try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostDrop (Liste mit Links, ohne IP-Prüfsummen) */ }
+    try { require_once __DIR__ . '/gamehub.php'; $out['game_hub'] = gh_export_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames: Merkliste, Cheats, Stimmen, Meldungen */ }
     try { require_once __DIR__ . '/idcheck.php'; $out['age_id_check'] = idc_export_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: nur Ergebnis-Daten, nie das Bild */ }
     try { require_once __DIR__ . '/videocheck.php'; if ($v = vc_export_user($uid)) $out['age_id_check_video'] = $v; } catch (Throwable $e) { /* 🎥 Video-Hilfe: nur ob genutzt/gespeichert, nie Bilder oder Werte */ }
     return $out;
@@ -538,8 +538,8 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/feedback.php'; fb_delete_user($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center (Meldungen, Stimmen, Screenshots) */ }
     try { require_once __DIR__ . '/spaces.php'; cs_delete_user($uid); am_delete_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume (eigene Räume übertragen/löschen), Auto-Moderation */ }
     try { require_once __DIR__ . '/avatar.php'; av_delete_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild samt Dateien */ }
-    try { require_once __DIR__ . '/upload.php'; upl_delete_user($uid); } catch (Throwable $e) { /* 📤 GhostNode Upload: alle Dateien weg (410) */ }
-    try { require_once __DIR__ . '/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub: Merkliste, Stimmen, Meldungen weg; Beiträge anonym/weg */ }
+    try { require_once __DIR__ . '/upload.php'; upl_delete_user($uid); } catch (Throwable $e) { /* 📤 GhostDrop: alle Dateien weg (410) */ }
+    try { require_once __DIR__ . '/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames: Merkliste, Stimmen, Meldungen weg; Beiträge anonym/weg */ }
     try { require_once __DIR__ . '/idcheck.php'; idc_delete_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg */ }
     try { require_once __DIR__ . '/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* ⌚ Uhren, Fluffogotchi-Stand und Sicherungen */ }
     try { require_once __DIR__ . '/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
@@ -559,7 +559,7 @@ function me_privacy(int $uid): array {
     try { require_once APP_ROOT . '/inc/modules/nexus_client.php'; $out['devices'] = nc_tokens($uid); } catch (Throwable $e) { $out['devices'] = []; }
     try { require_once APP_ROOT . '/inc/modules/watchpet.php'; $out['watches'] = wp_devices($uid); } catch (Throwable $e) { $out['watches'] = []; }   // ⌚ Uhren (Fluffogotchi)
     try { $out['sessions'] = count(sessions_list($uid)); } catch (Throwable $e) { $out['sessions'] = 0; }
-    try { require_once APP_ROOT . '/inc/modules/oauth.php'; $out['apps'] = oa_grants($uid); } catch (Throwable $e) { $out['apps'] = []; }   // 8.1 „Mit GhostNode anmelden“
+    try { require_once APP_ROOT . '/inc/modules/oauth.php'; $out['apps'] = oa_grants($uid); } catch (Throwable $e) { $out['apps'] = []; }   // 8.1 „Mit GhostID anmelden“
     try { require_once APP_ROOT . '/inc/modules/mcpconn.php'; $out['mcc'] = mcc_connections($uid); } catch (Throwable $e) { $out['mcc'] = []; }   // 🔌 Claude-Konnektoren
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; $acc = vrc_account($uid); $out['vrchat'] = !empty($acc['vrc_id']); } catch (Throwable $e) { /* egal */ }
     try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_sub_of_user($uid); } catch (Throwable $e) { $out['newsletter'] = null; }   // 9.3

@@ -1,5 +1,11 @@
 # GHOST NODE – persönliches Dashboard
 
+## Die Bedeutung von GhostNode
+
+Ghost steht für Privatsphäre, digitale Selbstbestimmung und Unabhängigkeit von großen Technologiekonzernen. Node steht für Vernetzung, dezentrale Infrastruktur und eigenständige digitale Knotenpunkte. Labs steht für Entwicklung, Forschung, Open Source und Innovation.
+
+**Namen:** Das Benutzerkonto heißt **GhostID** (feste Kontonummer, in „Mein Bereich“ zu sehen). Die Dienste heißen **GhostChat** (Matrix), **GhostSocials** (Mastodon), **GhostPictures** (Pixelfed), **GhostStrip** (18+-Darkroom), **GhostServers** (Gameserver-Panel Pelican), **GhostCloud** (Nextcloud), **GhostPad** (CryptPad), **GhostMail** (Mailserver mailcow), **GhostDrop** (Datei-Upload), **GhostGames** (Game Hub), **GhostVoice** (Mumble), **GhostBot** (Discord-/Telegram-/Matrix-Bot).
+
 PHP-Dashboard ohne Framework. Datenbank wahlweise **SQLite** (ohne Einrichtung) oder **MySQL/MariaDB** – alle privaten Daten liegen im gesperrten Ordner `data/`.
 
 | Datei | Inhalt |
@@ -540,7 +546,7 @@ wird pro Benutzer im Protokoll vermerkt. Suchmaschinen werden per `noindex` ausg
 - Alte Daten werden automatisch übernommen: die bisherige Con und alle Archive (`archive/con_*.json`) als „vorbei“.
   Eine Sicherung des alten Formats bleibt als `con_data.json.v1-backup` liegen.
 
-## GhostNode Upload (`upload.php`, `https://up.<domain>`)
+## GhostDrop (`upload.php`, `https://up.<domain>`)
 
 Own image host (like directupload.eu). Signed-in members upload on the main site – drag & drop, paste from the clipboard, file picker, several files at once – and get a short link `https://up.<domain>/<id>.<ext>`, a viewer page `https://up.<domain>/v/<id>`, a thumbnail and ready-made codes (direct link, BBCode `[img]…[/img]` and thumbnail-with-link, HTML, Markdown). Files are **unlisted** (link only), expire after 1, 7 or 30 days or never, and can be deleted under “Meine Uploads” or with a one-time delete link.
 
@@ -549,7 +555,7 @@ Own image host (like directupload.eu). Signed-in members upload on the main site
 - **Limits:** size per file, quota per role (supporters get more), uploads per day, rate limits per account and IP (IPv6 per /64), checked under a per-account lock; minimum free disk space and a global size cap. Emergency stop (Not-Aus), maintenance and a pause switch block new uploads; existing files stay online.
 - **Abuse / DSA:** every viewer page has “Melden” (no login, honeypot + time check, rate-limited) and contact/privacy links. The moderation queue (Admin → 📤 Upload, permission `upload.moderate`) can block (served as **451**), release, delete (**410**) and stop accounts from uploading; a file is blocked automatically after N reports (default 3); after a moderator released it, only signed-in reporters count (double threshold), and automatic blocks are capped per hour. Blocked files can only be deleted by moderators and stay quarantined 30 days after expiry. Everything is audit-logged without plain IPs; the uploader's account id and IP (as an HMAC with a server secret, kept 30 days) are stored for abuse handling only. Delete links carry their key in the URL fragment (`#t=…`), so it never reaches a server log.
 - **SFW only:** 18+ content is never allowed (terms on the upload page).
-- **Storage:** `/var/lib/ghostnode-upload` outside the web root (`GN_UPLOAD_DIR`; the folder and `pub/` belong to root, only `pub/f|t|v|b|g` and the quarantine to the web user), random 12-character base62 ids in sharded folders; not part of the daily server backup; the task “📤 GhostNode Upload” deletes expired files. The folder can later move to the add-on storage by changing that one path.
+- **Storage:** `/var/lib/ghostnode-upload` outside the web root (`GN_UPLOAD_DIR`; the folder and `pub/` belong to root, only `pub/f|t|v|b|g` and the quarantine to the web user), random 12-character base62 ids in sharded folders; not part of the daily server backup; the task “📤 GhostDrop” deletes expired files. The folder can later move to the add-on storage by changing that one path.
 - Tests: `php tools/tests/upload_test.php` (SQLite) and `php my.php tools/tests/upload_test.php` (MySQL/MariaDB), server side `bash tools/tests/upload_root_test.sh` (runs the real nginx block in a throw-away nginx when available).
 
 ## Admin-Zentrale
@@ -572,7 +578,7 @@ with the owner's main account – the site refuses the main account (linked VRCh
 - **Sign-in:** owner only, after a fresh password + 2FA confirmation (5 minutes). Username/password + VRChat 2FA are typed in by hand; the
   password is sent to VRChat once and **never stored** – only the session cookie, encrypted (AES-256-GCM, key `vrcgruppe` in `data/keys`).
   Admins can see the status but never sign in/out or change criteria; nothing is reachable through the admin app, the API or the bot.
-- **Join requests:** fetched at most every 10 min and checked against GhostNode data (linked and active GhostNode account, not on the ban
+- **Join requests:** fetched at most every 10 min and checked against GhostNode data (linked and active GhostID, not on the ban
   list, not on the Nexus warn list, optional minimum VRChat trust rank and account age). Only clear matches are accepted automatically (separate
   switch, off by default); nothing is ever rejected automatically – everything else waits for a manual decision.
 - **Moderation:** accept/reject requests, remove members, ban/unban, view the VRChat group log – every action is confirmed and written to the

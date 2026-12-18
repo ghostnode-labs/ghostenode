@@ -372,7 +372,7 @@ t(str_contains($audLast(), 'GET /_synapse/admin/v2/users') && str_contains($audL
 // ---------- Konten ----------
 [$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@gnsystem:site.test'), $T['R'], '{"locked":true}'); t($c1 === 403, 'System-Konto sperren → 403');
 [$c1] = $api('POST', '/admin-api/_synapse/admin/v1/deactivate/' . rawurlencode('@gnsystem:site.test'), $T['R'], '{"erase":true}'); t($c1 === 403, 'System-Konto deaktivieren → 403');
-[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@neu:site.test'), $T['R'], '{"displayname":"Neu","password":"x"}'); t($c1 === 403, 'neues Konto anlegen → 403 (nur über „Mit GhostNode anmelden“)');
+[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@neu:site.test'), $T['R'], '{"displayname":"Neu","password":"x"}'); t($c1 === 403, 'neues Konto anlegen → 403 (nur über „Mit GhostID anmelden“)');
 [$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@carl:site.test'), $T['R'], '{"admin":true}'); t($c1 === 403, 'Synapse-Admin vergeben → 403 (nur der Abgleich)');
 $SYN['put'] = null;
 [$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@carl:site.test'), $T['R'], json_encode(['displayname' => 'Carl', 'locked' => true, 'admin' => false,
@@ -384,11 +384,11 @@ t($c1 === 403 && $c2 === 403, 'Matrix-Konto der Besitzerin deaktivieren/sperren 
 [$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test'), $T['R'], '{"locked":true}'); [$c2] = $api('DELETE', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test') . '/devices/DEV9', $T['R']);
 t($c1 === 403 && $c2 === 403, 'anderen Synapse-Admin sperren / Gerät löschen (RootAdmin) → 403 (nur die Besitzerin)');
 [$c1] = $api('DELETE', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@rooty:site.test') . '/devices/DEV1', $T['R']); t($c1 === 200, 'eigene Geräte abmelden → ok');
-[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@ghost:site.test'), $T['R'], '{"locked":false}'); t($c1 === 403, 'Konto ohne Webseiten-Konto/Recht entsperren → 403 (Bann nicht aushebeln)');
+[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@ghost:site.test'), $T['R'], '{"locked":false}'); t($c1 === 403, 'Konto ohne GhostID/Recht entsperren → 403 (Bann nicht aushebeln)');
 $SYN['put'] = null;
 [$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@okay:site.test'), $T['R'], '{"locked":false}'); t($c1 === 200 && $SYN['put'] === ['locked' => false], 'Konto mit Recht auf der Webseite entsperren → ok');
 $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$A]);
-[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@okay:site.test'), $T['R'], '{"locked":false}'); t($c1 === 403, 'Webseiten-Konto gesperrt → entsperren → 403');
+[$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@okay:site.test'), $T['R'], '{"locked":false}'); t($c1 === 403, 'GhostID gesperrt → entsperren → 403');
 $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$A]);
 
 // ---------- 🔞-Räume ----------

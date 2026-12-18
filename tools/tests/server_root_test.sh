@@ -261,7 +261,7 @@ ok() { :; }; warn() { :; }
 PEL_SSO_SKIP=0; pel_plugin_heal
 [ -d "$PEL_DIR/plugins/generic-oidc-providers" ] && [ "$PEL_SSO_SKIP" = 0 ] && grep -q 'realpath --path=.*plugin-park/generic-oidc-providers/database/migrations | plugin-da=nein' "$T/heal.log"; t $(( $? == 0 )) "Panel: fehlende Plugin-Tabelle wird bei geparktem Plugin nachgeholt, Plugin danach zurück"
 rm -f "$T/heal.migrated"; rm -rf "$PEL_DIR/plugins/generic-oidc-providers/database"; PEL_SSO_SKIP=0; pel_plugin_heal
-[ ! -d "$PEL_DIR/plugins/generic-oidc-providers" ] && [ "$PEL_SSO_SKIP" = 1 ]; t $(( $? == 0 )) "Panel: klappt das Nachholen nicht, bleibt das Plugin geparkt und die GhostNode-Anmeldung aus (Panel startet)"
+[ ! -d "$PEL_DIR/plugins/generic-oidc-providers" ] && [ "$PEL_SSO_SKIP" = 1 ]; t $(( $? == 0 )) "Panel: klappt das Nachholen nicht, bleibt das Plugin geparkt und die GhostID-Anmeldung aus (Panel startet)"
 unset -f install pel_php_boot pel_artisan ok warn
 root_grep -q 'Wings-Konfiguration zeigte nicht auf https://\$PEL_HOST'; t $(( $? == 0 )) "Wings: Konfiguration mit falscher Panel-Adresse (panel.test) wird neu erzeugt"
 # ---- GhostNode-Look im Panel: eigenes Theme-Plugin (Panel-Befehle nachgebildet; kein echtes Pelican)
@@ -569,7 +569,7 @@ php "$HERE/winpaths_test.php" < /dev/null; WPR=$?
 # 🪧 Anmeldebild (Block „gn-motd“ + libexec/ghostnode-motd.py): an/aus stellt Ubuntus Zustand exakt wieder her, idempotent, Warnungen, keine Farben ohne Terminal/mit NO_COLOR, < 1 s, immer Code 0
 bash "$HERE/motd_root_test.sh" < /dev/null; MTR=$?
 bash "$HERE/emptyset_root_test.sh" < /dev/null; EMR=$?
-# 📤 GhostNode Upload (Block „gn-upload“): Einrichtung mit Attrappen + echter Server-Block in einem Wegwerf-nginx (Köpfe, 451/410/404, kein PHP, nur GET/HEAD)
+# 📤 GhostDrop (Block „gn-upload“): Einrichtung mit Attrappen + echter Server-Block in einem Wegwerf-nginx (Köpfe, 451/410/404, kein PHP, nur GET/HEAD)
 bash "$HERE/upload_root_test.sh" < /dev/null; UPR=$?
 # 🎥 Video-Hilfe der 18+-Prüfung (Block „gn-videocheck“ + libexec/ghostnode-videocheck.py): feste Pakete/Modelle, Härtung, Einrichtung mit Attrappen, Python-Logik
 bash "$HERE/videocheck_root_test.sh" < /dev/null; VCR=$?

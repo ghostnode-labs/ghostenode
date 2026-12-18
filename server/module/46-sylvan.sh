@@ -468,7 +468,7 @@ syl_install() {
         echo "    • Altes Forum übernehmen: ghostnode sylvan import --dateien=/root/forum.tar.gz --datenbank=/root/forum.sql.gz"
     fi
     echo "  GhostNode-Pakete fürs Forum (Marktplatz → ⭐ Start → WoltLab Suite, im ACP: Pakete → Paket hochladen):"
-    echo "    GhostNode-WoltLab-VRC-Nexus.tar (VRChat-BBCodes, Profilfeld, Online-Box, GhostNode-Konto) · GhostNode-WoltLab-Style-SylvanClub.tar"
+    echo "    GhostNode-WoltLab-VRC-Nexus.tar (VRChat-BBCodes, Profilfeld, Online-Box, GhostID) · GhostNode-WoltLab-Style-SylvanClub.tar"
     return 0
 }
 syl_remove() {   # Block, Pool und Hooks weg – Dateien, Datenbank und Zugang bleiben (Daten nie stillschweigend löschen)

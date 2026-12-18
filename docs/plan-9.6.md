@@ -98,7 +98,7 @@
 - Plan: Dovecot (IMAP 993, POP3 995, nur TLS) + Postfix-Submission (587 STARTTLS / 465 TLS) mit Anmeldung über **App-Passwörter** aus der Webseite (nie das Webseiten-Passwort, 2FA bleibt gültig); Speicherung als Maildir, die Webseite liest/schreibt dasselbe Maildir (oder Dovecot-Anbindung) – Entwurf vor dem Bau prüfen (Migration vorhandener Mails, Speichergrenzen, Filter/Sieve, Spam-Ordner).
 - Anzeige im Postfach: Karte „📱 Mail-Programm einrichten“ mit Server, Ports, Verschlüsselung, Benutzername, Knopf „App-Passwort erstellen“, Autoconfig/Autodiscover (Thunderbird `autoconfig.<domain>`, Outlook `autodiscover`, Apple .mobileconfig) und QR-Code fürs Handy.
 - Firewall: 993, 995, 587, 465 als System-Ports.
-- **Webmailer** (Besitzerin, 2026-12-01): Roundcube (GPL-3.0-or-later, eigenständiges Programm – Lizenz und Version festhalten, Prüfsumme/Signatur wie bei phpMyAdmin) unter `https://mail.<domain>/`, Anmeldung über „Mit GhostNode anmelden“ (OIDC → Dovecot per XOAUTH2/OAUTHBEARER, kein Passwort nötig), GhostNode-Look als eigenes Skin-CSS (Warm-Theme optional), Recht `mail.webmail`. Das Postfach der Webseite bleibt als schnelle Übersicht und liest dieselben Mails (IMAP), Admin-Postfach als geteilter Ordner. Eigener Befehl `ghostnode mail webmail [status|an|aus|update]`, Backup über den vorhandenen Hook.
+- **Webmailer** (Besitzerin, 2026-12-01): Roundcube (GPL-3.0-or-later, eigenständiges Programm – Lizenz und Version festhalten, Prüfsumme/Signatur wie bei phpMyAdmin) unter `https://mail.<domain>/`, Anmeldung über „Mit GhostID anmelden“ (OIDC → Dovecot per XOAUTH2/OAUTHBEARER, kein Passwort nötig), GhostNode-Look als eigenes Skin-CSS (Warm-Theme optional), Recht `mail.webmail`. Das Postfach der Webseite bleibt als schnelle Übersicht und liest dieselben Mails (IMAP), Admin-Postfach als geteilter Ordner. Eigener Befehl `ghostnode mail webmail [status|an|aus|update]`, Backup über den vorhandenen Hook.
 
 ## Mailcow statt eigenem Mail-Stack (Besitzerin, 2026-12-04: „ja“)
 - **Ziel:** mailcow-dockerized (GPL-3.0, feste Version + Commit-SHA) als eigene Rolle `ghostnode mailcow install|status|update|umschalten|zurueck|sync|remove`,
@@ -140,7 +140,7 @@
     Einzelheiten und Schritte: `server/ROOTSERVER.md` → „Mailcow“.
 
 ## Profilbilder überall (Besitzerin, 2026-12-01)
-- Ein Profilbild je GhostNode-Konto auf der Webseite (Upload, zuschneiden, 512×512 WebP/PNG, Bildprüfung + Metadaten entfernen; Alternativen: Fursona-Bild aus dem Furry Hub, VRChat-Bild, Discord-Bild, Geistling-Standardbild in Rollenfarbe). Nie 18+ (öffentlich sichtbar).
+- Ein Profilbild je GhostID auf der Webseite (Upload, zuschneiden, 512×512 WebP/PNG, Bildprüfung + Metadaten entfernen; Alternativen: Fursona-Bild aus dem Furry Hub, VRChat-Bild, Discord-Bild, Geistling-Standardbild in Rollenfarbe). Nie 18+ (öffentlich sichtbar).
 - Weitergabe per OIDC-Claim `picture` und Abgleich: Mastodon (Avatar beim SSO-Login/Abgleich setzen – **GhostNode ist die einzige Quelle**: in Mastodon/Pelican selbst geänderte Bilder werden beim nächsten Abgleich wieder durch das GhostNode-Bild ersetzt, Besitzerin 2026-12-01), Pelican (Avatar-Anbieter/Plugin statt Gravatar), Roundcube (eigenes Kontaktbild), Postfach/Nexus Web/Zentrale/Menü, Discord-Dashboard, VRC Nexus App (Community-Profil).
 - Moderation: melden + entfernen durch Moderation, Wechsel-Grenze, Protokoll.
 - **Stand (2026-12-04, gebaut):** Upload mit Zuschnitt in „Mein Bereich → 🖼 Profilbild“ (`inc/modules/avatar.php`, `avatar.php`), Quellen Fursona/Discord/VRChat/Geistling,
@@ -165,7 +165,7 @@
 - **Stand (2026-12-01, gebaut – Einschalten auf dem Server steht aus):** `ghostnode mail programme an` (Dovecot 2.3 und 2.4 – Ubuntu 26.04 –, Maildir `/var/vmail/u<ID>`, Zustellung
   als **Kopie** per LMTP zusätzlich zum Postfach der Webseite, App-Passwörter über `mailauth.php`, Submission 587/465 mit Absender-Bindung und gemeinsamer
   Tagesgrenze, Karte „📱 Mail-Programm einrichten“, Autoconfig/Autodiscover/.mobileconfig, Ports als System-Ports) und `ghostnode mail webmail an`
-  (Roundcube 1.7.7 mit Prüfsumme + Signatur, „Mit GhostNode anmelden“ über ein 12-h-Sitzungspasswort statt XOAUTH2, Recht `mail.webmail`).
+  (Roundcube 1.7.7 mit Prüfsumme + Signatur, „Mit GhostID anmelden“ über ein 12-h-Sitzungspasswort statt XOAUTH2, Recht `mail.webmail`).
   Offen: gemeinsame Ablage (Webseite liest dasselbe Maildir per IMAP), Übernahme alter Mails ins Maildir, Admin-Postfach als geteilter Ordner,
   QR-Code fürs Handy. Einzelheiten: `server/ROOTSERVER.md` → „Mail-Programme und Webmail“.
 

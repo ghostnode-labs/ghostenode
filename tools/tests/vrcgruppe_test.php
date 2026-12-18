@@ -195,7 +195,7 @@ $old = date('Y-m-d', time() - 400 * 86400);
 $cc = vg_conf();
 t(vg_evaluate($OK, null, $cc)['verdict'] === 'accept', 'Verknüpft, aktiv, sauber → eindeutig (annehmen)');
 t(vg_evaluate($UNL, null, $cc)['verdict'] === 'manual', 'Nicht verknüpft → von Hand');
-t(vg_evaluate($OFF, null, $cc)['verdict'] === 'manual', 'GhostNode-Konto deaktiviert → von Hand');
+t(vg_evaluate($OFF, null, $cc)['verdict'] === 'manual', 'GhostID deaktiviert → von Hand');
 t(vg_evaluate($BAN, null, $cc)['verdict'] === 'manual' && in_array('Auf der GhostNode-Bannliste.', vg_evaluate($BAN, null, $cc)['reasons'], true), 'Auf der Bannliste → von Hand');
 t(vg_evaluate($WARN, null, $cc)['verdict'] === 'manual', 'Auf der Warnliste → von Hand');
 $cc['criteria'] = ['min_trust' => 'known', 'min_age_days' => 90];

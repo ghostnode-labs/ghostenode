@@ -71,7 +71,7 @@ ghostnode-root.sh:424	KERN	befehl	--src-port=*) MIG_SRC_PORT=${a#--src-port=} ;;
 ghostnode-root.sh:425	KERN	befehl	--force|--neu) ;;   # für olddb
 ghostnode-root.sh:426	KERN	befehl	--auto) AUTO_RUN=1 ;;   # 9.4: vom Cron (Auto-Update) – nur mit eingerichteter Signaturprüfung
 ghostnode-root.sh:427	KERN	befehl	--unsigned) [ -t 0 ] || die "--unsigned nur im Terminal (von Hand)."; GN_ALLOW_UNSIGNED=1 ;;   # 9.4: bewusst ohne Signaturprüfung aktualisieren
-ghostnode-root.sh:428	KERN	befehl	--rolle=*) ROLLE_OPT=${a#--rolle=} ;;   # install --rolle=panel|social → zusätzlich Gameserver-Panel (Pelican) bzw. Mastodon
+ghostnode-root.sh:428	KERN	befehl	--rolle=*) ROLLE_OPT=${a#--rolle=} ;;   # install --rolle=panel|social → zusätzlich GhostServers (Pelican) bzw. Mastodon
 ghostnode-root.sh:429	KERN	befehl	--rolle) _rolle_next=1 ;;
 ghostnode-root.sh:430	KERN	befehl	-h|--help) show_help; exit 0 ;;
 ghostnode-root.sh:431	KERN	befehl	*) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
@@ -749,7 +749,7 @@ ghostnode-root.sh:642	KERN	gruppe	{ want web && want postfach; } && { setup_post
 ghostnode-root.sh:643	KERN	gruppe	{ want web && want postfach && declare -F mp_update >/dev/null; } && { mp_update || true; }   # 9.6: Mail-Programme/Webmail – nur, wenn eingeschaltet (feste Roundcube-Version)
 ghostnode-root.sh:644	KERN	ablauf	if pel_installed; then ( pel_install ) || warn "Gameserver-Panel: Update übersprungen/fehlgeschlagen – Details: $0 pelican install"; fi   # nur wenn eingerichtet: feste Versionen, Backup vor Updates (eigene Subshell: Fehler stoppen das übrige Update nicht)
 ghostnode-root.sh:645	KERN	ablauf	if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update übersprungen/fehlgeschlagen – Details: $0 mastodon install"; fi   # nur wenn eingerichtet: feste Abbilder, Backup vor Versionswechsel
-ghostnode-root.sh:646	KERN	ablauf	if docs_installed; then ( docs_install ) || warn "Dokumente (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
+ghostnode-root.sh:646	KERN	ablauf	if docs_installed; then ( docs_install ) || warn "GhostPad (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
 ghostnode-root.sh:647	KERN	ablauf	if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
 ghostnode-root.sh:648	KERN	ablauf	if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
 ghostnode-root.sh:649	KERN	gruppe	( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)

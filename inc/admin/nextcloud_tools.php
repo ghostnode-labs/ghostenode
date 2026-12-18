@@ -11,11 +11,11 @@
  *            Passwort + 2FA (Step-up, 5 Minuten), nie aus der Admin-App, nicht bei Not-Aus (Wartung der Webseite sperrt nicht – Lead, 2026-12-09)
  *   Gefahr   Papierkorb/Versionen leeren, 2FA abschalten → zusätzlich eingetippte Bestätigung
  *   nur RootAdmins: 2FA abschalten, in Gruppen aufnehmen, Protokoll lesen, Scan/Papierkorb/Versionen ALLER Konten; dazu Konten der Besitzerin, der
- *            RootAdmin und der Systemrolle (Nextcloud-Kennung = GhostNode-Konto-Nummer) sowie der Notfall-Admin. Das Root-Script schützt zusätzlich
+ *            RootAdmin und der Systemrolle (Nextcloud-Kennung = GhostID-Nummer) sowie der Notfall-Admin. Das Root-Script schützt zusätzlich
  *            alle Konten der Nextcloud-Gruppe admin (echte Gruppenliste per occ user:info; Merkmal GN_NCT_SU setzt nur der Agent).
  * Bekannte Grenze: Step-up (Passwort + 2FA) und die eingetippte Bestätigung prüft nur die Webseite – der Agent kennt keine Sitzung. Er prüft
  *            selbst RootAdmin-Liste, Server-Code/Freigabe und dieselbe Werkzeug-Liste; das Root-Script die Werte und geschützten Konten.
- * Nie: Passwörter (Anmeldung über GhostNode, Notzugang /login?direct=1), Konten anlegen/löschen, Apps installieren, Gruppe „admin“.
+ * Nie: Passwörter (Anmeldung über GhostID, Notzugang /login?direct=1), Konten anlegen/löschen, Apps installieren, Gruppe „admin“.
  * Eigene Umsetzung für GhostNode (occ-Befehle nach docs.nextcloud.com, Admin-Handbuch „Using the occ command“ – nur gelesen).
  */
 const SV_NCT_ACTIONS = ['nc_tool'];
@@ -124,7 +124,7 @@ function nct_superuser_only(string $arg): bool {
     return in_array($p[0], ['zweifaktor_aus', 'gruppe_rein', 'log'], true) || (in_array($p[0], ['papierkorb', 'versionen', 'scan'], true) && $p[1] === ['alle']);
 }
 /**
- * Geschütztes Ziel-Konto für Nicht-RootAdmin? Notfall-Admin (jede Schreibweise) und – über die Kennung = GhostNode-Konto-Nummer (OIDC „sub“) –
+ * Geschütztes Ziel-Konto für Nicht-RootAdmin? Notfall-Admin (jede Schreibweise) und – über die Kennung = GhostID-Nummer (OIDC „sub“) –
  * Konten der RootAdmin und der Systemrolle (Besitzerin/Administratoren). Admins in Nextcloud prüft zusätzlich das Root-Script.
  */
 function nct_protected_target(string $arg): bool {
@@ -181,7 +181,7 @@ function nct_form_arg(array $in): string {
         }
         if ($k === 'uid' && strtolower($v) === 'alle') throw new InvalidArgumentException('Die Kennung „alle“ ist reserviert – für alle Konten die Auswahl „… ALLE Konten“ nehmen.');
         if (!nct_val_ok($k, $v)) throw new InvalidArgumentException([
-            'uid' => 'Ungültige Konto-Kennung (Nextcloud-Kennung: Buchstaben, Ziffern, _ . @ - · bei GhostNode-Konten die Konto-Nummer).',
+            'uid' => 'Ungültige Konto-Kennung (Nextcloud-Kennung: Buchstaben, Ziffern, _ . @ - · bei GhostIDs die Konto-Nummer).',
             'group' => 'Ungültige Gruppe (Buchstaben, Ziffern, _ . @ - · nie „admin“).', 'mail' => 'Ungültige E-Mail-Adresse.',
             'page' => 'Seite 1–999.', 'lines' => 'Zeilen 1–50.', 'min' => 'Minuten 5–480.', 'quota' => 'Ungültige Quota.'][$k] ?? 'Ungültige Angabe.');
         $vals[] = $v;
@@ -274,11 +274,11 @@ function sv_nextcloud_tools(?array $d, ?array $u, array $results): string {
     $h = '<section class="nct" id="nc-werkzeuge" aria-labelledby="nct-h"><h2 class="nct-h" id="nct-h">☁️ Nextcloud → Werkzeuge</h2>'
         . '<p class="muted small">Feste occ-Aufgaben – kein freier Befehl. Der Server prüft jede Angabe noch einmal und führt sie innerhalb einer Minute aus; '
         . 'Ergebnisse erscheinen rechts. ' . ($can ? ($su ? '' : 'Für dich je Auftrag mit Server-Code. ') : '<b>Nur Ansicht</b> – Aufträge geben RootAdmin oder Admins mit Server-Code. ')
-        . 'Passwörter nie hier: Konten melden sich mit GhostNode an, der Notfall-Admin über <code>/login?direct=1</code>.</p>'
+        . 'Passwörter nie hier: Konten melden sich mit GhostID an, der Notfall-Admin über <code>/login?direct=1</code>.</p>'
         . '<div class="gna-grid nct-grid">'
         . nct_card('lesen', $can, $su, $paused, $code, '')
         . nct_card('wartung', $can, $su, $paused, $code, 'Ändern braucht immer Passwort + 2FA (rechts, 5 Minuten). * = läuft im Hintergrund. Leeren lässt sich nicht rückgängig machen.')
-        . nct_card('benutzer', $can, $su, $paused, $code, 'Kennung = Nextcloud-Konto (GhostNode-Konten: Konto-Nummer). Der Notfall-Admin wird nie deaktiviert, die Gruppe „admin“ nie geändert. Konten ohne Recht cloud.access deaktiviert der Abgleich nach 10 Minuten wieder.');
+        . nct_card('benutzer', $can, $su, $paused, $code, 'Kennung = Nextcloud-Konto (GhostIDs: Konto-Nummer). Der Notfall-Admin wird nie deaktiviert, die Gruppe „admin“ nie geändert. Konten ohne Recht cloud.access deaktiviert der Abgleich nach 10 Minuten wieder.');
     $ws = is_int($d['wartung_seit'] ?? null) && $d['wartung_seit'] > 0 ? $d['wartung_seit'] : 0;
     $wvon = ($d['wartung_von'] ?? '') === 'backup' ? 'vom Backup – endet nach dem Datenbank-Dump bzw. beim nächsten Backup' : 'über die Werkzeuge';
     $h .= '<div class="panel sz-m nct-card nct-out"><div class="panel-title"><span>// 📄 Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'

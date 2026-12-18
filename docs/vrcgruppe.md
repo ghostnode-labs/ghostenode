@@ -31,7 +31,7 @@ Tests `tools/tests/vrcgruppe_test.php` (nur VRChat-Attrappe).
 3. **Kriterien & Schalter**: Gruppen-ID eintragen, Hauptschalter an, gewünschte Funktionen an. Beim Speichern prüft die Webseite die Gruppe
    (Gruppenkonto ist Mitglied, nicht Besitzer) und zeigt fehlende Rechte.
    - Beitrittsanfragen: „abrufen und bewerten“ zuerst allein laufen lassen; „eindeutige Treffer automatisch annehmen“ erst einschalten,
-     wenn die Bewertungen passen. Pflicht ist immer: verknüpftes, aktives GhostNode-Konto, nicht auf Bann- oder Warnliste.
+     wenn die Bewertungen passen. Pflicht ist immer: verknüpftes, aktives GhostID, nicht auf Bann- oder Warnliste.
      Optional: Vertrauensstufe und Mindestalter des VRChat-Kontos. Abgelehnt wird nie automatisch.
    - 18+: Die Gruppe ist standardmäßig jugendfrei – 18+ wird dann nie betrachtet. Nur wenn die Gruppe ausdrücklich als 18+-Gruppe
      eingestellt ist (Haken + „18+“ eintippen), ist „Verified 18+“ Pflicht – automatisch UND von Hand, für alle (auch die Besitzerin), nie bei Not-Aus.

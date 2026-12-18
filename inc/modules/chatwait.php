@@ -6,11 +6,11 @@
  * Entscheidung (Datenschutz/E2E): Ohne Gerät gibt es keinen öffentlichen Schlüssel des Empfängers – also KEIN Inhalt beim Server.
  *   - Die Nachricht bleibt verschlüsselt auf dem Gerät des Absenders (App, lokal verschlüsselte Einstellungen).
  *   - Der Server speichert nur den Eintrag „A wartet auf B“ (VRChat-IDs, Zeitpunkte, Zustand) – höchstens 30 Tage.
- *   - B sieht die Anfrage erst, wenn das Nexus-Konto über GhostNode verbunden ist (Geräte-Token mit gn_uid > 0, 9.7 „Mit GhostNode
- *     verbinden“ = VRChat-Besitz nachgewiesen). Annehmen bindet die Freigabe an DIESES GhostNode-Konto (acc_gn).
- *   - „bereit“ meldet der Server dem Absender nur, solange genau dieses GhostNode-Konto die VRChat-ID noch hält (gleiche Regel wie
+ *   - B sieht die Anfrage erst, wenn das Nexus-Konto über GhostID verbunden ist (Geräte-Token mit gn_uid > 0, 9.7 „Mit GhostNode
+ *     verbinden“ = VRChat-Besitz nachgewiesen). Annehmen bindet die Freigabe an DIESE GhostID (acc_gn).
+ *   - „bereit“ meldet der Server dem Absender nur, solange genau diese GhostID die VRChat-ID noch hält (gleiche Regel wie
  *     nx_gn_device_ok) und B ein Chat-Gerät hat; erst dann schickt die App die Nachrichten ganz normal Ende-zu-Ende.
- *     Hängt die VRChat-ID inzwischen an einem anderen GhostNode-Konto (übernommene Verknüpfung), verfällt der Eintrag – nichts wird zugestellt.
+ *     Hängt die VRChat-ID inzwischen an einer anderen GhostID (übernommene Verknüpfung), verfällt der Eintrag – nichts wird zugestellt.
  *   - Ablehnen/Blockieren verrät dem Absender nichts: er sieht weiter „wartet“, bis der Eintrag nach 30 Tagen abläuft.
  *   - Anti-Spam: je Absender höchstens CW_SENDER_OPEN offene Einträge und CW_SENDER_DAY neue je 24 h, je Empfänger höchstens CW_TO_OPEN offene
  *     Anfragen; je Paar nur ein Eintrag. Blockieren gilt auch für normale Chat-Nachrichten (werden stillschweigend verworfen).
@@ -22,7 +22,7 @@
  *     Das Tageslimit zählt in chat_wait_rate, unabhängig vom Löschen.
  *   - Volles Empfänger-Limit und Blockierung sehen für den Absender genauso aus wie „wartet“ (kein Orakel).
  *   - Melden nur mit einer (auch abgelehnten) Anfrage dieser Person an mich und höchstens CW_REPORT_DAY Meldungen je Tag.
- *   - Zugestellt wird nur an Chat-Geräte, die über das annehmende GhostNode-Konto angemeldet wurden (chat_devices.gn_uid = acc_gn).
+ *   - Zugestellt wird nur an Chat-Geräte, die über die annehmende GhostID angemeldet wurden (chat_devices.gn_uid = acc_gn).
  * Tabellen chat_wait / chat_blocks / chat_wait_rate, Spalte chat_devices.gn_uid (Migration 26 in inc/modules/vrchat.php).
  */
 require_once __DIR__ . '/nexusacct.php';
@@ -33,7 +33,7 @@ const CW_SENDER_DAY = 10;
 const CW_TO_OPEN = 50;
 const CW_REPORT_DAY = 10;
 
-/** GhostNode-Konto, über das das aktuelle Geräte-Token verbunden wurde (0 = altes Token ohne GhostNode-Nachweis) */
+/** GhostID, über das das aktuelle Geräte-Token verbunden wurde (0 = altes Token ohne GhostNode-Nachweis) */
 function cw_gn_uid(array $acc): int {
     $st = nx_db()->prepare('SELECT gn_uid FROM nexus_devices WHERE token_hash = ?');
     $st->execute([(string)($acc['_token_hash'] ?? '')]);
@@ -44,7 +44,7 @@ function cw_gn_uid(array $acc): int {
 function cw_require_gn(array $acc): int {
     $gn = cw_gn_uid($acc);
     if ($gn <= 0 || !nx_gn_device_ok($gn, strtolower((string)$acc['vrc_id'])))
-        throw new NxError('Nachrichten-Anfragen siehst du erst, wenn dein Nexus-Konto über GhostNode verbunden ist (Einstellungen → Nexus-Konto → „Mit GhostNode verbinden“).');
+        throw new NxError('Nachrichten-Anfragen siehst du erst, wenn dein Nexus-Konto über GhostID verbunden ist (Einstellungen → Nexus-Konto → „Mit GhostID verbinden“).');
     return $gn;
 }
 function cw_blocked(string $owner, string $who): bool {
@@ -53,7 +53,7 @@ function cw_blocked(string $owner, string $who): bool {
     $v = (bool)$st->fetchColumn(); $st->closeCursor();
     return $v;
 }
-/** Gilt die Annahme noch? Das annehmende GhostNode-Konto muss aktiv sein und die VRChat-ID weiter halten (kein anderes Konto daran) */
+/** Gilt die Annahme noch? Die annehmende GhostID muss aktiv sein und die VRChat-ID weiter halten (kein anderes Konto daran) */
 function cw_accept_valid(array $row): bool {
     $gn = (int)($row['acc_gn'] ?? 0); $to = strtolower((string)$row['to_uid']);
     if ($gn <= 0 || !nx_gn_device_ok($gn, $to)) return false;
@@ -73,7 +73,7 @@ function cw_day_over(PDO $db, string $k, int $max): bool {
     if (random_int(1, 200) === 1) $db->prepare('DELETE FROM chat_wait_rate WHERE day < ?')->execute([$day - 2]);
     return !$ok;
 }
-/** GhostNode-Konto, an das die gültige Annahme von $from → $to gebunden ist (0 = keine gültige Annahme) */
+/** GhostID, an das die gültige Annahme von $from → $to gebunden ist (0 = keine gültige Annahme) */
 function cw_accept_gn(PDO $db, string $from, string $to): int {
     $r = cw_row($db, strtolower($from), strtolower($to));
     return $r && $r['state'] === 'ok' && cw_accept_valid($r) ? (int)$r['acc_gn'] : 0;
@@ -111,7 +111,7 @@ function cw_put(PDO $db, array $acc, string $to, bool $hasDevices): array {
     return ['ok' => true, 'expires' => $exp];
 }
 /** Absender: Stand der eigenen Einträge. ready = angenommen + Annahme gültig + Empfänger hat ein Chat-Gerät des annehmenden Kontos. Fehlende Einträge = abgelaufen.
- *  $devCount(to, gn) zählt die Chat-Geräte von „to“, die über GhostNode-Konto gn angemeldet wurden. */
+ *  $devCount(to, gn) zählt die Chat-Geräte von „to“, die über GhostID gn angemeldet wurden. */
 function cw_status(PDO $db, array $acc, callable $devCount): array {
     $me = strtolower((string)$acc['vrc_id']);
     cw_cleanup($db);

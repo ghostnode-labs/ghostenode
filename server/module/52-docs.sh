@@ -152,15 +152,15 @@ docs_infra_js() {   # Knoten nur auf 127.0.0.1 (infra.example.js: public, front,
 docs_sso_js() {   # SSO-Plugin (README „sso.js sample configurations“) – Geheimnis nur hier (Datei 0600) und in $DOCS_ENV
     local cid sec
     cid=$(docs_val "$DOCS_ENV" DOCS_OIDC_CLIENT_ID); sec=$(docs_val "$DOCS_ENV" DOCS_OIDC_SECRET)
-    echo "// erzeugt von ghostnode-root.sh – „Mit GhostNode anmelden“ (OIDC der Webseite, Recht docs.access). Enthält ein Geheimnis: nur gn-docs (0600)."
+    echo "// erzeugt von ghostnode-root.sh – „Mit GhostID anmelden“ (OIDC der Webseite, Recht docs.access). Enthält ein Geheimnis: nur gn-docs (0600)."
     echo "module.exports = {"
     if [ "${DOCS_SSO:-0}" = 1 ] && [[ "$cid" =~ ^gnc_[0-9a-f]{24}$ ]] && [[ "$sec" =~ ^gns_[0-9a-f]{48}$ ]]; then
         echo "    enabled: true,"
-        echo "    enforced: $([ "${DOCS_SSO_ENFORCED:-1}" = 1 ] && echo true || echo false),   // true = neue Konten nur über GhostNode (ghostnode docs sso nur|offen)"
+        echo "    enforced: $([ "${DOCS_SSO_ENFORCED:-1}" = 1 ] && echo true || echo false),   // true = neue Konten nur über GhostID (ghostnode docs sso nur|offen)"
         echo "    cpPassword: true,        // eigenes CryptPad-Passwort: daraus entstehen die Schlüssel – nur die Person kennt es"
         echo "    forceCpPassword: true,   // Pflicht: ohne Passwort könnte, wer Server + Anmeldung kontrolliert, die Schlüssel nachbilden"
         echo "    list: [ {"
-        echo "        name: 'GhostNode',"
+        echo "        name: 'GhostID',"
         echo "        type: 'oidc',"
         echo "        url: 'https://${DOMAIN}',"
         echo "        client_id: '$cid',"
@@ -235,7 +235,7 @@ docs_body_mb() { local m=$((DOCS_UPLOAD_MB + 20)); [ "$m" -lt 150 ] && m=150; ec
 docs_nginx_conf() {   # docs_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME + 503 (keine Anmeldung über http)
     local tls=$1 cert=$DOCS_LE_LIVE/$DOCS_HOST v6=""
     [ -s /proc/net/if_inet6 ] && v6=1
-    echo "# erzeugt von ghostnode-root.sh – Dokumente (CryptPad) $DOCS_HOST + $DOCS_SANDBOX (nicht von Hand ändern)"
+    echo "# erzeugt von ghostnode-root.sh – GhostPad (CryptPad) $DOCS_HOST + $DOCS_SANDBOX (nicht von Hand ändern)"
     echo "server {"
     echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
     echo "    server_name $DOCS_HOST $DOCS_SANDBOX;"
@@ -476,13 +476,13 @@ docs_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen (nginx lä
     if [ "$tls" = 1 ]; then ok "nginx: https://$DOCS_HOST + https://$DOCS_SANDBOX → 127.0.0.1:$DOCS_PORT (HSTS)"
     else warn "nginx: $DOCS_HOST noch ohne Zertifikat – die Dokumente sind erst mit HTTPS erreichbar (DNS prüfen, dann: ghostnode docs install)"; fi
 }
-docs_sso() {   # „Mit GhostNode anmelden“: OIDC-App „docs“ auf der Webseite (Recht docs.access); Geheimnis nur über stdout → Dateien 0600
+docs_sso() {   # „Mit GhostID anmelden“: OIDC-App „docs“ auf der Webseite (Recht docs.access); Geheimnis nur über stdout → Dateien 0600
     local was=${DOCS_SSO:-0} out="" cid="" sec="" rot=() DOCS_OIDC_CLIENT_ID DOCS_OIDC_SECRET
     DOCS_SSO=0
     if ! want web || [ ! -f "${WEB_DIR:-/nonexistent}/tools/docs-oidc.php" ]; then
-        warn "Anmeldung mit GhostNode bleibt aus (Webseite nicht auf diesem Server oder zu alt). CryptPad-Verwaltung → „Registrierung schließen“, sonst kann sich jede Person ein Konto anlegen."
+        warn "Anmeldung mit GhostID bleibt aus (Webseite nicht auf diesem Server oder zu alt). CryptPad-Verwaltung → „Registrierung schließen“, sonst kann sich jede Person ein Konto anlegen."
     elif [ ! -s "$DOCS_LE_LIVE/$DOCS_HOST/fullchain.pem" ]; then
-        warn "Anmeldung mit GhostNode erst mit HTTPS für $DOCS_HOST."
+        warn "Anmeldung mit GhostID erst mit HTTPS für $DOCS_HOST."
     else
         [ -n "$(docs_val "$DOCS_ENV" DOCS_OIDC_SECRET)" ] || rot=(--rotate)
         if out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/docs-oidc.php" ensure "--url=https://$DOCS_HOST" "--office=${DOCS_OFFICE:-0}" "--quota-mb=$DOCS_QUOTA_MB" "${rot[@]}" 2>/dev/null); then
@@ -495,12 +495,12 @@ docs_sso() {   # „Mit GhostNode anmelden“: OIDC-App „docs“ auf der Webse
             install -d -m 0750 "$CONF_DIR"
             save_kv "$DOCS_ENV" DOCS_OIDC_CLIENT_ID DOCS_OIDC_SECRET; chmod 600 "$DOCS_ENV"; chown root:root "$DOCS_ENV" 2>/dev/null || true
             DOCS_SSO=1
-            ok "„Mit GhostNode anmelden“ in CryptPad (nur Konten mit Recht „docs.access“; eigenes CryptPad-Passwort Pflicht)"
+            ok "„Mit GhostID anmelden“ in CryptPad (nur Konten mit Recht „docs.access“; eigenes CryptPad-Passwort Pflicht)"
         else
-            warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."
+            warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostID bleibt aus."
         fi
     fi
-    [ "$DOCS_SSO" = 0 ] && [ "$was" = 1 ] && warn "Anmeldung mit GhostNode war an und ist jetzt aus – Details oben."
+    [ "$DOCS_SSO" = 0 ] && [ "$was" = 1 ] && warn "Anmeldung mit GhostID war an und ist jetzt aus – Details oben."
     return 0
 }
 docs_backup_hook() {
@@ -591,10 +591,10 @@ docs_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
 docs_status() {
     if ! docs_installed; then echo "Dokumente: nicht eingerichtet – ghostnode docs install (optional, docs.<domain> + docs-sandbox.<domain>)"; return 0; fi
     docs_load
-    echo "${c_b}Dokumente (CryptPad)${c_0}  https://$DOCS_HOST   Sandbox https://$DOCS_SANDBOX"
+    echo "${c_b}GhostPad (CryptPad)${c_0}  https://$DOCS_HOST   Sandbox https://$DOCS_SANDBOX"
     echo "  Version:     ${DOCS_INSTALLED:-?} (fest: $DOCS_VERSION, SSO-Plugin $DOCS_SSO_VERSION)"
     echo "  Dienst:      $(is_active "$DOCS_UNIT" && echo läuft || echo aus) · $(docs_health && echo 'antwortet' || echo 'antwortet nicht') auf 127.0.0.1:$DOCS_PORT"
-    echo "  Anmeldung:   $([ "$DOCS_SSO" = 1 ] && { [ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'nur GhostNode (Recht docs.access)' || echo 'GhostNode + eigene CryptPad-Konten'; } || echo 'nur eigene CryptPad-Konten') · eigenes CryptPad-Passwort Pflicht"
+    echo "  Anmeldung:   $([ "$DOCS_SSO" = 1 ] && { [ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'nur GhostID (Recht docs.access)' || echo 'GhostID + eigene CryptPad-Konten'; } || echo 'nur eigene CryptPad-Konten') · eigenes CryptPad-Passwort Pflicht"
     echo "  Office:      $([ "$DOCS_OFFICE" = 1 ] && echo an || echo 'aus (ghostnode docs office an)') · Speicher je Konto: $DOCS_QUOTA_MB MB · größte Datei: $DOCS_UPLOAD_MB MB"
     echo "  Vorgaben:    Apps ausgeblendet: ${DOCS_APPS_OFF:-keine} · Sprache: Browser-Sprache (Englisch, wenn Deutsch fehlt – CryptPad hat dafür keine Instanz-Vorgabe) · ändern: ghostnode docs einstellungen"
     echo "  Vorlagen:    https://$DOCS_HOST/customize/vorlagen/index.html $([ \"$DOCS_THEME\" = 1 ] && echo '(mit dem Look)' || echo '(nur mit Look an)')"
@@ -718,7 +718,7 @@ docs_sso_cmd() {   # ghostnode docs sso nur|offen|status
     docs_installed || die "Dokumente nicht eingerichtet – zuerst: ghostnode docs install"
     docs_load
     case "${1:-status}" in
-        status) echo "  Anmeldung: $([ "$DOCS_SSO" = 1 ] && { [ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'nur GhostNode' || echo 'GhostNode + eigene CryptPad-Konten'; } || echo 'GhostNode aus')"; return 0 ;;
+        status) echo "  Anmeldung: $([ "$DOCS_SSO" = 1 ] && { [ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'nur GhostID' || echo 'GhostID + eigene CryptPad-Konten'; } || echo 'GhostID aus')"; return 0 ;;
         nur|only) DOCS_SSO_ENFORCED=1 ;;
         offen|open) DOCS_SSO_ENFORCED=0 ;;
         *) die "Aufruf: ghostnode docs sso nur|offen|status" ;;
@@ -726,7 +726,7 @@ docs_sso_cmd() {   # ghostnode docs sso nur|offen|status
     docs_save
     docs_write_cfg && { is_active "$DOCS_UNIT" && docs_restart; }
     docs_state
-    ok "Anmeldung: $([ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'neue Konten nur über GhostNode' || echo 'auch eigene CryptPad-Konten erlaubt')"
+    ok "Anmeldung: $([ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'neue Konten nur über GhostID' || echo 'auch eigene CryptPad-Konten erlaubt')"
 }
 # ---- Supporter-Speicher (Rolle „Supporter“ auf der Webseite → mehr Speicher in CryptPad) – ghostnode docs supporter [status|sync|auto]
 # Wie es in CryptPad ankommt (cryptpad-server 1.0.8 = CryptPad 2026.10.2, build/core.js gelesen, nichts übernommen): Einzelregeln je Konto sind
@@ -914,9 +914,9 @@ docs_remove() {   # Dienst, Code, nginx, OIDC-App weg – Daten, Einstellungen u
     docs_load
     if [ "$YES" != 1 ]; then
         [ -t 0 ] || die "Zum Entfernen bitte im Terminal ausführen oder --yes angeben."
-        read -r -p "  Dokumente (CryptPad) abschalten und entfernen? Daten und Einstellungen bleiben. Tippe ENTFERNEN: " a; [ "$a" = ENTFERNEN ] || die "Abgebrochen."
+        read -r -p "  GhostPad (CryptPad) abschalten und entfernen? Daten und Einstellungen bleiben. Tippe ENTFERNEN: " a; [ "$a" = ENTFERNEN ] || die "Abgebrochen."
     fi
-    step "Dokumente (CryptPad) entfernen"
+    step "GhostPad (CryptPad) entfernen"
     if [ -x "$DOCS_BACKUP_BIN" ]; then
         run_backup "$DOCS_BACKUP_BIN" || brc=$?
         if [ "$brc" = 0 ] || [ "$brc" = 3 ]; then ok "Backup vorher (/var/backups/ghostnode)"; else warn "Backup fehlgeschlagen – weiter, Daten bleiben ohnehin."; fi

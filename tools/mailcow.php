@@ -11,8 +11,8 @@
  *       legt die OIDC-App „✉️ GhostNode-Mail (Mailcow)“ an (Rechte mail.webmail oder mail.send). Ausgabe (JSON, nur stdout – das
  *       Root-Script gibt das Geheimnis direkt an die Mailcow-API weiter, nie ins Protokoll):
  *       {"client_id","secret" | "","created","issuer","authorize_url","token_url","userinfo_url","redirect_url"}
- *   php tools/mailcow.php oidc an|aus            Postfächer auf die Anmeldung über GhostNode umstellen (erst wenn Mailcow den Anbieter kennt)
- *   php tools/mailcow.php oidc remove            App löschen (alle Mailcow-Anmeldungen über GhostNode enden)
+ *   php tools/mailcow.php oidc an|aus            Postfächer auf die Anmeldung über GhostID umstellen (erst wenn Mailcow den Anbieter kennt)
+ *   php tools/mailcow.php oidc remove            App löschen (alle Mailcow-Anmeldungen über GhostID enden)
  *   php tools/mailcow.php domain list            Domains in Mailcow: „domain ghostnode|zusatz an|aus Postfächer“
  *   php tools/mailcow.php domain add DOMAIN      Zusatzdomain + DKIM-Schlüssel anlegen (idempotent); Ausgabe: created=, dkim_created=,
  *                                                selector=, dkim_txt= (öffentlicher Schlüssel für den DNS-Eintrag)

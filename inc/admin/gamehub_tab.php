@@ -1,14 +1,14 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Admin-Zentrale – Bereich „🎮 Game Hub“: Stand der Spiele-Datenbank (Wikidata), „Import starten“, News-Feeds, Schalter (Steam-Titelbilder, Gratis-Spiele),
+ * Admin-Zentrale – Bereich „🎮 GhostGames“: Stand der Spiele-Datenbank (Wikidata), „Import starten“, News-Feeds, Schalter (Steam-Titelbilder, Gratis-Spiele),
  * Prüf-Warteschlange für Cheats & Codes. Sichtbar mit gamehub.moderate oder system.manage; jede Karte und jede Aktion prüft ihr eigenes Recht.
  * Der Import selbst läuft auf dem Server (ghostnode gamehub …, Cron) – hier wird er nur angefordert (der Server startet ihn innerhalb von 5 Minuten).
  */
 require_once __DIR__ . '/../modules/gamehub_data.php';
 require_once __DIR__ . '/../modules/gamehub_maps.php';   // Phase 2: Karten/Marker (Prüf-Zahlen)
 
-const GH_ADMIN_TABS = ['gamehub' => ['🎮', 'Game Hub', ['gamehub.moderate', 'system.manage']]];
+const GH_ADMIN_TABS = ['gamehub' => ['🎮', 'GhostGames', ['gamehub.moderate', 'system.manage']]];
 /** Aktion => nötiges Recht */
 const GH_ADMIN_ACTIONS = ['gh_settings' => 'system.manage', 'gh_feeds' => 'system.manage', 'gh_import' => 'system.manage'];
 
@@ -26,7 +26,7 @@ function admin_gh_post(string $act, array $in): string {
             set_setting('gh_gog_covers', !empty($in['gog_covers']) ? '1' : '0');
             set_setting('gh_commons_covers', !empty($in['commons_covers']) ? '1' : '0');
             set_setting('gh_giveaways', !empty($in['giveaways']) ? '1' : '0');
-            audit('Game Hub: Einstellungen gespeichert', 'Steam-Titelbilder ' . (gh_covers_on() ? 'an' : 'aus') . ', GOG-Titelbilder ' . (gh_gog_covers_on() ? 'an' : 'aus') . ', Wikimedia-Commons-Bilder ' . (gh_commons_covers_on() ? 'an' : 'aus') . ', Gratis-Spiele ' . (gh_giveaways_on() ? 'an' : 'aus'));
+            audit('GhostGames: Einstellungen gespeichert', 'Steam-Titelbilder ' . (gh_covers_on() ? 'an' : 'aus') . ', GOG-Titelbilder ' . (gh_gog_covers_on() ? 'an' : 'aus') . ', Wikimedia-Commons-Bilder ' . (gh_commons_covers_on() ? 'an' : 'aus') . ', Gratis-Spiele ' . (gh_giveaways_on() ? 'an' : 'aus'));
             return 'Einstellungen gespeichert.';
         case 'gh_feeds':
             $rows = [];
@@ -34,7 +34,7 @@ function admin_gh_post(string $act, array $in): string {
                 $rows[] = ['name' => (string)$name, 'url' => (string)($in['feed_url'][$i] ?? ''), 'lang' => (string)($in['feed_lang'][$i] ?? 'de'), 'enabled' => !empty($in['feed_on'][$i])];
             }
             try { $l = gh_feeds_save($rows); } catch (GhRule $e) { throw new InvalidArgumentException($e->getMessage()); }
-            audit('Game Hub: News-Feeds gespeichert', count($l) . ' Feeds');
+            audit('GhostGames: News-Feeds gespeichert', count($l) . ' Feeds');
             return count($l) . ' Feeds gespeichert.';
         case 'gh_import':
             try { gh_import_request($u); } catch (GhRule $e) { throw new InvalidArgumentException($e->getMessage()); }
@@ -58,7 +58,7 @@ function admin_gh_view(): void {
         . '<div class="kpi"><span class="k">Cheats freigegeben</span><span class="v">' . (int)$st['cheats'] . '</span></div>'
         . '<div class="kpi"><span class="k">In Prüfung</span><span class="v"' . ($st['pending'] ? ' style="color:var(--accent-gold)"' : '') . '>' . (int)$st['pending'] . '</span></div></div>';
     if ($mod) echo '<div class="panel"><div class="panel-title"><span>// 🔎 Prüf-Warteschlange</span><a class="btn btn-sm" href="gamehub.php#pruefung">Beiträge prüfen</a></div>'
-        . '<p class="muted small">' . ($st['pending'] ? (int)$st['pending'] . ' Beitrag/Beiträge warten auf Freigabe oder Ablehnung. Geprüft wird auf der Seite „Game Hub“ – jede Entscheidung steht im Protokoll.' : 'Nichts zu prüfen.')
+        . '<p class="muted small">' . ($st['pending'] ? (int)$st['pending'] . ' Beitrag/Beiträge warten auf Freigabe oder Ablehnung. Geprüft wird auf der Seite „GhostGames“ – jede Entscheidung steht im Protokoll.' : 'Nichts zu prüfen.')
         . ' Regeln: nur Einzelspieler/Offline, nur Text, keine Links, Downloads oder Online-Cheats. Ab ' . GH_REPORT_LIMIT . ' Meldungen geht ein freigegebener Beitrag automatisch zurück in die Warteschlange.</p></div>';
     if ($mod) {
         $qm = gh_marker_queue_by_map();
@@ -66,9 +66,9 @@ function admin_gh_view(): void {
             . '<div class="kpi"><span class="k">Karten in Prüfung</span><span class="v"' . ($st['maps_pending'] ? ' style="color:var(--accent-gold)"' : '') . '>' . (int)$st['maps_pending'] . '</span></div>'
             . '<div class="kpi"><span class="k">Marker in Prüfung</span><span class="v"' . ($st['markers_pending'] ? ' style="color:var(--accent-gold)"' : '') . '>' . (int)$st['markers_pending'] . '</span></div></div>'
             . '<div class="panel"><div class="panel-title"><span>// 🗺 Karten &amp; Marker (interaktive Spielkarten)</span><a class="btn btn-sm" href="gamehub.php#pruefung">Karten prüfen</a></div>'
-            . '<p class="muted small">Karten-Bilder und Marker kommen von der Community und werden hier wie die Cheats geprüft: Kartenvorschläge auf der Seite „Game Hub“ (Karte „Zur Prüfung“), wartende Marker je Karte (Bereich „Moderation dieser Karte“). '
+            . '<p class="muted small">Karten-Bilder und Marker kommen von der Community und werden hier wie die Cheats geprüft: Kartenvorschläge auf der Seite „GhostGames“ (Karte „Zur Prüfung“), wartende Marker je Karte (Bereich „Moderation dieser Karte“). '
             . 'Pflicht bei jedem Bild: Quelle/Lizenz-Hinweis und die Bestätigung „Ich darf dieses Bild verwenden“. Es liegen keine Spiel-Dateien im Repository; Bilder liegen unter <code>data/uploads/gamehub/maps/</code> (wird im täglichen Backup mitgesichert). '
-            . 'Import/Export der Marker: Format <code>' . e(GH_MAP_FORMAT) . '</code> (docs/gamehub-maps-json.md), Import nur mit dem Recht „Game Hub moderieren“, jede Aktion steht im Protokoll.</p>';
+            . 'Import/Export der Marker: Format <code>' . e(GH_MAP_FORMAT) . '</code> (docs/gamehub-maps-json.md), Import nur mit dem Recht „GhostGames moderieren“, jede Aktion steht im Protokoll.</p>';
         if ($qm) { echo '<ul class="muted small" style="margin:0;padding-left:18px;display:grid;gap:2px">'; foreach ($qm as $r) echo '<li><a href="gamehub.php?map=' . (int)$r['id'] . '#moderation">' . e((string)$r['game_title'] . ' – ' . $r['name']) . '</a>: ' . (int)$r['n'] . ' Marker warten</li>'; echo '</ul>'; }
         echo '</div>';
     }
@@ -105,8 +105,8 @@ function admin_gh_view(): void {
         . 'Übernommen werden nur Überschrift, ein Kurztext (höchstens 300 Zeichen), Link und Datum – nie der Volltext. Abruf stündlich durch den Server.</p><button class="btn btn-gold">Feeds speichern</button></form>';
     echo '<div class="panel"><div class="panel-title"><span>// ℹ Kurzhilfe</span></div><ul class="muted small" style="margin:0;padding-left:18px;display:grid;gap:4px">'
         . '<li><b>Spieldaten</b> kommen von Wikidata (CC0) – der Server lädt sie selbst; nichts davon wird im Browser der Besucher abgerufen. Angabe „Spieldaten: Wikidata (CC0)“ steht auf der Seite.</li>'
-        . '<li><b>Cheats &amp; Codes</b>: nur Einzelspieler/Offline-Texte, jede Einreichung wird geprüft (Recht „Game Hub moderieren“). Links, Downloads, Trainer, Online-Cheats werden schon beim Einreichen abgelehnt.</li>'
+        . '<li><b>Cheats &amp; Codes</b>: nur Einzelspieler/Offline-Texte, jede Einreichung wird geprüft (Recht „GhostGames moderieren“). Links, Downloads, Trainer, Online-Cheats werden schon beim Einreichen abgelehnt.</li>'
         . '<li><b>Panik/Wartung</b>: bei Not-Aus oder Wartungsmodus sind Einreichen, Bewerten und Melden gesperrt; Lesen bleibt möglich.</li>'
-        . '<li><b>Kein 18+</b>: der Game Hub kennt kein 18+-Tor und liest nichts aus den NSFW-Modulen.</li>'
+        . '<li><b>Kein 18+</b>: der GhostGames kennt kein 18+-Tor und liest nichts aus den NSFW-Modulen.</li>'
         . '<li><b>Merkliste</b>: je Konto höchstens ' . GH_WATCH_MAX . ' Spiele; sie liegt nur in der Spiele-Datenbank dieser Webseite.</li></ul></div>';
 }

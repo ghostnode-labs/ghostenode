@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🎮 Game Hub – Phase 2: interaktive Spielkarten (Bildkarten mit Markern, Sammel-Fortschritt, JSON-Import/-Export).
+ * 🎮 GhostGames – Phase 2: interaktive Spielkarten (Bildkarten mit Markern, Sammel-Fortschritt, JSON-Import/-Export).
  *
  *  - Eigene Tabellen im Modul „gamehub“ (gh_migrate_v2, nur hinzufügend): maps, map_cats, map_markers, map_found, map_imports.
  *  - Kartenbilder werden hochgeladen (nie Spiel-Assets im Repo): Moderation (Recht gamehub.moderate) direkt freigegeben, Community-Vorschläge
@@ -256,7 +256,7 @@ function gh_map_create(?array $u, int $qid, array $in, $file, ?Db $db = null): i
            ->execute([$qid, $name, $img['file'], $img['mime'], $img['w'], $img['h'], $img['size'], $source, $mod ? 'approved' : 'pending', $uid, $now, $mod ? $uid : 0, $mod ? $now : 0]);
         $id = (int)$db->lastInsertId();
     } catch (Throwable $e) { gh_map_img_delete($img['file']); throw new GhRule('Die Karte konnte nicht gespeichert werden.'); }
-    audit('Game Hub: Karte ' . ($mod ? 'angelegt' : 'vorgeschlagen'), '#' . $id . ' · ' . gh_qid_label($qid) . ' · ' . mb_substr($name, 0, 60) . ' · ' . $img['w'] . '×' . $img['h'], 'info', $u);
+    audit('GhostGames: Karte ' . ($mod ? 'angelegt' : 'vorgeschlagen'), '#' . $id . ' · ' . gh_qid_label($qid) . ' · ' . mb_substr($name, 0, 60) . ' · ' . $img['w'] . '×' . $img['h'], 'info', $u);
     return $id;
 }
 
@@ -271,7 +271,7 @@ function gh_map_moderate(?array $u, int $id, string $decision, string $note = ''
     $db->prepare('UPDATE maps SET status = ?, reviewed_by = ?, reviewed = ?, note = ?' . ($decision === 'reject' ? ", file = ''" : '') . ' WHERE id = ?')
        ->execute([$decision === 'approve' ? 'approved' : 'rejected', (int)$u['id'], time(), $note, $id]);
     if ($decision === 'reject') gh_map_img_delete((string)$m['file']);   // abgelehnte Bilder werden nicht aufbewahrt
-    audit('Game Hub: Karte ' . ($decision === 'approve' ? 'freigegeben' : 'abgelehnt'), '#' . $id . ' · ' . gh_qid_label((int)$m['game']) . ($note !== '' ? ' · ' . $note : ''), $decision === 'approve' ? 'info' : 'warn', $u);
+    audit('GhostGames: Karte ' . ($decision === 'approve' ? 'freigegeben' : 'abgelehnt'), '#' . $id . ' · ' . gh_qid_label((int)$m['game']) . ($note !== '' ? ' · ' . $note : ''), $decision === 'approve' ? 'info' : 'warn', $u);
 }
 /** Karte ausblenden (Moderation). Marker und Fortschritt bleiben erhalten; die Karte ist nur nicht mehr öffentlich. */
 function gh_map_remove(?array $u, int $id, ?Db $db = null): void {
@@ -280,7 +280,7 @@ function gh_map_remove(?array $u, int $id, ?Db $db = null): void {
     $m = gh_map($id, $db);
     if (!$m || $m['status'] !== 'approved') throw new GhRule('Karte nicht gefunden.');
     $db->prepare("UPDATE maps SET status = 'removed', reviewed_by = ?, reviewed = ? WHERE id = ?")->execute([(int)$u['id'], time(), $id]);
-    audit('Game Hub: Karte entfernt', '#' . $id . ' · ' . gh_qid_label((int)$m['game']) . ' · ' . mb_substr((string)$m['name'], 0, 60), 'warn', $u);
+    audit('GhostGames: Karte entfernt', '#' . $id . ' · ' . gh_qid_label((int)$m['game']) . ' · ' . mb_substr((string)$m['name'], 0, 60), 'warn', $u);
 }
 
 // ---------------------------------------------------------------- Kategorien (nur Moderation)
@@ -300,13 +300,13 @@ function gh_map_cat_save(?array $u, int $map, array $in, ?Db $db = null): int {
     foreach ($cats as $cid => $c) if ($cid !== $id && gh_norm((string)$c['name']) === gh_norm($name)) throw new GhRule('Eine Kategorie mit diesem Namen gibt es schon.');
     if ($id > 0) {
         $db->prepare('UPDATE map_cats SET name = ?, color = ?, icon = ? WHERE id = ? AND map = ?')->execute([$name, $color, $icon, $id, $map]);
-        audit('Game Hub: Kategorie geändert', '#' . $id . ' · Karte #' . $map . ' · ' . $name, 'info', $u);
+        audit('GhostGames: Kategorie geändert', '#' . $id . ' · Karte #' . $map . ' · ' . $name, 'info', $u);
         return $id;
     }
     if (count($cats) >= GH_MAP_CATS_MAX) throw new GhRule('Höchstens ' . GH_MAP_CATS_MAX . ' Kategorien je Karte.');
     $db->prepare('INSERT INTO map_cats (map, name, color, icon, sort) VALUES (?, ?, ?, ?, ?)')->execute([$map, $name, $color, $icon, count($cats)]);
     $id = (int)$db->lastInsertId();
-    audit('Game Hub: Kategorie angelegt', '#' . $id . ' · Karte #' . $map . ' · ' . $name, 'info', $u);
+    audit('GhostGames: Kategorie angelegt', '#' . $id . ' · Karte #' . $map . ' · ' . $name, 'info', $u);
     return $id;
 }
 function gh_map_cat_delete(?array $u, int $id, ?Db $db = null): void {
@@ -318,7 +318,7 @@ function gh_map_cat_delete(?array $u, int $id, ?Db $db = null): void {
     $st = $db->prepare('SELECT COUNT(*) FROM map_markers WHERE cat = ?'); $st->execute([$id]);
     if ((int)$st->fetchColumn() > 0) throw new GhRule('Die Kategorie wird noch von Markern verwendet – erst die Marker entfernen.');
     $db->prepare('DELETE FROM map_cats WHERE id = ?')->execute([$id]);
-    audit('Game Hub: Kategorie gelöscht', '#' . $id . ' · Karte #' . (int)$c['map'] . ' · ' . $c['name'], 'warn', $u);
+    audit('GhostGames: Kategorie gelöscht', '#' . $id . ' · Karte #' . (int)$c['map'] . ' · ' . $c['name'], 'warn', $u);
 }
 
 // ---------------------------------------------------------------- Marker
@@ -365,7 +365,7 @@ function gh_marker_submit(?array $u, int $mapId, array $in, ?Db $db = null): int
     $db->prepare('INSERT INTO map_markers (map, cat, title, body, x, y, spoiler, status, author, created, reviewed_by, reviewed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
        ->execute([$mapId, $cat, $title, $body, $x, $y, $spoiler, $mod ? 'approved' : 'pending', $uid, $now, $mod ? $uid : 0, $mod ? $now : 0]);
     $id = (int)$db->lastInsertId();
-    audit('Game Hub: Marker ' . ($mod ? 'angelegt' : 'vorgeschlagen'), '#' . $id . ' · Karte #' . $mapId . ' · ' . mb_substr($title, 0, 60), 'info', $u);
+    audit('GhostGames: Marker ' . ($mod ? 'angelegt' : 'vorgeschlagen'), '#' . $id . ' · Karte #' . $mapId . ' · ' . mb_substr($title, 0, 60), 'info', $u);
     return $id;
 }
 function gh_marker_moderate(?array $u, int $id, string $decision, string $note = '', ?Db $db = null): void {
@@ -377,7 +377,7 @@ function gh_marker_moderate(?array $u, int $id, string $decision, string $note =
     $note = gm_line($note, 300);
     if ($decision === 'reject' && mb_strlen($note) < 3) throw new GhRule('Bitte kurz den Grund der Ablehnung angeben.');
     $db->prepare('UPDATE map_markers SET status = ?, reviewed_by = ?, reviewed = ?, note = ? WHERE id = ?')->execute([$decision === 'approve' ? 'approved' : 'rejected', (int)$u['id'], time(), $note, $id]);
-    audit('Game Hub: Marker ' . ($decision === 'approve' ? 'freigegeben' : 'abgelehnt'), '#' . $id . ' · Karte #' . (int)$k['map'] . ($note !== '' ? ' · ' . $note : ''), $decision === 'approve' ? 'info' : 'warn', $u);
+    audit('GhostGames: Marker ' . ($decision === 'approve' ? 'freigegeben' : 'abgelehnt'), '#' . $id . ' · Karte #' . (int)$k['map'] . ($note !== '' ? ' · ' . $note : ''), $decision === 'approve' ? 'info' : 'warn', $u);
 }
 /** Marker endgültig entfernen (samt Fortschritts-Häkchen) – nur Moderation */
 function gh_marker_delete(?array $u, int $id, ?Db $db = null): void {
@@ -387,7 +387,7 @@ function gh_marker_delete(?array $u, int $id, ?Db $db = null): void {
     if (!$k) throw new GhRule('Marker nicht gefunden.');
     $db->prepare('DELETE FROM map_found WHERE marker = ?')->execute([$id]);
     $db->prepare('DELETE FROM map_markers WHERE id = ?')->execute([$id]);
-    audit('Game Hub: Marker gelöscht', '#' . $id . ' · Karte #' . (int)$k['map'] . ' · ' . mb_substr((string)$k['title'], 0, 60), 'warn', $u);
+    audit('GhostGames: Marker gelöscht', '#' . $id . ' · Karte #' . (int)$k['map'] . ' · ' . mb_substr((string)$k['title'], 0, 60), 'warn', $u);
 }
 
 // ---------------------------------------------------------------- Fortschritt „gefunden“ (angemeldet: Datenbank, Gäste: nur im Browser)
@@ -435,7 +435,7 @@ function gh_map_reset(?array $u, int $map, ?Db $db = null): int {
     $db = $db ?: gh_db();
     $ids = gh_map_found_ids((int)$u['id'], $map, $db);
     foreach ($ids as $i) $db->prepare('DELETE FROM map_found WHERE uid = ? AND marker = ?')->execute([(int)$u['id'], $i]);
-    audit('Game Hub: Karten-Fortschritt zurückgesetzt', 'Karte #' . $map . ' · ' . count($ids) . ' Häkchen', 'info', $u);
+    audit('GhostGames: Karten-Fortschritt zurückgesetzt', 'Karte #' . $map . ' · ' . count($ids) . ' Häkchen', 'info', $u);
     return count($ids);
 }
 /** Zahlen für die Fortschrittsanzeige → ['total', 'found', 'cats' => [catId => [total, found]]] */
@@ -565,7 +565,7 @@ function gh_mio_commit(?array $u, string $raw, int $mapId, bool $approve = false
             $ins->execute([$mapId, $ids[gh_norm($it['cat'])], $it['title'], $it['body'], $it['x'], $it['y'], $it['spoiler'], $approve ? 'approved' : 'pending', $uid, $now, $approve ? $uid : 0, $approve ? $now : 0, $iid]);
         $db->commit();
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $db->prepare("UPDATE map_imports SET status = 'failed' WHERE id = ?")->execute([$iid]); throw new GhRule('Import fehlgeschlagen – nichts übernommen.'); }
-    audit('Game Hub: Karten-Import', '#' . $iid . ' · Karte #' . $mapId . ' · Quelle „' . mb_substr($plan['source'], 0, 80) . '“ · ' . $plan['new'] . ' neu, ' . $plan['dup'] . ' doppelt, ' . $plan['rejected'] . ' abgelehnt' . ($approve ? ' · direkt freigegeben' : ''), 'info', $u);
+    audit('GhostGames: Karten-Import', '#' . $iid . ' · Karte #' . $mapId . ' · Quelle „' . mb_substr($plan['source'], 0, 80) . '“ · ' . $plan['new'] . ' neu, ' . $plan['dup'] . ' doppelt, ' . $plan['rejected'] . ' abgelehnt' . ($approve ? ' · direkt freigegeben' : ''), 'info', $u);
     return $plan + ['import_id' => $iid];
 }
 function gh_mio_list(int $mapId = 0, ?Db $db = null): array {
@@ -584,7 +584,7 @@ function gh_mio_undo(?array $u, int $id, ?Db $db = null): int {
     $ids = $st->fetchAll(PDO::FETCH_COLUMN);
     foreach ($ids as $kid) foreach (['DELETE FROM map_found WHERE marker = ?', 'DELETE FROM map_markers WHERE id = ?'] as $sql) $db->prepare($sql)->execute([(int)$kid]);
     $db->prepare("UPDATE map_imports SET status = 'undone' WHERE id = ?")->execute([$id]);
-    audit('Game Hub: Karten-Import rückgängig', '#' . $id . ' · ' . count($ids) . ' Marker entfernt', 'warn', $u);
+    audit('GhostGames: Karten-Import rückgängig', '#' . $id . ' · ' . count($ids) . ' Marker entfernt', 'warn', $u);
     return count($ids);
 }
 /** Export der freigegebenen Marker einer Karte im selben Format → JSON-Text (für jeden) */
@@ -600,7 +600,7 @@ function gh_mio_export(int $mapId, ?Db $db = null): ?string {
         if ((int)$k['spoiler'] === 1) $row['spoiler'] = true;
         if ($row['kategorie'] !== '') $om[] = $row;
     }
-    return json_encode(['format' => GH_MAP_FORMAT, 'quelle' => mb_substr('Game Hub Export ' . date('Y-m-d') . ' – ' . $m['game_title'] . ' / ' . $m['name'], 0, 100), 'karte' => ['name' => $m['name'], 'breite' => (int)$m['w'], 'hoehe' => (int)$m['h']], 'kategorien' => $oc, 'marker' => $om],
+    return json_encode(['format' => GH_MAP_FORMAT, 'quelle' => mb_substr('GhostGames Export ' . date('Y-m-d') . ' – ' . $m['game_title'] . ' / ' . $m['name'], 0, 100), 'karte' => ['name' => $m['name'], 'breite' => (int)$m['w'], 'hoehe' => (int)$m['h']], 'kategorien' => $oc, 'marker' => $om],
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
 }
 

@@ -15,7 +15,7 @@ declare(strict_types=1);
  *                      Webmail: Recht mail.webmail (bei jeder Verbindung neu geprüft).
  *   • Herkunft         App-Passwörter gelten nur von außen (nicht von 127.0.0.1 = Webmailer), das Webmail-Sitzungspasswort nur von
  *                      127.0.0.1 – der Helfer nennt immer die Adresse des Mail-Programms (ohne Adresse: abgelehnt, mailauth.php).
- *   • Webmail          Roundcube meldet über „Mit GhostNode anmelden“ (OIDC) an. Die Webseite gibt der Dienst-App „roundcube“ im
+ *   • Webmail          Roundcube meldet über „Mit GhostID anmelden“ (OIDC) an. Die Webseite gibt der Dienst-App „roundcube“ im
  *                      userinfo zusätzlich die Mail-Adresse (gn_mail_address) und ein kurzlebiges Sitzungspasswort (gn_mail_pw, 12 h,
  *                      nur als SHA-256 gespeichert) – Roundcube nutzt dafür seine eingebaute Einstellung „oauth_password_claim“.
  *                      Kein Master-Passwort, kein XOAUTH2 nötig: Dovecot prüft auch dieses Passwort über mp_auth().
@@ -36,7 +36,7 @@ const MP_MAX_APP_PW = 10;
 const MP_APP_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';   // 32 Zeichen, ohne l/o/0/1 (Verwechslung beim Abtippen)
 const MP_APP_LEN = 24;                // 120 Bit
 const MP_SELECTOR_LEN = 6;            // erste Zeichen = Kennung der Zeile (nur eine Hash-Prüfung je Anmeldung)
-const MP_WEBMAIL_TTL = 43200;         // 12 h – so lange gilt eine Webmail-Sitzung (danach nahtlos neu über „Mit GhostNode anmelden“)
+const MP_WEBMAIL_TTL = 43200;         // 12 h – so lange gilt eine Webmail-Sitzung (danach nahtlos neu über „Mit GhostID anmelden“)
 const MP_WEBMAIL_KEEP = 5;            // gleichzeitige Webmail-Sitzungen je Konto
 const MP_FAIL_WINDOW = 900;           // 15 min
 const MP_FAIL_MAX_LOGIN = 10;         // Fehlversuche je Adresse VON DERSELBEN IP im Fenster (nie über alle IPs: sonst könnte jeder ein fremdes Postfach aussperren)
@@ -130,7 +130,7 @@ function mp_pw_revoke_all(int $uid, ?int $now = null): int {
     return $st->rowCount();
 }
 
-// ------------------------------------------------------------------ Webmail (Roundcube über „Mit GhostNode anmelden“)
+// ------------------------------------------------------------------ Webmail (Roundcube über „Mit GhostID anmelden“)
 /** Sitzungspasswort für Roundcube (Klartext nur in der Antwort an Roundcube; gespeichert als SHA-256 – 192 Bit Zufall, 12 h gültig) */
 function mp_webmail_pw(array $u, ?int $now = null): string {
     $now = $now ?? time();

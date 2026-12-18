@@ -260,7 +260,7 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static|up
     local tls=""; [ -s "$cert/fullchain.pem" ] && [ -s "$cert/privkey.pem" ] && tls=1
     body() {   # Inhalt eines Server-Blocks (gleich für HTTP ohne Zertifikat und HTTPS)
         if [ "$kind" = redirect ]; then echo "    location / { return 302 https://$DOMAIN\$request_uri; }"; return; fi
-        if [ "$kind" = upload ]; then upl_nginx_body "$port"; return; fi   # 📤 GhostNode Upload (Block gn-upload): nur statische Dateien, PORT = Ordner
+        if [ "$kind" = upload ]; then upl_nginx_body "$port"; return; fi   # 📤 GhostDrop (Block gn-upload): nur statische Dateien, PORT = Ordner
         if [ "$kind" = static ]; then   # ⬆️ Freigabe-Seite: nur statische Dateien von root (kein PHP, kein Proxy), strenge CSP, nie in einem Rahmen
             echo "    access_log /var/log/nginx/$name.access.log;"; echo "    error_log /var/log/nginx/$name.error.log;"
             echo "    root $port;"; echo "    index index.html;"; echo "    autoindex off;"; echo "    client_max_body_size 1k;"; echo "    server_tokens off;"

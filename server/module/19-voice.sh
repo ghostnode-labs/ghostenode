@@ -159,7 +159,7 @@ setup_mumble_auth() {   # idempotent (install, update, certs): Paket, Benutzer, 
     if cmp -s "$unit.tmp" "$unit"; then rm -f "$unit.tmp"; else mv "$unit.tmp" "$unit"; systemctl daemon-reload; ch=1; fi
     systemctl enable "$MA_UNIT" >/dev/null 2>&1 || true
     if [ "$ch" = 1 ] || ! is_active "$MA_UNIT"; then systemctl restart "$MA_UNIT"; fi
-    ok "Voice-Authenticator ($MA_UNIT): nur GhostNode-Konten mit Einmal-Token, Ice nur 127.0.0.1; Schlüssel in $MA_ENV"
+    ok "Voice-Authenticator ($MA_UNIT): nur GhostIDs mit Einmal-Token, Ice nur 127.0.0.1; Schlüssel in $MA_ENV"
 }
 MUMBLE_TLS=${MUMBLE_TLS:-/etc/mumble/tls}   # eigene Zertifikatskopie: /etc/ghostnode ist für mumble-server nicht betretbar (root:Webbenutzer 0750)
 mumble_tls() {   # mumble_tls INI – Let's-Encrypt-Kopie für Mumble bereitstellen und sslCert/sslKey darauf zeigen lassen → 0 geändert

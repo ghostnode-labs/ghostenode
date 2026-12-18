@@ -6,7 +6,7 @@
  * Eigene Umsetzung. Gelesen (nur zur Orientierung): docs.joinmastodon.org (admin/roles, admin/moderation, tootctl domains) und
  * github.com/mastodon/mastodon v4.7.6 (app/models/user_role.rb: Positionen Moderator 10 / Admin 100 / Owner 1000).
  *
- * 1. Rollen: ein Konto mit Recht social.access bekommt in Mastodon (nur über die Anmeldung mit GhostNode verknüpfte Konten) die Rolle
+ * 1. Rollen: ein Konto mit Recht social.access bekommt in Mastodon (nur über die Anmeldung mit GhostID verknüpfte Konten) die Rolle
  *    Moderator (Recht social.moderate), Admin (Administrator-Systemrolle der Webseite) oder Owner (Besitzerin, page_is_site_owner).
  *    Die Namen stehen in der Einstellung „mstdn_role_map“. Abgleich: ghostnode-root.sh (Block gn-mastodon, jede Minute, Hash) über
  *    tools/mastodon-roles.php export.

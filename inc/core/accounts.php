@@ -1,6 +1,6 @@
 <?php
 /**
- * GhostNode-Konten für alle: offene Registrierung (optional), Anmeldung mit Discord, Discord-Verknüpfung.
+ * GhostIDs für alle: offene Registrierung (optional), Anmeldung mit Discord, Discord-Verknüpfung.
  *  - Registrierungsmodus (Admin → System): aus | nur Einladung | offen (mit Standardrolle)
  *  - Discord-Anmeldung über OAuth2 (Scope „identify“, optional „email“), Zustand per Einmal-„state“ in der Sitzung
  *  - Client-ID/Secret: Umgebungsvariablen GN_DISCORD_CLIENT_ID / GN_DISCORD_CLIENT_SECRET (Plesk), sonst im Admin
@@ -123,7 +123,7 @@ function acc_by_discord(string $id): ?array {
 function acc_link_discord(int $uid, array $me): void {
     acc_schema();
     $other = acc_by_discord((string)$me['id']);
-    if ($other && (int)$other['id'] !== $uid) throw new InvalidArgumentException('Dieses Discord-Konto ist schon mit einem anderen GhostNode-Konto verknüpft.');
+    if ($other && (int)$other['id'] !== $uid) throw new InvalidArgumentException('Dieses Discord-Konto ist schon mit einer anderen GhostID verknüpft.');
     site_db()->prepare('UPDATE users SET discord_id = ?, discord_name = ?, discord_avatar = ? WHERE id = ?')->execute([(string)$me['id'], acc_discord_label($me), acc_discord_avatar($me), $uid]);
     acc_mark_email_verified($uid, $me);
 }

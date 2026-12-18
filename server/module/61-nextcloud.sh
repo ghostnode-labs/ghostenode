@@ -781,7 +781,7 @@ nc_configure() {   # feste Einstellungen (idempotent) – ohne Geheimnisse, je S
     nc_set user_oidc auto_provision --type=boolean --value=true || bad=1
     nc_set user_oidc soft_auto_provision --type=boolean --value=false || bad=1
     nc_set user_oidc single_logout --type=boolean --value=false || bad=1
-    nc_set user_oidc login_label --value="Mit GhostNode anmelden" || bad=1
+    nc_set user_oidc login_label --value="Mit GhostID anmelden" || bad=1
     nc_set user_oidc enable_default_claims --type=boolean --value=false || bad=1   # nur die festgelegten Claims – keine E-Mail, keine Gruppen
     # Push über den Push-Proxy von Nextcloud (leitet an Apple/Google weiter – US-Anbieter, CLOUD Act) nur auf Wunsch: ghostnode nextcloud push an.
     # Nextcloud kennt dafür keinen eigenen Schalter; „has_internet_connection = false“ hält den Versand an (und App-Store/Verbindungsprüfung).
@@ -872,15 +872,15 @@ nc_oidc_app() {   # user_oidc (feste Version + SHA-256)
 nc_sso_backends() {   # automatische Weiterleitung zu GhostNode (0) oder Anmeldeseite mit Knopf + lokale Konten (1)
     nc_run_log nc_occ config:app:set --type=string --value="$([ "${NC_SSO_AUTO:-1}" = 1 ] && echo 0 || echo 1)" user_oidc allow_multiple_user_backends
 }
-nc_sso() {   # „Mit GhostNode anmelden“: OIDC-App „nextcloud“ der Webseite (Recht cloud.access) ↔ Anbieter „ghostnode“ in user_oidc
+nc_sso() {   # „Mit GhostID anmelden“: OIDC-App „nextcloud“ der Webseite (Recht cloud.access) ↔ Anbieter „ghostnode“ in user_oidc
     local was=${NC_SSO:-0} out='' cid='' sec='' rot=()
     NC_SSO=0
     if ! want web || [ ! -f "${WEB_DIR:-/nonexistent}/tools/nextcloud-oidc.php" ]; then
-        warn "Anmeldung mit GhostNode bleibt aus (Webseite nicht auf diesem Server oder zu alt) – nur der Notfall-Admin kann sich anmelden."
+        warn "Anmeldung mit GhostID bleibt aus (Webseite nicht auf diesem Server oder zu alt) – nur der Notfall-Admin kann sich anmelden."
     elif [ ! -s "$NC_LE_LIVE/$NC_HOST/fullchain.pem" ]; then
-        warn "Anmeldung mit GhostNode erst mit HTTPS für $NC_HOST."
+        warn "Anmeldung mit GhostID erst mit HTTPS für $NC_HOST."
     elif [ "${NC_OIDC_APP:-}" != "$NC_OIDC_APP_VERSION" ]; then
-        warn "Anmeldung mit GhostNode bleibt aus – user_oidc fehlt (Hinweis oben)."
+        warn "Anmeldung mit GhostID bleibt aus – user_oidc fehlt (Hinweis oben)."
     else
         [ -n "$(nc_env_get NC_OIDC_SECRET)" ] || rot=(--rotate)
         if out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/nextcloud-oidc.php" ensure "--url=https://$NC_HOST" "${rot[@]}" 2>/dev/null); then
@@ -898,13 +898,13 @@ nc_sso() {   # „Mit GhostNode anmelden“: OIDC-App „nextcloud“ der Websei
                     --group-provisioning=0 --check-bearer=0 --bearer-provisioning=0 --send-id-token-hint=0 \
                && nc_sso_backends; then
                 NC_SSO=1
-                ok "„Mit GhostNode anmelden“ in Nextcloud (nur Konten mit Recht „cloud.access“; Kennung = feste Konto-Nummer, Anzeige = GhostNode-Name; nie Admin über die Anmeldung)"
+                ok "„Mit GhostID anmelden“ in Nextcloud (nur Konten mit Recht „cloud.access“; Kennung = feste Konto-Nummer, Anzeige = GhostNode-Name; nie Admin über die Anmeldung)"
             else warn "Anbieter „$NC_PROVIDER“ in user_oidc nicht eingetragen – Protokoll: $NC_LOG"; fi
         else
-            warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."
+            warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostID bleibt aus."
         fi
     fi
-    [ "$NC_SSO" = 0 ] && [ "$was" = 1 ] && warn "Anmeldung mit GhostNode war an und ist jetzt aus – Details oben."
+    [ "$NC_SSO" = 0 ] && [ "$was" = 1 ] && warn "Anmeldung mit GhostID war an und ist jetzt aus – Details oben."
     return 0
 }
 nc_mail() {   # Mailversand über die eingerichtete (umgeschaltete) Mailcow – sonst nur Hinweis. Passwort nur über stdin → config.php
@@ -1151,7 +1151,7 @@ oidc = {}
 for uid, info in users.items():
     if uid == admin or not re.fullmatch(r"[0-9]{1,12}", uid): continue
     info = info if isinstance(info, dict) else {}
-    if str(info.get("backend", "")) != "user_oidc": continue   # nur Konten der GhostNode-Anmeldung – im Zweifel nie anfassen
+    if str(info.get("backend", "")) != "user_oidc": continue   # nur Konten der GhostID-Anmeldung – im Zweifel nie anfassen
     oidc[uid] = info.get("enabled", True) is not False
 dis = sorted(u for u, en in oidc.items() if u not in allow and en and u not in ours)
 ena = sorted(u for u in ours if u in allow and u in oidc)
@@ -1323,7 +1323,7 @@ nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen
         echo "  ${c_b}Nextcloud:${c_0} https://$NC_HOST"
         echo "   1. DNS: $NC_HOST  A  $(public_ip 2>/dev/null || echo '<Server-IP>')  – ohne Eintrag kein Zertifikat (dann erneut: ghostnode nextcloud install)."
         echo "   2. Webseite → Zentrale → Rollen: Recht „cloud.access“ an die Rollen geben, die Nextcloud nutzen dürfen (auch dir selbst)."
-        echo "   3. Anmeldung: https://$NC_HOST → „Mit GhostNode anmelden“ (Notzugang: /login?direct=1 mit dem Notfall-Admin)."
+        echo "   3. Anmeldung: https://$NC_HOST → „Mit GhostID anmelden“ (Notzugang: /login?direct=1 mit dem Notfall-Admin)."
         echo "   4. Optional: Externer Speicher (Storage Box, EIGENER Sub-Account): ghostnode nextcloud speicher an --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN"
     fi
     nc_selfcheck || die "Nextcloud-Selbsttest fehlgeschlagen – Gründe oben (ghostnode nextcloud logs). Einrichtung ist sonst durchgelaufen; nach der Korrektur: ghostnode nextcloud update"
@@ -1670,13 +1670,13 @@ nc_sso_cmd() {   # ghostnode nextcloud sso [an|aus|status]
     nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
     nc_load
     case "${1:-status}" in
-        status) echo "Anmeldung in Nextcloud: $([ "$NC_SSO" = 1 ] && { [ "$NC_SSO_AUTO" = 1 ] && echo "nur GhostNode (automatische Weiterleitung, Recht cloud.access) – Notzugang https://$NC_HOST/login?direct=1" || echo 'GhostNode-Knopf + lokale Konten auf der Anmeldeseite'; } || echo 'nur lokale Konten (GhostNode nicht eingerichtet – ghostnode nextcloud update)')" ;;
+        status) echo "Anmeldung in Nextcloud: $([ "$NC_SSO" = 1 ] && { [ "$NC_SSO_AUTO" = 1 ] && echo "nur GhostID (automatische Weiterleitung, Recht cloud.access) – Notzugang https://$NC_HOST/login?direct=1" || echo 'GhostID-Knopf + lokale Konten auf der Anmeldeseite'; } || echo 'nur lokale Konten (GhostNode nicht eingerichtet – ghostnode nextcloud update)')" ;;
         an|aus)
-            [ "$1" = an ] && [ "$NC_SSO" != 1 ] && die "„Mit GhostNode anmelden“ ist in Nextcloud nicht eingerichtet – zuerst: ghostnode nextcloud update"
+            [ "$1" = an ] && [ "$NC_SSO" != 1 ] && die "„Mit GhostID anmelden“ ist in Nextcloud nicht eingerichtet – zuerst: ghostnode nextcloud update"
             NC_SSO_AUTO=$([ "$1" = an ] && echo 1 || echo 0)
             if [ "$NC_SSO" = 1 ]; then nc_sso_backends || die "Einstellung in user_oidc nicht übernommen – läuft Nextcloud? (ghostnode nextcloud status)"; fi
             nc_save; nc_state
-            ok "Nextcloud-Anmeldung: $([ "$1" = an ] && echo 'nur GhostNode (automatisch) · Notzugang /login?direct=1' || echo 'GhostNode-Knopf + lokale Konten')" ;;
+            ok "Nextcloud-Anmeldung: $([ "$1" = an ] && echo 'nur GhostID (automatisch) · Notzugang /login?direct=1' || echo 'GhostID-Knopf + lokale Konten')" ;;
         *) die "Aufruf: ghostnode nextcloud sso [an|aus|status]" ;;
     esac
 }
@@ -1878,7 +1878,7 @@ Nextcloud-Werkzeuge (auch in der Zentrale → Server → ☁️ Nextcloud → We
            app_update (nur bei offenem App-Store) · appstore status|an [MINUTEN]|aus · mimetype
  benutzer: aktivieren UID · deaktivieren UID · email UID ADRESSE · quota UID none|default|10GB · gruppe_rein UID GRUPPE · gruppe_raus UID GRUPPE
            zweifaktor_aus UID
- Nie hier: Passwörter (Anmeldung über GhostNode, Notzugang /login?direct=1), Konten anlegen/löschen, Apps installieren, Gruppe „admin“.
+ Nie hier: Passwörter (Anmeldung über GhostID, Notzugang /login?direct=1), Konten anlegen/löschen, Apps installieren, Gruppe „admin“.
  Aus der Zentrale nur RootAdmins: log, gruppe_rein, zweifaktor_aus, „alle“-Läufe und Konten der Nextcloud-Gruppe admin (im root-Terminal immer).
 TXT
 }
@@ -2024,7 +2024,7 @@ nc_status() {
     echo "${c_b}Nextcloud${c_0}  https://$NC_HOST"
     echo "  Version:     ${NC_INSTALLED:-?} (fest: $NC_VERSION, Abbild apache, Tag + Digest) · user_oidc ${NC_OIDC_APP:-–} (fest: $NC_OIDC_APP_VERSION) · Valkey ${NC_KV_IMAGE##*:}" | sed -E 's/@sha256:[0-9a-f]{64}//g'
     echo "  Dienst:      $(is_active "$NC_UNIT" && echo läuft || echo aus) · $(nc_health && echo 'antwortet' || echo 'antwortet nicht') auf 127.0.0.1:$NC_PORT · Hintergrundjobs: $(is_active "$NC_UNIT-cron.timer" && echo 'Timer aktiv' || echo 'Timer aus')"
-    echo "  Anmeldung:   $([ "$NC_SSO" = 1 ] && { [ "$NC_SSO_AUTO" = 1 ] && echo 'nur GhostNode (automatisch, Recht cloud.access)' || echo 'GhostNode-Knopf + lokale Konten'; } || echo 'nur lokale Konten') · Notzugang /login?direct=1 ($NC_ADMIN_NAME, $NC_ADMIN_FILE)"
+    echo "  Anmeldung:   $([ "$NC_SSO" = 1 ] && { [ "$NC_SSO_AUTO" = 1 ] && echo 'nur GhostID (automatisch, Recht cloud.access)' || echo 'GhostID-Knopf + lokale Konten'; } || echo 'nur lokale Konten') · Notzugang /login?direct=1 ($NC_ADMIN_NAME, $NC_ADMIN_FILE)"
     echo "  Mail:        $([ "$NC_MAIL" = mailcow ] && echo 'über Mailcow (no-reply)' || echo 'aus (keine umgeschaltete Mailcow)')"
     echo "  Speicher:    Daten lokal $NC_DATA/data ($(du -sh "$NC_DATA/data" 2>/dev/null | cut -f1 || echo ?)) · externer Speicher (Storage Box): $([ "$NC_SPEICHER" = 1 ] && echo an || echo aus)"
     echo "  Backup:      Datenbank + config/ + App-Liste täglich$([ "$NC_DATA_BACKUP" = 1 ] && echo ' + Datenordner' || echo " – Datenordner NICHT im täglichen Backup (NC_DATA_BACKUP='1' in $NC_CONF)")"

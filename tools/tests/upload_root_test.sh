@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC1111,SC2317   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht; Attrappen werden indirekt aufgerufen
 # SPDX-License-Identifier: AGPL-3.0-only
-# Tests für 📤 GhostNode Upload auf dem Server (Block „gn-upload“, server/module/62-upload.sh): Einbindung in install/update/certs/check,
+# Tests für 📤 GhostDrop auf dem Server (Block „gn-upload“, server/module/62-upload.sh): Einbindung in install/update/certs/check,
 # Einrichtung mit Attrappen (Ordner, Rechte, statische Teile, upload.conf erst mit DNS) und – wenn nginx da ist – der echte Server-Block
 # in einem Wegwerf-nginx auf 127.0.0.1: Köpfe, Content-Type ohne Raten, 451/410/404, kein PHP, keine Ordnerliste, nur GET/HEAD.
 # Dateien legt die echte Webseite (PHP, SQLite im Wegwerf-Ordner) an. Nichts unter /etc. Aufruf: bash tools/tests/upload_root_test.sh
@@ -22,9 +22,9 @@ bash -n "$REPO/server/module/62-upload.sh"; t $(( $? == 0 )) "bash -n 62-upload.
 # ---- Einbindung
 E="$REPO/server/ghostnode-root.sh"
 [ "$(grep -c '^gn_modul_ok 62-upload.sh && . "$GN_MOD_DIR/62-upload.sh"' "$E")" = 1 ]; t $(( $? == 0 )) "Modul genau einmal geladen"
-[ "$(grep -c 'upl_web_setup || warn' "$E")" = 2 ]; t $(( $? == 0 )) "install und update richten GhostNode Upload ein"
+[ "$(grep -c 'upl_web_setup || warn' "$E")" = 2 ]; t $(( $? == 0 )) "install und update richten GhostDrop ein"
 has "$RSRC" 'want web && \[ "$FRONT" = nginx \]; then all+=("up.$DOMAIN"); fi' "Zertifikat: Name up.<domain>"
-has "$RSRC" 'if declare -F upl_check >/dev/null; then upl_check; fi' "ghostnode check prüft GhostNode Upload"
+has "$RSRC" 'if declare -F upl_check >/dev/null; then upl_check; fi' "ghostnode check prüft GhostDrop"
 has "$RSRC" 'if \[ "$kind" = upload \]; then upl_nginx_body "$port"; return; fi' "nginx_site kennt die Art „upload“"
 ! root_func upl_nginx_body | grep -vF 'return 302 https://$DOMAIN/upload.php' | grep -nE 'fastcgi_pass|proxy_pass|uwsgi_pass|scgi_pass|\.php|php-fpm|include '; t $(( $? == 0 )) "Server-Block ohne PHP und ohne Weiterleitung an Programme"
 
@@ -43,7 +43,7 @@ DNS_OK=1; dns_ok() { [ "$DNS_OK" = 1 ]; }
 setup_tls() { echo "TLS" >> "$OUT"; }
 
 FRONT=apache; : > "$OUT"; upl_web_setup; t $(( $? == 0 )) "Apache vorne: kein Abbruch"
-has "$OUT" 'WARN GhostNode Upload (up.gn.example.test) gibt es nur mit nginx' "Apache vorne: Hinweis, nichts eingerichtet"
+has "$OUT" 'WARN GhostDrop (up.gn.example.test) gibt es nur mit nginx' "Apache vorne: Hinweis, nichts eingerichtet"
 [ ! -e "$T/upl" ]; t $(( $? == 0 )) "Apache vorne: kein Ordner angelegt"
 FRONT=nginx
 DNS_OK=0; : > "$OUT"; upl_web_setup
@@ -56,15 +56,15 @@ ok_sub=1; for d in f t v b g; do [ "$(st "$T/upl/pub/$d")" = "$WU 755" ] || ok_s
 for f in up.css 404.html 410.html 451.html; do [ "$(st "$T/upl/pub/assets/$f")" = "root 644" ] || t 0 "assets/$f 0644 root"; done
 ! grep -q '@SITE@' "$T"/upl/pub/assets/*.html && grep -q 'https://gn.example.test/datenschutz.php' "$T/upl/pub/assets/451.html"; t $(( $? == 0 )) "Fehlerseiten: Link zur Webseite eingesetzt"
 DNS_OK=1; : > "$OUT"; upl_web_setup
-has "$OUT" 'OK GhostNode Upload: https://up.gn.example.test' "mit DNS (ohne Zertifikat): eingerichtet"
+has "$OUT" 'OK GhostDrop: https://up.gn.example.test' "mit DNS (ohne Zertifikat): eingerichtet"
 [ "$(cat "$T/upl/upload.conf")" = "$(printf 'host=up.gn.example.test\nsite=https://gn.example.test')" ] && [ "$(st "$T/upl/upload.conf")" = "root 644" ]; t $(( $? == 0 )) "upload.conf: host + site, root 0644"
-: > "$OUT"; upl_web_setup; upl_web_setup; t $(( $(grep -c '^OK GhostNode Upload' "$OUT") == 2 )) "idempotent (zweimal ohne Fehler)"
-DOMAIN='x;rm -rf /'; : > "$OUT"; upl_web_setup; has "$OUT" 'WARN GhostNode Upload: DOMAIN fehlt' "kaputte DOMAIN: nichts eingerichtet"; DOMAIN=gn.example.test
+: > "$OUT"; upl_web_setup; upl_web_setup; t $(( $(grep -c '^OK GhostDrop' "$OUT") == 2 )) "idempotent (zweimal ohne Fehler)"
+DOMAIN='x;rm -rf /'; : > "$OUT"; upl_web_setup; has "$OUT" 'WARN GhostDrop: DOMAIN fehlt' "kaputte DOMAIN: nichts eingerichtet"; DOMAIN=gn.example.test
 WANT="db"; : > "$NGX_CALLS"; upl_web_setup; [ ! -s "$NGX_CALLS" ]; t $(( $? == 0 )) "ohne Rolle web: nichts"; WANT="web"
 # ghostnode check
 http_code() { case "$2" in /assets/up.css) echo 200 ;; /index.php) echo 404 ;; *) echo 000 ;; esac; }
-: > "$OUT"; upl_check; has "$OUT" 'OK GhostNode Upload https://up.gn.example.test (statisch)' "check: statisch erreichbar"; has "$OUT" 'OK GhostNode Upload: kein PHP (404)' "check: kein PHP"
-http_code() { echo 200; }; : > "$OUT"; upl_check; has "$OUT" 'FAIL GhostNode Upload: /index.php → 200' "check: meldet, wenn PHP antworten würde"
+: > "$OUT"; upl_check; has "$OUT" 'OK GhostDrop https://up.gn.example.test (statisch)' "check: statisch erreichbar"; has "$OUT" 'OK GhostDrop: kein PHP (404)' "check: kein PHP"
+http_code() { echo 200; }; : > "$OUT"; upl_check; has "$OUT" 'FAIL GhostDrop: /index.php → 200' "check: meldet, wenn PHP antworten würde"
 DNS_OK=0; : > "$OUT"; upl_check; has "$OUT" 'WARN up.gn.example.test zeigt nicht auf diesen Server' "check: warnt ohne DNS"; DNS_OK=1
 
 # ---- K1: root folgt nie symbolischen Links in Ordnern, die der Web-Benutzer verändern kann (echte Links, echte Besitzer)
@@ -77,11 +77,11 @@ k1() {   # k1 NAME – Wegwerf-Upload-Ordner für einen Angriff
 k1 alt; mkdir -p "$UPL_DIR/pub/assets"; chown "$WU:" "$UPL_DIR/pub" "$UPL_DIR/pub/assets"; ln -s "$T/victim/datei" "$UPL_DIR/pub/assets/up.css"; ln -s "$T/victim" "$UPL_DIR/pub/f"
 upl_web_setup
 [ "$(vic)" = "$V0" ] && [ "$(cat "$T/victim/datei")" = geheim ]; t $(( $? == 0 )) "alte Einrichtung mit Links: Ziel unverändert (Besitzer, Rechte, Inhalt)"
-has "$OUT" "WARN GhostNode Upload: $UPL_DIR/pub/f ist ein symbolischer Link" "Link pub/f gemeldet, nicht eingerichtet"
+has "$OUT" "WARN GhostDrop: $UPL_DIR/pub/f ist ein symbolischer Link" "Link pub/f gemeldet, nicht eingerichtet"
 [ "$(st "$UPL_DIR/pub")" = "root 755" ]; t $(( $? == 0 )) "pub zuerst auf root umgestellt"
 [ ! -L "$UPL_DIR/pub/assets/up.css" ] && [ "$(st "$UPL_DIR/pub/assets")" = "root 755" ]; t $(( $? == 0 )) "fremder assets-Ordner (mit Link) neu angelegt, root-eigen"
 [ ! -e "$UPL_DIR/upload.conf" ]; t $(( $? == 0 )) "bei Link: keine upload.conf"
-rm -f "$UPL_DIR/pub/f"; : > "$OUT"; upl_web_setup; has "$OUT" 'OK GhostNode Upload' "nach Entfernen des Links: Umstellung fertig"
+rm -f "$UPL_DIR/pub/f"; : > "$OUT"; upl_web_setup; has "$OUT" 'OK GhostDrop' "nach Entfernen des Links: Umstellung fertig"
 [ "$(st "$UPL_DIR/pub/f")" = "$WU 755" ] && [ "$(stat -c %U "$UPL_DIR/pub/assets/up.css")" = root ]; t $(( $? == 0 )) "alte Einrichtung umgestellt (pub/f Web-Benutzer, assets root)"
 # 2) pub selbst ein Link
 k1 pub; mkdir -p "$UPL_DIR"; ln -s "$T/victim" "$UPL_DIR/pub"; upl_web_setup

@@ -47,7 +47,7 @@ DR_WEB_SOCK=${DR_WEB_SOCK:-/run/php/ghostnode.sock}     # PHP-Pool der Webseite 
 DR_RULES_FIXED='["Nur volljährige Personen – niemals Minderjährige, auch nicht gezeichnet, angedeutet oder als „älter“ ausgegeben.","Nur mit dem Einverständnis aller gezeigten Personen."]'
 DR_RULES_PLACEHOLDER='["[Platzhalter darkroom.regeln – Text der Besitzerin folgt]"]'
 DR_RULE_REG='Eigene Registrierung nur mit Antrag: die Registrierung wird von der Moderation geprüft.'
-DR_RULE_REG_OFFEN='Eigene Registrierung offen: wer durch das Tor kommt (Verified 18+ über das GhostNode-Konto), kann ein eigenes Konto anlegen.'
+DR_RULE_REG_OFFEN='Eigene Registrierung offen: wer durch das Tor kommt (Verified 18+ über die GhostID), kann ein eigenes Konto anlegen.'
 
 dr_installed() { [ -f "$DR_PXF_CONF" ]; }
 
@@ -166,7 +166,7 @@ dr_tor_env() {
 dr_dotenv_over() {
     local mail=0; pxf_mail_mode >/dev/null && mail=1
     printf '%s\n' 'APP_NAME="GhostNode Darkroom"' \
-        'INSTANCE_DESCRIPTION="GhostNode Darkroom – nur mit Verified 18+ über das GhostNode-Konto, nichts davon ist öffentlich."' \
+        'INSTANCE_DESCRIPTION="GhostNode Darkroom – nur mit Verified 18+ über die GhostID, nichts davon ist öffentlich."' \
         ACTIVITY_PUB=false AP_REMOTE_FOLLOW=false AP_INBOX=false AP_OUTBOX=false AP_SHAREDINBOX=false NODEINFO=false WEBFINGER=false ATOM_FEEDS=false \
         OPEN_REGISTRATION=false PF_ALLOW_APP_REGISTRATION=false PF_LOGIN_WITH_MASTODON_ENABLED=false "INSTANCE_CUR_REG=$([ "$(pxf_reg)" = pruefung ] && echo true || echo false)" PF_ADMIN_INVITES_ENABLED=false \
         INSTANCE_DISCOVER_PUBLIC=false INSTANCE_PUBLIC_LOCAL_TIMELINE=false INSTANCE_PUBLIC_HASHTAGS=false INSTANCE_POST_EMBEDS=false INSTANCE_PROFILE_EMBEDS=false \
@@ -218,7 +218,7 @@ dr_settings() {
         $s::put("pixelfed.import.instagram.enabled", getenv("GN_IMPORT") === "1");
         $s::put("federation.activitypub.enabled", false); echo "GNSET=ok";' \
         GN_ALBUM="${PXF_ALBUM_LEN:-10}" GN_BIO="${PXF_BIO_LEN:-125}" GN_NAME="${PXF_NAME_LEN:-30}" GN_CAPTION="${PXF_CAPTION_LEN:-500}" GN_IMPORT="${PXF_IMPORT:-0}" \
-        GN_REG="$(pxf_reg)" GN_RULES="$rules" GN_DESC="GhostNode Darkroom – nur mit Verified 18+." GN_DESC_OLD="$(printf "%s\n" "GhostNode Darkroom – nur mit Verified 18+." "GhostNode Darkroom – nur mit Verified 18+ über das GhostNode-Konto, nichts davon ist öffentlich." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) \
+        GN_REG="$(pxf_reg)" GN_RULES="$rules" GN_DESC="GhostNode Darkroom – nur mit Verified 18+." GN_DESC_OLD="$(printf "%s\n" "GhostNode Darkroom – nur mit Verified 18+." "GhostNode Darkroom – nur mit Verified 18+ über die GhostID, nichts davon ist öffentlich." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) \
         2>>"$PXF_LOG" > "$PXF_HOME/.set.out" || true
     grep -q '^GNSET=ok' "$PXF_HOME/.set.out" 2>/dev/null || { rm -f "$PXF_HOME/.set.out"; warn "Darkroom: Regeln/Registrierung nicht gesetzt (Protokoll: $PXF_LOG)."; return 1; }
     rm -f "$PXF_HOME/.set.out"

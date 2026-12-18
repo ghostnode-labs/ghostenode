@@ -1,8 +1,8 @@
 <?php
 /**
- * 📝 Dokumente (CryptPad) – Teil der Webseite. CryptPad selbst (AGPL-3.0-or-later, github.com/cryptpad/cryptpad) läuft auf docs.<domain>
+ * 📝 GhostPad (CryptPad) – Teil der Webseite. CryptPad selbst (AGPL-3.0-or-later, github.com/cryptpad/cryptpad) läuft auf docs.<domain>
  * (Sandbox docs-sandbox.<domain>), eingerichtet mit „ghostnode docs install“ (Block „gn-docs“ in server/ghostnode-root.sh), und meldet sich
- * über „Mit GhostNode anmelden“ an: OIDC-App „docs“ (inc/modules/oidc.php), Recht docs.access, offizielles SSO-Plugin cryptpad/sso.
+ * über „Mit GhostID anmelden“ an: OIDC-App „docs“ (inc/modules/oidc.php), Recht docs.access, offizielles SSO-Plugin cryptpad/sso.
  *
  * Ende-zu-Ende-Verschlüsselung: CryptPad verschlüsselt im Browser. Die Webseite ist nur der Anmelde-Dienst – sie sieht keine Inhalte.
  * GhostNode verlangt in CryptPad zusätzlich ein eigenes CryptPad-Passwort (sso.js: cpPassword + forceCpPassword), denn ohne dieses

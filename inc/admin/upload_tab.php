@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Admin-Zentrale – „📤 Upload“ (GhostNode Upload, inc/modules/upload.php):
+ * Admin-Zentrale – „📤 Upload“ (GhostDrop, inc/modules/upload.php):
  *  • Zahlen (Dateien, Speicher, gesperrt, offene Meldungen, letzte 24 Std., Konten) und Stand der Subdomain.
  *  • Einstellungen (Recht system.manage): Uploads pausieren, Größe je Datei, Kontingent (Standard + je Rolle), Tagesgrenze, automatisch
  *    sperren ab N Meldungen und höchstens M je Stunde, Mindest-Freiplatz und Gesamtgrenze des Speichers.
@@ -53,7 +53,7 @@ function admin_upl_view(): void {
         . '@media (max-width:640px){.upa-set{grid-template-columns:minmax(0,1fr)}}@media (pointer:coarse){.upa-f .btn,.upa-f input[type=text],.upa-set input[type=number]{min-height:44px}}</style>';
     echo '<div class="grid">';
     // Zahlen + Stand
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// GhostNode Upload</span></div><dl class="upa-kv">'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// GhostDrop</span></div><dl class="upa-kv">'
         . '<dt>Subdomain</dt><dd>' . ($conf['host'] !== '' ? '<a href="https://' . $h($conf['host']) . '/" target="_blank" rel="noopener">' . $h($conf['host']) . '</a> ● eingerichtet' : '<span class="sv-bad">nicht eingerichtet</span> – DNS-Eintrag <code>up</code> anlegen, dann <code>ghostnode update</code>') . '</dd>'
         . '<dt>Zustand</dt><dd>' . (upl_panic() ? '⛔ Not-Aus – keine neuen Uploads' : ($s['paused'] ? '⏸ pausiert' : (upl_maintenance() ? '🛠 Wartung' : '● nimmt Uploads an'))) . '</dd>'
         . '<dt>Dateien</dt><dd>' . (int)$st['files'] . ' aktiv · ' . (int)$st['blocked'] . ' gesperrt · ' . (int)$st['deleted'] . ' gelöscht (410)</dd>'

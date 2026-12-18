@@ -263,7 +263,7 @@ mx_hs_yaml() {   # homeserver.yaml – enthält Geheimnisse (Datei 0600, Besitze
         oidc=$(cat <<EOF
 oidc_providers:
   - idp_id: $MX_IDP
-    idp_name: "GhostNode"
+    idp_name: "GhostID"
     discover: true
     issuer: "https://${DOMAIN:-$MX_SERVER_NAME}"
     client_id: "$(mx_env_get MX_OIDC_CLIENT_ID)"
@@ -738,9 +738,9 @@ mx_cert() {   # ein Zertifikat für matrix.<domain> + chat.<domain> (Webroot wie
 mx_web() { ( cd /tmp && setsid -w runuser -u "$APP_USER" -- "$@" ) </dev/null 200>&- 9>&-; }   # Werkzeug der Webseite als Web-Benutzer
 mx_sso() {   # OIDC-App „matrix“ auf der Webseite (Recht chat.access) → Zugang in $MX_ENV + homeserver.yaml; ohne Webseite/HTTPS bleibt es aus
     MX_SSO=0
-    if ! want web; then warn "Webseite läuft nicht auf diesem Server – „Mit GhostNode anmelden“ bleibt aus (niemand kann sich anmelden)."; return 0; fi
+    if ! want web; then warn "Webseite läuft nicht auf diesem Server – „Mit GhostID anmelden“ bleibt aus (niemand kann sich anmelden)."; return 0; fi
     [ -f "$WEB_DIR/$MX_TOOL" ] || { warn "Webseite zu alt für GhostChat – zuerst: ghostnode update"; return 0; }
-    [ -s "$MX_LE_LIVE/$MX_HOST/fullchain.pem" ] || { warn "„Mit GhostNode anmelden“ erst mit HTTPS für $MX_HOST."; return 0; }
+    [ -s "$MX_LE_LIVE/$MX_HOST/fullchain.pem" ] || { warn "„Mit GhostID anmelden“ erst mit HTTPS für $MX_HOST."; return 0; }
     local rot=() out cid sec
     [ -n "$(mx_env_get MX_OIDC_SECRET)" ] || rot=(--rotate)
     out=$(mx_web php "$WEB_DIR/$MX_TOOL" ensure "--url=https://$MX_HOST" "--web=https://$MX_WEB_HOST" "--foederation=${MX_FED:-0}" "${rot[@]}" 2>>"$MX_LOG") || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung bleibt aus."; return 0; }
@@ -751,7 +751,7 @@ mx_sso() {   # OIDC-App „matrix“ auf der Webseite (Recht chat.access) → Zu
     if [ -n "$sec" ]; then mx_env_set MX_OIDC_CLIENT_ID="$cid" MX_OIDC_SECRET="$sec"; else mx_env_set MX_OIDC_CLIENT_ID="$cid"; fi
     [[ "$(mx_env_get MX_OIDC_SECRET)" =~ ^gns_[0-9a-f]{48}$ ]] || { warn "OIDC-Geheimnis fehlt oder ist ungültig – Anmeldung bleibt aus."; return 0; }
     MX_SSO=1
-    ok "„Mit GhostNode anmelden“ (nur Konten mit Recht chat.access; gesperrte/gebannte nie)"
+    ok "„Mit GhostID anmelden“ (nur Konten mit Recht chat.access; gesperrte/gebannte nie)"
 }
 mx_backup_hook() {
     install -d -m 0750 "$CONF_DIR/backup.d"
@@ -876,7 +876,7 @@ print(json.dumps({"base": e["MX_J_B"], "token": e["MX_J_T"], "idp": "oidc-'"$MX_
         mx_adm_tokens "$res" || true   # 💬 persönliche Zugänge der Zentrale nur für die Admins aus diesem Abgleich
         { declare -F sso_web_ok >/dev/null && sso_web_ok && printf '%s' "$res" | sso_web_tool log --dienst=matrix >/dev/null 2>&1; } || true
         if [ "$(sso_json "$res" '#granted')$(sso_json "$res" '#revoked')" != 00 ] || [ "${MX_ADMIN_LAUT:-0}" = 1 ]; then
-            ok "GhostChat-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+            ok "GhostChat-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostID · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
         fi
     fi
     mx_state || true
@@ -1576,7 +1576,7 @@ mx_adm_preflight() {
     [ -e "$MX_ADM_SOCK" ] || die "PHP-Pool der Webseite ($MX_ADM_SOCK) fehlt – zuerst: ghostnode update"
     nginx -V 2>&1 | grep -q -- '--with-http_auth_request_module' || die "nginx ohne auth_request-Modul – ohne Tor wird der GhostChat-Admin nicht eingerichtet."
     [ -s "$MX_LE_LIVE/$MX_HOST/fullchain.pem" ] || die "GhostChat hat noch kein HTTPS-Zertifikat – zuerst: ghostnode matrix install"
-    [ "${MX_SSO:-0}" = 1 ] || warn "„Mit GhostNode anmelden“ ist in GhostChat noch aus – im GhostChat-Admin kann sich so niemand anmelden."
+    [ "${MX_SSO:-0}" = 1 ] || warn "„Mit GhostID anmelden“ ist in GhostChat noch aus – im GhostChat-Admin kann sich so niemand anmelden."
     return 0
 }
 mx_adm_an() {
@@ -1587,7 +1587,7 @@ mx_adm_an() {
     mx_adm_env neu || die "Einstellung für die Webseite nicht geschrieben – GhostChat-Admin bleibt aus."
     if ! mx_mit_sperre mx_nginx_write leise; then rm -f "$MX_ADM_ENV"; die "nginx-Konfiguration fehlerhaft – zurückgenommen, GhostChat-Admin bleibt aus: ${MX_NGINX_WHY:-?}"; fi
     ok "GhostChat-Admin an: https://$MX_WEB_HOST/admin/ – nur RootAdmins + Besitzerin, frische Bestätigung (Passwort + 2FA/Passkey), Not-Aus → 503"
-    echo "  Anmeldung dort: „Mit GhostNode anmelden“ mit dem eigenen Matrix-Konto (Synapse-Admin über den Abgleich: ghostnode superuser …)."
+    echo "  Anmeldung dort: „Mit GhostID anmelden“ mit dem eigenen Matrix-Konto (Synapse-Admin über den Abgleich: ghostnode superuser …)."
     echo "  /_synapse/admin bleibt von außen gesperrt; 🔞-Räume sind im GhostChat-Admin unsichtbar (nur die Besitzerin mit Darkroom-Zugang)."
 }
 mx_adm_aus() {

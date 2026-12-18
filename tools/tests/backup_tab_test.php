@@ -58,8 +58,8 @@ t($l['rc'] === 2 && $l['web'], 'letzter Lauf: Auftrag aus der Webseite zählt');
 $base = mktime(12, 0, 0, 6, 10, 2026);
 t(bk_next_run($base) === mktime(3, 17, 0, 6, 11, 2026) && bk_next_run(mktime(2, 0, 0, 6, 10, 2026)) === mktime(3, 17, 0, 6, 10, 2026), 'nächster Lauf: täglich 03:17');
 t(bk_keep_days($good) === 14 && bk_keep_days([]) === 14 && bk_keep_days(['backup' => ['keep_days' => '9']]) === 14, 'Aufbewahrung: 14 Tage (nur Zahl vom Agent)');
-t(bk_hooks(['backup' => ['hooks' => ['mastodon', '<b>', '../x', 'pelican']]]) === ['mastodon' => 'Mastodon', 'pelican' => 'Gameserver-Panel (Pelican)'], 'Hooks: ungültige Namen verworfen');
-t(bk_hooks($good) === ['mastodon' => 'Mastodon', 'pelican' => 'Gameserver-Panel (Pelican)', 'eigenes' => 'eigenes'], 'Hooks: bekannte Namen beschriftet, unbekannte bleiben');
+t(bk_hooks(['backup' => ['hooks' => ['mastodon', '<b>', '../x', 'pelican']]]) === ['mastodon' => 'Mastodon', 'pelican' => 'GhostServers (Pelican)'], 'Hooks: ungültige Namen verworfen');
+t(bk_hooks($good) === ['mastodon' => 'Mastodon', 'pelican' => 'GhostServers (Pelican)', 'eigenes' => 'eigenes'], 'Hooks: bekannte Namen beschriftet, unbekannte bleiben');
 
 // ---------- Gesamtzustand
 $web = [['name' => 'auto_x.zip', 'time' => $now - 3600, 'size' => 2048]];
@@ -206,7 +206,7 @@ t(str_contains($sc, 'sz-l') && str_contains($sc, 'ghostnode-2026-12-05_0317.tar.
     'Server-Backups: Liste ohne Download-Link, Hinweis auf Ort und Verschlüsselung');
 t(str_contains($sc, 'value="bk_do"') && str_contains($sc, 'value="backup"') && substr_count($sc, 'btn-gold') === 1 && !str_contains($sc, 'name="otp"'), 'Server-Backups: „Jetzt sichern“ (eine hervorgehobene Aktion, ohne Server-Code)');
 $pc = bk_parts_card($good);
-t(str_contains($pc, 'sz-s') && str_contains($pc, 'Mastodon') && str_contains($pc, 'Gameserver-Panel (Pelican)') && str_contains($pc, 'backup.d/eigenes.sh') && str_contains($pc, 'Einstellungen (/etc/ghostnode)'), 'Enthalten: feste Teile + Hooks');
+t(str_contains($pc, 'sz-s') && str_contains($pc, 'Mastodon') && str_contains($pc, 'GhostServers (Pelican)') && str_contains($pc, 'backup.d/eigenes.sh') && str_contains($pc, 'Einstellungen (/etc/ghostnode)'), 'Enthalten: feste Teile + Hooks');
 $cc = bk_cloud_card($good, $now);
 t(str_contains($cc, 'sz-l') && substr_count($cc, 'value="cloud_test"') === 3 && substr_count($cc, 'value="cloud_off"') === 2 && substr_count($cc, 'value="cloud_on"') === 1
   && str_contains($cc, 'value="cloud_upload" disabled'), 'Cloud-Ziele: Test, Hochladen (nur wenn an), An/Aus je Ziel');

@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für die interaktiven Spielkarten des 🎮 Game Hub (Phase 2: inc/modules/gamehub_maps*.php, gamehub.php?map=…, assets/js/gamehub-map.js) – NUR mit Attrappen
+ * Tests für die interaktiven Spielkarten des 🎮 GhostGames (Phase 2: inc/modules/gamehub_maps*.php, gamehub.php?map=…, assets/js/gamehub-map.js) – NUR mit Attrappen
  * (selbst gezeichnete Testbilder per GD, Testkonten im Wegwerf-Ordner, kein Netz).
  *   php tools/tests/gamehub_maps_test.php            (SQLite)      ·      php tools/ci/my.php tools/tests/gamehub_maps_test.php   (MySQL/MariaDB)
  * Geprüft: Tabellen/Migration, Prüfregeln (Text, Links, Farbe, Symbol, Koordinaten), Bild-Upload (Typ, Größe, Metadaten, Fremddaten), Rechte, Prüf-Warteschlange,
@@ -400,7 +400,7 @@ try {
     // Admin
     $jad = $login('mod');
     $r = http('GET', '/admin.php?tab=gamehub', $jad);
-    t($r['code'] === 200 && (str_contains($r['body'], 'Karten &amp; Marker') || str_contains($r['body'], 'Karten in Prüfung')), 'Admin → Game Hub: Karten-Kennzahlen und Hinweis (mit Recht gamehub.moderate)');
+    t($r['code'] === 200 && (str_contains($r['body'], 'Karten &amp; Marker') || str_contains($r['body'], 'Karten in Prüfung')), 'Admin → GhostGames: Karten-Kennzahlen und Hinweis (mit Recht gamehub.moderate)');
     $st = gh_stats();
     t($st['maps'] >= 2 && $st['markers'] >= 3 && isset($st['maps_pending'], $st['markers_pending']), 'gh_stats liefert Karten-/Marker-Zahlen');
     $ge = (string)file_get_contents($root . '/gamehub.php');

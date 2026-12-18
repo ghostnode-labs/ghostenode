@@ -2,10 +2,10 @@
 /**
  * Nexus-Konto & Altersfreigabe („Verified 18+“) – zentrales Konto der VRC-Nexus-App auf GhostNode.
  *
- *  - Konto = VRChat-User-ID. Verknüpfen (Besitzerin 2026-12-11) NUR über das GhostNode-Konto: die App meldet sich mit GhostNode an
+ *  - Konto = VRChat-User-ID. Verknüpfen (Besitzerin 2026-12-11) NUR über die GhostID: die App meldet sich mit GhostID an
  *    (OAuth, eingebaute App „GhostNode Apps“, Token gno_…) und ruft act=link_gn auf. Die VRChat-ID nimmt die Webseite ausschließlich
  *    aus dem VRChat-Konto, das dieser Benutzer auf der Webseite verbunden hat („mit VRChat anmelden“ = Nachweis, dass es seins ist,
- *    vrc_account()); die mitgeschickte ID dient nur zum Abgleich. Ein GhostNode-Konto je VRChat-Konto (vrc_save_account()).
+ *    vrc_account()); die mitgeschickte ID dient nur zum Abgleich. Eine GhostID je VRChat-Konto (vrc_save_account()).
  *    Der frühere Nachweis per Code in der VRChat-Bio (link_start/link_finish, a=code/a=verify) ist abgeschaltet (410) – die Tabelle
  *    nexus_codes bleibt als Altbestand stehen. Der Weg ohne Nachweis (a=register) bleibt aus.
  *    Kein Passwort; je Gerät ein Konto-Token (nur als SHA-256 gespeichert, widerrufbar). Schon ausgegebene Geräte-Tokens bleiben gültig.
@@ -102,37 +102,37 @@ function nx_device_token(string $vrc_id, string $device, int $gn_uid = 0): strin
     return $token;
 }
 /**
- * Besitzerin 2026-12-11: „Mit GhostNode verbinden“ – der EINZIGE Weg zu einem Geräte-Token.
+ * Besitzerin 2026-12-11: „Mit GhostID verbinden“ – der EINZIGE Weg zu einem Geräte-Token.
  * $key = [Schlüssel-Zeile, Benutzer] aus wa_auth() (inc/modules/webapi.php – gleiche Prüfung wie die Web-API: Token bekannt, Konto aktiv).
  * Zusätzlich: nur ein gno_-Token der eingebauten App „GhostNode Apps“ (VRC Nexus) mit Recht „read“ – keine eigenen API-Schlüssel,
  * keine fremden OAuth-Apps. Die VRChat-ID kommt NUR aus vrc_account(<Benutzer des Tokens>); $vrc_id der App dient nur zum Abgleich.
  * Vergibt NIE 18+ (nx_account_ensure legt Konten ohne Freigabe an; eine bestehende Freigabe bleibt, wie sie ist).
  */
 function nx_link_gn(?array $key, string $vrc_id, string $device = ''): array {
-    if (!$key) throw new NxLinkError('Bitte in VRC Nexus mit deinem GhostNode-Konto anmelden.', 401, ['gn_login' => true]);
+    if (!$key) throw new NxLinkError('Bitte in VRC Nexus mit deiner GhostID anmelden.', 401, ['gn_login' => true]);
     [$k, $user] = $key;
-    if (!nx_gn_app_key($k)) throw new NxLinkError('Das Nexus-Konto verbindest du nur über die VRC-Nexus-App mit deiner GhostNode-Anmeldung – nicht mit einem eigenen API-Schlüssel oder einer fremden App.', 403, ['gn_login' => true]);
-    if (!in_array('read', (array)$k['scopes'], true)) throw new NxLinkError('Der GhostNode-Anmeldung fehlt das Recht „Lesen“ – bitte in der App neu bei GhostNode anmelden.', 403, ['gn_login' => true]);
+    if (!nx_gn_app_key($k)) throw new NxLinkError('Das Nexus-Konto verbindest du nur über die VRC-Nexus-App mit deiner GhostID-Anmeldung – nicht mit einem eigenen API-Schlüssel oder einer fremden App.', 403, ['gn_login' => true]);
+    if (!in_array('read', (array)$k['scopes'], true)) throw new NxLinkError('Der GhostID-Anmeldung fehlt das Recht „Lesen“ – bitte in der App neu bei GhostNode anmelden.', 403, ['gn_login' => true]);
     $uid = (int)$user['id'];
     if (nw_rate_over('lg|' . $uid, 6)) throw new NxLinkError('Zu viele Versuche für dieses Konto – kurz warten.', 429);
     $acc = vrc_account($uid);
     $vid = strtolower(trim((string)($acc['vrc_id'] ?? '')));
     if (!$acc || !nx_uid_ok($vid))
-        throw new NxLinkError('Verbinde zuerst auf der Webseite dein VRChat-Konto (Dashboard → VRC Nexus → mit VRChat anmelden) und klicke danach noch einmal „Mit GhostNode verbinden“.', 409, ['need_vrc' => true, 'url' => 'nexus.php']);
+        throw new NxLinkError('Verbinde zuerst auf der Webseite dein VRChat-Konto (Dashboard → VRC Nexus → mit VRChat anmelden) und klicke danach noch einmal „Mit GhostID verbinden“.', 409, ['need_vrc' => true, 'url' => 'nexus.php']);
     $given = strtolower(trim($vrc_id));
     $name = trim((string)($acc['display_name'] ?? ''));
     if (!nx_uid_ok($given) || !hash_equals($vid, $given))
-        throw new NxLinkError('Die App ist mit dem VRChat-Konto ' . (nx_uid_ok($given) ? $given : '(unbekannt)') . ' angemeldet, dein GhostNode-Konto „' . (string)($user['username'] ?? '') . '“ ist aber mit '
+        throw new NxLinkError('Die App ist mit dem VRChat-Konto ' . (nx_uid_ok($given) ? $given : '(unbekannt)') . ' angemeldet, deine GhostID „' . (string)($user['username'] ?? '') . '“ ist aber mit '
             . ($name !== '' ? '„' . $name . '“ (' . $vid . ')' : $vid) . ' verbunden. Melde dich in der App mit diesem VRChat-Konto an oder verbinde auf der Webseite das richtige (Dashboard → VRC Nexus).', 409, ['mismatch' => true, 'url' => 'nexus.php']);
-    if (count(vrc_users_for($vid)) > 1)   // Altbestand: dieselbe VRChat-ID an mehreren GhostNode-Konten → nicht raten, Team löst es
-        throw new NxLinkError('Dieses VRChat-Konto ist auf der Webseite mit mehreren GhostNode-Konten verbunden. Pro VRChat-Konto ist nur eines erlaubt – trenne die Verbindung bei den anderen Konten (Dashboard → VRC Nexus) oder wende dich an das Team.', 409, ['ambiguous' => true]);
+    if (count(vrc_users_for($vid)) > 1)   // Altbestand: dieselbe VRChat-ID an mehreren GhostIDs → nicht raten, Team löst es
+        throw new NxLinkError('Dieses VRChat-Konto ist auf der Webseite mit mehreren GhostIDs verbunden. Pro VRChat-Konto ist nur eines erlaubt – trenne die Verbindung bei den anderen Konten (Dashboard → VRC Nexus) oder wende dich an das Team.', 409, ['ambiguous' => true]);
     $prev = nx_account($vid);
     if ($prev && !empty($prev['banned'])) throw new NxLinkError('Dieses Konto ist gesperrt.', 403);
     nx_gn_live_check($uid, $acc, $vid);   // die gespeicherte Verbindung allein ist kein dauerhafter Nachweis
-    $a = nx_account_ensure($vid, $name, 'GhostNode-Konto #' . $uid);
+    $a = nx_account_ensure($vid, $name, 'GhostID #' . $uid);
     if (!empty($a['banned'])) throw new NxLinkError('Dieses Konto ist gesperrt.', 403);
     $dev = mb_substr(trim($device), 0, 60);
-    nw_log($vid, 'Gerät verknüpft (GhostNode-Konto)', $vid, $dev);
+    nw_log($vid, 'Gerät verknüpft (GhostID)', $vid, $dev);
     audit('Nexus: Gerät verbunden (GhostNode)', $vid . ($dev !== '' ? ' · ' . $dev : ''), 'info', $user);
     return ['token' => nx_device_token($vid, $device, $uid), 'account' => nx_public(nx_account($vid))];
 }
@@ -141,7 +141,7 @@ function nx_link_gn(?array $key, string $vrc_id, string $device = ''): array {
  * (GET /auth/user mit seiner eigenen Sitzung; Test-Haken wie in nx_web_verify18). Abgelaufen/andere ID → 409 need_vrc, Netzfehler → 503.
  */
 function nx_gn_live_check(int $uid, array $acc, string $vid): void {
-    $relogin = 'Deine VRChat-Verbindung auf der Webseite ist nicht mehr gültig. Melde dich auf der Webseite neu mit VRChat an (Dashboard → VRC Nexus → mit VRChat anmelden) und klicke danach noch einmal „Mit GhostNode verbinden“.';
+    $relogin = 'Deine VRChat-Verbindung auf der Webseite ist nicht mehr gültig. Melde dich auf der Webseite neu mit VRChat an (Dashboard → VRC Nexus → mit VRChat anmelden) und klicke danach noch einmal „Mit GhostID verbinden“.';
     try {
         $me = nx_vrc_mock('self:' . $uid, '/auth/user');
         if ($me === null) {
@@ -157,7 +157,7 @@ function nx_gn_live_check(int $uid, array $acc, string $vid): void {
     if (strtolower((string)($me['id'] ?? '')) !== $vid) throw new NxLinkError($relogin, 409, ['need_vrc' => true, 'url' => 'nexus.php']);
 }
 /**
- * Über GhostNode verbundenes Gerät (gn_uid > 0) noch gültig? Das GhostNode-Konto muss aktiv sein und weiterhin mit dieser VRChat-ID
+ * Über GhostNode verbundenes Gerät (gn_uid > 0) noch gültig? Die GhostID muss aktiv sein und weiterhin mit dieser VRChat-ID
  * verbunden bzw. die ID an keinem anderen Konto hängen (Absicherung zusätzlich zum Widerruf an den Stellen Trennen/Sperren/Lösen/Löschen). Alte Geräte (gn_uid = 0) immer gültig.
  */
 function nx_gn_device_ok(int $gn_uid, string $vid): bool {
@@ -180,9 +180,9 @@ function nx_gn_app_key(array $k): bool {
     return (int)$st->fetchColumn() > 0;
 }
 /** Besitzerin 2026-12-11: die Bio-Prüfung ist ganz raus – alte Wege (link_start, link_finish, a=code, a=verify) bekommen 410 mit diesem Hinweis */
-const NX_BIO_GONE = 'Die Prüfung über einen Code in der VRChat-Bio gibt es nicht mehr. Bitte VRC Nexus aktualisieren und das Nexus-Konto mit „Mit GhostNode verbinden“ verbinden (dein GhostNode-Konto muss mit deinem VRChat-Konto verbunden sein: Dashboard → VRC Nexus → mit VRChat anmelden).';
+const NX_BIO_GONE = 'Die Prüfung über einen Code in der VRChat-Bio gibt es nicht mehr. Bitte VRC Nexus aktualisieren und das Nexus-Konto mit „Mit GhostID verbinden“ verbinden (deine GhostID muss mit deinem VRChat-Konto verbunden sein: Dashboard → VRC Nexus → mit VRChat anmelden).';
 /** 9.4: Verbinden ohne Nachweis gibt es nicht mehr (alte App-Versionen bekommen diesen Hinweis) */
-const NX_REGISTER_GONE = 'Diese App-Version verbindet das Nexus-Konto noch ohne Nachweis – das geht aus Sicherheitsgründen nicht mehr. Bitte VRC Nexus aktualisieren und das Konto mit „Mit GhostNode verbinden“ neu verbinden.';
+const NX_REGISTER_GONE = 'Diese App-Version verbindet das Nexus-Konto noch ohne Nachweis – das geht aus Sicherheitsgründen nicht mehr. Bitte VRC Nexus aktualisieren und das Konto mit „Mit GhostID verbinden“ neu verbinden.';
 function nx_register(string $vrc_id, string $name, string $device): array { throw new NxError(NX_REGISTER_GONE); }
 /** Konto-Token → Konto (sonst Fehler) */
 function nx_auth(string $token): array {
@@ -194,7 +194,7 @@ function nx_auth(string $token): array {
     $st->closeCursor();
     $id = (string)($dev['vrc_id'] ?? '');
     if ($id === '') throw new NxError('Nicht angemeldet.');
-    if (!nx_gn_device_ok((int)($dev['gn_uid'] ?? 0), $id)) {   // GhostNode-Konto gesperrt/gelöscht oder VRChat getrennt → Gerät weg
+    if (!nx_gn_device_ok((int)($dev['gn_uid'] ?? 0), $id)) {   // GhostID gesperrt/gelöscht oder VRChat getrennt → Gerät weg
         nx_db()->prepare('DELETE FROM nexus_devices WHERE token_hash = ?')->execute([$h]);
         throw new NxError('Nicht angemeldet.');
     }
@@ -376,7 +376,7 @@ function nx_public(array $a): array {
         'nsfw_on' => $v && !empty($a['nsfw_on']) && !nx_panic_on(), 'panic' => nx_panic_on(), 'private' => nx_private_on((string)$a['vrc_id']),   // Panik: Apps sperren 18+ beim nächsten Abgleich (gespeicherter Schalter bleibt) 'roles' => array_values(array_filter([$v ? 'Verified 18+' : '', nw_is_owner($a['vrc_id']) ? 'Admin' : ''])),
         'avatar_url' => nx_avatar_url((string)$a['vrc_id'])];
 }
-/** 9.6: Profilbild des verbundenen GhostNode-Kontos (inc/modules/avatar.php, absolute Adresse, 512 px) – null ohne Konto auf der Webseite */
+/** 9.6: Profilbild der verbundenen GhostID (inc/modules/avatar.php, absolute Adresse, 512 px) – null ohne Konto auf der Webseite */
 function nx_avatar_url(string $vrc_id): ?string {
     try { require_once __DIR__ . '/avatar.php'; return av_urls_for_vrc([$vrc_id], 512)[strtolower($vrc_id)] ?? null; } catch (Throwable $e) { return null; }
 }

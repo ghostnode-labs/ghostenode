@@ -4,14 +4,14 @@
  * 9.6 GhostNode-Bann (Besitzerin, 2026-12-04): EIN Bann je Person über alle Dienste – eigene Umsetzung.
  *
  * Ein Bann gehört zu einer Person und hat verknüpfte Konten (ban_links):
- *   user    = Webseiten-Konto (Konto-Nummer)            alt = Zweitkonto, von der Verwaltung verknüpft (= Bann-Umgehung → dauerhaft)
+ *   user    = GhostID (Konto-Nummer)            alt = Zweitkonto, von der Verwaltung verknüpft (= Bann-Umgehung → dauerhaft)
  *   discord = Discord-ID (vom Konto automatisch)         vrc = VRChat-/Nexus-ID (usr_…)
  * Arten: dauerhaft („perm“) oder zeitlich begrenzt („temp“: 1 h, 24 h, 3 d, 7 d, 30 d oder eigenes Ende). Die vier Null-Toleranz-Gründe
  * sind immer dauerhaft; wird ein Zweitkonto als Umgehung verknüpft, wird eine Sperre dauerhaft. Temporäre Sperren laufen von selbst ab
  * (Aufgabe „bans“ + Prüfung beim Login).
  *
  * Wirkung (ban_apply_link) – nie wird etwas gelöscht, was die Person zurückbekommen soll:
- *   Webseite: users.active = 0, alle Sitzungen beendet; OAuth-/OIDC-Tokens („Mit GhostNode anmelden“) widerrufen; eigene API-Schlüssel
+ *   Webseite: users.active = 0, alle Sitzungen beendet; OAuth-/OIDC-Tokens („Mit GhostID anmelden“) widerrufen; eigene API-Schlüssel
  *   und App-Tokens bleiben gespeichert, sind aber über active = 0 gesperrt (wa_auth, nc_auth); offene Voice-Tokens geschlossen;
  *   Mailcow/Panel folgen active = 0 beim nächsten Abgleich (gesperrt, nicht gelöscht); Fediverse-Profil der Webseite aus.
  *   Nexus: nexus_accounts.banned = 1 (auch wenn es das Konto noch nicht gibt), 18+ aus, Geräte-Tokens entfernt.
@@ -45,7 +45,7 @@ const BAN_CATEGORIES = BAN_ZERO_TOLERANCE + [
     'other'      => 'Sonstiges',
 ];
 const BAN_PRESETS = ['1h' => [3600, '1 Stunde'], '24h' => [86400, '24 Stunden'], '3d' => [259200, '3 Tage'], '7d' => [604800, '7 Tage'], '30d' => [2592000, '30 Tage']];
-const BAN_LINK_KINDS = ['user' => 'Webseiten-Konto', 'alt' => 'Zweitkonto (Webseite)', 'discord' => 'Discord-ID', 'vrc' => 'VRChat-/Nexus-ID'];
+const BAN_LINK_KINDS = ['user' => 'GhostID', 'alt' => 'Zweitkonto (Webseite)', 'discord' => 'Discord-ID', 'vrc' => 'VRChat-/Nexus-ID'];
 const BAN_APPEAL_DAYS = 30;
 const BAN_JOB_MANUAL = -2;            // Auftrag angehalten: „manuell nötig“ (Grund in err), in der Zentrale „erneut versuchen“
 const BAN_JOB_GIVE_UP = 7 * 86400;    // allgemeine Fehler: Wiederholung bis 7 Tage, dann „manuell nötig“
@@ -93,7 +93,7 @@ function ban_target_label(array $b): string { return 'Bann #' . (int)$b['id'] . 
 
 // ---------------------------------------------------------------- Schutz
 
-/** Darf $actor dieses Webseiten-Konto bannen/verknüpfen? Wirft BanError. */
+/** Darf $actor diese GhostID bannen/verknüpfen? Wirft BanError. */
 function ban_guard_user(array $actor, int $uid): array {
     $t = user_load($uid);
     if (!$t) throw new BanError('Konto #' . $uid . ' gibt es nicht.');
@@ -108,7 +108,7 @@ function ban_guard_actor(?array $actor): array {
     if (!in_array('bans.manage', (array)($actor['permissions'] ?? []), true)) throw new BanError('Dafür fehlt das Recht „bans.manage“.');
     return $actor;
 }
-/** Webseiten-Konto aus „Name“, „@Name“, „#12“ oder „12“ */
+/** GhostID aus „Name“, „@Name“, „#12“ oder „12“ */
 function ban_resolve_user(string $who): int {
     $who = trim($who);
     if ($who === '') return 0;
@@ -184,7 +184,7 @@ function ban_apply_link(array $b, array $l): string {
             try { require_once __DIR__ . '/oauth.php'; $n = oa_revoke_grants($uid); } catch (Throwable $e) { /* OAuth nie benutzt */ }
             try { require_once __DIR__ . '/mcpconn.php'; $n += mcc_revoke_user($uid); } catch (Throwable $e) { /* Claude-Konnektoren nie benutzt */ }
             try { require_once __DIR__ . '/voice.php'; vo_tokens_revoke_open($uid); } catch (Throwable $e) { /* Voice nie benutzt */ }
-            try { require_once __DIR__ . '/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* Nexus nie benutzt */ }   // über GhostNode verbundene Nexus-Geräte
+            try { require_once __DIR__ . '/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* Nexus nie benutzt */ }   // über GhostID verbundene Nexus-Geräte
             try { require_once __DIR__ . '/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhr-Tokens (Fluffogotchi)
             try { require_once __DIR__ . '/me.php'; if (function_exists('me_ap_sync')) me_ap_sync($uid); } catch (Throwable $e) { /* Fediverse aus */ }
             try { require_once __DIR__ . '/admindev.php'; adm_revoke_user($uid, 'Bann'); } catch (Throwable $e) { /* Admin-App nie benutzt */ }   // Geräteschlüssel der Admin-App sofort weg
@@ -343,7 +343,7 @@ function ban_link_add(?array $actor, int $id, string $kind, string $value): stri
     $actor = ban_guard_actor($actor);
     $b = ban_get($id);
     if (!$b || $b['state'] !== 'active') throw new BanError('Dieser Bann ist nicht (mehr) aktiv.');
-    if ($kind === 'user') $kind = 'alt';   // weiteres Webseiten-Konto = Zweitkonto
+    if ($kind === 'user') $kind = 'alt';   // weiteres GhostID = Zweitkonto
     if (!isset(BAN_LINK_KINDS[$kind])) throw new BanError('Unbekannte Art der Verknüpfung.');
     $v = ban_norm_link($kind, $value);
     if (in_array($kind, ['user', 'alt'], true)) ban_guard_user($actor, (int)$v);

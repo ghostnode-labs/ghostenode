@@ -93,7 +93,7 @@ html.dark-mode button:focus-visible,
 html.dark-mode .btn:focus-visible,
 html.dark-mode [tabindex]:focus-visible { outline: 2px solid var(--gn-cyan); outline-offset: 2px; }
 
-/* Anmeldeseite (erscheint nur kurz bzw. bei Fehlern – die Anmeldung läuft über „Mit GhostNode anmelden“) */
+/* Anmeldeseite (erscheint nur kurz bzw. bei Fehlern – die Anmeldung läuft über „Mit GhostID anmelden“) */
 html.dark-mode body.task-login,
 html.dark-mode body.task-logout,
 html.dark-mode body.task-error { background-color: var(--gn-bg); }

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 declare(strict_types=1);
 /**
- * 📤 GhostNode Upload – Bilder hochladen und teilen (Dateien kommen von https://up.<DOMAIN>, nie von dieser Seite).
- * <title>GhostNode Upload</title>
+ * 📤 GhostDrop – Bilder hochladen und teilen (Dateien kommen von https://up.<DOMAIN>, nie von dieser Seite).
+ * <title>GhostDrop</title>
  *   upload.php                  Hochladen (angemeldet): Ziehen & Ablegen, Einfügen aus der Zwischenablage, Dateiauswahl, mehrere Dateien;
  *                               Ergebnis mit Direktlink, Ansichtsseite, BBCode, HTML, Markdown; „Meine Uploads“ mit Kontingent und Löschen
  *   upload.php?melden=ID        Datei melden (ohne Anmeldung; Honigtopf + Zeitprüfung, gebremst)
@@ -120,7 +120,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
     return $o . '</article>';
 };
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?php echo $view === 'report' ? 'Datei melden · ' : ($view === 'del' ? 'Datei löschen · ' : ''); ?>GhostNode Upload</title>
+<title><?php echo $view === 'report' ? 'Datei melden · ' : ($view === 'del' ? 'Datei löschen · ' : ''); ?>GhostDrop</title>
 <meta name="description" content="Bilder hochladen und teilen – Direktlink, BBCode, HTML und Markdown. Nur mit Link sichtbar, mit Ablaufdatum, ohne Metadaten.">
 <meta name="robots" content="noindex">
 <?php echo emoji_favicon('📤'); ?>
@@ -162,7 +162,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
 
 <?php elseif ($view === 'del'): $tok = (string)($_POST['t'] ?? ''); /* Schlüssel kommt aus dem Fragment (#t=…, setzt upload.js) oder wird eingefügt – nie in der Adresse an den Server */ ?>
 <?php if (!empty($_GET['done']) && $pub && $pub[0] === 'ok'): ?>
-<section class="up-card sz-xl"><h1>🗑 Gelöscht</h1><p>Die Datei ist weg. Der Upload-Server antwortet unter ihrer Adresse jetzt mit „410 – gelöscht“.</p><?php if ($me): ?><a class="btn" href="upload.php">Zu GhostNode Upload</a><?php endif; ?></section>
+<section class="up-card sz-xl"><h1>🗑 Gelöscht</h1><p>Die Datei ist weg. Der Upload-Server antwortet unter ihrer Adresse jetzt mit „410 – gelöscht“.</p><?php if ($me): ?><a class="btn" href="upload.php">Zu GhostDrop</a><?php endif; ?></section>
 <?php elseif (!$file || $file['status'] === 'deleted'): ?>
 <section class="up-card sz-xl"><h1>🔍 Datei nicht gefunden</h1><p class="up-muted">Diese Datei gibt es nicht (mehr) – sie wurde schon gelöscht oder ist abgelaufen.</p></section>
 <?php else: ?>
@@ -176,13 +176,13 @@ $resultCard = function (array $r) use ($h, $copy): string {
 <?php endif; ?>
 
 <?php elseif (!$me): ?>
-<section class="up-card sz-xl up-hero"><h1>📤 GhostNode Upload</h1>
+<section class="up-card sz-xl up-hero"><h1>📤 GhostDrop</h1>
     <p>Bilder hochladen und teilen – mit Direktlink, BBCode für Foren, HTML und Markdown. Dateien sind nur mit Link sichtbar, laufen auf Wunsch ab und werden ohne Metadaten (EXIF/GPS) gespeichert.</p>
     <a class="btn btn-gold" href="admin.php?next=<?php echo $h(urlencode('upload.php')); ?>">Anmelden zum Hochladen</a></section>
 
 <?php else: ?>
 <section class="up-card sz-xl up-hero">
-    <div class="up-row"><div><h1>📤 GhostNode Upload</h1>
+    <div class="up-row"><div><h1>📤 GhostDrop</h1>
     <p class="up-muted">Bilder hochladen und teilen. Ausgeliefert von <b data-no-i18n><?php echo $h(upl_configured() ? upl_conf()['host'] : 'up.<Domain>'); ?></b> – nur mit Link sichtbar, ohne Metadaten.</p></div>
     <span class="sp"></span>
     <div class="up-quota" aria-label="Speicher">

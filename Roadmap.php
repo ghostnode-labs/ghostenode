@@ -21,7 +21,7 @@ const RM_STATES = ['planned' => 'Geplant', 'wip' => 'In Arbeit', 'done' => 'Erle
 // 9.4: erst die Anmelde-Sitzung des Kontos laden (nur mit Cookie), keine zweite Sitzung für Gäste
 if (function_exists('current_user') && current_user() && empty($_SESSION['roadmap_csrf'])) $_SESSION['roadmap_csrf'] = bin2hex(random_bytes(32));
 
-// ---------- Bearbeiten: normale GhostNode-Anmeldung + Recht „roadmap.edit“ (Rollen & Rechte im Admin) ----------
+// ---------- Bearbeiten: normale GhostID-Anmeldung + Recht „roadmap.edit“ (Rollen & Rechte im Admin) ----------
 $edit_requested = isset($_GET['edit']) && $_GET['edit'] === '1';
 $rm_user = function_exists('current_user') ? current_user() : null;
 $can_edit = function_exists('can') && can('roadmap.edit');
@@ -155,8 +155,8 @@ $plan5 = [
     '9.10 – Als Nächstes' => ['🔭', 'Was nach den aktuellen Releases geplant ist oder gerade entsteht.', [
         'Mastodon 5.0.1 im GhostNode-Fork',
         'VR-Overlay: Bilder direkt über die Grafikkarte (weniger CPU)',
-        'Game Hub: Spieledatenbank, News, Gratis-Spiele',
-        'Game Hub: interaktive Spielkarten',
+        'GhostGames: Spieledatenbank, News, Gratis-Spiele',
+        'GhostGames: interaktive Spielkarten',
         'Welt-Admin-Panel mit Aktions-Ketten (Unity)',
     ]],
 ];
@@ -369,7 +369,7 @@ $rm_default = [
     // -
     'Mehrsprachig (Deutsch, Englisch, Französisch, Japanisch)' => 'wip',
     // -
-    'OAuth für Fremd-Apps („Mit GhostNode anmelden“)' => 'done',
+    'OAuth für Fremd-Apps („Mit GhostID anmelden“)' => 'done',
     // -
     'Übersetzungs-Werkzeug für die Community' => 'done',
     // -
@@ -505,7 +505,7 @@ $rm_default = [
     'SteamVR: Controller-Belegung in der App anzeigen und ändern' => 'done',
     'VR-Bewegung: Sofortdrehung, Boden heben/senken, Flug-Turbo, Pause und Positions-Marken' => 'done',
     'DNS-Ausweichweg: App bleibt verbunden, wenn die Domain ausfällt' => 'done',
-    'Nexus-Konto mit GhostNode verbinden (ohne Bio-Code)' => 'done',
+    'Nexus-Konto mit GhostID verbinden (ohne Bio-Code)' => 'done',
     'Push-Benachrichtigungen ohne Google-Zwang (eigener Dienst)' => 'wip',
 // 9.9 (12.12.2026): 32 Punkte aus den Paketen A–H auf erledigt gesetzt (Rest in Arbeit: Bühnen-Modus, Bewertungen, Seiten-Baukasten)
     'Sprach-Nachrichten im Messenger' => 'done',
@@ -546,8 +546,8 @@ $rm_default = [
     // als Nächstes
     'Mastodon 5.0.1 im GhostNode-Fork' => 'planned',
     'VR-Overlay: Bilder direkt über die Grafikkarte (weniger CPU)' => 'planned',
-    'Game Hub: Spieledatenbank, News, Gratis-Spiele' => 'planned',
-    'Game Hub: interaktive Spielkarten' => 'planned',
+    'GhostGames: Spieledatenbank, News, Gratis-Spiele' => 'planned',
+    'GhostGames: interaktive Spielkarten' => 'planned',
     'Welt-Admin-Panel mit Aktions-Ketten (Unity)' => 'wip',
     'Bewertungen und Erfahrungsberichte' => 'wip',
     'Seiten-Baukasten: eigene Seiten aus Blöcken zusammenstellen' => 'wip',
@@ -722,7 +722,7 @@ $planFuture = [
             'Automatische Backups mit Wiederherstellung',
             'Status-Benachrichtigungen bei Störungen (Discord, E-Mail)',
             'API-Version 2 mit Paginierung und Webhooks-Signatur',
-            'OAuth für Fremd-Apps („Mit GhostNode anmelden“)',
+            'OAuth für Fremd-Apps („Mit GhostID anmelden“)',
             'Offene Schnittstelle für Bots anderer Communities',
             'Übersetzungs-Werkzeug für die Community',
             'Datenschutz-Center mit allen Einstellungen an einem Ort',
@@ -781,7 +781,7 @@ $planFuture = [
             'SteamVR: Controller-Belegung in der App anzeigen und ändern',
             'VR-Bewegung: Sofortdrehung, Boden heben/senken, Flug-Turbo, Pause und Positions-Marken',
             'DNS-Ausweichweg: App bleibt verbunden, wenn die Domain ausfällt',
-            'Nexus-Konto mit GhostNode verbinden (ohne Bio-Code)',
+            'Nexus-Konto mit GhostID verbinden (ohne Bio-Code)',
         ],
         '🌐 Webseite' => [
             'Marktplatz 2.0: Plugins, Widgets, Themes, Automationen und Szenen an einem Ort',
@@ -1156,7 +1156,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
     <?php if ($edit_mode): ?><span class="rm-st rm-st-wip">Bearbeitungsmodus</span><a class="btn btn-sm" href="Roadmap.php">Bearbeiten beenden</a>
     <?php elseif ($can_edit): ?><a class="btn btn-sm" href="?edit=1">✎ Bearbeiten</a><?php endif; ?>
 </div>
-<?php if ($show_edit_login): ?><div class="rm-login"><b>Bearbeiten</b><p class="rm-note"><?php if ($rm_user): ?>Deinem Konto fehlt das Recht „Roadmap bearbeiten“ (Admin → Rollen &amp; Rechte).<?php else: ?>Die Roadmap ist öffentlich lesbar. Zum Ändern des Status mit deinem GhostNode-Konto anmelden.<?php endif; ?></p><?php if (!$rm_user): ?><a class="btn btn-sm btn-gold" href="admin.php?next=<?= e(rawurlencode('Roadmap.php?edit=1')) ?>">Anmelden</a><?php endif; ?></div><?php endif; ?>
+<?php if ($show_edit_login): ?><div class="rm-login"><b>Bearbeiten</b><p class="rm-note"><?php if ($rm_user): ?>Deinem Konto fehlt das Recht „Roadmap bearbeiten“ (Admin → Rollen &amp; Rechte).<?php else: ?>Die Roadmap ist öffentlich lesbar. Zum Ändern des Status mit deiner GhostID anmelden.<?php endif; ?></p><?php if (!$rm_user): ?><a class="btn btn-sm btn-gold" href="admin.php?next=<?= e(rawurlencode('Roadmap.php?edit=1')) ?>">Anmelden</a><?php endif; ?></div><?php endif; ?>
 
 <?php if ($rm_flash): ?><div class="rm-flash<?= $rm_flash[0] === 'err' ? ' err' : '' ?>" role="<?= $rm_flash[0] === 'err' ? 'alert' : 'status' ?>"><?= $rm_flash[0] === 'err' ? '⚠ ' : '✓ ' ?><?= e($rm_flash[1]) ?></div><?php endif; ?>
 
@@ -1185,7 +1185,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 <section class="rm-pane" data-pane="board">
     <div class="rm-tools"><input type="search" id="rmQ" placeholder="Auf der Roadmap suchen …" aria-label="Auf der Roadmap suchen">
         <a class="btn btn-sm" href="Roadmap.php<?= $rm_sort ? '' : '?sort=votes' ?>"<?= $rm_sort ? ' aria-current="true"' : '' ?>><?= $rm_sort ? '▲ nach Stimmen sortiert – zur Standard-Reihenfolge' : '▲ nach Stimmen sortieren' ?></a></div>
-    <p class="rm-note">Mit deinem GhostNode-Konto kannst du für <b>geplante</b> und <b>laufende</b> Punkte abstimmen (eine Stimme je Punkt, jederzeit zurücknehmbar). Abstimmen ist ein Wunsch, kein Versprechen – die Reihenfolge entscheidet das Team.<?= $rm_user ? '' : ' <a href="admin.php?next=Roadmap.php">Anmelden</a>' ?></p>
+    <p class="rm-note">Mit deiner GhostID kannst du für <b>geplante</b> und <b>laufende</b> Punkte abstimmen (eine Stimme je Punkt, jederzeit zurücknehmbar). Abstimmen ist ein Wunsch, kein Versprechen – die Reihenfolge entscheidet das Team.<?= $rm_user ? '' : ' <a href="admin.php?next=Roadmap.php">Anmelden</a>' ?></p>
     <?php if ($rm_top): ?><div class="rm-top10"><b>Beliebteste Wünsche</b><ol><?php foreach ($rm_top as $k => $n): ?><li><a href="#v<?= e($k) ?>"><?= e($rm_names[$k] ?? '') ?></a> <span class="rm-vb off">▲ <?= (int)$n ?></span></li><?php endforeach; ?></ol></div><?php endif; ?>
     <?php if ($edit_mode): ?><p class="rm-note">Klick auf einen Status schaltet ihn weiter: Geplant → In Arbeit → Erledigt. Änderungen sind sofort für alle sichtbar; der Punkt wechselt beim nächsten Laden in seine Spalte.</p><?php endif; ?>
 

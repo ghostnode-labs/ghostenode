@@ -61,7 +61,7 @@ cmd_superuser() {   # ghostnode rootadmin [list|NAME|add NAME|-d NAME [--force]]
             su_py ok "$name" || die "Ungültiger Benutzername: $name (3–32 Zeichen: Buchstaben, Ziffern, _ . -; nicht mit . oder - am Anfang)"
             su_py has "$f" "$name" || printf '%s\n' "$name" >> "$f"
             ok "„$name“ ist jetzt RootAdmin – nur eingetragene RootAdmins dürfen Server-Aufträge geben (Liste: ghostnode rootadmin list)."
-            ARGS=(admin-sync); sso_cmd || true ;;   # Admin in Panel/Mastodon (sobald das Konto einmal über GhostNode angemeldet war)
+            ARGS=(admin-sync); sso_cmd || true ;;   # Admin in Panel/Mastodon (sobald das Konto einmal über GhostID angemeldet war)
     esac
 }
 # 👑 Besitzerin (owner > superuser, Lead 2026-12-13): die Webseite kennt die Besitzerin (ältestes Admin-Konto), der Root-Agent aber nur, was root festlegt.

@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🎮 Game Hub – Datenquellen (nur serverseitig, nie im Browser der Besuchenden):
+ * 🎮 GhostGames – Datenquellen (nur serverseitig, nie im Browser der Besuchenden):
  *   1. Wikidata (CC0) per SPARQL: erst alle Spiele-IDs mit Änderungsdatum auflisten, dann in Blöcken (VALUES) Einzelheiten holen.
  *      Beim zweiten Lauf werden nur neue oder geänderte Spiele neu geladen. Verschwundene Einträge werden nur als „deleted“ markiert.
  *   2. News: RSS/Atom-Feeds (nur Titel, Kurztext, Link, Datum – nie der Volltext), sicher geparst, mit Titel-Zuordnung zu Spielen.
@@ -111,7 +111,7 @@ function gh_mode_flags(array $modeIds, array $names): array {
     return [$solo, $multi];
 }
 
-/** Wikidata „adult video game“ (Q3362070): der Game Hub zeigt keine 18+-Spiele – solche Spiele werden beim Import übersprungen */
+/** Wikidata „adult video game“ (Q3362070): der GhostGames zeigt keine 18+-Spiele – solche Spiele werden beim Import übersprungen */
 const GH_ADULT_GENRE_IDS = [3362070];
 /** Hat das Spiel ein 18+-Genre (Nummer oder Name des Begriffs, de/en)? Dann kommt es nie in die Datenbank (nur ein unsichtbarer Platzhalter). */
 function gh_adult_genre(array $genreIds, array $names): bool {
@@ -163,7 +163,7 @@ function gh_import_batch(array $ids, array $mods, int $runId, ?Db $db = null): i
             if (!$m) continue;
             $de = mb_substr(gm_line($m['de'], 250), 0, 250); $en = mb_substr(gm_line($m['en'], 250), 0, 250);
             $title = $de !== '' ? $de : $en;
-            // ohne Namen nicht anzeigbar bzw. 18+-Genre (kein 18+ im Game Hub): nur ein unsichtbarer Platzhalter (deleted = 2), damit der nächste Lauf ihn nicht jedes Mal neu lädt
+            // ohne Namen nicht anzeigbar bzw. 18+-Genre (kein 18+ im GhostGames): nur ein unsichtbarer Platzhalter (deleted = 2), damit der nächste Lauf ihn nicht jedes Mal neu lädt
             if ($title === '' || preg_match('/^Q\d+$/', $title) || gh_adult_genre(array_values($rel[$q]['genre'] ?? []), $names)) {
                 $su->execute([$q, $runId, $now, (int)($mods[$q] ?? 0)]);
                 $gd->execute([$q]);
@@ -265,7 +265,7 @@ function gh_import_request(?array $u): void {
     if (!$u || !empty($u['preview']) || !gm_can($u, 'system.manage')) throw new GhRule('Dafür fehlt das Recht „System“.');
     if (gh_import_running()) throw new GhRule('Ein Import läuft gerade.');
     set_setting('gh_import_req', (string)time());
-    audit('Game Hub: Import angefordert', 'der Server startet ihn innerhalb von 5 Minuten', 'info', $u);
+    audit('GhostGames: Import angefordert', 'der Server startet ihn innerhalb von 5 Minuten', 'info', $u);
 }
 function gh_import_running(): bool {
     $l = gh_lock('import');

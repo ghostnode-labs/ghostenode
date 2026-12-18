@@ -4,7 +4,7 @@
  * 9.9 „DC × VRChat Sync“ und Discord ↔ Nexus (Besitzerin, 2026-12-12) – Webseiten-Seite. Eigene Umsetzung für GhostNode.
  *
  * Ein Discord-Server wird mit der VRChat-Gruppe des GhostNode-Gruppenkontos (inc/modules/vrcgruppe.php) verknüpft. Synchronisiert
- * werden NUR Personen mit aktivem GhostNode-Konto, das Discord (users.discord_id) UND VRChat (Verbindung der Webseite, me_vrc)
+ * werden NUR Personen mit aktiver GhostID, das Discord (users.discord_id) UND VRChat (Verbindung der Webseite, me_vrc)
  * verknüpft hat – die Zuordnung Discord-ID ↔ Konto ↔ VRChat-ID kommt nur von hier, nie aus Namen. Alle anderen werden nie angefasst.
  *
  * Aufteilung:

@@ -93,6 +93,6 @@ Keine neuen Pakete. Keine neuen Rechte, keine Einstellungen nötig.
 ## Offene Punkte
 
 - Geräte/Puls erscheinen erst, wenn die Desktop-App die neuen Felder schickt (siehe Schnittstelle oben).
-- Partner-Links: das Gegenüber braucht Zugang zu Web-Nexus (Webseiten-Konto mit „VRC Nexus“-Recht und verbundenes VRChat) und muss in der App der Besitzerin/des Besitzers auf der Freigabeliste stehen. Ist die App per Live-Dienst verbunden, leert sie den Briefkasten nur alle 20 s – Web-Befehle können dann bis zu 20 s brauchen (Verbesserung: Live-Dienst per `/notify` anstoßen; braucht eine kleine Erweiterung von `apps/nexus-live`).
+- Partner-Links: das Gegenüber braucht Zugang zu Web-Nexus (GhostID mit „VRC Nexus“-Recht und verbundenes VRChat) und muss in der App der Besitzerin/des Besitzers auf der Freigabeliste stehen. Ist die App per Live-Dienst verbunden, leert sie den Briefkasten nur alle 20 s – Web-Befehle können dann bis zu 20 s brauchen (Verbesserung: Live-Dienst per `/notify` anstoßen; braucht eine kleine Erweiterung von `apps/nexus-live`).
 - Der Not-Stopp-Knopf erscheint, sobald „🎮 Spielzeug“ einmal geöffnet wurde, und bleibt bis zum Neuladen auf allen Reitern sichtbar.
 - Neue UI-Texte sind deutsch; die automatische Seiten-Übersetzung (site-dict) kennt sie noch nicht.

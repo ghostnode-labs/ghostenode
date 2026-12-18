@@ -157,16 +157,16 @@ t(str_contains($tool, "PHP_SAPI !== 'cli'") && !preg_match('/password|totp_secre
 $btn = fn(string $do, string $label, string $confirm = '', string $arg = '') => '<form data-do="' . $do . '" data-arg="' . $arg . '"><button>' . e($label) . '</button></form>';
 $p = ['installed' => true, 'url' => 'https://panel.site.test', 'sso' => true, 'sso_auto' => true, 'admin_subs' => [(string)$UA]];
 $h = sv_pelican_card($p, $btn, true, $UA);
-t(str_contains($h, 'nur GhostNode (automatisch)') && str_contains($h, 'ausgeblendet') && str_contains($h, 'data-do="pel_local_login" data-arg="an"') && str_contains($h, 'Eigene Anmeldung einblenden'), 'Panel-Karte: „nur GhostNode (automatisch)“, Knopf „Eigene Anmeldung einblenden“ (Auftrag pel_local_login an)');
-t(str_contains($h, 'https://panel.site.test/login?lokal=1') && str_contains($h, 'Notfall') && str_contains($h, 'RootAdmin = Panel-Admin (über GhostNode-Anmeldung)'), 'Panel-Karte: Notfall-Zugang und „RootAdmin = Panel-Admin“');
-t(str_contains($h, 'href="https://panel.site.test/admin" target="_blank"') && str_contains($h, '🔑 Panel-Admin öffnen') && !str_contains($h, 'einmal über GhostNode anmelden'), 'Panel-Karte: RootAdmin (verknüpft) → Knopf „Panel-Admin öffnen“ in neuem Tab');
+t(str_contains($h, 'nur GhostID (automatisch)') && str_contains($h, 'ausgeblendet') && str_contains($h, 'data-do="pel_local_login" data-arg="an"') && str_contains($h, 'Eigene Anmeldung einblenden'), 'Panel-Karte: „nur GhostID (automatisch)“, Knopf „Eigene Anmeldung einblenden“ (Auftrag pel_local_login an)');
+t(str_contains($h, 'https://panel.site.test/login?lokal=1') && str_contains($h, 'Notfall') && str_contains($h, 'RootAdmin = Panel-Admin (über GhostID-Anmeldung)'), 'Panel-Karte: Notfall-Zugang und „RootAdmin = Panel-Admin“');
+t(str_contains($h, 'href="https://panel.site.test/admin" target="_blank"') && str_contains($h, '🔑 Panel-Admin öffnen') && !str_contains($h, 'einmal über GhostID anmelden'), 'Panel-Karte: RootAdmin (verknüpft) → Knopf „Panel-Admin öffnen“ in neuem Tab');
 $h2 = sv_pelican_card(['sso_auto' => false] + $p, $btn, true, $UB);
-t(str_contains($h2, 'GhostNode + eigene') && str_contains($h2, 'data-arg="aus"') && str_contains($h2, 'einmal über GhostNode anmelden, dann wirst du Admin'), 'Panel-Karte: eigene Anmeldung eingeblendet → Knopf ausblenden; nicht verknüpft → Hinweis');
+t(str_contains($h2, 'GhostID + eigene') && str_contains($h2, 'data-arg="aus"') && str_contains($h2, 'einmal über GhostID anmelden, dann wirst du Admin'), 'Panel-Karte: eigene Anmeldung eingeblendet → Knopf ausblenden; nicht verknüpft → Hinweis');
 $h3 = sv_pelican_card($p, $btn, false, $UA);
 t(!str_contains($h3, 'Panel-Admin öffnen') && !str_contains(sv_pelican_card($p), '<form'), 'Panel-Karte: Admin-Knopf nur für RootAdmin, ohne Auftrags-Knopf keine Formulare');
 $m = ['installed' => true, 'url' => 'https://social.site.test', 'domain' => 'social.site.test', 'sso' => true, 'sso_auto' => true, 'admin_subs' => []];
 $hm = sv_mastodon_card($m, $btn, true, $UA);
-t(str_contains($hm, 'data-do="mstdn_local_login"') && str_contains($hm, 'https://social.site.test/admin/dashboard') && str_contains($hm, '🔑 Mastodon-Verwaltung öffnen') && str_contains($hm, '/auth/sign_in?lokal=1') && str_contains($hm, 'einmal über GhostNode anmelden'), 'Mastodon-Karte: Auftrag mstdn_local_login, Verwaltung öffnen, Notfall, Hinweis');
+t(str_contains($hm, 'data-do="mstdn_local_login"') && str_contains($hm, 'https://social.site.test/admin/dashboard') && str_contains($hm, '🔑 Mastodon-Verwaltung öffnen') && str_contains($hm, '/auth/sign_in?lokal=1') && str_contains($hm, 'einmal über GhostID anmelden'), 'Mastodon-Karte: Auftrag mstdn_local_login, Verwaltung öffnen, Notfall, Hinweis');
 t(!str_contains(sv_pelican_card(['installed' => true, 'url' => 'https://panel.site.test', 'sso' => false], $btn, true, $UA), 'local_login'), 'ohne eingerichtetes SSO: kein Knopf zum Ein-/Ausblenden');
 
 // ---------- Server-Aufträge: Liste + Argumente ----------

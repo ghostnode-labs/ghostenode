@@ -1,6 +1,6 @@
 <?php
 /**
- * 💬 Discord – Anmeldung am Discord-Dashboard des GhostNode-Bots über das GhostNode-Konto (8.2.1; seit 9.x der einzige Discord-Einstieg,
+ * 💬 Discord – Anmeldung am Discord-Dashboard des GhostNode-Bots über die GhostID (8.2.1; seit 9.x der einzige Discord-Einstieg,
  *    discord.php leitet hierher). Das Ticket trägt zusätzlich die Discord-bezogenen Webseiten-Rechte (nur Anzeige).
  * <title>Discord</title>
  * Angemeldet + Discord verknüpft → „Öffnen“ schickt ein signiertes Ticket an den Bot (node_discord /sso).
@@ -67,13 +67,13 @@ $ready = botsso_ready();
 <?php auth_corner(); ?>
 <div class="wrapper bd-wrap">
     <header><div class="bd-eyebrow">GHOST NODE // DISCORD</div><h1>💬 Discord</h1>
-        <p class="muted">Alles für deinen Discord-Server an einer Stelle: Nachrichten mit Embed-Baukasten, geplante Nachrichten, Mitglieder &amp; Moderation, Rollen, Kanäle, Events mit dem Kalender, Begrüßung, Level, AutoMod und Musik des GhostNode-Bots. Du meldest dich mit deinem GhostNode-Konto an – sichtbar sind nur Discord-Server, auf denen der Bot ist und du „Server verwalten“ hast; jede Aktion prüft zusätzlich dein Discord-Recht dafür.</p></header>
+        <p class="muted">Alles für deinen Discord-Server an einer Stelle: Nachrichten mit Embed-Baukasten, geplante Nachrichten, Mitglieder &amp; Moderation, Rollen, Kanäle, Events mit dem Kalender, Begrüßung, Level, AutoMod und Musik des GhostNode-Bots. Du meldest dich mit deiner GhostID an – sichtbar sind nur Discord-Server, auf denen der Bot ist und du „Server verwalten“ hast; jede Aktion prüft zusätzlich dein Discord-Recht dafür.</p></header>
     <?php if ($msg !== ''): ?><p class="bd-msg"><?= e($msg) ?></p><?php endif; ?>
 
     <section class="bd-card">
         <?php if (!$linked): ?>
             <h2>1 · Discord verknüpfen</h2>
-            <p class="muted">Damit der Bot weiß, wer du bist, braucht dein GhostNode-Konto ein verknüpftes Discord-Konto.</p>
+            <p class="muted">Damit der Bot weiß, wer du bist, braucht deine GhostID ein verknüpftes Discord-Konto.</p>
             <?php if (acc_discord_ready()): ?><a class="btn" href="auth-discord.php?go=link&amp;next=botdash.php">🔗 Discord verknüpfen</a>
             <?php else: ?><p class="bad">Die Anmeldung mit Discord ist auf dieser Webseite noch nicht eingerichtet: Admin → System → „Registrierung“ (Discord-Client-ID, Client-Secret, Haken „Mit Discord anmelden“ anbieten).</p><?php endif; ?>
         <?php else: ?>

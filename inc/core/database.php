@@ -23,7 +23,7 @@ const DB_MODULES = [
     'furhub'   => ['file' => 'furhub',   'prefix' => 'fh_',   'migrate' => 'fh_migrate',   'fk' => false, 'label' => 'Furry Hub'],
     'posters'  => ['file' => 'posters',  'prefix' => 'ps_',   'migrate' => 'ps_migrate',   'fk' => false, 'label' => 'VRChat-Poster'],
     'd2'       => ['file' => 'd2',       'prefix' => 'd2_',   'migrate' => 'd2c_migrate',  'fk' => false, 'label' => 'D2 Nexus (Chat)'],
-    'gamehub'  => ['file' => 'gamehub',  'prefix' => 'gh_',   'migrate' => 'gh_migrate',   'fk' => false, 'label' => 'Game Hub (Spiele-Datenbank, Cheats)'],
+    'gamehub'  => ['file' => 'gamehub',  'prefix' => 'gh_',   'migrate' => 'gh_migrate',   'fk' => false, 'label' => 'GhostGames (Spiele-Datenbank, Cheats)'],
 ];
 /** Dateien, in denen die Migrationsfunktionen stehen (für Umzug & Werkzeuge) */
 const DB_MODULE_FILES = ['site' => '/core/site.php', 'calendar' => '/modules/calendar.php', 'feed' => '/modules/feed.php',

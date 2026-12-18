@@ -449,7 +449,7 @@ function vg_conf_save(?array $u, array $in): string {
 
 // ---------------------------------------------------------------- Kriterien (Beitrittsanfragen)
 
-/** GhostNode-Konto zu einer VRChat-ID (verknüpftes Nexus-Konto der Webseite) oder 0 */
+/** GhostID zu einer VRChat-ID (verknüpftes Nexus-Konto der Webseite) oder 0 */
 function vg_site_user_for(string $vrcId): int {
     try {
         $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE vrc_id = ?'); $st->execute([$vrcId]);
@@ -469,10 +469,10 @@ function vg_evaluate(string $vrcId, ?array $profile, ?array $conf = null): array
     if (!preg_match(VG_USER_RX, $vrcId)) return ['verdict' => 'manual', 'reasons' => ['Ungültige VRChat-ID.']];
     $uid = vg_site_user_for($vrcId);
     $u = $uid ? user_load($uid) : null;
-    if (!$u) $no('Kein GhostNode-Konto mit dieser VRChat-ID verknüpft.');
+    if (!$u) $no('Keine GhostID mit dieser VRChat-ID verknüpft.');
     else {
-        if (empty($u['active'])) $no('GhostNode-Konto ist deaktiviert.');
-        if (function_exists('user_expired') && user_expired($u)) $no('GhostNode-Konto ist abgelaufen.');
+        if (empty($u['active'])) $no('GhostID ist deaktiviert.');
+        if (function_exists('user_expired') && user_expired($u)) $no('GhostID ist abgelaufen.');
     }
     try {
         require_once __DIR__ . '/bans.php';

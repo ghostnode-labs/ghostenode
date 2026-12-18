@@ -34,7 +34,7 @@ cmd_admin_geraet() {   # ghostnode admin-geraet neu [@konto] [handy|uhr] [--name
         neu|new)
             if [ -z "$name" ]; then
                 [ -t 0 ] || die "Aufruf: ghostnode admin-geraet neu @konto [handy|uhr]"
-                read -r -p "Webseiten-Konto (Admin), für das das Gerät gilt: " name; name=${name#@}
+                read -r -p "GhostID (Admin), für das das Gerät gilt: " name; name=${name#@}
             fi
             [[ $name =~ ^[A-Za-z0-9_.\ -]{2,60}$ || $name =~ ^#?[0-9]{1,12}$ ]] || die "Ungültiger Kontoname: $name"
             out=$(admdev_web_tool neu "$name" "--art=$kind" "${pass[@]}" 2>/dev/null) || true

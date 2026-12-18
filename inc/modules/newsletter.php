@@ -210,7 +210,7 @@ function news_subscribe(string $email, int $uid = 0, ?int $now = null): string {
 function news_confirm_mail(string $email, string $tok, int $link_uid = 0): void {
     $url = news_site() . '/newsletter.php?c=' . rawurlencode($tok);
     $acct = '';
-    if ($link_uid > 0 && ($u = user_load($link_uid))) $acct = 'Die Anmeldung wird mit dem GhostNode-Konto @' . $u['username'] . ' verknüpft. ';
+    if ($link_uid > 0 && ($u = user_load($link_uid))) $acct = 'Die Anmeldung wird mit der GhostID @' . $u['username'] . ' verknüpft. ';
     $text = "Hallo!\n\nBitte bestätige deine Anmeldung zum Creator-Newsletter von GhostNode:\n" . $url . "\n\n" . $acct . "Der Link gilt 48 Stunden. Warst du das nicht? Dann ignoriere diese Mail einfach – ohne Bestätigung wird nichts verschickt bzw. nichts verknüpft.\n";
     $html = '<!doctype html><html lang="de"><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;font-size:16px;color:#1a1f24;background:#ffffff"><p>Hallo!</p><p>Bitte bestätige deine Anmeldung zum Creator-Newsletter von GhostNode:</p>'
         . '<p><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" style="display:inline-block;padding:10px 18px;background:#0b7285;color:#ffffff;text-decoration:none;border-radius:6px">Anmeldung bestätigen</a></p>'

@@ -116,7 +116,7 @@ function strip_reason_text(string $why): string {
         'darkroom' => 'Der Darkroom ist auf diesem Server nicht eingerichtet.',
         'schluessel' => 'GhostStrip ist auf diesem Server nicht eingerichtet.',
         'nsfw' => 'Nur im NSFW-Modus der Medien (Recht „NSFW“, Verified 18+, Alter bestätigt).',
-        'konto' => 'Kein aktives GhostNode-Konto mit diesem Discord-Konto verknüpft.',
+        'konto' => 'Keine aktive GhostID mit diesem Discord-Konto verknüpft.',
         'zugang' => 'Kein Zugang.',
         'fehler' => 'Die Prüfung ist gerade nicht möglich – bitte später erneut versuchen.',
     ][$why] ?? dr_reason_text($why);

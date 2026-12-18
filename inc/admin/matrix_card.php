@@ -74,7 +74,7 @@ function sv_matrix_card(?array $d, ?callable $btn, ?array $u): string {
         . $row('Zustand', $panik ? 'Not-Aus – gesperrt (nginx 503), nichts geht hinaus' : 'erreichbar', $panik ? 'sv-bad' : 'sv-ok');
     $svc = is_array($d['services'] ?? null) ? $d['services'] : null;
     foreach (MX_CARD_SERVICES as $k => $label) { [$t, $cl] = $svc === null || !array_key_exists($k, $svc) ? ['–', ''] : $on($svc[$k] === null ? null : (bool)$svc[$k]); $h .= $row($label, $t, $cl); }
-    $h .= $row('Anmeldung', $sso ? 'nur „Mit GhostNode anmelden“' : 'aus (noch kein HTTPS oder Webseite nicht hier)', $sso ? 'sv-ok' : 'sv-warn')
+    $h .= $row('Anmeldung', $sso ? 'nur „Mit GhostID anmelden“' : 'aus (noch kein HTTPS oder Webseite nicht hier)', $sso ? 'sv-ok' : 'sv-warn')
         . $row('Eigene Registrierung / Passwörter', 'aus')
         . $row('Föderation', $fed ? 'an' . ($allow ? ' – nur: ' . e(implode(', ', array_slice($allow, 0, 8))) . (count($allow) > 8 ? ' …' : '') : ' – mit allen Servern') : 'aus (Standard – nur dieser Server)', $fed ? 'sv-warn' : '')
         . sv_mx_calls_rows(is_array($d['calls'] ?? null) ? $d['calls'] : null, $row)
@@ -91,7 +91,7 @@ function sv_matrix_card(?array $d, ?callable $btn, ?array $u): string {
     try { $roles = sv_mx_access_roles(); } catch (Throwable $e) { $roles = []; }
     $h .= '<p class="muted small" style="margin:10px 0 4px">Zugang (Recht „chat.access“ – vergibt die Besitzerin unter Rollen; Kennung im Chat = feste Konto-Nummer; '
         . 'gesperrte, gebannte und abgelaufene Konten kommen nie hinein und werden dort gesperrt; Admin nur für RootAdmin):</p>';
-    if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostNode anmelden.</p>';
+    if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostID anmelden.</p>';
     else {
         $h .= '<ul class="sv-mx-roles" style="margin:0;padding-left:18px">';
         foreach ($roles as $r) $h .= '<li>' . e(trim($r['icon'] . ' ' . $r['name'])) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
@@ -119,7 +119,7 @@ function sv_matrix_admin_box(?array $u): string {
         $url = mxa_url();
         if ($url === '') return '<p class="muted small" id="sv-matrix-admin" style="margin:10px 0 0">🛠 GhostChat-Admin (Synapse Admin) ist aus – einschalten als root: <code>ghostnode matrix admin an</code></p>';
         $h = '<div id="sv-matrix-admin" style="margin:12px 0 0"><p class="muted small" style="margin:0 0 6px">🛠 GhostChat-Admin: Konten, Räume, Meldungen und Medien in Synapse verwalten – nur RootAdmins, '
-            . 'nur nach frischer Bestätigung, jeder Aufruf im Audit-Log; 🔞-Räume sind dort gesperrt. Anmeldung dort mit „Mit GhostNode anmelden“ (dein Matrix-Konto ist Synapse-Admin über den Abgleich).</p>';
+            . 'nur nach frischer Bestätigung, jeder Aufruf im Audit-Log; 🔞-Räume sind dort gesperrt. Anmeldung dort mit „Mit GhostID anmelden“ (dein Matrix-Konto ist Synapse-Admin über den Abgleich).</p>';
         $sr = mxa_synapse_reason(user_load((int)($u['id'] ?? 0)) ?: (array)$u);   // gleiche Bedingung wie der Abgleich („A“) – sonst gleich hier sagen, warum
         if ($sr !== '') return $h . '<p class="sv-warn small">' . e(mxa_reason_text($sr)) . '</p></div>';
         if (twofa_fresh_ok($u)) return $h . '<a class="btn btn-sm btn-gold" href="' . e($url) . '" target="_blank" rel="noopener noreferrer">🛠 GhostChat-Admin ↗</a></div>';

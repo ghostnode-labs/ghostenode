@@ -230,7 +230,7 @@ $oc = oidc_service_client('mailcow', 'https://mail.example.org');
 set_setting('mailcow_oidc_on', '1');
 mcow_sync($api, $now + 400); $writes();
 t($mc['boxes']['no-reply@example.org']['pw'] === $NPW2 && $mc['boxes'][$la]['authsource'] === 'generic-oidc' && $mc['boxes']['contact@example.org']['authsource'] === 'mailcow' && $mc['boxes']['fremd@example.org']['authsource'] === 'mailcow',
-    'neues no-reply-Passwort nachgezogen; Anmeldung über GhostNode nur für die eigenen Postfächer');
+    'neues no-reply-Passwort nachgezogen; Anmeldung über GhostID nur für die eigenen Postfächer');
 
 // ---------- OIDC: Dienst-App „mailcow“ ----------
 $appRow = oa_app_by_client($oc['client_id']);

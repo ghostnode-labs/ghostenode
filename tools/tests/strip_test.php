@@ -226,7 +226,7 @@ $bot = function (string $did) use ($req) { [$raw, $sig] = $req(['a' => 'feed', '
 t(($o = $bot($dB))['allowed'] === true && $o['posts'] && true, 'Bot: andere verifizierte Person sieht freigegebene Beiträge');
 t(($o = $bot($dX))['allowed'] === false && $o['why'] === 'recht' && $o['posts'] === [], 'Bot: Person ohne Darkroom-Recht → nichts');
 t(($o = $bot($dN))['allowed'] === false && $o['why'] === 'zweifaktor', 'Bot: Konto ohne Zwei-Faktor → nichts');
-t(($o = $bot('123456789012345678'))['allowed'] === false && $o['why'] === 'konto', 'Bot: Discord-Konto ohne GhostNode-Konto → nichts');
+t(($o = $bot('123456789012345678'))['allowed'] === false && $o['why'] === 'konto', 'Bot: Discord-Konto ohne GhostID → nichts');
 $mkv($B, false); t(($o = $bot($dB))['allowed'] === false && $o['why'] === 'nsfw', 'Bot: ohne Verified 18+/NSFW → nichts'); $mkv($B, true);
 set_setting('discord_nsfw_off', '1'); $o = $bot($dA); t($o['on'] === false && $o['posts'] === [] && !isset($o['b64']), 'Bot: Not-Aus → nichts'); set_setting('discord_nsfw_off', '');
 set_setting('maintenance', '1'); $o = $bot($dA); t($o['on'] === false && $o['posts'] === [], 'Bot: Wartung → nichts'); set_setting('maintenance', '0');

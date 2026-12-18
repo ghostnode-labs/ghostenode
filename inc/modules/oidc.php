@@ -1,6 +1,6 @@
 <?php
 /**
- * 🔗 OpenID Connect auf „Mit GhostNode anmelden“ (oauth.php) – für Apps, die nur OIDC sprechen (z. B. das Pelican-Gameserver-Panel
+ * 🔗 OpenID Connect auf „Mit GhostID anmelden“ (oauth.php) – für Apps, die nur OIDC sprechen (z. B. das Pelican-Gameserver-Panel
  * mit dem offiziellen Plugin „Generic OIDC Providers“). Ergänzt den bestehenden OAuth-Code-Ablauf, ändert ihn nicht:
  *   /.well-known/openid-configuration   Metadaten (Rewrite in .htaccess → oauth.php?r=oidc)
  *   /oauth/authorize|token|userinfo|jwks Endpunkte ohne „?“ im Pfad (OIDC-Bibliotheken hängen ihre Parameter mit „?“ an)
@@ -28,9 +28,9 @@ const OIDC_ROUNDCUBE_NAME = '🌐 GhostNode-Webmail';
 /** feste Kennung der Mailcow-App (Mailcow-Oberfläche + SOGo, Einstellung „mailcow_oidc_client“ – inc/modules/mailcow.php) */
 const OIDC_MAILCOW_NAME = '✉️ GhostNode-Mail (Mailcow)';
 /** feste Kennung der Dokumente-App (CryptPad mit dem offiziellen SSO-Plugin, Einstellung „docs_oidc_client“, Recht docs.access – inc/modules/docs.php) */
-const OIDC_DOCS_NAME = '📝 GhostNode-Dokumente (CryptPad)';
+const OIDC_DOCS_NAME = '📝 GhostNode-GhostPad (CryptPad)';
 /** feste Kennung der Nextcloud-App (App user_oidc, Einstellung „nextcloud_oidc_client“, Recht cloud.access – server/module/61-nextcloud.sh) */
-const OIDC_NEXTCLOUD_NAME = '☁️ GhostNode-Cloud (Nextcloud)';
+const OIDC_NEXTCLOUD_NAME = '☁️ GhostNode-GhostCloud (Nextcloud)';
 /** feste Kennung der Pixelfed-App (Einstellung „pixelfed_oidc_client“, Recht pixelfed.access – server/module/66-pixelfed.sh) */
 const OIDC_PIXELFED_NAME = '📸 GhostNode-Bilder (Pixelfed)';
 /** feste Kennung der Darkroom-App (zweite Pixelfed-Instanz, 18+; Einstellung „darkroom_oidc_client“, Recht darkroom.access – server/module/68-darkroom.sh) */
@@ -167,7 +167,7 @@ function oidc_user_allowed(array $app, ?array $u): bool {
     }
     $perms = $u['permissions'] ?? wa_permissions($u);
     if (!array_intersect(oidc_perm_list($perm), $perms)) return false;
-    // Besitzerin 2026-11-30: Zwei-Faktor ist für „Mit GhostNode anmelden“ NICHT mehr Pflicht (man meldet sich ja auf der Webseite an).
+    // Besitzerin 2026-11-30: Zwei-Faktor ist für „Mit GhostID anmelden“ NICHT mehr Pflicht (man meldet sich ja auf der Webseite an).
     // Wieder einschaltbar mit der Einstellung „oidc_require_2fa“ = 1. Hat ein Konto selbst eine Sicherheitsstufe gewählt (2FA/3FA/4FA),
     // gilt die weiterhin (Prüfung sec_session_ok in oauth.php).
     return setting('oidc_require_2fa', '0') === '1' ? user_has_2fa($u) : true;

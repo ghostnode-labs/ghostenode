@@ -15,7 +15,7 @@ require_once __DIR__ . '/../core/auth.php';
 
 const MK_PERMS = ['chatbox' => ['💬', 'Chatbox schreiben'], 'osc' => ['🎛', 'Avatar-Parameter (OSC)'], 'notify' => ['🔔', 'Benachrichtigungen'],
     'game' => ['🎮', 'Spiel-Ereignisse'], 'net' => ['🌐', 'Internet-Zugriff'], 'vrchat' => ['🟦', 'VRChat-Gruppen verwalten'],
-    'destiny' => ['💠', 'Destiny-2-Daten lesen'], 'ghostnode' => ['◈', 'GhostNode-Konto (Web-API mit deiner Anmeldung)']];
+    'destiny' => ['💠', 'Destiny-2-Daten lesen'], 'ghostnode' => ['◈', 'GhostID (Web-API mit deiner Anmeldung)']];
 /** Apps („Spiele“), für die ein Plugin gebaut ist */
 const MK_APPS = ['vrc' => ['🥽', 'VRChat', 'VRC Nexus'], 'd2' => ['💠', 'Destiny 2', 'D2 Nexus']];
 /** Rechte, die nur eine App kennt (die andere ignoriert sie) */

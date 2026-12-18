@@ -67,7 +67,7 @@ function a94_sources(string $vid): array {
 function a94_schema(): void {
     try { require_once __DIR__ . '/clubs.php'; if (function_exists('cl_db')) cl_db(); } catch (Throwable $e) { /* Clubs nicht eingerichtet */ }
 }
-/** Website-Einstellungen (Galerie) des Webseiten-Kontos */
+/** Website-Einstellungen (Galerie) der GhostID */
 function a94_site_keys(int $uid): array { return $uid > 0 ? ['nsfw_favs_' . $uid, 'nsfw_saved_' . $uid, 'nsfw_age_' . $uid] : []; }
 
 function a94_collect(int $uid, string $vid): array {

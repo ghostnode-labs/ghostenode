@@ -46,7 +46,7 @@ try {
     t(substr_count($main, 'btn-gold') === 1 && str_contains($main, 'Kostenlos mitmachen'), 'genau eine Hauptaktion (btn-gold) „Kostenlos mitmachen“');
     t(str_contains($main, 'href="#was"') && str_contains($main, 'id="was"'), 'leiser Zweitlink „Was ist GhostNode?“ springt zum Abschnitt');
     t(!preg_match('/🔞|18\s*\+|NSFW|Darkroom|GhostStrip|Erwachsene|ab 18|FSK/iu', $h), 'keine 18+-Begriffe auf der Startseite (auch nicht „🔞 ***“)');
-    foreach (['GhostSocials', 'GhostPictures', 'GhostChat', 'GhostServers', 'Cloud (Nextcloud)', 'Dokumente (CryptPad)', 'Upload', 'Game Hub'] as $nm) t(str_contains($main, $nm), 'Dienst-Karte: ' . $nm);
+    foreach (['GhostSocials', 'GhostPictures', 'GhostChat', 'GhostServers', 'GhostCloud', 'GhostPad', 'GhostDrop', 'GhostGames'] as $nm) t(str_contains($main, $nm), 'Dienst-Karte: ' . $nm);
     foreach (['Mastodon', 'Pixelfed', 'Matrix (Synapse)', 'Nextcloud', 'CryptPad', 'Pelican Panel'] as $pj) t(str_contains($main, '>' . $pj . '</a>'), 'Projekt verlinkt: ' . $pj);
     t(substr_count($main, 'AGPL-3.0') >= 6 && str_contains($main, 'AGPL-3.0-or-later'), 'Lizenzen genannt');
     t(preg_match_all('#<article class="ld-card ld-svc sz-m"#', $main) >= 12, 'Dienst- und App-Karten als sz-m im 4er-Raster');

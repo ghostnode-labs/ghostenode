@@ -1,4 +1,4 @@
-# Game Hub: Karten-JSON (`gn-gamemap-v1`)
+# GhostGames: Karten-JSON (`gn-gamemap-v1`)
 
 Austausch-Format für die Marker einer interaktiven Spielkarte (Bildkarte, Koordinaten in Bildpunkten, Ursprung oben links). Export (`gamehub.php?mapexport=<Karten-ID>`) darf jeder,
 Import nur die Moderation (Recht `gamehub.moderate`) auf der Kartenseite („Moderation dieser Karte“ → „Marker importieren / exportieren“). Es werden nur Marker und Kategorien ausgetauscht – nie das Kartenbild.

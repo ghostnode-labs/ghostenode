@@ -95,7 +95,7 @@ body.c18{padding:0;display:block}
     <h2><?php echo $opt > 0 ? '✔ Du bist dabei' : 'Beitreten'; ?></h2>
     <?php if ($opt > 0): ?>
         <p class="c18-muted" style="margin:0">Zugestimmt am <?php echo e(date('d.m.Y H:i', $opt)); ?>. Die Einladungen findest du in GhostChat; neue Räume kommen automatisch dazu.</p>
-        <?php if ($noAcct): ?><p class="c18-msg">Du hast noch kein GhostChat-Konto – melde dich einmal in GhostChat mit GhostNode an, dann kommen die Einladungen beim nächsten Abgleich.</p><?php endif; ?>
+        <?php if ($noAcct): ?><p class="c18-msg">Du hast noch kein GhostChat-Konto – melde dich einmal in GhostChat mit GhostID an, dann kommen die Einladungen beim nächsten Abgleich.</p><?php endif; ?>
         <div class="c18-row">
             <?php if ($web !== '' && $space !== ''): ?><a class="btn btn-gold" href="<?php echo e($web . '#/room/' . rawurlencode($space)); ?>" rel="noopener">Space in GhostChat öffnen</a><?php endif; ?>
             <form method="post" action="chat18.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="join"><button class="btn">Einladungen erneut senden</button></form>
