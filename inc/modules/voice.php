@@ -409,7 +409,8 @@ function vo_need_app(?array $key): array {
     return $key[1];
 }
 
-function vo_issue(array $user): array {
+/** $opt['no_adult']: ohne gn_v18 (GhostVoice Web – der Browser-Sprachraum ist nie 18+, auch wenn die Brücke verschoben würde) */
+function vo_issue(array $user, array $opt = []): array {
     vo_schema();
     $secret = vo_secret('auth');
     $host = vo_host();
@@ -425,6 +426,7 @@ function vo_issue(array $user): array {
     $now = time();
     $jti = vo_b64u(random_bytes(16));
     $groups = $ctx['groups'];
+    if (!empty($opt['no_adult'])) { $groups = array_values(array_diff($groups, ['gn_v18'])); $ctx['v18'] = false; }
     // Payload begrenzen: zuerst VRChat-Gruppen, dann Club-Gruppen weglassen (weniger Zugang, nie mehr)
     $mk = fn(array $g) => ['v' => 1, 'uid' => $uid, 'name' => $ctx['name'], 'groups' => array_values($g), 'iat' => $now, 'exp' => $now + VO_TTL, 'jti' => $jti, 'aud' => $host];
     $len = fn(array $g) => strlen(vo_b64u((string)json_encode($mk($g), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)));

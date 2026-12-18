@@ -13,7 +13,7 @@
  *      vw_redeem() markiert das Token atomar als benutzt (Wiederverwendung → abgelehnt), prüft Konto, Bann, Recht, Not-Aus,
  *      Wartung und Kanal ERNEUT und stellt mit vo_issue() ein normales Mumble-Einmal-Token (gnv1) aus – gleiche Gruppen/ACL/Panik
  *      wie in der App, kein zweites Rechtesystem. Das gnv1 geht nur an die Brücke, nie an den Browser.
- *   3. POST api.php?r=voice/web/check (alle 30 s von der Brücke): welche verbundenen Konten getrennt werden müssen.
+ *   3. POST api.php?r=voice/web/check (alle 10 s von der Brücke; Webseite 3× nicht erreichbar → Brücke trennt alle): welche verbundenen Konten getrennt werden müssen.
  * Geheimnisse nur aus der Umgebung (PHP-FPM-Pool, vom Root-Skript aus /etc/ghostnode/voiceweb.env) oder data/keys/voiceweb.json.
  * 18+ gibt es hier nie: 18+-Kanäle sind ausgeschlossen, Not-Aus sperrt Voice-Web ganz.
  */
@@ -175,7 +175,7 @@ function vw_redeem(array $in): array {
     if (($why = vw_blocked($user)) !== '') { vo_audit($uid, 'web_denied', $why); throw new VwError($why, 403); }
     $ch = vw_channel($user);
     if ($ch['id'] !== (int)$p['ch'] || $ch['mumble_id'] !== (int)$p['mch']) { vo_audit($uid, 'web_denied', 'Kanal hat sich geändert'); throw new VwError('Der Kanal hat sich geändert – bitte neu verbinden.', 409); }
-    $v = vo_issue($user);   // normales gnv1 (Gruppen, ACL, Rate-Limit, Audit wie in der App)
+    $v = vo_issue($user, ['no_adult' => true]);   // normales gnv1 (Gruppen, ACL, Rate-Limit, Audit wie in der App) – aber nie mit gn_v18
     vo_audit($uid, 'web_connect', 'Sprachraum im Browser: Brücke verbindet zu Kanal #' . $ch['id']);
     return ['ok' => true, 'uid' => $uid, 'username' => $v['username'], 'password' => $v['password'], 'mumble_channel' => $ch['mumble_id'],
             'channel_name' => $ch['name'], 'panic_default' => $v['panic_default']];

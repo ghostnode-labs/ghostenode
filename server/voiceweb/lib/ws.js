@@ -5,6 +5,8 @@
  * (https://www.rfc-editor.org/rfc/rfc6455): Handshake (Abschnitt 4.2), Rahmen (5.2), Maskierung (5.3), Steuerrahmen (5.5), Schließen (7).
  * Bewusst klein: keine Erweiterungen (permessage-deflate), keine Fragmentierung (Browser schicken kleine Nachrichten ungeteilt),
  * feste Höchstgröße je Nachricht. Unmaskierte, fragmentierte oder zu große Rahmen beenden die Verbindung.
+ * Ressourcen: liest der Browser nicht mehr (Sendepuffer > maxQueue) oder schickt er mehr als maxPings Ping-Rahmen je Sekunde,
+ * endet die Verbindung – sonst wüchse der Speicher der Brücke ohne Grenze.
  */
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
@@ -35,10 +37,11 @@ function header(op, len) {
 }
 
 class WsConn extends EventEmitter {
-    /** @param {import('net').Socket} socket @param {{maxBytes?: number}} [o] */
+    /** @param {import('net').Socket} socket @param {{maxBytes?: number, maxQueue?: number, maxPings?: number}} [o] */
     constructor(socket, o = {}) {
         super();
         this.socket = socket; this.maxBytes = o.maxBytes || 8192; this.buf = Buffer.alloc(0); this.open = true; this.closeSent = false;
+        this.maxQueue = o.maxQueue || 512 * 1024; this.maxPings = o.maxPings || 10; this.pingSec = 0; this.pingN = 0;
         socket.setNoDelay && socket.setNoDelay(true);
         socket.on('data', d => this.onData(d));
         socket.on('close', () => this.finish(1006, ''));
@@ -85,7 +88,12 @@ class WsConn extends EventEmitter {
                     this.finish(code, '');
                     return;
                 }
-                case 0x9: this.sendRaw(0xA, data); break;
+                case 0x9: {
+                    const sec = Math.floor(Date.now() / 1000);
+                    if (sec !== this.pingSec) { this.pingSec = sec; this.pingN = 0; }
+                    if (++this.pingN > this.maxPings) return this.fail(1008, 'Ping-Flut');
+                    this.sendRaw(0xA, data); break;
+                }
                 case 0xA: this.lastPong = Date.now(); break;
                 default: return this.fail(1003, 'Opcode');
             }
@@ -93,6 +101,11 @@ class WsConn extends EventEmitter {
     }
     sendRaw(op, payload) {
         if (!this.open || this.socket.destroyed) return false;
+        if ((this.socket.writableLength || 0) > this.maxQueue) {   // Gegenseite liest nicht → nicht weiter puffern, Verbindung beenden
+            try { this.socket.destroy(); } catch (e) { /* egal */ }
+            this.finish(1008, 'Sendepuffer voll');
+            return false;
+        }
         this.socket.write(Buffer.concat([header(op, payload.length), payload]));
         return true;
     }

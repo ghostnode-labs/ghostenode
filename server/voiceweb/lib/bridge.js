@@ -14,7 +14,10 @@
  *     und betritt den im Token gebundenen Kanal; die ACL des Servers entscheidet.
  * Browser → Brücke: Text {t:"ptt",on} {t:"mute",on} {t:"ping"} {t:"bye"}; Binär = ein Opus-Paket (20 ms), nur bei gedrückter Taste.
  * Brücke → Browser: Text {t:"ready"|"user"|"gone"|"info"|"error"|"closed"|"pong"}; Binär = 0x01 · u32 Sitzung · u8 Ende · Opus.
- * Regelmäßig (checkMs) fragt die Brücke die Webseite, ob Konten getrennt werden müssen (Bann, Not-Aus, Wartung, Voice aus).
+ * Regelmäßig (checkMs, 10 s) fragt die Brücke die Webseite, ob Konten getrennt werden müssen (Bann, Not-Aus, Wartung, Voice aus).
+ * Ist die Webseite failLimit-mal hintereinander nicht erreichbar (oder antwortet falsch), trennt die Brücke alle Sitzungen (fail closed).
+ * Kanal-Bindung: Sprache geht nur hin und her, solange die eigene Sitzung im gebundenen Kanal ist. Verschiebt der Server die Sitzung
+ * in einen anderen Kanal (z. B. Moderation) oder lässt er sie nicht hinein, endet die Sitzung; Personen anderer Kanäle sieht der Browser nicht.
  */
 const { EventEmitter } = require('events');
 const WS = require('./ws');
@@ -31,11 +34,11 @@ class Bridge extends EventEmitter {
      */
     constructor(cfg, deps) {
         super();
-        this.cfg = { max: 100, maxPerIp: 4, authTimeoutMs: 10000, checkMs: 30000, idleMs: 90000, frameRate: 60, ...cfg };
+        this.cfg = { max: 100, maxPerIp: 4, authTimeoutMs: 10000, checkMs: 10000, failLimit: 3, joinTimeoutMs: 5000, idleMs: 90000, frameRate: 60, ...cfg };
         this.d = deps; this.log = deps.log || (() => {});
         this.seen = new Token.SeenSet();
         this.conns = new Set(); this.byUid = new Map(); this.perIp = new Map();
-        this.timer = null;
+        this.timer = null; this.checkFails = 0;
     }
     start() {
         this.timer = setInterval(() => this.check().catch(() => {}), this.cfg.checkMs);
@@ -101,6 +104,7 @@ class Bridge extends EventEmitter {
         c.last = Date.now();
         if (!c.uid || !c.m) return this.strike(c);
         if (!c.ptt || c.muted) return;                       // ohne gedrückte Taste wird nichts gesendet
+        if (!this.inChannel(c)) return;                      // nur im gebundenen Kanal sprechen
         if (b.length < 1 || b.length > OPUS_MAX) return this.strike(c);
         if (c.bucket <= 0) return;                          // mehr als frameRate Pakete je Sekunde: verwerfen
         c.bucket--;
@@ -132,13 +136,24 @@ class Bridge extends EventEmitter {
         clearTimeout(c.authTimer);
         const m = this.d.newMumble();
         c.m = m;
+        c.shown = new Set();
         m.on('voice', v => {
-            if (c.closed || !c.ws.open) return;
+            if (c.closed || !c.ws.open || !this.inChannel(c)) return;
+            const su = m.users.get(v.session);
+            if (!su || su.channel !== c.mch) return;          // nur Sprache aus dem gebundenen Kanal (kein Flüstern aus anderen Kanälen)
             const h = Buffer.alloc(6); h[0] = 1; h.writeUInt32BE(v.session >>> 0, 1); h[5] = v.end ? 1 : 0;
             c.ws.sendBinary(Buffer.concat([h, v.opus]));
         });
-        m.on('user', u => { if (!c.closed && c.ws.open) c.ws.sendJson({ t: 'user', u: this.pub(u, m), here: u.channel === c.mch }); });
-        m.on('gone', s => { if (!c.closed && c.ws.open) c.ws.sendJson({ t: 'gone', session: s }); });
+        m.on('user', u => {
+            if (c.closed || !c.ws.open) return;
+            if (u.session === m.session && c.ready) {
+                if (u.channel === c.mch) { c.joined = true; clearTimeout(c.joinTimer); }
+                else if (c.joined) { this.log('info', 'Sitzung verließ den Kanal (Konto ' + c.uid + ')'); return this.end(c, 4403, 'Der Sprachraum ist nur in diesem einen Kanal möglich – bitte neu verbinden.'); }
+            }
+            if (u.channel === c.mch || u.session === m.session) { c.shown.add(u.session); c.ws.sendJson({ t: 'user', u: this.pub(u, m), here: u.channel === c.mch }); }
+            else if (c.shown.delete(u.session)) c.ws.sendJson({ t: 'gone', session: u.session });   // Personen anderer Kanäle bleiben unsichtbar
+        });
+        m.on('gone', s => { if (!c.closed && c.ws.open && c.shown.delete(s)) c.ws.sendJson({ t: 'gone', session: s }); });
         m.on('denied', d => { if (!c.closed && c.ws.open) c.ws.sendJson({ t: 'info', msg: d.reason || 'Keine Berechtigung.' }); });
         m.on('closed', e => { if (!c.closed) this.end(c, c.ready ? 4000 : 4502, clean(e.error || 'Sprachserver getrennt.')); });
         let ready;
@@ -147,9 +162,18 @@ class Bridge extends EventEmitter {
         r.password = '';
         if (c.closed) { m.close(); return; }
         c.ready = true;
-        m.join(p.mch);
+        if (this.inChannel(c, true)) c.joined = true; else m.join(p.mch);
+        c.joinTimer = setTimeout(() => { if (!c.joined && !c.closed) this.end(c, 4403, 'Der Kanal lässt sich gerade nicht betreten.'); }, this.cfg.joinTimeoutMs);
+        if (c.joinTimer.unref) c.joinTimer.unref();
         this.log('info', 'Sitzung verbunden (Konto ' + p.uid + ')');
-        c.ws.sendJson({ t: 'ready', session: ready.session, channel: { id: p.ch, name: clean(r.channel_name || '') }, users: m.roster(p.mch).map(u => this.pub(u, m)), panic_default: r.panic_default === 'disconnect' ? 'disconnect' : 'mute' });
+        const roster = m.roster(p.mch); for (const u of roster) c.shown.add(u.session);
+        c.ws.sendJson({ t: 'ready', session: ready.session, channel: { id: p.ch, name: clean(r.channel_name || '') }, users: roster.map(u => this.pub(u, m)), panic_default: r.panic_default === 'disconnect' ? 'disconnect' : 'mute' });
+    }
+    /** eigene Sitzung steht im gebundenen Kanal? (raw: ohne joined-Flag) */
+    inChannel(c, raw = false) {
+        if (!c.m || c.m.session === null || (!raw && !c.joined)) return false;
+        const me = c.m.users.get(c.m.session);
+        return !!me && me.channel === c.mch;
     }
     pub(u, m) { return { session: u.session, name: clean(u.name), me: u.session === m.session, mute: !!(u.mute || u.suppress), self_mute: !!u.self_mute, deaf: !!(u.deaf || u.self_deaf), recording: !!u.recording }; }
 
@@ -157,9 +181,18 @@ class Bridge extends EventEmitter {
     async check() {
         const uids = [...this.byUid.keys()];
         if (!uids.length) return;
-        let r;
-        try { r = await this.d.site.check(uids); } catch (e) { this.log('warn', 'Prüfung bei der Webseite nicht möglich'); return; }
-        if (!r || !Array.isArray(r.kick)) return;
+        let r = null;
+        try { r = await this.d.site.check(uids); } catch (e) { r = null; }
+        if (!r || r.ok !== true || !Array.isArray(r.kick)) {   // fail closed: Webseite mehrfach nicht erreichbar → alle trennen
+            this.checkFails++;
+            this.log('warn', 'Prüfung bei der Webseite nicht möglich (' + this.checkFails + '/' + this.cfg.failLimit + ')');
+            if (this.checkFails >= this.cfg.failLimit) {
+                for (const c of [...this.conns]) if (c.uid) this.end(c, 4503, 'Die Webseite ist gerade nicht erreichbar – der Sprachraum wurde getrennt.');
+                this.checkFails = 0;
+            }
+            return;
+        }
+        this.checkFails = 0;
         for (const k of r.kick) {
             const uid = Number(k && typeof k === 'object' ? k.uid : k);
             const c = this.byUid.get(uid);
@@ -175,7 +208,7 @@ class Bridge extends EventEmitter {
     cleanup(c) {
         c.closed = true;
         if (!this.conns.delete(c)) return;
-        clearTimeout(c.authTimer); clearInterval(c.idle);
+        clearTimeout(c.authTimer); clearTimeout(c.joinTimer); clearInterval(c.idle);
         const n = (this.perIp.get(c.ip) || 1) - 1; if (n > 0) this.perIp.set(c.ip, n); else this.perIp.delete(c.ip);
         if (c.uid && this.byUid.get(c.uid) === c) this.byUid.delete(c.uid);
         if (c.m) { try { c.m.close(); } catch (e) { /* egal */ } c.m = null; }

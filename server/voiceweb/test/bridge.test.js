@@ -176,3 +176,54 @@ test('Sprachserver trennt (Kick) → Browser bekommt Meldung und Verbindung ende
         assert.equal(await c.waitClose(), 4000);
     } finally { await S.done(); }
 });
+
+test('Kanal-Bindung: verschoben → Sitzung endet; Sprache/Personen anderer Kanäle erreichen den Browser nicht', async () => {
+    const S = await setup();
+    try {
+        const c = new TestWs(S.port); await c.waitOpen(); c.json({ t: 'auth', token: tok() }); await c.wait(m => m.t === 'ready');
+        await sleep(50);
+        // Anna (7) wechselt in einen anderen Kanal → „gone“, ihre Sprache wird verworfen
+        S.mur.last.write(require('../lib/proto').frame('UserState', { session: 7, channel_id: 66 }));
+        await c.wait(m => m.t === 'gone' && m.session === 7);
+        S.mur.speak(Buffer.from('fremd')); await sleep(60);
+        assert.equal(c.bins.length, 0, 'keine Sprache aus anderem Kanal');
+        // eigene Sitzung wird in Kanal 66 verschoben → Ende
+        S.mur.last.write(require('../lib/proto').frame('UserState', { session: 9, channel_id: 66 }));
+        assert.match((await c.wait(m => m.t === 'error')).msg, /nur in diesem einen Kanal/);
+        assert.equal(await c.waitClose(), 4403);
+    } finally { await S.done(); }
+});
+
+test('Kanal lässt sich nicht betreten → Sitzung endet nach joinTimeoutMs, ohne Sprache zu senden', async () => {
+    const S = await setup({ joinTimeoutMs: 150 });
+    try {
+        S.mur.onConn = (orig => function (s) { orig.call(this, s); s.removeAllListeners('data'); const rd = new (require('../lib/proto').FrameReader)(); const P = require('../lib/proto');
+            s.on('data', d => { for (const f of rd.push(d)) if (f.name === 'Authenticate') { s.write(P.frame('UserState', { session: 9, name: 'x', channel_id: 0 })); s.write(P.frame('ServerSync', { session: 9 })); } else if (f.name === 'UDPTunnel') this.voice.push(f.body); }); })(S.mur.onConn);
+        const c = new TestWs(S.port); await c.waitOpen(); c.json({ t: 'auth', token: tok() }); await c.wait(m => m.t === 'ready');
+        c.json({ t: 'ptt', on: true }); c.bin(Buffer.from('frame1')); await sleep(40);
+        assert.equal(S.mur.voice.length, 0, 'nicht im Kanal → nichts gesendet');
+        assert.match((await c.wait(m => m.t === 'error')).msg, /nicht betreten/);
+    } finally { await S.done(); }
+});
+
+test('Webseite mehrfach nicht erreichbar → alle Sitzungen getrennt (fail closed)', async () => {
+    const S = await setup({ failLimit: 2 });
+    try {
+        const c = new TestWs(S.port); await c.waitOpen(); c.json({ t: 'auth', token: tok() }); await c.wait(m => m.t === 'ready');
+        S.site.check = async () => { throw new Error('down'); };
+        await S.br.check(); await sleep(30);
+        assert.equal(S.br.stats().sessions, 1, 'einmaliger Ausfall: noch verbunden');
+        await S.br.check();
+        assert.match((await c.wait(m => m.t === 'error')).msg, /nicht erreichbar/);
+        assert.equal(await c.waitClose(), 4503);
+    } finally { await S.done(); }
+});
+
+test('WebSocket: Ping-Flut beendet die Verbindung', async () => {
+    const S = await setup();
+    try {
+        const c = new TestWs(S.port); await c.waitOpen();
+        for (let i = 0; i < 15; i++) c.raw(wsFrame(0x9, Buffer.alloc(0)));
+        assert.equal(await c.waitClose(), 1008);
+    } finally { await S.done(); }
+});
