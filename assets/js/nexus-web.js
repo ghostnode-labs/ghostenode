@@ -205,7 +205,7 @@
         return '<details class="nw-card nw-form"><summary class="panel-title" style="cursor:pointer;margin:0">✏ Profil bearbeiten</summary>'
             + f('bio', 'Über mich', 1) + f('pronouns', 'Pronomen') + f('languages', 'Sprachen') + f('interests', 'Interessen')
             + '<label>Links (eine pro Zeile, nur https)</label><textarea data-k="links">' + esc((p.links || []).join('\n')) + '</textarea>'
-            + (me.nsfw ? f('nsfw_bio', '🔞 Ghost18Profiltext (nur für freigegebene Konten sichtbar)', 1) : '')
+            + (me.nsfw ? f('nsfw_bio', '🔞 Ghost18Profil-Text (nur für freigegebene Konten sichtbar)', 1) : '')
             + '<div class="nw-row" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn btn-gold btn-sm" id="nwProfSave">Speichern</button></div></details>';
     }
     function bindProfileForm(box, p) {
