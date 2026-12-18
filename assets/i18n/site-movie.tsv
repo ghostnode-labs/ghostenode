@@ -161,3 +161,42 @@ bis hierher gesehen	watched up to here	vu jusqu'ici	ここまで視聴済み
 Noch nichts gemerkt. Öffne einen Film oder eine Serie und wähle „Merken“.	Nothing saved yet. Open a movie or series and choose “Save to list”.	Rien d'enregistré. Ouvre un film ou une série et choisis « Ajouter à la liste ».	まだ何も保存されていません。映画またはシリーズを開いて「リストに追加」を選んでください。
 Einstellungen gespeichert.	Settings saved.	Réglages enregistrés.	設定を保存しました。
 Von deiner Liste entfernt.	Removed from your list.	Retiré de ta liste.	リストから削除しました。
+// P1e – Monats-/Wochentagsnamen und Zeitangaben des Kalenders
+Januar #	January #	janvier #	#年1月
+Februar #	February #	février #	#年2月
+März #	March #	mars #	#年3月
+April #	April #	avril #	#年4月
+Mai #	May #	mai #	#年5月
+Juni #	June #	juin #	#年6月
+Juli #	July #	juillet #	#年7月
+August #	August #	août #	#年8月
+September #	September #	septembre #	#年9月
+Oktober #	October #	octobre #	#年10月
+November #	November #	novembre #	#年11月
+Dezember #	December #	décembre #	#年12月
+Montag	Monday	lundi	月曜日
+Montag, #	Monday, #	lundi, #	#（月曜日）
+Mo	Mo	lu	月
+Dienstag	Tuesday	mardi	火曜日
+Dienstag, #	Tuesday, #	mardi, #	#（火曜日）
+Di	Tu	ma	火
+Mittwoch	Wednesday	mercredi	水曜日
+Mittwoch, #	Wednesday, #	mercredi, #	#（水曜日）
+Mi	We	me	水
+Donnerstag	Thursday	jeudi	木曜日
+Donnerstag, #	Thursday, #	jeudi, #	#（木曜日）
+Do	Th	je	木
+Freitag	Friday	vendredi	金曜日
+Freitag, #	Friday, #	vendredi, #	#（金曜日）
+Fr	Fr	ve	金
+Samstag	Saturday	samedi	土曜日
+Samstag, #	Saturday, #	samedi, #	#（土曜日）
+Sa	Sa	sa	土
+Sonntag	Sunday	dimanche	日曜日
+Sonntag, #	Sunday, #	dimanche, #	#（日曜日）
+So	Su	di	日
+morgen	tomorrow	demain	明日
+gestern	yesterday	hier	昨日
+vor # Tagen	# days ago	il y a # jours	# 日前
+# weitere	# more	# autres	他 # 件
+verschoben von #	moved from #	déplacé depuis #	# から変更

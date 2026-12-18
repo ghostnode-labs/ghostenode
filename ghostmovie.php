@@ -48,6 +48,8 @@ if (isset($_GET['img'])) { mv_img_serve((string)$_GET['img']); exit; }
 // Öffentlicher Kalender-Feed (P1c): ghostmovie.php?feed=ics[&art=…&typ=…&land=alle] – ganztägige Termine, SFW, ohne Konto/Personenbezug
 if (($_GET['feed'] ?? '') === 'ics') {
     if (!mv_enabled()) { http_response_code(404); exit; }
+    // Bremse je IP-Kennwert (nicht umkehrbar, nur Zähler): höchstens 30 Abrufe je Minute – Kalender-Apps fragen selten, Abgraser oft
+    if (mv_rate_over('feed|' . mv_ip_hash(), intdiv(time(), 60), 30)) { http_response_code(429); header('Retry-After: 60'); header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: no-store'); exit("Zu viele Anfragen.\n"); }
     header('Content-Type: text/calendar; charset=utf-8');
     header('Content-Disposition: inline; filename="ghostmovie.ics"');
     header('X-Content-Type-Options: nosniff');

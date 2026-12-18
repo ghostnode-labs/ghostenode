@@ -293,6 +293,9 @@ try {
     $f4 = $http('/ghostmovie.php?feed=ics'); $k4 = $http('/ghostmovie.php?v=kalender');
     t($f4['code'] === 404 && $k4['code'] === 200 && str_contains($k4['body'], 'ausgeschaltet') && !str_contains($k4['body'], 'Bald im Kino'), 'ausgeschaltet: Feed 404, Seite „ausgeschaltet“');
     set_setting('movie_enabled', '1');
+    // P1e: Bremse für den öffentlichen Feed (30 je Minute und IP-Kennwert) – dieser Test steht absichtlich zuletzt
+    $got429 = null; for ($i = 0; $i < 40 && $got429 === null; $i++) { $x = $http('/ghostmovie.php?feed=ics'); if ($x['code'] === 429) $got429 = $x; }
+    t($got429 !== null && str_contains($got429['head'], 'Retry-After') && !str_contains($got429['body'], 'BEGIN:VCALENDAR'), 'Feed: Bremse greift nach vielen Abrufen (429, Retry-After)');
 } finally {
     if (isset($proc) && is_resource($proc)) { proc_terminate($proc); proc_close($proc); }
 }
