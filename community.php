@@ -1,0 +1,107 @@
+<?php
+declare(strict_types=1);
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * GhostCommunity (Arbeitsname, Konstante GC_NAME), Etappe 1: Zentrale für die Community-Funktionen der App im Browser.
+ * Seitenleiste wie in der App (hubside.css), Inhalt im 4-Spalten-Raster. Vorhandene Funktionen (nexus.php-Reiter, Furry Hub) werden
+ * verlinkt, nicht neu gebaut – Rechte und Daten bleiben bei diesen Seiten. Neu: Direkt-Zugriff (Strg+D) und der Bereich LGBTQIA+.
+ * Plan: docs/ghostcommunity-plan.md. 18+ ist bewusst nicht Teil dieser Seite.
+ */
+require_once __DIR__ . '/inc/core/common.php';
+require_once __DIR__ . '/inc/core/pages.php';
+auth_require_setup();
+require_once __DIR__ . '/inc/modules/community.php';
+
+$me = current_user();
+$menu = gc_menu();
+$canNexus = $me && can('vrcx.access');
+$self = 'community.php';
+$json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+$direct = json_encode(gc_direct_data(), $json);
+$stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'geplant';
+?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= e(GC_NAME) ?> · GhostNode</title>
+<meta name="description" content="<?= e(GC_NAME) ?> – Profil, Freunde, Gruppen, Clubs, Events und die Communities Furry und LGBTQIA+ an einem Ort.">
+<?php echo emoji_favicon('🫂'); ?>
+<link rel="stylesheet" href="assets/css/hud.css">
+<link rel="stylesheet" href="assets/css/format.css">
+<link rel="stylesheet" href="assets/css/hubside.css?v=<?= filemtime(__DIR__ . '/assets/css/hubside.css') ?>">
+<link rel="stylesheet" href="assets/css/ghostcommunity.css?v=<?= filemtime(__DIR__ . "/assets/css/ghostcommunity.css") ?>">
+</head><body class="gc hs-page">
+<?php auth_corner(); ?>
+<div class="wrapper gc-wrap hs-wrap">
+<div class="hs-shell" id="hsShell">
+  <aside class="hs-side" aria-label="<?= e(GC_NAME) ?> Navigation" data-gc-items="<?= e($direct) ?>">
+    <button type="button" class="hs-side-toggle" id="hsToggle" aria-expanded="false" aria-controls="hsTabs"><span aria-hidden="true">☰</span> <b>Menü</b></button>
+    <nav class="hs-tabs" id="hsTabs" aria-label="Bereiche">
+      <div class="gc-direct" role="search">
+        <label for="gcQ">Direkt-Zugriff <kbd>Strg</kbd>+<kbd>D</kbd></label>
+        <input type="search" id="gcQ" placeholder="Menüpunkt suchen …" autocomplete="off" spellcheck="false" aria-controls="gcRes" aria-keyshortcuts="Control+D">
+        <ul id="gcRes" class="gc-res" aria-label="Treffer" hidden></ul>
+        <p class="gc-hint" id="gcHint" role="status" aria-live="polite"></p>
+      </div>
+      <?php foreach ($menu as $gk => [$gi, $gl, $items]): ?>
+      <div class="hs-sgroup" role="group" aria-labelledby="hsSg-<?= e($gk) ?>">
+        <div class="hs-shead" id="hsSg-<?= e($gk) ?>"><span aria-hidden="true"><?= $gi ?></span><?= e($gl) ?></div>
+        <?php foreach ($items as [$id, $ic, $l, $t, $kind, $d, $perm]): $href = $kind === 'soon' ? '#s-' . $id : $t; ?>
+        <a href="<?= e($href) ?>" data-gc-id="<?= e($id) ?>"><span aria-hidden="true"><?= $ic ?></span><b><?= e($l) ?></b><?php if ($kind === 'soon'): ?><small class="gc-tag">bald</small><?php endif; ?></a>
+        <?php endforeach; ?>
+      </div>
+      <?php endforeach; ?>
+    </nav>
+  </aside>
+  <div class="hs-main">
+    <div class="gc-hero" id="top">
+      <span class="gc-logo" aria-hidden="true">🫂</span>
+      <div class="grow">
+        <h1><?= e(GC_NAME) ?></h1>
+        <p class="muted">Profil, Freunde, Gruppen, Clubs und Events an einem Ort – dazu Platz für Furry und LGBTQIA+. Chat, Chaträume und Sprache aus der App folgen Schritt für Schritt auf der Webseite.</p>
+      </div>
+    </div>
+
+    <?php if (!$me): ?>
+    <div class="gc-note" role="status"><b>Du bist nicht angemeldet.</b> Persönliche Bereiche (Profil, Freunde, Clubs …) öffnen sich nach dem Login. <a class="btn btn-gold" href="admin.php?next=<?= e(urlencode($self)) ?>">🔒 Anmelden</a></div>
+    <?php elseif (!$canNexus): ?>
+    <div class="gc-note" role="status"><b>Für die Bereiche aus VRC Nexus fehlt dir noch das Recht.</b> Furry, LGBTQIA+ und die Hinweise unten kannst du trotzdem nutzen; frag bei der Verwaltung nach „VRC Nexus“.</div>
+    <?php endif; ?>
+
+    <?php foreach ($menu as $gk => [$gi, $gl, $items]): ?>
+    <section class="gc-sec" id="g-<?= e($gk) ?>" aria-labelledby="gh-<?= e($gk) ?>">
+      <h2 class="sec" id="gh-<?= e($gk) ?>"><span aria-hidden="true"><?= $gi ?></span> <?= e($gl) ?></h2>
+      <div class="gc-grid nx-masonry">
+        <?php foreach ($items as [$id, $ic, $l, $t, $kind, $d, $perm]): ?>
+          <?php if ($id === 'lgbtq') continue; ?>
+          <?php if ($kind === 'soon'): ?>
+          <div class="gc-card gc-soon sz-s" id="s-<?= e($id) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p><span class="gc-badge"><?= e($stage($t)) ?></span></p></div></div>
+          <?php else: ?>
+          <a class="gc-card sz-s" href="<?= e($t) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p class="gc-go"><?= $perm === 'login' && !$me ? '🔒 Anmeldung nötig' : 'Öffnen' ?> →</p></div></a>
+          <?php endif; ?>
+        <?php endforeach; ?>
+        <?php if ($gk === 'communities'): ?>
+          <a class="gc-card sz-s" href="#lgbtqia"><div class="bd"><h3><span aria-hidden="true">🏳️‍🌈</span> LGBTQIA+</h3><p class="muted">Safe Space, Hilfe- und Beratungslinks.</p><p class="gc-go">Zum Bereich →</p></div></a>
+          <div class="gc-card sz-xl" id="lgbtqia" tabindex="-1" aria-labelledby="lgbtqiaH"><div class="bd">
+            <h3 id="lgbtqiaH"><span aria-hidden="true">🏳️‍🌈</span> LGBTQIA+ – Safe Space</h3>
+            <p>Hier gilt: Du bist willkommen, so wie du bist. Niemand muss etwas über sich verraten – Angaben zu Identität oder Pronomen sind immer freiwillig und werden später pro Feld nur so weit gezeigt, wie du es wählst.</p>
+            <ul class="gc-list">
+              <li>Kein Outing: Persönliches anderer wird nicht ohne deren Einverständnis weitergegeben.</li>
+              <li>Kein Hass, keine Abwertung – gegen queere Menschen genauso wenig wie gegen andere.</li>
+              <li>Etwas Unangenehmes gesehen? Melden oder blockieren; Meldungen werden ernst genommen.</li>
+              <li>Safe-Space-Clubs, Räume und Pride-Termine im Kalender kommen in späteren Etappen.</li>
+            </ul>
+            <p class="muted">Dieser Bereich speichert in Etappe 1 nichts über dich. Sensible Angaben (Art. 9 DSGVO) gibt es später nur mit ausdrücklicher Einwilligung und jederzeitiger Löschung.</p>
+            <h4>Hilfe und Beratung</h4>
+            <p class="muted">Öffentliche Stellen in Deutschland und Europa. Die Links führen auf fremde Seiten; wir setzen kein Tracking ein. Im Notfall: Notruf 112.</p>
+            <ul class="gc-links">
+              <?php foreach (gc_help_links() as [$n, $desc, $url, $reg]): ?>
+              <li><a href="<?= e($url) ?>" target="_blank" rel="noopener noreferrer"><b><?= e($n) ?></b> <span class="gc-reg"><?= e($reg) ?></span><span class="gc-ext" aria-hidden="true"> ↗</span></a><span class="muted"><?= e($desc) ?></span></li>
+              <?php endforeach; ?>
+            </ul>
+          </div></div>
+        <?php endif; ?>
+      </div>
+    </section>
+    <?php endforeach; ?>
+  </div>
+</div>
+</div>
+<script src="assets/js/community.js?v=<?= filemtime(__DIR__ . '/assets/js/community.js') ?>"></script>
+</body></html>

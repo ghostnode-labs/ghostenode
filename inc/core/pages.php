@@ -37,6 +37,7 @@ const PAGE_DEFAULTS = [
     'budget.php'           => ['Budget', '💶', 'Monatsbudget mit Diagrammen, Limits, Sparzielen, Abos & Bank-Sync', 'Finanzen', 'users'],
     'conplan.php'          => ['Con-Rechner', '🎪', 'Budget & Planung für Conventions', 'Finanzen', 'users'],
     'd2nexus.php'          => ['D2 Nexus', '💠', 'Destiny 2: Wochen-Reset, Xûr, Bungie-News, die D2-Nexus-App (Inventar, Loadouts, Optimierer) sowie Builds, Guides, Creator & Tools der Hüter-Zentrale', 'Community', 'public'],
+    'community.php'        => ['GhostCommunity', '🫂', 'Profil, Freunde, Gruppen, Clubs, Events sowie die Communities Furry und LGBTQIA+ an einem Ort – mit Direkt-Zugriff (Strg+D)', 'Community', 'public'],
     'nexus.php'            => ['VRC Nexus', '🥽', 'VRChat-Zentrale: Freunde, Verlauf, Statistik, Welten, Avatare & Gruppen – Direkt-Zugriff per Zwischenablage', 'Community', 'users'],
     'discord.php'          => ['Discord', '💬', 'Discord-Server mit dem GhostNode-Bot verwalten: Nachrichten, Mitglieder & Moderation, Rollen, Kanäle, Events mit Kalender, Begrüßung, Level, AutoMod – Anmeldung mit deiner GhostID', 'Community', 'users'],
     'poster.php'           => ['VRChat-Poster', '🖼️', 'Feste Bild-Adressen für VRChat-Welten: Bild tauschen per Upload, Bildlink oder FTP – Rotation, Zeitplan, Rechte', 'Community', 'public'],
