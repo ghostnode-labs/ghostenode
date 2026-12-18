@@ -24,7 +24,7 @@
                 + '<label class="cl-wide">Über uns<textarea data-c="bio" rows="3" maxlength="1500">' + esc(x.bio || '') + '</textarea></label>'
                 + '<label class="cl-wide">Wir suchen / mögen<textarea data-c="looking" rows="2" maxlength="500">' + esc(x.looking || '') + '</textarea></label></div>' + btn;
             let mine = '';
-            if (!m) mine = '<div class="nw-card"><h3>💞 Paar-Profil anlegen</h3><p class="nw-muted">Ein gemeinsames 18+-Profil für euch zwei. Es geht nur mit einer Person, mit der du über eine 18+-Anfrage verbunden bist – und erscheint erst, wenn ihr beide bestätigt habt. Jede spätere Änderung bestätigt ebenfalls die andere Seite.</p>'
+            if (!m) mine = '<div class="nw-card"><h3>💞 Paar-Profil anlegen</h3><p class="nw-muted">Ein gemeinsames Ghost18Profil für euch zwei. Es geht nur mit einer Person, mit der du über eine 18+-Anfrage verbunden bist – und erscheint erst, wenn ihr beide bestätigt habt. Jede spätere Änderung bestätigt ebenfalls die andere Seite.</p>'
                 + '<div class="cl-form"><label class="cl-wide">VRChat-ID deines Gegenübers<input data-c="partner" placeholder="usr_…"></label></div>' + form({}, '<div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-cinv>💌 Einladen</button></div>') + '</div>';
             else {
                 const who = m.members.map(p => esc(p.name || p.vrc_id)).join(' & ');

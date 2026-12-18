@@ -26,8 +26,7 @@ function acc18_now(): int { return (int)($GLOBALS['__acc18_now'] ?? time()); }  
 
 /** Besitzerin (auth_account) – echt angemeldet, aktiv, nicht „Ansicht als Rolle“; Bot/API/CLI ($u null) nie */
 function acc18_is_owner(?array $u): bool {
-    if (!$u || !empty($u['preview']) || empty($u['id'])) return false;
-    if (isset($u['active']) && !(int)$u['active']) return false;
+    if (!$u || !empty($u['preview']) || empty($u['id']) || empty($u['active'])) return false;   // wie nx_age_is_owner: „active“ muss gesetzt sein
     $o = function_exists('roles_owner_id') ? roles_owner_id() : (int)(auth_account()['id'] ?? 0);
     return $o > 0 && (int)$u['id'] === $o;
 }
@@ -56,14 +55,38 @@ function acc18_active(int $uid, ?int $now = null): bool {
         return false;
     } catch (Throwable $e) { return false; }
 }
+/**
+ * Webseiten-Konto darf die Konto-Freigabe nutzen? Aktiv, nicht abgelaufen, nicht gebannt (Bann-Liste nicht lesbar → nein), kein Bot-/System-/
+ * Dienst-Konto (acc18_excluded). Gilt NUR für Weg 2 (Konto-Freigabe) – Weg 1 (Nexus) prüft wie bisher sein eigenes Nexus-Konto. Fail closed.
+ */
+function acc18_account_ok(int $uid): bool {
+    try { $u = user_load($uid); return $u !== null && acc18_block($u) === '' && !acc18_excluded($u); } catch (Throwable $e) { return false; }
+}
+/** Spalte users.service_account da? (Migration 17; falls eine Datenbank schon auf 17 stand, bevor die Spalte dazukam: hier nachgetragen, additiv) */
+function acc18_service_col(): void {
+    static $ok = [];
+    $k = spl_object_id(site_db());
+    if (!empty($ok[$k])) return;
+    if (!in_array('service_account', db_columns(site_db(), 'users'), true)) site_db()->exec('ALTER TABLE users ADD COLUMN service_account INTEGER NOT NULL DEFAULT 0');
+    $ok[$k] = true;
+}
+/** Dienst-/Bot-Konto laut Kennzeichen users.service_account (Migration 17)? Fehler → true (fail closed: dann gibt es auch kein 18+) */
+function acc18_service_flag(int $uid): bool {
+    try {
+        acc18_service_col();
+        $st = site_db()->prepare('SELECT service_account FROM users WHERE id = ?'); $st->execute([$uid]);
+        $v = $st->fetchColumn(); $st->closeCursor();
+        return $v === false ? true : (int)$v === 1;
+    } catch (Throwable $e) { return true; }
+}
 /** EINE Gültigkeitsprüfung „Verified 18+“ eines Webseiten-Kontos (ohne NSFW-Schalter, ohne Not-Aus) */
 function v18_valid_uid(int $uid): bool {
     try {
-        if ($uid <= 0) return false;
+        if ($uid <= 0 || acc18_service_flag($uid)) return false;   // als Dienst-/Bot-Konto gekennzeichnet → nie Verified 18+ (beide Wege)
         $a = acc18_nexus($uid);
         if ($a && !empty($a['banned'])) return false;
         if ($a && nx_verified18($a)) return true;
-        return acc18_active($uid);
+        return acc18_active($uid) && acc18_account_ok($uid);
     } catch (Throwable $e) { return false; }
 }
 /** Darf das Konto JETZT 18+-Inhalte bekommen? (Verified 18+, eigener NSFW-Schalter, Ein-Klick-Privat, Not-Aus) – fail closed */
@@ -72,10 +95,11 @@ function v18_allowed(array $u, bool $ignorePanic = false): bool {
         $uid = (int)($u['id'] ?? 0);
         if ($uid <= 0) return false;
         if (!$ignorePanic && nx_panic_on()) return false;
+        if (acc18_service_flag($uid)) return false;   // Dienst-/Bot-Konto (Kennzeichen) → nie
         $a = acc18_nexus($uid);
         if ($a && !empty($a['banned'])) return false;
         if ($a && nx_verified18($a)) return nx_nsfw_allowed($a, $ignorePanic);
-        if (!acc18_active($uid)) return false;
+        if (!acc18_active($uid) || !acc18_account_ok($uid)) return false;   // Konto-Freigabe: zusätzlich Konto aktiv, nicht abgelaufen, nicht gebannt, kein Bot
         if ($a && nx_private_on((string)$a['vrc_id'])) return false;
         return (int)(acc18_row($uid)['nsfw_on'] ?? 0) === 1;
     } catch (Throwable $e) { return false; }
@@ -116,15 +140,17 @@ function adult_stepup_require(array $me, array $in, string $what): void {
     catch (InvalidArgumentException $e) { throw new Acc18Error($e->getMessage()); }
 }
 
-/** Namen von Dienst-/System-Konten, die nie Verified 18+ bekommen (zusätzlich zu „bot“ im Namen und Konten ohne Passwort) */
+/** Namen von Dienst-/System-Konten, die nie Verified 18+ bekommen (zusätzlich zum Kennzeichen, „bot“ im Namen und Konten ohne Passwort) */
 const ACC18_SYSTEM_NAMES = ['ghostnode', 'system', 'noreply', 'no-reply', 'root', 'postmaster', 'mailer-daemon', 'gast', 'guest'];
 /**
  * Bot-, System- oder Gast-Konto? Solche Konten sind in keiner Auswahl und bekommen serverseitig nie Verified 18+ (fail closed).
  * Erkannt an: kein Passwort (Dienst-Konto), Benutzer- oder Anzeigename mit „bot“ als Wort/Wortteil am Rand (z. B. „GhostNode Bot“, „bot-x“,
- * „mybot“), reservierte System-Namen. Das Datenmodell kennt keine eigene Bot-Kennung – deshalb diese Regel.
+ * „mybot“), reservierte System-Namen – und vor allem das Kennzeichen users.service_account (Migration 17), das die Besitzerin am Konto setzt
+ * (acc18_set_service). Die Namensregel ist nur ein zusätzliches Netz: alle Konten haben ein Passwort, und ein Dienst-Konto kann jeden Namen tragen.
  */
 function acc18_excluded(?array $u): bool {
     if (!$u || empty($u['id'])) return true;
+    if (array_key_exists('service_account', $u) ? (int)$u['service_account'] === 1 : acc18_service_flag((int)$u['id'])) return true;   // Kennzeichen (Migration 17)
     if ((string)($u['password_hash'] ?? 'x') === '') return true;
     $names = [mb_strtolower((string)($u['username'] ?? '')), mb_strtolower((string)($u['display_name'] ?? ''))];
     foreach ($names as $nm) {
@@ -261,3 +287,24 @@ function acc18_list_active(): array {
     return $out;
 }
 function acc18_delete_user(int $uid): void { site_db()->prepare('DELETE FROM age_manual_acc WHERE user_id = ?')->execute([$uid]); }
+/**
+ * Dienst-/Bot-Konto kennzeichnen (users.service_account) – NUR die Besitzerin (nicht „Ansicht als Rolle“), nie sie selbst. Ein gekennzeichnetes
+ * Konto bekommt nie Verified 18+ (beide Wege) und kein 18++; beim Setzen endet eine Konto-Freigabe sofort (Status „entzogen“), 18++ endet mit.
+ * Erreichbar nur über admin.php (guard_post: CSRF, Aktion nx_acc_service). → Meldung
+ */
+function acc18_set_service(?array $me, int $uid, bool $on): string {
+    if (!acc18_is_owner($me)) { acc18_refuse($me, $uid, 'Dienst-Kennzeichen ohne Besitzerin'); throw new Acc18Error('Nur die Besitzerin kennzeichnet Dienst-/Bot-Konten.'); }
+    $u = $uid > 0 ? user_load($uid) : null;
+    if (!$u) throw new Acc18Error('Dieses Konto gibt es nicht.');
+    if (acc18_is_owner($u) || (int)$u['id'] === (int)$me['id']) throw new Acc18Error('Die Besitzerin ist kein Dienst-Konto.');
+    acc18_service_col();
+    site_db()->prepare('UPDATE users SET service_account = ? WHERE id = ?')->execute([$on ? 1 : 0, $uid]);
+    if ($on) {
+        site_db()->prepare("UPDATE age_manual_acc SET status = 'entzogen', nsfw_on = 0, ended_at = ?, ended_by = ? WHERE user_id = ? AND status = 'aktiv'")
+            ->execute([acc18_now(), 'Dienst-Konto', $uid]);
+        try { require_once __DIR__ . '/adultpp.php'; pp_end($uid, 'beendet', 'System', 'Dienst-/Bot-Konto'); } catch (Throwable $e) { /* 18++ prüft selbst (v18_valid_uid) */ }
+    }
+    acc18_sync_role($uid);
+    audit($on ? 'Konto als Dienst-/Bot-Konto gekennzeichnet' : 'Dienst-/Bot-Kennzeichen entfernt', '@' . (string)$u['username'], 'security', $me);
+    return $on ? '🤖 @' . $u['username'] . ' ist jetzt als Dienst-/Bot-Konto gekennzeichnet – nie Verified 18+.' : 'Kennzeichen „Dienst-/Bot-Konto“ entfernt.';
+}

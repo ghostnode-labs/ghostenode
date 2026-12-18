@@ -203,16 +203,17 @@ print(json.dumps((own or json.loads(sys.argv[2])) + json.loads(sys.argv[3]), ens
         "$( [ -f "$DR_RULES_FILE" ] && conf_source_ok "$DR_RULES_FILE" 2>/dev/null && echo "$DR_RULES_FILE")" "$DR_RULES_PLACEHOLDER" "$DR_RULES_FIXED"
 }
 dr_settings() {
-    local rules; rules=$(dr_rules_json) || rules=""
+    local rules own=0; rules=$(dr_rules_json) || rules=""
     [ -n "$rules" ] || { warn "Darkroom: Regeln nicht erzeugt – nichts gesetzt."; return 1; }
-    case "$(pxf_reg)" in   # Hinweis zur eigenen Registrierung vor den Regeln
+    if pxf_rz_own >/dev/null 2>&1; then own=1; rules=''; fi   # 📜 Regeln der Regel-Zentrale: unten über stdin (rz_pxf_reapply), nie über die Umgebung
+    [ "$own" = 1 ] || case "$(pxf_reg)" in   # Hinweis zur eigenen Registrierung vor den Regeln
         pruefung) rules=$(python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); print(json.dumps([sys.argv[2]] + l, ensure_ascii=False))' "$rules" "$DR_RULE_REG") ;;
         offen) rules=$(python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); print(json.dumps([sys.argv[2]] + l, ensure_ascii=False))' "$rules" "$DR_RULE_REG_OFFEN") ;;
     esac
     pxf_php_boot '$s = App\Services\ConfigCacheService::class;
         $s::put("pixelfed.open_registration", getenv("GN_REG") === "offen"); $s::put("instance.curated_registration.enabled", getenv("GN_REG") === "pruefung");
         $s::put("pixelfed.enforce_email_verification", true);
-        $s::put("app.rules", getenv("GN_RULES")); $c = (string)$s::get("app.short_description"); if (trim($c) === "" || in_array(trim($c), explode("\n", getenv("GN_DESC_OLD")), true)) $s::put("app.short_description", getenv("GN_DESC"));   // Texte der Besitzerin (Admin-Oberfläche) bleiben
+        if ((string)getenv("GN_RULES") !== "") $s::put("app.rules", getenv("GN_RULES")); $c = (string)$s::get("app.short_description"); if (trim($c) === "" || in_array(trim($c), explode("\n", getenv("GN_DESC_OLD")), true)) $s::put("app.short_description", getenv("GN_DESC"));   // Texte der Besitzerin (Admin-Oberfläche) bleiben
         $s::put("pixelfed.media_types", getenv("GN_TYPES")); $s::put("pixelfed.max_photo_size", (int)getenv("GN_MAX"));
         foreach (["max_album_length" => "GN_ALBUM", "max_bio_length" => "GN_BIO", "max_name_length" => "GN_NAME", "max_caption_length" => "GN_CAPTION"] as $k => $e) $s::put("pixelfed." . $k, (int)getenv($e));   // 🧩 Grenzen (einstellen)
         $s::put("pixelfed.import.instagram.enabled", getenv("GN_IMPORT") === "1");
@@ -222,6 +223,7 @@ dr_settings() {
         2>>"$PXF_LOG" > "$PXF_HOME/.set.out" || true
     grep -q '^GNSET=ok' "$PXF_HOME/.set.out" 2>/dev/null || { rm -f "$PXF_HOME/.set.out"; warn "Darkroom: Regeln/Registrierung nicht gesetzt (Protokoll: $PXF_LOG)."; return 1; }
     rm -f "$PXF_HOME/.set.out"
+    if [ "$own" = 1 ]; then rz_pxf_reapply || true; fi
     pxf_reg > "$PXF_HOME/reg-wirksam" 2>/dev/null || true   # Stand für dr_reg_wache
     ok "Darkroom: Regeln (mit festen Schutzsätzen), Registrierung $(pxf_reg_text), Föderation aus, Upload bis $(pxf_upload_mb) MB"
 }
@@ -605,10 +607,11 @@ cmd_darkroom() {
         logs|log) dr_run dr_logs ;;
         sperre) dr_run dr_sperre_cmd "${ARGS[1]:-}" ;;
         strip) dr_run dr_strip_cmd "${ARGS[1]:-}" ;;   # 🔞 GhostStrip: Stand bzw. Export jetzt
+        regeln) declare -F rz_cmd >/dev/null || die "Modul gn-regeln fehlt (server/module/73-regeln.sh)."; dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run rz_cmd darkroom ;;   # 📜 nur 18+-Regeln (Block „gn-regeln“)
         css) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_css_cmd ;;   # eigene CSS (bleibt bei update/einstellen gesetzt)
         einstellen|settings) dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run pxf_einstellen ;;   # 🧩 Registrierung + Grenzen (nie Föderation, nie die Sperre)
         benutzer|pflege|zahlen) declare -F dst_cmd >/dev/null || die "Modul gn-dienste fehlt (server/module/70-dienste.sh)."; dr_installed || die "Darkroom ist hier nicht eingerichtet."; dr_run dst_cmd darkroom "${ARGS[@]}" ;;   # 🧩 Block „gn-dienste“ (keine Domain-Sperren: Föderation immer aus)
-        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|strip [status|export]|css [zeigen|datei PFAD|entfernen]|einstellen [--registrierung=…] [--bild-mb=…] [--video-mb=…] [--bio=…] [--name=…] [--bildtext=…] [--album=…] [--import=an|aus]|zahlen|benutzer suche TEXT|rolle NAME admin|keine|sperren|entsperren|bestaetigen|freigeben NAME|antraege|pflege cache|medien|sync|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode darkroom [status|install|update [--domain=darkroom.D] [--bild-mb=15] [--video-mb=50] [--registrierung=aus|pruefung|offen] [--sperre=hart|weich]|sperre [hart|weich]|strip [status|export]|css [zeigen|datei PFAD|entfernen]|einstellen [--registrierung=…] [--bild-mb=…] [--video-mb=…] [--bio=…] [--name=…] [--bildtext=…] [--album=…] [--import=an|aus]|zahlen|benutzer suche TEXT|rolle NAME admin|keine|sperren|entsperren|bestaetigen|freigeben NAME|antraege|pflege cache|medien|sync|passwort NAME|backup|regeln|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-darkroom

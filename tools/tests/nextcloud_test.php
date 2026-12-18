@@ -109,6 +109,22 @@ t(!preg_match('/gns_|secret|password|passwort:/i', $html), 'Admin-Karte: keine G
 t(str_contains(sv_nextcloud_card(['gesperrt' => 3] + $st, $admin), 'Ohne Recht deaktiviert') && !str_contains($html, 'Ohne Recht deaktiviert'), 'Admin-Karte: Zahl der vom Abgleich deaktivierten Konten (nur wenn gemeldet)');
 $html2 = sv_nextcloud_card(['sso' => false, 'version' => '35.0.3', 'pinned' => '35.0.3', 'data_backup' => true, 'mail' => 'mailcow'] + $st, $admin);
 t(str_contains($html2, '>aus<') && str_contains($html2, 'über Mailcow') && str_contains($html2, 'Datenbank + config + Dateien'), 'Admin-Karte: SSO aus, Mail über Mailcow, Datenordner im Backup');
+t(str_contains($html, 'Hauptspeicher (Dateien)') && str_contains($html, '>lokal<') && str_contains($html, 'hauptspeicher storagebox --host='), 'Admin-Karte: Hauptspeicher lokal + Befehl für die Storage Box');
+$hb = sv_nextcloud_card(['hauptspeicher' => 'storagebox', 'hauptspeicher_eingehaengt' => true, 'hauptspeicher_alte_kopie' => true, 'data_backup' => true] + $st, $admin);
+t(str_contains($hb, 'Storage Box · eingehängt') && str_contains($hb, 'nur durch Snapshots der Storage Box') && !str_contains($hb, 'Datenbank + config + Dateien') && str_contains($hb, 'alte-kopie-loeschen') && str_contains($hb, 'Snapshots in der Hetzner Console'),
+    'Admin-Karte: Hauptspeicher Storage Box eingehängt, Backup-Hinweis Snapshots (Dateien nicht im lokalen Backup), alte Kopie');
+$hb2 = sv_nextcloud_card(['hauptspeicher' => 'storagebox', 'hauptspeicher_eingehaengt' => false] + $st, $admin);
+t(str_contains($hb2, '<b class="sv-bad">Storage Box · NICHT eingehängt</b>') && !str_contains($hb2, 'Alte lokale Kopie'), 'Admin-Karte: Storage Box nicht eingehängt → rot, ohne alte Kopie keine Zeile');
+t(str_contains(sv_nextcloud_card(['hauptspeicher' => 'storagebox', 'hauptspeicher_eingehaengt' => '<x>'] + $st, $admin), 'Storage Box · ?'), 'Admin-Karte: ungültiger Mount-Stand → „?“');
+$TB = 1099511627776;
+$f = sv_nextcloud_card(['hauptspeicher' => 'storagebox', 'hauptspeicher_eingehaengt' => true, 'box_gesamt' => 20 * $TB, 'box_belegt' => 17 * $TB, 'budget' => 10 * $TB,
+    'nutzung' => ['belegt' => 9 * $TB + 200, 'quota_summe' => 12 * $TB, 'unbegrenzt' => 0]] + $st, $admin);
+t(str_contains($f, '<b class="sv-warn">17,0 TB von 20,0 TB (85 %)</b>') && str_contains($f, 'GhostCloud-Budget<') && str_contains($f, '<b class="sv-bad">9,0 TB von 10,0 TB (90 %)</b>'),
+    'Admin-Karte: Füllstand Box (85 % → gelb) und Budget (90 % → rot) getrennt');
+t(str_contains($f, '12,0 TB für 10,0 TB – überbucht'), 'Admin-Karte: Summe der Quotas gegen das Budget, Überbuchung sichtbar');
+$f2 = sv_nextcloud_card(['hauptspeicher' => 'storagebox', 'hauptspeicher_eingehaengt' => true, 'box_gesamt' => 20 * $TB, 'box_belegt' => 2 * $TB, 'nutzung' => ['belegt' => $TB, 'quota_summe' => 0, 'unbegrenzt' => 3]] + $st, $admin);
+t(str_contains($f2, 'GhostCloud-Budget (ganze Box)') && str_contains($f2, '<b class="sv-ok">2,0 TB von 20,0 TB (10 %)</b>') && str_contains($f2, '3 ohne Grenze'), 'Admin-Karte: ohne Budget = ganze Box, Konten ohne Grenze');
+t(!str_contains(sv_nextcloud_card(['hauptspeicher' => 'storagebox', 'box_gesamt' => '20', 'box_belegt' => -1] + $st, $admin), 'Storage Box gesamt'), 'Admin-Karte: ungültige Füllstand-Werte → keine Zeile');
 $html3 = sv_nextcloud_card(['version' => '34.0.6', 'pinned' => '35.0.3'] + $st, $admin);
 t(str_contains($html3, '(fest: 35.0.3)'), 'Admin-Karte: feste Version, wenn sie noch nicht läuft');
 t(sv_nextcloud_card($st, ['id' => 2, 'permissions' => ['admin.access']]) === '' && sv_nextcloud_card($st, null) === '' && sv_nextcloud_card($st, ['preview' => 3] + $admin) === '', 'Admin-Karte: nur mit system.manage (nicht in „Ansicht als Rolle“)');

@@ -72,7 +72,7 @@ const FG_SELF_CLAUDE = 2;           // self_req: Anfrage aus dem Claude-Konnekto
 const FG_STATES = ['offen' => '⏳ offen', 'freigegeben' => '✅ freigegeben', 'abgelehnt' => '❌ abgelehnt', 'abgelaufen' => '⌛ abgelaufen'];
 /** lesbare Namen der Aufträge (Rest: SV_ACTIONS bzw. der Auftragsname) */
 const FG_LABELS = [
-    'dienst' => '🧩 Dienste (Mastodon/Pixelfed/Darkroom)', 'matrix_bruecke' => '🔗 GhostChat-Brücken (Discord/Telegram)', 'ssh_key_add' => 'SSH-Schlüssel hinzufügen', 'ssh_key_del' => 'SSH-Schlüssel entfernen', 'ssh_password' => 'SSH-Passwort-Anmeldung umschalten',
+    'dienst' => '🧩 Dienste (Mastodon/Pixelfed/Darkroom)', 'matrix_bruecke' => '🔗 GhostChat-Brücken (Discord/Telegram)', 'regeln' => '📜 Regeln verteilen', 'ssh_key_add' => 'SSH-Schlüssel hinzufügen', 'ssh_key_del' => 'SSH-Schlüssel entfernen', 'ssh_password' => 'SSH-Passwort-Anmeldung umschalten',
     'f2b_unban' => 'IP entsperren (fail2ban)', 'logs' => 'Protokoll ansehen', 'mail_server' => 'Öffentlicher Mailserver an/aus',
     'pel_local_login' => 'Panel: eigene Anmeldung an/aus', 'mstdn_local_login' => 'Mastodon: eigene Anmeldung an/aus',
     'fw_open' => 'Firewall: Port öffnen', 'fw_close' => 'Firewall: Port schließen', 'fw_pelican' => 'Firewall: Spielserver-Ports automatisch',
@@ -245,6 +245,7 @@ function fg_request(?array $me, string $action, string $arg = ''): string {
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException('Ungültige Angabe.');
     if ($action === 'nc_tool' && function_exists('nct_request_check')) nct_request_check($arg, null, $me);   // ☁️ geschützte Konten, Step-up, nicht bei Not-Aus
     if ($action === 'dienst') { if (!function_exists('dst_request_check')) throw new InvalidArgumentException('Unbekannter Auftrag.'); dst_request_check($arg, null, $me); }   // 🧩 nur RootAdmins/Besitzerin + Step-up
+    if ($action === 'regeln' && (!function_exists('rz_arg_is18') || rz_arg_is18($arg))) throw new InvalidArgumentException('🔞-Regeln verteilt nur die Besitzerin – in der Zentrale (Regeln), mit Passwort + 2FA, nie über eine Freigabe.');   // 📜 wie der Agent (gn-regeln-agent)
     if (!fg_active()) throw new InvalidArgumentException('Auf diesem Server ist noch kein Freigabe-Gerät eingetragen (als root: ghostnode freigabe geraet add <fingerabdruck>) – bitte den Server-Code benutzen.');
     if (sv_critical($action) && !sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     $r = fg_create($me, $action, $arg, false);

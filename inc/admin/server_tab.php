@@ -9,10 +9,12 @@
 const SV_ADMIN_TABS = ['server' => ['🖥', 'Server', 'system.manage']];
 if (!defined('SV_DIR')) define('SV_DIR', '/var/lib/ghostnode');   // Tests lenken auf einen Wegwerf-Ordner um
 const SV_SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'postfix', 'rspamd'];
-const SV_ACTIONS = ['backup' => '💾 Backup jetzt', 'update' => '⬆ Alles aktualisieren (GitHub)', 'check' => '🩺 Prüfung', 'certs' => '🔒 Zertifikate erneuern', 'watchdog' => '🐕 Wächter jetzt',
+const SV_ACTIONS = ['backup' => '💾 Backup jetzt', 'update' => '⬆ Alles aktualisieren (GitHub)', 'update_dienste' => '⬆ Nur Dienste (ohne Systempakete)', 'check' => '🩺 Prüfung', 'certs' => '🔒 Zertifikate erneuern', 'watchdog' => '🐕 Wächter jetzt',
     'apt_upgrade' => '🧩 System-Updates einspielen', 'reboot' => '🔁 Server neu starten'];
+/** ⬆️ „ghostnode update <dienst>“: nur diese festen Namen (Erlaubt-Liste; Agent: UPD_DIENSTE, Root-Script: UPD_DIENSTE im Block gn-update – ein Test vergleicht alle drei) */
+const SV_UPD_DIENSTE = ['webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub'];
 /** Aufträge mit Argument (geprüft hier und noch einmal im Agent) */
-const SV_ARG_ACTIONS = ['ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'mail_server', 'pel_local_login', 'mstdn_local_login'];
+const SV_ARG_ACTIONS = ['update_dienst', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'mail_server', 'pel_local_login', 'mstdn_local_login'];
 /** 9.8: Firewall-Aufträge (Argumente: sv_fw_arg_ok in fw_card.php – gleiche Form prüfen der Agent und das Root-Script) */
 const SV_FW_ACTIONS = ['fw_open', 'fw_close', 'fw_pelican'];
 if (!defined('SV_SUPERUSERS_FILE')) define('SV_SUPERUSERS_FILE', '/etc/ghostnode/superusers');
@@ -41,7 +43,8 @@ require_once __DIR__ . '/superuser_card.php';   // 👑 RootAdmin ernennen/entfe
 require_once __DIR__ . '/ghostvpn_card.php';   // 🛡 GhostVPN: Wand, Geräte, Notfall-Login (3FA) – Logik inc/modules/ghostvpn.php
 require_once __DIR__ . '/dns_tab.php';   // 🌐 DNS: eigene Nameserver (Aufträge dns_*, Bereich „DNS“)
 require_once __DIR__ . '/../modules/freigabe.php';   // 🔐 Freigabe-Anfragen (Admin-App bestätigt, Root-Agent prüft die Signatur)
-require_once __DIR__ . '/update_card.php';   // ⬆️ Update-Freigabe per Passkey der Besitzerin (Root-Agent prüft die WebAuthn-Bestätigung selbst)
+require_once __DIR__ . '/update_card.php';
+require_once __DIR__ . '/../modules/regeln.php';   // 📜 Regel-Zentrale: Auftrag „regeln“ (nur Zielname, nie Regeltext; Agent-Block gn-regeln-agent)   // ⬆️ Update-Freigabe per Passkey der Besitzerin (Root-Agent prüft die WebAuthn-Bestätigung selbst)
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -71,6 +74,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'ssh_password': return in_array($arg, ['on', 'off'], true);
         case 'f2b_unban': return (bool)filter_var($arg, FILTER_VALIDATE_IP);
         case 'logs': return in_array($arg, SV_SERVICES, true);
+        case 'update_dienst': return in_array($arg, SV_UPD_DIENSTE, true);   // ⬆️ ein Dienst aus der Erlaubt-Liste, nie freie Eingabe
         case 'pel_local_login': case 'mstdn_local_login': return in_array($arg, ['an', 'aus'], true);   // eigene Anmeldung ein-/ausblenden (SSO)
         case 'mail_server': return in_array($arg, ['an', 'aus'], true);   // 9.7: öffentlicher Mailserver (ghostnode mail an|aus)
         case 'fw_open': case 'fw_close': case 'fw_pelican': return sv_fw_arg_ok($action, $arg);   // 9.8: Firewall
@@ -81,6 +85,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'superuser_add': case 'superuser_del': return sv_su_name_ok($arg);   // 👑 Benutzername (Agent + Root-Script prüfen gleich)
         case 'matrix_bruecke': return mxb_arg_ok($arg);   // 🔗 GhostChat-Brücken (matrix_bruecken_card.php)
         case 'dienst': return dst_arg_ok($arg);   // 🧩 Dienste: nur feste Befehle + geprüfte Werte (dienste_tab.php)
+        case 'regeln': return rz_arg_ok($arg);   // 📜 Regeln verteilen: nur feste Zielnamen (regeln.php RZ_AGENT_ARGS)
         case 'nc_tool': return nct_arg_ok($arg);   // ☁️ Nextcloud-Werkzeuge: nur feste Namen + geprüfte Werte (nextcloud_tools.php)
     }
     return $arg === '';
@@ -225,7 +230,7 @@ function sv_stepup_fields(array $u, bool $mfaOnly = false): string {
 
 /** bekannter Auftrag? (fest erlaubte Liste – der Agent hat seine eigene) */
 function sv_action_known(string $action): bool {
-    return isset(SV_ACTIONS[$action]) || isset(SV_PXF_ACTIONS[$action]) || isset(SV_MX_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || in_array($action, SV_NCT_ACTIONS, true) || in_array($action, SV_DST_ACTIONS, true) || in_array($action, SV_MXB_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    return isset(SV_ACTIONS[$action]) || isset(SV_PXF_ACTIONS[$action]) || isset(SV_MX_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || in_array($action, SV_NCT_ACTIONS, true) || in_array($action, SV_DST_ACTIONS, true) || in_array($action, SV_MXB_ACTIONS, true) || in_array($action, SV_RZ_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
 }
 /**
  * Auftragsdatei für den Agent ablegen (atomar, nie für andere lesbar). $approval (🔐 Freigabe): ['rid', 'key', 'sig', 'exp', 'by'] – prüft der Agent
@@ -264,6 +269,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur RootAdmins; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
     if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
     if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
+    if ($action === 'regeln' && rz_arg_is18($arg) && ($as !== null || !rz_is_owner($me))) throw new InvalidArgumentException('🔞-Regeln verteilt nur die Besitzerin – in der Zentrale (Regeln), mit Passwort + 2FA.');   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
     if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok(null, true))) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
@@ -283,7 +289,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     $id = (string)($extra['id'] ?? bin2hex(random_bytes(8)));
     sv_job_write($id, $action, $arg, (string)($u['username'] ?? '?'), $otp, $extra);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : fg_arg_logged($action, $arg);   // 🔞 Darkroom-Kontonamen nie ins Protokoll
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'pixelfed_update', 'matrix_update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || ($action === 'nc_tool' && nct_kind($arg) !== 'lesen') || $action === 'dienst' || $action === 'matrix_bruecke' || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'update_dienste', 'update_dienst', 'pixelfed_update', 'matrix_update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || ($action === 'nc_tool' && nct_kind($arg) !== 'lesen') || $action === 'dienst' || $action === 'matrix_bruecke' || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
@@ -564,10 +570,16 @@ function admin_server_view(): void {
         <div class="panel"><div class="panel-title"><span>// Aktionen</span></div>
             <div class="sv-actions">
                 <?php $confirms = ['update' => 'Webseite, Bot, HypeRate und Installer von GitHub aktualisieren? Dienste starten dabei kurz neu.',
+                    'update_dienste' => 'Alle Dienste von GitHub aktualisieren – ohne Systempakete (die kommen mit „System-Updates einspielen“)? Dienste starten dabei kurz neu.',
                     'apt_upgrade' => 'Alle verfügbaren System-Updates jetzt einspielen? Das kann einige Minuten dauern.',
                     'reboot' => 'Server in 1 Minute neu starten? Webseite, Bot und alle Dienste sind dann kurz nicht erreichbar.'];
                 foreach (SV_ACTIONS as $k => $label) echo $btn($k, $label, $confirms[$k] ?? ''); ?>
             </div>
+            <details style="margin-top:8px"><summary class="small">⬆ Nur einen Dienst aktualisieren (ohne Systempakete)</summary>
+                <div class="sv-actions" style="margin-top:6px">
+                <?php foreach (SV_UPD_DIENSTE as $d) echo $btn('update_dienst', '⬆ ' . $d, 'Dienst „' . $d . '“ aktualisieren? Nur dieser Dienst, keine Systempakete; nicht eingerichtete Dienste werden übersprungen.', $d); ?>
+                </div>
+            </details>
             <?php if ($pend): ?><p class="sv-warn small" style="margin-top:10px">⏳ Wartet: <?= e(implode(', ', array_map(fn($p) => (string)($p['action'] ?? ''), $pend))) ?> – wird innerhalb einer Minute ausgeführt.</p><?php endif; ?>
             <div class="panel-title" style="margin-top:14px"><span>// Versionen</span></div>
             <table class="sv-t">

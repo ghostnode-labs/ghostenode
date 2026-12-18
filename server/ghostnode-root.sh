@@ -133,6 +133,12 @@ ${b}Täglich${z}
   update            alles aktualisieren: Webseite, Bot, Musik (Lavalink, yt-dlp, ffmpeg), Firewall/fail2ban, Befehl – dann prüfen
                     (nur Fast-Forward; mit Schlüsseln in /etc/ghostnode/update-signers nur signierte Versionen, siehe server/SECURITY.md;
                      --unsigned = von Hand bewusst ohne Prüfung)
+  update dienste    alle Dienste wie „<dienst> update“ (auch Pixelfed/GhostChat/Darkroom auf den gepinnten Stand), ohne apt update/upgrade
+  update <dienst>   nur EINEN Dienst aktualisieren, ohne Systempakete – z. B. webseite, bot, nexus-live, hyperate, mumble, mastodon, pixelfed,
+                    darkroom, matrix, nextcloud, cryptpad, mailcow, pelican, wings, nitter, socialapi, mcp, instagram, fdroid, sylvan, dns,
+                    zweitdomain, webmail, postfach, pma … (auch Ghost-Namen: GhostSocials, GhostChat, GhostCloud, GhostPad, GhostMail,
+                    GhostServers, GhostPictures, GhostStrip, GhostVoice, GhostX; Groß/Klein egal; nicht eingerichtet → nur ein Hinweis)
+  update server     nur Systempakete (apt update + upgrade, unbeaufsichtigt; meldet, ob ein Neustart nötig ist) – keine Dienste
   bot               nur den Discord-Bot aktualisieren (Git oder neueste Release-ZIP), neu starten, prüfen
   check             alles prüfen (Dienste, Seiten, PHP-Erweiterungen, Zertifikate)
   bericht           Zustand zum Weitergeben (Versionen, Dienste, letzte Fehler) – ohne Passwörter
@@ -213,6 +219,8 @@ ${b}Einstellungen${z}
            zahlen | benutzer suche TEXT|antraege|rolle NAME admin|moderator|keine|sperren|entsperren|bestaetigen|freigeben NAME
                                                    🧩 Konten verwalten (wie Zentrale → Dienste; nie Owner, nie Rollen des Webseiten-Abgleichs)
            domain liste|sperren D|freigeben D | pflege cache|medien TAGE | admin-abgleich | einstellen --registrierung=aus|pruefung|offen
+           regeln                                  📜 Regeln aus der Regel-Zentrale übernehmen (auch: pixelfed regeln · darkroom regeln (nur 18+) ·
+                                                   matrix regeln sfw|18 = Regel-Raum bzw. 🔞-Räume); Text kommt nie über die Befehlszeile
            fetcher [status|an [@konto …] [--neu]|aus [@konto …]]   🤖 FediFetcher: holt fehlende Antworten/Beiträge (nur lesen, alle 15 min;
                                                    Vorgabe Konto der Besitzerin; Not-Aus/Wartung der Webseite → übersprungen)
   docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
@@ -228,6 +236,10 @@ ${b}Einstellungen${z}
        sso [an|aus|status]                  Anmeldung nur über GhostID (automatisch, Standard: an; Recht cloud.access) – Notzugang /login?direct=1
        speicher [status|an --host=H --user=U [--port=23]|aus]   Storage Box als „Externer Speicher“ (SFTP) – nur mit EIGENEM Sub-Account,
                                             nie dem Backup- oder Zusatzspeicher-Zugang; Inhalte nicht im täglichen Backup
+       hauptspeicher [status|storagebox --host=H --user=U [--smb=3.1.1|3.0] [--budget=10T] [--stdin]|budget 10T|ganz|lokal|alte-kopie-loeschen]
+                                            Datenordner auf eine Storage Box (SMB verschlüsselt, EIGENER Sub-Account) umziehen bzw. zurück;
+                                            Backup + Wartung + Prüflauf, ohne eingehängte Box startet Nextcloud nie; Dateien dann nur per Box-Snapshots;
+                                            Füllstand Box + GhostCloud-Budget + Summe der Quotas (Warnung ab 80 %, rot ab 90 %)
        sync [jetzt|alle|status]             Zugang abgleichen (sonst alle 10 min): ohne Recht cloud.access → Konto deaktiviert + App-Passwörter weg,
                                             mit Recht wieder aktiv; „alle“ hebt die Grenze von 25 Sperren je Lauf auf
        push [an|aus|status]                 Push an Handy-Apps (Push-Proxy → Apple/Google, US-Anbieter) – Standard: aus
@@ -361,6 +373,7 @@ ${b}Optionen${z}
 
 ${b}Beispiele${z}
   ghostnode update            ghostnode bot            ghostnode check
+  ghostnode update webseite   ghostnode update dienste ghostnode update server
   ghostnode update --skip=bot ghostnode login liste    ghostnode bericht
 EOF
 }
@@ -431,13 +444,15 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
         case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; esac
     elif [ "$prev" = nextcloud ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs occ werkzeug sso speicher sync push office" -- "$cur"))
-    elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|sync|push|office)$ ]]; then
-        if [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); elif [ "${COMP_WORDS[2]}" = office ]; then COMPREPLY=($(compgen -W "an aus ersatz auto status pruefen" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
+        COMPREPLY=($(compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|hauptspeicher|sync|push|office)$ ]]; then
+        if [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); elif [ "${COMP_WORDS[2]}" = hauptspeicher ]; then COMPREPLY=($(compgen -W "status storagebox budget lokal alte-kopie-loeschen" -- "$cur")); elif [ "${COMP_WORDS[2]}" = office ]; then COMPREPLY=($(compgen -W "an aus ersatz auto status pruefen" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = matrix ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync strip anrufe bruecke integrationen admin backup remove logs" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = regeln ]; then
+        COMPREPLY=($(compgen -W "sfw 18" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = integrationen ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = strip ]; then
@@ -541,6 +556,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = pma ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status update rollback remove" -- "$cur"))
+    elif [ "$prev" = update ] && [ "$COMP_CWORD" -eq 2 ] && [[ "$cur" != -* ]]; then
+        COMPREPLY=($(compgen -W "@UPD_DIENSTE@" -- "$cur"))
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
@@ -549,6 +566,7 @@ _ghostnode() {
 }
 complete -o nospace -F _ghostnode ghostnode
 EOF
+        sed -i "s/@UPD_DIENSTE@/$(upd_namen)/g" /etc/bash_completion.d/ghostnode   # Block „gn-update“: Formen + Dienstnamen
         sed -i "s/@SA_QUELLEN@/$(sa_source_ids | sed 's/ *$//')/g" /etc/bash_completion.d/ghostnode   # Quellen der GhostSocial API aus der Tabelle SA_SOURCES
     fi
 }
@@ -580,6 +598,7 @@ for a in "$@"; do
         -h|--help) show_help; exit 0 ;;
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
            case "$a" in --fqdn=*|--panel=*|--ports=*|--email=*|--datei=*) case "$CMD" in install|update) continue ;; esac ;; esac   # 🎮 Wings-Knoten (Block „gn-wings“, Werte liest wng_opts); sonst wie jede Option: Befehle mit eigener Liste unten (dns --datei=, nextcloud occ …)
+           if [ "$CMD" = update ]; then case "$a" in -*) die "Unbekannte Option: $a (Hilfe: --help)" ;; *) continue ;; esac; fi   # update <dienst>|dienste|server (Block „gn-update“ prüft den Namen)
            [ "$CMD" = pelican ] && continue
            case "$CMD" in wings|wing|knoten) continue ;; esac   # 🎮 status|update|config|tls|firewall|backup|check|start|stop|restart|logs|remove (Block „gn-wings“)
            [ "$CMD" = sso ] && continue        # status|admin-sync
@@ -736,6 +755,8 @@ gn_modul_ok 69-wings.sh && . "$GN_MOD_DIR/69-wings.sh"   # gn-wings
 gn_modul_ok 70-dienste.sh && . "$GN_MOD_DIR/70-dienste.sh"   # gn-dienste (🧩 Zentrale → Dienste: Konten, Rollen, Domains, Pflege für Mastodon/Pixelfed/Darkroom)
 gn_modul_ok 71-matrix.sh && . "$GN_MOD_DIR/71-matrix.sh"   # gn-matrix (💬 GhostChat: Synapse + Element Web)
 gn_modul_ok 72-matrixbruecke.sh && . "$GN_MOD_DIR/72-matrixbruecke.sh"   # gn-matrixbruecke (🔗 GhostChat ↔ Discord/Telegram, nur Relay, je Raum)
+gn_modul_ok 73-update.sh && . "$GN_MOD_DIR/73-update.sh"   # gn-update (ghostnode update <dienst> | dienste | server)
+gn_modul_ok 73-regeln.sh && . "$GN_MOD_DIR/73-regeln.sh"   # gn-regeln (📜 Regel-Zentrale → GhostSocials, GhostPictures, GhostStrip, GhostChat)
 gn_modul_ok 73-vpn.sh && . "$GN_MOD_DIR/73-vpn.sh"   # gn-vpn (🛡 GhostVPN: WireGuard, Peers je Konto, Wand für RootAdmin/SuperAdmin)
 
 # ---------------------------------------------------------------- Befehle
@@ -796,17 +817,19 @@ case "$CMD" in
     update)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         if [ "$AUTO_RUN" = 1 ] && ! signing_configured; then die "Automatisches Update ist aus: keine Signaturschlüssel eingerichtet ($UPDATE_SIGNERS). Von Hand: ghostnode update"; fi
+        upd_ziel_lesen   # Block „gn-update“: update | update dienste | update server | update <dienst>
+        case "$UPD_ZIEL" in
+            server) upd_server; exit $? ;;   # nur Systempakete
+            dienste) GN_UPD_KEIN_APT=1; UPD_STAND=update ;;   # alle Dienste, kein apt update/upgrade; Pixelfed/GhostChat/Darkroom auf den gepinnten Stand (wie „<dienst> update“)
+            '') ;;
+            *) upd_dienst "$UPD_ZIEL"; exit $? ;;
+        esac
         [ -n "${GN_UNSIGNED_WHY:-}" ] && [ -z "${GN_SELF_UPDATED:-}" ] && warn "$GN_UNSIGNED_WHY"
         zs_start update   # S6: Zustand je Schritt (bleibt bei Abbruch stehen; nach dem Selbst-Update gleiche Datei)
         self_update update
         cred_migrate   # Zugänge von /root/ghostnode-zugaenge.txt nach $CRED (nur root, 0600)
         voice_secrets_ensure   # Voice 2.0: fehlende Schlüssel erzeugen (vorhandene bleiben)
-        if want web; then step "Webseite"; rc=0; GN_GIT_PIN=webseite gn_git_update "$WEB_DIR" || rc=$?   # ⬆️ Pin: nur nach Passkey-Freigabe (gn-update-agent)
-            case $rc in 0) ok "aktuell: $GN_GIT_INFO" ;; 2) warn "Webseite bleibt: $GN_GIT_INFO" ;; *) die "Update der Webseite fehlgeschlagen: $GN_GIT_INFO" ;; esac
-            code_perms "$WEB_DIR" "data:$APP_USER" "uploads:$APP_USER"; svc reload apache2 || true; fi
-        if want web; then tempo_load; tempo_deploy_reset || true; fi   # ⚡ OPcache (schnelle Stufe prüft keine Dateien): nach neuem Code PHP-FPM neu laden
-        want web && setup_lic_key   # 9.0: Lizenz-Schlüssel der Webseite (idempotent, nie überschrieben)
-        want web && voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
+        want web && upd_run_webseite   # Block „gn-update“: Code holen, Rechte, OPcache, Lizenz-Schlüssel, Voice-Werte
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
         want web && { upk_web_setup || warn "Freigabe-Seite nicht eingerichtet – Details: $0 freigabe"; }   # ⬆️ https://freigabe.<domain> (statisch, Update-Freigabe per Passkey)
         want web && { upl_web_setup || warn "GhostDrop nicht eingerichtet – Details: $0 check"; }   # 📤 https://up.<domain> (statisch, Bilder der Webseite)
@@ -837,9 +860,9 @@ case "$CMD" in
         if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update übersprungen/fehlgeschlagen – Details: $0 mastodon install"; fi   # nur wenn eingerichtet: feste Abbilder, Backup vor Versionswechsel
         if docs_installed; then ( docs_install ) || warn "GhostPad (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
         if nc_installed; then ( nc_install ) || warn "Nextcloud: Update übersprungen/fehlgeschlagen – Details: $0 nextcloud status"; fi
-        if pxf_installed; then ( pxf_install pflege ) || warn "Pixelfed: Pflege fehlgeschlagen – Details: $0 pixelfed status"; fi   # 📸 nur Einstellungen/Dienste – den Pixelfed-Stand wechselt nur „ghostnode pixelfed update“   # nur wenn eingerichtet: feste Abbilder, Backup + Sicherungspunkt + Rücknahme
-        if mx_installed; then ( mx_install pflege ) || warn "GhostChat: Pflege fehlgeschlagen – Details: $0 matrix status"; fi   # 💬 nur Einstellungen/Dienste – den Stand wechselt nur „ghostnode matrix update“
-        if dr_installed; then dr_run pxf_install pflege || warn "Darkroom: Pflege fehlgeschlagen – Details: $0 darkroom status"; fi   # 🔞 nur Einstellungen/Dienste/Tor – Stand wechselt nur „ghostnode darkroom update“
+        if pxf_installed; then ( pxf_install "${UPD_STAND:-pflege}" ) || warn "Pixelfed: Update/Pflege fehlgeschlagen – Details: $0 pixelfed status"; fi   # 📸 nur Einstellungen/Dienste – den Pixelfed-Stand wechselt nur „ghostnode pixelfed update“   # nur wenn eingerichtet: feste Abbilder, Backup + Sicherungspunkt + Rücknahme
+        if mx_installed; then ( mx_install "${UPD_STAND:-pflege}" ) || warn "GhostChat: Update/Pflege fehlgeschlagen – Details: $0 matrix status"; fi   # 💬 nur Einstellungen/Dienste – den Stand wechselt nur „ghostnode matrix update“
+        if dr_installed; then dr_run pxf_install "${UPD_STAND:-pflege}" || warn "Darkroom: Update/Pflege fehlgeschlagen – Details: $0 darkroom status"; fi   # 🔞 nur Einstellungen/Dienste/Tor – Stand wechselt nur „ghostnode darkroom update“
         if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
         ( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)

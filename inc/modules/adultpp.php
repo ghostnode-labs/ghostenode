@@ -178,6 +178,7 @@ function pp_target(int $uid): array {
     if (!$u) throw new PpError('Dieses Konto gibt es nicht.');
     if ($w = pp_account_block($u)) throw new PpError($w);
     if (pp_is_owner($u)) throw new PpError('Die Besitzerin hat 18++ immer – nichts zu vergeben.');
+    if (acc18_excluded($u)) throw new PpError('Bot-, System- und Dienst-Konten bekommen nie 18++.');
     if (!pp_v18_valid($uid)) throw new PpError('Voraussetzung fehlt: Das Konto hat kein gültiges Verified 18+.');
     return $u;
 }

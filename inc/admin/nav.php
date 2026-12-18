@@ -17,10 +17,10 @@ const ADMIN_NAV_GROUPS = [
     'account'   => ['👤', 'Mein Bereich', ['account']],
     'start'     => ['📊', 'Übersicht', ['overview', 'stats']],
     'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'invites', 'sessions', 'disposable', 'bans']],
-    'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
+    'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'regeln', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
     'community' => ['🫂', 'Community & Moderation', ['community', 'gamehub', 'creator', 'collab', 'feedback', 'tickets', 'automod', 'avatars', 'uploads', 'spaces']],
     'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'idcheck', 'pp18', 'voice', 'vrcgruppe', 'vrcg_mod']],
-    'server'    => ['🖥️', 'Server & Dienste', ['server', 'dienste', 'ghostchat', 'backup', 'dns', 'database', 'pma']],
+    'server'    => ['🖥️', 'Server & Dienste', ['server', 'dienste', 'ghostchat', 'ghostbot', 'backup', 'dns', 'database', 'pma']],
     'system'    => ['🛡️', 'System & Sicherheit', ['system', 'status_notes', 'security', 'audit', 'events', 'adminaudit', 'logsend', 'admindev', 'mcp']],
 ];
 /** Gruppen, die zu „Mein Bereich“ gehören (alles andere = „Verwaltung“) */

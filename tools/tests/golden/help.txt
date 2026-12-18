@@ -6,6 +6,12 @@ Täglich
   update            alles aktualisieren: Webseite, Bot, Musik (Lavalink, yt-dlp, ffmpeg), Firewall/fail2ban, Befehl – dann prüfen
                     (nur Fast-Forward; mit Schlüsseln in /etc/ghostnode/update-signers nur signierte Versionen, siehe server/SECURITY.md;
                      --unsigned = von Hand bewusst ohne Prüfung)
+  update dienste    alle Dienste wie „<dienst> update“ (auch Pixelfed/GhostChat/Darkroom auf den gepinnten Stand), ohne apt update/upgrade
+  update <dienst>   nur EINEN Dienst aktualisieren, ohne Systempakete – z. B. webseite, bot, nexus-live, hyperate, mumble, mastodon, pixelfed,
+                    darkroom, matrix, nextcloud, cryptpad, mailcow, pelican, wings, nitter, socialapi, mcp, instagram, fdroid, sylvan, dns,
+                    zweitdomain, webmail, postfach, pma … (auch Ghost-Namen: GhostSocials, GhostChat, GhostCloud, GhostPad, GhostMail,
+                    GhostServers, GhostPictures, GhostStrip, GhostVoice, GhostX; Groß/Klein egal; nicht eingerichtet → nur ein Hinweis)
+  update server     nur Systempakete (apt update + upgrade, unbeaufsichtigt; meldet, ob ein Neustart nötig ist) – keine Dienste
   bot               nur den Discord-Bot aktualisieren (Git oder neueste Release-ZIP), neu starten, prüfen
   check             alles prüfen (Dienste, Seiten, PHP-Erweiterungen, Zertifikate)
   bericht           Zustand zum Weitergeben (Versionen, Dienste, letzte Fehler) – ohne Passwörter
@@ -86,6 +92,8 @@ Einstellungen
            zahlen | benutzer suche TEXT|antraege|rolle NAME admin|moderator|keine|sperren|entsperren|bestaetigen|freigeben NAME
                                                    🧩 Konten verwalten (wie Zentrale → Dienste; nie Owner, nie Rollen des Webseiten-Abgleichs)
            domain liste|sperren D|freigeben D | pflege cache|medien TAGE | admin-abgleich | einstellen --registrierung=aus|pruefung|offen
+           regeln                                  📜 Regeln aus der Regel-Zentrale übernehmen (auch: pixelfed regeln · darkroom regeln (nur 18+) ·
+                                                   matrix regeln sfw|18 = Regel-Raum bzw. 🔞-Räume); Text kommt nie über die Befehlszeile
            fetcher [status|an [@konto …] [--neu]|aus [@konto …]]   🤖 FediFetcher: holt fehlende Antworten/Beiträge (nur lesen, alle 15 min;
                                                    Vorgabe Konto der Besitzerin; Not-Aus/Wartung der Webseite → übersprungen)
   docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
@@ -101,6 +109,10 @@ Einstellungen
        sso [an|aus|status]                  Anmeldung nur über GhostID (automatisch, Standard: an; Recht cloud.access) – Notzugang /login?direct=1
        speicher [status|an --host=H --user=U [--port=23]|aus]   Storage Box als „Externer Speicher“ (SFTP) – nur mit EIGENEM Sub-Account,
                                             nie dem Backup- oder Zusatzspeicher-Zugang; Inhalte nicht im täglichen Backup
+       hauptspeicher [status|storagebox --host=H --user=U [--smb=3.1.1|3.0] [--budget=10T] [--stdin]|budget 10T|ganz|lokal|alte-kopie-loeschen]
+                                            Datenordner auf eine Storage Box (SMB verschlüsselt, EIGENER Sub-Account) umziehen bzw. zurück;
+                                            Backup + Wartung + Prüflauf, ohne eingehängte Box startet Nextcloud nie; Dateien dann nur per Box-Snapshots;
+                                            Füllstand Box + GhostCloud-Budget + Summe der Quotas (Warnung ab 80 %, rot ab 90 %)
        sync [jetzt|alle|status]             Zugang abgleichen (sonst alle 10 min): ohne Recht cloud.access → Konto deaktiviert + App-Passwörter weg,
                                             mit Recht wieder aktiv; „alle“ hebt die Grenze von 25 Sperren je Lauf auf
        push [an|aus|status]                 Push an Handy-Apps (Push-Proxy → Apple/Google, US-Anbieter) – Standard: aus
@@ -243,4 +255,5 @@ Optionen
 
 Beispiele
   ghostnode update            ghostnode bot            ghostnode check
+  ghostnode update webseite   ghostnode update dienste ghostnode update server
   ghostnode update --skip=bot ghostnode login liste    ghostnode bericht

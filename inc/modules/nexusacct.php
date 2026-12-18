@@ -378,7 +378,8 @@ function nx_private_on(string $vid): bool {
 function nx_public(array $a): array {
     $v = nx_verified18($a);
     return ['vrc_id' => $a['vrc_id'], 'name' => $a['display_name'], 'created' => (int)$a['created'],
-        'verified18' => $v, 'age_source' => 'website', 'age_manual' => false,   // Besitzerin 2026-12-18: manuell nur in der Zentrale erkennbar – Apps sehen normales Verified 18+ 'age_status' => $a['age_status'], 'age_checked' => (int)$a['age_checked'], 'age_until' => $v ? (int)$a['age_until'] : 0,
+        'verified18' => $v, 'age_source' => 'website', 'age_manual' => false,   // Besitzerin 2026-12-18: manuell nur in der Zentrale erkennbar – Apps sehen normales Verified 18+
+        'age_status' => $a['age_status'], 'age_checked' => (int)$a['age_checked'], 'age_until' => $v ? (int)$a['age_until'] : 0,
         'age_confirm_url' => 'me.php#age',
         'nsfw_on' => $v && !empty($a['nsfw_on']) && !nx_panic_on(), 'panic' => nx_panic_on(), 'private' => nx_private_on((string)$a['vrc_id']),   // Panik: Apps sperren 18+ beim nächsten Abgleich (gespeicherter Schalter bleibt) 'roles' => array_values(array_filter([$v ? 'Verified 18+' : '', nw_is_owner($a['vrc_id']) ? 'Admin' : ''])),
         'avatar_url' => nx_avatar_url((string)$a['vrc_id'])];
