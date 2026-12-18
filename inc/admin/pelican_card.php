@@ -54,6 +54,7 @@ function sv_pelican_card(?array $p, ?callable $btn = null, bool $super = false, 
         . sv_sso_rows($p, 'pelican', $btn, $super, $uid);
     if (!empty($p['updated'])) $h .= '<p class="muted small">Stand: ' . e(date('d.m.Y H:i', (int)$p['updated'])) . ' · Updates mit <code>ghostnode update</code> (fest eingestellte Versionen, Backup vorher)</p>';
     if ($url !== '') $h .= '<p style="margin:10px 0 0"><a class="btn btn-sm" href="' . e($url) . '" target="_blank" rel="noopener">Panel öffnen ↗</a></p>';
+    $h .= '<p class="muted small">Neue Port-Zuweisung (Allocation)? Server im Panel einmal <b>STOPPEN</b> und neu <b>STARTEN</b> – ein Neustart übernimmt neue Ports nicht.</p>';
     $h .= '<p class="muted small">Spielserver-Daten sichert das Panel selbst (Server → Backups) – nicht im täglichen Server-Backup.</p>';
     return $h . '</div>';
 }

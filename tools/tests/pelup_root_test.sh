@@ -36,6 +36,18 @@ pel_up_if_stuck; grep -q '^WARN Panel bleibt im Wartungsmodus' "$OUT"; t $(( $? 
 UP_OK=1; rm -f "$PEL_DIR/vendor/autoload.php"; : > "$OUT"; : > "$T/act.log"
 pel_up_if_stuck; t $(( $(wc -c < "$T/act.log") == 0 )) "ohne vendor/autoload.php: nicht einschalten"
 
+# ---- Composer für Panel-Plugins: geprüftes composer.phar in $PEL_BIN UND im normalen PATH, idempotent
+eval "$(root_func pel_composer)"
+FAKE=$T/fake.phar; echo "composer-attrappe" > "$FAKE"; PEL_COMPOSER_SHA256=$(sha256sum "$FAKE" | cut -d' ' -f1); PEL_COMPOSER_VERSION=9.9.9
+PEL_BIN=$T/pelbin; PEL_COMPOSER_GLOBAL=$T/usrlocal/bin/composer; : > "$T/fetch.log"
+pel_fetch() { echo "fetch $1" >> "$T/fetch.log"; cp "$FAKE" "$3"; }
+: > "$OUT"; pel_composer
+[ -x "$PEL_BIN/composer" ] && [ -x "$PEL_COMPOSER_GLOBAL" ] && cmp -s "$FAKE" "$PEL_COMPOSER_GLOBAL" && [ "$(wc -l < "$T/fetch.log")" = 1 ] && grep -q 'download/9.9.9/composer.phar' "$T/fetch.log"; t $(( $? == 0 )) "Composer: beide Orte (Panel-bin + /usr/local/bin) mit EINEM geprüften Download"
+: > "$T/fetch.log"; pel_composer; t $(( $(wc -c < "$T/fetch.log") == 0 )) "Composer: zweiter Lauf (ghostnode update) lädt nichts neu"
+echo kaputt > "$PEL_COMPOSER_GLOBAL"; pel_composer; cmp -s "$FAKE" "$PEL_COMPOSER_GLOBAL" && [ "$(wc -l < "$T/fetch.log")" = 1 ]; t $(( $? == 0 )) "Composer: abweichende Datei im PATH wird durch den geprüften Stand ersetzt"
+grep -qE '^PEL_COMPOSER_VERSION=[0-9]+\.[0-9]+\.[0-9]+ ' "$HERE/../../server/module/30-pelican.sh" && grep -qE '^PEL_COMPOSER_SHA256=[0-9a-f]{64}$' "$HERE/../../server/module/30-pelican.sh"; t $(( $? == 0 )) "Composer: Version + SHA-256 fest oben im Modul"
+unset -f pel_fetch
+
 # ---- GhostSocial API: Rechte-Reparatur des Code-Ordners (sa_code_perms) – Elternordner im Besitz eines anderen Benutzers
 eval "$(root_func sa_code_perms)"
 declare -F sa_code_perms >/dev/null; t $(( $? == 0 )) "sa_code_perms gefunden"

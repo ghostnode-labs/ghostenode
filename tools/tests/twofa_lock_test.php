@@ -161,6 +161,12 @@ try {
     t($r['code'] === 423 && !empty($r['json']['locked']), 'HTTP: Hintergrund-Abfrage → 423 JSON {locked}');
     $r = $req('/admin.php', $jar, ['tab' => 'overview', 'action' => 'announce_save', 'text' => 'TL ' . $tag, 'level' => 'info']);
     t($r['code'] === 423 && !str_contains((string)setting_db('announcement'), 'TL ' . $tag), 'HTTP: Aktion während der Sperre abgelehnt, nichts gespeichert');
+    $r = $req('/admin.php', $jar, ['tab' => 'overview', 'action' => 'announce_save', 'text' => 'TL ' . $tag . ' nav', 'level' => 'info'], $NAV);
+    t($r['code'] === 423 && str_contains($r['body'], 'data-locked="1"') && $r['json'] === null && !str_contains((string)setting_db('announcement'), 'TL ' . $tag), 'HTTP: abgeschicktes HTML-Formular (Navigation, POST) während der Sperre → Sperrseite statt JSON, nichts gespeichert');
+    $r = $req('/admin.php', $jar, ['tab' => 'overview', 'action' => 'announce_save', 'text' => 'TL ' . $tag, 'level' => 'info'], ['Sec-Fetch-Mode: cors', 'Sec-Fetch-Dest: empty', 'Accept: text/html']);
+    t($r['code'] === 423 && !empty($r['json']['locked']), 'HTTP: fetch-POST (cors) bekommt weiter JSON {locked}');
+    $r = $req('/admin.php', $jar, ['tab' => 'overview', 'action' => 'announce_save', 'text' => 'TL ' . $tag, 'level' => 'info'], ['Accept: text/html,application/xhtml+xml']);
+    t($r['code'] === 423 && str_contains($r['body'], 'data-locked="1"') && !str_contains((string)setting_db('announcement'), 'TL ' . $tag), 'HTTP: älterer Browser (Accept text/html, ohne Sec-Fetch) → Sperrseite');
     $r = $req('/session.php?a=check', $jar);
     t(!empty($r['json']['in']), 'HTTP: Sitzungs-Wächter meldet weiter „angemeldet“ (kein Logout)');
     $r = $req('/sperre.php?a=state', $jar);

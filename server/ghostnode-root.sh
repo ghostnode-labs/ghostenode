@@ -244,13 +244,15 @@ ${b}Einstellungen${z}
        einstellen [--registrierung=…] [--foederation=an|aus] [--bild-mb=…] [--video-mb=…] [--bio=1…2000] [--name=1…100] [--bildtext=1…5000] [--album=1…20] [--import=an|aus]
                                             🧩 Einstellungen ohne Stand-Wechsel (bleiben bei update) · zahlen · benutzer suche|antraege|rolle NAME admin|keine|
                                             sperren|entsperren|bestaetigen|freigeben NAME · domain liste|sperren D|freigeben D · pflege cache|medien
-  matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat]|sync|backup|remove [--daten-loeschen]|logs]
+  matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat] [--verzeichnis=alle|admins|aus]|sync|backup|remove [--daten-loeschen]|logs]
                     💬 GhostChat (Matrix) – optional: Synapse (offizielles Abbild, Tag + Digest) + PostgreSQL in Docker, Element Web (SHA-256) auf chat.<domain>,
                     Homeserver matrix.<domain>, Konten @name:<domain> (.well-known über die Webseite); Anmeldung nur „Mit GhostNode“ (Recht chat.access),
                     Passwörter/Registrierung aus, Abgleich alle 5 min (ohne Recht/gebannt → gesperrt, RootAdmin mit 18+/2FA → Admin); Föderation Standard aus
                     (an = über 443, optional nur erlaubte Domains); Not-Aus → nginx 503; update = Backup → neuer fester Stand (nie durch „ghostnode update“)
                     --verschluesselung: privat (Standard) = private Räume/Direktnachrichten Ende-zu-Ende, alle = JEDER neue Raum (bleibt gespeichert;
                     Brücken dann nur in bewusst unverschlüsselt angelegten Räumen; bestehende Räume bleiben; abschalten geht in einem Raum nie)
+                    --verzeichnis: alle (Standard) = Konten dieses Servers dürfen Räume im Raumverzeichnis veröffentlichen, admins = nur GhostNode-Admins
+                    + Systembenutzer, aus = niemand (Synapse nimmt Server-Admins nicht aus); 🔞-Räume nie im Verzeichnis (bleibt gespeichert)
        strip [status|sync|einrichten|raum NAME]   🔞 GhostStrip Chat (***) – einrichten = Space + erster Raum, raum = weiterer Raum; Abgleich jede Minute; Details: CHANGELOG-NSFW.md
        anrufe [status|an|aus]   📞 Anrufe 1:1 (Sprache/Video) nur über den eigenen TURN-Server (coturn, Teil „turn“) – ohne ihn bleiben sie aus;
                                 nie Jitsi/Element Call/fremder STUN; Medien nur über das Relais (keine IP an die Gegenseite); Gruppenanrufe: noch nicht
@@ -580,7 +582,7 @@ for a in "$@"; do
            case "$CMD" in dns|nameserver) continue ;; esac
            case "$CMD" in docs|dokumente|cryptpad) continue ;; esac
            case "$CMD" in pixelfed|pixel) continue ;; esac   # status|install --domain= --bild-mb= --video-mb= --foederation= --registrierung=|update|passwort NAME|backup|remove --daten-loeschen|wache auto|sync auto
-           case "$CMD" in matrix|chat|ghostchat) continue ;; esac   # 💬 status|install --domain= --web= --foederation= --erlaubt= --upload-mb=|update|sync|backup|remove --daten-loeschen|wache auto|sync auto
+           case "$CMD" in matrix|chat|ghostchat) continue ;; esac   # 💬 status|install --domain= --web= --foederation= --erlaubt= --upload-mb= --verzeichnis=|update|sync|backup|remove --daten-loeschen|wache auto|sync auto
            [ "$CMD" = darkroom ] && continue   # status|install --domain= --bild-mb= --video-mb= --registrierung= --sperre=|update|sperre hart|weich|passwort NAME|backup|remove --daten-loeschen|wache auto|sync auto
            case "$CMD" in nextcloud|nc) continue ;; esac   # status|install --domain=|update|remove --daten-loeschen|occ … (Optionen gehen an occ)|sso an|aus|speicher an --host= --user= --port= --stdin   # status|install --domain= --sandbox=|admin add KEY|quota MB --upload=|supporter status|sync|office an --lizenz-ok|sso nur|offen
            case "$CMD" in waechter|watchdog) continue ;; esac   # einrichten --ziel= --ip= --standard|pruefen --leise|check add NAME TYP ZIEL|entfernen --ja …   # status|install|domain add D|eintrag add D NAME TYP WERT|… --ns1= --ttl= --datei= --namen= --aktivieren

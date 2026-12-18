@@ -125,6 +125,13 @@ function twofa_lock_wants_json(): bool {
     return ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'empty' || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
         || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false || isset($_SERVER['HTTP_X_REQUESTED_WITH']) || isset($_GET['sv_procs']) || isset($_GET['api']);
 }
+/** Normale Browser-Navigation (Seitenaufruf, abgeschicktes HTML-Formular) – nie fetch/XHR? Dann gehört die Sperrseite statt rohem JSON in den Browser. */
+function twofa_lock_is_navigation(): bool {
+    if (twofa_lock_wants_json()) return false;
+    $mode = (string)($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '');
+    if ($mode !== '') return $mode === 'navigate';
+    return stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'text/html') !== false;   // ältere Browser ohne Sec-Fetch-*
+}
 /** zählt diese Anfrage als Aktivität? Nur Seitenaufrufe und abgeschickte Formulare – nie Hintergrund-Abfragen */
 function twofa_lock_is_activity(): bool {
     $mode = (string)($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '');
@@ -146,7 +153,7 @@ function twofa_lock_enforce(?array $u): void {
         if (!$st['locked'] || twofa_lock_exempt($script)) return;
         header('Cache-Control: no-store');
         if ($_SERVER['REQUEST_METHOD'] === 'POST') audit('Anfrage während Sperre abgelehnt', $script . ' ' . mb_substr((string)($_POST['action'] ?? $_POST['act'] ?? ''), 0, 40), 'security', user_load((int)$u['id']) ?: $u);
-        if (twofa_lock_wants_json() || $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (twofa_lock_wants_json() || ($_SERVER['REQUEST_METHOD'] === 'POST' && !twofa_lock_is_navigation())) {   // POST aus einem Formular (Navigation) → Sperrseite; die Aktion läuft nie
             http_response_code(423);
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode(['locked' => true, 'error' => 'Gesperrt – bitte entsperren (Passkey/Windows Hello' . (twofa_lock_methods($u)['password'] ? ' oder Passwort + Code' : '') . ').'], JSON_UNESCAPED_UNICODE);
