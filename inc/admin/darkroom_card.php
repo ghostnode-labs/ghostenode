@@ -198,9 +198,10 @@ function admin_chat18_post(?array $me, array $in): string {
     }
     if (!in_array($op, ['space', 'raum', 'freigeben'], true)) throw new InvalidArgumentException('Unbekannte Aktion.');
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
-    if (!sv_stepup_ok($me)) {
+    $mfa = $op === 'freigeben';   // 🛡 Sperre nach Not-Aus aufheben: immer Passwort + ECHTE 2FA – GhostVPN zählt hier nie (Besitzerin 2026-12-18)
+    if (!sv_stepup_ok($me, $mfa)) {
         if (trim((string)($in['password'] ?? '')) === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen.');
-        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));
+        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']), $mfa);
     }
     if ($op === 'freigeben') return ch18_release_request($me);   // mit eingetragenem Freigabe-Gerät nur über die Geräte-Freigabe (Liste kaputt → abgelehnt)
     if (ch18_locked()) throw new InvalidArgumentException('Die 🔞-Räume sind nach einem Not-Aus gesperrt – erst freigeben.');
@@ -222,7 +223,7 @@ function sv_chat18_card(?array $me, bool $installed): string {
     $form = fn(string $op, string $inner, string $btn, string $cls = 'btn-gold', string $ask = '') => '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"'
         . ($ask !== '' ? ' onsubmit="return confirm(' . e(json_encode($ask, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>' . csrf_field()
         . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_ch18"><input type="hidden" name="op" value="' . e($op) . '">' . $inner
-        . (sv_stepup_ok($me) ? '' : sv_stepup_fields($me) . ' ') . '<button class="btn btn-sm ' . $cls . '">' . e($btn) . '</button></form>';
+        . (sv_stepup_ok($me, $op === 'freigeben') ? '' : sv_stepup_fields($me, $op === 'freigeben') . ' ') . '<button class="btn btn-sm ' . $cls . '">' . e($btn) . '</button></form>';   // 🛡 freigeben: echte 2FA
     $h = '<div class="panel sv-chat18 sz-m"><div class="panel-title"><span>// ' . e(CH18_NAME) . '</span></div>'
         . $row('Zustand', $lock ? 'gesperrt (Not-Aus) – alle entfernt, Räume blockiert' : 'frei', $lock ? 'sv-bad' : 'sv-ok')
         . $row('Zustimmungen', (string)$ops)

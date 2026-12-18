@@ -269,6 +269,61 @@ ghostnode loginip aus                # nginx-Blöcke, ufw- und Docker-Regeln ent
 - **Einstellung:** `/etc/ghostnode/loginip.conf` (`LIP_IP='…'`, kein Geheimnis; wird nie ausgeführt).
 - Tests: `tools/tests/loginip_root_test.sh` (mit `server_root_test.sh`; echter Wegwerf-nginx mit zwei Adressen), `tools/tests/loginip_test.php`.
 
+## GhostVPN (🛡 `ghostnode vpn`, WireGuard)
+
+Eigenes VPN auf diesem Server (Besitzerin 2026-12-18, #89): **WireGuard** aus den Paketquellen von Debian/Ubuntu (`wireguard-tools`, Kernel-Modul), keine fremden Panels.
+Wer RootAdmin- oder SuperAdmin-Rechte braucht, verbindet sein eigenes Gerät; ohne VPN ist man – sobald die Besitzerin „Pflicht“ einschaltet – nur normaler Admin.
+
+```bash
+ghostnode vpn install [--port=51820] [--dns=9.9.9.9] [--endpoint=<domain>]   # einmal: Schlüssel, gn0, ufw (UDP-Port), Abgleich-Einheiten
+ghostnode vpn peer add handy-anna --konto=anna --profil=split    # je Gerät: Konto (Besitzerin/RootAdmin/SuperAdmin mit 2FA), QR-Code im Terminal
+ghostnode vpn peer add pc-anna --konto=anna --profil=voll        # voll = gesamter Verkehr über den Server (NAT)
+ghostnode vpn peer list | peer qr NAME | peer remove NAME        # Liste · QR noch einmal (nur Terminal) · Gerät sofort trennen
+ghostnode vpn status                                             # Schnittstelle, Port, ufw, Geräte, Stand der Webseite (Modus, Wand, Notfallcode)
+ghostnode vpn schutz [status|aus|hinweis|pflicht]                # Wand-Schalter (root genügt; Audit + Mail an die Besitzerin)
+ghostnode vpn wand aus [--stunden=N] | wand an                   # Notweg: Wand vorübergehend aus (Standard: Notfall-Dauer, 24 h) / sofort wieder an
+ghostnode vpn notfallcode                                        # Einmal-Notfallcode für „🛡 VPN-Wand ausschalten (3FA)“ – nur im Terminal sichtbar
+ghostnode vpn remove --ja                                        # abschalten (Schlüssel bleiben in /etc/ghostnode/vpn als Sicherung)
+```
+
+- **Netz (fest):** Schnittstelle `gn0`, IPv4 `10.77.0.0/24` (Server `.1`, Profil „split“ `.2–.127`, „voll“ `.128–.254`), IPv6 `fd47:6e76:706e::/64`
+  (Server `::1`, Gerät `::<letztes Oktett hexadezimal>`). Port UDP 51820 (einstellbar), ufw-Regel mit Kommentar `gn-vpn WireGuard`.
+- **Profile:** `split` = nur das GhostNode-Netz und die öffentliche Adresse dieses Servers (Zentrale über das VPN, alles andere wie gewohnt);
+  `voll` = gesamter Verkehr (Weiterleitung + NAT nur für `.128/25` bzw. `::80/121`, `/usr/local/sbin/ghostnode-vpn-fw`; split-Geräte werden nie
+  weitergeleitet). Für IPv6-Weiterleitung setzt das Script `accept_ra = 2` auf der äußeren Schnittstelle (`/etc/sysctl.d/90-ghostnode-vpn.conf`).
+- **Schlüssel:** je Gerät ein eigener Schlüssel + vorab geteilter Schlüssel (PSK), erzeugt mit `wg genkey`/`wg genpsk` über eine Pipe – nie in argv
+  oder Protokollen. Privat nur in `/etc/wireguard/gn0.conf` (0600) und `/etc/ghostnode/vpn/` (0700/0600 root). Konfiguration/QR nur im Terminal.
+- **Webseite:** `/var/lib/ghostnode/vpn.json` (root:<Web-Gruppe> 0640) **ohne** Schlüssel – Name, Konto, Adressen, Profil, letzter Handshake.
+  Die Webseite erkennt das VPN nur an der Quell-Adresse (`REMOTE_ADDR`; hinter nginx setzt Apache `mod_remoteip` sie aus dem Proxy 127.0.0.1 –
+  nie direkt aus X-Forwarded-For) **und** prüft, dass der Peer zu genau diesem Konto gehört und nicht entzogen ist.
+- **Entzug:** in der Zentrale (🖥 Server → 🛡 GhostVPN, Passwort + echte 2FA) wirkt sofort auf der Webseite; die Datei in
+  `/var/lib/ghostnode/vpn-entzug/` stößt `ghostnode-vpn-sync.path` an → `ghostnode vpn sync` trennt das Gerät (`wg set gn0 peer … remove`).
+  Zusätzlich alle 2 Minuten (`ghostnode-vpn-sync.timer`). Neue Geräte gibt es nur über die Konsole – private Schlüssel nie auf der Webseite.
+- **Wand (Zentrale, nur die Besitzerin):** `aus` / `Hinweis` (Standard – niemand sperrt sich aus) / `Pflicht`. „Pflicht“ und das Senken der Wand
+  nur über ihr eigenes Gerät + Passwort + echte 2FA. Die Besitzerin ist nie ausgesperrt; GhostServers (Pelican, Admin-Abgleich durch root) und
+  Anmeldungen bei Diensten (`oauth.php`) sind nicht betroffen.
+- **VPN statt 2FA-Code:** Über das eigene Gerät genügt beim Bestätigen in der Zentrale das Passwort. **Ausnahmen** (immer Passwort + echte 2FA):
+  RootAdmin/SuperAdmin vergeben/entziehen, GhostVPN-Geräte und -Schalter, 2FA-Einstellungen und der feste Boden (phpMyAdmin, Backups,
+  Cloud-Zugänge, Dienste, Admin-Geräte).
+  Manuelle Vergabe von Verified 18+ und 18++: Passwort + 2FA **oder** eigenes GhostVPN-Gerät. Der Login selbst bleibt unverändert.
+- **Notfall „🛡 VPN-Wand ausschalten (3FA)“:** wenn das VPN nicht geht – nur die Besitzerin, Passwort + Code aus der Authenticator-App +
+  Einmal-Notfallcode (`ghostnode vpn notfallcode`). Höchstens 3 Fehlversuche je Stunde, dann 1 h gesperrt; jede Nutzung im Audit und per Mail;
+  die Wand geht nach der Notfall-Dauer (Standard 24 h) von selbst wieder an. Später: Passkey/YubiKey Bio mit Fingerabdruck als dritter Faktor.
+
+### Einrichten Schritt für Schritt
+
+1. Auf dem Server: `ghostnode vpn install` (Standard-Port 51820/UDP). Beim Hoster (Firewall im Kundenbereich) UDP 51820 freigeben, falls es dort eine gibt.
+2. Je Gerät: `ghostnode vpn peer add handy --konto=<dein Name> --profil=split` – der QR-Code erscheint im Terminal.
+3. **Handy (Android/iOS):** App „WireGuard“ (offizielle App von WireGuard/Jason Donenfeld, F-Droid bzw. App Store) → „+“ → „QR-Code scannen“ → Tunnel einschalten.
+4. **PC (Windows/macOS/Linux):** WireGuard-Programm von wireguard.com installieren; die Datei `/etc/ghostnode/vpn/clients/<name>.conf` sicher
+   übertragen (z. B. `scp root@server:/etc/ghostnode/vpn/clients/pc.conf .`) → „Tunnel aus Datei importieren“ → aktivieren → Datei danach löschen.
+   Linux mit `wg-quick` und Profil `split`: die öffentliche Server-Adresse steht in `AllowedIPs` – dort besser Profil `voll` oder den NetworkManager nutzen.
+5. Prüfen: Zentrale → 🖥 Server → 🛡 GhostVPN zeigt „🛡 über dein Gerät …“.
+6. Notfallcode anlegen und offline aufbewahren: `ghostnode vpn notfallcode`.
+7. Erst dann (über das eigene Gerät) in der Zentrale „Pflicht“ einschalten.
+
+- Tests: `tools/tests/vpn_root_test.sh` (mit `server_root_test.sh`; Attrappen für wg/ip/ufw/iptables/systemd), `tools/tests/ghostvpn_test.php` (SQLite + MySQL).
+
 ## Zweit-Domain (🌐 `ghostnode zweitdomain`)
 
 Dauerhafte zweite Adresse der Webseite (z. B. `ghostnode-labs.de`), die auch dann funktioniert, wenn die Hauptdomain nicht erreichbar ist.

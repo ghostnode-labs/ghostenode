@@ -125,15 +125,18 @@ function acc18_self_state(int $uid): ?array {
 
 /**
  * EINE zentrale Step-up-Prüfung für alle 18+-Vergaben der Besitzerin (Verified 18+ am Nexus- und am Webseiten-Konto, 18++).
- * Heute: frische Bestätigung (sv_stepup_ok, 5 Minuten) oder hier Passwort + 2FA (sv_stepup: protokolliert, bremst).
- * Hier wird später der zusätzliche Faktor „eigenes GhostVPN-Gerät“ (statt 2FA, Passwort bleibt Pflicht) eingehängt – nirgends sonst.
+ * Frische Bestätigung (sv_stepup_ok, 5 Minuten) oder hier Passwort + zweiter Faktor (sv_stepup: protokolliert, bremst).
+ * 🛡 Zweiter Faktor (Besitzerin 2026-12-18): echte 2FA (Code, Passkey, Sicherheitsschlüssel) ODER die Anfrage kommt über ihr EIGENES, an ihr
+ * Konto gebundenes GhostVPN-Gerät (inc/modules/ghostvpn.php, vpn_own_peer – Besitz des Geräteschlüssels). Das Passwort bleibt immer Pflicht.
+ * Die übrigen Ausnahmen (RootAdmin/SuperAdmin, GhostVPN-Geräte, 2FA-Einstellungen) prüfen sv_stepup_ok($u, true) – dort zählt GhostVPN nie.
  * $what: Text für die Meldung („eine manuelle 18+-Freigabe“, „18++“). Wirft Acc18Error.
  */
 function adult_stepup_require(array $me, array $in, string $what): void {
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
-    if (sv_stepup_ok($me)) return;
-    if ((string)($in['password'] ?? '') === '') throw new Acc18Error('Bitte mit Passwort und 2FA bestätigen – nötig für ' . $what . '.');
-    try { sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok'])); }
+    if (sv_stepup_ok($me)) return;   // auch eine Bestätigung über das eigene GhostVPN-Gerät (gilt nur, solange die Anfrage noch darüber kommt)
+    $vpn = function_exists('vpn_own_peer') && vpn_own_peer($me) !== null;
+    if ((string)($in['password'] ?? '') === '') throw new Acc18Error($vpn ? 'Bitte mit deinem Passwort bestätigen (GhostVPN-Gerät erkannt) – nötig für ' . $what . '.' : 'Bitte mit Passwort und 2FA bestätigen – nötig für ' . $what . '.');
+    try { sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok'])); }   // ohne Code: zählt das eigene GhostVPN-Gerät
     catch (InvalidArgumentException $e) { throw new Acc18Error($e->getMessage()); }
 }
 

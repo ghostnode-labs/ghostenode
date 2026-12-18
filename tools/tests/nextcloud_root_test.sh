@@ -758,7 +758,7 @@ chmod 755 "$T/bin/mountpoint" "$T/bin/findmnt" "$T/bin/chattr" "$T/bin/mount.cif
 systemctl() { echo "systemctl $*" >> "$LOG"
     case "$*" in "start "*.mount) [ "${STUB_MOUNT_OK:-1}" = 1 ] && echo 1 > "$ST/mounted" ;; "disable --now "*.mount) echo 0 > "$ST/mounted" ;; esac; return 0; }
 python3 -I "$NCCFG" config:system:set memcache.locking --value='\OC\Memcache\Redis'
-mkdir -p "$NC_DATA/data/appdata_ocabc123/preview" "$NC_DATA/data/anna/files/Fotos"; : > "$NC_DATA/data/.ocdata"
+mkdir -p "$NC_DATA/data/appdata_ocabc123/preview" "$NC_DATA/data/anna/files/Fotos"; : > "$NC_DATA/data/.ncdata"   # Nextcloud ≥ 30: .ncdata (früher .ocdata)
 echo vorschau > "$NC_DATA/data/appdata_ocabc123/preview/1.png"; echo urlaub > "$NC_DATA/data/anna/files/Fotos/urlaub.jpg"; echo notiz > "$NC_DATA/data/anna/files/notiz.md"
 echo 1 > "$ST/running"; python3 -I "$NCCFG" config:system:set maintenance --type=boolean --value=false
 HBPW='Box-Pass,wort$x'"'"'y'$(printf 'z%.0s' {1..8})
@@ -789,7 +789,7 @@ echo alt > "$NC_HB_MNT/ncdata/alt-rest.txt"
 ( ARGS=(hauptspeicher storagebox --host=u123456-sub4.your-storagebox.de --user=u123456-sub4 --stdin); nc_hb_cmd storagebox ) <<<"$HBPW" >/dev/null 2>&1; rc=$?
 is "$rc" "0" "Umzug lokal → Storage Box $(grep -E '^(DIE|WARN)' "$OUT" | head -3)"
 is "$(cat "$NC_HB_MNT/ncdata/anna/files/Fotos/urlaub.jpg" 2>/dev/null)/$(cat "$NC_DATA/data/anna/files/Fotos/urlaub.jpg")" "urlaub/urlaub" "Dateien auf der Box, alte lokale Kopie bleibt"
-[ -f "$NC_HB_MNT/ncdata/.ocdata" ] && [ -d "$NC_HB_MNT/ncdata/appdata_ocabc123" ] && [ ! -e "$NC_HB_MNT/ncdata/appdata_ocabc123/preview" ] && [ -f "$NC_DATA/data/appdata_ocabc123/preview/1.png" ]
+[ -f "$NC_HB_MNT/ncdata/.ncdata" ] && [ -d "$NC_HB_MNT/ncdata/appdata_ocabc123" ] && [ ! -e "$NC_HB_MNT/ncdata/appdata_ocabc123/preview" ] && [ -f "$NC_DATA/data/appdata_ocabc123/preview/1.png" ]
 t $(( $? == 0 )) "Vorschau-Cache bleibt lokal (auf der Box nur der leere Einhängeordner)"
 grep -qx 'instanceid=ocabc123' "$NC_HB_MNT/$NC_HB_MARK" && [ -f "$NC_HB_MNT/ncdata/$NC_HB_MARK" ]; t $(( $? == 0 )) "Prüfdateien auf der Box (Wurzel + Datenordner)"
 has "$ARGV" "run --rm --no-deps -T -u www-data -v $NC_DATA/data:/gn-lokal:ro -v $NC_HB_MNT:/gn-box --entrypoint sh app -c .* sh /gn-box $NC_HB_MARK -rt .*--delete .* /gn-lokal/ /gn-box/ncdata/$" && has "$ARGV" 'entrypoint sh app .* -n -i /gn-lokal/ /gn-box/ncdata/$'
@@ -808,7 +808,7 @@ assert "        source: "+d+"/appdata_ocabc123\n        target: /srv/ncdata/appd
 assert "- "+d+":/srv/ncdata" not in app' "$NC_HB_MNT" "$NC_DATA/data" <<<"$HBY"
 t $(( $? == 0 )) "Compose: Daten von der Box ohne create_host_path, Vorschau-Cache lokal darüber, kein lokaler Datenordner"
 HBS=$(cat "$NC_UNIT_DIR/$NC_UNIT.service")
-grep -qx "BindsTo=$HBU" <<<"$HBS" && grep -qx "RequiresMountsFor=$NC_HB_MNT" <<<"$HBS" && grep -q "^After=.* $HBU$" <<<"$HBS" && grep -qF "ExecStartPre=/bin/sh -c 'mountpoint -q $NC_HB_MNT && test -f $NC_HB_MNT/$NC_HB_MARK && test -f $NC_HB_MNT/ncdata/.ocdata" <<<"$HBS"
+grep -qx "BindsTo=$HBU" <<<"$HBS" && grep -qx "RequiresMountsFor=$NC_HB_MNT" <<<"$HBS" && grep -q "^After=.* $HBU$" <<<"$HBS" && grep -qF "ExecStartPre=/bin/sh -c 'mountpoint -q $NC_HB_MNT && test -f $NC_HB_MNT/$NC_HB_MARK && { test -f $NC_HB_MNT/ncdata/.ncdata || test -f $NC_HB_MNT/ncdata/.ocdata; }" <<<"$HBS"
 t $(( $? == 0 )) "Dienst: BindsTo + RequiresMountsFor + Prüfung vor dem Start"
 HBM=$(cat "$NC_UNIT_DIR/$HBU")
 grep -qx "What=//u123456-sub4.your-storagebox.de/u123456-sub4" <<<"$HBM" && grep -qx "Where=$NC_HB_MNT" <<<"$HBM" && grep -qx 'Type=cifs' <<<"$HBM" && grep -q "^Options=credentials=$NC_HB_CRED,vers=3.1.1,seal,uid=33,gid=33,.*file_mode=0770,dir_mode=0770,.*_netdev" <<<"$HBM" && ! grep -qi 'password\|pass=' <<<"$HBM"
