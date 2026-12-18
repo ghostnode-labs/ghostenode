@@ -182,6 +182,36 @@ t(err(fn() => $A('dan', 'room_channel_save', ['server' => 0, 'name' => 'neuer'])
 t(err(fn() => $A('nob', 'room_list')) && err(fn() => gid_action(null, 'room_list', [])), 'ohne Recht community.use / ohne Anmeldung: room_list → abgelehnt');
 t($A('bob', 'room_list', ['vrc_id' => 'usr_00000000-0000-0000-0000-000000000000'])['me'] === $gn('bob'), 'Parameter vrc_id ändert die Identität nie');
 
+// ---------- Review: nie 18+ im alten Feed (#allgemein des GhostNode-Servers enthält auch 18+-Beiträge) ----------
+$rid0 = (int)$nc->query("SELECT id FROM comm_roles WHERE server_id = 0 AND everyone = 0 ORDER BY id DESC LIMIT 1")->fetchColumn();
+$nc->prepare('INSERT INTO comm_roles (server_id, name, color, position, perms, everyone, created) VALUES (0, ?, \'\', 50, ?, 0, ?)')->execute(['E2Mod' . $tag, rm_bits(['view', 'send', 'react', 'links', 'manage_messages', 'pin']), time()]);
+$rid0 = (int)$nc->lastInsertId();
+$nc->prepare('INSERT INTO comm_role_members (server_id, role_id, vrc_id) VALUES (0, ?, ?)')->execute([$rid0, $gn('gus')]);
+$nc->prepare("INSERT INTO comm_posts (author, rating, text, media, parent, created, edited, status, mod_note, room_id, mentions) VALUES (?, 'nsfw', 'FEED18PIN', '[]', 0, ?, 0, 'visible', '', 0, '')")->execute([$gn('dan'), time()]);
+$n18 = (int)$nc->lastInsertId();
+$nc->prepare("INSERT INTO comm_posts (author, rating, text, media, parent, created, edited, status, mod_note, room_id, mentions) VALUES (?, 'nsfw', 'FEED18HELD', '[]', 0, ?, 0, 'pending', '', 0, '')")->execute([$gn('dan'), time()]);
+$nc->prepare('INSERT INTO comm_pins (room_id, ref, by_id, at) VALUES (?, ?, ?, ?)')->execute([$gch['id'], (string)$n18, 'app', time()]);
+t(!str_contains(json_encode($A('dan', 'room_pins', ['room' => $gch['id']])), 'FEED18PIN'), 'nie 18+: angehefteter 18+-Beitrag im alten Feed erscheint im Web nicht');
+t(!str_contains(json_encode($A('gus', 'room_mod', ['room' => $gch['id'], 'do' => 'queue'])), 'FEED18HELD'), 'nie 18+: Warteschlange im Web ohne 18+-Beiträge (auch mit Moderations-Rolle)');
+t(err(fn() => $A('gus', 'room_mod', ['room' => $gch['id'], 'do' => 'hide', 'id' => $n18]), 'nicht gefunden') && err(fn() => $A('gus', 'room_mod', ['room' => $gch['id'], 'do' => 'unpin', 'id' => $n18]), 'nicht gefunden')
+    && err(fn() => $A('gus', 'room_delete', ['id' => $n18]), 'nicht gefunden'), 'nie 18+: 18+-Beitrag lässt sich im Web nicht moderieren');
+$nc->prepare('DELETE FROM comm_role_members WHERE role_id = ?')->execute([$rid0]);
+
+// ---------- Review: Sperre gilt für alle Kennungen derselben Person (VRChat trennen ≠ Bann-Umgehung) ----------
+$A('gus', 'room_join', ['code' => $code]);
+$vGus = 'usr_e2e2e2e2-0000-4000-8000-' . str_pad((string)$U['gus'], 12, '0', STR_PAD_LEFT);
+vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$U['gus'], $vGus, 'VRGus', '', time()]);
+t(gid_who($user('gus'))['vrc_id'] === $vGus && is_array($A('gus', 'room_feed', ['room' => $CH])['items']), 'verbundenes Konto liest den Raum mit der VRChat-ID');
+$A('cat', 'room_mod', ['room' => $CH, 'do' => 'ban', 'vrc_id' => $vGus]);
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U['gus']]);
+t(gid_who($user('gus'))['vrc_id'] === $gn('gus') && err(fn() => $A('gus', 'room_feed', ['room' => $CH]), 'gesperrt') && err(fn() => $A('gus', 'room_send', ['room' => $CH, 'text' => 'umgangen?'])),
+    'Sperre der VRChat-ID gilt nach dem Trennen auch für gn_<Konto> (keine Bann-Umgehung)');
+$A('cat', 'room_mod', ['room' => $CH, 'do' => 'unban', 'vrc_id' => $gn('gus')]);
+t(count($A('gus', 'room_feed', ['room' => $CH])['items']) >= 0 && (string)$nc->query('SELECT COUNT(*) FROM comm_srv_sanctions WHERE server_id = ' . $SID . " AND vrc_id IN ('" . $gn('gus') . "', '" . $vGus . "')")->fetchColumn() === '0', 'Aufheben über eine Kennung löscht die Sperre aller Kennungen');
+
+t(err(fn() => $A('ann', 'room_role_assign', ['server' => $SID, 'role' => (int)$A('ann', 'room_role_save', ['server' => $SID, 'name' => 'Leer', 'position' => 5, 'perms' => ['view']])['id'], 'vrc_id' => 'gn_999999999', 'on' => '1']))
+    && err(fn() => $A('ann', 'room_overwrite', ['room' => $CH, 'type' => 'member', 'target' => 'gn_999999999', 'allow' => ['view']])), 'erfundene gn_-Kennung: keine Rolle, keine Kanal-Ausnahme');
+
 // ---------- Quelltext-Prüfungen ----------
 $js = (string)file_get_contents($root . '/assets/js/community-rooms.js');
 t(!preg_match('~\b(innerHTML|outerHTML|eval|insertAdjacentHTML|document\.write)\b~', $js) && substr_count($js, "fetch('community.php'") === 1 && !str_contains($js, 'XMLHttpRequest'), 'community-rooms.js: nur textContent, Aufrufe nur an community.php');

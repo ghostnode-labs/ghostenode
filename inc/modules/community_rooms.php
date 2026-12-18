@@ -114,14 +114,31 @@ function nw_room_delete(array $who, array $in): array {
     return rm_mod($who, $r['id'], 'delete', ['id' => (int)$p['id'], 'note' => (string)($in['note'] ?? '')]);
 }
 function nw_room_members(array $who, array $in): array { $r = nw_room_text($who, (int)($in['room'] ?? 0)); return rm_members($who, $r['id']); }
-function nw_room_pins(array $who, array $in): array { $r = nw_room_text($who, (int)($in['room'] ?? 0)); $o = rm_pins($who, $r['id']); $o['items'] = gid_filter_posts($who, $o['items']); return $o; }
+/** Angeheftete Nachrichten – nur SFW (der alte Feed = #allgemein des GhostNode-Servers enthält auch 18+-Beiträge, die die App anheften könnte) */
+function nw_room_pins(array $who, array $in): array {
+    $r = nw_room_text($who, (int)($in['room'] ?? 0)); $o = rm_pins($who, $r['id']);
+    $o['items'] = gid_filter_posts($who, nw_room_sfw($o['items']));
+    return $o;
+}
+/** Nur Beiträge mit Einstufung „sfw“ (nie 18+ im Web) */
+function nw_room_sfw(array $items): array { return array_values(array_filter($items, fn($p) => is_array($p) && (string)($p['rating'] ?? '') === 'sfw')); }
 /** Moderation: nur Aktionen aus NW_ROOM_MOD, nie in 🔒-Kanälen; Recht, Rangfolge, Ziel-Prüfung und Protokoll macht rm_mod */
 function nw_room_mod(array $who, array $in): array {
     $do = (string)($in['do'] ?? '');
     if (!in_array($do, NW_ROOM_MOD, true)) throw new GidError('Unbekannte Aktion.');
     $r = rm_get((int)($in['room'] ?? 0));
     if ($r['enc']) throw new GidError(NW_ROOM_ENC . '.');
-    return rm_mod($who, $r['id'], $do, $in);
+    // nie 18+ im Web: Aktionen an einer Nachricht nur bei SFW-Beiträgen (der alte Feed = #allgemein enthält auch 18+-Beiträge)
+    if ($do !== 'queue' && $do !== 'slow' && (int)($in['id'] ?? 0) > 0) {
+        $p = nc_post_row((int)$in['id']);
+        if (!$p || (string)$p['rating'] !== 'sfw') throw new GidError('Nachricht nicht gefunden.');
+    }
+    $o = rm_mod($who, $r['id'], $do, $in);
+    if ($do === 'queue') {   // Warteschlange/Meldungen ohne 18+-Beiträge
+        $o['held'] = nw_room_sfw($o['held'] ?? []);
+        $o['reports'] = array_values(array_filter($o['reports'] ?? [], function ($x) { $p = nc_post_row((int)($x['post_id'] ?? 0)); return $p && (string)$p['rating'] === 'sfw'; }));
+    }
+    return $o;
 }
 
 function nw_room_audit(array $who, array $in): array { return rm_audit_list($who, (int)($in['server'] ?? 0), (int)($in['before'] ?? 0)); }
