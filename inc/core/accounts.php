@@ -33,7 +33,7 @@ function acc_reg_role(): ?array {
     if ($id <= 0) return null;
     $st = site_db()->prepare('SELECT * FROM roles WHERE id = ?'); $st->execute([$id]);
     $r = $st->fetch();
-    return $r && !(int)$r['is_system'] && !array_intersect(role_permissions((int)$r['id']), ROLE_OWNER_GRANT_PERMS) ? $r : null;   // nie automatisch Administrator, nie automatisch 🔞 Darkroom
+    return $r && !(int)$r['is_system'] && role_kind($r) === 'normal' && !array_intersect(role_permissions((int)$r['id']), ROLE_OWNER_GRANT_PERMS) ? $r : null;   // nie automatisch Administrator, nie automatisch 🔞 Darkroom, nie „Gast“/Trenner/Farbrolle
 }
 function acc_open(): bool { return acc_reg_mode() === 'open' && acc_reg_role() !== null; }
 

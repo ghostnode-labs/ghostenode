@@ -10,7 +10,7 @@ require_once __DIR__ . '/../core/roles.php';
 
 const ROLES_ADMIN_ACTIONS = ['rl_create' => 'roles.manage', 'rl_save' => 'roles.manage', 'rl_delete' => 'roles.manage', 'rl_dup' => 'roles.manage',
     'rl_copyperms' => 'roles.manage', 'rl_reorder' => 'roles.manage', 'rl_move' => 'roles.manage', 'rl_member_add' => 'roles.manage',
-    'rl_member_remove' => 'roles.manage', 'rl_settings' => 'roles.manage', 'rl_stepup' => 'roles.manage', 'rl_preview' => 'roles.manage',
+    'rl_member_remove' => 'roles.manage', 'rl_settings' => 'roles.manage', 'rl_access' => 'roles.manage', 'rl_stepup' => 'roles.manage', 'rl_preview' => 'roles.manage',
     'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage', 'tf_role' => 'roles.manage', 'tf_perms' => 'roles.manage', 'tf_idle' => 'roles.manage', 'tf_lock' => 'roles.manage'];
 
 /** Kontext für SuperAdmin: nur Zentrale (Web) und mit frischer Bestätigung (Passwort + 2FA, sv_stepup_ok aus server_tab.php) */
@@ -34,12 +34,19 @@ function admin_roles_post(string $act, array $in): string {
                 'hoist' => !empty($in['hoist']), 'mentionable' => !empty($in['mentionable']), 'description' => (string)($in['description'] ?? $r['description']),
                 'kind' => (string)($in['kind'] ?? role_kind($r))]);
             $r = role_row($rid);
-            if (!empty($in['perms_present']) && !(int)$r['is_system'] && in_array(role_kind($r), ['normal', 'verwaltet'], true)
-                && (role_kind($r) === 'normal' || roles_is_owner($me))) {
-                $n = roles_set_perms($me, $rid, (array)($in['perms'] ?? []));
+            if (!empty($in['perms_present']) && !(int)$r['is_system'] && in_array(role_kind($r), ['normal', 'verwaltet', 'gast'], true)
+                && (role_kind($r) !== 'verwaltet' || roles_is_owner($me))) {
+                // Dienst-Rechte stehen im Reiter „🔑 Zugang“ (eigenes Formular) – hier bleiben sie, wie sie gespeichert sind
+                $acc = array_keys(roles_access_perms());
+                $want = array_merge(array_diff(array_map('strval', (array)($in['perms'] ?? [])), $acc), array_intersect(roles_raw_perms($rid), $acc));
+                $n = roles_set_perms($me, $rid, array_values(array_unique($want)));
                 $msg .= ' ' . $n . ' Rechte.';
             }
             return $msg;
+        case 'rl_access':   // 🔑 Reiter „Zugang“: nur Dienst-Rechte (inc/core/roles.php roles_set_access)
+            $back($rid, 'access');
+            $n = roles_set_access($me, $rid, (array)($in['perms'] ?? []));
+            return 'Zugang gespeichert: ' . $n . ' Dienst-Rechte an.';
         case 'rl_delete':
             if (($in['confirm'] ?? '') !== '1') throw new InvalidArgumentException('Bitte das Löschen bestätigen.');
             return roles_delete($me, $rid);
@@ -98,6 +105,7 @@ function admin_roles_post(string $act, array $in): string {
         case 'rl_preview':
             $r = role_row($rid);
             if (!$r) throw new InvalidArgumentException('Rolle nicht gefunden.');
+            if (role_kind($r) === 'gast') throw new InvalidArgumentException('„Ansicht als Gast“ gibt es nicht – zum Prüfen bitte abmelden oder ein privates Fenster öffnen.');
             if (!in_array($rid, $me['role_ids'] ?? [], true) && roles_manage_why($me, $r) !== '') roles_deny($me, 'Ansicht als „' . $r['name'] . '“', 'Ansicht nur für eigene Rollen oder Rollen unter deinem Rang.');
             $_SESSION['auth']['preview'] = $rid;
             audit('Ansicht als Rolle', $r['name'], 'info', $me);
@@ -153,7 +161,7 @@ function admin_roles_view(array $me): void {
     $counts = roles_member_counts();
     $sel = (int)($_GET['role'] ?? 0);
     $cur = null; foreach ($roles as $r) if ((int)$r['id'] === $sel) $cur = $r;
-    $rt = in_array($_GET['rt'] ?? '', ['display', 'perms', 'links', 'members'], true) ? (string)$_GET['rt'] : 'display';
+    $rt = in_array($_GET['rt'] ?? '', ['display', 'perms', 'access', 'links', 'members'], true) ? (string)$_GET['rt'] : 'display';
     $rank = roles_rank($me);
     $def = roles_default_id();
     $owner = roles_is_owner($me);
@@ -180,7 +188,7 @@ function admin_roles_view(array $me): void {
             . '<span class="rl-grip" aria-hidden="true">' . ($mov ? '⠿' : '') . '</span>'
             . '<a class="rl-link" href="admin.php?tab=roles&amp;role=' . $id . '"' . ($id === $sel ? ' aria-current="true"' : '') . '>' . $label
             . ($k !== 'trenner' ? '<span class="rl-cnt" title="Mitglieder">' . ($counts[$id] ?? 0) . '</span>' : '') . $lock
-            . ($k === 'verwaltet' ? '<span class="rl-tag" title="Automatisch verwaltet">⚙</span>' : '') . ($id === $def ? '<span class="rl-tag" title="Standardrolle">Standard</span>' : '') . '</a>';
+            . ($k === 'verwaltet' ? '<span class="rl-tag" title="Automatisch verwaltet">⚙</span>' : '') . ($id === $def ? '<span class="rl-tag" title="Standardrolle">Standard</span>' : '') . ($k === 'gast' ? '<span class="rl-tag" title="Besucher ohne Konto">ohne Konto</span>' : '') . '</a>';
         if ($mov) echo '<span class="rl-mv">'
             . rl_form('rl_move', '<button class="rl-mvb" aria-label="' . e($r['name']) . ' nach oben" title="Nach oben">↑</button>', ['id' => $id, 'dir' => -1, 'sel' => $sel])
             . rl_form('rl_move', '<button class="rl-mvb" aria-label="' . e($r['name']) . ' nach unten" title="Nach unten">↓</button>', ['id' => $id, 'dir' => 1, 'sel' => $sel]) . '</span>';
@@ -223,7 +231,7 @@ function admin_twofa_card(array $me): string {
     $h .= '<div class="tf-table" role="table" aria-label="2FA-Pflicht je Rolle"><div class="tf-row tf-head" role="row"><span role="columnheader">Rolle</span><span role="columnheader">2FA-Pflicht</span></div>';
     foreach (roles_all() as $r) {
         $k = role_kind($r);
-        if ($k === 'trenner' || $k === 'farbe') continue;
+        if ($k === 'trenner' || $k === 'farbe' || $k === 'gast') continue;   // 👤 Gast hat kein Konto – keine Anmeldung, keine 2FA
         $id = (int)$r['id']; $lv = twofa_role_level($r);
         [$c] = roles_color_fix((string)$r['color']);
         $h .= '<div class="tf-row" role="row"><span role="cell" class="tf-rn" style="--rc: ' . e($c) . ';"><span class="rl-dot" aria-hidden="true"></span><span data-no-i18n>' . e($r['name']) . '</span>'
@@ -313,28 +321,30 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
     // „…“-Menü
     if (!$ro || $k !== 'trenner') {
         echo '<details class="rl-menu"><summary class="btn btn-sm" aria-label="Weitere Aktionen" title="Weitere Aktionen">…</summary><div class="rl-pop" role="menu">';
-        if (!$ro && !$sys && $k !== 'verwaltet') echo rl_form('rl_dup', '<button role="menuitem">⧉ Duplizieren</button>', ['id' => $id]);
-        if (!$ro && !$sys && in_array($k, ['normal', 'verwaltet'], true) && ($k === 'normal' || $owner)) {
+        if (!$ro && !$sys && $k !== 'verwaltet' && $k !== 'gast') echo rl_form('rl_dup', '<button role="menuitem">⧉ Duplizieren</button>', ['id' => $id]);
+        if (!$ro && !$sys && in_array($k, ['normal', 'verwaltet', 'gast'], true) && ($k !== 'verwaltet' || $owner)) {
             $opt = '';
             foreach ($roles as $o) if ((int)$o['id'] !== $id && role_kind($o) !== 'trenner' && role_kind($o) !== 'farbe') $opt .= '<option value="' . (int)$o['id'] . '">' . e($o['name']) . '</option>';
             echo rl_form('rl_copyperms', '<label class="rl-mi">Rechte kopieren von … <select name="src" aria-label="Quell-Rolle">' . $opt . '</select></label><button role="menuitem">Übernehmen</button>', ['id' => $id], 'rl-copy');
         }
-        if (in_array($id, $me['role_ids'] ?? [], true) || !$ro) echo rl_form('rl_preview', '<button role="menuitem">👁 Ansicht als diese Rolle</button>', ['id' => $id]);
-        if (!$ro && !$sys && $id !== $def && $k !== 'verwaltet')
+        if ($k !== 'gast' && (in_array($id, $me['role_ids'] ?? [], true) || !$ro)) echo rl_form('rl_preview', '<button role="menuitem">👁 Ansicht als diese Rolle</button>', ['id' => $id]);
+        if (!$ro && !$sys && $id !== $def && $k !== 'verwaltet' && $k !== 'gast')
             echo rl_form('rl_delete', '<label class="rl-mi rl-danger-l"><input type="checkbox" name="confirm" value="1" required> Wirklich löschen</label><button role="menuitem" class="rl-danger">🗑 Löschen</button>', ['id' => $id], 'rl-del', ' data-confirm="Rolle „' . e($r['name']) . '“ löschen?"');
         echo '</div></details>';
     }
     echo '<a class="btn btn-sm rl-close" href="admin.php?tab=roles&amp;role=0" data-rl-close aria-label="Schließen (Esc)" title="Schließen (Esc)">✕</a></div>';
 
-    if ($k !== 'trenner' && $k !== 'farbe') echo '<p class="rl-note tf-inline">🔐 2FA-Pflicht: <b>' . e(TWOFA_MODES[twofa_role_level($r)][0]) . '</b> · <a href="admin.php?tab=roles&amp;role=' . $id . '#twofa">2FA-Hebel</a></p>';
+    if ($k === 'gast') echo '<div class="rl-banner" role="note">👤 Diese Rolle gilt für Besucher <b>ohne Konto</b> (nicht angemeldet). Sie hat keine Mitglieder, lässt sich keinem Konto geben und bekommt nur Rechte zum Ansehen – nie schreiben oder erstellen, nie Verwaltung, nie 18+. Gast-Zugang ist keine Registrierung: die stellst du je Dienst gesondert ein.</div>';
+    if ($k !== 'trenner' && $k !== 'farbe' && $k !== 'gast') echo '<p class="rl-note tf-inline">🔐 2FA-Pflicht: <b>' . e(TWOFA_MODES[twofa_role_level($r)][0]) . '</b> · <a href="admin.php?tab=roles&amp;role=' . $id . '#twofa">2FA-Hebel</a></p>';
     if ($k === 'verwaltet') echo '<div class="rl-banner" role="note">⚙ Diese Rolle wird durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? 'eine Integration') . '</b> verwaltet – sie wird automatisch vergeben und entzogen und lässt sich nicht von Hand zuweisen.'
         . ((string)$r['slug'] === 'verified18' ? ' Sie gibt selbst nie Zugang zum 18+-Bereich.' : '') . '</div>';
     if ($ro) echo '<div class="rl-banner rl-banner-lock" role="note">🔒 ' . e($why) . ' Du kannst sie nur ansehen.</div>';
     if (role_is_super($r)) echo '<div class="rl-banner rl-banner-gold" role="note">👑 Geschützte Rolle: alle Rechte der Webseite, steht direkt unter der Besitzerin. Vergeben und entziehen nur die Besitzerin – mit Passwort + 2FA, nie über App, API oder Bot. Die Rolle „SuperAdmin“ ist nicht dasselbe wie ein RootAdmin des Servers (Liste per „ghostnode rootadmin“).</div>';
 
-    $tabs = ['display' => 'Anzeige', 'perms' => 'Berechtigungen', 'links' => 'Verknüpfungen', 'members' => 'Mitglieder verwalten (' . $n . ')'];
-    if ($k === 'trenner') unset($tabs['perms'], $tabs['members']);
-    if ($k === 'farbe') unset($tabs['perms']);
+    $tabs = ['display' => 'Anzeige', 'perms' => 'Berechtigungen', 'access' => '🔑 Zugang', 'links' => 'Verknüpfungen', 'members' => 'Mitglieder verwalten (' . $n . ')'];
+    if ($k === 'trenner') unset($tabs['perms'], $tabs['access'], $tabs['members']);
+    if ($k === 'farbe') unset($tabs['perms'], $tabs['access']);
+    if ($k === 'gast') unset($tabs['members'], $tabs['links']);
     if (!isset($tabs[$rt])) $rt = 'display';
     echo '<div class="rl-tabs" role="tablist" aria-labelledby="rlTitle">';
     foreach ($tabs as $tk => $tl) echo '<a class="rl-tab" role="tab" id="rlt-' . $tk . '" href="admin.php?tab=roles&amp;role=' . $id . '&amp;rt=' . $tk . '" aria-controls="rlp-' . $tk . '" aria-selected="' . ($tk === $rt ? 'true' : 'false') . '" data-rl-tab="' . $tk . '"' . ($tk === $rt ? '' : ' tabindex="-1"') . '>' . e($tl) . '</a>';
@@ -346,7 +356,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
     // Anzeige
     echo '<div class="rl-pane" role="tabpanel" id="rlp-display" aria-labelledby="rlt-display"' . ($rt === 'display' ? '' : ' hidden') . '>';
     echo '<div class="rl-fields">';
-    echo '<label class="field" for="rlName">Rollenname *</label><input id="rlName" name="name" maxlength="40" required value="' . e($r['name']) . '"' . ($dis ?: ($sys && !role_is_super($r) ? ' readonly' : '')) . '>';
+    echo '<label class="field" for="rlName">Rollenname *</label><input id="rlName" name="name" maxlength="40" required value="' . e($r['name']) . '"' . ($dis ?: (($sys && !role_is_super($r)) || $k === 'gast' ? ' readonly' : '')) . '>';
     echo '<label class="field" for="rlColor">Rollenfarbe</label><div class="rl-colors"><input type="color" id="rlColor" name="color" value="' . e($c) . '" data-rl-color' . $dis . '>';
     foreach (['#38d5e6', '#f3c262', '#b9a2fb', '#7fd4a8', '#f9a8c9', '#f5b36b', '#8fb8ff', '#ff8a8a', '#a3d977', '#8696ab'] as $p)
         echo '<button type="button" class="rl-preset" style="--rc: ' . $p . ';" data-rl-preset="' . $p . '" aria-label="Farbe ' . $p . '" title="' . $p . '"' . $dis . '></button>';
@@ -358,20 +368,23 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
     echo '<label class="rl-switch"><input type="checkbox" role="switch" name="mentionable" value="1"' . ((int)$r['mentionable'] ? ' checked' : '') . $dis . '><span class="rl-sw" aria-hidden="true"></span><span><b>Erwähnbar</b><small>Darf mit @Rolle erwähnt werden (gespeichert für Stellen mit Erwähnungen).</small></span></label>';
     echo '<fieldset class="rl-kind"><legend class="field">Art</legend>';
     $kindLock = $ro || role_is_fixed($r) || $k === 'verwaltet';
-    foreach (['normal' => 'Normal – gibt Rechte', 'trenner' => 'Trenner – Zwischenzeile ohne Rechte', 'farbe' => 'Farbrolle – nur Farbe, keine Rechte'] + ($k === 'verwaltet' ? ['verwaltet' => 'Verwaltet – durch eine Integration'] : []) as $kk => $kl)
+    foreach (['normal' => 'Normal – gibt Rechte', 'trenner' => 'Trenner – Zwischenzeile ohne Rechte', 'farbe' => 'Farbrolle – nur Farbe, keine Rechte'] + ($k === 'verwaltet' ? ['verwaltet' => 'Verwaltet – durch eine Integration'] : []) + ($k === 'gast' ? ['gast' => 'Gast – Besucher ohne Konto, nur ansehen'] : []) as $kk => $kl)
         echo '<label class="rl-radio"><input type="radio" name="kind" value="' . $kk . '"' . ($kk === $k ? ' checked' : '') . ($kindLock ? ' disabled' : '') . '> ' . e($kl) . '</label>';
     if ($kindLock) echo '<input type="hidden" name="kind" value="' . e($k) . '">';
     echo '</fieldset></div></div>';
     // Berechtigungen
     if (isset($tabs['perms'])) {
         $rp = role_permissions($id, $sys);
-        $permEdit = !$ro && !$sys && ($k === 'normal' || $owner);
+        $permEdit = !$ro && !$sys && ($k !== 'verwaltet' || $owner);
+        $accKeys = roles_access_perms();
         echo '<div class="rl-pane" role="tabpanel" id="rlp-perms" aria-labelledby="rlt-perms"' . ($rt === 'perms' ? '' : ' hidden') . '>';
         if ($permEdit) echo '<input type="hidden" name="perms_present" value="1">';
         if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat immer alle Rechte (außer „🔞 Darkroom“: das gibt nur die Besitzerin über eine eigene Rolle). 👑 RootAdmins (Server-Liste, nicht die Rolle „SuperAdmin“) haben immer alle Rechte – auch ohne Rolle.</p>';
         elseif ($k === 'verwaltet' && !$owner) echo '<p class="rl-note">Rechte verwalteter Rollen setzt nur die Besitzerin (Standard: keine).</p>';
+        if ($k === 'gast') echo '<p class="rl-note">👤 Für Gäste stehen nur Rechte zum Ansehen zur Wahl (sichere Liste). Alles andere braucht ein Konto.</p>';
+        echo '<p class="rl-note">🔑 Dienste wie GhostChat, GhostPictures, GhostSocials, GhostCloud oder GhostServers stellst du im Reiter <a href="admin.php?tab=roles&amp;role=' . $id . '&amp;rt=access">🔑 Zugang</a> ein.</p>';
         echo '<label class="rl-search"><span class="sr-only">Berechtigungen suchen</span><input type="search" placeholder="Berechtigungen suchen …" data-rl-psearch aria-label="Berechtigungen suchen"></label>';
-        $groups = []; foreach (PERMISSIONS as $pk => [$label, $g]) $groups[$g][$pk] = $label;
+        $groups = []; foreach (PERMISSIONS as $pk => [$label, $g]) { if (isset($accKeys[$pk]) || ($k === 'gast' && !in_array($pk, ROLE_GUEST_SAFE_PERMS, true))) continue; $groups[$g][$pk] = $label; }
         foreach ($groups as $g => $perms) {
             $gid = 'rlg-' . substr(md5($g), 0, 6);
             echo '<section class="rl-pg" aria-labelledby="' . $gid . '"><div class="rl-pg-h"><h3 id="' . $gid . '">' . e($g) . '</h3>' . ($permEdit ? '<button type="button" class="btn btn-sm" data-rl-clear>Berechtigungen löschen</button>' : '') . '</div>';
@@ -380,7 +393,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
                 $nsfwLock = (string)$r['slug'] === 'verified18' && in_array($pk, ROLE_NSFW_PERMS, true);
                 $grant = roles_can_grant($me, $pk);
                 $off = !$permEdit || !$grant || $nsfwLock;
-                $tip = !$permEdit ? '' : ($nsfwLock ? '„Verified 18+“ gibt nie 18+-Rechte.' : (!$grant ? (in_array($pk, ROLE_OWNER_GRANT_PERMS, true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.') : ''));
+                $tip = !$permEdit ? '' : ($nsfwLock ? '„Verified 18+“ gibt nie 18+-Rechte.' : (!$grant ? (in_array($pk, roles_owner_add_perms(), true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.') : ''));
                 $pid = 'rlp_' . str_replace('.', '_', $pk);
                 echo '<div class="rl-perm" data-q="' . e(mb_strtolower((ROLE_PERM_TITLES[$pk] ?? $pk) . ' ' . $label . ' ' . $pk)) . '"' . ($tip !== '' ? ' title="' . e($tip) . '"' : '') . '>'
                     . '<label class="rl-switch rl-pswitch" for="' . $pid . '"><span class="rl-ptext"><b>' . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</b><small id="' . $pid . '_d">' . e($label) . '</small>' . ($tip !== '' ? '<small class="rl-why">' . e($tip) . '</small>' : '') . '</span>'
@@ -394,6 +407,8 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
     }
     if (!$ro) echo '<div class="rl-bar" data-rl-bar role="region" aria-label="Ungespeicherte Änderungen"><span>Achtung – du hast ungespeicherte Änderungen!</span><span class="rl-bar-b"><button type="reset" class="btn btn-sm">Zurücksetzen</button><button class="btn btn-sm btn-gold">Änderungen speichern</button></span></div>';
     echo '</form>';
+
+    if (isset($tabs['access'])) admin_roles_access_pane($me, $r, $roles, $rt === 'access', $ro, $owner);
 
     // Verknüpfungen
     echo '<div class="rl-pane" role="tabpanel" id="rlp-links" aria-labelledby="rlt-links"' . ($rt === 'links' ? '' : ' hidden') . '>';
@@ -448,4 +463,52 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
         if (!$mem) echo '<li class="muted small">Noch keine Mitglieder.</li>';
         echo '</ul></div>';
     }
+}
+
+/**
+ * 🔑 Reiter „Zugang“ (Besitzerin, 2026-12-14): Dienst-Rechte dieser Rolle (eigenes Formular rl_access) und darunter je Dienst, welche Rollen ihn
+ * schon haben – von Gast bis RootAdmin. 18+-Rechte erscheinen hier nie (roles_access_perms). Gast: nur Rechte der sicheren Liste schaltbar
+ * (heute keines – alle Dienste brauchen ein Konto). Systemrollen: alle Dienste an, nur „Räume erstellen“ schaltet die Besitzerin.
+ */
+function admin_roles_access_pane(array $me, array $r, array $roles, bool $show, bool $ro, bool $owner): void {
+    $id = (int)$r['id']; $k = role_kind($r); $sys = (int)$r['is_system'] === 1;
+    $acc = roles_access_perms();
+    $have = $sys ? role_permissions($id, true) : roles_raw_perms($id);
+    $edit = !$ro && ($k !== 'verwaltet' || $owner) && (!$sys || $owner);
+    // wer hat welchen Dienst? (Rollen der Art normal/verwaltet/gast; Systemrollen über role_permissions)
+    $who = [];
+    foreach ($roles as $o) {
+        $ok = role_kind($o);
+        if ($ok === 'trenner' || $ok === 'farbe') continue;
+        $op = (int)$o['is_system'] ? role_permissions((int)$o['id'], true) : roles_raw_perms((int)$o['id']);
+        if ($ok === 'gast') $op = array_intersect($op, ROLE_GUEST_SAFE_PERMS);
+        foreach ($op as $p) if (isset($acc[$p])) $who[$p][] = $o;
+    }
+    echo '<div class="rl-pane" role="tabpanel" id="rlp-access" aria-labelledby="rlt-access"' . ($show ? '' : ' hidden') . '>';
+    echo '<p class="rl-note">Welche Dienste Konten mit dieser Rolle nutzen dürfen. Neue Dienst-Rechte sind für Gast und Mitglied aus, bis du sie anschaltest. 18+-Bereiche stehen nie hier.</p>';
+    if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat alle Dienste. Nur „💬 Räume erstellen“ kommt nie automatisch' . ($owner ? ' – du schaltest es hier an oder aus.' : ' – das schaltet nur die Besitzerin.') . '</p>';
+    if ($k === 'gast') echo '<p class="rl-note">👤 Alle Dienste brauchen ein Konto – für Gäste ist hier nichts schaltbar. Ob sich jemand neu registrieren darf, stellst du je Dienst gesondert ein.</p>';
+    echo '<form method="POST" action="admin.php?tab=roles" class="rl-form rl-acc"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="rl_access"><input type="hidden" name="id" value="' . $id . '">';
+    echo '<section class="rl-pg" aria-labelledby="rlAccH"><div class="rl-pg-h"><h3 id="rlAccH">Dienste</h3></div>';
+    foreach ($acc as $pk => [$title, $desc]) {
+        $on = in_array($pk, $have, true);
+        $toggle = in_array($pk, ROLE_OWNER_TOGGLE_PERMS, true);
+        $why = '';
+        if ($k === 'gast' && !in_array($pk, ROLE_GUEST_SAFE_PERMS, true)) $why = 'Braucht ein Konto – für Gäste nicht möglich.';
+        elseif ($sys && !$toggle) $why = 'Systemrollen haben diesen Dienst immer.';
+        elseif (!roles_can_grant($me, $pk)) $why = $toggle || in_array($pk, ROLE_OWNER_GRANT_PERMS, true) ? 'Dieses Recht schaltet nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.';
+        $off = !$edit || $why !== '';
+        if ($k === 'gast') $on = $on && in_array($pk, ROLE_GUEST_SAFE_PERMS, true);
+        $pid = 'rla_' . str_replace('.', '_', $pk);
+        $names = array_map(fn($o) => $o['name'] . ((int)$o['is_system'] ? ' (System)' : ''), $who[$pk] ?? []);
+        $names[] = $toggle ? '👑 Besitzerin (immer) · 🗝️ RootAdmin: nur über eine Rolle' : '👑 Besitzerin · 🗝️ RootAdmin (immer)';
+        echo '<div class="rl-perm"' . ($why !== '' && $edit ? ' title="' . e($why) . '"' : '') . '><label class="rl-switch rl-pswitch" for="' . $pid . '"><span class="rl-ptext"><b>' . e($title) . '</b><small id="' . $pid . '_d">' . e($desc) . ' · <code>' . e($pk) . '</code></small>'
+            . '<small class="rl-who">An bei: <span data-no-i18n>' . e(implode(', ', $names)) . '</span></small>' . ($why !== '' && $edit ? '<small class="rl-why">' . e($why) . '</small>' : '') . '</span>'
+            . '<input type="checkbox" role="switch" id="' . $pid . '" name="perms[]" value="' . e($pk) . '"' . ($on ? ' checked' : '') . ($off ? ' disabled' : '') . ' aria-describedby="' . $pid . '_d"><span class="rl-sw" aria-hidden="true"></span></label></div>';
+        // gesperrte, aber gesetzte Rechte bleiben erhalten (roles_set_perms behält Rechte, die man nicht vergeben darf)
+        if ($on && $off && !$sys && $k !== 'gast') echo '<input type="hidden" name="perms[]" value="' . e($pk) . '">';
+    }
+    echo '</section>';
+    if ($edit && ($k !== 'gast' || array_intersect(array_keys($acc), ROLE_GUEST_SAFE_PERMS))) echo '<div class="rl-acc-bar"><button class="btn btn-sm">Zugang speichern</button></div>';
+    echo '</form></div>';
 }

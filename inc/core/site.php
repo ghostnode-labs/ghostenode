@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 14;
+const SITE_SCHEMA_VERSION = 15;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -27,6 +27,7 @@ const PERMISSIONS = [
     'cloud.access'           => ['☁️ GhostCloud (Nextcloud, cloud.<domain>): mit der GhostID anmelden – Dateien, Kalender, Kontakte (legt beim ersten Mal ein Nextcloud-Konto an – Kennung = Konto-Nummer, angezeigt der GhostNode-Name –, nie mit Admin-Rechten; ohne Recht wird es deaktiviert)', 'Community'],
     'pixelfed.access'        => ['📸 GhostPictures (Pixelfed, pixel.<domain>): mit der GhostID anmelden (legt beim ersten Mal ein Pixelfed-Konto an – Kennung = Konto-Nummer) – jugendfrei, nie mit Admin-Rechten; ohne Recht wird das Konto dort deaktiviert', 'Community'],
     'chat.access'            => ['💬 GhostChat (Matrix-Chat, chat.<domain>): mit der GhostID anmelden (legt beim ersten Mal ein Chat-Konto @name:<domain> an – Kennung = Konto-Nummer) – Gruppenchats und Direktnachrichten, Ende-zu-Ende-verschlüsselt, jugendfrei, nie mit Admin-Rechten; ohne Recht wird das Konto dort gesperrt', 'Community'],
+    'chat.create'            => ['💬 GhostChat: Räume und Spaces erstellen (Direktnachrichten gehen auch ohne) – kommt nie automatisch, auch nicht über Admin-Rollen oder RootAdmin; nur die Besitzerin hat es immer und schaltet es je Rolle an. Ohne Recht lehnt der Chat-Server das Anlegen ab', 'Community'],
     'audit.view'             => ['Protokoll ansehen', 'Verwaltung'],
     'audit.export'           => ['Protokoll als CSV exportieren', 'Verwaltung'],
     'announce.manage'        => ['Ankündigungs-Banner für alle setzen', 'Verwaltung'],
@@ -652,6 +653,7 @@ function site_migrate(PDO $db): void {
     $db->commit();
     if ($version < 12) site_roles_seed($db);
     if ($version < 13) site_media_seed($db);
+    if ($version < 15) site_guest_seed($db);
 
     site_import_legacy($db);
 }
@@ -671,6 +673,20 @@ function site_media_seed(PDO $db): void {
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
     $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
     foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'media.browse']);
+}
+
+/**
+ * Migration 15 (Daten, Besitzerin 2026-12-13/14 „Gast“): Rolle „Gast“ für Besucher OHNE Konto (inc/core/roles.php, ROLE_GUEST_SLUG) – ganz
+ * unten (Position 0), Art „gast“, ohne Rechte, ohne Mitglieder. Rein additiv und idempotent: gibt es die Kennung schon, passiert nichts; heißt
+ * schon eine eigene Rolle „Gast“, bekommt die neue den Namen „Gast (ohne Konto)“. Bestehende Rechte bleiben unverändert (auch für chat.create:
+ * das neue Recht bekommt niemand automatisch).
+ */
+function site_guest_seed(PDO $db): void {
+    $one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
+    if ($one('SELECT id FROM roles WHERE slug = ?', ['gast'])) return;
+    $name = $one('SELECT id FROM roles WHERE name = ?', ['Gast']) ? 'Gast (ohne Konto)' : 'Gast';
+    $db->prepare('INSERT INTO roles (name, description, color, is_system, icon, kind, slug, hoist, position) VALUES (?, ?, ?, 0, ?, ?, ?, 0, 0)')
+       ->execute([$name, 'Besucher ohne Konto (nicht angemeldet) – nur ansehen, nie schreiben, nie 18+. Nicht vergebbar.', '#8696ab', '👤', 'gast', 'gast']);
 }
 
 /**

@@ -39,7 +39,7 @@ $cols = db_columns($db, 'roles');
 t(!array_diff(['position', 'icon', 'hoist', 'mentionable', 'kind', 'slug'], $cols) && !array_diff(['user_id', 'role_id', 'added_at', 'added_by'], db_columns($db, 'user_roles'))
     && (int)$db->query('PRAGMA user_version')->fetchColumn() >= 12, 'Migration 12: Spalten an roles + Tabelle user_roles (' . $engine . ')');
 $order = array_map(fn($r) => $r['name'], roles_all());
-$want = ['SuperAdmin', 'Admin', 'TEAM', 'Moderator', 'Support', 'Redakteur', 'Gameserver-Team', 'COMMUNITY', 'Creator', 'Supporter', 'VRChat verknüpft', 'Verified 18+', 'Mitglied', 'FARBEN', 'Cyan', 'Gold', 'Violett', 'Mint', 'Rose', 'Amber', 'Saphir'];
+$want = ['SuperAdmin', 'Admin', 'TEAM', 'Moderator', 'Support', 'Redakteur', 'Gameserver-Team', 'COMMUNITY', 'Creator', 'Supporter', 'VRChat verknüpft', 'Verified 18+', 'Mitglied', 'FARBEN', 'Cyan', 'Gold', 'Violett', 'Mint', 'Rose', 'Amber', 'Saphir', 'Gast'];   // 👤 Gast (Migration 15) ganz unten
 t($order === $want, 'GhostNode-Rollensatz in Rangfolge: ' . implode(' › ', $order));
 $adm = role_row(1);
 t($adm['name'] === 'Admin' && $adm['icon'] === '🛡' && (int)$adm['is_system'] === 1 && (int)$adm['hoist'] === 1, 'Standardrolle „Administrator“ (unverändert) → „Admin“ 🛡, getrennt angezeigt');
@@ -77,7 +77,7 @@ $mk = function (string $name, array $perms) use ($db) {
     foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]);
     return $id;
 };
-$rGast = $mk('Gast', ['calendar.private']);
+$rGast = $mk('Besucher', ['calendar.private']);   // eigene Test-Rolle (der Name „Gast“ gehört der Rolle für Besucher ohne Konto)
 $rHelfer = $mk('Helfer', ['links.edit', 'feed.edit']);
 $rLeitung = $mk('Leitung', ['roles.manage', 'users.manage', 'admin.access', 'links.edit']);
 $O = fn() => user_load($owner);
@@ -141,7 +141,7 @@ t($throws(fn() => roles_assign($O(), $tgt, (int)$S['id'], ['via' => 'api', 'step
 t($throws(fn() => roles_assign($A2(), $tgt, (int)$S['id'], ['via' => 'web', 'stepup' => true]), 'nur die Besitzerin') && $throws(fn() => roles_assign($SA(), $tgt, (int)$S['id'], ['via' => 'web', 'stepup' => true])), 'SuperAdmin vergibt nur die Besitzerin (nicht Admin, nicht SuperAdmin)');
 roles_assign($O(), $tgt, (int)$S['id'], ['via' => 'web', 'stepup' => true]);
 $T = user_load($tgt);
-t(in_array((int)$S['id'], $T['role_ids'], true) && (int)$T['role_id'] === (int)$S['id'] && count($T['permissions']) === count(PERMISSIONS) - count(ROLE_OWNER_GRANT_PERMS) && !array_intersect($T['permissions'], ROLE_OWNER_GRANT_PERMS) && roles_owner_id() === $owner, 'Besitzerin mit Bestätigung: SuperAdmin vergeben, alle Rechte (außer den nur von der Besitzerin vergebenen), Besitzerin bleibt');
+t(in_array((int)$S['id'], $T['role_ids'], true) && (int)$T['role_id'] === (int)$S['id'] && count($T['permissions']) === count(PERMISSIONS) - count(roles_owner_add_perms()) && !array_intersect($T['permissions'], roles_owner_add_perms()) && roles_owner_id() === $owner, 'Besitzerin mit Bestätigung: SuperAdmin vergeben, alle Rechte (außer den nur von der Besitzerin vergebenen), Besitzerin bleibt');
 t((int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Rolle vergeben' AND level = 'security' AND detail LIKE 'SuperAdmin%'") === 1, 'SuperAdmin-Vergabe im Protokoll (security)');
 t(roles_manage_why($SA(), role_row(1)) === '' && roles_user_why($SA(), $A2()) === '' && roles_user_why($SA(), $O()) !== '' && $throws(fn() => roles_update($SA(), (int)$S['id'], ['name' => 'X'])), 'SuperAdmin verwaltet Admin-Rolle und Admins, nie die Besitzerin oder die eigene Rolle');
 t($throws(fn() => roles_delete($O(), (int)$S['id'])) && $throws(fn() => roles_remove($O(), $tgt, (int)$S['id'], ['via' => 'app', 'stepup' => true])), 'SuperAdmin: nie löschbar, Entzug nicht über App');
@@ -189,9 +189,9 @@ t(strpos($bh, 'Besitzerin') !== false && strpos($bh, 'Admin') !== false && strpo
 // ---------- Darstellung ----------
 $_GET = ['tab' => 'roles', 'role' => (string)$rHelfer, 'rt' => 'perms'];
 ob_start(); admin_roles_view($O()); $html = ob_get_clean();
-t(strpos($html, 'rl-split') !== false && strpos($html, 'rl-list') !== false && strpos($html, 'rl-detail') !== false && substr_count($html, 'role="tab"') === 4
+t(strpos($html, 'rl-split') !== false && strpos($html, 'rl-list') !== false && strpos($html, 'rl-detail') !== false && substr_count($html, 'role="tab"') === 5
     && strpos($html, 'role="switch"') !== false && strpos($html, 'Ungespeicherte') !== false && strpos($html, 'Rolle bearbeiten – ') !== false && strpos($html, '＋ Rolle erstellen') !== false
-    && strpos($html, 'Berechtigungen löschen') !== false && strpos($html, 'Mitglieder verwalten (') !== false && strpos($html, 'sz-xl') !== false, 'Rollen-Seite: zwei Bereiche, 4 Reiter, Schalter, Speicherleiste, ＋ Rolle erstellen, XL-Karte');
+    && strpos($html, 'Berechtigungen löschen') !== false && strpos($html, 'Mitglieder verwalten (') !== false && strpos($html, 'sz-xl') !== false, 'Rollen-Seite: zwei Bereiche, 5 Reiter (mit 🔑 Zugang), Schalter, Speicherleiste, ＋ Rolle erstellen, XL-Karte');
 t(stripos($html, '<script') === false && !preg_match('/\son[a-z]+\s*=/i', $html), 'Rollen-Seite ohne Inline-Skripte/-Ereignisse');
 t(substr_count($html, 'btn-gold') === 1, 'Genau eine hervorgehobene Aktion (Änderungen speichern)');
 $_GET = ['tab' => 'roles', 'role' => (string)$V['id'], 'rt' => 'members'];

@@ -96,7 +96,12 @@ function user_load(int $id): ?array {
 }
 
 function role_permissions(int $role_id, bool $is_system = false): array {
-    if ($is_system) return array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_GRANT_PERMS));   // 🔞 Darkroom: nie von selbst über eine Systemrolle (inc/core/roles.php)
+    if ($is_system) {
+        // 🔞 Darkroom: nie von selbst über eine Systemrolle; 💬 chat.create (ROLE_OWNER_TOGGLE_PERMS) nur, wenn die Besitzerin es dieser Systemrolle gab (inc/core/roles.php)
+        $all = array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS));
+        $st = site_db()->prepare('SELECT permission FROM role_permissions WHERE role_id = ?'); $st->execute([$role_id]);
+        return array_values(array_unique(array_merge($all, array_intersect($st->fetchAll(PDO::FETCH_COLUMN), ROLE_OWNER_TOGGLE_PERMS))));
+    }
     $st = site_db()->prepare('SELECT permission FROM role_permissions WHERE role_id = ?');
     $st->execute([$role_id]);
     $p = array_values(array_intersect($st->fetchAll(PDO::FETCH_COLUMN), array_keys(PERMISSIONS)));
@@ -188,7 +193,8 @@ function auth_login_ip_url(array $server, string $url, string $next): string {
 /** Hat der angemeldete Benutzer dieses Recht? */
 function can(string $permission): bool {
     $u = current_user();
-    return $u !== null && in_array($permission, $u['permissions'], true);
+    if ($u === null) return in_array($permission, roles_guest_permissions(), true);   // 👤 Besucher ohne Konto: nur Rechte der Rolle „Gast“ aus der sicheren Liste
+    return in_array($permission, $u['permissions'], true);
 }
 
 /** Kompatibel zur Vorversion: "Admin" = darf die Admin-Zentrale öffnen */
@@ -516,7 +522,7 @@ function require_page_access(string $slug): void {
 /** Ganze Seite nur mit einem bestimmten Recht */
 function require_permission(string $permission): void {
     auth_require_setup();
-    if (can($permission)) return;
+    if (is_logged_in() && can($permission)) return;   // ganze Seiten nie für Gäste ohne Konto (Gast-Rechte wirken nur über can() innerhalb einer Seite)
     if (!is_logged_in()) {
         header('Location: admin.php?next=' . urlencode(basename($_SERVER['SCRIPT_NAME']) . (($_SERVER['QUERY_STRING'] ?? '') !== '' ? '?' . $_SERVER['QUERY_STRING'] : '')));
         exit;

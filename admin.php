@@ -390,6 +390,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $rid = (int)($_POST['reg_role'] ?? 0);
                 $rr = $rid ? $role_row($rid) : null;
                 if ($rr && (int)$rr['is_system']) throw new InvalidArgumentException('Neue Konten dürfen nie automatisch Administrator werden.');
+                if ($rr && role_kind($rr) !== 'normal') throw new InvalidArgumentException('Registrierung nur mit einer normalen Rolle (nicht „Gast“, Trenner, Farb- oder verwaltete Rolle).');
                 if ($rr && array_intersect(role_permissions($rid), ROLE_OWNER_GRANT_PERMS)) throw new InvalidArgumentException('Neue Konten bekommen nie automatisch das Recht „🔞 Darkroom“ – bitte eine Rolle ohne dieses Recht wählen.');
                 set_setting('reg_role', (string)($rr ? $rid : 0));
                 set_setting('reg_email', !empty($_POST['reg_email']) ? '1' : '0');
@@ -2172,7 +2173,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <label class="field">Wer darf ein Konto erstellen?</label>
                 <select name="reg_mode"><?php foreach (ACC_REG_MODES as $k => $l): ?><option value="<?php echo $k; ?>" <?php echo acc_reg_mode() === $k ? 'selected' : ''; ?>><?php echo e($l); ?></option><?php endforeach; ?></select>
                 <label class="field">Rolle für neue Konten (offene Registrierung &amp; Discord)</label>
-                <select name="reg_role"><option value="0">– keine (Registrierung bleibt zu) –</option><?php foreach ($db->query('SELECT id, name, is_system FROM roles ORDER BY name')->fetchAll() as $r): if ((int)$r['is_system']) continue; ?><option value="<?php echo (int)$r['id']; ?>" <?php echo (int)setting('reg_role', '0') === (int)$r['id'] ? 'selected' : ''; ?>><?php echo e($r['name']); ?></option><?php endforeach; ?></select>
+                <select name="reg_role"><option value="0">– keine (Registrierung bleibt zu) –</option><?php foreach ($db->query('SELECT id, name, is_system, kind FROM roles ORDER BY name')->fetchAll() as $r): if ((int)$r['is_system'] || role_kind($r) !== 'normal') continue; ?><option value="<?php echo (int)$r['id']; ?>" <?php echo (int)setting('reg_role', '0') === (int)$r['id'] ? 'selected' : ''; ?>><?php echo e($r['name']); ?></option><?php endforeach; ?></select>
                 <label class="check"><input type="checkbox" name="reg_email" value="1" <?php echo setting('reg_email', '0') === '1' ? 'checked' : ''; ?>> E-Mail-Adresse ist Pflicht</label>
                 <label class="field">Regeln (Link, optional)</label><input type="url" name="reg_rules_url" value="<?php echo e(setting('reg_rules_url', '')); ?>" placeholder="https://…">
                 <p class="muted small">Schutz: Honigtopf-Feld, Mindestzeit, höchstens 3 Konten pro IP und Tag, Login-Sperre bei Fehlversuchen. Neue Konten werden nie Administrator.</p>

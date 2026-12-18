@@ -51,3 +51,21 @@ function mx_bridge_allowed(string $roomId): bool {
         return false;
     }
 }
+
+/**
+ * 💬 Wer darf in GhostChat Räume/Spaces anlegen? (Besitzerin, 2026-12-14) → Teilmenge von $allowedSubs (Konten, die überhaupt chatten dürfen)
+ * mit dem Recht chat.create. chat.create kommt nie automatisch über RootAdmin/Systemrollen (inc/core/roles.php ROLE_OWNER_TOGGLE_PERMS); die
+ * Besitzerin hat es immer. Das Root-Script schreibt daraus die Erlaubt-Liste für das Synapse-Modul gn_raumrechte (fail closed: ohne Liste dürfen
+ * nur gnsystem und Brücken-Konten). Fehler bei einem Konto → dieses Konto nicht (nie zu viel).
+ */
+function mx_creator_subs(array $allowedSubs): array {
+    $out = [];
+    foreach ($allowedSubs as $sub) {
+        if (!preg_match('/^\d{1,12}$/', (string)$sub)) continue;
+        try {
+            $u = user_load((int)$sub);
+            if ($u && in_array('chat.create', (array)($u['permissions'] ?? []), true)) $out[] = (string)(int)$sub;
+        } catch (Throwable $e) { error_log('matrix: chat.create-Prüfung fehlgeschlagen – ' . $e->getMessage()); }
+    }
+    return $out;
+}

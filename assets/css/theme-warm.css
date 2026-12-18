@@ -470,6 +470,12 @@
 :root[data-site-theme="warm"] .cl-new { color: #141413; background: var(--w-green,#788c5d); }
 :root[data-site-theme="warm"] .cl-rel.is-new::before { background: var(--w-green,#788c5d); box-shadow: 0 0 12px var(--accent-green,rgba(120,140,93,0.6)); }
 :root[data-site-theme="warm"] .cl-since { border: 1px solid rgba(120,140,93,0.45); background: rgba(120,140,93,0.07); }
+/* ---- chat18.php ---- */
+:root[data-site-theme="warm"] .c18-msg { background: rgba(106,155,204,0.08); }
+:root[data-site-theme="warm"] .c18-msg.bad { border-left-color: #e5736a; }
+@media (prefers-contrast:more) {
+:root[data-site-theme="warm"] .c18-muted { color: var(--text-color,#8f3e1f); }
+}
 /* ---- community.css ---- */
 :root[data-site-theme="warm"] .cm-card h3 { color: var(--text-main, #8f3e1f); }
 :root[data-site-theme="warm"] .cm-chip.bad { border-color: var(--accent-red, #e5736a); color: #141413; }
@@ -1446,6 +1452,7 @@
 :root[data-site-theme="warm"] .rl-pg-h h3 { color: #56544d; }
 :root[data-site-theme="warm"] .rl-perm { border-bottom: 1px solid rgba(176,174,165,0.6); }
 :root[data-site-theme="warm"] .rl-why { color: #2d5a87 !important; }
+:root[data-site-theme="warm"] .rl-who { color: #56544d; }
 :root[data-site-theme="warm"] .rl-linkcard { border: 1px solid #b0aea5; }
 :root[data-site-theme="warm"] .rl-members li { border-bottom: 1px solid rgba(176,174,165,0.6); }
 :root[data-site-theme="warm"] .rl-mn small { color: #56544d; }

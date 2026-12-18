@@ -1,0 +1,11 @@
+// 👤 Rolle „Gast“, 🔑 Reiter „Zugang“, 💬 Räume erstellen (chat.create) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch
+🔑 Zugang	🔑 Access	🔑 Accès	🔑 アクセス
+Zugang speichern	Save access	Enregistrer l’accès	アクセスを保存
+Gast	Guest	Invité	ゲスト
+ohne Konto	no account	sans compte	アカウントなし
+An bei:	On for:	Activé pour :	有効:
+💬 GhostChat: Räume erstellen	💬 GhostChat: create rooms	💬 GhostChat : créer des salons	💬 GhostChat: ルーム作成
+Räume erstellen ist für dein Konto nicht freigeschaltet.	Creating rooms is not enabled for your account.	La création de salons n’est pas activée pour ton compte.	あなたのアカウントではルームの作成が有効になっていません。
+Braucht ein Konto – für Gäste nicht möglich.	Needs an account – not possible for guests.	Nécessite un compte – impossible pour les invités.	アカウントが必要です – ゲストは利用できません。
+Systemrollen haben diesen Dienst immer.	System roles always have this service.	Les rôles système ont toujours ce service.	システムロールは常にこのサービスを利用できます。
+Dieses Recht schaltet nur die Besitzerin.	Only the owner can switch this permission.	Seule la propriétaire peut activer cette autorisation.	この権限はオーナーのみが切り替えられます。
