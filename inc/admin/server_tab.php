@@ -9,10 +9,12 @@
 const SV_ADMIN_TABS = ['server' => ['🖥', 'Server', 'system.manage']];
 if (!defined('SV_DIR')) define('SV_DIR', '/var/lib/ghostnode');   // Tests lenken auf einen Wegwerf-Ordner um
 const SV_SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'postfix', 'rspamd'];
-const SV_ACTIONS = ['backup' => '💾 Backup jetzt', 'update' => '⬆ Alles aktualisieren (GitHub)', 'check' => '🩺 Prüfung', 'certs' => '🔒 Zertifikate erneuern', 'watchdog' => '🐕 Wächter jetzt',
+const SV_ACTIONS = ['backup' => '💾 Backup jetzt', 'update' => '⬆ Alles aktualisieren (GitHub)', 'update_dienste' => '⬆ Nur Dienste (ohne Systempakete)', 'check' => '🩺 Prüfung', 'certs' => '🔒 Zertifikate erneuern', 'watchdog' => '🐕 Wächter jetzt',
     'apt_upgrade' => '🧩 System-Updates einspielen', 'reboot' => '🔁 Server neu starten'];
+/** ⬆️ „ghostnode update <dienst>“: nur diese festen Namen (Erlaubt-Liste; Agent: UPD_DIENSTE, Root-Script: UPD_DIENSTE im Block gn-update – ein Test vergleicht alle drei) */
+const SV_UPD_DIENSTE = ['webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub'];
 /** Aufträge mit Argument (geprüft hier und noch einmal im Agent) */
-const SV_ARG_ACTIONS = ['ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'mail_server', 'pel_local_login', 'mstdn_local_login'];
+const SV_ARG_ACTIONS = ['update_dienst', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'mail_server', 'pel_local_login', 'mstdn_local_login'];
 /** 9.8: Firewall-Aufträge (Argumente: sv_fw_arg_ok in fw_card.php – gleiche Form prüfen der Agent und das Root-Script) */
 const SV_FW_ACTIONS = ['fw_open', 'fw_close', 'fw_pelican'];
 if (!defined('SV_SUPERUSERS_FILE')) define('SV_SUPERUSERS_FILE', '/etc/ghostnode/superusers');
@@ -71,6 +73,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'ssh_password': return in_array($arg, ['on', 'off'], true);
         case 'f2b_unban': return (bool)filter_var($arg, FILTER_VALIDATE_IP);
         case 'logs': return in_array($arg, SV_SERVICES, true);
+        case 'update_dienst': return in_array($arg, SV_UPD_DIENSTE, true);   // ⬆️ ein Dienst aus der Erlaubt-Liste, nie freie Eingabe
         case 'pel_local_login': case 'mstdn_local_login': return in_array($arg, ['an', 'aus'], true);   // eigene Anmeldung ein-/ausblenden (SSO)
         case 'mail_server': return in_array($arg, ['an', 'aus'], true);   // 9.7: öffentlicher Mailserver (ghostnode mail an|aus)
         case 'fw_open': case 'fw_close': case 'fw_pelican': return sv_fw_arg_ok($action, $arg);   // 9.8: Firewall
@@ -263,7 +266,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     $id = (string)($extra['id'] ?? bin2hex(random_bytes(8)));
     sv_job_write($id, $action, $arg, (string)($u['username'] ?? '?'), $otp, $extra);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : fg_arg_logged($action, $arg);   // 🔞 Darkroom-Kontonamen nie ins Protokoll
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'pixelfed_update', 'matrix_update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || ($action === 'nc_tool' && nct_kind($arg) !== 'lesen') || $action === 'dienst' || $action === 'matrix_bruecke' || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'update_dienste', 'update_dienst', 'pixelfed_update', 'matrix_update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || ($action === 'nc_tool' && nct_kind($arg) !== 'lesen') || $action === 'dienst' || $action === 'matrix_bruecke' || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
@@ -542,10 +545,16 @@ function admin_server_view(): void {
         <div class="panel"><div class="panel-title"><span>// Aktionen</span></div>
             <div class="sv-actions">
                 <?php $confirms = ['update' => 'Webseite, Bot, HypeRate und Installer von GitHub aktualisieren? Dienste starten dabei kurz neu.',
+                    'update_dienste' => 'Alle Dienste von GitHub aktualisieren – ohne Systempakete (die kommen mit „System-Updates einspielen“)? Dienste starten dabei kurz neu.',
                     'apt_upgrade' => 'Alle verfügbaren System-Updates jetzt einspielen? Das kann einige Minuten dauern.',
                     'reboot' => 'Server in 1 Minute neu starten? Webseite, Bot und alle Dienste sind dann kurz nicht erreichbar.'];
                 foreach (SV_ACTIONS as $k => $label) echo $btn($k, $label, $confirms[$k] ?? ''); ?>
             </div>
+            <details style="margin-top:8px"><summary class="small">⬆ Nur einen Dienst aktualisieren (ohne Systempakete)</summary>
+                <div class="sv-actions" style="margin-top:6px">
+                <?php foreach (SV_UPD_DIENSTE as $d) echo $btn('update_dienst', '⬆ ' . $d, 'Dienst „' . $d . '“ aktualisieren? Nur dieser Dienst, keine Systempakete; nicht eingerichtete Dienste werden übersprungen.', $d); ?>
+                </div>
+            </details>
             <?php if ($pend): ?><p class="sv-warn small" style="margin-top:10px">⏳ Wartet: <?= e(implode(', ', array_map(fn($p) => (string)($p['action'] ?? ''), $pend))) ?> – wird innerhalb einer Minute ausgeführt.</p><?php endif; ?>
             <div class="panel-title" style="margin-top:14px"><span>// Versionen</span></div>
             <table class="sv-t">

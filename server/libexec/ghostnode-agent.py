@@ -853,8 +853,12 @@ def log(line):
         fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600); os.write(fd, (time.strftime('%F %T ') + line + '\n').encode('utf-8', 'replace')); os.close(fd)
     except Exception: pass
 SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'ghostnode-docs', 'postfix', 'rspamd', 'ghostnode-nextcloud']
+# ⬆️ „ghostnode update <dienst>“ (Besitzerin 2026-12-18, #86): NUR diese festen Namen (Erlaubt-Liste, nie freie Eingabe, nie an eine Shell) – gleiche Liste wie
+# UPD_DIENSTE in server/module/73-update.sh (Test: tools/tests/server_root_test.sh vergleicht beide). Kein apt: Systempakete bleiben bei „apt_upgrade“.
+UPD_DIENSTE = ('webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub')
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit mehreren Cloud-Zielen dauert das Hochladen großer Backups länger
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
+           'update_dienste': (['bash', ROOT_SCRIPT, 'update', 'dienste', '--yes'], 3600),   # alle Dienste, ohne apt (Systempakete: apt_upgrade)
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
            'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120),
            'backup_verify': (['bash', ROOT_SCRIPT, 'backup', 'pruefen'], 900),   # 💾 neuestes Archiv prüfen (nie entschlüsseln)
@@ -1384,6 +1388,18 @@ def status():
             try: n['job'] = nct_job(json.load(open(S + '/nextcloud-werkzeug.json')), active('ghostnode-nc-werkzeug'))   # ☁️ Werkzeuge: Hintergrund-Lauf (scan alle …)
             except Exception: pass
             n['wartung_seit'], n['wartung_von'] = nct_wartung_seit()   # „Wartung an seit …“ (Werkzeuge oder Backup)
+            hp = str(n.get('hauptspeicher_pfad') or '')   # Hauptspeicher Storage Box: eingehängt? live aus /proc (kein Zugriff auf die Freigabe – hängt nie)
+            if n.get('hauptspeicher') == 'storagebox' and re.fullmatch(r'/[a-z0-9]+(/[a-z0-9]+)+', hp):
+                try: n['hauptspeicher_eingehaengt'] = any(len(l.split()) > 2 and l.split()[1] == hp and l.split()[2] == 'cifs' for l in open('/proc/self/mounts'))
+                except Exception: n['hauptspeicher_eingehaengt'] = None
+                if n.get('hauptspeicher_eingehaengt'):   # Füllstand der ganzen Box live (df mit Zeitgrenze – hängt die Freigabe, bleibt der alte Wert)
+                    rc, o = sh(['df', '-PB1', hp], 15)
+                    f = o.splitlines()[1].split() if not rc and len(o.splitlines()) > 1 else []
+                    if len(f) > 3 and f[1].isdigit() and f[2].isdigit(): n['box_gesamt'], n['box_belegt'] = int(f[1]), int(f[2])
+            try:   # Belegung + Summe der Quotas (vom 10-Minuten-Abgleich, nur Zahlen)
+                u = json.load(open(S + '/nextcloud-nutzung.json'))
+                if isinstance(u, dict): n['nutzung'] = {k: u.get(k) for k in ('zeit', 'konten', 'belegt', 'quota_summe', 'unbegrenzt') if isinstance(u.get(k), int) and not isinstance(u.get(k), bool)}
+            except Exception: pass
             out['nextcloud'] = n
     except Exception: pass
     try:   # 📸 Pixelfed (optional, Block „gn-pixelfed“): Stand vom Root-Script (ohne Geheimnisse) + Dienste/Timer live
@@ -1896,6 +1912,9 @@ def special_action(act, arg):
     if act == 'mstdn_quelle':   # 🔌 ghostnode mastodon quelle status|original|ghostnode – Umschalten nur RootAdmins (su_only), mit Freigabe-Geräten nur mit Freigabe
         if arg not in ('status', 'original', 'ghostnode'): return (['sh', '-c', 'echo "Ungültige Angabe (status|original|ghostnode)"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'mastodon', 'quelle', arg], 120 if arg == 'status' else 7200)   # Fork bauen dauert
+    if act == 'update_dienst':   # ⬆️ ghostnode update <dienst> --yes: nur ein Name aus UPD_DIENSTE (fest, kleingeschrieben), nie ein anderes Argument
+        if arg not in UPD_DIENSTE: return (['sh', '-c', 'echo "Unbekannter Dienst"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'update', arg, '--yes'], 3600)
     if act == 'apt_upgrade': return (['sh', '-c', 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -q -o Dpkg::Options::=--force-confold upgrade'], 1800)
     if act == 'reboot': return (['shutdown', '-r', '+1', 'GhostNode: Neustart aus dem Admin-Panel'], 30)
     return None

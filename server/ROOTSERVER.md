@@ -60,6 +60,24 @@ Das Script fragt nach Rolle, Domain, E-Mail für Let's Encrypt, Adressen und Sch
 
 Bei Rolle `alles` öffnest du danach `https://<domain>/admin.php` und legst das **Besitzer-Konto** an.
 
+## Updates: Dienste und Server getrennt (`ghostnode update …`)
+
+Besitzerin, 2026-12-18 (#86): „nur Dienste, keine Server-Sachen“ – Dienste und Systempakete lassen sich getrennt aktualisieren.
+
+| Befehl | Was passiert |
+|---|---|
+| `ghostnode update` | wie bisher: alles (Installer, Webseite, Bot, alle eingerichteten Dienste, Firewall, Prüfung) |
+| `ghostnode update dienste` | jeder eingerichtete Dienst wie bei `ghostnode <dienst> update` (auch Pixelfed, GhostChat, Darkroom auf den gepinnten Stand), aber **ohne apt update/upgrade** |
+| `ghostnode update <dienst>` | genau **ein** Dienst, ohne Systempakete. Es läuft dieselbe Funktion wie bei `ghostnode <dienst> update` (also auf den im Script gepinnten Stand, mit Backup, Sicherungspunkt, Prüfungen und Rücknahme des Moduls) |
+| `ghostnode update server` | **nur Systempakete**: `apt update` + `apt upgrade` (unbeaufsichtigt, vorhandene Konfigurationen bleiben), Hinweis, wenn `/var/run/reboot-required` einen Neustart verlangt – keine Dienste, kein Git |
+
+**Dienste:** `webseite`, `bot`, `lavalink` (Musik; gehört zu `bot` – beide rufen dasselbe auf), `nexus-live`, `hyperate`, `mumble`, `pma`, `mastodon`, `pixelfed`, `darkroom`, `matrix`, `nextcloud`, `cryptpad`, `mailcow`, `pelican`, `wings`, `nitter`, `socialapi`, `mcp`, `instagram`, `fdroid`, `sylvan`, `dns`, `zweitdomain`, `webmail`, `postfach`, `freigabe`, `upload`, `videocheck`, `gamehub`.
+Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostDrop = `upload`, GhostGames = `gamehub`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
+
+**Grenzen:** Bei `update dienste` und `update <dienst>` überspringt das Script jeden `apt-get update/upgrade/autoremove` (mit Hinweis); `apt-get install` läuft nur für Pakete, die noch **fehlen** (ein Dienst braucht sie), nie für bereits installierte. Der Installer selbst (dieses Script mit den festen Versionen) wird auch bei einem einzelnen Dienst aktuell gehalten, sonst gäbe es alte Versionsstände. Nur das nackte `ghostnode update` ändert bei `pixelfed`, `matrix` und `darkroom` wie bisher nur Einstellungen und Dienste (Pflege); `update <dienst>` und `update dienste` wechseln auch dort den Stand. Auf einem reinen Wings-Knoten gelten `update`, `update wings`, `update dienste` und `update server`. Sicherheit: die Namen sind eine feste Erlaubt-Liste (keine freie Eingabe, nie an eine Shell).
+
+**Zentrale → 🖥 Server:** neben „Alles aktualisieren“ gibt es „⬆ Nur Dienste (ohne Systempakete)“ und – aufklappbar – je Dienst einen Knopf; „System-Updates einspielen“ entspricht `update server`. Die Aufträge (`update_dienste`, `update_dienst <name>`) gehen wie jeder ändernde Auftrag nur mit RootAdmin, Server-Code oder Geräte-Freigabe; der Agent kennt die gleiche Namensliste (`UPD_DIENSTE`), ein Test vergleicht Script, Agent und Webseite. Für den Claude-Konnektor sind sie nicht freigegeben.
+
 ## Reverse Proxy
 
 nginx steht immer vorne auf 80/443 und übernimmt HTTPS. Dahinter laufen nur intern (127.0.0.1):
@@ -1288,6 +1306,39 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
   und das Hauptkonto ab. Passwort unsichtbar im Terminal (oder `--stdin`), gespeichert nur in `/etc/ghostnode/nextcloud-speicher.env` (0600) und
   verschlüsselt in Nextcloud. Eingebunden als „Storage Box“ (SFTP, Port 23), sichtbar nur für die Gruppe `admin`; Freigabe an andere Gruppen in
   Nextcloud → Verwaltung → Externer Speicher. Inhalte dort sind **nicht** im täglichen Backup.
+- **Hauptspeicher auf der Storage Box (`ghostnode nextcloud hauptspeicher …`):** der ganze Datenordner (alle Dateien der Nutzer) liegt dann
+  auf einer Storage Box statt lokal – nicht nur ein „Externer Speicher“. Wieder ein **eigener Sub-Account** (nie Backup, Zusatzspeicher oder
+  externer Speicher – das Script lehnt alle ab, auch das Hauptkonto). Einbindung über **SMB 3** (`//uNNNNN-subN.your-storagebox.de/uNNNNN-subN`,
+  Port 445, Option `seal` = verschlüsselt, `cache=none` gegen Fehler bei Dateien ≥ 4 GB laut Hetzner-Doku) als systemd-Mount `/mnt/gnnextcloud`
+  (`mnt-gnnextcloud.mount`, uid/gid 33 = www-data im Container, 0770). Zugang nur in `/etc/ghostnode/nextcloud-hauptspeicher.cred` (0600 root,
+  Format von `mount.cifs`), nie in argv/Protokoll.
+  1. Hetzner Console → Storage Box → Sub-Accounts: neuen Sub-Account anlegen, **SMB/Samba erlauben** (und auf der Box SMB eingeschaltet;
+     „Externe Erreichbarkeit“ nur nötig, wenn der Server nicht bei Hetzner steht). **Automatische Snapshots** der Box einschalten.
+  2. `ghostnode nextcloud hauptspeicher storagebox --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN` (Passwort unsichtbar oder
+     `--stdin`; ältere Gegenstelle: `--smb=3.0`). Ablauf: einhängen → Prüfungen (Box leer oder von dieser Nextcloud, Platz ≥ Daten + 10 % + 1 GB)
+     → `ghostnode-backup` (ohne frisches Backup Abbruch) → Wartungsmodus → App-Container aus → `rsync --delete` als www-data in einem Wegwerf-Container
+     (Quelle maßgeblich; die ganze Box ist gebunden und rsync läuft nur, wenn dort die Prüfdatei liegt – nie gegen einen leeren Einhängepunkt)
+     → Prüflauf (`rsync -n`, keine Abweichung) → Compose + Dienst umstellen → Start → Prüfung → Wartungsmodus aus. Klappt etwas nicht, läuft
+     Nextcloud unverändert lokal weiter. Der Pfad im Container bleibt `/srv/ncdata` (kein `files:scan` nötig, `config.php` unverändert).
+  3. Prüfen (Dateien da, Hochladen geht), dann die alte lokale Kopie löschen: `ghostnode nextcloud hauptspeicher alte-kopie-loeschen`
+     (nur im Terminal, nie automatisch).
+  - **Nie ohne Box:** leerer Einhängepunkt mit `chmod 000` + `chattr +i`, Prüfdateien `.ghostnode-hauptspeicher` auf der Box (Wurzel und
+    Datenordner), Compose-Bind mit `create_host_path: false`, `ghostnode-nextcloud.service` mit `BindsTo=` + `RequiresMountsFor=` +
+    `ExecStartPre`-Prüfung, und `ghostnode update` startet ohne eingehängte Box nichts. Die Prüfdatei im Datenordner (der Nextcloud gehört)
+    schreibt www-data im Container, nie root. `alte-kopie-loeschen` löscht nur, wenn die laufende Nextcloud die Prüfdatei in `/srv/ncdata` sieht.
+  - **Leistung:** Dateisperren laufen über Valkey (`memcache.locking`, gesetzt vom Abbild über `REDIS_HOST`), der Vorschau-/App-Cache
+    (`appdata_<instanceid>`) bleibt lokal (eigener Bind über dem Box-Ordner). SMB bleibt langsamer als die lokale Platte.
+  - **Backup:** Datenbank + `config/` weiter täglich lokal; die **Dateien nicht** (auch nicht mit `NC_DATA_BACKUP='1'`) – sie sind nur durch die
+    Snapshots der Storage Box gesichert. `ghostnode nextcloud status`, `ghostnode check` und die Zentrale weisen darauf hin.
+  - **Füllstand und Budget:** `ghostnode nextcloud status`, `ghostnode check` und die Zentrale zeigen (a) die **ganze Box** (`df` auf dem
+    Einhängepunkt – bei Hetzner zählen Snapshots und andere Sub-Accounts mit) und (b) das **GhostCloud-Budget**: von Nextcloud genutzter
+    Platz (Summe „used“ aller aktiven Konten aus `occ user:list --info`, alle 10 Minuten vom Abgleich, ohne Notfall-Admin) gegen
+    `--budget=10T` bzw. `ghostnode nextcloud hauptspeicher budget 10T` (Standard: ganze Box; `budget ganz` setzt zurück). Warnung ab 80 %,
+    rot ab 90 % – getrennt für Box und Budget. Dazu die **Summe der vergebenen Quotas** gegen das Budget (Standard-Quota aufgelöst; Konten
+    ohne Grenze werden gezählt) – so ist eine Überbuchung sichtbar (z. B. 10 TB = 500 × 20 GB oder 100 × 100 GB). Sub-Accounts haben bei
+    Hetzner soweit bekannt keine eigene Grenze – das Budget ist nur eine Anzeige/Warnung, keine Sperre; begrenzen tun die Quotas in Nextcloud.
+  - **Zurück:** `ghostnode nextcloud hauptspeicher lokal` (Backup, Platzprüfung, Wartung, `rsync --delete` zurück, Mount aus). Die Daten auf der
+    Box bleiben als Kopie, der Sub-Account bleibt dafür reserviert. `ghostnode nextcloud remove` verlangt vorher `lokal`.
 - **Backup:** täglich `nextcloud-datenbank.sql.gz` (Wartungsmodus nur während des Dumps), `nextcloud-config.tar.gz` (`config/`, im
   Container als www-data gelesen), `nextcloud-einstellungen.tar.gz` (`nextcloud.conf`/`nextcloud.env`) und `nextcloud-apps.json`. Der **Datenordner ist nicht dabei** (zu groß) – mit `NC_DATA_BACKUP='1'` in
   `/etc/ghostnode/nextcloud.conf` kommt `nextcloud-daten.tar.gz` dazu (Platz prüfen!).
