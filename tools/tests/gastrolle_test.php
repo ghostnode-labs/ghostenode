@@ -41,7 +41,7 @@ site_guest_seed($db); site_guest_seed($db);
 t((int)$one('SELECT COUNT(*) FROM roles') === $cnt, 'Seed zweimal: keine zweite Gast-Rolle');
 $mem = $rid('Mitglied');
 $all = array_values(roles_all());
-t($sorted(role_permissions($mem)) === ['calendar.private', 'media.browse'] && roles_default_id() === $mem && (int)$all[count($all) - 1]['id'] === (int)$G['id'],
+t($sorted(role_permissions($mem)) === ['calendar.private', 'community.use', 'media.browse'] && roles_default_id() === $mem && (int)$all[count($all) - 1]['id'] === (int)$G['id'],
     'Ohne Rechteverlust: Mitglied behält seine Rechte, bleibt Standardrolle; Gast steht ganz unten');
 // Name schon vergeben → „Gast (ohne Konto)“ (eigene Rolle bleibt unverändert)
 $db->prepare('DELETE FROM roles WHERE id = ?')->execute([(int)$G['id']]);
