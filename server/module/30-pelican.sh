@@ -11,6 +11,7 @@ PEL_PANEL_SHA256=0c902f9757d8f5f876d57d26d0c4be821f3f0b074dc7cb5000028c79f6fd1d0
 PEL_WINGS_VERSION=v1.0.0
 PEL_WINGS_SHA256_AMD64=384c869e94ce691474efe4443bfcdd393d7fa648dc4c3fef7ed8121188a60767
 PEL_WINGS_SHA256_ARM64=e4c589bc0c085b13af9d8b33f4d1d1e8186f154e0ac5d86755f346034c407d23
+# Composer 2.11.4: Quelle https://getcomposer.org/versions (stable) + https://getcomposer.org/download/2.11.4/composer.phar.sha256sum, am 2026-12-18 gegen den Download nachgerechnet; MIT (docs/third-party.md).
 PEL_COMPOSER_VERSION=2.11.4                # getcomposer.org/download/<v>/composer.phar(.sha256sum)
 PEL_COMPOSER_SHA256=564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
 PEL_PLUGINS_COMMIT=3a2a0bb42b4fdc1aede6a99659ba3eedab04018f   # github.com/pelican-dev/plugins (Generic OIDC Providers 1.2.0)
@@ -33,6 +34,7 @@ PEL_ONDREJ_FPR=14AA40EC0831756756D7F66C4F4EA0AAE5267A6C       # PPA ondrej/php (
 PEL_DIR=/var/www/pelican
 PEL_USER=pelican
 PEL_HOME=/var/lib/ghostnode-pelican
+PEL_COMPOSER_GLOBAL=${PEL_COMPOSER_GLOBAL:-/usr/local/bin/composer}   # gleiche geprüfte Datei auch im normalen PATH – „php artisan p:plugin:install“ ruft „composer“ auf
 PEL_BIN=/opt/ghostnode/pelican-bin          # php (Verweis auf die Panel-PHP-Version) + composer – nur für Panel-Befehle im PATH
 PEL_CONF=$CONF_DIR/pelican.conf
 PEL_SECRETS=$CONF_DIR/pelican.env
@@ -180,12 +182,17 @@ pel_php_setup() {
     ok "PHP $PEL_PHPV für das Panel (Pool „pelican“)$([ -n "$site" ] && [ "$site" != "$PEL_PHPV" ] && echo " – Webseite bleibt auf PHP $site")"
 }
 
-pel_composer() {
-    if [ -x "$PEL_BIN/composer" ] && echo "$PEL_COMPOSER_SHA256  $PEL_BIN/composer" | sha256sum -c --quiet - >/dev/null 2>&1; then return 0; fi
-    local tmp; tmp=$(mktemp)
-    pel_fetch "https://getcomposer.org/download/$PEL_COMPOSER_VERSION/composer.phar" "$PEL_COMPOSER_SHA256" "$tmp"
-    install -m 0755 "$tmp" "$PEL_BIN/composer"; rm -f "$tmp"
-    ok "Composer $PEL_COMPOSER_VERSION (Prüfsumme geprüft)"
+pel_composer() {   # geprüftes composer.phar nach $PEL_BIN/composer UND $PEL_COMPOSER_GLOBAL (Plugins des Panels: „php artisan p:plugin:install“ braucht „composer“ im PATH)
+    local tmp="" f
+    for f in "$PEL_BIN/composer" "$PEL_COMPOSER_GLOBAL"; do
+        if [ -x "$f" ] && echo "$PEL_COMPOSER_SHA256  $f" | sha256sum -c --quiet - >/dev/null 2>&1; then continue; fi
+        if [ -z "$tmp" ]; then tmp=$(mktemp); pel_fetch "https://getcomposer.org/download/$PEL_COMPOSER_VERSION/composer.phar" "$PEL_COMPOSER_SHA256" "$tmp"; fi
+        install -d -m 0755 "$(dirname "$f")"
+        install -m 0755 "$tmp" "$f"
+        ok "Composer $PEL_COMPOSER_VERSION (Prüfsumme geprüft) → $f"
+    done
+    [ -z "$tmp" ] || rm -f "$tmp"
+    return 0
 }
 pel_bin_access() {   # Panel-Benutzer muss PHP-Verweis und Composer lesen können („Could not open input file …/composer“, 2026-12-09)
     chmod 0755 "$PEL_BIN" 2>/dev/null || true; chmod 0755 "$PEL_BIN/composer" 2>/dev/null || true
@@ -895,6 +902,8 @@ pel_status() {
     echo "  Anmeldung:  $(pel_sso_auto_on && echo 'nur GhostNode (automatisch, Recht panel.access) · Notzugang /login?lokal=1 · ghostnode pelican sso an|aus' || { [ "${PEL_SSO:-0}" = 1 ] && echo 'GhostNode (Recht panel.access) + eigene Panel-Konten · ghostnode pelican sso an|aus' || echo 'nur eigene Panel-Konten'; })"
     echo "  Aussehen:   GhostNode-Look $([ "$PEL_THEME" = 1 ] && echo an || echo aus)$([ "$PEL_THEME" = 1 ] && [ ! -f "$PEL_DIR/plugins/ghostnode-theme/plugin.json" ] && echo ' (nicht eingespielt – ghostnode pelican theme an)') · ghostnode pelican theme an|aus"
     echo "  Unterbenutzer: Konto-Auswahl $([ "$PEL_SUBPICK" = 1 ] && echo an || echo aus)$([ "$PEL_SUBPICK" = 1 ] && [ ! -f "$PEL_DIR/plugins/ghostnode-subusers/plugin.json" ] && echo ' (nicht eingespielt – ghostnode pelican subuser-picker an)') · ghostnode pelican subuser-picker an|aus"
+    echo "  Composer:   $(echo "$PEL_COMPOSER_SHA256  $PEL_COMPOSER_GLOBAL" | sha256sum -c --quiet - >/dev/null 2>&1 && echo "$PEL_COMPOSER_VERSION in $PEL_COMPOSER_GLOBAL (für Panel-Plugins)" || echo "fehlt/anderer Stand in $PEL_COMPOSER_GLOBAL – einspielen: ghostnode pelican update")"
+    echo "  Plugins:    Panel-Plugins nur im Panel installieren (p:plugin:install, braucht Composer). Panel liefert nach halber Installation 500 (z. B. „Egg::gameQuery()“): Ordner $PEL_DIR/plugins/<Plugin> prüfen/entfernen, dann ghostnode pelican update"
     if pel_is_down; then warn "Panel steht im Wartungsmodus (Besucher sehen 503) – beenden: ghostnode pelican wartung aus"; fi
     local u; for u in pelican-queue pelican-wings "php$PEL_PHPV-fpm" docker; do printf '  %-18s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
 }

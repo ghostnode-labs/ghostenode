@@ -147,6 +147,7 @@ t(pel_url() === '' && pel_clean_url('https://panel.site.test/') === 'https://pan
 // ---------- Admin-Karte ----------
 $html = sv_pelican_card(['installed' => true, 'url' => 'https://panel.site.test', 'panel_version' => 'v1.0.0-rc.4', 'wings_version' => 'v1.0.0-rc.3<script>', 'queue' => true, 'wings' => false, 'wings_config' => false, 'fpm' => true, 'php' => '8.4', 'db' => 'mariadb', 'sso' => true, 'updated' => time()]);
 t(str_contains($html, 'href="https://panel.site.test"') && str_contains($html, 'Panel öffnen') && str_contains($html, 'v1.0.0-rc.4') && !str_contains($html, '<script>') && str_contains($html, 'wartet auf Node-Konfiguration'), 'Admin-Karte: Versionen, Dienste, Link, maskiert');
+t(str_contains($html, 'Neue Port-Zuweisung (Allocation)') && str_contains($html, '<b>STOPPEN</b>') && str_contains($html, '<b>STARTEN</b>'), 'Admin-Karte: Hinweis zu neuen Port-Zuweisungen (stoppen + starten)');
 t(sv_pelican_card(null) === '' && sv_pelican_card(['installed' => false]) === '' && !str_contains(sv_pelican_card(['installed' => true, 'url' => 'javascript:x']), 'href='), 'Admin-Karte: unsichtbar ohne Panel, kein Link mit fremdem Schema');
 
 // ---------- Widget über HTTP: nur POST + gleiche Herkunft + Anmeldung + Recht ----------
