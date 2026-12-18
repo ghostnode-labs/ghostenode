@@ -53,7 +53,7 @@ Auslöser: GhostCommunity bemerkt eine Verknüpfung (`gid_who`), „Mit GhostID 
 
 - **Sicherung zuerst:** alle betroffenen `gn_`-Zeilen als JSON in `gid_merges` (Modul-DB „vrchat“, bei Bedarf angelegt, bleibt stehen).
 - **Profil:** Felder der VRChat-ID gewinnen; leere Felder werden aus dem GhostID-Profil ergänzt.
-- **Sanktionen:** das Strengere gewinnt (Sperre, längste Stummschaltung, Notizen zusammen).
+- **Sanktionen** (global `comm_sanctions` und je Raum `comm_srv_sanctions`): das Strengere gewinnt (Sperre, längste Stummschaltung, Notizen zusammen).
 - **Lesestand:** der höhere. **Club-Mitgliedschaft:** aktiv vor anderem Status, dann die höhere Rolle. **Club-Bann:** der längere (0 = dauerhaft).
 - **Listen** (Folgen in beide Richtungen, Gemerkt, Blockiert, Reaktionen, Zusagen, Punkte …): vereinigt, Doppelte fallen zusammen,
   „mir selbst folgen/blockieren“ fällt weg. **Beiträge, Bilder, Meldungen, Club-Beiträge, Tickets, Protokolle:** Autor umgeschrieben.
@@ -83,3 +83,13 @@ in `main` sein bzw. ihr Block vor 19 stehen**: eine Datenbank, die schon auf 19 
 - **Nie 18+:** eigene 18+-Beiträge lassen sich über GhostCommunity weder ändern noch löschen.
 - **`community.php?cmedia=`** nutzt `gid_viewer()` – nur lesen, legt kein Konto an, führt nichts zusammen (keine Nebenwirkungen bei GET).
 - **Dienst-/Bot-Konten** (`users.service_account`) nutzen GhostCommunity nicht.
+
+## 7. Sperren über alle Kennungen (18.12.2026)
+
+Eine Sperre/Sanktion gilt für **jede Kennung derselben Person** – sonst wäre „VRChat trennen“ (neues `gn_`-Konto) eine Bann-Umgehung.
+`nc_person_ids()` (nexuscomm.php) sammelt genau **einen Schritt, symmetrisch**: `gn_<u>` ↔ jede VRChat-ID, die mit Konto u verbunden ist oder war.
+Quellen: `accounts` (jetzt), Einstellung `vrc_last_<u>` (bleibt nach Trennen/Ablaufen), `nexus_devices.gn_uid`, `gid_merges`
+(Zusammenführungen; dazu Zeilen `{"verbindung":"frueher"}`, die `vrc_save_account` beim Wechsel auf ein anderes VRChat-Konto anlegt).
+Keine Ketten über andere VRChat-Konten. Gelesen wird über alle Kennungen (`nc_sanction`, `nc_person_banned` in `gid_who`/`gid_viewer`,
+`rm_sanction`, Rangfolge `rm_need_above`); gesetzt wird **eine** Zeile an der Ziel-Kennung, Einträge der anderen Kennungen fallen hinein –
+Aufheben über eine Kennung hebt damit beide auf. Lesefehler → abgelehnt (fail closed). Keine Migration, keine neue Tabelle.

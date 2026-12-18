@@ -36,10 +36,74 @@ function nc_who(array $in): array {
     $a['_nsfw'] = nx_nsfw_allowed($a);
     return $a;
 }
+/** gid_merges (Sicherung beim Zusammenführen gn_<Konto> → VRChat-ID, ghostid.php) – bei Bedarf angelegt; auch Quelle der Verbindungs-Geschichte */
+function nc_gid_merges_schema(): void { vrc_gid_merges_schema(); }
+/**
+ * Alle Kennungen derselben Person – Sperren/Auszeiten (global: comm_sanctions, nexus_accounts.banned; je Raum: comm_srv_sanctions) gelten für jede davon,
+ * sonst wäre VRChat trennen/verbinden (Wechsel zwischen usr_… und gn_<Konto>) eine Bann-Umgehung.
+ * Eine Verbindung GhostID-Konto u ↔ VRChat-ID v besteht oder bestand, wenn sie in einer dieser Quellen steht:
+ *   accounts (jetzt auf der Webseite verbunden) · Einstellung vrc_last_<u> (zuletzt auf der Webseite verbundene ID, bleibt nach dem Trennen/Ablaufen)
+ *   · nexus_devices.gn_uid („Mit GhostID verbinden“) · gid_merges (Zusammenführungen und frühere Verbindungen, ghostid.php / vrc_save_account).
+ * gn_<u> → gn_<u> + jedes v mit (u, v);  v → v + gn_<u> für jedes u mit (u, v). Genau EIN Schritt und symmetrisch: keine Ketten über andere
+ * VRChat-Konten (Unbeteiligte werden nie mitgesperrt), und was beim Aufheben über eine Kennung gelöscht wird, sieht die andere Seite auch.
+ * Lesefehler → NcError (fail closed: lieber ablehnen als eine Sperre übersehen).
+ * $GLOBALS['__nc_person_cache'] (nur als Array gesetzt, z. B. in rm_members) merkt sich Ergebnisse für lange Listen innerhalb eines Aufrufs.
+ */
+function nc_person_ids(string $id): array {
+    $id = strtolower(trim($id));
+    if (!nx_cid_ok($id)) return $id === '' ? [] : [$id];
+    if (is_array($GLOBALS['__nc_person_cache'] ?? null) && isset($GLOBALS['__nc_person_cache'][$id])) return $GLOBALS['__nc_person_cache'][$id];
+    $out = [$id];
+    try {
+        $db = nc_db();
+        nc_gid_merges_schema();
+        $col = function (string $sql, $arg) use ($db): array { $st = $db->prepare($sql); $st->execute([$arg]); $r = $st->fetchAll(PDO::FETCH_COLUMN); $st->closeCursor(); return $r; };
+        if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $id, $m)) {
+            $uid = (int)$m[1];
+            foreach (['SELECT vrc_id FROM accounts WHERE user_id = ?', 'SELECT DISTINCT vrc_id FROM nexus_devices WHERE gn_uid = ?', 'SELECT DISTINCT vrc_id FROM gid_merges WHERE user_id = ?'] as $sql)
+                foreach ($col($sql, $uid) as $v) $out[] = strtolower(trim((string)$v));
+            $out[] = strtolower(trim(setting('vrc_last_' . $uid)));
+        } else {
+            foreach (['SELECT DISTINCT user_id FROM accounts WHERE LOWER(vrc_id) = ?', 'SELECT DISTINCT gn_uid FROM nexus_devices WHERE LOWER(vrc_id) = ? AND gn_uid > 0', 'SELECT DISTINCT user_id FROM gid_merges WHERE LOWER(vrc_id) = ?'] as $sql)
+                foreach ($col($sql, $id) as $u) if ((int)$u > 0) $out[] = 'gn_' . (int)$u;
+            foreach (setting_cache() as $k => $v) if (strncmp((string)$k, 'vrc_last_', 9) === 0 && strtolower(trim((string)$v)) === $id && preg_match('/^[1-9][0-9]{0,9}$/', substr((string)$k, 9))) $out[] = 'gn_' . substr((string)$k, 9);
+        }
+    } catch (Throwable $e) {
+        error_log('nc_person_ids: ' . $e->getMessage());
+        throw new NcError('Sperren lassen sich gerade nicht prüfen – bitte später erneut versuchen.');
+    }
+    $out = array_values(array_unique(array_filter($out, fn($x) => $x !== '' && nx_cid_ok($x))));
+    if (is_array($GLOBALS['__nc_person_cache'] ?? null)) $GLOBALS['__nc_person_cache'][$id] = $out;
+    return $out;
+}
+/** $f mit Merker für nc_person_ids ausführen (lange Listen: Mitglieder, Kanäle) – verschachtelt sicher, danach wieder ohne Merker */
+function nc_person_cached(callable $f) {
+    if (is_array($GLOBALS['__nc_person_cache'] ?? null)) return $f();
+    $GLOBALS['__nc_person_cache'] = [];
+    try { return $f(); } finally { unset($GLOBALS['__nc_person_cache']); }
+}
+/** Globale Sanktion (Community) – über alle Kennungen der Person (nc_person_ids), das Strengere gewinnt */
 function nc_sanction(string $id): array {
-    $st = nc_db()->prepare('SELECT * FROM comm_sanctions WHERE vrc_id = ?');
-    $st->execute([$id]);
-    return $st->fetch(PDO::FETCH_ASSOC) ?: ['vrc_id' => $id, 'mute_until' => 0, 'banned' => 0, 'note' => ''];
+    $al = nc_person_ids($id);
+    $o = ['vrc_id' => $id, 'mute_until' => 0, 'banned' => 0, 'note' => ''];
+    if (!$al) return $o;
+    $st = nc_db()->prepare('SELECT * FROM comm_sanctions WHERE vrc_id IN (' . implode(',', array_fill(0, count($al), '?')) . ')');
+    $st->execute($al);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $o['mute_until'] = max((int)$o['mute_until'], (int)$r['mute_until']);
+        $o['banned'] = max((int)$o['banned'], (int)$r['banned']);
+        if ($o['note'] === '' && trim((string)$r['note']) !== '') $o['note'] = (string)$r['note'];
+        foreach (['by_id', 'at'] as $k) if (array_key_exists($k, $r) && !array_key_exists($k, $o)) $o[$k] = $r[$k];
+    }
+    return $o;
+}
+/** Nexus-Sperre (nexus_accounts.banned) an irgendeiner Kennung der Person? (fail closed über nc_person_ids) */
+function nc_person_banned(string $id): bool {
+    $al = nc_person_ids($id);
+    if (!$al) return false;
+    $st = nc_db()->prepare('SELECT COUNT(*) FROM nexus_accounts WHERE banned <> 0 AND vrc_id IN (' . implode(',', array_fill(0, count($al), '?')) . ')');
+    $st->execute($al); $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n > 0;
 }
 function nc_can_post(array $who): void {
     $s = nc_sanction($who['vrc_id']);
@@ -440,10 +504,16 @@ function nc_mod(array $who, string $do, array $in): array {
             if (!nx_cid_ok($target)) throw new NcError('Ungültige Kennung.');   // auch GhostID-Konten (gn_…) sanktionierbar
             if (nw_is_owner($target)) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
             if ($target === $who['vrc_id']) throw new NcError('Dich selbst kannst du nicht sperren.');
-            $s = nc_sanction($target);
+            foreach (nc_person_ids($target) as $al) {   // auch über die andere Kennung derselben Person: nie die Besitzerin, nie man selbst
+                if (nw_is_owner($al)) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
+                if ($al === strtolower((string)$who['vrc_id'])) throw new NcError('Dich selbst kannst du nicht sperren.');
+            }
+            $s = nc_sanction($target);   // über alle Kennungen der Person (VRChat-ID ↔ gn_<Konto>)
             $mute = $do === 'mute' ? time() + max(1, min(24 * 90, (int)($in['hours'] ?? 24))) * 3600 : ($do === 'unban' ? 0 : (int)$s['mute_until']);
             $ban = $do === 'ban' ? 1 : ($do === 'unban' ? 0 : (int)$s['banned']);
-            $db->prepare('DELETE FROM comm_sanctions WHERE vrc_id = ?')->execute([$target]);
+            // eine Zeile je Person: Einträge unter den anderen Kennungen fallen in diese zusammen (Aufheben hebt so auch die der anderen Kennung auf)
+            $al = nc_person_ids($target);
+            $db->prepare('DELETE FROM comm_sanctions WHERE vrc_id IN (' . implode(',', array_fill(0, count($al), '?')) . ')')->execute($al);
             $db->prepare('INSERT INTO comm_sanctions (vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, ?, ?, ?, ?)')->execute([$target, $mute, $ban, $note, $who['vrc_id'], time()]);
             nw_log($who['vrc_id'], 'Mod: ' . ['mute' => 'stummgeschaltet', 'ban' => 'gesperrt', 'unban' => 'Sperre aufgehoben'][$do], $target, $note . ($do === 'mute' ? ' bis ' . date('d.m.Y H:i', $mute) : ''));
             nc_ap(0, false, $target);   // gesperrt → im Fediverse wie ausgeschaltet (Delete(Actor))

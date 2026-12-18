@@ -160,7 +160,7 @@ function vo_vrc_part(int $uid): array {
         if ($a && !empty($a['banned'])) { $out['banned'] = true; return $out; }
         $out['v18'] = v18_allowed(['id' => $uid]);
         require_once __DIR__ . '/clubs.php';
-        if (!empty(nc_sanction($vid)['banned'])) return $out;   // für die Community gesperrt → keine Club-Kanäle
+        try { if (!empty(nc_sanction($vid)['banned'])) return $out; } catch (Throwable $e) { return $out; }   // für die Community gesperrt (auch über gn_<Konto>) → keine Club-Kanäle; Prüfung nicht möglich → auch nicht
         $q = cl_db()->prepare("SELECT c.id, m.role FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.vrc_id = ? AND m.status = 'active' AND c.status = 'active'");
         $q->execute([$vid]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $out['clubs'][(int)$r['id']] = in_array($r['role'], ['owner', 'mod'], true);

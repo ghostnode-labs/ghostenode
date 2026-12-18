@@ -148,23 +148,13 @@ function rm_space_uids(int $sid): array {
 }
 function rm_server_name(int $sid): string { if ($sid === 0) return 'GhostNode'; $s = rm_space($sid); return $s ? (string)$s['name'] : '–'; }
 /**
- * Alle Kennungen derselben Person: die Kennung selbst, gn_<Konto> und die auf der Webseite verbundene VRChat-ID. Sperren/Auszeiten gelten für alle –
- * sonst wäre VRChat trennen bzw. verbinden (Wechsel zwischen usr_… und gn_…) eine Bann-Umgehung (Etappe 2: GhostID-Konten sind jetzt in Community-Räumen).
+ * Alle Kennungen derselben Person (nc_person_ids, nexuscomm.php): die Kennung selbst, gn_<Konto> und jede VRChat-ID, die mit diesem Konto verbunden
+ * ist oder war – genau ein Schritt, symmetrisch, Lesefehler → Fehler (fail closed). Sperren/Auszeiten und die Rangfolge gelten über alle.
  */
-function rm_aliases(string $vrc, bool $history = false): array {
-    $vrc = strtolower($vrc);
-    $out = [$vrc];
-    $uid = rm_site_uid($vrc);
-    if ($uid > 0) {
-        $out[] = 'gn_' . $uid; $v = rm_vrc_of_uid($uid); if ($v !== '') $out[] = $v;
-        // $history (nur beim Setzen/Aufheben): früher verbundene VRChat-IDs aus der Zusammenführung (gid_merges, ghostid.php)
-        if ($history) { try { $h = rm_db()->prepare('SELECT DISTINCT vrc_id FROM gid_merges WHERE user_id = ?'); $h->execute([$uid]); foreach ($h->fetchAll(PDO::FETCH_COLUMN) as $x) $out[] = strtolower((string)$x); } catch (Throwable $e) { /* Tabelle fehlt → keine Geschichte */ } }
-    }
-    return array_values(array_unique(array_filter($out, fn($x) => $x !== '')));
-}
+function rm_aliases(string $vrc): array { return nc_person_ids($vrc); }
 /** Sanktion auf einem Server – über alle Kennungen der Person, das Strengere gewinnt */
 function rm_sanction(int $sid, string $vrc): array {
-    $al = rm_aliases($vrc);
+    $al = rm_aliases($vrc) ?: [strtolower($vrc)];
     $st = rm_db()->prepare('SELECT * FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id IN (' . implode(',', array_fill(0, count($al), '?')) . ')'); $st->execute(array_merge([$sid], $al));
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
     $o = ['server_id' => $sid, 'vrc_id' => strtolower($vrc), 'mute_until' => 0, 'banned' => 0, 'note' => ''];
@@ -384,7 +374,8 @@ function rm_after_report(array $p): void {
 
 // ---------- Liste: Server → Kategorien → Kanäle ----------
 /** $seen = {Kanal-ID: zuletzt gesehene ID} (merkt sich die App) → Ungelesen + Erwähnung je 🌐-Kanal; bei 🔒 nur Ungelesen (Erwähnungen prüft die App nach dem Entschlüsseln) */
-function rm_list(array $who, array $seen = []): array {
+function rm_list(array $who, array $seen = []): array { return nc_person_cached(fn() => rm_list_x($who, $seen)); }   // Rechte je Kanal: Kennungen nur einmal auflösen
+function rm_list_x(array $who, array $seen = []): array {
     rm_seed();
     $db = rm_db(); $vrc = strtolower((string)$who['vrc_id']);
     $servers = [0];
@@ -453,6 +444,7 @@ function rm_members(array $who, int $roomId): array {
     $names = [];
     if ($ids) { $q = $db->prepare('SELECT vrc_id, display_name FROM nexus_accounts WHERE vrc_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $q->execute($ids); $names = $q->fetchAll(PDO::FETCH_KEY_PAIR); }
     $groups = [];
+    nc_person_cached(function () use ($ids, $r, $sid, $roles, $names, $online, $who, &$groups) {   // Kennungen je Person nur einmal je Liste auflösen (rm_perms → rm_sanction/nc_sanction je Mitglied)
     foreach (array_slice($ids, 0, 500) as $v) {
         $w = ['vrc_id' => $v, '_mod' => false];
         if (!(rm_perms($w, $r) & RM_P['view'])) continue;
@@ -463,6 +455,7 @@ function rm_members(array $who, int $roomId): array {
         $groups[$label] = $groups[$label] ?? ['name' => $label, 'color' => $top['color'] ?? '', 'pos' => $b['rank'] >= 4 ? PHP_INT_MAX : ($top['position'] ?? (RM_RANK_POS[$b['rank']] ?? 0)), 'members' => []];
         $groups[$label]['members'][] = ['vrc_id' => $v, 'name' => (string)($names[$v] ?? ''), 'online' => isset($online[$v]), 'me' => $v === strtolower((string)$who['vrc_id']), 'roles' => $mine];
     }
+    });
     $groups = array_values($groups);
     usort($groups, fn($a, $b) => $b['pos'] <=> $a['pos']);
     foreach ($groups as &$g) { usort($g['members'], fn($a, $b) => [$b['online'], $a['name']] <=> [$a['online'], $b['name']]); unset($g['pos']); }
@@ -539,10 +532,12 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             }
             $until = $do === 'timeout' ? time() + $mins * 60 : ($do === 'unban' ? 0 : (int)$s['mute_until']);
             $ban = $do === 'ban' ? 1 : ($do === 'unban' ? 0 : (int)$s['banned']);
-            $al = rm_aliases($t, true);   // eine Zeile je Person: alte Einträge unter anderen Kennungen fallen in diese zusammen
+            // eine Zeile je Person (an der Ziel-Kennung): Einträge unter den anderen Kennungen fallen in diese zusammen. Wirkung auf die anderen
+            // Kennungen kommt beim Lesen (rm_sanction über nc_person_ids, symmetrisch) – auch nach dem Trennen von VRChat (Verbindungs-Geschichte).
+            // Keine Kopien an weitere Kennungen: sonst träfe eine Sperre über gid_merges auch andere VRChat-Konten desselben Webseiten-Kontos.
+            $al = rm_aliases($t) ?: [$t];
             $db->prepare('DELETE FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id IN (' . implode(',', array_fill(0, count($al), '?')) . ')')->execute(array_merge([$sid], $al));
-            // für jede Kennung der Person eine Zeile – nach dem Trennen von VRChat ist die alte VRChat-ID nicht mehr auflösbar, die gn_-Zeile wirkt weiter
-            if ($until > time() || $ban) foreach ($al as $x) $db->prepare('INSERT INTO comm_srv_sanctions (server_id, vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$sid, $x, $until, $ban, $note, $me, time()]);
+            if ($until > time() || $ban) $db->prepare('INSERT INTO comm_srv_sanctions (server_id, vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$sid, $t, $until, $ban, $note, $me, time()]);
             rm_audit($sid, $me, ['timeout' => 'Auszeit ' . $mins . ' min', 'ban' => 'gesperrt', 'unban' => 'Sperre/Auszeit aufgehoben'][$do], $t, $note);
             if ($do === 'ban') { require_once __DIR__ . '/toybox.php'; rm_live_server($sid, tb_hash($t)); }
             break;
