@@ -305,6 +305,9 @@ SPEC = {
     ("    if act == 'dienst': return False, 'Dienste-Aufträge geben nur RootAdmins und die eingetragene Besitzerin (ghostnode rootadmin besitzerin NAME) – nie mit Server-Code oder Freigabe.', ''   # 🧩 gn-dienste-agent\n", ''),
     # 2026-12-13: 🔗 GhostChat-Brücken (Block gn-matrixbruecke-agent) – nur RootAdmins/Besitzerin, nie Server-Code/Fremd-Freigabe
     ("    if act == 'matrix_bruecke': return False, 'GhostChat-Brücken steuern nur RootAdmins und die eingetragene Besitzerin – nie mit Server-Code oder Freigabe.', ''   # 🔗 gn-matrixbruecke-agent\n", ''),
+    # 2026-12-18: 📜 Regel-Zentrale (Block gn-regeln-agent steht im Abschnitt u21) – 🔞-Ziele nur RootAdmins/Besitzerin, Aufruf in special_action
+    ("    if act == 'regeln' and arg not in ('mastodon', 'pixelfed', 'matrix sfw'): return False, '🔞-Regeln verteilen nur RootAdmins und die eingetragene Besitzerin – nie mit Server-Code oder Freigabe.', ''   # 📜 gn-regeln-agent\n", ''),
+    ("    if act == 'regeln': return rz_action(arg)   # 📜 Regeln verteilen (Block gn-regeln-agent)\n", ''),
     ("                  'speicher_bereich',   # 🗄 Zusatzspeicher: Bereiche auslagern/zurückholen (Daten ziehen um)\n                  'matrix_bruecke'}   # 🔗 GhostChat ↔ Discord/Telegram: Brücke an/aus, Räume verbinden/trennen (Daten gehen an externe Anbieter)\n",
      "                  'speicher_bereich'}   # 🗄 Zusatzspeicher: Bereiche auslagern/zurückholen (Daten ziehen um)\n"),
     ("    ok, why = path_trusted(APPROVERS, 'dir')   # S2: auch der übergeordnete Ordner (sonst ließe sich der ganze Freigabe-Ordner austauschen)\n    if not ok: return 'fehler', 'Freigabe-Ordner: ' + why\n", ''),

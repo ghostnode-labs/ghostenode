@@ -816,6 +816,7 @@ def job_allowed(act, arg, by, otp, appr, rid):
             return ok, why, (why if ok else '')
         return True, '', ''
     if act == 'matrix_bruecke': return False, 'GhostChat-Brücken steuern nur RootAdmins und die eingetragene Besitzerin – nie mit Server-Code oder Freigabe.', ''   # 🔗 gn-matrixbruecke-agent
+    if act == 'regeln' and arg not in ('mastodon', 'pixelfed', 'matrix sfw'): return False, '🔞-Regeln verteilen nur RootAdmins und die eingetragene Besitzerin – nie mit Server-Code oder Freigabe.', ''   # 📜 gn-regeln-agent
     if act == 'dienst': return False, 'Dienste-Aufträge geben nur RootAdmins und die eingetragene Besitzerin (ghostnode rootadmin besitzerin NAME) – nie mit Server-Code oder Freigabe.', ''   # 🧩 gn-dienste-agent
     if appr is not None:   # 🔐 normaler Admin mit Freigabe: statt Server-Code, nie RootAdmin-Aufträge
         if su_only(act, arg): return False, 'Das dürfen nur RootAdmins – auch mit Freigabe nicht.', ''
@@ -1798,11 +1799,23 @@ def mxb_action(arg):
     if p is None: return (['sh', '-c', 'echo "Ungültiger Brücken-Auftrag oder ungültige Angabe"; exit 1'], 5)
     return (['bash', ROOT_SCRIPT, 'matrix', 'bruecke'] + p, 900)
 # <<< gn-matrixbruecke-agent
+# >>> gn-regeln-agent
+# 📜 Regel-Zentrale (Zentrale → 📜 Regeln, inc/modules/regeln.php): Auftrag „regeln“, Argument NUR der Zielname (nie Regeltext) → bash ROOT_SCRIPT
+# DIENST regeln … (Block „gn-regeln“, server/module/73-regeln.sh) – das Root-Script holt die Regeln selbst von der Webseite und gibt sie nur über
+# stdin weiter. 🔞-Ziele (Darkroom, 🔞-Räume von GhostChat) nur RootAdmins/Besitzerin – nie mit Server-Code oder Fremd-Freigabe (job_allowed).
+RZ_ARGS = {'mastodon': ['mastodon', 'regeln'], 'pixelfed': ['pixelfed', 'regeln'], 'darkroom': ['darkroom', 'regeln'],
+           'matrix sfw': ['matrix', 'regeln', 'sfw'], 'matrix 18': ['matrix', 'regeln', '18']}
+RZ_18 = ('darkroom', 'matrix 18')
+def rz_action(arg):
+    if not isinstance(arg, str) or arg not in RZ_ARGS: return (['sh', '-c', 'echo "Ungültiges Regel-Ziel"; exit 1'], 5)
+    return (['bash', ROOT_SCRIPT] + RZ_ARGS[arg], 900)
+# <<< gn-regeln-agent
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
     if act == 'nc_tool': return nct_action(arg)   # ☁️ Nextcloud-Werkzeuge (Block gn-nctool-agent)
     if act == 'dienst': return dst_action(arg)   # 🧩 Zentrale → Dienste (Block gn-dienste-agent)
     if act == 'matrix_bruecke': return mxb_action(arg)   # 🔗 GhostChat-Brücken (Block gn-matrixbruecke-agent)
+    if act == 'regeln': return rz_action(arg)   # 📜 Regeln verteilen (Block gn-regeln-agent)
     if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)   # 👑 eigener Abschnitt gn-superuser-agent (Namen hier als Text: Tests laden special_action allein)
     if act == 'ssh_key_add':
         if not KEYRE.match(arg.strip()): return (['sh', '-c', 'echo "Ungültiger SSH-Schlüssel (erwartet: ssh-ed25519 AAAA… Name)"; exit 1'], 10)
