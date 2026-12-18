@@ -173,5 +173,49 @@ $status('aus', []);
 acc18_delete_user($Q);
 t(!acc18_row($Q), 'Konto gelöscht → Freigabe weg');
 
+// ---------- Sicherheitsprüfung 2026-12-18: Konto-Zustand, Dienst-Kennzeichen, nx_public ----------
+t(in_array('service_account', db_columns($db, 'users'), true), 'Migration 17: users.service_account (' . $engine . ')');
+$_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300];
+$W = auth_create('acwen' . $sfx, $PW, 2);
+acc18_grant($uO, ['uid' => $W] + $ok); acc18_set_nsfw(user_load($W), true);
+t(v18_valid_uid($W) && botsso_verified18(user_load($W)), 'Ausgangslage W: Konto-Freigabe + NSFW an');
+$db->prepare("INSERT INTO bans (user_id, label, state, created) VALUES (?, 'T', 'active', ?)")->execute([$W, time()]);
+$bid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([$bid, (string)$W, time()]);
+t(!v18_valid_uid($W) && !botsso_verified18(user_load($W)) && !vo_vrc_part($W)['v18'], 'Bann der Webseite sperrt die Konto-Freigabe sofort (vorher offen)');
+$db->prepare("UPDATE bans SET state = 'ended' WHERE id = ?")->execute([$bid]);
+t(botsso_verified18(user_load($W)), 'Bann beendet → wieder offen (Freigabe bleibt)');
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$W]);
+t(!v18_valid_uid($W) && !botsso_verified18(['id' => $W]), 'deaktiviertes Konto → aus (auch wenn nur die ID übergeben wird)');
+$db->prepare("UPDATE users SET active = 1, expires_at = '2000-01-01 00:00:00' WHERE id = ?")->execute([$W]);
+t(!v18_valid_uid($W) && !botsso_verified18(user_load($W)), 'abgelaufenes Konto → aus');
+$db->prepare('UPDATE users SET expires_at = NULL WHERE id = ?')->execute([$W]);
+t(botsso_verified18(user_load($W)), 'Konto wieder gültig → offen');
+// Dienst-/Bot-Kennzeichen: nur die Besitzerin, beendet die Freigabe, wirkt auf beide Wege
+pp_grant($uO, ['uid' => $W] + $ok);
+t(pp_active($W), '18++ für W vor dem Kennzeichen');
+foreach ([$uA2, $uS, $uO + ['preview' => ['role' => 'x']], null] as $who)
+    t(throws(fn() => acc18_set_service($who, $W, true), '/Nur die Besitzerin/') && !acc18_service_flag($W), 'Kennzeichen setzen: ' . ($who['username'] ?? 'ohne Anmeldung') . (empty($who['preview']) ? '' : ' (Vorschau)') . ' → abgelehnt');
+t(throws(fn() => acc18_set_service($uO, $O, true)), 'Besitzerin kennzeichnet sich nicht selbst');
+auth_start_session($uO); current_user(true);
+t(strpos(admin_nexus_post('nx_acc_service', ['uid' => $W, 'on' => '1']), 'Dienst-/Bot-Konto') !== false && acc18_service_flag($W), 'Besitzerin kennzeichnet W (Zentrale-Aktion)');
+t(acc18_row($W)['status'] === 'entzogen' && !v18_valid_uid($W) && !botsso_verified18(user_load($W)) && !pp_active($W) && !$hasRole($W), 'Kennzeichen → Konto-Freigabe entzogen, 18++ endet, Rolle weg');
+t(acc18_excluded(user_load($W)) && !in_array($W, array_map(fn($u) => (int)$u['id'], acc18_candidates()), true), 'gekennzeichnet → nicht in der Auswahl');
+t(throws(fn() => acc18_grant($uO, ['uid' => $W] + $ok), '/nie Verified/') && acc18_row($W)['status'] === 'entzogen', 'gekennzeichnet → Vergabe serverseitig abgelehnt (auch mit Step-up)');
+t(throws(fn() => pp_grant($uO, ['uid' => $W] + $ok)), 'gekennzeichnet → 18++ abgelehnt');
+$X = auth_create('acxen' . $sfx, $PW, 2);
+$vX = 'usr_cdcdcdcd-1111-2222-3333-' . substr('cdcdcdcdcdcd' . $sfx, 0, 12);
+$nx->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned, age_src) VALUES (?, 'X', ?, ?, '18+', ?, ?, 1, 0, 'web')")->execute([$vX, time(), time(), time(), time() + 30 * 86400]);
+vrc_save_account($X, ['id' => $vX, 'displayName' => 'X'], ['auth' => 'x']);
+t(v18_valid_uid($X) && botsso_verified18(user_load($X)), 'X: Nexus-Verified 18+ (Weg 1) offen');
+acc18_set_service($uO, $X, true);
+t(!v18_valid_uid($X) && !botsso_verified18(user_load($X)), 'Kennzeichen sperrt auch Weg 1 (Nexus)');
+t(strpos(acc18_set_service($uO, $X, false), 'entfernt') !== false && botsso_verified18(user_load($X)), 'Kennzeichen entfernt → Weg 1 wieder offen');
+$pub = nx_public(nx_account($vX));
+t(array_key_exists('age_status', $pub) && array_key_exists('age_checked', $pub) && $pub['age_until'] > time() && $pub['age_manual'] === false && $pub['verified18'] === true, 'nx_public: age_status/age_checked/age_until wieder da (vorher von einem Kommentar verschluckt)');
+$a = file_get_contents(__DIR__ . '/../../admin.php');
+t(strpos($a, "'nx_acc_service' => 'admin.access'") !== false && strpos($a, 'value="nx_acc_service"') !== false, 'Zentrale: Aktion + Knopf für das Dienst-Kennzeichen');
+unset($_SESSION['sv_stepup']);
+
 echo "\n$n Tests, $fails Fehler ($engine)\n";
 exit($fails ? 1 : 0);

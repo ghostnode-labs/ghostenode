@@ -48,6 +48,8 @@ function admin_nexus_post(string $act, array $in): string {
                 return 'Freigabe entzogen – die Person kann sie nur selbst auf ihrem Profil neu bestätigen.';
             case 'nx_age_grant_acc':   // Besitzerin 2026-12-18: am Webseiten-Konto ohne Nexus (inc/modules/age18acc.php) – gleiche Regeln
                 try { return acc18_grant(current_user(), $in); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
+            case 'nx_acc_service':   // 🤖 Dienst-/Bot-Konto kennzeichnen (nur Besitzerin; gekennzeichnete Konten bekommen nie Verified 18+/18++)
+                try { return acc18_set_service(current_user(), (int)($in['uid'] ?? 0), ($in['on'] ?? '') === '1'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
             case 'nx_age_revoke_acc':
                 try { return acc18_revoke(current_user(), (int)($in['uid'] ?? 0), (string)($in['note'] ?? '')); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
             case 'nx_age_grant':   // Besitzerin 2026-12-05: NUR sie (Passwort + 2FA, ggf. Geräte-Freigabe) – alle anderen bestätigen selbst über VRChat

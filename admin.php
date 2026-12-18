@@ -247,7 +247,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'reg_save' => 'system.manage',
         'tasks_save' => 'system.manage', 'domains_save' => 'system.manage', 'fed_save' => 'system.manage', 'ap_save' => 'system.manage', 'task_run' => 'system.manage', 'tasks_newkey' => 'system.manage', 'backup_delete' => 'backup.download', 'backup_now' => 'backup.download',
         // Nexus (VRC Nexus: Konten, Warnliste, Community, Chat)
-        'nx_service' => 'admin.access', 'nx_ban' => 'admin.access', 'nx_unban' => 'admin.access', 'nx_age_revoke' => 'nexus.age', 'nx_age_grant' => 'nexus.age', 'nx_age_grant_acc' => 'nexus.age', 'nx_age_revoke_acc' => 'nexus.age', 'nx_cadm' => 'nexus.community', 'nx_cron' => 'admin.access', 'nx_vrc_unlink' => 'admin.access',
+        'nx_service' => 'admin.access', 'nx_ban' => 'admin.access', 'nx_unban' => 'admin.access', 'nx_age_revoke' => 'nexus.age', 'nx_age_grant' => 'nexus.age', 'nx_age_grant_acc' => 'nexus.age', 'nx_age_revoke_acc' => 'nexus.age', 'nx_acc_service' => 'admin.access', 'nx_cadm' => 'nexus.community', 'nx_cron' => 'admin.access', 'nx_vrc_unlink' => 'admin.access',
         'nx_warn_settings' => 'admin.access', 'nx_warn_update' => 'admin.access', 'nx_warn_delete' => 'admin.access', 'nx_warn_clear' => 'admin.access', 'nx_warn_appeal' => 'admin.access',
         'nx_comm' => 'admin.access', 'nx_pulse_subs' => 'admin.access', 'nx_chat_remove' => 'admin.access',
         // VRChat-Poster
@@ -1711,7 +1711,10 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <form method="POST"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="sessions_user_revoke"><input type="hidden" name="id" value="<?php echo (int)$dd['id']; ?>"><button class="btn btn-sm btn-danger">⏻ Alle Geräte abmelden</button></form>
                     <?php endif; ?>
                     <?php if (can('audit.view')): ?><a class="btn btn-sm" href="admin.php?tab=audit&amp;user=<?php echo urlencode($dd['username']); ?>">📜 Protokoll</a><?php endif; ?>
-                    <?php if (acc18_is_owner($me) && (int)$dd['id'] !== (int)$me['id']): ?><a class="btn btn-sm" href="admin.php?tab=nx_accounts&amp;age_grant_user=<?php echo (int)$dd['id']; ?>#nx-grant-pre">＋ 18+ manuell freigeben…</a><?php endif; ?>
+                    <?php if (acc18_is_owner($me) && (int)$dd['id'] !== (int)$me['id']): $svc = acc18_service_flag((int)$dd['id']); ?>
+                        <?php if (!acc18_excluded($dd)): ?><a class="btn btn-sm" href="admin.php?tab=nx_accounts&amp;age_grant_user=<?php echo (int)$dd['id']; ?>#nx-grant-pre">＋ 18+ manuell freigeben…</a><?php endif; ?>
+                        <form method="POST" data-confirm="<?php echo $svc ? 'Kennzeichen „Dienst-/Bot-Konto“ entfernen?' : 'Als Dienst-/Bot-Konto kennzeichnen? Es bekommt dann nie Verified 18+ oder 18++ – eine Konto-Freigabe endet sofort.'; ?>"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="nx_acc_service"><input type="hidden" name="uid" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="on" value="<?php echo $svc ? '0' : '1'; ?>"><button class="btn btn-sm"><?php echo $svc ? '🤖 Dienst-Konto: Kennzeichen entfernen' : '🤖 Als Dienst-/Bot-Konto kennzeichnen'; ?></button></form>
+                    <?php endif; ?>
                 </div>
             </div>
             <div class="grid3">

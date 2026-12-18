@@ -734,6 +734,9 @@ function site_migrate(PDO $db): void {
                 updated    INTEGER NOT NULL DEFAULT 0
             );
         ");
+        // 🔞 Kennzeichen „Dienst-/Bot-Konto“ (Sicherheitsprüfung 2026-12-18, inc/modules/age18acc.php acc18_set_service): solche Konten bekommen
+        // nie Verified 18+ und kein 18++ – serverseitig statt nur über den Namen. Setzt nur die Besitzerin. Rein additiv (Vorgabe 0).
+        $db->exec('ALTER TABLE users ADD COLUMN service_account INTEGER NOT NULL DEFAULT 0;');
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();
