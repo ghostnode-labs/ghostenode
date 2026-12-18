@@ -450,6 +450,8 @@ EOF
 #   zahlen    {base, token}                       → {"users":n,"locked":n,"rooms":n}
 #   sync      {base, token, idp, allowed, blocked, mine, max, keep, want_admin, prev_admin}
 #             → Zeilen GNLOCK={off,hard,on,ueber,mine} und GNSYNC={managed,granted,revoked,admins}
+#   admtok    {base, token, idp, keep, sn, admins, prefix, group, valid, renew}  → Zeile GNADMTOK={aktiv,neu,weg}
+#             persönliche, kurzlebige Zugänge für den Reiter „💬 GhostChat“ der Zentrale (mx_adm_tokens)
 MX_PY='import hashlib, hmac, json, secrets, sys, urllib.error, urllib.parse, urllib.request
 def http(base, method, path, token=None, body=None):
     data = None if body is None else json.dumps(body).encode()
@@ -533,6 +535,72 @@ elif cmd == "sync":
         if st == 200: revoked.append(rev.get(uid, ""))
         else: managed.append(uid)
     print("GNSYNC=" + json.dumps({"managed": managed, "granted": granted, "revoked": revoked, "admins": admins}))
+elif cmd == "admtok":
+    import glob, grp, os, re, time
+    tok, idp, keep, sn, pre = inp["token"], inp["idp"], inp["keep"], inp["sn"], inp["prefix"]
+    want = inp["admins"]
+    if not isinstance(want, list) or not all(isinstance(s, str) and re.fullmatch(r"[1-9][0-9]{0,11}", s) for s in want): sys.exit(1)
+    valid, renew, now = int(inp["valid"]), int(inp["renew"]), time.time()
+    try: gid = grp.getgrnam(inp["group"]).gr_gid
+    except Exception: gid = -1
+    TOK = r"[A-Za-z0-9._~+/=-]{8,512}"
+    have = {}
+    for f in glob.glob(glob.escape(pre) + ".*.token"):
+        m = re.fullmatch(re.escape(pre) + r"\.([1-9][0-9]{0,11})\.token", f)
+        if m: have[m.group(1)] = f
+    def old(f):
+        if not f or os.path.islink(f) or not os.path.isfile(f): return ""
+        try:
+            with open(f, encoding="ascii", errors="replace") as h: t = h.read(600).strip()
+        except OSError: return ""
+        return t if re.fullmatch(TOK, t) else ""
+    def drop(f):
+        t = old(f)
+        if t: http(base, "POST", "/_matrix/client/v3/logout", t, {})
+        try: os.unlink(f)
+        except OSError: pass
+    neu = weg = aktiv = 0
+    for sub in want:
+        f = pre + "." + sub + ".token"
+        st, j = http(base, "GET", "/_synapse/admin/v1/auth_providers/" + q(idp) + "/users/" + q(sub), tok)
+        uid = j.get("user_id") if st == 200 and isinstance(j.get("user_id"), str) else ""
+        ok = bool(uid) and uid != keep and uid.endswith(":" + sn)
+        if ok:
+            st, d = http(base, "GET", "/_synapse/admin/v2/users/" + q(uid), tok)
+            ok = st == 200 and d.get("admin") is True and not d.get("locked") and not d.get("deactivated") \
+                and any(isinstance(x, dict) and x.get("auth_provider") == idp and str(x.get("external_id")) == sub for x in d.get("external_ids") or [])
+        if not ok:
+            if sub in have: drop(have.pop(sub)); weg += 1
+            continue
+        if sub in have and old(have[sub]):
+            try: fresh = now - os.lstat(have[sub]).st_mtime < renew
+            except OSError: fresh = False
+            if fresh: have.pop(sub); aktiv += 1; continue
+        st, j = http(base, "POST", "/_synapse/admin/v1/users/" + q(uid) + "/login", tok, {"valid_until_ms": int((now + valid) * 1000)})
+        t = j.get("access_token") if st == 200 else None
+        if not isinstance(t, str) or not re.fullmatch(TOK, t):
+            if sub in have and old(have[sub]): have.pop(sub); aktiv += 1   # alter Zugang gilt bis zu seinem Ablauf weiter
+            continue
+        tmp = f + ".neu"
+        try: os.unlink(tmp)
+        except OSError: pass
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            try:
+                if gid >= 0: os.fchown(fd, -1, gid)
+                os.fchmod(fd, 0o640); os.write(fd, (t + "\n").encode()); os.fsync(fd)
+            finally: os.close(fd)
+            prev = old(have.pop(sub, ""))
+            os.replace(tmp, f)
+        except OSError:
+            http(base, "POST", "/_matrix/client/v3/logout", t, {})
+            try: os.unlink(tmp)
+            except OSError: pass
+            continue
+        if prev: http(base, "POST", "/_matrix/client/v3/logout", prev, {})
+        neu += 1; aktiv += 1
+    for sub, f in have.items(): drop(f); weg += 1
+    print("GNADMTOK=" + json.dumps({"aktiv": aktiv, "neu": neu, "weg": weg}))
 else: sys.exit(2)'
 mx_py() { python3 -I -c "$MX_PY" "$@"; }   # mx_py BEFEHL < JSON (Token/Geheimnis nur auf stdin)
 mx_base() { echo "${MX_API_BASE:-http://127.0.0.1:$MX_PORT}"; }
@@ -777,6 +845,7 @@ print(json.dumps({"base": e["MX_J_B"], "token": e["MX_J_T"], "idp": "oidc-'"$MX_
     case "$lock" in *'"ueber": 0,'*|*'"ueber":0,'*) ;; *) warn "Abgleich: zu viele Konten ohne Recht auf einmal (mehr als $MX_SYNC_MAX) – NICHT gesperrt (gesperrte/gebannte schon). Webseite/Rollen prüfen." ;; esac
     if [ -n "$res" ] && declare -F sso_valid >/dev/null && sso_valid "$res"; then
         sso_state_put matrix "$res"
+        mx_adm_tokens "$res" || true   # 💬 persönliche Zugänge der Zentrale nur für die Admins aus diesem Abgleich
         { declare -F sso_web_ok >/dev/null && sso_web_ok && printf '%s' "$res" | sso_web_tool log --dienst=matrix >/dev/null 2>&1; } || true
         if [ "$(sso_json "$res" '#granted')$(sso_json "$res" '#revoked')" != 00 ] || [ "${MX_ADMIN_LAUT:-0}" = 1 ]; then
             ok "GhostChat-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
@@ -1382,6 +1451,27 @@ mx_adm_env() {   # mx_adm_env [neu] – Einstellung für die Webseite (0640 root
     ( umask 077; save_kv "$MX_ADM_ENV.neu" MXA_HOST MXA_HS MXA_SN MXA_SITE MXA_API MXA_BOT MXA_IDP MXA_EXCLUDE MXA_GEN MXA_KEY ) || { warn "GhostChat-Admin: Einstellung nicht geschrieben."; return 1; }
     chown root:"${APP_USER:-root}" "$MX_ADM_ENV.neu" 2>/dev/null || true; chmod 640 "$MX_ADM_ENV.neu"; mv -f "$MX_ADM_ENV.neu" "$MX_ADM_ENV"
 }
+# 💬 Reiter „GhostChat“ der Zentrale (inc/modules/ghostchat.php, Webseite ruft Synapse serverseitig auf): je Synapse-Admin aus dem Abgleich
+# („A“: RootAdmin + Recht chat.access + käme selbst durchs 🔞-Tor + 2FA) ein persönlicher Zugang für SEIN Matrix-Konto – ausgestellt von
+# gnsystem über „Als Benutzer anmelden“ (Synapse docs/admin_api/user_admin_api.md, POST /_synapse/admin/v1/users/<id>/login, valid_until_ms):
+# höchstens MX_ADM_TOK_TTL gültig, nach MX_ADM_TOK_RENEW erneuert (alter abgemeldet), fällt der Abgleich aus → läuft ab. Datei
+# $MX_ADM_ENV.<GhostID>.token (0640 root:<Web-Benutzer>), nur hier geschrieben; nie in argv, Protokoll, Datenbank oder HTML. Wer nicht mehr
+# Synapse-Admin über den Abgleich ist (oder „admin aus“): Zugang abgemeldet + Datei weg. Das Token von gnsystem verlässt den Server weiterhin nie.
+MX_ADM_TOK_TTL=${MX_ADM_TOK_TTL:-3600}
+MX_ADM_TOK_RENEW=${MX_ADM_TOK_RENEW:-1800}
+mx_adm_tokens() {   # mx_adm_tokens GNSYNC-JSON – Zugänge an die Liste „admins“ anpassen (bei „admin aus“: alle weg)
+    [ -n "$(mx_env_get MX_ADMIN_TOKEN)" ] || return 0
+    local res=$1 out
+    mx_adm_on || res='{"admins":[]}'
+    out=$(MX_J_B=$(mx_base) MX_J_T=$(mx_env_get MX_ADMIN_TOKEN) MX_J_K="${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}" MX_J_SN=$MX_SERVER_NAME MX_J_R=$res \
+        MX_J_P=$MX_ADM_ENV MX_J_G="${APP_USER:-root}" MX_J_V=$MX_ADM_TOK_TTL MX_J_N=$MX_ADM_TOK_RENEW python3 -I -c 'import json,os
+e=os.environ; r=json.loads(e["MX_J_R"])
+print(json.dumps({"base": e["MX_J_B"], "token": e["MX_J_T"], "idp": "oidc-'"$MX_IDP"'", "keep": e["MX_J_K"], "sn": e["MX_J_SN"], "admins": r.get("admins"),
+    "prefix": e["MX_J_P"], "group": e["MX_J_G"], "valid": int(e["MX_J_V"]), "renew": int(e["MX_J_N"])}))' | mx_py admtok 2>>"$MX_LOG") || out=""
+    case "$out" in GNADMTOK=*) return 0 ;; esac
+    warn "GhostChat (Zentrale): persönliche Zugänge nicht abgeglichen – bestehende laufen spätestens nach $((MX_ADM_TOK_TTL / 60)) min ab (Protokoll: $MX_LOG)."
+    return 1
+}
 mx_adm_exclude_ensure() {   # die Webseite sperrt Raum-Funktionen, solange die 🔞-Ausschluss-Liste fehlt – darum einmal anlegen (aus dem Stand von „strip“)
     [ -f "$MX_EXCLUDE" ] && return 0
     MX_J_S=$(cat "$MX_STRIP" 2>/dev/null || echo '{}') python3 -I -c 'import json,os
@@ -1475,6 +1565,8 @@ mx_adm_an() {
 mx_adm_aus() {
     mx_load
     rm -f "$MX_ADM_ENV"   # zuerst: ohne Einstellung lässt das Tor niemanden durch (auch wenn nginx gleich scheitert)
+    if mx_installed; then mx_adm_tokens '{"admins":[]}' || true; fi   # 💬 Zugänge der Zentrale abmelden …
+    rm -f "$MX_ADM_ENV".*.token "$MX_ADM_ENV".*.token.neu   # … und Dateien weg (auch wenn Synapse gerade nicht antwortet)
     if mx_installed; then mx_mit_sperre mx_nginx_write leise || warn "nginx nicht neu geschrieben (${MX_NGINX_WHY:-?}) – das Tor ist trotzdem zu (Einstellung entfernt)."; fi
     rm -rf "$MX_ADM_ROOT"
     ok "GhostChat-Admin aus (Tor zu, /admin/ entfernt; /_synapse/admin bleibt von außen gesperrt)"
@@ -1486,7 +1578,8 @@ mx_adm_status() {
         [ "$(stat -c %a "$MX_ADM_ENV" 2>/dev/null)" = 640 ] && echo "  Einstellung: $MX_ADM_ENV (0640, nur root + Webseite)" || echo "  ⚠ Einstellung $MX_ADM_ENV unsicher – das Tor lässt niemanden durch; neu: ghostnode matrix admin an"
         [ -f "$MX_ADM_ROOT/current/index.html" ] || echo "  ⚠ Dateien fehlen – neu: ghostnode matrix admin an"
         grep -q 'GN-MATRIX-ADMIN' "$MX_NGINX_DIR/sites-available/$MX_SITE" 2>/dev/null && echo "  nginx:       Tor (auth_request) vor /admin/ und /admin-api/" || echo "  nginx:       ohne /admin/ (Not-Aus oder noch kein HTTPS)"
-        echo "  Zugang:      RootAdmins (Superuser-Liste) + Besitzerin, frische Bestätigung, Audit jedes Aufrufs; 🔞-Räume gefiltert"
+        echo "  Zugang:      RootAdmins (RootAdmin-Liste) + Besitzerin, frische Bestätigung, Audit jedes Aufrufs; 🔞-Räume gefiltert"
+        echo "  Zentrale:    💬 GhostChat – $(find "$(dirname "$MX_ADM_ENV")" -maxdepth 1 -type f -name "$(basename "$MX_ADM_ENV").*.token" 2>/dev/null | wc -l) persönliche(r) Zugang/Zugänge (je $((MX_ADM_TOK_TTL / 60)) min gültig, Abgleich alle 5 min)"
     else
         echo "🛠 GhostChat-Admin: aus (Standard) – einschalten: ghostnode matrix admin an"
     fi
@@ -1624,7 +1717,7 @@ mx_remove() {   # Dienst, Container, nginx, Timer, Hook, OIDC-App weg – Daten 
     nginx -t >/dev/null 2>&1 && { svc reload nginx 9>&- 2>/dev/null || true; }
     if want web && [ -f "$WEB_DIR/$MX_TOOL" ]; then mx_web php "$WEB_DIR/$MX_TOOL" remove >/dev/null 2>&1 && ok "OIDC-App auf der Webseite entfernt (.well-known/matrix aus)"; fi
     rm -rf "$MX_WEB_ROOT"
-    rm -rf "$MX_ADM_ROOT"; rm -f "$MX_ADM_ENV"   # 🛠 GhostChat-Admin: Tor zu, Dateien weg (neu: ghostnode matrix admin an)
+    rm -rf "$MX_ADM_ROOT"; rm -f "$MX_ADM_ENV" "$MX_ADM_ENV".*.token "$MX_ADM_ENV".*.token.neu   # 🛠 GhostChat-Admin: Tor zu, Dateien + Zugänge der Zentrale weg (neu: ghostnode matrix admin an)
     if [ "$wipe" = 1 ]; then
         rm -rf "$MX_DATA" "$MX_COMPOSE_DIR"; rm -f "$MX_ENV" "$MX_DB_ENV"
         mv -f "$MX_CONF" "$MX_CONF.entfernt-$(date +%Y%m%d)"

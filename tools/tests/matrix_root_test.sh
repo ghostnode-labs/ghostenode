@@ -202,6 +202,15 @@ class H(BaseHTTPRequestHandler):
                 if cur in ("join", "ban"): return self.send(403, {"errcode": "M_FORBIDDEN"})
                 r["state"][k] = {"content": {"membership": "invite"}, "sender": me}
             save(d); return self.send(200, {})
+        m = re.fullmatch(r"/_synapse/admin/v1/users/([^/]+)/login", self.path)   # 💬 Zentrale: „Als Benutzer anmelden“ (nur Admin, nie sich selbst)
+        if m:
+            uid = urllib.parse.unquote(m.group(1))
+            if not d["users"].get(me, {}).get("admin") or uid not in d["users"]: return self.send(403, {"errcode": "M_FORBIDDEN"})
+            if uid == me: return self.send(400, {"errcode": "M_UNKNOWN"})
+            tok = "syt_puppet_%d_geheim" % (len(d.setdefault("puppets", {})) + 1); d["tokens"][tok] = uid; d["puppets"][tok] = body.get("valid_until_ms"); save(d)
+            return self.send(200, {"access_token": tok})
+        if self.path == "/_matrix/client/v3/logout":
+            d["tokens"].pop(self.headers.get("Authorization", "")[7:], None); save(d); return self.send(200, {})
         m = re.fullmatch(r"/_synapse/admin/v1/users/([^/]+)/override_ratelimit", self.path)
         if m: d["ratelimit"] = urllib.parse.unquote(m.group(1)); save(d); return self.send(200, {"messages_per_second": 0, "burst_count": 0})
         self.send(404, {})
@@ -387,6 +396,26 @@ is "$(synj 'd["users"]["@alice:gn.example"]["locked"], d["users"]["@eve:gn.examp
 grep -q 'zu viele Konten ohne Recht' "$OUT"; t $(( $? == 0 )) "Warnung bei zu vielen Sperren"
 MX_SYNC_MAX=25; SUBS='["11","12","14","15"]'
 ( printf '{"v":1,"ok":true,"subs":["1;rm"],"gesperrt":[]}' > "$T/bad"; php() { cat "$T/bad"; }; mx_liste ); t $(( $? != 0 )) "ungültige Liste der Webseite → nichts geändert"
+
+# ---- 💬 Zentrale: persönliche, kurzlebige Zugänge je Synapse-Admin aus dem Abgleich (nur bei „admin an“)
+ZT=$CONF_DIR/matrix-admin.env.14.token; SSO_SUBS='{"subs":{"carol":"14"}}'
+rm -f "$CONF_DIR/matrix-admin.env"; : > "$ARGV"; mx_sync; [ ! -e "$ZT" ]; t $(( $? == 0 )) "Zentrale: ohne „admin an“ kein Zugang"
+: > "$CONF_DIR/matrix-admin.env"; : > "$CONF_DIR/matrix-admin.env.99.token"; mx_sync
+ZTOK=$(cat "$ZT" 2>/dev/null)
+[ "$(stat -c %a "$ZT")" = 640 ] && [ "$(synj "d['tokens'].get('$ZTOK')")" = "@carol:gn.example" ] && [ ! -e "$CONF_DIR/matrix-admin.env.99.token" ] \
+    && [ "$(synj "d['puppets']['$ZTOK'] > 0")" = True ] && ! grep -q "$ZTOK" "$ARGV" "$OUT" "$MX_LOG"
+t $(( $? == 0 )) "Zentrale: Admin aus dem Abgleich bekommt einen eigenen Zugang (0640, mit Ablauf, nie in argv/Protokoll); fremde Datei weg"
+mx_sync; [ "$(cat "$ZT")" = "$ZTOK" ]; t $(( $? == 0 )) "Zentrale: frischer Zugang bleibt (kein neuer je Abgleich)"
+touch -d '-40 minutes' "$ZT"; mx_sync; ZTOK2=$(cat "$ZT")
+[ "$ZTOK2" != "$ZTOK" ] && [ "$(synj "d['tokens'].get('$ZTOK')")" = None ] && [ "$(synj "d['tokens'].get('$ZTOK2')")" = "@carol:gn.example" ]
+t $(( $? == 0 )) "Zentrale: nach 30 min erneuert, alter Zugang abgemeldet"
+echo unberuehrt > "$T/ziel"; ln -sf "$T/ziel" "$CONF_DIR/matrix-admin.env.14.token.neu"; touch -d '-40 minutes' "$ZT"; mx_sync
+[ ! -L "$CONF_DIR/matrix-admin.env.14.token.neu" ] && [ "$(cat "$T/ziel")" = unberuehrt ] && [ ! -L "$ZT" ] && [ "$(stat -c %a "$ZT")" = 640 ]; t $(( $? == 0 )) "Zentrale: Verweis als Zwischendatei wird nicht befolgt"
+ZTOK=$(cat "$ZT"); SSO_SUBS='{"subs":{}}'; mx_sync
+[ ! -e "$ZT" ] && [ "$(synj "d['tokens'].get('$ZTOK')")" = None ]; t $(( $? == 0 )) "Zentrale: kein Synapse-Admin mehr → Zugang abgemeldet, Datei weg"
+SSO_SUBS='{"subs":{"carol":"14"}}'; mx_sync; ZTOK=$(cat "$ZT"); rm -f "$CONF_DIR/matrix-admin.env"; mx_sync
+[ ! -e "$ZT" ] && [ "$(synj "d['tokens'].get('$ZTOK')")" = None ]; t $(( $? == 0 )) "Zentrale: „admin aus“ → alle Zugänge abgemeldet"
+SSO_SUBS='{"subs":{"carol":"14"}}'
 
 # ---- Not-Aus-Wache
 PANIK=true; : > "$OUT"; mx_wache auto
