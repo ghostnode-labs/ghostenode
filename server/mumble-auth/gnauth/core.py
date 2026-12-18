@@ -51,8 +51,10 @@ UserInfo = namedtuple('UserInfo', 'session userid name channel release os')
 
 
 def is_nexus(release):
-    """VRC Nexus meldet sich mit release „VRC Nexus …“ (apps/vrc-nexus/backend/mumble.js). Fälschbar → nur Schutz vor Versehen."""
-    return isinstance(release, str) and release.strip().lower().startswith('vrc nexus')
+    """Eigene Programme: VRC Nexus meldet sich mit release „VRC Nexus …“ (apps/vrc-nexus/backend/mumble.js), die Browser-Brücke
+    GhostVoice Web mit „GhostVoice Web“ (server/voiceweb/lib/mumble.js). Fälschbar → nur Schutz vor Versehen."""
+    r = release.strip().lower() if isinstance(release, str) else ''
+    return r.startswith('vrc nexus') or r.startswith('ghostvoice web')
 
 
 def foreign_allowed(groups, policy):
