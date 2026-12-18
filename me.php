@@ -57,6 +57,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
             }
             case 'seen': me_notes_seen($uid); $msg = 'Alles als gelesen markiert.'; break;
+            case 'age18_nsfw': {   // 2026-12-18: eigener NSFW-Schalter bei Verified 18+ am Webseiten-Konto (inc/modules/age18acc.php)
+                require_once __DIR__ . '/inc/modules/age18acc.php';
+                try { $msg = acc18_set_nsfw($me, ($_POST['on'] ?? '') === '1'); } catch (Acc18Error $e) { $err = $e->getMessage(); }
+                break;
+            }
             case 'age18': {   // 9.4: hier bestätigt die Person selbst (VRChats eigene Altersverifizierung); einzige Ausnahme: manuelle Freigabe der Besitzerin (inc/admin/nexus_tabs.php)
                 require_once __DIR__ . '/inc/modules/nexusacct.php';
                 if (nw_rate_over('age|' . $uid, 3)) throw new RuntimeException('Bitte einen Moment warten und dann noch einmal versuchen.');

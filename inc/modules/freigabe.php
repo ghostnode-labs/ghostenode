@@ -59,12 +59,20 @@ const FG_STRIP_ACTION = 'strip_an';
  * Sperre, für die es angefragt wurde). Die Webseite prüft die Signatur selbst und hebt die Sperre erst dann auf (fg_ch18_apply). Nie ein Auftrag für den Agent.
  */
 const FG_CH18_ACTION = 'chat18_frei';
+/**
+ * 🔞 18++ vergeben (Besitzerin 2026-12-18, inc/modules/adultpp.php): wie age_grant nur die Besitzerin (Zentrale, Passwort + 2FA) UND ihre
+ * Geräte-Freigabe, sobald ein Gerät eingetragen ist. Argument „u<Konto> <Tage> <Notiz-Hash>“ (pp_fg_arg). Die Webseite prüft die Signatur
+ * selbst und trägt erst dann ein (fg_pp_apply → pp_apply). Nie ein Auftrag für den Agent.
+ */
+const FG_PP_ACTION = 'pp_grant';
+/** 🔞 Verified 18+ manuell am Webseiten-Konto ohne Nexus (inc/modules/age18acc.php) – Regeln wie age_grant; Argument „u<Konto> <Tage> <Notiz-Hash>“ */
+const FG_ACC18_ACTION = 'age_grant_acc';
 const FG_MAINT_ACTION = 'site_maintenance';   // 🔌 Wartungsmodus der Webseite an/aus (Claude-Anfrage; setzt die Webseite selbst, nie der Agent)
 const FG_SELF_CLAUDE = 2;           // self_req: Anfrage aus dem Claude-Konnektor „Server-Aktionen“ (nur die Besitzerin entscheidet)
 const FG_STATES = ['offen' => '⏳ offen', 'freigegeben' => '✅ freigegeben', 'abgelehnt' => '❌ abgelehnt', 'abgelaufen' => '⌛ abgelaufen'];
 /** lesbare Namen der Aufträge (Rest: SV_ACTIONS bzw. der Auftragsname) */
 const FG_LABELS = [
-    'dienst' => '🧩 Dienste (Mastodon/Pixelfed/Darkroom)', 'matrix_bruecke' => '🔗 GhostChat-Brücken (Discord/Telegram)', 'ssh_key_add' => 'SSH-Schlüssel hinzufügen', 'ssh_key_del' => 'SSH-Schlüssel entfernen', 'ssh_password' => 'SSH-Passwort-Anmeldung umschalten',
+    'dienst' => '🧩 Dienste (Mastodon/Pixelfed/Darkroom)', 'matrix_bruecke' => '🔗 GhostChat-Brücken (Discord/Telegram)', 'regeln' => '📜 Regeln verteilen', 'ssh_key_add' => 'SSH-Schlüssel hinzufügen', 'ssh_key_del' => 'SSH-Schlüssel entfernen', 'ssh_password' => 'SSH-Passwort-Anmeldung umschalten',
     'f2b_unban' => 'IP entsperren (fail2ban)', 'logs' => 'Protokoll ansehen', 'mail_server' => 'Öffentlicher Mailserver an/aus',
     'pel_local_login' => 'Panel: eigene Anmeldung an/aus', 'mstdn_local_login' => 'Mastodon: eigene Anmeldung an/aus',
     'fw_open' => 'Firewall: Port öffnen', 'fw_close' => 'Firewall: Port schließen', 'fw_pelican' => 'Firewall: Spielserver-Ports automatisch',
@@ -72,6 +80,8 @@ const FG_LABELS = [
     'cloud_edit' => 'Cloud-Ziel ändern', 'cloud_remove' => 'Cloud-Ziel entfernen', 'cloud_add' => 'Cloud-Ziel anlegen', 'cloud_wipe' => 'Alle Cloud-Zugänge löschen',
     'backup_plan' => 'Backup-Plan ändern', 'backup_verify' => 'Neuestes Backup prüfen', 'superuser_add' => 'RootAdmin ernennen', 'superuser_del' => 'RootAdmin entfernen',
     'age_grant' => '🔞 Verified 18+ manuell vergeben (Besitzerin)',
+    'pp_grant' => '🔞 18++ vergeben (Besitzerin)',
+    'age_grant_acc' => '🔞 Verified 18+ manuell vergeben – Konto ohne Nexus (Besitzerin)',
     'darkroom_weich' => '🔞 Darkroom-Sperre auf „weich“ (ohne Recht – Verified 18+ + Zwei-Faktor bleiben; Besitzerin)',
     'strip_an' => '🔞 GhostStrip einschalten bzw. Vorschau in Discord erlauben (Besitzerin)',
     'chat18_frei' => '🔞 GhostStrip Chat: Räume nach Not-Aus wieder freigeben (Besitzerin)',
@@ -160,6 +170,7 @@ function fg_row(string $rid): ?array {
  * durch „[Konto]“ ersetzt (Dienst, Aufgabe und Einstellungen bleiben sichtbar). Alles andere unverändert.
  */
 function fg_arg_logged(string $action, string $arg): string {
+    if ($action === 'pp_grant' || $action === 'age_grant_acc') return '[Konto]';   // 🔞 18++: wer es bekommt, steht nur im 18+-markierten Protokoll
     if ($action !== 'dienst' || !str_starts_with($arg, 'darkroom ')) return $arg;
     $p = explode(' ', $arg);
     if (isset($p[2]) && in_array($p[1] ?? '', ['suche', 'rolle', 'sperren', 'entsperren', 'bestaetigen', 'freigeben'], true)) $p[2] = '[Konto]';
@@ -190,6 +201,10 @@ function fg_extra_json(array $extra): string {
     if (isset($extra['seal'])) $o['seal'] = (string)$extra['seal'];
     if (isset($extra['age']) && is_array($extra['age'])) $o['age'] = ['vrc_id' => (string)($extra['age']['vrc_id'] ?? ''), 'days' => (int)($extra['age']['days'] ?? 0),
         'note' => mb_substr((string)($extra['age']['note'] ?? ''), 0, 300), 'by' => mb_substr((string)($extra['age']['by'] ?? ''), 0, 80)];
+    if (isset($extra['pp']) && is_array($extra['pp'])) $o['pp'] = ['uid' => (int)($extra['pp']['uid'] ?? 0), 'days' => (int)($extra['pp']['days'] ?? 0),
+        'note' => mb_substr((string)($extra['pp']['note'] ?? ''), 0, 300), 'by' => mb_substr((string)($extra['pp']['by'] ?? ''), 0, 80), 'ticket' => (int)($extra['pp']['ticket'] ?? 0)];
+    if (isset($extra['acc18']) && is_array($extra['acc18'])) $o['acc18'] = ['uid' => (int)($extra['acc18']['uid'] ?? 0), 'days' => (int)($extra['acc18']['days'] ?? 0),
+        'note' => mb_substr((string)($extra['acc18']['note'] ?? ''), 0, 300), 'by' => mb_substr((string)($extra['acc18']['by'] ?? ''), 0, 80)];
     return $o ? json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
 }
 /** Argument (und damit signierter Text) einer manuellen 18+-Freigabe: VRChat-ID, Tage, die ersten 16 Hex-Zeichen von SHA-256 der Notiz */
@@ -230,6 +245,7 @@ function fg_request(?array $me, string $action, string $arg = ''): string {
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException('Ungültige Angabe.');
     if ($action === 'nc_tool' && function_exists('nct_request_check')) nct_request_check($arg, null, $me);   // ☁️ geschützte Konten, Step-up, nicht bei Not-Aus
     if ($action === 'dienst') { if (!function_exists('dst_request_check')) throw new InvalidArgumentException('Unbekannter Auftrag.'); dst_request_check($arg, null, $me); }   // 🧩 nur RootAdmins/Besitzerin + Step-up
+    if ($action === 'regeln' && (!function_exists('rz_arg_is18') || rz_arg_is18($arg))) throw new InvalidArgumentException('🔞-Regeln verteilt nur die Besitzerin – in der Zentrale (Regeln), mit Passwort + 2FA, nie über eine Freigabe.');   // 📜 wie der Agent (gn-regeln-agent)
     if (!fg_active()) throw new InvalidArgumentException('Auf diesem Server ist noch kein Freigabe-Gerät eingetragen (als root: ghostnode freigabe geraet add <fingerabdruck>) – bitte den Server-Code benutzen.');
     if (sv_critical($action) && !sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     $r = fg_create($me, $action, $arg, false);
@@ -289,10 +305,14 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     $tf = (string)$r['action'] === 'twofa_senken';   // 🔐 2FA-Hebel senken (inc/core/twofa.php, TWOFA_FG_ACTION)
     $gs = (string)$r['action'] === FG_STRIP_ACTION;   // 🔞 *** an / Vorschau erlauben (inc/admin/darkroom_card.php)
     $c18 = (string)$r['action'] === FG_CH18_ACTION;   // 🔞 GhostStrip Chat nach Not-Aus freigeben (inc/modules/chat18.php)
-    if ($age || $dr || $tf || $gs || $c18) {   // 🔞/🔐 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
+    $pp = (string)$r['action'] === FG_PP_ACTION;   // 🔞 18++ vergeben (inc/modules/adultpp.php)
+    $acc18 = (string)$r['action'] === FG_ACC18_ACTION;   // 🔞 Verified 18+ am Konto ohne Nexus (inc/modules/age18acc.php)
+    if ($age || $dr || $tf || $gs || $c18 || $pp || $acc18) {   // 🔞/🔐 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
         $own = adm_owner_id();
         if ($own <= 0 || (int)$u['id'] !== $own || (int)($dev['user_id'] ?? 0) !== $own || (int)$r['requester_id'] !== $own) {
-            fg_log(($c18 ? 'GhostStrip Chat' : ($gs ? 'GhostStrip' : ($tf ? '2FA-Hebel' : ($dr ? 'Darkroom-Sperre' : '18+-Freigabe')))) . ': Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
+            fg_log(($pp ? '18++' : ($c18 ? 'GhostStrip Chat' : ($gs ? 'GhostStrip' : ($tf ? '2FA-Hebel' : ($dr ? 'Darkroom-Sperre' : '18+-Freigabe'))))) . ': Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
+            if ($pp) throw new AdmError(403, '18++ bestätigt nur die Besitzerin auf ihrem eigenen Gerät.');
+            if ($acc18) throw new AdmError(403, 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.');
             if ($c18) throw new AdmError(403, 'Die 🔞-Räume nach einem Not-Aus gibt nur die Besitzerin auf ihrem eigenen Gerät frei.');
             throw new AdmError(403, $gs ? 'GhostStrip schaltet nur die Besitzerin auf ihrem eigenen Gerät frei.' : ($tf ? 'Das Senken des 2FA-Schutzes bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : ($dr ? 'Die Darkroom-Sperre „weich“ bestätigt nur die Besitzerin auf ihrem eigenen Gerät.' : 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.')));
         }
@@ -338,6 +358,8 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     if ($tf) return fg_2fa_apply($u, $dev, $r, $fp);
     if ($gs) return fg_strip_apply($u, $dev, $r, $fp);
     if ($c18) return fg_ch18_apply($u, $dev, $r, $fp);
+    if ($pp) return fg_pp_apply($u, $dev, $r, is_array($extra) ? (array)($extra['pp'] ?? []) : [], $fp);
+    if ($acc18) return fg_acc18_apply($u, $dev, $r, is_array($extra) ? (array)($extra['acc18'] ?? []) : [], $fp);
     if ((string)$r['action'] === FG_MAINT_ACTION) return fg_maint_apply($u, $dev, $r, $fp);
     try {
         sv_job_write((string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], '',
@@ -377,6 +399,54 @@ function fg_age_apply(array $u, array $dev, array $r, array $g, string $fp): arr
     log_record_nsfw('Nexus: 18+ manuell vergeben (Besitzerin, Geräte-Freigabe)', ['actor_id' => (int)$u['id'], 'actor' => (string)$u['username'], 'target' => $vid,
         'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note . ' · Gerät ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…', 'level' => 'warn']);
     fg_log('freigegeben (18+ manuell eingetragen)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
+    return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – Verified 18+ ist bis ' . date('d.m.Y', $until) . ' eingetragen. NSFW schaltet die Person selbst ein.'];
+}
+
+/**
+ * 🔞 freigegebene 18++-Vergabe eintragen (Signatur + Fingerabdruck + Besitzerin sind in fg_decide geprüft). Die Angaben aus „extra“ müssen
+ * genau zum signierten Argument passen (Konto, Tage, Hash der Notiz); eigene Anfrage der Besitzerin (self_req 1). pp_apply prüft Ziel,
+ * Verified 18+ und Not-Aus noch einmal. Ergebnis in agent_state (fg_sync lässt die Zeile aus).
+ */
+function fg_pp_apply(array $u, array $dev, array $r, array $g, string $fp): array {
+    require_once __DIR__ . '/adultpp.php';
+    $db = site_db();
+    $uid = (int)($g['uid'] ?? 0); $days = (int)($g['days'] ?? 0); $note = (string)($g['note'] ?? ''); $by = (string)($g['by'] ?? ''); $ticket = (int)($g['ticket'] ?? 0);
+    $db->prepare("UPDATE admin_approvals SET extra = '' WHERE id = ?")->execute([(int)$r['id']]);
+    try {
+        if ($uid <= 0 || $by === '' || (int)$r['self_req'] !== 1 || !hash_equals((string)$r['arg'], pp_fg_arg($uid, $days, $note))) throw new PpError('Die gespeicherten Angaben passen nicht zur bestätigten Anfrage.');
+        $until = pp_apply($uid, $days, $note, $by, $ticket);
+    } catch (Throwable $e) {
+        $msg = $e instanceof PpError ? $e->getMessage() : 'Interner Fehler.';
+        $db->prepare("UPDATE admin_approvals SET agent_state = 'Fehler', agent_note = ? WHERE id = ?")->execute([mb_substr($msg, 0, 200), (int)$r['id']]);
+        fg_log('18++ konnte nicht eingetragen werden', $r, $u, $msg, 'fehler');
+        throw new AdmError(409, $msg);
+    }
+    $db->prepare("UPDATE admin_approvals SET agent_state = 'angewendet', agent_note = ? WHERE id = ?")->execute(['18++ bis ' . date('d.m.Y', $until), (int)$r['id']]);
+    pp_log('18++ vergeben (Besitzerin, Geräte-Freigabe)', ['actor_id' => (int)$u['id'], 'actor' => (string)$u['username'], 'target' => '#' . $uid,
+        'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note . ' · Gerät ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…', 'level' => 'warn']);
+    fg_log('freigegeben (18++ eingetragen)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
+    return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – 18++ ist bis ' . date('d.m.Y', $until) . ' eingetragen.'];
+}
+
+/** 🔞 freigegebene manuelle 18+-Freigabe am Webseiten-Konto eintragen (wie fg_pp_apply; acc18_apply prüft Ziel erneut) */
+function fg_acc18_apply(array $u, array $dev, array $r, array $g, string $fp): array {
+    require_once __DIR__ . '/age18acc.php';
+    $db = site_db();
+    $uid = (int)($g['uid'] ?? 0); $days = (int)($g['days'] ?? 0); $note = (string)($g['note'] ?? ''); $by = (string)($g['by'] ?? '');
+    $db->prepare("UPDATE admin_approvals SET extra = '' WHERE id = ?")->execute([(int)$r['id']]);
+    try {
+        if ($uid <= 0 || $by === '' || (int)$r['self_req'] !== 1 || !hash_equals((string)$r['arg'], acc18_fg_arg($uid, $days, $note))) throw new Acc18Error('Die gespeicherten Angaben passen nicht zur bestätigten Anfrage.');
+        $until = acc18_apply($uid, $days, $note, $by);
+    } catch (Throwable $e) {
+        $msg = $e instanceof Acc18Error ? $e->getMessage() : 'Interner Fehler.';
+        $db->prepare("UPDATE admin_approvals SET agent_state = 'Fehler', agent_note = ? WHERE id = ?")->execute([mb_substr($msg, 0, 200), (int)$r['id']]);
+        fg_log('18+-Freigabe (Konto) konnte nicht eingetragen werden', $r, $u, $msg, 'fehler');
+        throw new AdmError(409, $msg);
+    }
+    $db->prepare("UPDATE admin_approvals SET agent_state = 'angewendet', agent_note = ? WHERE id = ?")->execute(['18+ bis ' . date('d.m.Y', $until), (int)$r['id']]);
+    acc18_log('Konto: 18+ manuell vergeben (Besitzerin, Geräte-Freigabe)', ['actor_id' => (int)$u['id'], 'actor' => (string)$u['username'], 'target' => '#' . $uid,
+        'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note . ' · Gerät ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…', 'level' => 'warn']);
+    fg_log('freigegeben (18+ am Konto eingetragen)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
     return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – Verified 18+ ist bis ' . date('d.m.Y', $until) . ' eingetragen. NSFW schaltet die Person selbst ein.'];
 }
 

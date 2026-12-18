@@ -14,6 +14,7 @@
  * - Verweigerte Versuche landen als „security“ im Protokoll.
  */
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/../modules/ghostvpn.php';   // 🛡 GhostVPN-Wand: ohne eigenes VPN-Gerät sind RootAdmin/SuperAdmin bei „Pflicht“ normale Admins
 
 const ROLE_KINDS = ['normal' => 'Normal', 'trenner' => 'Trenner', 'farbe' => 'Farbrolle', 'verwaltet' => 'Verwaltet', 'gast' => 'Gast (ohne Konto)'];
 /**
@@ -50,7 +51,7 @@ const ROLE_ACCESS_PERMS = [
 const ROLE_OWNER_TOGGLE_PERMS = ['chat.create'];
 /** verwaltete Rollen: Kennung => [Quelle (Anzeige), öffentlich sichtbar?] */
 const ROLE_MANAGED = [
-    'verified18' => ['Nexus-Altersverifizierung (Verified 18+)', false],
+    'verified18' => ['Altersverifizierung (Verified 18+: Nexus oder manuell durch die Besitzerin)', false],
     'vrchat'     => ['VRChat-Verknüpfung (Nexus)', true],
     'supporter'  => ['Nexus-Lizenz-Tag „Supporter“ / „Early Supporter“ oder Ko-fi-Mitgliedschaft – nur ein Dank-Abzeichen, ohne Vorteile', true],
     'gameserver_nutzer' => ['genehmigter Gameserver-Antrag (inc/modules/gsantrag.php) – gibt nur die Anmeldung im Gameserver-Panel', false],
@@ -84,7 +85,7 @@ const ROLE_PERM_TITLES = [
     'tutorials.review' => 'Tutorials prüfen', 'spaces.manage' => 'Community-Räume', 'automod.review' => 'Auto-Moderation prüfen',
     'avatars.moderate' => 'Profilbilder moderieren', 'upload.moderate' => 'Uploads moderieren', 'automod.manage' => 'Auto-Moderation einstellen', 'mail.send' => 'Mails senden',
     'mail.webmail' => 'Webmail', 'mail.admin' => 'Admin-Postfach', 'bans.manage' => 'Banne & Sperren', 'status.manage' => 'Status-Hinweise',
-    'instagram.manage' => 'Instagram', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'GhostPictures (Pixelfed)', 'chat.access' => '💬 GhostChat', 'chat.create' => '💬 GhostChat: Räume erstellen', 'gamehub.moderate' => 'GhostGames moderieren',
+    'instagram.manage' => 'Instagram', 'rules.manage' => '📜 Regeln', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'GhostPictures (Pixelfed)', 'chat.access' => '💬 GhostChat', 'chat.create' => '💬 GhostChat: Räume erstellen', 'gamehub.moderate' => 'GhostGames moderieren',
     'darkroom.access' => '🔞 Darkroom',
     'chat18.moderate' => '🔞 GhostStrip Chat moderieren',
 ];
@@ -233,8 +234,11 @@ function roles_su_holders(string $norm): array {
  * Die Liste kennt nur Namen: gibt es mehr als ein Konto mit diesem Namen (z. B. „Ärger“/„ärger“ – SQLite-NOCASE trennt Umlaute)
  * oder ist dieses Konto nicht das eine, ist niemand RootAdmin (fail closed – nie die falsche Person).
  */
-function roles_is_superuser(?array $u): bool {
+function roles_is_superuser(?array $u, bool $raw = false): bool {
     if (!$u || !empty($u['preview'])) return false;
+    // 🛡 GhostVPN-Wand (inc/modules/ghostvpn.php): bei „Pflicht“ ohne eigenes VPN-Gerät kein RootAdmin – nur Web-Anfragen der Person selbst,
+    // nie die Besitzerin, nie oauth.php. $raw = true: Liste ohne Wand (Hinweise, Konsole).
+    if (!$raw && function_exists('vpn_wall_demotes') && vpn_wall_demotes($u)) return false;
     $name = roles_su_norm((string)($u['username'] ?? ''));
     if ($name === '') return false;
     try {
@@ -366,9 +370,14 @@ function roles_is_owner(array $u): bool { $o = roles_owner_id(); return $o > 0 &
 function roles_rank(array $u): int {
     if (roles_is_owner($u)) return PHP_INT_MAX;
     $rows = isset($u['roles']) && empty($u['preview']) ? $u['roles'] : roles_user_rows((int)($u['id'] ?? 0));
+    $wall = function_exists('vpn_wall_demotes') && vpn_wall_demotes($u);   // 🛡 GhostVPN „Pflicht“ ohne eigenes Gerät: SuperAdmin zählt wie Admin
     $m = 0;
-    foreach ($rows as $r) if (role_kind($r) === 'normal') $m = max($m, (int)$r['position']);
+    foreach ($rows as $r) if (role_kind($r) === 'normal') $m = max($m, $wall && role_is_super($r) ? roles_admin_position() : (int)$r['position']);
     return $m;
+}
+/** Rang der Admin-Systemrolle (höchste Systemrolle außer SuperAdmin) – so hoch steht ein SuperAdmin ohne GhostVPN bei „Pflicht“ */
+function roles_admin_position(): int {
+    try { return (int)site_db()->query("SELECT MAX(position) FROM roles WHERE is_system = 1 AND slug <> 'superadmin'")->fetchColumn(); } catch (Throwable $e) { return 0; }
 }
 function roles_rank_of_uid(int $uid): int { $u = user_load($uid); return $u ? roles_rank($u) : 0; }
 

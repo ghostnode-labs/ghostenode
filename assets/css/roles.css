@@ -178,3 +178,13 @@
 .tf-gate-act { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0; }
 .tf-gate-act .btn { min-height: 44px; }
 .tf-gate-out { margin-top: 12px; }
+/* 🔞 „＋ 18+ manuell freigeben…“ direkt im Reiter Mitglieder der Rolle „Verified 18+“ (aufklappend, kein Umweg) */
+.rl-age { display: block; }
+.rl-age > summary { list-style: none; cursor: pointer; display: inline-flex; }
+.rl-age > summary::-webkit-details-marker { display: none; }
+.rl-ageform { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 10px 0 4px; padding: 12px; border: 1px solid var(--border-color); border-radius: 8px; max-width: 560px; }
+.rl-ageform label { font-size: .85rem; }
+.rl-ageform input[type=text], .rl-ageform input[type=number], .rl-ageform select { width: 100%; box-sizing: border-box; min-height: 32px; }
+.rl-ageform .rl-chk { display: flex; gap: 8px; align-items: center; min-height: 28px; }
+.rl-ageform .rl-chk input { width: auto; }
+.rl-ageform .rl-step { display: flex; flex-wrap: wrap; gap: 6px; }

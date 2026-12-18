@@ -153,11 +153,12 @@ function vo_vrc_part(int $uid): array {
         $st = vrc_db()->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?');
         $st->execute([$uid]);
         $vid = strtolower((string)$st->fetchColumn());
-        if ($vid === '' || !nx_uid_ok($vid)) return $out;
+        require_once __DIR__ . '/age18acc.php';   // EINE 18+-Quelle: Nexus oder manuelle Freigabe der Besitzerin am Konto
+        if ($vid === '' || !nx_uid_ok($vid)) { $out['v18'] = v18_allowed(['id' => $uid]); return $out; }
         $out['vrc_id'] = $vid;
         $a = nx_account($vid);
         if ($a && !empty($a['banned'])) { $out['banned'] = true; return $out; }
-        if ($a) $out['v18'] = nx_nsfw_allowed($a);
+        $out['v18'] = v18_allowed(['id' => $uid]);
         require_once __DIR__ . '/clubs.php';
         if (!empty(nc_sanction($vid)['banned'])) return $out;   // für die Community gesperrt → keine Club-Kanäle
         $q = cl_db()->prepare("SELECT c.id, m.role FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.vrc_id = ? AND m.status = 'active' AND c.status = 'active'");

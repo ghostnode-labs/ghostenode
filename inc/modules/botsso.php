@@ -41,14 +41,8 @@ const BOTSSO_SITE_PERMS = ['discord.manage', 'calendar.edit', 'calendar.private'
  * eingeschaltetem NSFW-Schalter, nicht gesperrt (dieselbe Prüfung wie überall im 18+-Bereich: nx_nsfw_allowed). Ohne Netz.
  */
 function botsso_verified18(array $u, bool $ignorePanic = false): bool {
-    try {
-        require_once __DIR__ . '/nexusacct.php';
-        $acc = vrc_account((int)($u['id'] ?? 0));
-        $vid = strtolower((string)($acc['vrc_id'] ?? ''));
-        if (!$acc || !nx_uid_ok($vid)) return false;
-        $a = nx_account($vid);
-        return $a !== null && empty($a['banned']) && nx_nsfw_allowed($a, $ignorePanic);
-    } catch (Throwable $e) { return false; }
+    // 2026-12-18: EINE Quelle – Nexus-Verifizierung ODER manuelle Freigabe der Besitzerin am Webseiten-Konto (inc/modules/age18acc.php, v18_allowed)
+    try { require_once __DIR__ . '/age18acc.php'; return v18_allowed($u, $ignorePanic); } catch (Throwable $e) { return false; }
 }
 /** Recht „nsfw18“ fürs Bot-Dashboard: Verified 18+ UND das NSFW-Recht der Webseite (nsfw.browse) – nie aus einer Selbstauskunft */
 function botsso_nsfw18(array $u, bool $ignorePanic = false): bool {   // $ignorePanic nur für „Panik wieder aufheben“ (sonst könnte sie niemand mehr aufheben)

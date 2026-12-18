@@ -1,0 +1,426 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 🛡 GhostVPN (#89, Besitzerin 2026-12-18) – Webseiten-Seite. Eigene Umsetzung für GhostNode Labs.
+ * Gelesen, nichts übernommen: WireGuard-Whitepaper („Cryptokey Routing“: ein Paket aus dem Tunnel mit Quell-IP X kommt nur vom Peer,
+ * dessen AllowedIPs X enthält), wg(8), Apache mod_remoteip (RemoteIPInternalProxy).
+ *
+ * Der Root-Server (server/module/73-vpn.sh, Block „gn-vpn“) betreibt WireGuard (Schnittstelle gn0) und schreibt die Peer-Liste OHNE
+ * Schlüssel nach /var/lib/ghostnode/vpn.json (root:<Web-Gruppe> 0640). Jeder Peer gehört genau einem Webseiten-Konto (konto_id) und hat eine
+ * feste Adresse aus VPN_NET4/VPN_NET6. Die Webseite liest nur diese Datei – sie startet, ändert oder kennt nie einen Schlüssel.
+ *
+ * „Über das VPN“ heißt hier: Quell-Adresse der Anfrage (client_ip() = REMOTE_ADDR; hinter nginx setzt Apache mod_remoteip sie aus dem
+ * vertrauenswürdigen Proxy 127.0.0.1 – NIE ein Kopf des Browsers wie X-Forwarded-For/X-Real-IP direkt) liegt im VPN-Bereich UND gehört dem
+ * Peer des angemeldeten Kontos UND der Peer ist nicht entzogen. „Irgendeine VPN-IP“ reicht nie.
+ *
+ * Wozu:
+ *  1. Wand (Einstellung vpn_modus: aus | hinweis (Standard) | pflicht): bei „pflicht“ sind RootAdmin/SuperAdmin ohne eigenen VPN-Peer nur
+ *     normale Admins (roles_is_superuser → false, roles_rank ohne SuperAdmin). Gilt nur für Web-Anfragen der angemeldeten Person, nie für
+ *     root/Cron/Abgleiche, nie für oauth.php (Anmeldungen bei Diensten – GhostServers/Pelican-Admin bleibt unberührt, Besitzerin:
+ *     „Pelican admin nicht“). Die Besitzerin ist nie betroffen (Freifahrtschein).
+ *  2. Zweiter Faktor beim Step-up der Zentrale (sv_stepup): Passwort + eigener VPN-Peer statt Code/Passkey. AUSNAHMEN (bleiben Passwort + echte
+ *     2FA, sv_stepup_ok($u, true)): RootAdmin/SuperAdmin vergeben/entziehen, VPN-Geräte entziehen und Wand-Schalter, 2FA-Einstellungen und der
+ *     feste Boden (TWOFA_HARD_FLOOR: twofa_fresh_ok – phpMyAdmin, Backups; Zugänge/Cloud-Ziele, Dienste, Admin-Geräte). Manuelle 18+/18++-Vergabe:
+ *     Passwort + 2FA ODER eigener VPN-Peer (adult_stepup_require, Besitzerin 2026-12-18 – die einzige ausdrücklich erlaubte Stelle im festen Boden).
+ *     Der Login selbst bleibt unverändert.
+ *  3. Notfall „🛡 VPN-Wand ausschalten (3FA)“: ohne VPN nur die Besitzerin mit Passwort + TOTP + dritter Faktor (heute: Einmal-Notfallcode von
+ *     der Konsole; vorbereitet: Passkey/Sicherheitsschlüssel mit Prüfung am Gerät, vpn_third_factor). Höchstens VPN_RATE_MAX Versuche je Stunde,
+ *     danach 1 h gesperrt; jede Nutzung im Audit und per Mail an die Besitzerin; die Wand geht nach vpn_wand_stunden (Standard 24) wieder an.
+ */
+
+const VPN_NET4 = '10.77.0.0/24';               // fest (Server .1, „split“ .2–.127, „voll“ .128–.254) – gleich im Root-Script
+const VPN_NET6 = 'fd47:6e76:706e::/64';        // fest (ULA), Server ::1, Peer ::<letztes Oktett der IPv4 hexadezimal>
+const VPN_MODES = ['aus' => 'Aus', 'hinweis' => 'Hinweis', 'pflicht' => 'Pflicht'];
+const VPN_MODE_DEFAULT = 'hinweis';            // niemand sperrt sich aus
+const VPN_WAND_STD_DEFAULT = 24;               // Stunden, bis die Wand nach dem Notfall wieder angeht
+const VPN_WAND_STD_MAX = 168;
+const VPN_RATE_MAX = 3;                        // Fehlversuche je Stunde für den Notfall-Login, danach 1 h Sperre
+const VPN_RATE_WINDOW = 3600;
+const VPN_PEER_NAME_RX = '/^[a-z0-9][a-z0-9-]{0,31}$/';
+if (!defined('VPN_JSON')) define('VPN_JSON', '/var/lib/ghostnode/vpn.json');                 // Tests lenken auf einen Wegwerf-Ordner um
+if (!defined('VPN_SPOOL')) define('VPN_SPOOL', '/var/lib/ghostnode/vpn-entzug');             // Anstoß für den Root-Abgleich (Inhalt egal)
+
+class VpnError extends RuntimeException {}
+
+function vpn_now(): int { return (int)($GLOBALS['__vpn_now'] ?? time()); }   // Tests: $GLOBALS['__vpn_now']
+
+// ---------------------------------------------------------------- Adressen
+
+/** Adresse normalisieren (IPv4-gemappte IPv6 → IPv4) oder '' */
+function vpn_ip_norm(string $ip): string {
+    $ip = trim($ip);
+    if ($ip === '' || strlen($ip) > 45) return '';
+    $b = @inet_pton($ip);
+    if ($b === false) return '';
+    if (strlen($b) === 16 && substr($b, 0, 12) === "\0\0\0\0\0\0\0\0\0\0\xff\xff") $b = substr($b, 12);
+    return (string)inet_ntop($b);
+}
+/** liegt $ip in CIDR $net? */
+function vpn_cidr_has(string $net, string $ip): bool {
+    [$base, $len] = array_pad(explode('/', $net, 2), 2, '');
+    $a = @inet_pton($base); $b = @inet_pton($ip);
+    if ($a === false || $b === false || strlen($a) !== strlen($b) || !ctype_digit($len)) return false;
+    $len = (int)$len; $bytes = intdiv($len, 8); $bits = $len % 8;
+    if ($len > strlen($a) * 8) return false;
+    if (substr($a, 0, $bytes) !== substr($b, 0, $bytes)) return false;
+    if ($bits === 0) return true;
+    $m = (0xff << (8 - $bits)) & 0xff;
+    return (ord($a[$bytes]) & $m) === (ord($b[$bytes]) & $m);
+}
+function vpn_in_range(string $ip): bool {
+    $ip = vpn_ip_norm($ip);
+    return $ip !== '' && (vpn_cidr_has(VPN_NET4, $ip) || vpn_cidr_has(VPN_NET6, $ip));
+}
+/**
+ * Quell-Adresse der Anfrage – NUR REMOTE_ADDR (client_ip()); Köpfe wie X-Forwarded-For/X-Real-IP liefern hier nie eine Adresse.
+ * Prüfung 2026-12-18 (nur einschränkend): hinter nginx setzt Apache mod_remoteip REMOTE_ADDR aus X-Forwarded-For und geht dabei über den
+ * vertrauenswürdigen Proxy 127.0.0.1 HINWEG weiter nach links. Eine Anfrage vom Server selbst (127.0.0.1 → nginx) mit eigenem
+ * „X-Forwarded-For: 10.77.0.x“ käme so als VPN-Adresse an. nginx überschreibt X-Real-IP immer mit seiner echten Gegenstelle – weicht ein
+ * vorhandener X-Real-IP von REMOTE_ADDR ab, gilt die Anfrage nicht als VPN (''), sie wird dadurch nie „mehr“ VPN.
+ */
+function vpn_request_ip(): string {
+    $ip = vpn_ip_norm(function_exists('client_ip') ? client_ip() : (string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    $real = $_SERVER['HTTP_X_REAL_IP'] ?? null;   // einzige gelesene Kopfzeile – nur zum Ablehnen
+    if ($ip !== '' && $real !== null && vpn_ip_norm((string)$real) !== $ip) return '';
+    return $ip;
+}
+
+// ---------------------------------------------------------------- Peer-Liste vom Root-Server
+
+/** vpn.json lesen und prüfen (root-eigen, für niemanden sonst beschreibbar; Tests: VPN_JSON_TRUST_TEST) – Fehler → null (fail closed) */
+function vpn_state(bool $reset = false): ?array {
+    static $memo = false;
+    if ($reset) $memo = false;
+    if ($memo !== false) return $memo;
+    $memo = null;
+    $f = VPN_JSON;
+    if (!@is_file($f) || @is_link($f)) return null;
+    if (!defined('VPN_JSON_TRUST_TEST')) {
+        $st = @stat($f);
+        if (!$st || (int)$st['uid'] !== 0 || ((int)$st['mode'] & 0022)) return null;   // nur root darf schreiben
+    }
+    $raw = @file_get_contents($f, false, null, 0, 262144);
+    $j = is_string($raw) ? json_decode($raw, true) : null;
+    if (!is_array($j) || (int)($j['v'] ?? 0) !== 1) return null;
+    $peers = [];
+    foreach ((array)($j['peers'] ?? []) as $p) {
+        if (!is_array($p)) continue;
+        $name = (string)($p['name'] ?? ''); $pub = (string)($p['pub'] ?? '');
+        $ip4 = vpn_ip_norm((string)($p['ip4'] ?? '')); $ip6 = vpn_ip_norm((string)($p['ip6'] ?? ''));
+        $kid = $p['konto_id'] ?? 0;
+        if (!preg_match(VPN_PEER_NAME_RX, $name) || !preg_match('#^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$#', $pub)) continue;
+        if (!is_int($kid) || $kid <= 0) continue;
+        if ($ip4 === '' || !vpn_cidr_has(VPN_NET4, $ip4) || ($ip6 !== '' && !vpn_cidr_has(VPN_NET6, $ip6))) continue;
+        // nie die Adressen des Servers selbst (.1 / ::1) oder Netz/Broadcast – sonst zählten Anfragen vom Server über gn0 als Gerät
+        $last = (int)substr($ip4, strrpos($ip4, '.') + 1);
+        if ($last < 2 || $last > 254 || ($ip6 !== '' && in_array($ip6, [vpn_ip_norm('fd47:6e76:706e::'), vpn_ip_norm('fd47:6e76:706e::1')], true))) continue;
+        $peers[] = ['name' => $name, 'pub' => $pub, 'konto_id' => $kid, 'konto' => mb_substr((string)($p['konto'] ?? ''), 0, 40),
+            'ip4' => $ip4, 'ip6' => $ip6, 'profil' => ($p['profil'] ?? '') === 'voll' ? 'voll' : 'split',
+            'created' => is_int($p['created'] ?? null) ? $p['created'] : 0, 'handshake' => is_int($p['handshake'] ?? null) ? $p['handshake'] : 0];
+    }
+    $memo = ['installed' => !empty($j['installed']), 'time' => is_int($j['time'] ?? null) ? $j['time'] : 0, 'port' => is_int($j['port'] ?? null) ? $j['port'] : 0,
+        'endpoint' => mb_substr((string)($j['endpoint'] ?? ''), 0, 120), 'peers' => $peers];
+    return $memo;
+}
+/** entzogene Peers (öffentliche Schlüssel) – Fehler → null (dann zählt kein Peer) */
+function vpn_revoked(): ?array {
+    try {
+        $out = [];
+        foreach (site_db()->query('SELECT pub FROM vpn_entzug')->fetchAll(PDO::FETCH_COLUMN) as $p) $out[(string)$p] = true;
+        return $out;
+    } catch (Throwable $e) { return null; }
+}
+/** Peer zur Adresse (nicht entzogen) oder null */
+function vpn_peer_for_ip(string $ip): ?array {
+    $ip = vpn_ip_norm($ip);
+    if ($ip === '' || !vpn_in_range($ip)) return null;
+    $s = vpn_state(); $rev = vpn_revoked();
+    if (!$s || empty($s['installed']) || $rev === null) return null;   // „ghostnode vpn remove“: Geräte-Dateien bleiben, zählen aber nicht mehr
+    foreach ($s['peers'] as $p) {
+        if ($ip !== $p['ip4'] && ($p['ip6'] === '' || $ip !== $p['ip6'])) continue;
+        return isset($rev[$p['pub']]) ? null : $p;
+    }
+    return null;
+}
+/** kommt DIESE Anfrage über den eigenen (an das Konto gebundenen, nicht entzogenen) Peer? → Peer oder null */
+function vpn_own_peer(?array $u): ?array {
+    if (!$u || empty($u['id']) || !empty($u['preview'])) return null;
+    static $memo = [];
+    $ip = vpn_request_ip();
+    $k = (int)$u['id'] . '|' . $ip;
+    if (array_key_exists($k, $memo) && empty($GLOBALS['__vpn_nomemo'])) return $memo[$k];
+    $p = vpn_peer_for_ip($ip);
+    return $memo[$k] = ($p && $p['konto_id'] === (int)$u['id']) ? $p : null;
+}
+/** Peers eines Kontos (nicht entzogen) */
+function vpn_peers_of(int $uid): array {
+    $s = vpn_state(); $rev = vpn_revoked() ?? [];
+    return $s ? array_values(array_filter($s['peers'], fn($p) => $p['konto_id'] === $uid && !isset($rev[$p['pub']]))) : [];
+}
+
+// ---------------------------------------------------------------- Wand (aus / Hinweis / Pflicht)
+
+function vpn_mode(): string { $m = function_exists('setting') ? setting('vpn_modus', VPN_MODE_DEFAULT) : VPN_MODE_DEFAULT; return isset(VPN_MODES[$m]) ? $m : VPN_MODE_DEFAULT; }
+function vpn_wand_hours(): int { $h = (int)(function_exists('setting') ? setting('vpn_wand_stunden', (string)VPN_WAND_STD_DEFAULT) : VPN_WAND_STD_DEFAULT); return $h >= 1 && $h <= VPN_WAND_STD_MAX ? $h : VPN_WAND_STD_DEFAULT; }
+/** Wand vorübergehend aus bis (0 = nicht) – abgelaufen → wird hier wieder eingeschaltet und protokolliert */
+function vpn_wand_until(): int {
+    $b = (int)(function_exists('setting') ? setting('vpn_wand_bis', '0') : 0);
+    if ($b <= 0) return 0;
+    if ($b > vpn_now()) return $b;
+    try {
+        set_setting('vpn_wand_bis', '0');   // zuerst zurücksetzen (audit() lädt ggf. das Konto → kein zweiter Durchlauf)
+        audit('GhostVPN: Wand automatisch wieder an', 'Notfall-Zeit abgelaufen', 'security', ['id' => null, 'username' => 'System']);
+    } catch (Throwable $e) { /* nie die Seite stoppen */ }
+    return 0;
+}
+/** gilt jetzt: aus | hinweis | pflicht (Pflicht mit laufendem Notfall → Hinweis) */
+function vpn_mode_effective(): string {
+    $m = vpn_mode();
+    if ($m === 'pflicht' && vpn_wand_until() > 0) return 'hinweis';
+    return $m;
+}
+/** Web-Anfrage? (CLI = root/Cron/Tests ohne Haken: nie die Wand) */
+function vpn_web_context(): bool { return PHP_SAPI !== 'cli' || !empty($GLOBALS['__vpn_web']); }
+function vpn_session_uid(): int { return (int)($_SESSION['auth']['uid'] ?? 0); }
+function vpn_owner_id(): int {
+    static $o = null;
+    if ($o === null || !empty($GLOBALS['__vpn_nomemo'])) { try { $o = function_exists('auth_owner_id') ? auth_owner_id() : 0; } catch (Throwable $e) { $o = 0; } }
+    return $o;
+}
+/** Skripte, für die die Wand nie gilt: Anmeldungen bei Diensten (OIDC) – GhostServers/Pelican-Admin und andere Dienste bleiben unberührt */
+const VPN_WALL_FREE_SCRIPTS = ['oauth.php'];
+/**
+ * Stuft die Wand dieses Konto JETZT herunter? (nur „pflicht“, nur Web-Anfrage der angemeldeten Person selbst, nie die Besitzerin, nie oauth.php,
+ * nur ohne eigenen VPN-Peer). Ohne Rechte-Auflösung (wird aus roles_is_superuser/roles_rank aufgerufen). Fehler → herunterstufen (fail closed).
+ */
+function vpn_wall_demotes(?array $u): bool {
+    if (!$u || empty($u['id']) || !empty($u['preview'])) return false;
+    if (!vpn_web_context()) return false;
+    if (vpn_session_uid() <= 0 || vpn_session_uid() !== (int)$u['id']) return false;
+    if (in_array(basename((string)($_SERVER['SCRIPT_NAME'] ?? '')), VPN_WALL_FREE_SCRIPTS, true)) return false;
+    try {
+        if ((int)$u['id'] === vpn_owner_id()) return false;   // 👑 Besitzerin: nie ausgesperrt
+        if (vpn_mode_effective() !== 'pflicht') return false;
+        return vpn_own_peer($u) === null;
+    } catch (Throwable $e) { return true; }
+}
+/** RootAdmin oder SuperAdmin ohne die Wand? (für Hinweise) */
+function vpn_is_elevated(array $u): bool {
+    try {
+        if (function_exists('roles_is_superuser') && roles_is_superuser($u, true)) return true;
+        foreach (roles_user_rows((int)$u['id']) as $r) if (role_is_super($r)) return true;
+    } catch (Throwable $e) { /* nein */ }
+    return false;
+}
+/** Hinweis für die Zentrale ('' = keiner) */
+function vpn_banner(?array $u): string {
+    if (!$u || empty($u['id']) || !empty($u['preview']) || (int)$u['id'] === vpn_owner_id() || !vpn_is_elevated($u)) return '';
+    $m = vpn_mode_effective();
+    if ($m === 'aus' || vpn_own_peer($u)) return '';
+    if ($m === 'pflicht') return '🛡 Nur über GhostVPN: RootAdmin- und SuperAdmin-Funktionen sind gesperrt – ohne VPN bist du gerade normaler Admin. Verbinde dein GhostVPN-Gerät und lade die Seite neu.';
+    return '🛡 Hinweis: Du bist nicht über dein GhostVPN-Gerät verbunden. Stellt die Besitzerin auf „Pflicht“, gehen RootAdmin- und SuperAdmin-Funktionen nur noch über GhostVPN.';
+}
+/** Meldung für abgelehnte RootAdmin-Aufträge ('' = nicht wegen der Wand) */
+function vpn_wall_reason(?array $u): string {
+    return $u && vpn_wall_demotes($u) && vpn_is_elevated($u) ? 'Das geht nur über GhostVPN – ohne VPN bist du gerade normaler Admin (Wand „Pflicht“).' : '';
+}
+
+// ---------------------------------------------------------------- Protokoll + Mail an die Besitzerin
+
+function vpn_log(string $action, ?array $actor, string $detail, string $result = 'ok'): void {
+    try {
+        require_once __DIR__ . '/../core/logs.php';
+        log_record('rechte', $action, ['actor_id' => isset($actor['id']) ? (int)$actor['id'] : null, 'actor' => (string)($actor['username'] ?? 'root (Konsole)'),
+            'target' => 'GhostVPN', 'detail' => mb_substr($detail, 0, 300), 'level' => 'warn', 'result' => $result]);
+    } catch (Throwable $e) { try { audit($action, $detail, 'security', $actor); } catch (Throwable $e2) { /* nie stoppen */ } }
+}
+/** Hinweis-Mail an die Besitzerin (nie Codes, nie Schlüssel). Test-Haken: $GLOBALS['__vpn_mail'] = fn($to, $subject, $text) */
+function vpn_mail_owner(string $subject, string $text): bool {
+    try {
+        $o = auth_account();
+        $to = trim((string)($o['email'] ?? ''));
+        if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
+        $text .= "\n\nZeit: " . date('d.m.Y H:i', vpn_now()) . "\nWarst du das nicht? Dann sofort in der Zentrale prüfen (🖥 Server → 🛡 GhostVPN) bzw. auf dem Server: ghostnode vpn wand an\n\nGhostNode · GhostVPN";
+        if (isset($GLOBALS['__vpn_mail']) && is_callable($GLOBALS['__vpn_mail'])) return (bool)($GLOBALS['__vpn_mail'])($to, $subject, $text);
+        require_once __DIR__ . '/pwlink.php';
+        return pwl_mail_default($to, $subject, $text);
+    } catch (Throwable $e) { error_log('ghostvpn: Mail an die Besitzerin fehlgeschlagen – ' . $e->getMessage()); return false; }
+}
+
+// ---------------------------------------------------------------- Besitzerin: Modus, Entzug (Passwort + echte 2FA)
+
+function vpn_is_owner(?array $u): bool { return $u && !empty($u['id']) && empty($u['preview']) && (!isset($u['active']) || (int)$u['active']) && (int)$u['id'] === vpn_owner_id(); }
+/** echte 2FA (Ausnahme der Besitzerin: hier zählt GhostVPN nie als zweiter Faktor) */
+function vpn_require_mfa(array $me, string $what): void {
+    if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
+    if (!sv_stepup_ok($me, true)) throw new VpnError('Bitte zuerst mit Passwort und echter 2FA bestätigen (Code oder Passkey, gilt 5 Minuten) – nötig für ' . $what . '. GhostVPN zählt hier nicht als zweiter Faktor.');
+}
+/** Modus setzen (nur Besitzerin, echte 2FA; „pflicht“ nur über das eigene VPN-Gerät – beweist, dass es geht; senken nur über das eigene VPN, sonst Notfall 3FA) */
+function vpn_set_mode(?array $me, string $mode, ?int $hours = null): string {
+    if (!vpn_is_owner($me)) { vpn_log('GhostVPN: Modus ändern abgelehnt', $me, 'nicht die Besitzerin', 'abgelehnt'); throw new VpnError('Den GhostVPN-Schalter bedient nur die Besitzerin.'); }
+    if (!isset(VPN_MODES[$mode])) throw new VpnError('Ungültiger Modus.');
+    vpn_require_mfa($me, 'den GhostVPN-Schalter');
+    $old = vpn_mode();
+    $rank = ['aus' => 0, 'hinweis' => 1, 'pflicht' => 2];
+    if ($mode === 'pflicht' && !vpn_own_peer($me)) throw new VpnError('„Pflicht“ schaltest du nur über dein eigenes GhostVPN-Gerät ein – so ist sicher, dass das VPN funktioniert.');
+    if ($rank[$mode] < $rank[$old] && $old === 'pflicht' && !vpn_own_peer($me))
+        throw new VpnError('Die Wand senkst du nur über dein GhostVPN-Gerät – ohne VPN: „🛡 VPN-Wand ausschalten (3FA)“.');
+    if ($hours !== null) {
+        if ($hours < 1 || $hours > VPN_WAND_STD_MAX) throw new VpnError('Notfall-Dauer: 1 bis ' . VPN_WAND_STD_MAX . ' Stunden.');
+        set_setting('vpn_wand_stunden', (string)$hours);
+    }
+    set_setting('vpn_modus', $mode);
+    if ($mode !== 'pflicht') set_setting('vpn_wand_bis', '0');
+    vpn_log('GhostVPN: Modus ' . VPN_MODES[$mode], $me, VPN_MODES[$old] . ' → ' . VPN_MODES[$mode] . ($hours !== null ? ' · Notfall-Dauer ' . $hours . ' h' : ''));
+    if ($rank[$mode] < $rank[$old]) vpn_mail_owner('GhostVPN: Wand gesenkt (' . VPN_MODES[$mode] . ')', 'Der GhostVPN-Schalter steht jetzt auf „' . VPN_MODES[$mode] . '“ (vorher „' . VPN_MODES[$old] . '“).');
+    return 'GhostVPN: Modus „' . VPN_MODES[$mode] . '“.';
+}
+/** Gerät (Peer) entziehen: Besitzerin jedes, alle anderen nur eigene – immer echte 2FA. Wirkt auf der Webseite sofort, auf dem Server über den Abgleich. */
+function vpn_revoke(?array $me, string $name): string {
+    if (!$me || empty($me['id']) || !empty($me['preview'])) throw new VpnError('Nicht möglich.');
+    $s = vpn_state();
+    $p = null;
+    foreach ((array)($s['peers'] ?? []) as $x) if ($x['name'] === $name) { $p = $x; break; }
+    if (!$p) throw new VpnError('Dieses Gerät gibt es nicht (mehr).');
+    $owner = vpn_is_owner($me);
+    if (!$owner && $p['konto_id'] !== (int)$me['id']) { vpn_log('GhostVPN: Entzug abgelehnt', $me, $name . ' (fremdes Gerät)', 'abgelehnt'); throw new VpnError('Fremde Geräte entzieht nur die Besitzerin.'); }
+    vpn_require_mfa($me, 'das Entziehen eines GhostVPN-Geräts');
+    $db = site_db();
+    $st = $db->prepare('SELECT COUNT(*) FROM vpn_entzug WHERE pub = ?'); $st->execute([$p['pub']]);
+    if ((int)$st->fetchColumn() === 0)
+        $db->prepare('INSERT INTO vpn_entzug (pub, name, konto_id, by_uid, ts) VALUES (?, ?, ?, ?, ?)')->execute([$p['pub'], $name, $p['konto_id'], (int)$me['id'], vpn_now()]);
+    vpn_spool_poke($name);
+    vpn_log('GhostVPN: Gerät entzogen', $me, $name . ' · Konto #' . $p['konto_id'] . ' · ' . $p['ip4']);
+    vpn_mail_owner('GhostVPN: Gerät entzogen', 'Das GhostVPN-Gerät „' . $name . '“ (Konto #' . $p['konto_id'] . ') wurde entzogen.');
+    return 'Gerät „' . $name . '“ entzogen – zählt ab sofort nicht mehr; der Server trennt es innerhalb weniger Sekunden.';
+}
+/** Anstoß für den Root-Abgleich (systemd-Pfad-Einheit) – Inhalt egal, root liest die Liste aus der Datenbank (tools/vpn.php entzogen) */
+function vpn_spool_poke(string $name): bool {
+    if (!preg_match(VPN_PEER_NAME_RX, $name) || !@is_dir(VPN_SPOOL) || !@is_writable(VPN_SPOOL)) return false;
+    $old = umask(0117);
+    $ok = @file_put_contents(VPN_SPOOL . '/' . $name . '.entzug', (string)vpn_now()) !== false;
+    umask($old);
+    return $ok;
+}
+/** wieder einschalten (Schutz steigt): Besitzerin, ohne Step-up */
+function vpn_wand_on(?array $me, string $via = 'Zentrale'): string {
+    if ($via === 'Zentrale' && !vpn_is_owner($me)) throw new VpnError('Nur die Besitzerin.');
+    set_setting('vpn_wand_bis', '0');
+    vpn_log('GhostVPN: Wand wieder an', $me, 'über ' . $via);
+    return 'Die VPN-Wand ist wieder an.';
+}
+
+// ---------------------------------------------------------------- Notfall: Wand ohne VPN ausschalten (3FA, nur Besitzerin)
+
+/** neuen Einmal-Notfallcode erzeugen (nur Konsole) → Klartext (einmal anzeigen); ältere unbenutzte werden ungültig */
+function vpn_notfallcode_new(string $via = 'Konsole (root)'): string {
+    $alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    $c = '';
+    for ($i = 0; $i < 20; $i++) $c .= $alpha[random_int(0, strlen($alpha) - 1)];
+    $db = site_db();
+    $db->prepare('UPDATE vpn_notfall SET used_at = ? WHERE used_at = 0')->execute([-vpn_now()]);   // ersetzt (negativ = ungültig gemacht)
+    $db->prepare('INSERT INTO vpn_notfall (hash, created, used_at, by_text) VALUES (?, ?, 0, ?)')->execute([hash('sha256', $c), vpn_now(), mb_substr($via, 0, 60)]);
+    vpn_log('GhostVPN: Notfallcode erzeugt', null, 'über ' . $via . ' (frühere unbenutzte Codes ungültig)');
+    vpn_mail_owner('GhostVPN: neuer Notfallcode', 'Auf der Konsole wurde ein neuer Einmal-Notfallcode für „VPN-Wand ausschalten (3FA)“ erzeugt. Frühere, unbenutzte Codes gelten nicht mehr.');
+    return implode('-', str_split($c, 5));
+}
+function vpn_notfallcode_active(): bool {
+    try { return (int)site_db()->query('SELECT COUNT(*) FROM vpn_notfall WHERE used_at = 0')->fetchColumn() > 0; } catch (Throwable $e) { return false; }
+}
+/** Notfallcode prüfen und verbrauchen (genau einmal, auch bei gleichzeitigen Versuchen) */
+function vpn_notfallcode_take(string $code): bool {
+    $c = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code));
+    if (strlen($c) !== 20) return false;
+    $q = site_db()->prepare('UPDATE vpn_notfall SET used_at = ? WHERE hash = ? AND used_at = 0');
+    $q->execute([vpn_now(), hash('sha256', $c)]);
+    return $q->rowCount() === 1;
+}
+/**
+ * Dritter Faktor des Notfall-Logins → Art ('notfallcode') oder ''. EINE Stelle für den dritten Faktor: hier wird später „Passkey/Sicherheits-
+ * schlüssel mit Prüfung am Gerät“ (WebAuthn userVerification = required, UV-Flag geprüft – z. B. YubiKey Bio, Passkey mit Fingerabdruck)
+ * eingehängt (Besitzerin 2026-12-18: noch kein Hardware-Schlüssel – heute nur der Einmal-Notfallcode von der Konsole).
+ */
+function vpn_third_factor(array $full, array $in, bool $consume = true): string {
+    $code = (string)($in['notfallcode'] ?? '');
+    if ($code !== '' && $consume && vpn_notfallcode_take($code)) return 'notfallcode';
+    // vorbereitet: if (!empty($in['wa_uv']) && webauthn_uv_proof_take((int)$full['id'])) return 'passkey_uv';
+    return '';
+}
+function vpn_rate_state(?int $now = null): array {
+    $now = $now ?? vpn_now();
+    $st = site_db()->prepare('SELECT ts FROM vpn_versuche WHERE ok = 0 AND ts > ? ORDER BY ts DESC'); $st->execute([$now - VPN_RATE_WINDOW]);
+    $f = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    $locked = count($f) >= VPN_RATE_MAX ? $f[VPN_RATE_MAX - 1] + VPN_RATE_WINDOW : 0;   // 1 h nach dem Versuch, der die Grenze erreicht hat
+    return ['fails' => count($f), 'locked_until' => $locked > $now ? $locked : 0];
+}
+function vpn_rate_note(array $me, bool $ok, string $why): void {
+    site_db()->prepare('INSERT INTO vpn_versuche (user_id, ip, ts, ok, why) VALUES (?, ?, ?, ?, ?)')
+        ->execute([(int)($me['id'] ?? 0), mb_substr(function_exists('client_ip') ? client_ip() : (string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45), vpn_now(), $ok ? 1 : 0, mb_substr($why, 0, 80)]);
+}
+/**
+ * „🛡 VPN-Wand ausschalten (3FA)“: Passwort + TOTP-Code + dritter Faktor, nur die Besitzerin, nur bei „Pflicht“. Erfolg → Wand für
+ * vpn_wand_stunden aus (Modus bleibt „Pflicht“ und greift danach von selbst wieder). → Meldung; wirft VpnError (Grund ohne Hinweis, welcher Faktor).
+ */
+function vpn_notfall_off(?array $me, array $in): string {
+    if (!vpn_is_owner($me)) { vpn_log('GhostVPN: Notfall-Login abgelehnt', $me, 'nicht die Besitzerin', 'abgelehnt'); throw new VpnError('Den Notfall-Login hat nur die Besitzerin.'); }
+    if (vpn_mode() !== 'pflicht') throw new VpnError('Die VPN-Wand ist nicht auf „Pflicht“ – es gibt nichts auszuschalten.');
+    $r = vpn_rate_state();
+    if ($r['locked_until'] > 0) throw new VpnError('Zu viele Fehlversuche – der Notfall-Login ist bis ' . date('H:i', $r['locked_until']) . ' Uhr gesperrt.');
+    $full = user_load((int)$me['id']);
+    if (!$full || (string)($full['totp_secret'] ?? '') === '') throw new VpnError('Der Notfall-Login braucht einen eingerichteten Code aus der Authenticator-App (TOTP).');
+    $why = '';
+    if ((string)$full['password_hash'] === '' || !password_verify((string)($in['password'] ?? ''), (string)$full['password_hash'])) $why = 'Passwort falsch';
+    elseif (!preg_match('/^\d{3}\s?\d{3}$/', trim((string)($in['code'] ?? ''))) || totp_check_login($full, (string)$in['code']) !== 'totp') $why = 'TOTP-Code falsch';
+    elseif (vpn_third_factor($full, $in) === '') $why = 'dritter Faktor falsch';
+    if ($why !== '') {
+        vpn_rate_note($full, false, $why);
+        $r = vpn_rate_state();
+        vpn_log('GhostVPN: Notfall-Login fehlgeschlagen', $full, $why . ' (' . $r['fails'] . '/' . VPN_RATE_MAX . ' in 1 h)', 'abgelehnt');
+        if ($r['locked_until'] > 0) {
+            vpn_mail_owner('GhostVPN: Notfall-Login gesperrt', 'Nach ' . VPN_RATE_MAX . ' Fehlversuchen ist „VPN-Wand ausschalten (3FA)“ bis ' . date('H:i', $r['locked_until']) . ' Uhr gesperrt.');
+            throw new VpnError('Bestätigung fehlgeschlagen – zu viele Fehlversuche, gesperrt bis ' . date('H:i', $r['locked_until']) . ' Uhr.');
+        }
+        throw new VpnError('Bestätigung fehlgeschlagen (Passwort, TOTP-Code oder Notfallcode). Noch ' . (VPN_RATE_MAX - $r['fails']) . ' Versuch(e) in dieser Stunde.');
+    }
+    $until = vpn_now() + vpn_wand_hours() * 3600;
+    set_setting('vpn_wand_bis', (string)$until);
+    vpn_rate_note($full, true, 'ok');
+    vpn_log('GhostVPN: Wand per Notfall-Login (3FA) aus', $full, 'Passwort + TOTP + Notfallcode · bis ' . date('d.m.Y H:i', $until));
+    vpn_mail_owner('GhostVPN: Wand per Notfall-Login ausgeschaltet', 'Die VPN-Wand wurde mit Passwort + TOTP + Notfallcode (ohne VPN) bis ' . date('d.m.Y H:i', $until) . ' ausgeschaltet. Danach geht sie von selbst wieder an.');
+    return '🛡 VPN-Wand aus bis ' . date('d.m.Y H:i', $until) . ' – danach geht sie von selbst wieder an. Der Notfallcode ist verbraucht (neuer: ghostnode vpn notfallcode).';
+}
+/** Konsole: Wand aus für N Stunden (root = Vertrauen, ohne Rückfrage) */
+function vpn_console_wand_off(int $hours): int {
+    if ($hours < 1 || $hours > VPN_WAND_STD_MAX) throw new VpnError('Stunden: 1 bis ' . VPN_WAND_STD_MAX . '.');
+    $until = vpn_now() + $hours * 3600;
+    set_setting('vpn_wand_bis', (string)$until);
+    vpn_log('GhostVPN: Wand über die Konsole aus', null, 'root · ' . $hours . ' h · bis ' . date('d.m.Y H:i', $until));
+    vpn_mail_owner('GhostVPN: Wand über die Konsole ausgeschaltet', 'Auf der Konsole (root) wurde die VPN-Wand bis ' . date('d.m.Y H:i', $until) . ' ausgeschaltet.');
+    return $until;
+}
+/** Konsole: Modus setzen (root) */
+function vpn_console_mode(string $mode): void {
+    if (!isset(VPN_MODES[$mode])) throw new VpnError('Modus: aus, hinweis oder pflicht.');
+    $old = vpn_mode();
+    set_setting('vpn_modus', $mode);
+    if ($mode !== 'pflicht') set_setting('vpn_wand_bis', '0');
+    vpn_log('GhostVPN: Modus über die Konsole', null, 'root · ' . VPN_MODES[$old] . ' → ' . VPN_MODES[$mode]);
+    vpn_mail_owner('GhostVPN: Modus über die Konsole geändert', 'Auf der Konsole (root) wurde der GhostVPN-Schalter von „' . VPN_MODES[$old] . '“ auf „' . VPN_MODES[$mode] . '“ gestellt.');
+}
+/** Konto für einen neuen Peer (Konsole): aktiv, mit 2FA, Besitzerin / RootAdmin / SuperAdmin → [id, name, art] */
+function vpn_konto_for_peer(string $name): array {
+    $st = site_db()->prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)'); $st->execute([ltrim(trim($name), '@')]);
+    $id = (int)$st->fetchColumn(); $st->closeCursor();
+    $u = $id ? user_load($id) : null;
+    if (!$u) throw new VpnError('Kein Konto „' . $name . '“.');
+    if (empty($u['active']) || (function_exists('user_expired') && user_expired($u))) throw new VpnError('Das Konto ist nicht aktiv.');
+    if (!user_has_2fa($u)) throw new VpnError('Das Konto hat keine Zwei-Faktor-Anmeldung – GhostVPN gibt es nur für Konten mit 2FA (fester Boden).');
+    $art = '';
+    if ($id === vpn_owner_id()) $art = 'besitzerin';
+    elseif (roles_is_superuser($u, true)) $art = 'rootadmin';
+    else foreach (roles_user_rows($id) as $r) if (role_is_super($r)) { $art = 'superadmin'; break; }
+    if ($art === '') throw new VpnError('GhostVPN-Geräte gibt es nur für die Besitzerin, RootAdmins und SuperAdmins.');
+    return [$id, (string)$u['username'], $art];
+}
+/** öffentliche Schlüssel entzogener Peers (für den Root-Abgleich) */
+function vpn_revoked_pubs(): array { return array_keys(vpn_revoked() ?? []); }

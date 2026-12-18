@@ -648,20 +648,26 @@ pxf_rules_reg() {   # pxf_rules_reg JSON-LISTE → letzte Regel (Konten/Registri
     [ "$r" = aus ] && { printf '%s\n' "$1"; return 0; }
     python3 -I -c 'import json,sys; l=json.loads(sys.argv[1]); l[-1]=sys.argv[2]; print(json.dumps(l, ensure_ascii=False))' "$1" "$([ "$r" = offen ] && echo "$PXF_RULE_REG_OFFEN" || echo "$PXF_RULE_REG_PRUEFUNG")"
 }
+pxf_rz_own() {   # 📜 Regeln der Regel-Zentrale gespeichert (Block „gn-regeln“)? → leere Ausgabe + 0 (dann setzt rz_pxf_reapply sie über stdin); sonst 1
+    declare -F rz_pxf_stored rz_pxf_reapply >/dev/null || return 1
+    rz_pxf_stored "$(rz_pxf_ziel)" >/dev/null || return 1
+    printf ''
+}
 pxf_settings() {
     pxf_php_boot '$s = App\Services\ConfigCacheService::class;
         $s::put("pixelfed.open_registration", getenv("GN_REG") === "offen"); $s::put("instance.curated_registration.enabled", getenv("GN_REG") === "pruefung");
         $s::put("pixelfed.enforce_email_verification", true);
-        $s::put("app.rules", getenv("GN_RULES")); $c = (string)$s::get("app.short_description"); if (trim($c) === "" || in_array(trim($c), explode("\n", getenv("GN_DESC_OLD")), true)) $s::put("app.short_description", getenv("GN_DESC"));   // Texte der Besitzerin (Admin-Oberfläche) bleiben
+        if ((string)getenv("GN_RULES") !== "") $s::put("app.rules", getenv("GN_RULES")); $c = (string)$s::get("app.short_description"); if (trim($c) === "" || in_array(trim($c), explode("\n", getenv("GN_DESC_OLD")), true)) $s::put("app.short_description", getenv("GN_DESC"));   // Texte der Besitzerin (Admin-Oberfläche) bleiben
         $s::put("pixelfed.media_types", getenv("GN_TYPES")); $s::put("pixelfed.max_photo_size", (int)getenv("GN_MAX"));
         foreach (["max_album_length" => "GN_ALBUM", "max_bio_length" => "GN_BIO", "max_name_length" => "GN_NAME", "max_caption_length" => "GN_CAPTION"] as $k => $e) $s::put("pixelfed." . $k, (int)getenv($e));
         $s::put("pixelfed.import.instagram.enabled", getenv("GN_IMPORT") === "1");
         $s::put("federation.activitypub.enabled", getenv("GN_FED") === "1"); echo "GNSET=ok";' \
-        GN_REG="$(pxf_reg)" GN_RULES="$(pxf_rules_reg "$PXF_RULES")" GN_DESC="GhostNode Bilder – jugendfrei, nur mit GhostID." GN_DESC_OLD="$(printf "%s\n" "GhostNode Bilder – jugendfrei, nur mit GhostID." "GhostNode Bilder – jugendfrei: keine 18+-Inhalte. Anmeldung nur mit der GhostID." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) GN_FED="${PXF_FED:-0}" \
+        GN_REG="$(pxf_reg)" GN_RULES="$(pxf_rz_own || pxf_rules_reg "$PXF_RULES")" GN_DESC="GhostNode Bilder – jugendfrei, nur mit GhostID." GN_DESC_OLD="$(printf "%s\n" "GhostNode Bilder – jugendfrei, nur mit GhostID." "GhostNode Bilder – jugendfrei: keine 18+-Inhalte. Anmeldung nur mit der GhostID." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) GN_FED="${PXF_FED:-0}" \
         GN_ALBUM="${PXF_ALBUM_LEN:-10}" GN_BIO="${PXF_BIO_LEN:-125}" GN_NAME="${PXF_NAME_LEN:-30}" GN_CAPTION="${PXF_CAPTION_LEN:-500}" GN_IMPORT="${PXF_IMPORT:-0}" \
         2>>"$PXF_LOG" > "$PXF_HOME/.set.out" || true
     grep -q '^GNSET=ok' "$PXF_HOME/.set.out" 2>/dev/null || { rm -f "$PXF_HOME/.set.out"; warn "Pixelfed: Regeln/Registrierung nicht gesetzt (Protokoll: $PXF_LOG)."; return 1; }
     rm -f "$PXF_HOME/.set.out"
+    if pxf_rz_own >/dev/null; then rz_pxf_reapply || true; fi   # 📜 Regeln aus der Regel-Zentrale (über stdin, nie argv)
     ok "Pixelfed: jugendfreie Regeln, eigene Registrierung $(pxf_reg_text), Upload bis $(pxf_upload_mb) MB"
 }
 # ---- eigene CSS: Pixelfeds Admin-CSS (ConfigCache uikit.custom.css + uikit.show_custom.css, höchstens 5000 Zeichen) verschwindet, wenn Admins die
@@ -1374,6 +1380,7 @@ cmd_pixelfed() {
         wache) pxf_wache "${ARGS[1]:-}" ;;
         sync|abgleich) pxf_sync "${ARGS[1]:-}" ;;
         passwort|password) pxf_passwort "${ARGS[1]:-}" ;;
+        regeln) declare -F rz_cmd >/dev/null || die "Modul gn-regeln fehlt (server/module/73-regeln.sh)."; rz_cmd pixelfed ;;   # 📜 Regel-Zentrale (Block „gn-regeln“)
         css) pxf_css_cmd ;;   # eigene CSS (Datei in /etc/ghostnode, bleibt bei update/einstellen gesetzt)
         einstellen|settings) pxf_einstellen ;;   # 🧩 Registrierung, Föderation, Upload- und Text-Grenzen (bleiben bei update)
         benutzer|domain|pflege|zahlen) declare -F dst_cmd >/dev/null || die "Modul gn-dienste fehlt (server/module/70-dienste.sh)."; dst_cmd pixelfed "${ARGS[@]}" ;;   # 🧩 Block „gn-dienste“
@@ -1382,7 +1389,7 @@ cmd_pixelfed() {
             echo "── Pixelfed (storage/logs, gelesen als $PXF_USER)"
             pxf_as sh -c 'f=$(ls -t "$1"/storage/logs/*.log 2>/dev/null | head -n 1); [ -n "$f" ] && tail -n 40 "$f"; exit 0' sh "$PXF_DIR" </dev/null 2>/dev/null \
                 | LC_ALL=C sed 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/\x1b//g' || true ;;
-        *) die "Aufruf: ghostnode pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|einstellen $PXF_EINSTELLEN_HILFE|css [zeigen|datei PFAD|entfernen]|zahlen|benutzer suche TEXT|rolle NAME admin|keine|sperren|entsperren|bestaetigen|freigeben NAME|antraege|domain liste|sperren D|freigeben D|pflege cache|medien|sync|passwort NAME|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|einstellen $PXF_EINSTELLEN_HILFE|css [zeigen|datei PFAD|entfernen]|zahlen|benutzer suche TEXT|rolle NAME admin|keine|sperren|entsperren|bestaetigen|freigeben NAME|antraege|domain liste|sperren D|freigeben D|pflege cache|medien|sync|passwort NAME|backup|regeln|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-pixelfed

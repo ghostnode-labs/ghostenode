@@ -14,7 +14,7 @@ const ROLES_ADMIN_ACTIONS = ['rl_create' => 'roles.manage', 'rl_save' => 'roles.
     'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage', 'tf_role' => 'roles.manage', 'tf_perms' => 'roles.manage', 'tf_idle' => 'roles.manage', 'tf_lock' => 'roles.manage'];
 
 /** Kontext für SuperAdmin: nur Zentrale (Web) und mit frischer Bestätigung (Passwort + 2FA, sv_stepup_ok aus server_tab.php) */
-function admin_roles_ctx(): array { return ['via' => 'web', 'stepup' => function_exists('sv_stepup_ok') && sv_stepup_ok()]; }
+function admin_roles_ctx(): array { return ['via' => 'web', 'stepup' => function_exists('sv_stepup_ok') && sv_stepup_ok(null, true)]; }   // 🛡 SuperAdmin: echte 2FA (GhostVPN zählt hier nicht)
 
 function admin_roles_post(string $act, array $in): string {
     $me = current_user();
@@ -82,7 +82,7 @@ function admin_roles_post(string $act, array $in): string {
         case 'rl_stepup':
             $back($rid, 'members');
             if (!roles_is_owner($me)) throw new InvalidArgumentException('Nur die Besitzerin bestätigt für SuperAdmin.');
-            return sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']));
+            return sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']), true);   // 🛡 SuperAdmin: echte 2FA
         case 'tf_role':   // 🔐 2FA-Hebel je Rolle – nur die Besitzerin, frisch bestätigt; Senken mit Geräte-Freigabe (inc/core/twofa.php)
             $_POST['back_q'] = 'role=' . $rid;
             return twofa_request($me, 'rolle ' . $rid . ' ' . preg_replace('/[^a-z]/', '', (string)($in['mode'] ?? '')));
@@ -225,7 +225,7 @@ function admin_twofa_card(array $me): string {
     $h .= '</ul>';
     if ($owner && !$fresh) {
         $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-step"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_stepup">'
-            . '<p class="rl-note">Zum Ändern mit Passwort und 2FA bestätigen (gilt 5 Minuten):</p>' . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+            . '<p class="rl-note">Zum Ändern mit Passwort und 2FA bestätigen (gilt 5 Minuten):</p>' . sv_stepup_fields($me, true) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
     }
     $map = twofa_role_map();
     $h .= '<div class="tf-table" role="table" aria-label="2FA-Pflicht je Rolle"><div class="tf-row tf-head" role="row"><span role="columnheader">Rolle</span><span role="columnheader">2FA-Pflicht</span></div>';
@@ -336,8 +336,8 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
 
     if ($k === 'gast') echo '<div class="rl-banner" role="note">👤 Diese Rolle gilt für Besucher <b>ohne Konto</b> (nicht angemeldet). Sie hat keine Mitglieder, lässt sich keinem Konto geben und bekommt nur Rechte zum Ansehen – nie schreiben oder erstellen, nie Verwaltung, nie 18+. Gast-Zugang ist keine Registrierung: die stellst du je Dienst gesondert ein.</div>';
     if ($k !== 'trenner' && $k !== 'farbe' && $k !== 'gast') echo '<p class="rl-note tf-inline">🔐 2FA-Pflicht: <b>' . e(TWOFA_MODES[twofa_role_level($r)][0]) . '</b> · <a href="admin.php?tab=roles&amp;role=' . $id . '#twofa">2FA-Hebel</a></p>';
-    if ($k === 'verwaltet') echo '<div class="rl-banner" role="note">⚙ Diese Rolle wird durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? 'eine Integration') . '</b> verwaltet – sie wird automatisch vergeben und entzogen und lässt sich nicht von Hand zuweisen.'
-        . ((string)$r['slug'] === 'verified18' ? ' Sie gibt selbst nie Zugang zum 18+-Bereich.' : '') . '</div>';
+    if ($k === 'verwaltet') echo '<div class="rl-banner" role="note">⚙ Diese Rolle wird durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? 'eine Integration') . '</b> verwaltet – '
+        . ((string)$r['slug'] === 'verified18' ? 'sie wird automatisch vergeben und entzogen – manuell nur durch die Besitzerin über die manuelle 18+-Freigabe (auch für Konten ohne Nexus). Sie gibt selbst nie Zugang zum 18+-Bereich.' : 'sie wird automatisch vergeben und entzogen und lässt sich nicht von Hand zuweisen.') . '</div>';
     if ($ro) echo '<div class="rl-banner rl-banner-lock" role="note">🔒 ' . e($why) . ' Du kannst sie nur ansehen.</div>';
     if (role_is_super($r)) echo '<div class="rl-banner rl-banner-gold" role="note">👑 Geschützte Rolle: alle Rechte der Webseite, steht direkt unter der Besitzerin. Vergeben und entziehen nur die Besitzerin – mit Passwort + 2FA, nie über App, API oder Bot. Die Rolle „SuperAdmin“ ist nicht dasselbe wie ein RootAdmin des Servers (Liste per „ghostnode rootadmin“).</div>';
 
@@ -423,14 +423,26 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
         $mem = roles_members($id);
         $ctx = admin_roles_ctx();
         if ((string)$r['slug'] === 'verified18' && $owner) {
-            // Besitzerin, 2026-12-05: eigene, protokollierte Freigabe über den Nexus-Bereich (nx_age_grant, Passwort + 2FA) – hier nur der Weg dorthin
-            echo '<form method="GET" action="admin.php" class="rl-addm"><input type="hidden" name="tab" value="nx_accounts"><label class="sr-only" for="rlAgeU">Konto</label><select id="rlAgeU" name="age_grant_user">';
-            foreach (site_db()->query('SELECT id, username, display_name FROM users WHERE active = 1 ORDER BY username LIMIT 500')->fetchAll(PDO::FETCH_ASSOC) as $u)
-                echo '<option value="' . (int)$u['id'] . '">' . e(($u['display_name'] ?: $u['username']) . ' (@' . $u['username'] . ')') . '</option>';
-            echo '</select><button class="btn btn-sm">＋ 18+ manuell freigeben…</button></form>';
+            // Besitzerin, 2026-12-18: Vergabe direkt hier (kein Umweg über den Nexus-Bereich) – am Webseiten-Konto (inc/modules/age18acc.php, nx_age_grant_acc):
+            // Notiz, höchstens 90 Tage, Passwort + 2FA; danach setzt der Abgleich die verwaltete Rolle. Bot-/System-/Gast-Konten stehen nie in der Auswahl.
+            require_once __DIR__ . '/../modules/age18acc.php';
+            if (!function_exists('fg_approvers')) require_once __DIR__ . '/../modules/freigabe.php';
+            $cand = acc18_candidates();
+            $gst = fg_approvers()['state'];
+            echo '<details class="rl-addm rl-age"' . (($_POST['action'] ?? '') === 'nx_age_grant_acc' ? ' open' : '') . '><summary class="btn btn-sm">＋ 18+ manuell freigeben…</summary>';
+            if (!$cand) echo '<p class="muted small">Kein Konto zur Auswahl (alle haben schon Verified 18+ oder sind Bot-/System-Konten).</p>';
+            elseif ($gst === 'fehler') echo '<p class="red small">Die Liste der Freigabe-Geräte ist fehlerhaft – manuelle Freigaben sind gesperrt.</p>';
+            else echo '<form method="POST" class="rl-ageform"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="nx_age_grant_acc">'
+                . '<label for="rlAgeU">Konto</label><select id="rlAgeU" name="uid" required>' . implode('', array_map(fn($u) => '<option value="' . (int)$u['id'] . '">' . e(user_label($u) . ' (@' . $u['username'] . ')') . '</option>', $cand)) . '</select>'
+                . '<label for="rlAgeN">Wie geprüft? (Pflicht, wird protokolliert)</label><input type="text" id="rlAgeN" name="note" required minlength="10" maxlength="300" placeholder="z. B. persönlich bekannt seit … (nichts speichern)">'
+                . '<label for="rlAgeD">Gültig (Tage, höchstens ' . NX_MANUAL_MAX_DAYS . ')</label><input type="number" id="rlAgeD" name="days" min="1" max="' . NX_MANUAL_MAX_DAYS . '" step="1" value="30" required>'
+                . '<label class="rl-chk"><input type="checkbox" name="confirm" value="1" required> nachweislich volljährig</label>'
+                . (($ctx['stepup'] ?? false) || (function_exists('sv_stepup_ok') && sv_stepup_ok($me)) ? '' : '<div class="rl-step">' . sv_stepup_fields($me) . '</div>')
+                . '<button class="btn btn-sm">Freigeben</button>' . ($gst === 'an' ? ' <span class="muted small">danach in der Admin-App bestätigen</span>' : '') . '</form>';
+            echo '</details>';
         }
         if (role_is_super($r) && $owner && !$ctx['stepup']) {
-            echo rl_form('rl_stepup', '<p class="rl-note">Zum Vergeben oder Entziehen von SuperAdmin bitte erneut bestätigen (gilt 5 Minuten):</p>' . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>', ['id' => $id], 'rl-stepup');
+            echo rl_form('rl_stepup', '<p class="rl-note">Zum Vergeben oder Entziehen von SuperAdmin bitte erneut mit Passwort und echter 2FA bestätigen (gilt 5 Minuten, GhostVPN zählt hier nicht):</p>' . sv_stepup_fields($me, true) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>', ['id' => $id], 'rl-stepup');
         }
         if ($k !== 'verwaltet' && !$ro && ($k !== 'normal' || true)) {
             $cands = [];
@@ -453,7 +465,8 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
             $btn = '';
             if ($isV18 && can('nexus.age') && empty($me['preview'])) {
                 $vrc = function_exists('me_vrc') ? me_vrc((int)$m['id']) : [];
-                if ($vrc) $btn = '<form method="POST" action="admin.php?tab=nx_accounts" data-confirm="18+-Freigabe entziehen?"><input type="hidden" name="tab" value="nx_accounts"><input type="hidden" name="action" value="nx_age_revoke"><input type="hidden" name="vrc_id" value="' . e($vrc['id']) . '"><button class="btn btn-sm" aria-label="18+ von ' . e(user_label($t)) . ' entziehen">18+ entziehen</button></form>';
+                if (function_exists('acc18_active') && acc18_active((int)$m['id'])) $btn = '<form method="POST" data-confirm="18+-Freigabe entziehen?"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="nx_age_revoke_acc"><input type="hidden" name="uid" value="' . (int)$m['id'] . '"><button class="btn btn-sm">18+ entziehen</button></form>';
+                elseif ($vrc) $btn = '<form method="POST" action="admin.php?tab=nx_accounts" data-confirm="18+-Freigabe entziehen?"><input type="hidden" name="tab" value="nx_accounts"><input type="hidden" name="action" value="nx_age_revoke"><input type="hidden" name="vrc_id" value="' . e($vrc['id']) . '"><button class="btn btn-sm" aria-label="18+ von ' . e(user_label($t)) . ' entziehen">18+ entziehen</button></form>';
             } elseif ($k !== 'verwaltet' && !$ro && (int)$m['id'] !== 0) {
                 $okU = (int)$t['id'] === (int)$me['id'] || roles_user_why($me, $t) === '';
                 if ($okU && $id !== $def) $btn = rl_form('rl_member_remove', '<button class="btn btn-sm" aria-label="' . e(user_label($t)) . ' entfernen" title="Aus der Rolle entfernen">✕</button>', ['id' => $id, 'user' => (int)$m['id']]);

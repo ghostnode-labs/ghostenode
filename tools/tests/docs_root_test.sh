@@ -166,7 +166,9 @@ grep -q 'docs.example.org  A  203.0.113.7' "$T/screen1.txt" && grep -q 'docs-san
 H=$CONF_DIR/backup.d/docs.sh; is "$(stat -c %a "$H")" "640" "Backup-Hook angelegt (0640)"
 bash -n "$H" && grep -q 'docs-daten.tar.gz' "$H" && grep -q 'docs-einstellungen.tar.gz' "$H" && grep -q -- "--exclude=ghostnode-docs/data/logs" "$H" && grep -q 'DOCS_BACKUP_FEHLER=1' "$H"; t $(( $? == 0 )) "Backup-Hook: Daten + Einstellungen (ohne Protokolle), Fehler gemeldet"
 mkdir -p "$DOCS_DATA/datastore" "$DOCS_DATA/data/logs"; echo enc > "$DOCS_DATA/datastore/x"; echo log > "$DOCS_DATA/data/logs/l"; W=$T/bk; mkdir -p "$W"
-( . "$H" ) 2>/dev/null; tar -tzf "$W/docs-daten.tar.gz" | grep -q 'ghostnode-docs/datastore/x' && ! tar -tzf "$W/docs-daten.tar.gz" | grep -q 'data/logs/l' && tar -tzf "$W/docs-einstellungen.tar.gz" | grep -q 'sso.js'
+# Listen erst ganz lesen: mit pipefail bricht „tar | grep -q“ sonst zufällig ab (grep endet früh → tar bekommt SIGPIPE → Test wackelt)
+( . "$H" ) 2>/dev/null; L1=$(tar -tzf "$W/docs-daten.tar.gz" 2>/dev/null); L2=$(tar -tzf "$W/docs-einstellungen.tar.gz" 2>/dev/null)
+grep -q 'ghostnode-docs/datastore/x' <<<"$L1" && ! grep -q 'data/logs/l' <<<"$L1" && grep -q 'sso.js' <<<"$L2"
 t $(( $? == 0 )) "Backup-Hook läuft: verschlüsselte Daten + Einstellungen gesichert, Protokolle nicht"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["installed"] and d["url"]=="https://docs.example.org" and d["sso"] is False and d["quota_mb"]==500' "$DOCS_STATE"; t $(( $? == 0 )) "Stand für die Zentrale (gültiges JSON)"
 grep -q 'ghostnode docs admin add' "$T/screen1.txt" && grep -q 'CryptPad-Passwort' "$T/screen1.txt"; t $(( $? == 0 )) "erste Einrichtung: nächste Schritte (Admin, CryptPad-Passwort)"
@@ -284,7 +286,7 @@ echo mine > "$C/eigene-datei.txt"; mkdir -p "$C/translations"; echo mine > "$C/t
 [ -f "$C/eigene-datei.txt" ] && [ -f "$C/translations/messages.fr.js" ]; t $(( $? == 0 )) "theme aus: fremde Dateien bleiben"
 has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "theme aus: Dienst neu gestartet"
 is "$(docs_val "$DOCS_CONF" DOCS_THEME)" "0" "theme aus: in docs.conf gespeichert"
-( ARGS=(theme status); cmd_docs ) 2>&1 | grep -q 'aus'; t $(( $? == 0 )) "theme status: aus"
+grep -q 'aus' <<<"$( ARGS=(theme status); cmd_docs 2>&1 )"; t $(( $? == 0 )) "theme status: aus"
 : > "$LOG"; ( ARGS=(update); cmd_docs ) >/dev/null 2>&1; [ ! -e "$C/src" ]; t $(( $? == 0 )) "update: Look bleibt aus, wenn er aus ist"
 : > "$LOG"; ( ARGS=(theme aus); cmd_docs ) >/dev/null 2>&1; ! has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "theme aus (nochmal): nichts zu tun, kein Neustart"
 : > "$LOG"; ( ARGS=(theme an); cmd_docs ) >/dev/null 2>&1; [ -f "$C/src/less2/include/colortheme-dark.less" ] && has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "theme an: Dateien wieder da, Neustart"

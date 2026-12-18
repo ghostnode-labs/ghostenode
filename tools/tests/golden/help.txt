@@ -92,6 +92,8 @@ Einstellungen
            zahlen | benutzer suche TEXT|antraege|rolle NAME admin|moderator|keine|sperren|entsperren|bestaetigen|freigeben NAME
                                                    🧩 Konten verwalten (wie Zentrale → Dienste; nie Owner, nie Rollen des Webseiten-Abgleichs)
            domain liste|sperren D|freigeben D | pflege cache|medien TAGE | admin-abgleich | einstellen --registrierung=aus|pruefung|offen
+           regeln                                  📜 Regeln aus der Regel-Zentrale übernehmen (auch: pixelfed regeln · darkroom regeln (nur 18+) ·
+                                                   matrix regeln sfw|18 = Regel-Raum bzw. 🔞-Räume); Text kommt nie über die Befehlszeile
            fetcher [status|an [@konto …] [--neu]|aus [@konto …]]   🤖 FediFetcher: holt fehlende Antworten/Beiträge (nur lesen, alle 15 min;
                                                    Vorgabe Konto der Besitzerin; Not-Aus/Wartung der Webseite → übersprungen)
   docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
@@ -215,6 +217,12 @@ Einstellungen
                     nginx reicht dort nur die Anmelde-Pfade der Hauptdomain durch, ufw + Docker sperren alles außer 80/443 (auch SSH – SSH über
                     die Haupt-IP); Vorgabe aus, „aus“ entfernt alles; --vorbereiten = nur Firewall, bevor die IP per netplan auf die Schnittstelle
                     kommt; nie die Haupt-IP (wird sie es später, entfernt update alle Regeln und warnt)
+  vpn [status|install [--port=N] [--dns=IP] [--endpoint=NAME]|peer add NAME --konto=BENUTZER --profil=split|voll|peer list|peer remove NAME|
+       peer qr NAME|sync|remove --ja|wand aus [--stunden=N]|wand an|notfallcode|schutz [status|aus|hinweis|pflicht]]
+                    🛡 GhostVPN: WireGuard (Debian/Ubuntu-Paket) auf gn0, 10.77.0.0/24 + fd47:6e76:706e::/64, UDP 51820 (ufw); je Gerät ein Peer, gebunden
+                    an ein Konto (Besitzerin, RootAdmin, SuperAdmin mit 2FA); split = nur GhostNode, voll = gesamter Verkehr (NAT); QR/Konfiguration nur
+                    im Terminal; Entzug in der Zentrale wirkt sofort. Wand „Pflicht“: RootAdmin/SuperAdmin nur über das eigene Gerät (Besitzerin nie
+                    ausgesperrt, GhostServers unberührt). wand/notfallcode/schutz: root genügt (Audit + Mail an die Besitzerin)
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
   gamehub [status|import [--limit=N] [--force]|news|an|aus]  🎮 Game Hub: Spiele-Datenbank aus Wikidata (CC0), News-Feeds, Gratis-Spiele (nur der Server ruft ab, nie die

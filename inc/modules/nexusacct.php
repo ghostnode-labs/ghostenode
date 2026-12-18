@@ -238,6 +238,7 @@ function nx_age_grant_apply(string $vrc_id, int $days, string $note, string $by)
     if (!$a) throw new NxError('Zu dieser VRChat-ID gibt es noch kein Nexus-Konto – die Person muss VRC Nexus einmal mit ihrem Konto verbinden.');
     if (!empty($a['banned'])) throw new NxError('Das Konto ist gesperrt.');
     if (($a['age_src'] ?? '') === 'web' && nx_verified18($a)) throw new NxError('Diese Person ist schon über VRChat bestätigt – eine manuelle Freigabe ist nicht nötig.');
+    if (!nx_verified18($a)) nx_pp_end($vrc_id, 'neue 18+-Freigabe nach Ende');   // 🔞 18++ endet mit Verified 18+ und kommt nicht von selbst zurück
     $until = nx_now() + $days * 86400;
     nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'manual', age_manual_until = ?, age_manual_by = ?, age_manual_note = ?, age_until = ?, age_status = 'manuell' WHERE vrc_id = ? AND banned = 0")
         ->execute([$until, mb_substr($by, 0, 80), mb_substr($note, 0, 300), $until, $vrc_id]);
@@ -248,11 +249,16 @@ function nx_age_valid(): int {
     $d = function_exists('setting') ? (int)setting('nexus_age_days', (string)NX_AGE_DAYS) : NX_AGE_DAYS;
     return max(7, min(365, $d ?: NX_AGE_DAYS)) * 86400;
 }
+/** 🔞 18++ (inc/modules/adultpp.php) aller mit dieser VRChat-ID verbundenen Konten beenden – darf die 18+-Prüfung nie stoppen */
+function nx_pp_end(string $vrc_id, string $why): void {
+    try { require_once __DIR__ . '/adultpp.php'; pp_end_for_vrc($vrc_id, $why); } catch (Throwable $e) { error_log('nexusacct: 18++ beenden fehlgeschlagen – ' . $e->getMessage()); }
+}
 /** Zählt dieser VRChat-Datensatz als Altersverifizierung? Nur VRChats eigenes Merkmal – keine Selbstauskunft. */
 function nx_vrc_is_18(array $u): bool { return ($u['age'] ?? '') === '18+' || !empty($u['age_verified']); }
 /** Freigabe entziehen (Admin, Ablauf, VRChat meldet keine Verifizierung mehr) – NSFW geht mit aus */
 function nx_age_revoke(string $vrc_id, string $why): void {
     $prev = nx_account($vrc_id);
+    nx_pp_end($vrc_id, 'Verified 18+ entzogen');
     nx_db()->prepare('UPDATE nexus_accounts SET age_status = ?, age_checked = ?, age_until = 0, nsfw_on = 0, age_src = \'\' WHERE vrc_id = ?')->execute([mb_substr($why, 0, 20), nx_now(), $vrc_id]);
     if ($prev && (int)$prev['age_until'] > 0) nw_log($vrc_id, 'Verified 18+ entzogen', $vrc_id, $why);
 }
@@ -313,6 +319,7 @@ function nx_web_verify18(int $uid): array {
         nx_age_revoke($vid, $seen === '' ? 'nicht sichtbar' : $seen);
         return ['ok' => false, 'msg' => 'VRChat meldet für dein Konto keine abgeschlossene Altersverifizierung (18+). Schließe sie in VRChat ab (Einstellungen → Konto → Altersverifizierung) und versuche es danach noch einmal.', 'until' => 0];
     }
+    if (!nx_verified18($a)) nx_pp_end($vid, 'neue 18+-Bestätigung nach Ende');   // 🔞 18++ endet mit Verified 18+ und kommt nicht von selbst zurück
     $until = nx_now() + nx_age_valid();
     nx_db()->prepare('UPDATE nexus_accounts SET age_status = ?, age_checked = ?, age_until = ?, age_src = ?, age_manual_until = 0 WHERE vrc_id = ?')->execute(['18+', nx_now(), $until, 'web', $vid]);
     nw_log($vid, 'Verified 18+ bestätigt (Profil)', $vid, 'bis ' . date('d.m.Y', $until));
@@ -371,7 +378,8 @@ function nx_private_on(string $vid): bool {
 function nx_public(array $a): array {
     $v = nx_verified18($a);
     return ['vrc_id' => $a['vrc_id'], 'name' => $a['display_name'], 'created' => (int)$a['created'],
-        'verified18' => $v, 'age_source' => 'website', 'age_manual' => $v && ($a['age_src'] ?? '') === 'manual', 'age_status' => $a['age_status'], 'age_checked' => (int)$a['age_checked'], 'age_until' => $v ? (int)$a['age_until'] : 0,
+        'verified18' => $v, 'age_source' => 'website', 'age_manual' => false,   // Besitzerin 2026-12-18: manuell nur in der Zentrale erkennbar – Apps sehen normales Verified 18+
+        'age_status' => $a['age_status'], 'age_checked' => (int)$a['age_checked'], 'age_until' => $v ? (int)$a['age_until'] : 0,
         'age_confirm_url' => 'me.php#age',
         'nsfw_on' => $v && !empty($a['nsfw_on']) && !nx_panic_on(), 'panic' => nx_panic_on(), 'private' => nx_private_on((string)$a['vrc_id']),   // Panik: Apps sperren 18+ beim nächsten Abgleich (gespeicherter Schalter bleibt) 'roles' => array_values(array_filter([$v ? 'Verified 18+' : '', nw_is_owner($a['vrc_id']) ? 'Admin' : ''])),
         'avatar_url' => nx_avatar_url((string)$a['vrc_id'])];
