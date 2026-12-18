@@ -183,6 +183,8 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 </style></head><body class="me">
 <div class="me-wrap">
 <h1 style="margin:0">👤 Mein Bereich</h1>
+<p class="muted"><b data-no-i18n>GhostID <?php echo $uid; ?></b> <button type="button" class="btn btn-sm" data-copy-ghostid="<?php echo $uid; ?>" aria-label="GhostID kopieren">Kopieren</button></p>
+<p class="muted">Die feste Nummer deines Kontos – sie ändert sich nie und steht nur dir in „Mein Bereich“.</p>
 <p class="muted">Angemeldet als <b><?php echo e(user_label($me)); ?></b> · Passwort, Zwei-Faktor und Geräte findest du unter <a href="admin.php?tab=account">Mein Konto</a>.</p>
 <nav class="me-tabs"><?php foreach ($TABS as $k => [$i, $l]) echo '<a href="me.php?tab=' . $k . '"' . ($k === $tab ? ' class="on"' : '') . '>' . $i . ' ' . e($l) . '</a>'; ?></nav>
 <?php if ($msg): ?><div class="me-card ok">✓ <?php echo e($msg); ?></div><?php endif; ?>
@@ -295,7 +297,7 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <?php foreach ($lic['incoming'] as $t): ?><div class="me-row"><span style="flex:1"><b data-no-i18n><?php echo e($t['from']); ?></b> möchte dir einen Schlüssel übertragen: <?php echo e(implode(', ', array_map(fn($x) => NL_TAGS[$x][0] . ' ' . NL_TAGS[$x][1], $t['tags'])) ?: '–'); ?> · gültig bis <?php echo $t['exp'] ? date('d.m.Y', $t['exp']) : 'unbegrenzt'; ?><br><small class="muted">Anfrage gilt bis <?php echo date('d.m.Y H:i', $t['expires']); ?>. Der Schlüssel wird für dein verbundenes VRChat-Konto neu ausgestellt.</small></span>
 <form method="POST"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_xfer_ans"><input type="hidden" name="tid" value="<?php echo e($t['id']); ?>"><button class="btn btn-gold" name="op" value="accept">✓ Annehmen</button> <button class="btn" name="op" value="decline">Ablehnen</button></form></div><?php endforeach; ?></div><?php endif; ?>
 <div class="me-card"><h3>🔑 Meine Lizenzen</h3>
-<?php if (!$lic['linked']): ?><p class="muted">Verbinde zuerst dein VRChat-Konto im <a href="nexus.php">VRC Nexus</a> – Schlüssel gehören immer zu einer VRChat-ID (und die VRChat-ID darf nur an diesem einen GhostNode-Konto hängen).</p>
+<?php if (!$lic['linked']): ?><p class="muted">Verbinde zuerst dein VRChat-Konto im <a href="nexus.php">VRC Nexus</a> – Schlüssel gehören immer zu einer VRChat-ID (und die VRChat-ID darf nur an dieser einen GhostID hängen).</p>
 <?php elseif (!$lic['keys']): ?><p class="muted">Zu <code data-no-i18n><?php echo e($lic['vrc_id']); ?></code> sind keine Schlüssel bekannt. Eingegebene Schlüssel siehst du auch in der App unter Einstellungen → Erweitert.</p>
 <?php else: foreach ($lic['keys'] as $k): [$stTxt, $stCls] = $licStat[$k['status']] ?? [$k['status'], '']; $live = in_array($k['status'], ['valid', 'expiring'], true); ?>
 <div class="lic-key">
@@ -344,9 +346,9 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <?php endif; ?>
 <?php else: ?>
 <div class="me-card"><h3>💾 Mehr Speicher</h3>
-<p class="muted">Mehr Speicher für Dokumente (CryptPad) und ein größeres Upload-Kontingent gibt es nur auf Antrag und nach Genehmigung – nicht für Geld.</p>
+<p class="muted">Mehr Speicher für GhostPad (CryptPad) und ein größeres Upload-Kontingent gibt es nur auf Antrag und nach Genehmigung – nicht für Geld.</p>
 <?php if ($gg): ?><p class="ok">✓ <b>Genehmigt</b><?php echo (int)$gg['decided_at'] ? ' seit ' . e(date('d.m.Y', (int)$gg['decided_at'])) : ''; ?></p>
-<p>Dokumente (CryptPad): <b><?php echo e(docs_fmt_mb(docs_supporter_mb())); ?></b> – trag dafür unter <a href="me.php?tab=docs">Dokumente</a> deinen CryptPad-Schlüssel ein. Uploads: <b><?php echo e(docs_fmt_mb(gsa_upload_mb())); ?></b> Kontingent.</p>
+<p>GhostPad (CryptPad): <b><?php echo e(docs_fmt_mb(docs_supporter_mb())); ?></b> – trag dafür unter <a href="me.php?tab=docs">Dokumente</a> deinen CryptPad-Schlüssel ein. Uploads: <b><?php echo e(docs_fmt_mb(gsa_upload_mb())); ?></b> Kontingent.</p>
 <?php elseif ($go): ?><p><b>Dein Antrag ist offen</b> – gestellt am <?php echo e(date('d.m.Y', (int)$go['created'])); ?>.</p><p class="gsa-why" data-no-i18n><?php echo e($go['reason']); ?></p>
 <form method="POST" class="me-row"><input type="hidden" name="tab" value="speicher"><input type="hidden" name="action" value="gsa_cancel"><input type="hidden" name="id" value="<?php echo (int)$go['id']; ?>"><button class="btn btn-sm">Antrag zurückziehen</button></form>
 <?php else: ?><p class="muted">Normal: Dokumente <?php echo e(docs_quota_mb() > 0 ? docs_fmt_mb(docs_quota_mb()) : 'Standard der Instanz'); ?> · Uploads <?php echo e(docs_fmt_mb(upl_settings()['quota_mb'])); ?>. Mit Genehmigung: Dokumente <?php echo e(docs_fmt_mb(docs_supporter_mb())); ?> · Uploads <?php echo e(docs_fmt_mb(gsa_upload_mb())); ?>.</p>
@@ -380,7 +382,7 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <p class="muted">Was gespeichert wird, steht in der <a href="datenschutz.php">Datenschutzerklärung</a> (Abschnitt Ko-fi).</p></div>
 
 <?php elseif ($tab === 'docs'): $dk = docs_key_get($uid); [$dmb, $dtxt, $dsup] = docs_storage_for($uid); $dhost = docs_host(); ?>
-<div class="me-card"><h3>📝 Dokumente (CryptPad) – Speicher</h3>
+<div class="me-card"><h3>📝 GhostPad (CryptPad) – Speicher</h3>
 <p>Speicher: <b><?php echo e($dtxt); ?></b></p>
 <p class="muted"><?php echo $dsup ? 'Dein Antrag auf mehr Speicher ist genehmigt. Damit der größere Speicher in CryptPad ankommt, trag unten den öffentlichen Schlüssel deines CryptPad-Kontos ein.' : 'Mehr Speicher gibt es auf Antrag (nicht für Geld): unter „Mehr Speicher“ stellst du den Antrag; nach der Genehmigung trägst du unten deinen CryptPad-Schlüssel ein.'; ?> <a href="me.php?tab=speicher">💾 Mehr Speicher</a></p></div>
 <form method="POST" class="me-card" id="docs-key"><input type="hidden" name="tab" value="docs"><input type="hidden" name="action" value="docs_key_save"><h3>🔑 CryptPad-Schlüssel</h3>
@@ -399,7 +401,7 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <?php foreach ($pv['devices'] as $dv): ?><tr class="sub"><td>↳ <?php echo e($dv['name']); ?></td><td class="muted"><?php echo e(trim(($dv['platform'] ?? '') . ' ' . ($dv['version'] ?? ''))); ?> · <?php echo $dv['last_seen'] ? 'zuletzt ' . e(date('d.m.Y H:i', (int)$dv['last_seen'])) : 'nie benutzt'; ?></td><td><?php echo $pf('device_revoke', 'Entfernen', '', '<input type="hidden" name="id" value="' . (int)$dv['id'] . '">'); ?></td></tr><?php endforeach; ?>
 <?php foreach ($pvw as $wd): ?><tr class="sub"><td>↳ ⌚ <span data-no-i18n><?php echo e($wd['name']); ?></span></td><td class="muted">Uhr · nur Fluffogotchi · <?php echo $wd['last_used'] ? 'zuletzt ' . e(date('d.m.Y H:i', (int)$wd['last_used'])) : 'nie benutzt'; ?></td><td><?php echo $pf('watch_revoke', 'Trennen', '', '<input type="hidden" name="id" value="' . (int)$wd['id'] . '">'); ?></td></tr><?php endforeach; ?>
 <?php $apps = []; foreach ($pv['apps'] ?? [] as $g) $apps[(int)$g['app_id']] = $g; ?>
-<tr><td>🔗 Verbundene Apps</td><td><?php echo $apps ? count($apps) . ' App(s) mit „Mit GhostNode anmelden“' : 'keine'; ?></td><td><?php echo $apps ? $pf('apps_all', 'Alle trennen', 'btn-danger') : ''; ?></td></tr>
+<tr><td>🔗 Verbundene Apps</td><td><?php echo $apps ? count($apps) . ' App(s) mit „Mit GhostID anmelden“' : 'keine'; ?></td><td><?php echo $apps ? $pf('apps_all', 'Alle trennen', 'btn-danger') : ''; ?></td></tr>
 <?php foreach ($apps as $g): ?><tr class="sub"><td>↳ <span data-no-i18n><?php echo e($g['name']); ?></span></td><td class="muted"><?php echo e(str_replace(',', ', ', $g['scopes'])); ?> · seit <?php echo e(date('d.m.Y', (int)$g['created'])); ?><?php echo $g['last_used'] ? ' · zuletzt ' . e(date('d.m.Y H:i', (int)$g['last_used'])) : ''; ?></td><td><?php echo $pf('app_revoke', 'Trennen', '', '<input type="hidden" name="app" value="' . (int)$g['app_id'] . '">'); ?></td></tr><?php endforeach; ?>
 <?php $mccs = $pv['mcc'] ?? []; ?>
 <tr><td>🔌 Claude-Konnektoren</td><td><?php echo $mccs ? count($mccs) . ' Verbindung(en) aus Claude (MCP)' : 'keine'; ?></td><td><?php echo $mccs ? $pf('mcc_all', 'Alle Claude-Zugriffe widerrufen', 'btn-danger') : ''; ?></td></tr>
@@ -427,4 +429,6 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <?php if ((string)(user_load($uid)['password_hash'] ?? '') !== ''): ?><div class="me-row"><label>Passwort</label><input type="password" name="password" autocomplete="current-password" required></div><?php endif; ?>
 <button class="btn" style="border-color:var(--accent-red);color:var(--accent-red)">Endgültig löschen</button><?php endif; ?></form>
 <?php endif; ?>
-</div></body></html>
+</div>
+<script src="assets/js/me-ghostid.js" defer></script>
+</body></html>
