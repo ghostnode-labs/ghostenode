@@ -124,6 +124,8 @@ upd_run_webseite() {   # Code der Webseite holen (Pin nur nach Passkey-Freigabe)
     tempo_load; tempo_deploy_reset || true   # ⚡ OPcache (schnelle Stufe prüft keine Dateien): nach neuem Code PHP-FPM neu laden
     setup_lic_key   # 9.0: Lizenz-Schlüssel der Webseite (idempotent, nie überschrieben)
     voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
+    [ "${FRONT:-nginx}" = nginx ] && { nginx_front_migrate || warn "nginx: Nachweis „über nginx“ nicht nachgezogen – GhostVPN zählt bis dahin nicht (normale Anmeldung mit 2FA geht weiter)."; }   # 🛡 Geheimnis + alle Wege zur Webseite (idempotent)
+    return 0
 }
 upd_run() {   # upd_run DIENST → führt genau den Update-Teil des Moduls aus (Rückgabe 0 = gut); jeweils dieselbe Funktion wie in „ghostnode update“
     case "$1" in

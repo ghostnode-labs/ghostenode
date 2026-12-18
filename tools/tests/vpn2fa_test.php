@@ -17,6 +17,8 @@ define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
 define('VPN_JSON', $tmp . '/vpn.json');
 define('VPN_JSON_TRUST_TEST', 1);
 define('VPN_SPOOL', $tmp . '/spool');
+define('VPN_FRONT_FILE', $tmp . '/front.key');   // Nachweis „über nginx“ (Attrappe wie vom Root-Script)
+$FRONT = bin2hex(random_bytes(32)); file_put_contents(VPN_FRONT_FILE, $FRONT . "\n");
 $PUBLIC = '203.0.113.88';
 $_SERVER['REMOTE_ADDR'] = $PUBLIC;
 $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/admin.php';
@@ -59,7 +61,8 @@ vpn_state(true);
 $db->prepare('INSERT INTO vpn_entzug (pub, name, konto_id, by_uid, ts) VALUES (?, ?, ?, ?, ?)')->execute([$P_X, 'alt-pc', $R, $O, time()]);   // entzogen
 $GLOBALS['__vpn_nomemo'] = 1;
 $u = fn(int $id) => user_load($id);
-$web = function (int $uid, string $ip) { $GLOBALS['__vpn_web'] = 1; $_SESSION['auth']['uid'] = $uid; foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP'] as $k) unset($_SERVER[$k]); $_SERVER['REMOTE_ADDR'] = $ip; };
+$web = function (int $uid, string $ip) use ($FRONT) { $GLOBALS['__vpn_web'] = 1; $_SESSION['auth']['uid'] = $uid; foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP'] as $k) unset($_SERVER[$k]); $_SERVER['REMOTE_ADDR'] = $ip;
+    $_SERVER['HTTP_X_REAL_IP'] = $ip; $_SERVER['HTTP_X_GN_FRONT'] = $FRONT; };   // wie hinter nginx (X-Real-IP + Nachweis X-GN-Front)
 $reset = function () { unset($_SESSION['sv_stepup']); site_db()->exec('DELETE FROM login_attempts'); };
 
 // ---------- EINE Stelle ----------
@@ -72,6 +75,8 @@ $web($R, '10.77.0.99'); t(!vpn_counts_as_2fa($u($R)), 'IP im VPN-Bereich ohne Pe
 $web($R, $PUBLIC); t(!vpn_counts_as_2fa($u($R)), 'IP außerhalb des Bereichs → nie');
 $web($R, $PUBLIC); $_SERVER['HTTP_X_FORWARDED_FOR'] = '10.77.0.20'; t(!vpn_counts_as_2fa($u($R)), 'X-Forwarded-For mit VPN-Adresse → nie (nur REMOTE_ADDR)');
 $web($R, '10.77.0.20'); $_SERVER['HTTP_X_REAL_IP'] = '198.51.100.1'; t(!vpn_counts_as_2fa($u($R)), 'abweichender X-Real-IP → nie');
+$web($R, '10.77.0.20'); unset($_SERVER['HTTP_X_GN_FRONT']); t(!vpn_counts_as_2fa($u($R)) && !sv_stepup_ok($u($R)), 'Apache direkt (ohne Nachweis X-GN-Front von nginx), X-Forwarded-For/X-Real-IP passend gesetzt → nie');
+$web($R, '10.77.0.20'); $_SERVER['HTTP_X_GN_FRONT'] = str_repeat('f', 64); t(!vpn_counts_as_2fa($u($R)), 'falscher Nachweis → nie');
 $web($R, '10.77.0.20'); unset($GLOBALS['__vpn_web']); t(!vpn_counts_as_2fa($u($R)), 'CLI-Kontext → nie');
 
 // ---------- Step-up: eigener Peer überspringt den Code, Passwort bleibt ----------

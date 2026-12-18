@@ -296,6 +296,15 @@ ghostnode vpn remove --ja                                        # abschalten (S
 - **Webseite:** `/var/lib/ghostnode/vpn.json` (root:<Web-Gruppe> 0640) **ohne** Schlüssel – Name, Konto, Adressen, Profil, letzter Handshake.
   Die Webseite erkennt das VPN nur an der Quell-Adresse (`REMOTE_ADDR`; hinter nginx setzt Apache `mod_remoteip` sie aus dem Proxy 127.0.0.1 –
   nie direkt aus X-Forwarded-For) **und** prüft, dass der Peer zu genau diesem Konto gehört und nicht entzogen ist.
+- **Nachweis „über nginx“ (Härtung 2026-12-18):** Apache lauscht auf `127.0.0.1:18080` und übernimmt die Adresse aus X-Forwarded-For – ein
+  Prozess auf dem Server selbst (Container, anderer Dienst, SSRF) könnte Apache direkt ansprechen und sich als `10.77.0.x` ausgeben. Darum setzt
+  nginx in jedem Weg zur Webseite (Haupt-Block, Zweit-Domain, Login-IP, Sylvan-Alias – nie an Bot, HypeRate, Live-Dienst oder Panel) den Kopf
+  `X-GN-Front` mit einem Geheimnis und überschreibt dabei einen vom Browser gesendeten. Eine VPN-Adresse zählt nur mit passendem Kopf
+  (`hash_equals`) **und** passendem `X-Real-IP`; sonst nie (fail closed). Geheimnis: `/etc/ghostnode/front.key` (64 Hex, root:<Web-Benutzer> 0640,
+  liest nur PHP), nginx-Include `/etc/ghostnode/front-nginx.conf` (0600 root, `include` im location-Block). Einmal zufällig erzeugt, nie in Git,
+  Protokoll, argv oder HTML. `ghostnode update` legt beides an und zieht vorhandene Blöcke nach (idempotent, `nginx -t` + Rückbau, nur Reload).
+  Fehlt es (alter Stand), zählt kein Gerät – Zentrale, `ghostnode vpn status` und `ghostnode check` sagen „ghostnode update ausführen“; die
+  normale Anmeldung mit Passwort + 2FA geht weiter. Kein Unix-Socket: Apache kann nicht auf einem Unix-Socket lauschen.
 - **Entzug:** in der Zentrale (🖥 Server → 🛡 GhostVPN, Passwort + echte 2FA) wirkt sofort auf der Webseite; die Datei in
   `/var/lib/ghostnode/vpn-entzug/` stößt `ghostnode-vpn-sync.path` an → `ghostnode vpn sync` trennt das Gerät (`wg set gn0 peer … remove`).
   Zusätzlich alle 2 Minuten (`ghostnode-vpn-sync.timer`). Neue Geräte gibt es nur über die Konsole – private Schlüssel nie auf der Webseite.

@@ -19,6 +19,8 @@ define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
 define('VPN_JSON', $tmp . '/vpn.json');
 define('VPN_JSON_TRUST_TEST', 1);
 define('VPN_SPOOL', $tmp . '/spool');
+define('VPN_FRONT_FILE', $tmp . '/front.key');   // Nachweis „über nginx“ (wie vom Root-Script, Attrappe)
+$FRONT = bin2hex(random_bytes(32)); file_put_contents(VPN_FRONT_FILE, $FRONT . "\n");
 $PUBLIC = '203.0.113.77';
 $_SERVER['REMOTE_ADDR'] = $PUBLIC;
 $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/admin.php';
@@ -78,7 +80,9 @@ $st = vpn_state(true);
 t($st && $st['installed'] && count($st['peers']) === 3 && array_column($st['peers'], 'name') === ['sa-handy', 'root-pc', 'owner-handy'], 'vpn.json: nur gültige Peers (Name, Bereich, Konto, Schlüssel, nie die Server-Adresse)');
 t(!str_contains(json_encode($st), 'GEHEIM'), 'unbekannte Felder (z. B. „priv“) werden nie übernommen');
 $GLOBALS['__vpn_nomemo'] = 1;
-$at = function (string $ip, array $h = []) { foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_CLIENT_IP', 'HTTP_FORWARDED'] as $k) unset($_SERVER[$k]); $_SERVER['REMOTE_ADDR'] = $ip; foreach ($h as $k => $v) $_SERVER[$k] = $v; };
+// wie hinter nginx: X-Real-IP = Gegenstelle, X-GN-Front = Nachweis (einzelne Tests überschreiben/entfernen das über $h; Wert null = Kopf fehlt)
+$at = function (string $ip, array $h = []) use ($FRONT) { foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_CLIENT_IP', 'HTTP_FORWARDED', 'HTTP_X_GN_FRONT'] as $k) unset($_SERVER[$k]);
+    $_SERVER['REMOTE_ADDR'] = $ip; $_SERVER['HTTP_X_REAL_IP'] = $ip; $_SERVER['HTTP_X_GN_FRONT'] = $FRONT; foreach ($h as $k => $v) { if ($v === null) unset($_SERVER[$k]); else $_SERVER[$k] = $v; } };
 $u = fn(int $id) => user_load($id);
 
 // ---------- Adressen ----------
@@ -102,7 +106,23 @@ $at('10.77.0.2', ['HTTP_X_REAL_IP' => '10.77.0.2']); t(vpn_own_peer($u($SA)) !==
 $at('::ffff:10.77.0.2', ['HTTP_X_REAL_IP' => '10.77.0.2']); t(vpn_own_peer($u($SA)) !== null, 'X-Real-IP/REMOTE_ADDR in verschiedenen Schreibweisen derselben Adresse → zählt');
 $src = (string)file_get_contents(__DIR__ . '/../../inc/modules/ghostvpn.php');
 preg_match_all('/\$_SERVER\[.(HTTP_[A-Z_]+)/', $src, $hm);
-t(array_values(array_unique($hm[1])) === ['HTTP_X_REAL_IP'] && !str_contains($src, 'getallheaders') && !str_contains($src, 'HTTP_X_FORWARDED'), 'ghostvpn.php liest nur X-Real-IP (nur zum Ablehnen), nie X-Forwarded-For');
+t(array_values(array_unique($hm[1])) === ['HTTP_X_GN_FRONT', 'HTTP_X_REAL_IP'] && !str_contains($src, 'getallheaders') && !str_contains($src, 'HTTP_X_FORWARDED'), 'ghostvpn.php liest nur X-GN-Front (Nachweis) und X-Real-IP (nur zum Ablehnen), nie X-Forwarded-For');
+// ---------- Nachweis „über nginx“ (Härtung 2026-12-18): Apache direkt auf 127.0.0.1:BACKEND_PORT mit gesetztem X-Forwarded-For + X-Real-IP ----------
+$at('10.77.0.2', ['HTTP_X_GN_FRONT' => null]); t(vpn_own_peer($u($SA)) === null && vpn_request_ip() === '', 'Kopf X-GN-Front fehlt (Apache direkt angesprochen, X-Real-IP passt) → kein VPN');
+$at('10.77.0.2', ['HTTP_X_GN_FRONT' => str_repeat('0', 64)]); t(vpn_own_peer($u($SA)) === null, 'falscher Nachweis → kein VPN');
+$at('10.77.0.2', ['HTTP_X_GN_FRONT' => substr($FRONT, 0, 63)]); t(vpn_own_peer($u($SA)) === null, 'Nachweis abgeschnitten → kein VPN');
+$at('10.77.0.2', ['HTTP_X_GN_FRONT' => strtoupper($FRONT)]); t(vpn_own_peer($u($SA)) === null, 'Nachweis in anderer Schreibweise → kein VPN');
+$at('10.77.0.2', ['HTTP_X_GN_FRONT' => ['x']]); t(vpn_own_peer($u($SA)) === null, 'Nachweis kein Text → kein VPN');
+$at('10.77.0.2', ['HTTP_X_REAL_IP' => null]); t(vpn_own_peer($u($SA)) === null, 'richtiger Nachweis, aber X-Real-IP fehlt → kein VPN');
+$at('10.77.0.2'); t(($p = vpn_own_peer($u($SA))) && $p['name'] === 'sa-handy' && vpn_request_ip() === '10.77.0.2', 'richtiger Nachweis + X-Real-IP = REMOTE_ADDR → VPN (eigener Peer)');
+$at($PUBLIC, ['HTTP_X_GN_FRONT' => null]); t(vpn_request_ip() === $PUBLIC, 'Adressen außerhalb des VPN-Bereichs bleiben unverändert (Nachweis nur für VPN nötig)');
+$saveF = (string)file_get_contents(VPN_FRONT_FILE);
+@unlink(VPN_FRONT_FILE); vpn_front_secret(true); $at('10.77.0.2', ['HTTP_X_GN_FRONT' => '']);
+t(!vpn_front_ready() && vpn_own_peer($u($SA)) === null, 'Geheimnis fehlt am Server (alter Stand), Kopf leer → kein VPN (fail closed)');
+$at('10.77.0.2', ['HTTP_X_GN_FRONT' => trim($saveF)]); t(vpn_own_peer($u($SA)) === null, 'Geheimnis fehlt am Server → auch mit „richtigem“ Kopf kein VPN');
+file_put_contents(VPN_FRONT_FILE, "zu-kurz\n"); $at('10.77.0.2', ['HTTP_X_GN_FRONT' => 'zu-kurz']); t(!vpn_front_ready() && vpn_own_peer($u($SA)) === null, 'kaputtes Geheimnis (nicht 64 Hex) → kein VPN, auch wenn der Kopf gleich ist');
+file_put_contents(VPN_FRONT_FILE, $saveF); vpn_front_secret(true);
+$at('10.77.0.2'); t(vpn_front_ready() && vpn_own_peer($u($SA)) !== null, 'Geheimnis wieder da → VPN zählt wieder');
 $j2 = $json; $j2['installed'] = false; file_put_contents(VPN_JSON, json_encode($j2)); vpn_state(true);
 $at('10.77.0.2'); t(vpn_own_peer($u($SA)) === null, 'GhostVPN abgeschaltet (installed=false, Geräte-Dateien noch da) → kein Peer zählt');
 file_put_contents(VPN_JSON, json_encode($json)); vpn_state(true);
@@ -128,6 +148,15 @@ $web($M, $PUBLIC); t(roles_is_superuser($u($R)), 'Wand gilt nur für die angemel
 unset($GLOBALS['__vpn_web']); $_SESSION['auth']['uid'] = $R; $_SERVER['SCRIPT_NAME'] = '/admin.php';
 t(roles_is_superuser($u($R)), 'Konsole/Cron (CLI ohne Web) → Wand gilt nie');
 $web($O, $PUBLIC); t(roles_is_superuser($u($O)) && roles_rank($u($O)) === PHP_INT_MAX && vpn_banner($u($O)) === '', 'Besitzerin: nie ausgesperrt (Pflicht, ohne VPN)');
+// Nachweis „über nginx“ fehlt am Server (alter Stand): Hinweis „ghostnode update“ für Besitzerin/RootAdmin, normale Anmeldung bleibt, Gerät zählt nicht
+$saveF = (string)file_get_contents(VPN_FRONT_FILE); @unlink(VPN_FRONT_FILE); vpn_front_secret(true);
+$web($O, $PUBLIC); t(str_contains(vpn_banner($u($O)), 'ghostnode update') && roles_is_superuser($u($O)), 'Geheimnis fehlt: Besitzerin sieht „ghostnode update ausführen“, bleibt Besitzerin');
+$web($R, '10.77.0.130'); t(str_contains(vpn_banner($u($R)), 'ghostnode update') && !roles_is_superuser($u($R)), 'Geheimnis fehlt: RootAdmin über sein Gerät zählt nicht (Pflicht), Hinweis „ghostnode update“');
+t(str_contains(sv_vpn_card(['permissions' => ['system.manage']] + $u($O)), 'ghostnode update'), 'Karte „GhostVPN“: Weg über nginx fehlt → „ghostnode update“');
+$web($M, $PUBLIC); t(vpn_banner($u($M)) === '', 'Hinweis nie für normale Mitglieder');
+file_put_contents(VPN_FRONT_FILE, $saveF); vpn_front_secret(true);
+$web($R, '10.77.0.130'); t(roles_is_superuser($u($R)) && vpn_banner($u($R)) === '' && str_contains(sv_vpn_card(['permissions' => ['system.manage']] + $u($O)), 'Nachweis eingerichtet'), 'Geheimnis wieder da: RootAdmin über sein Gerät, Karte „Nachweis eingerichtet“');
+$web($O, $PUBLIC);
 $web($SA, '10.77.0.2'); $rankVpn = roles_rank($u($SA));
 $web($SA, $PUBLIC); $rankNo = roles_rank($u($SA));
 t($superRole && $rankVpn === (int)$superRole['position'] && $rankNo === roles_admin_position() && $rankNo < $rankVpn, 'SuperAdmin: mit VPN Rang SuperAdmin, ohne VPN Rang Admin');

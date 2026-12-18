@@ -41,6 +41,10 @@ const VPN_RATE_WINDOW = 3600;
 const VPN_PEER_NAME_RX = '/^[a-z0-9][a-z0-9-]{0,31}$/';
 if (!defined('VPN_JSON')) define('VPN_JSON', '/var/lib/ghostnode/vpn.json');                 // Tests lenken auf einen Wegwerf-Ordner um
 if (!defined('VPN_SPOOL')) define('VPN_SPOOL', '/var/lib/ghostnode/vpn-entzug');             // Anstoß für den Root-Abgleich (Inhalt egal)
+// Nachweis „Anfrage kam über das öffentliche nginx“ (Härtung 2026-12-18): 64 Hex-Zeichen, vom Root-Script einmal zufällig erzeugt
+// (root:<Web-Benutzer> 0640). nginx setzt in jedem Weg zur Webseite den Kopf X-GN-Front mit diesem Wert und überschreibt dabei einen vom Browser
+// gesendeten gleichnamigen Kopf. Nie in Git, Datenbank, Protokoll, argv oder HTML.
+if (!defined('VPN_FRONT_FILE')) define('VPN_FRONT_FILE', '/etc/ghostnode/front.key');      // Tests lenken auf einen Wegwerf-Ordner um
 
 class VpnError extends RuntimeException {}
 
@@ -74,16 +78,46 @@ function vpn_in_range(string $ip): bool {
     return $ip !== '' && (vpn_cidr_has(VPN_NET4, $ip) || vpn_cidr_has(VPN_NET6, $ip));
 }
 /**
+ * Geheimnis „über nginx gekommen“ aus VPN_FRONT_FILE oder '' (fehlt, kaputt, falsche Rechte → '' = fail closed: keine Anfrage zählt als VPN).
+ * Nur root darf die Datei schreiben, niemand außer root/Web-Gruppe lesen (Tests: VPN_JSON_TRUST_TEST überspringt die Rechte-Prüfung).
+ */
+function vpn_front_secret(bool $reset = false): string {
+    static $memo = null;
+    if ($reset || !empty($GLOBALS['__vpn_nomemo'])) $memo = null;
+    if ($memo !== null) return $memo;
+    $memo = '';
+    $f = VPN_FRONT_FILE;
+    if (!@is_file($f) || @is_link($f)) return '';
+    if (!defined('VPN_JSON_TRUST_TEST')) {
+        $st = @stat($f);
+        if (!$st || (int)$st['uid'] !== 0 || ((int)$st['mode'] & 0027)) return '';   // root-eigen, Gruppe nur lesen, Rest nichts
+    }
+    $s = trim((string)@file_get_contents($f, false, null, 0, 256));
+    return $memo = preg_match('/^[0-9a-f]{64}$/D', $s) ? $s : '';
+}
+/** ist der Nachweis am Server eingerichtet? (sonst: „ghostnode update“ ausführen) */
+function vpn_front_ready(): bool { return vpn_front_secret() !== ''; }
+/** kam DIESE Anfrage nachweislich über das öffentliche nginx? (Kopf X-GN-Front = Geheimnis, Vergleich in konstanter Zeit) */
+function vpn_front_ok(): bool {
+    $s = vpn_front_secret();
+    $h = $_SERVER['HTTP_X_GN_FRONT'] ?? null;
+    return $s !== '' && is_string($h) && hash_equals($s, $h);
+}
+/**
  * Quell-Adresse der Anfrage – NUR REMOTE_ADDR (client_ip()); Köpfe wie X-Forwarded-For/X-Real-IP liefern hier nie eine Adresse.
  * Prüfung 2026-12-18 (nur einschränkend): hinter nginx setzt Apache mod_remoteip REMOTE_ADDR aus X-Forwarded-For und geht dabei über den
  * vertrauenswürdigen Proxy 127.0.0.1 HINWEG weiter nach links. Eine Anfrage vom Server selbst (127.0.0.1 → nginx) mit eigenem
  * „X-Forwarded-For: 10.77.0.x“ käme so als VPN-Adresse an. nginx überschreibt X-Real-IP immer mit seiner echten Gegenstelle – weicht ein
  * vorhandener X-Real-IP von REMOTE_ADDR ab, gilt die Anfrage nicht als VPN (''), sie wird dadurch nie „mehr“ VPN.
+ * Härtung 2026-12-18: ein Prozess auf dem Server kann Apache (127.0.0.1:BACKEND_PORT) auch DIREKT ansprechen und X-Forwarded-For + X-Real-IP
+ * selbst setzen. Eine Adresse im VPN-Bereich zählt deshalb nur, wenn die Anfrage nachweislich über nginx kam (vpn_front_ok) UND nginx' X-Real-IP
+ * vorhanden ist und zu REMOTE_ADDR passt. Fehlt der Nachweis am Server (alter Stand), zählt keine Anfrage als VPN (fail closed).
  */
 function vpn_request_ip(): string {
     $ip = vpn_ip_norm(function_exists('client_ip') ? client_ip() : (string)($_SERVER['REMOTE_ADDR'] ?? ''));
-    $real = $_SERVER['HTTP_X_REAL_IP'] ?? null;   // einzige gelesene Kopfzeile – nur zum Ablehnen
+    $real = $_SERVER['HTTP_X_REAL_IP'] ?? null;   // nur zum Ablehnen
     if ($ip !== '' && $real !== null && vpn_ip_norm((string)$real) !== $ip) return '';
+    if ($ip !== '' && vpn_in_range($ip) && ($real === null || !vpn_front_ok())) return '';   // VPN-Adresse ohne Weg über nginx → nie VPN
     return $ip;
 }
 
@@ -249,11 +283,19 @@ function vpn_is_elevated(array $u): bool {
 }
 /** Hinweis für die Zentrale ('' = keiner) */
 function vpn_banner(?array $u): string {
+    if (vpn_front_missing_for($u)) return '🛡 GhostVPN wird gerade nicht erkannt: am Server fehlt der Nachweis „Anfrage kam über nginx“. Als root ausführen: ghostnode update – bis dahin gilt die normale Anmeldung mit Passwort + 2FA.';
     if (!$u || empty($u['id']) || !empty($u['preview']) || (int)$u['id'] === vpn_owner_id() || !vpn_is_elevated($u)) return '';
     $m = vpn_mode_effective();
     if ($m === 'aus' || vpn_own_peer($u)) return '';
     if ($m === 'pflicht') return '🛡 Nur über GhostVPN: RootAdmin- und SuperAdmin-Funktionen sind gesperrt – ohne VPN bist du gerade normaler Admin. Verbinde dein GhostVPN-Gerät und lade die Seite neu.';
     return '🛡 Hinweis: Du bist nicht über dein GhostVPN-Gerät verbunden. Stellt die Besitzerin auf „Pflicht“, gehen RootAdmin- und SuperAdmin-Funktionen nur noch über GhostVPN.';
+}
+/** GhostVPN eingerichtet, aber der Nachweis „über nginx“ fehlt (alter Stand) – Hinweis nur für Besitzerin, RootAdmin, SuperAdmin */
+function vpn_front_missing_for(?array $u): bool {
+    if (!$u || empty($u['id']) || !empty($u['preview'])) return false;
+    if ((int)$u['id'] !== vpn_owner_id() && !vpn_is_elevated($u)) return false;
+    $s = vpn_state();
+    return $s && !empty($s['installed']) && !vpn_front_ready();
 }
 /** Meldung für abgelehnte RootAdmin-Aufträge ('' = nicht wegen der Wand) */
 function vpn_wall_reason(?array $u): string {

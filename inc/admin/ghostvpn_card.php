@@ -56,6 +56,8 @@ function sv_vpn_card(?array $me): string {
         return $h . '<p class="muted small">Noch nicht eingerichtet. Auf dem Server (als root): <code>ghostnode vpn install</code>, danach je Gerät <code>ghostnode vpn peer add NAME --konto=BENUTZER --profil=split</code> (QR-Code nur in der Konsole).</p></div>';
     }
     $h .= '<div class="sv-k"><span>Port</span><b>UDP ' . (int)$s['port'] . '</b></div>';
+    $h .= '<div class="sv-k"><span>Weg über nginx</span><b>' . (vpn_front_ready() ? '<span class="sv-ok">● Nachweis eingerichtet</span>'
+        : '<span class="sv-warn">● fehlt – am Server <code>ghostnode update</code> ausführen (bis dahin zählt kein Gerät)</span>') . '</b></div>';
     $peers = $s['peers']; $rev = vpn_revoked() ?? [];
     if (!$owner) $peers = array_values(array_filter($peers, fn($p) => $p['konto_id'] === (int)$me['id']));
     $h .= '<table class="sv-t"><thead><tr><th scope="col">Gerät</th><th scope="col">Konto</th><th scope="col">Profil</th><th scope="col">Zuletzt</th><th scope="col">Aktion</th></tr></thead><tbody>';
