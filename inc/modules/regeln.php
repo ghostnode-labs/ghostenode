@@ -17,6 +17,7 @@
  *  Verteilen    Auftrag „regeln“ an den Root-Agent (sv_request, Argument nur der Zielname – nie Regeltext); das Root-Script holt den Text selbst
  *               über tools/regeln.php export ZIEL (als Web-Benutzer) und meldet das Ergebnis über tools/regeln.php gemeldet zurück.
  *               GhostBot holt die Regeln über den siteapi-Dienst „rules.get“ (inc/modules/botapi.php) – 18+ nur mit adult_ok + ohne Not-Aus.
+ *               Optional dienst=<Schlüssel aus RZ_SFW_DIENSTE> (rz_for_bot_dienst): nur jugendfrei, sonst dienst_unbekannt; Antwort mit dienst + url.
  * Eigene Umsetzung. Grenzen der Ziele gelesen (nichts übernommen): Mastodon v4.7.10 app/models/rule.rb (TEXT_SIZE_LIMIT 300, hint, priority,
  * deleted_at), Pixelfed v0.15.2 app/Http/Controllers/AdminSettingsController.php (Regeln: höchstens 30, je 5–1000 Zeichen), Matrix-Spezifikation
  * (Ereignisse höchstens 65536 Byte).
@@ -491,6 +492,7 @@ function rz_dist_report(string $ziel, string $hash, string $status, string $meld
 }
 /** GhostBot (siteapi „rules.get“): jugendfrei immer; 18+ nur mit adult_ok === true (Kanal mit Altersgrenze, prüft der Bot) UND ohne Not-Aus */
 function rz_for_bot(array $in): array {
+    if (array_key_exists('dienst', $in) && $in['dienst'] !== null && $in['dienst'] !== '') return rz_for_bot_dienst($in);
     $want18 = ($in['bereich'] ?? 'sfw') === '18';
     if ($want18 && (($in['adult_ok'] ?? false) !== true || rz_panic())) return ['ok' => false, 'error' => '18+-Regeln nur für Kanäle mit Altersgrenze und ohne Not-Aus.', 'rules' => []];
     $ziel = $want18 ? 'discord18' : 'discord';
@@ -498,6 +500,23 @@ function rz_for_bot(array $in): array {
     $hash = rz_hash($ziel, $items);
     try { rz_dist_put($ziel, $hash, 'ok', 'vom GhostBot abgeholt'); } catch (Throwable $e) { /* Stand ist nur Anzeige */ }
     return ['ok' => true, 'bereich' => $want18 ? '18' : 'sfw', 'hash' => $hash, 'stand' => date('Y-m-d', rz_last_change($ziel) ?: rz_now()),
+        'rules' => array_map(fn($it) => ['icon' => $it['icon'], 'title' => $it['titel'], 'text' => $it['text'], 'hint' => $it['hint']], $items)];
+}
+/**
+ * GhostBot /regeln <Dienst> (siteapi „rules.get“ mit Parameter dienst): NUR jugendfreie Dienste aus fester Liste (RZ_SFW_DIENSTE); alles andere
+ * (auch GhostStrip/18+-Dienste, auch mit adult_ok) → Fehler dienst_unbekannt, nie Inhalt. bereich=18 zusammen mit dienst wird abgelehnt.
+ * Antwort wie sonst plus dienst + url (absolut, regeln.php#dienst). Der Not-Aus ändert den jugendfreien Satz nicht.
+ */
+function rz_for_bot_dienst(array $in): array {
+    $d = is_string($in['dienst']) ? strtolower(trim($in['dienst'])) : '';
+    if ($d === '' || !in_array($d, RZ_SFW_DIENSTE, true) || ($in['bereich'] ?? 'sfw') !== 'sfw')
+        return ['ok' => false, 'error' => 'dienst_unbekannt', 'code' => 'dienst_unbekannt', 'dienste' => RZ_SFW_DIENSTE, 'rules' => []];
+    $items = isset(RZ_ZIELE[$d]) && !RZ_ZIELE[$d][1] ? rz_compose($d) : rz_set($d, 'sfw')['items'];
+    $items = array_values(array_filter($items, fn($it) => ($it['quelle'] ?? 'x/sfw') !== '' && !str_ends_with((string)($it['quelle'] ?? 'x/sfw'), '/18') && !str_ends_with((string)($it['quelle'] ?? ''), '/18pp')));
+    $base = rtrim(trim((string)setting('site_url', '')), '/');
+    return ['ok' => true, 'bereich' => 'sfw', 'dienst' => $d, 'name' => RZ_DIENSTE[$d][1], 'url' => $base . '/regeln.php#' . $d,
+        'hash' => hash('sha256', json_encode($items, JSON_UNESCAPED_UNICODE)),
+        'stand' => date('Y-m-d', ($d === 'webseite' || $d === 'allgemein' ? rz_last_change('webseite') : rz_set($d, 'sfw')['created']) ?: rz_now()),
         'rules' => array_map(fn($it) => ['icon' => $it['icon'], 'title' => $it['titel'], 'text' => $it['text'], 'hint' => $it['hint']], $items)];
 }
 /** Argument des Auftrags „regeln“ gültig? (gleiche Liste: Agent rz_parse, Root-Script rz_cmd) */

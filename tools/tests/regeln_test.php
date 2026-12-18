@@ -244,6 +244,20 @@ $gp = (string)@file_get_contents($root . '/docs/regeln18-grok-prompt.md');
 $allKeys = true; foreach (array_keys(RZ_18_KEYS) as $k) if (substr_count($gp, '"' . $k . '"') < 2) $allKeys = false;
 t($gp !== '' && $allKeys && str_contains($gp, 'Minderjährig') && str_contains($gp, 'minors') && str_contains($gp, 'Einvernehmen') && str_contains($gp, 'consent') && str_contains($gp, 'Deutsch') && str_contains($gp, 'English'),
   'docs/regeln18-grok-prompt.md: alle Schlüssel (DE + EN), harte Grenzen');
+// ---------- siteapi rules.get mit Parameter dienst (#117)
+$d0 = botapi_service('rules.get', [], time());
+$d1 = botapi_service('rules.get', ['dienst' => 'mastodon'], time());
+$d2 = botapi_service('rules.get', ['dienst' => 'nix'], time());
+$d3 = botapi_service('rules.get', ['dienst' => 'darkroom', 'adult_ok' => true], time());
+$d4 = botapi_service('rules.get', ['dienst' => 'ghost18', 'adult_ok' => true, 'bereich' => '18'], time());
+$d5 = botapi_service('rules.get', ['dienst' => 'discord', 'bereich' => '18', 'adult_ok' => true], time());
+t($d0['ok'] && !isset($d0['dienst']) && $d0['bereich'] === 'sfw' && !isset($d0['url']), 'rules.get ohne dienst: unveraendert');
+t($d1['ok'] && $d1['dienst'] === 'mastodon' && str_ends_with($d1['url'], '/regeln.php#mastodon') && $d1['rules'] !== [], 'rules.get dienst=mastodon: Regeln + dienst + url');
+t(!$d2['ok'] && $d2['error'] === 'dienst_unbekannt' && $d2['rules'] === [], 'rules.get unbekannter dienst -> dienst_unbekannt');
+t(!$d3['ok'] && $d3['error'] === 'dienst_unbekannt' && $d3['rules'] === [] && !$d4['ok'] && $d4['rules'] === [] && !$d5['ok'] && $d5['rules'] === [], '18+-Dienst / bereich=18 ueber dienst abgelehnt, auch mit adult_ok');
+set_setting('discord_nsfw_off', '1'); $d6 = botapi_service('rules.get', ['dienst' => 'mastodon'], time()); set_setting('discord_nsfw_off', '');
+t($d6['ok'] && $d6['rules'] === $d1['rules'], 'Not-Aus aendert den jugendfreien dienst-Satz nicht');
+t(str_contains((string)file_get_contents($root . '/regeln.php'), 'id="allgemein"') && str_contains((string)file_get_contents($root . '/regeln.php'), 'id="<?php echo e($d); ?>"'), 'regeln.php: Anker je Dienst');
 } finally {
     if (getenv('KEEP_TMP')) echo "tmp: $tmp\n"; else rmrf($tmp);
 }

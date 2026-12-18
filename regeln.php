@@ -59,12 +59,12 @@ header('Referrer-Policy: same-origin');
     <div class="rg-eyebrow">GHOST NODE // REGELN</div>
     <h1>📜 Regeln</h1>
     <p class="rg-lead">Diese Regeln gelten für die Webseite und alle Dienste von GhostNode. Für einzelne Dienste kommen Ergänzungen dazu. <span data-no-i18n>Stand: <?php echo e(date('d.m.Y', $stand ?: time())); ?>.</span></p>
-    <h2 class="rg-sec">Für alle Dienste</h2>
+    <h2 class="rg-sec" id="allgemein"><span id="webseite"></span>Für alle Dienste</h2>
     <div class="rg-grid nx-masonry">
 <?php echo $card($allg); ?>
     </div>
 <?php foreach ($extra as $d => $items): ?>
-    <h2 class="rg-sec"><?php echo e(RZ_DIENSTE[$d][0] . ' ' . RZ_DIENSTE[$d][1]); ?></h2>
+    <h2 class="rg-sec" id="<?php echo e($d); ?>"><?php echo e(RZ_DIENSTE[$d][0] . ' ' . RZ_DIENSTE[$d][1]); ?></h2>
     <div class="rg-grid nx-masonry">
 <?php echo $card($items); ?>
     </div>
