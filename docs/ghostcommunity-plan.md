@@ -151,3 +151,15 @@ Tests: Mock-Mumble-Server für die Brücke (kein echtes Konto), Token-/ACL-Tests
 6. Safari/Firefox-Mindestversionen für WebCodecs-Opus (**unsicher**) – oder WASM-Opus als einziger Pfad?
 7. Soll `nexus.php` am Ende nur noch auf GhostCommunity weiterleiten (außer 18+, Pulse)?
 8. 18+-Anbindung später: eigener Plan; GhostCommunity bietet dafür nur einen leeren, abgeschalteten Einhängepunkt (Vorschlag: keiner).
+
+## Nachtrag Besitzerin (2026-12-18): Furry und LGBTQIA+ in GhostCommunity
+
+Die Community-Funktionen bekommen eigene Bereiche (jugendfrei, 18+ bleibt in Ghost18):
+- **Furry:** Furry Hub (`furhub.php`: Fursona, Spiele, Fluffogotchi, Community-Links) wird Teil von GhostCommunity –
+  Fursona im GhostProfile (Art, Farben, Ref-Sheet-Bild über GhostDrop), Fursona-Suche, Furry-Clubs/-Events,
+  Con-Kalender, Furry-Sprachräume. Inspiration Barq (barq.app) nur als Idee, eigene Umsetzung.
+- **LGBTQIA+:** freiwillige Profilfelder (Pronomen, Identität – frei wählbar, nie Pflicht, Sichtbarkeit je Feld:
+  privat / Freunde / alle), Safe-Space-Clubs und -Räume, Pride-Events im Kalender, Hilfe-/Beratungslinks (DE/EU).
+- **Schutz:** sensible Angaben (Art. 9 DSGVO) nur mit ausdrücklicher Einwilligung, nie in Suche/Exporten für Fremde,
+  Löschung jederzeit; Melden/Blockieren mit Vorrang für Hass gegen Furry/queere Menschen; Moderation per AutoMod-Liste.
+- Seitenleiste: neue Gruppe „Communities“ (🐾 Furry, 🏳️‍🌈 LGBTQIA+) unter „Gruppen & Events“.
