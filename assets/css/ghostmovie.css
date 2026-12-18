@@ -9,3 +9,20 @@ body.hs-page .mv-main { min-width: 0; }
 .mv-attr-logo { display: inline-flex; text-decoration: none; }
 .mv-attr-logo:focus-visible, .mv-attr a:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 .mv-attr .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* P1d Konto: Bibliothek, Formulare, Feeds. Text ≥ 12px, Trefferflächen ≥ 28px */
+.mv-muted { color: var(--text-muted); font-size: .875rem; margin: 6px 0; }
+.mv-n { color: var(--text-muted); font-weight: 400; }
+.mv-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.mv-tabs a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--border-color); border-radius: 999px; text-decoration: none; color: var(--text-main, inherit); font-size: .875rem; }
+.mv-tabs a.active, .mv-tabs a[aria-current="page"] { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+.mv-tabs a:focus-visible, .mv-item a:focus-visible, .mv-form :is(select, input, button):focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.mv-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; margin: 8px 0; }
+.mv-form label { display: grid; gap: 3px; font-size: .875rem; }
+.mv-form select, .mv-form input:not([type="checkbox"]):not([type="hidden"]) { min-height: 32px; max-width: 100%; }
+.mv-form label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+.mv-inline { display: inline; margin: 0; }
+.mv-eps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.mv-eps li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mv-token { display: block; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 600px) { .mv-form { align-items: stretch; } .mv-form label, .mv-form select, .mv-form input:not([type="checkbox"]) { width: 100%; } }

@@ -24,3 +24,31 @@ Quellenangabe	Attribution	Mentions des sources	出典表示
 Dieses Produkt nutzt die TMDB-API, wird aber von TMDB weder unterstützt noch zertifiziert.	This product uses the TMDB API but is not endorsed or certified by TMDB.	Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.	本製品は TMDB API を利用していますが、TMDB による承認・認定を受けたものではありません。
 Alle Abrufe macht nur unser Server – deine IP-Adresse und deine Kontodaten gehen nie an TMDB.	Only our server makes the requests – your IP address and account data never go to TMDB.	Seul notre serveur effectue les requêtes – ton adresse IP et tes données de compte ne vont jamais à TMDB.	リクエストはすべて当サーバーだけが行います – あなたの IP アドレスやアカウント情報が TMDB に送られることはありません。
 Film- und Seriendaten:	Movie and series data:	Données de films et de séries :	映画・シリーズのデータ:
+// P1d Konto (Bibliothek, Watchlist, Feeds)
+Privat – nur für dich sichtbar	Private – only visible to you	Privé – visible uniquement par toi	非公開 – あなただけに表示されます
+★ Favoriten	★ Favorites	★ Favoris	★ お気に入り
+Geplant	Planned	Prévu	予定
+Schaue ich	Watching	En cours	視聴中
+Gesehen	Watched	Vu	視聴済み
+Pausiert	Paused	En pause	一時停止
+Abgebrochen	Dropped	Abandonné	中断
+Favorit	Favorite	Favori	お気に入り
+Meine Bewertung (privat)	My rating (private)	Ma note (privée)	自分の評価（非公開）
+Von der Liste entfernen	Remove from list	Retirer de la liste	リストから削除
+Per TMDB-Nummer merken	Add by TMDB number	Ajouter par numéro TMDB	TMDB 番号で追加
+Film	Movie	Film	映画
+Serie	Series	Série	シリーズ
+TMDB-Nummer	TMDB number	Numéro TMDB	TMDB 番号
+Meine Einstellungen	My settings	Mes réglages	自分の設定
+Region (Streaming, Termine)	Region (streaming, dates)	Région (streaming, dates)	地域（配信・日程）
+Meine Anbieter (TMDB-Nummern, Komma)	My providers (TMDB numbers, comma)	Mes fournisseurs (numéros TMDB, virgule)	利用中のサービス（TMDB 番号、カンマ区切り）
+Diese Angaben bleiben bei uns – sie gehen nie an TMDB.	This stays with us – it never goes to TMDB.	Ces informations restent chez nous – elles ne vont jamais à TMDB.	この情報は当サイトにのみ保存され、TMDB に送られることはありません。
+📅 Privater Kalender-Feed	📅 Private calendar feed	📅 Flux de calendrier privé	📅 プライベートカレンダーフィード
+Neue Feed-Adresse	New feed address	Nouvelle adresse de flux	新しいフィード URL
+Fortschritt je Folge →	Progress per episode →	Progression par épisode →	エピソードごとの進行状況 →
+bis hierher gesehen	watched up to here	vu jusqu'ici	ここまで視聴済み
+○ offen	○ open	○ à voir	○ 未視聴
+✔ gesehen	✔ watched	✔ vu	✔ 視聴済み
+Noch nichts gemerkt. Öffne einen Film oder eine Serie und wähle „Merken“.	Nothing saved yet. Open a movie or series and choose “Save to list”.	Rien d'enregistré. Ouvre un film ou une série et choisis « Ajouter à la liste ».	まだ何も保存されていません。映画またはシリーズを開いて「リストに追加」を選んでください。
+Einstellungen gespeichert.	Settings saved.	Réglages enregistrés.	設定を保存しました。
+Von deiner Liste entfernt.	Removed from your list.	Retiré de ta liste.	リストから削除しました。

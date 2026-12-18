@@ -32,6 +32,8 @@ function mv_db(): Db { return db_get('movie'); }
 function mv_migrate(PDO $db): void {
     $v = (int)$db->query('PRAGMA user_version')->fetchColumn();
     if ($v < 1) mv_migrate_v1($db);
+    // v2 (P1b Katalog) und v3 (P1c Kalender) folgen in ihren Etappen; v4 (P1d Konto) ist eigenständig (nur CREATE … IF NOT EXISTS)
+    if ($v < 4) { require_once __DIR__ . '/ghostmovie_lib.php'; mv_migrate_v4($db); }
 }
 /** Version 1 (P1a): Antwort-Zwischenspeicher, Abruf-Statistik, Lauf-Protokoll */
 function mv_migrate_v1(PDO $db): void {

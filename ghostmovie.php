@@ -4,7 +4,9 @@
  * 🎬 GhostMovie – Filme, Serien und Anime (Etappe P1a „Fundament“: Grundseite mit Seitenleiste, Reiter noch leer).
  * <title>GhostMovie</title>
  *   ghostmovie.php               Start (Stand der Datenquelle)
- *   ghostmovie.php?v=filme|serien|anime|kalender|bibliothek   Reiter – Platzhalter bis P1b–P1d
+ *   ghostmovie.php?v=filme|serien|anime|kalender   Reiter – Platzhalter bis P1b–P1c
+ *   ghostmovie.php?v=bibliothek  Merkliste, Fortschritt, Einstellungen, private Feeds (P1d, Konto)
+ *   ghostmovie.php?ics=<token>   privater Kalender-Feed (nur Hash gespeichert, widerrufbar)
  *   ghostmovie.php?v=quellen     Quellen, Disclaimer (TMDB)
  * Logik: inc/modules/ghostmovie.php (Datenbank, Pflege), inc/modules/ghostmovie_tmdb.php (TMDB-Adapter, nur lesend). Plan: docs/ghostmovie-plan.md.
  * Besucher kontaktieren TMDB nie – das macht nur der Server. 18+ ist fest gesperrt (MV_ADULT_ENABLED = false): kein Menüpunkt, keine Route, kein Hinweis.
@@ -13,6 +15,7 @@ require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/ghostmovie_tmdb.php';
+require_once __DIR__ . '/inc/modules/ghostmovie_lib.php';   // P1d: Konto (Watchlist, Fortschritt, Einstellungen, private Feeds)
 
 // nur einfache Werte (Text) zulassen – ?v[]=… wird ignoriert
 foreach (['_GET', '_POST'] as $__g) foreach ($GLOBALS[$__g] as $__k => $__v) if (!is_string($__v)) unset($GLOBALS[$__g][$__k]);
@@ -25,9 +28,23 @@ const MV_VIEWS = [
     'serien'     => ['📺', 'Serien', 'Serien entdecken, Staffeln und Episoden'],
     'anime'      => ['🌸', 'Anime', 'Anime entdecken – erkannt über Genre und Originalsprache'],
     'kalender'   => ['📅', 'Kalender', 'Release-Kalender für Kino, Streaming und neue Folgen'],
-    'bibliothek' => ['📚', 'Bibliothek', 'Deine Merkliste, Fortschritt und privater Kalender-Feed'],
+    'bibliothek' => ['📚', 'Bibliothek', ''],
     'quellen'    => ['ℹ️', 'Quellen', ''],
 ];
+
+// 🔒 privater Kalender-Feed (P1d): ghostmovie.php?ics=<token> – ohne Sitzung, ohne Cookie
+if (isset($_GET['ics'])) mv_feed_serve((string)$_GET['ics']);
+
+$me = current_user();
+// Aktionen des Kontos (P1d): POST + Formular-Schlüssel + gleiche Herkunft, nur eigene Daten, danach Weiterleitung (POST/Redirect/GET)
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    gm_guard_post();
+    $to = 'ghostmovie.php?v=bibliothek';
+    try { $to = mv_lib_post($me, $_POST); }
+    catch (InvalidArgumentException $e) { gm_flash($e->getMessage(), true); }
+    catch (Throwable $e) { error_log('ghostmovie: ' . get_class($e)); gm_flash('Interner Fehler – bitte später erneut versuchen.', true); }
+    gm_redirect($to);
+}
 
 $view = (string)($_GET['v'] ?? 'start');
 if (!isset(MV_VIEWS[$view])) $view = 'start';
@@ -68,8 +85,11 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
     </aside>
     <main class="hs-main mv-main" id="main">
 <?php
+echo gm_flash_html();
 echo '<div class="cm-grid nx-masonry">';
-if ($view === 'start') {
+if ($view === 'bibliothek') {
+    echo mv_lib_view($me, $_GET);
+} elseif ($view === 'start') {
     $state = mv_conf_state();
     echo '<section class="cm-card sz-xl"><div class="cm-eyebrow">Filme · Serien · Anime</div><h1>🎬 GhostMovie</h1>'
         . '<p class="cm-lead">Entdecken, merken und nichts verpassen: Filme, Serien und Anime mit Release-Kalender und Streaming-Finder – ohne Werbung, ohne Tracking.</p></section>';

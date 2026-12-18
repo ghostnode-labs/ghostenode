@@ -427,10 +427,10 @@ try {
     t(str_contains($r['head'], 'Content-Security-Policy') && str_contains($r['head'], "object-src 'none'") && str_contains($r['head'], 'nosniff'), 'CSP- und nosniff-Kopf gesetzt');
     t(!preg_match('/\son[a-z]+\s*=/i', preg_replace('/<(script|style)\b.*?<\/\1>/is', '', $b)), 'keine Inline-Ereignis-Handler');
     t(!preg_match('/adult|18\+|🔞|nsfw|erwachsen/i', preg_replace('/<style\b.*?<\/style>/is', '', $b)), '18+: kein Hinweis, kein Menüpunkt im HTML');
-    foreach (['filme', 'serien', 'anime', 'kalender', 'bibliothek'] as $v) { $r = http('GET', '/ghostmovie.php?v=' . $v); t($r['code'] === 200 && str_contains($r['body'], 'kommt in P1b–P1d') && str_contains($r['body'], 'mv-attr'), 'Reiter ' . $v . ': Platzhalter „kommt in P1b–P1d“ und Fußzeile'); }
+    foreach (['filme', 'serien', 'anime', 'kalender'] as $v) { $r = http('GET', '/ghostmovie.php?v=' . $v); t($r['code'] === 200 && str_contains($r['body'], 'kommt in P1b–P1d') && str_contains($r['body'], 'mv-attr'), 'Reiter ' . $v . ': Platzhalter „kommt in P1b–P1d“ und Fußzeile'); }
     $r = http('GET', '/ghostmovie.php?v=quellen');
     t($r['code'] === 200 && str_contains($r['body'], 'themoviedb.org') && str_contains($r['body'], '150 Tage') && str_contains($r['body'], 'nie an TMDB'), 'Quellen-Seite: TMDB, 150 Tage, kein Datenfluss an TMDB');
-    foreach (['/ghostmovie.php?v=quatsch', '/ghostmovie.php?v[]=filme', '/ghostmovie.php?v=' . rawurlencode('<script>alert(1)</script>'), '/ghostmovie.php?v=..%2f..%2fetc', '/ghostmovie.php?t=film&id=1&img=x&ics=y'] as $odd) { $rr = http('GET', $odd); if ($rr['code'] !== 200 || str_contains($rr['body'], 'Warning') || str_contains($rr['body'], 'Fatal') || str_contains($rr['body'], '<script>alert(1)')) t(false, 'seltsame Adresse ' . $odd . ' → 200 ohne Fehler'); }
+    foreach (['/ghostmovie.php?v=quatsch', '/ghostmovie.php?v[]=filme', '/ghostmovie.php?v=' . rawurlencode('<script>alert(1)</script>'), '/ghostmovie.php?v=..%2f..%2fetc', '/ghostmovie.php?t=film&id=1&img=x'] as $odd) { $rr = http('GET', $odd); if ($rr['code'] !== 200 || str_contains($rr['body'], 'Warning') || str_contains($rr['body'], 'Fatal') || str_contains($rr['body'], '<script>alert(1)')) t(false, 'seltsame Adresse ' . $odd . ' → 200 ohne Fehler'); }
     t(true, 'unbekannte/seltsame Adressen liefern die Startseite ohne Fehlermeldung oder XSS');
     // ohne Schlüssel
     @unlink($conf);
