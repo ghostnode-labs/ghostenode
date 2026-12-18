@@ -77,7 +77,7 @@ ARGS=(install --port=80); : > "$OUT"; vpn_install; t $(( $? != 0 )) "Port unter 
 ARGS=(install --dns='1.1.1.1;id'); vpn_install; t $(( $? != 0 )) "DNS mit Sonderzeichen → abgelehnt"
 [ ! -e "$CONF_DIR/vpn.conf" ]; t $(( $? == 0 )) "Fehler: nichts angelegt"
 ARGS=(install --port=51999 --dns=9.9.9.9 --endpoint=vpn.example.test); : > "$OUT"
-vpn_install; rc=$?
+vpn_install > "$T/inst.out"; rc=$?
 t $(( rc == 0 )) "install läuft ($(grep -E 'DIE|WARN' "$OUT" | head -2 | tr '\n' ' '))"
 W=$VPN_WG_DIR/gn0.conf
 [ "$(stat -c %a "$CONF_DIR/vpn/server.key")" = 600 ] && [ "$(stat -c %a "$W")" = 600 ] && [ "$(stat -c %a "$CONF_DIR/vpn")" = 700 ]; t $(( $? == 0 )) "Server-Schlüssel und wg-Konfiguration 0600, Ordner 0700"
