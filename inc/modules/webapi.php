@@ -100,7 +100,7 @@ function wa_route(string $method, string $path, ?array $key): array {
         if (!in_array('admin.access', $u['permissions'], true) || !in_array($perm, $u['permissions'], true)) throw new WaError('Dein Konto hat dafür keine Rechte (' . $perm . ').', 403);
         return $u;
     };
-    $body = function (): array { static $b = null; if ($b === null) $b = json_decode((string)file_get_contents('php://input', false, null, 0, 20000), true) ?: []; return $b; };
+    $body = function (): array { static $b = null; if ($b === null) { $b = json_decode(PHP_SAPI === 'cli' && isset($GLOBALS['__wa_test_body']) ? (string)$GLOBALS['__wa_test_body'] : (string)file_get_contents('php://input', false, null, 0, 20000), true); $b = is_array($b) ? $b : []; } return $b; };   // Tests: $GLOBALS['__wa_test_body'] (nur CLI)
     switch ("$method $path") {
         case 'GET status':
             return ['ok' => true, 'service' => 'ghostnode-web-api', 'version' => 1, 'time' => time(), 'authed' => (bool)$key, 'docs' => 'api.php'];
@@ -164,6 +164,28 @@ function wa_route(string $method, string $path, ?array $key): array {
             try { require_once __DIR__ . '/d2chat.php'; $out['d2'] = d2c_admin(['id' => 'gn' . $u['id'], 'name' => $u['username']], 'stats', [], true); } catch (Throwable $e) { $out['d2'] = null; }
             $out['audit'] = $db->query("SELECT ts, username, action, detail, level FROM audit_log ORDER BY id DESC LIMIT 12")->fetchAll(PDO::FETCH_ASSOC);
             return $out;
+        }
+        /* ---------- Corsair Xeneon Edge (iCUE-Widget „GhostNode Admin“, AdminTools-Repo edge/): Schutzschalter + Not-Aus NUR einschalten ---------- */
+        case 'GET admin/safety': {   // dieselben Quellen wie die Claude-Konnektoren (get_safety/get_backup in mcpconn_tools.php)
+            $admin();
+            return wa_safety(in_array(WA_PANIC_SCOPE, $key[0]['scopes'], true));
+        }
+        case 'POST admin/panic': {
+            $u = $need(WA_PANIC_SCOPE);   // eigener Scope – „admin“ allein reicht nie
+            $u['permissions'] = wa_permissions($u);
+            $kid = (int)$key[0]['id'];
+            if (!in_array('admin.access', $u['permissions'], true)) {
+                audit('Web-API: Not-Aus abgelehnt', 'Schlüssel #' . $kid . ' · Konto ohne admin.access', 'security', $u);
+                throw new WaError('Dein Konto hat dafür keine Rechte (admin.access).', 403);
+            }
+            if (nw_rate_over('apipanic|k' . $kid, WA_PANIC_RATE)) throw new WaError('Zu viele Not-Aus-Anfragen (Limit ' . WA_PANIC_RATE . '/min).', 429);
+            $b = $body();
+            if (array_key_exists('on', $b) && $b['on'] === false) {
+                audit('Web-API: Not-Aus aufheben abgelehnt', 'Schlüssel #' . $kid . ' · aufheben nur in der Zentrale', 'security', $u);
+                throw new WaError('Aufheben geht nie über die API – nur in der Zentrale mit 2FA.', 403);
+            }
+            if (count($b) !== 1 || ($b['on'] ?? null) !== true) throw new WaError('Erwartet genau {"on":true}.', 400);
+            return wa_panic_on($u, $kid);
         }
         case 'GET admin/market': {
             $admin('market.manage');
@@ -283,6 +305,127 @@ function wa_route(string $method, string $path, ?array $key): array {
     }
     throw new WaError('Unbekannter Endpunkt: ' . $method . ' /' . $path, 404);
 }
+// ======================================================================= 🛑 Not-Aus über die Web-API (Xeneon-Edge-Widget)
+/**
+ * Scope „admin.panic“: darf NUR den Not-Aus EINschalten (Aufheben nie über die API). Er steht absichtlich NICHT in WA_SCOPES – so kann ihn
+ * weder das Formular auf api.php noch OAuth/„Mit GhostID anmelden“ (inc/modules/oauth.php) noch irgendein anderer Weg vergeben. Einziger
+ * Weg: wa_panic_grant() – nur die Besitzerin, in ihrer Web-Sitzung, mit Passwort + 2FA (sv_stepup), nur für persönliche Schlüssel (gnk_)
+ * mit Scope „admin“ eines aktiven Kontos mit admin.access und 2FA. Bei jedem Aufruf wird das Konto-Recht admin.access neu geprüft
+ * (dieselbe Hürde wie der Panik-Knopf der Admin-App, inc/modules/admindev.php).
+ */
+const WA_PANIC_SCOPE = 'admin.panic';
+const WA_PANIC_RATE = 5;   // Not-Aus-Aufrufe je Schlüssel und Minute
+
+/** Schutzschalter + letztes Backup – Werte aus mccs_safety()/mccs_backup() (eine Quelle für Konnektoren und Widget) */
+function wa_safety(bool $panicScope): array {
+    require_once __DIR__ . '/mcpconn_tools.php';
+    $s = mccs_safety()['data'];
+    $backup = ['time' => null, 'ok' => false];
+    try {
+        $b = mccs_backup()['data'];
+        $t = (string)($b['latest']['time'] ?? ($b['latest_web']['time'] ?? ''));
+        $backup = ['time' => $t !== '' ? $t : null, 'ok' => $t !== '' && ($b['level'] ?? 'bad') !== 'bad'];
+    } catch (Throwable $e) { /* Backup-Daten fehlen → time null, ok false */ }
+    return ['panic' => (bool)$s['panic'], 'maintenance' => (bool)$s['maintenance'], 'backup' => $backup, 'can_panic' => $panicScope];
+}
+
+/** Not-Aus EIN – exakt dieselbe Funktion wie Zentrale (discord.php nsfw_off) und Admin-App: botlink_nsfw_set(false, …) */
+function wa_panic_on(array $u, int $keyId): array {
+    require_once __DIR__ . '/botlink.php';
+    $who = 'Schlüssel #' . $keyId . ' · Konto @' . (string)($u['username'] ?? '?') . ' · IP ' . client_ip();
+    if (setting('discord_nsfw_off', '') === '1') {   // idempotent: nichts erneut auslösen
+        audit('Web-API: Not-Aus war schon an', $who, 'info', $u);
+        return ['ok' => true, 'panic' => true, 'already' => true, 'message' => 'Der Not-Aus war schon an.'];
+    }
+    $r = botlink_nsfw_set(false, $u);   // 18+ überall aus, GhostSocial API, GhostStrip-Chat-Sperre, Bot sofort benachrichtigen
+    audit('Web-API: Not-Aus eingeschaltet', $who, 'security', $u);
+    return ['ok' => true, 'panic' => true, 'already' => false, 'pushed' => !empty($r['pushed']), 'message' => '🛑 Not-Aus: 18+ ist überall aus.'];
+}
+
+function wa_key_row(int $id): ?array {
+    wa_schema();
+    $st = site_db()->prepare('SELECT * FROM api_keys WHERE id = ?');
+    $st->execute([$id]);
+    $k = $st->fetch(PDO::FETCH_ASSOC);
+    $st->closeCursor();
+    return $k ?: null;
+}
+function wa_key_scopes(array $k): array { return array_values(array_filter(explode(',', (string)$k['scopes']))); }
+
+/** echte Web-Sitzung der Besitzerin (nicht „Ansicht als Rolle“, nicht über Bot/API/MCP/Admin-App – die haben keine Sitzung dieses Kontos) */
+function wa_is_owner_session(?array $me): bool {
+    if (!$me || empty($me['id']) || !empty($me['preview']) || (isset($me['active']) && !(int)$me['active'])) return false;
+    if (session_status() !== PHP_SESSION_ACTIVE) return false;
+    $cu = function_exists('current_user') ? current_user() : null;
+    if (!$cu || (int)$cu['id'] !== (int)$me['id'] || !empty($cu['preview'])) return false;
+    return roles_is_owner($me);
+}
+
+/** Schlüssel, die ein Not-Aus-Recht bekommen KÖNNTEN (für die Auswahl der Besitzerin) */
+function wa_panic_candidates(): array {
+    wa_schema();
+    $rows = site_db()->query("SELECT k.id, k.name, k.prefix, k.scopes, k.user_id, u.username FROM api_keys k JOIN users u ON u.id = k.user_id WHERE u.active = 1 ORDER BY k.id DESC")->fetchAll(PDO::FETCH_ASSOC);
+    $out = [];
+    foreach ($rows as $k) {
+        $sc = wa_key_scopes($k);
+        if (strpos((string)$k['prefix'], 'gnk_') !== 0 || !in_array('admin', $sc, true) || in_array(WA_PANIC_SCOPE, $sc, true)) continue;
+        $out[] = $k;
+    }
+    return $out;
+}
+/** alle Schlüssel mit Not-Aus-Recht (markiert in der Zentrale) */
+function wa_panic_keys(): array {
+    wa_schema();
+    $rows = site_db()->query("SELECT k.id, k.name, k.prefix, k.scopes, k.user_id, k.created, k.last_used, k.uses, u.username FROM api_keys k LEFT JOIN users u ON u.id = k.user_id ORDER BY k.id DESC")->fetchAll(PDO::FETCH_ASSOC);
+    return array_values(array_filter($rows, fn($k) => in_array(WA_PANIC_SCOPE, wa_key_scopes($k), true)));
+}
+
+/**
+ * 🛑 Not-Aus-Recht an einen Schlüssel geben – NUR die Besitzerin, mit Passwort + 2FA (sv_stepup, wie andere Besitzerin-Aktionen).
+ * $in: password, code, wa_ok (Passkey). Verweigerungen landen als „security“ im Audit-Log.
+ */
+function wa_panic_grant(?array $me, int $keyId, array $in): string {
+    $deny = function (string $why) use ($me, $keyId) {
+        audit('Web-API: Not-Aus-Recht vergeben abgelehnt', 'Schlüssel #' . $keyId . ' – ' . $why, 'security', $me);
+        throw new InvalidArgumentException('Das Not-Aus-Recht für API-Schlüssel vergibt nur die Besitzerin (' . $why . ').');
+    };
+    if (!wa_is_owner_session($me)) $deny(!$me ? 'nicht angemeldet' : (!empty($me['preview']) ? 'während „Ansicht als Rolle“' : 'nicht die Besitzerin'));
+    $k = wa_key_row($keyId);
+    if (!$k) throw new InvalidArgumentException('Schlüssel nicht gefunden.');
+    $sc = wa_key_scopes($k);
+    if (in_array(WA_PANIC_SCOPE, $sc, true)) return 'Dieser Schlüssel hat das Not-Aus-Recht schon.';
+    if (strpos((string)$k['prefix'], 'gnk_') !== 0) throw new InvalidArgumentException('Nur persönliche API-Schlüssel (gnk_…) – keine Anmelde-Token anderer Apps.');
+    if (!in_array('admin', $sc, true)) throw new InvalidArgumentException('Der Schlüssel braucht zuerst das Recht „Admin“.');
+    $tu = user_load((int)$k['user_id']);
+    if (!$tu || (isset($tu['active']) && !(int)$tu['active'])) throw new InvalidArgumentException('Das Konto des Schlüssels ist gesperrt oder fehlt.');
+    if (!in_array('admin.access', wa_permissions($tu), true)) throw new InvalidArgumentException('Das Konto des Schlüssels hat kein Admin-Recht (admin.access).');
+    if (!user_has_2fa($tu)) throw new InvalidArgumentException('Das Konto des Schlüssels braucht eine Zwei-Faktor-Anmeldung.');
+    if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
+    if (!sv_stepup_ok($me)) {
+        if ((string)($in['password'] ?? '') === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen – nötig für das Not-Aus-Recht.');
+        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));   // wirft bei Fehler (protokolliert, bremst)
+    }
+    $sc[] = WA_PANIC_SCOPE;
+    site_db()->prepare('UPDATE api_keys SET scopes = ? WHERE id = ?')->execute([implode(',', array_values(array_unique($sc))), $keyId]);
+    audit('Web-API: Not-Aus-Recht vergeben', 'Schlüssel #' . $keyId . ' („' . mb_substr((string)$k['name'], 0, 40) . '“) von @' . $tu['username'], 'security', $me);
+    return 'Not-Aus-Recht vergeben – der Schlüssel darf den Not-Aus jetzt einschalten (nie aufheben).';
+}
+
+/** Not-Aus-Recht entziehen ($delete = ganzen Schlüssel widerrufen) – Besitzerin oder die Person, der der Schlüssel gehört */
+function wa_panic_drop(?array $me, int $keyId, bool $delete): string {
+    if (!$me || empty($me['id']) || !empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+    $k = wa_key_row($keyId);
+    if (!$k || !in_array(WA_PANIC_SCOPE, wa_key_scopes($k), true)) throw new InvalidArgumentException('Kein Schlüssel mit Not-Aus-Recht gefunden.');
+    if ((int)$k['user_id'] !== (int)$me['id'] && !wa_is_owner_session($me)) {
+        audit('Web-API: Not-Aus-Schlüssel widerrufen abgelehnt', 'Schlüssel #' . $keyId, 'security', $me);
+        throw new InvalidArgumentException('Fremde Schlüssel widerruft nur die Besitzerin.');
+    }
+    if ($delete) site_db()->prepare('DELETE FROM api_keys WHERE id = ?')->execute([$keyId]);
+    else site_db()->prepare('UPDATE api_keys SET scopes = ? WHERE id = ?')->execute([implode(',', array_values(array_diff(wa_key_scopes($k), [WA_PANIC_SCOPE]))) ?: 'read', $keyId]);
+    audit($delete ? 'Web-API: Not-Aus-Schlüssel widerrufen' : 'Web-API: Not-Aus-Recht entzogen', 'Schlüssel #' . $keyId, 'security', $me);
+    return $delete ? 'Schlüssel widerrufen.' : 'Not-Aus-Recht entzogen.';
+}
+
 /** Recht/Seite für den Schlüssel-Besitzer prüfen (nicht für die Sitzung des Aufrufers) */
 function wa_can(array $u, string $perm): bool {
     $rows = roles_user_reconcile((int)$u['id'], (int)$u['role_id']);   // alle Rollen des Kontos

@@ -7,13 +7,17 @@
  * Logik und Schutz: inc/modules/admindev.php. QR-Code zeichnet assets/js/qr.js (data-qr, ohne externe Bibliothek).
  */
 require_once __DIR__ . '/../modules/admindev.php';
+require_once __DIR__ . '/../modules/webapi.php';   // 🛑 Not-Aus-Recht für API-Schlüssel (Xeneon-Edge-Widget): wa_panic_grant/wa_panic_drop
 
 const ADMDEV_ADMIN_TABS = ['admindev' => ['📱', 'Admin-Geräte', 'admin.access']];
-const ADMDEV_ADMIN_ACTIONS = ['adm_issue' => 'admin.access', 'adm_revoke' => 'admin.access'];
+const ADMDEV_ADMIN_ACTIONS = ['adm_issue' => 'admin.access', 'adm_revoke' => 'admin.access', 'wa_panic_grant' => 'admin.access', 'wa_panic_drop' => 'admin.access', 'wa_panic_delete' => 'admin.access'];
 
 function admin_admindev_post(string $act, array $in): string {
     $me = current_user();
     if (!$me || !empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+    // 🛑 Not-Aus-Recht für API-Schlüssel: vergeben nur die Besitzerin mit Passwort + 2FA (Prüfung in wa_panic_grant), entziehen/widerrufen auch die Person selbst
+    if ($act === 'wa_panic_grant') return wa_panic_grant($me, (int)($in['key'] ?? 0), $in);
+    if ($act === 'wa_panic_drop' || $act === 'wa_panic_delete') return wa_panic_drop($me, (int)($in['key'] ?? 0), $act === 'wa_panic_delete');
     try {
         if ($act === 'adm_revoke') return adm_revoke($me, (string)($in['device'] ?? ''), (string)($in['why'] ?? ''))['message'];
         if ($act === 'adm_issue') {
@@ -76,6 +80,7 @@ function admin_admindev_view(): void {
     };
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Meine Admin-Geräte</span></div>' . $table(adm_devices((int)$me['id']), false)
         . '<p class="muted small">Uhr oder Handy verloren? Hier sofort sperren – auch aus der Handy-App. Ein Bann oder der Entzug des Admin-Rechts sperrt alle Geräte automatisch.</p></div>';
+    echo admin_wa_panic_card($me, $h, $form);
     if ($su) {
         $scopes = '';
         foreach (ADM_SCOPES as $k => $l) $scopes .= '<label class="ad-cb"><input type="checkbox" name="scopes[' . $h($k) . ']" value="1"> ' . $h($l) . '</label>';
@@ -94,4 +99,38 @@ function admin_admindev_view(): void {
         echo '<div class="panel sz-m"><div class="panel-title"><span>// Neues Gerät</span></div><p>Neue Admin-Geräte stellen nur RootAdmins aus. Bitte eine Person mit RootAdmin-Recht fragen.</p></div>';
     }
     echo '</div>';
+}
+
+/** 🛑 Karte „Not-Aus-Schlüssel (Web-API)“: markiert jeden Schlüssel mit „admin.panic“; vergeben nur die Besitzerin (Passwort + 2FA) */
+function admin_wa_panic_card(array $me, callable $h, callable $form): string {
+    $owner = wa_is_owner_session($me);
+    $dt = fn($t) => (int)$t > 0 ? date('d.m.Y H:i', (int)$t) : '–';
+    $keys = wa_panic_keys();
+    $o = '<div class="panel sz-m"><div class="panel-title"><span>// 🛑 Not-Aus-Schlüssel (Web-API)</span></div>'
+        . '<p class="muted small">API-Schlüssel mit dem Recht <code>admin.panic</code> dürfen den Not-Aus nur <b>einschalten</b> (z. B. das iCUE-Widget auf dem Xeneon Edge) – aufheben geht nie über die API. Vergeben darf es nur die Besitzerin.</p>';
+    if (!$keys) $o .= '<p class="muted">Kein Schlüssel hat das Not-Aus-Recht.</p>';
+    else {
+        $o .= '<div class="ad-scroll"><table class="ad-tbl"><thead><tr><th scope="col">Schlüssel</th><th scope="col">Konto</th><th scope="col">Zuletzt benutzt</th><th scope="col">Aktion</th></tr></thead><tbody>';
+        foreach ($keys as $k) {
+            $may = $owner || (int)$k['user_id'] === (int)$me['id'];
+            $o .= '<tr><td><span class="ad-st gesperrt" style="color:var(--accent-red,#ff5d73)">🛑 Not-Aus</span> ' . $h($k['name']) . '<br><code class="small">#' . (int)$k['id'] . ' · ' . $h($k['prefix']) . '…</code></td>'
+                . '<td>@' . $h($k['username'] ?? '?') . '</td><td>' . $h($dt($k['last_used'])) . '</td><td>'
+                . ($may ? '<div class="ad-inline">' . $form('wa_panic_drop') . '<input type="hidden" name="key" value="' . (int)$k['id'] . '"><button class="btn btn-sm" aria-label="Not-Aus-Recht von „' . $h($k['name']) . '“ entziehen">Recht entziehen</button></form>'
+                    . $form('wa_panic_delete') . '<input type="hidden" name="key" value="' . (int)$k['id'] . '"><button class="btn btn-sm btn-danger" aria-label="Schlüssel „' . $h($k['name']) . '“ widerrufen">Schlüssel widerrufen</button></form></div>' : '')
+                . '</td></tr>';
+        }
+        $o .= '</tbody></table></div>';
+    }
+    if ($owner) {
+        $cand = wa_panic_candidates();
+        if (!$cand) $o .= '<p class="muted small">Zum Vergeben zuerst auf <a href="api.php#keys">api.php</a> einen Schlüssel mit dem Recht „Admin“ erstellen (Konto mit Admin-Recht und 2FA).</p>';
+        else {
+            $opt = '';
+            foreach ($cand as $k) $opt .= '<option value="' . (int)$k['id'] . '">#' . (int)$k['id'] . ' ' . $h($k['name']) . ' (@' . $h($k['username']) . ', ' . $h($k['prefix']) . '…)</option>';
+            $o .= $form('wa_panic_grant') . '<label>Schlüssel (mit Recht „Admin“)<select name="key" required>' . $opt . '</select></label>'
+                . (sv_stepup_ok($me) ? '<p class="muted small">✓ Bestätigt (gilt noch einige Minuten).</p>' : '<div><p class="muted small">Passwort und 2FA erneut bestätigen:</p><div class="ad-inline">' . sv_stepup_fields($me) . '</div></div>')
+                . '<button class="btn btn-danger">🛑 Not-Aus-Recht vergeben</button></form>';
+        }
+    }
+    return $o . '</div>';
 }

@@ -4,7 +4,8 @@
  *
  * EIN Verzeichnis aller öffentlich dokumentierten Endpunkte: die Tabelle auf api.php, die Beschreibung der Parameter und die Spielwiese im Browser
  * lesen alle aus wad_endpoints(). Aufgenommen sind nur öffentliche und kontobezogene Endpunkte (mit Schlüssel-Recht „read“, „community“,
- * „presence“). NIE dokumentiert und nie in der Spielwiese: Admin-Endpunkte (admin/…, Recht „admin“), Sprach-Dienst (voice/…), Dienst-Aufrufe
+ * „presence“). NIE öffentlich dokumentiert und nie in der Spielwiese: Admin-Endpunkte (admin/…, Recht „admin“ – Ausnahme: wad_admin_endpoints() nur für
+ * angemeldete Admins), Sprach-Dienst (voice/…), Dienst-Aufrufe
  * mit Signatur und alles, was Geheimnisse berührt. Beispiele enthalten nur erfundene Werte.
  *
  * Eintrag: m = Methode, p = Pfad, scope = nötiges Schlüssel-Recht ('' = öffentlich), sum = Beschreibung (HTML), params = Liste,
@@ -50,6 +51,23 @@ function wad_endpoints(): array {
         ['m' => 'POST', 'p' => 'presence/batch', 'scope' => '', 'sum' => 'Wie <code>presence</code> für viele verbundene Konten auf einmal; braucht keinen API-Schlüssel, sondern die <code>gno_…</code>-Token aus „Mit GhostID anmelden“ (ungültige/widerrufene → <code>null</code>)', 'params' => [
             ['tokens', 'body', 'json', true, 'Liste von Token, höchstens 100', '["gno_…"]']],
          'res' => '{"items":[{"id":3,"online":false},null]}'],
+    ];
+}
+
+/**
+ * Admin-Endpunkte für das iCUE-Widget „GhostNode Admin“ (Corsair Xeneon Edge, AdminTools-Repo edge/): NICHT im öffentlichen Verzeichnis
+ * und nie in der Spielwiese – api.php zeigt sie nur angemeldeten Konten mit admin.access. Gleiches Format wie wad_endpoints().
+ */
+function wad_admin_endpoints(): array {
+    return [
+        ['m' => 'GET', 'p' => 'admin/safety', 'scope' => 'admin', 'sum' => 'Schutzschalter: Not-Aus, Wartungsmodus und letztes Backup (<code>ok</code> = keine Backup-Warnung der Stufe „Problem“). '
+            . '<code>can_panic</code> ist nur <code>true</code>, wenn der Schlüssel zusätzlich das Recht <span class="sc">admin.panic</span> hat. Braucht ein Konto mit admin.access.', 'params' => [],
+         'res' => '{"panic":false,"maintenance":false,"backup":{"time":"2026-12-18T03:17:42+01:00","ok":true},"can_panic":false}'],
+        ['m' => 'POST', 'p' => 'admin/panic', 'scope' => 'admin.panic', 'write' => true, 'sum' => '🛑 Not-Aus <b>einschalten</b> – derselbe Schalter wie in der Zentrale und der Admin-App (18+ überall aus, Bot sofort benachrichtigt). '
+            . 'Nur genau <code>{"on":true}</code>; <code>{"on":false}</code> → 403 (aufheben nur in der Zentrale mit 2FA), alles andere → 400. Wiederholt = ohne Wirkung (<code>already:true</code>). '
+            . 'Höchstens ' . WA_PANIC_RATE . ' Aufrufe/min je Schlüssel; jeder Aufruf steht im Audit-Log (Schlüssel-Nummer, Konto, IP). Das Recht <span class="sc">admin.panic</span> vergibt nur die Besitzerin in der Zentrale.', 'params' => [
+            ['on', 'body', 'bool', true, 'Immer <code>true</code>', 'true']],
+         'res' => '{"ok":true,"panic":true,"already":false,"pushed":true,"message":"🛑 Not-Aus: 18+ ist überall aus."}'],
     ];
 }
 
