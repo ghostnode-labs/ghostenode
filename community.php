@@ -2,31 +2,66 @@
 declare(strict_types=1);
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * GhostCommunity (Arbeitsname, Konstante GC_NAME), Etappe 1: Zentrale für die Community-Funktionen der App im Browser.
- * Seitenleiste wie in der App (hubside.css), Inhalt im 4-Spalten-Raster. Vorhandene Funktionen (nexus.php-Reiter, Furry Hub) werden
- * verlinkt, nicht neu gebaut – Rechte und Daten bleiben bei diesen Seiten. Neu: Direkt-Zugriff (Strg+D) und der Bereich LGBTQIA+.
- * Plan: docs/ghostcommunity-plan.md. 18+ ist bewusst nicht Teil dieser Seite.
+ * GhostCommunity (Arbeitsname, Konstante GC_NAME): die Community-Funktionen der App im Browser – mit der GhostID, ohne VRChat.
+ * Seitenleiste wie in der App (hubside.css), Inhalt im 4-Spalten-Raster. Bereiche der Art „app“ (GhostProfile, Folge ich, Gemerkt,
+ * Freunde, Blockiert, Clubs, Event-Kalender) laufen über POST act=<Aktion> an diese Seite (inc/modules/ghostid.php, gid_action):
+ * angemeldet, CSRF wie überall (guard_post), Recht „community.use“, Identität nur aus der Sitzung (docs/ghostid-zugang.md).
+ * 18+ ist bewusst nicht Teil dieser Seite: der Weg setzt _nsfw immer auf false. Plan: docs/ghostcommunity-plan.md.
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/community.php';
 
+// ---------- Schnittstelle für assets/js/community-app.js ----------
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    guard_post('community.use');   // angemeldet, eigene Herkunft + CSRF-Token, Recht – sonst Abbruch
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $me = current_user();
+    session_write_close();
+    require_once __DIR__ . '/inc/modules/ghostid.php';
+    $code = 200;
+    try {
+        if (nw_rate_over('gc|' . (int)$me['id'], 240)) { $code = 429; throw new GidError('Zu viele Anfragen – kurz warten.'); }
+        $out = gid_action($me, (string)($_POST['act'] ?? ''), $_POST);
+    } catch (NcError | NxError $e) {
+        $out = ['error' => $e->getMessage()]; if ($code === 200) $code = 400;
+    } catch (Throwable $e) {
+        error_log('community.php: ' . $e->getMessage());
+        $out = ['error' => 'Serverfehler.']; $code = 500;
+    }
+    http_response_code($code);
+    echo json_encode($out, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+// Bilder der Community (nur SFW – gid_who setzt _nsfw immer auf false, nc_media_get prüft das)
+if (isset($_GET['cmedia'])) {
+    session_write_close();
+    require_once __DIR__ . '/inc/modules/ghostid.php';
+    try { [$mime, $bin] = nc_media_get(gid_who(current_user()), (string)$_GET['cmedia']); }
+    catch (Throwable $e) { http_response_code(404); exit; }
+    header('Content-Type: ' . $mime); header('Cache-Control: private, max-age=86400'); header('X-Content-Type-Options: nosniff');
+    echo $bin; exit;
+}
+
 $me = current_user();
 $menu = gc_menu();
-$canNexus = $me && can('vrcx.access');
+$canUse = $me && can('community.use');
+$linked = false;
+if ($canUse) { try { require_once __DIR__ . '/inc/modules/ghostid.php'; $linked = gid_linked_vid((int)$me['id']) !== ''; } catch (Throwable $e) { $linked = false; } }
 $self = 'community.php';
 $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 $direct = json_encode(gc_direct_data(), $json);
 $stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'geplant';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= e(GC_NAME) ?> · GhostNode</title>
-<meta name="description" content="<?= e(GC_NAME) ?> – Profil, Freunde, Gruppen, Clubs, Events und die Communities Furry und LGBTQIA+ an einem Ort.">
+<meta name="description" content="<?= e(GC_NAME) ?> – Profil, Freunde, Clubs, Events und die Communities Furry und LGBTQIA+ an einem Ort, mit deiner GhostID.">
 <?php echo emoji_favicon('🫂'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/format.css">
 <link rel="stylesheet" href="assets/css/hubside.css?v=<?= filemtime(__DIR__ . '/assets/css/hubside.css') ?>">
 <link rel="stylesheet" href="assets/css/ghostcommunity.css?v=<?= filemtime(__DIR__ . "/assets/css/ghostcommunity.css") ?>">
-</head><body class="gc hs-page">
+</head><body class="gc hs-page" data-gc-app="<?= $canUse ? '1' : '0' ?>">
 <?php auth_corner(); ?>
 <div class="wrapper gc-wrap hs-wrap">
 <div class="hs-shell" id="hsShell">
@@ -54,30 +89,43 @@ $stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'ge
       <span class="gc-logo" aria-hidden="true">🫂</span>
       <div class="grow">
         <h1><?= e(GC_NAME) ?></h1>
-        <p class="muted">Profil, Freunde, Gruppen, Clubs und Events an einem Ort – dazu Platz für Furry und LGBTQIA+. Chat, Chaträume und Sprache aus der App folgen Schritt für Schritt auf der Webseite.</p>
+        <p class="muted">Profil, Freunde, Clubs und Events an einem Ort – mit deiner GhostID, dazu Platz für Furry und LGBTQIA+. Chat, Chaträume und Sprache folgen Schritt für Schritt.</p>
       </div>
     </div>
 
     <?php if (!$me): ?>
-    <div class="gc-note" role="status"><b>Du bist nicht angemeldet.</b> Persönliche Bereiche (Profil, Freunde, Clubs …) öffnen sich nach dem Login. <a class="btn btn-gold" href="admin.php?next=<?= e(urlencode($self)) ?>">🔒 Anmelden</a></div>
-    <?php elseif (!$canNexus): ?>
-    <div class="gc-note" role="status"><b>Für die Bereiche aus VRC Nexus fehlt dir noch das Recht.</b> Furry, LGBTQIA+ und die Hinweise unten kannst du trotzdem nutzen; frag bei der Verwaltung nach „VRC Nexus“.</div>
+    <div class="gc-note" role="status"><b>Du bist nicht angemeldet.</b> Persönliche Bereiche (Profil, Freunde, Clubs …) öffnen sich nach dem Login mit deiner GhostID. <a class="btn btn-gold" href="admin.php?next=<?= e(urlencode($self)) ?>">🔒 Anmelden</a></div>
+    <?php elseif (!$canUse): ?>
+    <div class="gc-note" role="status"><b>Für <?= e(GC_NAME) ?> fehlt dir noch das Recht.</b> Furry, LGBTQIA+ und die Hinweise unten kannst du trotzdem nutzen; frag bei der Verwaltung nach dem Recht „GhostCommunity“.</div>
+    <?php elseif ($linked): ?>
+    <div class="gc-note gc-ok" role="status"><b>Deine GhostID ist mit der App VRC Nexus verbunden.</b> Profil, Folgen, Gemerkt und Clubs sind hier dieselben wie in der App.</div>
     <?php endif; ?>
+    <p class="gc-live" id="gcLive" role="status" aria-live="polite"></p>
 
     <?php foreach ($menu as $gk => [$gi, $gl, $items]): ?>
     <section class="gc-sec" id="g-<?= e($gk) ?>" aria-labelledby="gh-<?= e($gk) ?>">
       <h2 class="sec" id="gh-<?= e($gk) ?>"><span aria-hidden="true"><?= $gi ?></span> <?= e($gl) ?></h2>
       <div class="gc-grid nx-masonry">
-        <?php foreach ($items as [$id, $ic, $l, $t, $kind, $d, $perm]): ?>
-          <?php if ($id === 'lgbtq') continue; ?>
+        <?php foreach ($items as [$id, $ic, $l, $t, $kind, $d, $perm, $size]): $sz = 'sz-' . (in_array($size, ['s', 'm', 'l', 'xl'], true) ? $size : 'm'); ?>
+          <?php if ($id === 'lgbtq') { $lgSz = $sz; continue; } ?>
           <?php if ($kind === 'soon'): ?>
-          <div class="gc-card gc-soon sz-s" id="s-<?= e($id) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p><span class="gc-badge"><?= e($stage($t)) ?></span></p></div></div>
+          <div class="gc-card gc-soon <?= $sz ?>" id="s-<?= e($id) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p><span class="gc-badge"><?= e($stage($t)) ?></span></p></div></div>
+          <?php elseif ($kind === 'app'): ?>
+          <div class="gc-card gc-appcard <?= $sz ?>" id="a-<?= e($id) ?>" tabindex="-1" aria-labelledby="ah-<?= e($id) ?>"><div class="bd">
+            <h3 id="ah-<?= e($id) ?>"><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3>
+            <p class="muted"><?= e($d) ?></p>
+            <?php if ($canUse): ?>
+            <div class="gc-pane" data-pane="<?= e($id) ?>" aria-busy="true"><p class="muted">Lädt …</p></div>
+            <?php else: ?>
+            <p class="gc-go"><?= $me ? '🔒 Recht „GhostCommunity“ nötig' : '🔒 Anmeldung mit GhostID nötig' ?></p>
+            <?php endif; ?>
+          </div></div>
           <?php else: ?>
-          <a class="gc-card sz-s" href="<?= e($t) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p class="gc-go"><?= $perm === 'login' && !$me ? '🔒 Anmeldung nötig' : 'Öffnen' ?> →</p></div></a>
+          <a class="gc-card <?= $sz ?>" href="<?= e($t) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p class="gc-go"><?= $perm === 'login' && !$me ? '🔒 Anmeldung nötig' : 'Öffnen' ?> →</p></div></a>
           <?php endif; ?>
         <?php endforeach; ?>
         <?php if ($gk === 'communities'): ?>
-          <a class="gc-card sz-s" href="#lgbtqia"><div class="bd"><h3><span aria-hidden="true">🏳️‍🌈</span> LGBTQIA+</h3><p class="muted">Safe Space, Hilfe- und Beratungslinks.</p><p class="gc-go">Zum Bereich →</p></div></a>
+          <a class="gc-card <?= e($lgSz ?? 'sz-m') ?>" href="#lgbtqia"><div class="bd"><h3><span aria-hidden="true">🏳️‍🌈</span> LGBTQIA+</h3><p class="muted">Safe Space, Hilfe- und Beratungslinks.</p><p class="gc-go">Zum Bereich →</p></div></a>
           <div class="gc-card sz-xl" id="lgbtqia" tabindex="-1" aria-labelledby="lgbtqiaH"><div class="bd">
             <h3 id="lgbtqiaH"><span aria-hidden="true">🏳️‍🌈</span> LGBTQIA+ – Safe Space</h3>
             <p>Hier gilt: Du bist willkommen, so wie du bist. Niemand muss etwas über sich verraten – Angaben zu Identität oder Pronomen sind immer freiwillig und werden später pro Feld nur so weit gezeigt, wie du es wählst.</p>
@@ -104,4 +152,5 @@ $stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'ge
 </div>
 </div>
 <script src="assets/js/community.js?v=<?= filemtime(__DIR__ . '/assets/js/community.js') ?>"></script>
+<?php if ($canUse): ?><script src="assets/js/community-app.js?v=<?= filemtime(__DIR__ . '/assets/js/community-app.js') ?>"></script><?php endif; ?>
 </body></html>

@@ -25,8 +25,13 @@ $tag = bin2hex(random_bytes(3));
 $menu = gc_menu_base();
 t(array_keys($menu) === ['ich', 'freunde', 'gruppen', 'communities', 'austausch'], 'Menü: fünf Gruppen in der Reihenfolge der App (+ Communities)');
 $labels = array_column(gc_items(), 'label');
-$must = ['GhostProfile (Mein Profil)', 'Folge ich', 'Gemerkt', 'Freundesliste', 'Freundes-Log', 'Gemeinsames Netzwerk', 'Blockiert & stumm', 'Gruppen', 'Clubs', 'Event-Kalender', 'Gemeinsam', 'Furry', 'LGBTQIA+', 'Chat', 'Chaträume', 'Sprachräume', 'Foto-Alben'];
-t(!array_diff($must, $labels) && count($labels) === count($must), 'Menü: alle 17 Punkte vorhanden, keine zusätzlichen');
+$must = ['GhostProfile (Mein Profil)', 'Folge ich', 'Gemerkt', 'Freundesliste', 'Freundes-Log', 'Gemeinsames Netzwerk', 'Blockiert & stumm', 'Clubs', 'Event-Kalender', 'Gemeinsam', 'Furry', 'LGBTQIA+', 'Chat', 'Chaträume', 'Sprachräume', 'Foto-Alben'];
+t(!array_diff($must, $labels) && count($labels) === count($must), 'Menü: alle 16 Punkte vorhanden, keine zusätzlichen (keine VRChat-Gruppen)');
+t(!preg_match('~vrchat|nexus-konto~i', json_encode(gc_menu_base(), JSON_UNESCAPED_UNICODE)), 'Menü: keine VRChat-Texte, kein „Nexus-Konto“');
+$app = array_column(array_filter(gc_items(), fn($i) => $i['kind'] === 'app'), 'id');
+t($app === ['profile', 'following', 'saved', 'friends', 'blocked', 'clubs', 'calendar'] && !array_filter(gc_items(), fn($i) => $i['kind'] === 'app' && $i['perm'] !== 'community.use'), 'Bereiche über die GhostID (Recht community.use): Profil, Folge ich, Gemerkt, Freunde, Blockiert, Clubs, Kalender');
+$cols = []; foreach (gc_menu_base() as [$gi, $gl, $items]) { $w = 0; foreach ($items as $it) $w += ['s' => 1, 'm' => 2, 'l' => 3, 'xl' => 4][$it[7]] + ($it[0] === 'lgbtq' ? 4 : 0); $cols[] = $w % 4; }
+t(!array_filter($cols), 'Raster: jede Gruppe füllt volle Zeilen (4 Spalten, keine Lücken)');
 $ids = array_column(gc_items(), 'id');
 t(count($ids) === count(array_unique($ids)), 'Menü: Kennungen eindeutig');
 t(GC_NAME === 'GhostCommunity' && GC_PROFILE === 'GhostProfile', 'Name als Konstante (ein Ort)');
@@ -38,7 +43,7 @@ t($bad === 0, 'Menü: kein Ziel verweist auf 18+ (nsfw, erp, darkroom, strip …
 $reuse = array_filter(gc_items(), fn($i) => $i['kind'] === 'reuse');
 $okTargets = true;
 foreach ($reuse as $i) { $f = preg_replace('~[#?].*$~', '', $i['to']); if (!is_file($root . '/' . $f)) $okTargets = false; }
-t($okTargets, 'wiederverwendete Ziele existieren (nexus.php, furhub.php)');
+t($okTargets, 'wiederverwendete Ziele existieren (furhub.php)');
 // nexus.php-Reiter, auf die verwiesen wird, gibt es dort wirklich
 $nx = (string)file_get_contents($root . '/nexus.php'); $hit = true;
 foreach ($reuse as $i) if (preg_match('~^nexus\.php#t=([a-z0-9_-]+)(?::([a-z0-9_-]+))?$~', $i['to'], $m)) {
@@ -50,7 +55,7 @@ t(str_contains($js, 'const jump = /^#t=') && str_contains($js, 'TABS.includes(ju
 
 // ---------- Direkt-Zugriff-Daten ----------
 $d = gc_direct_data();
-t(count($d) === 17 && !array_diff(['id', 'g', 'i', 'l', 'h'], array_keys($d[0])), 'Direkt-Zugriff: 17 Einträge mit Gruppe, Symbol, Name, Ziel');
+t(count($d) === 16 && !array_diff(['id', 'g', 'i', 'l', 'h'], array_keys($d[0])), 'Direkt-Zugriff: 16 Einträge mit Gruppe, Symbol, Name, Ziel');
 t(count(array_filter($d, fn($x) => $x['h'] === '' || $x['l'] === '')) === 0, 'Direkt-Zugriff: kein leeres Ziel / Name');
 t(in_array('#s-chat', array_column($d, 'h'), true) && in_array('#lgbtqia', array_column($d, 'h'), true) && in_array('furhub.php', array_column($d, 'h'), true), 'Direkt-Zugriff: Platzhalter/LGBTQIA+ als Anker, Furry → furhub.php');
 $cj = (string)file_get_contents($root . '/assets/js/community.js');
@@ -78,8 +83,8 @@ $role = function (string $name, array $perms) use ($db, $tag): int {
 };
 $U = [
     'plain' => auth_create('gcplain' . $tag, 'Test-Passwort-123!', $role('GCPlain', []), 'GC Plain'),
-    'nx'    => auth_create('gcnx' . $tag, 'Test-Passwort-123!', $role('GCNexus', ['vrcx.access']), 'GC Nexus'),
-    'mod'   => auth_create('gcmod' . $tag, 'Test-Passwort-123!', $role('GCMod', ['vrcx.access', 'nexus.community']), 'GC Mod'),
+    'nx'    => auth_create('gcnx' . $tag, 'Test-Passwort-123!', $role('GCNexus', ['community.use']), 'GC Nexus'),
+    'mod'   => auth_create('gcmod' . $tag, 'Test-Passwort-123!', $role('GCMod', ['community.use', 'vrcx.access', 'nexus.community']), 'GC Mod'),
 ];
 
 // ---------- HTTP über Mock-Server ----------
@@ -106,23 +111,25 @@ $menuCheck = function (string $b) use ($labelsHtml): bool { foreach ($labelsHtml
 
 [$c, , $b] = $http('/community.php');
 t($c === 200 && str_contains($b, 'class="hs-side"') && str_contains($b, 'id="hsTabs"') && str_contains($b, 'id="gcQ"') && str_contains($b, 'data-gc-items='), 'abgemeldet: Seite 200 mit Seitenleiste und Direkt-Zugriff');
-t($menuCheck($b), 'abgemeldet: alle 17 Menüpunkte in der Leiste');
+t($menuCheck($b), 'abgemeldet: alle 16 Menüpunkte in der Leiste');
 t(str_contains($b, 'Du bist nicht angemeldet.') && str_contains($b, 'admin.php?next=community.php'), 'abgemeldet: Hinweis + Login-Link');
 t(str_contains($b, 'id="lgbtqia"') && str_contains($b, 'https://www.regenbogenportal.de/') && str_contains($b, 'id="s-chat"') && str_contains($b, 'kommt in Etappe 5'), 'abgemeldet: LGBTQIA+-Bereich mit Hilfelinks, Platzhalter mit Etappe');
 t(!preg_match('~href="[^"]*(nsfw|erp|darkroom|strip|chat18|daten18|regeln18)[^"]*"~i', $b), 'abgemeldet: kein 18+-Link im HTML');
 t(!str_contains($b, 'Community-Moderation'), 'abgemeldet: keine Moderation');
-t(substr_count($b, 'class="gc-card') >= 17 && str_contains($b, 'sz-xl') && str_contains($b, 'nx-masonry'), 'Raster: Karten mit sz-Klassen im Mauerwerk');
+t(substr_count($b, 'class="gc-card') >= 17 && !str_contains($b, 'data-pane=') && str_contains($b, '🔒 Anmeldung mit GhostID nötig') && str_contains($b, 'sz-xl') && str_contains($b, 'nx-masonry'), 'Raster: Karten mit sz-Klassen im Mauerwerk');
 
 $logged = function (string $key, string $jar) use ($http, $U): array { $http('/__login?uid=' . $U[$key], $jar); return $http('/community.php', $jar); };
 [$c, , $b] = $logged('plain', 'j1');
-t($c === 200 && $menuCheck($b) && !str_contains($b, 'Du bist nicht angemeldet.') && str_contains($b, 'Für die Bereiche aus VRC Nexus fehlt dir noch das Recht.'), 'angemeldet ohne vrcx.access: Seite + Hinweis zum fehlenden Recht');
+t($c === 200 && $menuCheck($b) && !str_contains($b, 'Du bist nicht angemeldet.') && str_contains($b, 'fehlt dir noch das Recht.') && !str_contains($b, 'data-pane='), 'angemeldet ohne community.use: Seite + Hinweis zum fehlenden Recht, keine Bereiche');
 [$c, , $b] = $logged('nx', 'j2');
-t($c === 200 && $menuCheck($b) && !str_contains($b, 'Du bist nicht angemeldet.') && !str_contains($b, 'fehlt dir noch das Recht') && str_contains($b, 'href="nexus.php#t=community:profile"') && str_contains($b, 'href="nexus.php#t=moderation"') && str_contains($b, 'href="furhub.php"'), 'angemeldet mit vrcx.access: Menü + Links in nexus.php/Furry Hub, kein Hinweis');
+t($c === 200 && $menuCheck($b) && !str_contains($b, 'Du bist nicht angemeldet.') && !str_contains($b, 'fehlt dir noch das Recht') && str_contains($b, 'data-pane="profile"') && str_contains($b, 'data-pane="clubs"') && !str_contains($b, 'href="nexus.php') && str_contains($b, 'href="furhub.php"') && str_contains($b, 'assets/js/community-app.js'), 'angemeldet mit community.use (ohne VRChat): Bereiche direkt auf der Seite, keine Links nach nexus.php');
 t(!str_contains($b, 'Community-Moderation') && !str_contains($b, '🔒 Anmeldung nötig'), 'angemeldet: ohne nexus.community keine Moderation, kein Schloss-Hinweis');
 [$c, , $b] = $logged('mod', 'j3');
 t($c === 200 && str_contains($b, 'href="nexus.php#t=community:mod"') && str_contains($b, 'Community-Moderation'), 'mit nexus.community: Moderations-Eintrag (vorhandenes Recht, unverändert)');
 t(!preg_match('~href="[^"]*(nsfw|erp|darkroom|strip|chat18|daten18|regeln18)[^"]*"~i', $b), 'angemeldet: kein 18+-Link im HTML');
-t(!isset(PERMISSIONS['community.use']), 'kein neues Recht community.use in Etappe 1');
+t(isset(PERMISSIONS['community.use']), 'Recht community.use (GhostID-Zugang, docs/ghostid-zugang.md)');
+$aj = (string)file_get_contents($root . '/assets/js/community-app.js');
+t(!preg_match('~\\b(innerHTML|outerHTML|eval|insertAdjacentHTML|document\\.write)\\b~', $aj) && str_contains($aj, "fetch('community.php'"), 'community-app.js: nur DOM/textContent, Aufrufe nur an community.php');
 
 if (is_resource($proc)) { proc_terminate($proc); proc_close($proc); }
 echo "\n" . ($fails ? "✘ $fails von $n Tests fehlgeschlagen ($engine)" : "✔ $n Tests bestanden ($engine)") . "\n";

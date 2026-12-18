@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * GhostCommunity, Etappe 1 (Plan: docs/ghostcommunity-plan.md): Menü-Definition für community.php.
+ * Die Bereiche „app“ laufen über die GhostID (docs/ghostid-zugang.md, inc/modules/ghostid.php) – ohne VRChat, nie 18+.
  * Der Name ist nur ein Arbeitsname und steht an GENAU EINER Stelle (GC_NAME); das Nexus-Profil heißt künftig GC_PROFILE.
  * Reihenfolge und Gruppen wie in der Seitenleiste der App (Ich · Freunde · Gruppen & Events · Austausch) plus „Communities“.
  * 18+ ist nicht Teil dieser Seite: kein Eintrag verweist auf nsfw.php, erp, darkroom o. Ä. (Test community_test.php prüft das).
@@ -10,48 +11,47 @@ const GC_NAME = 'GhostCommunity';
 const GC_PROFILE = 'GhostProfile';
 
 /**
- * Menügruppen: Schlüssel => [Symbol, Titel, [Einträge]]; Eintrag = [id, Symbol, Titel, Ziel, Art, Kurzbeschreibung, Recht]
- *  Art: 'reuse' = vorhandene Seite (nexus.php-Reiter, furhub.php …), 'here' = Bereich auf dieser Seite (Anker),
- *       'soon' = Platzhalter (Etappe in $Ziel als Text).
- *  Recht: '' = jeder, 'login' = Anmeldung nötig, sonst Name eines Rechts (can()).
- * Die nexus.php-Ziele nutzen den Sprung „#t=<Reiter>[:<Unterpunkt>]“ (assets/js/nexus.js); Rechte von nexus.php bleiben unverändert.
+ * Menügruppen: Schlüssel => [Symbol, Titel, [Einträge]]; Eintrag = [id, Symbol, Titel, Ziel, Art, Kurzbeschreibung, Recht, Größe]
+ *  Art: 'app'   = Bereich direkt auf dieser Seite über die GhostID (community.php → inc/modules/ghostid.php, Recht community.use, ohne VRChat),
+ *       'reuse' = vorhandene Seite (furhub.php …), 'here' = Abschnitt auf dieser Seite (Anker), 'soon' = Platzhalter (Etappe in $Ziel als Text).
+ *  Recht: '' = jeder, 'login' = Anmeldung nötig, sonst Name eines Rechts (can()). Größe: Karte im 4-Spalten-Raster (sz-s|m|l|xl).
+ * Besitzerin 2026-12-18: keine VRChat-Bereiche in GhostCommunity (keine VRChat-Freunde/-Gruppen); Freunde = gegenseitiges Folgen.
  */
 function gc_menu(): array {
     $m = gc_menu_base();
-    // Community-Moderation (nexus.php-Reiter „mod“) nur mit dem vorhandenen Recht nexus.community – Recht bleibt unverändert
+    // Community-Moderation (VRC Nexus Web, Reiter „mod“) nur mit dem vorhandenen Recht nexus.community – Recht bleibt unverändert
     if (function_exists('can') && can('nexus.community'))
-        $m['gruppen'][2][] = ['modq', '🛡', 'Community-Moderation', 'nexus.php#t=community:mod', 'reuse', 'Beiträge und Meldungen der Community moderieren.', 'nexus.community'];
+        $m['gruppen'][2][] = ['modq', '🛡', 'Community-Moderation', 'nexus.php#t=community:mod', 'reuse', 'Beiträge und Meldungen der Community moderieren.', 'nexus.community', 'xl'];
     return $m;
 }
 
 function gc_menu_base(): array {
     return [
         'ich' => ['🙋', 'Ich', [
-            ['profile',   '👤', GC_PROFILE . ' (Mein Profil)', 'nexus.php#t=community:profile',   'reuse', 'Steckbrief, Bild und Angaben, die andere von dir sehen.', 'login'],
-            ['following', '⭐', 'Folge ich',                    'nexus.php#t=community:following', 'reuse', 'Beiträge der Leute, denen du folgst.', 'login'],
-            ['saved',     '🔖', 'Gemerkt',                      'nexus.php#t=community:saved',     'reuse', 'Beiträge, die du dir gemerkt hast.', 'login'],
+            ['profile',   '👤', GC_PROFILE . ' (Mein Profil)', '#a-profile',   'app', 'Steckbrief, Bild und Angaben, die andere von dir sehen.', 'community.use', 'xl'],
+            ['following', '⭐', 'Folge ich',                    '#a-following', 'app', 'Leute, denen du folgst, und ihre neuesten Beiträge.', 'community.use', 'm'],
+            ['saved',     '🔖', 'Gemerkt',                      '#a-saved',     'app', 'Beiträge, die du dir gemerkt hast.', 'community.use', 'm'],
         ]],
         'freunde' => ['👥', 'Freunde', [
-            ['friends',   '👥', 'Freundesliste',          'nexus.php#t=friends',    'reuse', 'Deine VRChat-Freunde mit Status und Ort (braucht die VRChat-Anmeldung).', 'login'],
-            ['friendlog', '📜', 'Freundes-Log',           'Etappe 7',               'soon',  'Verlauf von Freunde-Ereignissen.', ''],
-            ['network',   '🕸️', 'Gemeinsames Netzwerk',   'Etappe 7',               'soon',  'Gemeinsame Freunde als Netz.', ''],
-            ['blocked',   '🚫', 'Blockiert & stumm',      'nexus.php#t=moderation', 'reuse', 'Wen du blockiert oder stummgeschaltet hast.', 'login'],
+            ['friends',   '👥', 'Freundesliste',          '#a-friends',  'app',  'Leute, denen du folgst und die dir folgen.', 'community.use', 'm'],
+            ['friendlog', '📜', 'Freundes-Log',           'Etappe 7',    'soon', 'Verlauf: neue Freundschaften und Folgende.', '', 's'],
+            ['network',   '🕸️', 'Gemeinsames Netzwerk',   'Etappe 7',    'soon', 'Gemeinsame Freunde als Netz.', '', 's'],
+            ['blocked',   '🚫', 'Blockiert & stumm',      '#a-blocked',  'app',  'Wen du blockiert hast – gilt in beide Richtungen.', 'community.use', 'xl'],
         ]],
-        'gruppen' => ['🛡️', 'Gruppen & Events', [
-            ['groups',    '🛡️', 'Gruppen',         'nexus.php#t=groups',      'reuse', 'VRChat-Gruppen, Mitglieder und Moderation.', 'login'],
-            ['clubs',     '🏠', 'Clubs',           'nexus.php#t=clubs:browse', 'reuse', 'Clubs finden, beitreten und verwalten.', 'login'],
-            ['calendar',  '🗓️', 'Event-Kalender',  'nexus.php#t=clubs:cal',   'reuse', 'Termine der Clubs mit Zu- und Absage.', 'login'],
-            ['together',  '🎉', 'Gemeinsam',       'geplant',                 'soon',  'Gemeinsame Aktivitäten.', ''],
+        'gruppen' => ['🏠', 'Clubs & Events', [
+            ['clubs',     '🏠', 'Clubs',           '#a-clubs',    'app',  'Clubs finden, beitreten und verlassen.', 'community.use', 'l'],
+            ['together',  '🎉', 'Gemeinsam',       'geplant',     'soon', 'Gemeinsame Aktivitäten.', '', 's'],
+            ['calendar',  '🗓️', 'Event-Kalender',  '#a-calendar', 'app',  'Termine der Clubs mit Zu- und Absage.', 'community.use', 'xl'],
         ]],
         'communities' => ['🌈', 'Communities', [
-            ['furry', '🐾', 'Furry',     'furhub.php',  'reuse', 'Fursona, Spiele, Cons und Links im Furry Hub.', ''],
-            ['lgbtq', '🏳️‍🌈', 'LGBTQIA+', '#lgbtqia',    'here',  'Safe Space, Hilfe- und Beratungslinks.', ''],
+            ['furry', '🐾', 'Furry',     'furhub.php',  'reuse', 'Fursona, Spiele, Cons und Links im Furry Hub.', '', 'm'],
+            ['lgbtq', '🏳️‍🌈', 'LGBTQIA+', '#lgbtqia',    'here',  'Safe Space, Hilfe- und Beratungslinks.', '', 'm'],
         ]],
         'austausch' => ['💬', 'Austausch', [
-            ['chat',   '💬', 'Chat',         'Etappe 5',   'soon', 'Verschlüsselte Einzelchats im Browser.', ''],
-            ['rooms',  '🏘️', 'Chaträume',    'Etappe 2',   'soon', 'Server, Kanäle und Rollen im Browser.', ''],
-            ['voice',  '🎙️', 'Sprachräume',  'Etappe 3–4', 'soon', 'GhostVoice im Browser.', ''],
-            ['albums', '🖼️', 'Foto-Alben',   'Etappe 6',   'soon', 'Verschlüsselte gemeinsame Alben.', ''],
+            ['chat',   '💬', 'Chat',         'Etappe 5',   'soon', 'Verschlüsselte Einzelchats im Browser.', '', 's'],
+            ['rooms',  '🏘️', 'Chaträume',    'Etappe 2',   'soon', 'Server, Kanäle und Rollen im Browser.', '', 's'],
+            ['voice',  '🎙️', 'Sprachräume',  'Etappe 3–4', 'soon', 'GhostVoice im Browser.', '', 's'],
+            ['albums', '🖼️', 'Foto-Alben',   'Etappe 6',   'soon', 'Verschlüsselte gemeinsame Alben.', '', 's'],
         ]],
     ];
 }
@@ -59,9 +59,9 @@ function gc_menu_base(): array {
 /** Flache Liste für Direkt-Zugriff (Strg+D) und Tests; Einträge ohne passendes Recht bleiben drin (Zugriff regelt das Ziel). */
 function gc_items(): array {
     $out = [];
-    foreach (gc_menu() as $gk => [$gi, $gl, $items]) foreach ($items as [$id, $ic, $l, $t, $kind, $d, $perm]) {
+    foreach (gc_menu() as $gk => [$gi, $gl, $items]) foreach ($items as [$id, $ic, $l, $t, $kind, $d, $perm, $size]) {
         $href = $kind === 'soon' ? '#s-' . $id : $t;
-        $out[] = ['id' => $id, 'group' => $gl, 'icon' => $ic, 'label' => $l, 'href' => $href, 'kind' => $kind, 'desc' => $d, 'perm' => $perm, 'to' => $t];
+        $out[] = ['id' => $id, 'group' => $gl, 'icon' => $ic, 'label' => $l, 'href' => $href, 'kind' => $kind, 'desc' => $d, 'perm' => $perm, 'to' => $t, 'size' => $size];
     }
     return $out;
 }

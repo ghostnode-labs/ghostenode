@@ -51,3 +51,28 @@ a.gc-card:focus-visible, .gc-card:focus-visible, .gc-links a:focus-visible, .gc-
 @media (pointer: coarse) { .gc-direct input, .gc-links a { min-height: 44px; } }
 @media (max-width: 700px) { .gc-wrap { padding: 12px 16px 48px; } .gc-hero { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { a.gc-card { transition: none; } }
+/* Bereiche mit der GhostID (assets/js/community-app.js) */
+.gc-appcard { scroll-margin-top: 64px; }
+.gc-pane { display: flex; flex-direction: column; gap: 8px; }
+.gc-pane h4 { margin: 8px 0 0; }
+.gc-live { margin: 0 0 10px; font-size: .875rem; color: var(--accent-cyan); }
+.gc-live:empty { display: none; }
+.gc-ok { border-color: var(--accent-cyan); background: rgba(56, 213, 230, .08); }
+.gc-err { color: #ff9a9a; margin: 0; }
+.gc-name { margin: 0; overflow-wrap: anywhere; }
+.gc-bio, .gc-post-t { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gc-row .btn, .gc-who { min-height: 28px; }
+.gc-who { font: inherit; font-weight: 600; color: var(--accent-cyan); background: none; border: 0; padding: 2px 0; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.gc-who:hover { text-decoration: underline; }
+.gc-who:focus-visible, .gc-row .btn:focus-visible, .gc-form input:focus-visible, .gc-form textarea:focus-visible, .gc-plinks a:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.gc-posts, .gc-people, .gc-clubs, .gc-events, .gc-plinks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.gc-posts > li, .gc-clubs > li, .gc-events > li { padding: 8px 10px; border: 1px solid var(--border-color); background: rgba(255, 255, 255, .03); display: flex; flex-direction: column; gap: 6px; }
+.gc-people > li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.gc-plinks a { color: var(--accent-cyan); overflow-wrap: anywhere; }
+.gc-img { max-width: 100%; max-height: 320px; object-fit: contain; border: 1px solid var(--border-color); }
+.gc-form { display: flex; flex-direction: column; gap: 4px; }
+.gc-form label { font-size: .8rem; color: var(--text-muted); margin-top: 6px; }
+.gc-form input, .gc-form textarea { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; font: inherit; font-size: .9rem; color: var(--text-main); background: rgba(255, 255, 255, .05); border: 1px solid var(--border-color); border-radius: 8px; }
+.gc-form .gc-row { margin-top: 8px; }
+@media (pointer: coarse) { .gc-row .btn, .gc-who, .gc-form input { min-height: 44px; } }

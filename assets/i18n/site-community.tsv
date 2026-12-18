@@ -3,7 +3,6 @@ Direkt-Zugriff	Quick access	Accès direct	クイックアクセス
 Menüpunkt suchen …	Search menu item …	Rechercher une entrée …	メニュー項目を検索 …
 Treffer	Results	Résultats	検索結果
 Freunde	Friends	Amis	フレンド
-Gruppen & Events	Groups & events	Groupes et événements	グループとイベント
 Communities	Communities	Communautés	コミュニティ
 Austausch	Exchange	Échanges	交流
 GhostProfile (Mein Profil)	GhostProfile (my profile)	GhostProfile (mon profil)	GhostProfile(マイプロフィール)
@@ -20,21 +19,11 @@ Chat	Chat	Chat	チャット
 Chaträume	Chat rooms	Salons de chat	チャットルーム
 Foto-Alben	Photo albums	Albums photo	フォトアルバム
 bald	soon	bientôt	近日
-Profil, Freunde, Gruppen, Clubs und Events an einem Ort – dazu Platz für Furry und LGBTQIA+. Chat, Chaträume und Sprache aus der App folgen Schritt für Schritt auf der Webseite.	Profile, friends, groups, clubs and events in one place – plus room for Furry and LGBTQIA+. Chat, chat rooms and voice from the app will follow on the website step by step.	Profil, amis, groupes, clubs et événements au même endroit – avec de la place pour Furry et LGBTQIA+. Le chat, les salons et la voix de l'application suivront pas à pas sur le site.	プロフィール、フレンド、グループ、クラブ、イベントを一か所に。ファーリーと LGBTQIA+ の場所もあります。アプリのチャット、チャットルーム、音声は順次ウェブサイトに追加されます。
 Du bist nicht angemeldet.	You are not signed in.	Vous n'êtes pas connecté.	ログインしていません。
-Persönliche Bereiche (Profil, Freunde, Clubs …) öffnen sich nach dem Login.	Personal areas (profile, friends, clubs …) open after you sign in.	Les espaces personnels (profil, amis, clubs …) s'ouvrent après la connexion.	個人用のエリア(プロフィール、フレンド、クラブなど)はログイン後に開きます。
 🔒 Anmelden	🔒 Sign in	🔒 Se connecter	🔒 ログイン
-Für die Bereiche aus VRC Nexus fehlt dir noch das Recht.	You do not have the permission for the VRC Nexus areas yet.	Vous n'avez pas encore le droit d'accéder aux espaces de VRC Nexus.	VRC Nexus のエリアを使う権限がまだありません。
-Furry, LGBTQIA+ und die Hinweise unten kannst du trotzdem nutzen; frag bei der Verwaltung nach „VRC Nexus“.	You can still use Furry, LGBTQIA+ and the notes below; ask the administration for “VRC Nexus”.	Vous pouvez quand même utiliser Furry, LGBTQIA+ et les informations ci-dessous ; demandez « VRC Nexus » à l'administration.	ファーリー、LGBTQIA+、下の案内は引き続き利用できます。「VRC Nexus」の権限は管理者に問い合わせてください。
 Steckbrief, Bild und Angaben, die andere von dir sehen.	Profile card, picture and details others see about you.	Fiche, image et informations que les autres voient de vous.	他の人に見えるプロフィール、画像、情報。
-Beiträge der Leute, denen du folgst.	Posts from people you follow.	Publications des personnes que vous suivez.	フォローしている人の投稿。
 Beiträge, die du dir gemerkt hast.	Posts you have saved.	Publications que vous avez enregistrées.	保存した投稿。
-Deine VRChat-Freunde mit Status und Ort (braucht die VRChat-Anmeldung).	Your VRChat friends with status and location (needs the VRChat sign-in).	Vos amis VRChat avec statut et lieu (connexion VRChat nécessaire).	ステータスと場所つきの VRChat フレンド(VRChat ログインが必要)。
-Verlauf von Freunde-Ereignissen.	History of friend events.	Historique des événements des amis.	フレンドのイベント履歴。
 Gemeinsame Freunde als Netz.	Mutual friends as a network.	Amis communs sous forme de réseau.	共通のフレンドをネットワーク表示。
-Wen du blockiert oder stummgeschaltet hast.	Whom you have blocked or muted.	Les personnes que vous avez bloquées ou mises en sourdine.	ブロックまたはミュートした相手。
-VRChat-Gruppen, Mitglieder und Moderation.	VRChat groups, members and moderation.	Groupes VRChat, membres et modération.	VRChat のグループ、メンバー、管理。
-Clubs finden, beitreten und verwalten.	Find, join and manage clubs.	Trouver, rejoindre et gérer des clubs.	クラブの検索、参加、管理。
 Termine der Clubs mit Zu- und Absage.	Club events with accept and decline.	Événements des clubs avec acceptation et refus.	参加・不参加を選べるクラブの予定。
 Gemeinsame Aktivitäten.	Shared activities.	Activités communes.	みんなでの活動。
 Fursona, Spiele, Cons und Links im Furry Hub.	Fursona, games, cons and links in the Furry Hub.	Fursona, jeux, conventions et liens dans le Furry Hub.	Furry Hub のファーソナ、ゲーム、イベント、リンク。
@@ -67,3 +56,18 @@ Rechtliche Erstberatung bei Diskriminierung.	Initial legal advice on discriminat
 Kostenlos und anonym, rund um die Uhr: 0800 111 0 111 oder 0800 111 0 222.	Free and anonymous, around the clock: 0800 111 0 111 or 0800 111 0 222.	Gratuit et anonyme, 24 h sur 24 : 0800 111 0 111 ou 0800 111 0 222.	無料・匿名・24 時間対応:0800 111 0 111 または 0800 111 0 222。
 Kinder- und Jugendtelefon 116 111, kostenlos und anonym.	Children and youth helpline 116 111, free and anonymous.	Ligne d'écoute enfants et jeunes 116 111, gratuite et anonyme.	子ども・若者向け電話 116 111(無料・匿名)。
 Europäischer Dachverband für die Rechte von LGBTI-Menschen.	European umbrella organisation for the rights of LGBTI people.	Fédération européenne pour les droits des personnes LGBTI.	LGBTI の権利のためのヨーロッパの統括団体。
+Clubs & Events	Clubs & events	Clubs et événements	クラブとイベント
+Profil, Freunde, Clubs und Events an einem Ort – mit deiner GhostID, dazu Platz für Furry und LGBTQIA+. Chat, Chaträume und Sprache folgen Schritt für Schritt.	Profile, friends, clubs and events in one place – with your GhostID, plus room for Furry and LGBTQIA+. Chat, chat rooms and voice will follow step by step.	Profil, amis, clubs et événements au même endroit – avec ton GhostID, et de la place pour Furry et LGBTQIA+. Le chat, les salons et la voix suivront pas à pas.	プロフィール、フレンド、クラブ、イベントを GhostID でひとつの場所に。ファーリーと LGBTQIA+ の場所もあります。チャット、チャットルーム、音声は順次追加されます。
+Persönliche Bereiche (Profil, Freunde, Clubs …) öffnen sich nach dem Login mit deiner GhostID.	Personal areas (profile, friends, clubs …) open after you sign in with your GhostID.	Les espaces personnels (profil, amis, clubs …) s'ouvrent après la connexion avec ton GhostID.	個人用のエリア(プロフィール、フレンド、クラブなど)は GhostID でログインすると開きます。
+Furry, LGBTQIA+ und die Hinweise unten kannst du trotzdem nutzen; frag bei der Verwaltung nach dem Recht „GhostCommunity“.	You can still use Furry, LGBTQIA+ and the notes below; ask the administration for the “GhostCommunity” permission.	Tu peux quand même utiliser Furry, LGBTQIA+ et les informations ci-dessous ; demande le droit « GhostCommunity » à l'administration.	ファーリー、LGBTQIA+、下の案内は引き続き利用できます。「GhostCommunity」の権限は管理者に問い合わせてください。
+Deine GhostID ist mit der App VRC Nexus verbunden.	Your GhostID is connected to the VRC Nexus app.	Ton GhostID est connecté à l'application VRC Nexus.	あなたの GhostID は VRC Nexus アプリと接続されています。
+Profil, Folgen, Gemerkt und Clubs sind hier dieselben wie in der App.	Profile, following, saved posts and clubs are the same here as in the app.	Profil, abonnements, favoris et clubs sont ici les mêmes que dans l'application.	プロフィール、フォロー、保存、クラブはアプリと同じです。
+Leute, denen du folgst, und ihre neuesten Beiträge.	People you follow and their latest posts.	Les personnes que tu suis et leurs dernières publications.	フォローしている人とその最新の投稿。
+Leute, denen du folgst und die dir folgen.	People you follow who also follow you.	Les personnes que tu suis et qui te suivent.	お互いにフォローしている人。
+Verlauf: neue Freundschaften und Folgende.	History: new friendships and followers.	Historique : nouvelles amitiés et abonnés.	履歴:新しいフレンドとフォロワー。
+Wen du blockiert hast – gilt in beide Richtungen.	Who you have blocked – works in both directions.	Qui tu as bloqué – dans les deux sens.	ブロックした人 – 双方向に有効です。
+Clubs finden, beitreten und verlassen.	Find, join and leave clubs.	Trouver, rejoindre et quitter des clubs.	クラブを探して参加・退出。
+🔒 Recht „GhostCommunity“ nötig	🔒 “GhostCommunity” permission required	🔒 Droit « GhostCommunity » requis	🔒「GhostCommunity」の権限が必要
+🔒 Anmeldung mit GhostID nötig	🔒 Sign-in with GhostID required	🔒 Connexion avec GhostID requise	🔒 GhostID でのログインが必要
+Lädt …	Loading …	Chargement …	読み込み中 …
+Für GhostCommunity fehlt dir noch das Recht.	You do not have the GhostCommunity permission yet.	Tu n'as pas encore le droit GhostCommunity.	GhostCommunity の権限がまだありません。
