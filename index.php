@@ -51,7 +51,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo e($title); ?> · Community & freie Dienste</title>
-    <meta name="description" content="<?php echo e($title); ?> ist eine Community: kostenlose Dienste aus der Open-Source-Welt – Soziales Netz, Fotos, Chat, Cloud, Dokumente und Gameserver. Eigener Server in der EU, kein Tracking, ein Konto für alles.">
+    <meta name="description" content="<?php echo e($title); ?> ist eine Community: kostenlose Dienste aus der Open-Source-Welt – Soziales Netz, Fotos, Chat, Cloud, Dokumente und Gameserver. Eigener Server in der EU, kein Tracking, eine GhostID für alles.">
     <meta property="og:title" content="<?php echo e($title); ?> · Community & freie Dienste">
     <meta property="og:description" content="Wir geben freie Software an euch weiter – kostenlos, auf eigenem Server in der EU, ohne Tracking.">
     <meta property="og:image" content="assets/img/landing/nexus-home.jpg">
@@ -85,9 +85,9 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <div class="ld-eyebrow">COMMUNITY // OPEN SOURCE // EU</div>
     <h1><?php echo e($title); ?></h1>
     <p class="ld-slogan">Wir sind eine Community. Kostenlos. Offen. Fair.</p>
-    <p class="ld-lead">Wir betreiben freie Dienste auf unserem eigenen Server in der EU und geben sie an euch weiter. Ohne Tracking. Mit einem Konto für alles.</p>
+    <p class="ld-lead">Wir betreiben freie Dienste auf unserem eigenen Server in der EU und geben sie an euch weiter. Ohne Tracking. Mit einer GhostID für alles.</p>
     <ul class="ld-chips" aria-label="Das Wichtigste in Kürze">
-        <li>🫂 Community</li><li>🆓 Kostenlos</li><li>🔓 Open Source</li><li>🇪🇺 Server in der EU</li><li>🙈 Kein Tracking</li><li>🔑 Ein Konto für alles</li>
+        <li>🫂 Community</li><li>🆓 Kostenlos</li><li>🔓 Open Source</li><li>🇪🇺 Server in der EU</li><li>🙈 Kein Tracking</li><li>🔑 Eine GhostID für alles</li>
     </ul>
     <div class="ld-cta">
         <a class="btn btn-gold ld-big" href="<?php echo e($joinHref); ?>"><?php echo e($joinText); ?></a>
@@ -96,6 +96,15 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <?php if (landing_static_shot('hero') !== ''): ?><div class="ld-hero-shot"><?php echo img_pic(landing_static_shot('hero'), 'Das Dashboard von GhostNode mit Widgets für Termine, Neuigkeiten und Dienste', 'eager'); ?></div><?php endif; ?>
 </header>
 
+<section class="ld-sec ld-mean" id="bedeutung" aria-labelledby="h-bedeutung">
+    <div class="ld-grid">
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">◈</span><h2 id="h-bedeutung" class="ld-mean-h"><?php echo e(GN_MEANING_TITLE); ?></h2></div>
+        <?php foreach (GN_MEANING as [$mi, $mw, $mt]): ?>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?php echo e($mi); ?></span><b><?php echo e($mw); ?></b><p><?php echo e($mt); ?></p></div>
+        <?php endforeach; ?>
+    </div>
+</section>
+
 <section class="ld-sec" id="was" aria-labelledby="h-was">
     <div class="ld-head"><span class="ld-eyebrow">ÜBER UNS</span><h2 id="h-was">Was ist GhostNode?</h2>
         <p>GhostNode ist ein Zuhause im Netz für Leute, die gern zusammen spielen, bauen und quatschen. Wir betreiben freie Software auf unserem Server. Du meldest dich einmal an und kannst alles nutzen.</p></div>
@@ -103,7 +112,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🫂</span><b>Eine Community</b><p>Hier sind Menschen, keine Zahlen. Wir helfen uns gegenseitig.</p></div>
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🆓</span><b>Kostenlos</b><p>Die Dienste kosten dich nichts. Spenden sind freiwillig.</p></div>
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🔓</span><b>Open Source</b><p>Die Software kommt aus der Open-Source-Welt. Der Quelltext ist offen.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🔑</span><b>Ein Konto</b><p>Ein Login für alle Dienste. Einmal anmelden, überall drin.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🔑</span><b>Eine GhostID</b><p>Ein Login für alle Dienste. Einmal anmelden, überall drin.</p></div>
     </div>
 </section>
 
@@ -150,7 +159,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-bot', 'Das Dashboard des GhostNode-Bots für Discord', '🤖', '#8b95ff'); ?>
             <h3><span aria-hidden="true">🤖</span> Discord-Bot</h3>
-            <p>Willkommen, Rollen, Level und Moderation für euren Server.</p>
+            <p>Willkommen, Rollen, Level und Moderation für euren Discord-Server.</p>
             <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Mehr →</a></div>
         </article>
         <article class="ld-card ld-svc sz-m">
@@ -180,7 +189,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
 <section class="ld-sec" id="mitmachen" aria-labelledby="h-mit">
     <div class="ld-head"><span class="ld-eyebrow">SO MACHST DU MIT</span><h2 id="h-mit">In drei Schritten dabei</h2></div>
     <div class="ld-grid ld-links">
-        <div class="ld-card ld-step sz-s"><span class="ld-num" aria-hidden="true">1</span><b>Konto anlegen</b><p>Ein Konto reicht für alle Dienste.</p>
+        <div class="ld-card ld-step sz-s"><span class="ld-num" aria-hidden="true">1</span><b>GhostID anlegen</b><p>Eine GhostID reicht für alle Dienste.</p>
             <p><a href="<?php echo e($joinHref); ?>"><?php echo $user ? 'Zum Dashboard' : 'Zur Anmeldung'; ?> →</a></p></div>
         <div class="ld-card ld-step sz-s"><span class="ld-num" aria-hidden="true">2</span><b>Dienste nutzen</b><p>Such dir aus, was dir gefällt, und leg los.</p>
             <p><a href="#dienste">Zu den Diensten →</a></p></div>

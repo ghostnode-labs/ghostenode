@@ -94,8 +94,12 @@ body.hw{padding:0;display:block}
 <ul class="hw-list"><?php foreach ($results as $r): ?><li><a href="hilfe.php?a=<?php echo e($r['slug']); ?>&amp;l=<?php echo e($lang); ?>"><b data-no-i18n><?php echo e(($r['icon'] !== '' ? $r['icon'] . ' ' : '') . $r['title']); ?></b><span data-no-i18n><?php echo e($r['snippet']); ?><?php echo $r['fallback'] ? ' · (' . e(HW_LANGS[$r['lang']]) . ')' : ''; ?></span></a></li><?php endforeach; ?></ul><?php endif; ?></section>
 
 <?php else:
+    require_once __DIR__ . '/inc/modules/landing.php';
     $byCat = [];
     foreach ($all as $a) $byCat[$a['cat']][] = $a;
+    ?><section class="hw-card sz-xl" id="bedeutung"><h2 class="hw-ct">◈ <?php echo e(GN_MEANING_TITLE); ?></h2>
+    <?php foreach (GN_MEANING as [$mi, $mw, $mt]): ?><p class="hw-muted" style="margin:6px 0"><?php echo e($mt); ?></p><?php endforeach; ?></section>
+<?php
     if (!$all): ?><section class="hw-card sz-xl"><p class="hw-muted" style="margin:0">Hier gibt es noch keine Hilfe-Artikel.<?php if ($canEdit): ?> <a href="admin.php?tab=help">Im Admin anlegen oder importieren</a>.<?php endif; ?></p></section><?php endif;
     $order = array_merge(array_map(fn($c) => $c['slug'], $cats), isset($byCat['']) ? [''] : []);
     foreach ($order as $cs): if (empty($byCat[$cs])) continue; $c = null; foreach ($cats as $x) if ($x['slug'] === $cs) $c = $x; ?>
