@@ -323,3 +323,5 @@ Unfertiges auf `backup/ghost18-*`.
 9. Kinks: nur Einträge aus der Liste (Empfehlung) oder auch eigene (dann mit Prüf-Warteschlange)? Match nur zwischen zwei Bekannten (Empfehlung) oder auch Suche?
 10. 18++: was genau umfasst es, Rolle im Rechtesystem oder Feld am Nexus-Konto?
 11. Check-in-Timer mit Alarm an Vertrauenspersonen im Web gewünscht?
+
+> **Klarstellung Lead (2026-12-18):** „Not-Aus außer Besitzerin“ = Besitzerin-Freifahrtschein (Entscheidung der Besitzerin): Der Not-Aus sperrt alle anderen sofort; die Besitzerin selbst bleibt drin und darf ihn aufheben. Für alle anderen gilt der Not-Aus ausnahmslos (auch RootAdmins).
