@@ -44,8 +44,9 @@ function nc_gid_merges_schema(): void { vrc_gid_merges_schema(); }
  * Eine Verbindung GhostID-Konto u ↔ VRChat-ID v besteht oder bestand, wenn sie in einer dieser Quellen steht:
  *   accounts (jetzt auf der Webseite verbunden) · Einstellung vrc_last_<u> (zuletzt auf der Webseite verbundene ID, bleibt nach dem Trennen/Ablaufen)
  *   · nexus_devices.gn_uid („Mit GhostID verbinden“) · gid_merges (Zusammenführungen und frühere Verbindungen, ghostid.php / vrc_save_account).
- * gn_<u> → gn_<u> + jedes v mit (u, v);  v → v + gn_<u> für jedes u mit (u, v). Genau EIN Schritt und symmetrisch: keine Ketten über andere
- * VRChat-Konten (Unbeteiligte werden nie mitgesperrt), und was beim Aufheben über eine Kennung gelöscht wird, sieht die andere Seite auch.
+ * Person = GhostID-Konto: gn_<u> → gn_<u> + jedes v mit (u, v);  v → v + gn_<u> + jedes v' mit (u, v') für jedes u mit (u, v).
+ * Nie über ein weiteres GhostID-Konto hinaus (keine Ketten: Unbeteiligte werden nie mitgesperrt); innerhalb eines Kontos ist die Menge für jede
+ * Kennung gleich, also sieht beim Aufheben über eine Kennung jede andere dasselbe. Alle Quellen stammen aus verifizierten VRChat-Anmeldungen.
  * Lesefehler → NcError (fail closed: lieber ablehnen als eine Sperre übersehen).
  * $GLOBALS['__nc_person_cache'] (nur als Array gesetzt, z. B. in rm_members) merkt sich Ergebnisse für lange Listen innerhalb eines Aufrufs.
  */
@@ -58,15 +59,24 @@ function nc_person_ids(string $id): array {
         $db = nc_db();
         nc_gid_merges_schema();
         $col = function (string $sql, $arg) use ($db): array { $st = $db->prepare($sql); $st->execute([$arg]); $r = $st->fetchAll(PDO::FETCH_COLUMN); $st->closeCursor(); return $r; };
-        if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $id, $m)) {
-            $uid = (int)$m[1];
+        // VRChat-IDs eines GhostID-Kontos (jetzt verbunden, App-Geräte, Verbindungs-Geschichte, zuletzt verbunden)
+        $vids = function (int $uid) use ($col): array {
+            $r = [];
             foreach (['SELECT vrc_id FROM accounts WHERE user_id = ?', 'SELECT DISTINCT vrc_id FROM nexus_devices WHERE gn_uid = ?', 'SELECT DISTINCT vrc_id FROM gid_merges WHERE user_id = ?'] as $sql)
-                foreach ($col($sql, $uid) as $v) $out[] = strtolower(trim((string)$v));
-            $out[] = strtolower(trim(setting('vrc_last_' . $uid)));
+                foreach ($col($sql, $uid) as $v) $r[] = strtolower(trim((string)$v));
+            $r[] = strtolower(trim(setting('vrc_last_' . $uid)));
+            return $r;
+        };
+        if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $id, $m)) {
+            $out = array_merge($out, $vids((int)$m[1]));
         } else {
+            $uids = [];
             foreach (['SELECT DISTINCT user_id FROM accounts WHERE LOWER(vrc_id) = ?', 'SELECT DISTINCT gn_uid FROM nexus_devices WHERE LOWER(vrc_id) = ? AND gn_uid > 0', 'SELECT DISTINCT user_id FROM gid_merges WHERE LOWER(vrc_id) = ?'] as $sql)
-                foreach ($col($sql, $id) as $u) if ((int)$u > 0) $out[] = 'gn_' . (int)$u;
-            foreach (setting_cache() as $k => $v) if (strncmp((string)$k, 'vrc_last_', 9) === 0 && strtolower(trim((string)$v)) === $id && preg_match('/^[1-9][0-9]{0,9}$/', substr((string)$k, 9))) $out[] = 'gn_' . substr((string)$k, 9);
+                foreach ($col($sql, $id) as $u) if ((int)$u > 0) $uids[(int)$u] = true;
+            foreach (setting_cache() as $k => $v) if (strncmp((string)$k, 'vrc_last_', 9) === 0 && strtolower(trim((string)$v)) === $id && preg_match('/^[1-9][0-9]{0,9}$/', substr((string)$k, 9))) $uids[(int)substr((string)$k, 9)] = true;
+            // Review 2026-12-18: auch die übrigen VRChat-IDs DESSELBEN GhostID-Kontos – sonst hebt „auf der Webseite ein anderes VRChat-Konto
+            // verbinden“ (ohne Trennen) eine Sperre der ersten ID auf. Weiter nicht: keine Ketten über andere GhostID-Konten.
+            foreach (array_keys($uids) as $u) { $out[] = 'gn_' . $u; $out = array_merge($out, $vids($u)); }
         }
     } catch (Throwable $e) {
         error_log('nc_person_ids: ' . $e->getMessage());

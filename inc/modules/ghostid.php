@@ -343,7 +343,7 @@ function gid_merge(int $uid, string $vid): int {
             $moved++;
         }
         if (isset($tables['comm_sanctions']) && ($g = $rows('comm_sanctions', 'vrc_id'))) {
-            $snap['comm_sanctions'] = $g; $g = $g[0]; $v = nc_sanction($vid);
+            $snap['comm_sanctions'] = $g; $g = $g[0]; $v = $db->prepare('SELECT * FROM comm_sanctions WHERE vrc_id = ?'); $v->execute([$vid]); $v = $v->fetch(PDO::FETCH_ASSOC) ?: [];   // nur die Zeile der VRChat-ID (nc_sanction fasst schon alle Kennungen zusammen → Notiz doppelt)
             $note = trim(trim((string)($v['note'] ?? '')) . ' ' . trim((string)$g['note']));
             $db->prepare('DELETE FROM comm_sanctions WHERE vrc_id IN (?, ?)')->execute([$gn, $vid]);
             $cols = array_keys($g); $vals = $g; $vals['vrc_id'] = $vid;

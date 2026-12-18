@@ -87,9 +87,10 @@ in `main` sein bzw. ihr Block vor 19 stehen**: eine Datenbank, die schon auf 19 
 ## 7. Sperren über alle Kennungen (18.12.2026)
 
 Eine Sperre/Sanktion gilt für **jede Kennung derselben Person** – sonst wäre „VRChat trennen“ (neues `gn_`-Konto) eine Bann-Umgehung.
-`nc_person_ids()` (nexuscomm.php) sammelt genau **einen Schritt, symmetrisch**: `gn_<u>` ↔ jede VRChat-ID, die mit Konto u verbunden ist oder war.
+`nc_person_ids()` (nexuscomm.php): **Person = GhostID-Konto** – `gn_<u>` und jede VRChat-ID, die mit Konto u verbunden ist oder war
+(von einer VRChat-ID aus also auch die übrigen VRChat-IDs desselben Kontos, sonst wäre „anderes VRChat-Konto verbinden“ eine Umgehung).
 Quellen: `accounts` (jetzt), Einstellung `vrc_last_<u>` (bleibt nach Trennen/Ablaufen), `nexus_devices.gn_uid`, `gid_merges`
 (Zusammenführungen; dazu Zeilen `{"verbindung":"frueher"}`, die `vrc_save_account` beim Wechsel auf ein anderes VRChat-Konto anlegt).
-Keine Ketten über andere VRChat-Konten. Gelesen wird über alle Kennungen (`nc_sanction`, `nc_person_banned` in `gid_who`/`gid_viewer`,
+Keine Ketten über ein weiteres GhostID-Konto hinaus. Alle Quellen entstehen nur aus einer echten VRChat-Anmeldung (nie vom Client gesetzt); `nx_link_gn` prüft die Sperre ebenso. Gelesen wird über alle Kennungen (`nc_sanction`, `nc_person_banned` in `gid_who`/`gid_viewer`,
 `rm_sanction`, Rangfolge `rm_need_above`); gesetzt wird **eine** Zeile an der Ziel-Kennung, Einträge der anderen Kennungen fallen hinein –
 Aufheben über eine Kennung hebt damit beide auf. Lesefehler → abgelehnt (fail closed). Keine Migration, keine neue Tabelle.

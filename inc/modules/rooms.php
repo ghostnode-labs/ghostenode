@@ -534,7 +534,7 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             $ban = $do === 'ban' ? 1 : ($do === 'unban' ? 0 : (int)$s['banned']);
             // eine Zeile je Person (an der Ziel-Kennung): Einträge unter den anderen Kennungen fallen in diese zusammen. Wirkung auf die anderen
             // Kennungen kommt beim Lesen (rm_sanction über nc_person_ids, symmetrisch) – auch nach dem Trennen von VRChat (Verbindungs-Geschichte).
-            // Keine Kopien an weitere Kennungen: sonst träfe eine Sperre über gid_merges auch andere VRChat-Konten desselben Webseiten-Kontos.
+            // Keine Kopien an weitere Kennungen: die Lese-Seite deckt alle Kennungen desselben GhostID-Kontos ab, nie darüber hinaus.
             $al = rm_aliases($t) ?: [$t];
             $db->prepare('DELETE FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id IN (' . implode(',', array_fill(0, count($al), '?')) . ')')->execute(array_merge([$sid], $al));
             if ($until > time() || $ban) $db->prepare('INSERT INTO comm_srv_sanctions (server_id, vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$sid, $t, $until, $ban, $note, $me, time()]);

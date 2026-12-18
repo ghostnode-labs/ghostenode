@@ -111,12 +111,29 @@ $link('sw', $V['sw1']);
 gid_who($user('sw'));
 nc_mod($M, 'ban', ['vrc_id' => $V['sw1']]);
 $link('sw', $V['sw2']);   // Wechsel: vrc_last_ zeigt jetzt auf sw2
+t((int)nc_sanction($V['sw2'])['banned'] === 1 && err(fn() => $A('sw', 'post', ['text' => 'umgangen?']), 'gesperrt'), 'Wechsel auf ein anderes VRChat-Konto (verbunden, ohne Trennen): Sperre der ersten ID gilt weiter');
 $unlink('sw');
 t((int)nc_sanction($gn('sw'))['banned'] === 1, 'Wechsel auf ein anderes VRChat-Konto + Trennen: Sperre der ersten VRChat-ID gilt weiter für gn_<Konto>');
 t(in_array($V['sw1'], nc_person_ids($gn('sw')), true) && in_array($V['sw2'], nc_person_ids($gn('sw')), true), 'Verbindungs-Geschichte kennt beide VRChat-IDs');
-t((int)nc_sanction($V['sw2'])['banned'] === 0, 'ein Schritt: die andere VRChat-ID desselben Kontos wird NICHT mitgesperrt (keine Ketten)');
-nc_mod($M, 'unban', ['vrc_id' => $V['sw1']]);
-t((int)nc_sanction($gn('sw'))['banned'] === 0, 'Aufheben der ersten VRChat-ID → gn_<Konto> frei');
+t((int)nc_sanction($V['sw2'])['banned'] === 1, 'Person = GhostID-Konto: auch die andere VRChat-ID desselben Kontos ist gesperrt');
+$p2 = nc_person_ids($V['sw2']); $p3 = nc_person_ids($gn('sw')); $q1 = nc_person_ids($V['sw1']); sort($p2); sort($p3); sort($q1);
+t($q1 === $p2 && $p2 === $p3, 'innerhalb eines Kontos: dieselbe Kennungs-Menge von jeder Kennung aus (Aufheben symmetrisch)');
+nc_mod($M, 'unban', ['vrc_id' => $V['sw2']]);
+t((int)nc_sanction($gn('sw'))['banned'] === 0 && (int)nc_sanction($V['sw1'])['banned'] === 0, 'Aufheben über die zweite VRChat-ID → alle Kennungen frei');
+// Nexus-Sperre an der früheren VRChat-ID: „Mit GhostID verbinden“ mit der neuen ID wird abgelehnt
+$link('sw', $V['sw2']);
+$nc->prepare('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?')->execute([$V['sw1']]);
+require_once $root . '/inc/modules/oauth.php'; oa_schema();
+$app = oa_app_by_client(OA_APPS_CLIENT);
+$kraw = 'gno_' . bin2hex(random_bytes(20));
+$db->prepare('INSERT INTO api_keys (user_id, name, prefix, key_hash, scopes, created) VALUES (?, ?, ?, ?, ?, ?)')->execute([$U['sw'], 'Test', substr($kraw, 0, 10), hash('sha256', $kraw), 'read', time()]);
+$kid = (int)$db->lastInsertId();
+$db->prepare('INSERT INTO oauth_grants (user_id, app_id, key_id, scopes, created) VALUES (?, ?, ?, ?, ?)')->execute([$U['sw'], (int)$app['id'], $kid, 'read', time()]);
+$krow = $db->prepare('SELECT * FROM api_keys WHERE id = ?'); $krow->execute([$kid]); $krow = $krow->fetch(PDO::FETCH_ASSOC); $krow['scopes'] = ['read'];
+t(err(fn() => nx_link_gn([$krow, $user('sw')], $V['sw2'], 'Test'), 'gesperrt') && $cnt('SELECT COUNT(*) FROM nexus_devices WHERE gn_uid = ?', [$U['sw']]) === 0, 'Mit GhostID verbinden: Nexus-Sperre der früheren VRChat-ID → abgelehnt, kein Geräte-Token');
+t(nc_person_banned($V['sw2']) && err(fn() => gid_who($user('sw')), 'gesperrt'), 'Nexus-Sperre der früheren VRChat-ID gilt für die jetzt verbundene');
+$nc->prepare('UPDATE nexus_accounts SET banned = 0 WHERE vrc_id = ?')->execute([$V['sw1']]);
+$unlink('sw');
 
 // ---------- 5. Unbeteiligte bleiben unberührt ----------
 $link('ok', $V['ok']); gid_who($user('ok')); $unlink('ok');
