@@ -84,5 +84,3 @@ Der Befehl fragt nach der Bestätigung `LÖSCHEN`. Er geht nur im Terminal. Gel�
 - Im Box-Ordner (`ncdata` auf der Box) **nie von Hand löschen oder verschieben**. Nextcloud verwaltet diesen Ordner.
 - Die serverseitige Verschlüsselung (`files_encryption`) liegt im Datenordner und wird mit umgezogen.
 - Vor dem Umzug immer `ghostnode backup` ausführen. Das Skript prüft das ebenfalls und bricht ohne frisches Backup ab.
-
-**Unsicher (nicht im Skript belegt):** die Einstellungen in der Hetzner Console (Punkt 2, außer SMB und Sub-Account) und die Anzeige auf der Zentrale-Karte GhostCloud (Punkt 6).
