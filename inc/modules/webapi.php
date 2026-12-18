@@ -287,7 +287,7 @@ function wa_route(string $method, string $path, ?array $key): array {
 function wa_can(array $u, string $perm): bool {
     $rows = roles_user_reconcile((int)$u['id'], (int)$u['role_id']);   // alle Rollen des Kontos
     [$perms, $sys] = roles_perms_of($rows, $u);   // 👑 RootAdmin: alle Rechte
-    return $sys || in_array($perm, $perms, true);
+    return in_array($perm, $perms, true) || ($sys && !in_array($perm, roles_owner_add_perms(), true));   // 🔞 Darkroom/💬 chat.create nie allein durch eine Systemrolle
 }
 function wa_page_ok(array $p, array $u): bool {
     if (in_array($p['access'], ['public', 'users', 'members'], true)) return true;

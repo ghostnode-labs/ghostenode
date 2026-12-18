@@ -113,6 +113,11 @@
 .rl-ptext { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rl-ptext b { font-size: .875rem; }
 .rl-why { color: #f3c262 !important; }
+/* 🔑 Reiter „Zugang“: wer hat den Dienst schon (Text ≥ 12px, #a9b6c8 auf #121c2a ≥ 4.5:1) */
+.rl-who { color: #a9b6c8; font-size: .75rem; overflow-wrap: anywhere; }
+.rl-ptext code { font-size: .75rem; }
+.rl-acc-bar { display: flex; justify-content: flex-end; padding: 10px 0; }
+.rl-acc-bar .btn { min-height: 32px; }
 .rl-pane[hidden], .rl-perm[hidden], .rl-pg[hidden], .rl-item[hidden], .rl-members li[hidden] { display: none !important; }
 .rl-linkcard { padding: 12px; border: 1px solid #3a4456; border-radius: 10px; margin-bottom: 10px; }
 .rl-linkcard h3 { margin: 0 0 4px; font-size: .875rem; }

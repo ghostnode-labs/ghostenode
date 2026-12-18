@@ -15,7 +15,39 @@
  */
 require_once __DIR__ . '/auth.php';
 
-const ROLE_KINDS = ['normal' => 'Normal', 'trenner' => 'Trenner', 'farbe' => 'Farbrolle', 'verwaltet' => 'Verwaltet'];
+const ROLE_KINDS = ['normal' => 'Normal', 'trenner' => 'Trenner', 'farbe' => 'Farbrolle', 'verwaltet' => 'Verwaltet', 'gast' => 'Gast (ohne Konto)'];
+/**
+ * 👤 Rolle „Gast“ (Besitzerin, 2026-12-13/14): Besucherinnen und Besucher OHNE Konto (nicht angemeldet). Genau eine Rolle (Kennung „gast“,
+ * Art „gast“, Migration 15), ganz unten, fest: nie vergebbar, nie löschbar, keine Mitglieder, keine 2FA. Rechte nur aus ROLE_GUEST_SAFE_PERMS
+ * (ansehen/lesen) – nie schreiben/erstellen, nie Admin, nie 18+. Gast-Zugang ist NICHT Registrierung (die bleibt ein eigener Schalter je Dienst).
+ * Wirkt über can() (inc/core/auth.php) für nicht angemeldete Aufrufe.
+ */
+const ROLE_GUEST_SLUG = 'gast';
+/** sichere Erlaubt-Liste für Gäste: nur Rechte, die NUR anzeigen und deren Stellen ohne Konto sicher laufen (can(), kein current_user()['id']) */
+const ROLE_GUEST_SAFE_PERMS = ['calendar.private'];
+/**
+ * 🔑 Reiter „Zugang“ (Besitzerin, 2026-12-14): Dienst-Rechte je Rolle – Reihenfolge = Anzeige. Nie 18+ (ROLE_NSFW_PERMS werden in
+ * roles_access_perms() zusätzlich herausgefiltert). Für Gast und Mitglied ist der Standard „aus“ (neue Rechte bekommt niemand automatisch);
+ * was eine Rolle schon hatte, bleibt an (die Rechte liegen weiter in role_permissions – der Reiter ist nur eine eigene Ansicht).
+ */
+const ROLE_ACCESS_PERMS = [
+    'chat.access'     => ['💬 GhostChat', 'Matrix-Chat chat.<domain>: anmelden, Räumen beitreten, schreiben'],
+    'chat.create'     => ['💬 GhostChat: Räume erstellen', 'Räume und Spaces in GhostChat anlegen (Direktnachrichten gehen auch ohne) – schaltet nur die Besitzerin je Rolle an'],
+    'pixelfed.access' => ['📸 GhostPictures', 'Pixelfed pixel.<domain>: mit dem GhostNode-Konto anmelden (jugendfrei)'],
+    'social.access'   => ['🐘 GhostSocials', 'Mastodon social.<domain>: mit dem GhostNode-Konto anmelden'],
+    'cloud.access'    => ['☁️ GhostCloud', 'Nextcloud cloud.<domain>: Dateien, Kalender, Kontakte'],
+    'docs.access'     => ['📝 GhostPad', 'Dokumente (CryptPad) docs.<domain>: Ende-zu-Ende-verschlüsselt'],
+    'panel.access'    => ['🎮 GhostServers', 'Gameserver-Panel (Pelican) panel.<domain> + Widget „Gameserver“'],
+    'mail.webmail'    => ['🌐 GhostMail (Webmail)', 'Postfach unter mail.<domain> mit „Mit GhostNode anmelden“'],
+    'mail.send'       => ['📧 Mails senden', 'aus dem Postfach nach außen schreiben (Grenzen je Tag)'],
+    'vrcx.access'     => ['🔗 VRC Nexus Web', 'eigenes VRChat-Konto im Web verbinden'],
+    'media.browse'    => ['🖼 Medien', 'Favoriten, gespeicherte Suchen und Listen in medien.php'],
+];
+/**
+ * Rechte, die NIE automatisch kommen – weder über Systemrollen (Admin, SuperAdmin) noch über den RootAdmin-Status (bewusste Ausnahme von
+ * „RootAdmins haben alle Rechte“, Besitzerin 2026-12-14). Nur die Besitzerin hat sie immer; sie schaltet sie je Rolle an (auch an Systemrollen).
+ */
+const ROLE_OWNER_TOGGLE_PERMS = ['chat.create'];
 /** verwaltete Rollen: Kennung => [Quelle (Anzeige), öffentlich sichtbar?] */
 const ROLE_MANAGED = [
     'verified18' => ['Nexus-Altersverifizierung (Verified 18+)', false],
@@ -52,7 +84,7 @@ const ROLE_PERM_TITLES = [
     'tutorials.review' => 'Tutorials prüfen', 'spaces.manage' => 'Community-Räume', 'automod.review' => 'Auto-Moderation prüfen',
     'avatars.moderate' => 'Profilbilder moderieren', 'upload.moderate' => 'Uploads moderieren', 'automod.manage' => 'Auto-Moderation einstellen', 'mail.send' => 'Mails senden',
     'mail.webmail' => 'Webmail', 'mail.admin' => 'Admin-Postfach', 'bans.manage' => 'Banne & Sperren', 'status.manage' => 'Status-Hinweise',
-    'instagram.manage' => 'Instagram', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'Bilder (Pixelfed)', 'chat.access' => '💬 GhostChat', 'gamehub.moderate' => 'Game Hub moderieren',
+    'instagram.manage' => 'Instagram', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'Bilder (Pixelfed)', 'chat.access' => '💬 GhostChat', 'chat.create' => '💬 GhostChat: Räume erstellen', 'gamehub.moderate' => 'Game Hub moderieren',
     'darkroom.access' => '🔞 Darkroom',
     'chat18.moderate' => '🔞 GhostStrip Chat moderieren',
 ];
@@ -80,6 +112,35 @@ function roles_member_counts(): array {
 }
 function role_is_super(array $r): bool { return (string)($r['slug'] ?? '') === 'superadmin'; }
 function role_kind(array $r): string { $k = (string)($r['kind'] ?? 'normal'); return isset(ROLE_KINDS[$k]) ? $k : 'normal'; }
+/** 👤 die Rolle „Gast“ (Besucher ohne Konto)? – Kennung UND Art müssen stimmen */
+function role_is_guest(array $r): bool { return (string)($r['slug'] ?? '') === ROLE_GUEST_SLUG && (string)($r['kind'] ?? '') === 'gast'; }
+/** die Gast-Rolle (oder null, solange Migration 15 noch nicht lief) */
+function roles_guest_row(): ?array {
+    try { $st = site_db()->prepare("SELECT * FROM roles WHERE slug = ? AND kind = 'gast' ORDER BY id LIMIT 1"); $st->execute([ROLE_GUEST_SLUG]); $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor(); return $r ?: null; }
+    catch (Throwable $e) { return null; }
+}
+/**
+ * Rechte für Besucher ohne Konto: Rechte der Gast-Rolle ∩ sichere Erlaubt-Liste, nie 18+, nie Rechte, die nur die Besitzerin vergibt.
+ * Jeder Fehler → keine Rechte (fail closed). Gemerkt je Anfrage ($reset für Tests).
+ */
+function roles_guest_permissions(bool $reset = false): array {
+    static $memo = null;
+    if ($reset) $memo = null;
+    if ($memo !== null) return $memo;
+    $g = roles_guest_row();
+    if (!$g) return $memo = [];
+    try { $st = site_db()->prepare('SELECT permission FROM role_permissions WHERE role_id = ?'); $st->execute([(int)$g['id']]); $p = $st->fetchAll(PDO::FETCH_COLUMN); }
+    catch (Throwable $e) { return $memo = []; }
+    return $memo = array_values(array_diff(array_intersect(ROLE_GUEST_SAFE_PERMS, $p, array_keys(PERMISSIONS)), ROLE_NSFW_PERMS, ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS));
+}
+/** Dienst-Rechte des Reiters „🔑 Zugang“ (nur existierende, nie 18+) → [Recht => [Titel, Erklärung]] */
+function roles_access_perms(): array {
+    $o = [];
+    foreach (ROLE_ACCESS_PERMS as $k => $v) if (isset(PERMISSIONS[$k]) && !in_array($k, ROLE_NSFW_PERMS, true) && strpos($k, 'nsfw') === false && strpos($k, '18') === false) $o[$k] = $v;
+    return $o;
+}
+/** Rechte, die nur die Besitzerin einer Rolle HINZUFÜGEN darf (🔞 Darkroom/GhostStrip + chat.create) */
+function roles_owner_add_perms(): array { return array_values(array_unique(array_merge(ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS))); }
 
 /** Standardrolle („Mitglied“): Registrierungs-Rolle, sonst „Mitglied“, sonst die unterste normale Rolle */
 function roles_default_id(): int {
@@ -213,23 +274,30 @@ function roles_perms_of(array $rows, ?array $who = null): array {
     $ids = []; $sys = false; $v18 = [];
     foreach ($rows as $r) {
         $k = role_kind($r);
-        if ($k === 'trenner' || $k === 'farbe') continue;
+        if ($k === 'trenner' || $k === 'farbe' || $k === 'gast') continue;   // 👤 Gast gibt Konten nie Rechte (nur Besuchern ohne Konto, roles_guest_permissions)
         if ($k === 'normal' && (int)$r['is_system']) $sys = true;
         $ids[] = (int)$r['id'];
         if ((string)($r['slug'] ?? '') === 'verified18') $v18[(int)$r['id']] = true;
     }
-    if ($who !== null && roles_is_superuser($who)) return [array_keys(PERMISSIONS), $sys];
-    if (!$ids) return [[], false];
-    $st = site_db()->prepare('SELECT role_id, permission FROM role_permissions WHERE role_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
-    $st->execute($ids);
     $p = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        if (isset($v18[(int)$r['role_id']]) && in_array($r['permission'], ROLE_NSFW_PERMS, true)) continue;
-        if (isset(PERMISSIONS[$r['permission']])) $p[$r['permission']] = true;
+    if ($ids) {
+        $st = site_db()->prepare('SELECT role_id, permission FROM role_permissions WHERE role_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+        $st->execute($ids);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if (isset($v18[(int)$r['role_id']]) && in_array($r['permission'], ROLE_NSFW_PERMS, true)) continue;
+            if (isset(PERMISSIONS[$r['permission']])) $p[$r['permission']] = true;
+        }
     }
+    // 💬 chat.create (ROLE_OWNER_TOGGLE_PERMS): die Besitzerin hat es immer; sonst NUR aus einer Rolle, der sie es gegeben hat – nie über RootAdmin/Systemrolle
+    $own = false;
+    try { $own = $who !== null && empty($who['preview']) && !empty($who['id']) && (int)$who['id'] === auth_owner_id(); } catch (Throwable $e) { $own = false; }   // ohne user_load (sonst Rekursion)
+    $toggle = fn(string $k) => !in_array($k, ROLE_OWNER_TOGGLE_PERMS, true) || isset($p[$k]) || $own;
+    if ($who !== null && roles_is_superuser($who)) return [array_values(array_filter(array_keys(PERMISSIONS), $toggle)), $sys];
+    if (!$ids && !$own) return [[], false];
     // Systemrollen: alle Rechte – außer denen, die nur die Besitzerin vergibt (🔞 Darkroom); die kommen nur aus einer Rolle, der sie sie gegeben hat
-    if ($sys) return [array_values(array_filter(array_keys(PERMISSIONS), fn($k) => !in_array($k, ROLE_OWNER_GRANT_PERMS, true) || isset($p[$k]))), true];
+    if ($sys) return [array_values(array_filter(array_keys(PERMISSIONS), fn($k) => (!in_array($k, ROLE_OWNER_GRANT_PERMS, true) || isset($p[$k])) && $toggle($k))), true];
     if (isset($p['system.manage'])) $p['status.manage'] = true;   // 9.6: Status-Hinweise erbt von „System“
+    if ($own) foreach (ROLE_OWNER_TOGGLE_PERMS as $k) if (isset(PERMISSIONS[$k])) $p[$k] = true;
     return [array_keys($p), false];
 }
 
@@ -305,12 +373,12 @@ function roles_rank(array $u): int {
 function roles_rank_of_uid(int $uid): int { $u = user_load($uid); return $u ? roles_rank($u) : 0; }
 
 /** feste Rollen (nicht verschiebbar): Systemrollen und Standardrolle */
-function role_is_fixed(array $r): bool { return (int)$r['is_system'] === 1 || (int)$r['id'] === roles_default_id(); }
+function role_is_fixed(array $r): bool { return (int)$r['is_system'] === 1 || (int)$r['id'] === roles_default_id() || role_is_guest($r) || role_kind($r) === 'gast'; }
 
 /** Darf $actor alle Rechte vergeben? (Besitzerin, Systemrolle) */
 function roles_actor_all(array $actor): bool { return roles_is_owner($actor) || (!empty($actor['role_is_system']) && empty($actor['preview'])); }
 function roles_can_grant(array $actor, string $perm): bool {
-    if (in_array($perm, ROLE_OWNER_GRANT_PERMS, true)) return roles_is_owner($actor);   // 🔞 Darkroom vergibt nur die Besitzerin – auch RootAdmin nicht (die haben es nur durch ihren Status)
+    if (in_array($perm, roles_owner_add_perms(), true)) return roles_is_owner($actor);   // 🔞 Darkroom und 💬 chat.create vergibt nur die Besitzerin – auch RootAdmin nicht
     return roles_actor_all($actor) || in_array($perm, (array)($actor['permissions'] ?? []), true);
 }
 
@@ -359,6 +427,7 @@ function roles_assignable_for(array $actor, array $target, array $ctx = []): arr
 function roles_assign_why(array $actor, array $target, array $role, array $ctx = []): string {
     $k = role_kind($role);
     if ($k === 'trenner') return 'Trenner haben keine Mitglieder.';
+    if ($k === 'gast') return 'Die Rolle „Gast“ gilt nur für Besucher ohne Konto – sie lässt sich keinem Konto geben.';
     if ($k === 'verwaltet') return 'Diese Rolle wird automatisch verwaltet (' . (ROLE_MANAGED[(string)$role['slug']][0] ?? 'Integration') . ') und kann nicht von Hand vergeben werden.';
     if ($w = roles_manage_why($actor, $role)) return $w;
     $self = (int)$target['id'] === (int)$actor['id'];
@@ -435,6 +504,24 @@ function roles_shift_from(int $pos): void { site_db()->prepare('UPDATE roles SET
 
 // ---------------------------------------------------------------- Rollen ändern
 
+/**
+ * 🔐 Neue Rollen bekommen standardmäßig „2FA beim Anmelden“ (Besitzerin, 2026-12-14; 2FA-Hebel inc/core/twofa.php). Nur ERHÖHEN – das darf
+ * sofort gelten (Senken bleibt allein der Besitzerin mit Bestätigung). Eine Kopie bekommt mindestens die Stufe des Originals.
+ */
+function roles_new_twofa(int $rid, string $min, ?array $actor = null): void {
+    if (!function_exists('twofa_role_map') || !isset(TWOFA_RANK[$min])) return;
+    try {
+        $r = role_row($rid);
+        if (!$r || role_kind($r) !== 'normal') return;
+        $map = twofa_role_map();
+        $cur = $map[$rid] ?? twofa_role_default($r);
+        if (TWOFA_RANK[$cur] >= TWOFA_RANK[$min] && isset($map[$rid])) return;
+        $map[$rid] = TWOFA_RANK[$cur] > TWOFA_RANK[$min] ? $cur : $min;
+        set_setting('twofa_roles', json_encode($map, JSON_UNESCAPED_UNICODE));
+        audit('2FA-Hebel: neue Rolle', '„' . $r['name'] . '“: ' . TWOFA_MODES[$map[$rid]][0] . ' (Standard für neue Rollen)', 'security', $actor);
+    } catch (Throwable $e) { error_log('roles_new_twofa: ' . $e->getMessage()); }
+}
+
 /** Rolle anlegen (direkt über der Standardrolle) → ID */
 function roles_create(array $actor, array $in): int {
     roles_assert_actor($actor, 'Rolle anlegen');
@@ -456,6 +543,7 @@ function roles_create(array $actor, array $in): int {
         $db->commit();
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
     audit('Rolle angelegt', $name . ' · ' . ROLE_KINDS[$kind], 'security', $actor);
+    if ($kind === 'normal') roles_new_twofa($id, 'login', $actor);
     return $id;
 }
 
@@ -470,6 +558,7 @@ function roles_update(array $actor, int $rid, array $in): string {
     if ($name === '') throw new RoleDenied('Bitte einen Rollennamen eingeben.');
     if ($name !== $r['name']) {
         if ((int)$r['is_system'] && !role_is_super($r)) throw new RoleDenied('Der Name der Systemrolle bleibt fest.');
+        if (role_kind($r) === 'gast') throw new RoleDenied('Der Name der Rolle „Gast“ bleibt fest.');
         if (!roles_name_free($name, $rid)) throw new RoleDenied('Diese Rolle gibt es schon.');
     }
     $color = (string)$r['color'];
@@ -477,6 +566,7 @@ function roles_update(array $actor, int $rid, array $in): string {
     $kind = role_kind($r);
     if (isset($in['kind']) && $in['kind'] !== $kind) {
         $nk = (string)$in['kind'];
+        if ($kind === 'gast' || $nk === 'gast') throw new RoleDenied('Die Art „Gast“ hat nur die eine Rolle für Besucher ohne Konto – sie bleibt fest.');
         if (!in_array($nk, ['normal', 'trenner', 'farbe'], true) || $kind === 'verwaltet') throw new RoleDenied('Verwaltete Rollen behalten ihre Art; „verwaltet“ setzt nur eine Integration.');
         if (role_is_fixed($r)) throw new RoleDenied('Die Art von System- und Standardrolle bleibt fest.');
         if ($nk === 'trenner' && (int)site_db()->query('SELECT COUNT(*) FROM user_roles WHERE role_id = ' . $rid)->fetchColumn()) throw new RoleDenied('Ein Trenner hat keine Mitglieder – bitte erst alle Mitglieder entfernen.');
@@ -511,9 +601,12 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
     if ($k === 'trenner' || $k === 'farbe') throw new RoleDenied(ROLE_KINDS[$k] . ' geben nie Rechte.');
     if ($k === 'verwaltet' && !roles_is_owner($actor)) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Rechte verwalteter Rollen setzt nur die Besitzerin.');
     $wanted = array_values(array_intersect(array_keys(PERMISSIONS), array_map('strval', $wanted)));
+    // 👤 Gast: nur die sichere Erlaubt-Liste (ansehen) – nie schreiben/erstellen, nie Admin, nie 18+
+    if ($k === 'gast' && ($bad = array_values(array_diff($wanted, ROLE_GUEST_SAFE_PERMS))))
+        roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Gäste ohne Konto bekommen nur Rechte zum Ansehen (' . implode(', ', array_slice($bad, 0, 3)) . ' geht nicht).');
     if ((string)$r['slug'] === 'verified18' && array_intersect($wanted, ROLE_NSFW_PERMS)) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', '„Verified 18+“ gibt nie 18+-Rechte – der Zugang prüft immer die Verifizierung selbst.');
     $prev = role_permissions($rid);
-    if (!roles_is_owner($actor) && ($own = array_values(array_intersect(array_diff($wanted, $prev), ROLE_OWNER_GRANT_PERMS))))
+    if (!roles_is_owner($actor) && ($own = array_values(array_intersect(array_diff($wanted, $prev), roles_owner_add_perms()))))
         roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Das Recht „' . (ROLE_PERM_TITLES[$own[0]] ?? $own[0]) . '“ vergibt nur die Besitzerin.');
     if (!roles_actor_all($actor)) {
         $mine = (array)$actor['permissions'];
@@ -531,7 +624,50 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
     $plus = array_diff($wanted, $prev); $minus = array_diff($prev, $wanted);
     if ($plus || $minus) audit('Rollenrechte geändert', $r['name'] . ($plus ? ' · +' . implode(' +', $plus) : '') . ($minus ? ' · −' . implode(' −', $minus) : ''), 'security', $actor);
+    if ($k === 'gast') roles_guest_permissions(true);
     return count($wanted);
+}
+
+/** gespeicherte Rechte einer Rolle (ohne geerbte/abgeleitete wie status.manage) */
+function roles_raw_perms(int $rid): array {
+    $st = site_db()->prepare('SELECT permission FROM role_permissions WHERE role_id = ?'); $st->execute([$rid]);
+    return array_values(array_intersect(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), array_keys(PERMISSIONS)));
+}
+
+/**
+ * 🔑 Reiter „Zugang“: nur die Dienst-Rechte (roles_access_perms) einer Rolle setzen – alle anderen Rechte bleiben, wie sie sind. Es gelten
+ * dieselben Regeln wie bei roles_set_perms (Rang, nur eigene Rechte vergeben, Gast nur Ansehen, chat.create nur die Besitzerin). Systemrollen
+ * haben alle Dienst-Rechte; dort schaltet die Besitzerin nur chat.create (ROLE_OWNER_TOGGLE_PERMS). 18+-Rechte gibt es hier nie. → Anzahl Dienst-Rechte
+ */
+function roles_set_access(array $actor, int $rid, array $wanted): int {
+    roles_assert_actor($actor, 'Zugang ändern');
+    $r = role_row($rid);
+    if (!$r) throw new RoleDenied('Rolle nicht gefunden.');
+    if ($w = roles_manage_why($actor, $r)) roles_deny($actor, 'Zugang von „' . $r['name'] . '“', $w);
+    $acc = array_keys(roles_access_perms());
+    $raw = array_map('strval', $wanted);
+    if ($nsfw = array_values(array_intersect($raw, ROLE_NSFW_PERMS))) roles_deny($actor, 'Zugang von „' . $r['name'] . '“', '18+-Rechte gibt es im Reiter „Zugang“ nie (' . $nsfw[0] . ').');
+    $wanted = array_values(array_intersect($acc, $raw));
+    $k = role_kind($r);
+    if ($k === 'trenner' || $k === 'farbe') throw new RoleDenied(ROLE_KINDS[$k] . ' geben nie Rechte.');
+    if ((int)$r['is_system']) {
+        if (!roles_is_owner($actor)) roles_deny($actor, 'Zugang von „' . $r['name'] . '“', 'Systemrollen haben alle Dienst-Rechte – „Räume erstellen“ schaltet dort nur die Besitzerin.');
+        $prev = array_values(array_intersect(roles_raw_perms($rid), ROLE_OWNER_TOGGLE_PERMS));
+        $new = array_values(array_intersect($wanted, ROLE_OWNER_TOGGLE_PERMS));
+        $db = site_db();
+        $db->beginTransaction();
+        try {
+            foreach (array_diff($prev, $new) as $p) $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([$rid, $p]);
+            foreach (array_diff($new, $prev) as $p) $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, $p]);
+            $db->commit();
+        } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+        $plus = array_diff($new, $prev); $minus = array_diff($prev, $new);
+        if ($plus || $minus) audit('Rollenrechte geändert', $r['name'] . ' (Zugang)' . ($plus ? ' · +' . implode(' +', $plus) : '') . ($minus ? ' · −' . implode(' −', $minus) : ''), 'security', $actor);
+        return count($acc) - count(ROLE_OWNER_TOGGLE_PERMS) + count($new);
+    }
+    $keep = array_values(array_diff(roles_raw_perms($rid), $acc));
+    roles_set_perms($actor, $rid, array_merge($keep, $wanted));
+    return count(array_intersect(roles_raw_perms($rid), $acc));
 }
 
 /** Rolle löschen */
@@ -541,6 +677,7 @@ function roles_delete(array $actor, int $rid): string {
     if (!$r) throw new RoleDenied('Rolle nicht gefunden.');
     if ($w = roles_manage_why($actor, $r)) roles_deny($actor, 'Rolle „' . $r['name'] . '“ löschen', $w);
     if ((int)$r['is_system']) throw new RoleDenied('System-Rollen (Admin, SuperAdmin) können nicht gelöscht werden.');
+    if (role_kind($r) === 'gast') throw new RoleDenied('Die Rolle „Gast“ (Besucher ohne Konto) bleibt bestehen.');
     if ($rid === roles_default_id()) throw new RoleDenied('Die Standardrolle kann nicht gelöscht werden.');
     if (role_kind($r) === 'verwaltet') throw new RoleDenied('Verwaltete Rollen gehören zu einer Integration und bleiben bestehen.');
     if ($sole = roles_sole_holders($rid)) throw new RoleDenied(count($sole) . ' Konto/Konten haben nur diese Rolle – bitte erst eine andere Rolle geben.');
@@ -564,13 +701,13 @@ function roles_duplicate(array $actor, int $rid): int {
     roles_assert_actor($actor, 'Rolle kopieren');
     $r = role_row($rid);
     if (!$r) throw new RoleDenied('Rolle nicht gefunden.');
-    if ((int)$r['is_system'] || role_kind($r) === 'verwaltet') throw new RoleDenied('System- und verwaltete Rollen lassen sich nicht kopieren – „Rechte kopieren von …“ geht.');
+    if ((int)$r['is_system'] || role_kind($r) === 'verwaltet' || role_kind($r) === 'gast') throw new RoleDenied('System-, verwaltete und die Gast-Rolle lassen sich nicht kopieren – „Rechte kopieren von …“ geht.');
     if ($w = roles_manage_why($actor, $r)) roles_deny($actor, 'Rolle „' . $r['name'] . '“ kopieren', $w);
     $name = mb_substr($r['name'] . ' (Kopie)', 0, 40);
     for ($n = 2; !roles_name_free($name); $n++) $name = mb_substr($r['name'] . ' (Kopie ' . $n . ')', 0, 40);
     $perms = role_permissions($rid);
     if (!roles_actor_all($actor)) $perms = array_values(array_intersect($perms, (array)$actor['permissions']));
-    if (!roles_is_owner($actor)) $perms = array_values(array_diff($perms, ROLE_OWNER_GRANT_PERMS));   // nur die Besitzerin vergibt sie
+    if (!roles_is_owner($actor)) $perms = array_values(array_diff($perms, roles_owner_add_perms()));   // nur die Besitzerin vergibt sie
     $db = site_db();
     $db->beginTransaction();
     try {
@@ -583,6 +720,7 @@ function roles_duplicate(array $actor, int $rid): int {
         $db->commit();
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
     audit('Rolle kopiert', $r['name'] . ' → ' . $name . ' · ' . count($perms) . ' Rechte', $perms ? 'security' : 'info', $actor);
+    if (role_kind($r) === 'normal') roles_new_twofa($nid, function_exists('twofa_role_level') && TWOFA_RANK[twofa_role_level($r)] > TWOFA_RANK['login'] ? twofa_role_level($r) : 'login', $actor);
     return $nid;
 }
 
@@ -594,7 +732,8 @@ function roles_copy_perms(array $actor, int $rid, int $src): array {
     $skip = roles_actor_all($actor) ? [] : array_values(array_diff($want, (array)($actor['permissions'] ?? [])));
     $t = role_row($rid);
     if ($t && (string)$t['slug'] === 'verified18') { $skip = array_values(array_unique(array_merge($skip, array_intersect($want, ROLE_NSFW_PERMS)))); }
-    if (!roles_is_owner($actor) && $t) $skip = array_values(array_unique(array_merge($skip, array_diff(array_intersect($want, ROLE_OWNER_GRANT_PERMS), role_permissions($rid)))));
+    if (!roles_is_owner($actor) && $t) $skip = array_values(array_unique(array_merge($skip, array_diff(array_intersect($want, roles_owner_add_perms()), role_permissions($rid)))));
+    if ($t && role_kind($t) === 'gast') $skip = array_values(array_unique(array_merge($skip, array_diff($want, ROLE_GUEST_SAFE_PERMS))));   // 👤 Gast: nur Ansehen
     $n = roles_set_perms($actor, $rid, array_values(array_diff($want, $skip)));
     return [$n, count($skip)];
 }
