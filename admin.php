@@ -2445,7 +2445,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <button name="action" value="totp_disable" class="btn btn-sm btn-danger" onclick="return confirm('Zwei-Faktor wirklich ausschalten?');">Ausschalten</button></form>
                 <?php endif; ?>
             </div>
-            <?php $tf_full = user_load((int)$me['id']) ?: $me; $tf_has = user_has_2fa($tf_full); $tf_proved = twofa_session_proved($tf_full); $tf_fresh = twofa_fresh_ok($me); $tf_owner = roles_is_owner($me); $tf_nologin = $tf_owner && twofa_is_owner_nologin($tf_full); ?>
+            <?php $tf_full = user_load((int)$me['id']) ?: $me; $tf_has = user_has_2fa($tf_full); $tf_proved = twofa_session_proved($tf_full); $tf_fresh = twofa_fresh_ok($me, '2fa'); /* 🛡 #115: 2FA-Einstellungen nur mit echter 2FA – eine Bestätigung über GhostVPN blendet das Formular nicht aus */ $tf_owner = roles_is_owner($me); $tf_nologin = $tf_owner && twofa_is_owner_nologin($tf_full); ?>
             <?php if ($tf_has && empty($me['preview'])): ?>
             <div class="panel" id="tfa-session">
                 <div class="panel-title"><span>// 🔐 Diese Anmeldung</span><?php echo $tf_proved ? '<span class="dot-ok">mit 2FA bestätigt</span>' : '<span class="dot-off">ohne zweiten Faktor</span>'; ?></div>

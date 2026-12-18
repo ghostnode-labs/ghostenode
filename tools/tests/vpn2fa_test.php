@@ -92,6 +92,17 @@ $reset(); $web($R, '10.77.0.21');
 t(throws(fn() => sv_stepup($u($R), $PW, '')) && empty($_SESSION['sv_stepup']), 'Step-up über fremden Peer → abgelehnt');
 $reset(); $web($R, '10.77.0.23');
 t(throws(fn() => sv_stepup($u($R), $PW, '')) && empty($_SESSION['sv_stepup']), 'Step-up über widerrufenen Peer → abgelehnt');
+// Review #115: Widerruf NACH der Bestätigung, IPv4-gemappte Adressen, „Ansicht als Rolle“, inaktives Konto
+$reset(); $web($R, '10.77.0.20'); sv_stepup($u($R), $PW, ''); t(sv_stepup_ok($u($R)), '(Bestätigung über eigenes Gerät, Testaufbau)');
+$web($R, '::ffff:10.77.0.20'); t(sv_stepup_ok($u($R)) && vpn_counts_as_2fa($u($R)), 'IPv4-gemappte Adresse des eigenen Peers → zählt (gleiches Gerät)');
+$web($R, '::ffff:10.77.0.21'); t(!sv_stepup_ok($u($R)) && !vpn_counts_as_2fa($u($R)), 'IPv4-gemappte Adresse eines fremden Peers → nie');
+$web($R, '10.77.0.20');
+t(!vpn_counts_as_2fa(['preview' => 1] + $u($R)) && !sv_stepup_ok(['preview' => 1] + $u($R)), '„Ansicht als Rolle“ → nie');
+t(!vpn_counts_as_2fa(['active' => 0] + $u($R)), 'inaktives Konto → nie');
+$db->prepare('INSERT INTO vpn_entzug (pub, name, konto_id, by_uid, ts) VALUES (?, ?, ?, ?, ?)')->execute([$P_R, 'root-pc', $R, $O, time()]);
+t(!sv_stepup_ok($u($R)) && !twofa_fresh_ok($u($R)), 'Peer nach der Bestätigung entzogen → Bestätigung sofort ungültig');
+$db->prepare('DELETE FROM vpn_entzug WHERE pub = ?')->execute([$P_R]);
+t(sv_stepup_ok($u($R)), '(Entzug zurückgenommen → wieder gültig: die Prüfung läuft je Anfrage, Testaufbau)');
 $reset(); $web($R, '10.77.0.20');
 t(throws(fn() => sv_stepup($u($R), $PW, '', false, '2fa')) && throws(fn() => sv_stepup($u($R), $PW, '', false, 'vpn')) && empty($_SESSION['sv_stepup']), 'Ausnahmen: Passwort + VPN reicht nicht (echte 2FA)');
 
@@ -99,6 +110,9 @@ t(throws(fn() => sv_stepup($u($R), $PW, '', false, '2fa')) && throws(fn() => sv_
 $reset(); $web($O, '10.77.0.22'); auth_start_session($u($O)); current_user(true);
 sv_stepup($u($O), $PW, '');
 t(($_SESSION['sv_stepup']['kind'] ?? '') === 'vpn' && throws(fn() => twofa_request($u($O), 'besitzerin mit-2fa'), '/2FA/'), '(a) 2FA-Hebel (Besitzerin über VPN) → echte 2FA nötig');
+$card = admin_twofa_card($u($O));
+t(str_contains($card, 'gesperrt – erst bestätigen') && str_contains($card, 'name="code"'), '(a) Karte „2FA-Hebel“: Bestätigung über VPN zählt nicht als „bestätigt“ (Code-Feld bleibt)');
+t(str_contains($adm = (string)file_get_contents(__DIR__ . '/../../admin.php'), "\$tf_fresh = twofa_fresh_ok(\$me, '2fa');"), '(a) „Mein Konto → Zwei-Faktor“: Frische nur mit echter 2FA');
 $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300, 'kind' => 'mfa'];
 t(!throws(fn() => twofa_request($u($O), 'besitzerin mit-2fa')), '(a) 2FA-Hebel mit echter 2FA → geht');
 $adm = (string)file_get_contents(__DIR__ . '/../../admin.php');

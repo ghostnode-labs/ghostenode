@@ -83,7 +83,7 @@ function ch18_lock_set(string $why, ?array $actor = null): void {
 }
 
 /**
- * Sperre aufheben – NUR die Besitzerin und nur ohne Not-Aus. Aufrufer: ch18_release_request (Zentrale, Passwort + 2FA, ohne eingetragenes
+ * Sperre aufheben – NUR die Besitzerin und nur ohne Not-Aus. Aufrufer: ch18_release_request (Zentrale, nur über das eigene GhostVPN-Gerät der Besitzerin #115, ohne eingetragenes
  * Freigabe-Gerät) bzw. fg_ch18_apply (nach der signierten Geräte-Freigabe der Besitzerin). $via steht im Audit-Log.
  * Erhöht die Freigabe-Nummer: das Root-Script hebt seine eigene Sperr-Marke erst bei einer neueren Nummer auf.
  */
@@ -116,7 +116,7 @@ function ch18_release_request(array $owner): string {
         audit('🔞 GhostStrip Chat: Freigabe abgelehnt', 'Liste der Freigabe-Geräte fehlerhaft – ohne Geräte-Freigabe nicht möglich', 'security', $owner);
         throw new InvalidArgumentException('Die Liste der Freigabe-Geräte auf dem Server ist fehlerhaft – die Räume bleiben gesperrt, bis sie wieder lesbar ist (als root: ghostnode freigabe status).');
     }
-    if ($ap['state'] !== 'an') return ch18_unlock($owner, 'Zentrale, Passwort + 2FA – kein Freigabe-Gerät eingetragen');
+    if ($ap['state'] !== 'an') return ch18_unlock($owner, 'Zentrale, eigenes GhostVPN-Gerät der Besitzerin – kein Freigabe-Gerät eingetragen');
     $r = fg_create($owner, CH18_FG_ACTION, ch18_fg_arg(), true);
     if (!empty($r['existing'])) return 'Die Anfrage „Räume freigeben“ wartet schon auf deine Freigabe in der Admin-App (bis ' . date('H:i', (int)$r['expires']) . ').';
     audit('🔞 GhostStrip Chat: Freigabe angefragt', 'wartet auf die Geräte-Freigabe der Besitzerin (Anfrage ' . $r['rid'] . ')', 'security', $owner);
