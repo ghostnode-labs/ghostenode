@@ -72,6 +72,7 @@ NC_SP_ENV=${NC_SP_ENV:-$CONF_DIR/nextcloud-speicher.env}   # Zugang zum externen
 NC_HB_CRED=${NC_HB_CRED:-$CONF_DIR/nextcloud-hauptspeicher.cred}   # Zugang zum Hauptspeicher (SMB, eigener Sub-Account, 0600 root; Format von mount.cifs)
 NC_HB_MNT=${NC_HB_MNT:-/mnt/gnnextcloud}                    # Einhängepunkt der Storage Box (Hauptspeicher); Daten in $NC_HB_MNT/ncdata
 NC_STATE=${NC_STATE:-/var/lib/ghostnode/nextcloud.json}
+NC_USAGE=${NC_USAGE:-$(dirname "$NC_STATE")/nextcloud-nutzung.json}   # Belegung + Summe der Quotas (vom 10-Minuten-Abgleich, 0640 root:Web) – keine Namen
 NC_LOG=${NC_LOG:-/var/log/ghostnode-nextcloud.log}
 NC_UNIT=ghostnode-nextcloud
 NC_PROJECT=ghostnode-nextcloud
@@ -113,7 +114,7 @@ NC_APPS_OFF_NS="NextcloudAnnouncements UpdateNotification Survey_Client Support 
 NC_SYNC_STATE=${NC_SYNC_STATE:-$CONF_DIR/nextcloud-sync.json}   # 0600 root: vom Abgleich deaktivierte Konten (nur die werden wieder aktiviert)
 NC_SYNC_MAX=${NC_SYNC_MAX:-25}                             # mehr Sperren auf einmal → nichts tun (Schutz bei einer fehlerhaften Antwort der Webseite)
 NC_BK_MARK=${NC_BK_MARK:-$(dirname "$NC_STATE")/nc-backup-wartung}   # Wartung kam vom Backup (nach --off gelöscht)
-NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP NC_PUSH NC_APPSTORE_BIS NC_OFFICE NC_OFFICE_HOST NC_OFFICE_APP NC_HAUPTSPEICHER NC_HB_HOST NC_HB_USER NC_HB_SMB NC_HB_APPDATA NC_HB_ALT)
+NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP NC_PUSH NC_APPSTORE_BIS NC_OFFICE NC_OFFICE_HOST NC_OFFICE_APP NC_HAUPTSPEICHER NC_HB_HOST NC_HB_USER NC_HB_SMB NC_HB_APPDATA NC_HB_ALT NC_HB_BUDGET)
 NC_ENV_VARS=(NC_DB_PASS NC_ADMIN_PASS NC_OIDC_CLIENT_ID NC_OIDC_SECRET)
 
 nc_installed() { [ -f "$NC_CONF" ]; }
@@ -129,6 +130,7 @@ nc_load() {
     NC_IMAGE_RUN=${NC_IMAGE_RUN:-$NC_IMAGE}
     [ "${NC_HAUPTSPEICHER:-}" = storagebox ] || NC_HAUPTSPEICHER=lokal
     NC_HB_HOST=${NC_HB_HOST:-}; NC_HB_USER=${NC_HB_USER:-}; NC_HB_SMB=${NC_HB_SMB:-3.1.1}; NC_HB_APPDATA=${NC_HB_APPDATA:-}; NC_HB_ALT=${NC_HB_ALT:-0}
+    [[ "${NC_HB_BUDGET:-}" =~ ^[1-9][0-9]{0,17}$ ]] || NC_HB_BUDGET=''   # Cloud-Budget in Bytes (leer = ganze Box)
     return 0
 }
 nc_store_open() { [ "${NC_APPSTORE_BIS:-0}" -gt "$(date +%s)" ]; }   # App-Store-Fenster gerade offen?
@@ -1052,6 +1054,7 @@ nc_check() {
     fi
     if nc_hb_on; then
         nc_hb_mounted && ok "Hauptspeicher: Storage Box eingehängt ($NC_HB_MNT, SMB verschlüsselt)" || fail "Hauptspeicher: Storage Box NICHT eingehängt ($NC_HB_MNT) – Nextcloud startet so nicht (systemctl status $(nc_hb_unit))"
+        while read -r lv txt; do case "$lv" in rot) fail "$txt (ab 90 %)" ;; warn) warn "$txt" ;; *) ok "$txt" ;; esac; done < <(nc_hb_fill_lines)
         warn "Hauptspeicher Storage Box: die Dateien sind NICHT im täglichen Backup – nur die Snapshots der Box sichern sie (Hetzner Console → Storage Box → Snapshots: automatische Snapshots einschalten)"
     fi
     is_active "$NC_UNIT-cron.timer" && ok "Nextcloud-Hintergrundjobs: Timer aktiv" || warn "Nextcloud-Hintergrundjobs: Timer $NC_UNIT-cron.timer nicht aktiv"
@@ -1198,6 +1201,7 @@ nc_sync() {   # nc_sync [auto|jetzt|alle|status] → 0 abgeglichen/nichts zu tun
     tmp=$(mktemp -d)   # 0700 root – Listen können groß sein, darum Dateien statt Umgebung (E2BIG)
     if ! (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/nextcloud-oidc.php" liste) > "$tmp/web" 2>/dev/null; then rm -rf "$tmp"; warn "Zugangs-Abgleich: Webseite antwortet nicht – nichts verändert."; return 1; fi
     if ! nc_occ user:list --info --output=json --limit=100000 </dev/null 2>/dev/null | sed -n '/^{/,$p' > "$tmp/nc"; then rm -rf "$tmp"; warn "Zugangs-Abgleich: Nextcloud-Konten nicht lesbar – nichts verändert."; return 1; fi
+    nc_usage_write "$tmp/nc" || true   # Belegung + Quotas für Status/Zentrale (aus derselben Kontenliste)
     if [ -s "$NC_SYNC_STATE" ]; then cp "$NC_SYNC_STATE" "$tmp/st"; else echo '{}' > "$tmp/st"; fi
     plan=$(python3 -I -c "$NC_SYNC_PY" "$mode" "$NC_SYNC_MAX" "$NC_ADMIN_NAME" "$tmp") || plan='FEHLER python'
     rm -rf "$tmp"
@@ -1800,8 +1804,70 @@ nc_hb_mounted() {   # eingehängt UND wirklich die SMB-Freigabe (nicht nur ein O
 nc_hb_free() { df -PB1 "$1" 2>/dev/null | awk 'NR==2{print $4}'; }   # freie Bytes am Pfad
 nc_hb_json() {   # Felder für die Zentrale (nextcloud.json) – keine Geheimnisse
     local m=null; nc_hb_on && { nc_hb_mounted && m=true || m=false; }
-    printf '"hauptspeicher":"%s","hauptspeicher_eingehaengt":%s,"hauptspeicher_pfad":"%s","hauptspeicher_alte_kopie":%s' \
-        "$NC_HAUPTSPEICHER" "$m" "$(nc_hb_on && echo "$NC_HB_MNT")" "$([ "${NC_HB_ALT:-0}" = 1 ] && nc_hb_on && echo true || echo false)"
+    local used=null total=null d
+    if [ "$m" = true ]; then d=$(nc_hb_df) && read -r used total <<<"$d"; fi
+    printf '"hauptspeicher":"%s","hauptspeicher_eingehaengt":%s,"hauptspeicher_pfad":"%s","hauptspeicher_alte_kopie":%s,"box_belegt":%s,"box_gesamt":%s,"budget":%s' \
+        "$NC_HAUPTSPEICHER" "$m" "$(nc_hb_on && echo "$NC_HB_MNT")" "$([ "${NC_HB_ALT:-0}" = 1 ] && nc_hb_on && echo true || echo false)" "$used" "$total" "${NC_HB_BUDGET:-null}"
+}
+nc_hb_df() { timeout 20 df -PB1 "$NC_HB_MNT" 2>/dev/null | awk 'NR==2 && $3 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {print $3, $2; f=1} END{exit !f}'; }   # „belegt gesamt“ der ganzen Box (Snapshots zählen mit)
+nc_size_parse() {   # nc_size_parse 10T|500G|ganz → Bytes (Basis 1024, wie Nextcloud) bzw. leer für „ganz“; sonst Rückgabe 1
+    local LC_ALL=C v=${1^^}; [ "$v" = GANZ ] && { echo ''; return 0; }
+    [[ "$v" =~ ^([1-9][0-9]{0,6})(G|GB|T|TB)$ ]] || return 1
+    case "${BASH_REMATCH[2]}" in G|GB) echo $(( BASH_REMATCH[1] * 1073741824 )) ;; *) echo $(( BASH_REMATCH[1] * 1099511627776 )) ;; esac
+}
+nc_hr() { awk -v b="${1:-0}" 'BEGIN{ split("B KB MB GB TB PB",u," "); i=1; while (b>=1024 && i<6) { b/=1024; i++ } printf (i==1 ? "%d %s" : "%.1f %s"), b, u[i] }'; }   # Bytes → lesbar
+nc_pct_level() { [ "${2:-0}" -gt 0 ] 2>/dev/null || { echo ok; return; }; local p=$(( $1 * 100 / $2 )); if [ "$p" -ge 90 ]; then echo rot; elif [ "$p" -ge 80 ]; then echo warn; else echo ok; fi; }
+NC_USAGE_PY='import json, re, sys, time
+U = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4, "PB": 1024**5}
+def size(v):   # "10 GB" | "none" | "default" | Zahl → Bytes, None = unbegrenzt, "default"
+    if isinstance(v, bool): return None
+    if isinstance(v, (int, float)): return int(v) if v >= 0 else None
+    v = str(v or "").strip()
+    if v.lower() in ("", "none", "unlimited"): return None
+    if v.lower() == "default": return "default"
+    m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*([KMGTP]?B)?", v.upper())
+    return int(float(m.group(1)) * U[m.group(2) or "B"]) if m else None
+try: d = json.load(open(sys.argv[1]))
+except Exception: raise SystemExit(1)
+if not isinstance(d, dict): raise SystemExit(1)
+dq = size(sys.argv[2]) if sys.argv[2] else None
+dq = None if dq == "default" else dq
+used = 0; qsum = 0; unb = 0; n = 0; known = 0
+for uid, i in d.items():
+    if not isinstance(i, dict) or i.get("enabled", True) is False or uid == sys.argv[3]: continue   # Notfall-Admin zählt nicht
+    n += 1
+    st = i.get("storage") if isinstance(i.get("storage"), dict) else {}
+    if isinstance(st.get("used"), (int, float)) and st["used"] >= 0: used += int(st["used"]); known += 1
+    q = size(i.get("quota", "default"))
+    if q == "default": q = dq
+    if q is None: unb += 1
+    else: qsum += q
+print(json.dumps({"zeit": int(time.time()), "konten": n, "belegt": used if known else None, "quota_summe": qsum, "unbegrenzt": unb}))'
+nc_usage_write() {   # nc_usage_write KONTENLISTE (occ user:list --info --output=json) → $NC_USAGE (nur Zahlen, keine Kennungen)
+    local dq out
+    dq=$(nc_occ config:app:get files default_quota </dev/null 2>/dev/null | head -n 1) || dq=''
+    out=$(python3 -I -c "$NC_USAGE_PY" "$1" "$dq" "$NC_ADMIN_NAME" 2>/dev/null) || return 1
+    install -d -m 0750 "$(dirname "$NC_USAGE")" 2>/dev/null || true
+    printf '%s\n' "$out" > "$NC_USAGE.tmp" && chown root:"$APP_USER" "$NC_USAGE.tmp" 2>/dev/null; chmod 640 "$NC_USAGE.tmp" && mv -f "$NC_USAGE.tmp" "$NC_USAGE"
+}
+nc_usage_val() { [ -s "$NC_USAGE" ] && python3 -I -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print("" if v is None else v)' "$NC_USAGE" "$1" 2>/dev/null; }
+nc_hb_fill_lines() {   # Füllstand der Box (ganz) + Cloud-Budget + Summe der Quotas – je Zeile „STUFE Text“ (STUFE ok|warn|rot)
+    local d used total b nb q unb lv
+    if nc_hb_on && nc_hb_mounted && d=$(nc_hb_df); then
+        read -r used total <<<"$d"; lv=$(nc_pct_level "$used" "$total")
+        echo "$lv Storage Box gesamt: $(nc_hr "$used") von $(nc_hr "$total") belegt ($(( used * 100 / total )) %, Snapshots zählen mit)"
+    fi
+    nb=$(nc_usage_val belegt); q=$(nc_usage_val quota_summe); unb=$(nc_usage_val unbegrenzt)
+    b=${NC_HB_BUDGET:-}; [ -z "$b" ] && nc_hb_on && [ -n "${total:-}" ] && b=$total
+    if [[ "$nb" =~ ^[0-9]+$ ]] && [ -n "$b" ]; then
+        lv=$(nc_pct_level "$nb" "$b")
+        echo "$lv GhostCloud-Budget: $(nc_hr "$nb") von $(nc_hr "$b") genutzt ($(( nb * 100 / b )) %$([ -z "${NC_HB_BUDGET:-}" ] && echo ', Budget = ganze Box'))"
+    elif [[ "$nb" =~ ^[0-9]+$ ]]; then echo "ok GhostCloud genutzt: $(nc_hr "$nb") (kein Budget gesetzt)"; fi
+    if [[ "$q" =~ ^[0-9]+$ ]]; then
+        lv=ok; [ -n "$b" ] && [ "$q" -gt "$b" ] && lv=warn; [ "${unb:-0}" -gt 0 ] 2>/dev/null && [ -n "$b" ] && lv=warn
+        echo "$lv Vergebene Quotas: $(nc_hr "$q")$([ -n "$b" ] && echo " für $(nc_hr "$b") Budget$([ "$q" -gt "$b" ] && echo ' – ÜBERBUCHT')")$([ "${unb:-0}" -gt 0 ] 2>/dev/null && echo " · $unb Konto/Konten ohne Grenze")"
+    fi
+    return 0
 }
 nc_hb_mount_text() {   # systemd-Mount der Storage Box (SMB 3.x, verschlüsselt mit seal) – Zugang nur über die credentials-Datei
     cat <<EOF
@@ -1886,8 +1952,9 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
     nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
     nc_load
     nc_hb_path_ok || die "Einhängepunkt ungültig: $NC_HB_MNT (nur /a-z0-9-Pfade, z. B. /mnt/gnnextcloud)"
-    local a host='' user='' smb='' stdin=0 pw='' used need free iid u
-    for a in "${ARGS[@]}"; do case "$a" in --host=*) host=${a#--host=} ;; --user=*|--benutzer=*) user=${a#*=} ;; --smb=*) smb=${a#--smb=} ;; --stdin) stdin=1 ;; esac; done
+    local a host='' user='' smb='' stdin=0 pw='' used need free iid u budget='-'
+    for a in "${ARGS[@]}"; do case "$a" in --host=*) host=${a#--host=} ;; --user=*|--benutzer=*) user=${a#*=} ;; --smb=*) smb=${a#--smb=} ;; --stdin) stdin=1 ;; --budget=*) budget=${a#--budget=} ;; esac; done
+    if [ "$budget" != - ]; then a=$budget; budget=$(nc_size_parse "$a") || die "Budget ungültig: $a (z. B. --budget=10T, 500G oder ganz)"; fi
     case "${1:-status}" in
         status)
             if nc_hb_on; then
@@ -1896,6 +1963,8 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
                 echo "  Backup: Datenbank + config/ täglich lokal – die DATEIEN sind NICHT im täglichen Backup, nur die Snapshots der Storage Box sichern sie."
                 echo "          Hetzner Console → Storage Box → Snapshots: automatische Snapshots einschalten (z. B. täglich, 14 behalten)."
                 [ "$NC_HB_ALT" = 1 ] && echo "  Alte lokale Kopie (Stand vor dem Umzug): $NC_DATA/data – nach Prüfung: ghostnode nextcloud hauptspeicher alte-kopie-loeschen"
+                while read -r lv txt; do echo "  $([ "$lv" = rot ] && echo '⛔ ')$([ "$lv" = warn ] && echo '⚠ ')$txt"; done < <(nc_hb_fill_lines)
+                echo "  Budget ändern: ghostnode nextcloud hauptspeicher budget 10T (oder „ganz“ = ganze Box) · Warnung ab 80 %, rot ab 90 % (Budget und Box)"
             else
                 echo "Hauptspeicher von Nextcloud: lokal ($NC_DATA/data)"
                 echo "  Auf eine Storage Box umziehen (EIGENER Sub-Account mit SMB): ghostnode nextcloud hauptspeicher storagebox --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN"
@@ -1923,7 +1992,7 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
                 chown root:root "$NC_HB_CRED" 2>/dev/null || true
             fi
             pw=''
-            NC_HB_HOST=$host; NC_HB_USER=$user; NC_HB_SMB=$smb
+            NC_HB_HOST=$host; NC_HB_USER=$user; NC_HB_SMB=$smb; [ "$budget" != - ] && NC_HB_BUDGET=$budget
             nc_hb_mount || { nc_hb_on || systemctl disable "$(nc_hb_unit)" >/dev/null 2>&1 || true; nc_save; die "Storage Box nicht eingehängt (//$host/$user, SMB $smb) – Nextcloud bleibt unverändert lokal. Prüfen: Passwort, SMB für den Sub-Account erlaubt (Hetzner Console), Port 445 erreichbar; ältere Gegenstelle: --smb=3.0. Einzelheiten: journalctl -u $(nc_hb_unit)"; }
             nc_save
             ok "Storage Box eingehängt: //$host/$user → $NC_HB_MNT (SMB $smb, verschlüsselt)"
@@ -1992,6 +2061,12 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
             ok "Hauptspeicher wieder lokal ($NC_DATA/data). Die Daten auf der Storage Box bleiben als Kopie (Sub-Account $NC_HB_USER bleibt dafür reserviert)."
             echo "  Box-Kopie später löschen: in der Hetzner Console (Sub-Account) – Zugang hier entfernen: rm $NC_HB_CRED $NC_UNIT_DIR/$u"
             return 0 ;;
+        budget)   # ghostnode nextcloud hauptspeicher budget 10T|500G|ganz – Anteil der Box für GhostCloud (Warnung 80 %, rot 90 %)
+            a=${NC_HB_POS2:-}; [ -n "$a" ] || { echo "GhostCloud-Budget: $([ -n "$NC_HB_BUDGET" ] && nc_hr "$NC_HB_BUDGET" || echo 'ganze Box')"; return 0; }
+            budget=$(nc_size_parse "$a") || die "Budget ungültig: $a (z. B. 10T, 500G oder ganz)"
+            NC_HB_BUDGET=$budget; nc_save; nc_state
+            ok "GhostCloud-Budget: $([ -n "$NC_HB_BUDGET" ] && nc_hr "$NC_HB_BUDGET" || echo 'ganze Box') – Warnung ab 80 %, rot ab 90 % (gemessen: von Nextcloud genutzter Platz, alle 10 Minuten)"
+            return 0 ;;
         alte-kopie-loeschen)
             nc_hb_on && [ "$NC_HB_ALT" = 1 ] || die "Keine alte lokale Kopie vorhanden (Hauptspeicher: $NC_HAUPTSPEICHER)."
             nc_hb_guard
@@ -2002,7 +2077,7 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
                 || die "Alte Kopie nicht vollständig gelöscht – Protokoll: $NC_LOG"
             NC_HB_ALT=0; nc_save; nc_state
             ok "Alte lokale Kopie gelöscht (Vorschau-Cache bleibt)." ;;
-        *) die "Aufruf: ghostnode nextcloud hauptspeicher [status|storagebox --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN [--smb=3.1.1|3.0] [--stdin]|lokal|alte-kopie-loeschen]" ;;
+        *) die "Aufruf: ghostnode nextcloud hauptspeicher [status|storagebox --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN [--smb=3.1.1|3.0] [--budget=10T] [--stdin]|budget 10T|500G|ganz|lokal|alte-kopie-loeschen]" ;;
     esac
 }
 # ---- ☁️ Werkzeuge für die Zentrale (Admin → Server → ☁️ Nextcloud → Werkzeuge): feste occ-Aufgaben, jeder Wert streng geprüft.
@@ -2286,6 +2361,7 @@ nc_status() {
         echo "  Speicher:    Hauptspeicher Storage Box //$NC_HB_HOST/$NC_HB_USER → $NC_HB_MNT ($(nc_hb_mounted && echo eingehängt || echo 'NICHT eingehängt – Nextcloud startet so nicht')) · Vorschau-Cache lokal ($NC_HB_APPDATA) · externer Speicher: $([ "$NC_SPEICHER" = 1 ] && echo an || echo aus)"
         echo "  Backup:      Datenbank + config/ + App-Liste täglich – Dateien NUR durch die Snapshots der Storage Box gesichert (Hetzner Console → Snapshots, automatisch einschalten)"
         [ "$NC_HB_ALT" = 1 ] && echo "  Alte Kopie:  $NC_DATA/data (Stand vor dem Umzug) – nach Prüfung löschen: ghostnode nextcloud hauptspeicher alte-kopie-loeschen"
+        while read -r lv txt; do echo "  Füllstand:   $([ "$lv" = rot ] && echo '⛔ ')$([ "$lv" = warn ] && echo '⚠ ')$txt"; done < <(nc_hb_fill_lines)
     else
         echo "  Speicher:    Daten lokal $NC_DATA/data ($(du -sh "$NC_DATA/data" 2>/dev/null | cut -f1 || echo ?)) · externer Speicher (Storage Box): $([ "$NC_SPEICHER" = 1 ] && echo an || echo aus)"
         echo "  Backup:      Datenbank + config/ + App-Liste täglich$([ "$NC_DATA_BACKUP" = 1 ] && echo ' + Datenordner' || echo " – Datenordner NICHT im täglichen Backup (NC_DATA_BACKUP='1' in $NC_CONF)")"
@@ -2330,12 +2406,12 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
         werkzeug|tool) nc_tool_cmd "${ARGS[@]:$i}" ;;
         sso|anmeldung) nc_sso_cmd "${pos[0]:-status}" ;;
         speicher|storage) nc_speicher_cmd "${pos[0]:-status}" ;;
-        hauptspeicher|datenordner) nc_hb_cmd "${pos[0]:-status}" ;;
+        hauptspeicher|datenordner) NC_HB_POS2=${pos[1]:-} nc_hb_cmd "${pos[0]:-status}" ;;
         push) nc_push_cmd "${pos[0]:-status}" ;;
         office|collabora) nc_office_cmd "${pos[0]:-status}" "${pos[1]:-}" ;;
         appstore|apps) nc_appstore_cmd "${pos[0]:-status}" ;;
         sync|abgleich) nc_installed || die "Nicht eingerichtet."; nc_sync "${pos[0]:-jetzt}" || exit 1 ;;
-        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|hauptspeicher [status|storagebox --host=H --user=U [--stdin]|lokal|alte-kopie-loeschen]|sync [jetzt|alle|status]|push [an|aus|status]|appstore [an [--minuten=N]|aus|status]|werkzeug NAME …|office [an|aus|ersatz|auto an|aus|status|pruefen]]" ;;
+        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|hauptspeicher [status|storagebox --host=H --user=U [--budget=10T] [--stdin]|budget 10T|ganz|lokal|alte-kopie-loeschen]|sync [jetzt|alle|status]|push [an|aus|status]|appstore [an [--minuten=N]|aus|status]|werkzeug NAME …|office [an|aus|ersatz|auto an|aus|status|pruefen]]" ;;
     esac
 }
 # <<< gn-nextcloud

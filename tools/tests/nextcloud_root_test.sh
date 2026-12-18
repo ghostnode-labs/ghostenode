@@ -739,7 +739,7 @@ t $(( $? == 0 )) "speicher aus: nur unser Mount entfernt"
 
 # ---- Hauptspeicher auf der Storage Box (SMB): Umzug, Schutz ohne Mount, Rückweg – mount/findmnt/chattr/rsync sind Attrappen bzw. lokal
 HBR=/tmp/gnhbtest$$x$RANDOM; mkdir -p "$HBR"; trap 'rm -rf "${T:?}" "${HBR:?}"' EXIT
-NC_HB_MNT=$HBR/mnt/gnnextcloud; NC_HB_CRED=$CONF_DIR/nextcloud-hauptspeicher.cred; HBU=$(nc_hb_unit)
+NC_HB_MNT=$HBR/mnt/gnnextcloud; NC_HB_CRED=$CONF_DIR/nextcloud-hauptspeicher.cred; NC_USAGE=$T/var/lib/ghostnode/nextcloud-nutzung.json; HBU=$(nc_hb_unit)
 x=${NC_HB_MNT#/}; is "$HBU" "${x//\//-}.mount" "Mount-Unit-Name aus dem Pfad"
 ( NC_HB_MNT=/mnt/gn-next.cloud; nc_hb_path_ok ); t $(( $? != 0 )) "Einhängepunkt nur [a-z0-9/] (Unit-Name ohne Escaping)"
 # Attrappen: eingehängt = $ST/mounted; die Box ist ein Ordner, der erst „beim Einhängen“ erscheint (vorher leer + unveränderlich)
@@ -817,6 +817,31 @@ nc_backup_hook_text > "$T/hook.sh"; grep -q "NC_DATA_BACKUP='1'\" .* && ! grep -
 ( nc_status ) > "$T/st.txt" 2>&1; grep -q 'Hauptspeicher Storage Box //u123456-sub4.your-storagebox.de/u123456-sub4 .*(eingehängt)' "$T/st.txt" && grep -q 'NUR durch die Snapshots der Storage Box' "$T/st.txt" && grep -q 'alte-kopie-loeschen' "$T/st.txt"
 t $(( $? == 0 )) "status: Hauptspeicher, eingehängt, Snapshot-Hinweis, alte Kopie"
 ( ARGS=(hauptspeicher status); nc_hb_cmd status ) > "$T/hb.txt" 2>&1; grep -q 'Dateisperren: Valkey' "$T/hb.txt" && grep -q 'Snapshots' "$T/hb.txt"; t $(( $? == 0 )) "hauptspeicher status: Sperren über Valkey, Snapshot-Hinweis"
+# Füllstand, Cloud-Budget, Quotas (20-TB-Box, 10 TB für GhostCloud)
+is "$(nc_size_parse 10T)/$(nc_size_parse 500G)/$(nc_size_parse ganz)" "10995116277760/536870912000/" "Budget: 10T, 500G, ganz"
+( nc_size_parse 10X || nc_size_parse '1T;id' || nc_size_parse 0T ) >/dev/null; t $(( $? != 0 )) "Budget: ungültige Werte abgelehnt"
+TB=1099511627776
+cat > "$T/ul.json" <<EOF
+{"notfall-admin": {"enabled": true, "quota": "none", "storage": {"used": 5}},
+ "101": {"enabled": true, "quota": "100 GB", "storage": {"used": $(( 9 * TB ))}},
+ "102": {"enabled": true, "quota": "default", "storage": {"used": 100}},
+ "103": {"enabled": true, "quota": "none"},
+ "104": {"enabled": false, "quota": "5 TB", "storage": {"used": 999}}}
+EOF
+( nc_occ() { [ "$*" = "config:app:get files default_quota" ] && echo "20 GB"; }; nc_usage_write "$T/ul.json" )
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["konten"]==3 and d["belegt"]==9*1099511627776+100 and d["quota_summe"]==120*1024**3 and d["unbegrenzt"]==1, d' "$NC_USAGE" && [ "$(stat -c %a "$NC_USAGE")" = 640 ] && ! grep -q '"10[1-4]"\|notfall' "$NC_USAGE"
+t $(( $? == 0 )) "Nutzung: belegt + Summe der Quotas (Standard-Quota aufgelöst, Notfall-Admin und deaktivierte zählen nicht), ohne Kennungen, 0640"
+( ARGS=(hauptspeicher budget 10T); NC_HB_POS2=10T nc_hb_cmd budget ) >/dev/null 2>&1 && grep -qx "NC_HB_BUDGET='10995116277760'" "$NC_CONF"; t $(( $? == 0 )) "hauptspeicher budget 10T → gespeichert (Bytes)"
+( NC_HB_POS2='10T;x' nc_hb_cmd budget ) >/dev/null 2>&1; t $(( $? != 0 )) "hauptspeicher budget mit ungültigem Wert → abgelehnt"
+FL=$( nc_load; nc_hb_df() { echo "$(( 17 * TB )) $(( 20 * TB ))"; }; nc_hb_fill_lines )
+grep -qx 'warn Storage Box gesamt: 17.0 TB von 20.0 TB belegt (85 %, Snapshots zählen mit)' <<<"$FL" && grep -qx 'rot GhostCloud-Budget: 9.0 TB von 10.0 TB genutzt (90 %)' <<<"$FL" && grep -q '^warn Vergebene Quotas: 120.0 GB für 10.0 TB Budget · 1 Konto/Konten ohne Grenze$' <<<"$FL"
+t $(( $? == 0 )) "Füllstand: Box 85 % → Warnung, Budget 90 % → rot, Quotas gegen Budget ($FL)"
+: > "$OUT"; ( nc_hb_df() { echo "$(( 19 * TB )) $(( 20 * TB ))"; }; nc_check ) >/dev/null 2>&1; has "$OUT" '^FAIL Storage Box gesamt: 19.0 TB von 20.0 TB belegt \(95 %' && has "$OUT" '^FAIL GhostCloud-Budget'; t $(( $? == 0 )) "check: ab 90 % rot (Box und Budget getrennt)"
+( nc_hb_df() { echo "$(( 2 * TB )) $(( 20 * TB ))"; }; nc_load; nc_state ) >/dev/null 2>&1
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["box_belegt"]==2*1099511627776 and d["box_gesamt"]==20*1099511627776 and d["budget"]==10*1099511627776' "$NC_STATE"; t $(( $? == 0 )) "nextcloud.json: box_belegt/box_gesamt/budget in Bytes"
+( nc_hb_df() { echo "$(( 2 * TB )) $(( 20 * TB ))"; }; nc_status ) > "$T/st2.txt" 2>&1; grep -q 'Füllstand:   Storage Box gesamt: 2.0 TB von 20.0 TB' "$T/st2.txt" && grep -q 'Füllstand:   ⛔ GhostCloud-Budget' "$T/st2.txt"; t $(( $? == 0 )) "status: Füllstand Box + Budget"
+( ARGS=(hauptspeicher budget ganz); NC_HB_POS2=ganz nc_hb_cmd budget ) >/dev/null 2>&1 && grep -qx "NC_HB_BUDGET=''" "$NC_CONF"; t $(( $? == 0 )) "budget ganz → ganze Box"
+FL=$( nc_load; nc_hb_df() { echo "$(( 17 * TB )) $(( 20 * TB ))"; }; nc_hb_fill_lines ); grep -q '^ok GhostCloud-Budget: 9.0 TB von 20.0 TB genutzt (45 %, Budget = ganze Box)$' <<<"$FL"; t $(( $? == 0 )) "ohne Budget: gemessen gegen die ganze Box"
 # kein Start ohne Mount
 echo 0 > "$ST/mounted"; : > "$OUT"; : > "$ARGV"; ( export STUB_MOUNT_OK=0; nc_install ) >/dev/null 2>&1; rc=$?
 t $(( rc != 0 )) "update ohne eingehängte Box → abgebrochen"
@@ -1153,6 +1178,7 @@ out=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$E" hilfe 2>/dev/null); grep -q 
 grep -q 'compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office"' "$E" && grep -q '= office \]; then COMPREPLY=.*an aus ersatz auto status pruefen' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
 AG=$HERE/../../server/libexec/ghostnode-agent.py
 grep -q "if n.get('hauptspeicher') == 'storagebox' and re.fullmatch" "$AG" && grep -q "l.split()\[2\] == 'cifs' for l in open('/proc/self/mounts')" "$AG"; t $(( $? == 0 )) "Agent: Hauptspeicher eingehängt live aus /proc/self/mounts (nie ein Zugriff auf die Freigabe)"
+grep -q "rc, o = sh(\['df', '-PB1', hp\], 15)" "$AG" && grep -q "u = json.load(open(S + '/nextcloud-nutzung.json'))" "$AG"; t $(( $? == 0 )) "Agent: Füllstand der Box live (df mit Zeitgrenze, nur wenn eingehängt) + Nutzung/Quotas"
 grep -q "S + '/nextcloud.json'" "$AG" && grep -q "'postfix', 'rspamd', 'ghostnode-nextcloud']" "$AG" && grep -q "label=com.docker.compose.project=ghostnode-nextcloud" "$AG"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
 grep -q "'cloud.access'" "$HERE/../../inc/core/site.php" && grep -q "'nextcloud' => \[OIDC_NEXTCLOUD_NAME, 'nextcloud_oidc_client', 'cloud.access'\]" "$HERE/../../inc/modules/oidc.php"; t $(( $? == 0 )) "Webseite: Recht cloud.access + Dienst-App „nextcloud“"
 grep -q "/apps/user_oidc/code" "$HERE/../nextcloud-oidc.php"; t $(( $? == 0 )) "tools/nextcloud-oidc.php: Weiterleitung /apps/user_oidc/code"

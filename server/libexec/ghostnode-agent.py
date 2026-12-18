@@ -1387,6 +1387,14 @@ def status():
             if n.get('hauptspeicher') == 'storagebox' and re.fullmatch(r'/[a-z0-9]+(/[a-z0-9]+)+', hp):
                 try: n['hauptspeicher_eingehaengt'] = any(len(l.split()) > 2 and l.split()[1] == hp and l.split()[2] == 'cifs' for l in open('/proc/self/mounts'))
                 except Exception: n['hauptspeicher_eingehaengt'] = None
+                if n.get('hauptspeicher_eingehaengt'):   # Füllstand der ganzen Box live (df mit Zeitgrenze – hängt die Freigabe, bleibt der alte Wert)
+                    rc, o = sh(['df', '-PB1', hp], 15)
+                    f = o.splitlines()[1].split() if not rc and len(o.splitlines()) > 1 else []
+                    if len(f) > 3 and f[1].isdigit() and f[2].isdigit(): n['box_gesamt'], n['box_belegt'] = int(f[1]), int(f[2])
+            try:   # Belegung + Summe der Quotas (vom 10-Minuten-Abgleich, nur Zahlen)
+                u = json.load(open(S + '/nextcloud-nutzung.json'))
+                if isinstance(u, dict): n['nutzung'] = {k: u.get(k) for k in ('zeit', 'konten', 'belegt', 'quota_summe', 'unbegrenzt') if isinstance(u.get(k), int) and not isinstance(u.get(k), bool)}
+            except Exception: pass
             out['nextcloud'] = n
     except Exception: pass
     try:   # 📸 Pixelfed (optional, Block „gn-pixelfed“): Stand vom Root-Script (ohne Geheimnisse) + Dienste/Timer live

@@ -1310,6 +1310,13 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
     (`appdata_<instanceid>`) bleibt lokal (eigener Bind über dem Box-Ordner). SMB bleibt langsamer als die lokale Platte.
   - **Backup:** Datenbank + `config/` weiter täglich lokal; die **Dateien nicht** (auch nicht mit `NC_DATA_BACKUP='1'`) – sie sind nur durch die
     Snapshots der Storage Box gesichert. `ghostnode nextcloud status`, `ghostnode check` und die Zentrale weisen darauf hin.
+  - **Füllstand und Budget:** `ghostnode nextcloud status`, `ghostnode check` und die Zentrale zeigen (a) die **ganze Box** (`df` auf dem
+    Einhängepunkt – bei Hetzner zählen Snapshots und andere Sub-Accounts mit) und (b) das **GhostCloud-Budget**: von Nextcloud genutzter
+    Platz (Summe „used“ aller aktiven Konten aus `occ user:list --info`, alle 10 Minuten vom Abgleich, ohne Notfall-Admin) gegen
+    `--budget=10T` bzw. `ghostnode nextcloud hauptspeicher budget 10T` (Standard: ganze Box; `budget ganz` setzt zurück). Warnung ab 80 %,
+    rot ab 90 % – getrennt für Box und Budget. Dazu die **Summe der vergebenen Quotas** gegen das Budget (Standard-Quota aufgelöst; Konten
+    ohne Grenze werden gezählt) – so ist eine Überbuchung sichtbar (z. B. 10 TB = 500 × 20 GB oder 100 × 100 GB). Sub-Accounts haben bei
+    Hetzner soweit bekannt keine eigene Grenze – das Budget ist nur eine Anzeige/Warnung, keine Sperre; begrenzen tun die Quotas in Nextcloud.
   - **Zurück:** `ghostnode nextcloud hauptspeicher lokal` (Backup, Platzprüfung, Wartung, `rsync --delete` zurück, Mount aus). Die Daten auf der
     Box bleiben als Kopie, der Sub-Account bleibt dafür reserviert. `ghostnode nextcloud remove` verlangt vorher `lokal`.
 - **Backup:** täglich `nextcloud-datenbank.sql.gz` (Wartungsmodus nur während des Dumps), `nextcloud-config.tar.gz` (`config/`, im

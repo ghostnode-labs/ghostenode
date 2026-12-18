@@ -29,6 +29,13 @@ function sv_nc_access_roles(): array {
     return $out;
 }
 
+/** Bytes → lesbar (Basis 1024 wie Nextcloud), z. B. „9,8 TB“ */
+function sv_nc_bytes(int $b): string {
+    $u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']; $i = 0; $v = (float)$b;
+    while ($v >= 1024 && $i < 5) { $v /= 1024; $i++; }
+    return ($i === 0 ? (string)$b : number_format($v, 1, ',', '.')) . ' ' . $u[$i];
+}
+
 function sv_nextcloud_card(?array $d, ?array $u): string {
     if (!$u || !empty($u['preview']) || !in_array('system.manage', (array)($u['permissions'] ?? []), true)) return '';
     if (!$d || empty($d['installed'])) return '';
@@ -59,6 +66,21 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
     } else {
         $h .= $row('Hauptspeicher (Dateien)', 'lokal')
             . $row('Backup', !empty($d['data_backup']) ? 'Datenbank + config + Dateien' : 'Datenbank + config (Dateien nicht)', !empty($d['data_backup']) ? '' : 'sv-warn');
+    }
+    // Füllstand: ganze Box (df, Snapshots zählen mit) und GhostCloud-Budget (von Nextcloud genutzt) – Warnung ab 80 %, rot ab 90 %; Quotas gegen das Budget
+    $int = fn($v) => is_int($v) && $v >= 0 ? $v : null;
+    $bt = $box ? $int($d['box_gesamt'] ?? null) : null; $bu = $box ? $int($d['box_belegt'] ?? null) : null;
+    $nz = is_array($d['nutzung'] ?? null) ? $d['nutzung'] : [];
+    $nb = $int($nz['belegt'] ?? null); $qs = $int($nz['quota_summe'] ?? null); $unb = $int($nz['unbegrenzt'] ?? null) ?? 0;
+    $budget = $int($d['budget'] ?? null); $bud = $budget && $budget > 0 ? $budget : $bt;
+    $lvl = fn(int $u, int $t) => $t > 0 && $u * 100 >= $t * 90 ? 'sv-bad' : ($t > 0 && $u * 100 >= $t * 80 ? 'sv-warn' : 'sv-ok');
+    $pct = fn(int $u, int $t) => $t > 0 ? ' (' . intdiv($u * 100, $t) . ' %)' : '';
+    if ($bt !== null && $bu !== null && $bt > 0) $h .= $row('Storage Box gesamt', e(sv_nc_bytes($bu) . ' von ' . sv_nc_bytes($bt) . $pct($bu, $bt)), $lvl($bu, $bt));
+    if ($nb !== null && $bud) $h .= $row('GhostCloud-Budget' . ($budget ? '' : ' (ganze Box)'), e(sv_nc_bytes($nb) . ' von ' . sv_nc_bytes($bud) . $pct($nb, $bud)), $lvl($nb, $bud));
+    elseif ($nb !== null) $h .= $row('GhostCloud genutzt', e(sv_nc_bytes($nb)));
+    if ($qs !== null) {
+        $over = $bud && $qs > $bud;
+        $h .= $row('Vergebene Quotas', e(sv_nc_bytes($qs) . ($bud ? ' für ' . sv_nc_bytes($bud) . ($over ? ' – überbucht' : '') : '') . ($unb > 0 ? ' · ' . $unb . ' ohne Grenze' : '')), $over || ($bud && $unb > 0) ? 'sv-warn' : '');
     }
     $roles = [];
     try { $roles = sv_nc_access_roles(); } catch (Throwable $e) { $roles = []; }
