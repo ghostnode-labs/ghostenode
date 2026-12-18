@@ -26,6 +26,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
         videocheck|video-hilfe) case "$sub" in ''|status|test|pruefen|prüfen) return 0 ;; esac; return 1 ;;   # 🎥 Video-Hilfe: Zustand/Selbsttest nur lesen
         loginip|login-ip) case "$sub" in ''|status|test|pruefen|prüfen) return 0 ;; esac; return 1 ;;   # 🔐 Login-IP: Zustand/Selbsttest nur lesen
         gamehub|spiele) case "$sub" in ''|status|import|news) return 0 ;; esac; return 1 ;;   # 🎮 Game Hub: Zustand lesen; Import/News ändern nur die Daten der Webseite (eigene Sperre im PHP-Skript, laufen Minuten) – nie die globale halten
+        movie|film) case "$sub" in ''|status|test|pruefen|prüfen) return 0 ;; esac; return 1 ;;   # 🎬 GhostMovie: Zustand/Schlüsselprüfung nur lesen
         waechter|watchdog) case "$sub" in ''|status|pruefen|prüfen|run|hilfe|help|liste|list) return 0 ;; esac; return 1 ;;
         nextcloud|nc) case "$sub" in werkzeug|tool)   # ☁️ Nextcloud-Werkzeuge: lesende ohne Sperre; lange Hintergrund-Läufe nehmen ihre eigene (nc_tool_lock)
             [ -n "${GN_NCT_BG:-}" ] && return 0

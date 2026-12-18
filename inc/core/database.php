@@ -24,11 +24,12 @@ const DB_MODULES = [
     'posters'  => ['file' => 'posters',  'prefix' => 'ps_',   'migrate' => 'ps_migrate',   'fk' => false, 'label' => 'VRChat-Poster'],
     'd2'       => ['file' => 'd2',       'prefix' => 'd2_',   'migrate' => 'd2c_migrate',  'fk' => false, 'label' => 'D2 Nexus (Chat)'],
     'gamehub'  => ['file' => 'gamehub',  'prefix' => 'gh_',   'migrate' => 'gh_migrate',   'fk' => false, 'label' => 'GhostGames (Spiele-Datenbank, Cheats)'],
+    'movie'    => ['file' => 'movie',    'prefix' => 'mv_',   'migrate' => 'mv_migrate',   'fk' => false, 'label' => 'GhostMovie (Filme, Serien, Anime – TMDB-Zwischenspeicher)'],
 ];
 /** Dateien, in denen die Migrationsfunktionen stehen (für Umzug & Werkzeuge) */
 const DB_MODULE_FILES = ['site' => '/core/site.php', 'calendar' => '/modules/calendar.php', 'feed' => '/modules/feed.php',
                          'vrchat' => '/modules/vrchat.php', 'furhub' => '/modules/furhub.php', 'posters' => '/modules/posters.php', 'd2' => '/modules/d2chat.php',
-                         'gamehub' => '/modules/gamehub.php'];
+                         'gamehub' => '/modules/gamehub.php', 'movie' => '/modules/ghostmovie.php'];
 
 const DB_CONFIG_FILE = DATA_DIR . '/config.php';
 

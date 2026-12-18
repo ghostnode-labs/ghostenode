@@ -1,0 +1,26 @@
+// 🎬 GhostMovie (ghostmovie.php) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch
+Start	Home	Accueil	スタート
+Filme	Movies	Films	映画
+Serien	Series	Séries	シリーズ
+Anime	Anime	Anime	アニメ
+Bibliothek	Library	Bibliothèque	ライブラリ
+Quellen	Sources	Sources	ソース
+Filme · Serien · Anime	Movies · Series · Anime	Films · Séries · Anime	映画 · シリーズ · アニメ
+Entdecken, merken und nichts verpassen: Filme, Serien und Anime mit Release-Kalender und Streaming-Finder – ohne Werbung, ohne Tracking.	Discover, save and never miss a thing: movies, series and anime with a release calendar and streaming finder – no ads, no tracking.	Découvrir, mémoriser et ne rien manquer : films, séries et anime avec calendrier des sorties et recherche de streaming – sans publicité, sans suivi.	発見して、保存して、見逃さない:映画・シリーズ・アニメを公開カレンダーと配信検索で – 広告なし、トラッキングなし。
+Gerade ausgeschaltet	Currently switched off	Actuellement désactivé	現在オフです
+GhostMovie ist im Moment ausgeschaltet.	GhostMovie is switched off at the moment.	GhostMovie est désactivé pour le moment.	GhostMovie は現在オフになっています。
+Datenquelle nicht eingerichtet	Data source not set up	Source de données non configurée	データソースが未設定です
+Die Datenquelle ist noch nicht eingerichtet – die Film- und Serienlisten erscheinen, sobald das erledigt ist.	The data source is not set up yet – the movie and series lists will appear as soon as that is done.	La source de données n'est pas encore configurée – les listes de films et de séries apparaîtront dès que ce sera fait.	データソースはまだ設定されていません – 設定が済み次第、映画とシリーズの一覧が表示されます。
+Bereit	Ready	Prêt	準備完了
+Die Datenquelle ist eingerichtet. Die Reiter Filme, Serien, Anime, Kalender und Bibliothek folgen in den nächsten Etappen.	The data source is set up. The tabs Movies, Series, Anime, Calendar and Library follow in the next stages.	La source de données est configurée. Les onglets Films, Séries, Anime, Calendrier et Bibliothèque suivent dans les prochaines étapes.	データソースは設定済みです。映画・シリーズ・アニメ・カレンダー・ライブラリのタブは次の段階で追加されます。
+Woher die Daten stammen und was wir damit (nicht) tun.	Where the data comes from and what we do (not) do with it.	D'où viennent les données et ce que nous en faisons (ou non).	データの出どころと、その扱い(しないこと)について。
+Dieser Bereich kommt in P1b–P1d.	This area is coming in P1b–P1d.	Cette zone arrive dans P1b–P1d.	この機能は P1b–P1d で追加されます。
+Filme entdecken, suchen und merken.	Discover, search and save movies.	Découvrir, rechercher et mémoriser des films.	映画を見つけて、検索して、保存します。
+Serien entdecken, Staffeln und Episoden.	Discover series, seasons and episodes.	Découvrir des séries, saisons et épisodes.	シリーズ、シーズン、エピソードを見つけます。
+Anime entdecken – erkannt über Genre und Originalsprache.	Discover anime – detected by genre and original language.	Découvrir des anime – reconnus par genre et langue d'origine.	アニメを見つけます – ジャンルと原語で判別します。
+Release-Kalender für Kino, Streaming und neue Folgen.	Release calendar for cinema, streaming and new episodes.	Calendrier des sorties pour le cinéma, le streaming et les nouveaux épisodes.	映画館・配信・新エピソードの公開カレンダー。
+Deine Merkliste, Fortschritt und privater Kalender-Feed.	Your watchlist, progress and private calendar feed.	Ta liste de suivi, ta progression et ton flux de calendrier privé.	ウォッチリスト、進行状況、プライベートカレンダーフィード。
+Quellenangabe	Attribution	Mentions des sources	出典表示
+Dieses Produkt nutzt die TMDB-API, wird aber von TMDB weder unterstützt noch zertifiziert.	This product uses the TMDB API but is not endorsed or certified by TMDB.	Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.	本製品は TMDB API を利用していますが、TMDB による承認・認定を受けたものではありません。
+Alle Abrufe macht nur unser Server – deine IP-Adresse und deine Kontodaten gehen nie an TMDB.	Only our server makes the requests – your IP address and account data never go to TMDB.	Seul notre serveur effectue les requêtes – ton adresse IP et tes données de compte ne vont jamais à TMDB.	リクエストはすべて当サーバーだけが行います – あなたの IP アドレスやアカウント情報が TMDB に送られることはありません。
+Film- und Seriendaten:	Movie and series data:	Données de films et de séries :	映画・シリーズのデータ:

@@ -983,6 +983,31 @@ ghostnode gamehub aus | an              # Zeitplan entfernen / wieder einrichten
 | Moderation | Recht `gamehub.moderate` (Administratoren haben es): Cheats & Codes prüfen; ab 3 Meldungen geht ein freigegebener Beitrag automatisch zurück in die Warteschlange. Alles steht im Protokoll. Bei Not-Aus/Wartung sind Einreichen, Bewerten, Melden gesperrt. |
 | Tests | `tools/tests/gamehub_test.php` (SQLite und MySQL, nur Attrappen – nie echtes Wikidata), `tools/tests/gamehub_root_test.sh`. |
 
+## GhostMovie (🎬, Webseite `ghostmovie.php`)
+
+Film-, Serien- und Anime-Portal. Die Daten kommen von **TMDB** (nur lesend, nichtkommerziell, Logo + Disclaimer Pflicht). Abgerufen wird **nur vom Server** – Besucher kontaktieren nie TMDB.
+Etappe P1a bringt das Fundament: eigenes Datenbank-Modul, TMDB-Adapter mit fester Routen-Erlaubnisliste, Zwischenspeicher (Gültigkeit, veraltet-aber-gekennzeichnet, harte Grenze 150 Tage), Admin-Karte, `ghostnode movie`.
+Der Befehl richtet nur den Zeitplan ein und trägt den Schlüssel ein; die Abrufe macht PHP (`tools/movie-sync.php`) als Web-Benutzer.
+
+```bash
+ghostnode movie                        # status: Schlüssel vorhanden (ja/nein, nie der Wert), Zwischenspeicher, Abrufe 24 Std., Zeitplan
+ghostnode movie zugang                 # TMDB-„API Read Access Token“ eintragen (Eingabe unsichtbar, nie auf dem Bildschirm oder in der Prozessliste)
+ghostnode movie zugang --stdin         # dasselbe, eine Zeile von der Standardeingabe (Tests/Automatisierung – nie als Argument)
+ghostnode movie zugang entfernen       # Schlüsseldatei löschen
+ghostnode movie test                   # Schlüssel prüfen (GET /authentication) – nur „gültig“ oder „ungültig (HTTP …)“
+ghostnode movie aufraeumen             # Zwischenspeicher bereinigen (älter als 150 Tage, alte Suchanfragen)
+ghostnode movie aus | an               # Zeitplan entfernen / wieder einrichten („aus“ bleibt bei „ghostnode update“ aus)
+```
+
+| Teil | Was |
+|---|---|
+| Schlüssel | `/etc/ghostnode/tmdb.env` (0640 root:Web-Benutzer, Format `TMDB_READ_TOKEN='…'`, atomar geschrieben). PHP verweigert die Nutzung bei Symlink, für Andere lesbaren oder für die Gruppe schreibbaren Rechten und falschem Format. Der Wert steht nie in Ausgaben, Protokollen, Audit oder Prozessliste. Die zum Testen im Chat gezeigten Schlüssel sind nach dem Einrichten bei TMDB zu erneuern. |
+| Zeitplan | `/etc/cron.d/ghostnode-movie`: täglich 05:10 Bereinigung (Web-Benutzer, nie root). Katalog-/Kalender-Läufe folgen mit P1b/P1c. |
+| Adapter | `https://api.themoviedb.org/3`, nur GET, Routen aus fester Liste, `include_adult=false` immer, Treffer mit „adult“ werden vor Speichern und Ausgabe verworfen; Pause bei 429 (Retry-After), im Web nie schlafen. |
+| Datenbank | eigenes Datenbank-Modul „movie“: SQLite `data/db/movie_*.sqlite` bzw. MySQL-Tabellen `mv_cache`, `mv_api_stats`, `mv_sync_jobs`. TMDB-Inhalte werden nach spätestens 150 Tagen gelöscht (TMDB: höchstens 6 Monate). |
+| 18+ | in P1 fest gesperrt (Konstante `MV_ADULT_ENABLED = false`), keine Tabellen, keine Routen, kein Schalter. |
+| Tests | `tools/tests/movie_test.php` (SQLite und MySQL, nur Attrappen – nie ein echter Schlüssel), `tools/tests/movie_root_test.sh`. |
+
 ## GhostSocial API (🌐 optional)
 
 Ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube und X: Webseite (Nexus Pulse) und später der Discord-Bot fragen nur noch ihn, nicht mehr jede Plattform einzeln. Konzept, Rechtsprüfung je Plattform, Endpunkte und Modelle: [`docs/social-api.md`](../docs/social-api.md). Ohne den Befehl ändert sich auf dem Server nichts.

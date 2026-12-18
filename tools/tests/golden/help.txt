@@ -214,6 +214,9 @@ Einstellungen
   gamehub [status|import [--limit=N] [--force]|news|an|aus]  🎮 Game Hub: Spiele-Datenbank aus Wikidata (CC0), News-Feeds, Gratis-Spiele (nur der Server ruft ab, nie die
                     Besucher): import = Spieldaten abgleichen (beim ersten Mal ≈ 20 Minuten, danach nur Neues; --limit=N Probelauf, --force alles neu), news = Feeds jetzt abrufen;
                     Zeitplan (stündlich News, wöchentlich Import) richten install/update ein – „aus“ entfernt ihn dauerhaft
+  movie [status|zugang [--stdin]|zugang entfernen|test|aufraeumen|an|aus]  🎬 GhostMovie (Filme, Serien, Anime; Daten von TMDB, nur der Server ruft ab, nie die Besucher):
+                    zugang = TMDB-Schlüssel (API Read Access Token) unsichtbar eintragen (/etc/ghostnode/tmdb.env, 0640 root:Web-Benutzer, nie auf dem Bildschirm), test = Schlüssel prüfen,
+                    aufraeumen = Zwischenspeicher bereinigen (höchstens 150 Tage), Zeitplan richten install/update ein – „aus“ entfernt ihn dauerhaft
 
   logs [DIENST] [--zeilen=N]   📜 letzte Zeilen eines von ghostnode verwalteten Dienstes (journalctl, Geheimnisse geschwärzt)
   ui-status | ui-katalog   🪟 für die Windows-App „GhostNode Admin“: Zustand bzw. Befehlskatalog als JSON (nur lesen)

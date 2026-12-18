@@ -596,6 +596,24 @@ nur bekannte Ergebnis-Felder (nie ein Datum), Zentrale nur für die Besitzerin m
 Seit 2026-12-13 ist das Video Pflicht: `idcheck_test.php` prüft, dass `idc_submit` ohne Video/Einwilligung nichts annimmt (auch per HTTP), den
 Seitenaufbau von `alter18.php` (Hauptaktion zuerst, zwei gleich hohe sz-m-Spalten), die Vorschau nur für die Besitzerin und die zwei Knöpfe in Mein Bereich.
 
+## GhostMovie (ghostmovie.php, inc/modules/ghostmovie*.php, tools/movie-sync.php, Admin → GhostMovie) – Etappe P1a
+
+Nur Attrappen – nie echtes TMDB und nie ein echter Schlüssel: der Abruf läuft über `net_fetch()` und wird im Test über `$GLOBALS['__net_http']` ersetzt
+(synthetische Fixtures in `tools/tests/fixtures/movie/`, Testkonten, eingebauter PHP-Server für `ghostmovie.php` und `admin.php`; die Schlüsseldatei liegt im Wegwerf-Ordner
+über `GN_TMDB_CONF`).
+
+```bash
+php tools/tests/movie_test.php                         # SQLite
+php tools/ci/my.php tools/tests/movie_test.php         # Test-MySQL/MariaDB (GN_TEST_MYSQL_*)
+bash tools/tests/movie_root_test.sh < /dev/null        # Block gn-movie (Befehle, Zugang, Zeitplan, install/update, check) – läuft auch in server_root_test.sh
+```
+
+Geprüft werden u. a.: Registrierung (Datenbank-Modul, Recht, Seite, Menü, Admin), Schlüsseldatei (Rechte, Symlink, Format, Ordner), Erlaubnisliste (Einschleusen über
+Kennungen/Routen/Parameter, `include_adult=false` an jeder Route, Aufrufer kann es nicht setzen), Abruf (nur GET, Schlüssel nur im Kopf, 429 mit/ohne Retry-After,
+500/502/503, Zeitüberschreitung, kaputtes JSON, > 4 MB, Weiterleitung), Zwischenspeicher (frisch, veraltet-aber-gekennzeichnet, harte Grenze 150 Tage, Suchtext nur als Hash,
+Bereinigung), Medienart-Trennung (82684 Film ≠ Serie), 18+-Filter beim Speichern und beim Ausgeben (auch Direkt-ID), Schlüssel nie in Ausgaben/Datenbank/Protokoll,
+Kommandozeile, Seite über HTTP (Seitenleiste, Platzhalter, Fußzeile, keine externen Ressourcen, kein 18+-Hinweis) und die Admin-Karte (Recht, CSRF, Audit).
+
 ## GhostGames (gamehub.php, inc/modules/gamehub*.php, tools/gamehub-import.php, Admin → GhostGames)
 
 Nur Attrappen – nie echtes Wikidata, GamerPower, Steam oder echte Feeds: alle Abrufe laufen über `net_fetch()` und werden im Test über
