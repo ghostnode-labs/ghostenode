@@ -13,6 +13,7 @@ require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/ghostmovie_tmdb.php';
+require_once __DIR__ . '/inc/modules/ghostmovie_cal.php';
 
 // nur einfache Werte (Text) zulassen – ?v[]=… wird ignoriert
 foreach (['_GET', '_POST'] as $__g) foreach ($GLOBALS[$__g] as $__k => $__v) if (!is_string($__v)) unset($GLOBALS[$__g][$__k]);
@@ -28,6 +29,18 @@ const MV_VIEWS = [
     'bibliothek' => ['📚', 'Bibliothek', 'Deine Merkliste, Fortschritt und privater Kalender-Feed'],
     'quellen'    => ['ℹ️', 'Quellen', ''],
 ];
+
+// Öffentlicher Kalender-Feed (P1c): ghostmovie.php?feed=ics[&art=…&typ=…&land=alle] – ganztägige Termine, SFW, ohne Konto/Personenbezug
+if (($_GET['feed'] ?? '') === 'ics') {
+    if (!mv_enabled()) { http_response_code(404); exit; }
+    header('Content-Type: text/calendar; charset=utf-8');
+    header('Content-Disposition: inline; filename="ghostmovie.ics"');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: public, max-age=1800');
+    header("Content-Security-Policy: default-src 'none'; sandbox");
+    echo mv_cal_ics(mv_cal_filters($_GET));
+    exit;
+}
 
 $view = (string)($_GET['v'] ?? 'start');
 if (!isset(MV_VIEWS[$view])) $view = 'start';
@@ -50,6 +63,8 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
     <link rel="stylesheet" href="assets/css/community.css">
     <link rel="stylesheet" href="assets/css/hubside.css<?php echo $v('assets/css/hubside.css'); ?>">
     <link rel="stylesheet" href="assets/css/ghostmovie.css<?php echo $v('assets/css/ghostmovie.css'); ?>">
+<?php if ($view === 'kalender'): ?>    <link rel="stylesheet" href="assets/css/ghostmovie-cal.css<?php echo $v('assets/css/ghostmovie-cal.css'); ?>">
+<?php endif; ?>
 </head>
 <body class="cm hs-page">
 <?php auth_corner(); ?>
@@ -76,6 +91,8 @@ if ($view === 'start') {
     if (!mv_enabled()) echo '<section class="cm-card sz-xl"><h2>Gerade ausgeschaltet</h2><p class="cm-empty">GhostMovie ist im Moment ausgeschaltet.</p></section>';
     elseif ($state !== 'ok') echo '<section class="cm-card sz-xl"><h2>Datenquelle nicht eingerichtet</h2><p class="cm-empty">Die Datenquelle ist noch nicht eingerichtet – die Film- und Serienlisten erscheinen, sobald das erledigt ist.</p></section>';
     else echo '<section class="cm-card sz-xl"><h2>Bereit</h2><p class="cm-empty">Die Datenquelle ist eingerichtet. Die Reiter Filme, Serien, Anime, Kalender und Bibliothek folgen in den nächsten Etappen.</p></section>';
+} elseif ($view === 'kalender') {
+    echo !mv_enabled() ? '<section class="cm-card sz-xl"><h2>Gerade ausgeschaltet</h2><p class="cm-empty">GhostMovie ist im Moment ausgeschaltet.</p></section>' : mv_cal_view_html($_GET);
 } elseif ($view === 'quellen') {
     echo '<section class="cm-card sz-xl"><h1>Quellen</h1><p class="cm-lead">Woher die Daten stammen und was wir damit (nicht) tun.</p>'
         . '<ul class="mv-list"><li><b>Film- und Seriendaten:</b> <a href="' . e(MV_TMDB_HOME) . '" target="_blank" rel="noopener noreferrer"><span data-no-i18n>TMDB</span></a> (themoviedb.org) – nur lesend, nur von unserem Server abgerufen.</li>'

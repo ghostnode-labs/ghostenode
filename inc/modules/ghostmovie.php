@@ -32,6 +32,8 @@ function mv_db(): Db { return db_get('movie'); }
 function mv_migrate(PDO $db): void {
     $v = (int)$db->query('PRAGMA user_version')->fetchColumn();
     if ($v < 1) mv_migrate_v1($db);
+    // v2 = P1b (Katalog), v4 = P1d (Konto) – jede Etappe legt nur eigene Tabellen mit IF NOT EXISTS an; v3 hängt nicht von v2 ab
+    if ($v < 3) mv_migrate_v3($db);
 }
 /** Version 1 (P1a): Antwort-Zwischenspeicher, Abruf-Statistik, Lauf-Protokoll */
 function mv_migrate_v1(PDO $db): void {
@@ -65,6 +67,43 @@ function mv_migrate_v1(PDO $db): void {
         CREATE INDEX IF NOT EXISTS idx_mv_jobs_kind ON sync_jobs (kind, started);
     ");
     $db->exec('PRAGMA user_version = 1');
+}
+
+/** Version 3 (P1c): nur eigene Tabellen, nur CREATE … IF NOT EXISTS – läuft auch, wenn v2 (P1b) von einem anderen Zweig kommt. */
+function mv_migrate_v3(PDO $db): void {
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS release_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            mtype TEXT NOT NULL DEFAULT '',
+            tmdb_id INTEGER NOT NULL DEFAULT 0,
+            season INTEGER NOT NULL DEFAULT 0,
+            episode INTEGER NOT NULL DEFAULT 0,
+            rtype INTEGER NOT NULL DEFAULT 0,
+            rdate TEXT NOT NULL DEFAULT '',
+            prev_date TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'announced',
+            all_day INTEGER NOT NULL DEFAULT 1,
+            at_utc INTEGER NULL,
+            rregion TEXT NOT NULL DEFAULT '',
+            regions TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            sub TEXT NOT NULL DEFAULT '',
+            genres TEXT NOT NULL DEFAULT '',
+            lang TEXT NOT NULL DEFAULT '',
+            country TEXT NOT NULL DEFAULT '',
+            is_anime INTEGER NOT NULL DEFAULT 0,
+            poster TEXT NOT NULL DEFAULT '',
+            first_seen INTEGER NOT NULL DEFAULT 0,
+            updated INTEGER NOT NULL DEFAULT 0,
+            last_seen INTEGER NOT NULL DEFAULT 0,
+            moved_at INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (mtype, tmdb_id, season, episode, rtype)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mv_re_date ON release_events (rdate);
+        CREATE INDEX IF NOT EXISTS idx_mv_re_anime ON release_events (is_anime, rdate);
+        CREATE INDEX IF NOT EXISTS idx_mv_re_seen ON release_events (last_seen);
+    ");
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 3) $db->exec('PRAGMA user_version = 3');
 }
 
 // ---------------------------------------------------------------- Einstellungen
