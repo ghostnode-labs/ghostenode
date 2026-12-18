@@ -21,6 +21,7 @@ function nxweb_who(int $uid): array {
             ->execute([$vid, mb_substr(trim($name), 0, 60), nx_now(), nx_now()]);
         nw_log($vid, 'Nexus-Konto angelegt', $vid, 'Webseite');
     }
+    if (vrc_users_for($vid) === [$uid]) gid_merge_soft($uid, $vid);   // GhostCommunity: bisheriges GhostID-Konto (gn_<uid>) übernehmen
     $a = nx_account($vid);
     if (!empty($a['banned'])) throw new NcError('Dieses Konto ist gesperrt.');
     // 9.4: Altersstatus wird hier nicht mehr übernommen – nur über „18+ über VRChat bestätigen“ auf dem eigenen Profil (me.php#age)

@@ -43,6 +43,16 @@ class NxLinkError extends NxError {
 function nx_db(): PDO { return db_get('vrchat'); }
 function nx_now(): int { return time(); }
 function nx_uid_ok(string $id): bool { return (bool)preg_match(NW_UID, $id); }
+/**
+ * GhostID-Community-Identität (Besitzerin 2026-12-18: „GhostID = Nexus-Konto“, docs/ghostid-zugang.md): Konten OHNE VRChat bekommen in
+ * GhostCommunity die feste Kennung „gn_<Konto-Nummer>“ im selben Schlüsselfeld (vrc_id). Kann nie mit einer VRChat-ID kollidieren
+ * (NW_UID: usr_<UUID> oder 10 Zeichen [0-9a-z] ohne Unterstrich). nx_uid_ok() bleibt streng – 18+, Altersfreigabe, Verknüpfen, Chat,
+ * Spielzeug & Co. nehmen weiter NUR echte VRChat-IDs. nx_cid_ok() gilt ausschließlich an SFW-Community-Stellen (Profil, Folgen,
+ * Blockieren, Clubs, Moderation).
+ */
+const NX_GN_RX = '/^gn_[1-9][0-9]{0,9}$/';
+function nx_gn_ok(string $id): bool { return (bool)preg_match(NX_GN_RX, $id); }
+function nx_cid_ok(string $id): bool { return nx_uid_ok($id) || nx_gn_ok($id); }
 
 // ---------- Dienst-Konto (VRChat-Konto eines Dashboard-Benutzers) ----------
 function nx_service_uid(): int { return (int)setting('nexus_service_uid', '0'); }
@@ -132,6 +142,7 @@ function nx_link_gn(?array $key, string $vrc_id, string $device = ''): array {
     $a = nx_account_ensure($vid, $name, 'GhostID #' . $uid);
     if (!empty($a['banned'])) throw new NxLinkError('Dieses Konto ist gesperrt.', 403);
     $dev = mb_substr(trim($device), 0, 60);
+    gid_merge_soft($uid, $vid);   // GhostCommunity: Daten eines bisherigen GhostID-Kontos (gn_<uid>) auf dieses Nexus-Konto übertragen
     nw_log($vid, 'Gerät verknüpft (GhostID)', $vid, $dev);
     audit('Nexus: Gerät verbunden (GhostNode)', $vid . ($dev !== '' ? ' · ' . $dev : ''), 'info', $user);
     return ['token' => nx_device_token($vid, $device, $uid), 'account' => nx_public(nx_account($vid))];
@@ -184,6 +195,18 @@ const NX_BIO_GONE = 'Die Prüfung über einen Code in der VRChat-Bio gibt es nic
 /** 9.4: Verbinden ohne Nachweis gibt es nicht mehr (alte App-Versionen bekommen diesen Hinweis) */
 const NX_REGISTER_GONE = 'Diese App-Version verbindet das Nexus-Konto noch ohne Nachweis – das geht aus Sicherheitsgründen nicht mehr. Bitte VRC Nexus aktualisieren und das Konto mit „Mit GhostID verbinden“ neu verbinden.';
 function nx_register(string $vrc_id, string $name, string $device): array { throw new NxError(NX_REGISTER_GONE); }
+/**
+ * GhostCommunity (docs/ghostid-zugang.md): gibt es zu dieser GhostID noch ein eigenes Community-Konto „gn_<uid>“, werden dessen Daten
+ * auf die nachgewiesene VRChat-ID übertragen (inc/modules/ghostid.php, gid_merge). Ein Fehler hält das Verknüpfen nie auf – die Daten
+ * bleiben dann unter gn_<uid> und werden beim nächsten Öffnen von GhostCommunity erneut übertragen.
+ */
+function gid_merge_soft(int $uid, string $vid): void {
+    try {
+        if ($uid <= 0 || !nx_uid_ok($vid) || !nx_account('gn_' . $uid)) return;
+        require_once __DIR__ . '/ghostid.php';
+        gid_merge($uid, $vid);
+    } catch (Throwable $e) { error_log('gid_merge_soft: ' . $e->getMessage()); }
+}
 /** Konto-Token → Konto (sonst Fehler) */
 function nx_auth(string $token): array {
     if (!preg_match('/^[0-9a-f]{64}$/', $token)) throw new NxError('Nicht angemeldet.');

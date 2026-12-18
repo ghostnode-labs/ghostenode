@@ -124,6 +124,7 @@ function rm_get(int $id): array { $r = $id > 0 ? rm_room($id) : null; if (!$r ||
 /** GhostID zur VRChat-ID (Rollen eines Community-Raums); 0 = nicht verknüpft */
 function rm_site_uid(string $vrc): int {
     $vrc = strtolower($vrc);
+    if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $vrc, $m)) return (int)$m[1];   // GhostCommunity-Kennung eines Kontos ohne VRChat
     try { require_once __DIR__ . '/vrchat.php'; $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE lower(vrc_id) = ? ORDER BY user_id LIMIT 1'); $st->execute([$vrc]); $u = (int)$st->fetchColumn(); $st->closeCursor(); return $u; }
     catch (Throwable $e) { return 0; }
 }

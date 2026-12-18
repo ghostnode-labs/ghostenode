@@ -30,7 +30,7 @@ function admin_nexus_post(string $act, array $in): string {
             case 'nx_service': set_setting('nexus_service_uid', (string)(int)($in['uid'] ?? 0)); audit('Nexus: VRChat-Konto für die 18+-Prüfung', (string)(int)($in['uid'] ?? 0)); return 'Gespeichert.';
             case 'nx_vrc_unlink': return admin_nexus_vrc_unlink(current_user(), $in);
             case 'nx_ban': case 'nx_unban':
-                if (!nx_uid_ok($id)) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
+                if (!nx_cid_ok($id)) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
                 if ($act === 'nx_ban' && nw_is_owner($id)) throw new InvalidArgumentException('Die Besitzerin kann nicht gesperrt werden.');
                 nx_db()->prepare('UPDATE nexus_accounts SET banned = ?, nsfw_on = 0 WHERE vrc_id = ?')->execute([$act === 'nx_ban' ? 1 : 0, $id]);
                 if ($act === 'nx_ban') nx_db()->prepare('DELETE FROM nexus_devices WHERE vrc_id = ?')->execute([$id]);
@@ -58,7 +58,7 @@ function admin_nexus_post(string $act, array $in): string {
             case 'nx_comm':
                 $who = ['vrc_id' => $actor, '_mod' => true, '_nsfw' => true];   // Admins der Webseite moderieren alles
                 $do = (string)($in['do'] ?? '');
-                if (in_array($do, ['mute', 'ban', 'unban'], true) && !nx_uid_ok($id) && empty($in['id'])) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
+                if (in_array($do, ['mute', 'ban', 'unban'], true) && !nx_cid_ok($id) && empty($in['id'])) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
                 $r = nc_mod($who, $do, $in);
                 audit('Nexus-Community', $do . ' ' . ($in['id'] ?? $id));
                 return (string)($r['msg'] ?? 'Erledigt.');

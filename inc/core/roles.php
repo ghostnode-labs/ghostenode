@@ -41,6 +41,7 @@ const ROLE_ACCESS_PERMS = [
     'mail.webmail'    => ['🌐 GhostMail (Webmail)', 'Postfach unter mail.<domain> mit „Mit GhostNode anmelden“'],
     'mail.send'       => ['📧 Mails senden', 'aus dem Postfach nach außen schreiben (Grenzen je Tag)'],
     'vrcx.access'     => ['🔗 VRC Nexus Web', 'eigenes VRChat-Konto im Web verbinden'],
+    'community.use'   => ['🫂 GhostCommunity', 'GhostProfile, Folgen, Gemerkt, Blockieren, Clubs & Events mit der GhostID – ohne VRChat, nie 18+'],
     'media.browse'    => ['🖼 Medien', 'Favoriten, gespeicherte Suchen und Listen in medien.php'],
 ];
 /**
@@ -73,7 +74,7 @@ const ROLE_PERM_TITLES = [
     'security.manage' => 'Sicherheit', 'sessions.manage' => 'Sitzungen', 'settings.nsfw' => 'NSFW-Schalter', 'nsfw.view' => 'NSFW-Links sehen',
     'links.edit' => 'Links bearbeiten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
     'nsfw.browse' => '18+-Galerie', 'media.browse' => 'Medien', 'countdown.edit' => 'Countdowns', 'calendar.edit' => 'Termine bearbeiten', 'calendar.private' => 'Private Termine',
-    'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web',
+    'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web', 'community.use' => 'GhostCommunity',
     'discord.manage' => 'Discord', 'furhub.moderate' => 'Furry Hub moderieren', 'posters.view' => 'Poster ansehen', 'posters.upload' => 'Poster hochladen',
     'posters.edit' => 'Poster bearbeiten', 'posters.manage' => 'Poster verwalten', 'roadmap.edit' => 'Roadmap', 'vip.manage' => 'VIP-Listen',
     'market.submit' => 'Plugins einreichen', 'market.manage' => 'Marktplatz verwalten', 'nexus.age' => '18+ entziehen', 'nexus.community' => 'Nexus-Community',

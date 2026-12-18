@@ -148,6 +148,8 @@ function av_urls_for_vrc(array $vrcIds, int $size = 128): array {
     try {
         require_once __DIR__ . '/vrchat.php';
         $out = [];
+        // GhostCommunity (docs/ghostid-zugang.md): „gn_<Konto>“ ist die Community-Kennung eines Kontos ohne VRChat → direkt dessen Profilbild
+        foreach ($ids as $v) if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $v, $m) && isset(av_rows()[(int)$m[1]])) $out[$v] = user_avatar_url((int)$m[1], $size, true);
         foreach (array_chunk($ids, 200) as $chunk) {
             $st = vrc_db()->prepare('SELECT user_id, vrc_id FROM accounts WHERE LOWER(vrc_id) IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
             $st->execute($chunk);

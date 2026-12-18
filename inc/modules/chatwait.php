@@ -176,7 +176,7 @@ function cw_blocks(PDO $db, array $acc): array {
 }
 function cw_block(PDO $db, array $acc, string $uid, bool $on): array {
     $me = strtolower((string)$acc['vrc_id']); $uid = strtolower($uid);
-    if (!nx_uid_ok($uid) || $uid === $me) throw new NxError('Ungültige VRChat-User-ID.');
+    if (!nx_cid_ok($uid) || $uid === $me) throw new NxError('Ungültige Kennung.');   // GhostCommunity: auch GhostID-Konten (gn_…) blockierbar
     $db->prepare('DELETE FROM chat_blocks WHERE owner = ? AND blocked = ?')->execute([$me, $uid]);
     if ($on) {
         $db->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute([$me, $uid, time()]);

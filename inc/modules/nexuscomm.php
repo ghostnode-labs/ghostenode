@@ -120,7 +120,7 @@ function nc_profile_items(array $who, array $in): array {
 }
 function nc_profile(array $who, string $id): array {
     $id = strtolower($id);
-    if (!nx_uid_ok($id)) throw new NcError('Ungültige VRChat-User-ID.');
+    if (!nx_cid_ok($id)) throw new NcError('Ungültige Kennung.');   // SFW-Profil: auch GhostID-Konten (gn_…)
     $acc = nx_account($id);
     if (!$acc) throw new NcError('Diese Person hat (noch) kein Nexus-Konto.');
     $st = nc_db()->prepare('SELECT * FROM comm_profiles WHERE vrc_id = ?');
@@ -267,7 +267,7 @@ function nc_feed(array $who, string $rating, int $before = 0, string $author = '
     $sql = "SELECT p.* FROM comm_posts p WHERE p.rating = ? AND p.parent = 0 AND (p.status = 'visible' OR (p.status = 'pending' AND p.author = ?))" . $rsql;
     $args = array_merge([$rating, $who['vrc_id']], $rargs);
     if ($before > 0) { $sql .= ' AND p.id < ?'; $args[] = $before; }
-    if ($author !== '' && nx_uid_ok($author)) { $sql .= ' AND p.author = ?'; $args[] = strtolower($author); }
+    if ($author !== '' && nx_cid_ok(strtolower($author))) { $sql .= ' AND p.author = ?'; $args[] = strtolower($author); }
     $q = nc_cut((string)($opt['q'] ?? ''), 80);
     if ($q !== '') { $sql .= " AND p.text LIKE ? ESCAPE '\\'"; $args[] = '%' . addcslashes($q, '%_\\') . '%'; }
     $tag = nc_tag((string)($opt['tag'] ?? ''));
@@ -437,7 +437,7 @@ function nc_mod(array $who, string $do, array $in): array {
             break;
         case 'mute': case 'ban': case 'unban':
             $target = strtolower((string)($in['vrc_id'] ?? ($p['author'] ?? '')));
-            if (!nx_uid_ok($target)) throw new NcError('Ungültige VRChat-User-ID.');
+            if (!nx_cid_ok($target)) throw new NcError('Ungültige Kennung.');   // auch GhostID-Konten (gn_…) sanktionierbar
             if (nw_is_owner($target)) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
             if ($target === $who['vrc_id']) throw new NcError('Dich selbst kannst du nicht sperren.');
             $s = nc_sanction($target);
@@ -477,7 +477,7 @@ function nc_save(array $who, int $id, bool $on): array {
 }
 function nc_follow(array $who, string $target, bool $on): array {
     $target = strtolower(trim($target));
-    if (!nx_uid_ok($target) || $target === $who['vrc_id']) throw new NcError('Ungültige Person.');
+    if (!nx_cid_ok($target) || $target === $who['vrc_id']) throw new NcError('Ungültige Person.');
     if ($on) {
         if (!nx_account($target)) throw new NcError('Diese Person hat (noch) kein Nexus-Konto.');
         $n = nc_db()->prepare('SELECT COUNT(*) FROM comm_follows WHERE vrc_id = ?'); $n->execute([$who['vrc_id']]);

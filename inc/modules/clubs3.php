@@ -135,7 +135,7 @@ function cl3_action(array $who, string $a, array $in): ?array {
     switch ($a) {
         case 'moddash': return cl3_dash($who, $c);
         case 'mod_role': {
-            if (!nx_uid_ok($t)) throw new NcError('Unbekanntes Konto.');
+            if (!nx_cid_ok($t)) throw new NcError('Unbekanntes Konto.');
             cl3_need_touch($c, $who, $t);
             if (cl3_rank_of($c, $who) < CL3_RANK['owner']) throw new NcError('Rollen vergibt nur die Besitzer:in.');
             $role = (string)($in['role'] ?? '');
@@ -146,7 +146,7 @@ function cl3_action(array $who, string $a, array $in): ?array {
             return ['msg' => $role === 'mod' ? 'Jetzt Moderator:in.' : 'Jetzt Mitglied.'];
         }
         case 'mod_ban': {
-            if (!nx_uid_ok($t)) throw new NcError('Unbekanntes Konto.');
+            if (!nx_cid_ok($t)) throw new NcError('Unbekanntes Konto.');
             cl3_need_touch($c, $who, $t);
             $reason = nc_cut((string)($in['reason'] ?? ''), 300);
             if (mb_strlen($reason) < 3) throw new NcError('Bitte einen Grund angeben (mindestens 3 Zeichen) – er steht im Protokoll und die Person sieht ihn.');

@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 15;
+const SITE_SCHEMA_VERSION = 19;   // 16–18 sind auf anderen Zweigen vergeben (beim Zusammenführen die Blöcke in Nummernfolge halten)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -54,6 +54,7 @@ const PERMISSIONS = [
     'budget.access'          => ['Budget & Bank-Sync', 'Finanzen'],
     'con.access'             => ['Con-Rechner', 'Finanzen'],
     'vrcx.access'            => ['VRC Nexus: eigenes VRChat-Konto verbinden (Freunde, Welten, Avatare, Gruppen)', 'Community'],
+    'community.use'          => ['GhostCommunity mit der GhostID nutzen: GhostProfile, Folgen, Gemerkt, Blockieren, Clubs & Events – ohne VRChat, nie 18+', 'Community'],
     'vrcgroup.moderate'      => ['👥 VRChat-Gruppe (GhostNode-Gruppenkonto): Beitrittsanfragen annehmen/ablehnen, Mitglieder entfernen, Listen und Gruppen-Protokoll ansehen – jede Aktion bestätigt und protokolliert; An-/Abmelden und Kriterien nur die Besitzerin', 'Community'],
     'vrcgroup.ban'           => ['👥 VRChat-Gruppe (GhostNode-Gruppenkonto): Personen in der Gruppe bannen und entbannen (bestätigt, protokolliert)', 'Community'],
     'discord.manage'         => ['Discord: Einstellungen des früheren Website-Bots in den GhostNode-Bot übernehmen, aus VRC Nexus teilen, 18+-Not-Aus für den Bot', 'Community'],
@@ -654,6 +655,7 @@ function site_migrate(PDO $db): void {
     if ($version < 12) site_roles_seed($db);
     if ($version < 13) site_media_seed($db);
     if ($version < 15) site_guest_seed($db);
+    if ($version < 19) site_community_seed($db);
 
     site_import_legacy($db);
 }
@@ -673,6 +675,24 @@ function site_media_seed(PDO $db): void {
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
     $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
     foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'media.browse']);
+}
+
+/**
+ * Migration 19 (Daten, Besitzerin 2026-12-18 „GhostID = Nexus-Konto“, docs/ghostid-zugang.md): neues Recht „community.use“ (GhostCommunity
+ * mit der GhostID, ohne VRChat) – Standard an für Mitglieder: die Registrierungs-/Mitgliedsrolle bekommt es, ebenso jede Rolle, die schon
+ * „vrcx.access“ hat (die nutzt die Community heute über VRC Nexus Web). Nie die Gast-Rolle (Art „gast“), nie Trenner/Farben/verwaltete Rollen.
+ * Rein additiv und idempotent (INSERT OR IGNORE) – bestehende Rechte bleiben unverändert.
+ */
+function site_community_seed(PDO $db): void {
+    $one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
+    $ids = [];
+    $def = (int)$one("SELECT value FROM settings WHERE key = 'reg_role'");
+    if (!$def || !$one("SELECT id FROM roles WHERE id = ? AND is_system = 0 AND kind = 'normal'", [$def])) $def = (int)$one("SELECT id FROM roles WHERE name = 'Mitglied' AND is_system = 0 AND kind = 'normal' ORDER BY id LIMIT 1");
+    if ($def) $ids[] = $def;
+    $st = $db->prepare("SELECT p.role_id FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE p.permission = ? AND r.kind = 'normal'"); $st->execute(['vrcx.access']);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
+    $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
+    foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'community.use']);
 }
 
 /**

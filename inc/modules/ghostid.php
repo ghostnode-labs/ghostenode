@@ -1,0 +1,385 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * GhostID-Zugang zur Community (Besitzerin 2026-12-18: „GhostID = Nexus-Konto“) – Entscheidungsnotiz: docs/ghostid-zugang.md.
+ *
+ * Ein angemeldetes Webseiten-Konto (GhostID) nutzt GhostCommunity (community.php) OHNE VRChat-Anmeldung und ohne „vrcx.access“,
+ * nur mit dem Recht „community.use“. Wer bin ich in der Community (gid_ident):
+ *   1. VRChat auf der Webseite verbunden (vrc_account, genau diese GhostID an der ID) → diese VRChat-ID (wie nxweb_who in nexus.php),
+ *   2. sonst über „Mit GhostID verbinden“ verknüpfte App-Geräte (nexus_devices.gn_uid, noch gültig laut nx_gn_device_ok) → deren VRChat-ID,
+ *   3. sonst die eigene, feste Kennung „gn_<Konto-Nummer>“ (kollidiert nie mit usr_…/Alt-IDs, siehe nx_cid_ok in nexusacct.php).
+ * Die Kennung kommt NUR aus der Sitzung – nie aus einem Parameter. Verknüpft die Person später VRChat/App, führt gid_merge() alle
+ * Community-Daten von gn_<uid> auf die VRChat-ID zusammen (Regeln unten); vorher wird alles als Sicherung in gid_merges abgelegt.
+ *
+ * Sicherheit: gid_who() setzt _nsfw IMMER auf false und _mod auf false – über diesen Weg geht nichts 18+ (kein NSFW-Feed, kein 18+-Profilteil,
+ * keine 18+-Clubs, keine Anfragen/Sessions/Paare/Einlass) und keine globale Moderation. Erlaubt ist nur die Liste in gid_action().
+ * VRChat-Funktionen (Freunde, Orte, Instanzen, Welten, Gruppen) gibt es hier nicht – sie werden mit einem klaren Hinweis abgelehnt.
+ * Blockieren (chat_blocks) wirkt in beide Richtungen: Profil, Folgen, Feed und Antworten zwischen den beiden sind gesperrt bzw. ausgeblendet.
+ */
+require_once __DIR__ . '/nexuscomm.php';
+require_once __DIR__ . '/chatwait.php';
+
+class GidError extends NcError {}
+
+/** Feste Community-Kennung eines Kontos ohne VRChat */
+function gid_cid(int $uid): string { return 'gn_' . $uid; }
+/** Konto-Nummer zu „gn_<uid>“ (0 = keine GhostID-Kennung) */
+function gid_uid_of(string $cid): int { return preg_match('/^gn_([1-9][0-9]{0,9})$/', $cid, $m) ? (int)$m[1] : 0; }
+
+/**
+ * Mit welcher VRChat-ID ist diese GhostID verknüpft? '' = keine. Mehrdeutiger Altbestand (dieselbe VRChat-ID an mehreren GhostIDs) → Fehler
+ * statt raten (das Team löst es, wie bei „Mit GhostID verbinden“).
+ */
+function gid_linked_vid(int $uid): string {
+    $acc = vrc_account($uid);
+    $vid = strtolower(trim((string)($acc['vrc_id'] ?? '')));
+    if ($acc && nx_uid_ok($vid)) {
+        $users = vrc_users_for($vid);
+        if ($users === [$uid]) return $vid;
+        if (count($users) > 1) throw new GidError('Dein VRChat-Konto ist auf der Webseite mit mehreren GhostIDs verbunden – bitte wende dich an das Team.');
+    }
+    // App über „Mit GhostID verbinden“ verknüpft (Geräte-Token mit gn_uid); neueste gültige Verbindung zählt
+    $st = nx_db()->prepare('SELECT vrc_id, MAX(last_seen) AS ls FROM nexus_devices WHERE gn_uid = ? GROUP BY vrc_id ORDER BY ls DESC');
+    $st->execute([$uid]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $v = strtolower((string)$r['vrc_id']);
+        if (nx_uid_ok($v) && nx_gn_device_ok($uid, $v)) return $v;
+    }
+    return '';
+}
+/** Community-Kennung dieser GhostID: [Kennung, verknüpft?] */
+function gid_ident(int $uid): array {
+    $vid = gid_linked_vid($uid);
+    return $vid !== '' ? [$vid, true] : [gid_cid($uid), false];
+}
+
+/** Anzeigename eines Kontos (für gn_-Konten) */
+function gid_name(array $user): string {
+    $n = trim((string)($user['display_name'] ?? ''));
+    return mb_substr($n !== '' ? $n : (string)($user['username'] ?? ''), 0, 60);
+}
+
+/**
+ * „Wer fragt?“ für GhostCommunity – nur mit angemeldetem, aktivem Konto (current_user()) und Recht community.use.
+ * Rückgabe wie nc_who(): Zeile aus nexus_accounts + _mod/_nsfw (beide immer false) + _gid (Konto-Nummer) + _linked.
+ */
+function gid_who(?array $user): array {
+    if (!$user || empty($user['id']) || empty($user['active'])) throw new GidError('Bitte anmelden.');
+    if (!in_array('community.use', (array)($user['permissions'] ?? []), true)) throw new GidError('Dafür fehlt dir das Recht „GhostCommunity“.');
+    $uid = (int)$user['id'];
+    [$id, $linked] = gid_ident($uid);
+    if ($linked) {
+        if (!nx_account($id)) {   // wie nxweb_who: die Verbindung auf der Webseite bzw. „Mit GhostID verbinden“ ist der Nachweis
+            $acc = vrc_account($uid);
+            nx_account_ensure($id, (string)($acc['me']['displayName'] ?? $acc['display_name'] ?? ''), 'GhostCommunity #' . $uid);
+        }
+        if (nx_account(gid_cid($uid))) gid_merge($uid, $id);
+    } elseif (!nx_account($id)) {
+        nx_db()->prepare('INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, \'\', 0, 0, 0, 0)')
+            ->execute([$id, gid_name($user), nx_now(), nx_now()]);
+        nw_log($id, 'GhostCommunity-Konto angelegt', $id, 'GhostID #' . $uid);
+    } elseif (gid_name($user) !== '') {
+        nx_db()->prepare('UPDATE nexus_accounts SET display_name = ? WHERE vrc_id = ?')->execute([gid_name($user), $id]);
+    }
+    $a = nx_account($id);
+    if (!$a) throw new GidError('Konto nicht gefunden.');
+    if (!empty($a['banned'])) throw new GidError('Dieses Konto ist gesperrt.');
+    nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $id]);
+    $a['_mod'] = false;      // globale Community-Moderation bleibt in VRC Nexus Web (nexus.community)
+    $a['_nsfw'] = false;     // NIE 18+ über diesen Weg – unabhängig von Verified 18+ / NSFW-Schalter
+    $a['_docs'] = in_array('docs.access', (array)($user['permissions'] ?? []), true);
+    $a['_gid'] = $uid;
+    $a['_linked'] = $linked;
+    return $a;
+}
+
+// ---------------------------------------------------------------- Blockieren (beidseitig)
+
+/** Hat einer der beiden den anderen blockiert? */
+function gid_blocked_either(string $a, string $b): bool {
+    $a = strtolower($a); $b = strtolower($b);
+    if ($a === '' || $b === '' || $a === $b) return false;
+    $st = nx_db()->prepare('SELECT 1 FROM chat_blocks WHERE (owner = ? AND blocked = ?) OR (owner = ? AND blocked = ?) LIMIT 1');
+    $st->execute([$a, $b, $b, $a]);
+    $v = (bool)$st->fetchColumn(); $st->closeCursor();
+    return $v;
+}
+/** Alle Kennungen, die ich blockiert habe ODER die mich blockiert haben */
+function gid_block_set(string $me): array {
+    $me = strtolower($me);
+    $st = nx_db()->prepare('SELECT blocked AS x FROM chat_blocks WHERE owner = ? UNION SELECT owner AS x FROM chat_blocks WHERE blocked = ?');
+    $st->execute([$me, $me]);
+    return array_flip(array_map('strtolower', $st->fetchAll(PDO::FETCH_COLUMN)));
+}
+/** Beiträge von bzw. an blockierte Personen ausblenden */
+function gid_filter_posts(array $who, array $items): array {
+    $bl = gid_block_set((string)$who['vrc_id']);
+    if (!$bl) return $items;
+    return array_values(array_filter($items, fn($p) => !isset($bl[strtolower((string)($p['author'] ?? ''))])));
+}
+function gid_need_not_blocked(array $who, string $other): void {
+    if (gid_blocked_either((string)$who['vrc_id'], $other)) throw new GidError('Nicht verfügbar.');
+}
+/** Blockieren an/aus – beim Blockieren enden Folgen in BEIDE Richtungen */
+function gid_block(array $who, string $target, bool $on): array {
+    $me = strtolower((string)$who['vrc_id']); $t = strtolower(trim($target));
+    if (!nx_cid_ok($t) || $t === $me) throw new GidError('Ungültige Person.');
+    if ($on && nw_is_owner($t)) throw new GidError('Die Besitzerin lässt sich nicht blockieren – melde Probleme bitte an das Team.');
+    $r = cw_block(nx_db(), $who, $t, $on);
+    if ($on) nc_db()->prepare('DELETE FROM comm_follows WHERE (vrc_id = ? AND target = ?) OR (vrc_id = ? AND target = ?)')->execute([$me, $t, $t, $me]);
+    return $r + ['msg' => $on ? '🚫 Blockiert.' : 'Nicht mehr blockiert.'];
+}
+
+// ---------------------------------------------------------------- Freunde (ohne VRChat): gegenseitiges Folgen
+
+function gid_friends(array $who): array {
+    $me = (string)$who['vrc_id'];
+    $st = nc_db()->prepare('SELECT f.target AS id, a.display_name AS name, f.created FROM comm_follows f JOIN comm_follows g ON g.vrc_id = f.target AND g.target = f.vrc_id
+        LEFT JOIN nexus_accounts a ON a.vrc_id = f.target WHERE f.vrc_id = ? ORDER BY a.display_name LIMIT 1000');
+    $st->execute([$me]);
+    $bl = gid_block_set($me);
+    $rows = array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($r) => !isset($bl[strtolower((string)$r['id'])])));
+    return ['items' => array_map(fn($r) => ['id' => (string)$r['id'], 'name' => (string)($r['name'] ?? ''), 'since' => (int)$r['created']], $rows)];
+}
+
+// ---------------------------------------------------------------- Aktionen (nur diese Liste)
+
+/** SFW-Teile eines Profils (alles 18+ und das Altersmerkmal fallen weg) */
+function gid_profile_out(array $p): array {
+    foreach (['nsfw_bio', 'nsfw_facts', 'link18', 'verified18'] as $k) unset($p[$k]);
+    $p['ghostid'] = nx_gn_ok((string)($p['vrc_id'] ?? ''));
+    return $p;
+}
+/** Club-Aktionen ohne 18+ (Einlass, Paare, Vorlagen fehlen bewusst) */
+const GID_CLUB_ACTS = ['list', 'view', 'create', 'update', 'join', 'leave', 'manage', 'post', 'post_mod', 'gallery_add', 'gallery_del', 'event_save',
+    'event_cancel', 'event_plan', 'rsvp', 'calendar', 'ban', 'unban', 'appeal', 'appeal_decide', 'queue', 'queue_decide', 'wordfilter', 'ticket_new',
+    'tickets', 'ticket_view', 'ticket_reply', 'partners', 'partner_request', 'partner_answer', 'invite_new', 'invites', 'invite_delete', 'stats',
+    'moddash', 'mod_role', 'mod_ban', 'mod_unban', 'task_list', 'task_add', 'task_set', 'task_delete', 'goals', 'goal_save', 'goal_delete',
+    'attend', 'attend_set', 'event_ics'];
+/** Aktionen, die VRChat brauchen – gibt es in GhostCommunity nicht (klare Ablehnung statt „unbekannt“) */
+const GID_VRC_ACTS = ['vrc_friends', 'friends_vrc', 'locations', 'location', 'instance', 'instances', 'invite_vrc', 'world', 'world_note', 'groups', 'group', 'pulse'];
+
+function gid_action(?array $user, string $act, array $in): array {
+    if (in_array($act, GID_VRC_ACTS, true)) throw new GidError('Das gehört zu VRChat und gibt es in GhostCommunity nicht – dafür ist VRC Nexus da.');
+    $who = gid_who($user);
+    $J = function (string $k) use ($in) { $v = $in[$k] ?? ''; if (is_array($v)) return $v; $v = json_decode((string)$v, true); return is_array($v) ? $v : []; };
+    $on = fn() => in_array((string)($in['on'] ?? ''), ['1', 'true'], true) || ($in['on'] ?? null) === true;
+    $id = strtolower(trim((string)($in['id'] ?? '')));
+    if (strpos($act, 'club_') === 0) {
+        $sub = substr($act, 5);
+        if (!in_array($sub, GID_CLUB_ACTS, true)) throw new GidError('Diese Club-Funktion gibt es in GhostCommunity nicht.');
+        $data = $J('data');
+        unset($data['adult']);   // 18+-Clubs nie über diesen Weg (ad_club_flag würde ohnehin ablehnen)
+        require_once __DIR__ . '/clubs.php';
+        return cl_action($who, $sub, $data);
+    }
+    switch ($act) {
+        case 'me':
+            return ['account' => ['id' => (string)$who['vrc_id'], 'name' => (string)$who['display_name'], 'linked' => (bool)$who['_linked'], 'ghostid' => !$who['_linked'],
+                'created' => (int)$who['created']], 'sanction' => nc_sanction((string)$who['vrc_id']), 'reactions' => NC_REACTIONS];
+        case 'profile': {
+            $target = $id !== '' ? $id : (string)$who['vrc_id'];
+            if ($target !== $who['vrc_id']) gid_need_not_blocked($who, $target);
+            return ['profile' => gid_profile_out(nc_profile($who, $target))];
+        }
+        case 'profile_save': {
+            $p = $J('profile');
+            $keep = array_intersect_key($p, array_flip(['bio', 'pronouns', 'languages', 'interests', 'links', 'theme', 'avatar', 'banner', 'facts']));
+            return ['profile' => gid_profile_out(nc_profile_save($who, $keep)), 'msg' => 'Profil gespeichert.'];
+        }
+        case 'feed': {
+            $mode = (string)($in['mode'] ?? '');
+            $author = strtolower(trim((string)($in['author'] ?? '')));
+            if ($author !== '') gid_need_not_blocked($who, $author);
+            $items = nc_feed($who, 'sfw', (int)($in['before'] ?? 0), $author, ['q' => (string)($in['q'] ?? ''), 'tag' => (string)($in['tag'] ?? ''), 'mode' => in_array($mode, ['following', 'saved'], true) ? $mode : '']);
+            return ['items' => gid_filter_posts($who, $items)];
+        }
+        case 'thread': {
+            $r = nc_thread($who, (int)($in['id'] ?? 0));
+            gid_need_not_blocked($who, (string)$r['post']['author']);
+            $r['replies'] = gid_filter_posts($who, $r['replies']);
+            return $r;
+        }
+        case 'post': {
+            $parent = (int)($in['parent'] ?? 0);
+            if ($parent > 0 && ($pp = nc_post_row($parent))) gid_need_not_blocked($who, (string)$pp['author']);
+            return nc_create($who, ['text' => (string)($in['text'] ?? ''), 'rating' => 'sfw', 'parent' => $parent, 'media' => $J('media')]);
+        }
+        case 'edit': return nc_edit($who, (int)($in['id'] ?? 0), (string)($in['text'] ?? ''));
+        case 'delete': return nc_delete($who, (int)($in['id'] ?? 0));
+        case 'react': {
+            $p = nc_post_row((int)($in['id'] ?? 0));
+            if ($p) gid_need_not_blocked($who, (string)$p['author']);
+            return nc_react($who, (int)($in['id'] ?? 0), (string)($in['emoji'] ?? ''));
+        }
+        case 'report': return nc_report($who, (int)($in['id'] ?? 0), (string)($in['reason'] ?? ''));
+        case 'upload': return nc_upload($who, ['data' => (string)($in['data'] ?? ''), 'rating' => 'sfw']);
+        case 'save': return nc_save($who, (int)($in['id'] ?? 0), $on());
+        case 'follow':
+            if ($on()) gid_need_not_blocked($who, $id);
+            return nc_follow($who, $id, $on());
+        case 'follows': {
+            $bl = gid_block_set((string)$who['vrc_id']);
+            $r = nc_follows($who);
+            $r['items'] = array_values(array_filter($r['items'], fn($x) => !isset($bl[strtolower((string)$x['vrc_id'])])));
+            return $r;
+        }
+        case 'friends': return gid_friends($who);
+        case 'trends': {
+            $r = nc_trends($who, 'sfw');
+            $r['top'] = gid_filter_posts($who, $r['top']);
+            return $r;
+        }
+        case 'inbox': {
+            $r = nc_inbox($who, $on() || ($in['seen'] ?? '') === '1');
+            $r['items'] = gid_filter_posts($who, $r['items']);
+            return $r;
+        }
+        case 'blocks': return cw_blocks(nx_db(), $who);
+        case 'block': return gid_block($who, $id, $on());
+    }
+    throw new GidError('Unbekannte Aktion.');
+}
+
+// ---------------------------------------------------------------- Zusammenführen gn_<uid> → VRChat-ID
+
+/**
+ * Tabellen und Spalten mit Community-Kennungen (nur SFW-Community, Clubs, Blocks, Räume, Steckbriefe). 18+-Tabellen (comm_requests,
+ * comm_sessions, toy_*, comm_world_notes) fehlen bewusst: ein gn_-Konto kann dort nichts haben (der Weg öffnet kein 18+).
+ * Sonderregeln (Profil, Sanktionen, Lesestand, Club-Rolle, Club-Bann) stehen in gid_merge().
+ */
+const GID_MERGE_COLS = [
+    'comm_posts' => ['author'], 'comm_reactions' => ['vrc_id'], 'comm_media' => ['owner'], 'comm_reports' => ['reporter', 'resolver'],
+    'comm_saves' => ['vrc_id'], 'comm_follows' => ['vrc_id', 'target'], 'chat_blocks' => ['owner', 'blocked'], 'nexus_contacts' => ['a', 'b'],
+    'club_posts' => ['author'], 'club_gallery' => ['author'], 'club_rsvp' => ['vrc_id'], 'club_tickets' => ['author'], 'club_ticket_msgs' => ['author'],
+    'club_invites' => ['created_by'], 'club_modlog' => ['actor', 'target'], 'club_checkins' => ['vrc_id', 'by_id'], 'club_attend_opt' => ['vrc_id'],
+    'club_points' => ['vrc_id'], 'club_stage' => ['vrc_id'], 'club_stage_state' => ['opened_by'], 'club_chat_link' => ['set_by'],
+    'club_tasks' => ['assignee', 'done_by', 'created_by'], 'club_goals' => ['created_by'], 'clubs' => ['owner'],
+    'comm_role_members' => ['vrc_id'], 'comm_srv_sanctions' => ['vrc_id'], 'comm_room_seen' => ['vrc_id'], 'comm_pins' => ['by_id'],
+    'comm_audit' => ['actor', 'target'], 'comm_overwrites' => ['target'], 'sb_reviews' => ['vrc_id'], 'sb_tags' => ['vrc_id'],
+];
+const GID_CLUB_RANK = ['member' => 1, 'mod' => 2, 'owner' => 3];   // wie CL3_RANK (clubs3.php)
+
+function gid_merge_schema(): void {
+    nx_db()->exec('CREATE TABLE IF NOT EXISTS gid_merges (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, gn_id TEXT NOT NULL, vrc_id TEXT NOT NULL, at INTEGER NOT NULL, snapshot TEXT NOT NULL)');
+}
+
+/**
+ * Daten von gn_<uid> auf die verknüpfte VRChat-ID übertragen (Besitzerin 2026-12-18: „nie Daten verlieren“). Regeln:
+ *  - Vorher: vollständige Sicherung aller betroffenen gn_-Zeilen als JSON in gid_merges (bleibt stehen).
+ *  - Profil: Felder der VRChat-ID gewinnen; leere Felder werden aus dem GhostID-Profil ergänzt.
+ *  - Sanktionen: das Strengere gewinnt (Sperre bleibt, längere Stummschaltung, Notizen zusammen).
+ *  - Lesestand: der höhere. Club-Mitgliedschaft: die höhere Rolle, aktiv vor anderem Status. Club-Bann: der längere (0 = dauerhaft).
+ *  - Listen (Folgen, Gemerkt, Blockiert, Reaktionen, Zusagen …): vereinigt; doppelte Einträge fallen zusammen, „mir selbst folgen/blockieren“ fällt weg.
+ *  - Beiträge, Bilder, Meldungen, Club-Beiträge, Tickets …: Autor wird umgeschrieben.
+ *  - Zum Schluss wird das gn_-Konto (nexus_accounts) entfernt – fällt die Verknüpfung später weg, entsteht ein neues, leeres gn_-Konto.
+ * Läuft in einer Transaktion; Fehler → nichts geändert. Rückgabe: Zahl der übertragenen Zeilen.
+ */
+function gid_merge(int $uid, string $vid): int {
+    $gn = gid_cid($uid); $vid = strtolower($vid);
+    if ($uid <= 0 || !nx_uid_ok($vid) || !nx_account($gn)) return 0;
+    gid_merge_schema();
+    $db = nx_db();
+    $tables = array_flip(db_tables($db));
+    $snap = [];
+    $own = $db->inTransaction() ? false : $db->beginTransaction();
+    try {
+        $snap['nexus_accounts'] = [nx_account($gn)];
+        $moved = 0;
+        $rows = function (string $t, string $c) use ($db, $gn): array { $s = $db->prepare("SELECT * FROM $t WHERE $c = ?"); $s->execute([$gn]); return $s->fetchAll(PDO::FETCH_ASSOC); };
+        // --- Sonderregeln ---
+        if (isset($tables['comm_profiles']) && ($g = $rows('comm_profiles', 'vrc_id'))) {
+            $snap['comm_profiles'] = $g; $g = $g[0];
+            $v = $db->prepare('SELECT * FROM comm_profiles WHERE vrc_id = ?'); $v->execute([$vid]); $v = $v->fetch(PDO::FETCH_ASSOC);
+            if (!$v) $db->prepare('UPDATE comm_profiles SET vrc_id = ? WHERE vrc_id = ?')->execute([$vid, $gn]);
+            else {
+                $set = []; $args = [];
+                foreach (['bio', 'pronouns', 'languages', 'interests', 'links', 'theme', 'avatar', 'banner', 'facts'] as $k) {
+                    if (!array_key_exists($k, $v)) continue;
+                    $empty = trim((string)$v[$k]) === '' || in_array(trim((string)$v[$k]), ['[]', '{}'], true);
+                    if ($empty && trim((string)$g[$k]) !== '' && !in_array(trim((string)$g[$k]), ['[]', '{}'], true)) { $set[] = "$k = ?"; $args[] = $g[$k]; }
+                }
+                if ($set) $db->prepare('UPDATE comm_profiles SET ' . implode(', ', $set) . ' WHERE vrc_id = ?')->execute(array_merge($args, [$vid]));
+                $db->prepare('DELETE FROM comm_profiles WHERE vrc_id = ?')->execute([$gn]);
+            }
+            $moved++;
+        }
+        if (isset($tables['comm_sanctions']) && ($g = $rows('comm_sanctions', 'vrc_id'))) {
+            $snap['comm_sanctions'] = $g; $g = $g[0]; $v = nc_sanction($vid);
+            $note = trim(trim((string)($v['note'] ?? '')) . ' ' . trim((string)$g['note']));
+            $db->prepare('DELETE FROM comm_sanctions WHERE vrc_id IN (?, ?)')->execute([$gn, $vid]);
+            $cols = array_keys($g); $vals = $g; $vals['vrc_id'] = $vid;
+            $vals['banned'] = max((int)$g['banned'], (int)($v['banned'] ?? 0)); $vals['mute_until'] = max((int)$g['mute_until'], (int)($v['mute_until'] ?? 0)); $vals['note'] = mb_substr($note, 0, 500);
+            $db->prepare('INSERT INTO comm_sanctions (' . implode(', ', $cols) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')')->execute(array_values(array_map(fn($c) => $vals[$c], $cols)));
+            $moved++;
+        }
+        if (isset($tables['comm_seen']) && ($g = $rows('comm_seen', 'vrc_id'))) {
+            $snap['comm_seen'] = $g;
+            $db->prepare('INSERT INTO comm_seen (vrc_id, replies_seen) VALUES (?, ?) ON CONFLICT(vrc_id) DO UPDATE SET replies_seen = MAX(replies_seen, excluded.replies_seen)')->execute([$vid, (int)$g[0]['replies_seen']]);
+            $db->prepare('DELETE FROM comm_seen WHERE vrc_id = ?')->execute([$gn]);
+            $moved++;
+        }
+        if (isset($tables['club_members']) && ($g = $rows('club_members', 'vrc_id'))) {
+            $snap['club_members'] = $g;
+            foreach ($g as $r) {
+                $v = $db->prepare('SELECT * FROM club_members WHERE club_id = ? AND vrc_id = ?'); $v->execute([(int)$r['club_id'], $vid]); $v = $v->fetch(PDO::FETCH_ASSOC);
+                if (!$v) { $db->prepare('UPDATE club_members SET vrc_id = ? WHERE club_id = ? AND vrc_id = ?')->execute([$vid, (int)$r['club_id'], $gn]); $moved++; continue; }
+                $better = (($r['status'] === 'active') && $v['status'] !== 'active') || ($r['status'] === $v['status'] && (GID_CLUB_RANK[$r['role']] ?? 0) > (GID_CLUB_RANK[$v['role']] ?? 0));
+                if ($better) $db->prepare('UPDATE club_members SET role = ?, status = ? WHERE club_id = ? AND vrc_id = ?')->execute([$r['role'], $r['status'], (int)$r['club_id'], $vid]);
+                $db->prepare('DELETE FROM club_members WHERE club_id = ? AND vrc_id = ?')->execute([(int)$r['club_id'], $gn]);
+                $moved++;
+            }
+        }
+        if (isset($tables['club_bans']) && ($g = $rows('club_bans', 'vrc_id'))) {
+            $snap['club_bans'] = $g;
+            foreach ($g as $r) {
+                $v = $db->prepare('SELECT until FROM club_bans WHERE club_id = ? AND vrc_id = ?'); $v->execute([(int)$r['club_id'], $vid]); $u = $v->fetchColumn(); $v->closeCursor();
+                if ($u === false) $db->prepare('UPDATE club_bans SET vrc_id = ? WHERE club_id = ? AND vrc_id = ?')->execute([$vid, (int)$r['club_id'], $gn]);
+                else {
+                    $until = ((int)$u === 0 || (int)$r['until'] === 0) ? 0 : max((int)$u, (int)$r['until']);
+                    $db->prepare('UPDATE club_bans SET until = ? WHERE club_id = ? AND vrc_id = ?')->execute([$until, (int)$r['club_id'], $vid]);
+                    $db->prepare('DELETE FROM club_bans WHERE club_id = ? AND vrc_id = ?')->execute([(int)$r['club_id'], $gn]);
+                }
+                $moved++;
+            }
+            // Spalte by_id (wer gebannt hat) wird unten allgemein umgeschrieben
+        }
+        // --- allgemein: Spalten umschreiben (Tabellen mit id: direkt; ohne id: Zeile neu einfügen, doppelte fallen zusammen) ---
+        $gen = GID_MERGE_COLS + ['club_bans' => ['by_id']];
+        foreach ($gen as $t => $cols) {
+            if (!isset($tables[$t])) continue;
+            $have = db_columns($db, $t);
+            $cols = array_values(array_intersect($cols, $have));
+            if (!$cols) continue;
+            $where = implode(' OR ', array_map(fn($c) => "$c = ?", $cols));
+            $s = $db->prepare("SELECT * FROM $t WHERE $where"); $s->execute(array_fill(0, count($cols), $gn));
+            $list = $s->fetchAll(PDO::FETCH_ASSOC);
+            if (!$list) continue;
+            $snap[$t] = $list;
+            if (in_array('id', $have, true) || $t === 'comm_media') {   // eigener Schlüssel (id) – Umschreiben kann nicht kollidieren
+                foreach ($cols as $c) $db->prepare("UPDATE $t SET $c = ? WHERE $c = ?")->execute([$vid, $gn]);
+                $moved += count($list);
+                continue;
+            }
+            foreach ($list as $r) {
+                $n = $r;
+                foreach ($cols as $c) if ((string)$n[$c] === $gn) $n[$c] = $vid;
+                $match = implode(' AND ', array_map(fn($c) => "$c = ?", array_keys($r)));
+                $db->prepare("DELETE FROM $t WHERE $match")->execute(array_values($r));
+                $self = count($cols) === 2 && (string)$n[$cols[0]] === (string)$n[$cols[1]];   // mir selbst folgen/blockieren → weg
+                if (!$self) $db->prepare("INSERT OR IGNORE INTO $t (" . implode(', ', array_keys($n)) . ') VALUES (' . implode(', ', array_fill(0, count($n), '?')) . ')')->execute(array_values($n));
+                $moved++;
+            }
+        }
+        $db->prepare('INSERT INTO gid_merges (user_id, gn_id, vrc_id, at, snapshot) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $gn, $vid, time(), json_encode($snap, JSON_UNESCAPED_UNICODE)]);
+        $db->prepare('DELETE FROM nexus_accounts WHERE vrc_id = ?')->execute([$gn]);
+        if ($own) $db->commit();
+    } catch (Throwable $e) {
+        if ($own && $db->inTransaction()) $db->rollBack();
+        error_log('gid_merge: ' . $e->getMessage());
+        throw new GidError('Zusammenführen fehlgeschlagen – nichts wurde geändert. Bitte später erneut versuchen.');
+    }
+    nw_log($vid, 'GhostCommunity zusammengeführt', $vid, $gn . ' · ' . $moved . ' Einträge');
+    if (function_exists('audit')) audit('GhostCommunity: Daten zusammengeführt', $gn . ' → ' . $vid . ' · ' . $moved . ' Einträge', 'info');
+    return $moved;
+}

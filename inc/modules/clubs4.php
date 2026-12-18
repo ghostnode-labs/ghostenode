@@ -85,7 +85,7 @@ function cl4_task_add(array $who, array $c, int $eventId, string $title, string 
 }
 function cl4_active_member(array $c, string $vid): string {
     $vid = strtolower(trim($vid));
-    $m = nx_uid_ok($vid) ? cl_member((int)$c['id'], $vid) : null;
+    $m = nx_cid_ok($vid) ? cl_member((int)$c['id'], $vid) : null;
     if (!$m || $m['status'] !== 'active') throw new NcError('Nur aktive Mitglieder können eine Aufgabe übernehmen.');
     return $vid;
 }

@@ -180,7 +180,7 @@ function cl_leave(array $who, string $key): array {
 /** Leitung: Bewerbung annehmen/ablehnen, Rolle setzen, entfernen, ausschließen, Leitung übergeben, einladen */
 function cl_manage(array $who, string $key, string $do, string $target): array {
     $c = cl_get($key); cl_need_staff($c, $who);
-    if (!nx_uid_ok($target)) throw new NcError('Unbekanntes Konto.');
+    if (!nx_cid_ok($target)) throw new NcError('Unbekanntes Konto.');
     $db = cl_db(); $m = cl_member((int)$c['id'], $target); $isOwner = $c['owner'] === $who['vrc_id'] || !empty($who['_mod']);
     if ($target === $c['owner'] && $do !== 'invite') throw new NcError('Die Besitzer:in kann man nicht ändern.');
     if ($m && $m['role'] === 'mod' && !$isOwner && in_array($do, ['kick', 'ban', 'demote'], true)) throw new NcError('Nur die Besitzer:in kann Moderator:innen ändern.');
