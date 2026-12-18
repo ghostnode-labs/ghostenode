@@ -143,6 +143,7 @@ function nx_link_gn(?array $key, string $vrc_id, string $device = ''): array {
     if (!empty($a['banned'])) throw new NxLinkError('Dieses Konto ist gesperrt.', 403);
     $dev = mb_substr(trim($device), 0, 60);
     gid_merge_soft($uid, $vid);   // GhostCommunity: Daten eines bisherigen GhostID-Kontos (gn_<uid>) auf dieses Nexus-Konto übertragen
+    if (!empty(nx_account($vid)['banned'])) throw new NxLinkError('Dieses Konto ist gesperrt.', 403);   // Sperre des gn_-Kontos gilt nach dem Zusammenführen mit
     nw_log($vid, 'Gerät verknüpft (GhostID)', $vid, $dev);
     audit('Nexus: Gerät verbunden (GhostNode)', $vid . ($dev !== '' ? ' · ' . $dev : ''), 'info', $user);
     return ['token' => nx_device_token($vid, $device, $uid), 'account' => nx_public(nx_account($vid))];

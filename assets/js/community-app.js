@@ -62,7 +62,7 @@
         FIELDS.slice(1).forEach(function (f) { if (p[f[0]]) out.push(el('p', '', f[1] + ': ' + p[f[0]])); });
         if (p.links && p.links.length) {
             var ul = el('ul', 'gc-plinks');
-            p.links.forEach(function (u) { var li = el('li'), a = el('a', '', u); a.href = u; a.rel = 'noopener noreferrer nofollow'; a.target = '_blank'; li.appendChild(a); ul.appendChild(li); });
+            p.links.forEach(function (u) { if (!/^https:\/\//i.test(String(u))) return; var li = el('li'), a = el('a', '', u); a.href = u; a.rel = 'noopener noreferrer nofollow'; a.target = '_blank'; li.appendChild(a); ul.appendChild(li); });
             out.push(ul);
         }
         return out;

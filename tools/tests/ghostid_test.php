@@ -53,10 +53,10 @@ $mkRole = function (string $name, array $perms) use ($db, $tag): int {
 $rUse = $mkRole('GidUse', ['community.use']); $rNone = $mkRole('GidNone', []);
 $PW = 'Test-Passwort-123!';
 $U = [];
-foreach (['ann', 'bob', 'cat', 'lin', 'dev', 'mia', 'nob', 'adult', 'ban', 'pre'] as $k) $U[$k] = auth_create('gid' . $k . $tag, $PW, $k === 'nob' ? $rNone : $rUse, 'Gid ' . ucfirst($k));
+foreach (['ann', 'bob', 'cat', 'lin', 'dev', 'mia', 'nob', 'adult', 'ban', 'pre', 'evil', 'bz', 'svc', 'view', 'teen'] as $k) $U[$k] = auth_create('gid' . $k . $tag, $PW, $k === 'nob' ? $rNone : $rUse, 'Gid ' . ucfirst($k));
 $user = fn(string $k) => user_load($U[$k]);
 $A = fn(string $k, string $act, array $in = []) => gid_action($user($k), $act, $in);
-$V = ['lin' => $vid('a'), 'dev' => $vid('b'), 'mia' => $vid('c'), 'adult' => $vid('d'), 'x' => $vid('e')];
+$V = ['lin' => $vid('a'), 'dev' => $vid('b'), 'mia' => $vid('c'), 'adult' => $vid('d'), 'x' => $vid('e'), 'evil' => $vid('f'), 'bz' => $vid('9'), 'teen' => $vid('8'), 'v18' => $vid('7')];
 
 // ---------- Kennung ----------
 t(!nx_uid_ok('gn_5') && nx_cid_ok('gn_5') && nx_gn_ok('gn_5') && !nx_cid_ok('gn_0') && !nx_cid_ok('gn_05') && !nx_cid_ok('gn_') && !nx_cid_ok('gn_12345678901'), 'gn_<Konto>: nur Community-Kennung, nie eine VRChat-ID (nx_uid_ok bleibt streng)');
@@ -213,6 +213,48 @@ nc_mod(['vrc_id' => 'web:test', '_mod' => true, '_nsfw' => false], 'ban', ['vrc_
 t(err(fn() => $A('pre', 'post', ['text' => 'x']), '/gesperrt/'), 'Community-Bann gilt auch für gn_-Konten');
 $nx->prepare('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?')->execute(['gn_' . $U['pre']]);
 t(err(fn() => $A('pre', 'me'), '/gesperrt/'), 'gesperrtes gn_-Konto → nein');
+
+// ---------- Prüfung 2026-12-18: Befunde ----------
+// (1) 18+-Club: kein gn_-Konto und keine Person ohne Verified 18+ als Mitglied/Ziel (Einladen umging bisher ad_join_check)
+$adWho = nc_who(['token' => nx_device_token($V['adult'], 'App2', $U['adult'])]);
+$gTeen = gid_who($user('teen'))['vrc_id'];
+t(err(fn() => cl_action($adWho, 'manage', ['club' => 'ad' . $tag, 'do' => 'invite', 'target' => $gTeen]), '/Unbekanntes Konto/') && !$one($nx, 'SELECT 1 FROM club_members WHERE vrc_id = ?', [$gTeen]), '18+-Club: gn_-Konto lässt sich nicht einladen');
+t(err(fn() => cl_action($adWho, 'mod_ban', ['club' => 'ad' . $tag, 'target' => $gTeen, 'reason' => 'Test']), '/Unbekanntes Konto/') && err(fn() => cl_action($adWho, 'task_add', ['club' => 'ad' . $tag, 'title' => 'x', 'assignee' => $gTeen])), '18+-Club: gn_-Konto ist kein Ziel (Sperre, Aufgabe)');
+nx_account_ensure($V['teen'], 'Teen VR', 'Test');
+t(err(fn() => cl_action($adWho, 'manage', ['club' => 'ad' . $tag, 'do' => 'invite', 'target' => $V['teen']]), '/Verified 18\+/') && !$one($nx, 'SELECT 1 FROM club_members WHERE vrc_id = ?', [$V['teen']]), '18+-Club: VRChat-ID ohne Verified 18+ lässt sich nicht einladen (wie beim Beitritt)');
+nx_account_ensure($V['v18'], 'V18 VR', 'Test');
+$nx->prepare("UPDATE nexus_accounts SET age_src = 'web', age_until = ?, age_status = '18+', nsfw_on = 1 WHERE vrc_id = ?")->execute([time() + 86400, $V['v18']]);
+t((cl_action($adWho, 'manage', ['club' => 'ad' . $tag, 'do' => 'invite', 'target' => $V['v18']])['msg'] ?? '') !== '' && $one($nx, 'SELECT status FROM club_members WHERE vrc_id = ?', [$V['v18']]) === 'active', '18+-Club: Verified 18+ mit NSFW lässt sich einladen');
+t((cl_action(['vrc_id' => 'gn_' . $U['ann'], '_mod' => false, '_nsfw' => false], 'manage', ['club' => $slug, 'do' => 'invite', 'target' => $gTeen])['msg'] ?? '') !== '', 'SFW-Club: gn_-Konto lässt sich weiter einladen');
+// (2) Nexus-Sperre eines gn_-Kontos geht beim Verknüpfen nicht verloren (keine Bann-Umgehung)
+$ge = gid_who($user('evil'))['vrc_id'];
+$nx->prepare('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?')->execute([$ge]);
+nx_account_ensure($V['evil'], 'Evil VR', 'Test');
+vrc_save_account($U['evil'], ['id' => $V['evil'], 'displayName' => 'Evil VR'], ['auth' => 'x']);
+t(err(fn() => gid_who($user('evil')), '/gesperrt/') && (int)nx_account($V['evil'])['banned'] === 1 && !nx_account($ge), 'gesperrtes gn_-Konto → nach dem Zusammenführen ist die VRChat-ID gesperrt');
+// (3) Club-Sperre eines gn_-Kontos gewinnt gegen eine Mitgliedschaft der VRChat-ID
+$gb = gid_who($user('bz'))['vrc_id'];
+$A('bz', 'club_join', ['data' => json_encode(['club' => $slug])]);
+$A('ann', 'club_ban', ['data' => json_encode(['club' => $slug, 'target' => $gb, 'hours' => 0, 'reason' => 'Test'])]);
+nx_account_ensure($V['bz'], 'Bz VR', 'Test');
+cl_action(['vrc_id' => $V['bz'], '_mod' => false, '_nsfw' => false], 'join', ['club' => $slug]);
+t($one($nx, 'SELECT status FROM club_members WHERE vrc_id = ? AND club_id = (SELECT id FROM clubs WHERE slug = ?)', [$V['bz'], $slug]) === 'active', 'Vorbedingung: VRChat-ID ist aktives Club-Mitglied, gn_ gesperrt');
+vrc_save_account($U['bz'], ['id' => $V['bz'], 'displayName' => 'Bz VR'], ['auth' => 'x']);
+gid_who($user('bz'));
+t(!$one($nx, 'SELECT 1 FROM club_members WHERE vrc_id = ? AND club_id = (SELECT id FROM clubs WHERE slug = ?)', [$V['bz'], $slug]) && (bool)$one($nx, 'SELECT 1 FROM club_bans WHERE vrc_id = ?', [$V['bz']]), 'Zusammenführen: Club-Sperre gewinnt, Mitgliedschaft der VRChat-ID endet');
+$sb = json_decode((string)$one($nx, 'SELECT snapshot FROM gid_merges WHERE user_id = ? ORDER BY id DESC', [$U['bz']]), true);
+t(($sb['club_members_vrc'][0]['vrc_id'] ?? '') === $V['bz'], 'beendete Mitgliedschaft steht in der Sicherung');
+// (4) eigene 18+-Beiträge lassen sich über den neuen Weg weder ändern noch löschen
+t(err(fn() => $A('adult', 'edit', ['id' => $nsfwId, 'text' => 'geändert']), '/nicht gefunden/') && err(fn() => $A('adult', 'delete', ['id' => $nsfwId]), '/nicht gefunden/')
+    && $one($nx, 'SELECT text FROM comm_posts WHERE id = ?', [$nsfwId]) === '🔞 geheim' && $one($nx, 'SELECT status FROM comm_posts WHERE id = ?', [$nsfwId]) === 'visible', 'kein Ändern/Löschen von 18+-Beiträgen über GhostCommunity');
+// (5) Bilder (GET) ohne Nebenwirkungen: kein Konto anlegen, nie 18+
+$vw = gid_viewer($user('view'));
+t($vw['vrc_id'] === 'gn_' . $U['view'] && $vw['_nsfw'] === false && !nx_account('gn_' . $U['view']), 'cmedia: Leser legt kein Konto an (GET ohne Nebenwirkungen)');
+t(err(fn() => gid_viewer($user('nob')), '/Recht/') && err(fn() => gid_viewer(null), '/anmelden/') && err(fn() => gid_viewer($user('pre')), '/gesperrt/'), 'cmedia: ohne Recht / Gast / gesperrt → nein');
+// (6) Dienst-/Bot-Konten (users.service_account) nutzen GhostCommunity nicht
+if (!in_array('service_account', db_columns($db, 'users'), true)) $db->exec('ALTER TABLE users ADD COLUMN service_account INTEGER NOT NULL DEFAULT 0');
+$db->prepare('UPDATE users SET service_account = 1 WHERE id = ?')->execute([$U['svc']]);
+t(err(fn() => gid_who($user('svc')), '/Dienst-Konten/') && err(fn() => gid_viewer($user('svc')), '/Dienst-Konten/') && !nx_account('gn_' . $U['svc']), 'Dienst-Konto → kein Zugang, keine Kennung');
 
 // ---------- community.php über HTTP: CSRF, Gast, Recht ----------
 $router = $tmp . '/router.php';

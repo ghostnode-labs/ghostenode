@@ -72,3 +72,14 @@ in `main` sein bzw. ihr Block vor 19 stehen**: eine Datenbank, die schon auf 19 
   (Räume sind nicht Teil dieses Wegs). Beiträge von `gn_`-Konten im öffentlichen Feed moderiert die globale Moderation (`nc_mod`).
 - ActivityPub (`nc_ap`): Beiträge von `gn_`-Konten haben keinen VRChat-Bezug; ob/wie sie föderiert werden, ist ungeprüft (**unsicher**).
 - Globale Community-Moderation bleibt in VRC Nexus Web (`nexus.community`), nicht über diesen Weg.
+
+## 6. Sicherheitsprüfung (18.12.2026) – Nachbesserungen
+
+- **18+-Clubs:** Leitungs-Ziele (einladen, Rolle, sperren, Aufgabe, Leitung übergeben) prüfen `cl_target_ok()` – in 18+-Clubs nur echte
+  VRChat-IDs (`nx_uid_ok`), nie `gn_`. Einladen in einen 18+-Club verlangt zusätzlich Verified 18+ mit NSFW an (wie der Beitritt, `ad_join_check`).
+- **Zusammenführen:** Nexus-Sperre eines `gn_`-Kontos sperrt die VRChat-ID mit (sonst Bann-Umgehung durch Verknüpfen; `nx_link_gn` prüft danach
+  erneut). Club-Ausschluss/-Sperre gewinnt gegen eine Mitgliedschaft der VRChat-ID (beendete Mitgliedschaft steht in der Sicherung).
+  `club_events.created_by` wird mit umgeschrieben; Abgleich beim Umschreiben NULL-sicher.
+- **Nie 18+:** eigene 18+-Beiträge lassen sich über GhostCommunity weder ändern noch löschen.
+- **`community.php?cmedia=`** nutzt `gid_viewer()` – nur lesen, legt kein Konto an, führt nichts zusammen (keine Nebenwirkungen bei GET).
+- **Dienst-/Bot-Konten** (`users.service_account`) nutzen GhostCommunity nicht.

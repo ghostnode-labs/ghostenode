@@ -35,11 +35,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     echo json_encode($out, JSON_UNESCAPED_UNICODE);
     exit;
 }
-// Bilder der Community (nur SFW – gid_who setzt _nsfw immer auf false, nc_media_get prüft das)
+// Bilder der Community (nur SFW – gid_viewer setzt _nsfw immer auf false, nc_media_get prüft das)
 if (isset($_GET['cmedia'])) {
     session_write_close();
     require_once __DIR__ . '/inc/modules/ghostid.php';
-    try { [$mime, $bin] = nc_media_get(gid_who(current_user()), (string)$_GET['cmedia']); }
+    try { [$mime, $bin] = nc_media_get(gid_viewer(current_user()), (string)$_GET['cmedia']); }   // nur lesen: GET legt nichts an und führt nichts zusammen
     catch (Throwable $e) { http_response_code(404); exit; }
     header('Content-Type: ' . $mime); header('Cache-Control: private, max-age=86400'); header('X-Content-Type-Options: nosniff');
     echo $bin; exit;
