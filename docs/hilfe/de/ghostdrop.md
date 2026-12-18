@@ -9,13 +9,13 @@ GhostDrop stellt dir einen Link zu einem Bild bereit. Du kannst ihn zum Beispiel
 
 ## So meldest du dich an (mit deiner GhostID)
 
-Melde dich auf der GhostNode-Webseite mit deiner GhostID an. Öffne anschließend **GhostDrop** auf der Startseite. Deine Bilder findest du später unter **Meine Uploads**.
+Melde dich auf der GhostNode-Webseite mit deiner GhostID an. Öffne anschließend **GhostDrop** über **Mehr ▾** (Gruppe Werkzeuge). Deine Bilder findest du später unter **Meine Uploads**.
 
 ## Ein Bild hochladen
 
 1. Ziehe ein Bild ins Upload-Feld oder wähle **Dateien auswählen**. PNG, JPEG, WebP und GIF sind möglich.
-2. Lege unter **Läuft ab nach** eine Dauer fest, zum Beispiel sieben Tage.
-3. Prüfe, ob du das Bild teilen darfst, bestätige die Regeln und wähle **Hochladen**.
+2. Lege unter **Läuft ab nach** eine Dauer fest, 1, 7 oder 30 Tage oder nie.
+3. Hake an, dass du nur jugendfreie Inhalte hochlädst, an denen du die Rechte hast, und wähle **Hochladen**.
 4. Kopiere den Direktlink und sende ihn an die gewünschte Person. Behalte den Lösch-Link für dich.
 
 ## Hilfe & Datenschutz

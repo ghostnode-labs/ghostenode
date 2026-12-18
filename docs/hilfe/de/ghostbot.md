@@ -5,7 +5,7 @@ summary: Finde heraus, welche Befehle dir auf Discord, in GhostChat oder auf Tel
 
 ## Was ist das?
 
-GhostBot beantwortet Befehle im Chat. Auf Discord kannst du zum Beispiel Termine nachsehen oder eine Umfrage starten, sofern der Server das erlaubt.
+GhostBot beantwortet Befehle im Chat. Discord ist ein US-Dienst (CLOUD Act) und nur ein optionaler Weg zum Bot. Auf Discord kannst du zum Beispiel Termine nachsehen oder eine Umfrage starten, sofern der Server das erlaubt.
 
 ## So meldest du dich an (mit deiner GhostID)
 

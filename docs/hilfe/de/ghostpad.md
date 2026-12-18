@@ -9,7 +9,7 @@ Mit GhostPad schreibt ihr gleichzeitig an Texten, Notizen und Tabellen. CryptPad
 
 ## So meldest du dich an (mit deiner GhostID)
 
-Öffne **GhostPad** und wähle **Mit GhostID anmelden**. Lege beim ersten Mal zusätzlich ein eigenes CryptPad-Passwort fest. Speichere es sicher in deinem Passwortmanager.
+Öffne **GhostPad** und wähle die Anmeldung über **GhostID**. Lege beim ersten Mal zusätzlich ein eigenes CryptPad-Passwort fest. Speichere es sicher in deinem Passwortmanager.
 
 ## Ein Dokument teilen
 

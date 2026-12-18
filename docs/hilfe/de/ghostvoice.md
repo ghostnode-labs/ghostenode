@@ -9,15 +9,15 @@ summary: Verbinde dich in VRC Nexus mit einem Sprachraum und richte dein Mikrofo
 
 ## So meldest du dich an (mit deiner GhostID)
 
-Verbinde VRC Nexus mit deiner GhostID. Bestätige die Anmeldung im Browser und kehre zur App zurück. Die App holt den Zugang zum Sprachserver für dich.
+Sprachräume gibt es nur in der Windows-App VRC Nexus. Melde dich dort in den Einstellungen mit deiner GhostID bei GhostNode an. Ohne GhostID gibt es keine Sprachräume. Die App holt den Zugang zum Sprachserver für dich, ein zusätzliches Programm brauchst du nicht.
 
 ## Im Sprachraum sprechen
 
-1. Öffne den Sprachbereich in VRC Nexus und stelle die Verbindung her.
-2. Wähle einen verfügbaren Kanal und tritt ihm bei.
-3. Prüfe dein Mikrofon. Wenn du Push-to-Talk verwendest, halte die Sprechtaste beim Reden gedrückt.
-4. Schalte dich in Pausen stumm und trenne die Verbindung nach dem Gespräch.
+1. Öffne in VRC Nexus die Seite **Sprachräume** und verbinde dich.
+2. Es erscheinen nur Kanäle, die für dich bestimmt sind, etwa für deine Clubs, VRChat-Gruppen und Rollen. Gehe mit **Beitreten** in einen Kanal.
+3. Wähle den **Sprechmodus**: Push-to-talk (Taste halten beim Reden), Sprachaktivierung oder Immer offen. Mikrofon und Lautsprecher stellst du unter Einstellungen → Audio ein.
+4. Schalte dich in Pausen stumm oder taub und trenne die Verbindung nach dem Gespräch.
 
 ## Hilfe & Datenschutz
 
-Fehlt ein Raum oder kannst du nur zuhören, frage die Raumleitung nach deinen Rechten. Die Verbindung zum Server ist verschlüsselt. Eine Ende-zu-Ende-Verschlüsselung gibt es hier nicht.
+Fehlt ein Raum oder kannst du nur zuhören, frage die Raumleitung nach deinen Rechten. Die Verbindung zum Server ist verschlüsselt, aber nicht Ende-zu-Ende. Für private Gespräche nutze den 1:1-Anruf in VRC Nexus. Panik schaltet das Mikrofon sofort stumm.

@@ -13,7 +13,7 @@ Du kannst auch als Gast suchen. Um ein Spiel zu speichern, wähle auf seiner Sei
 
 ## Deine Merkliste anlegen
 
-1. Gib in **GhostGames** einen Spieltitel ein. Grenze die Suche bei Bedarf nach Plattform, Genre oder Jahr ein.
+1. Gib in **GhostGames** im Feld **Titel** einen Spieltitel ein. Grenze die Suche bei Bedarf nach Plattform, Genre oder Jahr ein.
 2. Öffne das passende Spiel und prüfe die Angaben zur Veröffentlichung.
 3. Wähle **Merken**. Auf der Startseite von GhostGames erscheint das Spiel unter **Meine Merkliste**.
 4. Öffne das Spiel erneut und wähle **Gemerkt**, um es von der Liste zu entfernen.

@@ -5,11 +5,11 @@ summary: Öffne dein Postfach und sende deine erste Nachricht.
 
 ## Was ist das?
 
-GhostMail ist dein E-Mail-Postfach bei GhostNode. Auf der Webseite findest du eine schnelle Übersicht. Im Webmail kannst du auch Anhänge öffnen.
+GhostMail ist dein E-Mail-Postfach bei GhostNode. Auf der Webseite findest du eine schnelle Übersicht. Im Postfach auf der Webseite werden Anhänge nicht gespeichert, im Webmail kannst du sie öffnen.
 
 ## So meldest du dich an (mit deiner GhostID)
 
-Melde dich mit deiner GhostID auf der GhostNode-Webseite an und öffne über das Briefsymbol dein **Postfach**. Ist Webmail für dich freigeschaltet, wähle dort **Mit GhostID anmelden**.
+Melde dich mit deiner GhostID auf der GhostNode-Webseite an und öffne über das Briefsymbol oben dein **Postfach**. Ist Webmail für dich freigeschaltet, findest du unter **Mail-Programm einrichten** den Knopf **Webmail öffnen**. Dort wählst du **Mit GhostID anmelden**.
 
 ## Eine Nachricht versenden
 

@@ -9,7 +9,7 @@ GhostCloud ist dein Speicherplatz bei GhostNode. Über Nextcloud kannst du auße
 
 ## So meldest du dich an (mit deiner GhostID)
 
-Öffne **GhostCloud** auf der GhostNode-Startseite. Falls die Anmeldung nicht automatisch startet, wähle **Mit GhostID anmelden**. Bestätige den Zugriff auf der GhostNode-Webseite.
+Öffne **GhostCloud** auf der GhostNode-Startseite (Bereich der Dienste). Du brauchst dafür die Freigabe für GhostCloud. Falls die Anmeldung nicht automatisch startet, wähle **Mit GhostID anmelden**. Bestätige den Zugriff auf der GhostNode-Webseite.
 
 ## Eine Datei freigeben
 
