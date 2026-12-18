@@ -39,6 +39,7 @@ require_once __DIR__ . '/inc/admin/mailcow_card.php';   // 9.6: Karte „✉️ 
 require_once __DIR__ . '/inc/admin/bans_tab.php';   // 9.6: 🚫 Banne & Sperren (Recht bans.manage)
 require_once __DIR__ . '/inc/admin/logs_tab.php';
 require_once __DIR__ . '/inc/admin/dns_tab.php';   // 🌐 DNS: eigene Nameserver ns1/ns2 (Aufträge an den Server-Agent, Recht system.manage + RootAdmin)
+require_once __DIR__ . '/inc/admin/ghostbot_tab.php';   // 🤖 GhostBot-Plattformen (Telegram-Erlaubt-Liste, Recht discord.manage)
 require_once __DIR__ . '/inc/admin/mcp_tab.php';   // 🧠 MCP-Zugänge (Tokens für KI-Clients → Obsidian-Vault; nur RootAdmins)
 require_once __DIR__ . '/inc/admin/admindev_tab.php';   // 📱 Admin-Geräte (GhostNode Admin-App: Handy + Uhr; ausstellen nur RootAdmins)   // 9.6: 📋 Ereignis-Log, 🧾 Audit-Log (audit.view), 📣 Logs → Discord (system.manage)
 require_once __DIR__ . '/inc/admin/roles_tab.php';   // 🛡️ Rollen wie bei Discord: mehrere Rollen, Rangfolge, Editor (Regeln: inc/core/roles.php)
@@ -251,7 +252,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'sv_fw_open' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate') + array_fill_keys(CR_VERIFY_ACTIONS, 'creator.verify')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + GB_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     $perm_for += LEGAL_ADMIN_ACTIONS;   // 📜 Rechtstexte
     $perm_for += LANDING_ADMIN_ACTIONS;   // 🖼 Startseite: Bilder der Dienste (inc/admin/landing_card.php)
@@ -333,6 +334,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(DNS_ADMIN_ACTIONS[$act])) { $msg = admin_dns_post($act, $_POST); $act = '__done'; }   // 🌐 DNS (über sv_request)
         if (isset(NCT_ADMIN_ACTIONS[$act])) { $msg = admin_nct_post($act, $_POST); $act = '__done'; }   // ☁️ Nextcloud-Werkzeuge (über sv_request)
         if (isset(DST_ADMIN_ACTIONS[$act])) { $msg = admin_dst_post($act, $_POST); $act = '__done'; }   // 🧩 Dienste (über sv_request)
+        if (isset(GB_ADMIN_ACTIONS[$act])) { $msg = admin_gb_post($act, $_POST); $act = '__done'; }   // 🤖 GhostBot-Plattformen
         if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (RootAdmin-Prüfung in admin_mcp_post)
         if (isset(VG_ADMIN_ACTIONS[$act])) { $msg = admin_vg_post($act, $_POST); $act = '__done'; }   // 👥 VRChat-Gruppenkonto (Besitzerin/Step-up/Rechte prüft das Modul)
         if (isset(IDC_ADMIN_ACTIONS[$act])) { $msg = admin_idc_post($act, $_POST); $act = '__done'; }   // 🪪 Ausweis-Prüfung (Besitzerin/Step-up prüft das Modul, Ablehnung wird protokolliert)
@@ -1130,7 +1132,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + LEGAL_ADMIN_TABS + SV_ADMIN_TABS + (dst_tab_visible($me) ? DST_ADMIN_TABS : []) + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + LEGAL_ADMIN_TABS + SV_ADMIN_TABS + (dst_tab_visible($me) ? DST_ADMIN_TABS : []) + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
@@ -2317,6 +2319,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_bans_view(); ?>
 <?php elseif (isset(ADMDEV_ADMIN_TABS[$tab])): ?>
         <?php admin_admindev_view(); ?>
+<?php elseif (isset(GB_ADMIN_TABS[$tab])): ?>
+        <?php admin_gb_view(); ?>
 <?php elseif (isset(MCP_ADMIN_TABS[$tab])): ?>
         <?php admin_mcp_view(); ?>
 <?php elseif (isset(LOGS_ADMIN_TABS[$tab])): ?>
