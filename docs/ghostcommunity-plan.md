@@ -163,3 +163,5 @@ Die Community-Funktionen bekommen eigene Bereiche (jugendfrei, 18+ bleibt in Gho
 - **Schutz:** sensible Angaben (Art. 9 DSGVO) nur mit ausdrücklicher Einwilligung, nie in Suche/Exporten für Fremde,
   Löschung jederzeit; Melden/Blockieren mit Vorrang für Hass gegen Furry/queere Menschen; Moderation per AutoMod-Liste.
 - Seitenleiste: neue Gruppe „Communities“ (🐾 Furry, 🏳️‍🌈 LGBTQIA+) unter „Gruppen & Events“.
+
+> **Entscheidung Besitzerin (2026-12-18):** Der Web-Sprachdienst (`ghostvoice-bridge`, Dienst `ghostnode-voiceweb`) läuft auf dem **jetzigen Server** als eigener Dienst mit eigener Subdomain/WSS-Pfad – kein zweiter Host. Das Root-Skript soll einen späteren Umzug auf einen zweiten Host trotzdem erlauben (Ziel-Adresse als Einstellung).
