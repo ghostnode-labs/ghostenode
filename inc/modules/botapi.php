@@ -167,7 +167,16 @@ function botapi_service(string $a, array $in, int $now): array {
         case 'matrix.room_allowed':   // GhostBot (node_discord matrix.js): nie in 🔞-Räumen – gleiche Prüfung wie für Brücken (chat18_rooms), Fehler → nein
             require_once __DIR__ . '/matrix.php';
             $rid = is_string($in['room_id'] ?? null) ? $in['room_id'] : '';
-            return ['allowed' => $rid !== '' && mx_bridge_allowed($rid)];
+            if ($rid === '' || !mx_bridge_allowed($rid)) return ['allowed' => false];
+            // zusätzlich die Ausschluss-Liste des Servers (matrix-ausschluss.json, „jede Brücke/jeder Bot MUSS das prüfen“), wenn die Webseite auf
+            // dem GhostChat-Server läuft (GhostChat-Admin eingerichtet): Liste nicht lesbar oder Einstellung vorhanden, aber ungültig → nein
+            try {
+                require_once __DIR__ . '/chatadmin.php';
+                $mc = mxa_conf();
+                if ($mc === null) { $cf = mxa_conf_file(); clearstatcache(true, $cf); if (@file_exists($cf) || is_link($cf)) return ['allowed' => false]; }
+                else { $ex = mxa_excluded($mc); if ($ex === null || isset($ex[$rid])) return ['allowed' => false]; }
+            } catch (Throwable $e) { error_log('botapi: Ausschluss-Prüfung fehlgeschlagen – ' . $e->getMessage()); return ['allowed' => false]; }
+            return ['allowed' => true];
         case 'telegram.chat_allowed':   // GhostBot (telegram.js): Gruppen nur aus der Erlaubt-Liste der Webseite (Einstellung ghostbot_telegram_chats, IDs mit Komma) – leer → keine
             $cid = is_scalar($in['chat_id'] ?? null) ? (string)$in['chat_id'] : '';
             if (!preg_match('/^-?\d{1,20}$/D', $cid)) return ['allowed' => false];
