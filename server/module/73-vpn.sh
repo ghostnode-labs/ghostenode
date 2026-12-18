@@ -122,11 +122,16 @@ del() { for t in iptables ip6tables; do command -v \$t >/dev/null 2>&1 || contin
           \$t -t \$tb -S 2>/dev/null | grep -- "--comment \$M" | sed 's/^-A /-D /' | while read -r r; do eval "\$t -t \$tb \$r" 2>/dev/null; done; done; done; }
 case "\${1:-}" in
   up) del
+      # nie NEUE Verbindungen über den Server INS VPN (z. B. aus Docker-Containern zu den Geräten) – nur Antworten (RELATED,ESTABLISHED)
+      iptables -I FORWARD 1 -o $VPN_IF -m conntrack ! --ctstate RELATED,ESTABLISHED -m comment --comment \$M -j DROP
+      iptables -S DOCKER-USER >/dev/null 2>&1 && iptables -I DOCKER-USER 1 -o $VPN_IF -m conntrack ! --ctstate RELATED,ESTABLISHED -m comment --comment \$M -j DROP
       iptables -I FORWARD 1 -i $VPN_IF -m comment --comment \$M -j DROP
       iptables -I FORWARD 1 -i $VPN_IF -s \$V4 -o \$EXT -m comment --comment \$M -j ACCEPT
       iptables -I FORWARD 1 -o $VPN_IF -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment \$M -j ACCEPT
       iptables -t nat -A POSTROUTING -s \$V4 -o \$EXT -m comment --comment \$M -j MASQUERADE
       if command -v ip6tables >/dev/null 2>&1; then
+        ip6tables -I FORWARD 1 -o $VPN_IF -m conntrack ! --ctstate RELATED,ESTABLISHED -m comment --comment \$M -j DROP
+        ip6tables -S DOCKER-USER >/dev/null 2>&1 && ip6tables -I DOCKER-USER 1 -o $VPN_IF -m conntrack ! --ctstate RELATED,ESTABLISHED -m comment --comment \$M -j DROP
         ip6tables -I FORWARD 1 -i $VPN_IF -m comment --comment \$M -j DROP
         ip6tables -I FORWARD 1 -i $VPN_IF -s \$V6 -o \$EXT -m comment --comment \$M -j ACCEPT
         ip6tables -I FORWARD 1 -o $VPN_IF -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment \$M -j ACCEPT
@@ -170,7 +175,8 @@ vpn_json_write() {   # /var/lib/ghostnode/vpn.json – root:<Web-Gruppe> 0640, a
     local n hs="" inst=false port d; port=$(vpn_conf_get VPN_PORT); d=$(dirname "$VPN_JSON")
     vpn_installed && inst=true
     if vpn_wg_up; then hs=$(wg show "$VPN_IF" latest-handshakes 2>/dev/null || true); fi
-    install -d -m 0755 "$d"
+    # Ordner nur anlegen, nie umstellen: „install -d -m“ setzt auch bei vorhandenem Ordner die Rechte – /var/lib/ghostnode ist root:<Web> 0750
+    [ -d "$d" ] || install -d -m 0750 -o root -g "${APP_USER:-root}" "$d" 2>/dev/null || install -d -m 0750 "$d"
     {
         printf '{"v":1,"installed":%s,"time":%s,"port":%s,"endpoint":"%s","peers":[' "$inst" "$(date +%s)" "${port:-0}" "$(vpn_conf_get VPN_ENDPOINT)"
         local first=1 pub t

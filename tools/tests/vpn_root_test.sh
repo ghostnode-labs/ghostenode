@@ -94,6 +94,10 @@ t $(( $? == 0 )) "Einheiten: Pfad (Entzug sofort), Dienst (ghostnode vpn sync), 
 [ -d "$VPN_SPOOL" ] && [ "$(stat -c %a "$VPN_SPOOL")" = 770 ]; t $(( $? == 0 )) "Anstoß-Ordner 0770 (Webseite schreibt nur dorthin)"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["v"]==1 and d["installed"] is True and d["port"]==51999 and d["peers"]==[]' "$VPN_JSON"; t $(( $? == 0 )) "vpn.json: gültig, eingerichtet, noch keine Geräte"
 [ "$(stat -c %a "$VPN_JSON")" = 640 ]; t $(( $? == 0 )) "vpn.json 0640"
+chmod 0750 "$(dirname "$VPN_JSON")"; vpn_json_write; [ "$(stat -c %a "$(dirname "$VPN_JSON")")" = 750 ]; t $(( $? == 0 )) "vpn.json schreiben stellt den vorhandenen Ordner nie auf (0750 bleibt, nicht 0755)"
+grep -q -- '-I FORWARD 1 -o gn0 -m conntrack ! --ctstate RELATED,ESTABLISHED -m comment --comment $M -j DROP' "$VPN_FW" && grep -q -- '-I DOCKER-USER 1 -o gn0 -m conntrack ! --ctstate RELATED,ESTABLISHED' "$VPN_FW" \
+  && [ "$(grep -n -- '-o gn0 -m conntrack ! --ctstate' "$VPN_FW" | head -1 | cut -d: -f1)" -lt "$(grep -n -- '-I FORWARD 1 -i gn0 -m comment' "$VPN_FW" | head -1 | cut -d: -f1)" ]
+t $(( $? == 0 )) "keine neuen Verbindungen über den Server ins VPN (auch nicht aus Docker), nur Antworten"
 
 # ---- 3. peer add
 : > "$OUT"; ARGS=(peer add 'Anna Handy' --konto=anna); vpn_peer_add 'Anna Handy'; t $(( $? != 0 )) "ungültiger Name → abgelehnt"

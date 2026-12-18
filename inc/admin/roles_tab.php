@@ -225,7 +225,7 @@ function admin_twofa_card(array $me): string {
     $h .= '</ul>';
     if ($owner && !$fresh) {
         $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-step"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_stepup">'
-            . '<p class="rl-note">Zum Ändern mit Passwort und 2FA bestätigen (gilt 5 Minuten):</p>' . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+            . '<p class="rl-note">Zum Ändern mit Passwort und 2FA bestätigen (gilt 5 Minuten):</p>' . sv_stepup_fields($me, true) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
     }
     $map = twofa_role_map();
     $h .= '<div class="tf-table" role="table" aria-label="2FA-Pflicht je Rolle"><div class="tf-row tf-head" role="row"><span role="columnheader">Rolle</span><span role="columnheader">2FA-Pflicht</span></div>';

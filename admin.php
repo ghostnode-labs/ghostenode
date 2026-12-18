@@ -2440,7 +2440,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <?php endif; ?>
                 <?php if (!$tf_fresh): ?>
                 <form method="POST" class="tf-step" autocomplete="off"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="tf_stepup">
-                    <?php echo sv_stepup_fields($me); ?> <button class="btn btn-sm"><?php echo $tf_proved ? 'Frisch bestätigen (5 Minuten)' : 'Diese Anmeldung mit 2FA bestätigen'; ?></button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>
+                    <?php echo sv_stepup_fields($me, true); /* 🛡 tf_stepup = echte 2FA */ ?> <button class="btn btn-sm"><?php echo $tf_proved ? 'Frisch bestätigen (5 Minuten)' : 'Diese Anmeldung mit 2FA bestätigen'; ?></button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>
                 <?php endif; ?>
             </div>
             <?php endif; ?>

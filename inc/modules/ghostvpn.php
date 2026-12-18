@@ -71,9 +71,18 @@ function vpn_in_range(string $ip): bool {
     $ip = vpn_ip_norm($ip);
     return $ip !== '' && (vpn_cidr_has(VPN_NET4, $ip) || vpn_cidr_has(VPN_NET6, $ip));
 }
-/** Quell-Adresse der Anfrage – NUR REMOTE_ADDR (client_ip()); Köpfe wie X-Forwarded-For/X-Real-IP zählen hier nie */
+/**
+ * Quell-Adresse der Anfrage – NUR REMOTE_ADDR (client_ip()); Köpfe wie X-Forwarded-For/X-Real-IP liefern hier nie eine Adresse.
+ * Prüfung 2026-12-18 (nur einschränkend): hinter nginx setzt Apache mod_remoteip REMOTE_ADDR aus X-Forwarded-For und geht dabei über den
+ * vertrauenswürdigen Proxy 127.0.0.1 HINWEG weiter nach links. Eine Anfrage vom Server selbst (127.0.0.1 → nginx) mit eigenem
+ * „X-Forwarded-For: 10.77.0.x“ käme so als VPN-Adresse an. nginx überschreibt X-Real-IP immer mit seiner echten Gegenstelle – weicht ein
+ * vorhandener X-Real-IP von REMOTE_ADDR ab, gilt die Anfrage nicht als VPN (''), sie wird dadurch nie „mehr“ VPN.
+ */
 function vpn_request_ip(): string {
-    return vpn_ip_norm(function_exists('client_ip') ? client_ip() : (string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    $ip = vpn_ip_norm(function_exists('client_ip') ? client_ip() : (string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    $real = $_SERVER['HTTP_X_REAL_IP'] ?? null;   // einzige gelesene Kopfzeile – nur zum Ablehnen
+    if ($ip !== '' && $real !== null && vpn_ip_norm((string)$real) !== $ip) return '';
+    return $ip;
 }
 
 // ---------------------------------------------------------------- Peer-Liste vom Root-Server
@@ -102,6 +111,9 @@ function vpn_state(bool $reset = false): ?array {
         if (!preg_match(VPN_PEER_NAME_RX, $name) || !preg_match('#^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$#', $pub)) continue;
         if (!is_int($kid) || $kid <= 0) continue;
         if ($ip4 === '' || !vpn_cidr_has(VPN_NET4, $ip4) || ($ip6 !== '' && !vpn_cidr_has(VPN_NET6, $ip6))) continue;
+        // nie die Adressen des Servers selbst (.1 / ::1) oder Netz/Broadcast – sonst zählten Anfragen vom Server über gn0 als Gerät
+        $last = (int)substr($ip4, strrpos($ip4, '.') + 1);
+        if ($last < 2 || $last > 254 || ($ip6 !== '' && in_array($ip6, [vpn_ip_norm('fd47:6e76:706e::'), vpn_ip_norm('fd47:6e76:706e::1')], true))) continue;
         $peers[] = ['name' => $name, 'pub' => $pub, 'konto_id' => $kid, 'konto' => mb_substr((string)($p['konto'] ?? ''), 0, 40),
             'ip4' => $ip4, 'ip6' => $ip6, 'profil' => ($p['profil'] ?? '') === 'voll' ? 'voll' : 'split',
             'created' => is_int($p['created'] ?? null) ? $p['created'] : 0, 'handshake' => is_int($p['handshake'] ?? null) ? $p['handshake'] : 0];
@@ -123,7 +135,7 @@ function vpn_peer_for_ip(string $ip): ?array {
     $ip = vpn_ip_norm($ip);
     if ($ip === '' || !vpn_in_range($ip)) return null;
     $s = vpn_state(); $rev = vpn_revoked();
-    if (!$s || $rev === null) return null;
+    if (!$s || empty($s['installed']) || $rev === null) return null;   // „ghostnode vpn remove“: Geräte-Dateien bleiben, zählen aber nicht mehr
     foreach ($s['peers'] as $p) {
         if ($ip !== $p['ip4'] && ($p['ip6'] === '' || $ip !== $p['ip6'])) continue;
         return isset($rev[$p['pub']]) ? null : $p;
@@ -343,7 +355,7 @@ function vpn_rate_state(?int $now = null): array {
 }
 function vpn_rate_note(array $me, bool $ok, string $why): void {
     site_db()->prepare('INSERT INTO vpn_versuche (user_id, ip, ts, ok, why) VALUES (?, ?, ?, ?, ?)')
-        ->execute([(int)($me['id'] ?? 0), mb_substr(vpn_request_ip(), 0, 45), vpn_now(), $ok ? 1 : 0, mb_substr($why, 0, 80)]);
+        ->execute([(int)($me['id'] ?? 0), mb_substr(function_exists('client_ip') ? client_ip() : (string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45), vpn_now(), $ok ? 1 : 0, mb_substr($why, 0, 80)]);
 }
 /**
  * „🛡 VPN-Wand ausschalten (3FA)“: Passwort + TOTP-Code + dritter Faktor, nur die Besitzerin, nur bei „Pflicht“. Erfolg → Wand für

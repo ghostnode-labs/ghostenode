@@ -28,6 +28,7 @@ require_once __DIR__ . '/../../inc/admin/server_tab.php';
 require_once __DIR__ . '/../../inc/admin/roles_tab.php';
 require_once __DIR__ . '/../../inc/modules/age18acc.php';
 require_once __DIR__ . '/../../inc/admin/backup_tab.php';
+require_once __DIR__ . '/../../inc/admin/darkroom_card.php';
 session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start(); ob_start();
 
 $fails = 0; $n = 0;
@@ -68,10 +69,12 @@ $json = ['v' => 1, 'installed' => true, 'time' => time(), 'port' => 51820, 'endp
     ['name' => 'fremdnetz', 'konto_id' => $M, 'ip4' => '192.168.1.5', 'pub' => $pub('e')],                                // außerhalb des Bereichs
     ['name' => 'ohnekonto', 'konto_id' => 0, 'ip4' => '10.77.0.5', 'pub' => $pub('f')],                                    // ohne Konto
     ['name' => 'schluessel', 'konto_id' => $M, 'ip4' => '10.77.0.6', 'pub' => 'nicht-base64', 'priv' => 'GEHEIM'],        // falscher Schlüssel
+    ['name' => 'server-ip', 'konto_id' => $M, 'ip4' => '10.77.0.1', 'pub' => $pub('g')],                                // Adresse des Servers selbst
+    ['name' => 'server-ip6', 'konto_id' => $M, 'ip4' => '10.77.0.7', 'ip6' => 'fd47:6e76:706e::1', 'pub' => $pub('h')],  // IPv6 des Servers selbst
 ]];
 file_put_contents(VPN_JSON, json_encode($json));
 $st = vpn_state(true);
-t($st && $st['installed'] && count($st['peers']) === 3 && array_column($st['peers'], 'name') === ['sa-handy', 'root-pc', 'owner-handy'], 'vpn.json: nur gültige Peers (Name, Bereich, Konto, Schlüssel)');
+t($st && $st['installed'] && count($st['peers']) === 3 && array_column($st['peers'], 'name') === ['sa-handy', 'root-pc', 'owner-handy'], 'vpn.json: nur gültige Peers (Name, Bereich, Konto, Schlüssel, nie die Server-Adresse)');
 t(!str_contains(json_encode($st), 'GEHEIM'), 'unbekannte Felder (z. B. „priv“) werden nie übernommen');
 $GLOBALS['__vpn_nomemo'] = 1;
 $at = function (string $ip, array $h = []) { foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_CLIENT_IP', 'HTTP_FORWARDED'] as $k) unset($_SERVER[$k]); $_SERVER['REMOTE_ADDR'] = $ip; foreach ($h as $k => $v) $_SERVER[$k] = $v; };
@@ -90,10 +93,18 @@ $at('fd47:6e76:706e:0:0:0:0:82'); t(($p = vpn_own_peer($u($R))) && $p['name'] ==
 $at('::ffff:10.77.0.130'); t(vpn_own_peer($u($R)) !== null, 'IPv4-gemappte Adresse → richtiger Peer');
 // ---------- Kopf-Spoofing ----------
 $spoof = ['HTTP_X_FORWARDED_FOR' => '10.77.0.2', 'HTTP_X_REAL_IP' => '10.77.0.2', 'HTTP_CLIENT_IP' => '10.77.0.2', 'HTTP_FORWARDED' => 'for=10.77.0.2'];
-$at($PUBLIC, $spoof); t(vpn_own_peer($u($SA)) === null && vpn_request_ip() === $PUBLIC, 'X-Forwarded-For / X-Real-IP / Client-IP / Forwarded = VPN-Adresse → zählt NIE (nur REMOTE_ADDR)');
+$at($PUBLIC, $spoof); t(vpn_own_peer($u($SA)) === null && vpn_request_ip() !== '10.77.0.2', 'X-Forwarded-For / X-Real-IP / Client-IP / Forwarded = VPN-Adresse → zählt NIE (nur REMOTE_ADDR)');
 $at('127.0.0.1', $spoof); t(vpn_own_peer($u($SA)) === null, 'auch von 127.0.0.1 (Proxy ohne mod_remoteip) zählt kein Kopf');
+// mod_remoteip geht über 127.0.0.1 hinweg: Anfrage vom Server selbst über nginx mit eigenem X-Forwarded-For → REMOTE_ADDR = VPN-Adresse, nginx' X-Real-IP = 127.0.0.1
+$at('10.77.0.2', ['HTTP_X_REAL_IP' => '127.0.0.1']); t(vpn_own_peer($u($SA)) === null && vpn_request_ip() === '', 'vom Server selbst (X-Real-IP von nginx ≠ REMOTE_ADDR) → zählt nicht');
+$at('10.77.0.2', ['HTTP_X_REAL_IP' => '10.77.0.2']); t(vpn_own_peer($u($SA)) !== null, 'hinter nginx: X-Real-IP = REMOTE_ADDR → eigener Peer');
+$at('::ffff:10.77.0.2', ['HTTP_X_REAL_IP' => '10.77.0.2']); t(vpn_own_peer($u($SA)) !== null, 'X-Real-IP/REMOTE_ADDR in verschiedenen Schreibweisen derselben Adresse → zählt');
 $src = (string)file_get_contents(__DIR__ . '/../../inc/modules/ghostvpn.php');
-t(!preg_match('/\$_SERVER\[.HTTP_/', $src) && !str_contains($src, 'getallheaders'), 'ghostvpn.php liest keinen Anfrage-Kopf');
+preg_match_all('/\$_SERVER\[.(HTTP_[A-Z_]+)/', $src, $hm);
+t(array_values(array_unique($hm[1])) === ['HTTP_X_REAL_IP'] && !str_contains($src, 'getallheaders') && !str_contains($src, 'HTTP_X_FORWARDED'), 'ghostvpn.php liest nur X-Real-IP (nur zum Ablehnen), nie X-Forwarded-For');
+$j2 = $json; $j2['installed'] = false; file_put_contents(VPN_JSON, json_encode($j2)); vpn_state(true);
+$at('10.77.0.2'); t(vpn_own_peer($u($SA)) === null, 'GhostVPN abgeschaltet (installed=false, Geräte-Dateien noch da) → kein Peer zählt');
+file_put_contents(VPN_JSON, json_encode($json)); vpn_state(true);
 // ---------- Datei vom Root-Server ----------
 file_put_contents(VPN_JSON, '{kaputt'); t(vpn_state(true) === null, 'kaputte vpn.json → nichts zählt (fail closed)');
 file_put_contents(VPN_JSON, json_encode(['v' => 2] + $json)); t(vpn_state(true) === null, 'unbekannte Version → nichts zählt');
@@ -160,6 +171,11 @@ t(throws(fn() => bk_need_stepup(), '/Passwort und 2FA/'), 'fester Boden: Cloud-Z
 t(throws(fn() => dst_request_check('mastodon zahlen', null, $u($R)), '/Passwort und 2FA/'), 'fester Boden: Dienste – GhostVPN zählt nicht');
 $floorSrc = (string)file_get_contents(__DIR__ . '/../../inc/admin/admindev_tab.php');
 t(str_contains($floorSrc, 'if (!sv_stepup_ok($me, true)) sv_stepup($me, (string)($in[\'password\'] ?? \'\'), (string)($in[\'code\'] ?? \'\'), !empty($in[\'wa_ok\']), true);'), 'fester Boden: Admin-Geräte ausstellen nur mit echter 2FA');
+// Not-Aus-Sperre der 🔞-Räume aufheben (Besitzerin): GhostVPN zählt nicht
+$web($O, '10.77.0.3'); auth_start_session($u($O)); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300, 'kind' => 'vpn', 'peer' => $P_O];
+t(sv_stepup_ok($u($O)) && throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben']), '/Passwort und 2FA/') && throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben', 'password' => $PW]), '/2FA/'),
+  'Not-Aus-Sperre aufheben (🔞-Räume): Bestätigung über GhostVPN bzw. Passwort + Gerät reicht nicht');
+$web($R, '10.77.0.130'); auth_start_session($u($R)); current_user(true);
 $_SESSION['sv_stepup'] = ['uid' => $R, 'until' => time() + 300, 'kind' => 'mfa'];
 t(sv_stepup_ok($u($R), true) && twofa_fresh_ok($u($R)), 'echte 2FA (Art „mfa“) gilt überall');
 $_SESSION['sv_stepup'] = ['uid' => $R, 'until' => time() + 300];
