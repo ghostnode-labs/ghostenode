@@ -1,0 +1,8 @@
+{"id":5001,"title":"Kalenderfilm Eins","original_title":"Calendar Movie One","original_language":"en","status":"Post Production","poster_path":"/cal5001.jpg","adult":false,
+ "genres":[{"id":28,"name":"Action"}],"release_date":"2026-12-24",
+ "release_dates":{"results":[
+  {"iso_3166_1":"US","release_dates":[{"type":3,"release_date":"2026-12-18T00:00:00.000Z","certification":"PG"},{"type":4,"release_date":"2027-01-20T00:00:00.000Z"}]},
+  {"iso_3166_1":"DE","release_dates":[{"type":3,"release_date":"2026-12-24T00:00:00.000Z","certification":"12"},{"type":4,"release_date":"2027-02-02T00:00:00.000Z"},{"type":5,"release_date":"2027-03-05T00:00:00.000Z"}]},
+  {"iso_3166_1":"FR","release_dates":[{"type":3,"release_date":"2026-12-24T23:00:00.000Z"},{"type":2,"release_date":"2026-12-23T00:00:00.000Z"}]},
+  {"iso_3166_1":"JP","release_dates":[{"type":1,"release_date":"2026-02-30T00:00:00.000Z"},{"type":3,"release_date":"2027"}]}
+ ]}}

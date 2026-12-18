@@ -106,3 +106,33 @@ Weiter ›	Next ›	Suivant ›	次へ ›
 Kein Bild	No image	Pas d'image	画像なし
 Bilder	Images	Images	画像
 Zu viele Anfragen – bitte kurz warten.	Too many requests – please wait a moment.	Trop de requêtes – merci de patienter un instant.	リクエストが多すぎます – 少しお待ちください。
+// P1c – Release-Kalender (ghostmovie.php?v=kalender)
+Release-Kalender	Release calendar	Calendrier des sorties	リリースカレンダー
+Kino, Digital, Serienstarts und neue Folgen – Termine ohne Uhrzeit, Region Deutschland.	Cinema, digital, series premieres and new episodes – dates without a time, region Germany.	Cinéma, numérique, débuts de séries et nouveaux épisodes – dates sans heure, région Allemagne.	劇場公開、デジタル配信、シリーズ開始、新エピソード – 時刻なしの日付、地域: ドイツ。
+Termin	Date type	Type de date	日付の種類
+Land	Country	Pays	国
+Ansicht	View	Affichage	表示
+Alle Termine	All dates	Toutes les dates	すべての日付
+Deutschland	Germany	Allemagne	ドイツ
+Alle Länder	All countries	Tous les pays	すべての国
+Kommende Releases	Upcoming releases	Prochaines sorties	公開予定
+Vorheriger Monat	Previous month	Mois précédent	前の月
+Nächster Monat	Next month	Mois suivant	次の月
+Ohne Termin	No date yet	Sans date	日付未定
+Angekündigt, aber noch ohne Datum.	Announced, but no date yet.	Annoncé, mais sans date pour l'instant.	発表済みですが、日付はまだ未定です。
+Kalender abonnieren	Subscribe to the calendar	S'abonner au calendrier	カレンダーを購読
+Öffentlicher Feed ohne Konto und ohne Personenbezug – ganztägige Termine für Kalender-Apps.	Public feed without an account and without personal data – all-day dates for calendar apps.	Flux public sans compte et sans données personnelles – événements sur toute la journée pour les applications de calendrier.	アカウント不要・個人情報なしの公開フィード – カレンダーアプリ向けの終日の予定です。
+Keine Termine für diese Auswahl.	No dates for this selection.	Aucune date pour cette sélection.	この条件に該当する日付はありません。
+Noch kein Abgleich gelaufen ·	No sync has run yet ·	Aucune synchronisation pour l'instant ·	まだ同期が実行されていません ·
+Digital heißt: erhältlich zum Kaufen, Leihen oder Streamen – kein Abo-Start. Serienstarts und Folgen gelten für das Herkunftsland.	Digital means: available to buy, rent or stream – not a subscription launch. Series premieres and episodes refer to the country of origin.	Numérique signifie : disponible à l'achat, à la location ou en streaming – pas un lancement d'abonnement. Les débuts de séries et épisodes concernent le pays d'origine.	デジタルとは、購入・レンタル・ストリーミングで視聴できること – サブスクの開始ではありません。シリーズ開始と各話は制作国のものです。
+Premiere	Premiere	Première	プレミア
+Kino (begrenzt)	Cinema (limited)	Cinéma (limité)	劇場公開（限定）
+Kino	Cinema	Cinéma	劇場公開
+Digital	Digital	Numérique	デジタル
+Disc	Disc	Disque	ディスク
+TV	TV	TV	テレビ
+Serienstart	Series premiere	Début de série	シリーズ開始
+Folge	Episode	Épisode	エピソード
+vorläufig	provisional	provisoire	暫定
+✓ bestätigt	✓ confirmed	✓ confirmé	✓ 確定
+Termine in diesem Monat	Dates this month	Dates de ce mois	今月の日付

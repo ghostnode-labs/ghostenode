@@ -427,7 +427,7 @@ try {
     t(str_contains($r['head'], 'Content-Security-Policy') && str_contains($r['head'], "object-src 'none'") && str_contains($r['head'], 'nosniff'), 'CSP- und nosniff-Kopf gesetzt');
     t(!preg_match('/\son[a-z]+\s*=/i', preg_replace('/<(script|style)\b.*?<\/\1>/is', '', $b)), 'keine Inline-Ereignis-Handler');
     t(!preg_match('/adult|18\+|🔞|nsfw|erwachsen/i', preg_replace('/<style\b.*?<\/style>/is', '', $b)), '18+: kein Hinweis, kein Menüpunkt im HTML');
-    foreach (['kalender', 'bibliothek'] as $v) { $r = http('GET', '/ghostmovie.php?v=' . $v); t($r['code'] === 200 && str_contains($r['body'], 'kommt in P1b–P1d') && str_contains($r['body'], 'mv-attr'), 'Reiter ' . $v . ': Platzhalter „kommt in P1b–P1d“ und Fußzeile'); }
+    foreach (['kalender', 'bibliothek'] as $v) { $r = http('GET', '/ghostmovie.php?v=' . $v); t($r['code'] === 200 && !str_contains($r['body'], 'kommt in P1b') && str_contains($r['body'], 'mv-attr'), 'Reiter ' . $v . ': eigene Ansicht statt Platzhalter, Fußzeile da'); }
     foreach (['filme', 'serien', 'anime'] as $v) { $r = http('GET', '/ghostmovie.php?v=' . $v); t($r['code'] === 200 && str_contains($r['body'], 'mv-attr') && !str_contains($r['body'], 'kommt in P1b'), 'Reiter ' . $v . ': Katalog (P1b) statt Platzhalter, Fußzeile da'); }
     $r = http('GET', '/ghostmovie.php?img=x'); t($r['code'] === 404, 'ungültige Bildanfrage: 404');
     $r = http('GET', '/ghostmovie.php?v=quellen');
