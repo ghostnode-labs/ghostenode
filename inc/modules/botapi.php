@@ -105,7 +105,9 @@ function botapi_handle(string $raw, string $sig, ?int $now = null): array {
  */
 const BOTAPI_SERVICE = ['nsfw_state', 'verify18', 'svc_countdowns', 'svc_calendar', 'svc_online', 'img_random', 'img_tags', 'layouts.get', 'layouts.list',
     // 9.9 Discord ↔ Nexus (inc/modules/dcsync.php): Gruppen-Abgleich (Stand/Meldung/Aus), Supporter-Kennzeichen, „online in VRChat“ (nur mit Freigabe), Warnliste, /welt
-    'dcsync.state', 'dcsync.report', 'dcsync.off', 'dc_members', 'dc_online', 'dc_warn', 'svc_world'];
+    'dcsync.state', 'dcsync.report', 'dcsync.off', 'dc_members', 'dc_online', 'dc_warn', 'svc_world',
+    // GhostBot auf GhostChat (Matrix) und Telegram: darf der Bot in diesem Raum / dieser Gruppe arbeiten? Nur ein echtes true erlaubt.
+    'matrix.room_allowed', 'telegram.chat_allowed'];
 
 function botapi_service(string $a, array $in, int $now): array {
     require_once __DIR__ . '/botlink.php';
@@ -162,6 +164,15 @@ function botapi_service(string $a, array $in, int $now): array {
         case 'dc_warn':
         case 'svc_world':
             return botapi_dcsync_service($a, $in);
+        case 'matrix.room_allowed':   // GhostBot (node_discord matrix.js): nie in 🔞-Räumen – gleiche Prüfung wie für Brücken (chat18_rooms), Fehler → nein
+            require_once __DIR__ . '/matrix.php';
+            $rid = is_string($in['room_id'] ?? null) ? $in['room_id'] : '';
+            return ['allowed' => $rid !== '' && mx_bridge_allowed($rid)];
+        case 'telegram.chat_allowed':   // GhostBot (telegram.js): Gruppen nur aus der Erlaubt-Liste der Webseite (Einstellung ghostbot_telegram_chats, IDs mit Komma) – leer → keine
+            $cid = is_scalar($in['chat_id'] ?? null) ? (string)$in['chat_id'] : '';
+            if (!preg_match('/^-?\d{1,20}$/D', $cid)) return ['allowed' => false];
+            $list = array_filter(array_map('trim', explode(',', setting('ghostbot_telegram_chats', ''))), fn($x) => $x !== '');
+            return ['allowed' => in_array($cid, $list, true)];
         case 'layouts.get':   // Marktplatz „Discord-Layouts“: freigegebenes Layout für den Layout-Import des Bots (🔞 nur mit adult_ok des Servers)
             require_once __DIR__ . '/market2.php';
             return mkl_for_bot((string)($in['id'] ?? ''), ($in['adult_ok'] ?? false) === true);
