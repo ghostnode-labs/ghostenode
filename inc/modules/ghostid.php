@@ -93,6 +93,11 @@ function gid_who(?array $user): array {
     return $a;
 }
 
+/** Fehlertexte der gemeinsamen Funktionen für GhostCommunity: „GhostID“ statt „Nexus-Konto“, „Kennung“ statt „VRChat-User-ID“ */
+function gid_msg(string $m): string {
+    return strtr($m, ['kein Nexus-Konto' => 'keine GhostID', 'Nexus-Konto' => 'GhostID', 'VRChat-User-ID' => 'Kennung', 'VRChat-ID' => 'Kennung']);
+}
+
 // ---------------------------------------------------------------- Blockieren (beidseitig)
 
 /** Hat einer der beiden den anderen blockiert? */

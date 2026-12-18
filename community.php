@@ -26,7 +26,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if (nw_rate_over('gc|' . (int)$me['id'], 240)) { $code = 429; throw new GidError('Zu viele Anfragen – kurz warten.'); }
         $out = gid_action($me, (string)($_POST['act'] ?? ''), $_POST);
     } catch (NcError | NxError $e) {
-        $out = ['error' => $e->getMessage()]; if ($code === 200) $code = 400;
+        $out = ['error' => gid_msg($e->getMessage())]; if ($code === 200) $code = 400;
     } catch (Throwable $e) {
         error_log('community.php: ' . $e->getMessage());
         $out = ['error' => 'Serverfehler.']; $code = 500;

@@ -117,6 +117,8 @@ foreach (['vrc_friends', 'locations', 'instances', 'world', 'groups'] as $va)
 t(true, 'VRChat-Aktionen (Freunde, Orte, Instanzen, Welten, Gruppen) sauber abgelehnt');
 t(err(fn() => $A('ann', 'nsfw', ['on' => '1']), '/Unbekannte Aktion/') && err(fn() => $A('ann', 'req_send', ['id' => $V['x']]), '/Unbekannte Aktion/') && err(fn() => $A('ann', 'profile_items')), 'keine 18+-Aktionen (nsfw, Anfragen, Ghost18Profil)');
 
+t(gid_msg('Diese Person hat (noch) kein Nexus-Konto.') === 'Diese Person hat (noch) keine GhostID.' && gid_msg('Ungültige VRChat-User-ID.') === 'Ungültige Kennung.', 'Fehlertexte in GhostCommunity: GhostID statt Nexus-Konto');
+
 // ---------- Verknüpftes Konto = dieselben Daten wie die App ----------
 vrc_save_account($U['lin'], ['id' => $V['lin'], 'displayName' => 'Lin VR'], ['auth' => 'x']);
 $lin = gid_who($user('lin'));
