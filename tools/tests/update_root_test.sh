@@ -91,7 +91,7 @@ o=$(ziel 'a;rm -rf /'); grep -q '^DIE Unbekannter Dienst' <<<"$o"; t $(( $? == 0
 
 # ---- richtige Funktion je Dienst
 declare -A ERW=([webseite]="upd_run_webseite" [bot]="setup_bot" [lavalink]="setup_bot" [nexus-live]="setup_live" [hyperate]="setup_hr" [mumble]="voice_secrets_ensure voice_update"
-    [pma]="setup_pma" [mastodon]="mstdn_install" [pixelfed]="pxf_install pflege" [darkroom]="dr_run pxf_install pflege" [matrix]="mx_install pflege" [nextcloud]="nc_install"
+    [pma]="setup_pma" [mastodon]="mstdn_install" [pixelfed]="pxf_install update" [darkroom]="dr_run pxf_install update" [matrix]="mx_install update" [nextcloud]="nc_install"
     [cryptpad]="docs_install" [mailcow]="mcow_install" [pelican]="pel_install" [nitter]="nit_install" [socialapi]="sa_update" [mcp]="mcp_update" [instagram]="ig_update"
     [fdroid]="fd_update" [sylvan]="syl_install" [dns]="dns_update" [zweitdomain]="zd_update" [webmail]="mp_update" [postfach]="setup_postbox" [freigabe]="upk_web_setup"
     [upload]="upl_web_setup" [videocheck]="vchk_auto" [gamehub]="gh_auto")
@@ -101,7 +101,7 @@ fehl=""; for d in "${UPD_DIENSTE[@]}"; do
     got=$(grep '^CALL ' "$LOG" | sed 's/^CALL //' | tr '\n' ',' | sed 's/,$//')
     want_=$(for x in ${ERW[$d]}; do :; done; printf '%s' "${ERW[$d]}")
     # Erwartung: Funktionsname(n) in Reihenfolge; Argumente (pflege …) hängen an der letzten
-    exp=""; case "$d" in mumble) exp="voice_secrets_ensure,voice_update" ;; pixelfed) exp="pxf_install pflege" ;; darkroom) exp="dr_run pxf_install pflege" ;; matrix) exp="mx_install pflege" ;; *) exp="${ERW[$d]}" ;; esac
+    exp=""; case "$d" in mumble) exp="voice_secrets_ensure,voice_update" ;;  *) exp="${ERW[$d]}" ;; esac
     [ "$got" = "$exp" ] || fehl="$fehl $d($got≠$exp)"
 done
 t $([ -z "$fehl" ] && echo 1 || echo 0) "jeder Dienst ruft genau seine Update-Funktion${fehl:+ – falsch:$fehl}"
@@ -130,7 +130,7 @@ grep -q '^self_update update' "$LOG" && grep -q '^zs_start update' "$LOG" && gre
 is "$(cat "$APTLOG")" "apt-get install -y -qq fehlt" "Dienst: nur das FEHLENDE Paket nachinstalliert, Vorhandenes nicht angefasst"
 grep -q 'apt-get update übersprungen' "$LOG"; t $(( $? == 0 )) "Dienst: übersprungenes apt update wird gemeldet"
 is "${GN_UPD_KEIN_APT:-?}" 0 "Dienst: Sperre nach dem Lauf wieder aus"
-pxf_installed() { return 0; }; : > "$LOG"; upd_dienst "$(upd_kanon GhostPictures)" >/dev/null 2>&1; grep -q '^CALL pxf_install pflege' "$LOG"; t $(( $? == 0 )) "Dienst über Ghost-Namen (GhostPictures → pixelfed pflege)"
+pxf_installed() { return 0; }; : > "$LOG"; upd_dienst "$(upd_kanon GhostPictures)" >/dev/null 2>&1; grep -q '^CALL pxf_install update' "$LOG"; t $(( $? == 0 )) "Dienst über Ghost-Namen (GhostPictures → pixelfed update, echter Stand-Wechsel)"
 # Fehlschlag eines Dienstes: Rückgabe 1, zs_ok nicht
 mx_installed() { return 0; }; mx_install() { echo "CALL mx_install $*" >> "$LOG"; return 7; }
 : > "$LOG"; upd_dienst matrix >/dev/null 2>&1; rc=$?; is "$rc" 1 "Fehlschlag des Moduls → Rückgabe 1"; ! grep -q '^zs_ok' "$LOG"; t $(( $? == 0 )) "Fehlschlag: kein zs_ok"
@@ -154,8 +154,9 @@ GN_UPD_KEIN_APT=0
 
 # ---- Einbindung im Einstieg und in den Optionen
 E=$REPO/server/ghostnode-root.sh
-grep -q 'upd_ziel_lesen' "$E" && grep -Eq '^\s+server\) upd_server; exit \$\? ;;' "$E" && grep -Eq '^\s+dienste\) GN_UPD_KEIN_APT=1 ;;' "$E" && grep -Eq '^\s+\*\) upd_dienst "\$UPD_ZIEL"; exit \$\? ;;' "$E"; t $(( $? == 0 )) "update-Zweig: server/dienste/<dienst> verteilt (Einstieg)"
+grep -q 'upd_ziel_lesen' "$E" && grep -Eq '^\s+server\) upd_server; exit \$\? ;;' "$E" && grep -Eq '^\s+dienste\) GN_UPD_KEIN_APT=1; UPD_STAND=update ;;' "$E" && grep -Eq '^\s+\*\) upd_dienst "\$UPD_ZIEL"; exit \$\? ;;' "$E"; t $(( $? == 0 )) "update-Zweig: server/dienste/<dienst> verteilt (Einstieg)"
 grep -q "want web && upd_run_webseite" "$E"; t $(( $? == 0 )) "update ohne Argument nutzt dieselbe Webseiten-Funktion wie update webseite"
+grep -q 'pxf_install "${UPD_STAND:-pflege}"' "$E" && grep -q 'mx_install "${UPD_STAND:-pflege}"' "$E" && grep -q 'dr_run pxf_install "${UPD_STAND:-pflege}"' "$E"; t $(( $? == 0 )) "update ohne Argument: Pixelfed/GhostChat/Darkroom nur Pflege wie bisher; bei „dienste“ (UPD_STAND=update) echter Stand-Wechsel"
 grep -q 'if \[ "\$CMD" = update \]; then case "\$a" in -\*) die' "$E"; t $(( $? == 0 )) "Optionsprüfung: update nimmt ein Ziel, aber keine unbekannte Option"
 grep -q 'upd_ziel_lesen' "$REPO/server/module/69-wings.sh" && grep -q "Auf einem reinen Wings-Knoten gibt es nur: ghostnode update" "$REPO/server/module/69-wings.sh"; t $(( $? == 0 )) "Wings-Knoten: update server|dienste|wings, sonst Hinweis"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$E" hilfe < /dev/null 2>/dev/null)

@@ -20,7 +20,7 @@ has() { grep -qE -- "$2" "$1"; }
 bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh (mit Modul 66-pixelfed.sh)"
 grep -q '^gn_modul_ok 66-pixelfed.sh && \. "\$GN_MOD_DIR/66-pixelfed.sh"   # gn-pixelfed$' "$RSRC"; t $(( $? == 0 )) "Modul wird geladen"
 grep -qE '^    pixelfed\|pixel\) \[ -f "\$CONF" \] \|\| die .*cmd_pixelfed ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode pixelfed“ (nur nach ghostnode install)"
-grep -qE 'if pxf_installed; then \( pxf_install pflege \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt Pixelfed (Modus pflege: nie Versionswechsel)"
+grep -qE 'if pxf_installed; then \( pxf_install "\$\{UPD_STAND:-pflege\}" \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt Pixelfed (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in pixelfed\|pixel\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „pixelfed“ werden durchgereicht"
 grep -qE 'compgen -W "status install update passwort backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)

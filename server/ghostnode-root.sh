@@ -133,7 +133,7 @@ ${b}Täglich${z}
   update            alles aktualisieren: Webseite, Bot, Musik (Lavalink, yt-dlp, ffmpeg), Firewall/fail2ban, Befehl – dann prüfen
                     (nur Fast-Forward; mit Schlüsseln in /etc/ghostnode/update-signers nur signierte Versionen, siehe server/SECURITY.md;
                      --unsigned = von Hand bewusst ohne Prüfung)
-  update dienste    alle Dienste wie bei „update“, aber ohne apt update/upgrade (keine Systempakete)
+  update dienste    alle Dienste wie „<dienst> update“ (auch Pixelfed/GhostChat/Darkroom auf den gepinnten Stand), ohne apt update/upgrade
   update <dienst>   nur EINEN Dienst aktualisieren, ohne Systempakete – z. B. webseite, bot, nexus-live, hyperate, mumble, mastodon, pixelfed,
                     darkroom, matrix, nextcloud, cryptpad, mailcow, pelican, wings, nitter, socialapi, mcp, instagram, fdroid, sylvan, dns,
                     zweitdomain, webmail, postfach, pma … (auch Ghost-Namen: GhostSocials, GhostChat, GhostCloud, GhostPad, GhostMail,
@@ -797,7 +797,7 @@ case "$CMD" in
         upd_ziel_lesen   # Block „gn-update“: update | update dienste | update server | update <dienst>
         case "$UPD_ZIEL" in
             server) upd_server; exit $? ;;   # nur Systempakete
-            dienste) GN_UPD_KEIN_APT=1 ;;    # alle Dienste wie bisher, aber kein apt update/upgrade
+            dienste) GN_UPD_KEIN_APT=1; UPD_STAND=update ;;   # alle Dienste, kein apt update/upgrade; Pixelfed/GhostChat/Darkroom auf den gepinnten Stand (wie „<dienst> update“)
             '') ;;
             *) upd_dienst "$UPD_ZIEL"; exit $? ;;
         esac
@@ -837,9 +837,9 @@ case "$CMD" in
         if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update übersprungen/fehlgeschlagen – Details: $0 mastodon install"; fi   # nur wenn eingerichtet: feste Abbilder, Backup vor Versionswechsel
         if docs_installed; then ( docs_install ) || warn "GhostPad (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
         if nc_installed; then ( nc_install ) || warn "Nextcloud: Update übersprungen/fehlgeschlagen – Details: $0 nextcloud status"; fi
-        if pxf_installed; then ( pxf_install pflege ) || warn "Pixelfed: Pflege fehlgeschlagen – Details: $0 pixelfed status"; fi   # 📸 nur Einstellungen/Dienste – den Pixelfed-Stand wechselt nur „ghostnode pixelfed update“   # nur wenn eingerichtet: feste Abbilder, Backup + Sicherungspunkt + Rücknahme
-        if mx_installed; then ( mx_install pflege ) || warn "GhostChat: Pflege fehlgeschlagen – Details: $0 matrix status"; fi   # 💬 nur Einstellungen/Dienste – den Stand wechselt nur „ghostnode matrix update“
-        if dr_installed; then dr_run pxf_install pflege || warn "Darkroom: Pflege fehlgeschlagen – Details: $0 darkroom status"; fi   # 🔞 nur Einstellungen/Dienste/Tor – Stand wechselt nur „ghostnode darkroom update“
+        if pxf_installed; then ( pxf_install "${UPD_STAND:-pflege}" ) || warn "Pixelfed: Update/Pflege fehlgeschlagen – Details: $0 pixelfed status"; fi   # 📸 nur Einstellungen/Dienste – den Pixelfed-Stand wechselt nur „ghostnode pixelfed update“   # nur wenn eingerichtet: feste Abbilder, Backup + Sicherungspunkt + Rücknahme
+        if mx_installed; then ( mx_install "${UPD_STAND:-pflege}" ) || warn "GhostChat: Update/Pflege fehlgeschlagen – Details: $0 matrix status"; fi   # 💬 nur Einstellungen/Dienste – den Stand wechselt nur „ghostnode matrix update“
+        if dr_installed; then dr_run pxf_install "${UPD_STAND:-pflege}" || warn "Darkroom: Update/Pflege fehlgeschlagen – Details: $0 darkroom status"; fi   # 🔞 nur Einstellungen/Dienste/Tor – Stand wechselt nur „ghostnode darkroom update“
         if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
         ( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)

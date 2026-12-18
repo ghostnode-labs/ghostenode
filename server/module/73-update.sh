@@ -5,8 +5,8 @@
 # >>> gn-update (ghostnode update <dienst> | dienste | server – Besitzerin, 2026-12-18, #86: „nur Dienste, keine Server-Sachen“)
 # Tests: tools/tests/server_root_test.sh (Abschnitt „update <dienst>“), Attrappen für alle Module.
 #   ghostnode update                 alles wie bisher (Dienste UND – wo ein Dienst es braucht – Pakete)
-#   ghostnode update dienste         alle Dienste wie bisher, aber nie apt update/upgrade (fehlende Pakete eines Dienstes werden nachinstalliert, nie hochgezogen)
-#   ghostnode update <dienst>        genau einen Dienst: dieselbe Funktion wie in „ghostnode update“ (mit Backup/Prüfungen des Moduls), kein apt
+#   ghostnode update dienste         alle Dienste wie „<dienst> update“ (auch Pixelfed/GhostChat/Darkroom auf den gepinnten Stand), nie apt update/upgrade (fehlende Pakete eines Dienstes werden nachinstalliert, nie hochgezogen)
+#   ghostnode update <dienst>        genau einen Dienst: dieselbe Funktion wie „ghostnode <dienst> update“ (mit Backup/Prüfungen/Rücknahme des Moduls), kein apt
 #   ghostnode update server          NUR Systempakete (apt update + upgrade, unbeaufsichtigt, Hinweis auf Neustart) – keine Dienste, kein Git
 # Namen: feste Liste UPD_DIENSTE (Groß/Klein egal) + Aliase und Ghost-Namen in upd_kanon. Der Agent (Auftrag „update_dienst“) kennt dieselbe
 # Liste als Erlaubt-Liste (ghostnode-agent.py UPD_DIENSTE) – ein Test vergleicht beide.
@@ -134,9 +134,9 @@ upd_run() {   # upd_run DIENST → führt genau den Update-Teil des Moduls aus (
         mumble) voice_secrets_ensure; voice_update ;;
         pma) setup_pma ;;
         mastodon) ( mstdn_install ) ;;
-        pixelfed) ( pxf_install pflege ) ;;   # nur Einstellungen/Dienste – den Pixelfed-Stand wechselt „ghostnode pixelfed update“
-        darkroom) dr_run pxf_install pflege ;;
-        matrix) ( mx_install pflege ) ;;      # nur Einstellungen/Dienste – den Stand wechselt „ghostnode matrix update“
+        pixelfed) ( pxf_install update ) ;;   # = „ghostnode pixelfed update“ (Backup, Sicherungspunkt, Rücknahme)
+        darkroom) dr_run pxf_install update ;;   # = „ghostnode darkroom update“
+        matrix) ( mx_install update ) ;;      # = „ghostnode matrix update“ (Backup vorher)
         nextcloud) ( nc_install ) ;;
         cryptpad) ( docs_install ) ;;
         mailcow) ( mcow_install ) ;;
