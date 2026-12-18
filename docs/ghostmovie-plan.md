@@ -309,7 +309,7 @@ Gelesen am 2026-12-18 (Seiten per Abruf zusammengefasst, **Zitate unten stammen 
 `docs/third-party.md`: Zeilen für „TMDB-Metadaten (API, nichtkommerziell, Cache ≤ 6 Monate; Logo/Disclaimer)“, „JustWatch-Anbieterdaten über TMDB“, „TMDB-Bilder (Proxy/Cache)“, „TMDB-Logo-Datei“. Kommentar im Code bei jedem Adapter: „Studiert: TMDB API Reference/Terms (Stand 2026-12-18); eigene Umsetzung.“ Keine Datei aus fremden Projekten (z. B. keine Community-TMDB-PHP-Bibliothek) übernehmen – eigener schlanker Client auf `net_fetch`.
 
 ### 4.4 Entwurf einer Anfrage an TMDB (Besitzerin sendet; Wortlaut zur Freigabe)
-„GhostNode Labs betreibt GhostMovie, ein privates, werbefreies, nichtkommerzielles Film-/Serien-/Anime-Portal (Selbsthosting in der EU). Wir nutzen ausschließlich lesend die TMDB-API, zeigen Logo und Disclaimer, speichern Daten höchstens 6 Monate. Der Betrieb wird durch freiwillige Spenden ohne Gegenleistung mitfinanziert. Bitte bestätigen Sie schriftlich: (1) dass dies unter die nichtkommerzielle Nutzung fällt, (2) ob Bilder von image.tmdb.org auf unserem Server für höchstens 6 Monate zwischengespeichert und von dort ausgeliefert werden dürfen, (3) die gewünschte Fassung von Logo und Disclaimer, (4) die gewünschte Nennung von JustWatch.“ (Englische Fassung beim Absenden.)
+„GhostNode Labs betreibt GhostMovie, ein privates, werbefreies, nichtkommerzielles Film-/Serien-/Anime-Portal (Selbsthosting in der EU). Wir nutzen ausschließlich lesend die TMDB-API, zeigen Logo und Disclaimer, speichern Daten höchstens 6 Monate. Der Betrieb wird durch freiwillige Spenden ohne Gegenleistung mitfinanziert. Bitte bestätigen Sie schriftlich: (1) dass dies unter die nichtkommerzielle Nutzung fällt, (2) ob Bilder von image.tmdb.org auf unserem Server für höchstens 6 Monate zwischengespeichert und von dort ausgeliefert werden dürfen, (3) die gewünschte Fassung von Logo und Disclaimer, (4) die gewünschte Nennung von JustWatch, (5) ob ein nur für altersgeprüfte Erwachsene (Verified 18+) zugänglicher, standardmäßig ausgeschalteter Bereich Titel mit dem Feld `adult` anzeigen darf – GhostMovie ist kein primär dafür genutztes Angebot.“ (Englische Fassung beim Absenden.)
 
 ### 4.5 Vorschlag für die Datenschutzerklärung (neue Zeile in `datenschutz.php`, Spalten wie bei „🎮 Game Hub“; Selfhost first)
 - **Funktion:** „🎬 GhostMovie (Filme, Serien, Anime)“
@@ -322,6 +322,12 @@ Gelesen am 2026-12-18 (Seiten per Abruf zusammengefasst, **Zitate unten stammen 
 ---
 
 ## 5. 18+ – nur Konzept, bleibt gesperrt (Bau später durch Opus)
+
+> **Entscheidung der Besitzerin (2026-12-18): GhostMovie bekommt einen 18+-Bereich (P3).** Reihenfolge bleibt: erst P1 (SFW) fertig und live, dann P3 durch Opus (Bau + Prüfung). Feste Bedingungen:
+> - Zugang nur mit **Verified 18+** (`botsso_verified18`, oder manuelle Freigabe der Besitzerin), Opt-in, Not-Aus gilt (außer für die Besitzerin), Recht `movie.adult` vergibt nur die Besitzerin.
+> - **TMDB-`adult`-Titel bleiben gesperrt**, bis TMDB schriftlich zustimmt (die Frage kommt in die Anfrage §4.4 als Punkt 5). Bis dahin besteht der 18+-Bereich aus FSK-18-Titeln (Mainstream) aus TMDB-Altersfreigaben; Inhalte mit pornografischem Charakter nur aus einer anderen, eigens lizenzgeprüften Quelle.
+> - Pornografische Inhalte in Deutschland: Prüfung nach JMStV (geschlossene Benutzergruppe, KJM-anerkannte Altersprüfung) durch die Besitzerin/Fachperson vor Freischaltung.
+> - Texte im 18+-Bereich: Besitzerin mit Grok (Platzhalter, JSON-Editor, Grok-Prompt DE+EN).
 
 **Ist-Zustand P1:** Konstante `MV_ADULT_ENABLED = false` (nicht per Einstellung umschaltbar), keine Tabellen, keine Spalten, keine Routen, kein Menüpunkt, kein Hinweis im HTML. Admin-Karte zeigt nur „gesperrt“.
 
