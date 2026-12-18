@@ -43,7 +43,7 @@ try {
 // ---------- Migration + Recht
 t((int)$db->query("SELECT COUNT(*) FROM rules_sets")->fetchColumn() >= 0 && (int)$db->query("SELECT COUNT(*) FROM rules_items")->fetchColumn() >= 0
   && (int)$db->query("SELECT COUNT(*) FROM rules_dist")->fetchColumn() >= 0, 'Migration 16: rules_sets, rules_items, rules_dist (' . $engine . ')');
-t(SITE_SCHEMA_VERSION === 16 && isset(PERMISSIONS['rules.manage']) && isset(ROLE_PERM_TITLES['rules.manage']) && !in_array('rules.manage', ROLE_NSFW_PERMS, true), 'Recht rules.manage (SFW, Kurztitel, kein 18+-Recht)');
+t(SITE_SCHEMA_VERSION >= 17 && isset(PERMISSIONS['rules.manage']) && isset(ROLE_PERM_TITLES['rules.manage']) && !in_array('rules.manage', ROLE_NSFW_PERMS, true), 'Recht rules.manage (SFW, Kurztitel, kein 18+-Recht)');
 t(isset(RZ_ADMIN_TABS['regeln']) && RZ_ADMIN_TABS['regeln'][2] === 'rules.manage' && in_array('regeln', ADMIN_NAV_GROUPS['content'][2], true), 'Reiter „📜 Regeln“ im Menü „Inhalte & Seiten“');
 $admin = (string)file_get_contents($root . '/admin.php');
 t(str_contains($admin, 'RZ_ADMIN_ACTIONS') && str_contains($admin, 'admin_rz_post(') && str_contains($admin, 'admin_rz_view()') && str_contains($admin, 'RZ_ADMIN_TABS'), 'admin.php: Aktionen (guard_post mit Recht), Ansicht, Reiter');
