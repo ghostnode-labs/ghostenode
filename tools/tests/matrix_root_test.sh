@@ -38,6 +38,7 @@ is "$MX_VERSION" "v1.166.0" "fester Stand: Synapse v1.166.0"
 [[ "$MX_IMAGE" == docker.io/matrixdotorg/synapse:v1.166.0@sha256:* ]] && [[ "$MX_ELEMENT_SHA256" =~ ^[0-9a-f]{64}$ ]]; t $(( $? == 0 )) "Synapse mit Tag + Digest, Element Web mit SHA-256"
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
 MX_DATA=$T/data; MX_COMPOSE_DIR=$T/compose; MX_WEB_ROOT=$T/www/chat; MX_STATE=$T/state/matrix.json; MX_SAFETY=$T/state/safety.json; MX_LOG=$T/matrix.log
+MX_RAUM_SRC=$HERE/../../server/libexec/gn_raumrechte.py   # 💬 Synapse-Modul „Räume erstellen“ aus dem Checkout
 MX_STRIP_STATE=$T/state/matrix-strip.json; MX_EXCLUDE=$T/state/matrix-ausschluss.json; MX_STRIP_LOCKF=$T/strip.lock; MX_DR_PANIK=$T/dr-panik-down
 MX_UNIT_DIR=$T/systemd; MX_NGINX_DIR=$T/nginx; MX_LE_LIVE=$T/le; MX_BACKUPS=$T/backups; MX_BACKUP_BIN=$T/ghostnode-backup; MX_LOCK=$T/matrix.lock
 MX_TURN_CONF=$T/turnserver.conf; MX_TURN_CERT=$T/turn-fullchain.pem; MX_MEMINFO=$T/meminfo; printf 'MemTotal: 8000000 kB\n' > "$MX_MEMINFO"
@@ -95,7 +96,7 @@ php() { case "$1" in
         ensure) echo "oidc ${*:2}" >> "$LOG"; if [[ " $* " == *" --rotate "* ]]; then echo "{\"client_id\":\"gnc_0123456789abcdef01234567\",\"secret\":\"$OIDC_SEC\",\"created\":true}"
                 else echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"","created":false}'; fi ;;
         zustand) [ "$PANIK" = kaputt ] && return 1; echo "{\"v\":1,\"panik\":$PANIK,\"wartung\":false}" ;;
-        liste) echo "{\"v\":1,\"ok\":true,\"subs\":$SUBS,\"gesperrt\":$GESPERRT}" ;;
+        liste) echo "{\"v\":1,\"ok\":true,\"subs\":$SUBS,\"gesperrt\":$GESPERRT${ERSTELLER:+,\"ersteller\":$ERSTELLER}}" ;;
         remove) echo '{"removed":true}'; echo "oidc remove" >> "$LOG" ;;
         strip-plan) [ "$STRIP_PLAN" = kaputt ] && return 1; echo "$STRIP_PLAN" ;;
         strip-melden) cat > "$T/melden"; echo '{"v":1,"ok":true,"rooms":0}' ;;
@@ -387,6 +388,77 @@ is "$(synj 'd["users"]["@alice:gn.example"]["locked"], d["users"]["@eve:gn.examp
 grep -q 'zu viele Konten ohne Recht' "$OUT"; t $(( $? == 0 )) "Warnung bei zu vielen Sperren"
 MX_SYNC_MAX=25; SUBS='["11","12","14","15"]'
 ( printf '{"v":1,"ok":true,"subs":["1;rm"],"gesperrt":[]}' > "$T/bad"; php() { cat "$T/bad"; }; mx_liste ); t $(( $? != 0 )) "ungültige Liste der Webseite → nichts geändert"
+
+# ---- 💬 Räume erstellen nur mit chat.create (Synapse-Modul gn_raumrechte, Erlaubt-Liste aus dem Abgleich)
+RL=$MX_MOD_DIR/raum-erlaubt.json
+has "$MX_COMPOSE_DIR/docker-compose.yml" '^      PYTHONPATH: /data/gnmod$'; t $(( $? == 0 )) "Compose: Synapse findet das Modul (PYTHONPATH=/data/gnmod)"
+HSY=$MX_DATA/synapse/homeserver.yaml
+has "$HSY" '^  - module: gn_raumrechte\.GnRaumrechte$' && has "$HSY" '^      liste: /data/gnmod/raum-erlaubt\.json$' && has "$HSY" '^      immer: \["@gnsystem:gn\.example"\]$' \
+    && has "$HSY" '^      muster: \[\]$' && has "$HSY" '^      max_alter: 3600$'
+t $(( $? == 0 )) "homeserver.yaml: Modul „Räume erstellen“ (Liste, gnsystem immer, ohne Brücken keine Muster, 1 h)"
+cmp -s "$MX_MOD_DIR/gn_raumrechte.py" "$MX_RAUM_SRC" && [ "$(stat -c '%a %U' "$MX_MOD_DIR/gn_raumrechte.py")" = "644 root" ] && [ "$(stat -c '%a %U' "$MX_MOD_DIR")" = "755 root" ] && [ "$(stat -c %a "$RL")" = 640 ]
+t $(( $? == 0 )) "Modul aus dem Checkout (root, 0644, Ordner root 0755), Liste 0640"
+( MX_HS_CHANGED=0; mx_files; echo "$MX_HS_CHANGED" > "$T/hsch" ); is "$(cat "$T/hsch")" 0 "Modul unverändert → kein Neustart nötig"
+( printf '# alt\n' > "$MX_MOD_DIR/gn_raumrechte.py"; mx_files; echo "$MX_HS_CHANGED" > "$T/hsch" ); is "$(cat "$T/hsch")" 1 "Modul geändert → Synapse-Neustart (lädt Module nur beim Start)"
+cmp -s "$MX_MOD_DIR/gn_raumrechte.py" "$MX_RAUM_SRC"; t $(( $? == 0 )) "… und wieder der Stand aus dem Checkout"
+raum() { command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["v"]==1 and isinstance(d["zeit"],int); print(",".join(d["erlaubt"]))' "$RL"; }
+ERSTELLER='["11","12","13","99"]'; GESPERRT='["13"]'; mx_sync
+is "$(raum)" "@alice:gn.example,@bob:gn.example" "Abgleich: Liste = Konten mit chat.access UND chat.create (gesperrte/unbekannte nie)"
+ERSTELLER='["11"]'; mx_sync; is "$(raum)" "@alice:gn.example" "Recht chat.create weg → beim nächsten Abgleich aus der Liste"
+unset ERSTELLER; mx_sync; is "$(raum)" "" "Webseite ohne Feld „ersteller“ (zu alt) → leere Liste (nur gnsystem/Brücken)"
+ERSTELLER='["11"]'; mx_sync; printf 'kaputt' > "$T/rl.bak"; cp "$RL" "$T/rl.ok"
+( printf '{"v":1,"ok":true,"subs":["11"],"gesperrt":[],"ersteller":["1;rm"]}' > "$T/bad"; php() { cat "$T/bad"; }; mx_sync ) >/dev/null; cmp -s "$RL" "$T/rl.ok"; t $(( $? == 0 )) "ungültige Ersteller-Liste → Abgleich bricht ab, Liste unverändert"
+GESPERRT='["13"]'
+( mxb_on() { [ "$1" = discord ]; }; mxb_bot_id() { echo "@discordbot:gn.example"; }; mxb_ns_re() { echo '^@discord_.*:gn\.example$'; }; MXB_NAMES=(discord telegram); mx_raum_yaml > "$T/raum-br.yaml" )
+has "$T/raum-br.yaml" 'immer: \["@gnsystem:gn\.example", "@discordbot:gn\.example"\]' && has "$T/raum-br.yaml" 'muster: \["\^@discord_\.\*:gn\\\\\.example\$"\]'; t $(( $? == 0 )) "Brücke an → Bot + Geister-Namensraum dürfen immer"
+# Modul selbst (Attrappe von synapse.module_api – kein echtes Synapse)
+mkdir -p "$T/pyfake/synapse/module_api"
+printf 'NOT_SPAM = "NOT_SPAM"\n' > "$T/pyfake/synapse/module_api/__init__.py"; : > "$T/pyfake/synapse/__init__.py"
+printf 'class Codes:\n    FORBIDDEN = "M_FORBIDDEN"\nclass SynapseError(Exception):\n    def __init__(self, code, msg, errcode=None):\n        super().__init__(msg); self.code, self.msg, self.errcode = code, msg, errcode\nclass ConfigError(Exception): pass\n' > "$T/pyfake/synapse/module_api/errors.py"
+cp "$MX_RAUM_SRC" "$T/pyfake/"
+cat > "$T/raumtest.py" <<'PY'
+import asyncio, json, os, sys, time
+sys.path[:0] = [sys.argv[1]]
+import gn_raumrechte as g
+from synapse.module_api.errors import SynapseError, ConfigError
+L = sys.argv[2]
+class Api:
+    def register_spam_checker_callbacks(self, **kw): self.cb = kw["user_may_create_room"]
+api = Api()
+cfg = g.GnRaumrechte.parse_config({"liste": L, "immer": ["@gnsystem:gn.example"], "muster": ["^@discord_.*:gn\\.example$"], "max_alter": 3600})
+m = g.GnRaumrechte(cfg, api)
+def darf(u, c=None):
+    try: return asyncio.run(api.cb(u, c or {})) == "NOT_SPAM"
+    except SynapseError as e:
+        assert e.code == 403 and e.errcode == "M_FORBIDDEN" and "nicht freigeschaltet" in e.msg; return False
+def schreib(ids, zeit=None):
+    with open(L, "w") as f: json.dump({"v": 1, "zeit": int(time.time()) if zeit is None else zeit, "erlaubt": ids}, f)
+    os.utime(L, ns=(time.time_ns(), time.time_ns() + 1000))
+out = []
+schreib(["@alice:gn.example"])
+out.append(darf("@alice:gn.example") and not darf("@bob:gn.example"))                           # 0 Liste
+out.append(darf("@gnsystem:gn.example") and darf("@discord_123:gn.example") and not darf("@discord_1:fremd.org"))   # 1 immer/muster
+dm = {"is_direct": True, "invite": ["@alice:gn.example"], "preset": "trusted_private_chat"}
+out.append(darf("@bob:gn.example", dm))                                                           # 2 Direktnachricht
+out.append(not darf("@bob:gn.example", dict(dm, invite=["@a:gn.example", "@c:gn.example"])) and not darf("@bob:gn.example", dict(dm, visibility="public"))
+           and not darf("@bob:gn.example", dict(dm, creation_content={"type": "m.space"})) and not darf("@bob:gn.example", dict(dm, room_alias_name="x"))
+           and not darf("@bob:gn.example", {"preset": "private_chat", "name": "Raum"}))              # 3 Raum/Space als DM getarnt
+schreib(["@alice:gn.example"], zeit=int(time.time()) - 7200)
+out.append(not darf("@alice:gn.example") and darf("@gnsystem:gn.example"))                        # 4 zu alt → fail closed
+with open(L, "w") as f: f.write("{kaputt")
+out.append(not darf("@alice:gn.example") and darf("@gnsystem:gn.example"))                        # 5 unlesbar → fail closed
+os.remove(L)
+out.append(not darf("@alice:gn.example") and darf("@discord_9:gn.example"))                       # 6 fehlt → fail closed
+schreib(["@bob:gn.example"]); out.append(darf("@bob:gn.example"))                                 # 7 neue Liste gilt sofort
+bad = 0
+for c in ({"liste": "rel.json"}, {"liste": L, "muster": ["discord_.*"]}, {"liste": L, "max_alter": 5}):
+    try: g.GnRaumrechte.parse_config(c)
+    except ConfigError: bad += 1
+out.append(bad == 3)                                                                               # 8 Konfiguration geprüft
+print(json.dumps(out))
+PY
+is "$(command python3 -I "$T/raumtest.py" "$T/pyfake" "$T/raum-test.json" 2>&1)" "[true, true, true, true, true, true, true, true, true]" "Synapse-Modul: Liste, immer/Brücken, Direktnachrichten, keine getarnten Räume, fail closed (alt/kaputt/fehlt), Konfiguration geprüft"
+command python3 -I -m py_compile "$MX_RAUM_SRC" && rm -rf "$(dirname "$MX_RAUM_SRC")/__pycache__"; t $(( $? == 0 )) "gn_raumrechte.py kompiliert"
 
 # ---- Not-Aus-Wache
 PANIK=true; : > "$OUT"; mx_wache auto

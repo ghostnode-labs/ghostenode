@@ -68,6 +68,8 @@ MX_DB_USER=synapse
 MX_UID=991                                            # Benutzer im Synapse-Abbild (UID/GID 991)
 MX_IDP=ghostnode                                      # idp_id → auth_provider „oidc-ghostnode“ (nie ändern: Konten hängen daran)
 MX_BOT=gnsystem
+MX_MOD_DIR=${MX_MOD_DIR:-$MX_DATA/synapse/gnmod}       # 💬 Synapse-Modul gn_raumrechte (root, nur lesbar) – im Container /data/gnmod
+MX_RAUM_LISTE=${MX_RAUM_LISTE:-$MX_MOD_DIR/raum-erlaubt.json}   # Erlaubt-Liste „Räume erstellen“ (chat.create), schreibt der Abgleich alle 5 min
 MX_SYNC_MAX=${MX_SYNC_MAX:-25}                        # mehr Sperren ohne Recht auf einmal → nichts tun (Schutz bei falscher Antwort der Webseite)
 MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG)
 MX_ENV_VARS=(MX_DB_PASS MX_MACAROON MX_FORM MX_OIDC_CLIENT_ID MX_OIDC_SECRET MX_ADMIN_TOKEN)
@@ -210,6 +212,7 @@ services:
     restart: always
     environment:
       SYNAPSE_CONFIG_PATH: /data/homeserver.yaml
+      PYTHONPATH: /data/gnmod
     networks: [external_network, internal_network]
     extra_hosts:
       - "${DOMAIN:-$MX_SERVER_NAME}:host-gateway"
@@ -311,8 +314,58 @@ user_directory:
   prefer_local_users: true
 redaction_retention_period: 7d
 $(mx_calls_yaml)
+$(mx_raum_yaml)
 ${mxb_as}$oidc
 EOF
+}
+# ---- 💬 Räume/Spaces anlegen nur mit Recht chat.create (Besitzerin, 2026-12-14) – Synapse-Modul server/libexec/gn_raumrechte.py
+# Erlaubt: Konten auf $MX_RAUM_LISTE (Abgleich alle 5 min aus der Webseite: tools/matrix-oidc.php liste → „ersteller“), immer gnsystem und die
+# Brücken-Konten (Bot + Geister-Namensraum). Direktnachrichten gehen für alle. Liste fehlt/unlesbar/älter als 1 h → nur gnsystem/Brücken (fail closed).
+# Synapse-Server-Admins prüft Synapse beim Anlegen nicht (synapse/handlers/room.py) – das sind gnsystem und RootAdmins mit GhostChat-Admin.
+mx_raum_immer() {   # → JSON-Liste der Matrix-IDs, die immer anlegen dürfen
+    local ids=("${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}") n
+    if declare -F mxb_on mxb_bot_id >/dev/null; then
+        declare -F mxb_load_quiet >/dev/null && mxb_load_quiet
+        for n in "${MXB_NAMES[@]}"; do mxb_on "$n" && ids+=("$(mxb_bot_id "$n")"); done
+    fi
+    printf '%s\n' "${ids[@]}" | python3 -I -c 'import json,re,sys; print(json.dumps([l.strip() for l in sys.stdin if re.fullmatch(r"@[a-z0-9._=/+-]{1,255}:[a-z0-9.-]{1,255}", l.strip())]))'
+}
+mx_raum_muster() {   # → JSON-Liste der Namensräume (Brücken-Geister), die immer anlegen dürfen
+    local res=() n
+    if declare -F mxb_on mxb_ns_re >/dev/null; then
+        declare -F mxb_load_quiet >/dev/null && mxb_load_quiet
+        for n in "${MXB_NAMES[@]}"; do mxb_on "$n" && res+=("$(mxb_ns_re "$n")"); done
+    fi
+    [ "${#res[@]}" -gt 0 ] || { echo '[]'; return 0; }
+    printf '%s\n' "${res[@]}" | python3 -I -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip().startswith("^") and l.strip().endswith("$")]))'
+}
+mx_raum_yaml() {   # Abschnitt „modules“ für homeserver.yaml
+    cat <<EOF
+modules:
+  - module: gn_raumrechte.GnRaumrechte
+    config:
+      liste: /data/gnmod/$(basename "$MX_RAUM_LISTE")
+      immer: $(mx_raum_immer)
+      muster: $(mx_raum_muster)
+      max_alter: 3600
+EOF
+}
+mx_raum_write() {   # stdin → $MX_RAUM_LISTE atomar (0640 root:Synapse – Matrix-IDs sind nicht öffentlich)
+    local tmp; tmp=$(mktemp "$MX_MOD_DIR/.liste.XXXXXX") || return 1
+    cat > "$tmp"; chmod 640 "$tmp"; chown "root:$MX_UID" "$tmp" 2>/dev/null || true
+    mv -f "$tmp" "$MX_RAUM_LISTE"
+}
+mx_raum_files() {   # Modul (root, 0644) + leere Liste beim ersten Mal → MX_RAUM_CHANGED=1|0 (Synapse lädt Module nur beim Start)
+    local base=${GN_MOD_DIR:-} src dst=$MX_MOD_DIR/gn_raumrechte.py tmp
+    src=${MX_RAUM_SRC:-${base%/module}/libexec/gn_raumrechte.py}   # Quelle nur aus dem eigenen Checkout (Tests: MX_RAUM_SRC)
+    MX_RAUM_CHANGED=0
+    [ -f "$src" ] || die "Programm fehlt: $src – Checkout unvollständig"
+    install -d -m 0755 "$MX_MOD_DIR"; chown root:root "$MX_MOD_DIR" 2>/dev/null || true
+    tmp=$(mktemp "$MX_MOD_DIR/.mod.XXXXXX")
+    cat "$src" > "$tmp"; chmod 644 "$tmp"; chown root:root "$tmp" 2>/dev/null || true
+    if cmp -s "$tmp" "$dst"; then rm -f "$tmp"; else mv -f "$tmp" "$dst"; MX_RAUM_CHANGED=1; fi
+    [ -f "$MX_RAUM_LISTE" ] || printf '{"v":1,"zeit":0,"erlaubt":[]}\n' | mx_raum_write
+    return 0
 }
 mx_element_json() {   # config.json von Element Web – keine Geheimnisse; nichts von US-Clouds (keine Integrationen, Analyse, Karten, Jitsi/Element-Call von element.io)
     local base="https://${DOMAIN:-$MX_SERVER_NAME}"
@@ -533,6 +586,9 @@ elif cmd == "sync":
         if st == 200: revoked.append(rev.get(uid, ""))
         else: managed.append(uid)
     print("GNSYNC=" + json.dumps({"managed": managed, "granted": granted, "revoked": revoked, "admins": admins}))
+    if isinstance(inp.get("creators"), list):
+        mk = set(str(x) for x in inp["creators"]) & allowed - blocked
+        print("GNRAUM=" + json.dumps(sorted(by_sub[s] for s in mk if s in by_sub and not info[by_sub[s]].get("locked"))))
 else: sys.exit(2)'
 mx_py() { python3 -I -c "$MX_PY" "$@"; }   # mx_py BEFEHL < JSON (Token/Geheimnis nur auf stdin)
 mx_base() { echo "${MX_API_BASE:-http://127.0.0.1:$MX_PORT}"; }
@@ -580,12 +636,14 @@ mx_files() {   # Compose, homeserver.yaml (0600, UID 991), Datenordner
     install -d -m 0700 "$MX_DATA/$MX_PG_DIR" "$MX_HOME"
     install -d -m 0750 -o "$MX_UID" -g "$MX_UID" "$MX_DATA/synapse"
     mx_calls_files   # 📞 vor homeserver.yaml: TURN-Geheimnis als Datei (setzt MX_CALLS_OK / MX_CALLS_SEC_CHANGED)
+    mx_raum_files    # 💬 vor homeserver.yaml: Synapse-Modul „Räume erstellen“ (sonst startet Synapse nicht)
     local tmp; tmp=$(mktemp "$MX_COMPOSE_DIR/.compose.XXXXXX")
     mx_compose_yml > "$tmp"; chmod 640 "$tmp"; mv -f "$tmp" "$MX_COMPOSE_DIR/docker-compose.yml"
     tmp=$(umask 077; mktemp "$MX_DATA/synapse/.homeserver.XXXXXX")
     mx_hs_yaml > "$tmp"; chmod 600 "$tmp"; chown "$MX_UID:$MX_UID" "$tmp" 2>/dev/null || true
     if cmp -s "$tmp" "$MX_DATA/synapse/homeserver.yaml"; then rm -f "$tmp"; MX_HS_CHANGED=0; else mv -f "$tmp" "$MX_DATA/synapse/homeserver.yaml"; MX_HS_CHANGED=1; fi
     [ "${MX_CALLS_SEC_CHANGED:-0}" = 1 ] && MX_HS_CHANGED=1   # Synapse liest turn.secret nur beim Start
+    [ "${MX_RAUM_CHANGED:-0}" = 1 ] && MX_HS_CHANGED=1        # neues Modul: Synapse lädt es nur beim Start
     return 0
 }
 mx_element() {   # Element Web: fester Release, SHA-256 geprüft, entpackt nach $MX_WEB_ROOT/element-<v>, „current“ zeigt darauf; config.json immer neu
@@ -736,7 +794,7 @@ mx_wache() {
 }
 
 # ---- Zugang abgleichen (alle 5 min): ohne Recht chat.access → in Synapse gesperrt; RootAdmin mit Verified 18+ + 2FA → Admin (sonst entzogen)
-mx_liste() {   # → Zeile 1: erlaubte „sub“, Zeile 2: sofort gesperrte „sub“ (Komma-Listen); Rückgabe 1 = nicht lesbar/ungültig
+mx_liste() {   # → Zeile 1: erlaubte „sub“, Zeile 2: sofort gesperrte „sub“, Zeile 3: „Räume erstellen“ (chat.create; „-“ = Webseite kennt das Feld nicht) – Komma-Listen; Rückgabe 1 = nicht lesbar/ungültig
     local out
     out=$(mx_web timeout 60 php "$WEB_DIR/$MX_TOOL" liste 2>/dev/null) || { warn "Abgleich: Liste der Webseite nicht lesbar – nichts geändert."; return 1; }
     printf '%s' "$out" | python3 -I -c 'import json,re,sys
@@ -744,16 +802,18 @@ j=json.load(sys.stdin)
 assert j.get("v")==1 and j.get("ok") is True and isinstance(j.get("subs"),list) and isinstance(j.get("gesperrt"),list)
 for k in ("subs","gesperrt"):
     assert all(isinstance(x,str) and re.fullmatch(r"[0-9]{1,12}",x) for x in j[k])
-print(",".join(j["subs"])); print(",".join(j["gesperrt"]))' 2>/dev/null || { warn "Abgleich: Antwort der Webseite ungültig – nichts geändert."; return 1; }
+e=j.get("ersteller")
+assert e is None or (isinstance(e,list) and all(isinstance(x,str) and re.fullmatch(r"[0-9]{1,12}",x) for x in e))
+print(",".join(j["subs"])); print(",".join(j["gesperrt"])); print("-" if e is None else ",".join(e))' 2>/dev/null || { warn "Abgleich: Antwort der Webseite ungültig – nichts geändert."; return 1; }
 }
 mx_sync() {   # mx_sync [auto] → 0 ok/nichts zu tun, 1 Fehler (Zustand unverändert)
     mx_installed || return 0
     mx_load
     if ! { want web && [ -f "$WEB_DIR/$MX_TOOL" ]; }; then [ "${1:-}" = auto ] || warn "Abgleich: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
     [ -n "$(mx_env_get MX_ADMIN_TOKEN)" ] || { [ "${1:-}" = auto ] || warn "Abgleich: kein System-Admin (ghostnode matrix install)."; return 0; }
-    local lists allowed blocked su="" want="" prev mine st=$MX_HOME/sync.json out lock res
+    local lists allowed blocked creators su="" want="" prev mine st=$MX_HOME/sync.json out lock res raum
     lists=$(mx_liste) || return 1
-    allowed=$(sed -n 1p <<<"$lists"); blocked=$(sed -n 2p <<<"$lists")
+    allowed=$(sed -n 1p <<<"$lists"); blocked=$(sed -n 2p <<<"$lists"); creators=$(sed -n 3p <<<"$lists")
     if declare -F sso_subs sso_state_get sso_state_put sso_json sso_valid sso_result sso_web_ok >/dev/null && sso_web_ok; then
         su=$(sso_subs matrix) || { warn "GhostChat-Admin für RootAdmin: Webseite nicht erreichbar – nur Zugang abgeglichen."; su=""; }
     fi
@@ -765,15 +825,18 @@ print(",".join(sorted(s(sys.argv[1]) & s(sys.argv[2]) - s(sys.argv[3]), key=int)
     mine=$(cat "$st" 2>/dev/null || echo '[]'); [[ "$mine" =~ ^\[(\"@[^\"]{1,255}\"(,\"@[^\"]{1,255}\")*)?\]$ ]] || mine='[]'
     install -d -m 0700 "$MX_HOME"
     out=$(MX_J_B=$(mx_base) MX_J_T=$(mx_env_get MX_ADMIN_TOKEN) MX_J_A=$allowed MX_J_X=$blocked MX_J_M=$mine MX_J_N=$MX_SYNC_MAX MX_J_K="${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}" \
-        MX_J_W=$want MX_J_P=$prev python3 -I -c 'import json,os
+        MX_J_W=$want MX_J_P=$prev MX_J_C="$creators" python3 -I -c 'import json,os
 e=os.environ; L=lambda k: [x for x in e[k].split(",") if x]
-print(json.dumps({"base": e["MX_J_B"], "token": e["MX_J_T"], "idp": "oidc-'"$MX_IDP"'", "allowed": L("MX_J_A"), "blocked": L("MX_J_X"), "mine": json.loads(e["MX_J_M"]),
-    "max": int(e["MX_J_N"]), "keep": e["MX_J_K"], "want_admin": L("MX_J_W"), "prev_admin": json.loads(e["MX_J_P"])}))' | mx_py sync 2>>"$MX_LOG") || true
-    lock=$(sed -n 's/^GNLOCK=//p' <<<"$out" | tail -1); res=$(sed -n 's/^GNSYNC=//p' <<<"$out" | tail -1)
+d={"base": e["MX_J_B"], "token": e["MX_J_T"], "idp": "oidc-'"$MX_IDP"'", "allowed": L("MX_J_A"), "blocked": L("MX_J_X"), "mine": json.loads(e["MX_J_M"]),
+    "max": int(e["MX_J_N"]), "keep": e["MX_J_K"], "want_admin": L("MX_J_W"), "prev_admin": json.loads(e["MX_J_P"])}
+if e["MX_J_C"] != "-": d["creators"] = L("MX_J_C")
+print(json.dumps(d))' | mx_py sync 2>>"$MX_LOG") || true
+    lock=$(sed -n 's/^GNLOCK=//p' <<<"$out" | tail -1); res=$(sed -n 's/^GNSYNC=//p' <<<"$out" | tail -1); raum=$(sed -n 's/^GNRAUM=//p' <<<"$out" | tail -1)
     [ -n "$lock" ] || { warn "Abgleich in GhostChat fehlgeschlagen (läuft Synapse? Protokoll: $MX_LOG)."; return 1; }
     printf '%s' "$lock" | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["mine"], separators=(",", ":")))' > "$st.tmp" 2>/dev/null && { chmod 600 "$st.tmp"; mv -f "$st.tmp" "$st"; }
     printf '%s' "$lock" | python3 -I -c 'import json,sys,time; d=json.load(sys.stdin); print(json.dumps({"time": int(time.time()), "off": int(d["off"]), "hard": int(d["hard"]), "on": int(d["on"]), "ueber": int(d["ueber"])}))' > "$MX_HOME/sync-stand.json.tmp" 2>/dev/null \
         && { chmod 600 "$MX_HOME/sync-stand.json.tmp"; mv -f "$MX_HOME/sync-stand.json.tmp" "$MX_HOME/sync-stand.json"; }
+    mx_raum_sync "$creators" "$raum"
     case "$lock" in *'"ueber": 0,'*|*'"ueber":0,'*) ;; *) warn "Abgleich: zu viele Konten ohne Recht auf einmal (mehr als $MX_SYNC_MAX) – NICHT gesperrt (gesperrte/gebannte schon). Webseite/Rollen prüfen." ;; esac
     if [ -n "$res" ] && declare -F sso_valid >/dev/null && sso_valid "$res"; then
         sso_state_put matrix "$res"
@@ -783,6 +846,18 @@ print(json.dumps({"base": e["MX_J_B"], "token": e["MX_J_T"], "idp": "oidc-'"$MX_
         fi
     fi
     mx_state || true
+    return 0
+}
+mx_raum_sync() {   # mx_raum_sync CREATORS GNRAUM – Erlaubt-Liste „Räume erstellen“ schreiben (Webseite zu alt „-“ → leere Liste = nur gnsystem/Brücken)
+    [ -d "$MX_MOD_DIR" ] || return 0   # Modul noch nicht eingerichtet (ghostnode matrix update)
+    local ids=$2 d
+    [ "$1" = "-" ] && ids='[]'
+    d=$(printf '%s' "$ids" | python3 -I -c 'import json,re,sys,time
+l=json.load(sys.stdin)
+assert isinstance(l,list) and all(isinstance(x,str) and re.fullmatch(r"@[a-z0-9._=/+-]{1,255}:[a-z0-9.-]{1,255}",x) for x in l)
+print(json.dumps({"v":1,"zeit":int(time.time()),"erlaubt":sorted(set(l))}))' 2>/dev/null) || d=""
+    if [ -n "$d" ]; then printf '%s\n' "$d" | mx_raum_write && return 0; fi
+    warn "Abgleich: Liste „Räume erstellen“ nicht geschrieben – sie gilt nach 1 h nicht mehr (dann nur gnsystem/Brücken)."
     return 0
 }
 mx_admin_sync_now() { mx_installed || return 0; MX_ADMIN_LAUT=1 mx_sync; }   # aus „ghostnode sso admin-sync“ (auch nach „ghostnode rootadmin …“)

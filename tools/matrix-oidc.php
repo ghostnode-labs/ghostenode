@@ -13,6 +13,7 @@
  *   php tools/matrix-oidc.php remove     App löschen (alle Anmeldungen über GhostNode widerrufen), .well-known aus; Daten in Synapse bleiben
  *   php tools/matrix-oidc.php liste      nur lesen: {"v":1,"ok":true,"subs":["12",…],"gesperrt":["7",…]} – wer darf gerade chatten (Recht
  *       chat.access, aktiv, nicht gebannt, nicht abgelaufen) / wer wird sofort gesperrt (gesperrt, gebannt, abgelaufen). „sub“ = Konto-Nummer.
+ *       Dazu "ersteller":["12",…] – wer davon Räume/Spaces anlegen darf (Recht chat.create, mx_creator_subs) → Erlaubt-Liste des Synapse-Moduls.
  *   php tools/matrix-oidc.php zustand    nur lesen: {"v":1,"panik":bool,"wartung":bool} – Not-Aus der Webseite (ghostnode matrix wache)
  *   php tools/matrix-oidc.php strip-plan     🔞 GhostStrip Chat (inc/modules/chat18.php ch18_plan): wer eingeladen wird, wer Moderation bekommt,
  *       Sperre (Not-Aus → bleibt bis zur Freigabe durch die Besitzerin), gewünschte Räume – für „ghostnode matrix strip sync“ (jede Minute)
@@ -46,7 +47,8 @@ try {
         exit(0);
     }
     if ($cmd === 'liste') {
-        echo json_encode(['v' => 1, 'ok' => true, 'subs' => oidc_service_allowed_subs('matrix'), 'gesperrt' => oidc_service_blocked_subs()]), "\n";
+        $subs = oidc_service_allowed_subs('matrix');
+        echo json_encode(['v' => 1, 'ok' => true, 'subs' => $subs, 'gesperrt' => oidc_service_blocked_subs(), 'ersteller' => mx_creator_subs($subs)]), "\n";
         exit(0);
     }
     if ($cmd === 'zustand') {
