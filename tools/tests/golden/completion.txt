@@ -1,4 +1,4 @@
-<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud crons darkroom dns docs fdroid firewall freigabe gamehub help instagram install login loginip logs mail mailcow mastodon matrix mcp migrate motd musik-login nextcloud nitter olddb pelican pixelfed pma postfach rootadmin script scriptload scripts secrets socialapi speicher sshkey superuser sylvan tempo ui-katalog ui-status update usedb versionen videocheck waechter webcache wings zugang zweitdomain
+<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud crons darkroom dns docs fdroid firewall freigabe gamehub help instagram install login loginip logs mail mailcow mastodon matrix mcp migrate motd musik-login nextcloud nitter olddb pelican pixelfed pma postfach rootadmin script scriptload scripts secrets socialapi speicher sshkey superuser sylvan tempo ui-katalog ui-status update usedb versionen videocheck vpn waechter webcache wings zugang zweitdomain
 admin-geraet => liste neu sperren
 admin-geraet liste => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 admin-geraet neu => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
@@ -424,6 +424,25 @@ videocheck an => --datei= --daten-loeschen --db= --email= --files= --force --fqd
 videocheck aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 videocheck status => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 videocheck test => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+vpn => install notfallcode peer remove schutz status sync wand
+vpn install => 
+vpn notfallcode => 
+vpn peer => add list qr remove
+vpn peer add => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+vpn peer list => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+vpn peer qr => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+vpn peer remove => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+vpn remove => 
+vpn schutz => aus hinweis pflicht status
+vpn schutz aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+vpn schutz hinweis => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+vpn schutz pflicht => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+vpn schutz status => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+vpn status => 
+vpn sync => 
+vpn wand => an aus
+vpn wand an => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+vpn wand aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 waechter => an aus check einrichten entfernen hilfe kanal pruefen status test
 waechter an => 
 waechter aus => 

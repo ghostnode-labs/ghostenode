@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# shellcheck disable=SC2034,SC2317   # Variablen/Attrappen werden von eval-geladenen Funktionen gelesen bzw. aufgerufen
+# Tests für 🛡 GhostVPN (Block „gn-vpn“, Modul 73) – nur Attrappen in einem Wegwerf-Ordner: kein echtes wg/wg-quick/ip/ufw/iptables/systemctl, nichts unter /etc.
+#  1. Syntax, shellcheck, Block gefunden
+#  2. install: Port/DNS/Endpunkt geprüft, Server-Schlüssel 0600, wg-Konfiguration 0600, ufw UDP-Port (gn-vpn), Weiterleitung nur „voll“, Einheiten, Stand ohne Schlüssel
+#  3. peer add: Konto über die Webseite geprüft, feste Adressen (split .2–.127, voll .128–.254), Dateien 0600, Client-Konfiguration (split/voll),
+#     privater Schlüssel NIE in argv/Protokoll/Ausgabe (ohne Terminal kein QR), Fehlerfälle ändern nichts
+#  4. sync: entzogene Geräte (Liste der Webseite) → wg set … remove, Anstoß-Dateien weg; peer remove; peer qr nur im Terminal
+#  5. Konsole: wand aus/an, notfallcode (nur Terminal), schutz → tools/vpn.php ohne Rückfrage; remove nur mit --ja
+#  6. Einbindung: Modul, install/update (vpn_auto nach der Firewall), Hilfe, Vervollständigung, Sperre, UI-Katalog
+# Aufruf: bash tools/tests/vpn_root_test.sh < /dev/null   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
+MOD="$REPO/server/module/73-vpn.sh"
+T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)
+PASS=0; FAILN=0
+t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
+
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh (mit Modul 73)"
+bash -n "$MOD"; t $(( $? == 0 )) "bash -n Modul 73"
+if command -v shellcheck >/dev/null 2>&1; then shellcheck -S warning "$MOD" > "$T/sc" 2>&1; t $(( $? == 0 )) "shellcheck -S warning Modul 73 $(head -c 300 "$T/sc")"; fi
+
+OUT=$T/out.log; : > "$OUT"; ARGV=$T/argv.log; : > "$ARGV"
+step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; die() { echo "DIE $*" >> "$OUT"; return 1; }
+CONF_DIR=$T/etc/ghostnode; mkdir -p "$CONF_DIR"; DOMAIN=gn.example.test; APP_USER=ghostnode; WEB_DIR=$T/web; ARGS=(); HAS_SYSTEMD=1
+VPN_WG_DIR=$T/etc/wireguard; VPN_JSON=$T/var/vpn.json; VPN_SPOOL=$T/var/vpn-entzug; VPN_FW=$T/sbin/ghostnode-vpn-fw; VPN_UNIT_DIR=$T/systemd; VPN_SYSCTL=$T/sysctl.conf; VPN_LOCK=$T/vpn.lock
+mkdir -p "$T/sbin" "$VPN_UNIT_DIR" "$T/var"
+eval "$(root_block vpn)"
+declare -F cmd_vpn vpn_install vpn_peer_add vpn_peer_remove vpn_sync vpn_auto vpn_status vpn_json_write vpn_wg_text vpn_fw_text >/dev/null; t $(( $? == 0 )) "gn-vpn-Block gefunden"
+[ "$VPN_CONF" = "$CONF_DIR/vpn.conf" ] && [ "$VPN_DIR" = "$CONF_DIR/vpn" ]; t $(( $? == 0 )) "Einstellung /etc/ghostnode/vpn.conf, Schlüssel unter /etc/ghostnode/vpn"
+
+# ---- Attrappen (jeder Aufruf mit argv ins Protokoll – dort darf nie ein privater Schlüssel stehen)
+echo 0 > "$T/keyn"
+fakekey() { local n; n=$(( $(cat "$T/keyn") + 1 )); echo "$n" > "$T/keyn"; printf '%s' "$(printf '%s%041d' "$1" "$n" | head -c 42)A="; }   # Zähler in einer Datei: wg genkey läuft in $(…)
+wg() {
+    echo "wg $*" >> "$ARGV"
+    case "$1" in
+        genkey) fakekey P; echo ;;
+        genpsk) fakekey S; echo ;;
+        pubkey) local k; k=$(cat); printf '%s' "$(printf 'pub%039s' "${k:22:20}" | tr ' ' 'x' | head -c 42)A="; echo ;;
+        show) [ "${3:-}" = latest-handshakes ] && printf '%s\t%s\n' "$(sed -n "s/^PUB='\(.*\)'$/\1/p" "$CONF_DIR/vpn/peers/anna-handy.peer" 2>/dev/null)" 1766000000 ;;
+        set|syncconf) return 0 ;;
+    esac
+}
+wg-quick() { echo "wg-quick $*" >> "$ARGV"; [ "$1" = strip ] && grep -v '^Post' "$VPN_WG_DIR/$2.conf"; return 0; }
+WG_UP=1; ip() { echo "ip $*" >> "$ARGV"; case "$*" in "link show gn0") [ "$WG_UP" = 1 ] ;; "-4 route show default") echo "default via 192.0.2.1 dev eth0" ;; *) return 0 ;; esac; }
+public_ip() { echo 198.51.100.7; }
+vpn_public_ip6() { echo 2001:db8::7; }
+UFW_DB=$T/ufw.db; : > "$UFW_DB"
+ufw() { echo "ufw $*" >> "$ARGV"
+    case "$1" in
+        show) sed 's/^/ufw /' "$UFW_DB" ;;
+        allow) local c=''; [ "${3:-}" = comment ] && c=" comment '$4'"; echo "allow $2$c" >> "$UFW_DB" ;;
+        delete) shift; grep -vF -- "$* comment" "$UFW_DB" > "$UFW_DB.n"; mv "$UFW_DB.n" "$UFW_DB" ;;
+    esac; }
+apt-get() { echo "apt-get $*" >> "$ARGV"; }
+sysctl() { echo "sysctl $*" >> "$ARGV"; }
+systemctl() { echo "systemctl $*" >> "$ARGV"; }
+svc() { echo "svc $*" >> "$ARGV"; return 0; }
+qrencode() { echo "qrencode $*" >> "$ARGV"; cat > /dev/null; echo "QR"; }
+chown() { :; }
+install() { command install "$@" 2>/dev/null || { local a=() x skip=0; for x in "$@"; do if [ $skip = 1 ]; then skip=0; continue; fi; case "$x" in -o|-g) skip=1 ;; *) a+=("$x") ;; esac; done; command install "${a[@]}"; }; }
+WEBLOG=$T/web.log; : > "$WEBLOG"; WEB_KONTO="5	anna	superadmin"; WEB_KONTO_RC=0; WEB_REVOKED=''
+vpn_web() { echo "web $*" >> "$WEBLOG"
+    case "$1" in
+        konto) [ "$WEB_KONTO_RC" = 0 ] || { echo "✖ nicht geeignet" >&2; return 1; }; printf '%s\n' "$WEB_KONTO" ;;
+        entzogen) printf '%s' "$WEB_REVOKED" ;;
+        status) echo "MODUS=hinweis" ;;
+        notfallcode) echo "ABCDE-FGHJK-LMNPQ-RSTUV" ;;
+        *) echo ok ;;
+    esac; }
+
+# ---- 2. install
+ARGS=(install --port=80); : > "$OUT"; vpn_install; t $(( $? != 0 )) "Port unter 1024 → abgelehnt"
+ARGS=(install --dns='1.1.1.1;id'); vpn_install; t $(( $? != 0 )) "DNS mit Sonderzeichen → abgelehnt"
+[ ! -e "$CONF_DIR/vpn.conf" ]; t $(( $? == 0 )) "Fehler: nichts angelegt"
+ARGS=(install --port=51999 --dns=9.9.9.9 --endpoint=vpn.example.test); : > "$OUT"
+vpn_install; rc=$?
+t $(( rc == 0 )) "install läuft ($(grep -E 'DIE|WARN' "$OUT" | head -2 | tr '\n' ' '))"
+W=$VPN_WG_DIR/gn0.conf
+[ "$(stat -c %a "$CONF_DIR/vpn/server.key")" = 600 ] && [ "$(stat -c %a "$W")" = 600 ] && [ "$(stat -c %a "$CONF_DIR/vpn")" = 700 ]; t $(( $? == 0 )) "Server-Schlüssel und wg-Konfiguration 0600, Ordner 0700"
+grep -q '^ListenPort = 51999$' "$W" && grep -q '^Address = 10.77.0.1/24, fd47:6e76:706e::1/64$' "$W" && grep -q "^PrivateKey = $(cat "$CONF_DIR/vpn/server.key")$" "$W" && grep -q "^PostUp = $VPN_FW up$" "$W"; t $(( $? == 0 )) "wg-Konfiguration: Port, feste Adressen, Schlüssel, PostUp"
+grep -q "^allow 51999/udp comment 'gn-vpn WireGuard'$" "$UFW_DB"; t $(( $? == 0 )) "ufw: UDP 51999 frei (Kommentar gn-vpn)"
+[ "$(sed -n "s/^VPN_PORT='\(.*\)'$/\1/p" "$CONF_DIR/vpn.conf")" = 51999 ] && [ "$(vpn_conf_get VPN_DNS)" = 9.9.9.9 ] && [ "$(vpn_conf_get VPN_ENDPOINT)" = vpn.example.test ] && [ "$(vpn_conf_get VPN_EXT_IF)" = eth0 ]; t $(( $? == 0 )) "vpn.conf: Port, DNS, Endpunkt, äußere Schnittstelle"
+printf "VPN_PORT='\$(id)'\nVPN_ENDPOINT='a;b'\n" > "$T/bad.conf"; [ -z "$(VPN_CONF=$T/bad.conf vpn_conf_get VPN_PORT)" ] && [ -z "$(VPN_CONF=$T/bad.conf vpn_conf_get VPN_ENDPOINT)" ]; t $(( $? == 0 )) "vpn.conf: fremde Werte werden nie übernommen/ausgeführt"
+sh -n "$VPN_FW"; t $(( $? == 0 )) "Firewall-Skript: sh -n"
+grep -q 'V4=10.77.0.128/25' "$VPN_FW" && grep -q -- "-i gn0 -s \$V4 -o \$EXT -m comment --comment \$M -j ACCEPT" "$VPN_FW" && grep -q -- '-I FORWARD 1 -i gn0 -m comment --comment $M -j DROP' "$VPN_FW" && grep -q -- '-t nat -A POSTROUTING -s $V4 -o $EXT' "$VPN_FW" && grep -q 'EXT=eth0' "$VPN_FW"
+t $(( $? == 0 )) "Weiterleitung/NAT nur für „voll“ (.128/25), alles andere aus gn0 verworfen"
+grep -q '^net.ipv4.ip_forward = 1$' "$VPN_SYSCTL" && grep -q '^net.ipv6.conf.eth0.accept_ra = 2$' "$VPN_SYSCTL"; t $(( $? == 0 )) "sysctl: Weiterleitung, accept_ra=2 auf der äußeren Schnittstelle"
+grep -q "^PathExistsGlob=$VPN_SPOOL/\*.entzug$" "$VPN_UNIT_DIR/ghostnode-vpn-sync.path" && grep -q '^ExecStart=/usr/local/bin/ghostnode vpn sync$' "$VPN_UNIT_DIR/ghostnode-vpn-sync.service" && grep -q '^OnUnitActiveSec=2min$' "$VPN_UNIT_DIR/ghostnode-vpn-sync.timer"
+t $(( $? == 0 )) "Einheiten: Pfad (Entzug sofort), Dienst (ghostnode vpn sync), Timer 2 min"
+[ -d "$VPN_SPOOL" ] && [ "$(stat -c %a "$VPN_SPOOL")" = 770 ]; t $(( $? == 0 )) "Anstoß-Ordner 0770 (Webseite schreibt nur dorthin)"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["v"]==1 and d["installed"] is True and d["port"]==51999 and d["peers"]==[]' "$VPN_JSON"; t $(( $? == 0 )) "vpn.json: gültig, eingerichtet, noch keine Geräte"
+[ "$(stat -c %a "$VPN_JSON")" = 640 ]; t $(( $? == 0 )) "vpn.json 0640"
+
+# ---- 3. peer add
+: > "$OUT"; ARGS=(peer add 'Anna Handy' --konto=anna); vpn_peer_add 'Anna Handy'; t $(( $? != 0 )) "ungültiger Name → abgelehnt"
+ARGS=(peer add x --konto=anna --profil=alles); vpn_peer_add x; t $(( $? != 0 )) "ungültiges Profil → abgelehnt"
+ARGS=(peer add x); vpn_peer_add x; t $(( $? != 0 )) "ohne --konto → abgelehnt"
+WEB_KONTO_RC=1; ARGS=(peer add x --konto=mitglied); vpn_peer_add x 2>/dev/null; t $(( $? != 0 )) "Konto von der Webseite abgelehnt → abgelehnt"
+WEB_KONTO_RC=0; WEB_KONTO="7	bob	admin"; ARGS=(peer add x --konto=bob); vpn_peer_add x; t $(( $? != 0 )) "Art „admin“ (kein RootAdmin/SuperAdmin) → abgelehnt"
+[ -z "$(ls "$CONF_DIR/vpn/peers")" ] && [ -z "$(ls "$CONF_DIR/vpn/clients")" ]; t $(( $? == 0 )) "Fehler: keine Dateien angelegt"
+WEB_KONTO="5	anna	superadmin"; : > "$OUT"; : > "$ARGV"
+ARGS=(peer add anna-handy --konto=@anna --profil=split); vpn_peer_add anna-handy > "$T/add.out" 2>&1; rc=$?
+t $(( rc == 0 )) "peer add (split) läuft $(grep -E 'DIE|WARN' "$OUT" | head -2 | tr '\n' ' ')"
+grep -q '^web konto anna$' "$WEBLOG"; t $(( $? == 0 )) "Konto über tools/vpn.php konto geprüft (ohne „@“)"
+P=$CONF_DIR/vpn/peers/anna-handy.peer; C=$CONF_DIR/vpn/clients/anna-handy.conf
+[ "$(stat -c %a "$P")" = 600 ] && [ "$(stat -c %a "$CONF_DIR/vpn/peers/anna-handy.psk")" = 600 ] && [ "$(stat -c %a "$C")" = 600 ]; t $(( $? == 0 )) "Geräte-Dateien 0600"
+[ "$(vpn_peer_get anna-handy IP4)" = 10.77.0.2 ] && [ "$(vpn_peer_get anna-handy IP6)" = fd47:6e76:706e::2 ] && [ "$(vpn_peer_get anna-handy KONTO_ID)" = 5 ] && [ "$(vpn_peer_get anna-handy PROFIL)" = split ]; t $(( $? == 0 )) "split: 10.77.0.2 + fd47:6e76:706e::2, Konto #5"
+! grep -q PrivateKey "$P"; t $(( $? == 0 )) "Geräte-Datei ohne privaten Schlüssel"
+PRIV=$(sed -n 's/^PrivateKey = //p' "$C"); PSK=$(cat "$CONF_DIR/vpn/peers/anna-handy.psk")
+[ -n "$PRIV" ] && grep -q '^AllowedIPs = 10.77.0.0/24, fd47:6e76:706e::/64, 198.51.100.7/32, 2001:db8::7/128$' "$C" && grep -q '^Endpoint = vpn.example.test:51999$' "$C" && grep -q '^DNS = 9.9.9.9$' "$C" && grep -q '^PersistentKeepalive = 25$' "$C" && grep -q "^PresharedKey = $PSK$" "$C"
+t $(( $? == 0 )) "Client (split): nur GhostNode-Netz + öffentliche Adresse des Servers, Endpunkt, DNS, PSK"
+! grep -qF -- "$PRIV" "$ARGV" "$OUT" "$WEBLOG" "$T/add.out" "$VPN_JSON" && ! grep -qF -- "$PSK" "$ARGV" "$OUT" "$WEBLOG" "$T/add.out" "$VPN_JSON"; t $(( $? == 0 )) "privater/geteilter Schlüssel nie in argv, Protokoll, Ausgabe oder vpn.json"
+! grep -q '^qrencode' "$ARGV" && grep -q 'nur im Terminal' "$T/add.out"; t $(( $? == 0 )) "ohne Terminal: kein QR-Code, nur Hinweis"
+grep -q "^PublicKey = $(vpn_peer_get anna-handy PUB)$" "$W" && grep -q '^AllowedIPs = 10.77.0.2/32, fd47:6e76:706e::2/128$' "$W" && grep -q "^PresharedKey = $PSK$" "$W" && [ "$(stat -c %a "$W")" = 600 ]; t $(( $? == 0 )) "Server: [Peer] mit fester Adresse, PSK, weiter 0600"
+grep -q '^wg syncconf gn0' "$ARGV"; t $(( $? == 0 )) "laufende Schnittstelle ohne Neustart angeglichen (wg syncconf)"
+grep -q '^web protokoll Gerät angelegt anna-handy · Konto #5 (superadmin) · split · 10.77.0.2$' "$WEBLOG"; t $(( $? == 0 )) "Audit + Mail über die Webseite (ohne Schlüssel)"
+ARGS=(peer add anna-handy --konto=anna); vpn_peer_add anna-handy >/dev/null 2>&1; t $(( $? != 0 )) "doppelter Name → abgelehnt"
+WEB_KONTO="9	root	rootadmin"; ARGS=(peer add root-pc --konto=root --profil=voll); vpn_peer_add root-pc >/dev/null 2>&1
+[ "$(vpn_peer_get root-pc IP4)" = 10.77.0.128 ] && [ "$(vpn_peer_get root-pc IP6)" = fd47:6e76:706e::80 ] && grep -q '^AllowedIPs = 0.0.0.0/0, ::/0$' "$CONF_DIR/vpn/clients/root-pc.conf"; t $(( $? == 0 )) "voll: 10.77.0.128 + ::80, gesamter Verkehr"
+WEB_KONTO="1	besitzerin	besitzerin"; ARGS=(peer add owner --konto=besitzerin); vpn_peer_add owner >/dev/null 2>&1; [ "$(vpn_peer_get owner IP4)" = 10.77.0.3 ]; t $(( $? == 0 )) "nächste freie split-Adresse (10.77.0.3)"
+python3 -c '
+import json,sys; d=json.load(open(sys.argv[1])); p={x["name"]:x for x in d["peers"]}
+assert set(p)=={"anna-handy","root-pc","owner"}, p.keys()
+assert p["anna-handy"]["konto_id"]==5 and p["anna-handy"]["ip4"]=="10.77.0.2" and p["root-pc"]["profil"]=="voll" and p["anna-handy"]["handshake"]==1766000000
+assert all(set(x)=={"name","konto_id","konto","ip4","ip6","profil","pub","created","handshake"} for x in d["peers"])' "$VPN_JSON"
+t $(( $? == 0 )) "vpn.json: alle Geräte mit Konto, Adressen, Profil, Handshake – nur diese Felder"
+! grep -q -i 'private\|preshared' "$VPN_JSON"; t $(( $? == 0 )) "vpn.json ohne Schlüssel"
+vpn_peer_qr anna-handy > /dev/null 2>&1; t $(( $? != 0 )) "peer qr ohne Terminal → abgelehnt"
+vpn_peer_list > "$T/list" 2>&1; grep -q 'anna-handy  *anna  *split  *10.77.0.2' "$T/list"; t $(( $? == 0 )) "peer list: Gerät, Konto, Profil, Adresse"
+
+# ---- 4. sync (Entzug aus der Zentrale) + remove
+touch "$VPN_SPOOL/anna-handy.entzug" "$VPN_SPOOL/x.entzug"; ln -s /etc/passwd "$VPN_SPOOL/link.entzug"
+: > "$ARGV"; WEB_REVOKED="$(vpn_peer_get anna-handy PUB)
+unbekannterSchluessel"
+vpn_sync; rc=$?
+t $(( rc == 0 )) "sync läuft"
+[ ! -e "$P" ] && [ ! -e "$C" ] && [ -f "$CONF_DIR/vpn/peers/root-pc.peer" ]; t $(( $? == 0 )) "entzogenes Gerät entfernt, andere bleiben"
+grep -q "^wg set gn0 peer .* remove$" "$ARGV" && ! grep -q 'anna-handy' "$W"; t $(( $? == 0 )) "wg set … remove + Server-Konfiguration ohne das Gerät"
+[ -z "$(ls -A "$VPN_SPOOL")" ] && [ -f /etc/passwd ]; t $(( $? == 0 )) "Anstoß-Dateien (auch Links) entfernt, Link-Ziel unberührt"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert [x["name"] for x in d["peers"]]==["owner","root-pc"]' "$VPN_JSON"; t $(( $? == 0 )) "vpn.json nach dem Abgleich aktuell"
+grep -q '^web protokoll Gerät entfernt anna-handy (Entzug in der Zentrale)$' "$WEBLOG"; t $(( $? == 0 )) "Entfernen protokolliert"
+vpn_web() { echo "web $*" >> "$WEBLOG"; return 1; }; : > "$OUT"; vpn_sync; t $(( $? != 0 )) && grep -q 'nicht lesbar' "$OUT"; t $(( $? == 0 )) "Webseite nicht erreichbar → Warnung, nichts entfernt"
+vpn_web() { echo "web $*" >> "$WEBLOG"; case "$1" in notfallcode) echo "ABCDE-FGHJK-LMNPQ-RSTUV" ;; status) echo MODUS=hinweis ;; *) echo ok ;; esac; }
+vpn_peer_remove owner > /dev/null; [ ! -e "$CONF_DIR/vpn/peers/owner.peer" ]; t $(( $? == 0 )) "peer remove"
+vpn_peer_remove gibtsnicht > /dev/null 2>&1; t $(( $? != 0 )) "peer remove: unbekannt → abgelehnt"
+
+# ---- 5. Konsole
+: > "$WEBLOG"
+ARGS=(wand aus --stunden=5); cmd_vpn > /dev/null; grep -q '^web wand aus 5$' "$WEBLOG"; t $(( $? == 0 )) "wand aus --stunden=5 → tools/vpn.php ohne Rückfrage"
+ARGS=(wand an); cmd_vpn > /dev/null; grep -q '^web wand an$' "$WEBLOG"; t $(( $? == 0 )) "wand an"
+ARGS=(wand aus --stunden=abc); : > "$OUT"; ( cmd_vpn ) > /dev/null 2>&1; grep -q 'DIE --stunden' "$OUT"; t $(( $? == 0 )) "wand aus --stunden=abc → abgelehnt"
+ARGS=(schutz pflicht); cmd_vpn > /dev/null; grep -q '^web schutz pflicht$' "$WEBLOG"; t $(( $? == 0 )) "schutz pflicht → tools/vpn.php"
+ARGS=(notfallcode); : > "$OUT"; ( cmd_vpn ) > "$T/nf" 2>&1; grep -q 'DIE Nur im Terminal' "$OUT" && ! grep -q ABCDE "$T/nf"; t $(( $? == 0 )) "notfallcode nur im Terminal (sonst kein Code)"
+ARGS=(remove); : > "$OUT"; vpn_remove; t $(( $? != 0 )) "remove ohne --ja → abgelehnt"
+[ -f "$W" ]; t $(( $? == 0 )) "… nichts entfernt"
+ARGS=(remove --ja); vpn_remove > /dev/null
+[ ! -e "$W" ] && [ ! -e "$VPN_FW" ] && [ ! -e "$VPN_CONF" ] && [ -s "$CONF_DIR/vpn/server.key" ] && ! grep -q gn-vpn "$UFW_DB"; t $(( $? == 0 )) "remove --ja: Dienst-Dateien + ufw-Regel weg, Schlüssel bleiben als Sicherung"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["installed"] is False' "$VPN_JSON"; t $(( $? == 0 )) "vpn.json: nicht mehr eingerichtet"
+vpn_auto; t $(( $? == 0 )) "vpn_auto ohne Einrichtung: nichts zu tun"
+
+# ---- 6. Einbindung
+E=$REPO/server/ghostnode-root.sh
+grep -q '^gn_modul_ok 73-vpn.sh && \. "\$GN_MOD_DIR/73-vpn.sh"' "$E"; t $(( $? == 0 )) "Modul geladen"
+grep -q 'vpn|ghostvpn) \[ -f "\$CONF" \] || die .*cmd_vpn' "$E"; t $(( $? == 0 )) "Befehl ghostnode vpn"
+[ "$(grep -c '^        vpn_auto ' "$E")" = 2 ]; t $(( $? == 0 )) "install + update: vpn_auto (nach Firewall/Login-IP)"
+awk '/want web && lip_auto/ {l=NR} /^        vpn_auto / && l && NR == l + 1 {n++} END {exit !(n == 2)}' "$E"; t $(( $? == 0 )) "vpn_auto direkt nach lip_auto"
+grep -q '  vpn \[status|install' "$E" && grep -q ' loginip vpn zweitdomain ' "$E"; t $(( $? == 0 )) "Hilfe + Vervollständigung"
+. "$REPO/server/lib/30-sperre.sh" 2>/dev/null
+ro() { CMD=vpn; ARGS=("$@"); gn_lock_readonly; }
+ro && ro status && ro peer list && ro sync && ro wand aus && ro notfallcode && ro schutz pflicht; t $(( $? == 0 )) "Sperre: lesen, sync (eigene Sperre), Notweg (wand/notfallcode/schutz) warten nie"
+! ro install && ! ro peer add x && ! ro peer remove x && ! ro remove --ja; t $(( $? == 0 )) "Sperre: install/peer add/remove nehmen die globale Sperre"
+grep -q "C('vpn-status', 'system', 'GhostVPN'" "$REPO/server/module/54-uikatalog.sh"; t $(( $? == 0 )) "UI-Katalog: vpn status"
+
+echo "vpn_root_test: $PASS ok, $FAILN Fehler"
+[ "$FAILN" = 0 ]
