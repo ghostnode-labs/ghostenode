@@ -1,0 +1,49 @@
+{
+ "page": 1,
+ "results": [
+  {
+   "id": 353486,
+   "media_type": "movie",
+   "title": "Testfilm Alpha",
+   "adult": false,
+   "genre_ids": [
+    12
+   ],
+   "original_language": "en",
+   "release_date": "2026-12-24",
+   "poster_path": "/abcdefgh12345.jpg"
+  },
+  {
+   "id": 82684,
+   "media_type": "tv",
+   "name": "Testserie Beta",
+   "adult": false,
+   "genre_ids": [
+    16
+   ],
+   "original_language": "ja",
+   "first_air_date": "2026-10-03",
+   "poster_path": "/zyxwvuts98765.jpg"
+  },
+  {
+   "id": 999001,
+   "media_type": "movie",
+   "title": "Attrappe Nur Erwachsene",
+   "adult": true
+  },
+  {
+   "id": 999002,
+   "media_type": "movie",
+   "title": "Attrappe Text-Adult",
+   "adult": "true"
+  },
+  {
+   "id": 901,
+   "media_type": "person",
+   "name": "Eine Person",
+   "adult": false
+  }
+ ],
+ "total_pages": 1,
+ "total_results": 4
+}

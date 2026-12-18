@@ -23,6 +23,7 @@ require_once __DIR__ . '/inc/admin/market_tab.php';   // 9.3: Marktplatz 2.0 –
 require_once __DIR__ . '/inc/admin/creator_tab.php';   // 9.3: Creator-Seiten & Auftrags-Board (Recht creator.moderate)
 require_once __DIR__ . '/inc/admin/community_tab.php';   // 9.3: Newsletter (newsletter.manage) + Kollab-Suche (collab.moderate)
 require_once __DIR__ . '/inc/admin/landing_card.php';   // 🖼 Startseite: Bilder der Dienste (pages.manage)
+require_once __DIR__ . '/inc/admin/movie_tab.php';   // 🎬 GhostMovie: Datenquelle, Zwischenspeicher, Schalter (movie.manage)
 require_once __DIR__ . '/inc/admin/gamehub_tab.php';   // 🎮 GhostGames: Import, Feeds, Schalter, Prüf-Warteschlange (gamehub.moderate / system.manage)
 require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showcase, Tutorials (contests.manage / showcase.edit / tutorials.review)
 require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
@@ -260,6 +261,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $perm_for += LEGAL_ADMIN_ACTIONS;   // 📜 Rechtstexte
     $perm_for += RZ_ADMIN_ACTIONS;   // 📜 Regel-Zentrale (inc/admin/regeln_tab.php; 🔞 prüft das Modul: Besitzerin + Passwort/2FA)
     $perm_for += LANDING_ADMIN_ACTIONS;   // 🖼 Startseite: Bilder der Dienste (inc/admin/landing_card.php)
+    $perm_for += MV_ADMIN_ACTIONS;   // 🎬 GhostMovie (inc/admin/movie_tab.php)
     $perm_for += GH_ADMIN_ACTIONS;   // 🎮 GhostGames (inc/admin/gamehub_tab.php)
     $perm_for += DST_ADMIN_ACTIONS;   // 🧩 Dienste (inc/admin/dienste_tab.php, über sv_request; RootAdmin/Besitzerin + Step-up prüft das Modul)
     $perm_for += NCT_ADMIN_ACTIONS;   // ☁️ Nextcloud → Werkzeuge (inc/admin/nextcloud_tools.php, über sv_request)
@@ -352,6 +354,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(RZ_ADMIN_ACTIONS[$act])) { $msg = admin_rz_post($act, $_POST); $act = '__done'; }   // 📜 Regel-Zentrale (Recht + Besitzerin prüft das Modul, Audit dort)
         if (isset(LEGAL_ADMIN_ACTIONS[$act])) { $msg = admin_legal_post($act, $_POST); $act = '__done'; }   // 📜 Rechtstexte (Recht + Besitzerin prüft das Modul, Audit dort)
         if (isset(LANDING_ADMIN_ACTIONS[$act])) { $msg = admin_landing_post($act, $_POST); $act = '__done'; }   // 🖼 Startseite: Bilder (Recht prüft das Modul)
+        if (isset(MV_ADMIN_ACTIONS[$act])) { $msg = admin_mv_post($act, $_POST); $act = '__done'; }   // 🎬 GhostMovie (Rechte prüft das Modul)
         if (isset(GH_ADMIN_ACTIONS[$act])) { $msg = admin_gh_post($act, $_POST); $act = '__done'; }   // 🎮 GhostGames (Rechte prüft das Modul)
         if (isset(C93_ADMIN_ACTIONS[$act])) { $msg = admin_c93_post($act, $_POST); $act = '__done'; }   // Rechte je Aktion in admin_c93_post
         switch ($act) {
@@ -679,6 +682,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg
                 pp_delete_user($uid); acc18_delete_user($uid);   // 🔞 18++, Team-Tickets, Verified 18+ am Konto
                 try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
+                try { require_once __DIR__ . '/inc/modules/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie */ }
                 try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
                 try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen
                 try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
@@ -744,6 +748,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht
                             pp_delete_user($uid); acc18_delete_user($uid);   // 🔞 18++, Team-Tickets, Verified 18+ am Konto
                             try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
+                            try { require_once __DIR__ . '/inc/modules/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie */ }
                             try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
                             try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen
                             try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
@@ -1140,7 +1145,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + (dst_tab_visible($me) ? DST_ADMIN_TABS : []) + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + (dst_tab_visible($me) ? DST_ADMIN_TABS : []) + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
@@ -2350,6 +2355,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_w94_view($tab); ?>
 <?php elseif (isset(C93_ADMIN_TABS[$tab])): ?>
         <?php admin_c93_view(); ?>
+<?php elseif (isset(MV_ADMIN_TABS[$tab])): ?>
+        <?php admin_mv_view(); ?>
 <?php elseif (isset(GH_ADMIN_TABS[$tab])): ?>
         <?php admin_gh_view(); ?>
 <?php elseif ($tab === 'account'): ?>

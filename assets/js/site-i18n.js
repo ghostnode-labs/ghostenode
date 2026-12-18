@@ -32,8 +32,10 @@
         if (x === null) { if (n.nodeValue !== o) n.nodeValue = o; return; }
         const v = o.replace(o.trim(), x); n.__tr = v; if (n.nodeValue !== v) n.nodeValue = v;
     }
+    // Attribute (Platzhalter, Titel, aria-label): Eingabefelder selbst werden übersetzt – nur ihr Inhalt (value) nicht; Textfelder sind nur für den Text-Durchlauf ausgenommen (P1e)
+    const SKIP_ATTR = SKIP.replace(', input[type=text], input[type=search]', '');
     function doAttrs(el) {
-        if (el.closest(SKIP)) return;
+        if (el.closest(SKIP_ATTR)) return;
         for (const a of ATTR) {
             if (!el.hasAttribute(a)) continue;
             const key = 'gn' + a.replace(/-/g, ''); let o = el.dataset[key]; const cur = el.getAttribute(a);
@@ -48,7 +50,7 @@
             if (root.nodeType === 3) { doText(root); return; }
             if (root.nodeType !== 1 || (root.closest && root.closest(SKIP))) return;
             doAttrs(root);
-            const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: n => n.nodeType === 1 ? (n.matches(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) : (n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+            const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: n => n.nodeType === 1 ? (n.matches(SKIP) && !n.matches('input') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) : (n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
             let n; while ((n = w.nextNode())) { if (n.nodeType === 3) doText(n); else doAttrs(n); }
         } finally { busy = false; }
     }

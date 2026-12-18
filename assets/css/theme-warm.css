@@ -882,6 +882,20 @@
 :root[data-site-theme="warm"] .gh-pin { background: var(--w-orange, #d97757); border: 2px solid #ffffff; box-shadow: 0 0 0 2px rgba(16,21,28,0.5), 0 2px 6px rgba(0,0,0,0.2); }
 :root[data-site-theme="warm"] .gh-pin-wrap.is-found .gh-pin::after { background: #788c5d; color: #141413; border: 1px solid #ffffff; }
 :root[data-site-theme="warm"] .gh-mapbox .leaflet-container { background: var(--bg-color, #faf9f5); }
+/* ---- ghostcommunity.css ---- */
+:root[data-site-theme="warm"] .gc-hero { background: linear-gradient(120deg, rgba(217,119,87,0.12), rgba(106,155,204,0.08)); }
+:root[data-site-theme="warm"] .gc-note { background: rgba(106,155,204,0.08); }
+:root[data-site-theme="warm"] a.gc-card:hover { background: rgba(217,119,87,0.07); }
+:root[data-site-theme="warm"] .gc-links li { background: rgba(255,255,255,0.08); }
+:root[data-site-theme="warm"] .gc-direct input { background: rgba(255,255,255,0.13); }
+:root[data-site-theme="warm"] .gc-ok { background: rgba(217,119,87,0.08); }
+:root[data-site-theme="warm"] .gc-err { color: #9b1c1c; }
+:root[data-site-theme="warm"] .gc-posts > li, :root[data-site-theme="warm"] .gc-clubs > li, :root[data-site-theme="warm"] .gc-events > li { background: rgba(255,255,255,0.08); }
+:root[data-site-theme="warm"] .gc-form input, :root[data-site-theme="warm"] .gc-form textarea { background: rgba(255,255,255,0.13); }
+/* ---- ghostmovie.css ---- */
+:root[data-site-theme="warm"] .mv-poster, :root[data-site-theme="warm"] .mv-noimg { background: rgba(255,255,255,0.1); }
+:root[data-site-theme="warm"] .mv-tabs a[aria-current="page"] { background: rgba(217,119,87,0.12); }
+:root[data-site-theme="warm"] .mv-face { background: rgba(255,255,255,0.1); }
 /* ---- hilfe.php ---- */
 :root[data-site-theme="warm"] .hw-body pre { background: rgba(250,249,245,0.27); }
 /* ---- hubside.css ---- */

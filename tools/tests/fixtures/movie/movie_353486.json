@@ -1,0 +1,39 @@
+{
+ "id": 353486,
+ "title": "Testfilm Alpha",
+ "original_title": "Test Film Alpha",
+ "original_language": "en",
+ "adult": false,
+ "overview": "Ein erfundener Film für die Tests.",
+ "release_date": "2026-12-24",
+ "genres": [
+  {
+   "id": 12,
+   "name": "Abenteuer"
+  }
+ ],
+ "production_countries": [
+  {
+   "iso_3166_1": "US",
+   "name": "United States of America"
+  }
+ ],
+ "status": "Released",
+ "vote_average": 7.1,
+ "vote_count": 10,
+ "poster_path": "/abcdefgh12345.jpg",
+ "recommendations": {
+  "results": [
+   {
+    "id": 1,
+    "title": "Harmlos",
+    "adult": false
+   },
+   {
+    "id": 2,
+    "title": "Erwachsenen-Titel (Attrappe)",
+    "adult": true
+   }
+  ]
+ }
+}

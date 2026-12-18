@@ -1,0 +1,20 @@
+{
+ "id": 77001,
+ "name": "Serie ohne Beschreibung",
+ "original_name": "Serie ohne Beschreibung",
+ "original_language": "en",
+ "overview": "",
+ "genres": [
+  {
+   "id": 18,
+   "name": "Drama"
+  }
+ ],
+ "first_air_date": "2026-01-01",
+ "status": "Ended",
+ "poster_path": null,
+ "seasons": [],
+ "watch/providers": {
+  "results": {}
+ }
+}

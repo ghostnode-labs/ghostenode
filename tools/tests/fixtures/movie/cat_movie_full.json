@@ -1,0 +1,258 @@
+{
+ "id": 353486,
+ "title": "Testfilm Alpha",
+ "original_title": "Test Film Alpha",
+ "original_language": "en",
+ "adult": false,
+ "tagline": "Ein erfundener Slogan",
+ "overview": "Ein erfundener Film für die Tests.\nZweite Zeile mit <b>Markup</b>.",
+ "release_date": "2026-12-24",
+ "runtime": 112,
+ "status": "Released",
+ "genres": [
+  {
+   "id": 12,
+   "name": "Abenteuer"
+  },
+  {
+   "id": 35,
+   "name": "Komödie"
+  }
+ ],
+ "production_countries": [
+  {
+   "iso_3166_1": "US",
+   "name": "USA"
+  },
+  {
+   "iso_3166_1": "de-evil",
+   "name": "x"
+  }
+ ],
+ "vote_average": 7.14,
+ "vote_count": 1234,
+ "popularity": 55.5,
+ "poster_path": "/abcdefgh12345.jpg",
+ "backdrop_path": "/../../etc/passwd.jpg",
+ "homepage": "https://example.invalid/",
+ "credits": {
+  "cast": [
+   {
+    "id": 11,
+    "name": "Erika Beispiel",
+    "character": "Hauptfigur",
+    "profile_path": "/profile111111.jpg",
+    "order": 0
+   },
+   {
+    "id": 12,
+    "name": "<script>alert(1)</script>",
+    "character": "\"onload=\"x",
+    "profile_path": "/profile222222.jpg",
+    "order": 1
+   }
+  ],
+  "crew": [
+   {
+    "id": 21,
+    "name": "Max Regie",
+    "job": "Director"
+   },
+   {
+    "id": 22,
+    "name": "Anna Buch",
+    "job": "Screenplay"
+   },
+   {
+    "id": 23,
+    "name": "Kamera Person",
+    "job": "Director of Photography"
+   }
+  ]
+ },
+ "images": {
+  "posters": [
+   {
+    "file_path": "/poster_aaaaaaaa.jpg",
+    "width": 1000,
+    "height": 1500,
+    "iso_639_1": "de"
+   },
+   {
+    "file_path": "/bad path.jpg",
+    "width": 1,
+    "height": 1
+   }
+  ],
+  "backdrops": [
+   {
+    "file_path": "/backdrop_bbbbbbb.jpg",
+    "width": 1920,
+    "height": 1080,
+    "iso_639_1": null
+   }
+  ]
+ },
+ "videos": {
+  "results": [
+   {
+    "site": "YouTube",
+    "key": "abcDEF12345",
+    "name": "Teaser",
+    "type": "Teaser",
+    "iso_639_1": "en"
+   },
+   {
+    "site": "YouTube",
+    "key": "zzzTRAIL123",
+    "name": "Offizieller Trailer",
+    "type": "Trailer",
+    "iso_639_1": "de"
+   },
+   {
+    "site": "Vimeo",
+    "key": "nope",
+    "type": "Trailer"
+   },
+   {
+    "site": "YouTube",
+    "key": "bad key!",
+    "type": "Trailer"
+   }
+  ]
+ },
+ "release_dates": {
+  "results": [
+   {
+    "iso_3166_1": "US",
+    "release_dates": [
+     {
+      "certification": "PG",
+      "type": 3
+     }
+    ]
+   },
+   {
+    "iso_3166_1": "DE",
+    "release_dates": [
+     {
+      "certification": "",
+      "type": 3
+     },
+     {
+      "certification": "12",
+      "type": 3
+     }
+    ]
+   }
+  ]
+ },
+ "watch/providers": {
+  "results": {
+   "DE": {
+    "link": "https://evil.example/steal",
+    "flatrate": [
+     {
+      "provider_id": 8,
+      "provider_name": "Dienst Eins",
+      "logo_path": "/provlogo1111.jpg",
+      "display_priority": 2
+     },
+     {
+      "provider_id": 9,
+      "provider_name": "Dienst Zwei",
+      "logo_path": "/provlogo2222.jpg",
+      "display_priority": 1
+     }
+    ],
+    "rent": [
+     {
+      "provider_id": 10,
+      "provider_name": "Leih Dienst",
+      "logo_path": "/provlogo3333.jpg",
+      "display_priority": 5,
+      "price": "3,99 EUR",
+      "url": "https://evil.example/play"
+     }
+    ],
+    "buy": [
+     {
+      "provider_id": 10,
+      "provider_name": "Leih Dienst",
+      "logo_path": "/provlogo3333.jpg",
+      "display_priority": 5
+     }
+    ]
+   },
+   "US": {
+    "link": "https://www.themoviedb.org/movie/353486/watch?locale=US",
+    "free": [
+     {
+      "provider_id": 20,
+      "provider_name": "Gratis Dienst",
+      "logo_path": "/provlogo4444.jpg",
+      "display_priority": 1
+     }
+    ]
+   },
+   "XX1": {
+    "flatrate": [
+     {
+      "provider_id": 1,
+      "provider_name": "Falsch",
+      "logo_path": "/x.jpg",
+      "display_priority": 1
+     }
+    ]
+   }
+  }
+ },
+ "recommendations": {
+  "results": [
+   {
+    "id": 1,
+    "media_type": "movie",
+    "title": "Harmlos",
+    "adult": false,
+    "poster_path": "/rec111111111.jpg",
+    "release_date": "2025-01-01",
+    "genre_ids": [
+     12
+    ],
+    "original_language": "en",
+    "vote_average": 6.0,
+    "vote_count": 3
+   },
+   {
+    "id": 2,
+    "media_type": "movie",
+    "title": "Erwachsenen-Titel (Attrappe)",
+    "adult": true
+   },
+   {
+    "id": 82684,
+    "media_type": "tv",
+    "name": "Testserie Beta",
+    "adult": false,
+    "first_air_date": "2026-10-03",
+    "genre_ids": [
+     16
+    ],
+    "original_language": "ja",
+    "poster_path": "/zyxwvuts98765.jpg"
+   }
+  ]
+ },
+ "keywords": {
+  "keywords": [
+   {
+    "id": 1,
+    "name": "erfunden"
+   },
+   {
+    "id": 2,
+    "name": "test"
+   }
+  ]
+ }
+}

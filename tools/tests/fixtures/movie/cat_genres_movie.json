@@ -1,0 +1,16 @@
+{
+ "genres": [
+  {
+   "id": 12,
+   "name": "Abenteuer"
+  },
+  {
+   "id": 16,
+   "name": "Animation"
+  },
+  {
+   "id": 35,
+   "name": "Komödie"
+  }
+ ]
+}

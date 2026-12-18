@@ -1,0 +1,229 @@
+// 🎬 GhostMovie (ghostmovie.php) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch
+Start	Home	Accueil	スタート
+Filme	Movies	Films	映画
+Serien	Series	Séries	シリーズ
+Anime	Anime	Anime	アニメ
+Bibliothek	Library	Bibliothèque	ライブラリ
+Quellen	Sources	Sources	ソース
+Filme · Serien · Anime	Movies · Series · Anime	Films · Séries · Anime	映画 · シリーズ · アニメ
+Entdecken, merken und nichts verpassen: Filme, Serien und Anime mit Release-Kalender und Streaming-Finder – ohne Werbung, ohne Tracking.	Discover, save and never miss a thing: movies, series and anime with a release calendar and streaming finder – no ads, no tracking.	Découvrir, mémoriser et ne rien manquer : films, séries et anime avec calendrier des sorties et recherche de streaming – sans publicité, sans suivi.	発見して、保存して、見逃さない:映画・シリーズ・アニメを公開カレンダーと配信検索で – 広告なし、トラッキングなし。
+Gerade ausgeschaltet	Currently switched off	Actuellement désactivé	現在オフです
+GhostMovie ist im Moment ausgeschaltet.	GhostMovie is switched off at the moment.	GhostMovie est désactivé pour le moment.	GhostMovie は現在オフになっています。
+Datenquelle nicht eingerichtet	Data source not set up	Source de données non configurée	データソースが未設定です
+Die Datenquelle ist noch nicht eingerichtet – die Film- und Serienlisten erscheinen, sobald das erledigt ist.	The data source is not set up yet – the movie and series lists will appear as soon as that is done.	La source de données n'est pas encore configurée – les listes de films et de séries apparaîtront dès que ce sera fait.	データソースはまだ設定されていません – 設定が済み次第、映画とシリーズの一覧が表示されます。
+Bereit	Ready	Prêt	準備完了
+Die Datenquelle ist eingerichtet. Die Reiter Filme, Serien, Anime, Kalender und Bibliothek folgen in den nächsten Etappen.	The data source is set up. The tabs Movies, Series, Anime, Calendar and Library follow in the next stages.	La source de données est configurée. Les onglets Films, Séries, Anime, Calendrier et Bibliothèque suivent dans les prochaines étapes.	データソースは設定済みです。映画・シリーズ・アニメ・カレンダー・ライブラリのタブは次の段階で追加されます。
+Woher die Daten stammen und was wir damit (nicht) tun.	Where the data comes from and what we do (not) do with it.	D'où viennent les données et ce que nous en faisons (ou non).	データの出どころと、その扱い(しないこと)について。
+Dieser Bereich kommt in P1b–P1d.	This area is coming in P1b–P1d.	Cette zone arrive dans P1b–P1d.	この機能は P1b–P1d で追加されます。
+Filme entdecken, suchen und merken.	Discover, search and save movies.	Découvrir, rechercher et mémoriser des films.	映画を見つけて、検索して、保存します。
+Serien entdecken, Staffeln und Episoden.	Discover series, seasons and episodes.	Découvrir des séries, saisons et épisodes.	シリーズ、シーズン、エピソードを見つけます。
+Anime entdecken – erkannt über Genre und Originalsprache.	Discover anime – detected by genre and original language.	Découvrir des anime – reconnus par genre et langue d'origine.	アニメを見つけます – ジャンルと原語で判別します。
+Release-Kalender für Kino, Streaming und neue Folgen.	Release calendar for cinema, streaming and new episodes.	Calendrier des sorties pour le cinéma, le streaming et les nouveaux épisodes.	映画館・配信・新エピソードの公開カレンダー。
+Deine Merkliste, Fortschritt und privater Kalender-Feed.	Your watchlist, progress and private calendar feed.	Ta liste de suivi, ta progression et ton flux de calendrier privé.	ウォッチリスト、進行状況、プライベートカレンダーフィード。
+Quellenangabe	Attribution	Mentions des sources	出典表示
+Dieses Produkt nutzt die TMDB-API, wird aber von TMDB weder unterstützt noch zertifiziert.	This product uses the TMDB API but is not endorsed or certified by TMDB.	Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.	本製品は TMDB API を利用していますが、TMDB による承認・認定を受けたものではありません。
+Alle Abrufe macht nur unser Server – deine IP-Adresse und deine Kontodaten gehen nie an TMDB.	Only our server makes the requests – your IP address and account data never go to TMDB.	Seul notre serveur effectue les requêtes – ton adresse IP et tes données de compte ne vont jamais à TMDB.	リクエストはすべて当サーバーだけが行います – あなたの IP アドレスやアカウント情報が TMDB に送られることはありません。
+Film- und Seriendaten:	Movie and series data:	Données de films et de séries :	映画・シリーズのデータ:
+// P1b Katalog
+Suche in Filmen, Serien und Anime	Search movies, series and anime	Rechercher films, séries et anime	映画・シリーズ・アニメを検索
+Titel eingeben	Enter a title	Saisir un titre	タイトルを入力
+Alles	Everything	Tout	すべて
+Im Trend diese Woche	Trending this week	Tendances de la semaine	今週のトレンド
+Jetzt im Kino	Now in cinemas	Actuellement au cinéma	上映中
+Läuft gerade im Fernsehen	On TV right now	À la télévision en ce moment	現在放送中
+Anime im Trend	Trending anime	Anime tendance	トレンドのアニメ
+Mehr anzeigen	Show more	Afficher plus	もっと見る
+Gerade keine Einträge	No entries right now	Aucune entrée pour le moment	現在表示できる項目はありません
+Beliebtheit	Popularity	Popularité	人気
+Meistbewertet	Most rated	Les plus notés	評価数が多い順
+Anime-Filme	Anime movies	Films d'anime	アニメ映画
+Anime-Serien	Anime series	Séries d'anime	アニメシリーズ
+Keine Treffer für diese Auswahl.	No results for this selection.	Aucun résultat pour cette sélection.	この条件に一致するものはありません。
+Anime steht im eigenen Reiter „Anime“ – jeder Titel erscheint nur einmal.	Anime has its own tab “Anime” – each title appears only once.	Les anime ont leur propre onglet « Anime » – chaque titre n'apparaît qu'une fois.	アニメは専用タブ「アニメ」にあります – 各タイトルは一度だけ表示されます。
+Gib oben einen Titel ein. Suchbegriffe werden nicht gespeichert und nicht mit dir verknüpft.	Enter a title above. Search terms are not stored and not linked to you.	Saisis un titre ci-dessus. Les termes de recherche ne sont ni enregistrés ni liés à toi.	上にタイトルを入力してください。検索語は保存されず、あなたと関連付けられません。
+Zu viele Suchanfragen – bitte eine Minute warten.	Too many searches – please wait a minute.	Trop de recherches – merci d'attendre une minute.	検索が多すぎます – 1分ほどお待ちください。
+Keine Treffer. Versuch es mit einem anderen Titel oder einer anderen Schreibweise.	No results. Try another title or spelling.	Aucun résultat. Essaie un autre titre ou une autre orthographe.	見つかりませんでした。別のタイトルや表記をお試しください。
+Nicht gefunden	Not found	Introuvable	見つかりません
+Diesen Titel gibt es nicht (oder nicht als diese Art). Versuch die Suche.	This title does not exist (or not as this type). Try the search.	Ce titre n'existe pas (ou pas de ce type). Essaie la recherche.	このタイトルは存在しません(またはこの種類ではありません)。検索をお試しください。
+Gerade nicht abrufbar	Currently unavailable	Momentanément indisponible	現在取得できません
+Gerade nicht abrufbar – bitte später noch einmal versuchen.	Currently unavailable – please try again later.	Momentanément indisponible – merci de réessayer plus tard.	現在取得できません – 後でもう一度お試しください。
+TMDB bittet gerade um eine Pause – bitte gleich noch einmal versuchen.	TMDB is asking for a short break – please try again in a moment.	TMDB demande une pause – merci de réessayer dans un instant.	TMDB から少し待つよう求められています – しばらくしてからもう一度お試しください。
+Streaming-Angaben:	Streaming information:	Informations de streaming :	配信情報:
+Bilder:	Images:	Images :	画像:
+Nichtkommerziell:	Non-commercial:	Non commercial :	非営利:
+Film	Movie	Film	映画
+Serie	Series	Série	シリーズ
+Staffel	Season	Saison	シーズン
+Staffeln	Seasons	Saisons	シーズン
+Folgen	Episodes	Épisodes	エピソード
+Handlung	Plot	Synopsis	あらすじ
+Beschreibung nur auf Englisch verfügbar.	Description only available in English.	Description disponible uniquement en anglais.	説明は英語のみです。
+Keine Beschreibung vorhanden.	No description available.	Aucune description disponible.	説明はありません。
+Angaben	Details	Informations	詳細
+Regie	Director	Réalisation	監督
+Drehbuch	Screenplay	Scénario	脚本
+Vorlage	Source material	Œuvre originale	原作
+Serienidee	Created by	Idée de la série	シリーズ原案
+Filmidee	Story by	Idée du film	映画原案
+Erstveröffentlichung	First release	Première sortie	初公開
+Sender / Dienst	Network / service	Chaîne / service	放送局・サービス
+Erstausstrahlung	First aired	Première diffusion	初放送
+Letzte Ausstrahlung	Last aired	Dernière diffusion	最終放送
+Nächste Folge	Next episode	Prochain épisode	次回のエピソード
+Originalsprache	Original language	Langue d'origine	原語
+keine Angabe	no information	aucune information	情報なし
+Schlagwörter	Keywords	Mots-clés	キーワード
+Trailer	Trailer	Bande-annonce	予告編
+Trailer bei YouTube ansehen	Watch the trailer on YouTube	Voir la bande-annonce sur YouTube	YouTube で予告編を見る
+Externer Link zu YouTube (US-Anbieter, CLOUD Act). Erst beim Klick verbindest du dich dorthin – GhostMovie bettet nichts ein.	External link to YouTube (US provider, CLOUD Act). You only connect there when you click – GhostMovie embeds nothing.	Lien externe vers YouTube (fournisseur américain, CLOUD Act). Tu ne te connectes qu'au clic – GhostMovie n'intègre rien.	YouTube への外部リンク(米国のプロバイダー、CLOUD Act)。クリックしたときだけ接続されます – GhostMovie は何も埋め込みません。
+Besetzung	Cast	Distribution	キャスト
+Keine Besetzung angegeben.	No cast listed.	Aucune distribution indiquée.	キャストの記載はありません。
+Angaben ohne Gewähr; Rollen können fehlen. Synchronsprecher gibt TMDB nicht verlässlich an.	No guarantee; roles may be missing. TMDB does not reliably list voice actors.	Sans garantie ; des rôles peuvent manquer. TMDB n'indique pas de façon fiable les doubleurs.	情報は無保証で、役名が欠けている場合があります。TMDB は声優を確実には掲載していません。
+Folgen anzeigen	Show episodes	Afficher les épisodes	エピソードを表示
+Keine Staffeln angegeben.	No seasons listed.	Aucune saison indiquée.	シーズンの記載はありません。
+Keine Folgen angegeben.	No episodes listed.	Aucun épisode indiqué.	エピソードの記載はありません。
+Die Folgen dieser Staffel sind gerade nicht abrufbar.	The episodes of this season are currently unavailable.	Les épisodes de cette saison sont momentanément indisponibles.	このシーズンのエピソードは現在取得できません。
+Wo ansehen?	Where to watch?	Où regarder ?	どこで視聴できる?
+Land	Country	Pays	国
+Abo	Subscription	Abonnement	定額
+Gratis	Free	Gratuit	無料
+Mit Werbung	With ads	Avec publicité	広告付き
+Leihen	Rent	Location	レンタル
+Kaufen	Buy	Achat	購入
+Für dieses Land sind bei TMDB keine Streaming-Angaben bekannt.	TMDB has no streaming information for this country.	TMDB n'a pas d'informations de streaming pour ce pays.	この国の配信情報は TMDB にありません。
+Auf TMDB ansehen (externer Link, TMDB/JustWatch)	View on TMDB (external link, TMDB/JustWatch)	Voir sur TMDB (lien externe, TMDB/JustWatch)	TMDB で見る(外部リンク、TMDB/JustWatch)
+Plakate	Posters	Affiches	ポスター
+Hintergrundbilder	Backdrops	Images d'arrière-plan	背景画像
+Keine Bilder vorhanden.	No images available.	Aucune image disponible.	画像はありません。
+Empfehlungen	Recommendations	Recommandations	おすすめ
+Keine Empfehlungen vorhanden.	No recommendations available.	Aucune recommandation disponible.	おすすめはありません。
+Cast	Cast	Distribution	キャスト
+Streaming	Streaming	Streaming	配信
+Bereiche dieses Titels	Sections of this title	Sections de ce titre	このタイトルのセクション
+Seiten	Pages	Pages	ページ
+‹ Zurück	‹ Back	‹ Retour	‹ 戻る
+Weiter ›	Next ›	Suivant ›	次へ ›
+Kein Bild	No image	Pas d'image	画像なし
+Bilder	Images	Images	画像
+Zu viele Anfragen – bitte kurz warten.	Too many requests – please wait a moment.	Trop de requêtes – merci de patienter un instant.	リクエストが多すぎます – 少しお待ちください。
+// P1c – Release-Kalender (ghostmovie.php?v=kalender)
+Release-Kalender	Release calendar	Calendrier des sorties	リリースカレンダー
+Kino, Digital, Serienstarts und neue Folgen – Termine ohne Uhrzeit, Region Deutschland.	Cinema, digital, series premieres and new episodes – dates without a time, region Germany.	Cinéma, numérique, débuts de séries et nouveaux épisodes – dates sans heure, région Allemagne.	劇場公開、デジタル配信、シリーズ開始、新エピソード – 時刻なしの日付、地域: ドイツ。
+Termin	Date type	Type de date	日付の種類
+Ansicht	View	Affichage	表示
+Alle Termine	All dates	Toutes les dates	すべての日付
+Deutschland	Germany	Allemagne	ドイツ
+Alle Länder	All countries	Tous les pays	すべての国
+Kommende Releases	Upcoming releases	Prochaines sorties	公開予定
+Vorheriger Monat	Previous month	Mois précédent	前の月
+Nächster Monat	Next month	Mois suivant	次の月
+Ohne Termin	No date yet	Sans date	日付未定
+Angekündigt, aber noch ohne Datum.	Announced, but no date yet.	Annoncé, mais sans date pour l'instant.	発表済みですが、日付はまだ未定です。
+Kalender abonnieren	Subscribe to the calendar	S'abonner au calendrier	カレンダーを購読
+Öffentlicher Feed ohne Konto und ohne Personenbezug – ganztägige Termine für Kalender-Apps.	Public feed without an account and without personal data – all-day dates for calendar apps.	Flux public sans compte et sans données personnelles – événements sur toute la journée pour les applications de calendrier.	アカウント不要・個人情報なしの公開フィード – カレンダーアプリ向けの終日の予定です。
+Keine Termine für diese Auswahl.	No dates for this selection.	Aucune date pour cette sélection.	この条件に該当する日付はありません。
+Noch kein Abgleich gelaufen ·	No sync has run yet ·	Aucune synchronisation pour l'instant ·	まだ同期が実行されていません ·
+Digital heißt: erhältlich zum Kaufen, Leihen oder Streamen – kein Abo-Start. Serienstarts und Folgen gelten für das Herkunftsland.	Digital means: available to buy, rent or stream – not a subscription launch. Series premieres and episodes refer to the country of origin.	Numérique signifie : disponible à l'achat, à la location ou en streaming – pas un lancement d'abonnement. Les débuts de séries et épisodes concernent le pays d'origine.	デジタルとは、購入・レンタル・ストリーミングで視聴できること – サブスクの開始ではありません。シリーズ開始と各話は制作国のものです。
+Premiere	Premiere	Première	プレミア
+Kino (begrenzt)	Cinema (limited)	Cinéma (limité)	劇場公開（限定）
+Kino	Cinema	Cinéma	劇場公開
+Digital	Digital	Numérique	デジタル
+Disc	Disc	Disque	ディスク
+TV	TV	TV	テレビ
+Serienstart	Series premiere	Début de série	シリーズ開始
+Folge	Episode	Épisode	エピソード
+vorläufig	provisional	provisoire	暫定
+✓ bestätigt	✓ confirmed	✓ confirmé	✓ 確定
+Termine in diesem Monat	Dates this month	Dates de ce mois	今月の日付
+// P1d Konto (Bibliothek, Watchlist, Feeds)
+Privat – nur für dich sichtbar	Private – only visible to you	Privé – visible uniquement par toi	非公開 – あなただけに表示されます
+★ Favoriten	★ Favorites	★ Favoris	★ お気に入り
+Geplant	Planned	Prévu	予定
+Schaue ich	Watching	En cours	視聴中
+Gesehen	Watched	Vu	視聴済み
+Pausiert	Paused	En pause	一時停止
+Abgebrochen	Dropped	Abandonné	中断
+Favorit	Favorite	Favori	お気に入り
+Meine Bewertung (privat)	My rating (private)	Ma note (privée)	自分の評価（非公開）
+Von der Liste entfernen	Remove from list	Retirer de la liste	リストから削除
+Per TMDB-Nummer merken	Add by TMDB number	Ajouter par numéro TMDB	TMDB 番号で追加
+TMDB-Nummer	TMDB number	Numéro TMDB	TMDB 番号
+Meine Einstellungen	My settings	Mes réglages	自分の設定
+Region (Streaming, Termine)	Region (streaming, dates)	Région (streaming, dates)	地域（配信・日程）
+Meine Anbieter (TMDB-Nummern, Komma)	My providers (TMDB numbers, comma)	Mes fournisseurs (numéros TMDB, virgule)	利用中のサービス（TMDB 番号、カンマ区切り）
+Diese Angaben bleiben bei uns – sie gehen nie an TMDB.	This stays with us – it never goes to TMDB.	Ces informations restent chez nous – elles ne vont jamais à TMDB.	この情報は当サイトにのみ保存され、TMDB に送られることはありません。
+📅 Privater Kalender-Feed	📅 Private calendar feed	📅 Flux de calendrier privé	📅 プライベートカレンダーフィード
+Neue Feed-Adresse	New feed address	Nouvelle adresse de flux	新しいフィード URL
+Fortschritt je Folge →	Progress per episode →	Progression par épisode →	エピソードごとの進行状況 →
+bis hierher gesehen	watched up to here	vu jusqu'ici	ここまで視聴済み
+○ offen	○ open	○ à voir	○ 未視聴
+✔ gesehen	✔ watched	✔ vu	✔ 視聴済み
+Noch nichts gemerkt. Öffne einen Film oder eine Serie und wähle „Merken“.	Nothing saved yet. Open a movie or series and choose “Save to list”.	Rien d'enregistré. Ouvre un film ou une série et choisis « Ajouter à la liste ».	まだ何も保存されていません。映画またはシリーズを開いて「リストに追加」を選んでください。
+Einstellungen gespeichert.	Settings saved.	Réglages enregistrés.	設定を保存しました。
+Von deiner Liste entfernt.	Removed from your list.	Retiré de ta liste.	リストから削除しました。
+// P1e – Monats-/Wochentagsnamen und Zeitangaben des Kalenders
+Januar #	January #	janvier #	#年1月
+Februar #	February #	février #	#年2月
+März #	March #	mars #	#年3月
+April #	April #	avril #	#年4月
+Mai #	May #	mai #	#年5月
+Juni #	June #	juin #	#年6月
+Juli #	July #	juillet #	#年7月
+August #	August #	août #	#年8月
+September #	September #	septembre #	#年9月
+Oktober #	October #	octobre #	#年10月
+November #	November #	novembre #	#年11月
+Dezember #	December #	décembre #	#年12月
+Montag	Monday	lundi	月曜日
+Montag, #	Monday, #	lundi, #	#（月曜日）
+Mo	Mo	lu	月
+Dienstag	Tuesday	mardi	火曜日
+Dienstag, #	Tuesday, #	mardi, #	#（火曜日）
+Di	Tu	ma	火
+Mittwoch	Wednesday	mercredi	水曜日
+Mittwoch, #	Wednesday, #	mercredi, #	#（水曜日）
+Mi	We	me	水
+Donnerstag	Thursday	jeudi	木曜日
+Donnerstag, #	Thursday, #	jeudi, #	#（木曜日）
+Do	Th	je	木
+Freitag	Friday	vendredi	金曜日
+Freitag, #	Friday, #	vendredi, #	#（金曜日）
+Fr	Fr	ve	金
+Samstag	Saturday	samedi	土曜日
+Samstag, #	Saturday, #	samedi, #	#（土曜日）
+Sa	Sa	sa	土
+Sonntag	Sunday	dimanche	日曜日
+Sonntag, #	Sunday, #	dimanche, #	#（日曜日）
+So	Su	di	日
+morgen	tomorrow	demain	明日
+gestern	yesterday	hier	昨日
+vor # Tagen	# days ago	il y a # jours	# 日前
+# weitere	# more	# autres	他 # 件
+verschoben von #	moved from #	déplacé depuis #	# から変更
+// P1e – weitere Texte (Kalender, Bibliothek, Quellen, Regionen)
+Kino (begrenzt) / Kino	Cinema (limited) / Cinema	Cinéma (limité) / Cinéma	劇場公開（限定）／劇場公開
+themoviedb.org (Logo folgt	themoviedb.org (logo to follow	themoviedb.org (logo à venir	themoviedb.org（ロゴは後日追加
+Alle Abrufe macht nur unser Server – deine IP-Adresse und deine Kontodaten gehen nie an TMDB	Only our server makes the requests – your IP address and account data never go to TMDB	Seul notre serveur effectue les requêtes – ton adresse IP et tes données de compte ne vont jamais à TMDB	リクエストはすべて当サーバーだけが行います – あなたの IP アドレスやアカウント情報が TMDB に送られることはありません
+Staffel #	Season #	Saison #	シーズン #
+erkannt über Genre Animation und Originalsprache Japanisch	detected by genre Animation and original language Japanese	reconnu par le genre Animation et la langue d’origine japonaise	ジャンル「アニメーション」と原語の日本語で判別
+von der Moderation eingestuft	classified by the moderators	classé par la modération	モデレーションが分類
+Release-Termine deiner Merkliste als Kalender-Abo (ICS) für Handy, Thunderbird oder GhostCloud. Die Adresse ist wie ein Passwort: nur du kennst sie, du kannst sie jederzeit widerrufen.	Release dates of your watch list as a calendar subscription (ICS) for your phone, Thunderbird or GhostCloud. The address works like a password: only you know it, and you can revoke it at any time.	Dates de sortie de ta liste de suivi sous forme d’abonnement de calendrier (ICS) pour ton téléphone, Thunderbird ou GhostCloud. L’adresse est comme un mot de passe : toi seul·e la connais et tu peux la révoquer à tout moment.	ウォッチリストの公開日をカレンダー購読（ICS）として、スマートフォン、Thunderbird、GhostCloud で利用できます。このアドレスはパスワードと同じ扱いです。あなただけが知っており、いつでも無効にできます。
+Name (z. B. „Handy“)	Name (e.g. “Phone”)	Nom (p. ex. « Téléphone »)	名前（例: 「スマホ」）
+Datenexport und Löschung deiner GhostMovie-Daten findest du im Datenschutz-Center deines Kontos.	You can export and delete your GhostMovie data in the privacy center of your account.	Tu peux exporter et supprimer tes données GhostMovie dans le centre de confidentialité de ton compte.	GhostMovie のデータのエクスポートと削除は、アカウントのプライバシーセンターで行えます。
+(themoviedb.org) – nur lesend, nur von unserem Server abgerufen.	(themoviedb.org) – read-only, fetched by our server only.	(themoviedb.org) – en lecture seule, uniquement récupéré par notre serveur.	（themoviedb.org）– 読み取り専用で、当サーバーだけが取得します。
+geliefert über	provided via	fourni via	提供元:
+Nur Anbieter-Gruppen, keine Preise, keine Direktlinks	Provider groups only, no prices, no direct links	Seulement les groupes de fournisseurs, pas de prix, pas de liens directs	提供元のグループのみ。価格や直接リンクはありません
+Plakate und Fotos stammen von TMDB, werden aber über GhostMovie geladen und bei uns zwischengespeichert – deine Adresse geht nie an TMDB.	Posters and photos come from TMDB but are loaded through GhostMovie and cached on our server – your address never goes to TMDB.	Les affiches et photos viennent de TMDB, mais sont chargées via GhostMovie et mises en cache chez nous – ton adresse n’est jamais transmise à TMDB.	ポスターや写真は TMDB のものですが、GhostMovie 経由で読み込み、当サーバーに一時保存します。あなたのアドレスが TMDB に送られることはありません。
+Daten von TMDB halten wir höchstens 150 Tage zwischen (TMDB erlaubt höchstens 6 Monate).	We keep TMDB data cached for at most 150 days (TMDB allows at most 6 months).	Nous conservons les données de TMDB au plus 150 jours en cache (TMDB autorise 6 mois au maximum).	TMDB のデータは最長 150 日間だけ一時保存します（TMDB は最長 6 か月まで許可）。
+GhostMovie ist werbefrei und nicht auf Einnahmen ausgerichtet.	GhostMovie is ad-free and not run for revenue.	GhostMovie est sans publicité et n’est pas conçu pour générer des revenus.	GhostMovie は広告なしで、収益を目的としていません。
+Deine IP-Adresse und deine Kontodaten gehen nie an TMDB. Suchbegriffe werden nicht gespeichert.	Your IP address and account data never go to TMDB. Search terms are not stored.	Ton adresse IP et tes données de compte ne vont jamais à TMDB. Les termes de recherche ne sont pas enregistrés.	あなたの IP アドレスやアカウント情報が TMDB に送られることはありません。検索語は保存されません。
+Deutschland (DE)	Germany (DE)	Allemagne (DE)	ドイツ (DE)
+Österreich (AT)	Austria (AT)	Autriche (AT)	オーストリア (AT)
+Schweiz (CH)	Switzerland (CH)	Suisse (CH)	スイス (CH)
+USA (US)	USA (US)	États-Unis (US)	米国 (US)
+Großbritannien (GB)	United Kingdom (GB)	Royaume-Uni (GB)	英国 (GB)
+Frankreich (FR)	France (FR)	France (FR)	フランス (FR)
+Japan (JP)	Japan (JP)	Japon (JP)	日本 (JP)
+Niederlande (NL)	Netherlands (NL)	Pays-Bas (NL)	オランダ (NL)
+Italien (IT)	Italy (IT)	Italie (IT)	イタリア (IT)
+Spanien (ES)	Spain (ES)	Espagne (ES)	スペイン (ES)

@@ -1,0 +1,80 @@
+{
+ "page": 1,
+ "total_pages": 3,
+ "total_results": 55,
+ "results": [
+  {
+   "id": 353486,
+   "title": "Testfilm Alpha",
+   "original_title": "Test Film Alpha",
+   "original_language": "en",
+   "genre_ids": [
+    12
+   ],
+   "release_date": "2026-12-24",
+   "poster_path": "/abcdefgh12345.jpg",
+   "vote_average": 7.1,
+   "vote_count": 10,
+   "popularity": 9.5,
+   "adult": false
+  },
+  {
+   "id": 5001,
+   "title": "Testanime Film",
+   "original_title": "テストアニメ",
+   "original_language": "ja",
+   "genre_ids": [
+    16,
+    14
+   ],
+   "release_date": "2026-07-01",
+   "poster_path": "/animefilm11111.jpg",
+   "vote_average": 8.0,
+   "vote_count": 50,
+   "popularity": 20,
+   "adult": false
+  },
+  {
+   "id": 5002,
+   "title": "Zeichentrick Englisch",
+   "original_title": "Cartoon",
+   "original_language": "en",
+   "genre_ids": [
+    16
+   ],
+   "release_date": "2026-06-01",
+   "poster_path": "/cartoon111111.jpg",
+   "vote_average": 6.0,
+   "vote_count": 5,
+   "popularity": 3,
+   "adult": false
+  },
+  {
+   "id": 5004,
+   "title": "Japanischer Realfilm",
+   "original_title": "実写",
+   "original_language": "ja",
+   "genre_ids": [
+    18
+   ],
+   "release_date": "2026-05-01",
+   "poster_path": null,
+   "vote_average": 0,
+   "vote_count": 0,
+   "popularity": 1,
+   "adult": false
+  },
+  {
+   "id": 999001,
+   "title": "Attrappe Nur Erwachsene",
+   "genre_ids": [],
+   "adult": true
+  },
+  {
+   "id": 999002,
+   "title": "Attrappe Text-Adult",
+   "genre_ids": [],
+   "adult": "true"
+  }
+ ]
+}

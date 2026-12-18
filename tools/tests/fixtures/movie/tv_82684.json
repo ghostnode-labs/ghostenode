@@ -1,0 +1,22 @@
+{
+ "id": 82684,
+ "name": "Testserie Beta",
+ "original_name": "テストシリーズ",
+ "original_language": "ja",
+ "overview": "Eine erfundene Serie für die Tests.",
+ "first_air_date": "2026-10-03",
+ "genres": [
+  {
+   "id": 16,
+   "name": "Animation"
+  }
+ ],
+ "origin_country": [
+  "JP"
+ ],
+ "status": "Returning Series",
+ "number_of_seasons": 2,
+ "vote_average": 8.3,
+ "vote_count": 120,
+ "poster_path": "/zyxwvuts98765.jpg"
+}
