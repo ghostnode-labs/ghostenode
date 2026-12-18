@@ -107,7 +107,7 @@ $video = $vcOn || $preview;
     <p>Ausweis-Prüfung mit kurzem Video durch die Besitzerin von GhostNode – ein <b>freiwilliger Rückfall-Weg</b>, falls die Bestätigung über VRChat bei dir nicht klappt.</p>
     <p class="a18-state">
     <?php if ($preview): ?><span class="a18-muted">Vorschau – hier steht sonst der Stand der eigenen Anfrage.</span>
-    <?php elseif (!empty($st['verified'])): ?><span class="a18-ok">✔ Du bist Verified 18+<?php echo !empty($st['manual']) ? ' (manuell freigegeben)' : ''; ?> – gültig bis <?php echo $h(date('d.m.Y', (int)$st['until'])); ?>.</span>
+    <?php elseif (!empty($st['verified'])): ?><span class="a18-ok">✔ Du bist Verified 18+ – gültig bis <?php echo $h(date('d.m.Y', (int)$st['until'])); ?>.</span>
     <?php elseif ($open): ?><span class="a18-wait">⏳ Deine Anfrage<?php echo ($ov = vc_for_request((int)$open['id'])) && (string)$ov['file'] !== '' ? ' (mit Video)' : ''; ?> vom <?php echo $h(date('d.m.Y H:i', (int)$open['created'])); ?> wartet auf die Prüfung. Spätestens am <?php echo $h(date('d.m.Y', (int)$open['created'] + IDC_KEEP_DAYS * 86400)); ?> wird die Kopie gelöscht.</span>
     <?php elseif ($last && $last['status'] === 'rejected'): ?><span class="a18-bad">✖ Zuletzt nicht bestätigt (<?php echo $h(date('d.m.Y', (int)$last['decided_at'])); ?>): <?php echo $h($last['reason']); ?> – die Kopie ist gelöscht.</span>
     <?php elseif ($last && $last['status'] === 'expired'): ?><span class="a18-bad">⌛ Deine letzte Anfrage wurde nach <?php echo IDC_KEEP_DAYS; ?> Tagen ohne Entscheidung gelöscht.</span>

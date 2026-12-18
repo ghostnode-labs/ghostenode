@@ -92,6 +92,8 @@ Einstellungen
            zahlen | benutzer suche TEXT|antraege|rolle NAME admin|moderator|keine|sperren|entsperren|bestaetigen|freigeben NAME
                                                    🧩 Konten verwalten (wie Zentrale → Dienste; nie Owner, nie Rollen des Webseiten-Abgleichs)
            domain liste|sperren D|freigeben D | pflege cache|medien TAGE | admin-abgleich | einstellen --registrierung=aus|pruefung|offen
+           regeln                                  📜 Regeln aus der Regel-Zentrale übernehmen (auch: pixelfed regeln · darkroom regeln (nur 18+) ·
+                                                   matrix regeln sfw|18 = Regel-Raum bzw. 🔞-Räume); Text kommt nie über die Befehlszeile
            fetcher [status|an [@konto …] [--neu]|aus [@konto …]]   🤖 FediFetcher: holt fehlende Antworten/Beiträge (nur lesen, alle 15 min;
                                                    Vorgabe Konto der Besitzerin; Not-Aus/Wartung der Webseite → übersprungen)
   docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-

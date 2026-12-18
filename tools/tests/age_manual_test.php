@@ -114,7 +114,7 @@ $a = $acc('ann');
 t(strpos($m, 'manuell freigegeben bis') !== false && sv_stepup_ok($uO), 'Besitzerin mit Passwort + 2FA → freigegeben (Bestätigung gilt danach 5 Minuten)');
 t($a['age_src'] === 'manual' && $a['age_status'] === 'manuell' && (int)$a['age_manual_until'] === (int)$a['age_until'] && (int)$a['age_until'] >= time() + 30 * 86400 - 5 && (int)$a['age_until'] <= time() + 30 * 86400
     && strpos($a['age_manual_by'], 'Besitzerin') === 0 && $a['age_manual_note'] === $ok['note'] && (int)$a['nsfw_on'] === 0, 'gespeichert: age_src manual, bis, von, Notiz, Status „manuell“, NSFW bleibt aus');
-t(nx_verified18($a) && !nx_nsfw_allowed($a) && nx_public($a)['verified18'] && nx_public($a)['age_manual'] && !nx_public($a)['nsfw_on'], 'Verified 18+ zählt, NSFW schaltet die Person selbst ein');
+t(nx_verified18($a) && !nx_nsfw_allowed($a) && nx_public($a)['verified18'] && nx_public($a)['age_manual'] === false && !nx_public($a)['nsfw_on'], 'Verified 18+ zählt (Apps sehen es wie normales Verified 18+, Besitzerin 2026-12-18), NSFW schaltet die Person selbst ein');
 t($audits('Nexus: 18+ manuell vergeben (Besitzerin)') === 1 && $nwlogs('Besitzerin: Verified 18+ manuell vergeben', $V['ann']) === 1
     && (int)$one($db, "SELECT COUNT(*) FROM admin_audit WHERE action = 'Nexus: 18+ manuell vergeben (Besitzerin)'") === 1, 'Vergabe: Sicherheits-Audit + Nexus-Protokoll + Audit-Log (wer, Ziel, Tage, Notiz)');
 t(strpos((string)$one($db, "SELECT detail FROM event_log WHERE action = 'Nexus: 18+ manuell vergeben (Besitzerin)'"), '30 Tage') !== false
@@ -252,9 +252,11 @@ auth_start_session($uO); current_user(true); $_SESSION['sv_stepup'] = ['uid' => 
 admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok);
 ob_start(); admin_nexus_view('nx_accounts'); $h = ob_get_clean();
 t(strpos($h, 'name="action" value="nx_age_grant"') !== false && strpos($h, 'nachweislich volljährig') !== false && strpos($h, 'max="90"') !== false && strpos($h, 'Wie geprüft?') !== false && strpos($h, 'persönlich sicher kennst') !== false, 'Zentrale (Besitzerin): Formular mit Hilfetext, Notiz, Haken, max. 90 Tage');
-t(strpos($h, '18+ manuell bis ' . date('d.m.Y', (int)$acc('tam')['age_manual_until'])) !== false && strpos($h, 'von Besitzerin') !== false, 'Konten-Liste: Abzeichen „18+ manuell bis …“ mit von/Notiz');
+t(strpos($h, 'Verified 18+ (* bis ' . date('d.m.Y', (int)$acc('tam')['age_manual_until']) . ')') !== false && strpos($h, 'von Besitzerin') !== false, 'Konten-Liste (Zentrale): Abzeichen „Verified 18+ (* bis …)“ mit von/Notiz');
 $me = (string)file_get_contents(__DIR__ . '/../../me.php') . (string)file_get_contents(__DIR__ . '/../../inc/modules/me.php');   // Karte: me_age_card()
-t(strpos($me, '18+ manuell freigegeben bis') !== false && strpos($me, '(von der Besitzerin)') !== false, 'me.php#age zeigt die manuelle Freigabe');
+t(strpos($me, '18+ manuell freigegeben bis') === false && strpos($me, '(von der Besitzerin)') === false, 'me.php#age zeigt eine manuelle Freigabe wie normales Verified 18+ (Stern nur in der Zentrale)');
+$a18 = (string)file_get_contents(__DIR__ . '/../../alter18.php');
+t(strpos($a18, 'manuell freigegeben') === false, 'alter18.php zeigt eine manuelle Freigabe wie normales Verified 18+');
 
 echo "\n$n Tests, $fails Fehler ($engine)\n";
 exit($fails ? 1 : 0);
