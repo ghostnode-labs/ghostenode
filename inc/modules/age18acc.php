@@ -128,15 +128,15 @@ function acc18_self_state(int $uid): ?array {
  * Frische Bestätigung (sv_stepup_ok, 5 Minuten) oder hier Passwort + zweiter Faktor (sv_stepup: protokolliert, bremst).
  * 🛡 Zweiter Faktor (Besitzerin 2026-12-18): echte 2FA (Code, Passkey, Sicherheitsschlüssel) ODER die Anfrage kommt über ihr EIGENES, an ihr
  * Konto gebundenes GhostVPN-Gerät (inc/modules/ghostvpn.php, vpn_own_peer – Besitz des Geräteschlüssels). Das Passwort bleibt immer Pflicht.
- * Die übrigen Ausnahmen (RootAdmin/SuperAdmin, GhostVPN-Geräte, 2FA-Einstellungen) prüfen sv_stepup_ok($u, true) – dort zählt GhostVPN nie.
+ * Seit #115 gilt das im ganzen Admin (vpn_2fa_peer); Ausnahmen (2FA-Einstellungen, GhostVPN senken) prüfen sv_stepup_ok($u, '2fa'|'vpn').
  * $what: Text für die Meldung („eine manuelle 18+-Freigabe“, „18++“). Wirft Acc18Error.
  */
 function adult_stepup_require(array $me, array $in, string $what): void {
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
     if (sv_stepup_ok($me)) return;   // auch eine Bestätigung über das eigene GhostVPN-Gerät (gilt nur, solange die Anfrage noch darüber kommt)
-    $vpn = function_exists('vpn_own_peer') && vpn_own_peer($me) !== null;
+    $vpn = function_exists('vpn_counts_as_2fa') && vpn_counts_as_2fa($me, 'age18');
     if ((string)($in['password'] ?? '') === '') throw new Acc18Error($vpn ? 'Bitte mit deinem Passwort bestätigen (GhostVPN-Gerät erkannt) – nötig für ' . $what . '.' : 'Bitte mit Passwort und 2FA bestätigen – nötig für ' . $what . '.');
-    try { sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok'])); }   // ohne Code: zählt das eigene GhostVPN-Gerät
+    try { sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']), 'age18'); }   // ohne Code: zählt das eigene GhostVPN-Gerät
     catch (InvalidArgumentException $e) { throw new Acc18Error($e->getMessage()); }
 }
 

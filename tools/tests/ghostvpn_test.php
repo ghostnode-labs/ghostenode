@@ -3,7 +3,8 @@
 /**
  * Tests: 🛡 GhostVPN – Webseiten-Seite (inc/modules/ghostvpn.php, inc/admin/ghostvpn_card.php, Migration 18) – nur Attrappen, keine echten Schlüssel.
  * VPN-Erkennung nur aus REMOTE_ADDR (Kopf-Spoofing zählt nie), Bindung Peer↔Konto (fremder Peer zählt nicht), entzogene Peers, Wand aus/Hinweis/Pflicht
- * (RootAdmin/SuperAdmin herunter, Besitzerin nie, oauth.php/CLI nie), Step-up über GhostVPN (Ausnahmen bleiben echte 2FA, fester Boden),
+ * (RootAdmin/SuperAdmin herunter, Besitzerin nie, oauth.php/CLI nie), Step-up über GhostVPN (#115: im ganzen Admin inkl. festem Boden; Ausnahmen
+ * 2FA-Einstellungen und GhostVPN senken bleiben echte 2FA; 🔞-Räume nach Not-Aus nur die Besitzerin über ihr Gerät),
  * 18+/18++-Step-up (adult_stepup_require) mit GhostVPN, Notfall-Login 3FA (alle drei Faktoren, nur Besitzerin, Rate-Limit, Notfallcode einmal,
  * Auto-Wiedereinschalten, Audit, Mail), Konsole (Modus, Wand, Notfallcode, Konto-Prüfung).
  *   php tools/tests/ghostvpn_test.php                    (SQLite)
@@ -145,41 +146,55 @@ unset($GLOBALS['__vpn_now']);
 set_setting('vpn_modus', 'hinweis');
 $web($SA, '10.77.0.2'); unset($_SESSION['sv_stepup']);
 $m = sv_stepup($u($SA), $PW, '');
-t(str_contains($m, 'GhostVPN') && ($_SESSION['sv_stepup']['kind'] ?? '') === 'vpn' && sv_stepup_ok($u($SA)) && !sv_stepup_ok($u($SA), true), 'Passwort + eigenes Gerät → Step-up (Art „vpn“), zählt nicht als echte 2FA');
-t(!twofa_fresh_ok($u($SA)) && twofa_floor_reason($u($SA)) !== '', 'fester Boden (twofa_fresh_ok): GhostVPN zählt nie');
+t(str_contains($m, 'GhostVPN') && ($_SESSION['sv_stepup']['kind'] ?? '') === 'vpn' && sv_stepup_ok($u($SA)) && sv_stepup_ok($u($SA), 'rootadmin') && !sv_stepup_ok($u($SA), '2fa') && !sv_stepup_ok($u($SA), 'vpn') && !sv_stepup_ok($u($SA), true),
+  'Passwort + eigenes Gerät → Step-up (Art „vpn“): gilt im Admin, nicht in den Ausnahmen (2FA-Einstellungen, GhostVPN; true = Ausnahme)');
+t(twofa_fresh_ok($u($SA)) && twofa_floor_reason($u($SA)) === '' && !twofa_fresh_ok($u($SA), '2fa') && twofa_floor_reason($u($SA), '2fa') !== '', '#115 fester Boden (twofa_fresh_ok): GhostVPN zählt – außer beim 2FA-Hebel');
 t(empty($_SESSION['auth']['factors']) || !in_array('totp', (array)$_SESSION['auth']['factors'], true), 'Login-2FA der Sitzung bleibt unverändert');
-$at($PUBLIC); t(!sv_stepup_ok($u($SA)), 'VPN verlassen → Bestätigung über GhostVPN gilt nicht mehr');
+$at($PUBLIC); t(!sv_stepup_ok($u($SA)) && !twofa_fresh_ok($u($SA)), 'VPN verlassen → Bestätigung über GhostVPN gilt nicht mehr');
 $at('10.77.0.2'); t(sv_stepup_ok($u($SA)), 'zurück über das Gerät → gilt wieder (innerhalb 5 Minuten)');
+unset($GLOBALS['__vpn_web']); t(!sv_stepup_ok($u($SA)) && !vpn_counts_as_2fa($u($SA)), 'CLI-Kontext (root/Cron) → GhostVPN zählt nie'); $GLOBALS['__vpn_web'] = 1;
+t(!vpn_counts_as_2fa($u($SA) + ['preview' => 1]) && !vpn_counts_as_2fa(['active' => 0] + $u($SA)), '„Ansicht als Rolle“ bzw. inaktives Konto → nie');
 unset($_SESSION['sv_stepup']);
 t(throws(fn() => sv_stepup($u($SA), 'falsch', '')) && empty($_SESSION['sv_stepup']), 'falsches Passwort über VPN → abgelehnt');
-t(throws(fn() => sv_stepup($u($SA), $PW, '', false, true)) && empty($_SESSION['sv_stepup']), 'Ausnahme ($mfaOnly): VPN zählt nicht');
+t(throws(fn() => sv_stepup($u($SA), $PW, '', false, '2fa')) && throws(fn() => sv_stepup($u($SA), $PW, '', false, 'vpn')) && throws(fn() => sv_stepup($u($SA), $PW, '', false, true)) && empty($_SESSION['sv_stepup']), 'Ausnahmen (2fa, vpn, true): VPN zählt nicht');
 t(throws(fn() => sv_stepup($u($SA), $PW, '000000')) && empty($_SESSION['sv_stepup']), 'über VPN, aber falscher Code eingegeben → Fehlversuch (nie still übergangen)');
 $at($PUBLIC); t(throws(fn() => sv_stepup($u($SA), $PW, '')) && empty($_SESSION['sv_stepup']), 'ohne VPN und ohne Code → abgelehnt');
 $at('10.77.0.3'); t(throws(fn() => sv_stepup($u($SA), $PW, '')) && empty($_SESSION['sv_stepup']), 'über das Gerät der Besitzerin → abgelehnt (fremder Peer)');
 $at($PUBLIC, $spoof); t(throws(fn() => sv_stepup($u($SA), $PW, '')) && empty($_SESSION['sv_stepup']), 'Kopf-Spoofing → abgelehnt');
-$at('10.77.0.2');
-$fields = sv_stepup_fields($u($SA)); $fieldsMfa = sv_stepup_fields($u($SA), true);
-t(str_contains($fields, 'GhostVPN-Gerät') && str_contains($fields, 'data-wa-optional') && !str_contains($fieldsMfa, 'GhostVPN-Gerät') && str_contains($fieldsMfa, ' required placeholder="2FA-Code"'), 'Felder: über VPN Code optional + Hinweis; Ausnahmen verlangen den Code');
-// Ausnahmen
-sv_stepup($u($SA), $PW, '');
+$at('10.77.0.2'); site_db()->exec('DELETE FROM login_attempts');   // Fehlversuche der Prüfungen oben zurücksetzen (Bremse)
+$a2 = $audits('2FA via GhostVPN-Gerät sa-handy ersetzt');
+sv_stepup($u($SA), $PW, '', false, 'admingeraete');
+t($audits('2FA via GhostVPN-Gerät sa-handy ersetzt') === $a2 + 1, 'Audit: „2FA via GhostVPN-Gerät sa-handy ersetzt“');
+$fields = sv_stepup_fields($u($SA), 'rootadmin'); $fieldsMfa = sv_stepup_fields($u($SA), '2fa');
+t(str_contains($fields, '🛡 GhostVPN-Gerät ersetzt den 2FA-Code') && !str_contains($fields, 'name="code"') && str_contains($fields, 'name="password"')
+  && !str_contains($fieldsMfa, 'GhostVPN-Gerät') && str_contains($fieldsMfa, ' required placeholder="2FA-Code"'), 'Felder: über VPN Hinweis statt Code-Feld (Passwort bleibt); Ausnahmen verlangen den Code');
+// #115: früher Ausnahmen, jetzt überspringbar (RootAdmin/SuperAdmin, fester Boden) – Ausnahmen bleiben 2FA-Einstellungen und GhostVPN
 auth_start_session($u($SA)); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $SA, 'until' => time() + 300, 'kind' => 'vpn', 'peer' => $P_SA];
-t(!admin_roles_ctx()['stepup'], 'SuperAdmin vergeben/entziehen: Bestätigung über GhostVPN reicht nicht');
+t(admin_roles_ctx()['stepup'], 'SuperAdmin vergeben/entziehen: Bestätigung über GhostVPN reicht (#115)');
 $web($R, '10.77.0.130'); auth_start_session($u($R)); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $R, 'until' => time() + 300, 'kind' => 'vpn', 'peer' => $P_R];
-t(throws(fn() => sv_su_check('superuser_del', 'irgendwer', $u($R), null), '/GhostVPN zählt hier nicht/'), 'RootAdmin ernennen/entfernen: GhostVPN zählt nicht (echte 2FA)');
+t(!throws(fn() => sv_su_check('superuser_del', 'irgendwer', $u($R), null), '/Passwort und 2FA/'), 'RootAdmin ernennen/entfernen: GhostVPN ersetzt den Code (#115)');
 t(throws(fn() => twofa_request($u($R), 'besitzerin mit-2fa')), '2FA-Einstellungen: GhostVPN zählt nicht');
-t(throws(fn() => bk_need_stepup(), '/Passwort und 2FA/'), 'fester Boden: Cloud-Zugänge – GhostVPN zählt nicht');
-t(throws(fn() => dst_request_check('mastodon zahlen', null, $u($R)), '/Passwort und 2FA/'), 'fester Boden: Dienste – GhostVPN zählt nicht');
+t(!throws(fn() => bk_need_stepup()), 'fester Boden: Cloud-Zugänge – GhostVPN zählt (#115)');
+t(!throws(fn() => dst_request_check('mastodon zahlen', null, $u($R)), '/Passwort und 2FA/'), 'fester Boden: Dienste – GhostVPN zählt (#115)');
 $floorSrc = (string)file_get_contents(__DIR__ . '/../../inc/admin/admindev_tab.php');
-t(str_contains($floorSrc, 'if (!sv_stepup_ok($me, true)) sv_stepup($me, (string)($in[\'password\'] ?? \'\'), (string)($in[\'code\'] ?? \'\'), !empty($in[\'wa_ok\']), true);'), 'fester Boden: Admin-Geräte ausstellen nur mit echter 2FA');
-// Not-Aus-Sperre der 🔞-Räume aufheben (Besitzerin): GhostVPN zählt nicht
-$web($O, '10.77.0.3'); auth_start_session($u($O)); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300, 'kind' => 'vpn', 'peer' => $P_O];
-t(sv_stepup_ok($u($O)) && throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben']), '/Passwort und 2FA/') && throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben', 'password' => $PW]), '/2FA/'),
-  'Not-Aus-Sperre aufheben (🔞-Räume): Bestätigung über GhostVPN bzw. Passwort + Gerät reicht nicht');
+t(str_contains($floorSrc, "if (!sv_stepup_ok(\$me, 'admingeraete')) sv_stepup("), 'Admin-Geräte ausstellen: Passwort + 2FA oder eigenes GhostVPN-Gerät (#115)');
+$at('10.77.0.2'); t(!sv_stepup_ok($u($R)), 'Bestätigung über GhostVPN, Anfrage aber über ein fremdes Gerät → gilt nicht');
+$at('10.77.0.130');
+// 🔞-Räume nach Not-Aus freigeben: NUR die Besitzerin, NUR über ihr eigenes Gerät, dann ohne weitere Abfrage
+t(throws(fn() => admin_chat18_post($u($R), ['op' => 'freigeben']), '/nur die Besitzerin/'), '🔞-Freigabe nach Not-Aus: RootAdmin über eigenes Gerät → abgelehnt');
+$web($O, $PUBLIC); auth_start_session($u($O)); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300, 'kind' => 'mfa'];
+t(throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben', 'password' => $PW]), '/GhostVPN-Gerät/'), '🔞-Freigabe: Besitzerin ohne VPN → abgelehnt (auch mit Passwort + echter 2FA)');
+$at('10.77.0.2'); t(throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben']), '/GhostVPN-Gerät/'), '🔞-Freigabe: Besitzerin über fremdes Gerät → abgelehnt');
+$web($O, '10.77.0.3'); unset($_SESSION['sv_stepup']); $a3 = $audits('2FA via GhostVPN-Gerät owner-handy ersetzt');
+t(is_string(admin_chat18_post($u($O), ['op' => 'freigeben'])) && $audits('2FA via GhostVPN-Gerät owner-handy ersetzt') === $a3 + 1 && empty($_SESSION['sv_stepup']),
+  '🔞-Freigabe: Besitzerin über ihr eigenes Gerät → ohne weitere Abfrage (Audit)');
 $web($R, '10.77.0.130'); auth_start_session($u($R)); current_user(true);
 $_SESSION['sv_stepup'] = ['uid' => $R, 'until' => time() + 300, 'kind' => 'mfa'];
-t(sv_stepup_ok($u($R), true) && twofa_fresh_ok($u($R)), 'echte 2FA (Art „mfa“) gilt überall');
+t(sv_stepup_ok($u($R), '2fa') && twofa_fresh_ok($u($R), '2fa'), 'echte 2FA (Art „mfa“) gilt überall');
 $_SESSION['sv_stepup'] = ['uid' => $R, 'until' => time() + 300];
 t(sv_stepup_ok($u($R), true), 'ältere Bestätigung ohne Art = echte 2FA');
+$vsrc = (string)file_get_contents(__DIR__ . '/../../inc/modules/ghostvpn.php');
+t(substr_count($vsrc, 'function vpn_2fa_peer(') === 1 && array_keys(VPN_2FA_AUSNAHMEN) === ['2fa', 'vpn'], 'EINE Stelle (vpn_2fa_peer), Ausnahmen: 2FA-Einstellungen und GhostVPN');
 
 // ---------- 18+/18++: Passwort + 2FA ODER eigenes GhostVPN-Gerät ----------
 $web($O, '10.77.0.3'); auth_start_session($u($O)); current_user(true); unset($_SESSION['sv_stepup']);
@@ -197,10 +212,11 @@ t(substr_count($fresh, 'function adult_stepup_require') === 1 && str_contains((s
 // ---------- Entzug ----------
 $web($SA, '10.77.0.2'); auth_start_session($u($SA)); current_user(true); unset($_SESSION['sv_stepup']);
 t(throws(fn() => vpn_revoke($u($SA), 'owner-handy'), '/Fremde Geräte/'), 'fremdes Gerät entziehen → nur die Besitzerin');
-t(throws(fn() => vpn_revoke($u($SA), 'sa-handy'), '/echter 2FA/'), 'eigenes Gerät entziehen ohne echte 2FA → abgelehnt');
-$_SESSION['sv_stepup'] = ['uid' => $SA, 'until' => time() + 300, 'kind' => 'vpn', 'peer' => $P_SA];
-t(throws(fn() => vpn_revoke($u($SA), 'sa-handy'), '/echter 2FA/'), 'Entziehen: Bestätigung über GhostVPN reicht nicht');
-$_SESSION['sv_stepup'] = ['uid' => $SA, 'until' => time() + 300, 'kind' => 'mfa'];
+t(throws(fn() => vpn_revoke($u($SA), 'sa-handy'), '/Passwort und 2FA/'), 'eigenes Gerät entziehen ohne Bestätigung → abgelehnt');
+$web($O, '10.77.0.3'); auth_start_session($u($O)); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300, 'kind' => 'vpn', 'peer' => $P_O];
+t(throws(fn() => vpn_revoke($u($O), 'sa-handy'), '/echter 2FA/') && vpn_own_peer($u($SA)) === null, 'Gerät eines anderen Kontos entziehen (Besitzerin): Bestätigung über GhostVPN reicht nicht');
+$web($SA, '10.77.0.2'); auth_start_session($u($SA)); current_user(true);
+$_SESSION['sv_stepup'] = ['uid' => $SA, 'until' => time() + 300, 'kind' => 'vpn', 'peer' => $P_SA];   // #115: eigenes Gerät auch über GhostVPN
 $mails = []; $GLOBALS['__vpn_mail'] = function ($to, $s, $txt) use (&$mails) { $mails[] = [$to, $s, $txt]; return true; };
 $m = vpn_revoke($u($SA), 'sa-handy');
 t(str_contains($m, 'entzogen') && vpn_own_peer($u($SA)) === null && is_file(VPN_SPOOL . '/sa-handy.entzug') && in_array($P_SA, vpn_revoked_pubs(), true), 'Entzug wirkt sofort (Webseite) + Anstoß für den Root-Abgleich');
@@ -219,7 +235,11 @@ t(str_contains(vpn_set_mode($u($O), 'pflicht', 12), 'Pflicht') && vpn_mode() ===
 t(throws(fn() => vpn_set_mode($u($O), 'pflicht', 999)), 'Notfall-Dauer > 168 h → abgelehnt');
 $at($PUBLIC); t(throws(fn() => vpn_set_mode($u($O), 'hinweis'), '/3FA/') && vpn_mode() === 'pflicht', 'Wand senken ohne VPN → nur über den Notfall-Login (3FA)');
 $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300, 'kind' => 'vpn', 'peer' => $P_O];
-$at('10.77.0.3'); t(throws(fn() => vpn_set_mode($u($O), 'hinweis'), '/echter 2FA/'), 'Schalter: Bestätigung über GhostVPN reicht nicht');
+$at('10.77.0.3'); t(throws(fn() => vpn_set_mode($u($O), 'hinweis'), '/echter 2FA/') && vpn_mode() === 'pflicht', 'Schalter senken: Bestätigung über GhostVPN reicht nicht');
+vpn_console_mode('aus');
+t(throws(fn() => vpn_set_mode($u($O), 'hinweis', 48), '/echter 2FA/') && vpn_mode() === 'aus', 'Schalter: Notfall-Dauer verlängern über GhostVPN → echte 2FA');
+t(str_contains(vpn_set_mode($u($O), 'hinweis'), 'Hinweis') && vpn_mode() === 'hinweis', '#115 Schutz erhöhen (aus → Hinweis) über das eigene Gerät: GhostVPN reicht');
+vpn_console_mode('pflicht');
 
 // ---------- Notfall-Login (3FA) ----------
 $mails = [];

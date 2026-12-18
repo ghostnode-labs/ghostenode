@@ -303,7 +303,11 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($act === 'tf_stepup') {   // 🔐 Passwort + 2FA/Passkey: frisch für 5 Minuten (fester Boden) und als 2FA-Beweis dieser Anmeldung
             if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
-            $msg = sv_stepup($me, (string)($_POST['password'] ?? ''), (string)($_POST['code'] ?? ''), !empty($_POST['wa_ok']), true) . ' Diese Anmeldung gilt jetzt als mit 2FA bestätigt.';   // 🛡 echte 2FA (GhostVPN zählt hier nicht: Login-2FA bleibt wie bisher)
+            // 🛡 #115: aus „Mein Konto“/2FA-Hebel echte 2FA (Ausnahme 2FA-Einstellungen; Login-2FA bleibt wie bisher). Aus Backup/phpMyAdmin (fester Boden)
+            // ersetzt das eigene GhostVPN-Gerät den Code – das gilt dann nur als frische Bestätigung, nie als 2FA-Beweis der Anmeldung.
+            $tf_scope = in_array((string)($_POST['tf_scope'] ?? ''), ['backup', 'pma'], true) ? (string)$_POST['tf_scope'] : '2fa';
+            $msg = sv_stepup($me, (string)($_POST['password'] ?? ''), (string)($_POST['code'] ?? ''), !empty($_POST['wa_ok']), $tf_scope);
+            if ((string)($_SESSION['sv_stepup']['kind'] ?? 'mfa') !== 'vpn') $msg .= ' Diese Anmeldung gilt jetzt als mit 2FA bestätigt.';
             $act = '__done';
         }
         if ($act === 'tf_owner') {   // 🔐 Schalter der Besitzerin: Anmeldung mit Passwort ohne 2FA (an = Schutz sinkt → Geräte-Freigabe, falls eingetragen)
@@ -2452,7 +2456,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <?php endif; ?>
                 <?php if (!$tf_fresh): ?>
                 <form method="POST" class="tf-step" autocomplete="off"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="tf_stepup">
-                    <?php echo sv_stepup_fields($me, true); /* 🛡 tf_stepup = echte 2FA */ ?> <button class="btn btn-sm"><?php echo $tf_proved ? 'Frisch bestätigen (5 Minuten)' : 'Diese Anmeldung mit 2FA bestätigen'; ?></button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>
+                    <?php echo sv_stepup_fields($me, '2fa'); /* 🛡 tf_stepup = echte 2FA (Ausnahme 2FA-Einstellungen) */ ?> <button class="btn btn-sm"><?php echo $tf_proved ? 'Frisch bestätigen (5 Minuten)' : 'Diese Anmeldung mit 2FA bestätigen'; ?></button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>
                 <?php endif; ?>
             </div>
             <?php endif; ?>
