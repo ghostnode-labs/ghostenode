@@ -363,6 +363,23 @@ t $(( $? == 0 )) "update --verschluesselung=alle → all, gespeichert, Hinweis z
 mx_status > "$T/st-e2e.txt"; grep -q 'Verschlüsselung: alle neuen Räume' "$T/st-e2e.txt" && command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["e2e"]=="alle"' "$MX_STATE"
 t $(( $? == 0 )) "Status + Stand für die Admin-Karte zeigen die Verschlüsselung"
 ( ARGS=(update --verschluesselung=privat); mx_install update ) >/dev/null; has "$MX_DATA/synapse/homeserver.yaml" '^encryption_enabled_by_default_for_room_type: invite$'; t $(( $? == 0 )) "zurück auf privat"
+# 📖 Raumverzeichnis: --verzeichnis=alle|admins|aus (Standard alle = Konten dieses Servers dürfen veröffentlichen)
+argtest --verzeichnis=keine; t $(( $? != 0 )) "--verzeichnis nur alle|admins|aus"
+HSY=$MX_DATA/synapse/homeserver.yaml
+( ARGS=(update); mx_install update ) >/dev/null
+command python3 -I -c 'import sys,re; t=open(sys.argv[1]).read(); m=re.search(r"^room_list_publication_rules:\n((?:  .*\n)+)", t, re.M); assert m, "Block fehlt"; b=m.group(1)
+assert b.count("action: allow")==1 and b.count("action: deny")==1 and b.index("allow")<b.index("deny") and "@*:gn.example" in b' "$HSY"
+t $(( $? == 0 )) "Raumverzeichnis Standard „alle“: erlaubt @*:Servername, danach alle anderen verboten"
+grep -q "^MX_DIR='alle'$" "$MX_CONF"; t $(( $? == 0 )) "MX_DIR in matrix.conf gespeichert"
+( ARGS=(update --verzeichnis=aus); mx_install update ) >/dev/null
+command python3 -I -c 'import sys,re; t=open(sys.argv[1]).read(); m=re.search(r"^room_list_publication_rules:\n((?:  .*\n)+)", t, re.M); b=m.group(1); assert "allow" not in b and "action: deny" in b' "$HSY"
+t $(( $? == 0 )) "--verzeichnis=aus: nur deny"
+( ARGS=(update --verzeichnis=admins); mx_install update ) >/dev/null
+command python3 -I -c 'import sys,re; t=open(sys.argv[1]).read(); m=re.search(r"^room_list_publication_rules:\n((?:  .*\n)+)", t, re.M); b=m.group(1); assert "@*:" not in b and b.count("allow")>=1 and b.rstrip().endswith("action: deny") and "@gnsystem:gn.example" in b' "$HSY"
+t $(( $? == 0 )) "--verzeichnis=admins: nur Systembenutzer/Admins erlaubt, Rest deny"
+( mx_install pflege ) >/dev/null; grep -q "^MX_DIR='admins'$" "$MX_CONF"; t $(( $? == 0 )) "späteres Update (Pflege) behält die Einstellung"
+mx_status > "$T/st-dir.txt"; grep -q 'Raumverzeichnis: nur Server-Admins' "$T/st-dir.txt"; t $(( $? == 0 )) "Status zeigt das Raumverzeichnis"
+( ARGS=(update --verzeichnis=alle); mx_install update ) >/dev/null; grep -q "^MX_DIR='alle'$" "$MX_CONF"; t $(( $? == 0 )) "zurück auf alle"
 # 🧩 Integrations-Manager von Element: Standard aus, an nur mit Bestätigung, Not-Aus → aus
 EL=$MX_WEB_ROOT/current/config.json
 command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"] is None and c["setting_defaults"]["UIFeature.widgets"] is False' "$EL"; t $(( $? == 0 )) "Integrations-Manager: Standard aus"

@@ -69,7 +69,7 @@ MX_UID=991                                            # Benutzer im Synapse-Abbi
 MX_IDP=ghostnode                                      # idp_id → auth_provider „oidc-ghostnode“ (nie ändern: Konten hängen daran)
 MX_BOT=gnsystem
 MX_SYNC_MAX=${MX_SYNC_MAX:-25}                        # mehr Sperren ohne Recht auf einmal → nichts tun (Schutz bei falscher Antwort der Webseite)
-MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG)
+MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG MX_DIR)
 MX_ENV_VARS=(MX_DB_PASS MX_MACAROON MX_FORM MX_OIDC_CLIENT_ID MX_OIDC_SECRET MX_ADMIN_TOKEN)
 
 mx_installed() { [ -f "$MX_CONF" ]; }
@@ -114,6 +114,31 @@ mx_integ_cmd() {   # ghostnode matrix integrationen an|aus|status [--ja]
         *) die "Aufruf: ghostnode matrix integrationen an|aus|status [--ja] – 🧩 Integrations-Manager von Element (externer Dienst, Standard aus)" ;;
     esac
 }
+# ---- 📖 Raumverzeichnis: wer einen Raum veröffentlichen darf (Element: „Raum im Raumverzeichnis veröffentlichen“). Eigene Umsetzung.
+# Gelesen (nichts übernommen) in Synapse v1.166.0: synapse/config/room_directory.py (is_publishing_room_allowed: erste passende Regel gilt; keine Regel
+#   oder keine Übereinstimmung = verboten) und synapse/handlers/directory.py (edit_published_room_list prüft die Regeln für JEDEN Nutzer – Server-Admins
+#   sind hier NICHT ausgenommen). Darum: „alle“ = user_id "@*:<server_name>" (nur Konten dieses Servers, nie Föderation),
+#   „admins“ = der Systembenutzer + die über GhostNode vergebenen Server-Admins (Stand des Abgleichs, wirksam nach „ghostnode matrix update“), „aus“ = nie.
+#   🔞-Räume: bleiben nie im Verzeichnis – der Abgleich (MX_STRIP_PY) setzt sie jede Minute zurück.
+mx_dir_ok() { case "${1:-}" in alle|admins|aus) return 0 ;; esac; return 1; }
+mx_dir_text() { case "${MX_DIR:-alle}" in aus) echo 'aus – niemand darf Räume im Raumverzeichnis veröffentlichen' ;; admins) echo 'nur Server-Admins (GhostNode-Admins + Systembenutzer)' ;; *) echo 'alle Konten dieses Servers (🔞-Räume nie)' ;; esac; }
+mx_dir_yaml() {   # Block room_list_publication_rules für homeserver.yaml
+    local d=${MX_DIR:-alle} u uids=""
+    echo "room_list_publication_rules:"
+    case "$d" in
+        alle) printf '  - user_id: "@*:%s"\n    alias: "*"\n    room_id: "*"\n    action: allow\n' "$MX_SERVER_NAME" ;;
+        admins)
+            uids="${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}"
+            if declare -F sso_state_get sso_json >/dev/null; then
+                uids+=" $(sso_json "$(sso_state_get matrix '{"managed":[]}')" managed 2>/dev/null | tr -d '[]"' | tr ',' ' ')"
+            fi
+            for u in $uids; do
+                [[ "$u" =~ ^@[a-zA-Z0-9._=/+-]{1,255}:[a-z0-9.-]{1,200}$ ]] || continue
+                printf '  - user_id: "%s"\n    alias: "*"\n    room_id: "*"\n    action: allow\n' "$u"
+            done ;;
+    esac
+    printf '  - user_id: "*"\n    alias: "*"\n    room_id: "*"\n    action: deny\n'
+}
 mx_e2e_text() { [ "${MX_E2E:-privat}" = alle ] && echo 'alle neuen Räume Ende-zu-Ende-verschlüsselt (Brücken nur in bewusst unverschlüsselt angelegten Räumen)' || echo 'private Räume + Direktnachrichten Ende-zu-Ende-verschlüsselt (Standard)'; }
 mx_dom_ok() { [[ "${1:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] && [ "${#1}" -le 200 ]; }
 mx_host_ok() { mx_dom_ok "${1:-}" && [ "$1" != "${DOMAIN:-}" ] && [ "$1" != "www.${DOMAIN:-}" ]; }   # eigene Subdomain, nie die Hauptdomain
@@ -139,6 +164,7 @@ mx_load() {
     [[ "${MX_UPLOAD_MB:-}" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$MX_UPLOAD_MB" -le 200 ] || MX_UPLOAD_MB=50
     [ "${MX_SSO:-0}" = 1 ] || MX_SSO=0
     [ "${MX_CALLS:-1}" = 0 ] || MX_CALLS=1                     # 📞 Anrufe 1:1: Standard AN (wirksam nur mit eigenem TURN-Server – Abschnitt „Anrufe“)
+    mx_dir_ok "${MX_DIR:-}" || MX_DIR=alle                     # 📖 Raumverzeichnis: Standard „alle“ (Konten dieses Servers)
     mx_e2e_ok "${MX_E2E:-}" || MX_E2E=privat                   # 🔐 Verschlüsselung neuer Räume: Standard „privat“
     [ "${MX_INTEG:-0}" = 1 ] || MX_INTEG=0                     # 🧩 Integrations-Manager von Element: Standard AUS
     mx_img_ok "${MX_IMAGE_RUN:-}" || MX_IMAGE_RUN=""
@@ -305,6 +331,7 @@ allow_public_rooms_without_auth: false
 require_auth_for_profile_requests: true
 limit_profile_requests_to_users_who_share_rooms: true
 encryption_enabled_by_default_for_room_type: $(mx_e2e_room_type)
+$(mx_dir_yaml)
 user_directory:
   enabled: true
   search_all_users: true
@@ -550,6 +577,7 @@ mx_args() {   # --domain=matrix.D, --web=chat.D, --foederation=an|aus, --erlaubt
             mx_allow_ok "$MX_ARG_ALLOW" || die "--erlaubt=a.org,b.org (höchstens 50 Domains, „-“ = Liste leeren)"; MX_ARG_ALLOW_SET=1 ;;
         --upload-mb=*) MX_ARG_UP=${a#*=}; [[ "$MX_ARG_UP" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$MX_ARG_UP" -le 200 ] || die "--upload-mb=1…200" ;;
         --verschluesselung=*|--verschlüsselung=*) MX_ARG_E2E=${a#*=}; mx_e2e_ok "$MX_ARG_E2E" || die "--verschluesselung=alle|privat (alle = jeder neue Raum Ende-zu-Ende-verschlüsselt, privat = nur private Räume/Direktnachrichten)" ;;
+        --verzeichnis=*) MX_ARG_DIR=${a#*=}; mx_dir_ok "$MX_ARG_DIR" || die "--verzeichnis=alle|admins|aus (wer Räume im Raumverzeichnis veröffentlichen darf)" ;;
         --yes|-y|--daten-loeschen|auto|install|update|status|remove|entfernen|backup|sichern|sync|abgleich|wache|logs|log|pflege) ;;
         *) die "Unbekannte Angabe „$(printf '%s' "$a" | tr -cd '[:alnum:]=._-' | cut -c1-40)“ – Hilfe: ghostnode help" ;;
     esac; done
@@ -1516,6 +1544,7 @@ mx_install() {   # mx_install [neu|update|pflege] – „pflege“ (aus „ghost
     [ -n "${MX_ARG_ALLOW_SET:-}" ] && MX_FED_ALLOW=$MX_ARG_ALLOW
     [ -n "${MX_ARG_UP:-}" ] && MX_UPLOAD_MB=$MX_ARG_UP
     if [ -n "${MX_ARG_E2E:-}" ]; then MX_E2E=$MX_ARG_E2E; [ "$MX_E2E" = alle ] && warn "Verschlüsselung „alle“: jeder NEUE Raum wird Ende-zu-Ende-verschlüsselt – Brücken (Discord/Telegram) gehen nur in Räumen, die bewusst unverschlüsselt angelegt werden; bestehende Räume bleiben, wie sie sind (abschalten geht in einem Raum nie)."; fi
+    [ -n "${MX_ARG_DIR:-}" ] && MX_DIR=$MX_ARG_DIR
     if [ -n "${MX_FED_ALLOW:-}" ] && [ "${MX_FED:-0}" != 1 ]; then warn "--erlaubt gilt nur mit --foederation=an – Föderation bleibt aus."; fi
     mx_installed || fresh=1
     mx_preflight
@@ -1566,6 +1595,7 @@ mx_status() {
     echo "  Anmeldung:   $([ "${MX_SSO:-0}" = 1 ] && echo 'nur Mit GhostNode (Recht chat.access)' || echo 'aus (HTTPS/Webseite fehlt)')   Passwörter/Registrierung: aus   Upload bis ${MX_UPLOAD_MB} MB"
     echo "  Integrations-Manager: $(mx_integ_text) – ghostnode matrix integrationen an|aus"
     echo "  Verschlüsselung: $(mx_e2e_text) – ändern: ghostnode matrix update --verschluesselung=alle|privat"
+    echo "  Raumverzeichnis: $(mx_dir_text) – ändern: ghostnode matrix update --verzeichnis=alle|admins|aus"
     echo "  Föderation:  $([ "${MX_FED:-0}" = 1 ] && echo "an${MX_FED_ALLOW:+ – nur: $MX_FED_ALLOW}" || echo 'aus (Standard)')"
     echo "  Not-Aus:     $([ -f "$MX_HOME/panik-down" ] && echo 'an – GhostChat gesperrt' || echo aus)"
     mx_calls_status
@@ -1651,7 +1681,7 @@ cmd_matrix() {
         admin) mx_adm_cmd ;;   # 🛠 GhostChat-Admin (Synapse Admin, Standard aus)
         logs|log) mx_installed || die "Nicht eingerichtet."; mx_load
             mx_dc logs --no-color --tail 60 synapse 2>&1 | cut -c1-240 | LC_ALL=C sed -E 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/(access_token|password|secret|token)([=:"]+ *)[^ ,;&"]{6,}/\1\2•••/Ig' || true ;;
-        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat]|sync|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|integrationen an|aus|status [--ja]|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat] [--verzeichnis=alle|admins|aus]|sync|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|integrationen an|aus|status [--ja]|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-matrix
