@@ -33,3 +33,7 @@
     .mv-ev-t { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .mv-monthnav a { transition: none; } }
+/* P1e: Titel in der Terminliste führen zur Detailseite (Trefferfläche ≥ 28px) */
+.mv-ev-a { display: inline-block; min-height: 28px; line-height: 28px; color: var(--text-main); text-decoration: underline; text-underline-offset: 2px; }
+.mv-ev-a:hover { color: var(--accent-cyan); }
+.mv-ev-a:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }

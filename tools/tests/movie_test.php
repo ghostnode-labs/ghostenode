@@ -432,7 +432,7 @@ try {
     $r = http('GET', '/ghostmovie.php?img=x'); t($r['code'] === 404, 'ungültige Bildanfrage: 404');
     $r = http('GET', '/ghostmovie.php?v=quellen');
     t($r['code'] === 200 && str_contains($r['body'], 'themoviedb.org') && str_contains($r['body'], '150 Tage') && str_contains($r['body'], 'nie an TMDB'), 'Quellen-Seite: TMDB, 150 Tage, kein Datenfluss an TMDB');
-    foreach (['/ghostmovie.php?v=quatsch', '/ghostmovie.php?v[]=filme', '/ghostmovie.php?v=' . rawurlencode('<script>alert(1)</script>'), '/ghostmovie.php?v=..%2f..%2fetc', '/ghostmovie.php?t=film&id=1&img=x'] as $odd) { $rr = http('GET', $odd); if ($rr['code'] !== 200 || str_contains($rr['body'], 'Warning') || str_contains($rr['body'], 'Fatal') || str_contains($rr['body'], '<script>alert(1)')) t(false, 'seltsame Adresse ' . $odd . ' → 200 ohne Fehler'); }
+    foreach (['/ghostmovie.php?v=quatsch', '/ghostmovie.php?v[]=filme', '/ghostmovie.php?v=' . rawurlencode('<script>alert(1)</script>'), '/ghostmovie.php?v=..%2f..%2fetc', '/ghostmovie.php?v=kalender&m=9999-99&art[]=x'] as $odd) { $rr = http('GET', $odd); if ($rr['code'] !== 200 || str_contains($rr['body'], 'Warning') || str_contains($rr['body'], 'Fatal') || str_contains($rr['body'], '<script>alert(1)')) t(false, 'seltsame Adresse ' . $odd . ' → 200 ohne Fehler'); }
     t(true, 'unbekannte/seltsame Adressen liefern die Startseite ohne Fehlermeldung oder XSS');
     // ohne Schlüssel
     @unlink($conf);

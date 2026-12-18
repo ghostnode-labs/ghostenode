@@ -136,23 +136,32 @@ $tok = $made[0];
 // ---------- ICS-Inhalt (Release-Tabelle kommt aus P1c: hier nur mit Fixtures im dokumentierten Schema) ----------
 $ics0 = mv_feed_ics($A, $NOW);
 t(str_starts_with($ics0, "BEGIN:VCALENDAR\r\n") && str_ends_with($ics0, "END:VCALENDAR\r\n") && !str_contains($ics0, 'BEGIN:VEVENT'), 'ICS ohne Release-Tabelle: gültiger leerer Kalender');
-$db->exec("CREATE TABLE IF NOT EXISTS release_events (id INTEGER PRIMARY KEY AUTOINCREMENT, mtype TEXT NOT NULL, tmdb_id INTEGER NOT NULL, season INTEGER NOT NULL DEFAULT 0, episode INTEGER NOT NULL DEFAULT 0,
-    rtype TEXT NOT NULL DEFAULT '', region TEXT NOT NULL DEFAULT '', rdate TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'announced')");
-$ev = $db->prepare('INSERT INTO release_events (mtype, tmdb_id, season, episode, rtype, region, rdate, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+// echtes Schema aus P1c (Modul-Migration v3): Typ als Zahl (3 Kino, 4 Digital, 5 Disc, 11 Folge), Region in rregion
+$ev = $db->prepare('INSERT INTO release_events (mtype, tmdb_id, season, episode, rtype, rregion, regions, rdate, status, title) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
 mv_wl_set($A, 'movie', 111, ['status' => 'planned'], $NOW); mv_wl_set($A, 'movie', 112, ['status' => 'done'], $NOW); mv_wl_set($B, 'movie', 113, ['status' => 'planned'], $NOW);
-$ev->execute(['movie', 111, 0, 0, 'theatrical', 'DE', '2026-12-25', 'announced']);
-$ev->execute(['movie', 111, 0, 0, 'digital', '', '2027-02-30', 'announced']);      // ungültiges Datum → ausgelassen
-$ev->execute(['movie', 111, 0, 0, 'physical', 'DE', '2027-03-01', 'unknown']);       // Status unbekannt → ausgelassen
-$ev->execute(['movie', 112, 0, 0, 'theatrical', 'DE', '2026-12-26', 'announced']);   // „gesehen“ → ausgelassen
-$ev->execute(['movie', 113, 0, 0, 'theatrical', 'DE', '2026-12-27', 'announced']);   // Liste von B → bei A nie
-$ev->execute(['tv', 82684, 2, 5, 'episode', '', '2026-12-30', 'announced']);
+$ev->execute(['movie', 111, 0, 0, 3, 'DE', 'DE', '2026-12-25', 'announced', 'Fixture']);
+$ev->execute(['movie', 111, 0, 0, 4, '', '', '2027-02-30', 'announced', 'Fixture']);      // ungültiges Datum → ausgelassen
+$ev->execute(['movie', 111, 0, 0, 5, 'DE', 'DE', '2027-03-01', 'unknown', 'Fixture']);       // Status unbekannt → ausgelassen
+$ev->execute(['movie', 112, 0, 0, 3, 'DE', 'DE', '2026-12-26', 'announced', 'Fertig']);   // „gesehen“ → ausgelassen
+$ev->execute(['movie', 113, 0, 0, 3, 'DE', 'DE', '2026-12-27', 'announced', 'Fremd']);   // Liste von B → bei A nie
+$ev->execute(['tv', 82684, 2, 5, 11, '', '', '2026-12-30', 'announced', 'Serie X']);
 mv_wl_set($A, 'tv', 82684, ['status' => 'watching'], $NOW);
 // Titel aus dem Zwischenspeicher (gleiche Schlüssel wie der Adapter)
 mv_cache_put(mv_cache_key('movie.detail', ['id' => 111], ['language' => 'en-US']), 'movie.detail', json_encode(['id' => 111, 'title' => 'Fixture; Film, <b>x</b>', 'release_date' => '2026-12-25']), $NOW, 86400, 86400);
 $ics = mv_feed_ics($A, $NOW);
 t(substr_count($ics, 'BEGIN:VEVENT') === 2 && str_contains($ics, 'DTSTART;VALUE=DATE:20261225') && str_contains($ics, 'DTEND;VALUE=DATE:20261226') && str_contains($ics, 'DTSTART;VALUE=DATE:20261230'), 'ICS: nur Termine der eigenen, nicht abgeschlossenen Titel; ganztägig (VALUE=DATE)');
-t(str_contains($ics, 'S2E5') && str_contains($ics, 'Neue Folge') && !str_contains($ics, '20261227') && !str_contains($ics, 'DTSTART;VALUE=DATE:20261226') && !str_contains($ics, '20270230') && !str_contains($ics, 'DTSTART;VALUE=DATE:20270301'), 'ICS: Folge S2E5; fremde Liste, „gesehen“ und ungültige Daten fehlen');
-t(str_contains($ics, 'UID:mv-movie-111-0-0-theatrical-DE@ghostnode-labs.dev') && str_contains($ics, 'SUMMARY:Fixture\\; Film\\, <b>x</b> – Kino (DE)'), 'ICS: stabile UID, Titel aus dem Zwischenspeicher, Semikolon/Komma maskiert');
+t(str_contains($ics, 'S2E5') && str_contains($ics, 'Folge') && !str_contains($ics, '20261227') && !str_contains($ics, 'DTSTART;VALUE=DATE:20261226') && !str_contains($ics, '20270230') && !str_contains($ics, 'DTSTART;VALUE=DATE:20270301'), 'ICS: Folge S2E5; fremde Liste, „gesehen“ und ungültige Daten fehlen');
+t(str_contains($ics, 'UID:mv-movie-111-0-0-3-DE@ghostnode-labs.dev') && str_contains($ics, 'SUMMARY:Fixture\\; Film\\, <b>x</b> – Kino (DE)'), 'ICS: stabile UID, Titel aus dem Zwischenspeicher, Semikolon/Komma maskiert');
+// Titel über den P1b-Zwischenspeicher (Standardsprache, derselbe Eintrag wie die Detailseite)
+require_once $root . '/inc/modules/ghostmovie_cat.php';
+mv_cache_put(mv_cache_key('movie.detail', ['id' => 999], ['language' => MV_LANG, 'append_to_response' => MV_DETAIL_APPEND['movie'], 'include_image_language' => 'de,en,null']), 'movie.detail', json_encode(['_v' => MV_DTO_V, 'id' => 999, 'mt' => 'movie', 'title' => 'DTO-Titel', 'year' => 2025]), $NOW, 86400, 86400);
+$mm = mv_lib_meta('movie', 999, MV_LANG);
+t($mm['known'] && $mm['title'] === 'DTO-Titel' && $mm['year'] === '2025', 'mv_lib_meta liest den P1b-Detail-Eintrag (gleicher Schlüssel)');
+t(str_contains(mv_lib_title_url('tv', 7), 'v=detail') && str_contains(mv_lib_title_url('tv', 7), 't=serie') && str_contains(mv_lib_title_url('tv', 7), 'id=7'), 'Titel-Links nutzen die Detailroute von P1b');
+mv_wl_set($A, 'tv', 4242, ['status' => 'watching'], $NOW); mv_wl_set($B, 'tv', 4242, ['status' => 'planned'], $NOW); mv_wl_set($A, 'tv', 4243, ['status' => 'done'], $NOW);
+$extra = mv_cal_extra_tv_ids();
+t(in_array(4242, $extra, true) && in_array(82684, $extra, true) && !in_array(4243, $extra, true) && !in_array(111, $extra, true), 'Kalender-Lauf: Serien von Watchlists (ohne „gesehen“, ohne Filme, ohne Konten)');
+$db->exec('DELETE FROM watchlist WHERE tmdb_id IN (4242, 4243)');
 t(!preg_match('/[^\r]\n/', $ics) && max(array_map(fn($l) => strlen($l), explode("\r\n", $ics))) <= 75, 'ICS: CRLF und Zeilen ≤ 75 Byte');
 t(!str_contains($ics, $tok) && !str_contains($ics, hash('sha256', $tok)), 'ICS enthält weder Token noch Hash');
 
@@ -235,7 +244,7 @@ try {
     $r = http('GET', '/ghostmovie.php?v=bibliothek&t=serie&id=6', $jb);
     t(!str_contains($r['body'], 'Fortschritt:'), 'Fortschrittskarte nur für Serien auf der eigenen Liste');
     // XSS im Titel (Zwischenspeicher) und im Namen der Feed-Adresse
-    mv_cache_put(mv_cache_key('movie.detail', ['id' => 5], ['language' => 'de-DE']), 'movie.detail', json_encode(['id' => 5, 'title' => '"><script>alert(1)</script>', 'release_date' => '2020-01-01']), time(), 86400, 86400);
+    mv_cache_put(mv_cache_key('movie.detail', ['id' => 5], ['language' => MV_LANG, 'append_to_response' => MV_DETAIL_APPEND['movie'], 'include_image_language' => 'de,en,null']), 'movie.detail', json_encode(['_v' => MV_DTO_V, 'id' => 5, 'mt' => 'movie', 'title' => '"><script>alert(1)</script>', 'year' => 2020]), time(), 86400, 86400);
     $r = http('GET', '/ghostmovie.php?v=bibliothek', $jd);
     t(!str_contains($r['body'], '<script>alert(1)') && str_contains($r['body'], '&lt;script&gt;alert(1)'), 'Titel aus dem Zwischenspeicher wird escaped (kein XSS)');
     $tk = $tokenOf($r['body']);

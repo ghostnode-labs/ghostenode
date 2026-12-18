@@ -12,6 +12,7 @@
  */
 require_once __DIR__ . '/ghostmovie.php';
 require_once __DIR__ . '/ghostmovie_tmdb.php';
+require_once __DIR__ . '/ghostmovie_cal.php';   // Release-Typen (MV_CAL_RTYPES) für den privaten Feed
 require_once __DIR__ . '/gnmedia.php';        // gm_rate, gm_guard_post, gm_flash, gm_require_user
 require_once __DIR__ . '/calendar_ics.php';   // ics_escape, ics_fold
 
@@ -68,7 +69,7 @@ function mv_lib_id($v): int {
     return (int)$s;
 }
 function mv_lib_url_type(string $mtype): string { return $mtype === 'tv' ? 'serie' : 'film'; }
-function mv_lib_title_url(string $mtype, int $id): string { return 'ghostmovie.php?t=' . mv_lib_url_type($mtype) . '&id=' . $id; }
+function mv_lib_title_url(string $mtype, int $id): string { require_once __DIR__ . '/ghostmovie_cat.php'; return mv_detail_url($mtype, $id); }   // P1b-Detailroute
 
 /** Schreibende Aktionen: angemeldet, Konto aktiv, nicht in „Ansicht als Rolle“, GhostMovie an. Gibt die Konto-Nummer aus der SITZUNG zurück. */
 function mv_lib_uid(?array $u): int {
@@ -259,9 +260,21 @@ function mv_feed_resolve(string $token, ?int $now = null): int {
  * (der Abruf enthält nur Nummer und Sprache). Rückgabe: ['title','year','known'] – unbekannt → „Titel #N“ (bei TMDB nicht mehr vorhanden oder noch nicht geladen).
  */
 function mv_lib_meta(string $mtype, int $id, string $lang = 'de-DE', int &$net = 0): array {
-    $route = $mtype === 'tv' ? 'tv.detail' : 'movie.detail';
     $none = ['title' => 'Titel #' . $id, 'year' => '', 'known' => false, 'seasons' => []];
     try {
+        require_once __DIR__ . '/ghostmovie_cat.php';
+        if ($lang === MV_LANG) {
+            // Standardsprache: derselbe Zwischenspeicher-Eintrag wie die Detailseite (P1b) – kein zweiter Abruf, Nutzer sehen dieselben Daten
+            $k = mv_cache_key($mtype . '.detail', ['id' => $id], ['language' => MV_LANG, 'append_to_response' => MV_DETAIL_APPEND[$mtype], 'include_image_language' => 'de,en,null']);
+            $row = mv_cache_row($k, time());
+            $d = $row ? mv_cache_decode((string)$row['body']) : null;
+            if (!is_array($d) && $net > 0) { $net--; $r = mv_detail($mtype, $id); $d = $r['ok'] ? (array)$r['data'] : null; }
+            if (!is_array($d) || (string)($d['title'] ?? '') === '') return $none;
+            $seasons = [];
+            foreach ((array)($d['seasons'] ?? []) as $s) if (is_array($s) && (int)($s['n'] ?? 0) >= 1) $seasons[(int)$s['n']] = (int)($s['episodes'] ?? 0);
+            return ['title' => mb_substr((string)$d['title'], 0, 200), 'year' => (int)($d['year'] ?? 0) > 0 ? (string)(int)$d['year'] : '', 'known' => true, 'seasons' => $seasons];
+        }
+        $route = $mtype === 'tv' ? 'tv.detail' : 'movie.detail';
         $k = mv_cache_key($route, ['id' => $id], ['language' => $lang]);
         $row = mv_cache_row($k, time());   // jeder Treffer innerhalb der harten Grenze (150 Tage) reicht für die Anzeige
         $d = $row ? mv_cache_decode((string)$row['body']) : null;
@@ -288,8 +301,6 @@ function mv_lib_episodes(int $id, int $season, string $lang = 'de-DE'): array {
 
 // ---------------------------------------------------------------- ICS-Feed
 
-const MV_RTYPE_LABEL = ['premiere' => 'Premiere', 'limited' => 'Kino (begrenzt)', 'theatrical' => 'Kino', 'digital' => 'Digital', 'physical' => 'Disc', 'tv' => 'TV',
-                        'series_start' => 'Serienstart', 'season_start' => 'Staffelstart', 'episode' => 'Neue Folge'];
 
 /** Kalendertext der Release-Termine der eigenen Watchlist (ohne „gesehen/abgebrochen“). Release-Tabelle kommt aus P1c; fehlt sie, ist der Kalender leer. */
 function mv_feed_ics(int $uid, ?int $now = null): string {
@@ -298,11 +309,11 @@ function mv_feed_ics(int $uid, ?int $now = null): string {
           'X-WR-CALNAME:GhostMovie – meine Releases', 'REFRESH-INTERVAL;VALUE=DURATION:PT12H', 'X-PUBLISHED-TTL:PT12H'];
     $rows = [];
     try {
-        $st = mv_db()->prepare("SELECT r.mtype, r.tmdb_id, r.season, r.episode, r.rtype, r.region, r.rdate FROM release_events r JOIN watchlist w ON w.mtype = r.mtype AND w.tmdb_id = r.tmdb_id
+        $st = mv_db()->prepare("SELECT r.mtype, r.tmdb_id, r.season, r.episode, r.rtype, r.rregion, r.regions, r.rdate, r.title FROM release_events r JOIN watchlist w ON w.mtype = r.mtype AND w.tmdb_id = r.tmdb_id
             WHERE w.uid = ? AND w.status NOT IN ('done', 'dropped') AND r.rdate >= ? AND r.rdate <= ? AND r.status <> 'unknown' ORDER BY r.rdate, r.tmdb_id LIMIT 500");
         $st->execute([$uid, gmdate('Y-m-d', $now - 7 * 86400), gmdate('Y-m-d', $now + 400 * 86400)]);
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-    } catch (Throwable $e) { $rows = []; }   // release_events gibt es erst mit P1c
+    } catch (Throwable $e) { $rows = []; }   // Tabelle fehlt (noch nicht migriert) → leerer Kalender
     $lang = mv_prefs($uid)['lang'];
     $net = 0; $names = [];
     foreach ($rows as $r) {
@@ -310,10 +321,12 @@ function mv_feed_ics(int $uid, ?int $now = null): string {
         $key = $r['mtype'] . ':' . $r['tmdb_id'];
         $names[$key] = $names[$key] ?? mv_lib_meta((string)$r['mtype'], (int)$r['tmdb_id'], $lang, $net);
         $ep = (int)$r['episode'] > 0 ? ' S' . (int)$r['season'] . 'E' . (int)$r['episode'] : '';
-        $sum = $names[$key]['title'] . $ep . ' – ' . (MV_RTYPE_LABEL[$r['rtype']] ?? 'Release') . ((string)$r['region'] !== '' ? ' (' . $r['region'] . ')' : '');
+        $rt = (int)$r['rtype']; $reg = (string)$r['rregion'];
+        $name = $names[$key]['known'] ? $names[$key]['title'] : ((string)$r['title'] !== '' ? (string)$r['title'] : $names[$key]['title']);
+        $sum = $name . $ep . ' – ' . (MV_CAL_RTYPES[$rt] ?? 'Release') . ($reg !== '' ? ' (' . $reg . ')' : '');
         $d0 = $m[1] . $m[2] . $m[3];
         $d1 = (new DateTimeImmutable($r['rdate']))->modify('+1 day')->format('Ymd');
-        $uidp = 'mv-' . $r['mtype'] . '-' . (int)$r['tmdb_id'] . '-' . (int)$r['season'] . '-' . (int)$r['episode'] . '-' . preg_replace('/[^a-z_]/', '', (string)$r['rtype']) . '-' . preg_replace('/[^A-Z]/', '', (string)$r['region']);
+        $uidp = 'mv-' . $r['mtype'] . '-' . (int)$r['tmdb_id'] . '-' . (int)$r['season'] . '-' . (int)$r['episode'] . '-' . $rt . '-' . ($reg !== '' ? preg_replace('/[^A-Z]/', '', $reg) : 'xx');
         array_push($L, 'BEGIN:VEVENT', 'UID:' . $uidp . '@ghostnode-labs.dev', 'DTSTAMP:' . gmdate('Ymd\THis\Z', $now), 'DTSTART;VALUE=DATE:' . $d0, 'DTEND;VALUE=DATE:' . $d1,
             'SUMMARY:' . ics_escape($sum), 'TRANSP:TRANSPARENT', 'END:VEVENT');
     }
@@ -379,7 +392,7 @@ function mv_lib_item_form(string $mtype, int $id, ?array $cur, string $back = ''
 
 /** Rücksprung nur zu eigenen GhostMovie-Adressen (nie eine fremde Adresse aus der Anfrage) */
 function mv_lib_back(string $b): string {
-    if (preg_match('~^ghostmovie\.php\?t=(film|serie)&id=[1-9][0-9]{0,9}$~', $b) || preg_match('~^ghostmovie\.php\?v=bibliothek(&s=[a-z]{1,10})?(&p=[0-9]{1,3})?(&t=(film|serie)&id=[1-9][0-9]{0,9}(&sn=[0-9]{1,3})?)?$~', $b)) return $b;
+    if (preg_match('~^ghostmovie\.php\?(v=detail&)?t=(film|serie)&id=[1-9][0-9]{0,9}$~', $b) || preg_match('~^ghostmovie\.php\?v=bibliothek(&s=[a-z]{1,10})?(&p=[0-9]{1,3})?(&t=(film|serie)&id=[1-9][0-9]{0,9}(&sn=[0-9]{1,3})?)?$~', $b)) return $b;
     return 'ghostmovie.php?v=bibliothek';
 }
 /** Eine Aktion ausführen → Rücksprung-Adresse. Wirft InvalidArgumentException mit einer Meldung für die Nutzerin. */

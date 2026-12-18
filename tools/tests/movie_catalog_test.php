@@ -363,7 +363,7 @@ try {
         $r = http('/ghostmovie.php?v=detail&' . $q);
         t($r['code'] === 404 && str_contains($r['body'], 'Nicht gefunden') && !str_contains($r['body'], 'Fatal') && !str_contains($r['body'], 'Warning:'), '404: ' . $name);
     }
-    $r = http('/ghostmovie.php?t=film&id=353486'); t($r['code'] === 200 && str_contains($r['body'], 'Im Trend diese Woche'), 'ohne v=detail: Startseite');
+    $r = http('/ghostmovie.php?t=film&id=353486'); t(in_array($r['code'], [200, 404, 503], true) && !str_contains($r['body'], 'Im Trend diese Woche') && !str_contains($r['body'], 'Fatal'), 'ohne v=detail: Kurzform der Detailseite (P1e), nicht die Startseite');
     $r = http('/ghostmovie.php?v=detail&t=film&id=353486&tab=quatsch'); t($r['code'] === 200 && str_contains($r['body'], 'Handlung'), 'unbekannter Reiter → Übersicht');
     // Bild-Proxy über HTTP
     $r = http('/ghostmovie.php?img=w185/webimage1111.jpg');
@@ -374,8 +374,8 @@ try {
     $r = http('/ghostmovie.php?img=' . rawurlencode('w185/../../x.jpg')); t($r['code'] === 404 && !str_contains($r['head'], 'image/'), 'Bild: Pfad-Trick → 404');
     $r = http('/ghostmovie.php?img=w185/missing11111.jpg'); t($r['code'] === 200 && str_contains($r['head'], 'image/svg+xml') && str_contains($r['body'], '<svg') && str_contains($r['head'], 'sandbox'), 'Bild fehlt bei TMDB: Platzhalter-SVG');
     $r = http('/ghostmovie.php?img[]=x'); t($r['code'] === 200 && str_contains($r['body'], 'GhostMovie'), 'img als Liste wird ignoriert (Startseite)');
-    // Kalender/Bibliothek nicht angefasst
-    foreach (['kalender', 'bibliothek'] as $v) { $r = http('/ghostmovie.php?v=' . $v); t($r['code'] === 200 && str_contains($r['body'], 'kommt in P1b–P1d'), 'Reiter ' . $v . ' bleibt Platzhalter (andere Etappe)'); }
+    // Kalender/Bibliothek haben seit P1c/P1d eigene Ansichten (kein Platzhalter mehr)
+    foreach (['kalender', 'bibliothek'] as $v) { $r = http('/ghostmovie.php?v=' . $v); t($r['code'] === 200 && !str_contains($r['body'], 'kommt in P1b–P1d'), 'Reiter ' . $v . ': eigene Ansicht statt Platzhalter'); }
     // Gesamtprüfung der Aufrufe an TMDB
     $log = array_filter(explode("\n", (string)@file_get_contents($tmp . '/calls.log')));
     $allCalls = []; foreach ($log as $l) foreach ((array)json_decode($l, true) as $c) $allCalls[] = $c;

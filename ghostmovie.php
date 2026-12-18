@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     gm_redirect($to);
 }
 
-$view = (string)($_GET['v'] ?? 'start');
+$view = (string)($_GET['v'] ?? (isset($_GET['t'], $_GET['id']) ? 'detail' : 'start'));   // ?t=film|serie&id=N ist die Kurzform der Detailseite
 if (!isset(MV_VIEWS[$view]) && !isset(MV_HIDDEN_VIEWS[$view])) $view = 'start';
 $viewDef = MV_VIEWS[$view] ?? MV_HIDDEN_VIEWS[$view];
 $navView = isset(MV_VIEWS[$view]) ? $view : 'start';
@@ -151,7 +151,8 @@ if ($limited) {
         if (!isset(MV_TABS[$tab]) || ($tab === 'staffeln' && $mt !== 'tv')) $tab = 'uebersicht';
         $pageTitle = $d['title'];
         $navView = $d['cls'] === 'anime' ? 'anime' : ($mt === 'movie' ? 'filme' : 'serien');
-        $content .= mv_search_card() . mv_detail_hero($d) . mv_note_html($r) . mv_tabs_html($mt, $id, $tab);
+        $content .= mv_search_card() . mv_detail_hero($d) . mv_note_html($r)
+            . '<section class="cm-card sz-xl mv-keep"><h2>Merken</h2>' . mv_lib_actions_html($me, $mt, $id, mv_detail_url($mt, $id)) . '</section>' . mv_tabs_html($mt, $id, $tab);
         if ($tab === 'uebersicht') $content .= mv_tab_overview($d);
         elseif ($tab === 'cast') $content .= mv_tab_cast($d);
         elseif ($tab === 'staffeln') {

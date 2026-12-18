@@ -15,6 +15,7 @@
  * aus inc/modules/calendar_ics.php werden mitbenutzt.
  */
 require_once __DIR__ . '/ghostmovie_tmdb.php';
+require_once __DIR__ . '/ghostmovie_cat.php';   // mv_detail_url (Detailroute aus P1b)
 require_once __DIR__ . '/calendar_ics.php';
 
 const MV_CAL_REGION = 'DE';
@@ -217,8 +218,13 @@ function mv_cal_ingest_tv(array $d, ?array $season = null, ?int $now = null): in
 
 // ---------------------------------------------------------------- Abgleich (Läufe: schnell / fenster)
 
-/** Hook für P1d: Serien auf Merklisten (Kennungen); in P1c leer */
-function mv_cal_extra_tv_ids(): array { return []; }
+/** Serien auf Merklisten (P1d): Kennungen laufender/geplanter Serien – nur Nummern, nie Konten; höchstens 200, die am häufigsten gemerkten zuerst */
+function mv_cal_extra_tv_ids(): array {
+    try {
+        $st = mv_db()->query("SELECT tmdb_id FROM watchlist WHERE mtype = 'tv' AND status IN ('planned', 'watching', 'paused') GROUP BY tmdb_id ORDER BY COUNT(*) DESC, tmdb_id LIMIT 200");
+        return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Throwable $e) { return []; }   // Tabelle fehlt (noch nicht migriert)
+}
 
 /**
  * Lauf. Art: 'schnell' (stündlich: bald im Kino, laufende Serien) oder 'fenster' (täglich: Fenster −14 … +180 Tage über discover, Nachprüfung alter Zeilen).
@@ -393,7 +399,7 @@ function mv_cal_feed_url(array $f): string {
 function mv_cal_ev_html(array $r, string $today, bool $inDay = false): string {
     $rt = (int)$r['rtype']; $st = mv_cal_eff_status($r, $today);
     $h = '<li class="mv-ev"><span class="mv-ev-t"><span aria-hidden="true">' . (MV_CAL_RICON[$rt] ?? '') . '</span> ' . e(MV_CAL_RTYPES[$rt] ?? '') . '</span> '
-        . '<b class="mv-ev-n">' . e($r['title']) . '</b>' . ((string)$r['sub'] !== '' ? ' <span class="mv-ev-s">' . e($r['sub']) . '</span>' : '');
+        . '<b class="mv-ev-n"><a class="mv-ev-a" href="' . e(mv_detail_url((string)$r['mtype'], (int)$r['tmdb_id'])) . '">' . e($r['title']) . '</a></b>' . ((string)$r['sub'] !== '' ? ' <span class="mv-ev-s">' . e($r['sub']) . '</span>' : '');
     if ((int)$r['is_anime']) $h .= ' <span class="mv-badge mv-b-anime">🌸 Anime</span>';
     foreach (array_filter(explode(',', (string)$r['regions'])) as $c) $h .= ' <span class="mv-badge" data-no-i18n>' . e($c) . '</span>';
     if ($st === 'moved' && (string)$r['prev_date'] !== '') $h .= ' <span class="mv-badge mv-b-moved">↪ verschoben von ' . e(mv_cal_fmt((string)$r['prev_date'], false)) . '</span>';
@@ -452,7 +458,7 @@ function mv_cal_view_html(array $q, ?int $now = null): string {
             if (($lead + $d - 1) % 7 === 0 && $d > 1) $out .= '</tr><tr>';
             $ev = $by[$day] ?? [];
             $out .= '<td class="mv-day' . ($day === $today ? ' mv-today' : '') . ($ev ? ' mv-has' : '') . '"' . ($day === $today ? ' aria-current="date"' : '') . '><span class="mv-dn">' . $d . '</span>';
-            foreach (array_slice($ev, 0, 3) as $r) $out .= '<span class="mv-chip" title="' . e((MV_CAL_RTYPES[(int)$r['rtype']] ?? '') . ': ' . $r['title']) . '"><span aria-hidden="true">' . (MV_CAL_RICON[(int)$r['rtype']] ?? '') . '</span> ' . e($r['title']) . '</span>';
+            foreach (array_slice($ev, 0, 3) as $r) $out .= '<span class="mv-chip" title="' . e((MV_CAL_RTYPES[(int)$r['rtype']] ?? '') . ': ' . $r['title']) . '"><span aria-hidden="true">' . (MV_CAL_RICON[(int)$r['rtype']] ?? '') . '</span> ' . e($r['title']) . '</span>';   // Raster nur zum Überblick; die Titel-Links stehen in der Liste darunter (große Trefferfläche)
             if (count($ev) > 3) $out .= '<a class="mv-cmore" href="#d-' . e($day) . '">+' . (count($ev) - 3) . ' weitere</a>';
             $out .= '</td>';
         }
