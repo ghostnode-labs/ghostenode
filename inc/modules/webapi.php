@@ -178,6 +178,12 @@ function wa_route(string $method, string $path, ?array $key): array {
                 audit('Web-API: Not-Aus abgelehnt', 'Schlüssel #' . $kid . ' · Konto ohne admin.access', 'security', $u);
                 throw new WaError('Dein Konto hat dafür keine Rechte (admin.access).', 403);
             }
+            // dieselben Hürden wie bei der Vergabe, bei jedem Aufruf neu (fail closed): kein Dienst-/Bot-Konto, nicht abgelaufen, 2FA noch da
+            $why = wa_panic_account_block($u);
+            if ($why !== '') {
+                audit('Web-API: Not-Aus abgelehnt', 'Schlüssel #' . $kid . ' · ' . $why, 'security', $u);
+                throw new WaError('Dieses Konto darf den Not-Aus nicht über die API auslösen (' . $why . ').', 403);
+            }
             if (nw_rate_over('apipanic|k' . $kid, WA_PANIC_RATE)) throw new WaError('Zu viele Not-Aus-Anfragen (Limit ' . WA_PANIC_RATE . '/min).', 429);
             $b = $body();
             if (array_key_exists('on', $b) && $b['on'] === false) {
@@ -342,6 +348,28 @@ function wa_panic_on(array $u, int $keyId): array {
     return ['ok' => true, 'panic' => true, 'already' => false, 'pushed' => !empty($r['pushed']), 'message' => '🛑 Not-Aus: 18+ ist überall aus.'];
 }
 
+/** Dienst-/Bot-Konto (users.service_account, Migration 17 auf main)? Nutzt acc18_service_flag, wenn vorhanden; ohne Spalte gibt es kein Kennzeichen. Fehler → true (fail closed) */
+function wa_service_account(array $u): bool {
+    try {
+        if (array_key_exists('service_account', $u)) return (int)$u['service_account'] === 1;
+        if (function_exists('acc18_service_flag')) return acc18_service_flag((int)$u['id']);
+        if (!in_array('service_account', db_columns(site_db(), 'users'), true)) return false;
+        $st = site_db()->prepare('SELECT service_account FROM users WHERE id = ?'); $st->execute([(int)$u['id']]);
+        $v = $st->fetchColumn(); $st->closeCursor();
+        return $v === false || (int)$v === 1;
+    } catch (Throwable $e) { return true; }
+}
+/** Warum dieses Konto keinen Not-Aus-Schlüssel haben/benutzen darf ('' = darf): gesperrt, abgelaufen, Dienst-/Bot-Konto, ohne 2FA */
+function wa_panic_account_block(?array $u): string {
+    if (!$u || empty($u['id'])) return 'Konto fehlt';
+    $full = user_load((int)$u['id']);   // frisch aus der Datenbank (nicht aus einem zwischengespeicherten Array)
+    if (!$full || (isset($full['active']) && !(int)$full['active'])) return 'Konto gesperrt';
+    if (user_expired($full)) return 'Konto abgelaufen';
+    if (wa_service_account($full)) return 'Dienst-/Bot-Konto';
+    if (!user_has_2fa($full)) return 'Konto ohne Zwei-Faktor-Anmeldung';
+    return '';
+}
+
 function wa_key_row(int $id): ?array {
     wa_schema();
     $st = site_db()->prepare('SELECT * FROM api_keys WHERE id = ?');
@@ -369,6 +397,7 @@ function wa_panic_candidates(): array {
     foreach ($rows as $k) {
         $sc = wa_key_scopes($k);
         if (strpos((string)$k['prefix'], 'gnk_') !== 0 || !in_array('admin', $sc, true) || in_array(WA_PANIC_SCOPE, $sc, true)) continue;
+        if (wa_panic_account_block(['id' => (int)$k['user_id']]) !== '') continue;   // keine Dienst-/Bot-Konten, keine abgelaufenen, nur mit 2FA
         $out[] = $k;
     }
     return $out;
@@ -397,7 +426,11 @@ function wa_panic_grant(?array $me, int $keyId, array $in): string {
     if (strpos((string)$k['prefix'], 'gnk_') !== 0) throw new InvalidArgumentException('Nur persönliche API-Schlüssel (gnk_…) – keine Anmelde-Token anderer Apps.');
     if (!in_array('admin', $sc, true)) throw new InvalidArgumentException('Der Schlüssel braucht zuerst das Recht „Admin“.');
     $tu = user_load((int)$k['user_id']);
-    if (!$tu || (isset($tu['active']) && !(int)$tu['active'])) throw new InvalidArgumentException('Das Konto des Schlüssels ist gesperrt oder fehlt.');
+    if (!$tu || (isset($tu['active']) && !(int)$tu['active']) || user_expired($tu)) throw new InvalidArgumentException('Das Konto des Schlüssels ist gesperrt, abgelaufen oder fehlt.');
+    if (wa_service_account($tu)) {
+        audit('Web-API: Not-Aus-Recht vergeben abgelehnt', 'Schlüssel #' . $keyId . ' – Dienst-/Bot-Konto', 'security', $me);
+        throw new InvalidArgumentException('Dienst-/Bot-Konten bekommen nie das Not-Aus-Recht.');
+    }
     if (!in_array('admin.access', wa_permissions($tu), true)) throw new InvalidArgumentException('Das Konto des Schlüssels hat kein Admin-Recht (admin.access).');
     if (!user_has_2fa($tu)) throw new InvalidArgumentException('Das Konto des Schlüssels braucht eine Zwei-Faktor-Anmeldung.');
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';

@@ -188,6 +188,53 @@ $db->prepare("DELETE FROM role_permissions WHERE role_id = ? AND permission = 'a
 t($c === 403 && setting('discord_nsfw_off', '') !== '1', 'Konto verliert admin.access → panic 403');
 $db->prepare("INSERT INTO role_permissions (role_id, permission) VALUES (?, 'admin.access')")->execute([$rAdm]);
 
+// ---------- Doppelte Schlüssel: PHP nimmt den letzten Wert – „aufheben“ bleibt trotzdem unmöglich ----------
+$resetRate();
+[$c] = $call('POST', 'admin/panic', $kAdm, '{"on":true,"on":false}');
+t($c === 403 && setting('discord_nsfw_off', '') !== '1', 'panic {"on":true,"on":false} → 403 (letzter Wert zählt), Not-Aus unverändert');
+[$c] = $call('POST', 'admin/panic', $kAdm, '{"on":null}');
+t($c === 400 && setting('discord_nsfw_off', '') !== '1', 'panic {"on":null} → 400');
+[$c] = $call('POST', 'admin/panic', $kAdm, '{"on":[true]}');
+t($c === 400 && setting('discord_nsfw_off', '') !== '1', 'panic {"on":[true]} → 400');
+foreach (['post', 'PUT', 'PATCH', 'DELETE'] as $mth) { [$c] = $call($mth, 'admin/panic', $kAdm, '{"on":false}'); t($c === 404, 'Methode ' . $mth . ' admin/panic → 404'); }
+t(setting('discord_nsfw_off', '') !== '1', 'keine andere Methode löst oder hebt etwas aus');
+
+// ---------- bei jedem Aufruf neu geprüft: 2FA weg, Konto abgelaufen, Dienst-/Bot-Konto → sofort 403 ----------
+$resetRate();
+$sec0 = (string)$one('SELECT totp_secret FROM users WHERE id = ?', [$adm]);
+$db->prepare("UPDATE users SET totp_secret = '' WHERE id = ?")->execute([$adm]);
+[$c, $j] = $call('POST', 'admin/panic', $kAdm, '{"on":true}');
+t($c === 403 && str_contains($j['error'], 'Zwei-Faktor') && setting('discord_nsfw_off', '') !== '1', 'Konto verliert 2FA → panic 403');
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$sec0, $adm]);
+$db->prepare('UPDATE users SET expires_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 60), $adm]);
+[$c, $j] = $call('POST', 'admin/panic', $kAdm, '{"on":true}');
+t($c === 403 && str_contains($j['error'], 'abgelaufen') && setting('discord_nsfw_off', '') !== '1', 'Konto abgelaufen → panic 403');
+$db->prepare('UPDATE users SET expires_at = NULL WHERE id = ?')->execute([$adm]);
+if (!in_array('service_account', db_columns($db, 'users'), true)) $db->exec('ALTER TABLE users ADD COLUMN service_account INTEGER NOT NULL DEFAULT 0');   // Migration 17 (main), hier additiv in der Wegwerf-DB
+$db->prepare('UPDATE users SET service_account = 1 WHERE id = ?')->execute([$adm]);
+[$c, $j] = $call('POST', 'admin/panic', $kAdm, '{"on":true}');
+t($c === 403 && str_contains($j['error'], 'Dienst') && setting('discord_nsfw_off', '') !== '1', 'als Dienst-/Bot-Konto gekennzeichnet → panic 403');
+t($auditN('Web-API: Not-Aus abgelehnt') >= 3, 'Ablehnungen im Audit-Log');
+$db->prepare('UPDATE users SET service_account = 0 WHERE id = ?')->execute([$adm]);
+$resetRate();
+
+// ---------- Test-Hook nur unter PHP_SAPI === 'cli' (nicht cli-server / fpm-fcgi / cgi-fcgi) ----------
+$wsrc = (string)file_get_contents($root . '/inc/modules/webapi.php');
+t(substr_count($wsrc, "\$GLOBALS['__wa_test_body']") === 3 && str_contains($wsrc, "PHP_SAPI === 'cli' && isset(\$GLOBALS['__wa_test_body']) ? (string)\$GLOBALS['__wa_test_body'] :") && str_contains($wsrc, "PHP_SAPI === 'cli' && isset(\$GLOBALS['__wa_test_body'])"), 'Test-Hook nur mit strengem Vergleich PHP_SAPI === \'cli\'');
+$srvDir = $tmp . '/srv'; mkdir($srvDir, 0700);
+file_put_contents($srvDir . '/r.php', '<?php define("DATA_DIR", ' . var_export($tmp . '/data2', true) . '); @mkdir(DATA_DIR, 0700, true);'
+    . ' require ' . var_export($root . '/inc/core/pages.php', true) . '; require ' . var_export($root . '/inc/modules/webapi.php', true) . ';'
+    . ' $GLOBALS["__wa_test_body"] = json_encode(["tokens" => range(1, WA_PRESENCE_MAX + 1)]);'
+    . ' try { $r = wa_route("POST", "presence/batch", null); echo PHP_SAPI, "|", count($r["items"]); } catch (WaError $e) { echo PHP_SAPI, "|HOOK"; }');
+$port = 0; $sock = @stream_socket_server('tcp://127.0.0.1:0'); if ($sock) { $port = (int)substr(strrchr(stream_socket_get_name($sock, false), ':'), 1); fclose($sock); }
+$srvOut = '';
+if ($port) {
+    $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $srvDir], [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pp);
+    for ($i = 0; $i < 50 && $srvOut === ''; $i++) { usleep(100000); $srvOut = (string)@file_get_contents('http://127.0.0.1:' . $port . '/r.php', false, stream_context_create(['http' => ['method' => 'POST', 'content' => '', 'timeout' => 5, 'ignore_errors' => true]])); }
+    proc_terminate($proc); proc_close($proc);
+}
+t($srvOut === 'cli-server|0', 'php -S (cli-server): Hook greift nicht, Body kommt nur aus php://input (' . $srvOut . ')');
+
 // ---------- Entziehen / Widerrufen ----------
 $meR = $as($root2);
 t(throws(fn() => admin_admindev_post('wa_panic_delete', ['key' => $kid($kAdm)]), '/Besitzerin/') && in_array('admin.panic', $scopesOf($kAdm), true), 'Fremden Not-Aus-Schlüssel widerrufen als RootAdmin → verweigert');
@@ -201,6 +248,16 @@ wa_panic_grant($meO, $kid($kAdm), []);
 t(str_contains(admin_admindev_post('wa_panic_delete', ['key' => $kid($kAdm)]), 'widerrufen') && $kid($kAdm) === 0, 'Besitzerin widerruft den ganzen Schlüssel');
 [$c] = $call('POST', 'admin/panic', $kAdm, '{"on":true}');
 t($c === 401, 'widerrufener Schlüssel → 401');
+
+// ---------- Dienst-/Bot-Konto bekommt das Recht nie ----------
+$svc = auth_create('svc' . $sfx, $PW, $rAdm);
+totp_enable($svc, $SECRET);
+$kSvc = wa_create($svc, 'Dienst', ['admin']);
+$db->prepare('UPDATE users SET service_account = 1 WHERE id = ?')->execute([$svc]);
+t(!in_array($kid($kSvc), array_map(fn($k) => (int)$k['id'], wa_panic_candidates()), true), 'Dienst-/Bot-Konto steht nicht in der Auswahl');
+t(throws(fn() => wa_panic_grant($meO, $kid($kSvc), []), '/Dienst/') && !in_array('admin.panic', $scopesOf($kSvc), true), 'Vergabe an Dienst-/Bot-Konto → verweigert');
+$db->prepare('UPDATE users SET service_account = 0 WHERE id = ?')->execute([$svc]);
+t(in_array($kid($kSvc), array_map(fn($k) => (int)$k['id'], wa_panic_candidates()), true), 'ohne Kennzeichen wieder in der Auswahl');
 
 // ---------- CORS + Doku ----------
 $api = (string)file_get_contents($root . '/api.php');
