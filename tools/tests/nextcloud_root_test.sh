@@ -783,7 +783,8 @@ t $(( $? != 0 )) "zu wenig Platz auf der Box → abgebrochen"; has "$OUT" 'DIE Z
 t $(( $? != 0 )) "Kopierfehler → Umzug abgebrochen"
 has "$OUT" 'DIE Kopieren auf die Storage Box fehlgeschlagen' && grep -qx "NC_HAUPTSPEICHER='lokal'" "$NC_CONF" && grep -qF -- "- $NC_DATA/data:/srv/ncdata" "$NC_DIR/docker-compose.yml" && is "$(cat "$ST/running")/$(python3 -I "$NCCFG" config:system:get maintenance)" "1/false" "läuft lokal, Wartung aus"
 t $(( $? == 0 )) "… Nextcloud läuft unverändert lokal weiter"
-# Umzug
+# Umzug (auf der Box liegt noch der Rest einer früheren Teilkopie, lokal längst gelöscht)
+echo alt > "$NC_HB_MNT/ncdata/alt-rest.txt"
 : > "$OUT"; : > "$ARGV"; : > "$LOG"; rm -f "$NC_LOG"; : > "$NC_LOG"
 ( ARGS=(hauptspeicher storagebox --host=u123456-sub4.your-storagebox.de --user=u123456-sub4 --stdin); nc_hb_cmd storagebox ) <<<"$HBPW" >/dev/null 2>&1; rc=$?
 is "$rc" "0" "Umzug lokal → Storage Box $(grep -E '^(DIE|WARN)' "$OUT" | head -3)"
@@ -791,7 +792,10 @@ is "$(cat "$NC_HB_MNT/ncdata/anna/files/Fotos/urlaub.jpg" 2>/dev/null)/$(cat "$N
 [ -f "$NC_HB_MNT/ncdata/.ocdata" ] && [ -d "$NC_HB_MNT/ncdata/appdata_ocabc123" ] && [ ! -e "$NC_HB_MNT/ncdata/appdata_ocabc123/preview" ] && [ -f "$NC_DATA/data/appdata_ocabc123/preview/1.png" ]
 t $(( $? == 0 )) "Vorschau-Cache bleibt lokal (auf der Box nur der leere Einhängeordner)"
 grep -qx 'instanceid=ocabc123' "$NC_HB_MNT/$NC_HB_MARK" && [ -f "$NC_HB_MNT/ncdata/$NC_HB_MARK" ]; t $(( $? == 0 )) "Prüfdateien auf der Box (Wurzel + Datenordner)"
-has "$ARGV" 'run --rm --no-deps -T -u www-data -v .*:/gn-von:ro -v .*:/gn-nach --entrypoint rsync app -rt' && has "$ARGV" 'entrypoint rsync app .* -n -i /gn-von/ /gn-nach/'; t $(( $? == 0 )) "rsync als www-data im Wegwerf-Container + Prüflauf"
+has "$ARGV" "run --rm --no-deps -T -u www-data -v $NC_DATA/data:/gn-lokal:ro -v $NC_HB_MNT:/gn-box --entrypoint sh app -c .* sh /gn-box $NC_HB_MARK -rt .*--delete .* /gn-lokal/ /gn-box/ncdata/$" && has "$ARGV" 'entrypoint sh app .* -n -i /gn-lokal/ /gn-box/ncdata/$'
+t $(( $? == 0 )) "rsync als www-data im Wegwerf-Container (ganze Box gebunden, Prüfdatei vor rsync), --delete + Prüflauf"
+[ ! -e "$NC_HB_MNT/ncdata/alt-rest.txt" ]; t $(( $? == 0 )) "Umzug mit --delete: Reste einer früheren Teilkopie auf der Box entfernt (kommen nie per files:scan zurück)"
+has "$ARGV" "entrypoint sh app -c .* sh /gn-box $NC_HB_MARK ocabc123$" && ! has "$LOG" 'ncdata/'"$NC_HB_MARK"; t $(( $? == 0 )) "Prüfdatei im Box-Datenordner schreibt www-data im Container (nie root – kein Link-Angriff)"
 has "$ARGV" 'occ maintenance:mode --on' && has "$ARGV" 'compose .* stop app' && has "$ARGV" 'occ maintenance:mode --off' && is "$(python3 -I "$NCCFG" config:system:get maintenance)" "false" "Wartung am Ende aus"
 t $(( $? == 0 )) "Wartung an → App aus → Kopie → Start → Wartung aus"
 has "$LOG" '^BACKUP$'; t $(( $? == 0 )) "Backup vor dem Umzug"
@@ -852,6 +856,18 @@ t $(( rc != 0 )) "eingehängt, aber ohne Prüfdatei (falsche Box) → abgebroche
 : > "$OUT"; hb storagebox --host=u123456-sub5.your-storagebox.de --user=u123456-sub5 --stdin; t $(( $? != 0 )) "anderer Sub-Account, während die Daten auf der Box liegen → verweigert"
 ( ARGS=(speicher an --host=u123456-sub4.your-storagebox.de --user=u123456-sub4 --stdin); nc_speicher_cmd an ) <<<"$SPW" >/dev/null 2>&1; t $(( $? != 0 )) "externer Speicher mit dem Hauptspeicher-Zugang → abgelehnt"
 ( alte() { ARGS=(hauptspeicher alte-kopie-loeschen); nc_hb_cmd alte-kopie-loeschen; }; alte ) </dev/null >/dev/null 2>&1; t $(( $? != 0 )) "alte Kopie löschen ohne Terminal → verweigert"; [ -f "$NC_DATA/data/anna/files/notiz.md" ]; t $(( $? == 0 )) "… alte Kopie bleibt"
+# Schutz: Box „weg“ (Prüfdatei der Wurzel fehlt) → rsync läuft nie, --delete leert nie die lokale Kopie; Umstellen verweigert; alte Kopie nur, wenn Nextcloud die Box sieht
+mv "$NC_HB_MNT/$NC_HB_MARK" "$T/mark.y"; : > "$ARGV"; echo x > "$NC_HB_MNT/ncdata/anna/files/nurbox.txt"
+( nc_load; nc_hb_rsync zurueck ) >/dev/null 2>&1; rc=$?; t $(( rc != 0 )) "rsync zurück ohne Prüfdatei der Box → abgebrochen"
+[ -f "$NC_DATA/data/anna/files/notiz.md" ] && [ -f "$NC_DATA/data/anna/files/Fotos/urlaub.jpg" ] && [ ! -e "$NC_DATA/data/anna/files/nurbox.txt" ]; t $(( $? == 0 )) "… lokale Kopie unangetastet (rsync lief nie – kein --delete ohne geprüfte Box)"; rm -f "$NC_HB_MNT/ncdata/anna/files/nurbox.txt" "$NC_DATA/data/anna/files/nurbox.txt"
+: > "$ARGV"; ( nc_load; nc_hb_switch storagebox ) >/dev/null 2>&1; t $(( $? != 0 )) "Umstellen auf die Box ohne Prüfdatei → verweigert"; ! has "$ARGV" 'compose .* up'; t $(( $? == 0 )) "… kein Start"
+mv "$T/mark.y" "$NC_HB_MNT/$NC_HB_MARK"
+grep -qx "NC_HAUPTSPEICHER='storagebox'" "$NC_CONF"; t $(( $? == 0 )) "… Stand bleibt storagebox"
+echo 0 > "$ST/running"; : > "$OUT"; ( ARGS=(hauptspeicher alte-kopie-loeschen); nc_hb_cmd alte-kopie-loeschen ) </dev/null >/dev/null 2>&1; rc=$?; echo 1 > "$ST/running"
+t $(( rc != 0 )) "alte Kopie löschen, wenn Nextcloud die Box nicht sichtbar nutzt → verweigert"; has "$OUT" 'nichts gelöscht'; t $(( $? == 0 )) "… mit Grund"
+( printf "NC_HAUPTSPEICHER='storagebox'\nNC_HB_HOST='a b'\nNC_HB_USER='u1-sub1;x'\nNC_HB_SMB='2.0'\nNC_HB_APPDATA='../x'\nNC_HB_ALT='ja'\n" > "$T/hb.conf"; NC_CONF=$T/hb.conf; nc_load; echo "[$NC_HB_HOST][$NC_HB_USER][$NC_HB_SMB][$NC_HB_APPDATA][$NC_HB_ALT]" ) > "$T/hbl.txt" 2>&1
+is "$(tail -n 1 "$T/hbl.txt")" "[][][3.1.1][][0]" "nc_load: ungültige Box-Werte aus der Datei verworfen"
+( nc_size_parse 9999999T ) >/dev/null; t $(( $? != 0 )) "Budget: zu groß (Überlauf) abgelehnt"
 # Änderung auf der Box, dann Rückweg
 echo neu > "$NC_HB_MNT/ncdata/anna/files/neu.txt"; rm -f "$NC_HB_MNT/ncdata/anna/files/notiz.md"
 : > "$OUT"; : > "$ARGV"; ( ARGS=(hauptspeicher lokal); nc_hb_cmd lokal ) </dev/null >/dev/null 2>&1; rc=$?
@@ -860,7 +876,7 @@ is "$(cat "$NC_DATA/data/anna/files/neu.txt" 2>/dev/null)" "neu" "neue Datei von
 [ ! -e "$NC_DATA/data/anna/files/notiz.md" ] && [ -f "$NC_DATA/data/appdata_ocabc123/preview/1.png" ] && [ ! -e "$NC_DATA/data/$NC_HB_MARK" ]; t $(( $? == 0 )) "auf der Box gelöschte Datei auch lokal weg, Vorschau-Cache unangetastet, keine Prüfdatei lokal"
 grep -qx "NC_HAUPTSPEICHER='lokal'" "$NC_CONF" && grep -qF -- "- $NC_DATA/data:/srv/ncdata" "$NC_DIR/docker-compose.yml" && ! grep -q 'BindsTo' "$NC_UNIT_DIR/$NC_UNIT.service" && has "$LOG" "systemctl disable --now $HBU"
 t $(( $? == 0 )) "lokal: Compose/Dienst ohne Box, Mount abgeschaltet"
-[ -f "$NC_HB_MNT/ncdata/anna/files/neu.txt" ] && has "$ARGV" 'entrypoint rsync app -rt .* --delete'; t $(( $? == 0 )) "Box-Daten bleiben als Kopie; Rückweg mit --delete"
+[ -f "$NC_HB_MNT/ncdata/anna/files/neu.txt" ] && has "$ARGV" "-v $NC_DATA/data:/gn-lokal -v $NC_HB_MNT:/gn-box:ro --entrypoint sh app .* --delete .* /gn-box/ncdata/ /gn-lokal/$"; t $(( $? == 0 )) "Box-Daten bleiben als Kopie; Rückweg mit --delete (Box nur lesend)"
 has "$ARGV" 'BACKUP' || has "$LOG" 'BACKUP'; t $(( $? == 0 )) "Backup vor dem Rückweg"
 python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["hauptspeicher"]=="lokal" and d["hauptspeicher_eingehaengt"] is None and d["hauptspeicher_alte_kopie"] is False' "$NC_STATE"; t $(( $? == 0 )) "nextcloud.json: hauptspeicher lokal"
 grep -qx "NC_HB_USER='u123456-sub4'" "$NC_CONF" && ( ARGS=(speicher an --host=u123456-sub4.your-storagebox.de --user=u123456-sub4 --stdin); nc_speicher_cmd an ) <<<"$SPW" >/dev/null 2>&1; t $(( $? != 0 )) "Sub-Account bleibt nach dem Rückweg reserviert (Box-Kopie)"

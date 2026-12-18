@@ -1298,14 +1298,16 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
      „Externe Erreichbarkeit“ nur nötig, wenn der Server nicht bei Hetzner steht). **Automatische Snapshots** der Box einschalten.
   2. `ghostnode nextcloud hauptspeicher storagebox --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN` (Passwort unsichtbar oder
      `--stdin`; ältere Gegenstelle: `--smb=3.0`). Ablauf: einhängen → Prüfungen (Box leer oder von dieser Nextcloud, Platz ≥ Daten + 10 % + 1 GB)
-     → `ghostnode-backup` (ohne frisches Backup Abbruch) → Wartungsmodus → App-Container aus → `rsync` als www-data in einem Wegwerf-Container
+     → `ghostnode-backup` (ohne frisches Backup Abbruch) → Wartungsmodus → App-Container aus → `rsync --delete` als www-data in einem Wegwerf-Container
+     (Quelle maßgeblich; die ganze Box ist gebunden und rsync läuft nur, wenn dort die Prüfdatei liegt – nie gegen einen leeren Einhängepunkt)
      → Prüflauf (`rsync -n`, keine Abweichung) → Compose + Dienst umstellen → Start → Prüfung → Wartungsmodus aus. Klappt etwas nicht, läuft
      Nextcloud unverändert lokal weiter. Der Pfad im Container bleibt `/srv/ncdata` (kein `files:scan` nötig, `config.php` unverändert).
   3. Prüfen (Dateien da, Hochladen geht), dann die alte lokale Kopie löschen: `ghostnode nextcloud hauptspeicher alte-kopie-loeschen`
      (nur im Terminal, nie automatisch).
   - **Nie ohne Box:** leerer Einhängepunkt mit `chmod 000` + `chattr +i`, Prüfdateien `.ghostnode-hauptspeicher` auf der Box (Wurzel und
     Datenordner), Compose-Bind mit `create_host_path: false`, `ghostnode-nextcloud.service` mit `BindsTo=` + `RequiresMountsFor=` +
-    `ExecStartPre`-Prüfung, und `ghostnode update` startet ohne eingehängte Box nichts.
+    `ExecStartPre`-Prüfung, und `ghostnode update` startet ohne eingehängte Box nichts. Die Prüfdatei im Datenordner (der Nextcloud gehört)
+    schreibt www-data im Container, nie root. `alte-kopie-loeschen` löscht nur, wenn die laufende Nextcloud die Prüfdatei in `/srv/ncdata` sieht.
   - **Leistung:** Dateisperren laufen über Valkey (`memcache.locking`, gesetzt vom Abbild über `REDIS_HOST`), der Vorschau-/App-Cache
     (`appdata_<instanceid>`) bleibt lokal (eigener Bind über dem Box-Ordner). SMB bleibt langsamer als die lokale Platte.
   - **Backup:** Datenbank + `config/` weiter täglich lokal; die **Dateien nicht** (auch nicht mit `NC_DATA_BACKUP='1'`) – sie sind nur durch die

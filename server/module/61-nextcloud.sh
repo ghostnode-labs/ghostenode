@@ -131,6 +131,12 @@ nc_load() {
     [ "${NC_HAUPTSPEICHER:-}" = storagebox ] || NC_HAUPTSPEICHER=lokal
     NC_HB_HOST=${NC_HB_HOST:-}; NC_HB_USER=${NC_HB_USER:-}; NC_HB_SMB=${NC_HB_SMB:-3.1.1}; NC_HB_APPDATA=${NC_HB_APPDATA:-}; NC_HB_ALT=${NC_HB_ALT:-0}
     [[ "${NC_HB_BUDGET:-}" =~ ^[1-9][0-9]{0,17}$ ]] || NC_HB_BUDGET=''   # Cloud-Budget in Bytes (leer = ganze Box)
+    # Werte landen in Mount-Unit, Compose und Prüfbefehlen – auch aus der eigenen Datei nur in strenger Form (sonst leer → Befehle brechen ab)
+    [[ "$NC_HB_HOST" =~ ^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$ ]] && [[ "$NC_HB_HOST" != *..* ]] || NC_HB_HOST=''
+    [[ "$NC_HB_USER" =~ ^u[0-9]{3,12}-sub[0-9]{1,4}$ ]] || NC_HB_USER=''
+    [[ "$NC_HB_SMB" =~ ^3\.(0|0\.2|1\.1)$ ]] || NC_HB_SMB=3.1.1
+    [[ "$NC_HB_APPDATA" =~ ^appdata_[a-z0-9]{6,40}$ ]] || NC_HB_APPDATA=''
+    [ "$NC_HB_ALT" = 1 ] || NC_HB_ALT=0
     return 0
 }
 nc_store_open() { [ "${NC_APPSTORE_BIS:-0}" -gt "$(date +%s)" ]; }   # App-Store-Fenster gerade offen?
@@ -1789,7 +1795,7 @@ print(" ".join(str(m["mount_id"]) for m in d if isinstance(m, dict) and m.get("m
 #              ExecStartPre-Prüfung, „ghostnode nextcloud update“ prüft vor jedem Start (nc_hb_guard).
 #   Daten      Box: $NC_HB_MNT/ncdata → /srv/ncdata (Pfad im Container bleibt gleich: keine Änderung an config.php, kein files:scan nötig).
 #              Vorschau-/App-Cache (appdata_<instanceid>) bleibt lokal in $NC_DATA/data (eigener Bind über dem Box-Ordner) – schnell, kein SMB.
-#   Umzug      Backup → Prüfungen (Platz, Box leer/unsere) → Wartung → App-Container aus → rsync als www-data im Wegwerf-Container → Prüflauf
+#   Umzug      Backup → Prüfungen (Platz, Box leer/unsere) → Wartung → App-Container aus → rsync --delete als www-data im Wegwerf-Container → Prüflauf
 #              (rsync -n) → Compose/Dienst umstellen → Start → Prüfung → Wartung aus. Bei Fehlern zurück auf den alten Stand. Der alte lokale
 #              Ordner bleibt als Kopie, bis die Besitzerin ihn mit „alte-kopie-loeschen“ löscht (nie automatisch).
 #   Rückweg    „lokal“: gleiche Schritte in die Gegenrichtung (rsync --delete, appdata bleibt), Box-Daten bleiben als Kopie.
@@ -1809,10 +1815,10 @@ nc_hb_json() {   # Felder für die Zentrale (nextcloud.json) – keine Geheimnis
     printf '"hauptspeicher":"%s","hauptspeicher_eingehaengt":%s,"hauptspeicher_pfad":"%s","hauptspeicher_alte_kopie":%s,"box_belegt":%s,"box_gesamt":%s,"budget":%s' \
         "$NC_HAUPTSPEICHER" "$m" "$(nc_hb_on && echo "$NC_HB_MNT")" "$([ "${NC_HB_ALT:-0}" = 1 ] && nc_hb_on && echo true || echo false)" "$used" "$total" "${NC_HB_BUDGET:-null}"
 }
-nc_hb_df() { timeout 20 df -PB1 "$NC_HB_MNT" 2>/dev/null | awk 'NR==2 && $3 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {print $3, $2; f=1} END{exit !f}'; }   # „belegt gesamt“ der ganzen Box (Snapshots zählen mit)
+nc_hb_df() { timeout 20 df -PB1 "$NC_HB_MNT" 2>/dev/null | awk 'NR==2 && $3 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $2 > 0 {print $3, $2; f=1} END{exit !f}'; }   # „belegt gesamt“ der ganzen Box (Snapshots zählen mit)
 nc_size_parse() {   # nc_size_parse 10T|500G|ganz → Bytes (Basis 1024, wie Nextcloud) bzw. leer für „ganz“; sonst Rückgabe 1
     local LC_ALL=C v=${1^^}; [ "$v" = GANZ ] && { echo ''; return 0; }
-    [[ "$v" =~ ^([1-9][0-9]{0,6})(G|GB|T|TB)$ ]] || return 1
+    [[ "$v" =~ ^([1-9][0-9]{0,5})(G|GB|T|TB)$ ]] || return 1   # höchstens 999999 TB (kein Überlauf in 64 Bit)
     case "${BASH_REMATCH[2]}" in G|GB) echo $(( BASH_REMATCH[1] * 1073741824 )) ;; *) echo $(( BASH_REMATCH[1] * 1099511627776 )) ;; esac
 }
 nc_hr() { awk -v b="${1:-0}" 'BEGIN{ split("B KB MB GB TB PB",u," "); i=1; while (b>=1024 && i<6) { b/=1024; i++ } printf (i==1 ? "%d %s" : "%.1f %s"), b, u[i] }'; }   # Bytes → lesbar
@@ -1923,17 +1929,36 @@ nc_hb_guard() {   # vor jedem Start (install/update): Hauptspeicher Storage Box 
 nc_hb_size() {   # nc_hb_size → Bytes des Datenordners im laufenden Container (ohne Vorschau-Cache), gelesen als www-data
     nc_dc exec -T -u www-data app du -sb --exclude='appdata_*' /srv/ncdata </dev/null 2>/dev/null | awk 'NR==1{print $1}'
 }
-nc_hb_rsync() {   # nc_hb_rsync QUELLE ZIEL [--delete] – als www-data in einem Wegwerf-Container (root fasst die Dateien nie an), danach Prüflauf
-    local src=$1 dst=$2 del=${3:-} diff
-    local f=(-rt --modify-window=2 --exclude="/appdata_*/*" --exclude="/$NC_HB_MARK")
-    [ "$del" = --delete ] && f+=(--delete)
-    nc_run_log nc_dc run --rm --no-deps -T -u www-data -v "$src:/gn-von:ro" -v "$dst:/gn-nach" --entrypoint rsync app "${f[@]}" /gn-von/ /gn-nach/ </dev/null || return 1
-    diff=$(nc_dc run --rm --no-deps -T -u www-data -v "$src:/gn-von:ro" -v "$dst:/gn-nach" --entrypoint rsync app "${f[@]}" -n -i /gn-von/ /gn-nach/ </dev/null 2>>"$NC_LOG") || return 1
+nc_hb_rsync() {   # nc_hb_rsync zur-box|zurueck – als www-data in einem Wegwerf-Container (root fasst die Dateien nie an), danach Prüflauf
+    # Immer mit --delete: die Quelle ist maßgeblich (sonst kämen lokal gelöschte Dateien aus einer früheren Teil-/Box-Kopie bei files:scan zurück).
+    # Die Box wird als GANZER Einhängepunkt gebunden (der immer existiert – Docker legt nie einen Ordner an) und im Container VOR rsync geprüft:
+    # fehlt die Prüfdatei der Box-Wurzel (nicht eingehängt: leerer Ordner 000 + unveränderlich), läuft rsync nie – kein --delete gegen eine leere Quelle.
+    local dir=$1 diff src dst lro='' bro=''
+    local f=(-rt --modify-window=2 --delete --exclude="/appdata_*/*" --exclude="/$NC_HB_MARK")
+    case "$dir" in zur-box) src=/gn-lokal dst=/gn-box/ncdata lro=:ro ;; zurueck) src=/gn-box/ncdata dst=/gn-lokal bro=:ro ;; *) return 1 ;; esac
+    local run=(nc_dc run --rm --no-deps -T -u www-data -v "$NC_DATA/data:/gn-lokal$lro" -v "$NC_HB_MNT:/gn-box$bro" --entrypoint sh app -c \
+        'b=$1 m=$2; shift 2; test -f "$b/$m" && test -d "$b/ncdata" || { echo "Storage Box nicht eingehängt/ohne Prüfdatei – kein rsync" >&2; exit 97; }; exec rsync "$@"' \
+        sh /gn-box "$NC_HB_MARK")
+    nc_hb_mounted || return 1
+    nc_run_log "${run[@]}" "${f[@]}" "$src/" "$dst/" </dev/null || return 1
+    nc_hb_mounted || return 1
+    diff=$("${run[@]}" "${f[@]}" -n -i "$src/" "$dst/" </dev/null 2>>"$NC_LOG") || return 1
     diff=$(grep -v '^\.d' <<<"$diff" | grep -c . || true)
     [ "${diff:-1}" = 0 ] || { echo "rsync-Prüflauf: $diff Abweichung(en)" >> "$NC_LOG"; return 1; }
 }
+nc_hb_mark_ncdata() {   # nc_hb_mark_ncdata INSTANCEID – Prüfdatei im Datenordner der Box, geschrieben als www-data im Container: der Ordner gehört
+    # Nextcloud (uid 33) – schriebe root dort, könnte ein dort abgelegter Link root auf eine Datei des Servers umlenken.
+    nc_run_log nc_dc run --rm --no-deps -T -u www-data -v "$NC_HB_MNT:/gn-box" --entrypoint sh app -c \
+        'test -f "$1/$2" && test -d "$1/ncdata" || exit 97; rm -f "$1/ncdata/$2" && umask 077 && printf "instanceid=%s\n" "$3" > "$1/ncdata/$2"' \
+        sh /gn-box "$NC_HB_MARK" "$1" </dev/null
+}
 nc_hb_switch() {   # nc_hb_switch lokal|storagebox – Compose + Dienst umstellen, starten, prüfen, Wartung aus → 0 ok (bei 1 bleibt die Wartung an)
-    NC_HAUPTSPEICHER=$1; nc_save; nc_files
+    NC_HAUPTSPEICHER=$1
+    if nc_hb_on; then   # nie auf einen leeren/fremden Ordner umstellen (Compose zeigte sonst auf den lokalen Einhängepunkt)
+        nc_hb_mounted && [ -f "$NC_HB_MNT/$NC_HB_MARK" ] && [ -f "$NC_HB_MNT/ncdata/.ocdata" ] && [ -f "$NC_HB_MNT/ncdata/$NC_HB_MARK" ] \
+            || { NC_HAUPTSPEICHER=lokal; echo "Storage Box nicht eingehängt/ohne Prüfdateien – nicht umgestellt" >> "$NC_LOG"; return 1; }
+    fi
+    nc_save; nc_files
     nc_unit_text > "$NC_UNIT_DIR/$NC_UNIT.service"; chmod 644 "$NC_UNIT_DIR/$NC_UNIT.service"; systemctl daemon-reload
     nc_run_log nc_dc up -d --remove-orphans || return 1
     nc_wait_occ || return 1
@@ -2019,12 +2044,12 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
             install -d "$NC_HB_MNT/ncdata" 2>/dev/null || mkdir -p "$NC_HB_MNT/ncdata" || die "Ordner ncdata auf der Storage Box nicht anlegbar – nichts umgezogen."
             NC_HB_APPDATA=appdata_$iid; nc_save
             nc_hb_stop_app || { nc_run_log nc_dc up -d; nc_run_log nc_occ maintenance:mode --off </dev/null; die "Wartungsmodus/Stopp fehlgeschlagen – nichts umgezogen, Nextcloud läuft weiter lokal."; }
-            if ! nc_hb_rsync "$NC_DATA/data" "$NC_HB_MNT/ncdata"; then
+            if ! nc_hb_rsync zur-box; then
                 nc_hb_switch lokal || die "Kopieren fehlgeschlagen UND Neustart lokal fehlgeschlagen – Wartungsmodus bleibt an. Protokoll: $NC_LOG"
                 die "Kopieren auf die Storage Box fehlgeschlagen/ungleich – Nextcloud läuft unverändert lokal weiter (Teilkopie bleibt auf der Box; erneuter Aufruf setzt fort). Protokoll: $NC_LOG"
             fi
             ok "Daten kopiert und geprüft (rsync-Prüflauf ohne Abweichung)"
-            ( umask 077; printf 'instanceid=%s\n' "$iid" > "$NC_HB_MNT/ncdata/$NC_HB_MARK" ) || { nc_hb_switch lokal; die "Prüfdatei im Datenordner der Box nicht schreibbar – Nextcloud läuft lokal weiter."; }
+            nc_hb_mark_ncdata "$iid" || { nc_hb_switch lokal; die "Prüfdatei im Datenordner der Box nicht schreibbar – Nextcloud läuft lokal weiter."; }
             if ! nc_hb_switch storagebox; then
                 warn "Nextcloud startet mit der Storage Box nicht sauber – zurück auf den lokalen Ordner (unverändert seit Beginn der Wartung)."
                 nc_run_log nc_dc stop app </dev/null || true
@@ -2046,7 +2071,7 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
             nc_backup_before "Rückweg des Datenordners" || die "Ohne frisches Backup kein Rückweg – nichts verändert."
             step "Datenordner Storage Box → lokal (Wartungsmodus)"
             nc_hb_stop_app || { nc_run_log nc_dc up -d; nc_run_log nc_occ maintenance:mode --off </dev/null; die "Wartungsmodus/Stopp fehlgeschlagen – nichts verändert."; }
-            if ! nc_hb_rsync "$NC_HB_MNT/ncdata" "$NC_DATA/data" --delete; then
+            if ! nc_hb_rsync zurueck; then
                 nc_hb_switch storagebox || die "Zurückkopieren fehlgeschlagen UND Neustart mit der Box fehlgeschlagen – Wartungsmodus bleibt an. Protokoll: $NC_LOG"
                 die "Zurückkopieren fehlgeschlagen/ungleich – Nextcloud läuft weiter mit der Storage Box. Protokoll: $NC_LOG"
             fi
@@ -2070,6 +2095,8 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
         alte-kopie-loeschen)
             nc_hb_on && [ "$NC_HB_ALT" = 1 ] || die "Keine alte lokale Kopie vorhanden (Hauptspeicher: $NC_HAUPTSPEICHER)."
             nc_hb_guard
+            nc_dc exec -T -u www-data app test -f "/srv/ncdata/$NC_HB_MARK" </dev/null >/dev/null 2>&1 \
+                || die "Nextcloud läuft nicht sichtbar auf der Storage Box (Prüfdatei in /srv/ncdata fehlt) – nichts gelöscht."
             [ -t 0 ] || die "Löschen geht nur im Terminal (Bestätigung)."
             echo "  Löscht die alte lokale Kopie in $NC_DATA/data (alles außer dem Vorschau-Cache $NC_HB_APPDATA). Die Dateien auf der Storage Box bleiben."
             read -r -p "  Tippe LÖSCHEN: " a; [ "$a" = LÖSCHEN ] || die "Abgebrochen."
