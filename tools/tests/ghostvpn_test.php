@@ -27,6 +27,7 @@ require_once __DIR__ . '/../../inc/core/webauthn.php';
 require_once __DIR__ . '/../../inc/admin/server_tab.php';
 require_once __DIR__ . '/../../inc/admin/roles_tab.php';
 require_once __DIR__ . '/../../inc/modules/age18acc.php';
+require_once __DIR__ . '/../../inc/admin/backup_tab.php';
 session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start(); ob_start();
 
 $fails = 0; $n = 0;
@@ -155,6 +156,10 @@ t(!admin_roles_ctx()['stepup'], 'SuperAdmin vergeben/entziehen: Bestätigung üb
 $web($R, '10.77.0.130'); auth_start_session($u($R)); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $R, 'until' => time() + 300, 'kind' => 'vpn', 'peer' => $P_R];
 t(throws(fn() => sv_su_check('superuser_del', 'irgendwer', $u($R), null), '/GhostVPN zählt hier nicht/'), 'RootAdmin ernennen/entfernen: GhostVPN zählt nicht (echte 2FA)');
 t(throws(fn() => twofa_request($u($R), 'besitzerin mit-2fa')), '2FA-Einstellungen: GhostVPN zählt nicht');
+t(throws(fn() => bk_need_stepup(), '/Passwort und 2FA/'), 'fester Boden: Cloud-Zugänge – GhostVPN zählt nicht');
+t(throws(fn() => dst_request_check('mastodon zahlen', null, $u($R)), '/Passwort und 2FA/'), 'fester Boden: Dienste – GhostVPN zählt nicht');
+$floorSrc = (string)file_get_contents(__DIR__ . '/../../inc/admin/admindev_tab.php');
+t(str_contains($floorSrc, 'if (!sv_stepup_ok($me, true)) sv_stepup($me, (string)($in[\'password\'] ?? \'\'), (string)($in[\'code\'] ?? \'\'), !empty($in[\'wa_ok\']), true);'), 'fester Boden: Admin-Geräte ausstellen nur mit echter 2FA');
 $_SESSION['sv_stepup'] = ['uid' => $R, 'until' => time() + 300, 'kind' => 'mfa'];
 t(sv_stepup_ok($u($R), true) && twofa_fresh_ok($u($R)), 'echte 2FA (Art „mfa“) gilt überall');
 $_SESSION['sv_stepup'] = ['uid' => $R, 'until' => time() + 300];

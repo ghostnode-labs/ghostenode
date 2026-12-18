@@ -49,7 +49,7 @@ function sv_vpn_card(?array $me): string {
     $stand = $mode === 'pflicht' && $until > 0 ? '<span class="sv-warn">● aus bis ' . e(date('d.m. H:i', $until)) . ' (Notfall)</span>'
         : ['aus' => '<span class="muted">● aus</span>', 'hinweis' => '<span class="sv-warn">● Hinweis</span>', 'pflicht' => '<span class="sv-ok">● Pflicht</span>'][$mode];
     $h = '<div class="panel sz-m sv-vpn" id="sv-vpn"><div class="panel-title"><span>// 🛡 GhostVPN</span>' . $stand . '</div>'
-        . '<p class="muted small">WireGuard auf diesem Server. Bei „Pflicht“ gelten RootAdmin- und SuperAdmin-Rechte nur über das eigene, an das Konto gebundene Gerät – ohne VPN ist man normaler Admin. Die Besitzerin ist nie ausgesperrt; GhostServers (Pelican) bleibt unberührt. Über das eigene Gerät genügt beim Bestätigen das Passwort (außer RootAdmin/SuperAdmin, GhostVPN-Geräte und 2FA – dort Code oder Passkey).</p>';
+        . '<p class="muted small">WireGuard auf diesem Server. Bei „Pflicht“ gelten RootAdmin- und SuperAdmin-Rechte nur über das eigene, an das Konto gebundene Gerät – ohne VPN ist man normaler Admin. Die Besitzerin ist nie ausgesperrt; GhostServers (Pelican) bleibt unberührt. Über das eigene Gerät genügt beim Bestätigen das Passwort – außer für RootAdmin/SuperAdmin, GhostVPN, 2FA-Einstellungen und den festen Boden (Zugänge, Dienste, Admin-Geräte, Backups, phpMyAdmin): dort Code oder Passkey.</p>';
     if ($b = vpn_banner($me)) $h .= '<p class="sv-warn small" role="status">' . e($b) . '</p>';
     $h .= '<div class="sv-k"><span>Diese Anfrage</span><b>' . ($mine ? '🛡 über dein Gerät „' . e($mine['name']) . '“' : 'nicht über dein GhostVPN-Gerät') . '</b></div>';
     if (!$s || !$s['installed']) {

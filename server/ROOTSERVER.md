@@ -285,7 +285,8 @@ ghostnode vpn remove --ja                                        # abschalten (S
   nur über ihr eigenes Gerät + Passwort + echte 2FA. Die Besitzerin ist nie ausgesperrt; GhostServers (Pelican, Admin-Abgleich durch root) und
   Anmeldungen bei Diensten (`oauth.php`) sind nicht betroffen.
 - **VPN statt 2FA-Code:** Über das eigene Gerät genügt beim Bestätigen in der Zentrale das Passwort. **Ausnahmen** (immer Passwort + echte 2FA):
-  RootAdmin/SuperAdmin vergeben/entziehen, GhostVPN-Geräte und -Schalter, 2FA-Einstellungen, alles hinter dem festen Boden (phpMyAdmin, Backups).
+  RootAdmin/SuperAdmin vergeben/entziehen, GhostVPN-Geräte und -Schalter, 2FA-Einstellungen und der feste Boden (phpMyAdmin, Backups,
+  Cloud-Zugänge, Dienste, Admin-Geräte).
   Manuelle Vergabe von Verified 18+ und 18++: Passwort + 2FA **oder** eigenes GhostVPN-Gerät. Der Login selbst bleibt unverändert.
 - **Notfall „🛡 VPN-Wand ausschalten (3FA)“:** wenn das VPN nicht geht – nur die Besitzerin, Passwort + Code aus der Authenticator-App +
   Einmal-Notfallcode (`ghostnode vpn notfallcode`). Höchstens 3 Fehlversuche je Stunde, dann 1 h gesperrt; jede Nutzung im Audit und per Mail;

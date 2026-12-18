@@ -19,8 +19,9 @@
  *     root/Cron/Abgleiche, nie für oauth.php (Anmeldungen bei Diensten – GhostServers/Pelican-Admin bleibt unberührt, Besitzerin:
  *     „Pelican admin nicht“). Die Besitzerin ist nie betroffen (Freifahrtschein).
  *  2. Zweiter Faktor beim Step-up der Zentrale (sv_stepup): Passwort + eigener VPN-Peer statt Code/Passkey. AUSNAHMEN (bleiben Passwort + echte
- *     2FA, sv_stepup_ok($u, true)): RootAdmin/SuperAdmin vergeben/entziehen, VPN-Geräte entziehen und Wand-Schalter, 2FA-Einstellungen
- *     (twofa_fresh_ok = fester Boden). Manuelle 18+/18++-Vergabe: Passwort + 2FA ODER eigener VPN-Peer (adult_stepup_require, Besitzerin 2026-12-18).
+ *     2FA, sv_stepup_ok($u, true)): RootAdmin/SuperAdmin vergeben/entziehen, VPN-Geräte entziehen und Wand-Schalter, 2FA-Einstellungen und der
+ *     feste Boden (TWOFA_HARD_FLOOR: twofa_fresh_ok – phpMyAdmin, Backups; Zugänge/Cloud-Ziele, Dienste, Admin-Geräte). Manuelle 18+/18++-Vergabe:
+ *     Passwort + 2FA ODER eigener VPN-Peer (adult_stepup_require, Besitzerin 2026-12-18 – die einzige ausdrücklich erlaubte Stelle im festen Boden).
  *     Der Login selbst bleibt unverändert.
  *  3. Notfall „🛡 VPN-Wand ausschalten (3FA)“: ohne VPN nur die Besitzerin mit Passwort + TOTP + dritter Faktor (heute: Einmal-Notfallcode von
  *     der Konsole; vorbereitet: Passkey/Sicherheitsschlüssel mit Prüfung am Gerät, vpn_third_factor). Höchstens VPN_RATE_MAX Versuche je Stunde,

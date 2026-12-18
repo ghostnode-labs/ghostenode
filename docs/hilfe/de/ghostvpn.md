@@ -10,7 +10,7 @@ Import in die Hilfe: Zentrale → 📚 Hilfe-Wiki → Import (Datei `docs/hilfe/
 
 - **Wand:** Stellt die Besitzerin den Schalter auf „Pflicht“, gelten RootAdmin- und SuperAdmin-Rechte nur, wenn du über **dein eigenes** GhostVPN-Gerät verbunden bist. Ohne VPN bist du dann normaler Admin. Die Besitzerin ist nie ausgesperrt; GhostServers (Gameserver-Panel) ist nicht betroffen.
 - **VPN statt 2FA-Code:** Über dein eigenes Gerät genügt beim Bestätigen in der Zentrale dein Passwort – das Gerät zählt als zweiter Faktor.
-- **Ausnahmen (immer Passwort + Code/Passkey):** RootAdmin oder SuperAdmin vergeben/entziehen, GhostVPN-Geräte entziehen und den Schalter bedienen, deine 2FA-Einstellungen, phpMyAdmin und Backups. Die Anmeldung selbst bleibt unverändert.
+- **Ausnahmen (immer Passwort + Code/Passkey):** RootAdmin oder SuperAdmin vergeben/entziehen, GhostVPN-Geräte entziehen und den Schalter bedienen, deine 2FA-Einstellungen, phpMyAdmin, Backups, Cloud-Zugänge, Dienste und Admin-Geräte. Die Anmeldung selbst bleibt unverändert.
 
 ## Gerät einrichten
 

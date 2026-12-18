@@ -186,7 +186,7 @@ function sv_stepup(array $u, string $pass, string $code, bool $passkey = false, 
     if ($vpn !== null && sec_satisfied($need, $done, true)) {
         $_SESSION['sv_stepup'] = ['uid' => (int)$full['id'], 'until' => time() + SV_STEPUP_TTL, 'kind' => 'vpn', 'peer' => (string)$vpn['pub']];
         audit('Server: erneut bestätigt (Passwort + GhostVPN-Gerät „' . $vpn['name'] . '“' . ($done ? ' + ' . implode(' + ', sec_done_types($done)) : '') . ')', '5 Minuten', 'security');
-        return 'Bestätigt über dein GhostVPN-Gerät – gilt 5 Minuten (nicht für RootAdmin/SuperAdmin, GhostVPN-Geräte und 2FA-Einstellungen: dort Code oder Passkey).';
+        return 'Bestätigt über dein GhostVPN-Gerät – gilt 5 Minuten (nicht für RootAdmin/SuperAdmin, GhostVPN, 2FA-Einstellungen und den festen Boden wie Zugänge, Dienste, Admin-Geräte, Backups: dort Code oder Passkey).';
     }
     if (!$okp || !$okc) {
         auth_register_fail(); auth_account_fail((string)$full['username'], $full);
@@ -264,7 +264,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur RootAdmins; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
     if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
     if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
-    if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok(null, in_array($action, SV_SU_ACTIONS, true)))) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
+    if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok(null, true))) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
         $otp = preg_replace('/\s+/', '', $otp);
