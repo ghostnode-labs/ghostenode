@@ -180,6 +180,7 @@ $args = array_map(fn($x) => $x['action'] . ':' . $x['arg'], $r); sort($args);
 t($args === ['regeln:darkroom', 'regeln:mastodon', 'regeln:matrix 18'] && !str_contains($raw, $MARK) && !str_contains($raw, 'Respekt'), 'Aufträge enthalten nur den Zielnamen – nie Regeltext');
 t(rz_dist_state('mastodon')['state'] === 'angefragt', 'Stand „angefragt“');
 t(throws(fn() => sv_request('regeln', 'darkroom', '', user_load($OWN)), '/Besitzerin/'), '🔞-Auftrag nie aus der Admin-App');
+t(throws(fn() => fg_request(user_load($EDSYS), 'regeln', 'darkroom'), '/nur die Besitzerin/') && throws(fn() => fg_request(user_load($EDSYS), 'regeln', 'matrix 18'), '/nur die Besitzerin/'), '🔞-Auftrag nie über eine Freigabe (Admin mit System)');
 $clear();
 // Rückmeldung + Stand
 $e = rz_export('mastodon');
