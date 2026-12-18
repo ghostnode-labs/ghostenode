@@ -463,6 +463,44 @@ try {
     t(in_array('cache', db_tables($db), true) && str_contains(urldecode($r['head']), 'error='), 'Admin: ungültige Art wird abgelehnt (kein Einschleusen)');
     $r = $adminPost($jadm, ['action' => 'mv_purge']);
     t(in_array($r['code'], [200, 302, 303], true), 'Admin: Bereinigung jetzt');
+    // P1e: Bilder-Modus, Bild-Speicher, Einstufung, Kalender-Wunsch, „Alles löschen“
+    $r = $adminPost($jadm, ['action' => 'mv_settings', 'enabled' => '1', 'img_mode' => 'direkt']);
+    t(str_contains(urldecode($r['head']), 'error=') && $dbset('movie_img_mode') !== 'direkt', 'Admin: unbekannter Bilder-Modus abgelehnt (kein „direkt von TMDB“)');
+    $r = $adminPost($jadm, ['action' => 'mv_settings', 'enabled' => '1', 'img_mode' => 'off', 'img_max_mb' => '10']);
+    t(str_contains(urldecode($r['head']), 'error=') && $dbset('movie_img_mode') !== 'off', 'Admin: Bild-Speicher unter 50 MB abgelehnt, nichts gespeichert');
+    $r = $adminPost($jadm, ['action' => 'mv_settings', 'enabled' => '1', 'img_mode' => 'off', 'img_max_mb' => '300']);
+    t($dbset('movie_img_mode') === 'off' && $dbset('movie_img_max_mb') === '300', 'Admin: Bilder-Modus „aus“ und Bild-Speicher 300 MB gespeichert');
+    $r = http('GET', '/ghostmovie.php?img=w185/' . str_repeat('a', 12) . '.jpg'); t($r['code'] === 200 && str_contains($r['head'], 'image/svg+xml'), 'Bilder-Modus aus: nur Platzhalter');
+    $r = $adminPost($jadm, ['action' => 'mv_settings', 'enabled' => '1', 'img_mode' => 'proxy', 'img_max_mb' => '2048']);
+    $imgd = DATA_DIR . '/cache/movie/img/w185'; @mkdir($imgd, 0700, true); file_put_contents($imgd . '/zzzzzzzzzz.jpg', 'x');
+    $r = $adminPost($jadm, ['action' => 'mv_img_clear']);
+    t(!is_file($imgd . '/zzzzzzzzzz.jpg'), 'Admin: Bild-Speicher leeren');
+    $db->prepare('DELETE FROM media WHERE tmdb_id = 987654')->execute([]);
+    $db->prepare("INSERT INTO media (mtype, tmdb_id, title, year, cls, cls_src, fetched) VALUES ('tv', 987654, 'Einstufungs_Test 100%', 2020, '', 'auto', ?)")->execute([time()]);
+    $r = http('GET', '/admin.php?tab=movie&mvq=' . rawurlencode('Einstufungs_Test 100%'), $jadm);
+    t($r['code'] === 200 && str_contains($r['body'], 'Einstufungs_Test 100%') && str_contains($r['body'], 'kein Anime (automatisch)'), 'Admin: Titelsuche für die Einstufung (Sonderzeichen sicher)');
+    $r = http('GET', '/admin.php?tab=movie&mvq=987654', $jadm); t(str_contains($r['body'], 'Einstufungs_Test'), 'Admin: Suche über die TMDB-Nummer');
+    $r = $adminPost($jadm, ['action' => 'mv_class_set', 'mtype' => 'tv', 'id' => '987654', 'cls' => 'anime']);
+    t((string)$db->query('SELECT cls FROM class_override WHERE tmdb_id = 987654')->fetchColumn() === 'anime', 'Admin: Einstufung von Hand gesetzt');
+    $r = http('GET', '/admin.php?tab=movie&mvq=987654', $jadm); t(str_contains($r['body'], 'Anime (von Hand)'), 'Admin: zeigt „von Hand“');
+    $r = $adminPost($jadm, ['action' => 'mv_class_set', 'mtype' => 'tv', 'id' => '987654', 'cls' => 'auto']);
+    t((int)$db->query('SELECT COUNT(*) FROM class_override WHERE tmdb_id = 987654')->fetchColumn() === 0, 'Admin: Korrektur aufgehoben (automatisch)');
+    foreach ([['mtype' => 'x', 'id' => '5', 'cls' => 'anime'], ['mtype' => 'tv', 'id' => '0', 'cls' => 'anime'], ['mtype' => 'tv', 'id' => '5', 'cls' => 'adult']] as $bad) { $r = $adminPost($jadm, ['action' => 'mv_class_set'] + $bad); t(str_contains(urldecode($r['head']), 'error='), 'Admin: ungültige Einstufung abgelehnt (' . json_encode($bad) . ')'); }
+    set_setting('movie_sync_req', '');
+    $r = $adminPost($jadm, ['action' => 'mv_cal_req']);
+    t((int)$dbset('movie_sync_req') > 0, 'Admin: „Kalender jetzt aktualisieren“ setzt den Wunsch'); set_setting('movie_sync_req', '');
+    $r = $adminPost($jadm, ['action' => 'mv_wipe', 'confirm' => 'nein']);
+    t(str_contains(urldecode($r['head']), 'error=') && (int)$db->query('SELECT COUNT(*) FROM media')->fetchColumn() >= 0, 'Admin: „Alles löschen“ ohne Bestätigung abgelehnt');
+    $db->prepare('INSERT INTO class_override (mtype, tmdb_id, cls, by_uid, created) VALUES (?, ?, ?, 0, ?)')->execute(['tv', 987655, 'anime', time()]);
+    $db->prepare("INSERT INTO media (mtype, tmdb_id, title, year, cls, cls_src, fetched) VALUES ('movie', 987656, 'Wipe', 2020, '', 'auto', ?)")->execute([time()]);
+    $db->prepare("INSERT INTO cache (k, kind, mtype, scope, body, fetched, expires, stale_until, size) VALUES (?, 'detail', 'movie', 'sfw', '{}', ?, ?, ?, 2)")->execute([hash('sha256', 'wipe'), time(), time() + 100, time() + 200]);
+    $db->prepare("INSERT INTO release_events (mtype, tmdb_id, rtype, rdate, title) VALUES ('movie', 987656, 3, '2027-01-01', 'Wipe')")->execute([]);
+    $r = $adminPost($jadm, ['action' => 'mv_wipe', 'confirm' => 'LÖSCHEN']);
+    $cnt = fn(string $tb) => (int)$db->query('SELECT COUNT(*) FROM ' . $tb)->fetchColumn();
+    t($cnt('cache') === 0 && $cnt('media') === 0 && $cnt('release_events') === 0 && $cnt('availability') === 0 && $cnt('providers') === 0, 'Admin: „Alle TMDB-Inhalte löschen“ leert Zwischenspeicher, Index, Kalender');
+    t($cnt('class_override') >= 1 && $cnt('sync_jobs') >= 0, 'Admin: eigene Einstufungen bleiben beim Löschen erhalten');
+    $db->exec('DELETE FROM class_override');
+    t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostMovie: alle TMDB-Inhalte gelöscht'")->fetchColumn() >= 1, 'Löschen aller TMDB-Inhalte steht im Protokoll');
     t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action IN ('GhostMovie: Verbindung geprüft', 'GhostMovie: Einstellungen gespeichert', 'GhostMovie: Zwischenspeicher geleert', 'GhostMovie: Bereinigung')")->fetchColumn() >= 5, 'jede Admin-Aktion steht im Protokoll');
     $r = http('GET', '/admin.php?tab=movie', $jmgr);
     t($r['code'] === 200 && str_contains($r['body'], 'Schlüssel vorhanden'), 'Verwaltung mit movie.manage sieht die Karte');
@@ -470,7 +508,7 @@ try {
     t($dbset('movie_enabled') === '0', 'Verwaltung mit movie.manage darf Schalter ändern'); set_setting('movie_enabled', '1');
     $r = http('GET', '/admin.php?tab=movie', $ja);
     t(!str_contains($r['body'], 'Schlüssel vorhanden') && !str_contains($r['body'], 'Verbindung testen'), 'Mitglied ohne Recht sieht die Karte nicht');
-    foreach (['mv_settings', 'mv_check', 'mv_purge', 'mv_cache_clear'] as $act) { $r = $adminPost($ja, ['action' => $act]); t($r['code'] === 403, 'Mitglied ohne Recht: ' . $act . ' → 403'); }
+    foreach (['mv_settings', 'mv_check', 'mv_purge', 'mv_cache_clear', 'mv_img_clear', 'mv_cal_req', 'mv_class_set', 'mv_wipe'] as $act) { $r = $adminPost($ja, ['action' => $act]); t($r['code'] === 403, 'Mitglied ohne Recht: ' . $act . ' → 403'); }
     t($dbset('movie_enabled') === '1', 'Mitglied konnte nichts ändern');
     $r = http('POST', '/admin.php', $jadm, ['tab' => 'movie', 'action' => 'mv_settings'], ['Origin: https://evil.example']);
     t($r['code'] === 403 && $dbset('movie_enabled') === '1', 'Admin-Aktion von fremder Herkunft: 403');

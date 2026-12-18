@@ -14,7 +14,7 @@
 #     test         Schlüssel prüfen (GET /authentication), gibt nur „gültig“ oder „ungültig (HTTP …)“ aus
 #     aufraeumen   Zwischenspeicher bereinigen (älter als 150 Tage, alte Suchanfragen)
 #     an|aus       Zeitplan einrichten bzw. entfernen („aus“ bleibt bei „ghostnode update“ aus)
-#   Cron    /etc/cron.d/ghostnode-movie: täglich 05:10 Bereinigung, stündlich :37 Kalender „schnell“, täglich 04:20 Kalender „fenster“ (Web-Benutzer, nie root). Katalog-Läufe kommen mit P1b dazu.
+#   Cron    /etc/cron.d/ghostnode-movie: täglich 05:10 Bereinigung, stündlich :37 Kalender „schnell“, täglich 04:20 Kalender „fenster“, alle 5 Minuten „anfrage“ (Wunsch aus der Admin-Karte; Web-Benutzer, nie root). Katalog-Läufe kommen mit P1b dazu.
 MV_ENV_FILE=${MV_ENV_FILE:-$CONF_DIR/tmdb.env}
 MV_CRON_FILE=${MV_CRON_FILE:-/etc/cron.d/ghostnode-movie}
 MV_LOG=${MV_LOG:-/var/log/ghostnode-movie.log}
@@ -42,6 +42,7 @@ mv_cron_write() {   # Zeitplan (atomar); Benutzer und Pfade nur aus der Server-E
         echo "10 5 * * * root ghostnode-run movie-purge runuser -u $APP_USER -- $MV_PHP $tool purge"
         echo "37 * * * * root ghostnode-run movie-cal-schnell runuser -u $APP_USER -- $MV_PHP $tool kalender schnell"
         echo "20 4 * * * root ghostnode-run movie-cal-fenster runuser -u $APP_USER -- $MV_PHP $tool kalender fenster"
+        echo "*/5 * * * * root ghostnode-run movie-anfrage runuser -u $APP_USER -- $MV_PHP $tool anfrage"
     } > "$MV_CRON_FILE.tmp" && chmod 644 "$MV_CRON_FILE.tmp" && mv -f "$MV_CRON_FILE.tmp" "$MV_CRON_FILE"
     printf '%s {\n    weekly\n    rotate 8\n    compress\n    missingok\n    notifempty\n}\n' "$MV_LOG" > "$MV_LOGROTATE.tmp" && chmod 644 "$MV_LOGROTATE.tmp" && mv -f "$MV_LOGROTATE.tmp" "$MV_LOGROTATE"
 }
@@ -94,7 +95,7 @@ mv_status() {
     local l t rc
     if [ -f "$MV_CRON_FILE" ]; then ok "Zeitplan: $MV_CRON_FILE"; else mv_enabled && warn "Zeitplan fehlt – ghostnode movie an" || ok "Zeitplan: abgewählt (ghostnode movie an)"; fi
     local job
-    for job in movie-purge movie-cal-schnell movie-cal-fenster; do
+    for job in movie-purge movie-cal-schnell movie-cal-fenster movie-anfrage; do
         l=$(mv_last "$job"); [ -n "$l" ] || { ok "$job – noch nicht gelaufen"; continue; }
         read -r t rc <<<"$l"
         [ "$rc" = 0 ] && ok "$job – zuletzt $(date -d "@$t" '+%d.%m. %H:%M') ✔" || warn "$job – zuletzt $(date -d "@$t" '+%d.%m. %H:%M') mit Fehler $rc (Protokoll: ghostnode crons / $MV_LOG)"

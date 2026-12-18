@@ -492,3 +492,24 @@ function mv_cat_purge(?int $now = null): int {
     } catch (Throwable $e) { error_log('GhostMovie: Pflege des Titel-Index fehlgeschlagen (' . get_class($e) . ')'); }
     return $n + mv_img_purge($now);
 }
+
+// ---------------------------------------------------------------- Alles von TMDB löschen (Beendigung der Lizenz / Wunsch von TMDB)
+
+/** Bild-Ablage leeren → Anzahl gelöschter Dateien */
+function mv_img_clear(): int {
+    $n = 0;
+    foreach ((array)@glob(mv_img_dir() . '/w*/*') as $f) if ((is_file($f) || is_link($f)) && @unlink($f)) $n++;
+    return $n;
+}
+/**
+ * Alle Inhalte von TMDB entfernen: Zwischenspeicher, Titel-Index, Anbieter, Verfügbarkeit, Kalender, Bilder.
+ * Bleibt: Nutzerdaten (Merklisten, Fortschritt, Einstellungen, Feed-Adressen), manuelle Anime-Korrekturen (eigene Daten), Abruf-Zähler.
+ * → ['cache' => n, 'index' => n, 'kalender' => n, 'bilder' => n]
+ */
+function mv_wipe_tmdb(): array {
+    require_once __DIR__ . '/ghostmovie_cal.php';
+    $db = mv_db(); $idx = 0;
+    $c = $db->prepare('DELETE FROM cache'); $c->execute([]);
+    foreach (['media', 'providers', 'availability'] as $t) { $st = $db->prepare('DELETE FROM ' . $t); $st->execute([]); $idx += $st->rowCount(); }
+    return ['cache' => $c->rowCount(), 'index' => $idx, 'kalender' => mv_cal_clear(), 'bilder' => mv_img_clear()];
+}
