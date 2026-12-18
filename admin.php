@@ -673,6 +673,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostDrop: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
                 idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg
                 try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
+                try { require_once __DIR__ . '/inc/modules/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie */ }
                 try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
                 try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen
                 try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
@@ -737,6 +738,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostDrop: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
                             idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht
                             try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
+                            try { require_once __DIR__ . '/inc/modules/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie */ }
                             try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
                             try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen
                             try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg

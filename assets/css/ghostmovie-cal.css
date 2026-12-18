@@ -1,24 +1,24 @@
 /* 🎬 GhostMovie – Release-Kalender (P1c). Text ≥ 12px, Kontrast ≥ 4.5:1 (Textfarben nur aus --text-main/--text-muted/Akzent auf dunklem Grund), Bedienelemente ≥ 28px.
    Die Bedeutung steht nie nur in der Farbe: jede Plakette hat ein Symbol oder Text. */
-.mv-filter { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin: 12px 0 4px; }
-.mv-filter label { display: grid; gap: 4px; font-size: .8125rem; color: var(--text-muted); }
-.mv-filter select { min-height: 36px; padding: 4px 8px; background: var(--panel-bg); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 6px; font: inherit; }
-.mv-filter select:focus-visible, .mv-monthnav a:focus-visible, .mv-more:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
-.mv-note { font-size: .8125rem; color: var(--text-muted); margin: 8px 0 0; }
+.mv-cfilter { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin: 12px 0 4px; }
+.mv-cfilter label { display: grid; gap: 4px; font-size: .8125rem; color: var(--text-muted); }
+.mv-cfilter select { min-height: 36px; padding: 4px 8px; background: var(--panel-bg); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 6px; font: inherit; }
+.mv-cfilter select:focus-visible, .mv-monthnav a:focus-visible, .mv-cmore:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.mv-cnote { font-size: .8125rem; color: var(--text-muted); margin: 8px 0 0; }
 .mv-monthnav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
 .mv-monthnav h2 { margin: 0 8px; flex: 1 1 160px; text-align: center; }
 .mv-monthnav a { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); text-decoration: none; background: var(--panel-bg); }
 .mv-monthnav a:hover { border-color: var(--accent-cyan); }
-.mv-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.mv-grid th { padding: 6px 4px; font-size: .75rem; font-weight: 600; color: var(--text-muted); text-align: left; border-bottom: 1px solid var(--border-color); }
-.mv-grid abbr { text-decoration: none; }
+.mv-cgrid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.mv-cgrid th { padding: 6px 4px; font-size: .75rem; font-weight: 600; color: var(--text-muted); text-align: left; border-bottom: 1px solid var(--border-color); }
+.mv-cgrid abbr { text-decoration: none; }
 .mv-day, .mv-empty { vertical-align: top; height: 104px; padding: 4px 5px; border: 1px solid var(--border-color); overflow: hidden; }
 .mv-empty { opacity: .45; }
 .mv-dn { display: block; font-size: .75rem; color: var(--text-muted); margin-bottom: 2px; }
 .mv-today { box-shadow: inset 0 0 0 2px var(--accent-cyan); }
 .mv-today .mv-dn { color: var(--text-main); font-weight: 700; }
 .mv-chip { display: block; font-size: .75rem; line-height: 1.3; padding: 1px 4px; margin-top: 2px; border-radius: 4px; background: var(--panel-hover); color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mv-more { display: inline-block; margin-top: 3px; font-size: .75rem; color: var(--accent-cyan); min-height: 20px; }
+.mv-cmore { display: inline-block; margin-top: 3px; font-size: .75rem; color: var(--accent-cyan); min-height: 20px; }
 .mv-dh { margin: 18px 0 6px; font-size: 1rem; scroll-margin-top: 70px; }
 .mv-evl { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .mv-ev { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; font-size: .875rem; }
@@ -29,7 +29,7 @@
 .mv-b-moved { color: var(--accent-gold); border-color: var(--accent-gold); }
 .mv-b-anime { color: var(--text-main); }
 @media (max-width: 720px) {
-    .mv-grid { display: none; }          /* schmale Bildschirme: nur die Liste darunter (kein winziges Raster) */
+    .mv-cgrid { display: none; }          /* schmale Bildschirme: nur die Liste darunter (kein winziges Raster) */
     .mv-ev-t { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .mv-monthnav a { transition: none; } }

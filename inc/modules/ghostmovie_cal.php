@@ -420,7 +420,7 @@ function mv_cal_view_html(array $q, ?int $now = null): string {
     $last = mv_cal_last_run();
     $out = '<section class="cm-card sz-xl"><div class="cm-eyebrow">Release-Kalender</div><h1>📅 Kalender</h1>'
         . '<p class="cm-lead">Kino, Digital, Serienstarts und neue Folgen – Termine ohne Uhrzeit, Region Deutschland.</p>';
-    $out .= '<form class="mv-filter" method="get" action="ghostmovie.php"><input type="hidden" name="v" value="kalender">'
+    $out .= '<form class="mv-cfilter" method="get" action="ghostmovie.php"><input type="hidden" name="v" value="kalender">'
         . '<label>Art <select name="art">';
     foreach (MV_CAL_ART as $k => $n) $out .= '<option value="' . e($k) . '"' . ($k === $f['art'] ? ' selected' : '') . '>' . e($n) . '</option>';
     $out .= '</select></label> <label>Termin <select name="typ"><option value="">Alle Termine</option>';
@@ -428,7 +428,7 @@ function mv_cal_view_html(array $q, ?int $now = null): string {
     $out .= '</select></label> <label>Land <select name="land"><option value="de"' . ($f['land'] === 'de' ? ' selected' : '') . '>Deutschland</option><option value="alle"' . ($f['land'] === 'alle' ? ' selected' : '') . '>Alle Länder</option></select></label> '
         . '<label>Ansicht <select name="a"><option value="monat"' . ($f['a'] === 'monat' ? ' selected' : '') . '>Monat</option><option value="kommend"' . ($f['a'] === 'kommend' ? ' selected' : '') . '>Kommende Releases</option></select></label>'
         . ($f['a'] === 'monat' ? '<input type="hidden" name="m" value="' . e($f['m']) . '">' : '') . ' <button type="submit" class="btn">Filtern</button></form>';
-    $out .= '<p class="mv-note">' . ($last > 0 ? 'Stand: ' . e((new DateTimeImmutable('@' . $last))->setTimezone(mv_cal_tz())->format('d.m.Y H:i')) . ' Uhr · ' : 'Noch kein Abgleich gelaufen · ')
+    $out .= '<p class="mv-cnote">' . ($last > 0 ? 'Stand: ' . e((new DateTimeImmutable('@' . $last))->setTimezone(mv_cal_tz())->format('d.m.Y H:i')) . ' Uhr · ' : 'Noch kein Abgleich gelaufen · ')
         . 'Digital heißt: erhältlich zum Kaufen, Leihen oder Streamen – kein Abo-Start. Serienstarts und Folgen gelten für das Herkunftsland.</p></section>';
     if ($f['a'] === 'kommend') {
         $rows = mv_cal_events($f, $today, mv_cal_add_days($today, 60), 400);
@@ -443,7 +443,7 @@ function mv_cal_view_html(array $q, ?int $now = null): string {
             . '<a class="btn" href="' . e(mv_cal_url($f, ['m' => mv_cal_month_shift($ym, 1)])) . '" rel="next" aria-label="Nächster Monat">›</a>'
             . '<a class="btn" href="' . e(mv_cal_url($f, ['m' => substr($today, 0, 7)])) . '">Heute</a></div>';
         $lead = (int)(new DateTimeImmutable($first, new DateTimeZone('UTC')))->format('N') - 1;
-        $out .= '<table class="mv-grid" aria-labelledby="mvMonth"><thead><tr>';
+        $out .= '<table class="mv-cgrid" aria-labelledby="mvMonth"><thead><tr>';
         foreach (MV_CAL_WDAYS as $wd) $out .= '<th scope="col"><abbr title="' . e($wd) . '">' . e(mb_substr($wd, 0, 2)) . '</abbr></th>';
         $out .= '</tr></thead><tbody><tr>';
         for ($i = 0; $i < $lead; $i++) $out .= '<td class="mv-empty"></td>';
@@ -453,7 +453,7 @@ function mv_cal_view_html(array $q, ?int $now = null): string {
             $ev = $by[$day] ?? [];
             $out .= '<td class="mv-day' . ($day === $today ? ' mv-today' : '') . ($ev ? ' mv-has' : '') . '"' . ($day === $today ? ' aria-current="date"' : '') . '><span class="mv-dn">' . $d . '</span>';
             foreach (array_slice($ev, 0, 3) as $r) $out .= '<span class="mv-chip" title="' . e((MV_CAL_RTYPES[(int)$r['rtype']] ?? '') . ': ' . $r['title']) . '"><span aria-hidden="true">' . (MV_CAL_RICON[(int)$r['rtype']] ?? '') . '</span> ' . e($r['title']) . '</span>';
-            if (count($ev) > 3) $out .= '<a class="mv-more" href="#d-' . e($day) . '">+' . (count($ev) - 3) . ' weitere</a>';
+            if (count($ev) > 3) $out .= '<a class="mv-cmore" href="#d-' . e($day) . '">+' . (count($ev) - 3) . ' weitere</a>';
             $out .= '</td>';
         }
         $tail = (7 - ($lead + $days) % 7) % 7;
@@ -463,7 +463,7 @@ function mv_cal_view_html(array $q, ?int $now = null): string {
     }
     $un = mv_cal_unknown($f, 30);
     if ($un) {
-        $out .= '<section class="cm-card sz-xl"><h2>Ohne Termin</h2><p class="mv-note">Angekündigt, aber noch ohne Datum.</p><ul class="mv-evl">';
+        $out .= '<section class="cm-card sz-xl"><h2>Ohne Termin</h2><p class="mv-cnote">Angekündigt, aber noch ohne Datum.</p><ul class="mv-evl">';
         foreach ($un as $r) $out .= mv_cal_ev_html($r, $today, true);
         $out .= '</ul></section>';
     }

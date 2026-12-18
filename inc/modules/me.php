@@ -511,6 +511,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/avatar.php'; $out['profile_picture'] = av_export_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild */ }
     try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostDrop (Liste mit Links, ohne IP-Prüfsummen) */ }
     try { require_once __DIR__ . '/gamehub.php'; $out['game_hub'] = gh_export_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames: Merkliste, Cheats, Stimmen, Meldungen */ }
+    try { require_once __DIR__ . '/ghostmovie_lib.php'; $out['ghostmovie'] = mv_export_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Export ' . get_class($e)); /* 🎬 GhostMovie: Merkliste, Fortschritt, Einstellungen, Feed-Adressen (ohne Hash) */ }
     try { require_once __DIR__ . '/idcheck.php'; $out['age_id_check'] = idc_export_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: nur Ergebnis-Daten, nie das Bild */ }
     try { require_once __DIR__ . '/videocheck.php'; if ($v = vc_export_user($uid)) $out['age_id_check_video'] = $v; } catch (Throwable $e) { /* 🎥 Video-Hilfe: nur ob genutzt/gespeichert, nie Bilder oder Werte */ }
     return $out;
@@ -540,6 +541,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/avatar.php'; av_delete_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild samt Dateien */ }
     try { require_once __DIR__ . '/upload.php'; upl_delete_user($uid); } catch (Throwable $e) { /* 📤 GhostDrop: alle Dateien weg (410) */ }
     try { require_once __DIR__ . '/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames: Merkliste, Stimmen, Meldungen weg; Beiträge anonym/weg */ }
+    try { require_once __DIR__ . '/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie: Merkliste, Fortschritt, Einstellungen, Feed-Adressen weg */ }
     try { require_once __DIR__ . '/idcheck.php'; idc_delete_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg */ }
     try { require_once __DIR__ . '/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* ⌚ Uhren, Fluffogotchi-Stand und Sicherungen */ }
     try { require_once __DIR__ . '/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }

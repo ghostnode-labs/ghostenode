@@ -1,14 +1,16 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🎬 GhostMovie – Filme, Serien und Anime (Etappe P1b „Katalog“; Kalender und Bibliothek folgen in P1c/P1d).
+ * 🎬 GhostMovie – Filme, Serien und Anime (P1b Katalog, P1c Kalender, P1d Bibliothek, P1e Betrieb).
  * <title>GhostMovie</title>
  *   ghostmovie.php               Start (Trends, Kino, Fernsehen, Anime)
  *   ghostmovie.php?v=filme|serien|anime[&sort=&genre=&p=]   Entdecken-Listen (Anime: &typ=film|serie)
  *   ghostmovie.php?v=suche&q=…[&typ=alle|film|serie|anime&p=]   Suche
  *   ghostmovie.php?v=detail&t=film|serie&id=N[&tab=uebersicht|cast|staffeln|streaming|bilder|empfehlungen&s=Staffel&region=DE]   Detailseite (Medienart steht immer dabei)
  *   ghostmovie.php?img=<größe>/<datei>   Bild-Proxy mit eigenem Zwischenspeicher
- *   ghostmovie.php?v=kalender|bibliothek   Platzhalter bis P1c/P1d
+ *   ghostmovie.php?v=kalender[&ansicht=&datum=&art=&typ=&land=&nur=]   Release-Kalender (P1c); ?feed=ics = öffentlicher Feed
+ *   ghostmovie.php?v=bibliothek  Merkliste, Fortschritt, Einstellungen, private Feeds (P1d, Konto)
+ *   ghostmovie.php?ics=<token>   privater Kalender-Feed (nur Hash gespeichert, widerrufbar)
  *   ghostmovie.php?v=quellen     Quellen, Disclaimer (TMDB)
  * Logik: inc/modules/ghostmovie.php (Datenbank, Pflege), ghostmovie_tmdb.php (TMDB-Adapter, nur lesend), ghostmovie_cat.php (Katalog, Anime, Streaming), ghostmovie_view.php (HTML),
  * ghostmovie_img.php (Bild-Proxy). Plan: docs/ghostmovie-plan.md.
@@ -20,6 +22,7 @@ auth_require_setup();
 require_once __DIR__ . '/inc/modules/ghostmovie_tmdb.php';
 require_once __DIR__ . '/inc/modules/ghostmovie_view.php';
 require_once __DIR__ . '/inc/modules/ghostmovie_cal.php';
+require_once __DIR__ . '/inc/modules/ghostmovie_lib.php';   // P1d: Konto (Watchlist, Fortschritt, Einstellungen, private Feeds)
 
 // nur einfache Werte (Text) zulassen – ?v[]=… wird ignoriert
 foreach (['_GET', '_POST'] as $__g) foreach ($GLOBALS[$__g] as $__k => $__v) if (!is_string($__v)) unset($GLOBALS[$__g][$__k]);
@@ -32,7 +35,7 @@ const MV_VIEWS = [
     'serien'     => ['📺', 'Serien', 'Serien entdecken, Staffeln und Episoden'],
     'anime'      => ['🌸', 'Anime', 'Anime entdecken – erkannt über Genre und Originalsprache'],
     'kalender'   => ['📅', 'Kalender', 'Release-Kalender für Kino, Streaming und neue Folgen'],
-    'bibliothek' => ['📚', 'Bibliothek', 'Deine Merkliste, Fortschritt und privater Kalender-Feed'],
+    'bibliothek' => ['📚', 'Bibliothek', ''],
     'quellen'    => ['ℹ️', 'Quellen', ''],
 ];
 
@@ -52,6 +55,20 @@ if (($_GET['feed'] ?? '') === 'ics') {
     header("Content-Security-Policy: default-src 'none'; sandbox");
     echo mv_cal_ics(mv_cal_filters($_GET));
     exit;
+}
+
+// 🔒 privater Kalender-Feed (P1d): ghostmovie.php?ics=<token> – ohne Sitzung, ohne Cookie
+if (isset($_GET['ics'])) mv_feed_serve((string)$_GET['ics']);
+
+$me = current_user();
+// Aktionen des Kontos (P1d): POST + Formular-Schlüssel + gleiche Herkunft, nur eigene Daten, danach Weiterleitung (POST/Redirect/GET)
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    gm_guard_post();
+    $to = 'ghostmovie.php?v=bibliothek';
+    try { $to = mv_lib_post($me, $_POST); }
+    catch (InvalidArgumentException $e) { gm_flash($e->getMessage(), true); }
+    catch (Throwable $e) { error_log('ghostmovie: ' . get_class($e)); gm_flash('Interner Fehler – bitte später erneut versuchen.', true); }
+    gm_redirect($to);
 }
 
 $view = (string)($_GET['v'] ?? 'start');
@@ -149,6 +166,8 @@ if ($limited) {
         } elseif ($tab === 'bilder') $content .= mv_tab_images($d);
         else $content .= mv_tab_recs($d);
     }
+} elseif ($view === 'bibliothek') {
+    $content .= mv_lib_view($me, $_GET);
 } elseif ($view === 'kalender') {
     $content .= !mv_enabled() ? '<section class="cm-card sz-xl"><h2>Gerade ausgeschaltet</h2><p class="cm-empty">GhostMovie ist im Moment ausgeschaltet.</p></section>' : mv_cal_view_html($_GET);
 } elseif ($view === 'quellen') {
@@ -204,6 +223,7 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
     </aside>
     <main class="hs-main mv-main" id="main">
 <?php
+echo gm_flash_html();
 echo '<div class="cm-grid nx-masonry">' . $content;
 echo '</div>' . mv_attribution_html();
 ?>

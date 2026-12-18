@@ -35,6 +35,7 @@ function mv_migrate(PDO $db): void {
     // v2 = P1b (Katalog), v3 = P1c (Kalender), v4 = P1d (Bibliothek) – jede Etappe legt nur eigene Tabellen mit IF NOT EXISTS an
     if ($v < 2) mv_migrate_v2($db);
     if ($v < 3) mv_migrate_v3($db);
+    if ($v < 4) { require_once __DIR__ . '/ghostmovie_lib.php'; mv_migrate_v4($db); }
 }
 /** Version 1 (P1a): Antwort-Zwischenspeicher, Abruf-Statistik, Lauf-Protokoll */
 function mv_migrate_v1(PDO $db): void {

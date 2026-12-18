@@ -195,7 +195,7 @@ foreach ([2, 3, 4] as $i) mv_cal_upsert(['mtype' => 'movie', 'tmdb_id' => 5040 +
 $html = mv_cal_view_html(['m' => '2026-12'], $NOW);
 t(str_contains($html, 'Dezember 2026') && str_contains($html, 'Kalenderfilm Eins') && str_contains($html, 'Kalenderserie') && str_contains($html, 'aria-current="date"'), 'Ansicht: Monat, Titel, heute markiert');
 t(!str_contains($html, '<img src=x') && str_contains($html, '&lt;img src=x'), 'Ansicht: Titel werden maskiert (kein XSS)');
-t(str_contains($html, '<table class="mv-grid"') && str_contains($html, 'scope="col"') && str_contains($html, 'aria-labelledby="mvMonth"') && str_contains($html, 'weitere'), 'Raster als Tabelle mit Kopfzellen, „weitere“ bei vielen Terminen');
+t(str_contains($html, '<table class="mv-cgrid"') && str_contains($html, 'scope="col"') && str_contains($html, 'aria-labelledby="mvMonth"') && str_contains($html, 'weitere'), 'Raster als Tabelle mit Kopfzellen, „weitere“ bei vielen Terminen');
 t(!str_contains($html, 'T00:00') && !preg_match('/\b\d{1,2}:\d{2}\s*Uhr\b.*Kalenderfilm/s', $html) && str_contains($html, 'ohne Uhrzeit'), 'keine erfundene Uhrzeit bei Terminen');
 t(str_contains($html, 'Digital heißt') && str_contains($html, 'kein Abo-Start'), 'Legende: Digital ist kein Abo-Start');
 $ha = mv_cal_view_html(['m' => '2026-12', 'art' => 'anime'], $NOW);
