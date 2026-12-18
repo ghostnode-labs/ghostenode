@@ -49,6 +49,21 @@ $sdb->prepare("INSERT INTO chat18_rooms (rkey, kind, name, room_id, status, crea
 t($call('matrix.room_allowed', ['room_id' => $rok])[1] === ['allowed' => true], 'matrix.room_allowed: normaler Raum → true');
 t($call('matrix.room_allowed', ['room_id' => $r18])[1] === ['allowed' => false], 'matrix.room_allowed: 🔞-Raum → false');
 t($call('matrix.room_allowed', ['room_id' => 'kein-raum'])[1] === ['allowed' => false] && $call('matrix.room_allowed')[1] === ['allowed' => false] && $call('matrix.room_allowed', ['room_id' => ['x']])[1] === ['allowed' => false], 'matrix.room_allowed: ungültig/fehlt → false');
+// Ausschluss-Liste des Servers (matrix-ausschluss.json) – nur wenn die Webseite auf dem GhostChat-Server läuft (GhostChat-Admin-Einstellung)
+require_once APP_ROOT . '/inc/modules/chatadmin.php';
+$mconf = $tmp . '/matrix-admin.env'; $mexcl = $tmp . '/matrix-ausschluss.json'; putenv('GN_MXADMIN_CONF=' . $mconf);
+$rex = '!' . substr(str_repeat(bin2hex(random_bytes(16)), 2), 0, 43);
+t($call('matrix.room_allowed', ['room_id' => $rok])[1] === ['allowed' => true], 'matrix.room_allowed: ohne GhostChat-Admin-Einstellung → nur Webseiten-Liste');
+$mcv = ['MXA_HOST' => 'chat.site.test', 'MXA_HS' => 'matrix.site.test', 'MXA_SN' => 'site.test', 'MXA_SITE' => 'https://site.test', 'MXA_API' => 'http://127.0.0.1:18130',
+    'MXA_BOT' => '@gnsystem:site.test', 'MXA_IDP' => 'oidc-ghostnode', 'MXA_EXCLUDE' => $mexcl, 'MXA_GEN' => bin2hex(random_bytes(16)), 'MXA_KEY' => str_repeat('Kq7', 22)];
+file_put_contents($mconf, implode("\n", array_map(fn($k, $v) => "$k='$v'", array_keys($mcv), $mcv)) . "\n"); chmod($mconf, 0640); mxa_conf(true);
+t($call('matrix.room_allowed', ['room_id' => $rok])[1] === ['allowed' => false], 'matrix.room_allowed: Ausschluss-Liste fehlt → false (fail closed)');
+file_put_contents($mexcl, json_encode(['v' => 1, 'rooms' => [$rex]]));
+t($call('matrix.room_allowed', ['room_id' => $rex])[1] === ['allowed' => false] && $call('matrix.room_allowed', ['room_id' => $rok])[1] === ['allowed' => true], 'matrix.room_allowed: Raum auf der Ausschluss-Liste des Servers → false, andere → true');
+t($call('matrix.room_allowed', ['room_id' => $r18])[1] === ['allowed' => false], 'matrix.room_allowed: 🔞-Raum der Webseite bleibt false');
+chmod($mconf, 0644); mxa_conf(true);
+t($call('matrix.room_allowed', ['room_id' => $rok])[1] === ['allowed' => false], 'matrix.room_allowed: Einstellung vorhanden, aber ungültig → false');
+@unlink($mconf); @unlink($mexcl); putenv('GN_MXADMIN_CONF=' . $tmp . '/fehlt.env'); mxa_conf(true);
 set_setting('ghostbot_telegram_chats', '');
 t($call('telegram.chat_allowed', ['chat_id' => -1001234567890])[1] === ['allowed' => false], 'telegram.chat_allowed: leere Liste → false (fail closed)');
 set_setting('ghostbot_telegram_chats', '-1001234567890, -42');
