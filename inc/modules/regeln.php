@@ -5,7 +5,7 @@
  * Eine Stelle für die Regeln von Webseite, GhostSocials (Mastodon), GhostPictures (Pixelfed), GhostStrip (Darkroom, nur 18+),
  * GhostChat (Matrix) und GhostBot (Discord): allgemeiner Teil + Ergänzung je Dienst, getrennt nach Bereich sfw | 18 | 18pp.
  *
- *  Datenmodell  site-Migration 16 (inc/core/site.php): rules_sets (Fassung je Dienst + Bereich, status aktiv|alt), rules_items, rules_dist
+ *  Datenmodell  site-Migration 17 (inc/core/site.php): rules_sets (Fassung je Dienst + Bereich, status aktiv|alt), rules_items, rules_dist
  *               (Stand der Verteilung je Ziel). Jede Änderung = neue Fassung; Zurückholen kopiert eine alte Fassung als neue.
  *  Rechte       sfw: Recht rules.manage (nie während „Ansicht als Rolle“). 18 / 18pp: NUR die Besitzerin (nx_age_is_owner – gleiche Prüfung wie
  *               die manuelle Verified-18+-Vergabe) mit frischem Passwort + 2FA (sv_stepup, 5 min); während des Not-Aus gar nicht.
