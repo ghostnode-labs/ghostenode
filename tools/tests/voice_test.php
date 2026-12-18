@@ -126,7 +126,7 @@ t(isset($byRef['club|' . $cA], $byRef['club|' . $cX]) && !isset($byRef['club|' .
 t($byRef['club|' . $cX]['adult'] === 1 && $byRef['club|' . $cA]['adult'] === 0, '18+-Club → 18+-Kanal');
 t($byRef['club|' . $cA]['see'] === ['gn_club_' . $cA] && in_array('gn_club_' . $cA . '_mod', $byRef['club|' . $cA]['moderate'], true), 'Club-Kanal: sehen nur Mitglieder, moderieren Club-Leitung');
 t(isset($byRef['role|' . $rMember], $byRef['role|' . $rStaff]) && !isset($byRef['role|1']), 'je Webseiten-Rolle ein Kanal (ohne Administrator-Systemrolle)');
-t(isset($byRef['vrcgroup|grp_11111111-2222-3333-4444-555555555555']) && !isset($byRef['vrcgroup|grp_aaaaaaaa-2222-3333-4444-555555555555']), 'VRChat-Gruppe ab 2 GhostNode-Konten ein Kanal (Einzel-Gruppe nicht)');
+t(isset($byRef['vrcgroup|grp_11111111-2222-3333-4444-555555555555']) && !isset($byRef['vrcgroup|grp_aaaaaaaa-2222-3333-4444-555555555555']), 'VRChat-Gruppe ab 2 GhostIDs ein Kanal (Einzel-Gruppe nicht)');
 t(vo_auto_sync() === ['neu' => 0, 'geändert' => 0, 'archiviert' => 0], 'zweiter Abgleich ändert nichts');
 $cdb->prepare("UPDATE clubs SET status = 'deleted' WHERE id = ?")->execute([$cA]);
 vo_auto_sync();
@@ -232,7 +232,7 @@ t(thrown(fn() => vo_issue($user('staff'))) === '', 'Rate-Limit gilt je Konto, ni
 vo_set(['token_rate' => '10']);
 // gesperrtes Konto
 $inactive = $user('staff'); $inactive['active'] = 0;
-t(thrown(fn() => vo_issue($inactive), 403) !== '', 'gesperrtes Webseiten-Konto bekommt kein Token');
+t(thrown(fn() => vo_issue($inactive), 403) !== '', 'gesperrtes GhostID bekommt kein Token');
 // zu viele Gruppen → Payload begrenzt, nie mehr Rechte
 $many = []; for ($i = 0; $i < 150; $i++) $many[] = ['groupId' => sprintf('grp_%08x-2222-3333-4444-555555555555', $i), 'name' => 'G' . $i];
 $GLOBALS['__vo_vrc_groups'] = fn(int $uid) => $many;
@@ -345,7 +345,7 @@ try {
     t($r['_code'] === 200 && preg_match('/^gnv1\./', (string)($r['password'] ?? '')) && $r['host'] === $HOST && $r['port'] === 64738 && $r['panic_default'] === 'mute', 'HTTP POST voice/token mit gno_ der VRC-Nexus-App: 200 + Token');
     t(is_array(vo_token_verify((string)$r['password'], $AUTH, $HOST)), 'HTTP-Token mit dem Server-Schlüssel prüfbar');
     $r = call('POST', 'voice/token', null, '{}');
-    t($r['_code'] === 401 && str_contains((string)$r['error'], 'GhostNode-Konto') && !isset($r['password']), 'ohne Konto (Gast): 401 mit deutscher Meldung');
+    t($r['_code'] === 401 && str_contains((string)$r['error'], 'GhostID') && !isset($r['password']), 'ohne Konto (Gast): 401 mit deutscher Meldung');
     $r = call('POST', 'voice/token', $K['gnk'], '{}');
     t($r['_code'] === 403 && !isset($r['password']), 'eigener API-Schlüssel (gnk_): 403');
     $r = call('POST', 'voice/token', $K['other'], '{}');

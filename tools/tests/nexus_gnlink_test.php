@@ -1,8 +1,8 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für „Mit GhostNode verbinden“ (Besitzerin 2026-12-11): Nexus-Konto nur noch über das GhostNode-Konto (act=link_gn,
- * Bearer gno_ der eingebauten App), Bio-Prüfung abgeschaltet (410), ein GhostNode-Konto je VRChat-Konto (vrc_save_account),
+ * Tests für „Mit GhostID verbinden“ (Besitzerin 2026-12-11): Nexus-Konto nur noch über die GhostID (act=link_gn,
+ * Bearer gno_ der eingebauten App), Bio-Prüfung abgeschaltet (410), eine GhostID je VRChat-Konto (vrc_save_account),
  * Altbestand mit doppelten Verbindungen (Liste + „Verbindung lösen“ nur Besitzerin/RootAdmin mit Step-up), nie 18+ über link_gn.
  * Nur Attrappen: Wegwerf-Ordner, Test-Konten, Test-Token – keine echten Konten, kein Netz außer 127.0.0.1.
  *   php tools/tests/nexus_gnlink_test.php            (SQLite)
@@ -56,11 +56,11 @@ $U = [];
 foreach (['ann', 'bob', 'cat', 'novrc', 'dup1', 'dup2', 'ban', 'adult', 'off', 'adm', 'sup'] as $k) $U[$k] = auth_create('gl' . $k . $tag, $PW, in_array($k, ['adm', 'sup'], true) ? 1 : $roleU);
 file_put_contents(SV_SUPERUSERS_FILE, 'gl' . 'sup' . $tag . "\n");
 
-// ---------- 3: ein GhostNode-Konto je VRChat-Konto ----------
+// ---------- 3: eine GhostID je VRChat-Konto ----------
 vrc_save_account($U['ann'], ['id' => $V['ann'], 'displayName' => 'Ann'], ['auth' => 'test']);
 vrc_save_account($U['ann'], ['id' => $V['ann'], 'displayName' => 'Ann neu'], ['auth' => 'test2']);
 t(vrc_account($U['ann'])['display_name'] === 'Ann neu', 'vrc_save_account: dasselbe Konto darf sich neu verbinden (' . $engine . ')');
-t(throws(fn() => vrc_save_account($U['bob'], ['id' => $V['ann'], 'displayName' => 'Fremd'], ['auth' => 'x']), '/schon mit einem anderen GhostNode-Konto/'), 'vrc_save_account: VRChat-ID an einem anderen Konto → deutsche Ablehnung');
+t(throws(fn() => vrc_save_account($U['bob'], ['id' => $V['ann'], 'displayName' => 'Fremd'], ['auth' => 'x']), '/schon mit einer anderen GhostID/'), 'vrc_save_account: VRChat-ID an einem anderen Konto → deutsche Ablehnung');
 t(throws(fn() => vrc_save_account($U['bob'], ['id' => strtoupper($V['ann']), 'displayName' => 'Fremd'], ['auth' => 'x']), '/Pro VRChat-Konto/'), 'vrc_save_account: auch bei anderer Groß-/Kleinschreibung');
 t(vrc_account($U['bob']) === null && vrc_account($U['ann'])['display_name'] === 'Ann neu' && vrc_users_for($V['ann']) === [$U['ann']], 'nichts überschrieben, nichts angelegt');
 vrc_save_account($U['bob'], ['id' => $V['bob'], 'displayName' => 'Bob'], ['auth' => 'x']);
@@ -74,7 +74,7 @@ vrc_save_account($U['dup1'], ['id' => $V['dup'], 'displayName' => 'Dup'], ['auth
 $vdb->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, ?, \'\', ?, \'{}\', ?)')->execute([$U['dup2'], strtoupper($V['dup']), 'Dup alt', vrc_encrypt(['auth' => 'y']), time() - 86400]);
 $d = vrc_duplicates();
 t(count($d) === 1 && ($d[$V['dup']] ?? []) === [$U['dup1'], $U['dup2']], 'vrc_duplicates: Altbestand mit doppelter ID erkannt (Groß/klein egal)');
-t(throws(fn() => vrc_save_account($U['dup1'], ['id' => $V['dup'], 'displayName' => 'Dup'], ['auth' => 'x']), '/anderen GhostNode-Konto/'), 'bei Altbestand-Doppelten: auch erneutes Speichern abgelehnt, nichts überschrieben');
+t(throws(fn() => vrc_save_account($U['dup1'], ['id' => $V['dup'], 'displayName' => 'Dup'], ['auth' => 'x']), '/anderen GhostID/'), 'bei Altbestand-Doppelten: auch erneutes Speichern abgelehnt, nichts überschrieben');
 
 // ---------- Test-Token (wie oa_token sie anlegt) ----------
 $app = oa_app_by_client(OA_APPS_CLIENT);
@@ -161,9 +161,9 @@ try {
     $r = $link($K['noread'], $V['ann']);
     t($r['code'] === 403 && !isset($r['json']['token']) && str_contains((string)$r['json']['error'], '„Lesen“'), 'Token ohne Recht „read“ → 403');
     $r = $link($K['off'], $vid('9'));
-    t($r['code'] === 403 && !isset($r['json']['token']), 'gesperrtes GhostNode-Konto → 403');
+    t($r['code'] === 403 && !isset($r['json']['token']), 'gesperrtes GhostID → 403');
     t($devs($V['ann']) === 2, 'keiner der Fehlversuche hat ein Gerät angelegt');
-    t((int)$one($nx, 'SELECT COUNT(*) FROM nexus_devices WHERE vrc_id = ? AND gn_uid = ?', [$V['ann'], $U['ann']]) === 2, 'link_gn merkt das GhostNode-Konto am Gerät (gn_uid)');
+    t((int)$one($nx, 'SELECT COUNT(*) FROM nexus_devices WHERE vrc_id = ? AND gn_uid = ?', [$V['ann'], $U['ann']]) === 2, 'link_gn merkt die GhostID am Gerät (gn_uid)');
     // M1: VRChat-Sitzung wird live geprüft
     $vrc['self:' . $U['ann'] . '/auth/user'] = 'auth'; $saveVrc();
     $r = $link($K['ann'], $V['ann']);
@@ -181,7 +181,7 @@ try {
     t($r['code'] === 403 && !isset($r['json']['token']) && str_contains((string)$r['json']['error'], 'gesperrt') && $devs($V['ban']) === 0, 'gesperrtes Nexus-Konto → 403, kein Token');
     // Doppelte
     $r = $link($K['dup1'], $V['dup']);
-    t($r['code'] === 409 && !empty($r['json']['ambiguous']) && !isset($r['json']['token']) && nx_account($V['dup']) === null, 'VRChat-ID an mehreren GhostNode-Konten → 409, kein Konto, kein Token');
+    t($r['code'] === 409 && !empty($r['json']['ambiguous']) && !isset($r['json']['token']) && nx_account($V['dup']) === null, 'VRChat-ID an mehreren GhostIDs → 409, kein Konto, kein Token');
     // bestehende Freigabe bleibt unverändert, altes Geräte-Token bleibt gültig
     $r = $link($K['adult'], $V['adult']);
     $after = nx_account($V['adult']);
@@ -192,7 +192,7 @@ try {
     // alte Wege → 410
     foreach ([['act=link_start', []], ['act=link_finish', ['code' => 'GN-AAAAAA']], ['a=code', []], ['a=verify', []]] as [$q, $b]) {
         $r = req($q, ['vrc_id' => $V['cat'], 'device' => 'x'] + $b);
-        t($r['code'] === 410 && !empty($r['json']['update_required']) && str_contains((string)$r['json']['error'], 'Mit GhostNode verbinden') && !isset($r['json']['token']), $q . ' → 410 mit deutschem Hinweis');
+        t($r['code'] === 410 && !empty($r['json']['update_required']) && str_contains((string)$r['json']['error'], 'Mit GhostID verbinden') && !isset($r['json']['token']), $q . ' → 410 mit deutschem Hinweis');
     }
     t((int)$one($nx, 'SELECT COUNT(*) FROM nexus_codes WHERE vrc_id = ?', [$V['cat']]) === 0, 'alte Wege legen keine Codes mehr an');
     // Bremse je Konto
@@ -225,14 +225,14 @@ t(str_contains($msg, 'gelöst') && vrc_users_for($V['dup']) === [$U['dup1']] && 
 t((int)$one($db, "SELECT COUNT(*) FROM audit_log WHERE action = 'Nexus: doppelte VRChat-Verbindung gelöst' AND level = 'security'") === 1 && (int)$one($db, "SELECT COUNT(*) FROM audit_log WHERE action = 'Nexus: VRChat-Verbindung lösen abgelehnt'") >= 2, 'Audit: gelöst + abgelehnte Versuche');
 t(admin_nexus_dup_panel($uOwner) === '', 'keine Doppelten mehr → keine Liste');
 t(throws(fn() => admin_nexus_vrc_unlink($uSup, ['vrc_id' => $V['dup'], 'user_id' => $U['dup1']]), '/nicht mehr\) doppelt/') && vrc_account($U['dup1']) !== null, 'letzte Verbindung lässt sich hier nicht lösen');
-// danach klappt „Mit GhostNode verbinden“ (in-process, gleiche Prüfung)
+// danach klappt „Mit GhostID verbinden“ (in-process, gleiche Prüfung)
 rl_reset();
 $krow = $db->prepare('SELECT * FROM api_keys WHERE key_hash = ?'); $krow->execute([hash('sha256', $K['dup1'])]); $krow = $krow->fetch(PDO::FETCH_ASSOC); $krow['scopes'] = explode(',', (string)$krow['scopes']);
 $r = nx_link_gn([$krow, user_load($U['dup1'])], $V['dup'], 'PC');
 t((bool)preg_match('/^[0-9a-f]{64}$/', $r['token']) && !$r['account']['verified18'], 'nach dem Lösen: Verbinden geht');
-t(throws(fn() => nx_link_gn(null, $V['dup']), '/GhostNode-Konto anmelden/'), 'nx_link_gn ohne Schlüssel → Fehler');
+t(throws(fn() => nx_link_gn(null, $V['dup']), '/GhostID anmelden/'), 'nx_link_gn ohne Schlüssel → Fehler');
 
-// ---------- M2: Widerruf der über GhostNode verbundenen Geräte ----------
+// ---------- M2: Widerruf der über GhostID verbundenen Geräte ----------
 $tokAnnGn = nx_device_token($V['ann'], 'GN', $U['ann']); $tokAnnOld = nx_device_token($V['ann'], 'Alt');
 t(nx_auth($tokAnnGn)['vrc_id'] === $V['ann'], 'GN-Gerät gültig, solange Konto aktiv und verbunden');
 vrc_disconnect($U['ann'], false);
@@ -241,7 +241,7 @@ t(throws(fn() => nx_auth($tokAnnGn), '/Nicht angemeldet/') && nx_auth($tokAnnOld
 vrc_save_account($U['ann'], ['id' => $V['ann'], 'displayName' => 'Ann'], ['auth' => 'x']);
 $t1 = nx_device_token($V['ann'], 'GN', $U['ann']);
 $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$U['ann']]);
-t(throws(fn() => nx_auth($t1), '/Nicht angemeldet/') && (int)$one($nx, 'SELECT COUNT(*) FROM nexus_devices WHERE token_hash = ?', [hash('sha256', $t1)]) === 0, 'GhostNode-Konto gesperrt → GN-Gerät beim nächsten Aufruf ungültig und gelöscht');
+t(throws(fn() => nx_auth($t1), '/Nicht angemeldet/') && (int)$one($nx, 'SELECT COUNT(*) FROM nexus_devices WHERE token_hash = ?', [hash('sha256', $t1)]) === 0, 'GhostID gesperrt → GN-Gerät beim nächsten Aufruf ungültig und gelöscht');
 $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$U['ann']]);
 $t2 = nx_device_token($V['ann'], 'GN', $U['ann']);
 t(vrc_nexus_revoke_gn($U['ann']) === 1 && throws(fn() => nx_auth($t2)) && nx_auth($tokAnnOld)['vrc_id'] === $V['ann'], 'vrc_nexus_revoke_gn (Sperren/Löschen/Bann): nur GN-Geräte des Kontos');
@@ -265,7 +265,7 @@ t(throws(fn() => admin_nexus_vrc_unlink($uSup, ['vrc_id' => $V['dup'], 'user_id'
 // ---------- G1: gleichzeitiges Speichern ----------
 $GLOBALS['__vrc_save_race'] = function (string $v) use ($vdb, $U, $vid) { $vdb->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, \'R\', \'\', ?, \'{}\', ?)')->execute([$U['novrc'], $v, vrc_encrypt([]), time()]); };
 $before = vrc_account($U['cat']);
-t(throws(fn() => vrc_save_account($U['cat'], ['id' => $vid('5'), 'displayName' => 'Neu'], ['auth' => 'z']), '/anderen GhostNode-Konto/'), 'Rennen: anderes Konto speichert dieselbe ID gleichzeitig → Ablehnung');
+t(throws(fn() => vrc_save_account($U['cat'], ['id' => $vid('5'), 'displayName' => 'Neu'], ['auth' => 'z']), '/anderen GhostID/'), 'Rennen: anderes Konto speichert dieselbe ID gleichzeitig → Ablehnung');
 $after = vrc_account($U['cat']);
 t($after['vrc_id'] === $before['vrc_id'] && $after['display_name'] === $before['display_name'] && $after['cookies'] === $before['cookies'], 'Rennen: eigene Zeile auf den alten Stand zurückgesetzt');
 $vdb->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U['novrc']]);

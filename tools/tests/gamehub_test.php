@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für den 🎮 Game Hub (gamehub.php, inc/modules/gamehub*.php, tools/gamehub-import.php, Admin → Game Hub) – NUR mit Attrappen:
+ * Tests für den 🎮 GhostGames (gamehub.php, inc/modules/gamehub*.php, tools/gamehub-import.php, Admin → GhostGames) – NUR mit Attrappen:
  * Wikidata, Feeds und GamerPower werden über $GLOBALS['__net_http'] ersetzt (nie ein echter Abruf), Konten sind Testkonten im Wegwerf-Ordner.
  *   php tools/tests/gamehub_test.php            (SQLite)
  *   php my.php tools/tests/gamehub_test.php     (gegen ein lokales Test-MySQL/MariaDB: $GLOBALS['__db_cfg'] vorher setzen)
@@ -40,8 +40,8 @@ t(!preg_match('/18|nsfw|🔞/i', PERMISSIONS['gamehub.moderate'][0]), 'Recht hat
 t(isset(DB_MODULES['gamehub']) && DB_MODULES['gamehub']['prefix'] === 'gh_' && DB_MODULE_FILES['gamehub'] === '/modules/gamehub.php', 'Datenbank-Modul „gamehub“ (Präfix gh_) registriert');
 t(isset(PAGE_DEFAULTS['gamehub.php']) && PAGE_DEFAULTS['gamehub.php'][4] === 'public' && PAGE_DEFAULTS['gamehub.php'][3] === 'Community', 'Seitenregister: gamehub.php öffentlich');
 $grp = array_merge(...array_map(fn($g) => $g[3], array_values(SITENAV_GROUPS)));
-t(in_array('gamehub.php', $grp, true) && isset(SITENAV_SHORT['gamehub.php']) && !in_array('gamehub.php', array_column(SITENAV_MAIN, 0), true), 'Menü: Eintrag „Game Hub“ in „Apps & Spiele“');
-t(isset(GH_ADMIN_TABS['gamehub']) && strpos((string)file_get_contents($root . '/admin.php'), 'admin_gh_view()') !== false && strpos((string)file_get_contents($root . '/admin.php'), 'GH_ADMIN_ACTIONS') !== false, 'Admin-Reiter „Game Hub“ eingebunden');
+t(in_array('gamehub.php', $grp, true) && isset(SITENAV_SHORT['gamehub.php']) && !in_array('gamehub.php', array_column(SITENAV_MAIN, 0), true), 'Menü: Eintrag „GhostGames“ in „Apps & Spiele“');
+t(isset(GH_ADMIN_TABS['gamehub']) && strpos((string)file_get_contents($root . '/admin.php'), 'admin_gh_view()') !== false && strpos((string)file_get_contents($root . '/admin.php'), 'GH_ADMIN_ACTIONS') !== false, 'Admin-Reiter „GhostGames“ eingebunden');
 t(strpos(GH_UA, '@') === false && strpos(GH_UA, 'GhostNodeGameHub/1.0') === 0, 'User-Agent ohne E-Mail-Adresse');
 $tables = db_tables($db);
 t(count(array_intersect(['games', 'terms', 'game_terms', 'imports', 'news', 'news_games', 'cheats', 'cheat_votes', 'cheat_reports', 'watch'], $tables)) === 10, 'alle 10 Tabellen angelegt (' . $engine . ')');
@@ -165,7 +165,7 @@ t($g1i && $g1i['img_wd'] === 'Zelda BOTW cover.jpg' && $g14['img_wd'] === '' && 
 t(gh_wd_commons_file('http://commons.wikimedia.org/wiki/Special:FilePath/A%20b%28c%29.PNG') === 'A b(c).PNG' && gh_wd_commons_file('x.exe') === '' && gh_wd_commons_file('a/b.png') === '' && gh_wd_commons_file('a#b.png') === '' && gh_wd_commons_file('') === '', 'gh_wd_commons_file: nur sichere Bilddateinamen');
 t(in_array('img_wd', db_columns($db, 'games'), true) && (int)$db->query('PRAGMA user_version')->fetchColumn() === 3, 'Schema: Spalte games.img_wd (Version 3, additiv) (' . $engine . ')');
 t(gh_norm('Ärger im Paradies') === $db->query('SELECT n_de FROM games WHERE qid = 8')->fetchColumn() && strpos((string)$db->query('SELECT norm FROM games WHERE qid = 8')->fetchColumn(), 'trouble in paradise') !== false, 'Suchform (norm, n_de) gespeichert, beide Sprachen durchsuchbar');
-// 18+: der Game Hub zeigt keine 18+-Spiele (Genre „adult video game“ u. Ä.) – nur unsichtbare Platzhalter
+// 18+: der GhostGames zeigt keine 18+-Spiele (Genre „adult video game“ u. Ä.) – nur unsichtbare Platzhalter
 t((int)$db->query('SELECT COUNT(*) FROM games WHERE qid IN (15, 16, 17) AND deleted = 2')->fetchColumn() === 3 && gh_game(15) === null && gh_game(16) === null && gh_game(17) === null && gh_search(['q' => 'adult test'])['total'] === 0 && gh_search(['q' => 'hentai'])['total'] === 0 && gh_search(['q' => 'erotik'])['total'] === 0
     && (int)$db->query('SELECT COUNT(*) FROM game_terms WHERE game IN (15, 16, 17)')->fetchColumn() === 0 && gh_news_title_games('Adult Test Game kommt bald') === [], '18+-Spiele (Wikidata-Genre „adult video game“, „hentai game“, „Erotikspiel“) werden nie angezeigt, gesucht oder zugeordnet');
 t(gh_adult_genre([501], [501 => ['en' => 'action-adventure game']]) === false && gh_adult_genre([1], [1 => ['en' => 'young adult fiction game']]) === true && gh_adult_genre([GH_ADULT_GENRE_IDS[0]], []) === true && gh_adult_genre([2], [2 => ['de' => 'Rollenspiel']]) === false, 'gh_adult_genre: Nummer und Name, normale Genres bleiben');
@@ -476,12 +476,12 @@ $db->prepare('UPDATE cheats SET body = ? WHERE id = ?')->execute([$base['body'],
 gh_cheat_moderate($u('mod'), $id1, 'approve');
 $c1 = gh_cheat($id1);
 t($c1['status'] === 'approved' && (int)$c1['reviewed_by'] === $U['mod'] && (int)$c1['reviewed'] > 0 && count(gh_cheats_for_game(1)) === 1 && count(gh_cheats_latest()) === 1 && gh_cheats_latest()[0]['game_title'] !== '', 'Freigeben: Prüfer/Zeit gespeichert, jetzt öffentlich (Spielseite + Neueste)');
-t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Beitrag freigegeben' AND detail LIKE '#" . $id1 . " %'")->fetchColumn() === 1, 'Freigabe steht im Protokoll (audit_log)');
+t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostGames: Beitrag freigegeben' AND detail LIKE '#" . $id1 . " %'")->fetchColumn() === 1, 'Freigabe steht im Protokoll (audit_log)');
 $id2 = $sub($u('a'), ['title' => 'Zweiter Beitrag', 'kind' => 'tipp', 'body' => 'Im Keller hinter dem Regal gibt es ein Geheimnis.']);
 gh_cheat_moderate($u('mod'), $id2, 'reject', 'Zu allgemein, bitte Ort genauer beschreiben');
 $c2 = gh_cheat($id2);
 t($c2['status'] === 'rejected' && $c2['note'] !== '' && count(gh_cheats_for_game(1)) === 1 && gh_cheats_mine($U['a'])[0]['status'] === 'rejected', 'Ablehnen: Grund gespeichert, nicht öffentlich, die Autorin sieht ihn');
-t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Beitrag abgelehnt'")->fetchColumn() === 1, 'Ablehnung steht im Protokoll');
+t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostGames: Beitrag abgelehnt'")->fetchColumn() === 1, 'Ablehnung steht im Protokoll');
 // Abstimmen
 t(throws(fn() => gh_cheat_vote(null, $id1, true), 'anmelden') && throws(fn() => gh_cheat_vote($u('a'), $id1, true), 'eigene') && throws(fn() => gh_cheat_vote($u('b'), $id2, true), 'nicht gefunden'), 'Abstimmen: nur angemeldet, nicht für eigene, nur für freigegebene Beiträge');
 $resetRate(); gh_cheat_vote($u('b'), $id1, true); $c1 = gh_cheat($id1);
@@ -502,7 +502,7 @@ t(gh_cheat($id1)['status'] === 'approved' && (int)gh_cheat($id1)['reports'] === 
 gh_cheat_report($u('d'), $id1, 'Enthält Online-Cheat');
 $c1 = gh_cheat($id1);
 t($c1['status'] === 'pending' && (int)$c1['reports'] === GH_REPORT_LIMIT && strpos($c1['note'], 'Automatisch') !== false && gh_cheats_for_game(1) === [] && count(gh_cheat_queue()) >= 1 && count(gh_cheat_reports_of($id1)) === 3, 'ab 3 Meldungen: automatisch zurück in die Warteschlange, nicht mehr öffentlich');
-t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Beitrag zurück in die Warteschlange'")->fetchColumn() === 1 && (int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Beitrag gemeldet'")->fetchColumn() === 3, 'Meldungen und Rückstufung im Protokoll');
+t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostGames: Beitrag zurück in die Warteschlange'")->fetchColumn() === 1 && (int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostGames: Beitrag gemeldet'")->fetchColumn() === 3, 'Meldungen und Rückstufung im Protokoll');
 gh_cheat_moderate($u('mod'), $id1, 'approve');
 t(gh_cheat($id1)['status'] === 'approved' && (int)gh_cheat($id1)['reports'] === 0 && count(gh_cheat_reports_of($id1)) === 0 && count(gh_cheats_for_game(1)) === 1, 'erneute Freigabe: Meldungen zurückgesetzt, wieder öffentlich');
 
@@ -557,7 +557,7 @@ $iid = (int)$rep['import_id'];
 $rows = $db->query('SELECT * FROM cheats WHERE import_id = ' . $iid . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
 t($rep['new'] === 2 && $rep['dup'] === 1 && $rep['rejected'] === 1 && count($rows) === 2, 'Import: 2 gespeichert, 1 doppelt, 1 abgelehnt');
 t($rows[0]['status'] === 'pending' && (int)$rows[0]['author'] === $U['mod'] && (int)$rows[0]['reviewed'] === 0 && gh_cheats_for_game(2) === [], 'ohne Haken: Warteschlange (pending), nicht öffentlich');
-t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Cheats-Import' AND detail LIKE '#" . $iid . " %Meine Sammlung%'")->fetchColumn() === 1, 'Import steht im Protokoll (Nummer, Quelle, Zahlen)');
+t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostGames: Cheats-Import' AND detail LIKE '#" . $iid . " %Meine Sammlung%'")->fetchColumn() === 1, 'Import steht im Protokoll (Nummer, Quelle, Zahlen)');
 $imp = gh_cio_list();
 t($imp[0]['source'] === 'Meine Sammlung' && (int)$imp[0]['n_new'] === 2 && $imp[0]['status'] === 'active', 'Liste der Importe');
 // zweiter Import derselben Datei: alles doppelt
@@ -578,7 +578,7 @@ $cid = (int)$rows[0]['id'];
 $db->prepare('INSERT INTO cheat_reports (cheat, uid, reason, created) VALUES (?, ?, ?, ?)')->execute([$cid, $U['b'], 'Test', time()]);
 t(gh_cio_undo($u('mod'), $iid) === 2 && (int)$db->query('SELECT COUNT(*) FROM cheats WHERE import_id = ' . $iid)->fetchColumn() === 0 && (int)$db->query('SELECT COUNT(*) FROM cheat_reports WHERE cheat = ' . $cid)->fetchColumn() === 0, 'Rückgängig: alle Beiträge des Imports samt Meldungen weg');
 t(throws(fn() => gh_cio_undo($u('mod'), $iid), 'schon rückgängig', GhRule::class), 'Rückgängig nur einmal');
-t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Cheats-Import rückgängig'")->fetchColumn() === 1 && (int)$db->query('SELECT COUNT(*) FROM cheats WHERE import_id = ' . (int)$rep3['import_id'])->fetchColumn() === 1, 'Rückgängig steht im Protokoll; andere Importe bleiben');
+t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostGames: Cheats-Import rückgängig'")->fetchColumn() === 1 && (int)$db->query('SELECT COUNT(*) FROM cheats WHERE import_id = ' . (int)$rep3['import_id'])->fetchColumn() === 1, 'Rückgängig steht im Protokoll; andere Importe bleiben');
 t(!str_contains(json_encode($plan), '<script') && gh_cio_plan($cj([$row(['title' => 'Mit <b>Tags</b>', 'text' => 'Eingabe: <script>alert(1)</script> & mehr'])]))['items'][0]['status'] === 'new', 'HTML im Text ist erlaubt, wird aber nur escaped gespeichert/angezeigt (keine Auswertung)');
 
 // ---------- Merkliste ----------
@@ -605,7 +605,7 @@ t((int)gh_cheat($id1)['v_yes'] === 1 && (int)gh_cheat($id1)['reports'] === 0 && 
 // Import anfordern
 t(throws(fn() => gh_import_request($u('a')), 'Recht') && throws(fn() => gh_import_request($u('mod')), 'Recht') && setting('gh_import_req') === '', 'Import anfordern: nur mit Recht „System“');
 gh_import_request($u('adm'));
-t(setting('gh_import_req') !== '' && (int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Import angefordert'")->fetchColumn() === 1, 'Import angefordert (Wunsch gespeichert, protokolliert)');
+t(setting('gh_import_req') !== '' && (int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostGames: Import angefordert'")->fetchColumn() === 1, 'Import angefordert (Wunsch gespeichert, protokolliert)');
 $lk = gh_lock('import'); t(throws(fn() => gh_import_request($u('adm')), 'läuft', InvalidArgumentException::class), 'läuft schon ein Import: kein zweiter Wunsch'); flock($lk, LOCK_UN); fclose($lk);
 set_setting('gh_import_req', '');
 
@@ -616,7 +616,7 @@ $r = gh_import_run(['pause' => 0, 'limit' => 6]);
 $NET['real'] = false;
 $cl = gh_game(110607); $mm = gh_game(100096); $lb = gh_game(112912); $ak = gh_game(102303); $bl = gh_game(100042);
 t($r['status'] === 'ok' && $r['games'] === 5 && (int)$db->query('SELECT COUNT(*) FROM games WHERE qid IN (100042, 100096, 102303, 110607, 112912) AND deleted = 0')->fetchColumn() === 5, 'echte Wikidata-Antworten: 5 Spiele importiert (' . $r['note'] . ')');
-t((int)$db->query('SELECT deleted FROM games WHERE qid = 106827')->fetchColumn() === 2 && gh_game(106827) === null && gh_search(['q' => 'second life'])['total'] === 0, 'echte Daten: „Second Life“ hat das Wikidata-Genre „Videospiele für Erwachsene“ → wird nicht angezeigt (kein 18+ im Game Hub)');
+t((int)$db->query('SELECT deleted FROM games WHERE qid = 106827')->fetchColumn() === 2 && gh_game(106827) === null && gh_search(['q' => 'second life'])['total'] === 0, 'echte Daten: „Second Life“ hat das Wikidata-Genre „Videospiele für Erwachsene“ → wird nicht angezeigt (kein 18+ im GhostGames)');
 t($cl && $cl['title'] === 'Clannad' && (int)$cl['rel_date'] === 20040428 && (int)$cl['rel_prec'] === 11 && $cl['steam_id'] === '324160' && $cl['pcgw_id'] === 'Clannad' && $cl['website'] === 'https://key.visualarts.gr.jp/product/clannad/' && (int)$cl['solo'] === 1 && (int)$cl['multi'] === 0
     && in_array('PlayStation 3', $cl['terms']['platform'], true) && in_array('Visual Novel', $cl['terms']['genre'], true) && in_array('Key', $cl['terms']['developer'], true), 'echte Daten: Clannad (Datum, Steam, PCGW, Website, Plattformen, Genre, Entwickler, Einzelspieler)');
 t($mm && (int)$mm['rel_date'] === 19941216 && in_array('USK 6', $mm['terms']['usk'], true) && in_array('Capcom', $mm['terms']['developer'], true) && (int)$bl['rel_prec'] === 9 && (int)$bl['solo'] === 1 && (int)$bl['multi'] === 1, 'echte Daten: Mega Man X2 (USK 6, Capcom), Blasteroids (nur Jahr; Einzel- und Mehrspieler)');
@@ -669,9 +669,9 @@ try {
     // Gast: Start, Suche, Spiel, Titelbild
     $r = http('GET', '/gamehub.php');
     $b = $r['body'];
-    t($r['code'] === 200 && str_contains($b, 'Game Hub') && str_contains($b, 'nx-masonry') && preg_match('/cm-card sz-(s|m|l|xl)/', $b) && !str_contains($r['head'], 'GHOSTNODE='), 'gamehub.php: Gast sieht die Startseite im 4er-Raster, kein Cookie');
+    t($r['code'] === 200 && str_contains($b, 'GhostGames') && str_contains($b, 'nx-masonry') && preg_match('/cm-card sz-(s|m|l|xl)/', $b) && !str_contains($r['head'], 'GHOSTNODE='), 'gamehub.php: Gast sieht die Startseite im 4er-Raster, kein Cookie');
     t(str_contains($b, 'Spieldaten:') && str_contains($b, 'Wikidata') && str_contains($b, 'CC0'), 'Quellenangabe „Spieldaten: Wikidata (CC0)“');
-    t(str_contains($b, 'class="gn-nav"') && str_contains($b, 'href="gamehub.php"'), 'Seitenmenü zeigt den Game Hub');
+    t(str_contains($b, 'class="gn-nav"') && str_contains($b, 'href="gamehub.php"'), 'Seitenmenü zeigt den GhostGames');
     t(str_contains($b, 'Neu &amp; demnächst') && str_contains($b, 'Zuletzt erschienen') && str_contains($b, 'Starfall Odyssey') && str_contains($b, 'Lunar Harvest Tales') && !str_contains($b, 'Distant Horizon Saga'), 'Karten „Neu & demnächst“ (nächste 60 Tage) und „Zuletzt erschienen“ (letzte 30 Tage)');
     t(!preg_match('~<img[^>]+src="https?://~i', $b) && !preg_match('~(steamstatic|akamai|wikimedia|wikidata\.org/[^"]*\.(jpg|png))~i', $b) && !preg_match('~<(link|script)[^>]+(href|src)="https?://~i', $b), 'Standard ohne externe Bilder/Skripte/Stile (Platzhalter-Grafik)');
     t(str_contains($b, 'Gratis-Spiele') && str_contains($b, 'GamerPower') && str_contains($b, 'href="https://www.gamerpower.com/"'), 'Gratis-Spiele-Karte nennt GamerPower mit Link');
@@ -702,7 +702,7 @@ try {
     $r = http('GET', '/gamehub.php?cover=' . rawurlencode('2; rm -rf'));
     t($r['code'] === 200 && str_contains($r['head'], 'image/svg+xml'), 'Titelbild mit Unsinn in der Adresse: harmloses Platzhalter-SVG');
     $r = http('GET', '/search.php?q=zelda&json=1');
-    t($r['code'] === 200 && str_contains($r['body'], 'gamehub.php?g=Q1') && str_contains($r['body'], 'Spiel'), 'Suche der Seite (search.php) findet Spiele des Game Hubs');
+    t($r['code'] === 200 && str_contains($r['body'], 'gamehub.php?g=Q1') && str_contains($r['body'], 'Spiel'), 'Suche der Seite (search.php) findet Spiele des GhostGamess');
 
     // Anmeldung, Formulare, CSRF
     $ja = $login('a'); $jb = $login('b'); $jm = $login('mod');
@@ -780,7 +780,7 @@ try {
     // Zentrale
     $jadm = $login('adm');
     $r = http('GET', '/admin.php?tab=gamehub', $jadm);
-    t($r['code'] === 200 && str_contains($r['body'], 'Import starten') && str_contains($r['body'], 'Steam-Titelbilder') && str_contains($r['body'], 'News-Feeds') && str_contains($r['body'], 'Prüf-Warteschlange') && str_contains($r['body'], 'Kurzhilfe'), 'Admin → Game Hub: Import, Schalter, Feeds, Warteschlange, Kurzhilfe');
+    t($r['code'] === 200 && str_contains($r['body'], 'Import starten') && str_contains($r['body'], 'Steam-Titelbilder') && str_contains($r['body'], 'News-Feeds') && str_contains($r['body'], 'Prüf-Warteschlange') && str_contains($r['body'], 'Kurzhilfe'), 'Admin → GhostGames: Import, Schalter, Feeds, Warteschlange, Kurzhilfe');
     t(str_contains($r['body'], 'US-Anbieter') && str_contains($r['body'], 'CLOUD Act'), 'Steam-Schalter nennt den Grund (US-Anbieter, CLOUD Act)');
     $adminPost = fn(string $jar, array $p) => http('POST', '/admin.php', $jar, ['tab' => 'gamehub'] + $p, $origin);
     $r = $adminPost($jadm, ['action' => 'gh_settings', 'covers' => '1', 'gog_covers' => '1', 'commons_covers' => '1', 'giveaways' => '1']);
@@ -943,7 +943,7 @@ $resetRate(); gh_cover_upload($u('mod'), 2, 'Zweites Bild', $up($tmp . '/exif.jp
 t(gh_cover_up_credit(2) === 'Zweites Bild' && !str_contains((string)file_get_contents($upf), 'GEHEIMGPS') && count(glob(gh_cover_dir() . '/q2.*')) === 2, 'neuer Upload ersetzt das alte Bild; Metadaten (EXIF) sind weg');
 t(throws(fn() => gh_cover_remove($u('a'), 2), 'Recht', GhRule::class) && gh_cover_up_exists(2), 'Entfernen: Mitglied abgewiesen');
 gh_cover_remove($u('mod'), 2);
-t(!gh_cover_up_exists(2) && !is_file(gh_cover_up_meta_file(2)) && (int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action IN ('Game Hub: Titelbild hochgeladen', 'Game Hub: Titelbild entfernt')")->fetchColumn() >= 3 && throws(fn() => gh_cover_remove($u('mod'), 2), 'kein hochgeladenes'), 'Entfernen: Dateien weg, Hochladen/Entfernen im Protokoll');
+t(!gh_cover_up_exists(2) && !is_file(gh_cover_up_meta_file(2)) && (int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action IN ('GhostGames: Titelbild hochgeladen', 'GhostGames: Titelbild entfernt')")->fetchColumn() >= 3 && throws(fn() => gh_cover_remove($u('mod'), 2), 'kein hochgeladenes'), 'Entfernen: Dateien weg, Hochladen/Entfernen im Protokoll');
 // 2. GOG
 $wipeCovers();
 foreach (['gh_steam_covers', 'gh_gog_covers', 'gh_commons_covers'] as $k) set_setting($k, '0');

@@ -309,19 +309,19 @@ root_grep -q "out\['mastodon'\] = m"; t $(( $? == 0 )) "Agent: Status für die A
 # ============================================================ 9.6: Rollen, Registrierung gesperrt, IFTAS-Sperrliste, Sperr-Hooks
 CONF_DIR=$T/etc9; mkdir -p "$CONF_DIR"
 MSTDN_ROLES_STATE=$CONF_DIR/mastodon-roles.json; MSTDN_IFTAS_STATE=$CONF_DIR/mastodon-iftas.json; MSTDN_SUSP_STATE=$CONF_DIR/mastodon-suspend.json; MSTDN_IFTAS_LOG=$T/iftas.log
-MSTDN_ENV=$T/mastodon.env; MSTDN_HOST=social.example.org; MSTDN_SSO=1; MSTDN_INSTALLED=v4.7.6; mkdir -p "$(dirname "$MSTDN_CONF")"; mstdn_save   # „eingerichtet“ mit GhostNode-Anmeldung
+MSTDN_ENV=$T/mastodon.env; MSTDN_HOST=social.example.org; MSTDN_SSO=1; MSTDN_INSTALLED=v4.7.6; mkdir -p "$(dirname "$MSTDN_CONF")"; mstdn_save   # „eingerichtet“ mit GhostID-Anmeldung
 declare -F mstdn_roles_sync mstdn_iftas_sync mstdn_account_suspend mstdn_account_unsuspend mstdn_account_delete_due mstdn_auto >/dev/null; t $(( $? == 0 )) "9.6: Funktionen für Rollen, Sperrliste und Sperr-Hooks gefunden"
 
 # ---- nginx: keine Selbst-Registrierung, solange die Anmeldung mit GhostNode an ist
 MSTDN_SSO=1; N=$(mstdn_nginx_conf 1)
-grep -qF 'location ~* ^/auth/sign_up(/+|\.[^/]*)?$ { return 302 /auth/sign_in; }' <<<"$N" && grep -qF 'location ~* ^/(auth|api/v1/accounts)/*(\.[^/]*)?$ {' <<<"$N" && grep -q 'if (\$request_method = POST) { return 403; }' <<<"$N"; t $(( $? == 0 )) "nginx: Registrierung (sign_up, POST /auth, POST /api/v1/accounts) gesperrt bei GhostNode-Anmeldung"
+grep -qF 'location ~* ^/auth/sign_up(/+|\.[^/]*)?$ { return 302 /auth/sign_in; }' <<<"$N" && grep -qF 'location ~* ^/(auth|api/v1/accounts)/*(\.[^/]*)?$ {' <<<"$N" && grep -q 'if (\$request_method = POST) { return 403; }' <<<"$N"; t $(( $? == 0 )) "nginx: Registrierung (sign_up, POST /auth, POST /api/v1/accounts) gesperrt bei GhostID-Anmeldung"
 # Umgehung über Schrägstrich am Ende, Format-Endung, Groß-/Kleinschreibung (Rails nimmt /auth/ und /auth.json ebenso an)
 RX_UP=$(grep -F 'location ~* ^/auth/sign_up' <<<"$N" | awk '{print $3}'); RX_REG=$(grep -F 'location ~* ^/(auth|' <<<"$N" | awk '{print $3}')
 ok=1; for p in /auth /auth/ /auth// /auth.json /AUTH /api/v1/accounts /api/v1/accounts/ /api/v1/accounts.json; do grep -qiP "$RX_REG" <<<"$p" || ok=0; done
 for p in /auth/sign_up /auth/sign_up/ /auth/sign_up.json /Auth/Sign_Up; do grep -qiP "$RX_UP" <<<"$p" || ok=0; done
 for p in /auth/sign_in /auth/auth/openid_connect /auth/auth/openid_connect/callback /api/v1/accounts/1/follow /api/v1/accounts/verify_credentials /auth/edit; do grep -qiP "$RX_REG" <<<"$p" && ok=0; grep -qiP "$RX_UP" <<<"$p" && ok=0; done
 t $ok "nginx: Sperre auch für /auth/, /auth.json, /api/v1/accounts/ und …/sign_up/ – Anmeldung, GhostNode-Rückweg und Konto-API bleiben frei"
-MSTDN_SSO=0; N0=$(mstdn_nginx_conf 1); ! grep -q 'sign_up' <<<"$N0"; t $(( $? == 0 )) "nginx: ohne GhostNode-Anmeldung bleibt Mastodons Registrierung wie eingestellt"
+MSTDN_SSO=0; N0=$(mstdn_nginx_conf 1); ! grep -q 'sign_up' <<<"$N0"; t $(( $? == 0 )) "nginx: ohne GhostID-Anmeldung bleibt Mastodons Registrierung wie eingestellt"
 MSTDN_SSO=1
 [ "$(grep -nF 'location ~* ^/(auth|' <<<"$N" | head -1 | cut -d: -f1)" -lt "$(grep -n '^    location / {$' <<<"$N" | head -1 | cut -d: -f1)" ]; t $(( $? == 0 )) "nginx: Sperren stehen vor location /"
 
@@ -428,7 +428,7 @@ mstdn_roles_sync auto; [ "$(wc -l < "$RCALLS")" = "$((n1 + 1))" ] && tail -1 "$R
 WANTJ='{"v":1,"map":{"moderator":"Moderator","admin":"Admin","owner":"Owner"},"roles":{"7":"Admin"}}'; mstdn_roles_sync auto; [ "$(wc -l < "$RCALLS")" = "$((n1 + 2))" ]; t $(( $? == 0 )) "Rollen-Abgleich auto: geänderter Soll-Stand → sofort"
 cp "$MSTDN_ROLES_STATE" "$T/rs.bak"; ROLESR=kaputt; : > "$OUT"; mstdn_roles_sync full; rc=$?; cmp -s "$MSTDN_ROLES_STATE" "$T/rs.bak" && [ "$rc" = 1 ] && grep -q '^WARN Mastodon-Rollen: Abgleich fehlgeschlagen' "$OUT"; t $(( $? == 0 )) "Rollen-Abgleich: kaputte Antwort → Zustand unverändert, Fehler"
 unset ROLESR; WANTJ='garbage'; : > "$OUT"; mstdn_roles_sync full; [ $? = 1 ] && grep -q 'Antwort der Webseite ungültig' "$OUT"; t $(( $? == 0 )) "Rollen-Abgleich: ungültige Antwort der Webseite → nichts geändert"
-MSTDN_SSO=0; n2=$(wc -l < "$RCALLS"); mstdn_roles_sync full; [ "$(wc -l < "$RCALLS")" = "$n2" ]; t $(( $? == 0 )) "Rollen-Abgleich: ohne GhostNode-Anmeldung nichts"; MSTDN_SSO=1
+MSTDN_SSO=0; n2=$(wc -l < "$RCALLS"); mstdn_roles_sync full; [ "$(wc -l < "$RCALLS")" = "$n2" ]; t $(( $? == 0 )) "Rollen-Abgleich: ohne GhostID-Anmeldung nichts"; MSTDN_SSO=1
 
 # ---- IFTAS-Sperrliste: CSV (Mastodon-Importformat) → Plan
 CSV=$T/iftas.csv

@@ -195,7 +195,7 @@ grep '^curl ' "$LOG" | grep -q 'http://127.0.0.1:18097/api/v1/' && ! grep '^curl
 f=$MCOW_NGINX_DIR/sites-available/ghostnode-mailcow.conf
 hasf "$f" 'proxy_pass http://127.0.0.1:18097;' && hasf "$f" 'proxy_set_header X-API-Key "";' && hasf "$f" 'proxy_set_header X-Forwarded-For $remote_addr;' && hasf "$f" "ssl_certificate $MCOW_LE_DIR/ghostnode/fullchain.pem;" && hasf "$f" 'server_name mail.example.org autoconfig.example.org autodiscover.example.org;'; t $(( $? == 0 )) "nginx-Block: nur Weiterleitung an 127.0.0.1, API-Schlüssel von außen nie durchgereicht, echte Besucher-Adresse (nicht anhängbar)"
 [ ! -e "$MCOW_NGINX_DIR/sites-enabled/ghostnode-mailcow.conf" ] && [ -L "$MCOW_NGINX_DIR/sites-enabled/ghostnode-webmail.conf" ] && has "$OUT" 'OK nginx: Block für mail.example.org vorbereitet'; t $(( $? == 0 )) "parallel: mail.<domain> bleibt beim bisherigen Webmailer (Block nur vorbereitet)"
-grep -q 'mailcow.php oidc ensure --url=https://mail.example.org --base=https://example.org --rotate' "$LOG" && b=$(ls "$T"/body-*.edit_identity-provider) && grep -qF "gns_$OIDC_SECRET" "$b" && grep -qF '"authsource": "generic-oidc"' "$b" && grep -qF '"userinfo_url": "https://example.org/oauth/userinfo"' "$b" && grep -qF '"login_provisioning": false' "$b" && grep -q 'mailcow.php oidc an' "$LOG"; t $(( $? == 0 )) "Anmeldung mit GhostNode: OIDC-App → Mailcow (generic-oidc), Geheimnis nur im Rumpf über stdin"
+grep -q 'mailcow.php oidc ensure --url=https://mail.example.org --base=https://example.org --rotate' "$LOG" && b=$(ls "$T"/body-*.edit_identity-provider) && grep -qF "gns_$OIDC_SECRET" "$b" && grep -qF '"authsource": "generic-oidc"' "$b" && grep -qF '"userinfo_url": "https://example.org/oauth/userinfo"' "$b" && grep -qF '"login_provisioning": false' "$b" && grep -q 'mailcow.php oidc an' "$LOG"; t $(( $? == 0 )) "Anmeldung mit GhostID: OIDC-App → Mailcow (generic-oidc), Geheimnis nur im Rumpf über stdin"
 grep -q "^MCOW_OIDC_BASE='https://example.org'$" "$MCOW_CONF"; t $(( $? == 0 )) "Adresse der Webseite für die Anmeldung gemerkt (ändert sie sich, wird der Anbieter neu eingetragen)"
 grep -q "MCOW_OIDC='1'" "$MCOW_CONF"; t $(( $? == 0 )) "OIDC als eingerichtet vermerkt"
 grep -q 'mailcow.php sync' "$LOG" && has "$OUT" 'OK Abgleich Webseite → Mailcow'; t $(( $? == 0 )) "Abgleich der Postfächer über die Webseite (tools/mailcow.php sync)"
@@ -213,7 +213,7 @@ e1=$(cksum < "$MCOW_ENV"); c1=$(cksum < "$MCOW_DIR/mailcow.conf"); a1=$(cksum < 
 run mcow_install; t $(( $? == 0 )) "mcow_install (zweiter Lauf) läuft durch"
 [ "$e1" = "$(cksum < "$MCOW_ENV")" ] && [ "$c1" = "$(cksum < "$MCOW_DIR/mailcow.conf")" ] && [ "$a1" = "$(cksum < "$MCOW_ADMIN_FILE")" ]; t $(( $? == 0 )) "Geheimnisse, mailcow.conf und Admin-Zugang bleiben unverändert"
 ! grep -q '^git clone' "$LOG" && ! grep -q '^docker compose pull' "$LOG" && ! grep -q 'run_backup' "$LOG" && [ "$n1" = "$(cat "$T/body-n")" ] && ! grep -q -- '--rotate' "$LOG"; t $(( $? == 0 )) "gleiche Version: kein erneutes Holen, kein Schreibaufruf an die API, kein neues OIDC-Geheimnis"
-has "$OUT" 'OK DKIM: Mailcow signiert mit dem vorhandenen Schlüssel' && has "$OUT" 'OK Anmeldung mit GhostNode: unverändert'; t $(( $? == 0 )) "DKIM und OIDC als unverändert erkannt"
+has "$OUT" 'OK DKIM: Mailcow signiert mit dem vorhandenen Schlüssel' && has "$OUT" 'OK Anmeldung mit GhostID: unverändert'; t $(( $? == 0 )) "DKIM und OIDC als unverändert erkannt"
 
 # ---- Versionswechsel: Backup vorher, bei Fehler nichts verändern
 sed -i "s/^MCOW_INSTALLED=.*/MCOW_INSTALLED='2026-01'/" "$MCOW_CONF"; touch "$T/backup-bad"; : > "$OUT"; : > "$LOG"
@@ -355,7 +355,7 @@ rm -rf "$MCOW_DIR" "$T/git-head" "$MCOW_ADMIN_FILE"; mv "$MCOW_LE_DIR/ghostnode/
 rm -f "$MCOW_NGINX_DIR/sites-enabled/ghostnode-webmail.conf"
 : > "$OUT"; : > "$LOG"
 run mcow_install; t $(( $? == 0 )) "Installation ohne Zertifikat für mail.<domain> läuft durch"
-[ "$(cat "$MCOW_DIR/data/assets/ssl/cert.pem")" = SELBST ] && has "$OUT" 'WARN Noch kein gültiges Zertifikat' && has "$OUT" 'WARN Anmeldung mit GhostNode wartet auf das Zertifikat' && ! grep -q 'oidc ensure' "$LOG"; t $(( $? == 0 )) "vorläufiges Zertifikat nur zum Starten, Anmeldung mit GhostNode wartet"
+[ "$(cat "$MCOW_DIR/data/assets/ssl/cert.pem")" = SELBST ] && has "$OUT" 'WARN Noch kein gültiges Zertifikat' && has "$OUT" 'WARN Anmeldung mit GhostID wartet auf das Zertifikat' && ! grep -q 'oidc ensure' "$LOG"; t $(( $? == 0 )) "vorläufiges Zertifikat nur zum Starten, Anmeldung mit GhostID wartet"
 f=$MCOW_NGINX_DIR/sites-available/ghostnode-mailcow.conf
 [ -L "$MCOW_NGINX_DIR/sites-enabled/ghostnode-mailcow.conf" ] && ! grep -q 'listen 443' "$f" && hasf "$f" 'return 503' && ! hasf "$f" 'proxy_pass'; t $(( $? == 0 )) "ohne Zertifikat: nginx gibt Mailcow nicht unverschlüsselt nach außen frei (nur ACME + 503)"
 [ "$k1" = "$(envv MCOW_API_KEY)" ]; t $(( $? == 0 )) "erneutes Einrichten nach „remove“ nutzt die alten Schlüssel weiter"

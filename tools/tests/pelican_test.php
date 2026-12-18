@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests für die Gameserver-Anbindung (Pelican-Panel): OIDC-Anmeldung mit dem GhostNode-Konto, Panel-App (idempotent), Recht panel.access,
+ * Tests für die Gameserver-Anbindung (Pelican-Panel): OIDC-Anmeldung mit der GhostID, Panel-App (idempotent), Recht panel.access,
  * Widget „🎮 Gameserver“ (verschlüsselter Schlüssel je Konto, Client-API-Weiterleitung, Start/Stopp nur per POST + gleiche Herkunft + Anmeldung),
  * Admin-Karte. Nur Testdaten und ein Mock-Panel – kein echtes Panel, keine echten Konten.
  *   php tools/tests/pelican_test.php                 (SQLite in einem Wegwerf-Ordner)

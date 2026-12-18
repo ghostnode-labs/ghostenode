@@ -129,7 +129,7 @@ Geprüft werden das Recht `database.admin` (nur Administratoren von selbst), 403
 die Sitzung für phpMyAdmin mit den Werten aus der Einstellungsdatei (Passwort nie in HTML oder Kopfzeilen, Cookie HttpOnly + SameSite=Strict), Protokoll-Einträge mit Benutzer und IP,
 Abmelden in phpMyAdmin und auf der Webseite (Sitzung weg) sowie die Erklär-Karte bei SQLite bzw. ohne Installation.
 
-## Gameserver-Panel (Pelican): OIDC-Anmeldung, Widget „🎮 Gameserver“, Admin-Karte
+## GhostServers (Pelican): OIDC-Anmeldung, Widget „🎮 Gameserver“, Admin-Karte
 
 Nur Testdaten und ein Mock-Panel (eingebauter PHP-Server mit mehreren Workern) – kein echtes Panel, keine echten Konten:
 
@@ -596,7 +596,7 @@ nur bekannte Ergebnis-Felder (nie ein Datum), Zentrale nur für die Besitzerin m
 Seit 2026-12-13 ist das Video Pflicht: `idcheck_test.php` prüft, dass `idc_submit` ohne Video/Einwilligung nichts annimmt (auch per HTTP), den
 Seitenaufbau von `alter18.php` (Hauptaktion zuerst, zwei gleich hohe sz-m-Spalten), die Vorschau nur für die Besitzerin und die zwei Knöpfe in Mein Bereich.
 
-## Game Hub (gamehub.php, inc/modules/gamehub*.php, tools/gamehub-import.php, Admin → Game Hub)
+## GhostGames (gamehub.php, inc/modules/gamehub*.php, tools/gamehub-import.php, Admin → GhostGames)
 
 Nur Attrappen – nie echtes Wikidata, GamerPower, Steam oder echte Feeds: alle Abrufe laufen über `net_fetch()` und werden im Test über
 `$GLOBALS['__net_http']` ersetzt (Wegwerf-Ordner, Testkonten; startet kurz einen eingebauten PHP-Server für `gamehub.php`, `admin.php`, `search.php`).

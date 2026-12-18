@@ -101,7 +101,7 @@ $st = ['installed' => true, 'url' => 'https://cloud.site.test', 'version' => '34
 $admin = ['id' => 1, 'permissions' => ['system.manage', 'admin.access']];
 $html = sv_nextcloud_card($st, $admin);
 t(str_contains($html, 'class="panel sv-nextcloud sz-m"') && str_contains($html, '>cloud.site.test<') && str_contains($html, '34.0.6'), 'Admin-Karte: Adresse, Version, Größe sz-m (4-Spalten-Raster)');
-t(str_contains($html, 'an – nur GhostNode (automatisch)') && str_contains($html, 'ghostnode nextcloud sso an|aus') && str_contains($html, 'Timer aktiv'), 'Admin-Karte: SSO an/aus + Befehl, Hintergrundjobs');
+t(str_contains($html, 'an – nur GhostID (automatisch)') && str_contains($html, 'ghostnode nextcloud sso an|aus') && str_contains($html, 'Timer aktiv'), 'Admin-Karte: SSO an/aus + Befehl, Hintergrundjobs');
 t(substr_count($html, '● läuft') === 2 && substr_count($html, '● aus') === 1, 'Admin-Karte: Dienst + Container (app läuft, Valkey aus)');
 t(str_contains($html, 'Datenbank + config (Dateien nicht)') && str_contains($html, 'cloud.access') && str_contains($html, 'Systemrolle'), 'Admin-Karte: Backup-Umfang (Dateien nicht), Rollen mit Zugang');
 t(str_contains($html, 'href="https://cloud.site.test/"') && str_contains($html, 'rel="noopener noreferrer"') && !str_contains($html, '<form') && !str_contains($html, '<script'), 'Admin-Karte: Link „Nextcloud öffnen“, kein Formular, kein Skript');

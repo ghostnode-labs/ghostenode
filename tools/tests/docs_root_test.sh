@@ -159,7 +159,7 @@ has "$LOG" "^chown -R root:root $DOCS_DIR\.neu\$"; t $(( $? == 0 )) "Code gehör
 for f in config.js infra.js sso.js; do is "$(stat -c %a "$DOCS_CFG/$f")" "600" "$f 0600"; has "$LOG" "^chown gn-docs:gn-docs $DOCS_CFG/$f\.[A-Za-z0-9]+\$"; t $(( $? == 0 )) "$f gehört gn-docs"; done
 is "$(stat -c %a "$DOCS_CONF")" "640" "docs.conf 0640"
 F="$DOCS_UNIT_DIR/ghostnode-docs.service"; [ -f "$F" ] && has "$LOG" '^systemctl daemon-reload$' && has "$LOG" '^svc enable ghostnode-docs$' && has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "Unit geschrieben, Dienst an + gestartet"
-grep -q 'enabled: false' "$DOCS_CFG/sso.js" && has "$OUT" 'WARN Anmeldung mit GhostNode erst mit HTTPS'; t $(( $? == 0 )) "ohne Zertifikat: SSO noch aus (Hinweis)"
+grep -q 'enabled: false' "$DOCS_CFG/sso.js" && has "$OUT" 'WARN Anmeldung mit GhostID erst mit HTTPS'; t $(( $? == 0 )) "ohne Zertifikat: SSO noch aus (Hinweis)"
 [ -L "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs.conf" ] && has "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" 'return 503'; t $(( $? == 0 )) "nginx-vhost aktiv (ohne Zertifikat: 503)"
 has "$OUT" 'WARN docs\.example\.org / docs-sandbox\.example\.org zeigen \(noch\) nicht' && ! has "$LOG" '^certbot'; t $(( $? == 0 )) "Zertifikat erst, wenn DNS stimmt"
 grep -q 'docs.example.org  A  203.0.113.7' "$T/screen1.txt" && grep -q 'docs-sandbox.example.org  A  203.0.113.7' "$T/screen1.txt"; t $(( $? == 0 )) "ohne eigenen Nameserver: Hinweis, welche A-Einträge nötig sind"
@@ -182,13 +182,13 @@ is "$(stat -c %a "$DOCS_ENV")" "600" "docs.env 0600"
 grep -qx "DOCS_OIDC_SECRET='$SECRET'" "$DOCS_ENV" && grep -qx "DOCS_OIDC_CLIENT_ID='$CID'" "$DOCS_ENV"; t $(( $? == 0 )) "docs.env: client_id + Geheimnis"
 grep -q "client_secret: '$SECRET'," "$DOCS_CFG/sso.js" && grep -q "client_id: '$CID'," "$DOCS_CFG/sso.js" && [ "$(stat -c %a "$DOCS_CFG/sso.js")" = 600 ]; t $(( $? == 0 )) "sso.js 0600 mit Zugang"
 grep -q 'enabled: true,' "$DOCS_CFG/sso.js" && grep -q 'enforced: true,' "$DOCS_CFG/sso.js" && grep -q 'cpPassword: true,' "$DOCS_CFG/sso.js" && grep -q 'forceCpPassword: true,' "$DOCS_CFG/sso.js"
-t $(( $? == 0 )) "sso.js: SSO an, nur GhostNode, eigenes CryptPad-Passwort Pflicht (Ende-zu-Ende)"
+t $(( $? == 0 )) "sso.js: SSO an, nur GhostID, eigenes CryptPad-Passwort Pflicht (Ende-zu-Ende)"
 grep -q "url: 'https://example.org'," "$DOCS_CFG/sso.js" && grep -q "use_pkce: true," "$DOCS_CFG/sso.js" && grep -q "use_nonce: true," "$DOCS_CFG/sso.js" && grep -q "id_token_alg: 'RS256'," "$DOCS_CFG/sso.js" && grep -q "type: 'oidc'," "$DOCS_CFG/sso.js"
 t $(( $? == 0 )) "sso.js: Aussteller = Webseite, PKCE + nonce, RS256"
 node -e 'const s=require(process.argv[1]); if(!s.enabled||s.list.length!==1||s.list[0].client_secret.length!==52) process.exit(1)' "$DOCS_CFG/sso.js"; t $(( $? == 0 )) "sso.js ist gültiges JavaScript (node)"
 ! grep -qF "$SECRET" "$ARGV" "$LOG" "$OUT" "$T/screen1.txt" "$T/screen2.txt" "$DOCS_STATE" "$DOCS_CONF" "$DOCS_UNIT_DIR/ghostnode-docs.service"
 t $(( $? == 0 )) "Geheimnis nie in argv, Bildschirm, Protokoll, Stand, docs.conf oder Unit"
-has "$OUT" 'OK „Mit GhostNode anmelden“ in CryptPad' && has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "SSO an → Einstellungen geändert → Neustart"
+has "$OUT" 'OK „Mit GhostID anmelden“ in CryptPad' && has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "SSO an → Einstellungen geändert → Neustart"
 has "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" 'listen 443 ssl;'; t $(( $? == 0 )) "nginx jetzt mit HTTPS"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["sso"] is True and d["enforced"] is True and "secret" not in json.dumps(d)' "$DOCS_STATE"; t $(( $? == 0 )) "Stand: SSO an, ohne Geheimnis"
 
@@ -358,7 +358,7 @@ t $(( r1 != 0 && r2 != 0 && r3 != 0 )) "quota: 0, Fremdzeichen, zu große Datei 
 
 # ---- Anmeldung nur GhostNode / offen
 ( ARGS=(sso offen); cmd_docs ) >/dev/null 2>&1; grep -q 'enforced: false,' "$DOCS_CFG/sso.js" && grep -q 'forceCpPassword: true,' "$DOCS_CFG/sso.js"; t $(( $? == 0 )) "sso offen: eigene Konten erlaubt, CryptPad-Passwort bleibt Pflicht"
-( ARGS=(sso nur); cmd_docs ) >/dev/null 2>&1; grep -q 'enforced: true,' "$DOCS_CFG/sso.js"; t $(( $? == 0 )) "sso nur: wieder nur GhostNode"
+( ARGS=(sso nur); cmd_docs ) >/dev/null 2>&1; grep -q 'enforced: true,' "$DOCS_CFG/sso.js"; t $(( $? == 0 )) "sso nur: wieder nur GhostID"
 
 # ---- DNS: als primärer Nameserver Einträge anlegen, vorhandene nicht doppeln
 DZ=$T/dns; mkdir -p "$DZ"; printf '@\t3600\tA\t203.0.113.7\ndocs-sandbox\t3600\tA\t203.0.113.7\n' > "$DZ/example.org.rr"

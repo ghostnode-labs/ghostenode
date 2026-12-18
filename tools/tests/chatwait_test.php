@@ -37,7 +37,7 @@ $roleU = (int)site_db()->query('SELECT id FROM roles WHERE is_system = 0 ORDER B
 $G = [];
 foreach (['b', 'c', 'thief'] as $k) $G[$k] = auth_create('cw' . $k . $tag, 'Test-Passwort-123!', $roleU);
 $tok = [];
-/** Konto + Geräte-Token anlegen ($gn = GhostNode-Konto des Tokens, 0 = altes Token ohne Nachweis) */
+/** Konto + Geräte-Token anlegen ($gn = GhostID des Tokens, 0 = altes Token ohne Nachweis) */
 $mkacc = function (string $k, int $gn) use (&$tok, $db, $V) {
     if (!nx_account($V[$k])) $db->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '', 0, 0, 0, 0)")->execute([$V[$k], 'Test ' . $k, time(), time()]);
     $tok[$k] = bin2hex(random_bytes(32));
@@ -87,8 +87,8 @@ try {
 
     // 2) Empfänger ohne GhostNode-Nachweis sieht nichts; falsche VRChat-ID sieht nichts
     $mkacc('b', 0);
-    t(strpos((string)(call('wait_inbox', ['token' => $tok['b']])['error'] ?? ''), 'GhostNode') !== false, 'altes Token (ohne GhostNode) sieht keine Anfragen');
-    t(strpos((string)(call('wait_answer', ['token' => $tok['b'], 'from' => $V['a'], 'answer' => 'accept'])['error'] ?? ''), 'GhostNode') !== false, 'altes Token kann nicht annehmen');
+    t(strpos((string)(call('wait_inbox', ['token' => $tok['b']])['error'] ?? ''), 'GhostID') !== false, 'altes Token (ohne GhostID) sieht keine Anfragen');
+    t(strpos((string)(call('wait_answer', ['token' => $tok['b'], 'from' => $V['a'], 'answer' => 'accept'])['error'] ?? ''), 'GhostID') !== false, 'altes Token kann nicht annehmen');
     vrc_save_account($G['c'], ['id' => $V['c'], 'displayName' => 'C'], ['auth' => 'x']); $mkacc('c', $G['c']);
     $r = call('wait_inbox', ['token' => $tok['c']]);
     t(isset($r['items']) && $r['items'] === [], 'andere (falsche) VRChat-ID: keine Anfragen');
@@ -105,11 +105,11 @@ try {
     t($state('a', $V['b']) === 'ready', 'mit Chat-Gerät → bereit (App sendet jetzt Ende-zu-Ende)');
     t(call('wait_inbox', ['token' => $tok['b']])['items'] === [], 'angenommene Anfrage verschwindet aus der Liste');
     t(!empty(call('wait_put', ['token' => $tok['m'], 'device' => $devM, 'to' => $V['b']])['ready']), 'Empfänger mit Gerät: wait_put sagt „normal senden“');
-    // 4) übernommene Verknüpfung: VRChat-ID jetzt an einem anderen GhostNode-Konto → verfällt
-    $vdb->prepare('UPDATE accounts SET user_id = ? WHERE user_id = ?')->execute([$G['thief'], $G['b']]);   // VRChat-ID hängt jetzt an einem anderen GhostNode-Konto
+    // 4) übernommene Verknüpfung: VRChat-ID jetzt an einer anderen GhostID → verfällt
+    $vdb->prepare('UPDATE accounts SET user_id = ? WHERE user_id = ?')->execute([$G['thief'], $G['b']]);   // VRChat-ID hängt jetzt an einer anderen GhostID
     t($state('a', $V['b']) === 'gone' && (int)$db->query('SELECT COUNT(*) FROM chat_wait')->fetchColumn() === 0, 'übernommene Verknüpfung: Annahme ungültig, Eintrag verfällt, nichts wird zugestellt');
     $vdb->prepare('UPDATE accounts SET user_id = ? WHERE user_id = ?')->execute([$G['b'], $G['thief']]);
-    // Altbestand: dieselbe ID an zwei GhostNode-Konten → nicht eindeutig → auch nicht „bereit“
+    // Altbestand: dieselbe ID an zwei GhostIDs → nicht eindeutig → auch nicht „bereit“
     $db->prepare("INSERT INTO chat_wait (from_uid, to_uid, state, acc_gn, created, expires, decided) VALUES (?, ?, 'ok', ?, ?, ?, ?)")->execute([$V['a'], $V['b'], $G['b'], time(), time() + 86400, time()]);
     t($state('a', $V['b']) === 'ready', 'Verknüpfung wieder beim richtigen Konto → bereit');
     $vdb->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$G['thief'], strtoupper($V['b']), 'Dieb', '', time()]);
@@ -191,10 +191,10 @@ try {
     t(strlen(call('blob_get', ['token' => $tok['b'], 'id' => $id], true)) === 200, 'Empfänger lädt Chiffretext');
     t(!empty(call('blob_del', ['token' => $tok['a'], 'id' => $id])['ok']) && !is_file(DATA_DIR . '/chatblobs/' . $id . '.bin'), 'blob_del: Absender löscht sofort');
     t(strpos((string)(call('blob_get', ['token' => $tok['b'], 'id' => $id])['error'] ?? ''), 'nicht gefunden') !== false, 'danach nicht mehr abrufbar');
-    // 9) M4: Warte-Zustellung nur an Geräte des annehmenden GhostNode-Kontos
+    // 9) M4: Warte-Zustellung nur an Geräte der annehmenden GhostID
     $db->exec('DELETE FROM chat_wait'); $db->exec('DELETE FROM chat_wait_rate');
     $q1 = fn(string $sql, array $p) => (function () use ($db, $sql, $p) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; })();
-    t((int)$q1('SELECT gn_uid FROM chat_devices WHERE device_id = ?', [$devB]) === $G['b'], 'Chat-Gerät merkt das GhostNode-Konto des Tokens');
+    t((int)$q1('SELECT gn_uid FROM chat_devices WHERE device_id = ?', [$devB]) === $G['b'], 'Chat-Gerät merkt die GhostID des Tokens');
     $oldTok = bin2hex(random_bytes(32));
     $db->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, last_seen, gn_uid) VALUES (?, ?, ?, ?, ?, 0)')->execute([hash('sha256', $oldTok), $V['b'], 'Alt', time(), time()]);
     $devB0 = call('publish', ['token' => $oldTok] + pub(keys()))['device'] ?? '';

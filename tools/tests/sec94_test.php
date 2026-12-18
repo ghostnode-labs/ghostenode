@@ -46,7 +46,7 @@ $nx->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_se
 $e = nx_account($V['eve']);
 t(!nx_verified18($e) && !nx_nsfw_allowed($e), 'Freigabe ohne Bestätigung über das Profil (z. B. alte Selbstauskunft) zählt nicht');
 
-// ---------- B: Verknüpfen nur mit Nachweis (Besitzerin 2026-12-11: nur noch über das GhostNode-Konto – Tests in nexus_gnlink_test.php) ----------
+// ---------- B: Verknüpfen nur mit Nachweis (Besitzerin 2026-12-11: nur noch über die GhostID – Tests in nexus_gnlink_test.php) ----------
 t(throws(fn() => nx_register($V['ann'], 'Ann', 'PC'), '/aktualisieren/'), 'alter Weg ohne Nachweis (register) abgeschaltet, deutscher Hinweis');
 t(!function_exists('nx_link_start') && !function_exists('nx_link_finish') && !function_exists('nx_verify') && !function_exists('nx_code'), 'Bio-Code-Weg (link_start/link_finish/code/verify) ist aus dem Code entfernt');
 $a0 = nx_account_ensure($V['ann'], 'Ann', 'Test');
@@ -198,7 +198,7 @@ try {
     t($r['code'] === 410 && !isset($r['json']['token']) && str_contains((string)$r['json']['error'], 'aktualisieren'), 'HTTP: a=register → 410 mit deutschem Hinweis, kein Token');
     foreach ([['link_start', 'act'], ['link_finish', 'act'], ['code', 'a'], ['verify', 'a']] as [$old, $q]) {
         $r = $api($old, ['vrc_id' => $V['cat'], 'code' => 'GN-AAAAAA', 'device' => 'PC'], $q);
-        t($r['code'] === 410 && !isset($r['json']['token']) && str_contains((string)($r['json']['error'] ?? ''), 'Mit GhostNode verbinden'), 'HTTP: ' . $q . '=' . $old . ' → 410 (Bio-Prüfung abgeschaltet), kein Token');
+        t($r['code'] === 410 && !isset($r['json']['token']) && str_contains((string)($r['json']['error'] ?? ''), 'Mit GhostID verbinden'), 'HTTP: ' . $q . '=' . $old . ' → 410 (Bio-Prüfung abgeschaltet), kein Token');
     }
     nx_account_ensure($V['cat'], 'Cat', 'Test');
     $tokCat = nx_device_token($V['cat'], 'PC');

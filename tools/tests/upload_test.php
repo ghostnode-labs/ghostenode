@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für 📤 GhostNode Upload (upload.php, inc/modules/upload.php, Admin → 📤 Upload) – nur Testdaten und selbst erzeugte Bilder
+ * Tests für 📤 GhostDrop (upload.php, inc/modules/upload.php, Admin → 📤 Upload) – nur Testdaten und selbst erzeugte Bilder
  * in einem Wegwerf-Ordner (UPL_DIR, DATA_DIR), kein Netz, keine echten Konten.
  *   php tools/tests/upload_test.php              (SQLite)
  *   php my.php tools/tests/upload_test.php       (MariaDB/MySQL: $GLOBALS['__db_cfg'] vorher setzen)

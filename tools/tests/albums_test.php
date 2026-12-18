@@ -89,7 +89,7 @@ t(err(fn() => $put($A, $alb, random_bytes(1048576 + 10)), 'zu groÃŸ'), 'DateigrÃ
 set_setting('album_max_mb', '');
 set_setting('album_quota_mb', '1');
 $put($A, $alb, random_bytes(700000));
-t(err(fn() => $put($A, $alb, random_bytes(400000)), 'Kontingent'), 'Kontingent je Konto (album_quota_mb ohne verbundenes GhostNode-Konto)');
+t(err(fn() => $put($A, $alb, random_bytes(400000)), 'Kontingent'), 'Kontingent je Konto (album_quota_mb ohne verbundene GhostID)');
 $L = al_list($w($A));
 t($L['quota']['limit'] === 1048576 && $L['quota']['used'] >= 700000 && $L['albums'][0]['id'] === $alb && $L['albums'][0]['mine'], 'Liste: Alben + Kontingent');
 set_setting('album_quota_mb', '');
