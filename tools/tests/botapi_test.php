@@ -41,6 +41,21 @@ $call = function (string $a, array $d = [], array $o = []) {
     return botapi_handle($body, $o['sig'] ?? botapi_sign($body, T_SECRET));
 };
 
+// ---------- GhostBot auf GhostChat / Telegram ----------
+require_once APP_ROOT . '/inc/modules/chat18.php';
+ch18_schema();
+$r18 = '!' . substr(str_repeat(bin2hex(random_bytes(16)), 2), 0, 43); $rok = '!' . substr(str_repeat(bin2hex(random_bytes(16)), 2), 0, 43);
+$sdb->prepare("INSERT INTO chat18_rooms (rkey, kind, name, room_id, status, created, updated) VALUES (?, 'room', 'Test', ?, 'aktiv', ?, ?)")->execute(['bt' . bin2hex(random_bytes(3)), $r18, time(), time()]);
+t($call('matrix.room_allowed', ['room_id' => $rok])[1] === ['allowed' => true], 'matrix.room_allowed: normaler Raum → true');
+t($call('matrix.room_allowed', ['room_id' => $r18])[1] === ['allowed' => false], 'matrix.room_allowed: 🔞-Raum → false');
+t($call('matrix.room_allowed', ['room_id' => 'kein-raum'])[1] === ['allowed' => false] && $call('matrix.room_allowed')[1] === ['allowed' => false] && $call('matrix.room_allowed', ['room_id' => ['x']])[1] === ['allowed' => false], 'matrix.room_allowed: ungültig/fehlt → false');
+set_setting('ghostbot_telegram_chats', '');
+t($call('telegram.chat_allowed', ['chat_id' => -1001234567890])[1] === ['allowed' => false], 'telegram.chat_allowed: leere Liste → false (fail closed)');
+set_setting('ghostbot_telegram_chats', '-1001234567890, -42');
+t($call('telegram.chat_allowed', ['chat_id' => -1001234567890])[1] === ['allowed' => true] && $call('telegram.chat_allowed', ['chat_id' => '-42'])[1] === ['allowed' => true], 'telegram.chat_allowed: Gruppe auf der Liste → true');
+t($call('telegram.chat_allowed', ['chat_id' => -7])[1] === ['allowed' => false] && $call('telegram.chat_allowed', ['chat_id' => '-42; x'])[1] === ['allowed' => false], 'telegram.chat_allowed: nicht gelistet/ungültig → false');
+set_setting('ghostbot_telegram_chats', '');
+
 // ---------- Ticket ----------
 $tk = botsso_ticket($D['dm'], 'Mod', '', null, null, ['discord.manage', 'admin.access', 'calendar.private']);
 [$pl] = explode('.', $tk);
