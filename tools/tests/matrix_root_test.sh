@@ -401,6 +401,10 @@ t $(( $? == 0 )) "Modul aus dem Checkout (root, 0644, Ordner root 0755), Liste 0
 ( MX_HS_CHANGED=0; mx_files; echo "$MX_HS_CHANGED" > "$T/hsch" ); is "$(cat "$T/hsch")" 0 "Modul unverändert → kein Neustart nötig"
 ( printf '# alt\n' > "$MX_MOD_DIR/gn_raumrechte.py"; mx_files; echo "$MX_HS_CHANGED" > "$T/hsch" ); is "$(cat "$T/hsch")" 1 "Modul geändert → Synapse-Neustart (lädt Module nur beim Start)"
 cmp -s "$MX_MOD_DIR/gn_raumrechte.py" "$MX_RAUM_SRC"; t $(( $? == 0 )) "… und wieder der Stand aus dem Checkout"
+mkdir -p "$T/fremd"; mv "$MX_MOD_DIR" "$T/modalt"; ln -s "$T/fremd" "$MX_MOD_DIR"; ( mx_files ) >/dev/null 2>&1
+[ ! -L "$MX_MOD_DIR" ] && [ -d "$MX_MOD_DIR" ] && [ ! -e "$T/fremd/gn_raumrechte.py" ] && cmp -s "$MX_MOD_DIR/gn_raumrechte.py" "$MX_RAUM_SRC"
+t $(( $? == 0 )) "Modul-Ordner als Verweis untergeschoben (Synapse-Benutzer) → ersetzt, nie dem Verweis gefolgt"
+rm -rf "$MX_MOD_DIR"; mv "$T/modalt" "$MX_MOD_DIR"
 raum() { command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["v"]==1 and isinstance(d["zeit"],int); print(",".join(d["erlaubt"]))' "$RL"; }
 ERSTELLER='["11","12","13","99"]'; GESPERRT='["13"]'; mx_sync
 is "$(raum)" "@alice:gn.example,@bob:gn.example" "Abgleich: Liste = Konten mit chat.access UND chat.create (gesperrte/unbekannte nie)"

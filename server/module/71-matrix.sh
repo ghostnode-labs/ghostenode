@@ -351,7 +351,8 @@ modules:
 EOF
 }
 mx_raum_write() {   # stdin → $MX_RAUM_LISTE atomar (0640 root:Synapse – Matrix-IDs sind nicht öffentlich)
-    local tmp; tmp=$(mktemp "$MX_MOD_DIR/.liste.XXXXXX") || return 1
+    local tmp; [ -d "$MX_MOD_DIR" ] && [ ! -L "$MX_MOD_DIR" ] || return 1
+    tmp=$(mktemp "$MX_MOD_DIR/.liste.XXXXXX") || return 1
     cat > "$tmp"; chmod 640 "$tmp"; chown "root:$MX_UID" "$tmp" 2>/dev/null || true
     mv -f "$tmp" "$MX_RAUM_LISTE"
 }
@@ -360,7 +361,9 @@ mx_raum_files() {   # Modul (root, 0644) + leere Liste beim ersten Mal → MX_RA
     src=${MX_RAUM_SRC:-${base%/module}/libexec/gn_raumrechte.py}   # Quelle nur aus dem eigenen Checkout (Tests: MX_RAUM_SRC)
     MX_RAUM_CHANGED=0
     [ -f "$src" ] || die "Programm fehlt: $src – Checkout unvollständig"
-    install -d -m 0755 "$MX_MOD_DIR"; chown root:root "$MX_MOD_DIR" 2>/dev/null || true
+    # Der Elternordner gehört dem Synapse-Benutzer (991): ein dort untergeschobener Verweis würde install/chown (als root) woandershin lenken
+    if [ -L "$MX_MOD_DIR" ] || { [ -e "$MX_MOD_DIR" ] && [ ! -d "$MX_MOD_DIR" ]; }; then warn "💬 $MX_MOD_DIR war kein echter Ordner – ersetzt."; rm -f "$MX_MOD_DIR"; fi
+    install -d -m 0755 "$MX_MOD_DIR"; chown -h root:root "$MX_MOD_DIR" 2>/dev/null || true; chmod 0755 "$MX_MOD_DIR"
     tmp=$(mktemp "$MX_MOD_DIR/.mod.XXXXXX")
     cat "$src" > "$tmp"; chmod 644 "$tmp"; chown root:root "$tmp" 2>/dev/null || true
     if cmp -s "$tmp" "$dst"; then rm -f "$tmp"; else mv -f "$tmp" "$dst"; MX_RAUM_CHANGED=1; fi
