@@ -1383,6 +1383,10 @@ def status():
             try: n['job'] = nct_job(json.load(open(S + '/nextcloud-werkzeug.json')), active('ghostnode-nc-werkzeug'))   # ☁️ Werkzeuge: Hintergrund-Lauf (scan alle …)
             except Exception: pass
             n['wartung_seit'], n['wartung_von'] = nct_wartung_seit()   # „Wartung an seit …“ (Werkzeuge oder Backup)
+            hp = str(n.get('hauptspeicher_pfad') or '')   # Hauptspeicher Storage Box: eingehängt? live aus /proc (kein Zugriff auf die Freigabe – hängt nie)
+            if n.get('hauptspeicher') == 'storagebox' and re.fullmatch(r'/[a-z0-9]+(/[a-z0-9]+)+', hp):
+                try: n['hauptspeicher_eingehaengt'] = any(len(l.split()) > 2 and l.split()[1] == hp and l.split()[2] == 'cifs' for l in open('/proc/self/mounts'))
+                except Exception: n['hauptspeicher_eingehaengt'] = None
             out['nextcloud'] = n
     except Exception: pass
     try:   # 📸 Pixelfed (optional, Block „gn-pixelfed“): Stand vom Root-Script (ohne Geheimnisse) + Dienste/Timer live

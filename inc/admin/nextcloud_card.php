@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Admin → 🖥 Server: Karte „☁️ Nextcloud“ – nur Anzeige: Stand des Dienstes, Adresse, Version, Anmeldung (SSO an/aus), Mail, externer Speicher,
- * Backup-Umfang und wer Zugang hat (Rollen mit cloud.access). Daten: status.json → „nextcloud“ (der Agent liest /var/lib/ghostnode/nextcloud.json,
+ * Hauptspeicher (lokal/Storage Box, eingehängt), Backup-Umfang und wer Zugang hat (Rollen mit cloud.access). Daten: status.json → „nextcloud“ (der Agent liest /var/lib/ghostnode/nextcloud.json,
  * das ghostnode-root.sh schreibt – ohne Geheimnisse – und ergänzt Dienst, Timer und Container). Sichtbar nur mit system.manage – das prüft die
  * Karte selbst (zusätzlich zu admin.php). Änderungen gehen ausschließlich über „ghostnode nextcloud …“ auf dem Server.
  */
@@ -48,8 +48,18 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
     $h .= $row('Anmeldung mit GhostID', $sso ? ($auto ? 'an – nur GhostID (automatisch)' : 'an – Knopf + lokale Konten') : 'aus', $sso ? 'sv-ok' : 'sv-warn')
         . (isset($d['gesperrt']) && is_int($d['gesperrt']) ? $row('Ohne Recht deaktiviert (Abgleich alle 10 min)', e((string)$d['gesperrt'])) : '')
         . $row('Mail', ($d['mail'] ?? '') === 'mailcow' ? 'über Mailcow' : 'aus', ($d['mail'] ?? '') === 'mailcow' ? '' : 'sv-warn')
-        . $row('Externer Speicher (Storage Box)', !empty($d['speicher']) ? 'an (eigener Sub-Account)' : 'aus')
-        . $row('Backup', !empty($d['data_backup']) ? 'Datenbank + config + Dateien' : 'Datenbank + config (Dateien nicht)', !empty($d['data_backup']) ? '' : 'sv-warn');
+        . $row('Externer Speicher (Storage Box)', !empty($d['speicher']) ? 'an (eigener Sub-Account)' : 'aus');
+    // Hauptspeicher (Datenordner): lokal oder Storage Box (SMB, eigener Sub-Account) – eingehängt meldet der Agent live
+    $box = ($d['hauptspeicher'] ?? 'lokal') === 'storagebox';
+    if ($box) {
+        $mnt = $d['hauptspeicher_eingehaengt'] ?? null;
+        $h .= $row('Hauptspeicher (Dateien)', 'Storage Box · ' . ($mnt === true ? 'eingehängt' : ($mnt === false ? 'NICHT eingehängt' : '?')), $mnt === true ? 'sv-ok' : 'sv-bad')
+            . $row('Backup', 'Datenbank + config – Dateien nur durch Snapshots der Storage Box', 'sv-warn');
+        if (!empty($d['hauptspeicher_alte_kopie'])) $h .= $row('Alte lokale Kopie', 'noch vorhanden (löschen nach Prüfung)', 'sv-warn');
+    } else {
+        $h .= $row('Hauptspeicher (Dateien)', 'lokal')
+            . $row('Backup', !empty($d['data_backup']) ? 'Datenbank + config + Dateien' : 'Datenbank + config (Dateien nicht)', !empty($d['data_backup']) ? '' : 'sv-warn');
+    }
     $roles = [];
     try { $roles = sv_nc_access_roles(); } catch (Throwable $e) { $roles = []; }
     $h .= '<p class="muted small" style="margin:10px 0 4px">Zugang (Recht „cloud.access“ – Kennung in Nextcloud = feste Konto-Nummer, angezeigt wird der GhostNode-Name; nie Admin über die Anmeldung; ohne Recht wird das Konto deaktiviert):</p>';
@@ -61,6 +71,9 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
     }
     if (!empty($d['updated'])) $h .= '<p class="muted small">Stand: ' . e(date('d.m.Y H:i', (int)$d['updated'])) . ' · Updates mit <code>ghostnode update</code> (feste Version, Backup + Sicherungspunkt, Rücknahme bei Fehlern)</p>';
     $h .= '<p class="muted small">Anmeldung schalten: <code>ghostnode nextcloud sso an|aus</code> · Speicher: <code>ghostnode nextcloud speicher an --host=… --user=…</code> · Notzugang: <code>/login?direct=1</code> (Notfall-Admin, nur root kennt das Passwort)</p>';
+    if ($box) $h .= '<p class="muted small">Die Dateien liegen auf der Storage Box und sind <b>nicht</b> im täglichen Backup – automatische Snapshots in der Hetzner Console einschalten. Stand: <code>ghostnode nextcloud hauptspeicher status</code>'
+        . (!empty($d['hauptspeicher_alte_kopie']) ? ' · alte Kopie löschen: <code>ghostnode nextcloud hauptspeicher alte-kopie-loeschen</code>' : '') . '</p>';
+    else $h .= '<p class="muted small">Dateien auf eine Storage Box legen (eigener Sub-Account, SMB): <code>ghostnode nextcloud hauptspeicher storagebox --host=… --user=…</code></p>';
     if ($url !== '') $h .= '<p style="margin:10px 0 0"><a class="btn btn-sm" href="' . e($url . '/') . '" target="_blank" rel="noopener noreferrer">Nextcloud öffnen ↗</a></p>';
     return $h . '</div>';
 }

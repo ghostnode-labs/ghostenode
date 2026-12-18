@@ -1288,6 +1288,30 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
   und das Hauptkonto ab. Passwort unsichtbar im Terminal (oder `--stdin`), gespeichert nur in `/etc/ghostnode/nextcloud-speicher.env` (0600) und
   verschlüsselt in Nextcloud. Eingebunden als „Storage Box“ (SFTP, Port 23), sichtbar nur für die Gruppe `admin`; Freigabe an andere Gruppen in
   Nextcloud → Verwaltung → Externer Speicher. Inhalte dort sind **nicht** im täglichen Backup.
+- **Hauptspeicher auf der Storage Box (`ghostnode nextcloud hauptspeicher …`):** der ganze Datenordner (alle Dateien der Nutzer) liegt dann
+  auf einer Storage Box statt lokal – nicht nur ein „Externer Speicher“. Wieder ein **eigener Sub-Account** (nie Backup, Zusatzspeicher oder
+  externer Speicher – das Script lehnt alle ab, auch das Hauptkonto). Einbindung über **SMB 3** (`//uNNNNN-subN.your-storagebox.de/uNNNNN-subN`,
+  Port 445, Option `seal` = verschlüsselt, `cache=none` gegen Fehler bei Dateien ≥ 4 GB laut Hetzner-Doku) als systemd-Mount `/mnt/gnnextcloud`
+  (`mnt-gnnextcloud.mount`, uid/gid 33 = www-data im Container, 0770). Zugang nur in `/etc/ghostnode/nextcloud-hauptspeicher.cred` (0600 root,
+  Format von `mount.cifs`), nie in argv/Protokoll.
+  1. Hetzner Console → Storage Box → Sub-Accounts: neuen Sub-Account anlegen, **SMB/Samba erlauben** (und auf der Box SMB eingeschaltet;
+     „Externe Erreichbarkeit“ nur nötig, wenn der Server nicht bei Hetzner steht). **Automatische Snapshots** der Box einschalten.
+  2. `ghostnode nextcloud hauptspeicher storagebox --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN` (Passwort unsichtbar oder
+     `--stdin`; ältere Gegenstelle: `--smb=3.0`). Ablauf: einhängen → Prüfungen (Box leer oder von dieser Nextcloud, Platz ≥ Daten + 10 % + 1 GB)
+     → `ghostnode-backup` (ohne frisches Backup Abbruch) → Wartungsmodus → App-Container aus → `rsync` als www-data in einem Wegwerf-Container
+     → Prüflauf (`rsync -n`, keine Abweichung) → Compose + Dienst umstellen → Start → Prüfung → Wartungsmodus aus. Klappt etwas nicht, läuft
+     Nextcloud unverändert lokal weiter. Der Pfad im Container bleibt `/srv/ncdata` (kein `files:scan` nötig, `config.php` unverändert).
+  3. Prüfen (Dateien da, Hochladen geht), dann die alte lokale Kopie löschen: `ghostnode nextcloud hauptspeicher alte-kopie-loeschen`
+     (nur im Terminal, nie automatisch).
+  - **Nie ohne Box:** leerer Einhängepunkt mit `chmod 000` + `chattr +i`, Prüfdateien `.ghostnode-hauptspeicher` auf der Box (Wurzel und
+    Datenordner), Compose-Bind mit `create_host_path: false`, `ghostnode-nextcloud.service` mit `BindsTo=` + `RequiresMountsFor=` +
+    `ExecStartPre`-Prüfung, und `ghostnode update` startet ohne eingehängte Box nichts.
+  - **Leistung:** Dateisperren laufen über Valkey (`memcache.locking`, gesetzt vom Abbild über `REDIS_HOST`), der Vorschau-/App-Cache
+    (`appdata_<instanceid>`) bleibt lokal (eigener Bind über dem Box-Ordner). SMB bleibt langsamer als die lokale Platte.
+  - **Backup:** Datenbank + `config/` weiter täglich lokal; die **Dateien nicht** (auch nicht mit `NC_DATA_BACKUP='1'`) – sie sind nur durch die
+    Snapshots der Storage Box gesichert. `ghostnode nextcloud status`, `ghostnode check` und die Zentrale weisen darauf hin.
+  - **Zurück:** `ghostnode nextcloud hauptspeicher lokal` (Backup, Platzprüfung, Wartung, `rsync --delete` zurück, Mount aus). Die Daten auf der
+    Box bleiben als Kopie, der Sub-Account bleibt dafür reserviert. `ghostnode nextcloud remove` verlangt vorher `lokal`.
 - **Backup:** täglich `nextcloud-datenbank.sql.gz` (Wartungsmodus nur während des Dumps), `nextcloud-config.tar.gz` (`config/`, im
   Container als www-data gelesen), `nextcloud-einstellungen.tar.gz` (`nextcloud.conf`/`nextcloud.env`) und `nextcloud-apps.json`. Der **Datenordner ist nicht dabei** (zu groß) – mit `NC_DATA_BACKUP='1'` in
   `/etc/ghostnode/nextcloud.conf` kommt `nextcloud-daten.tar.gz` dazu (Platz prüfen!).

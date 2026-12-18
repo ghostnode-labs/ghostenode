@@ -109,6 +109,13 @@ t(!preg_match('/gns_|secret|password|passwort:/i', $html), 'Admin-Karte: keine G
 t(str_contains(sv_nextcloud_card(['gesperrt' => 3] + $st, $admin), 'Ohne Recht deaktiviert') && !str_contains($html, 'Ohne Recht deaktiviert'), 'Admin-Karte: Zahl der vom Abgleich deaktivierten Konten (nur wenn gemeldet)');
 $html2 = sv_nextcloud_card(['sso' => false, 'version' => '35.0.3', 'pinned' => '35.0.3', 'data_backup' => true, 'mail' => 'mailcow'] + $st, $admin);
 t(str_contains($html2, '>aus<') && str_contains($html2, 'über Mailcow') && str_contains($html2, 'Datenbank + config + Dateien'), 'Admin-Karte: SSO aus, Mail über Mailcow, Datenordner im Backup');
+t(str_contains($html, 'Hauptspeicher (Dateien)') && str_contains($html, '>lokal<') && str_contains($html, 'hauptspeicher storagebox --host='), 'Admin-Karte: Hauptspeicher lokal + Befehl für die Storage Box');
+$hb = sv_nextcloud_card(['hauptspeicher' => 'storagebox', 'hauptspeicher_eingehaengt' => true, 'hauptspeicher_alte_kopie' => true, 'data_backup' => true] + $st, $admin);
+t(str_contains($hb, 'Storage Box · eingehängt') && str_contains($hb, 'nur durch Snapshots der Storage Box') && !str_contains($hb, 'Datenbank + config + Dateien') && str_contains($hb, 'alte-kopie-loeschen') && str_contains($hb, 'Snapshots in der Hetzner Console'),
+    'Admin-Karte: Hauptspeicher Storage Box eingehängt, Backup-Hinweis Snapshots (Dateien nicht im lokalen Backup), alte Kopie');
+$hb2 = sv_nextcloud_card(['hauptspeicher' => 'storagebox', 'hauptspeicher_eingehaengt' => false] + $st, $admin);
+t(str_contains($hb2, '<b class="sv-bad">Storage Box · NICHT eingehängt</b>') && !str_contains($hb2, 'Alte lokale Kopie'), 'Admin-Karte: Storage Box nicht eingehängt → rot, ohne alte Kopie keine Zeile');
+t(str_contains(sv_nextcloud_card(['hauptspeicher' => 'storagebox', 'hauptspeicher_eingehaengt' => '<x>'] + $st, $admin), 'Storage Box · ?'), 'Admin-Karte: ungültiger Mount-Stand → „?“');
 $html3 = sv_nextcloud_card(['version' => '34.0.6', 'pinned' => '35.0.3'] + $st, $admin);
 t(str_contains($html3, '(fest: 35.0.3)'), 'Admin-Karte: feste Version, wenn sie noch nicht läuft');
 t(sv_nextcloud_card($st, ['id' => 2, 'permissions' => ['admin.access']]) === '' && sv_nextcloud_card($st, null) === '' && sv_nextcloud_card($st, ['preview' => 3] + $admin) === '', 'Admin-Karte: nur mit system.manage (nicht in „Ansicht als Rolle“)');
