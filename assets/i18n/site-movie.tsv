@@ -200,3 +200,30 @@ gestern	yesterday	hier	昨日
 vor # Tagen	# days ago	il y a # jours	# 日前
 # weitere	# more	# autres	他 # 件
 verschoben von #	moved from #	déplacé depuis #	# から変更
+// P1e – weitere Texte (Kalender, Bibliothek, Quellen, Regionen)
+Kino (begrenzt) / Kino	Cinema (limited) / Cinema	Cinéma (limité) / Cinéma	劇場公開（限定）／劇場公開
+themoviedb.org (Logo folgt	themoviedb.org (logo to follow	themoviedb.org (logo à venir	themoviedb.org（ロゴは後日追加
+Alle Abrufe macht nur unser Server – deine IP-Adresse und deine Kontodaten gehen nie an TMDB	Only our server makes the requests – your IP address and account data never go to TMDB	Seul notre serveur effectue les requêtes – ton adresse IP et tes données de compte ne vont jamais à TMDB	リクエストはすべて当サーバーだけが行います – あなたの IP アドレスやアカウント情報が TMDB に送られることはありません
+Staffel #	Season #	Saison #	シーズン #
+erkannt über Genre Animation und Originalsprache Japanisch	detected by genre Animation and original language Japanese	reconnu par le genre Animation et la langue d’origine japonaise	ジャンル「アニメーション」と原語の日本語で判別
+von der Moderation eingestuft	classified by the moderators	classé par la modération	モデレーションが分類
+Release-Termine deiner Merkliste als Kalender-Abo (ICS) für Handy, Thunderbird oder GhostCloud. Die Adresse ist wie ein Passwort: nur du kennst sie, du kannst sie jederzeit widerrufen.	Release dates of your watch list as a calendar subscription (ICS) for your phone, Thunderbird or GhostCloud. The address works like a password: only you know it, and you can revoke it at any time.	Dates de sortie de ta liste de suivi sous forme d’abonnement de calendrier (ICS) pour ton téléphone, Thunderbird ou GhostCloud. L’adresse est comme un mot de passe : toi seul·e la connais et tu peux la révoquer à tout moment.	ウォッチリストの公開日をカレンダー購読（ICS）として、スマートフォン、Thunderbird、GhostCloud で利用できます。このアドレスはパスワードと同じ扱いです。あなただけが知っており、いつでも無効にできます。
+Name (z. B. „Handy“)	Name (e.g. “Phone”)	Nom (p. ex. « Téléphone »)	名前（例: 「スマホ」）
+Datenexport und Löschung deiner GhostMovie-Daten findest du im Datenschutz-Center deines Kontos.	You can export and delete your GhostMovie data in the privacy center of your account.	Tu peux exporter et supprimer tes données GhostMovie dans le centre de confidentialité de ton compte.	GhostMovie のデータのエクスポートと削除は、アカウントのプライバシーセンターで行えます。
+(themoviedb.org) – nur lesend, nur von unserem Server abgerufen.	(themoviedb.org) – read-only, fetched by our server only.	(themoviedb.org) – en lecture seule, uniquement récupéré par notre serveur.	（themoviedb.org）– 読み取り専用で、当サーバーだけが取得します。
+geliefert über	provided via	fourni via	提供元:
+Nur Anbieter-Gruppen, keine Preise, keine Direktlinks	Provider groups only, no prices, no direct links	Seulement les groupes de fournisseurs, pas de prix, pas de liens directs	提供元のグループのみ。価格や直接リンクはありません
+Plakate und Fotos stammen von TMDB, werden aber über GhostMovie geladen und bei uns zwischengespeichert – deine Adresse geht nie an TMDB.	Posters and photos come from TMDB but are loaded through GhostMovie and cached on our server – your address never goes to TMDB.	Les affiches et photos viennent de TMDB, mais sont chargées via GhostMovie et mises en cache chez nous – ton adresse n’est jamais transmise à TMDB.	ポスターや写真は TMDB のものですが、GhostMovie 経由で読み込み、当サーバーに一時保存します。あなたのアドレスが TMDB に送られることはありません。
+Daten von TMDB halten wir höchstens 150 Tage zwischen (TMDB erlaubt höchstens 6 Monate).	We keep TMDB data cached for at most 150 days (TMDB allows at most 6 months).	Nous conservons les données de TMDB au plus 150 jours en cache (TMDB autorise 6 mois au maximum).	TMDB のデータは最長 150 日間だけ一時保存します（TMDB は最長 6 か月まで許可）。
+GhostMovie ist werbefrei und nicht auf Einnahmen ausgerichtet.	GhostMovie is ad-free and not run for revenue.	GhostMovie est sans publicité et n’est pas conçu pour générer des revenus.	GhostMovie は広告なしで、収益を目的としていません。
+Deine IP-Adresse und deine Kontodaten gehen nie an TMDB. Suchbegriffe werden nicht gespeichert.	Your IP address and account data never go to TMDB. Search terms are not stored.	Ton adresse IP et tes données de compte ne vont jamais à TMDB. Les termes de recherche ne sont pas enregistrés.	あなたの IP アドレスやアカウント情報が TMDB に送られることはありません。検索語は保存されません。
+Deutschland (DE)	Germany (DE)	Allemagne (DE)	ドイツ (DE)
+Österreich (AT)	Austria (AT)	Autriche (AT)	オーストリア (AT)
+Schweiz (CH)	Switzerland (CH)	Suisse (CH)	スイス (CH)
+USA (US)	USA (US)	États-Unis (US)	米国 (US)
+Großbritannien (GB)	United Kingdom (GB)	Royaume-Uni (GB)	英国 (GB)
+Frankreich (FR)	France (FR)	France (FR)	フランス (FR)
+Japan (JP)	Japan (JP)	Japon (JP)	日本 (JP)
+Niederlande (NL)	Netherlands (NL)	Pays-Bas (NL)	オランダ (NL)
+Italien (IT)	Italy (IT)	Italie (IT)	イタリア (IT)
+Spanien (ES)	Spain (ES)	Espagne (ES)	スペイン (ES)

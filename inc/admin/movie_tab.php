@@ -102,7 +102,7 @@ function admin_mv_view(): void {
         . '<p class="muted small">Auf dem Server: <code>ghostnode movie status</code>. TMDB-Daten werden höchstens 150 Tage gehalten (Bedingung: höchstens 6 Monate).</p></div>'
         . mv_admin_form('mv_settings', [], ' class="panel"') . '<div class="panel-title"><span>// ⚙ Schalter</span></div>'
         . '<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" name="enabled" value="1"' . (mv_enabled() ? ' checked' : '') . '><span>GhostMovie ist eingeschaltet (aus = Seite zeigt nur einen Hinweis, keine neuen Abrufe)</span></label>'
-        . '<label class="small" style="display:grid;gap:4px;margin:8px 0">Bilder (Plakate, Fotos)<select name="img_mode"><option value="proxy"' . (mv_img_mode() === 'proxy' ? ' selected' : '') . '>über unseren Server (Standard, deine Besucher kontaktieren TMDB nie)</option>'
+        . '<label class="small" style="display:grid;gap:4px;margin:8px 0">Bilder (Plakate, Fotos)<select name="img_mode"><option value="proxy"' . (mv_img_mode() === 'proxy' ? ' selected' : '') . '>über unseren Server (Standard)</option>'
         . '<option value="off"' . (mv_img_mode() === 'off' ? ' selected' : '') . '>aus (nur Platzhalter)</option></select></label>'
         . '<label class="small" style="display:grid;gap:4px;margin:8px 0">Bild-Speicher höchstens (MB, 50 bis 20000)<input type="number" name="img_max_mb" min="50" max="20000" step="50" value="' . (int)max(50, min(20000, (int)setting('movie_img_max_mb', '2048'))) . '"></label>'
         . '<p class="muted small">Bilder „direkt von TMDB“ gibt es bewusst nicht: dabei würde die Adresse deiner Besucher an TMDB gehen. Ältestes zuerst gelöscht, nach höchstens 150 Tagen ohnehin.</p>'
@@ -118,10 +118,6 @@ function admin_mv_view(): void {
         . mv_admin_form('mv_purge') . '<button class="btn btn-sm">Bereinigung jetzt</button></form>'
         . mv_admin_form('mv_cache_clear', [], ' onsubmit="return confirm(\'Den ganzen Zwischenspeicher leeren?\')"') . '<button class="btn btn-sm">Alles leeren</button></form>'
         . mv_admin_form('mv_img_clear', [], ' onsubmit="return confirm(\'Den ganzen Bild-Speicher leeren?\')"') . '<button class="btn btn-sm">Bild-Speicher leeren</button></form></div></div>';
-    echo '<div class="panel"><div class="panel-title"><span>// 🧹 Alle TMDB-Inhalte löschen</span></div>'
-        . '<p class="muted small" style="margin-top:0">Entfernt Zwischenspeicher, Titel-Index, Anbieter, Kalender und Bilder – für den Fall, dass TMDB das verlangt oder die Nutzung endet. Merklisten, Fortschritt und manuelle Einstufungen bleiben. Die Seite füllt sich danach nur langsam wieder (aus, wenn du sie vorher ausschaltest).</p>'
-        . mv_admin_form('mv_wipe') . '<label class="small" style="display:grid;gap:4px;max-width:320px">Zur Bestätigung LÖSCHEN eintippen<input type="text" name="confirm" autocomplete="off" required pattern="LÖSCHEN"></label>'
-        . '<button class="btn btn-sm btn-danger" style="margin-top:8px">Alles von TMDB löschen</button></form></div>';
     // Kalender: Stand, Anforderung, letzte Läufe
     $nEv = 0; try { $nEv = (int)mv_db()->query('SELECT COUNT(*) FROM release_events')->fetchColumn(); } catch (Throwable $e) { $nEv = 0; }
     $lastCal = mv_cal_last_run(); $req = (int)setting('movie_sync_req', '0');
@@ -165,4 +161,8 @@ function admin_mv_view(): void {
         foreach ($jobs as $j) echo '<li>' . e(date('d.m. H:i', (int)$j['started']) . ' · ' . $j['kind'] . ' · ' . $j['status'] . ' · ' . (int)$j['n_items'] . ' Einträge' . ($j['note'] !== '' ? ' · ' . $j['note'] : '')) . '</li>';
         echo '</ul></div>';
     }
+    echo '<div class="panel"><div class="panel-title"><span>// 🧹 Alle TMDB-Inhalte löschen</span></div>'
+        . '<p class="muted small" style="margin-top:0">Entfernt Zwischenspeicher, Titel-Index, Anbieter, Kalender und Bilder – für den Fall, dass TMDB das verlangt oder die Nutzung endet. Merklisten, Fortschritt und manuelle Einstufungen bleiben. Die Seite füllt sich danach nur langsam wieder (aus, wenn du sie vorher ausschaltest).</p>'
+        . mv_admin_form('mv_wipe') . '<label class="small" style="display:grid;gap:4px;max-width:320px">Zur Bestätigung LÖSCHEN eintippen<input type="text" name="confirm" autocomplete="off" required pattern="LÖSCHEN"></label>'
+        . '<button class="btn btn-sm btn-danger" style="margin-top:8px">Alles von TMDB löschen</button></form></div>';
 }
