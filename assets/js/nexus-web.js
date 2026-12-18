@@ -187,7 +187,7 @@
                 + (p.interests ? '<div class="nw-muted">💜 ' + esc(p.interests) + '</div>' : '')
                 + (p.links && p.links.length ? '<div class="nw-row">' + p.links.map(l => '<a class="chip" href="' + esc(l) + '" target="_blank" rel="noopener noreferrer">🔗 ' + esc(l.replace(/^https:\/\//, '').slice(0, 40)) + '</a>').join('') + '</div>' : '')
                 + (me && me.nsfw && !own && p.link18 ? linkBar(p) : '')
-                + (p.nsfw_bio ? '<div class="nw-card" style="margin-top:10px;border-color:rgba(255,85,140,.45)"><h3>🔞 18+-Profil</h3><div class="nw-text">' + rich(p.nsfw_bio) + '</div></div>' : '')
+                + (p.nsfw_bio ? '<div class="nw-card" style="margin-top:10px;border-color:rgba(255,85,140,.45)"><h3>🔞 Ghost18Profil</h3><div class="nw-text">' + rich(p.nsfw_bio) + '</div></div>' : '')
                 + '</div>' + (own ? profileForm(p) : '') + '<h3 class="nw-muted" style="margin:6px 0 0">Beiträge</h3><div class="nw" id="nwList"></div><button type="button" class="btn btn-sm" id="nwMore" hidden>Ältere laden</button>';
             if ($('#nwFollow', box)) $('#nwFollow', box).onclick = () => api('nw_follow', { id: p.vrc_id, on: p.i_follow ? '' : '1' }).then(x => { toast(x.msg); showProfile(id, box); }).catch(x => toast('⚠ ' + x.message, true));
             $('#nwVrc', box).onclick = () => K.openUser(p.vrc_id);
@@ -205,7 +205,7 @@
         return '<details class="nw-card nw-form"><summary class="panel-title" style="cursor:pointer;margin:0">✏ Profil bearbeiten</summary>'
             + f('bio', 'Über mich', 1) + f('pronouns', 'Pronomen') + f('languages', 'Sprachen') + f('interests', 'Interessen')
             + '<label>Links (eine pro Zeile, nur https)</label><textarea data-k="links">' + esc((p.links || []).join('\n')) + '</textarea>'
-            + (me.nsfw ? f('nsfw_bio', '🔞 18+-Profiltext (nur für freigegebene Konten sichtbar)', 1) : '')
+            + (me.nsfw ? f('nsfw_bio', '🔞 Ghost18Profiltext (nur für freigegebene Konten sichtbar)', 1) : '')
             + '<div class="nw-row" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn btn-gold btn-sm" id="nwProfSave">Speichern</button></div></details>';
     }
     function bindProfileForm(box, p) {
@@ -357,7 +357,7 @@
         if (!a.verified18) return gate(box, '🔞 Nur mit Verified 18+', 'Schließe in VRChat die Altersverifizierung (18+) ab und bestätige sie danach unter „Mein Bereich“ (me.php#age) mit „18+ über VRChat bestätigen“ – danach hier neu laden.');
         box.innerHTML = '<div class="nw-erp-hero"><div class="nw-row"><div style="flex:1"><h2>❤️ 18+ / ERP</h2><span class="nw-muted">Nur für dich sichtbar, weil dein Konto Verified 18+ ist. Inhalte bleiben im 18+-Bereich – nichts davon erscheint im normalen Feed.</span></div>'
             + '<label class="vx-auto"><input type="checkbox" id="nwNsfwOn"' + (me.nsfw ? ' checked' : '') + '> NSFW-Inhalte anzeigen</label></div></div>'
-            + (me.nsfw ? '<div class="nw-row">' + [['feed', '🔞 NSFW-Feed'], ['links', '💌 Anfragen & Consent'], ['reddit', '👽 r/VRchatERP'], ['profile', '👤 Mein 18+-Profil'], ['couple', '💞 Paar-Profil'], ['tpl', '📚 Vorlagen'], ['toys', '🎮 Spielzeug'], ['deck', '🎛 Stream Deck'], ['tips', '🛡 Sicherheit & Regeln']].map(([k, l]) => '<button type="button" class="chip' + (erpSub === k ? ' on' : '') + '" data-esub="' + k + '">' + l + '</button>').join('') + '</div><div id="nwErpBody" class="nw"></div>'
+            + (me.nsfw ? '<div class="nw-row">' + [['feed', '🔞 NSFW-Feed'], ['links', '💌 Anfragen & Consent'], ['reddit', '👽 r/VRchatERP'], ['profile', '👤 Mein Ghost18Profil'], ['couple', '💞 Paar-Profil'], ['tpl', '📚 Vorlagen'], ['toys', '🎮 Spielzeug'], ['deck', '🎛 Stream Deck'], ['tips', '🛡 Sicherheit & Regeln']].map(([k, l]) => '<button type="button" class="chip' + (erpSub === k ? ' on' : '') + '" data-esub="' + k + '">' + l + '</button>').join('') + '</div><div id="nwErpBody" class="nw"></div>'
                 : '<div class="nw-card nw-gate"><b>NSFW ist aus</b><span class="nw-muted">Schalte oben „NSFW-Inhalte anzeigen“ ein. Das gilt auch in der App (gleiches Nexus-Konto) und lässt sich jederzeit wieder ausschalten.</span></div>');
         $('#nwNsfwOn', box).onchange = e => api('nw_nsfw', { on: e.target.checked ? '1' : '0' }).then(d => { toast(d.msg); meP = null; return ME(); }).then(openErp).catch(x => { e.target.checked = !e.target.checked; toast('⚠ ' + x.message, true); });
         $$('[data-esub]', box).forEach(b => { b.onclick = () => { erpSub = b.dataset.esub; openErp(); }; });

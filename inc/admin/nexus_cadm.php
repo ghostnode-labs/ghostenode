@@ -59,7 +59,7 @@ function admin_nexus_cadm_view(): void {
         '7 Tage' => $one("SELECT COUNT(*) FROM comm_posts WHERE status = 'visible' AND created > ?", [$now - 7 * 86400]),
         'Aktiv (30 T.)' => $one("SELECT COUNT(DISTINCT author) FROM comm_posts WHERE created > ?", [$now - 30 * 86400]),
         'Profile' => $one('SELECT COUNT(*) FROM comm_profiles'),
-        '18+-Profile' => $one("SELECT COUNT(*) FROM comm_profiles WHERE nsfw_facts <> '{}' OR nsfw_bio <> ''"),
+        'Ghost18Profile' => $one("SELECT COUNT(*) FROM comm_profiles WHERE nsfw_facts <> '{}' OR nsfw_bio <> ''"),
         'Weltbeschr.' => $one('SELECT COUNT(*) FROM comm_world_notes'),
     ];
     echo '<div class="kpis">';
