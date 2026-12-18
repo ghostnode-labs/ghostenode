@@ -1,0 +1,25 @@
+{
+ "season_number": 1,
+ "name": "Staffel 1",
+ "overview": "Erste Staffel.",
+ "air_date": "2026-10-03",
+ "poster_path": "/season1_poster1.jpg",
+ "episodes": [
+  {
+   "episode_number": 1,
+   "name": "Anfang",
+   "air_date": "2026-10-03",
+   "runtime": 24,
+   "overview": "Es beginnt.",
+   "still_path": "/still_aaaaaaaa.jpg"
+  },
+  {
+   "episode_number": 2,
+   "name": "<i>Zwei</i>",
+   "air_date": "2026-10-10",
+   "runtime": 24,
+   "overview": "",
+   "still_path": null
+  }
+ ]
+}

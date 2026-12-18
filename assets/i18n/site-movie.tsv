@@ -24,3 +24,85 @@ Quellenangabe	Attribution	Mentions des sources	出典表示
 Dieses Produkt nutzt die TMDB-API, wird aber von TMDB weder unterstützt noch zertifiziert.	This product uses the TMDB API but is not endorsed or certified by TMDB.	Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.	本製品は TMDB API を利用していますが、TMDB による承認・認定を受けたものではありません。
 Alle Abrufe macht nur unser Server – deine IP-Adresse und deine Kontodaten gehen nie an TMDB.	Only our server makes the requests – your IP address and account data never go to TMDB.	Seul notre serveur effectue les requêtes – ton adresse IP et tes données de compte ne vont jamais à TMDB.	リクエストはすべて当サーバーだけが行います – あなたの IP アドレスやアカウント情報が TMDB に送られることはありません。
 Film- und Seriendaten:	Movie and series data:	Données de films et de séries :	映画・シリーズのデータ:
+// P1b Katalog
+Suche in Filmen, Serien und Anime	Search movies, series and anime	Rechercher films, séries et anime	映画・シリーズ・アニメを検索
+Titel eingeben	Enter a title	Saisir un titre	タイトルを入力
+Alles	Everything	Tout	すべて
+Im Trend diese Woche	Trending this week	Tendances de la semaine	今週のトレンド
+Jetzt im Kino	Now in cinemas	Actuellement au cinéma	上映中
+Läuft gerade im Fernsehen	On TV right now	À la télévision en ce moment	現在放送中
+Anime im Trend	Trending anime	Anime tendance	トレンドのアニメ
+Mehr anzeigen	Show more	Afficher plus	もっと見る
+Gerade keine Einträge	No entries right now	Aucune entrée pour le moment	現在表示できる項目はありません
+Beliebtheit	Popularity	Popularité	人気
+Meistbewertet	Most rated	Les plus notés	評価数が多い順
+Anime-Filme	Anime movies	Films d'anime	アニメ映画
+Anime-Serien	Anime series	Séries d'anime	アニメシリーズ
+Keine Treffer für diese Auswahl.	No results for this selection.	Aucun résultat pour cette sélection.	この条件に一致するものはありません。
+Anime steht im eigenen Reiter „Anime“ – jeder Titel erscheint nur einmal.	Anime has its own tab “Anime” – each title appears only once.	Les anime ont leur propre onglet « Anime » – chaque titre n'apparaît qu'une fois.	アニメは専用タブ「アニメ」にあります – 各タイトルは一度だけ表示されます。
+Gib oben einen Titel ein. Suchbegriffe werden nicht gespeichert und nicht mit dir verknüpft.	Enter a title above. Search terms are not stored and not linked to you.	Saisis un titre ci-dessus. Les termes de recherche ne sont ni enregistrés ni liés à toi.	上にタイトルを入力してください。検索語は保存されず、あなたと関連付けられません。
+Zu viele Suchanfragen – bitte eine Minute warten.	Too many searches – please wait a minute.	Trop de recherches – merci d'attendre une minute.	検索が多すぎます – 1分ほどお待ちください。
+Keine Treffer. Versuch es mit einem anderen Titel oder einer anderen Schreibweise.	No results. Try another title or spelling.	Aucun résultat. Essaie un autre titre ou une autre orthographe.	見つかりませんでした。別のタイトルや表記をお試しください。
+Nicht gefunden	Not found	Introuvable	見つかりません
+Diesen Titel gibt es nicht (oder nicht als diese Art). Versuch die Suche.	This title does not exist (or not as this type). Try the search.	Ce titre n'existe pas (ou pas de ce type). Essaie la recherche.	このタイトルは存在しません(またはこの種類ではありません)。検索をお試しください。
+Gerade nicht abrufbar	Currently unavailable	Momentanément indisponible	現在取得できません
+Gerade nicht abrufbar – bitte später noch einmal versuchen.	Currently unavailable – please try again later.	Momentanément indisponible – merci de réessayer plus tard.	現在取得できません – 後でもう一度お試しください。
+TMDB bittet gerade um eine Pause – bitte gleich noch einmal versuchen.	TMDB is asking for a short break – please try again in a moment.	TMDB demande une pause – merci de réessayer dans un instant.	TMDB から少し待つよう求められています – しばらくしてからもう一度お試しください。
+Streaming-Angaben:	Streaming information:	Informations de streaming :	配信情報:
+Bilder:	Images:	Images :	画像:
+Nichtkommerziell:	Non-commercial:	Non commercial :	非営利:
+Film	Movie	Film	映画
+Serie	Series	Série	シリーズ
+Staffel	Season	Saison	シーズン
+Staffeln	Seasons	Saisons	シーズン
+Folgen	Episodes	Épisodes	エピソード
+Handlung	Plot	Synopsis	あらすじ
+Beschreibung nur auf Englisch verfügbar.	Description only available in English.	Description disponible uniquement en anglais.	説明は英語のみです。
+Keine Beschreibung vorhanden.	No description available.	Aucune description disponible.	説明はありません。
+Angaben	Details	Informations	詳細
+Regie	Director	Réalisation	監督
+Drehbuch	Screenplay	Scénario	脚本
+Vorlage	Source material	Œuvre originale	原作
+Serienidee	Created by	Idée de la série	シリーズ原案
+Filmidee	Story by	Idée du film	映画原案
+Erstveröffentlichung	First release	Première sortie	初公開
+Sender / Dienst	Network / service	Chaîne / service	放送局・サービス
+Erstausstrahlung	First aired	Première diffusion	初放送
+Letzte Ausstrahlung	Last aired	Dernière diffusion	最終放送
+Nächste Folge	Next episode	Prochain épisode	次回のエピソード
+Originalsprache	Original language	Langue d'origine	原語
+keine Angabe	no information	aucune information	情報なし
+Schlagwörter	Keywords	Mots-clés	キーワード
+Trailer	Trailer	Bande-annonce	予告編
+Trailer bei YouTube ansehen	Watch the trailer on YouTube	Voir la bande-annonce sur YouTube	YouTube で予告編を見る
+Externer Link zu YouTube (US-Anbieter, CLOUD Act). Erst beim Klick verbindest du dich dorthin – GhostMovie bettet nichts ein.	External link to YouTube (US provider, CLOUD Act). You only connect there when you click – GhostMovie embeds nothing.	Lien externe vers YouTube (fournisseur américain, CLOUD Act). Tu ne te connectes qu'au clic – GhostMovie n'intègre rien.	YouTube への外部リンク(米国のプロバイダー、CLOUD Act)。クリックしたときだけ接続されます – GhostMovie は何も埋め込みません。
+Besetzung	Cast	Distribution	キャスト
+Keine Besetzung angegeben.	No cast listed.	Aucune distribution indiquée.	キャストの記載はありません。
+Angaben ohne Gewähr; Rollen können fehlen. Synchronsprecher gibt TMDB nicht verlässlich an.	No guarantee; roles may be missing. TMDB does not reliably list voice actors.	Sans garantie ; des rôles peuvent manquer. TMDB n'indique pas de façon fiable les doubleurs.	情報は無保証で、役名が欠けている場合があります。TMDB は声優を確実には掲載していません。
+Folgen anzeigen	Show episodes	Afficher les épisodes	エピソードを表示
+Keine Staffeln angegeben.	No seasons listed.	Aucune saison indiquée.	シーズンの記載はありません。
+Keine Folgen angegeben.	No episodes listed.	Aucun épisode indiqué.	エピソードの記載はありません。
+Die Folgen dieser Staffel sind gerade nicht abrufbar.	The episodes of this season are currently unavailable.	Les épisodes de cette saison sont momentanément indisponibles.	このシーズンのエピソードは現在取得できません。
+Wo ansehen?	Where to watch?	Où regarder ?	どこで視聴できる?
+Land	Country	Pays	国
+Abo	Subscription	Abonnement	定額
+Gratis	Free	Gratuit	無料
+Mit Werbung	With ads	Avec publicité	広告付き
+Leihen	Rent	Location	レンタル
+Kaufen	Buy	Achat	購入
+Für dieses Land sind bei TMDB keine Streaming-Angaben bekannt.	TMDB has no streaming information for this country.	TMDB n'a pas d'informations de streaming pour ce pays.	この国の配信情報は TMDB にありません。
+Auf TMDB ansehen (externer Link, TMDB/JustWatch)	View on TMDB (external link, TMDB/JustWatch)	Voir sur TMDB (lien externe, TMDB/JustWatch)	TMDB で見る(外部リンク、TMDB/JustWatch)
+Plakate	Posters	Affiches	ポスター
+Hintergrundbilder	Backdrops	Images d'arrière-plan	背景画像
+Keine Bilder vorhanden.	No images available.	Aucune image disponible.	画像はありません。
+Empfehlungen	Recommendations	Recommandations	おすすめ
+Keine Empfehlungen vorhanden.	No recommendations available.	Aucune recommandation disponible.	おすすめはありません。
+Cast	Cast	Distribution	キャスト
+Streaming	Streaming	Streaming	配信
+Bereiche dieses Titels	Sections of this title	Sections de ce titre	このタイトルのセクション
+Seiten	Pages	Pages	ページ
+‹ Zurück	‹ Back	‹ Retour	‹ 戻る
+Weiter ›	Next ›	Suivant ›	次へ ›
+Kein Bild	No image	Pas d'image	画像なし
+Bilder	Images	Images	画像
+Zu viele Anfragen – bitte kurz warten.	Too many requests – please wait a moment.	Trop de requêtes – merci de patienter un instant.	リクエストが多すぎます – 少しお待ちください。

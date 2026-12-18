@@ -421,16 +421,18 @@ try {
     t(str_contains($b, 'class="hs-side"') && str_contains($b, 'hs-shell') && str_contains($b, 'hubside.css') && str_contains($b, 'hubside.js'), 'Seitenleiste (hubside) links, Inhalt rechts');
     foreach (['filme' => 'Filme', 'serien' => 'Serien', 'anime' => 'Anime', 'kalender' => 'Kalender', 'bibliothek' => 'Bibliothek'] as $v => $label) t(str_contains($b, 'href="ghostmovie.php?v=' . $v . '"') && str_contains($b, '<b>' . $label . '</b>'), 'Seitenleiste: Reiter ' . $label);
     t(str_contains($b, 'aria-current="page"') && substr_count($b, 'aria-current="page"') === 1, 'genau ein aktiver Reiter (aria-current)');
-    t(str_contains($b, 'Datenquelle ist eingerichtet') || str_contains($b, 'Bereit'), 'mit Schlüssel: „Bereit“');
+    t(str_contains($b, 'Gerade keine Einträge') && !str_contains($b, 'Datenquelle nicht eingerichtet'), 'mit Schlüssel (hier nur leere Attrappen-Antworten): „Gerade keine Einträge“, nicht „nicht eingerichtet“ (P1b)');
     t(str_contains($b, 'mv-attr') && str_contains($b, 'TMDB') && str_contains($b, MV_DISCLAIMER_DE) && !str_contains($b, '<img'), 'Fußzeile mit TMDB-Hinweis und Disclaimer, keine Logo-Datei');
     t(!preg_match('~<img[^>]+src="https?://~i', $b) && !preg_match('~<(link|script)[^>]+(href|src)="https?://~i', $b) && !str_contains($b, 'themoviedb.org/t/p') && !str_contains($b, 'image.tmdb.org'), 'keine externen Bilder/Skripte/Stile (Besucher kontaktieren TMDB nie)');
     t(str_contains($r['head'], 'Content-Security-Policy') && str_contains($r['head'], "object-src 'none'") && str_contains($r['head'], 'nosniff'), 'CSP- und nosniff-Kopf gesetzt');
     t(!preg_match('/\son[a-z]+\s*=/i', preg_replace('/<(script|style)\b.*?<\/\1>/is', '', $b)), 'keine Inline-Ereignis-Handler');
     t(!preg_match('/adult|18\+|🔞|nsfw|erwachsen/i', preg_replace('/<style\b.*?<\/style>/is', '', $b)), '18+: kein Hinweis, kein Menüpunkt im HTML');
-    foreach (['filme', 'serien', 'anime', 'kalender', 'bibliothek'] as $v) { $r = http('GET', '/ghostmovie.php?v=' . $v); t($r['code'] === 200 && str_contains($r['body'], 'kommt in P1b–P1d') && str_contains($r['body'], 'mv-attr'), 'Reiter ' . $v . ': Platzhalter „kommt in P1b–P1d“ und Fußzeile'); }
+    foreach (['kalender', 'bibliothek'] as $v) { $r = http('GET', '/ghostmovie.php?v=' . $v); t($r['code'] === 200 && str_contains($r['body'], 'kommt in P1b–P1d') && str_contains($r['body'], 'mv-attr'), 'Reiter ' . $v . ': Platzhalter „kommt in P1b–P1d“ und Fußzeile'); }
+    foreach (['filme', 'serien', 'anime'] as $v) { $r = http('GET', '/ghostmovie.php?v=' . $v); t($r['code'] === 200 && str_contains($r['body'], 'mv-attr') && !str_contains($r['body'], 'kommt in P1b'), 'Reiter ' . $v . ': Katalog (P1b) statt Platzhalter, Fußzeile da'); }
+    $r = http('GET', '/ghostmovie.php?img=x'); t($r['code'] === 404, 'ungültige Bildanfrage: 404');
     $r = http('GET', '/ghostmovie.php?v=quellen');
     t($r['code'] === 200 && str_contains($r['body'], 'themoviedb.org') && str_contains($r['body'], '150 Tage') && str_contains($r['body'], 'nie an TMDB'), 'Quellen-Seite: TMDB, 150 Tage, kein Datenfluss an TMDB');
-    foreach (['/ghostmovie.php?v=quatsch', '/ghostmovie.php?v[]=filme', '/ghostmovie.php?v=' . rawurlencode('<script>alert(1)</script>'), '/ghostmovie.php?v=..%2f..%2fetc', '/ghostmovie.php?t=film&id=1&img=x&ics=y'] as $odd) { $rr = http('GET', $odd); if ($rr['code'] !== 200 || str_contains($rr['body'], 'Warning') || str_contains($rr['body'], 'Fatal') || str_contains($rr['body'], '<script>alert(1)')) t(false, 'seltsame Adresse ' . $odd . ' → 200 ohne Fehler'); }
+    foreach (['/ghostmovie.php?v=quatsch', '/ghostmovie.php?v[]=filme', '/ghostmovie.php?v=' . rawurlencode('<script>alert(1)</script>'), '/ghostmovie.php?v=..%2f..%2fetc', '/ghostmovie.php?t=film&id=1&ics=y'] as $odd) { $rr = http('GET', $odd); if ($rr['code'] !== 200 || str_contains($rr['body'], 'Warning') || str_contains($rr['body'], 'Fatal') || str_contains($rr['body'], '<script>alert(1)')) t(false, 'seltsame Adresse ' . $odd . ' → 200 ohne Fehler'); }
     t(true, 'unbekannte/seltsame Adressen liefern die Startseite ohne Fehlermeldung oder XSS');
     // ohne Schlüssel
     @unlink($conf);
@@ -456,7 +458,7 @@ try {
     t($dbset('movie_enabled') === '1', 'Admin: mit Häkchen wieder an');
     $db->prepare("INSERT INTO cache (k, kind, mtype, scope, body, fetched, expires, stale_until, size) VALUES (?, 'detail', 'movie', 'sfw', '{}', ?, ?, ?, 2)")->execute([hash('sha256', 'adm'), time(), time() + 100, time() + 200]);
     $r = $adminPost($jadm, ['action' => 'mv_cache_clear', 'kind' => 'detail']);
-    t((int)$db->query('SELECT COUNT(*) FROM cache')->fetchColumn() === 0, 'Admin: Zwischenspeicher einer Art leeren');
+    t((int)$db->query("SELECT COUNT(*) FROM cache WHERE kind = 'detail'")->fetchColumn() === 0, 'Admin: Zwischenspeicher einer Art leeren');
     $r = $adminPost($jadm, ['action' => 'mv_cache_clear', 'kind' => "x'; DROP TABLE cache;--"]);
     t(in_array('cache', db_tables($db), true) && str_contains(urldecode($r['head']), 'error='), 'Admin: ungültige Art wird abgelehnt (kein Einschleusen)');
     $r = $adminPost($jadm, ['action' => 'mv_purge']);

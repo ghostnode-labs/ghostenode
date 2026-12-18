@@ -32,6 +32,7 @@ function mv_db(): Db { return db_get('movie'); }
 function mv_migrate(PDO $db): void {
     $v = (int)$db->query('PRAGMA user_version')->fetchColumn();
     if ($v < 1) mv_migrate_v1($db);
+    if ($v < 2) mv_migrate_v2($db);   // P1b Katalog (P1c = v3, P1d = v4)
 }
 /** Version 1 (P1a): Antwort-Zwischenspeicher, Abruf-Statistik, Lauf-Protokoll */
 function mv_migrate_v1(PDO $db): void {
@@ -67,6 +68,79 @@ function mv_migrate_v1(PDO $db): void {
     $db->exec('PRAGMA user_version = 1');
 }
 
+/**
+ * Version 2 (P1b Katalog): schlanker Titel-Index (Listen, Klassifizierung), manuelle Anime-Korrekturen, Anbieter + Verfügbarkeit, Zähler für den Bild-Proxy.
+ * Bewusst ohne 18+-Spalte: Titel mit „adult“ werden nie gespeichert. Nur hinzufügend; Anzeige-Texte kommen aus dem Zwischenspeicher, nicht aus diesen Tabellen.
+ */
+/* Schlüsselspalten sind absichtlich TEXT: die Übersetzung für MySQL macht daraus passend lange VARCHAR (VARCHAR(n) in Schlüsseln verträgt sie nicht). */
+function mv_migrate_v2(PDO $db): void {
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS media (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            mtype TEXT NOT NULL,
+            tmdb_id INTEGER NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            title_orig TEXT NOT NULL DEFAULT '',
+            year INTEGER NOT NULL DEFAULT 0,
+            poster TEXT NOT NULL DEFAULT '',
+            backdrop TEXT NOT NULL DEFAULT '',
+            popularity REAL NOT NULL DEFAULT 0,
+            vote REAL NOT NULL DEFAULT 0,
+            votes INTEGER NOT NULL DEFAULT 0,
+            lang_orig TEXT NOT NULL DEFAULT '',
+            genres TEXT NOT NULL DEFAULT '',
+            countries TEXT NOT NULL DEFAULT '',
+            cls TEXT NOT NULL DEFAULT '',
+            cls_src TEXT NOT NULL DEFAULT 'auto',
+            status TEXT NOT NULL DEFAULT '',
+            first_date TEXT NOT NULL DEFAULT '',
+            fetched INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (mtype, tmdb_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mv_media_cls ON media (cls, first_date);
+        CREATE INDEX IF NOT EXISTS idx_mv_media_type ON media (mtype, first_date);
+        CREATE INDEX IF NOT EXISTS idx_mv_media_fetched ON media (fetched);
+        CREATE INDEX IF NOT EXISTS idx_mv_media_pop ON media (popularity);
+        CREATE TABLE IF NOT EXISTS class_override (
+            mtype TEXT NOT NULL,
+            tmdb_id INTEGER NOT NULL,
+            cls TEXT NOT NULL DEFAULT '',
+            by_uid INTEGER NOT NULL DEFAULT 0,
+            created INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (mtype, tmdb_id)
+        );
+        CREATE TABLE IF NOT EXISTS providers (
+            provider_id INTEGER NOT NULL,
+            region TEXT NOT NULL,
+            name TEXT NOT NULL DEFAULT '',
+            logo TEXT NOT NULL DEFAULT '',
+            priority INTEGER NOT NULL DEFAULT 0,
+            fetched INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (provider_id, region)
+        );
+        CREATE TABLE IF NOT EXISTS availability (
+            mtype TEXT NOT NULL,
+            tmdb_id INTEGER NOT NULL,
+            region TEXT NOT NULL,
+            ptype TEXT NOT NULL,
+            provider_id INTEGER NOT NULL,
+            priority INTEGER NOT NULL DEFAULT 0,
+            first_seen INTEGER NOT NULL DEFAULT 0,
+            fetched INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (mtype, tmdb_id, region, ptype, provider_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mv_avail_provider ON availability (provider_id, region, ptype);
+        CREATE TABLE IF NOT EXISTS rate_hits (
+            k TEXT NOT NULL,
+            bucket INTEGER NOT NULL,
+            n INTEGER NOT NULL DEFAULT 0,
+            ts INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (k, bucket)
+        );
+    ");
+    $db->exec('PRAGMA user_version = 2');
+}
+
 // ---------------------------------------------------------------- Einstellungen
 
 /** Hauptschalter (Admin-Karte); Standard an. Ohne Schlüssel zeigt die Seite „Datenquelle nicht eingerichtet“. */
@@ -96,6 +170,8 @@ function mv_purge(?int $now = null): int {
     $st = $db->prepare("DELETE FROM cache WHERE kind = 'search' AND fetched < ?"); $st->execute([$now - MV_SEARCH_KEEP_SECONDS]); $n += $st->rowCount();
     $st = $db->prepare('DELETE FROM cache WHERE stale_until < ?'); $st->execute([$now]); $n += $st->rowCount();
     $st = $db->prepare('DELETE FROM api_stats WHERE hour < ?'); $st->execute([intdiv($now, 3600) - 24 * 14]);
+    require_once __DIR__ . '/ghostmovie_cat.php';
+    $n += mv_cat_purge($now);   // P1b: Titel-Index, Anbieter, Verfügbarkeit, Zähler, Bild-Ablage
     foreach ((array)@glob(DATA_DIR . '/cache/movie/lock-*') as $f) if (is_file($f) && !is_link($f) && (int)@filemtime($f) < $now - 86400) @unlink($f);   // Sperrdateien der Abrufe
     return $n;
 }
