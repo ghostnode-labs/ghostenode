@@ -1132,7 +1132,7 @@ if ($mode === 'panel') {
     ] + LEGAL_ADMIN_TABS + SV_ADMIN_TABS + (dst_tab_visible($me) ? DST_ADMIN_TABS : []) + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
-    if (mxa_is_rootadmin($me) && in_array(mxa_issue_reason($me), ['', 'stepup'], true)) {
+    if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
         $TABS['ghostchat'] = ['💬', 'GhostChat', null];
     }
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -1415,8 +1415,8 @@ function bytes(int $b): string {
     <?php echo emoji_favicon('⚙️'); ?>
     <link rel="stylesheet" href="assets/css/hud.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/hud.css'); ?>">
     <?php if (($tab ?? '') === 'ghostchat'): ?>
-    <link rel="stylesheet" href="assets/css/ghostchat-admin.css">
-    <script defer src="assets/js/ghostchat-admin.js"></script>
+    <link rel="stylesheet" href="assets/css/ghostchat-admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/ghostchat-admin.css'); ?>">
+    <script defer src="assets/js/ghostchat-admin.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/ghostchat-admin.js'); ?>"></script>
     <?php endif; ?>
     <link rel="stylesheet" href="assets/css/admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/admin.css'); ?>">
     <link rel="stylesheet" href="assets/css/roles.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/roles.css'); ?>">

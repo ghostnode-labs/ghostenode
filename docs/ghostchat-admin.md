@@ -1,38 +1,48 @@
 # GhostChat in der Zentrale
 
-Der Reiter unter „Server & Dienste“ benutzt das bestehende GhostChat-Tor
-(`mxa_issue_reason`, einschließlich frischer Bestätigung). Bei abgelaufener
-Bestätigung ist nur der Weg zurück zur Bestätigung sichtbar. Das bisherige
-Synapse Admin bleibt unverändert erreichbar.
+Der Reiter „💬 GhostChat“ (Zentrale → Server & Dienste, `inc/admin/ghostchat_tab.php`,
+`inc/modules/ghostchat.php`) verwaltet Synapse serverseitig – ohne fremde Oberfläche.
+Das bisherige Synapse Admin unter `chat.<domain>/admin/` bleibt vorerst erreichbar.
 
-## Serverseitiger Zugang
+## Wer darf was
 
-Die Zentrale liest die bestehende Konfiguration aus `mxa_conf_file()`.
-Die bisherige Tor-Sitzung enthält nur einen Token-Hash. Dieser lässt sich
-nicht für HTTP-Aufrufe verwenden. Für den neuen Reiter ist deshalb je
-berechtigter Person eine **separate, serverseitig bereitgestellte Datei**
-neben der Konfiguration erforderlich. Der Dateiname entsteht aus dem
-Konfigurationspfad, einem Punkt, der numerischen GhostID und `.token`.
-Beim Standardpfad also `/etc/ghostnode/matrix-admin.env.<GhostID>.token`.
+Regel „A“ der Besitzerin (gleich wie Tor und Abgleich, `mxa_synapse_reason`):
 
-- Inhalt ist ausschließlich das persönliche Synapse-Zugriffstoken des
-  verknüpften lokalen Matrix-Admins. Keine gemeinsamen Zugänge, kein
-  Systemkonto. Die Anwendung stellt keine Tokens aus.
-- Über die Geheimnisverwaltung des Servers bereitstellen. Gleicher Eigentümer
-  wie die Konfiguration, geschützter Ordner, reguläre Datei, Modus 0640
-  mit Lesezugriff für den PHP-Pool. Niemals ins Webverzeichnis, Git,
-  Befehlsargumente, Protokolle oder Formulare übernehmen.
-- Bei Entzug des Zugangs die Datei entfernen und die zugehörige Sitzung in
-  Synapse widerrufen. Nur die Datei zu entfernen widerruft das Token nicht.
-- Ohne diese Datei, bei ungültiger Zuordnung oder fehlenden Rechten bleiben
-  die Daten und Aktionen gesperrt. Die Prüfung umfasst Matrix-Whoami, lokale
-  Serverkennung, OIDC-Kennung und Synapse-Adminstatus.
+- nur RootAdmins (RootAdmin-Liste des Servers) und die Besitzerin,
+- die selbst durchs 🔞-Tor kämen (Verified 18+, nicht gesperrt/gebannt) und 2FA haben,
+- Anmeldung mit zweitem Faktor (nie aus einer Anmeldung ohne zweiten Faktor),
+- nie während „Ansicht als Rolle“, Not-Aus sperrt alles.
 
-Die zusätzlichen Routen für Hierarchie, Raumverwaltung und Medieninformationen
-sind nur aus PHP nutzbar. Die vorhandene Freigabeliste des Browser-Proxys
-bleibt unverändert. Die Zentrale zeigt auch der Besitzerin nur Räume mit
-erfolgreicher Ausschluss- und Zustandsprüfung. Der Space-Baum lädt jeweils
-eine Ebene. Leere Seiten können nach dem Filtern auftreten.
+**Ansehen** geht damit sofort. **Ändern** braucht zusätzlich eine frische Bestätigung
+(Passwort + 2FA bzw. Passkey, 5 Minuten – Formular direkt im Reiter). Jede Änderung:
+Formular-Schutz (CSRF), Bestätigungsdialog, Audit-Log; bei Fehlern wird nichts geändert.
+
+🔞-Räume (Ausschluss-Liste des Servers ∪ `chat18_rooms` ∪ Zustand
+`dev.ghostnode-labs.adult` nur vom System-Konto) werden nie angezeigt und sind nie
+Ziel – auch nicht für die Besitzerin. Ist die Liste nicht lesbar oder ein Raum nicht
+prüfbar, bleibt er verborgen. „🔞 GhostStrip Chat“ ist nur ein Platzhalter.
+
+## Zugang zu Synapse
+
+Die Webseite bekommt **nie** das Token des System-Kontos `gnsystem`. Stattdessen stellt
+das Root-Script im Abgleich (alle 5 Minuten, `mx_adm_tokens` in
+`server/module/71-matrix.sh`) für jede Person, die der Abgleich zum Synapse-Admin
+macht, einen **persönlichen, kurzlebigen Zugang für ihr eigenes Matrix-Konto** aus
+(Synapse „Als Benutzer anmelden“, höchstens 1 Stunde gültig, nach 30 Minuten erneuert,
+der alte wird abgemeldet).
+
+- Datei: `/etc/ghostnode/matrix-admin.env.<GhostID>.token`, 0640 root:<Web-Benutzer>,
+  nur vom Root-Script geschrieben (ohne Verweise zu folgen).
+- Nie in Befehlszeilen, Protokollen, Datenbank, Audit-Log oder HTML.
+- Wer kein Synapse-Admin mehr ist, bei „ghostnode matrix admin aus“ oder fremden
+  Dateien: Zugang abgemeldet, Datei gelöscht. Fällt der Abgleich aus, läuft der Zugang
+  von selbst ab (fail closed).
+- Die Webseite prüft bei jedem Aufbau: Datei gehört root, für Andere nicht lesbar,
+  Token gehört zum eigenen Matrix-Konto (whoami + OIDC-Kennung = GhostID) und das
+  Konto ist Synapse-Admin.
+
+Voraussetzung: `ghostnode matrix admin an` (Einstellung `matrix-admin.env`). Stand:
+`ghostnode matrix admin status` zeigt die Zahl der Zugänge.
 
 ## Betrieb
 
@@ -43,5 +53,6 @@ eine Ebene. Leere Seiten können nach dem Filtern auftreten.
   nicht in einer zweiten Datenbank archiviert.
 - Das Löschen eines Raums startet einen asynchronen Auftrag. Eine Annahme
   des Auftrags ist noch keine Bestätigung der abgeschlossenen Löschung.
-- Lokale Tests laufen in `tools/tests/chatadmin_test.php` mit einer
-  Synapse-Attrappe und einer Wegwerf-Datenbank.
+- Der Space-Baum lädt jeweils eine Ebene. Leere Seiten können nach dem Filtern auftreten.
+- Tests: `tools/tests/chatadmin_test.php` (Synapse-Attrappe, Wegwerf-Datenbank) und
+  `tools/tests/matrix_root_test.sh` (Ausstellen/Erneuern/Entziehen der Zugänge).

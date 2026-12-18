@@ -1,9 +1,30 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
-// Eigene Umsetzung nach Synapse docs/admin_api und Matrix Client-Server API.
-// Die zusätzlichen Routen sind ausschließlich intern, niemals Teil des Browser-Proxys.
+/**
+ * 💬 GhostChat in der Zentrale (admin.php?tab=ghostchat) – Synapse-Verwaltung serverseitig, ohne fremde Oberfläche. Eigene Umsetzung nach
+ * Synapse docs/admin_api und Matrix Client-Server API (gelesen, nichts übernommen). Die zusätzlichen Routen (LOCAL) sind ausschließlich intern,
+ * niemals Teil des Browser-Proxys (chatadmin.php MXA_ROUTES bleibt unverändert).
+ *
+ * Zugang (Regel „A“, gleiche Bedingung wie das Tor und der Abgleich): RootAdmin bzw. Besitzerin (mxa_is_rootadmin), käme selbst durchs
+ * 🔞-Tor + 2FA (mxa_synapse_reason), Anmeldung mit zweitem Faktor (nie no2fa), nie während „Ansicht als Rolle“, Not-Aus sperrt
+ * (mxa_deny_reason). Ansehen: gc_read_reason() === ''. Ändern: zusätzlich frische Bestätigung (sv_stepup, 5 min) → mxa_issue_reason() === ''.
+ *
+ * Synapse-Zugang: persönliches, kurzlebiges Token des EIGENEN Matrix-Kontos aus <matrix-admin.env>.<GhostID>.token. Nur das Root-Script
+ * schreibt es (mx_adm_tokens im Abgleich alle 5 min: nur für Synapse-Admins aus dem Abgleich, ≤ 1 h gültig, entzogen = abgemeldet + Datei
+ * weg); die Webseite liest es nur, gibt es nie aus (kein HTML, Log, Audit, DB) und prüft es bei jedem Aufbau (whoami, OIDC-Kennung =
+ * GhostID, Synapse-Admin). Das Token von gnsystem verlässt den Server nie. 🔞-Räume: nie angezeigt, nie Ziel – auch nicht für die Besitzerin.
+ */
 require_once __DIR__ . '/chatadmin.php';
 require_once __DIR__ . '/matrix.php';
+
+/** Darf $u den Reiter ansehen? '' = ja, sonst Grund (mxa_reason_text). Wie mxa_issue_reason, nur ohne frische Bestätigung. */
+function gc_read_reason(?array $u): string {
+    $r = mxa_issue_reason($u);
+    if ($r === 'stepup') {
+        try { return current_session_id() === '' ? 'login' : ''; } catch (Throwable $e) { return 'fehler'; }
+    }
+    return $r;
+}
 
 final class GhostChatAdmin {
     private const LOCAL = [
@@ -21,12 +42,12 @@ final class GhostChatAdmin {
     private array $c;
 
     public function __construct(private array $me) {
-        if (mxa_issue_reason($me) !== '' || !($c = mxa_conf(true))) throw new RuntimeException();
+        if (gc_read_reason($me) !== '' || !($c = mxa_conf(true))) throw new RuntimeException();
         $this->c = $c;
-        // Persönlicher Zugang aus dem geschützten Konfigurationsordner, kein Systemkonto.
+        // Persönlicher Zugang (Root-Script, mx_adm_tokens): root gehört, nur root schreibt, Gruppe darf lesen, Andere nichts.
         $file = mxa_conf_file() . '.' . (int)$me['id'] . '.token';
         clearstatcache(true, $file);
-        if (!is_file($file) || is_link($file) || @fileowner($file) !== @fileowner(mxa_conf_file())
+        if ((int)$me['id'] < 1 || !is_file($file) || is_link($file) || @fileowner($file) !== @fileowner(mxa_conf_file())
             || !($mode = @fileperms($file)) || ($mode & 0037) || @filesize($file) > 513) throw new RuntimeException();
         $this->token = trim((string)@file_get_contents($file, false, null, 0, 514));
         if (!preg_match('~^[A-Za-z0-9._\~+/=-]{8,512}$~D', $this->token)) throw new RuntimeException();

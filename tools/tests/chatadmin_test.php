@@ -232,8 +232,15 @@ file_put_contents($personal, $T['X']); chmod($personal, 0600);
 t($reject(fn()=>new GhostChatAdmin($actor)), 'Fremder Matrix-Zugang abgelehnt');
 file_put_contents($personal, $T['R']);
 $sess($R, ['password','totp'], false);
-t($reject(fn()=>new GhostChatAdmin($actor)), 'Zentrale prüft frische Bestätigung');
-$sess($R);
+$readOnly = new GhostChatAdmin($actor);
+t($reject(fn()=>$readOnly->change('lock', '@carl:site.test', '')), 'Zentrale: Ändern nur mit frischer Bestätigung');
+$_SERVER['REQUEST_METHOD'] = 'POST'; $_POST['_csrf'] = csrf_token();
+try { gc_post($actor, ['gc_op'=>'lock','gc_id'=>'@carl:site.test','gc_confirm'=>'yes']); $msg = ''; } catch (InvalidArgumentException $e) { $msg = $e->getMessage(); }
+t(str_contains($msg, 'frisch'), 'Zentrale: ohne Bestätigung abgelehnt mit Hinweis statt Änderung');
+unset($_POST['_csrf']); $_SERVER['REQUEST_METHOD'] = 'GET';
+$sess($R, ['password'], true, true);
+t($reject(fn()=>new GhostChatAdmin($actor)) && gc_read_reason($actor) === 'no2fa', 'Zentrale: Anmeldung ohne zweiten Faktor → auch Ansehen nie');
+$sess($R, ['password','totp'], false);
 $oldTransport = $GLOBALS['mxa_transport'];
 $GLOBALS['mxa_transport'] = function ($method, $path, $token, $body) use ($oldTransport) {
     $p = rawurldecode(explode('?', $path)[0]);
@@ -312,6 +319,12 @@ unset($_POST['_csrf']);
 $_SERVER['REQUEST_METHOD'] = 'GET';
 ob_start(); gc_view($actor, ['gc'=>'strip']); $html = ob_get_clean();
 t(str_contains($html,'wird separat gebaut') && !str_contains($html, '<form') && !str_contains($html, $T['R']), 'Platzhalter ohne Aktionen oder Zugangsdaten');
+$sess($R, ['password','totp'], false);
+ob_start(); gc_view($actor, ['gc'=>'profile','target'=>'@carl:site.test']); $html = ob_get_clean();
+t(str_contains($html, '@carl:site.test') && !str_contains($html, 'gc-change') && str_contains($html, 'sv_reauth') && !str_contains($html, $T['R']), 'Zentrale ohne frische Bestätigung: nur ansehen, Bestätigen-Formular statt Knöpfen');
+ob_start(); gc_view($actor, ['gc'=>'../../etc']); $html = ob_get_clean();
+t(str_contains($html, 'Gesundheit und Statistik'), 'Zentrale: unbekannter Bereich → Übersicht');
+$sess($R);
 $GLOBALS['mxa_transport'] = $oldTransport;
 unlink($personal);
 

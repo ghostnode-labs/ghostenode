@@ -1,5 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
+// 💬 Reiter „GhostChat“ der Zentrale (nur RootAdmins/Besitzerin nach Regel „A“, inc/modules/ghostchat.php). Ändern nur mit CSRF,
+// Bestätigungsdialog, frischer Bestätigung (sv_stepup) und Audit; Fehler → nichts geändert. 🔞 GhostStrip Chat: nur Platzhalter.
 require_once __DIR__ . '/../modules/ghostchat.php';
 
 const GC_AREAS = ['home'=>'Übersicht', 'users'=>'Konten', 'rooms'=>'Räume', 'tree'=>'Space-Baum',
@@ -16,20 +18,35 @@ function gc_input(array $data, string $key): string {
     return is_string($data[$key] ?? null) ? $data[$key] : '';
 }
 
-// admin.php führt vor dem Dispatch guard_post() aus.
+/** Bereiche, die über ?gc= erreichbar sind (Detailseiten ohne eigenen Menüpunkt) */
+const GC_DETAIL = ['profile', 'room', 'report', 'uploads'];
+
+// admin.php führt vor dem Dispatch guard_post() aus (Herkunft + Formular-Schutz); hier zusätzlich: Aktion bekannt, Dialog bestätigt,
+// Formular-Schutz, Zugang + frische Bestätigung (mxa_issue_reason, auch in GhostChatAdmin::change) – sonst nichts geändert.
 function gc_post(array $me, array $data): string {
     $op = gc_input($data, 'gc_op');
     $label = GC_OPS[$op] ?? 'GhostChat';
+    $target = mb_substr(preg_replace('/[\x00-\x1f\x7f]/u', '', gc_input($data, 'gc_id')) ?? '', 0, 120);
+    $why = '';
     try {
         if (!isset(GC_OPS[$op]) || gc_input($data, 'gc_confirm') !== 'yes' ||
             ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !csrf_valid()) throw new RuntimeException();
+        if (($why = mxa_issue_reason($me)) !== '') throw new RuntimeException();
         $client = new GhostChatAdmin($me);
         $client->change($op, gc_input($data, 'gc_id'), gc_input($data, 'gc_value'));
-        return 'GhostChat hat die Anfrage angenommen.';
     } catch (Throwable) {
-        audit('GhostChat-Admin', $label . ' – abgelehnt oder fehlgeschlagen', 'security', $me);
-        throw new InvalidArgumentException('Aktion fehlgeschlagen. Bitte Zugang und Ziel prüfen.');
+        audit('GhostChat-Admin: ' . $label . ' abgelehnt', $target . ($why !== '' ? ' · ' . $why : ''), 'security', $me);
+        throw new InvalidArgumentException($why !== '' ? mxa_reason_text($why) : 'Aktion fehlgeschlagen. Bitte Zugang und Ziel prüfen.');
     }
+    audit('GhostChat-Admin: ' . $label, $target, 'security', $me);
+    return 'GhostChat hat die Anfrage angenommen.';
+}
+
+/** Ändern erlaubt? (frische Bestätigung) – gc_form zeigt sonst keine Knöpfe */
+function gc_writable(?bool $set = null): bool {
+    static $w = false;
+    if ($set !== null) $w = $set;
+    return $w;
 }
 
 function gc_link(string $area, string $label, string $id = '', array $more = [], bool $current = false): string {
@@ -38,6 +55,7 @@ function gc_link(string $area, string $label, string $id = '', array $more = [],
 }
 
 function gc_form(string $op, string $id = '', string $value = ''): string {
+    if (!gc_writable()) return '';
     $fields = ['action'=>'ghostchat_change','tab'=>'ghostchat','gc_op'=>$op,'gc_id'=>$id,'gc_confirm'=>''];
     $html = '<form class="gc-change gc-row" method="post" action="admin.php?tab=ghostchat">' . csrf_field();
     if ($op === 'notice') {
@@ -138,17 +156,30 @@ function gc_content(GhostChatAdmin $api, string $area, array $get): string {
     return gc_card($area === 'uploads' ? $id : GC_AREAS[$area], $search . gc_items($items) . $more, 'xl');
 }
 
+/** Bestätigungs-Formular (Passwort + 2FA bzw. Passkey, sv_stepup) direkt im Reiter – Rücksprung hierher */
+function gc_stepup_form(array $me): string {
+    $text = '<p>Ansehen geht sofort. Ändern erst nach frischer Bestätigung mit Passwort und 2FA (bzw. Passkey) – sie gilt 5 Minuten.</p>';
+    if (!function_exists('sv_stepup_fields')) return $text;
+    return $text . '<form method="post" class="gc-row" action="admin.php?tab=ghostchat">' . csrf_field()
+        . '<input type="hidden" name="tab" value="ghostchat"><input type="hidden" name="action" value="sv_reauth">' . sv_stepup_fields($me)
+        . '<button type="submit" class="btn btn-sm">Bestätigen</button></form>';
+}
+
 function gc_view(array $me, array $get): void {
-    echo '<div class="grid2 gc-admin">';
-    $why = mxa_issue_reason($me);
+    echo '<div class="gna-grid nx-masonry gc-admin">';
+    $why = gc_read_reason($me);
+    if ($why === '' && !mxa_conf()) $why = 'aus';
     if ($why !== '') {
-        echo gc_card('GhostChat', '<p>' . e(mxa_reason_text($why)) . '</p><a class="btn" href="admin.php?tab=server#sv-matrix-admin">Jetzt bestätigen</a>', 'xl') . '</div>';
+        echo gc_card('GhostChat', '<p>' . e(mxa_reason_text($why)) . '</p>', 'xl') . '</div>';
         return;
     }
+    gc_writable(mxa_issue_reason($me) === '');
     $area = gc_input($get, 'gc') ?: 'home';
+    if (!isset(GC_AREAS[$area]) && !in_array($area, GC_DETAIL, true)) $area = 'home';
     $nav = '';
     foreach (GC_AREAS as $k=>$label) $nav .= gc_link($k, $label, '', [], $area === $k);
-    echo gc_card('GhostChat', '<nav class="gc-row">' . $nav . '</nav>', 'xl');
+    echo gc_card('GhostChat', '<nav class="gc-row" aria-label="GhostChat">' . $nav . '</nav>', 'xl');
+    if (!gc_writable()) echo gc_card('Ändern', gc_stepup_form($me), 'xl');
     try {
         echo $area === 'strip' ? gc_card('🔞 GhostStrip Chat', '<p>wird separat gebaut</p>')
             : gc_content(new GhostChatAdmin($me), $area, $get);
