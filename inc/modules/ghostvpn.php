@@ -283,7 +283,12 @@ function vpn_is_elevated(array $u): bool {
 }
 /** Hinweis für die Zentrale ('' = keiner) */
 function vpn_banner(?array $u): string {
-    if (vpn_front_missing_for($u)) return '🛡 GhostVPN wird gerade nicht erkannt: am Server fehlt der Nachweis „Anfrage kam über nginx“. Als root ausführen: ghostnode update – bis dahin gilt die normale Anmeldung mit Passwort + 2FA.';
+    if (vpn_front_missing_for($u)) {
+        $t = '🛡 GhostVPN wird gerade nicht erkannt: am Server fehlt der Nachweis „Anfrage kam über nginx“. Als root ausführen: ghostnode update – bis dahin gilt die normale Anmeldung mit Passwort + 2FA.';
+        // Wand „Pflicht“: ohne Nachweis sind RootAdmin/SuperAdmin herabgestuft (Besitzerin nie) – Konsolen-Ausweg nennen
+        if ((int)$u['id'] !== vpn_owner_id() && vpn_mode_effective() === 'pflicht') $t .= ' Wegen „Pflicht“ sind RootAdmin- und SuperAdmin-Funktionen bis dahin gesperrt (Ausweg an der Konsole: ghostnode vpn wand aus).';
+        return $t;
+    }
     if (!$u || empty($u['id']) || !empty($u['preview']) || (int)$u['id'] === vpn_owner_id() || !vpn_is_elevated($u)) return '';
     $m = vpn_mode_effective();
     if ($m === 'aus' || vpn_own_peer($u)) return '';

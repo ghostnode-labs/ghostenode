@@ -151,7 +151,8 @@ $web($O, $PUBLIC); t(roles_is_superuser($u($O)) && roles_rank($u($O)) === PHP_IN
 // Nachweis „über nginx“ fehlt am Server (alter Stand): Hinweis „ghostnode update“ für Besitzerin/RootAdmin, normale Anmeldung bleibt, Gerät zählt nicht
 $saveF = (string)file_get_contents(VPN_FRONT_FILE); @unlink(VPN_FRONT_FILE); vpn_front_secret(true);
 $web($O, $PUBLIC); t(str_contains(vpn_banner($u($O)), 'ghostnode update') && roles_is_superuser($u($O)), 'Geheimnis fehlt: Besitzerin sieht „ghostnode update ausführen“, bleibt Besitzerin');
-$web($R, '10.77.0.130'); t(str_contains(vpn_banner($u($R)), 'ghostnode update') && !roles_is_superuser($u($R)), 'Geheimnis fehlt: RootAdmin über sein Gerät zählt nicht (Pflicht), Hinweis „ghostnode update“');
+$web($R, '10.77.0.130'); t(str_contains(vpn_banner($u($R)), 'ghostnode update') && str_contains(vpn_banner($u($R)), 'ghostnode vpn wand aus') && !roles_is_superuser($u($R)), 'Geheimnis fehlt: RootAdmin über sein Gerät zählt nicht (Pflicht), Hinweis „ghostnode update“ + Konsolen-Ausweg „wand aus“');
+$web($O, $PUBLIC); t(!str_contains(vpn_banner($u($O)), 'wand aus'), 'Besitzerin: kein Sperr-Hinweis (sie ist nie ausgesperrt)');
 t(str_contains(sv_vpn_card(['permissions' => ['system.manage']] + $u($O)), 'ghostnode update'), 'Karte „GhostVPN“: Weg über nginx fehlt → „ghostnode update“');
 $web($M, $PUBLIC); t(vpn_banner($u($M)) === '', 'Hinweis nie für normale Mitglieder');
 file_put_contents(VPN_FRONT_FILE, $saveF); vpn_front_secret(true);

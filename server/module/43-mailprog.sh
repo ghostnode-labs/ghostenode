@@ -638,7 +638,7 @@ mp_auto_site() {   # mp_auto_site AN(0|1) – nginx-Block: autoconfig./autodisco
     [ -n "$names" ] && tls=1
     [ -f "$f" ] && { bak=$(mktemp); cp -a "$f" "$bak"; }
     loc() {   # beide Pfade unverändert an den internen Apache – dort leitet die .htaccess der Webseite auf mailconfig.php (kein proxy_pass mit Pfad in einer Muster-Location)
-        local px="proxy_pass http://127.0.0.1:$BACKEND_PORT; proxy_set_header Host $DOMAIN; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Forwarded-Proto \$scheme;"
+        local px="proxy_pass http://127.0.0.1:$BACKEND_PORT; proxy_set_header Host $DOMAIN; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Forwarded-Proto \$scheme; proxy_set_header X-GN-Front \"\";"   # 🛡 Kopf vom Browser leeren (Nachweis „über nginx“ nur im Weg zur Webseite)
         echo "    location = /mail/config-v1.1.xml { $px }"
         echo "    location ~* ^/autodiscover/autodiscover\\.xml\$ { $px client_max_body_size 16k; }"
         echo "    location / { return 404; }"

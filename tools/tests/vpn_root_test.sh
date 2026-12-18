@@ -236,12 +236,22 @@ grep -q 'Nachweis „über nginx“ fehlt – ghostnode update ausführen' "$REP
 if command -v nginx >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
     NX=$T/nx; mkdir -p "$NX/logs"; NP=$(( 20000 + RANDOM % 20000 )); BP=$(( NP + 1 ))
     printf 'pid %s/nginx.pid; error_log %s/logs/err.log; daemon on;\nevents {}\nhttp { access_log off; server { listen 127.0.0.1:%s; location / { proxy_pass http://127.0.0.1:%s;\n        proxy_set_header X-Real-IP $remote_addr;\n%s\n    } } }\n' "$NX" "$NX" "$NP" "$BP" "$(front_nginx_line)" > "$NX/nginx.conf"
-    printf '%s\n' 'import http.server,sys' 'class H(http.server.BaseHTTPRequestHandler):' '    def do_GET(self):' "        b=repr(self.headers.get_all('X-GN-Front')).encode(); self.send_response(200); self.end_headers(); self.wfile.write(b)" '    def log_message(self,*a): pass' "http.server.HTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()" > "$NX/echo.py"
+    printf '%s\n' 'import http.server,sys' 'class H(http.server.BaseHTTPRequestHandler):' '    def do_GET(self):' "        b=repr([v for k,v in self.headers.items() if k.lower().replace('_','-')=='x-gn-front']).encode(); self.send_response(200); self.end_headers(); self.wfile.write(b)" '    def log_message(self,*a): pass' "http.server.HTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()" > "$NX/echo.py"
     python3 -I "$NX/echo.py" "$BP" & EPID=$!
     if nginx -t -q -c "$NX/nginx.conf" -p "$NX" 2>/dev/null && nginx -c "$NX/nginx.conf" -p "$NX" 2>/dev/null; then
         sleep 1; R=$(curl -s --max-time 5 -H 'X-GN-Front: falsch' -H 'X-Real-IP: 10.77.0.2' "http://127.0.0.1:$NP/")
         [ "$R" = "['$SEC']" ]; t $(( $? == 0 )) "echtes nginx: vom Browser gesendeter X-GN-Front wird durch genau einen richtigen Kopf ersetzt"
-        kill "$(cat "$NX/nginx.pid")" 2>/dev/null
+        # Einschleus-Varianten: zwei gleichnamige Köpfe, andere Schreibweise, Unterstrich (PHP machte daraus HTTP_X_GN_FRONT) – nginx reicht nie einen davon durch
+        R=$(curl -s --max-time 5 -H 'X-GN-Front: a' -H 'x-gn-front: b' -H 'X-Gn-FrOnT: c' -H 'X_GN_Front: d' -H 'x_gn_front: e' "http://127.0.0.1:$NP/")
+        [ "$R" = "['$SEC']" ]; t $(( $? == 0 )) "echtes nginx: doppelte Köpfe, Groß/Klein und Unterstrich-Varianten kommen nie an (nur der echte Kopf) – $R"
+        kill "$(cat "$NX/nginx.pid")" 2>/dev/null; sleep 1
+        # alter Stand ohne Include: die Leer-Zeile entfernt jeden vom Browser gesendeten Kopf (auch doppelt/anders geschrieben)
+        mv "$FI" "$FI.weg"; sed -i "s#^        include $FI;\$#$(front_nginx_line)#" "$NX/nginx.conf"; mv "$FI.weg" "$FI"
+        if nginx -t -q -c "$NX/nginx.conf" -p "$NX" 2>/dev/null && nginx -c "$NX/nginx.conf" -p "$NX" 2>/dev/null; then
+            sleep 1; R=$(curl -s --max-time 5 -H 'X-GN-Front: a' -H 'x-gn-front: b' -H 'X_GN_Front: d' "http://127.0.0.1:$NP/")
+            [ "$R" = "[]" ]; t $(( $? == 0 )) "echtes nginx ohne Include: Browser-Kopf X-GN-Front wird geleert (kommt gar nicht an) – $R"
+            kill "$(cat "$NX/nginx.pid")" 2>/dev/null
+        else t 0 "echtes nginx: Konfiguration mit Leer-Zeile ungültig"; fi
     else t 1 "echtes nginx nicht startbar – übersprungen"; fi
     kill "$EPID" 2>/dev/null; wait "$EPID" 2>/dev/null
 fi
