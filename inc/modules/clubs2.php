@@ -55,7 +55,7 @@ function cl2_ban(int $cid, string $vid): ?array {
 }
 function cl2_ban_set(array $who, array $c, string $target, int $hours, string $reason): array {
     cl_need_staff($c, $who);
-    if (!nx_cid_ok($target)) throw new NcError('Unbekanntes Konto.');
+    if (!cl_target_ok($c, $target)) throw new NcError('Unbekanntes Konto.');
     if ($target === $c['owner']) throw new NcError('Die Besitzer:in kann man nicht sperren.');
     $m = cl_member((int)$c['id'], $target);
     if ($m && $m['role'] === 'mod' && $c['owner'] !== $who['vrc_id'] && empty($who['_mod'])) throw new NcError('Nur die Besitzer:in kann Moderator:innen sperren.');

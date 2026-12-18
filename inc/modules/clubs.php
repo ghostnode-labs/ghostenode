@@ -54,6 +54,12 @@ function cl_member(int $cid, string $vid): ?array { $st = cl_db()->prepare('SELE
 function cl_role(array $c, array $who): string { if (!empty($who['_mod'])) return 'site_mod'; $m = cl_member((int)$c['id'], $who['vrc_id']); return $m && $m['status'] === 'active' ? $m['role'] : ($m['status'] ?? ''); }
 function cl_is_staff(array $c, array $who): bool { return in_array(cl_role($c, $who), ['owner', 'mod', 'site_mod'], true); }
 function cl_need_staff(array $c, array $who): void { if (!cl_is_staff($c, $who)) throw new NcError('Nur für Club-Leitung und Moderation.'); }
+/**
+ * Darf $t in DIESEM Club Ziel einer Leitungs-Aktion sein (aufnehmen, einladen, Rolle, sperren, Aufgabe)? SFW-Clubs: VRChat-ID oder
+ * GhostID-Kennung gn_<Konto> (nx_cid_ok, docs/ghostid-zugang.md). 18+-Clubs: nur echte VRChat-IDs (nx_uid_ok) – ein gn_-Konto hat nie
+ * Verified 18+ und darf nie Mitglied, Leitung oder Ziel in einem 18+-Club werden (Prüfung 2026-12-18).
+ */
+function cl_target_ok(array $c, string $t): bool { return !empty($c['adult']) ? nx_uid_ok($t) : nx_cid_ok($t); }
 function cl_need_member(array $c, array $who): void { if (!in_array(cl_role($c, $who), ['owner', 'mod', 'member', 'site_mod'], true)) throw new NcError('Nur für Mitglieder.'); }
 
 function cl_pub(array $c, ?array $who = null): array {
@@ -180,14 +186,16 @@ function cl_leave(array $who, string $key): array {
 /** Leitung: Bewerbung annehmen/ablehnen, Rolle setzen, entfernen, ausschließen, Leitung übergeben, einladen */
 function cl_manage(array $who, string $key, string $do, string $target): array {
     $c = cl_get($key); cl_need_staff($c, $who);
-    if (!nx_cid_ok($target)) throw new NcError('Unbekanntes Konto.');
+    if (!cl_target_ok($c, $target)) throw new NcError('Unbekanntes Konto.');
     $db = cl_db(); $m = cl_member((int)$c['id'], $target); $isOwner = $c['owner'] === $who['vrc_id'] || !empty($who['_mod']);
     if ($target === $c['owner'] && $do !== 'invite') throw new NcError('Die Besitzer:in kann man nicht ändern.');
     if ($m && $m['role'] === 'mod' && !$isOwner && in_array($do, ['kick', 'ban', 'demote'], true)) throw new NcError('Nur die Besitzer:in kann Moderator:innen ändern.');
     switch ($do) {
         case 'accept': if (!$m || $m['status'] !== 'pending') throw new NcError('Keine offene Bewerbung.'); $db->prepare("UPDATE club_members SET status = 'active', joined = ? WHERE club_id = ? AND vrc_id = ?")->execute([time(), $c['id'], $target]); return ['msg' => 'Aufgenommen.'];
         case 'decline': $db->prepare("DELETE FROM club_members WHERE club_id = ? AND vrc_id = ? AND status = 'pending'")->execute([$c['id'], $target]); return ['msg' => 'Bewerbung abgelehnt.'];
-        case 'invite': if ($m && $m['status'] === 'active') return ['msg' => 'Ist schon Mitglied.']; if ($m && $m['status'] === 'banned') throw new NcError('Ausgeschlossen.'); $db->prepare("INSERT OR REPLACE INTO club_members (club_id, vrc_id, role, status, joined) VALUES (?, ?, 'member', 'active', ?)")->execute([$c['id'], $target, time()]); return ['msg' => 'Eingeladen und aufgenommen.'];
+        case 'invite': if ($m && $m['status'] === 'active') return ['msg' => 'Ist schon Mitglied.']; if ($m && $m['status'] === 'banned') throw new NcError('Ausgeschlossen.');
+            if (!empty($c['adult'])) { $ta = nx_account($target); if (!$ta || !nx_nsfw_allowed($ta)) throw new NcError('In einen 18+-Club lässt sich nur einladen, wer Verified 18+ hat und NSFW eingeschaltet hat – wie beim Beitritt.'); }   // wie ad_join_check
+            $db->prepare("INSERT OR REPLACE INTO club_members (club_id, vrc_id, role, status, joined) VALUES (?, ?, 'member', 'active', ?)")->execute([$c['id'], $target, time()]); return ['msg' => 'Eingeladen und aufgenommen.'];
         case 'promote': if (!$isOwner) throw new NcError('Nur die Besitzer:in vergibt Rollen.'); $db->prepare("UPDATE club_members SET role = 'mod' WHERE club_id = ? AND vrc_id = ? AND status = 'active'")->execute([$c['id'], $target]); return ['msg' => 'Jetzt Moderator:in.'];
         case 'demote': $db->prepare("UPDATE club_members SET role = 'member' WHERE club_id = ? AND vrc_id = ?")->execute([$c['id'], $target]); return ['msg' => 'Jetzt Mitglied.'];
         case 'kick': $db->prepare('DELETE FROM club_members WHERE club_id = ? AND vrc_id = ?')->execute([$c['id'], $target]); return ['msg' => 'Entfernt.'];
