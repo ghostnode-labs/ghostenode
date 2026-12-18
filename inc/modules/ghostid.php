@@ -197,6 +197,10 @@ function gid_action(?array $user, string $act, array $in): array {
     $J = function (string $k) use ($in) { $v = $in[$k] ?? ''; if (is_array($v)) return $v; $v = json_decode((string)$v, true); return is_array($v) ? $v : []; };
     $on = fn() => in_array((string)($in['on'] ?? ''), ['1', 'true'], true) || ($in['on'] ?? null) === true;
     $id = strtolower(trim((string)($in['id'] ?? '')));
+    if (strpos($act, 'room_') === 0) {   // Etappe 2: Chaträume im Web (inc/modules/community_rooms.php) – nur Text-Kanäle, nie 🔒, nie 18+
+        require_once __DIR__ . '/community_rooms.php';
+        return nw_room_action($who, $act, $in);
+    }
     if (strpos($act, 'club_') === 0) {
         $sub = substr($act, 5);
         if (!in_array($sub, GID_CLUB_ACTS, true)) throw new GidError('Diese Club-Funktion gibt es in GhostCommunity nicht.');

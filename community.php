@@ -89,7 +89,7 @@ $stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'ge
       <span class="gc-logo" aria-hidden="true">🫂</span>
       <div class="grow">
         <h1><?= e(GC_NAME) ?></h1>
-        <p class="muted">Profil, Freunde, Clubs und Events an einem Ort – mit deiner GhostID, dazu Platz für Furry und LGBTQIA+. Chat, Chaträume und Sprache folgen Schritt für Schritt.</p>
+        <p class="muted">Profil, Freunde, Clubs und Events an einem Ort – mit deiner GhostID, dazu Platz für Furry und LGBTQIA+. Chat und Sprache folgen Schritt für Schritt.</p>
       </div>
     </div>
 
@@ -152,5 +152,6 @@ $stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'ge
 </div>
 </div>
 <script src="assets/js/community.js?v=<?= filemtime(__DIR__ . '/assets/js/community.js') ?>"></script>
-<?php if ($canUse): ?><script src="assets/js/community-app.js?v=<?= filemtime(__DIR__ . '/assets/js/community-app.js') ?>"></script><?php endif; ?>
+<?php if ($canUse): ?><script src="assets/js/community-app.js?v=<?= filemtime(__DIR__ . '/assets/js/community-app.js') ?>"></script>
+<script src="assets/js/community-rooms.js?v=<?= filemtime(__DIR__ . '/assets/js/community-rooms.js') ?>"></script><?php endif; ?>
 </body></html>
