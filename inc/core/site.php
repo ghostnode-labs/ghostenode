@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 15;
+const SITE_SCHEMA_VERSION = 16;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -647,6 +647,53 @@ function site_migrate(PDO $db): void {
             CREATE UNIQUE INDEX IF NOT EXISTS idx_pw_links_hash ON pw_links(token_hash);
             CREATE INDEX IF NOT EXISTS idx_pw_links_user ON pw_links(user_id, created);
             ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
+        ");
+    }
+    if ($version < 16) {
+        // 🔞 18++ (Besitzerin, 2026-12-18; inc/modules/adultpp.php): Vergabe NUR durch die Besitzerin (Passwort + 2FA, Nachweis-Notiz, Ablauf),
+        // gekoppelt an Verified 18+. Dazu Team-Tickets (antrag.php: Allgemein und 18++-Anträge; Speicher/Gameserver bleiben in gsa_requests)
+        // und die manuelle Verified-18+-Freigabe der Besitzerin am Webseiten-Konto ohne Nexus/VRChat (age_manual_acc, inc/modules/age18acc.php).
+        // Rein additiv – nichts Bestehendes wird geändert.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS adult_pp (
+                user_id     INTEGER PRIMARY KEY,
+                status      TEXT NOT NULL DEFAULT 'aktiv',
+                valid_until INTEGER NOT NULL DEFAULT 0,
+                granted_at  INTEGER NOT NULL DEFAULT 0,
+                granted_by  TEXT NOT NULL DEFAULT '',
+                note        TEXT NOT NULL DEFAULT '',
+                ticket_id   INTEGER NOT NULL DEFAULT 0,
+                ended_at    INTEGER NOT NULL DEFAULT 0,
+                ended_by    TEXT NOT NULL DEFAULT '',
+                ended_why   TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS team_tickets (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id    INTEGER NOT NULL,
+                cat        TEXT NOT NULL DEFAULT 'allgemein',
+                status     TEXT NOT NULL DEFAULT 'offen',
+                subject    TEXT NOT NULL DEFAULT '',
+                body       TEXT NOT NULL DEFAULT '',
+                rules_ok   INTEGER NOT NULL DEFAULT 0,
+                created    INTEGER NOT NULL DEFAULT 0,
+                updated    INTEGER NOT NULL DEFAULT 0,
+                decided_by INTEGER NOT NULL DEFAULT 0,
+                decided_at INTEGER NOT NULL DEFAULT 0,
+                answer     TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_team_tickets_user ON team_tickets(user_id, created);
+            CREATE INDEX IF NOT EXISTS idx_team_tickets_cat ON team_tickets(cat, created);
+            CREATE TABLE IF NOT EXISTS age_manual_acc (
+                user_id     INTEGER PRIMARY KEY,
+                status      TEXT NOT NULL DEFAULT 'aktiv',
+                valid_until INTEGER NOT NULL DEFAULT 0,
+                granted_at  INTEGER NOT NULL DEFAULT 0,
+                granted_by  TEXT NOT NULL DEFAULT '',
+                note        TEXT NOT NULL DEFAULT '',
+                nsfw_on     INTEGER NOT NULL DEFAULT 0,
+                ended_at    INTEGER NOT NULL DEFAULT 0,
+                ended_by    TEXT NOT NULL DEFAULT ''
+            );
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

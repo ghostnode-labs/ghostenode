@@ -336,8 +336,8 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
 
     if ($k === 'gast') echo '<div class="rl-banner" role="note">👤 Diese Rolle gilt für Besucher <b>ohne Konto</b> (nicht angemeldet). Sie hat keine Mitglieder, lässt sich keinem Konto geben und bekommt nur Rechte zum Ansehen – nie schreiben oder erstellen, nie Verwaltung, nie 18+. Gast-Zugang ist keine Registrierung: die stellst du je Dienst gesondert ein.</div>';
     if ($k !== 'trenner' && $k !== 'farbe' && $k !== 'gast') echo '<p class="rl-note tf-inline">🔐 2FA-Pflicht: <b>' . e(TWOFA_MODES[twofa_role_level($r)][0]) . '</b> · <a href="admin.php?tab=roles&amp;role=' . $id . '#twofa">2FA-Hebel</a></p>';
-    if ($k === 'verwaltet') echo '<div class="rl-banner" role="note">⚙ Diese Rolle wird durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? 'eine Integration') . '</b> verwaltet – sie wird automatisch vergeben und entzogen und lässt sich nicht von Hand zuweisen.'
-        . ((string)$r['slug'] === 'verified18' ? ' Sie gibt selbst nie Zugang zum 18+-Bereich.' : '') . '</div>';
+    if ($k === 'verwaltet') echo '<div class="rl-banner" role="note">⚙ Diese Rolle wird durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? 'eine Integration') . '</b> verwaltet – '
+        . ((string)$r['slug'] === 'verified18' ? 'sie wird automatisch vergeben und entzogen – manuell nur durch die Besitzerin über die manuelle 18+-Freigabe (auch für Konten ohne Nexus). Sie gibt selbst nie Zugang zum 18+-Bereich.' : 'sie wird automatisch vergeben und entzogen und lässt sich nicht von Hand zuweisen.') . '</div>';
     if ($ro) echo '<div class="rl-banner rl-banner-lock" role="note">🔒 ' . e($why) . ' Du kannst sie nur ansehen.</div>';
     if (role_is_super($r)) echo '<div class="rl-banner rl-banner-gold" role="note">👑 Geschützte Rolle: alle Rechte der Webseite, steht direkt unter der Besitzerin. Vergeben und entziehen nur die Besitzerin – mit Passwort + 2FA, nie über App, API oder Bot. Die Rolle „SuperAdmin“ ist nicht dasselbe wie ein RootAdmin des Servers (Liste per „ghostnode rootadmin“).</div>';
 

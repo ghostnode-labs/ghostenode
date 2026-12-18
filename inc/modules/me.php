@@ -653,6 +653,13 @@ function me_privacy_act(int $uid, string $act, array $in): string {
  */
 function me_age_card(int $uid, array $ag, string $tab): string {
     require_once APP_ROOT . '/inc/modules/idcheck.php';
+    require_once APP_ROOT . '/inc/modules/age18acc.php';
+    if ($acc = acc18_self_state($uid)) {   // 2026-12-18: Freigabe der Besitzerin am Konto (ohne Nexus) – hier wie normales Verified 18+, NSFW schaltet die Person selbst
+        return '<form method="POST" class="me-card" id="age"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="age18_nsfw"><input type="hidden" name="on" value="' . ($acc['nsfw'] ? '0' : '1') . '">'
+            . '<h3>🔞 Altersfreigabe (Verified 18+)</h3><p><span class="ok">✔ Verified 18+</span> – gültig bis ' . e(date('d.m.Y', $acc['until'])) . ' · NSFW ' . ($acc['nsfw'] ? 'an' : 'aus') . '</p>'
+            . '<p class="muted">18+-Inhalte der Webseite siehst du nur, wenn NSFW an ist. Not-Aus schaltet alles ab.</p>'
+            . '<div class="me-age-acts"><button class="btn' . ($acc['nsfw'] ? '' : ' btn-gold') . ' me-age-btn">' . ($acc['nsfw'] ? 'NSFW ausschalten' : 'NSFW einschalten') . '</button></div></form>';
+    }
     $o = '<form method="POST" class="me-card" id="age"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="age18"><h3>🔞 Altersfreigabe (Verified 18+)</h3>';
     if (empty($ag['linked'])) {
         return $o . '<p>Für „Verified 18+“ (18+-Bereich der Webseite, VRC Nexus, Discord-Bot) braucht die Webseite dein VRChat-Konto. Danach gibt es zwei Wege:</p>'
@@ -664,7 +671,7 @@ function me_age_card(int $uid, array $ag, string $tab): string {
     try { $open = idc_open_for($uid); $last = $open ? null : idc_last_for($uid); $closed = idc_closed_reason(); } catch (Throwable $e) { /* Ausweis-Weg ohne Stand anzeigen */ }
     $o .= '<p>';
     if (!empty($ag['banned'])) $o .= '<span class="bad">Dein Nexus-Konto ist gesperrt.</span>';
-    elseif (!empty($ag['verified']) && !empty($ag['manual'])) $o .= '<span class="ok">✔ 18+ manuell freigegeben bis ' . e(date('d.m.Y', (int)$ag['until'])) . ' (von der Besitzerin)</span>' . (!empty($ag['nsfw']) ? ' · NSFW an' : ' · NSFW aus (in der App oder Nexus Web einschalten)') . ' · Mit „18+ über VRChat bestätigen“ ersetzt du sie durch VRChats eigene Verifizierung.';
+    // Besitzerin 2026-12-18: eine manuelle Freigabe erscheint NUR in der Zentrale als „Verified 18+ (* bis …)“ – hier wie normales Verified 18+
     elseif (!empty($ag['verified'])) $o .= '<span class="ok">✔ Verified 18+</span> – gültig bis ' . e(date('d.m.Y', (int)$ag['until'])) . (!empty($ag['nsfw']) ? ' · NSFW an' : ' · NSFW aus (in der App oder Nexus Web einschalten)');
     else $o .= '<span class="muted">Noch nicht bestätigt' . ((string)($ag['status'] ?? '') !== '' ? ' (' . e($ag['status']) . ')' : '') . '.</span>';
     $o .= '</p><p class="muted">Die Webseite fragt dein verbundenes VRChat-Konto (<code data-no-i18n>' . e((string)(($ag['name'] ?? '') ?: ($ag['vrc_id'] ?? ''))) . '</code>) selbst ab und übernimmt nur VRChats eigene Altersverifizierung. Es wird kein Ausweis und kein Geburtsdatum gespeichert – nur „bestätigt“ und das Datum. Gültig ' . (int)(nx_age_valid() / 86400) . ' Tage, danach hier neu bestätigen.</p>';

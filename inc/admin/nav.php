@@ -18,8 +18,8 @@ const ADMIN_NAV_GROUPS = [
     'start'     => ['📊', 'Übersicht', ['overview', 'stats']],
     'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'invites', 'sessions', 'disposable', 'bans']],
     'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
-    'community' => ['🫂', 'Community & Moderation', ['community', 'gamehub', 'creator', 'collab', 'feedback', 'automod', 'avatars', 'uploads', 'spaces']],
-    'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'idcheck', 'voice', 'vrcgruppe', 'vrcg_mod']],
+    'community' => ['🫂', 'Community & Moderation', ['community', 'gamehub', 'creator', 'collab', 'feedback', 'tickets', 'automod', 'avatars', 'uploads', 'spaces']],
+    'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'idcheck', 'pp18', 'voice', 'vrcgruppe', 'vrcg_mod']],
     'server'    => ['🖥️', 'Server & Dienste', ['server', 'dienste', 'ghostchat', 'backup', 'dns', 'database', 'pma']],
     'system'    => ['🛡️', 'System & Sicherheit', ['system', 'status_notes', 'security', 'audit', 'events', 'adminaudit', 'logsend', 'admindev', 'mcp']],
 ];
@@ -91,6 +91,8 @@ function admin_open_items(array $tabs): array {
         'creator'  => ['🎨', 'Creator-Meldungen', fn() => function_exists('cr_reports') ? count(cr_reports('open')) : 0],
         'avatars'  => ['🖼', 'gemeldete Profilbilder', fn() => function_exists('av_open_count') ? av_open_count() : 0],
         'idcheck'  => ['🪪', 'Ausweis-Prüfungen warten', fn() => function_exists('idc_open_count') ? idc_open_count() : 0],   // Tab nur für die Besitzerin sichtbar
+        'pp18'     => ['🔞', '18++-Anträge warten', fn() => function_exists('tt_open_count') ? tt_open_count('pp') : 0],   // Tab nur für die Besitzerin sichtbar
+        'tickets'  => ['📨', 'Team-Tickets offen', fn() => function_exists('tt_open_count') ? tt_open_count('allgemein') : 0],
         'uploads'  => ['📤', 'gemeldete Uploads', fn() => function_exists('upl_open_count') && can('upload.moderate') ? upl_open_count() : 0],
         'bans'     => ['🚫', 'Einsprüche & Bann-Aufträge mit Handarbeit', fn() => function_exists('ban_get') ? (int)site_db()->query("SELECT COUNT(*) FROM bans WHERE appeal_state = 'open'")->fetchColumn() + (int)site_db()->query('SELECT COUNT(*) FROM ban_jobs WHERE done = -2')->fetchColumn() : 0],
     ];

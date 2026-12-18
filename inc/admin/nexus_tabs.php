@@ -10,7 +10,8 @@
 require_once __DIR__ . '/../modules/nexuscomm.php';   // lädt auch nexusacct + nexuswarn
 require_once __DIR__ . '/nexus_cadm.php';   // 5.1: Community-Verwaltung
 require_once __DIR__ . '/../modules/nexuslic.php';
-require_once __DIR__ . '/../modules/nexuspulse.php';   // 9.6: Subreddit-Liste   // 5.6: Lizenzen 2.0
+require_once __DIR__ . '/../modules/nexuspulse.php';
+require_once __DIR__ . '/../modules/age18acc.php';   // 🔞 Verified 18+ manuell am Webseiten-Konto ohne Nexus   // 9.6: Subreddit-Liste   // 5.6: Lizenzen 2.0
 
 const NX_ADMIN_TABS = [
     'nx_accounts' => ['🪪', 'Nexus-Konten', 'admin.access'],
@@ -39,11 +40,16 @@ function admin_nexus_post(string $act, array $in): string {
                 return $act === 'nx_ban' ? 'Konto gesperrt, alle Geräte abgemeldet.' : 'Konto entsperrt.';
             case 'nx_age_revoke':
                 if (!nx_uid_ok($id)) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
+                nx_pp_end($id, 'Verified 18+ entzogen (Admin)');   // 🔞 18++ endet mit Verified 18+
                 nx_db()->prepare("UPDATE nexus_accounts SET age_status = 'entzogen (Admin)', age_until = 0, nsfw_on = 0, age_src = '', age_manual_until = 0, age_manual_by = '', age_manual_note = '' WHERE vrc_id = ?")->execute([$id]);
                 nw_log($actor, 'Admin: Verified 18+ entzogen', $id, mb_substr(trim((string)($in['note'] ?? '')), 0, 200));
                 require_once __DIR__ . '/../core/logs.php';
                 log_record_nsfw('Nexus: 18+ entzogen', ['actor_id' => isset(current_user()['id']) ? (int)current_user()['id'] : null, 'actor' => (string)(current_user()['username'] ?? ''), 'target' => $id, 'level' => 'warn']);   // altes Protokoll nur „🔞 ***“
                 return 'Freigabe entzogen – die Person kann sie nur selbst auf ihrem Profil neu bestätigen.';
+            case 'nx_age_grant_acc':   // Besitzerin 2026-12-18: am Webseiten-Konto ohne Nexus (inc/modules/age18acc.php) – gleiche Regeln
+                try { return acc18_grant(current_user(), $in); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
+            case 'nx_age_revoke_acc':
+                try { return acc18_revoke(current_user(), (int)($in['uid'] ?? 0), (string)($in['note'] ?? '')); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
             case 'nx_age_grant':   // Besitzerin 2026-12-05: NUR sie (Passwort + 2FA, ggf. Geräte-Freigabe) – alle anderen bestätigen selbst über VRChat
                 return admin_nexus_age_grant(current_user(), $in);
             case 'nx_cadm': return admin_nexus_cadm($actor, $in);
@@ -176,6 +182,34 @@ function admin_nexus_vrc_unlink(?array $me, array $in): string {
     return 'Verbindung von „' . (string)($u['username'] ?? ('#' . $uid)) . '“ zu ' . $vid . ' gelöst.';
 }
 
+/** 🔞 Formular: Verified 18+ manuell am Webseiten-Konto (ohne Nexus-Konto) – nur die Besitzerin */
+function admin_nexus_acc18_form(?array $me, int $uid, bool $fresh, string $gstate): string {
+    $u = $uid > 0 ? user_load($uid) : null;
+    if (!$u || !nx_age_is_owner($me)) return '';
+    $h = '<div class="panel" id="nx-grant-pre"><div class="panel-title"><span>// 🔞 Verified 18+ manuell – Konto ohne Nexus</span><span class="muted small">nur du</span></div>'
+        . '<p class="small">Konto <b>' . e('@' . $u['username']) . '</b> ' . (($l = v18_admin_label($uid)) !== '' ? '· jetzt: ' . e($l) : '· noch kein Verified 18+') . '</p>'
+        . '<p class="muted small">Für Personen ohne VRChat-/Nexus-Verbindung, deren Volljährigkeit du persönlich sicher kennst. Gleiche Regeln: Passwort + 2FA, Nachweis-Notiz, höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage, Panik gilt, alles im 18+-Protokoll. NSFW schaltet die Person selbst ein (Mein Bereich → Altersfreigabe).</p>';
+    if ($gstate === 'fehler') return $h . '<p class="red">Die Liste der Freigabe-Geräte ist fehlerhaft – manuelle Freigaben sind gesperrt.</p></div>';
+    return $h . nx_adm_form('nx_accounts', 'nx_age_grant_acc', '<input type="hidden" name="uid" value="' . (int)$uid . '"><label class="small">Wie geprüft? <input type="text" name="note" required minlength="10" maxlength="300" placeholder="z. B. persönlich bekannt seit … (nichts speichern)"></label> '
+        . '<label class="small"><input type="number" name="days" min="1" max="' . NX_MANUAL_MAX_DAYS . '" step="1" value="30" required style="width:70px" aria-label="Gültigkeit in Tagen"> Tage (max. ' . NX_MANUAL_MAX_DAYS . ')</label> '
+        . '<label class="check small"><input type="checkbox" name="confirm" value="1" required> nachweislich volljährig</label> '
+        . ($fresh ? '' : sv_stepup_fields($me) . ' ') . '<button class="btn btn-sm btn-gold">Freigeben</button>' . ($gstate === 'an' ? ' <span class="muted small">danach in der Admin-App bestätigen</span>' : ''), '') . '</div>';
+}
+/** 🔞 aktive manuelle Freigaben an Webseiten-Konten (Anzeige „Verified 18+ (* bis …)“ nur hier in der Zentrale) */
+function admin_nexus_acc18_panel(?array $me): string {
+    $list = acc18_list_active();
+    if (!$list) return '';
+    $rev = $me && empty($me['preview']) && (nx_age_is_owner($me) || can('nexus.age'));
+    $h = '<div class="panel"><div class="panel-title"><span>// 🔞 Verified 18+ am Webseiten-Konto (ohne Nexus)</span><span class="muted small">' . count($list) . '</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Konto</th><th>Verified 18+</th><th>NSFW</th><th></th></tr></thead><tbody>';
+    foreach ($list as $r) {
+        $u = user_load((int)$r['user_id']);
+        $h .= '<tr><td>' . e($u ? '@' . $u['username'] : '#' . (int)$r['user_id']) . '</td><td><span class="badge gold" title="' . e('* = manuell vergeben · von ' . $r['granted_by'] . ' · Wie geprüft: ' . $r['note']) . '">Verified 18+ (* bis ' . e(date('d.m.Y', (int)$r['valid_until'])) . ')</span></td>'
+            . '<td>' . ((int)$r['nsfw_on'] ? 'an' : 'aus') . '</td><td class="tools">'
+            . ($rev ? nx_adm_form('nx_accounts', 'nx_age_revoke_acc', '<input type="hidden" name="uid" value="' . (int)$r['user_id'] . '"><button class="btn btn-sm">18+ entziehen</button>') : '') . '</td></tr>';
+    }
+    return $h . '</tbody></table></div></div>';
+}
+
 function nx_adm_when($t): string { return $t ? date('d.m.Y H:i', (int)$t) : '–'; }
 function nx_adm_form(string $tab, string $action, string $inner, string $cls = 'inline'): string {
     return '<form method="POST" class="' . $cls . '"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="' . e($action) . '">' . $inner . '</form>';
@@ -229,7 +263,8 @@ function admin_nexus_view(string $tab): void {
         // Rollen-Editor („🔞 Verified 18+“ → „＋ 18+ manuell freigeben…“) springt mit ?age_grant_user=<Konto-ID> hierher: Formular dieses Kontos aufklappen
         $preVrc = '';
         if ($owner && ($gu = (int)($_GET['age_grant_user'] ?? 0)) > 0) { $acc = vrc_account($gu); $preVrc = strtolower((string)($acc['vrc_id'] ?? '')); }
-        if ($owner && isset($_GET['age_grant_user']) && $preVrc === '') echo '<div class="panel"><p class="muted">Dieses Konto hat noch kein verknüpftes VRChat-/Nexus-Konto – manuelle 18+-Freigaben gehen nur für verknüpfte Konten.</p></div>';
+        if ($owner && isset($_GET['age_grant_user']) && ($preVrc === '' || !nx_account($preVrc))) echo admin_nexus_acc18_form(current_user(), (int)$_GET['age_grant_user'], $fresh, $gstate);
+        echo admin_nexus_acc18_panel(current_user());
         echo '<div class="panel"><div class="panel-title"><span>// Konten</span></div>'
             . '<p class="muted small">🔞 ' . ($owner ? 'Nur du als Besitzerin kannst „Verified 18+“ manuell vergeben (Passwort + 2FA, Nachweis-Notiz, höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage, Panik gilt, alles protokolliert). NSFW schaltet die Person selbst ein.'
                 . ($gstate === 'an' ? ' Freigabe-Geräte sind eingetragen: du bestätigst zusätzlich in der Admin-App auf deinem Gerät.' : ($gstate === 'fehler' ? ' <b class="red">Die Liste der Freigabe-Geräte ist fehlerhaft – manuelle Freigaben sind gesperrt.</b>' : ''))
@@ -238,7 +273,7 @@ function admin_nexus_view(string $tab): void {
             $v = nx_verified18($a);
             echo '<tr><td>' . e($a['display_name']) . ($a['banned'] ? ' <span class="badge red">gesperrt</span>' : '') . (nw_is_owner($a['vrc_id']) ? ' <span class="badge gold">Besitzerin</span>' : '') . '</td><td><code>' . e($a['vrc_id']) . '</code></td>'
                 . '<td>' . ($v ? '<span class="green">✔ bis ' . e(nx_adm_when($a['age_until'])) . '</span>' : '<span class="muted">✖ ' . e($a['age_status'] ?: '–') . '</span>')
-                . ($v && nx_manual_active($a) ? ' <span class="badge gold" title="' . e('von ' . ($a['age_manual_by'] ?? '') . ' · Wie geprüft: ' . ($a['age_manual_note'] ?? '')) . '">18+ manuell bis ' . e(date('d.m.Y', nx_manual_until($a))) . '</span>' : '') . '</td><td>' . ($v && $a['nsfw_on'] ? 'an' : 'aus') . '</td><td>' . (int)$a['devs'] . '</td><td>' . e(nx_adm_when($a['last_seen'])) . '</td><td class="tools">'
+                . ($v && nx_manual_active($a) ? ' <span class="badge gold" title="' . e('* = manuell vergeben · von ' . ($a['age_manual_by'] ?? '') . ' · Wie geprüft: ' . ($a['age_manual_note'] ?? '')) . '">Verified 18+ (* bis ' . e(date('d.m.Y', nx_manual_until($a))) . ')</span>' : '') . '</td><td>' . ($v && $a['nsfw_on'] ? 'an' : 'aus') . '</td><td>' . (int)$a['devs'] . '</td><td>' . e(nx_adm_when($a['last_seen'])) . '</td><td class="tools">'
                 . ($owner && !$v && !$a['banned'] && $gstate !== 'fehler' ? '<details class="nx-grant"' . ($preVrc !== '' && strtolower((string)$a['vrc_id']) === $preVrc ? ' open id="nx-grant-pre"' : '') . '><summary class="btn btn-sm">🔞 18+ manuell</summary>' . nx_adm_form('nx_accounts', 'nx_age_grant',
                     '<input type="hidden" name="vrc_id" value="' . e($a['vrc_id']) . '"><p class="muted small">Nur für Personen, deren Volljährigkeit du persönlich sicher kennst, oder wenn die VRChat-Prüfung gerade nicht geht.</p><label class="small">Wie geprüft? <input type="text" name="note" required minlength="10" maxlength="300" placeholder="z. B. Ausweis per Video-Call am … gesehen (nichts speichern)"></label> '
                     . '<label class="small"><input type="number" name="days" min="1" max="' . NX_MANUAL_MAX_DAYS . '" step="1" value="30" required style="width:70px" aria-label="Gültigkeit in Tagen"> Tage (max. ' . NX_MANUAL_MAX_DAYS . ')</label> '
