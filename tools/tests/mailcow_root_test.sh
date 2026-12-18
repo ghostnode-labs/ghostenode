@@ -377,8 +377,9 @@ printf '#!/bin/bash\necho "Fehler: Container fehlt"; exit 3\n' > "$MCOW_DIR/help
 r=$(bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook2.sh" 2>&1)
 [[ "$r" == *"F=1"* ]] && [[ "$r" == *"Protokoll:"* ]] && hasf "$MCOW_LOG" 'Rückgabe 3' && hasf "$MCOW_LOG" 'Container fehlt' && [ ! -f "$HW/mailcow-einstellungen.tar.gz" ]; t $(( $? == 0 )) "Backup-Hook: Fehler von Mailcow → gemeldet, Grund im Protokoll, Backup läuft weiter"
 rm -rf "$HW"
-( mcow_load; mcow_unit_text ) | grep -q '^ExecStart=/usr/bin/docker compose up -d --remove-orphans$'; t $(( $? == 0 )) "systemd-Einheit startet Docker Compose"
-( mcow_load; mcow_port_lines live ) | grep -qx 'SMTP_PORT 0.0.0.0:25' && ! ( mcow_load; mcow_port_lines live; mcow_port_lines parallel ) | grep -qE ' (\[|:::|[0-9]+$)'; t $(( $? == 0 )) "Port-Bindungen immer mit IPv4-Adresse (nie „alle Adressen“ inkl. IPv6)"
+grep -q '^ExecStart=/usr/bin/docker compose up -d --remove-orphans$' <<<"$( mcow_load; mcow_unit_text )"; t $(( $? == 0 )) "systemd-Einheit startet Docker Compose"
+# Ausgabe erst ganz lesen: „… | grep -q“ mit pipefail wackelt (SIGPIPE → 141)
+grep -qx 'SMTP_PORT 0.0.0.0:25' <<<"$( mcow_load; mcow_port_lines live )" && ! grep -qE ' (\[|:::|[0-9]+$)' <<<"$( mcow_load; mcow_port_lines live; mcow_port_lines parallel )"; t $(( $? == 0 )) "Port-Bindungen immer mit IPv4-Adresse (nie „alle Adressen“ inkl. IPv6)"
 
 # ---- Verdrahtung im Script + Doku
 grep -q '^    mailcow) cmd_mailcow ;;' "$RSRC" && grep -q 'if mcow_installed; then ( mcow_install )' "$RSRC" && grep -q 'if mcow_installed; then mcow_check; fi' "$RSRC"; t $(( $? == 0 )) "Befehl „mailcow“, „ghostnode update“ hält Mailcow aktuell, „ghostnode check“ prüft es"
