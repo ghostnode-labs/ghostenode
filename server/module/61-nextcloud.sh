@@ -1802,7 +1802,8 @@ print(" ".join(str(m["mount_id"]) for m in d if isinstance(m, dict) and m.get("m
 NC_HB_MARK=.ghostnode-hauptspeicher
 nc_hb_unit() { local p=${NC_HB_MNT#/}; printf '%s.mount' "${p//\//-}"; }   # systemd-Name des Mounts (Pfad nur [a-z0-9/], siehe nc_hb_path_ok)
 nc_hb_path_ok() { [[ "$NC_HB_MNT" =~ ^/[a-z0-9]+(/[a-z0-9]+)+$ ]]; }
-nc_hb_check_cmd() { printf "/bin/sh -c 'mountpoint -q %s && test -f %s/%s && test -f %s/ncdata/.ocdata && test -f %s/ncdata/%s'" "$NC_HB_MNT" "$NC_HB_MNT" "$NC_HB_MARK" "$NC_HB_MNT" "$NC_HB_MNT" "$NC_HB_MARK"; }
+nc_dd_marker() { [ -f "$1/.ncdata" ] || [ -f "$1/.ocdata" ]; }   # Prüfdatei des Datenordners: .ncdata (neuere Nextcloud) oder .ocdata (ältere)
+nc_hb_check_cmd() { printf "/bin/sh -c 'mountpoint -q %s && test -f %s/%s && { test -f %s/ncdata/.ncdata || test -f %s/ncdata/.ocdata; } && test -f %s/ncdata/%s'" "$NC_HB_MNT" "$NC_HB_MNT" "$NC_HB_MARK" "$NC_HB_MNT" "$NC_HB_MNT" "$NC_HB_MNT" "$NC_HB_MARK"; }
 nc_hb_mounted() {   # eingehängt UND wirklich die SMB-Freigabe (nicht nur ein Ordner)
     mountpoint -q "$NC_HB_MNT" 2>/dev/null || return 1
     [ "$(findmnt -no FSTYPE --target "$NC_HB_MNT" 2>/dev/null | head -n 1)" = cifs ]
@@ -1922,8 +1923,8 @@ nc_hb_guard() {   # vor jedem Start (install/update): Hauptspeicher Storage Box 
     nc_hb_path_ok || die "Einhängepunkt ungültig: $NC_HB_MNT"
     nc_hb_mounted || systemctl start "$(nc_hb_unit)" >/dev/null 2>&1 || true
     nc_hb_mounted || die "Hauptspeicher: Storage Box nicht eingehängt ($NC_HB_MNT) – Nextcloud wird NICHT gestartet. Prüfen: systemctl status $(nc_hb_unit); Zugang neu: ghostnode nextcloud hauptspeicher storagebox --host=$NC_HB_HOST --user=$NC_HB_USER"
-    [ -f "$NC_HB_MNT/$NC_HB_MARK" ] && [ -f "$NC_HB_MNT/ncdata/.ocdata" ] && [ -f "$NC_HB_MNT/ncdata/$NC_HB_MARK" ] \
-        || die "Hauptspeicher: auf der Storage Box fehlen die Prüfdateien ($NC_HB_MARK, ncdata/.ocdata) – falsche Box/falscher Sub-Account? Nextcloud wird NICHT gestartet."
+    [ -f "$NC_HB_MNT/$NC_HB_MARK" ] && nc_dd_marker "$NC_HB_MNT/ncdata" && [ -f "$NC_HB_MNT/ncdata/$NC_HB_MARK" ] \
+        || die "Hauptspeicher: auf der Storage Box fehlen die Prüfdateien ($NC_HB_MARK, ncdata/.ncdata bzw. .ocdata) – falsche Box/falscher Sub-Account? Nextcloud wird NICHT gestartet."
     [[ "$NC_HB_APPDATA" =~ ^appdata_[a-z0-9]{6,40}$ ]] && [ -d "$NC_DATA/data/$NC_HB_APPDATA" ] || die "Hauptspeicher: lokaler Vorschau-Cache ($NC_DATA/data/${NC_HB_APPDATA:-?}) fehlt – Nextcloud wird NICHT gestartet."
 }
 nc_hb_size() {   # nc_hb_size → Bytes des Datenordners im laufenden Container (ohne Vorschau-Cache), gelesen als www-data
@@ -1955,7 +1956,7 @@ nc_hb_mark_ncdata() {   # nc_hb_mark_ncdata INSTANCEID – Prüfdatei im Datenor
 nc_hb_switch() {   # nc_hb_switch lokal|storagebox – Compose + Dienst umstellen, starten, prüfen, Wartung aus → 0 ok (bei 1 bleibt die Wartung an)
     NC_HAUPTSPEICHER=$1
     if nc_hb_on; then   # nie auf einen leeren/fremden Ordner umstellen (Compose zeigte sonst auf den lokalen Einhängepunkt)
-        nc_hb_mounted && [ -f "$NC_HB_MNT/$NC_HB_MARK" ] && [ -f "$NC_HB_MNT/ncdata/.ocdata" ] && [ -f "$NC_HB_MNT/ncdata/$NC_HB_MARK" ] \
+        nc_hb_mounted && [ -f "$NC_HB_MNT/$NC_HB_MARK" ] && nc_dd_marker "$NC_HB_MNT/ncdata" && [ -f "$NC_HB_MNT/ncdata/$NC_HB_MARK" ] \
             || { NC_HAUPTSPEICHER=lokal; echo "Storage Box nicht eingehängt/ohne Prüfdateien – nicht umgestellt" >> "$NC_LOG"; return 1; }
     fi
     nc_save; nc_files
@@ -1964,7 +1965,7 @@ nc_hb_switch() {   # nc_hb_switch lokal|storagebox – Compose + Dienst umstelle
     nc_wait_occ || return 1
     if nc_hb_on; then nc_dc exec -T -u www-data app test -f "/srv/ncdata/$NC_HB_MARK" </dev/null >/dev/null 2>&1 || return 1
     else ! nc_dc exec -T -u www-data app test -e "/srv/ncdata/$NC_HB_MARK" </dev/null >/dev/null 2>&1 || return 1; fi
-    nc_dc exec -T -u www-data app test -f /srv/ncdata/.ocdata </dev/null >/dev/null 2>&1 || return 1
+    nc_dc exec -T -u www-data app sh -c 'test -f /srv/ncdata/.ncdata || test -f /srv/ncdata/.ocdata' </dev/null >/dev/null 2>&1 || return 1
     nc_run_log nc_occ maintenance:mode --off </dev/null || return 1
     local j; j=$(nc_status_json) || j='{}'
     [ "$(nc_st "$j" installed)" = 1 ] && [ "$(nc_st "$j" maintenance)" = 0 ]
@@ -2026,7 +2027,7 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
             iid=$(nc_occ config:system:get instanceid </dev/null 2>/dev/null | head -n 1) || iid=''
             [[ "$iid" =~ ^[a-z0-9]{6,40}$ ]] || die "instanceid von Nextcloud nicht lesbar – nichts umgezogen."
             [ -d "$NC_DATA/data/appdata_$iid" ] || die "Vorschau-Cache $NC_DATA/data/appdata_$iid fehlt – nichts umgezogen."
-            nc_dc exec -T -u www-data app test -f /srv/ncdata/.ocdata </dev/null >/dev/null 2>&1 || die "Datenordner ohne .ocdata – nichts umgezogen (ghostnode nextcloud logs)."
+            nc_dc exec -T -u www-data app sh -c 'test -f /srv/ncdata/.ncdata || test -f /srv/ncdata/.ocdata' </dev/null >/dev/null 2>&1 || die "Datenordner ohne Prüfdatei .ncdata/.ocdata – nichts umgezogen (ghostnode nextcloud logs)."
             if [ -e "$NC_HB_MNT/$NC_HB_MARK" ]; then
                 grep -qx "instanceid=$iid" "$NC_HB_MNT/$NC_HB_MARK" 2>/dev/null || die "Auf der Storage Box liegt schon ein GhostCloud-Datenordner einer ANDEREN Nextcloud – nichts verändert. Bitte prüfen (anderer Sub-Account?)."
             elif [ -d "$NC_HB_MNT/ncdata" ] && [ -n "$(find "$NC_HB_MNT/ncdata" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then

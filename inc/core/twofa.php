@@ -62,12 +62,12 @@ const TWOFA_FG_ACTION = 'twofa_senken';
  * schwächen) und die Bestätigungen selbst. Abmelden, eigene Sitzungen beenden, Vorschau beenden brauchen ohnehin kein Recht.
  * Bewusst NICHT frei: IP sperren, alle abmelden (sonst könnte, wer nur das Passwort hat, die Besitzerin aussperren).
  */
-const TWOFA_GATE_EXEMPT = ['nsfw_off', 'tf_stepup', 'sv_reauth', 'rl_stepup', 'vg_reauth', 'idc_stepup'];
+const TWOFA_GATE_EXEMPT = ['nsfw_off', 'tf_stepup', 'sv_reauth', 'rl_stepup', 'vg_reauth', 'idc_stepup', 'sv_vpn_reauth', 'sv_vpn_notfall'];   // 🛡 GhostVPN: Bestätigung bzw. Notfall-Login (3FA) prüfen selbst
 /**
  * 🧱 Fester Boden: Bereich → wo es geprüft wird. Kein Hebel senkt ihn (frisches Passwort + 2FA, sv_stepup bzw. twofa_fresh_ok()).
  */
 const TWOFA_HARD_FLOOR = [
-    '🔞 Verified 18+ manuell vergeben (nur Besitzerin)' => 'Nexus → Konten (nx_age_grant, sv_stepup + Geräte-Freigabe)',
+    '🔞 Verified 18+ manuell vergeben (nur Besitzerin)' => 'Nexus → Konten (nx_age_grant, sv_stepup + Geräte-Freigabe; zweiter Faktor: 2FA oder eigenes GhostVPN-Gerät, Besitzerin 2026-12-18)',
     '🔞 Darkroom-Tor und Darkroom-Anmeldung' => 'Zwei-Faktor dieser Anmeldung (Login oder Bestätigung), darkroom.php / oauth.php',
     '🗄 phpMyAdmin / direkter Datenbank-Zugriff' => 'pma.php (frische Bestätigung)',
     '👑 RootAdmin und SuperAdmin ändern' => 'Server → RootAdmin, Rollen → SuperAdmin (sv_stepup)',
@@ -245,7 +245,8 @@ function twofa_session_mark(array $u, array $types): void {
 function twofa_fresh_ok(?array $u): bool {
     if (!$u || empty($u['id']) || !empty($u['preview']) || session_status() !== PHP_SESSION_ACTIVE) return false;
     $s = $_SESSION['sv_stepup'] ?? null;
-    return is_array($s) && (int)($s['uid'] ?? 0) === (int)$u['id'] && (int)($s['until'] ?? 0) > time();
+    // 🛡 fester Boden: nur Passwort + ECHTE 2FA – eine Bestätigung über GhostVPN (kind „vpn“) zählt hier nie
+    return is_array($s) && (int)($s['uid'] ?? 0) === (int)$u['id'] && (int)($s['until'] ?? 0) > time() && (string)($s['kind'] ?? 'mfa') !== 'vpn';
 }
 /** fester Boden: '' = frisch bestätigt, sonst deutscher Grund (ohne 2FA: einrichten; sonst: bestätigen) */
 function twofa_floor_reason(?array $u): string {

@@ -40,6 +40,7 @@ require_once __DIR__ . '/mail_card.php';
 require_once __DIR__ . '/fw_card.php';
 require_once __DIR__ . '/pellimits_card.php';   // 9.6: Panel-Grenzen je Rolle (Pelican, Plugin „User Creatable Servers“)
 require_once __DIR__ . '/superuser_card.php';   // 👑 RootAdmin ernennen/entfernen (Agent-Aufträge superuser_add/superuser_del)
+require_once __DIR__ . '/ghostvpn_card.php';   // 🛡 GhostVPN: Wand, Geräte, Notfall-Login (3FA) – Logik inc/modules/ghostvpn.php
 require_once __DIR__ . '/dns_tab.php';   // 🌐 DNS: eigene Nameserver (Aufträge dns_*, Bereich „DNS“)
 require_once __DIR__ . '/../modules/freigabe.php';   // 🔐 Freigabe-Anfragen (Admin-App bestätigt, Root-Agent prüft die Signatur)
 require_once __DIR__ . '/update_card.php';
@@ -153,17 +154,26 @@ function sv_can_act(?array $u = null): bool {
     if (sv_is_superuser($u)) return true;
     return in_array('system.manage', (array)($u['permissions'] ?? []), true) && (sv_otp_on() || fg_active());   // Server-Code oder 🔐 Freigabe-Anfrage
 }
-function sv_stepup_ok(?array $u = null): bool {
+/**
+ * Frische Bestätigung (5 Minuten)? $mfa = true: nur Passwort + ECHTE 2FA (Code/Passkey/Schlüssel) zählt – GhostVPN nicht (Ausnahmen der Besitzerin:
+ * RootAdmin/SuperAdmin vergeben/entziehen, GhostVPN-Geräte und -Schalter, 2FA-Einstellungen). Eine Bestätigung über GhostVPN (kind „vpn“) gilt nur,
+ * solange die Anfrage noch vom selben eigenen Gerät kommt.
+ */
+function sv_stepup_ok(?array $u = null, bool $mfa = false): bool {
     $u = $u ?? current_user();
     $s = $_SESSION['sv_stepup'] ?? null;
-    return $u && is_array($s) && (int)($s['uid'] ?? 0) === (int)$u['id'] && (int)($s['until'] ?? 0) > time() && empty($u['preview']);
+    if (!($u && is_array($s) && (int)($s['uid'] ?? 0) === (int)$u['id'] && (int)($s['until'] ?? 0) > time() && empty($u['preview']))) return false;
+    if ((string)($s['kind'] ?? 'mfa') !== 'vpn') return true;
+    if ($mfa) return false;
+    $p = function_exists('vpn_own_peer') ? vpn_own_peer($u) : null;
+    return $p !== null && hash_equals((string)($s['peer'] ?? ''), (string)$p['pub']);
 }
 /**
  * Passwort + zweite Faktoren (keine Wiederherstellungscodes) erneut prüfen → für SV_STEPUP_TTL Sekunden freigeschaltet.
  * 9.7: so viele verschiedene Faktor-Arten, wie die Sicherheitsstufe des Kontos verlangt (mindestens eine): Code aus der App und/oder
  * frische Bestätigungen mit Passkey/Sicherheitsschlüssel (webauthn.php?a=stepup_*, in der Sitzung, $passkey = Formular meldet sie).
  */
-function sv_stepup(array $u, string $pass, string $code, bool $passkey = false): string {
+function sv_stepup(array $u, string $pass, string $code, bool $passkey = false, bool $mfaOnly = false): string {
     $full = user_load((int)$u['id']);
     if (!$full || !user_has_2fa($full)) throw new InvalidArgumentException('Server-Aufträge gehen nur mit Zwei-Faktor-Anmeldung – bitte zuerst unter „Mein Konto“ 2FA oder einen Passkey einrichten.');
     if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
@@ -174,21 +184,32 @@ function sv_stepup(array $u, string $pass, string $code, bool $passkey = false):
     if (!$pkLevel && trim($code) !== '' && preg_match('/^\d{3}\s?\d{3}$/', trim($code)) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $code) === 'totp') $done[] = 'totp';
     $need = max(1, sec_required($full));
     $okc = $pkLevel ? ($done !== [] && twofa_pk_fresh($full, PK_STEPUP_TTL)) : sec_satisfied($need, $done);
+    // 🛡 GhostVPN (Besitzerin 2026-12-18): die Anfrage kommt über das EIGENE, an dieses Konto gebundene VPN-Gerät → zählt als EIN zweiter Faktor
+    // (Besitz des Geräteschlüssels) – ersetzt höchstens einen fehlenden. Nie bei $mfaOnly (Ausnahmen), nie auf Stufe „Nur Passkey“, nie ohne 2FA am Konto.
+    // Ein eingegebener, aber falscher Code zählt als Fehlversuch (nie still übergangen).
+    $vpn = !$okc && !$mfaOnly && !$pkLevel && $okp && trim($code) === '' && function_exists('vpn_own_peer') ? vpn_own_peer($full) : null;
+    if ($vpn !== null && sec_satisfied($need, $done, true)) {
+        $_SESSION['sv_stepup'] = ['uid' => (int)$full['id'], 'until' => time() + SV_STEPUP_TTL, 'kind' => 'vpn', 'peer' => (string)$vpn['pub']];
+        audit('Server: erneut bestätigt (Passwort + GhostVPN-Gerät „' . $vpn['name'] . '“' . ($done ? ' + ' . implode(' + ', sec_done_types($done)) : '') . ')', '5 Minuten', 'security');
+        return 'Bestätigt über dein GhostVPN-Gerät – gilt 5 Minuten (nicht für RootAdmin/SuperAdmin, GhostVPN, 2FA-Einstellungen und den festen Boden wie Zugänge, Dienste, Admin-Geräte, Backups: dort Code oder Passkey).';
+    }
     if (!$okp || !$okc) {
         auth_register_fail(); auth_account_fail((string)$full['username'], $full);
         audit('Server: Bestätigung fehlgeschlagen', $okp ? 'zweite Faktoren fehlen/falsch (' . count(sec_done_types($done)) . ' von ' . $need . ')' : 'Passwort falsch', 'security');
         if ($okp && $pkLevel) throw new InvalidArgumentException('Deine 2FA-Stufe „Nur Passkey/Schlüssel“ verlangt Passwort + Passkey oder Sicherheitsschlüssel mit PIN/Biometrie (z. B. Windows Hello) – der Code aus der App zählt hier nicht.');
         throw new InvalidArgumentException($okp && $need > 1 ? 'Deine Sicherheitsstufe verlangt ' . $need . ' verschiedene Faktoren (Code, Passkey, Sicherheitsschlüssel) – bitte alle bestätigen.' : 'Passwort oder 2FA-Code falsch.');
     }
-    $_SESSION['sv_stepup'] = ['uid' => (int)$full['id'], 'until' => time() + SV_STEPUP_TTL];
+    $_SESSION['sv_stepup'] = ['uid' => (int)$full['id'], 'until' => time() + SV_STEPUP_TTL, 'kind' => 'mfa'];
     if (function_exists('twofa_session_mark')) twofa_session_mark($full, sec_done_types($done));   // 🔐 zählt auch als 2FA-Beweis dieser Anmeldung (2FA-Hebel)
     audit('Server: erneut bestätigt (Passwort + ' . implode(' + ', sec_done_types($done)) . ')', '5 Minuten', 'security');
     return 'Bestätigt – Server-Aufträge sind für 5 Minuten freigeschaltet.';
 }
 
 /** 9.7: Eingaben für die Bestätigung je nach eingerichteten Faktoren und Sicherheitsstufe */
-function sv_stepup_fields(array $u): string {
+function sv_stepup_fields(array $u, bool $mfaOnly = false): string {
     $full = isset($u['id']) ? user_load((int)$u['id']) : null;
+    // 🛡 GhostVPN: über das eigene Gerät genügt das Passwort (Code bleibt möglich) – außer bei den Ausnahmen ($mfaOnly)
+    $vpn = !$mfaOnly && $full && function_exists('vpn_own_peer') && !(function_exists('twofa_level') && twofa_level($full) === 'passkey') && sec_required($full) <= 1 ? vpn_own_peer($full) : null;
     $av = $full ? sec_available($full) : ['totp' => false, 'passkey' => false, 'key' => false];
     $need = $full ? max(1, sec_required($full)) : 1;
     $keys = $av['passkey'] || $av['key'];
@@ -199,7 +220,8 @@ function sv_stepup_fields(array $u): string {
             if ($av[$c]) $h .= ' <button type="button" class="btn btn-sm" data-wa-need data-wa-prove="' . $c . '" hidden>' . $l . '</button>';
         return $h . ' <span class="muted small">Stufe „Nur Passkey/Schlüssel“: mit PIN, Fingerabdruck oder Gesicht (z. B. Windows Hello) – kein App-Code.</span>';
     }
-    if ($av['totp']) $h .= ' <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{3} ?\d{3}"' . ($keys ? ' data-wa-optional' : ' required') . ' placeholder="2FA-Code" aria-label="2FA-Code" style="width:8em">';
+    if ($av['totp']) $h .= ' <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{3} ?\d{3}"' . ($keys || $vpn ? ' data-wa-optional' : ' required') . ' placeholder="2FA-Code" aria-label="2FA-Code" style="width:8em">';
+    if ($vpn) $h .= ' <span class="muted small">🛡 GhostVPN-Gerät „' . e($vpn['name']) . '“ erkannt – dein Passwort genügt.</span>';
     foreach (['passkey' => '🔑 Passkey bestätigen', 'key' => '🗝️ Sicherheitsschlüssel bestätigen'] as $c => $l)
         if ($av[$c]) $h .= ' <button type="button" class="btn btn-sm" data-wa-need data-wa-prove="' . $c . '" hidden>' . $l . '</button>';
     if ($need > 1) $h .= ' <span class="muted small">Deine Stufe ' . e(SEC_LEVELS[sec_level($full)][0]) . ': ' . $need . ' verschiedene Faktoren nötig.</span>';
@@ -238,6 +260,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
         throw new InvalidArgumentException('Ungültige Angabe.');
     if (!sv_is_superuser($me)) {   // normale Admins: nur mit Recht „System“, eingerichtetem Server-Code und nie RootAdmin-Aufträge
         if (!$me || !empty($me['preview']) || !in_array('system.manage', (array)($me['permissions'] ?? []), true)) throw new InvalidArgumentException('Server-Aufträge brauchen das Recht „System“ (system.manage).');
+        if (sv_superuser_only($action, $arg) && function_exists('vpn_wall_reason') && ($vw = vpn_wall_reason($me)) !== '') throw new InvalidArgumentException($vw);   // 🛡 GhostVPN-Wand
         if (sv_superuser_only($action, $arg)) throw new InvalidArgumentException('Das dürfen nur RootAdmins – auch mit Server-Code nicht. RootAdmin freischalten (auf dem Server, als root): ghostnode rootadmin @' . (string)($me['username'] ?? 'name'));
         if (!sv_otp_on()) throw new InvalidArgumentException('Du bist kein RootAdmin – Server-Aufträge gehen für dich nur mit Server-Code, und der ist auf diesem Server nicht eingerichtet (als root: ghostnode agent-2fa). Du kannst hier nur schauen.');
     }
@@ -245,9 +268,9 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter RootAdmin
     if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur RootAdmins; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
     if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
-    if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);
+    if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
     if ($action === 'regeln' && rz_arg_is18($arg) && ($as !== null || !rz_is_owner($me))) throw new InvalidArgumentException('🔞-Regeln verteilt nur die Besitzerin – in der Zentrale (Regeln), mit Passwort + 2FA.');   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
-    if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
+    if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok(null, true))) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
         $otp = preg_replace('/\s+/', '', $otp);
@@ -283,6 +306,7 @@ function admin_server_post(string $act, array $in): string {
     if ($act === 'sv_mxb') return admin_mxb_post(current_user(), $in);   // 🔗 GhostChat-Brücken (prüft die Karte: RootAdmins/Besitzerin + Step-up)
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_MXB_ACTIONS, true)) throw new InvalidArgumentException('GhostChat-Brücken bitte über die Karte „🔗 GhostChat-Brücken“ (mit Bestätigung).');
     if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 RootAdmin ernennen/entfernen
+    if (isset(VPN_ADMIN_ACTIONS[$act])) return admin_vpn_post($act, $in);   // 🛡 GhostVPN (Besitzerin/eigene Geräte + echte 2FA prüft die Karte)
     if (isset(UF_ADMIN_ACTIONS[$act])) return sv_upd_post($in);   // ⬆️ Update-Freigabe anfragen (freigegeben wird nur per Passkey)
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_DST_ACTIONS, true)) throw new InvalidArgumentException('Dienste-Aufträge bitte über „🧩 Dienste“ (mit Bestätigung).');
     if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_NCT_ACTIONS, true)) throw new InvalidArgumentException('Nextcloud-Werkzeuge bitte über „☁️ Nextcloud → Werkzeuge“ (mit Bestätigung).');
@@ -436,6 +460,7 @@ function admin_server_view(): void {
             . '</form>';
     };
     $su = sv_stepup_ok();
+    if (($vb = vpn_banner(current_user())) !== '') echo '<div class="panel"><p class="sv-warn" role="status">' . e($vb) . '</p></div>';   // 🛡 GhostVPN-Wand
     if (!sv_is_superuser()) echo '<div class="panel"><p class="sv-warn">' . (sv_can_act()
             ? '🔢 Du bist kein RootAdmin: Server-Aufträge gehen für dich nur mit dem <b>Server-Code</b> (Authenticator-Eintrag „GhostNode Server“)' . (fg_active() ? ' oder per <b>🔐 Freigabe anfragen</b> – ein RootAdmin bestätigt dann in der Admin-App' : '') . '. Zugänge, RootAdmin und Ports öffnen bleiben RootAdmins vorbehalten.'
             : '👁 Nur Ansicht: Du bist auf diesem Server kein RootAdmin. Mit dem Server-Code könntest du Server-Aufträge geben, sobald root ihn einrichtet (<code>ghostnode agent-2fa</code>); RootAdmin freischalten (als root): <code>ghostnode rootadmin @' . e((string)(current_user()['username'] ?? 'name')) . '</code>')
@@ -595,6 +620,7 @@ function admin_server_view(): void {
         <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>
         <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>
         <?= sv_su_card() ?>
+        <?= sv_vpn_card(current_user()) ?>
         <?= sv_fg_card() ?>
         <?= sv_upd_card() ?>
         <?= sv_fw_card($s['firewall'] ?? null, sv_can_act() ? $btn : null, sv_is_superuser(), sv_needs_code('fw_open')) ?>
