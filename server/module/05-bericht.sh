@@ -23,7 +23,7 @@ cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwört
     done
     if mstdn_installed; then (mstdn_load; echo; echo "--- Mastodon"; echo "  https://$MSTDN_HOST · ${MSTDN_INSTALLED:-?} (fest $MSTDN_VERSION) · Registrierung $MSTDN_REG · SSO $MSTDN_SSO"
         mstdn_dc ps --format '{{.Service}} {{.State}}' 2>/dev/null | sed 's/^/  /'); fi
-    if docs_installed; then (docs_load; echo; echo "--- Dokumente (CryptPad)"; echo "  https://$DOCS_HOST · ${DOCS_INSTALLED:-?} (fest $DOCS_VERSION) · SSO $DOCS_SSO · Office $DOCS_OFFICE · Dienst $(is_active "$DOCS_UNIT" && echo läuft || echo AUS)"); fi
+    if docs_installed; then (docs_load; echo; echo "--- GhostPad (CryptPad)"; echo "  https://$DOCS_HOST · ${DOCS_INSTALLED:-?} (fest $DOCS_VERSION) · SSO $DOCS_SSO · Office $DOCS_OFFICE · Dienst $(is_active "$DOCS_UNIT" && echo läuft || echo AUS)"); fi
     _cl_names=$(cloud_names 2>/dev/null || true)
     if [ -n "$_cl_names" ]; then (echo; echo "--- Cloud-Kopie (je Ziel)"
         while IFS= read -r _n; do cloud_use "$_n" && cloud_load && cloud_last || continue

@@ -8,7 +8,7 @@ setup_bot() {
     if [ "$RUN_MODE" = egg ]; then
         nginx_site ghostnode-bot "$BOT_HOST" "$BOT_UPSTREAM" plain
         ok "läuft in Pterodactyl (Egg „GhostNode Discord-Bot“, Zuweisung $BOT_UPSTREAM) → https://$BOT_HOST"
-        want web && ok "Im Panel als Variable „Schlüssel GhostNode-Anmeldung“ (BOT_SSO_SECRET) eintragen – steht in $CRED"
+        want web && ok "Im Panel als Variable „Schlüssel GhostID-Anmeldung“ (BOT_SSO_SECRET) eintragen – steht in $CRED"
         ok "Im Panel als Variable „Dashboard-Adresse“: https://$BOT_HOST – im Discord-Portal Redirect https://$BOT_HOST/callback"
         return 0
     fi

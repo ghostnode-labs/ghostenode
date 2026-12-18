@@ -63,19 +63,19 @@ pel_admin_sync() {   # → 0 abgeglichen/nichts zu tun, 1 Fehler (nichts veränd
     sso_state_put pelican "$res"
     printf '%s' "$res" | sso_web_tool log --dienst=pelican >/dev/null 2>&1 || true
     pel_state
-    ok "Panel-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+    ok "Panel-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostID · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
 }
 pel_sso_cmd() {   # ghostnode pelican sso [an|aus|status]
     pel_installed || die "Nicht eingerichtet – zuerst: ghostnode pelican install"
     pel_load
     case "${1:-status}" in
-        status) echo "Anmeldung im Panel: $(pel_sso_auto_on && echo 'nur GhostNode (automatisch) – Notzugang https://'"$PEL_HOST"'/login?lokal=1' || { [ "${PEL_SSO:-0}" = 1 ] && echo 'GhostNode + eigene (Knopf auf der Login-Seite)' || echo 'nur eigene Panel-Konten (GhostNode nicht eingerichtet)'; })"
-            echo "  RootAdmin = Panel-Admin (über GhostNode-Anmeldung): $(sso_json "$(sso_state_get pelican '{}')" '#admins') verknüpft · ändern: ghostnode pelican sso an|aus" ;;
+        status) echo "Anmeldung im Panel: $(pel_sso_auto_on && echo 'nur GhostID (automatisch) – Notzugang https://'"$PEL_HOST"'/login?lokal=1' || { [ "${PEL_SSO:-0}" = 1 ] && echo 'GhostID + eigene (Knopf auf der Login-Seite)' || echo 'nur eigene Panel-Konten (GhostNode nicht eingerichtet)'; })"
+            echo "  RootAdmin = Panel-Admin (über GhostID-Anmeldung): $(sso_json "$(sso_state_get pelican '{}')" '#admins') verknüpft · ändern: ghostnode pelican sso an|aus" ;;
         an|aus)
-            [ "$1" = an ] && [ "${PEL_SSO:-0}" != 1 ] && die "„Mit GhostNode anmelden“ ist im Panel nicht eingerichtet – zuerst: ghostnode pelican update"
+            [ "$1" = an ] && [ "${PEL_SSO:-0}" != 1 ] && die "„Mit GhostID anmelden“ ist im Panel nicht eingerichtet – zuerst: ghostnode pelican update"
             local want_v; want_v=$([ "$1" = an ] && echo 1 || echo 0)
             PEL_SSO_AUTO=$want_v; pel_save; pel_nginx; pel_state
-            ok "Panel-Anmeldung: $([ "$want_v" = 1 ] && echo 'nur GhostNode (automatisch) · Notzugang /login?lokal=1' || echo 'GhostNode + eigene (normale Login-Seite)')" ;;
+            ok "Panel-Anmeldung: $([ "$want_v" = 1 ] && echo 'nur GhostID (automatisch) · Notzugang /login?lokal=1' || echo 'GhostID + eigene (normale Login-Seite)')" ;;
         *) die "Aufruf: ghostnode pelican sso [an|aus|status]" ;;
     esac
 }

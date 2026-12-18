@@ -8,7 +8,7 @@ setup_voice() {
     if [ "$PTERO" = 1 ]; then
         ok "Pterodactyl erkannt → im Panel einen Server mit dem mitgelieferten Egg „Mumble Server“ (Nest „Voice Servers“) anlegen,"
         ok "Zuweisung <Server-IP>:64738, DNS $VOICE_HOST auf diese IP. Mumble verbindet direkt (ohne nginx); Docker-Ports gehen an ufw vorbei."
-        ok "Voice 2.0 (Anmeldung mit GhostNode-Konto) braucht Ice und läuft dort nicht – nur mit dem direkten Dienst."
+        ok "Voice 2.0 (Anmeldung mit GhostID) braucht Ice und läuft dort nicht – nur mit dem direkten Dienst."
         return 0
     fi
     need_port 64738 mumble-server murmurd

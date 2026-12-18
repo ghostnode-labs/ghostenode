@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Modul gn-upload: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
-# >>> gn-upload (📤 GhostNode Upload: https://up.<domain> – nur statische Dateien, Tests: tools/tests/upload_root_test.sh)
+# >>> gn-upload (📤 GhostDrop: https://up.<domain> – nur statische Dateien, Tests: tools/tests/upload_root_test.sh)
 # Die Webseite (upload.php, inc/modules/upload.php) prüft und kodiert jede Datei neu und legt sie unter $UPL_DIR/pub ab; nginx liefert dort
 # NUR aus: kein PHP, kein Proxy, keine Ordnerliste, nur GET/HEAD, Content-Type aus der Endung, die die Webseite aus dem geprüften Inhalt
 # vergibt (nie geraten: nosniff), Bilder inline + Cross-Origin-Resource-Policy cross-origin (Foren dürfen einbetten),
@@ -43,13 +43,13 @@ upl_nginx_body() {   # upl_nginx_body ORDNER – Inhalt des Server-Blocks (aus n
 # q (Web-Benutzer 0700). Alte Einrichtungen (pub gehörte dem Web-Benutzer) werden umgestellt – vorher auf Links geprüft.
 upl_safe_dir() {   # upl_safe_dir PFAD BESITZER MODUS – Ordner anlegen/richten, nie über einen Link; Eltern müssen root gehören
     local p=$1 own=$2 mode=$3
-    [ "$(stat -c %u "$(dirname "$p")" 2>/dev/null)" = 0 ] || { warn "GhostNode Upload: $(dirname "$p") gehört nicht root – nichts geändert (bitte prüfen)."; return 1; }
-    if [ -L "$p" ]; then warn "GhostNode Upload: $p ist ein symbolischer Link – nichts geändert (bitte prüfen und entfernen)."; return 1; fi
-    if [ -e "$p" ] && [ ! -d "$p" ]; then warn "GhostNode Upload: $p ist kein Ordner – nichts geändert."; return 1; fi
+    [ "$(stat -c %u "$(dirname "$p")" 2>/dev/null)" = 0 ] || { warn "GhostDrop: $(dirname "$p") gehört nicht root – nichts geändert (bitte prüfen)."; return 1; }
+    if [ -L "$p" ]; then warn "GhostDrop: $p ist ein symbolischer Link – nichts geändert (bitte prüfen und entfernen)."; return 1; fi
+    if [ -e "$p" ] && [ ! -d "$p" ]; then warn "GhostDrop: $p ist kein Ordner – nichts geändert."; return 1; fi
     [ -d "$p" ] || mkdir -m "$mode" "$p" || return 1
-    [ -L "$p" ] && { warn "GhostNode Upload: $p wurde zum Link – abgebrochen."; return 1; }
+    [ -L "$p" ] && { warn "GhostDrop: $p wurde zum Link – abgebrochen."; return 1; }
     chown -h "$own:" "$p" && chmod "$mode" "$p" || return 1
-    [ "$(stat -c '%U %a' "$p")" = "$(id -un "$own" 2>/dev/null || echo "$own") ${mode#0}" ] || { warn "GhostNode Upload: $p hat nicht die erwarteten Rechte – abgebrochen."; return 1; }
+    [ "$(stat -c '%U %a' "$p")" = "$(id -un "$own" 2>/dev/null || echo "$own") ${mode#0}" ] || { warn "GhostDrop: $p hat nicht die erwarteten Rechte – abgebrochen."; return 1; }
 }
 upl_dirs() {   # Ordner in fester Reihenfolge (Eltern zuerst root) – Abbruch beim ersten Problem
     local d
@@ -78,30 +78,30 @@ upl_conf_write() {   # upload.conf: ab jetzt nimmt die Webseite Uploads an (UPL_
 upl_web_setup() {   # aus install/update: Ordner, statische Teile, nginx-Block, Zertifikatsname; upload.conf erst mit DNS + Zertifikat
     want web || return 0
     local src f host; src=$(upl_src); host=$(upl_host)
-    [ "$FRONT" = nginx ] || { warn "GhostNode Upload ($host) gibt es nur mit nginx vorne – Uploads bleiben aus."; return 0; }
-    [[ ${DOMAIN:-} =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || { warn "GhostNode Upload: DOMAIN fehlt – nicht eingerichtet."; return 1; }
-    for f in $UPL_FILES; do [ -f "$src/$f" ] || { warn "GhostNode Upload: $src/$f fehlt – nicht eingerichtet."; return 1; }; done
-    upl_dirs || { warn "GhostNode Upload: Ordner nicht sicher einrichtbar – nicht eingerichtet."; return 1; }
-    upl_assets || { warn "GhostNode Upload: statische Teile nicht geschrieben."; return 1; }
-    ( nginx_site ghostnode-upload "$host" "$UPL_DIR/pub" upload ) || { warn "GhostNode Upload: nginx-Block nicht übernommen (nginx -t) – die übrige Konfiguration läuft weiter."; return 0; }
-    if ! dns_ok "$host"; then warn "$host zeigt (noch) nicht auf diesen Server – DNS-Eintrag (A/AAAA) „up“ anlegen, dann ghostnode update. Bis dahin nimmt GhostNode Upload nichts an."; return 0; fi
+    [ "$FRONT" = nginx ] || { warn "GhostDrop ($host) gibt es nur mit nginx vorne – Uploads bleiben aus."; return 0; }
+    [[ ${DOMAIN:-} =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || { warn "GhostDrop: DOMAIN fehlt – nicht eingerichtet."; return 1; }
+    for f in $UPL_FILES; do [ -f "$src/$f" ] || { warn "GhostDrop: $src/$f fehlt – nicht eingerichtet."; return 1; }; done
+    upl_dirs || { warn "GhostDrop: Ordner nicht sicher einrichtbar – nicht eingerichtet."; return 1; }
+    upl_assets || { warn "GhostDrop: statische Teile nicht geschrieben."; return 1; }
+    ( nginx_site ghostnode-upload "$host" "$UPL_DIR/pub" upload ) || { warn "GhostDrop: nginx-Block nicht übernommen (nginx -t) – die übrige Konfiguration läuft weiter."; return 0; }
+    if ! dns_ok "$host"; then warn "$host zeigt (noch) nicht auf diesen Server – DNS-Eintrag (A/AAAA) „up“ anlegen, dann ghostnode update. Bis dahin nimmt GhostDrop nichts an."; return 0; fi
     local cert=/etc/letsencrypt/live/ghostnode/fullchain.pem stamp=${CONF_DIR:-/etc/ghostnode}/.upload-zertifikat
     if [ -s "$cert" ] && ! openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -qxF "$host"; then
         if [ -n "${LE_EMAIL:-}" ] && [ -z "$(find "$stamp" -mmin -1440 2>/dev/null)" ]; then   # höchstens einmal am Tag neu anfragen (Let's-Encrypt-Grenzen)
             touch "$stamp"; ( setup_tls ) || warn "Zertifikat für $host nicht geholt – später: ghostnode certs"
         fi
         openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -qxF "$host" \
-            || { warn "Zertifikat enthält $host noch nicht – GhostNode Upload bleibt bis dahin aus (ghostnode certs)."; return 0; }
+            || { warn "Zertifikat enthält $host noch nicht – GhostDrop bleibt bis dahin aus (ghostnode certs)."; return 0; }
     fi
     upl_conf_write
-    ok "GhostNode Upload: https://$host (nur statische Dateien, kein PHP, Ordner $UPL_DIR)"
+    ok "GhostDrop: https://$host (nur statische Dateien, kein PHP, Ordner $UPL_DIR)"
 }
 upl_check() {   # für „ghostnode check“
     want web && [ "$FRONT" = nginx ] || return 0
     local host c; host=$(upl_host)
-    if ! dns_ok "$host"; then warn "$host zeigt nicht auf diesen Server – DNS-Eintrag (A/AAAA) „up“ anlegen, dann ghostnode update (sonst bleibt GhostNode Upload aus)"; return 0; fi
-    [ -f "$UPL_DIR/upload.conf" ] || { warn "GhostNode Upload noch nicht eingerichtet – ghostnode update"; return 0; }
-    c=$(http_code "$host" "/assets/up.css"); [ "$c" = 200 ] && ok "GhostNode Upload https://$host (statisch)" || fail "GhostNode Upload: https://$host/assets/up.css → $c"
-    c=$(http_code "$host" "/index.php"); [ "$c" = 404 ] && ok "GhostNode Upload: kein PHP ($c)" || fail "GhostNode Upload: /index.php → $c (erwartet 404)"
+    if ! dns_ok "$host"; then warn "$host zeigt nicht auf diesen Server – DNS-Eintrag (A/AAAA) „up“ anlegen, dann ghostnode update (sonst bleibt GhostDrop aus)"; return 0; fi
+    [ -f "$UPL_DIR/upload.conf" ] || { warn "GhostDrop noch nicht eingerichtet – ghostnode update"; return 0; }
+    c=$(http_code "$host" "/assets/up.css"); [ "$c" = 200 ] && ok "GhostDrop https://$host (statisch)" || fail "GhostDrop: https://$host/assets/up.css → $c"
+    c=$(http_code "$host" "/index.php"); [ "$c" = 404 ] && ok "GhostDrop: kein PHP ($c)" || fail "GhostDrop: /index.php → $c (erwartet 404)"
 }
 # <<< gn-upload

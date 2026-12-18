@@ -927,10 +927,10 @@ foreach ((array)@file('$RCW_ENV_RUN', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LI
 \$config['trash_mbox'] = 'Trash';
 \$config['archive_mbox'] = 'Archive';
 \$config['create_default_folders'] = true;
-// Anmeldung nur über „Mit GhostNode anmelden“ (OIDC). Die Webseite liefert im userinfo die Mail-Adresse (gn_mail_address) und ein
+// Anmeldung nur über „Mit GhostID anmelden“ (OIDC). Die Webseite liefert im userinfo die Mail-Adresse (gn_mail_address) und ein
 // 12-h-Sitzungspasswort (gn_mail_pw) – damit meldet sich Roundcube ganz normal bei Dovecot an (kein XOAUTH2, kein Master-Passwort).
 \$config['oauth_provider'] = 'generic';
-\$config['oauth_provider_name'] = 'GhostNode';
+\$config['oauth_provider_name'] = 'GhostID';
 \$config['oauth_client_id'] = \$gn['RC_OIDC_CLIENT'] ?? '';
 \$config['oauth_client_secret'] = \$gn['RC_OIDC_SECRET'] ?? '';
 \$config['oauth_config_uri'] = 'https://$DOMAIN/.well-known/openid-configuration';
@@ -1071,7 +1071,7 @@ rcw_install() {   # einrichten oder auf die feste Version bringen (idempotent); 
     rcw_nginx || return 1
     RCW_ON=1; mp_save
     mp_site set --webmail="https://$MAIL_HOST" >/dev/null 2>&1 || warn "Webmail-Adresse nicht in der Webseite gespeichert (Einstellung webmail_url)."
-    ok "Webmail an – https://$MAIL_HOST/ (Anmeldung über „Mit GhostNode anmelden“, Recht „mail.webmail“ in Admin → Rollen vergeben)."
+    ok "Webmail an – https://$MAIL_HOST/ (Anmeldung über „Mit GhostID anmelden“, Recht „mail.webmail“ in Admin → Rollen vergeben)."
 }
 rcw_off() {   # Webmailer abschalten: nginx-Block weg, OIDC-App weg (alle Anmeldungen enden) – Daten in $RCW_STATE bleiben
     mp_load
@@ -1090,7 +1090,7 @@ rcw_status() {
     echo "  Webmail:     $(rcw_on && echo an || echo aus) – https://$MAIL_HOST/"
     echo "  Roundcube:   ${RCW_INSTALLED:-nicht installiert} (feste Version im Script: $RC_VERSION$([ -n "${RCW_PREV:-}" ] && echo ", vorher $RCW_PREV"))"
     echo "  Code:        $RCW_DIR (root, nur lesbar) · Daten: $RCW_STATE (0700 $RCW_USER) · Protokoll: $RCW_LOG"
-    echo "  Anmeldung:   „Mit GhostNode anmelden“ (OIDC-App $( [ -n "$(rcw_env_get RC_OIDC_CLIENT)" ] && echo vorhanden || echo fehlt)), Recht mail.webmail"
+    echo "  Anmeldung:   „Mit GhostID anmelden“ (OIDC-App $( [ -n "$(rcw_env_get RC_OIDC_CLIENT)" ] && echo vorhanden || echo fehlt)), Recht mail.webmail"
     echo "  PHP-Pool:    $([ -S "$RCW_SOCK" ] && echo läuft || echo 'läuft nicht')"
 }
 mp_update() {   # aus „ghostnode update“: nur was an ist, auf den Stand des Scripts bringen (nie von selbst einschalten)

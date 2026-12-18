@@ -11,7 +11,7 @@ write_credentials() {   # nur in die Datei (0600 von Anfang an), auf dem Bildsch
         want ftp && echo "Poster-FTPS: Server $DOMAIN, Port 21, explizites TLS, Benutzer $FTP_USER, Passwort $FTP_PASS"
         want turn && echo "TURN:        $TURN_HOST, Geheimnis steht in $SECRETS (wird nie direkt an Nutzer gegeben)$(want web || echo "; für Plesk: $CONF_DIR/turn-fuer-plesk.json → data/keys/turn.json")"
         if want voice && [ "$PTERO" = 0 ]; then echo "Mumble:      $VOICE_HOST:64738, SuperUser-Passwort $MUMBLE_SUPW$([ -n "${MUMBLE_PASS:-}" ] && echo ", Serverpasswort $MUMBLE_PASS")"; fi
-        if want voice && [ "$PTERO" = 0 ]; then echo "Voice 2.0:   Anmeldung nur mit GhostNode-Konto (Dienst $MA_UNIT); Ice-Geheimnis, Token-/Abgleich-Schlüssel und das unbekannte Serverpasswort stehen nur in $SECRETS bzw. $MA_ENV$(want web || echo "; für Plesk: $CONF_DIR/voice-fuer-plesk.json → data/keys/voice.json")"; fi
+        if want voice && [ "$PTERO" = 0 ]; then echo "Voice 2.0:   Anmeldung nur mit GhostID (Dienst $MA_UNIT); Ice-Geheimnis, Token-/Abgleich-Schlüssel und das unbekannte Serverpasswort stehen nur in $SECRETS bzw. $MA_ENV$(want web || echo "; für Plesk: $CONF_DIR/voice-fuer-plesk.json → data/keys/voice.json")"; fi
         echo "Schlüssel:   $SECRETS (ändern mit: $0 secrets)"
         echo "Backups:     /var/backups/ghostnode"
     } > "$CRED.tmp" ) && chown root:root "$CRED.tmp" 2>/dev/null; chmod 600 "$CRED.tmp" && mv -f "$CRED.tmp" "$CRED"

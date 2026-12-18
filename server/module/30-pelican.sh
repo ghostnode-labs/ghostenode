@@ -167,7 +167,7 @@ pel_php_setup() {
     local mods m; mods=$("/usr/bin/php$PEL_PHPV" -m)
     for m in gd pdo_mysql mbstring bcmath xml curl zip intl pdo_sqlite; do grep -qix "$m" <<<"$mods" || die "PHP $PEL_PHPV: Erweiterung $m fehlt."; done
     local pool=/etc/php/$PEL_PHPV/fpm/pool.d/pelican.conf new
-    new=$(printf '%s\n' "; erzeugt von ghostnode-root.sh – Gameserver-Panel (Pelican), eigener Benutzer und Socket" "[pelican]" "user = $PEL_USER" "group = $PEL_USER" \
+    new=$(printf '%s\n' "; erzeugt von ghostnode-root.sh – GhostServers (Pelican), eigener Benutzer und Socket" "[pelican]" "user = $PEL_USER" "group = $PEL_USER" \
         "listen = /run/php/pelican.sock" "listen.owner = www-data" "listen.group = www-data" "listen.mode = 0660" \
         "pm = dynamic" "pm.max_children = 12" "pm.start_servers = 2" "pm.min_spare_servers = 1" "pm.max_spare_servers = 4" "pm.max_requests = 1000" \
         "php_admin_value[upload_max_filesize] = 100M" "php_admin_value[post_max_size] = 100M" "php_admin_value[memory_limit] = 256M" \
@@ -384,7 +384,7 @@ pel_nginx_sso_map() {   # http-Ebene (vor den server-Blöcken)
 }
 pel_nginx_sso_locations() {   # im HTTPS-Block
     local ck="Path=/; Secure; HttpOnly; SameSite=Lax"
-    echo "    # GhostNode-Anmeldung als Standard – Notzugang: https://$PEL_HOST/login?lokal=1"
+    echo "    # GhostID-Anmeldung als Standard – Notzugang: https://$PEL_HOST/login?lokal=1"
     echo "    location ~ ^/(admin/|server/)?login\$ {"
     echo "        if (\$gn_pel_sso) {"
     echo "            add_header Set-Cookie \"gn_pel_try=1; Max-Age=60; $ck\" always;"
@@ -420,7 +420,7 @@ pel_nginx() {   # eigener Block für panel.<domain>: ohne Zertifikat nur ACME + 
     install -d -m 0755 /var/www/letsencrypt
     [ -f "$f" ] && { bak=$(mktemp); cp -a "$f" "$bak"; }
     {
-        echo "# erzeugt von ghostnode-root.sh – Gameserver-Panel (Pelican) $PEL_HOST (nicht von Hand ändern)"
+        echo "# erzeugt von ghostnode-root.sh – GhostServers (Pelican) $PEL_HOST (nicht von Hand ändern)"
         if [ -n "$tls" ] && pel_sso_auto_on; then pel_nginx_sso_map; fi
         echo "server {"
         echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
@@ -468,7 +468,7 @@ pel_nginx() {   # eigener Block für panel.<domain>: ohne Zertifikat nur ACME + 
     fi
     rm -f "$bak"
     svc reload nginx 2>/dev/null || svc restart nginx
-    ok "nginx: $PEL_HOST → $PEL_DIR/public$([ -n "$tls" ] && echo ' (HTTPS)' || echo ' (noch ohne Zertifikat)')$([ -n "$tls" ] && pel_sso_auto_on && echo ' · Anmeldung: nur GhostNode (automatisch, Notzugang /login?lokal=1)')"
+    ok "nginx: $PEL_HOST → $PEL_DIR/public$([ -n "$tls" ] && echo ' (HTTPS)' || echo ' (noch ohne Zertifikat)')$([ -n "$tls" ] && pel_sso_auto_on && echo ' · Anmeldung: nur GhostID (automatisch, Notzugang /login?lokal=1)')"
 }
 
 pel_cert() {   # eigenes Zertifikat für panel.<domain> (Name = Host, so wie Wings es erwartet), gleiches Webroot-Verfahren wie „certs“
@@ -508,21 +508,21 @@ pel_plugin_heal() {   # 9.5.3: Plugin-Tabelle fehlt → Panel bootet nicht (Plug
     out=$(pel_php_boot 'echo PHP_EOL, "GNBOOT=ok", PHP_EOL;' 2>&1) || true
     if grep -q '^GNBOOT=ok' <<<"$out"; then ok "Plugin-Tabelle angelegt – Panel startet wieder"; rm -rf "$park"; return 0; fi
     mv "$p" "$park/"; PEL_SSO_SKIP=1
-    warn "Plugin „Generic OIDC Providers“ geparkt ($park) – Panel läuft mit eigener Anmeldung; „Mit GhostNode anmelden“ bleibt aus."
+    warn "Plugin „Generic OIDC Providers“ geparkt ($park) – Panel läuft mit eigener Anmeldung; „Mit GhostID anmelden“ bleibt aus."
 }
 
-pel_sso() {   # „Mit GhostNode anmelden“: offizielles Plugin „Generic OIDC Providers“ + OIDC-App auf der Webseite (Recht panel.access)
+pel_sso() {   # „Mit GhostID anmelden“: offizielles Plugin „Generic OIDC Providers“ + OIDC-App auf der Webseite (Recht panel.access)
     PEL_SSO=0
     [ "${PEL_SSO_SKIP:-0}" = 1 ] && return 0
-    if ! want web; then warn "Webseite läuft nicht auf diesem Server – Anmeldung mit GhostNode bitte später einrichten (Panel geht mit eigener Anmeldung)."; return 0; fi
+    if ! want web; then warn "Webseite läuft nicht auf diesem Server – Anmeldung mit GhostID bitte später einrichten (Panel geht mit eigener Anmeldung)."; return 0; fi
     [ -f "$WEB_DIR/tools/pelican-oidc.php" ] || { warn "Webseite zu alt für die Panel-Anmeldung – zuerst: $0 update"; return 0; }
-    [ -s "/etc/letsencrypt/live/$PEL_HOST/fullchain.pem" ] || { warn "Anmeldung mit GhostNode erst mit HTTPS für $PEL_HOST."; return 0; }
+    [ -s "/etc/letsencrypt/live/$PEL_HOST/fullchain.pem" ] || { warn "Anmeldung mit GhostID erst mit HTTPS für $PEL_HOST."; return 0; }
     local tmp; tmp=$(mktemp -d)
     if [ ! -f "$PEL_DIR/plugins/generic-oidc-providers/plugin.json" ] || [ "$(cat "$PEL_DIR/plugins/.ghostnode-oidc-commit" 2>/dev/null)" != "$PEL_PLUGINS_COMMIT" ]; then
         git -c advice.detachedHead=false clone -q --filter=blob:none --no-checkout https://github.com/pelican-dev/plugins "$tmp/p" \
             && git -C "$tmp/p" -c advice.detachedHead=false checkout -q "$PEL_PLUGINS_COMMIT" -- generic-oidc-providers \
             && [ "$(git -C "$tmp/p" rev-parse "$PEL_PLUGINS_COMMIT^{commit}")" = "$PEL_PLUGINS_COMMIT" ] \
-            || { rm -rf "$tmp"; warn "Plugin „Generic OIDC Providers“ nicht ladbar – Anmeldung mit GhostNode bleibt aus."; return 0; }
+            || { rm -rf "$tmp"; warn "Plugin „Generic OIDC Providers“ nicht ladbar – Anmeldung mit GhostID bleibt aus."; return 0; }
         rm -rf "$PEL_DIR/plugins/generic-oidc-providers"
         cp -a "$tmp/p/generic-oidc-providers" "$PEL_DIR/plugins/"
         echo "$PEL_PLUGINS_COMMIT" > "$PEL_DIR/plugins/.ghostnode-oidc-commit"
@@ -534,20 +534,20 @@ pel_sso() {   # „Mit GhostNode anmelden“: offizielles Plugin „Generic OIDC
     # OIDC-App auf der Webseite (idempotent); neues Geheimnis nur beim Anlegen oder wenn es hier fehlt
     local rot=() out cid sec
     [ -n "${PEL_OIDC_SECRET:-}" ] || rot=(--rotate)
-    out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/pelican-oidc.php" ensure "--panel-url=https://$PEL_HOST" "${rot[@]}") || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."; return 0; }
+    out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/pelican-oidc.php" ensure "--panel-url=https://$PEL_HOST" "${rot[@]}") || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostID bleibt aus."; return 0; }
     cid=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["client_id"])' 2>/dev/null) || cid=""
     sec=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["secret"])' 2>/dev/null) || sec=""
-    [[ "$cid" =~ ^gnc_[0-9a-f]{24}$ ]] || { warn "OIDC-App: unerwartete Antwort der Webseite – Anmeldung mit GhostNode bleibt aus."; return 0; }
+    [[ "$cid" =~ ^gnc_[0-9a-f]{24}$ ]] || { warn "OIDC-App: unerwartete Antwort der Webseite – Anmeldung mit GhostID bleibt aus."; return 0; }
     [ -n "$sec" ] && PEL_OIDC_SECRET=$sec
     PEL_OIDC_CLIENT_ID=$cid
     pel_save
     pel_php_boot '$m = Boy132\GenericOIDCProviders\Models\GenericOIDCProvider::firstOrNew(["id" => "ghostnode"]);
-        $m->fill(["display_name" => "GhostNode", "display_color" => "#38d5e6", "base_url" => getenv("GN_BASE"), "client_id" => getenv("GN_CID"), "client_secret" => getenv("GN_SEC"),
+        $m->fill(["display_name" => "GhostID", "display_color" => "#38d5e6", "base_url" => getenv("GN_BASE"), "client_id" => getenv("GN_CID"), "client_secret" => getenv("GN_SEC"),
             "create_missing_users" => true, "link_missing_users" => false, "verify_jwt" => true, "use_pkce" => true]);
         $m->save(); echo "ok";' GN_BASE="https://$DOMAIN" GN_CID="$PEL_OIDC_CLIENT_ID" GN_SEC="$PEL_OIDC_SECRET" >/dev/null 2>&1 \
-        || { warn "OIDC-Anbieter im Panel nicht gespeichert (Plugin-Version?) – Anmeldung mit GhostNode bleibt aus. Protokoll: $PEL_DIR/storage/logs/"; return 0; }
+        || { warn "OIDC-Anbieter im Panel nicht gespeichert (Plugin-Version?) – Anmeldung mit GhostID bleibt aus. Protokoll: $PEL_DIR/storage/logs/"; return 0; }
     PEL_SSO=1
-    ok "„Mit GhostNode anmelden“ im Panel (nur Konten mit Recht „panel.access“; Panel-Admin + 2FA bleiben als Rückfall)"
+    ok "„Mit GhostID anmelden“ im Panel (nur Konten mit Recht „panel.access“; Panel-Admin + 2FA bleiben als Rückfall)"
 }
 # <<< gn-pelican
 
@@ -837,7 +837,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
     pel_units
     pel_nginx; pel_cert; pel_nginx
     pel_sso
-    pel_nginx   # GhostNode-Anmeldung als Standard (nur mit eingerichtetem SSO + PEL_SSO_AUTO=1)
+    pel_nginx   # GhostID-Anmeldung als Standard (nur mit eingerichtetem SSO + PEL_SSO_AUTO=1)
     pf_pelican_mail || true   # 9.6: Panel-Mails ins interne Postfach (nur wenn eingerichtet und keine eigenen Mail-Werte)
     if [ "$PEL_THEME" = 1 ]; then pel_theme an || true; fi   # GhostNode-Look – ein Fehler hält das Panel nie auf
     if [ "$PEL_SUBPICK" = 1 ]; then pelsub_apply an || true; fi   # Konto-Auswahl für Unterbenutzer (Block „gn-pelsub“) – dito
@@ -848,7 +848,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
     pel_save
     pel_backup_hook
     pel_state
-    pel_admin_sync || true   # RootAdmin → Panel-Admin (über die GhostNode-Anmeldung)
+    pel_admin_sync || true   # RootAdmin → Panel-Admin (über die GhostID-Anmeldung)
     plim_sync full || true   # 9.6: Panel-Grenzen je Rolle, Sperren bei entzogenem Panel-Recht (Block „gn-pellimits“)
     avs_sync full || true    # 9.6: Profilbilder → Panel (Block „gn-avatar“)
     pel_check
@@ -887,12 +887,12 @@ pel_remove() {
 }
 
 pel_status() {
-    if ! pel_installed; then echo "Gameserver-Panel (Pelican): nicht eingerichtet – ghostnode pelican install"; return 0; fi
+    if ! pel_installed; then echo "GhostServers (Pelican): nicht eingerichtet – ghostnode pelican install"; return 0; fi
     pel_load
-    echo "${c_b}Gameserver-Panel (Pelican)${c_0}  https://$PEL_HOST"
+    echo "${c_b}GhostServers (Pelican)${c_0}  https://$PEL_HOST"
     echo "  Panel:      ${PEL_PANEL_INSTALLED:-?} (fest: $PEL_PANEL_VERSION) · PHP $PEL_PHPV · Datenbank $PEL_DB$([ "$PEL_DB" = mariadb ] && echo " ($PEL_DB_NAME)")"
     echo "  Wings:      ${PEL_WINGS_INSTALLED:-?} (fest: $PEL_WINGS_VERSION) · API $PEL_WINGS_API · SFTP $PEL_WINGS_SFTP · Konfiguration $([ -f /etc/pelican/config.yml ] && echo vorhanden || echo fehlt)"
-    echo "  Anmeldung:  $(pel_sso_auto_on && echo 'nur GhostNode (automatisch, Recht panel.access) · Notzugang /login?lokal=1 · ghostnode pelican sso an|aus' || { [ "${PEL_SSO:-0}" = 1 ] && echo 'GhostNode (Recht panel.access) + eigene Panel-Konten · ghostnode pelican sso an|aus' || echo 'nur eigene Panel-Konten'; })"
+    echo "  Anmeldung:  $(pel_sso_auto_on && echo 'nur GhostID (automatisch, Recht panel.access) · Notzugang /login?lokal=1 · ghostnode pelican sso an|aus' || { [ "${PEL_SSO:-0}" = 1 ] && echo 'GhostNode (Recht panel.access) + eigene Panel-Konten · ghostnode pelican sso an|aus' || echo 'nur eigene Panel-Konten'; })"
     echo "  Aussehen:   GhostNode-Look $([ "$PEL_THEME" = 1 ] && echo an || echo aus)$([ "$PEL_THEME" = 1 ] && [ ! -f "$PEL_DIR/plugins/ghostnode-theme/plugin.json" ] && echo ' (nicht eingespielt – ghostnode pelican theme an)') · ghostnode pelican theme an|aus"
     echo "  Unterbenutzer: Konto-Auswahl $([ "$PEL_SUBPICK" = 1 ] && echo an || echo aus)$([ "$PEL_SUBPICK" = 1 ] && [ ! -f "$PEL_DIR/plugins/ghostnode-subusers/plugin.json" ] && echo ' (nicht eingespielt – ghostnode pelican subuser-picker an)') · ghostnode pelican subuser-picker an|aus"
     if pel_is_down; then warn "Panel steht im Wartungsmodus (Besucher sehen 503) – beenden: ghostnode pelican wartung aus"; fi

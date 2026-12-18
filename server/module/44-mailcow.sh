@@ -413,7 +413,7 @@ mcow_nginx_text() {   # mcow_nginx_text ZERT-ORDNER|"" "NAMEN"
     else
         echo "        sub_filter_types text/html; sub_filter_once off;"
     fi
-    echo "        sub_filter '</i> Single Sign-On</a>' '</i> Mit GhostNode anmelden</a>';   # Mailcows SSO-Knopf (= OIDC der Webseite) beschriften"
+    echo "        sub_filter '</i> Single Sign-On</a>' '</i> Mit GhostID anmelden</a>';   # Mailcows SSO-Knopf (= OIDC der Webseite) beschriften"
     echo "        proxy_set_header Upgrade \$http_upgrade;"
     echo "        proxy_set_header Connection \"upgrade\";"
     echo "        proxy_connect_timeout 75; proxy_send_timeout 3650; proxy_read_timeout 3650;"
@@ -513,14 +513,14 @@ mcow_api_wait() {   # nach dem Start: bis die API antwortet (Datenbank-Schema, P
 mcow_site() { ( cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/mailcow.php" "$@" ); }
 mcow_site_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/mailcow.php" ]; }
 
-mcow_oidc() {   # „Mit GhostNode anmelden“: OIDC-App der Webseite ↔ generischer OIDC-Anbieter in Mailcow (Geheimnis nur über Pipes)
-    if ! mcow_site_ok; then warn "Anmeldung mit GhostNode bleibt aus (Webseite nicht auf diesem Server oder zu alt)."; return 0; fi
-    if ! mcow_cert_src >/dev/null; then MCOW_OIDC=0; warn "Anmeldung mit GhostNode wartet auf das Zertifikat für $MCOW_HOST (ghostnode certs, dann ghostnode mailcow install)."; return 0; fi
+mcow_oidc() {   # „Mit GhostID anmelden“: OIDC-App der Webseite ↔ generischer OIDC-Anbieter in Mailcow (Geheimnis nur über Pipes)
+    if ! mcow_site_ok; then warn "Anmeldung mit GhostID bleibt aus (Webseite nicht auf diesem Server oder zu alt)."; return 0; fi
+    if ! mcow_cert_src >/dev/null; then MCOW_OIDC=0; warn "Anmeldung mit GhostID wartet auf das Zertifikat für $MCOW_HOST (ghostnode certs, dann ghostnode mailcow install)."; return 0; fi
     local rot=() j base="https://$DOMAIN"
     [ "$MCOW_OIDC" = 1 ] || rot=(--rotate)
     [ "${MCOW_OIDC_BASE:-}" = "$base" ] || rot=(--rotate)   # 9.6: Adresse der Webseite neu/anders (früher: aus der Kommandozeile falsch berechnet) → Anbieter neu eintragen
-    j=$(mcow_site oidc ensure --url="https://$MCOW_HOST" --base="$base" "${rot[@]}" 2>/dev/null) || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."; return 0; }
-    if printf '%s' "$j" | grep -q '"secret":""'; then ok "Anmeldung mit GhostNode: unverändert (Rechte mail.webmail / mail.send)"; return 0; fi
+    j=$(mcow_site oidc ensure --url="https://$MCOW_HOST" --base="$base" "${rot[@]}" 2>/dev/null) || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostID bleibt aus."; return 0; }
+    if printf '%s' "$j" | grep -q '"secret":""'; then ok "Anmeldung mit GhostID: unverändert (Rechte mail.webmail / mail.send)"; return 0; fi
     if printf '%s' "$j" | python3 -I -c 'import json, sys
 d = json.load(sys.stdin)
 for k in ("client_id", "secret", "authorize_url", "token_url", "userinfo_url", "redirect_url"):
@@ -530,10 +530,10 @@ print(json.dumps({"items": ["identity-provider"], "attr": {"authsource": "generi
     "client_scopes": "openid profile email", "ignore_ssl_error": False, "login_provisioning": False}}))' | mcow_api POST edit/identity-provider | mcow_api_ok; then
         MCOW_OIDC=1; MCOW_OIDC_BASE=$base; mcow_save
         mcow_site oidc an >/dev/null 2>&1 || true
-        ok "Anmeldung mit GhostNode eingerichtet (Mailcow-Oberfläche + SOGo; Rechte mail.webmail / mail.send)"
+        ok "Anmeldung mit GhostID eingerichtet (Mailcow-Oberfläche + SOGo; Rechte mail.webmail / mail.send)"
     else
         MCOW_OIDC=0; mcow_save
-        warn "Mailcow hat die Anmeldung mit GhostNode nicht übernommen – erneut: ghostnode mailcow install"
+        warn "Mailcow hat die Anmeldung mit GhostID nicht übernommen – erneut: ghostnode mailcow install"
     fi
     j=""
     return 0
@@ -867,7 +867,7 @@ mcow_status() {
     echo "${c_b}Mailcow${c_0}  https://$MCOW_HOST"
     echo "  Version:    ${MCOW_INSTALLED:-?} (fest: $MCOW_VERSION, Commit ${MCOW_COMMIT:0:12})"
     echo "  Stufe:      $([ "$MCOW_STAGE" = live ] && echo "umgeschaltet – Mailcow hält die Ports ${MCOW_LIVE_PORTS[*]} (seit $(date -d "@${MCOW_SWITCHED:-0}" '+%d.%m.%Y %H:%M' 2>/dev/null || echo '?'))" || echo 'parallel – Mail-Ports nur 127.0.0.1 (10025/10465/10587/10993/10995/14190); der bisherige Stack nimmt die Mails an')"
-    echo "  Anmeldung:  $([ "$MCOW_OIDC" = 1 ] && echo 'mit GhostNode (Rechte mail.webmail / mail.send)' || echo 'noch nicht eingerichtet (braucht das Zertifikat)')"
+    echo "  Anmeldung:  $([ "$MCOW_OIDC" = 1 ] && echo 'mit GhostID (Rechte mail.webmail / mail.send)' || echo 'noch nicht eingerichtet (braucht das Zertifikat)')"
     echo "  Übernahme:  $([ "${MCOW_IMPORTED:-0}" -gt 0 ] 2>/dev/null && date -d "@$MCOW_IMPORTED" '+alte Mails zuletzt am %d.%m.%Y %H:%M' || echo 'alte Mails noch nicht übernommen (ghostnode mailcow import)')"
     echo "  Zertifikat: $(mcow_cert_src 2>/dev/null || echo 'fehlt (vorläufiges, selbst erzeugtes)')"
     echo "  Backup:     täglich über $CONF_DIR/backup.d/mailcow.sh$([ "$MCOW_VMAIL_BACKUP" = 1 ] && echo ' (mit Postfächern)' || echo ' (ohne Postfächer)')"

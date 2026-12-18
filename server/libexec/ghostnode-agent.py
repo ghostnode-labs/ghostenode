@@ -1350,7 +1350,7 @@ def status():
     try: out['cronlog'] = open('/var/log/ghostnode-cron.log').read().splitlines()[-25:]
     except Exception: out['cronlog'] = []
     out['reboot_required'] = os.path.exists('/var/run/reboot-required')
-    try:   # Gameserver-Panel (Pelican): Versionen vom Root-Script, Dienste live
+    try:   # GhostServers (Pelican): Versionen vom Root-Script, Dienste live
         p = json.load(open(S + '/pelican.json'))
         if p.get('installed'):
             p['queue'] = active('pelican-queue')
@@ -1913,7 +1913,7 @@ def ssh_password(mode):
     unitn = 'ssh' if os.path.exists('/lib/systemd/system/ssh.service') else 'sshd'
     sh(['systemctl', 'reload', unitn], 20)
     print('✔ Passwort-Login per SSH ist jetzt ' + ('an' if mode == 'on' else 'aus (nur noch mit Schlüssel)') + '.'); return 0
-# RootAdmin → Admin im Gameserver-Panel / in Mastodon (über die GhostNode-Anmeldung): alle SSO_SYNC_EVERY Sekunden im Hintergrund
+# RootAdmin → Admin im Gameserver-Panel / in Mastodon (über die GhostID-Anmeldung): alle SSO_SYNC_EVERY Sekunden im Hintergrund
 # „ghostnode sso admin-sync“ starten (nur, wenn eines der beiden eingerichtet ist; ein Lauf zur Zeit – Sperre im Root-Script).
 SSO_SYNC_EVERY = 600; SSO_SYNC_MARK = S + '/.sso-admin-sync'
 def sso_admin_tick(now=None):

@@ -310,7 +310,7 @@ pxf_dotenv_plain() {   # KEY=WERT je Zeile (keine Geheimnisse)
         IMAGE_DRIVER=gd PF_OPTIMIZE_IMAGES=true PF_OPTIMIZE_VIDEOS=true "MAX_PHOTO_SIZE=$((mb * 1024))" "MEDIA_TYPES=$(pxf_media_types)" "MAX_ALBUM_LENGTH=${PXF_ALBUM_LEN:-10}" \
         "MAX_BIO_LENGTH=${PXF_BIO_LEN:-125}" "MAX_NAME_LENGTH=${PXF_NAME_LEN:-30}" "MAX_CAPTION_LENGTH=${PXF_CAPTION_LEN:-500}" \
         "IMPORT_INSTAGRAM=$([ "${PXF_IMPORT:-0}" = 1 ] && echo true || echo false)" \
-        "INSTANCE_DESCRIPTION=\"GhostNode Bilder – jugendfrei: keine 18+-Inhalte. $([ "$(pxf_reg)" = aus ] && echo 'Anmeldung nur mit dem GhostNode-Konto.' || echo 'Anmeldung mit dem GhostNode-Konto oder eigene Registrierung.')\"" INSTANCE_CONTACT_FORM=false \
+        "INSTANCE_DESCRIPTION=\"GhostNode Bilder – jugendfrei: keine 18+-Inhalte. $([ "$(pxf_reg)" = aus ] && echo 'Anmeldung nur mit der GhostID.' || echo 'Anmeldung mit der GhostID oder eigene Registrierung.')\"" INSTANCE_CONTACT_FORM=false \
         'MAIL_FROM_NAME="GhostNode Bilder"'
     pxf_reg_dotenv
     local ml; ml=$(pxf_mail_lines)
@@ -382,7 +382,7 @@ pxf_nginx_text() {   # pxf_nginx_text MIT_TLS(0|1) → nginx-Block (ohne Zertifi
     # (pruefung/offen) leitet Pixelfed /register selbst weiter (Antrag /auth/sign_up bzw. Formular) und Passwort-Zurücksetzen per Mail ist nötig
     if [ "$(pxf_reg)" = aus ]; then
         echo "    location = /register { return 302 /login; }"
-        echo "    location ^~ /password/ { return 404; }"   # kein Passwort-Zurücksetzen per Mail: Konten kommen nur über GhostNode (lokales Passwort: ghostnode $PXF_CMD passwort NAME)
+        echo "    location ^~ /password/ { return 404; }"   # kein Passwort-Zurücksetzen per Mail: Konten kommen nur über GhostID (lokales Passwort: ghostnode $PXF_CMD passwort NAME)
     fi
     echo "    location ^~ /i/app-email-verify { return 404; }"   # App-Registrierung bleibt immer aus
     echo "    location ~ \\.php\$ {"
@@ -640,9 +640,9 @@ pxf_caches() { pxf_log pxf_artisan optimize:clear --no-interaction || true; pxf_
 # Schlüssel laut v0.15.2 (config/pixelfed.php, config/instance.php, ConfigCacheService::$allowed): pixelfed.open_registration,
 # instance.curated_registration.enabled (Antrag → Prüfung in der Admin-Oberfläche; /register leitet bei geschlossener Registrierung dorthin um),
 # pixelfed.enforce_email_verification (OIDC-Konten kommen mit email_verified_at – RemoteOidcController – und sind nicht betroffen).
-PXF_RULES='["Jugendfrei: keine 18+-Inhalte (keine Nacktheit, keine sexuellen Inhalte) – auch nicht mit Inhaltswarnung. Für verifizierte Erwachsene gibt es einen eigenen, geschützten Bereich über das GhostNode-Konto.","Keine Gewaltdarstellung, kein Hass, keine Hetze.","Nur eigene Bilder oder Bilder, an denen du die Rechte hast.","Keine Bilder von Personen ohne deren Zustimmung.","Konten gibt es nur über „Mit GhostNode anmelden“ – es gelten die Regeln von GhostNode."]'
-PXF_RULE_REG_PRUEFUNG='Konten über „Mit GhostNode anmelden“ oder eigene Registrierung – die Registrierung wird von der Moderation geprüft. Es gelten die Regeln von GhostNode.'
-PXF_RULE_REG_OFFEN='Konten über „Mit GhostNode anmelden“ oder eigene Registrierung (mit E-Mail-Bestätigung). Es gelten die Regeln von GhostNode.'
+PXF_RULES='["Jugendfrei: keine 18+-Inhalte (keine Nacktheit, keine sexuellen Inhalte) – auch nicht mit Inhaltswarnung. Für verifizierte Erwachsene gibt es einen eigenen, geschützten Bereich über die GhostID.","Keine Gewaltdarstellung, kein Hass, keine Hetze.","Nur eigene Bilder oder Bilder, an denen du die Rechte hast.","Keine Bilder von Personen ohne deren Zustimmung.","Konten gibt es nur über „Mit GhostID anmelden“ – es gelten die Regeln von GhostNode."]'
+PXF_RULE_REG_PRUEFUNG='Konten über „Mit GhostID anmelden“ oder eigene Registrierung – die Registrierung wird von der Moderation geprüft. Es gelten die Regeln von GhostNode.'
+PXF_RULE_REG_OFFEN='Konten über „Mit GhostID anmelden“ oder eigene Registrierung (mit E-Mail-Bestätigung). Es gelten die Regeln von GhostNode.'
 pxf_rules_reg() {   # pxf_rules_reg JSON-LISTE → letzte Regel (Konten/Registrierung) passend zur wirksamen Registrierung ersetzt
     local r; r=$(pxf_reg)
     [ "$r" = aus ] && { printf '%s\n' "$1"; return 0; }
@@ -657,7 +657,7 @@ pxf_settings() {
         foreach (["max_album_length" => "GN_ALBUM", "max_bio_length" => "GN_BIO", "max_name_length" => "GN_NAME", "max_caption_length" => "GN_CAPTION"] as $k => $e) $s::put("pixelfed." . $k, (int)getenv($e));
         $s::put("pixelfed.import.instagram.enabled", getenv("GN_IMPORT") === "1");
         $s::put("federation.activitypub.enabled", getenv("GN_FED") === "1"); echo "GNSET=ok";' \
-        GN_REG="$(pxf_reg)" GN_RULES="$(pxf_rules_reg "$PXF_RULES")" GN_DESC="GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." GN_DESC_OLD="$(printf "%s\n" "GhostNode Bilder – jugendfrei, nur mit GhostNode-Konto." "GhostNode Bilder – jugendfrei: keine 18+-Inhalte. Anmeldung nur mit dem GhostNode-Konto." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) GN_FED="${PXF_FED:-0}" \
+        GN_REG="$(pxf_reg)" GN_RULES="$(pxf_rules_reg "$PXF_RULES")" GN_DESC="GhostNode Bilder – jugendfrei, nur mit GhostID." GN_DESC_OLD="$(printf "%s\n" "GhostNode Bilder – jugendfrei, nur mit GhostID." "GhostNode Bilder – jugendfrei: keine 18+-Inhalte. Anmeldung nur mit der GhostID." "Pixelfed - Photo sharing for everyone")" GN_TYPES="$(pxf_media_types)" GN_MAX=$(( $(pxf_upload_mb) * 1024 )) GN_FED="${PXF_FED:-0}" \
         GN_ALBUM="${PXF_ALBUM_LEN:-10}" GN_BIO="${PXF_BIO_LEN:-125}" GN_NAME="${PXF_NAME_LEN:-30}" GN_CAPTION="${PXF_CAPTION_LEN:-500}" GN_IMPORT="${PXF_IMPORT:-0}" \
         2>>"$PXF_LOG" > "$PXF_HOME/.set.out" || true
     grep -q '^GNSET=ok' "$PXF_HOME/.set.out" 2>/dev/null || { rm -f "$PXF_HOME/.set.out"; warn "Pixelfed: Regeln/Registrierung nicht gesetzt (Protokoll: $PXF_LOG)."; return 1; }
@@ -740,7 +740,7 @@ pxf_admin() {   # lokales Notfall-Konto (Admin) – Passwort nur in $PXF_ADMIN_F
     out=$(pxf_php_boot_in '$u = App\Models\User::create(["name" => "GhostNode Notfall", "username" => getenv("GN_NAME"), "email" => getenv("GN_MAIL"), "password" => Illuminate\Support\Facades\Hash::make(rtrim((string)fgets(STDIN), "\n")),
         "email_verified_at" => now(), "is_admin" => true]); echo PHP_EOL, "GNOK=", $u->id, PHP_EOL;' GN_NAME="$PXF_ADMIN_NAME" GN_MAIL="notfall@$PXF_HOST" 2>>"$PXF_LOG" <<<"$pw") || out=""
     grep -q '^GNOK=' <<<"$out" || { warn "Pixelfed: Notfall-Konto nicht angelegt (Protokoll: $PXF_LOG)."; return 1; }
-    ( umask 077; printf '%s\n' "# Pixelfed – lokales Notfall-Konto (Admin, $(date '+%d.%m.%Y %H:%M')). Nur für root. Normale Anmeldung: „Mit GhostNode anmelden“." \
+    ( umask 077; printf '%s\n' "# Pixelfed – lokales Notfall-Konto (Admin, $(date '+%d.%m.%Y %H:%M')). Nur für root. Normale Anmeldung: „Mit GhostID anmelden“." \
         "Adresse:  https://$PXF_HOST/login" "Benutzer: notfall@$PXF_HOST" "Passwort: $pw" > "$PXF_ADMIN_FILE" )
     chmod 600 "$PXF_ADMIN_FILE"
     ok "Notfall-Konto „$PXF_ADMIN_NAME“ angelegt – Zugang steht in $PXF_ADMIN_FILE"
@@ -793,9 +793,9 @@ pxf_cert() {   # eigenes Zertifikat für pixel.<domain> (Webroot wie „certs“
 }
 pxf_sso() {   # OIDC-App „pixelfed“ auf der Webseite (Recht pixelfed.access) → PF_OIDC_* in der .env; ohne Webseite/HTTPS bleibt es aus
     PXF_SSO=0
-    if ! want web; then warn "Webseite läuft nicht auf diesem Server – „Mit GhostNode anmelden“ bleibt aus (nur das Notfall-Konto)."; return 0; fi
+    if ! want web; then warn "Webseite läuft nicht auf diesem Server – „Mit GhostID anmelden“ bleibt aus (nur das Notfall-Konto)."; return 0; fi
     [ -f "$WEB_DIR/$PXF_TOOL" ] || { warn "Webseite zu alt für die Pixelfed-Anmeldung – zuerst: ghostnode update"; return 0; }
-    [ -s "$PXF_LE_LIVE/$PXF_HOST/fullchain.pem" ] || { warn "„Mit GhostNode anmelden“ erst mit HTTPS für $PXF_HOST."; return 0; }
+    [ -s "$PXF_LE_LIVE/$PXF_HOST/fullchain.pem" ] || { warn "„Mit GhostID anmelden“ erst mit HTTPS für $PXF_HOST."; return 0; }
     local rot=() out cid sec
     [ -n "$(pxf_env_get PXF_OIDC_SECRET)" ] || rot=(--rotate)
     out=$(pxf_web php "$WEB_DIR/$PXF_TOOL" ensure "--url=https://$PXF_HOST" "${rot[@]}" 2>>"$PXF_LOG") || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung bleibt aus."; return 0; }
@@ -806,7 +806,7 @@ pxf_sso() {   # OIDC-App „pixelfed“ auf der Webseite (Recht pixelfed.access)
     if [ -n "$sec" ]; then pxf_env_set PXF_OIDC_CLIENT_ID="$cid" PXF_OIDC_SECRET="$sec"; else pxf_env_set PXF_OIDC_CLIENT_ID="$cid"; fi
     [[ "$(pxf_env_get PXF_OIDC_SECRET)" =~ ^gns_[0-9a-f]{48}$ ]] || { warn "OIDC-Geheimnis fehlt oder ist ungültig – Anmeldung bleibt aus (neu: Datei $PXF_ENV prüfen, dann ghostnode $PXF_CMD install)."; return 0; }
     PXF_SSO=1
-    ok "„Mit GhostNode anmelden“ (nur Konten mit Recht $PXF_PERM; gesperrte/gebannte nie)"
+    ok "„Mit GhostID anmelden“ (nur Konten mit Recht $PXF_PERM; gesperrte/gebannte nie)"
 }
 pxf_backup_hook() {
     install -d -m 0750 "$CONF_DIR/backup.d"
@@ -1000,7 +1000,7 @@ print(",".join(sorted(s(sys.argv[1]) & s(sys.argv[2]) - s(sys.argv[3]), key=int)
             sso_state_put "$PXF_ID" "$res"
             printf '%s' "$res" | sso_web_tool log "--dienst=$PXF_ID" >/dev/null 2>&1 8>&- || true
             if [ "$(sso_json "$res" '#granted')$(sso_json "$res" '#revoked')" != 00 ] || [ "${PXF_ADMIN_LAUT:-0}" = 1 ]; then
-                ok "$PXF_LABEL-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+                ok "$PXF_LABEL-Admin für RootAdmin: $(sso_json "$res" '#admins') Admin(s) über GhostID · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
             fi
         else warn "$PXF_LABEL-Admin für RootAdmin: Abgleich fehlgeschlagen (Protokoll: $PXF_LOG)."; rc=1; fi
     } 8>"$PXF_HOME/.admin-sync.lock"
@@ -1219,7 +1219,7 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
     pxf_check
     if [ "$fresh" = 1 ]; then
         echo
-        echo "   Fertig: https://$PXF_HOST – Anmeldung „Mit GhostNode anmelden“ (Recht $PXF_PERM vergibt die Besitzerin unter Zentrale → Rollen)."
+        echo "   Fertig: https://$PXF_HOST – Anmeldung „Mit GhostID anmelden“ (Recht $PXF_PERM vergibt die Besitzerin unter Zentrale → Rollen)."
         [ -f "$PXF_ADMIN_FILE" ] && echo "   Notfall-Konto (Admin): Zugang in $PXF_ADMIN_FILE (nur root)."
     fi
     return 0
@@ -1357,7 +1357,7 @@ pxf_passwort() {   # pxf_passwort NAME
             local line; line="$(date '+%F %T') passwort: lokales Passwort für @$name (Konto ${id:-?}) von root gesetzt (ghostnode $PXF_CMD passwort)"
             ( umask 077; printf '%s\n' "$line" >> "$PXF_LOG" )
             command -v logger >/dev/null 2>&1 && logger -p auth.notice -t "ghostnode-$PXF_ID" -- "$line" 2>/dev/null || true
-            ok "$PXF_LABEL: Passwort für @$name gesetzt – gilt für die Anmeldung mit Passwort und „Passwort bestätigen“; „Mit GhostNode anmelden“ bleibt unverändert." ;;
+            ok "$PXF_LABEL: Passwort für @$name gesetzt – gilt für die Anmeldung mit Passwort und „Passwort bestätigen“; „Mit GhostID anmelden“ bleibt unverändert." ;;
         *GNPW=nouser*) die "Kein Konto @$name in $PXF_LABEL (Benutzername genau wie in $PXF_LABEL)." ;;
         *GNPW=kurz*) die "Zu kurz (mindestens 12 Zeichen) – nichts geändert." ;;
         *) die "Passwort nicht gesetzt – läuft $PXF_LABEL? Protokoll: $PXF_LOG" ;;

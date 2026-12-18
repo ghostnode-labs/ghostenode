@@ -170,7 +170,7 @@ ${b}Einstellungen${z}
   agent-2fa [status|neu|reset|aus]  Server-Code (Authenticator) für normale Admins – nur damit dürfen sie Server-Aufträge geben;
                     RootAdmins brauchen keinen (Zugänge, RootAdmin, Ports öffnen bleiben RootAdmins vorbehalten)
   rootadmin [@name|add @name|-d @name [--force]|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
-                    (RootAdmins werden über die GhostNode-Anmeldung auch Admin im Panel und in Mastodon; den letzten RootAdmin
+                    (RootAdmins werden über die GhostID-Anmeldung auch Admin im Panel und in Mastodon; den letzten RootAdmin
                     entfernt nur „-d @name --force“; in der Zentrale → 🖥 Server → 👑 RootAdmin können RootAdmins das auch – mit Passwort + 2FA + Server-Code)
                     (Alias: ghostnode superuser … – der alte Name funktioniert weiter)
            besitzerin [NAME|--entfernen]   👑 Besitzerin der Webseite eintragen (nur im Terminal): darf alles, was RootAdmins dürfen
@@ -187,7 +187,7 @@ ${b}Einstellungen${z}
   firewall [status|auf <port[-port]> <tcp|udp|beide> [kommentar] [--von=CIDR]|zu <port[-port]> <tcp|udp|beide>|sync|pelican [an|aus]]
                     🧱 Ports freigeben/schließen (ufw + Docker-Kette für Spielserver); SSH, 80, 443 und eigene Dienst-Ports sind geschützt;
                     pelican an|aus = Ports der Pelican-Server automatisch freigeben (Standard: an, jede Minute abgeglichen)
-  sso [status|admin-sync]   GhostNode-Anmeldung der Dienste · RootAdmin → Admin jetzt abgleichen (sonst alle 10 min)
+  sso [status|admin-sync]   GhostID-Anmeldung der Dienste · RootAdmin → Admin jetzt abgleichen (sonst alle 10 min)
   avatare [status|sync]     Profilbilder der Webseite → Mastodon + Gameserver-Panel (GhostNode ist die einzige Quelle; sonst automatisch)
   bann [status|sync]        GhostNode-Bann → Mastodon: sperren/entsperren, Löschung nach der Frist (sonst automatisch jede Minute)
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
@@ -195,7 +195,7 @@ ${b}Einstellungen${z}
            theme [an|aus]                          GhostNode-Look im Panel (Standard: an)
            wartung [an|aus|status]                 Wartungsmodus des Panels (503 für Besucher); „aus“ hilft nach einem abgebrochenen Update
            subuser-picker [an|aus]                 Unterbenutzer aus vorhandenen Panel-Konten wählen (Suche ohne E-Mail; Standard: an)
-           sso [an|aus|status]                     Anmeldung nur über GhostNode (automatisch, Standard: an) – Notzugang /login?lokal=1
+           sso [an|aus|status]                     Anmeldung nur über GhostID (automatisch, Standard: an) – Notzugang /login?lokal=1
            grenzen [status|sync]                   Grenzen je Rolle (Server, CPU, RAM, Platte) ins Panel; Server ohne Panel-Recht sperren
   wings [status|update|config|tls|firewall|backup|check|start|stop|restart|logs|remove]
                     🎮 Zweiter Knoten „nur Wings“ (Gameserver ohne Webseite; das Panel läuft auf dem ersten Server): Konfiguration aus dem Panel
@@ -208,7 +208,7 @@ ${b}Einstellungen${z}
            bauen                                   GhostNode-Fork nur bauen (20–30 min), ohne umzuschalten
            abzeichen | farben                      Abzeichen-Emojis (:gn_admin: …) einspielen · Rollen-Farben (Admin rot, Moderator grün …; „rollen“ = Abgleich mit der Webseite)
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
-                                                   /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
+                                                   /auth/sign_in?lokal=1) · eigenes Konto mit der GhostID verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
            zahlen | benutzer suche TEXT|antraege|rolle NAME admin|moderator|keine|sperren|entsperren|bestaetigen|freigeben NAME
                                                    🧩 Konten verwalten (wie Zentrale → Dienste; nie Owner, nie Rollen des Webseiten-Abgleichs)
@@ -216,16 +216,16 @@ ${b}Einstellungen${z}
            fetcher [status|an [@konto …] [--neu]|aus [@konto …]]   🤖 FediFetcher: holt fehlende Antworten/Beiträge (nur lesen, alle 15 min;
                                                    Vorgabe Konto der Besitzerin; Not-Aus/Wartung der Webseite → übersprungen)
   docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
-                    verschlüsselte Texte, Tabellen, Whiteboards, Formulare, Kanban, Code) mit „Mit GhostNode anmelden“ (Recht docs.access) – optional
+                    verschlüsselte Texte, Tabellen, Whiteboards, Formulare, Kanban, Code) mit „Mit GhostID anmelden“ (Recht docs.access) – optional
        admin add|entfernen '[name@docs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)
-       quota [MB] [--upload=MB] · office an|aus · sso nur|offen   Speicher je Konto · Tabellen/Word/Präsentationen · nur GhostNode-Konten
+       quota [MB] [--upload=MB] · office an|aus · sso nur|offen   Speicher je Konto · Tabellen/Word/Präsentationen · nur GhostIDs
        supporter [status|sync]              mehr Speicher für Supporter (Webseiten-Rolle + eingetragener CryptPad-Schlüssel), stündlich vom Agent
                                             abgeglichen; Regeln der Besitzerin in der CryptPad-Verwaltung gehen immer vor
        theme an|aus|status                  GhostNode-Look in CryptPad (Farben dunkel + hell, Zeichen, Favicon, Startseitentexte; Standard an)
   nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …]   ☁️ Nextcloud auf cloud.<domain> – optional
                     (Docker Compose, offizielles Abbild fest per Tag + Digest, eigene Datenbank in der MariaDB, Daten lokal in /var/lib/ghostnode-nextcloud;
                     update = Backup → Wartung → Sicherungspunkt → neue Version → Prüfung, sonst Rücknahme; nie mehr als eine Hauptversion)
-       sso [an|aus|status]                  Anmeldung nur über GhostNode (automatisch, Standard: an; Recht cloud.access) – Notzugang /login?direct=1
+       sso [an|aus|status]                  Anmeldung nur über GhostID (automatisch, Standard: an; Recht cloud.access) – Notzugang /login?direct=1
        speicher [status|an --host=H --user=U [--port=23]|aus]   Storage Box als „Externer Speicher“ (SFTP) – nur mit EIGENEM Sub-Account,
                                             nie dem Backup- oder Zusatzspeicher-Zugang; Inhalte nicht im täglichen Backup
        sync [jetzt|alle|status]             Zugang abgleichen (sonst alle 10 min): ohne Recht cloud.access → Konto deaktiviert + App-Passwörter weg,
@@ -275,7 +275,7 @@ ${b}Einstellungen${z}
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
        programme [status|an|aus]            📱 Mail-Programme: IMAP 993, POP3 995, SMTP 587/465 auf mail.<domain> (Dovecot) – Anmeldung
                                             mit App-Passwörtern aus dem Postfach der Webseite, nie mit dem Webseiten-Passwort
-       webmail [status|an|aus|update]       🌐 Webmailer Roundcube unter https://mail.<domain>/ – Anmeldung über „Mit GhostNode anmelden“
+       webmail [status|an|aus|update]       🌐 Webmailer Roundcube unter https://mail.<domain>/ – Anmeldung über „Mit GhostID anmelden“
   mailcow [status|install|update|sync|import|umschalten|zurueck|logs|remove]
                     ✉️ Mailcow statt eigenem Mail-Stack, in Stufen: install = läuft parallel (nur 127.0.0.1), sync = Postfächer aus den
                     Webseiten-Konten, import = alte Mails übernehmen, umschalten = Mailcow bekommt 25/465/587/993/995/4190 (braucht ein
@@ -317,7 +317,7 @@ $(sa_sources_help)
                     „aus“ stellt Ubuntus Bild genau wieder her; install/update schalten es ein, außer es wurde mit „aus“ abgewählt
   videocheck [status|test|an|aus]  🎥 Video-Hilfe der 18+-Prüfung per Ausweis: wertet Einzelbilder LOKAL aus („Aufgabe erfüllt“ als Hinweis,
                     Gesichtsabgleich, Alter aus dem Geburtsdatum) – gehärteter Dienst ohne Netz; nur eine Hilfe, Verified 18+ vergibt die Besitzerin
-  loginip [status|an IP [--vorbereiten]|aus]  🔐 eigene Login-IP nur für die GhostNode-Anmeldung (VRC-Nexus-Anmeldefenster bei DNS-Ausfall):
+  loginip [status|an IP [--vorbereiten]|aus]  🔐 eigene Login-IP nur für die GhostID-Anmeldung (VRC-Nexus-Anmeldefenster bei DNS-Ausfall):
                     nginx reicht dort nur die Anmelde-Pfade der Hauptdomain durch, ufw + Docker sperren alles außer 80/443 (auch SSH – SSH über
                     die Haupt-IP); Vorgabe aus, „aus“ entfernt alles; --vorbereiten = nur Firewall, bevor die IP per netplan auf die Schnittstelle
                     kommt; nie die Haupt-IP (wird sie es später, entfernt update alle Regeln und warnt)
@@ -338,7 +338,7 @@ ${b}Notfall & Umzug${z}
 
 ${b}Einrichtung${z}
   install           alles einrichten (fragt nach Domain, E-Mail und Schlüsseln)
-  install --rolle=panel   zusätzlich das Gameserver-Panel (Pelican) einrichten
+  install --rolle=panel   zusätzlich das GhostServers (Pelican) einrichten
   install --rolle=social  zusätzlich Mastodon (social.<domain>) einrichten
   install --rolle=wings --fqdn=node2.<domain> [--panel=https://panel.<domain>] [--ports=25565-25600,27015-27030] [--email=ADRESSE]
                     ganzer Server nur als Gameserver-Knoten (Docker + Wings, ohne Webseite/Datenbank/Mail) – siehe server/ROOTSERVER.md
@@ -562,7 +562,7 @@ for a in "$@"; do
         --force|--neu) ;;   # für olddb
         --auto) AUTO_RUN=1 ;;   # 9.4: vom Cron (Auto-Update) – nur mit eingerichteter Signaturprüfung
         --unsigned) [ -t 0 ] || die "--unsigned nur im Terminal (von Hand)."; GN_ALLOW_UNSIGNED=1 ;;   # 9.4: bewusst ohne Signaturprüfung aktualisieren
-        --rolle=*) ROLLE_OPT=${a#--rolle=} ;;   # install --rolle=panel|social → zusätzlich Gameserver-Panel (Pelican) bzw. Mastodon
+        --rolle=*) ROLLE_OPT=${a#--rolle=} ;;   # install --rolle=panel|social → zusätzlich GhostServers (Pelican) bzw. Mastodon
         --rolle) _rolle_next=1 ;;
         -h|--help) show_help; exit 0 ;;
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
@@ -753,7 +753,7 @@ case "$CMD" in
         want web  && setup_olddb
         want web  && setup_pma   # phpMyAdmin nur mit MariaDB/MySQL (sonst Hinweis)
         want web  && { upk_web_setup || warn "Freigabe-Seite nicht eingerichtet – erneut: $0 update"; }   # ⬆️ https://freigabe.<domain> (statisch, Update-Freigabe per Passkey)
-        want web  && { upl_web_setup || warn "GhostNode Upload nicht eingerichtet – erneut: $0 update"; }   # 📤 https://up.<domain> (statisch, Bilder der Webseite)
+        want web  && { upl_web_setup || warn "GhostDrop nicht eingerichtet – erneut: $0 update"; }   # 📤 https://up.<domain> (statisch, Bilder der Webseite)
         want web  && [ "$RUN_MODE" = systemd ] && setup_live
         want hr   && setup_hr
         want bot  && setup_bot
@@ -793,7 +793,7 @@ case "$CMD" in
         want web && voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
         want web && { upk_web_setup || warn "Freigabe-Seite nicht eingerichtet – Details: $0 freigabe"; }   # ⬆️ https://freigabe.<domain> (statisch, Update-Freigabe per Passkey)
-        want web && { upl_web_setup || warn "GhostNode Upload nicht eingerichtet – Details: $0 check"; }   # 📤 https://up.<domain> (statisch, Bilder der Webseite)
+        want web && { upl_web_setup || warn "GhostDrop nicht eingerichtet – Details: $0 check"; }   # 📤 https://up.<domain> (statisch, Bilder der Webseite)
         want web && ig_configured && { ig_update || warn "Instagram-Modul: nicht aktualisiert – Details: $0 instagram status"; }   # 9.6: nur wenn eingerichtet (Deploy-Key + Quelle)
         want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle: nicht (vollständig) aktualisiert – Details: $0 fdroid status"; }   # 9.6: nur wenn eingerichtet (ghostnode fdroid init)
         want web && [ "$RUN_MODE" = systemd ] && vchk_auto   # 🎥 Video-Hilfe der 18+-Prüfung: feste Pakete/Modelle, gehärteter Dienst (abgewählt mit „videocheck aus“ → bleibt aus)
@@ -819,7 +819,7 @@ case "$CMD" in
         { want web && want postfach && declare -F mp_update >/dev/null; } && { mp_update || true; }   # 9.6: Mail-Programme/Webmail – nur, wenn eingeschaltet (feste Roundcube-Version)
         if pel_installed; then ( pel_install ) || warn "Gameserver-Panel: Update übersprungen/fehlgeschlagen – Details: $0 pelican install"; fi   # nur wenn eingerichtet: feste Versionen, Backup vor Updates (eigene Subshell: Fehler stoppen das übrige Update nicht)
         if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update übersprungen/fehlgeschlagen – Details: $0 mastodon install"; fi   # nur wenn eingerichtet: feste Abbilder, Backup vor Versionswechsel
-        if docs_installed; then ( docs_install ) || warn "Dokumente (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
+        if docs_installed; then ( docs_install ) || warn "GhostPad (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
         if nc_installed; then ( nc_install ) || warn "Nextcloud: Update übersprungen/fehlgeschlagen – Details: $0 nextcloud status"; fi
         if pxf_installed; then ( pxf_install pflege ) || warn "Pixelfed: Pflege fehlgeschlagen – Details: $0 pixelfed status"; fi   # 📸 nur Einstellungen/Dienste – den Pixelfed-Stand wechselt nur „ghostnode pixelfed update“   # nur wenn eingerichtet: feste Abbilder, Backup + Sicherungspunkt + Rücknahme
         if mx_installed; then ( mx_install pflege ) || warn "GhostChat: Pflege fehlgeschlagen – Details: $0 matrix status"; fi   # 💬 nur Einstellungen/Dienste – den Stand wechselt nur „ghostnode matrix update“

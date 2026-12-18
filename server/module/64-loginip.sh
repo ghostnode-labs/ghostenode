@@ -83,7 +83,7 @@ lip_proxy() {   # Weitergabe an Apache wie beim Haupt-Block, plus fester Kopf X-
 lip_nginx_text() {   # lip_nginx_text IP → Server-Blöcke für die Login-IP (Hauptdomain, gleiches Zertifikat; nur die Anmelde-Pfade)
     local ip=$1 h2l='' h2o='' d=${DOMAIN:?}
     if declare -F nginx_h2_listen >/dev/null; then h2l=$(nginx_h2_listen); h2o=$(nginx_h2_on); fi
-    echo "# erzeugt von ghostnode-root.sh (Block gn-loginip) – Login-IP $ip: nur die GhostNode-Anmeldung (nicht von Hand ändern,"
+    echo "# erzeugt von ghostnode-root.sh (Block gn-loginip) – Login-IP $ip: nur die GhostID-Anmeldung (nicht von Hand ändern,"
     echo "# wird von „ghostnode loginip an“ und „ghostnode update“ neu geschrieben). Für Verbindungen an $ip gelten NUR diese Blöcke."
     echo "server {"
     echo "    listen $ip:$LIP_HTTP_PORT default_server;"
@@ -397,7 +397,7 @@ lip_on() {   # ghostnode loginip an IP [--vorbereiten]
     local ip=$1 mode=${2:-} old rc=0 u=0
     [ "${FRONT:-nginx}" = nginx ] || { die "Login-IP geht nur mit nginx vorne (FRONT=$FRONT)."; return 1; }
     [ -n "${DOMAIN:-}" ] || { die "Keine Domain eingerichtet – zuerst: ghostnode install"; return 1; }
-    step "Login-IP $ip (nur GhostNode-Anmeldung)$([ "$mode" = vorbereiten ] && echo ' – vorbereiten: nur Firewall')"
+    step "Login-IP $ip (nur GhostID-Anmeldung)$([ "$mode" = vorbereiten ] && echo ' – vorbereiten: nur Firewall')"
     lip_check_ip "$ip" "$mode" || return 1
     [ -n "$LIP_IFC" ] || mode=vorbereiten   # liegt sie schon auf der Schnittstelle, ist „--vorbereiten“ ein normales „an“
     old=$(lip_conf_ip)

@@ -20,7 +20,7 @@ Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnod
 | `hr` | HypeRate-Weiterleitung (Node.js, ohne Pakete) | `https://hr.<domain>` |
 | `bot` | GhostNode-Discord-Bot mit Web-Dashboard | `https://discord.<domain>` |
 | `turn` | TURN/STUN (coturn) für Anrufe im Nexus-Chat. Die Zugangsdaten erzeugt die Webseite je Konto. | `turn.<domain>:3478 / 5349` |
-| `voice` | Mumble-Sprachserver + Voice-Authenticator (Anmeldung nur mit GhostNode-Konto, siehe „Sprachräume“) | `voice.<domain>:64738` |
+| `voice` | Mumble-Sprachserver + Voice-Authenticator (Anmeldung nur mit GhostID, siehe „Sprachräume“) | `voice.<domain>:64738` |
 | `tls` | Let's-Encrypt-Zertifikat für alle Namen mit automatischer Verlängerung (gilt auch für coturn, Mumble und FTPS) | – |
 | `fw` | Firewall (ufw), fail2ban, automatische Sicherheitsupdates | – |
 | `web`, `db`, `ftp`, `mail`, `cron` | nur Rolle `alles`: Webseite, MariaDB, Poster-FTPS, Mailversand, Aufgabenplaner alle 5 min | `https://<domain>` |
@@ -37,7 +37,7 @@ Bei Rolle `dienste` zeigen `<domain>`/`www` weiter auf Plesk.
 Stehen die Einträge noch nicht, läuft trotzdem alles. Die Zertifikate holst du später mit `… certs`.
 Für den öffentlichen Mailserver (optional, `ghostnode mail an`) zeigt `ghostnode mail dns` die nötigen Einträge (MX, `mail.<domain>`, SPF, DKIM, DMARC).
 Für die Mail-Programme (optional, `ghostnode mail programme an`) kommen freiwillig `autoconfig.<domain>` und `autodiscover.<domain>` dazu (automatische Einrichtung in Thunderbird/Outlook).
-Für 📤 GhostNode Upload (Bilder teilen, siehe unten) kommt `up.<domain>` dazu – ohne den Eintrag bleibt der Upload aus.
+Für 📤 GhostDrop (Bilder teilen, siehe unten) kommt `up.<domain>` dazu – ohne den Eintrag bleibt der Upload aus.
 
 ## Einrichten
 
@@ -167,7 +167,7 @@ ghostnode freigabe sperre [status|an|aus] # Update-Sperre (setzt der Agent bei N
 
 **Grenzen (ehrlich):** Die Freigabe-Seite zeigt die Commit-Liste aus dem git des Servers – also das, was auf dem Zweig bei GitHub liegt. Wer dort schreiben kann, kann Commits ablegen; die Seite zeigt deren Betreffzeilen, nicht den ganzen Code. Vor der Freigabe die Liste prüfen; das signierte Tag vom PC (Code lokal angesehen) bleibt der stärkere Weg. Not-Aus sieht der Agent über die Webseite: wird er innerhalb derselben Minute wieder ausgeschaltet, kann der Agent ihn verpassen (dann hilft `ghostnode freigabe sperre an`). Wer root hat, kann alles ändern – gewollt.
 
-## GhostNode Upload (📤 `up.<DOMAIN>`, Bilder teilen)
+## GhostDrop (📤 `up.<DOMAIN>`, Bilder teilen)
 
 **Wozu:** eigener Bild-Host wie directupload.eu. Hochladen auf der Webseite (`upload.php`, nur angemeldet), ausgeliefert **nur** von `https://up.<DOMAIN>` – einer eigenen Herkunft ohne die Cookies der Webseite (das Sitzungs-Cookie `__Host-GHOSTNODE` gilt nur für die Hauptdomain).
 
@@ -179,7 +179,7 @@ ghostnode freigabe sperre [status|an|aus] # Update-Sperre (setzt der Agent bei N
 
 **Einrichten:** DNS `up.<DOMAIN>` (A/AAAA) auf den Server, dann `ghostnode update` (holt höchstens einmal am Tag das Zertifikat nach, sonst `ghostnode certs`). Danach in der Zentrale → 📤 Upload Grenzen einstellen und der Moderation das Recht **`upload.moderate`** geben.
 
-**Was die Webseite prüft (inc/modules/upload.php):** Art an den ersten Bytes + Dekodieren (nur PNG, JPEG, WebP, GIF – PDF bewusst nicht), SVG/HTML/alles andere abgelehnt, Kantenlänge/Pixelzahl vor dem Dekodieren (Dekompressionsbomben). Bilder werden mit GD **neu kodiert** (EXIF/GPS weg, JPEG-Ausrichtung angewendet); GIFs vollständig neu erzeugt (jedes Einzelbild mit eigenem LZW-Dekoder dekodiert und neu kodiert, Einzelbilder müssen im Bild liegen; Animation bleibt). Kontingent je Rolle, Tagesgrenze, Bremse je Konto und IP, Not-Aus/Wartung/Pause sperren neue Uploads. Melden ohne Anmeldung (Honigtopf + Zeitprüfung), ab N Meldungen automatisch gesperrt (IPv6 je /64; nach einer Freigabe nur noch angemeldete Meldende mit doppelter Schwelle; höchstens M automatische Sperren je Stunde). Gesperrte Dateien löscht nur die Moderation; nach Ablauf bleiben sie 30 Tage in der Quarantäne. Upload-IP nur als HMAC, nach 30 Tagen geleert. Aufgabe „📤 GhostNode Upload“ löscht Abgelaufenes (danach 410, nach 90 Tagen 404).
+**Was die Webseite prüft (inc/modules/upload.php):** Art an den ersten Bytes + Dekodieren (nur PNG, JPEG, WebP, GIF – PDF bewusst nicht), SVG/HTML/alles andere abgelehnt, Kantenlänge/Pixelzahl vor dem Dekodieren (Dekompressionsbomben). Bilder werden mit GD **neu kodiert** (EXIF/GPS weg, JPEG-Ausrichtung angewendet); GIFs vollständig neu erzeugt (jedes Einzelbild mit eigenem LZW-Dekoder dekodiert und neu kodiert, Einzelbilder müssen im Bild liegen; Animation bleibt). Kontingent je Rolle, Tagesgrenze, Bremse je Konto und IP, Not-Aus/Wartung/Pause sperren neue Uploads. Melden ohne Anmeldung (Honigtopf + Zeitprüfung), ab N Meldungen automatisch gesperrt (IPv6 je /64; nach einer Freigabe nur noch angemeldete Meldende mit doppelter Schwelle; höchstens M automatische Sperren je Stunde). Gesperrte Dateien löscht nur die Moderation; nach Ablauf bleiben sie 30 Tage in der Quarantäne. Upload-IP nur als HMAC, nach 30 Tagen geleert. Aufgabe „📤 GhostDrop“ löscht Abgelaufenes (danach 410, nach 90 Tagen 404).
 
 **Grenzen (ehrlich):** Die Dateien sind nicht im täglichen Server-Backup (sie laufen ab und können groß werden). Nur mit nginx vorne.
 
@@ -206,7 +206,7 @@ ghostnode firewall sync                                    # alles neu abgleiche
 
 ## Login-IP (🔐 `ghostnode loginip`)
 
-Eine **zusätzliche** IPv4-Adresse des Servers nur für die GhostNode-Anmeldung. Die VRC-Nexus-App öffnet bei einem DNS-Ausfall ihr
+Eine **zusätzliche** IPv4-Adresse des Servers nur für die GhostID-Anmeldung. Die VRC-Nexus-App öffnet bei einem DNS-Ausfall ihr
 Anmeldefenster über diese IP (TLS-Name/Host = Hauptdomain, Zertifikat wird geprüft); alle anderen App-Verbindungen nutzen die Haupt-IP.
 Vorgabe **aus** – ohne `an` passiert nichts.
 
@@ -287,9 +287,9 @@ ghostnode zweitdomain aus              # nginx-Block, PHP-Umgebung und Mastodon-
 - **Mail:** wird **nicht** automatisch eingerichtet. `status` gibt MX-, SPF-, DMARC-Einträge und den DKIM-Hinweis (`ghostnode mailcow domain <domain>`) aus.
 - Tests: `tools/tests/zweitdomain_root_test.sh` (Attrappen + echter `nginx -t`), PHP: `tools/tests/webauthn_test.php`.
 
-## Sprachräume (Voice 2.0): Mumble mit GhostNode-Konto
+## Sprachräume (Voice 2.0): Mumble mit GhostID
 
-Mumble-Kanäle sind die Sprachräume von VRC Nexus. Anmelden kann sich nur, wer ein GhostNode-Konto hat – über VRC Nexus mit einem
+Mumble-Kanäle sind die Sprachräume von VRC Nexus. Anmelden kann sich nur, wer eine GhostID hat – über VRC Nexus mit einem
 kurzlebigen Einmal-Token der Webseite. Gäste gibt es nicht. Plan: `docs/VOICE2-PLAN.md` im App-Repo (`vrc_nexus`).
 
 **Was das Script einrichtet** (`install`, jedes `update`, nach `certs`):
@@ -304,7 +304,7 @@ kurzlebigen Einmal-Token der Webseite. Gäste gibt es nicht. Plan: `docs/VOICE2-
 Fehlt `python3-zeroc-ice` in der Paketquelle, warnt das Script deutlich. Mumble bleibt dann gesperrt (nur SuperUser), bis das Paket da ist und `ghostnode update` läuft.
 
 **Wie die Anmeldung läuft:**
-1. VRC Nexus holt mit dem GhostNode-Konto `api.php?r=voice/token` → Token `gnv1.<payload>.<mac>` (120 s gültig, an `voice.<domain>` gebunden).
+1. VRC Nexus holt mit der GhostID `api.php?r=voice/token` → Token `gnv1.<payload>.<mac>` (120 s gültig, an `voice.<domain>` gebunden).
 2. murmur fragt den Authenticator (`authenticate`). Der prüft das Token **offline**: HMAC-SHA256 in konstanter Zeit, Ablauf, Host, Format.
 3. Einmal-Nutzung: Die jti wird lokal gemerkt und bei der Webseite eingelöst (`voice/sync` `op=consume`). Ist die Webseite nicht erreichbar → **abgelehnt** (fail closed).
 4. Angenommen: Mumble-ID = 1 000 000 + GhostNode-ID, Anzeigename von der Webseite, Gruppen `gn_user`, `gn_admin`, `gn_mod`, `gn_role_<id>`, `gn_club_<id>[_mod]`, `gn_vrcg_…`, `gn_v18`.
@@ -652,13 +652,13 @@ ghostnode mastodon status | logs | update | remove [--daten-loeschen]
 - **Dateien:** Compose `/opt/ghostnode/mastodon`, Daten `/var/lib/ghostnode-mastodon` (`postgres17/`, `redis/`, `system/` = Medien), Dienst `ghostnode-mastodon.service`, Protokoll der Einrichtung `/var/log/ghostnode-mastodon.log` (0600). Täglich 05:23 räumt `tootctl media remove --days 14` und `preview_cards remove --days 30` fremde Medien auf.
 - **Geheimnisse:** `/etc/ghostnode/mastodon.env` (0600, einmal erzeugt, nie überschrieben: `SECRET_KEY_BASE`, `ACTIVE_RECORD_ENCRYPTION_*` über `bin/rails db:encryption:init`, VAPID-Schlüssel über `mastodon:webpush:generate_vapid_key`, zufälliges Datenbank-Passwort) und `mastodon-db.env` (nur für den PostgreSQL-Container). Nichts davon erscheint auf dem Bildschirm, in Protokollen oder im Git. `OTP_SECRET` braucht Mastodon 4.7 bei neuen Servern nicht mehr. **Diese Schlüssel nie ändern** – sonst sind verschlüsselte Daten verloren.
 - **Mail:** Ist der Mailversand des Servers eingerichtet (`SMTP_*` in `secrets.env`), übernimmt das Script den Zugang einmal nach `mastodon.env` (`SMTP_SERVER`, `SMTP_LOGIN` …). Sonst dort `SMTP_*` von Hand eintragen und `ghostnode mastodon update` ausführen – ohne Mail gibt es keine Bestätigungs-E-Mails (offene Registrierung erst danach).
-- **Mit GhostNode anmelden (optional):** Läuft die Webseite auf diesem Server und hat `social.<domain>` ein Zertifikat, legt das Script auf der Webseite die OIDC-App „🐘 GhostNode-Mastodon“ an (eigene client_id neben der Panel-App) und trägt `OIDC_*` in `mastodon.env` ein. Anmelden dürfen nur Konten mit dem Recht **`social.access`** (Admin → Rollen) und Zwei-Faktor auf der Webseite; beim ersten Mal legt Mastodon dabei ein Konto an (auch bei geschlossener Registrierung – das Recht ist die Schranke). Die E-Mail bestätigt Mastodon selbst. Mastodons eigene Anmeldung bleibt.
+- **Mit GhostID anmelden (optional):** Läuft die Webseite auf diesem Server und hat `social.<domain>` ein Zertifikat, legt das Script auf der Webseite die OIDC-App „🐘 GhostNode-Mastodon“ an (eigene client_id neben der Panel-App) und trägt `OIDC_*` in `mastodon.env` ein. Anmelden dürfen nur Konten mit dem Recht **`social.access`** (Admin → Rollen) und Zwei-Faktor auf der Webseite; beim ersten Mal legt Mastodon dabei ein Konto an (auch bei geschlossener Registrierung – das Recht ist die Schranke). Die E-Mail bestätigt Mastodon selbst. Mastodons eigene Anmeldung bleibt.
 - **Rollen aus der Webseite (9.6):** `ghostnode mastodon rollen` (und jede Minute im Agent über `ghostnode mastodon auto`: Hash des Soll-Stands, spätestens alle 5 Minuten voll – neue Konten über die Anmeldung). Webseite → Mastodon-Rolle: Recht **`social.moderate`** → Moderator, Administrator-Systemrolle → Admin, Besitzerin (`page_is_site_owner`) → Owner; die Namen stehen in der Einstellung `mstdn_role_map` (Admin → Server → Mastodon-Karte, nur RootAdmins). Das Skript (`MSTDN_ROLES_RB`, `rails runner`) fasst **nur Konten mit einer GhostNode-Identität** an (`provider=openid_connect`, `uid=sub`), vergibt nur, wenn die Rolle höher ist als die vorhandene, entzieht **nur selbst Vergebenes** (zurück auf die vorherige Rolle, Zustand `/etc/ghostnode/mastodon-roles.json`, 0600), entzieht nie den letzten Owner und verlangt die Mastodon-Positionen Moderator 10 / Admin 100 / Owner 1000 (sonst Fehler, nichts vergeben). Es läuft neben dem RootAdmin-Abgleich „Admin“ (`ghostnode sso`); beide ändern nur, was sie selbst vergeben haben.
-- **Altersfrage statt Verified 18+ (9.6, Besitzerin 2026-12-04):** Vor der ersten Mastodon-Anmeldung über GhostNode fragt die Webseite (`oauth.php`, nur für die Mastodon-App) „Bist du mindestens 18 Jahre alt?“. Ja → je Konto gemerkt. Nein → Konto dauerhaft „unter 18 – kein Mastodon“ (Admin kann in der Karte zurücksetzen) und die Verbindung wird **nur als HMAC** (Schlüssel `crypto_key('mstdn')`, IPv6 nur die ersten 64 Bit) für `mstdn_ip_days` Tage (Vorgabe 90, in der Karte einstellbar) für die Mastodon-Anmeldung gesperrt; die Sperre trifft nur Konten, die noch nicht mit „Ja“ bestätigt wurden. Liste/Zähler/Entfernen in der Karte, alles im Audit-Log (ohne IP). Die Antwort schaltet **nirgends** Verified 18+ oder 🔞 frei. Solange „Mit GhostNode anmelden“ an ist, sperrt nginx Mastodons Selbst-Registrierung (`/auth/sign_up` → Anmeldeseite, `POST /auth` und `/api/v1/accounts` → 403; Passwort-/Konto-Änderungen bestehender Konten bleiben), neue Konten kommen nur über die Webseite.
+- **Altersfrage statt Verified 18+ (9.6, Besitzerin 2026-12-04):** Vor der ersten Mastodon-Anmeldung über GhostID fragt die Webseite (`oauth.php`, nur für die Mastodon-App) „Bist du mindestens 18 Jahre alt?“. Ja → je Konto gemerkt. Nein → Konto dauerhaft „unter 18 – kein Mastodon“ (Admin kann in der Karte zurücksetzen) und die Verbindung wird **nur als HMAC** (Schlüssel `crypto_key('mstdn')`, IPv6 nur die ersten 64 Bit) für `mstdn_ip_days` Tage (Vorgabe 90, in der Karte einstellbar) für die Mastodon-Anmeldung gesperrt; die Sperre trifft nur Konten, die noch nicht mit „Ja“ bestätigt wurden. Liste/Zähler/Entfernen in der Karte, alles im Audit-Log (ohne IP). Die Antwort schaltet **nirgends** Verified 18+ oder 🔞 frei. Solange „Mit GhostID anmelden“ an ist, sperrt nginx Mastodons Selbst-Registrierung (`/auth/sign_up` → Anmeldeseite, `POST /auth` und `/api/v1/accounts` → 403; Passwort-/Konto-Änderungen bestehender Konten bleiben), neue Konten kommen nur über die Webseite.
 - **IFTAS-Sperrliste (9.6, Besitzerin 2026-12-04, standardmäßig an):** `ghostnode mastodon sperrliste [status|jetzt|an|aus|probelauf]`, täglich automatisch (Agent). Quelle `https://about.iftas.org/wp-content/uploads/2025/10/iftas-dni-latest.csv` (IFTAS „Do Not Interact“, Mastodon-Importformat, Quelle in der Zentrale änderbar, nur https), Abrufdatum der Dokumentation 2026-12-04. **Lizenz/Nutzungsbedingungen der Liste sind ungeklärt (offen)** – es werden nur Domain und Wirkung übernommen, nichts weiterverteilt, in der Zentrale abschaltbar. Grenzen: Datei ≤ 5 MB, ≤ 20 000 Einträge (sonst Abbruch ohne Änderung), ≤ 500 neue Sperren je Lauf, ungültige Domains/Wirkungen und die eigene Domain werden übersprungen. **Die Liste ist in Mastodon schon von Hand importiert:** Der erste Lauf legt nichts doppelt an und übernimmt vorhandene Sperren, die genau einem Eintrag entsprechen (Wirkung + Medien/Meldungen/verschleiern), als „von IFTAS verwaltet“ – nur im eigenen Zustand (`/etc/ghostnode/mastodon-iftas.json`, 0600, mit Fingerabdruck), Mastodon bleibt dabei unverändert. Danach: neue Einträge kommen dazu; ändert IFTAS eine verwaltete Sperre, folgt sie; streicht IFTAS eine Domain, wird sie nur aufgehoben, wenn sie verwaltet ist **und** unverändert (von Hand geänderte Sperren werden freigegeben, nie angefasst); mehr als 25 % (mindestens 50) Aufhebungen auf einmal werden zurückgehalten (Schutz vor leerer/zerstörter Liste). Von Hand gesetzte Sperren bleiben immer unberührt. `probelauf` zeigt den Unterschied ohne Änderung. Protokoll: `/var/log/ghostnode-mastodon-iftas.log` und Audit-Log der Webseite.
 - **Hooks für den Bann-Abgleich (9.6):** `mstdn_account_suspend <oidc-sub> <grund> [loeschen_ab=YYYY-MM-DD|nie]` sperrt das verknüpfte Mastodon-Konto (`Account#suspend!`) und entfernt Mastodons eigenen Löschauftrag; die Löschung startet erst, wenn `loeschen_ab` erreicht ist (`mstdn_account_delete_due`, jede Minute im Agent; Mastodons `Admin::AccountDeletionWorker`), bei `nie`/temporären Sperren nie. `mstdn_account_unsuspend <oidc-sub>` hebt **nur** Sperren auf, die dieser Hook gesetzt hat (Zustand `/etc/ghostnode/mastodon-suspend.json`, 0600); ist die Löschung schon gestartet, gibt es keine Wiederherstellung (Rückgabe 1, Hinweis). Von Hand gesperrte Konten bleiben unberührt. Rückgabe: 0 = ok/kein Mastodon-Konto, 1 = Fehler/Mastodon nicht erreichbar, 2 = Aufruf falsch. Dieselben Hooks von außen: `ghostnode mastodon konto sperren SUB GRUND [YYYY-MM-DD|nie]` · `konto freigeben SUB` · `konto faellig`.
 - **🤖 FediFetcher (optional, Besitzerin 2026-12-07):** `ghostnode mastodon fetcher [status|an [@konto …] [--neu]|aus [@konto …]]`. Holt fehlende Antworten auf Beiträge der Startseite (200), neueste Beiträge neu gefolgter/folgender Konten (je 80, je Konto 40 Beiträge, mit Antworten), Konten aus Folge-Anfragen (80) und Benachrichtigungen (letzte Stunde) in die eigene Instanz – nur über die Mastodon-API (Suche/Auflösen). Programm: [FediFetcher](https://github.com/nanos/FediFetcher) **v8.2.5**, Commit `0ffc9879b32c499fa43c34938541e16dd631bf97` (`FF_VERSION`/`FF_COMMIT` oben in `server/module/59-fedifetcher.sh`); Python-Abhängigkeiten mit SHA-256 je Datei in `server/fedifetcher/requirements-v8.2.5.txt` (`pip --require-hashes --only-binary=:all:`, Datei selbst per `FF_REQ_SHA256` festgelegt; Commit und Abhängigkeiten werden beim Bau geprüft, sonst Abbruch ohne Änderung). Code root-eigen und nur lesbar in `/opt/ghostnode/fedifetcher/<version>` (Git-Checkout + venv), Python ≥ 3.11, amd64/arm64.
-  - **Konten:** nur lokale, aktive, nicht gesperrte Konten, keine Bots (fremde Domains werden abgelehnt). Ohne `@konto` das Konto der Besitzerin (über „Mit GhostNode anmelden“ verknüpft, Rolle Owner im Rollen-Abgleich) – sonst muss ein Konto angegeben werden.
+  - **Konten:** nur lokale, aktive, nicht gesperrte Konten, keine Bots (fremde Domains werden abgelehnt). Ohne `@konto` das Konto der Besitzerin (über „Mit GhostID anmelden“ verknüpft, Rolle Owner im Rollen-Abgleich) – sonst muss ein Konto angegeben werden.
   - **Zugang:** eine Doorkeeper-App „GhostNode Fetcher“ (einmal, ID in `/etc/ghostnode/fedifetcher.conf`) und je Konto ein Token mit genau `read:search read:statuses read:accounts read:follows read:lists read:notifications` – kein `write:`, kein `admin:` (die Option `reply-interval-in-hours` mit `admin:read:accounts` wird nicht benutzt). Das Token steht **nur** in `/etc/ghostnode/fedifetcher/<konto>.json` (0600 root, Ordner 0700); der Dienst bekommt die Datei über systemd `LoadCredential=` – nie in argv, Umgebung, Status oder Protokoll (Ausgaben werden geschwärzt). `aus` widerruft das Token in Mastodon und löscht Timer, Datei und Zustand; ist Mastodon nicht erreichbar, bleibt der Widerruf offen (Status/Check melden ihn, `update` holt ihn nach). `an … --neu` erzeugt ein neues Token (das alte wird widerrufen).
   - **Betrieb:** Benutzer `gn-fetcher` (ohne Anmeldung/Home), `ghostnode-fedifetcher@<konto>.timer` alle 15 Minuten (zufällig bis 5 Minuten später), Unit gehärtet (`ProtectSystem=strict`, `NoNewPrivileges`, `PrivateTmp`, ohne Capabilities, nur der eigene Zustand beschreibbar). Zustand `/var/lib/ghostnode-fedifetcher/<konto>` (0700 gn-fetcher) – nicht unter `/var/lib/ghostnode`, weil der Ordner 0750 root:Web-Benutzer andere Dateien schützt. Vor jedem Lauf prüft `ghostnode-fedifetcher-darf` (als root) **Not-Aus und Wartung der Webseite** – dann wird der Lauf übersprungen (auch, wenn der Zustand der Webseite nicht lesbar ist). `ghostnode update` hält es auf der festen Version, `ghostnode check` meldet Timer, Datei-Rechte und den letzten Lauf, `ghostnode mastodon remove` widerruft alle Tokens und entfernt alles.
   - **Daneben:** der eigene Backfill des Mastodon-Forks (Admin → Entdecken) holt beim Folgen/Profilaufruf die Outbox; beide ergänzen sich, Mastodon legt einen Beitrag nie doppelt an. Der Status zeigt beides.
@@ -793,7 +793,7 @@ zusätzlich `mail.send`). Jedes Konto findet unter **📬 Postfach → 📱 Mail
 | Filter | ManageSieve nur auf `127.0.0.1:4190` (für den Webmailer: Filter + Abwesenheitsnotiz). Weiterleiten nach außen ist aus (`sieve_max_redirects = 0`), Abwesenheitsnotiz höchstens einmal am Tag je Absender, Absender = die Hauptadresse des Kontos. |
 | Automatische Einrichtung | `https://<domain>/.well-known/autoconfig/mail/config-v1.1.xml` (Thunderbird) und `https://<domain>/autodiscover/autodiscover.xml` (Outlook) gehen sofort; mit den DNS-Einträgen unten auch `autoconfig.<domain>` / `autodiscover.<domain>` (eigener nginx-Block, nur diese zwei Pfade). Apple: Profil-Datei aus dem Postfach (`.mobileconfig`, unsigniert – iOS zeigt „Nicht signiert“). Nirgends ein Passwort. |
 | Webmail (Roundcube) | feste Version aus den GitHub-Releases (`RC_VERSION`, `RC_SHA256`, `RC_GPG_FPR` oben im Script): das „complete“-Archiv wird gegen die **feste SHA-256** und die **Signatur des Release-Schlüssels** geprüft – stimmt etwas nicht, wird nichts entpackt. Code in `/var/www/roundcube` (root, nur lesbar; `installer/` entfernt), nginx zeigt nur auf `public_html`, eigener PHP-FPM-Pool und Benutzer `roundcube` (`open_basedir`), SQLite in `/var/lib/roundcube/db` (0700), Protokoll `/var/log/roundcube`. Plugins: archive, zipdownload, markasjunk, managesieve + eigenes `ghostnode_look` (Zusatz-CSS über dem Skin Elastic, dunkel, Cyan/Gold; Quelle `server/themes/roundcube-ghostnode`). |
-| Anmeldung am Webmailer | **„Mit GhostNode anmelden“** (OIDC, Dienst-App „🌐 GhostNode-Webmail“, ohne Zustimmungs-Seite wie Panel/Mastodon). Roundcube nutzt seine eingebaute Einstellung `oauth_password_claim`: Die Webseite gibt **nur dieser App** im `userinfo` die Mail-Adresse (`gn_mail_address`) und ein **12-Stunden-Sitzungspasswort** (`gn_mail_pw`, nur als SHA-256 gespeichert, höchstens 5 Sitzungen je Konto) – damit meldet sich Roundcube per IMAP/SMTP (immer TLS, Zertifikat gegen `mail.<domain>` geprüft) an. Bewusst **kein Master-Passwort** (ein Generalschlüssel für alle Postfächer) und **kein XOAUTH2** (bräuchte die OAuth2-Anbindung von Dovecot samt Abfrage-Endpunkt und Zwischenspeicher). Nach 12 Stunden meldet Roundcube nahtlos neu an. |
+| Anmeldung am Webmailer | **„Mit GhostID anmelden“** (OIDC, Dienst-App „🌐 GhostNode-Webmail“, ohne Zustimmungs-Seite wie Panel/Mastodon). Roundcube nutzt seine eingebaute Einstellung `oauth_password_claim`: Die Webseite gibt **nur dieser App** im `userinfo` die Mail-Adresse (`gn_mail_address`) und ein **12-Stunden-Sitzungspasswort** (`gn_mail_pw`, nur als SHA-256 gespeichert, höchstens 5 Sitzungen je Konto) – damit meldet sich Roundcube per IMAP/SMTP (immer TLS, Zertifikat gegen `mail.<domain>` geprüft) an. Bewusst **kein Master-Passwort** (ein Generalschlüssel für alle Postfächer) und **kein XOAUTH2** (bräuchte die OAuth2-Anbindung von Dovecot samt Abfrage-Endpunkt und Zwischenspeicher). Nach 12 Stunden meldet Roundcube nahtlos neu an. |
 | Firewall | 993, 995, 587, 465 werden mit „programme an“ in ufw geöffnet und sind dann **geschützte System-Ports** (Admin → 🧱 Firewall kann sie nicht überschreiben); „aus“ schließt sie wieder. 4190 wird nie geöffnet. |
 | Backup | Hook `/etc/ghostnode/backup.d/mailprog.sh`: `mail-postfaecher.tar.gz` (ganz `/var/vmail`) und `webmail-datenbank.tar.gz` (`/var/lib/roundcube/db`) im täglichen `ghostnode-backup`. Wiederherstellen: `tar -xzf mail-postfaecher.tar.gz -C /var` und `tar -xzf webmail-datenbank.tar.gz -C /var/lib/roundcube`, danach `chown -R vmail:vmail /var/vmail` und `chown -R roundcube:roundcube /var/lib/roundcube`. |
 | Dateien | `/etc/ghostnode/mailprog.conf` (`MP_ON`, `MP_QUOTA_MB`, `RCW_ON`, Roundcube-Version), `/etc/ghostnode/mailprog.env` (Geheimnis Helfer ↔ Webseite, 0640 root:ghostnode), `/etc/ghostnode/roundcube.env` (des_key, OIDC-Geheimnis; 0600 root), Arbeitskopien für die Dienste in `/etc/ghostnode-mail/` (`mail-auth.secret` 0640 root:dovecot, `roundcube.env` 0640 root:roundcube – diese Dienste dürfen `/etc/ghostnode` nicht betreten), `/etc/dovecot/dovecot.conf` + `gn-users`, `/etc/postfix/gn_mailprog_alias` + `gn_mailprog_senders`, `/var/lib/ghostnode/sieve/spam.sieve`. Geheimnisse erscheinen nie auf dem Bildschirm oder in einer Befehlszeile. |
@@ -873,7 +873,7 @@ wird), DMARC (`rua=mailto:dmarc@<domain>` landet im Admin-Postfach), PTR beim Se
 **Konten:** Die Webseite gleicht alle 5 Minuten ab (Aufgabe „✉️ Mailcow-Abgleich“, `inc/modules/mailcow.php`; von Hand
 `ghostnode mailcow sync`):
 
-- Recht `mail.webmail` oder `mail.send` → Postfach **an** (Anmeldung an Mailcow/SOGo über „Mit GhostNode anmelden“, Mail-Programme mit
+- Recht `mail.webmail` oder `mail.send` → Postfach **an** (Anmeldung an Mailcow/SOGo über „Mit GhostID anmelden“, Mail-Programme mit
   App-Passwörtern aus der Mailcow-Oberfläche – nie mit dem Webseiten-Passwort).
 - aktives Konto ohne diese Rechte → **nur Empfang**, Anmeldung gesperrt (damit Mails von Panel und Mastodon weiter im Postfach der
   Webseite ankommen). Wer nur Konten mit Recht ein Postfach geben will: Einstellung `mailcow_scope` = `rechte`.
@@ -959,7 +959,7 @@ ghostnode fdroid aus      # aus der Webseite nehmen (Schlüssel + Arbeitsordner 
 |---|---|---|
 | fdroidserver (Debian/Ubuntu-Paket `fdroidserver`, gitlab.com/fdroid/fdroidserver) | aus der Distribution, mindestens 2.2 (index-v2 und Anti-Feature „NSFW“): Debian 12 2.2.1, Debian 13 2.4.2, Ubuntu 24.04 2.2.1 – ältere werden abgelehnt | AGPL-3.0-or-later – eigenständiges Programm, unverändert; das Script ruft nur `fdroid update` auf (bringt `apksigner`, `androguard`, ein JDK mit) |
 
-## Game Hub (🎮, Webseite `gamehub.php`)
+## GhostGames (🎮, Webseite `gamehub.php`)
 
 Die Seite hat eine eigene Spiele-Datenbank (rund 180 000 Einträge) aus **Wikidata (CC0)**, dazu News-Feeds (nur Überschriften/Links), Gratis-Spiele
 (GamerPower) und Cheats & Codes der Community. Abgerufen wird **nur vom Server** – Besucher kontaktieren nie Wikidata, GamerPower, Steam oder die Feeds.
@@ -976,10 +976,10 @@ ghostnode gamehub aus | an              # Zeitplan entfernen / wieder einrichten
 
 | Teil | Was |
 |---|---|
-| Zeitplan | `/etc/cron.d/ghostnode-gamehub`: stündlich (Minute 17) News, sonntags 03:40 Spieldaten, alle 5 Minuten „pending“ (nur wenn in Admin → Game Hub „Import starten“ gedrückt wurde; sonst ohne Netz und ohne Ausgabe, Protokoll `/var/log/ghostnode-gamehub.log`). Läuft als Web-Benutzer (`runuser`), nie als root. `ghostnode install` und `ghostnode update` richten ihn ein und fordern beim allerersten Mal einen ersten Import an. |
+| Zeitplan | `/etc/cron.d/ghostnode-gamehub`: stündlich (Minute 17) News, sonntags 03:40 Spieldaten, alle 5 Minuten „pending“ (nur wenn in Admin → GhostGames „Import starten“ gedrückt wurde; sonst ohne Netz und ohne Ausgabe, Protokoll `/var/log/ghostnode-gamehub.log`). Läuft als Web-Benutzer (`runuser`), nie als root. `ghostnode install` und `ghostnode update` richten ihn ein und fordern beim allerersten Mal einen ersten Import an. |
 | Wikidata | `https://query.wikidata.org/sparql` (POST), User-Agent `GhostNodeGameHub/1.0 (https://ghostnode-labs.dev)` (ohne E-Mail), erst die ID-Liste mit Änderungsdatum (`schema:dateModified`), dann Blöcke zu 500 (`VALUES`), 1 s Pause, Wiederholung bei 429/5xx (Retry-After). Beim zweiten Lauf werden nur neue/geänderte Spiele geladen. Verschwundene Einträge werden nur als `deleted` markiert (nie hart gelöscht; nicht bei Fehlern und nicht, wenn die Liste auffällig klein ist). |
 | Datenbank | eigenes Datenbank-Modul „gamehub“: SQLite `data/db/gamehub_*.sqlite` bzw. MySQL-Tabellen `gh_games`, `gh_terms`, `gh_game_terms`, `gh_imports`, `gh_news`, `gh_news_games`, `gh_cheats`, `gh_cheat_votes`, `gh_cheat_reports`, `gh_watch` (nur hinzufügend, legt sich beim ersten Zugriff an; im Server-Backup mit der Datenbank bzw. `data/`). |
-| Schalter | Admin → Game Hub: Titelbild-Schalter für Steam (Valve, US-Anbieter, CLOUD Act), GOG (CD PROJEKT, Polen – EU) und Wikimedia Commons (US-Stiftung, CLOUD Act), alle Standard **aus** – der Server holt jedes Bild einmal und liefert es selbst aus; zusätzlich laden Moderatoren (Recht „Game Hub moderieren“) Titelbilder mit Quellenangabe hoch (Reihenfolge: Upload → GOG → Steam → Commons → Platzhalter; Bilder unter `data/uploads/gamehub/covers/`, im täglichen Backup), Gratis-Spiele an/aus, News-Feeds (Name, https-Adresse, Sprache). |
+| Schalter | Admin → GhostGames: Titelbild-Schalter für Steam (Valve, US-Anbieter, CLOUD Act), GOG (CD PROJEKT, Polen – EU) und Wikimedia Commons (US-Stiftung, CLOUD Act), alle Standard **aus** – der Server holt jedes Bild einmal und liefert es selbst aus; zusätzlich laden Moderatoren (Recht „GhostGames moderieren“) Titelbilder mit Quellenangabe hoch (Reihenfolge: Upload → GOG → Steam → Commons → Platzhalter; Bilder unter `data/uploads/gamehub/covers/`, im täglichen Backup), Gratis-Spiele an/aus, News-Feeds (Name, https-Adresse, Sprache). |
 | Moderation | Recht `gamehub.moderate` (Administratoren haben es): Cheats & Codes prüfen; ab 3 Meldungen geht ein freigegebener Beitrag automatisch zurück in die Warteschlange. Alles steht im Protokoll. Bei Not-Aus/Wartung sind Einreichen, Bewerten, Melden gesperrt. |
 | Tests | `tools/tests/gamehub_test.php` (SQLite und MySQL, nur Attrappen – nie echtes Wikidata), `tools/tests/gamehub_root_test.sh`. |
 
@@ -1107,7 +1107,7 @@ ghostnode mcp remove                       # Dienst, Code, nginx-Block entfernen
 - **Netz:** der Dienst lauscht nur auf `127.0.0.1:18099`; nginx leitet ausschließlich `/mcp` und `/health` weiter (HTTPS, HSTS), ohne Zertifikat gar nichts. Die Verwaltung (`/admin/…`, Tokens) ist nur lokal erreichbar und lehnt alles ab, was über nginx kommt. Die Firewall bleibt unverändert (nur 443).
 - **Geheimnisse:** `/etc/ghostnode/mcp.env` (0600 root) enthält nur den SHA-256 des Verwaltungsschlüssels; der Schlüssel selbst liegt in `/etc/ghostnode/mcp-web.env` (0640 `root:<Web-Benutzer>`) für die Zentrale und geht an `curl` nur über stdin. Deploy-Key und Tokens (nur SHA-256, `tokens.json` 0600) liegen in `/var/lib/ghostnode-mcp` (0700 `gn-mcp`), GitHubs Host-Schlüssel sind fest eingetragen.
 - **Audit:** jede Änderung (auch abgelehnte) und jedes Ausstellen/Sperren landet in `/var/lib/ghostnode-mcp/audit.log` (0600; Zeit, Client, Werkzeug, Pfad, alte/neue `sha`, Commit – nie Inhalte oder Tokens) und in der Zentrale unter „Letzte Änderungen“. Ausstellen/Sperren über die Webseite steht zusätzlich im Audit-Log der Webseite.
-- **Protokoll:** OAuth (die „Anmelden“-Variante von Konnektoren) ist noch nicht eingebaut – unterstützt ist der Token-Modus. Später möglich über die vorhandene GhostNode-Anmeldung (`inc/modules/oidc.php`, nur RootAdmins).
+- **Protokoll:** OAuth (die „Anmelden“-Variante von Konnektoren) ist noch nicht eingebaut – unterstützt ist der Token-Modus. Später möglich über die vorhandene GhostID-Anmeldung (`inc/modules/oidc.php`, nur RootAdmins).
 - **Backup:** der Vault liegt bei GitHub (und in Obsidian); `/var/lib/ghostnode-mcp` ist nur ein Arbeitsklon. `mcp.env` liegt in `/etc/ghostnode` und ist im täglichen Backup.
 
 **Lizenzen:** keine fremden Pakete im Dienst (nur Node.js, MIT, und das Programm `git`). MCP ist nach der offiziellen Spezifikation (modelcontextprotocol.io, Streamable HTTP, Versionen 2025-03-26 bis 2025-11-25) selbst umgesetzt; das offizielle SDK wurde nicht verwendet.
@@ -1123,7 +1123,7 @@ ghostnode docs admin add '[name@docs.<domain>/…]'   # eigenen Signaturschlüss
 ghostnode docs quota 1024 [--upload=100]       # Speicher je Konto / größte Datei in MB (Vorgabe 500 / 50)
 ghostnode docs supporter [status|sync]        # mehr Speicher für Supporter (Webseite: Rolle „Supporter“ + eingetragener CryptPad-Schlüssel), stündlich vom Agent
 ghostnode docs office an                       # Tabellen, Word, Präsentationen (Euro-Office/ONLYOFFICE, Lizenz bestätigen)
-ghostnode docs sso nur|offen                   # neue Konten nur über GhostNode (Vorgabe) oder auch eigene CryptPad-Konten
+ghostnode docs sso nur|offen                   # neue Konten nur über GhostID (Vorgabe) oder auch eigene CryptPad-Konten
 ghostnode docs status | logs | remove          # remove: Daten + Einstellungen bleiben, Backup vorher
 ```
 
@@ -1133,7 +1133,7 @@ ghostnode docs status | logs | remove          # remove: Daten + Einstellungen b
   „supporter“, Notiz „GhostNode-Supporter“) an `decree.ndjson` an; CryptPad liest sie beim Start, darum wird der Dienst nur bei einer Änderung neu gestartet.
   **Vorrang:** Einzelregeln der Besitzerin in der CryptPad-Verwaltung (anderer Plan/andere Notiz) gewinnen immer – wir schreiben nichts gegen sie und entfernen
   sie nie. Der Eintrag `customLimits` der `config.js` wird von CryptPad 2026.10.2 nicht mehr gelesen. Bei einem Fehler der Webseite bleibt die letzte Liste.
-- **Anmeldung:** „Mit GhostNode anmelden“ über das offizielle SSO-Plugin (OIDC, App „docs“, Recht `docs.access`, Weiterleitung `https://docs.<domain>/ssoauth`,
+- **Anmeldung:** „Mit GhostID anmelden“ über das offizielle SSO-Plugin (OIDC, App „docs“, Recht `docs.access`, Weiterleitung `https://docs.<domain>/ssoauth`,
   PKCE + nonce). Gesperrte und gebannte Konten kommen nicht hinein. Beim ersten Einrichten bekommt die Standardrolle „Mitglied“ einmalig `docs.access`.
 - **Eigenes CryptPad-Passwort (Pflicht):** Ohne es würde CryptPad die Schlüssel nur aus einem Wert ableiten, den der Server speichert – wer Server und
   Anmeldung kontrolliert, könnte sie nachbilden. Mit dem Passwort bleiben die Schlüssel allein bei der Person. Vergessen = Dokumente verloren.
@@ -1150,7 +1150,7 @@ Dateien, Kalender und Kontakte auf **cloud.<domain>** – ohne US-Cloud, Daten a
 
 ```bash
 ghostnode nextcloud install [--domain=cloud.<domain>]   # Abbilder fest, Datenbank + Benutzer in der MariaDB, Zertifikat, nginx, SSO, Timer, Backup-Hook
-ghostnode nextcloud sso an|aus|status                  # an (Standard) = nur GhostNode, automatisch · aus = GhostNode-Knopf + lokale Konten
+ghostnode nextcloud sso an|aus|status                  # an (Standard) = nur GhostID, automatisch · aus = GhostID-Knopf + lokale Konten
 ghostnode nextcloud speicher an --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN [--port=23]   # Storage Box als „Externer Speicher“
 ghostnode nextcloud speicher aus|status
 ghostnode nextcloud occ user:list                      # beliebiger occ-Befehl im laufenden Container (als www-data)
@@ -1190,18 +1190,18 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
   genauso; eine Anbindung nur über einen Unix-Socket von nginx wäre möglich, ist aber (noch) nicht umgesetzt.
 - **Daten:** `/var/lib/ghostnode-nextcloud/data` (lokal, nie im Web-Ordner), Code/`config.php`/`custom_apps` in `/var/lib/ghostnode-nextcloud/html`,
   Sicherungspunkt vor Updates in `/var/lib/ghostnode-nextcloud/rollback`. Alles bleibt bei `update`/`remove`.
-- **Anmeldung:** „Mit GhostNode anmelden“ über user_oidc (Anbieter `ghostnode`, OIDC der Webseite, App „nextcloud“, Weiterleitung
+- **Anmeldung:** „Mit GhostID anmelden“ über user_oidc (Anbieter `ghostnode`, OIDC der Webseite, App „nextcloud“, Weiterleitung
   `https://cloud.<domain>/apps/user_oidc/code`, PKCE). Nur Konten mit `cloud.access`; gesperrte/gebannte nie. **Kennung in Nextcloud = OIDC-`sub`**
   (die feste Konto-Nummer der Webseite, z. B. `42`), angezeigt wird der GhostNode-Name (`preferred_username`). **Keine E-Mail:** die Webseite
   prüft E-Mail-Adressen nicht – Nextcloud fragt nur `openid profile` an, ohne Standard-Claims (`enable_default_claims = false`), und sucht
   Konten nie über die volle E-Mail (`shareapi_restrict_user_enumeration_full_match_email = no`). Darum bekommt
-  ein umbenanntes oder später neu vergebenes GhostNode-Konto **nie** die Dateien eines anderen. Keine Gruppen, **nie Admin über die Anmeldung**;
-  `soft_auto_provision` ist aus – ein GhostNode-Konto kann nie ein vorhandenes lokales Konto (z. B. den Notfall-Admin) übernehmen. Das
+  ein umbenanntes oder später neu vergebene GhostID **nie** die Dateien eines anderen. Keine Gruppen, **nie Admin über die Anmeldung**;
+  `soft_auto_provision` ist aus – eine GhostID kann nie ein vorhandenes lokales Konto (z. B. den Notfall-Admin) übernehmen. Das
   OIDC-Geheimnis geht an Nextcloud nur über eine Umgebungsvariable (`--clientsecret-env`), nie in argv. Der Container erreicht die Webseite über
   `extra_hosts: <domain>:host-gateway` direkt am nginx des Hosts (kein Hairpin-NAT über die öffentliche IP).
 - **Zugang entziehen (Abgleich):** `ghostnode-nextcloud-sync.timer` ruft alle 10 Minuten `ghostnode nextcloud sync auto` auf. Die Webseite liefert
   (nur lesen, als Web-Benutzer: `tools/nextcloud-oidc.php liste`) die Konto-Nummern, die sich gerade anmelden dürfen – dieselbe Prüfung wie bei
-  der Anmeldung (Recht, aktiv, nicht gebannt, ggf. 2FA) plus „nicht abgelaufen“. Nextcloud-Konten aus der GhostNode-Anmeldung ohne Zugang werden
+  der Anmeldung (Recht, aktiv, nicht gebannt, ggf. 2FA) plus „nicht abgelaufen“. Nextcloud-Konten aus der GhostID-Anmeldung ohne Zugang werden
   mit `occ user:disable` deaktiviert, ihre App-Passwörter (Sync-Clients) mit `occ user:auth-tokens:delete … --last-used-before=morgen` gelöscht
   (klappt das nicht, sind sie mit dem deaktivierten Konto trotzdem wirkungslos). Bekommt das Konto das Recht wieder, wird es aktiviert – aber nur
   Konten, die der Abgleich selbst deaktiviert hat (`/etc/ghostnode/nextcloud-sync.json`, 0600); eine Sperre von Hand in Nextcloud bleibt. Der
@@ -1350,7 +1350,7 @@ Ausgabe höchstens 58 Zeilen à 300 Zeichen, ohne Farb-/Steuerzeichen, Passwört
   `/var/lib/ghostnode/nextcloud-werkzeug.json` → Karte „Ergebnis“. „läuft“ schreibt erst der Lauf selbst; bei Abbruch (`systemctl stop`, Zeitlimit)
   steht „Fehler – abgebrochen“, ein „läuft“ ohne aktive Einheit (z. B. SIGKILL) zeigt die Zentrale als „abgebrochen“. Lesende Werkzeuge,
   `hintergrund` und `status` nehmen die globale Sperre nicht.
-- **Absichtlich nicht dabei:** Passwörter (`user:resetpassword`, `user:add` – Konten kommen über „Mit GhostNode anmelden“, Notzugang
+- **Absichtlich nicht dabei:** Passwörter (`user:resetpassword`, `user:add` – Konten kommen über „Mit GhostID anmelden“, Notzugang
   `/login?direct=1`), `user:delete`, Apps installieren/abschalten, `config:*`, `encryption:*`, `upgrade`/`db:convert-type` (macht `ghostnode update`
   mit Sicherungspunkt), Gruppen anlegen/löschen, Gruppe `admin`. Dafür bleibt `ghostnode nextcloud occ …` im Terminal.
 - **Wartungsmodus und Backup:** das Backup legt vor `maintenance:mode --on` die Marke `/var/lib/ghostnode/nc-backup-wartung` an und löscht sie nach
@@ -1384,9 +1384,9 @@ an die Rollen geben, die Pixelfed nutzen dürfen – keine Rolle bekommt es von 
   `system`, `passthru`, `popen` u. a. gesperrt, `proc_open` bleibt für ffmpeg/jpegoptim), eigene Datenbank, eigener Valkey (nur Unix-Socket),
   Horizon, Cron `schedule:run`. Root schreibt nie selbst in den Code-Ordner; jeder Aufruf als `pixelfed`/Web-Benutzer läuft in eigener Sitzung
   (`setsid`) und ohne die globale Sperre (`200>&-`).
-- **Anmeldung:** nur „Mit GhostNode anmelden“. Registrierung, App-Registrierung, Mastodon-Anmeldung und Passwort-Zurücksetzen per Mail
+- **Anmeldung:** nur „Mit GhostID anmelden“. Registrierung, App-Registrierung, Mastodon-Anmeldung und Passwort-Zurücksetzen per Mail
   (`/password/…`) sind aus. Notfall-Konto: `/etc/ghostnode/pixelfed-admin.txt` (0600).
-- **Zugangs-Abgleich (alle 10 min, auch ohne eingeschaltete Anmeldung):** gesperrte, gebannte und abgelaufene GhostNode-Konten werden in
+- **Zugangs-Abgleich (alle 10 min, auch ohne eingeschaltete Anmeldung):** gesperrte, gebannte und abgelaufene GhostIDs werden in
   Pixelfed **sofort** gesperrt; Konten ohne Recht höchstens 25 je Lauf (mehr → nichts davon, Warnung + Admin-Karte). Gesperrt heißt
   `suspended` (Pixelfed blockiert damit die Passwort-Anmeldung; „disabled“ würde Pixelfed bei jeder Anmeldung aufheben), Sitzungen, OAuth-Tokens
   und `remember_token` werden neu gesetzt – Pixelfed v0.15.2 prüft den Status nicht je Anfrage.
@@ -1399,7 +1399,7 @@ an die Rollen geben, die Pixelfed nutzen dürfen – keine Rolle bekommt es von 
   `ghostnode-backup` jetzt **Code 4** (Archiv unvollständig – Updates brechen ab). `remove --daten-loeschen` löscht nur nach einem eigenen,
   geprüften Pixelfed-Backup. Handbackups werden nach `BACKUP_KEEP_DAYS` gelöscht.
 
-**Rauchtest nach der Installation (und nach jedem `ghostnode pixelfed update`):** mit einem Testkonto über „Mit GhostNode anmelden“ ein Bild,
+**Rauchtest nach der Installation (und nach jedem `ghostnode pixelfed update`):** mit einem Testkonto über „Mit GhostID anmelden“ ein Bild,
 ein kurzes Video (mp4) und ein Profilbild hochladen, einen Beitrag ansehen, als Notfall-Admin die Admin-Seiten (`/i/admin/dashboard`,
 Einstellungen, Instanzen) öffnen; danach `ghostnode pixelfed logs` bzw. `storage/logs/laravel-*.log` auf Warnungen zu **open_basedir** oder
 **„… has been disabled for security reasons“** prüfen. Treten solche Warnungen auf, die Funktion (bzw. den Pfad) nicht von Hand im Pool
@@ -1440,7 +1440,7 @@ wenn der Dienst eingerichtet ist.
   Grenzen: Wer in Element „Peer-to-Peer erlauben“ selbst einschaltet, gibt der Gegenseite seine eigene IP-Adresse. Bei Sperre/Bann gelten schon
   ausgegebene TURN-Zugangsdaten bis zu 1 h weiter (Synapse gibt danach keine neuen aus). Element X (neue Mobil-App) ruft nur über Element Call
   an – dafür gibt es hier noch keinen eigenen Dienst (s. Gruppenanrufe); die klassische Element-App nutzt `turn_uris` wie Element Web.
-- **Anmeldung:** nur „Mit GhostNode anmelden“ (OIDC, Recht `chat.access`, Kennung = Konto-Nummer). Eigene Registrierung, Passwörter und
+- **Anmeldung:** nur „Mit GhostID anmelden“ (OIDC, Recht `chat.access`, Kennung = Konto-Nummer). Eigene Registrierung, Passwörter und
   Gäste sind aus. Admin-Schnittstelle `/_synapse/admin` ist von außen gesperrt; ein lokaler System-Admin `gnsystem` (Token nur in
   `/etc/ghostnode/matrix.env`) gleicht ab.
 - **Zugangs-Abgleich (alle 5 min):** gesperrte, gebannte, abgelaufene Konten sofort gesperrt (`locked` – alle Sitzungen wirkungslos);
@@ -1462,8 +1462,8 @@ wenn der Dienst eingerichtet ist.
   `tools/chatadmin-tor.php` im PHP-Pool der Webseite): nur RootAdmins (Superuser-Liste) und die Besitzerin, nur nach frischer
   Bestätigung (Passwort + 2FA bzw. Passkey, 5 Minuten), nie aus einer Anmeldung ohne zweiten Faktor; Sitzung höchstens 1 h, Not-Aus → 503.
   Die Oberfläche spricht nur mit `/admin-api/` – einer festen Liste erlaubter Admin-Aufrufe (PHP-Filter, dann `127.0.0.1:18130`);
-  `/_synapse/admin` bleibt überall 404. Anmeldung dort mit „Mit GhostNode anmelden“ und dem eigenen Matrix-Konto (Synapse-Admin nur
-  über den Abgleich); das Konto muss zur GhostNode-Anmeldung gehören. Admin-Rechte, neue Konten und das System-Konto `gnsystem` sind
+  `/_synapse/admin` bleibt überall 404. Anmeldung dort mit „Mit GhostID anmelden“ und dem eigenen Matrix-Konto (Synapse-Admin nur
+  über den Abgleich); das Konto muss zur GhostID-Anmeldung gehören. Admin-Rechte, neue Konten und das System-Konto `gnsystem` sind
   dort tabu. 🔞-Räume werden aus allen Listen gefiltert und als Ziel abgelehnt (nur die Besitzerin mit eigenem Darkroom-Zugang sieht
   sie); fehlt die Ausschluss-Liste, sind Raum-Funktionen gesperrt. Jeder Aufruf steht im Audit-Log (🔞-Raum-IDs maskiert).
   Link „🛠 GhostChat-Admin“ auf der GhostChat-Karte (Zentrale → Server). `ghostnode update` hält den Stand; `aus` entfernt alles.
@@ -1530,7 +1530,7 @@ zusätzlich immer **Verified 18+** mit eingeschaltetem NSFW-Schalter, Zwei-Fakto
 **Sperre (`--sperre=hart|weich`, Standard hart):** gespeichert als Webseiten-Einstellung `darkroom_sperre` (die Webseite entscheidet am Tor).
 - **hart** – wie bisher: Recht `darkroom.access` + Verified 18+ (eigener NSFW-Schalter) + Zwei-Faktor + aktiv, nicht gebannt, kein Not-Aus/Wartung.
 - **weich** – **kein** Recht nötig, alles andere bleibt Pflicht. **Verified 18+ fällt nie weg**, auch nicht im weichen Modus.
-- Gilt gleich für das Tor (Einlass + Neu-Prüfung alle 2 min), „Mit GhostNode anmelden“ (App „darkroom“), den Darkroom-Link auf der Webseite
+- Gilt gleich für das Tor (Einlass + Neu-Prüfung alle 2 min), „Mit GhostID anmelden“ (App „darkroom“), den Darkroom-Link auf der Webseite
   und den Abgleich (Darkroom-Admin nur RootAdmins + Verified 18+; bei hart zusätzlich das Recht). Umschalten wirkt bei der nächsten Prüfung:
   hart → weich beendet keine Sitzung, weich → hart beendet Sitzungen ohne Recht bei der nächsten Anfrage.
 - Umschalten auch in der Zentrale (Server → „🔞 Darkroom – Sperre“) – **nur die Besitzerin**, mit Passwort + 2FA, im Audit-Log. Auf **weich**
@@ -1554,7 +1554,7 @@ zusätzlich immer **Verified 18+** mit eingeschaltetem NSFW-Schalter, Zwei-Fakto
 - **Gleicher fester Pixelfed-Stand** wie `ghostnode pixelfed` (dieselben Funktionen, eigene Namen): Benutzer `darkroom`, Code
   `/var/www/darkroom`, Pool `[darkroom]`, Datenbank `darkroom`, eigener Valkey, Dienste `ghostnode-darkroom-*`. pixel.<domain> bleibt unberührt.
 - **Immer aus:** Föderation (auch `--foederation` wird abgelehnt), öffentliche Zeitleisten/Hashtags/Einbettungen, Mail-Versand (außer für die eigene Registrierung);
-  `X-Robots-Tag: noindex` auf jeder Antwort. Anmeldung in Pixelfed: „Mit GhostNode anmelden“ (App „darkroom“, gleiche Tor-Prüfung).
+  `X-Robots-Tag: noindex` auf jeder Antwort. Anmeldung in Pixelfed: „Mit GhostID anmelden“ (App „darkroom“, gleiche Tor-Prüfung).
 - **Not-Aus:** Tor sofort zu (alle Tor-Sitzungen gelöscht); die Wache setzt binnen 1 min zusätzlich Wartung + nginx 503 + Pool aus.
 - **Regeln:** feste Schutzsätze (nur Volljährige, nur mit Einverständnis) + Text der Besitzerin aus `/etc/ghostnode/darkroom-regeln.json`
   (JSON-Liste, root-eigen; bis dahin ein sichtbarer Platzhalter).
@@ -1579,7 +1579,7 @@ tootctl, `bin/rails runner` (nur `-e GN_*=`) bzw. PHP (nur Umgebung) – nie ein
 
 Nur RootAdmins (auch mit Server-Code nie andere): Rollen, entsperren, E-Mail bestätigen, Anträge freigeben, Domains freigeben, Registrierung
 prüfen/offen, Föderation an, Instagram-Import an; mit eingetragenen Freigabe-Geräten zusätzlich Bestätigung auf dem Gerät. 🔞 Darkroom: Admin nur für
-ein Konto, das über GhostNode verknüpft ist und laut Webseite gerade durchs Tor darf (`tools/darkroom-oidc.php liste`, Verified 18+) – ohne lesbare
+ein Konto, das über GhostID verknüpft ist und laut Webseite gerade durchs Tor darf (`tools/darkroom-oidc.php liste`, Verified 18+) – ohne lesbare
 Liste keine Rolle; die handelnde Person muss selbst durchs Tor dürfen (Webseite), Registrierung nur die Besitzerin, Sperre hart/weich nur in der Karte
 „🔞 Darkroom – Sperre“; bei Not-Aus nur lesen, sperren, Zwischenspeicher. Bei Not-Aus der Webseite nimmt die Zentrale keine Schutz senkenden Aufgaben an.
 Darkroom-Kontonamen erscheinen nie im Audit-/Freigabe-Protokoll (`[Konto]`), und Darkroom-Aufgaben in der Freigabe-Liste/Admin-App sieht und bestätigt nur,
@@ -1622,7 +1622,7 @@ ghostnode pelican grenzen sync       # jetzt voll abgleichen (läuft auch bei �
 ```
 
 - **Einstellen:** Webseite → Admin → 🖥 Server → „🎮 Panel-Grenzen je Rolle“ (nur RootAdmins; Einstellung `pel_limits`, geprüft, Protokoll-Eintrag). Rollen-Namen je Stufe sind frei wählbar, bei mehreren passenden Stufen gilt die höchste, 0 = unbegrenzt. Panel-Konten, die dort als **„manuell“** markiert sind, fasst der Abgleich nie an (weder Grenzen noch Sperren).
-- **Verknüpfung:** wie beim RootAdmin-Abgleich über „Mit GhostNode anmelden“ – Panel-Spalte `users.oauth` → `ghostnode` = Konto-Nummer der Webseite (OIDC-„sub“). Konten ohne diese Verknüpfung (z. B. das lokale `admin`) bleiben unberührt.
+- **Verknüpfung:** wie beim RootAdmin-Abgleich über „Mit GhostID anmelden“ – Panel-Spalte `users.oauth` → `ghostnode` = Konto-Nummer der Webseite (OIDC-„sub“). Konten ohne diese Verknüpfung (z. B. das lokale `admin`) bleiben unberührt.
 - **Grenzen:** Tabelle `user_resource_limits` des Plugins (`cpu` %, `memory`/`disk` MiB, `server_limit`; 0/leer = unbegrenzt). Die Server-Anzahl prüft das Plugin selbst beim Anlegen; hat jemand schon mehr Server als erlaubt (z. B. nach einer Herabstufung), wird **nichts gelöscht** – nur gemeldet (Karte, Protokoll). Ist das Plugin nicht installiert, laufen nur die Sperren.
 - **Sperren:** Verliert eine Person `panel.access` (oder wird ihr Konto deaktiviert/läuft ab), sperrt der Abgleich alle ihre Server über Pelicans eigenen `SuspensionService` (setzt den Status und meldet ihn an Wings). Bekommt sie das Recht zurück, werden **nur die Server freigegeben, die der Abgleich selbst gesperrt hat** (Liste in `/etc/ghostnode/pellimits-state.json`, 0600). Panel-Root-Admins werden nie gesperrt (Hinweis in der Karte). Meldet die Webseite niemanden mit Panel-Recht, sperrt der Abgleich niemanden (Sicherheitsstopp).
 - **Ablauf:** Der Agent startet jede Minute `ghostnode pelican grenzen auto`; das holt den Soll-Stand von der Webseite (`tools/pel-limits.php export`, RootAdmin-Liste über stdin) und startet das Panel nur, wenn sich der Soll-Stand geändert hat (Hash) oder der letzte volle Abgleich älter als 15 Minuten ist. Der Soll-Stand geht als JSON über stdin ins Panel, nie in den Code oder auf die Kommandozeile.
@@ -1653,7 +1653,7 @@ Jedes Konto hat auf der Webseite **ein** Profilbild (Mein Bereich → 🖼 Profi
 ghostnode avatare [status|sync]   # sonst automatisch: bei ghostnode update und jede Minute über den Agent (nur bei Änderung)
 ```
 
-- **Mastodon:** für Konten mit GhostNode-Anmeldung (Identity `openid_connect`, uid = Konto-Nummer) setzt der Abgleich das Bild über Mastodons eigenen `UpdateAccountService` (+ Update an die Follower). Bild über stdin in den Container, nie über die Befehlszeile. **Ein in Mastodon selbst hochgeladenes Bild wird beim nächsten vollen Abgleich (spätestens nach 10 Minuten) wieder durch das GhostNode-Bild ersetzt** (Fingerabdruck Dateiname|Zeit in `/etc/ghostnode/avatar-sync.json`, 0600). Höchstens 40 Bilder je Lauf, der Rest im nächsten.
+- **Mastodon:** für Konten mit GhostID-Anmeldung (Identity `openid_connect`, uid = Konto-Nummer) setzt der Abgleich das Bild über Mastodons eigenen `UpdateAccountService` (+ Update an die Follower). Bild über stdin in den Container, nie über die Befehlszeile. **Ein in Mastodon selbst hochgeladenes Bild wird beim nächsten vollen Abgleich (spätestens nach 10 Minuten) wieder durch das GhostNode-Bild ersetzt** (Fingerabdruck Dateiname|Zeit in `/etc/ghostnode/avatar-sync.json`, 0600). Höchstens 40 Bilder je Lauf, der Rest im nächsten.
 - **Gameserver-Panel:** eigenes Plugin `server/pelican-plugins/ghostnode-avatars` (Avatar-Anbieter „GhostNode“ über Pelicans `AvatarService`, gelesen in v1.0.0-rc.4: `app/Extensions/Avatar/`). Das Script setzt in der Panel-`.env` `FILAMENT_AVATAR_PROVIDER=ghostnode` und `FILAMENT_UPLOADABLE_AVATARS=false` (im Panel hochgeladene Bilder gelten nicht; eine Umstellung in den Panel-Einstellungen wird beim nächsten Abgleich zurückgesetzt). Die signierten Bild-Adressen stehen in `storage/app/ghostnode-avatars.json` (nur bei Änderung neu geschrieben) – das Panel fragt die Webseite nie selbst. Nicht verknüpfte Panel-Konten behalten Pelicans Standard (Initialen). Eingespielt wie die anderen eigenen Plugins (ohne `p:plugin:install`, Rücknahme, wenn das Panel nicht startet).
 - **Roundcube:** nicht abgeglichen – Roundcube hat kein Konto-Bild (nur Kontaktfotos im Adressbuch).
 - **Moderation:** Bilder sind öffentlich, nie 18+. Melden auf der Profilseite, Entfernen in Admin → 🖼 Profilbilder (Recht `avatars.moderate`), höchstens 5 Wechsel in 24 Stunden, alles im Protokoll.
@@ -1938,7 +1938,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/tune.conf` | eigene Werte für die Feinabstimmung (PHP-FPM, MariaDB) |
 | `/var/backups/ghostnode` | tägliche Backups (Datenbank, `data/`, Bot-Daten, Mumble, Einstellungen) |
 | `/etc/ghostnode/cloud.d/<name>.conf`, `/etc/ghostnode/rclone.conf`, `/var/lib/ghostnode/cloud.d/<name>.status` | nur mit Cloud-Kopie: Ziele (ohne Geheimnisse), Zugang (0600, nur root), letztes Ergebnis je Ziel (bis 9.5: `cloud.conf`/`cloud.status`, bleibt als `cloud.conf.vor-9.6`) |
-| `/var/lib/ghostnode-upload/` | 📤 GhostNode Upload: `pub/` (Dateien, Vorschau, Ansichtsseiten, Marken – liefert nginx unter `up.<domain>` aus), `q/` Quarantäne (0700), `upload.conf` (root) |
+| `/var/lib/ghostnode-upload/` | 📤 GhostDrop: `pub/` (Dateien, Vorschau, Ansichtsseiten, Marken – liefert nginx unter `up.<domain>` aus), `q/` Quarantäne (0700), `upload.conf` (root) |
 | `/etc/ghostnode/fdroid/`, `/var/lib/ghostnode-fdroid/`, `$WEB_DIR/fdroid/` | nur mit F-Droid-Paketquelle: Signier-Schlüssel + Passwort (0600, nur root), Arbeitsordner (0700), veröffentlichte Quelle (statisch, root-eigen) |
 | `/opt/ghostnode/socialapi`, `/var/lib/ghostnode-socialapi`, `/etc/ghostnode/socialapi*.env` | nur mit GhostSocial API: Code (root-eigen), Zwischenspeicher + Not-Aus-Merker (0700 `gn-social`), Zugänge der Plattformen (0600) und Schlüssel der Aufrufer (0640) |
 | `/opt/ghostnode/mcpvault`, `/var/lib/ghostnode-mcp`, `/etc/ghostnode/mcp*.env` | nur mit MCP-Server: Code (root-eigen), Vault-Klon + Tokens (SHA-256) + Audit-Log + Deploy-Key (0700 `gn-mcp`), Einstellungen (0600) und Verwaltungsschlüssel der Zentrale (0640) |

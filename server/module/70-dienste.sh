@@ -57,8 +57,8 @@ dst_why() {   # Ergebnis → Text (Rückgabe 0 = ok/unverändert)
         fehler:admin) echo "✖ Konten mit Rolle (Moderator/Admin) werden nicht gesperrt – zuerst die Rolle entziehen." ;;
         fehler:bann) echo "✖ Dieses Konto hat der Bann-/Zugangs-Abgleich der Webseite gesperrt – entsperren nur über die Webseite (Bann/Recht)." ;;
         fehler:gesperrt) echo "✖ Gesperrte Konten bekommen keine Rolle." ;;
-        fehler:verknuepfung) echo "✖ 🔞 Konto ist nicht über GhostNode verknüpft – ob es durchs Tor darf (Verified 18+), lässt sich nicht prüfen: keine Rolle." ;;
-        fehler:tor) echo "✖ 🔞 Das verknüpfte GhostNode-Konto darf gerade nicht in den Darkroom (Recht/Verified 18+/Bann) – keine Rolle." ;;
+        fehler:verknuepfung) echo "✖ 🔞 Konto ist nicht über GhostID verknüpft – ob es durchs Tor darf (Verified 18+), lässt sich nicht prüfen: keine Rolle." ;;
+        fehler:tor) echo "✖ 🔞 Das verknüpfte GhostID darf gerade nicht in den Darkroom (Recht/Verified 18+/Bann) – keine Rolle." ;;
         fehler:antrag) echo "✖ Kein offener Antrag mit bestätigter E-Mail unter diesem Namen." ;;
         fehler:eigen) echo "✖ Eigene Domains werden nie gesperrt." ;;
         *) echo "✖ Fehlgeschlagen ($1) – Protokoll des Dienstes prüfen." ;;

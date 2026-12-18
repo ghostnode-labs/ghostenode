@@ -144,7 +144,7 @@ GRUPPEN = [
     ('socialapi', 'GhostSocial API & MCP', 'GhostSocial API (Zwischenspeicher) und MCP-Server'),
     ('pelican', 'Pelican', 'Gameserver-Panel (Pelican + Wings)'),
     ('mastodon', 'Mastodon', 'Mastodon, Profilbilder, Bann-Abgleich'),
-    ('dokumente', 'Dokumente (CryptPad)', 'Verschlüsselte Dokumente auf docs.<domain>: Zustand, Look, Speicher, Office, Anmeldung'),
+    ('dokumente', 'GhostPad (CryptPad)', 'Verschlüsselte Dokumente auf docs.<domain>: Zustand, Look, Speicher, Office, Anmeldung'),
     ('nextcloud', 'Nextcloud', 'Dateien, Kalender und Kontakte auf cloud.<domain>: Zustand, Update, Anmeldung, externer Speicher'),
     ('module', 'Webseiten-Module', 'Instagram-Brücke, F-Droid-Paketquelle, Sylvan Club'),
     ('pma', 'Datenbank (pma)', 'phpMyAdmin und Datenbank-Umschaltung'),
@@ -182,7 +182,7 @@ C('motd-vorschau', 'system', 'Anmeldebild: Vorschau', 'So sieht die SSH-Anmeldun
 C('motd-farbe', 'system', 'Anmeldebild: Farben', 'Farben im Anmeldebild an oder aus', 'motd farbe {wert}', [ENUM('wert', ['an', 'aus'])])
 C('motd-an', 'system', 'Anmeldebild an', 'GhostNode-Bild statt Ubuntu-Werbung (Ubuntu-Skripte werden nur abgeschaltet, nie gelöscht)', 'motd an')
 C('motd-aus', 'system', 'Anmeldebild aus', 'Ubuntus Anmeldebild genau wie vorher; install/update lassen es dann aus', 'motd aus')
-C('loginip-status', 'system', 'Login-IP', 'Eigene IP nur für die GhostNode-Anmeldung: Schnittstelle, nginx, ufw, Docker, Selbsttest', 'loginip status', nur_lesen=True)
+C('loginip-status', 'system', 'Login-IP', 'Eigene IP nur für die GhostID-Anmeldung: Schnittstelle, nginx, ufw, Docker, Selbsttest', 'loginip status', nur_lesen=True)
 C('videocheck-status', 'system', 'Video-Hilfe (18+)', 'Lokale Auswertung der Ausweis-Prüfung: Modelle, Pakete, Socket', 'videocheck status', nur_lesen=True)
 C('videocheck-test', 'system', 'Video-Hilfe: Selbsttest', 'Prüft Modelle (SHA-256), Gesichtserkennung und Texterkennung über den Socket', 'videocheck test', nur_lesen=True)
 C('videocheck-an', 'system', 'Video-Hilfe an', 'Lokale Auswertung einrichten bzw. wieder einschalten (feste Pakete und Modelle)', 'videocheck an', lang=True)
@@ -276,7 +276,7 @@ C('dns-extern-add', 'dns', 'Externen Sekundär hinzufügen', 'AXFR/IXFR + NOTIFY
 C('dns-extern-entfernen', 'dns', 'Externen Sekundär entfernen', 'Zonenübertragung an diesen Server beenden', 'dns sekundaer extern entfernen {name}', [P('name', 'domain', True, 'Name des Nameservers')], gefahr=True, superuser=True)
 # --- Mail
 C('postfach-status', 'mail', 'Postfach', 'Internes Postfach (Postfix nur lokal)', 'postfach status', nur_lesen=True)
-C('postfach-test', 'mail', 'Postfach testen', 'Testmail an ein Webseiten-Konto', 'postfach test {konto}', [INT('konto', 1, 999999999, False, 'Konto-ID (Standard 1)')])
+C('postfach-test', 'mail', 'Postfach testen', 'Testmail an eine GhostID', 'postfach test {konto}', [INT('konto', 1, 999999999, False, 'Konto-ID (Standard 1)')])
 C('postfach-an', 'mail', 'Postfach an', 'Internes Postfach einschalten', 'postfach an')
 C('postfach-aus', 'mail', 'Postfach aus', 'Internes Postfach ausschalten', 'postfach aus', gefahr=True)
 C('mail-status', 'mail', 'Mailserver', 'Öffentlicher Mailserver: Zustand', 'mail status', nur_lesen=True)
@@ -306,7 +306,7 @@ C('mailcow-logs', 'mail', 'Mailcow-Protokolle', 'Letzte Zeilen der Mailcow-Conta
 C('mailcow-remove', 'mail', 'Mailcow entfernen', 'Mailcow entfernen (Bestätigung im Terminal)', 'mailcow remove', gefahr=True, terminal=True)
 # --- RootAdmin & Freigaben
 C('superuser-liste', 'superuser', 'RootAdmin', 'Wer Server-Aufträge geben darf', 'superuser list', nur_lesen=True)
-C('superuser-add', 'superuser', 'RootAdmin ernennen', 'Webseiten-Konto als RootAdmin eintragen', 'superuser add {konto}', [TXT('konto', RX_USER, True, 'Benutzername der Webseite')], superuser=True)
+C('superuser-add', 'superuser', 'RootAdmin ernennen', 'GhostID als RootAdmin eintragen', 'superuser add {konto}', [TXT('konto', RX_USER, True, 'Benutzername der Webseite')], superuser=True)
 C('superuser-del', 'superuser', 'RootAdmin entfernen', 'RootAdmin austragen (den letzten nur mit „letzten erzwingen“)', 'superuser -d {konto} --{force}',
   [TXT('konto', RX_USER, True, 'Benutzername'), ENUM('force', ['force'], False, 'auch den letzten RootAdmin entfernen')], gefahr=True, superuser=True, wort='ENTFERNEN')
 C('agent-2fa-status', 'superuser', 'Server-Code', 'Server-Code (Authenticator) für normale Admins', 'agent-2fa status', nur_lesen=True)
@@ -320,9 +320,9 @@ C('freigabe-geraet-add', 'superuser', 'Freigabe-Gerät eintragen', 'Fingerabdruc
 C('freigabe-geraet-entfernen', 'superuser', 'Freigabe-Gerät entfernen', 'Gerät austragen (Bestätigung im Terminal)', 'freigabe geraet entfernen {fingerabdruck}', [FP], gefahr=True, terminal=True, superuser=True)
 C('admin-geraet-liste', 'superuser', 'Admin-Geräte', 'Handys/Uhren der Admin-App', 'admin-geraet liste {konto}', [TXT('konto', RX_USER, False, 'nur dieses Konto')], nur_lesen=True)
 C('admin-geraet-neu', 'superuser', 'Admin-Gerät anmelden', 'Einmal-Code + QR (nur im Terminal sichtbar)', 'admin-geraet neu {konto} {art} --tage={tage}',
-  [TXT('konto', RX_USER, True, 'Webseiten-Konto (Admin)'), ENUM('art', ['handy', 'uhr']), INT('tage', 1, 365, False, 'gültig (Tage)')], geheim=True)
+  [TXT('konto', RX_USER, True, 'GhostID (Admin)'), ENUM('art', ['handy', 'uhr']), INT('tage', 1, 365, False, 'gültig (Tage)')], geheim=True)
 C('admin-geraet-sperren', 'superuser', 'Admin-Gerät sperren', 'Gerät sofort sperren', 'admin-geraet sperren {id}', [TXT('id', r'^gnd_[0-9a-f]{24}$', True, 'Kennung gnd_… aus der Liste')], gefahr=True, wort='SPERREN')
-C('sso-status', 'superuser', 'GhostNode-Anmeldung', 'Anmeldung der Dienste über GhostNode', 'sso status', nur_lesen=True)
+C('sso-status', 'superuser', 'GhostID-Anmeldung', 'Anmeldung der Dienste über GhostNode', 'sso status', nur_lesen=True)
 C('sso-admin-sync', 'superuser', 'RootAdmin → Admin abgleichen', 'Admin in Panel/Mastodon jetzt abgleichen', 'sso admin-sync')
 C('login-liste', 'superuser', 'Webseiten-Konten', 'Notfall: Konten mit Rolle, Status, Zwei-Faktor', 'login liste', nur_lesen=True)
 C('login-entsperren', 'superuser', 'Sperren aufheben', 'Notfall: Sperre „Zu viele Fehlversuche“ aufheben', 'login entsperren')
@@ -379,7 +379,7 @@ C('pelican-update', 'pelican', 'Panel aktualisieren', 'Feste Versionen, Backup v
 C('pelican-wartung', 'pelican', 'Panel-Wartungsmodus', 'Wartungsmodus an/aus (nach abgebrochenem Update: aus)', 'pelican wartung {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
 C('pelican-logs', 'pelican', 'Panel-Protokolle', 'Letzte Zeilen von Panel und Wings', 'pelican logs', nur_lesen=True)
 C('pelican-theme', 'pelican', 'Panel-Look', 'GhostNode-Look im Panel', 'pelican theme {wert}', [ENUM('wert', AN_AUS)])
-C('pelican-sso', 'pelican', 'Panel-Anmeldung', 'Anmeldung nur über GhostNode', 'pelican sso {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
+C('pelican-sso', 'pelican', 'Panel-Anmeldung', 'Anmeldung nur über GhostID', 'pelican sso {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
 C('pelican-grenzen', 'pelican', 'Panel-Grenzen', 'Grenzen je Rolle anzeigen oder abgleichen', 'pelican grenzen {wert}', [ENUM('wert', ['status', 'sync'])])
 C('pelican-subuser', 'pelican', 'Unterbenutzer-Auswahl', 'Unterbenutzer aus vorhandenen Konten wählen', 'pelican subuser-picker {wert}', [ENUM('wert', AN_AUS)])
 C('pelican-remove', 'pelican', 'Panel entfernen', 'Panel + Wings entfernen (Bestätigung im Terminal)', 'pelican remove', gefahr=True, terminal=True)
@@ -393,7 +393,7 @@ C('mastodon-admin', 'mastodon', 'Besitzer-Konto anlegen', 'Konto anlegen – Pas
 C('mastodon-register', 'mastodon', 'Registrierung', 'offen, antrag oder zu', 'mastodon register {wert}', [ENUM('wert', ['zu', 'antrag', 'offen'])])
 C('mastodon-theme', 'mastodon', 'Mastodon-Look', 'GhostNode-Look', 'mastodon theme {wert}', [ENUM('wert', AN_AUS)])
 C('mastodon-maskottchen', 'mastodon', 'Maskottchen', 'Eigenes Maskottchen', 'mastodon maskottchen {wert}', [ENUM('wert', ['fuchs', 'geist', 'aus'])])
-C('mastodon-sso', 'mastodon', 'Mastodon-Anmeldung', 'Anmeldung über GhostNode', 'mastodon sso {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
+C('mastodon-sso', 'mastodon', 'Mastodon-Anmeldung', 'Anmeldung über GhostID', 'mastodon sso {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
 C('mastodon-quelle-status', 'mastodon', 'Mastodon-Quelle', 'Offizielle Abbilder oder GhostNode-Fork – Stand, Commit, Abbilder', 'mastodon quelle status', nur_lesen=True)
 C('mastodon-quelle', 'mastodon', 'Mastodon-Quelle wechseln', 'Offizielle Abbilder oder eigener GhostNode-Fork (signiert, auf dem Server gebaut; Backup vorher, Rücknahme bei Fehlern)', 'mastodon quelle {wert}', [ENUM('wert', ['original', 'ghostnode'])], lang=True)
 C('mastodon-bauen', 'mastodon', 'GhostNode-Fork bauen', 'Signierte Quelle holen und bauen (20–30 min), ohne umzuschalten', 'mastodon bauen', lang=True)
@@ -418,14 +418,14 @@ C('docs-quota', 'dokumente', 'Speicher je Konto', 'Speicher je Konto und größt
 C('docs-supporter', 'dokumente', 'Supporter-Speicher', 'Abgleich des Supporter-Speichers anzeigen oder jetzt ausführen', 'docs supporter {wert}', [ENUM('wert', ['status', 'sync'])])
 C('docs-office-status', 'dokumente', 'Office-Teil', 'Tabellen, Word, Präsentationen: an oder aus?', 'docs office status', nur_lesen=True)
 C('docs-office', 'dokumente', 'Office-Teil schalten', 'Office-Teil an/aus (an: Lizenzen im Terminal bestätigen)', 'docs office {wert}', [ENUM('wert', AN_AUS)], terminal=True, lang=True)
-C('docs-sso', 'dokumente', 'Dokumente-Anmeldung', 'nur GhostNode, oder auch eigene CryptPad-Konten', 'docs sso {wert}', [ENUM('wert', ['status', 'nur', 'offen'])])
+C('docs-sso', 'dokumente', 'Dokumente-Anmeldung', 'nur GhostID, oder auch eigene CryptPad-Konten', 'docs sso {wert}', [ENUM('wert', ['status', 'nur', 'offen'])])
 C('docs-admin-liste', 'dokumente', 'CryptPad-Admins', 'Liste der CryptPad-Admins (öffentliche Schlüssel)', 'docs admin liste', nur_lesen=True)
 C('docs-logs', 'dokumente', 'Dokumente-Protokolle', 'Letzte Zeilen (Geheimnisse geschwärzt)', 'docs logs', nur_lesen=True)
 # --- Nextcloud (Block gn-nextcloud)
 C('nextcloud-status', 'nextcloud', 'Nextcloud', 'Zustand von Nextcloud (Version, Dienst, Anmeldung, Speicher, Backup)', 'nextcloud status', nur_lesen=True)
 C('nextcloud-install', 'nextcloud', 'Nextcloud einrichten', 'Nextcloud auf cloud.<domain> (offizielles Abbild, feste Version)', 'nextcloud install', lang=True)
 C('nextcloud-update', 'nextcloud', 'Nextcloud aktualisieren', 'Feste Version, Backup + Sicherungspunkt, Rücknahme bei Fehlern', 'nextcloud update', lang=True)
-C('nextcloud-sso', 'nextcloud', 'Nextcloud-Anmeldung', 'nur GhostNode (automatisch) oder GhostNode-Knopf + lokale Konten', 'nextcloud sso {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
+C('nextcloud-sso', 'nextcloud', 'Nextcloud-Anmeldung', 'nur GhostID (automatisch) oder GhostID-Knopf + lokale Konten', 'nextcloud sso {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
 C('nextcloud-speicher-status', 'nextcloud', 'Externer Speicher', 'Storage Box in Nextcloud: an oder aus?', 'nextcloud speicher status', nur_lesen=True)
 C('nextcloud-speicher-an', 'nextcloud', 'Externer Speicher an', 'Storage Box (EIGENER Sub-Account, nie Backup/Zusatzspeicher) per SFTP – Passwort unsichtbar im Terminal',
   ['nextcloud', 'speicher', 'an', '--host={host}', '--user={user}', '--port={port}'],
