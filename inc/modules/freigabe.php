@@ -64,7 +64,7 @@ const FG_SELF_CLAUDE = 2;           // self_req: Anfrage aus dem Claude-Konnekto
 const FG_STATES = ['offen' => '⏳ offen', 'freigegeben' => '✅ freigegeben', 'abgelehnt' => '❌ abgelehnt', 'abgelaufen' => '⌛ abgelaufen'];
 /** lesbare Namen der Aufträge (Rest: SV_ACTIONS bzw. der Auftragsname) */
 const FG_LABELS = [
-    'dienst' => '🧩 Dienste (Mastodon/Pixelfed/Darkroom)', 'matrix_bruecke' => '🔗 GhostChat-Brücken (Discord/Telegram)', 'ssh_key_add' => 'SSH-Schlüssel hinzufügen', 'ssh_key_del' => 'SSH-Schlüssel entfernen', 'ssh_password' => 'SSH-Passwort-Anmeldung umschalten',
+    'dienst' => '🧩 Dienste (Mastodon/Pixelfed/Darkroom)', 'matrix_bruecke' => '🔗 GhostChat-Brücken (Discord/Telegram)', 'regeln' => '📜 Regeln verteilen', 'ssh_key_add' => 'SSH-Schlüssel hinzufügen', 'ssh_key_del' => 'SSH-Schlüssel entfernen', 'ssh_password' => 'SSH-Passwort-Anmeldung umschalten',
     'f2b_unban' => 'IP entsperren (fail2ban)', 'logs' => 'Protokoll ansehen', 'mail_server' => 'Öffentlicher Mailserver an/aus',
     'pel_local_login' => 'Panel: eigene Anmeldung an/aus', 'mstdn_local_login' => 'Mastodon: eigene Anmeldung an/aus',
     'fw_open' => 'Firewall: Port öffnen', 'fw_close' => 'Firewall: Port schließen', 'fw_pelican' => 'Firewall: Spielserver-Ports automatisch',

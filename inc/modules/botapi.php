@@ -107,7 +107,9 @@ const BOTAPI_SERVICE = ['nsfw_state', 'verify18', 'svc_countdowns', 'svc_calenda
     // 9.9 Discord ↔ Nexus (inc/modules/dcsync.php): Gruppen-Abgleich (Stand/Meldung/Aus), Supporter-Kennzeichen, „online in VRChat“ (nur mit Freigabe), Warnliste, /welt
     'dcsync.state', 'dcsync.report', 'dcsync.off', 'dc_members', 'dc_online', 'dc_warn', 'svc_world',
     // GhostBot auf GhostChat (Matrix) und Telegram: darf der Bot in diesem Raum / dieser Gruppe arbeiten? Nur ein echtes true erlaubt.
-    'matrix.room_allowed', 'telegram.chat_allowed'];
+    'matrix.room_allowed', 'telegram.chat_allowed',
+    // 📜 Regel-Zentrale (inc/modules/regeln.php rz_for_bot): jugendfreie Regeln immer; 🔞 nur mit adult_ok === true und ohne Not-Aus
+    'rules.get'];
 
 function botapi_service(string $a, array $in, int $now): array {
     require_once __DIR__ . '/botlink.php';
@@ -182,6 +184,9 @@ function botapi_service(string $a, array $in, int $now): array {
             if (!preg_match('/^-?\d{1,20}$/D', $cid)) return ['allowed' => false];
             $list = array_filter(array_map('trim', explode(',', setting('ghostbot_telegram_chats', ''))), fn($x) => $x !== '');
             return ['allowed' => in_array($cid, $list, true)];
+        case 'rules.get':   // 📜 GhostBot: Regeln für den Regel-Kanal (bereich sfw | 18; 18 nur mit adult_ok === true des Kanals und ohne Not-Aus)
+            require_once __DIR__ . '/regeln.php';
+            return rz_for_bot($in);
         case 'layouts.get':   // Marktplatz „Discord-Layouts“: freigegebenes Layout für den Layout-Import des Bots (🔞 nur mit adult_ok des Servers)
             require_once __DIR__ . '/market2.php';
             return mkl_for_bot((string)($in['id'] ?? ''), ($in['adult_ok'] ?? false) === true);

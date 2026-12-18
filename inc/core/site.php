@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 15;
+const SITE_SCHEMA_VERSION = 16;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -98,6 +98,7 @@ const PERMISSIONS = [
     'status.manage'          => ['Status-Seite: Hinweise zu Störungen und Wartungen schreiben, ändern, erledigen (erbt jede Rolle mit „System“; protokolliert)', 'Verwaltung'],
     'server.actions'         => ['🔌 Claude-Konnektor „Server-Aktionen“: Server über Claude lesen (Prüfung, Dienste, Protokolle) und Änderungen anfragen – wirkt NUR für die Besitzerin, jede Änderung erst nach ihrer Freigabe in der Admin-App, protokolliert', 'Verwaltung'],
     'gamehub.moderate'       => ['🎮 GhostGames: Cheats & Codes der Community prüfen (freigeben, ablehnen, gemeldete Beiträge) – nur Einzelspieler/Offline-Texte, protokolliert', 'Community'],
+    'rules.manage'           => ['📜 Regel-Zentrale: allgemeine Regeln und Ergänzungen je Dienst (Webseite, GhostSocials, GhostPictures, GhostChat, GhostBot) bearbeiten, Versionen zurückholen und an die Dienste verteilen – nur jugendfreie Regeln; 🔞-Regeln bearbeitet nur die Besitzerin (Passwort + 2FA), protokolliert', 'Inhalte'],
     'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
 ];
 
@@ -647,6 +648,44 @@ function site_migrate(PDO $db): void {
             CREATE UNIQUE INDEX IF NOT EXISTS idx_pw_links_hash ON pw_links(token_hash);
             CREATE INDEX IF NOT EXISTS idx_pw_links_user ON pw_links(user_id, created);
             ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
+        ");
+    }
+    if ($version < 16) {
+        // 📜 Regel-Zentrale (#107, Besitzerin 2026-12-18; inc/modules/regeln.php): Regeln je Dienst und Bereich (sfw | 18 | 18pp) als Versionen –
+        // jede Änderung = neue Fassung (status aktiv, die vorige wird „alt“), Einträge je Fassung, Stand der Verteilung je Ziel. Rein additiv.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS rules_sets (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                dienst     TEXT NOT NULL,
+                bereich    TEXT NOT NULL DEFAULT 'sfw',
+                version    INTEGER NOT NULL DEFAULT 1,
+                status     TEXT NOT NULL DEFAULT 'aktiv',
+                intro      TEXT NOT NULL DEFAULT '',
+                notiz      TEXT NOT NULL DEFAULT '',
+                user_id    INTEGER,
+                user_name  TEXT NOT NULL DEFAULT '',
+                created    INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_rules_sets_key ON rules_sets(dienst, bereich, version);
+            CREATE TABLE IF NOT EXISTS rules_items (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                set_id     INTEGER NOT NULL,
+                pos        INTEGER NOT NULL DEFAULT 0,
+                schluessel TEXT NOT NULL DEFAULT '',
+                icon       TEXT NOT NULL DEFAULT '',
+                titel      TEXT NOT NULL DEFAULT '',
+                inhalt     TEXT NOT NULL DEFAULT '',
+                hinweis    TEXT NOT NULL DEFAULT '',
+                sprache    TEXT NOT NULL DEFAULT 'de'
+            );
+            CREATE INDEX IF NOT EXISTS idx_rules_items_set ON rules_items(set_id, pos);
+            CREATE TABLE IF NOT EXISTS rules_dist (
+                ziel       TEXT PRIMARY KEY,
+                hash       TEXT NOT NULL DEFAULT '',
+                status     TEXT NOT NULL DEFAULT '',
+                meldung    TEXT NOT NULL DEFAULT '',
+                updated    INTEGER NOT NULL DEFAULT 0
+            );
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

@@ -40,7 +40,8 @@ require_once __DIR__ . '/pellimits_card.php';   // 9.6: Panel-Grenzen je Rolle (
 require_once __DIR__ . '/superuser_card.php';   // 👑 RootAdmin ernennen/entfernen (Agent-Aufträge superuser_add/superuser_del)
 require_once __DIR__ . '/dns_tab.php';   // 🌐 DNS: eigene Nameserver (Aufträge dns_*, Bereich „DNS“)
 require_once __DIR__ . '/../modules/freigabe.php';   // 🔐 Freigabe-Anfragen (Admin-App bestätigt, Root-Agent prüft die Signatur)
-require_once __DIR__ . '/update_card.php';   // ⬆️ Update-Freigabe per Passkey der Besitzerin (Root-Agent prüft die WebAuthn-Bestätigung selbst)
+require_once __DIR__ . '/update_card.php';
+require_once __DIR__ . '/../modules/regeln.php';   // 📜 Regel-Zentrale: Auftrag „regeln“ (nur Zielname, nie Regeltext; Agent-Block gn-regeln-agent)   // ⬆️ Update-Freigabe per Passkey der Besitzerin (Root-Agent prüft die WebAuthn-Bestätigung selbst)
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -80,6 +81,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'superuser_add': case 'superuser_del': return sv_su_name_ok($arg);   // 👑 Benutzername (Agent + Root-Script prüfen gleich)
         case 'matrix_bruecke': return mxb_arg_ok($arg);   // 🔗 GhostChat-Brücken (matrix_bruecken_card.php)
         case 'dienst': return dst_arg_ok($arg);   // 🧩 Dienste: nur feste Befehle + geprüfte Werte (dienste_tab.php)
+        case 'regeln': return rz_arg_ok($arg);   // 📜 Regeln verteilen: nur feste Zielnamen (regeln.php RZ_AGENT_ARGS)
         case 'nc_tool': return nct_arg_ok($arg);   // ☁️ Nextcloud-Werkzeuge: nur feste Namen + geprüfte Werte (nextcloud_tools.php)
     }
     return $arg === '';
@@ -203,7 +205,7 @@ function sv_stepup_fields(array $u): string {
 
 /** bekannter Auftrag? (fest erlaubte Liste – der Agent hat seine eigene) */
 function sv_action_known(string $action): bool {
-    return isset(SV_ACTIONS[$action]) || isset(SV_PXF_ACTIONS[$action]) || isset(SV_MX_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || in_array($action, SV_NCT_ACTIONS, true) || in_array($action, SV_DST_ACTIONS, true) || in_array($action, SV_MXB_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    return isset(SV_ACTIONS[$action]) || isset(SV_PXF_ACTIONS[$action]) || isset(SV_MX_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || in_array($action, SV_NCT_ACTIONS, true) || in_array($action, SV_DST_ACTIONS, true) || in_array($action, SV_MXB_ACTIONS, true) || in_array($action, SV_RZ_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
 }
 /**
  * Auftragsdatei für den Agent ablegen (atomar, nie für andere lesbar). $approval (🔐 Freigabe): ['rid', 'key', 'sig', 'exp', 'by'] – prüft der Agent
@@ -240,7 +242,8 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter RootAdmin
     if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur RootAdmins; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
     if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
-    if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
+    if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);
+    if ($action === 'regeln' && rz_arg_is18($arg) && ($as !== null || !rz_is_owner($me))) throw new InvalidArgumentException('🔞-Regeln verteilt nur die Besitzerin – in der Zentrale (Regeln), mit Passwort + 2FA.');   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
     if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)

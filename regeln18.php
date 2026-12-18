@@ -4,12 +4,14 @@ declare(strict_types=1);
  * 9.4 📜 Community-Regeln 18+ – eine Stelle für VRC Nexus (18+-Zentrale), Nexus Web, Discord-Bot und Webseite.
  * <title>Community-Regeln 18+</title>
  * Nur angemeldet und mit „Verified 18+“ (botsso_verified18 → nx_nsfw_allowed; im Ein-Klick-Privat ebenfalls zu). Sonst ein neutraler Hinweis.
- * Inhalt: inc/modules/adult94.php a94_rules().
+ * Inhalt: Regel-Zentrale (inc/modules/regeln.php, Ziele „webseite18“ + „webseite18pp“) – Texte schreibt die Besitzerin (feste Schlüssel, Grok-JSON),
+ * Vorgabe sind die bisherigen Regeln aus inc/modules/adult94.php a94_rules(). Der Schutzsatz kommt per Code dazu. Das Tor oben bleibt unverändert.
+ * 18++ (Kink) erscheint nur, wenn die eigene Rolle dafür existiert und passt (Funktion r18pp_allowed, getrennt gebaut) – sonst nie (fail closed).
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
-require_once __DIR__ . '/inc/modules/adult94.php';
+require_once __DIR__ . '/inc/modules/regeln.php';
 require_once __DIR__ . '/inc/modules/botsso.php';
 
 $me = current_user();
@@ -41,12 +43,28 @@ body.r18{padding:0;display:block}
     <h1>📜 Community-Regeln 18+</h1>
     <p class="r18-muted">Gilt überall bei GhostNode: VRC Nexus, Nexus Web, 18+-Clubs, Sprachräume und der Discord-Bot. Wer den 18+-Bereich nutzt, akzeptiert diese Regeln.</p>
 </section>
-<?php $rules = a94_rules(); foreach ($rules as $i => [$ic, $t, $txt]): ?>
-<section class="r18-card <?php echo count($rules) % 2 && $i === count($rules) - 1 ? 'sz-xl' : 'sz-m'; ?>" id="r<?php echo $i + 1; ?>">
-    <h2><?php echo $ic . ' ' . ($i + 1) . '. ' . e($t); ?></h2>
-    <p><?php echo e($txt); ?></p>
+<?php
+// Abschnitte: allgemeiner 18+-Teil, dann je Dienst (nur mit Text) – leere Schlüssel erscheinen hier nie (Platzhalter nur in der Zentrale)
+$secs = [['allgemein', '18', '']];
+foreach (['darkroom' => 'GhostStrip', 'matrix' => 'GhostChat – 🔞-Räume', 'discord' => 'GhostBot – 18+-Bereich', 'ghost18' => 'Ghost18 / GhostSex'] as $d => $label) $secs[] = [$d, '18', $label];
+if (function_exists('r18pp_allowed') && r18pp_allowed($me)) $secs[] = ['allgemein', '18pp', '18++ (Kink)'];
+$n = 0;
+foreach ($secs as [$d, $b, $label]):
+    $rules = rz_panic() ? [] : array_values(array_filter(rz18_items($d, $b), fn($it) => $it['text'] !== ''));
+    if (!$rules) continue;
+    if ($label !== ''): ?>
+<section class="r18-card sz-xl"><h2><?php echo e($label); ?></h2></section>
+<?php endif;
+    foreach ($rules as $i => $it): $n++; ?>
+<section class="r18-card <?php echo count($rules) % 2 && $i === count($rules) - 1 ? 'sz-xl' : 'sz-m'; ?>" id="r<?php echo $n; ?>">
+    <h2><?php echo e($it['icon']) . ' ' . $n . '. ' . e($it['titel']); ?></h2>
+    <p><?php echo nl2br(e($it['text']), false); ?></p>
 </section>
-<?php endforeach; ?>
+<?php endforeach; endforeach; ?>
+<section class="r18-card sz-xl" id="schutz">
+    <h2>🛑 <?php echo e(RZ_18_SCHUTZ_TITEL); ?></h2>
+    <p><?php echo e(RZ_18_SCHUTZ); ?></p>
+</section>
 <section class="r18-card sz-xl">
     <p class="r18-muted"><a href="daten18.php">🔒 Privatsphäre & Daten (Ein-Klick-Privat, Export, Löschen)</a> · <a href="me.php#age">🪪 Mein Altersstatus</a></p>
 </section>
