@@ -349,6 +349,9 @@ EOF
 # Erlaubt: Konten auf $MX_RAUM_LISTE (Abgleich alle 5 min aus der Webseite: tools/matrix-oidc.php liste → „ersteller“), immer gnsystem und die
 # Brücken-Konten (Bot + Geister-Namensraum). Direktnachrichten gehen für alle. Liste fehlt/unlesbar/älter als 1 h → nur gnsystem/Brücken (fail closed).
 # Synapse-Server-Admins prüft Synapse beim Anlegen nicht (synapse/handlers/room.py) – das sind gnsystem und RootAdmins mit GhostChat-Admin.
+# DM bleibt DM (2026-12-18): Räume, deren Ersteller (sender von m.room.create + additional_creators) nicht alle berechtigt sind, bleiben bei
+#   höchstens 2 Personen, join_rules „invite“, ohne Alias/Space/Raumverzeichnis (user_may_invite, check_event_for_spam, user_may_publish_room;
+#   gelesen in Synapse v1.166.0, Einzelheiten im Modulkopf). gnsystem, Brücken und Server-Admins sind ausgenommen.
 mx_raum_immer() {   # → JSON-Liste der Matrix-IDs, die immer anlegen dürfen
     local ids=("${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}") n
     if declare -F mxb_on mxb_bot_id >/dev/null; then

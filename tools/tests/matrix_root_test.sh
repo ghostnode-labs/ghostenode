@@ -466,14 +466,37 @@ printf 'NOT_SPAM = "NOT_SPAM"\n' > "$T/pyfake/synapse/module_api/__init__.py"; :
 printf 'class Codes:\n    FORBIDDEN = "M_FORBIDDEN"\nclass SynapseError(Exception):\n    def __init__(self, code, msg, errcode=None):\n        super().__init__(msg); self.code, self.msg, self.errcode = code, msg, errcode\nclass ConfigError(Exception): pass\n' > "$T/pyfake/synapse/module_api/errors.py"
 cp "$MX_RAUM_SRC" "$T/pyfake/"
 cat > "$T/raumtest.py" <<'PY'
-import asyncio, json, os, sys, time
+import asyncio, json, logging, os, sys, time
+logging.disable(logging.CRITICAL)   # erwartete Warnungen des Moduls (fail closed) nicht in die Ausgabe
 sys.path[:0] = [sys.argv[1]]
 import gn_raumrechte as g
 from synapse.module_api.errors import SynapseError, ConfigError
 L = sys.argv[2]
+from types import MappingProxyType as FZ   # Synapse liefert eingefrorene Inhalte (JsonMapping, Listen als Tupel)
+class Ev:
+    def __init__(self, typ, sender, content, room_id="!x:gn.example", sk=""):
+        self.type, self.sender, self.content, self.room_id, self._sk = typ, sender, FZ(content), room_id, sk
+    def is_state(self): return self._sk is not None
+    @property
+    def state_key(self): return self._sk
 class Api:
-    def register_spam_checker_callbacks(self, **kw): self.cb = kw["user_may_create_room"]
+    rooms = {}; admins = {"@root:gn.example"}; kaputt = False
+    def register_spam_checker_callbacks(self, **kw): self.kw = kw; self.cb = kw["user_may_create_room"]
+    async def is_user_admin(self, u):
+        if self.kaputt: raise RuntimeError("db")
+        return u in self.admins
+    async def get_room_state(self, room_id, event_filter=None):
+        if self.kaputt: raise RuntimeError("db")
+        r = self.rooms.get(room_id, {}); out = {}
+        for (t, k), ev in r.items():
+            if any(t == ft and (fk is None or fk == k) for ft, fk in event_filter): out[(t, k)] = ev
+        return out
 api = Api()
+def raum(rid, creator, members, extra=None):
+    c = {"room_version": "12"}; c.update(extra or {})
+    st = {("m.room.create", ""): Ev("m.room.create", creator, c, rid)}
+    for u, mem in members.items(): st[("m.room.member", u)] = Ev("m.room.member", u, {"membership": mem}, rid, u)
+    api.rooms[rid] = st
 cfg = g.GnRaumrechte.parse_config({"liste": L, "immer": ["@gnsystem:gn.example"], "muster": ["^@discord_.*:gn\\.example$"], "max_alter": 3600})
 m = g.GnRaumrechte(cfg, api)
 def darf(u, c=None):
@@ -504,9 +527,57 @@ for c in ({"liste": "rel.json"}, {"liste": L, "muster": ["discord_.*"]}, {"liste
     try: g.GnRaumrechte.parse_config(c)
     except ConfigError: bad += 1
 out.append(bad == 3)                                                                               # 8 Konfiguration geprüft
+# DM darf nicht nachträglich zum Gruppenraum werden (user_may_invite, check_event_for_spam, user_may_publish_room)
+def ok(name, *a):
+    try: return asyncio.run(api.kw[name](*a)) == "NOT_SPAM"
+    except SynapseError as e:
+        assert e.code == 403 and e.errcode == "M_FORBIDDEN" and "Direktnachricht" in e.msg; return False
+def ev_ok(typ, sender, content, rid, sk=""):
+    r = asyncio.run(api.kw["check_event_for_spam"](Ev(typ, sender, content, rid, sk)))
+    assert r == "NOT_SPAM" or (isinstance(r, str) and ("Direktnachricht" in r or "nicht freigeschaltet" in r)), r
+    return r == "NOT_SPAM"
+schreib(["@alice:gn.example"])
+B, A, C = "@bob:gn.example", "@alice:gn.example", "@carol:gn.example"
+raum("!dm:gn.example", B, {B: "join"})                                                               # bob (ohne Recht) legt DM an
+out.append(ok("user_may_invite", B, A, "!dm:gn.example") and ev_ok("m.room.join_rules", B, {"join_rule": "invite"}, "!dm:gn.example")
+           and ev_ok("m.room.message", B, {"body": "hi"}, "!dm:gn.example", None) and ev_ok("m.room.name", B, {"name": "Wir"}, "!dm:gn.example"))   # 9 DM bleibt nutzbar
+raum("!dm:gn.example", B, {B: "join", A: "invite"})
+out.append(not ok("user_may_invite", B, C, "!dm:gn.example") and not ok("user_may_invite", A, C, "!dm:gn.example")
+           and not ok("user_may_send_3pid_invite", B, "email", "c@x.example", "!dm:gn.example"))     # 10 dritte Person (auch durch Berechtigte, auch 3pid) → nein
+out.append(not ev_ok("m.room.join_rules", B, {"join_rule": "public"}, "!dm:gn.example") and not ev_ok("m.room.join_rules", A, {"join_rule": "knock"}, "!dm:gn.example")
+           and not ev_ok("m.room.join_rules", B, {"join_rule": "restricted", "allow": []}, "!dm:gn.example") and not ev_ok("m.room.canonical_alias", B, {"alias": "#x:gn.example"}, "!dm:gn.example")
+           and not ev_ok("m.space.child", B, {"via": ["gn.example"]}, "!dm:gn.example", "!y:gn.example") and not ev_ok("m.space.parent", B, {"via": ["gn.example"]}, "!dm:gn.example", "!y:gn.example")
+           and not ev_ok("m.room.create", B, {"type": "m.space"}, "!neu:gn.example") and ev_ok("m.room.join_rules", B, {"join_rule": "public"}, "!dm:gn.example", None))   # 11 öffnen/Alias/Space → nein
+out.append(not ok("user_may_publish_room", B, "!dm:gn.example") and not ok("user_may_publish_room", A, "!dm:gn.example"))   # 12 Raumverzeichnis → nein
+raum("!tp:gn.example", A, {A: "join", B: "invite"}, {"additional_creators": (B,)})                 # trusted_private_chat: bob ist Mit-Ersteller
+out.append(not ok("user_may_invite", A, C, "!tp:gn.example") and not ev_ok("m.room.join_rules", A, {"join_rule": "public"}, "!tp:gn.example"))   # 13 alle Ersteller zählen
+raum("!gr:gn.example", A, {A: "join", B: "join", C: "join", "@d:gn.example": "invite"})
+out.append(ok("user_may_invite", B, "@e:gn.example", "!gr:gn.example") and ev_ok("m.room.join_rules", A, {"join_rule": "public"}, "!gr:gn.example")
+           and ev_ok("m.room.canonical_alias", A, {"alias": "#g:gn.example"}, "!gr:gn.example") and ev_ok("m.space.child", A, {"via": ["gn.example"]}, "!gr:gn.example", "!z:gn.example")
+           and ok("user_may_publish_room", A, "!gr:gn.example") and ev_ok("m.room.create", A, {"type": "m.space"}, "!sp:gn.example"))   # 14 berechtigter Ersteller darf alles
+G, R = "@gnsystem:gn.example", "@root:gn.example"
+out.append(ok("user_may_invite", G, C, "!dm:gn.example") and ok("user_may_invite", "@discord_7:gn.example", C, "!dm:gn.example")
+           and ev_ok("m.room.join_rules", G, {"join_rule": "public"}, "!dm:gn.example") and ev_ok("m.space.parent", G, {"via": ["gn.example"]}, "!dm:gn.example", "!s:gn.example")
+           and ok("user_may_publish_room", G, "!dm:gn.example") and ev_ok("m.room.canonical_alias", R, {"alias": "#a:gn.example"}, "!dm:gn.example")
+           and ok("user_may_publish_room", R, "!dm:gn.example"))                                     # 15 gnsystem/Brücken/Server-Admins unberührt
+raum("!gs:gn.example", G, {G: "join", A: "join", B: "join"}); raum("!ad:gn.example", R, {R: "join", A: "join", B: "join"})
+out.append(ok("user_may_invite", B, C, "!gs:gn.example") and ok("user_may_invite", B, C, "!ad:gn.example"))   # 16 Räume von gnsystem/Admins sind keine DMs
+with open(L, "w") as f: f.write("{kaputt")
+raum("!dm2:gn.example", B, {B: "join"})
+out.append(ok("user_may_invite", B, A, "!dm2:gn.example") and not ok("user_may_invite", B, C, "!gr:gn.example") and ok("user_may_invite", B, C, "!gs:gn.example")
+           and darf(B, {"is_direct": True, "invite": [A], "preset": "trusted_private_chat"}))     # 17 Liste kaputt: DMs gehen, Räume ohne Liste-Ersteller fail closed
+schreib(["@alice:gn.example"]); api.kaputt = True
+out.append(not ok("user_may_invite", B, A, "!gr:gn.example") and not ev_ok("m.room.join_rules", B, {"join_rule": "public"}, "!gr:gn.example")
+           and not ok("user_may_publish_room", B, "!gr:gn.example") and ok("user_may_invite", G, C, "!gr:gn.example") and ev_ok("m.room.message", B, {}, "!gr:gn.example", None))   # 18 Raumzustand unlesbar → nein (gnsystem weiter ja)
+api.kaputt = False
+dm = {"is_direct": True, "invite": [A], "preset": "trusted_private_chat"}
+out.append(darf(B, dict(dm, initial_state=[{"type": "m.room.encryption", "state_key": "", "content": {"algorithm": "m.megolm.v1.aes-sha2"}}]))
+           and not darf(B, dict(dm, initial_state=[{"type": "m.room.join_rules", "state_key": "", "content": {"join_rule": "public"}}]))
+           and not darf(B, dict(dm, initial_state=[{"type": "m.space.parent", "state_key": "!s:gn.example", "content": {}}]))
+           and not darf(B, dict(dm, initial_state=[{"type": "m.room.canonical_alias", "state_key": "", "content": {"alias": "#x:gn.example"}}])))   # 19 getarnte Startzustände beim Anlegen
 print(json.dumps(out))
 PY
-is "$(command python3 -I "$T/raumtest.py" "$T/pyfake" "$T/raum-test.json" 2>&1)" "[true, true, true, true, true, true, true, true, true]" "Synapse-Modul: Liste, immer/Brücken, Direktnachrichten, keine getarnten Räume, fail closed (alt/kaputt/fehlt), Konfiguration geprüft"
+is "$(command python3 -I "$T/raumtest.py" "$T/pyfake" "$T/raum-test.json" 2>&1)" "[$(printf 'true, %.0s' {1..19})true]" "Synapse-Modul: Liste, immer/Brücken, Direktnachrichten, keine getarnten Räume, fail closed (alt/kaputt/fehlt), Konfiguration geprüft, DM bleibt DM (Einladung/Öffnen/Alias/Space/Verzeichnis), Berechtigte/gnsystem/Admins unberührt"
 command python3 -I -m py_compile "$MX_RAUM_SRC" && rm -rf "$(dirname "$MX_RAUM_SRC")/__pycache__"; t $(( $? == 0 )) "gn_raumrechte.py kompiliert"
 
 # ---- Not-Aus-Wache
