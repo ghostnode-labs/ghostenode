@@ -21,7 +21,7 @@ has() { grep -qE -- "$2" "$1"; }
 bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh (mit Modul 68-darkroom.sh)"
 grep -q '^gn_modul_ok 68-darkroom.sh && \. "\$GN_MOD_DIR/68-darkroom.sh"   # gn-darkroom$' "$RSRC"; t $(( $? == 0 )) "Modul wird geladen"
 grep -qE '^    darkroom\) \[ -f "\$CONF" \] \|\| die .*cmd_darkroom ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode darkroom“ (nur nach ghostnode install)"
-grep -qE 'if dr_installed; then dr_run pxf_install pflege \|\| warn' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt den Darkroom (Modus pflege, eigene Subshell)"
+grep -qE 'if dr_installed; then dr_run pxf_install "\$\{UPD_STAND:-pflege\}" \|\| warn' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt den Darkroom (Modus pflege, eigene Subshell)"
 grep -qE '\[ "\$CMD" = darkroom \] && continue' "$RSRC"; t $(( $? == 0 )) "Optionen von „darkroom“ werden durchgereicht"
 grep -q 'darkroom) case "$sub" in wache) return 0' "$HERE/../../server/lib/30-sperre.sh"; t $(( $? == 0 )) "Not-Aus-Wache nimmt nie die globale Sperre"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)

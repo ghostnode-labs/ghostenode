@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 15;
+const SITE_SCHEMA_VERSION = 17;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -99,6 +99,7 @@ const PERMISSIONS = [
     'server.actions'         => ['🔌 Claude-Konnektor „Server-Aktionen“: Server über Claude lesen (Prüfung, Dienste, Protokolle) und Änderungen anfragen – wirkt NUR für die Besitzerin, jede Änderung erst nach ihrer Freigabe in der Admin-App, protokolliert', 'Verwaltung'],
     'gamehub.moderate'       => ['🎮 GhostGames: Cheats & Codes der Community prüfen (freigeben, ablehnen, gemeldete Beiträge) – nur Einzelspieler/Offline-Texte, protokolliert', 'Community'],
     'movie.manage'           => ['🎬 GhostMovie: Datenquelle (TMDB) prüfen, Zwischenspeicher leeren und bereinigen, Schalter der Film-/Serien-Seite – nie 18+, protokolliert', 'Community'],
+    'rules.manage'           => ['📜 Regel-Zentrale: allgemeine Regeln und Ergänzungen je Dienst (Webseite, GhostSocials, GhostPictures, GhostChat, GhostBot) bearbeiten, Versionen zurückholen und an die Dienste verteilen – nur jugendfreie Regeln; 🔞-Regeln bearbeitet nur die Besitzerin (Passwort + 2FA), protokolliert', 'Inhalte'],
     'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
 ];
 
@@ -649,6 +650,94 @@ function site_migrate(PDO $db): void {
             CREATE INDEX IF NOT EXISTS idx_pw_links_user ON pw_links(user_id, created);
             ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
         ");
+    }
+    if ($version < 16) {
+        // 🔞 18++ (Besitzerin, 2026-12-18; inc/modules/adultpp.php): Vergabe NUR durch die Besitzerin (Passwort + 2FA, Nachweis-Notiz, Ablauf),
+        // gekoppelt an Verified 18+. Dazu Team-Tickets (antrag.php: Allgemein und 18++-Anträge; Speicher/Gameserver bleiben in gsa_requests)
+        // und die manuelle Verified-18+-Freigabe der Besitzerin am Webseiten-Konto ohne Nexus/VRChat (age_manual_acc, inc/modules/age18acc.php).
+        // Rein additiv – nichts Bestehendes wird geändert.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS adult_pp (
+                user_id     INTEGER PRIMARY KEY,
+                status      TEXT NOT NULL DEFAULT 'aktiv',
+                valid_until INTEGER NOT NULL DEFAULT 0,
+                granted_at  INTEGER NOT NULL DEFAULT 0,
+                granted_by  TEXT NOT NULL DEFAULT '',
+                note        TEXT NOT NULL DEFAULT '',
+                ticket_id   INTEGER NOT NULL DEFAULT 0,
+                ended_at    INTEGER NOT NULL DEFAULT 0,
+                ended_by    TEXT NOT NULL DEFAULT '',
+                ended_why   TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS team_tickets (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id    INTEGER NOT NULL,
+                cat        TEXT NOT NULL DEFAULT 'allgemein',
+                status     TEXT NOT NULL DEFAULT 'offen',
+                subject    TEXT NOT NULL DEFAULT '',
+                body       TEXT NOT NULL DEFAULT '',
+                rules_ok   INTEGER NOT NULL DEFAULT 0,
+                created    INTEGER NOT NULL DEFAULT 0,
+                updated    INTEGER NOT NULL DEFAULT 0,
+                decided_by INTEGER NOT NULL DEFAULT 0,
+                decided_at INTEGER NOT NULL DEFAULT 0,
+                answer     TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_team_tickets_user ON team_tickets(user_id, created);
+            CREATE INDEX IF NOT EXISTS idx_team_tickets_cat ON team_tickets(cat, created);
+            CREATE TABLE IF NOT EXISTS age_manual_acc (
+                user_id     INTEGER PRIMARY KEY,
+                status      TEXT NOT NULL DEFAULT 'aktiv',
+                valid_until INTEGER NOT NULL DEFAULT 0,
+                granted_at  INTEGER NOT NULL DEFAULT 0,
+                granted_by  TEXT NOT NULL DEFAULT '',
+                note        TEXT NOT NULL DEFAULT '',
+                nsfw_on     INTEGER NOT NULL DEFAULT 0,
+                ended_at    INTEGER NOT NULL DEFAULT 0,
+                ended_by    TEXT NOT NULL DEFAULT ''
+            );
+        ");
+    }
+    if ($version < 17) {
+        // 📜 Regel-Zentrale (#107, Besitzerin 2026-12-18; inc/modules/regeln.php): Regeln je Dienst und Bereich (sfw | 18 | 18pp) als Versionen –
+        // jede Änderung = neue Fassung (status aktiv, die vorige wird „alt“), Einträge je Fassung, Stand der Verteilung je Ziel. Rein additiv.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS rules_sets (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                dienst     TEXT NOT NULL,
+                bereich    TEXT NOT NULL DEFAULT 'sfw',
+                version    INTEGER NOT NULL DEFAULT 1,
+                status     TEXT NOT NULL DEFAULT 'aktiv',
+                intro      TEXT NOT NULL DEFAULT '',
+                notiz      TEXT NOT NULL DEFAULT '',
+                user_id    INTEGER,
+                user_name  TEXT NOT NULL DEFAULT '',
+                created    INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_rules_sets_key ON rules_sets(dienst, bereich, version);
+            CREATE TABLE IF NOT EXISTS rules_items (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                set_id     INTEGER NOT NULL,
+                pos        INTEGER NOT NULL DEFAULT 0,
+                schluessel TEXT NOT NULL DEFAULT '',
+                icon       TEXT NOT NULL DEFAULT '',
+                titel      TEXT NOT NULL DEFAULT '',
+                inhalt     TEXT NOT NULL DEFAULT '',
+                hinweis    TEXT NOT NULL DEFAULT '',
+                sprache    TEXT NOT NULL DEFAULT 'de'
+            );
+            CREATE INDEX IF NOT EXISTS idx_rules_items_set ON rules_items(set_id, pos);
+            CREATE TABLE IF NOT EXISTS rules_dist (
+                ziel       TEXT PRIMARY KEY,
+                hash       TEXT NOT NULL DEFAULT '',
+                status     TEXT NOT NULL DEFAULT '',
+                meldung    TEXT NOT NULL DEFAULT '',
+                updated    INTEGER NOT NULL DEFAULT 0
+            );
+        ");
+        // 🔞 Kennzeichen „Dienst-/Bot-Konto“ (Sicherheitsprüfung 2026-12-18, inc/modules/age18acc.php acc18_set_service): solche Konten bekommen
+        // nie Verified 18+ und kein 18++ – serverseitig statt nur über den Namen. Setzt nur die Besitzerin. Rein additiv (Vorgabe 0).
+        $db->exec('ALTER TABLE users ADD COLUMN service_account INTEGER NOT NULL DEFAULT 0;');
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();

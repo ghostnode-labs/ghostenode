@@ -61,6 +61,7 @@ const PAGE_DEFAULTS = [
     'avatarbasen.php'      => ['Avatar-Basen', '🧩', 'Avatar-Basen für VRChat finden (Furry und mehr) und eigene Favoriten von Jinxxy, Gumroad und Booth sammeln – mit Preis, Notiz und Listen', 'Community', 'public'],
     'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
     'archiv.php'           => ['Archiv', '🗄', 'Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks', 'Community', 'public'],
+    'antrag.php'           => ['Anträge & Tickets', '📨', 'Anliegen an das Team als Ticket, dazu der Stand deiner Anträge für Speicher und Gameserver', 'Community', 'users'],
     'feedback.php'         => ['Rückmelde-Center', '💡', 'Ideen und Fehler melden, Ideen unterstützen und den Stand verfolgen', 'Community', 'public'],
     'hilfe.php'            => ['Hilfe-Wiki', '📚', 'Hilfe-Artikel zu VRC Nexus in Deutsch, Englisch, Französisch und Japanisch – mit Suche, Kategorien und Verlinkungen', 'Community', 'public'],
     'spaces.php'           => ['Community-Räume', '🏘', 'Verwaltete Räume für Gruppen und Clubs: Mitglieder, Termine, Regeln, Anfragen, Pinnwand und Moderation', 'Community', 'public'],
@@ -71,6 +72,7 @@ const PAGE_DEFAULTS = [
     'socialbot.php'        => ['Social-Bot', '📣', 'Beiträge für Instagram, Mastodon und Telegram planen: Warteschlange, Kalender, Tagesplan, Ziele, Automatik, Statistik und Protokoll', 'System', 'users'],
     'datenschutz.php'      => ['Datenschutz', '🛡', 'Datenschutzerklärung für die Webseite und die Apps (VRC Nexus, D2 Nexus, Discord-Bot)', 'System', 'public'],
     'impressum.php'        => ['Impressum', '⚖', 'Anbieterkennzeichnung (§ 5 DDG, § 18 MStV) für die Webseite, die internen Dienste und die Auftritte auf anderen Plattformen', 'System', 'public'],
+    'ghostbot.php'         => ['GhostBot', '🤖', 'GhostBot auf Discord, GhostChat (Matrix) und Telegram: was er kann, wie du ihn einlädst und wo er arbeitet', 'Community', 'public'],
     'infrastruktur.php'    => ['Infrastruktur', '🏗', 'Wo GhostNode läuft: eigene Server in Deutschland, Speicher bei Hetzner, US-Dienste nur freiwillig', 'System', 'public'],
 ];
 

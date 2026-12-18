@@ -29,8 +29,10 @@ require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showca
 require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
 require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (feedback.manage) + Archiv (archive.manage)
 require_once __DIR__ . '/inc/admin/avatar_tab.php';  // 9.6: Profilbilder moderieren (avatars.moderate)
+require_once __DIR__ . '/inc/admin/adultpp_tab.php';   // 🔞 18++ (NUR die Besitzerin) und 📨 Team-Tickets (feedback.manage)
 require_once __DIR__ . '/inc/admin/gsantrag_tab.php';  // 🎮 Anträge: Gameserver und mehr Speicher (gameserver.approve / Besitzerin)
 require_once __DIR__ . '/inc/admin/legal_tab.php';   // 📜 Rechtstexte: Impressum + eigene Datenschutz-Abschnitte (system.manage / Besitzerin)
+require_once __DIR__ . '/inc/admin/regeln_tab.php';   // 📜 Regel-Zentrale: Regeln je Dienst, Fassungen, Verteilen (rules.manage; 🔞 nur Besitzerin + Passwort/2FA)
 require_once __DIR__ . '/inc/admin/upload_tab.php';  // 📤 GhostDrop: Zahlen, Einstellungen (system.manage), Meldungen (upload.moderate)
 require_once __DIR__ . '/inc/admin/dsp_tab.php';     // 9.6: Wegwerf-Mails (users.manage)
 require_once __DIR__ . '/inc/admin/st_tab.php';      // 9.6: Status-Hinweise (status.manage, erbt von system.manage)
@@ -40,6 +42,7 @@ require_once __DIR__ . '/inc/admin/mailcow_card.php';   // 9.6: Karte „✉️ 
 require_once __DIR__ . '/inc/admin/bans_tab.php';   // 9.6: 🚫 Banne & Sperren (Recht bans.manage)
 require_once __DIR__ . '/inc/admin/logs_tab.php';
 require_once __DIR__ . '/inc/admin/dns_tab.php';   // 🌐 DNS: eigene Nameserver ns1/ns2 (Aufträge an den Server-Agent, Recht system.manage + RootAdmin)
+require_once __DIR__ . '/inc/admin/ghostbot_tab.php';   // 🤖 GhostBot-Plattformen (Telegram-Erlaubt-Liste, Recht discord.manage)
 require_once __DIR__ . '/inc/admin/mcp_tab.php';   // 🧠 MCP-Zugänge (Tokens für KI-Clients → Obsidian-Vault; nur RootAdmins)
 require_once __DIR__ . '/inc/admin/admindev_tab.php';   // 📱 Admin-Geräte (GhostNode Admin-App: Handy + Uhr; ausstellen nur RootAdmins)   // 9.6: 📋 Ereignis-Log, 🧾 Audit-Log (audit.view), 📣 Logs → Discord (system.manage)
 require_once __DIR__ . '/inc/admin/roles_tab.php';   // 🛡️ Rollen wie bei Discord: mehrere Rollen, Rangfolge, Editor (Regeln: inc/core/roles.php)
@@ -246,15 +249,17 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'reg_save' => 'system.manage',
         'tasks_save' => 'system.manage', 'domains_save' => 'system.manage', 'fed_save' => 'system.manage', 'ap_save' => 'system.manage', 'task_run' => 'system.manage', 'tasks_newkey' => 'system.manage', 'backup_delete' => 'backup.download', 'backup_now' => 'backup.download',
         // Nexus (VRC Nexus: Konten, Warnliste, Community, Chat)
-        'nx_service' => 'admin.access', 'nx_ban' => 'admin.access', 'nx_unban' => 'admin.access', 'nx_age_revoke' => 'nexus.age', 'nx_age_grant' => 'nexus.age', 'nx_cadm' => 'nexus.community', 'nx_cron' => 'admin.access', 'nx_vrc_unlink' => 'admin.access',
+        'nx_service' => 'admin.access', 'nx_ban' => 'admin.access', 'nx_unban' => 'admin.access', 'nx_age_revoke' => 'nexus.age', 'nx_age_grant' => 'nexus.age', 'nx_age_grant_acc' => 'nexus.age', 'nx_age_revoke_acc' => 'nexus.age', 'nx_acc_service' => 'admin.access', 'nx_cadm' => 'nexus.community', 'nx_cron' => 'admin.access', 'nx_vrc_unlink' => 'admin.access',
         'nx_warn_settings' => 'admin.access', 'nx_warn_update' => 'admin.access', 'nx_warn_delete' => 'admin.access', 'nx_warn_clear' => 'admin.access', 'nx_warn_appeal' => 'admin.access',
         'nx_comm' => 'admin.access', 'nx_pulse_subs' => 'admin.access', 'nx_chat_remove' => 'admin.access',
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'sv_fw_open' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate') + array_fill_keys(CR_VERIFY_ACTIONS, 'creator.verify')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + GB_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
+    $perm_for += PP_ADMIN_ACTIONS;   // 🔞 18++ / 📨 Team-Tickets (Besitzerin bzw. Ticket-Recht prüft das Modul, Ablehnung wird protokolliert)
     $perm_for += LEGAL_ADMIN_ACTIONS;   // 📜 Rechtstexte
+    $perm_for += RZ_ADMIN_ACTIONS;   // 📜 Regel-Zentrale (inc/admin/regeln_tab.php; 🔞 prüft das Modul: Besitzerin + Passwort/2FA)
     $perm_for += LANDING_ADMIN_ACTIONS;   // 🖼 Startseite: Bilder der Dienste (inc/admin/landing_card.php)
     $perm_for += MV_ADMIN_ACTIONS;   // 🎬 GhostMovie (inc/admin/movie_tab.php)
     $perm_for += GH_ADMIN_ACTIONS;   // 🎮 GhostGames (inc/admin/gamehub_tab.php)
@@ -335,15 +340,18 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(DNS_ADMIN_ACTIONS[$act])) { $msg = admin_dns_post($act, $_POST); $act = '__done'; }   // 🌐 DNS (über sv_request)
         if (isset(NCT_ADMIN_ACTIONS[$act])) { $msg = admin_nct_post($act, $_POST); $act = '__done'; }   // ☁️ Nextcloud-Werkzeuge (über sv_request)
         if (isset(DST_ADMIN_ACTIONS[$act])) { $msg = admin_dst_post($act, $_POST); $act = '__done'; }   // 🧩 Dienste (über sv_request)
+        if (isset(GB_ADMIN_ACTIONS[$act])) { $msg = admin_gb_post($act, $_POST); $act = '__done'; }   // 🤖 GhostBot-Plattformen
         if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (RootAdmin-Prüfung in admin_mcp_post)
         if (isset(VG_ADMIN_ACTIONS[$act])) { $msg = admin_vg_post($act, $_POST); $act = '__done'; }   // 👥 VRChat-Gruppenkonto (Besitzerin/Step-up/Rechte prüft das Modul)
-        if (isset(IDC_ADMIN_ACTIONS[$act])) { $msg = admin_idc_post($act, $_POST); $act = '__done'; }   // 🪪 Ausweis-Prüfung (Besitzerin/Step-up prüft das Modul, Ablehnung wird protokolliert)
+        if (isset(IDC_ADMIN_ACTIONS[$act])) { $msg = admin_idc_post($act, $_POST); $act = '__done'; }
+        if (isset(PP_ADMIN_ACTIONS[$act])) { $msg = admin_pp_post($act, $_POST); $act = '__done'; }   // 🔞 18++ / 📨 Team-Tickets   // 🪪 Ausweis-Prüfung (Besitzerin/Step-up prüft das Modul, Ablehnung wird protokolliert)
         if (isset($perm_for[$act]) && ext_module_for_action($act) !== null) { $msg = admin_ext_post($act, $_POST); $act = '__done'; }   // 9.6: Zusatzmodule
         if (isset(PLIM_ADMIN_ACTIONS[$act])) { $msg = admin_plim_post($act, $_POST); $act = '__done'; }   // 9.6: Panel-Grenzen je Rolle (Server-Bereich)
         if (isset(DOCS_ADMIN_ACTIONS[$act])) { $msg = admin_docs_post($act, $_POST); $act = '__done'; }   // 📝 Dokumente: Supporter-Speicher
         if (isset(MSTDN_ADMIN_ACTIONS[$act])) { $msg = admin_mstdn_post($act, $_POST); $act = '__done'; }
         if (isset(ROLES_ADMIN_ACTIONS[$act])) { $msg = admin_roles_post($act, $_POST); $act = '__done'; }
         if ($act === 'rl_selfcolor') { if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.'); $msg = roles_self_color((int)$me['id'], (int)($_POST['self_color'] ?? 0)); $act = '__done'; }   // Farbrolle selbst wählen (Mein Konto)   // 🛡️ Rollen (Rangfolge-Regeln in inc/core/roles.php)   // 9.6: Mastodon (Rollen, Altersfrage, Sperrliste)
+        if (isset(RZ_ADMIN_ACTIONS[$act])) { $msg = admin_rz_post($act, $_POST); $act = '__done'; }   // 📜 Regel-Zentrale (Recht + Besitzerin prüft das Modul, Audit dort)
         if (isset(LEGAL_ADMIN_ACTIONS[$act])) { $msg = admin_legal_post($act, $_POST); $act = '__done'; }   // 📜 Rechtstexte (Recht + Besitzerin prüft das Modul, Audit dort)
         if (isset(LANDING_ADMIN_ACTIONS[$act])) { $msg = admin_landing_post($act, $_POST); $act = '__done'; }   // 🖼 Startseite: Bilder (Recht prüft das Modul)
         if (isset(MV_ADMIN_ACTIONS[$act])) { $msg = admin_mv_post($act, $_POST); $act = '__done'; }   // 🎬 GhostMovie (Rechte prüft das Modul)
@@ -672,6 +680,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 av_delete_user($uid);   // 9.6: Profilbild samt Dateien
                 if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostDrop: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
                 idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg
+                pp_delete_user($uid); acc18_delete_user($uid);   // 🔞 18++, Team-Tickets, Verified 18+ am Konto
                 try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
                 try { require_once __DIR__ . '/inc/modules/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie */ }
                 try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
@@ -737,6 +746,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             av_delete_user($uid);   // 9.6: Profilbild samt Dateien
                             if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostDrop: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
                             idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht
+                            pp_delete_user($uid); acc18_delete_user($uid);   // 🔞 18++, Team-Tickets, Verified 18+ am Konto
                             try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
                             try { require_once __DIR__ . '/inc/modules/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie */ }
                             try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
@@ -1135,7 +1145,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + LEGAL_ADMIN_TABS + SV_ADMIN_TABS + (dst_tab_visible($me) ? DST_ADMIN_TABS : []) + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + (dst_tab_visible($me) ? DST_ADMIN_TABS : []) + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
@@ -1694,6 +1704,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <?php if ($dd['must_change_pw']): ?><span class="bdg warn">🔑 muss Passwort ändern</span><?php endif; ?>
                         <?php if ($dd['expires_at']): ?><span class="bdg <?php echo user_expired($dd) ? 'bad' : 'warn'; ?>">⌛ <?php echo user_expired($dd) ? 'abgelaufen' : 'läuft ab'; ?> <?php echo e(date('d.m.Y', strtotime($dd['expires_at']))); ?></span><?php endif; ?>
                         <?php if ($dd['note'] !== ''): ?><span class="bdg">📝 <?php echo e($dd['note']); ?></span><?php endif; ?>
+                        <?php if (($v18l = v18_admin_label((int)$dd['id'])) !== ''): ?><span class="bdg">🔞 <?php echo e($v18l); ?></span><?php endif; ?>
                     </div>
                 </div>
                 <div class="ud-actions">
@@ -1707,6 +1718,10 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <form method="POST"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="sessions_user_revoke"><input type="hidden" name="id" value="<?php echo (int)$dd['id']; ?>"><button class="btn btn-sm btn-danger">⏻ Alle Geräte abmelden</button></form>
                     <?php endif; ?>
                     <?php if (can('audit.view')): ?><a class="btn btn-sm" href="admin.php?tab=audit&amp;user=<?php echo urlencode($dd['username']); ?>">📜 Protokoll</a><?php endif; ?>
+                    <?php if (acc18_is_owner($me) && (int)$dd['id'] !== (int)$me['id']): $svc = acc18_service_flag((int)$dd['id']); ?>
+                        <?php if (!acc18_excluded($dd)): ?><a class="btn btn-sm" href="admin.php?tab=nx_accounts&amp;age_grant_user=<?php echo (int)$dd['id']; ?>#nx-grant-pre">＋ 18+ manuell freigeben…</a><?php endif; ?>
+                        <form method="POST" data-confirm="<?php echo $svc ? 'Kennzeichen „Dienst-/Bot-Konto“ entfernen?' : 'Als Dienst-/Bot-Konto kennzeichnen? Es bekommt dann nie Verified 18+ oder 18++ – eine Konto-Freigabe endet sofort.'; ?>"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="nx_acc_service"><input type="hidden" name="uid" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="on" value="<?php echo $svc ? '0' : '1'; ?>"><button class="btn btn-sm"><?php echo $svc ? '🤖 Dienst-Konto: Kennzeichen entfernen' : '🤖 Als Dienst-/Bot-Konto kennzeichnen'; ?></button></form>
+                    <?php endif; ?>
                 </div>
             </div>
             <div class="grid3">
@@ -2284,12 +2299,18 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_dns_view(); ?>
 <?php elseif ($tab === 'legal'): ?>
         <?php admin_legal_view(); ?>
+<?php elseif ($tab === 'regeln'): ?>
+        <?php admin_rz_view(); ?>
 <?php elseif ($tab === 'ghostchat'): ?>
         <?php gc_view($me, $_GET); ?>
 <?php elseif (isset(PMA_ADMIN_TABS[$tab])): ?>
         <?php admin_pma_view(); ?>
 <?php elseif ($tab === 'idcheck'): ?>
         <?php admin_idc_view($me); ?>
+<?php elseif ($tab === 'pp18'): ?>
+        <?php admin_pp_view($me); ?>
+<?php elseif ($tab === 'tickets'): ?>
+        <?php admin_tt_view($me); ?>
 <?php elseif ($tab === 'vrcgruppe'): ?>
         <?php admin_vg_view($me); ?>
 <?php elseif ($tab === 'vrcg_mod'): ?>
@@ -2322,6 +2343,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_bans_view(); ?>
 <?php elseif (isset(ADMDEV_ADMIN_TABS[$tab])): ?>
         <?php admin_admindev_view(); ?>
+<?php elseif (isset(GB_ADMIN_TABS[$tab])): ?>
+        <?php admin_gb_view(); ?>
 <?php elseif (isset(MCP_ADMIN_TABS[$tab])): ?>
         <?php admin_mcp_view(); ?>
 <?php elseif (isset(LOGS_ADMIN_TABS[$tab])): ?>

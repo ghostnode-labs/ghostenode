@@ -32,11 +32,11 @@ const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php
  * Sichtbar ist nur, was die Person öffnen darf (page_visible_in_index bzw. das Recht am Eintrag der Leiste).
  */
 const SITENAV_GROUPS = [
-    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@chat', '@social', '@pixel', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'socialbot.php', 'medien.php', 'furhub.php']],
+    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@chat', '@social', '@pixel', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'ghostbot.php', 'socialbot.php', 'medien.php', 'furhub.php']],
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', 'ghostmovie.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
-    'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'moderation.php', 'design.php', 'infrastruktur.php', 'datenschutz.php', 'impressum.php']],
+    'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'antrag.php', 'moderation.php', 'design.php', 'infrastruktur.php', 'datenschutz.php', 'impressum.php']],
     'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['upload.php', '1linkseite.php', 'linkcheck.php', 'backup.php']],
 ];
 /** Nur für die Besitzerin (erstes Administrator-Konto, page_is_site_owner()): eigene Gruppe für PAGE_OWNER_ONLY */
@@ -48,13 +48,13 @@ const SITENAV_NOT_IN_MORE = ['index.php', 'admin.php', 'postfach.php', 'pma.php'
 const SITENAV_SHORT = [
     'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Kurze Beiträge im Fediverse (Mastodon)', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen', '@pixel' => 'Fotos teilen (Pixelfed)', '@chat' => 'Gruppenchats, verschlüsselt',
     'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Wer ist wer in der Community', 'contests.php' => 'Mitmachen, einreichen, abstimmen',
-    'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'avatarbasen.php' => 'Avatar-Basen und Favoriten', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten', 'socialbot.php' => 'Beiträge für Instagram, Mastodon, Telegram',
+    'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'avatarbasen.php' => 'Avatar-Basen und Favoriten', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten', 'ghostbot.php' => 'Discord, Matrix, Telegram', 'socialbot.php' => 'Beiträge für Instagram, Mastodon, Telegram',
     'furhub.php' => 'Fursona, Spiele, Cons, Stammtische, Shops', 'medien.php' => 'Bilder und GIFs durchsuchen', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
     'tutorials.php' => 'Anleitungen Schritt für Schritt', 'assets.php' => 'Assets mit klarer Lizenz', 'creator.php' => 'Portfolios und Aufträge', 'creatorboard.php' => 'Aufträge anfragen und anbieten',
     '2VRchat.php' => 'Assets, Shader, Prefabs', 'newsletter.php' => 'News für Creator per Mail', 'd2nexus.php' => 'Destiny 2: Reset, Xûr, App, Builds, Guides', 'gamehub.php' => 'Spiele, Termine, Gratis-Spiele, Cheats', 'ghostmovie.php' => 'Filme, Serien, Anime, Kalender',
     'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',
     'archiv.php' => 'Alle Versionen und Ankündigungen', 'feed.php' => 'Neuigkeiten aus dem Netz', 'calendar.php' => 'Termine und Kalender-Abos', 'countdown.php' => 'Countdowns bis zum Ereignis',
-    'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
+    'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'antrag.php' => 'Tickets und Anträge an das Team', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
     'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'impressum.php' => 'Anbieter, Kontakt, Geltungsbereich', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
     'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'conplan.php' => 'Con-Budget und Planung',
 ];

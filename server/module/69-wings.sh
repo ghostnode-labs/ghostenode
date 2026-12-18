@@ -719,7 +719,12 @@ wng_route() {   # auf einem reinen Wings-Knoten: eigene Befehle abfangen; Befehl
     wng_load
     case "$CMD" in
         install) [ "$ROLLE_OPT" = wings ] || die "Dieser Server ist ein Wings-Knoten (nur Gameserver) – aktualisieren: ghostnode update; Einstellungen: ghostnode wings …; erneut einrichten (mit den gespeicherten Werten): ghostnode install --rolle=wings"; wng_install; exit $? ;;
-        update) wng_update; exit $? ;;
+        update) upd_ziel_lesen   # Block „gn-update“: auf dem Wings-Knoten nur server | dienste | wings (= alles hier), kein Systempaket außer bei „server“
+            case "$UPD_ZIEL" in
+                server) upd_server; exit $? ;;
+                ''|dienste|wings) [ -z "$UPD_ZIEL" ] || GN_UPD_KEIN_APT=1; wng_update; exit $? ;;
+                *) die "Auf einem reinen Wings-Knoten gibt es nur: ghostnode update [wings|dienste|server] (nicht „$UPD_ZIEL“ – das läuft auf Node 1)." ;;
+            esac ;;
         check) wng_check_all || exit 1; exit 0 ;;
         wings|wing|knoten) cmd_wings; exit $? ;;
         backup|firewall|fw|sshkey|ssh-key|ssh|crons|cli|dns|nameserver) return 0 ;;   # dns: ns2 (Sekundär) darf auf dem Wings-Knoten laufen

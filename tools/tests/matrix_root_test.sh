@@ -23,7 +23,7 @@ has() { grep -qE -- "$2" "$1"; }
 bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh (mit Modul 71-matrix.sh)"
 grep -q '^gn_modul_ok 71-matrix.sh && \. "\$GN_MOD_DIR/71-matrix.sh"   # gn-matrix' "$RSRC"; t $(( $? == 0 )) "Modul wird geladen"
 grep -qE '^    matrix\|chat\|ghostchat\) \[ -f "\$CONF" \] \|\| die .*cmd_matrix ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode matrix“ (nur nach ghostnode install)"
-grep -qE 'if mx_installed; then \( mx_install pflege \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt GhostChat (Modus pflege: nie Versionswechsel)"
+grep -qE 'if mx_installed; then \( mx_install "\$\{UPD_STAND:-pflege\}" \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt GhostChat (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in matrix\|chat\|ghostchat\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „matrix“ werden durchgereicht"
 grep -qE 'compgen -W "status install update sync strip anrufe bruecke integrationen admin backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 grep -qE 'matrix\|chat\|ghostchat\) case "\$sub" in wache\|strip\|18\) return 0' "$RSRC"; t $(( $? == 0 )) "Not-Aus-Wache läuft ohne globale Sperre (eigene Sperre)"

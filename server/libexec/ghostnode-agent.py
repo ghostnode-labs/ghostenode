@@ -816,6 +816,7 @@ def job_allowed(act, arg, by, otp, appr, rid):
             return ok, why, (why if ok else '')
         return True, '', ''
     if act == 'matrix_bruecke': return False, 'GhostChat-Brücken steuern nur RootAdmins und die eingetragene Besitzerin – nie mit Server-Code oder Freigabe.', ''   # 🔗 gn-matrixbruecke-agent
+    if act == 'regeln' and arg not in ('mastodon', 'pixelfed', 'matrix sfw'): return False, '🔞-Regeln verteilen nur RootAdmins und die eingetragene Besitzerin – nie mit Server-Code oder Freigabe.', ''   # 📜 gn-regeln-agent
     if act == 'dienst': return False, 'Dienste-Aufträge geben nur RootAdmins und die eingetragene Besitzerin (ghostnode rootadmin besitzerin NAME) – nie mit Server-Code oder Freigabe.', ''   # 🧩 gn-dienste-agent
     if appr is not None:   # 🔐 normaler Admin mit Freigabe: statt Server-Code, nie RootAdmin-Aufträge
         if su_only(act, arg): return False, 'Das dürfen nur RootAdmins – auch mit Freigabe nicht.', ''
@@ -852,8 +853,12 @@ def log(line):
         fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600); os.write(fd, (time.strftime('%F %T ') + line + '\n').encode('utf-8', 'replace')); os.close(fd)
     except Exception: pass
 SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'ghostnode-docs', 'postfix', 'rspamd', 'ghostnode-nextcloud']
+# ⬆️ „ghostnode update <dienst>“ (Besitzerin 2026-12-18, #86): NUR diese festen Namen (Erlaubt-Liste, nie freie Eingabe, nie an eine Shell) – gleiche Liste wie
+# UPD_DIENSTE in server/module/73-update.sh (Test: tools/tests/server_root_test.sh vergleicht beide). Kein apt: Systempakete bleiben bei „apt_upgrade“.
+UPD_DIENSTE = ('webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub')
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit mehreren Cloud-Zielen dauert das Hochladen großer Backups länger
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
+           'update_dienste': (['bash', ROOT_SCRIPT, 'update', 'dienste', '--yes'], 3600),   # alle Dienste, ohne apt (Systempakete: apt_upgrade)
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
            'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120),
            'backup_verify': (['bash', ROOT_SCRIPT, 'backup', 'pruefen'], 900),   # 💾 neuestes Archiv prüfen (nie entschlüsseln)
@@ -1810,11 +1815,23 @@ def mxb_action(arg):
     if p is None: return (['sh', '-c', 'echo "Ungültiger Brücken-Auftrag oder ungültige Angabe"; exit 1'], 5)
     return (['bash', ROOT_SCRIPT, 'matrix', 'bruecke'] + p, 900)
 # <<< gn-matrixbruecke-agent
+# >>> gn-regeln-agent
+# 📜 Regel-Zentrale (Zentrale → 📜 Regeln, inc/modules/regeln.php): Auftrag „regeln“, Argument NUR der Zielname (nie Regeltext) → bash ROOT_SCRIPT
+# DIENST regeln … (Block „gn-regeln“, server/module/73-regeln.sh) – das Root-Script holt die Regeln selbst von der Webseite und gibt sie nur über
+# stdin weiter. 🔞-Ziele (Darkroom, 🔞-Räume von GhostChat) nur RootAdmins/Besitzerin – nie mit Server-Code oder Fremd-Freigabe (job_allowed).
+RZ_ARGS = {'mastodon': ['mastodon', 'regeln'], 'pixelfed': ['pixelfed', 'regeln'], 'darkroom': ['darkroom', 'regeln'],
+           'matrix sfw': ['matrix', 'regeln', 'sfw'], 'matrix 18': ['matrix', 'regeln', '18']}
+RZ_18 = ('darkroom', 'matrix 18')
+def rz_action(arg):
+    if not isinstance(arg, str) or arg not in RZ_ARGS: return (['sh', '-c', 'echo "Ungültiges Regel-Ziel"; exit 1'], 5)
+    return (['bash', ROOT_SCRIPT] + RZ_ARGS[arg], 900)
+# <<< gn-regeln-agent
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
     if act == 'nc_tool': return nct_action(arg)   # ☁️ Nextcloud-Werkzeuge (Block gn-nctool-agent)
     if act == 'dienst': return dst_action(arg)   # 🧩 Zentrale → Dienste (Block gn-dienste-agent)
     if act == 'matrix_bruecke': return mxb_action(arg)   # 🔗 GhostChat-Brücken (Block gn-matrixbruecke-agent)
+    if act == 'regeln': return rz_action(arg)   # 📜 Regeln verteilen (Block gn-regeln-agent)
     if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)   # 👑 eigener Abschnitt gn-superuser-agent (Namen hier als Text: Tests laden special_action allein)
     if act == 'ssh_key_add':
         if not KEYRE.match(arg.strip()): return (['sh', '-c', 'echo "Ungültiger SSH-Schlüssel (erwartet: ssh-ed25519 AAAA… Name)"; exit 1'], 10)
@@ -1895,6 +1912,9 @@ def special_action(act, arg):
     if act == 'mstdn_quelle':   # 🔌 ghostnode mastodon quelle status|original|ghostnode – Umschalten nur RootAdmins (su_only), mit Freigabe-Geräten nur mit Freigabe
         if arg not in ('status', 'original', 'ghostnode'): return (['sh', '-c', 'echo "Ungültige Angabe (status|original|ghostnode)"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'mastodon', 'quelle', arg], 120 if arg == 'status' else 7200)   # Fork bauen dauert
+    if act == 'update_dienst':   # ⬆️ ghostnode update <dienst> --yes: nur ein Name aus UPD_DIENSTE (fest, kleingeschrieben), nie ein anderes Argument
+        if arg not in UPD_DIENSTE: return (['sh', '-c', 'echo "Unbekannter Dienst"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'update', arg, '--yes'], 3600)
     if act == 'apt_upgrade': return (['sh', '-c', 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -q -o Dpkg::Options::=--force-confold upgrade'], 1800)
     if act == 'reboot': return (['shutdown', '-r', '+1', 'GhostNode: Neustart aus dem Admin-Panel'], 30)
     return None

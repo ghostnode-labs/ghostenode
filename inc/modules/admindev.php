@@ -594,14 +594,14 @@ function adm_handle(array $req): array {
                 case 'approvals':
                     if (!function_exists('fg_open')) require_once __DIR__ . '/../admin/server_tab.php';
                     $ap = fg_approvers();
-                    // 🔞 manuelle 18+-Anfragen (age_grant) sieht und entscheidet nur die Besitzerin
+                    // 🔞 manuelle 18+-Anfragen (age_grant) und 18++ (pp_grant) sieht und entscheidet nur die Besitzerin
                     // 🔌 Anfragen aus dem Claude-Konnektor (self_req FG_SELF_CLAUDE) ebenso nur die Besitzerin
                     // 🔞 Darkroom-Sperre „weich“ (FG_DR_ACTION), 🔞 *** an (FG_STRIP_ACTION) und 🔞-Räume nach Not-Aus freigeben (FG_CH18_ACTION) ebenso nur die Besitzerin
                     // 🔞 Darkroom-Aufgaben aus „🧩 Dienste“ (Kontonamen) nur, wer selbst gerade durchs Tor dürfte (fg_dr_viewer_ok – auch die Besitzerin)
                     $drok = null;
                     $mine = function (array $r) use ($u, &$drok) {
                         if (fg_dr_dienst($r)) return $drok ??= fg_dr_viewer_ok($u);
-                        return (!in_array((string)$r['action'], [FG_AGE_ACTION, FG_DR_ACTION, FG_STRIP_ACTION, FG_CH18_ACTION], true) && (int)$r['self_req'] !== FG_SELF_CLAUDE) || (int)$u['id'] === adm_owner_id();
+                        return (!in_array((string)$r['action'], [FG_AGE_ACTION, FG_DR_ACTION, FG_STRIP_ACTION, FG_CH18_ACTION], true) && !in_array((string)$r['action'], [FG_PP_ACTION, FG_ACC18_ACTION], true) && (int)$r['self_req'] !== FG_SELF_CLAUDE) || (int)$u['id'] === adm_owner_id();
                     };
                     return [200, ['approvals' => array_map('fg_out', array_values(array_filter(fg_open(), $mine))), 'approvers' => ['state' => $ap['state'], 'count' => $ap['count']],
                         'device_registered' => in_array((string)$dev['key_fp'], $ap['fps'], true), 'key' => (string)$dev['key_fp'], 'sig_prefix' => FG_SIG_PREFIX, 'server_time' => adm_now()]];

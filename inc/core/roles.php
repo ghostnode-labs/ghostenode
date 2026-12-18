@@ -50,7 +50,7 @@ const ROLE_ACCESS_PERMS = [
 const ROLE_OWNER_TOGGLE_PERMS = ['chat.create'];
 /** verwaltete Rollen: Kennung => [Quelle (Anzeige), öffentlich sichtbar?] */
 const ROLE_MANAGED = [
-    'verified18' => ['Nexus-Altersverifizierung (Verified 18+)', false],
+    'verified18' => ['Altersverifizierung (Verified 18+: Nexus oder manuell durch die Besitzerin)', false],
     'vrchat'     => ['VRChat-Verknüpfung (Nexus)', true],
     'supporter'  => ['Nexus-Lizenz-Tag „Supporter“ / „Early Supporter“ oder Ko-fi-Mitgliedschaft – nur ein Dank-Abzeichen, ohne Vorteile', true],
     'gameserver_nutzer' => ['genehmigter Gameserver-Antrag (inc/modules/gsantrag.php) – gibt nur die Anmeldung im Gameserver-Panel', false],
@@ -84,7 +84,7 @@ const ROLE_PERM_TITLES = [
     'tutorials.review' => 'Tutorials prüfen', 'spaces.manage' => 'Community-Räume', 'automod.review' => 'Auto-Moderation prüfen',
     'avatars.moderate' => 'Profilbilder moderieren', 'upload.moderate' => 'Uploads moderieren', 'automod.manage' => 'Auto-Moderation einstellen', 'mail.send' => 'Mails senden',
     'mail.webmail' => 'Webmail', 'mail.admin' => 'Admin-Postfach', 'bans.manage' => 'Banne & Sperren', 'status.manage' => 'Status-Hinweise',
-    'instagram.manage' => 'Instagram', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'GhostPictures (Pixelfed)', 'chat.access' => '💬 GhostChat', 'chat.create' => '💬 GhostChat: Räume erstellen', 'gamehub.moderate' => 'GhostGames moderieren', 'movie.manage' => 'GhostMovie verwalten',
+    'instagram.manage' => 'Instagram', 'rules.manage' => '📜 Regeln', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'GhostPictures (Pixelfed)', 'chat.access' => '💬 GhostChat', 'chat.create' => '💬 GhostChat: Räume erstellen', 'gamehub.moderate' => 'GhostGames moderieren', 'movie.manage' => 'GhostMovie verwalten',
     'darkroom.access' => '🔞 Darkroom',
     'chat18.moderate' => '🔞 GhostStrip Chat moderieren',
 ];
