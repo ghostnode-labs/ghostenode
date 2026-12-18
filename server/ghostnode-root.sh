@@ -847,6 +847,7 @@ case "$CMD" in
         want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle: nicht (vollständig) aktualisiert – Details: $0 fdroid status"; }   # 9.6: nur wenn eingerichtet (ghostnode fdroid init)
         want web && [ "$RUN_MODE" = systemd ] && vchk_auto   # 🎥 Video-Hilfe der 18+-Prüfung: feste Pakete/Modelle, gehärteter Dienst (abgewählt mit „videocheck aus“ → bleibt aus)
         want web && [ "$RUN_MODE" = systemd ] && { gh_auto || true; }   # 🎮 Game Hub: Zeitplan erneuern (abgewählt mit „gamehub aus“ → bleibt aus); erster Import wird angefordert
+        want web && [ "$RUN_MODE" = systemd ] && { mv_auto || true; }   # 🎬 GhostMovie: Zeitplan erneuern (abgewählt mit „movie aus“ → bleibt aus); ohne Zugang nur ein Hinweis – bricht nie ab
         sa_installed && { sa_update || warn "GhostSocial API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)
         mcp_installed && { mcp_update || warn "MCP-Server: nicht aktualisiert – Details: $0 mcp status"; }   # nur wenn eingerichtet (ghostnode mcp install)
         { want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen (PHP-FPM/Datenbank unverändert)."; }   # PHP-FPM + MariaDB nach Kernen/RAM
