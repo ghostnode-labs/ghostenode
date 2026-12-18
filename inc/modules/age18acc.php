@@ -99,6 +99,49 @@ function acc18_self_state(int $uid): ?array {
     return ['until' => (int)$r['valid_until'], 'nsfw' => (int)$r['nsfw_on'] === 1];
 }
 
+/**
+ * EINE zentrale Step-up-Prüfung für alle 18+-Vergaben der Besitzerin (Verified 18+ am Nexus- und am Webseiten-Konto, 18++).
+ * Heute: frische Bestätigung (sv_stepup_ok, 5 Minuten) oder hier Passwort + 2FA (sv_stepup: protokolliert, bremst).
+ * Hier wird später der zusätzliche Faktor „eigenes GhostVPN-Gerät“ (statt 2FA, Passwort bleibt Pflicht) eingehängt – nirgends sonst.
+ * $what: Text für die Meldung („eine manuelle 18+-Freigabe“, „18++“). Wirft Acc18Error.
+ */
+function adult_stepup_require(array $me, array $in, string $what): void {
+    if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
+    if (sv_stepup_ok($me)) return;
+    if ((string)($in['password'] ?? '') === '') throw new Acc18Error('Bitte mit Passwort und 2FA bestätigen – nötig für ' . $what . '.');
+    try { sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok'])); }
+    catch (InvalidArgumentException $e) { throw new Acc18Error($e->getMessage()); }
+}
+
+/** Namen von Dienst-/System-Konten, die nie Verified 18+ bekommen (zusätzlich zu „bot“ im Namen und Konten ohne Passwort) */
+const ACC18_SYSTEM_NAMES = ['ghostnode', 'system', 'noreply', 'no-reply', 'root', 'postmaster', 'mailer-daemon', 'gast', 'guest'];
+/**
+ * Bot-, System- oder Gast-Konto? Solche Konten sind in keiner Auswahl und bekommen serverseitig nie Verified 18+ (fail closed).
+ * Erkannt an: kein Passwort (Dienst-Konto), Benutzer- oder Anzeigename mit „bot“ als Wort/Wortteil am Rand (z. B. „GhostNode Bot“, „bot-x“,
+ * „mybot“), reservierte System-Namen. Das Datenmodell kennt keine eigene Bot-Kennung – deshalb diese Regel.
+ */
+function acc18_excluded(?array $u): bool {
+    if (!$u || empty($u['id'])) return true;
+    if ((string)($u['password_hash'] ?? 'x') === '') return true;
+    $names = [mb_strtolower((string)($u['username'] ?? '')), mb_strtolower((string)($u['display_name'] ?? ''))];
+    foreach ($names as $nm) {
+        if ($nm === '') continue;
+        if (in_array($nm, ACC18_SYSTEM_NAMES, true)) return true;
+        if (preg_match('/(^|[^a-z])bot([^a-z]|$)|bot$|^bot/u', $nm)) return true;
+    }
+    return false;
+}
+/** Konten, die in der Auswahl „＋ 18+ manuell freigeben“ stehen dürfen: aktiv, kein Bot/System, nicht die Besitzerin, noch ohne Verified 18+ */
+function acc18_candidates(int $limit = 500): array {
+    $out = [];
+    foreach (site_db()->query('SELECT id FROM users WHERE active = 1 ORDER BY username LIMIT ' . max(1, min(2000, $limit)))->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $u = user_load((int)$id);
+        if (!$u || acc18_excluded($u) || acc18_is_owner($u) || acc18_block($u) !== '' || v18_valid_uid((int)$id)) continue;
+        $out[] = $u;
+    }
+    return $out;
+}
+
 /** Konto-Grund gegen eine Vergabe ('' = ok); Bann-Liste nicht lesbar → gesperrt */
 function acc18_block(?array $u): string {
     if (!$u) return 'Dieses Konto gibt es nicht.';
@@ -128,11 +171,7 @@ function acc18_grant(?array $me, array $in, ?int $now = null): string {
     }
     try { [$note, $days] = nx_age_manual_input($in); } catch (NxError $e) { throw new Acc18Error($e->getMessage()); }
     $u = acc18_target($uid);
-    if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
-    if (!sv_stepup_ok($me)) {
-        if ((string)($in['password'] ?? '') === '') throw new Acc18Error('Bitte mit Passwort und 2FA bestätigen – nötig für eine manuelle 18+-Freigabe.');
-        try { sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok'])); } catch (InvalidArgumentException $e) { throw new Acc18Error($e->getMessage()); }
-    }
+    adult_stepup_require($me, $in, 'eine manuelle 18+-Freigabe');
     $by = 'Besitzerin (' . user_label($me) . ')';
     if (!function_exists('fg_approvers')) require_once __DIR__ . '/freigabe.php';
     $ap = fg_approvers();
@@ -156,6 +195,7 @@ function acc18_target(int $uid): array {
     $u = $uid > 0 ? user_load($uid) : null;
     if ($w = acc18_block($u)) throw new Acc18Error($w);
     if (acc18_is_owner($u)) throw new Acc18Error('Die Besitzerin braucht keine Freigabe.');
+    if (acc18_excluded($u)) throw new Acc18Error('Bot-, System- und Gast-Konten bekommen nie Verified 18+.');
     $a = acc18_nexus($uid);
     if ($a && !empty($a['banned'])) throw new Acc18Error('Das verbundene Nexus-Konto ist gesperrt.');
     if ($a && ($a['age_src'] ?? '') === 'web' && nx_verified18($a)) throw new Acc18Error('Diese Person ist schon über VRChat bestätigt – eine manuelle Freigabe ist nicht nötig.');

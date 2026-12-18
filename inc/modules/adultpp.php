@@ -201,12 +201,7 @@ function pp_grant(?array $me, array $in, int $ticket = 0, ?int $now = null): str
     if (nx_panic_on()) throw new PpError('Not-Aus (Panik) ist an – solange wird 18++ nicht vergeben. Hebe ihn zuerst auf.');
     [$note, $days] = pp_input($in);
     $u = pp_target($uid);
-    if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
-    if (!sv_stepup_ok($me)) {
-        if ((string)($in['password'] ?? '') === '') throw new PpError('Bitte mit Passwort und 2FA bestätigen – nötig für 18++.');
-        try { sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok'])); }   // wirft bei Fehler (protokolliert, bremst)
-        catch (InvalidArgumentException $e) { throw new PpError($e->getMessage()); }
-    }
+    try { adult_stepup_require($me, $in, '18++'); } catch (Acc18Error $e) { throw new PpError($e->getMessage()); }   // EINE Step-up-Prüfung (age18acc.php)
     $by = 'Besitzerin (' . user_label($me) . ')';
     if (!function_exists('fg_approvers')) require_once __DIR__ . '/freigabe.php';
     $ap = fg_approvers();

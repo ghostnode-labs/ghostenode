@@ -124,11 +124,7 @@ function admin_nexus_age_grant(?array $me, array $in): string {
         if (!empty($acc['banned'])) throw new NxError('Das Konto ist gesperrt.');
         if (($acc['age_src'] ?? '') === 'web' && nx_verified18($acc)) throw new NxError('Diese Person ist schon über VRChat bestätigt – eine manuelle Freigabe ist nicht nötig.');
     } catch (NxError $e) { throw new InvalidArgumentException($e->getMessage()); }
-    if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
-    if (!sv_stepup_ok($me)) {
-        if ((string)($in['password'] ?? '') === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen – nötig für eine manuelle 18+-Freigabe.');
-        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));   // wirft bei Fehler (protokolliert, bremst)
-    }
+    try { adult_stepup_require($me, $in, 'eine manuelle 18+-Freigabe'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }   // EINE Step-up-Prüfung (age18acc.php)
     $by = 'Besitzerin (' . user_label($me) . ')';
     $ap = fg_approvers();
     if ($ap['state'] === 'fehler') {

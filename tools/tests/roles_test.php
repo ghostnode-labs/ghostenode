@@ -194,9 +194,12 @@ t(strpos($html, 'rl-split') !== false && strpos($html, 'rl-list') !== false && s
     && strpos($html, 'Berechtigungen löschen') !== false && strpos($html, 'Mitglieder verwalten (') !== false && strpos($html, 'sz-xl') !== false, 'Rollen-Seite: zwei Bereiche, 5 Reiter (mit 🔑 Zugang), Schalter, Speicherleiste, ＋ Rolle erstellen, XL-Karte');
 t(stripos($html, '<script') === false && !preg_match('/\son[a-z]+\s*=/i', $html), 'Rollen-Seite ohne Inline-Skripte/-Ereignisse');
 t(substr_count($html, 'btn-gold') === 1, 'Genau eine hervorgehobene Aktion (Änderungen speichern)');
+$BOTNAME = 'ghostnodebot' . bin2hex(random_bytes(2)); auth_create($BOTNAME, 'Test-Passwort-123!', 2, 'GhostNode Bot');   // Dienst-Konto wie auf dem Server
 $_GET = ['tab' => 'roles', 'role' => (string)$V['id'], 'rt' => 'members'];
 ob_start(); admin_roles_view($O()); $html = ob_get_clean();
-t(strpos($html, 'Diese Rolle wird durch') !== false && strpos($html, '18+ manuell freigeben') !== false && strpos($html, 'nx_accounts') !== false, 'Verwaltete Rolle: Hinweis; Besitzerin sieht „＋ 18+ manuell freigeben…“ (Nexus-Bereich)');
+t(strpos($html, 'Diese Rolle wird durch') !== false && strpos($html, '18+ manuell freigeben') !== false && strpos($html, 'value="nx_age_grant_acc"') !== false && strpos($html, 'name="age_grant_user"') === false
+    && strpos($html, 'name="note"') !== false && strpos($html, 'max="90"') !== false, 'Verwaltete Rolle: Hinweis; Besitzerin sieht „＋ 18+ manuell freigeben…“ – Formular direkt hier (Notiz, max. 90 Tage), kein Umweg');
+t(strpos($html, '@' . $BOTNAME . ')') === false && strpos($html, 'GhostNode Bot') === false, 'Auswahl: Bot-Konto „GhostNode Bot“ nie auswählbar');
 ob_start(); admin_roles_view($A2()); $html = ob_get_clean();
 t(strpos($html, '18+ manuell freigeben') === false, 'Manuelle 18+-Freigabe nur für die Besitzerin');
 $_GET = ['tab' => 'roles', 'role' => (string)$rLeitung];
