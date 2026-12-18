@@ -132,6 +132,9 @@ $cp = roles_duplicate($O(), $nr);
 t(twofa_role_level(role_row($cp)) === 'passkey', 'Kopie einer „nur Passkey“-Rolle behält die strengere Stufe');
 $tr = roles_create($O(), ['name' => 'Trenner X', 'kind' => 'trenner']);
 t(!isset(twofa_role_map()[$tr]) && twofa_role_level($G) === 'aus', 'Trenner und Gast: keine 2FA-Pflicht (kein Konto/keine Rechte)');
+$fr = roles_create($A(), ['name' => 'Farbe X', 'kind' => 'farbe']);
+roles_update($A(), $fr, ['kind' => 'normal']);
+t(twofa_role_level(role_row($fr)) === 'login', 'Farbrolle → normale Rolle: bekommt den 2FA-Standard wie eine neue Rolle (kein Umweg)');
 
 // ---------- Darstellung ----------
 $_GET = ['tab' => 'roles', 'role' => (string)$mem, 'rt' => 'access'];

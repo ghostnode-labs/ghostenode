@@ -584,6 +584,8 @@ function roles_update(array $actor, int $rid, array $in): string {
         $db->commit();
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
     audit('Rolle geändert', $r['name'] . ($name !== $r['name'] ? ' → ' . $name : '') . ' · ' . ROLE_KINDS[$kind], (int)$r['is_system'] || role_is_super($r) ? 'security' : 'info', $actor);
+    // 🔐 Trenner/Farbrolle → normale Rolle zählt wie eine neue Rolle (sonst ließe sich der 2FA-Standard über den Umweg umgehen)
+    if ($kind === 'normal' && role_kind($r) !== 'normal') roles_new_twofa($rid, 'login', $actor);
     return 'Rolle „' . $name . '“ gespeichert.' . $note;
 }
 
