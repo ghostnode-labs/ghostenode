@@ -254,7 +254,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'sv_fw_open' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate') + array_fill_keys(CR_VERIFY_ACTIONS, 'creator.verify')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + GB_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + GB_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + VPN_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     $perm_for += PP_ADMIN_ACTIONS;   // 🔞 18++ / 📨 Team-Tickets (Besitzerin bzw. Ticket-Recht prüft das Modul, Ablehnung wird protokolliert)
     $perm_for += LEGAL_ADMIN_ACTIONS;   // 📜 Rechtstexte
@@ -303,7 +303,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($act === 'tf_stepup') {   // 🔐 Passwort + 2FA/Passkey: frisch für 5 Minuten (fester Boden) und als 2FA-Beweis dieser Anmeldung
             if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
-            $msg = sv_stepup($me, (string)($_POST['password'] ?? ''), (string)($_POST['code'] ?? ''), !empty($_POST['wa_ok'])) . ' Diese Anmeldung gilt jetzt als mit 2FA bestätigt.';
+            $msg = sv_stepup($me, (string)($_POST['password'] ?? ''), (string)($_POST['code'] ?? ''), !empty($_POST['wa_ok']), true) . ' Diese Anmeldung gilt jetzt als mit 2FA bestätigt.';   // 🛡 echte 2FA (GhostVPN zählt hier nicht: Login-2FA bleibt wie bisher)
             $act = '__done';
         }
         if ($act === 'tf_owner') {   // 🔐 Schalter der Besitzerin: Anmeldung mit Passwort ohne 2FA (an = Schutz sinkt → Geräte-Freigabe, falls eingetragen)
@@ -2452,7 +2452,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <?php endif; ?>
                 <?php if (!$tf_fresh): ?>
                 <form method="POST" class="tf-step" autocomplete="off"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="tf_stepup">
-                    <?php echo sv_stepup_fields($me); ?> <button class="btn btn-sm"><?php echo $tf_proved ? 'Frisch bestätigen (5 Minuten)' : 'Diese Anmeldung mit 2FA bestätigen'; ?></button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>
+                    <?php echo sv_stepup_fields($me, true); /* 🛡 tf_stepup = echte 2FA */ ?> <button class="btn btn-sm"><?php echo $tf_proved ? 'Frisch bestätigen (5 Minuten)' : 'Diese Anmeldung mit 2FA bestätigen'; ?></button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>
                 <?php endif; ?>
             </div>
             <?php endif; ?>

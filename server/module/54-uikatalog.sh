@@ -183,6 +183,8 @@ C('motd-farbe', 'system', 'Anmeldebild: Farben', 'Farben im Anmeldebild an oder 
 C('motd-an', 'system', 'Anmeldebild an', 'GhostNode-Bild statt Ubuntu-Werbung (Ubuntu-Skripte werden nur abgeschaltet, nie gelöscht)', 'motd an')
 C('motd-aus', 'system', 'Anmeldebild aus', 'Ubuntus Anmeldebild genau wie vorher; install/update lassen es dann aus', 'motd aus')
 C('loginip-status', 'system', 'Login-IP', 'Eigene IP nur für die GhostID-Anmeldung: Schnittstelle, nginx, ufw, Docker, Selbsttest', 'loginip status', nur_lesen=True)
+C('vpn-status', 'system', 'GhostVPN', 'WireGuard: Schnittstelle, Port, Geräte (ohne Schlüssel), Wand-Stand der Webseite', 'vpn status', nur_lesen=True)
+C('vpn-wand-an', 'system', 'GhostVPN: Wand an', 'VPN-Wand sofort wieder einschalten (Schutz steigt)', 'vpn wand an')
 C('videocheck-status', 'system', 'Video-Hilfe (18+)', 'Lokale Auswertung der Ausweis-Prüfung: Modelle, Pakete, Socket', 'videocheck status', nur_lesen=True)
 C('videocheck-test', 'system', 'Video-Hilfe: Selbsttest', 'Prüft Modelle (SHA-256), Gesichtserkennung und Texterkennung über den Socket', 'videocheck test', nur_lesen=True)
 C('videocheck-an', 'system', 'Video-Hilfe an', 'Lokale Auswertung einrichten bzw. wieder einschalten (feste Pakete und Modelle)', 'videocheck an', lang=True)

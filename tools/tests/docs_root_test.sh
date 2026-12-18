@@ -286,7 +286,7 @@ echo mine > "$C/eigene-datei.txt"; mkdir -p "$C/translations"; echo mine > "$C/t
 [ -f "$C/eigene-datei.txt" ] && [ -f "$C/translations/messages.fr.js" ]; t $(( $? == 0 )) "theme aus: fremde Dateien bleiben"
 has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "theme aus: Dienst neu gestartet"
 is "$(docs_val "$DOCS_CONF" DOCS_THEME)" "0" "theme aus: in docs.conf gespeichert"
-( ARGS=(theme status); cmd_docs ) 2>&1 | grep -q 'aus'; t $(( $? == 0 )) "theme status: aus"
+grep -q 'aus' <<<"$( ARGS=(theme status); cmd_docs 2>&1 )"; t $(( $? == 0 )) "theme status: aus"
 : > "$LOG"; ( ARGS=(update); cmd_docs ) >/dev/null 2>&1; [ ! -e "$C/src" ]; t $(( $? == 0 )) "update: Look bleibt aus, wenn er aus ist"
 : > "$LOG"; ( ARGS=(theme aus); cmd_docs ) >/dev/null 2>&1; ! has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "theme aus (nochmal): nichts zu tun, kein Neustart"
 : > "$LOG"; ( ARGS=(theme an); cmd_docs ) >/dev/null 2>&1; [ -f "$C/src/less2/include/colortheme-dark.less" ] && has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "theme an: Dateien wieder da, Neustart"

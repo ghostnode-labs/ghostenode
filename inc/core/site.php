@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 17;
+const SITE_SCHEMA_VERSION = 18;   // 17: work/regelzentrale (parallel), 18: 🛡 GhostVPN
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -737,6 +737,39 @@ function site_migrate(PDO $db): void {
         // 🔞 Kennzeichen „Dienst-/Bot-Konto“ (Sicherheitsprüfung 2026-12-18, inc/modules/age18acc.php acc18_set_service): solche Konten bekommen
         // nie Verified 18+ und kein 18++ – serverseitig statt nur über den Namen. Setzt nur die Besitzerin. Rein additiv (Vorgabe 0).
         $db->exec('ALTER TABLE users ADD COLUMN service_account INTEGER NOT NULL DEFAULT 0;');
+    }
+    if ($version < 18) {
+        // 🛡 GhostVPN (#89, Besitzerin 2026-12-18; inc/modules/ghostvpn.php): entzogene Geräte (wirken auf der Webseite sofort, der Root-Abgleich
+        // trennt sie am Server), gehashte Einmal-Notfallcodes von der Konsole und Versuche des Notfall-Logins (Rate-Limit 3/h). Die Peer-Liste
+        // selbst schreibt nur root (/var/lib/ghostnode/vpn.json). Rein additiv – nichts Bestehendes wird geändert.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS vpn_entzug (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                pub      TEXT NOT NULL,
+                name     TEXT NOT NULL DEFAULT '',
+                konto_id INTEGER NOT NULL DEFAULT 0,
+                by_uid   INTEGER NOT NULL DEFAULT 0,
+                ts       INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_vpn_entzug_pub ON vpn_entzug(pub);
+            CREATE TABLE IF NOT EXISTS vpn_notfall (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                hash    TEXT NOT NULL,
+                created INTEGER NOT NULL DEFAULT 0,
+                used_at INTEGER NOT NULL DEFAULT 0,
+                by_text TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_vpn_notfall_hash ON vpn_notfall(hash);
+            CREATE TABLE IF NOT EXISTS vpn_versuche (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL DEFAULT 0,
+                ip      TEXT NOT NULL DEFAULT '',
+                ts      INTEGER NOT NULL DEFAULT 0,
+                ok      INTEGER NOT NULL DEFAULT 0,
+                why     TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_vpn_versuche_ts ON vpn_versuche(ts);
+        ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();

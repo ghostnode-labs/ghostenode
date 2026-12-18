@@ -101,7 +101,7 @@ function dst_request_check(string $arg, ?array $as = null, ?array $me = null): v
     if ($as !== null) throw new InvalidArgumentException('Dienste-Aufträge gehen nur in der Zentrale (mit Passwort + 2FA), nie aus der Admin-App.');
     if (!dst_allowed($me)) throw new InvalidArgumentException('Die Dienste-Verwaltung ist nur für RootAdmin und die Besitzerin.');
     if (!sv_is_superuser($me)) throw new InvalidArgumentException('👑 Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode rootadmin besitzerin ' . (string)($me['username'] ?? 'NAME') . ' (dann darfst du hier alles, was RootAdmins dürfen).');
-    if (!sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst im Bereich „🧩 Dienste“ mit Passwort und 2FA bestätigen (gilt 5 Minuten).');
+    if (!sv_stepup_ok($me, true)) throw new InvalidArgumentException('Bitte zuerst im Bereich „🧩 Dienste“ mit Passwort und 2FA bestätigen (gilt 5 Minuten).');   // 🛡 fester Boden: GhostVPN zählt nicht
     $p = dst_parse($arg);
     if (!$p) throw new InvalidArgumentException('Ungültige Angabe.');
     require_once __DIR__ . '/../modules/nexusacct.php';
@@ -298,12 +298,12 @@ function dst_sel(array $opts, string $cur): string {
 }
 /** Karte „Ergebnis“: Bestätigung (Step-up) + letzte Dienste-Aufträge */
 function dst_results_card(?array $me, array $results, bool $can): string {
-    $step = sv_stepup_ok($me);
+    $step = sv_stepup_ok($me, true);
     $h = '<div class="panel sz-m dst-out"><div class="panel-title"><span>// 📄 Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
         . ($step ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt – erst bestätigen') . '</span></div>';
     if (!$step && $can) $h .= '<form method="POST" class="dst-step">' . csrf_field() . '<input type="hidden" name="tab" value="dienste"><input type="hidden" name="action" value="sv_reauth">'
         . '<p class="muted small">Jede Dienste-Aufgabe (auch Suchen) braucht Passwort + 2FA (gilt 5 Minuten).</p>'
-        . sv_stepup_fields($me ?? []) . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+        . sv_stepup_fields($me ?? [], true) . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
     $mine = array_slice(array_values(array_filter($results, fn($r) => ($r['action'] ?? '') === 'dienst')), 0, 5);
     if (!$mine) $h .= '<p class="muted small">Noch keine Dienste-Aufträge.</p>';
     foreach ($mine as $i => $r) {
@@ -324,7 +324,7 @@ function admin_dienste_view(?array $me = null): void {
 function dst_view(array $me, ?array $status, array $results): string {
     $su = sv_is_superuser($me);   // 👑 auch die vom Server eingetragene Besitzerin
     $can = $su;   // Dienste-Aufträge nur RootAdmins (Agent: nie mit Server-Code)
-    $ctx = ['me' => $me, 'su' => $su, 'owner' => roles_is_owner($me), 'off' => !$can || !sv_stepup_ok($me)];
+    $ctx = ['me' => $me, 'su' => $su, 'owner' => roles_is_owner($me), 'off' => !$can || !sv_stepup_ok($me, true)];
     $h = '<style>.dst-scroll{overflow-x:auto}.dst-card .dst-sec{margin-top:10px;border-top:1px solid rgba(56,213,230,.12);padding-top:6px}.dst-sec>summary{cursor:pointer;min-height:28px;display:flex;align-items:center;font-weight:600}'
         . '.dst-form{display:grid;gap:8px;margin-top:6px}.dst-f{display:grid;gap:4px;font-size:.85rem}.dst-f>span{color:var(--text-muted)}.dst-f input,.dst-f select{min-height:32px}'
         . '.dst-go{display:flex;justify-content:flex-end}.dst-res summary{cursor:pointer;min-height:28px;overflow-wrap:anywhere}@media (max-width:900px){.dst-grid>.sz-m{grid-column:1/-1}}</style>'

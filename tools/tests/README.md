@@ -579,6 +579,14 @@ php tools/tests/loginip_test.php                    # SQLite: admin.php zeigt au
 php tools/ci/my.php tools/tests/loginip_test.php    # Test-MySQL/MariaDB (GN_TEST_MYSQL_*)
 ```
 
+## 🛡 GhostVPN (server/module/73-vpn.sh, inc/modules/ghostvpn.php, inc/admin/ghostvpn_card.php, tools/vpn.php)
+
+```bash
+bash tools/tests/vpn_root_test.sh < /dev/null       # Attrappen für wg/wg-quick/ip/ufw/iptables/systemd: install, peer add/remove, sync (Entzug), Schlüssel nie in argv, Konsole, Einbindung
+php tools/tests/ghostvpn_test.php                    # SQLite: VPN-Erkennung, Peer↔Konto, Kopf-Spoofing, Wand aus/Hinweis/Pflicht, Step-up + Ausnahmen, 18+/18++, Notfall 3FA
+php tools/ci/my.php tools/tests/ghostvpn_test.php    # Test-MySQL/MariaDB (GN_TEST_MYSQL_*)
+```
+
 ## 🎥 Video-Hilfe der 18+-Prüfung (inc/modules/videocheck.php, server/libexec/ghostnode-videocheck.py)
 
 Nur Attrappen – nie echte Gesichter, Ausweise oder Konten. Der Auswerte-Dienst wird in PHP durch `$GLOBALS['__vc_transport']` ersetzt
