@@ -2007,6 +2007,9 @@
 
     // Start
     load(false).then(() => load(true)).finally(schedule);
-    tab(store.get('tab', 'friends'), store.get('tabSub', ''));
+    // Sprung von community.php: nexus.php#t=<Reiter>[:<Unterpunkt>] (nur bekannte Reiter, ändert keine Rechte)
+    const jump = /^#t=([a-z0-9_-]+)(?::([a-z0-9_-]+))?$/.exec(location.hash || '');
+    if (jump && TABS.includes(jump[1])) tab(jump[1], jump[2] || '');
+    else tab(store.get('tab', 'friends'), store.get('tabSub', ''));
     setInterval(() => { if (state && !$('[data-pane=friends]').hidden) renderFriends(); }, 60000);
 })();
