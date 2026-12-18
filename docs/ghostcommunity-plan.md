@@ -165,3 +165,15 @@ Die Community-Funktionen bekommen eigene Bereiche (jugendfrei, 18+ bleibt in Gho
 - Seitenleiste: neue Gruppe „Communities“ (🐾 Furry, 🏳️‍🌈 LGBTQIA+) unter „Gruppen & Events“.
 
 > **Entscheidung Besitzerin (2026-12-18):** Der Web-Sprachdienst (`ghostvoice-bridge`, Dienst `ghostnode-voiceweb`) läuft auf dem **jetzigen Server** als eigener Dienst mit eigener Subdomain/WSS-Pfad – kein zweiter Host. Das Root-Skript soll einen späteren Umzug auf einen zweiten Host trotzdem erlauben (Ziel-Adresse als Einstellung).
+
+## Extra-Etappe „Föderation“ (Besitzerin 2026-12-18 – geplant für 19.12.2026)
+
+GhostCommunity selbst als Teil des Fediverse (ActivityPub), aufbauend auf inc/modules/activitypub.php (Version 1: nur ausgehend, Opt-in, global `ap_enabled`). Voraussetzung: Zugang über GhostID statt VRChat (#113).
+1. Empfangen: Antworten/Likes/Boosts von außen unter Community-Beiträgen (gefiltert, moderierbar, nie 18+).
+2. Folgen nach außen: mit der GhostID `@jemand@server` folgen, Beiträge in „Folge ich“.
+3. Clubs als Fediverse-Gruppen (FEP-1b12, Idee wie Lemmy/Friendica – eigene Umsetzung).
+4. Events föderiert (ActivityStreams `Event`, Idee wie Mobilizon/Gancio – eigene Umsetzung).
+5. Moderation: Server-Sperrlisten, Meldungen von außen, Medien-Zwischenspeicher mit Aufräumen.
+6. Handle-Konflikt klären: `@name@ghostnode-labs.dev` darf nicht zugleich GhostSocials (Mastodon) gehören.
+Nie föderiert: 18+/18++, LGBTQIA+-Angaben (außer ausdrücklich öffentlich), E2E-Chat/Alben, Blockierlisten, Gemerkt.
+Bau + Prüfung: Opus (fremde Inhalte, Signaturen = sicherheitskritisch).
