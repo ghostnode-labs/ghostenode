@@ -133,6 +133,12 @@ ${b}Täglich${z}
   update            alles aktualisieren: Webseite, Bot, Musik (Lavalink, yt-dlp, ffmpeg), Firewall/fail2ban, Befehl – dann prüfen
                     (nur Fast-Forward; mit Schlüsseln in /etc/ghostnode/update-signers nur signierte Versionen, siehe server/SECURITY.md;
                      --unsigned = von Hand bewusst ohne Prüfung)
+  update dienste    alle Dienste wie bei „update“, aber ohne apt update/upgrade (keine Systempakete)
+  update <dienst>   nur EINEN Dienst aktualisieren, ohne Systempakete – z. B. webseite, bot, nexus-live, hyperate, mumble, mastodon, pixelfed,
+                    darkroom, matrix, nextcloud, cryptpad, mailcow, pelican, wings, nitter, socialapi, mcp, instagram, fdroid, sylvan, dns,
+                    zweitdomain, webmail, postfach, pma … (auch Ghost-Namen: GhostSocials, GhostChat, GhostCloud, GhostPad, GhostMail,
+                    GhostServers, GhostPictures, GhostStrip, GhostVoice, GhostX; Groß/Klein egal; nicht eingerichtet → nur ein Hinweis)
+  update server     nur Systempakete (apt update + upgrade, unbeaufsichtigt; meldet, ob ein Neustart nötig ist) – keine Dienste
   bot               nur den Discord-Bot aktualisieren (Git oder neueste Release-ZIP), neu starten, prüfen
   check             alles prüfen (Dienste, Seiten, PHP-Erweiterungen, Zertifikate)
   bericht           Zustand zum Weitergeben (Versionen, Dienste, letzte Fehler) – ohne Passwörter
@@ -355,6 +361,7 @@ ${b}Optionen${z}
 
 ${b}Beispiele${z}
   ghostnode update            ghostnode bot            ghostnode check
+  ghostnode update webseite   ghostnode update dienste ghostnode update server
   ghostnode update --skip=bot ghostnode login liste    ghostnode bericht
 EOF
 }
@@ -530,6 +537,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = pma ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status update rollback remove" -- "$cur"))
+    elif [ "$prev" = update ] && [ "$COMP_CWORD" -eq 2 ] && [[ "$cur" != -* ]]; then
+        COMPREPLY=($(compgen -W "@UPD_DIENSTE@" -- "$cur"))
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
@@ -538,6 +547,7 @@ _ghostnode() {
 }
 complete -o nospace -F _ghostnode ghostnode
 EOF
+        sed -i "s/@UPD_DIENSTE@/$(upd_namen)/g" /etc/bash_completion.d/ghostnode   # Block „gn-update“: Formen + Dienstnamen
         sed -i "s/@SA_QUELLEN@/$(sa_source_ids | sed 's/ *$//')/g" /etc/bash_completion.d/ghostnode   # Quellen der GhostSocial API aus der Tabelle SA_SOURCES
     fi
 }
@@ -569,6 +579,7 @@ for a in "$@"; do
         -h|--help) show_help; exit 0 ;;
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
            case "$a" in --fqdn=*|--panel=*|--ports=*|--email=*|--datei=*) case "$CMD" in install|update) continue ;; esac ;; esac   # 🎮 Wings-Knoten (Block „gn-wings“, Werte liest wng_opts); sonst wie jede Option: Befehle mit eigener Liste unten (dns --datei=, nextcloud occ …)
+           if [ "$CMD" = update ]; then case "$a" in -*) die "Unbekannte Option: $a (Hilfe: --help)" ;; *) continue ;; esac; fi   # update <dienst>|dienste|server (Block „gn-update“ prüft den Namen)
            [ "$CMD" = pelican ] && continue
            case "$CMD" in wings|wing|knoten) continue ;; esac   # 🎮 status|update|config|tls|firewall|backup|check|start|stop|restart|logs|remove (Block „gn-wings“)
            [ "$CMD" = sso ] && continue        # status|admin-sync
@@ -724,6 +735,7 @@ gn_modul_ok 69-wings.sh && . "$GN_MOD_DIR/69-wings.sh"   # gn-wings
 gn_modul_ok 70-dienste.sh && . "$GN_MOD_DIR/70-dienste.sh"   # gn-dienste (🧩 Zentrale → Dienste: Konten, Rollen, Domains, Pflege für Mastodon/Pixelfed/Darkroom)
 gn_modul_ok 71-matrix.sh && . "$GN_MOD_DIR/71-matrix.sh"   # gn-matrix (💬 GhostChat: Synapse + Element Web)
 gn_modul_ok 72-matrixbruecke.sh && . "$GN_MOD_DIR/72-matrixbruecke.sh"   # gn-matrixbruecke (🔗 GhostChat ↔ Discord/Telegram, nur Relay, je Raum)
+gn_modul_ok 73-update.sh && . "$GN_MOD_DIR/73-update.sh"   # gn-update (ghostnode update <dienst> | dienste | server)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -782,17 +794,19 @@ case "$CMD" in
     update)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         if [ "$AUTO_RUN" = 1 ] && ! signing_configured; then die "Automatisches Update ist aus: keine Signaturschlüssel eingerichtet ($UPDATE_SIGNERS). Von Hand: ghostnode update"; fi
+        upd_ziel_lesen   # Block „gn-update“: update | update dienste | update server | update <dienst>
+        case "$UPD_ZIEL" in
+            server) upd_server; exit $? ;;   # nur Systempakete
+            dienste) GN_UPD_KEIN_APT=1 ;;    # alle Dienste wie bisher, aber kein apt update/upgrade
+            '') ;;
+            *) upd_dienst "$UPD_ZIEL"; exit $? ;;
+        esac
         [ -n "${GN_UNSIGNED_WHY:-}" ] && [ -z "${GN_SELF_UPDATED:-}" ] && warn "$GN_UNSIGNED_WHY"
         zs_start update   # S6: Zustand je Schritt (bleibt bei Abbruch stehen; nach dem Selbst-Update gleiche Datei)
         self_update update
         cred_migrate   # Zugänge von /root/ghostnode-zugaenge.txt nach $CRED (nur root, 0600)
         voice_secrets_ensure   # Voice 2.0: fehlende Schlüssel erzeugen (vorhandene bleiben)
-        if want web; then step "Webseite"; rc=0; GN_GIT_PIN=webseite gn_git_update "$WEB_DIR" || rc=$?   # ⬆️ Pin: nur nach Passkey-Freigabe (gn-update-agent)
-            case $rc in 0) ok "aktuell: $GN_GIT_INFO" ;; 2) warn "Webseite bleibt: $GN_GIT_INFO" ;; *) die "Update der Webseite fehlgeschlagen: $GN_GIT_INFO" ;; esac
-            code_perms "$WEB_DIR" "data:$APP_USER" "uploads:$APP_USER"; svc reload apache2 || true; fi
-        if want web; then tempo_load; tempo_deploy_reset || true; fi   # ⚡ OPcache (schnelle Stufe prüft keine Dateien): nach neuem Code PHP-FPM neu laden
-        want web && setup_lic_key   # 9.0: Lizenz-Schlüssel der Webseite (idempotent, nie überschrieben)
-        want web && voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
+        want web && upd_run_webseite   # Block „gn-update“: Code holen, Rechte, OPcache, Lizenz-Schlüssel, Voice-Werte
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
         want web && { upk_web_setup || warn "Freigabe-Seite nicht eingerichtet – Details: $0 freigabe"; }   # ⬆️ https://freigabe.<domain> (statisch, Update-Freigabe per Passkey)
         want web && { upl_web_setup || warn "GhostDrop nicht eingerichtet – Details: $0 check"; }   # 📤 https://up.<domain> (statisch, Bilder der Webseite)

@@ -6,6 +6,12 @@ Täglich
   update            alles aktualisieren: Webseite, Bot, Musik (Lavalink, yt-dlp, ffmpeg), Firewall/fail2ban, Befehl – dann prüfen
                     (nur Fast-Forward; mit Schlüsseln in /etc/ghostnode/update-signers nur signierte Versionen, siehe server/SECURITY.md;
                      --unsigned = von Hand bewusst ohne Prüfung)
+  update dienste    alle Dienste wie bei „update“, aber ohne apt update/upgrade (keine Systempakete)
+  update <dienst>   nur EINEN Dienst aktualisieren, ohne Systempakete – z. B. webseite, bot, nexus-live, hyperate, mumble, mastodon, pixelfed,
+                    darkroom, matrix, nextcloud, cryptpad, mailcow, pelican, wings, nitter, socialapi, mcp, instagram, fdroid, sylvan, dns,
+                    zweitdomain, webmail, postfach, pma … (auch Ghost-Namen: GhostSocials, GhostChat, GhostCloud, GhostPad, GhostMail,
+                    GhostServers, GhostPictures, GhostStrip, GhostVoice, GhostX; Groß/Klein egal; nicht eingerichtet → nur ein Hinweis)
+  update server     nur Systempakete (apt update + upgrade, unbeaufsichtigt; meldet, ob ein Neustart nötig ist) – keine Dienste
   bot               nur den Discord-Bot aktualisieren (Git oder neueste Release-ZIP), neu starten, prüfen
   check             alles prüfen (Dienste, Seiten, PHP-Erweiterungen, Zertifikate)
   bericht           Zustand zum Weitergeben (Versionen, Dienste, letzte Fehler) – ohne Passwörter
@@ -237,4 +243,5 @@ Optionen
 
 Beispiele
   ghostnode update            ghostnode bot            ghostnode check
+  ghostnode update webseite   ghostnode update dienste ghostnode update server
   ghostnode update --skip=bot ghostnode login liste    ghostnode bericht

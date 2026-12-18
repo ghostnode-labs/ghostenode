@@ -189,6 +189,16 @@ if u1 and s.count(a5) == 1: s = s.replace(a5, u1 + a5)
 a12 = "        by = re.sub(r'[^\\w .@-]', '?', by)\n"
 u3 = seg("        if act == 'update_commit': upd_offers[0]", "        special = dns_action(")
 if u3 and s.count(a12) == 1: s = s.replace(a12, a12 + u3)
+# ⬆️ ghostnode update <dienst> (Block gn-update, Test update_root_test.sh): Erlaubt-Liste vor ACTIONS, Auftrag „update_dienste“ in ACTIONS, „update_dienst“ in special_action
+u20 = seg("# ⬆️ „ghostnode update <dienst>“", "ACTIONS = {")
+a20 = "ACTIONS = {'backup': ("
+if u20 and s.count(a20) == 1: s = s.replace(a20, u20 + a20)
+a21 = "           'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),\n"
+u21 = seg("           'update_dienste':", "           'check':")
+if u21 and s.count(a21) == 1: s = s.replace(a21, a21 + u21)
+a22 = "    if act == 'apt_upgrade':"
+u22 = seg("    if act == 'update_dienst':", a22)
+if u22 and s.count(a22) == 1: s = s.replace(a22, u22 + a22)
 a17 = "    gid = grp.getgrnam(APP_GROUP).gr_gid\n"
 u10 = seg("    upd_offers = [0]", "    def _mtime(x):")
 if u10 and s.count(a17) == 1: s = s.replace(a17, a17 + u10)

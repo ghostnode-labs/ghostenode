@@ -24,6 +24,8 @@ root_src | awk '/^install_cli\(\) \{/ {f=1} f && /cat > \/etc\/bash_completion.d
 t $(( $(wc -l < "$T/completion.sh") > 50 )) "Vervollständigungs-Funktion im Quelltext gefunden"
 eval "$(root_block socialapi-quellen)"
 sed -i "s/@SA_QUELLEN@/$(sa_source_ids | sed 's/ *$//')/g" "$T/completion.sh"
+eval "$(root_block update)"   # Block gn-update: upd_namen (Dienstnamen für „update“)
+sed -i "s/@UPD_DIENSTE@/$(upd_namen)/g" "$T/completion.sh"
 cat > "$T/walk.sh" <<'EOT'
 complete() { :; }
 . "$1"
