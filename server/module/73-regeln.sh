@@ -44,8 +44,8 @@ try:
             r = {"title": r["title"], "text": r["text"], "html": r["html"]}
         stand = j.get("stand", "") if s(j.get("stand", ""), 0, 20) else ""
         print(json.dumps({"ziel": z, "r18": j["r18"], "hash": j["hash"], "stand": stand, "rules": r}, ensure_ascii=False))
-    elif cmd == "get":
-        v = json.loads(a[0]).get(a[1]); print(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))
+    elif cmd == "get":   # JSON über stdin (nie argv – es enthält den Regeltext), Schlüssel als Argument
+        v = json.load(sys.stdin).get(a[0]); print(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))
     else: sys.exit(2)
 except (AssertionError, ValueError, KeyError, IndexError, TypeError):
     sys.exit(1)'
@@ -97,7 +97,7 @@ rz_mastodon() {
     mstdn_load
     local exp h out
     exp=$(rz_export mastodon) || rz_noexport mastodon GhostSocials
-    h=$(rz_py get "$exp" hash)
+    h=$(printf '%s' "$exp" | rz_py get hash)
     out=$(printf '%s' "$exp" | mstdn_rails_in web bin/rails runner "$RZ_MSTDN_RB" 2>>"$MSTDN_LOG") || true
     rz_res "$out"; rz_finish mastodon "$h" GhostSocials
 }
@@ -137,12 +137,13 @@ rz_pxf_list() {   # rz_pxf_list ZIEL → Endliste (JSON) aus der gespeicherten L
     else
         case "$r" in pruefung) note=${PXF_RULE_REG_PRUEFUNG:-} ;; offen) note=${PXF_RULE_REG_OFFEN:-} ;; esac
     fi
-    python3 -I -c 'import json,sys
-l, note, fixed, dr = json.loads(sys.argv[1]), sys.argv[2], json.loads(sys.argv[3]), sys.argv[4] == "darkroom"
+    printf '%s' "$l" | RZ_J_NOTE=$note RZ_J_FIXED=$fixed RZ_J_DR=$1 python3 -I -c 'import json,os,sys
+e = os.environ   # Regelliste über stdin, Hinweis/Schutzsätze in der Umgebung – nie in argv (für alle in der Prozessliste lesbar)
+l, note, fixed, dr = json.load(sys.stdin), e.get("RZ_J_NOTE", ""), json.loads(e.get("RZ_J_FIXED") or "[]"), e.get("RZ_J_DR") == "darkroom"
 l = l + [x for x in fixed if x not in l]
 if note and len(l) < 30: l = [note] + l if dr else l + [note]
 if len(l) > 30: sys.exit(1)
-print(json.dumps(l, ensure_ascii=False))' "$l" "$note" "$fixed" "$1"
+print(json.dumps(l, ensure_ascii=False))'
 }
 rz_pxf_put() {   # rz_pxf_put JSON-LISTE → app.rules über stdin setzen → RZ_RES (ok|same|fehler:…)
     local out
@@ -165,9 +166,9 @@ rz_pixelfed() {
         [ ! -f "$PXF_HOME/panik-down" ] || die "🔞 Darkroom: Not-Aus ist an – keine Regeln verteilt."
     fi
     exp=$(rz_export "$ziel") || rz_noexport "$ziel" "$name"
-    h=$(rz_py get "$exp" hash)
+    h=$(printf '%s' "$exp" | rz_py get hash)
     f=$(rz_pxf_file "$ziel"); install -d -m 0750 "$CONF_DIR"
-    rz_py get "$exp" rules | ( umask 077; cat > "$f.tmp" ) && chmod 600 "$f.tmp" && mv -f "$f.tmp" "$f" || { rm -f "$f.tmp"; RZ_RES=fehler:datei; rz_finish "$ziel" "$h" "$name"; return 1; }
+    printf '%s' "$exp" | rz_py get rules | ( umask 077; cat > "$f.tmp" ) && chmod 600 "$f.tmp" && mv -f "$f.tmp" "$f" || { rm -f "$f.tmp"; RZ_RES=fehler:datei; rz_finish "$ziel" "$h" "$name"; return 1; }
     if ! l=$(rz_pxf_list "$ziel"); then RZ_RES=fehler:anzahl; rz_finish "$ziel" "$h" "$name"; return 1; fi
     rz_pxf_put "$l"; rz_finish "$ziel" "$h" "$name"
 }
@@ -266,7 +267,7 @@ rz_matrix() {   # rz_matrix sfw|18
     [ -n "$(mx_env_get MX_ADMIN_TOKEN)" ] || die "GhostChat: kein System-Admin (ghostnode matrix install)."
     if [ "$teil" = 18 ] && { mx_notaus || [ -f "$MX_HOME/strip-lock" ] || [ -f "$MX_DR_PANIK" ]; }; then die "🔞 Not-Aus/Sperre ist an – keine 18+-Regeln in GhostChat."; fi
     exp=$(rz_export "$ziel") || rz_noexport "$ziel" GhostChat
-    h=$(rz_py get "$exp" hash)
+    h=$(printf '%s' "$exp" | rz_py get hash)
     install -d -m 0700 "$(dirname "$RZ_MX_STATE")"
     st=$(cat "$RZ_MX_STATE" 2>/dev/null) || st='{}'
     strip=$(cat "$MX_STRIP" 2>/dev/null) || strip='{}'

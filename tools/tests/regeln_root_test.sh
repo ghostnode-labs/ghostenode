@@ -51,6 +51,7 @@ is "$(grep '^SUONLY' <<<"$o")" "SUONLY False False" "Agent: kein RootAdmin-Auftr
 
 # ---- Block laden, Umgebung nachbilden
 eval "$(root_block regeln)"
+python3() { printf 'PY %s\n' "$*" >> "${ARGV:-/dev/null}"; command python3 "$@"; }   # Prozessliste nachbilden: jedes argv von python3 mitschreiben
 declare -F rz_cmd rz_py rz_export rz_mastodon rz_pixelfed rz_matrix >/dev/null; t $(( $? == 0 )) "Block gn-regeln gefunden"
 OUT=$T/out.log; : > "$OUT"
 die() { echo "DIE $*" >> "$OUT"; exit 1; }; warn() { echo "WARN $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }
@@ -134,6 +135,7 @@ t $(( rc == 0 )) "ghostnode darkroom regeln läuft (rc=$rc)"
 is "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["rules"])' "$T/pxf.stdin" 2>/dev/null)" "['DR Hinweis offen', 'Regel 18 eins $MARK', 'Schutzsatz von der Webseite', 'Nur volljährige Personen – fest.', 'Nur mit Einverständnis – fest.']" \
     "GhostStrip: Hinweis + 18+-Regeln + feste Schutzsätze des Servers"
 grep -q "^darkroom $H ok" "$MELD"; t $(( $? == 0 )) "Darkroom: gemeldet"
+! grep -q "$MARK" "$ARGV"; t $(( $? == 0 )) "Darkroom: 18+-Regeltext nie in argv (auch nicht als Argument von python3)"
 python3 -I -c 'import json,sys; l=json.load(open(sys.argv[1])); sys.exit(0 if not any("GEHEIM18" in x for x in l) else 1)' "$CONF_DIR/regeln-pixelfed.json"; t $(( $? == 0 )) "18+-Regeln landen nie in der Liste von GhostPictures"
 python3 -I -c 'import json; json.dump(["R%02d Regel" % i for i in range(29)], open("'"$CONF_DIR"'/regeln-darkroom.json", "w"))'; chmod 600 "$CONF_DIR/regeln-darkroom.json"
 rz_pxf_list darkroom >/dev/null; t $(( $? != 0 )) "Darkroom: mehr als 30 mit festen Schutzsätzen → Fehler (Schutzsätze fallen nie weg)"
@@ -222,6 +224,7 @@ grep -q "^matrix $H ok" "$MELD"; t $(( $? == 0 )) "SFW: gemeldet"
 ( rz_cmd matrix 18 ); rc=$?
 is "$(sends | tr '\n' ';')" "!a18:site.test 18;" "🔞: nur Raum mit Kennzeichen + Ausschluss-Liste (ohne Kennzeichen, blockiert, nicht in der Liste → nie)"
 t $(( rc != 0 )) "🔞: übersprungener Raum ohne Kennzeichen → als Fehler gemeldet (sichtbar)"
+! grep -q "$MARK" "$ARGV"; t $(( $? == 0 )) "GhostChat 🔞: Regeltext nie in argv"
 grep -q "^matrix18 $H fehler" "$MELD"; t $(( $? == 0 )) "🔞: Fehler an die Webseite gemeldet"
 python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s["sfw"]["room"]=="!neu4:site.test" and list(s["r18"]["rooms"])==["!a18:site.test"] else 1)' "$RZ_MX_STATE"; t $(( $? == 0 )) "Stand gespeichert (Regel-Raum + 🔞-Räume getrennt)"
 is "$(stat -c '%a' "$RZ_MX_STATE")" 600 "Stand 0600"
