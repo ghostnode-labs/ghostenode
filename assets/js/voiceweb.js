@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/*
+ * GhostVoice Web – 🎙 Sprachraum (Test) in community.php (Etappe 3, docs/ghostcommunity-plan.md Abschnitt 2). Keine Inline-Skripte.
+ * Eigene Umsetzung nach W3C WebCodecs (AudioEncoder/AudioDecoder, Codec „opus“), Web Audio API (AudioWorklet, AudioBufferSourceNode)
+ * und WebSocket API. Ablauf:
+ *  • „Verbinden“: Einmal-Token bei der Webseite holen (POST act=voiceweb_token, Sitzung + CSRF über assets/js/csrf.js),
+ *    WebSocket zur Brücke öffnen, Token als ERSTE Nachricht schicken (nie in der Adresse). Kein Passwort im Browser.
+ *  • Zuhören: je sprechender Person ein Opus-Decoder → eigener Lautstärke-Knoten → kleiner Zeitpuffer (~80 ms).
+ *  • Sprechen nur, solange die Taste gedrückt ist (Push-to-Talk). Das Mikrofon wird erst beim ERSTEN Drücken angefragt.
+ *    Opus 48 kHz mono, 20-ms-Pakete, unverändert an die Brücke (kein Umkodieren).
+ *  • Zustand (verbunden, stumm, spricht) steht immer als Text da – nie nur als Farbe.
+ */
+(function () {
+    'use strict';
+    var card = document.getElementById('voiceweb');
+    if (!card || card.getAttribute('data-vw') !== '1') return;
+    var $ = function (id) { return document.getElementById(id); };
+    var bConn = $('vwConnect'), bPtt = $('vwPtt'), bMute = $('vwMute'), bLeave = $('vwLeave'), stateEl = $('vwState'), list = $('vwUsers');
+    var canDec = typeof window.AudioDecoder === 'function' && typeof window.EncodedAudioChunk === 'function';
+    var canEnc = typeof window.AudioEncoder === 'function' && typeof window.AudioData === 'function';
+    var RATE = 48000, FRAME = 960;   // 20 ms
+
+    var ws = null, ctx = null, me = 0, chanName = '', muted = false, talking = false, lastMsg = '', pingT = null;
+    var users = new Map(), decs = new Map(), speaking = new Map();
+    var mic = null, enc = null, micBusy = null;
+
+    function say(t) { stateEl.textContent = t; }
+    function buttons(on) { bConn.disabled = on; bPtt.disabled = !on || !canEnc; bMute.disabled = !on; bLeave.disabled = !on; }
+    function sendJ(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+    function render() {
+        while (list.firstChild) list.removeChild(list.firstChild);
+        var arr = Array.from(users.values()).sort(function (a, b) { return a.me === b.me ? a.name.localeCompare(b.name) : (a.me ? -1 : 1); });
+        arr.forEach(function (u) {
+            var li = document.createElement('li');
+            var n = document.createElement('b'); n.textContent = u.name + (u.me ? ' (du)' : ''); li.appendChild(n);
+            var tags = [];
+            if (u.mute) tags.push('vom Server stumm');
+            if (u.self_mute) tags.push('stumm');
+            if (u.deaf) tags.push('taub');
+            if (u.recording) tags.push('nimmt auf');
+            if (tags.length) { var s = document.createElement('span'); s.className = 'vw-tag'; s.textContent = tags.join(' · '); li.appendChild(s); }
+            if (speaking.has(u.session) || (u.me && talking)) { var t = document.createElement('span'); t.className = 'vw-talk'; t.textContent = '🔊 spricht'; li.appendChild(t); }
+            list.appendChild(li);
+        });
+    }
+    function talkMark(session) {
+        var had = speaking.has(session);
+        clearTimeout(speaking.get(session));
+        speaking.set(session, setTimeout(function () { speaking.delete(session); render(); }, 400));
+        if (!had) render();
+    }
+
+    // ---------------------------------------------------------------- Zuhören
+    function decoder(session) {
+        var o = decs.get(session);
+        if (o) return o;
+        var gain = ctx.createGain(); gain.connect(ctx.destination);
+        o = { next: 0, ts: 0, gain: gain, d: null };
+        o.d = new AudioDecoder({
+            output: function (ad) { play(o, ad); },
+            error: function () { decs.delete(session); try { gain.disconnect(); } catch (e) { /* egal */ } }
+        });
+        o.d.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: 1 });
+        decs.set(session, o);
+        return o;
+    }
+    function play(o, ad) {
+        try {
+            var n = ad.numberOfFrames, f = new Float32Array(n);
+            ad.copyTo(f, { planeIndex: 0, format: 'f32-planar' });
+            var buf = ctx.createBuffer(1, n, ad.sampleRate);
+            buf.copyToChannel(f, 0);
+            var src = ctx.createBufferSource(); src.buffer = buf; src.connect(o.gain);
+            var now = ctx.currentTime;
+            if (o.next < now + 0.02 || o.next > now + 0.5) o.next = now + 0.08;   // kleiner Puffer gegen Schwankungen
+            src.start(o.next); o.next += buf.duration;
+        } catch (e) { /* ein kaputtes Paket überspringen */ }
+        finally { ad.close(); }
+    }
+    function onAudio(ab) {
+        if (!(ab instanceof ArrayBuffer) || ab.byteLength < 7 || !ctx) return;
+        var v = new DataView(ab);
+        if (v.getUint8(0) !== 1) return;
+        var session = v.getUint32(1), data = new Uint8Array(ab, 6);
+        var o = decoder(session);
+        try { o.d.decode(new EncodedAudioChunk({ type: 'key', timestamp: o.ts, data: data })); o.ts += 20000; } catch (e) { /* Decoder zu */ }
+        talkMark(session);
+    }
+
+    // ---------------------------------------------------------------- Sprechen
+    function startMic() {
+        if (mic) return Promise.resolve(true);
+        if (micBusy) return micBusy;
+        if (!canEnc) { say('Dein Browser kann nicht direkt in Opus kodieren (WebCodecs) – Zuhören geht, Sprechen nicht.'); return Promise.resolve(false); }
+        var cfg = { codec: 'opus', sampleRate: RATE, numberOfChannels: 1, bitrate: 32000, opus: { frameDuration: 20000, application: 'voip' } };
+        micBusy = AudioEncoder.isConfigSupported(cfg).then(function (sup) {
+            if (!sup || !sup.supported) throw new Error('Opus-Kodierung wird von diesem Browser nicht unterstützt.');
+            return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+        }).then(function (stream) {
+            return ctx.audioWorklet.addModule('assets/js/voiceweb-worklet.js').then(function () { return stream; });
+        }).then(function (stream) {
+            var src = ctx.createMediaStreamSource(stream);
+            var node = new AudioWorkletNode(ctx, 'gn-capture');
+            var sink = ctx.createGain(); sink.gain.value = 0;   // still, aber im Graphen, damit der Worklet läuft
+            src.connect(node); node.connect(sink); sink.connect(ctx.destination);
+            enc = new AudioEncoder({
+                output: function (chunk) {
+                    if (!ws || ws.readyState !== 1) return;
+                    var b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); ws.send(b);
+                },
+                error: function (e) { say('Kodierer-Fehler: ' + (e && e.message ? e.message : 'unbekannt')); }
+            });
+            enc.configure(cfg);
+            var acc = new Float32Array(FRAME), fill = 0, ts = 0;
+            node.port.onmessage = function (ev) {
+                if (!talking) { fill = 0; return; }
+                var d = ev.data, i = 0;
+                while (i < d.length) {
+                    var k = Math.min(FRAME - fill, d.length - i);
+                    acc.set(d.subarray(i, i + k), fill); fill += k; i += k;
+                    if (fill === FRAME) {
+                        enc.encode(new AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: FRAME, numberOfChannels: 1, timestamp: ts, data: acc }));
+                        ts += 20000; acc = new Float32Array(FRAME); fill = 0;
+                    }
+                }
+            };
+            mic = { stream: stream, src: src, node: node, sink: sink };
+            return true;
+        }).catch(function (e) {
+            say(e && e.name === 'NotAllowedError' ? 'Mikrofon nicht freigegeben – Zuhören geht weiter.' : 'Mikrofon nicht verfügbar: ' + (e && e.message ? e.message : 'unbekannt'));
+            return false;
+        }).then(function (ok) { micBusy = null; return ok; });
+        return micBusy;
+    }
+    function stopMic() {
+        if (!mic) return;
+        try { mic.stream.getTracks().forEach(function (t) { t.stop(); }); mic.src.disconnect(); mic.node.disconnect(); mic.sink.disconnect(); } catch (e) { /* egal */ }
+        try { if (enc && enc.state !== 'closed') enc.close(); } catch (e) { /* egal */ }
+        mic = null; enc = null;
+    }
+    var want = false;
+    function press(on) {
+        want = on;
+        if (!ws || ws.readyState !== 1) return;
+        if (on) {
+            if (muted || talking) return;
+            startMic().then(function (ok) {
+                if (!ok || !want || !ws || ws.readyState !== 1) return;
+                talking = true; sendJ({ t: 'ptt', on: true });
+                bPtt.setAttribute('aria-pressed', 'true'); bPtt.textContent = '🎤 Du sprichst …';
+                render();
+            });
+        } else if (talking) {
+            talking = false;
+            try { if (enc && enc.state === 'configured') enc.flush().catch(function () {}); } catch (e) { /* egal */ }
+            setTimeout(function () { sendJ({ t: 'ptt', on: false }); }, 40);   // letzte Pakete noch hinaus
+            bPtt.setAttribute('aria-pressed', 'false'); bPtt.textContent = '🎤 Gedrückt halten zum Sprechen';
+            render();
+        }
+    }
+
+    // ---------------------------------------------------------------- Verbindung
+    function onJson(s) {
+        var j; try { j = JSON.parse(s); } catch (e) { return; }
+        switch (j.t) {
+            case 'ready':
+                me = j.session; chanName = (j.channel && j.channel.name) || '';
+                users.clear(); (j.users || []).forEach(function (u) { users.set(u.session, u); });
+                buttons(true); render();
+                say('Verbunden mit „' + chanName + '“.' + (canEnc ? ' Zum Sprechen die Taste gedrückt halten (oder Leertaste auf der Taste).' : ' Nur Zuhören – dein Browser kann nicht in Opus kodieren.'));
+                pingT = setInterval(function () { sendJ({ t: 'ping' }); }, 20000);
+                break;
+            case 'user':
+                if (j.here) users.set(j.u.session, j.u); else users.delete(j.u.session);
+                if (j.u.me) { muted = !!j.u.self_mute; bMute.setAttribute('aria-pressed', muted ? 'true' : 'false'); bMute.textContent = muted ? '🔇 Stumm: an' : '🔇 Stumm: aus'; }
+                render(); break;
+            case 'gone': users.delete(j.session); render(); break;
+            case 'info': say(String(j.msg || '')); break;
+            case 'error': case 'closed': lastMsg = String(j.msg || ''); break;
+            default: break;
+        }
+    }
+    function cleanup() {
+        clearInterval(pingT); pingT = null; talking = false; want = false;
+        stopMic();
+        decs.forEach(function (o) { try { o.d.close(); o.gain.disconnect(); } catch (e) { /* egal */ } });
+        decs.clear(); users.clear(); speaking.forEach(function (t) { clearTimeout(t); }); speaking.clear();
+        ws = null; muted = false; render(); buttons(false);
+        bPtt.setAttribute('aria-pressed', 'false'); bPtt.textContent = '🎤 Gedrückt halten zum Sprechen';
+        bMute.setAttribute('aria-pressed', 'false'); bMute.textContent = '🔇 Stumm: aus';
+    }
+    function connect() {
+        if (ws) return;
+        if (!canDec) { say('Dein Browser kann Opus nicht direkt abspielen (WebCodecs fehlt) – bitte einen aktuellen Chrome, Edge oder Firefox nutzen.'); return; }
+        bConn.disabled = true; lastMsg = ''; say('Verbinde …');
+        try { ctx = ctx || new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' }); ctx.resume(); }
+        catch (e) { say('Audio im Browser nicht verfügbar.'); bConn.disabled = false; return; }
+        var fd = new FormData(); fd.append('act', 'voiceweb_token');
+        fetch('community.php', { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(function (r) { return r.json().catch(function () { return { error: 'Antwort nicht lesbar.' }; }); })
+            .then(function (t) {
+                if (!t || t.error || !t.url || !t.token) throw new Error((t && t.error) || 'Kein Zugang erhalten.');
+                var sock = new WebSocket(t.url);
+                sock.binaryType = 'arraybuffer';
+                ws = sock;
+                sock.onopen = function () { sock.send(JSON.stringify({ t: 'auth', token: t.token })); t.token = ''; };
+                sock.onmessage = function (ev) { if (typeof ev.data === 'string') onJson(ev.data); else onAudio(ev.data); };
+                sock.onclose = function () { if (ws === sock) { cleanup(); say(lastMsg || 'Getrennt.'); } };
+                sock.onerror = function () { lastMsg = lastMsg || 'Verbindung zum Sprachraum fehlgeschlagen.'; };
+            })
+            .catch(function (e) { say(e.message || 'Verbindung fehlgeschlagen.'); bConn.disabled = false; });
+    }
+
+    bConn.addEventListener('click', connect);
+    bLeave.addEventListener('click', function () { lastMsg = 'Getrennt.'; sendJ({ t: 'bye' }); if (ws) ws.close(1000); });
+    bMute.addEventListener('click', function () {
+        muted = !muted; if (muted) press(false);
+        sendJ({ t: 'mute', on: muted });
+        bMute.setAttribute('aria-pressed', muted ? 'true' : 'false'); bMute.textContent = muted ? '🔇 Stumm: an' : '🔇 Stumm: aus';
+    });
+    bPtt.addEventListener('pointerdown', function (e) { if (e.button !== 0) return; try { bPtt.setPointerCapture(e.pointerId); } catch (x) { /* egal */ } press(true); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { bPtt.addEventListener(ev, function () { press(false); }); });
+    bPtt.addEventListener('keydown', function (e) { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(true); } });
+    bPtt.addEventListener('keyup', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); press(false); } });
+    bPtt.addEventListener('blur', function () { press(false); });
+    window.addEventListener('pagehide', function () { sendJ({ t: 'bye' }); });
+    if (!canDec) say('Dein Browser unterstützt WebCodecs-Audio nicht – bitte einen aktuellen Chrome, Edge oder Firefox nutzen.');
+})();

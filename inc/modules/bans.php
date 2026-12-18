@@ -184,6 +184,7 @@ function ban_apply_link(array $b, array $l): string {
             try { require_once __DIR__ . '/oauth.php'; $n = oa_revoke_grants($uid); } catch (Throwable $e) { /* OAuth nie benutzt */ }
             try { require_once __DIR__ . '/mcpconn.php'; $n += mcc_revoke_user($uid); } catch (Throwable $e) { /* Claude-Konnektoren nie benutzt */ }
             try { require_once __DIR__ . '/voice.php'; vo_tokens_revoke_open($uid); } catch (Throwable $e) { /* Voice nie benutzt */ }
+            try { require_once __DIR__ . '/voiceweb.php'; vw_tokens_revoke_open($uid); } catch (Throwable $e) { /* Sprachraum im Browser nie benutzt */ }   // laufende Sitzungen trennt die Brücke (voice/web/check)
             try { require_once __DIR__ . '/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* Nexus nie benutzt */ }   // über GhostID verbundene Nexus-Geräte
             try { require_once __DIR__ . '/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhr-Tokens (Fluffogotchi)
             try { require_once __DIR__ . '/me.php'; if (function_exists('me_ap_sync')) me_ap_sync($uid); } catch (Throwable $e) { /* Fediverse aus */ }
