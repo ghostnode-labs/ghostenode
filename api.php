@@ -133,8 +133,9 @@ body.ap{padding:0;display:block}
 <input type="text" name="name" maxlength="40" placeholder="Name, z. B. „Discord-Bot“" style="flex:1;min-width:180px">
 <?php foreach (WA_SCOPES as $k => [$l, $d]): ?><label title="<?= e($d) ?>" style="font-size:.85rem"><input type="checkbox" name="scopes[]" value="<?= e($k) ?>"<?= $k === 'read' ? ' checked' : '' ?>> <?= e($l) ?></label><?php endforeach; ?>
 <button class="btn btn-gold btn-sm">＋ Schlüssel erstellen</button></form>
+<?php if (roles_is_owner($u)): ?><p style="font-size:.8rem;margin:8px 0 0;color:var(--text-muted)">🛑 Das Not-Aus-Recht (<code>admin.panic</code>, nur einschalten) vergibst nur du – in der Zentrale unter <a href="admin.php?tab=admindev" style="color:var(--accent-cyan)">📱 Admin-Geräte</a>, mit Passwort und 2FA.</p><?php endif; ?>
 <?php if ($keys): ?><table><tr><th>Name</th><th>Beginnt mit</th><th>Rechte</th><th>Zuletzt</th><th>Aufrufe</th><th></th></tr>
-<?php foreach ($keys as $k): ?><tr><td><?= e($k['name']) ?></td><td><code><?= e($k['prefix']) ?>…</code></td><td class="sc"><?= e($k['scopes']) ?></td><td><?= $k['last_used'] ? e(date('d.m.Y H:i', (int)$k['last_used'])) : '–' ?></td><td><?= (int)$k['uses'] ?></td>
+<?php foreach ($keys as $k): ?><tr><td><?= e($k['name']) ?></td><td><code><?= e($k['prefix']) ?>…</code></td><td class="sc"><?= e($k['scopes']) ?><?php if (in_array(WA_PANIC_SCOPE, explode(',', (string)$k['scopes']), true)): ?><br><span class="bad" title="Darf den Not-Aus einschalten (nie aufheben)">🛑 Not-Aus</span><?php endif; ?></td><td><?= $k['last_used'] ? e(date('d.m.Y H:i', (int)$k['last_used'])) : '–' ?></td><td><?= (int)$k['uses'] ?></td>
 <td><form method="POST" onsubmit="return confirm('Schlüssel widerrufen? Programme damit funktionieren dann nicht mehr.')"><input type="hidden" name="action" value="key_revoke"><input type="hidden" name="id" value="<?= (int)$k['id'] ?>"><button class="btn btn-sm">Widerrufen</button></form></td></tr><?php endforeach; ?></table>
 <?php else: ?><p class="muted" style="font-size:.85rem;margin:10px 0 0">Noch keine Schlüssel.</p><?php endif; ?></div>
 <?php endif; ?>
@@ -154,6 +155,13 @@ body.ap{padding:0;display:block}
 <a href="#playground" class="btn btn-sm" data-ep="<?= e($x['m'] . ' ' . $x['p']) ?>">🧪 In der Spielwiese öffnen</a></details></td></tr><?php endforeach; ?></table>
 <p class="muted" style="font-size:.85rem">Dokumentiert sind die öffentlichen und die kontobezogenen Endpunkte. Interne Schnittstellen (Verwaltung, Sprach-Dienst, signierte Dienst-Aufrufe) gehören nicht zur offenen API und stehen hier bewusst nicht.</p>
 
+<?php if ($u && in_array('admin.access', (array)($u['permissions'] ?? []), true)): ?>
+<h3 id="web-admin">Admin-Endpunkte (nur für Admins sichtbar)</h3>
+<p style="font-size:.85rem;color:var(--text-muted)">Für das iCUE-Widget „GhostNode Admin“ auf dem Corsair Xeneon Edge. Nicht in der Spielwiese. Schlüssel mitschicken wie oben.</p>
+<table><tr><th>Methode</th><th>Endpunkt</th><th>Recht</th><th>Beschreibung</th></tr>
+<?php foreach (wad_admin_endpoints() as $x): ?><tr><td><span class="m <?= e($x['m']) ?>"><?= e($x['m']) ?></span></td><td><code><?= e($x['p']) ?></code></td><td class="sc"><?= e($x['scope']) ?></td><td><?= $x['sum'] ?>
+<details class="ap-det"><summary>Antwort &amp; Beispiel</summary><pre><?= e(wad_curl($base, $x['m'], $x['p'], [], $x['m'] === 'POST' ? '{"on":true}' : null, true)) ?></pre><pre><?= e($x['res']) ?></pre></details></td></tr><?php endforeach; ?></table>
+<?php endif; ?>
 <h3 id="playground">🧪 Spielwiese</h3>
 <p>Probiere die Web-API direkt im Browser aus – mit deinem <b>eigenen</b> API-Schlüssel. Die Anfrage geht an <b>diese</b> Webseite und wird wie jede andere gezählt (<b>30/min</b> ohne, <b>120/min</b> mit Schlüssel). Der Schlüssel bleibt im Browser: er wird nur als <code>Authorization</code>-Kopfzeile gesendet, nie in der Adresse, nie gespeichert und nie in einem Cookie (die Anfrage trägt keine Cookies). Auf Wunsch bleibt er bis zum Schließen des Tabs im Browser-Speicher.</p>
 <div class="ap-pg nx-masonry" id="pg">
