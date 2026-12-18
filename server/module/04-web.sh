@@ -88,6 +88,10 @@ Header setifempty Content-Security-Policy "frame-ancestors 'self'; base-uri 'sel
 <If "%{REQUEST_URI} == '/alter18.php'">
 Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"
 </If>
+# Mikrofon nur auf community.php (🎙 Sprachraum, GhostVoice Web) – überall sonst weiter gesperrt
+<ElseIf "%{REQUEST_URI} == '/community.php'">
+Header always set Permissions-Policy "camera=(), microphone=(self), geolocation=(), usb=(), payment=(), browsing-topics=()"
+</ElseIf>
 <Else>
 Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"
 </Else>

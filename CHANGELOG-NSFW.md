@@ -3,6 +3,19 @@
 This file holds the details of the 18+ areas of the website and the root script. Public texts (README, changelog page, docs) only say "🔞 ***".
 Minors are never involved: every 18+ path requires website "Verified 18+" (never a self-claim) and stops on the panic switch.
 
+### Unreleased – 🔞 Ghost18 E0: groundwork (owner, 2026-12-18)
+
+The app's 🔞 system becomes its own website feature. System name **Ghost18** (paths, rights, tables, anything outside the gate); display name **GhostSex** only in HTML produced after the gate passed (constants `G18_SYS` / `G18_DISPLAY` in `inc/modules/ghost18.php`). Plan: private repo admintools, `docs/ghost18/`. E0 has no content yet (no vault, kinks or toys).
+
+- **One gate** `g18_gate()` for every Ghost18 request, fail closed: signed in with a real website session (never API key, bot or CLI), no role preview, active, not expired/banned, not a service/bot account (`acc18_excluded`), no maintenance, panic (everyone except the owner – owner decision 2026-12-18; she stays in and may lift it), right `ghost18.use` (owner always has it; never enough alone), Verified 18+ via `botsso_verified18` (Nexus or the owner's manual grant, own NSFW switch, one-click private), password change due, security level of this login, **second factor of this login**: real 2FA (same check as the Darkroom, `dr_2fa_reason`) **or** the request comes through the person's own, non-revoked GhostVPN device (`vpn_own_peer`, `REMOTE_ADDR` only; with an explicit 2FA/3FA/4FA level the real factors stay required). Then the deliberate **opt-in** with adult confirmation (default off).
+- **Consent per feature** (`g18_consent`, per device, revoke = delete) before first use; status, rules, data, hub, limits and security need none. Turning Ghost18 off deletes the opt-in and all consents; turning off and revoking always work (also from a login without 2FA: `g18_optout`, `g18_revoke` in `TWOFA_NO2FA_FREE`).
+- **Right `ghost18.use`**: 18+ right (`ROLE_NSFW_PERMS`), owner-only grant (`ROLE_OWNER_GRANT_PERMS`) – never via system roles, the "Verified 18+" role, the guest role or the access tab.
+- **Migration 20** (site DB, additive, SQLite + MySQL): `g18_optin (user_id, adult_ok, on_at, updated)`, `g18_consent (user_id, feature, device, at)`. Keyed by website account, because Verified 18+ can exist without a Nexus account. Number 19 is reserved for the GhostID access branch.
+- **Page `g18.php`**: left sidebar (`hubside.css`) like the app, 4-column grid, one prominent action (one-click private), no-store / noindex / no referrer, own CSP without inline scripts (`data-no-sitenav`, own head), never cached by the service workers (`sw.js` skips `g18*`), not in the page register or support overlay. Without the gate only a neutral "🔞 ***" card; the opt-in page is neutral too.
+- **Owner texts** (Grok): fixed keys `G18_TEXT_KEYS` with visible placeholders, owner-only editor (paste JSON → preview → save with password + 2FA or her own GhostVPN device via `adult_stepup_require`), cleaning shared with the gallery start view (`nsfw_start_clean`), safety sentences appended by code. Prompt DE + EN: `g18_text_prompt()` (shown in the editor).
+- Nexus Web 18+ tab links to Ghost18 (tab stays for now). Labels in the rules centre now say only "Ghost18".
+- Tests: `tools/tests/ghost18_test.php` (gate matrix, opt-in, consent, rights, VPN factor, display name only behind the gate, headers, texts, service worker).
+
 ### Unreleased – 🔞 GhostStrip closed API (owner, 2026-12-13: "nur Bot und NSFW-Seite")
 
 GhostStrip (the 18+ Pixelfed instance "Darkroom" on `darkroom.<domain>`) gets a **closed** read path for posts whose authors opted in. It is **not** part of the GhostSocial API (`server/socialapi`), the Web API (`api.php`), the Claude connector (`mcpconn`) or `botapi.php` – tests check that none of them reference it.

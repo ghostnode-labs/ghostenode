@@ -138,6 +138,10 @@ function nx_link_gn(?array $key, string $vrc_id, string $device = ''): array {
         throw new NxLinkError('Dieses VRChat-Konto ist auf der Webseite mit mehreren GhostIDs verbunden. Pro VRChat-Konto ist nur eines erlaubt – trenne die Verbindung bei den anderen Konten (Dashboard → VRC Nexus) oder wende dich an das Team.', 409, ['ambiguous' => true]);
     $prev = nx_account($vid);
     if ($prev && !empty($prev['banned'])) throw new NxLinkError('Dieses Konto ist gesperrt.', 403);
+    // Review 2026-12-18: Nexus-Sperre an einer anderen Kennung derselben Person (gn_<Konto>, früher verbundene VRChat-ID) – fail closed
+    require_once __DIR__ . '/nexuscomm.php';
+    try { $pb = nc_person_banned($vid); } catch (Throwable $e) { throw new NxLinkError('Sperren lassen sich gerade nicht prüfen – bitte später erneut versuchen.', 503); }
+    if ($pb) throw new NxLinkError('Dieses Konto ist gesperrt.', 403);
     nx_gn_live_check($uid, $acc, $vid);   // die gespeicherte Verbindung allein ist kein dauerhafter Nachweis
     $a = nx_account_ensure($vid, $name, 'GhostID #' . $uid);
     if (!empty($a['banned'])) throw new NxLinkError('Dieses Konto ist gesperrt.', 403);

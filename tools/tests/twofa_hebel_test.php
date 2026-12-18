@@ -111,6 +111,12 @@ t(twofa_guard($me, null, 'hooks') !== '' && twofa_guard($me, null, 'watch_confir
     'Anmeldung ohne 2FA: auch Aktionen ohne Recht (Webhooks, Uhr koppeln, Seiten ohne guard_post) blockiert');
 t(twofa_guard($me, null, 'logout') === '' && twofa_guard($me, null, 'tf_stepup') === '' && twofa_guard($me, null, 'nsfw_off') === '' && twofa_guard($me, null, 'sitetheme') === '',
     '… Abmelden, Bestätigen, Not-Aus und Darstellung gehen immer');
+// Aktion aus der Anfrage: „action“ und „act“ müssen dasselbe nennen – sonst keine Ausnahme (fail closed)
+t(twofa_request_action(['action' => 'logout']) === 'logout' && twofa_request_action(['act' => 'g18_optout']) === 'g18_optout' && twofa_request_action(['action' => 'logout', 'act' => 'logout']) === 'logout'
+  && twofa_request_action(['action' => 'logout', 'act' => 'g18_optin']) === '' && twofa_request_action(['act' => 'logout', 'action' => 'hooks']) === ''
+  && twofa_request_action(['action' => ['logout'], 'act' => 'logout']) === '' && twofa_request_action([]) === '', 'twofa_request_action: verschiedene action/act → keine Aktion');
+t(twofa_guard($me, null, twofa_request_action(['action' => 'logout', 'act' => 'g18_optin'])) !== '' && twofa_guard($me, 'users.manage', twofa_request_action(['action' => 'nsfw_off', 'act' => 'role_save'])) !== ''
+  && twofa_guard($me, null, twofa_request_action(['action' => 'logout'])) === '', 'action=logout + act=<gefährlich> aus einer Anmeldung ohne 2FA → gesperrt (Ausnahme greift nicht)');
 $mA0 = $login($A, ['password']); t(twofa_guard($mA0, null, 'hooks') === '', 'andere Konten ohne Schalter: Aktionen ohne Recht wie bisher');
 $_SESSION = $keep; $me = current_user(true);
 // Review 2026-12-13 (hoch): neue Sitzungs-Zeile (z. B. „andere Geräte abmelden“, eigenes Passwort ändern) verlor Faktoren UND Markierung → Passwort allein

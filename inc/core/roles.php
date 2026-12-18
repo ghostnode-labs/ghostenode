@@ -59,9 +59,9 @@ const ROLE_MANAGED = [
     'creator'    => ['Creator-Seite (freigeschaltet) oder Nexus-Tag „creator“', true],
 ];
 /** Rechte, die die Rolle „Verified 18+“ nie geben kann (18+ prüft immer die Verifizierung selbst) */
-const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access', 'chat18.moderate'];
+const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access', 'chat18.moderate', 'ghost18.use'];
 /** Rechte, die nur die Besitzerin einer Rolle HINZUFÜGEN darf (Entziehen darf, wer die Rolle verwalten darf) – 🔞 Darkroom */
-const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate'];   // 🔞 GhostStrip Chat moderieren: ebenso nur die Besitzerin
+const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.use'];   // 🔞 GhostStrip Chat moderieren und 🔞 Ghost18: ebenso nur die Besitzerin
 /** Hintergrund, gegen den Rollenfarben ≥ 4.5:1 haben müssen (hellste dunkle Fläche: --gn-surface-2) */
 const ROLE_BG = '#121c2a';
 const ROLE_MIN_CONTRAST = 4.5;
@@ -89,6 +89,7 @@ const ROLE_PERM_TITLES = [
     'instagram.manage' => 'Instagram', 'rules.manage' => '📜 Regeln', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'GhostPictures (Pixelfed)', 'chat.access' => '💬 GhostChat', 'chat.create' => '💬 GhostChat: Räume erstellen', 'gamehub.moderate' => 'GhostGames moderieren', 'movie.manage' => 'GhostMovie verwalten',
     'darkroom.access' => '🔞 Darkroom',
     'chat18.moderate' => '🔞 GhostStrip Chat moderieren',
+    'ghost18.use' => '🔞 Ghost18',
 ];
 
 class RoleDenied extends InvalidArgumentException {}

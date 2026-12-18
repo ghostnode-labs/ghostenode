@@ -226,7 +226,7 @@ function twofa_session_unproved(array $u): bool {
  * die Bestätigungen selbst, Ansicht/Darstellung. Alles andere (Webhooks, Profil, Tokens, Postfach …) erst nach der Bestätigung.
  */
 const TWOFA_NO2FA_FREE = ['logout', 'preview_end', 'sitetheme', 'look', 'seen', 'session_revoke', 'account_logout_everywhere', 'watch_cancel', 'cancel_login',
-    'lock_unlock', 'lock_ping', 'strip_optout'];   // strip_optout: 🔞 *** Freigabe zurücknehmen (Schutz steigt, inc/modules/strip.php)
+    'lock_unlock', 'lock_ping', 'strip_optout', 'g18_optout', 'g18_revoke'];   // strip_optout: 🔞 *** Freigabe zurücknehmen (Schutz steigt, inc/modules/strip.php); g18_optout/g18_revoke: 🔞 *** ausschalten/Einwilligung widerrufen (inc/modules/ghost18.php)
 /** Sperrgrund für eine schreibende Anfrage aus einer Anmeldung ohne zweiten Faktor ('' = weiter) – für Seiten ohne guard_post() */
 function twofa_no2fa_reason(?array $u, string $action = ''): string {
     if (!$u || empty($u['id']) || !twofa_session_unproved($u)) return '';
@@ -265,9 +265,17 @@ function twofa_perm_needs_proof(array $u, ?string $perm): bool {
     if (twofa_session_unproved($u)) return true;   // Anmeldung ohne 2FA (Schalter) – auch wenn der Schalter inzwischen aus ist
     return TWOFA_RANK[twofa_level($u)] >= TWOFA_RANK['heikel'];
 }
-/** Aktion aus der Anfrage (Formularfeld „action“ bzw. „act“) */
-function twofa_request_action(): string {
-    return (string)($_POST['action'] ?? $_POST['act'] ?? '');
+/**
+ * Aktion aus der Anfrage (Formularfeld „action“ bzw. „act“). Fail closed: nennen beide Felder etwas anderes oder ist eines kein Text, gilt
+ * keine Aktion ('' – nie eine Ausnahme). Sonst könnte eine Anmeldung ohne 2FA mit action=logout (Ausnahme) eine Seite erreichen, die „act“
+ * auswertet und etwas ganz anderes tut.
+ */
+function twofa_request_action(?array $post = null): string {
+    $post ??= $_POST;
+    $a = $post['action'] ?? null; $b = $post['act'] ?? null;
+    if (($a !== null && !is_string($a)) || ($b !== null && !is_string($b))) return '';
+    if ($a !== null && $b !== null && $a !== $b) return '';
+    return (string)($a ?? $b ?? '');
 }
 /** Prüfung für guard_post(): '' = weiter, sonst deutscher Grund (403) */
 function twofa_guard(?array $u, ?string $perm, string $action = ''): string {

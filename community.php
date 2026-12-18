@@ -24,7 +24,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $code = 200;
     try {
         if (nw_rate_over('gc|' . (int)$me['id'], 240)) { $code = 429; throw new GidError('Zu viele Anfragen – kurz warten.'); }
-        $out = gid_action($me, (string)($_POST['act'] ?? ''), $_POST);
+        if ((string)($_POST['act'] ?? '') === 'voiceweb_token') {   // 🎙 Sprachraum (Test): Einmal-Token für die Brücke (inc/modules/voiceweb.php)
+            require_once __DIR__ . '/inc/modules/voiceweb.php';
+            $out = vw_issue($me);
+        } else $out = gid_action($me, (string)($_POST['act'] ?? ''), $_POST);
+    } catch (WaError $e) {
+        $out = ['error' => $e->getMessage()]; $code = $e->status;
     } catch (NcError | NxError $e) {
         $out = ['error' => gid_msg($e->getMessage())]; if ($code === 200) $code = 400;
     } catch (Throwable $e) {
@@ -47,6 +52,8 @@ if (isset($_GET['cmedia'])) {
 
 $me = current_user();
 $menu = gc_menu();
+// 🎙 Sprachraum (Test): Mikrofon nur auf dieser Seite und nur für sie selbst (Apache-Ausnahme in server/module/04-web.sh bzw. 74-voiceweb.sh)
+header('Permissions-Policy: camera=(), microphone=(self), geolocation=(), usb=(), payment=(), browsing-topics=()');
 $canUse = $me && can('community.use');
 $linked = false;
 if ($canUse) { try { require_once __DIR__ . '/inc/modules/ghostid.php'; $linked = gid_linked_vid((int)$me['id']) !== ''; } catch (Throwable $e) { $linked = false; } }
@@ -54,6 +61,8 @@ $self = 'community.php';
 $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 $direct = json_encode(gc_direct_data(), $json);
 $stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'geplant';
+$vwReady = false;
+if ($canUse) { try { require_once __DIR__ . '/inc/modules/voiceweb.php'; $vwReady = vw_ready(); } catch (Throwable $e) { $vwReady = false; } }
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= e(GC_NAME) ?> · GhostNode</title>
 <meta name="description" content="<?= e(GC_NAME) ?> – Profil, Freunde, Clubs, Events und die Communities Furry und LGBTQIA+ an einem Ort, mit deiner GhostID.">
 <?php echo emoji_favicon('🫂'); ?>
@@ -89,7 +98,7 @@ $stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'ge
       <span class="gc-logo" aria-hidden="true">🫂</span>
       <div class="grow">
         <h1><?= e(GC_NAME) ?></h1>
-        <p class="muted">Profil, Freunde, Clubs und Events an einem Ort – mit deiner GhostID, dazu Platz für Furry und LGBTQIA+. Chat, Chaträume und Sprache folgen Schritt für Schritt.</p>
+        <p class="muted">Profil, Freunde, Clubs und Events an einem Ort – mit deiner GhostID, dazu Platz für Furry und LGBTQIA+. Chat und Sprache folgen Schritt für Schritt.</p>
       </div>
     </div>
 
@@ -124,6 +133,24 @@ $stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'ge
           <a class="gc-card <?= $sz ?>" href="<?= e($t) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p class="gc-go"><?= $perm === 'login' && !$me ? '🔒 Anmeldung nötig' : 'Öffnen' ?> →</p></div></a>
           <?php endif; ?>
         <?php endforeach; ?>
+        <?php if ($gk === 'austausch' && $canUse): ?>
+          <div class="gc-card sz-xl gc-vw" id="voiceweb" tabindex="-1" aria-labelledby="vwH" data-vw="<?= $vwReady ? '1' : '0' ?>"><div class="bd">
+            <h3 id="vwH"><span aria-hidden="true">🎙</span> Sprachraum (Test)</h3>
+            <p class="muted">GhostVoice im Browser – ein Kanal, Push-to-Talk. Verbindung verschlüsselt (TLS), nicht Ende-zu-Ende. Das Mikrofon wird erst beim ersten Sprechen angefragt.</p>
+            <?php if (!$vwReady): ?>
+            <p class="gc-go">Noch nicht eingerichtet (Server: <code>ghostnode voice web install</code>).</p>
+            <?php else: ?>
+            <div class="vw-bar" role="group" aria-label="Sprachraum steuern">
+              <button type="button" class="btn btn-gold" id="vwConnect">Verbinden</button>
+              <button type="button" class="btn vw-ptt" id="vwPtt" aria-pressed="false" aria-keyshortcuts="Space" disabled>🎤 Gedrückt halten zum Sprechen</button>
+              <button type="button" class="btn" id="vwMute" aria-pressed="false" disabled>🔇 Stumm: aus</button>
+              <button type="button" class="btn" id="vwLeave" disabled>Trennen</button>
+            </div>
+            <p class="vw-state" id="vwState" role="status" aria-live="polite">Nicht verbunden.</p>
+            <ul class="vw-users" id="vwUsers" aria-label="Personen im Kanal"></ul>
+            <?php endif; ?>
+          </div></div>
+        <?php endif; ?>
         <?php if ($gk === 'communities'): ?>
           <a class="gc-card <?= e($lgSz ?? 'sz-m') ?>" href="#lgbtqia"><div class="bd"><h3><span aria-hidden="true">🏳️‍🌈</span> LGBTQIA+</h3><p class="muted">Safe Space, Hilfe- und Beratungslinks.</p><p class="gc-go">Zum Bereich →</p></div></a>
           <div class="gc-card sz-xl" id="lgbtqia" tabindex="-1" aria-labelledby="lgbtqiaH"><div class="bd">
@@ -152,5 +179,7 @@ $stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'ge
 </div>
 </div>
 <script src="assets/js/community.js?v=<?= filemtime(__DIR__ . '/assets/js/community.js') ?>"></script>
-<?php if ($canUse): ?><script src="assets/js/community-app.js?v=<?= filemtime(__DIR__ . '/assets/js/community-app.js') ?>"></script><?php endif; ?>
+<?php if ($canUse): ?><script src="assets/js/community-app.js?v=<?= filemtime(__DIR__ . '/assets/js/community-app.js') ?>"></script>
+<script src="assets/js/community-rooms.js?v=<?= filemtime(__DIR__ . '/assets/js/community-rooms.js') ?>"></script><?php endif; ?>
+<?php if ($canUse && $vwReady): ?><script src="assets/js/voiceweb.js?v=<?= filemtime(__DIR__ . '/assets/js/voiceweb.js') ?>"></script><?php endif; ?>
 </body></html>

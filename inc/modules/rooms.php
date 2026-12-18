@@ -128,8 +128,12 @@ function rm_site_uid(string $vrc): int {
     try { require_once __DIR__ . '/vrchat.php'; $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE lower(vrc_id) = ? ORDER BY user_id LIMIT 1'); $st->execute([$vrc]); $u = (int)$st->fetchColumn(); $st->closeCursor(); return $u; }
     catch (Throwable $e) { return 0; }
 }
-function rm_vrc_of_uid(int $uid): string {
-    try { require_once __DIR__ . '/vrchat.php'; $st = vrc_db()->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?'); $st->execute([$uid]); $v = strtolower((string)$st->fetchColumn()); $st->closeCursor(); return $v; } catch (Throwable $e) { return ''; }
+/** $ghostid = true (nur Mitgliederliste): Konten ohne VRChat auf der Webseite erscheinen mit ihrer GhostCommunity-Kennung (verknüpfte App oder gn_<Konto>), damit die Moderation sie sieht und anfassen kann */
+function rm_vrc_of_uid(int $uid, bool $ghostid = false): string {
+    $v = '';
+    try { require_once __DIR__ . '/vrchat.php'; $st = vrc_db()->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?'); $st->execute([$uid]); $v = strtolower((string)$st->fetchColumn()); $st->closeCursor(); } catch (Throwable $e) { $v = ''; }
+    if ($v === '' && $ghostid && function_exists('gid_ident')) { try { $v = (string)gid_ident($uid)[0]; } catch (Throwable $e) { $v = ''; } }
+    return $v;
 }
 function rm_space(int $sid): ?array {
     if ($sid <= 0) return null;
@@ -143,10 +147,23 @@ function rm_space_uids(int $sid): array {
     return array_values(array_unique(array_merge([(int)$s['owner_id']], array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)))));
 }
 function rm_server_name(int $sid): string { if ($sid === 0) return 'GhostNode'; $s = rm_space($sid); return $s ? (string)$s['name'] : '–'; }
+/**
+ * Alle Kennungen derselben Person (nc_person_ids, nexuscomm.php): die Kennung selbst, gn_<Konto> und jede VRChat-ID, die mit diesem Konto verbunden
+ * ist oder war – genau ein Schritt, symmetrisch, Lesefehler → Fehler (fail closed). Sperren/Auszeiten und die Rangfolge gelten über alle.
+ */
+function rm_aliases(string $vrc): array { return nc_person_ids($vrc); }
+/** Sanktion auf einem Server – über alle Kennungen der Person, das Strengere gewinnt */
 function rm_sanction(int $sid, string $vrc): array {
-    $st = rm_db()->prepare('SELECT * FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id = ?'); $st->execute([$sid, strtolower($vrc)]);
-    $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
-    return $r ?: ['server_id' => $sid, 'vrc_id' => $vrc, 'mute_until' => 0, 'banned' => 0, 'note' => ''];
+    $al = rm_aliases($vrc) ?: [strtolower($vrc)];
+    $st = rm_db()->prepare('SELECT * FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id IN (' . implode(',', array_fill(0, count($al), '?')) . ')'); $st->execute(array_merge([$sid], $al));
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    $o = ['server_id' => $sid, 'vrc_id' => strtolower($vrc), 'mute_until' => 0, 'banned' => 0, 'note' => ''];
+    foreach ($rows as $r) {
+        $o['mute_until'] = max((int)$o['mute_until'], (int)$r['mute_until']);
+        $o['banned'] = max((int)$o['banned'], (int)$r['banned']);
+        if ($o['note'] === '' && (string)$r['note'] !== '') $o['note'] = (string)$r['note'];
+    }
+    return $o;
 }
 /** Mitgliedschaft: member, rank (1 Mitglied, 2 Moderation, 3 Verwaltung, 4 Besitzer:in), joined */
 function rm_membership(array $who, int $sid): array {
@@ -240,12 +257,18 @@ function rm_need_srv(array $who, int $sid, string $perm): array {
 /** Ziel anfassen: nur wer in der Rangfolge echt darüber steht; die Besitzer:in, sich selbst und die Besitzerin der Webseite nie */
 function rm_need_above(array $who, int $sid, string $target, array $base): void {
     $target = strtolower($target);
-    if (!nx_uid_ok($target)) throw new NcError('Ungültige VRChat-User-ID.');
+    if (!nx_cid_ok($target)) throw new NcError('Ungültige VRChat-User-ID.');
     if ($target === strtolower((string)$who['vrc_id'])) throw new NcError('Bei dir selbst geht das nicht.');
     if (nw_is_owner($target) && !$base['owner']) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
-    $t = rm_base(['vrc_id' => $target, '_mod' => false], $sid);
-    if ($t['owner']) throw new NcError('Die Besitzer:in des Servers kann niemand anfassen.');
-    if ($t['top'] >= $base['top']) throw new NcError('Das darfst du nur bei Personen mit niedrigerer Rolle.');
+    // Rangfolge über alle Kennungen der Person (gn_<Konto> und VRChat-ID) – sonst ließe sich eine höhere Rolle über die andere Kennung anfassen
+    $me = rm_aliases((string)$who['vrc_id']);
+    foreach (rm_aliases($target) as $al) {
+        if (in_array($al, $me, true)) throw new NcError('Bei dir selbst geht das nicht.');
+        if (nw_is_owner($al) && !$base['owner']) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
+        $t = rm_base(['vrc_id' => $al, '_mod' => false], $sid);
+        if ($t['owner']) throw new NcError('Die Besitzer:in des Servers kann niemand anfassen.');
+        if ($t['top'] >= $base['top']) throw new NcError('Das darfst du nur bei Personen mit niedrigerer Rolle.');
+    }
 }
 function rm_audit(int $sid, string $actor, string $action, string $target = '', string $detail = ''): void {
     rm_db()->prepare('INSERT INTO comm_audit (server_id, actor, action, target, detail, at) VALUES (?, ?, ?, ?, ?, ?)')->execute([$sid, $actor, mb_substr($action, 0, 120), $target, mb_substr($detail, 0, 300), time()]);
@@ -351,7 +374,8 @@ function rm_after_report(array $p): void {
 
 // ---------- Liste: Server → Kategorien → Kanäle ----------
 /** $seen = {Kanal-ID: zuletzt gesehene ID} (merkt sich die App) → Ungelesen + Erwähnung je 🌐-Kanal; bei 🔒 nur Ungelesen (Erwähnungen prüft die App nach dem Entschlüsseln) */
-function rm_list(array $who, array $seen = []): array {
+function rm_list(array $who, array $seen = []): array { return nc_person_cached(fn() => rm_list_x($who, $seen)); }   // Rechte je Kanal: Kennungen nur einmal auflösen
+function rm_list_x(array $who, array $seen = []): array {
     rm_seed();
     $db = rm_db(); $vrc = strtolower((string)$who['vrc_id']);
     $servers = [0];
@@ -415,11 +439,12 @@ function rm_members(array $who, int $roomId): array {
     $on = $db->prepare('SELECT s.vrc_id, MAX(s.at) AS at FROM comm_room_seen s JOIN comm_rooms c ON c.id = s.room_id WHERE c.space_id = ? AND s.at > ? GROUP BY s.vrc_id'); $on->execute([$sid, time() - RM_ONLINE_SECS]);
     $online = array_column($on->fetchAll(PDO::FETCH_ASSOC), 'at', 'vrc_id');
     if ($sid === 0) $ids = array_map('strval', array_keys($online));   // GhostNode: alle sind Mitglied → nur wer gerade da ist
-    else { $ids = []; foreach (rm_space_uids($sid) as $u) { $v = rm_vrc_of_uid($u); if ($v !== '') $ids[] = $v; } $ids = array_values(array_unique($ids)); }
+    else { $ids = []; foreach (rm_space_uids($sid) as $u) { $v = rm_vrc_of_uid($u, true); if ($v !== '') $ids[] = $v; } $ids = array_values(array_unique($ids)); }
     $roles = rm_roles($sid);
     $names = [];
     if ($ids) { $q = $db->prepare('SELECT vrc_id, display_name FROM nexus_accounts WHERE vrc_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $q->execute($ids); $names = $q->fetchAll(PDO::FETCH_KEY_PAIR); }
     $groups = [];
+    nc_person_cached(function () use ($ids, $r, $sid, $roles, $names, $online, $who, &$groups) {   // Kennungen je Person nur einmal je Liste auflösen (rm_perms → rm_sanction/nc_sanction je Mitglied)
     foreach (array_slice($ids, 0, 500) as $v) {
         $w = ['vrc_id' => $v, '_mod' => false];
         if (!(rm_perms($w, $r) & RM_P['view'])) continue;
@@ -430,6 +455,7 @@ function rm_members(array $who, int $roomId): array {
         $groups[$label] = $groups[$label] ?? ['name' => $label, 'color' => $top['color'] ?? '', 'pos' => $b['rank'] >= 4 ? PHP_INT_MAX : ($top['position'] ?? (RM_RANK_POS[$b['rank']] ?? 0)), 'members' => []];
         $groups[$label]['members'][] = ['vrc_id' => $v, 'name' => (string)($names[$v] ?? ''), 'online' => isset($online[$v]), 'me' => $v === strtolower((string)$who['vrc_id']), 'roles' => $mine];
     }
+    });
     $groups = array_values($groups);
     usort($groups, fn($a, $b) => $b['pos'] <=> $a['pos']);
     foreach ($groups as &$g) { usort($g['members'], fn($a, $b) => [$b['online'], $a['name']] <=> [$a['online'], $b['name']]); unset($g['pos']); }
@@ -506,7 +532,11 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             }
             $until = $do === 'timeout' ? time() + $mins * 60 : ($do === 'unban' ? 0 : (int)$s['mute_until']);
             $ban = $do === 'ban' ? 1 : ($do === 'unban' ? 0 : (int)$s['banned']);
-            $db->prepare('DELETE FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id = ?')->execute([$sid, $t]);
+            // eine Zeile je Person (an der Ziel-Kennung): Einträge unter den anderen Kennungen fallen in diese zusammen. Wirkung auf die anderen
+            // Kennungen kommt beim Lesen (rm_sanction über nc_person_ids, symmetrisch) – auch nach dem Trennen von VRChat (Verbindungs-Geschichte).
+            // Keine Kopien an weitere Kennungen: die Lese-Seite deckt alle Kennungen desselben GhostID-Kontos ab, nie darüber hinaus.
+            $al = rm_aliases($t) ?: [$t];
+            $db->prepare('DELETE FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id IN (' . implode(',', array_fill(0, count($al), '?')) . ')')->execute(array_merge([$sid], $al));
             if ($until > time() || $ban) $db->prepare('INSERT INTO comm_srv_sanctions (server_id, vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$sid, $t, $until, $ban, $note, $me, time()]);
             rm_audit($sid, $me, ['timeout' => 'Auszeit ' . $mins . ' min', 'ban' => 'gesperrt', 'unban' => 'Sperre/Auszeit aufgehoben'][$do], $t, $note);
             if ($do === 'ban') { require_once __DIR__ . '/toybox.php'; rm_live_server($sid, tb_hash($t)); }
@@ -658,9 +688,9 @@ function rm_role_assign(array $who, int $sid, int $roleId, string $target, bool 
     if (!$r || (int)$r['server_id'] !== $sid || (int)$r['everyone']) throw new NcError('Rolle nicht gefunden.');
     if (!$b['owner'] && (int)$r['position'] >= $b['top']) throw new NcError('Nur Rollen unter deiner eigenen Position.');
     $target = strtolower($target);
-    if (!nx_uid_ok($target)) throw new NcError('Ungültige VRChat-User-ID.');
+    if (!nx_cid_ok($target)) throw new NcError('Ungültige VRChat-User-ID.');
     if ($target !== strtolower((string)$who['vrc_id'])) rm_need_above($who, $sid, $target, $b);
-    if (!rm_membership(['vrc_id' => $target, '_mod' => false], $sid)['member']) throw new NcError('Diese Person ist kein Mitglied des Servers.');
+    if (!rm_membership(['vrc_id' => $target, '_mod' => false], $sid)['member'] || (nx_gn_ok($target) && !nx_account($target))) throw new NcError('Diese Person ist kein Mitglied des Servers.');   // gn_: nur bestehende GhostCommunity-Konten (keine erfundenen Kennungen im GhostNode-Server)
     $db = rm_db();
     $db->prepare('DELETE FROM comm_role_members WHERE role_id = ? AND vrc_id = ?')->execute([$roleId, $target]);
     if ($on) $db->prepare('INSERT INTO comm_role_members (server_id, role_id, vrc_id) VALUES (?, ?, ?)')->execute([$sid, $roleId, $target]);
@@ -676,7 +706,7 @@ function rm_overwrite_set(array $who, int $roomId, string $ttype, string $target
     $a = $bits($allow); $d = $bits($deny) & ~$a;
     if (!$b['owner'] && (($a | $d) & ~$b['perms'])) throw new NcError('Du kannst nur Rechte regeln, die du selbst hast.');
     if ($ttype === 'role') { $ro = rm_role((int)$target); if (!$ro || (int)$ro['server_id'] !== $r['server']) throw new NcError('Rolle nicht gefunden.'); if (!$b['owner'] && !(int)$ro['everyone'] && (int)$ro['position'] >= $b['top']) throw new NcError('Nur Rollen unter deiner eigenen Position.'); $target = (string)(int)$target; }
-    elseif ($ttype === 'member') { $target = strtolower($target); if (!nx_uid_ok($target)) throw new NcError('Ungültige VRChat-User-ID.'); if ($target !== strtolower((string)$who['vrc_id'])) rm_need_above($who, $r['server'], $target, $b); }
+    elseif ($ttype === 'member') { $target = strtolower($target); if (!nx_cid_ok($target) || (nx_gn_ok($target) && !nx_account($target))) throw new NcError('Ungültige VRChat-User-ID.'); if ($target !== strtolower((string)$who['vrc_id'])) rm_need_above($who, $r['server'], $target, $b); }
     else throw new NcError('Unbekannte Art.');
     $db = rm_db();
     $db->prepare('DELETE FROM comm_overwrites WHERE room_id = ? AND ttype = ? AND target = ?')->execute([$r['id'], $ttype, $target]);

@@ -316,6 +316,9 @@ $(sa_sources_help)
                     „an“/„aus“ schalten Punkte (ohne Angabe alle 6), Einstellungen /etc/ghostnode/tempo.conf, „ghostnode update“ wendet an Punkte erneut an
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur RootAdmins stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
+  voice web [status|install|update|remove]  🎙 Sprachraum im Browser (GhostVoice Web, Test): Brücke ghostnode-voiceweb nur 127.0.0.1:18105,
+                    wss://voiceweb.<domain>/ws über nginx, je Browser eine Mumble-Verbindung mit Einmal-Token der Webseite (kein Passwort im Browser);
+                    --host=NAME (Standard voiceweb.<domain>) · --mumble=HOST:PORT (Sprachserver später auf einem zweiten Host) · --mumble-name=NAME
   dns [status|install|zone liste|domain add D|domain remove D|eintrag …|import D|uebernehmen D|dnssec an|aus|status D|sekundaer …|pruefen D|remove]
                     🌐 eigene Nameserver mit Knot DNS: ns1 = dieser Server (primär), ns2 = zweiter Server (sekundär, TSIG) und/oder externe
                     Sekundär-Nameserver des Hosters („sekundaer extern add NAME --ip=…“, AXFR/IXFR + NOTIFY); Einträge geprüft,
@@ -389,7 +392,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey loginip vpn zweitdomain wings agent-2fa rootadmin superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey loginip vpn zweitdomain wings agent-2fa rootadmin superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet voice" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -532,6 +535,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status install update token deploykey remove" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = mcp ] && [ "$prev" = token ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "neu liste sperren" -- "$cur"))
+    elif [ "$prev" = voice ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "web" -- "$cur"))
+    elif [ "$prev" = voice ] && [ "${COMP_WORDS[2]:-}" = web ] && [ "$COMP_CWORD" -eq 3 ]; then   # prev = COMP_WORDS[1]
+        COMPREPLY=($(compgen -W "status install update remove --host= --mumble= --mumble-name=" -- "$cur"))
     elif [ "$prev" = loginip ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = vpn ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -637,6 +644,7 @@ for a in "$@"; do
            [ "$CMD" = tempo ] && continue       # status|check|an [punkt…]|aus [punkt…]|reset
            [ "$CMD" = nitter ] && continue      # status|install|update|konto [liste|entfernen NR] --stdin|entfernen
            [ "$CMD" = mcp ] && continue         # status|install|update|token neu NAME --nur-lesen|token liste|token sperren ID|deploykey|remove
+           case "$CMD" in voice|ghostvoice) continue ;; esac   # 🎙 web status|install|update|remove --host= --mumble= --mumble-name= (Block „gn-voiceweb“)
            case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
            [ "$CMD" = admin-geraet ] && continue   # neu|liste|sperren @konto handy|uhr --name= --tage= --rechte= --uhr-gefaehrlich
            case "$CMD" in freigabe|freigaben) continue ;; esac
@@ -767,6 +775,7 @@ gn_modul_ok 73-movie.sh && . "$GN_MOD_DIR/73-movie.sh"   # gn-movie (🎬 GhostM
 gn_modul_ok 73-update.sh && . "$GN_MOD_DIR/73-update.sh"   # gn-update (ghostnode update <dienst> | dienste | server)
 gn_modul_ok 73-regeln.sh && . "$GN_MOD_DIR/73-regeln.sh"   # gn-regeln (📜 Regel-Zentrale → GhostSocials, GhostPictures, GhostStrip, GhostChat)
 gn_modul_ok 73-vpn.sh && . "$GN_MOD_DIR/73-vpn.sh"   # gn-vpn (🛡 GhostVPN: WireGuard, Peers je Konto, Wand für RootAdmin/SuperAdmin)
+gn_modul_ok 74-voiceweb.sh && . "$GN_MOD_DIR/74-voiceweb.sh"   # gn-voiceweb (🎙 Sprachraum im Browser: GhostVoice Web, Brücke zu mumble-server)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -861,6 +870,7 @@ case "$CMD" in
         want hr  && setup_hr
         want bot && setup_bot
         want voice && voice_update   # Voice 2.0: Ice-Einstellungen + Authenticator (mumble-server nur bei Änderung neu starten)
+        want voice && vw_installed && { vw_update || warn "Sprachraum im Browser: nicht aktualisiert – Details: $0 voice web status"; }   # 🎙 nur wenn eingerichtet (ghostnode voice web install)
         want cron && setup_cron   # Wächter/Backup/Auto-Update mit dem neuesten Stand
         [ -f "$SP_CONF" ] && { ( sp_refresh ) || warn "Zusatzspeicher: Dienst-Dateien nicht aktualisiert – Details: $0 speicher status"; }   # 🗄 nur wenn eingerichtet
         want fw   && setup_firewall   # nur hinzufügen, nie zurücksetzen; fail2ban mit passender Protokollquelle
@@ -995,7 +1005,8 @@ case "$CMD" in
     socialapi|social-api|webcache) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_socialapi ;;
     tempo) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_tempo ;;   # ⚡ Speedboost (Block „gn-tempo“)
     nitter) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_nitter ;;   # 🐦 eigene Nitter-Instanz (Block „gn-nitter“), Grauzone, nur Besitzerin
-    mcp) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_mcp ;;   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
+    mcp) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_mcp ;;
+    voice|ghostvoice) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want voice || die "Voice ist auf diesem Server abgewählt (--skip=voice / Rolle)."; cmd_voice ;;   # 🎙 Sprachraum im Browser (Block „gn-voiceweb“)   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
     motd|anmeldebild) cmd_motd ;;   # 🪧 GhostNode-Anmeldebild statt Ubuntu-Werbung (Block „gn-motd“)

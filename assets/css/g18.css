@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* 🔞 Ghost18 (g18.php, inc/modules/ghost18.php) – eigene Datei, weil die Seite eine strenge CSP ohne Inline-Skripte hat.
+   Leiste links | Inhalt volle Breite (hubside.css), Inhalt im 4-Spalten-Raster (sz-s|m|l|xl, schmal 2, Handy 1).
+   Rot bleibt für 18+/Gefahr/Panik (auch im Thema „Warm“). Text ≥ 12px, Kontrast ≥ 4.5:1, Ziele ≥ 28px (44px Touch), Fokus sichtbar. */
+body.g18-body { --g18-red: #ff8a8a; --g18-red-bg: rgba(255, 138, 138, 0.14); --hs-a: var(--g18-red); --hs-act1: rgba(255, 138, 138, 0.2); --hs-act2: rgba(243, 194, 98, 0.12);
+    margin: 0; padding: 0; display: block; background: var(--gn-bg, #040609); color: var(--gn-text, #e2e8f0); }
+.g18-wrap { box-sizing: border-box; width: 100%; padding: 20px clamp(12px, 2vw, 24px) 48px; }
+.g18-neutral .g18-wrap { display: flex; justify-content: center; padding-top: clamp(32px, 10vh, 120px); }
+.g18-card { max-width: 640px; width: 100%; box-sizing: border-box; padding: 24px; }
+.g18-card h1, .g18-h1 { margin: 0 0 12px; font-size: 1.5rem; }
+.g18-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.g18-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 0; }
+.g18-inline { display: inline-flex; margin: 0; }
+.g18-form { margin: 12px 0 0; }
+.g18-form label { display: inline-flex; flex-direction: column; gap: 4px; font-size: .875rem; }
+.g18-form input[type=password], .g18-form input[type=text], .g18-form textarea { min-height: 32px; box-sizing: border-box; font: inherit; color: inherit;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-color, #3a4456); border-radius: 6px; padding: 6px 8px; }
+.g18-form textarea, .g18-details textarea { width: 100%; font-family: var(--gn-font-mono, monospace); font-size: .8125rem; }
+.g18-details textarea { box-sizing: border-box; color: inherit; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-color, #3a4456); border-radius: 6px; padding: 6px 8px; }
+.g18-check { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: 10px; font-size: .9375rem; }
+.g18-check input { width: 22px; height: 22px; min-width: 22px; margin: 2px 0 0; accent-color: var(--g18-red); }
+.g18-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.g18-grid > .sz-s { grid-column: span 1; } .g18-grid > .sz-m { grid-column: span 2; } .g18-grid > .sz-l { grid-column: span 3; } .g18-grid > .sz-xl { grid-column: 1 / -1; }
+@media (max-width: 979px) { .g18-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g18-grid > :is(.sz-l, .sz-xl) { grid-column: 1 / -1; } }
+@media (max-width: 600px) { .g18-grid { grid-template-columns: minmax(0, 1fr); } .g18-grid > * { grid-column: 1 / -1 !important; } }
+.g18-grid > .panel { margin: 0; padding: 18px; box-sizing: border-box; min-width: 0; }
+.g18-grid h2, .g18-grid h3 { margin: 0 0 10px; }
+.g18-panic { background: var(--g18-red-bg); border-color: var(--g18-red); color: var(--g18-red); }
+.g18-panic:hover, .g18-panic:focus-visible { background: var(--g18-red); color: #040609; }
+.g18-msg { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border-color, #3a4456); border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
+.g18-warn { border-color: var(--g18-red); background: var(--g18-red-bg); color: #ffd0d0; }
+.g18-small { font-size: .8125rem; color: var(--text-muted, #8696ab); }
+.g18-ph { color: #f3c262; font-style: italic; }
+.g18-core { font-weight: 600; }
+.g18-chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.g18-chip { padding: 4px 10px; font-size: .8125rem; border: 1px solid var(--border-color, #3a4456); border-radius: 999px; }
+.g18-chip.ok { border-color: #7fd4a8; color: #a8f0c8; }
+.g18-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.g18-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.g18-table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+.g18-table td, .g18-table th { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border-color, #3a4456); }
+.g18-details { margin-top: 14px; }
+.g18-details summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; }
+.g18-foot p { margin: 0 0 6px; }
+.g18-body :is(a, button, summary, input, textarea):focus-visible { outline: 2px solid var(--g18-red); outline-offset: 2px; }
+.g18-body .btn { min-height: 28px; box-sizing: border-box; }
+@media (pointer: coarse) { .g18-body :is(.btn, summary, button) { min-height: 44px; } }
+@media (prefers-contrast: more) { .g18-small { color: #c9d3df; } .g18-grid > .panel { border-width: 2px; } }
+@media (prefers-reduced-transparency: reduce) { .g18-msg, .g18-panic { background: #1a0d0d; } }
+.g18-skip { position: absolute; left: 8px; top: -60px; z-index: 10000; background: #f3c262; color: #040609; padding: 8px 14px; font-weight: 700; text-decoration: none; border-radius: 4px; }
+.g18-skip:focus { top: 8px; }

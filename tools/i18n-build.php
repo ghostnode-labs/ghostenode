@@ -2,6 +2,7 @@
 /**
  * 8.1: Wörterbuch der Webseite bauen: assets/i18n/site.tsv → assets/js/site-dict.js
  * Aufruf: php tools/i18n-build.php
+ * 🔞 Ghost18-Texte (inc/data/ghost18.tsv) kommen bewusst NICHT hierher – site-dict.js ist öffentlich; g18.php liefert sie nur hinter dem Tor aus.
  */
 $root = dirname(__DIR__);
 $out = ['en' => [], 'fr' => [], 'ja' => []];

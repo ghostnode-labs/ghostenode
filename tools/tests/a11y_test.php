@@ -12,7 +12,7 @@ function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 
 $root = realpath(__DIR__ . '/../..');
 // Wörterbuch: 4 Spalten, keine Dopplung über alle Dateien, „#“-Anzahl gleich in allen Sprachen
 $seen = []; $dup = []; $bad = []; $hash = [];
-foreach (array_merge([$root . '/assets/i18n/site.tsv'], glob($root . '/assets/i18n/site-*.tsv') ?: []) as $f) foreach (file($f, FILE_IGNORE_NEW_LINES) as $i => $line) {
+foreach (array_merge([$root . '/assets/i18n/site.tsv'], glob($root . '/assets/i18n/site-*.tsv') ?: [], [$root . '/inc/data/ghost18.tsv']) as $f) foreach (file($f, FILE_IGNORE_NEW_LINES) as $i => $line) {   // + 🔞 Ghost18-Wörterbuch (nur hinter dem Tor)
     if ($line === '' || str_starts_with($line, '//')) continue;
     $c = explode("\t", $line);
     if (count($c) !== 4 || in_array('', array_map('trim', $c), true)) { $bad[] = basename($f) . ':' . ($i + 1); continue; }

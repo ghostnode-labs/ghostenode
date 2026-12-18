@@ -82,7 +82,8 @@ function gid_who(?array $user): array {
     }
     $a = nx_account($id);
     if (!$a) throw new GidError('Konto nicht gefunden.');
-    if (!empty($a['banned'])) throw new GidError('Dieses Konto ist gesperrt.');
+    // Sperre an irgendeiner Kennung der Person (früher verbundene VRChat-ID ↔ gn_<Konto>) – sonst wäre VRChat trennen eine Bann-Umgehung; Lesefehler → abgelehnt
+    if (!empty($a['banned']) || nc_person_banned($id)) throw new GidError('Dieses Konto ist gesperrt.');
     nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $id]);
     $a['_mod'] = false;      // globale Community-Moderation bleibt in VRC Nexus Web (nexus.community)
     $a['_nsfw'] = false;     // NIE 18+ über diesen Weg – unabhängig von Verified 18+ / NSFW-Schalter
@@ -110,7 +111,7 @@ function gid_viewer(?array $user): array {
     gid_need_person($user);
     [$id] = gid_ident((int)$user['id']);
     $a = nx_account($id);
-    if ($a && !empty($a['banned'])) throw new GidError('Dieses Konto ist gesperrt.');
+    if (($a && !empty($a['banned'])) || nc_person_banned($id)) throw new GidError('Dieses Konto ist gesperrt.');
     return ['vrc_id' => $id, '_mod' => false, '_nsfw' => false];
 }
 
@@ -197,6 +198,10 @@ function gid_action(?array $user, string $act, array $in): array {
     $J = function (string $k) use ($in) { $v = $in[$k] ?? ''; if (is_array($v)) return $v; $v = json_decode((string)$v, true); return is_array($v) ? $v : []; };
     $on = fn() => in_array((string)($in['on'] ?? ''), ['1', 'true'], true) || ($in['on'] ?? null) === true;
     $id = strtolower(trim((string)($in['id'] ?? '')));
+    if (strpos($act, 'room_') === 0) {   // Etappe 2: Chaträume im Web (inc/modules/community_rooms.php) – nur Text-Kanäle, nie 🔒, nie 18+
+        require_once __DIR__ . '/community_rooms.php';
+        return nw_room_action($who, $act, $in);
+    }
     if (strpos($act, 'club_') === 0) {
         $sub = substr($act, 5);
         if (!in_array($sub, GID_CLUB_ACTS, true)) throw new GidError('Diese Club-Funktion gibt es in GhostCommunity nicht.');
@@ -292,15 +297,13 @@ const GID_MERGE_COLS = [
 ];
 const GID_CLUB_RANK = ['member' => 1, 'mod' => 2, 'owner' => 3];   // wie CL3_RANK (clubs3.php)
 
-function gid_merge_schema(): void {
-    nx_db()->exec('CREATE TABLE IF NOT EXISTS gid_merges (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, gn_id TEXT NOT NULL, vrc_id TEXT NOT NULL, at INTEGER NOT NULL, snapshot TEXT NOT NULL)');
-}
+function gid_merge_schema(): void { nc_gid_merges_schema(); }
 
 /**
  * Daten von gn_<uid> auf die verknüpfte VRChat-ID übertragen (Besitzerin 2026-12-18: „nie Daten verlieren“). Regeln:
  *  - Vorher: vollständige Sicherung aller betroffenen gn_-Zeilen als JSON in gid_merges (bleibt stehen).
  *  - Profil: Felder der VRChat-ID gewinnen; leere Felder werden aus dem GhostID-Profil ergänzt.
- *  - Sanktionen: das Strengere gewinnt (Sperre bleibt, längere Stummschaltung, Notizen zusammen).
+ *  - Sanktionen (global und je Raum/Server): das Strengere gewinnt (Sperre bleibt, längere Stummschaltung, Notizen zusammen).
  *  - Lesestand: der höhere. Club-Mitgliedschaft: die höhere Rolle, aktiv vor anderem Status. Club-Bann: der längere (0 = dauerhaft).
  *  - Listen (Folgen, Gemerkt, Blockiert, Reaktionen, Zusagen …): vereinigt; doppelte Einträge fallen zusammen, „mir selbst folgen/blockieren“ fällt weg.
  *  - Beiträge, Bilder, Meldungen, Club-Beiträge, Tickets …: Autor wird umgeschrieben.
@@ -340,13 +343,30 @@ function gid_merge(int $uid, string $vid): int {
             $moved++;
         }
         if (isset($tables['comm_sanctions']) && ($g = $rows('comm_sanctions', 'vrc_id'))) {
-            $snap['comm_sanctions'] = $g; $g = $g[0]; $v = nc_sanction($vid);
+            $snap['comm_sanctions'] = $g; $g = $g[0]; $v = $db->prepare('SELECT * FROM comm_sanctions WHERE vrc_id = ?'); $v->execute([$vid]); $v = $v->fetch(PDO::FETCH_ASSOC) ?: [];   // nur die Zeile der VRChat-ID (nc_sanction fasst schon alle Kennungen zusammen → Notiz doppelt)
             $note = trim(trim((string)($v['note'] ?? '')) . ' ' . trim((string)$g['note']));
             $db->prepare('DELETE FROM comm_sanctions WHERE vrc_id IN (?, ?)')->execute([$gn, $vid]);
             $cols = array_keys($g); $vals = $g; $vals['vrc_id'] = $vid;
             $vals['banned'] = max((int)$g['banned'], (int)($v['banned'] ?? 0)); $vals['mute_until'] = max((int)$g['mute_until'], (int)($v['mute_until'] ?? 0)); $vals['note'] = mb_substr($note, 0, 500);
             $db->prepare('INSERT INTO comm_sanctions (' . implode(', ', $cols) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')')->execute(array_values(array_map(fn($c) => $vals[$c], $cols)));
             $moved++;
+        }
+        // Raum-Sperren/Auszeiten je Server: das Strengere gewinnt (früher allgemein mit „INSERT OR IGNORE“ – eine Sperre des gn_-Kontos fiel weg,
+        // wenn die VRChat-ID auf demselben Server schon eine Zeile hatte, z. B. eine Auszeit)
+        if (isset($tables['comm_srv_sanctions']) && ($g = $rows('comm_srv_sanctions', 'vrc_id'))) {
+            $snap['comm_srv_sanctions'] = $g;
+            foreach ($g as $r) {
+                $v = $db->prepare('SELECT * FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id = ?'); $v->execute([(int)$r['server_id'], $vid]); $v = $v->fetch(PDO::FETCH_ASSOC);
+                if (!$v) $db->prepare('UPDATE comm_srv_sanctions SET vrc_id = ? WHERE server_id = ? AND vrc_id = ?')->execute([$vid, (int)$r['server_id'], $gn]);
+                else {
+                    $snap['comm_srv_sanctions_vrc'][] = $v;
+                    $note = mb_substr(trim(trim((string)$v['note']) . ' ' . trim((string)$r['note'])), 0, 500);
+                    $db->prepare('UPDATE comm_srv_sanctions SET banned = ?, mute_until = ?, note = ? WHERE server_id = ? AND vrc_id = ?')
+                        ->execute([max((int)$v['banned'], (int)$r['banned']), max((int)$v['mute_until'], (int)$r['mute_until']), $note, (int)$r['server_id'], $vid]);
+                    $db->prepare('DELETE FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id = ?')->execute([(int)$r['server_id'], $gn]);
+                }
+                $moved++;
+            }
         }
         if (isset($tables['comm_seen']) && ($g = $rows('comm_seen', 'vrc_id'))) {
             $snap['comm_seen'] = $g;
@@ -393,6 +413,7 @@ function gid_merge(int $uid, string $vid): int {
         }
         // --- allgemein: Spalten umschreiben (Tabellen mit id: direkt; ohne id: Zeile neu einfügen, doppelte fallen zusammen) ---
         $gen = GID_MERGE_COLS + ['club_bans' => ['by_id']];
+        unset($gen['comm_srv_sanctions']);   // Sonderregel oben
         foreach ($gen as $t => $cols) {
             if (!isset($tables[$t])) continue;
             $have = db_columns($db, $t);

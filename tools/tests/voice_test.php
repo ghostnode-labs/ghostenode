@@ -211,6 +211,8 @@ t(vo_token_verify($tok['password'], $SYNC, $HOST) === null, 'falscher Schlüssel
 $evil = json_decode(vo_b64u_dec($pl), true); $evil['groups'][] = 'gn_admin';
 t(vo_token_verify('gnv1.' . vo_b64u(json_encode($evil)) . '.' . $mac, $AUTH, $HOST) === null, 'veränderter Payload (mehr Gruppen) → MAC passt nicht');
 t(!in_array('gn_v18', (array)vo_token_verify(vo_issue($user('plain'))['password'], $AUTH, $HOST)['groups'], true), 'ohne Freigabe kein gn_v18 im Token');
+$pw = vo_token_verify(vo_issue($user('adult'), ['no_adult' => true])['password'], $AUTH, $HOST);
+t(is_array($pw) && !in_array('gn_v18', $pw['groups'], true) && in_array('gn_user', $pw['groups'], true), 'no_adult (GhostVoice Web): Verified 18+ bekommt trotzdem kein gn_v18');
 $rows = $db->query('SELECT * FROM voice_tokens')->fetchAll(PDO::FETCH_ASSOC);
 $dump = json_encode($rows) . json_encode($db->query('SELECT * FROM voice_audit')->fetchAll(PDO::FETCH_ASSOC)) . json_encode($db->query('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC))
       . json_encode($db->query('SELECT * FROM voice_settings')->fetchAll(PDO::FETCH_ASSOC)) . json_encode($db->query("SELECT * FROM settings")->fetchAll(PDO::FETCH_ASSOC));

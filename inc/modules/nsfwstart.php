@@ -78,9 +78,12 @@ function nsfw_start_full(string $key, string $lang = 'de', ?array $stored = null
     return $core === '' ? $t : $t . ' ' . $core;
 }
 
-/** reinen Text herstellen: HTML-Tags raus, Entities als Text, Steuerzeichen raus; Zeilen nur bei Einleitung/Regeln */
-function nsfw_start_clean(string $key, string $v): string {
-    $kind = NSFW_START_KEYS[$key][0] ?? 'line';
+/**
+ * reinen Text herstellen: HTML-Tags raus, Entities als Text, Steuerzeichen raus; Zeilen nur bei Einleitung/Regeln.
+ * $kind: Art ausdrücklich vorgeben (title|line|footer|block|list) – so nutzen andere 18+-Textfelder (inc/modules/ghost18.php) dieselbe Bereinigung.
+ */
+function nsfw_start_clean(string $key, string $v, ?string $kind = null): string {
+    $kind = $kind ?? (NSFW_START_KEYS[$key][0] ?? 'line');
     $v = html_entity_decode(strip_tags(str_ireplace(['<br>', '<br/>', '<br />', '</li>', '</p>'], "\n", $v)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     $v = strip_tags($v);   // auch Tags, die erst als Entity kamen (&lt;b&gt;)
     $v = preg_replace('/[\x{0000}-\x{0008}\x{000B}\x{000C}\x{000E}-\x{001F}\x{007F}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $v) ?? '';

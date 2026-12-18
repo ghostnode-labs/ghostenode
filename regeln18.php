@@ -46,7 +46,7 @@ body.r18{padding:0;display:block}
 <?php
 // Abschnitte: allgemeiner 18+-Teil, dann je Dienst (nur mit Text) – leere Schlüssel erscheinen hier nie (Platzhalter nur in der Zentrale)
 $secs = [['allgemein', '18', '']];
-foreach (['darkroom' => 'GhostStrip', 'matrix' => 'GhostChat – 🔞-Räume', 'discord' => 'GhostBot – 18+-Bereich', 'ghost18' => 'Ghost18 / GhostSex'] as $d => $label) $secs[] = [$d, '18', $label];
+foreach (['darkroom' => 'GhostStrip', 'matrix' => 'GhostChat – 🔞-Räume', 'discord' => 'GhostBot – 18+-Bereich', 'ghost18' => 'Ghost18'] as $d => $label) $secs[] = [$d, '18', $label];
 require_once __DIR__ . '/inc/modules/adultpp.php';
 if (adult_pp_allowed($me)) $secs[] = ['allgemein', '18pp', '18++ (Kink)'];
 $n = 0;

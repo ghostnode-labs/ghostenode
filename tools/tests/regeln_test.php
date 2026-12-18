@@ -239,11 +239,14 @@ t(str_contains($src18, "if (!botsso_verified18(\$me)) render_notice_page(403") &
   'regeln18.php: Tor (Anmeldung + Verified 18+) unverändert, 18++ nur mit eigener Rolle (fail closed)');
 t(in_array('regeln18.php', PAGE_IGNORE, true), 'regeln18.php nie im öffentlichen Menü');
 
-// ---------- Grok-Prompt: alle Schlüssel, harte Grenzen, DE + EN
-$gp = (string)@file_get_contents($root . '/docs/regeln18-grok-prompt.md');
-$allKeys = true; foreach (array_keys(RZ_18_KEYS) as $k) if (substr_count($gp, '"' . $k . '"') < 2) $allKeys = false;
-t($gp !== '' && $allKeys && str_contains($gp, 'Minderjährig') && str_contains($gp, 'minors') && str_contains($gp, 'Einvernehmen') && str_contains($gp, 'consent') && str_contains($gp, 'Deutsch') && str_contains($gp, 'English'),
-  'docs/regeln18-grok-prompt.md: alle Schlüssel (DE + EN), harte Grenzen');
+// ---------- Grok-Auftrag (im Code, rz18_prompt): alle Schlüssel, harte Grenzen, DE + EN – die frühere docs/-Vorlage liegt jetzt privat
+$gp = rz18_prompt();
+$allKeys = true; foreach (array_keys(RZ_18_KEYS) as $k) if (substr_count($gp, '"' . $k . '"') < 2 || !isset(RZ_18_HINTS[$k])) $allKeys = false;
+$tplJ = json_decode(substr($gp, (int)strrpos($gp, "\n{")), true);
+t($allKeys && count(RZ_18_HINTS) === count(RZ_18_KEYS) && str_contains($gp, 'Minderjährig') && str_contains($gp, 'minors') && str_contains($gp, 'Einvernehmen') && str_contains($gp, 'consent')
+  && str_contains($gp, 'Deutsch') && str_contains($gp, 'English') && is_array($tplJ) && array_keys($tplJ) === array_keys(RZ_18_KEYS) && !str_contains($gp, 'GhostSex') && !str_contains($gp, RZ_18_SCHUTZ),
+  'rz18_prompt(): alle Schlüssel (DE + EN), harte Grenzen, JSON-Vorlage = RZ_18_KEYS, Schutzsatz nicht im Auftrag');
+t(!is_file($root . '/docs/regeln18-grok-prompt.md') && !str_contains((string)file_get_contents($root . '/inc/admin/regeln_tab.php'), 'docs/regeln18-grok-prompt.md'), 'keine Verweise auf die entfernte öffentliche Vorlage');
 // ---------- siteapi rules.get mit Parameter dienst (#117)
 $d0 = botapi_service('rules.get', [], time());
 $d1 = botapi_service('rules.get', ['dienst' => 'mastodon'], time());

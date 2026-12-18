@@ -101,7 +101,9 @@ class ForeignClientTest(unittest.TestCase):
     def test_is_nexus(self):
         self.assertTrue(core.is_nexus('VRC Nexus'))
         self.assertTrue(core.is_nexus('vrc nexus 6.1.0'))
+        self.assertTrue(core.is_nexus('GhostVoice Web'), 'Browser-Brücke (server/voiceweb) zählt als eigenes Programm')
         self.assertFalse(core.is_nexus('Mumble 1.5.634'))
+        self.assertFalse(core.is_nexus('GhostVoice'))
         self.assertFalse(core.is_nexus(''))
         self.assertFalse(core.is_nexus(None))
 

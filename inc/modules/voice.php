@@ -160,7 +160,7 @@ function vo_vrc_part(int $uid): array {
         if ($a && !empty($a['banned'])) { $out['banned'] = true; return $out; }
         $out['v18'] = v18_allowed(['id' => $uid]);
         require_once __DIR__ . '/clubs.php';
-        if (!empty(nc_sanction($vid)['banned'])) return $out;   // für die Community gesperrt → keine Club-Kanäle
+        try { if (!empty(nc_sanction($vid)['banned'])) return $out; } catch (Throwable $e) { return $out; }   // für die Community gesperrt (auch über gn_<Konto>) → keine Club-Kanäle; Prüfung nicht möglich → auch nicht
         $q = cl_db()->prepare("SELECT c.id, m.role FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.vrc_id = ? AND m.status = 'active' AND c.status = 'active'");
         $q->execute([$vid]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $out['clubs'][(int)$r['id']] = in_array($r['role'], ['owner', 'mod'], true);
@@ -409,7 +409,8 @@ function vo_need_app(?array $key): array {
     return $key[1];
 }
 
-function vo_issue(array $user): array {
+/** $opt['no_adult']: ohne gn_v18 (GhostVoice Web – der Browser-Sprachraum ist nie 18+, auch wenn die Brücke verschoben würde) */
+function vo_issue(array $user, array $opt = []): array {
     vo_schema();
     $secret = vo_secret('auth');
     $host = vo_host();
@@ -425,6 +426,7 @@ function vo_issue(array $user): array {
     $now = time();
     $jti = vo_b64u(random_bytes(16));
     $groups = $ctx['groups'];
+    if (!empty($opt['no_adult'])) { $groups = array_values(array_diff($groups, ['gn_v18'])); $ctx['v18'] = false; }
     // Payload begrenzen: zuerst VRChat-Gruppen, dann Club-Gruppen weglassen (weniger Zugang, nie mehr)
     $mk = fn(array $g) => ['v' => 1, 'uid' => $uid, 'name' => $ctx['name'], 'groups' => array_values($g), 'iat' => $now, 'exp' => $now + VO_TTL, 'jti' => $jti, 'aud' => $host];
     $len = fn(array $g) => strlen(vo_b64u((string)json_encode($mk($g), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)));

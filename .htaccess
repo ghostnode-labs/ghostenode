@@ -7,6 +7,10 @@
 <Files "CHANGELOG-NSFW.md">
     Require all denied
 </Files>
+# 🔞 interne Pläne/Grok-Aufträge (docs/ghost18-*.md, docs/regeln18-*.md) – der Webordner ist ein Git-Checkout, docs/ wäre sonst abrufbar
+<FilesMatch "^(ghost18|regeln18)-.*\.md$">
+    Require all denied
+</FilesMatch>
 
 # Versteckte Dateien (Zugangsdaten, Protokoll, Einstellungen) sperren – außer /.well-known/ (WebFinger, NodeInfo, OpenID-Metadaten:
 # der Ordner existiert nicht, Apache sieht „.well-known“ sonst als Dateinamen und sperrt ihn vor den RewriteRules unten)

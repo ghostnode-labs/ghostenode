@@ -1,0 +1,10 @@
+{
+  "name": "ghostnode-voiceweb",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GhostVoice Web: Brücke Browser (WebSocket) ↔ mumble-server – nur eingebaute Node-Module",
+  "license": "AGPL-3.0-only",
+  "main": "app.js",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test test/*.test.js" }
+}

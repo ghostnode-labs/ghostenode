@@ -162,7 +162,7 @@ function rz18_view(array $me): void {
     if (!is_array($draft) || (int)($draft['uid'] ?? 0) !== (int)$me['id'] || (int)($draft['until'] ?? 0) < time()) $draft = null;
 
     echo '<div class="panel sz-xl" id="rz18"><div class="panel-title"><span>// 🔞 18+-Regeln (nur Besitzerin)</span><a class="small" href="regeln18.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
-        . '<p class="muted small">Feste Schlüssel – leere Texte erscheinen als Platzhalter und gehen nie an einen Dienst. Schreiben mit Grok: Vorlage <code>docs/regeln18-grok-prompt.md</code> (DE + EN), Ergebnis unten einfügen. '
+        . '<p class="muted small">Feste Schlüssel – leere Texte erscheinen als Platzhalter und gehen nie an einen Dienst. Schreiben mit Grok: „🤖 Auftrag für Grok“ (DE + EN) kopieren, Ergebnis unten einfügen. '
         . 'Der Schutzsatz „' . e(RZ_18_SCHUTZ) . '“ wird immer per Code angehängt. 18+-Regeln gehen nur an GhostStrip, die 🔞-Räume von GhostChat, den 18+-Bereich von GhostBot und regeln18.php – nie an jugendfreie Ziele.</p></div>';
 
     // JSON einfügen
@@ -175,6 +175,9 @@ function rz18_view(array $me): void {
     foreach (RZ_18_KEYS as $k => $_) $tpl[$k] = $texts[$k] ?? '';
     echo '<div class="panel sz-s"><div class="panel-title"><span>// 🧩 Schlüssel-Vorlage</span></div><p class="muted small">Aktueller Stand als JSON (zum Kopieren in Grok):</p>'
         . '<textarea class="rz-json" readonly aria-label="Vorlage">' . e(json_encode($tpl, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)) . '</textarea></div>';
+
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🤖 Auftrag für Grok</span></div><p class="muted small">DE + EN, alle festen Schlüssel und harte Grenzen – komplett in Grok einfügen:</p>'
+        . '<textarea class="rz-json" readonly aria-label="Auftrag für Grok">' . e(rz18_prompt()) . '</textarea></div>';
 
     if ($draft) {
         echo '<form method="POST" class="panel sz-xl"><input type="hidden" name="tab" value="regeln"><div class="panel-title"><span>// 👁 Vorschau (nicht gespeichert)</span></div><ol class="rz-list">';
@@ -195,7 +198,7 @@ function rz18_view(array $me): void {
         echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . e(RZ_DIENSTE[$d][0] . ' ' . RZ_DIENSTE[$d][1] . ' · ' . RZ_BEREICHE[$b]) . '</span>'
             . '<span class="muted small">' . ($set['version'] ? 'Fassung ' . $set['version'] : 'Vorgabe') . '</span></div><form method="POST"><input type="hidden" name="tab" value="regeln">'
             . ($b === '18pp' ? '<p class="muted small">18++ (Kink): Abschnitt vorbereitet – sichtbar erst mit der eigenen Rolle (wird getrennt gebaut).</p>' : '')
-            . ($d === 'ghost18' ? '<p class="muted small">Ghost18 / GhostSex gibt es noch nicht – nur Platzhalter.</p>' : '');
+            . ($d === 'ghost18' ? '<p class="muted small">Ghost18 gibt es noch nicht – nur Platzhalter.</p>' : '');
         foreach ($keys as $k) {
             [, , $ic, $ti] = RZ_18_KEYS[$k];
             echo '<label class="field" for="rz18-' . e($k) . '">' . e($ic . ' ' . $ti) . ' <span class="rz-key">' . e($k) . '</span></label>'

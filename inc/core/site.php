@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 19;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use)
+const SITE_SCHEMA_VERSION = 20;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -102,6 +102,7 @@ const PERMISSIONS = [
     'movie.manage'           => ['🎬 GhostMovie: Datenquelle (TMDB) prüfen, Zwischenspeicher leeren und bereinigen, Schalter der Film-/Serien-Seite – nie 18+, protokolliert', 'Community'],
     'rules.manage'           => ['📜 Regel-Zentrale: allgemeine Regeln und Ergänzungen je Dienst (Webseite, GhostSocials, GhostPictures, GhostChat, GhostBot) bearbeiten, Versionen zurückholen und an die Dienste verteilen – nur jugendfreie Regeln; 🔞-Regeln bearbeitet nur die Besitzerin (Passwort + 2FA), protokolliert', 'Inhalte'],
     'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
+    'ghost18.use'            => ['🔞 Ghost18 (g18.php): den 18+-Bereich der Webseite öffnen – nur zusammen mit Verified 18+, Zwei-Faktor bzw. eigenem GhostVPN-Gerät und eigenem Opt-in (das Recht allein reicht nie), vergibt nur die Besitzerin; Not-Aus sperrt sofort (außer die Besitzerin); nie Gäste, Dienst- oder Bot-Konten', 'Inhalte'],
 ];
 
 function site_db_file(): string { return db_sqlite_file('site'); }
@@ -771,6 +772,26 @@ function site_migrate(PDO $db): void {
                 why     TEXT NOT NULL DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS idx_vpn_versuche_ts ON vpn_versuche(ts);
+        ");
+    }
+    if ($version < 20) {
+        // 🔞 Ghost18 E0 (Plan: privates Repo admintools: docs/ghost18/; inc/modules/ghost18.php): bewusster Opt-in je Konto (mit Volljährigkeits-Bestätigung) und Einwilligung
+        // je Funktion und Gerät (Widerruf = Zeile löschen). Schlüssel = Webseiten-Konto, weil Verified 18+ auch ohne Nexus am Konto hängen kann.
+        // Nur Ja/Nein + Zeit, keine Inhalte. Rein additiv – nichts Bestehendes wird geändert. (Nummer 19 ist für work/ghostid-zugang reserviert.)
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS g18_optin (
+                user_id  INTEGER PRIMARY KEY,
+                adult_ok INTEGER NOT NULL DEFAULT 0,
+                on_at    INTEGER NOT NULL DEFAULT 0,
+                updated  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS g18_consent (
+                user_id  INTEGER NOT NULL,
+                feature  TEXT NOT NULL,
+                device   TEXT NOT NULL DEFAULT 'web',
+                at       INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, feature, device)
+            );
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

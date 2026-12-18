@@ -9,7 +9,7 @@
  *               (Stand der Verteilung je Ziel). Jede Änderung = neue Fassung; Zurückholen kopiert eine alte Fassung als neue.
  *  Rechte       sfw: Recht rules.manage (nie während „Ansicht als Rolle“). 18 / 18pp: NUR die Besitzerin (nx_age_is_owner – gleiche Prüfung wie
  *               die manuelle Verified-18+-Vergabe) mit frischem Passwort + 2FA (sv_stepup, 5 min); während des Not-Aus gar nicht.
- *  18+-Texte    feste Schlüssel (RZ_18_KEYS) mit sichtbaren Platzhaltern; Besitzerin fügt JSON ein (Grok-Prompt: docs/regeln18-grok-prompt.md),
+ *  18+-Texte    feste Schlüssel (RZ_18_KEYS) mit sichtbaren Platzhaltern; Besitzerin fügt JSON ein (Grok-Auftrag: rz18_prompt(); Anleitung im privaten Repo admintools: docs/ghost18/),
  *               geprüft (nur bekannte Schlüssel, nur Text, Länge), Vorschau, dann gespeichert. Der Schutzsatz (RZ_18_SCHUTZ) hängt der Code an –
  *               er steht in keinem Eingabefeld und lässt sich nicht entfernen.
  *  Ziele        RZ_ZIELE: jedes Ziel nennt seine Quellen. Jugendfreie Ziele (webseite, mastodon, pixelfed, matrix, discord) haben NUR sfw-Quellen –
@@ -33,7 +33,7 @@ const RZ_DIENSTE = [
     'darkroom'  => ['🔞', 'GhostStrip', 'Darkroom – nur 18+'],
     'matrix'    => ['💬', 'GhostChat', 'Matrix'],
     'discord'   => ['🤖', 'GhostBot', 'Discord'],
-    'ghost18'   => ['🔜', 'Ghost18 / GhostSex', 'später – nur Platzhalter'],
+    'ghost18'   => ['🔜', 'Ghost18', 'später – nur Platzhalter'],
 ];
 /** Bereiche */
 const RZ_BEREICHE = ['sfw' => 'jugendfrei', '18' => '🔞 18+', '18pp' => '🔞 18++ (Kink)'];
@@ -42,7 +42,7 @@ const RZ_SFW_DIENSTE = ['allgemein', 'webseite', 'mastodon', 'pixelfed', 'matrix
 
 /**
  * 18+-Texte: feste Schlüssel => [Dienst, Bereich, Symbol, Überschrift]. Die Überschriften sind neutral und fest im Code; die Texte schreibt die
- * Besitzerin (Grok, JSON). Reihenfolge = Reihenfolge der Ausgabe. Neue Schlüssel nur hinten in ihrem Abschnitt anfügen (und im Grok-Prompt).
+ * Besitzerin (Grok, JSON). Reihenfolge = Reihenfolge der Ausgabe. Neue Schlüssel nur hinten in ihrem Abschnitt anfügen (und in RZ_18_HINTS für den Grok-Auftrag).
  */
 const RZ_18_KEYS = [
     'a18_alter'          => ['allgemein', '18', '🔞', 'Nur Erwachsene'],
@@ -60,11 +60,34 @@ const RZ_18_KEYS = [
     'chat18_verhalten'   => ['matrix', '18', '💬', 'GhostChat 🔞-Räume: Umgang miteinander'],
     'chat18_medien'      => ['matrix', '18', '🖼', 'GhostChat 🔞-Räume: Bilder und Medien'],
     'bot18_bereich'      => ['discord', '18', '🤖', 'GhostBot: 18+-Bereich im Discord'],
-    'ghost18_hinweis'    => ['ghost18', '18', '🔜', 'Ghost18 / GhostSex'],
+    'ghost18_hinweis'    => ['ghost18', '18', '🔜', 'Ghost18'],
     'pp_worum'           => ['allgemein', '18pp', '⛓', '18++: Worum es geht'],
     'pp_absprache'       => ['allgemein', '18pp', '🤝', '18++: Absprache vor jeder Szene'],
     'pp_safeword'        => ['allgemein', '18pp', '🛑', '18++: Safeword und Abbruch'],
     'pp_grenzen'         => ['allgemein', '18pp', '🚧', '18++: harte Grenzen'],
+];
+/** Bedeutung je Schlüssel für den Grok-Auftrag (rz18_prompt) – [Deutsch, English]; jeder Schlüssel aus RZ_18_KEYS braucht einen Eintrag */
+const RZ_18_HINTS = [
+    'a18_alter'          => ['Wer den 18+-Bereich nutzen darf (Verified 18+ über die GhostID, keine geteilten Konten)', 'who may use the 18+ area (Verified 18+ via GhostID, no shared accounts)'],
+    'a18_einvernehmen'   => ['vorher fragen, Nein respektieren, jederzeit widerrufbar', 'ask first, respect a no, can be withdrawn at any time'],
+    'a18_grenzen'        => ['Grenzen vorher absprechen, Ampel (grün/gelb/rot), Safeword beendet alles', 'agree on limits beforehand, traffic light (green/yellow/red), a safeword ends everything'],
+    'a18_fernsteuerung'  => ['Fernsteuerung nur mit Freigabe, Stopp und Panik gehen vor', 'remote control only with permission, stop and panic always win'],
+    'a18_privat'         => ['keine Aufnahmen/Weitergabe ohne Zustimmung aller, keine echten Daten anderer', 'no recordings/sharing without everyone\'s consent, no real-life data of others'],
+    'a18_verboten'       => ['was nie erlaubt ist (Druck, Erpressung, Hass, Gewalt ohne Einvernehmen, Illegales)', 'what is never allowed (pressure, blackmail, hate, violence without consent, anything illegal)'],
+    'a18_orte'           => ['18+ bleibt in 18+-Räumen; öffentlich nichts Explizites', '18+ stays in 18+ spaces; nothing explicit in public'],
+    'a18_melden'         => ['wie man meldet, Panik-Knopf', 'how to report, panic button'],
+    'a18_folgen'         => ['Verwarnung, Ausschluss, Sperre, Meldung an Behörden bei Straftaten', 'warning, exclusion, ban, reporting crimes to the authorities'],
+    'strip_inhalte'      => ['welche Bilder/Videos im Darkroom erlaubt sind (nur eigene, nur Erwachsene)', 'which pictures/videos are allowed in the Darkroom (own content only, adults only)'],
+    'strip_einwilligung' => ['jede abgebildete Person muss erwachsen und einverstanden sein', 'every person shown must be an adult and must have agreed'],
+    'strip_kommentare'   => ['Umgang in Kommentaren/Nachrichten, keine ungefragten Nachrichten', 'behaviour in comments/messages, no unsolicited messages'],
+    'chat18_verhalten'   => ['Verhalten in den 18+-Räumen von GhostChat', 'behaviour in the 18+ rooms of GhostChat'],
+    'chat18_medien'      => ['Bilder/Medien in den 18+-Räumen (nur eigene, Spoiler/Ankündigung)', 'pictures/media in the 18+ rooms (own content only, spoiler/heads-up)'],
+    'bot18_bereich'      => ['Regeln für den 18+-Bereich des GhostBot im Discord (nur altersbeschränkte Kanäle)', 'rules for the GhostBot 18+ area on Discord (age-restricted channels only)'],
+    'ghost18_hinweis'    => ['kurzer Hinweis, dass dieser Dienst später kommt – noch keine Regeln', 'short note that this service comes later – no rules yet'],
+    'pp_worum'           => ['was die Stufe 18++ (Kink) ist und für wen', 'what the 18++ (kink) level is and who it is for'],
+    'pp_absprache'       => ['Absprache vor jeder Szene (Rollen, Grenzen, Nachsorge)', 'negotiation before every scene (roles, limits, aftercare)'],
+    'pp_safeword'        => ['Safeword und sofortiger Abbruch, ohne Diskussion', 'safeword and immediate stop, no discussion'],
+    'pp_grenzen'         => ['harte Grenzen, die für alle gelten', 'hard limits that apply to everyone'],
 ];
 /** fester Schutzsatz – hängt der Code an jede 18+-Ausgabe an (nie bearbeitbar, nie entfernbar) */
 const RZ_18_SCHUTZ = 'Keine Minderjährigen – auch nicht angedeutet, auch nicht als „junger“ Avatar. Alles nur mit ausdrücklichem Einvernehmen aller Beteiligten; ein Nein, ein Safeword oder „Stopp“ gilt sofort.';
@@ -217,6 +240,34 @@ function rz18_texts(): array {
     return $t;
 }
 /** Platzhalter, wenn ein 18+-Text fehlt – sichtbar in der Zentrale, nie an Dienste */
+/**
+ * Auftrag für Grok (DE + EN) – füllt genau die Schlüssel aus RZ_18_KEYS als flaches JSON; der Schutzsatz hängt der Code selbst an.
+ * Ersetzt die frühere Vorlage in docs/ (Anleitung jetzt im privaten Repo admintools: docs/ghost18/); nur in der Zentrale für die Besitzerin.
+ */
+function rz18_prompt(): string {
+    $tpl = [];
+    foreach (RZ_18_KEYS as $k => $_) $tpl[$k] = '…';
+    $keys = [];
+    foreach (RZ_18_KEYS as $k => [, , , $ti]) $keys[] = '- "' . $k . '" – ' . $ti . ': ' . (RZ_18_HINTS[$k][0] ?? '') . ' / ' . (RZ_18_HINTS[$k][1] ?? '');
+    $L = [
+        'Du schreibst die Community-Regeln für den 18+-Bereich von GhostNode (VRChat-Community; GhostStrip = 18+-Bilder, GhostChat-🔞-Räume, GhostBot-18+-Bereich im Discord, später Ghost18 und die Stufe 18++). Ton: klar, freundlich, erwachsen, ohne Fachjargon, Deutsch, „du“.',
+        'You write the community rules for the 18+ area of GhostNode (a VRChat community). Write the texts in German (Deutsch, informal "du") – English is only the language of these instructions.',
+        '',
+        'Harte Grenzen – gelten immer und dürfen in keinem Text aufgeweicht werden / hard limits – always apply, never soften them:',
+        '- Keine Minderjährigen: nichts, was Minderjährige zeigt, andeutet oder einbezieht – auch keine „jungen“ Avatare / no minors: nothing that shows, implies or involves minors, no "young-looking" avatars.',
+        '- Einvernehmen: alles nur mit ausdrücklichem, jederzeit widerrufbarem Einvernehmen; Nein, Safeword und Stopp gelten sofort / consent: only with explicit consent, revocable at any time; a no, a safeword or "stop" applies immediately.',
+        '- Nichts Illegales, keine Gewalt ohne Einvernehmen, kein Druck, keine Erpressung, kein Hass / nothing illegal, no violence without consent, no pressure, no blackmail, no hate.',
+        '- Keine expliziten Beschreibungen – es sind Regeln, keine Inhalte / nothing explicit – these are rules, not content.',
+        '- Den Schutzsatz hängt die Seite selbst an – nicht wiederholen / the fixed safety sentence is appended automatically – do not repeat it.',
+        '',
+        'Aufgabe: Fülle GENAU diese Schlüssel. Je Schlüssel 1–4 Sätze (höchstens 600 Zeichen), ohne Überschrift, ohne HTML, ohne Markdown, ohne Emoji am Anfang; keine neuen Schlüssel, keinen weglassen.',
+        'Task: fill in EXACTLY these keys. One text per key, 1–4 sentences (at most 600 characters), no heading, no HTML, no Markdown, no leading emoji; no new keys, none left out.',
+        '',
+        'Schlüssel / keys:',
+    ];
+    return implode("\n", array_merge($L, $keys, ['', 'Antworte NUR mit dem JSON-Objekt (Schlüssel → Text) / reply ONLY with the JSON object (key → text):',
+        (string)json_encode($tpl, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)])) . "\n";
+}
 function rz18_placeholder(string $key): string { return '［Platzhalter ' . $key . ' – Text folgt (✎ Texte bearbeiten → JSON einfügen)］'; }
 
 /** letzte Fassungen eines Satzes (neueste zuerst) */

@@ -308,6 +308,12 @@ function wa_route(string $method, string $path, ?array $key): array {
             require_once __DIR__ . '/voice.php';
             return vo_api($method, $path, $key, (string)file_get_contents('php://input', false, null, 0, 200000));
         }
+        /* ---------- GhostVoice Web: nur die Brücke server/voiceweb (signiert, siehe inc/modules/voiceweb.php) ---------- */
+        case 'POST voice/web/redeem':
+        case 'POST voice/web/check': {
+            require_once __DIR__ . '/voiceweb.php';
+            return vw_api($method, $path, (string)file_get_contents('php://input', false, null, 0, 100000));
+        }
     }
     throw new WaError('Unbekannter Endpunkt: ' . $method . ' /' . $path, 404);
 }

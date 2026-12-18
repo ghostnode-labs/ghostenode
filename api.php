@@ -35,7 +35,7 @@ if ($path !== '') {
         $key = wa_auth();
         // Voice 2.0: der Authenticator-Dienst (signiert, nur erlaubte Adressen) ruft voice/sync bei jeder Sprach-Anmeldung auf (consume) –
         // eigener Topf, damit Anmeldespitzen nicht am allgemeinen Limit ohne Schlüssel (30/min) scheitern
-        $sync = !$key && $path === 'voice/sync';
+        $sync = !$key && ($path === 'voice/sync' || strpos($path, 'voice/web/') === 0);   // GhostVoice Web: die Brücke (signiert) im selben Topf
         $who = $key ? 'k' . $key[0]['id'] : ($sync ? 'voice_sync|' : 'ip|') . client_ip();
         $lim = $key ? 120 : ($sync ? 600 : 30);
         if (nw_rate_over('api|' . $who, $lim)) $out(['error' => 'Zu viele Anfragen (Limit ' . $lim . '/min).'], 429);

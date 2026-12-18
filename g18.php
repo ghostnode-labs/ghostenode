@@ -1,0 +1,82 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 🔞 Ghost18 – Einstieg (Etappe E0). Logik und Tor: inc/modules/ghost18.php (g18_gate – EIN Tor für alles 18+ dieser Funktion).
+ *   GET  ?dict=1        Wörterbuch der Seiten hinter dem Tor als JS (nur mit bestandenem Tor, sonst 403 ohne Inhalt)
+ *   GET  ?s=<bereich>   Seite hinter dem Tor (Seitenleiste, Bereich); ohne Tor nur eine neutrale Karte (403) bzw. der Opt-in (Konto-Tor ok)
+ *   POST act=g18_optin  einschalten (Konto-Tor + Volljährigkeit bestätigt)          act=g18_optout  ausschalten (geht immer, löscht Einwilligungen)
+ *        act=g18_consent Einwilligung geben (volles Tor)                              act=g18_revoke  Einwilligung widerrufen (geht immer)
+ *        act=g18_texts_preview|g18_texts_save  Texte der Besitzerin (Tor + Besitzerin; Speichern mit Passwort + 2FA bzw. eigenem GhostVPN-Gerät)
+ *   Jede POST-Anfrage: angemeldet + CSRF + eigene Herkunft (guard_post). Jede Antwort: no-store, noindex, kein Referrer, eigene CSP ohne Inline-Skripte.
+ */
+require_once __DIR__ . '/inc/core/pages.php';
+require_once __DIR__ . '/inc/modules/ghost18.php';
+
+ip_block_check();
+g18_headers();
+auth_require_setup();
+g18_headers();   // nach auth_require_setup erneut (falls dort Kopfzeilen gesetzt wurden) – die strengen gelten
+$me = current_user();
+$method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+header('Content-Type: text/html; charset=utf-8');
+
+if ($method === 'POST') {
+    guard_post();   // angemeldet + CSRF + eigene Herkunft, sonst 403
+    $act = (string)($_POST['act'] ?? '');
+    $s = (string)($_POST['s'] ?? '');
+    $back = 'g18.php' . (isset(G18_SECTIONS[$s]) ? '?s=' . rawurlencode($s) : '');
+    try {
+        switch ($act) {
+            case 'g18_optin':   g18_optin_set($me, true, ($_POST['adult_ok'] ?? '') === '1'); break;
+            case 'g18_optout':  g18_optin_set($me, false); $back = 'index.php'; break;
+            case 'g18_consent': g18_consent_set($me, $s, true); break;
+            case 'g18_revoke':  g18_consent_set($me, $s, false); break;
+            case 'g18_texts_preview':
+            case 'g18_texts_save':
+                if (!acc18_is_owner($me) || g18_gate($me) !== '') throw new G18Error('Nur die Besitzerin darf diese Texte ändern.');
+                $json = (string)($_POST['json'] ?? '');
+                $p = g18_text_parse($json);
+                if ($act === 'g18_texts_save') {
+                    if ($p['errors']) { $_SESSION['g18_preview'] = $p + ['json' => mb_substr($json, 0, 100000)]; throw new G18Error('Nicht gespeichert – bitte die Fehler in der Vorschau beheben.'); }
+                    g18_text_save($me, $_POST, $p['texts']);
+                    $_SESSION['g18_msg'] = 'Texte gespeichert.';
+                } else $_SESSION['g18_preview'] = $p + ['json' => mb_substr($json, 0, 100000)];
+                $back = 'g18.php?s=texte';
+                break;
+            default: throw new G18Error('Unbekannte Aktion.');
+        }
+    } catch (G18Error $e) {
+        if (str_starts_with($act, 'g18_texts')) { $_SESSION['g18_msg'] = $e->getMessage(); $back = 'g18.php?s=texte'; }
+        else {
+            $why = g18_gate_base($me);
+            http_response_code(403);
+            echo $act === 'g18_optin' && $why === '' ? g18_render_optin($e->getMessage()) : g18_render_neutral($why === '' ? 'einwilligung' : $why, $me ? g18_optin_on((int)$me['id']) : false);
+            exit;
+        }
+    }
+    header('Location: ' . $back, true, 303);
+    exit;
+}
+if ($method !== 'GET' && $method !== 'HEAD') { http_response_code(405); exit; }
+
+// Wörterbuch der Seiten hinter dem Tor (inc/data/ghost18.tsv) – nur mit bestandenem Tor, sonst leer + 403 (nie im öffentlichen site-dict.js)
+if (isset($_GET['dict'])) {
+    header('Content-Type: application/javascript; charset=utf-8');
+    if (!$me || g18_gate($me) !== '') { http_response_code(403); echo "/* - */\n"; exit; }
+    echo g18_dict_js();
+    exit;
+}
+if (!$me) { header('Location: admin.php?next=' . urlencode('g18.php'), true, 302); exit; }
+$why = g18_gate($me);
+if ($why === 'optin') { echo g18_render_optin(); exit; }
+if ($why !== '') {
+    if (!in_array($why, ['login', 'vorschau'], true)) g18_log('Zugang verweigert', $me, $why, 'warn');
+    http_response_code(403);
+    echo g18_render_neutral($why, g18_optin_on((int)$me['id']));
+    exit;
+}
+$msg = (string)($_SESSION['g18_msg'] ?? ''); unset($_SESSION['g18_msg']);
+$preview = isset($_SESSION['g18_preview']) && is_array($_SESSION['g18_preview']) ? $_SESSION['g18_preview'] : null; unset($_SESSION['g18_preview']);
+$owner = acc18_is_owner($me);
+echo g18_render_shell(['me' => $me, 's' => (string)($_GET['s'] ?? 'overview'), 'owner' => $owner, 'panic' => $owner && nx_panic_on(),
+    'consents' => g18_consent_list((int)$me['id']), 'msg' => $msg, 'preview' => $owner ? $preview : null]);

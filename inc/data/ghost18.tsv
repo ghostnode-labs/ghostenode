@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// 🔞 Ghost18-Wörterbuch – NICHT im öffentlichen assets/js/site-dict.js. Liegt unter inc/ (über die Webseite gesperrt) und wird nur von
+// g18.php?dict=1 nach bestandenem Tor (g18_gate) als JS ausgeliefert (inc/modules/ghost18.php: g18_dict, g18_dict_js).
+// Format wie assets/i18n/site.tsv: Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch; keine Dopplung mit den öffentlichen Wörterbüchern.
+Spielzeug	Toys	Jouets	トイ
+Lust & PCS	Arousal & PCS	Excitation & PCS	興奮 & PCS
+Labor	Lab	Labo	ラボ
+Editoren	Editors	Éditeurs	エディター
+Kreativ	Creative	Créatif	クリエイティブ
+Spielereien	Games	Jeux	お遊び
+Fernsteuerung	Remote control	Contrôle à distance	リモート操作
+Sammlung	Collection	Collection	コレクション
+Fantasien	Fantasies	Fantasmes	ファンタジー
+Paar-Profil	Couple profile	Profil de couple	カップルプロフィール
+18+-Zentrale	18+ hub	Centrale 18+	18+ センター
+Grenzen & Sicherheit	Limits & safety	Limites & sécurité	境界 & 安全
+Vertrauen & Fürsorge	Trust & care	Confiance & soin	信頼 & ケア
+Sicherheit	Security	Sécurité	セキュリティ
+Daten & Privat	Data & private	Données & privé	データ & プライベート
+Profil & Inhalte	Profile & content	Profil & contenus	プロフィール & コンテンツ
+Sicherheit & Fürsorge	Safety & care	Sécurité & soin	安全 & ケア
+Texte bearbeiten	Edit texts	Modifier les textes	テキストを編集
+Der Not-Aus ist aktiv – alle anderen sind draußen, nur du (Besitzerin) bist noch drin.	The emergency stop is active – everyone else is out, only you (owner) are still in.	L’arrêt d’urgence est actif – tous les autres sont dehors, seule toi (propriétaire) es encore dedans.	緊急停止が有効です – 他の全員は退出済みで、あなた（オーナー）だけが残っています。
+Einwilligung nötig	Consent required	Consentement requis	同意が必要
+Einwilligen	Give consent	Consentir	同意する
+In Arbeit	In progress	En cours	作業中
+Etappe	Stage	Étape	段階
+Einwilligung widerrufen	Withdraw consent	Retirer le consentement	同意を取り消す
+Zweiter Faktor	Second factor	Second facteur	第二要素
+Eingeschaltet	Turned on	Activé	オン
+Einwilligungen	Consents	Consentements	同意
+Noch keine Einwilligung gegeben.	No consent given yet.	Aucun consentement donné pour l’instant.	まだ同意していません。
+Daten & Ein-Klick-Privat	Data & one-click private	Données & privé en un clic	データ & ワンクリック・プライベート
+Texte bearbeiten (nur du)	Edit texts (only you)	Modifier les textes (toi seule)	テキストを編集（あなたのみ）
+Nur reiner Text – HTML wird entfernt. Leerer Text = Platzhalter. Die Schutzsätze hängt die Seite immer selbst an.	Plain text only – HTML is removed. Empty text = placeholder. The site always appends the safety sentences itself.	Texte brut uniquement – le HTML est supprimé. Texte vide = espace réservé. Le site ajoute toujours lui-même les phrases de protection.	プレーンテキストのみ – HTML は削除されます。空のテキスト = プレースホルダー。保護文は常にサイトが自動で付け加えます。
+JSON einfügen (de/en)	Paste JSON (de/en)	Coller le JSON (de/en)	JSON を貼り付け（de/en）
+2FA-Code	2FA code	Code 2FA	2FA コード
+Vorschau	Preview	Aperçu	プレビュー
+Auftrag für Grok (DE + EN) – kopieren, Antwort oben einfügen	Prompt for Grok (DE + EN) – copy it, paste the answer above	Consigne pour Grok (DE + EN) – copier, coller la réponse ci-dessus	Grok 用の指示（DE + EN）– コピーして、回答を上に貼り付け
+Aktueller Stand je Schlüssel	Current state per key	État actuel par clé	キーごとの現在の状態
+Auftrag für den Textgenerator	Prompt for the text generator	Consigne pour le générateur de texte	テキスト生成用の指示
+Texte gespeichert.	Texts saved.	Textes enregistrés.	テキストを保存しました。
+Nicht gespeichert – bitte die Fehler in der Vorschau beheben.	Not saved – please fix the errors in the preview.	Non enregistré – corrige les erreurs dans l’aperçu.	保存されていません – プレビューのエラーを修正してください。
+Nur die Besitzerin darf diese Texte ändern.	Only the owner may change these texts.	Seule la propriétaire peut modifier ces textes.	これらのテキストを変更できるのはオーナーのみです。

@@ -623,7 +623,27 @@ function vrc_save_account(int $uid, array $user, array $cookies): void {
         foreach (['friends', 'feed', 'notes'] as $t) vrc_db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$uid]);
     }
     if ($prev !== '' && strtolower($prev) !== strtolower($vid)) vrc_nexus_revoke_gn($uid, $prev);
+    // Verbindungs-Geschichte (für Sperren über alle Kennungen, nc_person_ids): die bisherige bzw. zuletzt verbundene VRChat-ID bleibt dem Konto
+    // zugeordnet, bevor vrc_last_<Konto> überschrieben wird – sonst wäre „VRChat-Konto wechseln, dann trennen“ eine Bann-Umgehung
+    foreach (array_unique([strtolower($prev), strtolower(setting('vrc_last_' . $uid))]) as $old) if ($old !== '' && $old !== strtolower($vid)) vrc_link_history_note($uid, $old);
     set_setting('vrc_last_' . $uid, $vid);
+}
+
+/** gid_merges (ghostid.php: Sicherung beim Zusammenführen gn_<Konto> → VRChat-ID; zugleich Verbindungs-Geschichte) – bei Bedarf angelegt */
+function vrc_gid_merges_schema(): void {
+    static $done = [];
+    $db = vrc_db(); $k = spl_object_id($db);
+    if (isset($done[$k])) return;
+    $db->exec('CREATE TABLE IF NOT EXISTS gid_merges (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, gn_id TEXT NOT NULL, vrc_id TEXT NOT NULL, at INTEGER NOT NULL, snapshot TEXT NOT NULL)');
+    $done[$k] = true;
+}
+/** Frühere Verbindung Konto ↔ VRChat-ID festhalten (Zeile in gid_merges ohne Daten, snapshot {"verbindung":"frueher"}); nur einmal je Paar */
+function vrc_link_history_note(int $uid, string $vid): void {
+    $vid = strtolower(trim($vid));
+    if ($uid <= 0 || $vid === '') return;
+    vrc_gid_merges_schema();
+    $st = vrc_db()->prepare('SELECT COUNT(*) FROM gid_merges WHERE user_id = ? AND LOWER(vrc_id) = ?'); $st->execute([$uid, $vid]); $n = (int)$st->fetchColumn(); $st->closeCursor();
+    if ($n === 0) vrc_db()->prepare('INSERT INTO gid_merges (user_id, gn_id, vrc_id, at, snapshot) VALUES (?, ?, ?, ?, ?)')->execute([$uid, 'gn_' . $uid, $vid, time(), '{"verbindung":"frueher"}']);
 }
 
 /**

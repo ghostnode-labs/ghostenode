@@ -101,6 +101,7 @@ check_all() {
         is_active mumble-server && ok "Mumble läuft" || fail "Mumble läuft nicht"
         [ -n "$(port_owner 64738)" ] && ok "Mumble lauscht auf 64738" || fail "Mumble lauscht nicht auf 64738"
         voice_check
+        vw_check   # 🎙 Sprachraum im Browser (Block „gn-voiceweb“) – nur wenn eingerichtet
     fi
     if want ftp; then
         is_active vsftpd && ok "FTPS (vsftpd) läuft" || fail "vsftpd läuft nicht"

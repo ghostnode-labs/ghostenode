@@ -1,4 +1,5 @@
-/* VRC Nexus – Service Worker für Push-Benachrichtigungen (Handy & PC, auch bei geschlossenem Tab) */
+/* VRC Nexus – Service Worker für Push-Benachrichtigungen (Handy & PC, auch bei geschlossenem Tab).
+ * Bewusst OHNE fetch-Handler: nichts wird zwischengespeichert – auch keine 🔞 g18*-Seiten (Ghost18, inc/modules/ghost18.php). */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {

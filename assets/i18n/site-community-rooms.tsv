@@ -1,0 +1,66 @@
+// GhostCommunity Etappe 2 – Chaträume im Browser (assets/js/community-rooms.js) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch
+Server, Kanäle, Rollen und Moderation – Text-Kanäle im Browser, 🔒 verschlüsselte Kanäle nur in der App.	Servers, channels, roles and moderation – text channels in the browser, 🔒 encrypted channels only in the app.	Serveurs, canaux, rôles et modération – canaux texte dans le navigateur, canaux 🔒 chiffrés uniquement dans l'application.	サーバー、チャンネル、ロール、モデレーション – テキストチャンネルはブラウザで、🔒暗号化チャンネルはアプリのみ。
+Details und Verwaltung	Details and administration	Détails et administration	詳細と管理
+＋ Beitreten	＋ Join	＋ Rejoindre	＋ 参加
+↻ Aktualisieren	↻ Refresh	↻ Actualiser	↻ 更新
+Server verlassen	Leave server	Quitter le serveur	サーバーを退出
+Noch kein Server.	No server yet.	Pas encore de serveur.	サーバーはまだありません。
+Noch keine Kanäle.	No channels yet.	Pas encore de canaux.	チャンネルはまだありません。
+nur in der App	only in the app	uniquement dans l'application	アプリのみ
+🔒 nur in der App	🔒 only in the app	🔒 uniquement dans l'application	🔒 アプリのみ
+Einladungscode	Invitation code	Code d'invitation	招待コード
+Mit Code beitreten	Join with code	Rejoindre avec le code	コードで参加
+Öffentliche Räume suchen	Search public rooms	Rechercher des salons publics	公開ルームを検索
+Keine öffentlichen Räume gefunden.	No public rooms found.	Aucun salon public trouvé.	公開ルームが見つかりません。
+Du bist Mitglied.	You are a member.	Vous êtes membre.	あなたはメンバーです。
+Deine Anfrage liegt beim Team.	Your request is with the team.	Votre demande est auprès de l'équipe.	リクエストはチームに届いています。
+Gesperrt.	Banned.	Banni.	利用停止中。
+Nur mit Einladungscode.	Invitation code only.	Uniquement avec un code d'invitation.	招待コードのみ。
+Name des Raums	Room name	Nom du salon	ルーム名
+Kürzel (a–z, 0–9, Bindestrich)	Short name (a–z, 0–9, hyphen)	Identifiant (a–z, 0–9, tiret)	短縮名（a–z、0–9、ハイフン）
+Beitritt	Joining	Adhésion	参加方法
+mit Anfrage	by request	sur demande	リクエスト制
+nur mit Einladung	invitation only	sur invitation uniquement	招待のみ
+öffentlich gelistet	publicly listed	listé publiquement	一覧に公開
+nicht gelistet	not listed	non listé	一覧に載せない
+Ich übernehme die Verantwortung für Inhalte und Mitglieder-Daten meines Raums.	I take responsibility for the content and member data of my room.	J'assume la responsabilité du contenu et des données des membres de mon salon.	ルームのコンテンツとメンバーデータに責任を持ちます。
+Ein Raum ist ein eigener Server mit Kanälen, Rollen und Team. Keine 18+-Inhalte.	A room is its own server with channels, roles and a team. No 18+ content.	Un salon est un serveur à part avec canaux, rôles et équipe. Aucun contenu 18+.	ルームはチャンネル、ロール、チームを備えた独自のサーバーです。18歳以上向けコンテンツは不可。
+Wähle links einen Kanal. 🔒 verschlüsselte Kanäle gibt es nur in der App.	Pick a channel on the left. 🔒 encrypted channels exist only in the app.	Choisissez un canal à gauche. Les canaux 🔒 chiffrés n'existent que dans l'application.	左のチャンネルを選んでください。🔒暗号化チャンネルはアプリのみです。
+📣 Ankündigungs-Kanal	📣 Announcement channel	📣 Canal d'annonces	📣 お知らせチャンネル
+Noch keine Nachrichten.	No messages yet.	Pas encore de messages.	メッセージはまだありません。
+Ältere laden	Load older	Charger les plus anciens	以前のメッセージを読み込む
+Nachricht (nur Text)	Message (text only)	Message (texte uniquement)	メッセージ（テキストのみ）
+Du kannst hier nur lesen.	You can only read here.	Vous pouvez seulement lire ici.	ここでは閲覧のみ可能です。
+🗑 Löschen (Moderation)	🗑 Delete (moderation)	🗑 Supprimer (modération)	🗑 削除（モデレーション）
+🔇 Stumm	🔇 Mute	🔇 Rendre muet	🔇 ミュート
+🚪 Entfernen	🚪 Remove	🚪 Retirer	🚪 削除する
+⛔ Sperren	⛔ Ban	⛔ Bannir	⛔ 利用停止
+📌 Anheften	📌 Pin	📌 Épingler	📌 ピン留め
+Zurückgehaltene Nachrichten	Held messages	Messages retenus	保留中のメッセージ
+Auszeiten und Sperren	Timeouts and bans	Exclusions temporaires et bannissements	タイムアウトと利用停止
+Niemand.	Nobody.	Personne.	なし。
+← Zurück zum Kanal	← Back to channel	← Retour au canal	← チャンネルに戻る
+Angeheftet	Pinned	Épinglés	ピン留め
+Nichts angeheftet.	Nothing pinned.	Rien d'épinglé.	ピン留めはありません。
+Noch keine Einträge.	No entries yet.	Pas encore d'entrées.	まだ記録はありません。
+Langsam-Modus (Sekunden, 0 = aus)	Slow mode (seconds, 0 = off)	Mode lent (secondes, 0 = désactivé)	スローモード（秒、0＝オフ）
+Setzen	Set	Définir	設定
+Keine Mitglieder sichtbar.	No members visible.	Aucun membre visible.	表示できるメンバーはいません。
+Text-Kanal	Text channel	Canal texte	テキストチャンネル
+Langsam-Modus (Sekunden)	Slow mode (seconds)	Mode lent (secondes)	スローモード（秒）
+🔒 verschlüsselte Kanäle legst du in der App an.	You create 🔒 encrypted channels in the app.	Vous créez les canaux 🔒 chiffrés dans l'application.	🔒暗号化チャンネルはアプリで作成します。
+Einladung	Invitation	Invitation	招待
+Nutzungen	Uses	Utilisations	使用回数
+Tage	Days	Jours	日数
+Code erstellen	Create code	Créer un code	コードを作成
+Rollen	Roles	Rôles	ロール
+Neue Rolle	New role	Nouveau rôle	新しいロール
+Position (1 bis 899)	Position (1 to 899)	Position (1 à 899)	位置（1〜899）
+Rolle speichern	Save role	Enregistrer le rôle	ロールを保存
+Rolle vergeben	Assign role	Attribuer un rôle	ロールを付与
+Mitglied	Member	Membre	メンバー
+Vergeben	Assign	Attribuer	付与
+Ausnahme für diesen Kanal	Exception for this channel	Exception pour ce canal	このチャンネルの例外
+– unverändert	– unchanged	– inchangé	– 変更なし
+erlauben	allow	autoriser	許可
+verbieten	deny	interdire	拒否

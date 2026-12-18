@@ -395,6 +395,29 @@ Ist die Webseite nicht erreichbar, bleibt die letzte ACL stehen; neue Anmeldunge
 
 **Prüfen:** `ghostnode check` zeigt „Voice-Authenticator läuft“, „an mumble-server angemeldet“, „Abgleich mit der Webseite läuft“, „Ice nur auf 127.0.0.1“ und „Ice mit Geheimnis“. Protokoll: `journalctl -u ghostnode-mumble-auth -f` (enthält nie Tokens oder Schlüssel).
 
+### Sprachraum im Browser (🎙 GhostVoice Web, Test – `ghostnode voice web`)
+
+Prototyp (Etappe 3, `docs/ghostcommunity-plan.md` Abschnitt 2): ein Kanal, Push-to-Talk, im Browser auf `community.php` → „🎙 Sprachraum (Test)“.
+Die Brücke `server/voiceweb/` (Node.js, nur eingebaute Module) läuft als eigener Dienst **auf diesem Server** (Entscheidung der Besitzerin 2026-12-18).
+
+    ghostnode voice web install      # Dienst, Zertifikat, nginx, Webseite – wiederholbar
+    ghostnode voice web status       # Dienst, Adresse, Sprachserver
+    ghostnode voice web update       # auch Teil von „ghostnode update“ (nur wenn eingerichtet)
+    ghostnode voice web remove       # Dienst, Code, vhost, Schlüssel weg (Client-Zertifikat bleibt)
+
+| Teil | Wie |
+|---|---|
+| DNS | A-Eintrag `voiceweb` → IP dieses Servers (oder Wildcard). Andere Adresse: `--host=NAME`. Zertifikat von Let's Encrypt erst, wenn der DNS stimmt. |
+| Dienst `ghostnode-voiceweb` | Benutzer `gn-voiceweb`, nur `127.0.0.1:18105`, Code root-eigen in `/opt/ghostnode/voiceweb`, schreibbar nur `/var/lib/ghostnode-voiceweb` (Client-Zertifikat der Brücke). Gehärtet: `NoNewPrivileges`, `ProtectSystem=strict`, keine Capabilities, `SystemCallFilter=@system-service`, Node mit `--disallow-code-generation-from-strings`, `MemoryMax=512M`. |
+| nginx | `wss://voiceweb.<domain>/ws` → Dienst (TLS, HSTS, 20 Verbindungsaufbauten/min je Adresse, höchstens 8 gleichzeitig). Ohne Zertifikat nur 503 – nie unverschlüsselt. Keine neuen Ports (nur 443). |
+| Schlüssel | `/etc/ghostnode/voiceweb.env` (0640 root): Token-Schlüssel + Einlöse-Schlüssel (zufällig, verschieden, bleiben bei `update`). Die Webseite bekommt `GN_VOICEWEB_URL`, `GN_VOICEWEB_TOKEN_SECRET`, `GN_VOICEWEB_REDEEM_SECRET` über den PHP-FPM-Pool + `web.env`. Webseite auf Plesk: `/etc/ghostnode/voiceweb-fuer-plesk.json` als `data/keys/voiceweb.json` hochladen. |
+| Mumble | Brücke verbindet je Browser-Sitzung zu `127.0.0.1:64738` (Zertifikat gegen `voice.<domain>` geprüft) mit Programmkennung „GhostVoice Web“ (vom Authenticator wie VRC Nexus zugelassen). Weil alle Web-Sitzungen von 127.0.0.1 kommen, setzt das Script `autobanSuccessfulConnections=false` in der murmur-ini (fehlgeschlagene Anmeldungen zählen weiter). |
+| Apache | Mikrofon (`Permissions-Policy microphone=(self)`) **nur** für `/community.php`, überall sonst weiter gesperrt. |
+
+**Anmeldung (kein Passwort im Browser):** community.php stellt ein Einmal-Token `gnw1` aus (60 s, an Konto, Kanal und Brücke gebunden; nur mit Sitzung, CSRF und Recht „GhostCommunity“, nie bei Bann, Not-Aus oder Wartung). Der Browser schickt es als erste WebSocket-Nachricht; die Brücke prüft Signatur/Ablauf/Empfänger und löst es signiert bei der Webseite ein (`api.php?r=voice/web/redeem`, nur erlaubte Adressen wie `voice/sync`). Die Webseite markiert es als benutzt, prüft alles erneut und gibt der Brücke ein normales Mumble-Token `gnv1` – gleiche Gruppen und ACL wie in der App, aber nie mit der 18+-Gruppe. Die Brücke betritt nur den gebundenen Kanal; wird die Sitzung woandershin verschoben, endet sie. Alle 10 s fragt die Brücke `voice/web/check` und trennt gesperrte Konten, bei Not-Aus und Wartung; ist die Webseite dreimal hintereinander nicht erreichbar, trennt sie alle Sitzungen.
+
+**Späterer Umzug auf einen zweiten Host:** `ghostnode voice web install --mumble=voice.example.org:64738 [--mumble-name=voice.example.org]` – die Ziel-Adresse bleibt in `voiceweb.env`. Auf dem Sprachserver dann `autobanSuccessfulConnections=false` selbst setzen und die IP der Brücke im Admin → Sprachräume („Abgleich-Adressen“) eintragen.
+
 ## Feinabstimmung (PHP-FPM und MariaDB)
 
 `ghostnode install` und jedes `ghostnode update` stellen PHP-FPM (Pool `ghostnode`) und MariaDB nach Kernen und RAM ein. Geändert wird nur, wenn sich ein Wert ändert; vorher wird geprüft (`php-fpmX.Y -t`, `mariadbd --help --verbose` bzw. `mysqld --validate-config`). Ist die neue Einstellung ungültig, bleibt der alte Stand. Sicherungen liegen daneben als `*.bak-ghostnode-<Zeit>` (die letzten 3).
