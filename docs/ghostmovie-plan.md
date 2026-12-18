@@ -325,7 +325,7 @@ Gelesen am 2026-12-18 (Seiten per Abruf zusammengefasst, **Zitate unten stammen 
 
 > **Entscheidung der Besitzerin (2026-12-18): GhostMovie bekommt einen 18+-Bereich (P3).** Reihenfolge bleibt: erst P1 (SFW) fertig und live, dann P3 durch Opus (Bau + Prüfung). Feste Bedingungen:
 > - Zugang nur mit **Verified 18+** (`botsso_verified18`, oder manuelle Freigabe der Besitzerin), Opt-in, Not-Aus gilt (außer für die Besitzerin), Recht `movie.adult` vergibt nur die Besitzerin.
-> - **TMDB-`adult`-Titel bleiben gesperrt**, bis TMDB schriftlich zustimmt (die Frage kommt in die Anfrage §4.4 als Punkt 5). Bis dahin besteht der 18+-Bereich aus FSK-18-Titeln (Mainstream) aus TMDB-Altersfreigaben; Inhalte mit pornografischem Charakter nur aus einer anderen, eigens lizenzgeprüften Quelle.
+> - **TMDB-`adult`-Titel (Nachtrag 2026-12-18):** Die TMDB-API-Bedingungen (Stand 20.10.2023, §1 C „Restrictions“) schließen Anwendungen aus, die pornografische Inhalte fördern oder primär dafür genutzt werden. GhostMovie ist ein allgemeines Film-/Serien-/Anime-Portal; 18+ ist ein Nebenbereich (Entscheidung der Besitzerin: „Porno ist kein Hauptding bei uns“). Deshalb dürfen `adult`-Titel **nur im 18+-Bereich** erscheinen – über einen eigenen Schalter, den nur die Besitzerin umlegt (Standard aus), getrennter Cache, nie im SFW-Teil, nie in Suche/Empfehlungen/Feeds/Open-Graph, keine Werbung dafür auf öffentlichen Seiten. Die Anfrage §4.4 (Punkt 5) geht trotzdem raus, damit die Auslegung schriftlich bestätigt ist.
 > - Pornografische Inhalte in Deutschland: Prüfung nach JMStV (geschlossene Benutzergruppe, KJM-anerkannte Altersprüfung) durch die Besitzerin/Fachperson vor Freischaltung.
 > - Texte im 18+-Bereich: Besitzerin mit Grok (Platzhalter, JSON-Editor, Grok-Prompt DE+EN).
 
