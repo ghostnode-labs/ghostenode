@@ -62,9 +62,9 @@ Auslöser: GhostCommunity bemerkt eine Verknüpfung (`gid_who`), „Mit GhostID 
 
 ## 4. Migration
 
-Nur **Site-Migration 19** (Daten): Recht `community.use` für Mitglieder (additiv, idempotent). `SITE_SCHEMA_VERSION` = 19 –
-**beim Zusammenführen mit den Zweigen, die 16–18 belegen, die Blöcke in Nummernfolge halten**: eine Datenbank, die hier schon auf 19
-steht, würde 16–18 sonst überspringen. Keine Schemaänderung an bestehenden Tabellen; `gid_merges` wird bei Bedarf angelegt.
+Nur **Site-Migration 19** (Daten): Recht `community.use` für Mitglieder (additiv, idempotent). `SITE_SCHEMA_VERSION` = 19
+(16 und 17 kommen aus `main`, 18 ist auf einem anderen Zweig vergeben) – **Migration 18 muss vor dem ersten Einspielen dieses Zweigs
+in `main` sein bzw. ihr Block vor 19 stehen**: eine Datenbank, die schon auf 19 steht, würde 18 sonst überspringen. Keine Schemaänderung an bestehenden Tabellen; `gid_merges` wird bei Bedarf angelegt.
 
 ## 5. Offen / unsicher
 
