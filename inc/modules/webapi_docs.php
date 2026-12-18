@@ -47,7 +47,7 @@ function wad_endpoints(): array {
          'res' => '{"post":{"id":13,"text":"…"},"msg":"Gepostet."}'],
         ['m' => 'GET', 'p' => 'presence', 'scope' => 'presence', 'sum' => 'Foren-Kopplung: Name und nur die freigegebenen Profil-Felder; <code>online</code>/<code>vrchat</code> = <code>null</code> heißt „nicht freigegeben“', 'params' => [],
          'res' => '{"id":3,"name":"Luna","profile_url":"https://…/u/luna","online":true,"vrchat":{"name":"Luna"}}'],
-        ['m' => 'POST', 'p' => 'presence/batch', 'scope' => '', 'sum' => 'Wie <code>presence</code> für viele verbundene Konten auf einmal; braucht keinen API-Schlüssel, sondern die <code>gno_…</code>-Token aus „Mit GhostNode anmelden“ (ungültige/widerrufene → <code>null</code>)', 'params' => [
+        ['m' => 'POST', 'p' => 'presence/batch', 'scope' => '', 'sum' => 'Wie <code>presence</code> für viele verbundene Konten auf einmal; braucht keinen API-Schlüssel, sondern die <code>gno_…</code>-Token aus „Mit GhostID anmelden“ (ungültige/widerrufene → <code>null</code>)', 'params' => [
             ['tokens', 'body', 'json', true, 'Liste von Token, höchstens 100', '["gno_…"]']],
          'res' => '{"items":[{"id":3,"online":false},null]}'],
     ];

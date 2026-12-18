@@ -87,7 +87,7 @@ body.a94{padding:0;display:block}
 </section>
 <?php if ($msg !== ''): ?><section class="a94-card sz-xl" role="status"><p class="a94-msg<?php echo $bad ? ' bad' : ''; ?>"><?php echo e($msg); ?></p></section><?php endif; ?>
 <?php if ($vid === ''): ?>
-<section class="a94-card sz-xl"><h2>Kein VRChat-Konto verbunden</h2><p class="a94-muted">18+-Daten gehören zu deinem Nexus-Konto (VRChat-ID). Verbinde VRChat im Dashboard bzw. in VRC Nexus. Daten der NSFW-Galerie dieses Webseiten-Kontos: <?php echo (int)array_sum(array_intersect_key($counts, array_flip(['nsfw_favs', 'nsfw_saved', 'nsfw_age']))); ?> Einträge.</p></section>
+<section class="a94-card sz-xl"><h2>Kein VRChat-Konto verbunden</h2><p class="a94-muted">18+-Daten gehören zu deinem Nexus-Konto (VRChat-ID). Verbinde VRChat im Dashboard bzw. in VRC Nexus. Daten der NSFW-Galerie dieser GhostID: <?php echo (int)array_sum(array_intersect_key($counts, array_flip(['nsfw_favs', 'nsfw_saved', 'nsfw_age']))); ?> Einträge.</p></section>
 <?php endif; ?>
 <section class="a94-card sz-m">
     <h2>🕶 Ein-Klick-Privat (alle Geräte)</h2>

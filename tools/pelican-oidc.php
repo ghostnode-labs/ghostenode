@@ -1,6 +1,6 @@
 <?php
 /**
- * Gameserver-Panel (Pelican) ↔ Webseite – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite):
+ * GhostServers (Pelican) ↔ Webseite – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite):
  *   php tools/pelican-oidc.php ensure --panel-url=https://panel.example.org [--rotate]
  *       legt die OIDC-App „Gameserver-Panel“ an (oder prüft sie), setzt die Panel-Adresse für Widget + Admin.
  *       Ausgabe (JSON, nur stdout → das Root-Script schreibt das Geheimnis nach /etc/ghostnode, nie ins Protokoll):

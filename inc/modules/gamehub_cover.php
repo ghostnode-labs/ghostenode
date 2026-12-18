@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🎮 Game Hub – Titelbild-Quellen (neben dem Steam-Abruf in gamehub.php). Grundsatz bei jeder Quelle: nur der SERVER holt ein Bild einmal
+ * 🎮 GhostGames – Titelbild-Quellen (neben dem Steam-Abruf in gamehub.php). Grundsatz bei jeder Quelle: nur der SERVER holt ein Bild einmal
  * (net_fetch mit fester Adresse und strengem host_ok, Größen-/Typ-/Maß-Prüfung, Stundenbudget, Fehlschlag-Merker), legt es unter
  * data/uploads/gamehub/covers/ ab und liefert es über gamehub.php?cover=Q… selbst aus; Besucher sprechen nie mit einem Dritten.
  * Reihenfolge (gh_cover_response): 1. Upload der Moderation, 2. GOG, 3. Steam, 4. Wikimedia Commons, 5. Platzhalter-SVG.
@@ -129,13 +129,13 @@ function gh_cover_upload(?array $u, int $qid, string $credit, $file, ?Db $db = n
     $dir = gh_cover_dir();
     if (!gh_cover_write($dir . '/q' . $qid . '.jpg', $jpg) || !gh_cover_write($dir . '/q' . $qid . '.json', json_encode(['credit' => $credit, 'by' => (int)$u['id'], 'at' => time()], JSON_UNESCAPED_UNICODE)))
         throw new GhRule('Das Bild konnte nicht gespeichert werden.');
-    audit('Game Hub: Titelbild hochgeladen', 'Q' . $qid . ' – Quelle: ' . $credit, 'info', $u);
+    audit('GhostGames: Titelbild hochgeladen', 'Q' . $qid . ' – Quelle: ' . $credit, 'info', $u);
 }
 function gh_cover_remove(?array $u, int $qid): void {
     $u = gh_cover_mod_only($u, 'Titelbild entfernen');
     if (!gh_cover_up_exists($qid)) throw new GhRule('Für dieses Spiel gibt es kein hochgeladenes Titelbild.');
     @unlink(gh_cover_up_file($qid)); @unlink(gh_cover_up_meta_file($qid));
-    audit('Game Hub: Titelbild entfernt', 'Q' . $qid, 'info', $u);
+    audit('GhostGames: Titelbild entfernt', 'Q' . $qid, 'info', $u);
 }
 
 // ---------------------------------------------------------------- Quellen je Spiel (in der Reihenfolge des Abrufs)

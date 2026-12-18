@@ -41,7 +41,7 @@ try {
     }
     $u = acc_by_discord((string)$me['id']);
     if (!$u) {
-        if (!acc_open()) $back('admin.php', 'Mit diesem Discord-Konto ist noch kein GhostNode-Konto verknüpft. Melde dich an und verknüpfe Discord unter „Mein Konto“' . (acc_reg_mode() === 'invite' ? ' – oder registriere dich mit einem Einladungscode.' : '.'));
+        if (!acc_open()) $back('admin.php', 'Mit diesem Discord-Konto ist noch keine GhostID verknüpft. Melde dich an und verknüpfe Discord unter „Mein Konto“' . (acc_reg_mode() === 'invite' ? ' – oder registriere dich mit einem Einladungscode.' : '.'));
         $u = acc_create_from_discord($me);
         $new = true;
     } else {

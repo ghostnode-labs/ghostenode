@@ -14,8 +14,8 @@ const SITENAV_SKIP = ['index.php', 'p.php', 'cron.php', 'session.php', 'toyrelay
 // [Ziel, Symbol, Name, nötiges Recht]; Ziel „@social“/„@panel“ = eigener Dienst (Adresse aus der OIDC-App, siehe sitenav_service_urls()).
 // 💬 GhostChat (Matrix): gut sichtbar direkt nach dem Dashboard – nur mit Recht chat.access und eingerichtetem Dienst (ghostnode matrix install).
 const SITENAV_MAIN_USER = [
-    ['dashboard.php', '🧭', 'Dashboard', null], ['@chat', '💬', 'GhostChat', 'chat.access'], ['nexus.php', '🥽', 'VRC Nexus', 'vrcx.access'], ['@social', '🐘', 'Sozial', 'social.access'],
-    ['@panel', '🎮', 'Panel', 'panel.access'], ['downloads.php', '⬇', 'Downloads', null], ['events.php', '🗓️', 'Events', null],
+    ['dashboard.php', '🧭', 'Dashboard', null], ['@chat', '💬', 'GhostChat', 'chat.access'], ['nexus.php', '🥽', 'VRC Nexus', 'vrcx.access'], ['@social', '🐘', 'GhostSocials', 'social.access'],
+    ['@panel', '🎮', 'GhostServers', 'panel.access'], ['downloads.php', '⬇', 'Downloads', null], ['events.php', '🗓️', 'Events', null],
 ];
 const SITENAV_MAIN_GUEST = [['downloads.php', '⬇', 'Downloads', null], ['market.php', '🧩', 'Marktplatz', null], ['events.php', '🗓️', 'Events', null], ['changelog.php', '📜', 'Changelog', null]];
 /** Kompatibel: alle Ziele, die je in der Leiste stehen können */
@@ -46,7 +46,7 @@ const SITENAV_GROUP_OTHER = ['📁', 'Weitere Seiten', 'Eigene Seiten und alles 
 const SITENAV_NOT_IN_MORE = ['index.php', 'admin.php', 'postfach.php', 'pma.php', 'ap.php'];
 /** Kurze Beschreibung je Kachel (sonst die gekürzte Beschreibung aus der Seitenverwaltung) */
 const SITENAV_SHORT = [
-    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen', '@pixel' => 'Fotos teilen (Pixelfed)', '@chat' => 'Gruppenchats, verschlüsselt',
+    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Kurze Beiträge im Fediverse (Mastodon)', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen', '@pixel' => 'Fotos teilen (Pixelfed)', '@chat' => 'Gruppenchats, verschlüsselt',
     'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Wer ist wer in der Community', 'contests.php' => 'Mitmachen, einreichen, abstimmen',
     'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'avatarbasen.php' => 'Avatar-Basen und Favoriten', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten', 'socialbot.php' => 'Beiträge für Instagram, Mastodon, Telegram',
     'furhub.php' => 'Fursona, Spiele, Cons, Stammtische, Shops', 'medien.php' => 'Bilder und GIFs durchsuchen', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
@@ -129,14 +129,14 @@ function sitenav_model(?array $u): array {
         if (isset($known[$k]) || isset($cand[$k]) || !isset(PAGE_DEFAULTS[$k]) || PAGE_DEFAULTS[$k][4] !== 'public' || !is_file(APP_ROOT . '/' . $k)) continue;
         $cand[$k] = ['href' => $k, 'icon' => PAGE_DEFAULTS[$k][1], 'title' => PAGE_DEFAULTS[$k][0], 'desc' => PAGE_DEFAULTS[$k][2], 'lock' => false, 'private' => false];
     }
-    // 📝 Dokumente (CryptPad): nur mit Recht docs.access und eingerichtetem Dienst (Adresse aus der OIDC-App, sitenav_service_urls())
-    if ($u && ($t = sitenav_target('@docs', 'docs.access', $u)) !== '') $cand['@docs'] = ['href' => $t, 'icon' => '📝', 'title' => 'Dokumente', 'desc' => 'Ende-zu-Ende-verschlüsselte Texte, Tabellen und Whiteboards (CryptPad)', 'lock' => false, 'private' => false];
+    // 📝 GhostPad (CryptPad): nur mit Recht docs.access und eingerichtetem Dienst (Adresse aus der OIDC-App, sitenav_service_urls())
+    if ($u && ($t = sitenav_target('@docs', 'docs.access', $u)) !== '') $cand['@docs'] = ['href' => $t, 'icon' => '📝', 'title' => 'GhostPad', 'desc' => 'Ende-zu-Ende-verschlüsselte Texte, Tabellen und Whiteboards (CryptPad)', 'lock' => false, 'private' => false];
     // 📸 Bilder (Pixelfed): nur mit Recht pixelfed.access und eingerichtetem Dienst (Adresse aus der OIDC-App „pixelfed“)
-    if ($u && ($t = sitenav_target('@pixel', 'pixelfed.access', $u)) !== '') $cand['@pixel'] = ['href' => $t, 'icon' => '📸', 'title' => 'Bilder', 'desc' => 'Fotos teilen – jugendfrei, mit dem GhostNode-Konto (Pixelfed)', 'lock' => false, 'private' => false];
+    if ($u && ($t = sitenav_target('@pixel', 'pixelfed.access', $u)) !== '') $cand['@pixel'] = ['href' => $t, 'icon' => '📸', 'title' => 'GhostPictures', 'desc' => 'Fotos teilen – jugendfrei, mit der GhostID (Pixelfed)', 'lock' => false, 'private' => false];
     // 🔞 Darkroom: nur, wenn das Tor diese Person jetzt einlassen würde (inc/modules/darkroom.php dr_link_url, auch Sperre hart/weich) – sonst nicht im HTML
     if ($u && (in_array('darkroom.access', (array)($u['permissions'] ?? []), true) || setting('darkroom_sperre', 'hart') === 'weich')) {
         require_once __DIR__ . '/../modules/darkroom.php';
-        if (($t = dr_link_url($u)) !== '') $cand['@darkroom'] = ['href' => $t, 'icon' => '🔞', 'title' => 'Darkroom', 'desc' => 'Geschützter Bereich nur für verifizierte Erwachsene', 'lock' => false, 'private' => false];
+        if (($t = dr_link_url($u)) !== '') $cand['@darkroom'] = ['href' => $t, 'icon' => '🔞', 'title' => 'GhostStrip', 'desc' => 'Geschützter Bereich nur für verifizierte Erwachsene', 'lock' => false, 'private' => false];
     }
     $cand += ['wiki.php' =>['href' => 'wiki.php', 'icon' => '📚', 'title' => 'Steckbriefe', 'desc' => '', 'lock' => false, 'private' => false]];
     // Einträge der Leiste stehen in „Mehr“ nur als Doppel (sichtbar, wenn sie bei Platzmangel aus der Leiste wandern)

@@ -11,7 +11,7 @@
  * (Der Obsidian-Vault-MCP auf mcp.<domain>/mcp – server/mcpvault – bleibt davon unberührt.)
  *
  * Diese Datei ist der Anmelde-Teil: eigener OAuth-2.1-Autorisierungsserver NUR für diese Endpunkte (Aussteller https://<domain>/mcp), getrennt
- * vom bestehenden „Mit GhostNode anmelden“ (oauth.php/oidc.php), damit dort nichts verändert wird.
+ * vom bestehenden „Mit GhostID anmelden“ (oauth.php/oidc.php), damit dort nichts verändert wird.
  * Umgesetzt nach (gelesen, eigene Umsetzung, kein fremder Code):
  *   - MCP Authorization, Stand 2025-11-25 (dem Stand, dem Claude laut Doku folgt) und 2026-07-28 (aktuell; DCR dort „deprecated“, bleibt erlaubt)
  *     https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization · …/2026-07-28/basic/authorization(/…)

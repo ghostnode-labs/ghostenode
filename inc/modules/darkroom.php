@@ -5,7 +5,7 @@
  *
  * Grundsatz: JEDE Anfrage an darkroom.<domain> (Seiten, API, OAuth, Medien unter storage/, Profilbilder, RSS, .well-known, ActivityPub)
  * prüft nginx mit auth_request gegen dieses Tor (tools/darkroom-tor.php, läuft im PHP-Pool der Webseite). Das Tor schützt auch ein
- * unverändertes Pixelfed – „Mit GhostNode anmelden“ in Pixelfed (OIDC-App „darkroom“, Recht darkroom.access) ist nur die zweite Schicht.
+ * unverändertes Pixelfed – „Mit GhostID anmelden“ in Pixelfed (OIDC-App „darkroom“, Recht darkroom.access) ist nur die zweite Schicht.
  *
  * Ablauf (das Sitzungs-Cookie der Webseite gilt nur für <domain> – darkroom.<domain> bekommt es nie):
  *   1. darkroom.<domain>/… ohne gültige Tor-Sitzung → nginx 401 → „start“ → 302 https://<domain>/darkroom-gate.php?r=<Pfad>

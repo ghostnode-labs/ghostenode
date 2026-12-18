@@ -411,7 +411,7 @@ function vrc_migrate(PDO $db): void {
     ");
     }
     if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 24) {
-        // Besitzerin 2026-12-11 „Mit GhostNode verbinden“: Geräte-Tokens merken, über welches GhostNode-Konto sie entstanden sind (gn_uid),
+        // Besitzerin 2026-12-11 „Mit GhostID verbinden“: Geräte-Tokens merken, über welche GhostID sie entstanden sind (gn_uid),
         // damit Trennen/Sperren/Lösen sie widerruft. Alte Geräte behalten 0 (bleiben gültig). Nur Zusatz, idempotent.
         if (!in_array('gn_uid', db_columns($db, 'nexus_devices'), true)) $db->exec('ALTER TABLE nexus_devices ADD COLUMN gn_uid INTEGER NOT NULL DEFAULT 0');
         $db->exec("
@@ -443,8 +443,8 @@ function vrc_migrate(PDO $db): void {
     if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 26) {
         // (Nummer 26: Migration 25 gehört zu Paket B „Foto-Alben“ – beim Zusammenführen muss der Block „< 25“ in dieser Datei VOR diesem stehen.)
         // 9.9 Nachrichten an VRChat-Nutzer ohne Nexus (nexuschat.php a=wait_*): der Server merkt sich NUR „A wartet auf B“ – nie Inhalt.
-        // Die Nachricht bleibt verschlüsselt auf dem Gerät des Absenders und geht erst E2E raus, wenn B über GhostNode verbunden ist und annimmt.
-        // state: wait (offen) · ok (angenommen, acc_gn = GhostNode-Konto, das angenommen hat) · no (abgelehnt/blockiert – Absender sieht weiter „wartet“).
+        // Die Nachricht bleibt verschlüsselt auf dem Gerät des Absenders und geht erst E2E raus, wenn B über GhostID verbunden ist und annimmt.
+        // state: wait (offen) · ok (angenommen, acc_gn = GhostID, das angenommen hat) · no (abgelehnt/blockiert – Absender sieht weiter „wartet“).
         // chat_blocks: wer wen blockiert (gilt auch für normale Chat-Nachrichten). Nur Zusätze, idempotent.
         $db->exec("
         CREATE TABLE IF NOT EXISTS chat_wait (id INTEGER PRIMARY KEY AUTOINCREMENT, from_uid TEXT NOT NULL, to_uid TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'wait',
@@ -458,7 +458,7 @@ function vrc_migrate(PDO $db): void {
     ");
         // sender_dropped = 1: Absender hat einen Grabstein (abgelehnt/blockiert) zurückgezogen – für ihn sieht es aus wie gelöscht
         if (!in_array('sender_dropped', db_columns($db, 'chat_wait'), true)) $db->exec('ALTER TABLE chat_wait ADD COLUMN sender_dropped INTEGER NOT NULL DEFAULT 0');
-        // Chat-Geräte merken, über welches GhostNode-Konto (Geräte-Token) sie angemeldet wurden – Warte-Zustellung nur an Geräte des annehmenden Kontos.
+        // Chat-Geräte merken, über welche GhostID (Geräte-Token) sie angemeldet wurden – Warte-Zustellung nur an Geräte des annehmenden Kontos.
         // Alte Geräte behalten 0 (normaler Chat unverändert). Nur Zusatz, idempotent.
         if (!in_array('gn_uid', db_columns($db, 'chat_devices'), true)) $db->exec('ALTER TABLE chat_devices ADD COLUMN gn_uid INTEGER NOT NULL DEFAULT 0');
         $db->exec("
@@ -575,8 +575,8 @@ function vrc_verify_2fa(array &$cookies, string $type, string $code): array {
     return $user;
 }
 
-/** Meldung, wenn ein VRChat-Konto schon an einem anderen GhostNode-Konto hängt (Besitzerin 2026-12-11: pro VRChat-Konto eine Verbindung) */
-const VRC_TAKEN_MSG = 'Dieses VRChat-Konto ist schon mit einem anderen GhostNode-Konto verbunden. Pro VRChat-Konto ist nur ein GhostNode-Konto möglich – melde dich mit jenem Konto an und trenne dort die Verbindung, oder wende dich an das Team.';
+/** Meldung, wenn ein VRChat-Konto schon an einer anderen GhostID hängt (Besitzerin 2026-12-11: pro VRChat-Konto eine Verbindung) */
+const VRC_TAKEN_MSG = 'Dieses VRChat-Konto ist schon mit einer anderen GhostID verbunden. Pro VRChat-Konto ist nur eine GhostID möglich – melde dich mit jenem Konto an und trenne dort die Verbindung, oder wende dich an das Team.';
 /** Dashboard-Benutzer, die mit dieser VRChat-ID verbunden sind (Groß/Kleinschreibung egal; Altbestand kann mehrere haben) */
 function vrc_users_for(string $vrc_id): array {
     $vrc_id = strtolower(trim($vrc_id));
@@ -585,7 +585,7 @@ function vrc_users_for(string $vrc_id): array {
     $st->execute([$vrc_id]);
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 }
-/** Altbestand: VRChat-IDs, die an mehr als einem GhostNode-Konto hängen → [vrc_id => [user_id, …]] (für die Verwaltung) */
+/** Altbestand: VRChat-IDs, die an mehr als einer GhostID hängen → [vrc_id => [user_id, …]] (für die Verwaltung) */
 function vrc_duplicates(): array {
     $out = [];
     foreach (vrc_db()->query('SELECT LOWER(vrc_id) AS v, user_id FROM accounts WHERE LOWER(vrc_id) IN (SELECT LOWER(vrc_id) FROM accounts GROUP BY LOWER(vrc_id) HAVING COUNT(*) > 1) ORDER BY LOWER(vrc_id), user_id')->fetchAll(PDO::FETCH_ASSOC) as $r)
@@ -594,7 +594,7 @@ function vrc_duplicates(): array {
 }
 
 function vrc_save_account(int $uid, array $user, array $cookies): void {
-    // Besitzerin 2026-12-11: ein GhostNode-Konto je VRChat-Konto – hängt die ID schon an einem ANDEREN Konto, nichts überschreiben
+    // Besitzerin 2026-12-11: eine GhostID je VRChat-Konto – hängt die ID schon an einem ANDEREN Konto, nichts überschreiben
     $vid = (string)($user['id'] ?? '');
     if (array_diff(vrc_users_for($vid), [$uid])) throw new RuntimeException(VRC_TAKEN_MSG);
     $st = vrc_db()->prepare('SELECT * FROM accounts WHERE user_id = ?');
@@ -616,7 +616,7 @@ function vrc_save_account(int $uid, array $user, array $cookies): void {
         } else vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
         throw new RuntimeException(VRC_TAKEN_MSG);
     }
-    // Anderes VRChat-Konto als vorher? Dann alte Freunde/Verlauf nicht vermischen – und über GhostNode verbundene Nexus-Geräte des alten widerrufen
+    // Anderes VRChat-Konto als vorher? Dann alte Freunde/Verlauf nicht vermischen – und über GhostID verbundene Nexus-Geräte des alten widerrufen
     $known = vrc_db()->prepare('SELECT COUNT(*) FROM friends WHERE user_id = ?');
     $known->execute([$uid]);
     if (($prev && $prev !== $vid) || (!$prev && (int)$known->fetchColumn() > 0 && setting('vrc_last_' . $uid) !== $vid)) {
@@ -627,7 +627,7 @@ function vrc_save_account(int $uid, array $user, array $cookies): void {
 }
 
 /**
- * Nexus-Geräte widerrufen, die über „Mit GhostNode verbinden“ mit diesem GhostNode-Konto entstanden sind (gn_uid) – bei Trennen
+ * Nexus-Geräte widerrufen, die über „Mit GhostID verbinden“ mit dieser GhostID entstanden sind (gn_uid) – bei Trennen
  * von VRChat, Lösen einer doppelten Verbindung, Sperren/Löschen des Kontos. $vid leer = alle VRChat-IDs dieses Kontos.
  * Alte Geräte (gn_uid = 0, früher über die Bio verbunden) bleiben. → Anzahl widerrufen
  */
@@ -637,7 +637,7 @@ function vrc_nexus_revoke_gn(int $uid, string $vid = ''): int {
         $st = $vid === '' ? vrc_db()->prepare('DELETE FROM nexus_devices WHERE gn_uid = ?') : vrc_db()->prepare('DELETE FROM nexus_devices WHERE gn_uid = ? AND LOWER(vrc_id) = ?');
         $st->execute($vid === '' ? [$uid] : [$uid, strtolower($vid)]);
         $n = $st->rowCount();
-        // 9.9: Chat-Geräte, die über dieses GhostNode-Konto angemeldet wurden, verlieren ebenfalls ihre Gültigkeit (Warte-Zustellung, Briefkasten)
+        // 9.9: Chat-Geräte, die über diese GhostID angemeldet wurden, verlieren ebenfalls ihre Gültigkeit (Warte-Zustellung, Briefkasten)
         try {
             $cd = $vid === '' ? vrc_db()->prepare('SELECT device_id FROM chat_devices WHERE gn_uid = ?') : vrc_db()->prepare('SELECT device_id FROM chat_devices WHERE gn_uid = ? AND LOWER(vrc_id) = ?');
             $cd->execute($vid === '' ? [$uid] : [$uid, strtolower($vid)]);
@@ -664,7 +664,7 @@ function vrc_disconnect(int $uid, bool $remote = true): void {
     if ($a && $remote && $a['cookie_jar']) { try { vrc_http($a['cookie_jar'], 'PUT', '/logout'); } catch (Throwable $e) {} }
     if ($a) { try { require_once __DIR__ . '/dcsync.php'; dcs_forget_vrc((string)$a['vrc_id']); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand/Vermerke dieser VRChat-ID */ } }
     vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
-    if ($a) vrc_nexus_revoke_gn($uid, (string)$a['vrc_id']);   // über GhostNode verbundene Nexus-Geräte dieses VRChat-Kontos sind damit ungültig
+    if ($a) vrc_nexus_revoke_gn($uid, (string)$a['vrc_id']);   // über GhostID verbundene Nexus-Geräte dieses VRChat-Kontos sind damit ungültig
 }
 
 /** API-Aufruf im Namen des verbundenen Kontos; bei abgelaufener Sitzung VrcAuthError */

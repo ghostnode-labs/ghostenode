@@ -1,6 +1,6 @@
 <?php
 /**
- * 🔗 „Mit GhostNode anmelden“ (8.1) – OAuth 2.0 (Autorisierungscode + PKCE) für Fremd-Apps.
+ * 🔗 „Mit GhostID anmelden“ (8.1) – OAuth 2.0 (Autorisierungscode + PKCE) für Fremd-Apps.
  *   oauth.php?r=authorize   Zustimmungs-Seite (angemeldet)
  *   oauth.php?r=token       POST: code → access_token (ein API-Schlüssel „gno_…“, nur als SHA-256 gespeichert)
  *   oauth.php?r=userinfo    GET mit Bearer: id, Name, Anzeigename

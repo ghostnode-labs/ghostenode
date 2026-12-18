@@ -1,8 +1,8 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🎮 Game Hub – Spiele-Datenbank (Wikidata, CC0), Neuerscheinungen, News, Gratis-Spiele, Cheats & Codes (Community), Merkliste.
- * <title>Game Hub</title>
+ * 🎮 GhostGames – Spiele-Datenbank (Wikidata, CC0), Neuerscheinungen, News, Gratis-Spiele, Cheats & Codes (Community), Merkliste.
+ * <title>GhostGames</title>
  *   gamehub.php                      Start: Suche + Karten (Termine, News, Gratis-Spiele, neueste Cheats, Merkliste, Prüf-Warteschlange)
  *   gamehub.php?q=…&platform=…       Suche mit Filtern (Titel, Plattform, Genre, Jahr, Einzelspieler), seitenweise
  *   gamehub.php?g=Q12345             Spiel: Fakten, News, Cheats & Codes, Links, Merken
@@ -378,7 +378,7 @@ if (isset($_GET['g'])) {
     gh_head((string)$g['title'], 'Spiel-Datenbank: Fakten, News, Cheats und Codes zu ' . $g['title']);
     $watching = $me ? gh_watching((int)$me['id'], $qid) : false;
     $other = $g['title_en'] !== '' && $g['title_de'] !== '' && $g['title_en'] !== $g['title_de'] ? ($g['title'] === $g['title_de'] ? $g['title_en'] : $g['title_de']) : '';
-    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="gh-hero"><div class="gh-coverbox">' . gh_cover_html($g, 'big') . gh_cover_credit_html($g) . gh_cover_admin_html($g, $me, $self) . '</div><div><div class="cm-eyebrow">Game Hub</div><h1 data-no-i18n>' . e($g['title']) . '</h1>'
+    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="gh-hero"><div class="gh-coverbox">' . gh_cover_html($g, 'big') . gh_cover_credit_html($g) . gh_cover_admin_html($g, $me, $self) . '</div><div><div class="cm-eyebrow">GhostGames</div><h1 data-no-i18n>' . e($g['title']) . '</h1>'
         . ($other !== '' ? '<p class="cm-lead" data-no-i18n>' . e($other) . '</p>' : '')
         . '<div class="cm-row" style="margin-top:10px"><span class="cm-chip" data-no-i18n>' . e(gh_date_label($g)) . '</span>'
         . ((int)$g['solo'] === 1 ? '<span class="cm-chip on">Einzelspieler</span>' : '') . ((int)$g['multi'] === 1 ? '<span class="cm-chip">Mehrspieler</span>' : '')
@@ -431,8 +431,8 @@ $f = gh_filter($_GET);
 $searching = $f['q'] !== '' || $f['platform'] || $f['genre'] || $f['year'] || $f['solo'] !== '' || isset($_GET['page']) || isset($_GET['sort']);
 $stats = gh_stats();
 $facets = $stats['games'] > 0 ? gh_facets() : ['platform' => [], 'genre' => [], 'year_min' => 0, 'year_max' => 0];
-gh_head('Game Hub', 'Spiele-Datenbank mit Neuerscheinungen, News, Gratis-Spielen, Cheats und Codes – Daten von Wikidata (CC0).');
-echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Spiele</div><h1>🎮 Game Hub</h1>'
+gh_head('GhostGames', 'Spiele-Datenbank mit Neuerscheinungen, News, Gratis-Spielen, Cheats und Codes – Daten von Wikidata (CC0).');
+echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Spiele</div><h1>🎮 GhostGames</h1>'
     . '<p class="cm-lead">Die Spiele-Datenbank der Community: Erscheinungstermine, News, Gratis-Spiele sowie Cheats und Codes für Einzelspieler-Spiele – ohne Werbung, ohne Tracking.</p>'
     . '<form method="GET" class="gh-search" role="search"><div class="gh-q"><label class="field" for="gh-q">Titel</label><input id="gh-q" type="search" name="q" value="' . e($f['q']) . '" maxlength="' . GH_MAX_Q . '" placeholder="Spiel suchen …"></div>'
     . '<div><label class="field" for="gh-pl">Plattform</label><select id="gh-pl" name="platform"><option value="">Alle</option>';

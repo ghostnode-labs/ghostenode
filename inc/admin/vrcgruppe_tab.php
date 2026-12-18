@@ -132,7 +132,7 @@ function admin_vg_view(?array $me = null): void {
         . '<fieldset><legend>📥 Beitrittsanfragen</legend>' . $chk('f_requests', $c['features']['requests'], 'Anfragen abrufen und bewerten')
         . $chk('f_auto_accept', $c['features']['auto_accept'], 'Eindeutige Treffer automatisch annehmen (nie automatisch ablehnen)')
         . $num('every_requests', (int)$c['every']['requests'], 10, 1440, 'alle (Minuten, mind. 10)')
-        . '<p class="small muted">Immer Pflicht: verknüpftes GhostNode-Konto (aktiv), nicht auf Bann- oder Warnliste.</p>'
+        . '<p class="small muted">Immer Pflicht: verknüpfte GhostID (aktiv), nicht auf Bann- oder Warnliste.</p>'
         . '<label class="vg-chk">Vertrauensstufe <select name="min_trust"' . $dis . '>' . $trust . '</select></label>'
         . $num('min_age_days', (int)$c['criteria']['min_age_days'], 0, 3650, 'VRChat-Konto mindestens (Tage, 0 = egal)') . '</fieldset>'
         . '<fieldset><legend>📅 Events</legend>' . $chk('f_events', $c['features']['events'], 'Freigegebene Termine in den Gruppenkalender übernehmen (Zeiten und Absagen werden gespiegelt, Textänderungen erst nach neuer Freigabe; ausschalten löscht übertragene Events)')
@@ -145,7 +145,7 @@ function admin_vg_view(?array $me = null): void {
         . $chk('f_dcsync_write', $c['features']['dcsync_write'], 'Auch Discord → VRChat: Gruppenrollen ohne Moderationsrechte vergeben/entfernen (Gruppenkonto braucht „group-roles-assign“)')
         . '<label class="field" for="vg-dcg">Erlaubte Discord-Server (IDs, durch Komma oder Zeilen getrennt)</label><textarea id="vg-dcg" name="dc_guilds" rows="2" spellcheck="false" placeholder="leer = nur der Server der Webseite (' . e((string)setting('discord_guild', '–')) . ')"' . $dis . '>' . e(implode("\n", (array)($c['dc_guilds'] ?? []))) . '</textarea>'
         . '<p class="small muted">Nur auf diesen Servern laufen Gruppen-Abgleich, Supporter-Rolle und der Warnlisten-Hinweis beim Beitritt.</p>'
-        . '<p class="small muted">Nur Personen mit GhostNode-Konto, verknüpftem Discord UND VRChat, die es nicht abgeschaltet haben. Nie Kicken/Bannen, nie Rollen mit Moderationsrechten, nie 18+. Einrichten im Bot-Dashboard (Reiter „🥽 Nexus & VRChat“) mit Recht „' . VG_PERM_MOD . '“ – Einschalten erst nach Probelauf.</p></fieldset>'
+        . '<p class="small muted">Nur Personen mit GhostID, verknüpftem Discord UND VRChat, die es nicht abgeschaltet haben. Nie Kicken/Bannen, nie Rollen mit Moderationsrechten, nie 18+. Einrichten im Bot-Dashboard (Reiter „🥽 Nexus & VRChat“) mit Recht „' . VG_PERM_MOD . '“ – Einschalten erst nach Probelauf.</p></fieldset>'
         . '<fieldset><legend>⚙ Allgemein</legend>' . $num('budget', (int)$c['budget'], 5, VG_BUDGET_MAX, 'API-Aufrufe je Stunde höchstens')
         . $chk('notify_push', $c['notify_push'], 'Bei abgelaufener Sitzung zusätzlich Push an mein Gerät (falls eingerichtet)')
         . $chk('adult_group', $c['adult_group'], '🔞 Diese Gruppe ist eine 18+-Gruppe (dann nur mit „Verified 18+“ automatisch annehmen)')

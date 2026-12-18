@@ -22,7 +22,7 @@
  *      Nummer, sonst 403), 🔞-Räume (Ausschluss-Liste des Servers + chat18_rooms + Zustand dev.ghostnode-labs.adult) werden aus Listen
  *      gefiltert und als Ziel abgelehnt – nur die Besitzerin, wenn sie selbst durchs Darkroom-Tor kommt, sieht sie. Liste nicht lesbar →
  *      Raum-Funktionen ganz gesperrt (fail closed). Admin-Rechte in Synapse vergibt nur der Abgleich (nie über diese Oberfläche), das
- *      System-Konto ist unantastbar, neue Konten entstehen nur über „Mit GhostNode anmelden“. Jeder Aufruf landet im Audit-Log
+ *      System-Konto ist unantastbar, neue Konten entstehen nur über „Mit GhostID anmelden“. Jeder Aufruf landet im Audit-Log
  *      (Methode + Pfad, 🔞-Raum-IDs maskiert; volle Angabe nur im 18+-Protokoll).
  * Fail closed: fehlt/unsicher die Einstellung, Fehler in Datenbank oder Prüfung → kein Zugang.
  */
@@ -191,7 +191,7 @@ function mxa_deny_reason(?array $u): string {
 
 /**
  * Wäre dieses Konto nach dem Abgleich Synapse-Admin? '' = ja, sonst Grund. Ohne Synapse-Admin scheitert jede Anmeldung im GhostChat-Admin –
- * darum lässt das Tor nur durch, wen auch der Abgleich zum Synapse-Admin macht (sonst verwirrender Fehler erst nach „Mit GhostNode anmelden“).
+ * darum lässt das Tor nur durch, wen auch der Abgleich zum Synapse-Admin macht (sonst verwirrender Fehler erst nach „Mit GhostID anmelden“).
  * Gleiche Bedingung wie der Abgleich (Besitzerin 2026-12-13, Entscheidung „A“; tools/sso-admin.php ssoa_subs + ssoa_matrix_admin_ok):
  *   - Name auf der RootAdmin-Liste des Servers (/etc/ghostnode/superusers – nur diese Liste geht in den Abgleich, die Besitzerin-Eintragung
  *     /etc/ghostnode/besitzerin bisher nicht; nimmt der Abgleich sie auf, hier roles_is_superuser($u) statt der Liste prüfen)
@@ -485,7 +485,7 @@ function mxa_token_owner(array $c, string $token, int $uid, ?string $mxid = null
     return '';
 }
 
-/** Webseiten-Konto (OIDC-Kennung) eines Matrix-Kontos laut Synapse-Antwort → Konto-Nummer oder 0 */
+/** GhostID (OIDC-Kennung) eines Matrix-Kontos laut Synapse-Antwort → Konto-Nummer oder 0 */
 function mxa_target_sub(array $c, array $cur): int {
     foreach ((array)($cur['external_ids'] ?? []) as $x)
         if (is_array($x) && ($x['auth_provider'] ?? null) === $c['idp'] && preg_match('/^[1-9][0-9]{0,11}$/', (string)($x['external_id'] ?? ''))) return (int)$x['external_id'];
@@ -506,7 +506,7 @@ function mxa_target_guard(array $c, array $u, array $cur, string $target, string
     return '';
 }
 
-/** Entsperren/Wieder-Aktivieren erlaubt? '' = ja: verknüpftes Webseiten-Konto aktiv, nicht abgelaufen/gebannt, Recht chat.access. Fehler → nein. */
+/** Entsperren/Wieder-Aktivieren erlaubt? '' = ja: verknüpfte GhostID aktiv, nicht abgelaufen/gebannt, Recht chat.access. Fehler → nein. */
 function mxa_unlock_reason(array $c, array $cur): string {
     $no = 'Entsperren nur für Konten, die GhostChat laut Webseite nutzen dürfen (aktiv, nicht gebannt, Recht „💬 GhostChat“) – sonst sperrt der Abgleich sie ohnehin wieder. Bann/Recht auf der Webseite ändern.';
     try {
@@ -633,7 +633,7 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
         $j = json_decode($body, true);
         if (!is_array($j) || ($j['type'] ?? null) !== 'm.login.token' || !is_string($j['token'] ?? null) || strlen($j['token']) > 512) {
             mxa_audit($u, $method, $logPath, '', 403, [], 'nur m.login.token');
-            return mxa_deny(403, 'Anmeldung nur über „Mit GhostNode anmelden“ (SSO).');
+            return mxa_deny(403, 'Anmeldung nur über „Mit GhostID anmelden“ (SSO).');
         }
         $send = ['type' => 'm.login.token', 'token' => $j['token'], 'initial_device_display_name' => 'GhostChat-Admin (Synapse Admin)'];
         if (is_string($j['device_id'] ?? null) && preg_match('/^[A-Za-z0-9._~+=-]{1,255}$/', $j['device_id'])) $send['device_id'] = $j['device_id'];
@@ -645,7 +645,7 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
         if ($mx === '') {
             if ($nt !== '') mxa_http($c, 'POST', '/_matrix/client/v3/logout', $nt, '{}');   // Token sofort ungültig machen
             mxa_audit($u, $method, $logPath, '', 403, [], 'Matrix-Konto passt nicht / kein Synapse-Admin');
-            return mxa_deny(403, 'Dieses Matrix-Konto gehört nicht zu deiner GhostNode-Anmeldung oder ist (noch) kein Synapse-Admin (Abgleich alle 5 min, nur RootAdmins).');
+            return mxa_deny(403, 'Dieses Matrix-Konto gehört nicht zu deiner GhostID-Anmeldung oder ist (noch) kein Synapse-Admin (Abgleich alle 5 min, nur RootAdmins).');
         }
         site_db()->prepare('UPDATE mxa_sessions SET tok = ?, mxid = ? WHERE id = ?')->execute([hash('sha256', $nt), $mx, $s['id']]);
         mxa_audit($u, $method, $logPath, '', 200, [], 'angemeldet als ' . $mx);
@@ -662,7 +662,7 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
     $myMx = (string)$s['mxid'];
     if (!hash_equals((string)$s['tok'], $th)) {
         $mx = mxa_token_owner($c, $tok, $uid);
-        if ($mx === '') { mxa_audit($u, $method, $logPath, $query, 403, [], 'Token gehört nicht zur Anmeldung'); return mxa_deny(403, 'Dieses Matrix-Konto gehört nicht zu deiner GhostNode-Anmeldung.'); }
+        if ($mx === '') { mxa_audit($u, $method, $logPath, $query, 403, [], 'Token gehört nicht zur Anmeldung'); return mxa_deny(403, 'Dieses Matrix-Konto gehört nicht zu deiner GhostID-Anmeldung.'); }
         site_db()->prepare('UPDATE mxa_sessions SET tok = ?, mxid = ? WHERE id = ?')->execute([$th, $mx, $s['id']]);
         $myMx = $mx;
     }
@@ -689,7 +689,7 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
         $j = json_decode($body, true);
         if (!is_array($j) || strlen($body) > MXA_BODY_MAX) { mxa_audit($u, $method, $logPath, '', 400, []); return mxa_deny(400, 'Ungültige Angaben.', 'M_BAD_JSON'); }
         [$st, $b] = mxa_http($c, 'GET', '/_synapse/admin/v2/users/' . rawurlencode($par['user']), $tok, null);
-        if ($st === 404) { mxa_audit($u, $method, $logPath, '', 403, [], 'Konto anlegen'); return mxa_deny(403, 'Neue Konten entstehen nur über „Mit GhostNode anmelden“.'); }
+        if ($st === 404) { mxa_audit($u, $method, $logPath, '', 403, [], 'Konto anlegen'); return mxa_deny(403, 'Neue Konten entstehen nur über „Mit GhostID anmelden“.'); }
         $cur = $st === 200 ? json_decode($b, true) : null;
         if (!is_array($cur)) { mxa_audit($u, $method, $logPath, '', $st ?: 502, []); return [$st ?: 502, ['Content-Type: application/json', 'Cache-Control: no-store'], $st ? $b : '{}']; }
         if (array_key_exists('admin', $j) && (bool)$j['admin'] !== (bool)($cur['admin'] ?? false)) {

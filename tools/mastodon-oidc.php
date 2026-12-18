@@ -6,7 +6,7 @@
  *       https://social.<domain>/auth/auth/openid_connect/callback (Mastodon: OmniAuth OpenID Connect).
  *       Ausgabe (JSON, nur stdout → das Root-Script schreibt das Geheimnis nach /etc/ghostnode/mastodon.env, nie ins Protokoll):
  *       {"client_id": "gnc_…", "secret": "gns_…" | "", "created": true|false}
- *   php tools/mastodon-oidc.php remove     App löschen (alle Mastodon-Anmeldungen über GhostNode widerrufen)
+ *   php tools/mastodon-oidc.php remove     App löschen (alle Mastodon-Anmeldungen über GhostID widerrufen)
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 chdir(dirname(__DIR__));

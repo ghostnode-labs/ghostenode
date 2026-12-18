@@ -7,7 +7,7 @@
  * ohne Gegenleistung (inc/modules/kofirole.php vergibt nur noch das Dank-Abzeichen „Supporter“, ohne Rechte und ohne Vorteile).
  *
  * Zwei Arten von Anträgen (Spalte kind), gleicher Weg:
- *   gameserver  Eigener Server im Gameserver-Panel (Pelican). Wer panel.access hat, darf sich im Panel anmelden und Server bedienen, zu
+ *   gameserver  Eigener Server im GhostServers (Pelican). Wer panel.access hat, darf sich im Panel anmelden und Server bedienen, zu
  *               denen er eingeladen ist – ANLEGEN darf er nur mit genehmigtem Antrag (Stufe „genehmigt“ in PLIM_TIERS, genau 1 Server,
  *               verringerte Leistung; alle anderen Konten bekommen „kein Anlegen“, inc/modules/pellimits.php).
  *   speicher    Mehr Speicher: CryptPad (docs_supporter_mb, inc/modules/docs.php) und größeres Upload-Kontingent (gsa_upload_mb).

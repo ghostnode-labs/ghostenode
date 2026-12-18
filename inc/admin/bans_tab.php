@@ -68,7 +68,7 @@ function admin_bans_view(): void {
 
     // Neuer Bann
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Person bannen oder sperren</span></div>' . $form('ban_create')
-        . '<div class="bn-row"><label>Webseiten-Konto<input type="text" name="who" placeholder="Benutzername oder #Nummer" autocomplete="off"></label>'
+        . '<div class="bn-row"><label>GhostID<input type="text" name="who" placeholder="Benutzername oder #Nummer" autocomplete="off"></label>'
         . '<label>Bezeichnung (intern)<input type="text" name="label" maxlength="80" placeholder="z. B. Discord-Name"></label></div>'
         . '<div class="bn-row"><label>Discord-ID (optional)<input type="text" name="discord" inputmode="numeric" pattern="\d{15,22}" placeholder="vom Konto automatisch"></label>'
         . '<label>VRChat-/Nexus-ID (optional)<input type="text" name="vrc" placeholder="usr_…"></label></div>'
@@ -78,7 +78,7 @@ function admin_bans_view(): void {
         . '<label>Grund-Art<select name="category">' . $catSelect() . '</select></label>'
         . '<label>Grund (sieht die Person)<textarea name="reason" minlength="5" maxlength="500" required></textarea></label>'
         . '<label>Interne Notiz / Beweise (sieht nur das Team, bleibt nach dem Aufheben)<textarea name="note" maxlength="4000"></textarea></label>'
-        . '<p class="muted small" style="margin:0">Wirkung: Webseite gesperrt und abgemeldet, „Mit GhostNode anmelden“ widerrufen, API-Schlüssel blockiert (nicht gelöscht), Voice, Mail und Panel gesperrt, '
+        . '<p class="muted small" style="margin:0">Wirkung: Webseite gesperrt und abgemeldet, „Mit GhostID anmelden“ widerrufen, API-Schlüssel blockiert (nicht gelöscht), Voice, Mail und Panel gesperrt, '
         . 'Nexus gesperrt, Discord-Bann über den Bot, Mastodon gesperrt. <b>Mastodon:</b> bei dauerhaftem Bann werden die Mastodon-Daten nach '
         . ($days ? $days . ' Tagen' : '— (automatisches Löschen aus)') . ' gelöscht; wird der Bann vorher aufgehoben, geht nichts verloren – danach ist eine Wiederherstellung in Mastodon nicht mehr möglich '
         . '(die Daten der Webseite bleiben). Zeitliche Sperren löschen in Mastodon nie etwas.</p>'

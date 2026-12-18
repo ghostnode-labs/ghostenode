@@ -1,14 +1,14 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🎮 Game Hub – eigene Spiele-Datenbank (Wikidata, CC0), Neuerscheinungen, Gratis-Spiele, News, Cheats & Codes (Community) und Merkliste.
+ * 🎮 GhostGames – eigene Spiele-Datenbank (Wikidata, CC0), Neuerscheinungen, Gratis-Spiele, News, Cheats & Codes (Community) und Merkliste.
  *
  *  - Datenbank: eigenes Modul „gamehub“ (SQLite-Datei data/db/gamehub_*.sqlite bzw. MySQL-Tabellen mit Präfix gh_). Nur hinzufügend; der
  *    Import (inc/modules/gamehub_data.php, CLI tools/gamehub-import.php) schreibt per Upsert und markiert verschwundene Einträge nur als „deleted“.
  *  - Spieldaten: Wikidata (CC0) – Angabe auf der Seite. Bilder: Standard keine externen Bilder (Platzhalter aus Farbe + Initialen); optional
  *    holt der SERVER ein Titelbild (Upload der Moderation, GOG, Steam oder Wikimedia Commons – je mit eigenem Schalter) einmal und liefert es selbst aus (Besucher kontaktieren Steam nie).
  *  - Cheats & Codes: nur Einzelspieler/Offline, nur Text (keine Links, keine Downloads), jede Einreichung wird geprüft (gamehub.moderate).
- *  - Kein 18+-Inhalt, keine NSFW-Flags: der Game Hub kennt kein 18+-Tor und liest nichts aus den NSFW-Modulen.
+ *  - Kein 18+-Inhalt, keine NSFW-Flags: der GhostGames kennt kein 18+-Tor und liest nichts aus den NSFW-Modulen.
  * Studiert (nur Ideen, nichts kopiert): Wikidata-Dokumentation zu P31/Q7889 und SPARQL-Endpunkt, GamerPower-API-Beschreibung.
  */
 require_once __DIR__ . '/gnmedia.php';       // gm_* (Formular-Schlüssel, Bremse, Namen) + Site-Datenbank
@@ -493,7 +493,7 @@ function gh_cheat_submit(?array $u, int $qid, array $in, ?Db $db = null): int {
     $db->prepare('INSERT INTO cheats (game, platform, kind, title, body, version, author, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, \'pending\', ?)')
        ->execute([$qid, $platform, $kind, $title, $body, $version, $uid, time()]);
     $id = (int)$db->lastInsertId();
-    audit('Game Hub: Beitrag eingereicht', '#' . $id . ' · ' . gh_qid_label($qid) . ' · ' . GH_CHEAT_KINDS[$kind], 'info', $u);
+    audit('GhostGames: Beitrag eingereicht', '#' . $id . ' · ' . gh_qid_label($qid) . ' · ' . GH_CHEAT_KINDS[$kind], 'info', $u);
     return $id;
 }
 
@@ -501,7 +501,7 @@ function gh_cheat_submit(?array $u, int $qid, array $in, ?Db $db = null): int {
 function gh_cheat_moderate(?array $u, int $id, string $decision, string $note = '', ?Db $db = null): void {
     $u = gm_require_user($u);
     if (!gh_is_moderator($u)) {
-        audit('Aktion verweigert', 'Fehlendes Recht: gamehub.moderate (Game Hub)', 'warn', $u);
+        audit('Aktion verweigert', 'Fehlendes Recht: gamehub.moderate (GhostGames)', 'warn', $u);
         throw new GhRule('Dafür fehlt deiner Rolle das Recht „' . (PERMISSIONS['gamehub.moderate'][0] ?? 'gamehub.moderate') . '“.');
     }
     if (!in_array($decision, ['approve', 'reject'], true)) throw new GhRule('Unbekannte Entscheidung.');
@@ -517,7 +517,7 @@ function gh_cheat_moderate(?array $u, int $id, string $decision, string $note = 
     $db->prepare('UPDATE cheats SET status = ?, reviewed_by = ?, reviewed = ?, note = ?, reports = 0 WHERE id = ?')
        ->execute([$decision === 'approve' ? 'approved' : 'rejected', (int)$u['id'], time(), $note, $id]);
     $db->prepare('DELETE FROM cheat_reports WHERE cheat = ?')->execute([$id]);   // Meldungen sind mit der Entscheidung erledigt (der Verlauf steht im Protokoll)
-    audit('Game Hub: Beitrag ' . ($decision === 'approve' ? 'freigegeben' : 'abgelehnt'), '#' . $id . ' · ' . gh_qid_label((int)$c['game']) . ($note !== '' ? ' · ' . $note : ''), $decision === 'approve' ? 'info' : 'warn', $u);
+    audit('GhostGames: Beitrag ' . ($decision === 'approve' ? 'freigegeben' : 'abgelehnt'), '#' . $id . ' · ' . gh_qid_label((int)$c['game']) . ($note !== '' ? ' · ' . $note : ''), $decision === 'approve' ? 'info' : 'warn', $u);
 }
 
 /** Meldung eines freigegebenen Beitrags; ab GH_REPORT_LIMIT Meldungen geht er automatisch zurück in die Warteschlange */
@@ -537,10 +537,10 @@ function gh_cheat_report(?array $u, int $id, string $reason, ?Db $db = null): vo
     $st = $db->prepare('SELECT COUNT(*) FROM cheat_reports WHERE cheat = ?'); $st->execute([$id]);
     $n = (int)$st->fetchColumn();
     $db->prepare('UPDATE cheats SET reports = ? WHERE id = ?')->execute([$n, $id]);
-    audit('Game Hub: Beitrag gemeldet', '#' . $id . ' · ' . $reason, 'warn', $u);
+    audit('GhostGames: Beitrag gemeldet', '#' . $id . ' · ' . $reason, 'warn', $u);
     if ($n >= GH_REPORT_LIMIT) {
         $db->prepare("UPDATE cheats SET status = 'pending', note = ? WHERE id = ? AND status = 'approved'")->execute(['Automatisch zurück in die Prüfung (' . $n . ' Meldungen)', $id]);
-        audit('Game Hub: Beitrag zurück in die Warteschlange', '#' . $id . ' (' . $n . ' Meldungen)', 'warn', $u);
+        audit('GhostGames: Beitrag zurück in die Warteschlange', '#' . $id . ' (' . $n . ' Meldungen)', 'warn', $u);
     }
 }
 

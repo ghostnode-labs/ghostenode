@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 declare(strict_types=1);
 /**
- * 9.6 „Profilbilder überall“ – EIN Profilbild je GhostNode-Konto. GhostNode ist die einzige Quelle (Besitzerin, 2026-12-01):
+ * 9.6 „Profilbilder überall“ – EIN Profilbild je GhostID. GhostNode ist die einzige Quelle (Besitzerin, 2026-12-01):
  * Mastodon und das Gameserver-Panel bekommen das Bild von hier (server/ghostnode-root.sh, Block „gn-avatar“); dort selbst
  * geänderte Bilder werden beim nächsten Abgleich wieder ersetzt.
  *
@@ -139,7 +139,7 @@ function user_avatar_img(int $uid, int $px = 32, string $cls = 'gn-av', string $
 }
 
 /**
- * VRChat-IDs (Nexus-Community, App) → absolute Bild-Adresse – nur für IDs, die mit einem aktiven GhostNode-Konto verbunden sind
+ * VRChat-IDs (Nexus-Community, App) → absolute Bild-Adresse – nur für IDs, die mit einer aktiven GhostID verbunden sind
  * (Tabelle accounts der VRC-Nexus-Verbindung der Webseite). Unbekannte IDs fehlen in der Antwort.
  */
 function av_urls_for_vrc(array $vrcIds, int $size = 128): array {

@@ -17,7 +17,7 @@
  *    Ein reiner Hash reicht nicht, weil a=mine den Schlüssel zustellen muss. Migration 4 verschlüsselt den Altbestand (Spalte token) und
  *    leert ihn; bis das geklappt hat (z. B. ohne openssl) bleibt der alte Wert als Übergang lesbar und Migration 4 wird erneut versucht.
  *    Geräte je Schlüssel (lic_devices: Geräte-ID der App nur als SHA-256, Name, Version, zuletzt gesehen), entfernen/wieder zulassen,
- *    Sperren entzieht alle Geräte (Entsperren gibt die durch die Sperre entzogenen zurück). Übertragen an ein anderes GhostNode-Konto
+ *    Sperren entzieht alle Geräte (Entsperren gibt die durch die Sperre entzogenen zurück). Übertragen an eine andere GhostID
  *    (lic_transfers: Empfänger bestätigt, 7 Tage gültig, höchstens 3 Anfragen je Konto und Tag, nie gesperrte/abgelaufene/Moderator-
  *    Schlüssel; neuer Schlüssel für die VRChat-ID des Empfängers mit gleichen Tags und gleichem Ablauf, der alte wird gesperrt).
  *    Ablauf-Erinnerung N Tage vorher (Einstellung je Konto, Aufgabe „nexuslic“ → internes Postfach, je Schlüssel und Ablaufdatum einmal).
@@ -558,7 +558,7 @@ function nl_device_set(array $key, int $devId, bool $remove, string $actor): voi
     nl_log($actor, $remove ? 'Gerät entfernt' : 'Gerät wieder zugelassen', $kid, (string)$key['uid'], '#' . $devId);
 }
 
-/** VRChat-ID eines GhostNode-Kontos – nur, wenn sie eindeutig an genau diesem Konto hängt (Altbestand mit mehreren Konten: keine) */
+/** VRChat-ID einer GhostID – nur, wenn sie eindeutig an genau diesem Konto hängt (Altbestand mit mehreren Konten: keine) */
 function nl_user_vid(int $uid): string {
     if ($uid <= 0) return '';
     require_once __DIR__ . '/vrchat.php';
@@ -603,7 +603,7 @@ function nl_vid_overview(string $vid): array {
     return ['vrc_id' => strtolower($vid), 'keys' => $keys, 'at' => $now];
 }
 
-// ---------- Übertragen an ein anderes GhostNode-Konto ----------
+// ---------- Übertragen an eine andere GhostID ----------
 function nl_tid(string $s): string { return preg_match('/^[0-9a-f]{24}$/', $s) ? $s : ''; }
 function nl_transfer_row(string $tid): ?array {
     if (nl_tid($tid) === '') return null;
@@ -633,7 +633,7 @@ function nl_notify(int $uid, string $subject, string $text): bool {
         return inbox_deliver($raw, inbox_address($uid), time()) === INBOX_EX_OK;
     } catch (Throwable $e) { return false; }
 }
-/** Übertragung anfragen (Absender = angemeldetes GhostNode-Konto, dem der Schlüssel über seine VRChat-ID gehört) */
+/** Übertragung anfragen (Absender = angemeldetes GhostID, dem der Schlüssel über seine VRChat-ID gehört) */
 function nl_transfer_start(int $uid, string $kid, string $to, string $actor): array {
     nl_schema();
     $vid = nl_user_vid($uid);
@@ -655,7 +655,7 @@ function nl_transfer_start(int $uid, string $kid, string $to, string $actor): ar
     $to = trim($to);
     $u = $to !== '' && strlen($to) <= 64 ? site_db()->prepare('SELECT id, username, active FROM users WHERE lower(username) = lower(?)') : null;
     if ($u) { $q = $u; $q->execute([$to]); $u = $q->fetch(PDO::FETCH_ASSOC) ?: null; $q->closeCursor(); }
-    if (!$u || !(int)$u['active']) throw new NwError('Kein aktives GhostNode-Konto mit diesem Benutzernamen.');
+    if (!$u || !(int)$u['active']) throw new NwError('Keine aktive GhostID mit diesem Benutzernamen.');
     $toUid = (int)$u['id'];
     if ($toUid === $uid) throw new NwError('An dich selbst kannst du nicht übertragen.');
     $toVid = nl_user_vid($toUid);
@@ -667,7 +667,7 @@ function nl_transfer_start(int $uid, string $kid, string $to, string $actor): ar
         $db->prepare("INSERT INTO lic_transfers (id, kid, from_uid, from_vrc, to_uid, to_vrc, created, expires, status, new_kid, done, pending_kid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', 0, ?)")
             ->execute([$tid, (string)$r['id'], $uid, strtolower((string)$r['uid']), $toUid, $toVid, time(), time() + NL_XFER_DAYS * 86400, (string)$r['id']]);
     } catch (PDOException $e) { throw new NwError('Für diesen Schlüssel wartet schon eine Übertragung auf Bestätigung.'); }
-    nl_log($actor, 'Übertragung angefragt', (string)$r['id'], (string)$r['uid'], 'an GhostNode-Konto #' . $toUid);
+    nl_log($actor, 'Übertragung angefragt', (string)$r['id'], (string)$r['uid'], 'an GhostID #' . $toUid);
     audit('Nexus-Lizenz: Übertragung angefragt', (string)$r['id'] . ' → Konto #' . $toUid, 'security');
     nl_notify($toUid, 'Lizenz-Übertragung wartet auf dich', "Jemand möchte dir einen VRC-Nexus-Freischalt-Schlüssel (" . implode(', ', array_map(fn($t) => NL_TAGS[$t][1], nl_tag_list((string)$r['roles'])))
         . ") übertragen.\n\nAnnehmen oder ablehnen: Mein Bereich → 🔑 Lizenzen (me.php?tab=lic). Die Anfrage gilt " . NL_XFER_DAYS . " Tage.");

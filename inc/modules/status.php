@@ -95,26 +95,26 @@ function st_public_services(): array {
     if (st_agent_unit($ag, 'ghostnode-live') !== null) $out['live'] = ['⚡', 'Nexus Live (Echtzeit)', 'http', $base . '/live/health', '2xx'];
     else unset($out['live']);
     $m = $ag['mastodon'] ?? null;
-    if (is_array($m) && !empty($m['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($m['url'] ?? ''))) $out['mastodon'] = ['🐘', 'Mastodon', 'http', $m['url'] . '/health', '2xx'];
+    if (is_array($m) && !empty($m['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($m['url'] ?? ''))) $out['mastodon'] = ['🐘', 'GhostSocials (Mastodon)', 'http', $m['url'] . '/health', '2xx'];
     // Mail: Mailcow (Datei) oder eigener Stack (Agent); Webmail/SOGo nur mit Mailcow
     $mh = '';
     if (function_exists('mcow_host') && function_exists('mcow_installed') && mcow_installed()) $mh = mcow_host();
     elseif (is_array($ag['mail'] ?? null) && !empty($ag['mail']['on']) && $host !== '') $mh = 'mail.' . preg_replace('/^www\./', '', $host);
     if ($mh !== '' && preg_match('/^[a-z0-9.-]{4,200}$/i', $mh)) {
-        $out['smtp'] = ['✉️', 'E-Mail senden (SMTP)', 'tcp', $mh, 465];
-        $out['imap'] = ['📥', 'E-Mail abrufen (IMAP)', 'tcp', $mh, 993];
-        if (function_exists('mcow_installed') && mcow_installed()) $out['webmail'] = ['📬', 'Webmail (SOGo)', 'http', 'https://' . $mh . '/SOGo/', '2xx3xx'];
+        $out['smtp'] = ['✉️', 'GhostMail senden (SMTP)', 'tcp', $mh, 465];
+        $out['imap'] = ['📥', 'GhostMail abrufen (IMAP)', 'tcp', $mh, 993];
+        if (function_exists('mcow_installed') && mcow_installed()) $out['webmail'] = ['📬', 'GhostMail Webmail (SOGo)', 'http', 'https://' . $mh . '/SOGo/', '2xx3xx'];
     }
     $p = $ag['pelican'] ?? null;
     if (is_array($p) && !empty($p['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($p['url'] ?? ''))) {
-        $out['panel'] = ['🎮', 'Gameserver-Panel', 'http', $p['url'] . '/', '2xx3xx'];
+        $out['panel'] = ['🎮', 'GhostServers (Pelican)', 'http', $p['url'] . '/', '2xx3xx'];
         if (array_key_exists('wings', $p) && $p['wings'] !== null) $out['wings'] = ['🛰', 'Gameserver-Wings', 'unit', (bool)$p['wings'], null];
     }
     $px = $ag['pixelfed'] ?? null;   // 📸 Pixelfed (Block gn-pixelfed): /api/v1/instance antwortet ohne Anmeldung (bei Not-Aus/Wartung 503 → „gestört“)
-    if (is_array($px) && !empty($px['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($px['url'] ?? ''))) $out['pixelfed'] = ['📸', 'Bilder (Pixelfed)', 'http', $px['url'] . '/api/v1/instance', '2xx'];
+    if (is_array($px) && !empty($px['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($px['url'] ?? ''))) $out['pixelfed'] = ['📸', 'GhostPictures (Pixelfed)', 'http', $px['url'] . '/api/v1/instance', '2xx'];
     $mx = $ag['matrix'] ?? null;   // 💬 GhostChat (Block gn-matrix): /_matrix/client/versions antwortet ohne Anmeldung (bei Not-Aus 503 → „gestört“)
-    if (is_array($mx) && !empty($mx['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($mx['url'] ?? ''))) $out['matrix'] = ['💬', 'GhostChat (Chat)', 'http', $mx['url'] . '/_matrix/client/versions', '2xx'];
-    if (st_agent_unit($ag, 'mumble-server') !== null && $host !== '') $out['mumble'] = ['🎙', 'Mumble (Sprachchat)', 'tcp', $host, 64738];
+    if (is_array($mx) && !empty($mx['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($mx['url'] ?? ''))) $out['matrix'] = ['💬', 'GhostChat (Matrix)', 'http', $mx['url'] . '/_matrix/client/versions', '2xx'];
+    if (st_agent_unit($ag, 'mumble-server') !== null && $host !== '') $out['mumble'] = ['🎙', 'GhostVoice (Mumble)', 'tcp', $host, 64738];
     if (function_exists('fd_info') || is_file(APP_ROOT . '/inc/modules/fdroid.php')) {
         require_once APP_ROOT . '/inc/modules/fdroid.php';
         try { $fd = fd_info(); if (!empty($fd['published'])) $out['fdroid'] = ['📲', 'F-Droid-Paketquelle', 'http', $fd['repo_url'] . '/index-v2.json', '2xx']; } catch (Throwable $e) { /* nicht eingerichtet */ }

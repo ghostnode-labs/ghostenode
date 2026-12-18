@@ -1,7 +1,7 @@
 <?php
 /**
- * 🔗 „Mit GhostNode anmelden“ (8.1) – OAuth 2.0 mit Autorisierungscode + PKCE.
- * <title>Anmelden mit GhostNode</title>
+ * 🔗 „Mit GhostID anmelden“ (8.1) – OAuth 2.0 mit Autorisierungscode + PKCE.
+ * <title>Anmelden mit GhostID</title>
  *   GET  oauth.php?r=authorize&client_id=…&redirect_uri=…&scope=read&state=…&code_challenge=…&code_challenge_method=S256
  *   POST oauth.php?r=token      grant_type=authorization_code, code, redirect_uri, client_id (+ client_secret oder code_verifier)
  *   GET  oauth.php?r=userinfo   Authorization: Bearer gno_…
@@ -214,7 +214,7 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
 <div class="wrapper">
 <div class="oa-box">
 <?php if ($err !== ''): ?>
-    <h1>🔗 Anmelden mit GhostNode</h1>
+    <h1>🔗 Anmelden mit GhostID</h1>
     <p class="oa-err">⚠ <?= e($err) ?></p>
     <p class="oa-note">Wenn du von einer App hierher geschickt wurdest, melde den Fehler bitte dort. <a href="index.php">Zur Startseite</a></p>
 <?php elseif ($askAge): ?>
@@ -230,7 +230,7 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
         <button class="btn btn-gold" name="do" value="age_yes">Ja, ich bin mindestens 18</button>
     </form>
 <?php else: [$app, $scopes, $red] = $req; $host = parse_url($red, PHP_URL_HOST); $wantMail = in_array('email', $req[5]['s'] ?? [], true); ?>
-    <h1>🔗 Anmelden mit GhostNode</h1>
+    <h1>🔗 Anmelden mit GhostID</h1>
     <p><span class="oa-app" data-no-i18n><?= e($app['name']) ?></span> möchte auf dein Konto <b data-no-i18n><?= e($u['display_name'] ?: $u['username']) ?></b> zugreifen.</p>
     <ul class="oa-sc">
         <li>👤 Deinen Namen und deine Konto-Nummer sehen<small>immer dabei</small></li>

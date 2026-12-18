@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🎮 Game Hub – Datenabruf für die Kommandozeile (nicht über den Browser erreichbar). Aufgerufen von „ghostnode gamehub …“ (server/module/67-gamehub.sh).
+ * 🎮 GhostGames – Datenabruf für die Kommandozeile (nicht über den Browser erreichbar). Aufgerufen von „ghostnode gamehub …“ (server/module/67-gamehub.sh).
  *
  *   php tools/gamehub-import.php status                  Stand: Anzahl Spiele, letzter Import, News-Feeds, Gratis-Spiele
  *   php tools/gamehub-import.php import [--limit=N] [--force]   Wikidata → Spiele-Datenbank (Upsert; --limit = Probelauf mit den ersten N Spielen; --force = alles neu laden)

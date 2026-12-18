@@ -5,10 +5,10 @@
  *
  * App (JSON, ohne Sitzung/Cookies; die Aktion steht in ?act=… oder – wie früher – in ?a=…):
  *   POST nexusacct.php?act=link_gn  Authorization: Bearer gno_…  {"vrc_id","device"?}  → {"token","account"}
- *        Besitzerin 2026-12-11 – der EINZIGE Weg: GhostNode-Anmeldung der App (eingebaute App „GhostNode Apps“, Recht „read“). Die
+ *        Besitzerin 2026-12-11 – der EINZIGE Weg: GhostID-Anmeldung der App (eingebaute App „GhostNode Apps“, Recht „read“). Die
  *        VRChat-ID kommt nur aus dem VRChat-Konto, das dieser Benutzer auf der Webseite verbunden hat; „vrc_id“ dient nur zum Abgleich.
  *        Fehler: 401/403 mit "gn_login":true (Token fehlt/ungültig/falsche App), 409 mit "need_vrc" (kein VRChat verbunden, "url"),
- *        "mismatch" (andere VRChat-ID) oder "ambiguous" (ID an mehreren GhostNode-Konten), 403 gesperrt, 429 Bremse.
+ *        "mismatch" (andere VRChat-ID) oder "ambiguous" (ID an mehreren GhostIDs), 403 gesperrt, 429 Bremse.
  *   POST nexusacct.php?act=link_start | act=link_finish | a=code | a=verify → 410 (Bio-Prüfung abgeschaltet, deutscher Hinweis)
  *   POST nexusacct.php?a=register  → 410 mit deutschem Hinweis (Verbinden ohne Nachweis ist abgeschaltet)
  *   POST nexusacct.php?a=me       {"token"}                     → {"account":{…},"devices":[…]}
@@ -58,9 +58,9 @@ if (isset($_GET['a'])) {
     if (!is_array($in)) $out(['error' => 'JSON erwartet.'], 400);
     try {
         if ($a === 'register') $out(['error' => NX_REGISTER_GONE, 'update_required' => true], 410);   // 9.4: kein Verbinden ohne Nachweis
-        if ($a === 'link_gn') {   // Besitzerin 2026-12-11: Verbinden nur über das GhostNode-Konto (Token-Prüfung wie die Web-API)
+        if ($a === 'link_gn') {   // Besitzerin 2026-12-11: Verbinden nur über die GhostID (Token-Prüfung wie die Web-API)
             require_once __DIR__ . '/inc/modules/webapi.php';
-            try { $key = wa_auth(); } catch (WaError $e) { $out(['error' => $e->getMessage() === 'Konto gesperrt.' ? 'Dein GhostNode-Konto ist gesperrt.' : 'GhostNode-Anmeldung ungültig oder widerrufen – bitte in der App neu anmelden.', 'gn_login' => $e->status === 401], $e->status); }
+            try { $key = wa_auth(); } catch (WaError $e) { $out(['error' => $e->getMessage() === 'Konto gesperrt.' ? 'Deine GhostID ist gesperrt.' : 'GhostID-Anmeldung ungültig oder widerrufen – bitte in der App neu anmelden.', 'gn_login' => $e->status === 401], $e->status); }
             $out(nx_link_gn($key, (string)($in['vrc_id'] ?? ''), (string)($in['device'] ?? '')));
         }
         if ($a === 'live_who') $out(['error' => 'Nur für den Live-Dienst.'], 403);
@@ -132,7 +132,7 @@ $users = site_db()->query('SELECT id, username FROM users ORDER BY username')->f
 $vacc = []; foreach ($users as $u) { $x = vrc_account((int)$u['id']); if ($x) $vacc[(int)$u['id']] = $x['display_name'] ?? ''; }
 $list = nx_db()->query('SELECT a.*, (SELECT COUNT(*) FROM nexus_devices d WHERE d.vrc_id = a.vrc_id) AS devs FROM nexus_accounts a ORDER BY last_seen DESC LIMIT 500')->fetchAll(PDO::FETCH_ASSOC);
 $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';
-$dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VRChat-ID an mehreren GhostNode-Konten
+$dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VRChat-ID an mehreren GhostIDs
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -157,7 +157,7 @@ $dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VR
 <body>
 <div class="nx-wrap">
     <h1>🪪 NEXUS-KONTEN</h1>
-    <p class="muted">Zentrales Konto der VRC-Nexus-App (an der VRChat-User-ID; verbunden wird nur über die GhostNode-Anmeldung der App – „Mit GhostNode verbinden“, ein GhostNode-Konto je VRChat-Konto). „Verified 18+“ vergibt nur die Person selbst auf ihrem Webseiten-Profil (VRChats eigene Altersverifizierung, gültig <?= (int)(nx_age_valid() / 86400) ?> Tage). Hier kann man nur entziehen (manuell vergeben kann nur die Besitzerin in der Zentrale → Nexus-Konten).</p>
+    <p class="muted">Zentrales Konto der VRC-Nexus-App (an der VRChat-User-ID; verbunden wird nur über die GhostID-Anmeldung der App – „Mit GhostID verbinden“, eine GhostID je VRChat-Konto). „Verified 18+“ vergibt nur die Person selbst auf ihrem Webseiten-Profil (VRChats eigene Altersverifizierung, gültig <?= (int)(nx_age_valid() / 86400) ?> Tage). Hier kann man nur entziehen (manuell vergeben kann nur die Besitzerin in der Zentrale → Nexus-Konten).</p>
     <?php if ($msg !== ''): ?><p class="nx-msg"><?= e($msg) ?></p><?php endif; ?>
     <section class="nx-sec"><h2>Dienst-Konto für die VRChat-Prüfung</h2>
         <form method="post" class="nx-card nx-row"><input type="hidden" name="do" value="service">
@@ -168,8 +168,8 @@ $dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VR
     </section>
     <?php if ($dups): ?>
     <section class="nx-sec"><h2>Doppelte VRChat-Verbindungen (<?= count($dups) ?>)</h2>
-        <div class="nx-card"><p class="muted">Pro VRChat-Konto ist nur ein GhostNode-Konto erlaubt. Für diese IDs wird „Mit GhostNode verbinden“ abgelehnt, bis nur noch eine Verbindung übrig ist. Lösen (Besitzerin oder RootAdmin, mit Passwort + 2FA): <a href="admin.php?tab=nx_accounts">Admin-Zentrale → Nexus-Konten</a>.</p>
-        <table><thead><tr><th>VRChat-ID</th><th>GhostNode-Konten</th></tr></thead><tbody>
+        <div class="nx-card"><p class="muted">Pro VRChat-Konto ist nur eine GhostID erlaubt. Für diese IDs wird „Mit GhostID verbinden“ abgelehnt, bis nur noch eine Verbindung übrig ist. Lösen (Besitzerin oder RootAdmin, mit Passwort + 2FA): <a href="admin.php?tab=nx_accounts">Admin-Zentrale → Nexus-Konten</a>.</p>
+        <table><thead><tr><th>VRChat-ID</th><th>GhostIDs</th></tr></thead><tbody>
         <?php foreach ($dups as $dv => $du): ?><tr><td><code><?= e($dv) ?></code></td><td><?= e(implode(', ', array_map(fn($x) => (string)(user_load($x)['username'] ?? ('#' . $x)) . ' (#' . $x . ')', $du))) ?></td></tr><?php endforeach; ?>
         </tbody></table></div>
     </section>

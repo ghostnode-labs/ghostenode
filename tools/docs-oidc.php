@@ -1,13 +1,13 @@
 <?php
 /**
- * Dokumente (CryptPad) ↔ Webseite – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite):
+ * GhostPad (CryptPad) ↔ Webseite – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite):
  *   php tools/docs-oidc.php ensure --url=https://docs.example.org [--rotate] [--office=0|1] [--quota-mb=N]
- *       legt die OIDC-App „📝 GhostNode-Dokumente (CryptPad)“ an (oder prüft sie): Recht docs.access, genau eine Weiterleitung
+ *       legt die OIDC-App „📝 GhostNode-GhostPad (CryptPad)“ an (oder prüft sie): Recht docs.access, genau eine Weiterleitung
  *       https://docs.<domain>/ssoauth (Callback des offiziellen SSO-Plugins cryptpad/sso, sso-utils.js: httpUnsafeOrigin + '/ssoauth').
  *       Beim ersten Lauf bekommt die Standardrolle „Mitglied“ einmalig docs.access (inc/modules/docs.php, docs_access_seed).
  *       Ausgabe (JSON, nur stdout → das Root-Script schreibt das Geheimnis nach /etc/ghostnode/docs.env und in CryptPads sso.js, beide 0600,
  *       nie ins Protokoll, nie auf den Bildschirm): {"client_id": "gnc_…", "secret": "gns_…" | "", "created": true|false, "seeded": true|false}
- *   php tools/docs-oidc.php remove     App löschen (alle Anmeldungen über GhostNode widerrufen); die Daten in CryptPad bleiben
+ *   php tools/docs-oidc.php remove     App löschen (alle Anmeldungen über GhostID widerrufen); die Daten in CryptPad bleiben
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 chdir(dirname(__DIR__));

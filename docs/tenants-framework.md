@@ -14,7 +14,7 @@ Dafür gibt es zwei Wege:
 | | **A. Verwalteter Raum (gibt es ab 9.4)** | **B. Eigene Instanz / Mandant (nicht umgesetzt)** |
 |---|---|---|
 | Was | Ein Bereich *innerhalb* von ghostnode-labs.dev (`spaces.php?s=<kürzel>`) | Eine eigene Installation oder ein abgetrennter Mandant mit eigener Adresse (z. B. `club.example` oder `<name>.ghostnode-labs.dev`) |
-| Konten | GhostNode-Konten (ein Konto für alles) | eigene Benutzer je Instanz oder GhostNode-Login per OIDC |
+| Konten | GhostIDs (ein Konto für alles) | eigene Benutzer je Instanz oder GhostNode-Login per OIDC |
 | Daten | gemeinsame Datenbank, streng nach Raum getrennt (jede Abfrage mit `space_id`, Rolle im Raum serverseitig geprüft) | eigene Datenbank (bzw. eigenes Schema/Präfix), eigene Uploads, eigene Backups |
 | Aussehen | GhostNode-Design, Name/Beschreibung/Regeln frei | eigenes Logo, Farben, ggf. eigene Startseite |
 | Funktionen | Mitglieder, Rollen, Termine, Regeln, Anfragen, Pinnwand, Auto-Moderation, Protokoll, Einladungen, Export/Löschen | alles von A plus ggf. Wiki, Poster, VIP-Listen, Bot-Anbindung, eigene Admins |
@@ -102,7 +102,7 @@ Wenn Geld fließt: Rechnungen, Steuern, Verbraucherrecht (Widerruf), Haftung und
 - **Mandanten-Kennung** in jeder Anfrage (Host-Name → Mandant), alle Abfragen mit Mandanten-Filter oder eigene DB je Mandant; Tests, die Querzugriffe ausschließen (wie `tools/tests/spaces94_test.php` für Räume).
 - **DB-Schicht:** Präfix je Mandant (`inc/core/database.php` kennt Präfixe bereits für MySQL), SQLite: eigene Datei je Mandant; Migrationen je Mandant.
 - **Konfiguration je Mandant:** eigene Einstellungen, eigene Geheimnisse in `/etc/ghostnode/<mandant>/` (nie im Git), eigene Mail-Absender.
-- **Login:** GhostNode-Konto per OIDC (vorhanden für das Panel: `inc/modules/oidc.php`) oder getrennte Konten; Admin-Rechte je Mandant, nie mandantenübergreifend.
+- **Login:** GhostID per OIDC (vorhanden für das Panel: `inc/modules/oidc.php`) oder getrennte Konten; Admin-Rechte je Mandant, nie mandantenübergreifend.
 - **Uploads/Backups** getrennt; `ghostnode backup` und `ghostnode update` müssen Mandanten kennen.
 - **Server-Skript:** `ghostnode tenant add|remove|list|backup` (Virtual Host, Zertifikat, DB, Systembenutzer, FPM-Pool) – mit gepinnten Versionen und gleicher Härtung wie die Hauptinstallation.
 - **Design:** Theme je Mandant nur über die vorhandenen Theme-Mechanismen; Kontrast-Regeln (≥ 4,5:1) und 4-Spalten-Raster gelten weiter.

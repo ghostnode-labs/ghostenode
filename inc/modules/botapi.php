@@ -7,7 +7,7 @@
  * Sicherheit (kein neues Geheimnis): Schlüssel = HMAC-SHA256(GN_BOT_SSO_SECRET bzw. botsso-Schlüssel, "botapi-v1") – ein
  * Anmelde-Ticket taugt so nie als API-Aufruf. Jede Anfrage: Signatur über den rohen JSON-Text (Kopfzeile X-GN-Sig, base64url),
  * Zeitstempel ±120 s, Einmal-Nummer (wird 10 min gemerkt). Rechte prüft die Webseite selbst: die Discord-ID muss mit einem
- * aktiven GhostNode-Konto verknüpft sein, und dieses Konto braucht das passende Recht (calendar.edit, calendar.private, discord.manage).
+ * aktiven GhostID verknüpft sein, und dieses Konto braucht das passende Recht (calendar.edit, calendar.private, discord.manage).
  */
 require_once __DIR__ . '/../core/accounts.php';
 require_once __DIR__ . '/../core/security.php';
@@ -60,7 +60,7 @@ function botapi_user(string $discord_id): array {
     $st->execute([$discord_id]);
     $id = (int)$st->fetchColumn();
     $u = $id ? user_load($id) : null;
-    if (!$u || empty($u['active']) || user_expired($u)) throw new BotApiError('Kein aktives GhostNode-Konto mit diesem Discord-Konto verknüpft.', 403);
+    if (!$u || empty($u['active']) || user_expired($u)) throw new BotApiError('Keine aktive GhostID mit diesem Discord-Konto verknüpft.', 403);
     return $u;
 }
 function botapi_need(array $u, string ...$perms): void {

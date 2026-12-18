@@ -65,7 +65,7 @@ auth_require_setup();
 <article class="panel dk-card sz-m" id="vrc-ueberblick">
     <h3>Überblick</h3>
     <p>VRC Nexus ist der Begleiter für VRChat: Freunde und Orte, Verlauf und Statistik, Chatbox, Stimme und Untertitel, Stream Deck und mehr.</p>
-    <p>Es gibt keinen Server und kein GhostNode-Konto. Alle Daten bleiben auf deinem Gerät. Die Windows-App hat den vollen Funktionsumfang; die Android-App und die Wear-OS-Uhr ergänzen sie.</p>
+    <p>Es gibt keinen Server und keine GhostID. Alle Daten bleiben auf deinem Gerät. Die Windows-App hat den vollen Funktionsumfang; die Android-App und die Wear-OS-Uhr ergänzen sie.</p>
     <p class="dk-note">VRC Nexus ist nicht mit VRChat Inc. verbunden und nutzt die inoffizielle VRChat-API nur sparsam.</p>
 </article>
 
@@ -153,7 +153,7 @@ auth_require_setup();
     <h4>Wie bekomme ich Updates?</h4>
     <p>VRC Nexus aktualisiert sich automatisch. Unter „Einstellungen → ℹ️ Über“ siehst du die Version und kannst selbst nach Updates suchen.</p>
     <h4>Brauche ich ein Konto bei GhostNode?</h4>
-    <p>Nein. Du meldest dich nur mit deinem VRChat-Konto an, deine Daten bleiben auf deinem PC. Ein GhostNode-Konto ist optional (z. B. für Community, Cloud-Sicherung oder Lizenzen).</p>
+    <p>Nein. Du meldest dich nur mit deinem VRChat-Konto an, deine Daten bleiben auf deinem PC. Eine GhostID ist optional (z. B. für Community, Cloud-Sicherung oder Lizenzen).</p>
     <h4>Wird mein VRChat-Passwort gespeichert?</h4>
     <p>Nein. Gespeichert wird nur das verschlüsselte Sitzungs-Cookie.</p>
     <h4>Läuft VRC Nexus weiter, wenn ich das Fenster schließe?</h4>
@@ -262,7 +262,7 @@ auth_require_setup();
     <h4>Plugins &amp; Marktplatz</h4>
     <ul>
         <li>Plugins im gemeinsamen Format <code>.nxp</code> mit VRC Nexus. Jedes Plugin läuft für sich und bekommt nur die Rechte, die du bestätigst.</li>
-        <li>Der Marktplatz auf ghostnode-labs.dev zeigt geprüfte Plugins. Ein GhostNode-Konto ist optional.</li>
+        <li>Der Marktplatz auf ghostnode-labs.dev zeigt geprüfte Plugins. Eine GhostID ist optional.</li>
     </ul>
     <h4>Bedienung</h4>
     <ul>

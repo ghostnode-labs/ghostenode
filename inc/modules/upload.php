@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 declare(strict_types=1);
 /**
- * 📤 GhostNode Upload – eigener Bild-/Datei-Host (Besitzerin 2026-12-09: „wie directupload.eu, auf einer Subdomain“).
+ * 📤 GhostDrop – eigener Bild-/Datei-Host (Besitzerin 2026-12-09: „wie directupload.eu, auf einer Subdomain“).
  *
  *  • Hochladen nur angemeldet (upload.php), ausgeliefert NUR von https://up.<DOMAIN> – eigene Herkunft ohne die Cookies der Webseite,
  *    nginx liefert dort ausschließlich statische Dateien aus (kein PHP, kein Proxy; Block „gn-upload“ in server/module/62-upload.sh).
@@ -681,9 +681,9 @@ function upl_viewer_html(array $r): string {
         . ' · ' . upl_human((int)$r['size']) . ' · hochgeladen am ' . date('d.m.Y', (int)$r['created']) . ((int)$r['expires'] ? ' · läuft ab am ' . date('d.m.Y', (int)$r['expires']) : '');
     $field = fn(string $label, string $v) => '<label class="up-f"><span>' . $h($label) . '</span><input type="text" readonly value="' . $h($v) . '" spellcheck="false"></label>';
     $o = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        . '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Bild ' . $h($id) . ' · GhostNode Upload</title>'
+        . '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Bild ' . $h($id) . ' · GhostDrop</title>'
         . '<link rel="stylesheet" href="/assets/up.css"></head><body><main class="up-v" id="main">'
-        . '<header class="up-bar"><a class="up-brand" href="' . $h($site) . '/upload.php">GhostNode Upload</a><span class="up-tag">nur mit Link sichtbar</span></header>'
+        . '<header class="up-bar"><a class="up-brand" href="' . $h($site) . '/upload.php">GhostDrop</a><span class="up-tag">nur mit Link sichtbar</span></header>'
         . '<section class="up-card up-media">';
     $self = '/' . $id . '.' . $r['ext'];   // gleiche Herkunft: relativ (unabhängig vom Hostnamen)
     $o .= '<a href="' . $h($self) . '"><img src="' . $h($self) . '" width="' . (int)$r['width'] . '" height="' . (int)$r['height'] . '" alt="Hochgeladenes Bild ' . $h($id) . '"></a>';

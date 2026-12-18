@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /*
- * 📤 GhostNode Upload (upload.php) – eigene Umsetzung: Ziehen & Ablegen, Einfügen aus der Zwischenablage, Dateiauswahl, mehrere Dateien,
+ * 📤 GhostDrop (upload.php) – eigene Umsetzung: Ziehen & Ablegen, Einfügen aus der Zwischenablage, Dateiauswahl, mehrere Dateien,
  * Fortschritt je Datei (XMLHttpRequest – das CSRF-Token setzt assets/js/csrf.js), Ergebnis-Karten mit Kopieren-Knöpfen.
  * Ohne Skript funktioniert das Formular weiter (normaler POST mit files[]). Kein innerHTML mit fremden Daten – nur textContent/Attribute.
  */

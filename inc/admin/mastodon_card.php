@@ -1,7 +1,7 @@
 <?php
 /**
  * Admin → 🖥 Server: Karte „🐘 Mastodon“ – Anzeige, Links und der Auftrag „Eigene Anmeldung ein-/ausblenden“ (RootAdmin).
- * RootAdmin kommen mit IHREM über GhostNode verknüpften Konto in die Verwaltung (Rolle Admin per Abgleich), nie über ein gemeinsames Konto. Daten: status.json → „mastodon“ (Agent liest /var/lib/ghostnode/mastodon.json,
+ * RootAdmin kommen mit IHREM über GhostID verknüpften Konto in die Verwaltung (Rolle Admin per Abgleich), nie über ein gemeinsames Konto. Daten: status.json → „mastodon“ (Agent liest /var/lib/ghostnode/mastodon.json,
  * das ghostnode-root.sh schreibt, und ergänzt die laufenden Container). Sichtbar nur im Bereich Server (Recht system.manage, prüft admin.php);
  * Änderungen gehen ausschließlich über „ghostnode mastodon …“ auf dem Server.
  */
@@ -36,7 +36,7 @@ function sv_mastodon_card(?array $m, ?callable $btn = null, bool $super = false,
     $row = fn(string $k, string $v, string $cls = '') => '<div class="sv-k"><span>' . e($k) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . $v . '</b></div>';
     $reg = (string)($m['registrations'] ?? '');
     $c = is_array($m['containers'] ?? null) ? $m['containers'] : null;
-    $h = '<div class="panel sv-mastodon sz-m"><div class="panel-title"><span>// 🐘 Mastodon</span></div>'
+    $h = '<div class="panel sv-mastodon sz-m"><div class="panel-title"><span>// 🐘 GhostSocials (Mastodon)</span></div>'
         . $row('Adresse', e($dom))
         . $row('Version', e((string)($m['version'] ?? '?')));
     if (array_key_exists('unit', $m) && $m['unit'] !== null) $h .= $row('Dienst', $m['unit'] ? '● läuft' : '● aus', $m['unit'] ? 'sv-ok' : 'sv-bad');
@@ -46,7 +46,7 @@ function sv_mastodon_card(?array $m, ?callable $btn = null, bool $super = false,
         $h .= $row($label, $on ? '● läuft' : '● aus', $on ? 'sv-ok' : 'sv-bad');
     }
     $h .= $row('Registrierung', e(MSTDN_CARD_REG[$reg] ?? '?'), $reg === 'offen' ? 'sv-warn' : '')
-        . $row('Anmeldung mit GhostNode', !empty($m['sso']) ? 'eingerichtet (Recht „social.access“)' : 'aus', !empty($m['sso']) ? 'sv-ok' : 'sv-warn')
+        . $row('Anmeldung mit GhostID', !empty($m['sso']) ? 'eingerichtet (Recht „social.access“)' : 'aus', !empty($m['sso']) ? 'sv-ok' : 'sv-warn')
         . sv_sso_rows(['url' => $url] + $m, 'mastodon', $btn, $super, $uid)
         . $row('Backup', !empty($m['media_backup']) ? 'Datenbank + Schlüssel + Medien' : 'Datenbank + Schlüssel (ohne Medien)');
     if (!empty($m['updated'])) $h .= '<p class="muted small">Stand: ' . e(date('d.m.Y H:i', (int)$m['updated'])) . ' · Updates mit <code>ghostnode update</code> (fest eingestellte Version, Backup vorher)</p>';
@@ -60,9 +60,9 @@ function sv_mstdn_admin_card(bool $super): string {
     $map = mstdn_role_map(); $ov = mstdn_gate_overview();
     $dis = $super ? '' : ' disabled';
     $f = fn(string $d) => '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="' . $d . '">';
-    $h = '<div class="panel sv-mastodon-gate sz-m"><div class="panel-title"><span>// 🐘 Mastodon: Rollen, Alter, Sperrliste</span></div>'
+    $h = '<div class="panel sv-mastodon-gate sz-m"><div class="panel-title"><span>// 🐘 GhostSocials: Rollen, Alter, Sperrliste</span></div>'
         . '<form method="POST">' . $f('mstdn_save')
-        . '<p class="muted small">Rollen in Mastodon (nur über GhostNode verknüpfte Konten, Abgleich jede Minute): Recht „social.moderate“ → Moderator, Administratoren der Webseite → Admin, Besitzerin → Owner. Entzogen wird nur, was der Abgleich selbst vergeben hat; der letzte Owner bleibt immer.</p>';
+        . '<p class="muted small">Rollen in Mastodon (nur über GhostID verknüpfte Konten, Abgleich jede Minute): Recht „social.moderate“ → Moderator, Administratoren der Webseite → Admin, Besitzerin → Owner. Entzogen wird nur, was der Abgleich selbst vergeben hat; der letzte Owner bleibt immer.</p>';
     foreach (MSTDN_ROLE_LEVELS as $k => $def) $h .= '<label class="muted small" style="display:block;margin:4px 0">' . e($def) . ' → Name in Mastodon <input type="text" maxlength="40" name="mstdn_role[' . $k . ']" value="' . e($map[$k]) . '" style="min-height:28px"' . $dis . '></label>';
     $h .= '<p class="muted small" style="margin-top:10px">Altersfrage (ersetzt Verified 18+ nur für Mastodon): Dauer der IP-Sperre bei „Nein“ <input type="number" min="1" max="3650" name="mstdn_ip_days" value="' . (int)mstdn_ip_days() . '" style="width:6em;min-height:28px"' . $dis . '> Tage (IP nur als Hash)</p>'
         . '<label class="muted small" style="display:block;margin:4px 0"><input type="checkbox" name="mstdn_iftas_on" value="1"' . (mstdn_iftas_on() ? ' checked' : '') . $dis . '> IFTAS-Sperrliste (DNI) automatisch übernehmen – von Hand gesetzte Sperren bleiben unberührt</label>'

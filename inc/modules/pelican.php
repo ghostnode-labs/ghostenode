@@ -6,7 +6,7 @@
  *  - Client-API des Panels mit dem persönlichen API-Schlüssel des Kontos („pacc_…“, im Panel unter Profil → API-Schlüssel):
  *    verschlüsselt (AES-256-GCM, crypto „pelican“) in user_kv gespeichert, nie wieder angezeigt, nie in Protokollen.
  *    Das Panel prüft selbst, welche Server der Schlüssel sehen und schalten darf – die Webseite reicht nur weiter.
- *  - Keine Autologin-Brücke: Anmeldung am Panel über dessen eigene Anmeldung (+ 2FA) oder „Mit GhostNode anmelden“ (OIDC, siehe oidc.php).
+ *  - Keine Autologin-Brücke: Anmeldung am Panel über dessen eigene Anmeldung (+ 2FA) oder „Mit GhostID anmelden“ (OIDC, siehe oidc.php).
  */
 require_once __DIR__ . '/../core/crypto.php';
 

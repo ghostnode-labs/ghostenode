@@ -3,7 +3,7 @@
  * Admin-Zentrale – Bereich „🎙 Sprachräume“ (Voice 2.0, Recht voice.admin; Administratoren haben es immer).
  * Alles einstellbar: Kanäle (anlegen, umbenennen, sortieren, archivieren, löschen), wer was sieht/spricht/moderiert, 18+,
  * Schalter „automatisch je Club / VRChat-Gruppe / Rolle“, Panik-Standard, Server-Einstellungen, Admin-Sichten, Tokens, Protokoll.
- * Gäste ohne GhostNode-Konto sind immer aus. Geheimnisse erscheinen hier nie (nur „vorhanden / fehlt“). Logik: inc/modules/voice.php.
+ * Gäste ohne GhostID sind immer aus. Geheimnisse erscheinen hier nie (nur „vorhanden / fehlt“). Logik: inc/modules/voice.php.
  */
 require_once __DIR__ . '/../modules/voice.php';
 
@@ -152,7 +152,7 @@ function admin_voice_view(): void {
         . '<b class="small">Automatische Kanäle</b>'
         . vo_check('auto_club', vo_on('auto_club'), 'je Club ein Kanal', 'nur Club-Mitglieder sehen ihn; 18+-Clubs → 18+-Kanal')
         . vo_check('auto_vrcgroup', vo_on('auto_vrcgroup'), 'je VRChat-Gruppe ein Kanal', 'aus dem Zwischenspeicher der Mitgliedschaften (Aufgabe „Sprachräume“)')
-        . '<div class="vo-row"><label for="vo-vgmin">VRChat-Gruppe braucht mindestens … GhostNode-Konten</label><input id="vo-vgmin" type="number" name="vrcgroup_min" min="1" max="1000" value="' . (int)$s['vrcgroup_min'] . '"></div>'
+        . '<div class="vo-row"><label for="vo-vgmin">VRChat-Gruppe braucht mindestens … GhostIDs</label><input id="vo-vgmin" type="number" name="vrcgroup_min" min="1" max="1000" value="' . (int)$s['vrcgroup_min'] . '"></div>'
         . vo_check('auto_role', vo_on('auto_role'), 'je Webseiten-Rolle ein Kanal', 'nur Mitglieder der Rolle sehen ihn (ohne Administrator-Rolle)')
         . '<p class="muted small">Ausschalten oder ein verschwundener Club/Gruppe/Rolle archiviert den Kanal – gelöscht wird nur von Hand.</p>'
         . '<b class="small">Server</b>'
@@ -163,7 +163,7 @@ function admin_voice_view(): void {
         . '<option value="admin"' . ($s['foreign_clients'] !== 'none' ? ' selected' : '') . '>nur Voice-Admins</option><option value="none"' . ($s['foreign_clients'] === 'none' ? ' selected' : '') . '>niemand (nur VRC Nexus)</option></select></div>'
         . '<div class="vo-row vo-row2"><div><label for="vo-rate">Tokens je Minute</label><input id="vo-rate" type="number" name="token_rate" min="1" max="120" value="' . (int)$s['token_rate'] . '"></div>'
         . '<div><label for="vo-ips">Abgleich erlaubt von <small>IP-Adressen, * = alle; eigener Host immer</small></label><input id="vo-ips" type="text" name="sync_ips" value="' . e($s['sync_ips']) . '"></div></div>'
-        . vo_check('guests', false, 'Gäste ohne GhostNode-Konto', 'immer aus (Entscheidung der Besitzerin) – nicht einstellbar', true)
+        . vo_check('guests', false, 'Gäste ohne GhostID', 'immer aus (Entscheidung der Besitzerin) – nicht einstellbar', true)
         . '<button class="btn btn-gold" style="margin-top:8px">Speichern</button></form></div>';
 
     // ---- Admin-Sichten

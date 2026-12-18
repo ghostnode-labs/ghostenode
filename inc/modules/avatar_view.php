@@ -58,8 +58,8 @@ function av_me_view(array $me): void {
 
     // 4) wo es erscheint
     echo '<section class="card sz-m av-card" aria-labelledby="av-where"><h3 id="av-where">🌐 Wo erscheint es?</h3><ul class="av-list">'
-        . '<li>Menü oben, Zentrale, Postfach, Nexus Web und dein öffentliches Profil</li><li>🐘 Mastodon und 🎮 Gameserver-Panel (wenn du dort mit GhostNode angemeldet bist)</li>'
-        . '<li>Apps mit „Mit GhostNode anmelden“ und die VRC-Nexus-App</li></ul>'
+        . '<li>Menü oben, Zentrale, Postfach, Nexus Web und dein öffentliches Profil</li><li>🐘 Mastodon und 🎮 Gameserver-Panel (wenn du dort mit GhostID angemeldet bist)</li>'
+        . '<li>Apps mit „Mit GhostID anmelden“ und die VRC-Nexus-App</li></ul>'
         . '<p class="muted small"><b>GhostNode ist die einzige Quelle:</b> Bilder, die du direkt in Mastodon oder im Panel änderst, werden beim nächsten Abgleich wieder durch dieses Bild ersetzt. '
         . 'Profilbilder sind öffentlich sichtbar – <b>nie 18+</b>. Gemeldete Bilder prüft die Moderation und kann sie entfernen.</p></section>';
     echo '</div><script src="assets/js/avatar-crop.js" defer></script>';

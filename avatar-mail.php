@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 declare(strict_types=1);
 /**
- * 9.6 Profilbilder im Webmail (SOGo): GET avatar-mail.php?h=<md5 der Adresse>&s=<px>&d=<404|…> → Profilbild des GhostNode-Kontos.
+ * 9.6 Profilbilder im Webmail (SOGo): GET avatar-mail.php?h=<md5 der Adresse>&s=<px>&d=<404|…> → Profilbild der GhostID.
  * Nur über den nginx-Block vor Mailcow gedacht (/gn-avatar/<md5>); lesend, ohne Anmeldung, Einzelheiten in inc/modules/mailavatar.php.
  */
 require_once __DIR__ . '/inc/core/common.php';

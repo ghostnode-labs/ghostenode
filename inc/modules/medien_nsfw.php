@@ -162,7 +162,7 @@ function medien_darkroom_html(?array $u): string {
     if ($url === '') return '';
     return '<div class="ns-darkroom" style="margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:12px">'
         . '<a class="btn" href="' . htmlspecialchars($url, ENT_QUOTES) . '" rel="noopener noreferrer">🔞 Darkroom öffnen</a>'
-        . '<span>Eigene Bilder teilen – nur für verifizierte Erwachsene, Einlass über dein GhostNode-Konto.</span></div>';
+        . '<span>Eigene Bilder teilen – nur für verifizierte Erwachsene, Einlass über deine GhostID.</span></div>';
 }
 function medien_nsfw_page(array $G, string $switch): void {
     $uid = (int)$G['uid'];

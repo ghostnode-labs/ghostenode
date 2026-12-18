@@ -154,7 +154,7 @@ function plim_perm(): string {
 /**
  * Soll-Stand für das Root-Script. $superusers = Text der RootAdmin-Liste (eine Zeile je Name, # = Kommentar).
  * Nur aktive, nicht abgelaufene Konten MIT dem Recht des Panels stehen in „users“ (Schlüssel = OIDC-„sub“ = Konto-Nummer);
- * jedes mit GhostNode verknüpfte Panel-Konto, das hier fehlt, gilt als „Recht entzogen/gesperrt“.
+ * jedes mit GhostID verknüpfte Panel-Konto, das hier fehlt, gilt als „Recht entzogen/gesperrt“.
  * Werte in Pelican-Einheiten: memory/disk MiB, cpu %, 0 = unbegrenzt.
  */
 function plim_export(string $superusers): array {

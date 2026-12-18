@@ -22,14 +22,14 @@ require_once __DIR__ . '/inc/admin/market_tab.php';   // 9.3: Marktplatz 2.0 –
 require_once __DIR__ . '/inc/admin/creator_tab.php';   // 9.3: Creator-Seiten & Auftrags-Board (Recht creator.moderate)
 require_once __DIR__ . '/inc/admin/community_tab.php';   // 9.3: Newsletter (newsletter.manage) + Kollab-Suche (collab.moderate)
 require_once __DIR__ . '/inc/admin/landing_card.php';   // 🖼 Startseite: Bilder der Dienste (pages.manage)
-require_once __DIR__ . '/inc/admin/gamehub_tab.php';   // 🎮 Game Hub: Import, Feeds, Schalter, Prüf-Warteschlange (gamehub.moderate / system.manage)
+require_once __DIR__ . '/inc/admin/gamehub_tab.php';   // 🎮 GhostGames: Import, Feeds, Schalter, Prüf-Warteschlange (gamehub.moderate / system.manage)
 require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showcase, Tutorials (contests.manage / showcase.edit / tutorials.review)
 require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
 require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (feedback.manage) + Archiv (archive.manage)
 require_once __DIR__ . '/inc/admin/avatar_tab.php';  // 9.6: Profilbilder moderieren (avatars.moderate)
 require_once __DIR__ . '/inc/admin/gsantrag_tab.php';  // 🎮 Anträge: Gameserver und mehr Speicher (gameserver.approve / Besitzerin)
 require_once __DIR__ . '/inc/admin/legal_tab.php';   // 📜 Rechtstexte: Impressum + eigene Datenschutz-Abschnitte (system.manage / Besitzerin)
-require_once __DIR__ . '/inc/admin/upload_tab.php';  // 📤 GhostNode Upload: Zahlen, Einstellungen (system.manage), Meldungen (upload.moderate)
+require_once __DIR__ . '/inc/admin/upload_tab.php';  // 📤 GhostDrop: Zahlen, Einstellungen (system.manage), Meldungen (upload.moderate)
 require_once __DIR__ . '/inc/admin/dsp_tab.php';     // 9.6: Wegwerf-Mails (users.manage)
 require_once __DIR__ . '/inc/admin/st_tab.php';      // 9.6: Status-Hinweise (status.manage, erbt von system.manage)
 require_once __DIR__ . '/inc/admin/am_tab.php';      // 9.4: Auto-Moderation (automod.review / automod.manage) + Community-Räume (spaces.manage)
@@ -62,7 +62,7 @@ $invite_code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['inv
 // 🔐 Login-IP (ghostnode loginip): dort nur die Anmeldung für eine App (next = oauth.php?…), nie die Zentrale – Regeln in auth_login_ip_gate()
 switch (auth_login_ip_gate($_SERVER, $next, $configured, is_logged_in(), isset($_GET['signup']) || isset($_POST['signup']) || isset($_GET['invite']) || isset($_POST['invite']))) {
     case 'redirect': header('Cache-Control: no-store'); header('Location: ' . $next); exit;
-    case 'deny': http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: no-store'); exit("Auf dieser Adresse gibt es nur die GhostNode-Anmeldung für Apps.\n");
+    case 'deny': http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: no-store'); exit("Auf dieser Adresse gibt es nur die GhostID-Anmeldung für Apps.\n");
 }
 /** Weiterleitung ohne Rücksprung (Abbrechen, zu viele Codes, Bann): auf der Login-IP mit next=oauth.php… bzw. kurze Seite statt 404 */
 $lip_go = function (string $url) use ($next): void {
@@ -254,7 +254,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     $perm_for += LEGAL_ADMIN_ACTIONS;   // 📜 Rechtstexte
     $perm_for += LANDING_ADMIN_ACTIONS;   // 🖼 Startseite: Bilder der Dienste (inc/admin/landing_card.php)
-    $perm_for += GH_ADMIN_ACTIONS;   // 🎮 Game Hub (inc/admin/gamehub_tab.php)
+    $perm_for += GH_ADMIN_ACTIONS;   // 🎮 GhostGames (inc/admin/gamehub_tab.php)
     $perm_for += DST_ADMIN_ACTIONS;   // 🧩 Dienste (inc/admin/dienste_tab.php, über sv_request; RootAdmin/Besitzerin + Step-up prüft das Modul)
     $perm_for += NCT_ADMIN_ACTIONS;   // ☁️ Nextcloud → Werkzeuge (inc/admin/nextcloud_tools.php, über sv_request)
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
@@ -323,7 +323,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(DSP_ADMIN_ACTIONS[$act])) { $msg = admin_dsp_post($act, $_POST); $act = '__done'; }   // 9.6: Wegwerf-Mails
         if (isset(ST_ADMIN_ACTIONS[$act])) { $msg = admin_st_post($act, $_POST); $act = '__done'; }   // 9.6: Status-Hinweise
         if (isset(AV_ADMIN_ACTIONS[$act])) { $msg = admin_av_post($act, $_POST); $act = '__done'; }   // 9.6: Profilbilder
-        if (isset(UPL_ADMIN_ACTIONS[$act])) { $msg = admin_upl_post($act, $_POST); $act = '__done'; }   // 📤 GhostNode Upload
+        if (isset(UPL_ADMIN_ACTIONS[$act])) { $msg = admin_upl_post($act, $_POST); $act = '__done'; }   // 📤 GhostDrop
         if (isset(GSA_ADMIN_ACTIONS[$act])) { $msg = admin_gsa_post($act, $_POST); $act = '__done'; }   // 🎮 Anträge (Besitzerin/Recht prüft das Modul)
         if (isset(BANS_ADMIN_ACTIONS[$act])) { $msg = admin_bans_post($act, $_POST); $act = '__done'; }   // 9.6: Banne & Sperren
         if (isset(LOGS_ADMIN_ACTIONS[$act])) { $msg = admin_logs_post($act, $_POST); $act = '__done'; }   // 9.6: Logs → Discord
@@ -343,7 +343,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($act === 'rl_selfcolor') { if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.'); $msg = roles_self_color((int)$me['id'], (int)($_POST['self_color'] ?? 0)); $act = '__done'; }   // Farbrolle selbst wählen (Mein Konto)   // 🛡️ Rollen (Rangfolge-Regeln in inc/core/roles.php)   // 9.6: Mastodon (Rollen, Altersfrage, Sperrliste)
         if (isset(LEGAL_ADMIN_ACTIONS[$act])) { $msg = admin_legal_post($act, $_POST); $act = '__done'; }   // 📜 Rechtstexte (Recht + Besitzerin prüft das Modul, Audit dort)
         if (isset(LANDING_ADMIN_ACTIONS[$act])) { $msg = admin_landing_post($act, $_POST); $act = '__done'; }   // 🖼 Startseite: Bilder (Recht prüft das Modul)
-        if (isset(GH_ADMIN_ACTIONS[$act])) { $msg = admin_gh_post($act, $_POST); $act = '__done'; }   // 🎮 Game Hub (Rechte prüft das Modul)
+        if (isset(GH_ADMIN_ACTIONS[$act])) { $msg = admin_gh_post($act, $_POST); $act = '__done'; }   // 🎮 GhostGames (Rechte prüft das Modul)
         if (isset(C93_ADMIN_ACTIONS[$act])) { $msg = admin_c93_post($act, $_POST); $act = '__done'; }   // Rechte je Aktion in admin_c93_post
         switch ($act) {
             case 'logout':
@@ -638,7 +638,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         try { if (inbox_alias_on_rename($uid, (string)$was['username'], $username)) audit('Postfach: alte Adresse bleibt Alias', $was['username'] . ' → ' . $username . ' (' . MAIL_ALIAS_DAYS . ' Tage)', 'info'); } catch (Throwable $e) { error_log('inbox alias: ' . $e->getMessage()); }
                     }
                     if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid);   // neu anmelden lassen
-                    if (!$active) { try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ } try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ } }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                    if (!$active) { try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ } try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ } }   // über GhostID verbundene Nexus-Geräte widerrufen
                     if (!$active || !$was['active']) { require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid); }   // 9.2: deaktiviert → Fediverse-Profil sofort weg
                     if ($uid === (int)$me['id']) auth_start_session(user_load($uid), !empty($_SESSION['auth']['remember']));
                     audit('Benutzer geändert', $username . ($active ? '' : ' · deaktiviert') . ($pw !== '' ? ' · Passwort neu gesetzt' : ''), 'security');
@@ -661,11 +661,11 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                 require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower
                 av_delete_user($uid);   // 9.6: Profilbild samt Dateien
-                if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostNode Upload: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
+                if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostDrop: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
                 idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg
-                try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub */ }
+                try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
                 try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
-                try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen
                 try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
                 try { require_once __DIR__ . '/inc/modules/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
@@ -707,7 +707,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                             $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$uid]);
                             user_bump_sessions($uid);
-                            try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                            try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen
                             try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhr-Tokens
                             break;
                         case 'logout': if (!$self) user_bump_sessions($uid); break;
@@ -725,11 +725,11 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             if ($self) continue 2;
                             if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                             av_delete_user($uid);   // 9.6: Profilbild samt Dateien
-                            if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostNode Upload: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
+                            if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostDrop: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
                             idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht
-                            try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub */ }
+                            try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
                             try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
-                            try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                            try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen
                             try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
                             try { require_once __DIR__ . '/inc/modules/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
                             $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
@@ -2507,7 +2507,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php if (!$locked_ui): ?>
             <div class="panel" id="uhr">
                 <div class="panel-title"><span>// ⌚ Uhr verbinden</span><?php echo $my_watches ? '<span class="dot-ok">' . count($my_watches) . ' verbunden</span>' : ''; ?></div>
-                <p class="muted small">Für <b>🐾 Fluffogotchi</b> auf der Nexus-Watch-App (Wear OS): Auf der Uhr „Mit GhostNode verbinden“ wählen und den 8-stelligen Code hier eingeben. Die Uhr bekommt einen eigenen Zugang nur für dein Haustier – nie für dein Konto oder andere Bereiche. Trennen geht jederzeit (unten bei „Meine Geräte“).</p>
+                <p class="muted small">Für <b>🐾 Fluffogotchi</b> auf der Nexus-Watch-App (Wear OS): Auf der Uhr „Mit GhostID verbinden“ wählen und den 8-stelligen Code hier eingeben. Die Uhr bekommt einen eigenen Zugang nur für dein Haustier – nie für dein Konto oder andere Bereiche. Trennen geht jederzeit (unten bei „Meine Geräte“).</p>
                 <?php if ($wp_chk): ?>
                     <p>Gerät: <b data-no-i18n><?php echo e($wp_chk['name']); ?></b> · Code <code data-no-i18n><?php echo e(wp_code_show($wp_chk['code'])); ?></code></p>
                     <p class="small"><span>Angefordert</span> <b data-no-i18n><?php echo e(date('d.m.Y H:i', (int)($wp_chk['created'] ?? 0))); ?></b> · <span>Herkunft (grob)</span> <code data-no-i18n><?php echo e((string)($wp_chk['from'] ?? '')); ?></code></p>

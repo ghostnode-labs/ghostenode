@@ -229,11 +229,11 @@ function legal_services(): array {
     $out = [];
     if ($site !== '') $out[] = ['Webseite', 'https://' . $site . '/'];
     $u = sitenav_service_urls(true);
-    foreach (['pixel' => '📸 GhostPictures (Pixelfed)', 'darkroom' => '🔞 Darkroom', 'social' => 'Mastodon', 'cloud' => 'Nextcloud', 'docs' => 'Dokumente (CryptPad)', 'panel' => 'Gameserver-Panel'] as $k => $name)
+    foreach (['pixel' => '📸 GhostPictures (Pixelfed)', 'darkroom' => '🔞 Darkroom', 'social' => 'Mastodon', 'cloud' => 'Nextcloud', 'docs' => 'GhostPad (CryptPad)', 'panel' => 'Gameserver-Panel'] as $k => $name)
         if (($u[$k] ?? '') !== '') $out[] = [$name, $u[$k]];
     try {
         require_once __DIR__ . '/upload.php';
-        if (function_exists('upl_configured') && upl_configured()) $out[] = ['GhostNode Upload', upl_base() . '/'];
+        if (function_exists('upl_configured') && upl_configured()) $out[] = ['GhostDrop', upl_base() . '/'];
     } catch (Throwable $e) { /* nicht eingerichtet */ }
     try {
         require_once __DIR__ . '/mailcow.php';

@@ -3,12 +3,12 @@
 /**
  * Nextcloud ↔ Webseite – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite; Block „gn-nextcloud“, server/module/61-nextcloud.sh):
  *   php tools/nextcloud-oidc.php ensure --url=https://cloud.example.org [--rotate]
- *       legt die OIDC-App „☁️ GhostNode-Cloud (Nextcloud)“ an (oder prüft sie): Recht cloud.access, genau eine Weiterleitung
+ *       legt die OIDC-App „☁️ GhostNode-GhostCloud (Nextcloud)“ an (oder prüft sie): Recht cloud.access, genau eine Weiterleitung
  *       https://cloud.<domain>/apps/user_oidc/code (Route login#code der App user_oidc). Keine Vorgabe für Rollen – wer Nextcloud nutzen darf,
  *       entscheidet allein die Rollen-Verwaltung (Recht „cloud.access“).
  *       Ausgabe (JSON, nur stdout → das Root-Script schreibt das Geheimnis nach /etc/ghostnode/nextcloud.env, 0600, und gibt es an
  *       Nextcloud nur über eine Umgebungsvariable weiter – nie ins Protokoll, nie auf den Bildschirm): {"client_id": "gnc_…", "secret": "gns_…" | "", "created": bool}
- *   php tools/nextcloud-oidc.php remove     App löschen (alle Anmeldungen über GhostNode widerrufen); die Daten in Nextcloud bleiben
+ *   php tools/nextcloud-oidc.php remove     App löschen (alle Anmeldungen über GhostID widerrufen); die Daten in Nextcloud bleiben
  *   php tools/nextcloud-oidc.php liste      nur lesen: wer darf sich gerade anmelden? {"v":1,"ok":true,"subs":["12",…]} – „sub“ = Konto-Nummer
  *       (= Kennung in Nextcloud). Gleiche Prüfung wie bei jeder Anmeldung (oidc_user_allowed: Recht cloud.access, aktiv, nicht gebannt, ggf. 2FA)
  *       plus nicht abgelaufen. Der Abgleich im Root-Script (ghostnode nextcloud sync, alle 10 min) deaktiviert damit Nextcloud-Konten ohne Zugang.

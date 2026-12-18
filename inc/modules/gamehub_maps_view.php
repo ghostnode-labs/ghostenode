@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🎮 Game Hub – Phase 2: Darstellung der interaktiven Karten (Kartenliste im Spiel, Kartenseite, Prüf-Karten).
+ * 🎮 GhostGames – Phase 2: Darstellung der interaktiven Karten (Kartenliste im Spiel, Kartenseite, Prüf-Karten).
  * Alles Nutzer-Eingegebene wird mit e() ausgegeben; die Daten für das Skript stehen als JSON-Block (<script type="application/json">, mit HEX-Maskierung),
  * das Skript selbst (assets/js/gamehub-map.js) setzt Texte nur über textContent. Die Liste (Tabelle) ist die gleichwertige Alternative zur Karte.
  * Wird von gamehub.php eingebunden (gh_head/gh_grid/gh_foot stehen dort).
@@ -91,7 +91,7 @@ function gh_map_view(int $id, ?array $me): void {
     $extra = '<link rel="stylesheet" href="assets/vendor/leaflet-1.9.4/leaflet.css"><script src="assets/vendor/leaflet-1.9.4/leaflet.js" defer></script><script src="assets/js/gamehub-map.js" defer></script>';
     gh_head((string)$m['name'] . ' – Karte', 'Interaktive Karte ' . $m['name'] . ' zu ' . $m['game_title'] . ': Marker, Filter, Sammel-Fortschritt', $extra);
     $q = gh_qid_label((int)$m['game']);
-    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Game Hub · Karte</div><h1 data-no-i18n>' . e($m['name']) . '</h1>'
+    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">GhostGames · Karte</div><h1 data-no-i18n>' . e($m['name']) . '</h1>'
         . '<p class="cm-lead"><a href="gamehub.php?g=' . $q . '" data-no-i18n>' . e((string)$m['game_title']) . '</a></p>'
         . '<div class="cm-row">' . gh_status_chip((string)$m['status']) . '<span class="cm-chip" data-no-i18n>' . (int)$m['w'] . '×' . (int)$m['h'] . '</span><span class="cm-chip"><span data-no-i18n>' . count($markers) . '</span> Marker</span><span class="cm-sp"></span>'
         . '<a class="btn btn-sm" href="gamehub.php?g=' . $q . '#karten">← Zum Spiel</a>' . ($approved ? '<a class="btn btn-sm" href="gamehub.php?mapexport=' . $id . '" download>Marker exportieren (JSON)</a>' : '') . '</div>'

@@ -38,14 +38,14 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
     $on = fn($v) => $v === null ? ['–', ''] : ($v ? ['● läuft', 'sv-ok'] : ['● aus', 'sv-bad']);
     [$st, $sc] = $on(array_key_exists('unit', $d) ? $d['unit'] : null);
     $sso = !empty($d['sso']); $auto = !empty($d['sso_auto']);
-    $h = '<div class="panel sv-nextcloud sz-m"><div class="panel-title"><span>// ☁️ Nextcloud</span></div>'
+    $h = '<div class="panel sv-nextcloud sz-m"><div class="panel-title"><span>// ☁️ GhostCloud (Nextcloud)</span></div>'
         . $row('Adresse', $url !== '' ? e(substr($url, 8)) : '?')
         . $row('Version', e($ver($d['version'] ?? null)) . ($ver($d['pinned'] ?? null) !== '?' && $ver($d['pinned'] ?? null) !== $ver($d['version'] ?? null) ? ' <span class="muted small">(fest: ' . e($ver($d['pinned'])) . ')</span>' : ''))
         . $row('Dienst', $st, $sc);
     $c = is_array($d['containers'] ?? null) ? $d['containers'] : null;
     foreach (NC_CARD_SERVICES as $k => $label) { [$t, $cl] = $c === null ? ['–', ''] : $on(!empty($c[$k])); $h .= $row($label, $t, $cl); }
     if (array_key_exists('cron', $d) && $d['cron'] !== null) $h .= $row('Hintergrundjobs (Cron, alle 5 min)', $d['cron'] ? 'Timer aktiv' : 'Timer aus', $d['cron'] ? 'sv-ok' : 'sv-bad');
-    $h .= $row('Anmeldung mit GhostNode', $sso ? ($auto ? 'an – nur GhostNode (automatisch)' : 'an – Knopf + lokale Konten') : 'aus', $sso ? 'sv-ok' : 'sv-warn')
+    $h .= $row('Anmeldung mit GhostID', $sso ? ($auto ? 'an – nur GhostID (automatisch)' : 'an – Knopf + lokale Konten') : 'aus', $sso ? 'sv-ok' : 'sv-warn')
         . (isset($d['gesperrt']) && is_int($d['gesperrt']) ? $row('Ohne Recht deaktiviert (Abgleich alle 10 min)', e((string)$d['gesperrt'])) : '')
         . $row('Mail', ($d['mail'] ?? '') === 'mailcow' ? 'über Mailcow' : 'aus', ($d['mail'] ?? '') === 'mailcow' ? '' : 'sv-warn')
         . $row('Externer Speicher (Storage Box)', !empty($d['speicher']) ? 'an (eigener Sub-Account)' : 'aus')
@@ -53,7 +53,7 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
     $roles = [];
     try { $roles = sv_nc_access_roles(); } catch (Throwable $e) { $roles = []; }
     $h .= '<p class="muted small" style="margin:10px 0 4px">Zugang (Recht „cloud.access“ – Kennung in Nextcloud = feste Konto-Nummer, angezeigt wird der GhostNode-Name; nie Admin über die Anmeldung; ohne Recht wird das Konto deaktiviert):</p>';
-    if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostNode anmelden.</p>';
+    if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostID anmelden.</p>';
     else {
         $h .= '<ul class="sv-nc-roles" style="margin:0;padding-left:18px">';
         foreach ($roles as $r) $h .= '<li>' . e(trim($r['icon'] . ' ' . $r['name'])) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';

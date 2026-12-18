@@ -40,7 +40,7 @@ function plan_clean(string $url, ?string $base = null): string {
     $url = trim($url);
     if ($url === '') return '';
     $base = plan_docs_base($base);
-    if (!preg_match('#^https://([a-z0-9.-]+)/$#', $base, $m)) throw new NcError('Die Dokumente (CryptPad) sind hier nicht eingerichtet.');
+    if (!preg_match('#^https://([a-z0-9.-]+)/$#', $base, $m)) throw new NcError('Die GhostPad (CryptPad) sind hier nicht eingerichtet.');
     if (strlen($url) > PLAN_MAX_LEN) throw new NcError('Planungs-Board: Link zu lang (höchstens ' . PLAN_MAX_LEN . ' Zeichen).');
     $apps = implode('|', array_map('preg_quote', array_keys(DOCS_TYPES)));
     if (!preg_match('#^https://' . preg_quote($m[1], '#') . '/(' . $apps . ')/(\#' . PLAN_FRAGMENT_RX . ')?$#D', $url))

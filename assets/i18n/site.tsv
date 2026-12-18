@@ -121,8 +121,8 @@ Alle # Seiten im Dashboard	All # pages in the dashboard	Les # pages du tableau d
 gestört	disrupted	perturbé	障害
 Letzte Messung	Last check	Dernière mesure	最終チェック
 Seite lädt alle # Minuten neu	Page reloads every # minutes	La page se recharge toutes les # minutes	ページは # 分ごとに再読み込みされます
-// 8.1 „Mit GhostNode anmelden“ (oauth.php)
-Anmelden mit GhostNode	Sign in with GhostNode	Se connecter avec GhostNode	GhostNode でログイン
+// 8.1 „Mit GhostID anmelden“ (oauth.php)
+Anmelden mit GhostID	Sign in with GhostID	Se connecter avec GhostID	GhostID でログイン
 möchte auf dein Konto	wants to access your account	souhaite accéder à ton compte	があなたのアカウント
 zugreifen	access	accéder	にアクセスしようとしています
 Deinen Namen und deine Konto-Nummer sehen	See your name and account number	Voir ton nom et ton numéro de compte	名前とアカウント番号の表示
@@ -186,7 +186,7 @@ All-in-one-Begleiter für VRChat: Freunde, Verlauf, OSC/OSCQuery, Chatbox, Steam
 Destiny-2-Begleiter: Inventar & Tresor, Loadouts, Rüstungs-Optimierer, Raids, Triumphe, Händler und Hüter-Karte – über die offizielle Bungie-API.	Destiny 2 companion: inventory & vault, loadouts, armor optimizer, raids, triumphs, vendors and guardian card – via the official Bungie API.	Compagnon Destiny 2 : inventaire & coffre, équipements, optimiseur d’armure, raids, triomphes, marchands et carte de gardien – via l’API officielle de Bungie.	Destiny 2用アプリ：インベントリと保管庫、ロードアウト、アーマー最適化、レイド、栄光、ベンダー、ガーディアンカード（Bungie公式API）。
 Nexus für Android & Wear OS	Nexus for Android & Wear OS	Nexus pour Android & Wear OS	Android & Wear OS版Nexus
 Handy-App und Uhr-App: Puls vom Handgelenk, Schlafmodus, Fernsteuerung des PCs im WLAN, Updates von selbst.	Phone and watch app: heart rate from your wrist, sleep mode, remote control of your PC over Wi-Fi, self-updating.	Appli mobile et montre : pouls au poignet, mode sommeil, contrôle du PC en Wi-Fi, mises à jour automatiques.	スマホ＆ウォッチアプリ：手首から心拍、スリープモード、Wi-FiでPC操作、自動更新。
-Discord-Bot ohne Pakete: Begrüßung, Rollen, Level, AutoMod, eigene Befehle und Web-Dashboard mit Anmeldung über das GhostNode-Konto.	Discord bot without packages: welcome messages, roles, levels, AutoMod, custom commands and a web dashboard with GhostNode sign-in.	Bot Discord sans dépendances : accueil, rôles, niveaux, AutoMod, commandes perso et tableau de bord web avec compte GhostNode.	パッケージ不要のDiscordボット：ウェルカム、ロール、レベル、AutoMod、カスタムコマンド、GhostNodeログイン付きWebダッシュボード。
+Discord-Bot ohne Pakete: Begrüßung, Rollen, Level, AutoMod, eigene Befehle und Web-Dashboard mit Anmeldung über die GhostID.	Discord bot without packages: welcome messages, roles, levels, AutoMod, custom commands and a web dashboard with GhostNode sign-in.	Bot Discord sans dépendances : accueil, rôles, niveaux, AutoMod, commandes perso et tableau de bord web avec GhostID.	パッケージ不要のDiscordボット：ウェルカム、ロール、レベル、AutoMod、カスタムコマンド、GhostNodeログイン付きWebダッシュボード。
 Nexus Live & HypeRate-Relay	Nexus Live & HypeRate relay	Nexus Live & relais HypeRate	Nexus Live & HypeRateリレー
 Echtzeit-Server für Fernsteuerung, Puls und Benachrichtigungen – eigener WebSocket-Server nach RFC 6455, als systemd-Dienst.	Real-time server for remote control, heart rate and notifications – our own RFC 6455 WebSocket server, running as a systemd service.	Serveur temps réel pour contrôle à distance, pouls et notifications – notre propre serveur WebSocket RFC 6455, en service systemd.	遠隔操作・心拍・通知のリアルタイムサーバー。RFC 6455準拠の自作WebSocketサーバーをsystemdで運用。
 Web-Plattform & Dashboard	Web platform & dashboard	Plateforme web & tableau de bord	Webプラットフォーム & ダッシュボード
@@ -314,7 +314,7 @@ Automatische Kanäle	Automatic channels	Salons automatiques	自動チャンネ�
 Automatische Kanäle jetzt abgleichen	Sync automatic channels now	Synchroniser les salons automatiques maintenant	自動チャンネルを今すぐ同期
 Ansicht als	View as	Voir en tant que	表示モード
 Gäste ohne Konto	Guests without an account	Invités sans compte	アカウントのないゲスト
-Gäste ohne GhostNode-Konto	Guests without a GhostNode account	Invités sans compte GhostNode	GhostNode アカウントのないゲスト
+Gäste ohne GhostID	Guests without a GhostID	Invités sans GhostID	GhostIDのないゲスト
 immer aus	always off	toujours désactivé	常にオフ
 Sehen & betreten	See & enter	Voir et entrer	表示と入室
 Sprechen	Speak	Parler	発言
@@ -844,7 +844,7 @@ Hintergrund (Sidekiq)	Background (Sidekiq)	Arrière-plan (Sidekiq)	バックグ�
 Valkey (Cache)	Valkey (cache)	Valkey (cache)	Valkey（キャッシュ）
 Registrierung	Registrations	Inscriptions	新規登録
 mit Freigabe	with approval	avec validation	承認制
-Anmeldung mit GhostNode	Sign in with GhostNode	Connexion avec GhostNode	GhostNodeでログイン
+Anmeldung mit GhostID	Sign in with GhostID	Connexion avec GhostNode	GhostNodeでログイン
 eingerichtet (Recht „social.access“)	set up (permission “social.access”)	configurée (droit « social.access »)	設定済み（権限「social.access」）
 Datenbank + Schlüssel + Medien	Database + keys + media	Base de données + clés + médias	データベース + 鍵 + メディア
 Datenbank + Schlüssel (ohne Medien)	Database + keys (without media)	Base de données + clés (sans médias)	データベース + 鍵（メディアなし）
@@ -1133,16 +1133,16 @@ Die F-Droid-Paketquelle ist gerade nicht verfügbar – die APKs oben funktionie
 Mehr zur F-Droid-Paketquelle	More about the F-Droid repository	En savoir plus sur le dépôt F-Droid	F-Droid リポジトリについて詳しく
 Alle GhostNode-Android-Apps über die F-Droid-App: einmal hinzufügen (QR-Code), Updates kommen automatisch – # Apps	All GhostNode Android apps via the F-Droid app: add once (QR code), updates arrive automatically – # apps	Toutes les applis Android GhostNode via l’appli F-Droid : à ajouter une fois (code QR), mises à jour automatiques – # applis	F-Droid アプリで GhostNode の全 Android アプリ：一度追加（QR コード）すれば自動更新 – # 個のアプリ
 Anmeldung	Sign-in	Connexion	ログイン
-nur GhostNode (automatisch)	GhostNode only (automatic)	GhostNode uniquement (automatique)	GhostNode のみ（自動）
-GhostNode + eigene	GhostNode + own	GhostNode + propre	GhostNode + 独自
+nur GhostID (automatisch)	GhostNode only (automatic)	GhostNode uniquement (automatique)	GhostNode のみ（自動）
+GhostID + eigene	GhostNode + own	GhostNode + propre	GhostNode + 独自
 nur eigene Konten	own accounts only	comptes propres uniquement	独自アカウントのみ
 Eigene Anmeldung	Own sign-in	Connexion propre	独自ログイン
 ausgeblendet	hidden	masquée	非表示
 eingeblendet	shown	affichée	表示
 Eigene Anmeldung einblenden	Show own sign-in	Afficher la connexion propre	独自ログインを表示
 Eigene Anmeldung ausblenden	Hide own sign-in	Masquer la connexion propre	独自ログインを非表示
-RootAdmin = Panel-Admin (über GhostNode-Anmeldung)	RootAdmin = panel admin (via GhostNode sign-in)	RootAdmin = admin du panneau (via la connexion GhostNode)	RootAdmin = パネル管理者（GhostNode ログイン経由）
-RootAdmin = Mastodon-Admin (über GhostNode-Anmeldung)	RootAdmin = Mastodon admin (via GhostNode sign-in)	RootAdmin = admin Mastodon (via la connexion GhostNode)	RootAdmin = Mastodon 管理者（GhostNode ログイン経由）
+RootAdmin = Panel-Admin (über GhostID-Anmeldung)	RootAdmin = panel admin (via GhostNode sign-in)	RootAdmin = admin du panneau (via la connexion GhostNode)	RootAdmin = パネル管理者（GhostNode ログイン経由）
+RootAdmin = Mastodon-Admin (über GhostID-Anmeldung)	RootAdmin = Mastodon admin (via GhostNode sign-in)	RootAdmin = admin Mastodon (via la connexion GhostNode)	RootAdmin = Mastodon 管理者（GhostNode ログイン経由）
 # verknüpft	# linked	# lié(s)	# 件連携
 🔑 Panel-Admin öffnen ↗	🔑 Open panel admin ↗	🔑 Ouvrir l’admin du panneau ↗	🔑 パネル管理を開く ↗
 🔑 Mastodon-Verwaltung öffnen ↗	🔑 Open Mastodon administration ↗	🔑 Ouvrir l’administration Mastodon ↗	🔑 Mastodon 管理を開く ↗
@@ -1275,7 +1275,7 @@ Supporter	Supporters	Supporters	サポーター
 Mitglied (alle mit Panel-Recht)	Member (everyone with panel access)	Membre (toute personne avec accès au panneau)	メンバー(パネル権限を持つ全員)
 + alle anderen mit Panel-Recht	+ everyone else with panel access	+ toutes les autres personnes avec accès au panneau	+ パネル権限を持つその他全員
 + RootAdmin	+ RootAdmins	+ RootAdmins	+ RootAdmin
-Panel-Konten (mit GhostNode verknüpft)	Panel accounts (linked with GhostNode)	Comptes du panneau (liés à GhostNode)	パネルアカウント(GhostNode と連携)
+Panel-Konten (mit GhostID verknüpft)	Panel accounts (linked with GhostNode)	Comptes du panneau (liés à GhostNode)	パネルアカウント(GhostNode と連携)
 Panel-Konto	Panel account	Compte du panneau	パネルアカウント
 manuell	manual	manuel	手動
 kein Panel-Recht · Server gesperrt	no panel access · servers suspended	pas d'accès au panneau · serveurs suspendus	パネル権限なし · サーバー停止中
@@ -1350,8 +1350,8 @@ VRChat verbinden	Connect VRChat	Connecter VRChat	VRChat を連携
 Übernommen wird eine Kopie – spätere Änderungen bei Discord oder VRChat kommen nicht automatisch nach. Jede Übernahme zählt als Wechsel.	A copy is taken – later changes on Discord or VRChat are not picked up automatically. Each import counts as a change.	Une copie est reprise – les modifications ultérieures sur Discord ou VRChat ne sont pas reprises automatiquement. Chaque reprise compte comme un changement.	コピーが取り込まれます。Discord や VRChat での後の変更は自動では反映されません。取り込みは毎回 1 回の変更として数えます。
 Wo erscheint es?	Where does it appear?	Où apparaît-elle ?	どこに表示されますか？
 Menü oben, Zentrale, Postfach, Nexus Web und dein öffentliches Profil	Top menu, Zentrale, mailbox, Nexus Web and your public profile	Menu du haut, Zentrale, boîte de réception, Nexus Web et ton profil public	上部メニュー、Zentrale、受信箱、Nexus Web、公開プロフィール
-Mastodon und 🎮 Gameserver-Panel (wenn du dort mit GhostNode angemeldet bist)	Mastodon and 🎮 game server panel (if you signed in there with GhostNode)	Mastodon et 🎮 panneau des serveurs de jeu (si tu t'y connectes avec GhostNode)	Mastodon と 🎮 ゲームサーバーパネル（GhostNode でログインしている場合）
-Apps mit „Mit GhostNode anmelden“ und die VRC-Nexus-App	Apps with “Sign in with GhostNode” and the VRC Nexus app	Les applis avec « Se connecter avec GhostNode » et l'appli VRC Nexus	「GhostNode でログイン」対応アプリと VRC Nexus アプリ
+Mastodon und 🎮 Gameserver-Panel (wenn du dort mit GhostID angemeldet bist)	Mastodon and 🎮 game server panel (if you signed in there with GhostNode)	Mastodon et 🎮 panneau des serveurs de jeu (si tu t'y connectes avec GhostNode)	Mastodon と 🎮 ゲームサーバーパネル（GhostID でログインしている場合）
+Apps mit „Mit GhostID anmelden“ und die VRC-Nexus-App	Apps with “Sign in with GhostID” and the VRC Nexus app	Les applis avec « Se connecter avec GhostID » et l'appli VRC Nexus	「GhostID でログイン」対応アプリと VRC Nexus アプリ
 GhostNode ist die einzige Quelle	GhostNode is the only source	GhostNode est la seule source	GhostNode が唯一の元データです
 Bilder, die du direkt in Mastodon oder im Panel änderst, werden beim nächsten Abgleich wieder durch dieses Bild ersetzt. Profilbilder sind öffentlich sichtbar –	Pictures you change directly in Mastodon or in the panel are replaced by this picture again at the next sync. Profile pictures are publicly visible –	Les images que tu modifies directement dans Mastodon ou dans le panneau sont remplacées par celle-ci à la prochaine synchronisation. Les photos de profil sont publiques –	Mastodon やパネルで直接変更した画像は、次の同期でこの画像に戻ります。プロフィール画像は公開されます –
 nie #+	never #+	jamais #+	#+ は禁止
@@ -1406,7 +1406,7 @@ Audit-Log	Audit log	Journal d'audit	監査ログ
 Logs → Discord	Logs → Discord	Journaux → Discord	ログ → Discord
 Banne & Sperren	Bans & suspensions	Bannissements et suspensions	BAN と一時停止
 Logs → Discord senden	Send logs → Discord	Envoyer les journaux → Discord	ログを Discord に送信
-Webseiten-Konto	Website account	Compte du site	サイトのアカウント
+GhostID	GhostID	Compte du site	サイトのアカウント
 Bezeichnung (intern)	Label (internal)	Libellé (interne)	ラベル（内部）
 Discord-ID (optional)	Discord ID (optional)	ID Discord (facultatif)	Discord ID（任意）
 VRChat-/Nexus-ID (optional)	VRChat/Nexus ID (optional)	ID VRChat/Nexus (facultatif)	VRChat/Nexus ID（任意）
@@ -1644,7 +1644,7 @@ unverschlüsselt	unencrypted	non chiffrée	暗号化なし
 Webseite: Datenbank, data/, uploads/	Website: database, data/, uploads/	Site : base de données, data/, uploads/	サイト: データベース、data/、uploads/
 Discord-Bot: Daten	Discord bot: data	Bot Discord : données	Discord ボット: データ
 Einstellungen (/etc/ghostnode)	Settings (/etc/ghostnode)	Paramètres (/etc/ghostnode)	設定（/etc/ghostnode）
-Gameserver-Panel (Pelican)	Game server panel (Pelican)	Panneau de serveurs de jeu (Pelican)	ゲームサーバーパネル（Pelican）
+GhostServers (Pelican)	Game server panel (Pelican)	Panneau de serveurs de jeu (Pelican)	ゲームサーバーパネル（Pelican）
 Sylvan Club (Forum)	Sylvan Club (forum)	Sylvan Club (forum)	Sylvan Club（フォーラム）
 Mail-Programme (Dovecot)	Mail apps (Dovecot)	Applications mail (Dovecot)	メールアプリ（Dovecot）
 Mailcow (Mail)	Mailcow (mail)	Mailcow (mail)	Mailcow（メール）
@@ -1717,7 +1717,7 @@ Meine Dokumente	My documents	Mes documents	マイドキュメント
 📁 Meine Dokumente ↗	📁 My documents ↗	📁 Mes documents ↗	📁 マイドキュメント ↗
 Dokumente öffnen ↗	Open documents ↗	Ouvrir les documents ↗	ドキュメントを開く ↗
 CryptPad-Verwaltung ↗	CryptPad administration ↗	Administration CryptPad ↗	CryptPad 管理 ↗
-Dokumente (CryptPad)	Documents (CryptPad)	Documents (CryptPad)	ドキュメント（CryptPad）
+GhostPad (CryptPad)	Documents (CryptPad)	Documents (CryptPad)	ドキュメント（CryptPad）
 Verschlüsselte Texte und Tabellen	Encrypted texts and spreadsheets	Textes et tableurs chiffrés	暗号化されたテキストと表
 Tabelle	Spreadsheet	Tableur	表計算
 Dokument (Word)	Document (Word)	Document (Word)	文書（Word）
@@ -1754,7 +1754,7 @@ CryptPad-Schlüssel gespeichert.	CryptPad key saved.	Clé CryptPad enregistrée.
 CryptPad-Schlüssel gelöscht.	CryptPad key deleted.	Clé CryptPad supprimée.	CryptPad キーを削除しました。
 Dieser Schlüssel ist schon einem anderen Konto zugeordnet.	This key is already assigned to another account.	Cette clé est déjà attribuée à un autre compte.	このキーはすでに別のアカウントに割り当てられています。
 Speicher je genehmigtem Antrag (MB)	Storage per approved request (MB)	Stockage par demande validée (Mo)	承認済み申請ごとの容量 (MB)
-📝 Dokumente (CryptPad) – Speicher	📝 Documents (CryptPad) – storage	📝 Documents (CryptPad) – stockage	📝 ドキュメント (CryptPad) – 容量
+📝 GhostPad (CryptPad) – Speicher	📝 Documents (CryptPad) – storage	📝 Documents (CryptPad) – stockage	📝 ドキュメント (CryptPad) – 容量
 Medien	Media	Médias	メディア
 Community · Bilder & GIFs	Community · Pictures & GIFs	Communauté · Images & GIF	コミュニティ · 画像と GIF
 Stöbere in offenen Bilder-Quellen: Furry- und Anime-Kunst, Wallpaper und Reaktions-GIFs. Alles wird vor der Anzeige auf unserem Server geprüft.	Browse open image sources: furry and anime art, wallpapers and reaction GIFs. Everything is checked on our server before it is shown.	Parcourez des sources d'images ouvertes : art furry et anime, fonds d'écran et GIF de réaction. Tout est vérifié sur notre serveur avant l'affichage.	オープンな画像ソースを閲覧：ファーリー・アニメアート、壁紙、リアクション GIF。表示前にすべて当サーバーで確認します。
@@ -1860,7 +1860,7 @@ unbegrenzt	unlimited	illimité	無制限
 Noch keine Werkzeug-Aufträge.	No tool jobs yet.	Aucune tâche d’outil pour l’instant.	ツールのジョブはまだありません。
 ● Ändern gesperrt	● Changes locked	● Modifications verrouillées	● 変更はロック中
 Passwörter nie hier	Never passwords here	Jamais de mots de passe ici	パスワードはここでは扱いません
-// 📤 GhostNode Upload (upload.php, Admin → Upload)
+// 📤 GhostDrop (upload.php, Admin → Upload)
 Bilder hochladen und teilen	Upload and share images	Téléverser et partager des images	画像をアップロードして共有
 Dateien hierher ziehen	Drag files here	Glissez les fichiers ici	ここにファイルをドラッグ
 Dateien auswählen	Choose files	Choisir des fichiers	ファイルを選択
@@ -1981,8 +1981,8 @@ Status von MC-HOST24 gerade nicht abrufbar	Status of MC-HOST24 currently unavail
 Volle Statusseite von MC-HOST24	Full status page of MC-HOST24	Page d'état complète de MC-HOST24	MC-HOST24 の完全なステータスページ
 in Betrieb	operational	opérationnel	稼働中
 wird geprüft	being checked	vérification en cours	確認中
-// 🎮 Game Hub (gamehub.php)
-Game Hub	Game Hub	Game Hub	ゲームハブ
+// 🎮 GhostGames (gamehub.php)
+GhostGames	GhostGames	GhostGames	ゲームハブ
 Spiele, Termine, Gratis-Spiele, Cheats	Games, release dates, free games, cheats	Jeux, dates de sortie, jeux gratuits, astuces	ゲーム、発売日、無料ゲーム、チート
 Die Spiele-Datenbank der Community: Erscheinungstermine, News, Gratis-Spiele sowie Cheats und Codes für Einzelspieler-Spiele – ohne Werbung, ohne Tracking.	The community's game database: release dates, news, free games and cheats and codes for single-player games – no ads, no tracking.	La base de données de jeux de la communauté : dates de sortie, actualités, jeux gratuits ainsi que triches et codes pour jeux solo – sans publicité, sans suivi.	コミュニティのゲームデータベース：発売日、ニュース、無料ゲーム、シングルプレイ用のチートとコード – 広告もトラッキングもありません。
 Spiel suchen	Search for a game	Rechercher un jeu	ゲームを検索
@@ -2308,13 +2308,13 @@ Was ist GhostNode?	What is GhostNode?	Qu'est-ce que GhostNode ?	GhostNode とは
 Wofür wir stehen	What we stand for	Nos valeurs	私たちの考え方
 Mitmachen	Join in	Participer	参加する
 Wir sind eine Community. Kostenlos. Offen. Fair.	We are a community. Free. Open. Fair.	Nous sommes une communauté. Gratuite. Ouverte. Équitable.	私たちはコミュニティです。無料。オープン。フェア。
-Wir betreiben freie Dienste auf unserem eigenen Server in der EU und geben sie an euch weiter. Ohne Tracking. Mit einem Konto für alles.	We run free services on our own server in the EU and pass them on to you. No tracking. One account for everything.	Nous exploitons des services libres sur notre propre serveur dans l'UE et nous vous les proposons. Sans pistage. Avec un seul compte pour tout.	私たちはEU内の自前のサーバーで自由なサービスを運営し、皆さんに提供します。トラッキングなし。アカウントは1つだけ。
+Wir betreiben freie Dienste auf unserem eigenen Server in der EU und geben sie an euch weiter. Ohne Tracking. Mit einer GhostID für alles.	We run free services on our own server in the EU and pass them on to you. No tracking. One GhostID for everything.	Nous exploitons des services libres sur notre propre serveur dans l'UE et nous vous les proposons. Sans pistage. Avec une seule GhostID pour tout.	私たちはEU内の自前のサーバーで自由なサービスを運営し、皆さんに提供します。トラッキングなし。GhostID は1つだけ。
 Das Wichtigste in Kürze	The essentials in brief	L'essentiel en bref	要点
 Kostenlos	Free of charge	Gratuit	無料
 Open Source	Open source	Open source	オープンソース
 Server in der EU	Servers in the EU	Serveurs dans l'UE	EU内のサーバー
 Kein Tracking	No tracking	Pas de pistage	トラッキングなし
-Ein Konto für alles	One account for everything	Un compte pour tout	アカウントは1つだけ
+Eine GhostID für alles	One GhostID for everything	Une GhostID pour tout	GhostID 1つで全部
 Kostenlos mitmachen	Join for free	Participer gratuitement	無料で参加
 Das Dashboard von GhostNode mit Widgets für Termine, Neuigkeiten und Dienste	The GhostNode dashboard with widgets for dates, news and services	Le tableau de bord GhostNode avec des widgets pour les dates, les actualités et les services	予定・ニュース・サービスのウィジェットを備えたGhostNodeのダッシュボード
 ÜBER UNS	ABOUT US	À PROPOS	私たちについて
@@ -2323,7 +2323,7 @@ Eine Community	A community	Une communauté	コミュニティ
 Hier sind Menschen, keine Zahlen. Wir helfen uns gegenseitig.	Here are people, not numbers. We help each other.	Ici, ce sont des personnes, pas des chiffres. Nous nous entraidons.	ここにいるのは数字ではなく人です。お互いに助け合います。
 Die Dienste kosten dich nichts. Spenden sind freiwillig.	The services cost you nothing. Donations are voluntary.	Les services ne te coûtent rien. Les dons sont volontaires.	サービスは無料です。寄付は任意です。
 Die Software kommt aus der Open-Source-Welt. Der Quelltext ist offen.	The software comes from the open-source world. The source code is open.	Les logiciels viennent du monde de l'open source. Le code source est ouvert.	ソフトウェアはオープンソースの世界から来ています。ソースコードは公開されています。
-Ein Konto	One account	Un compte	アカウントは1つ
+Eine GhostID	One GhostID	Une GhostID	GhostID は1つ
 Ein Login für alle Dienste. Einmal anmelden, überall drin.	One login for all services. Sign in once, you're in everywhere.	Une seule connexion pour tous les services. Connecte-toi une fois, tu es partout chez toi.	すべてのサービスに共通のログイン。一度ログインすればどこでも使えます。
 UNSERE DIENSTE	OUR SERVICES	NOS SERVICES	私たちのサービス
 Das betreiben wir für euch	What we run for you	Ce que nous exploitons pour vous	私たちが運営しているもの
@@ -2331,7 +2331,7 @@ Wir betreiben die Dienste. Die Software kommt aus der Open-Source-Welt – danke
 Kurze Beiträge, Bilder und Antworten im Fediverse – mit Leuten von hier und aus der ganzen Welt.	Short posts, pictures and replies in the fediverse – with people from here and around the world.	Courts messages, images et réponses dans le fédiverse – avec des gens d'ici et du monde entier.	フェディバースでの短い投稿、画像、返信。ここにいる人も世界中の人ともつながれます。
 Fotos und Kunst zeigen, folgen und kommentieren – ohne Algorithmus, der dir etwas vorschreibt.	Show, follow and comment on photos and art – without an algorithm telling you what to see.	Montre, suis et commente des photos et de l'art – sans algorithme qui décide à ta place.	写真やアートを見せたり、フォローしたり、コメントしたり。何を見るかを決めるアルゴリズムはありません。
 Gruppen und Direktnachrichten, Ende-zu-Ende-verschlüsselt. Unser Treffpunkt zum Quatschen und Helfen.	Groups and direct messages, end-to-end encrypted. Our meeting point for chatting and helping.	Groupes et messages directs, chiffrés de bout en bout. Notre point de rencontre pour discuter et s'entraider.	グループとダイレクトメッセージ。エンドツーエンドで暗号化。おしゃべりと助け合いの集合場所です。
-Cloud (Nextcloud)	Cloud (Nextcloud)	Cloud (Nextcloud)	クラウド（Nextcloud）
+GhostCloud (Nextcloud)	GhostCloud (Nextcloud)	GhostCloud (Nextcloud)	クラウド（Nextcloud）
 Dateien, Kalender und Kontakte auf unserem Server – zum Teilen und zum Mitnehmen aufs Handy.	Files, calendars and contacts on our server – to share and to take along on your phone.	Fichiers, calendriers et contacts sur notre serveur – à partager et à emporter sur ton téléphone.	ファイル、カレンダー、連絡先を私たちのサーバーに。共有もスマホへの持ち出しもできます。
 Texte, Tabellen und Notizen gemeinsam schreiben – verschlüsselt, schon im Browser.	Write texts, spreadsheets and notes together – encrypted, right in the browser.	Écrire ensemble des textes, tableaux et notes – chiffrés, directement dans le navigateur.	文章、表、メモを一緒に書けます。ブラウザ上で暗号化されます。
 Gameserver für die Community: starten, stoppen und einstellen im Browser. Auf Antrag.	Game servers for the community: start, stop and configure in the browser. On request.	Serveurs de jeu pour la communauté : démarrer, arrêter et configurer dans le navigateur. Sur demande.	コミュニティ向けのゲームサーバー。ブラウザで起動・停止・設定できます。申請制です。
@@ -2372,8 +2372,8 @@ Alles hier ist kostenlos und bleibt es. Wer mag, hilft bei den Serverkosten. Daf
 Ko-fi (US-Anbieter, freiwillig)	Ko-fi (US provider, voluntary)	Ko-fi (fournisseur américain, volontaire)	Ko-fi（米国の事業者・任意）
 SO MACHST DU MIT	HOW TO JOIN IN	COMMENT PARTICIPER	参加のしかた
 In drei Schritten dabei	In three steps	En trois étapes	3ステップで参加
-Konto anlegen	Create an account	Créer un compte	アカウントを作る
-Ein Konto reicht für alle Dienste.	One account is enough for all services.	Un seul compte suffit pour tous les services.	アカウントは1つで全サービスに使えます。
+GhostID anlegen	Create a GhostID	Créer une GhostID	GhostID を作る
+Eine GhostID reicht für alle Dienste.	One GhostID is enough for all services.	Une seule GhostID suffit pour tous les services.	GhostID 1つで全サービスに使えます。
 Zur Anmeldung →	To sign-in →	Vers la connexion →	ログインへ →
 Zum Dashboard →	To the dashboard →	Vers le tableau de bord →	ダッシュボードへ →
 Dienste nutzen	Use the services	Utiliser les services	サービスを使う

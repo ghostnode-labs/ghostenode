@@ -70,7 +70,7 @@ function ssoa_log(string $svc, array $r): int {
         foreach ((array)($r[$k] ?? []) as $sub) {
             if (!preg_match('/^\d{1,12}$/', (string)$sub)) continue;
             $u = user_load((int)$sub);
-            audit('Dienst-Admin ' . $verb, SSOA_NAMES[$svc] . ': ' . ($u ? '@' . $u['username'] : '#' . $sub) . ' (RootAdmin über GhostNode-Anmeldung)', 'security', SSOA_ROOT);
+            audit('Dienst-Admin ' . $verb, SSOA_NAMES[$svc] . ': ' . ($u ? '@' . $u['username'] : '#' . $sub) . ' (RootAdmin über GhostID-Anmeldung)', 'security', SSOA_ROOT);
             $n++;
         }
     }

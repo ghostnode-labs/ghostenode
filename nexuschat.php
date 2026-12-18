@@ -23,7 +23,7 @@
  *   blob_del {token, id}                       → löscht eigenen Chiffretext sofort (9.9: Bild/Sprachnachricht gelöscht)
  * 9.9 Warte-Nachrichten an VRChat-Nutzer ohne Nexus (inc/modules/chatwait.php – der Server speichert nur „A wartet auf B“, nie Inhalt):
  *   wait_put {token, device, to} → {ok, expires} | {ready}   wait_status {token} → {items:[{to, state: wait|ready, expires}]}
- *   wait_inbox {token} → Anfragen an mich (nur über GhostNode verbunden)   wait_answer {token, from, answer: accept|decline|block|report, note?}
+ *   wait_inbox {token} → Anfragen an mich (nur über GhostID verbunden)   wait_answer {token, from, answer: accept|decline|block|report, note?}
  *   wait_cancel / wait_done {token, to}   blocks {token}   block {token, uid, on}
  *   Blockierte Absender: ihre Nachrichten an mich werden in „send“ still verworfen.
  * Chat-Paket 1 (inc/modules/chatevents.php, Format docs/chat-events.md): Antworten, Weiterleiten, Reaktionen, Bearbeiten, Löschen und Lesebestätigungen
@@ -115,13 +115,13 @@ function ch_sig_bundle(PDO $db, array $d): array {
     return ['reg' => (int)$d['reg_id'], 'ik' => $d['sig_ik'], 'bind' => $d['sig_bind'], 'spk' => json_decode((string)$d['sig_spk'], true), 'kyber' => $ky,
         'opk' => $opk ? ['id' => (int)$opk['opk_id'], 'pub' => $opk['pub']] : null];
 }
-/** $gn !== null: nur Geräte, die über dieses GhostNode-Konto angemeldet wurden (9.9 Warte-Zustellung) */
+/** $gn !== null: nur Geräte, die über diese GhostID angemeldet wurden (9.9 Warte-Zustellung) */
 function ch_devices(string $uid, ?int $gn = null): array {
     $st = ch_db()->prepare('SELECT * FROM chat_devices WHERE vrc_id = ? AND last_seen > ?' . ($gn !== null ? ' AND gn_uid = ?' : '') . ' ORDER BY created');
     $st->execute($gn !== null ? [$uid, time() - 60 * 86400, $gn] : [$uid, time() - 60 * 86400]);
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
-/** 9.9: wait=1 → nur Geräte des GhostNode-Kontos, das die Warte-Anfrage angenommen hat (keine gültige Annahme → keine Geräte) */
+/** 9.9: wait=1 → nur Geräte der GhostID, das die Warte-Anfrage angenommen hat (keine gültige Annahme → keine Geräte) */
 function ch_devices_for(PDO $db, array $acc, string $uid, array $in): array {
     if (empty($in['wait'])) return ch_devices($uid);
     $gn = cw_accept_gn($db, (string)$acc['vrc_id'], $uid);
@@ -147,7 +147,7 @@ try {
                 $db->prepare('INSERT INTO chat_devices (device_id, vrc_id, ik_dh, ik_sig, spk_id, spk_pub, spk_sig, created, last_seen, gn_uid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                     ->execute([$dev, $acc['vrc_id'], base64_encode($ikd), base64_encode($iks), (int)($spk['id'] ?? 0), base64_encode($sp), base64_encode($sig), time(), time(), cw_gn_uid($acc)]);
                 nw_log($acc['vrc_id'], 'Chat-Gerät angemeldet', $acc['vrc_id'], $dev);
-            } else $db->prepare('UPDATE chat_devices SET spk_id = ?, spk_pub = ?, spk_sig = ?, last_seen = ?, gn_uid = ? WHERE device_id = ?')->execute([(int)($spk['id'] ?? 0), base64_encode($sp), base64_encode($sig), time(), cw_gn_uid($acc), $dev]);   // 9.9: über welches GhostNode-Konto zuletzt angemeldet
+            } else $db->prepare('UPDATE chat_devices SET spk_id = ?, spk_pub = ?, spk_sig = ?, last_seen = ?, gn_uid = ? WHERE device_id = ?')->execute([(int)($spk['id'] ?? 0), base64_encode($sp), base64_encode($sig), time(), cw_gn_uid($acc), $dev]);   // 9.9: über welche GhostID zuletzt angemeldet
             $ins = $db->prepare('INSERT OR IGNORE INTO chat_opks (device_id, opk_id, pub) VALUES (?, ?, ?)');
             foreach (array_slice((array)($in['opks'] ?? []), 0, 100) as $o) $ins->execute([$dev, (int)($o['id'] ?? 0), base64_encode(ch_key((string)($o['pub'] ?? '')))]);
             // 8.3: Protokoll-Liste + signal-v1-Schlüssel (fehlen bei alten Clients und auf Android → bleibt wie es war)

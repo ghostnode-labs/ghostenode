@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🎮 Game Hub – Cheats-JSON (Format „ghostnode-cheats-v1“, docs/gamehub-cheats-json.md): Prüfen (Trockenlauf), Importieren, Rückgängig, Export.
+ * 🎮 GhostGames – Cheats-JSON (Format „ghostnode-cheats-v1“, docs/gamehub-cheats-json.md): Prüfen (Trockenlauf), Importieren, Rückgängig, Export.
  * Nur für gamehub.moderate. Gleiche Regeln wie beim Einreichen (gh_cheat_text), Spielzuordnung nie geraten, Dubletten übersprungen.
  */
 require_once __DIR__ . '/gamehub.php';
@@ -107,7 +107,7 @@ function gh_cio_commit(?array $u, string $raw, bool $approve = false, ?Db $db = 
             $ins->execute([$it['qid'], $it['platform'], $it['kind'], $it['title'], $it['text'], $it['version'], (int)$u['id'], $approve ? 'approved' : 'pending', $now, $approve ? (int)$u['id'] : 0, $approve ? $now : 0, $iid]);
         $db->commit();
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $db->prepare("UPDATE cheat_imports SET status = 'failed' WHERE id = ?")->execute([$iid]); throw new GhRule('Import fehlgeschlagen – nichts übernommen.'); }
-    audit('Game Hub: Cheats-Import', '#' . $iid . ' · Quelle „' . mb_substr($plan['source'], 0, 80) . '“ · ' . $plan['new'] . ' neu, ' . $plan['dup'] . ' doppelt, ' . $plan['rejected'] . ' abgelehnt' . ($approve ? ' · direkt freigegeben' : ''), 'info', $u);
+    audit('GhostGames: Cheats-Import', '#' . $iid . ' · Quelle „' . mb_substr($plan['source'], 0, 80) . '“ · ' . $plan['new'] . ' neu, ' . $plan['dup'] . ' doppelt, ' . $plan['rejected'] . ' abgelehnt' . ($approve ? ' · direkt freigegeben' : ''), 'info', $u);
     return $plan + ['import_id' => $iid];
 }
 
@@ -128,7 +128,7 @@ function gh_cio_undo(?array $u, int $id, ?Db $db = null): int {
     $ids = $st->fetchAll(PDO::FETCH_COLUMN);
     foreach ($ids as $cid) foreach (['DELETE FROM cheat_votes WHERE cheat = ?', 'DELETE FROM cheat_reports WHERE cheat = ?', 'DELETE FROM cheats WHERE id = ?'] as $sql) $db->prepare($sql)->execute([(int)$cid]);
     $db->prepare("UPDATE cheat_imports SET status = 'undone' WHERE id = ?")->execute([$id]);
-    audit('Game Hub: Cheats-Import rückgängig', '#' . $id . ' · ' . count($ids) . ' Beiträge entfernt', 'warn', $u);
+    audit('GhostGames: Cheats-Import rückgängig', '#' . $id . ' · ' . count($ids) . ' Beiträge entfernt', 'warn', $u);
     return count($ids);
 }
 
@@ -139,5 +139,5 @@ function gh_cio_export(int $qid = 0, ?Db $db = null): string {
     $st->execute($qid > 0 ? [$qid] : []);
     $rows = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $rows[] = ['game' => ['qid' => gh_qid_label((int)$r['game'])], 'platform' => $r['platform'], 'kind' => $r['kind'], 'title' => $r['title'], 'text' => $r['body'], 'version' => $r['version']];
-    return json_encode(['format' => GH_CIO_FORMAT, 'source' => 'Game Hub Export ' . date('Y-m-d'), 'cheats' => $rows], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    return json_encode(['format' => GH_CIO_FORMAT, 'source' => 'GhostGames Export ' . date('Y-m-d'), 'cheats' => $rows], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
 }

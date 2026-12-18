@@ -10,7 +10,7 @@
  *       Hauptdomain (matrixwk.php, inc/modules/matrix.php). Ausgabe (JSON, nur stdout → das Root-Script schreibt das Geheimnis nach
  *       /etc/ghostnode/matrix.env und in die Synapse-Einstellungen, nie ins Protokoll, nie auf den Bildschirm):
  *       {"client_id": "gnc_…", "secret": "gns_…" | "", "created": bool}
- *   php tools/matrix-oidc.php remove     App löschen (alle Anmeldungen über GhostNode widerrufen), .well-known aus; Daten in Synapse bleiben
+ *   php tools/matrix-oidc.php remove     App löschen (alle Anmeldungen über GhostID widerrufen), .well-known aus; Daten in Synapse bleiben
  *   php tools/matrix-oidc.php liste      nur lesen: {"v":1,"ok":true,"subs":["12",…],"gesperrt":["7",…]} – wer darf gerade chatten (Recht
  *       chat.access, aktiv, nicht gebannt, nicht abgelaufen) / wer wird sofort gesperrt (gesperrt, gebannt, abgelaufen). „sub“ = Konto-Nummer.
  *   php tools/matrix-oidc.php zustand    nur lesen: {"v":1,"panik":bool,"wartung":bool} – Not-Aus der Webseite (ghostnode matrix wache)

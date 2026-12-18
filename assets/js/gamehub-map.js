@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* 🎮 Game Hub – interaktive Spielkarte (gamehub.php?map=…). Eigene Umsetzung; zeichnet mit Leaflet 1.9.4 (BSD-2-Clause, assets/vendor/leaflet-1.9.4/).
+/* 🎮 GhostGames – interaktive Spielkarte (gamehub.php?map=…). Eigene Umsetzung; zeichnet mit Leaflet 1.9.4 (BSD-2-Clause, assets/vendor/leaflet-1.9.4/).
  * Studiert (nur Ideen): Leaflet-Dokumentation zu CRS.Simple und ImageOverlay.
  * Regeln: keine Inline-Skripte, Nutzertexte nur über textContent (nie innerHTML), Liste unter der Karte ist die gleichwertige Alternative,
  * ohne Leaflet bleiben Liste, Filter und Fortschritt trotzdem nutzbar. Gäste: Fortschritt nur in localStorage (alles in try/catch). */

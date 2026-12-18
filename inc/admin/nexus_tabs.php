@@ -145,7 +145,7 @@ function admin_nexus_age_grant(?array $me, array $in): string {
 }
 
 /**
- * Besitzerin 2026-12-11: ein GhostNode-Konto je VRChat-Konto. Altbestand mit doppelten Verbindungen löst NUR die Besitzerin oder ein
+ * Besitzerin 2026-12-11: eine GhostID je VRChat-Konto. Altbestand mit doppelten Verbindungen löst NUR die Besitzerin oder ein
  * RootAdmin (echt angemeldet, nicht „Ansicht als Rolle“), mit frischem Passwort + 2FA (sv_stepup wie bei der manuellen 18+-Freigabe),
  * CSRF über guard_post in admin.php. Nur für IDs, die wirklich doppelt sind; gelöscht wird nur die Verbindung (Zeile in accounts),
  * keine Freunde/Verläufe/Nexus-Daten. Alles im Sicherheits-Audit.
@@ -181,7 +181,7 @@ function nx_adm_form(string $tab, string $action, string $inner, string $cls = '
     return '<form method="POST" class="' . $cls . '"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="' . e($action) . '">' . $inner . '</form>';
 }
 
-/** Liste der VRChat-IDs, die an mehreren GhostNode-Konten hängen (Altbestand) – „Verbindung lösen“ nur für Besitzerin/RootAdmin */
+/** Liste der VRChat-IDs, die an mehreren GhostIDs hängen (Altbestand) – „Verbindung lösen“ nur für Besitzerin/RootAdmin */
 function admin_nexus_dup_panel(?array $me): string {
     $dups = vrc_duplicates();
     if (!$dups) return '';
@@ -189,8 +189,8 @@ function admin_nexus_dup_panel(?array $me): string {
     $may = $me && empty($me['preview']) && (nx_age_is_owner($me) || sv_is_superuser($me));
     $fresh = $may && sv_stepup_ok($me);
     $h = '<div class="panel"><div class="panel-title"><span>// Doppelte VRChat-Verbindungen (' . count($dups) . ')</span></div>'
-        . '<p class="muted small">Pro VRChat-Konto ist nur ein GhostNode-Konto erlaubt. Diese VRChat-IDs hängen noch aus der Zeit davor an mehreren Konten – „Mit GhostNode verbinden“ wird für sie abgelehnt, bis nur noch eine Verbindung übrig ist. '
-        . ($may ? 'Lösen geht mit Passwort + 2FA und wird protokolliert; gelöscht wird nur die Verbindung, keine Daten.' : 'Lösen können nur die Besitzerin und RootAdmin.') . '</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>VRChat-ID</th><th>GhostNode-Konto</th><th>verbunden seit</th><th></th></tr></thead><tbody>';
+        . '<p class="muted small">Pro VRChat-Konto ist nur eine GhostID erlaubt. Diese VRChat-IDs hängen noch aus der Zeit davor an mehreren Konten – „Mit GhostID verbinden“ wird für sie abgelehnt, bis nur noch eine Verbindung übrig ist. '
+        . ($may ? 'Lösen geht mit Passwort + 2FA und wird protokolliert; gelöscht wird nur die Verbindung, keine Daten.' : 'Lösen können nur die Besitzerin und RootAdmin.') . '</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>VRChat-ID</th><th>GhostID</th><th>verbunden seit</th><th></th></tr></thead><tbody>';
     foreach ($dups as $vid => $uids) foreach ($uids as $uid) {
         $u = user_load($uid); $acc = vrc_account($uid);
         $h .= '<tr><td><code>' . e($vid) . '</code>' . ($acc && ($acc['display_name'] ?? '') !== '' ? ' ' . e((string)$acc['display_name']) : '') . '</td><td>' . e((string)($u['username'] ?? ('#' . $uid))) . ' <span class="muted">#' . (int)$uid . '</span></td>'
@@ -217,7 +217,7 @@ function admin_nexus_view(string $tab): void {
         echo '<div class="kpis"><div class="kpi"><span class="k">Konten</span><span class="v">' . count($list) . '</span></div><div class="kpi"><span class="k">Verified 18+</span><span class="v">' . $v18 . '</span></div>'
             . '<div class="kpi"><span class="k">NSFW an</span><span class="v">' . count(array_filter($list, fn($a) => $a['nsfw_on'] && nx_verified18($a))) . '</span></div><div class="kpi"><span class="k">Gesperrt</span><span class="v">' . count(array_filter($list, fn($a) => $a['banned'])) . '</span></div></div>';
         echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// VRChat-Konto für die 18+-Prüfung</span></div>'
-            . '<p class="muted small">VRC Nexus verbindet das Nexus-Konto nur noch über die GhostNode-Anmeldung („Mit GhostNode verbinden“, ein GhostNode-Konto je VRChat-Konto) – die frühere Prüfung per Code in der VRChat-Bio ist abgeschaltet. Dieses VRChat-Konto liest nur noch den Altersstatus, wenn jemand auf seinem Profil „18+ über VRChat bestätigen“ klickt. Ohne Auswahl wird automatisch das erste verbundene Konto eines Administrators genommen' . ($auto !== '' ? ' (jetzt: <b>' . e($auto) . '</b>)' : ' – <b class="red">keins verbunden</b>') . '.</p>'
+            . '<p class="muted small">VRC Nexus verbindet das Nexus-Konto nur noch über die GhostID-Anmeldung („Mit GhostID verbinden“, eine GhostID je VRChat-Konto) – die frühere Prüfung per Code in der VRChat-Bio ist abgeschaltet. Dieses VRChat-Konto liest nur noch den Altersstatus, wenn jemand auf seinem Profil „18+ über VRChat bestätigen“ klickt. Ohne Auswahl wird automatisch das erste verbundene Konto eines Administrators genommen' . ($auto !== '' ? ' (jetzt: <b>' . e($auto) . '</b>)' : ' – <b class="red">keins verbunden</b>') . '.</p>'
             . nx_adm_form('nx_accounts', 'nx_service', '<select name="uid"><option value="0">automatisch</option>' . implode('', array_map(fn($u) => '<option value="' . (int)$u['id'] . '"' . ($svc === (int)$u['id'] ? ' selected' : '') . (isset($vacc[(int)$u['id']]) ? '' : ' disabled') . '>' . e($u['username']) . (isset($vacc[(int)$u['id']]) ? ' → VRChat: ' . e($vacc[(int)$u['id']]) : ' (kein VRChat)') . '</option>', $users)) . '</select> <button class="btn btn-gold">Speichern</button>', '')
             . '</div><div class="panel"><div class="panel-title"><span>// Aufräumen</span></div><p class="muted small">Abgelaufene Freigaben schalten NSFW automatisch aus (Aufgabe „🔞 Nexus: 18+-Freigaben“).</p>'
             . nx_adm_form('nx_accounts', 'nx_cron', '<button class="btn">⟳ Jetzt aufräumen</button>', '') . '</div></div>';

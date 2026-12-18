@@ -45,7 +45,7 @@ function sv_pixelfed_card(?array $d, ?callable $btn, ?array $u): string {
     $v = $ver($d['version'] ?? null); $pin = $ver($d['pinned'] ?? null);
     $c = $hash($d['commit'] ?? null); $pc = $hash($d['pinned_commit'] ?? null);
     $panik = !empty($d['panik']); $down = !empty($d['down']); $sso = !empty($d['sso']);
-    $h = '<div class="panel sv-pixelfed sz-m"><div class="panel-title"><span>// 📸 Pixelfed (Bilder)</span></div>'
+    $h = '<div class="panel sv-pixelfed sz-m"><div class="panel-title"><span>// 📸 GhostPictures (Pixelfed)</span></div>'
         . $row('Adresse', $url !== '' ? e(substr($url, 8)) : '?')
         . $row('Version', e($v) . ($c !== '' ? ' <span class="muted small">· <code>' . e($c) . '</code></span>' : '')
             . ($pin !== '?' && ($pin !== $v || ($pc !== '' && $c !== '' && $pc !== $c)) ? ' <span class="sv-warn small">(fest eingetragen: ' . e($pin) . ' – wartet auf „Update einspielen“)</span>' : ''))
@@ -55,7 +55,7 @@ function sv_pixelfed_card(?array $d, ?callable $btn, ?array $u): string {
         . $row('Zustand', $panik ? 'Not-Aus – gesperrt (nginx 503, PHP aus), Föderation pausiert' : (!empty($d['rollback_failed']) ? 'Wartung – Rücknahme eines Updates gescheitert' : ($down ? 'Wartungsmodus' : 'erreichbar')), $panik || $down || !empty($d['rollback_failed']) ? 'sv-bad' : 'sv-ok');
     $svc = is_array($d['services'] ?? null) ? $d['services'] : null;
     foreach (PXF_CARD_SERVICES as $k => $label) { [$t, $cl] = $svc === null || !array_key_exists($k, $svc) ? ['–', ''] : $on((bool)$svc[$k]); $h .= $row($label, $t, $cl); }
-    $h .= $row('Anmeldung', $sso ? 'nur „Mit GhostNode anmelden“' : 'aus (nur Notfall-Konto)', $sso ? 'sv-ok' : 'sv-warn')
+    $h .= $row('Anmeldung', $sso ? 'nur „Mit GhostID anmelden“' : 'aus (nur Notfall-Konto)', $sso ? 'sv-ok' : 'sv-warn')
         . $row('Eigene Registrierung', 'aus')
         . $row('Föderation (ActivityPub)', !empty($d['federation']) ? 'an – mit IFTAS-Sperrliste' . (isset($d['iftas_domains']) && is_int($d['iftas_domains']) ? ' (' . e((string)$d['iftas_domains']) . ' Domains)' : '') : 'aus (Standard – nur bewusst: ghostnode pixelfed install --foederation=an)', !empty($d['federation']) ? 'sv-warn' : '')
         . $row('Backup', 'täglich: Datenbank + Medien + .env');
@@ -66,7 +66,7 @@ function sv_pixelfed_card(?array $d, ?callable $btn, ?array $u): string {
     try { $roles = sv_pxf_access_roles(); } catch (Throwable $e) { $roles = []; }
     $h .= '<p class="muted small" style="margin:10px 0 4px">Zugang (Recht „pixelfed.access“ – vergibt die Besitzerin unter Rollen; Kennung in Pixelfed = feste Konto-Nummer; '
         . 'gesperrte, gebannte und abgelaufene Konten kommen nie hinein und werden dort deaktiviert; nie Admin über die Anmeldung):</p>';
-    if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostNode anmelden.</p>';
+    if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostID anmelden.</p>';
     else {
         $h .= '<ul class="sv-pxf-roles" style="margin:0;padding-left:18px">';
         foreach ($roles as $r) $h .= '<li>' . e(trim($r['icon'] . ' ' . $r['name'])) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';

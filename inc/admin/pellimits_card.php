@@ -67,7 +67,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
     // Panel-Konten aus dem letzten Abgleich: Stufe, Server, „manuell“ (der Abgleich fasst diese Konten nie an)
     $users = array_values(array_filter((array)($st['users'] ?? []), 'is_array'));
     $known = [];
-    $h .= '<div class="panel-title" style="margin-top:14px"><span>// Panel-Konten (mit GhostNode verknüpft)</span></div>';
+    $h .= '<div class="panel-title" style="margin-top:14px"><span>// Panel-Konten (mit GhostID verknüpft)</span></div>';
     if ($users) {
         $h .= '<div class="sv-plim-scroll"><table class="sv-t"><thead><tr><th scope="col">Panel-Konto</th><th scope="col">Webseite</th><th scope="col">Stufe</th><th scope="col">Server</th><th scope="col">Manuell</th></tr></thead><tbody>';
         foreach (array_slice($users, 0, 300) as $u) {
