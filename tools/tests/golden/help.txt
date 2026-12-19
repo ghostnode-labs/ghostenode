@@ -111,7 +111,7 @@ Einstellungen
        sso [an|aus|status]                  Anmeldung nur über GhostID (automatisch, Standard: an; Recht cloud.access) – Notzugang /login?direct=1
        speicher [status|an --host=H --user=U [--port=23]|aus]   Storage Box als „Externer Speicher“ (SFTP) – nur mit EIGENEM Sub-Account,
                                             nie dem Backup- oder Zusatzspeicher-Zugang; Inhalte nicht im täglichen Backup
-       hauptspeicher [status|storagebox --host=H --user=U [--smb=3.1.1|3.0] [--budget=10T] [--stdin]|budget 10T|ganz|lokal|alte-kopie-loeschen]
+       hauptspeicher [status|storagebox --host=H --user=U [--smb=3.1.1|3.0] [--budget=10T] [--stdin]|budget 10T|ganz|grenze an|aus|lokal|alte-kopie-loeschen]
                                             Datenordner auf eine Storage Box (SMB verschlüsselt, EIGENER Sub-Account) umziehen bzw. zurück;
                                             Backup + Wartung + Prüflauf, ohne eingehängte Box startet Nextcloud nie; Dateien dann nur per Box-Snapshots;
                                             Füllstand Box + GhostCloud-Budget + Summe der Quotas (Warnung ab 80 %, rot ab 90 %)

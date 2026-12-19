@@ -114,6 +114,19 @@ function st_public_services(): array {
     if (is_array($px) && !empty($px['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($px['url'] ?? ''))) $out['pixelfed'] = ['📸', 'GhostPictures (Pixelfed)', 'http', $px['url'] . '/api/v1/instance', '2xx'];
     $mx = $ag['matrix'] ?? null;   // 💬 GhostChat (Block gn-matrix): /_matrix/client/versions antwortet ohne Anmeldung (bei Not-Aus 503 → „gestört“)
     if (is_array($mx) && !empty($mx['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($mx['url'] ?? ''))) $out['matrix'] = ['💬', 'GhostChat (Matrix)', 'http', $mx['url'] . '/_matrix/client/versions', '2xx'];
+    // ☁️ GhostCloud (Nextcloud, Block gn-nextcloud): öffentliches status.php (JSON installed/maintenance) – Wartung gilt als gestört
+    $nc = $ag['nextcloud'] ?? null;
+    if (is_array($nc) && !empty($nc['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($nc['url'] ?? ''))) $out['nextcloud'] = ['☁️', 'GhostCloud (Nextcloud)', 'http', $nc['url'] . '/status.php', 'nextcloud'];
+    // 📝 GhostPad (CryptPad, Block gn-docs): Startseite des CryptPad-Hosts
+    $dc = $ag['docs'] ?? null;
+    if (is_array($dc) && !empty($dc['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($dc['url'] ?? ''))) $out['cryptpad'] = ['📝', 'GhostPad (CryptPad)', 'http', $dc['url'] . '/', '2xx3xx'];
+    // 📤 GhostDrop (Block gn-upload): eingerichtet = upload.conf da; geprüft wird die statische Stilvorlage der eigenen Herkunft up.<domain>
+    if (is_file(APP_ROOT . '/inc/modules/upload.php')) {
+        try {
+            require_once APP_ROOT . '/inc/modules/upload.php';
+            if (function_exists('upl_configured') && upl_configured()) $out['ghostdrop'] = ['📤', 'GhostDrop', 'http', upl_base() . '/up.css', '2xx'];
+        } catch (Throwable $e) { /* nicht eingerichtet */ }
+    }
     if (st_agent_unit($ag, 'mumble-server') !== null && $host !== '') $out['mumble'] = ['🎙', 'GhostVoice (Mumble)', 'tcp', $host, 64738];
     if (function_exists('fd_info') || is_file(APP_ROOT . '/inc/modules/fdroid.php')) {
         require_once APP_ROOT . '/inc/modules/fdroid.php';
@@ -141,6 +154,12 @@ function st_http(string $url, string $codes, ?callable $fetch = null): array {
         }
     } catch (Throwable $e) { return [false, (int)round((microtime(true) - $t0) * 1000), mb_substr($e->getMessage(), 0, 80)]; }
     $ms = (int)round((microtime(true) - $t0) * 1000);
+    if ($codes === 'nextcloud') {   // GhostCloud: öffentliches status.php (JSON) – installed:true + maintenance:false = ok; Wartung (auch als 503) = gestört
+        $j = json_decode(substr($body, 0, 16384), true);
+        if (is_array($j) && !empty($j['maintenance'])) return [false, $ms, 'Wartung'];
+        if ($code === 200 && is_array($j) && ($j['installed'] ?? null) === true && ($j['maintenance'] ?? null) === false) return [true, $ms, $ms > 3000 ? 'langsam' : 'ok'];
+        return [false, $ms, $code === 200 ? 'ungültig' : 'HTTP ' . $code];
+    }
     $good = $codes === '405' ? $code === 405 : ($code >= 200 && $code < ($codes === '2xx3xx' ? 400 : 300) || $code === 206);
     // 503 mit Wartungsseite (z. B. Laravel/Pelican „artisan down“): als Wartung kennzeichnen statt als unbekannter Fehler
     if ($code === 503 && preg_match('/\b(maintenance|wartung|wartungsmodus)\b/i', substr($body, 0, 16384))) return [false, $ms, 'Wartung'];

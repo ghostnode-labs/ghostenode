@@ -1461,6 +1461,23 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
     rot ab 90 % – getrennt für Box und Budget. Dazu die **Summe der vergebenen Quotas** gegen das Budget (Standard-Quota aufgelöst; Konten
     ohne Grenze werden gezählt) – so ist eine Überbuchung sichtbar (z. B. 10 TB = 500 × 20 GB oder 100 × 100 GB). Sub-Accounts haben bei
     Hetzner soweit bekannt keine eigene Grenze – das Budget ist nur eine Anzeige/Warnung, keine Sperre; begrenzen tun die Quotas in Nextcloud.
+  - **Harte Grenze (Besitzerin, 2026-12-19):** `ghostnode nextcloud hauptspeicher grenze an|aus` (Standard **an**, sobald ein Budget gesetzt ist; ohne
+    Argument: Stand). Die Storage Box teilt sich die GhostCloud mit der privaten Netzwerk-Festplatte der Besitzerin (anderer Sub-Account) – die
+    Cloud darf sie nie volllaufen lassen. Ab **100 %** des Budgets (gemessen im 10-Minuten-Lauf) nimmt Nextcloud **keine neuen Uploads** mehr an;
+    Lesen, Herunterladen und Löschen gehen weiter. Weg: Nextcloud-Kontingente über `occ` (kein schreibgeschützter Datenordner – Nextcloud liefe in
+    Fehler; kein Wartungsmodus – der sperrte auch Lesen/Löschen): jedes aktive Konto (außer Notfall-Admin) bekommt als Quota seine aktuelle
+    Belegung (aufgerundet auf ganze MB) via `occ user:setting -- UID files quota "N MB"`, die Standard-Quota neuer Konten wird `1 MB`
+    (`occ config:app:set files default_quota --value="1 MB"`). Ursprüngliche Werte (roh, nur wo gesetzt) und der alte Standardwert stehen in
+    `/etc/ghostnode/nextcloud-grenze.tsv` (0600). Solange die Sperre gilt, zieht jeder Lauf die Quota nach unten, wenn jemand löscht, sperrt neue
+    Konten mit und setzt von Hand erhöhte Quotas zurück. **Freigabe unter 98 %** (Hysterese): Quotas zurück (`user:setting … "<alt>"` bzw.
+    `user:setting --delete -- UID files quota`, Standard-Quota zurück per `config:app:set|delete`) – nur wo die Quota noch unser Wert ist (eine
+    Änderung von Hand bleibt). `grenze aus` hebt eine bestehende Sperre sofort auf. Sichtbar in `ghostnode nextcloud status` / `hauptspeicher status`
+    (rot „Uploads GESPERRT“), in der Zentrale-Karte (Admin → Server) und im Protokoll `/var/log/ghostnode-nextcloud.log` (Zeilen `[grenze]`).
+    Belege: Nextcloud-Administrationshandbuch (docs.nextcloud.com) – Benutzerverwaltung (Quota-Werte „500 MB“, „5 GB“), occ_users.html
+    (`user:setting`, Option `--delete`), occ_apps.html (`config:app:get|set|delete`). Der Schlüssel `files quota` / `files default_quota` steht
+    dort nicht als occ-Beispiel; er ist der, den Nextcloud für Kontingente nutzt (auch von `werkzeug quota` verwendet). **Nicht gegen ein echtes
+    Nextcloud ausprobiert** (nur Mock-Tests) – vor dem ersten Ernstfall mit einem Testkonto und kleinem Budget prüfen. Läuft nur im
+    Abgleich-Lauf (Webseite auf demselben Server).
   - **Zurück:** `ghostnode nextcloud hauptspeicher lokal` (Backup, Platzprüfung, Wartung, `rsync --delete` zurück, Mount aus). Die Daten auf der
     Box bleiben als Kopie, der Sub-Account bleibt dafür reserviert. `ghostnode nextcloud remove` verlangt vorher `lokal`.
 - **Backup:** täglich `nextcloud-datenbank.sql.gz` (Wartungsmodus nur während des Dumps), `nextcloud-config.tar.gz` (`config/`, im
