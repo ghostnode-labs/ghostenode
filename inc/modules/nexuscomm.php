@@ -229,6 +229,23 @@ function nc_nsfw_facts(array $in): array {
     }
     return $out;
 }
+/**
+ * Ghost18 E3: Kinks nur aus der festen Liste (inc/modules/ghost18kink.php, Sperrwörter per Code). Neue Einträge außerhalb der Liste fallen weg;
+ * vorhandene Schlüssel ohne Listeneintrag bleiben gespeichert (nie gelöscht), werden aber nirgends mehr angezeigt oder abgeglichen.
+ */
+function nc_nsfw_kinks_merge(array $new, string $oldJson): array {
+    require_once __DIR__ . '/ghost18kink.php';
+    $old = json_decode($oldJson, true) ?: [];
+    $k = g18k_legacy_merge((array)($new['kinks'] ?? []), (array)($old['kinks'] ?? []));
+    if ($k) $new['kinks'] = $k; else unset($new['kinks']);
+    return $new;
+}
+/** Anzeige: nur Kinks der festen Liste (Ghost18 E3) */
+function nc_nsfw_kinks_visible(array $nf): array {
+    require_once __DIR__ . '/ghost18kink.php';
+    if (isset($nf['kinks']) && is_array($nf['kinks'])) { $nf['kinks'] = g18k_legacy_visible($nf['kinks']); if (!$nf['kinks']) unset($nf['kinks']); }
+    return $nf;
+}
 /** 5.1: nur Avatare/Welten des 18+-Profils setzen (der Rest bleibt, wie er ist) */
 function nc_profile_items(array $who, array $in): array {
     if (!$who['_nsfw']) throw new NcError('NSFW ist nicht freigegeben.');
@@ -262,6 +279,7 @@ function nc_profile(array $who, string $id): array {
     $vis = (string)($nf['visibility'] ?? '');
     if ($own || ($who['_nsfw'] && !empty($acc['nsfw_on']) && nx_verified18($acc) && $vis !== 'hidden' && ($vis !== 'connections' || nc_connected($who['vrc_id'], $id)))) {
         $out['nsfw_bio'] = $p['nsfw_bio'] ?? '';
+        $nf = nc_nsfw_kinks_visible($nf);   // Ghost18 E3: Positivliste (ausgeblendet, nicht gelöscht)
         $out['nsfw_facts'] = $nf ?: (object)[];
     }
     $c = nc_db()->prepare("SELECT COUNT(*) FROM comm_posts WHERE author = ? AND status = 'visible' AND parent = 0 AND rating = 'sfw'");
@@ -288,7 +306,7 @@ function nc_profile_save(array $who, array $in): array {
     if ($vals[8] === null) $vals[8] = $old ? (string)$old['nsfw_bio'] : '';   // ohne Freigabe bleibt der 18+-Teil unverändert
     // Steckbrief: nur wenn mitgeschickt (ältere Apps kennen ihn nicht); 18+-Teil nur mit Freigabe
     $vals[] = array_key_exists('facts', $in) ? json_encode(nc_facts((array)$in['facts']) ?: (object)[]) : ($old ? (string)$old['facts'] : '{}');
-    $vals[] = array_key_exists('nsfw_facts', $in) && $who['_nsfw'] ? json_encode(nc_nsfw_facts((array)$in['nsfw_facts']) ?: (object)[]) : ($old ? (string)$old['nsfw_facts'] : '{}');
+    $vals[] = array_key_exists('nsfw_facts', $in) && $who['_nsfw'] ? json_encode(nc_nsfw_kinks_merge(nc_nsfw_facts((array)$in['nsfw_facts']), $old ? (string)$old['nsfw_facts'] : '{}') ?: (object)[]) : ($old ? (string)$old['nsfw_facts'] : '{}');
     if ($old) $db->prepare('UPDATE comm_profiles SET bio = ?, pronouns = ?, languages = ?, interests = ?, links = ?, theme = ?, avatar = ?, banner = ?, nsfw_bio = ?, updated = ?, facts = ?, nsfw_facts = ? WHERE vrc_id = ?')->execute(array_merge($vals, [$who['vrc_id']]));
     else $db->prepare('INSERT INTO comm_profiles (bio, pronouns, languages, interests, links, theme, avatar, banner, nsfw_bio, updated, facts, nsfw_facts, vrc_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge($vals, [$who['vrc_id']]));
     return nc_profile($who, $who['vrc_id']);
@@ -759,7 +777,7 @@ function nc_compat(array $who, string $other): array {
     nc_need_nsfw($who);
     $other = strtolower(trim($other));
     if (!nc_connected($who['vrc_id'], $other) || $other === $who['vrc_id']) throw new NcError('Kompatibilität gibt es nur für Verbindungen (beide haben zugestimmt).');
-    $get = function ($id) { $st = nc_db()->prepare('SELECT nsfw_facts FROM comm_profiles WHERE vrc_id = ?'); $st->execute([$id]); $nf = json_decode((string)$st->fetchColumn(), true) ?: []; return (array)($nf['kinks'] ?? []); };
+    $get = function ($id) { $st = nc_db()->prepare('SELECT nsfw_facts FROM comm_profiles WHERE vrc_id = ?'); $st->execute([$id]); $nf = json_decode((string)$st->fetchColumn(), true) ?: []; return (array)(nc_nsfw_kinks_visible($nf)['kinks'] ?? []); };   // E3: nur Positivliste
     $a = $get($who['vrc_id']); $b = $get($other);
     $match = $maybe = $conflict = [];
     foreach (array_intersect(array_keys($a), array_keys($b)) as $k) {

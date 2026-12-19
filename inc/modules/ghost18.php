@@ -83,6 +83,8 @@ const G18_TEXT_GROUPS = [
     'common'   => ['Allgemein', 'Texte auf allen Seiten des Bereichs', 'texts on every page of the area'],
     'tresor'   => ['Tresor', 'verschlüsselter Tresor (nur im Browser entschlüsselt): Grenzen, Fantasien, Sperrliste, Vertrauen & Fürsorge',
                    'encrypted vault (decrypted only in the browser): limits, fantasies, block list, trust & care'],
+    'profil'   => ['Profil & Inhalte', 'Ghost18Profil mit Kink-Liste (Stufe, Rolle, wer es sieht), Abgleich mit bekannten Personen, Sammlung, Paar-Profil, Vorlagen',
+                   'Ghost18 profile with kink list (level, role, who sees it), match with people you know, collection, couple profile, templates'],
 ];
 /** Schlüssel → [Art (title|line|footer|block), Beschreibung de, en, Gruppe (G18_TEXT_GROUPS)] – feste Schlüssel für den Textgenerator */
 const G18_TEXT_KEYS = [
@@ -124,6 +126,16 @@ const G18_TEXT_KEYS = [
     'vault_block'      => ['line',   'Karte Sperrliste: ein Satz', 'block list card: one sentence', 'tresor'],
     'vault_trust'      => ['line',   'Karte Vertrauen & Fürsorge: ein Satz', 'trust & care card: one sentence', 'tresor'],
     'vault_manage'     => ['line',   'Karte Tresor verwalten (Export, Löschen): ein Satz', 'manage vault card (export, delete): one sentence', 'tresor'],
+    'profil_intro'     => ['block',  'Einleitung des Ghost18Profils, 2–3 Sätze', 'Ghost18 profile intro, 2–3 sentences', 'profil'],
+    'kinks_intro'      => ['line',   'Karte Kinks: was Stufe und Rolle bedeuten, ein Satz', 'kinks card: what level and role mean, one sentence', 'profil'],
+    'kinks_vis_hint'   => ['line',   'Hinweis zur Sichtbarkeit je Eintrag (nur ich, nur Abgleich, Freunde, Paar)', 'hint on visibility per entry (only me, match only, friends, couple)', 'profil'],
+    'match_hint'       => ['line',   'Karte Abgleich: nur mit Personen, die du kennst, beide müssen zustimmen', 'match card: only with people you know, both must agree', 'profil'],
+    'fields_hint'      => ['line',   'Karte Feld-Freigabe: wer welches Profilfeld sieht', 'field release card: who sees which profile field', 'profil'],
+    'peers_hint'       => ['line',   'Karte Personen: Freunde und Paar, mit denen du teilen kannst', 'people card: friends and couple you can share with', 'profil'],
+    'pp_hint'          => ['line',   'Hinweis zur Stufe 18++ (zusätzliche Kategorien, Antrag bei der Besitzerin)', 'hint on the 18++ level (extra categories, request to the owner)', 'profil'],
+    'vault_collection' => ['line',   'Karte Sammlung: ein Satz (nur Links, verschlüsselt)', 'collection card: one sentence (links only, encrypted)', 'profil'],
+    'paar_intro'       => ['block',  'Einleitung Paar-Profil, 2–3 Sätze', 'couple profile intro, 2–3 sentences', 'profil'],
+    'vorlagen_intro'   => ['block',  'Einleitung Vorlagen, 2–3 Sätze', 'templates intro, 2–3 sentences', 'profil'],
 ];
 const G18_TEXT_MAX = ['title' => 80, 'line' => 200, 'footer' => 400, 'block' => 800];
 const G18_TEXT_LANGS = ['de', 'en'];
@@ -137,6 +149,10 @@ const G18_TEXT_CORE = [
                         'en' => 'One-click private switches 18+ off at once – on the website and in your apps.'],
     'zentrale_intro' => ['de' => 'Jeder Bereich behält seinen eigenen Zugang – hier erscheint nur, was für dich gerade offen ist.',
                          'en' => 'Every area keeps its own access check – only what is open for you right now appears here.'],
+    'kinks_vis_hint' => ['de' => 'Harte Grenzen sieht beim Abgleich nie jemand – sie schließen nur aus. Dein bestätigtes Paar sieht deine harten Grenzen immer.',
+                         'en' => 'Nobody ever sees hard limits in a match – they only exclude. Your confirmed couple partner always sees your hard limits.'],
+    'match_hint'     => ['de' => 'Gezeigt wird nur, was bei euch beiden passt – nie die übrigen Einträge.',
+                         'en' => 'Only what fits for both of you is shown – never the other entries.'],
     'vault_intro'    => ['de' => 'Verschlüsselt wird nur in deinem Browser – der Server sieht nie Inhalt, Passwort oder Schlüssel. Passwort vergessen heißt: Daten weg, es gibt keinen Wiederherstellungs-Weg.',
                          'en' => 'Encryption happens only in your browser – the server never sees content, password or key. Forgotten password means the data is gone; there is no recovery.'],
 ];
@@ -475,13 +491,13 @@ function g18_text_prompt(string $group = ''): string {
 // ---------------------------------------------------------------- HTML
 
 /** Kopf jeder Ghost18-Seite – nur eigene Dateien, keine Inline-Skripte; „data-no-sitenav“: kein Menü-/Hilfs-Einschub mit Inline-Code */
-function g18_html_head(string $title, string $icon = '🔞', bool $dict = false, bool $vault = false): string {
+function g18_html_head(string $title, string $icon = '🔞', bool $dict = false, bool $vault = false, array $js = []): string {
     $css = ['tokens', 'components', 'hud', 'hig', 'masonry', 'hubside', 'theme-warm', 'g18'];
     $h = '<!DOCTYPE html><html lang="de" data-no-sitenav><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>' . e($title) . '</title>';
     if (function_exists('emoji_favicon')) $h .= emoji_favicon($icon);
     foreach ($css as $c) $h .= '<link rel="stylesheet" href="assets/css/' . $c . '.css' . g18_asset_v('assets/css/' . $c . '.css') . '">';
-    foreach (array_merge(['masonry', 'site-theme', 'g18'], $vault ? ['g18-crypto', 'g18-vault'] : []) as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
+    foreach (array_values(array_unique(array_merge(['masonry', 'site-theme', 'g18'], $vault ? ['g18-crypto', 'g18-vault'] : [], $js))) as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
     if (function_exists('site_i18n_tags')) $h .= site_i18n_tags();
     // eigenes Wörterbuch nur auf Seiten hinter dem Tor (nach site-dict.js, vor dem Start von site-i18n.js – alle „defer“, Reihenfolge bleibt)
     if ($dict) $h .= '<script src="g18.php?dict=1&amp;v=' . (int)@filemtime(G18_DICT_FILE) . '" defer></script>';
@@ -690,7 +706,8 @@ function g18_render_shell(array $ctx): string {
     $more = g18_more_areas($me);
     $rules = g18_rules_open($me);
     $panic = !empty($ctx['panic']);
-    $h = g18_html_head(G18_DISPLAY, '🔞', true, (bool)g18v_kinds_of($s)) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
+    $e3 = in_array($s, G18P_SECTIONS, true);   // E3: Ghost18Profil, Paar-Profil, Vorlagen – eigene Ansicht (g18p_section_html, assets/js/g18-kink.js)
+    $h = g18_html_head(G18_DISPLAY, '🔞', true, !$e3 && (bool)g18v_kinds_of($s), $e3 && in_array($s, ['profil', 'paar'], true) ? ['g18-crypto', 'g18-kink'] : []) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
         . g18_sidebar_html($s, $owner, $more, $rules) . '<main class="hs-main" id="main">';
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
     $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>🔞 ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
@@ -708,6 +725,8 @@ function g18_render_shell(array $ctx): string {
                 . '<p>' . g18_text_html('consent_intro', $st) . '</p><p>' . g18_text_html('consent_' . $s, $st) . '</p>'
                 . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_consent"><input type="hidden" name="s" value="' . e($s) . '">'
                 . '<button type="submit" class="btn btn-gold">Einwilligen</button></form></section>';
+        } elseif ($e3) {
+            $h .= g18p_section_html($s, $st, $me, (int)($ctx['p'] ?? 0));   // E3 Ghost18Profil / Paar-Profil / Vorlagen
         } elseif (g18v_kinds_of($s)) {
             $h .= g18v_section_html($s, $st, $uid);   // E2 Tresor (Grenzen, Fantasien, Sicherheit, Vertrauen & Fürsorge)
         } else {
