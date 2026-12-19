@@ -2,7 +2,9 @@
 require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests: 🛡 #115 „Generell wo 2FA im Admin ist, soll via VPN übersprungen werden“ (Besitzerin 2026-12-18) – EINE Stelle vpn_2fa_peer() in
+ * Stand 2026-12-19 (Besitzerin): #115 entfällt – GhostVPN ersetzt die Login-2FA nicht mehr; die Zentrale fragt nichts erneut ab. Getestet werden
+ * die Peer-Erkennung (vpn_2fa_peer, weiter für das 🔞-Tor) und die neue GhostVPN-Pflicht (Wand: Lockdown / Modus / Rolle, nur ab Admin).
+ * Früher: 🛡 #115 „Generell wo 2FA im Admin ist, soll via VPN übersprungen werden“ (Besitzerin 2026-12-18) – EINE Stelle vpn_2fa_peer() in
  * inc/modules/ghostvpn.php, verwendet von sv_stepup/sv_stepup_ok/sv_stepup_fields (inc/admin/server_tab.php) und twofa_fresh_ok/twofa_floor_reason
  * (inc/core/twofa.php). Eigener Peer → Code übersprungen (Passwort bleibt); fremder/entzogener Peer, fremde IP, CLI, Kopf-Spoofing → nie;
  * Ausnahmen 2FA-Einstellungen + GhostVPN senken + RootAdmin/SuperAdmin vergeben/entziehen (Besitzerin 2026-12-19) → echte 2FA; 🔞-Räume nach Not-Aus nur die Besitzerin über ihr Gerät; Audit. Nur Attrappen.
@@ -18,6 +20,7 @@ define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
 define('VPN_JSON', $tmp . '/vpn.json');
 define('VPN_JSON_TRUST_TEST', 1);
 define('VPN_SPOOL', $tmp . '/spool');
+define('VPN_LOCKDOWN_FILE', $tmp . '/lockdown');
 define('VPN_FRONT_FILE', $tmp . '/front.key');   // Nachweis „über nginx“ (Attrappe wie vom Root-Script)
 $FRONT = bin2hex(random_bytes(32)); file_put_contents(VPN_FRONT_FILE, $FRONT . "\n");
 $PUBLIC = '203.0.113.88';
@@ -80,108 +83,61 @@ $web($R, '10.77.0.20'); unset($_SERVER['HTTP_X_GN_FRONT']); t(!vpn_counts_as_2fa
 $web($R, '10.77.0.20'); $_SERVER['HTTP_X_GN_FRONT'] = str_repeat('f', 64); t(!vpn_counts_as_2fa($u($R)), 'falscher Nachweis → nie');
 $web($R, '10.77.0.20'); unset($GLOBALS['__vpn_web']); t(!vpn_counts_as_2fa($u($R)), 'CLI-Kontext → nie');
 
-// ---------- Step-up: eigener Peer überspringt den Code, Passwort bleibt ----------
+// ---------- 2026-12-19 (Besitzerin): keine erneute Abfrage mehr – GhostVPN ersetzt die Login-2FA NICHT (#115 entfällt) ----------
 $web($R, '10.77.0.20'); auth_start_session($u($R)); current_user(true); $reset();
-$a0 = $audits('2FA via GhostVPN-Gerät root-pc ersetzt');
-t(throws(fn() => sv_stepup($u($R), '', '')) && empty($_SESSION['sv_stepup']), 'über VPN ohne Passwort → abgelehnt (Passwort bleibt Pflicht)');
-$m = sv_stepup($u($R), $PW, '');
-t(str_contains($m, 'GhostVPN') && ($_SESSION['sv_stepup']['kind'] ?? '') === 'vpn' && sv_stepup_ok($u($R)) && twofa_fresh_ok($u($R)), 'eigener Peer + Passwort → übersprungen (Zentrale + fester Boden)');
-t($audits('2FA via GhostVPN-Gerät root-pc ersetzt') === $a0 + 1, 'Audit „2FA via GhostVPN-Gerät root-pc ersetzt“');
-t(!sv_stepup_ok($u($R), '2fa') && !twofa_fresh_ok($u($R), '2fa') && !sv_stepup_ok($u($R), 'vpn'), 'Bestätigung über VPN gilt nicht für die Ausnahmen');
-$web($R, '10.77.0.21'); t(!sv_stepup_ok($u($R)) && !twofa_fresh_ok($u($R)), 'gleiche Sitzung, Anfrage über fremden Peer → gilt nicht mehr');
-$web($R, '10.77.0.20');
-$f = sv_stepup_fields($u($R));
-t(str_contains($f, '🛡 GhostVPN-Gerät ersetzt den 2FA-Code') && !str_contains($f, 'name="code"') && str_contains($f, 'name="password"'), 'Formular: Hinweis statt Code-Feld, Passwort bleibt');
-$f2 = sv_stepup_fields($u($R), '2fa');
-t(!str_contains($f2, 'ersetzt den 2FA-Code') && str_contains($f2, 'name="code"'), 'Formular in den Ausnahmen: Code-Feld');
-$reset(); $web($R, '10.77.0.21');
-t(throws(fn() => sv_stepup($u($R), $PW, '')) && empty($_SESSION['sv_stepup']), 'Step-up über fremden Peer → abgelehnt');
-$reset(); $web($R, '10.77.0.23');
-t(throws(fn() => sv_stepup($u($R), $PW, '')) && empty($_SESSION['sv_stepup']), 'Step-up über widerrufenen Peer → abgelehnt');
-// Review #115: Widerruf NACH der Bestätigung, IPv4-gemappte Adressen, „Ansicht als Rolle“, inaktives Konto
-$reset(); $web($R, '10.77.0.20'); sv_stepup($u($R), $PW, ''); t(sv_stepup_ok($u($R)), '(Bestätigung über eigenes Gerät, Testaufbau)');
-$web($R, '::ffff:10.77.0.20'); t(sv_stepup_ok($u($R)) && vpn_counts_as_2fa($u($R)), 'IPv4-gemappte Adresse des eigenen Peers → zählt (gleiches Gerät)');
-$web($R, '::ffff:10.77.0.21'); t(!sv_stepup_ok($u($R)) && !vpn_counts_as_2fa($u($R)), 'IPv4-gemappte Adresse eines fremden Peers → nie');
-$web($R, '10.77.0.20');
-t(!vpn_counts_as_2fa(['preview' => 1] + $u($R)) && !sv_stepup_ok(['preview' => 1] + $u($R)), '„Ansicht als Rolle“ → nie');
-t(!vpn_counts_as_2fa(['active' => 0] + $u($R)), 'inaktives Konto → nie');
-$db->prepare('INSERT INTO vpn_entzug (pub, name, konto_id, by_uid, ts) VALUES (?, ?, ?, ?, ?)')->execute([$P_R, 'root-pc', $R, $O, time()]);
-t(!sv_stepup_ok($u($R)) && !twofa_fresh_ok($u($R)), 'Peer nach der Bestätigung entzogen → Bestätigung sofort ungültig');
-$db->prepare('DELETE FROM vpn_entzug WHERE pub = ?')->execute([$P_R]);
-t(sv_stepup_ok($u($R)), '(Entzug zurückgenommen → wieder gültig: die Prüfung läuft je Anfrage, Testaufbau)');
-$reset(); $web($R, '10.77.0.20');
-t(throws(fn() => sv_stepup($u($R), $PW, '', false, '2fa')) && throws(fn() => sv_stepup($u($R), $PW, '', false, 'vpn')) && empty($_SESSION['sv_stepup']), 'Ausnahmen: Passwort + VPN reicht nicht (echte 2FA)');
+t(!sv_stepup_ok($u($R)) && !twofa_fresh_ok($u($R)) && throws(fn() => sv_stepup($u($R), $PW, ''), '/neu anmelden/') && empty($_SESSION['sv_stepup']),
+    'eigenes GhostVPN-Gerät + Passwort ohne 2FA-Anmeldung → gesperrt (VPN ersetzt die Login-2FA nicht)');
+t(!roles_root_session($u($R)) && !roles_is_owner($u($R)), 'RootAdmin über VPN, aber ohne 2FA-Anmeldung → keine RootAdmin-Freiheiten');
+test_2fa_session($R);
+t(sv_stepup_ok($u($R)) && twofa_fresh_ok($u($R)) && roles_root_session($u($R)), 'mit 2FA-Anmeldung: frei (egal ob über VPN)');
+$web($R, $PUBLIC);
+t(sv_stepup_ok($u($R)) && roles_root_session($u($R)) && !vpn_wall_blocks($u($R)), '👑 Hauptregel: RootAdmin ohne VPN (Wand Standard aus) – keine Hürde');
 
-// ---------- Ausnahme (a): 2FA-Einstellungen ----------
-$reset(); $web($O, '10.77.0.22'); auth_start_session($u($O)); current_user(true);
-sv_stepup($u($O), $PW, '');
-t(($_SESSION['sv_stepup']['kind'] ?? '') === 'vpn' && throws(fn() => twofa_request($u($O), 'besitzerin mit-2fa'), '/2FA/'), '(a) 2FA-Hebel (Besitzerin über VPN) → echte 2FA nötig');
-$card = admin_twofa_card($u($O));
-t(str_contains($card, 'gesperrt – erst bestätigen') && str_contains($card, 'name="code"'), '(a) Karte „2FA-Hebel“: Bestätigung über VPN zählt nicht als „bestätigt“ (Code-Feld bleibt)');
-t(str_contains($adm = (string)file_get_contents(__DIR__ . '/../../admin.php'), "\$tf_fresh = twofa_fresh_ok(\$me, '2fa');"), '(a) „Mein Konto → Zwei-Faktor“: Frische nur mit echter 2FA');
-test_2fa_session((int)($O));
-t(!throws(fn() => twofa_request($u($O), 'besitzerin mit-2fa')), '(a) 2FA-Hebel mit echter 2FA → geht');
-$adm = (string)file_get_contents(__DIR__ . '/../../admin.php');
-t(str_contains($adm, "\$tf_scope = in_array((string)(\$_POST['tf_scope'] ?? ''), ['backup', 'pma'], true) ? (string)\$_POST['tf_scope'] : '2fa';"), '(a) „Diese Anmeldung mit 2FA bestätigen“ bleibt echte 2FA (nur Backup/phpMyAdmin über VPN)');
-
-// ---------- Ausnahme (b): GhostVPN senken / fremde Peers ----------
-$_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300, 'kind' => 'vpn', 'peer' => $P_O];
-set_setting('vpn_modus', 'hinweis');
-t(throws(fn() => vpn_set_mode($u($O), 'aus'), '/echter 2FA/') && vpn_mode() === 'hinweis', '(b) Modus herunterstufen über VPN → echte 2FA nötig');
-t(throws(fn() => vpn_revoke($u($O), 'zwei-pc'), '/echter 2FA/') && vpn_peers_of($R2) !== [], '(b) Peer eines anderen Kontos entziehen über VPN → echte 2FA nötig');
-// Prüfung E6 (Opus): vpn_peers_of / vpn_revoked_pubs fail closed
-t(vpn_counts_as_2fa($u($O)) && count(vpn_peers_of($R)) === 1 && vpn_peers_of($R)[0]['name'] === 'root-pc' && vpn_peers_of(0) === [], 'vpn_peers_of: nur eigene, nicht entzogene Geräte (Konto-ID)');
-$db->exec('ALTER TABLE vpn_entzug RENAME TO vpn_entzug_weg');
-t(vpn_peers_of($R) === [] && vpn_peers_of($O) === [] && throws(fn() => vpn_revoked_pubs(), '/nicht lesbar/'), 'Entzugsliste nicht lesbar → kein Gerät zählt, Root-Abgleich bekommt Fehler statt „nichts entzogen“');
-t(!vpn_counts_as_2fa($u($O)), 'Entzugsliste nicht lesbar → GhostVPN ersetzt keine 2FA (eigenes Gerät der Besitzerin)');
-$db->exec('ALTER TABLE vpn_entzug_weg RENAME TO vpn_entzug');
-t(vpn_counts_as_2fa($u($O)) && vpn_peers_of($R) !== [] && vpn_revoked_pubs() === [$P_X], 'Entzugsliste wieder lesbar → wie vorher');
-$keepJ = (string)file_get_contents(VPN_JSON);
-file_put_contents(VPN_JSON, '{kaputt'); vpn_state(true); t(vpn_peers_of($R) === [], 'vpn.json kaputt → []');
-file_put_contents(VPN_JSON, json_encode(['installed' => false] + json_decode($keepJ, true))); vpn_state(true); t(vpn_peers_of($R) === [], 'GhostVPN abgebaut (installed = false) → []');
-file_put_contents(VPN_JSON, $keepJ); vpn_state(true);
-t(str_contains(vpn_set_mode($u($O), 'pflicht'), 'Pflicht') && vpn_mode() === 'pflicht', '(b) Schutz erhöhen über das eigene Gerät → geht');
-set_setting('vpn_modus', 'hinweis');
-
-// ---------- überspringbar: früher „echte 2FA“-Stellen ----------
-$reset(); $web($R, '10.77.0.20'); auth_start_session($u($R)); current_user(true); sv_stepup($u($R), $PW, '');
-t(twofa_floor_reason($u($R), 'pma') === '' && twofa_floor_reason($u($R), 'backup') === '', 'fester Boden phpMyAdmin/Backups: GhostVPN ersetzt den Code');
-
-// ---------- Ausnahme (c): RootAdmin/SuperAdmin vergeben/entziehen – Besitzerin 2026-12-19: „2FA bleibt Pflicht – via Terminal frei“ ----------
-t(vpn_2fa_excepted('rootadmin') && vpn_2fa_excepted('superadmin') && !vpn_counts_as_2fa($u($R), 'rootadmin') && !vpn_counts_as_2fa($u($R), 'superadmin'), '(c) rootadmin/superadmin stehen in VPN_2FA_AUSNAHMEN');
-t(throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/GhostVPN ersetzt die 2FA hier nicht/'), '(c) RootAdmin entfernen: allgemeine Bestätigung über VPN reicht nicht');
-$web($O, '10.77.0.22'); auth_start_session($u($O)); current_user(true); $reset(); sv_stepup($u($O), $PW, '');
-t(($_SESSION['sv_stepup']['kind'] ?? '') === 'vpn' && sv_stepup_ok($u($O)) && !admin_roles_ctx()['stepup'], '(c) SuperAdmin (Besitzerin über eigenes VPN): allgemeine Bestätigung zählt nicht');
-$reset();
-t(throws(fn() => sv_stepup($u($O), $PW, '', false, 'superadmin'), '/GhostVPN ersetzt die 2FA hier nicht/') && empty($_SESSION['sv_stepup']), '(c) SuperAdmin: Passwort + eigenes VPN ohne Code → abgelehnt (klare Meldung)');
-$reset();
-t(throws(fn() => sv_stepup($u($O), $PW, '', false, 'rootadmin'), '/GhostVPN ersetzt die 2FA hier nicht/') && empty($_SESSION['sv_stepup']), '(c) RootAdmin: Passwort + eigenes VPN ohne Code → abgelehnt');
-$ff = sv_stepup_fields($u($O), 'superadmin'); $fr = sv_stepup_fields($u($O), 'rootadmin');
-t(!str_contains($ff . $fr, 'GhostVPN-Gerät ersetzt') && str_contains($ff, 'name="code"') && str_contains($fr, 'name="code"'), '(c) Formulare RootAdmin/SuperAdmin über VPN: Code-Feld, kein VPN-Hinweis');
-$reset(); $step = intdiv(time(), 30);
-$m = sv_stepup($u($O), $PW, totp_code($SECRET, $step), false, 'superadmin');
-t(($_SESSION['sv_stepup']['kind'] ?? '') === 'mfa' && admin_roles_ctx()['stepup'] && sv_stepup_ok($u($O), 'rootadmin'), '(c) echte 2FA (Code) über VPN → SuperAdmin/RootAdmin freigeschaltet');
-$web($R, '10.77.0.20'); auth_start_session($u($R)); current_user(true); $reset();
-sv_stepup($u($R), $PW, totp_code($SECRET, $step + 1), false, 'rootadmin');
-t(($_SESSION['sv_stepup']['kind'] ?? '') === 'mfa' && !throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/ohne zweiten Faktor|Zwei-Faktor/'), '(c) RootAdmin entfernen mit echter 2FA → Bestätigung genügt');
-$reset(); $web($R, $PUBLIC); set_setting('totp_last_' . $R, '0'); sv_stepup($u($R), $PW, totp_code($SECRET, $step - 1), false, 'rootadmin');
-t(!throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/ohne zweiten Faktor|Zwei-Faktor/'), '(c) ohne VPN mit echter 2FA → genügt (unverändert)');
-$reset();
-
-// ---------- 🔞-Räume nach Not-Aus freigeben ----------
-require_once __DIR__ . '/../../inc/modules/chat18.php'; ch18_schema();
-ch18_lock_set('Test', $u($O));
-$reset(); $web($R, '10.77.0.20'); auth_start_session($u($R)); current_user(true); sv_stepup($u($R), $PW, '');
-t(throws(fn() => admin_chat18_post($u($R), ['op' => 'freigeben']), '/nur die Besitzerin/') && ch18_locked(), 'RootAdmin über eigenes VPN → nicht erlaubt');
-$reset(); $web($O, $PUBLIC); auth_start_session($u($O)); current_user(true); test_2fa_session((int)($O));
-t(throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben', 'password' => $PW]), '/GhostVPN-Gerät/') && ch18_locked(), 'Besitzerin ohne VPN (auch mit echter 2FA) → nicht erlaubt');
-$web($O, '10.77.0.20'); t(throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben']), '/GhostVPN-Gerät/') && ch18_locked(), 'Besitzerin über fremdes Gerät → nicht erlaubt');
-set_setting('discord_nsfw_off', '1'); $web($O, '10.77.0.22');
-t(throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben']), '/Not-Aus/') && ch18_locked(), 'Not-Aus noch an → nicht erlaubt (auch über ihr Gerät)');
-set_setting('discord_nsfw_off', '');
-$reset(); $a1 = $audits('2FA via GhostVPN-Gerät owner-pc ersetzt');
-$m = admin_chat18_post($u($O), ['op' => 'freigeben']);
-t(str_contains($m, 'aufgehoben') && !ch18_locked() && empty($_SESSION['sv_stepup']) && $audits('2FA via GhostVPN-Gerät owner-pc ersetzt') === $a1 + 1, 'Besitzerin über ihr eigenes Gerät → frei ohne weitere Abfrage (Audit)');
+// ---------- 🛡 GhostVPN-Pflicht (Wand): Standard aus; an bei Lockdown, Modus „Pflicht“ oder als Pflicht einer Rolle – für alle ab Admin ----------
+set_setting('vpn_modus', 'hinweis'); set_setting('gn_lockdown', '0');
+$M = auth_create('v2fmit' . $sfx, $PW, 2); totp_enable($M, $SECRET);   // Mitglied ohne Rechte der Zentrale
+$AD = auth_create('v2fadm' . $sfx, $PW, 1, 'Admin'); totp_enable($AD, $SECRET);   // Admin (Systemrolle), kein RootAdmin, ohne VPN-Gerät
+$web($AD, $PUBLIC); test_2fa_session($AD);
+t(!vpn_wall_blocks($u($AD)) && sv_stepup_ok($u($AD)) && twofa_admin_gate($u($AD), 'overview', '') === '', 'Standard: Wand aus – Admin ohne VPN kommt mit 2FA-Anmeldung in die Zentrale');
+$a0 = $audits('Rollenrechte geändert');
+set_setting('gn_lockdown', '1');
+t(vpn_lockdown_on() && vpn_wall_blocks($u($AD)) && !sv_stepup_ok($u($AD)) && twofa_admin_gate($u($AD), 'overview', '') === 'vpn' && twofa_admin_gate($u($AD), '', 'logout') === ''
+    && str_contains(twofa_admin_reason($u($AD)), 'GhostVPN'), 'Lockdown: Admin ohne eigenes Gerät → Zentrale gesperrt (nur Abmelden), Grund GhostVPN');
+$web($R, $PUBLIC); test_2fa_session($R);
+t(vpn_wall_blocks($u($R)) && !roles_root_session($u($R)) && twofa_admin_gate($u($R), 'overview', '') === 'vpn', 'Lockdown gilt auch für RootAdmin ohne Gerät');
+$web($R, '10.77.0.20'); test_2fa_session($R);
+t(!vpn_wall_blocks($u($R)) && roles_root_session($u($R)) && sv_stepup_ok($u($R)), 'Lockdown + eigenes GhostVPN-Gerät → frei');
+$web($M, $PUBLIC); test_2fa_session($M);
+t(!vpn_wall_blocks($u($M)), 'Nicht-Admins betrifft die Wand nie');
+$web($O, $PUBLIC); test_2fa_session($O);
+t(!vpn_wall_blocks($u($O)), 'die Besitzerin wird nie ausgesperrt');
+set_setting('gn_lockdown', '0');
+@touch(VPN_LOCKDOWN_FILE);
+$web($AD, $PUBLIC); test_2fa_session($AD);
+t(vpn_lockdown_on() && vpn_wall_blocks($u($AD)), 'Lockdown-Datei des Root-Scripts (VPN_LOCKDOWN_FILE) → Wand an');
+@unlink(VPN_LOCKDOWN_FILE);
+set_setting('vpn_modus', 'pflicht');
+t(vpn_wall_blocks($u($AD)) && vpn_wall_kind($u($AD)) === 'modus', 'Modus „Pflicht“ → Wand für alle ab Admin');
+set_setting('vpn_wand_bis', (string)(time() + 3600));
+t(!vpn_wall_blocks($u($AD)), 'Notfall „Wand aus“ (3FA) läuft → keine Wand');
+set_setting('vpn_wand_bis', '0'); set_setting('vpn_modus', 'hinweis');
+t(!vpn_wall_blocks($u($AD)), 'Modus „Hinweis“ → aus');
+// Pflicht je Rolle (Häkchen im Rollen-Editor): setzt, wer Rollen verwalten darf; nur Mitglieder dieser Rolle mit Rechten der Zentrale
+$RP = (int)$db->query("SELECT id FROM roles WHERE is_system = 0 AND kind = 'normal' ORDER BY id LIMIT 1")->fetchColumn();
+$db->prepare("INSERT INTO roles (name, kind, position) VALUES (?, 'normal', 50)")->execute(['VPN-Team ' . $sfx]); $RV = (int)$db->lastInsertId();
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$RV, 'admin.access']);
+$OW = $u($O); test_2fa_session($O);
+roles_set_perms($OW, $RV, ['admin.access', VPN_PERM_PFLICHT]);
+t(in_array(VPN_PERM_PFLICHT, roles_raw_perms($RV), true) && $audits('Rollenrechte geändert') > $a0, 'Häkchen „GhostVPN-Pflicht“ an der Rolle gesetzt (protokolliert)');
+$V = auth_create('v2fvpn' . $sfx, $PW, $RV); totp_enable($V, $SECRET);
+$web($V, $PUBLIC); test_2fa_session($V);
+t(vpn_wall_blocks($u($V)) && vpn_wall_kind($u($V)) === 'rolle' && twofa_admin_gate($u($V), 'overview', '') === 'vpn', 'Rolle mit Pflicht: Mitglied mit Rechten der Zentrale ohne Gerät → gesperrt');
+$web($AD, $PUBLIC); test_2fa_session($AD);
+t(!vpn_wall_blocks($u($AD)), 'andere Admins (ohne diese Rolle) nicht betroffen');
+t(!vpn_role_pflicht($R) && !vpn_role_pflicht($AD), 'RootAdmin/Systemrolle bekommen die Pflicht nie über „alle Rechte“ (nur das Häkchen an der Rolle zählt)');
+roles_set_perms($OW, $RV, ['admin.access']);
+$web($V, $PUBLIC); test_2fa_session($V);
+t(!vpn_wall_blocks($u($V)), 'Häkchen weg → frei');
 
 unset($GLOBALS['__vpn_web'], $GLOBALS['__vpn_nomemo']);
 echo "\n" . ($n - $fails) . "/$n Tests ok ($engine)\n";

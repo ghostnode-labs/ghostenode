@@ -86,7 +86,7 @@ t(str_contains($h, 'value="passkey"') && str_contains($h, 'value="tf_idle"') && 
 $mO = $login($OWN, ['password', 'totp']);
 t(twofa_admin_gate($mO, 'overview', '') === 'gate' && twofa_admin_gate($mO, 'account', '') === 'gate' && twofa_admin_gate($mO, '', 'announce_save') === 'gate', 'Anmeldung mit Passwort + Code: Zentrale (auch Mein Konto, auch Aktionen) gesperrt');
 t(twofa_admin_gate($mO, '', 'logout') === '' && twofa_admin_gate($mO, '', 'preview_end') === '', 'Abmelden und Vorschau beenden gehen immer');
-t(throws(fn() => sv_stepup($mO, $pw, $code($OWN)), '/Code aus der App zählt/') && twofa_admin_gate($mO, 'overview', '') === 'gate', 'Code aus der App wird auf Stufe „passkey“ nicht angenommen (auch nicht für den festen Boden)');
+t(twofa_admin_gate($mO, 'overview', '') === 'gate', 'Stufe „passkey“ bleibt: Zentrale erst nach Passkey mit Prüfung am Gerät (Anmeldestufe, keine erneute Abfrage je Aktion)');
 auth_clear_fails(); auth_account_clear($ownName);
 $opt = webauthn_login_options('uvstep', $OWN);
 t(($opt['userVerification'] ?? '') === 'required', 'Bestätigung fordert userVerification = required (Windows Hello PIN/Biometrie, Schlüssel mit PIN)');
@@ -108,11 +108,9 @@ $_SESSION['gn_lock'] = ['uid' => $OWN, 'last' => time() - 11 * 60, 'locked' => 0
 t(twofa_admin_gate($mO2, 'overview', '') === 'gate' && twofa_lock_eval($mO2)['locked'], 'Leerlauf 10 Minuten: nach 11 Minuten gesperrt, neu bestätigen');
 // fester Boden mit Passkey
 $mO = $login($OWN, ['password']);
-t(throws(fn() => sv_stepup($mO, $pw, '', true)) && !twofa_fresh_ok($mO), 'fester Boden: Passwort ohne Passkey-Bestätigung reicht nicht');
+t(throws(fn() => sv_stepup($mO, $pw, '', true)) && !twofa_fresh_ok($mO), 'ohne 2FA-Anmeldung: Passwort reicht nicht');
 $prove($mO, $KA, true);
-$msg = sv_stepup($mO, $pw, '', true);
-t(twofa_fresh_ok($mO) && str_contains($msg, 'Bestätigt'), 'fester Boden: Passwort + Passkey mit Prüfung am Gerät → frisch bestätigt');
-t(!str_contains(sv_stepup_fields(user_load($OWN)), 'name="code"') && str_contains(sv_stepup_fields(user_load($OWN)), 'data-wa-prove'), 'Bestätigungs-Felder auf Stufe „passkey“: kein Code-Feld, nur Passkey');
+t(twofa_fresh_ok($mO) && sv_stepup_fields(user_load($OWN)) === '', 'Passkey mit Prüfung am Gerät zählt als 2FA dieser Anmeldung – danach keine Felder, keine erneute Abfrage');
 
 // ---------- 3. Rolle „passkey“: Konto ohne Passkey nur „Mein Konto“ (kein Aussperren), mit Passkey wie oben
 $mO = $login($OWN, ['password', 'totp']); $fresh($mO);
@@ -132,7 +130,7 @@ $g2 = twofa_admin_gate($mQ2, 'account', '');
 $_GET = ['tab' => 'account', 'msg' => 'x'];
 $g3 = twofa_admin_gate($mQ2, 'account', '');
 $_GET = [];
-t($g1 === 'setup' && $g2 === 'setup' && $g3 === '', 'Einrichtungs-Modus: „Mein Konto“ ja, Prozessliste/Ausweis-Bilder über ?tab=account nein');
+t(in_array($g1, ['setup', 'setup2fa'], true) && in_array($g2, ['setup', 'setup2fa'], true) && $g3 === '', 'Einrichtungs-Modus: „Mein Konto“ ja, Prozessliste/Ausweis-Bilder über ?tab=account nein');
 // Review 2026-12-13 (hoch): Stufe „passkey“ mit Passkey – einen WEITEREN Passkey eintragen nur nach frischer Passkey-Bestätigung mit UV,
 // nie mit Passwort oder Code (sonst: Passwort + Code → eigener Passkey → Tor offen)
 $mQ = $login($Q, ['password', 'totp']);
