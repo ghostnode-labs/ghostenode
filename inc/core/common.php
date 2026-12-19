@@ -155,6 +155,8 @@ function emoji_favicon(string $emoji): string {
     $watch = auth_has_cookie() ? '<script src="assets/js/session-watch.js" defer></script>' : '';
     // 🔒 Sperre nach Leerlauf (inc/core/twofa_lock.php): Sperr-Ebene über der Seite, nur wo sie gilt
     if ($watch !== '' && function_exists('twofa_lock_script_tag')) { try { $watch .= twofa_lock_script_tag(); } catch (Throwable $e) { /* nie die Seite stören */ } }
+    // 🔞 18+-Auszeit (inc/modules/auszeit18.php): Timer nur auf 18+-Seiten mit eingeschalteter Auszeit
+    if ($watch !== '' && function_exists('az18_script_tag')) { try { $watch .= az18_script_tag(); } catch (Throwable $e) { /* nie die Seite stören */ } }
     return '<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>' . $emoji . '</text></svg>">' . $watch;
 }
 
