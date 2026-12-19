@@ -10,6 +10,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $tmp = sys_get_temp_dir() . '/gnst-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
+define('UPL_DIR', $tmp . '/upl');
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1'; $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/status.php';
 require __DIR__ . '/../../inc/core/pages.php';
 require __DIR__ . '/../../inc/modules/status.php';
@@ -31,6 +32,30 @@ $svcs = st_public_services();
 t(isset($svcs['live'], $svcs['mastodon'], $svcs['smtp'], $svcs['imap'], $svcs['panel'], $svcs['wings'], $svcs['mumble']), 'Dienste aus dem Agent erkannt');
 t(!array_filter(array_keys($svcs), fn($k) => stripos($k, 'lava') !== false) && !array_filter($svcs, fn($v) => stripos($v[1], 'lavalink') !== false), 'Lavalink bleibt draußen');
 t($svcs['mumble'][2] === 'tcp' && (int)$svcs['mumble'][4] === 64738, 'Mumble: TCP-Port 64738');
+
+// GhostCloud (Nextcloud) / GhostPad (CryptPad) / GhostDrop: nur wenn eingerichtet, Prüfung per status.php-JSON bzw. Startseite bzw. up.css (Mocks, kein Netz)
+$agSave = $GLOBALS['__st_agent'];
+$GLOBALS['__st_agent'] = ['time' => time(), 'services' => []];
+upl_conf(true);
+t(!array_intersect(['nextcloud', 'cryptpad', 'ghostdrop'], array_keys(st_public_services())), 'GhostCloud/GhostPad/GhostDrop nicht eingerichtet → nicht geprüft');
+mkdir(UPL_DIR, 0700, true); file_put_contents(UPL_DIR . '/upload.conf', "host=up.site.test\nsite=https://site.test\n"); upl_conf(true);
+$GLOBALS['__st_agent'] = ['time' => time(), 'services' => [], 'nextcloud' => ['installed' => true, 'url' => 'https://cloud.test'], 'docs' => ['installed' => true, 'url' => 'https://docs.test']];
+$svcs = st_public_services();
+t(($svcs['nextcloud'][1] ?? '') === 'GhostCloud (Nextcloud)' && ($svcs['cryptpad'][1] ?? '') === 'GhostPad (CryptPad)' && ($svcs['ghostdrop'][1] ?? '') === 'GhostDrop', 'Namen: GhostCloud (Nextcloud), GhostPad (CryptPad), GhostDrop');
+t($svcs['nextcloud'][3] === 'https://cloud.test/status.php' && $svcs['cryptpad'][3] === 'https://docs.test/' && $svcs['ghostdrop'][3] === 'https://up.site.test/up.css', 'Prüfadressen: status.php, Startseite, up.css');
+$ncj = fn(string $b, int $c = 200) => fn($u) => strpos($u, 'cloud.test') !== false ? [$c, $b] : [200, 'x'];
+$ok = $ncj('{"installed":true,"maintenance":false,"needsDbUpgrade":false,"version":"33.0.0.1"}');
+[$o1] = st_http('https://cloud.test/status.php', 'nextcloud', $ok);
+[$o2, , $m2] = st_http('https://cloud.test/status.php', 'nextcloud', $ncj('{"installed":true,"maintenance":true}'));
+[$o3, , $m3] = st_http('https://cloud.test/status.php', 'nextcloud', $ncj('{"installed":false,"maintenance":false}'));
+[$o4, , $m4] = st_http('https://cloud.test/status.php', 'nextcloud', $ncj('<html>Bad Gateway</html>', 502));
+[$o5, , $m5] = st_http('https://cloud.test/status.php', 'nextcloud', $ncj('{"installed":true,"maintenance":true}', 503));
+t($o1 === true, 'GhostCloud: installed:true, maintenance:false → ok');
+t($o2 === false && $m2 === 'Wartung' && st_public_msg(false, $m2) === 'Wartung (503)', 'GhostCloud: Wartung → gestört (Wartung)');
+t($o3 === false && $m3 === 'ungültig' && $o4 === false && $m4 === 'HTTP 502' && $o5 === false && $m5 === 'Wartung', 'GhostCloud: nicht installiert / 502 / 503-Wartung → gestört');
+$res = st_check(fn($u) => strpos($u, 'docs.test') !== false ? [502, ''] : (strpos($u, 'cloud.test') !== false ? [200, '{"installed":true,"maintenance":false}'] : [200, 'x']), fn($h, $p) => true);
+t($res['nextcloud'][2] === true && $res['cryptpad'][2] === false && $res['ghostdrop'][2] === true, 'st_check: GhostCloud ok, GhostPad 502 gestört, GhostDrop ok');
+$GLOBALS['__st_agent'] = $agSave; @unlink(UPL_DIR . '/upload.conf'); upl_conf(true);
 
 // Prüfung mit Mocks
 $calls = [];
