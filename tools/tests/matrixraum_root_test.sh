@@ -36,6 +36,9 @@ class Mock:
             mode = "public" if public else "private"
             assert body["visibility"] == mode and body["preset"] == mode + "_chat"
             if public: assert body["topic"] == "Ideen & Fragen"
+            if body["name"] == "Gast":
+                assert body["invite"] == ["@gast1:gn.example"] and body["power_level_content_override"] == {"users": {"@gnsystem:gn.example": 100, "@gast1:gn.example": 100}}
+            else: assert "invite" not in body
             data = {"room_id":"!abend:gn.example"}
             if body["name"] == "Fehler":
                 r.status, data = 403, {"error": token}
@@ -76,6 +79,11 @@ _ghostnode
 [[ " ${COMPREPLY[*]} " == *" --thema= "* && " ${COMPREPLY[*]} " == *" --oeffentlich "* ]]; t $(( $? == 0 )) "Tab-Vervollständigung nach Name"
 run neu "Abend Runde" && grep -q '!abend:gn.example' "$T/out"; t $(( $? == 0 )) "privater Raum"
 run neu Treff --oeffentlich '--thema=Ideen & Fragen'; t $(( $? == 0 )) "öffentlich mit Thema"
+run neu Gast --einladen=@gast1:gn.example; t $(( $? == 0 )) "privater Raum mit Einladung, Eingeladene ist Raum-Admin"
+for bad in 'gast1' '@Gast1:gn.example' '@a:b c' '@a;id:gn.example'; do
+    ! run neu Gast "--einladen=$bad" && [ ! -s "$REQUESTS" ]; t $(( $? == 0 )) "Einladen nur mit gültiger Matrix-ID ($bad)"
+done
+! run neu Gast --einladen=@a:gn.example --einladen=@b:gn.example && [ ! -s "$REQUESTS" ]; t $(( $? == 0 )) "Einladen nur einmal"
 for hint in '🔞' '18+' '１８ ＋' 'ab 18' 'Ü18' '18 and up' 'F.S.K. 18' '18 Plus' 'NSFW' 'Adult' 'nur für Erwachsene' 'GhostStrip'; do
     ! run neu "Team $hint" && [ ! -s "$REQUESTS" ]; t $(( $? == 0 )) "Name gesperrt ($hint)"
     ! run neu Team "--thema=$hint" --oeffentlich && [ ! -s "$REQUESTS" ]; t $(( $? == 0 )) "Thema gesperrt ($hint)"

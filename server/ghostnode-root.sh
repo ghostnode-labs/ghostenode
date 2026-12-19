@@ -270,8 +270,9 @@ ${b}Einstellungen${z}
        strip [status|sync|einrichten|raum NAME]   🔞 GhostStrip Chat (***) – einrichten = Space + erster Raum, raum = weiterer Raum; Abgleich jede Minute; Details: CHANGELOG-NSFW.md
        anrufe [status|an|aus]   📞 Anrufe 1:1 (Sprache/Video) nur über den eigenen TURN-Server (coturn, Teil „turn“) – ohne ihn bleiben sie aus;
                                 nie Jitsi/Element Call/fremder STUN; Medien nur über das Relais (keine IP an die Gegenseite); Gruppenanrufe: noch nicht
-  matrix raum liste|neu NAME [--thema=TEXT] [--oeffentlich]|archiv '!RAUM-ID'
+  matrix raum liste|neu NAME [--thema=TEXT] [--oeffentlich] [--einladen=@NAME:SERVER]|archiv '!RAUM-ID'
                     GhostChat-Konsolenräume ohne 18+-Hinweise, privat als Standard. --oeffentlich erlaubt den Beitritt und veröffentlicht im Verzeichnis.
+                    --einladen lädt eine Person ein und macht sie zur Raum-Admin (sonst ist ein privater Raum leer).
                     archiv entfernt den Verzeichniseintrag und sperrt den Raum auf Synapse. Der Verlauf bleibt erhalten.
   matrix integrationen an|aus|status [--ja]
                     🧩 Integrations-Manager von Element („Scalar“, externer Dienst: New Vector Ltd./UK, Hosting AWS → CLOUD Act) – Standard aus;
@@ -464,7 +465,7 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status install update sync raum strip anrufe bruecke integrationen admin backup remove logs" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "${COMP_WORDS[2]:-}" = raum ]; then
         if [ "$COMP_CWORD" -eq 3 ]; then COMPREPLY=($(compgen -W "liste neu archiv" -- "$cur"))
-        elif [ "${COMP_WORDS[3]:-}" = neu ] && [ "$COMP_CWORD" -ge 5 ]; then COMPREPLY=($(compgen -W "--thema= --oeffentlich" -- "$cur"))
+        elif [ "${COMP_WORDS[3]:-}" = neu ] && [ "$COMP_CWORD" -ge 5 ]; then COMPREPLY=($(compgen -W "--thema= --oeffentlich --einladen=" -- "$cur"))
         else COMPREPLY=($(compgen -W "--warten=" -- "$cur")); fi
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = regeln ]; then
         COMPREPLY=($(compgen -W "sfw 18" -- "$cur"))

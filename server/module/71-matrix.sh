@@ -712,17 +712,24 @@ elif cmd == "raum":
         return isinstance(rid, str) and re.fullmatch(r"!(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9._~=+/-]{1,200}:[a-z0-9.-]{1,200}(?::[0-9]{1,5})?)", rid)
     def create():
         name, *options = args
-        public, topic = False, None
+        public, topic, guest = False, None, None
         for opt in options:
             if opt == "--oeffentlich" and not public: public = True
             elif opt.startswith("--thema=") and topic is None: topic = opt[8:]
+            elif opt.startswith("--einladen=") and guest is None: guest = opt[11:]
             else: fail("Ungültige oder doppelte Option.")
+        # Private Räume haben sonst nur das Systemkonto als Mitglied: --einladen=@name:server lädt eine Person ein und macht sie zur Raum-Admin.
+        if guest is not None and not re.fullmatch(r"@[a-z0-9._=/+-]{1,200}:[a-z0-9.-]{1,200}(?::[0-9]{1,5})?", guest):
+            fail("--einladen erwartet eine Matrix-ID wie @name:server.")
         if not name.strip() or name.startswith("-") or not normal(name) or (topic is not None and (not topic.strip() or not normal(topic))):
             fail("Name und Thema müssen lesbar, nicht leer und frei von 18+-Hinweisen sein.")
         if public and directory == "aus": fail("Das Raumverzeichnis ist deaktiviert.")
         mode = "public" if public else "private"
         body = {"name": name, "visibility": mode, "preset": mode + "_chat", "creation_content": {marker: True}}
         if topic is not None: body["topic"] = topic
+        if guest is not None and guest != bot:
+            body["invite"] = [guest]
+            body["power_level_content_override"] = {"users": {bot: 100, guest: 100}}
         rid = api("POST", "/_matrix/client/v3/createRoom", body).get("room_id")
         if not room_id(rid) or token in rid: fail("Ungültige Raum-ID von Synapse.")
         print("GhostChat-Raum angelegt:", rid)
@@ -1921,7 +1928,7 @@ mx_remove() {   # Dienst, Container, nginx, Timer, Hook, OIDC-App weg – Daten 
     fi
 }
 mx_raum_cmd() {
-    local usage="Aufruf: ghostnode matrix raum liste|neu NAME [--thema=TEXT] [--oeffentlich]|archiv '!RAUM-ID'"
+    local usage="Aufruf: ghostnode matrix raum liste|neu NAME [--thema=TEXT] [--oeffentlich] [--einladen=@NAME:SERVER]|archiv '!RAUM-ID'"
     case "${ARGS[1]:-}" in
         liste) [ "${#ARGS[@]}" -eq 2 ] || die "$usage" ;;
         neu) [ "${#ARGS[@]}" -ge 3 ] || die "$usage" ;;
