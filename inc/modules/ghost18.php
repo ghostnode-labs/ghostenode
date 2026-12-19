@@ -83,6 +83,8 @@ const G18_TEXT_GROUPS = [
     'common'   => ['Allgemein', 'Texte auf allen Seiten des Bereichs', 'texts on every page of the area'],
     'tresor'   => ['Tresor', 'verschlüsselter Tresor (nur im Browser entschlüsselt): Grenzen, Fantasien, Sperrliste, Vertrauen & Fürsorge',
                    'encrypted vault (decrypted only in the browser): limits, fantasies, block list, trust & care'],
+    'spielzeug' => ['Spielzeug', 'Spielzeug im Browser (E4): Seiten Spielzeug, Spielereien, Labor, Editoren, Extras, Kreativ – jeweils ein kurzer Einleitungstext',
+                   'toys in the browser (E4): pages toys, games, lab, editors, extras, creative – one short intro each'],
 ];
 /** Schlüssel → [Art (title|line|footer|block), Beschreibung de, en, Gruppe (G18_TEXT_GROUPS)] – feste Schlüssel für den Textgenerator */
 const G18_TEXT_KEYS = [
@@ -124,6 +126,16 @@ const G18_TEXT_KEYS = [
     'vault_block'      => ['line',   'Karte Sperrliste: ein Satz', 'block list card: one sentence', 'tresor'],
     'vault_trust'      => ['line',   'Karte Vertrauen & Fürsorge: ein Satz', 'trust & care card: one sentence', 'tresor'],
     'vault_manage'     => ['line',   'Karte Tresor verwalten (Export, Löschen): ein Satz', 'manage vault card (export, delete): one sentence', 'tresor'],
+    // E4 Spielzeug im Browser (inc/modules/ghost18toys.php)
+    'toys_hint_toys'   => ['block',  'Seite Spielzeug: Einleitung, 1–3 Sätze (Geräte über Intiface verbinden)', 'toys page: intro, 1–3 sentences (connect devices via Intiface)', 'spielzeug'],
+    'toys_hint_spiel'  => ['block',  'Seite Spielereien: Einleitung, 1–3 Sätze (Muster-Knöpfe, Würfel, Roulette, Edging-Spiel)', 'games page: intro, 1–3 sentences (pattern buttons, dice, roulette, edging game)', 'spielzeug'],
+    'toys_hint_labor'  => ['block',  'Seite Labor: Einleitung, 1–3 Sätze (Zeitleisten-Muster, Muster-Mixer)', 'lab page: intro, 1–3 sentences (timeline patterns, pattern mixer)', 'spielzeug'],
+    'toys_hint_editor' => ['block',  'Seite Editoren: Einleitung, 1–3 Sätze (Muster zeichnen und erzeugen)', 'editors page: intro, 1–3 sentences (draw and generate patterns)', 'spielzeug'],
+    'toys_hint_extras' => ['block',  'Seite Extras: Einleitung, 1–3 Sätze (Funscript-Datei abspielen, eigene Aufnahme)', 'extras page: intro, 1–3 sentences (play a funscript file, own recording)', 'spielzeug'],
+    'toys_hint_kreativ' => ['block', 'Seite Kreativ: Einleitung, 1–3 Sätze (Test-Modus ohne Gerät, Packs, Geräte-Liste)', 'creative page: intro, 1–3 sentences (test mode without device, packs, device list)', 'spielzeug'],
+    'toys_stop_hint'   => ['line',   'Satz zur Steuerleiste mit ALLES STOPPEN', 'sentence for the control bar with STOP EVERYTHING', 'spielzeug'],
+    'vault_toys'       => ['line',   'Karte eigene Muster im Tresor: ein Satz', 'own patterns in the vault card: one sentence', 'spielzeug'],
+    'zentrale_toys'    => ['line',   'Zentrale, Karte Spielzeug-Grenze: ein Satz', 'hub, toy limit card: one sentence', 'spielzeug'],
 ];
 const G18_TEXT_MAX = ['title' => 80, 'line' => 200, 'footer' => 400, 'block' => 800];
 const G18_TEXT_LANGS = ['de', 'en'];
@@ -137,6 +149,8 @@ const G18_TEXT_CORE = [
                         'en' => 'One-click private switches 18+ off at once – on the website and in your apps.'],
     'zentrale_intro' => ['de' => 'Jeder Bereich behält seinen eigenen Zugang – hier erscheint nur, was für dich gerade offen ist.',
                          'en' => 'Every area keeps its own access check – only what is open for you right now appears here.'],
+    'toys_stop_hint' => ['de' => 'ALLES STOPPEN (Taste Esc) hält jedes Gerät sofort an – immer, auch ohne Einwilligung. Not-Aus, Tab im Hintergrund oder keine Verbindung zur Webseite stoppen ebenfalls.',
+                         'en' => 'STOP EVERYTHING (Esc key) halts every device at once – always, even without consent. Emergency stop, a background tab or losing the connection to the website stop as well.'],
     'vault_intro'    => ['de' => 'Verschlüsselt wird nur in deinem Browser – der Server sieht nie Inhalt, Passwort oder Schlüssel. Passwort vergessen heißt: Daten weg, es gibt keinen Wiederherstellungs-Weg.',
                          'en' => 'Encryption happens only in your browser – the server never sees content, password or key. Forgotten password means the data is gone; there is no recovery.'],
 ];
@@ -473,13 +487,13 @@ function g18_text_prompt(string $group = ''): string {
 // ---------------------------------------------------------------- HTML
 
 /** Kopf jeder Ghost18-Seite – nur eigene Dateien, keine Inline-Skripte; „data-no-sitenav“: kein Menü-/Hilfs-Einschub mit Inline-Code */
-function g18_html_head(string $title, string $icon = '🔞', bool $dict = false, bool $vault = false): string {
+function g18_html_head(string $title, string $icon = '🔞', bool $dict = false, bool $vault = false, bool $toys = false): string {
     $css = ['tokens', 'components', 'hud', 'hig', 'masonry', 'hubside', 'theme-warm', 'g18'];
     $h = '<!DOCTYPE html><html lang="de" data-no-sitenav><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>' . e($title) . '</title>';
     if (function_exists('emoji_favicon')) $h .= emoji_favicon($icon);
     foreach ($css as $c) $h .= '<link rel="stylesheet" href="assets/css/' . $c . '.css' . g18_asset_v('assets/css/' . $c . '.css') . '">';
-    foreach (array_merge(['masonry', 'site-theme', 'g18'], $vault ? ['g18-crypto', 'g18-vault'] : []) as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
+    foreach (array_merge(['masonry', 'site-theme', 'g18'], $vault ? ['g18-crypto', 'g18-vault'] : [], $toys ? ['g18-toys-core', 'g18-toys'] : []) as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
     if (function_exists('site_i18n_tags')) $h .= site_i18n_tags();
     // eigenes Wörterbuch nur auf Seiten hinter dem Tor (nach site-dict.js, vor dem Start von site-i18n.js – alle „defer“, Reihenfolge bleibt)
     if ($dict) $h .= '<script src="g18.php?dict=1&amp;v=' . (int)@filemtime(G18_DICT_FILE) . '" defer></script>';
@@ -688,7 +702,9 @@ function g18_render_shell(array $ctx): string {
     $more = g18_more_areas($me);
     $rules = g18_rules_open($me);
     $panic = !empty($ctx['panic']);
-    $h = g18_html_head(G18_DISPLAY, '🔞', true, (bool)g18v_kinds_of($s)) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
+    $toys = g18t_is($s);   // E4: Spielzeug-Seiten (Treiber + Tresor für eigene Muster, wenn „Labor“ eingewilligt)
+    $vault = (bool)g18v_kinds_of($s) || ($toys && g18_consent_has($uid, 'labor'));
+    $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, $toys) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
         . g18_sidebar_html($s, $owner, $more, $rules) . '<main class="hs-main" id="main">';
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
     $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>🔞 ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
@@ -702,10 +718,13 @@ function g18_render_shell(array $ctx): string {
     else {
         [, $ic, $name, $kind, $stage] = G18_SECTIONS[$s];
         if ($kind === 'feature' && !g18_consent_has($uid, $s)) {
+            if ($toys) $h .= g18t_consent_bar_html($s, $me, $st);   // ALLES STOPPEN auch ohne Einwilligung
             $h .= '<section class="panel sz-xl g18-consent" aria-labelledby="g18c"><h2 id="g18c"><span aria-hidden="true">' . $ic . '</span> <span>' . e($name) . '</span> · <span>Einwilligung nötig</span></h2>'
                 . '<p>' . g18_text_html('consent_intro', $st) . '</p><p>' . g18_text_html('consent_' . $s, $st) . '</p>'
                 . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_consent"><input type="hidden" name="s" value="' . e($s) . '">'
                 . '<button type="submit" class="btn btn-gold">Einwilligen</button></form></section>';
+        } elseif ($toys) {
+            $h .= g18t_section_html($s, $st, $me, g18t_panic());   // E4 Spielzeug im Browser
         } elseif (g18v_kinds_of($s)) {
             $h .= g18v_section_html($s, $st, $uid);   // E2 Tresor (Grenzen, Fantasien, Sicherheit, Vertrauen & Fürsorge)
         } else {
@@ -783,7 +802,7 @@ function g18_zentrale_html(array $me, array $st, array $more, bool $rules): stri
             . ($href !== '' ? '<p class="g18-row"><a class="btn btn-sm" href="' . e($href) . '">Öffnen</a></p>' : '')
             . '</section>';
     }
-    return $h;
+    return $h . g18t_zentrale_card($uid, $st);   // E4: Höchststärke für Spielzeug
 }
 
 /**
@@ -828,3 +847,4 @@ function g18_editor_html(array $st, ?array $preview, string $group = ''): string
 }
 
 require_once __DIR__ . '/ghost18vault.php';   // E2 Tresor (nach allen Definitionen – die Datei bindet diese hier selbst ein)
+require_once __DIR__ . '/ghost18toys.php';    // E4 Spielzeug im Browser

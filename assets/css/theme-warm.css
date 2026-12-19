@@ -860,6 +860,35 @@
 :root[data-site-theme="warm"] .tp-zzz { color: #0056d4; text-shadow: none; }
 :root[data-site-theme="warm"] .tp-prop { filter: drop-shadow(0 2px 2px rgba(250,249,245,0.45)); }
 :root[data-site-theme="warm"] .snd-src-list a { color: var(--accent-cyan, #8f3e1f); }
+/* ---- g18.css ---- */
+:root[data-site-theme="warm"] body.g18-body { background: var(--gn-bg, #faf9f5); color: var(--gn-text, #8f3e1f); }
+:root[data-site-theme="warm"] .g18-form input[type=password], :root[data-site-theme="warm"] .g18-form input[type=text], :root[data-site-theme="warm"] .g18-form textarea { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18-details textarea { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18-panic:hover, :root[data-site-theme="warm"] .g18-panic:focus-visible { color: #141413; }
+:root[data-site-theme="warm"] .g18-msg { border: 1px solid var(--border-color, #b0aea5); background: rgba(255,255,255,0.1); }
+:root[data-site-theme="warm"] .g18-warn { color: #9b1c1c; }
+:root[data-site-theme="warm"] .g18-small { color: var(--text-muted, #56544d); }
+:root[data-site-theme="warm"] .g18-ph { color: #2d5a87; }
+:root[data-site-theme="warm"] .g18-chip { border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18-chip.ok { border-color: #788c5d; color: #141413; }
+:root[data-site-theme="warm"] .g18-table td, :root[data-site-theme="warm"] .g18-table th { border-bottom: 1px solid var(--border-color, #b0aea5); }
+@media (prefers-contrast: more) {
+:root[data-site-theme="warm"] .g18-small { color: #8f3e1f; }
+}
+@media (prefers-reduced-transparency: reduce) {
+:root[data-site-theme="warm"] .g18-msg, :root[data-site-theme="warm"] .g18-panic { background: #faf9f5; }
+}
+:root[data-site-theme="warm"] .g18-skip { background: #6a9bcc; color: #141413; }
+:root[data-site-theme="warm"] .g18-chip.g18-warn { color: #9b1c1c; }
+:root[data-site-theme="warm"] .g18v-item { border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18v-f :is(input[type=text], input[type=number], select, textarea) { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18v-f select option { color: #141413; }
+:root[data-site-theme="warm"] .g18-grid > .g18t-bar { background: var(--gn-bg, #faf9f5); }
+:root[data-site-theme="warm"] .g18t-stop { color: #141413; }
+:root[data-site-theme="warm"] .g18t-stop:hover, :root[data-site-theme="warm"] .g18t-stop:focus-visible { background: #e5736a; color: #141413; }
+:root[data-site-theme="warm"] .g18t-dev { border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18-form select, :root[data-site-theme="warm"] .g18-form input[type=number], :root[data-site-theme="warm"] .g18-form input[type=file] { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18t-canvas { border: 1px solid var(--border-color, #b0aea5); }
 /* ---- gamehub.css ---- */
 :root[data-site-theme="warm"] .gh-cover { color: #141413; }
 :root[data-site-theme="warm"] .gh-cover > span { text-shadow: none; }
@@ -892,6 +921,12 @@
 :root[data-site-theme="warm"] .gc-err { color: #9b1c1c; }
 :root[data-site-theme="warm"] .gc-posts > li, :root[data-site-theme="warm"] .gc-clubs > li, :root[data-site-theme="warm"] .gc-events > li { background: rgba(255,255,255,0.08); }
 :root[data-site-theme="warm"] .gc-form input, :root[data-site-theme="warm"] .gc-form textarea { background: rgba(255,255,255,0.13); }
+:root[data-site-theme="warm"] .vw-ptt[aria-pressed="true"] { background-color: var(--w-blue); color: #141413; }
+:root[data-site-theme="warm"] .vw-users > li { background: rgba(255,255,255,0.08); }
+:root[data-site-theme="warm"] .vw-chan select { background: rgba(255,255,255,0.13); }
+:root[data-site-theme="warm"] .gr-chans, :root[data-site-theme="warm"] .gr-main, :root[data-site-theme="warm"] .gr-side { background: rgba(255,255,255,0.05); }
+:root[data-site-theme="warm"] .gr-chan.on, :root[data-site-theme="warm"] .gr-chan[aria-current] { background: rgba(217,119,87,0.1); }
+:root[data-site-theme="warm"] .gr-ow select, :root[data-site-theme="warm"] .gr-form select, :root[data-site-theme="warm"] .gc-form select { background: rgba(255,255,255,0.13); }
 /* ---- ghostmovie.css ---- */
 :root[data-site-theme="warm"] .mv-poster, :root[data-site-theme="warm"] .mv-noimg { background: rgba(255,255,255,0.1); }
 :root[data-site-theme="warm"] .mv-tabs a[aria-current="page"] { background: rgba(217,119,87,0.12); }

@@ -5,6 +5,8 @@
  * Nur Chiffretext – der Server sieht nie Klartext, Passwort oder Schlüssel.
  *   GET  act=ping                 Tor noch offen? (Seite sperrt den Tresor und leert die Ansicht, sobald nicht – z. B. bei Not-Aus)
  *   GET  act=get&kind=<bereich>   eigener Block + Version (Tor + Einwilligung des Bereichs); ohne Block ggf. ein anderer eigener Block zum Passwort-Abgleich
+ *   GET  act=toys_beat&s=<bereich> E4 Herzschlag der Spielzeug-Seiten (≤ 5 s): Tor + Einwilligung + kein Not-Aus (auch nicht für die Besitzerin),
+ *                                 Höchststärke der Zentrale, Einwilligungen – bei „nein“ stoppt der Treiber im Browser alles (Totmann)
  *   POST act=g18v_put             kind, base (Version, auf der die Änderung beruht), data (Base64-Block), device – Konflikt → 409 + aktueller Block
  *   POST act=g18v_del             kind (leer = alle eigenen Blöcke) – geht immer (auch bei Not-Aus / ohne Opt-in), nur für sich selbst
  *   POST act=g18v_export          Download aller eigenen Blöcke (Chiffretext) als JSON – nur mit offenem Tor
@@ -39,6 +41,9 @@ try {
         case 'ping':
             $why = g18_gate($me);
             g18api_out($why === '' ? 200 : 403, ['ok' => $why === '', 'why' => $why]);
+        case 'toys_beat':
+            [$code, $j] = g18t_beat($me, (string)($_GET['s'] ?? ''));
+            g18api_out($code, $j);
         case 'get':
             if (($why = g18v_reason($me, $kind)) !== '') g18api_out(403, ['ok' => false, 'why' => $why, 'error' => g18_reason_text($why)]);
             $r = g18v_get($me, $kind);
