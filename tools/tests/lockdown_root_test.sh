@@ -265,6 +265,21 @@ ARGS=(status); cmd_lockdown | grep -qx '  Lockdown: aus'; t $(( $? == 0 )) "… 
 ! "$LD_FW" check; t $(( $? == 0 )) "check: fehlende ACCEPT-Regel für den neuen SSH-Port wird erkannt"
 ( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1
 
+# ---- eigener Nameserver (ghostnode dns): 53 udp+tcp bleibt offen, je Quelle begrenzt; ohne Nameserver bleibt 53 zu
+! grep -q -- '--dport 53' "$FAKE_IPT"/*/mangle 2>/dev/null; t $(( $? == 0 )) "ohne eigenen Nameserver: Port 53 zu"
+ipt_reset; dns_installed() { return 0; }; ( ARGS=(an --port=40404 --ja); cmd_lockdown ) > /dev/null 2>&1
+for MM in "$M" "$M6"; do
+    ch=$(grep '^-A GN-LOCKDOWN' "$MM"); fam=${MM%/mangle}; fam=${fam##*/}; sfx=${fam%tables}
+    i_est=$(grep -n -- 'ctstate RELATED,ESTABLISHED' <<<"$ch" | cut -d: -f1); i_drop=$(grep -n -- '-p udp --dport 53 -m hashlimit' <<<"$ch" | cut -d: -f1); i_ret=$(grep -n -- '-p udp --dport 53 -j RETURN' <<<"$ch" | cut -d: -f1)
+    grep -qx -- "-A GN-LOCKDOWN -p udp --dport 53 -m hashlimit --hashlimit-above 20/second --hashlimit-burst 40 --hashlimit-mode srcip --hashlimit-name gnld53udp$sfx -j DROP" <<<"$ch" \
+      && grep -qx -- "-A GN-LOCKDOWN -p tcp --dport 53 -m hashlimit --hashlimit-above 20/second --hashlimit-burst 40 --hashlimit-mode srcip --hashlimit-name gnld53tcp$sfx -j DROP" <<<"$ch" \
+      && grep -qx -- '-A GN-LOCKDOWN -p tcp --dport 53 -j RETURN' <<<"$ch" && (( i_est < i_drop && i_drop < i_ret )) && [ "$(tail -1 <<<"$ch")" = "-A GN-LOCKDOWN -j DROP" ]
+    t $(( $? == 0 )) "eigener Nameserver ($fam): 53 udp+tcp offen nach ESTABLISHED, je Quelle begrenzt (Name ≤ 15 Zeichen), Rest DROP"
+done
+grep -q 'DNS 53 (eigener Nameserver' "$LD_FW"; t $(( $? == 0 )) "Firewall-Skript nennt DNS im Kopf"
+( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1; unset -f dns_installed; [ -z "$(ipt_all)" ]; t $(( $? == 0 )) "aus: DNS-Regeln weg"
+ipt_reset
+
 # ---- fail2ban: sshd-Jail deckt den neuen Port ab, ACCEPT steht hinter den fail2ban-Sprüngen (gesperrte Adressen bleiben gesperrt)
 ipt_reset; mkdir -p "$(dirname "$LD_F2B")"; LISTEN=" 22 80 443 "; SSHD_MAIN=""
 iptables -A INPUT -p tcp -m multiport --dports 22 -j f2b-sshd; iptables -A INPUT -j ufw-before-input

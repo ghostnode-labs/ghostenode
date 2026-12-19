@@ -369,7 +369,8 @@ ghostnode lockdown aus [--ja]             # alles exakt zurück
 - **Firewall:** eigene Kette `GN-LOCKDOWN` in der Tabelle `mangle` (iptables + ip6tables), ganz oben aus `PREROUTING` für die äußere
   Schnittstelle – vor ufw, Docker (`DOCKER-USER`/DNAT), `ghostnode firewall`, Login-IP und GhostVPN, die sie deshalb nie überholen können.
   Durch kommen nur: bestehende Verbindungen, neuer SSH-Port, alter SSH-Port (bis zur Bestätigung), WireGuard-UDP, Ping (begrenzt),
-  IPv6-Nachbarerkennung, DHCP-Antworten und 80/443. Alles andere eingehend wird verworfen (Mail, Matrix-Föderation, Mumble, Spiele …),
+  IPv6-Nachbarerkennung, DHCP-Antworten, 80/443 und – nur mit eigenem Nameserver (`ghostnode dns`) – DNS 53 udp+tcp
+  (je Quelladresse höchstens 20 Anfragen/s, sonst lösen Domain, 503-Seite und VPN-Name nicht mehr auf). Alles andere eingehend wird verworfen (Mail, Matrix-Föderation, Mumble, Spiele …),
   ausgehend bleibt frei (Updates, Backups). Skript `/usr/local/sbin/ghostnode-lockdown-fw up|down|check`, nach Neustart über
   `ghostnode-lockdown-fw.service`.
 - **Webseite:** 80/443 von außen werden per REDIRECT auf einen eigenen nginx-Block (Ports 18503/18504) umgelenkt, der für jeden Host nur
