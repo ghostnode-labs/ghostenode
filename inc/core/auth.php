@@ -134,7 +134,7 @@ function current_user(bool $refresh = false): ?array {
     // 🔒 Sperre nach Leerlauf (inc/core/twofa_lock.php): gesperrt → 423/Sperrseite statt der Antwort (Abmelden + Not-Aus gehen immer)
     if (function_exists('twofa_lock_enforce')) twofa_lock_enforce($user);
     // 🔞 18+-Auszeit (inc/modules/auszeit18.php): 18+-Seite + nach Inaktivität gesperrt → Startseite bzw. 403; Seitenaufruf = Aktivität
-    if (PHP_SAPI !== 'cli' || !empty($GLOBALS['__az18_test'])) { require_once APP_ROOT . '/inc/modules/auszeit18.php'; az18_enforce($user); }
+    if (PHP_SAPI !== 'cli' || !empty($GLOBALS['__az18_test'])) { require_once dirname(__DIR__) . '/modules/auszeit18.php'; az18_enforce($user); }
     return $user;
 }
 
