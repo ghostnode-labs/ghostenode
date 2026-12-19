@@ -55,8 +55,8 @@ const SITENAV_SHORT = [
     'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',
     'archiv.php' => 'Alle Versionen und Ankündigungen', 'feed.php' => 'Neuigkeiten aus dem Netz', 'calendar.php' => 'Termine und Kalender-Abos', 'countdown.php' => 'Countdowns bis zum Ereignis',
     'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'antrag.php' => 'Tickets und Anträge an das Team', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
-    'transparenz.php' => 'Dienste, Open Source und US-Anbieter',
     'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'impressum.php' => 'Anbieter, Kontakt, Geltungsbereich', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
+    'transparenz.php' => 'Dienste, Open Source und US-Anbieter',
     'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'conplan.php' => 'Con-Budget und Planung',
 ];
 
