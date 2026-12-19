@@ -150,9 +150,10 @@ Einstellungen
   matrix standard [status|einrichten [--name=TEXT]|raum-dazu '!RAUM-ID'|raum-weg '!RAUM-ID'|aus]
                     🏠 Standard-Space „GhostNode“, dem alle Konten automatisch beitreten (Synapse auto_join_rooms; Bestandskonten einmalig geholt,
                     gedrosselt; Brücken-/Bot-Konten nie). raum-dazu/-weg: nur Konsolenräume (matrix raum liste), nie 18+. aus: Beitritt aus, Space bleibt.
-  matrix integrationen an|aus|status [--ja]
-                    🧩 Integrations-Manager von Element („Scalar“, externer Dienst: New Vector Ltd./UK, Hosting AWS → CLOUD Act) – Standard aus;
-                    an nur mit Bestätigung (EXTERN) oder --ja; Not-Aus schaltet ihn aus; 🔞-Räume bekommen nie Widgets (Abgleich entfernt sie jede Minute)
+  matrix erweiterungen ghostextensions|scalar|aus|status [--ja]
+                    🧩 Integrations-Manager: Standard GhostExtensions (eigener Dienst auf der Hauptdomain, ghostext.php – keine Daten an Dritte,
+                    nichts in 🔞-Räumen); scalar = „Scalar“ von Element (externer Dienst: New Vector Ltd./UK, Hosting AWS → CLOUD Act) nur mit
+                    Bestätigung (EXTERN) oder --ja, Not-Aus schaltet Scalar ab; aus = keine Widgets. Alter Name: integrationen an|aus
   matrix ank [status|lauf|liste]
                     📣 Ankündigungen der Webseite (Releases, Events, Poster, Status) in einen GhostChat-Raum – Timer jede Minute, nie 🔞, Not-Aus stoppt
   matrix bruecke [status|pruefen !RAUM|discord|telegram an|aus|zugang|abmelden|verbinden !RAUM KANAL-ID|trennen !RAUM|logs]

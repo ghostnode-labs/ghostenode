@@ -112,7 +112,7 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'event.php', 'nexusclubs.php', '
     // Besitzerin 2026-12-07: die frühere 18+-Galerie ist jetzt „Medien“ (medien.php, Schalter SFW/NSFW) – nsfw.php leitet nur noch weiter
     'nsfw.php',
     // Schnittstellen ohne eigene Seite (Besitzerin 2026-12-07: „einsortieren“): Admin-App, Profilbilder, Mail-Anmeldung/-Einrichtung
-    'adminapi.php', 'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php', 'matrixwk.php',
+    'adminapi.php', 'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php', 'matrixwk.php', 'ghostext.php',
     // 🛠 GhostChat-Admin: Einlass zu Synapse Admin auf chat.<domain> (nur RootAdmins, inc/modules/chatadmin.php)
     'chatadmin-gate.php'];
 

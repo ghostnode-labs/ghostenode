@@ -18,6 +18,9 @@
  *   php tools/matrix-oidc.php strip-plan     🔞 GhostStrip Chat (inc/modules/chat18.php ch18_plan): wer eingeladen wird, wer Moderation bekommt,
  *       Sperre (Not-Aus → bleibt bis zur Freigabe durch die Besitzerin), gewünschte Räume – für „ghostnode matrix strip sync“ (jede Minute)
  *   php tools/matrix-oidc.php strip-melden   Bericht des Abgleichs als JSON auf stdin (höchstens 256 KB) → {"v":1,"ok":true,"rooms":n}
+ *   php tools/matrix-oidc.php erweiterungen --an=0|1 [--servername=D --lokal=http://127.0.0.1:PORT --web=https://chat.D --seite=https://D]   🧩 GhostExtensions
+ *       (eigener Integrations-Manager, inc/modules/ghostext.php): an/aus + Matrix-Servername, lokale Synapse-Adresse (nur 127.0.0.1, für
+ *       openid/userinfo) Element-Adresse (CORS/Einbetten) und Adresse der Webseite (dort liegt der Dienst). Ausgabe {"v":1,"an":bool}
  *   php tools/matrix-oidc.php bruecke-pruefen !RAUM …   🔗 nur lesen: {"v":1,"erlaubt":{"!RAUM":bool,…}} – darf eine Brücke (Discord/Telegram,
  *       Block „gn-matrixbruecke“) diesen Raum benutzen? = mx_bridge_allowed (nie 🔞-Räume/-Space, ungültige IDs und Fehler → false). Höchstens 200 IDs.
  */
@@ -72,14 +75,32 @@ try {
         echo json_encode(['v' => 1, 'erlaubt' => (object)$out], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
         exit(0);
     }
+    if ($cmd === 'erweiterungen') {
+        $an = (string)($opt['an'] ?? '');
+        if (!in_array($an, ['0', '1'], true)) throw new InvalidArgumentException('--an=0|1');
+        if ($an === '1') {
+            $sn = strtolower((string)($opt['servername'] ?? ''));
+            $lok = (string)($opt['lokal'] ?? '');
+            $web = mx_clean_url((string)($opt['web'] ?? ''));
+            $seite = mx_clean_url((string)($opt['seite'] ?? ''));
+            if (!preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/', $sn) || strlen($sn) > 200) throw new InvalidArgumentException('--servername=<domain> fehlt oder ist ungültig.');
+            if (!preg_match('#^http://127\.0\.0\.1:[1-9][0-9]{1,4}$#', $lok)) throw new InvalidArgumentException('--lokal=http://127.0.0.1:PORT fehlt oder ist ungültig.');
+            if ($web === '' || $seite === '') throw new InvalidArgumentException('--web=https://chat.<domain> und --seite=https://<domain> fehlen oder sind ungültig.');
+            set_setting('matrix_server_name', $sn); set_setting('matrix_local_url', $lok); set_setting('matrix_web', $web); set_setting('matrix_ext_site', $seite);
+        }
+        set_setting('matrix_ext', $an);
+        echo json_encode(['v' => 1, 'an' => $an === '1']), "\n";
+        exit(0);
+    }
     if ($cmd === 'remove') {
         $r = oidc_matrix_client_remove();
         set_setting('matrix_host', '');
         set_setting('matrix_federation', '0');
+        set_setting('matrix_ext', '0');
         echo json_encode(['removed' => $r]), "\n";
         exit(0);
     }
-    fwrite(STDERR, "Aufruf: php tools/matrix-oidc.php ensure --url=https://matrix.<domain> --web=https://chat.<domain> [--foederation=0|1] [--rotate] | remove | liste | zustand | strip-plan | strip-melden | bruecke-pruefen !RAUM …\n");
+    fwrite(STDERR, "Aufruf: php tools/matrix-oidc.php ensure --url=https://matrix.<domain> --web=https://chat.<domain> [--foederation=0|1] [--rotate] | remove | liste | zustand | strip-plan | strip-melden | erweiterungen --an=0|1 … | bruecke-pruefen !RAUM …\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");

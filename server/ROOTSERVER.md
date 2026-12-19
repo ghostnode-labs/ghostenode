@@ -1660,21 +1660,32 @@ wenn der Dienst eingerichtet ist.
   sie); fehlt die Ausschluss-Liste, sind Raum-Funktionen gesperrt. Jeder Aufruf steht im Audit-Log (🔞-Raum-IDs maskiert).
   Link „🛠 GhostChat-Admin“ auf der GhostChat-Karte (Zentrale → Server). `ghostnode update` hält den Stand; `aus` entfernt alles.
 
-### GhostChat: Verschlüsselung neuer Räume, Integrations-Manager
+### GhostChat: Verschlüsselung neuer Räume, Integrations-Manager (GhostExtensions)
 
 ```
 ghostnode matrix update --verschluesselung=alle|privat   # bleibt gespeichert (matrix.conf, MX_E2E); Standard privat
-ghostnode matrix integrationen an|aus|status [--ja]      # Integrations-Manager von Element (externer Dienst), Standard aus
+ghostnode matrix erweiterungen ghostextensions|scalar|aus|status [--ja]   # Integrations-Manager, Standard ghostextensions
 ```
 
 - **privat** (Standard): private Räume und Direktnachrichten Ende-zu-Ende-verschlüsselt (`encryption_enabled_by_default_for_room_type: invite`).
   **alle**: jeder NEUE Raum (`all`) – Brücken gehen dann nur in Räumen, die bewusst unverschlüsselt angelegt werden. Bestehende Räume bleiben,
   wie sie sind; in einem Raum lässt sich Verschlüsselung nie wieder abschalten.
-- **Integrations-Manager** („Scalar“ von Element/New Vector Ltd., UK; `scalar.vector.im` liegt bei Amazon Web Services in Frankfurt – US-Konzern,
-  also CLOUD Act/FISA): nur mit Bestätigung (`EXTERN`) oder `--ja`; beim Öffnen gehen Konto-ID, Raum-ID und ein Scalar-Token dorthin, Widgets laden
-  fremde Seiten. Not-Aus schaltet ihn aus (bleibt aus). 🔞-Räume bekommen nie Widgets: dort darf nur das System-Konto Zustände setzen, und der
-  🔞-Abgleich löscht jede Minute alle Widget-Zustände. Element sperrt den Manager selbst aber nicht je Raum – öffnet ihn jemand in einem 🔞-Raum,
-  erfährt Scalar Konto- und Raum-ID (nicht Inhalte).
+- **GhostExtensions** (Standard, eigener Dienst – Plan: `docs/ghostextensions-plan.md`): Element bekommt `integrations_ui_url =
+  https://<domain>/ghostext.php` und `integrations_rest_url = https://<domain>/_matrix/integrations/v1`; die Webseite meldet den Dienst zusätzlich
+  in `/.well-known/matrix/client` (`m.integrations`). Anmeldung mit dem OpenID-Token von Element, geprüft **nur lokal** über
+  `http://127.0.0.1:18130/_matrix/federation/v1/openid/userinfo` – dafür hat der Synapse-Listener ohne Föderation die Ressource `openid`
+  (`names: [client, openid]`); nach außen bleibt `/_matrix/federation/*` ohne Föderation 404. Etappe 1: Widgets „GhostPad-Dokument“ und
+  „GhostCloud-Ordner/Datei“ (nur eigene Dienste). Widgets setzt Element mit dem Zugang der Person – Synapse prüft die Raum-Rechte. Keine
+  Erweiterungen in 🔞-Räumen; Not-Aus/Wartung der Webseite pausieren den Dienst. Die Einstellungen der Webseite (an/aus, Servername, lokale
+  Adresse) schreibt `ghostnode matrix install|update` bzw. der Befehl selbst über `tools/matrix-oidc.php erweiterungen`.
+- **scalar** („Scalar“ von Element/New Vector Ltd., UK; `scalar.vector.im` liegt bei Amazon Web Services in Frankfurt – US-Konzern, also
+  CLOUD Act/FISA): nur mit Bestätigung (`EXTERN`) oder `--ja`; beim Öffnen gehen Konto-ID, Raum-ID und ein Scalar-Token dorthin, Widgets laden
+  fremde Seiten. Not-Aus schaltet Scalar ab (GhostExtensions übernimmt). 🔞-Räume bekommen nie Widgets: dort darf nur das System-Konto Zustände
+  setzen, und der 🔞-Abgleich löscht jede Minute alle Widget-Zustände. Element sperrt den Manager selbst aber nicht je Raum.
+- **aus**: kein Manager, keine Widgets. Alter Befehl `ghostnode matrix integrationen an|aus` bleibt (an = scalar). Bestehende Server mit
+  „integrationen an“ behalten Scalar; alle anderen bekommen beim nächsten Update GhostExtensions.
+- Mit Widgets zeigt Element Moderatorinnen in Räumen mit mehr als 2 Personen einen Gruppenanruf-Knopf (Jitsi). Jitsi zeigt auf den eigenen
+  Web-Client (dort gibt es kein Jitsi) – der Anruf schlägt fehl, es wird nie ein fremder Dienst benutzt.
 
 ### GhostChat: Standard-Space für alle Konten
 

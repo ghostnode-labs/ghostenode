@@ -121,10 +121,12 @@ t(str_contains($html, 'panel sv-matrix-bruecken sz-m') && !str_contains($html, '
   && str_contains($html, 'CLOUD Act') && str_contains($html, 'Wache trennte') && substr_count($html, 'value="sv_mxb"') >= 4 && str_contains($html, 'name="fern"'), 'Karte: Raster M, keine Skripte, Namen maskiert, CLOUD-Act-Hinweis, Knöpfe für Superuser');
 t(sv_matrix_bruecken_card($mb, current_user(), false) === '' && !str_contains(json_encode($mb), 'token'), 'ohne GhostChat keine Karte; Stand ohne Tokens');
 $mh = sv_matrix_card($st, null, current_user());
-t(str_contains($mh, 'Integrations-Manager') && str_contains($mh, 'AN – externer Dienst (Element)') && str_contains($mh, 'JEDEM neuen Raum') && str_contains($mh, '--verschluesselung=alle|privat'),
-  'GhostChat-Karte: Integrations-Manager (AN, extern) und Verschlüsselung „alle“');
-$mh = sv_matrix_card(['integrations' => false, 'e2e' => 'privat'] + $st, null, current_user());
-t(str_contains($mh, 'aus (Standard)') && str_contains($mh, 'privaten Räumen und Direktnachrichten'), 'GhostChat-Karte: Standard (aus / privat)');
+t(str_contains($mh, 'Integrations-Manager') && str_contains($mh, 'Scalar – externer Dienst (Element)') && str_contains($mh, 'erweiterungen ghostextensions') && str_contains($mh, 'JEDEM neuen Raum') && str_contains($mh, '--verschluesselung=alle|privat'),
+  'GhostChat-Karte: Integrations-Manager (Scalar, extern) und Verschlüsselung „alle“');
+$mh = sv_matrix_card(['integrations' => false, 'extensions' => 'ghostextensions', 'e2e' => 'privat'] + $st, null, current_user());
+t(str_contains($mh, 'GhostExtensions – eigener Dienst (Standard)') && str_contains($mh, 'privaten Räumen und Direktnachrichten'), 'GhostChat-Karte: Standard (GhostExtensions / privat)');
+$mh = sv_matrix_card(['integrations' => false, 'extensions' => 'aus'] + $st, null, current_user());
+t(str_contains($mh, 'aus – keine Widgets') && !str_contains($mh, 'GhostExtensions – eigener'), 'GhostChat-Karte: Integrations-Manager aus');
 $tab = (string)file_get_contents($root . '/inc/admin/server_tab.php');
 t(str_contains($tab, "sv_matrix_bruecken_card(\$s['matrix_bruecken'] ?? null") && str_contains((string)file_get_contents($root . '/admin.php'), 'MXB_ADMIN_ACTIONS'), 'Karte im Bereich Server, Aktion sv_mxb in admin.php');
 

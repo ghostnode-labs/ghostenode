@@ -25,7 +25,7 @@ grep -q '^gn_modul_ok 71-matrix.sh && \. "\$GN_MOD_DIR/71-matrix.sh"   # gn-matr
 grep -qE '^    matrix\|chat\|ghostchat\) \[ -f "\$CONF" \] \|\| die .*cmd_matrix ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode matrix“ (nur nach ghostnode install)"
 grep -qE 'if mx_installed; then \( mx_install "\$\{UPD_STAND:-pflege\}" \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt GhostChat (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in matrix\|chat\|ghostchat\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „matrix“ werden durchgereicht"
-grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke integrationen admin backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen admin backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 grep -qE 'matrix\|chat\|ghostchat\) case "\$sub" in wache\|strip\|18\) return 0' "$RSRC"; t $(( $? == 0 )) "Not-Aus-Wache läuft ohne globale Sperre (eigene Sperre)"
 grep -qE 'mx_admin_sync_now \|\| rc=1' "$RSRC"; t $(( $? == 0 )) "„ghostnode sso admin-sync“ gleicht GhostChat-Admins sofort ab"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
@@ -98,6 +98,7 @@ php() { case "$1" in
         zustand) [ "$PANIK" = kaputt ] && return 1; echo "{\"v\":1,\"panik\":$PANIK,\"wartung\":false}" ;;
         liste) echo "{\"v\":1,\"ok\":true,\"subs\":$SUBS,\"gesperrt\":$GESPERRT${ERSTELLER:+,\"ersteller\":$ERSTELLER}}" ;;
         remove) echo '{"removed":true}'; echo "oidc remove" >> "$LOG" ;;
+        erweiterungen) echo "ext ${*:2}" >> "$LOG"; echo '{"v":1,"an":true}' ;;
         strip-plan) [ "$STRIP_PLAN" = kaputt ] && return 1; echo "$STRIP_PLAN" ;;
         strip-melden) cat > "$T/melden"; echo '{"v":1,"ok":true,"rooms":0}' ;;
         esac ;;
@@ -262,7 +263,7 @@ argtest --domain=matrix.gn.example --web=chat.gn.example --foederation=an --erla
 mx_load
 mx_env_set MX_DB_PASS="$(printf 'a%.0s' {1..64})" MX_MACAROON="$(printf 'b%.0s' {1..64})" MX_FORM="$(printf 'c%.0s' {1..64})" MX_OIDC_CLIENT_ID=gnc_0123456789abcdef01234567 MX_OIDC_SECRET="$OIDC_SEC"
 MX_SSO=1; mx_hs_yaml > "$T/hs0.yaml"
-has "$T/hs0.yaml" '^federation_domain_whitelist: \[\]$' && has "$T/hs0.yaml" 'names: \[client\]$' && ! has "$T/hs0.yaml" 'federation\]' && has "$T/hs0.yaml" '^trusted_key_servers: \[\]$' \
+has "$T/hs0.yaml" '^federation_domain_whitelist: \[\]$' && has "$T/hs0.yaml" 'names: \[client, openid\]$' && ! has "$T/hs0.yaml" 'federation\]' && has "$T/hs0.yaml" '^trusted_key_servers: \[\]$' \
     && has "$T/hs0.yaml" '^allow_public_rooms_over_federation: false$'
 t $(( $? == 0 )) "homeserver.yaml: Föderation aus (leere Erlaubt-Liste, kein Federation-Listener, keine Schlüssel von matrix.org)"
 has "$T/hs0.yaml" '^enable_registration: false$' && has "$T/hs0.yaml" '^  enabled: false$' && has "$T/hs0.yaml" '^report_stats: false$' && has "$T/hs0.yaml" '^url_preview_enabled: false$' \
@@ -309,10 +310,10 @@ mx_element_json > "$T/el.json"
 command python3 -I -c 'import json,sys
 c=json.load(open(sys.argv[1]))
 assert c["default_server_config"]["m.homeserver"]["base_url"] == "https://matrix.gn.example" and c["brand"] == "GhostChat" and c["disable_custom_urls"] and c["disable_guests"]
-assert c["default_federate"] is False and c["integrations_ui_url"] is None and "posthog" not in c and "bug_report_endpoint_url" not in c and c["element_call"]["disable"]
+assert c["default_federate"] is False and c["integrations_ui_url"] == "https://gn.example/ghostext.php" and c["integrations_widgets_urls"] == [] and "posthog" not in c and "bug_report_endpoint_url" not in c and c["element_call"]["disable"]
 assert c["setting_defaults"]["UIFeature.registration"] is False and c["setting_defaults"]["UIFeature.locationSharing"] is False and c["setting_defaults"]["UIFeature.voip"] is False
 assert "element.io" not in json.dumps(c) and "vector.im" not in json.dumps(c) and "matrix.org" not in json.dumps(c)' "$T/el.json"
-t $(( $? == 0 )) "Element-Konfiguration: eigener Server fest, keine Integrationen/Analyse/Element-Call/Karten von Dritten, keine Registrierung"
+t $(( $? == 0 )) "Element-Konfiguration: eigener Server fest, nur eigener Integrations-Manager (GhostExtensions), keine Analyse/Element-Call/Karten von Dritten, keine Registrierung"
 mx_backup_hook_text > "$T/hook"
 has "$T/hook" 'pg_dump -U synapse -Fc synapse' && has "$T/hook" 'matrix-daten.tar.gz' && has "$T/hook" '\./synapse' && has "$T/hook" 'MX_BACKUP_FEHLER=1' && has "$T/hook" 'matrix.env' && has "$T/hook" 'exclude=./synapse/media_store/remote_content'
 t $(( $? == 0 )) "Backup-Hook: pg_dump + Synapse-Ordner (Signaturschlüssel, homeserver.yaml, Medien) + Einstellungen, Fehler wird gemeldet"
@@ -390,20 +391,38 @@ t $(( $? == 0 )) "--verzeichnis=admins: nur Systembenutzer/Admins erlaubt, Rest 
 ( mx_install pflege ) >/dev/null; grep -q "^MX_DIR='admins'$" "$MX_CONF"; t $(( $? == 0 )) "späteres Update (Pflege) behält die Einstellung"
 mx_status > "$T/st-dir.txt"; grep -q 'Raumverzeichnis: nur Server-Admins' "$T/st-dir.txt"; t $(( $? == 0 )) "Status zeigt das Raumverzeichnis"
 ( ARGS=(update --verzeichnis=alle); mx_install update ) >/dev/null; grep -q "^MX_DIR='alle'$" "$MX_CONF"; t $(( $? == 0 )) "zurück auf alle"
-# 🧩 Integrations-Manager von Element: Standard aus, an nur mit Bestätigung, Not-Aus → aus
+# 🧩 Integrations-Manager: Standard GhostExtensions (eigener Dienst), Scalar nur mit Bestätigung, aus; Not-Aus → Scalar weg
 EL=$MX_WEB_ROOT/current/config.json
-command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"] is None and c["setting_defaults"]["UIFeature.widgets"] is False' "$EL"; t $(( $? == 0 )) "Integrations-Manager: Standard aus"
-( ARGS=(integrationen an); mx_integ_cmd ) < /dev/null >/dev/null 2>&1; t $(( $? != 0 )) "integrationen an ohne Terminal und ohne --ja → abgelehnt"
-: > "$OUT"; ( ARGS=(integrationen an --ja); mx_integ_cmd ) >> "$OUT"; is "$?" 0 "integrationen an --ja"
+command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"]=="https://gn.example/ghostext.php" and c["integrations_rest_url"]=="https://gn.example/_matrix/integrations/v1" and c["integrations_widgets_urls"]==[] and c["setting_defaults"]["UIFeature.widgets"] is True and "vector.im" not in json.dumps(c)' "$EL" \
+    && grep -q "^MX_EXT='ghostextensions'$" "$MX_CONF"
+t $(( $? == 0 )) "Integrations-Manager: Standard GhostExtensions (Hauptdomain, Widget-Adressen ohne Manager-Token, nichts von Element)"
+grep -q 'oidc ensure' "$LOG" && grep -q 'ext erweiterungen --an=1 --servername=gn.example --lokal=http://127.0.0.1:18130 --web=https://chat.gn.example --seite=https://gn.example' "$LOG"
+t $(( $? == 0 )) "Einrichten meldet GhostExtensions an die Webseite (Servername, lokale Adresse nur 127.0.0.1, Element-Adresse)"
+: > "$LOG"; ( ARGS=(erweiterungen aus); mx_integ_cmd ) >/dev/null
+command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"] is None and c["setting_defaults"]["UIFeature.widgets"] is False' "$EL" && grep -q "^MX_EXT='aus'$" "$MX_CONF" && grep -q 'ext erweiterungen --an=0' "$LOG" \
+    && command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["extensions"]=="aus" and d["integrations"] is False' "$MX_STATE"
+t $(( $? == 0 )) "erweiterungen aus: kein Manager, keine Widgets, Webseite aus, Stand"
+( mx_install pflege ) >/dev/null; grep -q "^MX_EXT='aus'$" "$MX_CONF"; t $(( $? == 0 )) "Pflege (ghostnode update) behält „aus“"
+( ARGS=(erweiterungen ghostextensions); mx_integ_cmd ) >/dev/null; grep -q "^MX_EXT='ghostextensions'$" "$MX_CONF" && grep -q 'ghostext.php' "$EL"; t $(( $? == 0 )) "erweiterungen ghostextensions"
+( ARGS=(erweiterungen scalar); mx_integ_cmd ) < /dev/null >/dev/null 2>&1; t $(( $? != 0 )) "erweiterungen scalar ohne Terminal und ohne --ja → abgelehnt"
+grep -q "^MX_EXT='ghostextensions'$" "$MX_CONF"; t $(( $? == 0 )) "abgelehnt → bleibt GhostExtensions"
+( ARGS=(integrationen an); mx_integ_cmd ) < /dev/null >/dev/null 2>&1; t $(( $? != 0 )) "alter Name: integrationen an ohne Terminal und ohne --ja → abgelehnt"
+( ARGS=(erweiterungen kaputt); mx_integ_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "unbekannter Modus → Fehler"
+: > "$OUT"; ( ARGS=(integrationen an --ja); mx_integ_cmd ) >> "$OUT"; is "$?" 0 "integrationen an --ja (alter Name = scalar)"
 command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"]=="https://scalar.vector.im/" and c["integrations_rest_url"]=="https://scalar.vector.im/api" and "https://scalar.vector.im/_matrix/integrations/v1" in c["integrations_widgets_urls"] and c["setting_defaults"]["UIFeature.widgets"] is True and c["setting_defaults"]["UIFeature.voip"] is False' "$EL" \
-    && grep -q "^MX_INTEG='1'$" "$MX_CONF" && grep -q 'CLOUD Act' "$OUT" && command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["integrations"] is True' "$MX_STATE"
-t $(( $? == 0 )) "an: Scalar (Element-Doku), Widgets an, gespeichert, Warnung (CLOUD Act), Stand für die Karte"
-( mx_install pflege ) >/dev/null; command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["integrations_ui_url"]' "$MX_WEB_ROOT/current/config.json"; t $(( $? == 0 )) "Pflege (ghostnode update) behält die Einstellung"
+    && grep -q "^MX_INTEG='1'$" "$MX_CONF" && grep -q "^MX_EXT='scalar'$" "$MX_CONF" && grep -q 'CLOUD Act' "$OUT" && command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["integrations"] is True and d["extensions"]=="scalar"' "$MX_STATE"
+t $(( $? == 0 )) "scalar: Scalar (Element-Doku), Widgets an, gespeichert, Warnung (CLOUD Act), Stand für die Karte"
+( mx_install pflege ) >/dev/null; command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["integrations_ui_url"]=="https://scalar.vector.im/"' "$MX_WEB_ROOT/current/config.json"; t $(( $? == 0 )) "Pflege (ghostnode update) behält die Einstellung"
 mx_load; PANIK=true; mx_wache auto
-command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"] is None and c["setting_defaults"]["UIFeature.widgets"] is False' "$EL" && grep -q "^MX_INTEG='0'$" "$MX_CONF"
-t $(( $? == 0 )) "Not-Aus → Integrations-Manager aus (bleibt aus)"
-( ARGS=(integrationen an --ja); mx_integ_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "während Not-Aus nicht einschaltbar"
-PANIK=false; mx_wache auto; mx_load; [ "$MX_INTEG" = 0 ]; t $(( $? == 0 )) "nach dem Not-Aus bleibt er aus"
+command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"]=="https://gn.example/ghostext.php" and "vector.im" not in json.dumps(c)' "$EL" && grep -q "^MX_INTEG='0'$" "$MX_CONF" && grep -q "^MX_EXT='ghostextensions'$" "$MX_CONF"
+t $(( $? == 0 )) "Not-Aus → Scalar aus, GhostExtensions übernimmt (bleibt so)"
+( ARGS=(integrationen an --ja); mx_integ_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "während Not-Aus Scalar nicht einschaltbar"
+PANIK=false; mx_wache auto; mx_load; [ "$MX_INTEG" = 0 ] && [ "$MX_EXT" = ghostextensions ]; t $(( $? == 0 )) "nach dem Not-Aus bleibt Scalar aus"
+# Übernahme alter Stände: MX_INTEG='1' ohne MX_EXT → scalar, sonst GhostExtensions
+cp "$MX_CONF" "$T/conf.bak"
+sed -i "/^MX_EXT=/d; s/^MX_INTEG=.*/MX_INTEG='1'/" "$MX_CONF"; ( unset MX_EXT MX_INTEG; mx_load; [ "$MX_EXT" = scalar ] ); t $(( $? == 0 )) "Übernahme: integrationen an (alt) → scalar"
+sed -i "/^MX_EXT=/d; s/^MX_INTEG=.*/MX_INTEG='0'/" "$MX_CONF"; ( unset MX_EXT MX_INTEG; mx_load; [ "$MX_EXT" = ghostextensions ] ); t $(( $? == 0 )) "Übernahme: aus (alt) → GhostExtensions (neuer Standard)"
+cp "$T/conf.bak" "$MX_CONF"; mx_load
 
 # ---- Abgleich: Freigeben nur selbst gesperrter Konten, Grenze, Admin-Entzug
 SUBS='["11","12","13","14","15"]'; : > "$OUT"
@@ -740,7 +759,7 @@ strip status > "$T/ststatus"; grep -q 'GhostStrip Chat' "$T/ststatus" && grep -q
 splan false false 2 '[]' '[]' '[]' false '[]'
 
 # ---- 📞 Anrufe 1:1 über den eigenen TURN-Server (coturn) – fail closed ohne TURN, Geheimnis nie in argv/Protokoll/Stand
-grep -q 'anrufe|anruf|calls) mx_calls_cmd' "$MOD" && grep -q 'anrufe \[status|an|aus\]' <<<"$HELP" && grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke integrationen admin backup remove logs"' "$RSRC"
+grep -q 'anrufe|anruf|calls) mx_calls_cmd' "$MOD" && grep -q 'anrufe \[status|an|aus\]' <<<"$HELP" && grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen admin backup remove logs"' "$RSRC"
 t $(( $? == 0 )) "📞 Befehl „ghostnode matrix anrufe“ + Hilfe + Vervollständigung"
 grep -qE 'anrufe\|anruf\|calls\) \[ "\$\{ARGS\[1\]:-status\}" = status \] && return 0' "$RSRC"; t $(( $? == 0 )) "📞 „anrufe status“ liest nur (ohne globale Sperre), an/aus sperren"
 mx_load; : > "$OUT"; : > "$ARGV"
@@ -752,7 +771,7 @@ t $(( $? == 0 )) "📞 ohne TURN: turn_uris leer, kein Geheimnis-Pfad (fail clos
 mx_element_json > "$T/el-nocall.json"
 command python3 -I -c 'import json,sys
 c=json.load(open(sys.argv[1])); s=c["setting_defaults"]
-assert s["UIFeature.voip"] is False and s["UIFeature.widgets"] is False and s["webRtcAllowPeerToPeer"] is False and c["element_call"]["disable"] is True
+assert s["UIFeature.voip"] is False and s["UIFeature.widgets"] is (c["integrations_ui_url"] is not None) and s["webRtcAllowPeerToPeer"] is False and c["element_call"]["disable"] is True
 assert c["jitsi"] == {"preferred_domain": "chat.gn.example"} and c["voip"] == {"obey_asserted_identity": False}' "$T/el-nocall.json"
 t $(( $? == 0 )) "📞 Element ohne TURN: kein Anruf-Knopf, Jitsi nie meet.element.io, kein Element Call"
 mx_calls_hint; grep -q 'Anrufe bleiben AUS: kein eigener TURN-Server' "$OUT" && grep -q 'fremder STUN/TURN-Dienst wird nie benutzt' "$OUT"; t $(( $? == 0 )) "📞 klarer Hinweis, wenn TURN fehlt"
@@ -773,10 +792,10 @@ has "$HS" '^  - "turns:turn.gn.example:5349\?transport=tcp"$'; t $(( $? == 0 )) 
 mx_element_json > "$T/el-call.json"
 command python3 -I -c 'import json,sys
 c=json.load(open(sys.argv[1])); s=c["setting_defaults"]; j=json.dumps(c)
-assert s["UIFeature.voip"] is True and s["enableLegacyCallsVoip"] is True and s["webRtcAllowPeerToPeer"] is False and s["UIFeature.widgets"] is False
+assert s["UIFeature.voip"] is True and s["enableLegacyCallsVoip"] is True and s["webRtcAllowPeerToPeer"] is False and s["UIFeature.widgets"] is (c["integrations_ui_url"] == "https://gn.example/ghostext.php")
 assert c["element_call"]["disable"] is True and c["jitsi"]["preferred_domain"] == "chat.gn.example" and "widget_build_url" not in c and "audio_stream_url" not in c
 for bad in ("element.io", "matrix.org", "google", "stun:", "jit.si", "vector.im"): assert bad not in j, bad' "$T/el-call.json"
-t $(( $? == 0 )) "📞 Element mit TURN: 1:1-Anrufe an, nur Relais (keine IP an die Gegenseite), keine Widgets/Jitsi/Element Call, kein fremder ICE-Server"
+t $(( $? == 0 )) "📞 Element mit TURN: 1:1-Anrufe an, nur Relais (keine IP an die Gegenseite), Widgets nur mit GhostExtensions, kein Jitsi von Dritten/Element Call, kein fremder ICE-Server"
 # unsichere oder falsche coturn-Einstellung → aus
 cp "$MX_TURN_CONF" "$T/turn.ok"
 chmod 666 "$MX_TURN_CONF"; mx_turn_ready; t $(( $? != 0 )) "📞 für andere schreibbare TURN-Einstellung → nicht benutzt"; chmod 640 "$MX_TURN_CONF"

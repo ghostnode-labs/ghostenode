@@ -78,7 +78,9 @@ function sv_matrix_card(?array $d, ?callable $btn, ?array $u): string {
         . $row('Eigene Registrierung / Passwörter', 'aus')
         . $row('Föderation', $fed ? 'an' . ($allow ? ' – nur: ' . e(implode(', ', array_slice($allow, 0, 8))) . (count($allow) > 8 ? ' …' : '') : ' – mit allen Servern') : 'aus (Standard – nur dieser Server)', $fed ? 'sv-warn' : '')
         . sv_mx_calls_rows(is_array($d['calls'] ?? null) ? $d['calls'] : null, $row)
-        . $row('Integrations-Manager', !empty($d['integrations']) ? 'AN – externer Dienst (Element), Raum-/Kontodaten gehen dorthin <span class="muted small">(Hosting AWS – CLOUD Act; keine Widgets in 🔞-Räumen, den Manager sperrt Element dort aber nicht; aus: <code>ghostnode matrix integrationen aus</code>)</span>' : 'aus (Standard)', !empty($d['integrations']) ? 'sv-warn' : '')
+        . $row('Integrations-Manager', !empty($d['integrations']) ? 'Scalar – externer Dienst (Element), Raum-/Kontodaten gehen dorthin <span class="muted small">(Hosting AWS – CLOUD Act; keine Widgets in 🔞-Räumen, den Manager sperrt Element dort aber nicht; zurück: <code>ghostnode matrix erweiterungen ghostextensions</code>)</span>'
+            : ((($d['extensions'] ?? '') === 'aus') ? 'aus – keine Widgets <span class="muted small">(an: <code>ghostnode matrix erweiterungen ghostextensions</code>)</span>'
+            : (isset($d['extensions']) ? '🧩 GhostExtensions – eigener Dienst (Standard) <span class="muted small">(keine Daten an Dritte, nichts in 🔞-Räumen)</span>' : 'aus')), !empty($d['integrations']) ? 'sv-warn' : '')
         . $row('Verschlüsselung', (($d['e2e'] ?? 'privat') === 'alle'
             ? 'Ende-zu-Ende in JEDEM neuen Raum <span class="muted small">(Brücken nur in bewusst unverschlüsselt angelegten Räumen)</span>'
             : 'Ende-zu-Ende in privaten Räumen und Direktnachrichten (Standard)')
