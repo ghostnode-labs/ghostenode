@@ -220,10 +220,16 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
             <ul class="gc-list">
               <li>Kein Outing: Persönliches anderer wird nicht ohne deren Einverständnis weitergegeben.</li>
               <li>Kein Hass, keine Abwertung – gegen queere Menschen genauso wenig wie gegen andere.</li>
-              <li>Etwas Unangenehmes gesehen? Melden oder blockieren; Meldungen werden ernst genommen.</li>
-              <li>Safe-Space-Clubs, Räume und Pride-Termine im Kalender kommen in späteren Etappen.</li>
+              <li>Etwas Unangenehmes gesehen? Melden oder blockieren – Meldungen mit dem Grund „Hass gegen queere oder Furry-Menschen“ stehen bei der Moderation ganz oben.</li>
+              <li>Clubs können sich als <b>🏳️‍🌈 Safe Space</b> kennzeichnen (Filter in der <a href="<?= e(gc_url('clubs')) ?>&amp;safe=1">Club-Liste</a>), Termine als <b>Pride</b> (Filter im <a href="<?= e(gc_url('calendar')) ?>&amp;pride=1">Event-Kalender</a>).</li>
+              <li>Freiwillige Angaben zu Pronomen und Identität: unten, nur mit deiner ausdrücklichen Einwilligung.</li>
             </ul>
-            <p class="muted">Dieser Bereich speichert in Etappe 1 nichts über dich. Sensible Angaben (Art. 9 DSGVO) gibt es später nur mit ausdrücklicher Einwilligung und jederzeitiger Löschung.</p>
+            <?php if ($canUse): ?>
+            <h4 id="queerH">Meine freiwilligen Angaben</h4>
+            <div class="gc-pane" data-pane="queer" aria-busy="true" aria-labelledby="queerH"><p class="muted">Lädt …</p></div>
+            <?php else: ?>
+            <p class="muted">Freiwillige Angaben (Pronomen, Identität) gibt es nach der Anmeldung mit GhostID. Sie sind nie Pflicht und werden nur nach ausdrücklicher Einwilligung gespeichert (Art. 9 DSGVO).</p>
+            <?php endif; ?>
             <h4>Hilfe und Beratung</h4>
             <p class="muted">Öffentliche Stellen in Deutschland und Europa. Die Links führen auf fremde Seiten; wir setzen kein Tracking ein. Im Notfall: Notruf 112.</p>
             <ul class="gc-links">

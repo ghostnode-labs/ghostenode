@@ -283,7 +283,7 @@
             main.appendChild(el('h4', '', 'Meldungen'));
             if (!rep.length) main.appendChild(el('p', 'muted', 'Keine offenen Meldungen.'));
             var ur = el('ul', 'gc-posts');
-            rep.forEach(function (x) { var li = el('li', 'gc-post'); li.appendChild(el('p', 'gc-post-t', (x.text || '') + ' – ' + tr('Grund') + ': ' + (x.reason || ''))); ur.appendChild(li); });
+            rep.forEach(function (x) { var li = el('li', 'gc-post'); li.appendChild(el('p', 'gc-post-t', (parseInt(x.prio, 10) ? '⚠ Vorrang · ' : '') + (x.text || '') + ' – ' + tr('Grund') + ': ' + (x.reason || ''))); ur.appendChild(li); });
             main.appendChild(ur);
             main.appendChild(el('h4', '', 'Auszeiten und Sperren'));
             if (!san.length) main.appendChild(el('p', 'muted', 'Niemand.'));

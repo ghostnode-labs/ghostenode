@@ -251,7 +251,14 @@ function gid_action_raw(?array $user, string $act, array $in): array {
             if ($p) gid_need_not_blocked($who, (string)$p['author']);
             return nc_react($who, (int)($in['id'] ?? 0), (string)($in['emoji'] ?? ''));
         }
-        case 'report': return nc_report($who, (int)($in['id'] ?? 0), (string)($in['reason'] ?? ''));
+        case 'report': return nc_report($who, (int)($in['id'] ?? 0), (string)($in['reason'] ?? ''), (string)($in['category'] ?? ''));
+        case 'queer_get': require_once __DIR__ . '/gcqueer.php'; return ['queer' => gq_own($who)];   // 🏳️‍🌈 eigene freiwillige Angaben (nur die eigenen)
+        case 'queer_consent': require_once __DIR__ . '/gcqueer.php'; return gq_consent($who, $on());
+        case 'queer_save': require_once __DIR__ . '/gcqueer.php'; return gq_save($who, $J('queer'));
+        case 'queer_view':   // fremde Angaben: nur freigegebene Felder, nie bei Blockierung
+            require_once __DIR__ . '/gcqueer.php';
+            if ($id !== '' && $id !== $who['vrc_id']) gid_need_not_blocked($who, $id);
+            return ['queer' => gq_view($who, $id)];
         case 'upload': return nc_upload($who, ['data' => (string)($in['data'] ?? ''), 'rating' => 'sfw']);
         case 'save': return nc_save($who, (int)($in['id'] ?? 0), $on());
         case 'follow':
@@ -336,6 +343,7 @@ function gid_person_sanctioned(string $gn): bool {
 }
 function gid_forget_user(int $uid): void {
     if ($uid <= 0) return;
+    try { require_once __DIR__ . '/gcqueer.php'; gq_delete_user($uid); } catch (Throwable $e) { error_log('gid_forget_user (queer): ' . $e->getMessage()); }   // 🏳️‍🌈 Art.-9-Angaben + Einwilligungsprotokoll weg (vor dem Trennen der VRChat-Verbindung)
     // öffentliche Kennung zuerst und unabhängig löschen (Datenschutz; eine neu vergebene Konto-Nummer darf sie nie erben). Sperren bleiben unter gn_<Nummer>.
     try { site_db()->prepare('DELETE FROM gid_public WHERE user_id = ?')->execute([$uid]); unset($GLOBALS['__gid_pub'][$uid]); } catch (Throwable $e) { error_log('gid_forget_user (gid_public): ' . $e->getMessage()); }
     $keep = true;
@@ -436,6 +444,7 @@ function gid_merge(int $uid, string $vid): int {
             }
             $moved++;
         }
+        try { require_once __DIR__ . '/gcqueer.php'; gq_merge($gn, $vid); } catch (Throwable $e) { error_log('gid_merge (queer): ' . $e->getMessage()); }   // 🏳️‍🌈 freiwillige Angaben folgen der Person (Ziel hat schon welche → Ziel gewinnt)
         if (isset($tables['comm_sanctions']) && ($g = $rows('comm_sanctions', 'vrc_id'))) {
             $snap['comm_sanctions'] = $g; $g = $g[0]; $v = $db->prepare('SELECT * FROM comm_sanctions WHERE vrc_id = ?'); $v->execute([$vid]); $v = $v->fetch(PDO::FETCH_ASSOC) ?: [];   // nur die Zeile der VRChat-ID (nc_sanction fasst schon alle Kennungen zusammen → Notiz doppelt)
             $note = trim(trim((string)($v['note'] ?? '')) . ' ' . trim((string)$g['note']));

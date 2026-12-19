@@ -552,15 +552,22 @@ function nc_react(array $who, int $id, string $emoji): array {
     if (!$st->rowCount()) $db->prepare('INSERT INTO comm_reactions (post_id, vrc_id, emoji, created) VALUES (?, ?, ?, ?)')->execute([$id, $who['vrc_id'], $emoji, time()]);
     return ['post' => nc_decorate([nc_post_row($id)], $who)[0]];
 }
-function nc_report(array $who, int $id, string $reason): array {
+/** 🏳️‍🌈 Melde-Vorrang: Grund „Hass gegen queere oder Furry-Menschen“ (category=hate_queer oder genau dieser Text) → comm_reports.prio = 1, steht oben in der Warteschlange */
+function nc_report(array $who, int $id, string $reason, string $category = ''): array {
+    require_once __DIR__ . '/gcqueer.php'; gq_schema();
     $p = nc_post_row($id);
     if (!$p) throw new NcError('Beitrag nicht gefunden.');
     nc_visible($who, $p);
     $reason = nc_cut($reason, 300);
+    $prio = ($category === GQ_REPORT_HATE || mb_stripos($reason, GQ_REPORT_HATE_LABEL) === 0) ? 1 : 0;
+    if ($prio && mb_stripos($reason, GQ_REPORT_HATE_LABEL) !== 0) $reason = nc_cut(GQ_REPORT_HATE_LABEL . ($reason !== '' ? ' – ' . $reason : ''), 300);
     if ($reason === '') throw new NcError('Bitte kurz den Grund angeben.');
     $ex = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE post_id = ? AND reporter = ? AND status = 'open'"); $ex->execute([$id, $who['vrc_id']]);
-    if ((int)$ex->fetchColumn()) return ['ok' => true, 'msg' => 'Schon gemeldet.'];
-    nc_db()->prepare("INSERT INTO comm_reports (post_id, reporter, reason, created, status, resolver, result) VALUES (?, ?, ?, ?, 'open', '', '')")->execute([$id, $who['vrc_id'], $reason, time()]);
+    if ((int)$ex->fetchColumn()) {
+        if ($prio) nc_db()->prepare("UPDATE comm_reports SET prio = 1 WHERE post_id = ? AND reporter = ? AND status = 'open'")->execute([$id, $who['vrc_id']]);
+        return ['ok' => true, 'msg' => 'Schon gemeldet.'];
+    }
+    nc_db()->prepare("INSERT INTO comm_reports (post_id, reporter, reason, created, status, resolver, result, prio) VALUES (?, ?, ?, ?, 'open', '', '', ?)")->execute([$id, $who['vrc_id'], $reason, time(), $prio]);
     rm_after_report($p);   // 9.5: Meldeschwelle → ausblenden bis zur Prüfung
     return ['ok' => true, 'msg' => 'Gemeldet – danke! Ein Moderator sieht es sich an.'];
 }
@@ -568,9 +575,10 @@ function nc_report(array $who, int $id, string $reason): array {
 // ---------- Moderation ----------
 function nc_mod_queue(array $who): array {
     nc_require_mod($who);
+    require_once __DIR__ . '/gcqueer.php'; gq_schema();
     $db = nc_db();
     $pub = rm_in(rm_public_pids());   // 9.5: Community-Räume moderiert ihr eigenes Team – nie die globale Community-Moderation
-    $reports = $db->query("SELECT r.*, p.author, p.rating, p.text, p.status AS post_status, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' AND p.room_id IN ($pub) ORDER BY r.id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    $reports = $db->query("SELECT r.*, p.author, p.rating, p.text, p.status AS post_status, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' AND p.room_id IN ($pub) ORDER BY r.prio DESC, r.id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     $pending = $db->query("SELECT * FROM comm_posts WHERE status = 'pending' AND room_id IN ($pub) ORDER BY id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     $media = $db->query("SELECT id, owner, mime, size, rating, created FROM comm_media WHERE status = 'pending' ORDER BY created LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     $sanctions = $db->query('SELECT * FROM comm_sanctions WHERE banned = 1 OR mute_until > ' . time())->fetchAll(PDO::FETCH_ASSOC);
