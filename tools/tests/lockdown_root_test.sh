@@ -277,6 +277,7 @@ i_f2b=$(grep '^-A INPUT' "$F" | grep -n -- '-j f2b-sshd' | cut -d: -f1); i_acc=$
 rm -rf "$(dirname "$LD_F2B")"; ipt_reset
 
 # ---- Einbindung
+fws=$(root_func cmd_firewall); grep -q 'declare -F ld_active >/dev/null && ld_active' <<<"$fws" && grep -q 'erst nach dem Aufheben (ghostnode lockdown aus)' <<<"$fws"; t $(( $? == 0 )) "firewall auf im Lockdown: Hinweis, dass die Freigabe erst nach aus wirkt"
 grep -q '^gn_modul_ok 75-lockdown.sh && \. "\$GN_MOD_DIR/75-lockdown.sh"' "$RSRC"; t $(( $? == 0 )) "Modul wird geladen"
 grep -q '^    lockdown) \[ -f "\$CONF" \] .*cmd_lockdown ;;' "$RSRC"; t $(( $? == 0 )) "Befehl ghostnode lockdown"
 grep -q '  lockdown \[status|an \[--port=N\] \[--ja\]|aus \[--ja\]|bestaetigen\]' "$RSRC"; t $(( $? == 0 )) "Hilfe-Text"
