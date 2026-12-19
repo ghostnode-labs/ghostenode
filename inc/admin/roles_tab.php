@@ -216,16 +216,15 @@ function admin_roles_view(array $me): void {
  */
 function admin_twofa_card(array $me): string {
     $owner = roles_is_owner($me);
-    $fresh = $owner && twofa_fresh_ok($me, '2fa');   // 🛡 #115: 2FA-Hebel nur mit echter 2FA (wie twofa_request) – sonst stünde „bestätigt“ da und jede Änderung scheiterte
+    $fresh = $owner && twofa_fresh_ok($me);   // 🔐 2026-12-19: 2FA-Anmeldung genügt (keine erneute Abfrage)
     $ro = !$owner || !$fresh;
     $h = '<section class="panel sz-xl tf-card" id="twofa" aria-labelledby="tfTitle"><div class="panel-title"><span id="tfTitle">// 🔐 2FA-Hebel</span>'
-        . '<span class="muted small">' . ($owner ? ($fresh ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt – erst bestätigen') : 'nur ansehen – stellt nur die Besitzerin') . '</span></div>';
+        . '<span class="muted small">' . ($owner ? ($fresh ? '● 2FA-Anmeldung' : '● gesperrt – mit 2FA neu anmelden') : 'nur ansehen – stellt nur die Besitzerin bzw. RootAdmin') . '</span></div>';
     $h .= '<p class="rl-note">Je Rolle, wie streng Zwei-Faktor gilt. Für ein Konto zählt die <b>strengste</b> seiner Rollen. Wer 2FA eingerichtet hat, wird beim Anmelden weiter danach gefragt.</p><ul class="tf-modes">';
     foreach (TWOFA_MODES as $mk => [$ml, $md]) $h .= '<li><b>' . e($ml) . '</b> – ' . e($md) . '</li>';
     $h .= '</ul>';
     if ($owner && !$fresh) {
-        $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-step"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_stepup">'
-            . '<p class="rl-note">Zum Ändern mit Passwort und 2FA bestätigen (gilt 5 Minuten, GhostVPN zählt hier nicht):</p>' . sv_stepup_fields($me, '2fa') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+        $h .= '<p class="rl-note tf-step">' . sv_stepup_fields($me) . '</p>';   // 🔐 2026-12-19: nur Hinweis, kein Passwort-/Code-Formular
     }
     $map = twofa_role_map();
     $h .= '<div class="tf-table" role="table" aria-label="2FA-Pflicht je Rolle"><div class="tf-row tf-head" role="row"><span role="columnheader">Rolle</span><span role="columnheader">2FA-Pflicht</span></div>';
