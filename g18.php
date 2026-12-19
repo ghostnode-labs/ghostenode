@@ -9,7 +9,7 @@
  *        act=g18_texts_preview|g18_texts_save  Texte der Besitzerin (Tor + Besitzerin; Speichern mit Passwort + 2FA bzw. eigenem GhostVPN-Gerät);
  *                            g = Seite/Gruppe des Editors (G18_TEXT_GROUPS) – nur für Auftrag und Ansicht, das JSON bestimmt, was gespeichert wird
  *   Übersicht (?s=overview) und 18+-Zentrale (?s=zentrale) zeigen weitere 🔞-Bereiche nur, wenn deren EIGENES Tor offen ist (g18_more_areas).
- *   Jede POST-Anfrage: angemeldet + CSRF + eigene Herkunft (guard_post). Jede Antwort: no-store, noindex, kein Referrer, eigene CSP ohne Inline-Skripte.
+ *   Jede POST-Anfrage: angemeldet + CSRF + eigene Herkunft (guard_post). Jede Antwort: no-store, noindex, kein Referrer nach außen (same-origin – sonst „Origin: null“ bei Formularen), eigene CSP ohne Inline-Skripte.
  */
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/ghost18.php';

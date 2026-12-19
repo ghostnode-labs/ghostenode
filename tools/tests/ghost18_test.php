@@ -255,8 +255,8 @@ t(!preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $all) && !preg_match('/\son[a-z
 t(str_contains($shell, 'data-no-sitenav') && str_contains($shell, 'noindex'), 'kein Menü-Einschub mit Inline-Code, Meta-Robots noindex');
 $hl = implode("\n", g18_header_list());
 preg_match("/script-src ([^;]+)/", G18_CSP, $sm);
-t(str_contains($hl, 'Cache-Control: no-store') && str_contains($hl, 'X-Robots-Tag: noindex, nofollow') && str_contains($hl, 'Referrer-Policy: no-referrer')
-  && trim($sm[1] ?? '') === "'self'" && str_contains(G18_CSP, "frame-ancestors 'none'") && str_contains(G18_CSP, "object-src 'none'"), 'Kopfzeilen: no-store, noindex, kein Referrer, CSP ohne Inline-Skripte');
+t(str_contains($hl, 'Cache-Control: no-store') && str_contains($hl, 'X-Robots-Tag: noindex, nofollow') && str_contains($hl, 'Referrer-Policy: same-origin') && !str_contains($hl, 'no-referrer')
+  && trim($sm[1] ?? '') === "'self'" && str_contains(G18_CSP, "frame-ancestors 'none'") && str_contains(G18_CSP, "object-src 'none'"), 'Kopfzeilen: no-store, noindex, kein Referrer nach außen (same-origin, sonst Origin: null bei Formularen), CSP ohne Inline-Skripte');
 
 // ---------- Texte der Besitzerin ----------
 $p = g18_text_parse('{"de":{"intro":"<b>Hallo</b> Welt","nope":"x","title":"' . str_repeat('a', 90) . '"},"xx":{}}');
@@ -300,7 +300,7 @@ t(str_contains($ov, G18_DISPLAY) && str_contains($ov, 'Schnellwege') && str_cont
   && str_contains($ov, 'Ein-Klick-Privat: aus') && str_contains($ov, 'Zwei-Faktor dieser Anmeldung') && str_contains($ov, 'g18.php?s=zentrale') && str_contains($ov, 'Verified 18+'),
   'Übersicht hinter dem Tor: Status (Opt-in, Verified 18+, zweiter Faktor, Einwilligungen), Privat & Not-Aus, Schnellwege');
 t(str_contains($ov, '[[Platzhalter: status_hint') && str_contains($ov, '[[Platzhalter: private_hint') && str_contains($ov, G18_TEXT_CORE['private_hint']['de']), 'Übersicht: neue Grok-Platzhalter + Schutzsatz Ein-Klick-Privat vom Code');
-t((bool)preg_match('#<form method="post" action="daten18.php" class="g18-inline"><input type="hidden" name="action" value="private_on"><button type="submit" class="btn g18-panic">#', $ov),
+t((bool)preg_match('#<form method="post" action="daten18.php" class="g18-inline"><input type="hidden" name="action" value="a94_private_on"><button type="submit" class="btn g18-panic">#', $ov),
   'Ein-Klick-Privat ist ein echter Ein-Klick (POST an daten18.php, CSRF über das Formular) – die eine hervorgehobene Aktion');
 t($hasAny($ov) === [] && g18_more_areas($uA) === [], 'ohne Recht/Tor der anderen Bereiche: weder Medien, GhostStrip, Darkroom noch Chat verlinkt');
 t(str_contains($ov, 'href="regeln18.php"') && g18_rules_open($uA), 'Regeln 18+ verlinkt, weil deren Tor (Verified 18+) offen ist');
@@ -432,6 +432,16 @@ t((bool)preg_match("/if \(isset\(\\\$_GET\['dict'\]\)\) \{\s*header\('Content-Ty
   'g18.php?dict=1: nur mit bestandenem Tor, sonst 403 ohne Inhalt');
 t(in_array('g18.php', PAGE_IGNORE, true) && in_array('g18.php', SUPPORT_NEVER, true), 'g18.php nie im Seitenregister/Menü, keine Support-Einblendung');
 t(in_array('g18_optout', TWOFA_NO2FA_FREE, true) && in_array('g18_revoke', TWOFA_NO2FA_FREE, true) && !in_array('g18_optin', TWOFA_NO2FA_FREE, true), 'Ausschalten/Widerrufen auch aus einer Anmeldung ohne 2FA, Einschalten nie');
+// Ein-Klick-Privat (daten18.php) erhöht nur den Schutz → auch aus einer Anmeldung ohne 2FA (Schalter der Besitzerin); „Privat aus“ und alles Lockernde nie
+$_SESSION['auth'] = ['uid' => $A, 'factors' => ['password'], 'sid' => 'sid' . $A, 'no2fa' => 1]; $uNo = user_load($A);
+t(session_status() === PHP_SESSION_ACTIVE && twofa_session_unproved($uNo) && A94_PRIVATE_ON_ACT === 'a94_private_on' && in_array(A94_PRIVATE_ON_ACT, TWOFA_NO2FA_FREE, true)
+  && twofa_guard($uNo, null, A94_PRIVATE_ON_ACT) === '' && twofa_guard($uNo, null, 'g18_optout') === ''
+  && twofa_guard($uNo, null, 'private_off') !== '' && twofa_guard($uNo, null, 'private_on') !== '' && twofa_guard($uNo, null, 'g18_optin') !== '' && twofa_guard($uNo, null, 'g18_consent') !== ''
+  && twofa_guard($uNo, null, 'export') !== '' && twofa_guard($uNo, null, 'delete') !== '' && !in_array('private_off', TWOFA_NO2FA_FREE, true),
+  'Anmeldung ohne 2FA: Ein-Klick-Privat an geht (nur Schutz), Privat aus / Export / Löschen / Einschalten / Einwilligen nie');
+t(twofa_request_action(['action' => A94_PRIVATE_ON_ACT, 'act' => 'private_off']) === '' && twofa_guard($uNo, null, twofa_request_action(['action' => A94_PRIVATE_ON_ACT, 'act' => 'private_off'])) !== '',
+  'zwei verschiedene Aktionsfelder → keine Ausnahme (nicht „unterschmuggelbar“)');
+$as($A);
 $sw = (string)file_get_contents($root . '/sw.js');
 t((bool)preg_match('#if \(/\\\\/g18\[\^/\]\*\$/\.test\(u\.pathname\)\) return;#', $sw) && strpos($sw, 'g18') < strpos($sw, "r.mode === 'navigate'") && !str_contains((string)file_get_contents($root . '/nexus-sw.js'), "addEventListener('fetch'"),
   'Service-Worker: g18* nie abgefangen/zwischengespeichert (vor dem Offline-Ersatz), nexus-sw.js ohne fetch');

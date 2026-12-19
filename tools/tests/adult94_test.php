@@ -145,6 +145,14 @@ t($r['code'] === 403 && a94_private($vA), 'ohne CSRF-Token abgelehnt');
     $r = req('/daten18.php', $ja, ['action' => 'private_off'], $same);
     fresh_setting('x');
 t($r['code'] === 200 && !a94_private($vA), 'Privat beendet (mit CSRF)');
+    $r = req('/daten18.php', $ja, ['action' => A94_PRIVATE_ON_ACT], $same);
+    fresh_setting('x');
+t($r['code'] === 200 && a94_private($vA) && !a94_private($vB) && str_contains($r['body'], 'Privat ist an') && str_contains($r['body'], 'value="private_off"'), 'Ein-Klick-Privat an (a94_private_on, mit CSRF) – nur das eigene Konto');
+    $r = req('/daten18.php', $ja, ['action' => 'private_off'], $same); fresh_setting('x');
+    $r = req('/daten18.php', $ja, ['action' => 'private_on'], $same); fresh_setting('x');
+t($r['code'] === 200 && a94_private($vA) && str_contains($r['body'], 'value="a94_private_on"') === false, 'alter Aktionsname private_on geht weiter (offene Seiten)');
+    $r = req('/daten18.php', $ja, ['action' => 'private_off'], $same); fresh_setting('x');
+    t(!a94_private($vA), 'wieder aus für die folgenden Tests');
     // Export über die Seite
     $r = req('/daten18.php', $ja, ['action' => 'export', 'pass' => 'seiten-passwort-1'], $same);
     t($r['code'] === 200 && str_contains($r['head'], 'attachment') && a94_open($r['body'], 'seiten-passwort-1')['vrc_id'] === strtolower($vA), 'Export-Datei über die Seite');

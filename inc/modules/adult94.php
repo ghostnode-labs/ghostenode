@@ -19,6 +19,11 @@ const A94_VER = 1;
 const A94_ITER = 200000;
 
 // ---------- Ein-Klick-Privat ----------
+/**
+ * Formular-Aktion „Ein-Klick-Privat an“ (daten18.php, Knopf in g18.php) – eigener Name, steht in TWOFA_NO2FA_FREE: geht auch aus einer
+ * Anmeldung ohne 2FA, weil sie nur den Schutz erhöht (nur das EIGENE verbundene Konto, keine Daten-Ausgabe). „Privat aus“ braucht weiter 2FA.
+ */
+const A94_PRIVATE_ON_ACT = 'a94_private_on';
 function a94_private(string $vid): bool { return nx_private_on($vid); }
 function a94_private_set(string $vid, bool $on, string $by): void {
     $vid = strtolower($vid);

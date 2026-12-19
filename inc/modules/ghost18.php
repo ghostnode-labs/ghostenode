@@ -33,6 +33,7 @@ require_once __DIR__ . '/age18acc.php';
 require_once __DIR__ . '/botsso.php';
 require_once __DIR__ . '/darkroom.php';      // dr_2fa_reason: dieselbe Zwei-Faktor-Prüfung wie beim Darkroom
 require_once __DIR__ . '/nsfwstart.php';     // nsfw_start_clean: dieselbe Text-Bereinigung wie die Startansicht der 18+-Galerie
+require_once __DIR__ . '/adult94.php';       // A94_PRIVATE_ON_ACT: Ein-Klick-Privat (daten18.php)
 
 const G18_SYS = 'Ghost18';
 const G18_DISPLAY = 'GhostSex';
@@ -138,9 +139,11 @@ function g18_now(): int { return (int)($GLOBALS['__g18_now'] ?? time()); }   // 
 
 // ---------------------------------------------------------------- Kopfzeilen
 
-/** Kopfzeilen jeder Ghost18-Antwort (auch neutral, auch Fehler): nie zwischenspeichern, nie indexieren, kein Referrer, eigene CSP ohne Inline-Skripte */
+/** Kopfzeilen jeder Ghost18-Antwort (auch neutral, auch Fehler): nie zwischenspeichern, nie indexieren, kein Referrer nach außen, eigene CSP ohne Inline-Skripte.
+ * Referrer „same-origin“ statt „no-referrer“: bei „no-referrer“ schicken Browser bei Formularen „Origin: null“ → guard_post lehnt jedes Formular ab
+ * (auch Ein-Klick-Privat und Ausschalten, wie postfach.php). Nach außen (Darkroom, fremde Seiten) geht weiterhin nie ein Referrer. */
 function g18_header_list(): array {
-    return ['Cache-Control: no-store, max-age=0', 'Pragma: no-cache', 'X-Robots-Tag: noindex, nofollow, noarchive, noimageindex', 'Referrer-Policy: no-referrer',
+    return ['Cache-Control: no-store, max-age=0', 'Pragma: no-cache', 'X-Robots-Tag: noindex, nofollow, noarchive, noimageindex', 'Referrer-Policy: same-origin',
         'X-Content-Type-Options: nosniff', 'X-Frame-Options: DENY', 'Content-Security-Policy: ' . G18_CSP,
         'Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=(), interest-cohort=()'];
 }
@@ -460,7 +463,7 @@ function g18_text_prompt(string $group = ''): string {
 function g18_html_head(string $title, string $icon = '🔞', bool $dict = false): string {
     $css = ['tokens', 'components', 'hud', 'hig', 'masonry', 'hubside', 'theme-warm', 'g18'];
     $h = '<!DOCTYPE html><html lang="de" data-no-sitenav><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
-        . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="no-referrer"><title>' . e($title) . '</title>';
+        . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>' . e($title) . '</title>';
     if (function_exists('emoji_favicon')) $h .= emoji_favicon($icon);
     foreach ($css as $c) $h .= '<link rel="stylesheet" href="assets/css/' . $c . '.css' . g18_asset_v('assets/css/' . $c . '.css') . '">';
     foreach (['masonry', 'site-theme', 'g18'] as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
@@ -621,7 +624,7 @@ function g18_factor_label(array $me): string {
 /** Ein-Klick-Privat: echter Ein-Klick (POST an daten18.php, CSRF über das Formular) mit verbundenem VRChat-Konto, sonst Link dorthin */
 function g18_private_html(int $uid, string $cls = 'btn g18-panic'): string {
     if (g18_own_vid($uid) === '') return '<a class="' . e($cls) . '" href="daten18.php">🕶 Ein-Klick-Privat</a>';
-    return '<form method="post" action="daten18.php" class="g18-inline"><input type="hidden" name="action" value="private_on">'
+    return '<form method="post" action="daten18.php" class="g18-inline"><input type="hidden" name="action" value="' . A94_PRIVATE_ON_ACT . '">'
         . '<button type="submit" class="' . e($cls) . '">🕶 Ein-Klick-Privat</button></form>';
 }
 
