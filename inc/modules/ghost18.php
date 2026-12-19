@@ -50,7 +50,7 @@ const G18_GROUPS = ['start' => ['🏠', ''], 'toys' => ['🎮', 'Spielzeug'], 'p
 const G18_SECTIONS = [
     'overview'   => ['start',   '🏠', 'Übersicht',            'home',    'E1'],
     'toys'       => ['toys',    '🎮', 'Spielzeug',            'feature', 'E4'],
-    'lust'       => ['toys',    '🔥', 'Lust & PCS',           'feature', 'E4'],
+    'lust'       => ['toys',    '🔥', 'Lust',           'feature', 'E4'],
     'labor'      => ['toys',    '🧪', 'Labor',                'feature', 'E4'],
     'editor'     => ['toys',    '🎛', 'Editoren',             'feature', 'E4'],
     'kreativ'    => ['toys',    '🧰', 'Kreativ',              'feature', 'E4'],
@@ -109,7 +109,7 @@ const G18_TEXT_KEYS = [
     'zentrale_empty'   => ['line',   'Hinweis, wenn gerade kein weiterer Bereich offen ist', 'hint when no further area is open right now', 'zentrale'],
     'consent_intro'    => ['line',   'Einleitung jeder Einwilligungs-Karte', 'intro of every consent card', 'consent'],
     'consent_toys'     => ['line',   'Einwilligung: Spielzeug', 'consent: toys', 'consent'],
-    'consent_lust'     => ['line',   'Einwilligung: Lust & PCS', 'consent: arousal & PCS', 'consent'],
+    'consent_lust'     => ['line',   'Einwilligung: Lust', 'consent: arousal', 'consent'],
     'consent_labor'    => ['line',   'Einwilligung: Labor (Muster)', 'consent: lab (patterns)', 'consent'],
     'consent_editor'   => ['line',   'Einwilligung: Editoren', 'consent: editors', 'consent'],
     'consent_kreativ'  => ['line',   'Einwilligung: Kreativ', 'consent: creative', 'consent'],

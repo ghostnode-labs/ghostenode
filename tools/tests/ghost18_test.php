@@ -443,7 +443,7 @@ t(preg_match('/<FilesMatch "([^"]*ghost18[^"]*)">\s*Require all denied/', $ht, $
   && preg_match('/' . $hm[1] . '/', 'regeln18-grok-prompt.md') && !preg_match('/' . $hm[1] . '/', 'social-api.md'), '.htaccess: interne 🔞-Pläne/Grok-Aufträge in docs/ nie über die Webseite');
 // ---------- Wörterbuch: Texte hinter dem Tor nie im öffentlichen site-dict.js ----------
 $pubDict = (string)file_get_contents($root . '/assets/js/site-dict.js');
-$forbidden = [G18_DISPLAY, 'Lust & PCS', 'Arousal', 'Fantasien', 'Fantasies', 'Fantasmes', 'Paar-Profil', 'Couple profile', '18+-Zentrale', 'Spielereien', 'Spielzeug',
+$forbidden = [G18_DISPLAY, 'Arousal', 'Fantasien', 'Fantasies', 'Fantasmes', 'Paar-Profil', 'Couple profile', '18+-Zentrale', 'Spielereien', 'Spielzeug',
     'Vertrauen & Fürsorge', 'Sicherheit & Fürsorge', 'Einwilligung nötig', 'Auftrag für Grok', 'Kink',
     'Mehr 18+', 'Privat & Not-Aus', 'Schnellwege', 'GhostStrip-Beiträge', 'Medien (NSFW)', 'Einlass über das Darkroom-Tor'];
 $found = array_values(array_filter($forbidden, fn($w) => stripos($pubDict, $w) !== false));
@@ -451,13 +451,13 @@ t($found === [], 'site-dict.js (öffentlich) ohne verratende 🔞-Begriffe' . ($
 $pubTsv = ''; foreach (glob($root . '/assets/i18n/*.tsv') as $f) $pubTsv .= (string)file_get_contents($f);
 $gd = g18_dict();
 $inPub = array_values(array_filter(array_keys($gd['en']), fn($de) => str_contains($pubTsv, "\n" . $de . "\t")));
-t(isset($gd['en']['Lust & PCS'], $gd['fr']['Fantasien'], $gd['ja']['Paar-Profil']) && count($gd['en']) >= 30 && $inPub === [],
+t(isset($gd['en']['Lust'], $gd['fr']['Fantasien'], $gd['ja']['Paar-Profil']) && count($gd['en']) >= 30 && $inPub === [],
   'Ghost18-Wörterbuch in inc/data/ghost18.tsv (unter inc/ gesperrt), keine Zeile zusätzlich in assets/i18n' . ($inPub ? ': ' . implode(', ', $inPub) : ''));
 $inDict = array_values(array_filter(array_keys($gd['en']), fn($de) => str_contains($pubDict, json_encode($de, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ':')));
 t($inDict === [], 'kein Wort des Ghost18-Wörterbuchs (auch nicht die neuen der Übersicht/Zentrale) in site-dict.js' . ($inDict ? ': ' . implode(', ', $inDict) : ''));
 t(isset($gd['en']['Mehr 18+'], $gd['fr']['Schnellwege'], $gd['ja']['Privat & Not-Aus'], $gd['en']['GhostStrip-Beiträge']), 'neue Texte der Übersicht/Zentrale im Ghost18-Wörterbuch (hinter dem Tor)');
 $js = g18_dict_js();
-t(str_contains($js, 'window.SiteDict') && str_contains($js, '"Lust & PCS":"Arousal & PCS"') && !str_contains($js, '</'), 'g18_dict_js mischt in window.SiteDict ein (ohne „</“)');
+t(str_contains($js, 'window.SiteDict') && str_contains($js, '"Lust":"Arousal"') && !str_contains($js, '</'), 'g18_dict_js mischt in window.SiteDict ein (ohne „</“)');
 $neutralH = g18_render_neutral('recht'); $optinH = g18_render_optin();
 $shellD = g18_render_shell(['me' => $uO, 's' => 'overview', 'owner' => true]);
 t(str_contains($shellD, 'g18-core') && !str_contains($neutralH, 'g18.php?dict') && !str_contains($optinH, 'g18.php?dict') && str_contains($shellD, '<script src="g18.php?dict=1&amp;v=')
