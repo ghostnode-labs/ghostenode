@@ -26,6 +26,7 @@
  * Fließtexte im Bereich schreibt die Besitzerin mit Grok (CLAUDE.md „Texte für 18+-Bereiche“): feste Schlüssel G18_TEXT_KEYS, sichtbare
  * Platzhalter, „✎ Texte bearbeiten → JSON einfügen“ nur für die Besitzerin (Passwort + 2FA bzw. eigenes GhostVPN-Gerät über
  * adult_stepup_require), Bereinigung wie inc/modules/nsfwstart.php (nsfw_start_clean), Schutzsätze hängt der Code an. Auftrag: g18_text_prompt()
+ * Dritte Fassung „de Sexuel“ (sex): nur hinter dem Tor wählbar (g18_tlang_*), Auftrag g18_text_prompt_sex(), Sicherheitstexte gesperrt (G18_TEXT_SEX_LOCKED).
  * (Anleitung: privates Repo admintools: docs/ghost18/).
  */
 require_once __DIR__ . '/nexusacct.php';
@@ -157,7 +158,30 @@ const G18_TEXT_KEYS = [
     'remote_app_hint'  => ['line',   'Karte Partner-Links der App: ein Satz', 'app partner links card: one sentence', 'fern'],
 ];
 const G18_TEXT_MAX = ['title' => 80, 'line' => 200, 'footer' => 400, 'block' => 800];
-const G18_TEXT_LANGS = ['de', 'en'];
+/**
+ * Textfassungen: de (Standard), en, sex = „de Sexuel“ (Besitzerin 2026-12-19: frechere, versaute deutsche Fassung für Kinkys – nur hinter dem Tor).
+ * „sex“ ist keine eigene Sprache der Webseite: sie ersetzt nur die deutsche Fassung, und nur für Personen, die sie im Sprachmenü der
+ * Ghost18-Seiten gewählt haben (serverseitig je Konto: user_kv G18_TLANG_PREF – nie Cookie/localStorage, nie in site-dict.js oder assets/i18n).
+ * Fehlt ein Text in „sex“, gilt die normale deutsche Fassung. Gesperrte Schlüssel (G18_TEXT_SEX_LOCKED) bleiben IMMER die klare deutsche Fassung.
+ */
+const G18_TEXT_LANGS = ['de', 'en', 'sex'];
+const G18_TEXT_SHOWN = ['de', 'en'];   // Fassungen als <span> im HTML (Deutsch/Englisch nach der Sprachwahl der Seite) – „sex“ füllt die deutsche Spanne
+const G18_TLANG_PREF = 'g18_tlang';    // user_kv: 'sex' = „de Sexuel“ gewählt; sonst nicht vorhanden (= normales Deutsch)
+const G18_TLANG_LABEL = 'de Sexuel';   // Anzeigename im Sprachmenü – nur in HTML hinter dem Tor
+/**
+ * Sicherheitsrelevante Texte – in „de Sexuel“ NIE überschreibbar (Panik, Not-Aus, Ein-Klick-Privat, Safeword, Stopp/ALLES STOPPEN, jede Einwilligung,
+ * Grenzen, Sperrliste, Fürsorge, Sichtbarkeit/Freigabe, Daten löschen, Regeln, Tresor-Sperre/Passwort). Fehler- und Tor-Meldungen stehen fest im Code
+ * und sind ohnehin nie bearbeitbar. Neue consent_*-Schlüssel und neue Schutzsatz-Schlüssel (G18_TEXT_CORE) gelten zusätzlich immer als gesperrt
+ * (g18_text_sex_ok) – ein Test prüft, dass sie auch hier stehen.
+ */
+const G18_TEXT_SEX_LOCKED = [
+    'consent_intro', 'consent_toys', 'consent_lust', 'consent_labor', 'consent_editor', 'consent_kreativ', 'consent_extras', 'consent_spiel', 'consent_remote',
+    'consent_profil', 'consent_sammlung', 'consent_fantasie', 'consent_paar', 'consent_vorlagen', 'consent_vertrauen',
+    'footer', 'private_hint', 'status_hint', 'toys_stop_hint', 'zentrale_toys', 'zentrale_intro', 'zentrale_rules', 'zentrale_data',
+    'vault_intro', 'vault_limits', 'vault_block', 'vault_trust', 'vault_manage',
+    'kinks_vis_hint', 'match_hint', 'fields_hint', 'pp_hint',
+    'remote_hint', 'remote_recv_hint', 'remote_grant_hint', 'remote_ctl_hint',
+];
 /** feste Schutzsätze (nicht abschaltbar) – vom Code angehängt, nie Teil des bearbeitbaren Texts */
 const G18_TEXT_CORE = [
     'footer'        => ['de' => 'Panik schaltet alles ab. Inhalte mit Minderjährigen, ohne Einwilligung, mit Tieren oder Illegales sind ausnahmslos verboten und werden gesperrt.',
@@ -341,6 +365,7 @@ function g18_optin_set(?array $u, bool $on, bool $adultOk = false): void {
         } catch (Throwable $e) { $db->rollBack(); throw $e; }
         g18r_end_all($uid, 'ausgeschaltet');   // E5: Fernsteuer-Freigaben enden, Live-Anmeldungen weg
         g18v_lock_bump($uid);                  // EIN Tresor: gespeicherte Schlüssel in allen Browsern verwerfen
+        try { user_pref_delete($uid, G18_TLANG_PREF); } catch (Throwable $e) { error_log('ghost18: Textfassung beim Ausschalten – ' . get_class($e)); }   // „de Sexuel“ zurück auf normal
         g18_log('ausgeschaltet', $u, 'Opt-in, alle Einwilligungen und Tresor-Blöcke der Funktionen gelöscht');
         return;
     }
@@ -446,36 +471,71 @@ function g18_text_placeholder(string $key, string $lang): string {
 }
 function g18_text_clean(string $key, string $v): string { return nsfw_start_clean($key, $v, G18_TEXT_KEYS[$key][0] ?? 'line'); }
 
-/** gespeicherte Texte ['de' => [k => v], 'en' => […]] – nur gültige, nicht leere Einträge (beim Lesen erneut bereinigt) */
+/** Darf dieser Schlüssel in „de Sexuel“ überschrieben werden? Nein für die feste Liste, jede Einwilligung (consent_*) und jeden Schlüssel mit Schutzsatz. */
+function g18_text_sex_ok(string $key): bool {
+    return isset(G18_TEXT_KEYS[$key]) && !in_array($key, G18_TEXT_SEX_LOCKED, true) && !str_starts_with($key, 'consent_') && !isset(G18_TEXT_CORE[$key]);
+}
+
+/** gespeicherte Texte ['de' => [k => v], 'en' => […], 'sex' => […]] – nur gültige, nicht leere Einträge (beim Lesen erneut bereinigt; „sex“ nie für gesperrte Schlüssel) */
 function g18_text_stored(): array {
-    $out = ['de' => [], 'en' => []];
+    $out = array_fill_keys(G18_TEXT_LANGS, []);
     try { $j = json_decode((string)setting(G18_TEXT_SETTING, ''), true); } catch (Throwable $e) { $j = null; }
     if (!is_array($j)) return $out;
     foreach (G18_TEXT_LANGS as $l) foreach ((array)($j[$l] ?? []) as $k => $v) {
-        if (!isset(G18_TEXT_KEYS[$k]) || !is_string($v)) continue;
+        if (!isset(G18_TEXT_KEYS[$k]) || !is_string($v) || ($l === 'sex' && !g18_text_sex_ok((string)$k))) continue;
         $c = g18_text_clean($k, $v);
         if ($c !== '' && mb_strlen($c) <= G18_TEXT_MAX[G18_TEXT_KEYS[$k][0]]) $out[$l][$k] = $c;
     }
     return $out;
 }
+/** Text einer Fassung; „sex“: eigener Text nur für überschreibbare Schlüssel, sonst (und wenn er fehlt) die normale deutsche Fassung */
 function g18_text(string $key, string $lang = 'de', ?array $stored = null): string {
     $lang = in_array($lang, G18_TEXT_LANGS, true) ? $lang : 'de';
     $s = $stored ?? g18_text_stored();
+    if ($lang === 'sex') {
+        if (g18_text_sex_ok($key) && isset($s['sex'][$key])) return $s['sex'][$key];
+        $lang = 'de';
+    }
     return $s[$lang][$key] ?? g18_text_placeholder($key, $lang);
+}
+
+/**
+ * Fassung der deutschen Texte für DIESE Anfrage: 'de' (Standard) oder 'sex' („de Sexuel“). g18_render_shell setzt sie nach bestandenem Tor aus der
+ * Wahl der Person (g18_tlang_get); außerhalb (neutrale Seiten, andere Module) bleibt sie 'de'.
+ */
+function g18_text_style(?string $set = null): string {
+    static $cur = 'de';
+    if ($set !== null) $cur = $set === 'sex' ? 'sex' : 'de';
+    return $cur;
+}
+/** gemerkte Wahl der Person ('sex' oder 'de') – Fehler → 'de' */
+function g18_tlang_get(int $uid): string {
+    try { return $uid > 0 && user_pref($uid, G18_TLANG_PREF, '') === 'sex' ? 'sex' : 'de'; } catch (Throwable $e) { return 'de'; }
+}
+/** Wahl setzen: „de Sexuel“ nur mit vollem Tor; zurück auf normales Deutsch geht immer (für sich selbst). Wirft G18Error. */
+function g18_tlang_set(?array $me, string $v): string {
+    if (!$me || empty($me['id']) || !empty($me['preview'])) throw new G18Error(g18_reason_text(!$me || empty($me['id']) ? 'login' : 'vorschau'));
+    $uid = (int)$me['id'];
+    if ($v !== 'sex') { user_pref_delete($uid, G18_TLANG_PREF); return 'de'; }
+    if (($r = g18_gate($me)) !== '') throw new G18Error(g18_reason_text($r));
+    user_pref_set($uid, G18_TLANG_PREF, 'sex');
+    return 'sex';
 }
 
 /** JSON {"de":{…},"en":{…}} prüfen → ['texts' => bereinigt, 'errors' => […]] – nur bekannte Sprachen/Schlüssel, Längen nach Art; speichert nichts */
 function g18_text_parse(string $json): array {
     if (strlen($json) > 100000) return ['texts' => [], 'errors' => ['Zu lang (höchstens 100 000 Zeichen).']];
     $j = json_decode($json, true);
-    if (!is_array($j)) return ['texts' => [], 'errors' => ['Kein gültiges JSON – erwartet {"de": {…}, "en": {…}}.']];
+    if (!is_array($j)) return ['texts' => [], 'errors' => ['Kein gültiges JSON – erwartet {"de": {…}, "en": {…}, "sex": {…}}.']];
     $out = []; $errors = [];
     foreach ($j as $l => $block) {
-        if (!in_array($l, G18_TEXT_LANGS, true)) { $errors[] = 'Unbekannte Sprache „' . mb_substr((string)$l, 0, 20) . '“ (erlaubt: de, en).'; continue; }
+        $l = (string)$l;
+        if (!in_array($l, G18_TEXT_LANGS, true)) { $errors[] = 'Unbekannte Sprache „' . mb_substr($l, 0, 20) . '“ (erlaubt: de, en, sex).'; continue; }
         if (!is_array($block)) { $errors[] = '„' . $l . '“ muss ein Objekt sein.'; continue; }
         foreach ($block as $k => $v) {
             $k = (string)$k;
             if (!isset(G18_TEXT_KEYS[$k])) { $errors[] = $l . ': unbekannter Schlüssel „' . mb_substr($k, 0, 40) . '“.'; continue; }
+            if ($l === 'sex' && !g18_text_sex_ok($k)) { $errors[] = 'sex.' . $k . ': Sicherheitstext – bleibt in „' . G18_TLANG_LABEL . '“ immer die normale deutsche Fassung.'; continue; }
             if (!is_string($v)) { $errors[] = $l . '.' . $k . ': muss Text sein.'; continue; }
             $c = g18_text_clean($k, $v);
             $max = G18_TEXT_MAX[G18_TEXT_KEYS[$k][0]];
@@ -496,12 +556,12 @@ function g18_text_save(?array $me, array $in, array $texts): array {
     try { adult_stepup_require($me, $in, 'die Texte dieses Bereichs'); } catch (Acc18Error $e) { throw new G18Error($e->getMessage()); }
     $cur = g18_text_stored(); $n = 0;
     foreach (G18_TEXT_LANGS as $l) foreach ((array)($texts[$l] ?? []) as $k => $v) {
-        if (!isset(G18_TEXT_KEYS[$k]) || !is_string($v)) continue;
+        if (!isset(G18_TEXT_KEYS[$k]) || !is_string($v) || ($l === 'sex' && !g18_text_sex_ok((string)$k))) continue;
         if ($v === '') unset($cur[$l][$k]); else $cur[$l][$k] = $v;
         $n++;
     }
     set_setting(G18_TEXT_SETTING, json_encode($cur, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-    g18_log('Texte gespeichert', $me, $n . ' Felder (' . count($cur['de']) . ' de, ' . count($cur['en']) . ' en gesetzt)');
+    g18_log('Texte gespeichert', $me, $n . ' Felder (' . count($cur['de']) . ' de, ' . count($cur['en']) . ' en, ' . count($cur['sex']) . ' sex gesetzt)');
     return $cur;
 }
 
@@ -552,6 +612,60 @@ function g18_text_prompt(string $group = ''): string {
         '{"de": {' . $exObj . '}, "en": {' . $exObj . '}}',
         '',
         'Schlüssel / keys:',
+    ];
+    return implode("\n", array_merge($L, $keys)) . "\n";
+}
+
+/** überschreibbare Schlüssel („de Sexuel“) einer Gruppe; '' oder unbekannt = alle */
+function g18_text_sex_keys(string $group = ''): array {
+    return array_values(array_filter(g18_text_group_keys($group), 'g18_text_sex_ok'));
+}
+
+/**
+ * Auftrag für die Fassung „de Sexuel“ (nur Deutsch) – füllt NUR die überschreibbaren Schlüssel als {"sex": {…}}. Sicherheitstexte (G18_TEXT_SEX_LOCKED,
+ * consent_*, Schutzsätze) stehen nicht darin und werden beim Einfügen abgelehnt; die harten Grenzen stehen fest im Auftrag. '' wenn die Seite keinen hat.
+ */
+function g18_text_prompt_sex(string $group = ''): string {
+    $groups = isset(G18_TEXT_GROUPS[$group]) ? [$group] : array_keys(G18_TEXT_GROUPS);
+    $keys = []; $sel = [];
+    foreach ($groups as $g) {
+        $gk = g18_text_sex_keys($g);
+        if (!$gk) continue;
+        [$gname, $gde] = G18_TEXT_GROUPS[$g];
+        $keys[] = '';
+        $keys[] = '## ' . $gname . ' – ' . $gde;
+        foreach ($gk as $k) {
+            [$kind, $de] = G18_TEXT_KEYS[$k];
+            $keys[] = '- ' . $k . ' (' . $de . '; max. ' . G18_TEXT_MAX[$kind] . ' Zeichen)';
+            $sel[] = $k;
+        }
+    }
+    if (!$sel) return '';
+    $ex = array_slice($sel, 0, 2);
+    $exObj = implode(', ', array_map(fn($k) => '"' . $k . '": "…"', $ex)) . (count($sel) > 2 ? ', …' : '');
+    $L = [
+        'Schreibe die Fassung „' . G18_TLANG_LABEL . '“ der Texte für den 18+-Bereich „' . G18_DISPLAY . '“ einer Community-Webseite (VRChat-Umfeld). Der Bereich bündelt Funktionen für verifizierte Erwachsene: Spielzeug-Steuerung, Profil, Fantasien, Grenzen, Sicherheit und Fürsorge.',
+        '„' . G18_TLANG_LABEL . '“ ist eine dritte, deutsche Fassung neben der normalen: frech, versaut, verspielt-dreckig und selbstbewusst – für Kinkys, die sie im Sprachmenü bewusst wählen. Sie darf anzüglich, neckend und direkt sein, mit Augenzwinkern statt Klinik-Ton.',
+        count($groups) === 1
+            ? 'Diesmal nur die Seite „' . G18_TEXT_GROUPS[$groups[0]][0] . '“ (' . G18_TEXT_GROUPS[$groups[0]][1] . ').'
+            : 'Alle Seiten des Bereichs; die Überschriften unten (##) zeigen, zu welcher Seite ein Schlüssel gehört.',
+        'Jeder Text muss trotzdem klar sagen, wofür die Karte oder Seite da ist – die Bedeutung bleibt dieselbe wie in der normalen Fassung, nur der Ton ist frecher.',
+        'Nur Deutsch; kein Englisch nötig. Du-Form. Kurz und knackig, die Höchstlänge je Schlüssel einhalten.',
+        '',
+        'Harte Grenzen (gelten ausnahmslos, auch für Andeutungen und Wortspiele):',
+        '- Nur Erwachsene: nie Minderjährige, nichts Kindliches, keine Schul-, „Teen“- oder Altersrollenspiel-Anspielungen.',
+        '- Nur Einvernehmliches: Lust immer mit Einwilligung, Grenzen und Safeword; keine Gewalt, kein Zwang und nichts ohne Einwilligung – auch nicht als Witz.',
+        '- Stopp, Safeword, Panik, Not-Aus und Grenzen nie verspotten, verharmlosen oder als „Spielverderber“ darstellen.',
+        '- Keine Tiere (Furry/Fursona-Avatare sind keine Tiere und dürfen erwähnt werden), nichts Illegales, keine Drogen, keine echten Personen.',
+        '- Keine Beleidigungen von Gruppen, keine Herabsetzung wegen Körper, Geschlecht, Herkunft oder Orientierung.',
+        '- Keine Links, kein HTML, kein Markdown, keine Emojis-Ketten (höchstens eins je Text).',
+        '- Sicherheitstexte (Einwilligungen, Panik/Not-Aus, Ein-Klick-Privat, ALLES STOPPEN, Grenzen, Sperrliste, Fürsorge, Freigaben, Daten, Tresor) bleiben in dieser Fassung bewusst die normale klare Fassung – sie stehen nicht in der Liste und werden nicht angenommen.',
+        '- Die Schutzsätze hängt die Seite selbst an – nicht wiederholen.',
+        '',
+        'Antworte NUR mit gültigem JSON genau in dieser Form, mit genau diesen Schlüsseln:',
+        '{"sex": {' . $exObj . '}}',
+        '',
+        'Schlüssel:',
     ];
     return implode("\n", array_merge($L, $keys)) . "\n";
 }
@@ -634,12 +748,15 @@ function g18_render_optin(string $msg = ''): string {
         . '</section></main></body></html>';
 }
 
-/** Grok-Text in beiden Sprachen (maskiert; Englisch versteckt, g18.js schaltet nach der Sprachwahl um); Schutzsatz außerhalb des Texts */
+/**
+ * Grok-Text in beiden Sprachen (maskiert; Englisch versteckt, g18.js schaltet nach der Sprachwahl um); Schutzsatz außerhalb des Texts.
+ * Bei „de Sexuel“ (g18_text_style) füllt die freche Fassung die deutsche Spanne – gesperrte Schlüssel und fehlende Texte bleiben normales Deutsch.
+ */
 function g18_text_html(string $key, ?array $stored = null): string {
     $kind = G18_TEXT_KEYS[$key][0] ?? 'line';
     $h = '';
-    foreach (G18_TEXT_LANGS as $l) {
-        $t = g18_text($key, $l, $stored);
+    foreach (G18_TEXT_SHOWN as $l) {
+        $t = g18_text($key, $l === 'de' ? g18_text_style() : $l, $stored);
         $body = $kind === 'block' ? nl2br(e($t), false) : e($t);
         $core = G18_TEXT_CORE[$key][$l] ?? '';
         $h .= '<span lang="' . $l . '" class="g18-t' . (strpos($t, '[[') === 0 ? ' g18-ph' : '') . '" data-g18-lang="' . $l . '" data-no-i18n' . ($l === 'de' ? '' : ' hidden') . '>'
@@ -777,6 +894,7 @@ function g18_render_shell(array $ctx): string {
     if ($s !== 'texte' && $s !== G18_CONSENT_PAGE && !isset(G18_SECTIONS[$s])) $s = 'overview';
     $st = g18_text_stored();
     $uid = (int)$me['id'];
+    $tl = g18_text_style(g18_tlang_get($uid));   // „de Sexuel“: gilt nur für diese Seite hinter dem Tor
     $more = g18_more_areas($me);
     $rules = g18_rules_open($me);
     $panic = !empty($ctx['panic']);
@@ -786,7 +904,7 @@ function g18_render_shell(array $ctx): string {
     $vault = !$e3 && ((bool)g18v_kinds_of($s) || ($toys && g18_consent_has($uid, 'labor')) || ($remote && g18_consent_has($uid, 'remote') && g18_consent_has($uid, 'vertrauen')));
     $js = $remote ? ['g18-toys-core', 'g18-toys', 'g18-remote-core', 'g18-remote'] : ($toys ? ['g18-toys-core', 'g18-toys'] : ($e3 && in_array($s, ['profil', 'paar'], true) ? ['g18-crypto', 'g18-kink'] : []));
     $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, array_merge($js, ['g18-tresor'])) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
-        . g18_sidebar_html($s, $owner, $more, $rules) . '<main class="hs-main" id="main">';
+        . g18_sidebar_html($s, $owner, $more, $rules) . '<main class="hs-main" id="main">' . g18_tlang_form($s, $tl);
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
     $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>🔞 ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
         . g18_private_html($uid) . g18_optout_form() . '</div></div>';
@@ -827,6 +945,15 @@ function g18_render_shell(array $ctx): string {
     $h .= '<footer class="panel sz-xl g18-foot" aria-label="Sicherheit"><p>🛡 ' . g18_text_html('footer', $st) . '</p>'
         . '<p class="g18-small">' . ($rules ? '<a href="regeln18.php">📜 Regeln 18+</a> · ' : '') . '<a href="daten18.php">🔒 Daten & Ein-Klick-Privat</a></p></footer>';
     return $h . '</div></main></div></div></body></html>';
+}
+
+/**
+ * Wahl „de Sexuel“ für das Sprachmenü (nur hier, hinter dem Tor): verstecktes Formular, das assets/js/g18.js als Eintrag unten an das Sprachmenü
+ * der Seite hängt. Der Anzeigename steht nur in diesem HTML – nie in site-dict.js, assets/i18n oder öffentlichen Skripten.
+ */
+function g18_tlang_form(string $s, string $cur): string {
+    return '<form method="post" action="g18.php" id="g18Tlang" class="g18-tlang" hidden data-on="' . ($cur === 'sex' ? '1' : '0') . '" data-label="' . e(G18_TLANG_LABEL) . '">'
+        . '<input type="hidden" name="act" value="g18_tlang"><input type="hidden" name="v" value=""><input type="hidden" name="s" value="' . e($s) . '"></form>';
 }
 
 /** Übersicht: Begrüßung, Status, Privat & Not-Aus, Einwilligungen, Schnellwege – nur eigene Daten */
@@ -907,31 +1034,40 @@ function g18_editor_html(array $st, ?array $preview, string $group = ''): string
     $tabs .= '</nav>';
     $h = '<section class="panel sz-xl g18-editor" aria-labelledby="g18ed"><h2 id="g18ed">✎ Texte bearbeiten (nur du)</h2>' . $tabs
         . '<p class="g18-small">Nur reiner Text – HTML wird entfernt. Leerer Text = Platzhalter. Die Schutzsätze hängt die Seite immer selbst an.</p>'
-        . '<form method="post" action="g18.php" class="g18-form"><label for="g18Json">JSON einfügen (de/en)</label>'
+        . '<p class="g18-small">Dritte Fassung „' . e(G18_TLANG_LABEL) . '“ (Schlüssel „sex“): fehlt ein Text, gilt die normale deutsche Fassung. Sicherheitstexte (Einwilligungen, Panik/Not-Aus, ALLES STOPPEN, Grenzen, Freigaben, Tresor …) bleiben dort immer normal – sie werden abgelehnt.</p>'
+        . '<form method="post" action="g18.php" class="g18-form"><label for="g18Json">JSON einfügen (de/en/sex)</label>'
         . '<textarea id="g18Json" name="json" rows="8" spellcheck="false" data-no-i18n>' . e((string)($preview['json'] ?? '')) . '</textarea>'
         . '<div class="g18-row"><label>Passwort <input type="password" name="password" autocomplete="current-password"></label>'
         . '<label>2FA-Code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div>'
         . '<input type="hidden" name="g" value="' . e($group) . '">'
         . '<div class="g18-row"><button type="submit" name="act" value="g18_texts_preview" class="btn btn-sm">👁 Vorschau</button>'
         . '<button type="submit" name="act" value="g18_texts_save" class="btn btn-sm btn-gold">Speichern</button></div></form>';
+    $cell = fn(?string $v): string => $v === null ? '–' : nl2br(e($v), false);
     if (is_array($preview)) {
         $h .= '<div class="g18-preview" role="status"><h3>Vorschau</h3>';
         foreach ((array)($preview['errors'] ?? []) as $err) $h .= '<p class="g18-msg g18-warn" data-no-i18n>' . e((string)$err) . '</p>';
-        $h .= '<table class="g18-table" data-no-i18n><thead><tr><th>Schlüssel</th><th>de</th><th>en</th></tr></thead><tbody>';
+        $h .= '<table class="g18-table" data-no-i18n><thead><tr><th>Schlüssel</th><th>de</th><th>en</th><th>' . e(G18_TLANG_LABEL) . '</th></tr></thead><tbody>';
         foreach (G18_TEXT_KEYS as $k => $_) {
-            $de = $preview['texts']['de'][$k] ?? null; $en = $preview['texts']['en'][$k] ?? null;
-            if ($de === null && $en === null) continue;
-            $h .= '<tr><td><code>' . e($k) . '</code></td><td>' . ($de === null ? '–' : nl2br(e($de), false)) . '</td><td>' . ($en === null ? '–' : nl2br(e($en), false)) . '</td></tr>';
+            $de = $preview['texts']['de'][$k] ?? null; $en = $preview['texts']['en'][$k] ?? null; $sx = $preview['texts']['sex'][$k] ?? null;
+            if ($de === null && $en === null && $sx === null) continue;
+            $h .= '<tr><td><code>' . e($k) . '</code></td><td>' . $cell($de) . '</td><td>' . $cell($en) . '</td><td>' . $cell($sx) . '</td></tr>';
         }
         $h .= '</tbody></table></div>';
     }
     $h .= '<details class="g18-details"><summary>🤖 Auftrag für Grok (DE + EN) – kopieren, Antwort oben einfügen</summary>'
         . '<textarea readonly rows="12" id="g18Prompt" aria-label="Auftrag für den Textgenerator" data-no-i18n>' . e(g18_text_prompt($group)) . '</textarea>'
         . '<button type="button" class="btn btn-sm" data-g18-copy="g18Prompt">📋 Kopieren</button></details>';
-    $h .= '<details class="g18-details"><summary>Aktueller Stand je Schlüssel</summary><table class="g18-table" data-no-i18n><tbody>';
+    $ps = g18_text_prompt_sex($group);
+    $h .= '<details class="g18-details"><summary>🔥 Auftrag für Grok – Fassung „' . e(G18_TLANG_LABEL) . '“ (nur Deutsch) – kopieren, Antwort oben einfügen</summary>'
+        . ($ps === '' ? '<p class="g18-small">Auf dieser Seite gibt es nur Sicherheitstexte – die bleiben in „' . e(G18_TLANG_LABEL) . '“ immer die normale Fassung.</p>'
+            : '<textarea readonly rows="12" id="g18PromptSex" aria-label="Auftrag für den Textgenerator, Fassung ' . e(G18_TLANG_LABEL) . '" data-no-i18n>' . e($ps) . '</textarea>'
+            . '<button type="button" class="btn btn-sm" data-g18-copy="g18PromptSex">📋 Kopieren</button>')
+        . '</details>';
+    $h .= '<details class="g18-details"><summary>Aktueller Stand je Schlüssel</summary><table class="g18-table" data-no-i18n><thead><tr><th>Schlüssel</th><th>de</th><th>en</th><th>' . e(G18_TLANG_LABEL) . '</th></tr></thead><tbody>';
     foreach ($keys as $k) {
         $kind = G18_TEXT_KEYS[$k][0];
-        $h .= '<tr><td><code>' . e($k) . '</code> <span class="g18-small">≤ ' . G18_TEXT_MAX[$kind] . '</span></td><td>' . e(g18_text($k, 'de', $st)) . '</td><td>' . e(g18_text($k, 'en', $st)) . '</td></tr>';
+        $sx = !g18_text_sex_ok($k) ? '🔒 normal (Sicherheitstext)' : (isset($st['sex'][$k]) ? $st['sex'][$k] : '– (normales Deutsch)');
+        $h .= '<tr><td><code>' . e($k) . '</code> <span class="g18-small">≤ ' . G18_TEXT_MAX[$kind] . '</span></td><td>' . e(g18_text($k, 'de', $st)) . '</td><td>' . e(g18_text($k, 'en', $st)) . '</td><td>' . e($sx) . '</td></tr>';
     }
     return $h . '</tbody></table></details></section>';
 }

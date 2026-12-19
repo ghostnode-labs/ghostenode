@@ -10,6 +10,7 @@
  *        act=g18_toys_cfg  E4 Spielzeug: Brücke (host, port, auto – nur Loopback) bzw. Höchststärke (max) – volles Tor
  *        act=g18k_optin  Abgleich mit einer bekannten Person erlauben/zurücknehmen (E3)   act=g18p_fields  Feld-Freigabe des Ghost18Profils (E3)
  *        act=g18v_wipe   ganzen Tresor löschen (E2, geht immer – Haken + „LÖSCHEN“); Tresor lesen/schreiben/exportieren: g18api.php
+ *        act=g18_tlang   Textfassung „de Sexuel“ wählen (v=sex, volles Tor) bzw. zurück auf normales Deutsch (v=de, geht immer) – je Konto gemerkt (user_kv)
  *        act=g18_texts_preview|g18_texts_save  Texte der Besitzerin (Tor + Besitzerin; Speichern mit Passwort + 2FA bzw. eigenem GhostVPN-Gerät);
  *                            g = Seite/Gruppe des Editors (G18_TEXT_GROUPS) – nur für Auftrag und Ansicht, das JSON bestimmt, was gespeichert wird
  *   Übersicht (?s=overview) und 18+-Zentrale (?s=zentrale) zeigen weitere 🔞-Bereiche nur, wenn deren EIGENES Tor offen ist (g18_more_areas).
@@ -64,6 +65,10 @@ if ($method === 'POST') {
             case 'g18p_fields':  // E3: Feld-Freigabe des Ghost18Profils
                 g18s_fields_set($me, is_array($_POST['f'] ?? null) ? $_POST['f'] : []);
                 $_SESSION['g18_msg'] = 'Freigabe gespeichert.';
+                break;
+            case 'g18_tlang':   // Textfassung „de Sexuel“ (nur Ghost18-Seiten) – an: volles Tor; aus: geht immer
+                g18_tlang_set($me, (string)($_POST['v'] ?? ''));
+                if ($s === 'texte' || $s === G18_CONSENT_PAGE) $back = 'g18.php?s=' . $s;
                 break;
             case 'g18_texts_preview':
             case 'g18_texts_save':

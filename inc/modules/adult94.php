@@ -104,6 +104,7 @@ function a94_g18_sources(): array {
         'g18_match_optin' => ['SELECT b, at FROM g18_match_optin WHERE a = ? ORDER BY b', 'DELETE FROM g18_match_optin WHERE a = ? OR b = ?'],
         'g18_profile_show' => ['SELECT fields, updated FROM g18_profile_show WHERE user_id = ?', 'DELETE FROM g18_profile_show WHERE user_id = ?'],
         'g18_remote'  => ["SELECT pkey, value FROM user_kv WHERE user_id = ? AND pkey = 'g18_remote'", "DELETE FROM user_kv WHERE user_id = ? AND pkey = 'g18_remote'"],   // E5: eigene Fern-Höchststärke
+        'g18_tlang'   => ["SELECT pkey, value FROM user_kv WHERE user_id = ? AND pkey = 'g18_tlang'", "DELETE FROM user_kv WHERE user_id = ? AND pkey = 'g18_tlang'"],   // gewählte Textfassung („de Sexuel“)
         'g18_remote_grant' => ['SELECT id, owner, partner, basis, cap, status, created, expires, accepted, kid, ended FROM g18_remote_grant WHERE owner = ? OR partner = ? ORDER BY created', 'DELETE FROM g18_remote_grant WHERE owner = ? OR partner = ?'],   // E5: Freigaben (beide Rollen, ohne Schlüssel)
         'g18_remote_tok' => ['SELECT created, expires FROM g18_remote_tok WHERE user_id = ?', 'DELETE FROM g18_remote_tok WHERE user_id = ?'],   // E5: Live-Anmeldungen (nur Zeiten)
     ];

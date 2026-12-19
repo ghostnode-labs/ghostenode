@@ -250,6 +250,25 @@ t(array_keys($vB) === ['behavior', 'nsfw_bio'] || (isset($vB['behavior'], $vB['n
 t(g18s_public_view($as($D), $A) === ['behavior' => ['Verhalten', 'Switch']] && g18s_public_view($as($B), $A) === ['behavior' => ['Verhalten', 'Switch']], 'Community-Ebene: nur „alle18“-Felder, auch für Freunde');
 $uF = $as($F);
 t(g18s_profile_view($uF, $A) === null && g18s_public_view($uF, $A) === null && g18s_community_block_html($uF, $vaA) === '', 'ohne Tor (kein Opt-in): nichts');
+// Paar-Profil (gemeinsamer Paarname) bei „alle18“: nur sichtbar, wenn BEIDE Partner es so freigegeben haben (Besitzerin 2026-12-19)
+$uA = $as($A); g18s_fields_set($uA, ['nsfw_bio' => 'freunde', 'position' => 'paar', 'behavior' => 'alle18', 'couple' => 'alle18']);
+$uC = $as($C); g18s_fields_set($uC, ['couple' => 'freunde']);
+$vD = g18s_profile_view($as($D), $A); $pD = g18s_public_view($as($D), $A);
+t(!isset($vD['couple']) && !isset($pD['couple']) && isset($vD['behavior'], $pD['behavior']) && !g18s_couple_both_all($A), 'Paar-Profil „alle18“ nur von einem Partner → Fremde sehen den Paarnamen nicht (volle Ansicht und Community-Block)');
+t(!str_contains(g18s_community_block_html($as($D), $vaA), 'Anna &amp; Carla'), 'Community-Block: einseitig freigegebener Paarname fehlt');
+$vB = g18s_profile_view($as($B), $A);
+t(($vB['couple'][1] ?? '') === 'Anna & Carla' && ($vB['couple'][2] ?? '') === 'freunde', 'einseitig „alle18“ → wirkt wie „Freunde“ (Freunde sehen es weiter)');
+$uA = $as($A);
+t((g18s_profile_view($uA, $A)['couple'][2] ?? '') === 'alle18' && !isset(g18s_public_view($uA, $A)['couple']), 'eigene Ansicht: eigene Wahl bleibt „alle18“, die Community-Vorschau zeigt, was andere wirklich sehen');
+t(str_contains(g18_render_shell(['me' => $uA, 's' => 'profil']), 'erst sichtbar, wenn auch dein Paar es auf „Alle“ stellt'), 'Feld-Freigabe: Hinweis, solange das Paar nicht auch „Alle“ gewählt hat');
+$uC = $as($C); g18s_fields_set($uC, ['couple' => 'alle18']);
+$vD = g18s_profile_view($as($D), $A); $pD = g18s_public_view($as($D), $A);
+t(g18s_couple_both_all($A) && g18s_couple_both_all($C) && ($vD['couple'][1] ?? '') === 'Anna & Carla' && ($pD['couple'][1] ?? '') === 'Anna & Carla', 'beide Partner „alle18“ → Paarname für Fremde mit Tor sichtbar');
+t(!str_contains(g18_render_shell(['me' => $as($A), 's' => 'profil']), 'erst sichtbar, wenn auch dein Paar'), 'beide „alle18“: kein Hinweis');
+$uC = $as($C); g18s_fields_set($uC, ['couple' => 'aus']);
+t(!isset(g18s_public_view($as($D), $A)['couple']) && !isset(g18s_profile_view($as($D), $A)['couple']), 'Partner nimmt zurück → sofort wieder verborgen');
+$uC = $as($C); g18s_fields_set($uC, []);
+$uA = $as($A); g18s_fields_set($uA, ['nsfw_bio' => 'freunde', 'position' => 'paar', 'behavior' => 'alle18']);
 unset($_SESSION['auth']);
 t(g18s_profile_view(null, $A) === null && g18s_public_view(null, $A) === null && g18s_community_block_html(null, $vaA) === '' && g18s_public_view(current_user(), $A) === null, 'Gast: nichts');
 $db->prepare("INSERT INTO bans (user_id, label, kind, start_at, state, created) VALUES (?, 'Test', 'perm', ?, 'active', ?)")->execute([$D, time(), time()]); $banId = (int)$db->lastInsertId();

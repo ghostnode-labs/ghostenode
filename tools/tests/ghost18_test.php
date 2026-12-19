@@ -426,6 +426,71 @@ $zt = g18_render_shell(['me' => $uO, 's' => 'zentrale', 'owner' => true]);
 t(str_contains($zt, 'Hier geht es weiter. <strong class="g18-core">' . e(G18_TEXT_CORE['zentrale_intro']['de'])) && str_contains($zt, 'Continue here.'), 'gespeicherter Zentrale-Text erscheint, Schutzsatz bleibt dran');
 set_setting(G18_TEXT_SETTING, '');   // Sitzung bleibt bei der Besitzerin (wie nach dem Abschnitt „Texte der Besitzerin“)
 
+// ---------- Textfassung „de Sexuel“ (Besitzerin 2026-12-19) ----------
+$lockedMissing = array_filter(array_keys(G18_TEXT_KEYS), fn($k) => (str_starts_with($k, 'consent_') || isset(G18_TEXT_CORE[$k])) && !in_array($k, G18_TEXT_SEX_LOCKED, true));
+$lockedUnknown = array_diff(G18_TEXT_SEX_LOCKED, array_keys(G18_TEXT_KEYS));
+t(!$lockedMissing && !$lockedUnknown && G18_TEXT_LANGS === ['de', 'en', 'sex'] && G18_TLANG_LABEL === 'de Sexuel',
+  'feste Liste der Sicherheitstexte: jede Einwilligung und jeder Schutzsatz-Schlüssel steht darin, nur bekannte Schlüssel' . ($lockedMissing ? ': ' . implode(', ', $lockedMissing) : ''));
+$mustLock = ['consent_intro', 'consent_toys', 'consent_remote', 'footer', 'private_hint', 'toys_stop_hint', 'remote_recv_hint', 'vault_intro', 'vault_manage', 'vault_limits', 'vault_block', 'kinks_vis_hint', 'zentrale_data'];
+t(!array_filter($mustLock, 'g18_text_sex_ok') && !array_filter(G18_TEXT_SEX_LOCKED, 'g18_text_sex_ok') && g18_text_sex_ok('intro') && g18_text_sex_ok('title') && g18_text_sex_ok('toys_hint_spiel') && !g18_text_sex_ok('gibtsnicht'),
+  'Panik/Not-Aus, Ein-Klick-Privat, ALLES STOPPEN, Einwilligungen, Grenzen, Tresor: in „de Sexuel“ nie überschreibbar; Fließtexte schon');
+$ps = g18_text_parse('{"sex":{"intro":"<b>Na</b> du?","consent_toys":"x","footer":"y","toys_stop_hint":"z","vault_intro":"w"}}');
+t(($ps['texts']['sex'] ?? []) === ['intro' => 'Na du?'] && count($ps['errors']) === 4 && str_contains(implode(' ', $ps['errors']), 'sex.consent_toys: Sicherheitstext'),
+  'JSON mit „sex“: HTML raus, Sicherheitstexte abgelehnt (mit Grund)');
+t(str_contains(implode(' ', g18_text_parse('{"xx":{}}')['errors']), 'erlaubt: de, en, sex'), 'unbekannte Fassung → Fehler nennt de, en, sex');
+$as($owner); $uO = user_load($owner);
+$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300, 'kind' => 'mfa'];
+g18_text_save($uO, [], ['de' => ['intro' => 'Normale Begrüßung.', 'consent_toys' => 'Normale Einwilligung.'], 'sex' => ['intro' => 'Freche Begrüßung.', 'quick_hint' => 'Freche Schnellwege.', 'consent_toys' => 'FRECH-EINWILLIGUNG', 'footer' => 'FRECH-FUSS']]);
+$raw = json_decode((string)setting(G18_TEXT_SETTING, ''), true);
+t(($raw['sex'] ?? []) === ['intro' => 'Freche Begrüßung.', 'quick_hint' => 'Freche Schnellwege.'], 'Speichern: gesperrte Schlüssel kommen in „sex“ nie in den Speicher (auch nicht am Parser vorbei)');
+$raw['sex']['toys_stop_hint'] = 'FRECH-STOPP'; set_setting(G18_TEXT_SETTING, json_encode($raw, JSON_UNESCAPED_UNICODE));
+$st = g18_text_stored();
+t(!isset($st['sex']['toys_stop_hint']) && g18_text('toys_stop_hint', 'sex', $st) === g18_text('toys_stop_hint', 'de', $st) && g18_text('intro', 'sex', $st) === 'Freche Begrüßung.'
+  && g18_text('consent_toys', 'sex', $st) === 'Normale Einwilligung.' && g18_text('title', 'sex', $st) === g18_text_placeholder('title', 'de') && g18_text('overview_hint', 'sex', $st) === g18_text('overview_hint', 'de', $st),
+  'Lesen: gesperrte Schlüssel auch aus dem Speicher ignoriert; fehlt „sex“, gilt die normale deutsche Fassung');
+$as($A); $uA = user_load($A);
+user_pref_delete($A, G18_TLANG_PREF);
+$sh0 = g18_render_shell(['me' => $uA, 's' => 'overview', 'consents' => g18_consent_list($A)]);
+t(str_contains($sh0, 'Normale Begrüßung.') && !str_contains($sh0, 'Freche Begrüßung.') && str_contains($sh0, 'id="g18Tlang"') && str_contains($sh0, 'data-on="0"') && str_contains($sh0, 'data-label="de Sexuel"')
+  && str_contains($sh0, 'name="act" value="g18_tlang"') && $noInline($sh0), 'Standard bleibt Deutsch; Wahl „de Sexuel“ als Formular nur hinter dem Tor (ohne Inline-Code)');
+t(g18_tlang_set($uA, 'sex') === 'sex' && user_pref($A, G18_TLANG_PREF) === 'sex' && g18_tlang_get($A) === 'sex', 'Wahl je Person serverseitig gemerkt (user_kv)');
+$sh1 = g18_render_shell(['me' => $uA, 's' => 'overview', 'consents' => g18_consent_list($A)]);
+t(str_contains($sh1, '<span lang="de" class="g18-t" data-g18-lang="de" data-no-i18n>Freche Begrüßung.') && !str_contains($sh1, 'Normale Begrüßung.') && str_contains($sh1, 'data-on="1"')
+  && str_contains($sh1, G18_TEXT_CORE['footer']['de']) && str_contains($sh1, G18_TEXT_CORE['private_hint']['de']) && !str_contains($sh1, 'FRECH-'),
+  '„de Sexuel“: freche Fassung in der deutschen Spanne, Schutzsätze unverändert, Sicherheitstexte normal');
+$ct1 = g18_render_shell(['me' => $uA, 's' => G18_CONSENT_PAGE]);
+t(!str_contains($ct1, 'FRECH-') && str_contains($ct1, G18_TEXT_CORE['consent_intro']['de']), '„de Sexuel“: Einwilligungs-Seite bleibt die klare deutsche Fassung');
+$en1 = g18_render_shell(['me' => $uA, 's' => 'overview']);
+t(str_contains($en1, 'data-g18-lang="en"') && substr_count($en1, 'data-g18-lang="sex"') === 0, 'keine eigene Spanne „sex“ – Englisch bleibt wie es ist');
+$neu = g18_render_neutral('optin', true) . g18_render_optin('x') . g18_render_neutral('panik', true);
+t(!str_contains($neu, 'Sexuel') && !str_contains($neu, 'g18Tlang') && g18_text_style() === 'sex', 'neutrale Seiten (ohne Tor): kein Eintrag „de Sexuel“');
+$pub = [];
+foreach (array_merge(glob($root . '/assets/js/*.js') ?: [], glob($root . '/assets/i18n/*.tsv') ?: [], [$root . '/README.md']) as $f) if (is_file($f) && preg_match('/de Sexuel|G18_TLANG|g18_tlang/i', (string)file_get_contents($f))) $pub[] = substr($f, strlen($root) + 1);
+t($pub === [], '„de Sexuel“ nie in öffentlichen Skripten, site-dict.js oder assets/i18n' . ($pub ? ': ' . implode(', ', $pub) : ''));
+$as($N); $uN = user_load($N);
+t(throws(fn() => g18_tlang_set($uN, 'sex')) && user_pref($N, G18_TLANG_PREF) === '' && g18_tlang_set($uN, 'de') === 'de', 'ohne Tor: „de Sexuel“ nicht wählbar, zurück auf Deutsch geht immer');
+$as($A);
+t(g18_tlang_set($uA, 'de') === 'de' && user_pref($A, G18_TLANG_PREF) === '' && g18_tlang_set($uA, 'sex') === 'sex', 'zurück auf normales Deutsch löscht die Wahl');
+g18_optin_set($uA, false);
+t(user_pref($A, G18_TLANG_PREF) === '' && isset(a94_g18_sources()['g18_tlang']), 'Ausschalten setzt die Fassung zurück; Export/Löschen (daten18.php) kennt sie');
+g18_optin_set($uA, true, true); user_pref_set($A, G18_TLANG_PREF, 'sex'); g18_delete_user($A);
+t(user_pref($A, G18_TLANG_PREF) === '', 'Konto löschen entfernt die gewählte Fassung');
+g18_optin_set($uA, true, true);
+$pS = g18_text_prompt_sex();
+$lockedIn = array_filter(G18_TEXT_SEX_LOCKED, fn($k) => str_contains($pS, '- ' . $k . ' ('));
+$openMissing = array_filter(array_keys(G18_TEXT_KEYS), fn($k) => g18_text_sex_ok($k) && !str_contains($pS, '- ' . $k . ' ('));
+t(!$lockedIn && !$openMissing && str_contains($pS, '{"sex": {') && !str_contains($pS, '"en": {') && str_contains($pS, 'Minderjährige') && str_contains($pS, 'Einwilligung')
+  && str_contains($pS, 'Tiere') && str_contains($pS, 'Gewalt') && str_contains($pS, 'Keine Links, kein HTML') && str_contains($pS, 'frech, versaut') && str_contains($pS, 'Safeword'),
+  'Grok-Auftrag „de Sexuel“: nur überschreibbare Schlüssel, harte Grenzen, JSON {"sex": …}' . ($lockedIn ? ': gesperrt drin ' . implode(', ', $lockedIn) : ''));
+t(g18_text_prompt_sex('consent') === '' && !str_contains(g18_text_prompt_sex('overview'), '- private_hint (') && str_contains(g18_text_prompt_sex('overview'), '- intro ('), 'Auftrag „de Sexuel“ je Seite; Seite nur mit Sicherheitstexten → kein Auftrag');
+$as($owner); $uO = user_load($owner);
+$edS = g18_render_shell(['me' => $uO, 's' => 'texte', 'owner' => true, 'preview' => g18_text_parse('{"sex":{"intro":"<i>frech</i>"}}') + ['json' => '{}']]);
+t(str_contains($edS, 'id="g18PromptSex"') && str_contains($edS, 'data-g18-copy="g18PromptSex"') && str_contains($edS, '<td>frech</td>') && !str_contains($edS, '<i>frech') && str_contains($edS, '🔒 normal (Sicherheitstext)') && $noInline($edS),
+  'Editor: Auftrag „de Sexuel“ wählbar, Vorschau mit dritter Spalte (maskiert), Sicherheitstexte als gesperrt markiert');
+$edC = g18_render_shell(['me' => $uO, 's' => 'texte', 'owner' => true, 'g' => 'consent']);
+t(!str_contains($edC, 'id="g18PromptSex"') && str_contains($edC, 'nur Sicherheitstexte'), 'Editor Seite „Einwilligungen“: kein Auftrag „de Sexuel“');
+user_pref_delete($owner, G18_TLANG_PREF); user_pref_delete($A, G18_TLANG_PREF); set_setting(G18_TEXT_SETTING, ''); g18_text_style('de');
+
 // ---------- Quellen: Anzeigename, Ausschlüsse, Service-Worker ----------
 $allowed = ['inc/modules/ghost18.php', 'tools/tests/ghost18_test.php', 'CHANGELOG-NSFW.md'];
 $hits = [];

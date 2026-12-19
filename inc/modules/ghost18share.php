@@ -20,6 +20,7 @@
  *
  * Feld-Freigabe des Ghost18Profils (g18_profile_show): je Feld aus | paar | freunde | alle18 (Standard: aus). „alle18“ = jede Person, die selbst das
  * Tor samt Einwilligung „Ghost18Profil“ besteht – auch ohne Bekanntschaft, nie Blockierte (beide Richtungen), nie bei Not-Aus/Ein-Klick-Privat/Bann;
+ * Feld „Paar-Profil“: „alle18“ nur, wenn BEIDE Partner es so freigegeben haben, sonst wirkt es wie „freunde“ (g18s_fields_effective);
  * nur über g18s_profile_view / g18s_public_view (serverseitig hinter dem Tor) – keine API, keine Liste, keine Suche.
  * Not-Aus: alles Fremde (Freigaben, Abgleich, Profile anderer) bleibt leer – auch für die Besitzerin.
  */
@@ -368,6 +369,24 @@ function g18s_fields_set(?array $me, array $in): array {
     } catch (Throwable $e) { $db->rollBack(); throw $e; }
     return $o;
 }
+/**
+ * Wirksame Freigabe-Stufen (für andere Betrachter): das Feld „Paar-Profil“ (gemeinsamer Paarname) gehört beiden – „alle18“ gilt nur, wenn BEIDE
+ * Partner des bestätigten Paares es so freigegeben haben (Besitzerin 2026-12-19). Sonst wird es auf „freunde“ zurückgestuft (alle18 schließt Freunde ein).
+ * Kein Paar, Partner ohne Konto oder Fehler → zurückgestuft (fail closed).
+ */
+function g18s_fields_effective(int $uid, ?array $lv = null): array {
+    $lv = $lv ?? g18s_fields_get($uid);
+    if (($lv['couple'] ?? 'aus') === 'alle18' && !g18s_couple_both_all($uid)) $lv['couple'] = 'freunde';
+    return $lv;
+}
+/** Hat auch der Partner im bestätigten Paar-Profil das Feld „Paar-Profil“ für „alle18“ freigegeben? */
+function g18s_couple_both_all(int $uid): bool {
+    try {
+        $pc = g18s_partner_cid(g18s_cid($uid));
+        $pu = $pc !== '' ? g18s_uid_of($pc) : 0;
+        return $pu > 0 && $pu !== $uid && (g18s_fields_get($pu)['couple'] ?? 'aus') === 'alle18';
+    } catch (Throwable $e) { return false; }
+}
 /** Werte der Profil-Felder eines Kontos (aus dem 18+-Steckbrief) – Feld => Text ('' = leer). Kinks gehören NICHT dazu (eigene Freigabe). */
 function g18s_field_values(int $uid): array {
     $o = array_fill_keys(array_keys(G18P_FIELDS), '');
@@ -400,6 +419,7 @@ function g18s_profile_view(?array $me, int $peer): ?array {
     $vals = g18s_field_values($peer);
     $lv = g18s_fields_get($peer);
     if ($peer === $uid) { $o = []; foreach (G18P_FIELDS as $k => $l) $o[$k] = [$l, $vals[$k], $lv[$k]]; return $o; }
+    $lv = g18s_fields_effective($peer, $lv);   // Paar-Profil „alle18“ nur, wenn beide Partner es so freigegeben haben
     $rel = g18s_relation($uid, $peer);
     // Abfragebremse VOR jeder Prüfung des Gegenübers – sonst verriete die Bremse, welche Kennungen ein Ghost18Profil haben
     if (!$rel['freunde'] && !g18s_view_budget($uid, $peer)) return null;
@@ -433,7 +453,7 @@ function g18s_public_view(?array $me, int $peer): ?array {
             $ca = g18s_cid($uid); $cb = g18s_cid($peer);
             if ($ca === '' || $cb === '' || g18s_blocked($ca, $cb)) return null;
         }
-        $vals = g18s_field_values($peer); $lv = g18s_fields_get($peer); $o = [];
+        $vals = g18s_field_values($peer); $lv = g18s_fields_effective($peer); $o = [];   // eigene Ansicht ebenso: zeigt, was andere wirklich sehen
         foreach (G18P_FIELDS as $k => $l) if ($lv[$k] === 'alle18' && $vals[$k] !== '') $o[$k] = [$l, $vals[$k]];
         return $o ?: null;
     } catch (Throwable $e) { return null; }
@@ -647,6 +667,8 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
         foreach (G18P_LEVELS as $lk => $ll) $h .= '<option value="' . e($lk) . '"' . ($lk === $lv ? ' selected' : '') . '>' . e($ll) . '</option>';
         $h .= '</select></td></tr>';
     }
+    if (($view['couple'][2] ?? '') === 'alle18' && !g18s_couple_both_all($uid))
+        $h .= '<tr><td colspan="2" class="g18-small">Paar-Profil: für „Alle“ erst sichtbar, wenn auch dein Paar es auf „Alle“ stellt – bis dahin sehen es nur Freunde und dein Paar.</td></tr>';
     $h .= '</tbody></table><p class="g18-row"><button type="submit" class="btn btn-sm">Freigabe speichern</button></p></form>'
         . '<p class="g18-small">Die Werte kommen aus deinem 18+-Steckbrief in Nexus Web / VRC Nexus.</p>'
         . '<p class="g18-small"><span>„Alle (nur Verified 18+)“: sichtbar für jede Person, die selbst Verified 18+ ist und Ghost18 eingeschaltet hat – hier und eingeklappt in deinem Community-Profil, nie für Gäste oder Blockierte.</span> <span>Link zu deinem Ghost18Profil:</span> <a href="g18.php?s=profil&amp;p=' . $uid . '" data-no-i18n>g18.php?s=profil&amp;p=' . $uid . '</a></p></section>';
