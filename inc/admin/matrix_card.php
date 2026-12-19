@@ -126,10 +126,7 @@ function sv_matrix_admin_box(?array $u): string {
         $sr = mxa_synapse_reason(user_load((int)($u['id'] ?? 0)) ?: (array)$u);   // gleiche Bedingung wie der Abgleich („A“) – sonst gleich hier sagen, warum
         if ($sr !== '') return $h . '<p class="sv-warn small">' . e(mxa_reason_text($sr)) . '</p></div>';
         if (twofa_fresh_ok($u)) return $h . '<a class="btn btn-sm btn-gold" href="' . e($url) . '" target="_blank" rel="noopener noreferrer">🛠 GhostChat-Admin ↗</a></div>';
-        if (!function_exists('sv_stepup_fields')) return $h . '<p class="sv-warn small">Bitte zuerst unter Server mit Passwort und 2FA bestätigen.</p></div>';
-        return $h . '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">' . (function_exists('csrf_field') ? csrf_field() : '')
-            . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth">' . sv_stepup_fields($u)
-            . ' <button class="btn btn-sm">Bestätigen, dann öffnen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form></div>';
+        return $h . '<p class="sv-warn small">' . e(twofa_admin_reason($u)) . '</p></div>';   // 🔐 2026-12-19: keine erneute Abfrage
     } catch (Throwable $e) {
         error_log('matrix_card: GhostChat-Admin – ' . $e->getMessage());
         return '';

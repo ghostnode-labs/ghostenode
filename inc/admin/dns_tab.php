@@ -690,7 +690,7 @@ function admin_dns_view(): void {
     if ($can && sv_strict()) {
         $su = sv_stepup_ok();
         echo '<div class="panel"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt' : '● gesperrt') . '</span></div>'
-            . ($su ? '' : '<form method="POST" class="dns-f"><input type="hidden" name="tab" value="dns"><input type="hidden" name="action" value="sv_reauth">' . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>') . '</div>';
+            . ($su ? '' : '<form method="POST" class="dns-f"><input type="hidden" name="tab" value="dns"><input type="hidden" name="action" value="sv_reauth">' . sv_stepup_fields($me) . '</form>') . '</div>';
     }
     $zones = dns_zones($st);
     $sel = strtolower((string)($_GET['zone'] ?? ''));

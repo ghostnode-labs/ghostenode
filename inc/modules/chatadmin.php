@@ -256,7 +256,7 @@ function mxa_reason_text(string $why): string {
         'zweifaktor' => 'Der GhostChat-Admin geht nur mit Zwei-Faktor-Anmeldung. Richte sie unter „Mein Konto → Zwei-Faktor“ ein.',
         'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte abmelden und mit 2FA neu anmelden.',
         'no2fa' => 'Diese Anmeldung hat den zweiten Faktor übersprungen – damit öffnet sich der GhostChat-Admin nie. Bitte mit allen Faktoren anmelden.',
-        'stepup' => 'Bitte zuerst frisch mit Passwort und 2FA (bzw. Passkey) bestätigen – die Bestätigung gilt 5 Minuten. Danach den GhostChat-Admin erneut öffnen.',
+        'stepup' => 'Bitte abmelden und mit 2FA neu anmelden – danach den GhostChat-Admin erneut öffnen.',
         'passwort' => 'Bitte zuerst dein Passwort ändern.',
         'sicherheit' => 'Deine Sicherheitsstufe verlangt eine Anmeldung mit allen Faktoren.',
         'aus' => 'Der GhostChat-Admin ist auf diesem Server aus (ghostnode matrix admin an).',
