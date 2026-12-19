@@ -533,7 +533,7 @@ _ghostnode() {
                         *) COMPREPLY=($(compgen -W "an aus besitzerin alle status" -- "$cur")) ;; esac
     elif [ "$prev" = mcp ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update token deploykey remove" -- "$cur"))
-    elif [ "${COMP_WORDS[1]:-}" = mcp ] && [ "$prev" = token ] && [ "$COMP_CWORD" -eq 3 ]; then
+    elif [ "$prev" = mcp ] && [ "${COMP_WORDS[2]:-}" = token ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "neu liste sperren" -- "$cur"))
     elif [ "$prev" = voice ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "web" -- "$cur"))
