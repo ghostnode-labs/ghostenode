@@ -102,8 +102,8 @@
     // ------------------------------------------------------------------ Verbinden / Test-Modus
     var seen = {};   // Geräte-Liste (Kreativ) – nur in diesem Tab
     function watchClient(c) {
-        c.on('state', renderState); c.on('scan', renderState);
-        c.on('devices', function () { c.list().forEach(function (d) { seen[d.name] = d; }); renderDevices(); renderMeters(); renderCompat(); renderState(); });
+        var all = function () { c.list().forEach(function (d) { seen[d.name] = d; }); renderDevices(); renderMeters(); renderCompat(); renderState(); };
+        c.on('state', all); c.on('scan', renderState); c.on('devices', all);
         c.on('level', function (k, v) { var m = document.querySelector('[data-g18t-meter="' + k + '"]'); if (m) { m.value = v; m.title = Math.round(v * 100) + ' %'; } });
         c.on('error', function (t) { say('Intiface: ' + t); });
     }

@@ -102,11 +102,11 @@ function g18t_bar_html(string $s, array $cfg, array $st, bool $full, bool $panic
             . '<label class="g18t-range"><span>Höchststärke</span> <input type="range" min="0" max="' . (int)$cfg['max'] . '" step="5" value="' . (int)$cfg['max'] . '" data-g18t="max" aria-describedby="g18tMaxOut">'
             . ' <output id="g18tMaxOut" data-g18t="maxout">' . (int)$cfg['max'] . ' %</output></label>';
     }
-    $h .= '</div><p class="g18-small">' . g18_text_html('toys_stop_hint', $st) . '</p>';
+    $h .= '</div>';
     if ($panic) $h .= '<p class="g18-msg g18-warn" role="alert">⚠ Not-Aus aktiv – Spielzeug ist gesperrt, bis er aufgehoben ist.</p>';
-    $h .= '<p class="g18-small g18t-msg" data-g18t="msg" role="alert"></p><div class="g18t-meters" data-g18t="meters" hidden></div>'
-        . g18t_help_html($cfg) . '</section>';
-    return $h;
+    $h .= '<p class="g18-small g18t-msg" data-g18t="msg" role="alert"></p><div class="g18t-meters" data-g18t="meters" hidden></div></section>';
+    // Hinweis + Hilfe darunter (nicht mitlaufend – die Leiste bleibt beim Blättern klein)
+    return $h . '<section class="panel sz-xl g18t-info" aria-label="Hinweise zur Steuerung"><p class="g18-small">' . g18_text_html('toys_stop_hint', $st) . '</p>' . g18t_help_html($cfg) . '</section>';
 }
 
 /** Hilfe, wenn der Browser die Verbindung zur lokalen Brücke blockiert (neutral, kein 18+-Inhalt) */
