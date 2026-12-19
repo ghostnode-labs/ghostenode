@@ -30,12 +30,12 @@ Problem: `nxweb_who()` verlangt eine **verbundene VRChat-Sitzung**, `nexus.php` 
 4. **Kennungs-Prüfung:** `nx_uid_ok()` bleibt streng (nur `usr_<UUID>` / 10 Zeichen `[0-9a-z]`). Neu `nx_cid_ok()` = VRChat-ID **oder**
    `^gn_[1-9][0-9]{0,9}$` – nur an SFW-Community-Stellen: `nc_profile`, `nc_follow`, Feed-Filter `author`, `nc_mod` (mute/ban),
    `cw_block`, Club-Ziele (clubs*.php außer Einlass), Zentrale `nx_ban`/`nx_comm`. Kollision unmöglich (Unterstrich nach 2 Zeichen,
-   VRChat-IDs haben `usr_` oder keinen Unterstrich). Alles 18+, Alter, Verknüpfen, Chat, Spielzeug, Lizenzen, Steckbrief-Creator,
-   Chaträume-Rollen bleibt bei `nx_uid_ok()` → `gn_`-Konten bekommen dort nie etwas (z. B. `nx_age_grant_apply` lehnt ab).
+   VRChat-IDs haben `usr_` oder keinen Unterstrich). Alles 18+, Alter, Verknüpfen, Direktchat, Spielzeug, Lizenzen und Steckbrief-Creator
+   bleiben bei `nx_uid_ok()` → `gn_`-Konten bekommen dort nie etwas (z. B. `nx_age_grant_apply` lehnt ab).
 5. **Nie 18+:** `gid_who()` setzt `_nsfw = false` und `_mod = false` immer (auch für Verified 18+). Erlaubt ist nur die Liste in
    `gid_action()`: `me, profile, profile_save` (nur SFW-Felder), `feed` (immer SFW, Modi following/saved), `thread, post` (immer SFW),
    `edit, delete, react, report, upload` (SFW), `save, follow, follows, friends, trends, inbox, blocks, block`, `club_*` (Liste
-   `GID_CLUB_ACTS`, ohne Einlass/Paare/Vorlagen; `adult` wird verworfen, 18+-Clubs bleiben unsichtbar). Profile verlieren
+   `GID_CLUB_ACTS`, ohne Einlass/Paare/Vorlagen; `adult` wird verworfen, 18+-Clubs bleiben unsichtbar). Für Chaträume gilt `NW_ROOM_ACTS` (Abschnitt 5). Profile verlieren
    `nsfw_bio`, `nsfw_facts`, `link18`, `verified18`. Bilder nur SFW (`community.php?cmedia=`).
 6. **VRChat-Aktionen** (`vrc_friends, locations, instance(s), world, groups, pulse` …) → klare Ablehnung „gehört zu VRChat“.
    „Freunde“ in GhostCommunity = **gegenseitiges Folgen**.
@@ -66,10 +66,18 @@ Nur **Site-Migration 19** (Daten): Recht `community.use` für Mitglieder (additi
 (16 und 17 kommen aus `main`, 18 ist auf einem anderen Zweig vergeben) – **Migration 18 muss vor dem ersten Einspielen dieses Zweigs
 in `main` sein bzw. ihr Block vor 19 stehen**: eine Datenbank, die schon auf 19 steht, würde 18 sonst überspringen. Keine Schemaänderung an bestehenden Tabellen; `gid_merges` wird bei Bedarf angelegt.
 
-## 5. Offen / unsicher
+## 5. Chaträume in GhostCommunity
 
-- Chaträume (`rooms.php`) prüfen Ziele weiter mit `nx_uid_ok` – Rollen/Sperren in Räumen für `gn_`-Konten gehen noch nicht
-  (Räume sind nicht Teil dieses Wegs). Beiträge von `gn_`-Konten im öffentlichen Feed moderiert die globale Moderation (`nc_mod`).
+Über **Austausch → Chaträume** können Mitglieder mit `community.use` auch ohne VRChat chatten. `community.php` prüft Sitzung und CSRF.
+`gid_action()` leitet die zugelassenen `room_*`-Aktionen über `inc/modules/community_rooms.php` an `rooms.php` und `spaces.php` weiter.
+Die handelnde Person kommt aus `gid_who()`. Übermittelte Kennungen bestimmen nur das Ziel.
+
+- **Beitritt:** Öffentliche Räume sind über die Suche erreichbar. Je nach Einstellung kann man direkt beitreten, eine Anfrage stellen oder einen Einladungscode einlösen. Nicht gelisteten Räumen kann man nur per Einladungscode beitreten.
+- **Rollen und Moderation:** `nx_cid_ok()` akzeptiert auch `gn_`-Kennungen für Rollenzuweisungen, individuelle Kanalrechte und Moderationsziele. Es gelten die vorhandenen Server- und Kanalrechte. Die Weboberfläche beschränkt Moderationsaktionen auf `NW_ROOM_MOD`. Bei Auszeiten und Sperren prüft `rm_need_above()` die Rangfolge über alle Kennungen der Person. Eine Serversperre gilt auch nach dem Trennen oder Wechseln des VRChat-Kontos auf demselben Server weiter (Abschnitt 7).
+- **Kanäle:** Im Browser lassen sich nur Textnachrichten senden. Ende-zu-Ende-verschlüsselte Kanäle erscheinen als „🔒 nur in der App“. Im Web kann man solche Kanäle weder anlegen noch moderieren. Nachrichten darin lassen sich im Browser weder lesen noch senden, anheften oder melden.
+
+### Abgrenzung und offene Frage
+
 - ActivityPub (`nc_ap`): Beiträge von `gn_`-Konten haben keinen VRChat-Bezug; ob/wie sie föderiert werden, ist ungeprüft (**unsicher**).
 - Globale Community-Moderation bleibt in VRC Nexus Web (`nexus.community`), nicht über diesen Weg.
 
