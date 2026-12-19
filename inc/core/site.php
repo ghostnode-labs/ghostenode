@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 20;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0)
+const SITE_SCHEMA_VERSION = 21;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -791,6 +791,17 @@ function site_migrate(PDO $db): void {
                 device   TEXT NOT NULL DEFAULT 'web',
                 at       INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (user_id, feature, device)
+            );
+        ");
+    }
+    if ($version < 21) {
+        // Öffentliche GhostID-Kennung (inc/modules/nexusacct.php: gid_pub_of): zufällig „gn_“ + 12 Zeichen Base32 je Konto, lazy erzeugt – rein additiv,
+        // gespeicherte gn_<Konto-Nummer>-Daten bleiben unverändert (nur Ausgabe/Eingabe wird abgebildet).
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS gid_public (
+                user_id INTEGER PRIMARY KEY,
+                pub     TEXT NOT NULL UNIQUE,
+                created INTEGER NOT NULL DEFAULT 0
             );
         ");
     }

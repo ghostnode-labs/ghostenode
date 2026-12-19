@@ -150,7 +150,7 @@ $A('cat', 'room_mod', ['room' => $CH, 'do' => 'kick', 'vrc_id' => $gn('fay')]);
 t(err(fn() => $A('fay', 'room_feed', ['room' => $CH]), 'Mitglieder'), 'Entfernt (GhostID-Ziel): kein Zugriff mehr');
 $ml = $A('cat', 'room_members', ['room' => $CH]);
 $ids = []; foreach ($ml['groups'] as $g) foreach ($g['members'] as $m) $ids[] = $m['vrc_id'];
-t(in_array($gn('bob'), $ids, true) && in_array($gn('ann'), $ids, true) && !in_array($gn('fay'), $ids, true), 'Mitgliederliste enthält GhostID-Mitglieder (gn_), keine Entfernten');
+t(in_array(gid_pub_of((int)$U['bob']), $ids, true) && in_array(gid_pub_of((int)$U['ann']), $ids, true) && !in_array($gn('bob'), $ids, true) && !in_array(gid_pub_of((int)$U['fay']), $ids, true), 'Mitgliederliste zeigt GhostID-Mitglieder mit öffentlicher Kennung, keine Entfernten');
 t(count($A('cat', 'room_audit', ['server' => $SID])['items']) > 0 && err(fn() => $A('bob', 'room_audit', ['server' => $SID]), 'Recht'), 'Protokoll: nur mit Recht „Protokoll sehen“');
 
 // ---------- Verwaltung: Rollen/Kanäle nur mit Recht ----------

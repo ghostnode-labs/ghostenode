@@ -54,6 +54,56 @@ const NX_GN_RX = '/^gn_[1-9][0-9]{0,9}$/';
 function nx_gn_ok(string $id): bool { return (bool)preg_match(NX_GN_RX, $id); }
 function nx_cid_ok(string $id): bool { return nx_uid_ok($id) || nx_gn_ok($id); }
 
+/**
+ * Öffentliche GhostID-Kennung (Besitzerin 2026-12-19): „gn_“ + 12 Zeichen Base32 (a–z, 2–7) aus random_bytes statt der fortlaufenden Konto-Nummer –
+ * andere sehen damit weder Kontoalter noch -anzahl und können Kennungen nicht durchprobieren. Tabelle gid_public (Migration 21, lazy je Konto erzeugt).
+ * Gespeicherte Daten bleiben unter gn_<Konto-Nummer>; nur Ausgabe an andere zeigt die öffentliche Kennung, Eingabe nimmt beide Formen (nx_cid_norm).
+ * 12 Zeichen kollidieren nie mit der alten Form (höchstens 10 Ziffern) und nie mit VRChat-IDs.
+ */
+const NX_GN_PUB_RX = '/^gn_[a-z2-7]{12}$/';
+function gid_pub_ok(string $id): bool { return (bool)preg_match(NX_GN_PUB_RX, $id); }
+function gid_pub_new(): string {
+    $a = 'abcdefghijklmnopqrstuvwxyz234567'; $b = random_bytes(12); $s = '';
+    for ($i = 0; $i < 12; $i++) $s .= $a[ord($b[$i]) & 31];
+    return 'gn_' . $s;
+}
+/** Öffentliche Kennung eines Kontos (wird beim ersten Bedarf angelegt; '' bei unbekanntem Konto/Fehler) */
+function gid_pub_of(int $uid): string {
+    if ($uid <= 0) return '';
+    try {
+        $db = site_db();
+        $get = function () use ($db, $uid): string { $st = $db->prepare('SELECT pub FROM gid_public WHERE user_id = ?'); $st->execute([$uid]); $v = (string)$st->fetchColumn(); $st->closeCursor(); return $v; };
+        if (($v = $get()) !== '') return $v;
+        $st = $db->prepare('SELECT 1 FROM users WHERE id = ?'); $st->execute([$uid]); $ex = (bool)$st->fetchColumn(); $st->closeCursor();
+        if (!$ex) return '';
+        for ($i = 0; $i < 8; $i++) {
+            try { $db->prepare('INSERT INTO gid_public (user_id, pub, created) VALUES (?, ?, ?)')->execute([$uid, gid_pub_new(), time()]); }
+            catch (Throwable $e) { /* Kollision der Kennung oder paralleler Lauf: neu lesen/neu würfeln */ }
+            if (($v = $get()) !== '') return $v;
+        }
+    } catch (Throwable $e) { error_log('gid_pub_of: ' . $e->getMessage()); }
+    return '';
+}
+/** Konto-Nummer zur öffentlichen Kennung (0 = unbekannt) */
+function gid_uid_of_pub(string $pub): int {
+    $pub = strtolower(trim($pub));
+    if (!gid_pub_ok($pub)) return 0;
+    try { $st = site_db()->prepare('SELECT user_id FROM gid_public WHERE pub = ?'); $st->execute([$pub]); $u = (int)$st->fetchColumn(); $st->closeCursor(); return $u; }
+    catch (Throwable $e) { return 0; }
+}
+/** EINGABE: öffentliche Kennung → intern gn_<Konto-Nummer>; alles andere (alt gn_<zahl>, VRChat-ID) nur klein geschrieben unverändert */
+function nx_cid_norm(string $id): string {
+    $id = strtolower(trim($id));
+    if (gid_pub_ok($id)) { $u = gid_uid_of_pub($id); if ($u > 0) return 'gn_' . $u; }
+    return $id;
+}
+/** AUSGABE an andere: gn_<Konto-Nummer> → öffentliche Kennung (VRChat-IDs und alles andere unverändert; ohne Konto bleibt die Eingabe) */
+function nx_cid_out(string $id): string {
+    $id = strtolower($id);
+    if (nx_gn_ok($id)) { $p = gid_pub_of((int)substr($id, 3)); if ($p !== '') return $p; }
+    return $id;
+}
+
 // ---------- Dienst-Konto (VRChat-Konto eines Dashboard-Benutzers) ----------
 function nx_service_uid(): int { return (int)setting('nexus_service_uid', '0'); }
 function nx_service(): array {

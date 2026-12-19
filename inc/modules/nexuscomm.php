@@ -51,7 +51,7 @@ function nc_gid_merges_schema(): void { vrc_gid_merges_schema(); }
  * $GLOBALS['__nc_person_cache'] (nur als Array gesetzt, z. B. in rm_members) merkt sich Ergebnisse für lange Listen innerhalb eines Aufrufs.
  */
 function nc_person_ids(string $id): array {
-    $id = strtolower(trim($id));
+    $id = nx_cid_norm($id);   // öffentliche GhostID-Kennung → gn_<Konto>: Sperren hängen an den gespeicherten Kennungen
     if (!nx_cid_ok($id)) return $id === '' ? [] : [$id];
     if (is_array($GLOBALS['__nc_person_cache'] ?? null) && isset($GLOBALS['__nc_person_cache'][$id])) return $GLOBALS['__nc_person_cache'][$id];
     $out = [$id];
@@ -193,7 +193,7 @@ function nc_profile_items(array $who, array $in): array {
     return ['avatars' => $nf['avatars'] ?? [], 'worlds' => $nf['worlds'] ?? []];
 }
 function nc_profile(array $who, string $id): array {
-    $id = strtolower($id);
+    $id = nx_cid_norm($id);
     if (!nx_cid_ok($id)) throw new NcError('Ungültige Kennung.');   // SFW-Profil: auch GhostID-Konten (gn_…)
     $acc = nx_account($id);
     if (!$acc) throw new NcError('Diese Person hat (noch) kein Nexus-Konto.');
@@ -341,7 +341,7 @@ function nc_feed(array $who, string $rating, int $before = 0, string $author = '
     $sql = "SELECT p.* FROM comm_posts p WHERE p.rating = ? AND p.parent = 0 AND (p.status = 'visible' OR (p.status = 'pending' AND p.author = ?))" . $rsql;
     $args = array_merge([$rating, $who['vrc_id']], $rargs);
     if ($before > 0) { $sql .= ' AND p.id < ?'; $args[] = $before; }
-    if ($author !== '' && nx_cid_ok(strtolower($author))) { $sql .= ' AND p.author = ?'; $args[] = strtolower($author); }
+    if ($author !== '' && nx_cid_ok(nx_cid_norm($author))) { $sql .= ' AND p.author = ?'; $args[] = nx_cid_norm($author); }
     $q = nc_cut((string)($opt['q'] ?? ''), 80);
     if ($q !== '') { $sql .= " AND p.text LIKE ? ESCAPE '\\'"; $args[] = '%' . addcslashes($q, '%_\\') . '%'; }
     $tag = nc_tag((string)($opt['tag'] ?? ''));
@@ -510,7 +510,7 @@ function nc_mod(array $who, string $do, array $in): array {
             nw_log($who['vrc_id'], $do === 'media_ok' ? 'Mod: Bild freigegeben' : 'Mod: Bild abgelehnt', $m['owner'], $m['id']);
             break;
         case 'mute': case 'ban': case 'unban':
-            $target = strtolower((string)($in['vrc_id'] ?? ($p['author'] ?? '')));
+            $target = nx_cid_norm((string)($in['vrc_id'] ?? ($p['author'] ?? '')));
             if (!nx_cid_ok($target)) throw new NcError('Ungültige Kennung.');   // auch GhostID-Konten (gn_…) sanktionierbar
             if (nw_is_owner($target)) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
             if ($target === $who['vrc_id']) throw new NcError('Dich selbst kannst du nicht sperren.');
@@ -556,7 +556,7 @@ function nc_save(array $who, int $id, bool $on): array {
     return ['saved' => $on, 'msg' => $on ? '🔖 Gemerkt.' : 'Nicht mehr gemerkt.'];
 }
 function nc_follow(array $who, string $target, bool $on): array {
-    $target = strtolower(trim($target));
+    $target = nx_cid_norm($target);
     if (!nx_cid_ok($target) || $target === $who['vrc_id']) throw new NcError('Ungültige Person.');
     if ($on) {
         if (!nx_account($target)) throw new NcError('Diese Person hat (noch) kein Nexus-Konto.');

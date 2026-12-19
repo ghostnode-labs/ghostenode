@@ -149,7 +149,7 @@ function gid_need_not_blocked(array $who, string $other): void {
 }
 /** Blockieren an/aus – beim Blockieren enden Folgen in BEIDE Richtungen */
 function gid_block(array $who, string $target, bool $on): array {
-    $me = strtolower((string)$who['vrc_id']); $t = strtolower(trim($target));
+    $me = strtolower((string)$who['vrc_id']); $t = nx_cid_norm($target);
     if (!nx_cid_ok($t) || $t === $me) throw new GidError('Ungültige Person.');
     if ($on && nw_is_owner($t)) throw new GidError('Die Besitzerin lässt sich nicht blockieren – melde Probleme bitte an das Team.');
     $r = cw_block(nx_db(), $who, $t, $on);
@@ -197,7 +197,7 @@ function gid_action(?array $user, string $act, array $in): array {
     $who = gid_who($user);
     $J = function (string $k) use ($in) { $v = $in[$k] ?? ''; if (is_array($v)) return $v; $v = json_decode((string)$v, true); return is_array($v) ? $v : []; };
     $on = fn() => in_array((string)($in['on'] ?? ''), ['1', 'true'], true) || ($in['on'] ?? null) === true;
-    $id = strtolower(trim((string)($in['id'] ?? '')));
+    $id = nx_cid_norm((string)($in['id'] ?? ''));   // öffentliche GhostID-Kennung → gn_<Konto> (sonst unverändert, klein geschrieben)
     if (strpos($act, 'room_') === 0) {   // Etappe 2: Chaträume im Web (inc/modules/community_rooms.php) – nur Text-Kanäle, nie 🔒, nie 18+
         require_once __DIR__ . '/community_rooms.php';
         return nw_room_action($who, $act, $in);

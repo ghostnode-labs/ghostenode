@@ -175,7 +175,7 @@ function cw_blocks(PDO $db, array $acc): array {
     return ['items' => array_map(fn($r) => ['uid' => (string)$r['blocked'], 'name' => (string)($r['display_name'] ?? ''), 'reported' => (bool)(int)$r['reported'], 'created' => (int)$r['created']], $st->fetchAll(PDO::FETCH_ASSOC))];
 }
 function cw_block(PDO $db, array $acc, string $uid, bool $on): array {
-    $me = strtolower((string)$acc['vrc_id']); $uid = strtolower($uid);
+    $me = strtolower((string)$acc['vrc_id']); $uid = nx_cid_norm($uid);
     if (!nx_cid_ok($uid) || $uid === $me) throw new NxError('Ungültige Kennung.');   // GhostCommunity: auch GhostID-Konten (gn_…) blockierbar
     $db->prepare('DELETE FROM chat_blocks WHERE owner = ? AND blocked = ?')->execute([$me, $uid]);
     if ($on) {
