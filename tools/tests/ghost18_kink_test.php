@@ -293,6 +293,32 @@ $leak = [];
 foreach (['g18api.php', 'inc/modules/ghostid.php', 'inc/modules/nexuscomm.php', 'nexuscomm.php', 'inc/modules/nexusweb.php', 'api.php', 'botapi.php', 'inc/modules/webapi.php', 'inc/modules/siteapi.php', 'mcp.php'] as $f)
     if (is_file($root . '/' . $f) && preg_match('/g18s_(public|profile)_view|g18s_community_block_html|g18_profile_show/', (string)file_get_contents($root . '/' . $f))) $leak[] = $f;
 t($leak === [], 'keine API/App/Bot-Schnittstelle liefert Feld-Freigaben' . ($leak ? ': ' . implode(', ', $leak) : ''));
+// ---------- Abfragebremse gegen Aufzählen (g18s_view_budget): 30 verschiedene fremde Kennungen je 10 min, Freunde/Paar/ich frei ----------
+$uD = $as($D);
+t(is_array(g18s_profile_view($uD, $A)), 'Bremse: erste Fremdansicht geht');
+$nb = 0; for ($i = 1; $i <= 60 && g18s_view_budget($D, 9000000 + $i); $i++) $nb++;
+t($nb === G18S_VIEW_MAX - 1 && !g18s_view_budget($D, 9000000 + 999), 'Bremse greift nach ' . G18S_VIEW_MAX . ' verschiedenen fremden Kennungen (auch nicht vorhandene zählen)');
+t(is_array(g18s_profile_view($uD, $A)) && is_array(g18s_public_view($uD, $A)) && g18s_view_budget($D, 9000001), 'Bremse: schon geöffnete Profile gehen im Fenster weiter');
+$rB = g18_render_shell(['me' => $uD, 's' => 'profil', 'p' => $B]); $rX = g18_render_shell(['me' => $uD, 's' => 'profil', 'p' => 8999999]);
+t(str_contains($rB, 'sehr viele Profile') && str_contains($rX, 'sehr viele Profile') && $rB === $rX && !str_contains($rB, 'Ben'),
+  'Bremse: freundliche Meldung – gleich für vorhandene und nicht vorhandene Kennungen (verrät nichts)');
+t(g18s_public_view($uD, $B) === null && g18s_community_block_html($uD, $vaB) === '', 'Bremse: Community-Block über der Grenze still leer');
+$uB = $as($B); for ($i = 1; $i <= 40; $i++) g18s_view_budget($B, 9100000 + $i);
+t(is_array(g18s_profile_view($uB, $A)) && isset(g18s_profile_view($uB, $A)['nsfw_bio']), 'Bremse: Freunde/Paar nie gebremst');
+t(g18s_profile_view($as($A), $A) !== null && g18s_view_budget($A, $A), 'Bremse: eigene Ansicht nie gebremst');
+$rf = glob(DATA_DIR . '/g18rate/v_*.php') ?: [];
+foreach ($rf as $x) { $j = json_decode((string)preg_replace('/^<\?php[^\n]*\n/', '', (string)file_get_contents($x)), true); $j['w'] -= G18S_VIEW_WIN + 1; file_put_contents($x, "<?php http_response_code(404); exit; ?>\n" . json_encode($j)); }
+$uD = $as($D);
+t(g18s_view_budget($D, 9000000 + 999) && is_array(g18s_profile_view($uD, $A)), 'Bremse: nach dem Zeitfenster wieder frei');
+t($rf && !array_filter($rf, function ($x) { $j = json_decode((string)preg_replace('/^<\?php[^\n]*\n/', '', (string)file_get_contents($x)), true);
+    return !preg_match('/^v_[0-9a-f]{32}\.php$/', basename($x)) || !is_array($j['s'] ?? null) || array_filter($j['s'], fn($p) => !preg_match('/^[0-9a-f]{20}$/', (string)$p)); }) && is_file(DATA_DIR . '/g18rate/.htaccess'),
+  'Bremse: Ablage nur als HMAC, Ordner gesperrt');
+g18s_wipe($D);
+t(count(glob(DATA_DIR . '/g18rate/v_*.php') ?: []) === count($rf) - 1, 'Bremse: Löschen der E3-Daten nimmt auch die Bremse-Datei mit');
+$uD = $as($D); g18_consent_set($uD, 'profil', false);
+t(g18_gate($uD) === '' && g18s_public_view($uD, $A) === null && g18s_community_block_html($uD, $vaA) === '' && g18s_profile_view($uD, $A) === null, 'Community-Block: ohne Einwilligung „Ghost18Profil“ nichts (wie die volle Ansicht)');
+g18_consent_set($uD, 'profil', true);
+t(is_array(g18s_public_view($uD, $A)), 'Community-Block: mit Einwilligung wieder da');
 $uA = $as($A); g18s_fields_set($uA, ['nsfw_bio' => 'freunde', 'position' => 'paar']);
 $lg = g18s_legacy_kinks($as($A));
 t(isset($lg['kissing'], $lg['choking']) && !isset($lg['cnc']) && $lg['kissing'] === ['l' => 'liebe', 'r' => 'beides', 'v' => 'privat'], 'Übernehmen aus dem Steckbrief: nur Liste, Sichtbarkeit „nur ich“');
