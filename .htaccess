@@ -49,6 +49,8 @@ RedirectMatch 404 ^.*/(data|tools|clients|server|ext)/.*$
     RewriteRule ^\.well-known/nodeinfo$ ap.php?r=nodeinfo-links [L,QSA]
     # 💬 GhostChat (Matrix, ghostnode matrix install): Konten heißen @name:<domain>, der Homeserver läuft auf matrix.<domain> (matrixwk.php)
     RewriteRule ^\.well-known/matrix/(client|server)$ matrixwk.php?t=$1 [L]
+    # 🧩 GhostExtensions (eigener Integrations-Manager für GhostChat, ghostext.php): REST-Pfade von Element/MSC1961 auf der Hauptdomain
+    RewriteRule ^_matrix/integrations/v1(?:/(.*))?$ ghostext.php?api=$1 [L,QSA]
     RewriteRule ^ap/nodeinfo/2\.1$ ap.php?r=nodeinfo [L,QSA]
     RewriteRule ^ap/inbox$ ap.php?r=inbox [L,QSA]
     RewriteRule ^ap/u/([a-z0-9][a-z0-9_-]{2,23})$ ap.php?r=actor&n=$1 [L,QSA]

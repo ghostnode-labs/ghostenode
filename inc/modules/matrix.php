@@ -31,7 +31,15 @@ function mx_wellknown(string $kind): ?array {
     if ($h === '') return null;
     // 📞 io.element.voip.disable_fallback_ice: Element fragt nie, ob es den fremden STUN-Server turn.matrix.org benutzen darf
     // (Element Web v1.12.36 settings/controllers/FallbackIceServerController.ts) – Anrufe laufen nur über den eigenen TURN-Server
-    if ($kind === 'client') return ['m.homeserver' => ['base_url' => 'https://' . $h], 'io.element.voip' => ['disable_fallback_ice' => true]];
+    if ($kind === 'client') {
+        $c = ['m.homeserver' => ['base_url' => 'https://' . $h], 'io.element.voip' => ['disable_fallback_ice' => true]];
+        // 🧩 GhostExtensions (MSC1957): eigener Integrations-Manager – nur wenn eingeschaltet (nie Scalar o. Ä. über diese Datei)
+        $site = mx_clean_url((string)setting('matrix_ext_site', ''));
+        if (setting('matrix_ext', '0') === '1' && $site !== '') {
+            $c['m.integrations'] = ['managers' => [['api_url' => $site . '/_matrix/integrations/v1', 'ui_url' => $site . '/ghostext.php']]];
+        }
+        return $c;
+    }
     if ($kind === 'server') return setting('matrix_federation', '0') === '1' ? ['m.server' => $h . ':443'] : null;
     return null;
 }

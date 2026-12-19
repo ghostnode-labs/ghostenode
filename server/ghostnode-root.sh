@@ -277,9 +277,10 @@ ${b}Einstellungen${z}
   matrix standard [status|einrichten [--name=TEXT]|raum-dazu '!RAUM-ID'|raum-weg '!RAUM-ID'|aus]
                     🏠 Standard-Space „GhostNode“, dem alle Konten automatisch beitreten (Synapse auto_join_rooms; Bestandskonten einmalig geholt,
                     gedrosselt; Brücken-/Bot-Konten nie). raum-dazu/-weg: nur Konsolenräume (matrix raum liste), nie 18+. aus: Beitritt aus, Space bleibt.
-  matrix integrationen an|aus|status [--ja]
-                    🧩 Integrations-Manager von Element („Scalar“, externer Dienst: New Vector Ltd./UK, Hosting AWS → CLOUD Act) – Standard aus;
-                    an nur mit Bestätigung (EXTERN) oder --ja; Not-Aus schaltet ihn aus; 🔞-Räume bekommen nie Widgets (Abgleich entfernt sie jede Minute)
+  matrix erweiterungen ghostextensions|scalar|aus|status [--ja]
+                    🧩 Integrations-Manager: Standard GhostExtensions (eigener Dienst auf der Hauptdomain, ghostext.php – keine Daten an Dritte,
+                    nichts in 🔞-Räumen); scalar = „Scalar“ von Element (externer Dienst: New Vector Ltd./UK, Hosting AWS → CLOUD Act) nur mit
+                    Bestätigung (EXTERN) oder --ja, Not-Aus schaltet Scalar ab; aus = keine Widgets. Alter Name: integrationen an|aus
   matrix ank [status|lauf|liste]
                     📣 Ankündigungen der Webseite (Releases, Events, Poster, Status) in einen GhostChat-Raum – Timer jede Minute, nie 🔞, Not-Aus stoppt
   matrix bruecke [status|pruefen !RAUM|discord|telegram an|aus|zugang|abmelden|verbinden !RAUM KANAL-ID|trennen !RAUM|logs]
@@ -467,7 +468,7 @@ _ghostnode() {
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = matrix ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update sync raum standard strip anrufe bruecke integrationen admin backup remove logs" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen admin backup remove logs" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "${COMP_WORDS[2]:-}" = raum ]; then
         if [ "$COMP_CWORD" -eq 3 ]; then COMPREPLY=($(compgen -W "liste neu archiv" -- "$cur"))
         elif [ "${COMP_WORDS[3]:-}" = neu ] && [ "$COMP_CWORD" -ge 5 ]; then COMPREPLY=($(compgen -W "--thema= --oeffentlich --einladen=" -- "$cur"))
@@ -477,8 +478,8 @@ _ghostnode() {
         elif [ "${COMP_WORDS[3]:-}" = einrichten ]; then COMPREPLY=($(compgen -W "--name=" -- "$cur")); fi
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = regeln ]; then
         COMPREPLY=($(compgen -W "sfw 18" -- "$cur"))
-    elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = integrationen ]; then
-        COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && { [ "${COMP_WORDS[2]:-}" = erweiterungen ] || [ "${COMP_WORDS[2]:-}" = integrationen ]; }; then
+        COMPREPLY=($(compgen -W "status ghostextensions scalar aus" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = strip ]; then
         COMPREPLY=($(compgen -W "status sync einrichten raum" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = bruecke ]; then

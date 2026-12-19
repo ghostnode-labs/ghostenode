@@ -71,7 +71,7 @@ MX_BOT=gnsystem
 MX_MOD_DIR=${MX_MOD_DIR:-$MX_DATA/synapse/gnmod}       # 💬 Synapse-Modul gn_raumrechte (root, nur lesbar) – im Container /data/gnmod
 MX_RAUM_LISTE=${MX_RAUM_LISTE:-$MX_MOD_DIR/raum-erlaubt.json}   # Erlaubt-Liste „Räume erstellen“ (chat.create), schreibt der Abgleich alle 5 min
 MX_SYNC_MAX=${MX_SYNC_MAX:-25}                        # mehr Sperren ohne Recht auf einmal → nichts tun (Schutz bei falscher Antwort der Webseite)
-MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG MX_DIR MX_STD_ID MX_STD_AUTO)
+MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG MX_EXT MX_DIR MX_STD_ID MX_STD_AUTO)
 MX_ENV_VARS=(MX_DB_PASS MX_MACAROON MX_FORM MX_OIDC_CLIENT_ID MX_OIDC_SECRET MX_ADMIN_TOKEN)
 
 mx_installed() { [ -f "$MX_CONF" ]; }
@@ -82,38 +82,65 @@ mx_installed() { [ -f "$MX_CONF" ]; }
 #                       unverschlüsselt angelegt werden. Bestehende Räume bleiben, wie sie sind; in einem Raum lässt sich Verschlüsselung nie abschalten.
 mx_e2e_ok() { case "${1:-}" in alle|privat) return 0 ;; esac; return 1; }
 mx_e2e_room_type() { [ "${MX_E2E:-privat}" = alle ] && echo all || echo invite; }
-# ---- 🧩 Integrations-Manager von Element (Besitzerin 2026-12-13, optional): „ghostnode matrix integrationen an|aus|status [--ja]“, Standard AUS
-#   an  = Element Web nutzt „Scalar“ von Element (New Vector Ltd., UK) – gehostet bei Amazon Web Services (scalar.vector.im → AWS eu-central-1,
+# ---- 🧩 Integrations-Manager (Besitzerin 2026-12-13/-19): „ghostnode matrix erweiterungen ghostextensions|scalar|aus|status [--ja]“
+#   ghostextensions (Standard) = eigener Dienst GhostExtensions auf der Hauptdomain (ghostext.php, inc/modules/ghostext.php, Plan
+#         docs/ghostextensions-plan.md): Element ruft https://<domain>/_matrix/integrations/v1 (REST) und /ghostext.php (Oberfläche); keine Daten
+#         an Dritte. Die Webseite prüft OpenID-Tokens nur lokal über openid/userinfo (Listener-Ressource „openid“, auch ohne Föderation).
+#   scalar = Element Web nutzt „Scalar“ von Element (New Vector Ltd., UK) – gehostet bei Amazon Web Services (scalar.vector.im → AWS eu-central-1,
 #         Frankfurt; Amazon ist ein US-Unternehmen → CLOUD Act). Beim Öffnen bekommt Scalar Konto-ID, Raum-ID und ein Scalar-Token; Widgets laden
-#         fremde Seiten. Darum: nur root (Besitzerin/RootAdmin auf dem Server), Warnung + Bestätigung (oder --ja), Not-Aus schaltet ihn AUS (bleibt aus).
-#   🔞: Element kann das nicht je Raum sperren – der 🔞-Abgleich (MX_STRIP_PY) löscht darum jede Minute alle Widget-Zustände in 🔞-Räumen.
-mx_integ_on() { [ "${MX_INTEG:-0}" = 1 ] && [ ! -f "$MX_HOME/panik-down" ] && [ "${MX_NOTAUS:-0}" != 1 ]; }
+#         fremde Seiten. Darum: nur root, Warnung + Bestätigung (oder --ja); Not-Aus schaltet Scalar AB (→ GhostExtensions).
+#   aus  = kein Manager, keine Widgets.
+#   Alter Name „integrationen an|aus“: an = scalar, aus = aus. MX_INTEG bleibt (1 = scalar) für ältere Stände/Anzeige.
+#   🔞: Element kann den Manager nicht je Raum sperren – der 🔞-Abgleich (MX_STRIP_PY) löscht jede Minute alle Widget-Zustände in 🔞-Räumen;
+#   GhostExtensions selbst bietet dort nichts an (fail closed über die Ausschluss-Liste).
+mx_ext_ok() { case "${1:-}" in ghostextensions|scalar|aus) return 0 ;; esac; return 1; }
+mx_integ_on() { [ "${MX_EXT:-}" = scalar ] && [ ! -f "$MX_HOME/panik-down" ] && [ "${MX_NOTAUS:-0}" != 1 ]; }   # externer Dienst Scalar aktiv
+mx_gx_on() { [ "${MX_EXT:-ghostextensions}" = ghostextensions ]; }   # GhostExtensions (bei Not-Aus pausiert die Webseite selbst; nginx sperrt GhostChat ganz)
 mx_integ_apply() {   # config.json von Element neu (ohne Download)
     local d=$MX_WEB_ROOT/current; [ -d "$d" ] || return 0
     mx_element_json > "$d/config.json.tmp" && chmod 644 "$d/config.json.tmp" && mv -f "$d/config.json.tmp" "$d/config.json"
 }
-mx_integ_text() { mx_integ_on && echo 'AN – externer Dienst (Element „Scalar“, Hosting AWS/USA-Konzern → CLOUD Act): Raum-/Kontodaten gehen dorthin; 🔞-Räume ohne Widgets, den Manager selbst sperrt Element dort aber nicht' || echo 'aus (Standard)'; }
-mx_integ_cmd() {   # ghostnode matrix integrationen an|aus|status [--ja]
+mx_integ_text() {
+    if mx_integ_on; then echo 'Scalar – externer Dienst (Element, Hosting AWS/USA-Konzern → CLOUD Act): Raum-/Kontodaten gehen dorthin; 🔞-Räume ohne Widgets, den Manager selbst sperrt Element dort aber nicht'
+    elif mx_gx_on; then echo 'GhostExtensions – eigener Dienst (Standard; keine Daten an Dritte, keine Erweiterungen in 🔞-Räumen)'
+    else echo 'aus – keine Widgets/Integrationen'; fi
+}
+mx_ext_web() {   # Webseite über den Modus informieren (tools/matrix-oidc.php erweiterungen) – ohne Webseite auf diesem Server nur Warnung
+    want web 2>/dev/null || return 0
+    [ -f "$WEB_DIR/$MX_TOOL" ] || return 0
+    local a=(erweiterungen --an=0)
+    mx_gx_on && a=(erweiterungen --an=1 "--servername=$MX_SERVER_NAME" "--lokal=http://127.0.0.1:$MX_PORT" "--web=https://$MX_WEB_HOST" "--seite=https://${DOMAIN:-$MX_SERVER_NAME}")
+    mx_web php "$WEB_DIR/$MX_TOOL" "${a[@]}" >/dev/null 2>>"$MX_LOG" || { warn "GhostExtensions: Webseite nicht umgestellt (Protokoll: $MX_LOG) – zuerst: ghostnode update"; return 1; }
+}
+mx_ext_set() {   # mx_ext_set MODUS – speichern, Element-Konfiguration + Webseite + Stand
+    MX_EXT=$1; MX_INTEG=$([ "$1" = scalar ] && echo 1 || echo 0); mx_save
+    mx_integ_apply || warn "config.json von Element nicht geschrieben."
+    mx_ext_web || true; mx_state || true
+}
+mx_integ_cmd() {   # ghostnode matrix erweiterungen ghostextensions|scalar|aus|status [--ja]  (alt: integrationen an|aus|status)
     mx_installed || die "GhostChat ist nicht eingerichtet."
     mx_load
     local sub=${ARGS[1]:-status} a ja=${YES:-0} ans
     for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; done
+    case "$sub" in an|ein) sub=scalar ;; ghostext|eigen) sub=ghostextensions ;; esac
     case "$sub" in
         status) echo "🧩 Integrations-Manager: $(mx_integ_text)" ;;
-        an|ein)
-            [ -f "$MX_HOME/panik-down" ] && die "Not-Aus ist an – der Integrations-Manager bleibt aus."
-            echo "  ⚠ Der Integrations-Manager ist ein EXTERNER Dienst: Element „Scalar“ (New Vector Ltd., UK), gehostet bei Amazon Web Services"
+        scalar)
+            [ -f "$MX_HOME/panik-down" ] && die "Not-Aus ist an – der externe Integrations-Manager bleibt aus."
+            echo "  ⚠ Scalar ist ein EXTERNER Dienst: Element „Scalar“ (New Vector Ltd., UK), gehostet bei Amazon Web Services"
             echo "    (US-Konzern – CLOUD Act/FISA). Wer ihn in GhostChat öffnet, schickt Konto-ID, Raum-ID und ein Zugangs-Token an Scalar; Widgets"
             echo "    laden fremde Seiten. In 🔞-Räumen gibt es keine Widgets (setzen darf sie dort nur das System, der Abgleich entfernt sie jede Minute) –"
             echo "    Element sperrt den Manager aber nicht je Raum: öffnet ihn jemand IN einem 🔞-Raum, erfährt Scalar dessen Raum-ID. Not-Aus schaltet ihn aus."
+            echo "    Eigener Dienst ohne diese Nachteile: ghostnode matrix erweiterungen ghostextensions"
             if [ "$ja" != 1 ]; then
                 [ -t 0 ] || die "Zum Einschalten bitte im Terminal bestätigen oder --ja angeben."
-                read -r -p "  Integrations-Manager einschalten? Tippe EXTERN: " ans; [ "$ans" = EXTERN ] || die "Abgebrochen."
+                read -r -p "  Externen Integrations-Manager einschalten? Tippe EXTERN: " ans; [ "$ans" = EXTERN ] || die "Abgebrochen."
             fi
-            MX_INTEG=1; mx_save; mx_integ_apply || warn "config.json von Element nicht geschrieben."; mx_state || true
-            ok "Integrations-Manager AN (externer Dienst von Element) – aus: ghostnode matrix integrationen aus" ;;
-        aus) MX_INTEG=0; mx_save; mx_integ_apply || warn "config.json von Element nicht geschrieben."; mx_state || true; ok "Integrations-Manager aus (keine Widgets/Integrationen in Element)" ;;
-        *) die "Aufruf: ghostnode matrix integrationen an|aus|status [--ja] – 🧩 Integrations-Manager von Element (externer Dienst, Standard aus)" ;;
+            mx_ext_set scalar
+            ok "Integrations-Manager: Scalar (externer Dienst von Element) – zurück: ghostnode matrix erweiterungen ghostextensions" ;;
+        ghostextensions) mx_ext_set ghostextensions; ok "Integrations-Manager: GhostExtensions (eigener Dienst auf https://${DOMAIN:-$MX_SERVER_NAME}/ghostext.php)" ;;
+        aus) mx_ext_set aus; ok "Integrations-Manager aus (keine Widgets/Integrationen in Element)" ;;
+        *) die "Aufruf: ghostnode matrix erweiterungen ghostextensions|scalar|aus|status [--ja] – 🧩 Integrations-Manager (Standard GhostExtensions; scalar = externer Dienst)" ;;
     esac
 }
 # ---- 📖 Raumverzeichnis: wer einen Raum veröffentlichen darf (Element: „Raum im Raumverzeichnis veröffentlichen“). Eigene Umsetzung.
@@ -168,7 +195,9 @@ mx_load() {
     [ "${MX_CALLS:-1}" = 0 ] || MX_CALLS=1                     # 📞 Anrufe 1:1: Standard AN (wirksam nur mit eigenem TURN-Server – Abschnitt „Anrufe“)
     mx_dir_ok "${MX_DIR:-}" || MX_DIR=alle                     # 📖 Raumverzeichnis: Standard „alle“ (Konten dieses Servers)
     mx_e2e_ok "${MX_E2E:-}" || MX_E2E=privat                   # 🔐 Verschlüsselung neuer Räume: Standard „privat“
-    [ "${MX_INTEG:-0}" = 1 ] || MX_INTEG=0                     # 🧩 Integrations-Manager von Element: Standard AUS
+    [ "${MX_INTEG:-0}" = 1 ] || MX_INTEG=0                     # 🧩 alter Schalter (1 = Scalar) – nur noch für die Übernahme
+    if ! mx_ext_ok "${MX_EXT:-}"; then [ "$MX_INTEG" = 1 ] && MX_EXT=scalar || MX_EXT=ghostextensions; fi   # 🧩 Standard: GhostExtensions
+    MX_INTEG=$([ "$MX_EXT" = scalar ] && echo 1 || echo 0)
     mx_std_id_ok "${MX_STD_ID:-}" || MX_STD_ID=""               # 🏠 Standard-Space (Raum-ID) – Konten treten automatisch bei, wenn MX_STD_AUTO=1
     [ "${MX_STD_AUTO:-0}" = 1 ] && [ -n "$MX_STD_ID" ] || MX_STD_AUTO=0
     mx_img_ok "${MX_IMAGE_RUN:-}" || MX_IMAGE_RUN=""
@@ -256,7 +285,7 @@ ${mxb_svc}networks:
 EOF
 }
 mx_hs_yaml() {   # homeserver.yaml – enthält Geheimnisse (Datei 0600, Besitzer UID 991); Werte vorher geprüft (Hex/Hosts)
-    local res='[client]' fed='' oidc='' sec
+    local res='[client, openid]' fed='' oidc='' sec   # openid: nur /_matrix/federation/v1/openid/userinfo (🧩 GhostExtensions, lokal; nginx gibt ihn ohne Föderation nicht heraus)
     if [ "${MX_FED:-0}" = 1 ]; then
         res='[client, federation]'
         if [ -n "${MX_FED_ALLOW:-}" ]; then fed=$'federation_domain_whitelist:\n'; local d; IFS=, read -ra _mx_a <<<"$MX_FED_ALLOW"; for d in "${_mx_a[@]}"; do fed+="  - \"$d\""$'\n'; done; fi
@@ -405,7 +434,7 @@ mx_raum_files() {   # Modul (root, 0644) + leere Liste beim ersten Mal → MX_RA
 }
 mx_element_json() {   # config.json von Element Web – keine Geheimnisse; nichts von US-Clouds (keine Integrationen, Analyse, Karten, Jitsi/Element-Call von element.io)
     local base="https://${DOMAIN:-$MX_SERVER_NAME}"
-    MX_J_INT=$(mx_integ_on && echo 1 || echo 0) MX_J_HS="https://$MX_HOST" MX_J_SN="$MX_SERVER_NAME" MX_J_WEB="https://$MX_WEB_HOST" MX_J_BASE="$base" MX_J_FED="${MX_FED:-0}" MX_J_CALLS="$(mx_calls_on && echo 1 || echo 0)" python3 -I -c '
+    MX_J_INT=$(mx_integ_on && echo 1 || echo 0) MX_J_GX=$(mx_gx_on && { ! declare -F want >/dev/null || want web; } && echo 1 || echo 0) MX_J_HS="https://$MX_HOST" MX_J_SN="$MX_SERVER_NAME" MX_J_WEB="https://$MX_WEB_HOST" MX_J_BASE="$base" MX_J_FED="${MX_FED:-0}" MX_J_CALLS="$(mx_calls_on && echo 1 || echo 0)" python3 -I -c '
 import json, os
 e = os.environ
 c = {"default_server_config": {"m.homeserver": {"base_url": e["MX_J_HS"], "server_name": e["MX_J_SN"]}},
@@ -417,7 +446,7 @@ c = {"default_server_config": {"m.homeserver": {"base_url": e["MX_J_HS"], "serve
      "integrations_ui_url": None, "integrations_rest_url": None, "integrations_widgets_urls": None,
      "element_call": {"disable": True}, "show_labs_settings": False,
      # 📞 nie ein fremder Anruf-Dienst: Jitsi zeigt auf den eigenen Web-Client (dort gibt es kein Jitsi → schlägt fehl statt meet.element.io),
-     # Widgets bleiben aus (ohne sie zeigt Element in Räumen mit mehr als 2 Personen keinen Anruf-Knopf), 1:1 nur über Legacy-VoIP + eigenen TURN
+     # Widgets nur mit einem Integrations-Manager (GhostExtensions/Scalar; dann zeigt Element in Räumen mit mehr als 2 Personen einen Jitsi-Knopf, der hier ins Leere geht), 1:1 nur über Legacy-VoIP + eigenen TURN
      "jitsi": {"preferred_domain": e["MX_J_WEB"][8:]}, "voip": {"obey_asserted_identity": False}, "mobile_guide_toast": False, "enable_presence_by_hs_url": {e["MX_J_HS"]: True},
      "setting_defaults": {"UIFeature.voip": e["MX_J_CALLS"] == "1", "enableLegacyCallsVoip": e["MX_J_CALLS"] == "1", "webRtcAllowPeerToPeer": False, "UIFeature.widgets": False, "UIFeature.locationSharing": False, "UIFeature.identityServer": False,
                           "UIFeature.thirdPartyId": False, "UIFeature.registration": False, "UIFeature.passwordReset": False, "UIFeature.deactivate": False,
@@ -426,6 +455,10 @@ if e.get("MX_J_INT") == "1":   # 🧩 nur ausdrücklich eingeschaltet (ghostnode
     c.update({"integrations_ui_url": "https://scalar.vector.im/", "integrations_rest_url": "https://scalar.vector.im/api",
               "integrations_widgets_urls": ["https://scalar.vector.im/_matrix/integrations/v1", "https://scalar.vector.im/api",
                                             "https://scalar-staging.vector.im/_matrix/integrations/v1", "https://scalar-staging.vector.im/api"]})
+    c["setting_defaults"]["UIFeature.widgets"] = True
+elif e.get("MX_J_GX") == "1":   # 🧩 GhostExtensions (eigener Dienst, docs/ghostextensions-plan.md): Oberfläche + REST auf der Hauptdomain; Widget-Adressen
+    # bekommen nie das Manager-Token (integrations_widgets_urls leer)
+    c.update({"integrations_ui_url": e["MX_J_BASE"] + "/ghostext.php", "integrations_rest_url": e["MX_J_BASE"] + "/_matrix/integrations/v1", "integrations_widgets_urls": []})
     c["setting_defaults"]["UIFeature.widgets"] = True
 print(json.dumps(c, indent=2, ensure_ascii=False))'
 }
@@ -1046,6 +1079,7 @@ mx_sso() {   # OIDC-App „matrix“ auf der Webseite (Recht chat.access) → Zu
     if [ -n "$sec" ]; then mx_env_set MX_OIDC_CLIENT_ID="$cid" MX_OIDC_SECRET="$sec"; else mx_env_set MX_OIDC_CLIENT_ID="$cid"; fi
     [[ "$(mx_env_get MX_OIDC_SECRET)" =~ ^gns_[0-9a-f]{48}$ ]] || { warn "OIDC-Geheimnis fehlt oder ist ungültig – Anmeldung bleibt aus."; return 0; }
     MX_SSO=1
+    mx_ext_web || true   # 🧩 GhostExtensions: Modus, Servername, lokale Adresse an die Webseite
     ok "„Mit GhostID anmelden“ (nur Konten mit Recht chat.access; gesperrte/gebannte nie)"
 }
 mx_backup_hook() {
@@ -1109,7 +1143,7 @@ mx_wache_apply() {   # mx_wache_apply 1|0 – idempotent; nie „die“
             local neu=0; [ -f "$mark" ] || neu=1
             install -d -m 0700 "$MX_HOME"; date +%s > "$mark"
             [ "$neu" = 1 ] && mx_calls_cut
-            if [ "${MX_INTEG:-0}" = 1 ]; then MX_INTEG=0; mx_save; MX_NOTAUS=1 mx_integ_apply || true; warn "Not-Aus: Integrations-Manager von Element ausgeschaltet (bleibt aus)"; fi   # 🧩
+            if [ "${MX_EXT:-}" = scalar ]; then MX_EXT=ghostextensions; MX_INTEG=0; mx_save; MX_NOTAUS=1 mx_integ_apply || true; mx_ext_web || true; warn "Not-Aus: externer Integrations-Manager (Scalar) ausgeschaltet – GhostExtensions übernimmt (pausiert selbst, solange der Not-Aus gilt)"; fi   # 🧩
             if MX_NOTAUS=1 mx_nginx_write leise; then ok "Not-Aus der Webseite: GhostChat gesperrt (nginx 503 – auch keine Föderation)"; mx_state || true
             else warn "Not-Aus: nginx-503-Block nicht übernommen (nginx -t: $MX_NGINX_WHY) – nächster Versuch in 1 min."; return 1; fi
         fi
@@ -1212,8 +1246,8 @@ n = lambda d, k: d[k] if isinstance(d.get(k), int) and d[k] >= 0 else -1
 print(json.dumps({"installed": True, "url": "https://" + a[1], "web_url": "https://" + a[2], "server_name": a[3], "version": a[4], "pinned": a[5],
     "element": a[6], "element_pinned": a[7], "sso": a[8] == "1", "federation": a[9] == "1", "federation_allow": [x for x in a[10].split(",") if x],
     "panik": a[11] == "1", "upload_mb": int(a[12]), "users": n(z, "users"), "users_locked": n(z, "locked"), "rooms": n(z, "rooms"),
-    "sync_time": n(s, "time"), "sync_over": n(s, "ueber"), "e2e": "alle" if a[13] == "alle" else "privat", "integrations": a[14] == "1", "calls": j("MX_J_C"), "updated": int(time.time())}))' "$MX_HOST" "$MX_WEB_HOST" "$MX_SERVER_NAME" "$(mx_run_version)" "$MX_VERSION" \
-        "$(mx_element_ver)" "$MX_ELEMENT_VERSION" "${MX_SSO:-0}" "${MX_FED:-0}" "${MX_FED_ALLOW:-}" "$([ -f "$MX_HOME/panik-down" ] && echo 1 || echo 0)" "$MX_UPLOAD_MB" "${MX_E2E:-privat}" "$(mx_integ_on && echo 1 || echo 0)" > "$MX_STATE.tmp" || { rm -f "$MX_STATE.tmp"; return 1; }
+    "sync_time": n(s, "time"), "sync_over": n(s, "ueber"), "e2e": "alle" if a[13] == "alle" else "privat", "integrations": a[14] == "1", "extensions": a[15], "calls": j("MX_J_C"), "updated": int(time.time())}))' "$MX_HOST" "$MX_WEB_HOST" "$MX_SERVER_NAME" "$(mx_run_version)" "$MX_VERSION" \
+        "$(mx_element_ver)" "$MX_ELEMENT_VERSION" "${MX_SSO:-0}" "${MX_FED:-0}" "${MX_FED_ALLOW:-}" "$([ -f "$MX_HOME/panik-down" ] && echo 1 || echo 0)" "$MX_UPLOAD_MB" "${MX_E2E:-privat}" "$(mx_integ_on && echo 1 || echo 0)" "${MX_EXT:-ghostextensions}" > "$MX_STATE.tmp" || { rm -f "$MX_STATE.tmp"; return 1; }
     chown root:"${APP_USER:-root}" "$MX_STATE.tmp" 2>/dev/null || true; chmod 640 "$MX_STATE.tmp"; mv -f "$MX_STATE.tmp" "$MX_STATE"
 }
 
@@ -1999,7 +2033,7 @@ mx_status() {
     echo "💬 GhostChat  https://$MX_WEB_HOST  (Homeserver https://$MX_HOST, Konten @name:$MX_SERVER_NAME)"
     echo "  Stand:       Synapse $(mx_run_version) (fest: $MX_VERSION) · Element Web $(mx_element_ver) (fest: $MX_ELEMENT_VERSION)$([ "$(mx_img)" != "$MX_IMAGE" ] || [ "$(mx_element_ver)" != "$MX_ELEMENT_VERSION" ] && echo ' – einspielen: ghostnode matrix update')"
     echo "  Anmeldung:   $([ "${MX_SSO:-0}" = 1 ] && echo 'nur Mit GhostNode (Recht chat.access)' || echo 'aus (HTTPS/Webseite fehlt)')   Passwörter/Registrierung: aus   Upload bis ${MX_UPLOAD_MB} MB"
-    echo "  Integrations-Manager: $(mx_integ_text) – ghostnode matrix integrationen an|aus"
+    echo "  Integrations-Manager: $(mx_integ_text) – ghostnode matrix erweiterungen ghostextensions|scalar|aus"
     echo "  Verschlüsselung: $(mx_e2e_text) – ändern: ghostnode matrix update --verschluesselung=alle|privat"
     echo "  Raumverzeichnis: $(mx_dir_text) – ändern: ghostnode matrix update --verzeichnis=alle|admins|aus"
     echo "  Standard-Space: $([ -n "$MX_STD_ID" ] && echo "$MX_STD_ID – automatischer Beitritt $([ "$MX_STD_AUTO" = 1 ] && echo an || echo aus)" || echo 'nicht eingerichtet') – ghostnode matrix standard"
@@ -2157,14 +2191,14 @@ cmd_matrix() {
         standard) mx_std_cmd ;;   # 🏠 Standard-Space, dem alle Konten automatisch beitreten
         strip|18) mx_strip_cmd ;;   # 🔞 GhostStrip Chat (eigene Sperre, nie die globale)
         anrufe|anruf|calls) mx_calls_cmd ;;   # 📞 Anrufe 1:1 über den eigenen TURN-Server
-        integrationen|integration) mx_integ_cmd ;;   # 🧩 Integrations-Manager von Element (externer Dienst, Standard aus)
+        erweiterungen|erweiterung|integrationen|integration) mx_integ_cmd ;;   # 🧩 Integrations-Manager: GhostExtensions (Standard) | Scalar (extern) | aus
         bruecke|bruecken|brücke|brücken|bridge) declare -F mxb_cmd >/dev/null || die "Modul 72-matrixbruecke.sh fehlt (ghostnode update)."; mxb_cmd ;;   # 🔗 Discord/Telegram (Block „gn-matrixbruecke“)
         ank|ankuendigung|ankuendigungen|ankündigung|ankündigungen) declare -F mxank_cmd >/dev/null || die "Modul 72-matrixank.sh fehlt (ghostnode update)."; mxank_cmd ;;   # 📣 Block „gn-matrixank“
         admin) mx_adm_cmd ;;   # 🛠 GhostChat-Admin (Synapse Admin, Standard aus)
         regeln) declare -F rz_cmd >/dev/null || die "Modul gn-regeln fehlt (server/module/73-regeln.sh)."; rz_cmd matrix "${ARGS[1]:-}" ;;   # 📜 Regel-Raum (sfw) bzw. 🔞-Räume (18) – Block „gn-regeln“
         logs|log) mx_installed || die "Nicht eingerichtet."; mx_load
             mx_dc logs --no-color --tail 60 synapse 2>&1 | cut -c1-240 | LC_ALL=C sed -E 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/(access_token|password|secret|token)([=:"]+ *)[^ ,;&"]{6,}/\1\2•••/Ig' || true ;;
-        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat] [--verzeichnis=alle|admins|aus]|sync|raum liste|neu NAME [--thema=TEXT] [--oeffentlich]|archiv !RAUM-ID|standard [status|einrichten|raum-dazu !RAUM|raum-weg !RAUM|aus]|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|integrationen an|aus|status [--ja]|regeln sfw|18|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat] [--verzeichnis=alle|admins|aus]|sync|raum liste|neu NAME [--thema=TEXT] [--oeffentlich]|archiv !RAUM-ID|standard [status|einrichten|raum-dazu !RAUM|raum-weg !RAUM|aus]|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|erweiterungen ghostextensions|scalar|aus|status [--ja]|regeln sfw|18|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-matrix
