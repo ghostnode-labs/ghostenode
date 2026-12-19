@@ -78,6 +78,11 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
     if ($bt !== null && $bu !== null && $bt > 0) $h .= $row('Storage Box gesamt', e(sv_nc_bytes($bu) . ' von ' . sv_nc_bytes($bt) . $pct($bu, $bt)), $lvl($bu, $bt));
     if ($nb !== null && $bud) $h .= $row('GhostCloud-Budget' . ($budget ? '' : ' (ganze Box)'), e(sv_nc_bytes($nb) . ' von ' . sv_nc_bytes($bud) . $pct($nb, $bud)), $lvl($nb, $bud));
     elseif ($nb !== null) $h .= $row('GhostCloud genutzt', e(sv_nc_bytes($nb)));
+    if ($budget) {   // harte Grenze (ghostnode nextcloud hauptspeicher grenze an|aus): ab 100 % keine neuen Uploads, Freigabe unter 98 %
+        $gr = ($d['grenze'] ?? 'aus') === 'an';
+        if (!empty($d['budget_gesperrt'])) $h .= $row('Harte Grenze', 'Uploads GESPERRT' . ($int($d['budget_gesperrt_seit'] ?? null) ? ' seit ' . date('d.m.Y H:i', (int)$d['budget_gesperrt_seit']) : '') . ' – Lesen/Löschen gehen, Freigabe unter 98 %', 'sv-bad');
+        else $h .= $row('Harte Grenze', $gr ? 'an (keine neuen Uploads ab 100 % des Budgets)' : 'aus – Budget ist nur eine Warnung', $gr ? 'sv-ok' : 'sv-warn');
+    }
     if ($qs !== null) {
         $over = $bud && $qs > $bud;
         $h .= $row('Vergebene Quotas', e(sv_nc_bytes($qs) . ($bud ? ' für ' . sv_nc_bytes($bud) . ($over ? ' – überbucht' : '') : '') . ($unb > 0 ? ' · ' . $unb . ' ohne Grenze' : '')), $over || ($bud && $unb > 0) ? 'sv-warn' : '');

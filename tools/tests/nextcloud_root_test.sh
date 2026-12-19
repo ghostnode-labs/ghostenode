@@ -846,6 +846,62 @@ python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["box_be
 ( nc_hb_df() { echo "$(( 2 * TB )) $(( 20 * TB ))"; }; nc_status ) > "$T/st2.txt" 2>&1; grep -q 'Füllstand:   Storage Box gesamt: 2.0 TB von 20.0 TB' "$T/st2.txt" && grep -q 'Füllstand:   ⛔ GhostCloud-Budget' "$T/st2.txt"; t $(( $? == 0 )) "status: Füllstand Box + Budget"
 ( ARGS=(hauptspeicher budget ganz); NC_HB_POS2=ganz nc_hb_cmd budget ) >/dev/null 2>&1 && grep -qx "NC_HB_BUDGET=''" "$NC_CONF"; t $(( $? == 0 )) "budget ganz → ganze Box"
 FL=$( nc_load; nc_hb_df() { echo "$(( 17 * TB )) $(( 20 * TB ))"; }; nc_hb_fill_lines ); grep -q '^ok GhostCloud-Budget: 9.0 TB von 20.0 TB genutzt (45 %, Budget = ganze Box)$' <<<"$FL"; t $(( $? == 0 )) "ohne Budget: gemessen gegen die ganze Box"
+# ---- harte Budget-Grenze (Mock-occ: Quotas als Dateien) – ab 100 % gesperrt, Freigabe unter 98 %
+GB=1073741824; G=$T/grenze; mkdir -p "$G/q"; echo "20 GB" > "$G/defq"; NC_GRENZE=$T/etc/nextcloud-grenze.tsv; : > "$NC_LOG"
+ORIG_OCC=$(declare -f nc_occ); [ -f "$NC_CONF" ] && cp -p "$NC_CONF" "$T/conf.grenze.bak"
+nc_occ() {
+    case "$1" in
+        config:app:get) [ -f "$G/defq" ] && cat "$G/defq" || return 1 ;;
+        config:app:set) printf '%s\n' "${4#--value=}" > "$G/defq" ;;
+        config:app:delete) rm -f "$G/defq" ;;
+        user:list) cat "$G/list.json" ;;
+        user:setting) shift; if [ "$1" = --delete ]; then rm -f "$G/q/$3"; elif [ $# -ge 5 ]; then printf '%s\n' "$5" > "$G/q/$2"; else cat "$G/q/$2" 2>/dev/null; fi ;;
+        *) return 0 ;;
+    esac
+}
+glist() {   # glist USED_A USED_B QUOTA_A QUOTA_B → Kontenliste
+    printf '{"notfall-admin": {"enabled": true, "quota": "none", "storage": {"used": 5}},\n "a1": {"enabled": true, "quota": "%s", "storage": {"used": %s}},\n "b2": {"enabled": true, "quota": "%s", "storage": {"used": %s}}}\n' "$3" "$1" "$4" "$2" > "$G/list.json"
+}
+grun() { nc_load; nc_usage_write "$G/list.json"; nc_hb_grenze "$G/list.json"; }
+gq() { cat "$G/q/$1" 2>/dev/null || echo ABSENT; }
+echo "50 GB" > "$G/q/a1"   # a1: eigene Quota, b2: Standard (nichts gespeichert)
+gset() { ( nc_load; NC_HB_BUDGET=$1; NC_HB_GRENZE=$2; nc_save ) >/dev/null 2>&1; }
+gset $(( 10 * GB )) ''
+glist $(( 5 * GB )) $(( 4 * GB + GB * 9 / 10 )) "50 GB" "20 GB"; ( grun ) >/dev/null 2>&1
+[ ! -e "$NC_GRENZE" ]; t $(( $? == 0 )) "Grenze: unter 100 % (9,9 von 10 GB) → keine Sperre"; is "$(gq a1)" "50 GB" "… Quotas unverändert"
+glist $(( 6 * GB )) $(( 5 * GB )) "50 GB" "20 GB"; ( grun ) >/dev/null 2>&1
+is "$(gq a1)" "6144 MB" "Grenze: ab 100 % → Quota a1 = Belegung (MB)"; is "$(gq b2)" "5120 MB" "… Quota b2 = Belegung"; is "$(gq notfall-admin)" ABSENT "… Notfall-Admin unberührt"
+is "$(cat "$G/defq")" "1 MB" "… Standard-Quota (neue Konten) = 1 MB"
+grep -qx $'a1\t50 GB\t6144 MB' "$NC_GRENZE" && grep -qx $'b2\t-\t5120 MB' "$NC_GRENZE" && grep -qx $'#default\t20 GB' "$NC_GRENZE" && [ "$(stat -c %a "$NC_GRENZE")" = 600 ]; t $(( $? == 0 )) "… Zustand 0600: ursprüngliche Quotas + Standardwert gemerkt"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["grenze"]=="an" and d["budget_gesperrt"] is True and isinstance(d["budget_gesperrt_seit"],int)' "$NC_STATE"; t $(( $? == 0 )) "… nextcloud.json: grenze an, budget_gesperrt"
+grep -q '\[grenze\] Budget voll' "$NC_LOG"; t $(( $? == 0 )) "… Protokolleintrag"
+FL=$( nc_load; nc_hb_fill_lines 2>&1 ); grep -q '^rot Harte Grenze: Uploads GESPERRT' <<<"$FL"; t $(( $? == 0 )) "… Status: rot „Uploads GESPERRT“"
+# Belegung fällt nur auf 99 % → Hysterese: bleibt gesperrt, Quota wird nachgezogen
+glist $(( 5 * GB - GB / 10 )) $(( 5 * GB )) "6144 MB" "5120 MB"; ( grun ) >/dev/null 2>&1
+[ -e "$NC_GRENZE" ]; t $(( $? == 0 )) "Hysterese: 99 % → weiter gesperrt"; is "$(gq a1)" "5018 MB" "… Quota nachgezogen (gelöscht)"
+# neues Konto während der Sperre, von Hand erhöhte Quota
+printf '{"notfall-admin": {"enabled": true, "quota": "none"},\n "a1": {"enabled": true, "quota": "5018 MB", "storage": {"used": %s}},\n "b2": {"enabled": true, "quota": "99 GB", "storage": {"used": %s}},\n "c3": {"enabled": true, "quota": "1 MB", "storage": {"used": 0}}}\n' $(( 5 * GB - GB / 10 )) $(( 5 * GB )) > "$G/list.json"
+( grun ) >/dev/null 2>&1
+is "$(gq b2)" "5120 MB" "Sperre: von Hand erhöhte Quota wird zurückgesetzt"; grep -q $'^c3\t' "$NC_GRENZE"; t $(( $? == 0 )) "… neues Konto wird mit gesperrt"
+# unter 98 % → frei
+glist $(( 2 * GB )) $(( 3 * GB )) "5018 MB" "5120 MB"; ( grun ) >/dev/null 2>&1
+[ ! -e "$NC_GRENZE" ]; t $(( $? == 0 )) "Freigabe unter 98 % → Zustand gelöscht"; is "$(gq a1)" "50 GB" "… a1: ursprüngliche Quota zurück"; is "$(gq b2)" ABSENT "… b2: Standard (Wert entfernt, --delete)"; is "$(cat "$G/defq")" "20 GB" "… Standard-Quota zurück"
+grep -q '\[grenze\] Sperre aufgehoben' "$NC_LOG"; t $(( $? == 0 )) "… Protokolleintrag Aufhebung"
+# von Hand geänderte Quota bleibt bei der Freigabe
+glist $(( 6 * GB )) $(( 5 * GB )) "50 GB" "20 GB"; ( grun ) >/dev/null 2>&1; echo "7 GB" > "$G/q/b2"
+glist $(( 2 * GB )) $(( 3 * GB )) "6144 MB" "7 GB"; ( grun ) >/dev/null 2>&1
+is "$(gq b2)" "7 GB" "Freigabe: von Hand geänderte Quota bleibt unberührt"
+# Schalter aus hebt die Sperre auf; ohne Budget keine Sperre
+glist $(( 6 * GB )) $(( 5 * GB )) "50 GB" "20 GB"; ( grun ) >/dev/null 2>&1; [ -e "$NC_GRENZE" ]; t $(( $? == 0 )) "wieder gesperrt (Vorbereitung)"
+( ARGS=(hauptspeicher grenze aus); NC_HB_POS2=aus nc_hb_cmd grenze; ) >/dev/null 2>&1; grep -qx "NC_HB_GRENZE='aus'" "$NC_CONF"; t $(( $? == 0 )) "grenze aus → gespeichert"
+[ ! -e "$NC_GRENZE" ]; t $(( $? == 0 )) "… Sperre sofort aufgehoben"
+glist $(( 6 * GB )) $(( 5 * GB )) "50 GB" "20 GB"; ( grun ) >/dev/null 2>&1; [ ! -e "$NC_GRENZE" ]; t $(( $? == 0 )) "Schalter aus: keine Sperre trotz 110 %"
+( ARGS=(hauptspeicher grenze an); NC_HB_POS2=an nc_hb_cmd grenze ) >/dev/null 2>&1; grep -qx "NC_HB_GRENZE='an'" "$NC_CONF"; t $(( $? == 0 )) "grenze an → gespeichert"
+( NC_HB_POS2=vielleicht nc_hb_cmd grenze ) >/dev/null 2>&1; t $(( $? != 0 )) "grenze mit ungültigem Wert → abgelehnt"
+( nc_hb_grenze_free "$G/list.json" "Test" ) >/dev/null 2>&1
+gset '' ''; glist $(( 60 * GB )) $(( 50 * GB )) "50 GB" "20 GB"; ( grun ) >/dev/null 2>&1; [ ! -e "$NC_GRENZE" ]; t $(( $? == 0 )) "ohne Budget keine Sperre"
+eval "$ORIG_OCC"; { [ -f "$T/conf.grenze.bak" ] && cp -p "$T/conf.grenze.bak" "$NC_CONF" || rm -f "$NC_CONF"; }; NC_GRENZE=$T/etc/nextcloud-grenze.tsv
+
 # kein Start ohne Mount
 echo 0 > "$ST/mounted"; : > "$OUT"; : > "$ARGV"; ( export STUB_MOUNT_OK=0; nc_install ) >/dev/null 2>&1; rc=$?
 t $(( rc != 0 )) "update ohne eingehängte Box → abgebrochen"

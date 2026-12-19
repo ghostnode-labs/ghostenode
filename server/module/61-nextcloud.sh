@@ -74,6 +74,7 @@ NC_HB_MNT=${NC_HB_MNT:-/mnt/gnnextcloud}                    # Einhängepunkt der
 NC_STATE=${NC_STATE:-/var/lib/ghostnode/nextcloud.json}
 NC_USAGE=${NC_USAGE:-$(dirname "$NC_STATE")/nextcloud-nutzung.json}   # Belegung + Summe der Quotas (vom 10-Minuten-Abgleich, 0640 root:Web) – keine Namen
 NC_LOG=${NC_LOG:-/var/log/ghostnode-nextcloud.log}
+NC_GRENZE=${NC_GRENZE:-$CONF_DIR/nextcloud-grenze.tsv}   # Zustand der harten Budget-Grenze (0600 root): Kopfzeile + je Konto „Kennung TAB ursprüngliche Quota TAB gesetzte Quota“
 NC_UNIT=ghostnode-nextcloud
 NC_PROJECT=ghostnode-nextcloud
 NC_UNIT_DIR=${NC_UNIT_DIR:-/etc/systemd/system}
@@ -114,7 +115,7 @@ NC_APPS_OFF_NS="NextcloudAnnouncements UpdateNotification Survey_Client Support 
 NC_SYNC_STATE=${NC_SYNC_STATE:-$CONF_DIR/nextcloud-sync.json}   # 0600 root: vom Abgleich deaktivierte Konten (nur die werden wieder aktiviert)
 NC_SYNC_MAX=${NC_SYNC_MAX:-25}                             # mehr Sperren auf einmal → nichts tun (Schutz bei einer fehlerhaften Antwort der Webseite)
 NC_BK_MARK=${NC_BK_MARK:-$(dirname "$NC_STATE")/nc-backup-wartung}   # Wartung kam vom Backup (nach --off gelöscht)
-NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP NC_PUSH NC_APPSTORE_BIS NC_OFFICE NC_OFFICE_HOST NC_OFFICE_APP NC_HAUPTSPEICHER NC_HB_HOST NC_HB_USER NC_HB_SMB NC_HB_APPDATA NC_HB_ALT NC_HB_BUDGET)
+NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP NC_PUSH NC_APPSTORE_BIS NC_OFFICE NC_OFFICE_HOST NC_OFFICE_APP NC_HAUPTSPEICHER NC_HB_HOST NC_HB_USER NC_HB_SMB NC_HB_APPDATA NC_HB_ALT NC_HB_BUDGET NC_HB_GRENZE)
 NC_ENV_VARS=(NC_DB_PASS NC_ADMIN_PASS NC_OIDC_CLIENT_ID NC_OIDC_SECRET)
 
 nc_installed() { [ -f "$NC_CONF" ]; }
@@ -131,6 +132,7 @@ nc_load() {
     [ "${NC_HAUPTSPEICHER:-}" = storagebox ] || NC_HAUPTSPEICHER=lokal
     NC_HB_HOST=${NC_HB_HOST:-}; NC_HB_USER=${NC_HB_USER:-}; NC_HB_SMB=${NC_HB_SMB:-3.1.1}; NC_HB_APPDATA=${NC_HB_APPDATA:-}; NC_HB_ALT=${NC_HB_ALT:-0}
     [[ "${NC_HB_BUDGET:-}" =~ ^[1-9][0-9]{0,17}$ ]] || NC_HB_BUDGET=''   # Cloud-Budget in Bytes (leer = ganze Box)
+    case "${NC_HB_GRENZE:-}" in an|aus) ;; *) NC_HB_GRENZE='' ;; esac   # harte Grenze: leer = an, sobald ein Budget gesetzt ist
     # Werte landen in Mount-Unit, Compose und Prüfbefehlen – auch aus der eigenen Datei nur in strenger Form (sonst leer → Befehle brechen ab)
     [[ "$NC_HB_HOST" =~ ^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$ ]] && [[ "$NC_HB_HOST" != *..* ]] || NC_HB_HOST=''
     [[ "$NC_HB_USER" =~ ^u[0-9]{3,12}-sub[0-9]{1,4}$ ]] || NC_HB_USER=''
@@ -1208,6 +1210,7 @@ nc_sync() {   # nc_sync [auto|jetzt|alle|status] → 0 abgeglichen/nichts zu tun
     if ! (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/nextcloud-oidc.php" liste) > "$tmp/web" 2>/dev/null; then rm -rf "$tmp"; warn "Zugangs-Abgleich: Webseite antwortet nicht – nichts verändert."; return 1; fi
     if ! nc_occ user:list --info --output=json --limit=100000 </dev/null 2>/dev/null | sed -n '/^{/,$p' > "$tmp/nc"; then rm -rf "$tmp"; warn "Zugangs-Abgleich: Nextcloud-Konten nicht lesbar – nichts verändert."; return 1; fi
     nc_usage_write "$tmp/nc" || true   # Belegung + Quotas für Status/Zentrale (aus derselben Kontenliste)
+    nc_hb_grenze "$tmp/nc" || true   # harte Budget-Grenze: bei 100 % keine neuen Uploads, Freigabe unter 98 %
     if [ -s "$NC_SYNC_STATE" ]; then cp "$NC_SYNC_STATE" "$tmp/st"; else echo '{}' > "$tmp/st"; fi
     plan=$(python3 -I -c "$NC_SYNC_PY" "$mode" "$NC_SYNC_MAX" "$NC_ADMIN_NAME" "$tmp") || plan='FEHLER python'
     rm -rf "$tmp"
@@ -1813,8 +1816,8 @@ nc_hb_json() {   # Felder für die Zentrale (nextcloud.json) – keine Geheimnis
     local m=null; nc_hb_on && { nc_hb_mounted && m=true || m=false; }
     local used=null total=null d
     if [ "$m" = true ]; then d=$(nc_hb_df) && read -r used total <<<"$d"; fi
-    printf '"hauptspeicher":"%s","hauptspeicher_eingehaengt":%s,"hauptspeicher_pfad":"%s","hauptspeicher_alte_kopie":%s,"box_belegt":%s,"box_gesamt":%s,"budget":%s' \
-        "$NC_HAUPTSPEICHER" "$m" "$(nc_hb_on && echo "$NC_HB_MNT")" "$([ "${NC_HB_ALT:-0}" = 1 ] && nc_hb_on && echo true || echo false)" "$used" "$total" "${NC_HB_BUDGET:-null}"
+    printf '"hauptspeicher":"%s","hauptspeicher_eingehaengt":%s,"hauptspeicher_pfad":"%s","hauptspeicher_alte_kopie":%s,"box_belegt":%s,"box_gesamt":%s,"budget":%s,"grenze":"%s","budget_gesperrt":%s,"budget_gesperrt_seit":%s' \
+        "$NC_HAUPTSPEICHER" "$m" "$(nc_hb_on && echo "$NC_HB_MNT")" "$([ "${NC_HB_ALT:-0}" = 1 ] && nc_hb_on && echo true || echo false)" "$used" "$total" "${NC_HB_BUDGET:-null}" "$(nc_hb_grenze_on && echo an || echo aus)" "$([ -s "$NC_GRENZE" ] && echo true || echo false)" "$(nc_hb_grenze_seit)"
 }
 nc_hb_df() { timeout 20 df -PB1 "$NC_HB_MNT" 2>/dev/null | awk 'NR==2 && $3 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $2 > 0 {print $3, $2; f=1} END{exit !f}'; }   # „belegt gesamt“ der ganzen Box (Snapshots zählen mit)
 nc_size_parse() {   # nc_size_parse 10T|500G|ganz → Bytes (Basis 1024, wie Nextcloud) bzw. leer für „ganz“; sonst Rückgabe 1
@@ -1870,11 +1873,132 @@ nc_hb_fill_lines() {   # Füllstand der Box (ganz) + Cloud-Budget + Summe der Qu
         lv=$(nc_pct_level "$nb" "$b")
         echo "$lv GhostCloud-Budget: $(nc_hr "$nb") von $(nc_hr "$b") genutzt ($(( nb * 100 / b )) %$([ -z "${NC_HB_BUDGET:-}" ] && echo ', Budget = ganze Box'))"
     elif [[ "$nb" =~ ^[0-9]+$ ]]; then echo "ok GhostCloud genutzt: $(nc_hr "$nb") (kein Budget gesetzt)"; fi
+    if [ -s "$NC_GRENZE" ]; then echo "rot Harte Grenze: Uploads GESPERRT (Budget voll, seit $(date -d "@$(nc_hb_grenze_seit)" '+%d.%m.%Y %H:%M' 2>/dev/null || echo '?')) – Lesen, Herunterladen und Löschen gehen; Freigabe automatisch unter 98 %"
+    elif [ -n "${NC_HB_BUDGET:-}" ] && nc_hb_grenze_on; then echo "ok Harte Grenze: an (keine neuen Uploads ab 100 % des Budgets, Freigabe unter 98 %)"
+    elif [ -n "${NC_HB_BUDGET:-}" ]; then echo "warn Harte Grenze: aus (Budget ist nur eine Warnung) – einschalten: ghostnode nextcloud hauptspeicher grenze an"; fi
     if [[ "$q" =~ ^[0-9]+$ ]]; then
         lv=ok; [ -n "$b" ] && [ "$q" -gt "$b" ] && lv=warn; [ "${unb:-0}" -gt 0 ] 2>/dev/null && [ -n "$b" ] && lv=warn
         echo "$lv Vergebene Quotas: $(nc_hr "$q")$([ -n "$b" ] && echo " für $(nc_hr "$b") Budget$([ "$q" -gt "$b" ] && echo ' – ÜBERBUCHT')")$([ "${unb:-0}" -gt 0 ] 2>/dev/null && echo " · $unb Konto/Konten ohne Grenze")"
     fi
     return 0
+}
+# ---- Harte Budget-Grenze (Besitzerin, 2026-12-19): ab 100 % des GhostCloud-Budgets keine neuen Uploads mehr, bis die Belegung unter 98 % fällt.
+# Weg: Nextcloud-Kontingente über occ – kein schreibgeschützter Datenordner (Nextcloud liefe in Fehler), kein Wartungsmodus (sperrte auch Lesen/Löschen).
+# Jedes aktive Konto (außer dem Notfall-Admin) bekommt als Quota seine aktuelle Belegung (aufgerundet auf ganze MB): Lesen, Herunterladen, Löschen gehen,
+# Hochladen/Anlegen scheitert mit „nicht genug Speicher“; die Standard-Quota (neue Konten) wird auf 1 MB gesetzt. Die ursprünglichen Werte stehen in
+# $NC_GRENZE (0600) und werden bei Freigabe zurückgesetzt – nur wo die Quota noch unser Wert ist (eine Änderung von Hand bleibt). Solange die Sperre
+# gilt, zieht jeder 10-Minuten-Lauf die Quota nach unten, wenn jemand löscht (sonst könnte man das Gelöschte wieder füllen), und sperrt neue Konten.
+# Belege (Nextcloud-Administrationshandbuch, docs.nextcloud.com): Quota-Werte „500 MB“, „5 GB“ (Benutzerverwaltung → Kontingent);
+# occ user:setting UID APP SCHLÜSSEL WERT und „--delete“ (occ_users.html, Beispiel „user:setting layla settings email --delete“);
+# occ config:app:get|set|delete (occ_apps.html, Beispiele „config:app:set files_sharing … --value="yes"“). Der Schlüssel „files quota“ / App-Wert
+# „files default_quota“ steht im Handbuch nicht als occ-Beispiel; er ist der, den Nextcloud selbst für Kontingente nutzt (Benutzerverwaltung) und den
+# dieses Skript schon für „werkzeug quota“ und die Standard-Quota liest. In echt nicht ausprobiert – nur mit Mock-occ getestet.
+nc_hb_grenze_on() { [ -n "${NC_HB_BUDGET:-}" ] && [ "${NC_HB_GRENZE:-}" != aus ]; }   # Standard an, sobald ein Budget gesetzt ist
+nc_hb_grenze_seit() { local v; v=$(sed -n 's/^#seit\t\([0-9]\{1,12\}\)$/\1/p' "$NC_GRENZE" 2>/dev/null | head -n 1); echo "${v:-null}"; }
+nc_grenze_log() { printf '%s [grenze] %s\n' "$(date '+%F %T')" "$*" >> "$NC_LOG" 2>/dev/null || true; }
+NC_GRENZE_PY='import json, re, sys
+try: d = json.load(open(sys.argv[1]))
+except Exception: raise SystemExit(1)
+if not isinstance(d, dict): raise SystemExit(1)
+for uid, i in d.items():
+    if not isinstance(i, dict) or i.get("enabled", True) is False or uid == sys.argv[2]: continue
+    if not re.fullmatch(r"[A-Za-z0-9_.@-]{1,64}", uid): print("!\t" + re.sub(r"[^ -~]", "?", uid)[:64]); continue
+    st = i.get("storage") if isinstance(i.get("storage"), dict) else {}
+    u = st.get("used"); u = int(u) if isinstance(u, (int, float)) and not isinstance(u, bool) and u >= 0 else 0
+    q = str(i.get("quota", "default")); q = q if re.fullmatch(r"[0-9A-Za-z .-]{1,24}", q) else "?"
+    print("%s\t%s\t%d" % (uid, q, u))'
+nc_grenze_norm() { local x=${1// /}; echo "${x,,}"; }
+nc_grenze_mb() { local m=$(( ($1 + 1048575) / 1048576 )); [ "$m" -ge 1 ] || m=1; echo "$m"; }   # Bytes → ganze MB, aufgerundet, mindestens 1
+nc_hb_grenze_write() {   # nc_hb_grenze_write STANDARD-QUOTA SEIT – Zustand aus den Feldern ORIG[]/SET[] (Reihenfolge ORDER[]) atomar schreiben
+    local u; install -d -m 0750 "$CONF_DIR"
+    ( umask 077; { printf '#default\t%s\n#seit\t%s\n' "$1" "$2"; for u in "${ORDER[@]}"; do [ -n "${SET[$u]:-}" ] && printf '%s\t%s\t%s\n' "$u" "${ORIG[$u]}" "${SET[$u]}"; done; } > "$NC_GRENZE.tmp" ) \
+        && chmod 600 "$NC_GRENZE.tmp" && mv -f "$NC_GRENZE.tmp" "$NC_GRENZE"
+}
+nc_hb_grenze() {   # nc_hb_grenze KONTENLISTE (occ user:list --info --output=json) – vom 10-Minuten-Lauf; sperrt/hebt auf/zieht nach → 0
+    local list=$1 locked=0 b nb tab rows
+    tab=$'\t'; [ -s "$NC_GRENZE" ] && locked=1
+    b=${NC_HB_BUDGET:-}; nb=$(nc_usage_val belegt)
+    if ! nc_hb_grenze_on; then [ "$locked" = 1 ] && nc_hb_grenze_free "$list" "Schalter aus"; return 0; fi
+    [[ "$nb" =~ ^[0-9]+$ ]] || return 0   # Belegung unbekannt → nichts ändern
+    rows=$(python3 -I -c "$NC_GRENZE_PY" "$list" "$NC_ADMIN_NAME" 2>/dev/null) || { nc_grenze_log "Kontenliste nicht lesbar – Grenze unverändert"; return 0; }
+    if [ "$locked" = 1 ]; then
+        if [ $(( nb * 100 )) -lt $(( b * 98 )) ]; then nc_hb_grenze_free "$list" "Belegung $(nc_hr "$nb") unter 98 % von $(nc_hr "$b")"; return 0; fi
+        nc_hb_grenze_apply "$rows"; return 0
+    fi
+    [ "$nb" -ge "$b" ] || return 0
+    nc_grenze_log "Budget voll: $(nc_hr "$nb") von $(nc_hr "$b") – Uploads werden gesperrt"
+    warn "GhostCloud-Budget voll ($(nc_hr "$nb") von $(nc_hr "$b")): Uploads gesperrt, Lesen/Löschen gehen. Freigabe automatisch unter 98 %."
+    nc_hb_grenze_apply "$rows" new
+}
+nc_hb_grenze_apply() {   # nc_hb_grenze_apply ZEILEN [new] – jedes Konto auf seine Belegung begrenzen (neu sperren, nachziehen, von Hand Geändertes zurücksetzen)
+    local rows=$1 mode=${2:-} line u q used want cur dq seit n_new=0 n_t=0 n_r=0 raw v tab=$'\t'
+    declare -A ORIG=() SET=(); local -a ORDER=()
+    if [ "$mode" = new ]; then
+        dq=$(nc_occ config:app:get files default_quota </dev/null 2>/dev/null | head -n 1) || dq=''
+        [[ "$dq" =~ ^[0-9A-Za-z\ .]{1,24}$ ]] || dq=-
+        seit=$(date +%s); nc_hb_grenze_write "$dq" "$seit"   # zuerst der ursprüngliche Standardwert, dann erst ändern
+        nc_run_log nc_occ config:app:set files default_quota --value="1 MB" </dev/null || warn "Standard-Quota nicht auf 1 MB gesetzt – Protokoll: $NC_LOG"
+    else
+        dq=$(sed -n 's/^#default\t//p' "$NC_GRENZE" | head -n 1); seit=$(sed -n 's/^#seit\t//p' "$NC_GRENZE" | head -n 1)
+        while IFS=$'\t' read -r u raw v; do case "$u" in '#'*|'') ;; *) ORDER+=("$u"); ORIG[$u]=$raw; SET[$u]=$v ;; esac; done < "$NC_GRENZE"
+    fi
+    while IFS=$'\t' read -r u q used; do
+        [ -n "$u" ] || continue
+        if [ "$u" = '!' ]; then nc_grenze_log "Konto mit ungewöhnlicher Kennung übersprungen: $q"; continue; fi
+        want="$(nc_grenze_mb "$used") MB"
+        if [ -z "${SET[$u]:-}" ]; then   # neu sperren: ursprüngliche Quota (roh gespeichert) merken, DANN setzen
+            raw=$(nc_occ user:setting -- "$u" files quota </dev/null 2>/dev/null | head -n 1) || raw=''
+            [[ "$raw" =~ ^[0-9A-Za-z\ .]{1,24}$ ]] || raw=-
+            ORDER+=("$u"); ORIG[$u]=$raw; SET[$u]=$want
+            ( umask 077; printf '%s\t%s\t%s\n' "$u" "$raw" "$want" >> "$NC_GRENZE" )
+            nc_run_log nc_occ user:setting -- "$u" files quota "$want" </dev/null || nc_grenze_log "Quota für Konto $u nicht gesetzt"
+            n_new=$((n_new + 1))
+        elif [ "$(nc_grenze_norm "$q")" != "$(nc_grenze_norm "${SET[$u]}")" ]; then   # von Hand geändert → zurück auf die Sperre
+            SET[$u]=$want; nc_run_log nc_occ user:setting -- "$u" files quota "$want" </dev/null || nc_grenze_log "Quota für Konto $u nicht gesetzt"
+            n_r=$((n_r + 1))
+        elif [ "${want% MB}" -lt "${SET[$u]% MB}" ]; then   # jemand hat gelöscht → Quota nachziehen
+            SET[$u]=$want; nc_run_log nc_occ user:setting -- "$u" files quota "$want" </dev/null || nc_grenze_log "Quota für Konto $u nicht gesetzt"
+            n_t=$((n_t + 1))
+        fi
+    done <<<"$rows"
+    nc_hb_grenze_write "$dq" "$seit"
+    [ "$n_new$n_t$n_r" = 000 ] || nc_grenze_log "Sperre: $n_new Konten gesperrt, $n_t nachgezogen, $n_r zurückgesetzt"
+    nc_state
+    return 0
+}
+nc_hb_grenze_free() {   # nc_hb_grenze_free KONTENLISTE GRUND – ursprüngliche Quotas zurück (nur wo noch unser Wert), Standard-Quota zurück
+    local list=$1 why=$2 rows u raw v cur q used dq left=0 now=0 back=0 tab=$'\t'
+    declare -A ORIG=() SET=() CUR=(); local -a ORDER=()
+    rows=$(python3 -I -c "$NC_GRENZE_PY" "$list" "$NC_ADMIN_NAME" 2>/dev/null) || { nc_grenze_log "Freigabe: Kontenliste nicht lesbar – Sperre bleibt"; return 1; }
+    while IFS=$'\t' read -r u q used; do [ -n "$u" ] && CUR[$u]=$q; done <<<"$rows"
+    dq=$(sed -n 's/^#default\t//p' "$NC_GRENZE" | head -n 1)
+    while IFS=$'\t' read -r u raw v; do case "$u" in '#'*|'') ;; *) ORDER+=("$u"); ORIG[$u]=$raw; SET[$u]=$v ;; esac; done < "$NC_GRENZE"
+    for u in "${ORDER[@]}"; do
+        if [ -z "${CUR[$u]+x}" ] || [ "$(nc_grenze_norm "${CUR[$u]}")" != "$(nc_grenze_norm "${SET[$u]}")" ]; then SET[$u]=''; now=$((now + 1)); continue; fi   # Konto weg/deaktiviert oder von Hand geändert → nicht anfassen
+        if [ "${ORIG[$u]}" = - ]; then nc_run_log nc_occ user:setting --delete -- "$u" files quota </dev/null; else nc_run_log nc_occ user:setting -- "$u" files quota "${ORIG[$u]}" </dev/null; fi \
+            && { SET[$u]=''; back=$((back + 1)); } || left=$((left + 1))
+    done
+    if [ "$left" -gt 0 ]; then   # nicht alles zurück → Sperre bleibt (nur die offenen Konten), nächster Lauf versucht es wieder
+        nc_hb_grenze_write "$dq" "$(nc_hb_grenze_seit)"; nc_grenze_log "Freigabe unvollständig: $left Konten nicht zurückgesetzt – nächster Versuch in 10 Minuten"
+        warn "GhostCloud-Grenze: Freigabe unvollständig ($left Konten) – nächster Versuch in 10 Minuten."; nc_state; return 1
+    fi
+    cur=$(nc_occ config:app:get files default_quota </dev/null 2>/dev/null | head -n 1) || cur=''
+    if [ "$(nc_grenze_norm "$cur")" = 1mb ]; then   # nur wenn die Standard-Quota noch unser Wert ist
+        if [ "$dq" = - ] || [ -z "$dq" ]; then nc_run_log nc_occ config:app:delete files default_quota </dev/null; else nc_run_log nc_occ config:app:set files default_quota --value="$dq" </dev/null; fi \
+            || { nc_grenze_log "Freigabe: Standard-Quota nicht zurückgesetzt – nächster Versuch in 10 Minuten"; nc_state; return 1; }
+    fi
+    rm -f "$NC_GRENZE"
+    nc_grenze_log "Sperre aufgehoben ($why): $back Quotas zurückgesetzt, $now von Hand geändert/verschwunden (unberührt)"
+    ok "GhostCloud-Grenze aufgehoben ($why) – Uploads sind wieder möglich."
+    nc_state
+    return 0
+}
+nc_hb_grenze_now() {   # sofort prüfen (nach „grenze an|aus“): Kontenliste holen, dann wie der 10-Minuten-Lauf
+    local tmp rc=0; tmp=$(mktemp -d)
+    if nc_occ user:list --info --output=json --limit=100000 </dev/null 2>/dev/null | sed -n '/^{/,$p' > "$tmp/nc" && [ -s "$tmp/nc" ]; then
+        nc_usage_write "$tmp/nc" || true; nc_hb_grenze "$tmp/nc" || rc=1
+    else warn "Nextcloud-Konten nicht lesbar (läuft Nextcloud?) – die Grenze wird im nächsten 10-Minuten-Lauf geprüft."; rc=1; fi
+    rm -rf "$tmp"; return "$rc"
 }
 nc_hb_mount_text() {   # systemd-Mount der Storage Box (SMB 3.x, verschlüsselt mit seal) – Zugang nur über die credentials-Datei
     cat <<EOF
@@ -1990,7 +2114,7 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
                 echo "          Hetzner Console → Storage Box → Snapshots: automatische Snapshots einschalten (z. B. täglich, 14 behalten)."
                 [ "$NC_HB_ALT" = 1 ] && echo "  Alte lokale Kopie (Stand vor dem Umzug): $NC_DATA/data – nach Prüfung: ghostnode nextcloud hauptspeicher alte-kopie-loeschen"
                 while read -r lv txt; do echo "  $([ "$lv" = rot ] && echo '⛔ ')$([ "$lv" = warn ] && echo '⚠ ')$txt"; done < <(nc_hb_fill_lines)
-                echo "  Budget ändern: ghostnode nextcloud hauptspeicher budget 10T (oder „ganz“ = ganze Box) · Warnung ab 80 %, rot ab 90 % (Budget und Box)"
+                echo "  Budget ändern: ghostnode nextcloud hauptspeicher budget 10T (oder „ganz“ = ganze Box) · Warnung ab 80 %, rot ab 90 % (Budget und Box) · harte Grenze ab 100 %: ghostnode nextcloud hauptspeicher grenze an|aus"
             else
                 echo "Hauptspeicher von Nextcloud: lokal ($NC_DATA/data)"
                 echo "  Auf eine Storage Box umziehen (EIGENER Sub-Account mit SMB): ghostnode nextcloud hauptspeicher storagebox --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN"
@@ -2093,6 +2217,15 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
             NC_HB_BUDGET=$budget; nc_save; nc_state
             ok "GhostCloud-Budget: $([ -n "$NC_HB_BUDGET" ] && nc_hr "$NC_HB_BUDGET" || echo 'ganze Box') – Warnung ab 80 %, rot ab 90 % (gemessen: von Nextcloud genutzter Platz, alle 10 Minuten)"
             return 0 ;;
+        grenze)   # ghostnode nextcloud hauptspeicher grenze [an|aus] – harte Budget-Grenze (Standard an, sobald ein Budget gesetzt ist)
+            a=${NC_HB_POS2:-}
+            case "$a" in
+                '') echo "Harte Budget-Grenze: $(nc_hb_grenze_on && echo 'an' || echo 'aus')$([ -z "$NC_HB_BUDGET" ] && echo ' (kein Budget gesetzt – ghostnode nextcloud hauptspeicher budget 10T)')$([ -s "$NC_GRENZE" ] && echo ' · Uploads sind GERADE GESPERRT')"; return 0 ;;
+                an|aus) NC_HB_GRENZE=$a; nc_save; nc_state
+                    ok "Harte Budget-Grenze: $a$([ "$a" = an ] && echo ' – ab 100 % des Budgets keine neuen Uploads (Lesen/Löschen gehen), Freigabe unter 98 %; geprüft alle 10 Minuten')"
+                    nc_hb_grenze_now || true; return 0 ;;
+                *) die "Aufruf: ghostnode nextcloud hauptspeicher grenze an|aus" ;;
+            esac ;;
         alte-kopie-loeschen)
             nc_hb_on && [ "$NC_HB_ALT" = 1 ] || die "Keine alte lokale Kopie vorhanden (Hauptspeicher: $NC_HAUPTSPEICHER)."
             nc_hb_guard
@@ -2105,7 +2238,7 @@ nc_hb_cmd() {   # ghostnode nextcloud hauptspeicher [status|storagebox --host=H 
                 || die "Alte Kopie nicht vollständig gelöscht – Protokoll: $NC_LOG"
             NC_HB_ALT=0; nc_save; nc_state
             ok "Alte lokale Kopie gelöscht (Vorschau-Cache bleibt)." ;;
-        *) die "Aufruf: ghostnode nextcloud hauptspeicher [status|storagebox --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN [--smb=3.1.1|3.0] [--budget=10T] [--stdin]|budget 10T|500G|ganz|lokal|alte-kopie-loeschen]" ;;
+        *) die "Aufruf: ghostnode nextcloud hauptspeicher [status|storagebox --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN [--smb=3.1.1|3.0] [--budget=10T] [--stdin]|budget 10T|500G|ganz|grenze an|aus|lokal|alte-kopie-loeschen]" ;;
     esac
 }
 # ---- ☁️ Werkzeuge für die Zentrale (Admin → Server → ☁️ Nextcloud → Werkzeuge): feste occ-Aufgaben, jeder Wert streng geprüft.
@@ -2439,7 +2572,7 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
         office|collabora) nc_office_cmd "${pos[0]:-status}" "${pos[1]:-}" ;;
         appstore|apps) nc_appstore_cmd "${pos[0]:-status}" ;;
         sync|abgleich) nc_installed || die "Nicht eingerichtet."; nc_sync "${pos[0]:-jetzt}" || exit 1 ;;
-        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|hauptspeicher [status|storagebox --host=H --user=U [--budget=10T] [--stdin]|budget 10T|ganz|lokal|alte-kopie-loeschen]|sync [jetzt|alle|status]|push [an|aus|status]|appstore [an [--minuten=N]|aus|status]|werkzeug NAME …|office [an|aus|ersatz|auto an|aus|status|pruefen]]" ;;
+        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|hauptspeicher [status|storagebox --host=H --user=U [--budget=10T] [--stdin]|budget 10T|ganz|grenze an|aus|lokal|alte-kopie-loeschen]|sync [jetzt|alle|status]|push [an|aus|status]|appstore [an [--minuten=N]|aus|status]|werkzeug NAME …|office [an|aus|ersatz|auto an|aus|status|pruefen]]" ;;
     esac
 }
 # <<< gn-nextcloud
