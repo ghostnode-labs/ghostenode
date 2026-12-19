@@ -12,6 +12,7 @@ $root = dirname(__DIR__, 2);
 $tmp = sys_get_temp_dir() . '/gngidfix-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
+session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start();   // CLI: Sitzung vor jeder Ausgabe (Admin-Tab)
 $_SERVER['REMOTE_ADDR'] = '127.0.0.' . random_int(2, 250);
 require $root . '/inc/core/pages.php';
 require_once $root . '/inc/core/security.php';
@@ -52,9 +53,10 @@ t(nx_auth($tokNew)['vrc_id'] === $V['new'], 'Sperre aufgehoben: Token wieder ok'
 // Lesefehler → 503 (fail closed): gid_merges-Abfrage scheitert, wenn die Tabelle fehlt
 $reset();
 $GLOBALS['__nx_pban'] = [];
-$nc->exec('ALTER TABLE accounts RENAME TO accounts_x');
+$ren = fn(string $x, string $y) => $nc->mysql ? $nc->rawExec('RENAME TABLE `' . $nc->prefix . $x . '` TO `' . $nc->prefix . $y . '`') : $nc->exec('ALTER TABLE ' . $x . ' RENAME TO ' . $y);   // MySQL: Präfix nx_
+$ren('accounts', 'accounts_x');
 $code = 0; try { nx_auth($tokNew); } catch (NxLinkError $e) { $code = $e->status; } catch (Throwable $e) { $code = -1; }
-$nc->exec('ALTER TABLE accounts_x RENAME TO accounts');
+$ren('accounts_x', 'accounts');
 t($code === 503, 'Lesefehler bei der Sperrenprüfung → 503 (fail closed)');
 $reset();
 
@@ -85,11 +87,77 @@ t(err(fn() => nc_mod($M, 'ban', ['vrc_id' => '@' . $ownName]), 'Besitzerin'), 'B
 $Mself = ['vrc_id' => 'gn_' . $U['b'], '_mod' => true, '_nsfw' => false];
 t(err(fn() => nc_mod($Mself, 'ban', ['vrc_id' => '@fxb' . $tag]), 'selbst'), 'sich selbst per Name → abgelehnt');
 t(err(fn() => nc_mod($M, 'ban', ['vrc_id' => '@nichtda' . $tag]), 'nichts gesperrt'), 'unbekannter Name → nichts gesperrt');
-// Admin-Tab Nexus-Sperre per Name
+// Beitrag ohne Eingabe: Autor (Kennung) wird gesperrt, nie als Name gedeutet
+$pp = nc_create(['vrc_id' => $V['solo'], '_mod' => false, '_nsfw' => false], ['text' => 'Hallo fx'])['post'];
+nc_mod($M, 'ban', ['id' => $pp['id'], 'note' => 'Autor']);
+t((int)nc_sanction($V['solo'])['banned'] === 1, 'ohne Eingabe: Autor des Beitrags gesperrt');
+nc_mod($M, 'unban', ['vrc_id' => $V['solo']]);
+
+// ---------- 3b. Name ↔ Kennung: nie die falsche Person (Review 2026-12-19) ----------
+// Benutzername sieht aus wie eine alte 10-stellige VRChat-ID → ohne „@“ Fehler (nicht raten), mit „@“ das Konto
+$legacy = substr('q' . $tag . 'zzzzzzzzz', 0, 10);
+$uL = auth_create($legacy, $PW, $rUse, 'Legacy-Name');
+t(err(fn() => nc_resolve_target($legacy), 'zugleich'), 'Name in Kennungs-Form ohne @ → Fehler statt fremder VRChat-ID');
+t(nc_resolve_target('@' . $legacy)[0] === 'gn_' . $uL, '„@name“ ist immer ein Name');
+// Benutzername „gn_<fremde Nummer>“
+$uG = auth_create('gn_' . $U['c'], $PW, $rUse, 'Täuschung');
+t(err(fn() => nc_resolve_target('gn_' . $U['c']), 'zugleich') && nc_resolve_target('@gn_' . $U['c'])[0] === 'gn_' . $uG, '„gn_N“ als Name eines anderen Kontos → Kennung abgelehnt, @ trifft das Namens-Konto');
+t(nc_resolve_target('gn_' . $U['a']) === ['gn_' . $U['a'], ''], 'gn_-Kennung ohne gleichnamiges Konto bleibt Kennung');
+// Unicode/Groß-Klein: „Ärger…“ und „ärger…“ (SQLite trennt Umlaute) → nicht eindeutig; „ü“ ≠ „u“ (MySQL-Kollation)
+$u1 = auth_create('Ärger' . $tag, $PW, $rUse, 'U1'); $u2 = 0; try { $u2 = auth_create('ärger' . $tag, $PW, $rUse, 'U2'); } catch (Throwable $e) { /* MySQL: eindeutiger Index */ }
+t($u2 ? err(fn() => nc_resolve_target('@ÄRGER' . $tag), 'nicht eindeutig') : nc_resolve_target('@ÄRGER' . $tag)[0] === 'gn_' . $u1, 'Umlaut-Groß/Klein: zwei Konten → nicht eindeutig, eines → genau dieses');
+$um = auth_create('müller' . $tag, $PW, $rUse, 'Mü');
+t(err(fn() => nc_resolve_target('@muller' . $tag), 'nicht gefunden') && nc_resolve_target('@MÜLLER' . $tag)[0] === 'gn_' . $um, '„u“ trifft nie „ü“ (keine Akzent-Gleichheit)');
+// Umbenennung: aufgelöst wird zum Zeitpunkt; Sperre hängt an gn_<Konto>, nicht am Namen
+nc_mod($M, 'ban', ['vrc_id' => '@müller' . $tag]);
+$db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute(['neu' . $tag, $um]);
+t((int)nc_sanction('gn_' . $um)['banned'] === 1 && err(fn() => nc_resolve_target('@müller' . $tag), 'nicht gefunden'), 'Umbenennung: Sperre bleibt an der Person, alter Name trifft niemanden');
+nc_mod($M, 'unban', ['vrc_id' => 'gn_' . $um]);
+// gelöschtes Konto: Name trifft niemanden mehr
+$ux = auth_create('weg' . $tag, $PW, $rUse, 'Weg'); $db->prepare('DELETE FROM users WHERE id = ?')->execute([$ux]);
+t(err(fn() => nc_resolve_target('@weg' . $tag), 'nicht gefunden'), 'gelöschtes Konto: Name nicht gefunden');
+// Dienst-/Bot-Konto nie per Name
+$us = auth_create('bot' . $tag, $PW, $rUse, 'Bot');
+if (in_array('service_account', db_columns($db, 'users'), true)) { $db->prepare('UPDATE users SET service_account = 1 WHERE id = ?')->execute([$us]); t(err(fn() => nc_resolve_target('@bot' . $tag), 'Dienst'), 'Dienst-/Bot-Konto: per Name abgelehnt'); }
+set_setting('nexus_service_uid', (string)$U['dup1']);
+t(err(fn() => nc_resolve_target('@fxdup1' . $tag), 'Dienst'), 'VRChat-Dienstkonto der 18+-Prüfung: per Name abgelehnt');
+set_setting('nexus_service_uid', '0');
+
+// ---------- 3c. Raum-Sperre per Name (rm_mod) ----------
+rm_seed();
+$Lr = rm_list($M); $Rm = []; foreach ($Lr['servers'][0]['channels'] as $ch) $Rm[$ch['slug']] = $ch['id'];
+rm_mod($M, $Rm['hilfe'], 'ban', ['vrc_id' => '@' . $uA, 'note' => 'Raumtest']);
+t((int)rm_sanction(0, 'gn_' . $U['a'])['banned'] === 1 && (int)rm_sanction(0, $V['new'])['banned'] === 1, 'Raum-Sperre per @name: gn_<Konto> und verbundene VRChat-ID gesperrt');
+$au = rm_db()->query("SELECT target, detail FROM comm_audit WHERE server_id = 0 ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+t(is_array($au) && $au['target'] === 'gn_' . $U['a'] && strpos((string)$au['detail'], $uA) !== false, 'Raum-Protokoll: Ziel gn_<Konto>, Eingabe + Name im Detail');
+rm_mod($M, $Rm['hilfe'], 'unban', ['vrc_id' => '@' . $uA]);
+t((int)rm_sanction(0, $V['new'])['banned'] === 0, 'Raum-Sperre per @name aufgehoben');
+t(err(fn() => rm_mod($M, $Rm['hilfe'], 'ban', ['vrc_id' => '@' . $ownName]), 'Besitzerin'), 'Raum: Besitzerin per Name → abgelehnt');
+t(err(fn() => rm_mod($Mself, $Rm['hilfe'], 'ban', ['vrc_id' => '@fxb' . $tag])), 'Raum: sich selbst per Name → abgelehnt');
+t(err(fn() => rm_mod($M, $Rm['hilfe'], 'ban', ['vrc_id' => '@nichtda' . $tag]), 'nichts gesperrt'), 'Raum: unbekannter Name → nichts gesperrt');
+
+// ---------- 3d. Admin-Tab Nexus-Sperre per Name ----------
+$ownRow = user_load($ownerId);
+$_SESSION['auth'] = ['uid' => $ownerId, 'version' => (int)$ownRow['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($ownerId, false)];
+t(current_user(true) !== null, 'Admin (Besitzerin) angemeldet');
 nx_db()->prepare('UPDATE nexus_accounts SET banned = 0 WHERE vrc_id = ?')->execute([$V['new']]);
 try { admin_nexus_post('nx_ban', ['vrc_id' => '@' . $uA]); } catch (Throwable $e) { echo "  (admin: " . $e->getMessage() . ")\n"; }
-t(nc_person_banned($V['new']) || (int)nx_account($V['new'])['banned'] === 1, 'Admin-Nexus-Sperre per @name trifft die verbundene VRChat-ID');
+t((int)nx_account($V['new'])['banned'] === 1 && (int)nx_account($V['old'])['banned'] === 1, 'Admin-Nexus-Sperre per @name trifft alle VRChat-IDs der Person');
+admin_nexus_post('nx_unban', ['vrc_id' => $V['old']]);
+t((int)nx_account($V['new'])['banned'] === 0 && (int)nx_account($V['old'])['banned'] === 0, 'Entsperren über EINE Kennung hebt die Sperre der ganzen Person auf');
 t(err(fn() => admin_nexus_post('nx_ban', ['vrc_id' => '@nichtda' . $tag]), 'nicht gefunden'), 'Admin: unbekannter Name → Fehler');
+t(err(fn() => admin_nexus_post('nx_ban', ['vrc_id' => '@fxdup2' . $tag]), 'kein Nexus-Konto'), 'Admin: Person ohne Nexus-Konto → Hinweis, nichts geändert');
+t(err(fn() => admin_nexus_post('nx_ban', ['vrc_id' => '@' . $ownName]), 'Besitzerin'), 'Admin: Besitzerin per Name → abgelehnt');
+// zweiter Admin (Rolle 1, nicht Besitzerin) darf die Besitzerin nicht, und niemanden mit gleich hoher Rolle
+$Vown = $vid('e'); nx_account_ensure($Vown, 'Own', 'test'); vrc_save_account($ownerId, ['id' => $Vown, 'displayName' => 'Own'], ['auth' => 'x']);
+$r2 = user_load($root2);
+$_SESSION['auth'] = ['uid' => $root2, 'version' => (int)$r2['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($root2, false)];
+current_user(true);
+t(err(fn() => admin_nexus_post('nx_ban', ['vrc_id' => $Vown]), 'Besitzerin'), 'Admin: VRChat-ID der Besitzerin (über gn_) → abgelehnt');
+$Vr2 = $vid('f'); nx_account_ensure($Vr2, 'R2', 'test'); vrc_save_account($root2, ['id' => $Vr2, 'displayName' => 'R2'], ['auth' => 'x']);
+t(err(fn() => admin_nexus_post('nx_ban', ['vrc_id' => $Vr2]), 'selbst'), 'Admin: eigene (auch verbundene) Kennung → abgelehnt');
 
+$root3 = auth_create('fxroot3' . $tag, $PW, 1, 'Dritter Admin'); $Vr3 = $vid('9'); nx_account_ensure($Vr3, 'R3', 'test'); vrc_save_account($root3, ['id' => $Vr3, 'displayName' => 'R3'], ['auth' => 'x']);
+t(err(fn() => admin_nexus_post('nx_ban', ['vrc_id' => $Vr3]), 'gleich hohe') && (int)nx_account($Vr3)['banned'] === 0, 'Admin: gleich hohe Rolle (über die VRChat-ID) → abgelehnt');
 echo "\n$n Tests, $fails Fehler\n";
 exit($fails ? 1 : 0);
