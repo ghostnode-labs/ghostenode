@@ -67,9 +67,20 @@ function nc_person_ids(string $id): array {
             $r[] = strtolower(trim(setting('vrc_last_' . $uid)));
             return $r;
         };
+        // Gelöschte Konten (gid_forget_user, Review 2026-12-19): ihre Zuordnung steht mit user_id = 0 und alter gn_id in gid_merges – so wird sie nie
+        // einem neuen Konto zugeschrieben, das dieselbe Nummer bekommt (MySQL AUTO_INCREMENT nach Neustart/Umzug). gn_<K> zählt nur, solange es Konto K nicht gibt.
+        $alive = function (int $uid): bool { $st = site_db()->prepare('SELECT COUNT(*) FROM users WHERE id = ?'); $st->execute([$uid]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n > 0; };
+        $gone = fn(string $gn): array => array_map(fn($v) => strtolower(trim((string)$v)), $col('SELECT DISTINCT vrc_id FROM gid_merges WHERE user_id = 0 AND gn_id = ?', $gn));
         if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $id, $m)) {
             $out = array_merge($out, $vids((int)$m[1]));
+            if (($gv = $gone($id)) && !$alive((int)$m[1])) $out = array_merge($out, $gv);
         } else {
+            foreach ($col('SELECT DISTINCT gn_id FROM gid_merges WHERE user_id = 0 AND LOWER(vrc_id) = ?', $id) as $g) {
+                $g = strtolower((string)$g);
+                if (!preg_match('/^gn_([1-9][0-9]{0,9})$/', $g, $gm)) continue;
+                if (!$alive((int)$gm[1])) $out[] = $g;   // Nummer neu vergeben → nur die VRChat-IDs der gelöschten Person, nie das neue Konto
+                $out = array_merge($out, $gone($g));
+            }
             $uids = [];
             foreach (['SELECT DISTINCT user_id FROM accounts WHERE LOWER(vrc_id) = ?', 'SELECT DISTINCT gn_uid FROM nexus_devices WHERE LOWER(vrc_id) = ? AND gn_uid > 0', 'SELECT DISTINCT user_id FROM gid_merges WHERE LOWER(vrc_id) = ?'] as $sql)
                 foreach ($col($sql, $id) as $u) if ((int)$u > 0) $uids[(int)$u] = true;

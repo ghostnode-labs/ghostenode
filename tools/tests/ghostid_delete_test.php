@@ -30,7 +30,7 @@ $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['DelUse' . $tag]);
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rUse, 'community.use']);
 $mk = fn(string $k) => auth_create('gd' . $k . $tag, $PW, $rUse, 'Del ' . $k);
 $link = fn(int $u, string $v) => vrc_save_account($u, ['id' => $v, 'displayName' => 'VR'], ['auth' => 'x']);
-$rows = function (int $u) use ($nc): array { $s = $nc->prepare('SELECT vrc_id, snapshot FROM gid_merges WHERE user_id = ?'); $s->execute([$u]); return $s->fetchAll(PDO::FETCH_ASSOC); };
+$rows = function (int $u) use ($nc): array { $s = $nc->prepare('SELECT vrc_id, snapshot, user_id FROM gid_merges WHERE user_id = ? OR (user_id = 0 AND gn_id = ?)'); $s->execute([$u, 'gn_' . $u]); return $s->fetchAll(PDO::FETCH_ASSOC); };   // gelöschte Konten: user_id = 0, alte gn_id
 $del = fn(int $u) => me_delete(user_load($u), 'gd' . ($GLOBALS['K'][$u] ?? '') . $GLOBALS['tag'], $GLOBALS['PW']);
 $K = [];
 $M = ['vrc_id' => $vid('7'), '_mod' => true, '_nsfw' => false];
@@ -59,6 +59,7 @@ $allEmpty = true; foreach ($r as $x) if (strpos((string)$x['snapshot'], 'privat'
 t($allEmpty && !preg_match('/gn_posts/', json_encode($r)), 'mit Sperre: snapshot enthält keine Daten mehr');
 t(setting('vrc_last_' . $b) === '', 'mit Sperre: vrc_last entfernt');
 t(in_array('gn_' . $b, nc_person_ids($vb), true), 'Zuordnung wirkt weiter (gn_<Konto> gehört zur VRChat-ID)');
+t(count(array_filter($r, fn($x) => (int)$x['user_id'] !== 0)) === 0, 'mit Sperre: behaltene Zeilen tragen user_id = 0 (keiner neuen Konto-Nummer zuordenbar)');
 
 // ---------- 3. Umgehung: neu anlegen mit gleicher VRChat-ID während der Sperre ----------
 $b2 = $mk('b2'); $K[$b2] = 'b2';
@@ -92,6 +93,58 @@ $f = $mk('f'); $vf = $vid('f'); $link($f, $vf); $seed($f, $vf);
 $ex = me_export(user_load($f));
 t(isset($ex['ghostid_links']) && count($ex['ghostid_links']) >= 1 && $ex['ghostid_links'][0]['vrc_id'] === $vf, 'Export enthält die gid_merges-Zeilen des eigenen Kontos');
 t(!str_contains(json_encode($ex['ghostid_links']), $vd), 'Export enthält nichts fremdes');
+
+// ---------- 7. GhostNode-Bann (bans.php) zählt ebenfalls ----------
+$gban = function (string $kind, string $value) use ($db): int {
+    $db->prepare("INSERT INTO bans (label, category, reason, kind, start_at, state, created) VALUES ('Test', 'other', 'Testgrund', 'perm', ?, 'active', ?)")->execute([time(), time()]);
+    $id = (int)$db->lastInsertId();
+    $db->prepare('INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, ?, ?, ?)')->execute([$id, $kind, $value, time()]);
+    return $id;
+};
+$h = $mk('h'); $K[$h] = 'h'; $vh = $vid('1'); $link($h, $vh);
+$bh = $gban('user', (string)$h);
+t(gid_person_sanctioned('gn_' . $h), 'GhostNode-Bann am Konto zählt als Sperre');
+$del($h);
+t(count($rows($h)) >= 1 && in_array('gn_' . $h, nc_person_ids($vh), true), 'GhostNode-Bann (Konto): Zuordnung bleibt nach dem Löschen');
+gid_orphans_cron();
+t(count($rows($h)) >= 1, 'GhostNode-Bann aktiv: Aufgabe lässt die Zuordnung stehen');
+$db->prepare("UPDATE bans SET state = 'lifted' WHERE id = ?")->execute([$bh]);
+gid_orphans_cron();
+t(count($rows($h)) === 0, 'GhostNode-Bann aufgehoben: Aufgabe entfernt die Zuordnung');
+$i = $mk('i'); $K[$i] = 'i'; $vi = $vid('2'); $link($i, $vi);
+$bi = $gban('vrc', $vi);
+$del($i);
+t(count($rows($i)) >= 1, 'GhostNode-Bann an der VRChat-ID: Zuordnung bleibt');
+$db->prepare("UPDATE bans SET state = 'lifted' WHERE id = ?")->execute([$bi]);
+gid_orphans_cron();
+t(count($rows($i)) === 0, 'GhostNode-Bann (VRChat-ID) aufgehoben: Zuordnung weg');
+
+// ---------- 8. Konto-Nummer neu vergeben (MySQL AUTO_INCREMENT nach Neustart, Umzug) ----------
+$g = $mk('g'); $K[$g] = 'g'; $vg = $vid('3'); $link($g, $vg); $seed($g, $vg);
+nc_mod($M, 'ban', ['vrc_id' => $vg, 'note' => 'Reuse']);
+$del($g);
+t(user_load($g) === null && count($rows($g)) >= 1, 'Vorbereitung: Konto gelöscht, Zuordnung (Sperre) bleibt');
+$db->prepare('INSERT INTO users (id, username, display_name, password_hash, role_id) VALUES (?, ?, ?, ?, ?)')->execute([$g, 'gdneu' . $tag, 'Neu', password_hash($PW, PASSWORD_DEFAULT), $rUse]);
+t(!in_array($vg, nc_person_ids('gn_' . $g), true), 'neues Konto mit gleicher Nummer erbt die alte VRChat-Zuordnung nicht');
+t(!in_array('gn_' . $g, nc_person_ids($vg), true) && (int)nc_sanction($vg)['banned'] === 1, 'alte VRChat-ID bleibt gesperrt, zeigt aber nicht auf das neue Konto');
+t((int)nc_sanction('gn_' . $g)['banned'] === 0 && !nc_person_banned('gn_' . $g), 'neues Konto ist nicht mitgesperrt');
+$exn = me_export(user_load($g));
+t(empty($exn['ghostid_links']), 'Export des neuen Kontos enthält nichts vom gelöschten');
+gid_orphans_cron();
+t(count($rows($g)) >= 1, 'Aufgabe: Sperre der gelöschten Person aktiv → Zuordnung bleibt (trotz neu vergebener Nummer)');
+nc_mod($M, 'unban', ['vrc_id' => $vg]);
+gid_orphans_cron();
+$q = $nc->prepare('SELECT COUNT(*) FROM gid_merges WHERE user_id = 0 AND gn_id = ?'); $q->execute(['gn_' . $g]);
+t((int)$q->fetchColumn() === 0, 'Sperre aufgehoben: Aufgabe entfernt die Zuordnung der gelöschten Person');
+
+// ---------- 9. Altbestand: Zeilen eines schon gelöschten Kontos ohne user_id = 0 ----------
+$j = $mk('j'); $vj = $vid('4'); $seed($j, $vj); $db->prepare('DELETE FROM users WHERE id = ?')->execute([$j]);
+$k2 = $mk('k'); $vk = $vid('5'); $seed($k2, $vk); nx_account_ensure($vk, 'K', 'test'); nx_db()->prepare('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?')->execute([$vk]); $db->prepare('DELETE FROM users WHERE id = ?')->execute([$k2]);
+gid_orphans_cron();
+$q = $nc->prepare('SELECT user_id, snapshot FROM gid_merges WHERE gn_id = ?');
+$q->execute(['gn_' . $j]); $rj = $q->fetchAll(PDO::FETCH_ASSOC);
+$q->execute(['gn_' . $k2]); $rk = $q->fetchAll(PDO::FETCH_ASSOC);
+t(!$rj && $rk && (int)$rk[0]['user_id'] === 0 && strpos((string)$rk[0]['snapshot'], 'privat') === false, 'Altbestand: ohne Sperre gelöscht, mit Sperre auf user_id = 0 und ohne snapshot');
 
 echo "\n" . ($fails ? "✘ $fails von $n Tests fehlgeschlagen ($engine)" : "✔ $n Tests bestanden ($engine)") . "\n";
 exit($fails ? 1 : 0);

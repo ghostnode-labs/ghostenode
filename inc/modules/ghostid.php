@@ -302,13 +302,17 @@ function gid_merge_schema(): void { nc_gid_merges_schema(); }
 /**
  * Datenschutz beim Löschen eines Kontos (Datensparsamkeit, Sperre bleibt wirksam):
  *  - gid_merges des Kontos: snapshot (personenbezogene Sicherung) wird geleert, vrc_last_<Konto> entfällt.
- *  - Besteht für eine Kennung der Person eine aktive Sperre/Auszeit (nexus_accounts.banned, comm_sanctions, comm_srv_sanctions), bleibt nur die
- *    Zuordnung Konto ↔ VRChat-ID + Zeitpunkt (berechtigtes Interesse: Bann-Umgehung durch Löschen + Neuanlegen verhindern); sonst wird auch sie gelöscht.
+ *  - Besteht für eine Kennung der Person eine aktive Sperre/Auszeit (nexus_accounts.banned, comm_sanctions, comm_srv_sanctions, GhostNode-Bann
+ *    aus bans.php über ban_links „user“/„alt“/„vrc“), bleibt nur die Zuordnung alte gn_<Konto> ↔ VRChat-ID + Zeitpunkt (berechtigtes Interesse:
+ *    Bann-Umgehung durch Löschen + Neuanlegen verhindern); sonst wird auch sie gelöscht.
+ *  - Review 2026-12-19: behaltene Zeilen bekommen user_id = 0 (gn_id behält die alte Nummer). Sonst würde eine neu vergebene Konto-Nummer
+ *    (MySQL/MariaDB AUTO_INCREMENT nach Neustart älterer Versionen, Umzug SQLite → MySQL) die Zuordnung – und damit die Sperre – erben.
+ *    nc_person_ids wertet user_id = 0 nur über die VRChat-ID bzw. gn_<K> aus, solange es Konto K nicht gibt; me_export sieht sie nie.
  *  - Aufräumen der Zuordnung nach Ablauf: gid_orphans_cron() (Aufgabe „nexusage“). Nur Zeilen des gelöschten Kontos, Backups bleiben unberührt.
- * Aufruf VOR dem Entfernen der VRChat-Verbindung/Geräte. Lesefehler → vorsichtig: Zuordnung bleibt, nur der snapshot wird geleert.
+ * Aufruf VOR dem Entfernen der VRChat-Verbindung/Geräte. Lesefehler → vorsichtig: Zuordnung bleibt (wird später vom Aufräumen geprüft), snapshot leer.
  */
-function gid_person_sanctioned(string $gn): bool {
-    $al = nc_person_ids($gn);   // wirft NcError, wenn sich Sperren nicht prüfen lassen (fail closed)
+function gid_ids_sanctioned(array $al): bool {
+    $al = array_values(array_unique(array_filter(array_map(fn($x) => strtolower(trim((string)$x)), $al), fn($x) => $x !== '' && nx_cid_ok($x))));
     if (!$al) return false;
     $in = implode(',', array_fill(0, count($al), '?')); $db = nc_db(); $now = time();
     foreach ([['SELECT COUNT(*) FROM nexus_accounts WHERE banned <> 0 AND vrc_id IN (' . $in . ')', []],
@@ -317,7 +321,16 @@ function gid_person_sanctioned(string $gn): bool {
         $st = $db->prepare($sql); $st->execute(array_merge($pre, $al)); $n = (int)$st->fetchColumn(); $st->closeCursor();
         if ($n > 0) return true;
     }
+    // GhostNode-Bann (bans.php): Konto (user/alt) oder VRChat-ID (vrc) – Lesefehler werfen (Aufrufer behalten dann die Zuordnung)
+    require_once __DIR__ . '/bans.php';
+    foreach ($al as $x) {
+        if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $x, $m)) { if (ban_active_for('user', (string)(int)$m[1])) return true; }
+        elseif (ban_active_for('vrc', $x)) return true;
+    }
     return false;
+}
+function gid_person_sanctioned(string $gn): bool {
+    return gid_ids_sanctioned(nc_person_ids($gn));   // nc_person_ids wirft NcError, wenn sich Sperren nicht prüfen lassen (fail closed)
 }
 function gid_forget_user(int $uid): void {
     if ($uid <= 0) return;
@@ -328,27 +341,48 @@ function gid_forget_user(int $uid): void {
         $gn = 'gn_' . $uid;
         try {
             $keep = gid_person_sanctioned($gn);
-            if ($keep) foreach (nc_person_ids($gn) as $v) if ($v !== $gn && strncmp($v, 'gn_', 3) !== 0) vrc_link_history_note($uid, $v);   // Zuordnung sichern, bevor Konto/Geräte/vrc_last wegfallen
         } catch (Throwable $e) { error_log('gid_forget_user: ' . $e->getMessage()); $keep = true; }
-        if ($keep) $db->prepare('UPDATE gid_merges SET snapshot = ? WHERE user_id = ?')->execute(['{"verbindung":"frueher"}', $uid]);
-        else $db->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$uid]);
+        if ($keep) {
+            // Zuordnung aus den direkten Quellen sichern, bevor Konto/Geräte/vrc_last wegfallen (auch wenn die Sperrenprüfung gescheitert ist)
+            $v = [strtolower(trim(setting('vrc_last_' . $uid)))];
+            foreach (['SELECT vrc_id FROM accounts WHERE user_id = ?', 'SELECT DISTINCT vrc_id FROM nexus_devices WHERE gn_uid = ?'] as $sql) {
+                try { $st = $db->prepare($sql); $st->execute([$uid]); foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) $v[] = strtolower(trim((string)$x)); $st->closeCursor(); } catch (Throwable $e) { error_log('gid_forget_user: ' . $e->getMessage()); }
+            }
+            foreach (array_unique($v) as $x) if ($x !== '' && nx_uid_ok($x)) vrc_link_history_note($uid, $x);
+            $db->prepare('UPDATE gid_merges SET snapshot = ?, user_id = 0, gn_id = ? WHERE user_id = ?')->execute(['{"verbindung":"frueher"}', $gn, $uid]);
+        } else $db->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$uid]);
         site_db()->prepare('DELETE FROM settings WHERE key = ?')->execute(['vrc_last_' . $uid]);
         $c = &setting_cache(); unset($c['vrc_last_' . $uid]);
     } catch (Throwable $e) { error_log('gid_forget_user: ' . $e->getMessage()); }
 }
-/** Zuordnungen gelöschter Konten entfernen, sobald für die Person keine Sperre/Auszeit mehr besteht (idempotent); gibt die Zahl entfernter Konten zurück */
+/**
+ * Zuordnungen gelöschter Konten entfernen, sobald für die Person keine Sperre/Auszeit mehr besteht (idempotent); gibt die Zahl entfernter Konten zurück.
+ * Auch Altbestand: Zeilen mit user_id eines nicht (mehr) vorhandenen Kontos werden wie bei gid_forget_user behandelt (behalten → user_id = 0).
+ * Lesefehler → nichts löschen.
+ */
 function gid_orphans_cron(): int {
     $n = 0;
     try {
         nc_gid_merges_schema();
-        $uids = nc_db()->query('SELECT DISTINCT user_id FROM gid_merges')->fetchAll(PDO::FETCH_COLUMN);
+        $db = nc_db();
         $st = site_db()->prepare('SELECT COUNT(*) FROM users WHERE id = ?');
-        foreach ($uids as $u) {
-            $u = (int)$u; if ($u <= 0) continue;
-            $st->execute([$u]); $exists = (int)$st->fetchColumn() > 0; $st->closeCursor();
-            if ($exists) continue;
-            try { if (gid_person_sanctioned('gn_' . $u)) continue; } catch (Throwable $e) { continue; }
-            nc_db()->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$u]);
+        $alive = function (int $u) use ($st): bool { $st->execute([$u]); $x = (int)$st->fetchColumn() > 0; $st->closeCursor(); return $x; };
+        foreach ($db->query('SELECT DISTINCT user_id FROM gid_merges WHERE user_id > 0')->fetchAll(PDO::FETCH_COLUMN) as $u) {   // Altbestand
+            $u = (int)$u; if ($u <= 0 || $alive($u)) continue;
+            try { $keep = gid_person_sanctioned('gn_' . $u); } catch (Throwable $e) { continue; }
+            if ($keep) $db->prepare('UPDATE gid_merges SET snapshot = ?, user_id = 0, gn_id = ? WHERE user_id = ?')->execute(['{"verbindung":"frueher"}', 'gn_' . $u, $u]);
+            else { $db->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$u]); $n++; }
+        }
+        foreach ($db->query('SELECT DISTINCT gn_id FROM gid_merges WHERE user_id = 0')->fetchAll(PDO::FETCH_COLUMN) as $g) {
+            $g = strtolower((string)$g);
+            if (!preg_match('/^gn_([1-9][0-9]{0,9})$/', $g, $m)) continue;
+            try {
+                $q = $db->prepare('SELECT DISTINCT vrc_id FROM gid_merges WHERE user_id = 0 AND gn_id = ?'); $q->execute([$g]); $vs = $q->fetchAll(PDO::FETCH_COLUMN); $q->closeCursor();
+                // gibt es die Nummer wieder (neues Konto), zählt nur die gelöschte Person: ihre VRChat-IDs samt deren echten Verbindungen, nie gn_<K> selbst
+                $al = $alive((int)$m[1]) ? array_merge(...array_map(fn($v) => nc_person_ids((string)$v), $vs ?: [])) : nc_person_ids($g);
+                if (gid_ids_sanctioned($al)) continue;
+            } catch (Throwable $e) { continue; }
+            $db->prepare('DELETE FROM gid_merges WHERE user_id = 0 AND gn_id = ?')->execute([$g]);
             $n++;
         }
     } catch (Throwable $e) { error_log('gid_orphans_cron: ' . $e->getMessage()); }
