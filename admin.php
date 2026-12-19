@@ -688,7 +688,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
                 try { require_once __DIR__ . '/inc/modules/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie */ }
                 try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
-                try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen
+                try { require_once __DIR__ . '/inc/modules/ghostid.php'; gid_forget_user($uid); } catch (Throwable $e) { /* Datenschutz: Zuordnung kürzen, Sperren bleiben */ }
+                try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen; VRChat-Verbindung weg wie bei me_delete (Zuordnung sichert gid_forget_user vorher)
                 try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
                 try { require_once __DIR__ . '/inc/modules/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
@@ -754,7 +755,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
                             try { require_once __DIR__ . '/inc/modules/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie */ }
                             try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
-                            try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen
+                            try { require_once __DIR__ . '/inc/modules/ghostid.php'; gid_forget_user($uid); } catch (Throwable $e) { /* Datenschutz: Zuordnung kürzen, Sperren bleiben */ }
+                            try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen; VRChat-Verbindung weg wie bei me_delete (Zuordnung sichert gid_forget_user vorher)
                             try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
                             try { require_once __DIR__ . '/inc/modules/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
                             $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);

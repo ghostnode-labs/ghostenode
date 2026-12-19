@@ -33,6 +33,7 @@ eval "$(sed -n '/^PEL_CONF_VARS=/p; /^PEL_SECRET_VARS=/p; /^pel_installed() {/p;
 eval "$(sed -n '/^pel_sso_auto_on() {/,/^pel_nginx() {/p' "$RSRC" | sed '$d')"
 eval "$(root_func pel_nginx | sed "s#/etc/nginx#$T/nginx#g; s#/etc/letsencrypt#$T/le#g; s#/var/www/letsencrypt#$T/acme#g; s#/proc/net/if_inet6#$T/noipv6#g")"
 mkdir -p "$T/nginx/sites-available" "$T/nginx/sites-enabled" "$T/le/live/panel.example.org"; echo x > "$T/le/live/panel.example.org/fullchain.pem"; echo x > "$T/le/live/panel.example.org/privkey.pem"
+nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 NGX_FAIL=0; nginx() { if [ "${1:-}" = -V ]; then echo "nginx version: x configure arguments: --with-http_sub_module"; return 0; fi; [ "$NGX_FAIL" = 0 ]; }
 install() { command install "$@" 2>/dev/null || true; }   # install -o/-g ohne root
 chown() { :; }

@@ -154,6 +154,8 @@ function task_run(string $id): string {
             $n = nx_cron(20);
             try { require_once APP_ROOT . '/inc/modules/age18acc.php'; $n += acc18_cron(); } catch (Throwable $e) { /* Konto-Freigaben prüft auch jeder Zugriff selbst */ }
             $pp = 0; try { require_once APP_ROOT . '/inc/modules/adultpp.php'; $pp = pp_cron(); } catch (Throwable $e) { /* 🔞 18++: prüft auch jeder Zugriff selbst */ }
+            $gm = 0; try { require_once APP_ROOT . '/inc/modules/ghostid.php'; $gm = gid_orphans_cron(); } catch (Throwable $e) { /* Zuordnungen gelöschter, nicht mehr gesperrter Konten */ }
+            $n += $gm;
             return $n . ' abgelaufene Freigaben aufgeräumt' . ($pp ? ' · ' . $pp . ' weitere Stufe(n) beendet' : '');
         case 'nexuschat':   // 9.9: Chat-Briefkasten – abgelaufene Warte-Einträge, Chiffretexte (30 Tage) und alte Nachrichten
             require_once APP_ROOT . '/inc/modules/chatwait.php';

@@ -46,6 +46,7 @@ useradd() { echo "useradd $*" >> "$LOG"; touch "$T/user-${*: -1}"; }
 install() { local a=() x skip=0; for x in "$@"; do if [ "$skip" = 1 ]; then skip=0; continue; fi; case "$x" in -o|-g) skip=1 ;; *) a+=("$x") ;; esac; done; command install "${a[@]}"; }   # ohne Besitzer (kein root im Test)
 DOVE_VER="2.3.21 (47349e2482)"; dovecot() { [ "$1" = --version ] && echo "$DOVE_VER"; }
 doveconf() { echo "doveconf $*" >> "$LOG"; [ ! -f "$T/dove-bad" ]; }; sievec() { echo "sievec $*" >> "$LOG"; : > "${1%.sieve}.svbin"; }
+nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 nginx() { echo "nginx $*" >> "$LOG"; [ ! -f "$T/nginx-bad" ]; }; nginx_site() { echo "nginx_site $*" >> "$LOG"; grep -v "^$1|" "$CONF_DIR/nginx-sites" > "$CONF_DIR/nginx-sites.tmp" || true; printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" >> "$CONF_DIR/nginx-sites.tmp"; mv "$CONF_DIR/nginx-sites.tmp" "$CONF_DIR/nginx-sites"; }
 openssl() { case "$*" in *"-noout -text"*) cat "$T/cert-names" 2>/dev/null ;; *-checkend*) return 0 ;; *-enddate*) echo "notAfter=Jan  1 00:00:00 2030 GMT" ;; *) command openssl "$@" ;; esac; }
 ss() { case "$*" in *":993"*|*":995"*|*":587"*|*":465"*) [ -f "$T/ports-open" ] && echo LISTEN ;; esac; }

@@ -67,9 +67,20 @@ function nc_person_ids(string $id): array {
             $r[] = strtolower(trim(setting('vrc_last_' . $uid)));
             return $r;
         };
+        // Gelöschte Konten (gid_forget_user, Review 2026-12-19): ihre Zuordnung steht mit user_id = 0 und alter gn_id in gid_merges – so wird sie nie
+        // einem neuen Konto zugeschrieben, das dieselbe Nummer bekommt (MySQL AUTO_INCREMENT nach Neustart/Umzug). gn_<K> zählt nur, solange es Konto K nicht gibt.
+        $alive = function (int $uid): bool { $st = site_db()->prepare('SELECT COUNT(*) FROM users WHERE id = ?'); $st->execute([$uid]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n > 0; };
+        $gone = fn(string $gn): array => array_map(fn($v) => strtolower(trim((string)$v)), $col('SELECT DISTINCT vrc_id FROM gid_merges WHERE user_id = 0 AND gn_id = ?', $gn));
         if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $id, $m)) {
             $out = array_merge($out, $vids((int)$m[1]));
+            if (($gv = $gone($id)) && !$alive((int)$m[1])) $out = array_merge($out, $gv);
         } else {
+            foreach ($col('SELECT DISTINCT gn_id FROM gid_merges WHERE user_id = 0 AND LOWER(vrc_id) = ?', $id) as $g) {
+                $g = strtolower((string)$g);
+                if (!preg_match('/^gn_([1-9][0-9]{0,9})$/', $g, $gm)) continue;
+                if (!$alive((int)$gm[1])) $out[] = $g;   // Nummer neu vergeben → nur die VRChat-IDs der gelöschten Person, nie das neue Konto
+                $out = array_merge($out, $gone($g));
+            }
             $uids = [];
             foreach (['SELECT DISTINCT user_id FROM accounts WHERE LOWER(vrc_id) = ?', 'SELECT DISTINCT gn_uid FROM nexus_devices WHERE LOWER(vrc_id) = ? AND gn_uid > 0', 'SELECT DISTINCT user_id FROM gid_merges WHERE LOWER(vrc_id) = ?'] as $sql)
                 foreach ($col($sql, $id) as $u) if ((int)$u > 0) $uids[(int)$u] = true;
@@ -122,6 +133,46 @@ function nc_can_post(array $who): void {
 }
 function nc_require_mod(array $who): void { if (empty($who['_mod'])) throw new NcError('Nur für Moderatoren.'); }
 function nc_need_nsfw(array $who): void { if (empty($who['_nsfw'])) throw new NcError('NSFW ist für dieses Konto nicht freigegeben (Verified 18+ und NSFW-Schalter nötig).'); }
+/**
+ * Ziel einer Moderation/Sperre: Kennung (usr_… / gn_…) ODER Benutzername des Webseiten-Kontos („@name“ bzw. „name“, Groß/Klein egal).
+ * Ein Name wird serverseitig über users.username zu gn_<Konto> aufgelöst; die bestehende Sperr-Logik (nc_person_ids) erfasst dann alle Kennungen
+ * der Person. Unbekannt/nicht eindeutig → Fehler, es wird nichts gesperrt. → [Kennung, Audit-Hinweis ('' wenn direkt eine Kennung eingegeben wurde)]
+ * Review 2026-12-19: „@…“ ist immer ein Name. Ohne „@“ gilt eine Kennung nur, wenn kein ANDERES Konto genau so heißt (Benutzernamen dürfen wie
+ * „gn_5“ oder eine alte 10-stellige VRChat-ID aussehen) – sonst Fehler statt falscher Person. Namen werden in PHP verglichen (mb_strtolower, wie
+ * roles_su_holders): SQLite-NOCASE kennt nur A–Z, MySQL-Kollationen setzen „ü“ = „u“. Dienst-/Bot-Konten nie per Name.
+ */
+function nc_name_holders(string $name): array {
+    $norm = mb_strtolower($name); $out = [];
+    try {
+        $cols = db_columns(site_db(), 'users'); $svc = in_array('service_account', $cols, true);
+        foreach (site_db()->query('SELECT id, username' . ($svc ? ', service_account' : '') . ' FROM users')->fetchAll(PDO::FETCH_ASSOC) as $r)
+            if (mb_strtolower((string)$r['username']) === $norm) $out[] = $r;
+    } catch (Throwable $e) { error_log('nc_name_holders: ' . $e->getMessage()); throw new NcError('Der Benutzername lässt sich gerade nicht prüfen – nichts gesperrt.'); }
+    return $out;
+}
+function nc_resolve_target(string $in): array {
+    $raw = trim($in);
+    $forced = $raw !== '' && $raw[0] === '@';
+    $name = trim(ltrim($raw, '@'));
+    $id = strtolower($raw);
+    if (!$forced && gid_pub_ok($id) && ($n = nx_cid_norm($id)) !== $id) return [$n, ''];   // öffentliche GhostID-Kennung → gn_<Konto>
+    if (!$forced && $id !== '' && nx_cid_ok($id)) {
+        foreach (nc_name_holders($raw) as $h)   // gleichnamiges ANDERES Konto → nicht raten
+            if (!preg_match('/^gn_([1-9][0-9]{0,9})$/', $id, $m) || (int)$m[1] !== (int)$h['id'])
+                throw new NcError('„' . mb_substr($raw, 0, 40) . '“ ist zugleich eine Kennung und ein Benutzername – für den Namen „@' . mb_substr($raw, 0, 40) . '“ eingeben. Nichts gesperrt.');
+        return [$id, ''];
+    }
+    if ($name === '' || mb_strlen($name) > 64 || !preg_match('/^[\p{L}\p{N}_.\-]+$/u', $name)) throw new NcError('Ungültige Kennung oder Benutzername – nichts gesperrt.');
+    $rows = nc_name_holders($name);
+    if (!$rows) throw new NcError('Benutzername „' . mb_substr($name, 0, 40) . '“ nicht gefunden – nichts gesperrt.');
+    if (count($rows) > 1) throw new NcError('Benutzername „' . mb_substr($name, 0, 40) . '“ ist nicht eindeutig – bitte die Kennung (usr_… / gn_…) angeben. Nichts gesperrt.');
+    $uid = (int)$rows[0]['id'];
+    if ($uid <= 0) throw new NcError('Benutzername „' . mb_substr($name, 0, 40) . '“ nicht gefunden – nichts gesperrt.');
+    if (!empty($rows[0]['service_account']) || (function_exists('nx_service_uid') && nx_service_uid() === $uid))
+        throw new NcError('„' . mb_substr($name, 0, 40) . '“ ist ein Dienst-/Bot-Konto – per Name nicht sperrbar, bitte die Kennung angeben. Nichts gesperrt.');
+    $gn = 'gn_' . $uid;
+    return [$gn, 'Eingabe „' . mb_substr($raw, 0, 40) . '“ → ' . $gn . ' (' . (string)$rows[0]['username'] . ')'];
+}
 function nc_cut(string $s, int $n): string { return mb_substr(trim(str_replace("\r", '', $s)), 0, $n); }
 /** 9.2: Fediverse (ActivityPub) über Änderungen informieren – Create/Update/Delete; stört die Community-Aktion nie */
 function nc_ap(int $id, bool $new = false, string $vrc = ''): void {
@@ -510,7 +561,10 @@ function nc_mod(array $who, string $do, array $in): array {
             nw_log($who['vrc_id'], $do === 'media_ok' ? 'Mod: Bild freigegeben' : 'Mod: Bild abgelehnt', $m['owner'], $m['id']);
             break;
         case 'mute': case 'ban': case 'unban':
-            $target = nx_cid_norm((string)($in['vrc_id'] ?? ($p['author'] ?? '')));
+            $via = '';
+            if (trim((string)($in['vrc_id'] ?? '')) !== '') [$target, $via] = nc_resolve_target((string)$in['vrc_id']);   // Kennung oder @Benutzername
+            else $target = strtolower((string)($p['author'] ?? ''));   // Autor des Beitrags (immer eine Kennung, nie ein Name)
+            if ($via !== '') $note = nc_cut($via . ($note !== '' ? ' · ' . $note : ''), 300);   // Protokoll nennt Eingabe + aufgelöste Person
             if (!nx_cid_ok($target)) throw new NcError('Ungültige Kennung.');   // auch GhostID-Konten (gn_…) sanktionierbar
             if (nw_is_owner($target)) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
             if ($target === $who['vrc_id']) throw new NcError('Dich selbst kannst du nicht sperren.');

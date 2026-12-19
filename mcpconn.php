@@ -103,7 +103,7 @@ require_once __DIR__ . '/inc/core/pages.php';
 header('X-Frame-Options: DENY');
 header("Content-Security-Policy: frame-ancestors 'none'");
 header('Cache-Control: no-store');
-header('Referrer-Policy: no-referrer');
+header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen/POST „Origin: null“ → Herkunftsprüfung lehnt ab; nach außen geht weiterhin nichts
 auth_require_setup();
 $err = ''; $req = null;
 $self = 'mcpconn.php?' . http_build_query(['r' => 'authorize'] + array_diff_key($_GET, ['r' => 1]));

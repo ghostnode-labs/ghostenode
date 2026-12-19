@@ -474,8 +474,11 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
         if (!$x || (int)$x['room_id'] !== rm_pid($r)) throw new NcError('Nachricht nicht in diesem Kanal.');
         return $x;
     };
-    $target = function () use ($in, $r, $who, $sid, $base): string {
-        $t = nx_cid_norm((string)($in['vrc_id'] ?? ''));
+    $tvia = '';
+    $target = function () use ($in, $r, $who, $sid, $base, &$tvia, &$note): string {
+        $t = trim((string)($in['vrc_id'] ?? ''));
+        if ($t !== '') { [$t, $tvia] = nc_resolve_target($t); if ($tvia !== '') $note = nc_cut($tvia . ($note !== '' ? ' · ' . $note : ''), 300); }   // Kennung oder @Benutzername
+        $t = nx_cid_norm($t);
         if ($t === '' && !empty($in['id'])) { $x = $r['enc'] ? rm_enc_row((int)$in['id']) : nc_post_row((int)$in['id']); $t = $x ? strtolower((string)$x['author']) : ''; }
         rm_need_above($who, $sid, $t, $base);
         return $t;

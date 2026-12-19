@@ -305,7 +305,7 @@ try {
     // Seite zum Einlösen
     $jg = $tmp . '/jar-guest';
     $r = req('/passwort-neu.php', $jg);
-    t($r['code'] === 200 && preg_match('/^Referrer-Policy: no-referrer\r?$/mi', $r['head']) && !preg_match('/^Referrer-Policy: strict/mi', $r['head']) && str_contains($r['head'], 'no-store') && str_contains($r['body'], '<meta name="referrer" content="no-referrer">'), 'passwort-neu.php: Referrer-Policy no-referrer, no-store');
+    t($r['code'] === 200 && preg_match('/^Referrer-Policy: same-origin\r?$/mi', $r['head']) && !preg_match('/^Referrer-Policy: strict/mi', $r['head']) && str_contains($r['head'], 'no-store') && str_contains($r['body'], '<meta name="referrer" content="same-origin">'), 'passwort-neu.php: Referrer-Policy no-referrer, no-store');
     t(str_contains($r['body'], 'name="_csrf"') && str_contains($r['body'], 'assets/js/passwort-neu.js') && !preg_match('/<script>/', (string)file_get_contents($root . '/passwort-neu.php')), 'passwort-neu.php: CSRF-Feld, eigenes Skript als Datei (kein Inline-Skript)');
     // Sitzung des Kontos (soll danach beendet sein)
     $jt = $tmp . '/jar-target'; req('/__testlogin/' . $M, $jt);

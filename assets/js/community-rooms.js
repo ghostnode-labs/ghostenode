@@ -10,6 +10,11 @@
     var live = document.getElementById('gcLive');
     var S = { servers: [], labels: {}, me: '', server: null, room: null, access: null, items: [], seen: {}, timer: 0 };
 
+    // Dialoge und zusammengesetzte Texte übersetzen, bevor Namen oder Fehlerdetails dazukommen.
+    function tr(text, name) {
+        var label = window.gnT ? window.gnT(text) : text;
+        return name === undefined ? label : label.replace('{name}', function () { return name; });
+    }
     function say(t) { if (live) live.textContent = t || ''; }
     function api(act, data) {
         var fd = new FormData();
@@ -71,7 +76,7 @@
         if (!s) { nav.appendChild(el('p', 'muted', 'Noch kein Server.')); return; }
         if (s.id !== 0) {
             var lv = btn('Server verlassen', function () {
-                if (!window.confirm('Den Server „' + s.name + '“ wirklich verlassen?')) return;
+                if (!window.confirm(tr('Den Server „{name}“ wirklich verlassen?', s.name))) return;
                 return api('room_leave', { server: s.id }).then(function () { S.server = 0; S.room = null; stopTimer(); return load(false); });
             }, 'gr-small');
             nav.appendChild(lv);
@@ -150,7 +155,7 @@
                 else if (s.join_mode === 'invite') row.appendChild(el('span', 'muted', 'Nur mit Einladungscode.'));
                 else if (s.join_mode === 'open') row.appendChild(btn('Beitreten', function () { return api('room_join', { space: s.id }).then(function () { return load(false); }); }, 'btn-gold'));
                 else row.appendChild(btn('Anfrage senden', function () {
-                    var t = window.prompt(s.question || 'Warum möchtest du beitreten? (mindestens 10 Zeichen)', ''); if (t === null) return;
+                    var t = window.prompt(s.question || tr('Warum möchtest du beitreten? (mindestens 10 Zeichen)'), ''); if (t === null) return;
                     return api('room_join', { space: s.id, application: t }).then(function () { return discover(q, list); });
                 }, 'btn-gold'));
                 li.appendChild(row); ul.appendChild(li);
@@ -238,13 +243,13 @@
             if (p.text) li.appendChild(el('p', 'gc-post-t', p.text));
             if (p.media && p.media.length) li.appendChild(el('p', 'muted', '🖼️ ' + p.media.length + ' Bild(er) – nur in der App'));
             var row = el('div', 'gc-row');
-            if (p.own) row.appendChild(btn('🗑 Löschen', function () { if (!window.confirm('Nachricht löschen?')) return; return api('room_delete', { id: p.id }).then(refreshRoom); }, 'gr-small'));
+            if (p.own) row.appendChild(btn('🗑 Löschen', function () { if (!window.confirm(tr('Nachricht löschen?'))) return; return api('room_delete', { id: p.id }).then(refreshRoom); }, 'gr-small'));
             else {
-                if (has(perms, 'manage_messages')) row.appendChild(btn('🗑 Löschen (Moderation)', function () { var n = window.prompt('Grund (optional)', ''); if (n === null) return; return api('room_delete', { id: p.id, note: n }).then(refreshRoom); }, 'gr-small'));
+                if (has(perms, 'manage_messages')) row.appendChild(btn('🗑 Löschen (Moderation)', function () { var n = window.prompt(tr('Grund (optional)'), ''); if (n === null) return; return api('room_delete', { id: p.id, note: n }).then(refreshRoom); }, 'gr-small'));
                 if (has(perms, 'timeout')) row.appendChild(btn('🔇 Stumm', function () { return modPerson(p.author, 'timeout'); }, 'gr-small'));
                 if (has(perms, 'kick') && S.server !== 0) row.appendChild(btn('🚪 Entfernen', function () { return modPerson(p.author, 'kick'); }, 'gr-small'));
                 if (has(perms, 'ban')) row.appendChild(btn('⛔ Sperren', function () { return modPerson(p.author, 'ban'); }, 'gr-small'));
-                row.appendChild(btn('⚑ Melden', function () { var n = window.prompt('Warum meldest du die Nachricht?', ''); if (!n) return; return api('report', { id: p.id, reason: n }); }, 'gr-small'));
+                row.appendChild(btn('⚑ Melden', function () { var n = window.prompt(tr('Warum meldest du die Nachricht?'), ''); if (!n) return; return api('report', { id: p.id, reason: n }); }, 'gr-small'));
             }
             if (has(perms, 'pin') && p.status === 'visible') row.appendChild(btn('📌 Anheften', function () { return api('room_mod', { room: S.room, do: 'pin', id: p.id }).then(renderSide); }, 'gr-small'));
             if (row.childNodes.length) li.appendChild(row);
@@ -252,7 +257,7 @@
         });
     }
     function modPerson(vrc, what) {
-        var note = window.prompt(what === 'timeout' ? 'Auszeit – Minuten (1 bis 40320)' : 'Grund (optional)', what === 'timeout' ? '10' : '');
+        var note = window.prompt(tr(what === 'timeout' ? 'Auszeit – Minuten (1 bis 40320)' : 'Grund (optional)'), what === 'timeout' ? '10' : '');
         if (note === null) return Promise.resolve();
         var d = { room: S.room, do: what, vrc_id: vrc };
         if (what === 'timeout') d.minutes = parseInt(note, 10) || 10; else d.note = note;
@@ -278,13 +283,13 @@
             main.appendChild(el('h4', '', 'Meldungen'));
             if (!rep.length) main.appendChild(el('p', 'muted', 'Keine offenen Meldungen.'));
             var ur = el('ul', 'gc-posts');
-            rep.forEach(function (x) { var li = el('li', 'gc-post'); li.appendChild(el('p', 'gc-post-t', (x.text || '') + ' – Grund: ' + (x.reason || ''))); ur.appendChild(li); });
+            rep.forEach(function (x) { var li = el('li', 'gc-post'); li.appendChild(el('p', 'gc-post-t', (x.text || '') + ' – ' + tr('Grund') + ': ' + (x.reason || ''))); ur.appendChild(li); });
             main.appendChild(ur);
             main.appendChild(el('h4', '', 'Auszeiten und Sperren'));
             if (!san.length) main.appendChild(el('p', 'muted', 'Niemand.'));
             var us = el('ul', 'gc-people');
             san.forEach(function (x) {
-                var li = el('li'); li.appendChild(el('span', '', (x.name || x.vrc_id) + (parseInt(x.banned, 10) ? ' · gesperrt' : ' · Auszeit bis ' + when(parseInt(x.mute_until, 10)))));
+                var li = el('li'); li.appendChild(el('span', '', (x.name || x.vrc_id) + (parseInt(x.banned, 10) ? ' · gesperrt' : ' · ' + tr('Auszeit bis') + ' ' + when(parseInt(x.mute_until, 10)))));
                 li.appendChild(btn('Aufheben', function () { return api('room_mod', { room: S.room, do: 'unban', vrc_id: x.vrc_id }).then(showQueue); }, 'gr-small'));
                 us.appendChild(li);
             });
@@ -344,7 +349,7 @@
             b.appendChild(el('h5', 'gr-grp', g.name));
             var ul = el('ul', 'gc-people');
             g.members.forEach(function (m) {
-                var li = el('li'); li.appendChild(el('span', '', (m.online ? '🟢 ' : '') + (m.name || 'Mitglied') + (m.me ? ' (du)' : '')));
+                var li = el('li'); li.appendChild(el('span', '', (m.online ? '🟢 ' : '') + (m.name || 'Mitglied') + (m.me ? ' ' + tr('(du)') : '')));
                 if (!m.me) {
                     var row = el('span', 'gc-row');
                     if (has(mp, 'timeout')) row.appendChild(btn('🔇', function () { return modPerson(m.vrc_id, 'timeout'); }, 'gr-small', 'Auszeit geben'));
@@ -367,7 +372,7 @@
                 var fc = el('form', 'gc-form gc-inline'); fc.noValidate = true; var cn = field(fc, 'Neue Kategorie', 'grCatN', { max: 40 });
                 fc.appendChild(btn('Anlegen', function () { return api('room_category_save', { server: s.id, name: cn.value }).then(function () { return load(true); }); }, 'gr-small')); fc.addEventListener('submit', function (e) { e.preventDefault(); });
                 b.appendChild(fc);
-                (s.categories || []).forEach(function (c) { var r = el('div', 'gc-row'); r.appendChild(el('span', '', c.name)); r.appendChild(btn('Löschen', function () { if (!window.confirm('Kategorie „' + c.name + '“ löschen? Ihre Kanäle bleiben.')) return; return api('room_category_delete', { server: s.id, id: c.id }).then(function () { return load(true); }); }, 'gr-small')); b.appendChild(r); });
+                (s.categories || []).forEach(function (c) { var r = el('div', 'gc-row'); r.appendChild(el('span', '', c.name)); r.appendChild(btn('Löschen', function () { if (!window.confirm(tr('Kategorie „{name}“ löschen? Ihre Kanäle bleiben.', c.name))) return; return api('room_category_delete', { server: s.id, id: c.id }).then(function () { return load(true); }); }, 'gr-small')); b.appendChild(r); });
                 b.appendChild(el('h5', 'gr-grp', 'Text-Kanal'));
                 var fk = el('form', 'gc-form'); fk.noValidate = true;
                 var kn = field(fk, 'Name', 'grChN', { max: 40 }), kt = field(fk, 'Thema', 'grChT', { max: 200 });
@@ -379,7 +384,7 @@
                 fk.addEventListener('submit', function (e) { e.preventDefault(); });
                 b.appendChild(fk);
                 var cur = curChannel();
-                if (cur && !cur.enc && !cur.legacy) b.appendChild(btn('Kanal „' + cur.name + '“ schließen', function () { if (!window.confirm('Kanal schließen? Nachrichten bleiben gespeichert.')) return; return api('room_channel_delete', { id: cur.id }).then(function () { S.room = null; return load(false); }); }, 'gr-small'));
+                if (cur && !cur.enc && !cur.legacy) b.appendChild(btn(tr('Kanal „{name}“ schließen', cur.name), function () { if (!window.confirm(tr('Kanal schließen? Nachrichten bleiben gespeichert.'))) return; return api('room_channel_delete', { id: cur.id }).then(function () { S.room = null; return load(false); }); }, 'gr-small'));
             }
             if (has(perms, 'manage_roles')) fillRoles(b, s, info);
             if (s.id !== 0 && has(perms, 'manage_server')) {
@@ -387,7 +392,7 @@
                 var fi = el('form', 'gc-form gc-inline'); fi.noValidate = true;
                 var iu = field(fi, 'Nutzungen', 'grInvU', { type: 'number', value: '10' }), id = field(fi, 'Tage', 'grInvD', { type: 'number', value: '7' });
                 var out = el('p', 'gr-code');
-                fi.appendChild(btn('Code erstellen', function () { return api('room_invite', { server: s.id, uses: iu.value || 10, days: id.value || 7 }).then(function (r) { out.textContent = 'Code: ' + r.code; }); }, 'gr-small'));
+                fi.appendChild(btn('Code erstellen', function () { return api('room_invite', { server: s.id, uses: iu.value || 10, days: id.value || 7 }).then(function (r) { out.textContent = tr('Code:') + ' ' + r.code; }); }, 'gr-small'));
                 fi.addEventListener('submit', function (e) { e.preventDefault(); });
                 b.appendChild(fi); b.appendChild(out);
             }
@@ -398,8 +403,8 @@
         var labels = info.labels || S.labels;
         var roles = (info.roles || []).filter(function (r) { return !r.everyone; });
         roles.forEach(function (r) {
-            var row = el('div', 'gc-row'); row.appendChild(el('span', '', r.name + ' (' + r.perm_names.length + ' Rechte)'));
-            row.appendChild(btn('Löschen', function () { if (!window.confirm('Rolle „' + r.name + '“ löschen?')) return; return api('room_role_delete', { server: s.id, id: r.id }).then(function () { return fillAdmin(b, s); }); }, 'gr-small'));
+            var row = el('div', 'gc-row'); row.appendChild(el('span', '', r.name + ' (' + tr(r.perm_names.length + ' Rechte') + ')'));
+            row.appendChild(btn('Löschen', function () { if (!window.confirm(tr('Rolle „{name}“ löschen?', r.name))) return; return api('room_role_delete', { server: s.id, id: r.id }).then(function () { return fillAdmin(b, s); }); }, 'gr-small'));
             b.appendChild(row);
         });
         var f = el('form', 'gc-form'); f.noValidate = true;

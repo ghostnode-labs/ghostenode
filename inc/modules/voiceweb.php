@@ -111,29 +111,56 @@ function vw_blocked(?array $user): string {
     return '';
 }
 
-/** Der eine Kanal des Prototyps: Einstellung voiceweb_channel (voice_channels.id) oder der allgemeine Kanal „GhostNode“ – nur sichtbar, nie 18+ */
-function vw_channel(array $user): array {
+/**
+ * Kanal für den Browser: $want = 0 → Standard (Einstellung voiceweb_channel oder „GhostNode“), sonst genau dieser Kanal (Etappe 4: Kanalbaum).
+ * Immer dieselben Regeln: nicht archiviert, nie 18+ (auch geerbt), am Sprachserver angelegt, und die Kanal-Sicht (ACL) dieses Kontos.
+ */
+function vw_channel(array $user, int $want = 0): array {
     $all = vo_channels_all(false);
-    $want = (int)setting('voiceweb_channel', '0');
+    $explicit = $want > 0;
+    if (!$explicit) $want = (int)setting('voiceweb_channel', '0');
     $c = null;
     foreach ($all as $r) if ($want > 0 ? (int)$r['id'] === $want : ($r['kind'] === 'public' && $r['ref'] === 'lobby')) { $c = $r; break; }
-    if (!$c || (int)$c['archived'] === 1) throw new VwError('Der Sprachraum ist noch nicht eingerichtet (kein Kanal).', 503);
+    if (!$c || (int)$c['archived'] === 1) throw new VwError($explicit ? 'Diesen Kanal gibt es nicht (mehr).' : 'Der Sprachraum ist noch nicht eingerichtet (kein Kanal).', $explicit ? 404 : 503);
+    // Sicht zuerst: für Kanäle ohne Zugang immer dieselbe Antwort – sonst verriete die Fehlermeldung bei frei gewählter ID, ob ein fremder Kanal 18+ oder noch nicht angelegt ist
+    $seen = false;
+    foreach (vo_channels_for($user, 'self')['channels'] as $v) if ((int)$v['id'] === (int)$c['id']) { $seen = true; break; }
+    if (!$seen) throw new VwError('Für diesen Kanal fehlt dir der Zugang.', 403);
     if (vo_is_adult($c, $all)) throw new VwError('Dieser Kanal ist nicht für den Browser freigegeben.', 403);
     if ((int)$c['mumble_id'] < 0) throw new VwError('Der Kanal ist am Sprachserver noch nicht angelegt – bitte später noch einmal.', 503);
-    $vis = vo_channels_for($user, 'self')['channels'];
-    foreach ($vis as $v) if ((int)$v['id'] === (int)$c['id']) return ['id' => (int)$c['id'], 'mumble_id' => (int)$c['mumble_id'], 'name' => (string)$c['name']];
-    throw new VwError('Für diesen Kanal fehlt dir der Zugang.', 403);
+    return ['id' => (int)$c['id'], 'mumble_id' => (int)$c['mumble_id'], 'name' => (string)$c['name']];
+}
+
+/**
+ * Kanalbaum für die Auswahl (Etappe 4): nur Kanäle, die die Webseite DIESER Person freigibt (eigene Sicht „self“, auch für Admins),
+ * nie 18+ (auch geerbt), nicht archiviert, am Sprachserver angelegt. Keine Mumble-IDs, keine Gruppen – nur id, Name, Eltern, Sprech-Recht.
+ * Die Auswahl ist nur eine Anzeige: vw_issue() prüft den gewählten Kanal beim Ausstellen und vw_redeem() beim Einlösen erneut.
+ */
+function vw_channels(array $user): array {
+    if (!vw_ready()) throw new VwError('Der Sprachraum im Browser ist auf dieser Webseite noch nicht eingerichtet.', 503);
+    if (($why = vw_blocked($user)) !== '') throw new VwError($why, 403);
+    $def = 0;
+    try { $def = vw_channel($user)['id']; } catch (VwError $e) { $def = 0; }
+    $rows = [];
+    foreach (vo_channels_for($user, 'self')['channels'] as $c) {
+        if (!empty($c['adult']) || (int)$c['mumble_id'] < 0) continue;
+        $rows[(int)$c['id']] = ['id' => (int)$c['id'], 'parent' => (int)$c['parent'], 'name' => (string)$c['name'], 'can_speak' => (bool)$c['can_speak'], 'default' => (int)$c['id'] === $def];
+    }
+    foreach ($rows as &$r) if ($r['parent'] && !isset($rows[$r['parent']])) $r['parent'] = 0;   // Eltern ausgeblendet → oberste Ebene
+    unset($r);
+    return ['channels' => array_values($rows), 'default' => $def];
 }
 
 // ---------------------------------------------------------------- Ausstellen (Browser, Sitzung)
 
-function vw_issue(array $user): array {
+/** $channel = 0 → Standardkanal, sonst der gewählte Kanal (Etappe 4); gleiche Prüfungen wie immer */
+function vw_issue(array $user, int $channel = 0): array {
     vw_schema();
     if (!vw_ready()) throw new VwError('Der Sprachraum im Browser ist auf dieser Webseite noch nicht eingerichtet.', 503);
     if (($why = vw_blocked($user)) !== '') throw new VwError($why, 403);
     $uid = (int)$user['id'];
     if (nw_rate_over('voiceweb_token|' . $uid, 10)) { vo_audit($uid, 'web_rate', 'Zu viele Web-Sprach-Anfragen'); throw new VwError('Zu viele Verbindungsversuche – bitte eine Minute warten.', 429); }
-    $ch = vw_channel($user);
+    $ch = vw_channel($user, max(0, $channel));
     $now = time();
     $jti = vo_b64u(random_bytes(16));
     $tok = vw_token_make(['v' => 1, 'uid' => $uid, 'ch' => $ch['id'], 'mch' => $ch['mumble_id'], 'iat' => $now, 'exp' => $now + VW_TTL, 'jti' => $jti, 'aud' => vw_aud()], vw_secret('token'));
@@ -173,7 +200,7 @@ function vw_redeem(array $in): array {
     if ($st->rowCount() !== 1) { vo_audit($uid, 'web_denied', 'Token unbekannt, abgelaufen oder schon benutzt'); throw new VwError('Zugang schon benutzt oder abgelaufen – bitte neu verbinden.', 403); }
     $user = user_load($uid);
     if (($why = vw_blocked($user)) !== '') { vo_audit($uid, 'web_denied', $why); throw new VwError($why, 403); }
-    $ch = vw_channel($user);
+    $ch = vw_channel($user, (int)$p['ch']);   // genau der Kanal aus dem Token – erneut geprüft (Sicht, 18+, angelegt)
     if ($ch['id'] !== (int)$p['ch'] || $ch['mumble_id'] !== (int)$p['mch']) { vo_audit($uid, 'web_denied', 'Kanal hat sich geändert'); throw new VwError('Der Kanal hat sich geändert – bitte neu verbinden.', 409); }
     $v = vo_issue($user, ['no_adult' => true]);   // normales gnv1 (Gruppen, ACL, Rate-Limit, Audit wie in der App) – aber nie mit gn_v18
     vo_audit($uid, 'web_connect', 'Sprachraum im Browser: Brücke verbindet zu Kanal #' . $ch['id']);

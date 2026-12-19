@@ -6,6 +6,7 @@
  * ohne Recht ghost18.use, ohne Verified 18+, Ein-Klick-Privat, ohne 2FA UND ohne eigenes GhostVPN-Gerät, ohne Sitzung (API/Bot) → gesperrt;
  * Opt-in nötig (mit Volljährigkeit), Einwilligung je Funktion, Ausschalten/Widerruf gehen immer; Recht nur durch die Besitzerin, nie Gast/„Verified 18+“;
  * Anzeigename nur hinter dem Tor; Kopfzeilen/CSP; Texte der Besitzerin (Grok-JSON); Service-Worker-Ausschluss. Nur Attrappen.
+ * E1: Übersicht/Zentrale nur mit Tor, Fremd-Bereiche nur bei offenem eigenen Tor (auch bei Not-Aus für die Besitzerin nie umgangen), Text-Gruppen.
  *   php tools/tests/ghost18_test.php                    (SQLite in einem Wegwerf-Ordner)
  *   php tools/ci/my.php tools/tests/ghost18_test.php    (Test-MySQL/MariaDB)
  */
@@ -254,8 +255,8 @@ t(!preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $all) && !preg_match('/\son[a-z
 t(str_contains($shell, 'data-no-sitenav') && str_contains($shell, 'noindex'), 'kein Menü-Einschub mit Inline-Code, Meta-Robots noindex');
 $hl = implode("\n", g18_header_list());
 preg_match("/script-src ([^;]+)/", G18_CSP, $sm);
-t(str_contains($hl, 'Cache-Control: no-store') && str_contains($hl, 'X-Robots-Tag: noindex, nofollow') && str_contains($hl, 'Referrer-Policy: no-referrer')
-  && trim($sm[1] ?? '') === "'self'" && str_contains(G18_CSP, "frame-ancestors 'none'") && str_contains(G18_CSP, "object-src 'none'"), 'Kopfzeilen: no-store, noindex, kein Referrer, CSP ohne Inline-Skripte');
+t(str_contains($hl, 'Cache-Control: no-store') && str_contains($hl, 'X-Robots-Tag: noindex, nofollow') && str_contains($hl, 'Referrer-Policy: same-origin') && !str_contains($hl, 'no-referrer')
+  && trim($sm[1] ?? '') === "'self'" && str_contains(G18_CSP, "frame-ancestors 'none'") && str_contains(G18_CSP, "object-src 'none'"), 'Kopfzeilen: no-store, noindex, kein Referrer nach außen (same-origin, sonst Origin: null bei Formularen), CSP ohne Inline-Skripte');
 
 // ---------- Texte der Besitzerin ----------
 $p = g18_text_parse('{"de":{"intro":"<b>Hallo</b> Welt","nope":"x","title":"' . str_repeat('a', 90) . '"},"xx":{}}');
@@ -285,6 +286,111 @@ t(!$missing && str_contains($prompt, 'Minderjährige') && str_contains($prompt, 
   'Grok-Auftrag im Code (g18_text_prompt): DE + EN, alle Schlüssel, harte Grenzen, JSON-Form');
 t(!is_file($root . '/docs/ghost18-grok-prompt.md') && !is_file($root . '/docs/ghost18-plan.md') && !is_file($root . '/docs/regeln18-grok-prompt.md'), 'interne 🔞-Pläne/Grok-Aufträge nicht im öffentlichen Repo');
 
+// ---------- E1: Übersicht & 18+-Zentrale ----------
+require_once $root . '/inc/modules/strip.php';
+require_once $root . '/inc/modules/chat18.php';
+require_once $root . '/inc/modules/oauth.php'; oa_schema();
+set_setting('darkroom_sperre', ''); set_setting(STRIP_ON_SETTING, ''); set_setting('chat18_lock', '0'); set_setting('darkroom_oidc_client', ''); sitenav_service_urls(true);
+$noInline = fn(string $h) => !preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $h) && !preg_match('/\son[a-z]+\s*=/i', $h);
+$areaLinks = ['href="medien.php"', 'href="strip.php"', 'href="chat18.php"', 'darkroom.site.test'];
+$hasAny = fn(string $h) => array_values(array_filter($areaLinks, fn($l) => str_contains($h, $l)));
+$as($A); $uA = user_load($A);
+$ov = g18_render_shell(['me' => $uA, 's' => 'overview', 'consents' => g18_consent_list($A)]);
+t(str_contains($ov, G18_DISPLAY) && str_contains($ov, 'Schnellwege') && str_contains($ov, 'Privat & Not-Aus') && str_contains($ov, 'Not-Aus: aus')
+  && str_contains($ov, 'Ein-Klick-Privat: aus') && str_contains($ov, 'Zwei-Faktor dieser Anmeldung') && str_contains($ov, 'g18.php?s=zentrale') && str_contains($ov, 'Verified 18+'),
+  'Übersicht hinter dem Tor: Status (Opt-in, Verified 18+, zweiter Faktor, Einwilligungen), Privat & Not-Aus, Schnellwege');
+t(str_contains($ov, '[[Platzhalter: status_hint') && str_contains($ov, '[[Platzhalter: private_hint') && str_contains($ov, G18_TEXT_CORE['private_hint']['de']), 'Übersicht: neue Grok-Platzhalter + Schutzsatz Ein-Klick-Privat vom Code');
+t((bool)preg_match('#<form method="post" action="daten18.php" class="g18-inline"><input type="hidden" name="action" value="a94_private_on"><button type="submit" class="btn g18-panic">#', $ov),
+  'Ein-Klick-Privat ist ein echter Ein-Klick (POST an daten18.php, CSRF über das Formular) – die eine hervorgehobene Aktion');
+t($hasAny($ov) === [] && g18_more_areas($uA) === [], 'ohne Recht/Tor der anderen Bereiche: weder Medien, GhostStrip, Darkroom noch Chat verlinkt');
+t(str_contains($ov, 'href="regeln18.php"') && g18_rules_open($uA), 'Regeln 18+ verlinkt, weil deren Tor (Verified 18+) offen ist');
+$as($N); $uN = user_load($N);
+$ovN = g18_render_shell(['me' => $uN, 's' => 'overview']) . g18_render_shell(['me' => $uN, 's' => 'zentrale']);
+t(!str_contains($ovN, 'Schnellwege') && !str_contains($ovN, 'Privat & Not-Aus') && !str_contains($ovN, G18_DISPLAY) && g18_more_areas($uN) === [] && g18_more_areas(null) === [],
+  'Übersicht/Zentrale ohne Tor → neutral, keine Bereiche (fail closed)');
+$as($A);
+$ze = g18_render_shell(['me' => $uA, 's' => 'zentrale']);
+t(str_contains($ze, '[[Platzhalter: zentrale_intro') && str_contains($ze, G18_TEXT_CORE['zentrale_intro']['de']) && str_contains($ze, '[[Platzhalter: zentrale_empty')
+  && str_contains($ze, 'href="daten18.php"') && str_contains($ze, 'href="regeln18.php"') && !str_contains($ze, 'data-g18-area=') && !str_contains($ze, 'Mehr 18+'),
+  'Zentrale ohne offene Fremd-Tore: Regeln, Daten, Hinweis – keine weiteren Bereiche, keine Gruppe „Mehr 18+“');
+// Rechte der anderen Bereiche geben: nsfw.browse (Medien), darkroom.access (Darkroom/GhostStrip/Chat), chat.access (Chat)
+foreach (['nsfw.browse', 'media.browse', 'darkroom.access', 'chat.access'] as $pp) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, $pp]);
+$uA = user_load($A);
+$m = g18_more_areas($uA);
+t(array_keys($m) === ['medien', 'chat'] && $m['medien'][2] === 'medien.php' && $m['chat'][2] === 'chat18.php' && str_contains($m['chat'][3], 'Noch nicht zugestimmt'),
+  'Medien (medien_gate) und Chat (ch18_deny_reason mit dieser Anmeldung) erscheinen, sobald deren eigene Tore offen sind; GhostStrip/Darkroom nicht eingerichtet → nein');
+set_setting('chat18_lock', '1');
+t(!isset(g18_more_areas($uA)['chat']), 'Chat-Sperre (nach Not-Aus, nur die Besitzerin gibt frei) → Chat nicht gezeigt');
+set_setting('chat18_lock', '0');
+$as($A, []);
+t(!isset(g18_more_areas(user_load($A))['chat']) && g18_gate(user_load($A)) !== '', 'Anmeldung ohne zweiten Faktor: Ghost18 selbst zu, also auch nichts verlinkt');
+$as($A);
+// Darkroom eingerichtet (OIDC-App) + GhostStrip an (Schlüssel, NSFW-Modus) → beide erscheinen
+$cid = 'gnc_' . bin2hex(random_bytes(12));
+$db->prepare('INSERT INTO oauth_apps (user_id, name, client_id, redirects, homepage, created) VALUES (0, ?, ?, ?, ?, ?)')->execute(['Darkroom', $cid, json_encode(['https://darkroom.site.test/auth/callback']), 'https://darkroom.site.test/', time()]);
+set_setting('darkroom_oidc_client', $cid); sitenav_service_urls(true);
+$drc = $tmp . '/darkroom-tor.env'; file_put_contents($drc, "DR_HOST='darkroom.site.test'\nDR_SITE='https://site.test'\nDR_KEY='" . str_repeat('Ab3', 22) . "'\n"); chmod($drc, 0640); putenv('GN_DARKROOM_CONF=' . $drc); dr_conf(true);
+$sc = $tmp . '/strip.env'; file_put_contents($sc, "STRIP_WEB_KEY='" . str_repeat('Wk7', 22) . "'\nSTRIP_BOT_KEY='" . str_repeat('Bk9', 24) . "'\n"); chmod($sc, 0640); putenv('GN_STRIP_CONF=' . $sc); strip_conf(true);
+set_setting(STRIP_ON_SETTING, '1');
+t(!isset(g18_more_areas($uA)['strip']) && isset(g18_more_areas($uA)['darkroom']), 'GhostStrip-Beiträge erst im NSFW-Modus der Medien (strip_viewer_reason) – Darkroom-Link schon (dr_link_url + dr_issue_reason)');
+set_setting('nsfw_age_' . $A, (string)time()); set_setting('media_mode_' . $A, 'nsfw');
+$m = g18_more_areas($uA);
+t(array_keys($m) === ['medien', 'strip', 'darkroom', 'chat'] && $m['darkroom'][2] === 'https://darkroom.site.test/' && $m['medien'][3] === 'NSFW-Modus an'
+  && $m['strip'][3] === 'Deine Beiträge: nicht freigegeben', 'alle vier Fremd-Tore offen → alle vier Bereiche, Zustand nur über die eigene Person');
+$ze = g18_render_shell(['me' => $uA, 's' => 'zentrale']);
+preg_match_all('/<section class="panel (sz-[smlx]+) g18-area"/', $ze, $zm);
+t(str_contains($ze, 'data-g18-area="medien"') && str_contains($ze, 'data-g18-area="strip"') && str_contains($ze, 'data-g18-area="darkroom"') && str_contains($ze, 'data-g18-area="chat"')
+  && !str_contains($ze, '[[Platzhalter: zentrale_empty') && $zm[1] === ['sz-s', 'sz-s', 'sz-s', 'sz-s', 'sz-m', 'sz-m'], 'Zentrale: sechs Karten im 4er-Raster ohne Lücke (S S S S | M M)');
+t(preg_match('#<div class="hs-sgroup" role="group" aria-labelledby="g18g-more">.*?href="medien.php".*?href="strip.php".*?href="https://darkroom.site.test/".*?href="chat18.php".*?</div>#s', $ze) === 1,
+  'Seitenleiste: Gruppe „Mehr 18+“ mit Medien, GhostStrip, Darkroom, Chat (nur hinter dem Tor)');
+t($noInline($ov . $ze), 'Übersicht/Zentrale: kein Inline-Skript, keine on…-Attribute');
+t(g18_fill_sizes(1) === ['sz-xl'] && g18_fill_sizes(2) === ['sz-m', 'sz-m'] && g18_fill_sizes(3) === ['sz-s', 'sz-s', 'sz-m'] && g18_fill_sizes(5) === ['sz-s', 'sz-s', 'sz-s', 'sz-s', 'sz-xl'],
+  'Kartengrößen füllen die Reihe rechts (keine Lücken)');
+// eigenes Tor eines Bereichs fällt → sofort weg; Ein-Klick-Privat / NSFW aus schließt alles
+$db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([$R, 'nsfw.browse']); $uA = user_load($A);
+$m = g18_more_areas($uA);
+t(!isset($m['medien']) && !isset($m['strip']) && isset($m['darkroom'], $m['chat']), 'Recht nsfw.browse weg → Medien und GhostStrip-Beiträge weg, Rest bleibt');
+// Not-Aus: Besitzerin bleibt drin, sieht aber keinen Fremd-Bereich (deren Tore schließen bei Not-Aus für alle) – alle anderen draußen
+set_setting('discord_nsfw_off', '1');
+t(g18_more_areas($uA) === [] && !str_contains(g18_render_shell(['me' => $uA, 's' => 'overview']), G18_DISPLAY), 'Not-Aus: andere draußen (neutral, keine Bereiche)');
+$as($owner); $uO = user_load($owner);
+$ovO = g18_render_shell(['me' => $uO, 's' => 'overview', 'owner' => true, 'panic' => true]);
+$zeO = g18_render_shell(['me' => $uO, 's' => 'zentrale', 'owner' => true, 'panic' => true]);
+t(g18_gate($uO) === '' && str_contains($ovO, G18_DISPLAY) && str_contains($ovO, 'Not-Aus: an') && str_contains($ovO, 'nur du (Besitzerin) bist noch drin'),
+  'Not-Aus: Besitzerin drin, Übersicht zeigt „Not-Aus: an“');
+t(g18_more_areas($uO) === [] && $hasAny($ovO . $zeO) === [] && !str_contains($ovO . $zeO, 'href="regeln18.php"') && !g18_rules_open($uO),
+  'Not-Aus: auch für die Besitzerin keine Fremd-Tore umgangen (Medien, GhostStrip, Darkroom, Chat, Regeln zu)');
+set_setting('discord_nsfw_off', '');
+t(!str_contains(g18_render_shell(['me' => $uA, 's' => 'texte', 'owner' => true]), 'Auftrag für Grok'), 'Editor auch mit falsch gesetztem owner-Kennzeichen nie für andere');
+// aufräumen
+foreach (['media.browse', 'darkroom.access', 'chat.access'] as $pp) $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([$R, $pp]);
+set_setting(STRIP_ON_SETTING, ''); set_setting('darkroom_oidc_client', ''); sitenav_service_urls(true); set_setting('nsfw_age_' . $A, ''); set_setting('media_mode_' . $A, '');
+$db->prepare('DELETE FROM oauth_apps WHERE client_id = ?')->execute([$cid]);
+$as($A); $uA = user_load($A);
+
+// ---------- E1: Texte je Seite (Schlüssel-Gruppen) ----------
+$grpKeys = []; foreach (array_keys(G18_TEXT_GROUPS) as $g) $grpKeys = array_merge($grpKeys, g18_text_group_keys($g));
+$badGrp = array_filter(G18_TEXT_KEYS, fn($d) => !isset(G18_TEXT_GROUPS[$d[3] ?? '']) || !isset(G18_TEXT_MAX[$d[0]]));
+t(!$badGrp && count($grpKeys) === count(G18_TEXT_KEYS) && !array_diff(array_keys(G18_TEXT_KEYS), $grpKeys) && g18_text_group_keys('xyz') === array_keys(G18_TEXT_KEYS),
+  'jeder Text-Schlüssel gehört zu genau einer Seite (Gruppe); unbekannte Gruppe = alle');
+$pz = g18_text_prompt('zentrale');
+t(str_contains($pz, '- zentrale_intro (') && str_contains($pz, '- zentrale_chat (') && !str_contains($pz, '- title (') && !str_contains($pz, '- consent_toys (')
+  && str_contains($pz, 'never minors') && str_contains($pz, 'Minderjährige') && str_contains($pz, '{"de": {"zentrale_title": "…", "zentrale_intro": "…", …}, "en": {')
+  && str_contains($pz, 'Diesmal nur die Seite „18+-Zentrale“') && str_contains($pz, 'nie Inhalte anderer Personen'), 'Grok-Auftrag für eine Seite: nur deren Schlüssel, harte Grenzen bleiben, JSON-Form');
+$pa = g18_text_prompt();
+t(substr_count($pa, "\n## ") === count(G18_TEXT_GROUPS) && str_contains($pa, '- zentrale_intro (') && str_contains($pa, '- title ('), 'Grok-Auftrag für alle Seiten: je Seite eine Überschrift');
+$as($owner); $uO = user_load($owner);
+$edz = g18_render_shell(['me' => $uO, 's' => 'texte', 'owner' => true, 'g' => 'zentrale']);
+t(str_contains($edz, 'Diesmal nur die Seite') && str_contains($edz, 'href="g18.php?s=texte&amp;g=zentrale" aria-current="page"') && str_contains($edz, '<input type="hidden" name="g" value="zentrale">')
+  && !str_contains($edz, '<code>consent_toys</code>') && str_contains($edz, '<code>zentrale_intro</code>') && $noInline($edz), 'Editor je Seite: Reiter, Auftrag und Stand nur dieser Seite');
+$edx = g18_render_shell(['me' => $uO, 's' => 'texte', 'owner' => true, 'g' => '"><script>x</script>']);
+t(!str_contains($edx, '<script>x') && str_contains($edx, '<input type="hidden" name="g" value="">'), 'Editor: unbekannte Seite → alle (keine Ausgabe der Eingabe)');
+$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300, 'kind' => 'mfa'];
+g18_text_save($uO, [], g18_text_parse('{"de":{"zentrale_intro":"Hier geht es weiter."},"en":{"zentrale_intro":"Continue here."}}')['texts']);
+$zt = g18_render_shell(['me' => $uO, 's' => 'zentrale', 'owner' => true]);
+t(str_contains($zt, 'Hier geht es weiter. <strong class="g18-core">' . e(G18_TEXT_CORE['zentrale_intro']['de'])) && str_contains($zt, 'Continue here.'), 'gespeicherter Zentrale-Text erscheint, Schutzsatz bleibt dran');
+set_setting(G18_TEXT_SETTING, '');   // Sitzung bleibt bei der Besitzerin (wie nach dem Abschnitt „Texte der Besitzerin“)
+
 // ---------- Quellen: Anzeigename, Ausschlüsse, Service-Worker ----------
 $allowed = ['inc/modules/ghost18.php', 'tools/tests/ghost18_test.php', 'CHANGELOG-NSFW.md'];
 $hits = [];
@@ -303,7 +409,8 @@ t(preg_match('/<FilesMatch "([^"]*ghost18[^"]*)">\s*Require all denied/', $ht, $
 // ---------- Wörterbuch: Texte hinter dem Tor nie im öffentlichen site-dict.js ----------
 $pubDict = (string)file_get_contents($root . '/assets/js/site-dict.js');
 $forbidden = [G18_DISPLAY, 'Lust & PCS', 'Arousal', 'Fantasien', 'Fantasies', 'Fantasmes', 'Paar-Profil', 'Couple profile', '18+-Zentrale', 'Spielereien', 'Spielzeug',
-    'Vertrauen & Fürsorge', 'Sicherheit & Fürsorge', 'Einwilligung nötig', 'Auftrag für Grok', 'Kink'];
+    'Vertrauen & Fürsorge', 'Sicherheit & Fürsorge', 'Einwilligung nötig', 'Auftrag für Grok', 'Kink',
+    'Mehr 18+', 'Privat & Not-Aus', 'Schnellwege', 'GhostStrip-Beiträge', 'Medien (NSFW)', 'Einlass über das Darkroom-Tor'];
 $found = array_values(array_filter($forbidden, fn($w) => stripos($pubDict, $w) !== false));
 t($found === [], 'site-dict.js (öffentlich) ohne verratende 🔞-Begriffe' . ($found ? ': ' . implode(', ', $found) : ''));
 $pubTsv = ''; foreach (glob($root . '/assets/i18n/*.tsv') as $f) $pubTsv .= (string)file_get_contents($f);
@@ -311,6 +418,9 @@ $gd = g18_dict();
 $inPub = array_values(array_filter(array_keys($gd['en']), fn($de) => str_contains($pubTsv, "\n" . $de . "\t")));
 t(isset($gd['en']['Lust & PCS'], $gd['fr']['Fantasien'], $gd['ja']['Paar-Profil']) && count($gd['en']) >= 30 && $inPub === [],
   'Ghost18-Wörterbuch in inc/data/ghost18.tsv (unter inc/ gesperrt), keine Zeile zusätzlich in assets/i18n' . ($inPub ? ': ' . implode(', ', $inPub) : ''));
+$inDict = array_values(array_filter(array_keys($gd['en']), fn($de) => str_contains($pubDict, json_encode($de, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ':')));
+t($inDict === [], 'kein Wort des Ghost18-Wörterbuchs (auch nicht die neuen der Übersicht/Zentrale) in site-dict.js' . ($inDict ? ': ' . implode(', ', $inDict) : ''));
+t(isset($gd['en']['Mehr 18+'], $gd['fr']['Schnellwege'], $gd['ja']['Privat & Not-Aus'], $gd['en']['GhostStrip-Beiträge']), 'neue Texte der Übersicht/Zentrale im Ghost18-Wörterbuch (hinter dem Tor)');
 $js = g18_dict_js();
 t(str_contains($js, 'window.SiteDict') && str_contains($js, '"Lust & PCS":"Arousal & PCS"') && !str_contains($js, '</'), 'g18_dict_js mischt in window.SiteDict ein (ohne „</“)');
 $neutralH = g18_render_neutral('recht'); $optinH = g18_render_optin();
@@ -322,6 +432,16 @@ t((bool)preg_match("/if \(isset\(\\\$_GET\['dict'\]\)\) \{\s*header\('Content-Ty
   'g18.php?dict=1: nur mit bestandenem Tor, sonst 403 ohne Inhalt');
 t(in_array('g18.php', PAGE_IGNORE, true) && in_array('g18.php', SUPPORT_NEVER, true), 'g18.php nie im Seitenregister/Menü, keine Support-Einblendung');
 t(in_array('g18_optout', TWOFA_NO2FA_FREE, true) && in_array('g18_revoke', TWOFA_NO2FA_FREE, true) && !in_array('g18_optin', TWOFA_NO2FA_FREE, true), 'Ausschalten/Widerrufen auch aus einer Anmeldung ohne 2FA, Einschalten nie');
+// Ein-Klick-Privat (daten18.php) erhöht nur den Schutz → auch aus einer Anmeldung ohne 2FA (Schalter der Besitzerin); „Privat aus“ und alles Lockernde nie
+$_SESSION['auth'] = ['uid' => $A, 'factors' => ['password'], 'sid' => 'sid' . $A, 'no2fa' => 1]; $uNo = user_load($A);
+t(session_status() === PHP_SESSION_ACTIVE && twofa_session_unproved($uNo) && A94_PRIVATE_ON_ACT === 'a94_private_on' && in_array(A94_PRIVATE_ON_ACT, TWOFA_NO2FA_FREE, true)
+  && twofa_guard($uNo, null, A94_PRIVATE_ON_ACT) === '' && twofa_guard($uNo, null, 'g18_optout') === ''
+  && twofa_guard($uNo, null, 'private_off') !== '' && twofa_guard($uNo, null, 'private_on') !== '' && twofa_guard($uNo, null, 'g18_optin') !== '' && twofa_guard($uNo, null, 'g18_consent') !== ''
+  && twofa_guard($uNo, null, 'export') !== '' && twofa_guard($uNo, null, 'delete') !== '' && !in_array('private_off', TWOFA_NO2FA_FREE, true),
+  'Anmeldung ohne 2FA: Ein-Klick-Privat an geht (nur Schutz), Privat aus / Export / Löschen / Einschalten / Einwilligen nie');
+t(twofa_request_action(['action' => A94_PRIVATE_ON_ACT, 'act' => 'private_off']) === '' && twofa_guard($uNo, null, twofa_request_action(['action' => A94_PRIVATE_ON_ACT, 'act' => 'private_off'])) !== '',
+  'zwei verschiedene Aktionsfelder → keine Ausnahme (nicht „unterschmuggelbar“)');
+$as($A);
 $sw = (string)file_get_contents($root . '/sw.js');
 t((bool)preg_match('#if \(/\\\\/g18\[\^/\]\*\$/\.test\(u\.pathname\)\) return;#', $sw) && strpos($sw, 'g18') < strpos($sw, "r.mode === 'navigate'") && !str_contains((string)file_get_contents($root . '/nexus-sw.js'), "addEventListener('fetch'"),
   'Service-Worker: g18* nie abgefangen/zwischengespeichert (vor dem Offline-Ersatz), nexus-sw.js ohne fetch');

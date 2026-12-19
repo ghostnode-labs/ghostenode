@@ -27,6 +27,7 @@ ob_start();
 require __DIR__ . '/../../inc/core/pages.php';
 require_once __DIR__ . '/../../inc/modules/voiceweb.php';
 require_once __DIR__ . '/../../inc/modules/bans.php';
+require_once __DIR__ . '/../../inc/admin/voice_tab.php';
 ob_end_flush();
 
 $fails = 0; $n = 0;
@@ -153,6 +154,67 @@ t($nrev === 2 && err(fn() => vw_redeem(['token' => $r5['token']]))[0] === 403, '
 $bsrc = (string)file_get_contents(__DIR__ . '/../../inc/modules/bans.php');
 t(str_contains($bsrc, 'vw_tokens_revoke_open($uid)'), 'Bann ruft vw_tokens_revoke_open auf');
 
+// ---------- Etappe 4: Kanalbaum, Kanalwahl, Admin-Karte ----------
+$U['p2'] = auth_create('vwp2' . $sfx, 'Test-Passwort-123!', $rUse, 'Vw P2'); $P2 = user_load($U['p2']);
+$roomA = vo_channel_save(['name' => 'Raum A', 'kind' => 'manual', 'see' => ['gn_user']]);
+$roomB = vo_channel_save(['name' => 'Raum B', 'kind' => 'manual', 'see' => ['gn_user'], 'parent' => $roomA]);
+$roomNo = vo_channel_save(['name' => 'Noch nicht angelegt', 'kind' => 'manual', 'see' => ['gn_user']]);
+$roomOld = vo_channel_save(['name' => 'Alt', 'kind' => 'manual', 'see' => ['gn_user']]);
+$adultKid = vo_channel_save(['name' => 'Kind von 18+', 'kind' => 'manual', 'see' => ['gn_user'], 'parent' => $adultId]);
+$db->prepare('UPDATE voice_channels SET mumble_id = 50 WHERE id = ?')->execute([$roomA]);
+$db->prepare('UPDATE voice_channels SET mumble_id = 51 WHERE id = ?')->execute([$roomB]);
+$db->prepare('UPDATE voice_channels SET mumble_id = 52, archived = 1 WHERE id = ?')->execute([$roomOld]);
+$db->prepare('UPDATE voice_channels SET mumble_id = 53 WHERE id = ?')->execute([$adultKid]);
+$db->prepare('UPDATE voice_channels SET mumble_id = -1 WHERE id = ?')->execute([$roomNo]);
+$lst = vw_channels($P2);
+$ids = array_column($lst['channels'], 'id');
+t(in_array((int)$lobby['id'], $ids, true) && in_array($roomA, $ids, true) && in_array($roomB, $ids, true), 'Kanalliste: freigegebene Kanäle (inkl. Unterkanal)');
+t(!in_array($adultId, $ids, true) && !in_array($adultKid, $ids, true), 'Kanalliste: nie 18+ (auch nicht der Unterkanal eines 18+-Kanals)');
+t(!in_array($clubOnly, $ids, true) && !in_array($roomOld, $ids, true) && !in_array($roomNo, $ids, true), 'Kanalliste: nichts ohne Zugang, nichts archiviertes, nichts ohne Mumble-ID');
+$byId = array_column($lst['channels'], null, 'id');
+t($byId[$roomB]['parent'] === $roomA && $lst['default'] === (int)$lobby['id'] && $byId[(int)$lobby['id']]['default'] === true, 'Kanalliste: Eltern + Standardkanal markiert');
+t(!str_contains(json_encode($lst), 'mumble') && !preg_match('/gnw1|gnv1/', json_encode($lst)), 'Kanalliste: keine Mumble-IDs, keine Token');
+$la = array_column(vw_channels($L('admin'))['channels'], 'id');
+t(!in_array($adultId, $la, true) && !in_array($clubOnly, $la, true), 'Kanalliste gilt für Admins genauso (eigene Sicht, nie 18+)');
+t(err(fn() => vw_channels($L('noperm')))[0] === 403 && err(fn() => vw_channels($L('banned')))[0] === 403, 'Kanalliste: ohne Recht / gebannt → 403');
+set_setting('discord_nsfw_off', '1'); t(err(fn() => vw_channels($P2))[0] === 403, 'Kanalliste: Not-Aus → 403'); set_setting('discord_nsfw_off', '0');
+// Kanalwahl beim Ausstellen
+$rc = vw_issue($P2, $roomA);
+$pc = vw_token_verify($rc['token'], $WTOK, $AUD);
+t($pc['ch'] === $roomA && $pc['mch'] === 50 && $rc['channel']['name'] === 'Raum A', 'Ausstellen mit Kanal: Token für den gewählten Kanal');
+t(err(fn() => vw_issue($P2, $adultId)) === [403, 'Für diesen Kanal fehlt dir der Zugang.'] && err(fn() => vw_issue($L('admin'), $adultKid))[0] === 403, 'gewählter 18+-Kanal (auch geerbt) → 403; ohne Sicht dieselbe Antwort wie „kein Zugang“ (verrät nicht, dass er 18+ ist)');
+t(err(fn() => vw_issue($P2, $clubOnly)) === [403, 'Für diesen Kanal fehlt dir der Zugang.'], 'gewählter Kanal ohne Zugang → 403');
+t(err(fn() => vw_issue($P2, $roomOld))[0] === 404 && err(fn() => vw_issue($P2, 999999))[0] === 404, 'archivierter/unbekannter Kanal → 404');
+t(err(fn() => vw_issue($P2, $roomNo))[0] === 503, 'Kanal ohne Mumble-ID → 503');
+t(vw_token_verify(vw_issue($P2, 0)['token'], $WTOK, $AUD)['ch'] === (int)$lobby['id'], 'Kanal 0 → Standardkanal wie bisher');
+$rd2 = vw_redeem(['token' => $rc['token']]);
+t($rd2['mumble_channel'] === 50 && $rd2['channel_name'] === 'Raum A', 'Einlösen: genau der gewählte Kanal');
+$rc2 = vw_issue($P2, $roomA);
+$db->prepare('UPDATE voice_channels SET adult = 1 WHERE id = ?')->execute([$roomA]);
+t(err(fn() => vw_redeem(['token' => $rc2['token']]))[0] === 403, 'Kanal nach dem Ausstellen auf 18+ gestellt → Einlösen abgelehnt');
+$db->prepare('UPDATE voice_channels SET adult = 0 WHERE id = ?')->execute([$roomA]);
+// Admin-Karte
+t(in_array('vo_web_save', VO_ADMIN_ACTIONS, true), 'Admin: Aktion vo_web_save läuft über VO_ADMIN_ACTIONS (guard_post mit Recht voice.admin)');
+t(str_contains(admin_voice_post('vo_web_save', ['voiceweb_channel' => (string)$roomA]), 'gespeichert') && setting('voiceweb_channel') === (string)$roomA && setting('voiceweb_enabled') === '0', 'Admin: Schalter aus (Häkchen fehlt) + Standardkanal gespeichert');
+t(setting('voiceweb_enabled') === '0' && err(fn() => vw_issue($P2))[0] === 403, 'Admin: aus → keine neuen Browser-Zugänge');
+admin_voice_post('vo_web_save', ['voiceweb_enabled' => '1', 'voiceweb_channel' => (string)$roomB]);
+t(setting('voiceweb_enabled') === '1' && vw_token_verify(vw_issue($P2)['token'], $WTOK, $AUD)['ch'] === $roomB, 'Admin: an + Standardkanal wird ohne Auswahl benutzt');
+$thr = function (callable $f): string { try { $f(); } catch (InvalidArgumentException $e) { return $e->getMessage(); } return ''; };
+t($thr(fn() => admin_voice_post('vo_web_save', ['voiceweb_channel' => (string)$adultId])) !== '' && $thr(fn() => admin_voice_post('vo_web_save', ['voiceweb_channel' => (string)$adultKid])) !== '', 'Admin: 18+-Kanal als Standard abgelehnt');
+t($thr(fn() => admin_voice_post('vo_web_save', ['voiceweb_channel' => '999999'])) !== '' && $thr(fn() => admin_voice_post('vo_web_save', ['voiceweb_channel' => (string)$roomOld])) !== '', 'Admin: unbekannter/archivierter Kanal abgelehnt');
+t(setting('voiceweb_channel') === (string)$roomB, 'Admin: bei Fehler bleibt die alte Einstellung');
+$n0 = (int)$db->query("SELECT COUNT(*) FROM voice_audit WHERE action = 'web_settings'")->fetchColumn();
+t($n0 >= 2, 'Admin: Änderung im Sprach-Protokoll (voice_audit web_settings)');
+set_setting('voiceweb_channel', '0');
+ob_start(); admin_voice_view(); $ahtml = ob_get_clean();
+t(str_contains($ahtml, 'name="voiceweb_enabled"') && str_contains($ahtml, 'name="voiceweb_channel"') && str_contains($ahtml, 'value="vo_web_save"') && preg_match('#id="vo-vwch".*?</select>#s', $ahtml, $sm) && !str_contains($sm[0], 'Velvet') && str_contains($sm[0], 'Raum A'), 'Admin-Ansicht: Karte „Sprachraum im Browser“, 18+-Kanal nicht in der Auswahl');
+$adm = (string)file_get_contents(__DIR__ . '/../../admin.php');
+t(str_contains($adm, "array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin')"), 'admin.php: voice.admin schützt alle Sprach-Aktionen inkl. vo_web_save');
+$cp0 = (string)file_get_contents(__DIR__ . '/../../community.php');
+t(str_contains($cp0, "'voiceweb_channels'") && str_contains($cp0, 'vw_channels($me)'), 'community.php: Kanalliste nur im POST-Zweig (guard_post, CSRF, Recht community.use)');
+$js0 = (string)file_get_contents(__DIR__ . '/../../assets/js/voiceweb.js');
+t(str_contains($js0, 'isConfigSupported') && str_contains($js0, 'frameDuration') && str_contains($js0, 'vwDeaf') && str_contains($js0, 'type = \'range\''), 'voiceweb.js: Funktionsprüfung (WebCodecs, 20 ms), Taub, Lautstärke je Person');
+
 // ---------- Prüfung für die Brücke ----------
 $ck = vw_check(['uids' => [$U['plain'], $U['banned'], $U['noperm'], 0, -3, 'x']]);
 $kicked = array_column($ck['kick'], 'uid');
@@ -167,7 +229,7 @@ t(count($aud) > 5 && !preg_grep('/gnw1\.|gnv1\./', $aud), 'Audit (voice_audit, w
 
 // ---------- Seite + Browser-Code ----------
 $cp = (string)file_get_contents(__DIR__ . '/../../community.php');
-t(str_contains($cp, "'voiceweb_token'") && str_contains($cp, 'vw_issue($me)') && str_contains($cp, "guard_post('community.use')"), 'community.php: Token nur über POST mit guard_post (Sitzung, CSRF, Recht community.use)');
+t(str_contains($cp, "'voiceweb_token'") && str_contains($cp, 'vw_issue($me, (int)($_POST[\'channel\'] ?? 0))') && str_contains($cp, "guard_post('community.use')"), 'community.php: Token nur über POST mit guard_post (Sitzung, CSRF, Recht community.use)');
 t(str_contains($cp, 'microphone=(self)') && str_contains($cp, 'Sprachraum (Test)') && str_contains($cp, 'assets/js/voiceweb.js'), 'community.php: Karte „Sprachraum (Test)“, Mikrofon nur für diese Seite');
 $js = (string)file_get_contents(__DIR__ . '/../../assets/js/voiceweb.js');
 t(!str_contains($js, 'innerHTML') && !preg_match('/\beval\s*\(|new Function/', $js) && str_contains($js, "t: 'auth', token: t.token") && !preg_match('/new WebSocket\([^)]*token/', $js), 'voiceweb.js: nur textContent, kein eval, Token als erste Nachricht (nie in der Adresse)');

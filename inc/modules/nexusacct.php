@@ -279,6 +279,14 @@ function nx_auth(string $token): array {
     $a = nx_account($id);
     if (!$a) throw new NxError('Nicht angemeldet.');
     if (!empty($a['banned'])) throw new NxError('Dieses Konto ist gesperrt.');
+    // Sperre an einer anderen Kennung derselben Person (früher verbundene VRChat-ID, gn_<Konto>) gilt auch für dieses Geräte-Token.
+    // Je Anfrage gecacht ($GLOBALS['__nx_pban']); Lesefehler → fail closed (503).
+    if (!array_key_exists($id, $GLOBALS['__nx_pban'] ?? [])) {
+        require_once __DIR__ . '/nexuscomm.php';
+        try { $GLOBALS['__nx_pban'][$id] = nc_person_banned($id); }
+        catch (Throwable $e) { throw new NxLinkError('Sperren lassen sich gerade nicht prüfen – bitte später erneut versuchen.', 503); }
+    }
+    if ($GLOBALS['__nx_pban'][$id]) throw new NxError('Dieses Konto ist gesperrt.');
     nx_db()->prepare('UPDATE nexus_devices SET last_seen = ? WHERE token_hash = ?')->execute([nx_now(), $h]);
     nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $id]);
     $a['_token_hash'] = $h;

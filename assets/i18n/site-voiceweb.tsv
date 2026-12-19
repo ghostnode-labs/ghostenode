@@ -1,0 +1,57 @@
+Sprachraum (Test)	Voice room (test)	Salon vocal (test)	ボイスルーム（テスト）
+GhostVoice im Browser – ein Kanal, Push-to-Talk. Verbindung verschlüsselt (TLS), nicht Ende-zu-Ende. Das Mikrofon wird erst beim ersten Sprechen angefragt.	GhostVoice in your browser – one channel, push-to-talk. The connection uses TLS encryption, without end-to-end encryption. You’ll be asked for microphone access the first time you speak.	GhostVoice dans le navigateur – un seul canal, appuie pour parler. La connexion est chiffrée (TLS), sans chiffrement de bout en bout. L’accès au micro ne sera demandé que la première fois que tu parleras.	ブラウザー版GhostVoiceは1チャンネルで、プッシュトゥトーク方式です。通信はTLSで暗号化されますが、エンドツーエンド暗号化ではありません。初めて話すときにマイクの使用許可を求められます。
+Noch nicht eingerichtet (Server:	Not set up yet (server:	Pas encore configuré (serveur :	未設定（サーバー:
+Sprachraum steuern	Voice room controls	Commandes du salon vocal	ボイスルームの操作
+Verbinden	Connect	Se connecter	接続
+🎤 Gedrückt halten zum Sprechen	🎤 Hold to talk	🎤 Maintiens pour parler	🎤 押しながら話す
+🎤 Du sprichst …	🎤 You’re speaking …	🎤 Tu parles …	🎤 発話中…
+🔇 Stumm: aus	🔇 Mute: off	🔇 Micro activé	🔇 ミュート：オフ
+🔇 Stumm: an	🔇 Mute: on	🔇 Micro coupé	🔇 ミュート：オン
+Nicht verbunden.	Not connected.	Hors connexion.	未接続です。
+Personen im Kanal	People in the channel	Personnes dans le canal	チャンネルの参加者
+(du)	(you)	(toi)	（自分）
+vom Server stumm	muted by the server	micro coupé par le serveur	サーバーによりミュート中
+stumm	muted	micro coupé	ミュート中
+taub	deafened	son désactivé	スピーカーミュート中
+nimmt auf	recording	enregistre	録音中
+🔊 spricht	🔊 speaking	🔊 parle	🔊 発話中
+Dein Browser kann nicht direkt in Opus kodieren (WebCodecs) – Zuhören geht, Sprechen nicht.	Your browser can’t encode Opus directly with WebCodecs. You can listen but can’t speak.	Ton navigateur ne peut pas encoder directement en Opus avec WebCodecs. Tu peux écouter, mais pas parler.	このブラウザーはWebCodecsでOpusに直接エンコードできません。聞くことはできますが、話すことはできません。
+Opus-Kodierung wird von diesem Browser nicht unterstützt.	This browser doesn’t support Opus encoding.	Ce navigateur ne prend pas en charge l’encodage Opus.	このブラウザーはOpusエンコードに対応していません。
+Mikrofon nicht freigegeben – Zuhören geht weiter.	Microphone access denied. You can still listen.	Accès au micro refusé. Tu peux continuer à écouter.	マイクの使用が許可されていません。引き続き聞くことはできます。
+Verbunden mit „{name}“.	Connected to “{name}”.	Connexion établie à « {name} ».	「{name}」に接続しました。
+Zum Sprechen die Taste gedrückt halten (oder Leertaste auf der Taste).	Hold the button to talk, or focus it and hold the space bar.	Pour parler, maintiens le bouton enfoncé ou sélectionne-le et maintiens la barre d’espace.	話すにはボタンを押し続けるか、ボタンにフォーカスしてスペースキーを押し続けてください。
+Nur Zuhören – dein Browser kann nicht in Opus kodieren.	Listen only – your browser can’t encode Opus.	Écoute seule – ton navigateur ne peut pas encoder en Opus.	このブラウザーはOpusにエンコードできないため、聞くことだけができます。
+Dein Browser kann Opus nicht direkt abspielen (WebCodecs fehlt) – bitte einen aktuellen Chrome, Edge oder Firefox nutzen.	Your browser can’t play Opus directly because WebCodecs is missing. Please use a recent version of Chrome, Edge or Firefox.	Ton navigateur ne peut pas lire directement le format Opus sans WebCodecs. Utilise une version récente de Chrome, Edge ou Firefox.	WebCodecsがないため、Opusを直接再生できません。最新版のChrome、Edge、Firefoxをお使いください。
+Verbinde …	Connecting …	Connexion en cours…	接続中…
+Audio im Browser nicht verfügbar.	Audio is unavailable in this browser.	L’audio est indisponible dans ce navigateur.	このブラウザーでは音声を使用できません。
+Antwort nicht lesbar.	Couldn’t read the response.	Réponse illisible.	応答を読み取れませんでした。
+Kein Zugang erhalten.	Access wasn’t granted.	Accès refusé.	アクセスが許可されませんでした。
+Verbindung zum Sprachraum fehlgeschlagen.	Couldn’t connect to the voice room.	Échec de la connexion au salon vocal.	ボイスルームに接続できませんでした。
+Verbindung fehlgeschlagen.	Connection failed.	Échec de la connexion.	接続に失敗しました。
+Getrennt.	Disconnected.	Connexion fermée.	切断しました。
+Dein Browser unterstützt WebCodecs-Audio nicht – bitte einen aktuellen Chrome, Edge oder Firefox nutzen.	Your browser doesn’t support WebCodecs audio. Please use a recent version of Chrome, Edge or Firefox.	Ton navigateur ne prend pas en charge l’audio WebCodecs. Utilise une version récente de Chrome, Edge ou Firefox.	このブラウザーはWebCodecsの音声機能に対応していません。最新版のChrome、Edge、Firefoxをお使いください。
+// GhostVoice Web (Etappe 4) – Texte des Sprachraums in community.php und der Admin-Karte
+GhostVoice im Browser – Kanal wählbar, Push-to-Talk. Verbindung verschlüsselt (TLS), nicht Ende-zu-Ende. Das Mikrofon wird erst beim ersten Sprechen angefragt.	GhostVoice in the browser – choose a channel, push-to-talk. The connection is encrypted (TLS), not end-to-end. The microphone is only requested the first time you speak.	GhostVoice dans le navigateur – canal au choix, push-to-talk. Connexion chiffrée (TLS), pas de bout en bout. Le micro n'est demandé qu'à la première prise de parole.	ブラウザ版 GhostVoice – チャンネル選択可、プッシュトゥトーク。接続は暗号化（TLS）されますが、エンドツーエンドではありません。マイクは最初に話すときに初めて許可を求めます。
+Kanal	Channel	Canal	チャンネル
+Standardkanal	Default channel	Canal par défaut	標準チャンネル
+🎙 Mikro: an	🎙 Microphone: on	🎙 Micro : activé	🎙 マイク：オン
+🔇 Mikro: stumm	🔇 Microphone: muted	🔇 Micro : coupé	🔇 マイク：ミュート
+🔈 Lautsprecher: an	🔈 Speaker: on	🔈 Haut-parleur : activé	🔈 スピーカー：オン
+🔕 Lautsprecher: taub	🔕 Speaker: deafened	🔕 Haut-parleur : sourd	🔕 スピーカー：聞こえない
+Wechsle den Kanal …	Switching channel …	Changement de canal …	チャンネルを切り替え中 …
+Verbunden mit	Connected to	Connecté à	接続先：
+Zum Sprechen die Taste gedrückt halten (oder Leertaste auf der Taste). M = Mikro stumm, D = taub.	Hold the button to talk (or press Space on the button). M = mute microphone, D = deafen.	Maintiens le bouton pour parler (ou barre d'espace sur le bouton). M = micro coupé, D = sourd.	話すにはボタンを押し続けます（ボタン上でスペースキーも可）。M＝マイクをミュート、D＝聞こえない。
+Dein Browser kann den Sprachraum noch nicht (Opus-Audio über WebCodecs fehlt) – bitte einen aktuellen Chrome oder Edge nutzen. Firefox und Safari folgen.	Your browser cannot use the voice room yet (Opus audio via WebCodecs is missing) – please use a current Chrome or Edge. Firefox and Safari will follow.	Ton navigateur ne gère pas encore le salon vocal (audio Opus via WebCodecs manquant) – utilise un Chrome ou Edge récent. Firefox et Safari suivront.	お使いのブラウザではまだボイスルームを利用できません（WebCodecs の Opus 音声がありません）。最新の Chrome または Edge をご利用ください。Firefox と Safari も順次対応予定です。
+Dein Browser kann nur zuhören, nicht sprechen (Opus-Kodierer fehlt) – zum Sprechen bitte einen aktuellen Chrome oder Edge nutzen.	Your browser can only listen, not talk (Opus encoder missing) – to talk, please use a current Chrome or Edge.	Ton navigateur peut seulement écouter, pas parler (encodeur Opus manquant) – pour parler, utilise un Chrome ou Edge récent.	お使いのブラウザは聞くことのみ可能で、話せません（Opus エンコーダーがありません）。話すには最新の Chrome または Edge をご利用ください。
+Mikrofon nicht verfügbar: 	Microphone not available: 	Micro indisponible : 	マイクを利用できません：
+Kodierer-Fehler: 	Encoder error: 	Erreur d'encodeur : 	エンコーダーエラー：
+Lautsprecher aus (taub) – du hörst niemanden, dein Mikro ist stumm.	Speaker off (deafened) – you hear nobody and your microphone is muted.	Haut-parleur coupé (sourd) – tu n'entends personne et ton micro est coupé.	スピーカーオフ（聞こえない）：誰の声も聞こえず、マイクもミュートです。
+Lautsprecher wieder an. Das Mikro bleibt stumm, bis du es einschaltest.	Speaker on again. The microphone stays muted until you switch it on.	Haut-parleur réactivé. Le micro reste coupé jusqu'à ce que tu l'actives.	スピーカーをオンに戻しました。マイクはオンにするまでミュートのままです。
+du	you	toi	あなた
+nur hören	listen only	écoute seule	聞くのみ
+Lautstärke von	Volume of	Volume de	音量：
+// Admin: Sprachräume – Karte „Sprachraum im Browser“
+Sprachraum im Browser	Voice room in the browser	Salon vocal dans le navigateur	ブラウザのボイスルーム
+Sprachraum im Browser eingeschaltet	Voice room in the browser switched on	Salon vocal dans le navigateur activé	ブラウザのボイスルームを有効にする
+aus = keine neuen Browser-Zugänge; Verbundene werden binnen Sekunden getrennt	off = no new browser access; connected people are disconnected within seconds	désactivé = plus de nouveaux accès navigateur ; les connectés sont déconnectés en quelques secondes	オフ＝新しいブラウザ接続なし。接続中の人は数秒で切断されます
+Standardkanal <small>wird vorgewählt; leer = „GhostNode“</small>	Default channel <small>preselected; empty = “GhostNode”</small>	Canal par défaut <small>présélectionné ; vide = « GhostNode »</small>	標準チャンネル <small>あらかじめ選択されます。空＝「GhostNode」</small>
