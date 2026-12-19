@@ -3,7 +3,7 @@
  * 🔞 18+-Auszeit (Kinderschutz bei Inaktivität, Besitzerin 2026-12-19) – Gegenstück zu inc/modules/auszeit18.php und auszeit18.php.
  * Eigene Umsetzung (Muster: assets/js/lock.js). Läuft nur auf 18+-Seiten mit eingeschalteter Auszeit; Einstellungen aus data-Attributen
  * des <script>-Tags (kein Inline-Skript).
- * - Aktivität = echte Interaktion (Klicken, Tippen, Scrollen, Tastatur, Touch). Nur dann meldet das Skript „Ich bin aktiv“ an den Server
+ * - Aktivität = echte Interaktion (Klicken, Mausrad, Tastatur, Touch; nur isTrusted, nur sichtbarer Tab). Nur dann meldet das Skript „Ich bin aktiv“ an den Server
  *   (POST + CSRF, höchstens einmal je Minute). Ohne Interaktion wird NIE etwas gemeldet.
  * - Alle Tabs dieses Browsers teilen die letzte Aktivität (localStorage) und die Sperre (BroadcastChannel / storage-Ereignis).
  * - Abgelaufen: Inhalt sofort verbergen, Tresor-Schlüssel verwerfen (G18Tresor.lock bzw. Sperr-Marker), Server sperren, zur Startseite
@@ -64,8 +64,10 @@
             if (r.status === 403) return r.json().then(function (j) { if (j && j.locked) expire(false); }, function () { /* egal */ });
         }).catch(function () { /* offline: Server misst selbst */ });
     }
-    function activity() {
+    function activity(ev) {
         if (gone) return;
+        if (ev && ev.isTrusted === false) return;   // nur echte Eingaben (keine von Skripten ausgelösten Ereignisse)
+        if (document.hidden) return;
         var now = Date.now();
         if (now - last() >= span) { expire(true); return; }   // schon abgelaufen (Tab im Hintergrund): keine Verlängerung
         lastLocal = now;
@@ -73,7 +75,8 @@
         if (now - lastPing >= 60000) ping();
         plan();
     }
-    ['pointerdown', 'keydown', 'wheel', 'touchstart', 'input', 'scroll'].forEach(function (n) {
+    // kein „scroll“/„input“: die feuern auch ohne Menschen (nachladende Bilder, Skripte, Autovervollständigen)
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (n) {
         document.addEventListener(n, activity, { passive: true, capture: true });
     });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) plan(); });

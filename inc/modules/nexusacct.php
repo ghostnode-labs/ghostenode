@@ -501,6 +501,10 @@ function nx_nsfw_allowed(array &$a, bool $ignorePanic = false): bool {
     if (!$ignorePanic && nx_panic_on()) return false;
     if (empty($a['nsfw_on'])) return false;
     if (nx_private_on((string)($a['vrc_id'] ?? ''))) return false;   // 9.4: Ein-Klick-Privat – 18+ auf der Webseite aus, für Partner „nicht verfügbar“
+    if (!$ignorePanic) {   // 🔞 18+-Auszeit: eigenes Nexus-Konto der gerade gesperrten Sitzung → nein (inc/modules/auszeit18.php; ohne Sitzung nie)
+        require_once __DIR__ . '/auszeit18.php';
+        if (az18_nexus_blocked((string)($a['vrc_id'] ?? ''))) return false;
+    }
     if (!nx_verified18($a)) return false;
     return !empty($a['nsfw_on']);
 }

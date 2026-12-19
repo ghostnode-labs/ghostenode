@@ -128,6 +128,7 @@ function current_user(bool $refresh = false): ?array {
         unset($_SESSION['auth']);
         return null;
     }
+    $GLOBALS['__auth_prev_last'] = (int)($s['last'] ?? 0);   // vorheriger Aufruf (18+-Auszeit: Startpunkt für Sitzungen ohne eigenen Zustand)
     $_SESSION['auth']['last'] = time();
     if (!empty($s['preview'])) $u = role_preview_apply($u, (int)$s['preview']);
     $user = $u;
