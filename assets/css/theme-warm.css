@@ -882,7 +882,6 @@
 :root[data-site-theme="warm"] .g18-chip.g18-warn { color: #9b1c1c; }
 :root[data-site-theme="warm"] .g18v-item { border: 1px solid var(--border-color, #b0aea5); }
 :root[data-site-theme="warm"] .g18v-f :is(input[type=text], input[type=number], select, textarea) { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
-:root[data-site-theme="warm"] .g18v-f select option { color: #141413; }
 :root[data-site-theme="warm"] .g18-grid > .g18t-bar { background: var(--gn-bg, #faf9f5); }
 :root[data-site-theme="warm"] .g18t-stop { color: #141413; }
 :root[data-site-theme="warm"] .g18t-stop:hover, :root[data-site-theme="warm"] .g18t-stop:focus-visible { background: #e5736a; color: #141413; }
@@ -891,7 +890,8 @@
 :root[data-site-theme="warm"] .g18t-canvas { border: 1px solid var(--border-color, #b0aea5); }
 :root[data-site-theme="warm"] .g18k-cat { border: 1px solid var(--border-color, #b0aea5); }
 :root[data-site-theme="warm"] .g18k-row select, :root[data-site-theme="warm"] .g18-table select { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
-:root[data-site-theme="warm"] .g18k-row select option, :root[data-site-theme="warm"] .g18-table select option { color: #141413; }
+:root[data-site-theme="warm"] .g18-body select option, :root[data-site-theme="warm"] .g18-body select optgroup { background-color: #faf9f5; color: #8f3e1f; }
+:root[data-site-theme="warm"] .g18-body select option:checked { background-color: #e8e6dc; color: #141413; }
 :root[data-site-theme="warm"] .g18-dl dt { color: var(--text-muted, #56544d); }
 :root[data-site-theme="warm"] .g18v-f input[type=url] { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
 :root[data-site-theme="warm"] .g18r-item { border: 1px solid var(--border-color, #b0aea5); }
@@ -1713,3 +1713,5 @@
 :root[data-site-theme="warm"] .gh-pin { background: var(--c, #3aa0ff); border: 2px solid #ffffff; box-shadow: 0 0 0 2px #141413, 0 2px 6px rgba(0,0,0,0.3); }
 :root[data-site-theme="warm"] .gh-pin-wrap:focus-visible { outline: 3px solid #141413; }
 :root[data-site-theme="warm"] .gh-pin-wrap.is-found .gh-pin::after { background: #1f7a3a; color: #ffffff; border: 1px solid #ffffff; }
+/* Ghost18: aufgeklappte Auswahllisten – dunkle Schrift auf hellem Grund (≥ 4,5:1), keine Akzentfarbe */
+:root[data-site-theme="warm"] .g18-body select option, :root[data-site-theme="warm"] .g18-body select optgroup { background-color: #faf9f5; color: #141413; }
