@@ -171,7 +171,7 @@ function nc_resolve_target(string $in): array {
     if (!empty($rows[0]['service_account']) || (function_exists('nx_service_uid') && nx_service_uid() === $uid))
         throw new NcError('„' . mb_substr($name, 0, 40) . '“ ist ein Dienst-/Bot-Konto – per Name nicht sperrbar, bitte die Kennung angeben. Nichts gesperrt.');
     $gn = 'gn_' . $uid;
-    return [$gn, 'Eingabe „' . mb_substr($raw, 0, 40) . '“ → ' . $gn . ' (' . (string)$rows[0]['username'] . ')'];
+    return [$gn, 'Eingabe „' . mb_substr($raw, 0, 40) . '“ → ' . nx_cid_out($gn) . ' (' . (string)$rows[0]['username'] . ')'];   // Protokoll lesen auch Raum-Teams: nie die Konto-Nummer
 }
 function nc_cut(string $s, int $n): string { return mb_substr(trim(str_replace("\r", '', $s)), 0, $n); }
 /** 9.2: Fediverse (ActivityPub) über Änderungen informieren – Create/Update/Delete; stört die Community-Aktion nie */

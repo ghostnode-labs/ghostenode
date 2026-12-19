@@ -581,7 +581,7 @@ function rm_audit_list(array $who, int $sid, int $before = 0): array {
     rm_need_srv($who, $sid, 'audit');
     $st = rm_db()->prepare('SELECT a.*, x.display_name AS actor_name, y.display_name AS target_name FROM comm_audit a LEFT JOIN nexus_accounts x ON x.vrc_id = a.actor LEFT JOIN nexus_accounts y ON y.vrc_id = a.target WHERE a.server_id = ?' . ($before > 0 ? ' AND a.id < ' . (int)$before : '') . ' ORDER BY a.id DESC LIMIT 100');
     $st->execute([$sid]);
-    return ['items' => array_map(fn($a) => ['id' => (int)$a['id'], 'actor' => $a['actor'], 'actor_name' => (string)$a['actor_name'], 'action' => $a['action'], 'target' => $a['target'], 'target_name' => (string)$a['target_name'], 'detail' => $a['detail'], 'at' => (int)$a['at']], $st->fetchAll(PDO::FETCH_ASSOC))];
+    return ['items' => array_map(fn($a) => ['id' => (int)$a['id'], 'actor' => $a['actor'], 'actor_name' => (string)$a['actor_name'], 'action' => $a['action'], 'target' => $a['target'], 'target_name' => (string)$a['target_name'], 'detail' => nx_text_out((string)$a['detail']), 'at' => (int)$a['at']], $st->fetchAll(PDO::FETCH_ASSOC))];
 }
 
 // ---------- Verwaltung: Kategorien, Kanäle, Rollen, Ausnahmen, Einladungen ----------
@@ -714,7 +714,7 @@ function rm_overwrite_set(array $who, int $roomId, string $ttype, string $target
     $db = rm_db();
     $db->prepare('DELETE FROM comm_overwrites WHERE room_id = ? AND ttype = ? AND target = ?')->execute([$r['id'], $ttype, $target]);
     if ($a || $d) $db->prepare('INSERT INTO comm_overwrites (room_id, ttype, target, allow_bits, deny_bits) VALUES (?, ?, ?, ?, ?)')->execute([$r['id'], $ttype, $target, $a, $d]);
-    rm_audit($r['server'], strtolower((string)$who['vrc_id']), 'Kanal-Rechte ' . $r['name'], $ttype === 'member' ? $target : '', $ttype . ':' . $target . ' +' . implode(',', rm_bitnames($a)) . ' -' . implode(',', rm_bitnames($d)));
+    rm_audit($r['server'], strtolower((string)$who['vrc_id']), 'Kanal-Rechte ' . $r['name'], $ttype === 'member' ? $target : '', $ttype . ':' . ($ttype === 'member' ? nx_cid_out($target) : $target) . ' +' . implode(',', rm_bitnames($a)) . ' -' . implode(',', rm_bitnames($d)));
     rm_live($r, 'room', 0);
     return ['ok' => true, 'msg' => 'Gespeichert.'];
 }

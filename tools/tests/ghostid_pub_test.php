@@ -49,7 +49,7 @@ t(!nx_gn_ok($pa) && !nx_uid_ok($pa) && nx_gn_ok($gn('a')), 'alte Form bleibt nx_
 // ---------- Abbildung beide Richtungen ----------
 t(gid_uid_of_pub($pa) === $U['a'] && gid_uid_of_pub(strtoupper($pa)) === $U['a'] && gid_uid_of_pub('gn_aaaaaaaaaaaa') === 0 && gid_uid_of_pub($gn('a')) === 0, 'gid_uid_of_pub: neu → Konto, Altform/unbekannt → 0');
 t(nx_cid_norm($pa) === $gn('a') && nx_cid_norm($gn('a')) === $gn('a') && nx_cid_norm('USR_X') === 'usr_x' && nx_cid_norm('gn_aaaaaaaaaaaa') === 'gn_aaaaaaaaaaaa', 'Eingabe: beide Formen → gn_<Konto>; unbekannte neue Form bleibt unverändert (wird abgelehnt)');
-t(nx_cid_out($gn('a')) === $pa && nx_cid_out('usr_abc') === 'usr_abc' && nx_cid_out('gn_2000000000') === 'gn_2000000000', 'Ausgabe: gn_<Konto> → öffentliche Kennung, VRChat-ID/unbekanntes Konto unverändert');
+t(nx_cid_out($gn('a')) === $pa && nx_cid_out('usr_abc') === 'usr_abc' && nx_cid_out('gn_2000000000') === NX_GN_GONE && !nx_cid_ok(NX_GN_GONE) && !gid_pub_ok(NX_GN_GONE), 'Ausgabe: gn_<Konto> → öffentliche Kennung, VRChat-ID unverändert, unbekanntes Konto → Platzhalter (nie die Nummer)');
 t(!nx_cid_ok('gn_aaaaaaaaaaaa'), 'erfundene neue Kennung ist keine gültige Kennung');
 
 // ---------- Sperre über die neue Kennung ----------
@@ -63,7 +63,7 @@ nc_mod($M, 'unban', ['vrc_id' => $gn('a')]);
 t((int)nc_sanction($gn('a'))['banned'] === 0, 'Aufheben über die alte Form');
 
 // ---------- Mitgliederliste, Raum-Moderation ----------
-$nc->prepare('INSERT INTO comm_roles (server_id, name, color, position, perms, everyone, created) VALUES (0, ?, \'\', 60, ?, 0, ?)')->execute(['PubMod' . $tag, rm_bits(['view', 'send', 'react', 'manage_messages', 'timeout', 'ban']), time()]);
+$nc->prepare('INSERT INTO comm_roles (server_id, name, color, position, perms, everyone, created) VALUES (0, ?, \'\', 60, ?, 0, ?)')->execute(['PubMod' . $tag, rm_bits(['view', 'send', 'react', 'manage_messages', 'timeout', 'ban', 'audit']), time()]);
 $rMod = (int)$nc->lastInsertId();
 $nc->prepare('INSERT INTO comm_role_members (server_id, role_id, vrc_id) VALUES (0, ?, ?)')->execute([$rMod, $gn('mod')]);
 $g0 = array_values(array_filter($A('mod', 'room_list')['servers'], fn($s) => $s['id'] === 0))[0];
@@ -107,11 +107,40 @@ $mem = $A('a', 'club_view', ['data' => json_encode(['club' => $slug])]);
 $vs = array_column($mem['members'] ?? $mem['items'] ?? [], 'vrc_id');
 t($vs && in_array($pb, $vs, true) && !in_array($gn('b'), $vs, true), 'Club-Mitglieder: nie gn_<Nummer> in der Ausgabe');
 
+// ---------- Rundum-Prüfung: keine Antwort an andere enthält eine gn_<Konto-Nummer> (auch nicht als Schlüssel oder in Protokoll-Texten) ----------
+$leak = function ($o): string { $j = json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); return preg_match('/gn_[1-9][0-9]{0,9}(?![0-9a-z])/i', (string)$j, $m) ? $m[0] : ''; };
+$A('b', 'block', ['id' => $pa, 'on' => '']);
+$A('b', 'follow', ['id' => $pa, 'on' => 1]); $A('a', 'follow', ['id' => $pb, 'on' => 1]);
+$A('b', 'post', ['text' => 'Antwort', 'parent' => $pid]); $A('b', 'react', ['id' => $pid, 'emoji' => NC_REACTIONS[0]]);
+$A('a', 'club_post', ['data' => json_encode(['club' => $slug, 'text' => 'Club-Beitrag'])]);
+$A('a', 'club_manage', ['data' => json_encode(['club' => $slug, 'do' => 'ban', 'target' => $pb])]);
+$A('mod', 'room_mod', ['room' => $CH, 'do' => 'timeout', 'vrc_id' => '@pbb' . $tag, 'minutes' => 5]);
+$calls = [['a', 'me', []], ['b', 'profile', ['id' => $pa]], ['b', 'feed', []], ['b', 'feed', ['author' => $pa]], ['b', 'thread', ['id' => $pid]], ['a', 'inbox', []],
+    ['b', 'trends', []], ['a', 'friends', []], ['b', 'friends', []], ['b', 'follows', []], ['a', 'blocks', []],
+    ['mod', 'room_members', ['room' => $CH]], ['mod', 'room_feed', ['room' => $CH]], ['mod', 'room_audit', ['server' => 0]], ['mod', 'room_list', []],
+    ['a', 'club_view', ['data' => json_encode(['club' => $slug])]], ['a', 'club_list', ['data' => '{}']], ['a', 'club_moddash', ['data' => json_encode(['club' => $slug])]],
+    ['a', 'club_stats', ['data' => json_encode(['club' => $slug])]], ['a', 'club_calendar', ['data' => '{}']]];
+rm_audit(0, $gn('mod'), 'Altbestand', $gn('a'), 'Eingabe „x“ → ' . $gn('a') . ' (alt)');   // Protokollzeile von vor der Umstellung
+$au = $A('mod', 'room_audit', ['server' => 0])['items'] ?? [];
+t(count(array_filter($au, fn($x) => str_starts_with((string)$x['action'], 'Auszeit') && $x['target'] === $pb && str_contains((string)$x['detail'], $pb))) === 1
+    && count(array_filter($au, fn($x) => $x['action'] === 'Altbestand' && $x['target'] === $pa && $x['detail'] === 'Eingabe „x“ → ' . $pa . ' (alt)')) === 1, 'Raum-Protokoll: Ziel und Freitext („Eingabe → …“, auch Altbestand) mit öffentlicher Kennung');
+foreach ($calls as [$k, $act, $in]) {
+    try { $o = $A($k, $act, $in); } catch (Throwable $e) { $o = ['error' => $e->getMessage()]; }
+    t(($l = $leak($o)) === '', 'keine Konto-Nummer in „' . $act . '“' . ($l !== '' ? ' (gefunden: ' . $l . ')' : ''));
+}
+t($leak(nx_out_public(['detail' => 'x ' . $gn('a')])) !== '' && nx_text_out('Eingabe → ' . $gn('a') . ', ' . $gn('a') . 'x') === 'Eingabe → ' . $pa . ', ' . $gn('a') . 'x', 'Freitext bleibt in nx_out_public unberührt; nx_text_out ersetzt nur ganze Kennungen');
+t(nx_out_public(['text' => $gn('a'), 'name' => $gn('a'), 'to' => $gn('a')]) === ['text' => $gn('a'), 'name' => $gn('a'), 'to' => $pa], 'Text-/Namensfelder nie verändert (keine Abfrage der Kennung über einen Text „gn_<Nummer>“)');
+t(nw_is_owner(gid_pub_of((int)auth_owner_id() ?: $U['a'])) === nw_is_owner('gn_' . ((int)auth_owner_id() ?: $U['a'])), 'Besitzerin-Schutz erkennt auch die öffentliche Kennung');
+$deep = ['vrc_id' => $gn('a')]; for ($i = 0; $i < 100; $i++) $deep = ['x' => $deep];
+t(is_array(nx_out_public($deep)), 'nx_out_public: tiefe Strukturen ohne Fehler (Tiefe begrenzt)');
+
 // ---------- Konto löschen ----------
 $uDel = auth_create('pbdel' . $tag, 'Test-Passwort-123!', $rUse, 'Pub Del'); $pd = gid_pub_of($uDel);
 t($pd !== '' && gid_uid_of_pub($pd) === $uDel, 'weiteres Konto hat eine Kennung');
 gid_forget_user($uDel);
 t(gid_uid_of_pub($pd) === 0 && !(int)$db->query('SELECT COUNT(*) FROM gid_public WHERE user_id = ' . $uDel)->fetchColumn(), 'gid_forget_user: gid_public-Zeile gelöscht');
+$db->prepare('DELETE FROM users WHERE id = ?')->execute([$uDel]);
+t(nx_cid_out('gn_' . $uDel) === NX_GN_GONE && gid_pub_of($uDel) === '' && nx_cid_norm($pd) === $pd && !nx_cid_ok(nx_cid_norm($pd)), 'gelöschtes Konto: Ausgabe nur Platzhalter, alte öffentliche Kennung zeigt auf niemanden');
 
 echo "\n" . ($fails ? "✘ $fails von $n Tests fehlgeschlagen ($engine)" : "✔ $n Tests bestanden ($engine)") . "\n";
 exit($fails ? 1 : 0);

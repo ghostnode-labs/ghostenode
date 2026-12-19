@@ -19,7 +19,7 @@ require_once __DIR__ . '/inc/modules/nexuscomm.php';
 
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
-$out = function (array $o, int $code = 200) { json_guard_clean(); header('Content-Type: application/json; charset=utf-8'); http_response_code($code); echo json_encode($o, JSON_UNESCAPED_UNICODE); exit; };
+$out = function (array $o, int $code = 200) { json_guard_clean(); header('Content-Type: application/json; charset=utf-8'); http_response_code($code); echo json_encode(nx_out_public($o), JSON_UNESCAPED_UNICODE); exit; };   // GhostID-Konten nach außen nur mit öffentlicher Kennung
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $out(['error' => 'Nur POST.'], 405);
 $a = (string)($_GET['a'] ?? '');
 // 9.5: Live-Dienst fragt, welche Chaträume ein Konto mitlesen darf – nur mit dem gemeinsamen Schlüssel (GN_LIVE_SECRET), Vergleich in konstanter Zeit

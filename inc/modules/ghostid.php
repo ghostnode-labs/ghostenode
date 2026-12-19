@@ -228,7 +228,7 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         }
         case 'feed': {
             $mode = (string)($in['mode'] ?? '');
-            $author = strtolower(trim((string)($in['author'] ?? '')));
+            $author = nx_cid_norm((string)($in['author'] ?? ''));   // öffentliche Kennung → gn_<Konto>, sonst greift die Blockier-Prüfung nicht
             if ($author !== '') gid_need_not_blocked($who, $author);
             $items = nc_feed($who, 'sfw', (int)($in['before'] ?? 0), $author, ['q' => (string)($in['q'] ?? ''), 'tag' => (string)($in['tag'] ?? ''), 'mode' => in_array($mode, ['following', 'saved'], true) ? $mode : '']);
             return ['items' => gid_filter_posts($who, $items)];
@@ -336,6 +336,8 @@ function gid_person_sanctioned(string $gn): bool {
 }
 function gid_forget_user(int $uid): void {
     if ($uid <= 0) return;
+    // öffentliche Kennung zuerst und unabhängig löschen (Datenschutz; eine neu vergebene Konto-Nummer darf sie nie erben). Sperren bleiben unter gn_<Nummer>.
+    try { site_db()->prepare('DELETE FROM gid_public WHERE user_id = ?')->execute([$uid]); unset($GLOBALS['__gid_pub'][$uid]); } catch (Throwable $e) { error_log('gid_forget_user (gid_public): ' . $e->getMessage()); }
     $keep = true;
     try {
         nc_gid_merges_schema();
@@ -355,7 +357,6 @@ function gid_forget_user(int $uid): void {
         } else $db->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$uid]);
         site_db()->prepare('DELETE FROM settings WHERE key = ?')->execute(['vrc_last_' . $uid]);
         $c = &setting_cache(); unset($c['vrc_last_' . $uid]);
-        try { site_db()->prepare('DELETE FROM gid_public WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { error_log('gid_forget_user (gid_public): ' . $e->getMessage()); }   // öffentliche Kennung mit dem Konto löschen (Datenschutz); Sperren bleiben unter gn_<Nummer>
     } catch (Throwable $e) { error_log('gid_forget_user: ' . $e->getMessage()); }
 }
 /**

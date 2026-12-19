@@ -67,19 +67,23 @@ function gid_pub_new(): string {
     for ($i = 0; $i < 12; $i++) $s .= $a[ord($b[$i]) & 31];
     return 'gn_' . $s;
 }
-/** Öffentliche Kennung eines Kontos (wird beim ersten Bedarf angelegt; '' bei unbekanntem Konto/Fehler) */
+/** Öffentliche Kennung eines Kontos (wird beim ersten Bedarf angelegt; '' bei unbekanntem Konto/Fehler). Merkt sich Ergebnisse je Anfrage
+ *  ($GLOBALS['__gid_pub'], gid_forget_user leert den Eintrag) – lange Listen kosten so je Konto nur eine Abfrage. */
 function gid_pub_of(int $uid): string {
     if ($uid <= 0) return '';
+    $c = &$GLOBALS['__gid_pub'];
+    if (!is_array($c)) $c = [];
+    if (isset($c[$uid])) return $c[$uid];
     try {
         $db = site_db();
         $get = function () use ($db, $uid): string { $st = $db->prepare('SELECT pub FROM gid_public WHERE user_id = ?'); $st->execute([$uid]); $v = (string)$st->fetchColumn(); $st->closeCursor(); return $v; };
-        if (($v = $get()) !== '') return $v;
+        if (($v = $get()) !== '') return $c[$uid] = $v;
         $st = $db->prepare('SELECT 1 FROM users WHERE id = ?'); $st->execute([$uid]); $ex = (bool)$st->fetchColumn(); $st->closeCursor();
         if (!$ex) return '';
         for ($i = 0; $i < 8; $i++) {
             try { $db->prepare('INSERT INTO gid_public (user_id, pub, created) VALUES (?, ?, ?)')->execute([$uid, gid_pub_new(), time()]); }
             catch (Throwable $e) { /* Kollision der Kennung oder paralleler Lauf: neu lesen/neu würfeln */ }
-            if (($v = $get()) !== '') return $v;
+            if (($v = $get()) !== '') return $c[$uid] = $v;
         }
     } catch (Throwable $e) { error_log('gid_pub_of: ' . $e->getMessage()); }
     return '';
@@ -97,19 +101,35 @@ function nx_cid_norm(string $id): string {
     if (gid_pub_ok($id)) { $u = gid_uid_of_pub($id); if ($u > 0) return 'gn_' . $u; }
     return $id;
 }
-/** AUSGABE an andere: gn_<Konto-Nummer> → öffentliche Kennung (VRChat-IDs und alles andere unverändert; ohne Konto bleibt die Eingabe) */
+/** Platzhalter für gn_<Nummer> ohne (noch vorhandenes) Konto: die Nummer geht nie nach außen; passt weder auf NX_GN_RX noch auf NX_GN_PUB_RX */
+const NX_GN_GONE = 'gn_geloescht';
+/** AUSGABE an andere: gn_<Konto-Nummer> → öffentliche Kennung; gelöschtes/unbekanntes Konto → NX_GN_GONE. VRChat-IDs und alles andere unverändert. */
 function nx_cid_out(string $id): string {
     $id = strtolower($id);
-    if (nx_gn_ok($id)) { $p = gid_pub_of((int)substr($id, 3)); if ($p !== '') return $p; }
+    if (nx_gn_ok($id)) { $p = gid_pub_of((int)substr($id, 3)); return $p !== '' ? $p : NX_GN_GONE; }
     return $id;
 }
+/** Freitext (Protokoll-Details, Notizen): jede gn_<Konto-Nummer> darin → öffentliche Kennung (für Moderations-/Audit-Ansichten von Nicht-Admins) */
+function nx_text_out(string $s): string {
+    if (stripos($s, 'gn_') === false) return $s;
+    return (string)preg_replace_callback('/\bgn_[1-9][0-9]{0,9}\b/i', fn($m) => nx_cid_out($m[0]), $s);
+}
 
-/** Felder in API-Antworten, die eine Kennung tragen (Konto-Kennung gn_<Nummer> wird hier zur öffentlichen Kennung) */
-const NX_OUT_KEYS = ['vrc_id' => 1, 'author' => 1, 'owner' => 1, 'by' => 1, 'by_id' => 1, 'actor' => 1, 'target' => 1, 'with' => 1, 'me' => 1, 'created_by' => 1, 'assignee' => 1, 'resolver' => 1, 'reporter' => 1, 'blocked' => 1, 'from' => 1, 'to' => 1];
-/** AUSGABE zentral: gn_<Konto-Nummer> in Kennungs-Feldern einer API-Antwort (Web/GhostCommunity) → öffentliche Kennung; Texte/Namen bleiben unberührt */
-function nx_out_public($v, string $key = '') {
-    if (is_array($v)) { $o = []; foreach ($v as $k => $x) $o[$k] = nx_out_public($x, is_string($k) ? $k : $key); return $o; }
-    if (is_string($v) && $key !== '' && isset(NX_OUT_KEYS[$key]) && nx_gn_ok($v)) return nx_cid_out($v);
+/** Felder in API-Antworten, die eine Kennung tragen (Konto-Kennung gn_<Nummer> wird hier zur öffentlichen Kennung). Nur Felder, die der Server
+ *  selbst mit Kennungen füllt – nie Freitext (text, name, note, …), sonst ließe sich über einen Text „gn_5“ die Kennung von Konto 5 erfragen. */
+const NX_OUT_KEYS = ['vrc_id' => 1, 'id' => 1, 'uid' => 1, 'author' => 1, 'owner' => 1, 'by' => 1, 'by_id' => 1, 'actor' => 1, 'target' => 1, 'with' => 1, 'me' => 1,
+    'created_by' => 1, 'assignee' => 1, 'resolver' => 1, 'reporter' => 1, 'blocked' => 1, 'from' => 1, 'to' => 1, 'who' => 1, 'user' => 1,
+    'done_by' => 1, 'set_by' => 1, 'opened_by' => 1, 'a_id' => 1, 'b_id' => 1];
+/** AUSGABE zentral: gn_<Konto-Nummer> in Kennungs-Feldern einer API-Antwort (Web/GhostCommunity/App) → öffentliche Kennung; Texte/Namen bleiben unberührt.
+ *  Listen erben den Feldnamen (['ids' => …] nicht, ['vrc_id' => [..]] schon); Tiefe begrenzt (Antworten sind flach, Schutz vor Endlos-Rekursion). */
+function nx_out_public($v, string $key = '', int $depth = 0) {
+    if (is_array($v)) {
+        if ($depth > 32) return $v;
+        $o = [];
+        foreach ($v as $k => $x) $o[$k] = nx_out_public($x, is_string($k) ? $k : $key, $depth + 1);
+        return $o;
+    }
+    if (is_string($v) && $key !== '' && isset(NX_OUT_KEYS[$key]) && nx_gn_ok(strtolower($v))) return nx_cid_out($v);
     return $v;
 }
 
