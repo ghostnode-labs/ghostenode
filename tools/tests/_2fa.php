@@ -14,8 +14,14 @@ function test_2fa_account(int $uid): void {
 function test_2fa_session(int $uid): void {
     test_2fa_account($uid);
     // Die Sitzung muss laufen (twofa_session_2fa prüft eine aktive Sitzung) – Tests starten sie vor der ersten Ausgabe: test_2fa_boot()
-    if ((int)($_SESSION['auth']['uid'] ?? 0) !== $uid) {   // früher galt sv_stepup je Konto-ID – heute hängt der 2FA-Beweis an der Anmeldung dieses Kontos
-        $x = user_load($uid);
+    $x = user_load($uid);
+    // früher galt sv_stepup je Konto-ID – heute hängt der 2FA-Beweis an der Anmeldung dieses Kontos; passt die Sitzung nicht (anderes Konto oder
+    // fremde Sitzungs-Version), wird sie für dieses Konto neu aufgebaut
+    $sidUser = -1;
+    if (isset($_SESSION['auth']['sid']) && (string)$_SESSION['auth']['sid'] !== '') {
+        try { $st = site_db()->prepare('SELECT user_id FROM user_sessions WHERE id = ?'); $st->execute([(string)$_SESSION['auth']['sid']]); $v = $st->fetchColumn(); $st->closeCursor(); $sidUser = $v === false ? -1 : (int)$v; } catch (Throwable $e) { $sidUser = -1; }
+    }
+    if ((int)($_SESSION['auth']['uid'] ?? 0) !== $uid || (isset($_SESSION['auth']['version']) && ((int)$_SESSION['auth']['version'] !== (int)($x['session_version'] ?? 0) || $sidUser !== $uid))) {
         $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)($x['session_version'] ?? 0), 'last' => time(), 'since' => time(), 'remember' => false,
             'sid' => function_exists('session_row_create') ? session_row_create($uid, false) : ''];
     }

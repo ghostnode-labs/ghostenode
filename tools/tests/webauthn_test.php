@@ -363,15 +363,11 @@ $_SESSION['auth']['factors'] = ['password', 'totp', 'key'];
 t(sec_session_ok($dan), 'OIDC: Sitzung mit zwei Faktoren erfüllt 3FA');
 $_SESSION['auth'] = ['uid' => (int)$dan['id']];
 t(!sec_session_ok($dan) && sec_session_ok(['id' => (int)$dan['id'], 'sec_level' => '']), 'alte Sitzung ohne Angabe: nur bei Stufe „Standard“');
-$_SESSION['pk_proof'] = null;
-t(err(fn() => sv_stepup($dan, 'Test-Passwort-123!', $code($dan)), '/2 verschiedene/'), 'Server-Bestätigung bei 3FA: Passwort + Code allein reicht nicht');
-webauthn_proof_add((int)$dan['id'], 'key');
-t(!err(fn() => sv_stepup($dan, 'Test-Passwort-123!', $code($dan), true)) && sv_stepup_ok($dan), 'Server-Bestätigung bei 3FA: Passwort + Code + Sicherheitsschlüssel');
-test_2fa_off(); auth_clear_fails(); auth_account_clear((string)$dan['username']);
-webauthn_proof_add((int)$cat['id'], 'passkey');
-t(!err(fn() => sv_stepup($cat, 'Test-Passwort-123!', '', true)), 'Server-Bestätigung (Standard): Passwort + Passkey statt Code');
-webauthn_proof_add((int)$cat['id'], 'passkey');
-t(err(fn() => sv_stepup($cat, 'falsch', '', true), '/falsch/'), 'Server-Bestätigung: falsches Passwort trotz Passkey → abgelehnt');
+// 🔐 2026-12-19 (Besitzerin): keine Server-Bestätigung mehr – sv_stepup fragt nichts ab, es zählt nur die 2FA-Anmeldung
+$_SESSION['auth'] = ['uid' => (int)$dan['id'], 'factors' => ['password']];
+t(err(fn() => sv_stepup($dan, 'Test-Passwort-123!', $code($dan), true), '/ohne zweiten Faktor/') && !sv_stepup_ok($dan), 'ohne 2FA-Anmeldung: auch Passwort + Code helfen nicht (keine erneute Abfrage mehr)');
+$_SESSION['auth']['factors'] = ['password', 'totp', 'key'];
+t(!err(fn() => sv_stepup($dan, '', '')) && sv_stepup_ok($dan), 'mit 2FA-Anmeldung: ohne jede Eingabe bestätigt');
 auth_clear_fails(); auth_account_clear((string)$cat['username']);
 
 // ================================================================ 4. HTTP (eingebauter Server, Host localhost)
