@@ -141,6 +141,24 @@ function gx_openid_verify($o): string {
     return $j['sub'];
 }
 
+/**
+ * Bremse für fehlgeschlagene Anmeldungen je IP (ohne Bremse könnte jeder Fremde beliebig oft Synapse anfragen lassen und das Audit-Log fluten).
+ * Eigener Schlüssel „gx:“ in login_attempts – berührt nie die Login-Sperre der Webseite.
+ */
+const GX_FAIL_MAX = 30;            // so viele Fehlversuche je IP …
+const GX_FAIL_WINDOW = 600;        // … innerhalb von 10 Minuten, danach 429 bis zum Ende des Fensters
+function gx_fail_key(): string { return 'gx:' . substr(hash('sha256', client_ip()), 0, 40); }
+function gx_throttled(?int $now = null): bool {
+    $st = site_db()->prepare('SELECT count, last FROM login_attempts WHERE ip = ?'); $st->execute([gx_fail_key()]);
+    $f = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    return $f && (int)$f['count'] >= GX_FAIL_MAX && ($now ?? time()) - (int)$f['last'] < GX_FAIL_WINDOW;
+}
+function gx_fail(): void {
+    site_db()->prepare('INSERT INTO login_attempts (ip, count, last) VALUES (:ip, 1, :t)
+                  ON CONFLICT(ip) DO UPDATE SET count = CASE WHEN :t - last > :w THEN 1 ELSE count + 1 END, last = :t')
+        ->execute([':ip' => gx_fail_key(), ':t' => time(), ':w' => GX_FAIL_WINDOW]);
+}
+
 /** neues Manager-Token für $mxid (nur Hash gespeichert) */
 function gx_token_issue(string $mxid, ?int $now = null): string {
     gx_schema(); $now = $now ?? time(); $db = site_db();
@@ -287,7 +305,9 @@ function gx_api(string $method, string $path, array $query, string $body, array 
         if ($why !== '') return $err(503, 'M_UNKNOWN', $why);
         if ($path === 'terms') return [200, $hdr, $method === 'GET' ? ['policies' => (object)[]] : (object)[]];
         if ($path === 'register') {
-            $mx = gx_openid_verify(json_decode(substr($body, 0, 8192), true, 4));
+            if (gx_throttled()) return $err(429, 'M_LIMIT_EXCEEDED', 'Zu viele fehlgeschlagene Anmeldungen – bitte in einigen Minuten erneut versuchen.');
+            try { $mx = gx_openid_verify(json_decode(substr($body, 0, 8192), true, 4)); }
+            catch (GxError $e) { if ($e->status !== 502) gx_fail(); throw $e; }
             $tok = gx_token_issue($mx);
             gx_audit('Anmeldung', $mx);
             return [200, $hdr, ['token' => $tok, 'scalar_token' => $tok]];
