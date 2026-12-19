@@ -284,7 +284,7 @@ function strip_index(?int $now = null): array {
     return ['t' => $d['t'], 'posts' => $out, 'why' => ''];
 }
 
-/** freigegebene Beiträge (live gefiltert: Freigabe + Darkroom-Konto erlaubt) – ohne Verbraucher-Prüfung, nur intern */
+/** freigegebene Beiträge (live gefiltert: Freigabe + Darkroom-Konto erlaubt + feste Sperrliste) – ohne Verbraucher-Prüfung, nur intern */
 function strip_visible_posts(?int $now = null): array {
     if (strip_off_reason() !== '') return [];
     $ix = strip_index($now);
@@ -296,7 +296,8 @@ function strip_visible_posts(?int $now = null): array {
         $uid = (int)$p['sub'];
         if (!isset($opt[$uid])) continue;
         if (!array_key_exists($uid, $ok)) $ok[$uid] = dr_deny_reason($opt[$uid], true) === '';
-        if ($ok[$uid]) $out[] = $p;
+        // feste Sperrliste (Minderjährige) für ALLE Wege – Bereich der NSFW-Seite, strip.php, Bild-Proxy, Galerie-Quelle, Bot (Review 2026-12-19)
+        if ($ok[$uid] && !strip_text_blocked($p['name'] . "\n" . $p['caption'] . "\n" . implode("\n", array_column($p['media'], 'alt')))) $out[] = $p;
     }
     return $out;
 }
@@ -312,8 +313,48 @@ function strip_api(string $consumer, string $scope, string $key, array $o = [], 
     $posts = strip_visible_posts($now);
     strip_count($consumer);
     if (isset($o['id'])) return ['on' => true, 'why' => '', 'posts' => array_values(array_filter($posts, fn($p) => hash_equals($p['id'], (string)$o['id'])))];
-    if (!empty($o['before'])) $posts = array_values(array_filter($posts, fn($p) => $p['at'] < (int)$o['before']));
+    if (isset($o['q']) && trim((string)$o['q']) !== '') {   // Suche (nur Webseite: NSFW-Medien) – Text, #Hashtag, @Konto, -Ausschluss
+        $terms = strip_query_parse((string)$o['q']);
+        $posts = array_values(array_filter($posts, fn($p) => strip_query_match($p, $terms)));
+    }
+    $after = isset($o['after']) && is_string($o['after']) && preg_match('/^[0-9a-f]{24}$/', $o['after']) ? $o['after'] : '';
+    $pos = $after !== '' ? array_search($after, array_column($posts, 'id'), true) : false;
+    if ($pos !== false) $posts = array_slice($posts, $pos + 1);   // Blättern: genau nach dem letzten gezeigten Beitrag (gleiche Zeit ⇒ nichts doppelt/verloren)
+    elseif (!empty($o['before'])) $posts = array_values(array_filter($posts, fn($p) => $p['at'] < (int)$o['before']));   // Beitrag inzwischen weg ⇒ nach Zeit
     return ['on' => true, 'why' => '', 'posts' => array_slice($posts, 0, max(1, min(50, (int)($o['limit'] ?? 12))))];
+}
+
+/** Suchbegriffe zerlegen: „@konto“, „#hashtag“, sonst Text; „-“ davor = ausschließen. Höchstens 12, je 1–64 Zeichen. → [[art, wert, aus], …] */
+function strip_query_parse(string $q): array {
+    $out = [];
+    foreach (preg_split('/\s+/u', mb_strtolower(trim(mb_substr($q, 0, 300)))) ?: [] as $w) {
+        $neg = $w !== '' && $w[0] === '-';
+        if ($neg) $w = substr($w, 1);
+        if ($w === '') continue;
+        if ($w[0] === '@') { $v = substr($w, 1); $k = 'user'; if (!preg_match('/^[a-z0-9_.-]{1,64}$/', $v)) continue; }
+        elseif ($w[0] === '#') { $v = mb_substr($w, 1); $k = 'tag'; if (!preg_match('/^[\p{L}\p{N}_]{1,64}$/u', $v)) continue; }
+        else { $v = mb_substr($w, 0, 64); $k = 'text'; }
+        $out[] = [$k, $v, $neg];
+        if (count($out) >= 12) break;
+    }
+    return $out;
+}
+/** Hashtags eines Bildtexts (klein, ohne #, eindeutig) */
+function strip_hashtags(string $caption): array {
+    preg_match_all('/(?<![\p{L}\p{N}_&\/])#([\p{L}\p{N}_]{1,64})/u', $caption, $m);
+    return array_values(array_unique(array_map('mb_strtolower', $m[1] ?? [])));
+}
+/** passt ein Beitrag zu ALLEN Suchbegriffen? */
+function strip_query_match(array $p, array $terms): bool {
+    $tags = null;
+    $hay = null;
+    foreach ($terms as [$k, $v, $neg]) {
+        if ($k === 'user') $hit = strtolower($p['user']) === $v;
+        elseif ($k === 'tag') { $tags ??= strip_hashtags($p['caption']); $hit = in_array($v, $tags, true); }
+        else { $hay ??= mb_strtolower($p['user'] . "\n" . $p['name'] . "\n" . $p['caption'] . "\n" . implode("\n", array_column($p['media'], 'alt'))); $hit = mb_strpos($hay, $v) !== false; }
+        if ($hit === $neg) return false;
+    }
+    return true;
 }
 
 /** Bild-Datei eines freigegebenen Beitrags (Pfad + Typ) oder null – nur Dateinamen aus dem gefilterten Index, nur im Export-Ordner */
@@ -510,4 +551,95 @@ function medien_strip_html(?array $u): string {
         . ($grid !== '' ? '<div class="gs-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px">' . $grid . '</div>'
                         : '<div class="ns-empty">Noch keine freigegebenen Beiträge.</div>')
         . '</section></div>';
+}
+
+// ---------------------------------------------------------------- Quelle „🔞 GhostStrip“ in den NSFW-Medien (Suche, Lightbox)
+
+/** Name der Quelle in den NSFW-Medien – steht NICHT in NSFW_PROVIDERS (nie Bot/Automatik/Discord/Favoriten/gespeicherte Suchen, nie SFW) */
+const STRIP_GALLERY_ID = 'strip';
+
+/**
+ * Eintrag für die Quellen-Liste der NSFW-Medien – null, wenn das volle Tor (strip_viewer_reason: Not-Aus/Wartung/aus, NSFW-Modus, Darkroom-Tor,
+ * Zwei-Faktor dieser Anmeldung) nicht erfüllt ist. Dann taucht die Quelle nirgends auf (nicht in der Liste, nicht im JSON der Seite).
+ */
+function strip_gallery_source(?array $u): ?array {
+    if (strip_viewer_reason($u) !== '') return null;
+    return ['name' => 'GhostStrip', 'icon' => '🔞', 'hint' => 'Freigegebene, öffentliche Beiträge aus dem Darkroom – Text, #Hashtag oder @Konto, leer = neueste. Nur hier, nie im Bot, nicht nach Discord, keine Favoriten.',
+            'nsfw' => true, 'sfw' => false, 'fmt' => 'strip', 'auto' => false, 'cats' => null, 'needs_key' => false, 'user' => '', 'has_key' => false];
+}
+
+/** ein Beitrag im Format der NSFW-Medien (Bilder nur über strip.php mit Tor, keine fremden Rechner) */
+function strip_gallery_post(array $p, string $drUrl = ''): array {
+    $src = fn(array $m) => 'strip.php?m=' . rawurlencode($m['f']) . '&p=' . rawurlencode($p['id']);
+    $first = $p['media'][0];
+    $one = $src($first);
+    $title = ($p['name'] !== '' ? $p['name'] . ' ' : '') . '@' . $p['user'];
+    return ['key' => 'strip:' . $p['id'], 'provider' => STRIP_GALLERY_ID, 'id' => $p['id'], 'url' => $one, 'sample' => $one, 'preview' => $one,
+            'v_url' => $one, 'v_sample' => $one, 'v_preview' => $one, 'x_url' => $one, 'x_sample' => $one, 'x_preview' => $one,
+            'ext' => STRIP_MIMES[$first['mime']] ?? '', 'video' => false, 'w' => $first['w'], 'h' => $first['h'], 'rating' => 'e', 'score' => 0, 'favs' => 0,
+            'tags' => array_slice(strip_hashtags($p['caption']), 0, 40), 'artists' => [$p['user']], 'sources' => [], 'acct' => $p['user'],
+            'media' => array_map(fn($m) => ['t' => 'image', 'src' => $src($m), 'alt' => $m['alt'], 'w' => $m['w'], 'h' => $m['h']], $p['media']),
+            'page' => 'strip.php?p=' . $p['id'], 'title' => $title, 'text' => $p['caption'], 'at' => date('c', $p['at']),
+            // „Im Darkroom öffnen“: der Index kennt bewusst keine Darkroom-Adressen der Beiträge – also das Profil der Person, nur wenn der Darkroom-Link
+            // für die betrachtende Person ohnehin erscheint (dr_link_url, wie „🔞 Darkroom öffnen“ auf derselben Seite)
+            'dr' => $drUrl !== '' ? $drUrl . rawurlencode($p['user']) : '', 'fav' => false];
+}
+
+/** eindeutige Begriffe der festen Sperrliste, die auch als Wortteil sperren („#TeenLoli“, „lolis“, „schoolgirls“) – mehrdeutige („teen“ in „eighteen“) nicht */
+const STRIP_BLOCK_INFIX = ['loli', 'shota', 'jailbait', 'underage', 'preteen', 'toddler', 'schoolgirl'];
+
+/** Wörter eines Texts in Reihenfolge: NFKC (Vollbreite/Sonderformen → normal), klein, getrennt an allem außer Buchstaben/Ziffern (auch „_“, „#“, „.“) */
+function strip_block_words(string $s): array {
+    if (class_exists('Normalizer')) { $n = Normalizer::normalize($s, Normalizer::FORM_KC); if (is_string($n)) $s = $n; }
+    return array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($s)) ?: [], 'strlen'));
+}
+
+/**
+ * true = Text enthält einen gesperrten Begriff: feste Sperrliste (NSFW_FORCED_BLACKLIST) und $own (eigene Sperrliste der Galerie) als ganzes Wort
+ * bzw. Wortfolge („female_child“ = „female child“/„#female_child“), eindeutige Begriffe (STRIP_BLOCK_INFIX) auch als Wortteil. Im Zweifel sperren.
+ */
+function strip_text_blocked(string $s, array $own = []): bool {
+    require_once __DIR__ . '/nsfw.php';
+    $w = strip_block_words($s);
+    if (!$w) return false;
+    $joined = '_' . implode('_', $w) . '_';
+    foreach (array_merge(NSFW_FORCED_BLACKLIST, $own) as $b) {
+        $bw = strip_block_words((string)$b);
+        if ($bw && str_contains($joined, '_' . implode('_', $bw) . '_')) return true;
+    }
+    foreach ($w as $x) foreach (STRIP_BLOCK_INFIX as $b) if (str_contains($x, $b)) return true;
+    return false;
+}
+
+/**
+ * Suche/Feed der Quelle GhostStrip für die NSFW-Medien → ['posts', 'more', 'hidden', 'cursor'] oder null (Tor nicht erfüllt – der Aufrufer
+ * antwortet dann wie bei jeder unbekannten Quelle). Feste Sperrliste + eigene Blacklist der Galerie gelten für Suchbegriffe und alles Sichtbare (strip_text_blocked).
+ * $cursor = „<Zeit>.<Beitrags-ID>“ des letzten gezeigten Beitrags.
+ */
+function strip_gallery_search(?array $u, string $q, string $cursor = '', int $limit = 40): ?array {
+    if (strip_viewer_reason($u) !== '') return null;
+    require_once __DIR__ . '/nsfw.php';
+    $q = trim(mb_substr($q, 0, 300));
+    foreach (strip_query_parse($q) as [$k, $v, $neg]) {   // Sperrliste: wie die Booru-Suche UND wortweise (Text-Suche ist Teilwort-Suche, „#te_en“/„teen.“/Vollbreite …)
+        if ($neg || $k === 'user') continue;
+        nsfw_parse_tags($v);   // wirft „Diese Suche ist gesperrt.“
+        if (strip_text_blocked($v)) throw new NsfwError('Diese Suche ist gesperrt.');
+    }
+    $limit = max(1, min(48, $limit));
+    $o = ['limit' => $limit + 1, 'q' => $q];
+    if (preg_match('/^(\d{1,12})\.([0-9a-f]{24})$/', $cursor, $m)) $o += ['before' => (int)$m[1], 'after' => $m[2]];
+    $posts = strip_web_posts($o);
+    $more = count($posts) > $limit;
+    $posts = array_slice($posts, 0, $limit);
+    $last = $posts ? end($posts) : null;
+    $own = nsfw_user_blacklist();
+    $hidden = 0;
+    $dr = dr_link_url($u);
+    $out = [];
+    foreach ($posts as $p) {
+        // eigene Sperrliste der Galerie auf ALLES Sichtbare (Name, Bildtext inkl. Hashtags, Bildbeschreibungen); die feste gilt schon in strip_visible_posts
+        if (strip_text_blocked($p['name'] . "\n" . $p['caption'] . "\n" . implode("\n", array_column($p['media'], 'alt')), $own)) { $hidden++; continue; }
+        $out[] = strip_gallery_post($p, $dr);
+    }
+    return ['posts' => $out, 'more' => $more, 'hidden' => $hidden, 'cursor' => $more && $last ? $last['at'] . '.' . $last['id'] : ''];
 }

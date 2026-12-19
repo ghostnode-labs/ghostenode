@@ -11,6 +11,7 @@ require_once __DIR__ . '/nexusacct.php';
 require_once __DIR__ . '/nsfwstart.php';
 require_once __DIR__ . '/fastatus.php';
 require_once __DIR__ . '/nsfwsocial.php';
+require_once __DIR__ . '/strip.php';   // 🔞 GhostStrip als Quelle – nur mit vollem Tor (strip_viewer_reason)
 
 /** Aktion im NSFW-Modus → Antwort (Array). Wirft NsfwError mit Meldung. */
 function medien_nsfw_api(array $G, string $act, array $in): array {
@@ -20,6 +21,12 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
     if ($act !== 'settings_save') session_write_close();
         switch ($act) {
             case 'search':
+                if ((string)($in['provider'] ?? '') === STRIP_GALLERY_ID) {   // 🔞 GhostStrip: Tor bei JEDER Anfrage neu; ohne Tor wie jede unbekannte Quelle (verrät nichts)
+                    $r = strip_gallery_search(current_user(), (string)($in['q'] ?? ''), mb_substr((string)($in['cursor'] ?? ''), 0, 64), (int)($in['limit'] ?? 40));
+                    if ($r === null) throw new NsfwError('Unbekannte Bilder-Quelle.');
+                    $out = ['posts' => $r['posts'], 'more' => $r['more'], 'hidden' => $r['hidden'], 'notes' => [], 'cursor' => $r['cursor'], 'why' => []];
+                    break;
+                }
                 $r = nsfw_search((string)($in['provider'] ?? 'e621'), (string)($in['q'] ?? ''), (string)($in['rating'] ?? 'nsfw'), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40),
                     mb_substr((string)($in['cursor'] ?? ''), 0, 4000), (string)($in['kind'] ?? ''));
                 $favs = array_flip(array_column(nsfw_favs($uid), 'key'));
@@ -100,6 +107,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 $out = ['items' => nsfw_saved($uid)];
                 break;
             case 'saved_add':
+                if (($in['provider'] ?? '') === STRIP_GALLERY_ID) throw new NsfwError('Unbekannte Bilder-Quelle.');   // GhostStrip: nie gespeicherte Suche (Automatik/Bot)
                 if (($in['provider'] ?? '') === 'reddit') throw new NsfwError('Reddit-Subreddits stehen in ⚙ Einstellungen → Reddit (nicht als gespeicherte Suche).');   // 9.7: nie in Automatik/Bot
                 if (in_array($in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs, X und Pixiv lassen sich nicht als gespeicherte Suche (Automatik/Bot) ablegen.');   // 9.8
                 $l = nsfw_saved($uid);
@@ -176,7 +184,9 @@ function medien_nsfw_page(array $G, string $switch): void {
                            'auto' => in_array($P['fmt'], ['e621', 'danbooru', 'waifuim', 'waifupics', 'redgifs', 'pixiv'], true), 'cats' => NSFW_CATEGORIES[$id] ?? null,
                            'needs_key' => in_array($id, ['gelbooru', 'rule34'], true) && $k['key'] === '', 'user' => $k['user'], 'has_key' => $k['key'] !== ''];
     }
-    if (!isset($providers[$cfg['default']])) $cfg['default'] = 'e621';
+    $gs = strip_gallery_source(current_user());   // 🔞 GhostStrip: nur mit vollem Tor – sonst steht die Quelle nirgends (Liste, JSON, Startkacheln)
+    if ($gs !== null) $providers[STRIP_GALLERY_ID] = $gs;
+    if (!isset($providers[$cfg['default']]) || $cfg['default'] === STRIP_GALLERY_ID) $cfg['default'] = 'e621';
     $reddit = isset($providers['reddit']) ? nsfw_reddit_view($uid) : null;   // 9.7: Liste und Status nur, wenn die Quelle für diese Person an ist
     $xsrc = isset($providers['x']) ? nsfw_x_view($uid) : null;               // 9.8
     $redgifs = isset($providers['redgifs']) ? nsfw_redgifs_view() : null;     // 9.8
@@ -295,7 +305,7 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <button type="button" class="btn btn-sm" id="diagBtn">🩺 Bilder-Test für die Standard-Quelle</button>
                 <div id="diagBox" class="ns-diag"></div>
                 <label class="field">Standard-Quelle</label>
-                <select name="default"><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true)) continue; ?><option value="<?php echo $id; ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['icon'] . ' ' . $p['name']); ?></option><?php endforeach; ?></select>
+                <select name="default"><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true) || $id === STRIP_GALLERY_ID) continue; ?><option value="<?php echo $id; ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['icon'] . ' ' . $p['name']); ?></option><?php endforeach; ?></select>
                 <button class="btn btn-gold" style="margin-top: 14px;">Speichern</button>
             </div>
 <?php if ($reddit !== null): ?>
