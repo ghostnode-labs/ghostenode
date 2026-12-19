@@ -462,6 +462,21 @@ ld_off() {   # ld_off [GRUND] – alles exakt zurück; läuft auch bei halbem Zu
     ok "Lockdown aufgehoben: Firewall, sshd und Webserver wie vorher"
 }
 ld_ssh_port_of_session() { [ -n "${SSH_CONNECTION:-}" ] && awk '{print $4}' <<<"$SSH_CONNECTION"; }
+ld_vpn_ip() {   # ld_vpn_ip ADRESSE → 0 = Adresse im GhostVPN (gn0) – eine Anmeldung darüber beweist nicht, dass der Port VON AUSSEN erreichbar ist
+    case "$1" in "${VPN_NET4_P:-10.77.0}".*|"${VPN_NET6_P:-fd47:6e76:706e:}":*|::ffff:"${VPN_NET4_P:-10.77.0}".*) return 0 ;; esac; return 1
+}
+ld_proc_cmd() { tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null || true; }   # Tests ersetzen die Funktion
+ld_ssh_authed_on() {   # ld_ssh_authed_on PORT → 0 = eine ANGEMELDETE SSH-Sitzung von außen läuft über PORT (nicht nur eine offene TCP-Verbindung)
+    local _q1 _q2 loc _peer procs pid
+    while read -r _q1 _q2 loc _peer procs; do
+        ld_vpn_ip "${loc%:*}" && continue; ld_vpn_ip "$(tr -d '[]' <<<"${loc%:*}")" && continue
+        for pid in $(grep -oE 'pid=[0-9]+' <<<"$procs" | cut -d= -f2); do
+            # angemeldet: „sshd: BENUTZER@pts/N“ bzw. „…@notty“ (OpenSSH ≥ 9.8: „sshd-session: …“); vorher nur „[priv]“, „[net]“, „[preauth]“
+            [[ "$(ld_proc_cmd "$pid")" =~ ^sshd(-session)?:\ [^\ ]+@(pts/[0-9]+|notty) ]] && return 0
+        done
+    done < <({ ss -tnpH state established "( sport = :$1 )" 2>/dev/null || true; })
+    return 1
+}
 ld_confirm() {
     ld_active || { warn "Lockdown ist nicht an."; return 1; }
     local neu p; neu=$(ld_get NEU_PORT)
@@ -470,8 +485,12 @@ ld_confirm() {
     if [ -n "$p" ] && [ "$p" != "$neu" ]; then
         warn "Diese Sitzung läuft über Port $p. Bitte über den NEUEN Port anmelden (ssh -p $neu …) und dort bestätigen."; return 1
     fi
-    if [ -z "$p" ] && ! { ss -tnH state established "( sport = :$neu )" 2>/dev/null || true; } | grep -q .; then
-        warn "Keine Sitzung über Port $neu gefunden. Bitte über den NEUEN Port anmelden (ssh -p $neu …) und dort bestätigen."; return 1
+    if [ -n "$p" ] && ld_vpn_ip "$(awk '{print $3}' <<<"$SSH_CONNECTION")"; then
+        warn "Diese Sitzung kommt über GhostVPN – das zeigt nicht, dass Port $neu von außen erreichbar ist. Bitte über die öffentliche Adresse anmelden (ssh -p $neu …) und dort bestätigen."; return 1
+    fi
+    # ohne SSH_CONNECTION (z. B. nach sudo): nur eine ANGEMELDETE Sitzung von außen zählt – eine bloße TCP-Verbindung kann auch ein Angreifer öffnen
+    if [ -z "$p" ] && ! ld_ssh_authed_on "$neu"; then
+        warn "Keine angemeldete Sitzung über Port $neu gefunden. Bitte über den NEUEN Port anmelden (ssh -p $neu …) und dort bestätigen."; return 1
     fi
     ld_totmann_stop
     ld_set BESTAETIGT=1 FRIST=

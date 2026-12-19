@@ -73,7 +73,7 @@ ss() { echo "ss $*" >> "$ARGV"
     case "$1" in
         -ltnuH) local p; for p in $LISTEN; do echo "tcp LISTEN 0 128 0.0.0.0:$p 0.0.0.0:*"; done ;;
         -ltnH) local port=${2#*:}; port=${port% )}; [ -f "$LD_SSHD" ] && grep -qx "Port $port" "$LD_SSHD" && echo "LISTEN 0 128 0.0.0.0:$port" ;;
-        -tnH) [ "${SS_EST:-0}" = 1 ] && echo "0 0 198.51.100.7:$(ld_get NEU_PORT) 203.0.113.5:50000" ;;
+        -tnpH) [ "${SS_EST:-0}" = 1 ] && echo "0 0 ${SS_LOCAL:-198.51.100.7}:$(ld_get NEU_PORT) 203.0.113.5:50000 users:((\"sshd\",pid=4711,fd=4),(\"sshd\",pid=4700,fd=4))" ;;
     esac; return 0; }
 ip() { echo "ip $*" >> "$ARGV"; case "$*" in "-4 route show default") echo "default via 192.0.2.1 dev eth0" ;; "-6 route show default") echo "default via fe80::1 dev eth0 metric 1024" ;; esac; return 0; }
 systemctl() { echo "systemctl $*" >> "$ARGV"; case "$*" in "is-active --quiet ssh.socket") return "${SSH_SOCKET:-1}" ;; esac; return 0; }
@@ -171,6 +171,14 @@ t $(( $? == 0 )) "nur lockdown aus/Totmann/Rückrollen heben auf (nie update)"
 : > "$OUT"; SSH_CONNECTION="203.0.113.5 50000 198.51.100.7 22"; ld_confirm; t $(( $? != 0 )) "bestaetigen aus der alten Sitzung (Port 22) → abgelehnt"
 [ "$(ld_get BESTAETIGT)" = 0 ] && grep -q -- '--dport 22 -j RETURN' "$M"; t $(( $? == 0 )) "… alter Port bleibt offen"
 unset SSH_CONNECTION; SS_EST=0; ld_confirm; t $(( $? != 0 )) "ohne SSH_CONNECTION und ohne Verbindung über den neuen Port → abgelehnt"
+PROC_CMD="sshd: unknown [priv]"; ld_proc_cmd() { case "$1" in 4711) echo "$PROC_CMD" ;; 4700) echo "sshd: /usr/sbin/sshd -D [listener]" ;; esac; }
+SS_EST=1; ld_confirm; t $(( $? != 0 )) "ohne SSH_CONNECTION: bloße TCP-Verbindung (noch nicht angemeldet, z. B. Angreifer) zählt nicht"
+PROC_CMD="sshd-session: root@pts/3"; SS_LOCAL=10.77.0.1; ld_confirm; t $(( $? != 0 )) "ohne SSH_CONNECTION: angemeldete Sitzung nur über GhostVPN zählt nicht"
+SSH_CONNECTION="10.77.0.2 50000 10.77.0.1 40404"; ld_confirm; t $(( $? != 0 )) "bestaetigen über GhostVPN (gn0) → abgelehnt (beweist nicht, dass der Port von außen offen ist)"
+[ "$(ld_get BESTAETIGT)" = 0 ] && grep -q -- '--dport 22 -j RETURN' "$M"; t $(( $? == 0 )) "… alter Port bleibt offen"
+unset SSH_CONNECTION SS_LOCAL; SS_EST=1; ld_authed_ok=0; ld_ssh_authed_on 40404 && ld_authed_ok=1; t "$ld_authed_ok" "ohne SSH_CONNECTION (sudo): angemeldete Sitzung von außen über den neuen Port wird erkannt"
+PROC_CMD="sshd: root@notty"; ld_authed_ok=0; ld_ssh_authed_on 40404 && ld_authed_ok=1; t "$ld_authed_ok" "… auch „root@notty“ (alte OpenSSH-Schreibweise)"
+SS_EST=0
 SSH_CONNECTION="203.0.113.5 50000 198.51.100.7 40404"; : > "$ARGV"; ARGS=(bestaetigen); ( cmd_lockdown ) > /dev/null 2>&1; t $(( $? == 0 )) "bestaetigen über Port 40404"
 [ "$(ld_get BESTAETIGT)" = 1 ] && ! grep -q -- '--dport 22 ' "$M" && ! grep -q -- '--dport 22 ' "$M6" && grep -q -- '--dport 40404 -j RETURN' "$M"; t $(( $? == 0 )) "alter Port 22 jetzt zu (IPv4 + IPv6), neuer offen"
 [ ! -e "$TM" ] && grep -q 'systemctl disable --now ghostnode-lockdown-totmann.timer' "$ARGV"; t $(( $? == 0 )) "Totmann-Timer entfernt"
