@@ -927,6 +927,9 @@
 :root[data-site-theme="warm"] .gr-chans, :root[data-site-theme="warm"] .gr-main, :root[data-site-theme="warm"] .gr-side { background: rgba(255,255,255,0.05); }
 :root[data-site-theme="warm"] .gr-chan.on, :root[data-site-theme="warm"] .gr-chan[aria-current] { background: rgba(217,119,87,0.1); }
 :root[data-site-theme="warm"] .gr-ow select, :root[data-site-theme="warm"] .gr-form select, :root[data-site-theme="warm"] .gc-form select { background: rgba(255,255,255,0.13); }
+:root[data-site-theme="warm"] .gc-ok-msg { color: var(--accent-green, #46572f); }
+:root[data-site-theme="warm"] .gc-webprofile .me-row input[type=text], :root[data-site-theme="warm"] .gc-webprofile .me-row select { background: rgba(255,255,255,0.13); }
+:root[data-site-theme="warm"] .gc-webprofile .me-row textarea { background: rgba(255,255,255,0.13); }
 /* ---- ghostmovie.css ---- */
 :root[data-site-theme="warm"] .mv-poster, :root[data-site-theme="warm"] .mv-noimg { background: rgba(255,255,255,0.1); }
 :root[data-site-theme="warm"] .mv-tabs a[aria-current="page"] { background: rgba(217,119,87,0.12); }
