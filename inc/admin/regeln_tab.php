@@ -11,7 +11,8 @@ require_once __DIR__ . '/../modules/regeln.php';
 const RZ_ADMIN_TABS = ['regeln' => ['📜', 'Regeln', 'rules.manage']];
 /** Aktion → Recht (admin.php guard_post: Herkunft + Formular-Schlüssel); 🔞 prüft zusätzlich die Besitzerin + Passwort/2FA im Modul */
 const RZ_ADMIN_ACTIONS = ['rz_save' => 'rules.manage', 'rz_restore' => 'rules.manage', 'rz_dist' => 'rules.manage',
-    'rz18_check' => 'rules.manage', 'rz18_save' => 'rules.manage', 'rz18_form' => 'rules.manage'];
+    'rz18_check' => 'rules.manage', 'rz18_save' => 'rules.manage', 'rz18_form' => 'rules.manage',
+    'rztr_check' => 'rules.manage', 'rztr_save' => 'rules.manage', 'rz18tr_check' => 'rules.manage', 'rz18tr_save' => 'rules.manage'];
 
 function admin_rz_post(string $act, array $in, ?array $me = null): string {
     $me = $me ?? current_user();
@@ -31,12 +32,64 @@ function admin_rz_post(string $act, array $in, ?array $me = null): string {
             $msg = rz18_save($me, (array)$d['texts'], $in);
             unset($_SESSION['rz18_draft']);
             return $msg;
+        case 'rztr_check':   // 🌐 Übersetzung (jugendfrei) prüfen → Vorschau
+            if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+            $t = rz_tr_parse((string)($in['json'] ?? ''), (string)($in['lang'] ?? ''), false);
+            $_SESSION['rztr_draft'] = ['uid' => (int)$me['id'], 'data' => $t, 'until' => time() + 900];
+            return 'Geprüft: ' . implode(', ', array_map(fn($l) => $l . ' ' . count($t[$l]), array_keys($t))) . ' – Vorschau unten, noch nicht gespeichert.';
+        case 'rztr_save':
+            $d = rz_tr_draft('rztr_draft', $me);
+            $msg = rz_tr_save_sfw($me, (array)$d['data']);
+            unset($_SESSION['rztr_draft']);
+            return $msg;
+        case 'rz18tr_check': // 🔞 Übersetzung prüfen → Vorschau (nur die Besitzerin, Passwort + 2FA, kein Not-Aus)
+            rz18_guard($me, $in, 'Übersetzung Vorschau');
+            $t = rz_tr_parse((string)($in['json'] ?? ''), (string)($in['lang'] ?? ''), true);
+            $_SESSION['rz18tr_draft'] = ['uid' => (int)$me['id'], 'data' => $t, 'until' => time() + 900];
+            return 'Geprüft: ' . implode(', ', array_map(fn($l) => $l . ' ' . count($t[$l]), array_keys($t))) . ' – Vorschau unten, noch nicht gespeichert.';
+        case 'rz18tr_save':
+            rz18_guard($me, $in, 'Übersetzung speichern');
+            $d = rz_tr_draft('rz18tr_draft', $me);
+            $msg = rz18_tr_save($me, (array)$d['data'], $in);
+            unset($_SESSION['rz18tr_draft']);
+            return $msg;
         case 'rz18_form':    // einzelne Felder
             $t = [];
             foreach ((array)($in['t'] ?? []) as $k => $v) if (is_string($k) && isset(RZ_18_KEYS[$k]) && is_string($v)) $t[$k] = $v;
             return rz18_save($me, $t, $in);
     }
     throw new InvalidArgumentException('Unbekannte Aktion.');
+}
+
+/** geprüfter Übersetzungs-Entwurf aus der Sitzung (nur die eigene Person, 15 Minuten) */
+function rz_tr_draft(string $slot, array $me, bool $throw = true): ?array {
+    $d = $_SESSION[$slot] ?? null;
+    if (!is_array($d) || (int)($d['uid'] ?? 0) !== (int)$me['id'] || (int)($d['until'] ?? 0) < time()) {
+        if ($throw) throw new InvalidArgumentException('Kein geprüfter Entwurf (oder abgelaufen) – bitte JSON erneut prüfen.');
+        return null;
+    }
+    return $d;
+}
+/** Stand der Übersetzungen als kleine Tabelle */
+function rz_tr_stand_html(array $st): string {
+    if (!$st) return '';
+    $h = '<table class="rz-stand"><thead><tr><th scope="col">Sprache</th><th scope="col">aktuell</th><th scope="col">veraltet</th><th scope="col">fehlt (Deutsch)</th></tr></thead><tbody>';
+    foreach ($st as $l => $c) $h .= '<tr><th scope="row">' . e(RZ_SPRACHEN[$l][1] . ' ' . RZ_SPRACHEN[$l][0]) . '</th><td><span class="badge green">' . (int)$c['ok'] . '</span></td><td><span class="badge gold">' . (int)$c['veraltet'] . '</span></td><td>' . (int)$c['fehlt'] . '</td></tr>';
+    return $h . '</tbody></table>';
+}
+/** Formular „Übersetzung einfügen (JSON)“ mit Sprachwahl */
+function rz_tr_form_html(string $act, string $id, string $label, string $extra): string {
+    $opt = '';
+    foreach (RZ_TR_SPRACHEN as $l) $opt .= '<option value="' . e($l) . '">' . e(RZ_SPRACHEN[$l][1] . ' ' . RZ_SPRACHEN[$l][0]) . '</option>';
+    return '<label class="field" for="' . e($id) . '-l">Sprache (bei { "en": {…}, "fr": {…}, "ja": {…} } egal)</label><select id="' . e($id) . '-l" name="lang">' . $opt . '</select>'
+        . '<label class="field" for="' . e($id) . '">' . e($label) . '</label><textarea id="' . e($id) . '" class="rz-json" name="json" maxlength="' . RZ_MAX_JSON_TR . '"></textarea>'
+        . '<p>' . $extra . ' <button class="btn" name="action" value="' . e($act) . '">Prüfen & Vorschau</button></p>';
+}
+/** Auftrag je Sprache (aufklappbar) */
+function rz_tr_prompts_html(callable $prompt, string $what): string {
+    $h = '';
+    foreach (RZ_TR_SPRACHEN as $l) $h .= '<details><summary>' . e(RZ_SPRACHEN[$l][1] . ' ' . $what . ' ' . RZ_SPRACHEN[$l][0]) . '</summary><textarea class="rz-json" readonly aria-label="' . e($what . ' ' . RZ_SPRACHEN[$l][0]) . '">' . e($prompt($l)) . '</textarea></details>';
+    return $h;
 }
 
 /** Stand-Abzeichen */
@@ -136,6 +189,26 @@ function admin_rz_view(): void {
         echo '<div class="panel ' . ($d === 'allgemein' ? 'sz-xl' : 'sz-m') . '"><div class="panel-title"><span>// 🕘 ' . e($nm) . ' – Fassungen</span></div>' . rz_versions_html($d, 'sfw', $set['items']) . '</div>';
     }
 
+    // ---- 🌐 Übersetzungen (jugendfrei)
+    echo '<form method="POST" class="panel sz-l" id="rz-tr"><input type="hidden" name="tab" value="regeln"><div class="panel-title"><span>// 🌐 Übersetzung einfügen (JSON)</span></div>'
+        . '<p class="muted small">Deutsch ist die Quelle. Übersetzungen für Englisch, Französisch und Japanisch (wie das Sprachmenü der Seite): Auftrag rechts kopieren, Ergebnis hier einfügen, prüfen, speichern. '
+        . 'Fehlt eine Übersetzung, steht dort der deutsche Text. Ändert sich der deutsche Text, gilt die Übersetzung als „veraltet“ (Seite zeigt einen Hinweis, GhostSocials bekommt nur aktuelle). GhostPictures und GhostChat bleiben deutsch.</p>'
+        . rz_tr_stand_html(rz_tr_stand(false))
+        . rz_tr_form_html('rztr_check', 'rztr-json', 'JSON: { "allgemein.r1": {"titel": …, "text": …, "hinweis": …}, … }', '') . '</form>';
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// 🤖 Übersetzungs-Auftrag</span></div><p class="muted small">Enthält die aktuellen deutschen Texte und verlangt genau JSON mit festen Schlüsseln zurück.</p>'
+        . rz_tr_prompts_html('rz_tr_prompt', 'Auftrag') . '</div>';
+    if ($trd = rz_tr_draft('rztr_draft', $me, false)) {
+        $src = rz_tr_source_sfw();
+        echo '<form method="POST" class="panel sz-xl"><input type="hidden" name="tab" value="regeln"><div class="panel-title"><span>// 👁 Übersetzung – Vorschau (nicht gespeichert)</span></div>';
+        foreach ((array)$trd['data'] as $l => $vals) {
+            echo '<h3 class="small">' . e(RZ_SPRACHEN[$l][1] . ' ' . RZ_SPRACHEN[$l][0]) . '</h3><ol class="rz-list">';
+            foreach ($vals as $k => $v) echo '<li><span class="rz-key">' . e($k) . '</span> <span class="muted small">' . e(rz_line(['titel' => $src[$k]['titel'] ?? '', 'text' => $src[$k]['text'] ?? ''])) . '</span><br>'
+                . ($v === null ? '<em class="muted">wird entfernt (Deutsch)</em>' : '<span lang="' . e($l) . '">' . ($v['titel'] !== '' ? '<strong>' . e($v['titel']) . '</strong>: ' : '') . nl2br(e($v['text']), false) . ($v['hinweis'] !== '' ? ' <span class="muted">(' . e($v['hinweis']) . ')</span>' : '') . '</span>') . '</li>';
+            echo '</ol>';
+        }
+        echo '<p><button class="btn btn-gold" name="action" value="rztr_save">Übersetzung speichern</button></p></form>';
+    }
+
     // ---- Vorschau + Grenzprüfung je Ziel
     echo '<div class="panel sz-xl" id="rz-vorschau"><div class="panel-title"><span>// 🔍 Vorschau & Grenzprüfung je Ziel</span></div>'
         . '<p class="muted small">So kommen die Regeln beim Dienst an. GhostSocials: höchstens ' . RZ_MASTODON_MAX . ' Zeichen je Regel (Rest in den Hinweis). GhostPictures/GhostStrip: höchstens '
@@ -187,6 +260,27 @@ function rz18_view(array $me): void {
         }
         echo '<li><strong>🛑 ' . e(RZ_18_SCHUTZ_TITEL) . '</strong>: ' . e(RZ_18_SCHUTZ) . ' <span class="muted small">(per Code)</span></li></ol>'
             . '<p>' . $step . ' <button class="btn btn-gold" name="action" value="rz18_save">Speichern</button></p></form>';
+    }
+
+    // 🌐 Übersetzungen 18+ (gleiche Prüfung wie Deutsch: Besitzerin, Passwort + 2FA, kein Not-Aus)
+    echo '<form method="POST" class="panel sz-l"><input type="hidden" name="tab" value="regeln"><div class="panel-title"><span>// 🌐 18+-Übersetzung einfügen (JSON)</span></div>'
+        . '<p class="muted small">Englisch, Französisch, Japanisch – Text je fester Schlüssel; Überschriften und Schutzsatz übersetzt der Code. Fehlt eine Übersetzung, steht der deutsche Text. '
+        . 'Geht nur an regeln18.php und den 18+-Bereich des GhostBot (GhostStrip und die 🔞-Räume von GhostChat bleiben deutsch).</p>'
+        . rz_tr_stand_html(rz_tr_stand(true))
+        . rz_tr_form_html('rz18tr_check', 'rz18tr-json', 'JSON: {"a18_alter": "…", …} oder { "en": {…}, "fr": {…}, "ja": {…} }', $step) . '</form>';
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// 🤖 Übersetzungs-Auftrag für Grok</span></div><p class="muted small">Mit den harten Grenzen und den aktuellen deutschen Texten:</p>'
+        . rz_tr_prompts_html('rz18_prompt', 'Auftrag') . '</div>';
+    if ($trd = rz_tr_draft('rz18tr_draft', $me, false)) {
+        $src = rz18_tr_source();
+        echo '<form method="POST" class="panel sz-xl"><input type="hidden" name="tab" value="regeln"><div class="panel-title"><span>// 👁 18+-Übersetzung – Vorschau (nicht gespeichert)</span></div>';
+        foreach ((array)$trd['data'] as $l => $vals) {
+            $li = array_search($l, RZ_TR_SPRACHEN, true);
+            echo '<h3 class="small">' . e(RZ_SPRACHEN[$l][1] . ' ' . RZ_SPRACHEN[$l][0]) . '</h3><ol class="rz-list">';
+            foreach ($vals as $k => $v) echo '<li><span class="rz-key">' . e($k) . '</span> <strong lang="' . e($l) . '">' . e(RZ_18_KEYS[$k][2] . ' ' . (RZ_18_TITEL_TR[$k][$li] ?? '')) . '</strong>: '
+                . ($v === null ? '<em class="muted">wird entfernt (Deutsch)</em>' : '<span lang="' . e($l) . '">' . nl2br(e($v), false) . '</span>' . (($src[$k] ?? '') === '' ? ' <span class="muted small">(noch kein deutscher Text – erscheint erst, wenn es ihn gibt)</span>' : '')) . '</li>';
+            echo '<li><strong lang="' . e($l) . '">🛑 ' . e(RZ_18_SCHUTZ_TITEL_TR[$l]) . '</strong>: <span lang="' . e($l) . '">' . e(RZ_18_SCHUTZ_TR[$l]) . '</span> <span class="muted small">(per Code)</span></li></ol>';
+        }
+        echo '<p>' . $step . ' <button class="btn btn-gold" name="action" value="rz18tr_save">Übersetzung speichern</button></p></form>';
     }
 
     // Felder je Abschnitt

@@ -89,6 +89,15 @@ mk_export pixelfed false '["Regel\u0007 eins"]'; is "$(chk pixelfed "$(cat "$EXP
 mk_export mastodon false '[{"text":"Respekt","hint":""}]' false; is "$(chk mastodon "$(cat "$EXPORTS/mastodon.json")")" 1 "Webseite meldet Grenzfehler (ok=false) → abgelehnt"
 is "$(chk mastodon '{"v":1,"ziel":"pixelfed","r18":false,"ok":true,"hash":"'"$H"'","rules":["Regel eins"]}')" 1 "Export für ein anderes Ziel → abgelehnt"
 is "$(chk mastodon 'kaputt')" 1 "kein JSON → abgelehnt"
+# Übersetzungen (Mastodon RuleTranslation): nur en/fr/ja, text 1–300
+mk_export mastodon false '[{"text":"Respekt","hint":"","translations":{"en":{"text":"Respect","hint":"x"},"ja":{"text":"敬意"}}}]'
+is "$(chk mastodon "$(cat "$EXPORTS/mastodon.json")")" 0 "GhostSocials: Übersetzungen en/ja gültig"
+is "$(printf '%s' "$(cat "$EXPORTS/mastodon.json")" | rz_py check mastodon | python3 -I -c 'import json,sys; r=json.load(sys.stdin)["rules"][0]["translations"]; print(sorted(r), r["ja"]["hint"])')" "['en', 'ja'] " "Übersetzungen werden durchgereicht (hint ergänzt)"
+mk_export mastodon false '[{"text":"Respekt","hint":"","translations":{"es":{"text":"Respeto"}}}]'; is "$(chk mastodon "$(cat "$EXPORTS/mastodon.json")")" 1 "GhostSocials: unbekannte Sprache → abgelehnt"
+mk_export mastodon false '[{"text":"Respekt","hint":"","translations":{"de":{"text":"Respekt"}}}]'; is "$(chk mastodon "$(cat "$EXPORTS/mastodon.json")")" 1 "GhostSocials: de als Übersetzung → abgelehnt"
+mk_export mastodon false "[{\"text\":\"Respekt\",\"hint\":\"\",\"translations\":{\"en\":{\"text\":\"$(printf 'x%.0s' $(seq 1 301))\"}}}]"; is "$(chk mastodon "$(cat "$EXPORTS/mastodon.json")")" 1 "GhostSocials: Übersetzung über 300 Zeichen → abgelehnt"
+mk_export mastodon false '[{"text":"Respekt","hint":"","translations":{"en":{"text":"","hint":""}}}]'; is "$(chk mastodon "$(cat "$EXPORTS/mastodon.json")")" 1 "GhostSocials: leere Übersetzung → abgelehnt"
+mk_export mastodon false '[{"text":"Respekt","hint":"","translations":["en"]}]'; is "$(chk mastodon "$(cat "$EXPORTS/mastodon.json")")" 1 "GhostSocials: Übersetzungen keine Liste"
 
 # ---- GhostSocials (Mastodon): Text nur über stdin
 mstdn_installed() { true; }; mstdn_load() { :; }; MSTDN_LOG=$T/mstdn.log
@@ -152,6 +161,38 @@ PXF_ID=pixelfed; PXF_LABEL=Pixelfed; PXF_CMD=pixelfed
 printf '<?php %s' "$RZ_PXF_PHP" > "$T/pxf.php"; php -l "$T/pxf.php" >/dev/null 2>&1; t $(( $? == 0 )) "PHP (Pixelfed) syntaktisch gültig"
 if command -v ruby >/dev/null 2>&1; then printf '%s\n' "$RZ_MSTDN_RB" | ruby -c >/dev/null 2>&1; t $(( $? == 0 )) "Ruby (Mastodon) syntaktisch gültig"; fi
 python3 -I -c 'import ast,sys; ast.parse(sys.argv[1]); ast.parse(sys.argv[2])' "$RZ_PY" "$RZ_MX_PY"; t $(( $? == 0 )) "Python (Prüfung, GhostChat) syntaktisch gültig"
+# Ruby (Mastodon) mit Attrappen von Rule/RuleTranslation: Übersetzungen werden angelegt, Vergleich „same“ berücksichtigt sie
+if command -v ruby >/dev/null 2>&1; then
+cat > "$T/mstdn_mock.rb" <<'RBM'
+require "json"
+class RuleTranslation; attr_accessor :language, :text, :hint; def initialize(h) h.each { |k, v| send("#{k}=", v) } end; def self.column_names = %w[language text hint]; end
+class Rule
+  ALL = []
+  attr_accessor :text, :hint, :priority, :deleted_at, :translations
+  def initialize(h) @translations = []; h.each { |k, v| k == :translations_attributes ? (@translations = v.map { |x| RuleTranslation.new(x) }) : send("#{k}=", v) } end
+  def self.column_names = %w[text hint priority deleted_at]
+  def self.reflect_on_association(n) = n == :translations ? true : nil
+  def self.kept = Scope.new
+  def self.create!(h) r = new(h); ALL << r; r end
+  def discard = (@deleted_at = Time.now)
+  class Scope; def order(*) = self; def to_a = Rule::ALL.select { |r| r.deleted_at.nil? }; end
+end
+module ActiveRecord; class Base; def self.transaction = yield; end; end
+def abort(m) = (puts m; exit 1)
+seed = ENV["SEED"] == "1"
+if seed then Rule.create!(text: "Respekt", hint: "", priority: 0, translations_attributes: [{ language: "en", text: "Respect", hint: "" }]) end
+$stdin = StringIO.new(ENV["IN"])
+eval(File.read(ENV["RB"]))
+Rule::ALL.select { |r| r.deleted_at.nil? }.each { |r| puts "R " + r.text + " " + r.translations.map { |x| x.language + "=" + x.text }.join(",") }
+RBM
+printf '%s\n' "$RZ_MSTDN_RB" > "$T/mstdn.rb"
+IN1='{"r18":false,"rules":[{"text":"Respekt","hint":"","translations":{"en":{"text":"Respect","hint":""}}}]}'
+o=$(RB="$T/mstdn.rb" IN="$IN1" SEED=1 ruby -rstringio "$T/mstdn_mock.rb" 2>&1); grep -q '^GNRZ=same' <<<"$o"; t $(( $? == 0 )) "Ruby: gleiche Regel + gleiche Übersetzung → same"
+IN2='{"r18":false,"rules":[{"text":"Respekt","hint":"","translations":{"en":{"text":"Respect!","hint":""},"ja":{"text":"敬意","hint":""}}}]}'
+o=$(RB="$T/mstdn.rb" IN="$IN2" SEED=1 ruby -rstringio "$T/mstdn_mock.rb" 2>&1); grep -q '^GNRZ=ok' <<<"$o" && grep -q '^R Respekt en=Respect!,ja=敬意$' <<<"$o"; t $(( $? == 0 )) "Ruby: geänderte Übersetzung → neu angelegt mit Übersetzungen (en, ja)"
+IN3='{"r18":false,"rules":[{"text":"Respekt","hint":"","translations":{"en":{"text":"'"$(printf 'x%.0s' $(seq 1 301))"'"}}}]}'
+o=$(RB="$T/mstdn.rb" IN="$IN3" ruby -rstringio "$T/mstdn_mock.rb" 2>&1); grep -q 'GNRZ=fehler:eingabe' <<<"$o"; t $(( $? == 0 )) "Ruby: Übersetzung über 300 Zeichen → fehler"
+fi
 grep -q '\$stdin.read' <<<"$RZ_MSTDN_RB" && grep -q 'want\["r18"\] == false' <<<"$RZ_MSTDN_RB" && grep -q 'stream_get_contents(STDIN)' <<<"$RZ_PXF_PHP"; t $(( $? == 0 )) "Ruby/PHP lesen nur stdin; Mastodon verlangt r18 = false"
 
 # ---- GhostChat (Matrix): Attrappe der Schnittstelle

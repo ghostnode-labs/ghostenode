@@ -5,6 +5,8 @@
 # >>> gn-regeln (📜 Regel-Zentrale → Dienste verteilen – Tests: tools/tests/regeln_root_test.sh)
 # Eigene Umsetzung. Gelesen (nur zur Orientierung, nichts übernommen): Mastodon v4.7.10 app/models/rule.rb + rule_translation.rb (text ≤ 300,
 # hint, priority, deleted_at = Soft-Delete über Discard), config/routes/admin.rb (keine Admin-REST-API für Regeln → rails runner);
+# Übersetzungen: Mastodon v5.0.4 app/models/rule.rb (has_many :translations, accepts_nested_attributes_for :translations) + rule_translation.rb
+# (language, text ≤ 300, hint) – nur wenn die Instanz das kennt (reflect_on_association), sonst nur Deutsch;
 # Pixelfed v0.15.2 app/Http/Controllers/AdminSettingsController.php (Regeln = JSON-Liste in ConfigCache „app.rules“, höchstens 30, je 5–1000
 # Zeichen), app/Services/ConfigCacheService.php (put), app/Http/Controllers/Api/ApiV1Controller.php (Cache „api:v1:instance-data:rules“);
 # Matrix-Spezifikation (createRoom, rooms/<id>/send, m.room.pinned_events), Synapse v1.167.1 (kein eigenes Regel-Konzept).
@@ -34,8 +36,16 @@ try:
         r = j.get("rules")
         if z == "mastodon":
             assert isinstance(r, list) and 1 <= len(r) <= 100
-            for x in r: assert isinstance(x, dict) and s(x.get("text"), 1, 300) and s(x.get("hint", ""), 0, 4000)
-            r = [{"text": x["text"], "hint": x.get("hint", "")} for x in r]
+            out = []
+            for x in r:
+                assert isinstance(x, dict) and s(x.get("text"), 1, 300) and s(x.get("hint", ""), 0, 4000)
+                y = {"text": x["text"], "hint": x.get("hint", "")}
+                tr = x.get("translations", {})   # optional: nur en/fr/ja, je text 1–300 + hint (Mastodon RuleTranslation)
+                assert isinstance(tr, dict) and set(tr) <= {"en", "fr", "ja"}
+                for l, t in tr.items(): assert isinstance(t, dict) and set(t) <= {"text", "hint"} and s(t.get("text"), 1, 300) and s(t.get("hint", ""), 0, 4000)
+                if tr: y["translations"] = {l: {"text": t["text"], "hint": t.get("hint", "")} for l, t in sorted(tr.items())}
+                out.append(y)
+            r = out
         elif z in ("pixelfed", "darkroom"):
             assert isinstance(r, list) and 1 <= len(r) <= 30 and all(s(x, 5, 1000) for x in r)
         else:
@@ -78,17 +88,29 @@ rz_noexport() {   # rz_noexport ZIEL NAME → Abbruch (Grund: Webseite nicht err
 # ---- GhostSocials (Mastodon): Regeln über rails runner, Eingabe nur über stdin
 RZ_MSTDN_RB='want = (JSON.parse($stdin.read.to_s) rescue nil)
 abort "GNRZ=fehler:eingabe" unless want.is_a?(Hash) && want["r18"] == false && want["rules"].is_a?(Array) && !want["rules"].empty?
-rules = want["rules"].map { |r| { text: r["text"].to_s.strip, hint: r["hint"].to_s.strip } }
-abort "GNRZ=fehler:eingabe" if rules.any? { |r| r[:text].empty? || r[:text].length > 300 }
+tr = !Rule.reflect_on_association(:translations).nil?
+trh = tr && RuleTranslation.column_names.include?("hint")
+rules = want["rules"].map do |r|
+  t = r["translations"].is_a?(Hash) ? r["translations"] : {}
+  t = t.select { |l, x| %w[en fr ja].include?(l) && x.is_a?(Hash) && !x["text"].to_s.strip.empty? }.map { |l, x| [l, x["text"].to_s.strip, trh ? x["hint"].to_s.strip : ""] }.sort
+  { text: r["text"].to_s.strip, hint: r["hint"].to_s.strip, tr: tr ? t : [] }
+end
+abort "GNRZ=fehler:eingabe" if rules.any? { |r| r[:text].empty? || r[:text].length > 300 || r[:tr].any? { |x| x[1].length > 300 } }
 hint = Rule.column_names.include?("hint")
 scope = Rule.respond_to?(:kept) ? Rule.kept : Rule.where(deleted_at: nil)
 cur = scope.order(:priority, :id).to_a
-if cur.map { |r| [r.text.to_s, hint ? r.hint.to_s : ""] } == rules.map { |r| [r[:text], hint ? r[:hint] : ""] }
+have = cur.map { |r| [r.text.to_s, hint ? r.hint.to_s : "", tr ? r.translations.map { |x| [x.language.to_s, x.text.to_s, trh ? x.hint.to_s : ""] }.sort : []] }
+if have == rules.map { |r| [r[:text], hint ? r[:hint] : "", r[:tr]] }
   puts "GNRZ=same"
 else
   ActiveRecord::Base.transaction do
     cur.each { |r| r.respond_to?(:discard) ? r.discard : r.update!(deleted_at: Time.now.utc) }
-    rules.each_with_index { |r, i| a = { text: r[:text], priority: i }; a[:hint] = r[:hint] if hint; Rule.create!(a) }
+    rules.each_with_index do |r, i|
+      a = { text: r[:text], priority: i }
+      a[:hint] = r[:hint] if hint
+      a[:translations_attributes] = r[:tr].map { |l, t, h| trh ? { language: l, text: t, hint: h } : { language: l, text: t } } if tr && !r[:tr].empty?
+      Rule.create!(a)
+    end
   end
   puts "GNRZ=ok"
 end'

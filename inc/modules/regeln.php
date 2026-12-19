@@ -7,6 +7,8 @@
  *
  *  Datenmodell  site-Migration 17 (inc/core/site.php): rules_sets (Fassung je Dienst + Bereich, status aktiv|alt), rules_items, rules_dist
  *               (Stand der Verteilung je Ziel). Jede Änderung = neue Fassung; Zurückholen kopiert eine alte Fassung als neue.
+ *               site-Migration 25: rules_tr = Übersetzungen (en | fr | ja) je Regel – Deutsch bleibt die Quelle; Regeln siehe Abschnitt
+ *               „Übersetzungen“ unten (stabile Kennungen, „veraltet“ über die Prüfsumme des deutschen Textes, Fallback Deutsch).
  *  Rechte       sfw: Recht rules.manage (nie während „Ansicht als Rolle“). 18 / 18pp: NUR die Besitzerin (nx_age_is_owner – gleiche Prüfung wie
  *               die manuelle Verified-18+-Vergabe) mit frischem Passwort + 2FA (sv_stepup, 5 min); während des Not-Aus gar nicht.
  *  18+-Texte    feste Schlüssel (RZ_18_KEYS) mit sichtbaren Platzhaltern; Besitzerin fügt JSON ein (Grok-Auftrag: rz18_prompt(); Anleitung im privaten Repo admintools: docs/ghost18/),
@@ -613,3 +615,387 @@ function rz_for_bot_dienst(array $in, string $lang = 'de'): array {
 function rz_arg_ok(string $arg): bool { return in_array($arg, RZ_AGENT_ARGS, true); }
 /** 🔞 18+-Ziel? (darkroom, matrix 18) – nur die Besitzerin, der Agent nimmt es nur von RootAdmin/Besitzerin an */
 function rz_arg_is18(string $arg): bool { $z = array_search($arg, RZ_AGENT_ARGS, true); return $z === false || RZ_ZIELE[$z][1]; }
+
+// ---------------------------------------------------------------- Übersetzungen (site-Migration 25: rules_tr)
+/*
+ * Sprachen = die des Sprachmenüs der Webseite (assets/js/site-i18n.js LANGS: de, en, fr, ja). Die Seite kennt die Wahl nur im Browser
+ * (localStorage „gnLang“ → <html lang>); regeln.php / regeln18.php liefern deshalb alle Sprachen aus und zeigen per CSS nur die zu <html lang> passende
+ * (ohne JS / andere Sprache: Deutsch). Deutsch bleibt die Quelle (rules_items). Übersetzungen hängen an Dienst + Bereich + stabiler Kennung
+ * (18+: fester Schlüssel aus RZ_18_KEYS; jugendfrei: „r1, r2 …“ je Satz, rz_sfw_assign) – nicht an einer Fassung. Jede Übersetzung merkt sich die
+ * Prüfsumme des deutschen Textes (quelle). Neue deutsche Fassung mit unverändertem Text → Übersetzung bleibt „aktuell“; geänderter Text → „veraltet“.
+ * Fallback-Regel: fehlt eine Übersetzung → deutscher Text (nie eine leere Karte). Veraltete Übersetzung → wird auf der Webseite und beim GhostBot
+ * weiter gezeigt, auf der Webseite mit dem Hinweis „Übersetzung veraltet – maßgeblich ist die deutsche Fassung“; an GhostSocials (Mastodon) gehen
+ * nur aktuelle Übersetzungen (dort ist kein Hinweis möglich – Mastodon zeigt dann den deutschen Text). Pixelfed/GhostStrip und GhostChat bleiben deutsch.
+ * 18+: Überschriften und Schutzsatz übersetzt der Code (Konstanten unten, nie bearbeitbar); Texte nur die Besitzerin (rz18_guard), nie bei Not-Aus.
+ */
+const RZ_SPRACHEN = ['de' => ['Deutsch', '🇩🇪'], 'en' => ['English', '🇬🇧'], 'fr' => ['Français', '🇫🇷'], 'ja' => ['日本語', '🇯🇵']];
+const RZ_TR_SPRACHEN = ['en', 'fr', 'ja'];
+/**
+ * JSON-Import der Übersetzungen: bis zu drei Sprachen in einem Rutsch, Japanisch braucht 3 Byte je Zeichen – realistisch ~30 Regeln × ~600 Zeichen
+ * × 3 Byte × 3 Sprachen ≈ 160 KB; 400 KB lässt Luft und bleibt weit unter post_max_size. (Der deutsche 18+-Import bleibt bei RZ_MAX_JSON.)
+ */
+const RZ_MAX_JSON_TR = 400000;
+/** 18+-Überschriften übersetzt (fest im Code wie RZ_18_KEYS): Schlüssel => [en, fr, ja] */
+const RZ_18_TITEL_TR = [
+    'a18_geltung'        => ['Scope & acceptance', 'Champ d’application et acceptation', '適用範囲と同意'],
+    'a18_alter'          => ['Adults only', 'Réservé aux adultes', '成人限定'],
+    'a18_konto'          => ['Your account, your responsibility', 'Ton compte, ta responsabilité', 'あなたのアカウント、あなたの責任'],
+    'a18_einvernehmen'   => ['Consent first', 'Le consentement d’abord', '同意が最優先'],
+    'a18_grenzen'        => ['Limits & traffic light', 'Limites et feu tricolore', '境界線と信号ルール'],
+    'a18_fernsteuerung'  => ['Remote control & toys', 'Contrôle à distance et jouets', 'リモート操作とトイ'],
+    'a18_privat'         => ['Privacy', 'Vie privée', 'プライバシー'],
+    'a18_daten'          => ['Your data, vault & deletion', 'Tes données, coffre-fort et suppression', 'データ、金庫、削除'],
+    'a18_respekt'        => ['Respect & diversity', 'Respect et diversité', '敬意と多様性'],
+    'a18_verboten'       => ['Strictly forbidden', 'Strictement interdit', '絶対禁止'],
+    'a18_orte'           => ['Public places', 'Lieux publics', '公共の場'],
+    'a18_melden'         => ['Reporting & help', 'Signalement et aide', '通報とヘルプ'],
+    'a18_moderation'     => ['Moderation & appeals', 'Modération et recours', 'モデレーションと異議申し立て'],
+    'a18_folgen'         => ['Consequences', 'Conséquences', '違反時の措置'],
+    'a18_rechtliches'    => ['Legal & house rules', 'Aspects juridiques et règlement intérieur', '法的事項とハウスルール'],
+    'a18_aenderungen'    => ['Changes to these rules', 'Modifications de ces règles', 'ルールの変更'],
+    'strip_inhalte'      => ['GhostStrip: what you may show', 'GhostStrip : ce que tu peux montrer', 'GhostStrip：投稿できるもの'],
+    'strip_einwilligung' => ['GhostStrip: consent of everyone shown', 'GhostStrip : consentement de toutes les personnes représentées', 'GhostStrip：写っている全員の同意'],
+    'strip_kommentare'   => ['GhostStrip: comments and messages', 'GhostStrip : commentaires et messages', 'GhostStrip：コメントとメッセージ'],
+    'chat18_verhalten'   => ['GhostChat 🔞 rooms: how we treat each other', 'GhostChat, salons 🔞 : comportement entre membres', 'GhostChat 🔞ルーム：お互いへの接し方'],
+    'chat18_medien'      => ['GhostChat 🔞 rooms: pictures and media', 'GhostChat, salons 🔞 : images et médias', 'GhostChat 🔞ルーム：画像とメディア'],
+    'bot18_bereich'      => ['GhostBot: 18+ area on Discord', 'GhostBot : espace 18+ sur Discord', 'GhostBot：Discordの18+エリア'],
+    'ghost18_hinweis'    => ['Ghost18: principles', 'Ghost18 : principes', 'Ghost18：基本原則'],
+    'g18_profil'         => ['Ghost18: profile & visibility', 'Ghost18 : profil et visibilité', 'Ghost18：プロフィールと公開範囲'],
+    'g18_anfragen'       => ['Ghost18: requests, matching & meetings', 'Ghost18 : demandes, correspondances et rencontres', 'Ghost18：リクエスト、マッチング、対面'],
+    'pp_worum'           => ['18++: what it is about', '18++ : de quoi il s’agit', '18++：概要'],
+    'pp_absprache'       => ['18++: agreement before every scene', '18++ : accord avant chaque scène', '18++：各シーン前の取り決め'],
+    'pp_safeword'        => ['18++: safeword and stopping', '18++ : safeword et arrêt', '18++：セーフワードと中止'],
+    'pp_grenzen'         => ['18++: hard limits', '18++ : limites absolues', '18++：絶対的な境界線'],
+];
+/** fester Schutzsatz übersetzt – hängt der Code an (nie bearbeitbar, nie entfernbar; kein Schlüssel im JSON-Import) */
+const RZ_18_SCHUTZ_TR = [
+    'en' => 'No minors – not even implied, not even as a “young” avatar. Everything only with the explicit consent of everyone involved; a no, a safeword or “stop” applies immediately.',
+    'fr' => 'Aucun mineur – pas même suggéré, pas même sous la forme d’un avatar « jeune ». Tout uniquement avec le consentement explicite de toutes les personnes concernées ; un non, un safeword ou « stop » s’applique immédiatement.',
+    'ja' => '未成年者は禁止です。ほのめかすことも、「幼い」アバターとして表現することも認められません。すべては関係者全員の明確な同意がある場合に限ります。「いいえ」、セーフワード、または「ストップ」は直ちに有効です。',
+];
+const RZ_18_SCHUTZ_TITEL_TR = ['en' => 'Always applies', 'fr' => 'S’applique toujours', 'ja' => '常に適用'];
+/** Rahmen der Seite regeln18.php je Sprache (18+-Seite → nicht ins öffentliche Wörterbuch site-dict.js) */
+const RZ_18_SEITE_TR = [
+    'h1'      => ['de' => '📜 Community-Regeln 18+', 'en' => '📜 Community rules 18+', 'fr' => '📜 Règles de la communauté 18+', 'ja' => '📜 コミュニティルール 18+'],
+    'intro'   => ['de' => 'Gilt überall bei GhostNode: VRC Nexus, Nexus Web, 18+-Clubs, Sprachräume und der Discord-Bot. Wer den 18+-Bereich nutzt, akzeptiert diese Regeln.',
+                  'en' => 'Applies everywhere at GhostNode: VRC Nexus, Nexus Web, 18+ clubs, voice rooms and the Discord bot. Using the 18+ area means accepting these rules.',
+                  'fr' => 'S’applique partout chez GhostNode : VRC Nexus, Nexus Web, clubs 18+, salons vocaux et le bot Discord. Utiliser l’espace 18+, c’est accepter ces règles.',
+                  'ja' => 'GhostNodeのすべての場所に適用されます：VRC Nexus、Nexus Web、18+クラブ、ボイスルーム、Discordボット。18+エリアを利用する人は、このルールに同意したものとみなされます。'],
+    'darkroom' => ['de' => 'GhostStrip', 'en' => 'GhostStrip', 'fr' => 'GhostStrip', 'ja' => 'GhostStrip'],
+    'matrix'   => ['de' => 'GhostChat – 🔞-Räume', 'en' => 'GhostChat – 🔞 rooms', 'fr' => 'GhostChat – salons 🔞', 'ja' => 'GhostChat – 🔞ルーム'],
+    'discord'  => ['de' => 'GhostBot – 18+-Bereich', 'en' => 'GhostBot – 18+ area', 'fr' => 'GhostBot – espace 18+', 'ja' => 'GhostBot – 18+エリア'],
+    'ghost18'  => ['de' => 'Ghost18', 'en' => 'Ghost18', 'fr' => 'Ghost18', 'ja' => 'Ghost18'],
+    '18pp'     => ['de' => '18++ (Kink)', 'en' => '18++ (kink)', 'fr' => '18++ (kink)', 'ja' => '18++（キンク）'],
+    'daten'    => ['de' => '🔒 Privatsphäre & Daten (Ein-Klick-Privat, Export, Löschen)', 'en' => '🔒 Privacy & data (one-click private, export, delete)', 'fr' => '🔒 Vie privée et données (privé en un clic, export, suppression)', 'ja' => '🔒 プライバシーとデータ（ワンクリック非公開、エクスポート、削除）'],
+    'alter'    => ['de' => '🪪 Mein Altersstatus', 'en' => '🪪 My age status', 'fr' => '🪪 Mon statut d’âge', 'ja' => '🪪 年齢確認ステータス'],
+    'veraltet' => ['de' => '', 'en' => 'Translation out of date – the German version applies.', 'fr' => 'Traduction obsolète – la version allemande fait foi.', 'ja' => '翻訳が古くなっています。ドイツ語版が優先されます。'],
+    'fehlt'    => ['de' => '', 'en' => 'Some rules are not translated yet – the German text is shown there.', 'fr' => 'Certaines règles ne sont pas encore traduites – le texte allemand y est affiché.', 'ja' => '一部のルールはまだ翻訳されていません。その部分はドイツ語で表示されます。'],
+];
+
+/** Sprache für Anzeige/Bot: null/'' → de; „en-GB“ → en; gültige, aber nicht angebotene Sprache → de; Unsinn → null */
+function rz_lang_norm($l): ?string {
+    if ($l === null || $l === '') return 'de';
+    if (!is_string($l) || !preg_match('/^([A-Za-z]{2,3})(?:[-_][A-Za-z0-9]{1,8})*$/D', $l, $m)) return null;
+    $k = strtolower($m[1]);
+    return isset(RZ_SPRACHEN[$k]) ? $k : 'de';
+}
+/** Zielsprache einer Übersetzung (streng): nur en | fr | ja */
+function rz_tr_lang(string $l): string {
+    if ($l === 'de') throw new InvalidArgumentException('Deutsch ist die Quelle – Übersetzungen nur für ' . implode(', ', RZ_TR_SPRACHEN) . '.');
+    if (!in_array($l, RZ_TR_SPRACHEN, true)) throw new InvalidArgumentException('Unbekannte Sprache „' . mb_substr($l, 0, 12) . '“ – erlaubt: ' . implode(', ', RZ_TR_SPRACHEN) . '.');
+    return $l;
+}
+/** stabile Kennungen jugendfreier Regeln: fehlende (Vorgabe, Fassungen vor Migration 25) nach Position r1, r2 … – schon vergebene bleiben */
+function rz_sfw_fill(array $items): array {
+    $used = [];
+    foreach ($items as $it) if (preg_match('/^r\d+$/D', (string)$it['key'])) $used[$it['key']] = true;
+    $n = 1;
+    foreach ($items as $i => &$it) {
+        if (preg_match('/^r\d+$/D', (string)$it['key'])) continue;
+        $k = 'r' . ($i + 1);
+        if (isset($used[$k])) { while (isset($used['r' . $n])) $n++; $k = 'r' . $n; }
+        $it['key'] = $k; $used[$k] = true;
+    }
+    unset($it);
+    return $items;
+}
+/**
+ * Kennungen für eine neue jugendfreie Fassung: 1. gleicher Text → gleiche Regel, 2. gleicher Titel → gleiche Regel (Text geändert → Übersetzung
+ * veraltet), 3. gleiche Position (noch frei) → gleiche Regel, sonst neue Kennung (nie eine je vergebene wieder – sonst hinge eine fremde
+ * Übersetzung an der neuen Regel).
+ */
+function rz_sfw_assign(string $dienst, array $new, array $cur): array {
+    $keys = array_fill(0, count($new), null); $claimed = [];
+    $new = array_values($new); $cur = array_values($cur);
+    foreach ([fn($a, $b) => $a['text'] === $b['text'], fn($a, $b) => $a['titel'] !== '' && $a['titel'] === $b['titel']] as $same)
+        foreach ($new as $i => $it) {
+            if ($keys[$i] !== null) continue;
+            foreach ($cur as $c) if (!isset($claimed[$c['key']]) && $same($it, $c)) { $keys[$i] = $c['key']; $claimed[$c['key']] = true; break; }
+        }
+    foreach ($new as $i => $it) if ($keys[$i] === null && isset($cur[$i]) && !isset($claimed[$cur[$i]['key']])) { $keys[$i] = $cur[$i]['key']; $claimed[$cur[$i]['key']] = true; }
+    $max = 0;
+    $st = site_db()->prepare("SELECT i.schluessel FROM rules_items i JOIN rules_sets s ON s.id = i.set_id WHERE s.dienst = ? AND s.bereich = 'sfw'");
+    $st->execute([$dienst]);
+    $all = $st->fetchAll(PDO::FETCH_COLUMN);
+    $st = site_db()->prepare("SELECT ref FROM rules_tr WHERE dienst = ? AND bereich = 'sfw'");
+    $st->execute([$dienst]);
+    foreach (array_merge($all, $st->fetchAll(PDO::FETCH_COLUMN), array_column($cur, 'key')) as $k) if (preg_match('/^r(\d+)$/D', (string)$k, $m)) $max = max($max, (int)$m[1]);
+    foreach ($new as $i => &$it) { if ($keys[$i] === null) $keys[$i] = 'r' . (++$max); $it['key'] = $keys[$i]; }
+    unset($it);
+    return $new;
+}
+/** Prüfsumme des deutschen Textes einer Regel (18+: nur der Text – Überschriften stehen im Code) */
+function rz_src_hash(array $it, bool $r18): string {
+    return substr(hash('sha256', ($r18 ? '' : (string)$it['titel']) . "\x1f" . (string)$it['text'] . "\x1f" . ($r18 ? '' : (string)$it['hint'])), 0, 32);
+}
+/** Übersetzungen eines Satzes in einer Sprache: ref => Zeile (18+ bei Not-Aus: nichts) */
+function rz_tr_rows(string $dienst, string $bereich, string $lang, bool $reset = false): array {
+    static $cache = [];
+    if ($reset) { $cache = []; return []; }
+    if (rz_is_18($bereich) && rz_panic()) return [];
+    $ck = $dienst . '|' . $bereich . '|' . $lang;
+    if (isset($cache[$ck])) return $cache[$ck];
+    $st = site_db()->prepare('SELECT ref, titel, inhalt, hinweis, quelle, updated FROM rules_tr WHERE dienst = ? AND bereich = ? AND sprache = ?');
+    $st->execute([$dienst, $bereich, $lang]);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(string)$r['ref']] = $r;
+    return $cache[$ck] = $out;
+}
+/**
+ * Regeln eines Satzes in einer Sprache. Jede Regel bekommt 'lang' (Sprache des angezeigten Textes) und 'tr' (de | ok | veraltet | fehlt).
+ * Fehlt die Übersetzung → deutscher Text (Fallback). 18+: Überschrift aus RZ_18_TITEL_TR nur zusammen mit übersetztem Text.
+ */
+function rz_tr_apply(array $items, string $dienst, string $bereich, string $lang): array {
+    $r18 = rz_is_18($bereich);
+    if ($lang === 'de' || !in_array($lang, RZ_TR_SPRACHEN, true)) return array_map(fn($it) => $it + ['lang' => 'de', 'tr' => 'de'], $items);
+    $rows = rz_tr_rows($dienst, $bereich, $lang);
+    $li = array_search($lang, RZ_TR_SPRACHEN, true);
+    foreach ($items as &$it) {
+        $row = $rows[(string)($it['key'] ?? '')] ?? null;
+        if (!$row || !empty($it['placeholder']) || $it['text'] === '' || (string)$row['inhalt'] === '') { $it += ['lang' => 'de', 'tr' => 'fehlt']; continue; }
+        $tr = hash_equals((string)$row['quelle'], rz_src_hash($it, $r18)) ? 'ok' : 'veraltet';
+        if ($r18) $it['titel'] = RZ_18_TITEL_TR[$it['key']][$li] ?? $it['titel'];
+        else { $it['titel'] = (string)$row['titel'] !== '' ? (string)$row['titel'] : $it['titel']; $it['hint'] = (string)$row['hinweis']; }
+        $it['text'] = (string)$row['inhalt'];
+        $it['lang'] = $lang; $it['tr'] = $tr;
+    }
+    unset($it);
+    return $items;
+}
+/** rz_compose in einer Sprache (Schutzsatz übersetzt per Code) */
+function rz_compose_lang(string $ziel, string $lang, bool $placeholders = false): array {
+    $items = rz_compose($ziel, $placeholders);
+    $out = [];
+    foreach ($items as $it) {
+        if (($it['quelle'] ?? '') === 'code') {
+            $out[] = $lang !== 'de' && isset(RZ_18_SCHUTZ_TR[$lang]) ? array_merge($it, ['titel' => RZ_18_SCHUTZ_TITEL_TR[$lang], 'text' => RZ_18_SCHUTZ_TR[$lang], 'lang' => $lang, 'tr' => 'ok']) : $it + ['lang' => 'de', 'tr' => 'de'];
+            continue;
+        }
+        [$d, $b] = explode('/', (string)($it['quelle'] ?? '/'), 2) + [1 => ''];
+        $out[] = rz_tr_apply([$it], $d, $b, $lang)[0];
+    }
+    return $out;
+}
+/** 18+-Satz (nur mit Text) in einer Sprache – leer bei Not-Aus */
+function rz18_items_lang(string $dienst, string $bereich, string $lang): array {
+    if (rz_panic()) return [];
+    return rz_tr_apply(array_values(array_filter(rz18_items($dienst, $bereich), fn($it) => $it['text'] !== '')), $dienst, $bereich, $lang);
+}
+/** Mastodon: aktuelle Übersetzungen einer Regel (je Sprache text ≤ 300 + hint) – nur jugendfreie Quellen */
+function rz_mastodon_translations(array $it, callable $m300): array {
+    $q = (string)($it['quelle'] ?? '');
+    if (!str_ends_with($q, '/sfw') || ($it['key'] ?? '') === '') return [];
+    $out = [];
+    foreach (RZ_TR_SPRACHEN as $l) {
+        $t = rz_tr_apply([$it], substr($q, 0, -4), 'sfw', $l)[0];
+        if ($t['tr'] === 'ok') $out[$l] = $m300($t);
+    }
+    return $out;
+}
+
+/** deutsche Quelle der jugendfreien Übersetzungen: "dienst.rN" => [titel, text, hinweis] (aktive Fassungen) */
+function rz_tr_source_sfw(): array {
+    $out = [];
+    foreach (RZ_SFW_DIENSTE as $d) foreach (rz_set($d, 'sfw')['items'] as $it) $out[$d . '.' . $it['key']] = ['titel' => $it['titel'], 'text' => $it['text'], 'hinweis' => $it['hint']];
+    return $out;
+}
+/** deutsche Quelle der 18+-Übersetzungen: Schlüssel => Text (auch leere – die Übersetzung wartet dann auf den deutschen Text) */
+function rz18_tr_source(): array { return rz18_texts(); }
+
+/** Übersetzungs-Auftrag (jugendfrei) für eine Sprache: aktuelle deutsche Texte, Antwort genau als JSON mit festen Schlüsseln */
+function rz_tr_prompt(string $lang): string {
+    $lang = rz_tr_lang($lang);
+    $name = RZ_SPRACHEN[$lang][0];
+    $src = rz_tr_source_sfw();
+    $L = [
+        'Übersetze die Regeln der Community GhostNode (VRChat-Community; Webseite und Dienste GhostSocials, GhostPictures, GhostChat, GhostBot) aus dem Deutschen ins ' . $name . ' (' . $lang . ').',
+        'Translate the rules of the GhostNode community from German into ' . $name . ' (' . $lang . ').',
+        '',
+        'Regeln / rules:',
+        '- Gib GENAU dasselbe JSON zurück: dieselben Schlüssel, je Schlüssel ein Objekt mit "titel", "text", "hinweis" – nur die Werte übersetzt. Keine Schlüssel hinzufügen oder weglassen.',
+        '  Return EXACTLY the same JSON: same keys, each an object with "titel", "text", "hinweis" – only the values translated. Do not add or drop keys.',
+        '- Leere Werte bleiben leer. Namen (GhostNode, GhostSocials, GhostPictures, GhostChat, GhostBot, GhostID, VRChat, Discord) nicht übersetzen. / Empty values stay empty; do not translate names.',
+        '- Bedeutung genau beibehalten, nichts abschwächen oder ergänzen; kein HTML, kein Markdown. / Keep the meaning exactly, do not soften or add anything; no HTML, no Markdown.',
+        '- Längen: titel ≤ ' . RZ_MAX_TITEL . ', text ≤ ' . RZ_MAX_TEXT . ', hinweis ≤ ' . RZ_MAX_HINT . ' Zeichen. Ton: ' . ['en' => 'friendly, direct, "you"', 'fr' => 'amical, direct, tutoiement (« tu »)', 'ja' => '丁寧で分かりやすい（です・ます調）'][$lang] . '.',
+        '- Optional darfst du mehrere Sprachen auf einmal liefern: { "en": {…}, "fr": {…}, "ja": {…} }. / Optionally several languages at once in that form.',
+        '',
+        'Antworte NUR mit dem JSON-Objekt / reply ONLY with the JSON object:',
+        (string)json_encode($src, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
+    ];
+    return implode("\n", $L) . "\n";
+}
+/** 🔞 Übersetzungs-Auftrag für Grok (EN/FR/JA) – dieselben harten Grenzen wie rz18_prompt(), Ausgabe: flaches JSON Schlüssel → Text */
+function rz18_prompt_tr(string $lang): string {
+    $name = RZ_SPRACHEN[$lang][0];
+    $src = array_filter(rz18_tr_source(), fn($t) => $t !== '');
+    $keys = [];
+    foreach ($src as $k => $_) $keys[] = '- "' . $k . '" – ' . RZ_18_KEYS[$k][3] . ' / ' . (RZ_18_TITEL_TR[$k][array_search($lang, RZ_TR_SPRACHEN, true)] ?? '');
+    $L = [
+        'Du übersetzt die Community-Regeln für den 18+-Bereich von GhostNode (VRChat-Community) aus dem Deutschen ins ' . $name . ' (' . $lang . ').',
+        'You translate the community rules for the 18+ area of GhostNode (a VRChat community) from German into ' . $name . ' (' . $lang . '). Keep the meaning exactly – the German text is binding.',
+        '',
+        'Harte Grenzen – gelten immer und dürfen in keiner Übersetzung aufgeweicht werden / hard limits – always apply, never soften them in any translation:',
+        '- Keine Minderjährigen: nichts, was Minderjährige zeigt, andeutet oder einbezieht – auch keine „jungen“ Avatare / no minors: nothing that shows, implies or involves minors, no "young-looking" avatars.',
+        '- Einvernehmen: alles nur mit ausdrücklichem, jederzeit widerrufbarem Einvernehmen; Nein, Safeword und Stopp gelten sofort / consent: only with explicit consent, revocable at any time; a no, a safeword or "stop" applies immediately.',
+        '- Nichts Illegales, keine Gewalt ohne Einvernehmen, kein Druck, keine Erpressung, kein Hass / nothing illegal, no violence without consent, no pressure, no blackmail, no hate.',
+        '- Keine expliziten Beschreibungen – es sind Regeln, keine Inhalte / nothing explicit – these are rules, not content.',
+        '- Verbote und Pflichten bleiben genauso streng (nie „sollte“ statt „muss“) / prohibitions and duties stay exactly as strict (never "should" instead of "must").',
+        '- Den Schutzsatz hängt die Seite selbst an – nicht übersetzen, nicht wiederholen / the fixed safety sentence is appended automatically – do not translate or repeat it.',
+        '',
+        'Aufgabe: Übersetze GENAU diese Schlüssel, ohne Überschrift, ohne HTML, ohne Markdown; keine neuen Schlüssel, keinen weglassen. Höchstens ' . RZ_MAX_TEXT . ' Zeichen je Text.',
+        'Task: translate EXACTLY these keys, no heading, no HTML, no Markdown; no new keys, none left out. At most ' . RZ_MAX_TEXT . ' characters per text.',
+        'Optional mehrere Sprachen auf einmal / optionally several languages at once: { "en": {…}, "fr": {…}, "ja": {…} }',
+        '',
+        'Schlüssel / keys:',
+    ];
+    return implode("\n", array_merge($L, $keys, ['', 'Deutscher Text / German source – antworte NUR mit dem JSON-Objekt (Schlüssel → übersetzter Text) / reply ONLY with the JSON object (key → translated text):',
+        (string)json_encode($src, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)])) . "\n";
+}
+
+/**
+ * Übersetzungs-JSON lesen: { "schlüssel": … } für die gewählte Sprache ODER { "en": {…}, "fr": {…}, "ja": {…} } (mehrere Sprachen in einem Rutsch).
+ * Nur bekannte Sprachen und Schlüssel, nur Text, gleiche Säuberung/Längen wie Deutsch. → [Sprache => [Schlüssel => Wert | null (= löschen)]]
+ */
+function rz_tr_parse(string $json, string $lang, bool $r18): array {
+    if (strlen($json) > RZ_MAX_JSON_TR) throw new InvalidArgumentException('JSON zu groß (höchstens ' . RZ_MAX_JSON_TR . ' Byte).');
+    $json = trim((string)preg_replace('/^```(?:json)?\s*|\s*```$/u', '', trim($json)));
+    $j = json_decode($json, true, 6);
+    if (!is_array($j) || $j === [] || array_is_list($j)) throw new InvalidArgumentException('Kein gültiges JSON-Objekt.');
+    $multi = true;
+    foreach ($j as $k => $v) if (!is_string($k) || !preg_match('/^[a-z]{2}(?:[-_][A-Za-z]{2,8})?$/D', $k) || !is_array($v)) { $multi = false; break; }
+    if (!$multi) $j = [$lang => $j];
+    $out = [];
+    foreach ($j as $l => $vals) {
+        $l = rz_tr_lang((string)$l);
+        if (!is_array($vals) || $vals === [] || array_is_list($vals)) throw new InvalidArgumentException('Sprache ' . $l . ': kein JSON-Objekt { "schlüssel": … }.');
+        $out[$l] = $r18 ? rz18_tr_check($l, $vals) : rz_tr_check_sfw($l, $vals);
+    }
+    return $out;
+}
+/** jugendfreie Übersetzung prüfen: "dienst.rN" => {"titel", "text", "hinweis"}; alles leer = Übersetzung löschen */
+function rz_tr_check_sfw(string $lang, array $j): array {
+    $src = rz_tr_source_sfw(); $out = []; $bad = [];
+    foreach ($j as $k => $v) {
+        if (!is_string($k) || !isset($src[$k])) { $bad[] = (string)$k; continue; }
+        if (!is_array($v) || array_is_list($v) && $v !== []) throw new InvalidArgumentException($lang . ' „' . $k . '“: erwartet ein Objekt {"titel", "text", "hinweis"}.');
+        foreach ($v as $f => $x) {
+            if (!in_array($f, ['titel', 'text', 'hinweis'], true)) throw new InvalidArgumentException($lang . ' „' . $k . '“: unbekanntes Feld „' . mb_substr((string)$f, 0, 20) . '“.');
+            if (!is_string($x)) throw new InvalidArgumentException($lang . ' „' . $k . '“: nur Text erlaubt.');
+        }
+        $t = ['titel' => rz_clean((string)($v['titel'] ?? ''), RZ_MAX_TITEL + 1, false), 'text' => rz_clean((string)($v['text'] ?? ''), RZ_MAX_TEXT + 1), 'hinweis' => rz_clean((string)($v['hinweis'] ?? ''), RZ_MAX_HINT + 1)];
+        if ($t['titel'] === '' && $t['text'] === '' && $t['hinweis'] === '') { $out[$k] = null; continue; }
+        foreach (['titel' => RZ_MAX_TITEL, 'text' => RZ_MAX_TEXT, 'hinweis' => RZ_MAX_HINT] as $f => $max) {
+            if (mb_strlen($t[$f]) > $max) throw new InvalidArgumentException($lang . ' „' . $k . '“: ' . $f . ' zu lang (höchstens ' . $max . ' Zeichen).');
+            if ($src[$k][$f] !== '' && $t[$f] === '') throw new InvalidArgumentException($lang . ' „' . $k . '“: ' . $f . ' fehlt (der deutsche Text hat eins).');
+        }
+        $out[$k] = $t;
+    }
+    if ($bad) throw new InvalidArgumentException('Unbekannte Schlüssel (' . $lang . '): ' . implode(', ', array_map(fn($b) => mb_substr($b, 0, 40), array_slice($bad, 0, 8))) . ' – erlaubt sind nur die Schlüssel aus dem Auftrag.');
+    return $out;
+}
+/** 18+-Übersetzung prüfen: Schlüssel aus RZ_18_KEYS => Text; "" = Übersetzung löschen. Schutzsatz/Überschriften sind keine Schlüssel. */
+function rz18_tr_check(string $lang, array $j): array {
+    $out = []; $bad = [];
+    foreach ($j as $k => $v) {
+        if (!is_string($k) || !isset(RZ_18_KEYS[$k])) { $bad[] = (string)$k; continue; }
+        if (!is_string($v)) throw new InvalidArgumentException($lang . ' „' . $k . '“: nur Text erlaubt.');
+        $t = rz_clean($v, RZ_MAX_TEXT + 1);
+        if (mb_strlen($t) > RZ_MAX_TEXT) throw new InvalidArgumentException($lang . ' „' . $k . '“: zu lang (höchstens ' . RZ_MAX_TEXT . ' Zeichen).');
+        $out[$k] = $t === '' ? null : $t;
+    }
+    if ($bad) throw new InvalidArgumentException('Unbekannte Schlüssel (' . $lang . '): ' . implode(', ', array_map(fn($b) => mb_substr($b, 0, 40), array_slice($bad, 0, 8))) . ' – erlaubt sind nur die festen Schlüssel.');
+    return $out;
+}
+/** geprüfte Übersetzungen speichern → [geändert, gelöscht]; Prüfsumme = aktueller deutscher Text */
+function rz_tr_store(array $data, bool $r18, array $me): array {
+    $src = $r18 ? rz18_tr_source() : rz_tr_source_sfw();
+    $db = site_db(); $chg = 0; $del = 0;
+    $db->beginTransaction();
+    try {
+        foreach ($data as $lang => $vals) foreach ($vals as $k => $v) {
+            if ($r18) { [$d, $b] = RZ_18_KEYS[$k]; $ref = $k; $it = ['titel' => '', 'text' => (string)($src[$k] ?? ''), 'hint' => '']; }
+            else { [$d, $ref] = explode('.', $k, 2); $b = 'sfw'; $it = ['titel' => $src[$k]['titel'], 'text' => $src[$k]['text'], 'hint' => $src[$k]['hinweis']]; }
+            $st = $db->prepare('SELECT titel, inhalt, hinweis, quelle FROM rules_tr WHERE dienst = ? AND bereich = ? AND ref = ? AND sprache = ?');
+            $st->execute([$d, $b, $ref, $lang]); $old = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+            $q = rz_src_hash($it, $r18);
+            if ($v === null) {
+                if ($old) { $db->prepare('DELETE FROM rules_tr WHERE dienst = ? AND bereich = ? AND ref = ? AND sprache = ?')->execute([$d, $b, $ref, $lang]); $del++; }
+                continue;
+            }
+            $row = $r18 ? ['', $v, ''] : [$v['titel'], $v['text'], $v['hinweis']];
+            if ($old && [(string)$old['titel'], (string)$old['inhalt'], (string)$old['hinweis'], (string)$old['quelle']] === array_merge($row, [$q])) continue;
+            $db->prepare('DELETE FROM rules_tr WHERE dienst = ? AND bereich = ? AND ref = ? AND sprache = ?')->execute([$d, $b, $ref, $lang]);
+            $db->prepare('INSERT INTO rules_tr (dienst, bereich, ref, sprache, titel, inhalt, hinweis, quelle, user_id, user_name, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+               ->execute([$d, $b, $ref, $lang, $row[0], $row[1], $row[2], $q, (int)($me['id'] ?? 0) ?: null, (string)($me['username'] ?? ''), rz_now()]);
+            $chg++;
+        }
+        $db->commit();
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+    rz_tr_rows('', '', '', true);
+    return [$chg, $del];
+}
+/** Entwurf (Sitzung) wieder in Import-Form – beim Speichern wird gegen den dann aktuellen deutschen Stand erneut geprüft */
+function rz_tr_redo(array $data, bool $r18): array {
+    $out = [];
+    foreach ($data as $l => $vals) {
+        $raw = [];
+        foreach ((array)$vals as $k => $v) $raw[$k] = $v ?? ($r18 ? '' : ['titel' => '', 'text' => '', 'hinweis' => '']);
+        $out[rz_tr_lang((string)$l)] = $r18 ? rz18_tr_check((string)$l, $raw) : rz_tr_check_sfw((string)$l, $raw);
+    }
+    return $out;
+}
+/** jugendfreie Übersetzungen speichern (Recht rules.manage) → Meldung; Audit nur mit Sprachen + Anzahl */
+function rz_tr_save_sfw(?array $me, array $data): string {
+    if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+    $data = rz_tr_redo($data, false);
+    [$c, $d] = rz_tr_store($data, false, $me);
+    $info = implode(', ', array_keys($data)) . ' · ' . $c . ' gespeichert, ' . $d . ' entfernt';
+    if ($c || $d) audit('Regeln: Übersetzung gespeichert', $info, 'info', $me);
+    return $c || $d ? '🌐 Übersetzung (' . $info . '). GhostSocials danach neu verteilen.' : 'Unverändert – nichts gespeichert.';
+}
+/** 🔞 Übersetzungen speichern: NUR Besitzerin, Passwort + 2FA, kein Not-Aus (rz18_guard) → 18+-Protokoll, nie das allgemeine Audit */
+function rz18_tr_save(?array $me, array $data, array $in = []): string {
+    rz18_guard($me, $in, 'Übersetzung speichern');
+    $data = rz_tr_redo($data, true);
+    [$c, $d] = rz_tr_store($data, true, $me);
+    $info = implode(', ', array_keys($data)) . ' · ' . $c . ' gespeichert, ' . $d . ' entfernt';
+    require_once __DIR__ . '/../core/logs.php';
+    if ($c || $d) log_record_nsfw('Regeln 18+: Übersetzung gespeichert', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'detail' => $info, 'level' => 'warn']);
+    return $c || $d ? '🔞 Übersetzung gespeichert (' . $info . ').' : 'Unverändert – nichts gespeichert.';
+}
+/** Stand der Übersetzungen je Sprache: ['en' => ['ok' => n, 'veraltet' => n, 'fehlt' => n], …] (18+ bei Not-Aus: leer) */
+function rz_tr_stand(bool $r18): array {
+    if ($r18 && rz_panic()) return [];
+    $sets = [];
+    if ($r18) { foreach (RZ_18_KEYS as [$d, $b]) $sets[$d . '|' . $b] = [$d, $b]; }
+    else foreach (RZ_SFW_DIENSTE as $d) $sets[$d . '|sfw'] = [$d, 'sfw'];
+    $out = [];
+    foreach (RZ_TR_SPRACHEN as $l) {
+        $out[$l] = ['ok' => 0, 'veraltet' => 0, 'fehlt' => 0];
+        foreach ($sets as [$d, $b]) {
+            $items = $r18 ? array_values(array_filter(rz18_items($d, $b), fn($it) => $it['text'] !== '')) : rz_set($d, $b)['items'];
+            foreach (rz_tr_apply($items, $d, $b, $l) as $it) $out[$l][$it['tr']]++;
+        }
+    }
+    return $out;
+}

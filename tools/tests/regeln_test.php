@@ -266,6 +266,141 @@ t(!$d3['ok'] && $d3['error'] === 'dienst_unbekannt' && $d3['rules'] === [] && !$
 set_setting('discord_nsfw_off', '1'); $d6 = botapi_service('rules.get', ['dienst' => 'mastodon'], time()); set_setting('discord_nsfw_off', '');
 t($d6['ok'] && $d6['rules'] === $d1['rules'], 'Not-Aus aendert den jugendfreien dienst-Satz nicht');
 t(str_contains((string)file_get_contents($root . '/regeln.php'), 'id="allgemein"') && str_contains((string)file_get_contents($root . '/regeln.php'), 'id="<?php echo e($d); ?>"'), 'regeln.php: Anker je Dienst');
+
+// ---------- 🌐 Übersetzungen (Migration 25, de = Quelle, en/fr/ja)
+t(SITE_SCHEMA_VERSION >= 25 && (int)$db->query('SELECT COUNT(*) FROM rules_tr')->fetchColumn() === 0, 'Migration 25: rules_tr (' . $engine . ')');
+t(RZ_TR_SPRACHEN === ['en', 'fr', 'ja'] && array_keys(RZ_SPRACHEN) === ['de', 'en', 'fr', 'ja'] && str_contains((string)file_get_contents($root . '/assets/js/site-i18n.js'), "const LANGS = { de: ['Deutsch', 'de-DE', '🇩🇪'], en: ['English', 'en-GB', '🇬🇧'], fr: ['Français', 'fr-FR', '🇫🇷'], ja: ['日本語', 'ja-JP', '🇯🇵'] }"),
+  'Sprachen = Sprachmenü der Seite (site-i18n.js)');
+t(count(RZ_18_TITEL_TR) === count(RZ_18_KEYS) && !array_diff_key(RZ_18_KEYS, RZ_18_TITEL_TR) && count(RZ_18_SCHUTZ_TR) === 3 && count(RZ_18_SCHUTZ_TITEL_TR) === 3, '18+-Überschriften + Schutzsatz: Übersetzung je Schlüssel im Code');
+$login($ED);
+$al = rz_set('allgemein', 'sfw')['items'];
+t(array_column($al, 'key') === ['r1', 'r2'] && array_column(rz_set('webseite', 'sfw')['items'], 'key') === [], 'jugendfrei: stabile Kennungen r1, r2 …');
+// Prüfung
+$J = fn($a) => json_encode($a, JSON_UNESCAPED_UNICODE);
+$EN1 = ['titel' => 'Respect', 'text' => 'Be nice <b>to</b> everyone.', 'hinweis' => ''];
+t(throws(fn() => admin_rz_post('rztr_check', ['lang' => 'es', 'json' => $J(['allgemein.r1' => $EN1])]), '/Unbekannte Sprache/') && throws(fn() => admin_rz_post('rztr_check', ['lang' => '', 'json' => $J(['allgemein.r1' => $EN1])]), '/Unbekannte Sprache/')
+  && throws(fn() => admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['es' => ['allgemein.r1' => $EN1]])]), '/Unbekannte Sprache „es“/')
+  && throws(fn() => admin_rz_post('rztr_check', ['lang' => 'de', 'json' => $J(['allgemein.r1' => $EN1])]), '/Deutsch ist die Quelle/')
+  && throws(fn() => admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['de' => ['allgemein.r1' => $EN1]])]), '/Deutsch ist die Quelle/'), 'Übersetzung: unbekannte Sprache / Deutsch → abgelehnt');
+t(throws(fn() => admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['allgemein.r9' => $EN1])]), '/Unbekannte Schlüssel/') && throws(fn() => admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['allgemein.r1' => ['text' => 'x']])]), '/titel fehlt/')
+  && throws(fn() => admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['allgemein.r1' => $EN1 + ['boese' => 'x']])]), '/unbekanntes Feld/') && throws(fn() => admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['allgemein.r1' => 'nur Text'])]), '/Objekt/')
+  && throws(fn() => admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['allgemein.r1' => ['titel' => 'R', 'text' => str_repeat('y', RZ_MAX_TEXT + 1)]])]), '/zu lang/') && throws(fn() => admin_rz_post('rztr_check', ['lang' => 'en', 'json' => str_repeat(' ', RZ_MAX_JSON_TR + 1)]), '/zu groß/')
+  && throws(fn() => admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['a18_alter' => 'x'])]), '/Unbekannte Schlüssel/'), 'Übersetzung: unbekannte Schlüssel (auch 18+-Schlüssel im SFW-Import), fehlender Titel, fremdes Feld, zu lang → abgelehnt');
+$login($NO);
+t(throws(fn() => admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['allgemein.r1' => $EN1])]), '/rules\.manage/'), 'Übersetzung ohne rules.manage → abgelehnt');
+$login($ED);
+$msg = admin_rz_post('rztr_check', ['lang' => 'en', 'json' => "```json\n" . $J(['allgemein.r1' => $EN1, 'allgemein.r2' => ['titel' => 'No hate', 'text' => 'No hate.', 'hinweis' => '']]) . "\n```"]);
+t(str_contains($msg, 'en 2') && (int)$db->query('SELECT COUNT(*) FROM rules_tr')->fetchColumn() === 0, 'Prüfen → Vorschau, noch nicht gespeichert');
+ob_start(); admin_rz_view(); $html = ob_get_clean();
+t(str_contains($html, 'Übersetzung – Vorschau') && str_contains($html, 'Be nice &lt;b&gt;to&lt;/b&gt;') && str_contains($html, 'rztr_check') && !str_contains($html, 'rz18tr_check') && str_contains($html, 'Übersetzungs-Auftrag'), 'Zentrale: Übersetzungs-Vorschau escaped, Regel-Team ohne 18+-Übersetzung');
+$msg = admin_rz_post('rztr_save', []);
+t(str_contains($msg, '2 gespeichert') && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Regeln: Übersetzung gespeichert'")->fetchColumn() === 1, 'Speichern + Audit');
+// mehrsprachig in einem Rutsch
+admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['fr' => ['allgemein.r1' => ['titel' => 'Respect', 'text' => 'Sois gentil.', 'hinweis' => '']], 'ja' => ['allgemein.r1' => ['titel' => '敬意', 'text' => 'みんなに親切に。', 'hinweis' => '']]])]);
+admin_rz_post('rztr_save', []);
+$w = ['de' => rz_compose_lang('webseite', 'de'), 'en' => rz_compose_lang('webseite', 'en'), 'fr' => rz_compose_lang('webseite', 'fr'), 'ja' => rz_compose_lang('webseite', 'ja')];
+t($w['en'][0]['text'] === 'Be nice <b>to</b> everyone.' && $w['en'][0]['tr'] === 'ok' && $w['fr'][0]['text'] === 'Sois gentil.' && $w['ja'][0]['titel'] === '敬意' && $w['de'][0]['text'] === 'Sei nett <b>zu</b> allen.', 'Sprachwahl: en/fr/ja aus einem mehrsprachigen JSON');
+t($w['fr'][1]['tr'] === 'fehlt' && $w['fr'][1]['lang'] === 'de' && $w['fr'][1]['text'] === 'Kein Hass.' && count($w['fr']) === count($w['de']), 'Fallback: fehlende Übersetzung → deutscher Text, nie leer');
+// veraltet + Kennungen über Fassungen
+$inX = ['dienst' => 'allgemein', 'r_icon' => ['✨', '🤝', '🚫'], 'r_titel' => ['Neu', 'Respekt', 'Kein Hass'], 'r_text' => ['Ganz neue Regel.', 'Sei nett <b>zu</b> allen!', 'Kein Hass.'], 'r_hint' => ['', '', '']];
+admin_rz_post('rz_save', $inX);
+$al = rz_set('allgemein', 'sfw')['items'];
+$en = rz_compose_lang('webseite', 'en');
+t(array_column($al, 'key') === ['r3', 'r1', 'r2'] && $en[0]['tr'] === 'fehlt' && $en[1]['tr'] === 'veraltet' && $en[1]['text'] === 'Be nice <b>to</b> everyone.' && $en[2]['tr'] === 'ok' && $en[2]['text'] === 'No hate.',
+  'neue Fassung: neue Regel bekommt neue Kennung, unveränderte behält ihre Übersetzung, geänderter Text → „veraltet“ (weiter gezeigt)');
+$vX = rz_set('allgemein', 'sfw')['version'];
+admin_rz_post('rz_restore', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'version' => $vX - 1]);
+$en = rz_compose_lang('webseite', 'en');
+t(array_column(rz_set('allgemein', 'sfw')['items'], 'key') === ['r1', 'r2'] && $en[0]['tr'] === 'ok' && $en[1]['tr'] === 'ok', 'Zurückholen: alter deutscher Text → Übersetzung wieder aktuell');
+admin_rz_post('rz_save', $inX);
+t(rz_tr_stand(false)['en']['veraltet'] === 1 && rz_tr_stand(false)['en']['ok'] === 1, 'Stand je Sprache: aktuell / veraltet / fehlt');
+// Löschen per leerem Objekt
+admin_rz_post('rztr_check', ['lang' => 'ja', 'json' => $J(['allgemein.r1' => ['titel' => '', 'text' => '', 'hinweis' => '']])]);
+t(str_contains(admin_rz_post('rztr_save', []), '1 entfernt') && rz_compose_lang('webseite', 'ja')[1]['tr'] === 'fehlt', 'leere Übersetzung → entfernt (wieder Deutsch)');
+// GhostSocials: nur aktuelle Übersetzungen, höchstens 300 Zeichen
+$mk = rz_set('mastodon', 'sfw')['items'][0]['key'];
+admin_rz_post('rztr_check', ['lang' => 'en', 'json' => $J(['mastodon.' . $mk => ['titel' => '', 'text' => str_repeat('Word ', 90) . 'End.', 'hinweis' => '']])]);
+admin_rz_post('rztr_save', []);
+$e = rz_export('mastodon');
+$tr0 = $e['rules'][count(rz_set('allgemein', 'sfw')['items'])]['translations'] ?? [];
+$hasStale = false; foreach ($e['rules'] as $r) if (str_contains(json_encode($r['translations'] ?? [], JSON_UNESCAPED_UNICODE), 'Be nice')) $hasStale = true;
+t($e['ok'] && isset($tr0['en']) && mb_strlen($tr0['en']['text']) <= 300 && str_starts_with($tr0['en']['hint'], '…') && !$hasStale && !isset($e['rules'][0]['translations']), 'GhostSocials-Export: aktuelle Übersetzungen (≤ 300, Rest im Hinweis), veraltete/fehlende nicht');
+$hm = rz_hash('mastodon'); rz_tr_store(['fr' => ['mastodon.' . $mk => ['titel' => '', 'text' => 'Règle', 'hinweis' => '']]], false, current_user());
+t($hm !== rz_hash('mastodon'), 'Prüfsumme GhostSocials enthält die Übersetzungen (neue Übersetzung → „veraltet“)');
+$pp = rz_export('pixelfed'); $mx = rz_export('matrix');
+t(!str_contains(json_encode([$pp, $mx], JSON_UNESCAPED_UNICODE), 'Word Word') && !str_contains(json_encode([$pp, $mx], JSON_UNESCAPED_UNICODE), 'No hate'), 'GhostPictures/GhostChat bleiben deutsch');
+// GhostBot lang
+$bl = botapi_service('rules.get', ['lang' => 'en'], time());
+$bg = botapi_service('rules.get', ['lang' => 'en-GB', 'dienst' => 'allgemein'], time());
+$bs = botapi_service('rules.get', ['lang' => 'es'], time());
+$bx = botapi_service('rules.get', ['lang' => '<x>'], time());
+t($bl['ok'] && $bl['lang'] === 'en' && str_contains($J($bl), 'No hate.') && $bg['ok'] && $bg['lang'] === 'en' && str_contains($J($bg), 'No hate.') && $bs['ok'] && $bs['lang'] === 'de' && !str_contains($J($bs), 'No hate.')
+  && !$bx['ok'] && $bx['error'] === 'sprache_unbekannt' && $bx['rules'] === [], 'GhostBot rules.get lang: en, en-GB → en, andere Sprache → de, Unsinn → Fehler');
+
+// ---------- 🔞 Übersetzungen: nur Besitzerin + Passwort/2FA, nie bei Not-Aus, nie in jugendfreie Ziele
+$M2 = 'TR18-' . bin2hex(random_bytes(4));
+$j18 = $J(['en' => ['strip_inhalte' => 'Own pictures only. ' . $M2, 'bot18_bereich' => 'Bot rule ' . $M2, 'a18_rechtliches' => 'House rules ' . $M2], 'fr' => ['strip_inhalte' => 'Photos perso. ' . $M2], 'ja' => ['strip_inhalte' => '自分の写真のみ。' . $M2]]);
+$b18 = $nsfwLog('Regeln 18+: Übersetzung Vorschau abgelehnt');
+$login($EDSYS); $stepup();
+t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/nur die Besitzerin/') && !isset($_SESSION['rz18tr_draft']) && $nsfwLog('Regeln 18+: Übersetzung Vorschau abgelehnt') === $b18 + 1
+  && throws(fn() => admin_rz_post('rz18tr_save', []), '/nur die Besitzerin/'), '18+-Übersetzung: Regel-Team (auch mit System) abgelehnt + 18+-Protokoll');
+$login($OWN);
+t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/Passwort und 2FA/'), '18+-Übersetzung: Besitzerin ohne Passwort + 2FA → abgelehnt');
+$stepup();
+set_setting('discord_nsfw_off', '1');
+t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/Not-Aus/'), '18+-Übersetzung: Not-Aus → gesperrt');
+set_setting('discord_nsfw_off', '');
+t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $J(['schutz' => 'weg'])]), '/Unbekannte Schlüssel/') && throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $J(['allgemein.r1' => 'x'])]), '/Unbekannte Schlüssel/')
+  && throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'xx', 'json' => $J(['strip_inhalte' => 'x'])]), '/Unbekannte Sprache/') && throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $J(['ko' => ['strip_inhalte' => 'x']])]), '/Unbekannte Sprache/')
+  && throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $J(['strip_inhalte' => ['x']])]), '/nur Text/'), '18+-Übersetzung: Schutzsatz/SFW-Schlüssel/unbekannte Sprache/kein Text → abgelehnt');
+$msg = admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]);
+ob_start(); admin_rz_view(); $html = ob_get_clean();
+t(str_contains($msg, 'en 3') && str_contains($msg, 'fr 1') && str_contains($html, '18+-Übersetzung – Vorschau') && str_contains($html, 'rz18tr_check') && str_contains($html, RZ_18_SCHUTZ_TR['en']), '18+-Übersetzung: mehrsprachiges JSON → Vorschau (Schutzsatz per Code)');
+$msg = admin_rz_post('rz18tr_save', []);
+t(str_contains($msg, 'gespeichert') && $nsfwLog('Regeln 18+: Übersetzung gespeichert') >= 1 && (int)$db->query('SELECT COUNT(*) FROM audit_log WHERE detail LIKE ' . $db->quote('%' . $M2 . '%') . ' OR action LIKE ' . $db->quote('%Übersetzung%18%'))->fetchColumn() === 0,
+  '18+-Übersetzung gespeichert: 18+-Protokoll, nichts im allgemeinen Audit');
+$s18 = rz18_items_lang('darkroom', '18', 'en');
+$w18en = rz_compose_lang('webseite18', 'en');
+t(str_contains($s18[0]['text'], $M2) && $s18[0]['titel'] === RZ_18_TITEL_TR['strip_inhalte'][0] && end($w18en)['text'] === RZ_18_SCHUTZ_TR['en'] && end($w18en)['titel'] === RZ_18_SCHUTZ_TITEL_TR['en']
+  && rz_compose_lang('webseite18', 'de') === array_map(fn($it) => $it + ['lang' => 'de', 'tr' => 'de'], rz_compose('webseite18')), '18+ in en: Text + Überschrift übersetzt, Schutzsatz per Code übersetzt; de unverändert');
+$leak = false;
+foreach (['webseite', 'mastodon', 'pixelfed', 'matrix', 'discord'] as $z) foreach (['de', 'en', 'fr', 'ja'] as $l) { $x = $J(rz_compose_lang($z, $l)); if (str_contains($x, $M2) || str_contains($x, RZ_18_SCHUTZ_TR['en']) || str_contains($x, $MARK)) $leak = true; }
+foreach (['mastodon', 'pixelfed', 'matrix'] as $z) if (str_contains($J(rz_export($z)), $M2)) $leak = true;
+foreach (['en', 'fr', 'ja'] as $l) { if (str_contains($J(botapi_service('rules.get', ['lang' => $l], time())), $M2) || str_contains($J(botapi_service('rules.get', ['lang' => $l, 'dienst' => 'discord'], time())), $M2)) $leak = true;
+    if (str_contains(rz_tr_prompt($l), $M2)) $leak = true; }
+if (str_contains($J(rz_export('darkroom')), $M2) || str_contains($J(rz_export('matrix18')), $M2)) $leak = true;   // GhostStrip + 🔞-Räume bleiben deutsch
+if (str_contains((string)file_get_contents($root . '/assets/js/site-dict.js'), RZ_18_SCHUTZ_TR['en']) || str_contains((string)file_get_contents($root . '/assets/js/site-dict.js'), RZ_18_TITEL_TR['a18_verboten'][0])) $leak = true;
+t(!$leak, '🔞-Übersetzungen nie in jugendfreien Zielen/Exporten/Bot/Aufträgen (keine Sprache), nie in site-dict.js; GhostStrip/🔞-Räume bleiben deutsch');
+$b18e = botapi_service('rules.get', ['bereich' => '18', 'adult_ok' => true, 'lang' => 'en'], time());
+$b18n = botapi_service('rules.get', ['bereich' => '18', 'lang' => 'en'], time());
+t($b18e['ok'] && str_contains($J($b18e), 'Bot rule ' . $M2) && end($b18e['rules'])['text'] === RZ_18_SCHUTZ_TR['en'] && !$b18n['ok'] && $b18n['rules'] === [], 'GhostBot 18+ en: nur mit adult_ok, Schutzsatz übersetzt');
+set_setting('discord_nsfw_off', '1');
+$p1 = rz18_items_lang('darkroom', '18', 'en'); $p2 = rz_compose_lang('webseite18', 'ja'); $p3 = botapi_service('rules.get', ['bereich' => '18', 'adult_ok' => true, 'lang' => 'fr'], time()); $p4 = rz_tr_rows('darkroom', '18', 'en'); $p5 = rz_tr_stand(true);
+set_setting('discord_nsfw_off', '');
+t($p1 === [] && $p2 === [] && !$p3['ok'] && $p3['rules'] === [] && $p4 === [] && $p5 === [], 'Not-Aus: 18+ in keiner Sprache sichtbar');
+// veraltet bei 18+
+admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => 'Neuer deutscher Text ' . $MARK]]);
+$s18 = rz18_items_lang('darkroom', '18', 'en');
+t($s18[0]['tr'] === 'veraltet' && str_contains($s18[0]['text'], $M2) && rz18_items_lang('darkroom', '18', 'fr')[0]['tr'] === 'veraltet', '18+: geänderter deutscher Text → Übersetzung veraltet (weiter gezeigt)');
+// Aufträge
+$pe = rz18_prompt('en'); $pf = rz_tr_prompt('fr');
+t(str_contains($pe, 'minors') && str_contains($pe, 'Minderjährig') && str_contains($pe, 'consent') && str_contains($pe, '"strip_inhalte"') && str_contains($pe, 'English') && !str_contains($pe, RZ_18_SCHUTZ)
+  && str_contains($pf, '"allgemein.' . rz_set('allgemein', 'sfw')['items'][0]['key'] . '"') && rz_set('allgemein', 'sfw')['items'][0]['key'] === 'r4' && str_contains($pf, 'Ganz neue Regel.') && str_contains($pf, 'Français') && throws(fn() => rz_tr_prompt('de')) && throws(fn() => rz18_prompt('xx')), 'Aufträge: 18+ EN mit harten Grenzen; SFW FR mit deutschen Texten und festen Schlüsseln (je vergebene Kennung nie wieder: r4)');
+// fertige Übersetzungsdatei (optional, Pfad über RZ18_TR_FILE – Inhalt liegt nie im Repo)
+if (($f = getenv('RZ18_TR_FILE')) && is_readable($f)) {
+    $raw = (string)file_get_contents($f);
+    $pj = rz_tr_parse($raw, '', true);
+    $msg = admin_rz_post('rz18tr_check', ['lang' => '', 'json' => $raw]);
+    $msg2 = admin_rz_post('rz18tr_save', []);
+    $c = (int)$db->query("SELECT COUNT(*) FROM rules_tr WHERE bereich = '18'")->fetchColumn();
+    t(array_keys($pj) === ['en', 'fr', 'ja'] && count($pj['en']) >= 20 && str_contains($msg, 'Geprüft') && str_contains($msg2, 'gespeichert') && $c >= count($pj['en']) * 3 && rz18_items_lang('allgemein', '18', 'ja')[0]['lang'] === 'ja',
+      'fertige Übersetzungsdatei (RZ18_TR_FILE) wird angenommen: ' . implode('/', array_map(fn($l) => $l . ' ' . count($pj[$l]), array_keys($pj))));
+} else echo "info Übersetzungsdatei nicht angegeben (RZ18_TR_FILE) – Test übersprungen\n";
+// Seiten
+$h = $page('regeln.php', null);
+t(str_contains($h, 'rz-v rz-v-en') && str_contains($h, 'lang="en"') && str_contains($h, 'No hate.') && str_contains($h, 'Übersetzung veraltet') && str_contains($h, 'Ganz neue Regel.') && str_contains($h, '<html lang="de">')
+  && !str_contains($h, $M2) && !str_contains($h, RZ_18_SCHUTZ_TR['en']) && str_contains($h, 'noch nicht übersetzt'), 'regeln.php: alle Sprachen (CSS wählt nach <html lang>), Fallback + veraltet-Hinweis, nie 18+');
+t(!str_contains($page('regeln18.php', null), $M2) && str_contains((string)file_get_contents($root . '/regeln18.php'), 'rz18_items_lang($d, $b, $l)'), 'regeln18.php: Übersetzungen nur hinter dem Tor');
 } finally {
     if (getenv('KEEP_TMP')) echo "tmp: $tmp\n"; else rmrf($tmp);
 }
