@@ -149,7 +149,7 @@ function gid_need_not_blocked(array $who, string $other): void {
 }
 /** Blockieren an/aus – beim Blockieren enden Folgen in BEIDE Richtungen */
 function gid_block(array $who, string $target, bool $on): array {
-    $me = strtolower((string)$who['vrc_id']); $t = strtolower(trim($target));
+    $me = strtolower((string)$who['vrc_id']); $t = nx_cid_norm($target);
     if (!nx_cid_ok($t) || $t === $me) throw new GidError('Ungültige Person.');
     if ($on && nw_is_owner($t)) throw new GidError('Die Besitzerin lässt sich nicht blockieren – melde Probleme bitte an das Team.');
     $r = cw_block(nx_db(), $who, $t, $on);
@@ -192,12 +192,14 @@ function gid_need_sfw_post(int $id): void {
     if ($p && (string)$p['rating'] !== 'sfw') throw new GidError('Beitrag nicht gefunden.');
 }
 
-function gid_action(?array $user, string $act, array $in): array {
+/** Öffentliche Einstiege: alle Kennungen in der Antwort erscheinen als öffentliche GhostID-Kennung (nx_out_public); Eingaben nehmen beide Formen */
+function gid_action(?array $user, string $act, array $in): array { return nx_out_public(gid_action_raw($user, $act, $in)); }
+function gid_action_raw(?array $user, string $act, array $in): array {
     if (in_array($act, GID_VRC_ACTS, true)) throw new GidError('Das gehört zu VRChat und gibt es in GhostCommunity nicht – dafür ist VRC Nexus da.');
     $who = gid_who($user);
     $J = function (string $k) use ($in) { $v = $in[$k] ?? ''; if (is_array($v)) return $v; $v = json_decode((string)$v, true); return is_array($v) ? $v : []; };
     $on = fn() => in_array((string)($in['on'] ?? ''), ['1', 'true'], true) || ($in['on'] ?? null) === true;
-    $id = strtolower(trim((string)($in['id'] ?? '')));
+    $id = nx_cid_norm((string)($in['id'] ?? ''));   // öffentliche GhostID-Kennung → gn_<Konto> (sonst unverändert, klein geschrieben)
     if (strpos($act, 'room_') === 0) {   // Etappe 2: Chaträume im Web (inc/modules/community_rooms.php) – nur Text-Kanäle, nie 🔒, nie 18+
         require_once __DIR__ . '/community_rooms.php';
         return nw_room_action($who, $act, $in);
@@ -226,7 +228,7 @@ function gid_action(?array $user, string $act, array $in): array {
         }
         case 'feed': {
             $mode = (string)($in['mode'] ?? '');
-            $author = strtolower(trim((string)($in['author'] ?? '')));
+            $author = nx_cid_norm((string)($in['author'] ?? ''));   // öffentliche Kennung → gn_<Konto>, sonst greift die Blockier-Prüfung nicht
             if ($author !== '') gid_need_not_blocked($who, $author);
             $items = nc_feed($who, 'sfw', (int)($in['before'] ?? 0), $author, ['q' => (string)($in['q'] ?? ''), 'tag' => (string)($in['tag'] ?? ''), 'mode' => in_array($mode, ['following', 'saved'], true) ? $mode : '']);
             return ['items' => gid_filter_posts($who, $items)];
@@ -334,6 +336,8 @@ function gid_person_sanctioned(string $gn): bool {
 }
 function gid_forget_user(int $uid): void {
     if ($uid <= 0) return;
+    // öffentliche Kennung zuerst und unabhängig löschen (Datenschutz; eine neu vergebene Konto-Nummer darf sie nie erben). Sperren bleiben unter gn_<Nummer>.
+    try { site_db()->prepare('DELETE FROM gid_public WHERE user_id = ?')->execute([$uid]); unset($GLOBALS['__gid_pub'][$uid]); } catch (Throwable $e) { error_log('gid_forget_user (gid_public): ' . $e->getMessage()); }
     $keep = true;
     try {
         nc_gid_merges_schema();

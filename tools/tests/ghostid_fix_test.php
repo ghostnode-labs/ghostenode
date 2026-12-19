@@ -79,7 +79,7 @@ t(err(fn() => nc_resolve_target('@gibtsnicht' . $tag), 'nicht gefunden'), 'unbek
 nc_mod($M, 'ban', ['vrc_id' => '@' . $uA, 'note' => 'Test']);
 t((int)nc_sanction('gn_' . $U['a'])['banned'] === 1 && (int)nc_sanction($V['new'])['banned'] === 1, '@name sperrt dieselbe Person wie die Kennung (auch verbundene VRChat-ID)');
 $lg = nw_db()->query("SELECT detail FROM warn_log WHERE action = 'Mod: gesperrt' ORDER BY id DESC LIMIT 1")->fetchColumn();
-t(is_string($lg) && strpos($lg, $uA) !== false && strpos($lg, 'gn_' . $U['a']) !== false, 'Protokoll nennt Eingabe und aufgelöste Person');
+t(is_string($lg) && strpos($lg, $uA) !== false && strpos($lg, gid_pub_of((int)$U['a'])) !== false && strpos($lg, 'gn_' . $U['a'] . ' ') === false, 'Protokoll nennt Eingabe und aufgelöste Person (öffentliche Kennung, nie die Konto-Nummer)');
 nc_mod($M, 'unban', ['vrc_id' => '@' . $uA]);
 t((int)nc_sanction('gn_' . $U['a'])['banned'] === 0, '@name hebt die Sperre auf');
 $ownName = (string)$db->query('SELECT username FROM users WHERE id = ' . (int)$ownerId)->fetchColumn();

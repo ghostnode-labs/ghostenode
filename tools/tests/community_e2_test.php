@@ -55,7 +55,7 @@ $SID = (int)$r['server'];
 t($SID > 0, 'Raum angelegt (GhostID ohne VRChat)');
 $L = $A('ann', 'room_list');
 $srv = array_values(array_filter($L['servers'], fn($s) => $s['id'] === $SID))[0] ?? null;
-t($srv && $srv['owner'] && count($L['servers']) === 2 && $L['servers'][0]['id'] === 0 && $L['me'] === $gn('ann'), 'room_list: GhostNode-Server + eigener Raum, Besitzer:in, eigene Kennung aus der Sitzung');
+t($srv && $srv['owner'] && count($L['servers']) === 2 && $L['servers'][0]['id'] === 0 && $L['me'] === gid_pub_of((int)$U['ann']), 'room_list: GhostNode-Server + eigener Raum, Besitzer:in, eigene Kennung aus der Sitzung');
 $enc = array_values(array_filter($srv['channels'], fn($c) => $c['enc']))[0] ?? null;
 t($enc && $enc['can_write'] === false && $enc['mod'] === false && !isset($enc['last_id']) && $enc['perms'] === [] && $enc['topic'] === '', 'room_list: 🔒-Kanal nur als Name – ohne Rechte, Zähler, Thema');
 t(err(fn() => $A('ann', 'room_channel_save', ['server' => $SID, 'name' => 'geheim', 'enc' => '1']), 'App'), 'Kanal anlegen mit 🔒 → im Web abgelehnt');
@@ -150,7 +150,7 @@ $A('cat', 'room_mod', ['room' => $CH, 'do' => 'kick', 'vrc_id' => $gn('fay')]);
 t(err(fn() => $A('fay', 'room_feed', ['room' => $CH]), 'Mitglieder'), 'Entfernt (GhostID-Ziel): kein Zugriff mehr');
 $ml = $A('cat', 'room_members', ['room' => $CH]);
 $ids = []; foreach ($ml['groups'] as $g) foreach ($g['members'] as $m) $ids[] = $m['vrc_id'];
-t(in_array($gn('bob'), $ids, true) && in_array($gn('ann'), $ids, true) && !in_array($gn('fay'), $ids, true), 'Mitgliederliste enthält GhostID-Mitglieder (gn_), keine Entfernten');
+t(in_array(gid_pub_of((int)$U['bob']), $ids, true) && in_array(gid_pub_of((int)$U['ann']), $ids, true) && !in_array($gn('bob'), $ids, true) && !in_array(gid_pub_of((int)$U['fay']), $ids, true), 'Mitgliederliste zeigt GhostID-Mitglieder mit öffentlicher Kennung, keine Entfernten');
 t(count($A('cat', 'room_audit', ['server' => $SID])['items']) > 0 && err(fn() => $A('bob', 'room_audit', ['server' => $SID]), 'Recht'), 'Protokoll: nur mit Recht „Protokoll sehen“');
 
 // ---------- Verwaltung: Rollen/Kanäle nur mit Recht ----------
@@ -180,7 +180,7 @@ t(err(fn() => $A('dan', 'room_channel_save', ['server' => 0, 'name' => 'neuer'])
 
 // ---------- Recht community.use, Konto-Identität ----------
 t(err(fn() => $A('nob', 'room_list')) && err(fn() => gid_action(null, 'room_list', [])), 'ohne Recht community.use / ohne Anmeldung: room_list → abgelehnt');
-t($A('bob', 'room_list', ['vrc_id' => 'usr_00000000-0000-0000-0000-000000000000'])['me'] === $gn('bob'), 'Parameter vrc_id ändert die Identität nie');
+t($A('bob', 'room_list', ['vrc_id' => 'usr_00000000-0000-0000-0000-000000000000'])['me'] === gid_pub_of((int)$U['bob']), 'Parameter vrc_id ändert die Identität nie');
 
 // ---------- Review: nie 18+ im alten Feed (#allgemein des GhostNode-Servers enthält auch 18+-Beiträge) ----------
 $rid0 = (int)$nc->query("SELECT id FROM comm_roles WHERE server_id = 0 AND everyone = 0 ORDER BY id DESC LIMIT 1")->fetchColumn();

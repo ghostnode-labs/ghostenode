@@ -15,7 +15,7 @@ require_once __DIR__ . '/inc/modules/clubs.php';
 
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
-$out = function (array $o, int $code = 200) { header('Content-Type: application/json; charset=utf-8'); http_response_code($code); echo json_encode($o, JSON_UNESCAPED_UNICODE); exit; };
+$out = function (array $o, int $code = 200) { header('Content-Type: application/json; charset=utf-8'); http_response_code($code); echo json_encode(nx_out_public($o), JSON_UNESCAPED_UNICODE); exit; };   // GhostID-Konten nach außen nur mit öffentlicher Kennung
 if (nw_rate_over('cl|' . client_ip(), 120)) $out(['error' => 'Zu viele Anfragen – kurz warten.'], 429);
 try {
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {

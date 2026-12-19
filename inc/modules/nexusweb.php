@@ -33,7 +33,8 @@ function nxweb_who(int $uid): array {
 }
 
 /** Alle nw_*-Aktionen aus nexus.php */
-function nxweb_action(int $uid, string $act, array $in): array {
+function nxweb_action(int $uid, string $act, array $in): array { return nx_out_public(nxweb_action_raw($uid, $act, $in)); }
+function nxweb_action_raw(int $uid, string $act, array $in): array {
     $who = nxweb_who($uid);
     $J = function (string $k) use ($in) { $v = json_decode((string)($in[$k] ?? ''), true); return is_array($v) ? $v : []; };
     // 7.0 Clubs & Events: gleiche Aktionen wie nexusclubs.php (App), Daten als JSON im Feld „data“

@@ -82,6 +82,7 @@ function nw_cut(string $s, int $n): string { return mb_substr(trim(str_replace("
 function nw_min(): int { return max(1, min(10, (int)setting('nexuswarn_min', '2'))); }
 function nw_revoked(): array { return array_values(array_filter(explode(',', setting('nexuswarn_revoked', '')))); }
 function nw_is_owner(string $uid): bool {
+    if (function_exists('nx_cid_norm') && function_exists('gid_pub_ok') && gid_pub_ok(strtolower(trim($uid)))) $uid = nx_cid_norm($uid);   // öffentliche GhostID-Kennung → gn_<Konto> (Schutz unabhängig vom Aufrufer)
     if (hash_equals(NW_OWNER_HASH, hash('sha256', $uid))) return true;
     // GhostID der Besitzerin (gn_<Webseiten-Konto>): nur das Konto der Besitzerin (auth_owner_id), nie Superuser/RootAdmin/andere Admins.
     // $uid kommt von den Aufrufern aus verifizierten Quellen (Token/Sitzung) bzw. wird zum Schutz geprüft; hier wird nichts vom Client geglaubt.

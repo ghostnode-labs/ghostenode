@@ -51,7 +51,7 @@ function nc_gid_merges_schema(): void { vrc_gid_merges_schema(); }
  * $GLOBALS['__nc_person_cache'] (nur als Array gesetzt, z. B. in rm_members) merkt sich Ergebnisse für lange Listen innerhalb eines Aufrufs.
  */
 function nc_person_ids(string $id): array {
-    $id = strtolower(trim($id));
+    $id = nx_cid_norm($id);   // öffentliche GhostID-Kennung → gn_<Konto>: Sperren hängen an den gespeicherten Kennungen
     if (!nx_cid_ok($id)) return $id === '' ? [] : [$id];
     if (is_array($GLOBALS['__nc_person_cache'] ?? null) && isset($GLOBALS['__nc_person_cache'][$id])) return $GLOBALS['__nc_person_cache'][$id];
     $out = [$id];
@@ -155,6 +155,7 @@ function nc_resolve_target(string $in): array {
     $forced = $raw !== '' && $raw[0] === '@';
     $name = trim(ltrim($raw, '@'));
     $id = strtolower($raw);
+    if (!$forced && gid_pub_ok($id) && ($n = nx_cid_norm($id)) !== $id) return [$n, ''];   // öffentliche GhostID-Kennung → gn_<Konto>
     if (!$forced && $id !== '' && nx_cid_ok($id)) {
         foreach (nc_name_holders($raw) as $h)   // gleichnamiges ANDERES Konto → nicht raten
             if (!preg_match('/^gn_([1-9][0-9]{0,9})$/', $id, $m) || (int)$m[1] !== (int)$h['id'])
@@ -170,7 +171,7 @@ function nc_resolve_target(string $in): array {
     if (!empty($rows[0]['service_account']) || (function_exists('nx_service_uid') && nx_service_uid() === $uid))
         throw new NcError('„' . mb_substr($name, 0, 40) . '“ ist ein Dienst-/Bot-Konto – per Name nicht sperrbar, bitte die Kennung angeben. Nichts gesperrt.');
     $gn = 'gn_' . $uid;
-    return [$gn, 'Eingabe „' . mb_substr($raw, 0, 40) . '“ → ' . $gn . ' (' . (string)$rows[0]['username'] . ')'];
+    return [$gn, 'Eingabe „' . mb_substr($raw, 0, 40) . '“ → ' . nx_cid_out($gn) . ' (' . (string)$rows[0]['username'] . ')'];   // Protokoll lesen auch Raum-Teams: nie die Konto-Nummer
 }
 function nc_cut(string $s, int $n): string { return mb_substr(trim(str_replace("\r", '', $s)), 0, $n); }
 /** 9.2: Fediverse (ActivityPub) über Änderungen informieren – Create/Update/Delete; stört die Community-Aktion nie */
@@ -243,7 +244,7 @@ function nc_profile_items(array $who, array $in): array {
     return ['avatars' => $nf['avatars'] ?? [], 'worlds' => $nf['worlds'] ?? []];
 }
 function nc_profile(array $who, string $id): array {
-    $id = strtolower($id);
+    $id = nx_cid_norm($id);
     if (!nx_cid_ok($id)) throw new NcError('Ungültige Kennung.');   // SFW-Profil: auch GhostID-Konten (gn_…)
     $acc = nx_account($id);
     if (!$acc) throw new NcError('Diese Person hat (noch) kein Nexus-Konto.');
@@ -391,7 +392,7 @@ function nc_feed(array $who, string $rating, int $before = 0, string $author = '
     $sql = "SELECT p.* FROM comm_posts p WHERE p.rating = ? AND p.parent = 0 AND (p.status = 'visible' OR (p.status = 'pending' AND p.author = ?))" . $rsql;
     $args = array_merge([$rating, $who['vrc_id']], $rargs);
     if ($before > 0) { $sql .= ' AND p.id < ?'; $args[] = $before; }
-    if ($author !== '' && nx_cid_ok(strtolower($author))) { $sql .= ' AND p.author = ?'; $args[] = strtolower($author); }
+    if ($author !== '' && nx_cid_ok(nx_cid_norm($author))) { $sql .= ' AND p.author = ?'; $args[] = nx_cid_norm($author); }
     $q = nc_cut((string)($opt['q'] ?? ''), 80);
     if ($q !== '') { $sql .= " AND p.text LIKE ? ESCAPE '\\'"; $args[] = '%' . addcslashes($q, '%_\\') . '%'; }
     $tag = nc_tag((string)($opt['tag'] ?? ''));
@@ -582,7 +583,7 @@ function nc_mod(array $who, string $do, array $in): array {
             nc_ap(0, false, $target);   // gesperrt → im Fediverse wie ausgeschaltet (Delete(Actor))
             break;
         case 'wnote_del':   // 3.2: NSFW-Weltbeschreibung entfernen
-            $w = nc_world_id((string)($in['world'] ?? '')); $a = strtolower((string)($in['vrc_id'] ?? ''));
+            $w = nc_world_id((string)($in['world'] ?? '')); $a = nx_cid_norm((string)($in['vrc_id'] ?? ''));
             $db->prepare('DELETE FROM comm_world_notes WHERE world_id = ? AND author = ?')->execute([$w, $a]);
             nw_log($who['vrc_id'], 'Mod: Weltbeschreibung entfernt', $a, $w . ($note ? ' – ' . $note : ''));
             break;
@@ -609,7 +610,7 @@ function nc_save(array $who, int $id, bool $on): array {
     return ['saved' => $on, 'msg' => $on ? '🔖 Gemerkt.' : 'Nicht mehr gemerkt.'];
 }
 function nc_follow(array $who, string $target, bool $on): array {
-    $target = strtolower(trim($target));
+    $target = nx_cid_norm($target);
     if (!nx_cid_ok($target) || $target === $who['vrc_id']) throw new NcError('Ungültige Person.');
     if ($on) {
         if (!nx_account($target)) throw new NcError('Diese Person hat (noch) kein Nexus-Konto.');
