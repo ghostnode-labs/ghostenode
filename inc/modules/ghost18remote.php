@@ -29,6 +29,7 @@ const G18R_PREF = 'g18_remote';
 const G18R_DEF = ['rmax' => 30];
 const G18R_TOK_TTL = 300;          // Sekunden – die Seite holt rechtzeitig eine neue Anmeldung
 const G18R_GRANT_MAX = 10;         // gleichzeitig offene Freigaben je empfangender Person
+const G18R_TRY_MAX = 20;          // Freigabe-Versuche je Stunde und Konto (gegen Durchprobieren)
 const G18R_MAX_MIN = 43200;        // längster Ablauf: 30 Tage (0 = bis zum Widerruf)
 const G18R_BASIS = ['paar' => 'Bestätigtes Paar', 'vertrauen' => 'Vertrauensliste („darf steuern“)'];
 const G18R_STATUS = ['offen' => 'wartet auf Schlüssel', 'aktiv' => 'aktiv', 'beendet' => 'beendet', 'abgelaufen' => 'abgelaufen'];
@@ -48,9 +49,26 @@ function g18r_cfg_set(?array $me, array $in): array {
     if (!preg_match('/^\d{1,3}$/', $m) || (int)$m > 100) throw new G18Error('Fern-Höchststärke 0 bis 100 %.');
     $old = g18r_cfg((int)$me['id']);
     $c = ['rmax' => (int)$m];
-    user_pref_set((int)$me['id'], G18R_PREF, (string)json_encode($c));
+    $keep = json_decode(user_pref((int)$me['id'], G18R_PREF, ''), true);   // Versuchs-Zähler bleibt (sonst ließe sich die Bremse zurücksetzen)
+    user_pref_set((int)$me['id'], G18R_PREF, (string)json_encode($c + (is_array($keep) && isset($keep['try']) ? ['try' => $keep['try']] : [])));
     if ($old['rmax'] !== $c['rmax']) g18_log('Fern-Höchststärke', $me, $old['rmax'] . ' % → ' . $c['rmax'] . ' %');
     return $c;
+}
+
+/**
+ * Bremse für Freigabe-Versuche (Prüfung E5): höchstens G18R_TRY_MAX je Stunde und Konto. Ein erfolgreiches Anlegen verrät zwangsläufig, dass die
+ * Gegenseite das Tor besteht – die Bremse macht das Durchprobieren vieler Kennungen unpraktisch. Zähler liegt in derselben Einstellung (user_kv
+ * g18_remote, Export/Löschen schon erfasst). Fehler beim Lesen → zählt als erschöpft (fail closed).
+ */
+function g18r_try(int $uid): void {
+    $h = intdiv(g18_now(), 3600);
+    try { $j = json_decode(user_pref($uid, G18R_PREF, ''), true); } catch (Throwable $e) { throw new G18Error('Gerade nicht möglich – bitte später erneut.'); }
+    $j = is_array($j) ? $j : [];
+    $t = is_array($j['try'] ?? null) && (int)($j['try'][0] ?? -1) === $h ? [$h, (int)($j['try'][1] ?? 0)] : [$h, 0];
+    if ($t[1] >= G18R_TRY_MAX) throw new G18Error('Zu viele Freigabe-Versuche – bitte in einer Stunde erneut.');
+    $t[1]++;
+    $j['try'] = $t; if (!isset($j['rmax'])) $j['rmax'] = G18R_DEF['rmax'];
+    user_pref_set($uid, G18R_PREF, (string)json_encode($j));
 }
 
 // ---------------------------------------------------------------- Prüfungen
@@ -182,20 +200,23 @@ function g18r_grant_create(?array $me, array $in): array {
     if (($r = g18_feature_reason($me, 'remote')) !== '') throw new G18Error(g18_reason_text($r));
     if (g18t_panic()) throw new G18Error(g18_reason_text('panik'));
     $uid = (int)$me['id'];
+    // Reihenfolge (Prüfung E5): erst alles, was nur von der eigenen Eingabe abhängt, dann das Paar (kennt die anlegende Person ohnehin), ZULETZT das
+    // Konto-Tor der Gegenseite – sonst verrät eine andere Fehlermeldung, dass die Gegenseite das Tor besteht (18+-Stand ausforschen).
     $basis = (string)($in['basis'] ?? '');
     if (!isset(G18R_BASIS[$basis])) throw new G18Error('Bitte wählen: bestätigtes Paar oder Vertrauensliste.');
-    $p = g18r_resolve((string)($in['partner'] ?? ''));
-    if ($p <= 0) throw new G18Error('Person nicht gefunden – GhostID (gn_…) oder VRChat-ID (usr_…) eingeben.');
-    if ($p === $uid) throw new G18Error('Dich selbst musst du nicht freigeben.');
     $cap = trim((string)($in['cap'] ?? ''));
     if (!preg_match('/^\d{1,3}$/', $cap) || (int)$cap < 1 || (int)$cap > 100) throw new G18Error('Obergrenze 1 bis 100 %.');
     $min = trim((string)($in['minutes'] ?? '60'));
     if (!preg_match('/^\d{1,5}$/', $min) || (int)$min > G18R_MAX_MIN || ((int)$min > 0 && (int)$min < 5)) throw new G18Error('Dauer 5 Minuten bis 30 Tage (0 = bis zum Widerruf).');
+    if ($basis === 'vertrauen' && ($in['trust_ok'] ?? '') !== '1') throw new G18Error('Bitte bestätigen, dass die Person auf deiner Vertrauensliste steht und steuern darf.');
+    $p = g18r_resolve((string)($in['partner'] ?? ''));
+    if ($p <= 0) throw new G18Error('Person nicht gefunden – GhostID (gn_…) oder VRChat-ID (usr_…) eingeben.');
+    if ($p === $uid) throw new G18Error('Dich selbst musst du nicht freigeben.');
+    g18r_try($uid);   // Bremse gegen Durchprobieren fremder Konten (zählt jeden Versuch mit gültiger Eingabe, auch abgelehnte)
+    if ($basis === 'paar' && !g18r_couple($uid, $p)) throw new G18Error('Ihr habt kein bestätigtes Paar-Profil – sonst die Vertrauensliste wählen.');
     // Gegenseite: gleiche Begründung für alle Fälle, damit niemand den 18+-Stand fremder Konten ausforschen kann
     $why = 'Diese Person kann gerade nicht freigegeben werden (beide brauchen Verified 18+, den eingeschalteten Bereich und keine Sperre).';
     if (g18r_account_reason($p, false) !== '' || g18r_blocked($uid, $p)) throw new G18Error($why);
-    if ($basis === 'paar' && !g18r_couple($uid, $p)) throw new G18Error('Ihr habt kein bestätigtes Paar-Profil – sonst die Vertrauensliste wählen.');
-    if ($basis === 'vertrauen' && ($in['trust_ok'] ?? '') !== '1') throw new G18Error('Bitte bestätigen, dass die Person auf deiner Vertrauensliste steht und steuern darf.');
     $db = site_db();
     $st = $db->prepare("SELECT * FROM g18_remote_grant WHERE owner = ? AND status IN ('offen', 'aktiv')"); $st->execute([$uid]);
     $open = [];
@@ -280,8 +301,15 @@ function g18r_state(?array $me): array {
 /** Stand der eingehenden Freigaben (Kennung, Schlüssel, Grenze, Ablauf) – ändert sich etwas, lädt die empfangende Seite neu */
 function g18r_rev(int $uid): string {
     try {
-        $st = site_db()->prepare("SELECT id, status, cap, expires, kid FROM g18_remote_grant WHERE (owner = ? OR partner = ?) AND status IN ('offen', 'aktiv') ORDER BY id"); $st->execute([$uid, $uid]);
-        return substr(hash('sha256', json_encode($st->fetchAll(PDO::FETCH_NUM)) . '|' . g18r_cfg($uid)['rmax']), 0, 16);
+        $st = site_db()->prepare("SELECT id, status, cap, expires, kid, owner, partner, basis, pub FROM g18_remote_grant WHERE (owner = ? OR partner = ?) AND status IN ('offen', 'aktiv') ORDER BY id"); $st->execute([$uid, $uid]);
+        $rows = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $g) {
+            // Prüfung E5: bei eingehenden aktiven Freigaben auch „gerade erlaubt?“ (Bann, Sperre, Paar aufgelöst, Einwilligung der Steuernden weg …) –
+            // sonst merkt die empfangende Seite das erst beim nächsten Neu-Prüfen des Live-Dienstes (bis 30–60 s)
+            $ready = (int)$g['owner'] === $uid && $g['status'] === 'aktiv' ? (g18r_grant_reason($g) === '' ? 1 : 0) : -1;
+            $rows[] = [$g['id'], $g['status'], (int)$g['cap'], (int)$g['expires'], $g['kid'], $ready];
+        }
+        return substr(hash('sha256', json_encode($rows) . '|' . g18r_cfg($uid)['rmax']), 0, 16);
     } catch (Throwable $e) { return 'x'; }
 }
 /** Zusätze für den Herzschlag der Seite Fernsteuerung */

@@ -118,10 +118,14 @@ $mk = fn(array $in) => g18r_grant_create($uA, $in + ['basis' => 'paar', 'cap' =>
 t(throws(fn() => $mk(['partner' => 'usr_00000000-1111-2222-3333-444444444444']), '/nicht gefunden/'), 'unbekannte Person');
 t(throws(fn() => $mk(['partner' => $vaA]), '/selbst/'), 'nicht sich selbst');
 $neutral = '/kann gerade nicht freigegeben werden/';
-t(throws(fn() => $mk(['partner' => $vaB]), $neutral), 'Gegenüber ohne Opt-in → neutrale Ablehnung');
+t(throws(fn() => $mk(['partner' => $vaB, 'basis' => 'vertrauen', 'trust_ok' => '1']), $neutral), 'Gegenüber ohne Opt-in → neutrale Ablehnung');
 $uB = $as($B); g18_optin_set($uB, true, true); $uA = $as($A);
 $vaN = $mkv($N); nx_db()->prepare("UPDATE nexus_accounts SET age_status = '', age_src = '' WHERE vrc_id = ?")->execute([$vaN]);
-t(throws(fn() => $mk(['partner' => $vaN]), $neutral), 'Gegenüber ohne Verified 18+ → gleiche neutrale Ablehnung');
+t(throws(fn() => $mk(['partner' => $vaN, 'basis' => 'vertrauen', 'trust_ok' => '1']), $neutral), 'Gegenüber ohne Verified 18+ → gleiche neutrale Ablehnung');
+// Prüfung E5: keine andere Meldung, die verrät, dass die Gegenseite das Tor besteht (Paar / fehlende Bestätigung kommen VOR der Konto-Prüfung)
+$msg = function (callable $f) { try { $f(); } catch (Throwable $e) { return $e->getMessage(); } return ''; };
+t($msg(fn() => $mk(['partner' => $vaN])) === $msg(fn() => $mk(['partner' => $vaB])) && str_contains($msg(fn() => $mk(['partner' => $vaN])), 'Paar-Profil'), 'kein Ausforschen: „Paar“ ohne Paar-Profil – gleiche Meldung mit und ohne Verified 18+ der Gegenseite');
+t($msg(fn() => $mk(['partner' => $vaN, 'basis' => 'vertrauen'])) === $msg(fn() => $mk(['partner' => $vaB, 'basis' => 'vertrauen'])), 'kein Ausforschen: fehlende Bestätigung – gleiche Meldung mit und ohne Verified 18+ der Gegenseite');
 t(throws(fn() => $mk(['partner' => $vaB]), '/Paar-Profil/'), 'Grund „Paar“ ohne bestätigtes Paar-Profil → abgelehnt');
 t(throws(fn() => $mk(['partner' => $vaB, 'basis' => 'vertrauen']), '/Vertrauensliste/'), 'Grund „Vertrauensliste“ nur mit bewusster Bestätigung');
 foreach ([['cap' => '0'], ['cap' => '101'], ['cap' => 'x'], ['minutes' => '3'], ['minutes' => '50000'], ['basis' => 'egal']] as $bad)
@@ -206,6 +210,28 @@ $uB = $as($B); $live();
 g18_optin_set($uB, false);
 t(g18r_row($g5)['status'] === 'beendet' && $has($live(), $A, 'stop'), 'Ausschalten (Opt-out) beendet die Freigaben – Empfängerin stoppt');
 
+// ---------- Prüfung E5: Stand der Freigaben merkt auch Bann/Sperre der steuernden Person, Bremse für Freigabe-Versuche ----------
+$uB = $as($B); g18_optin_set($uB, true, true); g18_consent_set($uB, 'remote', true);
+$g8 = g18r_grant_create($as($A), ['partner' => $vaB, 'basis' => 'paar', 'cap' => '50', 'minutes' => '60'])['id'];
+g18r_grant_accept($as($B), $g8, $pub());
+$r1 = g18r_rev($A);
+nx_db()->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute([$vaB, $vaA, time()]);
+t(g18r_rev($A) !== $r1, 'Sperre durch die steuernde Person → Stand der Empfängerin ändert sich (Herzschlag lädt neu, ≤ 2 s)');
+nx_db()->prepare('DELETE FROM chat_blocks WHERE owner = ?')->execute([$vaB]);
+t(g18r_rev($A) === $r1, 'Sperre aufgehoben → Stand wie vorher');
+nx_db()->prepare("UPDATE adult_couples SET status = 'pending' WHERE a = ? AND b = ?")->execute([$vaA, $vaB]);
+t(g18r_rev($A) !== $r1, 'Paar-Profil aufgelöst → Stand der Empfängerin ändert sich');
+nx_db()->prepare("UPDATE adult_couples SET status = 'active' WHERE a = ? AND b = ?")->execute([$vaA, $vaB]);
+g18r_grant_end($as($A), $g8);
+$uT = $as($C); $GLOBALS['__g18_now'] = time() + 7200;   // eigene Stunde für den Zähler
+$tries = 0; for ($i = 0; $i < G18R_TRY_MAX; $i++) { try { g18r_grant_create($uT, ['partner' => $vaN, 'basis' => 'vertrauen', 'trust_ok' => '1', 'cap' => '30']); } catch (G18Error $e) { if (preg_match($neutral, $e->getMessage())) $tries++; } }
+t($tries === G18R_TRY_MAX && throws(fn() => g18r_grant_create($uT, ['partner' => $vaN, 'basis' => 'vertrauen', 'trust_ok' => '1', 'cap' => '30']), '/Zu viele Freigabe-Versuche/'), 'Bremse: höchstens ' . G18R_TRY_MAX . ' Freigabe-Versuche je Stunde (auch abgelehnte zählen)');
+g18r_cfg_set($uT, ['rmax' => '30']);
+t(throws(fn() => g18r_grant_create($uT, ['partner' => $vaN, 'basis' => 'vertrauen', 'trust_ok' => '1', 'cap' => '30']), '/Zu viele Freigabe-Versuche/'), 'Bremse lässt sich nicht über die Fern-Höchststärke zurücksetzen');
+$GLOBALS['__g18_now'] = time() + 3 * 3600;
+t(throws(fn() => g18r_grant_create($uT, ['partner' => $vaN, 'basis' => 'vertrauen', 'trust_ok' => '1', 'cap' => '30']), $neutral), 'nächste Stunde: wieder möglich');
+unset($GLOBALS['__g18_now']);
+
 // ---------- Fern-Höchststärke ----------
 $uA = $as($A);
 foreach (['101', '-1', 'x', ''] as $bad) t(throws(fn() => g18r_cfg_set($uA, ['rmax' => $bad])), 'Fern-Höchststärke abgelehnt: ' . json_encode($bad));
@@ -256,7 +282,8 @@ g18r_grant_accept($as($C), $g6, $pub()); g18r_token_issue($as($A));
 require_once $root . '/inc/modules/adult94.php';
 $col = a94_collect($A, $vaA);
 t(isset($col['data']['g18_remote_grant'], $col['data']['g18_remote'], $col['data']['g18_remote_tok']) && !str_contains(json_encode($col), '"pub"') && !str_contains(json_encode($col['data']['g18_remote_tok']), 'hash'), 'daten18.php-Export: Freigaben (ohne Schlüssel), Fern-Höchststärke, Anmeldungen (nur Zeiten)');
-$del = a94_delete($A, $vaA, 'test');
+$live(); $del = a94_delete($A, $vaA, 'test'); $ld = $live();
+t($has($ld, $A, 'stop') && $has($ld, $C, 'refresh') && $has($ld, $A, 'close'), 'daten18.php „alles löschen“: Empfängerin stoppt sofort, Gegenseite lädt neu, Live-Verbindungen zu');
 t(($del['g18_remote_grant'] ?? 0) >= 1 && !g18r_row($g6) && user_pref($A, G18R_PREF) === '', 'daten18.php „alle 18+-Daten löschen“: Freigaben + Einstellungen weg');
 nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vaA]);
 $uA = $as($A); g18_optin_set($uA, true, true); g18_consent_set($uA, 'remote', true);

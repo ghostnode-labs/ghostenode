@@ -126,6 +126,7 @@ function a94_delete(int $uid, string $vid, string $by = 'web'): array {
         if (function_exists('nw_log')) nw_log($vid, '18+: alle 18+-Daten gelöscht', $vid, $by);
     }
     foreach (a94_site_keys($uid) as $k) if ((string)setting($k, '') !== '') { set_setting($k, ''); $n[$k] = 1; }
+    if ($uid > 0 && function_exists('g18r_end_all')) g18r_end_all($uid, 'Daten gelöscht');   // E5: Gegenseiten sofort stoppen, Live-Verbindungen zu (vor dem Löschen der Zeilen)
     if ($uid > 0) foreach (a94_g18_sources() as $k => [, $del]) {
         try { $st = site_db()->prepare($del); $st->execute(array_fill(0, substr_count($del, '?'), $uid)); $n[$k] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
     }

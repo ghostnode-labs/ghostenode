@@ -240,6 +240,29 @@ const noTimers = { setInterval: () => 1, clearInterval: () => {}, setTimeout: ()
         assert.strictEqual(L.state, 'aus'); assert.ok(states.includes('bereit'));
     });
 
+    await t('Prüfung E5: ohne Absender (vom Live-Dienst) wird nichts ausgeführt', async () => {
+        clock += 10;
+        const s = await setup({ cap: 100, rmax: 1 });
+        for (const f of [undefined, '', null, 7]) { const r = await s.rec.handle(await s.sg.sign('set', { lv: 0.5 }), f); assert.ok(!r.ok && /Absender/.test(r.why), String(f)); }
+        assert.strictEqual(s.level(), 0);
+        assert.ok((await s.rec.handle(await s.sg.sign('set', { lv: 0.5 }), FROM)).ok);
+    });
+
+    await t('Prüfung E5: eigene Fern-Höchststärke senken hält laufende Fernsteuerung sofort an (nicht erst beim nächsten Befehl)', async () => {
+        clock += 10;
+        const s = await setup({ cap: 100, rmax: 0.8, zmax: 100 });
+        await s.rec.handle(await s.sg.sign('set', { lv: 0.8 }), FROM);
+        assert.ok(s.level() > 0.7, 'vorher ' + s.level());
+        s.rec.setMax(0.8);   // gleicher Wert (jeder Herzschlag) → nichts
+        assert.ok(s.level() > 0.7 && s.rec.active === GID);
+        s.rec.setMax(0.2);
+        await new Promise(r => setImmediate(r));
+        assert.strictEqual(s.level(), 0); assert.strictEqual(s.rec.active, '');
+        clock += 10;
+        await s.rec.handle(await s.sg.sign('set', { lv: 0.8 }), FROM);
+        assert.ok(s.level() <= 0.2 + 1e-9 && s.level() > 0, 'danach gekappt: ' + s.level());
+    });
+
     console.log('\n' + (fails ? fails + ' von ' + n + ' Tests FEHLGESCHLAGEN' : 'Alle ' + n + ' Tests bestanden'));
     process.exit(fails ? 1 : 0);
 })();

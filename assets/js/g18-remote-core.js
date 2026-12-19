@@ -160,7 +160,7 @@
         var g = this.grants.get(String(m.g || ''));
         if (!g || !g.key) return no('Keine gültige Freigabe.');
         if (g.expires && this.now() > g.expires) return no('Freigabe abgelaufen.');
-        if (from !== undefined && String(from) !== g.from) return no('Falscher Absender.');
+        if (!g.from || typeof from !== 'string' || from !== g.from) return no('Falscher Absender.');   // Absender setzt der Live-Dienst – ohne ihn nie (Prüfung E5)
         if (CMDS.indexOf(m.c) < 0) return no('Unbekannter Befehl.');
         var ts = Number(m.ts), n = Number(m.n), t = this.now();
         if (!isFinite(ts) || Math.abs(t - ts) > FRESH_MS) return no('Befehl zu alt oder Uhrzeit falsch.');
@@ -194,7 +194,11 @@
     Receiver.prototype.onEv = function (ev, f) { (this.h[ev] = this.h[ev] || []).push(f); return this; };
     Receiver.prototype.note = function (t) { this.log.unshift({ at: this.now(), t: String(t).slice(0, 160) }); this.log.length = Math.min(this.log.length, 30); this.emit('log', this.log); };
     /** eigene Fern-Höchststärke (0–1) – der Treiber kappt zusätzlich mit der Zentrale */
-    Receiver.prototype.setMax = function (v) { this.rmax = clamp01(v); this.d.setSourceMax('remote', this.rmax); };
+    Receiver.prototype.setMax = function (v) {
+        var nv = clamp01(v), lower = this.rmax !== undefined && nv < this.rmax;
+        this.rmax = nv; this.d.setSourceMax('remote', nv);
+        if (lower && this.active) this.halt('Fern-Höchststärke gesenkt');   // Prüfung E5: laufende Stärke nicht bis zum nächsten Befehl über der neuen Grenze lassen
+    };
     Receiver.prototype.start = function () {
         var self = this; this.on = true;
         if (!this.timer) this.timer = this.T.setInterval(function () { self.tick(); }, 500);
