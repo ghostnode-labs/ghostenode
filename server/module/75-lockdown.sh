@@ -374,6 +374,24 @@ ld_json_write() {   # /var/lib/ghostnode/lockdown.json – root:<Web-Gruppe> 064
 }
 
 # ---------------------------------------------------------------- an / aus / bestätigen / Totmann
+LD_ON_RUN=0
+ld_on_guard() {   # Strg+C, Sitzungsabbruch (HUP), kill oder ein Fehler (set -e) mitten in „an“ → alles zurück, nie ein halber Lockdown
+    local rc=${1:-1}
+    [ "$LD_ON_RUN" = 1 ] || return 0
+    LD_ON_RUN=0; trap '' INT TERM HUP PIPE
+    ld_log "an abgebrochen (Code $rc) – zurückgerollt"
+    ld_off rollback >/dev/null 2>&1 || true
+    { echo "  ✖ Lockdown: abgebrochen – alles zurückgerollt (Firewall, sshd, nginx, Wartung wie vorher)." >&2; } 2>/dev/null || true
+}
+ld_on_arm() {   # ab der ersten Änderung: jeder Abbruch rollt zurück (auch ein toter Terminal-Ausgang → echo scheitert → set -e → EXIT)
+    # EXIT-Trap: „ghostnode lockdown“ läuft nie unter zs_start (install/update) – sonst gäbe es dort schon einen EXIT-Trap
+    LD_ON_RUN=1
+    trap 'ld_on_guard 130; exit 130' INT
+    trap 'ld_on_guard 143; exit 143' TERM
+    trap 'ld_on_guard 129; exit 129' HUP
+    trap 'ld_on_guard $?' EXIT
+}
+ld_on_end() { LD_ON_RUN=0; trap - INT TERM HUP EXIT; }   # fertig (oder schon selbst zurückgerollt): Wächter ab
 ld_on() {   # ld_on [PORT] → 0 = Lockdown aktiv
     local want=${1:-} neu alt ext wg web=0 frist rc
     if ld_active; then ok "Lockdown ist schon an (seit $(date -d "@$(ld_get SEIT)" '+%d.%m. %H:%M' 2>/dev/null)) – Regeln werden erneuert."; ld_reapply; return $?; fi
@@ -385,19 +403,20 @@ ld_on() {   # ld_on [PORT] → 0 = Lockdown aktiv
     neu=$(ld_pick_port "$want") || { warn "Lockdown: Port ${want:-?} ist ungültig oder belegt (1024–65535, nicht 80/443/WireGuard/alter SSH-Port) – nichts geändert."; return 1; }
     [ -n "$neu" ] || { warn "Lockdown: kein freier Port gefunden – nichts geändert."; return 1; }
     step "🚨 Lockdown an"
+    ld_on_arm
     ld_log "an: neuer SSH-Port $neu, alt $alt, außen $ext, WireGuard ${wg:-–}"
     ld_set AKTIV=0 BESTAETIGT=0 "SEIT=$(ld_now)" "NEU_PORT=$neu" "ALT_PORTS=$alt" "EXT=$ext" "WG_PORT=${wg:-}" WEB=0 WEBMODUS=0 WARTUNG_VORHER_GESETZT=0
-    ld_ssh_apply "$neu" $alt || { ld_log "an fehlgeschlagen (sshd) – zurückgerollt"; ld_off rollback; return 1; }
+    ld_ssh_apply "$neu" $alt || { ld_log "an fehlgeschlagen (sshd) – zurückgerollt"; ld_off rollback; ld_on_end; return 1; }
     rc=0; ld_nginx_apply || rc=$?
     case "$rc" in 0) web=1 ;; 3) web=3 ;; *) web=0 ;; esac
     ld_set "WEB=$([ "$web" = 0 ] && echo 0 || echo 1)" "WEBMODUS=$web"
     ld_fw_write
-    if ! "$LD_FW" up; then ld_log "an fehlgeschlagen (Firewall) – zurückgerollt"; warn "Lockdown: Firewall-Regeln ließen sich nicht setzen – alles zurückgerollt."; ld_off rollback; return 1; fi
+    if ! "$LD_FW" up; then ld_log "an fehlgeschlagen (Firewall) – zurückgerollt"; warn "Lockdown: Firewall-Regeln ließen sich nicht setzen – alles zurückgerollt."; ld_off rollback; ld_on_end; return 1; fi
     ok "Firewall: nur noch SSH $neu (+ alt $alt bis zur Bestätigung), WireGuard ${wg:-–}, $([ "$web" = 0 ] && echo '80/443 verworfen' || echo '80/443 → 503-Seite'); alles andere eingehend verworfen"
     ld_units_write
     frist=$(( $(ld_now) + LD_TOTMANN_MIN * 60 ))
     ld_set AKTIV=1 "FRIST=$frist"
-    if ! ld_totmann_start "$frist"; then ld_log "an fehlgeschlagen (Totmann) – zurückgerollt"; warn "Lockdown: ohne Totmann zu riskant – alles zurückgerollt."; ld_off rollback; return 1; fi
+    if ! ld_totmann_start "$frist"; then ld_log "an fehlgeschlagen (Totmann) – zurückgerollt"; warn "Lockdown: ohne Totmann zu riskant – alles zurückgerollt."; ld_off rollback; ld_on_end; return 1; fi
     ld_maint_on
     ld_json_write
     ld_log "an: aktiv, Totmann bis $(date -d "@$frist" '+%H:%M:%S')"
@@ -410,6 +429,7 @@ ld_on() {   # ld_on [PORT] → 0 = Lockdown aktiv
     echo "  und dort ausführen:   ghostnode lockdown bestaetigen"
     echo "  Ohne Bestätigung wird der Lockdown in $LD_TOTMANN_MIN Minuten ($(date -d "@$frist" '+%H:%M:%S')) automatisch AUFGEHOBEN."
     echo "  Erst nach der Bestätigung wird der alte Port ($alt) geschlossen. Hetzner-Cloud-Firewall? Dort Port $neu/tcp freigeben!"
+    ld_on_end   # erst wenn der Port sichtbar ausgegeben ist – bricht die Sitzung vorher ab, wird zurückgerollt
 }
 ld_reapply() {   # Regeln/Dateien aus dem Zustand erneuern (idempotent) – „an“ bei aktivem Lockdown, „update“, Neustart
     ld_active || return 0
