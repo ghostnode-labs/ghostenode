@@ -435,7 +435,15 @@ ld_reapply() {   # Regeln/Dateien aus dem Zustand erneuern (idempotent) – „a
     ld_active || return 0
     local alt neu rc=0; neu=$(ld_get NEU_PORT); alt=$(ld_get ALT_PORTS)
     [ -n "$neu" ] && [ -n "$alt" ] && [ -n "$(ld_get EXT)" ] || { warn "Lockdown: Zustand unvollständig ($LD_STATE) – bitte: ghostnode lockdown aus"; return 1; }
-    [ -f "$LD_SSHD" ] || ld_ssh_apply "$neu" $alt || rc=1
+    # sshd muss den neuen Port weiter nehmen (Update, Hand-Änderung an sshd_config, gelöschter Drop-in) – sonst wäre nach der Bestätigung
+    # nur ein Port offen, auf dem niemand lauscht → ausgesperrt. Erst neu anlegen; klappt das nicht, den alten Port wieder öffnen.
+    if [ ! -f "$LD_SSHD" ] || [[ " $(ld_ssh_ports) " != *" $neu "* ]]; then rm -f "$LD_SSHD"; ld_ssh_apply "$neu" $alt || rc=1; fi
+    if [ "$(ld_get BESTAETIGT)" = 1 ] && ! ld_ssh_listening "$neu"; then
+        ld_set BESTAETIGT=0
+        ld_log "sshd lauscht nicht auf Port $neu – alter Port $alt wieder offen (Schutz vor Aussperren)"
+        warn "Lockdown: sshd lauscht nicht mehr auf Port $neu – alter SSH-Port ($alt) ist zum Schutz vor dem Aussperren wieder offen. Prüfen (sshd -t), dann über Port $neu: ghostnode lockdown bestaetigen"
+        rc=1
+    fi
     if [ "$(ld_get WEB)" = 1 ]; then local w=0; ld_nginx_apply >/dev/null || w=$?; case "$w" in 0) ld_set WEBMODUS=1 ;; 3) ld_set WEBMODUS=3 ;; *) ld_set WEB=0 WEBMODUS=0 ;; esac; fi
     ld_fw_write
     "$LD_FW" up || { warn "Lockdown: Firewall-Regeln ließen sich nicht erneuern – ghostnode lockdown status"; rc=1; }

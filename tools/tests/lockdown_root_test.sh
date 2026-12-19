@@ -187,6 +187,13 @@ python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["bestaetigt"] i
 # das echte Script läuft mit „set -Eeuo pipefail“: leere Werte (FRIST nach der Bestätigung) dürfen nichts abbrechen
 ( set -Eeuo pipefail; ARGS=(status); cmd_lockdown ) > "$T/st2.out" 2>&1; rc=$?
 (( rc == 0 )) && grep -q 'Totmann:        bestätigt' "$T/st2.out" && grep -q 'Regeln stehen' "$T/st2.out"; t $(( $? == 0 )) "status nach der Bestätigung unter set -e (rc=$rc)"
+# nach der Bestätigung verliert sshd den neuen Port (Drop-in weg) → update legt ihn wieder an; geht das nicht → alter Port wieder offen
+rm -f "$LD_SSHD"; : > "$OUT"; ld_auto
+grep -qx 'Port 40404' "$LD_SSHD" && [ "$(ld_get BESTAETIGT)" = 1 ] && ! grep -q -- '--dport 22 ' "$M"; t $(( $? == 0 )) "update nach Bestätigung, Drop-in fehlte: neuer Port wieder da, alter bleibt zu"
+rm -f "$LD_SSHD"; SSHD_T_RC=1; : > "$OUT"; ld_auto; SSHD_T_RC=0
+[ "$(ld_get BESTAETIGT)" = 0 ] && grep -q -- '--dport 22 -j RETURN' "$M" && grep -q 'WARN Lockdown: sshd lauscht nicht mehr auf Port 40404' "$OUT"; t $(( $? == 0 )) "… sshd nimmt den neuen Port nicht → alter Port wieder offen (nie ausgesperrt)"
+ld_auto; SSH_CONNECTION="203.0.113.5 50000 198.51.100.7 40404"; ld_confirm > /dev/null; unset SSH_CONNECTION
+[ "$(ld_get BESTAETIGT)" = 1 ] && grep -qx 'Port 40404' "$LD_SSHD" && ! grep -q -- '--dport 22 ' "$M"; t $(( $? == 0 )) "… danach erneut bestätigt: alter Port wieder zu"
 unset SSH_CONNECTION
 
 # ---- aus: alles exakt zurück
