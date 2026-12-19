@@ -269,6 +269,8 @@ function g18_gate_base(?array $u): string {
         if (setting('maintenance', '0') === '1') return 'wartung';
         $owner = acc18_is_owner($full);
         if (!$owner && nx_panic_on()) return 'panik';   // Not-Aus: alle anderen sofort raus; die Besitzerin bleibt drin und darf ihn aufheben
+        require_once __DIR__ . '/auszeit18.php';
+        if (az18_blocked($uid)) return 'auszeit';   // 18+-Auszeit: nach Inaktivität gesperrt, nur mit Passwort wieder offen (auszeit18.php)
         $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions($uid);
         if (!$owner && !in_array(G18_PERM, $perms, true)) return 'recht';   // Besitzerin hat das Recht immer – allein reicht es nie
         if (!botsso_verified18($full, $owner)) return 'alter';
@@ -319,6 +321,7 @@ function g18_reason_text(string $why): string {
         'sicherheit' => 'Deine Sicherheitsstufe verlangt eine Anmeldung mit allen Faktoren – bitte unter „Mein Konto → Diese Anmeldung“ bestätigen.',
         'zweifaktor' => 'Dieser Bereich geht nur mit Zwei-Faktor-Anmeldung oder über dein eigenes GhostVPN-Gerät. Richte 2FA unter „Mein Konto → Zwei-Faktor“ ein.',
         'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte unter „Mein Konto → Diese Anmeldung“ mit Passwort und 2FA bestätigen – oder über dein eigenes GhostVPN-Gerät öffnen.',
+        'auszeit' => 'Nach Inaktivität gesperrt – bitte unter „Mein Bereich“ mit deinem Passwort wieder öffnen.',
         'optin' => 'Dieser Bereich ist für dein Konto aus. Du kannst ihn selbst einschalten.',
         'einwilligung' => 'Für diese Funktion fehlt noch deine Einwilligung.',
         'unbekannt' => 'Diesen Bereich gibt es nicht.',
