@@ -366,6 +366,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tab = 'ghostchat';
                 $msg = gc_post($me, $_POST);
                 break;
+            case 'ghostchat_ann':
+                $tab = 'ghostchat';
+                $msg = gc_ann_post($me, $_POST);
+                break;
             case 'logout':
                 audit('Logout');
                 auth_logout();

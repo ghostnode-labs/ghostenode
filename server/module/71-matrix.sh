@@ -918,6 +918,7 @@ mx_units() {
         mx_timer_texts wache 1min; mx_timer_texts sync 5min; mx_timer_texts strip 1min   # strip: 🔞-Räume (Mitglieder, Not-Aus) – ohne Space nur ein kurzer Blick auf die Webseite
         systemctl daemon-reload; systemctl enable "$MX_UNIT" ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer ghostnode-matrix-strip.timer >/dev/null 2>&1 || true
         systemctl start ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer ghostnode-matrix-strip.timer >/dev/null 2>&1 || true
+        if declare -F mxank_units >/dev/null; then mxank_units || true; fi   # 📣 Ankündigungen (Block „gn-matrixank“, 72-matrixank.sh)
         if is_active "$MX_UNIT"; then
             mx_log mx_dc up -d --remove-orphans || die "GhostChat startet nicht – Protokoll: $MX_LOG"
             if [ "${MX_HS_CHANGED:-0}" = 1 ]; then mx_log mx_dc restart synapse || true; fi   # neue Einstellungen (Föderation, Anmeldung …) – Synapse liest sie nur beim Start
@@ -1911,6 +1912,7 @@ mx_remove() {   # Dienst, Container, nginx, Timer, Hook, OIDC-App weg – Daten 
     for u in ghostnode-matrix-wache.timer ghostnode-matrix-sync.timer ghostnode-matrix-strip.timer "$MX_UNIT.service"; do [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl disable --now "$u" >/dev/null 2>&1 || true; }; done
     [ -f "$MX_COMPOSE_DIR/docker-compose.yml" ] && { mx_log mx_dc down || true; }
     rm -f "$MX_UNIT_DIR/$MX_UNIT.service" "$MX_UNIT_DIR/ghostnode-matrix-"{wache,sync,strip}.{service,timer}
+    if declare -F mxank_entfernen >/dev/null; then mxank_entfernen; fi   # 📣 Ankündigungs-Timer
     if declare -F mxb_entfernen >/dev/null; then mxb_entfernen; fi   # 🔗 Brücken-Timer + Hook
     [ "${HAS_SYSTEMD:-1}" = 1 ] && systemctl daemon-reload
     rm -f "$MX_NGINX_DIR/sites-enabled/$MX_SITE" "$MX_NGINX_DIR/sites-available/$MX_SITE" "$CONF_DIR/backup.d/matrix.sh" "$MX_STATE" "$MX_STRIP_STATE"   # Ausschluss-Liste für Brücken bleibt (fail closed)
@@ -1954,6 +1956,7 @@ cmd_matrix() {
         anrufe|anruf|calls) mx_calls_cmd ;;   # 📞 Anrufe 1:1 über den eigenen TURN-Server
         integrationen|integration) mx_integ_cmd ;;   # 🧩 Integrations-Manager von Element (externer Dienst, Standard aus)
         bruecke|bruecken|brücke|brücken|bridge) declare -F mxb_cmd >/dev/null || die "Modul 72-matrixbruecke.sh fehlt (ghostnode update)."; mxb_cmd ;;   # 🔗 Discord/Telegram (Block „gn-matrixbruecke“)
+        ank|ankuendigung|ankuendigungen|ankündigung|ankündigungen) declare -F mxank_cmd >/dev/null || die "Modul 72-matrixank.sh fehlt (ghostnode update)."; mxank_cmd ;;   # 📣 Block „gn-matrixank“
         admin) mx_adm_cmd ;;   # 🛠 GhostChat-Admin (Synapse Admin, Standard aus)
         regeln) declare -F rz_cmd >/dev/null || die "Modul gn-regeln fehlt (server/module/73-regeln.sh)."; rz_cmd matrix "${ARGS[1]:-}" ;;   # 📜 Regel-Raum (sfw) bzw. 🔞-Räume (18) – Block „gn-regeln“
         logs|log) mx_installed || die "Nicht eingerichtet."; mx_load

@@ -44,6 +44,7 @@ const TASKS = [
     'kofirole'  => ['💖', 'Ko-fi-Supporter', 'Ko-fi-Mitgliedschaften: Supporter-Rolle 35 Tage nach der letzten Zahlung entziehen (nur die von Ko-fi vergebene), während des Not-Aus vorgemerkte Zahlungen anwenden, alte Codes/Einträge aufräumen.', 1440, true],
     'roles'     => ['🛡️', 'Verwaltete Rollen', 'Automatische Rollen abgleichen: Verified 18+, VRChat verknüpft, Supporter, Creator (vergeben und entziehen – zusätzlich bei jedem Login).', 60, true],
     'vrcgruppe' => ['👥', 'VRChat-Gruppenkonto', 'Mit dem GhostNode-Gruppenkonto (zweites VRChat-Konto) Beitrittsanfragen prüfen, freigegebene Events in den Gruppenkalender spiegeln und Ankündigungen senden – sparsam (Mindestabstände, Budget je Stunde, Pause bei 429), pausiert bei Not-Aus, Wartung und abgelaufener Sitzung. Ohne Anmeldung passiert nichts.', 5, true],
+    'chatann'   => ['📣', 'GhostChat-Ankündigungen', 'Neue Releases, öffentliche Club-Events, öffentliche Poster und Störungen der Status-Seite als kurze Mitteilung in den gewählten GhostChat-Raum legen (der Server sendet sie; je Art höchstens N je Lauf, nie 🔞, pausiert bei Not-Aus und Wartung). Ohne Einstellung passiert nichts.', 5, true],
     'mailcow'   => ['✉️', 'Mailcow-Abgleich', 'Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts.', 5, true],
 ];
 const TASK_INTERVALS = [1 => '1 min', 5 => '5 min', 15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
@@ -108,6 +109,9 @@ function task_run(string $id): string {
         case 'logs':   // 9.6: Logs → Discord (inc/core/logs.php)
             require_once __DIR__ . '/logs.php';
             return log_send_due();
+        case 'chatann':   // 📣 GhostChat-Ankündigungen (inc/modules/chatann.php)
+            require_once APP_ROOT . '/inc/modules/chatann.php';
+            return ca_run();
         case 'ext':   // 9.6: optionale Zusatzmodule (inc/modules/ext.php)
             require_once APP_ROOT . '/inc/modules/ext.php';
             return ext_tasks_run();
