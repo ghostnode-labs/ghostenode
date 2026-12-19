@@ -7,7 +7,8 @@
    (new strings in `assets/i18n/site.tsv`, then `php tools/i18n-build.php`), PHP without framework, own code only (name studied projects in a
    comment), licences checked, no secrets in code/Git/chat (server env / `/etc/ghostnode` only), no US cloud service as a required part
    (CLOUD Act rule), 4-column grid and `assets/css/hig.css` basics for any UI, no inline scripts, never publish the owner's e-mail address.
-   The "helper agents & model routing" section of CLAUDE.md is Claude-specific – ignore it.
+   The "helper agents & model routing" section of CLAUDE.md is Claude-specific – for GPT models use the skill
+   `.agents/skills/model-routing/SKILL.md` instead (same rules, GPT tiers).
 2. **Every change must work on SQLite AND MySQL/MariaDB.** Schema changes only through the existing additive migrations; never drop user data.
 3. **18+ is off limits unless the owner's task explicitly names it:** never weaken age verification (Verified 18+), the owner lock, panic or the
    NSFW separation. Only the owner herself may grant Verified 18+ manually – never admins, bots or APIs. NSFW prose is written by the owner.
