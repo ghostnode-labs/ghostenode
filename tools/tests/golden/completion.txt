@@ -158,7 +158,7 @@ mastodon rollen => --datei= --daten-loeschen --db= --email= --files= --force --f
 mastodon status => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 mastodon theme => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 mastodon update => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
-matrix => admin anrufe backup bruecke install integrationen logs remove status strip sync update
+matrix => admin anrufe backup bruecke install integrationen logs raum remove status strip sync update
 matrix admin => an aus status
 matrix admin an => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 matrix admin aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
@@ -193,6 +193,10 @@ matrix integrationen an => --datei= --daten-loeschen --db= --email= --files= --f
 matrix integrationen aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 matrix integrationen status => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 matrix logs => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+matrix raum => archiv liste neu
+matrix raum archiv => --warten=
+matrix raum liste => --warten=
+matrix raum neu => --warten=
 matrix remove => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 matrix status => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 matrix strip => einrichten raum status sync
