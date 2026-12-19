@@ -63,6 +63,7 @@ t($bad === [], 'kein Eintrag der Liste trifft ein Sperrwort (Prüfung auch beim 
 t(!array_filter(array_keys(G18K_ITEMS), fn($id) => !preg_match('/^[a-z0-9_]{2,32}$/', $id)) && !array_diff(array_column(G18K_ITEMS, 0), array_keys(G18K_CATS)), 'alle Schlüssel gültig, jede Kategorie bekannt');
 $deny = ['loli', 'L0l1', 'l.o.l.i', 'Sh0ta', 'underage', 'under age', 'Minderjährig', 'MINDERJAEHRIG', 'Kinder', 'teen', 'Schulmädchen', 'Vergewaltigung', 'r a p e', 'raped', 'Consensual non-consent',
     'non con', 'Forced Nudity', 'zoophilie', 'Bestiality', 'Tiere', 'animal play', 'Inzest', 'incest', 'Snuff', 'necro', 'Diapers', 'ageplay', 'age-play', 'l00000li', 'cub'];
+$deny = array_merge($deny, ["r\u{200B}ape", "r\u{0430}pe", "\u{FF4C}\u{FF4F}\u{FF4C}\u{FF49}", "l\u{0301}oli", "inc\u{0435}st", 'SCHULMÄDCHEN', "lo\u{00AD}li", "\xff\xfe"]);   // Review: Zero-Width, Kyrillisch, Vollbreite, Akzente, ungültiges UTF-8
 $miss = array_values(array_filter($deny, fn($w) => !g18k_denied($w)));
 t($miss === [], 'Sperrwörter treffen auch Schreibvarianten (Leetspeak, Trennzeichen, Umlaute, Doppelbuchstaben)' . ($miss ? ': ' . implode(', ', $miss) : ''));
 $furry = ['Fursona', 'Furry', 'Anthro', 'Kemono', 'Protogen', 'Sergal', 'Pfoten', 'Paws', 'Tail', 'Puppy Gear', 'Muzzles', 'Sheath Play', 'Master / Pet', 'Leash / Collar', 'Teasing', 'Sortiert', 'Kindness', 'Grapefruit', 'Femboy'];
@@ -148,6 +149,8 @@ $r = g18s_key_put($uA, $kA);
 t($r['changed'] && g18s_key_row($A)['fp'] === substr(hash('sha256', base64_decode($kA)), 0, 16) && !g18s_key_put($uA, $kA)['changed'], 'Schlüssel gesetzt, Fingerabdruck = SHA-256[0..8]; derselbe → keine Änderung');
 foreach ([[$B, $kB], [$C, $kC], [$D, $kD]] as [$x, $k]) g18s_key_put($as($x), $k);
 $uA = $as($A);
+$pgk = g18_render_shell(['me' => $uA, 's' => 'profil']);
+t(str_contains($pgk, '🔑 ' . g18s_fp_show(g18s_fp($kB))) && str_contains($pgk, '🔑 ' . g18s_fp_show(g18s_fp($kC))) && !str_contains($pgk, g18s_fp_show(g18s_fp($kD))), 'Review: Personen-Liste zeigt den Schlüssel-Fingerabdruck (nur Bekannte)');
 
 // ---------- Freigaben ----------
 $fpA = g18s_fp($kA); $fpB = g18s_fp($kB); $fpC = g18s_fp($kC); $fpD = g18s_fp($kD);
@@ -158,6 +161,9 @@ $st = $db->prepare('SELECT data FROM g18_share WHERE owner = ? AND peer = ?'); $
 t((string)$st->fetchColumn() === $bAB, 'Freigabe an Freund gespeichert – nur der Block');
 t(throws(fn() => g18s_share_put($uA, $D, 'freunde', $blk($fpA, $fpD)), '/nicht freigegeben|kennst/'), 'Freigabe an Fremde → abgelehnt');
 t(throws(fn() => g18s_share_put($uA, $B, 'paar', $blk($fpA, $fpB)), '/Paar/'), 'Art „paar“ nur ans bestätigte Paar');
+$msg = function (int $peer) use ($uA, $blk, $fpA, $fpB) { try { g18s_share_put($uA, $peer, 'freunde', $blk($fpA, $fpB)); } catch (G18Error $e) { return $e->getMessage(); } return 'ok'; };
+$mD = $msg($D); $mE = $msg($E); $mX = $msg(999999); $mS = $msg($A);
+t($mD !== 'ok' && $mD === $mE && $mD === $mX && $mD === $mS, 'Review: dieselbe Meldung für Fremde (freigegeben), Bekannte ohne Freigabe, unbekannte Nummern und sich selbst – keine Aufzählung über Fehlermeldungen');
 t(throws(fn() => g18s_share_put($uA, $E, 'freunde', $blk($fpA, $fpB))), 'Freigabe an Person ohne Einwilligung/Schlüssel → abgelehnt');
 $bAC = $blk($fpA, $fpC); g18s_share_put($uA, $C, 'paar', $bAC); g18s_share_put($uA, $C, 'freunde', $blk($fpA, $fpC));
 t(throws(fn() => g18s_share_put($uA, $B, 'freunde', base64_encode('{"items":{"kissing":1}}' . str_repeat(' ', 60))), '/gültig|Format/') && throws(fn() => g18s_share_put($uA, $B, 'freunde', '{"a":1}')), 'Klartext → abgelehnt');
@@ -191,7 +197,9 @@ $uB = $as($B); g18s_share_put($uB, $A, 'freunde', $blk($fpB, $fpA));
 // ---------- Abgleich ----------
 $uA = $as($A);
 t(g18s_match_put($uA, ['kissing' => ['l' => 'liebe', 'r' => 'beides'], 'bondage' => ['l' => 'mag', 'r' => 'gebend'], 'feet' => ['l' => 'nein', 'r' => 'beides'],
-    'teasing' => ['l' => 'neugierig', 'r' => 'nehmend'], 'choking' => ['l' => 'liebe', 'r' => 'beides'], 'cnc' => ['l' => 'liebe', 'r' => 'beides']]) === 4, 'Abgleich-Kopie: nur Liste, ohne 18++ (kein 18++), ohne gesperrte');
+    'teasing' => ['l' => 'neugierig', 'r' => 'nehmend'], 'choking' => ['l' => 'liebe', 'r' => 'beides'], 'cnc' => ['l' => 'liebe', 'r' => 'beides']]) === 3, 'Abgleich-Kopie: nur Liste, ohne 18++ (kein 18++), ohne gesperrte, ohne harte Grenzen');
+$st = $db->prepare("SELECT COUNT(*) FROM g18_kink_match WHERE user_id = ? AND (level = 'nein' OR kink = 'feet')"); $st->execute([$A]);
+t((int)$st->fetchColumn() === 0, 'Review: harte Grenzen landen nie in der server-lesbaren Abgleich-Kopie');
 $uB = $as($B);
 g18s_match_put($uB, ['kissing' => ['l' => 'mag', 'r' => 'nehmend'], 'bondage' => ['l' => 'liebe', 'r' => 'gebend'], 'feet' => ['l' => 'liebe', 'r' => 'beides'], 'rimming' => ['l' => 'liebe', 'r' => 'beides'],
     'teasing' => ['l' => 'mag', 'r' => 'gebend']]);
@@ -290,6 +298,10 @@ foreach (['g18k_state', 'g18k_legacy', 'g18k_key_put', 'g18k_match_put', 'g18k_s
     t(preg_match("/case '" . $a . "':(?:(?!case ').)*g18s_reason\(\\\$me\)/s", $api) === 1, 'g18api.php ' . $a . ': über das Tor + Einwilligung');
 t(preg_match("/case 'g18k_share_del':(?:(?!case ').)*g18s_reason/s", $api) === 0, 'g18api.php g18k_share_del: Widerruf ohne Tor (geht immer)');
 $js = (string)file_get_contents($root . '/assets/js/g18-kink.js');
+t(str_contains($js, "x.v === 'match' && x.l !== 'nein'") && str_contains($js, "x.v === 'freunde' && x.l !== 'nein'") && str_contains($js, "x.v === 'paar' || x.l === 'nein'")
+  && str_contains($js, "s.kind !== 'paar' && (items[id] || {}).l === 'nein'"), 'Review: harte Grenzen nur im Paar-Block – nie Abgleich-Kopie, nie Freunde (auch nicht beim Anzeigen alter Blöcke)');
+t(str_contains($js, "if (st.pub && st.pub !== g.pub) return C.importPriv(") && str_contains($js, 'C.fp(myPub)') && str_contains($js, 'C.fp(list[0].pub)'), 'Review: Schlüssel nach Konflikt aus dem Tresor; Fingerabdrücke im Browser zum Vergleichen');
+t(g18s_fp_show('0123456789abcdef') === '0123 4567 89AB CDEF' && str_contains(g18_render_shell(['me' => $as($A), 's' => 'profil']), '🔑 ') === (bool)array_filter(g18s_peers($as($A)), fn($p) => $p['fp'] !== ''), 'Review: Fingerabdruck der Personen in der Liste');
 t(!preg_match('/localStorage|sessionStorage|indexedDB|\.innerHTML\s*=|insertAdjacentHTML|eval\(|new Function/', $js) && !str_contains($js, G18_DISPLAY), 'g18-kink.js: kein Web-Speicher, kein innerHTML/eval, kein Anzeigename');
 $gd = g18_dict(); $pubDict = (string)file_get_contents($root . '/assets/js/site-dict.js');
 t(isset($gd['en']['Kinks'], $gd['fr']['Feld-Freigabe'], $gd['ja']['Abgleich erlauben']) && stripos($pubDict, 'Kink') === false && stripos($pubDict, 'Abgleich erlauben') === false, 'neue Texte im Ghost18-Wörterbuch, nicht im öffentlichen');

@@ -25,6 +25,8 @@
     function must(r) { if (r.status === 403 && r.why) { closed(); throw new Error('Zugang beendet.'); } if (!r.ok) throw new Error(r.error || 'Fehler.'); return r; }
     function el(tag, attrs, text) { var e = document.createElement(tag); Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); }); if (text !== undefined) e.textContent = text; return e; }
     function closed() { lockAll(); window.location.reload(); }
+    /** Fingerabdruck zum Vergleichen außerhalb der Webseite (Review E3: gegen untergeschobene öffentliche Schlüssel) – im Browser berechnet */
+    function fpShow(h) { return String(h || '').toUpperCase().replace(/(.{4})(?=.)/g, '$1 '); }
 
     function loadBlock(kind) {
         return api('GET', { act: 'get', kind: kind }).then(must).then(function (r) { blocks[kind] = { ver: r.ver | 0, data: r.data || '', probe: r.probe || '' }; return blocks[kind]; });
@@ -66,7 +68,13 @@
             return C.genKeys().then(function (g) {
                 var doc = { v: 1, kind: 'keys', at: Date.now(), device: 'web', data: { items: [], settings: { pkcs8: g.pkcs8, pub: g.pub, created: Date.now() } } };
                 g.pkcs8 = '';
-                return putBlock('keys', doc, true).then(function () { priv = g.priv; myPub = g.pub; });
+                // Review E3: bei einem Konflikt (zweiter Tab/zweites Gerät legt gleichzeitig an) gilt der Schlüssel, der im Tresor gelandet ist – nicht
+                // blind der eben erzeugte, sonst passen Tresor und öffentlicher Schlüssel auf dem Server nicht zusammen.
+                return putBlock('keys', doc, true).then(function (saved) {
+                    var st = saved && saved.data && saved.data.settings || {};
+                    if (st.pub && st.pub !== g.pub) return C.importPriv(String(st.pkcs8 || '')).then(function (k) { priv = k; myPub = String(st.pub); });
+                    priv = g.priv; myPub = g.pub;
+                });
             });
         }).then(function () {
             if (allowNew && (!state.key || state.key.pub !== myPub)) return api('POST', { act: 'g18k_key_put', pub: myPub }).then(must).then(loadState);
@@ -102,7 +110,7 @@
         (cat.cats || []).forEach(function (c) { c[3].forEach(function (it) { known[it[0]] = { name: it[1], pp: c[2] === '18pp' }; }); });
         var L = lockForm(ed, function () { return kr.open(blocks.kinks.data || '').catch(function () { return null; }).then(function (d) {
             doc = blocks.kinks.data && d ? C.checkDoc(d, 'kinks') : C.empty('kinks'); render(); edit.hidden = false;
-            L.say('Entsperrt – nur in diesem Tab, bis du sperrst oder die Seite verlässt.');
+            return C.fp(myPub).then(function (f) { L.say('Entsperrt – nur in diesem Tab, bis du sperrst oder die Seite verlässt. Dein Schlüssel: ' + fpShow(f)); });
         }); }, true);
         function sel(name, opts, val, label) {
             var s = el('select', { 'data-k': name, 'aria-label': label });
@@ -152,11 +160,12 @@
         function share(d) {
             var live = d.data.items.filter(function (x) { return !x.del && known[x.id]; }), peers = (state.peers || []).filter(function (p) { return p.pub; });
             var pick = function (f, pp) { var o = {}; live.forEach(function (x) { if (f(x) && (pp || !known[x.id].pp)) o[x.id] = { l: x.l, r: x.r }; }); return o; };
-            var match = pick(function (x) { return x.v === 'match'; }, true), skipped = (state.peers || []).length - peers.length, n = 0;
+            // Review E3: harte Grenzen nie in die server-lesbare Abgleich-Kopie und nie an Freunde – nur ans bestätigte Paar (Ende-zu-Ende)
+            var match = pick(function (x) { return x.v === 'match' && x.l !== 'nein'; }, true), skipped = (state.peers || []).length - peers.length, n = 0;
             return api('POST', { act: 'g18k_match_put', entries: JSON.stringify(match) }).then(must).then(limitLabels).then(function (lim) {
                 return peers.reduce(function (p, peer) {
                     return p.then(function () {
-                        var jobs = [['freunde', pick(function (x) { return x.v === 'freunde'; }, peer.pp), []]];
+                        var jobs = [['freunde', pick(function (x) { return x.v === 'freunde' && x.l !== 'nein'; }, peer.pp), []]];
                         if (peer.paar) jobs.push(['paar', pick(function (x) { return x.v === 'paar' || x.l === 'nein'; }, peer.pp), lim]);
                         return jobs.reduce(function (q, j) {
                             return q.then(function () {
@@ -208,6 +217,7 @@
                     out.appendChild(el('li', { class: 'g18-small' }, s.kind === 'paar' ? '💞 Für dich als Paar' : '👥 Für Freunde'));
                     Object.keys(items).forEach(function (id) {
                         if (!names[id]) return;   // unbekannt oder 18++ ohne 18++: nicht anzeigen
+                        if (s.kind !== 'paar' && (items[id] || {}).l === 'nein') return;   // harte Grenzen nur aus dem Paar-Block (ältere Blöcke)
                         var e = items[id] || {}, li = el('li');
                         li.appendChild(el('b', { 'data-no-i18n': '' }, names[id]));
                         li.appendChild(el('span', { class: 'g18-chip' + (e.l === 'nein' ? ' g18-warn' : '') }, (lv.levels || {})[e.l] || '?'));
@@ -216,7 +226,7 @@
                     });
                     (Array.isArray(d.limits) ? d.limits : []).slice(0, 50).forEach(function (t) { var li = el('li'); li.appendChild(el('span', { class: 'g18-chip g18-warn' }, '⛔')); li.appendChild(el('span', { 'data-no-i18n': '' }, String(t).slice(0, 60))); out.appendChild(li); });
                 }, function () { out.appendChild(el('li', { class: 'g18-small' }, 'Ein Block ist nicht lesbar (Schlüssel gewechselt) – er erscheint wieder, sobald die Person neu speichert.')); });
-            }, Promise.resolve()).then(function () { L.say('Entschlüsselt – nur in diesem Tab.'); });
+            }, Promise.resolve()).then(function () { return C.fp(list[0].pub); }).then(function (f) { L.say('Entschlüsselt – nur in diesem Tab. Schlüssel der Person: ' + fpShow(f) + ' (zum Vergleichen mit ihr).'); });
         }, false);
         v.g18lock = function () { out.textContent = ''; L.form.hidden = false; };
         Promise.all([loadBlock('kinks').catch(function () { blocks.kinks = { data: '', probe: '' }; }), loadBlock('keys'), loadState()]).catch(function (e) { L.say(e.message || 'Fehler beim Laden.'); });

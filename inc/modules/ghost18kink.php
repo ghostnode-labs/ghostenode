@@ -94,7 +94,22 @@ const G18K_DENY_WORD = ['rape', 'raped', 'kid', 'kids', 'kind', 'kinder', 'child
 
 /** Text für die Sperrwort-Prüfung normalisieren → [mit Leerzeichen, zusammengezogen, zusammengezogen ohne doppelte Buchstaben] */
 function g18k_norm(string $s): array {
+    // Review E3: unsichtbare Zeichen (Zero-Width, Steuerzeichen) entfernen statt als Trennzeichen zu werten („r\u{200B}ape“), Kompatibilitätsformen
+    // (Vollbreite, Ligaturen) und Akzente zurückführen, häufige kyrillische/griechische Doppelgänger auf lateinische Buchstaben abbilden.
+    if (!mb_check_encoding($s, 'UTF-8')) throw new RuntimeException('Normalisierung fehlgeschlagen');
+    $s = preg_replace('/[\p{Cf}\p{Cc}\x{034F}\x{115F}\x{1160}\x{3164}\x{FFA0}]+/u', '', $s);
+    if ($s === null) throw new RuntimeException('Normalisierung fehlgeschlagen');
+    $s = strtr($s, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss', 'ẞ' => 'SS']);   // vor dem Zerlegen: ä → ae (nicht a)
+    if (class_exists('Normalizer')) {
+        $n = Normalizer::normalize($s, Normalizer::FORM_KD);
+        if ($n === false) throw new RuntimeException('Normalisierung fehlgeschlagen');
+        $s = preg_replace('/\p{Mn}+/u', '', $n);
+        if ($s === null) throw new RuntimeException('Normalisierung fehlgeschlagen');
+    }
     $s = mb_strtolower($s, 'UTF-8');
+    $s = strtr($s, ['а' => 'a', 'в' => 'b', 'е' => 'e', 'ё' => 'e', 'к' => 'k', 'м' => 'm', 'н' => 'h', 'о' => 'o', 'р' => 'p', 'с' => 'c', 'т' => 't', 'у' => 'y',
+        'х' => 'x', 'і' => 'i', 'ї' => 'i', 'ј' => 'j', 'ѕ' => 's', 'ԁ' => 'd', 'ԛ' => 'q', 'ԝ' => 'w', 'α' => 'a', 'β' => 'b', 'ε' => 'e', 'ι' => 'i', 'κ' => 'k',
+        'ν' => 'v', 'ο' => 'o', 'ρ' => 'p', 'τ' => 't', 'υ' => 'u', 'χ' => 'x', 'ı' => 'i']);
     $s = strtr($s, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss', 'à' => 'a', 'á' => 'a', 'â' => 'a', 'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ì' => 'i', 'í' => 'i',
         'î' => 'i', 'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ñ' => 'n', 'ç' => 'c',
         '0' => 'o', '1' => 'i', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '8' => 'b', '@' => 'a', '$' => 's', '!' => 'i', '|' => 'i', '€' => 'e']);

@@ -166,6 +166,8 @@ function g18s_pub_ok(string $b64): bool {
 }
 /** Fingerabdruck = erste 8 Byte SHA-256 des Rohschlüssels, hex */
 function g18s_fp(string $b64): string { return substr(hash('sha256', (string)base64_decode($b64, true)), 0, 16); }
+/** Fingerabdruck zum Vorlesen/Vergleichen: „ABCD 1234 …“ (Review E3: Schutz gegen untergeschobene Schlüssel nur durch Vergleich außerhalb der Webseite) */
+function g18s_fp_show(string $fp): string { return trim(chunk_split(strtoupper(preg_replace('/[^0-9a-f]/i', '', $fp) ?? ''), 4, ' ')); }
 function g18s_key_row(int $uid): ?array {
     try {
         $st = site_db()->prepare('SELECT pub, fp, updated FROM g18_keys WHERE user_id = ?'); $st->execute([$uid]);
@@ -211,9 +213,11 @@ function g18s_share_put(?array $me, int $peer, string $kind, string $b64): void 
     if (nx_panic_on()) throw new G18Error(g18_reason_text('panik'));
     if (!in_array($kind, G18S_KINDS, true)) throw new G18Error('Unbekannte Art.');
     $uid = (int)$me['id'];
-    if ($peer === $uid || !g18s_peer_ok($peer)) throw new G18Error('Diese Person ist gerade nicht freigegeben.');
-    $rel = g18s_relation($uid, $peer);
-    if (!$rel[$kind]) throw new G18Error($kind === 'paar' ? 'Nur für dein bestätigtes Paar.' : 'Nur für Personen, die du kennst (Freunde oder Paar).');
+    // Review E3: erst die Beziehung, dann der Freigabe-Stand – mit EINER Meldung für Fremde, damit niemand über die Fehlermeldung abfragen kann,
+    // welche fremden Konten Ghost18/das Ghost18Profil eingeschaltet haben (vorher: „nicht freigegeben“ vs. „kennst“ = Aufzählung).
+    $rel = $peer === $uid ? ['freunde' => false, 'paar' => false] : g18s_relation($uid, $peer);
+    if (!$rel['freunde'] || !g18s_peer_ok($peer)) throw new G18Error('Nur für Personen, die du kennst und die gerade freigegeben sind.');
+    if (!$rel[$kind]) throw new G18Error('Nur für dein bestätigtes Paar.');
     $mine = g18s_key_row($uid); $theirs = g18s_key_row($peer);
     if (!$mine || !$theirs) throw new G18Error('Schlüssel fehlt – bitte neu laden.');
     if (($p = g18s_blob_problem($b64, $mine['fp'], $theirs['fp'])) !== '') throw new G18Error($p);
@@ -272,10 +276,14 @@ function g18s_shared_with(?array $me): array {
 
 // ---------------------------------------------------------------- Abgleich
 
-/** eigene Abgleich-Kopie ersetzen ({id: {l, r}} – nur Positivliste, 18++ nur mit 18++). → Anzahl. Wirft G18Error. */
+/**
+ * eigene Abgleich-Kopie ersetzen ({id: {l, r}} – nur Positivliste, 18++ nur mit 18++). → Anzahl. Wirft G18Error.
+ * Harte Grenzen („nein“) werden NIE server-lesbar gespeichert (Review E3): für die Schnittmenge sind sie ohne Wirkung – ein Eintrag, der auf einer
+ * Seite fehlt, fällt genauso heraus wie einer mit „nein“ –, sie wären aber die heikelsten Daten in einer Tabelle, die Admins/Backups lesen können.
+ */
 function g18s_match_put(?array $me, $entries): int {
     if (($r = g18s_reason($me)) !== '') throw new G18Error(g18_reason_text($r));
-    $clean = g18k_clean_entries($entries, g18s_pp_me($me));
+    $clean = array_filter(g18k_clean_entries($entries, g18s_pp_me($me)), fn($e) => $e['l'] !== 'nein');
     $uid = (int)$me['id']; $db = site_db(); $now = g18_now();
     $db->beginTransaction();
     try {
@@ -538,6 +546,7 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
         $h .= '<ul class="g18-list">';
         foreach ($peers as $p) $h .= '<li><b data-no-i18n>' . e($p['name']) . '</b> <span class="g18-chip">' . ($p['paar'] ? '💞 <span>Paar</span>' : '👥 <span>Freunde</span>') . '</span>'
             . ($p['optin_me'] && $p['optin_them'] ? ' <span class="g18-chip ok">🔀 <span>Abgleich an</span></span>' : '')
+            . ($p['fp'] !== '' ? ' <span class="g18-small" title="Schlüssel-Fingerabdruck – zum Vergleichen mit der Person" data-no-i18n>🔑 ' . e(g18s_fp_show($p['fp'])) . '</span>' : '')
             . ' <a class="btn btn-sm" href="g18.php?s=profil&amp;p=' . (int)$p['uid'] . '">Ansehen</a> ' . g18p_optin_form((int)$p['uid'], $p['optin_me'], '') . '</li>';
         $h .= '</ul>';
     }
