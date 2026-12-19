@@ -278,14 +278,15 @@ ld_maint_restore() {
 }
 
 # ---------------------------------------------------------------- Firewall (eigene Kette, iptables + ip6tables)
-ld_fw_text() {   # ld_fw_text EXT NEU "ALT…" ALT_OFFEN(0|1) WG_PORT WEB(0|1|3) → Skript (sh) mit up|down|check
-    local ext=$1 neu=$2 alt=$3 altoffen=$4 wg=$5 web=$6 p webports=''
+ld_dns_on() { declare -F dns_installed >/dev/null && dns_installed; }   # eigener autoritativer Nameserver (Knot, „ghostnode dns“, primär/sekundär)
+ld_fw_text() {   # ld_fw_text EXT NEU "ALT…" ALT_OFFEN(0|1) WG_PORT WEB(0|1|3) [DNS(0|1)] → Skript (sh) mit up|down|check
+    local ext=$1 neu=$2 alt=$3 altoffen=$4 wg=$5 web=$6 dns=${7:-0} p webports=''
     case "$web" in 1) webports="80,443" ;; 3) webports="80" ;; esac
     cat <<EOF
 #!/bin/sh
 # erzeugt von ghostnode-root.sh (Block gn-lockdown) – Lockdown-Firewall. Aufruf: up | down | check (ghostnode-lockdown-fw.service, ghostnode lockdown).
 # Erlaubt von außen ($ext): bestehende Verbindungen, SSH $neu$( [ "$altoffen" = 1 ] && echo " + alt $alt (bis zur Bestätigung)"), WireGuard ${wg:-–}/udp,
-# ICMP (Ping begrenzt), DHCP-Antworten${webports:+, $webports → 503-Seite (REDIRECT $LD_HTTP_PORT/$LD_HTTPS_PORT)}. Alles andere eingehend: DROP.
+# ICMP (Ping begrenzt), DHCP-Antworten${webports:+, $webports → 503-Seite (REDIRECT $LD_HTTP_PORT/$LD_HTTPS_PORT)}$( [ "$dns" = 1 ] && echo ", DNS 53 (eigener Nameserver, begrenzt)"). Alles andere eingehend: DROP.
 set -u
 M=$LD_MARK; C=$LD_CHAIN; EXT="$ext"
 del() { for t in iptables ip6tables; do command -v \$t >/dev/null 2>&1 || continue
@@ -310,6 +311,16 @@ EOF
   \$t -t mangle -A \$C -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN || return 1
   \$t -t mangle -A \$C -p tcp --dport $neu -j RETURN || return 1
 EOF
+    if [ "$dns" = 1 ]; then
+        # eigener Nameserver (Lead 2026-12-19): 53 udp+tcp bleibt offen – sonst lösen Domain, 503-Seite und VPN-Name nicht mehr auf.
+        # Gegen Missbrauch als Verstärker: je Quelladresse höchstens 20/s (Spitze 40) neue Anfragen, darüber verworfen (Knot hat zusätzlich mod-rrl).
+        cat <<EOF
+  for pr in udp tcp; do
+    \$t -t mangle -A \$C -p \$pr --dport 53 -m hashlimit --hashlimit-above 20/second --hashlimit-burst 40 --hashlimit-mode srcip --hashlimit-name gnld53\$pr\${t%tables} -j DROP || return 1
+    \$t -t mangle -A \$C -p \$pr --dport 53 -j RETURN || return 1
+  done
+EOF
+    fi
     if [ "$altoffen" = 1 ]; then for p in $alt; do echo "  \$t -t mangle -A \$C -p tcp --dport $p -j RETURN || return 1"; done; fi
     [ -n "$wg" ] && echo "  \$t -t mangle -A \$C -p udp --dport $wg -j RETURN || return 1"
     cat <<EOF
@@ -349,7 +360,7 @@ ld_fw_write() {   # Firewall-Skript aus dem Zustand (WEBMODUS 1 = 80+443 → 503
     local web; web=$(ld_get WEBMODUS); web=${web:-0}
     [ -e "$(ld_nginx_avail)" ] || web=0
     install -d -m 0755 "$(dirname "$LD_FW")"
-    ld_fw_text "$(ld_get EXT)" "$(ld_get NEU_PORT)" "$(ld_get ALT_PORTS)" "$([ "$(ld_get BESTAETIGT)" = 1 ] && echo 0 || echo 1)" "$(ld_get WG_PORT)" "$web" > "$LD_FW.tmp"
+    ld_fw_text "$(ld_get EXT)" "$(ld_get NEU_PORT)" "$(ld_get ALT_PORTS)" "$([ "$(ld_get BESTAETIGT)" = 1 ] && echo 0 || echo 1)" "$(ld_get WG_PORT)" "$web" "$(ld_dns_on && echo 1 || echo 0)" > "$LD_FW.tmp"
     chmod 0700 "$LD_FW.tmp"; mv -f "$LD_FW.tmp" "$LD_FW"
 }
 ld_fw_left() {   # 0 = noch Regeln mit dem Lockdown-Kommentar da (auch ohne Skript/Zustand) – kein grep -q (pipefail)
