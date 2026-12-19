@@ -176,6 +176,9 @@ SSH_CONNECTION="203.0.113.5 50000 198.51.100.7 40404"; : > "$ARGV"; ARGS=(bestae
 [ ! -e "$TM" ] && grep -q 'systemctl disable --now ghostnode-lockdown-totmann.timer' "$ARGV"; t $(( $? == 0 )) "Totmann-Timer entfernt"
 NOW=$((NOW + 3600)); ld_totmann; ld_active; t $(( $? == 0 )) "Totmann nach Bestätigung: bleibt an"
 python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["bestaetigt"] is True' "$LD_JSON"; t $(( $? == 0 )) "lockdown.json: bestätigt"
+# das echte Script läuft mit „set -Eeuo pipefail“: leere Werte (FRIST nach der Bestätigung) dürfen nichts abbrechen
+( set -Eeuo pipefail; ARGS=(status); cmd_lockdown ) > "$T/st2.out" 2>&1; rc=$?
+(( rc == 0 )) && grep -q 'Totmann:        bestätigt' "$T/st2.out" && grep -q 'Regeln stehen' "$T/st2.out"; t $(( $? == 0 )) "status nach der Bestätigung unter set -e (rc=$rc)"
 unset SSH_CONNECTION
 
 # ---- aus: alles exakt zurück
