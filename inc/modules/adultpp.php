@@ -31,7 +31,7 @@ require_once __DIR__ . '/age18acc.php';   // EINE 18+-Quelle (Nexus oder Konto-F
 
 class PpError extends RuntimeException {}
 
-const PP_MAX_DAYS = 90;                 // wie die manuelle Verified-18+-Freigabe (NX_MANUAL_MAX_DAYS)
+const PP_MAX_DAYS = 183;                // wie die manuelle Verified-18+-Freigabe (NX_MANUAL_MAX_DAYS, Besitzerin 2026-12-19: ein halbes Jahr)
 const PP_OWNER_ONLY = 'Nur die Besitzerin kann 18++ vergeben.';
 const PP_RULES_VERSION = 1;
 const PP_COOLDOWN_DAYS = 14;            // nach einer Ablehnung frühestens nach 14 Tagen neu beantragen
@@ -203,9 +203,9 @@ function pp_grant(?array $me, array $in, int $ticket = 0, ?int $now = null): str
     [$note, $days] = pp_input($in);
     $u = pp_target($uid);
     try { adult_stepup_require($me, $in, '18++'); } catch (Acc18Error $e) { throw new PpError($e->getMessage()); }   // EINE Step-up-Prüfung (age18acc.php)
-    $by = 'Besitzerin (' . user_label($me) . ')';
+    $by = (roles_is_real_owner($me) ? 'Besitzerin' : 'RootAdmin') . ' (' . user_label($me) . ')';
     if (!function_exists('fg_approvers')) require_once __DIR__ . '/freigabe.php';
-    $ap = fg_approvers();
+    $ap = fg_approvers_for($me);   // 👑 RootAdmin-Sitzung: ohne Geräte-Freigabe (Hauptregel 2026-12-19)
     if ($ap['state'] === 'fehler') {
         pp_refuse($me, $uid, 'Liste der Freigabe-Geräte auf dem Server fehlerhaft');
         throw new PpError('Die Liste der Freigabe-Geräte auf dem Server ist fehlerhaft – 18++ ist gesperrt, bis root sie repariert.');

@@ -209,7 +209,7 @@ $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("INBOX_SUPERUSERS_FILE", ' . var_export(INBOX_SUPERUSERS_FILE, true) . '); define("MAIL_SENDMAIL", "/nonexistent/sendmail");'
     . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
-    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
     . ' if ($u === "/inc/modules/inbox_filter_view.php") { require "inc/modules/inbox_filter_view.php"; exit; }'
     . ' if ($u !== "/postfach.php") { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = "/postfach.php"; require "postfach.php";');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);

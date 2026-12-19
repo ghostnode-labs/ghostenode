@@ -1,0 +1,37 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Test-Hilfe (nur Tests, nie im Betrieb geladen): Besitzerin 2026-12-19 – die Zentrale fragt Passwort/2FA nicht mehr erneut ab, sondern
+ * verlangt „Konto mit 2FA + Anmeldung mit 2FA“ (twofa_admin_ok). Früher setzten Tests $_SESSION['sv_stepup'] (5-Minuten-Bestätigung);
+ * heute tragen sie mit test_2fa_session() die Faktoren der Anmeldung ein (wie auth_pending_finish nach Code-Eingabe) und geben dem Konto
+ * einen Platzhalter-Schlüssel, falls es noch keinen zweiten Faktor hat. test_2fa_off() = Anmeldung nur mit Passwort.
+ */
+function test_2fa_account(int $uid): void {
+    $st = site_db()->prepare('SELECT totp_secret FROM users WHERE id = ?'); $st->execute([$uid]); $t = $st->fetchColumn(); $st->closeCursor();
+    if ($t === false || (string)$t === '') site_db()->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute(['TESTTESTTESTTEST', $uid]);
+}
+/** diese Anmeldung (Sitzung des Kontos $uid) gilt als mit 2FA angemeldet */
+function test_2fa_session(int $uid): void {
+    test_2fa_account($uid);
+    if (session_status() !== PHP_SESSION_ACTIVE) @session_start();
+    if ((int)($_SESSION['auth']['uid'] ?? 0) !== $uid) {   // früher galt sv_stepup je Konto-ID – heute hängt der 2FA-Beweis an der Anmeldung dieses Kontos
+        $x = user_load($uid);
+        $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)($x['session_version'] ?? 0), 'last' => time(), 'since' => time(), 'remember' => false,
+            'sid' => function_exists('session_row_create') ? session_row_create($uid, false) : ''];
+    }
+    $_SESSION['auth']['factors'] = ['password', 'totp'];
+    unset($_SESSION['auth']['no2fa']);
+    if (function_exists('current_user')) current_user(true);
+}
+/** Anmeldung nur mit Passwort (kein 2FA-Beweis) */
+function test_2fa_off(): void {
+    if (isset($_SESSION['auth'])) $_SESSION['auth']['factors'] = ['password'];
+    unset($_SESSION['sv_stepup']);
+}
+/** Router der Test-Server: anmelden wie früher, aber mit 2FA-Beweis */
+function test_2fa_login(int $uid): void {
+    $u = user_load($uid);
+    if (!$u) return;
+    auth_start_session($u);
+    test_2fa_session($uid);
+}

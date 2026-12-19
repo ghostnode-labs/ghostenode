@@ -378,7 +378,7 @@ $GLOBALS["__ap_http"] = function ($method, $url) use ($m) { return $method === "
 $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
 $map = ["#^/\.well-known/webfinger$#" => ["webfinger"], "#^/\.well-known/nodeinfo$#" => ["nodeinfo-links"], "#^/ap/nodeinfo/2\.1$#" => ["nodeinfo"], "#^/ap/inbox$#" => ["inbox"],
   "#^/ap/u/([a-z0-9][a-z0-9_-]{2,23})$#" => ["actor", "n"], "#^/ap/u/([a-z0-9][a-z0-9_-]{2,23})/(outbox|followers|following|inbox)$#" => [null, "n"], "#^/ap/p/([0-9]+)$#" => ["note", "id"], "#^/ap/m/([0-9a-f]{24})$#" => ["media", "id"]];
-if (strpos($p, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($p, 13))); echo "ok"; exit; }
+if (strpos($p, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($p, 13)); echo "ok"; exit; }
 if (in_array($p, ["/me.php", "/admin.php"], true)) { $_SERVER["SCRIPT_NAME"] = $p; require ltrim($p, "/"); exit; }
 foreach ($map as $rx => $to) if (preg_match($rx, $p, $mm)) { $_GET["r"] = $to[0] ?? $mm[2]; if (isset($to[1])) $_GET[$to[1]] = $mm[1]; $_SERVER["SCRIPT_NAME"] = "/ap.php"; require "ap.php"; exit; }
 http_response_code(404);');

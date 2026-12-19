@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests: 🔞 Ghost18 E0 (inc/modules/ghost18.php, g18.php, Migration 20) – Grundlage der Testmatrix aus dem Plan (privates Repo admintools: docs/ghost18/).
@@ -300,11 +301,11 @@ t(g18_text_parse('kein json')['errors'] !== [], 'kaputtes JSON → Fehler');
 t(throws(fn() => g18_text_save($uA, [], ['de' => ['intro' => 'x']]), '/Besitzerin/'), 'nur die Besitzerin speichert Texte');
 $as($owner); $uO = user_load($owner);
 g18_optin_set($uO, true, true);
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 t(throws(fn() => g18_text_save($uO, ['password' => ''], ['de' => ['intro' => 'x']]), '/Passwort und 2FA bestätigen/'), 'Besitzerin ohne Passwort + 2FA → abgelehnt');
 t(throws(fn() => g18_text_save($uO, ['password' => 'falsch', 'code' => '000000'], ['de' => ['intro' => 'x']]), '/falsch/'), 'Besitzerin mit falschem Passwort → abgelehnt');
 $as($owner);   // der Fehlversuch (auth_register_fail …) verändert die simulierte Sitzung – für den nächsten Schritt neu setzen
-$_SESSION["sv_stepup"] = ["uid" => $owner, "until" => time() + 300, "kind" => "mfa"];
+test_2fa_session((int)($owner));
 g18_text_save($uO, [], g18_text_parse('{"de":{"intro":"Willkommen.","footer":"Achtsam bleiben."},"en":{"intro":"Welcome."}}')['texts']);
 $st = g18_text_stored();
 t(($st['de']['intro'] ?? '') === 'Willkommen.' && ($st['en']['intro'] ?? '') === 'Welcome.' && g18_text('title', 'de', $st) === g18_text_placeholder('title', 'de'), 'Besitzerin speichert (frische Bestätigung); fehlende bleiben Platzhalter');
@@ -420,7 +421,7 @@ t(str_contains($edz, 'Diesmal nur die Seite') && str_contains($edz, 'href="g18.p
   && !str_contains($edz, '<code>consent_toys</code>') && str_contains($edz, '<code>zentrale_intro</code>') && $noInline($edz), 'Editor je Seite: Reiter, Auftrag und Stand nur dieser Seite');
 $edx = g18_render_shell(['me' => $uO, 's' => 'texte', 'owner' => true, 'g' => '"><script>x</script>']);
 t(!str_contains($edx, '<script>x') && str_contains($edx, '<input type="hidden" name="g" value="">'), 'Editor: unbekannte Seite → alle (keine Ausgabe der Eingabe)');
-$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300, 'kind' => 'mfa'];
+test_2fa_session((int)($owner));
 g18_text_save($uO, [], g18_text_parse('{"de":{"zentrale_intro":"Hier geht es weiter."},"en":{"zentrale_intro":"Continue here."}}')['texts']);
 $zt = g18_render_shell(['me' => $uO, 's' => 'zentrale', 'owner' => true]);
 t(str_contains($zt, 'Hier geht es weiter. <strong class="g18-core">' . e(G18_TEXT_CORE['zentrale_intro']['de'])) && str_contains($zt, 'Continue here.'), 'gespeicherter Zentrale-Text erscheint, Schutzsatz bleibt dran');
@@ -439,7 +440,7 @@ t(($ps['texts']['sex'] ?? []) === ['intro' => 'Na du?'] && count($ps['errors']) 
   'JSON mit „sex“: HTML raus, Sicherheitstexte abgelehnt (mit Grund)');
 t(str_contains(implode(' ', g18_text_parse('{"xx":{}}')['errors']), 'erlaubt: de, en, sex'), 'unbekannte Fassung → Fehler nennt de, en, sex');
 $as($owner); $uO = user_load($owner);
-$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300, 'kind' => 'mfa'];
+test_2fa_session((int)($owner));
 g18_text_save($uO, [], ['de' => ['intro' => 'Normale Begrüßung.', 'consent_toys' => 'Normale Einwilligung.'], 'sex' => ['intro' => 'Freche Begrüßung.', 'quick_hint' => 'Freche Schnellwege.', 'consent_toys' => 'FRECH-EINWILLIGUNG', 'footer' => 'FRECH-FUSS']]);
 $raw = json_decode((string)setting(G18_TEXT_SETTING, ''), true);
 t(($raw['sex'] ?? []) === ['intro' => 'Freche Begrüßung.', 'quick_hint' => 'Freche Schnellwege.'], 'Speichern: gesperrte Schlüssel kommen in „sex“ nie in den Speicher (auch nicht am Parser vorbei)');

@@ -152,7 +152,7 @@ function vg_conf(): array {
 function vg_is_owner(?array $u): bool {
     if (!$u || empty($u['id'])) return false;
     try { $o = auth_account(); } catch (Throwable $e) { return false; }
-    return $o !== null && (int)$o['id'] === (int)$u['id'];
+    return ($o !== null && (int)$o['id'] === (int)$u['id']) || (function_exists('roles_root_session') && roles_root_session($u));   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
 }
 function vg_stepup_ok(?array $u): bool { return $u !== null && function_exists('sv_stepup_ok') && sv_stepup_ok($u); }
 /** Nie über die Admin-App/API/Bot (adminapi.php setzt __log_admin_ctx), nie in „Ansicht als Rolle“ */
@@ -167,7 +167,7 @@ function vg_need_owner(?array $u, string $what): void {
         log_record('nexus', 'VRChat-Gruppenkonto: verweigert', ['actor' => (string)($u['username'] ?? ''), 'actor_id' => (int)($u['id'] ?? 0), 'target' => $what, 'detail' => 'nur die Besitzerin', 'result' => 'abgelehnt', 'level' => 'warn']);
         throw new VgError('Nur die Besitzerin darf ' . $what . '.');
     }
-    if (!vg_stepup_ok($u)) throw new VgError('Bitte zuerst mit Passwort und 2FA bestätigen – nötig für ' . $what . '. Die Bestätigung gilt 5 Minuten.');
+    if (!vg_stepup_ok($u)) throw new VgError(twofa_admin_reason($u));
     vg_account_verify();
 }
 function vg_can_moderate(?array $u): bool { return $u !== null && empty($u['preview']) && (vg_is_owner($u) || in_array(VG_PERM_MOD, (array)($u['permissions'] ?? []), true)); }

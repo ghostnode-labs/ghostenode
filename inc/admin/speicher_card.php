@@ -145,7 +145,7 @@ function bk_speicher_post(array $in, string $otp): string {
     if (!in_array($do, ['an', 'aus', 'alle'], true)) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if (!sv_is_superuser()) throw new InvalidArgumentException('Bereiche auslagern oder zurückholen dürfen nur RootAdmins – auch mit Server-Code nicht (als root: ghostnode rootadmin @name).');
     if (($sp['job']['state'] ?? '') === 'läuft') throw new InvalidArgumentException('Es läuft schon ein Umzug – bitte warten, bis er fertig ist.');
-    if (!sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig, weil Daten umziehen.');
+    if (!sv_stepup_ok()) throw new InvalidArgumentException(twofa_admin_reason(current_user()));
     if ($do === 'alle') {
         if ((string)($in['confirm'] ?? '') !== 'ALLE') throw new InvalidArgumentException('Zum Bestätigen ALLE eintippen.');
         if (!$sp['on'] || !$sp['mounted']) throw new InvalidArgumentException('Der Zusatzspeicher ist nicht eingehängt – zuerst auf dem Server: ghostnode speicher an');

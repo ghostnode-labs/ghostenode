@@ -5,7 +5,7 @@ Stand 2026-12-11 (überarbeitet nach der Sicherheitsprüfung) · gilt für `inc/
 
 ## 1. Beschreibung
 - **Zweck:** die persönliche Altersprüfung der Besitzerin (Ausweis-Kopie, Rückfall-Weg zu VRChat) schneller und sicherer machen. Das
-  Ergebnis ist **nur eine Hilfe**; Verified 18+ vergibt weiter ausschließlich die Besitzerin von Hand (Passwort + 2FA, höchstens 90 Tage,
+  Ergebnis ist **nur eine Hilfe**; Verified 18+ vergibt weiter ausschließlich die Besitzerin von Hand (2FA-Anmeldung, höchstens 183 Tage – Besitzerin 2026-12-19,
   Panik gilt, Protokoll). Keine automatische Entscheidung im Sinne von Art. 22 DSGVO.
 - **Daten:** 10–20 JPEG-Einzelbilder des Gesichts (≤ 640 px, Zeitstempel), die vorhandene Ausweis-Kopie, daraus abgeleitet: Ähnlichkeitswert
   (Kosinus), Ampel, Flags zur Kopfbewegung („Aufgabe erfüllt“), Alter in Jahren, Quelle des Datums; Zeitpunkte geholter Aufgaben (24 h). **Nicht gespeichert:** Geburtsdatum, Gesichtsmerkmale

@@ -135,6 +135,15 @@ function fg_approvers(): array {
     if ($state === 'an' && !$fps) $state = 'aus';
     return ['state' => $state, 'count' => count($fps), 'fps' => $fps, 'error' => mb_substr((string)($a['error'] ?? ''), 0, 200)];
 }
+/**
+ * Freigabe-Geräte für eine Aktion von $me in der Zentrale: 👑 RootAdmin in eigener 2FA-Sitzung (roles_root_session, Hauptregel der Besitzerin
+ * 2026-12-19 „keine Sicherung innerhalb, nur Login-Schutz“) braucht keine Geräte-Freigabe → ['state' => 'aus', 'root' => true]. Sonst fg_approvers().
+ * Gilt nur für Schritte, die die WEBSEITE prüft – Aufträge, deren Freigabe der Root-Agent selbst verlangt (RootAdmin-Aufträge), bleiben.
+ */
+function fg_approvers_for(?array $me): array {
+    if ($me !== null && function_exists('roles_root_session') && roles_root_session($me)) return ['state' => 'aus', 'count' => 0, 'fps' => [], 'error' => '', 'root' => true];
+    return fg_approvers();
+}
 /** Freigabe-Anfragen möglich? (mindestens ein Gerät auf dem Server eingetragen) */
 function fg_active(): bool { return fg_approvers()['state'] === 'an'; }
 /** brauchen RootAdmin-Aufträge von RootAdmins eine Geräte-Freigabe? (eingetragen – oder Liste kaputt: dann lehnt der Agent ohnehin ab) */
@@ -245,9 +254,9 @@ function fg_request(?array $me, string $action, string $arg = ''): string {
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException('Ungültige Angabe.');
     if ($action === 'nc_tool' && function_exists('nct_request_check')) nct_request_check($arg, null, $me);   // ☁️ geschützte Konten, Step-up, nicht bei Not-Aus
     if ($action === 'dienst') { if (!function_exists('dst_request_check')) throw new InvalidArgumentException('Unbekannter Auftrag.'); dst_request_check($arg, null, $me); }   // 🧩 nur RootAdmins/Besitzerin + Step-up
-    if ($action === 'regeln' && (!function_exists('rz_arg_is18') || rz_arg_is18($arg))) throw new InvalidArgumentException('🔞-Regeln verteilt nur die Besitzerin – in der Zentrale (Regeln), mit Passwort + 2FA, nie über eine Freigabe.');   // 📜 wie der Agent (gn-regeln-agent)
+    if ($action === 'regeln' && (!function_exists('rz_arg_is18') || rz_arg_is18($arg))) throw new InvalidArgumentException('🔞-Regeln verteilt nur die Besitzerin bzw. RootAdmin – in der Zentrale (Regeln), nie über eine Freigabe.');   // 📜 wie der Agent (gn-regeln-agent)
     if (!fg_active()) throw new InvalidArgumentException('Auf diesem Server ist noch kein Freigabe-Gerät eingetragen (als root: ghostnode freigabe geraet add <fingerabdruck>) – bitte den Server-Code benutzen.');
-    if (sv_critical($action) && !sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
+    if (sv_critical($action) && !sv_stepup_ok($me)) throw new InvalidArgumentException(twofa_admin_reason($me));
     $r = fg_create($me, $action, $arg, false);
     return !empty($r['existing']) ? 'Diese Anfrage wartet schon auf eine Freigabe (bis ' . date('H:i', (int)$r['expires']) . ').'
         : '🔐 Freigabe angefragt – ein RootAdmin bestätigt sie in der Admin-App (Handy/Uhr), gültig bis ' . date('H:i', (int)$r['expires']) . '. Der Stand erscheint unten.';

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Passkeys & Sicherheitsschlüssel (inc/core/webauthn.php, webauthn.php, admin.php) und die Sicherheitsstufen 2FA/3FA/4FA.
@@ -366,7 +367,7 @@ $_SESSION['pk_proof'] = null;
 t(err(fn() => sv_stepup($dan, 'Test-Passwort-123!', $code($dan)), '/2 verschiedene/'), 'Server-Bestätigung bei 3FA: Passwort + Code allein reicht nicht');
 webauthn_proof_add((int)$dan['id'], 'key');
 t(!err(fn() => sv_stepup($dan, 'Test-Passwort-123!', $code($dan), true)) && sv_stepup_ok($dan), 'Server-Bestätigung bei 3FA: Passwort + Code + Sicherheitsschlüssel');
-unset($_SESSION['sv_stepup']); auth_clear_fails(); auth_account_clear((string)$dan['username']);
+test_2fa_off(); auth_clear_fails(); auth_account_clear((string)$dan['username']);
 webauthn_proof_add((int)$cat['id'], 'passkey');
 t(!err(fn() => sv_stepup($cat, 'Test-Passwort-123!', '', true)), 'Server-Bestätigung (Standard): Passwort + Passkey statt Code');
 webauthn_proof_add((int)$cat['id'], 'passkey');

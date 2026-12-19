@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für 🔞 GhostStrip Chat (inc/modules/chat18.php, chat18.php, tools/matrix-oidc.php strip-*, Karte in inc/admin/darkroom_card.php):
@@ -180,7 +181,7 @@ t(isset(DR_ADMIN_ACTIONS['sv_ch18']), 'Aktion sv_ch18 bekannt (admin.php prüft 
 
 // ---------- Freigabe nach Not-Aus: mit Freigabe-Gerät nur über die Geräte-Freigabe der Besitzerin ----------
 require_once $root . '/inc/modules/admindev.php';
-$saveS = $_SESSION; $_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];
+$saveS = $_SESSION; test_2fa_session((int)($owner));
 // 🛡 #115: Freigeben nur über das eigene GhostVPN-Gerät der Besitzerin (ohne weitere Abfrage) – Peer wie vom Root-Script
 $vpnPub = substr(base64_encode(str_repeat('o', 32)), 0, 42) . 'A=';
 file_put_contents(VPN_JSON, json_encode(['v' => 1, 'installed' => true, 'time' => time(), 'port' => 51820, 'endpoint' => 'site.test:51820', 'peers' => [
@@ -229,7 +230,7 @@ t(throws(fn() => fg_request(user_load($M) + ['permissions' => ['system.manage']]
 t(str_contains((string)file_get_contents($root . '/inc/modules/admindev.php'), 'FG_CH18_ACTION], true)'), 'Admin-App: Anfrage sieht nur die Besitzerin');
 @unlink(SV_DIR . '/status.json');
 ch18_lock_set('Test', $O);
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 t(str_contains(admin_chat18_post(user_load($owner), ['op' => 'freigeben']), 'aufgehoben') && !ch18_locked(), 'ohne eingetragenes Freigabe-Gerät: Besitzerin über ihr GhostVPN-Gerät gibt sofort frei (ohne Passwort/Code)');
 $_SESSION = $saveS; $_SERVER['REMOTE_ADDR'] = '127.0.0.1'; unset($GLOBALS['__vpn_web'], $_SERVER['HTTP_X_REAL_IP'], $_SERVER['HTTP_X_GN_FRONT']);
 

@@ -177,7 +177,7 @@ function bk_need_superuser(): void {
     if (!sv_is_superuser()) throw new InvalidArgumentException('Cloud-Zugänge anlegen oder löschen dürfen nur RootAdmins – auch mit Server-Code nicht (als root: ghostnode rootadmin @name).');
 }
 function bk_need_stepup(): void {
-    if (!sv_stepup_ok(null, 'zugaenge')) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');   // 🛡 #115: eigenes GhostVPN-Gerät ersetzt den Code
+    if (!sv_stepup_ok(null, 'zugaenge')) throw new InvalidArgumentException(twofa_admin_reason(current_user()));   // 🛡 #115: eigenes GhostVPN-Gerät ersetzt den Code
 }
 
 /** POST: nur die Aktionen aus BK_ADMIN_ACTIONS → sv_request (RootAdmin, Argumente, Step-up, Server-Code, Agent-Ordner, Audit) */

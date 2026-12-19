@@ -33,7 +33,7 @@ function uf_panic(): bool { return setting('discord_nsfw_off', '') === '1'; }
 /** ist $u die Besitzerin (nicht „Ansicht als Rolle“)? */
 function uf_is_owner(?array $u): bool {
     $own = adm_owner_id();
-    return $u && $own > 0 && (int)($u['id'] ?? 0) === $own && empty($u['preview']);
+    return $u && empty($u['preview']) && (($own > 0 && (int)($u['id'] ?? 0) === $own) || (function_exists('roles_root_session') && roles_root_session($u)));   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
 }
 function uf_status(): ?array {
     if (function_exists('sv_status')) return sv_status();
@@ -93,7 +93,7 @@ function uf_request(?array $me, string $teil, string $sha, bool $claude = false,
     $t = $inf['teile'][$teil] ?? null;
     if (!$t) throw new InvalidArgumentException('Der Server meldet für diesen Teil noch keinen Stand (' . UF_TEILE[$teil] . ').');
     if (!in_array($sha, array_column($t['commits'], 'sha'), true)) throw new InvalidArgumentException('Dieser Commit ist kein neuer Stand auf dem Zweig (nur Commits aus der Liste – nie zurück oder seitwärts).');
-    if (!$claude && !sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten).');
+    if (!$claude && !sv_stepup_ok($me)) throw new InvalidArgumentException(twofa_admin_reason($me));
     $row = fg_create($me, UF_ACTION, $teil . ' ' . $sha, !$claude, $extra, $claude);
     if (!empty($row['existing'])) return $row;
     try { sv_job_write((string)$row['job_id'], UF_ACTION, (string)$row['arg'], (string)$row['requester'], '', ['rid' => (string)$row['rid']] + ($claude ? ['via' => 'claude'] : [])); }

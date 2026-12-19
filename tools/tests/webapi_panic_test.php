@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die Web-API-Endpunkte des Xeneon-Edge-Widgets (inc/modules/webapi.php): GET admin/safety, POST admin/panic (nur EINschalten),
@@ -108,7 +109,7 @@ t($c === 403 && str_contains($j['error'], 'admin.panic') && setting('discord_nsf
 t($c === 401, 'panic ohne Schlüssel → 401');
 
 // ---------- Scope-Vergabe: nur Besitzerin mit Step-up ----------
-$as = function (int $uid) { auth_start_session(user_load($uid)); current_user(true); unset($_SESSION['sv_stepup']); return current_user(); };
+$as = function (int $uid) { auth_start_session(user_load($uid)); current_user(true); test_2fa_off(); return current_user(); };
 $auditN = fn(string $a) => (int)$one('SELECT COUNT(*) FROM audit_log WHERE action = ?', [$a]);
 $denied0 = $auditN('Web-API: Not-Aus-Recht vergeben abgelehnt');
 $meA = $as($adm);
@@ -243,7 +244,7 @@ t(str_contains(admin_admindev_post('wa_panic_drop', ['key' => $kid($kAdm)]), 'en
 [$c, $j] = $call('GET', 'admin/safety', $kAdm);
 t($j['can_panic'] === false, 'nach Entzug: can_panic false');
 $meO = $as($owner);
-$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];
+test_2fa_session((int)($owner));
 wa_panic_grant($meO, $kid($kAdm), []);
 t(str_contains(admin_admindev_post('wa_panic_delete', ['key' => $kid($kAdm)]), 'widerrufen') && $kid($kAdm) === 0, 'Besitzerin widerruft den ganzen Schlüssel');
 [$c] = $call('POST', 'admin/panic', $kAdm, '{"on":true}');

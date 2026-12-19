@@ -42,7 +42,7 @@ function mxb_request_check(string $arg, ?array $as = null, ?array $me = null): v
     if ($as !== null) throw new InvalidArgumentException('GhostChat-Brücken gehen nur in der Zentrale (mit Passwort + 2FA), nie aus der Admin-App.');
     if (!mxb_allowed($me)) throw new InvalidArgumentException('GhostChat-Brücken steuern nur RootAdmins und die Besitzerin.');
     if (!sv_is_superuser($me)) throw new InvalidArgumentException('👑 Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode rootadmin besitzerin ' . (string)($me['username'] ?? 'NAME'));
-    if (!sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).');
+    if (!sv_stepup_ok($me)) throw new InvalidArgumentException(twofa_admin_reason($me));
     $p = mxb_parse($arg);
     if (!$p) throw new InvalidArgumentException('Ungültige Angabe.');
     if (in_array($p[1], ['an', 'verbinden'], true)) {
@@ -64,10 +64,7 @@ function admin_mxb_post(?array $me, array $in): string {
     }
     if (!isset(MXB_CARD_NAMES[$br]) || !in_array($op, ['an', 'aus', 'verbinden', 'trennen'], true)) throw new InvalidArgumentException('Unbekannte Aktion.');
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
-    if (!sv_stepup_ok($me)) {
-        if (trim((string)($in['password'] ?? '')) === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen.');
-        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));
-    }
+    if (!sv_stepup_ok($me)) throw new InvalidArgumentException(twofa_admin_reason($me));   // 🔐 2026-12-19: 2FA-Anmeldung statt erneuter Abfrage
     $room = trim((string)($in['raum'] ?? '')); $remote = trim((string)($in['fern'] ?? ''));
     $arg = $br . ' ' . $op . ($op === 'verbinden' ? ' ' . $room . ' ' . $remote : ($op === 'trennen' ? ' ' . $room : ''));
     if (!mxb_arg_ok($arg)) throw new InvalidArgumentException($op === 'verbinden' ? 'Raum-ID (!…) oder ' . MXB_CARD_NAMES[$br][1] . ' ungültig.' : 'Ungültige Angabe.');
