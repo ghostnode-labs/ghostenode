@@ -34,6 +34,7 @@ install_quiet() { echo "install_quiet $*" >> "$LOG"; }
 need_port() { echo "need_port $*" >> "$LOG"; }; is_active() { return 0; }
 write_unit() { echo "write_unit $*" >> "$LOG"; }
 systemctl() { echo "systemctl $*" >> "$LOG"; }
+nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 NGINX_OK=1; nginx() { echo "nginx $*" >> "$LOG"; [ "$NGINX_OK" = 1 ]; }
 certbot() { echo "certbot $*" >> "$LOG"; return 1; }
 DNS=0; dns_ok() { [ "$DNS" = 1 ]; }; public_ip() { echo 203.0.113.7; }

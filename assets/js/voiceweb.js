@@ -24,6 +24,11 @@
     var users = new Map(), decs = new Map(), speaking = new Map();
     var mic = null, enc = null, micBusy = null;
 
+    // Dialoge und zusammengesetzte Texte übersetzen, bevor Namen oder Fehlerdetails dazukommen.
+    function tr(text, name) {
+        var label = window.gnT ? window.gnT(text) : text;
+        return name === undefined ? label : label.replace('{name}', function () { return name; });
+    }
     function say(t) { stateEl.textContent = t; }
     function buttons(on) { bConn.disabled = on; bPtt.disabled = !on || !canEnc; bMute.disabled = !on; bLeave.disabled = !on; }
     function sendJ(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
@@ -33,7 +38,7 @@
         var arr = Array.from(users.values()).sort(function (a, b) { return a.me === b.me ? a.name.localeCompare(b.name) : (a.me ? -1 : 1); });
         arr.forEach(function (u) {
             var li = document.createElement('li');
-            var n = document.createElement('b'); n.textContent = u.name + (u.me ? ' (du)' : ''); li.appendChild(n);
+            var n = document.createElement('b'); n.textContent = u.name + (u.me ? ' ' + tr('(du)') : ''); li.appendChild(n);
             var tags = [];
             if (u.mute) tags.push('vom Server stumm');
             if (u.self_mute) tags.push('stumm');
@@ -109,7 +114,7 @@
                     if (!ws || ws.readyState !== 1) return;
                     var b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); ws.send(b);
                 },
-                error: function (e) { say('Kodierer-Fehler: ' + (e && e.message ? e.message : 'unbekannt')); }
+                error: function (e) { say(tr('Kodierer-Fehler:') + ' ' + (e && e.message ? e.message : tr('unbekannt'))); }
             });
             enc.configure(cfg);
             var acc = new Float32Array(FRAME), fill = 0, ts = 0;
@@ -128,7 +133,7 @@
             mic = { stream: stream, src: src, node: node, sink: sink };
             return true;
         }).catch(function (e) {
-            say(e && e.name === 'NotAllowedError' ? 'Mikrofon nicht freigegeben – Zuhören geht weiter.' : 'Mikrofon nicht verfügbar: ' + (e && e.message ? e.message : 'unbekannt'));
+            say(e && e.name === 'NotAllowedError' ? 'Mikrofon nicht freigegeben – Zuhören geht weiter.' : tr('Mikrofon nicht verfügbar:') + ' ' + (e && e.message ? e.message : tr('unbekannt')));
             return false;
         }).then(function (ok) { micBusy = null; return ok; });
         return micBusy;
@@ -168,7 +173,7 @@
                 me = j.session; chanName = (j.channel && j.channel.name) || '';
                 users.clear(); (j.users || []).forEach(function (u) { users.set(u.session, u); });
                 buttons(true); render();
-                say('Verbunden mit „' + chanName + '“.' + (canEnc ? ' Zum Sprechen die Taste gedrückt halten (oder Leertaste auf der Taste).' : ' Nur Zuhören – dein Browser kann nicht in Opus kodieren.'));
+                say(tr('Verbunden mit „{name}“.', chanName) + ' ' + tr(canEnc ? 'Zum Sprechen die Taste gedrückt halten (oder Leertaste auf der Taste).' : 'Nur Zuhören – dein Browser kann nicht in Opus kodieren.'));
                 pingT = setInterval(function () { sendJ({ t: 'ping' }); }, 20000);
                 break;
             case 'user':
