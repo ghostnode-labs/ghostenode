@@ -153,7 +153,7 @@ t(!str_contains($pov, 'g18-toys') && !str_contains($pov, 'data-g18t='), 'andere 
 $pz = g18_render_shell(['me' => $uA, 's' => 'zentrale']);
 t(str_contains($pz, 'id="g18tz"') && str_contains($pz, 'name="max"') && str_contains($pz, 'value="40"') && str_contains($pz, '[[Platzhalter: zentrale_toys') && $noInline($pz), 'Zentrale: Spielzeug-Grenze (Höchststärke)');
 g18_consent_set($uA, 'lust', true);
-t(str_contains(g18_render_shell(['me' => $uA, 's' => 'lust']), 'In Arbeit') && !str_contains(g18_render_shell(['me' => $uA, 's' => 'lust']), 'g18-toys'), 'Lust & PCS bleibt „In Arbeit“ (nicht Teil von E4)');
+t(str_contains(g18_render_shell(['me' => $uA, 's' => 'lust']), 'In Arbeit') && !str_contains(g18_render_shell(['me' => $uA, 's' => 'lust']), 'g18-toys'), 'Lust bleibt „In Arbeit“ (nicht Teil von E4)');
 $uN = $as($N); $pn = g18_render_shell(['me' => $uN, 's' => 'toys']);
 t(!str_contains($pn, 'g18-toys') && !str_contains($pn, 'data-g18t'), 'ohne Tor: nichts vom Spielzeug');
 $uA = $as($A);
