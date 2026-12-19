@@ -8,7 +8,7 @@
 require_once __DIR__ . '/../modules/voice.php';
 
 const VO_ADMIN_TABS = ['voice' => ['🎙', 'Sprachräume', 'voice.admin']];
-const VO_ADMIN_ACTIONS = ['vo_settings_save', 'vo_channel_save', 'vo_channel_delete', 'vo_auto_run', 'vo_tokens_cleanup', 'vo_tokens_revoke'];
+const VO_ADMIN_ACTIONS = ['vo_settings_save', 'vo_channel_save', 'vo_channel_delete', 'vo_auto_run', 'vo_tokens_cleanup', 'vo_tokens_revoke', 'vo_web_save'];
 
 function admin_voice_post(string $act, array $in): string {
     vo_schema();
@@ -56,6 +56,21 @@ function admin_voice_post(string $act, array $in): string {
         case 'vo_tokens_cleanup': {
             $n = vo_tokens_cleanup(0);
             return $n . ' abgelaufene Tokens gelöscht.';
+        }
+        case 'vo_web_save': {   // GhostVoice Web: Schalter + Standardkanal (inc/modules/voiceweb.php); nie ein 18+-Kanal
+            $want = max(0, (int)($in['voiceweb_channel'] ?? 0));
+            if ($want > 0) {
+                $all = vo_channels_all(false);
+                $c = $all[$want] ?? null;
+                if (!$c) throw new InvalidArgumentException('Kanal nicht gefunden (oder archiviert).');
+                if (vo_is_adult($c, $all)) throw new InvalidArgumentException('18+-Kanäle sind im Browser nie erlaubt.');
+            }
+            $on = !empty($in['voiceweb_enabled']) ? '1' : '0';
+            set_setting('voiceweb_enabled', $on);
+            set_setting('voiceweb_channel', (string)$want);
+            vo_audit((int)(current_user()['id'] ?? 0), 'web_settings', 'Sprachraum im Browser: ' . ($on === '1' ? 'an' : 'aus') . ', Standardkanal #' . $want);
+            audit('Sprachräume: Sprachraum im Browser gespeichert', ($on === '1' ? 'an' : 'aus') . ', Kanal #' . $want, 'security');
+            return 'Einstellung für den Sprachraum im Browser gespeichert.';
         }
         case 'vo_tokens_revoke': {
             $n = vo_tokens_revoke_open();
@@ -165,6 +180,17 @@ function admin_voice_view(): void {
         . '<div><label for="vo-ips">Abgleich erlaubt von <small>IP-Adressen, * = alle; eigener Host immer</small></label><input id="vo-ips" type="text" name="sync_ips" value="' . e($s['sync_ips']) . '"></div></div>'
         . vo_check('guests', false, 'Gäste ohne GhostID', 'immer aus (Entscheidung der Besitzerin) – nicht einstellbar', true)
         . '<button class="btn btn-gold" style="margin-top:8px">Speichern</button></form></div>';
+
+    // ---- GhostVoice Web (Browser)
+    require_once __DIR__ . '/../modules/voiceweb.php';
+    $wsel = (int)setting('voiceweb_channel', '0');
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// 🌐 Sprachraum im Browser</span></div>' . vo_form('vo_web_save')
+        . '<div class="kv"><span class="muted">Brücke</span><b>' . (vw_ready() ? vo_chip('✔ eingerichtet', 'ok') : vo_chip('✖ nicht eingerichtet', 'bad')) . '</b></div>'
+        . vo_check('voiceweb_enabled', vw_enabled(), 'Sprachraum im Browser eingeschaltet', 'aus = keine neuen Browser-Zugänge; Verbundene werden binnen Sekunden getrennt')
+        . '<div class="vo-row"><label for="vo-vwch">Standardkanal <small>wird vorgewählt; leer = „GhostNode“</small></label><select id="vo-vwch" name="voiceweb_channel"><option value="0">(allgemeiner Kanal „GhostNode“)</option>';
+    foreach ($all as $c) if (!$c['archived'] && !vo_is_adult($c, $all)) echo '<option value="' . (int)$c['id'] . '"' . ($wsel === (int)$c['id'] ? ' selected' : '') . '>' . e($c['name']) . '</option>';
+    echo '</select></div><p class="muted small">18+-Kanäle sind hier nie wählbar. Wer welchen Kanal sieht, bestimmen weiter die Kanal-Rechte; das Mikrofon geht nur im Browser-Tab dieser Person.</p>'
+        . '<button class="btn btn-gold">Speichern</button></form></div>';
 
     // ---- Admin-Sichten
     $view = (string)($_GET['vview'] ?? 'all');
