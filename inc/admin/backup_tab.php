@@ -563,10 +563,9 @@ function admin_bk_view(): void {
         . '@media (pointer:coarse){.bk-f input,.bk-ed .btn,.bk-inline .btn{min-height:44px}}</style>';
     if ($s && can('system.manage') && (sv_strict() || sv_can_act())) {   // Zugänge anlegen/löschen brauchen die Bestätigung immer
         $su = sv_stepup_ok(null, 'zugaenge');   // 🛡 Cloud-Zugänge: Passwort + 2FA oder eigenes GhostVPN-Gerät (#115)
-        echo '<div class="panel"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
+        echo '<div class="panel"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● 2FA-Anmeldung' : '● gesperrt') . '</span></div>'
             . '<p class="muted small">' . (sv_strict() ? 'Cloud-Aufträge gehen nur aus einer Anmeldung mit 2FA' : 'Cloud-Zugänge anlegen, entfernen und löschen gehen nur aus einer Anmeldung mit 2FA') . (sv_is_superuser() ? '.' : ' und je Auftrag den Server-Code.') . '</p>'
-            . ($su || !$me ? '' : '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="sv_reauth">'
-                . sv_stepup_fields($me, 'zugaenge') . '</form>')
+            . ($su || !$me ? '' : '<p class="sv-k">' . sv_stepup_fields($me) . '</p>')   // 🔐 2026-12-19: nur Hinweis
             . '</div>';
     }
     $closed = false;

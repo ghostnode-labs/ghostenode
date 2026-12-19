@@ -517,7 +517,7 @@ function admin_roles_access_pane(array $me, array $r, array $roles, bool $show, 
         $why = '';
         if ($k === 'gast' && !in_array($pk, ROLE_GUEST_SAFE_PERMS, true)) $why = 'Braucht ein Konto – für Gäste nicht möglich.';
         elseif ($sys && !$toggle) $why = 'Systemrollen haben diesen Dienst immer.';
-        elseif (!roles_can_grant($me, $pk)) $why = $toggle || in_array($pk, ROLE_OWNER_GRANT_PERMS, true) ? 'Dieses Recht schaltet nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.';
+        elseif (!roles_can_grant($me, $pk)) $why = in_array($pk, ROLE_ROOT_GRANT_PERMS, true) ? 'Dieses Recht vergibt und entzieht nur RootAdmin.' : ($toggle || in_array($pk, ROLE_OWNER_GRANT_PERMS, true) ? 'Dieses Recht schaltet nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.');
         $off = !$edit || $why !== '';
         if ($k === 'gast') $on = $on && in_array($pk, ROLE_GUEST_SAFE_PERMS, true);
         $pid = 'rla_' . str_replace('.', '_', $pk);
