@@ -152,7 +152,7 @@ Dauer (0 = endlos)	Duration (0 = endless)	Durée (0 = sans fin)	時間（0 = 無
 ✋ Halt!	✋ Hold!	✋ Stop !	✋ ストップ！
 Würfel: zufällige Stärke und Dauer · Roulette: ein zufälliges Gerät · Edging: die Stärke steigt – rechtzeitig „Halt!“ gibt Punkte, über die verdeckte Grenze kostet die Runde.	Dice: random strength and duration · Roulette: one random device · Edging: strength rises – “Hold!” in time scores points, going past the hidden limit loses the round.	Dés : intensité et durée aléatoires · Roulette : un appareil au hasard · Edging : l’intensité monte – « Stop ! » à temps donne des points, dépasser la limite cachée fait perdre la manche.	サイコロ：ランダムな強さと時間 · ルーレット：ランダムなデバイス · エッジング：強さが上がる – 間に合って「ストップ！」で得点、隠れた上限を超えるとラウンド負け。
 Zeitleiste	Timeline	Chronologie	タイムライン
-Wiederholen	Repeat	Répéter	繰り返す
+In Schleife	Loop	En boucle	ループ
 Zeit (s)	Time (s)	Temps (s)	時間（秒）
 Stärke (%)	Strength (%)	Intensité (%)	強さ（%）
 Übergang	Transition	Transition	遷移

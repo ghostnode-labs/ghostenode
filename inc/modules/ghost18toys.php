@@ -206,7 +206,7 @@ function g18t_spiel_cards(): string {
 function g18t_labor_cards(): string {
     return '<section class="panel sz-m" aria-labelledby="g18ttl"><h3 id="g18ttl">📈 <span>Zeitleiste</span></h3>'
         . '<div class="g18-form"><div class="g18-row"><label>Name <input type="text" data-g18t="tlname" maxlength="40" value="Zeitleiste"></label>'
-        . '<label class="g18-check"><input type="checkbox" data-g18t="tlloop" checked> <span>Wiederholen</span></label></div>'
+        . '<label class="g18-check"><input type="checkbox" data-g18t="tlloop" checked> <span>In Schleife</span></label></div>'
         . '<table class="g18-table g18t-pts"><thead><tr><th>Zeit (s)</th><th>Stärke (%)</th><th>Übergang</th><th><span class="g18-sr">Entfernen</span></th></tr></thead><tbody data-g18t="tlrows"></tbody></table>'
         . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="tladd">+ Punkt</button></div>'
         . '<label>Muster-Code <textarea data-g18t="tlcode" rows="2" maxlength="2000" spellcheck="false" data-no-i18n></textarea></label>'
@@ -226,7 +226,7 @@ function g18t_editor_cards(): string {
         . '<div class="g18-form"><div class="g18-row"><label>Name <input type="text" data-g18t="edname" maxlength="40" value="Eigenes Muster"></label>'
         . '<label>Länge (s) <input type="number" data-g18t="edlen" min="1" max="600" value="10"></label>'
         . '<label>Übergang (gewählter Punkt) <select data-g18t="edshape"><option value="lin">linear</option><option value="ease">weich</option><option value="step">Stufe</option></select></label>'
-        . '<label class="g18-check"><input type="checkbox" data-g18t="edloop" checked> <span>Wiederholen</span></label></div>'
+        . '<label class="g18-check"><input type="checkbox" data-g18t="edloop" checked> <span>In Schleife</span></label></div>'
         . '<p class="g18-small" data-g18t="edsel" aria-live="polite"></p>'
         . '<div class="g18-row"><span>Erzeugen:</span> <button type="button" class="btn btn-sm" data-g18t="gen" data-gen="sine">〰 Welle</button>'
         . '<button type="button" class="btn btn-sm" data-g18t="gen" data-gen="ramp">📈 Rampe</button><button type="button" class="btn btn-sm" data-g18t="gen" data-gen="pulse">💥 Puls</button>'
@@ -242,7 +242,7 @@ function g18t_extras_cards(): string {
         . '<p class="g18-small" data-g18t="fsinfo" aria-live="polite"></p>'
         . g18t_range('fsspeed', 'Tempo', 50, 200, 10, 100, '%')
         . '<label>Versatz (ms) <input type="number" data-g18t="fsoff" min="-5000" max="5000" step="50" value="0"></label>'
-        . '<label class="g18-check"><input type="checkbox" data-g18t="fsloop"> <span>Wiederholen</span></label>'
+        . '<label class="g18-check"><input type="checkbox" data-g18t="fsloop"> <span>In Schleife</span></label>'
         . '<label class="g18-check"><input type="checkbox" data-g18t="fsvibe"> <span>Vibration aus der Hub-Geschwindigkeit</span></label>'
         . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="fsplay">▶ Abspielen</button><button type="button" class="btn btn-sm" data-g18t="fsstop">■ Anhalten</button></div>'
         . '<progress data-g18t="fsprog" max="1" value="0" aria-label="Fortschritt"></progress></div></section>'
