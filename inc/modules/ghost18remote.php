@@ -469,7 +469,7 @@ function g18r_app_token_who(string $token): array {
  * Eigene eingehende Freigaben für die App (nexusacct.php?a=g18_remote) – dieselbe Liste wie g18r_state()['mine'], nur die Felder, die die App
  * braucht, plus eigene Fern-Höchststärke. Kein Zugang → G18Error (die App leert dann ihre Liste).
  */
-function g18r_app_grants(array $acc): array {
+function g18r_app_incoming(array $acc): array {
     $uid = g18r_app_uid($acc);
     if ($uid <= 0) throw new G18Error('Fernsteuerung ist für dieses Konto gerade nicht freigegeben.');
     $keep = array_flip(['id', 'status', 'ready', 'pub', 'cap', 'expires', 'from', 'name']);

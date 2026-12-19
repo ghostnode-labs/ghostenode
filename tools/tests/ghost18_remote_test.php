@@ -294,10 +294,10 @@ $tkF = nx_device_token($vaA, 'Fremd', $C);
 t(g18r_app_token_who($tkF)[0] === 401 && (int)nx_db()->query("SELECT COUNT(*) FROM nexus_devices WHERE token_hash = '" . hash('sha256', $tkF) . "'")->fetchColumn() === 0, 'Gerät an fremdem Webseiten-Konto → 401, Gerät entfernt');
 $D = auth_create('g18rd' . $tag, $PW, $R, 'Doppelt');   // Altbestand: dieselbe VRChat-ID an einem zweiten Konto
 vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$D, strtoupper($vaA), 'Doppelt', '', time()]);
-t(g18r_app_token_who($tkA)[0] === 403 && throws(fn() => g18r_app_grants(nx_auth($tkA)), '/nicht freigegeben/'), 'VRChat-ID an zwei Webseiten-Konten (mehrdeutig) → kein Zugang');
+t(g18r_app_token_who($tkA)[0] === 403 && throws(fn() => g18r_app_incoming(nx_auth($tkA)), '/nicht freigegeben/'), 'VRChat-ID an zwei Webseiten-Konten (mehrdeutig) → kein Zugang');
 vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$D]);
 // Liste für die App
-$ga = g18r_app_grants(nx_auth($tkA));
+$ga = g18r_app_incoming(nx_auth($tkA));
 $st9 = g18r_state($as($A)); $m9 = $st9['mine'][array_search($g9, array_column($st9['mine'], 'id'))];
 $x9 = $ga['mine'][array_search($g9, array_column($ga['mine'], 'id'))];
 t(array_keys($ga) === ['mine', 'rmax'] && $ga['rmax'] === g18r_cfg($A)['rmax'] && count($ga['mine']) === count($st9['mine']), 'g18_remote: dieselbe Liste wie die Seite (mine) + rmax');
@@ -306,9 +306,9 @@ t($x9['status'] === 'aktiv' && $x9['ready'] === true && $x9['pub'] === $P9 && $x
   && preg_match('/^[0-9a-f]{20}$/', $x9['id']) && $x9['name'] === 'Ben', 'g18_remote: Format wie die App es prüft (20 hex, Kennung 64 hex, Sekunden, Prozent)');
 t(!str_contains(json_encode($ga), $vaB) && !str_contains(json_encode($ga), $tkA), 'g18_remote: keine VRChat-ID der Gegenseite, kein Token');
 $tkB = nx_device_token($vaB, 'Ben-PC', $B);
-t(g18r_app_grants(nx_auth($tkB))['mine'] === [] && g18r_app_token_who($tkB)[1]['box'] === g18r_box($B), 'Steuernder bekommt keine fremden Freigaben/Schlüssel (nur eigene eingehende)');
+t(g18r_app_incoming(nx_auth($tkB))['mine'] === [] && g18r_app_token_who($tkB)[1]['box'] === g18r_box($B), 'Steuernder bekommt keine fremden Freigaben/Schlüssel (nur eigene eingehende)');
 // Gründe für „nichts“
-$deny = fn(string $why) => t(g18r_app_token_who($tkA)[0] === 403 && throws(fn() => g18r_app_grants(nx_auth($tkA)), '/nicht freigegeben/'), 'kein Zugang: ' . $why);
+$deny = fn(string $why) => t(g18r_app_token_who($tkA)[0] === 403 && throws(fn() => g18r_app_incoming(nx_auth($tkA)), '/nicht freigegeben/'), 'kein Zugang: ' . $why);
 set_setting('discord_nsfw_off', '1'); $deny('Not-Aus'); set_setting('discord_nsfw_off', '');
 set_setting('maintenance', '1'); $deny('Wartung'); set_setting('maintenance', '0');
 nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vaA]); $deny('NSFW in der App aus'); nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vaA]);
@@ -320,14 +320,14 @@ t(g18r_app_token_who($tkA)[0] === 401 && throws(fn() => nx_auth($tkA), '/gesperr
 nx_db()->prepare('UPDATE nexus_accounts SET banned = 0 WHERE vrc_id = ?')->execute([$vaA]);
 roles_set_perms(user_load($owner), $R, []); $deny('Recht Ghost18 fehlt'); roles_set_perms(user_load($owner), $R, [G18_PERM]);
 g18_optin_set($as($A), false); g18_optin_set($as($A), true, true); g18_consent_set($as($A), 'remote', true);
-t(g18r_row($g9)['status'] === 'beendet' && !array_filter(g18r_app_grants(nx_auth($tkA))['mine'], fn($g) => $g['status'] === 'aktiv'), 'Opt-out beendet die Freigabe – App-Liste ohne aktive Freigabe');
+t(g18r_row($g9)['status'] === 'beendet' && !array_filter(g18r_app_incoming(nx_auth($tkA))['mine'], fn($g) => $g['status'] === 'aktiv'), 'Opt-out beendet die Freigabe – App-Liste ohne aktive Freigabe');
 $g9 = g18r_grant_create($as($A), ['partner' => $vaB, 'basis' => 'paar', 'cap' => '60', 'minutes' => '60'])['id'];
 $P9 = $pubPem(); g18r_grant_accept($as($B), $g9, $P9);
 g18_consent_set($as($A), 'remote', false); $deny('Einwilligung „Fernsteuerung“ fehlt'); g18_consent_set($as($A), 'remote', true);
 $g9 = g18r_grant_create($as($A), ['partner' => $vaB, 'basis' => 'paar', 'cap' => '60', 'minutes' => '60'])['id'];
 $P9 = $pubPem(); g18r_grant_accept($as($B), $g9, $P9);
 $GLOBALS['__g18_now'] = time() + 7200;
-$gx = g18r_app_grants(nx_auth($tkA))['mine'];
+$gx = g18r_app_incoming(nx_auth($tkA))['mine'];
 t($gx[array_search($g9, array_column($gx, 'id'))]['status'] === 'abgelaufen', 'abgelaufene Freigabe: Status „abgelaufen“ (die App nimmt nur „aktiv“)');
 unset($GLOBALS['__g18_now']);
 $g9 = g18r_grant_create($as($A), ['partner' => $vaB, 'basis' => 'paar', 'cap' => '60', 'minutes' => '60'])['id'];

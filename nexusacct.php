@@ -21,7 +21,7 @@
  *   POST nexusacct.php?a=peer_allow {"token","uids":[…],"on"?}  → {"ok":true}  (Freigabeliste der App melden: diese Personen dürfen meinen Stand sehen)
  *   POST nexusacct.php?a=logout   {"token","device"?}
  *   POST nexusacct.php?a=g18_remote {"token"}                  → {"mine":[{id,status,ready,pub,cap,expires,from,name}…],"rmax"}
- *        🔞 Ghost18 E6: eigene eingehende Fernsteuer-Freigaben für den App-Empfang (inc/modules/ghost18remote.php: g18r_app_grants);
+ *        🔞 Ghost18 E6: eigene eingehende Fernsteuer-Freigaben für den App-Empfang (inc/modules/ghost18remote.php: g18r_app_incoming);
  *        ohne Zugang (GhostID-Gerät, Verified 18+, NSFW, Tor, Einwilligung, Not-Aus) 403 – die App leert dann ihre Liste.
  *   a=me (und nsfw/private/recheck): "account" enthält "adult_pp":true nur, wenn das 18++-Tor der verbundenen GhostID offen ist.
  *   POST nexusacct.php?a=live_who {"token","scope":"push"} + Kopf X-GhostNode-Live → {"box":"<64 hex>"}
@@ -79,9 +79,9 @@ if (isset($_GET['a'])) {
                 $out(['account' => $pp(nx_public(nx_account((string)$acc['vrc_id'])))]);
             }
             case 'recheck': $out(['account' => $pp(nx_recheck($acc))]);
-            case 'g18_remote': {   // 🔞 Ghost18 E6: Freigaben für den App-Empfang (Tor + Einwilligung in g18r_app_grants)
+            case 'g18_remote': {   // 🔞 Ghost18 E6: Freigaben für den App-Empfang (Tor + Einwilligung in g18r_app_incoming)
                 require_once __DIR__ . '/inc/modules/ghost18.php';
-                try { $out(g18r_app_grants($acc)); }
+                try { $out(g18r_app_incoming($acc)); }
                 catch (G18Error $e) { $out(['error' => $e->getMessage()], 403); }
             }
             case 'age': $out(['account' => nx_report_age($acc, ''), 'ignored' => true, 'msg' => '18+ bestätigst du auf der Webseite: Mein Bereich → „18+ über VRChat bestätigen“.']);   // 9.4: keine Selbstauskunft
