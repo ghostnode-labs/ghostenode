@@ -322,6 +322,24 @@ function hw_front(string $md): array {
     }
     return [$meta, $md];
 }
+/** Nur lokale Anleitungen aus dem festen Verzeichnis, ohne Symlinks. */
+function hw_guides(): array {
+    $dir = __DIR__ . '/../../docs/hilfe/de';
+    $guides = [];
+    if (!is_dir($dir) || !is_readable($dir)) return [];
+    foreach (scandir($dir) ?: [] as $file) {
+        if (!preg_match('/^([a-z0-9][a-z0-9_-]*)[.]md$/D', $file, $match)) continue;
+        $path = $dir . '/' . $file;
+        if (is_link($path) || !is_file($path) || !is_readable($path)) continue;
+        $md = file_get_contents($path);
+        if ($md === false) continue;
+        [$meta, $body] = hw_front($md);
+        if (($meta['title'] ?? '') === '') continue;
+        $guides[$match[1]] = ['title' => $meta['title'], 'summary' => $meta['summary'] ?? '', 'body' => $body];
+    }
+    return $guides;
+}
+
 /**
  * $files: Pfad (wie hochgeladen, z. B. "help/de/start.md" oder "index.json") => Inhalt. Kategorien und Artikel aus index.json, Texte aus <sprache>/<artikel>.md.
  * Bestehende Fassungen werden nur geändert, wenn sich der Text unterscheidet (neue Version, Hinweis „Import“). Gibt Zahlen und Hinweise zurück.
