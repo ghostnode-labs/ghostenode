@@ -125,7 +125,7 @@ function adult_pp_deny_reason(?array $u, ?int $now = null): string {
     try {
         if (!$u || empty($u['id'])) return 'login';
         if (!empty($u['preview'])) return 'vorschau';
-        if (pp_is_owner($u)) return '';
+        if (acc18_is_real_owner($u)) return '';
         if (isset($u['active']) && !(int)$u['active']) return 'gesperrt';
         if (user_expired($u)) return 'abgelaufen';
         require_once __DIR__ . '/bans.php';
@@ -177,7 +177,7 @@ function pp_target(int $uid): array {
     $u = $uid > 0 ? user_load($uid) : null;
     if (!$u) throw new PpError('Dieses Konto gibt es nicht.');
     if ($w = pp_account_block($u)) throw new PpError($w);
-    if (pp_is_owner($u)) throw new PpError('Die Besitzerin hat 18++ immer – nichts zu vergeben.');
+    if (acc18_is_real_owner($u)) throw new PpError('Die Besitzerin hat 18++ immer – nichts zu vergeben.');
     if (acc18_excluded($u)) throw new PpError('Bot-, System- und Dienst-Konten bekommen nie 18++.');
     if (!pp_v18_valid($uid)) throw new PpError('Voraussetzung fehlt: Das Konto hat kein gültiges Verified 18+.');
     return $u;
@@ -392,9 +392,9 @@ function tt_pp_block(?array $u): string {
     if (!$u || empty($u['id'])) return 'Bitte anmelden.';
     if (!empty($u['preview'])) return 'Nicht während „Ansicht als Rolle“.';
     if ($w = pp_account_block($u)) return $w;
-    if (setting('maintenance', '0') === '1' && !pp_is_owner($u)) return 'Wartungsmodus – gerade nicht verfügbar.';
-    if (nx_panic_on() && !pp_is_owner($u)) return 'Not-Aus ist an – 18+ ist überall aus.';
-    if (!pp_is_owner($u) && !pp_v18_valid((int)$u['id'])) return 'Nur mit gültigem Verified 18+.';
+    if (setting('maintenance', '0') === '1' && !acc18_is_real_owner($u)) return 'Wartungsmodus – gerade nicht verfügbar.';
+    if (nx_panic_on() && !acc18_is_real_owner($u)) return 'Not-Aus ist an – 18+ ist überall aus.';
+    if (!acc18_is_real_owner($u) && !pp_v18_valid((int)$u['id'])) return 'Nur mit gültigem Verified 18+.';
     return '';
 }
 /** eigene Tickets einer Kategorie (neueste zuerst) */
@@ -419,7 +419,7 @@ function tt_create(?array $u, string $cat, array $in, ?int $now = null, ?callabl
     $subject = '';
     if ($cat === 'pp') {
         if ($w = tt_pp_block($u)) throw new PpError($w);
-        if (pp_is_owner($u) || pp_active($uid, $now)) throw new PpError('Du hast 18++ schon.');
+        if (acc18_is_real_owner($u) || pp_active($uid, $now)) throw new PpError('Du hast 18++ schon.');
         $st = $db->prepare("SELECT COUNT(*) FROM team_tickets WHERE user_id = ? AND cat = 'pp' AND status IN ('offen', 'wartet')"); $st->execute([$uid]);
         $open = (int)$st->fetchColumn(); $st->closeCursor();
         if ($open > 0) throw new PpError('Du hast schon einen offenen Antrag – bitte warte auf die Entscheidung.');

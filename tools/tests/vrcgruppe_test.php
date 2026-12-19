@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für das GhostNode-Gruppenkonto (inc/modules/vrcgruppe.php, inc/admin/vrcgruppe_tab.php, Aufgabe „vrcgruppe“).
@@ -112,16 +113,16 @@ t(vg_pause_reason() !== null && strpos(vg_task(), 'pausiert') === 0 && count($M[
 
 // ---------------------------------------------------------------- Nur Besitzerin + Step-up
 t($throws(fn() => vg_login($A2, 'grp', $PW_VRC), 'Nur die Besitzerin'), 'Admin darf das Gruppenkonto nicht anmelden');
-t($throws(fn() => vg_login($O, 'grp', $PW_VRC), 'Passwort und 2FA'), 'Besitzerin ohne Step-up: abgelehnt');
+t($throws(fn() => vg_login($O, 'grp', $PW_VRC), 'ohne zweiten Faktor'), 'Besitzerin ohne 2FA-Anmeldung: abgelehnt');
 t(count($M['calls']) === 0, '… und dabei kein Aufruf an VRChat');
-t($throws(fn() => sv_stepup($O, 'falsch', totp_code($secret, intdiv(time(), 30) - 1))) && !sv_stepup_ok($O), 'Step-up mit falschem Passwort scheitert');
+t($throws(fn() => sv_stepup($O)) && !sv_stepup_ok($O), 'ohne 2FA-Anmeldung hilft auch keine „Bestätigung“ (2026-12-19: keine erneute Abfrage)');
 $GLOBALS['__log_admin_ctx'] = true;
 t($throws(fn() => vg_login($O, 'grp', $PW_VRC), 'nie über Admin-App'), 'Über die Admin-App: nie');
 unset($GLOBALS['__log_admin_ctx']);
 $Op = $O + ['preview' => 1];
 t($throws(fn() => vg_login($Op, 'grp', $PW_VRC), 'Ansicht als Rolle'), 'In „Ansicht als Rolle“: nie');
-sv_stepup($O, $PW, totp_code($secret, intdiv(time(), 30)));
-t(sv_stepup_ok($O) && !sv_stepup_ok($A2), 'Step-up (Passwort + 2FA-Code) gilt für die Besitzerin');
+test_2fa_session((int)$owner);
+t(sv_stepup_ok($O) && !sv_stepup_ok($A2), '2FA-Anmeldung der Besitzerin genügt (gilt nur für ihre Sitzung)');
 
 // ---------------------------------------------------------------- Anmelden (2FA), Passwort nie gespeichert, Cookie verschlüsselt
 t($throws(fn() => vg_login($O, 'grp', 'falsch'), 'Passwort falsch'), 'Falsches VRChat-Passwort → Fehler');
@@ -444,10 +445,10 @@ t($throws(function () { $GLOBALS['__vg_no_openssl'] = true; try { vg_encrypt(['a
 t(vg_decrypt('plain:' . base64_encode(json_encode(['auth' => 'x']))) === [] && vg_decrypt(crypto_encrypt('vrcgruppe', ['auth' => 'y']))['auth'] === 'y', '„plain:“ wird nie gelesen, „gcm:“ schon');
 $rp1 = (new ReflectionFunction('vg_login'))->getParameters()[2]->getAttributes(); $rp2 = (new ReflectionFunction('admin_vg_post'))->getParameters()[1]->getAttributes();
 t(($rp1[0] ?? null)?->getName() === 'SensitiveParameter' && ($rp2[0] ?? null)?->getName() === 'SensitiveParameter', 'Passwort-Parameter als #[\SensitiveParameter] markiert (nie in Stacktraces)');
-$_SESSION['sv_stepup']['until'] = time() - 1;
+test_2fa_off();
 try { vg_need_owner($O, 'Test'); $msgS = ''; } catch (VgError $e) { $msgS = $e->getMessage(); }
-t(strpos($msgS, 'Die Bestätigung gilt 5 Minuten.') !== false && strpos($msgS, 'Server') === false, 'Allgemeiner Wortlaut der Bestätigung („gilt 5 Minuten“)');
-sv_stepup($O, $PW, totp_code($secret, intdiv(time(), 30) + 1));
+t(strpos($msgS, 'mit 2FA neu anmelden') !== false && strpos($msgS, 'Server') === false, 'Allgemeiner Wortlaut (mit 2FA neu anmelden)');
+test_2fa_session((int)$owner);
 $M['calls'] = [];
 vg_login($O, 'grp', $PW_VRC); vg_login_2fa($O, 'totp', '123456');
 t($calls('PUT', '/logout') === 1 && vg_account()['status'] === 'ok', 'Neue Anmeldung meldet die alte Sitzung bei VRChat ab');
@@ -552,7 +553,7 @@ $jarOf = function (int $uid, string $k) use ($req, $tmp) { $jar = $tmp . '/jar_'
 try {
     $jo = $jarOf($owner, 'o'); $ja = $jarOf($adm2, 'a'); $jm = $jarOf($mod, 'm'); $jb = $jarOf($banr, 'b');
     $r = $req('/admin.php?tab=vrcgruppe', $jo);
-    t($r['code'] === 200 && strpos($r['body'], '// 👥 Gruppenkonto') !== false && strpos($r['body'], 'value="vg_reauth"') !== false && strpos($r['body'], 'value="vg_login"') === false, 'HTTP: Besitzerin ohne frische Bestätigung sieht erst „Bestätigen“');
+    t($r['code'] === 200 && strpos($r['body'], '// 👥 Gruppenkonto') !== false && strpos($r['body'], 'value="vg_reauth"') === false && strpos($r['body'], 'value="vg_login"') !== false, 'HTTP: Besitzerin (2FA-Anmeldung) sieht direkt die Anmeldung – kein „Bestätigen“');
     $r = $req('/admin.php?tab=vrcgruppe', $ja);
     t($r['code'] === 200 && strpos($r['body'], 'Nur ansehen') !== false && strpos($r['body'], 'value="vg_reauth"') === false, 'HTTP: Admin sieht den Stand nur lesend');
     $r = $req('/admin.php', $ja, ['tab' => 'vrcgruppe', 'action' => 'vg_login', 'vrc_user' => 'grp', 'vrc_pass' => 'x']);
@@ -574,8 +575,8 @@ try {
 $M['calls'] = []; vg_state_set(['run_requests' => 0]);
 t(task_run('vrcgruppe') !== '' && $calls('GET', '/requests') === 1, 'Aufgabe „vrcgruppe“ über den Aufgabenplaner');
 t($throws(fn() => vg_logout($A2), 'Nur die Besitzerin'), 'Admin kann nicht abmelden');
-$_SESSION['sv_stepup']['until'] = time() - 1;
-t($throws(fn() => vg_logout($O), 'Passwort und 2FA'), 'Abmelden braucht frischen Step-up');
+test_2fa_off();
+t($throws(fn() => vg_logout($O), 'ohne zweiten Faktor'), 'Abmelden braucht eine 2FA-Anmeldung');
 test_2fa_session((int)($owner));   // echte Bestätigung oben schon geprüft (TOTP-Schritte verbraucht)
 vg_logout($O);
 t(vg_account() === null && $calls('PUT', '/logout') >= 1 && vg_pause_reason() === 'Kein Gruppenkonto angemeldet.', 'Abmelden löscht das Cookie (auch bei VRChat abgemeldet)');

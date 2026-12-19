@@ -77,7 +77,7 @@ t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/DNS-Eintrag/'), 'ohne Fre
 $status('an', ['sperre' => true]);
 t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/sperre aus/'), 'Update-Sperre (Not-Aus gesehen): keine Anfrage');
 $status('an');
-t(throws(fn() => uf_request($uS, 'webseite', $C[1]), '/nur die Besitzerin/'), 'anderer RootAdmin → keine Anfrage');
+t(throws(fn() => uf_request($uS, 'webseite', $C[1]), '/nur die Besitzerin/'), 'anderer RootAdmin ohne eigene Sitzung → keine Anfrage');
 t(throws(fn() => uf_request($uO + ['preview' => 1], 'webseite', $C[1]), '/nur die Besitzerin/'), '„Ansicht als Rolle“ → keine Anfrage');
 t(throws(fn() => uf_request($uO, 'webseite', substr($C[1], 0, 12)), '/vollständigen Commit/'), 'kurzer Commit → abgelehnt');
 t(throws(fn() => uf_request($uO, 'webseite', str_repeat('9', 40)), '/kein neuer Stand/'), 'Commit nicht in der Liste des Agents → abgelehnt');
@@ -86,7 +86,7 @@ set_setting('discord_nsfw_off', '1');
 t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/Not-Aus/'), 'Not-Aus → keine Anfrage');
 set_setting('discord_nsfw_off', '0');
 test_2fa_off();
-t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/Passwort und 2FA/'), 'Zentrale: ohne Passwort + 2FA → keine Anfrage');
+t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/ohne zweiten Faktor|Zwei-Faktor/'), 'Zentrale: ohne 2FA-Anmeldung → keine Anfrage');
 test_2fa_session((int)(int)$uO['id']);
 $r1 = uf_request($uO, 'webseite', strtoupper($C[1]));
 $j = $jobs();

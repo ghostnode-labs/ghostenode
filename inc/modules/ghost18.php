@@ -267,7 +267,7 @@ function g18_gate_base(?array $u): string {
         if (!$full || !(int)$full['active']) return 'gesperrt';
         if (acc18_excluded($full)) return 'dienst';   // Dienst-/Bot-/System-Konto (Kennzeichen, kein Passwort, Name) – nie
         if (setting('maintenance', '0') === '1') return 'wartung';
-        $owner = acc18_is_owner($full);
+        $owner = acc18_is_real_owner($full);   // Ausnahmen des Tors nur für die echte Besitzerin – Panik/Not-Aus gilt für alle anderen (auch RootAdmin)
         if (!$owner && nx_panic_on()) return 'panik';   // Not-Aus: alle anderen sofort raus; die Besitzerin bleibt drin und darf ihn aufheben
         require_once __DIR__ . '/auszeit18.php';
         if (az18_blocked($uid)) return 'auszeit';   // 18+-Auszeit: nach Inaktivität gesperrt, nur mit Passwort wieder offen (auszeit18.php)

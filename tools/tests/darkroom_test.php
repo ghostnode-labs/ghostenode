@@ -28,6 +28,7 @@ require_once $root . '/inc/modules/nexusacct.php';
 require_once $root . '/inc/modules/oidc.php';
 require_once $root . '/inc/modules/darkroom.php';
 require_once $root . '/inc/core/accounts.php';
+test_2fa_boot($tmp);
 
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
@@ -570,7 +571,7 @@ $pvo = user_load($owner); $pvo['preview'] = 1;
 t(throws(fn() => admin_darkroom_sperre_post($pvo, ['sperre' => 'hart']), '/nur die Besitzerin/') && dr_sperre() === 'weich', 'Zentrale: Besitzerin in „Ansicht als Rolle“ → abgelehnt');
 t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Darkroom: Sperre umschalten abgelehnt'")->fetchColumn() >= 2, 'abgelehnte Versuche im Audit-Log');
 $_SESSION = [];
-t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']), '/Passwort/') && dr_sperre() === 'weich', 'Zentrale: Besitzerin ohne Passwort + 2FA → abgelehnt');
+t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']), '/ohne zweiten Faktor|Zwei-Faktor/') && dr_sperre() === 'weich', 'Zentrale: Besitzerin ohne 2FA-Anmeldung → abgelehnt');
 test_2fa_session((int)($owner));
 t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'zu'])) && dr_sperre() === 'weich', 'Zentrale: ungültiger Wert → abgelehnt');
 $msg = admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']);

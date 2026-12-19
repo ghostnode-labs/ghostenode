@@ -13,7 +13,7 @@ function test_2fa_account(int $uid): void {
 /** diese Anmeldung (Sitzung des Kontos $uid) gilt als mit 2FA angemeldet */
 function test_2fa_session(int $uid): void {
     test_2fa_account($uid);
-    if (session_status() !== PHP_SESSION_ACTIVE) @session_start();
+    // Die Sitzung muss laufen (twofa_session_2fa prüft eine aktive Sitzung) – Tests starten sie vor der ersten Ausgabe: test_2fa_boot()
     if ((int)($_SESSION['auth']['uid'] ?? 0) !== $uid) {   // früher galt sv_stepup je Konto-ID – heute hängt der 2FA-Beweis an der Anmeldung dieses Kontos
         $x = user_load($uid);
         $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)($x['session_version'] ?? 0), 'last' => time(), 'since' => time(), 'remember' => false,
@@ -21,7 +21,7 @@ function test_2fa_session(int $uid): void {
     }
     $_SESSION['auth']['factors'] = ['password', 'totp'];
     unset($_SESSION['auth']['no2fa']);
-    if (function_exists('current_user')) current_user(true);
+    if (function_exists('current_user') && isset($_SESSION['auth']['version'])) current_user(true);   // Tests mit Teil-Sitzung (ohne version) nicht verwerfen
 }
 /** Anmeldung nur mit Passwort (kein 2FA-Beweis) */
 function test_2fa_off(): void {
@@ -34,4 +34,9 @@ function test_2fa_login(int $uid): void {
     if (!$u) return;
     auth_start_session($u);
     test_2fa_session($uid);
+}
+/** am Anfang eines CLI-Tests (vor jeder Ausgabe): Sitzung ohne Cookies starten */
+function test_2fa_boot(string $dir): void {
+    if (session_status() === PHP_SESSION_ACTIVE) return;
+    session_save_path($dir); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start();
 }

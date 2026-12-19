@@ -30,6 +30,12 @@ function acc18_is_owner(?array $u): bool {
     $o = function_exists('roles_owner_id') ? roles_owner_id() : (int)(auth_account()['id'] ?? 0);
     return ($o > 0 && (int)$u['id'] === $o) || (function_exists('roles_root_session') && roles_root_session($u));   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
 }
+/** nur die echte Besitzerin (ohne RootAdmin) – für ihre persönlichen Ausnahmen (z. B. bleibt bei Not-Aus im 18+-Bereich, um ihn aufzuheben) */
+function acc18_is_real_owner(?array $u): bool {
+    if (!$u || !empty($u['preview']) || empty($u['id']) || empty($u['active'])) return false;
+    $o = function_exists('roles_owner_id') ? roles_owner_id() : (int)(auth_account()['id'] ?? 0);
+    return $o > 0 && (int)$u['id'] === $o;
+}
 function acc18_log(string $action, array $o): void {
     try { require_once __DIR__ . '/../core/logs.php'; log_record_nsfw($action, $o); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
 }

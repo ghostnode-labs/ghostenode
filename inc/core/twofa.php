@@ -240,7 +240,7 @@ function twofa_session_2fa(?array $u): bool {
     if (!$u || empty($u['id']) || session_status() !== PHP_SESSION_ACTIVE) return false;
     if ((int)($_SESSION['auth']['uid'] ?? 0) !== (int)$u['id']) return false;
     if (!twofa_session_proved($u)) return false;
-    if (array_key_exists('totp_secret', $u)) return (string)$u['totp_secret'] !== '' || webauthn_count((int)$u['id']) > 0;
+    if ((string)($u['totp_secret'] ?? '') !== '' || webauthn_count((int)$u['id']) > 0) return true;
     $st = site_db()->prepare('SELECT totp_secret FROM users WHERE id = ?'); $st->execute([(int)$u['id']]); $t = $st->fetchColumn(); $st->closeCursor();
     return ($t !== false && (string)$t !== '') || webauthn_count((int)$u['id']) > 0;
 }

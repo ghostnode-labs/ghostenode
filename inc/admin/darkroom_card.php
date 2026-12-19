@@ -183,8 +183,8 @@ function sv_darkroom_card(?array $me, ?array $state = null): string {
 // ---------------------------------------------------------------- 🔞 GhostStrip Chat (18+-Räume in GhostChat, inc/modules/chat18.php)
 /**
  * POST „sv_ch18“: nur die Besitzerin (nx_age_is_owner) mit Passwort + 2FA (sv_stepup, 5 min). op = space (Space anlegen lassen) | raum
- * (Raum anlegen lassen, name) | freigeben (Sperre nach Not-Aus aufheben – nur über ihr eigenes GhostVPN-Gerät, dann ohne weitere Abfrage
- * (#115); nur ohne Not-Aus; mit eingetragenem Freigabe-Gerät nur über die
+ * (Raum anlegen lassen, name) | freigeben (Sperre nach Not-Aus aufheben – seit 2026-12-19 mit 2FA-Anmeldung + 🔞 18+-Moderator, ohne
+ * GhostVPN-Gerät und ohne erneute Abfrage; nur ohne Not-Aus; mit eingetragenem Freigabe-Gerät nur über die
  * Geräte-Freigabe der Besitzerin, Anfrage chat18_frei; Liste der Geräte fehlerhaft → abgelehnt). Angelegt wird vom Root-Script beim nächsten
  * Abgleich (≤ 1 min, System-Konto). Jeder Versuch steht im Audit-Log (security).
  */
@@ -219,7 +219,7 @@ function sv_chat18_card(?array $me, bool $installed): string {
     $form = fn(string $op, string $inner, string $btn, string $cls = 'btn-gold', string $ask = '') => '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"'
         . ($ask !== '' ? ' onsubmit="return confirm(' . e(json_encode($ask, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>' . csrf_field()
         . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_ch18"><input type="hidden" name="op" value="' . e($op) . '">' . $inner
-        . ($op === 'freigeben' || sv_stepup_ok($me) ? '' : sv_stepup_fields($me) . ' ') . '<button class="btn btn-sm ' . $cls . '">' . e($btn) . '</button></form>';   // 🛡 freigeben: nur über ihr GhostVPN-Gerät, ohne Abfrage (#115)
+        . sv_stepup_fields($me) . ' <button class="btn btn-sm ' . $cls . '">' . e($btn) . '</button></form>';   // 🔐 2026-12-19: keine Passwort-/Code-Felder mehr
     $h = '<div class="panel sv-chat18 sz-m"><div class="panel-title"><span>// ' . e(CH18_NAME) . '</span></div>'
         . $row('Zustand', $lock ? 'gesperrt (Not-Aus) – alle entfernt, Räume blockiert' : 'frei', $lock ? 'sv-bad' : 'sv-ok')
         . $row('Zustimmungen', (string)$ops)
@@ -233,9 +233,9 @@ function sv_chat18_card(?array $me, bool $installed): string {
         . 'Moderation: Recht „' . e(CH18_PERM_MOD) . '“ (nur du vergibst es). Not-Aus → alle hinaus, Räume blockiert; freigeben nur du.</p>';
     if ($lock) {
         if (($pend = ch18_release_pending()) > 0) $h .= $row('Anfrage „freigeben“', 'wartet auf deine Freigabe in der Admin-App (bis ' . e(date('H:i', $pend)) . ')', 'sv-warn');
-        $h .= function_exists('vpn_2fa_peer') && vpn_2fa_peer($me, 'ch18') !== null   // 🛡 #115: nur über ihr eigenes GhostVPN-Gerät, dann ohne weitere Abfrage
+        $h .= sv_stepup_ok($me)   // 🔐 2026-12-19: 2FA-Anmeldung genügt (kein GhostVPN-Gerät, keine erneute Abfrage mehr)
             ? $form('freigeben', '', 'Räume wieder freigeben (mit Freigabe-Gerät: Bestätigung in der Admin-App)', 'btn-danger', 'Sperre aufheben? Danach lädt der Abgleich wieder alle ein, die zugestimmt haben und durchs Tor kommen.')
-            : '<p class="sv-warn small">🛡 Freigeben nach einem Not-Aus geht nur über dein eigenes GhostVPN-Gerät – verbinde es und lade die Seite neu.</p>';
+            : '<p class="sv-warn small">' . e(twofa_admin_reason($me)) . '</p>';
     } else {
         if (!array_filter($rooms, fn($r) => $r['kind'] === 'space')) $h .= $form('space', '', 'Space anlegen');
         $h .= $form('raum', '<input type="text" name="name" maxlength="60" required placeholder="Raum-Name" aria-label="Name des neuen Raums" style="min-height:32px">', 'Raum anlegen');
