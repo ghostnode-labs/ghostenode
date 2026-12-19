@@ -123,6 +123,11 @@ t(str_contains($msg, 'Gespeichert') && str_contains($tx['strip_inhalte'], $MARK)
 t(throws(fn() => admin_rz_post('rz18_save', [])), 'Entwurf gilt nur einmal');
 admin_rz_post('rz18_form', ['t' => ['bot18_bereich' => 'Bot-Regel ' . $MARK, 'gibtsnicht' => 'x']]);
 t(str_contains(rz18_texts()['bot18_bereich'], $MARK), 'Felder: unbekannte Schlüssel werden ignoriert, bekannte gespeichert');
+admin_rz_post('rz18_form', ['t' => ['a18_rechtliches' => 'Hausrecht ' . $MARK, 'a18_respekt' => 'Respekt ' . $MARK]]);
+$w18 = json_encode(rz_compose('webseite18'), JSON_UNESCAPED_UNICODE);
+t(str_contains($w18, 'Hausrecht ' . $MARK) && str_contains($w18, 'Respekt ' . $MARK) && !str_contains(json_encode(rz_compose('darkroom'), JSON_UNESCAPED_UNICODE), 'Hausrecht ' . $MARK)
+  && str_contains(json_encode(rz_compose('darkroom'), JSON_UNESCAPED_UNICODE), 'Respekt ' . $MARK) && !str_contains(json_encode(rz_compose('matrix18'), JSON_UNESCAPED_UNICODE), 'Hausrecht ' . $MARK)
+  && count(rz_compose('darkroom', true)) <= RZ_PIXELFED_MAX_RULES - 3, 'Rahmen-Abschnitte nur auf der Webseite; GhostStrip bleibt unter der Pixelfed-Grenze (auch mit allen Platzhaltern)');
 
 // ---------- Zusammensetzen + Trennung
 $ex = [];
