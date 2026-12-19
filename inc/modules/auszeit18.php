@@ -219,7 +219,24 @@ function az18_reopen(array $u, string $pass): void {
     }
     auth_account_clear((string)$full['username']);
     $st['lock'] = 0; $st['at'] = 0; $st['tries'] = 0; $st['t'] = az18_now(); $st['a18'] = 1;
+    unset($st);
+    az18_regen();
     az18_log('wieder geöffnet', $full, 'Passwort');
+}
+
+/**
+ * Neue Sitzungs-ID nach dem Wiederöffnen (gegen Session-Fixation) – Muster wie auth_start_session: session_regenerate_id(true), Sitzungsdaten
+ * (Anmeldung, Faktoren, Auszeit-Zustand, Zeile in user_sessions über auth.sid) bleiben; das CSRF-Token hängt an der ID und ist danach neu
+ * (die Antwort leitet ohnehin weiter). „Angemeldet bleiben“: Cookie wieder mit Ablaufdatum setzen wie beim Login.
+ */
+function az18_regen(): void {
+    if (session_status() !== PHP_SESSION_ACTIVE) return;
+    if (PHP_SAPI !== 'cli' && headers_sent()) return;
+    if (!@session_regenerate_id(true)) { error_log('auszeit18: neue Sitzungs-ID fehlgeschlagen'); return; }
+    if (!empty($_SESSION['auth']['remember']) && PHP_SAPI !== 'cli') {
+        $p = session_get_cookie_params();
+        setcookie(session_name(), session_id(), ['expires' => time() + AUTH_REMEMBER, 'path' => $p['path'], 'httponly' => true, 'samesite' => 'Lax', 'secure' => $p['secure']]);
+    }
 }
 
 // ---------------------------------------------------------------- „Ich bin aktiv“ (nur aus echter Interaktion)
