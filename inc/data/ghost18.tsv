@@ -227,3 +227,66 @@ Eigene Muster	Own patterns	Mes motifs	自分のパターン
 ■ Gerät stoppen	■ Stop device	■ Arrêter l’appareil	■ デバイスを停止
 🔋 Akku	🔋 Battery	🔋 Batterie	🔋 バッテリー
 im Uhrzeigersinn	clockwise	sens horaire	時計回り
+// E3: Ghost18Profil, Kinks, Teilen, Abgleich, Paar, Vorlagen, Sammlung
+Kinks	Kinks	Kinks	キンク
+Bekannte Personen	People you know	Personnes connues	知り合い
+Feld-Freigabe	Field release	Partage des champs	項目の公開範囲
+Freigabe speichern	Save release	Enregistrer le partage	公開範囲を保存
+Kink-Abgleich	Kink match	Correspondance kink	キンクのマッチ
+Abgleich erlauben	Allow match	Autoriser la correspondance	マッチを許可
+Abgleich zurücknehmen	Withdraw match	Retirer la correspondance	マッチを取り消す
+Abgleich an	Match on	Correspondance active	マッチ オン
+Mit dir geteilt	Shared with you	Partagé avec toi	あなたと共有
+Ende-zu-Ende verschlüsselt – nur mit deinem Tresor-Passwort lesbar.	End-to-end encrypted – readable only with your vault password.	Chiffré de bout en bout – lisible uniquement avec ton mot de passe du coffre.	エンドツーエンド暗号化 – 金庫のパスワードでのみ読めます。
+Verschlüsselt speichern & teilen	Save encrypted & share	Enregistrer chiffré & partager	暗号化して保存・共有
+Aus dem 18+-Steckbrief übernehmen	Import from the 18+ profile card	Reprendre de la fiche 18+	18+プロフィールから取り込む
+Mein Ghost18Profil	My Ghost18 profile	Mon profil Ghost18	マイ Ghost18 プロフィール
+Ghost18Profil ansehen	View Ghost18 profile	Voir le profil Ghost18	Ghost18 プロフィールを見る
+Harte Grenzen deines Paares	Your partner's hard limits	Limites strictes de ton/ta partenaire	パートナーのハードリミット
+Euer Paar-Profil	Your couple profile	Votre profil de couple	あなたたちのカップルプロフィール
+In Nexus Web verwalten	Manage in Nexus Web	Gérer dans Nexus Web	Nexus Web で管理
+Vorlagen in Nexus Web öffnen	Open templates in Nexus Web	Ouvrir les modèles dans Nexus Web	Nexus Web でテンプレートを開く
+Fantasien (Tresor)	Fantasies (vault)	Fantasmes (coffre)	ファンタジー（金庫）
+Keine Felder für dich freigegeben.	No fields released for you.	Aucun champ partagé avec toi.	あなたに公開された項目はありません。
+Keine gemeinsamen Einträge.	No shared entries.	Aucune entrée commune.	共通の項目はありません。
+Ihr habt den Abgleich noch nicht beide erlaubt.	You have not both allowed the match yet.	Vous n’avez pas encore tous les deux autorisé la correspondance.	まだ二人ともマッチを許可していません。
+Du hast den Abgleich erlaubt – es fehlt noch die Zustimmung der anderen Person.	You allowed the match – the other person still has to agree.	Tu as autorisé la correspondance – l’autre personne doit encore accepter.	あなたはマッチを許可しました – 相手の同意がまだです。
+Dieses Profil ist für dich nicht verfügbar.	This profile is not available to you.	Ce profil n’est pas disponible pour toi.	このプロフィールはあなたには表示できません。
+Kein bestätigtes Paar-Profil.	No confirmed couple profile.	Aucun profil de couple confirmé.	確認済みのカップルプロフィールはありません。
+Einladung offen	Invitation open	Invitation en attente	招待待ち
+18++ aktiv – zusätzliche Kategorien sichtbar.	18++ active – extra categories visible.	18++ actif – catégories supplémentaires visibles.	18++ 有効 – 追加カテゴリが表示されます。
+18++ beantragen	Request 18++	Demander 18++	18++ を申請
+Die Werte kommen aus deinem 18+-Steckbrief in Nexus Web / VRC Nexus.	The values come from your 18+ profile card in Nexus Web / VRC Nexus.	Les valeurs viennent de ta fiche 18+ dans Nexus Web / VRC Nexus.	値は Nexus Web / VRC Nexus の 18+ プロフィールから取得されます。
+Noch niemand: Freunde (gegenseitig folgen oder 18+-Verbindung) bzw. dein Paar erscheinen hier, sobald sie Ghost18 und das Ghost18Profil eingeschaltet haben.	Nobody yet: friends (mutual follow or 18+ connection) and your partner appear here once they have turned on Ghost18 and the Ghost18 profile.	Personne pour l’instant : les ami·es (abonnement mutuel ou connexion 18+) et ton/ta partenaire apparaissent ici dès qu’ils ont activé Ghost18 et le profil Ghost18.	まだ誰もいません：友だち（相互フォローまたは 18+ 接続）やパートナーは、Ghost18 と Ghost18 プロフィールをオンにするとここに表示されます。
+Vorlagen liegen weiter in Nexus Web (18+ / ERP → Vorlagen) – dort mit Prüfung, Lizenz-Hinweis und Meldeweg.	Templates stay in Nexus Web (18+ / ERP → Templates) – with review, licence note and reporting there.	Les modèles restent dans Nexus Web (18+ / ERP → Modèles) – avec vérification, licence et signalement.	テンプレートは引き続き Nexus Web（18+ / ERP → テンプレート）にあり、審査・ライセンス表示・通報があります。
+Erscheint, sobald ihr ein bestätigtes Paar seid und beide das Ghost18Profil eingeschaltet habt.	Appears once you are a confirmed couple and both have turned on the Ghost18 profile.	Apparaît dès que vous êtes un couple confirmé et que vous avez tous deux activé le profil Ghost18.	確認済みのカップルになり、二人とも Ghost18 プロフィールをオンにすると表示されます。
+Widerrufen löscht auch dein Kink-Profil im Tresor, deinen Schlüssel, alle Freigaben und den Abgleich.	Withdrawing also deletes your kink profile in the vault, your key, all shares and the match.	Retirer supprime aussi ton profil de kinks dans le coffre, ta clé, tous les partages et la correspondance.	取り消すと、金庫内のキンクプロフィール、鍵、すべての共有、マッチも削除されます。
+Widerrufen nimmt den Bereich aus deinem Ghost18.	Withdrawing removes the area from your Ghost18.	Retirer enlève cette zone de ton Ghost18.	取り消すとこのエリアが Ghost18 から外れます。
+Widerrufen nimmt den Bereich aus deinem Ghost18 – das Paar-Profil selbst bleibt in Nexus Web.	Withdrawing removes the area from your Ghost18 – the couple profile itself stays in Nexus Web.	Retirer enlève cette zone de ton Ghost18 – le profil de couple reste dans Nexus Web.	取り消すとこのエリアが Ghost18 から外れます – カップルプロフィール自体は Nexus Web に残ります。
+Verhalten	Behaviour	Comportement	スタンス
+Offen für Kontakte	Open to contacts	Ouvert aux contacts	コンタクト歓迎
+Safer Sex	Safer sex	Safer sex	セーファーセックス
+Kann Gastgeber sein	Can host	Peut accueillir	ホスト可
+Profiltext	Profile text	Texte du profil	プロフィール文
+Avatare	Avatars	Avatars	アバター
+Welten	Worlds	Mondes	ワールド
+Paar	Couple	Couple	カップル
+Für dich als Paar	For you as a couple	Pour toi en couple	カップルのあなたへ
+Für Freunde	For friends	Pour les ami·es	友だちへ
+Diese Person teilt gerade nichts mit dir.	This person is not sharing anything with you right now.	Cette personne ne partage rien avec toi pour l’instant.	この人は今あなたと何も共有していません。
+Entschlüsselt – nur in diesem Tab.	Decrypted – only in this tab.	Déchiffré – uniquement dans cet onglet.	復号済み – このタブのみ。
+Abgleich erlaubt – sichtbar, sobald die andere Person auch zustimmt.	Match allowed – visible once the other person agrees too.	Correspondance autorisée – visible dès que l’autre personne accepte aussi.	マッチを許可しました – 相手も同意すると表示されます。
+Abgleich zurückgenommen.	Match withdrawn.	Correspondance retirée.	マッチを取り消しました。
+Freigabe gespeichert.	Release saved.	Partage enregistré.	公開範囲を保存しました。
+Ghost18Profil	Ghost18 profile	Profil Ghost18	Ghost18 プロフィール
+liebe ich	love it	j’adore	大好き
+mag ich	like it	j’aime	好き
+neugierig	curious	curieux·se	興味あり
+harte Grenze	hard limit	limite stricte	ハードリミット
+beides	both	les deux	両方
+gebend	giving	donner	する側
+nehmend	receiving	recevoir	される側
+nur ich	only me	moi seul·e	自分のみ
+nur Abgleich	match only	correspondance seulement	マッチのみ
+Link (https)	Link (https)	Lien (https)	リンク（https）
+Outfit	Outfit	Tenue	衣装

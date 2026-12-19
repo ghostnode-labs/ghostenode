@@ -7,6 +7,7 @@
  *   POST act=g18_optin  einschalten (Konto-Tor + Volljährigkeit bestätigt)          act=g18_optout  ausschalten (geht immer, löscht Einwilligungen)
  *        act=g18_consent Einwilligung geben (volles Tor)                              act=g18_revoke  Einwilligung widerrufen (geht immer)
  *        act=g18_toys_cfg  E4 Spielzeug: Brücke (host, port, auto – nur Loopback) bzw. Höchststärke (max) – volles Tor
+ *        act=g18k_optin  Abgleich mit einer bekannten Person erlauben/zurücknehmen (E3)   act=g18p_fields  Feld-Freigabe des Ghost18Profils (E3)
  *        act=g18v_wipe   ganzen Tresor löschen (E2, geht immer – Haken + „LÖSCHEN“); Tresor lesen/schreiben/exportieren: g18api.php
  *        act=g18_texts_preview|g18_texts_save  Texte der Besitzerin (Tor + Besitzerin; Speichern mit Passwort + 2FA bzw. eigenem GhostVPN-Gerät);
  *                            g = Seite/Gruppe des Editors (G18_TEXT_GROUPS) – nur für Auftrag und Ansicht, das JSON bestimmt, was gespeichert wird
@@ -48,6 +49,16 @@ if ($method === 'POST') {
                 $_SESSION['g18_msg'] = 'Tresor gelöscht (' . g18v_delete($me, []) . ' Blöcke).';
                 if (g18_gate($me) !== '') $back = 'g18.php';
                 break;
+            case 'g18k_optin':   // E3: Abgleich mit einer bekannten Person erlauben (Tor) / zurücknehmen (geht immer)
+                $peer = (int)($_POST['peer'] ?? 0);
+                g18s_optin_set($me, $peer, ($_POST['on'] ?? '') === '1');
+                $_SESSION['g18_msg'] = ($_POST['on'] ?? '') === '1' ? 'Abgleich erlaubt – sichtbar, sobald die andere Person auch zustimmt.' : 'Abgleich zurückgenommen.';
+                $back = 'g18.php?s=profil' . (($_POST['back'] ?? '') === 'p' && $peer > 0 ? '&p=' . $peer : '');
+                break;
+            case 'g18p_fields':  // E3: Feld-Freigabe des Ghost18Profils
+                g18s_fields_set($me, is_array($_POST['f'] ?? null) ? $_POST['f'] : []);
+                $_SESSION['g18_msg'] = 'Freigabe gespeichert.';
+                break;
             case 'g18_texts_preview':
             case 'g18_texts_save':
                 if (!acc18_is_owner($me) || g18_gate($me) !== '') throw new G18Error('Nur die Besitzerin darf diese Texte ändern.');
@@ -65,7 +76,7 @@ if ($method === 'POST') {
     } catch (G18Error $e) {
         if ($act === 'g18_toys_cfg' && g18_gate($me) === '') $_SESSION['g18_msg'] = $e->getMessage();
         elseif (str_starts_with($act, 'g18_texts')) { $_SESSION['g18_msg'] = $e->getMessage(); $back = $texte; }
-        elseif ($act === 'g18v_wipe') $_SESSION['g18_msg'] = $e->getMessage();
+        elseif ($act === 'g18v_wipe' || (in_array($act, ['g18k_optin', 'g18p_fields'], true) && g18_gate($me) === '')) $_SESSION['g18_msg'] = $e->getMessage();
         else {
             $why = g18_gate_base($me);
             http_response_code(403);
@@ -100,4 +111,4 @@ $owner = acc18_is_owner($me);
 // E4: Spielzeug-Seiten dürfen sich (nur) mit der eigenen Intiface-Brücke verbinden – genau die gewählte Loopback-Adresse, sonst nirgends
 if (g18t_is((string)($_GET['s'] ?? '')) && !headers_sent()) header('Content-Security-Policy: ' . g18t_csp(g18t_cfg((int)$me['id'])), true);
 echo g18_render_shell(['me' => $me, 's' => (string)($_GET['s'] ?? 'overview'), 'owner' => $owner, 'panic' => $owner && nx_panic_on(),
-    'consents' => g18_consent_list((int)$me['id']), 'msg' => $msg, 'preview' => $owner ? $preview : null, 'g' => (string)($_GET['g'] ?? '')]);
+    'consents' => g18_consent_list((int)$me['id']), 'msg' => $msg, 'preview' => $owner ? $preview : null, 'g' => (string)($_GET['g'] ?? ''), 'p' => (int)($_GET['p'] ?? 0)]);

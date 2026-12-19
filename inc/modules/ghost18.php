@@ -85,6 +85,8 @@ const G18_TEXT_GROUPS = [
                    'encrypted vault (decrypted only in the browser): limits, fantasies, block list, trust & care'],
     'spielzeug' => ['Spielzeug', 'Spielzeug im Browser (E4): Seiten Spielzeug, Spielereien, Labor, Editoren, Extras, Kreativ – jeweils ein kurzer Einleitungstext',
                    'toys in the browser (E4): pages toys, games, lab, editors, extras, creative – one short intro each'],
+    'profil'   => ['Profil & Inhalte', 'Ghost18Profil mit Kink-Liste (Stufe, Rolle, wer es sieht), Abgleich mit bekannten Personen, Sammlung, Paar-Profil, Vorlagen',
+                   'Ghost18 profile with kink list (level, role, who sees it), match with people you know, collection, couple profile, templates'],
 ];
 /** Schlüssel → [Art (title|line|footer|block), Beschreibung de, en, Gruppe (G18_TEXT_GROUPS)] – feste Schlüssel für den Textgenerator */
 const G18_TEXT_KEYS = [
@@ -136,6 +138,16 @@ const G18_TEXT_KEYS = [
     'toys_stop_hint'   => ['line',   'Satz zur Steuerleiste mit ALLES STOPPEN', 'sentence for the control bar with STOP EVERYTHING', 'spielzeug'],
     'vault_toys'       => ['line',   'Karte eigene Muster im Tresor: ein Satz', 'own patterns in the vault card: one sentence', 'spielzeug'],
     'zentrale_toys'    => ['line',   'Zentrale, Karte Spielzeug-Grenze: ein Satz', 'hub, toy limit card: one sentence', 'spielzeug'],
+    'profil_intro'     => ['block',  'Einleitung des Ghost18Profils, 2–3 Sätze', 'Ghost18 profile intro, 2–3 sentences', 'profil'],
+    'kinks_intro'      => ['line',   'Karte Kinks: was Stufe und Rolle bedeuten, ein Satz', 'kinks card: what level and role mean, one sentence', 'profil'],
+    'kinks_vis_hint'   => ['line',   'Hinweis zur Sichtbarkeit je Eintrag (nur ich, nur Abgleich, Freunde, Paar)', 'hint on visibility per entry (only me, match only, friends, couple)', 'profil'],
+    'match_hint'       => ['line',   'Karte Abgleich: nur mit Personen, die du kennst, beide müssen zustimmen', 'match card: only with people you know, both must agree', 'profil'],
+    'fields_hint'      => ['line',   'Karte Feld-Freigabe: wer welches Profilfeld sieht', 'field release card: who sees which profile field', 'profil'],
+    'peers_hint'       => ['line',   'Karte Personen: Freunde und Paar, mit denen du teilen kannst', 'people card: friends and couple you can share with', 'profil'],
+    'pp_hint'          => ['line',   'Hinweis zur Stufe 18++ (zusätzliche Kategorien, Antrag bei der Besitzerin)', 'hint on the 18++ level (extra categories, request to the owner)', 'profil'],
+    'vault_collection' => ['line',   'Karte Sammlung: ein Satz (nur Links, verschlüsselt)', 'collection card: one sentence (links only, encrypted)', 'profil'],
+    'paar_intro'       => ['block',  'Einleitung Paar-Profil, 2–3 Sätze', 'couple profile intro, 2–3 sentences', 'profil'],
+    'vorlagen_intro'   => ['block',  'Einleitung Vorlagen, 2–3 Sätze', 'templates intro, 2–3 sentences', 'profil'],
 ];
 const G18_TEXT_MAX = ['title' => 80, 'line' => 200, 'footer' => 400, 'block' => 800];
 const G18_TEXT_LANGS = ['de', 'en'];
@@ -151,6 +163,10 @@ const G18_TEXT_CORE = [
                          'en' => 'Every area keeps its own access check – only what is open for you right now appears here.'],
     'toys_stop_hint' => ['de' => 'ALLES STOPPEN (Taste Esc) hält jedes Gerät sofort an – immer, auch ohne Einwilligung. Not-Aus, Tab im Hintergrund oder keine Verbindung zur Webseite stoppen ebenfalls.',
                          'en' => 'STOP EVERYTHING (Esc key) halts every device at once – always, even without consent. Emergency stop, a background tab or losing the connection to the website stop as well.'],
+    'kinks_vis_hint' => ['de' => 'Harte Grenzen sieht beim Abgleich nie jemand – sie schließen nur aus. Dein bestätigtes Paar sieht deine harten Grenzen immer.',
+                         'en' => 'Nobody ever sees hard limits in a match – they only exclude. Your confirmed couple partner always sees your hard limits.'],
+    'match_hint'     => ['de' => 'Gezeigt wird nur, was bei euch beiden passt – nie die übrigen Einträge.',
+                         'en' => 'Only what fits for both of you is shown – never the other entries.'],
     'vault_intro'    => ['de' => 'Verschlüsselt wird nur in deinem Browser – der Server sieht nie Inhalt, Passwort oder Schlüssel. Passwort vergessen heißt: Daten weg, es gibt keinen Wiederherstellungs-Weg.',
                          'en' => 'Encryption happens only in your browser – the server never sees content, password or key. Forgotten password means the data is gone; there is no recovery.'],
 ];
@@ -311,6 +327,7 @@ function g18_optin_set(?array $u, bool $on, bool $adultOk = false): void {
             $db->prepare('DELETE FROM g18_optin WHERE user_id = ?')->execute([$uid]);
             // E2: Widerruf aller Einwilligungen löscht auch die Tresor-Blöcke dieser Funktionen (Bereiche ohne Einwilligung bleiben bis „Tresor löschen“)
             g18v_wipe($uid, array_keys(array_filter(G18V_KINDS, fn($d) => g18_needs_consent($d[0]))));
+            g18s_wipe($uid);   // E3: Schlüssel, Freigaben (von und an), Abgleich, Feld-Freigabe
             $db->commit();
         } catch (Throwable $e) { $db->rollBack(); throw $e; }
         g18_log('ausgeschaltet', $u, 'Opt-in, alle Einwilligungen und Tresor-Blöcke der Funktionen gelöscht');
@@ -353,6 +370,7 @@ function g18_consent_set(?array $u, string $section, bool $on, string $device = 
     if (!$on) {
         $db->prepare('DELETE FROM g18_consent WHERE user_id = ? AND feature = ? AND device = ?')->execute([$uid, $section, $device]);
         if ($device === G18_DEVICE_WEB) g18v_wipe($uid, g18v_kinds_of($section));   // E2: Widerruf löscht die Tresor-Blöcke dieser Funktion
+        if ($device === G18_DEVICE_WEB && $section === 'profil') g18s_wipe($uid);   // E3: Widerruf „Ghost18Profil“ löscht Schlüssel, Freigaben, Abgleich
         g18_log('Einwilligung widerrufen', $u, $section);
         return;
     }
@@ -487,13 +505,13 @@ function g18_text_prompt(string $group = ''): string {
 // ---------------------------------------------------------------- HTML
 
 /** Kopf jeder Ghost18-Seite – nur eigene Dateien, keine Inline-Skripte; „data-no-sitenav“: kein Menü-/Hilfs-Einschub mit Inline-Code */
-function g18_html_head(string $title, string $icon = '🔞', bool $dict = false, bool $vault = false, bool $toys = false): string {
+function g18_html_head(string $title, string $icon = '🔞', bool $dict = false, bool $vault = false, array $js = []): string {
     $css = ['tokens', 'components', 'hud', 'hig', 'masonry', 'hubside', 'theme-warm', 'g18'];
     $h = '<!DOCTYPE html><html lang="de" data-no-sitenav><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>' . e($title) . '</title>';
     if (function_exists('emoji_favicon')) $h .= emoji_favicon($icon);
     foreach ($css as $c) $h .= '<link rel="stylesheet" href="assets/css/' . $c . '.css' . g18_asset_v('assets/css/' . $c . '.css') . '">';
-    foreach (array_merge(['masonry', 'site-theme', 'g18'], $vault ? ['g18-crypto', 'g18-vault'] : [], $toys ? ['g18-toys-core', 'g18-toys'] : []) as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
+    foreach (array_values(array_unique(array_merge(['masonry', 'site-theme', 'g18'], $vault ? ['g18-crypto', 'g18-vault'] : [], $js))) as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
     if (function_exists('site_i18n_tags')) $h .= site_i18n_tags();
     // eigenes Wörterbuch nur auf Seiten hinter dem Tor (nach site-dict.js, vor dem Start von site-i18n.js – alle „defer“, Reihenfolge bleibt)
     if ($dict) $h .= '<script src="g18.php?dict=1&amp;v=' . (int)@filemtime(G18_DICT_FILE) . '" defer></script>';
@@ -703,8 +721,10 @@ function g18_render_shell(array $ctx): string {
     $rules = g18_rules_open($me);
     $panic = !empty($ctx['panic']);
     $toys = g18t_is($s);   // E4: Spielzeug-Seiten (Treiber + Tresor für eigene Muster, wenn „Labor“ eingewilligt)
-    $vault = (bool)g18v_kinds_of($s) || ($toys && g18_consent_has($uid, 'labor'));
-    $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, $toys) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
+    $e3 = in_array($s, G18P_SECTIONS, true);   // E3: Ghost18Profil, Paar-Profil, Vorlagen – eigene Ansicht (g18p_section_html, assets/js/g18-kink.js)
+    $vault = !$e3 && ((bool)g18v_kinds_of($s) || ($toys && g18_consent_has($uid, 'labor')));
+    $js = $toys ? ['g18-toys-core', 'g18-toys'] : ($e3 && in_array($s, ['profil', 'paar'], true) ? ['g18-crypto', 'g18-kink'] : []);
+    $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, $js) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
         . g18_sidebar_html($s, $owner, $more, $rules) . '<main class="hs-main" id="main">';
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
     $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>🔞 ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
@@ -725,6 +745,8 @@ function g18_render_shell(array $ctx): string {
                 . '<button type="submit" class="btn btn-gold">Einwilligen</button></form></section>';
         } elseif ($toys) {
             $h .= g18t_section_html($s, $st, $me, g18t_panic());   // E4 Spielzeug im Browser
+        } elseif ($e3) {
+            $h .= g18p_section_html($s, $st, $me, (int)($ctx['p'] ?? 0));   // E3 Ghost18Profil / Paar-Profil / Vorlagen
         } elseif (g18v_kinds_of($s)) {
             $h .= g18v_section_html($s, $st, $uid);   // E2 Tresor (Grenzen, Fantasien, Sicherheit, Vertrauen & Fürsorge)
         } else {
@@ -848,3 +870,4 @@ function g18_editor_html(array $st, ?array $preview, string $group = ''): string
 
 require_once __DIR__ . '/ghost18vault.php';   // E2 Tresor (nach allen Definitionen – die Datei bindet diese hier selbst ein)
 require_once __DIR__ . '/ghost18toys.php';    // E4 Spielzeug im Browser
+require_once __DIR__ . '/ghost18share.php';   // E3 Ghost18Profil, Teilen, Abgleich

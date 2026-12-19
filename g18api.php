@@ -10,6 +10,8 @@
  *   POST act=g18v_put             kind, base (Version, auf der die Änderung beruht), data (Base64-Block), device – Konflikt → 409 + aktueller Block
  *   POST act=g18v_del             kind (leer = alle eigenen Blöcke) – geht immer (auch bei Not-Aus / ohne Opt-in), nur für sich selbst
  *   POST act=g18v_export          Download aller eigenen Blöcke (Chiffretext) als JSON – nur mit offenem Tor
+ *   E3 (Ghost18Profil, Tor + Einwilligung „Ghost18Profil“): GET act=g18k_state | g18k_legacy; POST act=g18k_key_put (pub) | g18k_match_put (entries)
+ *        | g18k_share_put (peer, kind, data – nur Chiffretext) | g18k_share_del (peer, kind – Widerruf, geht immer)
  * Jede Anfrage: angemeldet + CSRF-Token der Sitzung (auch GET, Kopf „X-CSRF-Token“) + eigene Herkunft; jede Antwort: no-store, noindex, strenge CSP.
  */
 require_once __DIR__ . '/inc/core/pages.php';
@@ -66,6 +68,34 @@ try {
             header('Content-Disposition: attachment; filename="ghostnode-tresor-' . gmdate('Y-m-d', g18_now()) . '.json"');
             echo $j;
             exit;
+        // ---------- E3: Ghost18Profil – Schlüssel, Freigaben (nur Chiffretext), Abgleich-Kopie (inc/modules/ghost18share.php) ----------
+        case 'g18k_state':   // eigener Schlüssel, bekannte + freigegebene Personen, an mich geteilte Blöcke (Tor + Einwilligung „Ghost18Profil“)
+            if (($why = g18s_reason($me)) !== '') g18api_out(403, ['ok' => false, 'why' => $why, 'error' => g18_reason_text($why)]);
+            $k = g18s_key_row((int)$me['id']);
+            g18api_out(200, ['ok' => true, 'uid' => (int)$me['id'], 'pp' => g18s_pp_me($me), 'key' => $k ? ['pub' => $k['pub'], 'fp' => $k['fp']] : null,
+                'peers' => array_values(g18s_peers($me)), 'shared' => g18s_shared_with($me), 'mine' => g18s_my_shares((int)$me['id']), 'panic' => nx_panic_on()]);
+        case 'g18k_legacy':  // eigener alter 18+-Steckbrief im neuen Format (nur Positivliste)
+            if (($why = g18s_reason($me)) !== '') g18api_out(403, ['ok' => false, 'why' => $why, 'error' => g18_reason_text($why)]);
+            g18api_out(200, ['ok' => true, 'items' => (object)g18s_legacy_kinks($me)]);
+        case 'g18k_key_put':
+            if ($method !== 'POST') g18api_out(405, ['ok' => false]);
+            if (($why = g18s_reason($me)) !== '') g18api_out(403, ['ok' => false, 'why' => $why, 'error' => g18_reason_text($why)]);
+            g18api_out(200, ['ok' => true] + g18s_key_put($me, (string)($_POST['pub'] ?? '')));
+        case 'g18k_match_put':
+            if ($method !== 'POST') g18api_out(405, ['ok' => false]);
+            if (($why = g18s_reason($me)) !== '') g18api_out(403, ['ok' => false, 'why' => $why, 'error' => g18_reason_text($why)]);
+            $in = json_decode((string)($_POST['entries'] ?? '{}'), true);
+            g18api_out(200, ['ok' => true, 'count' => g18s_match_put($me, is_array($in) ? $in : [])]);
+        case 'g18k_share_put':
+            if ($method !== 'POST') g18api_out(405, ['ok' => false]);
+            if (($why = g18s_reason($me)) !== '') g18api_out(403, ['ok' => false, 'why' => $why, 'error' => g18_reason_text($why)]);
+            g18s_share_put($me, (int)($_POST['peer'] ?? 0), (string)($_POST['kind'] ?? ''), (string)($_POST['data'] ?? ''));
+            g18api_out(200, ['ok' => true]);
+        case 'g18k_share_del':   // Widerruf – geht immer (nur eigene Freigaben)
+            if ($method !== 'POST') g18api_out(405, ['ok' => false]);
+            $kd = (string)($_POST['kind'] ?? '');
+            if ($kd !== '' && !in_array($kd, G18S_KINDS, true)) throw new G18Error('Unbekannte Art.');
+            g18api_out(200, ['ok' => true, 'deleted' => g18s_share_del($me, (int)($_POST['peer'] ?? 0), $kd)]);
         default:
             g18api_out(400, ['ok' => false, 'error' => 'Unbekannte Aktion.']);
     }

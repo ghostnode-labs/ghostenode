@@ -889,6 +889,11 @@
 :root[data-site-theme="warm"] .g18t-dev { border: 1px solid var(--border-color, #b0aea5); }
 :root[data-site-theme="warm"] .g18-form select, :root[data-site-theme="warm"] .g18-form input[type=number], :root[data-site-theme="warm"] .g18-form input[type=file] { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
 :root[data-site-theme="warm"] .g18t-canvas { border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18k-cat { border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18k-row select, :root[data-site-theme="warm"] .g18-table select { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18k-row select option, :root[data-site-theme="warm"] .g18-table select option { color: #141413; }
+:root[data-site-theme="warm"] .g18-dl dt { color: var(--text-muted, #56544d); }
+:root[data-site-theme="warm"] .g18v-f input[type=url] { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
 /* ---- gamehub.css ---- */
 :root[data-site-theme="warm"] .gh-cover { color: #141413; }
 :root[data-site-theme="warm"] .gh-cover > span { text-shadow: none; }

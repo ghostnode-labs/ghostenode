@@ -254,6 +254,59 @@
         return out;
     }
 
+    // ---------------------------------------------------------------- E3: Teilen Ende-zu-Ende (ECDH P-256 + HKDF-SHA-256 + AES-256-GCM)
+    // Block: "G18E" | 1 | Fingerabdruck Absender (8) | Fingerabdruck Empfänger (8) | Salz (16) | IV (12) | Chiffretext + Tag (16)
+    // Schlüssel = HKDF-SHA-256(ECDH(eigener privater, fremder öffentlicher Schlüssel), Salz, "ghost18-share-v1:" + Art); Kopf (37 Byte) = AAD.
+    // Statisch-statisch: nur wer einen der beiden privaten Schlüssel hat, kann lesen oder schreiben. Fingerabdruck = SHA-256(Rohschlüssel)[0..8].
+    var SMAGIC = [0x47, 0x31, 0x38, 0x45], SHEAD = 37, SMIN = 65;
+    var EC = { name: 'ECDH', namedCurve: 'P-256' };
+
+    async function fp(pubB64) { return hex(new Uint8Array(await subtle().digest('SHA-256', b64dec(pubB64))).subarray(0, 8)); }
+    /** neues Schlüsselpaar → { priv: CryptoKey (nicht exportierbar), pkcs8: Base64 (nur für den Tresor), pub: Base64 (65 Byte, unkomprimiert) } */
+    async function genKeys() {
+        var S = subtle(), kp = await S.generateKey(EC, true, ['deriveBits']);
+        var pk = new Uint8Array(await S.exportKey('pkcs8', kp.privateKey)), pub = new Uint8Array(await S.exportKey('raw', kp.publicKey));
+        var out = { priv: await S.importKey('pkcs8', pk, EC, false, ['deriveBits']), pkcs8: b64enc(pk), pub: b64enc(pub) };
+        pk.fill(0);
+        return out;
+    }
+    /** privaten Schlüssel aus dem Tresor (PKCS#8, Base64) als nicht exportierbaren CryptoKey laden */
+    async function importPriv(pkcs8B64) { var u = b64dec(pkcs8B64); try { return await subtle().importKey('pkcs8', u, EC, false, ['deriveBits']); } finally { u.fill(0); } }
+    async function shareKey(myPriv, peerPubB64, salt, kind) {
+        var S = subtle(), peer = await S.importKey('raw', b64dec(peerPubB64), EC, false, []);
+        var bits = new Uint8Array(await S.deriveBits({ name: 'ECDH', public: peer }, myPriv, 256));
+        try {
+            var hk = await S.importKey('raw', bits, { name: 'HKDF' }, false, ['deriveKey']);
+            return await S.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: salt, info: utf8('ghost18-share-v1:' + kind) }, hk, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+        } finally { bits.fill(0); }
+    }
+    function fpBytes(h) { var u = new Uint8Array(8); for (var i = 0; i < 8; i++) u[i] = parseInt(h.substr(i * 2, 2), 16); return u; }
+    /** Objekt für eine Person verschlüsseln. opt.salt/opt.iv nur für Testvektoren. */
+    async function shareSeal(obj, kind, myPriv, myPubB64, peerPubB64, opt) {
+        opt = opt || {};
+        var salt = opt.salt || rnd(16), iv = opt.iv || rnd(12);
+        var head = concat([new Uint8Array(SMAGIC), new Uint8Array([1]), fpBytes(await fp(myPubB64)), fpBytes(await fp(peerPubB64)), salt]);
+        var key = await shareKey(myPriv, peerPubB64, salt, kind);
+        var ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv: iv, additionalData: head, tagLength: 128 }, key, utf8(JSON.stringify(obj))));
+        return b64enc(concat([head, iv, ct]));
+    }
+    /** Kopf eines geteilten Blocks → { from, to } (Fingerabdrücke, hex) – wirft bei fremdem Format */
+    function shareParse(b64) {
+        var u = b64dec(b64);
+        if (u.length < SMIN || u[0] !== SMAGIC[0] || u[1] !== SMAGIC[1] || u[2] !== SMAGIC[2] || u[3] !== SMAGIC[3] || u[4] !== 1) throw new Error('Unbekanntes Format.');
+        return { bytes: u, from: hex(u.subarray(5, 13)), to: hex(u.subarray(13, 21)) };
+    }
+    /** geteilten Block öffnen: eigener privater Schlüssel + öffentlicher Schlüssel des Absenders; Fingerabdrücke müssen passen */
+    async function shareOpen(b64, kind, myPriv, myPubB64, senderPubB64) {
+        var P = shareParse(b64), u = P.bytes;
+        if (P.to !== await fp(myPubB64) || P.from !== await fp(senderPubB64)) throw new Error('Der Block gehört zu anderen Schlüsseln.');
+        var key = await shareKey(myPriv, senderPubB64, u.subarray(21, 37), kind), plain;
+        try { plain = await subtle().decrypt({ name: 'AES-GCM', iv: u.subarray(37, 49), additionalData: u.subarray(0, 37), tagLength: 128 }, key, u.subarray(49)); }
+        catch (e) { throw new Error('Block nicht lesbar (falscher Schlüssel oder verändert).'); }
+        return JSON.parse(new TextDecoder().decode(plain));
+    }
+
     return { KDF: KDF, LIMIT: LIMIT, scrypt: scrypt, deriveKey: deriveKey, parse: parse, seal: seal, open: open, sealWith: sealWith, openWith: openWith,
-        Keyring: Keyring, empty: empty, checkDoc: checkDoc, merge: merge, b64enc: b64enc, b64dec: b64dec, utf8: utf8, hex: hex };
+        Keyring: Keyring, empty: empty, checkDoc: checkDoc, merge: merge, b64enc: b64enc, b64dec: b64dec, utf8: utf8, hex: hex,
+        fp: fp, genKeys: genKeys, importPriv: importPriv, shareSeal: shareSeal, shareOpen: shareOpen, shareParse: shareParse };
 }));
