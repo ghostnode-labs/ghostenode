@@ -87,8 +87,8 @@ vpn_wg_text() {   # Server-Konfiguration (enthält private Schlüssel → nur 06
     echo "Address = $VPN_NET4_P.1/24, ${VPN_NET6_P}:1/64"
     echo "ListenPort = $port"
     echo "PrivateKey = $(cat "$VPN_DIR/server.key")"
-    echo "PostUp = $VPN_FW up"
-    echo "PostDown = $VPN_FW down"
+    # Firewall-Regeln nicht per PostUp/PostDown: Ubuntus AppArmor-Profil „wg-quick“ (ab 26.04) verbietet das Ausführen eigener Skripte.
+    # Stattdessen eigene Einheit ghostnode-vpn-fw.service, die wg-quick@gn0 VOR dem Start verlangt (Requires/After) – fail closed wie vorher.
     for n in $(vpn_peer_names); do
         pub=$(vpn_peer_get "$n" PUB); ip4=$(vpn_peer_get "$n" IP4); ip6=$(vpn_peer_get "$n" IP6)
         [ -n "$pub" ] && [ -n "$ip4" ] || continue
@@ -115,7 +115,7 @@ vpn_fw_text() {   # Weiterleitung/NAT nur für „voll“ (.128/25 bzw. ::80/121
     local ext=$1
     cat <<EOF
 #!/bin/sh
-# erzeugt von ghostnode-root.sh (Block gn-vpn) – GhostVPN: Weiterleitung nur für Geräte mit Profil „voll“ (NAT über $ext). Aufruf: wg-quick (PostUp/PostDown).
+# erzeugt von ghostnode-root.sh (Block gn-vpn) – GhostVPN: Weiterleitung nur für Geräte mit Profil „voll“ (NAT über $ext). Aufruf: ghostnode-vpn-fw.service (up/down).
 set -u
 V4=$VPN_NET4_P.128/25; V6=${VPN_NET6_P}:80/121; EXT=$ext; M=$VPN_MARK
 del() { for t in iptables ip6tables; do command -v \$t >/dev/null 2>&1 || continue; for tb in filter nat; do
@@ -154,7 +154,15 @@ vpn_units_text() {   # vpn_units_text NAME → Inhalt der systemd-Einheit
         service) printf '%s\n' '[Unit]' 'Description=GhostVPN: Abgleich (entzogene Geräte trennen, Stand für die Webseite)' '' '[Service]' 'Type=oneshot' "ExecStart=/usr/local/bin/ghostnode vpn sync" ;;
         path) printf '%s\n' '[Unit]' 'Description=GhostVPN: Entzug aus der Zentrale sofort abgleichen' '' '[Path]' "PathExistsGlob=$VPN_SPOOL/*.entzug" 'Unit=ghostnode-vpn-sync.service' '' '[Install]' 'WantedBy=multi-user.target' ;;
         timer) printf '%s\n' '[Unit]' 'Description=GhostVPN: Abgleich alle 2 Minuten' '' '[Timer]' 'OnBootSec=2min' 'OnUnitActiveSec=2min' 'Unit=ghostnode-vpn-sync.service' '' '[Install]' 'WantedBy=timers.target' ;;
+        fw) printf '%s\n' '[Unit]' 'Description=GhostVPN: Weiterleitung/NAT nur für Profil „voll“ (Regeln vor dem Tunnel)' "Before=wg-quick@$VPN_IF.service" "PartOf=wg-quick@$VPN_IF.service" '' '[Service]' 'Type=oneshot' 'RemainAfterExit=yes' "ExecStart=$VPN_FW up" "ExecStop=$VPN_FW down" '' '[Install]' "WantedBy=wg-quick@$VPN_IF.service" ;;
+        dropin) printf '%s\n' '# erzeugt von ghostnode-root.sh (Block gn-vpn) – Tunnel startet nur, wenn die Firewall-Regeln stehen' '[Unit]' 'Requires=ghostnode-vpn-fw.service' 'After=ghostnode-vpn-fw.service' ;;
     esac
+}
+vpn_fw_units_write() {   # Einheit ghostnode-vpn-fw.service + Drop-in für wg-quick@gn0 schreiben (idempotent)
+    vpn_units_text fw > "$VPN_UNIT_DIR/ghostnode-vpn-fw.service"
+    install -d -m 0755 "$VPN_UNIT_DIR/wg-quick@$VPN_IF.service.d"
+    vpn_units_text dropin > "$VPN_UNIT_DIR/wg-quick@$VPN_IF.service.d/ghostnode-vpn-fw.conf"
+    if [ "${HAS_SYSTEMD:-1}" = 1 ]; then systemctl daemon-reload >/dev/null 2>&1 || true; systemctl enable ghostnode-vpn-fw.service >/dev/null 2>&1 || true; fi
 }
 vpn_ufw_apply() {   # vpn_ufw_apply PORT – UDP-Port frei (Kommentar gn-vpn); ufw fehlt → Hinweis
     local -a w
@@ -217,6 +225,7 @@ vpn_install() {   # ghostnode vpn install [--port=N] [--dns=IP[,IP]] [--endpoint
     vpn_sysctl_text "$ext" > "$VPN_SYSCTL"; sysctl -q -p "$VPN_SYSCTL" >/dev/null 2>&1 || warn "GhostVPN: sysctl (Weiterleitung) nicht übernommen – Profil „voll“ geht erst nach Neustart"
     install -d -m 0770 -o root -g "${APP_USER:-root}" "$VPN_SPOOL" 2>/dev/null || install -d -m 0770 "$VPN_SPOOL"
     local u; for u in service path timer; do vpn_units_text "$u" > "$VPN_UNIT_DIR/ghostnode-vpn-sync.$u"; done
+    vpn_fw_units_write
     vpn_wg_write
     vpn_ufw_apply "$port"
     if [ "${HAS_SYSTEMD:-1}" = 1 ]; then
@@ -319,8 +328,10 @@ vpn_auto() {   # von install/update: nur wenn eingerichtet – Firewall-Regel, S
         [ -n "$port" ] && [ -n "$ext" ] || { warn "GhostVPN: $VPN_CONF unvollständig – ghostnode vpn install"; exit 1; }
         vpn_fw_text "$ext" > "$VPN_FW.tmp" && chmod 0700 "$VPN_FW.tmp" && mv -f "$VPN_FW.tmp" "$VPN_FW"
         for u in service path timer; do vpn_units_text "$u" > "$VPN_UNIT_DIR/ghostnode-vpn-sync.$u"; done
+        vpn_fw_units_write
         vpn_ufw_apply "$port"
         vpn_wg_write && { vpn_wg_up || vpn_wg_apply; }
+        if [ "${HAS_SYSTEMD:-1}" = 1 ] && vpn_wg_up; then svc restart ghostnode-vpn-fw >/dev/null 2>&1 || warn "GhostVPN: Firewall-Regeln (ghostnode-vpn-fw) nicht gesetzt – journalctl -u ghostnode-vpn-fw"; fi   # alte Einrichtungen mit PostUp: Regeln jetzt über die Einheit
         vpn_json_write
     ) || warn "GhostVPN: nicht vollständig aktualisiert – ghostnode vpn status"
     return 0
@@ -343,7 +354,9 @@ vpn_remove() {   # ghostnode vpn remove --ja – Dienst aus, Regeln weg; Schlüs
     step "GhostVPN abschalten"
     svc stop "wg-quick@$VPN_IF" >/dev/null 2>&1 || true; systemctl disable "wg-quick@$VPN_IF" >/dev/null 2>&1 || true
     systemctl disable --now ghostnode-vpn-sync.path ghostnode-vpn-sync.timer >/dev/null 2>&1 || true
-    rm -f "$VPN_UNIT_DIR"/ghostnode-vpn-sync.{service,path,timer} "$(vpn_wg_conf)" "$VPN_FW" "$VPN_SYSCTL" "$VPN_CONF"
+    svc stop ghostnode-vpn-fw >/dev/null 2>&1 || true; systemctl disable ghostnode-vpn-fw.service >/dev/null 2>&1 || true
+    rm -f "$VPN_UNIT_DIR"/ghostnode-vpn-sync.{service,path,timer} "$VPN_UNIT_DIR/ghostnode-vpn-fw.service" "$VPN_UNIT_DIR/wg-quick@$VPN_IF.service.d/ghostnode-vpn-fw.conf" "$(vpn_wg_conf)" "$VPN_FW" "$VPN_SYSCTL" "$VPN_CONF"
+    rmdir "$VPN_UNIT_DIR/wg-quick@$VPN_IF.service.d" 2>/dev/null || true
     vpn_ufw_remove
     vpn_json_write
     ok "GhostVPN aus – Schlüssel und Geräte-Dateien bleiben in $VPN_DIR (löschen von Hand: rm -r $VPN_DIR)"

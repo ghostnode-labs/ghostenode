@@ -82,7 +82,11 @@ vpn_install > "$T/inst.out"; rc=$?
 t $(( rc == 0 )) "install läuft ($(grep -E 'DIE|WARN' "$OUT" | head -2 | tr '\n' ' '))"
 W=$VPN_WG_DIR/gn0.conf
 [ "$(stat -c %a "$CONF_DIR/vpn/server.key")" = 600 ] && [ "$(stat -c %a "$W")" = 600 ] && [ "$(stat -c %a "$CONF_DIR/vpn")" = 700 ]; t $(( $? == 0 )) "Server-Schlüssel und wg-Konfiguration 0600, Ordner 0700"
-grep -q '^ListenPort = 51999$' "$W" && grep -q '^Address = 10.77.0.1/24, fd47:6e76:706e::1/64$' "$W" && grep -q "^PrivateKey = $(cat "$CONF_DIR/vpn/server.key")$" "$W" && grep -q "^PostUp = $VPN_FW up$" "$W"; t $(( $? == 0 )) "wg-Konfiguration: Port, feste Adressen, Schlüssel, PostUp"
+grep -q '^ListenPort = 51999$' "$W" && grep -q '^Address = 10.77.0.1/24, fd47:6e76:706e::1/64$' "$W" && grep -q "^PrivateKey = $(cat "$CONF_DIR/vpn/server.key")$" "$W" && ! grep -q "^Post" "$W"; t $(( $? == 0 )) "wg-Konfiguration: Port, feste Adressen, Schlüssel, kein PostUp/PostDown (AppArmor wg-quick)"
+F=$VPN_UNIT_DIR/ghostnode-vpn-fw.service; D=$VPN_UNIT_DIR/wg-quick@gn0.service.d/ghostnode-vpn-fw.conf
+grep -q "^ExecStart=$VPN_FW up$" "$F" && grep -q "^ExecStop=$VPN_FW down$" "$F" && grep -q '^Before=wg-quick@gn0.service$' "$F" && grep -q '^PartOf=wg-quick@gn0.service$' "$F" && grep -q '^RemainAfterExit=yes$' "$F" \
+  && grep -q '^Requires=ghostnode-vpn-fw.service$' "$D" && grep -q '^After=ghostnode-vpn-fw.service$' "$D"
+t $(( $? == 0 )) "Firewall über eigene Einheit: vor dem Tunnel, Tunnel verlangt sie (fail closed), stoppt mit ihm"
 grep -q "^allow 51999/udp comment 'gn-vpn WireGuard'$" "$UFW_DB"; t $(( $? == 0 )) "ufw: UDP 51999 frei (Kommentar gn-vpn)"
 [ "$(sed -n "s/^VPN_PORT='\(.*\)'$/\1/p" "$CONF_DIR/vpn.conf")" = 51999 ] && [ "$(vpn_conf_get VPN_DNS)" = 9.9.9.9 ] && [ "$(vpn_conf_get VPN_ENDPOINT)" = vpn.example.test ] && [ "$(vpn_conf_get VPN_EXT_IF)" = eth0 ]; t $(( $? == 0 )) "vpn.conf: Port, DNS, Endpunkt, äußere Schnittstelle"
 printf "VPN_PORT='\$(id)'\nVPN_ENDPOINT='a;b'\n" > "$T/bad.conf"; [ -z "$(VPN_CONF=$T/bad.conf vpn_conf_get VPN_PORT)" ] && [ -z "$(VPN_CONF=$T/bad.conf vpn_conf_get VPN_ENDPOINT)" ]; t $(( $? == 0 )) "vpn.conf: fremde Werte werden nie übernommen/ausgeführt"
@@ -163,7 +167,7 @@ ARGS=(notfallcode); : > "$OUT"; ( cmd_vpn ) > "$T/nf" 2>&1; grep -q 'DIE Nur im 
 ARGS=(remove); : > "$OUT"; vpn_remove; t $(( $? != 0 )) "remove ohne --ja → abgelehnt"
 [ -f "$W" ]; t $(( $? == 0 )) "… nichts entfernt"
 ARGS=(remove --ja); vpn_remove > /dev/null
-[ ! -e "$W" ] && [ ! -e "$VPN_FW" ] && [ ! -e "$VPN_CONF" ] && [ -s "$CONF_DIR/vpn/server.key" ] && ! grep -q gn-vpn "$UFW_DB"; t $(( $? == 0 )) "remove --ja: Dienst-Dateien + ufw-Regel weg, Schlüssel bleiben als Sicherung"
+[ ! -e "$W" ] && [ ! -e "$VPN_FW" ] && [ ! -e "$F" ] && [ ! -e "$D" ] && [ ! -e "$VPN_CONF" ] && [ -s "$CONF_DIR/vpn/server.key" ] && ! grep -q gn-vpn "$UFW_DB"; t $(( $? == 0 )) "remove --ja: Dienst-Dateien + ufw-Regel weg, Schlüssel bleiben als Sicherung"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["installed"] is False' "$VPN_JSON"; t $(( $? == 0 )) "vpn.json: nicht mehr eingerichtet"
 vpn_auto; t $(( $? == 0 )) "vpn_auto ohne Einrichtung: nichts zu tun"
 
