@@ -6,6 +6,7 @@
  *   GET  ?s=<bereich>   Seite hinter dem Tor (Seitenleiste, Bereich); ohne Tor nur eine neutrale Karte (403) bzw. der Opt-in (Konto-Tor ok)
  *   POST act=g18_optin  einschalten (Konto-Tor + Volljährigkeit bestätigt)          act=g18_optout  ausschalten (geht immer, löscht Einwilligungen)
  *        act=g18_consent Einwilligung geben (volles Tor)                              act=g18_revoke  Einwilligung widerrufen (geht immer)
+ *        act=g18_consent_all  Einwilligungen auf EINER Seite (?s=einwilligungen): genau die angehakten f[] (volles Tor), nichts wird widerrufen
  *        act=g18_toys_cfg  E4 Spielzeug: Brücke (host, port, auto – nur Loopback) bzw. Höchststärke (max) – volles Tor
  *        act=g18k_optin  Abgleich mit einer bekannten Person erlauben/zurücknehmen (E3)   act=g18p_fields  Feld-Freigabe des Ghost18Profils (E3)
  *        act=g18v_wipe   ganzen Tresor löschen (E2, geht immer – Haken + „LÖSCHEN“); Tresor lesen/schreiben/exportieren: g18api.php
@@ -34,10 +35,15 @@ if ($method === 'POST') {
     $tg = (string)($_POST['g'] ?? ''); $texte = 'g18.php?s=texte' . (isset(G18_TEXT_GROUPS[$tg]) ? '&g=' . rawurlencode($tg) : '');
     try {
         switch ($act) {
-            case 'g18_optin':   g18_optin_set($me, true, ($_POST['adult_ok'] ?? '') === '1'); break;
+            case 'g18_optin':   g18_optin_set($me, true, ($_POST['adult_ok'] ?? '') === '1'); $back = 'g18.php?s=' . G18_CONSENT_PAGE; break;
             case 'g18_optout':  g18_optin_set($me, false); $back = 'index.php'; break;
             case 'g18_consent': g18_consent_set($me, $s, true); break;
             case 'g18_revoke':  g18_consent_set($me, $s, false); break;
+            case 'g18_consent_all':   // Einwilligungen auf EINER Seite: genau die angehakten (volles Tor) – zurück zur Funktion, von der man kam
+                $done = g18_consent_set_many($me, is_array($_POST['f'] ?? null) ? $_POST['f'] : []);
+                $_SESSION['g18_msg'] = $done ? 'Einwilligungen gespeichert: ' . count($done) . '.' : 'Nichts angehakt – keine Einwilligung gespeichert.';
+                if (!isset(G18_SECTIONS[$s])) $back = 'g18.php';
+                break;
             case 'g18_toys_cfg':   // E4: Spielzeug-Einstellungen (nur für sich selbst, volles Tor)
                 $in = array_intersect_key($_POST, array_flip(['host', 'port', 'max', 'auto', 'conn']));
                 g18t_cfg_set($me, $in);
@@ -76,7 +82,7 @@ if ($method === 'POST') {
     } catch (G18Error $e) {
         if ($act === 'g18_toys_cfg' && g18_gate($me) === '') $_SESSION['g18_msg'] = $e->getMessage();
         elseif (str_starts_with($act, 'g18_texts')) { $_SESSION['g18_msg'] = $e->getMessage(); $back = $texte; }
-        elseif ($act === 'g18v_wipe' || (in_array($act, ['g18k_optin', 'g18p_fields'], true) && g18_gate($me) === '')) $_SESSION['g18_msg'] = $e->getMessage();
+        elseif ($act === 'g18v_wipe' || (in_array($act, ['g18k_optin', 'g18p_fields', 'g18_consent_all'], true) && g18_gate($me) === '')) $_SESSION['g18_msg'] = $e->getMessage();
         else {
             $why = g18_gate_base($me);
             http_response_code(403);
@@ -113,4 +119,5 @@ if (g18t_is((string)($_GET['s'] ?? '')) && !headers_sent()) header('Content-Secu
 // E5: Fernsteuerung – dieselbe Loopback-Brücke plus genau der Live-Dienst (wss) der eigenen Domain
 if ((string)($_GET['s'] ?? '') === 'remote' && !headers_sent()) header('Content-Security-Policy: ' . g18r_csp(g18t_cfg((int)$me['id'])), true);
 echo g18_render_shell(['me' => $me, 's' => (string)($_GET['s'] ?? 'overview'), 'owner' => $owner, 'panic' => $owner && nx_panic_on(),
-    'consents' => g18_consent_list((int)$me['id']), 'msg' => $msg, 'preview' => $owner ? $preview : null, 'g' => (string)($_GET['g'] ?? ''), 'p' => (int)($_GET['p'] ?? 0)]);
+    'consents' => g18_consent_list((int)$me['id']), 'msg' => $msg, 'preview' => $owner ? $preview : null, 'g' => (string)($_GET['g'] ?? ''), 'p' => (int)($_GET['p'] ?? 0),
+    'back' => (string)($_GET['back'] ?? '')]);

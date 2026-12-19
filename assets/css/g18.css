@@ -69,6 +69,14 @@ body.g18-body { --g18-red: #ff8a8a; --g18-red-bg: rgba(255, 138, 138, 0.14); --h
 @media (max-width: 600px) { .g18v-pairs-rows .g18-row { flex-wrap: wrap; } }
 .g18v-settings { display: flex; flex-wrap: wrap; gap: 12px; }
 .g18v-prog { width: 100%; height: 8px; margin-top: 10px; accent-color: var(--g18-red); }
+/* EIN Tresor: Leiste (Zustand, Offen-Dauer, Jetzt sperren) und Einwilligungen auf einer Seite */
+.g18v-bar .g18-row { margin: 0; }
+.g18v-bar-h { margin: 0; font-size: 1rem; }
+.g18v-bar-state { margin: 0; flex: 1 1 12rem; min-width: 0; }
+.g18v-mode, .g18-consent-all { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.g18v-mode legend, .g18-consent-all legend { padding: 0; margin: 0 0 6px; font-size: .8125rem; width: 100%; }
+.g18-consent-all ul { width: 100%; }
+.g18v-foreign .btn { margin-top: 8px; }
 .g18-body :is(select):focus-visible { outline: 2px solid var(--g18-red); outline-offset: 2px; }
 @media (pointer: coarse) { .g18v-f :is(input, select, textarea) { min-height: 44px; } }
 /* E4 Spielzeug im Browser (inc/modules/ghost18toys.php, assets/js/g18-toys.js): Steuerleiste mit ALLES STOPPEN bleibt beim Blättern oben (sticky, ohne Blur) */

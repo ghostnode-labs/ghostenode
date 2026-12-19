@@ -58,6 +58,10 @@ t(isset(PERMISSIONS[G18_PERM], ROLE_PERM_TITLES[G18_PERM]) && in_array(G18_PERM,
   && str_contains(PERMISSIONS[G18_PERM][0], 'reicht nie'), 'Recht ghost18.use: Kurztitel, 18+-Recht, nur die Besitzerin vergibt, „allein reicht nie“');
 t(!in_array(G18_PERM, role_permissions(1, true), true), 'Systemrolle (Admin) hat ghost18.use nie von selbst');
 t(!in_array(G18_PERM, ROLE_GUEST_SAFE_PERMS, true) && !isset(roles_access_perms()[G18_PERM]), 'nie Gast-Recht, nie im Reiter „Zugang“');
+// EIN Tresor: Recht „dauerhaft offen“ (Besitzerin 2026-12-19)
+t(G18V_PERM_DAUER === 'g18.vault_dauerauf' && isset(PERMISSIONS[G18V_PERM_DAUER], ROLE_PERM_TITLES[G18V_PERM_DAUER]) && in_array(G18V_PERM_DAUER, ROLE_NSFW_PERMS, true)
+  && in_array(G18V_PERM_DAUER, ROLE_OWNER_GRANT_PERMS, true) && !in_array(G18V_PERM_DAUER, role_permissions(1, true), true) && !in_array(G18V_PERM_DAUER, ROLE_GUEST_SAFE_PERMS, true)
+  && !isset(roles_access_perms()[G18V_PERM_DAUER]), 'Recht g18.vault_dauerauf: Katalog + Kurztitel, 18+-Recht, nur die Besitzerin vergibt, nie Systemrolle/Gast/Zugang');
 $guest = roles_guest_row();
 if ($guest) {
     $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([(int)$guest['id'], G18_PERM]);
@@ -249,7 +253,37 @@ t(str_contains($shell, G18_DISPLAY) && str_contains($shell, 'hs-side') && str_co
 t(str_contains($shell, '[[Platzhalter: intro') && str_contains($shell, G18_TEXT_CORE['footer']['de']), 'Fließtexte als sichtbare Platzhalter, Schutzsatz vom Code');
 t(!str_contains($shell, 'Texte bearbeiten'), 'Editor-Link nur für die Besitzerin');
 $toys = g18_render_shell(['me' => $uA, 's' => 'remote']);
-t(str_contains($toys, 'Einwilligen') && str_contains($toys, '[[Platzhalter: consent_remote'), 'Funktion ohne Einwilligung → Einwilligungs-Karte');
+t(str_contains($toys, 'Allem zustimmen') && str_contains($toys, 'Einwilligung nötig') && str_contains($toys, '[[Platzhalter: consent_remote') && str_contains($toys, '[[Platzhalter: consent_toys')
+  && substr_count($toys, 'name="f[]"') === count(g18_consent_features()) && str_contains($toys, 'name="s" value="remote"'), 'Funktion ohne jede Einwilligung → EINE Seite mit allen Funktionen, zurück zur Funktion');
+
+// ---------- Einwilligungen auf EINER Seite (Besitzerin 2026-12-19) ----------
+$feat = g18_consent_features();
+$cp = g18_render_shell(['me' => $uA, 's' => G18_CONSENT_PAGE]);
+$allTexts = !array_filter($feat, fn($f) => !str_contains($cp, '[[Platzhalter: consent_' . $f));
+t(count($feat) === 14 && substr_count($cp, 'name="f[]"') === 14 && substr_count($cp, '" checked>') === 14 && $allTexts && substr_count($cp, 'Allem zustimmen') === 1
+  && str_contains($cp, 'value="g18_consent_all"') && str_contains($cp, '[[Platzhalter: consent_intro') && !preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $cp), 'Seite: alle 14 Funktionen untereinander, je ein Satz, alle vorausgewählt, EIN Knopf „Allem zustimmen“');
+$saved = g18_consent_set_many($uA, ['remote', 'toys', 'profil', 'grenzen', 'gibtsnicht', ['x'], 'remote']);
+t($saved === ['toys', 'remote', 'profil'] && array_keys(g18_consent_list($A)) === ['profil', 'remote', 'toys'], 'speichert GENAU die gewählten (unbekannte/ohne Einwilligung/doppelt ignoriert)');
+t(!g18_consent_has($A, 'lust') && !g18_consent_has($A, 'fantasie') && g18_consent_set_many($uA, []) === [] && count(g18_consent_list($A)) === 3, 'Abgewählte bleiben ohne Einwilligung; nichts gewählt → nichts geändert, nichts widerrufen');
+$cp2 = g18_render_shell(['me' => $uA, 's' => G18_CONSENT_PAGE]);
+t(substr_count($cp2, 'name="f[]"') === 11 && !str_contains($cp2, 'value="toys"') && str_contains($cp2, 'Bereits erteilt'), 'danach: nur noch offene Funktionen in der Liste, erteilte genannt');
+$single = g18_render_shell(['me' => $uA, 's' => 'lust']);
+t(str_contains($single, 'value="g18_consent"') && str_contains($single, 'Einwilligen') && !str_contains($single, 'name="f[]"') && str_contains($single, 's=einwilligungen&amp;back=lust'), 'Rückfall: einzelne Karte für nicht zugestimmte Funktion + Weg zur Sammel-Seite');
+$ovc = g18_render_shell(['me' => $uA, 's' => 'overview', 'consents' => g18_consent_list($A)]);
+t(str_contains($ovc, 'href="g18.php?s=einwilligungen"') && substr_count($ovc, 'value="g18_revoke"') === 3, 'Übersicht: Weg zur Sammel-Seite, Widerruf weiter einzeln');
+g18_consent_set($uA, 'remote', false);
+t(!g18_consent_has($A, 'remote') && g18_consent_has($A, 'toys') && g18_consent_has($A, 'profil'), 'Widerruf einzeln (nur diese Funktion)');
+$pvc = $uA; $pvc['preview'] = 5;
+$as($N);
+t(throws(fn() => g18_consent_set_many(user_load($N), ['toys'])) && !g18_consent_has($N, 'toys') && throws(fn() => g18_consent_set_many($pvc, ['lust'])) && throws(fn() => g18_consent_set_many(null, ['toys'])), 'ohne Tor / Vorschau / nicht angemeldet → nichts gespeichert');
+$as($A);
+set_setting('discord_nsfw_off', '1');
+t(throws(fn() => g18_consent_set_many($uA, ['lust'])) && !g18_consent_has($A, 'lust'), 'Not-Aus: Sammel-Einwilligung abgelehnt');
+set_setting('discord_nsfw_off', '');
+$g18src = (string)file_get_contents($root . '/g18.php');
+t(str_contains($g18src, "case 'g18_consent_all':") && str_contains($g18src, '$done = g18_consent_set_many($me, ') && str_contains($g18src, "\$back = 'g18.php?s=' . G18_CONSENT_PAGE;")
+  && !in_array('g18_consent_all', TWOFA_NO2FA_FREE, true), 'g18.php: Sammel-Einwilligung über g18_consent_set_many, nach dem Einschalten zur Sammel-Seite; nie ohne 2FA');
+$db->prepare('DELETE FROM g18_consent WHERE user_id = ?')->execute([$A]);   // Ausgangslage der folgenden Tests (keine Einwilligung)
 $all = $neutral . $shell . $toys;
 t(!preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $all) && !preg_match('/\son[a-z]+\s*=/i', $all), 'kein Inline-Skript, keine on…-Attribute (strenge CSP)');
 t(str_contains($shell, 'data-no-sitenav') && str_contains($shell, 'noindex'), 'kein Menü-Einschub mit Inline-Code, Meta-Robots noindex');

@@ -316,3 +316,33 @@ Grenzen bestätigen	Confirm limits	Confirmer les limites	限界を確認
 Noch niemand freigegeben.	Nobody granted yet.	Personne n’est encore autorisé.	まだ誰も許可していません。
 Niemand hat dich zum Steuern freigegeben.	Nobody has granted you control.	Personne ne t’a autorisé à contrôler.	操作を許可した人はいません。
 Die Person steht auf meiner Vertrauensliste und darf steuern	This person is on my trust list and may control	Cette personne est sur ma liste de confiance et peut contrôler	この人は信頼リストにあり操作できます
+// EIN Tresor (Besitzerin 2026-12-19): ein Passwort für alle Bereiche, Offen-Dauer, Jetzt sperren
+Offen bis	Open until	Ouvert jusqu’à	開いている期限
+Dauerhaft offen (dieses Gerät)	Stay open (this device)	Ouvert en permanence (cet appareil)	開いたままにする（この端末）
+Nach dem Entsperren offen lassen	Keep open after unlocking	Laisser ouvert après le déverrouillage	解錠後に開いたままにする
+2 Stunden	2 hours	2 heures	2時間
+Jetzt sperren	Lock now	Verrouiller maintenant	今すぐロック
+Ein Passwort öffnet alle Bereiche. Not-Aus, Ein-Klick-Privat, Abmelden, Ausschalten und „Jetzt sperren“ sperren sofort.	One password opens every area. Emergency stop, one-click private, signing out, switching off and “Lock now” lock it at once.	Un seul mot de passe ouvre toutes les zones. L’arrêt d’urgence, le mode privé en un clic, la déconnexion, la désactivation et « Verrouiller maintenant » le verrouillent aussitôt.	1つのパスワードですべての領域が開きます。緊急停止、ワンクリック・プライベート、ログアウト、オフ、「今すぐロック」で即座にロックされます。
+Dieser Bereich ist noch mit einem anderen Passwort verschlüsselt. Gib es oben ein – der Bereich wird dann mit deinem Tresor-Schlüssel neu verschlüsselt (nichts wird gelöscht).	This area is still encrypted with a different password. Enter it above – the area is then re-encrypted with your vault key (nothing is deleted).	Cette zone est encore chiffrée avec un autre mot de passe. Saisis-le ci-dessus – la zone sera alors rechiffrée avec la clé de ton coffre (rien n’est supprimé).	この領域はまだ別のパスワードで暗号化されています。上に入力すると、金庫の鍵で再暗号化されます（何も削除されません）。
+Nur diesen Bereich löschen	Delete only this area	Supprimer seulement cette zone	この領域だけ削除
+Funktionen – abwählen, was du nicht willst	Features – untick what you don’t want	Fonctions – décoche ce que tu ne veux pas	機能 – 不要なものはチェックを外してください
+Allem zustimmen	Agree to all	Tout accepter	すべてに同意
+Gespeichert wird nur, was angehakt ist. Abgewählte Funktionen fragen später einzeln nach; jede Einwilligung kannst du in der Übersicht einzeln widerrufen.	Only what is ticked is saved. Unticked features ask again later one by one; you can withdraw each consent separately in the overview.	Seul ce qui est coché est enregistré. Les fonctions décochées redemanderont plus tard une par une ; tu peux retirer chaque consentement séparément dans l’aperçu.	チェックした項目だけが保存されます。外した機能は後で個別に確認されます。各同意は概要でいつでも個別に取り消せます。
+Bereits erteilt	Already given	Déjà donné	同意済み
+Du hast allen Funktionen zugestimmt. Widerrufen geht in der Übersicht – einzeln, jederzeit.	You have agreed to all features. You can withdraw in the overview – one by one, at any time.	Tu as accepté toutes les fonctions. Le retrait se fait dans l’aperçu – une par une, à tout moment.	すべての機能に同意しました。取り消しは概要からいつでも個別にできます。
+Alle offenen Einwilligungen auf einer Seite	All open consents on one page	Tous les consentements en attente sur une page	未回答の同意を1ページで
+Alle Einwilligungen auf einer Seite	All consents on one page	Tous les consentements sur une page	すべての同意を1ページで
+Einwilligungen gespeichert: #.	Consents saved: #.	Consentements enregistrés : #.	同意を保存しました：#。
+Nichts angehakt – keine Einwilligung gespeichert.	Nothing ticked – no consent saved.	Rien de coché – aucun consentement enregistré.	チェックなし – 同意は保存されていません。
+Anderes Passwort für diesen Bereich.	Different password for this area.	Autre mot de passe pour cette zone.	この領域は別のパスワードです。
+Entsperrt – ein Passwort für alle Bereiche.	Unlocked – one password for every area.	Déverrouillé – un seul mot de passe pour toutes les zones.	解錠しました – すべての領域に1つのパスワード。
+Bereich gelöscht.	Area deleted.	Zone supprimée.	領域を削除しました。
+Löschen fehlgeschlagen.	Deleting failed.	La suppression a échoué.	削除に失敗しました。
+Öffnen fehlgeschlagen.	Opening failed.	L’ouverture a échoué.	開けませんでした。
+Entsperrt – # Bereich(e) auf den gemeinsamen Schlüssel umgestellt.	Unlocked – # area(s) moved to the shared key.	Déverrouillé – # zone(s) passée(s) à la clé commune.	解錠しました – # 件の領域を共通の鍵に移行しました。
+Bitte Tresor-Passwort eingeben.	Please enter the vault password.	Saisis le mot de passe du coffre.	金庫のパスワードを入力してください。
+Dieser Bereich ist mit einem anderen Passwort verschlüsselt – bitte dieses Passwort eingeben.	This area is encrypted with a different password – please enter that password.	Cette zone est chiffrée avec un autre mot de passe – saisis ce mot de passe.	この領域は別のパスワードで暗号化されています – そのパスワードを入力してください。
+Noch kein Tresor – bitte zuerst in einem Tresor-Bereich anlegen.	No vault yet – please create it in a vault area first.	Pas encore de coffre – crée-le d’abord dans une zone du coffre.	金庫はまだありません – まず金庫の領域で作成してください。
+Gegenprobe fehlgeschlagen – nichts geändert.	Cross-check failed – nothing changed.	Contre-vérification échouée – rien n’a été modifié.	照合に失敗しました – 何も変更されていません。
+Tresor ist gesperrt.	The vault is locked.	Le coffre est verrouillé.	金庫はロックされています。
+Zugang beendet.	Access ended.	Accès terminé.	アクセスが終了しました。

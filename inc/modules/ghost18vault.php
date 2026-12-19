@@ -14,6 +14,14 @@
  * Tor: Lesen/Schreiben nur über g18_feature_reason() des zugehörigen Bereichs (EIN Tor g18_gate + Einwilligung, wo der Bereich eine braucht);
  * Not-Aus sperrt wie das Tor (alle außer der Besitzerin). Löschen geht immer (auch bei Not-Aus, ohne Opt-in) – nur für sich selbst.
  * Widerruf der Einwilligung einer Funktion löscht deren Tresor-Blöcke; Ausschalten (Opt-out) löscht die Blöcke aller Funktionen mit Einwilligung.
+ *
+ * EIN Tresor für alles (Besitzerin 2026-12-19): ein Passwort entsperrt alle Bereiche zugleich (assets/js/g18-tresor.js: Abruf aller eigenen Blöcke
+ * über act=all, eine scrypt-Rechnung je Salz; Blöcke mit anderem Salz, aber demselben Passwort werden im Browser mit dem Haupt-Schlüssel neu
+ * verschlüsselt – nur wenn der neue Block sich wieder öffnen lässt, sonst bleibt der alte unverändert; nie wird etwas gelöscht). Offen-Dauer:
+ * der Schlüssel liegt als NICHT exportierbarer CryptoKey in IndexedDB dieses Browsers – 2 Stunden (G18V_TTL) oder mit dem Recht G18V_PERM_DAUER
+ * „dauerhaft (dieses Gerät)“. Passwort nie gespeichert, kein Schlüssel im Server/Cookie/localStorage. Gebunden an g18v_bind(): Sitzung (Abmelden),
+ * Sperr-Zähler des Kontos (Ein-Klick-Privat, Opt-out, Tresor löschen, alles löschen: a94_g18_lock) und Not-Aus-Zähler (botlink_nsfw_set) –
+ * passt die Bindung nicht mehr, verwirft der Browser den Schlüssel; die neutrale Seite (Tor zu) löscht ihn ebenfalls.
  */
 require_once __DIR__ . '/ghost18.php';
 
@@ -33,6 +41,44 @@ const G18V_HEAD = 23;          // Magic(4) + logN, r, p (3) + Salz(16)
 const G18V_MIN = 51;           // Kopf + IV(12) + Tag(16)
 const G18V_LOGN_MIN = 17;      // wie die App (settingsync.js MIN) – schwächere Werte nie annehmen
 const G18V_LOGN_MAX = 20;
+const G18V_TTL = 7200;                         // Standard-Offen-Dauer des Tresors im Browser (Sekunden) – 2 Stunden
+const G18V_PERM_DAUER = 'g18.vault_dauerauf';  // Recht: „dauerhaft offen (dieses Gerät)“ wählen (vergibt nur die Besitzerin)
+const G18V_PANIC_EPOCH = 'g18v_panic_epoch';   // Not-Aus-Zähler (gesetzt in botlink_nsfw_set beim Einschalten des Not-Aus)
+
+/** Darf dieses Konto „dauerhaft offen“ wählen? Volles Tor + (Besitzerin oder Recht G18V_PERM_DAUER) – Rechte frisch aus der Datenbank (Entziehen wirkt sofort). Fehler → nein */
+function g18v_dauer_allowed(?array $u): bool {
+    try {
+        if (g18_gate($u) !== '') return false;
+        $uid = (int)$u['id'];
+        $full = user_load($uid);
+        if ($full && acc18_is_owner($full)) return true;
+        return in_array(G18V_PERM_DAUER, roles_user_permissions($uid), true);
+    } catch (Throwable $e) { error_log('ghost18: Recht Tresor-dauerhaft nicht prüfbar – ' . get_class($e)); return false; }
+}
+
+/** Sperr-Zähler des Kontos neu würfeln → jeder gespeicherte Tresor-Schlüssel dieses Kontos (alle Browser) wird verworfen */
+function g18v_lock_bump(int $uid): void { a94_g18_lock($uid); }
+
+/**
+ * Bindung des im Browser gespeicherten Schlüssels (kein Geheimnis, nur ein Vergleichswert): Hash aus Konto, Sitzung dieser Anmeldung (Abmelden →
+ * neue Sitzung), Sperr-Zähler des Kontos und Not-Aus-Zähler. '' ohne Anmeldung/Sitzung (der Browser verwirft dann alles).
+ */
+function g18v_bind(?array $u): string {
+    try {
+        if (!$u || empty($u['id']) || !empty($u['preview'])) return '';
+        $uid = (int)$u['id']; $sid = current_session_id();
+        if ($sid === '') return '';
+        return substr(hash('sha256', 'g18v-bind-v1|' . $uid . '|' . $sid . '|' . user_pref($uid, A94_G18_EPOCH, '') . '|' . (string)setting(G18V_PANIC_EPOCH, '')), 0, 32);
+    } catch (Throwable $e) { return ''; }
+}
+
+/** Einstellungen für den Browser (assets/js/g18-tresor.js) – nur nach bestandenem Tor; sonst Sperr-Signal */
+function g18v_client_cfg(?array $u): array {
+    if (g18_gate($u) !== '' || ($b = g18v_bind($u)) === '') return ['v' => 1, 'lock' => 1];
+    return ['v' => 1, 'uid' => (int)$u['id'], 'bind' => $b, 'dauer' => g18v_dauer_allowed($u), 'ttl' => G18V_TTL];
+}
+/** dasselbe als HTML-Attribut-Wert (maskiert) */
+function g18v_cfg_attr(?array $u): string { return e((string)json_encode(g18v_client_cfg($u), JSON_UNESCAPED_SLASHES)); }
 
 /** Abschnitt → zugehörige Bereiche */
 function g18v_kinds_of(string $section): array {
@@ -95,6 +141,21 @@ function g18v_get(?array $u, string $kind): array {
 }
 
 /**
+ * EIN Tresor: alle eigenen Blöcke, deren Bereich (Tor + Einwilligung) gerade offen ist → [kind => ['ver', 'data']]. Bereiche ohne Einwilligung
+ * verlassen den Server nie (wie g18v_probe). Wirft G18Error ohne Tor.
+ */
+function g18v_all(?array $u): array {
+    if (($r = g18_gate($u)) !== '') throw new G18Error(g18_reason_text($r));
+    $st = site_db()->prepare('SELECT kind, ver, data FROM g18_vault WHERE user_id = ? ORDER BY kind'); $st->execute([(int)$u['id']]);
+    $o = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $k = (string)$row['kind'];
+        if (g18v_kind_ok($k) && g18v_reason($u, $k) === '') $o[$k] = ['ver' => (int)$row['ver'], 'data' => (string)$row['data']];
+    }
+    return $o;
+}
+
+/**
  * Ein anderer eigener Block (kürzester) – nur zur Prüfung im Browser, dass beim ersten Anlegen eines Bereichs dasselbe Tresor-Passwort
  * benutzt wird (und für dasselbe Salz). Nur Chiffretext der eigenen Person, nur mit offenem Tor UND nur aus Bereichen, deren eigenes Tor
  * (samt Einwilligung) gerade offen ist – ein Block einer Funktion ohne (Web-)Einwilligung verlässt den Server nie (Review E2).
@@ -141,6 +202,7 @@ function g18v_put(?array $u, string $kind, int $base, string $b64, string $devic
 function g18v_delete(?array $u, array $kinds = []): int {
     if (!$u || empty($u['id']) || !empty($u['preview'])) throw new G18Error(g18_reason_text(!$u || empty($u['id']) ? 'login' : 'vorschau'));
     $n = g18v_wipe((int)$u['id'], $kinds);
+    if (!$kinds) g18v_lock_bump((int)$u['id']);   // ganzer Tresor weg → gespeicherte Schlüssel in allen Browsern verwerfen
     g18_log('Tresor gelöscht', $u, $kinds ? implode(',', $kinds) : 'alle');
     return $n;
 }
@@ -242,12 +304,37 @@ function g18v_card_html(string $kind, array $st): string {
         . '<button type="submit" class="btn btn-gold">🔓 Entsperren</button></div>'
         . '<p class="g18-small">Empfehlung: dasselbe Passwort wie für den Abgleich in VRC Nexus – dann lesen App und Webseite dieselben Daten.</p>'
         . '<p class="g18-small g18v-new" hidden>Neuer Tresor: mindestens 10 Zeichen. Das Passwort wird nirgends gespeichert.</p>'
-        . '<progress class="g18v-prog" max="1" value="0" hidden></progress></form>'
+        . '<progress class="g18v-prog" max="1" value="0" hidden></progress>'
+        . '<div class="g18v-foreign" hidden><p class="g18-msg g18-warn">Dieser Bereich ist noch mit einem anderen Passwort verschlüsselt. Gib es oben ein – der Bereich wird dann mit deinem Tresor-Schlüssel neu verschlüsselt (nichts wird gelöscht).</p>'
+        . '<button type="button" class="btn btn-sm" data-g18v="drop">🗑 Nur diesen Bereich löschen</button></div></form>'
         . '<div class="g18v-edit" hidden><div class="g18v-settings"></div><ul class="g18-list g18v-items"></ul>'
         . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18v="add"></button>'
         . '<button type="button" class="btn btn-sm btn-gold" data-g18v="save">💾 Verschlüsselt speichern</button>'
-        . '<button type="button" class="btn btn-sm" data-g18v="lock">🔒 Sperren</button></div></div>'
+        . '<button type="button" class="btn btn-sm" data-g18v="lock">🔒 Jetzt sperren</button></div></div>'
         . '<p class="g18-small g18v-status" role="status" aria-live="polite"></p></section>';
+}
+
+/**
+ * Tresor-Leiste (jede Seite hinter dem Tor): Zustand (gesperrt / offen bis … / dauerhaft offen), „🔒 Jetzt sperren“ und – wo entsperrt werden kann
+ * ($unlock) – die Wahl der Offen-Dauer. „Dauerhaft offen (dieses Gerät)“ nur mit dem Recht G18V_PERM_DAUER (der Browser prüft das Flag aus
+ * data-g18v-cfg bei jedem Aufruf und alle 30 s erneut über act=ping). Texte stehen im DOM (Übersetzung), das Skript schaltet nur sichtbar/unsichtbar.
+ */
+function g18v_bar_html(?array $u, bool $unlock): string {
+    $dauer = g18v_dauer_allowed($u);
+    $h = '<section class="panel sz-xl g18v-bar" data-g18v-bar data-g18v-cfg="' . g18v_cfg_attr($u) . '" aria-labelledby="g18vb"><div class="g18-row">'
+        . '<h2 id="g18vb" class="g18v-bar-h">🔐 <span>Tresor</span></h2>'
+        . '<p class="g18v-bar-state" role="status" aria-live="polite">'
+        . '<span data-g18v-state="locked">🔒 <span>Gesperrt</span></span>'
+        . '<span data-g18v-state="open" hidden>🔓 <span>Offen bis</span> <time data-g18v-until></time></span>'
+        . '<span data-g18v-state="dauer" hidden>🔓 <span>Dauerhaft offen (dieses Gerät)</span></span></p>';
+    if ($unlock) {
+        $h .= '<fieldset class="g18v-mode"><legend>Nach dem Entsperren offen lassen</legend>'
+            . '<label class="g18-check"><input type="radio" name="g18v_mode" value="2h" checked> <span>2 Stunden</span></label>'
+            . ($dauer ? '<label class="g18-check"><input type="radio" name="g18v_mode" value="dauer"> <span>Dauerhaft offen (dieses Gerät)</span></label>' : '')
+            . '</fieldset>';
+    }
+    return $h . '<button type="button" class="btn btn-sm" data-g18v-lockall>🔒 Jetzt sperren</button></div>'
+        . '<p class="g18-small">Ein Passwort öffnet alle Bereiche. Not-Aus, Ein-Klick-Privat, Abmelden, Ausschalten und „Jetzt sperren“ sperren sofort.</p></section>';
 }
 
 /** Tresor verwalten: Stand je Bereich (ohne Inhalt), verschlüsselter Export, alles löschen */

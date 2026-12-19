@@ -188,20 +188,106 @@ $pg = g18_render_shell(['me' => $uA, 's' => 'grenzen']);
 t(str_contains($pg, 'data-g18v-kind="limits"') && str_contains($pg, 'assets/js/g18-crypto.js') && str_contains($pg, 'assets/js/g18-vault.js') && str_contains($pg, '[[Platzhalter: vault_limits')
   && str_contains($pg, G18_TEXT_CORE['vault_intro']['de']), 'Grenzen-Seite: Tresor-Gerüst, Skripte, Grok-Platzhalter, Schutzsatz vom Code');
 $pf = g18_render_shell(['me' => $uA, 's' => 'fantasie']);
-t(str_contains($pf, 'Einwilligen') && !str_contains($pf, 'data-g18v-kind'), 'Fantasien ohne Einwilligung → Einwilligungs-Karte, kein Tresor');
+t((str_contains($pf, 'Einwilligen') || str_contains($pf, 'Allem zustimmen')) && !str_contains($pf, 'data-g18v-kind'), 'Fantasien ohne Einwilligung → Einwilligung (Karte bzw. Sammel-Seite), kein Tresor');
 $ps = g18_render_shell(['me' => $uA, 's' => 'sicherheit']);
 t(str_contains($ps, 'data-g18v-kind="block"') && str_contains($ps, 'value="g18v_export"') && str_contains($ps, 'value="g18v_wipe"'), 'Sicherheit: Sperrliste + Tresor verwalten (Export, Löschen)');
 $po = g18_render_shell(['me' => $uA, 's' => 'overview']);
 t(!str_contains($po, 'g18-crypto.js'), 'Tresor-Skripte nur auf Tresor-Seiten');
 t(!preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $pg . $ps) && !preg_match('/\son[a-z]+\s*=/i', $pg . $ps), 'kein Inline-Skript (strenge CSP)');
-$uN = $as($N); t(!str_contains(g18_render_shell(['me' => $uN, 's' => 'grenzen']), 'data-g18v'), 'ohne Tor: kein Tresor-Gerüst');
+$uN = $as($N); $pn = g18_render_shell(['me' => $uN, 's' => 'grenzen']);
+t(!str_contains($pn, 'data-g18v-kind') && !str_contains($pn, 'data-g18v-bar') && str_contains($pn, G18_LOCK_SIGNAL) && str_contains($pn, 'assets/js/g18-tresor.js'), 'ohne Tor: kein Tresor-Gerüst, stattdessen Sperr-Signal (Browser verwirft den gespeicherten Schlüssel)');
 $jsv = (string)file_get_contents($root . '/assets/js/g18-vault.js') . (string)file_get_contents($root . '/assets/js/g18-crypto.js');
 t(!preg_match('/localStorage|sessionStorage|indexedDB|\.innerHTML\s*=|insertAdjacentHTML|eval\(|new Function/', $jsv), 'Browser-Code: kein Web-Speicher, kein innerHTML/eval');
+$jst = (string)file_get_contents($root . '/assets/js/g18-tresor.js');
+t(str_contains($jst, 'indexedDB.open(') && !preg_match('/localStorage|sessionStorage|document\.cookie|\.innerHTML\s*=|insertAdjacentHTML|eval\(|new Function|exportKey|importKey/', $jst)
+  && str_contains($jst, 'kr.snapshot()') && !str_contains($jst, G18_DISPLAY), 'g18-tresor.js: nur IndexedDB mit dem Schlüsselbund (CryptoKey), kein localStorage/sessionStorage/Cookie, kein Export von Schlüsseln');
+$jsc = (string)file_get_contents($root . '/assets/js/g18-crypto.js');
+t(str_contains($jsc, "k.extractable !== false") && preg_match("/importKey\('raw', raw, \{ name: 'AES-GCM' \}, false,/", $jsc) === 1, 'Tresor-Schlüssel nie exportierbar (Ableiten und Zurückholen prüfen es)');
+t(str_contains($jst, "'g18_optout', 'g18v_wipe', 'a94_private_on'") && str_contains($jst, 'BroadcastChannel') && str_contains($jst, "act: 'ping'") && str_contains($jst, 'r.bind !== cfg.bind')
+  && str_contains($jst, "lock('recht')") && str_contains($jst, "lock('ablauf')") && str_contains($jst, "if (cfg.lock) { lock('tor'); return; }"), 'g18-tresor.js: Sperren bei Ausschalten/Tresor löschen/Privat, alle Tabs, Bindung/Recht je Abfrage, Ablauf, Sperr-Signal');
 t(!str_contains($jsv, G18_DISPLAY), 'öffentliche Skripte ohne Anzeigenamen');
 $g18p = (string)file_get_contents($root . '/g18.php');
 t((bool)preg_match("/case 'g18v_wipe':.*?'LÖSCHEN'.*?g18v_delete\(\\\$me, \[\]\)/s", $g18p), 'g18.php: Tresor löschen nur mit Haken + „LÖSCHEN“');
 $sw = (string)file_get_contents($root . '/sw.js');
 t((bool)preg_match('#/\\\\/g18\[\^/\]\*\$/#', $sw) && preg_match('#^/g18[^/]*$#', '/g18api.php') === 1, 'Service-Worker fasst g18api.php nie an');
+
+// ---------- EIN Tresor für alles, Offen-Dauer, Recht „dauerhaft offen“ (Besitzerin 2026-12-19) ----------
+$uA = $as($A);
+g18_consent_set($uA, 'fantasie', true);
+$db->prepare('DELETE FROM g18_vault WHERE user_id = ?')->execute([$A]);
+$bl = $blk(); $bf = $blk(); $bt = $blk();
+g18v_put($uA, 'limits', 0, $bl); g18v_put($uA, 'fantasy', 0, $bf);
+$db->prepare('INSERT INTO g18_vault (user_id, kind, ver, data, updated, device) VALUES (?, ?, 3, ?, 1, ?)')->execute([$A, 'trust', $bt, 'app']);   // z. B. von der App, ohne Web-Einwilligung
+$all = g18v_all($uA);
+t(array_keys($all) === ['fantasy', 'limits'] && $all['limits'] === ['ver' => 1, 'data' => $bl] && !isset($all['trust']), 'act=all: alle eigenen Blöcke der offenen Bereiche – ohne Einwilligung („trust“) verlässt nichts den Server');
+$uB = $as($B); g18_optin_set($uB, true, true);
+t(!array_intersect(array_column(g18v_all($uB), 'data'), [$bl, $bf, $bt]), 'act=all: nie Blöcke anderer Konten');
+$uN = $as($N); t(throws(fn() => g18v_all($uN)) && throws(fn() => g18v_all(null)), 'act=all: ohne Tor abgelehnt');
+$uA = $as($A);
+// Umstellung (Migration A) läuft im Browser über g18v_put mit Version: nur der neu verschlüsselte Block ersetzt den alten, ein veralteter Stand nie
+$nb = $blk();
+t(g18v_put($uA, 'fantasy', 1, $nb)['ok'] && g18v_row($A, 'fantasy')['data'] === $nb && !g18v_put($uA, 'fantasy', 1, $blk())['ok'] && g18v_row($A, 'fantasy')['data'] === $nb
+  && g18v_row($A, 'limits')['data'] === $bl && g18v_row($A, 'trust')['data'] === $bt, 'Umstellung: neu verschlüsselter Block nur über die Version, alles andere bleibt unverändert (kein Datenverlust)');
+$api = (string)file_get_contents($root . '/g18api.php');
+t(preg_match("/case 'all':\s*if \(\(\\\$why = g18_gate\(\\\$me\)\) !== ''\) g18api_out\(403/", $api) === 1 && str_contains($api, "'blocks' => (object)g18v_all(\$me)")
+  && preg_match("/case 'ping':.*?g18v_client_cfg\(\\\$me\)/s", $api) === 1, 'g18api.php: act=all hinter dem Tor, ping liefert Bindung + Recht');
+
+// Bindung des gespeicherten Schlüssels
+$b0 = g18v_bind($uA);
+t(strlen($b0) === 32 && g18v_bind($uA) === $b0 && g18v_bind(null) === '' && g18v_bind($pv) === '', 'Bindung: fest je Anmeldung, leer ohne Anmeldung/in der Vorschau');
+$_SESSION['auth']['sid'] = 'sid-neu' . $A; $b1 = g18v_bind($uA);
+t($b1 !== $b0, 'Abmelden/neu anmelden (andere Sitzung) → andere Bindung → Schlüssel verworfen');
+g18v_delete($uA, ['block']); $b2 = g18v_bind($uA);
+t($b2 === $b1, 'einen Bereich löschen ändert die Bindung nicht');
+$cnt = count(g18v_meta($A)); g18v_lock_bump($A); $b3 = g18v_bind($uA);
+t($b3 !== $b2 && count(g18v_meta($A)) === $cnt, '„Sperren“-Zähler: neue Bindung, keine Daten gelöscht');
+a94_private_set($vaA, true, 'test'); $b4 = g18v_bind($uA); a94_private_set($vaA, false, 'test');
+t($b4 !== $b3 && g18v_bind($uA) === $b4, 'Ein-Klick-Privat (auch über die App, je VRChat-Konto) → neue Bindung (Privat aus öffnet ihn nicht wieder)');
+set_setting(G18V_PANIC_EPOCH, bin2hex(random_bytes(8))); $b5 = g18v_bind($uA);
+t($b5 !== $b4, 'Not-Aus-Zähler → neue Bindung für alle (auch die Besitzerin)');
+$bls = (string)file_get_contents($root . '/inc/modules/botlink.php');
+t((bool)preg_match("/function botlink_nsfw_set.*?if \(!\\\$on\) set_setting\('g18v_panic_epoch', bin2hex\(random_bytes/s", $bls) && G18V_PANIC_EPOCH === 'g18v_panic_epoch', 'Not-Aus einschalten (botlink_nsfw_set, eine Stelle für Webseite/App/Bot) würfelt den Not-Aus-Zähler');
+g18_optin_set($uA, false); $b6 = g18_optin_on($A) ? '' : g18v_bind($uA);
+g18_optin_set($uA, true, true);
+t($b6 !== $b5 && g18v_bind($uA) === $b6, 'Ausschalten (Opt-out) → neue Bindung');
+g18v_delete($uA); $b7 = g18v_bind($uA);
+t($b7 !== $b6, 'ganzen Tresor löschen → neue Bindung');
+require_once $root . '/inc/modules/adult94.php';
+a94_delete($A, '', 'test'); g18_optin_set($uA, true, true);
+t(g18v_bind($uA) !== $b7, '„alle 18+-Daten löschen“ (daten18.php) → neue Bindung');
+$vaA = $mkv($A); $uA = $as($A); g18_optin_set($uA, true, true);
+
+// Einstellungen für den Browser + Recht „dauerhaft offen“
+$cfg = g18v_client_cfg($uA);
+t($cfg['v'] === 1 && $cfg['uid'] === $A && $cfg['bind'] === g18v_bind($uA) && $cfg['ttl'] === 7200 && $cfg['dauer'] === false && empty($cfg['lock']), 'Browser-Einstellungen: Konto, Bindung, 2 Stunden, ohne Recht nicht dauerhaft');
+t(g18v_client_cfg($uN = $as($N)) === ['v' => 1, 'lock' => 1] && g18v_client_cfg(null) === ['v' => 1, 'lock' => 1], 'ohne Tor: nur Sperr-Signal');
+$uA = $as($A);
+roles_set_perms(user_load($owner), $R, [G18_PERM, G18V_PERM_DAUER]);
+t(g18v_dauer_allowed($uA) && g18v_client_cfg($uA)['dauer'] === true, 'Recht vergeben → „dauerhaft offen“ erlaubt');
+$pd = g18_render_shell(['me' => $uA, 's' => 'grenzen']);
+t(str_contains($pd, 'name="g18v_mode" value="dauer"') && str_contains($pd, 'name="g18v_mode" value="2h" checked'), 'mit Recht: Wahl „Dauerhaft offen (dieses Gerät)“ neben 2 Stunden (Standard 2 h)');
+set_setting('discord_nsfw_off', '1');
+t(!g18v_dauer_allowed($uA) && g18v_client_cfg($uA) === ['v' => 1, 'lock' => 1], 'Not-Aus: kein „dauerhaft“, Sperr-Signal');
+set_setting('discord_nsfw_off', '');
+roles_set_perms(user_load($owner), $R, [G18_PERM]);
+t(!g18v_dauer_allowed($uA) && g18v_client_cfg($uA)['dauer'] === false, 'Recht entzogen → beim nächsten Aufruf/Ping „dauer: false“ → Browser verwirft den Schlüssel');
+$pg2 = g18_render_shell(['me' => $uA, 's' => 'grenzen']);
+t(!str_contains($pg2, 'value="dauer"') && str_contains($pg2, 'data-g18v-lockall') && str_contains($pg2, 'Jetzt sperren') && str_contains($pg2, 'data-g18v-cfg="{&quot;v&quot;:1,&quot;uid&quot;:' . $A), 'ohne Recht: nur 2 Stunden; „Jetzt sperren“; Einstellungen maskiert in der Seite');
+t(strpos($pg2, 'g18-crypto.js') < strpos($pg2, 'g18-tresor.js') && strpos($pg2, 'g18-tresor.js') < strpos($pg2, 'g18-vault.js') && substr_count($pg2, 'g18-tresor.js') === 1, 'Skript-Reihenfolge: Verschlüsselung → EIN Tresor → Bereich');
+$uO = $as($owner);
+t(g18v_dauer_allowed($uO), 'Besitzerin: „dauerhaft offen“ immer erlaubt');
+$uA = $as($A);
+$po2 = g18_render_shell(['me' => $uA, 's' => 'overview']);
+t(str_contains($po2, 'g18-tresor.js') && !str_contains($po2, 'g18-crypto.js') && str_contains($po2, 'data-g18v-bar') && !str_contains($po2, 'name="g18v_mode"'), 'Übersicht: Tresor-Leiste mit „Jetzt sperren“ (ohne Entsperren/Dauer-Wahl)');
+$neu = g18_render_neutral('panik') . g18_render_optin();
+t(substr_count($neu, G18_LOCK_SIGNAL) === 2 && substr_count($neu, 'assets/js/g18-tresor.js') === 2 && !str_contains($neu, G18_DISPLAY), 'neutrale Seite + Opt-in: Sperr-Signal (Schlüssel löschen, alle Tabs), kein Anzeigename');
+$pk = g18_render_shell(['me' => $uA, 's' => 'grenzen']);
+t(str_contains($pk, 'data-g18v="drop"') && str_contains($pk, 'g18v-foreign'), 'Bereich mit anderem Passwort: Hinweis + „Nur diesen Bereich löschen“ (Übernahme mit altem Passwort, nie automatisch gelöscht)');
+$node2 = trim((string)@shell_exec('command -v node 2>/dev/null'));
+if ($node2 !== '') {
+    exec(escapeshellarg($node2) . ' ' . escapeshellarg($root . '/tools/tests/g18_tresor_test.js') . ' 2>&1', $out2, $rc2);
+    t($rc2 === 0, 'EIN Tresor (Node): Ablauf 2 h, dauerhaft nur mit Recht, Bindung, ein Passwort für alle Salze, Umstellung/Übernahme ohne Datenverlust, nur nicht exportierbare Schlüssel' . ($rc2 ? "\n" . implode("\n", array_slice($out2, -8)) : ''));
+}
 
 // ---------- Wörterbuch / Verbotsliste ----------
 $pubDict = (string)file_get_contents($root . '/assets/js/site-dict.js');

@@ -1,18 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Ghost18 – Tresor-Ansicht (g18.php, Bereiche mit data-g18v-kind). Verschlüsselung: assets/js/g18-crypto.js; Server: g18api.php (nur Chiffretext).
-   Ablauf: Block holen → mit Passwort entsperren (Schlüssel nur im Speicher, Passwort-Felder werden sofort geleert) → Einträge bearbeiten →
-   verschlüsselt speichern (Version als Grundlage; Konflikt → zusammenführen und erneut speichern).
-   Sperren leert Schlüssel und Ansicht – auch beim Verlassen der Seite und sobald das Tor zufällt (Abfrage alle 30 s, z. B. Not-Aus).
-   Keine Inhalte im Web-Speicher des Browsers (weder lokal noch Sitzung noch Datenbank). Alle Texte kommen als Text in das DOM (textContent/value), nie als HTML.
+/* Ghost18 – Tresor-Ansicht (g18.php, Bereiche mit data-g18v-kind). Verschlüsselung: assets/js/g18-crypto.js; EIN Tresor: assets/js/g18-tresor.js
+   (gemeinsamer Schlüsselbund, Offen-Dauer, Sperren); Server: g18api.php (nur Chiffretext).
+   Ablauf: Block holen → mit EINEM Passwort entsperren (öffnet alle Bereiche zugleich; Passwort-Felder werden sofort geleert) → Einträge bearbeiten →
+   verschlüsselt speichern (Version als Grundlage; Konflikt → zusammenführen und erneut speichern). Ein Bereich mit einem anderen (alten) Passwort
+   fragt nach diesem und wird dann mit dem Tresor-Schlüssel neu verschlüsselt – oder nur dieser Bereich wird gelöscht.
+   Sperren leert Ansicht und Schlüssel (g18t:lock) – „Jetzt sperren“, Ablauf, Tor zu (Abfrage alle 30 s in g18-tresor.js, z. B. Not-Aus).
+   Keine Inhalte im Web-Speicher des Browsers (nur der nicht exportierbare Schlüssel, in g18-tresor.js). Alle Texte kommen als Text in das DOM (textContent/value), nie als HTML.
    E4: andere Skripte der Seite (g18-toys.js) bekommen den entschlüsselten Stand eines Bereichs nur im Speicher über das Ereignis „g18v:doc“
    (detail: kind, items – null nach dem Sperren) und können mit „g18v:add“ (detail: kind, item; Antwort in detail.result) einen Eintrag vorschlagen,
    der erst mit „Verschlüsselt speichern“ gespeichert wird. */
 (function () {
     'use strict';
-    var C = window.G18Crypto;
+    var C = window.G18Crypto, T = window.G18Tresor;
     var secs = Array.prototype.slice.call(document.querySelectorAll('[data-g18v-kind]'));
-    if (!C || !secs.length) return;
-    var kr = new C.Keyring();
+    if (!C || !T || !T.kr || !secs.length) return;
+    var kr = T.kr;
     var UID = /^usr_[0-9a-f-]{36}$/i;
     var URLRX = /^https:\/\/[^\s<>"']{3,300}$/;
     var meta = document.querySelector('meta[name="csrf-token"]'), token = meta ? meta.getAttribute('content') : '';
@@ -25,7 +27,7 @@
             return r.json().catch(function () { return { ok: false, error: 'Anfrage abgelehnt (' + r.status + ').' }; }).then(function (j) { j.status = r.status; return j; });
         });
     }
-    function closed() { lockAll(); window.location.reload(); }   // Tor zu → neu laden, der Server zeigt die neutrale Seite
+    function closed() { T.closed(); }   // Tor zu → sperren, neu laden, der Server zeigt die neutrale Seite
     function getPath(o, k) { return k.split('.').reduce(function (a, p) { return a && typeof a === 'object' ? a[p] : undefined; }, o); }
     function setPath(o, k, v) { var p = k.split('.'), i; for (i = 0; i < p.length - 1; i++) { if (!o[p[i]] || typeof o[p[i]] !== 'object') o[p[i]] = {}; o = o[p[i]]; } o[p[i]] = v; }
     function rid(prefix) { var b = new Uint8Array(4); crypto.getRandomValues(b); return prefix + C.hex(b); }
@@ -43,17 +45,19 @@
         this.form = root.querySelector('[data-g18v-lock]'); this.edit = root.querySelector('.g18v-edit');
         this.list = root.querySelector('.g18v-items'); this.sets = root.querySelector('.g18v-settings');
         this.status = root.querySelector('.g18v-status'); this.prog = root.querySelector('.g18v-prog');
-        this.ver = 0; this.data = ''; this.probe = ''; this.doc = null; this.busy = false;
-        var self = this, add = root.querySelector('[data-g18v="add"]');
+        this.ver = 0; this.data = ''; this.probe = ''; this.doc = null; this.busy = false; this.foreignBox = root.querySelector('.g18v-foreign');
+        var self = this, add = root.querySelector('[data-g18v="add"]'), drop = root.querySelector('[data-g18v="drop"]');
         if (add) add.textContent = this.schema.add || '+';
         this.form.addEventListener('submit', function (ev) { ev.preventDefault(); self.unlock(); });
         root.querySelector('[data-g18v="save"]').addEventListener('click', function () { self.save(); });
-        root.querySelector('[data-g18v="lock"]').addEventListener('click', lockAll);
+        root.querySelector('[data-g18v="lock"]').addEventListener('click', function () { T.lock('knopf'); });
         if (add) add.addEventListener('click', function () { self.addItem(); });
+        if (drop) drop.addEventListener('click', function () { self.drop(); });
         this.load();
     }
     Sec.prototype.say = function (t) { this.status.textContent = t || ''; };
-    Sec.prototype.isNew = function () { return !this.data && !this.probe; };
+    Sec.prototype.isNew = function () { return !this.data && !this.probe && !T.unlocked(); };
+    Sec.prototype.foreign = function (on) { if (this.foreignBox) this.foreignBox.hidden = !on; if (on) this.root.querySelectorAll('.g18v-new').forEach(function (x) { x.hidden = true; }); };
     Sec.prototype.showNew = function () { var n = this.isNew(); this.root.querySelectorAll('.g18v-new').forEach(function (x) { x.hidden = !n; }); };
     Sec.prototype.load = function () {
         var self = this;
@@ -63,7 +67,36 @@
             self.ver = r.ver | 0; self.data = r.data || ''; self.probe = r.probe || '';
             self.showNew();
             self.say(self.data ? 'Verschlüsselt gespeichert (Version ' + self.ver + ').' : 'Noch leer.');
+            if (T.unlocked()) return self.open();   // Tresor schon offen (gespeicherter Schlüssel oder anderer Bereich)
         }, function () { self.say('Keine Verbindung.'); });
+    };
+    /** mit dem offenen Tresor öffnen (ohne Passwort); Block mit anderem Passwort → Hinweis + Passwort-Feld bleibt */
+    Sec.prototype.open = function () {
+        var self = this;
+        if (!T.unlocked() || this.doc) return Promise.resolve();
+        var b = T.blocks && T.blocks[this.kind];
+        if (b && b.data && (b.ver | 0) >= this.ver) { this.ver = b.ver | 0; this.data = b.data; }   // nach dem Entsperren evtl. neu verschlüsselt
+        if (this.data && !kr.knows(this.data)) { this.foreign(true); this.form.hidden = false; this.say('Anderes Passwort für diesen Bereich.'); return Promise.resolve(); }
+        this.foreign(false);
+        return (this.data ? kr.open(this.data).then(function (d) { return C.checkDoc(d, self.kind); }) : Promise.resolve(C.empty(this.kind)))
+            .then(function (doc) {
+                if (!T.unlocked()) return;
+                self.doc = doc; self.render(); share(self.kind, doc); self.form.hidden = true; self.edit.hidden = false;
+                self.say('Entsperrt – ein Passwort für alle Bereiche.');
+            }, function (e) { self.say(e.message || 'Öffnen fehlgeschlagen.'); });
+    };
+    /** nur diesen Bereich löschen (z. B. altes Passwort vergessen) – mit Rückfrage */
+    Sec.prototype.drop = function () {
+        var self = this;
+        if (this.busy || !window.confirm('Diesen Bereich unwiderruflich löschen? Die übrigen Bereiche bleiben.')) return;
+        this.busy = true;
+        api('POST', { act: 'g18v_del', kind: this.kind }).then(function (r) {
+            if (!r.ok) throw new Error(r.error || 'Löschen fehlgeschlagen.');
+            self.ver = 0; self.data = ''; self.probe = ''; if (T.blocks) delete T.blocks[self.kind];
+            self.foreign(false); self.say('Bereich gelöscht.');
+            self.busy = false;
+            return self.open();
+        }).catch(function (e) { self.busy = false; self.say(e.message || 'Löschen fehlgeschlagen.'); });
     };
     Sec.prototype.unlock = function () {
         var self = this, pw = this.form.elements.pw.value, pw2 = this.form.elements.pw2.value;
@@ -74,12 +107,13 @@
         }
         this.form.elements.pw.value = ''; this.form.elements.pw2.value = '';
         this.busy = true; this.prog.hidden = false; this.prog.value = 0; this.say('Schlüssel wird berechnet …');
-        var blobs = [this.data || this.probe].filter(Boolean);
-        var p = kr.unlocked() && (!blobs.length || kr.knows(blobs[0])) ? Promise.resolve() : (kr.clear(), kr.unlock(pw, blobs, function (x) { self.prog.value = x; }));
+        var prog = function (x) { self.prog.value = x; }, p;
+        if (!T.unlocked()) p = T.unlock(pw, pw2, prog).then(function (r) { if (r.migrated) self.say('Entsperrt – ' + r.migrated + ' Bereich(e) auf den gemeinsamen Schlüssel umgestellt.'); });   // öffnet alle Bereiche (g18t:open)
+        else if (this.data && !kr.knows(this.data)) {   // anderes (altes) Passwort: übernehmen, nie löschen
+            p = T.adopt(this.kind, pw, prog, { ver: this.ver, data: this.data }).then(function (nb) { self.ver = nb.ver | 0; self.data = nb.data; return self.open(); });
+        } else p = this.open();
         pw = pw2 = '';
-        return p.then(function () { return self.data ? kr.open(self.data).then(function (d) { return C.checkDoc(d, self.kind); }) : C.empty(self.kind); })
-            .then(function (doc) { self.doc = doc; self.render(); share(self.kind, doc); self.form.hidden = true; self.edit.hidden = false; self.say('Entsperrt – nur in diesem Tab, bis du sperrst oder die Seite verlässt.'); })
-            .catch(function (e) { kr.clear(); self.say(e.message || 'Entsperren fehlgeschlagen.'); })
+        return p.catch(function (e) { self.say(e.message || 'Entsperren fehlgeschlagen.'); })
             .then(function () { self.busy = false; self.prog.hidden = true; });
     };
 
@@ -194,7 +228,7 @@
     };
     Sec.prototype.save = function () {
         var self = this;
-        if (!kr.unlocked() || !this.doc || this.busy) return;
+        if (!T.unlocked() || !this.doc || this.busy) return;
         var c = this.collect();
         if (c.errors.length) return this.say(c.errors.join(' '));
         this.busy = true; this.say('Wird verschlüsselt …');
@@ -208,6 +242,7 @@
         if (this.doc) share(this.kind, null);
         this.doc = null; this.sets.textContent = ''; this.list.textContent = '';
         this.edit.hidden = true; this.form.hidden = false; this.form.elements.pw.value = ''; this.form.elements.pw2.value = '';
+        this.foreign(false); this.showNew();
         this.say('Gesperrt.');
     };
 
@@ -216,16 +251,14 @@
     document.addEventListener('g18v:add', function (ev) {
         var d = ev.detail || {}, sec = all.filter(function (x) { return x.kind === d.kind; })[0];
         if (!sec) { d.result = 'missing'; return; }
-        if (!kr.unlocked() || !sec.doc) { d.result = 'locked'; return; }
+        if (!T.unlocked() || !sec.doc) { d.result = 'locked'; return; }
         if (sec.list.children.length >= (sec.schema.max || 50)) { d.result = 'full'; return; }
         var li = sec.itemRow(d.item || {}); sec.list.appendChild(li);
         sec.say('Eintrag hinzugefügt – zum Behalten „Verschlüsselt speichern“.');
         d.result = 'added';
     });
-    function lockAll() { kr.clear(); all.forEach(function (s) { s.lock(); }); }
-    window.addEventListener('pagehide', lockAll);
-    // Tor noch offen? (Not-Aus, Privat, Ausschalten auf einem anderen Gerät …) – sonst sofort sperren und neutral neu laden
-    setInterval(function () {
-        api('GET', { act: 'ping' }).then(function (r) { if (!r.ok && r.status === 403) closed(); }, function () { /* offline: nichts entschlüsseln lassen */ if (kr.unlocked()) lockAll(); });
-    }, 30000);
+    // EIN Tresor: entsperrt/wiederhergestellt → alle Bereiche öffnen; gesperrt (Knopf, Ablauf, anderer Tab, Tor zu, offline) → alle Ansichten leeren
+    document.addEventListener('g18t:open', function () { all.forEach(function (s) { s.open(); }); });
+    document.addEventListener('g18t:lock', function () { all.forEach(function (s) { s.lock(); }); });
+    if (T.unlocked()) all.forEach(function (s) { s.open(); });
 }());

@@ -340,6 +340,7 @@ function g18_optin_set(?array $u, bool $on, bool $adultOk = false): void {
             $db->commit();
         } catch (Throwable $e) { $db->rollBack(); throw $e; }
         g18r_end_all($uid, 'ausgeschaltet');   // E5: Fernsteuer-Freigaben enden, Live-Anmeldungen weg
+        g18v_lock_bump($uid);                  // EIN Tresor: gespeicherte Schlüssel in allen Browsern verwerfen
         g18_log('ausgeschaltet', $u, 'Opt-in, alle Einwilligungen und Tresor-Blöcke der Funktionen gelöscht');
         return;
     }
@@ -393,6 +394,48 @@ function g18_consent_set(?array $u, string $section, bool $on, string $device = 
         $db->commit();
     } catch (Throwable $e) { $db->rollBack(); throw $e; }
     g18_log('Einwilligung gegeben', $u, $section);
+}
+
+/** Funktionen mit Einwilligung (Reihenfolge der Seitenleiste) */
+function g18_consent_features(): array { return array_keys(array_filter(G18_SECTIONS, fn($d) => $d[3] === 'feature')); }
+
+/**
+ * Einwilligungen auf EINER Seite: genau die gewählten Funktionen einwilligen (nur bekannte mit Einwilligung, nur mit vollem Tor wie
+ * g18_consent_set). Nicht gewählte bleiben unverändert (kein Widerruf). Rückgabe: die gespeicherten Funktionen. Wirft G18Error.
+ */
+function g18_consent_set_many(?array $u, array $sections): array {
+    if (!$u || empty($u['id']) || !empty($u['preview'])) throw new G18Error(g18_reason_text(!$u || empty($u['id']) ? 'login' : 'vorschau'));
+    if (($r = g18_gate($u)) !== '') throw new G18Error(g18_reason_text($r));
+    $want = array_values(array_intersect(g18_consent_features(), array_map('strval', array_filter($sections, 'is_string'))));
+    foreach ($want as $s) g18_consent_set($u, $s, true);
+    return $want;
+}
+
+/** Seite „Einwilligungen“: alle offenen Funktionen untereinander, je ein Satz (consent_*), vorausgewählt, einzeln abwählbar, EIN Knopf */
+const G18_CONSENT_PAGE = 'einwilligungen';
+function g18_consent_page_html(int $uid, array $st, string $back = ''): string {
+    $have = g18_consent_list($uid);
+    $open = array_values(array_filter(g18_consent_features(), fn($s) => !isset($have[$s])));
+    $from = isset(G18_SECTIONS[$back]) && g18_needs_consent($back) ? $back : '';
+    $h = '<section class="panel sz-xl g18-consent" aria-labelledby="g18ca"><h2 id="g18ca">'
+        . ($from !== '' ? '<span aria-hidden="true">' . G18_SECTIONS[$from][1] . '</span> <span>' . e(G18_SECTIONS[$from][2]) . '</span> · <span>Einwilligung nötig</span>' : '✅ <span>Einwilligungen</span>')
+        . '</h2><p>' . g18_text_html('consent_intro', $st) . '</p>';
+    if (!$open) return $h . '<p class="g18-small">Du hast allen Funktionen zugestimmt. Widerrufen geht in der Übersicht – einzeln, jederzeit.</p></section>';
+    $h .= '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_consent_all">'
+        . '<input type="hidden" name="s" value="' . e($from) . '">'
+        . '<fieldset class="g18-consent-all"><legend>Funktionen – abwählen, was du nicht willst</legend><ul class="g18-list">';
+    foreach ($open as $s) {
+        [, $ic, $name] = G18_SECTIONS[$s];
+        $h .= '<li><label class="g18-check"><input type="checkbox" name="f[]" value="' . e($s) . '" checked> <span><b><span aria-hidden="true">' . $ic . '</span> '
+            . e($name) . '</b> – ' . g18_text_html('consent_' . $s, $st) . '</span></label></li>';
+    }
+    $h .= '</ul></fieldset><p class="g18-row"><button type="submit" class="btn btn-gold">Allem zustimmen</button></p>'
+        . '<p class="g18-small">Gespeichert wird nur, was angehakt ist. Abgewählte Funktionen fragen später einzeln nach; jede Einwilligung kannst du in der Übersicht einzeln widerrufen.</p></form>';
+    if ($have) {
+        $names = array_map(fn($s) => G18_SECTIONS[$s][2], array_keys($have));
+        $h .= '<p class="g18-small"><span>Bereits erteilt</span>: <span data-no-i18n>' . e(implode(', ', $names)) . '</span></p>';
+    }
+    return $h . '</section>';
 }
 
 // ---------------------------------------------------------------- Texte (Grok, nur Besitzerin)
@@ -522,7 +565,10 @@ function g18_html_head(string $title, string $icon = '🔞', bool $dict = false,
         . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>' . e($title) . '</title>';
     if (function_exists('emoji_favicon')) $h .= emoji_favicon($icon);
     foreach ($css as $c) $h .= '<link rel="stylesheet" href="assets/css/' . $c . '.css' . g18_asset_v('assets/css/' . $c . '.css') . '">';
-    foreach (array_values(array_unique(array_merge(['masonry', 'site-theme', 'g18'], $vault ? ['g18-crypto', 'g18-vault'] : [], $js))) as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
+    $list = array_values(array_unique(array_merge(['masonry', 'site-theme', 'g18'], $vault ? ['g18-crypto', 'g18-vault'] : [], $js)));
+    // EIN Tresor (g18-tresor.js) direkt nach der Verschlüsselung und vor den Seiten-Skripten, die ihn benutzen (alle „defer“ – Reihenfolge bleibt)
+    if (($i = array_search('g18-crypto', $list, true)) !== false) { $list = array_values(array_diff($list, ['g18-tresor'])); array_splice($list, $i + 1, 0, ['g18-tresor']); }
+    foreach ($list as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
     if (function_exists('site_i18n_tags')) $h .= site_i18n_tags();
     // eigenes Wörterbuch nur auf Seiten hinter dem Tor (nach site-dict.js, vor dem Start von site-i18n.js – alle „defer“, Reihenfolge bleibt)
     if ($dict) $h .= '<script src="g18.php?dict=1&amp;v=' . (int)@filemtime(G18_DICT_FILE) . '" defer></script>';
@@ -560,9 +606,12 @@ function g18_optout_form(): string {
         . '<button type="submit" class="btn btn-sm">⏻ Ghost18 ausschalten</button></form>';
 }
 
+/** Sperr-Signal für den Browser (Tor zu): assets/js/g18-tresor.js verwirft den gespeicherten Tresor-Schlüssel und sagt es den anderen Tabs */
+const G18_LOCK_SIGNAL = '<div hidden data-g18v-cfg="{&quot;v&quot;:1,&quot;lock&quot;:1}"></div>';
+
 /** neutrale Seite (kein Tor): nur Grund + Wege – nie Anzeigename, nie 18+-Inhalt, nie Anzahlen */
 function g18_render_neutral(string $why, bool $optedIn = false): string {
-    $h = g18_html_head(G18_SYS) . '<body class="g18-body g18-neutral"><main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
+    $h = g18_html_head(G18_SYS, '🔞', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
         . '<h1 id="g18t">🔞 ***</h1><p>' . e(g18_reason_text($why)) . '</p><p class="g18-row">';
     if ($why === 'login') $h .= '<a class="btn btn-gold" href="admin.php?next=g18.php">🔒 Anmelden</a>';
     elseif (in_array($why, ['zweifaktor', 'zweifaktor_anmeldung', 'sicherheit', 'passwort'], true)) $h .= '<a class="btn btn-gold" href="' . e(DR_2FA_SETUP) . '">🔐 Mein Konto</a>';
@@ -574,7 +623,7 @@ function g18_render_neutral(string $why, bool $optedIn = false): string {
 
 /** Opt-in (Konto-Tor bestanden, noch nicht eingeschaltet): neutral, mit Volljährigkeits-Bestätigung */
 function g18_render_optin(string $msg = ''): string {
-    return g18_html_head(G18_SYS) . '<body class="g18-body g18-neutral"><main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
+    return g18_html_head(G18_SYS, '🔞', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
         . '<h1 id="g18t">🔞 Ghost18</h1>'
         . ($msg !== '' ? '<p class="g18-msg" role="alert">' . e($msg) . '</p>' : '')
         . '<p>Dieser Bereich ist für dein Konto aus, bis du ihn selbst einschaltest.</p>'
@@ -725,7 +774,7 @@ function g18_render_shell(array $ctx): string {
     $s = (string)($ctx['s'] ?? 'overview');
     $owner = !empty($ctx['owner']) && acc18_is_owner($me);
     if ($s === 'texte' && !$owner) $s = 'overview';
-    if ($s !== 'texte' && !isset(G18_SECTIONS[$s])) $s = 'overview';
+    if ($s !== 'texte' && $s !== G18_CONSENT_PAGE && !isset(G18_SECTIONS[$s])) $s = 'overview';
     $st = g18_text_stored();
     $uid = (int)$me['id'];
     $more = g18_more_areas($me);
@@ -736,25 +785,29 @@ function g18_render_shell(array $ctx): string {
     $remote = $s === 'remote';   // E5: Fernsteuerung (Treiber + Live-Weg; Tresor nur für die Vertrauensliste, wenn „Vertrauen & Fürsorge“ eingewilligt)
     $vault = !$e3 && ((bool)g18v_kinds_of($s) || ($toys && g18_consent_has($uid, 'labor')) || ($remote && g18_consent_has($uid, 'remote') && g18_consent_has($uid, 'vertrauen')));
     $js = $remote ? ['g18-toys-core', 'g18-toys', 'g18-remote-core', 'g18-remote'] : ($toys ? ['g18-toys-core', 'g18-toys'] : ($e3 && in_array($s, ['profil', 'paar'], true) ? ['g18-crypto', 'g18-kink'] : []));
-    $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, $js) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
+    $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, array_merge($js, ['g18-tresor'])) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
         . g18_sidebar_html($s, $owner, $more, $rules) . '<main class="hs-main" id="main">';
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
     $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>🔞 ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
         . g18_private_html($uid) . g18_optout_form() . '</div></div>';
     if ($panic) $h .= '<p class="g18-msg g18-warn" role="alert">⚠ Der Not-Aus ist aktiv – alle anderen sind draußen, nur du (Besitzerin) bist noch drin.</p>';
     if (!empty($ctx['msg'])) $h .= '<p class="g18-msg" role="status">' . e((string)$ctx['msg']) . '</p>';
-    $h .= '<div class="g18-grid">';
+    $h .= '<div class="g18-grid">' . g18v_bar_html($me, $vault || in_array('g18-crypto', $js, true));   // EIN Tresor: Zustand, Offen-Dauer, „Jetzt sperren“
     if ($s === 'overview') $h .= g18_overview_html($me, $st, $owner, (array)($ctx['consents'] ?? []), $more, $rules, $panic);
     elseif ($s === 'zentrale') $h .= g18_zentrale_html($me, $st, $more, $rules);
     elseif ($s === 'texte') $h .= g18_editor_html($st, $ctx['preview'] ?? null, (string)($ctx['g'] ?? ''));
+    elseif ($s === G18_CONSENT_PAGE) $h .= g18_consent_page_html($uid, $st, (string)($ctx['back'] ?? ''));
     else {
         [, $ic, $name, $kind, $stage] = G18_SECTIONS[$s];
         if ($kind === 'feature' && !g18_consent_has($uid, $s)) {
             if ($toys || $remote) $h .= g18t_consent_bar_html($s, $me, $st);   // ALLES STOPPEN auch ohne Einwilligung
-            $h .= '<section class="panel sz-xl g18-consent" aria-labelledby="g18c"><h2 id="g18c"><span aria-hidden="true">' . $ic . '</span> <span>' . e($name) . '</span> · <span>Einwilligung nötig</span></h2>'
+            // Einwilligungen auf EINER Seite (Besitzerin 2026-12-19): solange noch keine gegeben ist, statt der Einzel-Karte die Liste aller Funktionen
+            if (!g18_consent_list($uid)) $h .= g18_consent_page_html($uid, $st, $s);
+            else $h .= '<section class="panel sz-xl g18-consent" aria-labelledby="g18c"><h2 id="g18c"><span aria-hidden="true">' . $ic . '</span> <span>' . e($name) . '</span> · <span>Einwilligung nötig</span></h2>'
                 . '<p>' . g18_text_html('consent_intro', $st) . '</p><p>' . g18_text_html('consent_' . $s, $st) . '</p>'
                 . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_consent"><input type="hidden" name="s" value="' . e($s) . '">'
-                . '<button type="submit" class="btn btn-gold">Einwilligen</button></form></section>';
+                . '<button type="submit" class="btn btn-gold">Einwilligen</button></form>'
+                . '<p class="g18-small"><a href="g18.php?s=' . G18_CONSENT_PAGE . '&amp;back=' . e(rawurlencode($s)) . '">Alle offenen Einwilligungen auf einer Seite</a></p></section>';
         } elseif ($toys) {
             $h .= g18t_section_html($s, $st, $me, g18t_panic());   // E4 Spielzeug im Browser
         } elseif ($e3) {
@@ -796,6 +849,7 @@ function g18_overview_html(array $me, array $st, bool $owner, array $consents, a
         . '<li><span class="g18-chip ok">✔ <span>Ein-Klick-Privat: aus</span></span></li></ul>'
         . '<p>' . g18_text_html('private_hint', $st) . '</p><p class="g18-row"><a class="btn btn-sm" href="daten18.php">🔒 Daten & Privat</a></p></section>';
     $h .= '<section class="panel sz-m" aria-labelledby="g18ci"><h3 id="g18ci">Einwilligungen</h3>';
+    if (count($consents) < count(g18_consent_features())) $h .= '<p class="g18-row"><a class="btn btn-sm" href="g18.php?s=' . G18_CONSENT_PAGE . '">✅ <span>Alle Einwilligungen auf einer Seite</span></a></p>';
     if (!$consents) $h .= '<p class="g18-small">Noch keine Einwilligung gegeben.</p>';
     else {
         $h .= '<ul class="g18-list">';

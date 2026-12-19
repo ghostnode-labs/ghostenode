@@ -1,18 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Ghost18 E3 – Ghost18Profil im Browser (g18.php?s=profil, ?s=paar). Verschlüsselung: assets/js/g18-crypto.js; Server: g18api.php (nur Chiffretext,
    außer der bewusst für den Abgleich freigegebenen Einträge).
-   Ablauf: Tresor entsperren (gleiches Passwort wie der übrige Tresor) → Kink-Profil (Bereich „kinks“) und eigener Schlüssel (Bereich „keys“) öffnen;
+   Ablauf: EIN Tresor (assets/js/g18-tresor.js, ein Passwort für alle Bereiche, Offen-Dauer, Sperren) → Kink-Profil (Bereich „kinks“) und eigener
+   Schlüssel (Bereich „keys“) öffnen – ist der Tresor schon offen, ohne Passwort; ein Bereich mit altem Passwort wird übernommen (neu verschlüsselt);
    fehlt der Schlüssel, entsteht hier ein neues ECDH-Schlüsselpaar – der private Teil nur verschlüsselt im Tresor, der öffentliche zum Server.
    Speichern: Tresor-Block → Abgleich-Kopie (nur Sichtbarkeit „match“) → je bekannter Person ein Ende-zu-Ende-Block („freunde“; fürs Paar zusätzlich
    „paar“ mit allen harten Grenzen). Leere Freigaben werden gelöscht (Widerruf). Nichts im Web-Speicher des Browsers; Texte nur als Text ins DOM.
-   Sperren leert Schlüssel und Ansicht – auch beim Verlassen der Seite und sobald das Tor zufällt (Abfrage alle 30 s, z. B. Not-Aus). */
+   Sperren leert Schlüssel und Ansicht (Ereignis g18t:lock) – auch beim Verlassen der Seite und sobald das Tor zufällt (Abfrage in g18-tresor.js). */
 (function () {
     'use strict';
-    var C = window.G18Crypto;
+    var C = window.G18Crypto, T = window.G18Tresor;
     var ed = document.querySelector('[data-g18k-editor]'), views = Array.prototype.slice.call(document.querySelectorAll('[data-g18k-view], [data-g18k-partner]'));
-    if (!C || (!ed && !views.length)) return;
+    if (!C || !T || !T.kr || (!ed && !views.length)) return;
     var meta = document.querySelector('meta[name="csrf-token"]'), token = meta ? meta.getAttribute('content') : '';
-    var kr = new C.Keyring(), priv = null, myPub = '', state = null, blocks = {};
+    var kr = T.kr, priv = null, myPub = '', state = null, blocks = {}, autos = [];
 
     function api(method, params) {
         var o = { method: method, credentials: 'same-origin', cache: 'no-store', headers: { 'X-CSRF-Token': token, 'Accept': 'application/json' } }, url = 'g18api.php';
@@ -24,7 +25,7 @@
     }
     function must(r) { if (r.status === 403 && r.why) { closed(); throw new Error('Zugang beendet.'); } if (!r.ok) throw new Error(r.error || 'Fehler.'); return r; }
     function el(tag, attrs, text) { var e = document.createElement(tag); Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); }); if (text !== undefined) e.textContent = text; return e; }
-    function closed() { lockAll(); window.location.reload(); }
+    function closed() { clearAll(); T.closed(); }
     /** Fingerabdruck zum Vergleichen außerhalb der Webseite (Review E3: gegen untergeschobene öffentliche Schlüssel) – im Browser berechnet */
     function fpShow(h) { return String(h || '').toUpperCase().replace(/(.{4})(?=.)/g, '$1 '); }
 
@@ -48,17 +49,25 @@
             });
         });
     }
-    /** Tresor entsperren (eine scrypt-Rechnung für alle Bereiche) + eigenen Schlüssel laden oder anlegen */
+    /** Bereiche mit anderem (altem) Passwort (kinks, keys) mit diesem Passwort übernehmen – neu verschlüsselt, nie gelöscht */
+    function adoptOld(pw, prog) {
+        var old = ['kinks', 'keys'].filter(function (k) { return blocks[k] && blocks[k].data && !kr.knows(blocks[k].data); });
+        if (!old.length) return Promise.resolve();
+        if (!pw) return Promise.reject(new Error('Dieser Bereich ist mit einem anderen Passwort verschlüsselt – bitte dieses Passwort eingeben.'));
+        return old.reduce(function (p, k) {
+            return p.then(function () { return T.adopt(k, pw, function (x) { if (prog) prog.value = x; }, blocks[k]).then(function (nb) { blocks[k] = { ver: nb.ver | 0, data: nb.data, probe: '' }; }); });
+        }, Promise.resolve());
+    }
+    /** EIN Tresor entsperren (öffnet alle Bereiche; schon offen → ohne Passwort) + eigenen Schlüssel laden oder anlegen */
     function unlock(pw, pw2, prog, allowNew) {
-        var blobs = [], seen = {};
-        ['kinks', 'keys'].forEach(function (k) { var b = blocks[k]; if (b) [b.data, b.probe].forEach(function (x) { if (x && !seen[x]) { seen[x] = 1; blobs.push(x); } }); });
-        if (!blobs.length) {
-            if (!allowNew) return Promise.reject(new Error('Noch kein Tresor – bitte zuerst im eigenen Ghost18Profil entsperren.'));
-            if (pw.length < 10) return Promise.reject(new Error('Bitte mindestens 10 Zeichen.'));
-            if (pw !== pw2) return Promise.reject(new Error('Die Passwörter stimmen nicht überein.'));
-        }
-        kr.clear();
-        return kr.unlock(pw, blobs, function (x) { if (prog) prog.value = x; }).then(function () {
+        var first;
+        if (T.unlocked()) first = Promise.resolve();
+        else if (!pw) return Promise.reject(new Error('Bitte Tresor-Passwort eingeben.'));
+        else first = T.unlock(pw, pw2, function (x) { if (prog) prog.value = x; }, { allowNew: !!allowNew }).then(function () {
+            // nach dem Entsperren evtl. auf den gemeinsamen Schlüssel umgestellt → aktuellen Stand übernehmen
+            ['kinks', 'keys'].forEach(function (k) { var b = T.blocks[k]; if (b && b.data) blocks[k] = { ver: b.ver | 0, data: b.data, probe: '' }; });
+        });
+        return first.then(function () { return adoptOld(pw, prog); }).then(function () {
             var kb = blocks.keys;
             if (kb && kb.data) return kr.open(kb.data).then(function (d) {
                 d = C.checkDoc(d, 'keys'); myPub = String(d.data.settings.pub || '');
@@ -80,37 +89,51 @@
             if (allowNew && (!state.key || state.key.pub !== myPub)) return api('POST', { act: 'g18k_key_put', pub: myPub }).then(must).then(loadState);
         });
     }
-    function lockAll() {
-        kr.clear(); priv = null; myPub = '';
+    /** Ansichten und eigenen privaten Schlüssel leeren (Tresor gesperrt) */
+    function clearAll() {
+        priv = null; myPub = '';
         if (E) E.lock();
         views.forEach(function (v) { v.g18lock && v.g18lock(); });
+    }
+    function lockAll() { clearAll(); T.lock('knopf'); }
+    /** Tresor schon offen (gespeicherter Schlüssel, anderer Bereich) → Formulare ohne Passwort öffnen, eins nach dem anderen */
+    function runAutos() {
+        if (!T.unlocked()) return;
+        autos.reduce(function (p, f) { return p.then(f, f); }, Promise.resolve());
     }
     function lockForm(root, onUnlock, allowNew) {
         var form = root.querySelector('[data-g18k-lock]'), prog = form.querySelector('.g18v-prog'), status = root.querySelector('.g18k-status');
         function say(t) { if (status) status.textContent = t || ''; }
-        function showNew(n) { form.querySelectorAll('.g18v-new').forEach(function (x) { x.hidden = !n; }); }
+        function showNew(n) { form.querySelectorAll('.g18v-new').forEach(function (x) { x.hidden = !n || T.unlocked(); }); }
         form.addEventListener('submit', function (ev) {
             ev.preventDefault();
             var pw = form.elements.pw.value, pw2 = form.elements.pw2.value;
             form.elements.pw.value = ''; form.elements.pw2.value = '';
-            if (!pw) return;
-            prog.hidden = false; prog.value = 0; say('Schlüssel wird berechnet …');
-            (priv ? Promise.resolve() : unlock(pw, pw2, prog, allowNew)).then(onUnlock).then(function () { form.hidden = true; }, function (e) { lockAll(); say(e.message || 'Entsperren fehlgeschlagen.'); })
-                .then(function () { prog.hidden = true; });
+            if (!pw || running) return;
+            running = true; prog.hidden = false; prog.value = 0; say('Schlüssel wird berechnet …');
+            (priv ? Promise.resolve() : unlock(pw, pw2, prog, allowNew)).then(onUnlock).then(function () { form.hidden = true; }, function (e) { if (!T.unlocked()) clearAll(); say(e.message || 'Entsperren fehlgeschlagen.'); })
+                .then(function () { prog.hidden = true; running = false; });
             pw = pw2 = '';
+        });
+        var running = false;   // ein Lauf je Formular (Absenden und automatisches Öffnen nie gleichzeitig)
+        autos.push(function () {
+            if (form.hidden || running) return;
+            running = true;
+            return (priv ? Promise.resolve() : unlock('', '', prog, allowNew)).then(onUnlock).then(function () { form.hidden = true; }, function (e) { say(e.message || ''); })
+                .then(function () { running = false; });
         });
         return { form: form, say: say, showNew: showNew };
     }
 
     // ---------------------------------------------------------------- eigenes Kink-Profil
-    var E = null;
+    var E = null, loads = [];
     if (ed) E = (function () {
         var cat = JSON.parse(ed.getAttribute('data-g18k-catalog') || '{}'), box = ed.querySelector('.g18k-cats'), edit = ed.querySelector('.g18k-edit');
         var known = {}, doc = null, busy = false;
         (cat.cats || []).forEach(function (c) { c[3].forEach(function (it) { known[it[0]] = { name: it[1], pp: c[2] === '18pp' }; }); });
         var L = lockForm(ed, function () { return kr.open(blocks.kinks.data || '').catch(function () { return null; }).then(function (d) {
             doc = blocks.kinks.data && d ? C.checkDoc(d, 'kinks') : C.empty('kinks'); render(); edit.hidden = false;
-            return C.fp(myPub).then(function (f) { L.say('Entsperrt – nur in diesem Tab, bis du sperrst oder die Seite verlässt. Dein Schlüssel: ' + fpShow(f)); });
+            return C.fp(myPub).then(function (f) { L.say('Entsperrt – ein Passwort für alle Bereiche. Dein Schlüssel: ' + fpShow(f)); });
         }); }, true);
         function sel(name, opts, val, label) {
             var s = el('select', { 'data-k': name, 'aria-label': label });
@@ -195,11 +218,11 @@
             }).catch(function (e) { L.say(e.message); });
         });
         ed.querySelector('[data-g18k="lock"]').addEventListener('click', lockAll);
-        Promise.all([loadBlock('kinks'), loadBlock('keys'), loadState()]).then(function () {
+        loads.push(Promise.all([loadBlock('kinks'), loadBlock('keys'), loadState()]).then(function () {
             L.showNew(!blocks.kinks.data && !blocks.kinks.probe && !blocks.keys.data);
             L.say(blocks.kinks.data ? 'Verschlüsselt gespeichert (Version ' + blocks.kinks.ver + ').' : 'Noch leer.');
-        }).catch(function (e) { L.say(e.message || 'Fehler beim Laden.'); });
-        return { lock: function () { doc = null; box.textContent = ''; edit.hidden = true; L.form.hidden = false; L.say('Gesperrt.'); } };
+        }).catch(function (e) { L.say(e.message || 'Fehler beim Laden.'); }));
+        return { lock: function () { doc = null; box.textContent = ''; edit.hidden = true; L.form.hidden = false; L.showNew(!blocks.kinks || (!blocks.kinks.data && !blocks.kinks.probe && !(blocks.keys && blocks.keys.data))); L.say('Gesperrt.'); } };
     }());
 
     // ---------------------------------------------------------------- Freigaben anderer lesen (Profil-Ansicht, Paar)
@@ -226,14 +249,15 @@
                     });
                     (Array.isArray(d.limits) ? d.limits : []).slice(0, 50).forEach(function (t) { var li = el('li'); li.appendChild(el('span', { class: 'g18-chip g18-warn' }, '⛔')); li.appendChild(el('span', { 'data-no-i18n': '' }, String(t).slice(0, 60))); out.appendChild(li); });
                 }, function () { out.appendChild(el('li', { class: 'g18-small' }, 'Ein Block ist nicht lesbar (Schlüssel gewechselt) – er erscheint wieder, sobald die Person neu speichert.')); });
-            }, Promise.resolve()).then(function () { return C.fp(list[0].pub); }).then(function (f) { L.say('Entschlüsselt – nur in diesem Tab. Schlüssel der Person: ' + fpShow(f) + ' (zum Vergleichen mit ihr).'); });
+            }, Promise.resolve()).then(function () { return C.fp(list[0].pub); }).then(function (f) { L.say('Entschlüsselt. Schlüssel der Person: ' + fpShow(f) + ' (zum Vergleichen mit ihr).'); });
         }, false);
         v.g18lock = function () { out.textContent = ''; L.form.hidden = false; };
-        Promise.all([loadBlock('kinks').catch(function () { blocks.kinks = { data: '', probe: '' }; }), loadBlock('keys'), loadState()]).catch(function (e) { L.say(e.message || 'Fehler beim Laden.'); });
+        loads.push(Promise.all([loadBlock('kinks').catch(function () { blocks.kinks = { data: '', probe: '' }; }), loadBlock('keys'), loadState()]).catch(function (e) { L.say(e.message || 'Fehler beim Laden.'); }));
     });
 
-    window.addEventListener('pagehide', lockAll);
-    setInterval(function () {
-        api('GET', { act: 'ping' }).then(function (r) { if (!r.ok && r.status === 403) closed(); }, function () { if (priv) lockAll(); });
-    }, 30000);
+    // EIN Tresor: offen/wiederhergestellt → ohne Passwort öffnen; gesperrt (Knopf, Ablauf, anderer Tab, Tor zu, offline, Seite verlassen) → leeren
+    var loaded = Promise.all(loads);
+    document.addEventListener('g18t:open', function () { loaded.then(runAutos); });
+    document.addEventListener('g18t:lock', clearAll);
+    loaded.then(runAutos);
 }());

@@ -9,8 +9,9 @@
  *   Öffnen nur mit logN 17…20, r = 8, p 1…4 (wie die App: schwache Werte von einem manipulierten Server werden abgelehnt).
  * WebCrypto kennt kein scrypt: scrypt ist hier selbst geschrieben nach der Spezifikation RFC 7914 (Salsa20/8, BlockMix, ROMix; PBKDF2-HMAC-SHA-256
  * mit einer Runde über WebCrypto). Geprüft gegen Node crypto.scryptSync und Blöcke, die mit der App-Umsetzung erzeugt wurden.
- * Schlüssel: nur als nicht exportierbarer CryptoKey im Speicher (Schlüsselbund), nie im Browser-Speicher, nie zum Server. Das Passwort wird nach dem
- * Ableiten nicht aufbewahrt.
+ * Schlüssel: nur als nicht exportierbarer CryptoKey (Schlüsselbund), nie zum Server. Das Passwort wird nach dem Ableiten nicht aufbewahrt.
+ * EIN Tresor (assets/js/g18-tresor.js): Keyring.snapshot()/restore() geben die CryptoKeys (nicht exportierbar) für IndexedDB weiter – restore()
+ * nimmt nur nicht exportierbare AES-GCM-Schlüssel an. unlockAll() prüft ein Passwort an allen Salzen auf einmal.
  */
 (function (root, factory) {
     'use strict';
@@ -199,6 +200,64 @@
             if (!this.primary || (P.logN === KDF.logN && P.r === KDF.r && P.p === KDF.p && this.primary.logN !== KDF.logN)) this.primary = { salt: P.salt, logN: P.logN, r: P.r, p: P.p, key: key };
         }
         return this;
+    };
+    /**
+     * EIN Tresor: Passwort an allen übergebenen Blöcken prüfen – je Salz eine scrypt-Rechnung. Salze, deren Block aufgeht, kommen in den Bund;
+     * Haupt-Schlüssel (für neue Blöcke) = Salz mit den meisten Blöcken (Gleichstand: Standardwerte). Wirft, wenn keiner aufgeht. Ohne Blöcke: neues Salz.
+     * Rückgabe { ok: [Salz-IDs], bad: [Salz-IDs mit anderem Passwort] }.
+     */
+    Keyring.prototype.unlockAll = async function (pass, blobs, progress) {
+        var groups = {}, order = [], i, P, ok = [], bad = [], keys = {};
+        for (i = 0; i < (blobs || []).length; i++) {
+            if (!blobs[i]) continue;
+            try { P = parse(blobs[i]); } catch (e) { continue; }   // fremdes/unsicheres Format: nie zum Entsperren benutzen
+            if (!groups[P.id]) { groups[P.id] = { P: P, blob: blobs[i], n: 0 }; order.push(P.id); }
+            groups[P.id].n++;
+        }
+        if (!order.length) { this.clear(); await this.unlock(pass, [], progress); return { ok: [], bad: [] }; }
+        for (i = 0; i < order.length; i++) {
+            var g = groups[order[i]], gi = i, key;
+            key = await deriveKey(pass, g.P.salt, g.P.logN, g.P.r, g.P.p, progress ? function (x) { progress((gi + x) / order.length); } : null);
+            try { await openWith(g.blob, key); keys[order[i]] = key; ok.push(order[i]); } catch (e) { bad.push(order[i]); }
+        }
+        if (!ok.length) throw new Error('Falsches Tresor-Passwort (oder beschädigter Block).');
+        var std = function (id) { var q = groups[id].P; return q.logN === KDF.logN && q.r === KDF.r && q.p === KDF.p ? 1 : 0; };
+        var best = ok.slice().sort(function (a, b) { return (groups[b].n - groups[a].n) || (std(b) - std(a)); })[0];
+        this.clear();
+        for (i = 0; i < ok.length; i++) this.keys.set(ok[i], keys[ok[i]]);
+        var bp = groups[best].P;
+        this.primary = { salt: bp.salt, logN: bp.logN, r: bp.r, p: bp.p, key: keys[best] };
+        return { ok: ok, bad: bad };
+    };
+    /** ID (Salz + Werte) des Haupt-Schlüssels oder '' */
+    Keyring.prototype.primaryId = function () { var k = this.primary; return k ? hex(k.salt) + ':' + k.logN + ',' + k.r + ',' + k.p : ''; };
+    /** für IndexedDB: nur CryptoKey-Objekte (nicht exportierbar) + Salz/Werte – nie Rohschlüssel. null, wenn gesperrt. */
+    Keyring.prototype.snapshot = function () {
+        if (!this.primary) return null;
+        var ks = []; this.keys.forEach(function (k, id) { ks.push([id, k]); });
+        return { v: 1, keys: ks, primary: this.primaryId() };
+    };
+    /** aus snapshot() zurückholen – nur nicht exportierbare AES-GCM-Schlüssel mit gültiger ID; sonst false (Bund bleibt leer) */
+    Keyring.prototype.restore = function (snap) {
+        this.clear();
+        if (!snap || snap.v !== 1 || !Array.isArray(snap.keys) || typeof snap.primary !== 'string') return false;
+        var m = new Map(), i, id, k, rx = /^[0-9a-f]{32}:(\d{1,2}),(\d{1,2}),(\d{1,2})$/;
+        for (i = 0; i < snap.keys.length; i++) {
+            if (!Array.isArray(snap.keys[i])) return false;
+            id = snap.keys[i][0]; k = snap.keys[i][1];
+            if (typeof id !== 'string' || !rx.test(id) || !k || k.type !== 'secret' || k.extractable !== false || !k.algorithm || k.algorithm.name !== 'AES-GCM'
+                || !k.usages || k.usages.indexOf('decrypt') < 0 || k.usages.indexOf('encrypt') < 0) return false;
+            m.set(id, k);
+        }
+        var pm = rx.exec(snap.primary);
+        if (!pm || !m.has(snap.primary)) return false;
+        var salt = new Uint8Array(16);
+        for (i = 0; i < 16; i++) salt[i] = parseInt(snap.primary.substr(i * 2, 2), 16);
+        var logN = +pm[1], r = +pm[2], p = +pm[3];
+        if (logN < LIMIT.logNMin || logN > LIMIT.logNMax || r !== 8 || p < 1 || p > 4) return false;
+        this.keys = m;
+        this.primary = { salt: salt, logN: logN, r: r, p: p, key: m.get(snap.primary) };
+        return true;
     };
     /** kann dieser Schlüsselbund den Block öffnen (Salz bekannt)? */
     Keyring.prototype.knows = function (b64) { try { return this.keys.has(parse(b64).id); } catch (e) { return false; } };

@@ -3,7 +3,9 @@
 /**
  * 🔞 Ghost18 – Schnittstelle des Tresors (E2) für die eigene Seite (assets/js/g18-vault.js). Logik: inc/modules/ghost18vault.php.
  * Nur Chiffretext – der Server sieht nie Klartext, Passwort oder Schlüssel.
- *   GET  act=ping                 Tor noch offen? (Seite sperrt den Tresor und leert die Ansicht, sobald nicht – z. B. bei Not-Aus)
+ *   GET  act=ping                 Tor noch offen? (Seite sperrt den Tresor und leert die Ansicht, sobald nicht – z. B. bei Not-Aus); offen: + bind
+ *                                 (Bindung des gespeicherten Schlüssels) + dauer (Recht „dauerhaft offen“) – passt es nicht mehr, verwirft der Browser ihn
+ *   GET  act=all                  EIN Tresor: alle eigenen Blöcke der gerade offenen Bereiche (nur Chiffretext) – zum Entsperren mit einem Passwort
  *   GET  act=get&kind=<bereich>   eigener Block + Version (Tor + Einwilligung des Bereichs); ohne Block ggf. ein anderer eigener Block zum Passwort-Abgleich
  *   GET  act=toys_beat&s=<bereich> E4 Herzschlag der Spielzeug-Seiten (≤ 5 s): Tor + Einwilligung + kein Not-Aus (auch nicht für die Besitzerin),
  *                                 Höchststärke der Zentrale, Einwilligungen – bei „nein“ stoppt der Treiber im Browser alles (Totmann)
@@ -48,7 +50,11 @@ try {
     switch ($act) {
         case 'ping':
             $why = g18_gate($me);
-            g18api_out($why === '' ? 200 : 403, ['ok' => $why === '', 'why' => $why]);
+            if ($why !== '') g18api_out(403, ['ok' => false, 'why' => $why]);
+            g18api_out(200, ['ok' => true, 'why' => ''] + g18v_client_cfg($me));
+        case 'all':
+            if (($why = g18_gate($me)) !== '') g18api_out(403, ['ok' => false, 'why' => $why, 'error' => g18_reason_text($why)]);
+            g18api_out(200, ['ok' => true, 'blocks' => (object)g18v_all($me)]);
         case 'toys_beat':
             [$code, $j] = g18t_beat($me, (string)($_GET['s'] ?? ''));
             g18api_out($code, $j);

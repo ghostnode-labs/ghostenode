@@ -68,6 +68,7 @@ function botlink_nsfw_on(): bool { return setting('discord_nsfw_off', '') !== '1
 /** Not-Aus setzen: sofort an den Bot melden (er nimmt 18+-Rollen weg und pausiert 18+-Auto-Posts); er fragt zusätzlich regelmäßig nach */
 function botlink_nsfw_set(bool $on, array $who): array {
     set_setting('discord_nsfw_off', $on ? '' : '1');
+    if (!$on) set_setting('g18v_panic_epoch', bin2hex(random_bytes(8)));   // 🔞 Ghost18-Tresor: jeder im Browser gespeicherte Schlüssel wird verworfen (G18V_PANIC_EPOCH)
     audit($on ? '18+: Panik aufgehoben (18+ wieder erlaubt)' : '18+: Panik – 18+ überall aus (Webseite, Apps, Bot)', '', $on ? 'info' : 'security', $who);
     try { if (!function_exists('sa_panic')) require_once __DIR__ . '/socialapi.php'; sa_panic(!$on); } catch (Throwable $e) { /* GhostSocial API ist optional – das Tor des Bots gilt unabhängig davon */ }
     if (!$on) {   // 🔞 GhostStrip Chat: Sperre SOFORT (bleibt bis zur Freigabe der Besitzerin – auch wenn der Not-Aus vor dem nächsten Abgleich wieder aus ist)

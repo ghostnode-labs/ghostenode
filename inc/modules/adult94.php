@@ -29,7 +29,28 @@ function a94_private_set(string $vid, bool $on, string $by): void {
     $vid = strtolower($vid);
     if (!nx_uid_ok($vid)) throw new NxError('Ungültige VRChat-User-ID.');
     set_setting('nx_priv_' . $vid, $on ? json_encode(['on' => 1, 'at' => time(), 'by' => mb_substr($by, 0, 30)]) : '');
+    if ($on) a94_g18_lock_vid($vid);   // Ghost18-Tresor: gespeicherte Schlüssel in allen Browsern verwerfen (auch wenn Privat über die App kam)
     if (function_exists('nw_log')) nw_log($vid, $on ? '18+: Ein-Klick-Privat an' : '18+: Privat aus', $vid, $by);
+}
+
+/**
+ * Ghost18-Tresor (inc/modules/ghost18vault.php): Sperr-Zähler je Webseiten-Konto. Der Browser hält den Tresor-Schlüssel (nicht exportierbar) bis zu
+ * 2 Stunden bzw. „dauerhaft“ – gebunden an diesen Zähler. Neuer Zufallswert = jeder gespeicherte Schlüssel dieses Kontos passt nicht mehr und wird
+ * beim nächsten Aufruf bzw. der nächsten Abfrage (≤ 30 s) verworfen. Hier (und nicht im Tresor-Modul), damit Ein-Klick-Privat und „alles löschen“
+ * ihn ohne das ganze Ghost18-Modul auslösen. Nie werfend.
+ */
+const A94_G18_EPOCH = 'g18v_epoch';
+function a94_g18_lock(int $uid): void {
+    if ($uid <= 0) return;
+    try { user_pref_set($uid, A94_G18_EPOCH, bin2hex(random_bytes(8))); } catch (Throwable $e) { error_log('ghost18: Tresor-Sperre nicht gesetzt – ' . get_class($e)); }
+}
+/** dasselbe für alle Webseiten-Konten, die mit dieser VRChat-ID verbunden sind (Ein-Klick-Privat gilt je VRChat-Konto) */
+function a94_g18_lock_vid(string $vid): void {
+    try {
+        if (!function_exists('vrc_db') || !nx_uid_ok(strtolower($vid))) return;
+        $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE LOWER(vrc_id) = ?'); $st->execute([strtolower($vid)]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) a94_g18_lock((int)$uid);
+    } catch (Throwable $e) { error_log('ghost18: Tresor-Sperre (Privat) nicht gesetzt – ' . get_class($e)); }
 }
 
 // ---------- Verschlüsselte Export-Datei (Format wie die App) ----------
@@ -132,6 +153,7 @@ function a94_delete(int $uid, string $vid, string $by = 'web'): array {
         if (function_exists('nw_log')) nw_log($vid, '18+: alle 18+-Daten gelöscht', $vid, $by);
     }
     foreach (a94_site_keys($uid) as $k) if ((string)setting($k, '') !== '') { set_setting($k, ''); $n[$k] = 1; }
+    a94_g18_lock($uid);   // Ghost18-Tresor: gespeicherte Schlüssel in allen Browsern verwerfen
     if ($uid > 0 && function_exists('g18r_end_all')) g18r_end_all($uid, 'Daten gelöscht');   // E5: Gegenseiten sofort stoppen, Live-Verbindungen zu (vor dem Löschen der Zeilen)
     if ($uid > 0) foreach (a94_g18_sources() as $k => [, $del]) {
         try { $st = site_db()->prepare($del); $st->execute(array_fill(0, substr_count($del, '?'), $uid)); $n[$k] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
