@@ -143,7 +143,7 @@ t $(( $? == 0 )) "„zugang“: Geheimnisse unsichtbar, Datei 0640 root:Web-Benu
 grep -q '    instagram|insta) \[ -f "\$CONF" \]' "$RSRC" && grep -q 'want web && ig_configured && { ig_update ||' "$RSRC" && grep -q '\[ "\$CMD" = instagram \] && continue' "$RSRC"
 t $(( $? == 0 )) "Befehl „ghostnode instagram“, Aufruf aus „ghostnode update“ (nur wenn eingerichtet), Unterbefehle erlaubt"
 grep -q 'instagram \[status|schluessel|update|zugang|aus\]' "$RSRC" && root_grep -q 'compgen -W "status schluessel update zugang aus"'; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
-grep -qF 'DirectoryMatch "^$WEB_DIR/(\.git|data|inc|tools|server|ext)(/|$)"' "$RSRC"; t $(( $? == 0 )) "Apache: ext/ nie direkt ausliefern"
+grep -qF 'DirectoryMatch "^$WEB_DIR/(\.git|data|inc|tools|server|ext|docs)(/|$)"' "$RSRC"; t $(( $? == 0 )) "Apache: ext/ nie direkt ausliefern"
 
 echo "instagram_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
