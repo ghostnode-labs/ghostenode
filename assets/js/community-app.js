@@ -28,7 +28,10 @@
     function empty(t) { return el('p', 'muted', t); }
     function who(id, name) {
         var a = el('button', 'gc-who', name || id); a.type = 'button';
-        a.addEventListener('click', function () { showProfile(id); });
+        a.addEventListener('click', function () {
+            // Jede Ansicht hat ihre eigene Seite: fremde Profile öffnen in der Ansicht „GhostProfile“ (community.php?v=profile&id=…)
+            if (pane('profile')) showProfile(id); else window.location.href = 'community.php?v=profile&id=' + encodeURIComponent(id);
+        });
         return a;
     }
 
@@ -91,6 +94,7 @@
         return f;
     }
     function loadProfile() {
+        if (!pane('profile')) return Promise.resolve();
         return api('profile', {}).then(function (r) {
             var p = r.profile, nodes = profileView(p);
             var note = el('p', 'muted', me && me.linked ? 'Verbunden mit der App VRC Nexus – dieselben Daten wie dort.' : 'Deine Kennung: ' + p.vrc_id + ' (GhostID).');
@@ -114,6 +118,7 @@
         }).catch(function (e) { say('⚠ ' + e.message); });
     }
     function focusCard(id) { var c = document.getElementById('a-' + id); if (c) { c.scrollIntoView({ block: 'start' }); c.focus({ preventScroll: true }); } }
+    function paramId() { try { return (new URLSearchParams(window.location.search)).get('id') || ''; } catch (e) { return ''; } }
 
     // ---------- Listen ----------
     function personList(items, idKey, extra, emptyText) {
@@ -123,6 +128,7 @@
         return ul;
     }
     function loadFollowing() {
+        if (!pane('following')) return Promise.resolve();
         return Promise.all([api('follows', {}), api('feed', { mode: 'following' })]).then(function (r) {
             fill('following', [
                 personList(r[0].items || [], 'vrc_id', function (li, x) { li.appendChild(btn('Nicht mehr folgen', function () { return api('follow', { id: x.vrc_id, on: '0' }).then(function () { loadAll(true); }); })); }, 'Du folgst noch niemandem.'),
@@ -132,12 +138,15 @@
         }).catch(function (e) { fail('following', e); });
     }
     function loadSaved() {
+        if (!pane('saved')) return Promise.resolve();
         return api('feed', { mode: 'saved' }).then(function (r) { fill('saved', [postList(r.items || [], { empty: 'Noch nichts gemerkt.' })]); }).catch(function (e) { fail('saved', e); });
     }
     function loadFriends() {
+        if (!pane('friends')) return Promise.resolve();
         return api('friends', {}).then(function (r) { fill('friends', [personList(r.items || [], 'id', null, 'Noch keine Freunde – folgt euch gegenseitig.')]); }).catch(function (e) { fail('friends', e); });
     }
     function loadBlocked() {
+        if (!pane('blocked')) return Promise.resolve();
         return api('blocks', {}).then(function (r) {
             var form = el('form', 'gc-form gc-inline'); form.noValidate = true;
             var l = el('label', '', 'Kennung blockieren (z. B. aus einem Profil)'), i = el('input'); i.id = 'gcBlockId'; i.maxLength = 60; i.autocomplete = 'off'; l.htmlFor = i.id;
@@ -153,6 +162,7 @@
     }
     var ROLE = { owner: 'Leitung', mod: 'Moderation', member: 'Mitglied', pending: 'Bewerbung offen', banned: 'gesperrt' };
     function loadClubs() {
+        if (!pane('clubs')) return Promise.resolve();
         return api('club_list', { data: {} }).then(function (r) {
             var items = r.items || [];
             if (!items.length) return fill('clubs', [empty('Noch keine öffentlichen Clubs.')]);
@@ -173,6 +183,7 @@
     }
     var RSVP = { going: '✅ dabei', maybe: '🤔 vielleicht', wait: '⏳ Warteliste' };
     function loadCalendar() {
+        if (!pane('calendar')) return Promise.resolve();
         return api('club_calendar', { data: { days: 60 } }).then(function (r) {
             var items = r.items || [];
             if (!items.length) return fill('calendar', [empty('Keine Termine in den nächsten 60 Tagen.')]);
@@ -199,7 +210,8 @@
         if (!lists) jobs.push(loadProfile(), loadClubs(), loadCalendar());
         return Promise.all(jobs);
     }
-    api('me', {}).then(function (r) { me = r.account || null; return loadAll(false); }).catch(function (e) {
+    // Jede Ansicht lädt nur ihren eigenen Bereich (die anderen Bereiche sind auf dieser Seite nicht vorhanden).
+    api('me', {}).then(function (r) { me = r.account || null; var pid = pane('profile') ? paramId() : ''; if (!pid) return loadAll(false); return showProfile(pid).then(function () { var pn = pane('profile'); if (pn && pn.getAttribute('aria-busy') === 'true') return loadProfile(); }); }).catch(function (e) {
         ['profile', 'following', 'saved', 'friends', 'blocked', 'clubs', 'calendar'].forEach(function (id) { fail(id, e); });
     });
 })();

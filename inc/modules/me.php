@@ -218,6 +218,45 @@ function me_profile_save(int $uid, array $in): array {
     me_ap_sync($uid);   // 9.2: Fediverse – Profil privat → sofort Delete(Actor), sonst Update an die Follower
     return me_get($uid);
 }
+/**
+ * Formular „Öffentliches Profil“ (Webseiten-Profil) – EIN Baustein für me.php?tab=profile und community.php?v=profile.
+ * Speichern macht in beiden Fällen me_profile_save() (gleiche Felder, gleiche Prüfungen, Auto-Moderation, Föderation); die Identität
+ * kommt nur aus der Sitzung ($uid). $hidden: versteckte Felder der Zielseite (z. B. tab/action oder gcweb), $in: abgeschickte Werte
+ * nach einem Fehler, damit nichts verloren geht, $action: optionales form-Attribut (z. B. ' action="community.php?v=profile"'),
+ * $noVrc: VRChat-Felder nicht zeigen (GhostCommunity ist ohne VRChat); schon gesetzte Freigaben bleiben dabei als verstecktes Feld erhalten.
+ */
+function me_profile_form(int $uid, array $hidden, ?array $in = null, string $action = '', bool $noVrc = false): string {
+    require_once __DIR__ . '/signalpn.php';
+    $p = me_get($uid); $d = $p['d'];
+    if ($in !== null) {   // Eingaben nach einem Fehler wieder einsetzen (nur Anzeige, gespeichert wird nichts)
+        $p['public'] = !empty($in['public']); $p['slug'] = strtolower(trim((string)($in['slug'] ?? '')));
+        $d['bio'] = mb_substr(trim(str_replace("\r", '', (string)($in['bio'] ?? ''))), 0, 600);
+        $d['links'] = array_values(array_filter(preg_split('/\s+/', (string)($in['links'] ?? '')) ?: []));
+        $d['pub'] = array_values(array_intersect(array_keys(ME_PUB_FIELDS), array_map('strval', (array)($in['pub'] ?? []))));
+        $d['index'] = !empty($in['index']); $d['federate'] = !empty($in['federate']);
+    }
+    $pubF = me_pub_fields($d); $hasVrc = (bool)me_vrc($uid);
+    $hid = '';
+    foreach ($hidden as $k => $v) $hid .= '<input type="hidden" name="' . e((string)$k) . '" value="' . e((string)$v) . '">';
+    ob_start(); ?>
+<form method="POST" class="me-card"<?php echo $action; ?>><?php echo $hid; ?><h3>🌐 Öffentliches Profil (freiwillig)</h3>
+<div class="me-row"><label><input type="checkbox" name="public" value="1"<?php echo $p['public'] ? ' checked' : ''; ?>> Profil öffentlich zeigen</label></div>
+<div class="me-row"><label for="me-slug">Adresse</label><code data-no-i18n><?php echo e(me_site()); ?>/u/</code><input type="text" id="me-slug" name="slug" maxlength="24" value="<?php echo e($p['slug']); ?>" placeholder="dein-name"></div>
+<div class="me-row"><label for="me-bio">Über mich</label><textarea id="me-bio" name="bio" rows="4" maxlength="600" style="flex:1"><?php echo e($d['bio'] ?? ''); ?></textarea></div><?php if (me_bio_held($d)): ?><p class="muted small" role="status">⏳ Dein „Über mich“-Text wird kurz von einem Menschen geprüft und ist bis dahin nicht öffentlich. Grund und Stand: <a href="moderation.php">Moderations-Hinweise</a>.</p><?php endif; ?>
+<div class="me-row"><label for="me-links">Links (https, max. 4)</label><input type="text" id="me-links" name="links" value="<?php echo e(implode(' ', (array)($d['links'] ?? []))); ?>" placeholder="https://… https://…"></div>
+<?php $sg = sg_get($d); if ($in !== null) { $sg = ['value' => trim((string)($in['signal'] ?? '')), 'vis' => isset(SG_VIS[(string)($in['signal_vis'] ?? '')]) ? (string)$in['signal_vis'] : $sg['vis']]; } ?>
+<div class="me-row"><label for="me-signal">Signal (freiwillig)</label><input type="text" id="me-signal" name="signal" maxlength="200" value="<?php echo e($sg['value']); ?>" placeholder="name.42 oder https://signal.me/#eu/…" autocomplete="off" style="flex:1"></div>
+<div class="me-row"><label for="me-signal-vis">Wer sieht Signal?</label><select id="me-signal-vis" name="signal_vis"><?php foreach (SG_VIS as $k => $l) echo '<option value="' . e($k) . '"' . ($sg['vis'] === $k ? ' selected' : '') . '>' . e($l) . '</option>'; ?></select></div>
+<p class="muted small">Nur Signal-Benutzername oder -Link, <b>keine Telefonnummer</b> (Datenschutz). Nie für Gäste sichtbar. <?php echo e(SG_NOTE); ?> Die Webseite sendet nichts an Signal.</p>
+<fieldset class="me-row" style="border:0;padding:0;margin:12px 0"><legend class="muted" style="padding:0;margin-bottom:6px">Was andere sehen dürfen – jedes Feld einzeln (gilt für deine Profilseite und für Foren, die du mit deinem Konto verbindest):</legend>
+<div class="me-themes"><?php foreach (ME_PUB_FIELDS as $k => $l) { if ($noVrc && in_array($k, ['vrc_name', 'vrc_link', 'online'], true)) { if (in_array($k, $pubF, true)) echo '<input type="hidden" name="pub[]" value="' . e($k) . '">'; continue; } echo '<label><input type="checkbox" name="pub[]" value="' . e($k) . '"' . (in_array($k, $pubF, true) ? ' checked' : '') . (!$hasVrc && in_array($k, ['vrc_name', 'vrc_link'], true) ? ' title="Erst ein VRChat-Konto in VRC Nexus Web verbinden"' : '') . '> ' . e($l) . '</label>'; } ?></div></fieldset>
+<div class="me-row"><label><input type="checkbox" name="index" value="1"<?php echo !empty($d['index']) ? ' checked' : ''; ?>> 🔎 Suchmaschinen dürfen die Seite aufnehmen (sonst „noindex“)</label></div>
+<div class="me-row"><label><input type="checkbox" name="federate" value="1"<?php echo !empty($d['federate']) ? ' checked' : ''; ?>> 🛰 Auch auf Partner-Servern zeigen (Föderation – nur Name, Text und Link)</label></div>
+<button class="btn btn-gold">💾 Speichern</button>
+<?php if ($p['public'] && $p['slug']): ?> <a class="btn" href="u/<?php echo e(rawurlencode($p['slug'])); ?>" target="_blank" rel="noopener">👁 Ansehen</a><?php endif; ?>
+<p class="muted">Der Anzeigename ist immer zu sehen. Nie gezeigt werden E-Mail, 🔞-Einstellungen, Geräte oder deine Welt.<?php if (!$noVrc): ?> Die VRChat-ID steckt nur im Link zum VRChat-Profil – den gibt es nur, wenn du ihn freigibst.<?php endif; ?></p></form>
+<?php return (string)ob_get_clean();
+}
 /** 9.4: neuer/geänderter Profiltext → Regeln der Auto-Moderation (Bereich Webseite). Zurückgehalten heißt: öffentlich leer, bis ein Mensch prüft. */
 function me_bio_automod(int $uid, array &$d, string $oldBio): void {
     if ($d['bio'] === $oldBio) return;

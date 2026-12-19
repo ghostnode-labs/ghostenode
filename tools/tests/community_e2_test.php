@@ -264,9 +264,9 @@ t($c4 === 400 && str_contains((string)(json_decode($b4, true)['error'] ?? ''), '
 $http('/__login?uid=' . $U['nob'], 'jn');
 [$c5] = $http('/community.php', 'jn', ['act' => 'room_list']);
 t($c5 === 403, 'HTTP: ohne Recht community.use → 403');
-[$c6, $b6] = $http('/community.php', 'jc');
+[$c6, $b6] = $http('/community.php?v=rooms', 'jc');
 t($c6 === 200 && str_contains($b6, 'data-pane="rooms"') && str_contains($b6, 'assets/js/community-rooms.js') && str_contains($b6, 'id="a-rooms"') && !str_contains($b6, 'id="s-rooms"'), 'HTTP: Seite zeigt den Bereich Chaträume und lädt das Skript');
-[$c7, $b7] = $http('/community.php');
+[$c7, $b7] = $http('/community.php?v=rooms');
 t($c7 === 200 && !str_contains($b7, 'data-pane="rooms"') && str_contains($b7, 'Anmeldung mit GhostID nötig'), 'HTTP: abgemeldet kein Bereich, Hinweis zur Anmeldung');
 
 if (is_resource($proc)) { proc_terminate($proc); proc_close($proc); }
