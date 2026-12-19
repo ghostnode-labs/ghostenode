@@ -45,22 +45,31 @@ const RZ_SFW_DIENSTE = ['allgemein', 'webseite', 'mastodon', 'pixelfed', 'matrix
  * Besitzerin (Grok, JSON). Reihenfolge = Reihenfolge der Ausgabe. Neue Schlüssel nur hinten in ihrem Abschnitt anfügen (und in RZ_18_HINTS für den Grok-Auftrag).
  */
 const RZ_18_KEYS = [
+    'a18_geltung'        => ['allgemein', '18', '📜', 'Geltung & Zustimmung'],
     'a18_alter'          => ['allgemein', '18', '🔞', 'Nur Erwachsene'],
+    'a18_konto'          => ['allgemein', '18', '🪪', 'Dein Konto, deine Verantwortung'],
     'a18_einvernehmen'   => ['allgemein', '18', '🤝', 'Einverständnis zuerst'],
     'a18_grenzen'        => ['allgemein', '18', '🚦', 'Grenzen & Ampel'],
     'a18_fernsteuerung'  => ['allgemein', '18', '🎮', 'Fernsteuerung & Spielzeug'],
     'a18_privat'         => ['allgemein', '18', '🕶', 'Privatsphäre'],
+    'a18_daten'          => ['allgemein', '18', '🔐', 'Deine Daten, Tresor & Löschen'],
+    'a18_respekt'        => ['allgemein', '18', '💜', 'Respekt & Vielfalt'],
     'a18_verboten'       => ['allgemein', '18', '🚫', 'Absolut verboten'],
     'a18_orte'           => ['allgemein', '18', '🧭', 'Öffentliche Orte'],
     'a18_melden'         => ['allgemein', '18', '🛡', 'Melden & Hilfe'],
+    'a18_moderation'     => ['allgemein', '18', '🗣', 'Moderation & Einspruch'],
     'a18_folgen'         => ['allgemein', '18', '⚖', 'Folgen'],
+    'a18_rechtliches'    => ['allgemein', '18', '📄', 'Rechtliches & Hausrecht'],
+    'a18_aenderungen'    => ['allgemein', '18', '🔄', 'Änderungen dieser Regeln'],
     'strip_inhalte'      => ['darkroom', '18', '📸', 'GhostStrip: was du zeigen darfst'],
     'strip_einwilligung' => ['darkroom', '18', '✋', 'GhostStrip: Einwilligung aller Abgebildeten'],
     'strip_kommentare'   => ['darkroom', '18', '💬', 'GhostStrip: Kommentare und Nachrichten'],
     'chat18_verhalten'   => ['matrix', '18', '💬', 'GhostChat 🔞-Räume: Umgang miteinander'],
     'chat18_medien'      => ['matrix', '18', '🖼', 'GhostChat 🔞-Räume: Bilder und Medien'],
     'bot18_bereich'      => ['discord', '18', '🤖', 'GhostBot: 18+-Bereich im Discord'],
-    'ghost18_hinweis'    => ['ghost18', '18', '🔜', 'Ghost18'],
+    'ghost18_hinweis'    => ['ghost18', '18', '🔥', 'Ghost18: Grundsätze'],
+    'g18_profil'         => ['ghost18', '18', '👁', 'Ghost18: Profil & Sichtbarkeit'],
+    'g18_anfragen'       => ['ghost18', '18', '📨', 'Ghost18: Anfragen, Abgleich & Treffen'],
     'pp_worum'           => ['allgemein', '18pp', '⛓', '18++: Worum es geht'],
     'pp_absprache'       => ['allgemein', '18pp', '🤝', '18++: Absprache vor jeder Szene'],
     'pp_safeword'        => ['allgemein', '18pp', '🛑', '18++: Safeword und Abbruch'],
@@ -68,27 +77,38 @@ const RZ_18_KEYS = [
 ];
 /** Bedeutung je Schlüssel für den Grok-Auftrag (rz18_prompt) – [Deutsch, English]; jeder Schlüssel aus RZ_18_KEYS braucht einen Eintrag */
 const RZ_18_HINTS = [
+    'a18_geltung'        => ['wo die Regeln gelten (alle 18+-Bereiche von GhostNode) und dass man sie mit der Nutzung annimmt; ergänzen die allgemeinen Regeln', 'where the rules apply (all 18+ areas of GhostNode) and that using them means accepting them; they add to the general rules'],
     'a18_alter'          => ['Wer den 18+-Bereich nutzen darf (Verified 18+ über die GhostID, keine geteilten Konten)', 'who may use the 18+ area (Verified 18+ via GhostID, no shared accounts)'],
+    'a18_konto'          => ['ein Konto pro Person, nicht weitergeben, Zugang schützen (2FA), verantwortlich für alles im eigenen Konto', 'one account per person, never share it, protect access (2FA), responsible for everything done with it'],
     'a18_einvernehmen'   => ['vorher fragen, Nein respektieren, jederzeit widerrufbar', 'ask first, respect a no, can be withdrawn at any time'],
     'a18_grenzen'        => ['Grenzen vorher absprechen, Ampel (grün/gelb/rot), Safeword beendet alles', 'agree on limits beforehand, traffic light (green/yellow/red), a safeword ends everything'],
     'a18_fernsteuerung'  => ['Fernsteuerung nur mit Freigabe, Stopp und Panik gehen vor', 'remote control only with permission, stop and panic always win'],
     'a18_privat'         => ['keine Aufnahmen/Weitergabe ohne Zustimmung aller, keine echten Daten anderer', 'no recordings/sharing without everyone\'s consent, no real-life data of others'],
+    'a18_daten'          => ['18+-Daten nur hinter dem Tor, Tresor verschlüsselt im Browser (Passwort weg = Daten weg), Ein-Klick-Privat, Export und Löschen jederzeit', '18+ data only behind the gate, vault encrypted in the browser (lost password = lost data), one-click private, export and delete at any time'],
+    'a18_respekt'        => ['kein Kink-Shaming, kein Spott über Identität, Körper, Orientierung oder Vorlieben (queer, Furry …)', 'no kink-shaming, no mocking of identity, body, orientation or preferences (queer, furry …)'],
     'a18_verboten'       => ['was nie erlaubt ist (Druck, Erpressung, Hass, Gewalt ohne Einvernehmen, Illegales)', 'what is never allowed (pressure, blackmail, hate, violence without consent, anything illegal)'],
     'a18_orte'           => ['18+ bleibt in 18+-Räumen; öffentlich nichts Explizites', '18+ stays in 18+ spaces; nothing explicit in public'],
     'a18_melden'         => ['wie man meldet, Panik-Knopf', 'how to report, panic button'],
+    'a18_moderation'     => ['wer moderiert, was geprüft wird, Einspruch gegen Entscheidungen, keine Selbstjustiz', 'who moderates, what is reviewed, appeals against decisions, no vigilantism'],
     'a18_folgen'         => ['Verwarnung, Ausschluss, Sperre, Meldung an Behörden bei Straftaten', 'warning, exclusion, ban, reporting crimes to the authorities'],
+    'a18_rechtliches'    => ['privates Community-Projekt, Hausrecht, kein Anspruch auf Zugang, geltendes Recht (Deutschland/EU) geht vor, keine Rechtsberatung', 'private community project, house rules, no right to access, applicable law (Germany/EU) takes precedence, no legal advice'],
+    'a18_aenderungen'    => ['Regeln können sich ändern, wichtige Änderungen werden angekündigt, aktuelle Fassung gilt', 'rules can change, important changes are announced, the current version applies'],
     'strip_inhalte'      => ['welche Bilder/Videos im Darkroom erlaubt sind (nur eigene, nur Erwachsene)', 'which pictures/videos are allowed in the Darkroom (own content only, adults only)'],
     'strip_einwilligung' => ['jede abgebildete Person muss erwachsen und einverstanden sein', 'every person shown must be an adult and must have agreed'],
     'strip_kommentare'   => ['Umgang in Kommentaren/Nachrichten, keine ungefragten Nachrichten', 'behaviour in comments/messages, no unsolicited messages'],
     'chat18_verhalten'   => ['Verhalten in den 18+-Räumen von GhostChat', 'behaviour in the 18+ rooms of GhostChat'],
     'chat18_medien'      => ['Bilder/Medien in den 18+-Räumen (nur eigene, Spoiler/Ankündigung)', 'pictures/media in the 18+ rooms (own content only, spoiler/heads-up)'],
     'bot18_bereich'      => ['Regeln für den 18+-Bereich des GhostBot im Discord (nur altersbeschränkte Kanäle)', 'rules for the GhostBot 18+ area on Discord (age-restricted channels only)'],
-    'ghost18_hinweis'    => ['kurzer Hinweis, dass dieser Dienst später kommt – noch keine Regeln', 'short note that this service comes later – no rules yet'],
+    'ghost18_hinweis'    => ['Grundsätze für Ghost18 (18+-Profil, Abgleich, Fernsteuerung): ehrlich, freiwillig, jederzeit beendbar', 'principles for Ghost18 (18+ profile, matching, remote control): honest, voluntary, can be ended at any time'],
+    'g18_profil'         => ['nur eigene, wahre Angaben; Sichtbarkeit selbst wählen; Paar-Profile nur, wenn beide zustimmen', 'only own, truthful details; choose visibility yourself; couple profiles only when both agree'],
+    'g18_anfragen'       => ['Anfragen höflich, ein Nein beenden, keine Massenanfragen; Treffen: öffentlich zuerst, jemandem Bescheid geben, Absprache vorher', 'requests politely, a no ends it, no mass requests; meetings: public place first, tell someone, agree beforehand'],
     'pp_worum'           => ['was die Stufe 18++ (Kink) ist und für wen', 'what the 18++ (kink) level is and who it is for'],
     'pp_absprache'       => ['Absprache vor jeder Szene (Rollen, Grenzen, Nachsorge)', 'negotiation before every scene (roles, limits, aftercare)'],
     'pp_safeword'        => ['Safeword und sofortiger Abbruch, ohne Diskussion', 'safeword and immediate stop, no discussion'],
     'pp_grenzen'         => ['harte Grenzen, die für alle gelten', 'hard limits that apply to everyone'],
 ];
+/** Rahmen-Abschnitte (Geltung, Moderation, Rechtliches, Änderungen) stehen nur auf der Webseite (regeln18.php) – GhostStrip/Pixelfed nimmt höchstens 30 Regeln, dort bleiben die Verhaltensregeln */
+const RZ_18_NUR_WEBSEITE = ['a18_geltung', 'a18_moderation', 'a18_rechtliches', 'a18_aenderungen'];
 /** fester Schutzsatz – hängt der Code an jede 18+-Ausgabe an (nie bearbeitbar, nie entfernbar) */
 const RZ_18_SCHUTZ = 'Keine Minderjährigen – auch nicht angedeutet, auch nicht als „junger“ Avatar. Alles nur mit ausdrücklichem Einvernehmen aller Beteiligten; ein Nein, ein Safeword oder „Stopp“ gilt sofort.';
 const RZ_18_SCHUTZ_TITEL = 'Gilt immer';
@@ -421,6 +441,7 @@ function rz_compose(string $ziel, bool $placeholders = false): array {
     foreach ($src as [$d, $b]) {
         $items = $b === 'sfw' ? rz_set($d, $b)['items'] : rz18_items($d, $b);
         foreach ($items as $it) {
+            if ($b !== 'sfw' && $ziel !== 'webseite18' && in_array($it['key'], RZ_18_NUR_WEBSEITE, true)) continue;
             if ($b !== 'sfw' && $it['text'] === '') { if (!$placeholders) continue; $it['text'] = rz18_placeholder($it['key']); $it['placeholder'] = true; }
             $out[] = $it + ['quelle' => $d . '/' . $b];
         }
