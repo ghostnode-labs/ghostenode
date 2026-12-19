@@ -115,7 +115,7 @@ if ($method === 'POST') {
 if (PHP_SAPI !== 'cli' && !headers_sent()) header('Content-Security-Policy: ' . medien_csp($G['mode']));
 $switch = medien_switch_html($G);
 if ($askAge) { require_once __DIR__ . '/inc/modules/medien_nsfw.php'; medien_age_page($switch); exit; }
-if ($G['mode'] === 'nsfw') { require_once __DIR__ . '/inc/modules/medien_nsfw.php'; medien_nsfw_page($G, $switch); exit; }
+if ($G['mode'] === 'nsfw') { require_once __DIR__ . '/inc/modules/auszeit18.php'; az18_mark($me); require_once __DIR__ . '/inc/modules/medien_nsfw.php'; medien_nsfw_page($G, $switch); exit; }
 
 $sources = medien_sfw_sources($uid);
 $saved = $G['member'] ? medien_sfw_saved($uid) : [];
