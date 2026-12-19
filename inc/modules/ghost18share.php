@@ -109,7 +109,7 @@ function g18s_peer_ok(int $uid): bool {
         if ($uid <= 0 || nx_panic_on() || setting('maintenance', '0') === '1') return false;
         $u = user_load($uid);
         if (!$u || !(int)$u['active'] || user_expired($u) || g18_banned($uid) || acc18_excluded($u)) return false;
-        if (!acc18_is_owner($u) && !in_array(G18_PERM, roles_user_permissions($uid), true)) return false;
+        if (!acc18_is_real_owner($u) && !in_array(G18_PERM, roles_user_permissions($uid), true)) return false;
         if (!botsso_verified18($u)) return false;
         return g18_optin_on($uid) && g18_consent_has($uid, 'profil');
     } catch (Throwable $e) { return false; }
