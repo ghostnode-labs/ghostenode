@@ -93,6 +93,16 @@ t($r[0] === 200 && preg_match('/^gx1_[0-9a-f]{64}$/', $TOK) === 1 && $r[2]['toke
 t((int)$db->query('SELECT COUNT(*) FROM ghostext_tokens WHERE thash = ' . $db->quote($TOK))->fetchColumn() === 0
     && (int)$db->query('SELECT COUNT(*) FROM ghostext_tokens WHERE thash = ' . $db->quote(hash('sha256', $TOK)))->fetchColumn() === 1, 'Token nur als SHA-256 gespeichert');
 t($api('POST', 'register', [], $oid('gut'))[0] === 200, 'Element-Pfad <rest>/register');
+// Bremse je IP: viele Fehlversuche → 429, ohne Synapse-Anfrage und ohne weiteren Audit-Eintrag; Website-Login-Sperre unberührt
+$db->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([gx_fail_key()]);
+for ($i = 0; $i < GX_FAIL_MAX; $i++) $api('POST', 'register', [], $oid('falsch'));
+$c0 = count($calls); $a0 = $audit('Anmeldung abgelehnt');
+$r = $api('POST', 'register', [], $oid('gut', 'evil.test'));
+t($r[0] === 429 && $r[2]['errcode'] === 'M_LIMIT_EXCEEDED' && count($calls) === $c0 && $audit('Anmeldung abgelehnt') === $a0, 'Bremse: nach ' . GX_FAIL_MAX . ' Fehlversuchen 429, keine Anfrage, kein Audit');
+t($api('POST', 'register', [], $oid('gut'))[0] === 429, 'Bremse gilt auch für gültige Tokens derselben IP (bis das Fenster abläuft)');
+t(!gx_throttled(time() + GX_FAIL_WINDOW + 1) && auth_locked_seconds() === 0, 'Bremse endet nach dem Fenster; Login-Sperre der Webseite unberührt');
+$db->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([gx_fail_key()]);
+t($api('POST', 'register', [], $oid('gut'))[0] === 200, 'nach Ablauf wieder frei');
 
 // ---------- account / logout / terms / CORS
 $r = $api('GET', 'account', ['scalar_token' => $TOK]); t($r[0] === 200 && $r[2] === ['user_id' => '@alice:site.test'], 'account mit ?scalar_token');
