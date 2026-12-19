@@ -6,10 +6,12 @@
  *   GET  ?s=<bereich>   Seite hinter dem Tor (Seitenleiste, Bereich); ohne Tor nur eine neutrale Karte (403) bzw. der Opt-in (Konto-Tor ok)
  *   POST act=g18_optin  einschalten (Konto-Tor + Volljährigkeit bestätigt)          act=g18_optout  ausschalten (geht immer, löscht Einwilligungen)
  *        act=g18_consent Einwilligung geben (volles Tor)                              act=g18_revoke  Einwilligung widerrufen (geht immer)
+ *        act=g18_toys_cfg  E4 Spielzeug: Brücke (host, port, auto – nur Loopback) bzw. Höchststärke (max) – volles Tor
  *        act=g18v_wipe   ganzen Tresor löschen (E2, geht immer – Haken + „LÖSCHEN“); Tresor lesen/schreiben/exportieren: g18api.php
  *        act=g18_texts_preview|g18_texts_save  Texte der Besitzerin (Tor + Besitzerin; Speichern mit Passwort + 2FA bzw. eigenem GhostVPN-Gerät);
  *                            g = Seite/Gruppe des Editors (G18_TEXT_GROUPS) – nur für Auftrag und Ansicht, das JSON bestimmt, was gespeichert wird
  *   Übersicht (?s=overview) und 18+-Zentrale (?s=zentrale) zeigen weitere 🔞-Bereiche nur, wenn deren EIGENES Tor offen ist (g18_more_areas).
+ *   Spielzeug-Seiten (G18T_SECTIONS) bekommen eine eigene CSP, die zusätzlich genau die gewählte Loopback-Adresse für WebSocket erlaubt (g18t_csp).
  *   Jede POST-Anfrage: angemeldet + CSRF + eigene Herkunft (guard_post). Jede Antwort: no-store, noindex, kein Referrer nach außen (same-origin – sonst „Origin: null“ bei Formularen), eigene CSP ohne Inline-Skripte.
  */
 require_once __DIR__ . '/inc/core/pages.php';
@@ -35,6 +37,12 @@ if ($method === 'POST') {
             case 'g18_optout':  g18_optin_set($me, false); $back = 'index.php'; break;
             case 'g18_consent': g18_consent_set($me, $s, true); break;
             case 'g18_revoke':  g18_consent_set($me, $s, false); break;
+            case 'g18_toys_cfg':   // E4: Spielzeug-Einstellungen (nur für sich selbst, volles Tor)
+                $in = array_intersect_key($_POST, array_flip(['host', 'port', 'max', 'auto', 'conn']));
+                g18t_cfg_set($me, $in);
+                $_SESSION['g18_msg'] = 'Spielzeug-Einstellungen gespeichert.';
+                $back = $s === 'zentrale' ? 'g18.php?s=zentrale#g18tz' : 'g18.php?s=toys';
+                break;
             case 'g18v_wipe':   // E2: ganzen Tresor löschen – geht immer (auch bei Not-Aus / ohne Opt-in), nur mit Haken + „LÖSCHEN“
                 if (empty($_POST['sure']) || mb_strtoupper(trim((string)($_POST['confirm'] ?? ''))) !== 'LÖSCHEN') throw new G18Error('Zum Löschen den Haken setzen und „LÖSCHEN“ eintippen.');
                 $_SESSION['g18_msg'] = 'Tresor gelöscht (' . g18v_delete($me, []) . ' Blöcke).';
@@ -55,7 +63,8 @@ if ($method === 'POST') {
             default: throw new G18Error('Unbekannte Aktion.');
         }
     } catch (G18Error $e) {
-        if (str_starts_with($act, 'g18_texts')) { $_SESSION['g18_msg'] = $e->getMessage(); $back = $texte; }
+        if ($act === 'g18_toys_cfg' && g18_gate($me) === '') $_SESSION['g18_msg'] = $e->getMessage();
+        elseif (str_starts_with($act, 'g18_texts')) { $_SESSION['g18_msg'] = $e->getMessage(); $back = $texte; }
         elseif ($act === 'g18v_wipe') $_SESSION['g18_msg'] = $e->getMessage();
         else {
             $why = g18_gate_base($me);
@@ -88,5 +97,7 @@ if ($why !== '') {
 $msg = (string)($_SESSION['g18_msg'] ?? ''); unset($_SESSION['g18_msg']);
 $preview = isset($_SESSION['g18_preview']) && is_array($_SESSION['g18_preview']) ? $_SESSION['g18_preview'] : null; unset($_SESSION['g18_preview']);
 $owner = acc18_is_owner($me);
+// E4: Spielzeug-Seiten dürfen sich (nur) mit der eigenen Intiface-Brücke verbinden – genau die gewählte Loopback-Adresse, sonst nirgends
+if (g18t_is((string)($_GET['s'] ?? '')) && !headers_sent()) header('Content-Security-Policy: ' . g18t_csp(g18t_cfg((int)$me['id'])), true);
 echo g18_render_shell(['me' => $me, 's' => (string)($_GET['s'] ?? 'overview'), 'owner' => $owner, 'panic' => $owner && nx_panic_on(),
     'consents' => g18_consent_list((int)$me['id']), 'msg' => $msg, 'preview' => $owner ? $preview : null, 'g' => (string)($_GET['g'] ?? '')]);

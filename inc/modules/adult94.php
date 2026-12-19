@@ -75,6 +75,7 @@ function a94_g18_sources(): array {
         'g18_vault'   => ['SELECT kind, ver, updated, device, data FROM g18_vault WHERE user_id = ? ORDER BY kind', 'DELETE FROM g18_vault WHERE user_id = ?'],
         'g18_consent' => ['SELECT feature, device, at FROM g18_consent WHERE user_id = ? ORDER BY feature', 'DELETE FROM g18_consent WHERE user_id = ?'],
         'g18_optin'   => ['SELECT adult_ok, on_at, updated FROM g18_optin WHERE user_id = ?', 'DELETE FROM g18_optin WHERE user_id = ?'],
+        'g18_toys'    => ["SELECT pkey, value FROM user_kv WHERE user_id = ? AND pkey = 'g18_toys'", "DELETE FROM user_kv WHERE user_id = ? AND pkey = 'g18_toys'"],   // E4: Brücke + Höchststärke
     ];
 }
 function a94_schema(): void {

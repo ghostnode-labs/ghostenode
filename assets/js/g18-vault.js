@@ -3,7 +3,10 @@
    Ablauf: Block holen → mit Passwort entsperren (Schlüssel nur im Speicher, Passwort-Felder werden sofort geleert) → Einträge bearbeiten →
    verschlüsselt speichern (Version als Grundlage; Konflikt → zusammenführen und erneut speichern).
    Sperren leert Schlüssel und Ansicht – auch beim Verlassen der Seite und sobald das Tor zufällt (Abfrage alle 30 s, z. B. Not-Aus).
-   Keine Inhalte im Web-Speicher des Browsers (weder lokal noch Sitzung noch Datenbank). Alle Texte kommen als Text in das DOM (textContent/value), nie als HTML. */
+   Keine Inhalte im Web-Speicher des Browsers (weder lokal noch Sitzung noch Datenbank). Alle Texte kommen als Text in das DOM (textContent/value), nie als HTML.
+   E4: andere Skripte der Seite (g18-toys.js) bekommen den entschlüsselten Stand eines Bereichs nur im Speicher über das Ereignis „g18v:doc“
+   (detail: kind, items – null nach dem Sperren) und können mit „g18v:add“ (detail: kind, item; Antwort in detail.result) einen Eintrag vorschlagen,
+   der erst mit „Verschlüsselt speichern“ gespeichert wird. */
 (function () {
     'use strict';
     var C = window.G18Crypto;
@@ -28,6 +31,10 @@
     function el(tag, attrs, text) { var e = document.createElement(tag); Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); }); if (text !== undefined) e.textContent = text; return e; }
     function stable(v) { return JSON.stringify(v, function (k, x) { return x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce(function (o, kk) { o[kk] = x[kk]; return o; }, {}) : x; }); }
     function same(a, b) { return stable(a) === stable(b); }
+    function share(kind, doc) {
+        var items = doc ? JSON.parse(JSON.stringify(doc.data.items.filter(function (it) { return !it.del; }))) : null;
+        try { document.dispatchEvent(new CustomEvent('g18v:doc', { detail: { kind: kind, items: items } })); } catch (e) { /* leer */ }
+    }
 
     function Sec(root) {
         this.root = root; this.kind = root.getAttribute('data-g18v-kind');
@@ -70,7 +77,7 @@
         var p = kr.unlocked() && (!blobs.length || kr.knows(blobs[0])) ? Promise.resolve() : (kr.clear(), kr.unlock(pw, blobs, function (x) { self.prog.value = x; }));
         pw = pw2 = '';
         return p.then(function () { return self.data ? kr.open(self.data).then(function (d) { return C.checkDoc(d, self.kind); }) : C.empty(self.kind); })
-            .then(function (doc) { self.doc = doc; self.render(); self.form.hidden = true; self.edit.hidden = false; self.say('Entsperrt – nur in diesem Tab, bis du sperrst oder die Seite verlässt.'); })
+            .then(function (doc) { self.doc = doc; self.render(); share(self.kind, doc); self.form.hidden = true; self.edit.hidden = false; self.say('Entsperrt – nur in diesem Tab, bis du sperrst oder die Seite verlässt.'); })
             .catch(function (e) { kr.clear(); self.say(e.message || 'Entsperren fehlgeschlagen.'); })
             .then(function () { self.busy = false; self.prog.hidden = true; });
     };
@@ -184,16 +191,28 @@
         this.busy = true; this.say('Wird verschlüsselt …');
         this.put(c.doc, true).then(function (how) {
             if (how === 'merged') self.render();
+            share(self.kind, self.doc);
             self.say(how === 'merged' ? 'Mit dem Stand eines anderen Geräts zusammengeführt und gespeichert (Version ' + self.ver + ').' : 'Verschlüsselt gespeichert (Version ' + self.ver + ').');
         }, function (e) { self.say(e.message || 'Speichern fehlgeschlagen.'); }).then(function () { self.busy = false; });
     };
     Sec.prototype.lock = function () {
+        if (this.doc) share(this.kind, null);
         this.doc = null; this.sets.textContent = ''; this.list.textContent = '';
         this.edit.hidden = true; this.form.hidden = false; this.form.elements.pw.value = ''; this.form.elements.pw2.value = '';
         this.say('Gesperrt.');
     };
 
     var all = secs.map(function (s) { return new Sec(s); });
+    // Vorschlag eines Eintrags von einem anderen Skript der Seite (nur in die Ansicht – gespeichert wird erst mit „Verschlüsselt speichern“)
+    document.addEventListener('g18v:add', function (ev) {
+        var d = ev.detail || {}, sec = all.filter(function (x) { return x.kind === d.kind; })[0];
+        if (!sec) { d.result = 'missing'; return; }
+        if (!kr.unlocked() || !sec.doc) { d.result = 'locked'; return; }
+        if (sec.list.children.length >= (sec.schema.max || 50)) { d.result = 'full'; return; }
+        var li = sec.itemRow(d.item || {}); sec.list.appendChild(li);
+        sec.say('Eintrag hinzugefügt – zum Behalten „Verschlüsselt speichern“.');
+        d.result = 'added';
+    });
     function lockAll() { kr.clear(); all.forEach(function (s) { s.lock(); }); }
     window.addEventListener('pagehide', lockAll);
     // Tor noch offen? (Not-Aus, Privat, Ausschalten auf einem anderen Gerät …) – sonst sofort sperren und neutral neu laden

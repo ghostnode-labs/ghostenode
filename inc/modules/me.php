@@ -493,7 +493,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_export($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
     try { require_once __DIR__ . '/kofirole.php'; $out['kofi'] = kr_export($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }
     try { require_once __DIR__ . '/gsantrag.php'; $out['antraege'] = gsa_export($uid); } catch (Throwable $e) { /* Gameserver-/Speicher-Anträge */ }
-    try { $out['dashboard'] = user_kv_all($uid); } catch (Throwable $e) { /* 9.0: Dashboard-Anordnung, Notizbuch, Lesezeichen … */ }
+    try { $out['dashboard'] = array_filter(user_kv_all($uid), fn($k) => !str_starts_with((string)$k, 'g18_'), ARRAY_FILTER_USE_KEY); } catch (Throwable $e) { /* 9.0: Dashboard-Anordnung, Notizbuch, Lesezeichen … – 🔞 g18_* nur über daten18.php */ }
     try {
         require_once APP_ROOT . '/inc/modules/vrchat.php';
         $acc = vrc_account($uid);

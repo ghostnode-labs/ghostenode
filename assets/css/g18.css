@@ -71,3 +71,29 @@ body.g18-body { --g18-red: #ff8a8a; --g18-red-bg: rgba(255, 138, 138, 0.14); --h
 .g18v-prog { width: 100%; height: 8px; margin-top: 10px; accent-color: var(--g18-red); }
 .g18-body :is(select):focus-visible { outline: 2px solid var(--g18-red); outline-offset: 2px; }
 @media (pointer: coarse) { .g18v-f :is(input, select, textarea) { min-height: 44px; } }
+/* E4 Spielzeug im Browser (inc/modules/ghost18toys.php, assets/js/g18-toys.js): Steuerleiste mit ALLES STOPPEN bleibt beim Blättern oben (sticky, ohne Blur) */
+.g18-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.g18-grid > .g18t-bar { position: sticky; top: 0; z-index: 5; background: var(--gn-bg, #040609); border: 2px solid var(--g18-red); }
+.g18t-barrow { margin-top: 0; }
+.g18t-stop { min-height: 44px; padding: 8px 20px; font-size: 1.0625rem; font-weight: 700; background: var(--g18-red); border-color: var(--g18-red); color: #040609; }
+.g18t-stop:hover, .g18t-stop:focus-visible { background: #ffb3b3; color: #040609; }
+.g18t-range { display: inline-flex !important; flex-direction: row !important; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .875rem; margin: 6px 0; }
+.g18t-range input[type=range] { min-height: 28px; min-width: 140px; accent-color: var(--g18-red); }
+.g18t-range output { min-width: 4.5em; font-variant-numeric: tabular-nums; }
+.g18t-test { font-size: .875rem; }
+.g18t-msg:empty { display: none; }
+.g18t-meters { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; margin-top: 10px; }
+.g18t-meter { display: flex; flex-direction: column; gap: 4px; font-size: .8125rem; }
+.g18t-meter progress, .g18-form progress { width: 100%; height: 12px; accent-color: var(--g18-red); }
+.g18t-help { margin: 8px 0 0; padding-left: 20px; font-size: .875rem; display: flex; flex-direction: column; gap: 6px; }
+.g18t-devs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.g18t-dev { border: 1px solid var(--border-color, #3a4456); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.g18t-dev h4 { margin: 0; font-size: 1rem; }
+.g18t-pats .btn { min-height: 32px; }
+.g18t-pts input[type=number] { width: 6em; }
+.g18-form select, .g18-form input[type=number], .g18-form input[type=file] { min-height: 32px; box-sizing: border-box; font: inherit; color: inherit; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-color, #3a4456); border-radius: 6px; padding: 4px 6px; }
+.g18t-canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 1; border: 1px solid var(--border-color, #3a4456); border-radius: 8px; touch-action: none; cursor: crosshair; }
+.g18t-canvas:focus-visible { outline: 2px solid var(--g18-red); outline-offset: 2px; }
+.g18-body :is(select, input[type=range], input[type=number], input[type=file]):focus-visible { outline: 2px solid var(--g18-red); outline-offset: 2px; }
+
+@media (max-width: 600px) { .g18-grid > .g18t-bar { position: static; } }

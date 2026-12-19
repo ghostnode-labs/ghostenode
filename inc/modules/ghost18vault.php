@@ -23,6 +23,7 @@ const G18V_KINDS = [
     'fantasy' => ['fantasie',   262144],
     'block'   => ['sicherheit', 65536],
     'trust'   => ['vertrauen',  65536],
+    'toys'    => ['labor',      131072],   // E4: eigene Muster (Muster-Code, ghost18toys.php) – Einwilligung „Labor“
 ];
 const G18V_MAGIC = 'NXS2';
 const G18V_HEAD = 23;          // Magic(4) + logN, r, p (3) + Salz(16)
@@ -158,6 +159,7 @@ function g18_delete_user(int $uid): void {
     if ($uid <= 0) return;
     foreach (['g18_vault', 'g18_consent', 'g18_optin'] as $t)
         try { site_db()->prepare('DELETE FROM ' . $t . ' WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }
+    try { user_pref_delete($uid, 'g18_toys'); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }   // E4
 }
 
 /** Export: nur Chiffretext (mit dem Tresor-Passwort verschlüsselt), nur mit offenem Tor. JSON-fähiges Array. */
@@ -197,6 +199,9 @@ function g18v_schema(string $kind): array {
             ['id', 'uid', 'VRChat-ID (usr_…)', 41, null, true], ['name', 'text', 'Name', 40],
             ['level', 'select', 'Stufe', 0, ['partner' => 'Partner', 'trusted' => 'Vertraut', 'known' => 'Bekannt']], ['note', 'text', 'Notiz', 200]],
             'settings' => [['aftercare.on', 'check', 'Aftercare-Erinnerung', 0], ['aftercare.delay_min', 'number', 'Minuten danach', 120], ['aftercare.after_safeword', 'check', 'Auch nach dem Safeword', 0]]],
+        'toys' => ['max' => 100, 'idp' => 'p', 'add' => '+ Muster', 'items' => [
+            ['name', 'text', 'Name', 40, null, true], ['code', 'area', 'Muster-Code', 2000, null, true], ['note', 'text', 'Notiz', 120]],
+            'settings' => []],
     ];
     return ($S[$kind] ?? []) + ['kind' => $kind, 'bytes' => G18V_KINDS[$kind][1] ?? 0];
 }
@@ -206,29 +211,32 @@ function g18v_section_html(string $s, array $st, int $uid): string {
     [, $ic, $name, $kind0] = G18_SECTIONS[$s];
     $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18vt"><h2 id="g18vt"><span aria-hidden="true">' . $ic . '</span> ' . e($name) . '</h2>'
         . '<div class="g18-intro">' . g18_text_html('vault_intro', $st) . '</div></section>';
-    foreach (g18v_kinds_of($s) as $kind) {
-        $id = 'g18v-' . $kind;
-        $h .= '<section class="panel sz-xl g18v" id="' . $id . '" data-g18v-kind="' . e($kind) . '" data-g18v-schema="' . e((string)json_encode(g18v_schema($kind), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '" aria-labelledby="' . $id . '-h">'
-            . '<h3 id="' . $id . '-h">🔐 <span>Tresor</span></h3><p>' . g18_text_html('vault_' . $kind, $st) . '</p>'
-            . '<noscript><p class="g18-msg g18-warn">Der Tresor braucht JavaScript – entschlüsselt wird nur in deinem Browser.</p></noscript>'
-            . '<form class="g18-form g18v-lock" data-g18v-lock autocomplete="off"><div class="g18-row">'
-            . '<label>Tresor-Passwort <input type="password" name="pw" autocomplete="current-password" required minlength="1" maxlength="200"></label>'
-            . '<label class="g18v-new" hidden>Passwort wiederholen <input type="password" name="pw2" autocomplete="new-password" maxlength="200"></label>'
-            . '<button type="submit" class="btn btn-gold">🔓 Entsperren</button></div>'
-            . '<p class="g18-small">Empfehlung: dasselbe Passwort wie für den Abgleich in VRC Nexus – dann lesen App und Webseite dieselben Daten.</p>'
-            . '<p class="g18-small g18v-new" hidden>Neuer Tresor: mindestens 10 Zeichen. Das Passwort wird nirgends gespeichert.</p>'
-            . '<progress class="g18v-prog" max="1" value="0" hidden></progress></form>'
-            . '<div class="g18v-edit" hidden><div class="g18v-settings"></div><ul class="g18-list g18v-items"></ul>'
-            . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18v="add"></button>'
-            . '<button type="button" class="btn btn-sm btn-gold" data-g18v="save">💾 Verschlüsselt speichern</button>'
-            . '<button type="button" class="btn btn-sm" data-g18v="lock">🔒 Sperren</button></div></div>'
-            . '<p class="g18-small g18v-status" role="status" aria-live="polite"></p></section>';
-    }
+    foreach (g18v_kinds_of($s) as $kind) $h .= g18v_card_html($kind, $st);
     if ($s === 'sicherheit') $h .= g18v_manage_html($st, $uid);
     if ($kind0 === 'feature')
         $h .= '<section class="panel sz-xl" aria-label="Einwilligung"><form method="post" action="g18.php" class="g18-form g18-row"><input type="hidden" name="act" value="g18_revoke"><input type="hidden" name="s" value="' . e($s) . '">'
             . '<button type="submit" class="btn btn-sm">Einwilligung widerrufen</button><span class="g18-small">Widerrufen löscht auch die Tresor-Daten dieser Funktion.</span></form></section>';
     return $h;
+}
+
+/** eine Tresor-Karte (Entsperren, Einträge, Speichern) – nur Gerüst, der Inhalt entsteht im Browser */
+function g18v_card_html(string $kind, array $st): string {
+    $id = 'g18v-' . $kind;
+    return '<section class="panel sz-xl g18v" id="' . $id . '" data-g18v-kind="' . e($kind) . '" data-g18v-schema="' . e((string)json_encode(g18v_schema($kind), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '" aria-labelledby="' . $id . '-h">'
+        . '<h3 id="' . $id . '-h">🔐 <span>Tresor</span></h3><p>' . g18_text_html('vault_' . $kind, $st) . '</p>'
+        . '<noscript><p class="g18-msg g18-warn">Der Tresor braucht JavaScript – entschlüsselt wird nur in deinem Browser.</p></noscript>'
+        . '<form class="g18-form g18v-lock" data-g18v-lock autocomplete="off"><div class="g18-row">'
+        . '<label>Tresor-Passwort <input type="password" name="pw" autocomplete="current-password" required minlength="1" maxlength="200"></label>'
+        . '<label class="g18v-new" hidden>Passwort wiederholen <input type="password" name="pw2" autocomplete="new-password" maxlength="200"></label>'
+        . '<button type="submit" class="btn btn-gold">🔓 Entsperren</button></div>'
+        . '<p class="g18-small">Empfehlung: dasselbe Passwort wie für den Abgleich in VRC Nexus – dann lesen App und Webseite dieselben Daten.</p>'
+        . '<p class="g18-small g18v-new" hidden>Neuer Tresor: mindestens 10 Zeichen. Das Passwort wird nirgends gespeichert.</p>'
+        . '<progress class="g18v-prog" max="1" value="0" hidden></progress></form>'
+        . '<div class="g18v-edit" hidden><div class="g18v-settings"></div><ul class="g18-list g18v-items"></ul>'
+        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18v="add"></button>'
+        . '<button type="button" class="btn btn-sm btn-gold" data-g18v="save">💾 Verschlüsselt speichern</button>'
+        . '<button type="button" class="btn btn-sm" data-g18v="lock">🔒 Sperren</button></div></div>'
+        . '<p class="g18-small g18v-status" role="status" aria-live="polite"></p></section>';
 }
 
 /** Tresor verwalten: Stand je Bereich (ohne Inhalt), verschlüsselter Export, alles löschen */
