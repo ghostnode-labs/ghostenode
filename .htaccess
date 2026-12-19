@@ -11,7 +11,8 @@
 <FilesMatch "^(ghost18|regeln18)-.*\.md$">
     Require all denied
 </FilesMatch>
-# 🔞 Anleitungen (docs/hilfe/) nur über hilfe.php – dort entfernt das 18+-Tor gekennzeichnete 18+-Blöcke; roh wären sie für alle lesbar
+# 🔞 Anleitungen (docs/hilfe/) nur über hilfe.php – dort entfernt das 18+-Tor gekennzeichnete 18+-Blöcke; roh wären sie für alle lesbar.
+# Der ganze Ordner docs/ ist zusätzlich über docs/.htaccess gesperrt (nichts verlinkt ihn; nicht „^.*/docs/“, sonst träfe es widgets/docs/widget.css)
 RedirectMatch 404 ^.*/docs/hilfe/.*$
 
 # Versteckte Dateien (Zugangsdaten, Protokoll, Einstellungen) sperren – außer /.well-known/ (WebFinger, NodeInfo, OpenID-Metadaten:

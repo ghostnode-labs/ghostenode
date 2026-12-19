@@ -130,8 +130,8 @@ $extra
         Require all granted
         CGIPassAuth On
     </Directory>
-    # Git-Daten, Werkzeuge und Daten nie ausliefern (zusätzlich zur .htaccess)
-    <DirectoryMatch "^$WEB_DIR/(\.git|data|inc|tools|server|ext)(/|$)">
+    # Git-Daten, Werkzeuge, Daten und interne Doku (docs/ – Anleitungen mit 18+-Blöcken nur über hilfe.php) nie ausliefern (zusätzlich zur .htaccess)
+    <DirectoryMatch "^$WEB_DIR/(\.git|data|inc|tools|server|ext|docs)(/|$)">
         Require all denied
     </DirectoryMatch>
     <FilesMatch "\.php$">
