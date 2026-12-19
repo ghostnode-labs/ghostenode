@@ -212,6 +212,17 @@ ipt_reset; SSHD_T_RC=1; : > "$OUT"; ( ARGS=(an --ja); cmd_lockdown ) > /dev/null
 SSHD_T_RC=0; export FAKE_IPT_FAIL="ip6tables -t mangle -N"; ( ARGS=(an --ja); cmd_lockdown ) > /dev/null 2>&1; rc=$?; unset FAKE_IPT_FAIL
 (( rc != 0 )) && [ ! -e "$LD_SSHD" ] && [ ! -e "$LD_STATE" ] && [ -z "$(ipt_all)" ] && [ ! -e "$NG" ] && [ ! -e "$LD_UNIT_DIR/ghostnode-lockdown-totmann.timer" ]; t $(( $? == 0 )) "IPv6-Regeln schlagen fehl → alles zurückgerollt (auch IPv4, nginx, sshd)"
 web_load; [ "${WEBSET[maintenance]}" = 1 ]; t $(( $? == 0 )) "… Wartungsmodus nie angefasst"
+# Abbruch mitten in „an“: Sitzung bricht ab (HUP), Strg+C (INT), unerwarteter Fehler unter set -e → nie ein halber Lockdown
+for sig in HUP INT; do
+    ipt_reset; ( ARGS=(an --ja); ld_units_write() { kill -"$sig" "$BASHPID"; }; cmd_lockdown ) > /dev/null 2>&1; rc=$?
+    (( rc != 0 )) && [ ! -e "$LD_SSHD" ] && [ ! -e "$LD_STATE" ] && [ -z "$(ipt_all)" ] && [ ! -e "$NG" ] && [ ! -e "$LD_FW" ] && grep -q 'an abgebrochen' "$LD_LOG"
+    t $(( $? == 0 )) "Abbruch ($sig) nach den Firewall-Regeln → alles zurückgerollt (rc=$rc)"
+done
+ipt_reset; ( set -Eeuo pipefail; ARGS=(an --ja); ld_json_write() { false; }; cmd_lockdown ) > /dev/null 2>&1; rc=$?
+(( rc != 0 )) && [ ! -e "$LD_SSHD" ] && [ ! -e "$LD_STATE" ] && [ -z "$(ipt_all)" ] && [ ! -e "$LD_UNIT_DIR/ghostnode-lockdown-totmann.timer" ]; t $(( $? == 0 )) "Fehler unter set -e mitten in an → alles zurückgerollt"
+ipt_reset; ( set -Eeuo pipefail; ARGS=(an --ja); cmd_lockdown; trap -p EXIT | grep -q . && exit 9; exit 0 ) > /dev/null 2>&1; rc=$?
+(( rc == 0 )) && ld_active; t $(( $? == 0 )) "an unter set -e erfolgreich: Wächter wieder ab (kein EXIT-Trap bleibt, rc=$rc)"
+( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1
 SSH_SOCKET=0; : > "$ARGV"; ( ARGS=(an --ja); cmd_lockdown ) > /dev/null 2>&1; grep -q 'systemctl restart ssh.socket' "$ARGV"; t $(( $? == 0 )) "ssh.socket (Ubuntu ≥ 22.10): daemon-reload + restart ssh.socket"
 ( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1; SSH_SOCKET=1
 NGINX_T_RC=1; ipt_reset; ( ARGS=(an --ja); cmd_lockdown ) > /dev/null 2>&1
