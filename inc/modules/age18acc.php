@@ -136,14 +136,16 @@ function acc18_self_state(int $uid): ?array {
 /**
  * 🔞 18+-Moderator wirksam? (Recht adult.moderate, Besitzerin 2026-12-19) – nur mit EIGENEM gültigem Verified 18+ (v18_valid_uid: automatisch über
  * VRChat/Nexus ODER manuell durch die Besitzerin, solange nicht abgelaufen/widerrufen, kein Bann, kein Dienst-Konto) und ohne Not-Aus. Läuft die
- * manuelle Freigabe ab, wirkt das Recht sofort nicht mehr. Die Besitzerin und RootAdmin in eigener 2FA-Sitzung (roles_is_owner, Hauptregel
- * „RootAdmin = keine Limits“) immer. Nie in „Ansicht als Rolle“. Fehler → nein.
+ * manuelle Freigabe ab, wirkt das Recht sofort nicht mehr. Die Besitzerin immer; RootAdmin in eigener 2FA-Sitzung hat das Recht über seinen
+ * Status, braucht aber ebenso eigenes gültiges Verified 18+ und keinen Not-Aus. Nie in „Ansicht als Rolle“. Fehler → nein.
  */
 function adult_mod_ok(?array $u): bool {
     try {
         if (!$u || empty($u['id']) || !empty($u['preview'])) return false;
-        if (roles_is_owner($u)) return true;
-        $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']);
+        if (acc18_is_real_owner($u)) return true;
+        // 👑 RootAdmin (eigene 2FA-Sitzung) hat das Recht über seinen Status – es WIRKT aber wie bei allen nur mit eigenem gültigem Verified 18+ und
+        // ohne Not-Aus (harte Grenze „keine Minderjährigen“; Review 2026-12-19, wie der Synapse-Admin nur für RootAdmins mit Verified 18+)
+        $perms = roles_is_owner($u) ? ['adult.moderate'] : (isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']));
         if (!in_array('adult.moderate', $perms, true)) return false;
         if (nx_panic_on()) return false;
         return v18_valid_uid((int)$u['id']);
@@ -188,7 +190,7 @@ function acc18_candidates(int $limit = 500): array {
     $out = [];
     foreach (site_db()->query('SELECT id FROM users WHERE active = 1 ORDER BY username LIMIT ' . max(1, min(2000, $limit)))->fetchAll(PDO::FETCH_COLUMN) as $id) {
         $u = user_load((int)$id);
-        if (!$u || acc18_excluded($u) || acc18_is_owner($u) || acc18_block($u) !== '' || v18_valid_uid((int)$id)) continue;
+        if (!$u || acc18_excluded($u) || acc18_is_real_owner($u) || acc18_block($u) !== '' || v18_valid_uid((int)$id)) continue;
         $out[] = $u;
     }
     return $out;
@@ -222,6 +224,7 @@ function acc18_grant(?array $me, array $in, ?int $now = null): string {
         throw new Acc18Error(ACC18_OWNER_ONLY);
     }
     try { [$note, $days] = nx_age_manual_input($in); } catch (NxError $e) { throw new Acc18Error($e->getMessage()); }
+    if ($me && !acc18_is_real_owner($me) && $uid === (int)$me['id']) { acc18_refuse($me, $uid, 'eigenes Konto'); throw new Acc18Error('Verified 18+ vergibt man nie sich selbst.'); }   // nie für das eigene Konto (Review 2026-12-19: RootAdmin vergibt Alter nie sich selbst – Vier-Augen, harte Grenze)
     $u = acc18_target($uid);
     adult_stepup_require($me, $in, 'eine manuelle 18+-Freigabe');
     $by = (roles_is_real_owner($me) ? 'Besitzerin' : 'RootAdmin') . ' (' . user_label($me) . ')';
@@ -246,7 +249,7 @@ function acc18_grant(?array $me, array $in, ?int $now = null): string {
 function acc18_target(int $uid): array {
     $u = $uid > 0 ? user_load($uid) : null;
     if ($w = acc18_block($u)) throw new Acc18Error($w);
-    if (acc18_is_owner($u)) throw new Acc18Error('Die Besitzerin braucht keine Freigabe.');
+    if (acc18_is_real_owner($u)) throw new Acc18Error('Die Besitzerin braucht keine Freigabe.');
     if (acc18_excluded($u)) throw new Acc18Error('Bot-, System- und Gast-Konten bekommen nie Verified 18+.');
     $a = acc18_nexus($uid);
     if ($a && !empty($a['banned'])) throw new Acc18Error('Das verbundene Nexus-Konto ist gesperrt.');
@@ -319,7 +322,7 @@ function acc18_set_service(?array $me, int $uid, bool $on): string {
     if (!acc18_is_owner($me)) { acc18_refuse($me, $uid, 'Dienst-Kennzeichen ohne Besitzerin'); throw new Acc18Error('Nur die Besitzerin kennzeichnet Dienst-/Bot-Konten.'); }
     $u = $uid > 0 ? user_load($uid) : null;
     if (!$u) throw new Acc18Error('Dieses Konto gibt es nicht.');
-    if (acc18_is_owner($u) || (int)$u['id'] === (int)$me['id']) throw new Acc18Error('Die Besitzerin ist kein Dienst-Konto.');
+    if (acc18_is_real_owner($u) || (int)$u['id'] === (int)$me['id']) throw new Acc18Error('Die Besitzerin ist kein Dienst-Konto.');
     acc18_service_col();
     site_db()->prepare('UPDATE users SET service_account = ? WHERE id = ?')->execute([$on ? 1 : 0, $uid]);
     if ($on) {

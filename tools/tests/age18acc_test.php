@@ -74,13 +74,16 @@ t(throws(fn() => acc18_grant($uA2, ['uid' => $K] + $ok), '/Nur die Besitzerin/')
 test_2fa_session((int)($O));   // RootAdmin ohne eigene Sitzung (Bot/API/Admin-App)
 t(throws(fn() => acc18_grant($uS, ['uid' => $K] + $ok), '/Nur die Besitzerin/') && !acc18_row($K), 'RootAdmin ohne eigene 2FA-Sitzung → abgelehnt');
 test_2fa_session((int)($S));
+t(acc18_is_owner($uS) && !adult_mod_ok($uS), 'RootAdmin ohne eigenes Verified 18+: zählt als Besitzerin, aber 18+-Verwaltung wirkt nicht');
+t(throws(fn() => acc18_grant($uS, ['uid' => $S] + $ok), '/nie sich selbst/') && !acc18_row($S), 'RootAdmin vergibt sich selbst kein Verified 18+');
+acc18_apply($S, 30, 'Persönlich bekannt (Test)', 'Besitzerin (Test)');   // RootAdmin braucht für 18+-Verwaltung selbst Verified 18+ (Review 2026-12-19)
 t(acc18_is_owner($uS) && nx_age_is_owner($uS) && rz_is_owner($uS) && adult_mod_ok($uS), '👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin');
 t(throws(fn() => acc18_grant($uO + ['preview' => ['role' => 'x']], ['uid' => $K] + $ok), '/Nur die Besitzerin/'), 'Besitzerin in „Ansicht als Rolle“ → abgelehnt');
 t(throws(fn() => acc18_grant(null, ['uid' => $K] + $ok), '/Nur die Besitzerin/'), 'ohne Anmeldung (Bot/API) → abgelehnt');
 auth_start_session($uA2); current_user(true);
 t(throws(fn() => admin_nexus_post('nx_age_grant_acc', ['uid' => $K] + $ok), '/Nur die Besitzerin/') && !acc18_row($K), 'Zentrale-Aktion als Admin → abgelehnt');
 test_2fa_off();
-t($ev('Konto: 18+ manuell vergeben abgelehnt') - $ref === 5, 'abgelehnte Versuche im 18+-Protokoll');
+t($ev('Konto: 18+ manuell vergeben abgelehnt') - $ref === 6, 'abgelehnte Versuche im 18+-Protokoll (inkl. Selbstvergabe)');
 $routes = '';
 foreach (['botapi.php', 'inc/modules/botapi.php', 'adminapi.php', 'api.php', 'inc/modules/webapi.php', 'client.php', 'nexusacct.php'] as $f) $routes .= (string)@file_get_contents(__DIR__ . '/../../' . $f);
 t($routes !== '' && strpos($routes, 'acc18_grant') === false && strpos($routes, 'acc18_apply') === false && strpos($routes, 'nx_age_grant_acc') === false, 'Bot, Web-API, Admin-App, Client: kein Weg zur Vergabe');
