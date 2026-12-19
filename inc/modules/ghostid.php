@@ -340,6 +340,8 @@ function gid_person_sanctioned(string $gn): bool {
 }
 function gid_forget_user(int $uid): void {
     if ($uid <= 0) return;
+    // Furry (inc/modules/furry.php): Ref-Sheet bei GhostDrop und Fursona-Zeile des Furry Hubs weg – gilt für alle Löschwege (me.php, admin.php), die hier zusammenlaufen
+    try { require_once __DIR__ . '/furry.php'; fy_forget_account($uid); } catch (Throwable $e) { error_log('gid_forget_user (furry): ' . $e->getMessage()); }
     // öffentliche Kennung zuerst und unabhängig löschen (Datenschutz; eine neu vergebene Konto-Nummer darf sie nie erben). Sperren bleiben unter gn_<Nummer>.
     try { site_db()->prepare('DELETE FROM gid_public WHERE user_id = ?')->execute([$uid]); unset($GLOBALS['__gid_pub'][$uid]); } catch (Throwable $e) { error_log('gid_forget_user (gid_public): ' . $e->getMessage()); }
     $keep = true;

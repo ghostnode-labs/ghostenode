@@ -176,7 +176,7 @@ t((string)fy_row((int)$U['ann'])['ref_drop'] === '' && ($x = upl_row($id2)) && $
 fy_ref_store($ua, gd_png(), 'ref3.png', '127.0.0.1', true);
 fy_forget($ua);
 $ra = fy_row((int)$U['ann']);
-t($ra['cvis'] === 'private' && (string)$ra['ref_drop'] === '' && $ra['name'] === 'Rusty', 'fy_forget: Community-Sichtbarkeit zurück auf „nur ich“, Ref-Sheet weg, Hub-Fursona bleibt');
+t($ra['cvis'] === null && (string)$ra['ref_drop'] === '' && $ra['name'] === 'Rusty', 'fy_forget: Sichtbarkeitswahl zurückgesetzt (NULL), Ref-Sheet weg, Hub-Fursona bleibt');
 $A('ann', 'fursona_vis', ['vis' => 'all']);
 set_setting('discord_nsfw_off', '1');
 t(err(fn() => fy_ref_store($ua, gd_png(), 'p.png', '127.0.0.1', true), '/Not-Aus/'), 'Not-Aus: neues Ref-Sheet gesperrt (GhostDrop)');
@@ -218,6 +218,39 @@ $src = (string)file_get_contents($root . '/community.php');
 t(str_contains($src, "guard_post();\n    \$_GET['v'] = 'furry'") && str_contains($src, "gid_who(\$me);   // Sperren"), 'community.php: Furry-Formulare über guard_post() und gid_who() (Sitzung, CSRF, Sperren)');
 t(!preg_match('~<script(?![^>]*src=)[^>]*>~', $src) && !preg_match('~\sstyle="~', (string)substr($src, (int)strpos($src, "elseif (\$id === 'furry')"))), 'community.php: keine Inline-Skripte/-Styles im Furry-Bereich');
 t(!preg_match('~nsfw\.php|darkroom|erp\b~i', (string)file_get_contents($root . '/inc/modules/furry.php')), 'furry.php verweist nirgends auf 18+');
+
+// ---------- Furry Hub: öffentliche Ausgaben beachten die aktive Wahl ----------
+$hubNames = fn($as) => array_column(fh_sonas($as), 'name');
+fh_db()->prepare('UPDATE sonas SET cvis = NULL WHERE user_id = ?')->execute([(int)$U['eve']]);   // eve: nie gewählt
+t((int)$U['eve'] > 0 && in_array('Hidden', $hubNames(null), true), 'Hub: nie gewählt (NULL) → wie bisher für Gäste sichtbar');
+fy_set_vis((int)$U['eve'], 'all');
+t(in_array('Hidden', $hubNames(null), true) && in_array('Hidden', $hubNames((int)$U['bob']), true), 'Hub: „alle“ → sichtbar');
+fy_set_vis((int)$U['eve'], 'private');
+t(!in_array('Hidden', $hubNames(null), true) && !in_array('Hidden', $hubNames((int)$U['bob']), true) && in_array('Hidden', $hubNames((int)$U['eve']), true), 'Hub: „nur ich“ → nur die Person selbst (nicht Gäste, nicht andere)');
+fy_set_vis((int)$U['eve'], 'friends');
+t(!in_array('Hidden', $hubNames(null), true) && !in_array('Hidden', $hubNames((int)$U['bob']), true), 'Hub: „Freunde“ → Gäste und Nicht-Freunde sehen sie nicht');
+$A('eve', 'follow', ['id' => $gn('bob'), 'on' => '1']);
+t(!in_array('Hidden', $hubNames((int)$U['bob']), true), 'Hub: „Freunde“ → einseitiges Folgen reicht nicht');
+$A('bob', 'follow', ['id' => $gn('eve'), 'on' => '1']);
+t(in_array('Hidden', $hubNames((int)$U['bob']), true) && !in_array('Hidden', $hubNames((int)$U['cat']), true), 'Hub: „Freunde“ → gegenseitige Freunde sehen sie, andere nicht');
+t(!fh_sona_visible((int)$U['eve'], null, 'friends') && fh_sona_visible((int)$U['eve'], (int)$U['eve'], 'private') && fh_sona_visible(1, null, null), 'fh_sona_visible: Gast/Selbst/NULL');
+fh_db()->prepare("INSERT INTO guestbook (user_id, msg, paw, ts) VALUES (?, 'Hallo', '#f3c262', ?)")->execute([(int)$U['eve'], time()]);
+fy_set_vis((int)$U['eve'], 'private');
+$gb = array_values(array_filter(fh_guestbook((int)$U['cat']), fn($x) => $x['msg'] === 'Hallo'))[0] ?? [];
+$gbMe = array_values(array_filter(fh_guestbook((int)$U['eve']), fn($x) => $x['msg'] === 'Hallo'))[0] ?? [];
+t($gb && array_key_exists('avatar', $gb) && $gb['avatar'] === null && is_array($gbMe['avatar'] ?? null), 'Hub-Gästebuch: Aussehen der versteckten Fursona nur für die Person selbst');
+fy_set_vis((int)$U['eve'], 'friends');
+
+// ---------- Kontolöschung: Ref-Sheet und Hub-Zeile weg ----------
+$ud = $user('dan');
+fy_ref_store($ud, gd_png(), 'del.png', '127.0.0.1', true);
+$delId = (string)fy_row((int)$U['dan'])['ref_drop'];
+t($delId !== '' && upl_row($delId)['status'] === 'active', 'vor der Löschung: Ref-Sheet aktiv');
+gid_forget_user((int)$U['dan']);
+t(upl_row($delId)['status'] !== 'active' && fy_row((int)$U['dan']) === null, 'gid_forget_user: Ref-Sheet bei GhostDrop gelöscht, Fursona-Zeile weg');
+gid_forget_user((int)$U['dan']);
+t(true, 'gid_forget_user: zweimal aufrufen ist harmlos');
+t(str_contains((string)file_get_contents($root . '/inc/modules/ghostid.php'), 'fy_forget_account($uid)') && substr_count((string)file_get_contents($root . '/admin.php') . (string)file_get_contents($root . '/inc/modules/me.php'), 'gid_forget_user($uid)') === 3, 'alle drei Löschwege (me.php, admin.php ×2) rufen gid_forget_user');
 
 // ---------- HTTP (eingebauter Server, Sitzung + CSRF) ----------
 $router = $tmp . '/router.php';

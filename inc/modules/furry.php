@@ -6,7 +6,7 @@ declare(strict_types=1);
  *
  *  • Fursona im Community-Profil: dieselben Daten wie im Furry Hub (Tabelle sonas der Furry-Hub-Datenbank, inc/modules/furhub.php) –
  *    keine doppelte Haltung. Neu (additiv, Furry-Hub-Migration 6): sonas.cvis = Sichtbarkeit in GhostCommunity (private | friends | all,
- *    Vorgabe private) und sonas.ref_drop = Kennung des Ref-Sheet-Bilds bei GhostDrop (inc/modules/upload.php, nur eigene Uploads, nur SFW).
+ *    Vorgabe im Formular private, in der Tabelle NULL = nie gewählt: der Furry Hub verhält sich dann wie bisher; private/friends blenden die Fursona auch dort für Fremde aus, fh_sona_visible) und sonas.ref_drop = Kennung des Ref-Sheet-Bilds bei GhostDrop (inc/modules/upload.php, nur eigene Uploads, nur SFW).
  *    Farben = die ersten drei Farbfelder der Fursona (look.main, look.second, look.markC). Die Fursona im Hub bleibt, wie sie war.
  *  • Sichtbarkeit: private = nur ich · friends = gegenseitiges Folgen (wie „Freunde“ in GhostCommunity) · all = alle angemeldeten
  *    GhostCommunity-Nutzer. Blockieren wirkt in beide Richtungen, gesperrte oder gelöschte Konten verschwinden.
@@ -252,12 +252,28 @@ function fy_ref_remove(array $user): array {
 
 // ---------------------------------------------------------------- Löschen / Export (DSGVO)
 
-/** Fursona-Daten der GhostCommunity-Seite einer Person löschen: Sichtbarkeit zurück auf „nur ich“ und Ref-Sheet entfernen (die Hub-Fursona bleibt) */
+/** Fursona-Daten der GhostCommunity-Seite einer Person löschen: Sichtbarkeitswahl zurücksetzen (NULL) und Ref-Sheet entfernen (die Hub-Fursona bleibt) */
 function fy_forget(array $user): void {
     $uid = (int)$user['id'];
     if (!fy_row($uid)) return;
     fy_ref_remove($user);
-    fy_db()->prepare("UPDATE sonas SET cvis = 'private' WHERE user_id = ?")->execute([$uid]);
+    fy_db()->prepare('UPDATE sonas SET cvis = NULL WHERE user_id = ?')->execute([$uid]);   // zurück auf „nie gewählt“ (Hub wie vorher)
+}
+
+/**
+ * Kontolöschung (aufgerufen aus gid_forget_user): Ref-Sheet bei GhostDrop löschen (gesperrte Dateien bleiben wie sonst in der Quarantäne),
+ * Fursona-Zeile und Likes des Furry Hubs entfernen. Mehrfach aufrufbar; Fehler im Furry Hub (nie benutzt) sind egal.
+ */
+function fy_forget_account(int $uid): void {
+    if ($uid <= 0 || !fh_db_present()) return;
+    $row = fy_row($uid);
+    if (!$row) return;
+    $old = (string)($row['ref_drop'] ?? '');
+    if ($old !== '') {
+        try { require_once __DIR__ . '/upload.php'; upl_delete_own(['id' => $uid, 'username' => 'Kontolöschung'], $old); } catch (Throwable $e) { /* schon weg, gesperrt oder Dienst aus – upl_delete_user räumt den Rest */ }
+    }
+    fy_db()->prepare('DELETE FROM sona_likes WHERE sona_user = ?')->execute([$uid]);
+    fy_db()->prepare('DELETE FROM sonas WHERE user_id = ?')->execute([$uid]);
 }
 
 // ---------------------------------------------------------------- Suche

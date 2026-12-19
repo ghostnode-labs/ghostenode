@@ -65,7 +65,8 @@ function fh_migrate(PDO $db): void {
     }
     if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 6) {
         // GhostCommunity Furry (inc/modules/furry.php): Sichtbarkeit der Fursona in der Community (Vorgabe „nur ich“) und Ref-Sheet bei GhostDrop
-        $db->exec("ALTER TABLE sonas ADD COLUMN cvis TEXT NOT NULL DEFAULT 'private';
+        $db->exec("ALTER TABLE sonas ADD COLUMN cvis TEXT DEFAULT NULL;
+                   
                    ALTER TABLE sonas ADD COLUMN ref_drop TEXT NOT NULL DEFAULT '';
                    PRAGMA user_version = 6;");
     }
@@ -211,8 +212,23 @@ function fh_sona(int $uid): ?array {
     return $r ? fh_sona_row($r, $uid) : null;
 }
 
-function fh_sonas(): array {
-    $me = current_user() ? (int)current_user()['id'] : null;
+/**
+ * Darf $viewer (Konto-Nr. oder null = Gast) die Fursona von $owner in den öffentlichen Hub-Ausgaben sehen? $cvis = sonas.cvis (GhostCommunity-Wahl):
+ * NULL (nie gewählt) und „all“ → ja, wie bisher · „private“ → nur die Person selbst · „friends“ → die Person selbst und gegenseitige Freunde
+ * (gegenseitiges Folgen, inc/modules/furry.php). Bei jedem Fehler: nein (fail closed).
+ */
+function fh_sona_visible(int $owner, ?int $viewer, $cvis): bool {
+    if ($cvis === null || $cvis === '' || $cvis === 'all') return true;
+    if ($viewer !== null && $viewer === $owner) return true;
+    if ($cvis !== 'friends' || $viewer === null) return false;
+    try {
+        require_once __DIR__ . '/furry.php';
+        return fy_mutual(gid_ident($viewer)[0], gid_ident($owner)[0]);
+    } catch (Throwable $e) { return false; }
+}
+/** $as = Konto-Nr. der betrachtenden Person (null = Gast, false = aktuelle Sitzung; die Parameter-Form dient den Tests) */
+function fh_sonas($as = false): array {
+    $me = $as !== false ? $as : (current_user() ? (int)current_user()['id'] : null);
     $liked = [];
     if ($me) {
         $st = fh_db()->prepare('SELECT sona_user FROM sona_likes WHERE liker = ?');
@@ -220,7 +236,8 @@ function fh_sonas(): array {
         $liked = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     }
     return array_values(array_filter(array_map(function ($r) use ($me, $liked) { return fh_sona_row($r, $me, $liked); },
-        fh_db()->query("SELECT user_id, name, species, pronouns, bio, ref_url, look, traits, likes, updated, gallery, CASE WHEN avatar_svg <> '' THEN 'x' ELSE '' END AS avatar_svg FROM sonas ORDER BY updated DESC LIMIT 300")->fetchAll())));
+        array_values(array_filter(fh_db()->query("SELECT user_id, name, species, pronouns, bio, ref_url, look, traits, likes, updated, gallery, cvis, CASE WHEN avatar_svg <> '' THEN 'x' ELSE '' END AS avatar_svg FROM sonas ORDER BY updated DESC LIMIT 300")->fetchAll(),
+            fn($r) => fh_sona_visible((int)$r['user_id'], $me, $r['cvis'] ?? null))))));
 }
 
 function fh_sona_like(int $sona_user, int $liker): array {
@@ -502,13 +519,14 @@ function fh_userdata_save(int $uid, array $data): void {
 
 // ---------- Pfotenabdrücke ----------
 
-function fh_guestbook(): array {
+function fh_guestbook($as = false): array {
     $names = fh_user_names();
-    $me = current_user();
+    $me = $as !== false ? ($as === null ? null : ['id' => $as]) : current_user();
     $mod = can('furhub.moderate');
     $out = [];
     $av = [];
-    foreach (fh_db()->query('SELECT user_id, look FROM sonas') as $r) $av[(int)$r['user_id']] = json_decode($r['look'], true);
+    $meId = $me ? (int)$me['id'] : null;
+    foreach (fh_db()->query('SELECT user_id, look, cvis FROM sonas') as $r) if (fh_sona_visible((int)$r['user_id'], $meId, $r['cvis'] ?? null)) $av[(int)$r['user_id']] = json_decode($r['look'], true);
     foreach (fh_db()->query('SELECT * FROM guestbook ORDER BY id DESC LIMIT 80') as $r) {
         $out[] = ['id' => (int)$r['id'], 'name' => $names[(int)$r['user_id']]['name'] ?? 'Ehemaliges Mitglied', 'msg' => $r['msg'], 'paw' => $r['paw'], 'ts' => (int)$r['ts'],
                   'can_delete' => $mod || ($me && (int)$me['id'] === (int)$r['user_id']), 'avatar' => $av[(int)$r['user_id']] ?? null, 'avatar_url' => fh_avatar_url((int)$r['user_id'])];
