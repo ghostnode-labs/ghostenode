@@ -11,13 +11,13 @@
 #   Räume        nur Räume, die gnsystem kennt, nie die 🔞-Ausschluss-Liste $MX_EXCLUDE / Zustand dev.ghostnode-labs.adult / Eltern-Space der Liste,
 #                nie Spaces, nie verschlüsselte Räume, nie gesperrte, nie Räume mit Brücke (dev.ghostnode-labs.bridge – Text ginge nach außen), Name ohne
 #                18+-Merkmale. Ausschluss-Liste vorhanden, aber ungültig → nichts (fail closed). Liste der wählbaren Räume → $MXANK_ROOMS (0640 root:Web).
-#   Not-Aus      der Webseite (Marke $MX_HOME/panik-down) → nichts gesendet, Aufträge bleiben liegen (höchstens 24 h, danach verworfen).
+#   Not-Aus      der Webseite (Marke $MX_HOME/panik-down) oder Wartung (safety.json) → nichts gesendet, Aufträge bleiben liegen (höchstens 24 h, danach verworfen).
 #   Grenzen      je Lauf höchstens 10 Mitteilungen, Aufträge älter als 24 h oder ungültig werden gelöscht, Fehler beim Senden (Synapse nicht erreichbar)
 #                lassen den Auftrag für den nächsten Lauf liegen. Nie Absturz der Timer: Fehler → Protokoll $MX_LOG.
 MXANK_SPOOL=${MXANK_SPOOL:-/var/lib/ghostnode/chatann-spool}
 MXANK_ROOMS=${MXANK_ROOMS:-/var/lib/ghostnode/matrix-raeume.json}
 MXANK_LOCKF=${MXANK_LOCKF:-/run/ghostnode-matrix-ank.lock}
-MXANK_PY='import json, os, re, stat, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
+MXANK_PY='import html as H, json, os, re, stat, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
 inp = json.load(sys.stdin)
 base, token, bot = inp["base"], inp["token"], inp["bot"]
 q = lambda s: urllib.parse.quote(s, safe="")
@@ -62,7 +62,7 @@ def room_name(rid):
     for e in j["state"]:
         if not isinstance(e, dict): return None
         t = e.get("type")
-        if t in ("dev.ghostnode-labs.adult", "m.room.encryption", "dev.ghostnode-labs.bridge"): return None
+        if t in ("dev.ghostnode-labs.adult", "m.room.encryption", "dev.ghostnode-labs.bridge", "m.bridge", "uk.half-shot.bridge"): return None   # auch fremde Brücken (MSC2346)
         if t == "m.space.parent" and e.get("state_key") in excluded: return None
         if e.get("state_key") == "": ev[t] = e
     c = ev.get("m.room.create")
@@ -87,7 +87,7 @@ HTML_OK = re.compile(r"</?(?:b|br)>|<a href=\"https://[A-Za-z0-9._~:/?#@!$&()*+,
 KEYS = {"v", "id", "room", "kind", "body", "html", "at"}
 cache = {}
 sent = 0
-try: names = sorted(n for n in os.listdir(spool) if re.fullmatch(r"[0-9]{14}-[0-9a-f]{24}\.json", n))
+try: names = sorted(n for n in os.listdir(spool) if re.fullmatch(r"[0-9]{14}-[0-9a-f]{24}\.json", n))[:200]   # je Lauf höchstens 200 Dateien ansehen (Flut der Ablage bremst root nicht)
 except OSError: names = []
 for n in names:
     p = os.path.join(spool, n)
@@ -108,13 +108,14 @@ for n in names:
         d = json.loads(raw.decode("utf-8"))
     except Exception:
         drop("nicht lesbar"); continue
-    if not isinstance(d, dict) or set(d) != KEYS or d["v"] != 1 or not isinstance(d["id"], str) or not re.fullmatch(r"[0-9a-f]{24}", d["id"]) or not n.endswith(d["id"] + ".json") \
-       or not isinstance(d["at"], int) or d["kind"] not in ("release", "event", "poster", "status", "test") or not all(isinstance(d[k], str) for k in ("room", "body", "html")):
+    if not isinstance(d, dict) or set(d) != KEYS or type(d["v"]) is not int or d["v"] != 1 or not isinstance(d["id"], str) or not re.fullmatch(r"[0-9a-f]{24}", d["id"]) or not n.endswith(d["id"] + ".json") \
+       or type(d["at"]) is not int or d["kind"] not in ("release", "event", "poster", "status", "test") or not all(isinstance(d[k], str) for k in ("room", "body", "html")):
         drop("ungueltiges Schema"); continue
     if time.time() - d["at"] > 86400: drop("aelter als 24 h"); continue
     body, html = d["body"], d["html"]
     if not 0 < len(body) <= 1500 or re.search(r"[\x00-\x09\x0b-\x1f\x7f]", body) or BODY_ADULT.search(body) or token in body \
-       or not 0 < len(html) <= 6000 or "<" in HTML_OK.sub("", html) or ">" in HTML_OK.sub("", html) or BODY_ADULT.search(html):
+       or not 0 < len(html) <= 6000 or "<" in HTML_OK.sub("", html) or ">" in HTML_OK.sub("", html) or BODY_ADULT.search(html) \
+       or BODY_ADULT.search(H.unescape(html)) or BODY_ADULT.search(urllib.parse.unquote(H.unescape(html))) or token in H.unescape(html):   # Entities/%-Kodierung umgehen die Prüfung nicht
         drop("Text nicht erlaubt"); continue
     if not inp["senden"] or sent >= 10: out["offen"] += 1; continue
     rid = d["room"]
@@ -135,6 +136,12 @@ mxank_write_rooms() {   # mxank_write_rooms < JSON – atomar, 0640 root:Web-Ben
     local tmp; tmp=$(mktemp "$(dirname "$MXANK_ROOMS")/.raeume.XXXXXX") || return 1
     cat > "$tmp" && chmod 640 "$tmp" && { chown root:"${APP_USER:-root}" "$tmp" 2>/dev/null || true; } && mv -f "$tmp" "$MXANK_ROOMS" || { rm -f "$tmp"; return 1; }
 }
+mxank_wartung() {   # Wartung der Webseite an? (safety.json des Agents, höchstens 30 min alt) – sonst nein (Not-Aus prüft mx_notaus)
+    [ -r "${MX_SAFETY:-/var/lib/ghostnode/safety.json}" ] || return 1
+    python3 -I -c 'import json, sys, time
+j = json.load(open(sys.argv[1]))
+sys.exit(0 if j.get("wartung") is True and time.time() - int(j.get("time", 0)) < 1800 else 1)' "${MX_SAFETY:-/var/lib/ghostnode/safety.json}" 2>/dev/null
+}
 mxank_spool_dir() { install -d -m 0770 -o root -g "${APP_USER:-root}" "$MXANK_SPOOL" 2>/dev/null || install -d -m 0770 "$MXANK_SPOOL"; }
 mxank_run() {   # mxank_run [liste] → Aufträge senden; Raumliste höchstens alle 4 Minuten (oder mit „liste“) neu
     mx_installed || return 0
@@ -143,6 +150,7 @@ mxank_run() {   # mxank_run [liste] → Aufträge senden; Raumliste höchstens a
     mxank_spool_dir
     local post=1 list=0 age out line r
     mx_notaus && post=0
+    mxank_wartung && post=0   # Wartung der Webseite (Stand des Agents) hält auch bereits abgelegte Aufträge an
     age=$(( $(date +%s) - $(stat -c %Y "$MXANK_ROOMS" 2>/dev/null || echo 0) ))
     { [ "${1:-}" = liste ] || [ "$age" -gt 240 ] || [ "$age" -lt 0 ]; } && list=1
     [ "$post" = 1 ] || list=0   # Not-Aus: keine Anfragen an Synapse außer dem Aufräumen

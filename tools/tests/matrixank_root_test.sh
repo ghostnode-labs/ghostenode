@@ -36,6 +36,7 @@ mk(R("f"), "Gesperrt")
 mk(R("g"), "Ausgeschlossen")
 mk(R("h"), "Nur 18+ Chat")
 mk(R("i"), "Unterraum", [{"type": "m.space.parent", "state_key": R("g"), "content": {}}])
+mk(R("j"), "Fremdbruecke", [{"type": "m.bridge", "state_key": "x", "content": {}}])
 blocked = {R("f")}
 log = open(sys.argv[2], "a")
 class H(http.server.BaseHTTPRequestHandler):
@@ -88,6 +89,9 @@ item 4 "$(R a)" "alt" "alt" 1000                                      # zu alt
 item 5 "$(R a)" "🔞 nsfw" "x"                                         # 18+ im Text
 item 6 "$(R a)" $'zu\x01steuer' "x"                                   # Steuerzeichen
 item 7 "$(R d)" "x" "x"                                              # verschlüsselter Raum
+item 10 "$(R a)" "harmlos" "<b>n&#115;fw &#x1F51E;</b>"               # 18+ über HTML-Entities versteckt
+item 11 "$(R j)" "x" "x"                                             # Raum mit fremder Brücke (m.bridge)
+python3 -I -c 'import json,sys; print(json.dumps({"v":True,"id":sys.argv[1],"room":sys.argv[2],"kind":"test","body":"x","html":"x","at":True}))' "$(printf '%024x' 12)" "$(R a)" > "$SP/20261219120000-$(printf '%024x' 12).json"   # true statt Zahl
 printf '{"v":2}' > "$SP/20261219120000-$(printf '%024x' 8).json"      # Schema
 ln -s /etc/passwd "$SP/20261219120000-$(printf '%024x' 9).json"      # Symlink
 printf 'x' > "$SP/ignoriert.txt"
@@ -103,5 +107,9 @@ grep -q "m.notice" "$T/puts.log" && grep -q "gnank$(printf '%024x' 1)" "$T/puts.
 : > "$T/puts.log"
 for i in $(seq 20 34); do item "$i" "$(R a)" "Nr $i" "<b>Nr $i</b>"; done
 run 1 0 >/dev/null; [ "$(wc -l < "$T/puts.log")" = 10 ] && [ "$(ls "$SP"/*.json | wc -l)" = 5 ]; t $(( $? == 0 )) "höchstens 10 je Lauf, Rest bleibt"
+# ---- Wartung der Webseite (safety.json) hält den Root-Lauf an
+( . "$MOD"; printf '{"wartung": true, "time": %s}' "$(date +%s)" > "$T/safety.json"; MX_SAFETY=$T/safety.json mxank_wartung ); t $(( $? == 0 )) "Wartung aktiv erkannt"
+( . "$MOD"; printf '{"wartung": false, "time": %s}' "$(date +%s)" > "$T/safety.json"; ! MX_SAFETY=$T/safety.json mxank_wartung ); t $(( $? == 0 )) "keine Wartung → senden erlaubt"
+grep -q 'mxank_wartung && post=0' "$MOD"; t $(( $? == 0 )) "mxank_run prüft die Wartung"
 echo "$PASS bestanden, $FAILN fehlgeschlagen (matrixank_root_test)"
 [ "$FAILN" = 0 ]
