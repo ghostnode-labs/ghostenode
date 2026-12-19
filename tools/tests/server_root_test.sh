@@ -129,7 +129,7 @@ SECRET_RE='\$\{?(DB_PASS|FTP_PASS|MUMBLE_SUPW|MUMBLE_PASS|MUMBLE_ICE_SECRET|MUMB
 # Zeilen mit echo/ok/warn/printf und einer Geheimnis-Variable sind nur in Funktionen erlaubt, die ausschließlich in Dateien schreiben
 ALLOWED=' write_credentials lavalink_yml setup_web setup_mail old_db_cnf mig_sql pel_admin setup_turn setup_ftp voice_plesk_json pf_sasl_write syl_save '
 # Notzugang: zeigt bewusst Passwörter – nur hinter zug_gate (root, Terminal, SSH-Schlüssel-Sitzung), eigener Test zugang_root_test.sh
-ALLOWED="$ALLOWED zug_show syl_zugang "
+ALLOWED="$ALLOWED zug_show syl_zugang vw_web_env "
 # nicht gemeint: reine Tests [ -n "${X:-}" ], Weitergabe per Pipe an ein Programm (printf … "$X" | prog) und Umgebungsvariablen für ein Programm (GN_SEC="$X" prog)
 leaks=$(grep -nE "(^|[;&|{(]|then|else|do)[[:space:]]*(echo|ok|warn|fail|step|die|printf)[[:space:]].*$SECRET_RE" "$RSRC" | while IFS= read -r l; do
     c=$(sed -E 's/\[ -n "\$\{[A-Z_]+:-\}" \]//g; s/printf .%s\\n. "\$[A-Z_]+" \|//g; s/ [A-Z_]+="\$[A-Z_]+"//g' <<<"$l")

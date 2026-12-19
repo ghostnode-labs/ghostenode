@@ -31,7 +31,7 @@ $one = function (PDO $d, string $sql, array $p = []) { $s = $d->prepare($sql); $
 
 // ---------- Recht, Migration 19 ----------
 t(isset(PERMISSIONS['community.use']) && PERMISSIONS['community.use'][1] === 'Community', 'Recht community.use existiert (Gruppe Community)');
-t(SITE_SCHEMA_VERSION === 19 && (int)$db->query('PRAGMA user_version')->fetchColumn() === 19, 'Schema-Version 19');
+t(SITE_SCHEMA_VERSION >= 19 && (int)$db->query('PRAGMA user_version')->fetchColumn() === SITE_SCHEMA_VERSION, 'Schema-Version >= 19 (GhostID-Zugang enthalten)');
 $member = roles_default_id();
 t($member > 0 && (bool)$one($db, 'SELECT 1 FROM role_permissions WHERE role_id = ? AND permission = ?', [$member, 'community.use']), 'Migration 19: Mitgliedsrolle hat community.use (' . $engine . ')');
 $guest = roles_guest_row();

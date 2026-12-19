@@ -301,7 +301,7 @@ rm -f "$TS/neu.txt"; ( DOCS_THEME_SRC=$TS; docs_theme_apply "$DOCS_DIR" an ); [ 
 [ -f "$C/src/less2/include/colortheme.less" ]; t $(( $? == 0 )) "… bestehender Look bleibt"
 # neue Fassung beim Bau: Look ist drin, bevor umgeschaltet wird
 NEWB=$T/newbuild; mkdir -p "$NEWB"; ( docs_theme_apply "$NEWB" an ); [ -f "$NEWB/customize/src/less2/include/colortheme-dark.less" ]; t $(( $? == 0 )) "Bau: docs_theme_apply auf der neuen Fassung"
-grep -q 'docs_theme_apply "\$new" an' "$RSRC" && awk '/docs_theme_apply "\$new" an/{a=NR} /chown -R root:root "\$new"/{b=NR} /mv "\$new" "\$DOCS_DIR"/{c=NR} END{exit !(a && a<b && b<c)}' "$RSRC"; t $(( $? == 0 )) "Bau: Look kommt vor chown und vor dem Umschalten in die neue Fassung"
+grep -q 'docs_theme_apply "\$new" an' "$RSRC" && awk '/docs_theme_apply "\$new" an/{a=NR} /chown -R root:root "\$new"/{if (a && !b) b=NR} /mv "\$new" "\$DOCS_DIR"/{if (b && !c) c=NR} END{exit !(a && a<b && b<c)}' "$RSRC"; t $(( $? == 0 )) "Bau: Look kommt vor chown und vor dem Umschalten in die neue Fassung"
 docs_status > "$T/st.txt" 2>&1; grep -q "Look:.*GhostNode an" "$T/st.txt"; t $(( $? == 0 )) "status zeigt den Look"
 
 # ---- Office: nur mit Zustimmung, dann mit --accept-license
