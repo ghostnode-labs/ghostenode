@@ -387,7 +387,8 @@ for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 $HO = 'http://localhost:' . $port;
 function req(string $path, string $jar = '', $post = null, array $hdr = [], bool $csrf = true): array {
     global $port, $HO;
-    if ($csrf) $hdr = array_merge($hdr, test_csrf_hdr($jar));
+    // Explizite Testwerte (auch absichtlich falsche) dürfen keinen zweiten CSRF-Header erhalten.
+    if ($csrf && !preg_grep('/^X-CSRF-Token:/i', $hdr)) $hdr = array_merge($hdr, test_csrf_hdr($jar));
     $ch = curl_init($HO . $path);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => $hdr, CURLOPT_RESOLVE => ['localhost:' . $port . ':127.0.0.1']]);
     if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => is_array($post) ? http_build_query($post) : $post]);
