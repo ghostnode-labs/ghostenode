@@ -78,22 +78,37 @@ function hw_body_clean(string $body): string { return hw_cut(ar_nsfw_clean(hw18_
 // ---------- 🔞 gekennzeichnete 18+-Blöcke (nur Anleitungen aus docs/hilfe/de, nur hinter dem Tor) ----------
 const HW18_OPEN_RX = '/^\s*:::\s*18\s*\+{1,2}\s*$/u';   // „:::18+“ (tolerant: Leerzeichen, „18++“)
 const HW18_CLOSE_RX = '/^\s*:::\s*$/u';
+/**
+ * Fail closed bei Tippfehlern: jede Zeile, die wie ein 18+-Marker AUSSIEHT (≥ 2 Doppelpunkte auch in Unicode-Varianten, davor BOM/unsichtbare
+ * Zeichen, Zitat-/Listenzeichen; danach „18“, „１８“, „nsfw“, „🔞“, „adult“ …), öffnet ebenfalls einen Block – sonst stünde ein falsch
+ * geschriebener Block öffentlich da. Schließen nur mit dem genauen „:::“ (HW18_CLOSE_RX).
+ */
+const HW18_LOOSE_RX = '/^[\s\x{FEFF}\x{200B}-\x{200D}\x{2060}>*\-]*(?:[:\x{FF1A}\x{FE55}\x{FE13}\x{2236}\x{A789}\x{02F8}\x{05C3}]\s*){2,}[^\pL\pN]{0,4}(?:18|\x{FF11}\x{FF18}|nsfw|adult|\x{1F51E}|ab\s*18|ü\s*18)/iu';
 const HW18_TITLE = '🔞 Nur für Verified 18+';
+/** Öffnet diese Zeile einen 18+-Block? Regex-Fehler zählt als ja (fail closed). */
+function hw18_is_open(string $l): bool {
+    $a = preg_match(HW18_OPEN_RX, $l); $b = preg_match(HW18_LOOSE_RX, $l);
+    return $a !== 0 || $b !== 0;
+}
 /**
  * Markdown → Abschnitte [[bool istBlock, string text], …] in Reihenfolge. Fail closed: ein „:::18+“ ohne schließendes „:::“ oder mit einem
  * zweiten „:::18+“ darin → alles ab dem öffnenden „:::18+“ fällt weg. Ein einzelnes „:::“ außerhalb eines Blocks wird entfernt.
+ * Ein „:::“ innerhalb eines ```-Codeblocks im 18+-Block schließt ihn nicht (sonst stünde der Rest öffentlich da).
+ * Ungültiges UTF-8 wird vorher ersetzt (sonst scheitern die /u-Ausdrücke still und ein Marker würde übersehen).
  */
 function hw18_parts(string $md): array {
-    $parts = []; $buf = []; $blk = null;
+    if (!mb_check_encoding($md, 'UTF-8')) $md = mb_scrub($md, 'UTF-8');
+    $parts = []; $buf = []; $blk = null; $fence = false;
     foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $md)) as $l) {
         if ($blk === null) {
-            if (preg_match(HW18_OPEN_RX, $l)) { if ($buf) $parts[] = [false, implode("\n", $buf)]; $buf = []; $blk = []; continue; }
+            if (hw18_is_open($l)) { if ($buf) $parts[] = [false, implode("\n", $buf)]; $buf = []; $blk = []; $fence = false; continue; }
             if (preg_match(HW18_CLOSE_RX, $l)) continue;
             $buf[] = $l;
             continue;
         }
-        if (preg_match(HW18_OPEN_RX, $l)) return $parts;                 // verschachtelt → Rest weg
-        if (preg_match(HW18_CLOSE_RX, $l)) { $parts[] = [true, implode("\n", $blk)]; $blk = null; continue; }
+        if (preg_match('/^\s*```/', $l)) $fence = !$fence;
+        if (hw18_is_open($l)) return $parts;                             // verschachtelt → Rest weg
+        if (!$fence && preg_match(HW18_CLOSE_RX, $l)) { $parts[] = [true, implode("\n", $blk)]; $blk = null; continue; }
         $blk[] = $l;
     }
     if ($blk !== null) return $parts;                                  // nicht geschlossen → Rest weg
@@ -102,13 +117,24 @@ function hw18_parts(string $md): array {
 }
 /** Markdown ohne jeden 18+-Block (für alles Öffentliche: Suche, Karten, Beschreibung, Wiki, Export) */
 function hw18_strip(string $md): string {
-    if (!preg_match('/:::/', $md)) return $md;
     return implode("\n\n", array_map(fn($p) => $p[1], array_filter(hw18_parts($md), fn($p) => !$p[0])));
 }
-/** Enthält der Text einen 18+-Marker (auch unbalanciert)? – für Cache-Kopf und Kennzeichnung, nie für die Freigabe */
+/** Enthält der Text einen 18+-Marker (auch unbalanciert)? – nur zur Kennzeichnung, nie für die Freigabe */
 function hw18_has(string $md): bool {
-    foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $md)) as $l) if (preg_match(HW18_OPEN_RX, $l)) return true;
+    if (!mb_check_encoding($md, 'UTF-8')) $md = mb_scrub($md, 'UTF-8');
+    foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $md)) as $l) if (hw18_is_open($l)) return true;
     return false;
+}
+/**
+ * DAS Tor für 18+-Blöcke der Anleitungen: angemeldet, nicht in „Ansicht als Rolle“ (wie g18_gate), zentrales 18+-Tor (botsso_verified18 →
+ * v18_allowed: Verified 18+ auch manuell, NSFW an, kein Not-Aus, kein Ein-Klick-Privat, kein Bann/Dienstkonto). Jeder Fehler → nein.
+ */
+function hw18_viewer_ok(?array $me): bool {
+    try {
+        if (!$me || empty($me['id']) || !empty($me['preview'])) return false;
+        require_once __DIR__ . '/botsso.php';
+        return botsso_verified18($me);
+    } catch (Throwable $e) { return false; }
 }
 /**
  * Anleitung rendern. $adult = Ergebnis des zentralen 18+-Tors für die anschauende Person (botsso_verified18) – nur dann erscheinen die Blöcke,

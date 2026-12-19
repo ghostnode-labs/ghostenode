@@ -21,15 +21,14 @@ $slug = !$detail && is_string($_GET['a'] ?? null) ? hw_slug($_GET['a']) : '';
 $guides = $slug === '' && $q === '' ? hw_guides() : [];
 $guide = is_string($_GET['seite'] ?? null) ? ($guides[$_GET['seite']] ?? null) : null;
 // 🔞 Anleitung mit gekennzeichnetem 18+-Block: Block nur für Personen, die das zentrale 18+-Tor bestehen (botsso_verified18 → v18_allowed:
-// Verified 18+ auch manuell, NSFW an, kein Not-Aus, kein Ein-Klick-Privat). Nie in einem geteilten Zwischenspeicher (no-store, für alle).
+// Verified 18+ auch manuell, NSFW an, kein Not-Aus, kein Ein-Klick-Privat). Nie in einem geteilten Zwischenspeicher (no-store) – der Kopf steht
+// bei JEDER Anleitung, damit er nicht verrät, welche einen 18+-Block hat. Während „Ansicht als Rolle“ nie (wie das Ghost18-Tor).
 $guideHtml = '';
+if ($detail) { header('Cache-Control: private, no-store'); header('Vary: Cookie'); }
 if ($guide) {
     $adult = false;
     if (!empty($guide['has18'])) {
-        header('Cache-Control: private, no-store');
-        header('Vary: Cookie');
-        $me = current_user();
-        if ($me) { require_once __DIR__ . '/inc/modules/botsso.php'; $adult = botsso_verified18($me); }
+        $adult = hw18_viewer_ok(current_user());
     }
     $guideHtml = hw_md_guide($adult ? (hw_guide_raw((string)$_GET['seite']) ?? '') : $guide['body'], $adult);
 }
