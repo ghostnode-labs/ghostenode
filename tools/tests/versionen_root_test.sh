@@ -92,6 +92,8 @@ for tl in "${VER_TOOLS[@]}"; do for k in $(ver_vars "$tl"); do ver_var_ok "$k" "
 ver_overrides_load; is_ok=$(( ${#VER_OVR_TOOLS[@]} == 0 )); t $is_ok "ohne versions.env gelten die Werte im Script"
 VER_FILE=$CONF_DIR/versions.env
 wr() { printf '%s\n' "$@" > "$VER_FILE"; chmod 600 "$VER_FILE"; }
+# Testfälle unten gehen von einem festen Stand v4.7.7 aus – unabhängig vom echten Pin im Script (der wandert mit Sicherheitsupdates)
+MSTDN_VERSION=v4.7.7; MSTDN_IMAGE="ghcr.io/mastodon/mastodon:v4.7.7@sha256:$(printf 'c%.0s' {1..64})"; MSTDN_STREAMING_IMAGE="ghcr.io/mastodon/mastodon-streaming:v4.7.7@sha256:$(printf 'd%.0s' {1..64})"
 MV0=$MSTDN_VERSION; MI0=$MSTDN_IMAGE
 wr "MSTDN_VERSION='v4.7.8'" "MSTDN_DIGEST='sha256:$H64'" "MSTDN_STREAMING_DIGEST='sha256:$H64B'"
 ( ver_overrides_load; [ "$MSTDN_VERSION" = v4.7.8 ] && [ "$MSTDN_IMAGE" = "ghcr.io/mastodon/mastodon:v4.7.8@sha256:$H64" ] && [ "$MSTDN_STREAMING_IMAGE" = "ghcr.io/mastodon/mastodon-streaming:v4.7.8@sha256:$H64B" ] && [ "${VER_OVR_TOOLS[*]}" = mastodon ] ); t $(( $? == 0 )) "gültige, neuere Festlegung wird übernommen (Abbild = Tag + Digest)"
