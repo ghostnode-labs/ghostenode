@@ -39,6 +39,7 @@ LD_NGINX_NAME=ghostnode-lockdown.conf
 LD_HTTP_PORT=18503    # nur über REDIRECT erreichbar (direkt von außen verwirft GN-LOCKDOWN alles außer den freien Ports)
 LD_HTTPS_PORT=18504
 LD_TOTMANN_MIN=${LD_TOTMANN_MIN:-10}
+LD_F2B=${LD_F2B:-/etc/fail2ban/jail.d/zz-ghostnode-lockdown.conf}   # „zz-“: nach ghostnode.conf geladen (setzt nur port, sonst nichts)
 LD_MARK=gn-lockdown
 LD_CHAIN=GN-LOCKDOWN
 
@@ -233,6 +234,20 @@ ld_nginx_remove() {
     ok "nginx: 503-Seite des Lockdowns entfernt"
 }
 
+# ---------------------------------------------------------------- fail2ban: sshd-Jail auch für den neuen Port
+ld_f2b_apply() {   # ld_f2b_apply NEU "ALT…" – nur wenn fail2ban eingerichtet ist (setup_firewall); Neustart nur bei Änderung
+    [ -d "$(dirname "$LD_F2B")" ] || return 0
+    local want; want=$(printf '%s\n' "# erzeugt von ghostnode-root.sh (Block gn-lockdown) – sshd-Jail im Lockdown auch für den neuen Port; „ghostnode lockdown aus“ entfernt die Datei" \
+        "[sshd]" "port = $(printf '%s\n' $2 "$1" | awk '!s[$0]++' | paste -sd, -)")
+    [ -f "$LD_F2B" ] && [ "$(cat "$LD_F2B")" = "$want" ] && return 0
+    printf '%s\n' "$want" > "$LD_F2B.tmp" && chmod 0644 "$LD_F2B.tmp" && mv -f "$LD_F2B.tmp" "$LD_F2B" || return 0
+    svc restart fail2ban >/dev/null 2>&1 || warn "Lockdown: fail2ban ließ sich nicht neu starten – sshd-Jail kennt Port $1 erst nach: systemctl restart fail2ban"
+}
+ld_f2b_remove() {
+    [ -e "$LD_F2B" ] || return 0
+    rm -f "$LD_F2B"; svc restart fail2ban >/dev/null 2>&1 || true
+}
+
 # ---------------------------------------------------------------- Wartungsmodus der Webseite
 ld_web() {   # ld_web get|set KEY [WERT] – Einstellung der Webseite (Tests ersetzen die Funktion)
     [ -n "${WEB_DIR:-}" ] && [ -f "$WEB_DIR/inc/core/common.php" ] && command -v php >/dev/null 2>&1 || return 1
@@ -309,8 +324,10 @@ EOF
   fi
   [ -n "\$web" ] && { \$t -t mangle -A \$C -p tcp -m multiport --dports $webports -j RETURN || return 1; }
   \$t -t mangle -A \$C -j DROP || return 1
-  # neuer SSH-Port: ufw kennt ihn nicht → in filter/INPUT ganz oben erlauben (nur dieser Port)
-  \$t -I INPUT 1 -p tcp --dport $neu -m conntrack --ctstate NEW -m comment --comment \$M -j ACCEPT || return 1
+  # neuer SSH-Port: ufw kennt ihn nicht → in filter/INPUT erlauben (nur dieser Port), aber HINTER den fail2ban-Sprüngen (f2b-*),
+  # sonst kämen gesperrte Adressen über den neuen Port doch durch (iptables-Aktionen von fail2ban; nftables-Aktionen greifen ohnehin vorher)
+  pos=\$(\$t -S INPUT 2>/dev/null | grep -- '^-A INPUT ' | grep -n -- '-j f2b-' | tail -n 1 | cut -d: -f1); pos=\$(( \${pos:-0} + 1 ))
+  \$t -I INPUT \$pos -p tcp --dport $neu -m conntrack --ctstate NEW -m comment --comment \$M -j ACCEPT || return 1
   for i in \$EXT; do \$t -t mangle -I PREROUTING 1 -i \$i -m comment --comment \$M -j \$C || return 1; done
   return 0
 }
@@ -412,6 +429,7 @@ ld_on() {   # ld_on [PORT] → 0 = Lockdown aktiv
     ld_set "WEB=$([ "$web" = 0 ] && echo 0 || echo 1)" "WEBMODUS=$web"
     ld_fw_write
     if ! "$LD_FW" up; then ld_log "an fehlgeschlagen (Firewall) – zurückgerollt"; warn "Lockdown: Firewall-Regeln ließen sich nicht setzen – alles zurückgerollt."; ld_off rollback; ld_on_end; return 1; fi
+    ld_f2b_apply "$neu" "$alt"
     ok "Firewall: nur noch SSH $neu (+ alt $alt bis zur Bestätigung), WireGuard ${wg:-–}, $([ "$web" = 0 ] && echo '80/443 verworfen' || echo '80/443 → 503-Seite'); alles andere eingehend verworfen"
     ld_units_write
     frist=$(( $(ld_now) + LD_TOTMANN_MIN * 60 ))
@@ -447,6 +465,7 @@ ld_reapply() {   # Regeln/Dateien aus dem Zustand erneuern (idempotent) – „a
     if [ "$(ld_get WEB)" = 1 ]; then local w=0; ld_nginx_apply >/dev/null || w=$?; case "$w" in 0) ld_set WEBMODUS=1 ;; 3) ld_set WEBMODUS=3 ;; *) ld_set WEB=0 WEBMODUS=0 ;; esac; fi
     ld_fw_write
     "$LD_FW" up || { warn "Lockdown: Firewall-Regeln ließen sich nicht erneuern – ghostnode lockdown status"; rc=1; }
+    ld_f2b_apply "$neu" "$alt"
     ld_units_write
     if [ "$(ld_get BESTAETIGT)" != 1 ] && [ -n "$(ld_get FRIST)" ] && [ "$(ld_get FRIST)" -le "$(ld_now)" ]; then ld_totmann; return $?; fi
     ld_json_write
@@ -462,6 +481,7 @@ ld_off() {   # ld_off [GRUND] – alles exakt zurück; läuft auch bei halbem Zu
     if [ "${HAS_SYSTEMD:-0}" = 1 ]; then systemctl disable ghostnode-lockdown-fw.service >/dev/null 2>&1 || true; rm -f "$LD_UNIT_DIR/ghostnode-lockdown-fw.service"; systemctl daemon-reload >/dev/null 2>&1 || true; fi
     rm -f "$LD_FW"
     ld_nginx_remove
+    ld_f2b_remove
     ld_ssh_remove
     ld_maint_restore
     rm -f "$LD_STATE"
