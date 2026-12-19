@@ -40,3 +40,5 @@
 :root[data-site-theme="warm"] .gh-pin { background: var(--c, #3aa0ff); border: 2px solid #ffffff; box-shadow: 0 0 0 2px #141413, 0 2px 6px rgba(0,0,0,0.3); }
 :root[data-site-theme="warm"] .gh-pin-wrap:focus-visible { outline: 3px solid #141413; }
 :root[data-site-theme="warm"] .gh-pin-wrap.is-found .gh-pin::after { background: #1f7a3a; color: #ffffff; border: 1px solid #ffffff; }
+/* Ghost18: aufgeklappte Auswahllisten – dunkle Schrift auf hellem Grund (≥ 4,5:1), keine Akzentfarbe */
+:root[data-site-theme="warm"] .g18-body select option, :root[data-site-theme="warm"] .g18-body select optgroup { background-color: #faf9f5; color: #141413; }

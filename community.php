@@ -80,6 +80,13 @@ header('Permissions-Policy: camera=(), microphone=(self), geolocation=(), usb=()
 $canUse = $me && can('community.use');
 $linked = false;
 if ($canUse) { try { require_once __DIR__ . '/inc/modules/ghostid.php'; $linked = gid_linked_vid((int)$me['id']) !== ''; } catch (Throwable $e) { $linked = false; } }
+// 🔞 Ghost18Profil-Felder „Alle (nur Verified 18+)“ im fremden Community-Profil: nur serverseitig, nur wenn der Betrachter selbst das Tor besteht
+// (inc/modules/ghost18share.php, g18s_community_block_html) – sonst steht nichts davon im HTML. Mit Block: nie zwischenspeichern.
+$xBlock = '';
+if ($canUse && $view === 'profile' && is_string($_GET['id'] ?? null) && trim($_GET['id']) !== '') {
+    try { require_once __DIR__ . '/inc/modules/ghost18share.php'; $xBlock = g18s_community_block_html($me, strtolower(trim(substr($_GET['id'], 0, 80)))); } catch (Throwable $e) { $xBlock = ''; }
+    if ($xBlock !== '') { header('Cache-Control: no-store, private'); header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer'); }
+}
 $self = 'community.php';
 $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 $direct = json_encode(gc_direct_data(), $json);
@@ -179,6 +186,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
             <p class="gc-go"><?= $me ? '🔒 Recht „GhostCommunity“ nötig' : '🔒 Anmeldung mit GhostID nötig' ?></p>
             <?php endif; ?>
           </div></div>
+          <?= $xBlock ?>
           <div class="gc-card gc-webprofile sz-xl" id="webprofile" tabindex="-1" aria-labelledby="ah-web"><div class="bd">
             <h3 id="ah-web"><span aria-hidden="true">🌐</span> Profilseite der Webseite</h3>
             <p class="muted">Deine freiwillige, öffentliche Profilseite auf GhostNode (dieselbe wie unter „Mein Bereich → Öffentliches Profil“) – hier ansehen und bearbeiten. Das ist eine eigene Seite mit eigenen Angaben, getrennt vom Community-Profil.</p>

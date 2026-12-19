@@ -18,7 +18,9 @@
  * beidseitigem Opt-in (g18_match_optin in beide Richtungen), nur die Schnittmenge (beide nicht „nein“, Rollen passen) – harte Grenzen wirken als
  * Ausschluss, werden aber nie angezeigt. Nichts davon wird gespeichert; Widerruf wirkt sofort.
  *
- * Feld-Freigabe des Ghost18Profils (g18_profile_show): je Feld aus | paar | freunde (Standard: aus).
+ * Feld-Freigabe des Ghost18Profils (g18_profile_show): je Feld aus | paar | freunde | alle18 (Standard: aus). „alle18“ = jede Person, die selbst das
+ * Tor samt Einwilligung „Ghost18Profil“ besteht – auch ohne Bekanntschaft, nie Blockierte (beide Richtungen), nie bei Not-Aus/Ein-Klick-Privat/Bann;
+ * nur über g18s_profile_view / g18s_public_view (serverseitig hinter dem Tor) – keine API, keine Liste, keine Suche.
  * Not-Aus: alles Fremde (Freigaben, Abgleich, Profile anderer) bleibt leer – auch für die Besitzerin.
  */
 require_once __DIR__ . '/ghost18.php';
@@ -30,7 +32,7 @@ const G18S_HEAD = 37;            // Magic(4) + Version(1) + Fingerabdrücke(8+8)
 const G18S_MIN = 65;             // + IV(12) + Tag(16)
 const G18S_MAX = 32768;
 const G18S_P256_SPKI = '3059301306072a8648ce3d020106082a8648ce3d030107034200';   // DER-Kopf SubjectPublicKeyInfo für P-256, unkomprimierter Punkt
-const G18P_LEVELS = ['aus' => 'aus', 'paar' => '💞 Paar', 'freunde' => '👥 Freunde'];
+const G18P_LEVELS = ['aus' => 'aus', 'paar' => '💞 Paar', 'freunde' => '👥 Freunde', 'alle18' => '🔞 Alle (nur Verified 18+)'];
 /** Felder des Ghost18Profils (aus dem 18+-Steckbrief und dem Paar-Profil) */
 const G18P_FIELDS = ['position' => 'Rolle', 'behavior' => 'Verhalten', 'open_contact' => 'Offen für Kontakte', 'safer' => 'Safer Sex', 'can_host' => 'Kann Gastgeber sein',
     'nsfw_bio' => 'Profiltext', 'avatars' => 'Avatare', 'worlds' => 'Welten', 'couple' => 'Paar-Profil'];
@@ -387,8 +389,10 @@ function g18s_field_values(int $uid): array {
     return $o;
 }
 /**
- * Profil von $peer für mich: nur Felder, die $peer für unsere Beziehung freigegeben hat (paar: nur Paar; freunde: Freunde und Paar), nur nicht leere.
- * null = nicht erlaubt (kein Tor, Not-Aus, nicht bekannt, nicht freigegeben). Eigene Ansicht ($peer = ich): alle Felder mit Freigabe-Stufe.
+ * Profil von $peer für mich: nur Felder, die $peer für unsere Beziehung freigegeben hat (paar: nur Paar; freunde: Freunde und Paar;
+ * alle18: jede Person mit bestandenem Tor + Einwilligung, auch Fremde – aber nie Blockierte), nur nicht leere.
+ * null = nicht erlaubt (kein Tor, Not-Aus, Gegenüber nicht voll freigegeben, blockiert, oder Fremde ohne „alle18“-Feld – dieselbe Antwort, keine Aufzählung).
+ * Eigene Ansicht ($peer = ich): alle Felder mit Freigabe-Stufe.
  */
 function g18s_profile_view(?array $me, int $peer): ?array {
     if (g18s_reason($me) !== '' || nx_panic_on()) return null;
@@ -396,15 +400,93 @@ function g18s_profile_view(?array $me, int $peer): ?array {
     $vals = g18s_field_values($peer);
     $lv = g18s_fields_get($peer);
     if ($peer === $uid) { $o = []; foreach (G18P_FIELDS as $k => $l) $o[$k] = [$l, $vals[$k], $lv[$k]]; return $o; }
-    if (!g18s_peer_ok($peer)) return null;
     $rel = g18s_relation($uid, $peer);
-    if (!$rel['freunde']) return null;
+    // Abfragebremse VOR jeder Prüfung des Gegenübers – sonst verriete die Bremse, welche Kennungen ein Ghost18Profil haben
+    if (!$rel['freunde'] && !g18s_view_budget($uid, $peer)) return null;
+    if (!g18s_peer_ok($peer)) return null;
+    if (!$rel['freunde']) {
+        // Fremde: nur „alle18“, nur ohne Blockierung (eigene Sperrliste und die des Gegenübers); fehlt eine Kennung → zu (fail closed)
+        $ca = g18s_cid($uid); $cb = g18s_cid($peer);
+        if ($ca === '' || $cb === '' || g18s_blocked($ca, $cb)) return null;
+    }
     $o = [];
     foreach (G18P_FIELDS as $k => $l) {
-        if ($vals[$k] === '' || $lv[$k] === 'aus' || ($lv[$k] === 'paar' && !$rel['paar'])) continue;
+        if ($vals[$k] === '' || !g18s_level_sees($lv[$k], $rel)) continue;
         $o[$k] = [$l, $vals[$k], $lv[$k]];
     }
-    return $o;
+    return ($o || $rel['freunde']) ? $o : null;
+}
+/**
+ * Nur die „alle18“-Felder von $peer für die Community-Ebene (community.php?v=profile&id=…): Betrachter besteht g18s_reason (Tor + Einwilligung; Verified 18+, Opt-in, kein Bann,
+ * kein Not-Aus, kein Ein-Klick-Privat …), Gegenüber voll freigegeben (g18s_peer_ok), keine Blockierung in einer der beiden Richtungen.
+ * null = nichts anzeigen (auch wenn es kein Feld gibt – kein Hinweis, dass ein Ghost18Profil existiert). Nur serverseitig, nie in JSON/APIs.
+ */
+function g18s_public_view(?array $me, int $peer): ?array {
+    try {
+        // dasselbe Tor wie die volle Ansicht: Tor + Einwilligung „Ghost18Profil“ (g18s_reason) – nicht nur g18_gate
+        if (!$me || g18s_reason($me) !== '' || nx_panic_on() || $peer <= 0) return null;
+        $uid = (int)$me['id'];
+        // Abfragebremse vor jeder Prüfung des Gegenübers (Freunde/Paar zählen nicht); über der Grenze: still nichts (kein Hinweis auf ein Profil)
+        if ($peer !== $uid && !g18s_relation($uid, $peer)['freunde'] && !g18s_view_budget($uid, $peer)) return null;
+        if (!g18s_peer_ok($peer)) return null;
+        if ($peer !== $uid) {
+            $ca = g18s_cid($uid); $cb = g18s_cid($peer);
+            if ($ca === '' || $cb === '' || g18s_blocked($ca, $cb)) return null;
+        }
+        $vals = g18s_field_values($peer); $lv = g18s_fields_get($peer); $o = [];
+        foreach (G18P_FIELDS as $k => $l) if ($lv[$k] === 'alle18' && $vals[$k] !== '') $o[$k] = [$l, $vals[$k]];
+        return $o ?: null;
+    } catch (Throwable $e) { return null; }
+}
+/** Block „🔞 Ghost18Profil“ für das Community-Profil der Kennung $cid – '' = nichts (dann steht auch nichts im HTML). */
+function g18s_community_block_html(?array $me, string $cid): string {
+    $peer = $cid !== '' ? g18s_uid_of($cid) : 0;
+    $v = $peer > 0 ? g18s_public_view($me, $peer) : null;
+    if (!$v) return '';
+    $h = '<div class="gc-card gc-xprof sz-xl" id="gc-xprof"><div class="bd"><details class="gc-xdet"><summary><span aria-hidden="true">🔞</span> Ghost18Profil</summary>'
+        . '<dl class="gc-xdl">';
+    foreach ($v as [$l, $x]) $h .= '<dt>' . e($l) . '</dt><dd data-no-i18n>' . nl2br(e($x), false) . '</dd>';
+    return $h . '</dl><p><a class="btn btn-sm" href="g18.php?s=profil&amp;p=' . $peer . '">🪪 Volle Ansicht im Ghost18</a></p></details></div></div>';
+}
+const G18S_VIEW_MAX = 30;    // höchstens so viele verschiedene fremde Ghost18Profile je Betrachter …
+const G18S_VIEW_WIN = 600;   // … in diesem Zeitfenster (Sekunden)
+/**
+ * Abfragebremse gegen Aufzählen (g18.php?s=profil&p=<id> bzw. community.php?id=… hochzählen): true = diese Fremdansicht ist erlaubt.
+ * Zählt jede neue fremde Kennung – auch nicht vorhandene, ohne Ghost18 oder ohne Freigabe –, damit die Bremse selbst nichts verrät; dieselbe Person
+ * zählt im Fenster nur einmal. Freunde/Paar und die eigene Ansicht prüft der Aufrufer vorher (nie gezählt). Ablage ohne Datenbank (gleich auf SQLite
+ * und MySQL): je Betrachter eine Datei in data/g18rate, Konto und Gegenüber nur als HMAC (Schlüssel „g18rate“), nach dem Fenster verworfen.
+ * Fehler → nicht erlaubt (fail closed).
+ */
+function g18s_view_budget(int $viewer, int $peer): bool {
+    if ($viewer <= 0 || $peer <= 0) return false;
+    if ($peer === $viewer) return true;
+    $h = false;
+    try {
+        require_once __DIR__ . '/../core/crypto.php';
+        $key = crypto_key('g18rate');
+        $dir = DATA_DIR . '/g18rate';
+        if (!is_dir($dir)) { @mkdir($dir, 0700, true); @file_put_contents($dir . '/.htaccess', "Require all denied\nDeny from all\n"); }
+        $f = $dir . '/v_' . substr(hash_hmac('sha256', 'v|' . $viewer, $key), 0, 32) . '.php';
+        $h = @fopen($f, 'c+');
+        if (!$h || !flock($h, LOCK_EX)) return false;
+        $now = g18_now();
+        $d = json_decode((string)preg_replace('/^<\?php[^\n]*\n/', '', (string)stream_get_contents($h)), true);
+        if (!is_array($d) || !isset($d['w'], $d['s']) || !is_array($d['s']) || $now - (int)$d['w'] >= G18S_VIEW_WIN || $now < (int)$d['w']) $d = ['w' => $now, 's' => []];
+        $p = substr(hash_hmac('sha256', 'p|' . $viewer . '|' . $peer, $key), 0, 20);
+        $ok = in_array($p, $d['s'], true);
+        if (!$ok && count($d['s']) < G18S_VIEW_MAX) { $d['s'][] = $p; $ok = true; }
+        ftruncate($h, 0); rewind($h); fwrite($h, "<?php http_response_code(404); exit; ?>\n" . json_encode($d));
+        if (mt_rand(1, 200) === 1) foreach (glob($dir . '/v_*.php') ?: [] as $x) if (time() - (int)@filemtime($x) > 2 * G18S_VIEW_WIN) @unlink($x);
+        return $ok;
+    } catch (Throwable $e) { error_log('ghost18: Abfragebremse – ' . get_class($e)); return false;
+    } finally { if ($h) { @flock($h, LOCK_UN); @fclose($h); } }
+}
+/** Sieht eine Person mit dieser Beziehung ein Feld dieser Stufe? (Tor + Blockierung prüft der Aufrufer) */
+function g18s_level_sees(string $lv, array $rel): bool {
+    if ($lv === 'alle18') return true;
+    if ($lv === 'freunde') return !empty($rel['freunde']);
+    if ($lv === 'paar') return !empty($rel['paar']);
+    return false;
 }
 
 // ---------------------------------------------------------------- Löschen
@@ -415,6 +497,7 @@ function g18s_wipe(int $uid): void {
     foreach (['DELETE FROM g18_keys WHERE user_id = ?' => 1, 'DELETE FROM g18_share WHERE owner = ? OR peer = ?' => 2, 'DELETE FROM g18_kink_match WHERE user_id = ?' => 1,
         'DELETE FROM g18_match_optin WHERE a = ? OR b = ?' => 2, 'DELETE FROM g18_profile_show WHERE user_id = ?' => 1] as $sql => $n)
         try { site_db()->prepare($sql)->execute(array_fill(0, $n, $uid)); } catch (Throwable $e) { error_log('ghost18: Löschen (E3) – ' . get_class($e)); }
+    try { require_once __DIR__ . '/../core/crypto.php'; @unlink(DATA_DIR . '/g18rate/v_' . substr(hash_hmac('sha256', 'v|' . $uid, crypto_key('g18rate')), 0, 32) . '.php'); } catch (Throwable $e) { /* Bremse läuft ohnehin ab */ }
 }
 
 /** Altbestand des eigenen 18+-Steckbriefs (nsfw_facts.kinks) im neuen Format – nur Positivliste, 18++ nur mit 18++. Zum Übernehmen in den Tresor. */
@@ -497,6 +580,9 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
     }
     // ---------- Ghost18Profil einer anderen Person ----------
     if ($peer > 0 && $peer !== $uid) {
+        // Abfragebremse: für jede fremde Kennung gleich (auch nicht vorhandene) – die Meldung verrät nichts über die Person
+        if (!g18s_relation($uid, $peer)['freunde'] && !g18s_view_budget($uid, $peer))
+            return '<section class="panel sz-xl"><h2>🪪 Ghost18Profil</h2><p>Du hast in kurzer Zeit sehr viele Profile geöffnet. Bitte versuche es in ein paar Minuten noch einmal – Profile deiner Freunde und deines Paares gehen weiterhin.</p><p><a class="btn btn-sm" href="g18.php?s=profil">Zurück</a></p></section>';
         $view = g18s_profile_view($me, $peer);
         if ($view === null) return '<section class="panel sz-xl"><h2>🪪 Ghost18Profil</h2><p>Dieses Profil ist für dich nicht verfügbar.</p><p><a class="btn btn-sm" href="g18.php?s=profil">Zurück</a></p></section>';
         $name = g18s_name($peer);
@@ -506,6 +592,7 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
         if (!$view) $h .= '<p class="g18-small">Keine Felder für dich freigegeben.</p>';
         else { $h .= '<dl class="g18-dl">'; foreach ($view as [$l, $v]) $h .= '<dt>' . e($l) . '</dt><dd data-no-i18n>' . nl2br(e($v), false) . '</dd>'; $h .= '</dl>'; }
         $h .= '</section>';
+        if (!g18s_relation($uid, $peer)['freunde']) return $h;   // Fremde (nur „Alle“-Felder): kein Abgleich, keine Freigaben
         $m = g18s_match($me, $peer);
         $h .= '<section class="panel sz-m" aria-labelledby="g18pm"><h3 id="g18pm">🔀 Kink-Abgleich</h3><p class="g18-small">' . g18_text_html('match_hint', $st) . '</p>';
         if ($m === null) {
@@ -561,6 +648,7 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
         $h .= '</select></td></tr>';
     }
     $h .= '</tbody></table><p class="g18-row"><button type="submit" class="btn btn-sm">Freigabe speichern</button></p></form>'
-        . '<p class="g18-small">Die Werte kommen aus deinem 18+-Steckbrief in Nexus Web / VRC Nexus.</p></section>';
+        . '<p class="g18-small">Die Werte kommen aus deinem 18+-Steckbrief in Nexus Web / VRC Nexus.</p>'
+        . '<p class="g18-small"><span>„Alle (nur Verified 18+)“: sichtbar für jede Person, die selbst Verified 18+ ist und Ghost18 eingeschaltet hat – hier und eingeklappt in deinem Community-Profil, nie für Gäste oder Blockierte.</span> <span>Link zu deinem Ghost18Profil:</span> <a href="g18.php?s=profil&amp;p=' . $uid . '" data-no-i18n>g18.php?s=profil&amp;p=' . $uid . '</a></p></section>';
     return $h . g18p_revoke_html('profil', 'Widerrufen löscht auch dein Kink-Profil im Tresor, deinen Schlüssel, alle Freigaben und den Abgleich.');
 }
