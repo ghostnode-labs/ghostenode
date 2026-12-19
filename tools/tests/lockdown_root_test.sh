@@ -26,7 +26,7 @@ OUT=$T/out.log; : > "$OUT"; ARGV=$T/argv.log; : > "$ARGV"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; die() { echo "DIE $*" >> "$OUT"; exit 1; }
 CONF_DIR=$T/etc/ghostnode; mkdir -p "$CONF_DIR"; APP_USER=ghostnode; WEB_DIR=$T/web; ARGS=(); HAS_SYSTEMD=1; YES=0
 LD_JSON=$T/var/lockdown.json; LD_FW=$T/sbin/ghostnode-lockdown-fw; LD_SSHD=$T/ssh/sshd_config.d/01-ghostnode-lockdown.conf; LD_UNIT_DIR=$T/systemd
-LD_LOCK=$T/ld.lock; LD_LOG=$T/ld.log; LD_503_FALLBACK=$T/var/lockdown-503.html; LD_LE_LIVE=$T/le
+LD_F2B=$T/f2b/jail.d/zz-ghostnode-lockdown.conf; LD_LOCK=$T/ld.lock; LD_LOG=$T/ld.log; LD_503_FALLBACK=$T/var/lockdown-503.html; LD_LE_LIVE=$T/le
 NGINX_SITES_DIR=$T/nginx/avail; NGINX_ENABLED_DIR=$T/nginx/enabled
 mkdir -p "$T/sbin" "$LD_UNIT_DIR" "$T/var" "$NGINX_SITES_DIR" "$NGINX_ENABLED_DIR" "$WEB_DIR/errors" "$LD_LE_LIVE/ghostnode" "$LD_LE_LIVE/pixel" "$T/bin"
 echo '<html>eigene 503</html>' > "$WEB_DIR/errors/503.html"
@@ -49,8 +49,8 @@ case "$op" in
   -X) grep -q "^-A $1 " "$f" && exit 1; grep -vx "$1" "$c" > "$c.n"; mv "$c.n" "$c" ;;
   -F) grep -v "^-A $1 " "$f" > "$f.n"; mv "$f.n" "$f" ;;
   -A) echo "-A $*" >> "$f" ;;
-  -I) ch=$1; shift; [[ "${1:-}" =~ ^[0-9]+$ ]] && shift; r="-A $ch $*"
-      awk -v r="$r" -v p="-A $ch " '!d && index($0, p) == 1 { print r; d = 1 } { print } END { if (!d) print r }' "$f" > "$f.n"; mv "$f.n" "$f" ;;
+  -I) ch=$1; shift; pos=1; [[ "${1:-}" =~ ^[0-9]+$ ]] && { pos=$1; shift; }; r="-A $ch $*"
+      awk -v r="$r" -v p="-A $ch " -v pos="$pos" '!d && index($0, p) == 1 && ++n == pos { print r; d = 1 } { print } END { if (!d) print r }' "$f" > "$f.n"; mv "$f.n" "$f" ;;
   -D) r="-A $*"; awk -v r="$r" '!d && $0 == r { d = 1; next } { print } END { exit !d }' "$f" > "$f.n" || { rm -f "$f.n"; exit 1; }; mv "$f.n" "$f" ;;
   -C) grep -qxF -- "-A $*" "$f" ;;
   -S) if [ -n "${1:-}" ]; then grep "^-A $1 " "$f"; else cat "$f"; fi; exit 0 ;;
@@ -253,6 +253,17 @@ mv "$T/503.bak" "$WEB_DIR/errors/503.html"
 # ohne GhostVPN: kein UDP-Port
 VPN_ON=0; ipt_reset; ( ARGS=(an --ja); cmd_lockdown ) > /dev/null 2>&1; ! grep -q -- '-p udp --dport 51820' "$M"; t $(( $? == 0 )) "ohne GhostVPN: kein WireGuard-Port"
 ( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1; VPN_ON=1
+
+# ---- fail2ban: sshd-Jail deckt den neuen Port ab, ACCEPT steht hinter den fail2ban-Sprüngen (gesperrte Adressen bleiben gesperrt)
+ipt_reset; mkdir -p "$(dirname "$LD_F2B")"; LISTEN=" 22 80 443 "; SSHD_MAIN=""
+iptables -A INPUT -p tcp -m multiport --dports 22 -j f2b-sshd; iptables -A INPUT -j ufw-before-input
+: > "$ARGV"; ( ARGS=(an --port=40404 --ja); cmd_lockdown ) > /dev/null 2>&1
+grep -qx 'port = 22,40404' "$LD_F2B" && grep -q 'svc restart fail2ban' "$ARGV"; t $(( $? == 0 )) "fail2ban: sshd-Jail im Lockdown für alten + neuen Port, fail2ban neu gestartet"
+i_f2b=$(grep '^-A INPUT' "$F" | grep -n -- '-j f2b-sshd' | cut -d: -f1); i_acc=$(grep '^-A INPUT' "$F" | grep -n -- '--dport 40404 ' | cut -d: -f1); i_ufw=$(grep '^-A INPUT' "$F" | grep -n -- 'ufw-before-input' | cut -d: -f1)
+[ -n "$i_f2b" ] && [ -n "$i_acc" ] && (( i_acc == i_f2b + 1 && i_acc < i_ufw )); t $(( $? == 0 )) "filter INPUT: ACCEPT für den neuen Port direkt hinter dem fail2ban-Sprung, vor ufw ($i_f2b/$i_acc/$i_ufw)"
+: > "$ARGV"; ld_auto; ! grep -q 'svc restart fail2ban' "$ARGV"; t $(( $? == 0 )) "update: Jail unverändert → fail2ban nicht neu gestartet"
+( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1; [ ! -e "$LD_F2B" ] && grep -q 'svc restart fail2ban' "$ARGV"; t $(( $? == 0 )) "aus: fail2ban-Jail wie vorher"
+rm -rf "$(dirname "$LD_F2B")"; ipt_reset
 
 # ---- Einbindung
 grep -q '^gn_modul_ok 75-lockdown.sh && \. "\$GN_MOD_DIR/75-lockdown.sh"' "$RSRC"; t $(( $? == 0 )) "Modul wird geladen"
