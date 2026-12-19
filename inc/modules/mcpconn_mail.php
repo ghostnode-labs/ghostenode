@@ -4,7 +4,7 @@
  * 📬 Claude-Konnektor „GhostMail“ (/mcp/mail, Endpunkt in inc/modules/mcpconn.php, Verteiler mcc_dispatch in mcpconn_tools.php).
  * Das EIGENE mailcow-Postfach eines Kontos in Claude lesen, durchsuchen und Antwort-ENTWÜRFE anlegen. Claude sendet nie.
  *
- *  - Recht mail.mcp + eigenes Postfach (mcow_box, Stand ≥ 1). Jede Verbindung sieht NUR das Postfach ihres Kontos: die Adresse kommt
+ *  - Recht mail.mcp + eigenes Postfach (mcow_box, Stand 1 = Anmeldung erlaubt; Stand 2 „nur Empfang“ wird abgelehnt). Jede Verbindung sieht NUR das Postfach ihres Kontos: die Adresse kommt
  *    ausschließlich aus mailcow_box zur Konto-ID des Tokens, nie aus der Anfrage. Das geteilte Admin-Postfach (contact@, IMAP-Freigabe
  *    „Shared/…“ über die Mailcow-Gruppe) und andere geteilte Bereiche werden ausgefiltert – Gruppenmitgliedschaft gibt hier keinen Zugriff.
  *  - Scopes: mail.read (list_folders, search_mail, get_mail, get_thread) und mail.draft (create_draft).
@@ -50,6 +50,11 @@ function mccmail_block(array $u): string {
     $box = mcow_box((int)$u['id']);
     if (!$box || (int)$box['state'] < 1 || !mcow_addr_ok((string)$box['address'])) return 'Dein Konto hat (noch) kein eigenes GhostMail-Postfach – ohne Postfach gibt es hier nichts zu lesen.';
     if (mccmail_is_system_box((string)$box['address'])) return 'Geteilte Postfächer (z. B. das Admin-Postfach) sind über Claude nicht erreichbar.';
+    // Nur Stand 1 („an“): Stand 2 (nur Empfang, Anmeldung gesperrt) darf auch über Claude nicht lesen. Zusätzlich der LIVE-Stand aus Konto und
+    // Rechten (mcow_box_state) – mailcow_box ist erst nach dem nächsten Abgleich aktuell; entzogenes Webmail-/Senden-Recht, Sperre oder Ablauf
+    // wirken so sofort (wie mcow_sso_* in mailcow.php).
+    $full = user_load((int)$u['id']);
+    if ((int)$box['state'] !== 1 || mcow_box_state($full) !== 1) return 'Dein GhostMail-Postfach ist nur für den Empfang freigeschaltet (Anmeldung gesperrt) – über Claude geht es erst mit einem Postfach, in das du dich auch selbst anmelden darfst.';
     return '';
 }
 /** geteiltes Admin-Postfach bzw. no-reply – nie über diesen Konnektor */
@@ -178,8 +183,18 @@ function mccmail_examine(McowImap $imap, string $raw): array {
 function mccmail_search_uids(McowImap $imap, string $criteria, ?string $literal = null): array {
     [$ok, $un] = $imap->cmd('UID SEARCH ' . $criteria, $literal);
     if (!$ok) throw new McpToolError('Die Suche wurde vom Mailserver abgelehnt – bitte einfacher formulieren.');
+    // McowSock::line liest höchstens 64 KiB je Aufruf: eine lange SEARCH-Antwort (große Ordner) kommt in Stücken – reine Ziffern-Zeilen direkt
+    // nach „* SEARCH“ sind deren Fortsetzung und werden ohne Trenner angehängt (sonst fehlten gerade die neuesten UIDs).
+    $lines = []; $buf = null;
+    foreach ($un as $l) {
+        if (!is_string($l)) { if ($buf !== null) { $lines[] = $buf; $buf = null; } continue; }
+        if (preg_match('/^\* SEARCH\b/i', $l)) { if ($buf !== null) $lines[] = $buf; $buf = $l; continue; }
+        if ($buf !== null && preg_match('/^[0-9 ]+$/', $l)) { $buf .= $l; continue; }
+        if ($buf !== null) { $lines[] = $buf; $buf = null; }
+    }
+    if ($buf !== null) $lines[] = $buf;
     $ids = [];
-    foreach ($un as $l) if (is_string($l) && preg_match('/^\* SEARCH(.*)$/i', $l, $m)) foreach (preg_split('/\s+/', trim($m[1]), -1, PREG_SPLIT_NO_EMPTY) as $x) if (ctype_digit($x)) $ids[] = (int)$x;
+    foreach ($lines as $l) if (preg_match('/^\* SEARCH(.*)$/i', $l, $m)) foreach (preg_split('/\s+/', trim($m[1]), -1, PREG_SPLIT_NO_EMPTY) as $x) if (ctype_digit($x)) $ids[] = (int)$x;
     sort($ids);
     return array_values(array_unique($ids));
 }
@@ -193,10 +208,11 @@ function mccmail_fetch(McowImap $imap, array $uids, int $bytes): array {
     $part = $bytes > 0 ? 'BODY.PEEK[]<0.' . $bytes . '>' : 'BODY.PEEK[]';
     [$ok, $un] = $imap->cmd('UID FETCH ' . implode(',', $uids) . ' (UID FLAGS RFC822.SIZE INTERNALDATE ' . $part . ')');
     if (!$ok) throw new McpToolError('Mails ließen sich nicht abrufen.');
-    $out = []; $cur = null; $meta = ''; $lit = null;
-    $flush = function () use (&$out, &$cur, &$meta, &$lit): void {
+    $out = []; $cur = null; $meta = ''; $lit = null; $want = array_flip($uids);
+    $flush = function () use (&$out, &$cur, &$meta, &$lit, $want): void {
         if ($cur === null) return;
-        if (preg_match('/\bUID (\d+)/i', $meta, $m)) {
+        // nur angefragte UIDs; eine spätere FETCH-Zeile ohne Inhalt (z. B. unaufgeforderte Flag-Meldung) überschreibt nie einen geholten Inhalt
+        if (preg_match('/\bUID (\d+)/i', $meta, $m) && isset($want[(int)$m[1]]) && (!isset($out[(int)$m[1]]) || ($out[(int)$m[1]]['raw'] === '' && $lit !== null))) {
             preg_match('/\bFLAGS \(([^)]*)\)/i', $meta, $f); preg_match('/RFC822\.SIZE (\d+)/i', $meta, $s); preg_match('/INTERNALDATE "([^"]{10,40})"/i', $meta, $d);
             $out[(int)$m[1]] = ['flags' => preg_split('/\s+/', trim((string)($f[1] ?? '')), -1, PREG_SPLIT_NO_EMPTY), 'size' => (int)($s[1] ?? 0), 'idate' => (string)($d[1] ?? ''), 'raw' => (string)$lit];
         }
@@ -508,7 +524,10 @@ function mccmail_rcpts(array $list): array {
     if (!$list) return [];
     foreach ($list as $x) if (!is_string($x)) throw new McpToolError('Ungültige Adresse.');
     try { return mail_parse_rcpts(implode(', ', $list)); }
-    catch (InboxError $e) { throw new McpToolError($e->getMessage()); }
+    catch (InboxError $e) {   // Meldung ohne die Adresse selbst – die Fehlermeldung landet im Protokoll (nie Adressen)
+        throw new McpToolError(str_contains($e->getMessage(), 'Höchstens') ? 'Höchstens ' . MCCMAIL_DRAFT_RCPT . ' Empfänger (An + Cc zusammen).'
+            : 'Ungültige Empfänger-Adresse – bitte nur reine E-Mail-Adressen (ohne Namen, Klammern oder Zeilenumbrüche).');
+    }
 }
 function mccmail_draft(array $user, array $a): array {
     $to = mccmail_rcpts((array)($a['an'] ?? []));

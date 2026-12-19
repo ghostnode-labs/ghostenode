@@ -292,11 +292,11 @@ function mcc_dispatch(string $ep, array $ctx, array $req): array {
                 if (mcc_rate_over('akt|' . $uid, 30)) throw new McpToolError('Zu viele Aufrufe – bitte eine Minute warten.');
                 return $h($a);
             };
-        } elseif ($ep === 'mail') {   // 📬 Not-Aus und Wartung sperren alles (zusätzlich zur 503 in mcpconn.php), Bremse je Konto, Entwürfe enger
+        } elseif ($ep === 'mail') {   // 📬 Not-Aus sperrt alles (zusätzlich zur 503 in mcpconn.php); Wartung wie bei den anderen Endpunkten: lesen ja, Entwürfe nein; Bremse je Konto, Entwürfe enger
             $uid = (int)$user['id']; $draft = $t['scope'] === 'mail.draft';
             $t['handler'] = function (array $a) use ($h, $uid, $draft) {
                 if (mcc_panic()) throw new McpToolError('Not-Aus ist an – GhostMail ist über Claude gesperrt.');
-                if (site_settings()['maintenance']) throw new McpToolError('Wartungsmodus ist aktiv – GhostMail ist über Claude gerade gesperrt.');
+                if ($draft && site_settings()['maintenance']) throw new McpToolError('Wartungsmodus ist aktiv – gerade werden keine Entwürfe angelegt (lesen geht weiter).');
                 if (mcc_rate_over('mail|' . $uid, 30)) throw new McpToolError('Zu viele Aufrufe – bitte eine Minute warten.');
                 if ($draft && mcc_rate_over('maild|' . $uid, 10)) throw new McpToolError('Zu viele Entwürfe in kurzer Zeit – bitte eine Minute warten.');
                 return $h($a);

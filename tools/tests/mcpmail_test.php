@@ -8,7 +8,7 @@
  *   php tools/ci/my.php tools/tests/mcpmail_test.php   (MySQL/MariaDB, Wegwerf-Datenbank)
  * Geprüft: Recht + eigenes Postfach (ohne Recht / ohne Postfach / gesperrt / geteiltes Postfach → abgelehnt), nur das eigene Postfach
  * (Anmeldung immer mit der eigenen Adresse, geteilte Ordner ausgefiltert, fremde Kennungen zeigen nie fremde Mails), Token anderer Endpunkte gelten
- * nicht, Scopes getrennt, Not-Aus/Wartung sperren, Suche/Lesen/Unterhaltung, nur BODY.PEEK + EXAMINE (keine \Seen-Änderung), Entwurf nur in
+ * nicht, Scopes getrennt, Not-Aus sperrt, Wartung nur lesen, Stand 2 (nur Empfang) abgelehnt, Suche/Lesen/Unterhaltung, nur BODY.PEEK + EXAMINE (keine \Seen-Änderung), Entwurf nur in
  * „Drafts“ mit \Draft, kein Senden/Löschen/Verschieben, Grenzen, Bremsen, Protokoll ohne Inhalte und Suchtexte, Kennzeichnung als Mailinhalt.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -220,6 +220,18 @@ $envw('0');
 t(str_contains(mcc_user_block($uA, 'mail', false), 'noch nicht eingerichtet'), 'Mailcow nicht umgeschaltet → verweigert');
 $envw('1');
 t(mcc_user_block(['preview' => 1] + $uA, 'mail', false) !== '', '„Ansicht als Rolle“ → verweigert');
+// Stand 2 („nur Empfang, Anmeldung gesperrt“) wird abgelehnt – gespeichert wie live (Recht Webmail/Senden fehlt)
+$rRecv = $mkrole(['mail.mcp']); $F = auth_create('mcmf' . $sfx, $PW, $rRecv, 'Fritz Test'); $db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$F]);
+$db->prepare('INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, 2, ?, ?)')->execute([$F, 'mcmf' . $sfx . '@example.org', $now, $now]);
+t(mcow_box_state(user_load($F)) === 2 && str_contains(mcc_user_block(user_load($F), 'mail', false), 'nur für den Empfang'), 'Postfach-Stand 2 (nur Empfang, Anmeldung gesperrt) → verweigert');
+$db->prepare('UPDATE mailcow_box SET state = 1 WHERE user_id = ?')->execute([$F]);
+t(str_contains(mcc_user_block(user_load($F), 'mail', false), 'nur für den Empfang'), 'gespeichert Stand 1, aber live ohne Webmail/Senden-Recht (Abgleich steht noch aus) → sofort verweigert');
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rRecv, 'mail.webmail']);
+t(mcc_user_block(user_load($F), 'mail', false) === '', 'mit Webmail-Recht und Stand 1 → erlaubt');
+$db->prepare('UPDATE mailcow_box SET state = 2 WHERE user_id = ?')->execute([$F]);
+t(str_contains(mcc_user_block(user_load($F), 'mail', false), 'nur für den Empfang'), 'Recht da, aber gespeicherter Stand 2 → verweigert');
+$db->prepare("UPDATE users SET expires_at = ? WHERE id = ?")->execute([date('Y-m-d H:i:s', $now - 60), $F]); $db->prepare('UPDATE mailcow_box SET state = 1 WHERE user_id = ?')->execute([$F]);
+t(mcc_user_block(user_load($F), 'mail', false) !== '', 'abgelaufenes Konto (Postfach noch Stand 1) → verweigert');
 
 // ---------- Token ----------
 $reg = mcc_register(['client_name' => 'Claude Test', 'redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'], 'token_endpoint_auth_method' => 'none']);
@@ -387,7 +399,9 @@ $mc = (string)file_get_contents($ROOT . '/mcpconn.php');
 t(str_contains($mc, "if (mcc_panic()) \$send(503") && strpos($mc, "if (mcc_panic()) \$send(503") < strpos($mc, 'mcc_auth($ep'), 'mcpconn.php: Not-Aus → 503 vor der Anmeldung (gilt auch für /mcp/mail)');
 set_setting('discord_nsfw_off', '');
 set_setting('maintenance', '1'); site_settings();
-t($err($call($ctxR, 'search_mail'), 'Wartungsmodus'), 'Wartungsmodus sperrt den Endpunkt');
+$cntD = count($boxes[$la]['folders']['Drafts']['msgs']);
+t($ok($call($ctxR, 'search_mail')) && $ok($call($ctxRW, 'list_folders')) && $err($call($ctxRW, 'create_draft', ['an' => ['a@b.example'], 'betreff' => 'x', 'text' => 'y']), 'Wartungsmodus')
+  && count($boxes[$la]['folders']['Drafts']['msgs']) === $cntD, 'Wartungsmodus: lesen geht weiter, Entwürfe gesperrt (nichts gespeichert)');
 set_setting('maintenance', '0'); site_settings();
 $GLOBALS['__rate_over'] = ['mail' => true];
 t($err($call($ctxR, 'search_mail'), 'Zu viele Aufrufe'), 'Bremse je Konto (30/min)');
@@ -405,6 +419,24 @@ $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?'
 t(oerr(fn() => mcc_auth('mail', 'Bearer ' . $tRW['access_token'])) === 'access_denied|403', 'Recht später entzogen → Token gilt nicht mehr (403)');
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rMcp, 'mail.mcp']);
 
+// ---------- lange Antworten (McowSock liest je Zeile höchstens 64 KiB) ----------
+final class LineIo implements McowIo {
+    public function __construct(public array $lines) {}
+    public function write(string $s): void {}
+    public function line(): string { if (!$this->lines) throw new McowError('Ende'); $x = array_shift($this->lines); if (is_array($x)) throw new McowError('Literal erwartet'); return $x; }
+    public function read(int $n): string { $x = array_shift($this->lines); if (!is_array($x) || strlen($x[1]) !== $n) throw new McowError('falsche Länge'); return $x[1]; }
+    public function tls(string $peer): void {}
+    public function close(): void {}
+}
+$big = '* SEARCH ' . implode(' ', range(1, 20000));
+$parts = str_split($big, 65535);
+$imapL = new McowImap(new LineIo(array_merge(['* OK'], $parts, ['g1 OK SEARCH'])));
+$got = mccmail_search_uids($imapL, 'ALL');
+t(count($parts) > 1 && $got === range(1, 20000), 'SEARCH-Antwort in 64-KiB-Stücken: alle UIDs (auch die neuesten) und keine zerschnittenen Zahlen');
+$imapF = new McowImap(new LineIo(['* OK', '* 1 FETCH (UID 7 FLAGS (\\Seen) RFC822.SIZE 3 BODY[] {3}', ['lit', 'abc'], ')', '* 1 FETCH (UID 7 FLAGS (\\Seen \\Answered))', '* 2 FETCH (UID 99 FLAGS () BODY[] {3}', ['lit', 'xyz'], ')', 'g1 OK']));
+$got = mccmail_fetch($imapF, [7], 0);
+t(array_keys($got) === [7] && $got[7]['raw'] === 'abc', 'FETCH: nur angefragte UIDs, spätere Flag-Meldung überschreibt den Inhalt nicht');
+
 // ---------- Protokoll ohne Inhalte ----------
 $rows = $db->query("SELECT action, detail FROM audit_log WHERE action LIKE 'Claude-Konnektor: mail/%' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
 $blob = json_encode($rows, JSON_UNESCAPED_UNICODE);
@@ -412,8 +444,8 @@ t(count($rows) >= 20 && in_array('Claude-Konnektor: mail/search_mail', array_col
   && str_contains($blob, 'Client „Claude Test“'), 'jeder Aufruf im Protokoll (Werkzeug, Client) – ' . count($rows) . ' Einträge');
 $audA = (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Claude-Konnektor: mail/get_mail' AND user_id = ?", [$A]);
 t($audA >= 3, 'Protokoll mit Konto');
-t(!preg_match('/Köln|Samstag|Grüße|Bestellung|Danke|Lorem|kommst|bob@|bob\.antwort|ENDE MAILINHALT|Ignoriere|ANHANGINHALT|rechnung\.pdf|Klingt gut|Ümlaut|BERT-PRIVAT/u', $blob)
-  && str_contains($blob, 'Suchtext 14 Zeichen'), 'Protokoll ohne Mailinhalte, Adressen und Suchtexte (nur deren Länge)');
+t(!preg_match('/Köln|Samstag|Grüße|Bestellung|Danke|Lorem|kommst|bob@|bob\.antwort|ENDE MAILINHALT|Ignoriere|ANHANGINHALT|rechnung\.pdf|Klingt gut|Ümlaut|BERT-PRIVAT|kein-at|Name <|a@b\.example|x\.example/u', $blob)
+  && str_contains($blob, 'Suchtext 14 Zeichen'), (preg_match('/Köln|Samstag|Grüße|Bestellung|Danke|Lorem|kommst|bob@|bob\.antwort|ENDE MAILINHALT|Ignoriere|ANHANGINHALT|rechnung\.pdf|Klingt gut|Ümlaut|BERT-PRIVAT|kein-at|Name <|a@b\.example|x\.example/u', $blob, $mm) ? $mm[0] . ' :: ' : '') . 'Protokoll ohne Mailinhalte, Adressen und Suchtexte (nur deren Länge)');
 
 // ---------- Anzeige ----------
 $ht = (string)file_get_contents($ROOT . '/.htaccess');
