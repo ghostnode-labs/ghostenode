@@ -987,7 +987,7 @@ mcow_dns_records() {   # mcow_dns_records DOMAIN SELEKTOR DKIM-TXT → „NAME<T
     printf '_dmarc\t3600\tTXT\tv=DMARC1; p=quarantine; adkim=s; aspf=s\n'
     [ -n "$txt" ] && printf '%s._domainkey\t3600\tTXT\t%s\n' "$sel" "$txt"
     printf '_imaps._tcp\t3600\tSRV\t0 1 993 %s.\n' "$h"
-    printf '_submissions._tcp\t3600\tSRV\t10 1 587 %s.\n' "$h"
+    printf '_submissions._tcp\t3600\tSRV\t0 1 465 %s.\n' "$h"
     printf '_autodiscover._tcp\t3600\tSRV\t0 1 443 %s.\n' "$h"
     return 0
 }

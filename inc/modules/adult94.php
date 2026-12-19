@@ -69,7 +69,7 @@ function a94_sources(string $vid): array {
         'adult_clubs'      => ['SELECT m.* FROM club_members m WHERE m.vrc_id = ? AND m.club_id IN (SELECT id FROM clubs WHERE adult = 1)', 'DELETE FROM club_members WHERE vrc_id = ? AND club_id IN (SELECT id FROM clubs WHERE adult = 1)', [$v]],
     ];
 }
-/** Ghost18 am Webseiten-Konto (Migrationen 20/22/23): [Bereich => [SQL lesen, SQL löschen]] – Parameter: user_id (für jedes „?“). Tresor/Freigaben = nur Chiffretext. */
+/** Ghost18 am Webseiten-Konto (Migrationen 20/22/23/24): [Bereich => [SQL lesen, SQL löschen]] – Parameter: user_id (für jedes „?“). Tresor/Freigaben = nur Chiffretext. */
 function a94_g18_sources(): array {
     return [
         'g18_vault'   => ['SELECT kind, ver, updated, device, data FROM g18_vault WHERE user_id = ? ORDER BY kind', 'DELETE FROM g18_vault WHERE user_id = ?'],
@@ -82,6 +82,9 @@ function a94_g18_sources(): array {
         'g18_kink_match'  => ['SELECT kink, level, role, updated FROM g18_kink_match WHERE user_id = ? ORDER BY kink', 'DELETE FROM g18_kink_match WHERE user_id = ?'],
         'g18_match_optin' => ['SELECT b, at FROM g18_match_optin WHERE a = ? ORDER BY b', 'DELETE FROM g18_match_optin WHERE a = ? OR b = ?'],
         'g18_profile_show' => ['SELECT fields, updated FROM g18_profile_show WHERE user_id = ?', 'DELETE FROM g18_profile_show WHERE user_id = ?'],
+        'g18_remote'  => ["SELECT pkey, value FROM user_kv WHERE user_id = ? AND pkey = 'g18_remote'", "DELETE FROM user_kv WHERE user_id = ? AND pkey = 'g18_remote'"],   // E5: eigene Fern-Höchststärke
+        'g18_remote_grant' => ['SELECT id, owner, partner, basis, cap, status, created, expires, accepted, kid, ended FROM g18_remote_grant WHERE owner = ? OR partner = ? ORDER BY created', 'DELETE FROM g18_remote_grant WHERE owner = ? OR partner = ?'],   // E5: Freigaben (beide Rollen, ohne Schlüssel)
+        'g18_remote_tok' => ['SELECT created, expires FROM g18_remote_tok WHERE user_id = ?', 'DELETE FROM g18_remote_tok WHERE user_id = ?'],   // E5: Live-Anmeldungen (nur Zeiten)
     ];
 }
 function a94_schema(): void {
@@ -129,6 +132,7 @@ function a94_delete(int $uid, string $vid, string $by = 'web'): array {
         if (function_exists('nw_log')) nw_log($vid, '18+: alle 18+-Daten gelöscht', $vid, $by);
     }
     foreach (a94_site_keys($uid) as $k) if ((string)setting($k, '') !== '') { set_setting($k, ''); $n[$k] = 1; }
+    if ($uid > 0 && function_exists('g18r_end_all')) g18r_end_all($uid, 'Daten gelöscht');   // E5: Gegenseiten sofort stoppen, Live-Verbindungen zu (vor dem Löschen der Zeilen)
     if ($uid > 0) foreach (a94_g18_sources() as $k => [, $del]) {
         try { $st = site_db()->prepare($del); $st->execute(array_fill(0, substr_count($del, '?'), $uid)); $n[$k] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
     }

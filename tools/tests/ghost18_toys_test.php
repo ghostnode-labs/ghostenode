@@ -69,7 +69,7 @@ $as = function (int $uid) { $_SESSION['auth'] = ['uid' => $uid, 'factors' => ['t
 $noInline = fn(string $h) => !preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $h) && !preg_match('/\son[a-z]+\s*=/i', $h);
 
 // ---------- Bereiche, Tresor-Bereich ----------
-t(G18T_SECTIONS === ['toys', 'spiel', 'labor', 'editor', 'extras', 'kreativ'] && !g18t_is('remote') && !g18t_is('overview') && !g18t_is(''), 'Spielzeug-Seiten: Spielzeug, Spielereien, Labor, Editoren, Extras, Kreativ (Fernsteuerung = E5)');
+t(G18T_SECTIONS === ['toys', 'spiel', 'labor', 'editor', 'extras', 'kreativ'] && !g18t_is('remote') && !g18t_is('overview') && !g18t_is(''), 'Spielzeug-Seiten: Spielzeug, Spielereien, Labor, Editoren, Extras, Kreativ (Fernsteuerung: eigene Seite, ghost18remote.php)');
 foreach (G18T_SECTIONS as $s) t(g18_needs_consent($s), 'Einwilligung nötig: ' . $s);
 t((G18V_KINDS['toys'][0] ?? '') === 'labor' && g18v_schema('toys')['idp'] === 'p' && g18v_schema('toys')['max'] === 100, 'Tresor-Bereich „toys“ (eigene Muster) gehört zur Einwilligung „Labor“');
 $blk = function (int $len = 120) { return base64_encode('NXS2' . chr(17) . chr(8) . chr(1) . random_bytes(16) . random_bytes(12) . random_bytes(16) . random_bytes($len)); };
@@ -111,7 +111,7 @@ t($code === 403 && $j['why'] === 'einwilligung', 'Herzschlag ohne Einwilligung d
 g18_consent_set($uA, 'spiel', true);
 [$code, $j] = g18t_beat($uA, 'spiel');
 t($code === 200 && $j['ok'] && $j['max'] === 40 && $j['consent']['spiel'] === 1 && $j['consent']['toys'] === 0 && isset($j['consent']['remote']) && $j['every'] <= 2500, 'Herzschlag: ok, Höchststärke, Einwilligungen (echte Geräte brauchen „Spielzeug“)');
-t(g18t_beat($uA, 'overview')[0] === 400 && g18t_beat($uA, 'remote')[0] === 400, 'Herzschlag nur für Spielzeug-Seiten');
+t(g18t_beat($uA, 'overview')[0] === 400 && g18t_beat($uA, 'remote')[1]['why'] === 'einwilligung', 'Herzschlag nur für Spielzeug-Seiten (+ Fernsteuerung E5, mit eigener Einwilligung)');
 t(g18t_beat(null, 'spiel')[1]['why'] === 'login', 'nicht angemeldet → 403');
 $uN = $as($N); t(g18t_beat($uN, 'spiel')[1]['why'] === 'alter', 'ohne Verified 18+ → 403');
 $uA = $as($A);

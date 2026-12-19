@@ -83,6 +83,8 @@ const G18_TEXT_GROUPS = [
     'common'   => ['Allgemein', 'Texte auf allen Seiten des Bereichs', 'texts on every page of the area'],
     'tresor'   => ['Tresor', 'verschlüsselter Tresor (nur im Browser entschlüsselt): Grenzen, Fantasien, Sperrliste, Vertrauen & Fürsorge',
                    'encrypted vault (decrypted only in the browser): limits, fantasies, block list, trust & care'],
+    'fern'     => ['Fernsteuerung', 'Seite Fernsteuerung (E5): Spielzeug von Browser zu Browser – empfangen, freigeben, steuern, Partner-Links der App',
+                   'remote control page (E5): toys from browser to browser – receive, grant, control, app partner links'],
     'spielzeug' => ['Spielzeug', 'Spielzeug im Browser (E4): Seiten Spielzeug, Spielereien, Labor, Editoren, Extras, Kreativ – jeweils ein kurzer Einleitungstext',
                    'toys in the browser (E4): pages toys, games, lab, editors, extras, creative – one short intro each'],
     'profil'   => ['Profil & Inhalte', 'Ghost18Profil mit Kink-Liste (Stufe, Rolle, wer es sieht), Abgleich mit bekannten Personen, Sammlung, Paar-Profil, Vorlagen',
@@ -148,6 +150,11 @@ const G18_TEXT_KEYS = [
     'vault_collection' => ['line',   'Karte Sammlung: ein Satz (nur Links, verschlüsselt)', 'collection card: one sentence (links only, encrypted)', 'profil'],
     'paar_intro'       => ['block',  'Einleitung Paar-Profil, 2–3 Sätze', 'couple profile intro, 2–3 sentences', 'profil'],
     'vorlagen_intro'   => ['block',  'Einleitung Vorlagen, 2–3 Sätze', 'templates intro, 2–3 sentences', 'profil'],
+    'remote_hint'      => ['block',  'Seite Fernsteuerung: Einleitung, 1–3 Sätze (nur freigegebene Personen, eigene Grenze)', 'remote control page: intro, 1–3 sentences (only granted people, own limit)', 'fern'],
+    'remote_recv_hint' => ['line',   'Karte Empfangen: ein Satz', 'receive card: one sentence', 'fern'],
+    'remote_grant_hint' => ['line',  'Karte „Wer darf mich steuern“: ein Satz (Paar oder Vertrauensliste, Dauer, Obergrenze)', '“who may control me” card: one sentence (couple or trust list, duration, cap)', 'fern'],
+    'remote_ctl_hint'  => ['line',   'Karte „Ich steuere“: ein Satz (Einladung annehmen, achtsam steuern)', '“I control” card: one sentence (accept invitation, control mindfully)', 'fern'],
+    'remote_app_hint'  => ['line',   'Karte Partner-Links der App: ein Satz', 'app partner links card: one sentence', 'fern'],
 ];
 const G18_TEXT_MAX = ['title' => 80, 'line' => 200, 'footer' => 400, 'block' => 800];
 const G18_TEXT_LANGS = ['de', 'en'];
@@ -167,6 +174,8 @@ const G18_TEXT_CORE = [
                          'en' => 'Nobody ever sees hard limits in a match – they only exclude. Your confirmed couple partner always sees your hard limits.'],
     'match_hint'     => ['de' => 'Gezeigt wird nur, was bei euch beiden passt – nie die übrigen Einträge.',
                          'en' => 'Only what fits for both of you is shown – never the other entries.'],
+    'remote_recv_hint' => ['de' => 'Empfangen geht nur, solange diese Seite offen und sichtbar ist. Stopp, Rot, Not-Aus, Widerruf oder ein verborgener Tab halten sofort alles an – gesteuert wird nie über deiner eigenen Grenze.',
+                         'en' => 'Receiving only works while this page is open and visible. Stop, red, emergency stop, revoking or a hidden tab halt everything at once – nobody can go above your own limit.'],
     'vault_intro'    => ['de' => 'Verschlüsselt wird nur in deinem Browser – der Server sieht nie Inhalt, Passwort oder Schlüssel. Passwort vergessen heißt: Daten weg, es gibt keinen Wiederherstellungs-Weg.',
                          'en' => 'Encryption happens only in your browser – the server never sees content, password or key. Forgotten password means the data is gone; there is no recovery.'],
 ];
@@ -330,6 +339,7 @@ function g18_optin_set(?array $u, bool $on, bool $adultOk = false): void {
             g18s_wipe($uid);   // E3: Schlüssel, Freigaben (von und an), Abgleich, Feld-Freigabe
             $db->commit();
         } catch (Throwable $e) { $db->rollBack(); throw $e; }
+        g18r_end_all($uid, 'ausgeschaltet');   // E5: Fernsteuer-Freigaben enden, Live-Anmeldungen weg
         g18_log('ausgeschaltet', $u, 'Opt-in, alle Einwilligungen und Tresor-Blöcke der Funktionen gelöscht');
         return;
     }
@@ -371,6 +381,7 @@ function g18_consent_set(?array $u, string $section, bool $on, string $device = 
         $db->prepare('DELETE FROM g18_consent WHERE user_id = ? AND feature = ? AND device = ?')->execute([$uid, $section, $device]);
         if ($device === G18_DEVICE_WEB) g18v_wipe($uid, g18v_kinds_of($section));   // E2: Widerruf löscht die Tresor-Blöcke dieser Funktion
         if ($device === G18_DEVICE_WEB && $section === 'profil') g18s_wipe($uid);   // E3: Widerruf „Ghost18Profil“ löscht Schlüssel, Freigaben, Abgleich
+        if ($section === 'remote' && $device === G18_DEVICE_WEB) g18r_end_all($uid, 'Einwilligung widerrufen');   // E5: alle Fernsteuer-Freigaben enden (beide Richtungen)
         g18_log('Einwilligung widerrufen', $u, $section);
         return;
     }
@@ -722,8 +733,9 @@ function g18_render_shell(array $ctx): string {
     $panic = !empty($ctx['panic']);
     $toys = g18t_is($s);   // E4: Spielzeug-Seiten (Treiber + Tresor für eigene Muster, wenn „Labor“ eingewilligt)
     $e3 = in_array($s, G18P_SECTIONS, true);   // E3: Ghost18Profil, Paar-Profil, Vorlagen – eigene Ansicht (g18p_section_html, assets/js/g18-kink.js)
-    $vault = !$e3 && ((bool)g18v_kinds_of($s) || ($toys && g18_consent_has($uid, 'labor')));
-    $js = $toys ? ['g18-toys-core', 'g18-toys'] : ($e3 && in_array($s, ['profil', 'paar'], true) ? ['g18-crypto', 'g18-kink'] : []);
+    $remote = $s === 'remote';   // E5: Fernsteuerung (Treiber + Live-Weg; Tresor nur für die Vertrauensliste, wenn „Vertrauen & Fürsorge“ eingewilligt)
+    $vault = !$e3 && ((bool)g18v_kinds_of($s) || ($toys && g18_consent_has($uid, 'labor')) || ($remote && g18_consent_has($uid, 'remote') && g18_consent_has($uid, 'vertrauen')));
+    $js = $remote ? ['g18-toys-core', 'g18-toys', 'g18-remote-core', 'g18-remote'] : ($toys ? ['g18-toys-core', 'g18-toys'] : ($e3 && in_array($s, ['profil', 'paar'], true) ? ['g18-crypto', 'g18-kink'] : []));
     $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, $js) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
         . g18_sidebar_html($s, $owner, $more, $rules) . '<main class="hs-main" id="main">';
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
@@ -738,7 +750,7 @@ function g18_render_shell(array $ctx): string {
     else {
         [, $ic, $name, $kind, $stage] = G18_SECTIONS[$s];
         if ($kind === 'feature' && !g18_consent_has($uid, $s)) {
-            if ($toys) $h .= g18t_consent_bar_html($s, $me, $st);   // ALLES STOPPEN auch ohne Einwilligung
+            if ($toys || $remote) $h .= g18t_consent_bar_html($s, $me, $st);   // ALLES STOPPEN auch ohne Einwilligung
             $h .= '<section class="panel sz-xl g18-consent" aria-labelledby="g18c"><h2 id="g18c"><span aria-hidden="true">' . $ic . '</span> <span>' . e($name) . '</span> · <span>Einwilligung nötig</span></h2>'
                 . '<p>' . g18_text_html('consent_intro', $st) . '</p><p>' . g18_text_html('consent_' . $s, $st) . '</p>'
                 . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_consent"><input type="hidden" name="s" value="' . e($s) . '">'
@@ -747,6 +759,8 @@ function g18_render_shell(array $ctx): string {
             $h .= g18t_section_html($s, $st, $me, g18t_panic());   // E4 Spielzeug im Browser
         } elseif ($e3) {
             $h .= g18p_section_html($s, $st, $me, (int)($ctx['p'] ?? 0));   // E3 Ghost18Profil / Paar-Profil / Vorlagen
+        } elseif ($remote) {
+            $h .= g18r_section_html($st, $me, g18t_panic());   // E5 Fernsteuerung im Browser
         } elseif (g18v_kinds_of($s)) {
             $h .= g18v_section_html($s, $st, $uid);   // E2 Tresor (Grenzen, Fantasien, Sicherheit, Vertrauen & Fürsorge)
         } else {
@@ -871,3 +885,4 @@ function g18_editor_html(array $st, ?array $preview, string $group = ''): string
 require_once __DIR__ . '/ghost18vault.php';   // E2 Tresor (nach allen Definitionen – die Datei bindet diese hier selbst ein)
 require_once __DIR__ . '/ghost18toys.php';    // E4 Spielzeug im Browser
 require_once __DIR__ . '/ghost18share.php';   // E3 Ghost18Profil, Teilen, Abgleich
+require_once __DIR__ . '/ghost18remote.php';  // E5 Fernsteuerung im Browser

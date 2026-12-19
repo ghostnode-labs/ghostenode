@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 23;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3)
+const SITE_SCHEMA_VERSION = 24;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -860,6 +860,39 @@ function site_migrate(PDO $db): void {
                 fields   TEXT NOT NULL,
                 updated  INTEGER NOT NULL DEFAULT 0
             );
+        ");
+    }
+    if ($version < 24) {
+        // 🔞 Ghost18 E5 Fernsteuerung im Browser (inc/modules/ghost18remote.php): Freigaben „wer darf mich steuern“ (Empfänger = owner, Steuernde = partner,
+        // Webseiten-Konten) mit Grund (bestätigtes Paar / Vertrauensliste), eigener Obergrenze, Ablauf und dem öffentlichen ECDSA-Schlüssel der Steuernden
+        // (nur öffentlich – der private bleibt im Browser). Kurzlebige Anmeldungen für den Live-Dienst (nur Hash, an Konto + Sitzung gebunden).
+        // Keine Befehle, keine Inhalte. Nummer 23 gehört E3 (eigener Zweig) – beide Blöcke sind idempotent. Rein additiv.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS g18_remote_grant (
+                id       TEXT PRIMARY KEY,
+                owner    INTEGER NOT NULL,
+                partner  INTEGER NOT NULL,
+                basis    TEXT NOT NULL DEFAULT '',
+                cap      INTEGER NOT NULL DEFAULT 0,
+                status   TEXT NOT NULL DEFAULT 'offen',
+                created  INTEGER NOT NULL DEFAULT 0,
+                expires  INTEGER NOT NULL DEFAULT 0,
+                accepted INTEGER NOT NULL DEFAULT 0,
+                pub      TEXT NOT NULL DEFAULT '',
+                kid      TEXT NOT NULL DEFAULT '',
+                ended    INTEGER NOT NULL DEFAULT 0,
+                ended_by INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_g18_rg_owner ON g18_remote_grant(owner);
+            CREATE INDEX IF NOT EXISTS idx_g18_rg_partner ON g18_remote_grant(partner);
+            CREATE TABLE IF NOT EXISTS g18_remote_tok (
+                hash     TEXT PRIMARY KEY,
+                user_id  INTEGER NOT NULL,
+                sid      TEXT NOT NULL DEFAULT '',
+                created  INTEGER NOT NULL DEFAULT 0,
+                expires  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_g18_rt_user ON g18_remote_tok(user_id);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

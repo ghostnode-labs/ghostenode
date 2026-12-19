@@ -80,12 +80,12 @@ function g18t_panic(): bool { try { return nx_panic_on(); } catch (Throwable $e)
 
 /** Herzschlag: [HTTP-Code, Antwort]. ok nur bei offenem Tor, ohne Not-Aus und mit Einwilligung des Bereichs. */
 function g18t_beat(?array $me, string $s): array {
-    if (!g18t_is($s)) return [400, ['ok' => false, 'why' => 'unbekannt']];
+    if (!g18t_is($s) && $s !== 'remote') return [400, ['ok' => false, 'why' => 'unbekannt']];   // E5: auch die Seite Fernsteuerung
     $why = g18_feature_reason($me, $s);
     if ($why === '' && g18t_panic()) $why = 'panik';
     if ($why !== '') return [403, ['ok' => false, 'why' => $why]];
     $uid = (int)$me['id']; $c = g18t_cfg($uid);
-    return [200, ['ok' => true, 'max' => $c['max'], 'consent' => g18t_consents($uid), 'every' => G18T_BEAT_MS]];
+    return [200, ['ok' => true, 'max' => $c['max'], 'consent' => g18t_consents($uid), 'every' => G18T_BEAT_MS] + ($s === 'remote' ? g18r_beat_extra($uid) : [])];
 }
 
 // ---------------------------------------------------------------- HTML (nur nach bestandenem Tor)

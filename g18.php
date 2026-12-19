@@ -110,5 +110,7 @@ $preview = isset($_SESSION['g18_preview']) && is_array($_SESSION['g18_preview'])
 $owner = acc18_is_owner($me);
 // E4: Spielzeug-Seiten dürfen sich (nur) mit der eigenen Intiface-Brücke verbinden – genau die gewählte Loopback-Adresse, sonst nirgends
 if (g18t_is((string)($_GET['s'] ?? '')) && !headers_sent()) header('Content-Security-Policy: ' . g18t_csp(g18t_cfg((int)$me['id'])), true);
+// E5: Fernsteuerung – dieselbe Loopback-Brücke plus genau der Live-Dienst (wss) der eigenen Domain
+if ((string)($_GET['s'] ?? '') === 'remote' && !headers_sent()) header('Content-Security-Policy: ' . g18r_csp(g18t_cfg((int)$me['id'])), true);
 echo g18_render_shell(['me' => $me, 's' => (string)($_GET['s'] ?? 'overview'), 'owner' => $owner, 'panic' => $owner && nx_panic_on(),
     'consents' => g18_consent_list((int)$me['id']), 'msg' => $msg, 'preview' => $owner ? $preview : null, 'g' => (string)($_GET['g'] ?? ''), 'p' => (int)($_GET['p'] ?? 0)]);
