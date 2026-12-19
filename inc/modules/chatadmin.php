@@ -166,9 +166,12 @@ function mxa_is_rootadmin(?array $u): bool {
     } catch (Throwable $e) { return false; }
 }
 function mxa_is_owner(?array $u): bool {
-    // bewusst NUR die echte Besitzerin (2026-12-19, offen für die Besitzerin): Schutz ihres eigenen Matrix-Kontos und die 🔞-Raum-Sicht im
-    // Synapse-Admin; RootAdmins sind hier ohnehin Synapse-Admins (Abgleich der RootAdmin-Liste)
+    // nur die echte Besitzerin (Schutz IHRES Matrix-Kontos) – RootAdmin siehe mxa_is_root
     try { $own = auth_owner_id(); return $u && empty($u['preview']) && $own > 0 && (int)($u['id'] ?? 0) === $own; } catch (Throwable $e) { return false; }
+}
+/** 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Web-Sitzung zählt wie die Besitzerin – außer beim Matrix-Konto der Besitzerin selbst */
+function mxa_is_root(?array $u): bool {
+    try { return $u !== null && function_exists('roles_root_session') && roles_root_session($u); } catch (Throwable $e) { return false; }
 }
 
 /** Darf dieses Konto JETZT (Neu-Prüfung jeder Tor-Sitzung)? '' = ja, sonst Grund */
@@ -430,6 +433,7 @@ function mxa_excluded(array $c): ?array {
 
 /** Darf die Besitzerin 🔞-Räume sehen? Nur sie, und nur wenn sie JETZT durchs Darkroom-Tor käme (dr_deny_reason). */
 function mxa_adult_ok(?array $u): bool {
+    // bewusst nur die echte Besitzerin (NSFW-Trennung im Synapse-Admin; RootAdmin hier offen für die Besitzerin, Review 2026-12-19)
     try { return mxa_is_owner($u) && dr_deny_reason($u) === ''; } catch (Throwable $e) { return false; }
 }
 
@@ -504,6 +508,7 @@ function mxa_target_guard(array $c, array $u, array $cur, string $target, string
     if (mxa_is_owner($u)) return '';
     $own = auth_owner_id();
     if ($own > 0 && mxa_target_sub($c, $cur) === $own) return 'Das Matrix-Konto der Besitzerin ändert nur sie selbst.';
+    if (mxa_is_root($u)) return '';   // 👑 RootAdmin (eigene 2FA-Sitzung): auch andere Synapse-Admins – nie das Konto der Besitzerin (oben)
     if (!empty($cur['admin'])) return 'Andere Synapse-Admins (RootAdmins) ändert nur die Besitzerin – wer RootAdmin ist, regelt die RootAdmin-Liste des Servers.';
     return '';
 }

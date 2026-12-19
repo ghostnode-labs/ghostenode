@@ -283,7 +283,7 @@ t(count($client->profile('@carl:site.test')['rooms']) === 3, 'Kontodetail filter
 $html = gc_content($client, 'tree', ['target'=>'!pub:site.test']);
 t(str_contains($html, '&lt;img&gt;') && !preg_match('/adult1|flag:|unknown|<img>/', $html), 'Space: nur geprüfte Kinder, kein Rohzustand, HTML escaped');
 t(count($client->listing('reports','','','')[0]) === 1 && $reject(fn()=>$client->report('2')), 'Meldungen nur sichtbarer Räume');
-foreach (['@gnsystem:site.test','@own:site.test','@bob:site.test','@unknown:site.test'] as $target) {
+foreach (['@gnsystem:site.test','@own:site.test','@unknown:site.test'] as $target) {   // @bob (anderer Synapse-Admin): RootAdmin darf (Hauptregel 2026-12-19), Test unten
     t($reject(fn()=>$client->change('lock',$target,'')), 'Geschütztes oder fehlendes Ziel gesperrt: ' . $target);
 }
 t($reject(fn()=>$client->change('unlock','@ghost:site.test','')), 'Kein Entsperren ohne Chat-Recht');
@@ -377,7 +377,8 @@ t($c1 === 200 && $SYN['put'] === ['displayname' => 'Carl', 'locked' => true], 'B
 [$c1] = $api('POST', '/admin-api/_synapse/admin/v1/deactivate/' . rawurlencode('@own:site.test'), $T['R'], '{"erase":true}'); [$c2] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@own:site.test'), $T['R'], '{"locked":true}');
 t($c1 === 403 && $c2 === 403, 'Matrix-Konto der Besitzerin deaktivieren/sperren (RootAdmin) → 403');
 [$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test'), $T['R'], '{"locked":true}'); [$c2] = $api('DELETE', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test') . '/devices/DEV9', $T['R']);
-t($c1 === 403 && $c2 === 403, 'anderen Synapse-Admin sperren / Gerät löschen (RootAdmin) → 403 (nur die Besitzerin)');
+t($c1 === 200 && $c2 === 200, '👑 Hauptregel 2026-12-19: anderen Synapse-Admin sperren / Gerät löschen (RootAdmin in eigener 2FA-Sitzung) → ok');
+$api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test'), $T['R'], '{"locked":false}');
 [$c1] = $api('DELETE', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@rooty:site.test') . '/devices/DEV1', $T['R']); t($c1 === 200, 'eigene Geräte abmelden → ok');
 [$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@ghost:site.test'), $T['R'], '{"locked":false}'); t($c1 === 403, 'Konto ohne GhostID/Recht entsperren → 403 (Bann nicht aushebeln)');
 $SYN['put'] = null;
