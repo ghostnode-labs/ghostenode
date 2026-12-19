@@ -653,7 +653,7 @@ oidc_darkroom_client_remove(); sitenav_service_urls(true);
 $drt = (string)file_get_contents($root . '/tools/darkroom-oidc.php');
 t((bool)preg_match("/cmd === 'remove'.*?dr_revoke_all\(\);\s*dr_sperre_set\('hart'/s", $drt), 'remove setzt die Sperre zurück auf „hart“ (Neu-Einrichtung = Standard)');
 $gate = (string)file_get_contents($root . '/darkroom-gate.php');
-t(str_contains($gate, 'HTTP_SEC_FETCH_SITE') && str_contains($gate, 'guard_post()') && str_contains($gate, 'csrf_field()') && str_contains($gate, "Referrer-Policy: no-referrer")
+t(str_contains($gate, 'HTTP_SEC_FETCH_SITE') && str_contains($gate, 'guard_post()') && str_contains($gate, 'csrf_field()') && str_contains($gate, "Referrer-Policy: same-origin")
     && str_contains($gate, 'dr_issue_reason($me)') && str_contains($gate, 'if (!dr_bind_ok($bind))') && str_contains($gate, 'dr_ticket_issue($me, current_session_id(), $ret, $c, $bind)') && str_contains($gate, "'/_gn_tor/einlass?t='"), 'darkroom-gate.php: CSRF-Schutz (Sec-Fetch-Site/Bestätigung), kein Referer, Prüfung vor dem Ticket');
 t(in_array('darkroom-gate.php', PAGE_IGNORE, true), 'darkroom-gate.php erscheint in keinem Menü/Index');
 $tor = (string)file_get_contents($root . '/tools/darkroom-tor.php');

@@ -17,6 +17,9 @@
  *   g18_feature_reason() + Einwilligung je Funktion (g18_consent) vor der ersten Nutzung. Status, Regeln, Daten, Zentrale, Grenzen und
  *                    Sicherheit brauchen keine Einwilligung; Ausschalten und Widerrufen gehen immer (Schutz steigt).
  *
+ * E1 Übersicht & Zentrale: g18_overview_html / g18_zentrale_html – nur eigene Daten; weitere 🔞-Bereiche (Medien, GhostStrip, Darkroom, Chat,
+ *                    Regeln) nur, wenn deren EIGENES Tor offen ist (g18_more_areas, g18_rules_open) – nie umgangen, Zielseiten prüfen selbst erneut.
+ *
  * Speicher (Migration 20, inc/core/site.php): g18_optin, g18_consent – Schlüssel ist das Webseiten-Konto (user_id), weil Verified 18+ seit
  * 2026-12-18 auch ohne Nexus/VRChat am Webseiten-Konto hängen kann (inc/modules/age18acc.php). Abweichung vom Plan (dort VRChat-ID) – bewusst.
  *
@@ -30,6 +33,7 @@ require_once __DIR__ . '/age18acc.php';
 require_once __DIR__ . '/botsso.php';
 require_once __DIR__ . '/darkroom.php';      // dr_2fa_reason: dieselbe Zwei-Faktor-Prüfung wie beim Darkroom
 require_once __DIR__ . '/nsfwstart.php';     // nsfw_start_clean: dieselbe Text-Bereinigung wie die Startansicht der 18+-Galerie
+require_once __DIR__ . '/adult94.php';       // A94_PRIVATE_ON_ACT: Ein-Klick-Privat (daten18.php)
 
 const G18_SYS = 'Ghost18';
 const G18_DISPLAY = 'GhostSex';
@@ -41,7 +45,8 @@ const G18_TEXT_SETTING = 'g18_texts_json';
  * Bereiche der Seitenleiste: Schlüssel => [Gruppe, Symbol, Name, Art, Etappe]
  * Art: home (Übersicht) · feature (braucht Einwilligung) · safe (Sicherheit/Status – ohne Einwilligung) · link (eigene Seite außerhalb) · app (nur VRC Nexus)
  */
-const G18_GROUPS = ['start' => ['🏠', ''], 'toys' => ['🎮', 'Spielzeug'], 'profile' => ['🪪', 'Profil & Inhalte'], 'safety' => ['🛡', 'Sicherheit & Fürsorge']];
+const G18_GROUPS = ['start' => ['🏠', ''], 'toys' => ['🎮', 'Spielzeug'], 'profile' => ['🪪', 'Profil & Inhalte'], 'safety' => ['🛡', 'Sicherheit & Fürsorge'],
+    'more' => ['🔞', 'Mehr 18+']];   // „Mehr 18+“: nur Bereiche mit EIGENEM Tor, die für diese Person gerade offen sind (g18_more_areas)
 const G18_SECTIONS = [
     'overview'   => ['start',   '🏠', 'Übersicht',            'home',    'E1'],
     'toys'       => ['toys',    '🎮', 'Spielzeug',            'feature', 'E4'],
@@ -65,28 +70,52 @@ const G18_SECTIONS = [
     'daten'      => ['safety',  '🔒', 'Daten & Privat',       'link',    'daten18.php'],
 ];
 
-/** Schlüssel → [Art (title|line|footer|block), Beschreibung de, en] – feste Schlüssel für den Textgenerator */
+/**
+ * Seiten (Schlüssel-Gruppen) des Texteditors: Gruppe => [Name, Beschreibung de, Beschreibung en]. Der Editor zeigt und beauftragt je Gruppe
+ * (oder alle); das JSON bleibt flach {"de":{schlüssel:…},"en":{…}} – Schlüssel sind über alle Gruppen eindeutig, Speichern mischt in den Bestand.
+ */
+const G18_TEXT_GROUPS = [
+    'overview' => ['Übersicht', 'Startseite des Bereichs: Begrüßung, Status, Ein-Klick-Privat und Not-Aus, Schnellwege',
+                   'start page of the area: welcome, status, one-click private and emergency stop, shortcuts'],
+    'zentrale' => ['18+-Zentrale', 'Zentrale für die Person selbst: führt zu Regeln, eigenen Daten und weiteren 18+-Bereichen der Webseite – jeder mit eigenem Zugang',
+                   'hub for the person themselves: leads to rules, own data and further 18+ areas of the website – each with its own access check'],
+    'consent'  => ['Einwilligungen', 'Einwilligungs-Karte vor der ersten Nutzung einer Funktion', 'consent card before a feature is used for the first time'],
+    'common'   => ['Allgemein', 'Texte auf allen Seiten des Bereichs', 'texts on every page of the area'],
+];
+/** Schlüssel → [Art (title|line|footer|block), Beschreibung de, en, Gruppe (G18_TEXT_GROUPS)] – feste Schlüssel für den Textgenerator */
 const G18_TEXT_KEYS = [
-    'title'            => ['title',  'Überschrift der Übersicht', 'overview heading'],
-    'intro'            => ['block',  'Einleitung der Übersicht, 2–4 Sätze', 'overview intro, 2–4 sentences'],
-    'overview_hint'    => ['line',   'Hinweis: der Bereich wächst Schritt für Schritt', 'hint: the area grows step by step'],
-    'consent_intro'    => ['line',   'Einleitung jeder Einwilligungs-Karte', 'intro of every consent card'],
-    'consent_toys'     => ['line',   'Einwilligung: Spielzeug', 'consent: toys'],
-    'consent_lust'     => ['line',   'Einwilligung: Lust & PCS', 'consent: arousal & PCS'],
-    'consent_labor'    => ['line',   'Einwilligung: Labor (Muster)', 'consent: lab (patterns)'],
-    'consent_editor'   => ['line',   'Einwilligung: Editoren', 'consent: editors'],
-    'consent_kreativ'  => ['line',   'Einwilligung: Kreativ', 'consent: creative'],
-    'consent_extras'   => ['line',   'Einwilligung: Extras', 'consent: extras'],
-    'consent_spiel'    => ['line',   'Einwilligung: Spielereien', 'consent: games'],
-    'consent_remote'   => ['line',   'Einwilligung: Fernsteuerung', 'consent: remote control'],
-    'consent_profil'   => ['line',   'Einwilligung: Ghost18Profil', 'consent: Ghost18 profile'],
-    'consent_sammlung' => ['line',   'Einwilligung: Sammlung', 'consent: collection'],
-    'consent_fantasie' => ['line',   'Einwilligung: Fantasien', 'consent: fantasies'],
-    'consent_paar'     => ['line',   'Einwilligung: Paar-Profil', 'consent: couple profile'],
-    'consent_vorlagen' => ['line',   'Einwilligung: Vorlagen', 'consent: templates'],
-    'consent_vertrauen' => ['line',  'Einwilligung: Vertrauen & Fürsorge', 'consent: trust & care'],
-    'soon_hint'        => ['line',   'Text für Bereiche, die noch gebaut werden', 'text for areas still being built'],
-    'footer'           => ['footer', 'Sicherheits-Fußzeile', 'safety footer'],
+    'title'            => ['title',  'Überschrift der Übersicht', 'overview heading', 'overview'],
+    'intro'            => ['block',  'Einleitung der Übersicht, 2–4 Sätze', 'overview intro, 2–4 sentences', 'overview'],
+    'overview_hint'    => ['line',   'Hinweis: der Bereich wächst Schritt für Schritt', 'hint: the area grows step by step', 'overview'],
+    'status_hint'      => ['line',   'Satz zur Status-Karte (was die Häkchen bedeuten)', 'sentence for the status card (what the ticks mean)', 'overview'],
+    'private_hint'     => ['line',   'Satz zur Karte Privat & Not-Aus', 'sentence for the private & emergency stop card', 'overview'],
+    'quick_hint'       => ['line',   'Satz zu den Schnellwegen', 'sentence for the shortcuts', 'overview'],
+    'zentrale_title'   => ['title',  'Überschrift der Zentrale', 'hub heading', 'zentrale'],
+    'zentrale_intro'   => ['block',  'Einleitung der Zentrale, 2–3 Sätze', 'hub intro, 2–3 sentences', 'zentrale'],
+    'zentrale_rules'   => ['line',   'Karte Regeln: ein Satz', 'rules card: one sentence', 'zentrale'],
+    'zentrale_data'    => ['line',   'Karte Daten & Privat: ein Satz (Export, Löschen, Ein-Klick-Privat)', 'data & private card: one sentence (export, delete, one-click private)', 'zentrale'],
+    'zentrale_media'   => ['line',   'Karte Medien: ein Satz', 'media card: one sentence', 'zentrale'],
+    'zentrale_strip'   => ['line',   'Karte GhostStrip-Beiträge: ein Satz', 'GhostStrip posts card: one sentence', 'zentrale'],
+    'zentrale_darkroom' => ['line',  'Karte GhostStrip (Darkroom): ein Satz', 'GhostStrip (darkroom) card: one sentence', 'zentrale'],
+    'zentrale_chat'    => ['line',   'Karte GhostStrip Chat: ein Satz', 'GhostStrip chat card: one sentence', 'zentrale'],
+    'zentrale_empty'   => ['line',   'Hinweis, wenn gerade kein weiterer Bereich offen ist', 'hint when no further area is open right now', 'zentrale'],
+    'consent_intro'    => ['line',   'Einleitung jeder Einwilligungs-Karte', 'intro of every consent card', 'consent'],
+    'consent_toys'     => ['line',   'Einwilligung: Spielzeug', 'consent: toys', 'consent'],
+    'consent_lust'     => ['line',   'Einwilligung: Lust & PCS', 'consent: arousal & PCS', 'consent'],
+    'consent_labor'    => ['line',   'Einwilligung: Labor (Muster)', 'consent: lab (patterns)', 'consent'],
+    'consent_editor'   => ['line',   'Einwilligung: Editoren', 'consent: editors', 'consent'],
+    'consent_kreativ'  => ['line',   'Einwilligung: Kreativ', 'consent: creative', 'consent'],
+    'consent_extras'   => ['line',   'Einwilligung: Extras', 'consent: extras', 'consent'],
+    'consent_spiel'    => ['line',   'Einwilligung: Spielereien', 'consent: games', 'consent'],
+    'consent_remote'   => ['line',   'Einwilligung: Fernsteuerung', 'consent: remote control', 'consent'],
+    'consent_profil'   => ['line',   'Einwilligung: Ghost18Profil', 'consent: Ghost18 profile', 'consent'],
+    'consent_sammlung' => ['line',   'Einwilligung: Sammlung', 'consent: collection', 'consent'],
+    'consent_fantasie' => ['line',   'Einwilligung: Fantasien', 'consent: fantasies', 'consent'],
+    'consent_paar'     => ['line',   'Einwilligung: Paar-Profil', 'consent: couple profile', 'consent'],
+    'consent_vorlagen' => ['line',   'Einwilligung: Vorlagen', 'consent: templates', 'consent'],
+    'consent_vertrauen' => ['line',  'Einwilligung: Vertrauen & Fürsorge', 'consent: trust & care', 'consent'],
+    'soon_hint'        => ['line',   'Text für Bereiche, die noch gebaut werden', 'text for areas still being built', 'common'],
+    'footer'           => ['footer', 'Sicherheits-Fußzeile', 'safety footer', 'common'],
 ];
 const G18_TEXT_MAX = ['title' => 80, 'line' => 200, 'footer' => 400, 'block' => 800];
 const G18_TEXT_LANGS = ['de', 'en'];
@@ -96,6 +125,10 @@ const G18_TEXT_CORE = [
                         'en' => 'Panic switches everything off. Content involving minors, without consent, involving animals or anything illegal is strictly forbidden and gets blocked.'],
     'consent_intro' => ['de' => 'Du kannst jede Einwilligung jederzeit widerrufen – Stopp, Safeword und Panik gehen immer.',
                         'en' => 'You can withdraw any consent at any time – stop, safeword and panic always work.'],
+    'private_hint'  => ['de' => 'Ein-Klick-Privat schaltet 18+ sofort ab – auf der Webseite und in deinen Apps.',
+                        'en' => 'One-click private switches 18+ off at once – on the website and in your apps.'],
+    'zentrale_intro' => ['de' => 'Jeder Bereich behält seinen eigenen Zugang – hier erscheint nur, was für dich gerade offen ist.',
+                         'en' => 'Every area keeps its own access check – only what is open for you right now appears here.'],
 ];
 const G18_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; media-src 'self'; "
     . "frame-src 'none'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
@@ -106,9 +139,11 @@ function g18_now(): int { return (int)($GLOBALS['__g18_now'] ?? time()); }   // 
 
 // ---------------------------------------------------------------- Kopfzeilen
 
-/** Kopfzeilen jeder Ghost18-Antwort (auch neutral, auch Fehler): nie zwischenspeichern, nie indexieren, kein Referrer, eigene CSP ohne Inline-Skripte */
+/** Kopfzeilen jeder Ghost18-Antwort (auch neutral, auch Fehler): nie zwischenspeichern, nie indexieren, kein Referrer nach außen, eigene CSP ohne Inline-Skripte.
+ * Referrer „same-origin“ statt „no-referrer“: bei „no-referrer“ schicken Browser bei Formularen „Origin: null“ → guard_post lehnt jedes Formular ab
+ * (auch Ein-Klick-Privat und Ausschalten, wie postfach.php). Nach außen (Darkroom, fremde Seiten) geht weiterhin nie ein Referrer. */
 function g18_header_list(): array {
-    return ['Cache-Control: no-store, max-age=0', 'Pragma: no-cache', 'X-Robots-Tag: noindex, nofollow, noarchive, noimageindex', 'Referrer-Policy: no-referrer',
+    return ['Cache-Control: no-store, max-age=0', 'Pragma: no-cache', 'X-Robots-Tag: noindex, nofollow, noarchive, noimageindex', 'Referrer-Policy: same-origin',
         'X-Content-Type-Options: nosniff', 'X-Frame-Options: DENY', 'Content-Security-Policy: ' . G18_CSP,
         'Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=(), interest-cohort=()'];
 }
@@ -371,15 +406,40 @@ function g18_text_save(?array $me, array $in, array $texts): array {
     return $cur;
 }
 
-/** Auftrag für den Textgenerator (DE + EN) – füllt genau die Schlüssel als JSON; die Schutzsätze hängt der Code selbst an */
-function g18_text_prompt(): string {
-    $keys = [];
-    foreach (G18_TEXT_KEYS as $k => [$kind, $de, $en]) $keys[] = '- ' . $k . ' (' . $de . ' / ' . $en . '; max. ' . G18_TEXT_MAX[$kind] . ' Zeichen / characters)';
+/** Schlüssel einer Gruppe (G18_TEXT_GROUPS); '' oder unbekannt = alle */
+function g18_text_group_keys(string $group = ''): array {
+    if (!isset(G18_TEXT_GROUPS[$group])) return array_keys(G18_TEXT_KEYS);
+    return array_keys(array_filter(G18_TEXT_KEYS, fn($d) => ($d[3] ?? '') === $group));
+}
+
+/**
+ * Auftrag für den Textgenerator (DE + EN) – füllt genau die Schlüssel als JSON; die Schutzsätze hängt der Code selbst an.
+ * $group: eine Seite (G18_TEXT_GROUPS) oder '' = alle Seiten (dann je Seite eine Überschrift). Das Ergebnis-JSON ist immer flach.
+ */
+function g18_text_prompt(string $group = ''): string {
+    $groups = isset(G18_TEXT_GROUPS[$group]) ? [$group] : array_keys(G18_TEXT_GROUPS);
+    $keys = []; $sel = [];
+    foreach ($groups as $g) {
+        [$gname, $gde, $gen] = G18_TEXT_GROUPS[$g];
+        $keys[] = '';
+        $keys[] = '## ' . $gname . ' – ' . $gde . ' / ' . $gen;
+        foreach (g18_text_group_keys($g) as $k) {
+            [$kind, $de, $en] = G18_TEXT_KEYS[$k];
+            $keys[] = '- ' . $k . ' (' . $de . ' / ' . $en . '; max. ' . G18_TEXT_MAX[$kind] . ' Zeichen / characters)';
+            $sel[] = $k;
+        }
+    }
+    $ex = array_slice($sel, 0, 2);
+    $exObj = implode(', ', array_map(fn($k) => '"' . $k . '": "…"', $ex)) . (count($sel) > 2 ? ', …' : '');
     $L = [
         'Schreibe die Texte für den 18+-Bereich „' . G18_DISPLAY . '“ einer Community-Webseite (VRChat-Umfeld). Der Bereich bündelt Funktionen für verifizierte Erwachsene: Spielzeug-Steuerung, Profil, Fantasien, Grenzen, Sicherheit und Fürsorge.',
         'Write the texts for the 18+ area "' . G18_DISPLAY . '" of a community website (VRChat context) for verified adults: toy control, profile, fantasies, limits, safety and care.',
+        count($groups) === 1
+            ? 'Diesmal nur die Seite „' . G18_TEXT_GROUPS[$groups[0]][0] . '“ (' . G18_TEXT_GROUPS[$groups[0]][1] . '). / This time only the page "' . G18_TEXT_GROUPS[$groups[0]][0] . '" (' . G18_TEXT_GROUPS[$groups[0]][2] . ').'
+            : 'Alle Seiten des Bereichs; die Überschriften unten (##) zeigen, zu welcher Seite ein Schlüssel gehört. / All pages of the area; the headings below (##) show which page a key belongs to.',
         'Ton: ruhig, warm, erwachsen, respektvoll, nicht reißerisch, keine expliziten Beschreibungen. Zielgruppe: verifizierte Erwachsene (Verified 18+). / Tone: calm, warm, adult, respectful, not lurid, nothing explicit.',
         'Die Einwilligungs-Texte (consent_…) erklären in einem Satz, was die Funktion tut und dass sie freiwillig ist. / Consent texts explain in one sentence what the feature does and that it is voluntary.',
+        'Die Karten der Zentrale (zentrale_…) beschreiben nur, wofür der Bereich da ist – nie Inhalte anderer Personen, keine Zahlen. / Hub cards (zentrale_…) only describe what the area is for – never other people\'s content, no numbers.',
         'Schreibe Englisch natürlich, nicht Wort für Wort. / Write natural English, not word-for-word.',
         '',
         'Harte Grenzen / hard limits:',
@@ -387,10 +447,10 @@ function g18_text_prompt(): string {
         '- Nur Einvernehmliches: Einwilligung (Consent), Grenzen und Safeword betonen; nichts verharmlosen, was ohne Einwilligung geschieht / consent only: stress consent, limits and safeword.',
         '- Keine Tiere (Furry/Fursona-Avatare sind keine Tiere und dürfen erwähnt werden), nichts Illegales / no animals (furry avatars are not animals), nothing illegal.',
         '- Keine Links, kein HTML, kein Markdown / no links, no HTML, no markdown.',
-        '- Die Schutzsätze (Panik, Verbot von Minderjährigen/ohne Einwilligung/Tieren/Illegalem, Widerruf jederzeit) hängt die Seite selbst an – nicht wiederholen / these safety sentences are appended automatically – do not repeat them.',
+        '- Die Schutzsätze (Panik, Verbot von Minderjährigen/ohne Einwilligung/Tieren/Illegalem, Widerruf jederzeit, Ein-Klick-Privat, eigener Zugang je Bereich) hängt die Seite selbst an – nicht wiederholen / these safety sentences are appended automatically – do not repeat them.',
         '',
         'Antworte NUR mit gültigem JSON genau in dieser Form, mit genau diesen Schlüsseln in beiden Sprachen / reply ONLY with valid JSON in exactly this form, with exactly these keys in both languages:',
-        '{"de": {"title": "…", "intro": "…", …}, "en": {"title": "…", "intro": "…", …}}',
+        '{"de": {' . $exObj . '}, "en": {' . $exObj . '}}',
         '',
         'Schlüssel / keys:',
     ];
@@ -403,7 +463,7 @@ function g18_text_prompt(): string {
 function g18_html_head(string $title, string $icon = '🔞', bool $dict = false): string {
     $css = ['tokens', 'components', 'hud', 'hig', 'masonry', 'hubside', 'theme-warm', 'g18'];
     $h = '<!DOCTYPE html><html lang="de" data-no-sitenav><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
-        . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="no-referrer"><title>' . e($title) . '</title>';
+        . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>' . e($title) . '</title>';
     if (function_exists('emoji_favicon')) $h .= emoji_favicon($icon);
     foreach ($css as $c) $h .= '<link rel="stylesheet" href="assets/css/' . $c . '.css' . g18_asset_v('assets/css/' . $c . '.css') . '">';
     foreach (['masonry', 'site-theme', 'g18'] as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
@@ -483,15 +543,112 @@ function g18_text_html(string $key, ?array $stored = null): string {
     return $h;
 }
 
-/** Seitenleiste (nur hinter dem Tor) */
-function g18_sidebar_html(string $active, bool $owner): string {
+// ---------------------------------------------------------------- Übersicht & Zentrale (E1) – nur nach bestandenem Tor aufrufen
+
+/**
+ * Weitere 🔞-Bereiche mit EIGENEM Tor (Zentrale + Seitenleiste „Mehr 18+“): nur, was deren eigene Prüfung diese Person JETZT einlassen würde.
+ * Nie umgangen, nie gelockert – jede Zielseite prüft bei jedem Aufruf selbst erneut. Zustand nur über die eigene Person, nie über andere.
+ * Jeder Fehler → Bereich nicht gezeigt (fail closed). Rückgabe: Schlüssel => [Symbol, Name, Adresse, Zustand, Text-Schlüssel]
+ *   medien   medien_gate()['nsfw_ok']        (inc/modules/medien.php: nsfw.browse + Verified 18+ + kein Not-Aus)
+ *   strip    strip_viewer_reason() === ''    (inc/modules/strip.php: GhostStrip an + NSFW-Modus + Darkroom-Tor inkl. 2FA)
+ *   darkroom dr_link_url() + dr_issue_reason() (inc/modules/darkroom.php: wie das Menü und das Ticket – nur Link, Einlass bleibt beim Darkroom-Tor)
+ *   chat     ch18_deny_reason($me, true) === '' (inc/modules/chat18.php: Darkroom-Tor dieser Anmeldung + chat.access + keine Sperre)
+ */
+function g18_more_areas(?array $me): array {
+    if (!$me || empty($me['id']) || g18_gate($me) !== '') return [];   // doppelt: ohne eigenes Tor nie etwas (fail closed)
+    $uid = (int)$me['id']; $out = [];
+    try {
+        require_once __DIR__ . '/medien.php';
+        $G = medien_gate($me);
+        if (!empty($G['nsfw_ok']) && (int)$G['uid'] === $uid)
+            $out['medien'] = ['🖼️', 'Medien (NSFW)', 'medien.php', $G['mode'] === 'nsfw' ? 'NSFW-Modus an' : ($G['age'] ? 'SFW-Modus – NSFW über den Schalter' : 'Beim ersten Wechsel: Alter bestätigen'), 'zentrale_media'];
+    } catch (Throwable $e) { error_log('ghost18: Medien-Prüfung fehlgeschlagen – ' . $e->getMessage()); }
+    try {
+        require_once __DIR__ . '/strip.php';
+        if (strip_viewer_reason($me) === '')
+            $out['strip'] = ['📸', 'GhostStrip-Beiträge', 'strip.php', strip_optin_on($uid) ? 'Deine Beiträge: freigegeben' : 'Deine Beiträge: nicht freigegeben', 'zentrale_strip'];
+    } catch (Throwable $e) { error_log('ghost18: GhostStrip-Prüfung fehlgeschlagen – ' . $e->getMessage()); }
+    try {
+        if (($url = dr_link_url($me)) !== '' && dr_issue_reason($me) === '' && preg_match('#^https://[a-z0-9.-]+/$#', $url))
+            $out['darkroom'] = ['🔞', 'GhostStrip (Darkroom)', $url, 'Einlass über das Darkroom-Tor', 'zentrale_darkroom'];
+    } catch (Throwable $e) { error_log('ghost18: Darkroom-Prüfung fehlgeschlagen – ' . $e->getMessage()); }
+    try {
+        require_once __DIR__ . '/chat18.php';
+        if (ch18_deny_reason($me, true) === '') {
+            $t = ch18_optin_time($uid);
+            $out['chat'] = ['💬', 'GhostStrip Chat', 'chat18.php', $t > 0 ? 'Zugestimmt seit ' . date('d.m.Y', $t) : 'Noch nicht zugestimmt', 'zentrale_chat'];
+        }
+    } catch (Throwable $e) { error_log('ghost18: Chat-Prüfung fehlgeschlagen – ' . $e->getMessage()); }
+    return $out;
+}
+
+/** Regeln 18+ (regeln18.php) – deren Tor: botsso_verified18 ohne Ausnahme (bei Not-Aus also auch für die Besitzerin zu). Fehler → zu. */
+function g18_rules_open(?array $me): bool {
+    try { return $me && !empty($me['id']) && botsso_verified18($me); } catch (Throwable $e) { return false; }
+}
+
+/** VRChat-ID des eigenen Kontos (für Ein-Klick-Privat über daten18.php) oder '' */
+function g18_own_vid(int $uid): string {
+    try { $va = vrc_account($uid); $v = strtolower((string)($va['vrc_id'] ?? '')); return nx_uid_ok($v) ? $v : ''; } catch (Throwable $e) { return ''; }
+}
+
+/** eingeschaltet seit (Zeit) oder 0 */
+function g18_optin_since(int $uid): int {
+    try {
+        $st = site_db()->prepare('SELECT on_at FROM g18_optin WHERE user_id = ? AND adult_ok = 1'); $st->execute([$uid]);
+        $v = $st->fetchColumn(); $st->closeCursor();
+        return $v === false ? 0 : (int)$v;
+    } catch (Throwable $e) { return 0; }
+}
+
+/** Verified 18+ gültig bis (eigene Anzeige, ohne Quelle/Stern wie „Mein Bereich“) oder 0 */
+function g18_v18_until(int $uid): int {
+    try {
+        $a = acc18_nexus($uid);
+        if ($a && nx_verified18($a)) return nx_manual_active($a) ? nx_manual_until($a) : (int)($a['age_until'] ?? 0);
+        if (acc18_active($uid)) return (int)(acc18_row($uid)['valid_until'] ?? 0);
+    } catch (Throwable $e) { /* leer */ }
+    return 0;
+}
+
+/** welcher zweite Faktor gilt für DIESE Anmeldung (nur Anzeige – das Tor prüft selbst) */
+function g18_factor_label(array $me): string {
+    try {
+        $full = user_load((int)$me['id']) ?: $me;
+        if (dr_2fa_reason($full, true) === '') return 'Zwei-Faktor dieser Anmeldung';
+        if (g18_vpn_counts_as_2fa($full)) return 'eigenes GhostVPN-Gerät';
+    } catch (Throwable $e) { /* leer */ }
+    return '–';
+}
+
+/** Ein-Klick-Privat: echter Ein-Klick (POST an daten18.php, CSRF über das Formular) mit verbundenem VRChat-Konto, sonst Link dorthin */
+function g18_private_html(int $uid, string $cls = 'btn g18-panic'): string {
+    if (g18_own_vid($uid) === '') return '<a class="' . e($cls) . '" href="daten18.php">🕶 Ein-Klick-Privat</a>';
+    return '<form method="post" action="daten18.php" class="g18-inline"><input type="hidden" name="action" value="' . A94_PRIVATE_ON_ACT . '">'
+        . '<button type="submit" class="' . e($cls) . '">🕶 Ein-Klick-Privat</button></form>';
+}
+
+/** Kartengrößen für $n gleichrangige Karten im 4er-Raster ohne Lücke rechts (Rest füllen die letzten Karten) */
+function g18_fill_sizes(int $n): array {
+    $o = array_fill(0, max(0, $n), 'sz-s');
+    $r = $n % 4;
+    if ($r === 1) $o[$n - 1] = 'sz-xl';
+    elseif ($r === 2) { $o[$n - 2] = 'sz-m'; $o[$n - 1] = 'sz-m'; }
+    elseif ($r === 3) $o[$n - 1] = 'sz-m';
+    return $o;
+}
+
+/** Seitenleiste (nur hinter dem Tor). $more: g18_more_areas, $rules: g18_rules_open */
+function g18_sidebar_html(string $active, bool $owner, array $more = [], bool $rules = true): string {
     $groups = [];
     foreach (G18_SECTIONS as $k => [$g, $ic, $name, $kind, $stage]) {
+        if ($k === 'regeln' && !$rules) continue;   // eigenes Tor der Regeln-Seite zu → kein Eintrag
         $href = $kind === 'link' ? $stage : 'g18.php?s=' . $k;
         $cur = $k === $active ? ' aria-current="page"' : '';
         $groups[$g][] = '<a href="' . e($href) . '"' . $cur . '><span aria-hidden="true">' . $ic . '</span>' . e($name) . '</a>';
     }
     if ($owner) $groups['start'][] = '<a href="g18.php?s=texte"' . ($active === 'texte' ? ' aria-current="page"' : '') . '><span aria-hidden="true">✎</span>Texte bearbeiten</a>';
+    foreach ($more as [$ic, $name, $href]) $groups['more'][] = '<a href="' . e($href) . '"><span aria-hidden="true">' . $ic . '</span>' . e($name) . '</a>';
     $h = '<aside class="hs-side" aria-label="' . e(G18_DISPLAY) . '"><button type="button" class="hs-side-toggle" id="g18SideToggle" aria-expanded="false" aria-controls="g18Tabs">'
         . '<span aria-hidden="true">☰</span> <b>Menü</b></button><nav class="hs-tabs" id="g18Tabs" aria-label="Bereiche">';
     foreach (G18_GROUPS as $g => [$gi, $gl]) {
@@ -503,28 +660,32 @@ function g18_sidebar_html(string $active, bool $owner): string {
 }
 
 /**
- * Seite hinter dem Tor. $ctx: me, s (Bereich), owner, panic (Not-Aus an – nur die Besitzerin sieht dann die Seite), consents, msg, preview.
- * Ruft g18_gate selbst noch einmal auf – ohne bestandenes Tor kommt nie der Anzeigename heraus (fail closed).
+ * Seite hinter dem Tor. $ctx: me, s (Bereich), owner, panic (Not-Aus an – nur die Besitzerin sieht dann die Seite), consents, msg, preview,
+ * g (Seite/Gruppe des Texteditors). Ruft g18_gate selbst noch einmal auf – ohne bestandenes Tor kommt nie der Anzeigename heraus (fail closed).
  */
 function g18_render_shell(array $ctx): string {
     $me = $ctx['me'] ?? null;
     if (g18_gate($me) !== '') return g18_render_neutral('fehler');
     $s = (string)($ctx['s'] ?? 'overview');
-    $owner = !empty($ctx['owner']);
+    $owner = !empty($ctx['owner']) && acc18_is_owner($me);
     if ($s === 'texte' && !$owner) $s = 'overview';
     if ($s !== 'texte' && !isset(G18_SECTIONS[$s])) $s = 'overview';
     $st = g18_text_stored();
     $uid = (int)$me['id'];
+    $more = g18_more_areas($me);
+    $rules = g18_rules_open($me);
+    $panic = !empty($ctx['panic']);
     $h = g18_html_head(G18_DISPLAY, '🔞', true) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
-        . g18_sidebar_html($s, $owner) . '<main class="hs-main" id="main">';
+        . g18_sidebar_html($s, $owner, $more, $rules) . '<main class="hs-main" id="main">';
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
     $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>🔞 ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
-        . '<a class="btn g18-panic" href="daten18.php">🕶 Ein-Klick-Privat</a>' . g18_optout_form() . '</div></div>';
-    if (!empty($ctx['panic'])) $h .= '<p class="g18-msg g18-warn" role="alert">⚠ Der Not-Aus ist aktiv – alle anderen sind draußen, nur du (Besitzerin) bist noch drin.</p>';
+        . g18_private_html($uid) . g18_optout_form() . '</div></div>';
+    if ($panic) $h .= '<p class="g18-msg g18-warn" role="alert">⚠ Der Not-Aus ist aktiv – alle anderen sind draußen, nur du (Besitzerin) bist noch drin.</p>';
     if (!empty($ctx['msg'])) $h .= '<p class="g18-msg" role="status">' . e((string)$ctx['msg']) . '</p>';
     $h .= '<div class="g18-grid">';
-    if ($s === 'overview') $h .= g18_overview_html($uid, $st, $owner, (array)($ctx['consents'] ?? []));
-    elseif ($s === 'texte') $h .= g18_editor_html($st, $ctx['preview'] ?? null);
+    if ($s === 'overview') $h .= g18_overview_html($me, $st, $owner, (array)($ctx['consents'] ?? []), $more, $rules, $panic);
+    elseif ($s === 'zentrale') $h .= g18_zentrale_html($me, $st, $more, $rules);
+    elseif ($s === 'texte') $h .= g18_editor_html($st, $ctx['preview'] ?? null, (string)($ctx['g'] ?? ''));
     else {
         [, $ic, $name, $kind, $stage] = G18_SECTIONS[$s];
         if ($kind === 'feature' && !g18_consent_has($uid, $s)) {
@@ -541,16 +702,29 @@ function g18_render_shell(array $ctx): string {
         }
     }
     $h .= '<footer class="panel sz-xl g18-foot" aria-label="Sicherheit"><p>🛡 ' . g18_text_html('footer', $st) . '</p>'
-        . '<p class="g18-small"><a href="regeln18.php">📜 Regeln 18+</a> · <a href="daten18.php">🔒 Daten & Ein-Klick-Privat</a></p></footer>';
+        . '<p class="g18-small">' . ($rules ? '<a href="regeln18.php">📜 Regeln 18+</a> · ' : '') . '<a href="daten18.php">🔒 Daten & Ein-Klick-Privat</a></p></footer>';
     return $h . '</div></main></div></div></body></html>';
 }
 
-function g18_overview_html(int $uid, array $st, bool $owner, array $consents): string {
+/** Übersicht: Begrüßung, Status, Privat & Not-Aus, Einwilligungen, Schnellwege – nur eigene Daten */
+function g18_overview_html(array $me, array $st, bool $owner, array $consents, array $more = [], bool $rules = true, bool $panic = false): string {
+    $uid = (int)$me['id'];
     $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18o"><h2 id="g18o">' . g18_text_html('title', $st) . '</h2>'
         . '<div class="g18-intro">' . g18_text_html('intro', $st) . '</div><p class="g18-small">' . g18_text_html('overview_hint', $st) . '</p>'
         . ($owner ? '<p><a class="btn btn-sm" href="g18.php?s=texte">✎ Texte bearbeiten</a></p>' : '') . '</section>';
-    $h .= '<section class="panel sz-m" aria-labelledby="g18st"><h3 id="g18st">Status</h3><ul class="g18-chips">'
-        . '<li class="g18-chip ok">✔ Verified 18+</li><li class="g18-chip ok">✔ Zweiter Faktor</li><li class="g18-chip ok">✔ Eingeschaltet</li></ul></section>';
+    // Status: alles, was das Tor gerade geprüft hat (nur Anzeige – entschieden hat g18_gate)
+    $since = g18_optin_since($uid); $until = g18_v18_until($uid);
+    $h .= '<section class="panel sz-m" aria-labelledby="g18st"><h3 id="g18st">Status</h3><ul class="g18-list g18-status">'
+        . '<li><span class="g18-chip ok">✔ <span>Eingeschaltet</span></span>' . ($since ? ' <span class="g18-small">' . e(date('d.m.Y', $since)) . '</span>' : '') . '</li>'
+        . '<li><span class="g18-chip ok">✔ Verified 18+</span>' . ($until ? ' <span class="g18-small">bis ' . e(date('d.m.Y', $until)) . '</span>' : '') . '</li>'
+        . '<li><span class="g18-chip ok">✔ <span>Zweiter Faktor</span></span> <span class="g18-small">' . e(g18_factor_label($me)) . '</span></li>'
+        . '<li><span class="g18-chip' . ($consents ? ' ok' : '') . '">' . ($consents ? '✔' : '○') . ' <span>Einwilligungen</span></span> <span class="g18-small">' . count($consents) . '</span></li>'
+        . '</ul><p class="g18-small">' . g18_text_html('status_hint', $st) . '</p></section>';
+    // Privat & Not-Aus (die hervorgehobene Ein-Klick-Aktion steht oben – hier nur Zustand + Weg)
+    $h .= '<section class="panel sz-m" aria-labelledby="g18pv"><h3 id="g18pv">Privat & Not-Aus</h3><ul class="g18-list">'
+        . '<li>' . ($panic ? '<span class="g18-chip g18-warn">⚠ <span>Not-Aus: an</span></span>' : '<span class="g18-chip ok">✔ <span>Not-Aus: aus</span></span>') . '</li>'
+        . '<li><span class="g18-chip ok">✔ <span>Ein-Klick-Privat: aus</span></span></li></ul>'
+        . '<p>' . g18_text_html('private_hint', $st) . '</p><p class="g18-row"><a class="btn btn-sm" href="daten18.php">🔒 Daten & Privat</a></p></section>';
     $h .= '<section class="panel sz-m" aria-labelledby="g18ci"><h3 id="g18ci">Einwilligungen</h3>';
     if (!$consents) $h .= '<p class="g18-small">Noch keine Einwilligung gegeben.</p>';
     else {
@@ -563,17 +737,57 @@ function g18_overview_html(int $uid, array $st, bool $owner, array $consents): s
         }
         $h .= '</ul>';
     }
-    return $h . '</section>';
+    $h .= '</section>';
+    // Schnellwege: Zentrale, Regeln (nur bei offenem Tor), Daten, weitere Bereiche mit offenem eigenen Tor
+    $links = ['<a class="btn btn-sm" href="g18.php?s=zentrale"><span aria-hidden="true">🧭</span> <span>18+-Zentrale</span></a>'];
+    if ($rules) $links[] = '<a class="btn btn-sm" href="regeln18.php"><span aria-hidden="true">📜</span> <span>Regeln</span></a>';
+    $links[] = '<a class="btn btn-sm" href="daten18.php"><span aria-hidden="true">🔒</span> <span>Daten & Privat</span></a>';
+    foreach ($more as [$ic, $name, $href]) $links[] = '<a class="btn btn-sm" href="' . e($href) . '"><span aria-hidden="true">' . $ic . '</span> ' . e($name) . '</a>';
+    if ($owner) $links[] = '<a class="btn btn-sm" href="g18.php?s=texte"><span aria-hidden="true">✎</span> <span>Texte bearbeiten</span></a>';
+    return $h . '<section class="panel sz-m" aria-labelledby="g18q"><h3 id="g18q">Schnellwege</h3><p class="g18-row g18-quick">' . implode('', $links) . '</p>'
+        . '<p class="g18-small">' . g18_text_html('quick_hint', $st) . '</p></section>';
 }
 
-/** Editor der Besitzerin: JSON einfügen → Vorschau (Server prüft, speichert nicht) → speichern mit Passwort + 2FA; Grok-Auftrag zum Kopieren */
-function g18_editor_html(array $st, ?array $preview): string {
-    $h = '<section class="panel sz-xl g18-editor" aria-labelledby="g18ed"><h2 id="g18ed">✎ Texte bearbeiten (nur du)</h2>'
+/** 18+-Zentrale (Web) für die Person selbst: Regeln, eigene Daten, weitere Bereiche – jeweils nur bei offenem eigenen Tor */
+function g18_zentrale_html(array $me, array $st, array $more, bool $rules): string {
+    $uid = (int)$me['id'];
+    $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18z"><h2 id="g18z">' . g18_text_html('zentrale_title', $st) . '</h2>'
+        . '<div class="g18-intro">' . g18_text_html('zentrale_intro', $st) . '</div></section>';
+    $cards = [];
+    if ($rules) $cards[] = ['📜', 'Regeln 18+', 'regeln18.php', '', 'zentrale_rules', ''];
+    $cards[] = ['🔒', 'Daten & Privat', 'daten18.php', g18_own_vid($uid) === '' ? 'Ein-Klick-Privat braucht ein verbundenes VRChat-Konto' : 'Ein-Klick-Privat: aus', 'zentrale_data', ''];
+    foreach ($more as $k => [$ic, $name, $href, $state, $tk]) $cards[] = [$ic, $name, $href, $state, $tk, $k];
+    if (!$more) $cards[] = ['ℹ', 'Weitere Bereiche', '', '', 'zentrale_empty', ''];
+    $sizes = g18_fill_sizes(count($cards));
+    foreach ($cards as $n => [$ic, $name, $href, $state, $tk, $k]) {
+        $id = 'g18zc' . $n;
+        $h .= '<section class="panel ' . $sizes[$n] . ' g18-area"' . ($k !== '' ? ' data-g18-area="' . e($k) . '"' : '') . ' aria-labelledby="' . $id . '">'
+            . '<h3 id="' . $id . '"><span aria-hidden="true">' . $ic . '</span> <span>' . e($name) . '</span></h3>'
+            . '<p>' . g18_text_html($tk, $st) . '</p>'
+            . ($state !== '' ? '<p class="g18-small">' . e($state) . '</p>' : '')
+            . ($href !== '' ? '<p class="g18-row"><a class="btn btn-sm" href="' . e($href) . '">Öffnen</a></p>' : '')
+            . '</section>';
+    }
+    return $h;
+}
+
+/**
+ * Editor der Besitzerin: JSON einfügen → Vorschau (Server prüft, speichert nicht) → speichern mit Passwort + 2FA; Grok-Auftrag zum Kopieren.
+ * $group: Seite (G18_TEXT_GROUPS) oder '' = alle – bestimmt Auftrag und Stand-Tabelle; gespeichert wird immer nur, was im JSON steht.
+ */
+function g18_editor_html(array $st, ?array $preview, string $group = ''): string {
+    if (!isset(G18_TEXT_GROUPS[$group])) $group = '';
+    $keys = g18_text_group_keys($group);
+    $tabs = '<nav class="g18-row g18-tgroups" aria-label="Seiten"><a class="btn btn-sm" href="g18.php?s=texte"' . ($group === '' ? ' aria-current="page"' : '') . '>Alle</a>';
+    foreach (G18_TEXT_GROUPS as $g => [$gname]) $tabs .= '<a class="btn btn-sm" href="g18.php?s=texte&amp;g=' . e($g) . '"' . ($group === $g ? ' aria-current="page"' : '') . '>' . e($gname) . '</a>';
+    $tabs .= '</nav>';
+    $h = '<section class="panel sz-xl g18-editor" aria-labelledby="g18ed"><h2 id="g18ed">✎ Texte bearbeiten (nur du)</h2>' . $tabs
         . '<p class="g18-small">Nur reiner Text – HTML wird entfernt. Leerer Text = Platzhalter. Die Schutzsätze hängt die Seite immer selbst an.</p>'
         . '<form method="post" action="g18.php" class="g18-form"><label for="g18Json">JSON einfügen (de/en)</label>'
         . '<textarea id="g18Json" name="json" rows="8" spellcheck="false" data-no-i18n>' . e((string)($preview['json'] ?? '')) . '</textarea>'
         . '<div class="g18-row"><label>Passwort <input type="password" name="password" autocomplete="current-password"></label>'
         . '<label>2FA-Code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div>'
+        . '<input type="hidden" name="g" value="' . e($group) . '">'
         . '<div class="g18-row"><button type="submit" name="act" value="g18_texts_preview" class="btn btn-sm">👁 Vorschau</button>'
         . '<button type="submit" name="act" value="g18_texts_save" class="btn btn-sm btn-gold">Speichern</button></div></form>';
     if (is_array($preview)) {
@@ -588,9 +802,12 @@ function g18_editor_html(array $st, ?array $preview): string {
         $h .= '</tbody></table></div>';
     }
     $h .= '<details class="g18-details"><summary>🤖 Auftrag für Grok (DE + EN) – kopieren, Antwort oben einfügen</summary>'
-        . '<textarea readonly rows="12" id="g18Prompt" aria-label="Auftrag für den Textgenerator" data-no-i18n>' . e(g18_text_prompt()) . '</textarea>'
+        . '<textarea readonly rows="12" id="g18Prompt" aria-label="Auftrag für den Textgenerator" data-no-i18n>' . e(g18_text_prompt($group)) . '</textarea>'
         . '<button type="button" class="btn btn-sm" data-g18-copy="g18Prompt">📋 Kopieren</button></details>';
     $h .= '<details class="g18-details"><summary>Aktueller Stand je Schlüssel</summary><table class="g18-table" data-no-i18n><tbody>';
-    foreach (G18_TEXT_KEYS as $k => [$kind]) $h .= '<tr><td><code>' . e($k) . '</code> <span class="g18-small">≤ ' . G18_TEXT_MAX[$kind] . '</span></td><td>' . e(g18_text($k, 'de', $st)) . '</td><td>' . e(g18_text($k, 'en', $st)) . '</td></tr>';
+    foreach ($keys as $k) {
+        $kind = G18_TEXT_KEYS[$k][0];
+        $h .= '<tr><td><code>' . e($k) . '</code> <span class="g18-small">≤ ' . G18_TEXT_MAX[$kind] . '</span></td><td>' . e(g18_text($k, 'de', $st)) . '</td><td>' . e(g18_text($k, 'en', $st)) . '</td></tr>';
+    }
     return $h . '</tbody></table></details></section>';
 }

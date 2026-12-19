@@ -7,7 +7,7 @@ declare(strict_types=1);
  *   Das Token steht im Fragment des Links (passwort-neu.php#t=…) – der Browser schickt es nie per GET, es landet weder in Zugriffs-Logs noch
  *   im Referer. assets/js/passwort-neu.js legt es in das versteckte Feld und entfernt es aus der Adresszeile; ohne JavaScript kann man den
  *   Teil nach „#t=“ von Hand einfügen. Absenden nur per POST mit CSRF-Token (Gast-Sitzung), Bremse je IP, gleiche Meldung für jeden
- *   ungültigen Link (keine Konto-Aufzählung), Referrer-Policy no-referrer, no-store. Danach sind alle Sitzungen des Kontos beendet;
+ *   ungültigen Link (keine Konto-Aufzählung), Referrer-Policy same-origin (nie nach außen), no-store. Danach sind alle Sitzungen des Kontos beendet;
  *   2FA bleibt unverändert und wird beim nächsten Login verlangt.
  */
 require_once __DIR__ . '/inc/core/common.php';
@@ -15,7 +15,7 @@ require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/pwlink.php';
 
 header('Cache-Control: no-store');
-header('Referrer-Policy: no-referrer');
+header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen/POST „Origin: null“ → Herkunftsprüfung lehnt ab; nach außen geht weiterhin nichts
 header('X-Robots-Tag: noindex');
 ip_block_check();
 auth_session();   // Gast-Sitzung: nötig für das CSRF-Token des Formulars
@@ -46,7 +46,7 @@ $pol = password_policy();
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Neues Passwort · GhostNode</title>
 <meta name="robots" content="noindex">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <?php echo emoji_favicon('🔑'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/hig.css">

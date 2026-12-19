@@ -27,11 +27,12 @@ header('Cache-Control: no-store');
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = (string)($_POST['action'] ?? '');
     try {
-        if (in_array($act, ['private_on', 'private_off'], true)) {
+        if ($act === 'private_on') $act = A94_PRIVATE_ON_ACT;   // alter Name (offene Seiten) – ohne 2FA-Ausnahme
+        if (in_array($act, [A94_PRIVATE_ON_ACT, 'private_off'], true)) {
             if ($vid === '') throw new NxError('Erst ein VRChat-Konto verbinden.');
-            a94_private_set($vid, $act === 'private_on', 'web');
-            audit('18+: Ein-Klick-Privat ' . ($act === 'private_on' ? 'an' : 'aus'));
-            $msg = $act === 'private_on' ? '🕶 Privat ist an – 18+ ist auf der Webseite aus, deine Apps übernehmen es in wenigen Minuten.' : 'Privat auf der Webseite beendet (deine Geräte beendest du je Gerät).';
+            a94_private_set($vid, $act === A94_PRIVATE_ON_ACT, 'web');
+            audit('18+: Ein-Klick-Privat ' . ($act === A94_PRIVATE_ON_ACT ? 'an' : 'aus'));
+            $msg = $act === A94_PRIVATE_ON_ACT ? '🕶 Privat ist an – 18+ ist auf der Webseite aus, deine Apps übernehmen es in wenigen Minuten.' : 'Privat auf der Webseite beendet (deine Geräte beendest du je Gerät).';
         } elseif ($act === 'export') {
             $bin = a94_seal(a94_collect($uid, $vid), (string)($_POST['pass'] ?? ''));
             audit('18+: Daten exportiert');
@@ -94,7 +95,7 @@ body.a94{padding:0;display:block}
     <p class="a94-muted">Blendet 18+ hier aus, deine Partner sehen dich als „nicht verfügbar“, und VRC Nexus auf PC, Laptop, Uhr und Handy schaltet in den Privat-Modus. Beenden geht je Gerät – hier nur für die Webseite.</p>
     <form method="post" class="a94-row">
         <?php if ($priv): ?><input type="hidden" name="action" value="private_off"><span>🕶 <b>Privat ist an</b></span><button class="btn">Privat hier beenden</button>
-        <?php else: ?><input type="hidden" name="action" value="private_on"><button class="btn btn-gold"<?php echo $vid === '' ? ' disabled' : ''; ?>>🕶 Jetzt privat</button><?php endif; ?>
+        <?php else: ?><input type="hidden" name="action" value="a94_private_on"><button class="btn btn-gold"<?php echo $vid === '' ? ' disabled' : ''; ?>>🕶 Jetzt privat</button><?php endif; ?>
     </form>
 </section>
 <section class="a94-card sz-m">

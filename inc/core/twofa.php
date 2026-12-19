@@ -227,7 +227,7 @@ function twofa_session_unproved(array $u): bool {
  * die Bestätigungen selbst, Ansicht/Darstellung. Alles andere (Webhooks, Profil, Tokens, Postfach …) erst nach der Bestätigung.
  */
 const TWOFA_NO2FA_FREE = ['logout', 'preview_end', 'sitetheme', 'look', 'seen', 'session_revoke', 'account_logout_everywhere', 'watch_cancel', 'cancel_login',
-    'lock_unlock', 'lock_ping', 'strip_optout', 'g18_optout', 'g18_revoke'];   // strip_optout: 🔞 *** Freigabe zurücknehmen (Schutz steigt, inc/modules/strip.php); g18_optout/g18_revoke: 🔞 *** ausschalten/Einwilligung widerrufen (inc/modules/ghost18.php)
+    'lock_unlock', 'lock_ping', 'strip_optout', 'g18_optout', 'g18_revoke', 'a94_private_on'];   // strip_optout: 🔞 *** Freigabe zurücknehmen (Schutz steigt, inc/modules/strip.php); g18_optout/g18_revoke: 🔞 *** ausschalten/Einwilligung widerrufen (inc/modules/ghost18.php); a94_private_on: Ein-Klick-Privat an (nur eigenes Konto, inc/modules/adult94.php) – „private_off“ nie
 /** Sperrgrund für eine schreibende Anfrage aus einer Anmeldung ohne zweiten Faktor ('' = weiter) – für Seiten ohne guard_post() */
 function twofa_no2fa_reason(?array $u, string $action = ''): string {
     if (!$u || empty($u['id']) || !twofa_session_unproved($u)) return '';
