@@ -24,6 +24,10 @@ homeserver.yaml als „modules“ eingetragen. Konfiguration:
     immer:   Matrix-IDs, die IMMER dürfen (gnsystem, Brücken-Bots)
     muster:  reguläre Ausdrücke für Konten, die immer dürfen (Namensräume der Brücken-Geister)
     max_alter: Sekunden, nach denen eine nicht erneuerte Liste nicht mehr gilt (Standard 3600)
+    widgets: (optional) 🧩 Widgets im Raum (Zustand im.vector.modular.widgets / m.widget) nur mit dieser Adress-Vorsilbe, z. B.
+             "https://<domain>/ghostext.php?v=w&" (GhostExtensions); "" = gar keine Widgets; fehlt = keine Prüfung (Scalar). Entfernen
+             (leerer Inhalt) geht immer; „immer“/„muster“ und Server-Admins sind ausgenommen. Grund: mit eingeschalteten Widgets könnten
+             Moderatorinnen sonst per /addwidget beliebige fremde Seiten einbetten, und Elements Jitsi-Knopf legte ein Widget an, das ins Leere geht.
 Regeln (fail closed):
   - Liste fehlt, ist unlesbar, ungültig oder zu alt → nur „immer“/„muster“ (und Server-Admins) gelten als berechtigt.
   - Direktnachrichten (is_direct, höchstens eine eingeladene Person, nicht öffentlich, kein Alias, kein Space, keine gefährlichen
@@ -50,6 +54,8 @@ from synapse.module_api.errors import Codes, ConfigError, SynapseError
 log = logging.getLogger(__name__)
 
 HINWEIS = "Räume erstellen ist für dein Konto nicht freigeschaltet. Direktnachrichten gehen weiterhin – frag ein Team-Mitglied, wenn du einen Raum brauchst."
+HINWEIS_WIDGET = "Widgets gehen hier nur über GhostExtensions (Raum-Info → Erweiterungen) – fremde Seiten und Jitsi-Gruppenanrufe gibt es in GhostChat nicht."
+WIDGET_TYPEN = ("im.vector.modular.widgets", "m.widget")
 HINWEIS_DM = "Diese Unterhaltung ist eine Direktnachricht (höchstens 2 Personen, nicht öffentlich, kein Space). Für eine Gruppe braucht es einen Raum – frag ein Team-Mitglied."
 MXID = re.compile(r"^@[a-z0-9._=/+-]{1,255}:[a-z0-9.-]{1,255}$")
 MAX_PERSONEN = 2
@@ -126,7 +132,11 @@ class GnRaumrechte:
         alter = config.get("max_alter", 3600)
         if not isinstance(alter, int) or not 60 <= alter <= 86400:
             raise ConfigError("gn_raumrechte: max_alter 60…86400 Sekunden")
-        return {"liste": liste, "immer": frozenset(immer), "muster": tuple(muster), "max_alter": alter}
+        widgets = config.get("widgets")
+        if widgets is not None and (not isinstance(widgets, str) or len(widgets) > 300
+                                    or (widgets != "" and not re.match(r"^https://[a-z0-9.-]+/[^\s]*$", widgets))):
+            raise ConfigError("gn_raumrechte: „widgets“ muss leer oder eine https-Adress-Vorsilbe sein")
+        return {"liste": liste, "immer": frozenset(immer), "muster": tuple(muster), "max_alter": alter, "widgets": widgets}
 
     def _erlaubt(self):
         """Erlaubt-Liste aus der Datei (gemerkt, solange sie sich nicht ändert); jeder Fehler → leer (fail closed)."""
@@ -236,8 +246,28 @@ class GnRaumrechte:
             return NOT_SPAM
         raise SynapseError(403, HINWEIS_DM, Codes.FORBIDDEN)
 
+    async def _widget_ok(self, event):
+        """🧩 Widget-Zustand erlaubt? Entfernen immer; sonst nur mit der Vorsilbe aus „widgets“ (oder ausgenommene Konten). Fehler → nein."""
+        pre = self._cfg.get("widgets")
+        if pre is None:
+            return True
+        content = _map(event.content)
+        if not content:
+            return True
+        url = content.get("url")
+        if pre and isinstance(url, str) and url.startswith(pre) and not any(c in url for c in "\r\n"):
+            return True
+        return await self._ausgenommen(event.sender)
+
     async def check_event_for_spam(self, event):
-        """Nur Zustände, die eine DM öffnen/verknüpfen würden – alle anderen Ereignisse sofort durch (kein Datenbankzugriff)."""
+        """Nur Zustände, die eine DM öffnen/verknüpfen würden, und Widgets – alle anderen Ereignisse sofort durch (kein Datenbankzugriff)."""
+        try:
+            typ = event.type
+            if typ in WIDGET_TYPEN and event.is_state():
+                return NOT_SPAM if await self._widget_ok(event) else HINWEIS_WIDGET
+        except Exception:
+            log.warning("gn_raumrechte: Prüfung eines Widget-Zustands fehlgeschlagen – abgelehnt")
+            return HINWEIS_WIDGET
         try:
             typ = event.type
             if typ not in ("m.room.join_rules", "m.room.canonical_alias", "m.room.aliases", "m.room.third_party_invite", "m.room.create") \

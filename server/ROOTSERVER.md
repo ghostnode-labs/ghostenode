@@ -1684,8 +1684,12 @@ ghostnode matrix erweiterungen ghostextensions|scalar|aus|status [--ja]   # Inte
   setzen, und der 🔞-Abgleich löscht jede Minute alle Widget-Zustände. Element sperrt den Manager selbst aber nicht je Raum.
 - **aus**: kein Manager, keine Widgets. Alter Befehl `ghostnode matrix integrationen an|aus` bleibt (an = scalar). Bestehende Server mit
   „integrationen an“ behalten Scalar; alle anderen bekommen beim nächsten Update GhostExtensions.
-- Mit Widgets zeigt Element Moderatorinnen in Räumen mit mehr als 2 Personen einen Gruppenanruf-Knopf (Jitsi). Jitsi zeigt auf den eigenen
-  Web-Client (dort gibt es kein Jitsi) – der Anruf schlägt fehl, es wird nie ein fremder Dienst benutzt.
+- **Widget-Regel im Synapse-Modul** `gn_raumrechte` (homeserver.yaml `widgets:`): bei GhostExtensions nimmt Synapse Widget-Zustände
+  (`im.vector.modular.widgets`, `m.widget`) nur mit der Adresse `https://<domain>/ghostext.php?v=w&…` an, bei **aus** gar keine, bei **scalar**
+  ohne Prüfung. Entfernen geht immer; gnsystem/Brücken und Server-Admins sind ausgenommen. So kann niemand per `/addwidget` fremde Seiten
+  einbetten. Mit Widgets zeigt Element Moderatorinnen in Räumen mit mehr als 2 Personen einen Gruppenanruf-Knopf (Jitsi) – per config.json
+  lässt er sich nicht ausblenden, ohne 1:1-Anrufe (`UIFeature.voip`) oder Widgets abzuschalten; Synapse lehnt das Jitsi-Widget mit einem
+  deutschen Hinweis ab, es wird nie ein fremder Dienst benutzt. Umschalten startet Synapse neu, wenn sich die Regel ändert.
 
 ### GhostChat: Standard-Space für alle Konten
 

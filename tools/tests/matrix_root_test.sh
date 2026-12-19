@@ -402,19 +402,23 @@ t $(( $? == 0 )) "Einrichten meldet GhostExtensions an die Webseite (Servername,
 command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"] is None and c["setting_defaults"]["UIFeature.widgets"] is False' "$EL" && grep -q "^MX_EXT='aus'$" "$MX_CONF" && grep -q 'ext erweiterungen --an=0' "$LOG" \
     && command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["extensions"]=="aus" and d["integrations"] is False' "$MX_STATE"
 t $(( $? == 0 )) "erweiterungen aus: kein Manager, keine Widgets, Webseite aus, Stand"
+grep -qx '      widgets: ""' "$MX_DATA/synapse/homeserver.yaml"; t $(( $? == 0 )) "erweiterungen aus: Synapse-Modul lässt keine Widgets zu"
 ( mx_install pflege ) >/dev/null; grep -q "^MX_EXT='aus'$" "$MX_CONF"; t $(( $? == 0 )) "Pflege (ghostnode update) behält „aus“"
 ( ARGS=(erweiterungen ghostextensions); mx_integ_cmd ) >/dev/null; grep -q "^MX_EXT='ghostextensions'$" "$MX_CONF" && grep -q 'ghostext.php' "$EL"; t $(( $? == 0 )) "erweiterungen ghostextensions"
+grep -qx '      widgets: "https://gn.example/ghostext.php?v=w&"' "$MX_DATA/synapse/homeserver.yaml"; t $(( $? == 0 )) "erweiterungen ghostextensions: Synapse-Modul nur mit eigener Widget-Seite (kein /addwidget fremder Seiten, kein Jitsi-Widget)"
 ( ARGS=(erweiterungen scalar); mx_integ_cmd ) < /dev/null >/dev/null 2>&1; t $(( $? != 0 )) "erweiterungen scalar ohne Terminal und ohne --ja → abgelehnt"
 grep -q "^MX_EXT='ghostextensions'$" "$MX_CONF"; t $(( $? == 0 )) "abgelehnt → bleibt GhostExtensions"
 ( ARGS=(integrationen an); mx_integ_cmd ) < /dev/null >/dev/null 2>&1; t $(( $? != 0 )) "alter Name: integrationen an ohne Terminal und ohne --ja → abgelehnt"
 ( ARGS=(erweiterungen kaputt); mx_integ_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "unbekannter Modus → Fehler"
 : > "$OUT"; ( ARGS=(integrationen an --ja); mx_integ_cmd ) >> "$OUT"; is "$?" 0 "integrationen an --ja (alter Name = scalar)"
+! grep -q '^      widgets:' "$MX_DATA/synapse/homeserver.yaml"; t $(( $? == 0 )) "scalar: Synapse-Modul prüft Widgets nicht (Scalar bringt eigene Seiten)"
 command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"]=="https://scalar.vector.im/" and c["integrations_rest_url"]=="https://scalar.vector.im/api" and "https://scalar.vector.im/_matrix/integrations/v1" in c["integrations_widgets_urls"] and c["setting_defaults"]["UIFeature.widgets"] is True and c["setting_defaults"]["UIFeature.voip"] is False' "$EL" \
     && grep -q "^MX_INTEG='1'$" "$MX_CONF" && grep -q "^MX_EXT='scalar'$" "$MX_CONF" && grep -q 'CLOUD Act' "$OUT" && command python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["integrations"] is True and d["extensions"]=="scalar"' "$MX_STATE"
 t $(( $? == 0 )) "scalar: Scalar (Element-Doku), Widgets an, gespeichert, Warnung (CLOUD Act), Stand für die Karte"
 ( mx_install pflege ) >/dev/null; command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["integrations_ui_url"]=="https://scalar.vector.im/"' "$MX_WEB_ROOT/current/config.json"; t $(( $? == 0 )) "Pflege (ghostnode update) behält die Einstellung"
 mx_load; PANIK=true; mx_wache auto
 command python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c["integrations_ui_url"]=="https://gn.example/ghostext.php" and "vector.im" not in json.dumps(c)' "$EL" && grep -q "^MX_INTEG='0'$" "$MX_CONF" && grep -q "^MX_EXT='ghostextensions'$" "$MX_CONF"
+grep -qx '      widgets: "https://gn.example/ghostext.php?v=w&"' "$MX_DATA/synapse/homeserver.yaml"; t $(( $? == 0 )) "Not-Aus: Widget-Regel von GhostExtensions sofort im Synapse-Modul"
 t $(( $? == 0 )) "Not-Aus → Scalar aus, GhostExtensions übernimmt (bleibt so)"
 ( ARGS=(integrationen an --ja); mx_integ_cmd ) >/dev/null 2>&1; t $(( $? != 0 )) "während Not-Aus Scalar nicht einschaltbar"
 PANIK=false; mx_wache auto; mx_load; [ "$MX_INTEG" = 0 ] && [ "$MX_EXT" = ghostextensions ]; t $(( $? == 0 )) "nach dem Not-Aus bleibt Scalar aus"
@@ -594,9 +598,31 @@ out.append(darf(B, dict(dm, initial_state=[{"type": "m.room.encryption", "state_
            and not darf(B, dict(dm, initial_state=[{"type": "m.room.join_rules", "state_key": "", "content": {"join_rule": "public"}}]))
            and not darf(B, dict(dm, initial_state=[{"type": "m.space.parent", "state_key": "!s:gn.example", "content": {}}]))
            and not darf(B, dict(dm, initial_state=[{"type": "m.room.canonical_alias", "state_key": "", "content": {"alias": "#x:gn.example"}}])))   # 19 getarnte Startzustände beim Anlegen
+# 🧩 Widgets: nur GhostExtensions-Seite, Entfernen immer, gnsystem/Admins ausgenommen, "" = keine, fehlt = keine Prüfung
+W = "https://gn.example/ghostext.php?v=w&"
+def w_ok(sender, content, typ="im.vector.modular.widgets", sk="w1"):
+    r = asyncio.run(api.kw["check_event_for_spam"](Ev(typ, sender, content, "!gr:gn.example", sk)))
+    assert r == "NOT_SPAM" or (isinstance(r, str) and "GhostExtensions" in r), r
+    return r == "NOT_SPAM"
+g.GnRaumrechte(g.GnRaumrechte.parse_config({"liste": L, "immer": ["@gnsystem:gn.example"], "widgets": W}), api)
+out.append(w_ok(A, {"type": "m.custom", "url": W + "k=pad&room=$matrix_room_id#u=x"}) and w_ok(B, {}) and not w_ok(B, {"type": "m.custom", "url": "https://evil.example/"})
+           and not w_ok(B, {"type": "jitsi", "url": "https://chat.gn.example/jitsi.html#conf"}) and not w_ok(B, {"type": "m.custom", "url": "https://gn.example/ghostext.php?v=x&"})
+           and not w_ok(B, {"type": "m.custom", "url": W + "\nx"}) and not w_ok(B, {"type": "m.custom", "url": "https://evil.example/"}, "m.widget") and not w_ok(B, {"type": "m.custom"})
+           and w_ok(G, {"type": "m.custom", "url": "https://evil.example/"}) and w_ok(R, {"type": "jitsi", "url": "https://x.example/"})
+           and w_ok(B, {"url": "https://evil.example/"}, "im.vector.modular.widgets", None))           # 20 Widgets nur über GhostExtensions
+g.GnRaumrechte(g.GnRaumrechte.parse_config({"liste": L, "widgets": ""}), api)
+out.append(not w_ok(A, {"type": "m.custom", "url": W}) and w_ok(A, {}))                               # 21 widgets "" → keine (Entfernen geht)
+api.kaputt = True; out.append(not w_ok(R, {"type": "jitsi", "url": "https://x.example/"})); api.kaputt = False   # 22 Admin-Prüfung kaputt → auch Server-Admin nein (fail closed)
+g.GnRaumrechte(g.GnRaumrechte.parse_config({"liste": L}), api)
+out.append(w_ok(B, {"type": "m.custom", "url": "https://evil.example/"}))                              # 23 ohne „widgets“ (Scalar) keine Prüfung
+bad = 0
+for c in ({"liste": L, "widgets": "http://gn.example/x"}, {"liste": L, "widgets": 5}, {"liste": L, "widgets": "https://gn.example/a b"}, {"liste": L, "widgets": "https://"}):
+    try: g.GnRaumrechte.parse_config(c)
+    except ConfigError: bad += 1
+out.append(bad == 4)                                                                                 # 24 Widget-Konfiguration geprüft
 print(json.dumps(out))
 PY
-is "$(command python3 -I "$T/raumtest.py" "$T/pyfake" "$T/raum-test.json" 2>&1)" "[$(printf 'true, %.0s' {1..19})true]" "Synapse-Modul: Liste, immer/Brücken, Direktnachrichten, keine getarnten Räume, fail closed (alt/kaputt/fehlt), Konfiguration geprüft, DM bleibt DM (Einladung/Öffnen/Alias/Space/Verzeichnis), Berechtigte/gnsystem/Admins unberührt"
+is "$(command python3 -I "$T/raumtest.py" "$T/pyfake" "$T/raum-test.json" 2>&1)" "[$(printf 'true, %.0s' {1..24})true]" "Synapse-Modul: Liste, immer/Brücken, Direktnachrichten, keine getarnten Räume, fail closed (alt/kaputt/fehlt), Konfiguration geprüft, DM bleibt DM (Einladung/Öffnen/Alias/Space/Verzeichnis), Berechtigte/gnsystem/Admins unberührt"
 command python3 -I -m py_compile "$MX_RAUM_SRC" && rm -rf "$(dirname "$MX_RAUM_SRC")/__pycache__"; t $(( $? == 0 )) "gn_raumrechte.py kompiliert"
 
 # ---- Not-Aus-Wache

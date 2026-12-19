@@ -112,9 +112,14 @@ mx_ext_web() {   # Webseite über den Modus informieren (tools/matrix-oidc.php e
     mx_gx_on && a=(erweiterungen --an=1 "--servername=$MX_SERVER_NAME" "--lokal=http://127.0.0.1:$MX_PORT" "--web=https://$MX_WEB_HOST" "--seite=https://${DOMAIN:-$MX_SERVER_NAME}")
     mx_web php "$WEB_DIR/$MX_TOOL" "${a[@]}" >/dev/null 2>>"$MX_LOG" || { warn "GhostExtensions: Webseite nicht umgestellt (Protokoll: $MX_LOG) – zuerst: ghostnode update"; return 1; }
 }
-mx_ext_set() {   # mx_ext_set MODUS – speichern, Element-Konfiguration + Webseite + Stand
-    MX_EXT=$1; MX_INTEG=$([ "$1" = scalar ] && echo 1 || echo 0); mx_save
+mx_ext_apply() {   # homeserver.yaml (Widget-Regel des Moduls gn_raumrechte) + config.json von Element; Synapse nur bei Änderung neu (unter $MX_LOCK)
+    mx_files
     mx_integ_apply || warn "config.json von Element nicht geschrieben."
+    if [ "${MX_HS_CHANGED:-0}" = 1 ] && [ -f "$MX_COMPOSE_DIR/docker-compose.yml" ]; then mx_log mx_dc restart synapse || warn "Synapse-Neustart fehlgeschlagen – ghostnode matrix logs"; fi
+}
+mx_ext_set() {   # mx_ext_set MODUS – speichern, Synapse-Modul + Element-Konfiguration + Webseite + Stand
+    MX_EXT=$1; MX_INTEG=$([ "$1" = scalar ] && echo 1 || echo 0); mx_save
+    mx_mit_sperre mx_ext_apply || warn "Widget-Regel/Element-Konfiguration nicht übernommen (Sperre belegt?) – erneut versuchen."
     mx_ext_web || true; mx_state || true
 }
 mx_integ_cmd() {   # ghostnode matrix erweiterungen ghostextensions|scalar|aus|status [--ja]  (alt: integrationen an|aus|status)
@@ -411,6 +416,15 @@ modules:
       muster: $(mx_raum_muster)
       max_alter: 3600
 EOF
+    mx_raum_widgets
+}
+mx_raum_widgets() {   # 🧩 Widget-Regel des Moduls: GhostExtensions → nur eigene Widget-Seite; aus → keine; scalar → keine Prüfung (Zeile fehlt)
+    case "${MX_EXT:-ghostextensions}" in
+        scalar) ;;
+        aus) echo '      widgets: ""' ;;
+        *) if mx_gx_on && { ! declare -F want >/dev/null || want web; }; then echo "      widgets: \"https://${DOMAIN:-$MX_SERVER_NAME}/ghostext.php?v=w&\""
+           else echo '      widgets: ""'; fi ;;
+    esac
 }
 mx_raum_write() {   # stdin → $MX_RAUM_LISTE atomar (0640 root:Synapse – Matrix-IDs sind nicht öffentlich)
     local tmp; [ -d "$MX_MOD_DIR" ] && [ ! -L "$MX_MOD_DIR" ] || return 1
@@ -1143,7 +1157,7 @@ mx_wache_apply() {   # mx_wache_apply 1|0 – idempotent; nie „die“
             local neu=0; [ -f "$mark" ] || neu=1
             install -d -m 0700 "$MX_HOME"; date +%s > "$mark"
             [ "$neu" = 1 ] && mx_calls_cut
-            if [ "${MX_EXT:-}" = scalar ]; then MX_EXT=ghostextensions; MX_INTEG=0; mx_save; MX_NOTAUS=1 mx_integ_apply || true; mx_ext_web || true; warn "Not-Aus: externer Integrations-Manager (Scalar) ausgeschaltet – GhostExtensions übernimmt (pausiert selbst, solange der Not-Aus gilt)"; fi   # 🧩
+            if [ "${MX_EXT:-}" = scalar ]; then MX_EXT=ghostextensions; MX_INTEG=0; mx_save; MX_NOTAUS=1 mx_ext_apply || true; mx_ext_web || true; warn "Not-Aus: externer Integrations-Manager (Scalar) ausgeschaltet – GhostExtensions übernimmt (pausiert selbst, solange der Not-Aus gilt)"; fi   # 🧩
             if MX_NOTAUS=1 mx_nginx_write leise; then ok "Not-Aus der Webseite: GhostChat gesperrt (nginx 503 – auch keine Föderation)"; mx_state || true
             else warn "Not-Aus: nginx-503-Block nicht übernommen (nginx -t: $MX_NGINX_WHY) – nächster Versuch in 1 min."; return 1; fi
         fi
