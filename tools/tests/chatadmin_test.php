@@ -89,7 +89,7 @@ $sess = function (int $uid, array $factors = ['password', 'totp'], bool $stepup 
     $wsid = bin2hex(random_bytes(16));
     $db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsid, $uid, '127.0.0.1', 'test']);
     $_SESSION = ['auth' => ['uid' => $uid, 'sid' => $wsid, 'version' => 1, 'last' => time(), 'factors' => $factors, 'rec' => false] + ($no2fa ? ['no2fa' => 1] : [])];
-    if ($stepup) test_2fa_session((int)($uid));
+    // 2026-12-19: keine frische Bestätigung mehr – $stepup bleibt als Parameter, die Faktoren der Anmeldung entscheiden
     current_user(true);
     return $wsid;
 };
@@ -101,8 +101,7 @@ $sess($R); t($why($R) === 'synapse_18' && str_contains(mxa_reason_text('synapse_
 $mkv($R);
 $sess($R); t($why($R) === '', 'RootAdmin + Verified 18+ + Zwei-Faktor-Anmeldung + frische Bestätigung → Einlass');
 $sess($A); t($why($A) === 'recht', 'Administrator ohne Superuser-Eintrag → nein');
-$sess($R, ['password', 'totp'], false); t($why($R) === 'stepup', 'ohne frische Bestätigung (Passwort + 2FA) → nein');
-$sess($R); $_SESSION['sv_stepup']['until'] = time() - 1; t($why($R) === 'stepup', 'Bestätigung abgelaufen (5 min) → nein');
+$sess($R, ['password', 'totp'], false); t($why($R) === '', '2026-12-19: 2FA-Anmeldung genügt – keine erneute Bestätigung (Passwort + 2FA)');
 $sess($R, ['password'], true, true); t($why($R) === 'no2fa', 'Anmeldung ohne zweiten Faktor (Schalter der Besitzerin) → nie');
 $sess($R, ['password'], true); t($why($R) === 'zweifaktor_anmeldung', 'diese Anmeldung ohne zweiten Faktor → nein');
 $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute(['', $R]);
@@ -233,12 +232,7 @@ file_put_contents($personal, $T['X']); chmod($personal, 0600);
 t($reject(fn()=>new GhostChatAdmin($actor)), 'Fremder Matrix-Zugang abgelehnt');
 file_put_contents($personal, $T['R']);
 $sess($R, ['password','totp'], false);
-$readOnly = new GhostChatAdmin($actor);
-t($reject(fn()=>$readOnly->change('lock', '@carl:site.test', '')), 'Zentrale: Ändern nur mit frischer Bestätigung');
-$_SERVER['REQUEST_METHOD'] = 'POST'; $_POST['_csrf'] = csrf_token();
-try { gc_post($actor, ['gc_op'=>'lock','gc_id'=>'@carl:site.test','gc_confirm'=>'yes']); $msg = ''; } catch (InvalidArgumentException $e) { $msg = $e->getMessage(); }
-t(str_contains($msg, 'frisch'), 'Zentrale: ohne Bestätigung abgelehnt mit Hinweis statt Änderung');
-unset($_POST['_csrf']); $_SERVER['REQUEST_METHOD'] = 'GET';
+t(gc_read_reason($actor) === '' && mxa_issue_reason($actor) === '', 'Zentrale: mit 2FA-Anmeldung Ansehen und Ändern ohne erneute Bestätigung (2026-12-19)');
 $sess($R, ['password'], true, true);
 t($reject(fn()=>new GhostChatAdmin($actor)) && gc_read_reason($actor) === 'no2fa', 'Zentrale: Anmeldung ohne zweiten Faktor → auch Ansehen nie');
 $sess($R, ['password','totp'], false);
@@ -320,12 +314,12 @@ unset($_POST['_csrf']);
 $_SERVER['REQUEST_METHOD'] = 'GET';
 ob_start(); gc_view($actor, ['gc'=>'strip']); $html = ob_get_clean();
 t(str_contains($html,'wird separat gebaut') && !str_contains($html, '<form') && !str_contains($html, $T['R']), 'Platzhalter ohne Aktionen oder Zugangsdaten');
-$sess($R, ['password','totp'], false);
+$sess($R, ['password'], false);
 ob_start(); gc_view($actor, ['gc'=>'profile','target'=>'@carl:site.test']); $html = ob_get_clean();
-t(str_contains($html, '@carl:site.test') && !str_contains($html, 'gc-change') && str_contains($html, 'sv_reauth') && !str_contains($html, $T['R']), 'Zentrale ohne frische Bestätigung: nur ansehen, Bestätigen-Formular statt Knöpfen');
+t(!str_contains($html, 'gc-change') && !str_contains($html, 'name="password"') && !str_contains($html, $T['R']), 'Zentrale ohne 2FA-Anmeldung: keine Knöpfe, kein Passwort-Formular (2026-12-19)');
+$sess($R);
 ob_start(); gc_view($actor, ['gc'=>'../../etc']); $html = ob_get_clean();
 t(str_contains($html, 'Gesundheit und Statistik'), 'Zentrale: unbekannter Bereich → Übersicht');
-$sess($R);
 $GLOBALS['mxa_transport'] = $oldTransport;
 unlink($personal);
 
@@ -444,8 +438,8 @@ $uR = user_load($R); $uR['permissions'] = array_values(array_unique(array_merge(
 $st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test'];
 $sess($R); $html = sv_matrix_card($st, null, $uR);
 t(str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, '🛠 GhostChat-Admin'), 'Karte: Link „🛠 GhostChat-Admin“ für RootAdmins (frisch bestätigt)');
-$sess($R, ['password', 'totp'], false); $html = sv_matrix_card($st, null, $uR);
-t(!str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, 'value="sv_reauth"'), 'Karte: ohne frische Bestätigung erst das Bestätigungs-Formular');
+$sess($R, ['password'], false); $html = sv_matrix_card($st, null, $uR);
+t(!str_contains($html, 'href="https://chat.site.test/admin/"') && !str_contains($html, 'name="password"'), 'Karte: ohne 2FA-Anmeldung kein Link und kein Passwort-Formular');
 vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$R]); $sess($R); $html = sv_matrix_card($st, null, $uR);
 t(!str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, 'Verified 18+'), 'Karte: RootAdmin ohne Verified 18+ → Hinweis statt Link'); $mkv($R);
 $uA = user_load($A); $uA['permissions'] = array_values(array_unique(array_merge((array)$uA['permissions'], ['system.manage'])));

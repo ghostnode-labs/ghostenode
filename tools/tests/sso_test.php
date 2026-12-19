@@ -51,7 +51,7 @@ file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export(realpath(__DIR__ . '/../..'), true) . ');'
     . ' $u = $_SERVER["REQUEST_URI"];'
-    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
     . ' if (strpos($u, "/__testlogin2fa/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 16))); $_SESSION["auth"]["factors"] = ["password", "totp"]; echo "ok"; exit; }'
     . ' if (strpos($u, "/__who") === 0) { require "inc/core/pages.php"; $x = current_user(); echo $x ? "uid=" . $x["id"] : "anon"; exit; }'
     . ' if (strpos($u, "/oauth.php") === 0) { $_SERVER["SCRIPT_NAME"] = "/oauth.php"; require "oauth.php"; exit; }'

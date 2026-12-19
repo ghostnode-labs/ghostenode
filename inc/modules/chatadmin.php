@@ -166,7 +166,9 @@ function mxa_is_rootadmin(?array $u): bool {
     } catch (Throwable $e) { return false; }
 }
 function mxa_is_owner(?array $u): bool {
-    try { $own = auth_owner_id(); return $u && empty($u['preview']) && (($own > 0 && (int)($u['id'] ?? 0) === $own) || (function_exists('roles_root_session') && roles_root_session($u))); } catch (Throwable $e) { return false; }   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
+    // bewusst NUR die echte Besitzerin (2026-12-19, offen für die Besitzerin): Schutz ihres eigenen Matrix-Kontos und die 🔞-Raum-Sicht im
+    // Synapse-Admin; RootAdmins sind hier ohnehin Synapse-Admins (Abgleich der RootAdmin-Liste)
+    try { $own = auth_owner_id(); return $u && empty($u['preview']) && $own > 0 && (int)($u['id'] ?? 0) === $own; } catch (Throwable $e) { return false; }
 }
 
 /** Darf dieses Konto JETZT (Neu-Prüfung jeder Tor-Sitzung)? '' = ja, sonst Grund */

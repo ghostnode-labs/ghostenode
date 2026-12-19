@@ -260,7 +260,7 @@ try {
     $r = req('/admin.php', $jo, ['tab' => 'server', 'action' => 'sv_do', 'do' => 'ssh_key_add', 'arg' => 'ssh-ed25519 ' . str_repeat('A', 68) . ' test', 'otp' => '123456'], $same);
     t(str_contains(urldecode($r['head']), 'nur RootAdmins'), 'Admin → Server: ohne RootAdmin-Eintrag – SSH-Schlüssel abgelehnt (nur RootAdmins, auch mit Server-Code)');
     $r = req('/admin.php', $jo, ['tab' => 'server', 'action' => 'sv_reauth', 'password' => 'Test-Passwort-123!', 'code' => '123456'], $same);
-    t(str_contains(urldecode($r['head']), 'Zwei-Faktor'), 'Admin → Server: Bestätigung nur mit eingerichteter 2FA');
+    t(str_contains(urldecode($r['head']), 'keine weitere Abfrage'), 'Admin → Server: mit 2FA-Anmeldung keine erneute Bestätigung nötig (2026-12-19)');
 } finally {
     proc_terminate($proc);
 }

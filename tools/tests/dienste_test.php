@@ -114,7 +114,7 @@ $writeStatus(['otp' => false, 'mastodon' => $mst, 'pixelfed' => $pst + ['version
 // RootAdmin
 $login($SU);
 t(dst_tab_visible(current_user()), 'RootAdmin: Bereich sichtbar');
-t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'zahlen']), '/Passwort und 2FA/') && !$reqs(), 'RootAdmin ohne Step-up: abgelehnt (auch nur lesen)');
+t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'zahlen']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'RootAdmin ohne Step-up: abgelehnt (auch nur lesen)');
 $stepup();
 $b2 = $audits('Server: Auftrag');
 $msg = admin_dst_post('dst_do', ['dienst' => 'mastodon', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']);
