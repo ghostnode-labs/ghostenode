@@ -302,8 +302,8 @@ function dst_results_card(?array $me, array $results, bool $can): string {
     $h = '<div class="panel sz-m dst-out"><div class="panel-title"><span>// 📄 Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
         . ($step ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt – erst bestätigen') . '</span></div>';
     if (!$step && $can) $h .= '<form method="POST" class="dst-step">' . csrf_field() . '<input type="hidden" name="tab" value="dienste"><input type="hidden" name="action" value="sv_reauth">'
-        . '<p class="muted small">Jede Dienste-Aufgabe (auch Suchen) braucht Passwort + 2FA (gilt 5 Minuten).</p>'
-        . sv_stepup_fields($me ?? [], 'dienste') . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+        . '<p class="muted small">Jede Dienste-Aufgabe (auch Suchen) geht nur aus einer Anmeldung mit 2FA.</p>'
+        . sv_stepup_fields($me ?? [], 'dienste') . '</form>';
     $mine = array_slice(array_values(array_filter($results, fn($r) => ($r['action'] ?? '') === 'dienst')), 0, 5);
     if (!$mine) $h .= '<p class="muted small">Noch keine Dienste-Aufträge.</p>';
     foreach ($mine as $i => $r) {

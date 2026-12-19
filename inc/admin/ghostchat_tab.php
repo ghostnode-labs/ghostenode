@@ -199,13 +199,9 @@ function gc_content(GhostChatAdmin $api, string $area, array $get): string {
     return gc_card($area === 'uploads' ? $id : GC_AREAS[$area], $search . gc_items($items) . $more, 'xl');
 }
 
-/** Bestätigungs-Formular (Passwort + 2FA bzw. Passkey, sv_stepup) direkt im Reiter – Rücksprung hierher */
+/** Hinweis statt Bestätigungs-Formular (2026-12-19: keine erneute Abfrage – Ändern geht aus einer Anmeldung mit 2FA) */
 function gc_stepup_form(array $me): string {
-    $text = '<p>Ansehen geht sofort. Ändern erst nach frischer Bestätigung mit Passwort und 2FA (bzw. Passkey) – sie gilt 5 Minuten.</p>';
-    if (!function_exists('sv_stepup_fields')) return $text;
-    return $text . '<form method="post" class="gc-row" action="admin.php?tab=ghostchat">' . csrf_field()
-        . '<input type="hidden" name="tab" value="ghostchat"><input type="hidden" name="action" value="sv_reauth">' . sv_stepup_fields($me)
-        . '<button type="submit" class="btn btn-sm">Bestätigen</button></form>';
+    return '<p>Ansehen und Ändern gehen aus einer Anmeldung mit 2FA – ohne erneute Abfrage.</p>' . (function_exists('sv_stepup_fields') ? '<p>' . sv_stepup_fields($me) . '</p>' : '');
 }
 
 function gc_view(array $me, array $get): void {

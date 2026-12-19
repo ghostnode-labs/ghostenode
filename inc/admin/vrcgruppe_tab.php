@@ -23,7 +23,7 @@ function admin_vg_post(string $act, #[\SensitiveParameter] array $in): string {
                 vg_web_only($u);
                 if (!vg_is_owner($u)) throw new VgError('Nur die Besitzerin bedient das Gruppenkonto.');
                 sv_stepup($u, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']));
-                return 'Bestätigt – die Bestätigung gilt 5 Minuten.';
+                return 'Diese Anmeldung ist mit 2FA bestätigt.';
             case 'vg_login':
                 $r = vg_login($u, (string)($in['vrc_user'] ?? ''), (string)($in['vrc_pass'] ?? ''));
                 return isset($r['need2fa']) ? 'VRChat verlangt einen zweiten Faktor – bitte den Code eingeben.' : (string)$r['done'];
@@ -98,8 +98,8 @@ function admin_vg_view(?array $me = null): void {
     // ---- Anmelden (nur Besitzerin)
     echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔐 Anmelden</span><span class="muted small">nur Besitzerin</span></div>';
     if (!$owner) echo '<p class="muted small">👁 Nur ansehen. An- und abmelden, Kriterien und Schalter ändert nur die Besitzerin (mit Passwort + 2FA) – nie über Admin-App, API oder Bot.</p>';
-    elseif (!$ok) echo '<p class="muted small">Änderungen am Gruppenkonto brauchen eine frische Bestätigung mit Passwort + 2FA. Die Bestätigung gilt 5 Minuten.</p>'
-        . vg_h_form('vrcgruppe', 'vg_reauth', '<div class="vg-row">' . (function_exists('sv_stepup_fields') ? sv_stepup_fields($me) : '') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></div>');
+    elseif (!$ok) echo '<p class="muted small">Änderungen am Gruppenkonto gehen nur aus einer Anmeldung mit 2FA (keine erneute Abfrage).</p>'
+        . vg_h_form('vrcgruppe', 'vg_reauth', '<div class="vg-row">' . (function_exists('sv_stepup_fields') ? sv_stepup_fields($me) : '') . '</div>');
     else {
         $p = $_SESSION['vg_pending'] ?? null;
         if (is_array($p) && (int)($p['until'] ?? 0) > vg_now()) {
