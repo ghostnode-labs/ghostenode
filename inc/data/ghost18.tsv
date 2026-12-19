@@ -316,7 +316,6 @@ Grenzen bestätigen	Confirm limits	Confirmer les limites	限界を確認
 Noch niemand freigegeben.	Nobody granted yet.	Personne n’est encore autorisé.	まだ誰も許可していません。
 Niemand hat dich zum Steuern freigegeben.	Nobody has granted you control.	Personne ne t’a autorisé à contrôler.	操作を許可した人はいません。
 Die Person steht auf meiner Vertrauensliste und darf steuern	This person is on my trust list and may control	Cette personne est sur ma liste de confiance et peut contrôler	この人は信頼リストにあり操作できます
-<<<<<<< HEAD
 // EIN Tresor (Besitzerin 2026-12-19): ein Passwort für alle Bereiche, Offen-Dauer, Jetzt sperren
 Offen bis	Open until	Ouvert jusqu’à	開いている期限
 Dauerhaft offen (dieses Gerät)	Stay open (this device)	Ouvert en permanence (cet appareil)	開いたままにする（この端末）
@@ -348,11 +347,9 @@ Gegenprobe fehlgeschlagen – nichts geändert.	Cross-check failed – nothing c
 Tresor ist gesperrt.	The vault is locked.	Le coffre est verrouillé.	金庫はロックされています。
 Zugang beendet.	Access ended.	Accès terminé.	アクセスが終了しました。
 Auswahl bestätigen	Confirm selection	Confirmer la sélection	選択を確定
-=======
 // Feld-Freigabe: Stufe „Alle (nur Verified 18+)“
 Alle (nur Verified 18+)	Everyone (Verified 18+ only)	Tout le monde (Verified 18+ uniquement)	全員（Verified 18+ のみ）
 „Alle (nur Verified 18+)“: sichtbar für jede Person, die selbst Verified 18+ ist und Ghost18 eingeschaltet hat – hier und eingeklappt in deinem Community-Profil, nie für Gäste oder Blockierte.	“Everyone (Verified 18+ only)”: visible to anyone who is Verified 18+ and has turned on Ghost18 – here and collapsed in your community profile, never to guests or blocked people.	« Tout le monde (Verified 18+ uniquement) » : visible pour toute personne Verified 18+ ayant activé Ghost18 – ici et replié dans ton profil communautaire, jamais pour les invité·es ni les personnes bloquées.	「全員（Verified 18+ のみ）」：Verified 18+ で Ghost18 をオンにしている人なら誰でも表示されます – ここと、コミュニティプロフィール内の折りたたみ部分に。ゲストやブロックした人には表示されません。
 Link zu deinem Ghost18Profil:	Link to your Ghost18 profile:	Lien vers ton profil Ghost18 :	あなたの Ghost18 プロフィールへのリンク：
 // Abfragebremse für fremde Ghost18Profile
 Du hast in kurzer Zeit sehr viele Profile geöffnet. Bitte versuche es in ein paar Minuten noch einmal – Profile deiner Freunde und deines Paares gehen weiterhin.	You opened a lot of profiles in a short time. Please try again in a few minutes – profiles of your friends and your partner still work.	Tu as ouvert beaucoup de profils en peu de temps. Réessaie dans quelques minutes – les profils de tes ami·es et de ton/ta partenaire restent accessibles.	短時間に多くのプロフィールを開きました。数分後にもう一度お試しください – 友達やパートナーのプロフィールは引き続き表示できます。
->>>>>>> origin/main
