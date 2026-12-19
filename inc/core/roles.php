@@ -444,8 +444,10 @@ function roles_assign_why(array $actor, array $target, array $role, array $ctx =
     $owner = roles_owner_id();
     if (role_is_super($role)) {
         if ((int)$target['id'] === $owner) return 'Die Besitzerin steht über SuperAdmin – die Rolle braucht sie nicht.';
-        if (($ctx['via'] ?? 'web') !== 'web') return 'SuperAdmin vergibt die Besitzerin nur in der Zentrale – nie über App, API oder Bot.';
-        if (empty($ctx['stepup'])) return 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).';
+        if (!roles_ctx_terminal($ctx)) {
+            if (($ctx['via'] ?? 'web') !== 'web') return 'SuperAdmin vergibt die Besitzerin nur in der Zentrale (oder root im Terminal: ghostnode superadmin) – nie über App, API oder Bot.';
+            if (empty($ctx['stepup'])) return 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).';
+        }
     }
     if (((int)$role['is_system'] === 1) && $owner > 0 && (int)$target['id'] < $owner) return 'Das würde die Besitzerin der Webseite ändern – nicht erlaubt.';
     // 🔞 Darkroom: eine Rolle mit einem Recht, das nur die Besitzerin vergibt, vergibt auch nur sie (sonst könnte jede/r mit „Rollen verwalten“ es verteilen)
@@ -794,7 +796,14 @@ function roles_move(array $actor, int $rid, int $dir): int {
 
 // ---------------------------------------------------------------- Mitglieder
 
-/** Rolle vergeben. $ctx = ['via' => 'web'|'api'|'app'|'bot', 'stepup' => bool (frische Bestätigung, nur Zentrale)] */
+/**
+ * Terminal (root, „ghostnode superadmin …“ → tools/superadmin.php): Besitzerin 2026-12-19 „SuperAdmin vergeben/entziehen: 2FA bleibt Pflicht –
+ * via Terminal frei“ – Konsolenzugang = Besitz. Gilt NUR im PHP-CLI (nie über eine Web-Anfrage, auch wenn ein Aufruf 'terminal' übergäbe).
+ * Alle übrigen Regeln (nur die Besitzerin verwaltet SuperAdmin, nie an die Besitzerin, letzter aktiver Admin …) bleiben.
+ */
+function roles_ctx_terminal(array $ctx): bool { return ($ctx['via'] ?? '') === 'terminal' && PHP_SAPI === 'cli'; }
+
+/** Rolle vergeben. $ctx = ['via' => 'web'|'api'|'app'|'bot'|'terminal' (nur CLI), 'stepup' => bool (frische Bestätigung, nur Zentrale)] */
 function roles_assign(array $actor, int $uid, int $rid, array $ctx = []): string {
     $r = role_row($rid); $t = user_load($uid);
     if (!$r || !$t) throw new RoleDenied('Konto oder Rolle nicht gefunden.');
@@ -803,7 +812,7 @@ function roles_assign(array $actor, int $uid, int $rid, array $ctx = []): string
     $db = site_db();
     $db->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id, added_by) VALUES (?, ?, ?)')->execute([$uid, $rid, (int)$actor['id']]);
     roles_sync_compat($uid);
-    audit('Rolle vergeben', $r['name'] . ' → @' . $t['username'], role_is_super($r) ? 'security' : roles_audit_level($r), $actor);
+    audit('Rolle vergeben', $r['name'] . ' → @' . $t['username'] . (roles_ctx_terminal($ctx) ? ' · über Terminal (root)' : ''), role_is_super($r) ? 'security' : roles_audit_level($r), $actor);
     return 'Rolle „' . $r['name'] . '“ an ' . user_label($t) . ' vergeben.';
 }
 
@@ -819,8 +828,8 @@ function roles_remove(array $actor, int $uid, int $rid, array $ctx = []): string
     $owner = roles_owner_id();
     if ((int)$t['id'] === $owner && (int)$r['is_system']) roles_deny($actor, $what, 'Die Besitzerin behält immer ihre Admin-Rolle.');
     if (!$self && ($w = roles_user_why($actor, $t))) roles_deny($actor, $what, $w);
-    if (role_is_super($r)) {
-        if (($ctx['via'] ?? 'web') !== 'web') roles_deny($actor, $what, 'SuperAdmin entzieht die Besitzerin nur in der Zentrale – nie über App, API oder Bot.');
+    if (role_is_super($r) && !roles_ctx_terminal($ctx)) {
+        if (($ctx['via'] ?? 'web') !== 'web') roles_deny($actor, $what, 'SuperAdmin entzieht die Besitzerin nur in der Zentrale (oder root im Terminal: ghostnode superadmin) – nie über App, API oder Bot.');
         if (empty($ctx['stepup'])) roles_deny($actor, $what, 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).');
     }
     if ($rid === roles_default_id()) throw new RoleDenied('Die Standardrolle kann man niemandem entziehen.');
@@ -832,7 +841,7 @@ function roles_remove(array $actor, int $uid, int $rid, array $ctx = []): string
     site_db()->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, $rid]);
     roles_sync_compat($uid);
     if (!$self && role_permissions($rid, (bool)$r['is_system'])) user_bump_sessions($uid);   // Rechte weg → neu anmelden
-    audit('Rolle entzogen', $r['name'] . ' ← @' . $t['username'], role_is_super($r) ? 'security' : roles_audit_level($r), $actor);
+    audit('Rolle entzogen', $r['name'] . ' ← @' . $t['username'] . (roles_ctx_terminal($ctx) ? ' · über Terminal (root)' : ''), role_is_super($r) ? 'security' : roles_audit_level($r), $actor);
     return 'Rolle „' . $r['name'] . '“ von ' . user_label($t) . ' entfernt.';
 }
 

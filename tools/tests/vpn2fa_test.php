@@ -4,7 +4,7 @@
  * Tests: 🛡 #115 „Generell wo 2FA im Admin ist, soll via VPN übersprungen werden“ (Besitzerin 2026-12-18) – EINE Stelle vpn_2fa_peer() in
  * inc/modules/ghostvpn.php, verwendet von sv_stepup/sv_stepup_ok/sv_stepup_fields (inc/admin/server_tab.php) und twofa_fresh_ok/twofa_floor_reason
  * (inc/core/twofa.php). Eigener Peer → Code übersprungen (Passwort bleibt); fremder/entzogener Peer, fremde IP, CLI, Kopf-Spoofing → nie;
- * Ausnahmen 2FA-Einstellungen + GhostVPN senken → echte 2FA; 🔞-Räume nach Not-Aus nur die Besitzerin über ihr Gerät; Audit. Nur Attrappen.
+ * Ausnahmen 2FA-Einstellungen + GhostVPN senken + RootAdmin/SuperAdmin vergeben/entziehen (Besitzerin 2026-12-19) → echte 2FA; 🔞-Räume nach Not-Aus nur die Besitzerin über ihr Gerät; Audit. Nur Attrappen.
  *   php tools/tests/vpn2fa_test.php                    (SQLite)
  *   php tools/ci/my.php tools/tests/vpn2fa_test.php    (Test-MySQL/MariaDB)
  */
@@ -133,9 +133,28 @@ set_setting('vpn_modus', 'hinweis');
 
 // ---------- überspringbar: früher „echte 2FA“-Stellen ----------
 $reset(); $web($R, '10.77.0.20'); auth_start_session($u($R)); current_user(true); sv_stepup($u($R), $PW, '');
-t(!throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/Passwort und 2FA/'), 'RootAdmin entfernen: GhostVPN ersetzt den Code');
-t(admin_roles_ctx()['stepup'], 'SuperAdmin vergeben/entziehen: GhostVPN ersetzt den Code');
 t(twofa_floor_reason($u($R), 'pma') === '' && twofa_floor_reason($u($R), 'backup') === '', 'fester Boden phpMyAdmin/Backups: GhostVPN ersetzt den Code');
+
+// ---------- Ausnahme (c): RootAdmin/SuperAdmin vergeben/entziehen – Besitzerin 2026-12-19: „2FA bleibt Pflicht – via Terminal frei“ ----------
+t(vpn_2fa_excepted('rootadmin') && vpn_2fa_excepted('superadmin') && !vpn_counts_as_2fa($u($R), 'rootadmin') && !vpn_counts_as_2fa($u($R), 'superadmin'), '(c) rootadmin/superadmin stehen in VPN_2FA_AUSNAHMEN');
+t(throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/GhostVPN ersetzt die 2FA hier nicht/'), '(c) RootAdmin entfernen: allgemeine Bestätigung über VPN reicht nicht');
+$web($O, '10.77.0.22'); auth_start_session($u($O)); current_user(true); $reset(); sv_stepup($u($O), $PW, '');
+t(($_SESSION['sv_stepup']['kind'] ?? '') === 'vpn' && sv_stepup_ok($u($O)) && !admin_roles_ctx()['stepup'], '(c) SuperAdmin (Besitzerin über eigenes VPN): allgemeine Bestätigung zählt nicht');
+$reset();
+t(throws(fn() => sv_stepup($u($O), $PW, '', false, 'superadmin'), '/GhostVPN ersetzt die 2FA hier nicht/') && empty($_SESSION['sv_stepup']), '(c) SuperAdmin: Passwort + eigenes VPN ohne Code → abgelehnt (klare Meldung)');
+$reset();
+t(throws(fn() => sv_stepup($u($O), $PW, '', false, 'rootadmin'), '/GhostVPN ersetzt die 2FA hier nicht/') && empty($_SESSION['sv_stepup']), '(c) RootAdmin: Passwort + eigenes VPN ohne Code → abgelehnt');
+$ff = sv_stepup_fields($u($O), 'superadmin'); $fr = sv_stepup_fields($u($O), 'rootadmin');
+t(!str_contains($ff . $fr, 'GhostVPN-Gerät ersetzt') && str_contains($ff, 'name="code"') && str_contains($fr, 'name="code"'), '(c) Formulare RootAdmin/SuperAdmin über VPN: Code-Feld, kein VPN-Hinweis');
+$reset(); $step = intdiv(time(), 30);
+$m = sv_stepup($u($O), $PW, totp_code($SECRET, $step), false, 'superadmin');
+t(($_SESSION['sv_stepup']['kind'] ?? '') === 'mfa' && admin_roles_ctx()['stepup'] && sv_stepup_ok($u($O), 'rootadmin'), '(c) echte 2FA (Code) über VPN → SuperAdmin/RootAdmin freigeschaltet');
+$web($R, '10.77.0.20'); auth_start_session($u($R)); current_user(true); $reset();
+sv_stepup($u($R), $PW, totp_code($SECRET, $step + 1), false, 'rootadmin');
+t(($_SESSION['sv_stepup']['kind'] ?? '') === 'mfa' && !throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/Passwort und 2FA/'), '(c) RootAdmin entfernen mit echter 2FA → Bestätigung genügt');
+$reset(); $web($R, $PUBLIC); set_setting('totp_last_' . $R, '0'); sv_stepup($u($R), $PW, totp_code($SECRET, $step - 1), false, 'rootadmin');
+t(!throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/Passwort und 2FA/'), '(c) ohne VPN mit echter 2FA → genügt (unverändert)');
+$reset();
 
 // ---------- 🔞-Räume nach Not-Aus freigeben ----------
 require_once __DIR__ . '/../../inc/modules/chat18.php'; ch18_schema();

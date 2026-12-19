@@ -20,9 +20,11 @@
  *     „Pelican admin nicht“). Die Besitzerin ist nie betroffen (Freifahrtschein).
  *  2. Zweiter Faktor im Admin (#115, Besitzerin 2026-12-18: „Generell wo 2FA im Admin ist, soll via VPN übersprungen werden.“): überall, wo die
  *     Zentrale Passwort + 2FA verlangt (sv_stepup/sv_stepup_ok, twofa_fresh_ok/twofa_floor_reason – auch der feste Boden: phpMyAdmin, Backups,
- *     Zugänge/Cloud-Ziele, Dienste, Admin-Geräte, RootAdmin/SuperAdmin, 18+/18++-Vergabe), ersetzt das eigene VPN-Gerät den Code; das Passwort
+ *     Zugänge/Cloud-Ziele, Dienste, Admin-Geräte, 18+/18++-Vergabe), ersetzt das eigene VPN-Gerät den Code; das Passwort
  *     bleibt. EINE Stelle: vpn_2fa_peer()/vpn_counts_as_2fa(). AUSNAHMEN (VPN_2FA_AUSNAHMEN, bleiben Passwort + echte 2FA): 2FA-Einstellungen
- *     (inkl. 2FA-Hebel der Rollen, 2FA-Beweis der Anmeldung) und GhostVPN selbst (Wand senken, Modus herunterstufen, Geräte anderer Konten).
+ *     (inkl. 2FA-Hebel der Rollen, 2FA-Beweis der Anmeldung), GhostVPN selbst (Wand senken, Modus herunterstufen, Geräte anderer Konten) und
+ *     RootAdmin ernennen/entfernen sowie SuperAdmin vergeben/entziehen (Besitzerin 2026-12-19: „2FA bleibt Pflicht – via Terminal frei“:
+ *     ghostnode rootadmin … / ghostnode superadmin … als root ohne 2FA, Konsolenzugang = Besitz).
  *     🔞-Räume nach Not-Aus freigeben: nur die Besitzerin, nur über ihr eigenes Gerät, dann ohne weitere Abfrage. Der Login selbst bleibt
  *     unverändert; die Admin-App (Edge/Admin-API, Dienst-Konten) bleibt ohne Wand.
  *  3. Notfall „🛡 VPN-Wand ausschalten (3FA)“: ohne VPN nur die Besitzerin mit Passwort + TOTP + dritter Faktor (heute: Einmal-Notfallcode von
@@ -205,6 +207,8 @@ function vpn_peers_of(int $uid): array {
 const VPN_2FA_AUSNAHMEN = [
     '2fa' => '2FA-Einstellungen (2FA ab-/einschalten, Passkeys/Wiederherstellung, 2FA-Hebel der Rollen, 2FA-Beweis der Anmeldung)',
     'vpn' => 'GhostVPN selbst (Wand senken/abschalten, Modus herunterstufen, Geräte anderer Konten verwalten)',
+    'rootadmin' => 'RootAdmin ernennen oder entfernen (Besitzerin 2026-12-19: in der Zentrale immer echte 2FA; ohne 2FA nur im Terminal: ghostnode rootadmin)',
+    'superadmin' => 'SuperAdmin vergeben oder entziehen (Besitzerin 2026-12-19: in der Zentrale immer echte 2FA; ohne 2FA nur im Terminal)',
 ];
 /** Bereich aus dem Aufruf: true (alte Aufrufe „echte 2FA“) → '2fa' (fail closed), false/'' → allgemein */
 function vpn_2fa_scope(string|bool $scope): string { return $scope === true ? '2fa' : ($scope === false ? '' : $scope); }

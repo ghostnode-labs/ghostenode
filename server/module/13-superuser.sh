@@ -97,4 +97,33 @@ su_owner_cmd() {   # su_owner_cmd NAME|--entfernen|'' JA(0|1)
     logger -t ghostnode "Besitzerin eingetragen: $name" 2>/dev/null || true
     ok "„$name“ ist als Besitzerin eingetragen – darf alles, was RootAdmins dürfen (die Webseite prüft zusätzlich, dass dieses Konto die Besitzerin ist)."
 }
+# 👑 SuperAdmin (Rolle der Webseite) im Terminal – Besitzerin 2026-12-19: „RootAdmin/SuperAdmin vergeben/entziehen: 2FA bleibt Pflicht – via
+# Terminal frei.“ In der Zentrale immer Passwort + echte 2FA (GhostVPN ersetzt sie dort nie); hier als root ohne 2FA (Konsolenzugang = Besitz).
+# Die Webseite prüft alles Übrige selbst (tools/superadmin.php → roles_assign/roles_remove mit Kontext „terminal“, nur im PHP-CLI): handelt im
+# Namen der Besitzerin, nie an die Besitzerin, letzter aktiver Admin bleibt, Audit „über Terminal (root)“. Namen prüft su_py ok (nie „-…“).
+sa_web() { (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/superadmin.php" "$@"); }   # Tests ersetzen die Funktion
+cmd_superadmin() {   # ghostnode superadmin [list|add @name|-d @name]
+    local sub name a pos=()
+    for a in "${ARGS[@]}"; do case "$a" in --yes|-y) ;; *) pos+=("$a") ;; esac; done
+    sub=${pos[0]:-list}; name=${pos[1]:-}; name=${name#@}
+    [ -f "$WEB_DIR/tools/superadmin.php" ] || die "tools/superadmin.php fehlt – zuerst: ghostnode update"
+    case "$sub" in
+        list|-l|liste)
+            local l; l=$(sa_web list) || die "SuperAdmin-Liste nicht lesbar (Grund oben)."
+            if [ -n "$(printf '%s\n' "$l" | grep -v '^#')" ]; then ok "SuperAdmin (Rolle der Webseite):"; printf '%s\n' "$l" | grep -v '^#' | sed 's/\t/  /; s/^/    /'
+            else ok "Keine SuperAdmins. Vergeben: ghostnode superadmin add @name"; fi
+            printf '%s\n' "$l" | grep '^#' | sed 's/^# /    /' || true ;;
+        add|neu|vergeben|+)
+            [ -n "$name" ] || die "Aufruf: ghostnode superadmin add @name"
+            su_py ok "$name" || die "Ungültiger Benutzername: $name (3–32 Zeichen: Buchstaben, Ziffern, _ . -; nicht mit . oder - am Anfang)"
+            sa_web add "$name" || die "SuperAdmin nicht vergeben (Grund oben)."
+            logger -t ghostnode "SuperAdmin vergeben (Terminal): $name" 2>/dev/null || true ;;
+        -d|--del|entziehen|entfernen|weg)
+            [ -n "$name" ] || die "Aufruf: ghostnode superadmin -d @name"
+            su_py ok "$name" || die "Ungültiger Benutzername: $name (3–32 Zeichen: Buchstaben, Ziffern, _ . -; nicht mit . oder - am Anfang)"
+            sa_web del "$name" || die "SuperAdmin nicht entzogen (Grund oben)."
+            logger -t ghostnode "SuperAdmin entzogen (Terminal): $name" 2>/dev/null || true ;;
+        *) die "Aufruf: ghostnode superadmin [list|add @name|-d @name]" ;;
+    esac
+}
 # <<< gn-superuser

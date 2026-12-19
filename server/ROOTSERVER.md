@@ -311,10 +311,22 @@ ghostnode vpn remove --ja                                        # abschalten (S
 - **Wand (Zentrale, nur die Besitzerin):** `aus` / `Hinweis` (Standard – niemand sperrt sich aus) / `Pflicht`. „Pflicht“ und das Senken der Wand
   nur über ihr eigenes Gerät + Passwort + echte 2FA. Die Besitzerin ist nie ausgesperrt; GhostServers (Pelican, Admin-Abgleich durch root) und
   Anmeldungen bei Diensten (`oauth.php`) sind nicht betroffen.
-- **VPN statt 2FA-Code:** Über das eigene Gerät genügt beim Bestätigen in der Zentrale das Passwort. **Ausnahmen** (immer Passwort + echte 2FA):
-  RootAdmin/SuperAdmin vergeben/entziehen, GhostVPN-Geräte und -Schalter, 2FA-Einstellungen und der feste Boden (phpMyAdmin, Backups,
-  Cloud-Zugänge, Dienste, Admin-Geräte).
-  Manuelle Vergabe von Verified 18+ und 18++: Passwort + 2FA **oder** eigenes GhostVPN-Gerät. Der Login selbst bleibt unverändert.
+- **VPN statt 2FA-Code (#115):** Über das eigene Gerät genügt beim Bestätigen in der Zentrale das Passwort – überall im Admin, wo sonst
+  Passwort + 2FA verlangt wird (auch der feste Boden: phpMyAdmin, Backups, Cloud-Zugänge, Dienste, Admin-Geräte; manuelle Vergabe von
+  Verified 18+ und 18++). Der Login selbst bleibt unverändert. Eine Stelle: `vpn_2fa_peer()`, Ausnahmen in `VPN_2FA_AUSNAHMEN`
+  (`inc/modules/ghostvpn.php`) – dort zeigt das Formular immer das Code-Feld:
+
+  | Bereich | Zentrale | Terminal (root) |
+  |---|---|---|
+  | Admin allgemein (Server-Aufträge, fester Boden, 18+-Vergabe …) | Passwort + eigenes Gerät **oder** Passwort + 2FA | – |
+  | 2FA-Einstellungen (inkl. 2FA-Hebel, 2FA-Beweis der Anmeldung) | nur Passwort + echte 2FA | – |
+  | GhostVPN senken / Geräte anderer Konten | nur Passwort + echte 2FA | `ghostnode vpn …` |
+  | RootAdmin ernennen/entfernen | nur Passwort + echte 2FA | frei: `ghostnode rootadmin @name` / `-d @name` |
+  | SuperAdmin vergeben/entziehen (nur Besitzerin) | nur Passwort + echte 2FA | frei: `ghostnode superadmin add @name` / `-d @name` |
+  | 🔞 *** nach Not-Aus freigeben | nur Besitzerin, nur eigenes Gerät, dann ohne Abfrage | – |
+
+  Besitzerin 2026-12-19: „RootAdmin/SuperAdmin vergeben/entziehen: 2FA bleibt Pflicht – via Terminal frei“ (Konsolenzugang = Besitz).
+  „Echte 2FA“ = Code aus der Authenticator-App, Passkey oder Sicherheitsschlüssel (Wiederherstellungscodes zählen nie).
 - **Notfall „🛡 VPN-Wand ausschalten (3FA)“:** wenn das VPN nicht geht – nur die Besitzerin, Passwort + Code aus der Authenticator-App +
   Einmal-Notfallcode (`ghostnode vpn notfallcode`). Höchstens 3 Fehlversuche je Stunde, dann 1 h gesperrt; jede Nutzung im Audit und per Mail;
   die Wand geht nach der Notfall-Dauer (Standard 24 h) von selbst wieder an. Später: Passkey/YubiKey Bio mit Fingerabdruck als dritter Faktor.
@@ -1705,6 +1717,12 @@ wer selbst gerade durchs Tor dürfte. Eigene Domains (Haupt-, Zweit-Domain, Dien
 `… besitzerin --entfernen`). Danach gilt sie für den Agent wie ein RootAdmin (auch ohne RootAdmin-Liste; Freigabe-Geräte gelten genauso), für die Webseite
 nur, wenn das Konto mit diesem Namen wirklich die Besitzerin ist. Die Zentrale kann diese Datei nie schreiben. Dienste-Aufträge nimmt der Agent nur von
 RootAdmins/der eingetragenen Besitzerin an – nie mit Server-Code oder der Freigabe eines normalen Admins.
+
+**👑 SuperAdmin im Terminal:** `ghostnode superadmin [list|add @name|-d @name]` (Alias `superadmins`) vergibt bzw. entzieht die Rolle
+„SuperAdmin“ der Webseite ohne 2FA (in der Zentrale: nur die Besitzerin, immer Passwort + echte 2FA, GhostVPN zählt dort nicht). Läuft als
+Web-Benutzer über `tools/superadmin.php` (nur CLI, `tools/` per `.htaccess` gesperrt) mit der vorhandenen Rollen-Logik im Namen der Besitzerin:
+die Besitzerin bekommt die Rolle nie (sie steht darüber), „mindestens ein aktiver Administrator“ bleibt, Audit „Rolle vergeben/entzogen … · über
+Terminal (root)“ plus Syslog (`logger -t ghostnode`). Namen wie bei `ghostnode rootadmin` (nie mit `-` oder `.` am Anfang).
 
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 

@@ -14,7 +14,7 @@ const ROLES_ADMIN_ACTIONS = ['rl_create' => 'roles.manage', 'rl_save' => 'roles.
     'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage', 'tf_role' => 'roles.manage', 'tf_perms' => 'roles.manage', 'tf_idle' => 'roles.manage', 'tf_lock' => 'roles.manage'];
 
 /** Kontext für SuperAdmin: nur Zentrale (Web) und mit frischer Bestätigung (Passwort + 2FA, sv_stepup_ok aus server_tab.php) */
-function admin_roles_ctx(): array { return ['via' => 'web', 'stepup' => function_exists('sv_stepup_ok') && sv_stepup_ok(null, 'superadmin')]; }   // 🛡 #115: Passwort + 2FA oder eigenes GhostVPN-Gerät
+function admin_roles_ctx(): array { return ['via' => 'web', 'stepup' => function_exists('sv_stepup_ok') && sv_stepup_ok(null, 'superadmin')]; }   // 🛡 Besitzerin 2026-12-19: immer echte 2FA (GhostVPN zählt hier nicht; Terminal: ghostnode superadmin)
 
 function admin_roles_post(string $act, array $in): string {
     $me = current_user();
@@ -82,7 +82,7 @@ function admin_roles_post(string $act, array $in): string {
         case 'rl_stepup':
             $back($rid, 'members');
             if (!roles_is_owner($me)) throw new InvalidArgumentException('Nur die Besitzerin bestätigt für SuperAdmin.');
-            return sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']), 'superadmin');   // 🛡 #115: eigenes GhostVPN-Gerät ersetzt den Code
+            return sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']), 'superadmin');   // 🛡 Besitzerin 2026-12-19: echte 2FA Pflicht – GhostVPN ersetzt den Code hier nie
         case 'tf_role':   // 🔐 2FA-Hebel je Rolle – nur die Besitzerin, frisch bestätigt; Senken mit Geräte-Freigabe (inc/core/twofa.php)
             $_POST['back_q'] = 'role=' . $rid;
             return twofa_request($me, 'rolle ' . $rid . ' ' . preg_replace('/[^a-z]/', '', (string)($in['mode'] ?? '')));
@@ -442,7 +442,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
             echo '</details>';
         }
         if (role_is_super($r) && $owner && !$ctx['stepup']) {
-            echo rl_form('rl_stepup', '<p class="rl-note">Zum Vergeben oder Entziehen von SuperAdmin bitte erneut mit Passwort und 2FA bestätigen (gilt 5 Minuten):</p>' . sv_stepup_fields($me, 'superadmin') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>', ['id' => $id], 'rl-stepup');
+            echo rl_form('rl_stepup', '<p class="rl-note">Zum Vergeben oder Entziehen von SuperAdmin bitte erneut mit Passwort und 2FA bestätigen (Code, Passkey oder Sicherheitsschlüssel – GhostVPN zählt hier nicht; gilt 5 Minuten). Ohne 2FA nur als root im Terminal: <code>ghostnode superadmin</code></p>' . sv_stepup_fields($me, 'superadmin') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>', ['id' => $id], 'rl-stepup');
         }
         if ($k !== 'verwaltet' && !$ro && ($k !== 'normal' || true)) {
             $cands = [];

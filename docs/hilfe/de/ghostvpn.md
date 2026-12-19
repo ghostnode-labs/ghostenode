@@ -9,8 +9,21 @@ Import in die Hilfe: Zentrale → 📚 Hilfe-Wiki → Import (Datei `docs/hilfe/
 ## Was bringt es?
 
 - **Wand:** Stellt die Besitzerin den Schalter auf „Pflicht“, gelten RootAdmin- und SuperAdmin-Rechte nur, wenn du über **dein eigenes** GhostVPN-Gerät verbunden bist. Ohne VPN bist du dann normaler Admin. Die Besitzerin ist nie ausgesperrt; GhostServers (Gameserver-Panel) ist nicht betroffen.
-- **VPN statt 2FA-Code:** Über dein eigenes Gerät genügt beim Bestätigen in der Zentrale dein Passwort – das Gerät zählt als zweiter Faktor.
-- **Ausnahmen (immer Passwort + Code/Passkey):** RootAdmin oder SuperAdmin vergeben/entziehen, GhostVPN-Geräte entziehen und den Schalter bedienen, deine 2FA-Einstellungen, phpMyAdmin, Backups, Cloud-Zugänge, Dienste und Admin-Geräte. Die Anmeldung selbst bleibt unverändert.
+- **VPN statt 2FA-Code:** Über dein eigenes Gerät genügt beim Bestätigen in der Zentrale dein Passwort – das Gerät zählt als zweiter Faktor. Das gilt überall im Admin, wo sonst Passwort + 2FA verlangt wird (auch phpMyAdmin, Backups, Cloud-Zugänge, Dienste und Admin-Geräte). Die Anmeldung selbst bleibt unverändert.
+- **Ausnahmen (immer Passwort + echte 2FA – Code, Passkey oder Sicherheitsschlüssel):** siehe Tabelle. Dort zeigt das Formular das Code-Feld, auch wenn du über GhostVPN verbunden bist.
+
+## Was GhostVPN statt 2FA erlaubt
+
+| Bereich | In der Zentrale | Im Terminal (root auf dem Server) |
+|---|---|---|
+| Fast alles im Admin (Server-Aufträge, phpMyAdmin, Backups, Cloud-Zugänge, Dienste, Admin-Geräte, 18+-Vergabe …) | Passwort + eigenes GhostVPN-Gerät **oder** Passwort + 2FA | – |
+| 2FA-Einstellungen (2FA an/aus, Passkeys, Wiederherstellung, 2FA-Hebel der Rollen) | nur Passwort + echte 2FA | – |
+| GhostVPN senken (Wand aus, Modus herunterstufen) und Geräte anderer Konten entziehen | nur Passwort + echte 2FA | `ghostnode vpn …` |
+| RootAdmin ernennen oder entfernen | nur Passwort + echte 2FA | ohne 2FA: `ghostnode rootadmin @name` / `ghostnode rootadmin -d @name` |
+| SuperAdmin vergeben oder entziehen (nur die Besitzerin) | nur Passwort + echte 2FA | ohne 2FA: `ghostnode superadmin add @name` / `ghostnode superadmin -d @name` |
+| 🔞 *** nach Not-Aus wieder freigeben | nur die Besitzerin, nur über ihr eigenes GhostVPN-Gerät – dann ohne weitere Abfrage | – |
+
+Im Terminal geht es ohne 2FA, weil Zugang zur Server-Konsole selbst der Besitz-Nachweis ist. SuperAdmin-Änderungen aus dem Terminal stehen im Audit-Log der Webseite („über Terminal (root)“).
 
 ## Gerät einrichten
 

@@ -68,6 +68,42 @@ o=$(run besitzerin --entfernen --yes); case "$o" in *"ausgetragen"*"rc=0"*) t 1 
 grep -q "superuser', 'add', arg\]" "$RSRC" && grep -q "superuser', '-d', arg\]" "$RSRC" && ! grep -q "'superuser', 'besitzerin'" "$RSRC"; t $(( $? == 0 )) "Agent ruft nie „superuser besitzerin“ auf (nur add/-d mit geprüftem Namen)"
 grep -qF 'rootadmin [@name|add @name|-d @name [--force]|list]' "$RSRC"; t $(( $? == 0 )) "Hilfe nennt add und --force"
 
+# ---- 👑 SuperAdmin im Terminal (Besitzerin 2026-12-19: „2FA bleibt Pflicht – via Terminal frei“): cmd_superadmin → tools/superadmin.php
+grep -q '^cmd_superadmin() {' "$BLK" && grep -q '^sa_web() {' "$BLK"; t $(( $? == 0 )) "cmd_superadmin + sa_web im Block gn-superuser"
+WEB_DIR=$T/web; mkdir -p "$WEB_DIR/tools"; : > "$WEB_DIR/tools/superadmin.php"
+sarun() {   # sarun ARG… → Ausgabe + „rc=N“; sa_web nachgebildet (gibt die Argumente aus, Rückgabe über SA_RC)
+    ( set -Eeuo pipefail
+      ok() { echo "OK $*"; }; die() { echo "DIE $*"; exit 1; }; warn() { echo "WARN $*"; }; logger() { echo "LOG $*"; }
+      chown() { :; }; sso_cmd() { echo "SYNC ${ARGS[*]}"; }
+      . "$BLK"
+      sa_web() { echo "WEB $*" >&2; [ "$1" = list ] && printf 'anna\taktiv\nbert\tinaktiv\n# Besitzerin: mama (steht über SuperAdmin)\n'; return "${SA_RC:-0}"; }
+      ARGS=("$@"); cmd_superadmin ) 2>&1
+    echo "rc=$?"
+}
+o=$(sarun); case "$o" in *"WEB list"*"OK SuperAdmin (Rolle der Webseite):"*"anna  aktiv"*"bert  inaktiv"*"Besitzerin: mama"*"rc=0"*) t 1 "" ;; *) t 0 "superadmin ohne Unterbefehl = list ($o)" ;; esac
+o=$(sarun add @Anna); case "$o" in *"WEB add Anna"*"LOG -t ghostnode SuperAdmin vergeben (Terminal): Anna"*"rc=0"*) t 1 "" ;; *) t 0 "superadmin add @Anna → Webseite „add Anna“ ($o)" ;; esac
+o=$(sarun -d @bert); case "$o" in *"WEB del bert"*"LOG -t ghostnode SuperAdmin entzogen (Terminal): bert"*"rc=0"*) t 1 "" ;; *) t 0 "superadmin -d @bert → Webseite „del bert“ ($o)" ;; esac
+o=$(sarun entziehen bert --yes); case "$o" in *"WEB del bert"*"rc=0"*) t 1 "" ;; *) t 0 "superadmin entziehen bert --yes ($o)" ;; esac
+o=$(SA_RC=1 sarun add bert); case "$o" in *"DIE SuperAdmin nicht vergeben (Grund oben)."*"rc=1"*) t 1 "" ;; *) t 0 "Webseite lehnt ab → Fehler, kein Log ($o)" ;; esac
+case "$o" in *"LOG "*) t 0 "abgelehnt → kein Log-Eintrag" ;; *) t 1 "" ;; esac
+o=$(sarun add); case "$o" in *"DIE Aufruf: ghostnode superadmin add @name"*"rc=1"*) t 1 "" ;; *) t 0 "add ohne Namen ($o)" ;; esac
+o=$(sarun -d); case "$o" in *"DIE Aufruf: ghostnode superadmin -d @name"*"rc=1"*) t 1 "" ;; *) t 0 "-d ohne Namen ($o)" ;; esac
+for bad in "a" "-dx" ".abc" "--force" "x;reboot" 'a$(id)' "ab/c"; do
+    o=$(sarun add "$bad"); case "$o" in *"DIE Ungültiger Benutzername"*"rc=1"*) t 1 "" ;; *) t 0 "superadmin: ungültiger Name abgelehnt: $bad ($o)" ;; esac
+    case "$o" in *"WEB "*) t 0 "ungültiger Name erreicht nie die Webseite: $bad" ;; *) t 1 "" ;; esac
+done
+o=$(sarun foo); case "$o" in *"DIE Aufruf: ghostnode superadmin [list|add @name|-d @name]"*"rc=1"*) t 1 "" ;; *) t 0 "unbekannter Unterbefehl ($o)" ;; esac
+rm -f "$WEB_DIR/tools/superadmin.php"; o=$(sarun list); case "$o" in *"DIE tools/superadmin.php fehlt"*"rc=1"*) t 1 "" ;; *) t 0 "Werkzeug fehlt → Hinweis „ghostnode update“ ($o)" ;; esac
+rfunc() { awk -v n="$1" 'index($0, n "() {") == 1 { on = 1 } on { print } on && $0 == "}" { on = 0 }' "$RSRC"; }   # wie root_func, aber aus der Datei
+f_sa=$(rfunc cmd_superadmin); t $(( ${#f_sa} > 500 )) "cmd_superadmin im Quelltext gefunden"
+case "$f_sa" in *otp*|*2fa*|*2FA*|*"read -r"*) t 0 "cmd_superadmin fragt nie nach 2FA/Code (Terminal frei)" ;; *) t 1 "" ;; esac
+f_sw=$(rfunc sa_web); case "$f_sw" in *'runuser -u "$APP_USER" -- php "$WEB_DIR/tools/superadmin.php"'*) t 1 "" ;; *) t 0 "sa_web: als Web-Benutzer (nie root-PHP)" ;; esac
+grep -q 'superadmin|superadmins) \[ -f "$CONF" \] || die .*want web || die .*cmd_superadmin ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode superadmin“ (Alias superadmins) verdrahtet, nur mit Webseite"
+grep -q '\[ "$CMD" = superadmin \] || \[ "$CMD" = superadmins \] || die "Unbekannte Option' "$RSRC"; t $(( $? == 0 )) "Optionen: superadmin nimmt @name/-d an"
+grep -qF 'superadmin [list|add @name|-d @name]' "$RSRC"; t $(( $? == 0 )) "Hilfe nennt ghostnode superadmin"
+grep -qF 'rootadmin superuser superadmin avatare' "$RSRC" && grep -qF 'COMPREPLY=($(compgen -W "list add -d" -- "$cur"))' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung: superadmin + list/add/-d"
+grep -q "if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }" "$HERE/../superadmin.php" && grep -qx 'Require all denied' "$HERE/../.htaccess"; t $(( $? == 0 )) "tools/superadmin.php: nur CLI, tools/ per .htaccess gesperrt"
+
 # ---- Agent: superuser_add / superuser_del (Python-Teil mit Testpfaden)
 root_agent_body > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"

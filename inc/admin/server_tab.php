@@ -157,7 +157,8 @@ function sv_can_act(?array $u = null): bool {
 /**
  * Frische Bestätigung (5 Minuten)? $scope (🛡 #115, Besitzerin 2026-12-18): Bereich der Prüfung – '' bzw. ein Name wie 'rootadmin', 'zugaenge':
  * eine Bestätigung über das eigene GhostVPN-Gerät (Art „vpn“) zählt, solange die Anfrage noch vom selben Gerät kommt. Ausnahmen
- * (VPN_2FA_AUSNAHMEN: '2fa' = 2FA-Einstellungen, 'vpn' = GhostVPN senken/fremde Geräte; true = '2fa'): nur Passwort + ECHTE 2FA.
+ * (VPN_2FA_AUSNAHMEN: '2fa' = 2FA-Einstellungen, 'vpn' = GhostVPN senken/fremde Geräte, 'rootadmin'/'superadmin' = RootAdmin bzw. SuperAdmin
+ * vergeben/entziehen (Besitzerin 2026-12-19; ohne 2FA nur im Terminal); true = '2fa'): nur Passwort + ECHTE 2FA.
  * Entscheidung an EINER Stelle: vpn_2fa_session_ok() in inc/modules/ghostvpn.php.
  */
 function sv_stepup_ok(?array $u = null, string|bool $scope = ''): bool {
@@ -190,11 +191,14 @@ function sv_stepup(array $u, string $pass, string $code, bool $passkey = false, 
     if ($vpn !== null && sec_satisfied($need, $done, true)) {
         $_SESSION['sv_stepup'] = ['uid' => (int)$full['id'], 'until' => time() + SV_STEPUP_TTL, 'kind' => 'vpn', 'peer' => (string)$vpn['pub']];
         vpn_2fa_audit($full, $vpn, 'Bestätigung in der Zentrale: Passwort + GhostVPN-Gerät' . ($done ? ' + ' . implode(' + ', sec_done_types($done)) : '') . ' · 5 Minuten');
-        return 'Bestätigt über dein GhostVPN-Gerät – gilt 5 Minuten (nicht für 2FA-Einstellungen und zum Senken von GhostVPN: dort Code oder Passkey).';
+        return 'Bestätigt über dein GhostVPN-Gerät – gilt 5 Minuten (nicht für 2FA-Einstellungen, zum Senken von GhostVPN und für RootAdmin/SuperAdmin: dort Code oder Passkey).';
     }
     if (!$okp || !$okc) {
+        // Ausnahme-Bereich über das eigene Gerät ohne Code: klar sagen, dass GhostVPN hier nicht zählt (zählt trotzdem als Fehlversuch – nie still)
+        $vpnHere = $okp && !$okc && !$pkLevel && trim($code) === '' && $done === [] && function_exists('vpn_2fa_excepted') && vpn_2fa_excepted($scope) && vpn_2fa_peer($full) !== null;
         auth_register_fail(); auth_account_fail((string)$full['username'], $full);
         audit('Server: Bestätigung fehlgeschlagen', $okp ? 'zweite Faktoren fehlen/falsch (' . count(sec_done_types($done)) . ' von ' . $need . ')' : 'Passwort falsch', 'security');
+        if ($vpnHere) throw new InvalidArgumentException('GhostVPN ersetzt die 2FA hier nicht – bitte 2FA-Code, Passkey oder Sicherheitsschlüssel. Gilt für: ' . VPN_2FA_AUSNAHMEN[vpn_2fa_scope($scope)]);
         if ($okp && $pkLevel) throw new InvalidArgumentException('Deine 2FA-Stufe „Nur Passkey/Schlüssel“ verlangt Passwort + Passkey oder Sicherheitsschlüssel mit PIN/Biometrie (z. B. Windows Hello) – der Code aus der App zählt hier nicht.');
         throw new InvalidArgumentException($okp && $need > 1 ? 'Deine Sicherheitsstufe verlangt ' . $need . ' verschiedene Faktoren (Code, Passkey, Sicherheitsschlüssel) – bitte alle bestätigen.' : 'Passwort oder 2FA-Code falsch.');
     }
@@ -293,7 +297,10 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
 }
 
 function admin_server_post(string $act, array $in): string {
-    if ($act === 'sv_reauth') { $u = current_user(); if (!$u || !empty($u['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.'); return sv_stepup($u, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok'])); }
+    if ($act === 'sv_reauth') {   // scope 'rootadmin' (Karte 👑 RootAdmin): nur echte 2FA – ein strengerer Bereich aus dem Formular kann nie lockern
+        $u = current_user(); if (!$u || !empty($u['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+        return sv_stepup($u, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']), ($in['scope'] ?? '') === 'rootadmin' ? 'rootadmin' : '');
+    }
     if ($act === 'sv_fw_open') {   // 9.8: Formular „Port freigeben“ → ein Auftrag (auch mehrere Ports, damit ein Server-Code reicht)
         try { $arg = sv_fw_open_arg((string)($in['ports'] ?? ''), (string)($in['proto'] ?? ''), (string)($in['src'] ?? ''), (string)($in['comment'] ?? ''), (array)(sv_status()['firewall']['protected'] ?? [])); }
         catch (InvalidArgumentException $e) { audit('Server: Firewall-Freigabe abgelehnt', mb_substr($e->getMessage(), 0, 160), 'security'); throw $e; }
