@@ -22,6 +22,11 @@ $va = vrc_account($uid);
 $vid = strtolower((string)($va['vrc_id'] ?? ''));
 if (!nx_uid_ok($vid)) $vid = '';
 $msg = ''; $bad = false;
+/** 18+-Protokoll: Details nur ins 18+-Protokoll (log_record_nsfw) – im allgemeinen Audit steht nur „🔞 ***“ */
+function d18_log(string $action, array $me, string $detail = '', string $level = 'info'): void {
+    try { require_once __DIR__ . '/inc/core/logs.php'; log_record_nsfw('18+: ' . $action, ['actor_id' => (int)$me['id'], 'actor' => (string)($me['username'] ?? ''), 'detail' => $detail, 'level' => $level]); }
+    catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+}
 header('Referrer-Policy: same-origin');
 header('Cache-Control: no-store');
 
@@ -32,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (in_array($act, [A94_PRIVATE_ON_ACT, 'private_off'], true)) {
             if ($vid === '') throw new NxError('Erst ein VRChat-Konto verbinden.');
             a94_private_set($vid, $act === A94_PRIVATE_ON_ACT, 'web');
-            audit('18+: Ein-Klick-Privat ' . ($act === A94_PRIVATE_ON_ACT ? 'an' : 'aus'));
+            d18_log('Ein-Klick-Privat ' . ($act === A94_PRIVATE_ON_ACT ? 'an' : 'aus'), $me);
             $msg = $act === A94_PRIVATE_ON_ACT ? '🕶 Privat ist an – 18+ ist auf der Webseite aus, deine Apps übernehmen es in wenigen Minuten.' : 'Privat auf der Webseite beendet (deine Geräte beendest du je Gerät).';
         } elseif ($act === 'az18_set') {
             try { $m = az18_set($me, (string)($_POST['az18_min'] ?? ''), !empty($_POST['az18_ok'])); }
@@ -40,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = $m === 0 ? '⏱ 18+-Auszeit ist aus – du bist selbst verantwortlich, wer an deinen PC geht.' : '⏱ 18+-Auszeit: Sperre nach ' . $m . ' Minuten ohne Aktivität.';
         } elseif ($act === 'export') {
             $bin = a94_seal(a94_collect($uid, $vid), (string)($_POST['pass'] ?? ''));
-            audit('18+: Daten exportiert');
+            d18_log('Daten exportiert', $me);
             header('Content-Type: application/octet-stream');
             header('Content-Disposition: attachment; filename="ghostnode-18plus-' . date('Y-m-d') . '.gn18"');
             header('Content-Length: ' . strlen($bin));
@@ -49,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($act === 'delete') {
             if (empty($_POST['sure']) || mb_strtoupper(trim((string)($_POST['confirm'] ?? ''))) !== 'LÖSCHEN') throw new NxError('Zum Löschen den Haken setzen und „LÖSCHEN“ eintippen.');
             $n = a94_delete($uid, $vid, 'web');
-            audit('18+: alle 18+-Daten gelöscht', implode(', ', array_keys($n)));
+            d18_log('alle 18+-Daten gelöscht', $me, implode(', ', array_keys($n)), 'warn');
             $msg = '🗑 Gelöscht: ' . (array_sum($n) ?: 0) . ' Einträge. NSFW ist aus. Deinen Altersstatus verwaltest du auf „Mein Bereich“.';
         } else throw new NxError('Unbekannte Aktion.');
     } catch (NxError $e) { $msg = '⚠ ' . $e->getMessage(); $bad = true; }
