@@ -304,7 +304,7 @@ t(str_contains($agent, '# >>> gn-claude-agent') && str_contains($agent, "CLAUDE_
   'Agent: feste Claude-Liste, ändernde nur mit approval_check');
 foreach (MCCA_READ_JOBS as $tool => [$act]) t(str_contains($agent, "'" . $act . "'"), 'Agent kennt Lese-Auftrag ' . $act);
 $ht = (string)file_get_contents($ROOT . '/.htaccess');
-t(str_contains($ht, 'RewriteRule ^mcp/(social|server|medien|aktionen)$ mcpconn.php?r=mcp&e=$1 [L]') && str_contains($ht, 'oauth-protected-resource/mcp/(social|server|medien|aktionen)$'), '.htaccess: /mcp/aktionen + Metadaten');
+t(str_contains($ht, 'RewriteRule ^mcp/(social|server|medien|aktionen|mail)$ mcpconn.php?r=mcp&e=$1 [L]') && str_contains($ht, 'oauth-protected-resource/mcp/(social|server|medien|aktionen|mail)$'), '.htaccess: /mcp/aktionen + Metadaten');
 $apiDoc = (string)file_get_contents($ROOT . '/api.php');
 t(str_contains($apiDoc, '/mcp/aktionen') && str_contains($apiDoc, 'status_anfrage') && str_contains($apiDoc, 'Claude kann nie selbst freigeben'), 'api.php#claude: Endpunkt und Aktionen dokumentiert');
 t(!preg_match('/PHP (Fatal|Warning|Notice|Deprecated)/', (string)@file_get_contents($tmp . '/php.log')), 'keine PHP-Warnungen ' . mb_substr((string)@file_get_contents($tmp . '/php.log'), 0, 300));
