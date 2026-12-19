@@ -32,7 +32,7 @@ const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php
  * Sichtbar ist nur, was die Person öffnen darf (page_visible_in_index bzw. das Recht am Eintrag der Leiste).
  */
 const SITENAV_GROUPS = [
-    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@chat', '@social', '@pixel', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'ghostbot.php', 'socialbot.php', 'medien.php', 'furhub.php']],
+    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['community.php', '@chat', '@social', '@pixel', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'ghostbot.php', 'socialbot.php', 'medien.php', 'furhub.php']],
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', 'ghostmovie.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
@@ -56,7 +56,7 @@ const SITENAV_SHORT = [
     'archiv.php' => 'Alle Versionen und Ankündigungen', 'feed.php' => 'Neuigkeiten aus dem Netz', 'calendar.php' => 'Termine und Kalender-Abos', 'countdown.php' => 'Countdowns bis zum Ereignis',
     'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Anleitungen und Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'antrag.php' => 'Tickets und Anträge an das Team', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
     'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'impressum.php' => 'Anbieter, Kontakt, Geltungsbereich', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
-    'transparenz.php' => 'Dienste, Open Source und US-Anbieter',
+    'transparenz.php' => 'Dienste, Open Source und US-Anbieter', 'community.php' => 'Profil, Freunde, Gruppen, Clubs, Events',
     'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'conplan.php' => 'Con-Budget und Planung',
 ];
 
