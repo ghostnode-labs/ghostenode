@@ -562,6 +562,10 @@ function nc_report(array $who, int $id, string $reason, string $category = ''): 
     $prio = ($category === GQ_REPORT_HATE || mb_stripos($reason, GQ_REPORT_HATE_LABEL) === 0) ? 1 : 0;
     if ($prio && mb_stripos($reason, GQ_REPORT_HATE_LABEL) !== 0) $reason = nc_cut(GQ_REPORT_HATE_LABEL . ($reason !== '' ? ' – ' . $reason : ''), 300);
     if ($reason === '') throw new NcError('Bitte kurz den Grund angeben.');
+    if ($prio) {   // Bremse: Vorrang nur ordnet die Warteschlange (blendet nichts zusätzlich aus); wer ihn massenhaft setzt, fällt in die normale Reihenfolge
+        $pc = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE reporter = ? AND prio = 1 AND status = 'open' AND created > ?"); $pc->execute([$who['vrc_id'], time() - 86400]);
+        if ((int)$pc->fetchColumn() >= GQ_PRIO_PER_DAY) $prio = 0;
+    }
     $ex = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE post_id = ? AND reporter = ? AND status = 'open'"); $ex->execute([$id, $who['vrc_id']]);
     if ((int)$ex->fetchColumn()) {
         if ($prio) nc_db()->prepare("UPDATE comm_reports SET prio = 1 WHERE post_id = ? AND reporter = ? AND status = 'open'")->execute([$id, $who['vrc_id']]);

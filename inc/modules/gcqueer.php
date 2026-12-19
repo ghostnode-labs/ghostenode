@@ -11,10 +11,17 @@
  * Fremde bekommen sie nur über gq_view() (Aktion queer_view der angemeldeten Community). Export (me_export) enthält sie, Kontolöschung
  * (gid_forget_user) löscht sie samt Protokoll.
  * Schema nur additiv und idempotent (wie clubs/adult): neue Tabellen + clubs.safe_space, club_events.pride, comm_reports.prio.
+ *
+ * NIE FÖDERIEREN (Prüfung 2026-12-19): gc_queer/gc_queer_log und alles aus gq_*() gehören NIE in ActivityPub (ap.php, inc/modules/activitypub.php,
+ * die GhostCommunity-Föderation), GhostNode-Föderation (fed.php, federation.php), siteapi/webapi/MCP, Bot, Suche, Feeds oder öffentliche Profile –
+ * auch nicht mit Sichtbarkeit „alle Angemeldeten“: das heißt nur Angemeldete DIESER Webseite. Wer föderiert, liest ausschließlich
+ * me_public()/comm_posts.ap. GQ_FEDERATE bleibt false; tools/tests/gcqueer_test.php hält beides fest (Quelltext-Liste + Konstante).
  */
 require_once __DIR__ . '/nexuscomm.php';
 
 const GQ_CONSENT_VER = '1';
+const GQ_FEDERATE = false;   // nie ändern – siehe oben „NIE FÖDERIEREN“
+const GQ_PRIO_PER_DAY = 5;   // Bremse: höchstens so viele offene Vorrang-Meldungen je Person in 24 h, darüber normale Reihenfolge
 const GQ_VIS = ['private' => 'Nur ich', 'friends' => 'Freunde (gegenseitiges Folgen)', 'members' => 'Alle Angemeldeten'];
 const GQ_PRONOUN_HINTS = ['sie/ihr', 'er/ihm', 'dey/denen', 'they/them', 'keine Pronomen – Namen benutzen', 'frag mich'];
 const GQ_CONSENT_TEXT = 'Ich willige ausdrücklich ein, dass GhostNode meine freiwilligen Angaben zu Pronomen und Identität/Orientierung speichert. '
@@ -51,23 +58,38 @@ function gq_vis(string $v): string { return isset(GQ_VIS[$v]) ? $v : 'private'; 
 function gq_row(string $id): ?array { $st = gq_db()->prepare('SELECT * FROM gc_queer WHERE vrc_id = ?'); $st->execute([$id]); return $st->fetch(PDO::FETCH_ASSOC) ?: null; }
 function gq_log(string $id, string $action): void { gq_db()->prepare('INSERT INTO gc_queer_log (vrc_id, action, ver, at) VALUES (?, ?, ?, ?)')->execute([$id, $action, GQ_CONSENT_VER, time()]); }
 
-/** Eigene Angaben + Einwilligungsstand (für das Formular) */
+/** Eigene Angaben + Einwilligungsstand (für das Formular). Liegen Angaben noch unter einer früheren Kennung derselben Person
+ *  (z. B. VRChat getrennt → wieder gn_<Konto>), wandern sie zur aktuellen – sonst ließe sich die Einwilligung nicht mehr widerrufen. */
 function gq_own(array $who): array {
-    $r = gq_row((string)$who['vrc_id']);
+    $id = (string)$who['vrc_id'];
+    if (!gq_row($id) && ($uid = (int)($who['_gid'] ?? 0)) > 0) gq_adopt($uid, $id);
+    $r = gq_row($id);
     return ['consent' => (bool)$r, 'consent_at' => (int)($r['consent_at'] ?? 0), 'pronouns' => (string)($r['pronouns'] ?? ''), 'identity' => (string)($r['identity'] ?? ''),
         'vis_pronouns' => gq_vis((string)($r['vis_pronouns'] ?? '')), 'vis_identity' => gq_vis((string)($r['vis_identity'] ?? '')),
         'consent_text' => GQ_CONSENT_TEXT, 'hints' => GQ_PRONOUN_HINTS, 'visibility' => GQ_VIS];
 }
-/** Einwilligung erteilen (legt leere Zeile an, privat) oder widerrufen (löscht Angaben sofort) */
+function gq_adopt(int $uid, string $cur): void {
+    $db = gq_db();
+    foreach (gq_ids($uid) as $old) {
+        if ($old === $cur || !gq_row($old)) continue;
+        $db->prepare('UPDATE gc_queer SET vrc_id = ? WHERE vrc_id = ?')->execute([$cur, $old]);
+        $db->prepare('UPDATE gc_queer_log SET vrc_id = ? WHERE vrc_id = ?')->execute([$cur, $old]);
+        return;
+    }
+}
+/** Einwilligung erteilen (legt leere Zeile an, privat) oder widerrufen (löscht Angaben sofort – unter ALLEN Kennungen der Person) */
 function gq_consent(array $who, bool $on): array {
     $id = (string)$who['vrc_id']; $db = gq_db();
     $has = gq_row($id) !== null;
     if ($on && !$has) {
-        $db->prepare("INSERT INTO gc_queer (vrc_id, pronouns, identity, vis_pronouns, vis_identity, consent_at, consent_ver, updated) VALUES (?, '', '', 'private', 'private', ?, ?, ?)")->execute([$id, time(), GQ_CONSENT_VER, time()]);
-        gq_log($id, 'grant');
-    } elseif (!$on && $has) {
-        $db->prepare('DELETE FROM gc_queer WHERE vrc_id = ?')->execute([$id]);
-        gq_log($id, 'revoke');
+        $st = $db->prepare("INSERT OR IGNORE INTO gc_queer (vrc_id, pronouns, identity, vis_pronouns, vis_identity, consent_at, consent_ver, updated) VALUES (?, '', '', 'private', 'private', ?, ?, ?)");
+        $st->execute([$id, time(), GQ_CONSENT_VER, time()]);
+        if ($st->rowCount()) gq_log($id, 'grant');
+    } elseif (!$on) {
+        $ids = ($uid = (int)($who['_gid'] ?? 0)) > 0 ? array_values(array_unique(array_merge([$id], gq_ids($uid)))) : [$id];
+        $gone = 0;
+        foreach ($ids as $x) { $st = $db->prepare('DELETE FROM gc_queer WHERE vrc_id = ?'); $st->execute([$x]); $gone += $st->rowCount(); }
+        if ($gone || $has) gq_log($id, 'revoke');
     }
     return ['queer' => gq_own($who), 'msg' => $on ? 'Einwilligung gespeichert.' : 'Einwilligung widerrufen – deine Angaben sind gelöscht.'];
 }
@@ -92,7 +114,7 @@ function gq_view(array $who, string $target): array {
     if ($target === '' || $target === $me) return ['target' => $me, 'pronouns' => (string)(gq_row($me)['pronouns'] ?? ''), 'identity' => (string)(gq_row($me)['identity'] ?? '')];
     $out = ['target' => $target, 'pronouns' => '', 'identity' => ''];
     $r = gq_row($target);
-    if (!$r || gq_blocked_either($me, $target)) return $out;
+    if (!$r || gq_blocked_either($me, $target) || !gq_current_owner($target)) return $out;   // veraltete Kennung (VRChat getrennt, Konto inaktiv) → nichts
     $friend = null;
     foreach (['pronouns' => 'vis_pronouns', 'identity' => 'vis_identity'] as $f => $v) {
         $vis = gq_vis((string)$r[$v]);
@@ -101,10 +123,38 @@ function gq_view(array $who, string $target): array {
     return $out;
 }
 
-/** Kennungen eines Kontos: GhostID + (falls verbunden) VRChat-ID */
+/** Ist die Kennung gerade die Community-Kennung eines aktiven Kontos? (sonst: veraltete Zeile, z. B. nach dem Trennen von VRChat) */
+function gq_current_owner(string $id): bool {
+    require_once __DIR__ . '/ghostid.php';
+    try {
+        $uids = ($u = gid_uid_of($id)) > 0 ? [$u] : [];
+        if (!$uids) {
+            if (function_exists('vrc_users_for')) $uids = vrc_users_for($id);
+            $st = nc_db()->prepare('SELECT DISTINCT gn_uid FROM nexus_devices WHERE vrc_id = ? AND gn_uid > 0'); $st->execute([$id]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $g) $uids[] = (int)$g;
+        }
+        foreach (array_unique($uids) as $u) {
+            $a = site_db()->prepare('SELECT active FROM users WHERE id = ?'); $a->execute([(int)$u]); $act = $a->fetchColumn(); $a->closeCursor();
+            if ($act !== false && (int)$act && gid_ident((int)$u)[0] === $id) return true;
+        }
+    } catch (Throwable $e) { error_log('gcqueer owner: ' . get_class($e)); }
+    return false;   // im Zweifel nichts zeigen
+}
+/** Kennungen eines Kontos: GhostID + VRChat-IDs (jetzt verbunden, App-Geräte, zuletzt verbunden) – eine VRChat-ID nur, wenn kein ANDERES Konto daran hängt */
 function gq_ids(int $uid): array {
-    $ids = ['gn_' . $uid];
-    try { $st = nc_db()->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?'); $st->execute([$uid]); foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) if ($v !== '') $ids[] = strtolower((string)$v); } catch (Throwable $e) { /* ohne VRChat-Modul */ }
+    $ids = ['gn_' . $uid]; $cand = [];
+    try {
+        foreach (['SELECT vrc_id FROM accounts WHERE user_id = ?', 'SELECT DISTINCT vrc_id FROM nexus_devices WHERE gn_uid = ?'] as $sql) {
+            try { $st = nc_db()->prepare($sql); $st->execute([$uid]); foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) $cand[] = strtolower(trim((string)$v)); } catch (Throwable $e) { /* ohne VRChat-Modul */ }
+        }
+        $cand[] = strtolower(trim(setting('vrc_last_' . $uid)));
+        foreach (array_unique($cand) as $v) {
+            if ($v === '' || !nx_uid_ok($v)) continue;
+            $others = function_exists('vrc_users_for') ? array_diff(vrc_users_for($v), [$uid]) : [];
+            $st = nc_db()->prepare('SELECT COUNT(*) FROM nexus_devices WHERE vrc_id = ? AND gn_uid > 0 AND gn_uid <> ?'); $st->execute([$v, $uid]);
+            if (!$others && !(int)$st->fetchColumn()) $ids[] = $v;
+        }
+    } catch (Throwable $e) { error_log('gcqueer ids: ' . get_class($e)); }
     return array_values(array_unique($ids));
 }
 function gq_export_user(int $uid): array {

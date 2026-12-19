@@ -7,6 +7,8 @@
  *  - Opt-in je Person (öffentliches Profil + Schalter ap_on), global erst nach Admin-Freigabe (ap_enabled, Standard aus).
  *  - Nur ausdrücklich Öffentliches: Felder, die auf u.php freigegeben sind (me_public()), und Beiträge mit comm_posts.ap = 1.
  *  - Nie 18+: eine einzige Prüfstelle für Beiträge – ap_post_reason() / ap_publishable_post(). Nie nsfw_bio, nie Verified 18+.
+ *  - Nie LGBTQIA+-Angaben (Pronomen/Identität nach Art. 9 DSGVO, eigene Tabellen der GhostCommunity, Konstante GQ_FEDERATE = false) – auch
+ *    nicht bei Sichtbarkeit „alle Angemeldeten“; ein Test der GhostCommunity (LGBTQIA+) bricht ab, sobald Föderations-Code sie liest.
  *  - Keine VRChat-IDs außer dem freigegebenen Profil-Link (und nur mit ap_vrchat_link); IDs in Beitragstexten werden ersetzt.
  *  - Privat / aus / gesperrt → sofort nicht mehr ausliefern (WebFinger 404, Actor 410) und Delete(Actor) an alle Follower.
  *  - Abrufe fremder Server nur über ap_http(): https, Port 443, nur öffentliche IPs (auch nach DNS, IP festgenagelt), 10 s, 1 MB, ≤ 2 Weiterleitungen.

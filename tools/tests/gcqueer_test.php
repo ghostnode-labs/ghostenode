@@ -33,7 +33,7 @@ $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['GcqUse' . $tag]);
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rUse, 'community.use']);
 $PW = 'Test-Passwort-123!';
 $U = [];
-foreach (['ann', 'bob', 'cat', 'dan', 'mod'] as $k) $U[$k] = auth_create('gcq' . $k . $tag, $PW, $rUse, 'Gcq ' . ucfirst($k));
+foreach (['ann', 'bob', 'cat', 'dan', 'mod', 'eve'] as $k) $U[$k] = auth_create('gcq' . $k . $tag, $PW, $rUse, 'Gcq ' . ucfirst($k));
 $user = fn(string $k) => user_load($U[$k]);
 $A = fn(string $k, string $act, array $in = []) => gid_action($user($k), $act, $in);
 $gn = fn(string $k) => 'gn_' . $U[$k];
@@ -86,6 +86,33 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, Fil
 }
 sort($leak);
 t($leak === ['inc/modules/clubs.php', 'inc/modules/gcqueer.php', 'inc/modules/ghostid.php', 'inc/modules/me.php', 'inc/modules/nexuscomm.php', 'inc/modules/rooms.php'], 'nur Community-Kern, Export und Löschung greifen darauf zu – nie siteapi/webapi/MCP/Bot/Suche/Föderation (' . implode(', ', $leak) . ')');
+
+// ---------- nie föderieren (ActivityPub der GhostCommunity, GhostNode-Föderation) ----------
+t(GQ_FEDERATE === false, 'GQ_FEDERATE ist false – LGBTQIA+-Angaben werden nie föderiert');
+$fedSrc = '';
+foreach (['ap.php', 'fed.php', 'inc/modules/activitypub.php', 'inc/modules/federation.php'] as $f) if (is_file($root . '/' . $f)) $fedSrc .= file_get_contents($root . '/' . $f);
+foreach (glob($root . '/inc/modules/*{fed,activitypub,ap_}*.php', GLOB_BRACE) ?: [] as $f) $fedSrc .= file_get_contents($f);
+t($fedSrc !== '' && !preg_match('/gc_queer|gcqueer|\bgq_[a-z_]+\s*\(/', $fedSrc), 'Föderations-Code (ActivityPub/fed) liest nie gc_queer oder gq_*()');
+$calls = [];
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $f) {
+    $p = (string)$f; $rel = substr($p, strlen($root) + 1);
+    if (!str_ends_with($p, '.php') || str_starts_with($rel, '.claude/') || str_starts_with($rel, 'tools/tests/') || str_starts_with($rel, 'data/') || str_starts_with($rel, 'vendor/')) continue;
+    if (preg_match('/\bgq_(view|own|row|export_user|ids|adopt|current_owner)\s*\(/', file_get_contents($p))) $calls[] = $rel;
+}
+sort($calls);
+t($calls === ['inc/modules/gcqueer.php', 'inc/modules/ghostid.php', 'inc/modules/me.php'], 'Lesefunktionen gq_*() nur im Modul, in gid_action und im eigenen Export (' . implode(', ', $calls) . ')');
+
+// ---------- Ansicht als Rolle, veraltete Kennungen ----------
+$pv = $user('eve'); $pv['preview'] = 1;
+t(err(fn() => gid_action($pv, 'queer_consent', ['on' => '1']), '/Ansicht als Rolle/') && !$one($nx, 'SELECT 1 FROM gc_queer WHERE vrc_id = ?', [$gn('eve')]), 'keine Einwilligung während „Ansicht als Rolle“');
+$old = 'usr_' . substr(bin2hex(random_bytes(16)), 0, 8) . '-0000-4000-8000-' . substr(bin2hex(random_bytes(8)), 0, 12);
+$nx->prepare("INSERT INTO gc_queer (vrc_id, pronouns, identity, vis_pronouns, vis_identity, consent_at, consent_ver, updated) VALUES (?, 'alt', ?, 'members', 'members', 1, '1', 1)")->execute([$old, $ID . 'alt']);
+t($A('bob', 'queer_view', ['id' => $old])['queer']['identity'] === '', 'Angaben unter einer Kennung ohne aktuelles Konto (VRChat getrennt) sieht niemand');
+set_setting('vrc_last_' . $U['eve'], $old);
+$q = $A('eve', 'queer_get')['queer'];
+t($q['consent'] === true && $q['identity'] === $ID . 'alt' && !$one($nx, 'SELECT 1 FROM gc_queer WHERE vrc_id = ?', [$old]), 'frühere Kennung derselben Person: Angaben wandern zur aktuellen (Widerruf bleibt möglich)');
+$A('eve', 'queer_consent', ['on' => '0']);
+t(!$one($nx, 'SELECT 1 FROM gc_queer WHERE vrc_id IN (?, ?)', [$old, $gn('eve')]), 'Widerruf löscht unter allen Kennungen');
 
 // ---------- Export und Löschung ----------
 $ex = me_export($user('ann'));
@@ -146,6 +173,10 @@ $A('bob', 'report', ['id' => $p1, 'reason' => 'Spam', 'category' => 'hate_queer'
 t((int)$one($nx, "SELECT prio FROM comm_reports WHERE post_id = ? AND reporter = ?", [$p1, $gn('bob')]) === 1, 'bestehende Meldung wird bei neuem Grund hochgestuft');
 t(err(fn() => $A('bob', 'report', ['id' => $p1, 'reason' => 'Spam']) ) === false, 'doppelte Meldung bleibt harmlos');
 t(err(fn() => $A('cat', 'report', ['id' => $p2, 'reason' => '']), '/Grund/'), 'leerer Grund ohne Kategorie wird abgelehnt');
+$ps = [];
+for ($i = 0; $i < GQ_PRIO_PER_DAY + 1; $i++) { $ps[] = $pid = (int)$A(['ann', 'bob', 'cat', 'eve'][$i % 4], 'post', ['text' => 'Bremse ' . $i . ' ' . $tag])['post']['id']; $A('mod', 'report', ['id' => $pid, 'reason' => '', 'category' => 'hate_queer']); }
+$pr = array_map(fn($x) => (int)$one($nx, 'SELECT prio FROM comm_reports WHERE post_id = ? AND reporter = ?', [$x, $gn('mod')]), $ps);
+t(array_sum($pr) === GQ_PRIO_PER_DAY && end($pr) === 0, 'Bremse: höchstens ' . GQ_PRIO_PER_DAY . ' offene Vorrang-Meldungen je Person und Tag, danach normale Reihenfolge (Meldung bleibt)');
 
 echo "\n$n Tests, $fails fehlgeschlagen ($engine)\n";
 exec('rm -rf ' . escapeshellarg($tmp));

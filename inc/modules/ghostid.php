@@ -253,8 +253,12 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         }
         case 'report': return nc_report($who, (int)($in['id'] ?? 0), (string)($in['reason'] ?? ''), (string)($in['category'] ?? ''));
         case 'queer_get': require_once __DIR__ . '/gcqueer.php'; return ['queer' => gq_own($who)];   // 🏳️‍🌈 eigene freiwillige Angaben (nur die eigenen)
-        case 'queer_consent': require_once __DIR__ . '/gcqueer.php'; return gq_consent($who, $on());
-        case 'queer_save': require_once __DIR__ . '/gcqueer.php'; return gq_save($who, $J('queer'));
+        case 'queer_consent':   // Art.-9-Einwilligung nur in der echten Sitzung der Person – nie in „Ansicht als Rolle“
+            if (!empty($user['preview'])) throw new GidError('Nicht während „Ansicht als Rolle“.');
+            require_once __DIR__ . '/gcqueer.php'; return gq_consent($who, $on());
+        case 'queer_save':
+            if (!empty($user['preview'])) throw new GidError('Nicht während „Ansicht als Rolle“.');
+            require_once __DIR__ . '/gcqueer.php'; return gq_save($who, $J('queer'));
         case 'queer_view':   // fremde Angaben: nur freigegebene Felder, nie bei Blockierung
             require_once __DIR__ . '/gcqueer.php';
             if ($id !== '' && $id !== $who['vrc_id']) gid_need_not_blocked($who, $id);
@@ -416,6 +420,7 @@ function gid_merge(int $uid, string $vid): int {
     $gn = gid_cid($uid); $vid = strtolower($vid);
     if ($uid <= 0 || !nx_uid_ok($vid) || !nx_account($gn)) return 0;
     gid_merge_schema();
+    try { require_once __DIR__ . '/gcqueer.php'; gq_schema(); } catch (Throwable $e) { error_log('gid_merge (queer schema): ' . get_class($e)); }   // DDL VOR der Transaktion (MySQL: CREATE/ALTER beendet sie sonst still)
     $db = nx_db();
     $tables = array_flip(db_tables($db));
     $snap = [];
