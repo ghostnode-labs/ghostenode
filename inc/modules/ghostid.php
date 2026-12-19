@@ -204,6 +204,10 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         require_once __DIR__ . '/community_rooms.php';
         return nw_room_action($who, $act, $in);
     }
+    if (strpos($act, 'fursona') === 0 || strpos($act, 'furry_') === 0) {   // GhostCommunity Furry (inc/modules/furry.php): Fursona, Suche, Cons, Furry-Clubs – nie 18+
+        require_once __DIR__ . '/furry.php';
+        return fy_action($who, $act, $in, (array)$user);
+    }
     if (strpos($act, 'club_') === 0) {
         $sub = substr($act, 5);
         if (!in_array($sub, GID_CLUB_ACTS, true)) throw new GidError('Diese Club-Funktion gibt es in GhostCommunity nicht.');

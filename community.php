@@ -18,7 +18,7 @@ auth_require_setup();
 require_once __DIR__ . '/inc/modules/community.php';
 
 // ---------- Schnittstelle für assets/js/community-app.js ----------
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['gcweb'])) {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['gcweb']) && !isset($_POST['gcfury'])) {
     guard_post('community.use');   // angemeldet, eigene Herkunft + CSRF-Token, Recht – sonst Abbruch
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
@@ -72,6 +72,29 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['gcweb'])) {
     } catch (Throwable $e) { error_log('community.php web profile: ' . $e->getMessage()); $webErr = 'Speichern fehlgeschlagen.'; $webIn = $_POST; }
     $_GET['v'] = 'profile';
 }
+// Furry (Ansicht „Furry“): Fursona speichern, Sichtbarkeit, Ref-Sheet (GhostDrop) – Formular-POST wie gcweb: guard_post() (angemeldet, Herkunft + CSRF),
+// Konto nur aus der Sitzung, Recht community.use, gid_who() lehnt Gesperrte ab (inc/modules/furry.php, nie 18+).
+$fyErr = ''; $fyIn = null;
+const GC_FY_MSG = ['saved' => 'Fursona gespeichert.', 'vis' => 'Sichtbarkeit gespeichert.', 'ref' => 'Ref-Sheet gespeichert.', 'refdel' => 'Ref-Sheet entfernt.'];
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['gcfury'])) {
+    guard_post();
+    $_GET['v'] = 'furry';
+    try {
+        require_once __DIR__ . '/inc/modules/furry.php';
+        if (!$me || !can('community.use')) throw new FyDenied('Dafür fehlt dir das Recht „GhostCommunity“.');
+        if (nw_rate_over('gcfury|' . (int)$me['id'], 30)) throw new FyError('Zu viele Anfragen – kurz warten.');
+        gid_who($me);   // Sperren, Dienst-Konten, Recht
+        $do = (string)$_POST['gcfury']; $code = '';
+        if ($do === 'save') { fy_save($me, ['name' => $_POST['name'] ?? '', 'species' => $_POST['species'] ?? '', 'bio' => $_POST['bio'] ?? '', 'vis' => $_POST['vis'] ?? 'private',
+                'colors' => [$_POST['c1'] ?? '', $_POST['c2'] ?? '', $_POST['c3'] ?? '']]); $code = 'saved'; }
+        elseif ($do === 'vis') { fy_set_vis((int)$me['id'], (string)($_POST['vis'] ?? '')); $code = 'vis'; }
+        elseif ($do === 'ref') { fy_ref_upload($me, is_array($_FILES['ref'] ?? null) ? $_FILES['ref'] : [], client_ip(), !empty($_POST['sfw'])); $code = 'ref'; }
+        elseif ($do === 'refdel') { fy_ref_remove($me); $code = 'refdel'; }
+        else throw new FyError('Unbekannte Aktion.');
+        header('Location: community.php?v=furry&fm=' . $code . '#fursona', true, 303); exit;
+    } catch (FyDenied | FyError | GidError $e) { $fyErr = $e->getMessage(); $fyIn = $_POST;
+    } catch (Throwable $e) { error_log('community.php furry: ' . $e->getMessage()); $fyErr = 'Speichern fehlgeschlagen.'; $fyIn = $_POST; }
+}
 $menu = gc_menu();
 $view = gc_view_id((string)($_GET['v'] ?? ''));
 $cur = $view !== '' ? gc_item($view) : null;
@@ -87,6 +110,7 @@ if ($canUse && $view === 'profile' && is_string($_GET['id'] ?? null) && trim($_G
     try { require_once __DIR__ . '/inc/modules/ghost18share.php'; $xBlock = g18s_community_block_html($me, strtolower(trim(substr($_GET['id'], 0, 80)))); } catch (Throwable $e) { $xBlock = ''; }
     if ($xBlock !== '') { header('Cache-Control: no-store, private'); header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer'); }
 }
+if ($view === 'furry') { header('Cache-Control: no-store, private'); header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer'); }   // Suchanfragen und Fursona-Daten nie zwischenspeichern
 $self = 'community.php';
 $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 $direct = json_encode(gc_direct_data(), $json);
@@ -232,6 +256,122 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
               <?php endforeach; ?>
             </ul>
           </div></div>
+        <?php elseif ($id === 'furry'): /* GhostCommunity Furry (inc/modules/furry.php) – Fursona, Suche, Clubs, Cons; jugendfrei, nie 18+ */
+            $fyOwn = null; $fyRes = null; $fyClubs = []; $fyCons = []; $fyWho = null; $fyShown = ''; $fyOther = null;
+            $fyLinks = []; $fyQ = ['q' => '', 'species' => '', 'color' => ''];
+            require_once __DIR__ . '/inc/modules/furry.php';   // Konstanten (FY_VIS, FY_SEARCH_MAX …) auch für Gäste
+            if ($canUse) {
+                try {
+                    require_once __DIR__ . '/inc/modules/furry.php';
+                    $fyWho = gid_who($me);
+                    $fyOwn = fy_own((int)$me['id']);
+                    $fyClubs = fy_clubs($fyWho); $fyCons = fy_cons($fyWho);
+                    if (isset($_GET['fs'])) {
+                        foreach ($fyQ as $k => $_) $fyQ[$k] = mb_substr(trim((string)($_GET[$k] ?? '')), 0, 40);
+                        try { $fyRes = fy_search($fyWho, $fyQ); } catch (FyError $e) { $fyErr = $fyErr !== '' ? $fyErr : $e->getMessage(); }
+                    }
+                } catch (Throwable $e) { error_log('community.php furry view: ' . $e->getMessage()); if ($fyErr === '') $fyErr = 'Furry lässt sich gerade nicht laden.'; }
+                try { require_once __DIR__ . '/inc/modules/furry.php'; $fyLinks = fy_con_links(); } catch (Throwable $e) { $fyLinks = []; }
+            }
+            $fyF = fn(string $k, string $d = '') => e((string)(is_array($fyIn) ? ($fyIn[$k] ?? $d) : $d));
+            $fyCol = fn(int $i) => (is_array($fyIn) ? (string)($fyIn['c' . ($i + 1)] ?? '') : (string)($fyOwn['colors'][$i] ?? '')) ?: ['#c9722d', '#f3e2c7', '#38d5e6'][$i];
+            $fyVis = is_array($fyIn) ? (string)($fyIn['vis'] ?? 'private') : (string)($fyOwn['vis'] ?? 'private');
+            $fySw = function (string $hex): string { return preg_match('/^#[0-9a-f]{6}$/i', $hex) ? '<svg class="fy-sw" width="18" height="18" viewBox="0 0 18 18" role="img" aria-label="Farbe ' . e($hex) . '"><rect width="18" height="18" rx="4" fill="' . e($hex) . '" stroke="currentColor" stroke-opacity=".4"/></svg>' : ''; }; ?>
+          <div class="gc-card sz-xl" id="fursona" tabindex="-1" aria-labelledby="fursonaH"><div class="bd">
+            <h3 id="fursonaH"><span aria-hidden="true">🦊</span> Meine Fursona</h3>
+            <p class="muted">Dieselbe Fursona wie im Furry Hub – hier legst du fest, wer sie in GhostCommunity sieht. Standard ist „nur ich“. Im Furry Hub bleibt deine Fursona dort sichtbar, wo du sie schon veröffentlicht hast. Alles hier ist jugendfrei.</p>
+            <?php if (isset(GC_FY_MSG[$_GET['fm'] ?? '']) && $fyErr === ''): ?><p class="gc-ok-msg" role="status">✓ <?= e(GC_FY_MSG[$_GET['fm']]) ?></p><?php endif; ?>
+            <?php if ($fyErr !== ''): ?><p class="gc-err" role="alert">⚠ <?= e($fyErr) ?></p><?php endif; ?>
+            <?php if (!$canUse): ?>
+            <p class="gc-go"><?= $me ? '🔒 Recht „GhostCommunity“ nötig' : '🔒 Anmeldung mit GhostID nötig' ?></p>
+            <?php else: ?>
+            <form method="post" action="community.php?v=furry#fursona" class="gc-form fy-form">
+              <input type="hidden" name="gcfury" value="save">
+              <label for="fyName">Name der Fursona</label>
+              <input id="fyName" name="name" maxlength="40" required value="<?= $fyF('name', (string)($fyOwn['name'] ?? '')) ?>">
+              <label for="fySpecies">Art (z. B. Fuchs, Wolf, Drache)</label>
+              <input id="fySpecies" name="species" maxlength="40" value="<?= $fyF('species', (string)($fyOwn['species'] ?? '')) ?>">
+              <label for="fyBio">Kurzbeschreibung</label>
+              <textarea id="fyBio" name="bio" rows="3" maxlength="500"><?= $fyF('bio', (string)($fyOwn['bio'] ?? '')) ?></textarea>
+              <fieldset class="fy-cols"><legend>Farben</legend>
+                <label for="fyC1">Hauptfarbe</label><input type="color" id="fyC1" name="c1" value="<?= e($fyCol(0)) ?>">
+                <label for="fyC2">Zweitfarbe</label><input type="color" id="fyC2" name="c2" value="<?= e($fyCol(1)) ?>">
+                <label for="fyC3">Akzent</label><input type="color" id="fyC3" name="c3" value="<?= e($fyCol(2)) ?>">
+              </fieldset>
+              <label for="fyVis">Wer sieht sie in GhostCommunity?</label>
+              <select id="fyVis" name="vis">
+                <?php foreach (FY_VIS as $vk => $vl): ?><option value="<?= e($vk) ?>"<?= $vk === $fyVis ? ' selected' : '' ?>><?= e($vl) ?></option><?php endforeach; ?>
+              </select>
+              <p class="muted">Nur bei „Alle angemeldeten Nutzer“ taucht deine Fursona in der Suche auf. Pronomen und andere persönliche Angaben zeigt die Suche nie.</p>
+              <div class="gc-row"><button class="btn btn-gold" type="submit">💾 Speichern</button></div>
+            </form>
+            <?php if ($fyOwn): ?>
+            <h4>Ref-Sheet</h4>
+            <?php if ($fyOwn['ref'] !== ''): ?><p><img class="gc-img" src="<?= e($fyOwn['ref']) ?>" alt="Ref-Sheet von <?= e($fyOwn['name']) ?>" loading="lazy"></p>
+            <form method="post" action="community.php?v=furry#fursona" class="gc-row"><input type="hidden" name="gcfury" value="refdel"><button class="btn" type="submit">🗑 Ref-Sheet entfernen</button></form>
+            <?php elseif ($fyOwn['has_ref']): ?><p class="muted">Dein Ref-Sheet ist gerade nicht erreichbar (gesperrt, abgelaufen oder der Upload-Dienst ist aus).</p><?php endif; ?>
+            <form method="post" action="community.php?v=furry#fursona" enctype="multipart/form-data" class="gc-form fy-form">
+              <input type="hidden" name="gcfury" value="ref">
+              <label for="fyRef">Neues Ref-Sheet (PNG, JPEG, WebP oder GIF, höchstens 5 MB) – wird bei GhostDrop gespeichert</label>
+              <input type="file" id="fyRef" name="ref" accept="image/png,image/jpeg,image/webp,image/gif" required>
+              <label class="fy-check"><input type="checkbox" name="sfw" value="1" required> Das Bild ist jugendfrei (keine 18+-Inhalte).</label>
+              <div class="gc-row"><button class="btn" type="submit">📤 Hochladen</button></div>
+            </form>
+            <?php else: ?><p class="muted">Speichere zuerst deine Fursona, dann kannst du ein Ref-Sheet hochladen.</p><?php endif; ?>
+            <?php endif; ?>
+          </div></div>
+
+          <div class="gc-card sz-xl" id="fursuche" tabindex="-1" aria-labelledby="fursucheH"><div class="bd">
+            <h3 id="fursucheH"><span aria-hidden="true">🔍</span> Fursona-Suche</h3>
+            <p class="muted">Findet nur Fursonas, deren Besitzer „Alle angemeldeten Nutzer“ gewählt haben. Höchstens <?= (int)FY_SEARCH_MAX ?> Treffer, <?= (int)FY_SEARCH_PER_MIN ?> Suchen pro Minute.</p>
+            <?php if (!$canUse): ?>
+            <p class="gc-go"><?= $me ? '🔒 Recht „GhostCommunity“ nötig' : '🔒 Anmeldung mit GhostID nötig' ?></p>
+            <?php else: ?>
+            <form method="get" action="community.php#fursuche" class="gc-form fy-form" role="search">
+              <input type="hidden" name="v" value="furry"><input type="hidden" name="fs" value="1">
+              <label for="fsQ">Name</label><input id="fsQ" name="q" maxlength="40" value="<?= e($fyQ['q']) ?>" autocomplete="off">
+              <label for="fsS">Art</label><input id="fsS" name="species" maxlength="40" value="<?= e($fyQ['species']) ?>" autocomplete="off">
+              <label for="fsC">Farbe (Wort wie „rot“, „blau“, „grau“ oder #rrggbb)</label><input id="fsC" name="color" maxlength="20" value="<?= e($fyQ['color']) ?>" list="fsCw" autocomplete="off">
+              <datalist id="fsCw"><?php foreach (FY_COLOR_WORDS as $cw): ?><option value="<?= e($cw) ?>"><?php endforeach; ?></datalist>
+              <div class="gc-row"><button class="btn btn-gold" type="submit">🔍 Suchen</button></div>
+            </form>
+            <?php if ($fyRes !== null): ?>
+            <p class="muted" role="status"><?= count($fyRes['items']) ?> Treffer<?= count($fyRes['items']) >= (int)FY_SEARCH_MAX ? ' (mehr Treffer: Suche eingrenzen)' : '' ?></p>
+            <ul class="gc-clubs fy-hits">
+              <?php foreach ($fyRes['items'] as $h): ?>
+              <li><p class="gc-name"><b><?= e($h['name']) ?></b><?= $h['species'] !== '' ? ' · ' . e($h['species']) : '' ?> <span class="muted">von <a href="community.php?v=profile&amp;id=<?= e(rawurlencode(nx_cid_out($h['id']))) ?>"><?= e($h['owner']) ?></a></span></p>
+                <p class="fy-sws"><?php foreach ($h['colors'] as $hc): ?><?= $fySw($hc) ?><?php endforeach; ?><span class="muted"> <?= e(implode(', ', $h['words'])) ?></span></p>
+                <?php if ($h['bio'] !== ''): ?><p class="muted"><?= e($h['bio']) ?></p><?php endif; ?></li>
+              <?php endforeach; ?>
+            </ul>
+            <?php endif; ?>
+            <?php endif; ?>
+          </div></div>
+
+          <div class="gc-card sz-m" id="furclubs" tabindex="-1" aria-labelledby="furclubsH"><div class="bd">
+            <h3 id="furclubsH"><span aria-hidden="true">🐾</span> Furry-Clubs</h3>
+            <?php if (!$canUse): ?><p class="gc-go"><?= $me ? '🔒 Recht „GhostCommunity“ nötig' : '🔒 Anmeldung mit GhostID nötig' ?></p>
+            <?php elseif (!$fyClubs): ?><p class="muted">Noch kein Club mit dem Thema „Furry“. Lege unter <a href="community.php?v=clubs">Clubs</a> einen an und wähle das Thema „🦊 Furry“.</p>
+            <?php else: ?><ul class="gc-clubs"><?php foreach ($fyClubs as $c): ?>
+              <li><p class="gc-name"><b><?= e($c['name']) ?></b> <span class="muted">· <?= (int)$c['members'] ?> Mitglieder<?= $c['upcoming'] ? ' · ' . (int)$c['upcoming'] . ' Termine' : '' ?></span></p><?php if ($c['descr'] !== ''): ?><p class="muted"><?= e(mb_substr($c['descr'], 0, 140)) ?></p><?php endif; ?></li>
+            <?php endforeach; ?></ul><p class="muted"><a href="community.php?v=clubs">Alle Clubs ansehen und beitreten →</a></p><?php endif; ?>
+          </div></div>
+
+          <div class="gc-card sz-m" id="furcons" tabindex="-1" aria-labelledby="furconsH"><div class="bd">
+            <h3 id="furconsH"><span aria-hidden="true">🎪</span> Nächste Cons</h3>
+            <?php if (!$canUse): ?><p class="gc-go"><?= $me ? '🔒 Recht „GhostCommunity“ nötig' : '🔒 Anmeldung mit GhostID nötig' ?></p>
+            <?php else: ?>
+              <?php if ($fyCons): ?><ul class="gc-events"><?php foreach (array_slice($fyCons, 0, 8) as $ev): ?>
+                <li><p class="gc-name"><b><?= e($ev['title']) ?></b> <span class="muted">· <?= e(date('d.m.Y H:i', (int)$ev['starts'])) ?><?= !empty($ev['club']) ? ' · ' . e($ev['club']['name']) : '' ?></span></p><?php if ($ev['place'] !== ''): ?><p class="muted">📍 <?= e($ev['place']) ?></p><?php endif; ?></li>
+              <?php endforeach; ?></ul><p class="muted"><a href="community.php?v=calendar">Im Event-Kalender ansehen →</a></p>
+              <?php else: ?><p class="muted">Noch keine Con-Termine im Kalender. Clubs können Events mit dem Tag „Con“ eintragen.</p><?php endif; ?>
+              <?php if ($fyLinks): ?><details><summary>Con-Links aus dem Furry Hub</summary><ul class="gc-plinks"><?php foreach (array_slice($fyLinks, 0, 12) as $l): ?>
+                <li><a href="<?= e($l['url']) ?>" target="_blank" rel="noopener noreferrer"><?= e($l['icon']) ?> <?= e($l['title']) ?><span class="gc-ext" aria-hidden="true"> ↗</span></a></li>
+              <?php endforeach; ?></ul></details><?php endif; ?>
+            <?php endif; ?>
+          </div></div>
+
+          <a class="gc-card sz-xl" href="furhub.php"><div class="bd"><h3><span aria-hidden="true">🐾</span> Furry Hub öffnen</h3><p class="muted">Fursona-Baukasten, Spiele, Fluffogotchi, Cons und Community-Links.</p><p class="gc-go">Öffnen →</p></div></a>
         <?php else: /* reuse: vorhandene Seite – eigene Ansicht mit Einstiegen */ ?>
           <?php $links = $id === 'furry'
               ? [['🐾', 'Furry Hub öffnen', 'Fursona, Spiele, Cons und Fluffogotchi.', 'furhub.php'], ['🔗', 'Community-Links', 'Gruppen, Server und Seiten der Furry-Community.', 'furhub.php#community']]

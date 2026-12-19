@@ -182,14 +182,23 @@
         }).catch(function (e) { fail('clubs', e); });
     }
     var RSVP = { going: '✅ dabei', maybe: '🤔 vielleicht', wait: '⏳ Warteliste' };
+    var calFilter = ''; // '' = alle, 'furry' = Furry-Clubs, 'con' = nur Cons (Tag „Con“)
+    function calFilters() {
+        var row = el('div', 'gc-row'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Kalender filtern');
+        [['', 'Alle'], ['furry', '🐾 Furry'], ['con', '🎪 Cons']].forEach(function (o) {
+            var b = btn(o[1], function () { calFilter = o[0]; return loadCalendar(); }, calFilter === o[0] ? 'btn-gold' : ''); b.setAttribute('aria-pressed', calFilter === o[0] ? 'true' : 'false'); row.appendChild(b);
+        });
+        return row;
+    }
     function loadCalendar() {
         if (!pane('calendar')) return Promise.resolve();
-        return api('club_calendar', { data: { days: 60 } }).then(function (r) {
+        var q = { days: 60 }; if (calFilter === 'furry') q.topic = 'furry'; else if (calFilter === 'con') { q.con = '1'; q.days = 180; }
+        return api('club_calendar', { data: q }).then(function (r) {
             var items = r.items || [];
-            if (!items.length) return fill('calendar', [empty('Keine Termine in den nächsten 60 Tagen.')]);
+            if (!items.length) return fill('calendar', [calFilters(), empty(calFilter === 'con' ? 'Keine Cons in den nächsten 180 Tagen.' : 'Keine Termine in den nächsten 60 Tagen.')]);
             var ul = el('ul', 'gc-events');
             items.forEach(function (ev) {
-                var li = el('li'), h = el('p', 'gc-name'); h.appendChild(el('b', '', ev.title));
+                var li = el('li'), h = el('p', 'gc-name'); h.appendChild(el('b', '', (ev.con ? '🎪 ' : '') + ev.title));
                 h.appendChild(el('span', 'muted', ' · ' + when(ev.starts) + (ev.club ? ' · ' + ev.club.name : '') + ' · ' + ev.going + ' dabei' + (ev.mine ? ' · du: ' + (RSVP[ev.mine] || ev.mine) : '')));
                 li.appendChild(h);
                 if (ev.place) li.appendChild(el('p', 'muted', '📍 ' + ev.place));
@@ -201,7 +210,7 @@
                 li.appendChild(row);
                 ul.appendChild(li);
             });
-            fill('calendar', [ul]);
+            fill('calendar', [calFilters(), ul]);
         }).catch(function (e) { fail('calendar', e); });
     }
 

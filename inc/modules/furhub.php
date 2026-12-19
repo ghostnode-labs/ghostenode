@@ -63,6 +63,12 @@ function fh_migrate(PDO $db): void {
             PRAGMA user_version = 5;
         ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 6) {
+        // GhostCommunity Furry (inc/modules/furry.php): Sichtbarkeit der Fursona in der Community (Vorgabe „nur ich“) und Ref-Sheet bei GhostDrop
+        $db->exec("ALTER TABLE sonas ADD COLUMN cvis TEXT NOT NULL DEFAULT 'private';
+                   ALTER TABLE sonas ADD COLUMN ref_drop TEXT NOT NULL DEFAULT '';
+                   PRAGMA user_version = 6;");
+    }
 }
 
 /** Namen & Farben der Benutzer (aus der Site-DB) */
