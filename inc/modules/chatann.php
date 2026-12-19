@@ -205,7 +205,8 @@ function ca_spool_pending(): int { return count(glob(ca_spool_dir() . '/*.json')
 function ca_spool_put(string $room, string $kind, array $msg, ?int $now = null): bool {
     $dir = ca_spool_dir();
     if (!@is_dir($dir) || @is_link($dir) || !@is_writable($dir) || ca_spool_pending() >= CA_SPOOL_MAX) return false;
-    $id = bin2hex(random_bytes(12));
+    static $seq = 0;   // Reihenfolge innerhalb derselben Sekunde bleibt erhalten (Dateiname sortiert, Server sendet in dieser Reihenfolge)
+    $id = sprintf('%04x', ++$seq % 65536) . bin2hex(random_bytes(10));
     $doc = json_encode(['v' => 1, 'id' => $id, 'room' => $room, 'kind' => $kind, 'body' => $msg['body'], 'html' => $msg['html'], 'at' => $now ?? time()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $tmp = $dir . '/.' . $id . '.part'; $final = $dir . '/' . gmdate('YmdHis') . '-' . $id . '.json';
     if ($doc === false || @file_put_contents($tmp, $doc, LOCK_EX) === false) return false;
