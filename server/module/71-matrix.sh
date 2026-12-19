@@ -690,6 +690,95 @@ elif cmd == "admtok":
         neu += 1; aktiv += 1
     for sub, f in have.items(): drop(f); weg += 1
     print("GNADMTOK=" + json.dumps({"aktiv": aktiv, "neu": neu, "weg": weg}))
+elif cmd == "raum":
+    import os, re, unicodedata
+    action, bot, exclude, strip, directory, *args = sys.argv[2:]
+    token = inp["token"]
+    marker = "dev.ghostnode-labs.console"
+    def fail(msg):
+        print("GhostChat: " + msg, file=sys.stderr)
+        sys.exit(1)
+    def api(method, path, body=None):
+        status, data = http(base, method, path, token, body)
+        if status != 200 or not isinstance(data, dict):
+            fail("Synapse-Anfrage fehlgeschlagen (HTTP %d)." % status)
+        return data
+    def normal(text):
+        if not isinstance(text, str) or not text.isprintable(): return False
+        folded = unicodedata.normalize("NFKD", text).casefold()
+        key = "".join(c for c in folded if c.isalnum() or c in "+🔞➕")
+        return not re.search(r"🔞|18[+➕]|[+➕]18|18plus|plus18|ab18|ue?(ber)?18|18only|only18|18jahre|18and(over|up)|fsk18|usk18|nsfw|nsfl|adult|erwachsene|ghoststrip|darkroom|xxx|porn|erotik|sexchat|sexuell", key)
+    def room_id(rid):
+        return isinstance(rid, str) and re.fullmatch(r"!(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9._~=+/-]{1,200}:[a-z0-9.-]{1,200}(?::[0-9]{1,5})?)", rid)
+    def create():
+        name, *options = args
+        public, topic, guest = False, None, None
+        for opt in options:
+            if opt == "--oeffentlich" and not public: public = True
+            elif opt.startswith("--thema=") and topic is None: topic = opt[8:]
+            elif opt.startswith("--einladen=") and guest is None: guest = opt[11:]
+            else: fail("Ungültige oder doppelte Option.")
+        # Private Räume haben sonst nur das Systemkonto als Mitglied: --einladen=@name:server lädt eine Person ein und macht sie zur Raum-Admin.
+        if guest is not None and not re.fullmatch(r"@[a-z0-9._=/+-]{1,200}:[a-z0-9.-]{1,200}(?::[0-9]{1,5})?", guest):
+            fail("--einladen erwartet eine Matrix-ID wie @name:server.")
+        if not name.strip() or name.startswith("-") or not normal(name) or (topic is not None and (not topic.strip() or not normal(topic))):
+            fail("Name und Thema müssen lesbar, nicht leer und frei von 18+-Hinweisen sein.")
+        if public and directory == "aus": fail("Das Raumverzeichnis ist deaktiviert.")
+        mode = "public" if public else "private"
+        body = {"name": name, "visibility": mode, "preset": mode + "_chat", "creation_content": {marker: True}}
+        if topic is not None: body["topic"] = topic
+        if guest is not None and guest != bot:
+            body["invite"] = [guest]
+            body["power_level_content_override"] = {"users": {bot: 100, guest: 100}}
+        rid = api("POST", "/_matrix/client/v3/createRoom", body).get("room_id")
+        if not room_id(rid) or token in rid: fail("Ungültige Raum-ID von Synapse.")
+        print("GhostChat-Raum angelegt:", rid)
+    def existing():
+        # Ohne lokalen Abgleich gibt es auf reinen Chat-Servern keine Ausschlussdatei.
+        excluded = set()
+        if os.path.lexists(exclude) or os.path.lexists(strip):
+            if os.path.islink(exclude) or not os.path.isfile(exclude): fail("Ausschlussliste fehlt.")
+            with open(exclude) as f: doc = json.load(f)
+            if doc.get("v") != 1 or not isinstance(doc.get("rooms"), list) or not all(room_id(x) for x in doc["rooms"]):
+                fail("Ausschlussliste ungültig.")
+            excluded = set(doc["rooms"])
+        if action == "archiv":
+            ids = args
+        else:
+            ids = api("GET", "/_synapse/admin/v1/users/%s/joined_rooms" % q(bot))["joined_rooms"]
+            if not isinstance(ids, list): fail("Raumliste ungültig.")
+        count = 0
+        for rid in ids:
+            if not room_id(rid) or rid in excluded or token in rid: continue
+            path = "/_synapse/admin/v1/rooms/" + q(rid)
+            state = api("GET", path + "/state")["state"]
+            if any(e["type"] == "dev.ghostnode-labs.adult" or
+                   (e["type"] == "m.space.parent" and e["state_key"] in excluded) for e in state): continue
+            events = {e["type"]: e for e in state if e["state_key"] == ""}
+            # Nur der unveränderliche Erstellungszustand des Systemkontos zählt.
+            first = events["m.room.create"]
+            if first["sender"] != bot or first["content"].get(marker) is not True or "type" in first["content"]: continue
+            name = events.get("m.room.name", {}).get("content", {}).get("name", "")
+            topic = events.get("m.room.topic", {}).get("content", {}).get("topic", "")
+            if not normal(name) or not normal(topic) or token in name: continue
+            if action == "archiv":
+                api("PUT", "/_matrix/client/v3/directory/list/room/" + q(rid), {"visibility": "private"})
+                result = api("PUT", path + "/block", {"block": True})
+                if result.get("block") is not True: fail("Synapse hat die Sperre nicht bestätigt.")
+                print("GhostChat-Raum archiviert:", rid)
+                return
+            blocked = api("GET", path + "/block")["block"]
+            if not isinstance(blocked, bool): fail("Raumstatus ungültig.")
+            print(rid, "archiviert" if blocked else "aktiv", name, sep="\t")
+            count += 1
+        if action == "archiv": fail("Keine zulässige Raum-ID aus „ghostnode matrix raum liste“.")
+        if not count: print("Keine GhostChat-Konsolenräume.")
+    if not token: fail("System-Admin fehlt (ghostnode matrix install).")
+    try:
+        if action == "neu": create()
+        else: existing()
+    except Exception:
+        fail("Synapse oder Raumdaten nicht lesbar.")
 else: sys.exit(2)'
 mx_py() { python3 -I -c "$MX_PY" "$@"; }   # mx_py BEFEHL < JSON (Token/Geheimnis nur auf stdin)
 mx_base() { echo "${MX_API_BASE:-http://127.0.0.1:$MX_PORT}"; }
@@ -1838,6 +1927,18 @@ mx_remove() {   # Dienst, Container, nginx, Timer, Hook, OIDC-App weg – Daten 
         ok "GhostChat abgeschaltet. Erhalten: $MX_DATA (Datenbank, Signaturschlüssel, Medien), $MX_ENV (erneut einschalten: ghostnode matrix install)"
     fi
 }
+mx_raum_cmd() {
+    local usage="Aufruf: ghostnode matrix raum liste|neu NAME [--thema=TEXT] [--oeffentlich] [--einladen=@NAME:SERVER]|archiv '!RAUM-ID'"
+    case "${ARGS[1]:-}" in
+        liste) [ "${#ARGS[@]}" -eq 2 ] || die "$usage" ;;
+        neu) [ "${#ARGS[@]}" -ge 3 ] || die "$usage" ;;
+        archiv) [ "${#ARGS[@]}" -eq 3 ] || die "$usage" ;;
+        *) die "$usage" ;;
+    esac
+    mx_installed || die "GhostChat ist nicht eingerichtet – zuerst: ghostnode matrix install"
+    mx_load
+    mx_tok_json | mx_py raum "${ARGS[1]}" "${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}" "$MX_EXCLUDE" "$MX_STRIP" "$MX_DIR" "${ARGS[@]:2}"
+}
 cmd_matrix() {
     local sub=${ARGS[0]:-status}
     case "$sub" in
@@ -1848,6 +1949,7 @@ cmd_matrix() {
         backup|sichern) mx_backup_now ;;
         wache) mx_wache "${ARGS[1]:-}" ;;
         sync|abgleich) mx_sync "${ARGS[1]:-}" ;;
+        raum) mx_raum_cmd ;;
         strip|18) mx_strip_cmd ;;   # 🔞 GhostStrip Chat (eigene Sperre, nie die globale)
         anrufe|anruf|calls) mx_calls_cmd ;;   # 📞 Anrufe 1:1 über den eigenen TURN-Server
         integrationen|integration) mx_integ_cmd ;;   # 🧩 Integrations-Manager von Element (externer Dienst, Standard aus)
@@ -1856,7 +1958,7 @@ cmd_matrix() {
         regeln) declare -F rz_cmd >/dev/null || die "Modul gn-regeln fehlt (server/module/73-regeln.sh)."; rz_cmd matrix "${ARGS[1]:-}" ;;   # 📜 Regel-Raum (sfw) bzw. 🔞-Räume (18) – Block „gn-regeln“
         logs|log) mx_installed || die "Nicht eingerichtet."; mx_load
             mx_dc logs --no-color --tail 60 synapse 2>&1 | cut -c1-240 | LC_ALL=C sed -E 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/(access_token|password|secret|token)([=:"]+ *)[^ ,;&"]{6,}/\1\2•••/Ig' || true ;;
-        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat] [--verzeichnis=alle|admins|aus]|sync|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|integrationen an|aus|status [--ja]|regeln sfw|18|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat] [--verzeichnis=alle|admins|aus]|sync|raum liste|neu NAME [--thema=TEXT] [--oeffentlich]|archiv !RAUM-ID|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|integrationen an|aus|status [--ja]|regeln sfw|18|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-matrix

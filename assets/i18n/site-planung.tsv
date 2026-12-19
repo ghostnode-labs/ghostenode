@@ -1,0 +1,293 @@
+// Kalender und Erinnerungen
+Unbekannter Kalender-Link.	Unknown calendar link.	Lien de calendrier inconnu.	不明なカレンダーリンクです。
+Termine aus Abos sind schreibgeschützt – bitte im Originalkalender ändern.	Subscribed events are read-only. Edit them in the original calendar.	Les événements des abonnements sont en lecture seule. Modifiez-les dans le calendrier d’origine.	購読中の予定は読み取り専用です。元のカレンダーで編集してください。
+Abo und seine Termine wurden entfernt.	Subscription and its events removed.	Abonnement et événements associés supprimés.	購読を解除し、関連する予定を削除しました。
+Neuer Abo-Link erzeugt – der alte funktioniert nicht mehr.	New subscription link created. The old link no longer works.	Nouveau lien d’abonnement créé. L’ancien lien ne fonctionne plus.	新しい購読リンクを作成しました。古いリンクはもう使えません。
+Termine aus Abos sind schreibgeschützt.	Subscribed events are read-only.	Les événements des abonnements sont en lecture seule.	購読中の予定は読み取り専用です。
+Kategorie gelöscht (Termine bleiben erhalten, ohne Kategorie).	Category deleted. Events kept without a category.	Catégorie supprimée. Les événements sont conservés sans catégorie.	カテゴリーを削除しました。予定は未分類のまま残ります。
+Bitte eine .ics-Datei auswählen.	Select an .ics file.	Sélectionnez un fichier .ics.	.ics ファイルを選択してください。
+Die Datei ist zu groß (max. 5 MB).	The file is too large (max. 5 MB).	Fichier trop volumineux (5 Mo maximum).	ファイルが大きすぎます（最大 5 MB）。
+Neuer Termin (Taste N)	New event (N key)	Nouvel événement (touche N)	新しい予定（N キー）
+Heute (T)	Today (T)	Aujourd’hui (T)	今日（T）
+Wiederholung:	Repeat:	Répétition :	繰り返し：
+Suche beenden	End search	Quitter la recherche	検索を終了
+Keine Termine gefunden.	No events found.	Aucun événement trouvé.	予定が見つかりませんでした。
+ganztägig	all day	toute la journée	終日
+Woche anzeigen	Show week	Afficher la semaine	週を表示
+In diesem Zeitraum stehen keine Termine an.	No events during this period.	Aucun événement prévu sur cette période.	この期間に予定はありません。
+Nichts in den nächsten 90 Tagen.	Nothing in the next 90 days.	Rien dans les 90 prochains jours.	今後90日間に予定はありません。
+Ebenen & Kategorien	Layers & categories	Calques et catégories	レイヤーとカテゴリー
+Termine	Events	Événements	予定
+Feiertage	Public holidays	Jours fériés	祝日
+Ohne Kategorie	Uncategorized	Sans catégorie	未分類
+Kalender-Abos	Calendar subscriptions	Abonnements aux calendriers	カレンダーの購読
+Kalender per URL abonnieren	Subscribe to a calendar by URL	S’abonner à un calendrier par URL	URL でカレンダーを購読
+Abgleich	Sync	Synchronisation	同期
+🔒 privat	🔒 private	🔒 privé	🔒 非公開
+öffentlich	public	public	公開
+Jetzt abgleichen	Sync now	Synchroniser maintenant	今すぐ同期
+Kalender aufs Handy	Calendar on your phone	Calendrier sur mobile	スマホでカレンダーを使う
+Nur öffentliche Termine	Public events only	Événements publics uniquement	公開予定のみ
+Alle Termine (inkl. privat)	All events (including private)	Tous les événements (y compris privés)	すべての予定（非公開を含む）
+Direkt im Kalender-Programm öffnen	Open directly in calendar app	Ouvrir directement dans l’application de calendrier	カレンダーアプリで直接開く
+Neuen Link erzeugen	Generate new link	Créer un nouveau lien	新しいリンクを作成
+Enthält auch private Termine.	Includes private events.	Inclut les événements privés.	非公開の予定も含まれます。
+Kategorie: keine	Category: none	Catégorie : aucune	カテゴリー：なし
+als privat importieren	import as private	importer en privé	非公開でインポート
+⬆ .ics importieren	⬆ Import .ics	⬆ Importer un fichier .ics	⬆ .ics をインポート
+Feiertage anzeigen	Show public holidays	Afficher les jours fériés	祝日を表示
+Farbe	Color	Couleur	色
+Tasten:	Keys:	Touches :	キー：
+blättern ·	browse ·	parcourir ·	ページ移動 ·
+＋ Termin an diesem Tag	＋ Event on this day	＋ Événement ce jour-là	＋ この日に予定を追加
+Neuer Termin	New event	Nouvel événement	新しい予定
+Titel *	Title *	Titre *	タイトル *
+z. B. Stammtisch, Arzttermin, Geburtstag Luna	e.g. regular meetup, doctor’s appointment, Luna’s birthday	Ex. : rencontre mensuelle, rendez-vous médical, anniversaire de Luna	例：定例会、通院、ルナの誕生日
+Ganztägig	All day	Toute la journée	終日
+Uhrzeit	Time	Heure	時刻
+Ende	End	Fin	終了
+– keine –	– none –	– aucune –	– なし –
+Adresse oder Online	Address or online	Adresse ou en ligne	住所またはオンライン
+Wiederholen	Repeat	Répéter	繰り返し
+Wochen	Weeks	Semaines	週
+An diesen Tagen	On these days	Ces jours-là	次の曜日
+Monatlich am	Monthly on	Chaque mois le	毎月の指定日
+Endet	Ends	Fin de la répétition	繰り返しの終了
+Details, Ticketnummer, Mitbringen … (Markdown, BBCode & HTML möglich)	Details, ticket number, what to bring… (Markdown, BBCode & HTML supported)	Détails, numéro de billet, affaires à apporter… (Markdown, BBCode et HTML acceptés)	詳細、チケット番号、持ち物など（Markdown、BBCode、HTML 対応）
+🔒 Privat – nur angemeldet sichtbar	🔒 Private – visible only when signed in	🔒 Privé – visible uniquement après connexion	🔒 非公開 – ログイン時のみ表示
+Änderungen gelten für die ganze Serie.	Changes apply to the entire series.	Les modifications s’appliquent à toute la série.	変更は一連の予定すべてに適用されます。
+Kalender-Adresse (iCal / .ics / webcal) *	Calendar address (iCal / .ics / webcal) *	Adresse du calendrier (iCal / .ics / webcal) *	カレンダーのアドレス（iCal / .ics / webcal）*
+Im Forum meist unter Kalender → „Exportieren“/„Abonnieren“, bei Google unter „Geheime Adresse im iCal-Format“.	In forums, usually under Calendar → “Export”/“Subscribe”. In Google Calendar, look for “Secret address in iCal format”.	Sur les forums, généralement sous Calendrier → « Exporter » ou « S’abonner ». Chez Google, cherchez « Adresse secrète au format iCal ».	フォーラムでは通常、カレンダー →「エクスポート」または「購読」にあります。Google では「iCal 形式の非公開 URL」を探してください。
+Aktualisieren alle	Refresh every	Actualiser toutes les	更新間隔
+Alte Termine	Past events	Événements passés	過去の予定
+alle übernehmen	include all	tout inclure	すべて含める
+älter als 1 Monat weglassen	skip events older than 1 month	ignorer les événements de plus d’un mois	1か月より前の予定を除外
+älter als 1 Jahr weglassen	skip events older than 1 year	ignorer les événements de plus d’un an	1年より前の予定を除外
+älter als 2 Jahre weglassen	skip events older than 2 years	ignorer les événements de plus de 2 ans	2年より前の予定を除外
+🔒 Privat – Termine nur angemeldet sichtbar (Abo-Links enthalten oft persönliche Zugangsschlüssel)	🔒 Private – events visible only when signed in (subscription links often contain personal access keys)	🔒 Privé – événements visibles uniquement après connexion (les liens d’abonnement contiennent souvent des clés d’accès personnelles)	🔒 非公開 – 予定はログイン時のみ表示（購読リンクには個人用アクセスキーが含まれることがあります）
+Aktiv (pausierte Abos werden ausgeblendet und nicht abgeglichen)	Active (paused subscriptions are hidden and do not sync)	Actif (les abonnements en pause sont masqués et ne sont pas synchronisés)	有効（一時停止した購読は表示も同期もされません）
+Speichern & jetzt abgleichen	Save & sync now	Enregistrer et synchroniser maintenant	保存して今すぐ同期
+Feiertag	Public holiday	Jour férié	祝日
+Dieser Termin wurde abgesagt.	This event was cancelled.	Cet événement a été annulé.	この予定はキャンセルされました。
+Einmalig	Once	Une seule fois	1回のみ
+Wiederholung	Repeat	Répétition	繰り返し
+Karte ↗	Map ↗	Carte ↗	地図 ↗
+Erinnerung	Reminder	Rappel	リマインダー
+Kommt von der Countdown-Seite und wird dort verwaltet.	This event comes from the countdown page and is managed there.	Cet événement provient de la page des comptes à rebours et se gère sur cette page.	この予定はカウントダウンページで作成・管理されています。
+⏳ Zum Countdown	⏳ Go to countdown	⏳ Voir le compte à rebours	⏳ カウントダウンへ
+In anderen Kalender übernehmen	Add to another calendar	Ajouter à un autre calendrier	別のカレンダーに追加
+Als eigenen, bearbeitbaren Termin kopieren	Copy as your own editable event	Créer une copie personnelle modifiable de cet événement	自分で編集できる予定としてコピー
+⧉ Als eigenen Termin kopieren	⧉ Copy as your own event	⧉ Copier dans mes événements	⧉ 自分の予定としてコピー
+⧉ Duplizieren	⧉ Duplicate	⧉ Dupliquer	⧉ 複製
+Nur diesen Termin löschen	Delete only this occurrence	Supprimer uniquement cette occurrence	この回だけ削除
+Monate	Months	Mois	か月
+Jahre	Years	Années	年
+Termin bearbeiten	Edit event	Modifier l’événement	予定を編集
+Termin duplizieren	Duplicate event	Dupliquer l’événement	予定を複製
+Das Ende liegt vor dem Beginn.	The end is before the start.	La fin précède le début.	終了日時が開始日時より前です。
+Abo bearbeiten	Edit subscription	Modifier l’abonnement	購読を編集
+⟳ Lade Kalender…	⟳ Loading calendar…	⟳ Chargement du calendrier…	⟳ カレンダーを読み込み中…
+Browser unterstützt keine Benachrichtigungen	Browser does not support notifications	Ce navigateur ne prend pas en charge les notifications	このブラウザーは通知に対応していません
+✓ Benachrichtigungen aktiv	✓ Notifications enabled	✓ Notifications activées	✓ 通知は有効です
+Benachrichtigungen blockiert	Notifications blocked	Notifications bloquées	通知がブロックされています
+Im Browser (Schloss-Symbol neben der Adresse) für diese Seite wieder erlauben.	Re-enable notifications for this site in your browser (padlock next to the address).	Réautorisez les notifications de ce site dans le navigateur (cadenas à côté de l’adresse).	ブラウザーでこのサイトの通知を再度許可してください（アドレス横の鍵アイコン）。
+// Con-Rechner
+Währung	Currency	Devise	通貨
+Fällig	Due	Échéance	支払期限
+Zahlart	Payment method	Mode de paiement	支払方法
+Bezahlt von	Paid by	Payé par	支払った人
+Geteilt mit (keine Auswahl = alle aktuellen Personen)	Shared with (leave blank for all current members)	Partagé avec (aucune sélection = tous les membres actuels)	分担する相手（未選択の場合は現在のメンバー全員）
+Unbenannte Con	Untitled convention	Convention sans nom	無題のコンベンション
+Als Vorlage kopiert – alle Ausgaben stehen auf „geplant“.	Copied as a template. All expenses are marked as planned.	Copie créée à partir du modèle. Toutes les dépenses sont marquées comme prévues.	テンプレートとしてコピーしました。すべての支出を「予定」に設定しました。
+Die letzte Con kann nicht gelöscht werden – lieber umbenennen.	You can’t delete the last convention. Try renaming it.	Impossible de supprimer la dernière convention. Vous pouvez la renommer.	最後のコンベンションは削除できません。名前を変更してください。
+Bitte Bezeichnung und einen Betrag über 0 eingeben.	Enter a description and an amount greater than 0.	Saisissez un libellé et un montant supérieur à 0.	項目名と0より大きい金額を入力してください。
+Ausgabe nicht gefunden.	Expense not found.	Dépense introuvable.	支出が見つかりません。
+Ausgabe gespeichert.	Expense saved.	Dépense enregistrée.	支出を保存しました。
+Ausgabe gelöscht.	Expense deleted.	Dépense supprimée.	支出を削除しました。
+Kategorie-Budgets gespeichert.	Category budgets saved.	Budgets par catégorie enregistrés.	カテゴリー別の予算を保存しました。
+Person entfernt – ihre Ausgaben zählen jetzt für dich.	Person removed. Their expenses now count as yours.	Personne retirée. Ses dépenses vous sont désormais attribuées.	同行者を削除しました。その人の支出はあなたの支出として集計されます。
+Gekauft! 🎉	Purchased! 🎉	Acheté ! 🎉	購入しました！🎉
+Als Ausgabe eingetragen.	Recorded as an expense.	Ajouté aux dépenses.	支出として記録しました。
+Punkte aus der Vorlage übernommen.	Items added from the template.	Éléments ajoutés à partir du modèle.	テンプレートから項目を追加しました。
+Notizen gespeichert.	Notes saved.	Notes enregistrées.	メモを保存しました。
+Dafür fehlt dir das Recht „Countdowns bearbeiten“.	You need the “Edit countdowns” permission.	L’autorisation « Modifier les comptes à rebours » est requise.	「カウントダウンを編集」権限が必要です。
+Bitte zuerst ein Startdatum eintragen.	Enter a start date first.	Saisissez d’abord une date de début.	先に開始日を入力してください。
+Countdown aktualisiert.	Countdown updated.	Compte à rebours mis à jour.	カウントダウンを更新しました。
+Countdown angelegt – zu sehen auf der Countdown-Seite und im Kalender.	Countdown created. You can see it on the countdown page and in the calendar.	Compte à rebours créé. Il apparaît sur la page des comptes à rebours et dans le calendrier.	カウントダウンを作成しました。カウントダウンページとカレンダーに表示されます。
+Dafür fehlt dir das Recht „Kalender-Termine bearbeiten“.	You need the “Edit calendar events” permission.	L’autorisation « Modifier les événements du calendrier » est requise.	「カレンダーの予定を編集」権限が必要です。
+Aus dem Con-Rechner	From the convention planner	Depuis le planificateur de conventions	コンベンションプランナーから
+Kalendertermin aktualisiert.	Calendar event updated.	Événement du calendrier mis à jour.	カレンダーの予定を更新しました。
+Als (privater) Termin in den Kalender eingetragen.	Added to the calendar as a private event.	Ajouté au calendrier comme événement privé.	カレンダーに非公開の予定として追加しました。
+Datum noch offen	Date to be confirmed	Date à confirmer	日程未定
+Verteilung nach Kategorie	Breakdown by category	Répartition par catégorie	カテゴリー別の内訳
+Neue Con anlegen	Create a convention	Créer une convention	コンベンションを作成
+＋ Neue Con	＋ New convention	＋ Nouvelle convention	＋ 新規コンベンション
+Cons	Conventions	Conventions	コンベンション
+Nächte	Nights	Nuits	宿泊数
+🌐 Webseite ↗	🌐 Website ↗	🌐 Site web ↗	🌐 ウェブサイト ↗
+Con bearbeiten	Edit convention	Modifier la convention	コンベンションを編集
+⧉ Als Vorlage	⧉ Use as template	⧉ Utiliser comme modèle	⧉ テンプレートとして使用
+Für nächstes Jahr kopieren (Ausgaben als „geplant“)	Copy for next year (expenses marked as planned)	Copier pour l’année prochaine (dépenses marquées comme prévues)	来年用にコピー（支出は「予定」に設定）
+Countdown anlegen/aktualisieren	Create/update countdown	Créer ou actualiser le compte à rebours	カウントダウンを作成・更新
+Kalendertermin aktualisieren	Update calendar event	Actualiser l’événement du calendrier	カレンダーの予定を更新
+In den Kalender eintragen	Add to calendar	Ajouter au calendrier	カレンダーに追加
+Ausgaben als CSV (Excel)	Expenses as CSV (Excel)	Dépenses au format CSV (Excel)	支出を CSV 形式で出力（Excel）
+Drucken / als PDF speichern	Print / save as PDF	Imprimer / enregistrer en PDF	印刷 / PDF として保存
+Con löschen	Delete convention	Supprimer la convention	コンベンションを削除
+💶 Ausgaben	💶 Expenses	💶 Dépenses	💶 支出
+👥 Gruppe & Abrechnung	👥 Group & settlement	👥 Groupe et règlement des comptes	👥 グループと精算
+🧮 Rechner	🧮 Calculators	🧮 Calculateurs	🧮 計算ツール
+🎒 Packliste	🎒 Packing list	🎒 Liste de bagages	🎒 持ち物リスト
+🛍️ Wunschliste	🛍️ Wishlist	🛍️ Liste de souhaits	🛍️ 欲しいものリスト
+Mein Budget	My budget	Mon budget	自分の予算
+Meine Kosten	My costs	Mes frais	自分の費用
+inkl. geplanter	incl. planned expenses	dépenses prévues incluses	予定額を含む
+Davon bezahlt	Already paid	Dont réglé	支払済み
+nächste Fälligkeit	next due date	prochaine échéance	次の支払期限
+Geplant / Schätzung	Planned / estimated	Prévu / estimation	予定額 / 見積額
+Rest / Puffer	Remaining / buffer	Solde / marge	残額 / 予備費
+nach Wunschliste:	After wishlist:	Après la liste de souhaits :	欲しいものを購入した後：
+Rest pro Con-Tag	Remaining per convention day	Solde par jour de convention	会期中の1日当たりの残額
+Bezahlt / offen / geplant im Verhältnis zum Budget	Paid, outstanding and planned expenses relative to budget	Dépenses réglées, à payer et prévues par rapport au budget	予算に対する支払済み・未払い・予定の支出
+Budgetgrenze	Budget limit	Plafond du budget	予算の上限
+% vom Budget	% of budget	% du budget	%（予算比）
+kein Budget gesetzt	no budget set	aucun budget défini	予算未設定
+Nach Kategorie	By category	Par catégorie	カテゴリー別
+Budgets je Kategorie	Budgets by category	Budgets par catégorie	カテゴリー別予算
+Noch nichts erfasst.	Nothing recorded yet.	Aucune donnée pour le moment.	まだ記録がありません。
+Schnell erfassen	Quick entry	Saisie rapide	簡易入力
+Neue Ausgabe	New expense	Nouvelle dépense	新しい支出
+Mit allen Details …	Enter all details…	Saisir tous les détails…	詳細を入力…
+fällig	due	à régler	支払期限
+ohne Fälligkeit	no due date	sans échéance	支払期限なし
+Ausgaben pro Tag	Expenses per day	Dépenses par jour	1日当たりの支出
+Ausgaben durchsuchen …	Search expenses…	Rechercher des dépenses…	支出を検索…
+Jeder Status	All statuses	Tous les statuts	すべてのステータス
+Teuerste zuerst	Most expensive first	Du plus cher au moins cher	金額が高い順
+Nach Fälligkeit	By due date	Par échéance	支払期限順
+＋ Ausgabe	＋ Expense	＋ Dépense	＋ 支出
+dein Anteil	your share	votre part	あなたの負担額
+Ausgabe bearbeiten	Edit expense	Modifier la dépense	支出を編集
+Keine Ausgabe passt zum Filter.	No expenses match this filter.	Aucune dépense ne correspond au filtre.	条件に一致する支出はありません。
+Noch keine Ausgaben erfasst.	No expenses recorded yet.	Aucune dépense enregistrée pour le moment.	支出はまだ記録されていません。
+Mitreisende	Travel companions	Compagnons de voyage	同行者
+Name, z. B. Fuchs Felix	Name, e.g. Felix Fox	Nom, par ex. Félix Renard	名前（例：キツネのフェリックス）
+＋ Person	＋ Person	＋ Personne	＋ メンバー
+Füge Mitreisende hinzu, um Kosten zu teilen.	Add travel companions to split costs.	Ajoutez des compagnons de voyage pour partager les frais.	同行者を追加すると費用を分担できます。
+✅ Alles ausgeglichen – niemand schuldet jemandem etwas.	✅ All settled – nobody owes anything.	✅ Comptes réglés – plus personne ne doit rien.	✅ 精算完了 – 未払いはありません。
+Kosten pro Person	Cost per person	Coût par personne	1人当たりの費用
+🏨 Zimmer teilen	🏨 Share a room	🏨 Partager une chambre	🏨 部屋をシェア
+Gesamtpreis (€)	Total price (€)	Prix total (€)	合計料金（€）
+Personen	People	Personnes	人数
+Kurtaxe / City-Tax pro Person & Nacht (€)	Tourist tax per person per night (€)	Taxe de séjour par personne et par nuit (€)	1人1泊当たりの宿泊税（€）
+Hotel als Ausgabe	Add hotel as expense	Ajouter l’hôtel aux dépenses	宿泊費を支出に追加
+→ Als Ausgabe übernehmen	→ Record as expense	→ Ajouter aux dépenses	→ 支出として記録
+🚗 Anreise mit dem Auto	🚗 Travel by car	🚗 Trajet en voiture	🚗 車での移動
+Strecke (km, einfach)	One-way distance (km)	Distance aller simple (km)	片道距離（km）
+Hin & zurück	Round trip	Aller-retour	往復
+Verbrauch (l/100 km)	Fuel consumption (L/100 km)	Consommation (L/100 km)	燃料消費量（L/100 km）
+Preis pro Liter (€)	Price per liter (€)	Prix au litre (€)	1リットル当たりの価格（€）
+Maut / Parken (€)	Tolls / parking (€)	Péages / stationnement (€)	通行料 / 駐車料金（€）
+Mitfahrende	Passengers	Passagers	同乗者
+Elektroauto (Verbrauch in kWh/100 km, Preis pro kWh)	Electric car (consumption in kWh/100 km, price per kWh)	Voiture électrique (consommation en kWh/100 km, prix par kWh)	電気自動車（消費電力量は kWh/100 km、料金は 1 kWh 当たり）
+Anreise als Ausgabe	Add travel as expense	Ajouter le trajet aux dépenses	交通費を支出に追加
+🚆 Bahn / Flug teilen	🚆 Split train / flight costs	🚆 Partager les frais de train ou d’avion	🚆 鉄道・航空運賃を分担
+Preis pro Ticket (€)	Price per ticket (€)	Prix par billet (€)	チケット1枚当たりの料金（€）
+Fahrten	Trips	Trajets	移動回数
+Rabatt (%)	Discount (%)	Réduction (%)	割引率（%）
+Sitzplatz / Gepäck pro Fahrt (€)	Seat / baggage per trip (€)	Siège / bagages par trajet (€)	1回当たりの座席・手荷物料金（€）
+Tickets als Ausgabe	Add tickets as expense	Ajouter les billets aux dépenses	チケット代を支出に追加
+🍕 Tagesbudget vor Ort	🍕 Daily budget on site	🍕 Budget quotidien sur place	🍕 現地での1日の予算
+Verfügbar (€)	Available (€)	Disponible (€)	使用可能額（€）
+Con-Tage	Convention days	Jours de convention	開催日数
+Essen pro Tag (€)	Meals per day (€)	Repas par jour (€)	1日の食費（€）
+Reserve (%)	Reserve (%)	Réserve (%)	予備費（%）
+🐷 Sparplan	🐷 Savings plan	🐷 Plan d’épargne	🐷 貯金計画
+Noch aufzubringen (€)	Still needed (€)	Reste à réunir (€)	あと必要な金額（€）
+Bis zum	By	Date limite	期限
+💱 Währungsrechner	💱 Currency converter	💱 Convertisseur de devises	💱 通貨換算
+Auslandsgebühr der Karte (%)	Foreign transaction fee (%)	Frais de carte à l’étranger (%)	カードの海外利用手数料（%）
+🧾 Rechnung teilen	🧾 Split bill	🧾 Partager l’addition	🧾 割り勘
+Rechnung (€)	Bill (€)	Addition (€)	会計金額（€）
+Trinkgeld (%)	Tip (%)	Pourboire (%)	チップ（%）
+Essen als Ausgabe	Add meal as expense	Ajouter le repas aux dépenses	食費を支出に追加
+→ Meinen Anteil übernehmen	→ Use my share	→ Reprendre ma part	→ 自分の負担分を反映
+🛍️ Dealers-Den-Limit	🛍️ Dealers Den spending limit	🛍️ Plafond de dépenses au Dealers Den	🛍️ ディーラーズデンの利用上限
+Rest-Budget (€)	Remaining budget (€)	Budget restant (€)	予算残額（€）
+Für Essen & Sonstiges zurückhalten (€)	Set aside for meals and other expenses (€)	À réserver pour les repas et autres frais (€)	食費などに確保する金額（€）
+Neuer Programmpunkt	New schedule item	Nouvelle activité	新しいプログラム
+＋ Programmpunkt	＋ Schedule item	＋ Activité	＋ プログラム
+Zeitplan für Handy-Kalender (.ics)	Schedule for phone calendar (.ics)	Programme pour le calendrier du téléphone (.ics)	スマホのカレンダー用スケジュール（.ics）
+📥 In Kalender-App (.ics)	📥 Add to calendar app (.ics)	📥 Ajouter à l’application de calendrier (.ics)	📥 カレンダーアプリに追加（.ics）
+nur ★ Favoriten	★ Favorites only	★ Favoris uniquement	★ お気に入りのみ
+Noch kein Programm. Panels, Treffen, Fursuit-Walk, Abreise … alles hier eintragen.	No schedule yet. Add panels, meetups, the fursuit walk, departure and more here.	Aucune activité pour le moment. Ajoutez ici les tables rondes, rencontres, défilés en fursuit, horaires de départ…	まだ予定がありません。パネル、交流会、着ぐるみパレード、出発時刻などをここに追加しましょう。
+Programmpunkt bearbeiten	Edit schedule item	Modifier l’activité	プログラムを編集
+Gepackt	Packed	Dans les bagages	荷造り済み
+＋ Aus Vorlage	＋ From template	＋ Depuis un modèle	＋ テンプレートから
+↺ Alle Haken weg	↺ Uncheck all	↺ Tout décocher	↺ すべてのチェックを外す
+Für die Rückreise: alle Haken entfernen	Uncheck all for the return trip	Tout décocher pour le trajet de retour	帰りの荷造り用にすべてのチェックを外す
+🧹 Gepacktes entfernen	🧹 Remove packed items	🧹 Retirer les articles déjà rangés	🧹 荷造り済みの項目を削除
+Erledigte Punkte löschen	Delete completed items	Supprimer les éléments terminés	完了した項目を削除
+Gepackt umschalten	Toggle packed status	Marquer comme rangé ou non	荷造り状況を切り替え
+Noch leer – oben Gruppen auswählen und „Aus Vorlage“ klicken oder eigene Punkte eintragen.	Still empty. Select groups above and click “From template” or add your own items.	Liste vide. Sélectionnez des groupes ci-dessus et cliquez sur « Depuis un modèle » ou ajoutez vos propres articles.	まだ何もありません。上でグループを選び「テンプレートから」をクリックするか、自分で項目を追加してください。
+Gruppe (z. B. Fursuit)	Group (e.g. fursuit)	Groupe (ex. : fursuit)	グループ（例：着ぐるみ）
+Neuer Wunsch	New wishlist item	Nouveau souhait	欲しいものを追加
+＋ Wunsch	＋ Wishlist item	＋ Souhait	＋ 欲しいもの
+Muss haben	Must have	Indispensable	絶対に欲しい
+Wäre toll	Nice to have	Ce serait sympa	できれば欲しい
+Gekauft – wird als Ausgabe eingetragen	Purchased – will be recorded as an expense	Acheté – sera ajouté aux dépenses	購入済み – 支出として記録されます
+✓ Gekauft	✓ Purchased	✓ Acheté	✓ 購入済み
+Doch nicht gekauft (Ausgabe wird entfernt)	Undo purchase (removes the expense)	Annuler l’achat (supprime la dépense)	購入を取り消す（支出も削除）
+Wunsch bearbeiten	Edit wishlist item	Modifier le souhait	欲しいものを編集
+Notizen & Infos	Notes & info	Notes et infos	メモと情報
+Noch keine Notizen.	No notes yet.	Aucune note pour le moment.	まだメモがありません。
+Hotel / Unterkunft (Name & Adresse)	Hotel / accommodation (name & address)	Hôtel / hébergement (nom et adresse)	ホテル / 宿泊先（名称と住所）
+Notizen (Anreise, Zimmernummer, Orga-Links, Treffpunkte …)	Notes (travel, room number, organizer links, meeting points…)	Notes (trajet, numéro de chambre, liens des organisateurs, points de rendez-vous…)	メモ（移動、部屋番号、運営のリンク、集合場所など）
+Cons gesamt	Total conventions	Nombre de conventions	コンベンション総数
+Ausgaben gesamt (dein Anteil)	Total expenses (your share)	Total des dépenses (votre part)	支出合計（あなたの負担分）
+Ø pro Con	Avg. per convention	Moyenne par convention	コンベンション当たりの平均
+Ø pro Con-Tag	Avg. per convention day	Moyenne par jour de convention	会期中の1日当たりの平均
+Kosten je Con (Balken) · Budget (Linie)	Cost per convention (bars) · Budget (line)	Coût par convention (barres) · Budget (courbe)	コンベンション別の費用（棒）· 予算（線）
+Kosten	Costs	Frais	費用
+Differenz	Difference	Écart	差額
+Größter Posten	Largest expense	Dépense la plus élevée	最大の支出
+Mein Budget (€)	My budget (€)	Mon budget (€)	自分の予算（€）
+Stadt	City	Ville	都市
+Veranstaltungsort	Venue	Lieu de la convention	会場
+Hotel / Unterkunft	Hotel / accommodation	Hôtel / hébergement	ホテル / 宿泊先
+Währung vor Ort	Local currency	Devise locale	現地通貨
+z. B. 0,92 für USD	e.g. 0.92 for USD	Ex. : 0,92 pour l’USD	例：米ドルなら 0.92
+Bezeichnung *	Description *	Libellé *	項目名 *
+Betrag *	Amount *	Montant *	金額 *
+Fällig am (wenn offen)	Due date (if unpaid)	Échéance (si impayé)	支払期限（未払いの場合）
+Notiz / Buchungsnummer / Link	Note / booking reference / link	Note / numéro de réservation / lien	メモ / 予約番号 / リンク
+Budget je Kategorie	Budget per category	Budget par catégorie	カテゴリーごとの予算
+Programmpunkt	Schedule item	Activité	プログラム
+z. B. Fursuit Parade, Dealers Den öffnet, Abreise	e.g. fursuit parade, Dealers Den opening, departure	Ex. : défilé en fursuit, ouverture du Dealers Den, départ	例：着ぐるみパレード、ディーラーズデン開場、出発
+Datum *	Date *	Date *	日付 *
+Ort / Raum	Location / room	Lieu / salle	場所 / 部屋
+★ Favorit (will ich auf keinen Fall verpassen)	★ Favorite (don’t want to miss this)	★ Favori (à ne surtout pas manquer)	★ お気に入り（絶対に見逃したくない）
+Wunsch	Wishlist item	Souhait	欲しいもの
+z. B. Badge von …, Plüschi, Print	e.g. badge by…, plush toy, print	Ex. : badge de…, peluche, tirage	例：作家のバッジ、ぬいぐるみ、アートプリント
+Künstler*in / Stand	Artist / booth	Artiste / stand	作家 / ブース
+Preis ca. (€)	Approx. price (€)	Prix estimé (€)	目安価格（€）
+Wichtigkeit	Priority	Priorité	優先度
+Link (Shop, Galerie)	Link (shop, gallery)	Lien (boutique, galerie)	リンク（ショップ、ギャラリー）
+Pro Person	Per person	Par personne	1人当たり
+Pro Person & Nacht	Per person per night	Par personne et par nuit	1人1泊当たり
+Zimmer pro Nacht	Room per night	Chambre par nuit	1泊当たりの室料
+Kurtaxe gesamt	Total tourist tax	Taxe de séjour totale	宿泊税合計
+Sprit	Fuel	Carburant	燃料費
+Kosten pro km	Cost per km	Coût par km	1 km 当たりの費用
+Tipp: Deutschlandticket o. Ä. zum Vergleich im Bahn-Rechner.	Tip: Compare with the Deutschlandticket or a similar pass in the train calculator.	Astuce : comparez avec le Deutschlandticket ou un abonnement similaire dans le calculateur de train.	ヒント：鉄道料金の計算ツールで Deutschlandticket などの乗車券と比較できます。
+Pro Fahrt & Person	Per trip per person	Par trajet et par personne	1人1回当たり
+davon Essen	of which meals	dont repas	うち食費
+frei für Spaß / Dealers Den	available for fun / Dealers Den	disponible pour les loisirs et le Dealers Den	娯楽・ディーラーズデンに使える金額
+Noch aufzubringen	Still needed	Reste à réunir	あと必要な金額
+Das Datum liegt in der Vergangenheit.	The date is in the past.	Cette date est déjà passée.	過去の日付です。
+Pro Monat	Per month	Par mois	月当たり
+Pro Woche	Per week	Par semaine	週当たり
+Verbleibend	Remaining	Solde	残額
+Essen (mein Anteil)	Meals (my share)	Repas (ma part)	食費（自分の分）
+Trinkgeld	Tip	Pourboire	チップ
+Dealers-Den-Limit	Dealers Den spending limit	Plafond de dépenses au Dealers Den	ディーラーズデンの利用上限
