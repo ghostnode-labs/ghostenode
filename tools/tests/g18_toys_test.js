@@ -375,6 +375,25 @@ class FakeTarget { constructor() { this.h = {}; this.visibilityState = 'visible'
         e.next(); e.rise(0.6); assert.ok(e.over); assert.strictEqual(e.hold().points, 0);
     });
 
+    await t('Prüfung: grobe Stufen runden nie über die Höchststärke; erster Hub ohne bekannte Position ist gebremst', async () => {
+        const sent = [];
+        const fake = { virtual: false, connected: () => true, on() {}, close() {}, stopAll: () => Promise.resolve(),
+            list: () => [G.parseDevice({ DeviceIndex: 0, DeviceName: 'An/Aus', DeviceMessages: { ScalarCmd: [{ ActuatorType: 'Vibrate', StepCount: 1 }], RotateCmd: [{ StepCount: 2 }] } }),
+                         G.parseDevice({ DeviceIndex: 1, DeviceName: 'Hub', DeviceMessages: { LinearCmd: [{ StepCount: 100 }] } })],
+            scalar: (i, sc) => { sent.push(['s', sc]); return Promise.resolve(); }, rotate: (i, r) => { sent.push(['r', r]); return Promise.resolve(); },
+            linear: (i, v) => { sent.push(['l', v]); return Promise.resolve(); } };
+        const m = mk(); m.d.use(fake); await m.d.beat({ ok: true, max: 50, consent: ALL });
+        await m.d.level('spiel', 1);
+        for (const [k, v] of sent) for (const x of v) if (k === 's') assert.ok(x.Scalar <= 0.5, 'Scalar ' + x.Scalar); else if (k === 'r') assert.ok(x.Speed <= 0.5, 'Speed ' + x.Speed);
+        await m.d.beat({ ok: true, max: 30, consent: ALL }); sent.length = 0; m.d.sent.clear();
+        await m.d.level('spiel', 0.3);
+        for (const [k, v] of sent) for (const x of v) assert.ok((k === 's' ? x.Scalar : x.Speed) <= 0.3);
+        await m.d.beat({ ok: true, max: 50, consent: ALL }); sent.length = 0;
+        await m.d.command({ src: 'spiel', device: 1, type: 'linear', position: 1, duration: 0 });
+        assert.ok(sent[0][1][0].Duration >= 300, 'erster Hub gebremst: ' + sent[0][1][0].Duration);
+        for (const v of [NaN, -1, 5, 'x', Infinity]) { sent.length = 0; m.d.sent.clear(); await m.d.level('spiel', v); for (const [k, w] of sent) for (const x of w) assert.ok((k === 's' ? x.Scalar : x.Speed) <= 0.5); }
+    });
+
     await S.close();
     console.log('\n' + (fails ? fails + ' von ' + n + ' Tests FEHLGESCHLAGEN' : 'Alle ' + n + ' Tests bestanden'));
     process.exit(fails ? 1 : 0);

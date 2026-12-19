@@ -294,7 +294,11 @@
         return this;
     };
     function devicesOf(c, sel) { return c.list().filter(function (d) { return sel === 'all' || sel === undefined || d.index === (sel | 0); }); }
-    function q(v, steps) { return Math.round(clamp01(v) * steps) / steps; }
+    /** auf die Stufen des Geräts runden – nie über die Höchststärke (Runden nach oben würde sie bei groben Stufen überschreiten, z. B. 1 Stufe: 0,5 → 1) */
+    function q(v, steps, cap) {
+        var x = Math.round(clamp01(v) * steps) / steps, c = cap === undefined ? 1 : clamp01(cap);
+        return x > c ? Math.floor(c * steps + 1e-9) / steps : x;
+    }
     /**
      * Ein Befehl (auch für spätere Empfänger wie die Fernsteuerung). cmd:
      *   { src, device: 'all'|Index, type: 'level'|'scalar'|'rotate'|'linear'|'stop', value 0–1, actuator (Index, nur scalar), clockwise, position 0–1, duration ms }
@@ -315,19 +319,20 @@
             var k;
             if ((cmd.type === 'level' || cmd.type === 'scalar') && d.scalars.length) {
                 var sc = d.scalars.filter(function (s) { return cmd.type === 'level' || cmd.actuator === undefined || s.index === (cmd.actuator | 0); })
-                    .map(function (s) { return { Index: s.index, Scalar: q(v, s.steps), ActuatorType: s.type }; });
+                    .map(function (s) { return { Index: s.index, Scalar: q(v, s.steps, cap), ActuatorType: s.type }; });
                 k = d.index + ':s:' + (cmd.type === 'level' ? '*' : cmd.actuator);
                 var key = JSON.stringify(sc);
                 if (sc.length && self.sent.get(k) !== key) { self.sent.set(k, key); jobs.push(c.scalar(d.index, sc)); }
             }
             if ((cmd.type === 'level' || cmd.type === 'rotate') && d.rotate.length) {
                 var cw = cmd.clockwise === undefined ? true : !!cmd.clockwise;
-                var ro = d.rotate.map(function (r) { return { Index: r.index, Speed: q(v, r.steps), Clockwise: cw }; });
+                var ro = d.rotate.map(function (r) { return { Index: r.index, Speed: q(v, r.steps, cap), Clockwise: cw }; });
                 k = d.index + ':r'; var rk = JSON.stringify(ro);
                 if (self.sent.get(k) !== rk) { self.sent.set(k, rk); jobs.push(c.rotate(d.index, ro)); }
             }
             if (cmd.type === 'linear' && d.linear.length) {
-                var pos = clamp01(cmd.position), from = self.lastPos.has(d.index) ? self.lastPos.get(d.index) : pos;
+                // unbekannte Startposition (erster Hub nach dem Verbinden): vom ungünstigsten Ende aus rechnen, damit auch der erste Hub gebremst ist
+                var pos = clamp01(cmd.position), from = self.lastPos.has(d.index) ? self.lastPos.get(d.index) : (pos >= 0.5 ? 0 : 1);
                 // Höchststärke begrenzt die Geschwindigkeit: ein voller Hub dauert mindestens MIN_FULL_STROKE_MS / Höchststärke
                 var dur = Math.max(int(cmd.duration, 0, 60000, 500), Math.ceil(MIN_FULL_STROKE_MS * Math.abs(pos - from) / cap));
                 self.lastPos.set(d.index, pos); self.sent.set(d.index + ':l', 1);

@@ -16,10 +16,12 @@
     function $$(k) { return Array.prototype.slice.call(document.querySelectorAll('[data-g18t="' + k + '"]')); }
     function el(tag, attrs, text) { var e = document.createElement(tag); Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); }); if (text !== undefined) e.textContent = text; return e; }
     function on(k, ev, fn) { $$(k).forEach(function (n) { n.addEventListener(ev, fn); }); }
+    // gedrosselt senden; ein nachlaufender Aufruf entfällt, wenn inzwischen gestoppt wurde (sonst liefe ein Gerät nach ALLES STOPPEN wieder an)
+    var haltSeq = 0;
     function throttle(fn, ms) {
-        var last = 0, t = null, args = null;
-        return function () { args = arguments; var now = Date.now(), wait = ms - (now - last);
-            if (wait <= 0) { last = now; fn.apply(null, args); } else if (!t) t = setTimeout(function () { t = null; last = Date.now(); fn.apply(null, args); }, wait); };
+        var last = 0, t = null, args = null, seq = 0;
+        return function () { args = arguments; seq = haltSeq; var now = Date.now(), wait = ms - (now - last);
+            if (wait <= 0) { last = now; fn.apply(null, args); } else if (!t) t = setTimeout(function () { t = null; last = Date.now(); if (seq === haltSeq) fn.apply(null, args); }, wait); };
     }
     var msgEl = $('msg');
     function say(t) { if (msgEl) msgEl.textContent = t || ''; }
@@ -37,7 +39,9 @@
     }
 
     // ------------------------------------------------------------------ Treiber
-    var drv = new G.Driver({ section: S, consent: consent, max: (parseInt(D.max, 10) || 0) / 100, beatMs: 5000 }).start(500).bindPage(window, document);
+    // Totmann: 4,5 s ohne Herzschlag + Prüftakt 0,5 s → spätestens nach 5 s gestoppt
+    var drv = new G.Driver({ section: S, consent: consent, max: (parseInt(D.max, 10) || 0) / 100, beatMs: 4500 }).start(500).bindPage(window, document);
+    drv.onHalt(function () { haltSeq++; });
     if (stopOnly) drv.hard = 'tor'; else if (panic) drv.hard = 'panik';
     G.current = drv;
     G.command = function (cmd) { return drv.command(cmd); };
