@@ -88,7 +88,8 @@
                     if ((si.MessageVersion | 0) < VERSION) throw new Error('Intiface ist zu alt (Nachrichtenformat ' + (si.MessageVersion | 0) + ', nötig ' + VERSION + ').');
                     self.server = { name: str(si.ServerName || 'Intiface', 80), version: si.MessageVersion | 0, ping: si.MaxPingTime | 0 };
                     if (self.server.ping > 0) self.pinger = self.T.setInterval(function () { self.req({ Ping: {} }).catch(function () { /* Server trennt selbst */ }); }, Math.max(200, Math.floor(self.server.ping / 2)));
-                    return self.req({ RequestDeviceList: {} });
+                    // Sicherheit: nach jedem (Wieder-)Verbinden erst alles stoppen – falls die Brücke Geräte beim Trennen nicht selbst angehalten hat
+                    return self.req({ StopAllDevices: {} }).catch(function () { /* ältere Brücken: weiter, Gerätebefehle prüfen ohnehin die Grenzen */ }).then(function () { return self.req({ RequestDeviceList: {} }); });
                 }).then(function (r) {
                     arr((r.DeviceList || {}).Devices).forEach(function (d) { self.addDevice(d); });
                     done = true; self.T.clearTimeout(tmo);

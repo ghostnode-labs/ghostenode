@@ -102,6 +102,8 @@ class FakeTarget { constructor() { this.h = {}; this.visibilityState = 'visible'
         const rsi = S.of('RequestServerInfo')[0].b;
         assert.strictEqual(rsi.MessageVersion, 3); assert.strictEqual(rsi.ClientName, 'GhostNode Web');
         assert.strictEqual(S.of('RequestDeviceList').length, 1);
+        const order = S.got.map(x => x.type);
+        assert.ok(order.indexOf('StopAllDevices') > order.indexOf('RequestServerInfo') && order.indexOf('StopAllDevices') < order.indexOf('RequestDeviceList'), 'nach dem Handshake zuerst StopAllDevices');
         const L = c.list();
         assert.deepStrictEqual(L.map(x => x.index), [0, 3, 5]);
         assert.strictEqual(L[0].scalars.length, 2); assert.strictEqual(L[0].scalars[1].steps, 10);
