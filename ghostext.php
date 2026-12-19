@@ -81,7 +81,7 @@ try { $why = gx_pause_reason(); } catch (Throwable $ex) { $why = 'Interner Fehle
 <html lang="de" data-gx-theme="<?= $e($theme) ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GhostExtensions</title><?= $css ?></head>
 <body class="gx" data-no-sitenav>
 <main id="main" class="gx-main" data-gx-ui="1" data-gx-chat="<?= $e($chat) ?>">
-  <header class="gx-head"><h1>🧩 GhostExtensions</h1><p class="gx-sub" id="gx-room">Erweiterungen für diesen Raum – eigener Dienst von GhostNode, keine Daten an Dritte.</p></header>
+  <header class="gx-head"><h1>🧩 GhostExtensions</h1><p class="gx-sub" id="gx-room">Matrix-Erweiterungsdienst von GhostNode für GhostChat – Erweiterungen für diesen Raum, keine Daten an Dritte.</p></header>
   <p class="gx-status" id="gx-status" role="status" aria-live="polite"><?= $why !== '' ? $e($why) : 'Verbinde …' ?></p>
   <div class="grid gx-grid" id="gx-cards" <?= $why !== '' ? 'hidden' : '' ?>>
     <section class="gn-card sz-m" id="gx-add" aria-labelledby="gx-add-h" hidden>
