@@ -31,6 +31,29 @@ foreach ([
 ] as $name => $bad) {
     foreach ([hw18_strip($bad), hw_md_guide($bad, false), hw_md_guide($bad, true)] as $h) t(!str_contains($h, 'GEHEIM') && !str_contains($h, 'NOCH') && !str_contains($h, 'Unten') && !str_contains($h, 'Danach') && str_contains($h, 'Oben'), 'fail closed (' . $name . '): Rest ab „:::18+“ weg');
 }
+// Prüfung 2026-12-19: Tippfehler-/Unicode-Varianten eines Markers dürfen den Block nie öffentlich machen (fail closed)
+foreach ([
+    'BOM'               => "Oben\n\u{FEFF}:::18+\nGEHEIM\n:::\nUnten",
+    'Vollbreite :'      => "Oben\n\u{FF1A}\u{FF1A}\u{FF1A}18+\nGEHEIM\n:::\nUnten",
+    'Vollbreite 18＋'    => "Oben\n:::\u{FF11}\u{FF18}\u{FF0B}\nGEHEIM\n:::\nUnten",
+    'Emoji dahinter'    => "Oben\n:::18+ 🔞\nGEHEIM\n:::\nUnten",
+    'vier Doppelpunkte' => "Oben\n::::18+\nGEHEIM\n:::\nUnten",
+    'zwei Doppelpunkte' => "Oben\n::18+\nGEHEIM\n:::\nUnten",
+    'einzeilig'         => "Oben\n:::18+:::\nGEHEIM\n:::\nUnten",
+    'nsfw'              => "Oben\n:::NSFW\nGEHEIM\n:::\nUnten",
+    'im Zitat'          => "Oben\n> :::18+\nGEHEIM\n> :::\nUnten",
+    'in Liste'          => "Oben\n- :::18+\nGEHEIM\n:::\nUnten",
+    'NBSP davor'        => "Oben\n\u{00A0}:::18+\nGEHEIM\n:::\nUnten",
+    'Tab'               => "Oben\n:::\t18+\nGEHEIM\n:::\nUnten",
+    'ungültiges UTF-8'  => "Oben\n:::18+\xFF\nGEHEIM\n:::\nUnten",
+    'Codeblock im Block' => "Oben\n:::18+\n```\n:::\nGEHEIM\n```\nGEHEIM2\n:::\nUnten",
+] as $name => $v) {
+    $ok = true;
+    foreach ([hw18_strip($v), hw_md_guide($v, false), hw_md($v, 'de', [])] as $h) if (str_contains($h, 'GEHEIM') || !str_contains($h, 'Oben')) $ok = false;
+    t($ok && hw18_has($v), 'Marker-Variante „' . $name . '“: Block nie öffentlich');
+}
+t(str_contains(hw18_strip("Oben\n:::18+\n```\n:::\nGEHEIM\n```\n:::\nUnten"), 'Unten'), 'Codeblock im Block: schließendes „:::“ danach gilt');
+foreach (['IPv6' => "::ffff:192.168.0.18", 'Uhrzeit' => 'Treffen 18:00', 'Hinweis-Box' => '::: tipp'] as $name => $l) t(!hw18_has($l) && str_contains(hw18_strip("A\n$l\nB"), $l), 'kein Fehlalarm: ' . $name);
 t(hw18_has("a\n:::18+\nb") && !hw18_has("a\n:::\nb") && !hw18_has('nur Text'), 'hw18_has');
 // Wiki ist öffentlich: speichern/importieren entfernt jeden Block → nie im Suchindex
 $uid0 = $mkuser('wiki', $mkrole(['help.edit']));
@@ -78,6 +101,9 @@ $uMan = $mkuser('manuell', $role);   // manuelle Konto-Freigabe der Besitzerin (
 site_db()->prepare("INSERT INTO age_manual_acc (user_id, status, valid_until, granted_at, granted_by, note, nsfw_on) VALUES (?, 'aktiv', ?, ?, 'Besitzerin', 'Test', 1)")->execute([$uMan, time() + 86400, time()]);
 t(botsso_verified18(user_load($uOk)) && botsso_verified18(user_load($uMan)) && !botsso_verified18(user_load($uNo)) && !botsso_verified18(user_load($uPriv)) && !botsso_verified18(user_load($uOff)), 'Testkonten: zentrales Tor wie erwartet');
 
+$pv = user_load($uOk); $pv['preview'] = ['real_role' => 'x', 'role' => 'Gast'];
+t(hw18_viewer_ok(user_load($uOk)) && hw18_viewer_ok(user_load($uMan)) && !hw18_viewer_ok(null) && !hw18_viewer_ok($pv) && !hw18_viewer_ok(['id' => 0])
+    && !hw18_viewer_ok(user_load($uNo)) && !hw18_viewer_ok(user_load($uPriv)) && !hw18_viewer_ok(user_load($uOff)), 'hw18_viewer_ok: Tor inkl. „Ansicht als Rolle“ → nie');
 w94b_server(['hilfe.php']);
 $page = fn(string $g, string $jar = '') => req('/hilfe.php?seite=' . $g, $jar);
 $has = function (array $r, string $g) use ($secret): bool { foreach ($secret[$g] ?? [] as $s) if (str_contains($r['body'], e($s)) || str_contains($r['body'], $s)) return true; return str_contains($r['body'], 'hw-18"') || str_contains($r['body'], 'Nur für Verified 18+'); };
@@ -109,11 +135,15 @@ $r = req('/hilfe.php?q=' . rawurlencode('Einladung'), $jOk);
 $leak = false; foreach ($secret as $g => $ss) foreach ($ss as $s) if (str_contains($r['body'], $s)) $leak = true;
 t(!$leak, 'Suche (auch für Berechtigte) ohne Block');
 $r = $page('ghostchat');
-t(!preg_match('/^Cache-Control:.*no-store/mi', $r['head']), 'Anleitung ohne Block: kein erzwungenes no-store');
+t((bool)preg_match('/^Cache-Control:.*no-store/mi', $r['head']) && (bool)preg_match('/^Vary:.*Cookie/mi', $r['head']), 'Anleitung ohne Block: gleicher Cache-Kopf (verrät nicht, welche Anleitung einen Block hat)');
 
 // ---------- Rohdateien, Übersetzungen ----------
 $ht = (string)file_get_contents($root . '/.htaccess');
 t(str_contains($ht, 'RedirectMatch 404 ^.*/docs/hilfe/.*$'), '.htaccess: docs/hilfe nie roh über den Webserver');
+t(trim((string)preg_replace('/^#.*$/m', '', (string)@file_get_contents($root . '/docs/.htaccess'))) === 'Require all denied', 'docs/.htaccess: ganzer Ordner docs/ gesperrt');
+t(str_contains((string)file_get_contents($root . '/server/module/04-web.sh'), '(\\.git|data|inc|tools|server|ext|docs)(/|$)'), 'Apache-vhost: docs/ gesperrt (DirectoryMatch)');
+$lnk = false; foreach (glob($root . '/*.php') ?: [] as $f) if (preg_match('#(href|src|action)=["\'](\./)?docs/#', (string)file_get_contents($f))) $lnk = true;
+t(!$lnk, 'keine Seite verlinkt docs/ direkt');
 $tsv = '';
 foreach (glob($root . '/assets/i18n/*.tsv') ?: [] as $f) $tsv .= (string)file_get_contents($f);
 $leak = false; foreach ($secret as $ss) foreach ($ss as $s) if (str_contains($tsv, $s)) $leak = true;
