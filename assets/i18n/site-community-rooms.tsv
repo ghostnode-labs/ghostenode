@@ -64,3 +64,28 @@ Ausnahme für diesen Kanal	Exception for this channel	Exception pour ce canal	�
 – unverändert	– unchanged	– inchangé	– 変更なし
 erlauben	allow	autoriser	許可
 verbieten	deny	interdire	拒否
+Kein Zugriff – bitte neu anmelden.	Access denied. Please sign in again.	Accès refusé. Reconnecte-toi.	アクセスできません。もう一度ログインしてください。
+Serverfehler.	Server error.	Erreur du serveur.	サーバーエラーです。
+Den Server „{name}“ wirklich verlassen?	Are you sure you want to leave the server “{name}”?	Veux-tu vraiment quitter le serveur « {name} » ?	サーバー「{name}」から退出しますか？
+🔒 Verschlüsselte Kanäle gibt es nur in der App.	🔒 Encrypted channels are available only in the app.	🔒 Les canaux chiffrés sont disponibles uniquement dans l’application.	🔒 暗号化チャンネルはアプリでのみ利用できます。
+# Mitglieder	# members	# membres	メンバー#人
+Warum möchtest du beitreten? (mindestens 10 Zeichen)	Why would you like to join? (at least 10 characters)	Pourquoi souhaites-tu rejoindre ce salon ? (10 caractères minimum)	参加したい理由を教えてください（10文字以上）
+Langsam-Modus: # s zwischen Nachrichten	Slow mode: # s between messages	Mode lent : # s entre les messages	低速モード：メッセージの送信間隔は#秒です
+bearbeitet	edited	modifié	編集済み
+# Bild(er) – nur in der App	Images: # – only in the app	Images : # – uniquement dans l’application	画像#件（アプリのみ）
+Nachricht löschen?	Delete this message?	Supprimer ce message ?	メッセージを削除しますか？
+Grund (optional)	Reason (optional)	Motif (facultatif)	理由（任意）
+Warum meldest du die Nachricht?	Why are you reporting this message?	Pourquoi signales-tu ce message ?	このメッセージを報告する理由を教えてください。
+Auszeit – Minuten (1 bis 40320)	Timeout in minutes (1 to 40320)	Durée de l’exclusion temporaire en minutes (1 à 40320)	タイムアウトの長さ（1～40320分）
+gesperrt	banned	banni	参加禁止
+Auszeit bis	Timed out until	Exclusion temporaire jusqu’au	タイムアウト終了日時
+Auszeit geben	Time out member	Exclure temporairement	タイムアウトを設定
+Aus dem Server entfernen	Remove from server	Expulser du serveur	サーバーから退出させる
+Kategorie „{name}“ löschen? Ihre Kanäle bleiben.	Delete the category “{name}”? Its channels will remain.	Supprimer la catégorie « {name} » ? Ses canaux seront conservés.	カテゴリー「{name}」を削除しますか？チャンネルは残ります。
+Kanal „{name}“ schließen	Close channel “{name}”	Fermer le canal « {name} »	チャンネル「{name}」を閉じる
+Kanal schließen? Nachrichten bleiben gespeichert.	Close the channel? Messages will be kept.	Fermer le canal ? Les messages seront conservés.	チャンネルを閉じますか？メッセージは保存されたままになります。
+Code:	Code:	Code :	コード：
+# Rechte	# permissions	# droits	権限#件
+Rolle „{name}“ löschen?	Delete role “{name}”?	Supprimer le rôle « {name} » ?	ロール「{name}」を削除しますか？
+– laden …	– loading …	– chargement…	– 読み込み中…
+Kanal-Rechte	Channel permissions	Droits du canal	チャンネルの権限
