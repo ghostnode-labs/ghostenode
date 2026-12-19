@@ -6,7 +6,7 @@
  *   GET  ?s=<bereich>   Seite hinter dem Tor (Seitenleiste, Bereich); ohne Tor nur eine neutrale Karte (403) bzw. der Opt-in (Konto-Tor ok)
  *   POST act=g18_optin  einschalten (Konto-Tor + Volljährigkeit bestätigt)          act=g18_optout  ausschalten (geht immer, löscht Einwilligungen)
  *        act=g18_consent Einwilligung geben (volles Tor)                              act=g18_revoke  Einwilligung widerrufen (geht immer)
- *        act=g18_consent_all  Einwilligungen auf EINER Seite (?s=einwilligungen): genau die angehakten f[] (volles Tor), nichts wird widerrufen
+ *        act=g18_consent_all  Einwilligungen auf EINER Seite (?s=einwilligungen): all=1 → alle aufgeführten, sonst genau die angehakten f[] (volles Tor, nichts vorausgewählt), nichts wird widerrufen
  *        act=g18_toys_cfg  E4 Spielzeug: Brücke (host, port, auto – nur Loopback) bzw. Höchststärke (max) – volles Tor
  *        act=g18k_optin  Abgleich mit einer bekannten Person erlauben/zurücknehmen (E3)   act=g18p_fields  Feld-Freigabe des Ghost18Profils (E3)
  *        act=g18v_wipe   ganzen Tresor löschen (E2, geht immer – Haken + „LÖSCHEN“); Tresor lesen/schreiben/exportieren: g18api.php
@@ -40,7 +40,7 @@ if ($method === 'POST') {
             case 'g18_consent': g18_consent_set($me, $s, true); break;
             case 'g18_revoke':  g18_consent_set($me, $s, false); break;
             case 'g18_consent_all':   // Einwilligungen auf EINER Seite: genau die angehakten (volles Tor) – zurück zur Funktion, von der man kam
-                $done = g18_consent_set_many($me, is_array($_POST['f'] ?? null) ? $_POST['f'] : []);
+                $done = g18_consent_set_many($me, ($_POST['all'] ?? '') === '1' ? g18_consent_features() : (is_array($_POST['f'] ?? null) ? $_POST['f'] : []));   // „Allem zustimmen“ = aktive Wahl für alle aufgeführten; Haken nie vorausgewählt (EuGH C-673/17 Planet49)
                 $_SESSION['g18_msg'] = $done ? 'Einwilligungen gespeichert: ' . count($done) . '.' : 'Nichts angehakt – keine Einwilligung gespeichert.';
                 if (!isset(G18_SECTIONS[$s])) $back = 'g18.php';
                 break;

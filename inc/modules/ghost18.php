@@ -423,14 +423,14 @@ function g18_consent_page_html(int $uid, array $st, string $back = ''): string {
     if (!$open) return $h . '<p class="g18-small">Du hast allen Funktionen zugestimmt. Widerrufen geht in der Übersicht – einzeln, jederzeit.</p></section>';
     $h .= '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_consent_all">'
         . '<input type="hidden" name="s" value="' . e($from) . '">'
-        . '<fieldset class="g18-consent-all"><legend>Funktionen – abwählen, was du nicht willst</legend><ul class="g18-list">';
+        . '<fieldset class="g18-consent-all"><legend>Funktionen – alle zustimmen oder einzeln anhaken</legend><ul class="g18-list">';
     foreach ($open as $s) {
         [, $ic, $name] = G18_SECTIONS[$s];
-        $h .= '<li><label class="g18-check"><input type="checkbox" name="f[]" value="' . e($s) . '" checked> <span><b><span aria-hidden="true">' . $ic . '</span> '
+        $h .= '<li><label class="g18-check"><input type="checkbox" name="f[]" value="' . e($s) . '"> <span><b><span aria-hidden="true">' . $ic . '</span> '
             . e($name) . '</b> – ' . g18_text_html('consent_' . $s, $st) . '</span></label></li>';
     }
-    $h .= '</ul></fieldset><p class="g18-row"><button type="submit" class="btn btn-gold">Allem zustimmen</button></p>'
-        . '<p class="g18-small">Gespeichert wird nur, was angehakt ist. Abgewählte Funktionen fragen später einzeln nach; jede Einwilligung kannst du in der Übersicht einzeln widerrufen.</p></form>';
+    $h .= '</ul></fieldset><p class="g18-row"><button type="submit" name="all" value="1" class="btn btn-gold">Allem zustimmen</button> <button type="submit" class="btn">Auswahl bestätigen</button></p>'
+        . '<p class="g18-small">„Allem zustimmen“ gilt für alle oben aufgeführten Funktionen; „Auswahl bestätigen“ nur für die angehakten. Nichts ist vorausgewählt. Nicht gewählte Funktionen fragen später einzeln nach; jede Einwilligung kannst du in der Übersicht einzeln widerrufen.</p></form>';
     if ($have) {
         $names = array_map(fn($s) => G18_SECTIONS[$s][2], array_keys($have));
         $h .= '<p class="g18-small"><span>Bereits erteilt</span>: <span data-no-i18n>' . e(implode(', ', $names)) . '</span></p>';

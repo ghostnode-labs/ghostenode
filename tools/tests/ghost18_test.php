@@ -261,8 +261,8 @@ t(str_contains($toys, 'Allem zustimmen') && str_contains($toys, 'Einwilligung n�
 $feat = g18_consent_features();
 $cp = g18_render_shell(['me' => $uA, 's' => G18_CONSENT_PAGE]);
 $allTexts = !array_filter($feat, fn($f) => !str_contains($cp, '[[Platzhalter: consent_' . $f));
-t(count($feat) === 14 && substr_count($cp, 'name="f[]"') === 14 && substr_count($cp, '" checked>') === 14 && $allTexts && substr_count($cp, 'Allem zustimmen') === 1
-  && str_contains($cp, 'value="g18_consent_all"') && str_contains($cp, '[[Platzhalter: consent_intro') && !preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $cp), 'Seite: alle 14 Funktionen untereinander, je ein Satz, alle vorausgewählt, EIN Knopf „Allem zustimmen“');
+t(count($feat) === 14 && substr_count($cp, 'name="f[]"') === 14 && substr_count($cp, '" checked>') === 0 && str_contains($cp, 'name="all" value="1"') && str_contains($cp, 'Auswahl bestätigen') && $allTexts && substr_count($cp, '>Allem zustimmen</button>') === 1
+  && str_contains($cp, 'value="g18_consent_all"') && str_contains($cp, '[[Platzhalter: consent_intro') && !preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $cp), 'Seite: alle 14 Funktionen untereinander, je ein Satz, nichts vorausgewählt (Planet49), Knöpfe „Allem zustimmen“ (all=1) und „Auswahl bestätigen“');
 $saved = g18_consent_set_many($uA, ['remote', 'toys', 'profil', 'grenzen', 'gibtsnicht', ['x'], 'remote']);
 t($saved === ['toys', 'remote', 'profil'] && array_keys(g18_consent_list($A)) === ['profil', 'remote', 'toys'], 'speichert GENAU die gewählten (unbekannte/ohne Einwilligung/doppelt ignoriert)');
 t(!g18_consent_has($A, 'lust') && !g18_consent_has($A, 'fantasie') && g18_consent_set_many($uA, []) === [] && count(g18_consent_list($A)) === 3, 'Abgewählte bleiben ohne Einwilligung; nichts gewählt → nichts geändert, nichts widerrufen');
