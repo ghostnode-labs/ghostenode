@@ -59,6 +59,7 @@ ld_get() {   # ld_get KEY → Wert aus $LD_STATE (nur geprüfte Formen; die Date
         EXT) [[ "$v" =~ ^[A-Za-z0-9._@-]{1,15}(\ [A-Za-z0-9._@-]{1,15}){0,3}$ ]] && printf '%s' "$v" ;;
         WARTUNG_VORHER|WARTUNG_VON|WARTUNG_BIS) [[ "$v" =~ ^[0-9T:\ .+-]{0,40}$ ]] && printf '%s' "$v" ;;
     esac
+    return 0   # leer/ungültig = leer – nie 1: „x=$(ld_get FRIST)“ bräche unter set -e das ganze Script ab (z. B. status nach der Bestätigung)
 }
 ld_set() {   # ld_set KEY=WERT … (atomar, 0600 root; Werte vorher geprüft – keine ' oder \)
     install -d -m 0750 "$CONF_DIR"
