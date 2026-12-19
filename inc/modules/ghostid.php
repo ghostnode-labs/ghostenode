@@ -300,6 +300,62 @@ const GID_CLUB_RANK = ['member' => 1, 'mod' => 2, 'owner' => 3];   // wie CL3_RA
 function gid_merge_schema(): void { nc_gid_merges_schema(); }
 
 /**
+ * Datenschutz beim Löschen eines Kontos (Datensparsamkeit, Sperre bleibt wirksam):
+ *  - gid_merges des Kontos: snapshot (personenbezogene Sicherung) wird geleert, vrc_last_<Konto> entfällt.
+ *  - Besteht für eine Kennung der Person eine aktive Sperre/Auszeit (nexus_accounts.banned, comm_sanctions, comm_srv_sanctions), bleibt nur die
+ *    Zuordnung Konto ↔ VRChat-ID + Zeitpunkt (berechtigtes Interesse: Bann-Umgehung durch Löschen + Neuanlegen verhindern); sonst wird auch sie gelöscht.
+ *  - Aufräumen der Zuordnung nach Ablauf: gid_orphans_cron() (Aufgabe „nexusage“). Nur Zeilen des gelöschten Kontos, Backups bleiben unberührt.
+ * Aufruf VOR dem Entfernen der VRChat-Verbindung/Geräte. Lesefehler → vorsichtig: Zuordnung bleibt, nur der snapshot wird geleert.
+ */
+function gid_person_sanctioned(string $gn): bool {
+    $al = nc_person_ids($gn);   // wirft NcError, wenn sich Sperren nicht prüfen lassen (fail closed)
+    if (!$al) return false;
+    $in = implode(',', array_fill(0, count($al), '?')); $db = nc_db(); $now = time();
+    foreach ([['SELECT COUNT(*) FROM nexus_accounts WHERE banned <> 0 AND vrc_id IN (' . $in . ')', []],
+              ['SELECT COUNT(*) FROM comm_sanctions WHERE (banned <> 0 OR mute_until > ?) AND vrc_id IN (' . $in . ')', [$now]],
+              ['SELECT COUNT(*) FROM comm_srv_sanctions WHERE (banned <> 0 OR mute_until > ?) AND vrc_id IN (' . $in . ')', [$now]]] as [$sql, $pre]) {
+        $st = $db->prepare($sql); $st->execute(array_merge($pre, $al)); $n = (int)$st->fetchColumn(); $st->closeCursor();
+        if ($n > 0) return true;
+    }
+    return false;
+}
+function gid_forget_user(int $uid): void {
+    if ($uid <= 0) return;
+    $keep = true;
+    try {
+        nc_gid_merges_schema();
+        $db = nc_db();
+        $gn = 'gn_' . $uid;
+        try {
+            $keep = gid_person_sanctioned($gn);
+            if ($keep) foreach (nc_person_ids($gn) as $v) if ($v !== $gn && strncmp($v, 'gn_', 3) !== 0) vrc_link_history_note($uid, $v);   // Zuordnung sichern, bevor Konto/Geräte/vrc_last wegfallen
+        } catch (Throwable $e) { error_log('gid_forget_user: ' . $e->getMessage()); $keep = true; }
+        if ($keep) $db->prepare('UPDATE gid_merges SET snapshot = ? WHERE user_id = ?')->execute(['{"verbindung":"frueher"}', $uid]);
+        else $db->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$uid]);
+        site_db()->prepare('DELETE FROM settings WHERE key = ?')->execute(['vrc_last_' . $uid]);
+        $c = &setting_cache(); unset($c['vrc_last_' . $uid]);
+    } catch (Throwable $e) { error_log('gid_forget_user: ' . $e->getMessage()); }
+}
+/** Zuordnungen gelöschter Konten entfernen, sobald für die Person keine Sperre/Auszeit mehr besteht (idempotent); gibt die Zahl entfernter Konten zurück */
+function gid_orphans_cron(): int {
+    $n = 0;
+    try {
+        nc_gid_merges_schema();
+        $uids = nc_db()->query('SELECT DISTINCT user_id FROM gid_merges')->fetchAll(PDO::FETCH_COLUMN);
+        $st = site_db()->prepare('SELECT COUNT(*) FROM users WHERE id = ?');
+        foreach ($uids as $u) {
+            $u = (int)$u; if ($u <= 0) continue;
+            $st->execute([$u]); $exists = (int)$st->fetchColumn() > 0; $st->closeCursor();
+            if ($exists) continue;
+            try { if (gid_person_sanctioned('gn_' . $u)) continue; } catch (Throwable $e) { continue; }
+            nc_db()->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$u]);
+            $n++;
+        }
+    } catch (Throwable $e) { error_log('gid_orphans_cron: ' . $e->getMessage()); }
+    return $n;
+}
+
+/**
  * Daten von gn_<uid> auf die verknüpfte VRChat-ID übertragen (Besitzerin 2026-12-18: „nie Daten verlieren“). Regeln:
  *  - Vorher: vollständige Sicherung aller betroffenen gn_-Zeilen als JSON in gid_merges (bleibt stehen).
  *  - Profil: Felder der VRChat-ID gewinnen; leere Felder werden aus dem GhostID-Profil ergänzt.

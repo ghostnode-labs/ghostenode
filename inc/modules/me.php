@@ -499,6 +499,11 @@ function me_export(array $u): array {
         $acc = vrc_account($uid);
         if ($acc) $out['vrchat'] = ['vrc_id' => $acc['vrc_id'] ?? '', 'display_name' => $acc['display_name'] ?? '', 'note' => 'Sitzungs-Cookies werden verschlüsselt gespeichert und nicht exportiert.'];
     } catch (Throwable $e) { /* ohne VRChat */ }
+    try {
+        require_once __DIR__ . '/ghostid.php'; nc_gid_merges_schema();
+        $q = nc_db()->prepare('SELECT gn_id, vrc_id, at, snapshot FROM gid_merges WHERE user_id = ? ORDER BY id'); $q->execute([$uid]);
+        $out['ghostid_links'] = $q->fetchAll(PDO::FETCH_ASSOC);   // Zuordnungen GhostID ↔ VRChat-ID (Zusammenführungen, frühere Verbindungen)
+    } catch (Throwable $e) { /* ohne VRChat-Modul */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; if ($c = cr_export($uid)) $out['creator'] = $c; } catch (Throwable $e) { /* 9.3: Creator-Seite, Portfolio, Wartelisten, Board */ }
     try { require_once APP_ROOT . '/inc/modules/pageblocks.php'; $out += pb_export($uid); } catch (Throwable $e) { /* 9.9: Seiten-Baukasten */ }
     try { require_once __DIR__ . '/roadmapvote.php'; $out['roadmap_votes'] = array_keys(rv_mine($uid)); } catch (Throwable $e) { /* 9.4: Roadmap-Abstimmung */ }
@@ -527,6 +532,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/albums.php'; al_delete_vrc($vid); } } catch (Throwable $e) { /* 9.9: 📸 eigene Alben + eigene Bilder (vor dem Trennen der VRChat-Verbindung) */ }
     try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/chatwait.php'; cw_delete_vrc($vid); } } catch (Throwable $e) { /* 9.9: Warte-Einträge + eigene Blockliste */ }
     try { require_once __DIR__ . '/dcsync.php'; dcs_delete_user($uid); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand, Aufträge, Vermerke */ }
+    try { require_once __DIR__ . '/ghostid.php'; gid_forget_user($uid); } catch (Throwable $e) { /* Datenschutz: Zuordnung/Sicherung kürzen (Sperren bleiben wirksam) – vor dem Trennen der VRChat-Verbindung */ }
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
     try { require_once APP_ROOT . '/inc/modules/pageblocks.php'; pb_user_deleted($uid); } catch (Throwable $e) { /* 9.9: Seiten-Baukasten */ }
