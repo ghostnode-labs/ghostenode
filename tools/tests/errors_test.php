@@ -43,10 +43,10 @@ $ids = []; for ($i = 0; $i < 50; $i++) $ids[] = error_request_id();
 t(count(array_filter($ids, fn($x) => preg_match('/^GN-[0-9A-F]{8}$/', $x))) === 50 && count(array_unique($ids)) > 45, 'Fehler-ID: Format GN-XXXXXXXX, zufällig');
 t(strpos(error_page_html(500, ['id' => 'GN-0A1B2C3D']), 'GN-0A1B2C3D') !== false && strpos(error_page_html(404), 'Fehler-ID') === false, 'ID nur auf Seiten mit ID');
 // statische Dateien: aktuell, ohne PHP
-foreach ([413, 500, 502, 503, 504] as $c) {
+foreach ([400, 401, 403, 404, 408, 413, 429, 500, 502, 503, 504] as $c) {
     $f = $root . '/errors/' . $c . '.html';
     $s = is_file($f) ? file_get_contents($f) : '';
-    t($s !== '' && strpos($s, '<?') === false && $s === error_page_html($c, ['static' => true, 'login' => false]), "errors/$c.html vorhanden, ohne PHP, aktuell (php tools/build-static-errors.php)");
+    t($s !== '' && strpos($s, '<?') === false && $s === error_page_html($c, ['static' => true, 'login' => $c === 401]), "errors/$c.html vorhanden, ohne PHP, aktuell (php tools/build-static-errors.php)");
 }
 // Wörterbuch
 $dict = file_get_contents($root . '/assets/js/site-dict.js');

@@ -161,6 +161,7 @@ zd_nginx_text() {   # zd_nginx_text DOMAIN MIT_TLS(0|1) → nginx-Block
     echo "    location = /con.php { return 301 /conplan.php\$is_args\$args; }"
     echo "    location ^~ /data/ { return 404; }"
     if [ -n "${WEB_DIR:-}" ]; then
+        echo "    error_page 400 /__gn_err/400.html;"; echo "    error_page 401 /__gn_err/401.html;"; echo "    error_page 403 /__gn_err/403.html;"; echo "    error_page 404 /__gn_err/404.html;"; echo "    error_page 408 /__gn_err/408.html;"; echo "    error_page 429 /__gn_err/429.html;"   # nur von nginx selbst erzeugte Fehler (proxy_intercept_errors bleibt aus: JSON-Clients der Dienste bekommen kein HTML)
         echo "    error_page 413 /__gn_err/413.html;"; echo "    error_page 500 /__gn_err/500.html;"; echo "    error_page 502 /__gn_err/502.html;"
         echo "    error_page 503 /__gn_err/503.html;"; echo "    error_page 504 /__gn_err/504.html;"
         echo "    location ^~ /__gn_err/ { internal; alias $WEB_DIR/errors/; add_header Cache-Control \"no-store\" always; add_header X-Robots-Tag \"noindex\" always; }"

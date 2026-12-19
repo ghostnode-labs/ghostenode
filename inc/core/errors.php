@@ -24,6 +24,20 @@ const ERROR_PAGES = [
     503 => ['Gerade nicht verfügbar', 'Die Webseite ist kurz nicht erreichbar oder wird gewartet. Bitte versuche es in ein paar Minuten noch einmal.', 'cyan', 'gear'],
     504 => ['Server antwortet nicht', 'Die Antwort hat zu lange gedauert. Bitte versuche es in einer Minute noch einmal.', 'gold', 'clock'],
 ];
+/** Erklärungen der Besitzerin (Wortlaut), je Code – Hauptsatz der Seite und Liste „Alle Fehlercodes erklärt“ */
+const ERROR_EXPLAIN = [
+    400 => 'Die Anfrage an die Webseite war fehlerhaft (z. B. durch einen defekten Link oder veraltete Cookies).',
+    401 => 'Du bist nicht angemeldet oder hast keine Berechtigung, die Seite zu sehen.',
+    403 => 'Die Seite existiert, aber dir wird der Zugriff verweigert (z. B. durch falsche Rechte, eine Firewall oder Ländersperre).',
+    404 => 'Der Klassiker. Die Seite gibt es unter dieser Adresse nicht (mehr) oder es ist ein Tippfehler in der URL.',
+    408 => 'Die Verbindung war zu langsam; der Server hat aufgehört, auf deinen Browser zu warten.',
+    429 => 'Du (oder jemand in deinem Netzwerk) hast die Seite zu oft in kurzer Zeit aufgerufen und wurdest vorübergehend gebremst.',
+    500 => 'Die Webseite selbst hat ein technisches Problem. Da kannst du nichts tun, außer später noch einmal zu schauen.',
+    502 => 'Ein Vermittlungsserver hat keine brauchbare Antwort vom Hauptserver der Webseite bekommen.',
+    503 => 'Die Seite ist überlastet oder wird gerade gewartet.',
+    504 => 'Ein Server im Hintergrund hat zu lange gebraucht, um zu antworten.',
+];
+const ERROR_NAMES_EN = [400 => 'Bad Request', 401 => 'Unauthorized', 403 => 'Forbidden', 404 => 'Not Found', 408 => 'Request Timeout', 429 => 'Too Many Requests', 500 => 'Internal Server Error', 502 => 'Bad Gateway', 503 => 'Service Unavailable', 504 => 'Gateway Timeout'];
 const ERROR_EMOJI = [400 => '❔', 401 => '🔑', 403 => '⛔', 404 => '👻', 405 => '🚧', 408 => '⏱️', 410 => '👻', 413 => '📦', 429 => '⏳', 500 => '⚠️', 502 => '🔌', 503 => '🛠️', 504 => '⏱️'];
 
 /** Kurze Fehler-ID, rein zufällig (nicht aus Geheimnissen abgeleitet): GN-1A2B3C4D */
@@ -97,6 +111,11 @@ h1.ge-h{text-transform:none;text-shadow:none;margin:4px 0 10px;font-size:clamp(1
 .is-403 .ge-card{border-color:var(--e-red);box-shadow:0 0 0 1px color-mix(in srgb,var(--e-red) 40%,transparent),0 0 60px color-mix(in srgb,var(--e-red) calc(var(--e-glow)*130%),transparent)}
 .is-403 .ge-card::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,60,60,.05) 3px 4px)}
 .is-403 .ge-kicker{letter-spacing:.34em}
+.ge-all{margin:22px auto 0;max-width:56ch;text-align:left;border:1px solid var(--e-line);border-radius:10px;padding:0 14px}
+.ge-all summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:.9375rem;color:var(--e-text)}
+.ge-all summary:focus-visible{outline:3px solid var(--e-gold);outline-offset:3px}
+.ge-all ul{margin:0 0 12px;padding:0;list-style:none;font-size:.875rem;color:var(--e-muted)}
+.ge-all li{margin:0 0 8px}.ge-all li b{color:var(--e-text)}.ge-all li.cur b{color:var(--a)}
 .is-403 .ge-code::before,.is-403 .ge-code::after{content:attr(data-t);position:absolute;left:0;right:0;top:0;opacity:.0}
 .is-403 .ge-svg .eye{animation:ge-eye 3.2s ease-in-out infinite}
 .is-403 .ge-code{animation:ge-flick 5s steps(1,end) infinite}
@@ -124,6 +143,7 @@ function error_page_html(int $code, array $o = []): string {
     [$title, $text, $tone, $icon] = ERROR_PAGES[$code];
     $maint = !empty($o['maintenance']);
     if ($maint) { $title = 'Wartungsarbeiten'; $icon = 'gear'; $text = 'Wir arbeiten gerade an GhostNode. Wir sind gleich wieder da.'; }
+    if (isset(ERROR_EXPLAIN[$code]) && !$maint) $text = ERROR_EXPLAIN[$code];
     $detail = isset($o['text']) && trim((string)$o['text']) !== '' ? (string)$o['text'] : '';
     $static = !empty($o['static']);
     $base = $static ? '' : rtrim((string)($o['base'] ?? ''), '/');
@@ -136,7 +156,7 @@ function error_page_html(int $code, array $o = []): string {
         . '<title>' . $code . ' · ' . $h($title) . ' · GhostNode</title>' . $fav;
     if (!$static && !$five) $o_ .= '<link rel="stylesheet" href="' . $h($base) . '/assets/css/hud.css">';
     $o_ .= '<style>' . error_css() . '</style>'
-        . '<script>try{if(localStorage.getItem("gnSiteTheme")==="warm")document.documentElement.setAttribute("data-site-theme","warm")}catch(e){}</script></head>'
+        . ($static ? '' : '<script>try{if(localStorage.getItem("gnSiteTheme")==="warm")document.documentElement.setAttribute("data-site-theme","warm")}catch(e){}</script>') . '</head>'
         . '<body class="gn-eb is-' . $code . '"' . ($five || $static ? ' data-no-sitenav' : '') . '><main class="gn-err tone-' . $tone . '" id="main"><div class="ge-card">'
         . '<div class="ge-art">' . error_icon_svg($icon) . '</div>'
         . '<p class="ge-kicker">System // ' . $code . '</p><p class="ge-code" data-t="' . $code . '" aria-hidden="true">' . $code . '</p>'
@@ -145,6 +165,7 @@ function error_page_html(int $code, array $o = []): string {
         . ($maint ? '<p class="ge-text">' . $h($text) . '</p>' : '')
         . ($detail !== '' ? '<p class="ge-detail">' . nl2br($h($detail), false) . '</p>' : '');
     if (!empty($o['path']) && ($code === 404 || $code === 410)) $o_ .= '<p class="ge-hint"><span>Angefragte Adresse:</span> <span class="ge-path">' . $h($o['path']) . '</span></p>';
+    if ($code === 503 && !$maint) $o_ .= '<p class="ge-hint">Wartung – bitte später wieder vorbeischauen.</p>';
     if ($retry > 0 && ($code === 429 || $maint)) $o_ .= '<p class="ge-hint">' . ($retry >= 120 ? 'Bitte versuche es in einigen Minuten noch einmal.' : 'Bitte versuche es in etwa einer Minute noch einmal.') . '</p>';
     // Aktionen: genau eine hervorgehobene
     $login = !empty($o['login']);
@@ -154,15 +175,24 @@ function error_page_html(int $code, array $o = []): string {
     $reload = $five || $code === 408 || $code === 429 || $maint;
     if ($reload) $acts[] = ['<a class="ge-btn' . ($login ? '' : ' pri') . '" href="" data-reload>Neu laden</a>', 'reload'];
     $acts[] = ['<a class="ge-btn' . (!$login && !$reload ? ' pri' : '') . '" href="' . $h($base) . '/index.php">Zur Startseite</a>', 'home'];
-    $acts[] = ['<a class="ge-btn" href="#" data-back hidden>Zurück</a>', 'back'];
+    if (!$static) $acts[] = ['<a class="ge-btn" href="#" data-back hidden>Zurück</a>', 'back'];
     if ($code === 404 || $code === 410) $acts[] = ['<a class="ge-btn" href="' . $h($base) . '/search.php">Suchen</a>', 'search'];
-    if ($five) $acts[] = ['<a class="ge-btn" href="' . $h($base) . '/status.php">Status der Dienste</a>', 'status'];
+    if ($five && $code !== 503) $acts[] = ['<a class="ge-btn" href="' . $h($base) . '/status.php">Status der Dienste</a>', 'status'];
     $o_ .= '<div class="ge-actions">' . implode('', array_column($acts, 0)) . '</div>';
     if ($id !== '') $o_ .= '<p class="ge-meta"><span>Fehler-ID</span> <code>' . $h($id) . '</code><br><span>Nenne uns diese ID, wenn du dich meldest – so finden wir den Eintrag sofort.</span></p>';
-    $o_ .= '</div></main><script>(function(){var d=document;d.querySelectorAll("[data-reload]").forEach(function(a){a.addEventListener("click",function(e){e.preventDefault();location.reload()})});'
+    $o_ .= error_all_codes_html($code, $h) . '</div></main>';
+    if ($static) return $o_ . '</body></html>';   // statische Seiten: kein Skript (Neu laden = Link auf dieselbe Adresse)
+    $o_ .= '<script>(function(){var d=document;d.querySelectorAll("[data-reload]").forEach(function(a){a.addEventListener("click",function(e){e.preventDefault();location.reload()})});'
         . 'if(history.length>1)d.querySelectorAll("[data-back]").forEach(function(a){a.hidden=false;a.addEventListener("click",function(e){e.preventDefault();history.back()})});'
         . 'd.querySelectorAll(\'a[href^="#"]\').forEach(function(a){var h=a.getAttribute("href");if(h.length>1)a.setAttribute("href",location.pathname+location.search+h)})})()</script></body></html>';
     return $o_;
+}
+
+/** Aufklappbare Übersicht „Alle Fehlercodes erklärt“ (ohne Skript, <details>) */
+function error_all_codes_html(int $cur, callable $h): string {
+    $r = '<details class="ge-all"><summary>Alle Fehlercodes erklärt</summary><ul>';
+    foreach (ERROR_EXPLAIN as $c => $t) $r .= '<li' . ($c === $cur ? ' class="cur"' : '') . '><b>' . $c . ' – ' . $h(ERROR_NAMES_EN[$c]) . ':</b> ' . $h($t) . '</li>';
+    return $r . '</ul></details>';
 }
 
 /** Wünscht der Aufrufer JSON statt HTML? (Schnittstellen, fetch mit Accept: application/json) */
