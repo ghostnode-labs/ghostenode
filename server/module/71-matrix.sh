@@ -71,7 +71,7 @@ MX_BOT=gnsystem
 MX_MOD_DIR=${MX_MOD_DIR:-$MX_DATA/synapse/gnmod}       # 💬 Synapse-Modul gn_raumrechte (root, nur lesbar) – im Container /data/gnmod
 MX_RAUM_LISTE=${MX_RAUM_LISTE:-$MX_MOD_DIR/raum-erlaubt.json}   # Erlaubt-Liste „Räume erstellen“ (chat.create), schreibt der Abgleich alle 5 min
 MX_SYNC_MAX=${MX_SYNC_MAX:-25}                        # mehr Sperren ohne Recht auf einmal → nichts tun (Schutz bei falscher Antwort der Webseite)
-MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG MX_DIR)
+MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG MX_DIR MX_STD_ID MX_STD_AUTO)
 MX_ENV_VARS=(MX_DB_PASS MX_MACAROON MX_FORM MX_OIDC_CLIENT_ID MX_OIDC_SECRET MX_ADMIN_TOKEN)
 
 mx_installed() { [ -f "$MX_CONF" ]; }
@@ -169,6 +169,8 @@ mx_load() {
     mx_dir_ok "${MX_DIR:-}" || MX_DIR=alle                     # 📖 Raumverzeichnis: Standard „alle“ (Konten dieses Servers)
     mx_e2e_ok "${MX_E2E:-}" || MX_E2E=privat                   # 🔐 Verschlüsselung neuer Räume: Standard „privat“
     [ "${MX_INTEG:-0}" = 1 ] || MX_INTEG=0                     # 🧩 Integrations-Manager von Element: Standard AUS
+    mx_std_id_ok "${MX_STD_ID:-}" || MX_STD_ID=""               # 🏠 Standard-Space (Raum-ID) – Konten treten automatisch bei, wenn MX_STD_AUTO=1
+    [ "${MX_STD_AUTO:-0}" = 1 ] && [ -n "$MX_STD_ID" ] || MX_STD_AUTO=0
     mx_img_ok "${MX_IMAGE_RUN:-}" || MX_IMAGE_RUN=""
     [[ "${MX_ELEMENT_RUN:-}" =~ ^v[0-9]{1,2}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || MX_ELEMENT_RUN=""
     [[ "${MX_BOT_ID:-}" =~ ^@[a-z0-9._=-]{1,64}:[a-z0-9.-]{1,200}$ ]] || MX_BOT_ID=""
@@ -262,6 +264,7 @@ mx_hs_yaml() {   # homeserver.yaml – enthält Geheimnisse (Datei 0600, Besitze
     sec=$(mx_env_get MX_OIDC_SECRET)
     local mxb_as=""   # 🔗 Appservice-Registrierungen der Brücken (Block „gn-matrixbruecke“) – ohne Brücken bleibt der Text unverändert
     if declare -F mxb_hs_yaml >/dev/null; then mxb_as=$(mxb_hs_yaml); [ -z "$mxb_as" ] || mxb_as+=$'\n'; fi
+    local std; std=$(mx_std_yaml); [ -z "$std" ] || std+=$'\n'   # 🏠 Standard-Space: ohne Einrichtung bleibt der Text unverändert
     if [ "${MX_SSO:-0}" = 1 ] && [[ "$(mx_env_get MX_OIDC_CLIENT_ID)" =~ ^gnc_[0-9a-f]{24}$ ]] && [[ "$sec" =~ ^gns_[0-9a-f]{48}$ ]]; then
         oidc=$(cat <<EOF
 oidc_providers:
@@ -342,7 +345,7 @@ user_directory:
 redaction_retention_period: 7d
 $(mx_calls_yaml)
 $(mx_raum_yaml)
-${mxb_as}$oidc
+${std}${mxb_as}$oidc
 EOF
 }
 # ---- 💬 Räume/Spaces anlegen nur mit Recht chat.create (Besitzerin, 2026-12-14) – Synapse-Modul server/libexec/gn_raumrechte.py
@@ -777,6 +780,145 @@ elif cmd == "raum":
     try:
         if action == "neu": create()
         else: existing()
+    except Exception:
+        fail("Synapse oder Raumdaten nicht lesbar.")
+elif cmd == "std":
+    # 🏠 Standard-Space „GhostNode“ (Besitzerin 2026-12-19): einrichten | raum-dazu | raum-weg | status. 🔞-Räume nie als Kind, nie im Namen.
+    import os, re, time, unicodedata
+    action, bot, exclude, strip, std_id, *args = sys.argv[2:]
+    token = inp["token"]
+    marker = "dev.ghostnode-labs.standard"
+    console = "dev.ghostnode-labs.console"
+    def fail(msg):
+        print("GhostChat: " + msg, file=sys.stderr)
+        sys.exit(1)
+    def api(method, path, body=None):
+        status, data = http(base, method, path, token, body)
+        if status != 200 or not isinstance(data, dict):
+            fail("Synapse-Anfrage fehlgeschlagen (HTTP %d)." % status)
+        return data
+    def normal(text):
+        if not isinstance(text, str) or not text.isprintable(): return False
+        folded = unicodedata.normalize("NFKD", text).casefold()
+        key = "".join(c for c in folded if c.isalnum() or c in "+🔞➕")
+        return not re.search(r"🔞|18[+➕]|[+➕]18|18plus|plus18|ab18|ue?(ber)?18|18only|only18|18jahre|18and(over|up)|fsk18|usk18|nsfw|nsfl|adult|erwachsene|ghoststrip|darkroom|xxx|porn|erotik|sexchat|sexuell", key)
+    def room_id(rid):
+        return isinstance(rid, str) and re.fullmatch(r"!(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9._~=+/-]{1,200}:[a-z0-9.-]{1,200}(?::[0-9]{1,5})?)", rid)
+    def excluded_rooms():
+        out = set()
+        if os.path.lexists(exclude) or os.path.lexists(strip):
+            if os.path.islink(exclude) or not os.path.isfile(exclude): fail("Ausschlussliste fehlt.")
+            with open(exclude) as f: doc = json.load(f)
+            if doc.get("v") != 1 or not isinstance(doc.get("rooms"), list) or not all(room_id(x) for x in doc["rooms"]):
+                fail("Ausschlussliste ungültig.")
+            out = set(doc["rooms"])
+        return out
+    def room_state(rid):
+        events = {}
+        state = api("GET", "/_synapse/admin/v1/rooms/" + q(rid) + "/state")["state"]
+        for e in state:
+            if e["state_key"] == "": events[e["type"]] = e
+        return state, events
+    def adult(state, excluded):
+        return any(e["type"] == "dev.ghostnode-labs.adult" or (e["type"] == "m.space.parent" and e["state_key"] in excluded) for e in state)
+    def space_ok(rid, excluded):
+        # Nur der eigene Standard-Space des Systemkontos (unveränderlicher Erstellungszustand).
+        if not room_id(rid) or rid in excluded or token in rid: return False
+        state, ev = room_state(rid)
+        first = ev.get("m.room.create")
+        if adult(state, excluded) or not first or first["sender"] != bot: return False
+        c = first["content"]
+        return c.get("type") == "m.space" and c.get(marker) is True and normal(ev.get("m.room.name", {}).get("content", {}).get("name", ""))
+    def child_ok(rid, excluded, mine):
+        if not room_id(rid) or rid in excluded or token in rid or rid == std_id or rid not in mine: return False
+        state, ev = room_state(rid)
+        first = ev.get("m.room.create")
+        if adult(state, excluded) or not first or first["sender"] != bot: return False
+        if first["content"].get(console) is not True or "type" in first["content"]: return False
+        name = ev.get("m.room.name", {}).get("content", {}).get("name", "")
+        topic = ev.get("m.room.topic", {}).get("content", {}).get("topic", "")
+        return normal(name) and normal(topic) and token not in name
+    def skip_user(u):
+        uid = u.get("name", "")
+        local = uid[1:].split(":")[0]
+        return (uid == bot or u.get("locked") or u.get("deactivated") or u.get("is_guest") or u.get("appservice_id")
+                or u.get("user_type") in ("bot", "support")
+                or re.fullmatch(r"discord_[0-9]{1,30}|telegram_(channel-)?[0-9]{1,30}|gnbruecke_[a-z]{1,20}|gnsystem(-[0-9a-f]{6})?", local) is not None)
+    def einrichten():
+        name = args[0] if args else "GhostNode"
+        if not name.strip() or len(name) > 60 or name.startswith("-") or not normal(name):
+            fail("Der Name muss lesbar, nicht leer, höchstens 60 Zeichen und frei von 18+-Hinweisen sein.")
+        excluded = excluded_rooms()
+        rid = None
+        if std_id:
+            st, _ = http(base, "GET", "/_synapse/admin/v1/rooms/" + q(std_id) + "/state", token)
+            if st not in (200, 404): fail("Synapse antwortet nicht eindeutig (HTTP %d) – nichts geändert." % st)
+            if st == 200:
+                if not space_ok(std_id, excluded): fail("Der gespeicherte Standard-Space ist kein zulässiger GhostNode-Space – nichts geändert.")
+                rid = std_id
+                state, ev = room_state(rid)
+                if ev.get("m.room.name", {}).get("content", {}).get("name") != name:
+                    api("PUT", "/_matrix/client/v3/rooms/" + q(rid) + "/state/m.room.name", {"name": name})
+                print("Standard-Space vorhanden:", rid)
+        if rid is None:
+            body = {"name": name, "visibility": "private", "preset": "public_chat",
+                    "creation_content": {"type": "m.space", "m.federate": False, marker: True},
+                    "power_level_content_override": {"events_default": 100}}
+            rid = api("POST", "/_matrix/client/v3/createRoom", body).get("room_id")
+            if not room_id(rid) or token in rid or rid in excluded: fail("Ungültige Raum-ID von Synapse.")
+            print("Standard-Space angelegt:", rid)
+        print("GNSTD=" + json.dumps({"id": rid}))
+        members = set(api("GET", "/_synapse/admin/v1/rooms/" + q(rid) + "/members").get("members", []))
+        pause = float(os.environ.get("MX_STD_PAUSE", "0.2"))
+        neu = schon = uebersprungen = fehler = 0
+        try: alle = users(base, token)
+        except BaseException: alle = []; fehler += 1
+        for u in alle:
+            uid = u.get("name")
+            if not isinstance(uid, str) or not uid.startswith("@") or skip_user(u): uebersprungen += 1; continue
+            if uid in members: schon += 1; continue
+            try:
+                st, _ = http(base, "POST", "/_synapse/admin/v1/join/" + q(rid), token, {"user_id": uid})
+            except Exception: st = 0
+            if st == 200: neu += 1
+            else: fehler += 1
+            if pause > 0: time.sleep(pause)
+        print("Bestandskonten: %d geholt, %d schon Mitglied, %d übersprungen (Dienst-/Bot-/gesperrte Konten), %d Fehler." % (neu, schon, uebersprungen, fehler))
+    def kinder(ev_state):
+        return sorted(e["state_key"] for e in ev_state if e["type"] == "m.space.child" and isinstance(e["content"].get("via"), list) and e["content"]["via"])
+    def verwalten():
+        excluded = excluded_rooms()
+        if not std_id or not space_ok(std_id, excluded): fail("Kein Standard-Space – zuerst: ghostnode matrix standard einrichten")
+        if len(args) != 1 or not room_id(args[0]): fail("Erwartet eine Raum-ID wie !abc:server.")
+        child = args[0]
+        via = bot.split(":", 1)[1]
+        path = "/_matrix/client/v3/rooms/" + q(std_id) + "/state/m.space.child/" + q(child)
+        if action == "raum-dazu":
+            mine = api("GET", "/_synapse/admin/v1/users/%s/joined_rooms" % q(bot))["joined_rooms"]
+            if not child_ok(child, excluded, mine): fail("Keine zulässige Raum-ID aus „ghostnode matrix raum liste“ (nur Konsolenräume, nie 18+).")
+            api("PUT", path, {"via": [via]})
+            print("Raum im Standard-Space:", child)
+        else:
+            api("PUT", path, {})
+            print("Raum aus dem Standard-Space entfernt:", child)
+    def status():
+        if not std_id: print("Standard-Space: nicht eingerichtet"); return
+        excluded = excluded_rooms()
+        if not space_ok(std_id, excluded): fail("Der gespeicherte Standard-Space ist nicht lesbar oder nicht zulässig.")
+        state, ev = room_state(std_id)
+        info = api("GET", "/_synapse/admin/v1/rooms/" + q(std_id))
+        print("Standard-Space: %s" % std_id)
+        print("  Name:        %s" % ev.get("m.room.name", {}).get("content", {}).get("name", ""))
+        print("  Mitglieder:  %s (lokal: %s)" % (info.get("joined_members", "?"), info.get("joined_local_members", "?")))
+        ks = kinder(state)
+        print("  Räume:       %d%s" % (len(ks), "".join("\n    " + k for k in ks)))
+    if not token: fail("System-Admin fehlt (ghostnode matrix install).")
+    try:
+        if action == "einrichten": einrichten()
+        elif action in ("raum-dazu", "raum-weg"): verwalten()
+        elif action == "status": status()
+        else: fail("Unbekannte Aktion.")
+    except SystemExit: raise
     except Exception:
         fail("Synapse oder Raumdaten nicht lesbar.")
 else: sys.exit(2)'
@@ -1860,6 +2002,7 @@ mx_status() {
     echo "  Integrations-Manager: $(mx_integ_text) – ghostnode matrix integrationen an|aus"
     echo "  Verschlüsselung: $(mx_e2e_text) – ändern: ghostnode matrix update --verschluesselung=alle|privat"
     echo "  Raumverzeichnis: $(mx_dir_text) – ändern: ghostnode matrix update --verzeichnis=alle|admins|aus"
+    echo "  Standard-Space: $([ -n "$MX_STD_ID" ] && echo "$MX_STD_ID – automatischer Beitritt $([ "$MX_STD_AUTO" = 1 ] && echo an || echo aus)" || echo 'nicht eingerichtet') – ghostnode matrix standard"
     echo "  Föderation:  $([ "${MX_FED:-0}" = 1 ] && echo "an${MX_FED_ALLOW:+ – nur: $MX_FED_ALLOW}" || echo 'aus (Standard)')"
     echo "  Not-Aus:     $([ -f "$MX_HOME/panik-down" ] && echo 'an – GhostChat gesperrt' || echo aus)"
     mx_calls_status
@@ -1929,6 +2072,65 @@ mx_remove() {   # Dienst, Container, nginx, Timer, Hook, OIDC-App weg – Daten 
         ok "GhostChat abgeschaltet. Erhalten: $MX_DATA (Datenbank, Signaturschlüssel, Medien), $MX_ENV (erneut einschalten: ghostnode matrix install)"
     fi
 }
+# ---- 🏠 Standard-Space (Besitzerin 2026-12-19): „ghostnode matrix standard [status|einrichten [--name=TEXT]|raum-dazu !RAUM|raum-weg !RAUM|aus]“
+#   Ein Space (Standard-Name „GhostNode“), dem jedes Konto automatisch beitritt: Synapse „auto_join_rooms“ (nur neue Konten) + einmalig die Bestandskonten über die
+#   Admin-Schnittstelle (gedrosselt, Fehler je Konto gezählt, Dienst-/Bot-/Brücken-Konten ausgelassen). Beitritt zum Space holt keine Räume – nur die Liste der Kind-Räume.
+#   🔞: Name ohne 18+-Hinweis, Kind-Räume nur Konsolenräume (nie Ausschlussliste/Marker/Spaces darin), Space selbst nie in der Ausschlussliste.
+#   Zustand: MX_STD_ID (Raum-ID) + MX_STD_AUTO (1 = auto_join an) in matrix.conf; „aus“ leert nur auto_join_rooms, der Space bleibt.
+mx_std_id_ok() { [[ "${1:-}" =~ ^![A-Za-z0-9_-]{43}$ || "${1:-}" =~ ^![A-Za-z0-9._~=+/-]{1,200}:[a-z0-9.-]{1,200}$ ]]; }
+mx_std_yaml() {   # Zeilen für homeserver.yaml (leer, solange nie eingerichtet); auto_join nie für einen Raum der Ausschlussliste
+    [ -n "${MX_STD_ID:-}" ] || return 0
+    if [ "${MX_STD_AUTO:-0}" = 1 ] && ! { [ -f "$MX_EXCLUDE" ] && grep -qF "\"$MX_STD_ID\"" "$MX_EXCLUDE"; }; then
+        printf 'auto_join_rooms:\n  - "%s"\nautocreate_auto_join_rooms: false\n' "$MX_STD_ID"
+    else printf 'auto_join_rooms: []\nautocreate_auto_join_rooms: false\n'; fi
+}
+mx_std_apply() {   # homeserver.yaml neu schreiben; Synapse nur neu starten, wenn sich der Text geändert hat
+    local tmp; tmp=$(umask 077; mktemp "$MX_DATA/synapse/.homeserver.XXXXXX") || { warn "homeserver.yaml nicht geschrieben ($MX_DATA/synapse)."; return 1; }
+    mx_hs_yaml > "$tmp"; chmod 600 "$tmp"; chown "$MX_UID:$MX_UID" "$tmp" 2>/dev/null || true
+    if cmp -s "$tmp" "$MX_DATA/synapse/homeserver.yaml"; then rm -f "$tmp"; return 0; fi
+    mv -f "$tmp" "$MX_DATA/synapse/homeserver.yaml"
+    mx_log mx_dc restart synapse || warn "Synapse-Neustart fehlgeschlagen – ghostnode matrix logs"
+    ok "homeserver.yaml aktualisiert, Synapse neu gestartet (auto_join_rooms)"
+}
+mx_std_status_line() { echo "  Automatisch beitreten: $([ "${MX_STD_AUTO:-0}" = 1 ] && echo "an (neue Konten treten $MX_STD_ID bei)" || echo aus)"; }
+mx_std_cmd() {   # ghostnode matrix standard [status|einrichten [--name=TEXT]|raum-dazu !RAUM|raum-weg !RAUM|aus]
+    local usage="Aufruf: ghostnode matrix standard [status|einrichten [--name=TEXT]|raum-dazu '!RAUM-ID'|raum-weg '!RAUM-ID'|aus] – 🏠 Standard-Space, dem alle Konten automatisch beitreten"
+    local sub=${ARGS[1]:-status} name=GhostNode out rc=0 id a
+    case "$sub" in
+        status|aus) [ "${#ARGS[@]}" -le 2 ] || die "$usage" ;;
+        einrichten) [ "${#ARGS[@]}" -le 3 ] || die "$usage"
+            for a in "${ARGS[@]:2}"; do case "$a" in --name=*) name=${a#--name=} ;; *) die "$usage" ;; esac; done ;;
+        raum-dazu|raum-weg) [ "${#ARGS[@]}" -eq 3 ] || die "$usage" ;;
+        *) die "$usage" ;;
+    esac
+    mx_installed || die "GhostChat ist nicht eingerichtet – zuerst: ghostnode matrix install"
+    mx_load
+    local bot=${MX_BOT_ID:-@$MX_BOT:$MX_SERVER_NAME}
+    case "$sub" in
+        status)
+            out=$(mx_tok_json | mx_py std status "$bot" "$MX_EXCLUDE" "$MX_STRIP" "$MX_STD_ID" 2>&1) || rc=$?
+            printf '%s\n' "$out"; [ "$rc" = 0 ] || return "$rc"
+            mx_std_status_line ;;
+        einrichten)
+            [ -f "$MX_HOME/panik-down" ] && die "Not-Aus ist an – der Standard-Space wird jetzt nicht angelegt."
+            out=$(mx_tok_json | mx_py std einrichten "$bot" "$MX_EXCLUDE" "$MX_STRIP" "$MX_STD_ID" "$name" 2>&1) || rc=$?
+            printf '%s\n' "$out" | grep -v '^GNSTD='
+            [ "$rc" = 0 ] || return "$rc"
+            id=$(printf '%s\n' "$out" | sed -n 's/^GNSTD=//p' | tail -n 1 | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["id"])' 2>/dev/null) || id=""
+            mx_std_id_ok "$id" || die "Ungültige Raum-ID vom Standard-Space – nichts gespeichert."
+            MX_STD_ID=$id; MX_STD_AUTO=1; mx_save
+            mx_std_apply || true
+            ok "Standard-Space $id – neue Konten treten automatisch bei (aus: ghostnode matrix standard aus)" ;;
+        raum-dazu|raum-weg)
+            [ "$sub" = raum-weg ] || ! [ -f "$MX_HOME/panik-down" ] || die "Not-Aus ist an."
+            mx_tok_json | mx_py std "$sub" "$bot" "$MX_EXCLUDE" "$MX_STRIP" "$MX_STD_ID" "${ARGS[2]}" ;;
+        aus)
+            [ -n "$MX_STD_ID" ] || { echo "Standard-Space: nicht eingerichtet – nichts zu tun."; return 0; }
+            MX_STD_AUTO=0; mx_save
+            mx_std_apply || true
+            ok "Automatischer Beitritt aus (auto_join_rooms leer). Der Space $MX_STD_ID und seine Mitglieder bleiben." ;;
+    esac
+}
 mx_raum_cmd() {
     local usage="Aufruf: ghostnode matrix raum liste|neu NAME [--thema=TEXT] [--oeffentlich] [--einladen=@NAME:SERVER]|archiv '!RAUM-ID'"
     case "${ARGS[1]:-}" in
@@ -1952,6 +2154,7 @@ cmd_matrix() {
         wache) mx_wache "${ARGS[1]:-}" ;;
         sync|abgleich) mx_sync "${ARGS[1]:-}" ;;
         raum) mx_raum_cmd ;;
+        standard) mx_std_cmd ;;   # 🏠 Standard-Space, dem alle Konten automatisch beitreten
         strip|18) mx_strip_cmd ;;   # 🔞 GhostStrip Chat (eigene Sperre, nie die globale)
         anrufe|anruf|calls) mx_calls_cmd ;;   # 📞 Anrufe 1:1 über den eigenen TURN-Server
         integrationen|integration) mx_integ_cmd ;;   # 🧩 Integrations-Manager von Element (externer Dienst, Standard aus)
@@ -1961,7 +2164,7 @@ cmd_matrix() {
         regeln) declare -F rz_cmd >/dev/null || die "Modul gn-regeln fehlt (server/module/73-regeln.sh)."; rz_cmd matrix "${ARGS[1]:-}" ;;   # 📜 Regel-Raum (sfw) bzw. 🔞-Räume (18) – Block „gn-regeln“
         logs|log) mx_installed || die "Nicht eingerichtet."; mx_load
             mx_dc logs --no-color --tail 60 synapse 2>&1 | cut -c1-240 | LC_ALL=C sed -E 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/(access_token|password|secret|token)([=:"]+ *)[^ ,;&"]{6,}/\1\2•••/Ig' || true ;;
-        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat] [--verzeichnis=alle|admins|aus]|sync|raum liste|neu NAME [--thema=TEXT] [--oeffentlich]|archiv !RAUM-ID|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|integrationen an|aus|status [--ja]|regeln sfw|18|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat] [--verzeichnis=alle|admins|aus]|sync|raum liste|neu NAME [--thema=TEXT] [--oeffentlich]|archiv !RAUM-ID|standard [status|einrichten|raum-dazu !RAUM|raum-weg !RAUM|aus]|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|integrationen an|aus|status [--ja]|regeln sfw|18|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-matrix
