@@ -10,6 +10,12 @@
  *   POST act=g18v_put             kind, base (Version, auf der die Änderung beruht), data (Base64-Block), device – Konflikt → 409 + aktueller Block
  *   POST act=g18v_del             kind (leer = alle eigenen Blöcke) – geht immer (auch bei Not-Aus / ohne Opt-in), nur für sich selbst
  *   POST act=g18v_export          Download aller eigenen Blöcke (Chiffretext) als JSON – nur mit offenem Tor
+ *   E5 Fernsteuerung (inc/modules/ghost18remote.php) – Tor + Einwilligung „Fernsteuerung“ (Beenden/Stopp gehen immer):
+ *   GET  act=r_state              eigene Freigaben (empfangen: mit öffentlichem Schlüssel der Steuernden; steuern: Kennung des Gegenübers)
+ *   POST act=r_token              kurzlebige Live-Anmeldung (an Konto + Sitzung gebunden, nicht bei Not-Aus)
+ *   POST act=r_grant              Freigabe anlegen (partner, basis, cap, minutes, trust_ok)     act=r_accept  annehmen / Schlüssel tauschen (id, pub)
+ *   POST act=r_end                Freigabe beenden (id) – geht immer                             act=r_cfg     eigene Fern-Höchststärke (rmax)
+ *   GET  act=r_app                Partner-Links der App (nxp_toy_*, wie nexus.php)               POST act=r_app_do  do=accept|pause|resume|end|stop|create
  * Jede Anfrage: angemeldet + CSRF-Token der Sitzung (auch GET, Kopf „X-CSRF-Token“) + eigene Herkunft; jede Antwort: no-store, noindex, strenge CSP.
  */
 require_once __DIR__ . '/inc/core/pages.php';
@@ -66,6 +72,23 @@ try {
             header('Content-Disposition: attachment; filename="ghostnode-tresor-' . gmdate('Y-m-d', g18_now()) . '.json"');
             echo $j;
             exit;
+        case 'r_state':
+            g18api_out(200, ['ok' => true] + g18r_state($me));
+        case 'r_app':
+            g18api_out(200, ['ok' => true] + g18r_app_state($me));
+        case 'r_token': case 'r_grant': case 'r_accept': case 'r_end': case 'r_cfg': case 'r_app_do':
+            if ($method !== 'POST') g18api_out(405, ['ok' => false]);
+            $P = fn(string $k) => (string)($_POST[$k] ?? '');
+            $r = match ($act) {
+                'r_token' => g18r_token_issue($me),
+                'r_grant' => g18r_grant_create($me, ['partner' => $P('partner'), 'basis' => $P('basis'), 'cap' => $P('cap'), 'minutes' => $P('minutes'), 'trust_ok' => $P('trust_ok')]),
+                'r_accept' => g18r_grant_accept($me, $P('id'), $P('pub')),
+                'r_end' => g18r_grant_end($me, $P('id')),
+                'r_cfg' => g18r_cfg_set($me, ['rmax' => $P('rmax')]),
+                'r_app_do' => g18r_app_do($me, $P('do'), ['id' => $P('id'), 'target' => $P('target'), 'partner' => $P('partner'), 'minutes' => $P('minutes'), 'cap' => $P('cap'),
+                    'limits' => $P('limits'), 'safeword' => $P('safeword'), 'patterns' => json_decode($P('patterns'), true) ?: []]),
+            };
+            g18api_out(200, ['ok' => true] + $r);
         default:
             g18api_out(400, ['ok' => false, 'error' => 'Unbekannte Aktion.']);
     }

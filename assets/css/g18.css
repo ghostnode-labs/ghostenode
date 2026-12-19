@@ -102,3 +102,8 @@ body.g18-body { --g18-red: #ff8a8a; --g18-red-bg: rgba(255, 138, 138, 0.14); --h
 
 @media (max-width: 600px) { .g18-grid > .g18t-bar { position: static; } }
 .g18-form label:has(> textarea) { display: flex; width: 100%; }
+/* E5 Fernsteuerung */
+.g18r-item { border: 1px solid var(--border-color, #3a4456); border-radius: 8px; padding: 10px 12px; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; list-style: none; }
+.g18r-item h4 { margin: 0; font-size: 1rem; }
+.g18r-panel { display: flex; flex-direction: column; gap: 8px; }
+.g18r-red[aria-pressed="true"] { border-color: var(--g18-red); }

@@ -227,3 +227,29 @@ Eigene Muster	Own patterns	Mes motifs	自分のパターン
 ■ Gerät stoppen	■ Stop device	■ Arrêter l’appareil	■ デバイスを停止
 🔋 Akku	🔋 Battery	🔋 Batterie	🔋 バッテリー
 im Uhrzeigersinn	clockwise	sens horaire	時計回り
+Fernsteuerung empfangen	Receive remote control	Recevoir le contrôle à distance	リモート操作を受信
+Empfang beenden	Stop receiving	Arrêter la réception	受信を終了
+Empfang aus	Receiving off	Réception désactivée	受信オフ
+Wer darf mich steuern	Who may control me	Qui peut me contrôler	誰が私を操作できるか
+Ich steuere	I control	Je contrôle	私が操作
+Partner-Links der App	App partner links	Liens partenaires de l’app	アプリのパートナーリンク
+Rot (Safeword)	Red (safeword)	Rouge (safeword)	赤（セーフワード）
+Grün (wieder freigeben)	Green (allow again)	Vert (autoriser à nouveau)	緑（再び許可）
+Beenden	End	Terminer	終了
+Dauer	Duration	Durée	期間
+Obergrenze (%)	Limit (%)	Plafond (%)	上限 (%)
+Fern-Höchststärke (%)	Remote maximum strength (%)	Intensité max. à distance (%)	リモート最大強度 (%)
+Stopp	Stop	Stop	停止
+Bestätigtes Paar	Confirmed couple	Couple confirmé	確認済みカップル
+Vertrauensliste („darf steuern“)	Trust list (“may control”)	Liste de confiance (« peut contrôler »)	信頼リスト（「操作可」）
+bis zum Widerruf	until revoked	jusqu’à révocation	取り消すまで
+30 Minuten	30 minutes	30 minutes	30分
+1 Stunde	1 hour	1 heure	1時間
+4 Stunden	4 hours	4 heures	4時間
+Darf Spielzeug steuern	May control toys	Peut contrôler les jouets	トイの操作可
+Annehmen (Schlüssel erzeugen)	Accept (create key)	Accepter (créer une clé)	承認（鍵を作成）
+Hier steuern (neuer Schlüssel für dieses Gerät)	Control here (new key for this device)	Contrôler ici (nouvelle clé pour cet appareil)	ここで操作（この端末の新しい鍵）
+Grenzen bestätigen	Confirm limits	Confirmer les limites	限界を確認
+Noch niemand freigegeben.	Nobody granted yet.	Personne n’est encore autorisé.	まだ誰も許可していません。
+Niemand hat dich zum Steuern freigegeben.	Nobody has granted you control.	Personne ne t’a autorisé à contrôler.	操作を許可した人はいません。
+Die Person steht auf meiner Vertrauensliste und darf steuern	This person is on my trust list and may control	Cette personne est sur ma liste de confiance et peut contrôler	この人は信頼リストにあり操作できます

@@ -159,7 +159,8 @@ function g18_delete_user(int $uid): void {
     if ($uid <= 0) return;
     foreach (['g18_vault', 'g18_consent', 'g18_optin'] as $t)
         try { site_db()->prepare('DELETE FROM ' . $t . ' WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }
-    try { user_pref_delete($uid, 'g18_toys'); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }   // E4
+    try { user_pref_delete($uid, 'g18_toys'); user_pref_delete($uid, 'g18_remote'); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }   // E4, E5
+    try { g18r_end_all($uid, 'Konto gelöscht'); site_db()->prepare('DELETE FROM g18_remote_grant WHERE owner = ? OR partner = ?')->execute([$uid, $uid]); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }   // E5
 }
 
 /** Export: nur Chiffretext (mit dem Tresor-Passwort verschlüsselt), nur mit offenem Tor. JSON-fähiges Array. */
@@ -197,7 +198,8 @@ function g18v_schema(string $kind): array {
             'settings' => []],
         'trust' => ['max' => 50, 'idp' => '', 'add' => '+ Person', 'items' => [
             ['id', 'uid', 'VRChat-ID (usr_…)', 41, null, true], ['name', 'text', 'Name', 40],
-            ['level', 'select', 'Stufe', 0, ['partner' => 'Partner', 'trusted' => 'Vertraut', 'known' => 'Bekannt']], ['note', 'text', 'Notiz', 200]],
+            ['level', 'select', 'Stufe', 0, ['partner' => 'Partner', 'trusted' => 'Vertraut', 'known' => 'Bekannt']], ['note', 'text', 'Notiz', 200],
+            ['steer', 'check', 'Darf Spielzeug steuern', 0]],   // E5: Vorschlag auf der Seite Fernsteuerung (die Freigabe selbst gibt man dort bewusst)
             'settings' => [['aftercare.on', 'check', 'Aftercare-Erinnerung', 0], ['aftercare.delay_min', 'number', 'Minuten danach', 120], ['aftercare.after_safeword', 'check', 'Auch nach dem Safeword', 0]]],
         'toys' => ['max' => 100, 'idp' => 'p', 'add' => '+ Muster', 'items' => [
             ['name', 'text', 'Name', 40, null, true], ['code', 'area', 'Muster-Code', 2000, null, true], ['note', 'text', 'Notiz', 120]],

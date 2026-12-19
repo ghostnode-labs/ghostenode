@@ -69,13 +69,16 @@ function a94_sources(string $vid): array {
         'adult_clubs'      => ['SELECT m.* FROM club_members m WHERE m.vrc_id = ? AND m.club_id IN (SELECT id FROM clubs WHERE adult = 1)', 'DELETE FROM club_members WHERE vrc_id = ? AND club_id IN (SELECT id FROM clubs WHERE adult = 1)', [$v]],
     ];
 }
-/** Ghost18 am Webseiten-Konto (Migrationen 20/22): [Bereich => [SQL lesen, SQL löschen]] – Parameter: user_id. Tresor = nur Chiffretext. */
+/** Ghost18 am Webseiten-Konto (Migrationen 20/22/24): [Bereich => [SQL lesen, SQL löschen]] – Parameter: user_id (für jedes „?“). Tresor = nur Chiffretext. */
 function a94_g18_sources(): array {
     return [
         'g18_vault'   => ['SELECT kind, ver, updated, device, data FROM g18_vault WHERE user_id = ? ORDER BY kind', 'DELETE FROM g18_vault WHERE user_id = ?'],
         'g18_consent' => ['SELECT feature, device, at FROM g18_consent WHERE user_id = ? ORDER BY feature', 'DELETE FROM g18_consent WHERE user_id = ?'],
         'g18_optin'   => ['SELECT adult_ok, on_at, updated FROM g18_optin WHERE user_id = ?', 'DELETE FROM g18_optin WHERE user_id = ?'],
         'g18_toys'    => ["SELECT pkey, value FROM user_kv WHERE user_id = ? AND pkey = 'g18_toys'", "DELETE FROM user_kv WHERE user_id = ? AND pkey = 'g18_toys'"],   // E4: Brücke + Höchststärke
+        'g18_remote'  => ["SELECT pkey, value FROM user_kv WHERE user_id = ? AND pkey = 'g18_remote'", "DELETE FROM user_kv WHERE user_id = ? AND pkey = 'g18_remote'"],   // E5: eigene Fern-Höchststärke
+        'g18_remote_grant' => ['SELECT id, owner, partner, basis, cap, status, created, expires, accepted, kid, ended FROM g18_remote_grant WHERE owner = ? OR partner = ? ORDER BY created', 'DELETE FROM g18_remote_grant WHERE owner = ? OR partner = ?'],   // E5: Freigaben (beide Rollen, ohne Schlüssel)
+        'g18_remote_tok' => ['SELECT created, expires FROM g18_remote_tok WHERE user_id = ?', 'DELETE FROM g18_remote_tok WHERE user_id = ?'],   // E5: Live-Anmeldungen (nur Zeiten)
     ];
 }
 function a94_schema(): void {
@@ -97,7 +100,7 @@ function a94_collect(int $uid, string $vid): array {
     }
     foreach (a94_site_keys($uid) as $k) { $v = (string)setting($k, ''); if ($v !== '') { $j = json_decode($v, true); $out['data'][preg_replace('/_\d+$/', '', $k)] = $j ?? $v; } }
     foreach (a94_g18_sources() as $k => [$sel]) {   // Ghost18 (Webseiten-Konto): Opt-in, Einwilligungen, Tresor – der Tresor nur als Chiffretext
-        try { $st = site_db()->prepare($sel); $st->execute([$uid]); $rows = $st->fetchAll(PDO::FETCH_ASSOC); if ($rows) $out['data'][$k] = $rows; } catch (Throwable $e) { /* Tabelle fehlt */ }
+        try { $st = site_db()->prepare($sel); $st->execute(array_fill(0, substr_count($sel, '?'), $uid)); $rows = $st->fetchAll(PDO::FETCH_ASSOC); if ($rows) $out['data'][$k] = $rows; } catch (Throwable $e) { /* Tabelle fehlt */ }
     }
     $out['areas'] = array_keys($out['data']);
     return $out;
@@ -124,7 +127,7 @@ function a94_delete(int $uid, string $vid, string $by = 'web'): array {
     }
     foreach (a94_site_keys($uid) as $k) if ((string)setting($k, '') !== '') { set_setting($k, ''); $n[$k] = 1; }
     if ($uid > 0) foreach (a94_g18_sources() as $k => [, $del]) {
-        try { $st = site_db()->prepare($del); $st->execute([$uid]); $n[$k] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
+        try { $st = site_db()->prepare($del); $st->execute(array_fill(0, substr_count($del, '?'), $uid)); $n[$k] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
     }
     return array_filter($n);
 }

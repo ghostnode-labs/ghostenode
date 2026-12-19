@@ -3,7 +3,8 @@
    Strenge CSP (keine Inline-Skripte); Texte nur als Text ins DOM. Nichts im Browser-Speicher, nichts wird hochgeladen:
    Funscript-, Pack- und Listen-Dateien werden nur lokal gelesen bzw. erzeugt; eigene Muster kommen entschlüsselt nur über das Ereignis
    „g18v:doc“ aus dem Tresor (g18-vault.js) und gehen mit „g18v:add“ zurück in dessen Formular.
-   Schnittstelle für spätere Empfänger (Fernsteuerung, E5): window.G18Toys.command({ src, device, type, value, … }) – derselbe Schutz. */
+   Schnittstelle für Empfänger (Fernsteuerung, E5: g18-remote.js über G18Toys.current): window.G18Toys.command({ src, device, type, value, … }) – derselbe Schutz.
+   Jede Antwort des Herzschlags geht zusätzlich als Ereignis „g18t:beat“ (detail: ok, why, rmax, rrev) an andere Skripte der Seite. */
 (function () {
     'use strict';
     var G = window.G18Toys, root = document.getElementById('g18Toys');
@@ -94,6 +95,7 @@
         fetch('g18api.php?act=toys_beat&s=' + encodeURIComponent(S), { credentials: 'same-origin', cache: 'no-store', headers: { 'X-CSRF-Token': token, 'Accept': 'application/json' } })
             .then(function (r) { return r.json().catch(function () { return { ok: false, why: 'fehler' }; }).then(function (j) { j.status = r.status; return j; }); })
             .then(function (j) {
+                if (j.status === 403 || j.status === 200) { try { document.dispatchEvent(new CustomEvent('g18t:beat', { detail: { ok: !!j.ok && j.status === 200, why: j.why, rmax: j.rmax, rrev: j.rrev } })); } catch (e) { /* alte Browser */ } }   // E5: Seite Fernsteuerung hört mit
                 if (j.status === 403 || (j.status === 200 && !j.ok)) {
                     drv.beat({ ok: false, why: j.why });
                     if (!panic) setTimeout(function () { window.location.reload(); }, 400);   // Server zeigt dann die neutrale Seite bzw. die Einwilligung
