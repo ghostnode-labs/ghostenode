@@ -55,6 +55,8 @@ t($o2 === false && $m2 === 'Wartung' && st_public_msg(false, $m2) === 'Wartung (
 t($o3 === false && $m3 === 'ungültig' && $o4 === false && $m4 === 'HTTP 502' && $o5 === false && $m5 === 'Wartung', 'GhostCloud: nicht installiert / 502 / 503-Wartung → gestört');
 $res = st_check(fn($u) => strpos($u, 'docs.test') !== false ? [502, ''] : (strpos($u, 'cloud.test') !== false ? [200, '{"installed":true,"maintenance":false}'] : [200, 'x']), fn($h, $p) => true);
 t($res['nextcloud'][2] === true && $res['cryptpad'][2] === false && $res['ghostdrop'][2] === true, 'st_check: GhostCloud ok, GhostPad 502 gestört, GhostDrop ok');
+$GLOBALS['__st_agent'] = ['time' => time(), 'services' => [], 'nextcloud' => ['installed' => true, 'url' => 'http://cloud.test'], 'docs' => ['installed' => true, 'url' => 'https://docs.test/x y']];
+t(!isset(st_public_services()['nextcloud']) && !isset(st_public_services()['cryptpad']), 'GhostCloud/GhostPad: ungültige URL (http, Pfad/Leerzeichen) → nicht geprüft');
 $GLOBALS['__st_agent'] = $agSave; @unlink(UPL_DIR . '/upload.conf'); upl_conf(true);
 
 // Prüfung mit Mocks

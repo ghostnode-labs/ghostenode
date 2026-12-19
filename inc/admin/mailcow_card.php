@@ -58,6 +58,13 @@ function mcow_card_html(?array $u): string {
             . '<li>Handy (Exchange ActiveSync): Server ' . $code($m['host']) . ', Benutzername = Adresse, App-Passwort.</li>'
             . '</ul></details>';
     }
+    if ($m['live'] && $m['state'] === 1 && in_array('mail.mcp', (array)($u['permissions'] ?? []), true)) {   // 📬 Claude-Konnektor (inc/modules/mcpconn_mail.php)
+        require_once __DIR__ . '/../modules/mcpconn.php';
+        $h .= '<details><summary>🔌 In Claude nutzen (Konnektor)</summary><ul>'
+            . '<li>In Claude: Einstellungen → Konnektoren → „Eigenen Konnektor hinzufügen“, Adresse ' . $code(mcc_resource('mail')) . ', verbinden und hier mit Zwei-Faktor erlauben.</li>'
+            . '<li>Claude liest und durchsucht nur dein eigenes Postfach (nie das Admin-Postfach) und legt höchstens Antwort-Entwürfe in „Drafts“ an – gesendet wird nie, du sendest selbst aus dem Webmail.</li>'
+            . '<li>Trennen: Mein Profil → Datenschutz. <a href="api.php#claude-mail">Mehr</a></li></ul></details>';
+    }
     if ($m['admin']) {
         $h .= '<details><summary>🛡️ Admin-Postfach</summary><ul>'
             . '<li>Gemeinsames Postfach ' . $code($m['shared']) . ' (auch admin@, mail@, postmaster@, abuse@ und DMARC-Berichte). Im Webmail und im Mail-Programm steht es unter „Shared“ bzw. „Geteilte Ordner“.</li>'

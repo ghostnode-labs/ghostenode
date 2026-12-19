@@ -243,9 +243,9 @@ module/35-bann.sh:17	gn-bann	zuweisung	BANN_LOCK=/run/ghostnode-bann.lock
 module/35-bann.sh:18	gn-bann	zuweisung	BANN_MAX=50
 module/35-bann.sh:24	gn-bann	zuweisung	BANN_PY='import sys, json, re
 ghostnode-root.sh:539	KERN	befehl	gn_modul_ok 37-mastodon.sh && . "$GN_MOD_DIR/37-mastodon.sh"   # gn-mastodon
-module/37-mastodon.sh:11	KERN	zuweisung	MSTDN_VERSION=v4.7.7
-module/37-mastodon.sh:12	KERN	zuweisung	MSTDN_IMAGE=ghcr.io/mastodon/mastodon:v4.7.7@sha256:1571ab45ca63a7a8c38df6fa9e1d673698d11c42e77e382e024bc420cf04b907
-module/37-mastodon.sh:13	KERN	zuweisung	MSTDN_STREAMING_IMAGE=ghcr.io/mastodon/mastodon-streaming:v4.7.7@sha256:ecc60beb029739e17c32bbaffe9d5504791f96c2b272c95d4db6108aa13d1a81
+module/37-mastodon.sh:11	KERN	zuweisung	MSTDN_VERSION=v5.0.4
+module/37-mastodon.sh:12	KERN	zuweisung	MSTDN_IMAGE=ghcr.io/mastodon/mastodon:v5.0.4@sha256:43636fa58e4a441c44ad99aa2366de3698d11c42e77e382e024bc420cf04b907
+module/37-mastodon.sh:13	KERN	zuweisung	MSTDN_STREAMING_IMAGE=ghcr.io/mastodon/mastodon-streaming:v5.0.4@sha256:575efd94b39739e17c32bbaffe9d5504791f96c2b272c95d4db6108aa13d1a81
 module/37-mastodon.sh:14	KERN	zuweisung	MSTDN_PG_IMAGE=docker.io/library/postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73   # PostgreSQL-Lizenz; Mastodon braucht ≥ 14
 module/37-mastodon.sh:15	KERN	zuweisung	MSTDN_KV_IMAGE=docker.io/valkey/valkey:8.1.12-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc     # Valkey (BSD-3-Clause) statt Redis ≥ 7.4 (RSALv2/SSPL)
 module/37-mastodon.sh:30	gn-mastodon	zuweisung	MSTDN_COMPOSE_DIR=/opt/ghostnode/mastodon

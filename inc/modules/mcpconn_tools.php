@@ -7,6 +7,7 @@
  *            Freigabe „alle“ (nie Grauzone), jeder Beitrag mit nsfw === false, dazu eine feste Sperrliste; nur Text + Links (kein Medien-Proxy).
  *  - social  (social.read/social.write): Werkzeuge liefert das Zusatzmodul (ext_mcp('instagram')) – dieselben Funktionen und Schutzregeln wie das Dashboard.
  *  - aktionen (aktionen.read/aktionen.write): Server-Aktionen der Besitzerin (inc/modules/mcpconn_aktionen.php) – feste Liste, Änderungen nur nach Freigabe.
+ *  - mail    (mail.read/mail.draft): 📬 GhostMail – eigenes mailcow-Postfach lesen + Entwürfe (inc/modules/mcpconn_mail.php), nie senden.
  * Antworten enthalten nie Geheimnisse, Rechner-Namen oder interne Fehlertexte.
  */
 require_once __DIR__ . '/mcp_http.php';
@@ -274,6 +275,7 @@ function mcc_dispatch(string $ep, array $ctx, array $req): array {
     if ($ep === 'server') $tools = mccs_tools();
     elseif ($ep === 'medien') $tools = mccm_tools();
     elseif ($ep === 'aktionen') { require_once __DIR__ . '/mcpconn_aktionen.php'; $tools = mcca_tools($user, $ctx); }
+    elseif ($ep === 'mail') { require_once __DIR__ . '/mcpconn_mail.php'; $tools = mccmail_tools($user, $ctx); }
     else $tools = mccsb_tools($user, ['client' => $cname, 'connection' => mcc_tag($ctx['family'])]);
     foreach ($tools as &$t) {
         $h = $t['handler'];
@@ -288,6 +290,15 @@ function mcc_dispatch(string $ep, array $ctx, array $req): array {
             $t['handler'] = function (array $a) use ($h, $uid) {
                 if (mcc_panic()) throw new McpToolError('Not-Aus ist an – Server-Aktionen sind gesperrt.');
                 if (mcc_rate_over('akt|' . $uid, 30)) throw new McpToolError('Zu viele Aufrufe – bitte eine Minute warten.');
+                return $h($a);
+            };
+        } elseif ($ep === 'mail') {   // 📬 Not-Aus sperrt alles (zusätzlich zur 503 in mcpconn.php); Wartung wie bei den anderen Endpunkten: lesen ja, Entwürfe nein; Bremse je Konto, Entwürfe enger
+            $uid = (int)$user['id']; $draft = $t['scope'] === 'mail.draft';
+            $t['handler'] = function (array $a) use ($h, $uid, $draft) {
+                if (mcc_panic()) throw new McpToolError('Not-Aus ist an – GhostMail ist über Claude gesperrt.');
+                if ($draft && site_settings()['maintenance']) throw new McpToolError('Wartungsmodus ist aktiv – gerade werden keine Entwürfe angelegt (lesen geht weiter).');
+                if (mcc_rate_over('mail|' . $uid, 30)) throw new McpToolError('Zu viele Aufrufe – bitte eine Minute warten.');
+                if ($draft && mcc_rate_over('maild|' . $uid, 10)) throw new McpToolError('Zu viele Entwürfe in kurzer Zeit – bitte eine Minute warten.');
                 return $h($a);
             };
         } elseif ($ep === 'medien') {

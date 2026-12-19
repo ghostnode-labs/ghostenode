@@ -3,7 +3,7 @@
 // g18.php?dict=1 nach bestandenem Tor (g18_gate) als JS ausgeliefert (inc/modules/ghost18.php: g18_dict, g18_dict_js).
 // Format wie assets/i18n/site.tsv: Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch; keine Dopplung mit den öffentlichen Wörterbüchern.
 Spielzeug	Toys	Jouets	トイ
-Lust & PCS	Arousal & PCS	Excitation & PCS	興奮 & PCS
+Lust	Arousal	Excitation	興奮
 Labor	Lab	Labo	ラボ
 Editoren	Editors	Éditeurs	エディター
 Kreativ	Creative	Créatif	クリエイティブ

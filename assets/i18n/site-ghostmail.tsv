@@ -1,0 +1,6 @@
+// 📬 Claude-Konnektor „GhostMail“ (/mcp/mail, inc/modules/mcpconn_mail.php). Gleiches Format wie site.tsv; tools/i18n-build.php liest alle assets/i18n/site*.tsv.
+Eigene Mails lesen	Read own mail	Lire ses propres e-mails	自分のメールを読む
+Antwort-Entwürfe anlegen	Create reply drafts	Créer des brouillons de réponse	返信の下書きを作成
+GhostMail für Claude	GhostMail for Claude	GhostMail pour Claude	Claude 用 GhostMail
+In Claude nutzen (Konnektor)	Use in Claude (connector)	Utiliser dans Claude (connecteur)	Claude で使う（コネクタ）
+Claude: GhostMail	Claude: GhostMail	Claude : GhostMail	Claude：GhostMail
