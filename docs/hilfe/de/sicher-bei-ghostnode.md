@@ -67,7 +67,7 @@ Diese Werkzeuge gelten für alles, was bei GhostNode ab 18 ist. Du findest sie u
 **🔐 Tresor**
 
 - Der Tresor wird nur in deinem Browser ver- und entschlüsselt. Der Server sieht nie Inhalt, Passwort oder Schlüssel.
-- Ein Passwort öffnet alle Bereiche. Nach dem Entsperren bleibt er **2 Stunden** offen – danach ist er wieder zu.
+- Ein Passwort öffnet alle Bereiche. Nach dem Entsperren bleibt er **2 Stunden** offen – danach ist er wieder zu. „Dauerhaft offen auf diesem Gerät“ gibt es nur mit einem eigenen Recht, das die Besitzerin vergibt.
 - **Jetzt sperren** schließt ihn sofort. Abmelden, Ein-Klick-Privat, Ausschalten und der Not-Aus sperren ihn ebenfalls.
 - **Passwort vergessen heißt: Daten weg.** Es gibt keinen Wiederherstellungs-Weg, auch das Team kann nicht helfen. Bewahre das Passwort in einem Passwort-Manager auf.
 
