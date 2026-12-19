@@ -322,6 +322,7 @@ function cl_ics(string $slug): string {
 
 /** gemeinsame Aktionen für App (nexusclubs.php) und Web (nexus.php nw_club_*); 9.3: mit Rangprüfung und Moderations-Protokoll (clubs3.php) */
 function cl_action(array $who, string $a, array $in): array {
+    if (isset($in['target']) && is_string($in['target'])) $in['target'] = nx_cid_norm($in['target']);   // öffentliche GhostID-Kennung → gn_<Konto> (alle Club-Ziele)
     $GLOBALS['cl_adult_ok'] = !empty($who['_nsfw']);
     $GLOBALS['cl_join_in'] = $in;
     cl3_before($who, $a, $in);

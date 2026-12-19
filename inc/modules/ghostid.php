@@ -192,7 +192,9 @@ function gid_need_sfw_post(int $id): void {
     if ($p && (string)$p['rating'] !== 'sfw') throw new GidError('Beitrag nicht gefunden.');
 }
 
-function gid_action(?array $user, string $act, array $in): array {
+/** Öffentliche Einstiege: alle Kennungen in der Antwort erscheinen als öffentliche GhostID-Kennung (nx_out_public); Eingaben nehmen beide Formen */
+function gid_action(?array $user, string $act, array $in): array { return nx_out_public(gid_action_raw($user, $act, $in)); }
+function gid_action_raw(?array $user, string $act, array $in): array {
     if (in_array($act, GID_VRC_ACTS, true)) throw new GidError('Das gehört zu VRChat und gibt es in GhostCommunity nicht – dafür ist VRC Nexus da.');
     $who = gid_who($user);
     $J = function (string $k) use ($in) { $v = $in[$k] ?? ''; if (is_array($v)) return $v; $v = json_decode((string)$v, true); return is_array($v) ? $v : []; };
@@ -353,6 +355,7 @@ function gid_forget_user(int $uid): void {
         } else $db->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$uid]);
         site_db()->prepare('DELETE FROM settings WHERE key = ?')->execute(['vrc_last_' . $uid]);
         $c = &setting_cache(); unset($c['vrc_last_' . $uid]);
+        try { site_db()->prepare('DELETE FROM gid_public WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { error_log('gid_forget_user (gid_public): ' . $e->getMessage()); }   // öffentliche Kennung mit dem Konto löschen (Datenschutz); Sperren bleiben unter gn_<Nummer>
     } catch (Throwable $e) { error_log('gid_forget_user: ' . $e->getMessage()); }
 }
 /**

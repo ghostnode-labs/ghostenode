@@ -104,6 +104,15 @@ function nx_cid_out(string $id): string {
     return $id;
 }
 
+/** Felder in API-Antworten, die eine Kennung tragen (Konto-Kennung gn_<Nummer> wird hier zur öffentlichen Kennung) */
+const NX_OUT_KEYS = ['vrc_id' => 1, 'author' => 1, 'owner' => 1, 'by' => 1, 'by_id' => 1, 'actor' => 1, 'target' => 1, 'with' => 1, 'me' => 1, 'created_by' => 1, 'assignee' => 1, 'resolver' => 1, 'reporter' => 1, 'blocked' => 1, 'from' => 1, 'to' => 1];
+/** AUSGABE zentral: gn_<Konto-Nummer> in Kennungs-Feldern einer API-Antwort (Web/GhostCommunity) → öffentliche Kennung; Texte/Namen bleiben unberührt */
+function nx_out_public($v, string $key = '') {
+    if (is_array($v)) { $o = []; foreach ($v as $k => $x) $o[$k] = nx_out_public($x, is_string($k) ? $k : $key); return $o; }
+    if (is_string($v) && $key !== '' && isset(NX_OUT_KEYS[$key]) && nx_gn_ok($v)) return nx_cid_out($v);
+    return $v;
+}
+
 // ---------- Dienst-Konto (VRChat-Konto eines Dashboard-Benutzers) ----------
 function nx_service_uid(): int { return (int)setting('nexus_service_uid', '0'); }
 function nx_service(): array {

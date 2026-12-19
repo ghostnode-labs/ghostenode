@@ -24,7 +24,7 @@ const NX_ADMIN_TABS = [
 /** POST-Aktionen „nx_…“ → Meldung (Fehler als InvalidArgumentException, wie in admin.php üblich) */
 function admin_nexus_post(string $act, array $in): string {
     $actor = 'web:' . user_label();
-    $id = strtolower((string)($in['vrc_id'] ?? ''));
+    $id = nx_cid_norm((string)($in['vrc_id'] ?? ''));
     try {
         switch ($act) {
             // --- Konten ---

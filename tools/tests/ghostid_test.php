@@ -77,7 +77,7 @@ t($p['bio'] === 'Hallo aus GhostNode' && $p['own'] === false && $p['ghostid'] ==
 t(!empty($A('bob', 'follow', ['id' => 'gn_' . $U['ann'], 'on' => '1'])['following']), 'Folgen (GhostID → GhostID)');
 $A('ann', 'follow', ['id' => 'gn_' . $U['bob'], 'on' => '1']);
 t(array_column($A('ann', 'friends')['items'], 'id') === ['gn_' . $U['bob']], 'Freundesliste = gegenseitiges Folgen');
-t(array_column($A('bob', 'follows')['items'], 'vrc_id') === ['gn_' . $U['ann']], 'Folge-ich-Liste');
+t(array_column($A('bob', 'follows')['items'], 'vrc_id') === [gid_pub_of((int)$U['ann'])], 'Folge-ich-Liste');
 $post = $A('ann', 'post', ['text' => 'Erster Beitrag #ghost', 'rating' => 'nsfw']);
 $pid = (int)$post['post']['id'];
 t($pid > 0 && $post['post']['rating'] === 'sfw', 'Beitrag schreiben – immer SFW, auch wenn „nsfw“ mitgeschickt wird');
@@ -161,7 +161,7 @@ t($m['vrc_id'] === $V['mia'] && !nx_account($gm), 'Verknüpfen → Kennung wechs
 $pr = $A('mia', 'profile')['profile'];
 t($pr['bio'] === 'VRChat-Bio' && $pr['pronouns'] === 'sie' && $pr['languages'] === 'de, en', 'Profil: VRChat-Felder gewinnen, leere werden aus dem GhostID-Profil ergänzt');
 $fl = array_column($A('mia', 'follows')['items'], 'vrc_id'); sort($fl);
-$exp = ['gn_' . $U['bob'], $V['lin']]; sort($exp);
+$exp = [gid_pub_of((int)$U['bob']), $V['lin']]; sort($exp);
 t($fl === $exp && (int)$one($nx, 'SELECT COUNT(*) FROM comm_follows WHERE vrc_id = ? AND target = ?', [$V['mia'], 'gn_' . $U['bob']]) === 1, 'Folgen vereinigt, doppelte fallen zusammen');
 t((bool)$one($nx, 'SELECT 1 FROM comm_follows WHERE vrc_id = ? AND target = ?', ['gn_' . $U['bob'], $V['mia']]) && !$one($nx, 'SELECT 1 FROM comm_follows WHERE target = ?', [$gm]), 'Folgende (andere → ich) werden mitgenommen');
 t(array_column($A('mia', 'feed', ['mode' => 'saved'])['items'], 'id') === [$pid] && (int)$one($nx, 'SELECT COUNT(*) FROM comm_posts WHERE author = ?', [$V['mia']]) === $before, 'Gemerkt + eigene Beiträge übertragen');

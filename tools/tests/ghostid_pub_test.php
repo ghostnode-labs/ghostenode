@@ -83,5 +83,35 @@ t(err(fn() => $A('mod', 'room_mod', ['room' => $CH, 'do' => 'ban', 'vrc_id' => g
 $A('b', 'follow', ['id' => $pa, 'on' => 1]);
 t((int)$nc->query("SELECT COUNT(*) FROM comm_follows WHERE target = '" . $gn('a') . "'")->fetchColumn() === 1, 'Folgen über die neue Kennung: gespeichert unter gn_<Konto>');
 
+
+// ---------- Ausgabe zentral (nx_out_public) und weitere Eingaben ----------
+$post = $A('a', 'post', ['text' => 'Hallo #pub']); $pid = (int)$post['post']['id'];
+t($post['post']['author'] === $pa, 'Beitrag: author in der Antwort = öffentliche Kennung');
+$it = null; foreach ($A('b', 'feed', ['mode' => 'following'])['items'] as $x) if ((int)$x['id'] === $pid) $it = $x;
+t($it && $it['author'] === $pa, 'Feed „Folge ich“: author öffentlich');
+t(array_column($A('b', 'follows')['items'], 'vrc_id') === [$pa], 'Folge-ich-Liste: öffentliche Kennung');
+t($A('b', 'profile', ['id' => $pa])['profile']['vrc_id'] === $pa, 'Profil über die neue Kennung: vrc_id öffentlich');
+t($A('b', 'block', ['id' => $pa, 'on' => 1]) && array_column($A('b', 'blocks')['items'] ?? [], 'vrc_id') !== [$gn('a')], 'Blockieren über die neue Kennung, Liste zeigt nie gn_<Nummer>');
+$A('b', 'block', ['id' => $gn('a'), 'on' => '']);
+$o = nx_out_public(['vrc_id' => $gn('a'), 'name' => $gn('a'), 'x' => [['author' => $gn('b'), 'id' => 5, 'target' => 7, 'by' => 'usr_x']]]);
+t($o['vrc_id'] === $pa && $o['name'] === $gn('a') && $o['x'][0]['author'] === $pb && $o['x'][0]['target'] === 7 && $o['x'][0]['by'] === 'usr_x', 'nx_out_public: nur Kennungs-Felder, Namen/Zahlen/VRChat-IDs unverändert');
+[$rt, $rv] = nc_resolve_target($pa);
+t($rt === $gn('a') && $rv === '', 'nc_resolve_target erkennt die neue Kennung');
+// Club-Ziele (cl_action normalisiert target)
+$c = $A('a', 'club_create', ['data' => json_encode(['name' => 'Pub-Club ' . $tag, 'slug' => 'pc' . $tag, 'descr' => 'Test', 'join_mode' => 'open', 'listed' => 1, 'rules' => str_repeat('Regel ', 5)])]);
+$slug = (string)($c['slug'] ?? ('pc' . $tag));
+$A('b', 'club_join', ['data' => json_encode(['club' => $slug])]);
+$A('a', 'club_manage', ['data' => json_encode(['club' => $slug, 'do' => 'promote', 'target' => $pb])]);
+t((string)$nc->query("SELECT role FROM club_members WHERE vrc_id = '" . $gn('b') . "'")->fetchColumn() === 'mod', 'Club: Ziel über die neue Kennung wirkt auf gn_<Konto>');
+$mem = $A('a', 'club_view', ['data' => json_encode(['club' => $slug])]);
+$vs = array_column($mem['members'] ?? $mem['items'] ?? [], 'vrc_id');
+t($vs && in_array($pb, $vs, true) && !in_array($gn('b'), $vs, true), 'Club-Mitglieder: nie gn_<Nummer> in der Ausgabe');
+
+// ---------- Konto löschen ----------
+$uDel = auth_create('pbdel' . $tag, 'Test-Passwort-123!', $rUse, 'Pub Del'); $pd = gid_pub_of($uDel);
+t($pd !== '' && gid_uid_of_pub($pd) === $uDel, 'weiteres Konto hat eine Kennung');
+gid_forget_user($uDel);
+t(gid_uid_of_pub($pd) === 0 && !(int)$db->query('SELECT COUNT(*) FROM gid_public WHERE user_id = ' . $uDel)->fetchColumn(), 'gid_forget_user: gid_public-Zeile gelöscht');
+
 echo "\n" . ($fails ? "✘ $fails von $n Tests fehlgeschlagen ($engine)" : "✔ $n Tests bestanden ($engine)") . "\n";
 exit($fails ? 1 : 0);

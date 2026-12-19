@@ -583,7 +583,7 @@ function nc_mod(array $who, string $do, array $in): array {
             nc_ap(0, false, $target);   // gesperrt → im Fediverse wie ausgeschaltet (Delete(Actor))
             break;
         case 'wnote_del':   // 3.2: NSFW-Weltbeschreibung entfernen
-            $w = nc_world_id((string)($in['world'] ?? '')); $a = strtolower((string)($in['vrc_id'] ?? ''));
+            $w = nc_world_id((string)($in['world'] ?? '')); $a = nx_cid_norm((string)($in['vrc_id'] ?? ''));
             $db->prepare('DELETE FROM comm_world_notes WHERE world_id = ? AND author = ?')->execute([$w, $a]);
             nw_log($who['vrc_id'], 'Mod: Weltbeschreibung entfernt', $a, $w . ($note ? ' – ' . $note : ''));
             break;
