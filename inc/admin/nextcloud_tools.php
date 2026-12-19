@@ -277,15 +277,13 @@ function sv_nextcloud_tools(?array $d, ?array $u, array $results): string {
         . 'Passwörter nie hier: Konten melden sich mit GhostID an, der Notfall-Admin über <code>/login?direct=1</code>.</p>'
         . '<div class="gna-grid nct-grid">'
         . nct_card('lesen', $can, $su, $paused, $code, '')
-        . nct_card('wartung', $can, $su, $paused, $code, 'Ändern braucht immer Passwort + 2FA (rechts, 5 Minuten). * = läuft im Hintergrund. Leeren lässt sich nicht rückgängig machen.')
+        . nct_card('wartung', $can, $su, $paused, $code, 'Ändern braucht eine Anmeldung mit 2FA. * = läuft im Hintergrund. Leeren lässt sich nicht rückgängig machen.')
         . nct_card('benutzer', $can, $su, $paused, $code, 'Kennung = Nextcloud-Konto (GhostIDs: Konto-Nummer). Der Notfall-Admin wird nie deaktiviert, die Gruppe „admin“ nie geändert. Konten ohne Recht cloud.access deaktiviert der Abgleich nach 10 Minuten wieder.');
     $ws = is_int($d['wartung_seit'] ?? null) && $d['wartung_seit'] > 0 ? $d['wartung_seit'] : 0;
     $wvon = ($d['wartung_von'] ?? '') === 'backup' ? 'vom Backup – endet nach dem Datenbank-Dump bzw. beim nächsten Backup' : 'über die Werkzeuge';
     $h .= '<div class="panel sz-m nct-card nct-out"><div class="panel-title"><span>// 📄 Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
-        . ($step ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● Ändern gesperrt') . '</span></div>';
-    if (!$step && $can) $h .= '<form method="POST" class="nct-step"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth">'
-        . '<p class="muted small">Ändernde Werkzeuge: zuerst mit Passwort + 2FA bestätigen (gilt 5 Minuten).</p>'
-        . sv_stepup_fields($u) . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+        . ($step ? '● 2FA-Anmeldung' : '● Ändern gesperrt') . '</span></div>';
+    if (!$step && $can) $h .= '<p class="nct-step">' . sv_stepup_fields($u) . '</p>';   // 🔐 2026-12-19: keine erneute Abfrage – nur Hinweis
     if ($ws) $h .= '<p class="sv-warn small" role="status">🚧 Nextcloud-Wartung an seit ' . e(date('d.m.Y H:i', $ws)) . ' (' . $wvon . ') – Nextcloud ist für alle gesperrt.</p>';
     $job = nct_job($d);
     if ($job) $h .= '<p class="small"><b class="' . ($job['state'] === 'ok' ? 'sv-ok' : ($job['state'] === 'läuft' ? 'sv-warn' : 'sv-bad')) . '">' . ($job['state'] === 'ok' ? '✔' : ($job['state'] === 'läuft' ? '⏳' : '✖'))

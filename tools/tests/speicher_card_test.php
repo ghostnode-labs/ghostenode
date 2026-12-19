@@ -97,7 +97,7 @@ t(str_contains($c, 'value="aus"') && str_contains($c, 'name="bereich" value="fdr
 t(str_contains($c, 'Alle Bereiche auslagern (1)') && str_contains($c, 'pattern="ALLE"') && str_contains($c, 'name="confirm"'), '„Alle Bereiche auslagern“ mit eingetipptem ALLE');
 t(!str_contains($c, 'name="otp"'), 'RootAdmin: kein Server-Code-Feld');
 t(str_contains($c, 'nicht</b> im täglichen Backup') && str_contains($c, '100,0 GB von 1.000,0 GB'), 'Hinweis Backup + Platz');
-t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien']), '/Passwort und 2FA/') && !$reqs(), 'RootAdmin ohne Passwort + 2FA: abgelehnt');
+t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'RootAdmin ohne Passwort + 2FA: abgelehnt');
 test_2fa_session((int)((int)$OWN));
 admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien']);
 t(($reqs()[0]['action'] ?? '') === 'speicher_bereich' && ($reqs()[0]['arg'] ?? '') === 'mastodon-medien an', 'RootAdmin: Auslagern → Auftrag „mastodon-medien an“'); $clear();

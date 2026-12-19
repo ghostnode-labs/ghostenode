@@ -304,7 +304,7 @@ t(strpos($tab, 'if (!adm_is_superuser($me))') !== false && strpos($tab, 'sv_step
     'Bereich: ausstellen nur RootAdmins mit erneuter 2FA, QR über qr.js, 4er-Raster');
 $render = function (int $uid) { auth_start_session(user_load($uid)); current_user(true); ob_start(); try { admin_admindev_view(); } catch (Throwable $e) { echo 'EXC ' . $e->getMessage(); } return (string)ob_get_clean(); };
 $hS = $render($super); $hA = $render($adm2);
-t(strpos($hS, 'Gerät hinzufügen') !== false && strpos($hS, 'Alle Admin-Geräte') !== false && strpos($hS, 'name="password"') !== false && strpos($hS, 'EXC') === false, 'Ansicht RootAdmin: ausstellen (mit Passwort + 2FA) + alle Geräte');
+t(strpos($hS, 'Gerät hinzufügen') !== false && strpos($hS, 'Alle Admin-Geräte') !== false && strpos($hS, 'name="password"') === false && strpos($hS, 'EXC') === false, 'Ansicht RootAdmin: ausstellen (ohne erneute Passwort-/2FA-Abfrage, 2026-12-19) + alle Geräte');
 t(strpos($hA, 'Gerät hinzufügen') === false && strpos($hA, 'Meine Admin-Geräte') !== false && strpos($hA, 'nur RootAdmins') !== false && strpos($hA, 'EXC') === false, 'Ansicht Admin: nur eigene Geräte, kein Ausstellen');
 auth_start_session(user_load($adm2)); current_user(true);
 t((function () use ($reader) { try { admin_admindev_post('adm_issue', ['who' => '#' . $reader]); return false; } catch (InvalidArgumentException $e) { return strpos($e->getMessage(), 'RootAdmin') !== false; } })(), 'Zentrale: Ausstellen als Nicht-RootAdmin abgelehnt');

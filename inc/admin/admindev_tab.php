@@ -91,7 +91,7 @@ function admin_admindev_view(): void {
             . '<label>Gültig (Tage)<input type="number" name="days" min="1" max="' . ADM_DAYS_MAX . '" value="' . ADM_DAYS_DEFAULT . '"></label></div>'
             . '<fieldset><legend>Freigaben (leer = Vorgabe: Uhr ansehen + Panik + Bestätigen · Handy alles, begrenzt durch die Rechte der Person)</legend>' . $scopes
             . '<label class="ad-cb"><input type="checkbox" name="watch_dangerous" value="1"> Uhr darf gefährliche Aktionen (nur mit Freigabe „Gefährliche Aktionen“)</label></fieldset>'
-            . (sv_stepup_ok($me, 'admingeraete') ? '<p class="muted small">✓ Bestätigt (gilt noch einige Minuten).</p>' : '<div><p class="muted small">Zur Sicherheit Passwort und 2FA erneut bestätigen:</p><div class="ad-inline">' . sv_stepup_fields($me, 'admingeraete') . '</div></div>')
+            . sv_stepup_fields($me)   /* 🔐 2026-12-19: keine erneute Abfrage – '' bei 2FA-Anmeldung, sonst Hinweis */
             . '<button class="btn btn-gold">📱 Gerät ausstellen</button></form>'
             . '<p class="muted small">Auch auf dem Server: <code>ghostnode admin-geraet neu</code>. Die App erzeugt ihren Schlüssel selbst – die Webseite sieht nie den privaten Teil.</p></div>';
         echo '<div class="panel sz-xl"><div class="panel-title"><span>// Alle Admin-Geräte</span></div>' . $table(adm_devices(0), true) . '</div>';
@@ -128,7 +128,7 @@ function admin_wa_panic_card(array $me, callable $h, callable $form): string {
             $opt = '';
             foreach ($cand as $k) $opt .= '<option value="' . (int)$k['id'] . '">#' . (int)$k['id'] . ' ' . $h($k['name']) . ' (@' . $h($k['username']) . ', ' . $h($k['prefix']) . '…)</option>';
             $o .= $form('wa_panic_grant') . '<label>Schlüssel (mit Recht „Admin“)<select name="key" required>' . $opt . '</select></label>'
-                . (sv_stepup_ok($me) ? '<p class="muted small">✓ Bestätigt (gilt noch einige Minuten).</p>' : '<div><p class="muted small">Passwort und 2FA erneut bestätigen:</p><div class="ad-inline">' . sv_stepup_fields($me) . '</div></div>')
+                . sv_stepup_fields($me)   /* 🔐 2026-12-19: keine erneute Abfrage – '' bei 2FA-Anmeldung, sonst Hinweis */
                 . '<button class="btn btn-danger">🛑 Not-Aus-Recht vergeben</button></form>';
         }
     }

@@ -163,9 +163,9 @@ $m = sv_stepup($u($O), $PW, totp_code($SECRET, $step), false, 'superadmin');
 t(($_SESSION['sv_stepup']['kind'] ?? '') === 'mfa' && admin_roles_ctx()['stepup'] && sv_stepup_ok($u($O), 'rootadmin'), '(c) echte 2FA (Code) über VPN → SuperAdmin/RootAdmin freigeschaltet');
 $web($R, '10.77.0.20'); auth_start_session($u($R)); current_user(true); $reset();
 sv_stepup($u($R), $PW, totp_code($SECRET, $step + 1), false, 'rootadmin');
-t(($_SESSION['sv_stepup']['kind'] ?? '') === 'mfa' && !throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/Passwort und 2FA/'), '(c) RootAdmin entfernen mit echter 2FA → Bestätigung genügt');
+t(($_SESSION['sv_stepup']['kind'] ?? '') === 'mfa' && !throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/ohne zweiten Faktor|Zwei-Faktor/'), '(c) RootAdmin entfernen mit echter 2FA → Bestätigung genügt');
 $reset(); $web($R, $PUBLIC); set_setting('totp_last_' . $R, '0'); sv_stepup($u($R), $PW, totp_code($SECRET, $step - 1), false, 'rootadmin');
-t(!throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/Passwort und 2FA/'), '(c) ohne VPN mit echter 2FA → genügt (unverändert)');
+t(!throws(fn() => sv_su_check('superuser_del', 'gibtsnicht', $u($R), null), '/ohne zweiten Faktor|Zwei-Faktor/'), '(c) ohne VPN mit echter 2FA → genügt (unverändert)');
 $reset();
 
 // ---------- 🔞-Räume nach Not-Aus freigeben ----------

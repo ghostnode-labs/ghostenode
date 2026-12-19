@@ -92,7 +92,7 @@ t($html !== '' && !str_contains($html, 'name="op"') && str_contains($html, 'nur 
 // Superuser
 $writeStatus(['otp' => false, 'matrix' => $st, 'matrix_bruecken' => $mb]);
 $login($SU);
-t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'an']), '/Passwort und 2FA/') && !$reqs(), 'Superuser ohne Step-up: abgelehnt');
+t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'an']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'Superuser ohne Step-up: abgelehnt');
 $stepup();
 $b2 = $audits('Server: Auftrag');
 admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'verbinden', 'raum' => " $R ", 'fern' => '112233445566778899']);

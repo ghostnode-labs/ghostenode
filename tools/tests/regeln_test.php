@@ -101,7 +101,7 @@ t(throws(fn() => admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => $MARK]])
   'Regel-Team (auch RootAdmin-nah mit system.manage): 18+ abgelehnt + 18+-Protokoll');
 t(throws(fn() => admin_rz_post('rz18_check', ['json' => '{"strip_inhalte":"x"}']), '/nur die Besitzerin/') && !isset($_SESSION['rz18_draft']), 'JSON-Vorschau: nur die Besitzerin');
 $login($OWN);
-t(throws(fn() => admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => $MARK]]), '/Passwort und 2FA/') && rz18_texts()['strip_inhalte'] === '', 'Besitzerin ohne Passwort + 2FA → abgelehnt');
+t(throws(fn() => admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => $MARK]]), '/ohne zweiten Faktor|Zwei-Faktor/') && rz18_texts()['strip_inhalte'] === '', 'Besitzerin ohne Passwort + 2FA → abgelehnt');
 $stepup();
 set_setting('discord_nsfw_off', '1');
 t(throws(fn() => admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => $MARK]]), '/Not-Aus/') && rz_compose('darkroom') === [] && rz_compose('matrix18') === [], 'Not-Aus: 18+ gesperrt, 18+-Ziele leer');
@@ -175,7 +175,7 @@ $clear(); $login($ED);
 t(throws(fn() => admin_rz_post('rz_dist', ['ziel' => 'mastodon']), '/System|RootAdmin/') && !$reqs(), 'Regel-Team ohne Server-Rechte: Verteilen abgelehnt');
 t(throws(fn() => admin_rz_post('rz_dist', ['ziel' => 'webseite'])) && throws(fn() => admin_rz_post('rz_dist', ['ziel' => 'darkroom']), '/nur die Besitzerin/') && !$reqs(), 'Webseite nicht verteilbar; 🔞 durch andere → abgelehnt');
 $login($OWN);
-t(throws(fn() => admin_rz_post('rz_dist', ['ziel' => 'darkroom']), '/Passwort und 2FA/') && !$reqs(), 'Besitzerin: 🔞 verteilen nur mit Passwort + 2FA');
+t(throws(fn() => admin_rz_post('rz_dist', ['ziel' => 'darkroom']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'Besitzerin: 🔞 verteilen nur mit Passwort + 2FA');
 $stepup();
 admin_rz_post('rz_dist', ['ziel' => 'mastodon']);
 admin_rz_post('rz_dist', ['ziel' => 'darkroom']);

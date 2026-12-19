@@ -165,7 +165,7 @@ try {
     $tok = $token($jd);
     t($r['code'] === 200 && str_contains($r['body'], 'tab=pma"') && str_contains($r['body'], 'Datenbank (phpMyAdmin)'), 'mit database.admin: Eintrag „Datenbank (phpMyAdmin)“ sichtbar');
     t(!$leak($r) && !str_contains($r['body'], T_PATH) && !str_contains($r['body'], T_SESS), 'Karte zeigt weder Passwort noch geheimen Pfad noch Sitzungsnamen');
-    if (db_is_mysql()) t($tok === '' && str_contains($r['body'], 'ghostnode_pma') && str_contains($r['body'], '5.2.3') && str_contains($r['body'], ' disabled aria-disabled="true"'), 'Karte: Version, DB-Benutzer; ohne 2FA „Öffnen“ gesperrt');
+    if (db_is_mysql()) t($tok !== '' && str_contains($r['body'], 'ghostnode_pma') && str_contains($r['body'], '5.2.3') && !str_contains($r['body'], ' disabled aria-disabled="true"'), 'Karte: Version, DB-Benutzer; mit 2FA-Anmeldung „Öffnen“ ohne erneute Abfrage (2026-12-19)');
     else t(str_contains($r['body'], 'gibt es nur mit MariaDB/MySQL') && $tok === '', 'SQLite: Erklär-Karte statt Öffnen');
 
     if ($tok === '') $tok = $settok($jd, bin2hex(random_bytes(16)));   // SQLite: Karte ohne Formular → Schlüssel für die Prüfungen setzen
@@ -179,21 +179,17 @@ try {
     t($r['code'] === 403 && !$sess_files(), 'falscher Formular-Schlüssel (CSRF): 403');
 
     if (db_is_mysql()) {
+        // 2026-12-19: kein Step-up mehr – ohne 2FA am Konto ist die Zentrale nur „2FA einrichten“, pma.php lehnt ab
+        $sdb->prepare("UPDATE users SET totp_secret = '' WHERE id = ?")->execute([$UA['dba']]);
         set_setting('pw_admin_2fa', '0');
         $r = req('/admin.php?tab=pma', $jd);
-        t(str_contains($r['body'], 'nur mit Zwei-Faktor') && str_contains($r['body'], 'tab=account#tfa') && preg_match('/<button type="button" class="btn btn-gold btn-lg" disabled/', $r['body']) && !str_contains($r['body'], 'action="pma.php"'), 'ohne 2FA: Karte mit Hinweis + Link, „Öffnen“ gesperrt');
+        t(str_contains($r['body'], '2FA einrichten') && str_contains($r['body'], 'tab=account#tfa') && !str_contains($r['body'], 'action="pma.php"'), 'ohne 2FA: Zentrale zeigt nur „2FA einrichten“, kein „Öffnen“');
         $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
         t($r['code'] === 403 && str_contains($r['body'], 'Zwei-Faktor') && !$sess_files(), 'ohne 2FA (Richtlinie aus): 403, keine Sitzung');
         set_setting('pw_admin_2fa', '1');
         $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
         t($r['code'] === 403 && !$sess_files(), 'ohne 2FA (Richtlinie an): 403, keine Sitzung');
         $sdb->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$UA['dba']]);
-        // 🧱 fester Boden (2FA-Hebel, inc/core/twofa.php): mit 2FA zusätzlich frisch Passwort + 2FA bestätigen
-        $r = req('/admin.php?tab=pma', $jd);
-        t(str_contains($r['body'], 'value="tf_stepup"') && !str_contains($r['body'], 'action="pma.php"'), 'mit 2FA, ohne frische Bestätigung: Karte zeigt Bestätigung statt „Öffnen“');
-        $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
-        t($r['code'] === 302 && str_contains(urldecode($r['head']), 'Passwort und 2FA') && !$sess_files() && $audit_has('phpMyAdmin verweigert', $uname('dba')), 'mit 2FA, ohne frische Bestätigung: abgelehnt, keine Sitzung, Protokoll');
-        req('/__teststepup', $jd);
         $r = req('/admin.php?tab=pma', $jd);
         t($token($jd) === $tok && str_contains($r['body'], 'target="_blank"') && !str_contains($r['body'], ' disabled aria-disabled="true"'), 'mit 2FA: „Öffnen“ (neuer Tab) aktiv, gleicher Formular-Schlüssel');
         $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
@@ -211,6 +207,7 @@ try {
         $r = req('/admin.php', $jd, ['action' => 'logout'], $same);
         t(!$sess_files(), 'Abmelden auf der Webseite beendet auch phpMyAdmin');
     } else {
+        $sdb->prepare("UPDATE users SET totp_secret = '' WHERE id = ?")->execute([$UA['dba']]);
         $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
         t($r['code'] === 403 && str_contains($r['body'], 'Zwei-Faktor') && !$sess_files(), 'ohne 2FA (Richtlinie aus): 403, keine Sitzung');
         $sdb->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$UA['dba']]);

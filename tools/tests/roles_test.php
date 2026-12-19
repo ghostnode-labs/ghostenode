@@ -141,7 +141,7 @@ t($throws(fn() => roles_assign($O(), $tgt, (int)$S['id'], ['via' => 'api', 'step
 t($throws(fn() => roles_assign($A2(), $tgt, (int)$S['id'], ['via' => 'web', 'stepup' => true]), 'nur die Besitzerin') && $throws(fn() => roles_assign($SA(), $tgt, (int)$S['id'], ['via' => 'web', 'stepup' => true])), 'SuperAdmin vergibt nur die Besitzerin (nicht Admin, nicht SuperAdmin)');
 roles_assign($O(), $tgt, (int)$S['id'], ['via' => 'web', 'stepup' => true]);
 $T = user_load($tgt);
-t(in_array((int)$S['id'], $T['role_ids'], true) && (int)$T['role_id'] === (int)$S['id'] && count($T['permissions']) === count(PERMISSIONS) - count(roles_owner_add_perms()) && !array_intersect($T['permissions'], roles_owner_add_perms()) && roles_owner_id() === $owner, 'Besitzerin mit Bestätigung: SuperAdmin vergeben, alle Rechte (außer den nur von der Besitzerin vergebenen), Besitzerin bleibt');
+t(in_array((int)$S['id'], $T['role_ids'], true) && (int)$T['role_id'] === (int)$S['id'] && count($T['permissions']) === count(PERMISSIONS) - count(roles_owner_add_perms()) - count(ROLE_ROOT_GRANT_PERMS) && !array_intersect($T['permissions'], roles_owner_add_perms()) && roles_owner_id() === $owner, 'Besitzerin mit Bestätigung: SuperAdmin vergeben, alle Rechte (außer den nur von der Besitzerin vergebenen), Besitzerin bleibt');
 t((int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Rolle vergeben' AND level = 'security' AND detail LIKE 'SuperAdmin%'") === 1, 'SuperAdmin-Vergabe im Protokoll (security)');
 t(roles_manage_why($SA(), role_row(1)) === '' && roles_user_why($SA(), $A2()) === '' && roles_user_why($SA(), $O()) !== '' && $throws(fn() => roles_update($SA(), (int)$S['id'], ['name' => 'X'])), 'SuperAdmin verwaltet Admin-Rolle und Admins, nie die Besitzerin oder die eigene Rolle');
 t($throws(fn() => roles_delete($O(), (int)$S['id'])) && $throws(fn() => roles_remove($O(), $tgt, (int)$S['id'], ['via' => 'app', 'stepup' => true])), 'SuperAdmin: nie löschbar, Entzug nicht über App');
@@ -198,7 +198,7 @@ $BOTNAME = 'ghostnodebot' . bin2hex(random_bytes(2)); auth_create($BOTNAME, 'Tes
 $_GET = ['tab' => 'roles', 'role' => (string)$V['id'], 'rt' => 'members'];
 ob_start(); admin_roles_view($O()); $html = ob_get_clean();
 t(strpos($html, 'Diese Rolle wird durch') !== false && strpos($html, '18+ manuell freigeben') !== false && strpos($html, 'value="nx_age_grant_acc"') !== false && strpos($html, 'name="age_grant_user"') === false
-    && strpos($html, 'name="note"') !== false && strpos($html, 'max="90"') !== false, 'Verwaltete Rolle: Hinweis; Besitzerin sieht „＋ 18+ manuell freigeben…“ – Formular direkt hier (Notiz, max. 90 Tage), kein Umweg');
+    && strpos($html, 'name="note"') !== false && strpos($html, 'max="183"') !== false, 'Verwaltete Rolle: Hinweis; Besitzerin sieht „＋ 18+ manuell freigeben…“ – Formular direkt hier (Notiz, max. 183 Tage), kein Umweg');
 t(strpos($html, '@' . $BOTNAME . ')') === false && strpos($html, 'GhostNode Bot') === false, 'Auswahl: Bot-Konto „GhostNode Bot“ nie auswählbar');
 ob_start(); admin_roles_view($A2()); $html = ob_get_clean();
 t(strpos($html, '18+ manuell freigeben') === false, 'Manuelle 18+-Freigabe nur für die Besitzerin');
