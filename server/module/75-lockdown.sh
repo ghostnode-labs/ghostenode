@@ -46,7 +46,7 @@ LD_CHAIN=GN-LOCKDOWN
 ld_now() { date +%s; }   # Tests ersetzen die Uhr
 ld_log() {   # Protokoll: eigene Datei + Systemprotokoll (logger -t ghostnode)
     local m="$*"
-    { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$m" >> "$LD_LOG"; } 2>/dev/null || true
+    { [ -e "$LD_LOG" ] || ( umask 077; : > "$LD_LOG" ); printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$m" >> "$LD_LOG"; } 2>/dev/null || true   # 0600: enthält Ports
     command -v logger >/dev/null 2>&1 && logger -t ghostnode -p auth.notice "Lockdown: $m" 2>/dev/null || true
 }
 ld_get() {   # ld_get KEY → Wert aus $LD_STATE (nur geprüfte Formen; die Datei wird nie ausgeführt)
@@ -81,7 +81,7 @@ ld_ext_ifs() {   # äußere Schnittstellen (Standard-Route IPv4 + IPv6), ohne gn
 ld_ssh_ports() { { sshd -T 2>/dev/null || true; } | awk '$1=="port"{print $2}' | grep -E '^[0-9]{1,5}$' | awk '!s[$0]++' | paste -sd ' ' - || true; }
 ld_wg_port() { if declare -F vpn_installed >/dev/null && vpn_installed; then vpn_conf_get VPN_PORT; fi; }
 ld_port_used() {   # ld_port_used PORT → 0 = belegt (TCP oder UDP lauscht schon)
-    { ss -ltnuH 2>/dev/null || true; } | awk '{print $5}' | sed 's/.*://' | grep -qx "$1"
+    { ss -ltnuH 2>/dev/null || true; } | awk '{print $5}' | sed 's/.*://' | grep -x "$1" >/dev/null   # kein -q: mit pipefail sonst SIGPIPE-Rennen → „frei“
 }
 ld_pick_port() {   # ld_pick_port [WUNSCH] → freier Port oder leer
     local want=${1:-} p n alt wg; alt=" $(ld_ssh_ports) "; wg=$(ld_wg_port)
@@ -332,6 +332,7 @@ EOF
   return 0
 }
 check() { for t in iptables ip6tables; do command -v \$t >/dev/null 2>&1 || continue
+            \$t -C INPUT -p tcp --dport $neu -m conntrack --ctstate NEW -m comment --comment \$M -j ACCEPT 2>/dev/null || return 1
             for i in \$EXT; do \$t -t mangle -C PREROUTING -i \$i -m comment --comment \$M -j \$C 2>/dev/null || return 1; done; done; return 0; }
 case "\${1:-}" in
   up) del; rc=0
@@ -350,6 +351,14 @@ ld_fw_write() {   # Firewall-Skript aus dem Zustand (WEBMODUS 1 = 80+443 → 503
     install -d -m 0755 "$(dirname "$LD_FW")"
     ld_fw_text "$(ld_get EXT)" "$(ld_get NEU_PORT)" "$(ld_get ALT_PORTS)" "$([ "$(ld_get BESTAETIGT)" = 1 ] && echo 0 || echo 1)" "$(ld_get WG_PORT)" "$web" > "$LD_FW.tmp"
     chmod 0700 "$LD_FW.tmp"; mv -f "$LD_FW.tmp" "$LD_FW"
+}
+ld_fw_left() {   # 0 = noch Regeln mit dem Lockdown-Kommentar da (auch ohne Skript/Zustand) – kein grep -q (pipefail)
+    local t tb
+    for t in iptables ip6tables; do
+        command -v "$t" >/dev/null 2>&1 || continue
+        for tb in mangle nat filter; do { "$t" -t "$tb" -S 2>/dev/null || true; } | grep -- "--comment $LD_MARK" >/dev/null && return 0; done
+    done
+    return 1
 }
 ld_units_write() {   # Firewall nach jedem Neustart (vor dem Netz, nach ufw); Totmann-Timer nur bis zur Bestätigung
     [ "${HAS_SYSTEMD:-0}" = 1 ] || return 0
@@ -474,9 +483,11 @@ ld_reapply() {   # Regeln/Dateien aus dem Zustand erneuern (idempotent) – „a
 }
 ld_off() {   # ld_off [GRUND] – alles exakt zurück; läuft auch bei halbem Zustand (Rückrollen)
     local why=${1:-aus}
-    [ -f "$LD_STATE" ] || [ -e "$LD_FW" ] || [ -e "$LD_SSHD" ] || [ -e "$(ld_nginx_avail)" ] || { ok "Lockdown ist aus – nichts zu tun."; ld_json_write; return 0; }
+    [ -f "$LD_STATE" ] || [ -e "$LD_FW" ] || [ -e "$LD_SSHD" ] || [ -e "$(ld_nginx_avail)" ] || [ -e "$LD_F2B" ] || ld_fw_left || { ok "Lockdown ist aus – nichts zu tun."; ld_json_write; return 0; }
     step "Lockdown aus ($why)"
     ld_totmann_stop
+    # Skript fehlt, Regeln aber nicht (Hand-Löschung, halber Lauf): Aufräum-Skript neu erzeugen – „down“ findet alles über den Kommentar
+    if [ ! -x "$LD_FW" ] && ld_fw_left; then install -d -m 0755 "$(dirname "$LD_FW")"; ld_fw_text "" 0 "" 0 "" 0 > "$LD_FW"; chmod 0700 "$LD_FW"; fi
     if [ -x "$LD_FW" ]; then "$LD_FW" down || warn "Lockdown: Firewall-Regeln nicht vollständig entfernt – iptables -t mangle -S | grep $LD_MARK"; fi
     if [ "${HAS_SYSTEMD:-0}" = 1 ]; then systemctl disable ghostnode-lockdown-fw.service >/dev/null 2>&1 || true; rm -f "$LD_UNIT_DIR/ghostnode-lockdown-fw.service"; systemctl daemon-reload >/dev/null 2>&1 || true; fi
     rm -f "$LD_FW"
@@ -537,7 +548,10 @@ ld_totmann() {   # vom Timer: nur wenn aktiv, unbestätigt und die Frist abgelau
     ld_off totmann
 }
 ld_status() {
-    if ! ld_active; then echo "  Lockdown: aus"; return 0; fi
+    if ! ld_active; then
+        if [ -f "$LD_STATE" ] || ld_fw_left; then echo "  Lockdown: ⚠ HALB (abgebrochener Lauf?) – aufräumen: ghostnode lockdown aus"; else echo "  Lockdown: aus"; fi
+        return 0
+    fi
     local f b r; f=$(ld_get FRIST); b=$(ld_get BESTAETIGT)
     echo "  Lockdown:       AN seit $(date -d "@$(ld_get SEIT)" '+%d.%m.%Y %H:%M:%S' 2>/dev/null)"
     echo "  SSH-Port neu:   $(ld_get NEU_PORT)   (alt: $(ld_get ALT_PORTS) – $([ "$b" = 1 ] && echo zu || echo 'noch offen'))"
