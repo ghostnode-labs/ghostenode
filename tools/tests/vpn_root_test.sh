@@ -48,6 +48,10 @@ wg() {
 wg-quick() { echo "wg-quick $*" >> "$ARGV"; [ "$1" = strip ] && grep -v '^Post' "$VPN_WG_DIR/$2.conf"; return 0; }
 WG_UP=1; ip() { echo "ip $*" >> "$ARGV"; case "$*" in "link show gn0") [ "$WG_UP" = 1 ] ;; "-4 route show default") echo "default via 192.0.2.1 dev eth0" ;; *) return 0 ;; esac; }
 public_ip() { echo 198.51.100.7; }
+# echte vpn_public_ip6 (Server ohne IPv6-Route, MC-HOST24 2026-12-19): leer statt Abbruch unter set -e + pipefail
+eval "$(declare -f vpn_public_ip6 | sed '1s/vpn_public_ip6/vpn_public_ip6_echt/')"
+r=$( set -e -o pipefail; ip() { return 2; }; v=$(vpn_public_ip6_echt); echo "ok:$v" ) ; t $([ "$r" = "ok:" ] && echo 1 || echo 0) "vpn_public_ip6 ohne IPv6-Route: leer, kein Abbruch (set -e/pipefail)"
+r=$( set -e -o pipefail; ip() { echo "2001:4860:4860::8888 from :: via fe80::1 dev eth0 src 2a01:db8::5 metric 1024 pref medium"; }; v=$(vpn_public_ip6_echt); echo "ok:$v" ); t $([ "$r" = "ok:2a01:db8::5" ] && echo 1 || echo 0) "vpn_public_ip6 mit IPv6: Quelladresse"
 vpn_public_ip6() { echo 2001:db8::7; }
 UFW_DB=$T/ufw.db; : > "$UFW_DB"
 ufw() { echo "ufw $*" >> "$ARGV"

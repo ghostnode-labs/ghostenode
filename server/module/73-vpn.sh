@@ -53,7 +53,7 @@ vpn_conf_write() {   # vpn_conf_write PORT EXT_IF ENDPOINT DNS
     chmod 0640 "$VPN_CONF.tmp"; mv -f "$VPN_CONF.tmp" "$VPN_CONF"
 }
 vpn_ext_if() { ip -4 route show default 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}'; }
-vpn_public_ip6() { ip -6 route get 2001:4860:4860::8888 2>/dev/null | awk '/src/ {for (i=1;i<=NF;i++) if ($i=="src") print $(i+1)}' | head -1; }
+vpn_public_ip6() { { ip -6 route get 2001:4860:4860::8888 2>/dev/null || true; } | awk '/src/ {for (i=1;i<=NF;i++) if ($i=="src") print $(i+1)}' | head -1 || true; }   # Server ohne IPv6-Route: leer statt Abbruch (set -e/pipefail)
 vpn_name_ok() { [[ "${1:-}" =~ $VPN_NAME_RX ]]; }
 vpn_key_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$ ]]; }
 
