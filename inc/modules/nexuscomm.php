@@ -154,7 +154,9 @@ function nc_target_is_mod(string $target): bool {
     }
     $al = nc_person_ids($target);
     try {
-        $st = nw_db()->prepare("SELECT COUNT(*) FROM warn_log WHERE action LIKE 'Mod:%' AND ts > ? AND actor IN (" . implode(',', array_fill(0, count($al), '?')) . ')');
+        // „Mod: Beitrag gelöscht“ zählt nicht: das schreibt auch das Team eines Community-Raums (nc_delete über rm_can_mod_post) – sonst könnte sich
+        // jede Person mit eigenem Raum durch Löschen eines Beitrags (z. B. vom Zweitkonto) 180 Tage vor den globalen Mods schützen
+        $st = nw_db()->prepare("SELECT COUNT(*) FROM warn_log WHERE action LIKE 'Mod:%' AND action <> 'Mod: Beitrag gelöscht' AND ts > ? AND actor IN (" . implode(',', array_fill(0, count($al), '?')) . ')');
         $st->execute(array_merge([time() - 180 * 86400], $al));
         return (int)$st->fetchColumn() > 0;
     } catch (Throwable $e) { return false; }

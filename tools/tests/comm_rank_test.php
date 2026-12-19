@@ -52,6 +52,11 @@ t(err(fn() => nc_mod($M, 'ban', ['vrc_id' => $gn('low')]), 'Moderatoren'), 'Mod 
 t((int)nc_sanction($gn('webmod'))['banned'] === 0 && (int)nc_sanction($gn('appmod'))['mute_until'] === 0, 'abgelehnt → nichts gespeichert');
 t(nc_target_is_mod($gn('webmod')) && nc_target_is_mod($gn('appmod')) && !nc_target_is_mod($gn('plain')), 'nc_target_is_mod: Web-Mod, App-Mod ja, Mitglied nein');
 
+// Raum-Team: „Mod: Beitrag gelöscht“ (nc_delete im eigenen Raum) macht niemanden zum globalen Mod
+nw_log($vid('9'), 'Mod: Beitrag gelöscht', $vid('8'), '#2');
+t(!nc_target_is_mod($vid('9')) && !err(fn() => nc_mod($M, 'mute', ['vrc_id' => $vid('9'), 'hours' => 1])), 'Löschen im eigenen Raum schützt nicht vor globalen Mods');
+nc_mod($M, 'unban', ['vrc_id' => $vid('9')]);
+
 // ---------- 2. Zentrale: Rang der Rollen ----------
 $Z = fn(string $k) => ['vrc_id' => $gn($k), '_mod' => true, '_nsfw' => true, '_rank' => 2, '_uid' => $U[$k]];
 t(!err(fn() => nc_mod($Z('low'), 'ban', ['vrc_id' => $gn('webmod')])) && (int)nc_sanction($gn('webmod'))['banned'] === 1, 'Zentrale (Rang 20) sperrt Web-Mod (Rang 5)');
@@ -80,6 +85,11 @@ set_setting('users_id_hwm', (string)($new + 50));
 $jump = auth_create('rkjump' . $tag, 'Test-Passwort-123!', $rUse);
 t($jump === $new + 51 && (int)setting('users_id_hwm') === $jump, 'Lücke über der Hochwassermarke: Nummer = Marke + 1, Marke wandert mit');
 t(user_load($jump) !== null && in_array('community.use', roles_user_permissions($jump), true), 'Konto mit ausdrücklicher Nummer ist vollständig (Rolle, Rechte)');
+
+// Marke sinkt nie (gleichzeitige Anlagen: die kleinere Nummer schreibt zuletzt)
+$m0 = auth_users_hwm(); auth_users_hwm_raise($m0 - 5);
+t(auth_users_hwm() === $m0, 'Hochwassermarke wird nie gesenkt (' . auth_users_hwm() . ' = ' . $m0 . ')');
+auth_users_hwm_raise($m0 + 3); t(auth_users_hwm() === $m0 + 3, 'Hochwassermarke steigt');
 
 echo "\n" . ($fails ? "✘ $fails von $n Tests fehlgeschlagen ($engine)" : "✔ $n Tests bestanden ($engine)") . "\n";
 exit($fails ? 1 : 0);

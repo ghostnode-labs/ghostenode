@@ -326,18 +326,27 @@ function auth_create(string $user, string $pass, int $role_id = 1, string $displ
         site_db()->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
         throw new RuntimeException('Kontonummer wäre doppelt vergeben – bitte erneut versuchen.');
     }
-    set_setting('users_id_hwm', (string)$id);
+    auth_users_hwm_raise($id);
     site_db()->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$id, $role_id]);
     return $id;
 }
 
 /** Höchste je vergebene Kontonummer (beim ersten Aufruf aus MAX(id) übernommen – frühere Lücken lassen sich nicht mehr erkennen). */
 function auth_users_hwm(): int {
-    $v = setting('users_id_hwm', '');
+    // frisch aus der Datenbank, nicht aus dem Zwischenspeicher der Anfrage – eine gleichzeitige Anlage kann die Marke inzwischen erhöht haben
+    $st = site_db()->prepare('SELECT value FROM settings WHERE key = ?'); $st->execute(['users_id_hwm']);
+    $v = (string)($st->fetchColumn() ?: ''); $st->closeCursor();
     if ($v !== '' && ctype_digit($v)) return (int)$v;
     $max = (int)site_db()->query('SELECT COALESCE(MAX(id), 0) FROM users')->fetchColumn();
     set_setting('users_id_hwm', (string)$max);
     return $max;
+}
+
+/** Marke nur anheben, nie senken: bei gleichzeitigen Anlagen darf die kleinere Nummer die größere nicht überschreiben (beide Seiten numerisch – SQLite vergleicht sonst Zahl mit Text) */
+function auth_users_hwm_raise(int $id): void {
+    site_db()->prepare("UPDATE settings SET value = ? WHERE key = 'users_id_hwm' AND (value + 0) < (? + 0)")->execute([(string)$id, (string)$id]);
+    $cache = &setting_cache();
+    $cache['users_id_hwm'] = (string)max($id, (int)($cache['users_id_hwm'] ?? 0));
 }
 
 /** Kompatibel zur Vorversion: erstes/ältestes Administrator-Konto */
