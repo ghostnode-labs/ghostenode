@@ -460,7 +460,7 @@ function roles_manage_why(array $actor, array $role): string {
 function roles_user_why(array $actor, array $target): string {
     if (!empty($actor['preview'])) return 'Nicht während „Ansicht als Rolle“.';
     $owner = roles_owner_id();
-    if ((int)$target['id'] === $owner && $owner > 0) return roles_is_owner($actor) ? '' : 'Das Konto der Besitzerin kann niemand sonst bearbeiten.';
+    if ((int)$target['id'] === $owner && $owner > 0) return roles_is_real_owner($actor) ? '' : 'Das Konto der Besitzerin kann niemand sonst bearbeiten.';   // Schutz ihres Kontos – auch vor RootAdmin
     if (roles_is_owner($actor)) return '';
     if (roles_rank($target) >= roles_rank($actor)) return 'Dieses Konto hat eine gleich hohe oder höhere Rolle als du.';
     return '';
@@ -488,7 +488,7 @@ function roles_assign_why(array $actor, array $target, array $role, array $ctx =
         if ((int)$target['id'] === $owner) return 'Die Besitzerin steht über SuperAdmin – die Rolle braucht sie nicht.';
         if (!roles_ctx_terminal($ctx)) {
             if (($ctx['via'] ?? 'web') !== 'web') return 'SuperAdmin vergibt die Besitzerin nur in der Zentrale (oder root im Terminal: ghostnode superadmin) – nie über App, API oder Bot.';
-            if (empty($ctx['stepup'])) return 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).';
+            if (empty($ctx['stepup'])) return 'SuperAdmin nur aus einer Anmeldung mit 2FA (Zentrale).';
         }
     }
     if (((int)$role['is_system'] === 1) && $owner > 0 && (int)$target['id'] < $owner) return 'Das würde die Besitzerin der Webseite ändern – nicht erlaubt.';
@@ -883,7 +883,7 @@ function roles_remove(array $actor, int $uid, int $rid, array $ctx = []): string
         roles_deny($actor, $what, 'Diese Rolle gibt das Recht „' . (ROLE_PERM_TITLES[$rp[0]] ?? $rp[0]) . '“ – sie entzieht nur RootAdmin.');
     if (role_is_super($r) && !roles_ctx_terminal($ctx)) {
         if (($ctx['via'] ?? 'web') !== 'web') roles_deny($actor, $what, 'SuperAdmin entzieht die Besitzerin nur in der Zentrale (oder root im Terminal: ghostnode superadmin) – nie über App, API oder Bot.');
-        if (empty($ctx['stepup'])) roles_deny($actor, $what, 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).');
+        if (empty($ctx['stepup'])) roles_deny($actor, $what, 'SuperAdmin nur aus einer Anmeldung mit 2FA (Zentrale).');
     }
     if ($rid === roles_default_id()) throw new RoleDenied('Die Standardrolle kann man niemandem entziehen.');
     if (role_kind($r) === 'normal' && in_array((int)$t['id'], roles_sole_holders($rid), true)) throw new RoleDenied('Das ist die einzige Rolle dieses Kontos – bitte erst eine andere geben.');

@@ -313,7 +313,7 @@ auth_start_session($uA2); current_user(true);
 t(throws(fn() => admin_idc_post('idc_vc_analyse', ['rid' => $r2['rid']]), '/Nur die Besitzerin/'), 'admin_idc_post (Video auswerten) als weiterer Admin → abgelehnt');
 auth_start_session($uO); current_user(true); $uO = current_user();
 $nostep();
-t(throws(fn() => vc_view_token($uO, $r1['rid']), '/Passwort und 2FA/', 403), 'Besitzerin ohne Step-up → kein Link');
+t(throws(fn() => vc_view_token($uO, $r1['rid']), '/ohne zweiten Faktor|Zwei-Faktor/', 403), 'Besitzerin ohne Step-up → kein Link');
 [$c] = vc_image_response($uO, $r1['rid'], str_repeat('a', 32));
 t($c === 403, 'Besitzerin ohne Step-up → Video-Bilder 403');
 ob_start(); admin_idc_view($uO); $hv = ob_get_clean();

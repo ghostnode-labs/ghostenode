@@ -94,11 +94,12 @@ t(throws(fn() => sv_request('superuser_add', $b, '', user_load($A)), '/Admin-App
 $stepup(true);
 t(throws(fn() => sv_request('superuser_add', $b, '', user_load($A)), '/Admin-App/') && !$reqs(), 'Admin-App auch mit bestätigter Sitzung nie');
 // Besitzerin, 2026-12-13: RootAdmin haben immer alle Rechte (auch 🔞 Darkroom) → ernennen nur die Besitzerin (Weitergeben = Besitzerin-only)
-t(throws(fn() => sv_su_post('sv_su_add', ['name' => $b]), '/nur die Besitzerin/') && throws(fn() => sv_request('superuser_add', $b), '/nur die Besitzerin/')
-  && throws(fn() => admin_server_post('sv_do', ['do' => 'superuser_add', 'arg' => $b]), '/nur die Besitzerin/') && !$reqs(), 'RootAdmin (nicht Besitzerin): ernennen abgelehnt – auch über sv_request/„sv_do“');
-t(throws(fn() => sv_su_post('sv_su_add', ['name' => 'gibtsnicht' . $b]), '/nur die Besitzerin/'), 'RootAdmin (nicht Besitzerin): keine Auskunft über Konten');
+// 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung = keine Limits → ernennen wie die Besitzerin (über den Agent-Weg), protokolliert
+t(!throws(fn() => sv_su_post('sv_su_add', ['name' => $b])) && count($reqs()) === 1, 'RootAdmin (2FA-Anmeldung): ernennen geht (Auftrag für den Agent)');
+$clear();
+t(throws(fn() => sv_su_post('sv_su_add', ['name' => 'gibtsnicht' . $b]), '/gibt es nicht/') && !$reqs(), 'RootAdmin: unbekanntes Konto → abgelehnt');
 $login($OWN); $stepup(false);
-t(throws(fn() => sv_su_post('sv_su_add', ['name' => $b]), '/Passwort und 2FA/') && !$reqs(), 'Besitzerin: ernennen ohne Passwort/2FA abgelehnt');
+t(throws(fn() => sv_su_post('sv_su_add', ['name' => $b]), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'Besitzerin: ernennen ohne Passwort/2FA abgelehnt');
 $stepup(true);
 foreach ([[$no2fa, '/Zwei-Faktor/'], [$nosys, '/system\.manage/'], ['gibtsnicht' . $b, '/gibt es nicht/'], [$off, '/deaktiviert/'], [$ban, '/gebannt/'], [$a, '/schon RootAdmin/'],
           ['x;reboot', '/Ungültige Angabe/'], ['--force', '/Ungültige Angabe/'], ["ab\ncd", '/Ungültige Angabe/']] as [$name, $rx])
@@ -120,7 +121,7 @@ t((int)$q->fetchColumn() >= 9, "Ereignis-Log: Ablehnungen protokolliert ($engine
 $q = $db->prepare("SELECT level FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? AND detail = ?"); $q->execute([$own, 'superuser_add ' . $b]);
 t($q->fetchColumn() === 'security', "Audit: Server-Auftrag superuser_add als Sicherheits-Eintrag ($engine)");
 $q = $db->prepare("SELECT COUNT(*) FROM event_log WHERE action = 'RootAdmin: ernennen abgelehnt' AND actor = ? AND detail = 'nicht die Besitzerin'"); $q->execute([$a]);
-$okNo = (int)$q->fetchColumn() >= 2;
+$okNo = (int)$q->fetchColumn() >= 1;
 t($okNo, "Ereignis-Log: Ernennen durch Nicht-Besitzerin protokolliert ($engine)");
 
 // ---------- entfernen: nie den letzten, die Besitzerin nur sie selbst, sich selbst nur mit Bestätigung (alle RootAdmins)
@@ -156,8 +157,8 @@ $c = sv_su_card();
 t(str_contains($c, 'sv_reauth') && !str_contains($c, 'sv_su_add') && !str_contains($c, 'name="otp"'), 'RootAdmin ohne Bestätigung: erst Passwort + 2FA (kein Server-Code-Feld)');
 $stepup(true);
 $c = sv_su_card();
-t(!str_contains($c, 'value="sv_su_add"') && str_contains($c, 'Ernennen kann nur die Besitzerin') && substr_count($c, 'value="sv_su_del"') === 1 && str_contains($c, 'nur sie selbst') && str_contains($c, 'confirm_self') && !str_contains($c, 'name="otp"'),
-    'RootAdmin bestätigt: kein Ernennen (nur die Besitzerin), Entfernen (sich selbst mit Bestätigung, Besitzerin geschützt), kein Server-Code');
+t(str_contains($c, 'value="sv_su_add"') && substr_count($c, 'value="sv_su_del"') === 1 && str_contains($c, 'nur sie selbst') && str_contains($c, 'confirm_self') && !str_contains($c, 'name="otp"'),
+    'RootAdmin (2FA-Anmeldung): Ernennen (Hauptregel 2026-12-19), Entfernen (sich selbst mit Bestätigung, Besitzerin geschützt), kein Server-Code');
 $login($OWN); $stepup(true);
 $c = sv_su_card();
 t(str_contains($c, 'value="sv_su_add"') && substr_count($c, 'btn-gold') === 1 && substr_count($c, 'value="sv_su_del"') === 2 && !str_contains($c, 'name="otp"'), 'Besitzerin bestätigt: Ernennen (eine Hauptaktion) + Entfernen');

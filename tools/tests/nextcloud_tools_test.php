@@ -115,7 +115,7 @@ t(str_contains($msg, 'Auftrag angenommen') && count($r) === 1 && $r[0]['action']
 $clear();
 t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'zweifaktor_aus', 'uid' => '42', 'bestaetigung' => '42', 'otp' => '123456']), '/nur RootAdmins/') && !$reqs(), 'normaler Admin: 2FA abschalten nie (nur RootAdmins)');
 t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'papierkorb_alle', 'bestaetigung' => 'ALLE', 'otp' => '123456']), '/nur RootAdmins/') && !$reqs(), 'normaler Admin: Papierkorb ALLER Konten nie');
-t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'wartung_an', 'otp' => '123456']), '/Passwort und 2FA/') && !$reqs(), 'normaler Admin: Ändern ohne Step-up abgelehnt');
+t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'wartung_an', 'otp' => '123456']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'normaler Admin: Ändern ohne Step-up abgelehnt');
 $stepup();
 $msg = admin_nct_post('nct_do', ['tool' => 'quota', 'uid' => '42', 'menge' => '20', 'einheit' => 'GB', 'otp' => '654321']);
 $r = $reqs();
@@ -132,7 +132,7 @@ $msg = admin_nct_post('nct_do', ['tool' => 'log', 'lines' => '12']);
 $r = $reqs();
 t(count($r) === 1 && $r[0]['arg'] === 'log 12' && !isset($r[0]['otp']) && $r[0]['by'] === $own, 'RootAdmin: Lesen ohne Step-up und ohne Server-Code');
 $clear();
-t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'deaktivieren', 'uid' => '42']), '/Passwort und 2FA/') && !$reqs(), 'RootAdmin: Ändern nur mit Step-up (immer, auch wenn die Zusatz-Bestätigung aus ist)');
+t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'deaktivieren', 'uid' => '42']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'RootAdmin: Ändern nur mit Step-up (immer, auch wenn die Zusatz-Bestätigung aus ist)');
 $_SESSION['sv_stepup'] = ['uid' => (int)$OWN, 'until' => time() - 1];
 t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'deaktivieren', 'uid' => '42'])) && !$reqs(), 'RootAdmin: abgelaufener Step-up zählt nicht');
 $stepup();
@@ -165,7 +165,7 @@ $clear();
 t(throws(fn() => sv_request('nc_tool', 'status;id')) && throws(fn() => sv_request('nc_tool', 'user:delete 42')) && !$reqs(), 'sv_request: ungültige Argumente nie als Auftrag');
 // 🔐 Freigabe-Weg (normaler Admin statt Server-Code): dieselben Zusatzregeln
 $login($ADM);
-t(throws(fn() => fg_request(current_user(), 'nc_tool', 'wartung an'), '/Passwort und 2FA/'), 'Freigabe-Anfrage: Ändern ohne Step-up abgelehnt');
+t(throws(fn() => fg_request(current_user(), 'nc_tool', 'wartung an'), '/ohne zweiten Faktor|Zwei-Faktor/'), 'Freigabe-Anfrage: Ändern ohne Step-up abgelehnt');
 t(throws(fn() => fg_request(current_user(), 'nc_tool', 'zweifaktor_aus 42'), '/nur RootAdmins/'), 'Freigabe-Anfrage: RootAdmin-Werkzeuge nie');
 $login($OWN); $stepup();
 
@@ -235,7 +235,7 @@ t(str_contains($html, 'data-confirm=') && str_contains($html, 'name="bestaetigun
 t(!preg_match('/user:resetpassword|resetpassword|name="pass/i', $html), 'kein Passwort-Werkzeug');
 test_2fa_off();
 $html = sv_nextcloud_tools($ncst, current_user(), []);
-t(str_contains($html, 'value="sv_reauth"') && str_contains($html, 'name="password"') && str_contains($html, '● Ändern gesperrt'), 'ohne Step-up: Bestätigungsformular in der Ergebnis-Karte');
+t(!str_contains($html, 'name="password"') && str_contains($html, '● Ändern gesperrt') && str_contains($html, 'mit 2FA neu anmelden'), 'ohne 2FA-Anmeldung: Hinweis statt Passwort-Formular');
 $h2 = sv_nextcloud_tools($ncst + ['wartung_seit' => 1765000000, 'job' => ['state' => 'abgebrochen', 'msg' => 'scan alle', 'time' => 5]], current_user(), []);
 $h3 = sv_nextcloud_tools($ncst + ['wartung_seit' => 1765000000, 'wartung_von' => 'backup'], current_user(), []);
 t(str_contains($h2, 'Nextcloud-Wartung an seit ' . date('d.m.Y H:i', 1765000000) . ' (über die Werkzeuge)') && str_contains($h2, '✖ Hintergrund: abgebrochen') && str_contains($h3, '(vom Backup')

@@ -188,7 +188,7 @@ $c = bk_cloud_card(json_decode((string)file_get_contents(SV_DIR . '/status.json'
 t(substr_count($c, 'name="otp"') === 0 && substr_count($c, 'class="bk-acts"') === 3 && str_contains($c, 'bk_cloud_wipe') && str_contains($c, 'name="zugang"'), 'Cloud-Karte (RootAdmin): je Ziel Aktionen, Bearbeiten, Entfernen, alle Zugänge löschen – ohne Server-Code-Feld');
 // Step-up
 set_setting('server_stepup', '1');
-t(throws(fn() => admin_bk_post('bk_do', ['do' => 'cloud_test', 'target' => 's3', 'otp' => '123456']), '/Passwort und 2FA/') && !$reqs(), 'mit Step-up: Cloud-Aufträge erst nach Passwort + 2FA');
+t(throws(fn() => admin_bk_post('bk_do', ['do' => 'cloud_test', 'target' => 's3', 'otp' => '123456']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'mit Step-up: Cloud-Aufträge erst nach Passwort + 2FA');
 set_setting('server_stepup', '0');
 $writeStatus($good);
 // Ansicht als Rolle
@@ -276,7 +276,7 @@ foreach ([['dir' => '../x', 'keep' => '3'], ['dir' => 'a//b', 'keep' => '3'], ['
     t(throws(fn() => admin_bk_post('bk_cloud_edit', ['target' => 's3'] + $bad), '/Ungültige Angabe/') && !$reqs(), 'Bearbeiten: ungültig abgelehnt ' . json_encode($bad));
 t(throws(fn() => admin_bk_post('bk_cloud_edit', ['target' => 'fehlt', 'dir' => 'x', 'keep' => '3']), '/gibt es nicht/') && throws(fn() => sv_request('cloud_edit', 's3 host=evil.example')) && throws(fn() => sv_request('cloud_edit', 's3')) && !$reqs(), 'Bearbeiten: unbekanntes Ziel / fremde Schlüssel abgelehnt');
 // Entfernen + alles löschen: Name/LÖSCHEN eintippen + immer Passwort/2FA
-t(throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 'S3'])) && throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3']), '/Passwort und 2FA/') && !$reqs(), 'Entfernen: Name + Bestätigung (Passwort/2FA) nötig, obwohl die Zusatz-Bestätigung aus ist');
+t(throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 'S3'])) && throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'Entfernen: Name + Bestätigung (Passwort/2FA) nötig, obwohl die Zusatz-Bestätigung aus ist');
 t(throws(fn() => sv_request('cloud_remove', 's3')) && throws(fn() => sv_request('cloud_wipe', 'alle')) && throws(fn() => sv_request('cloud_remove', 's3', '', $OWNU), '/Zentrale/') && !$reqs(), 'sv_request: Zugänge löschen ohne Bestätigung / aus der Admin-App abgelehnt');
 $stepup(true);
 admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3', 'zugang' => '1']);
@@ -294,7 +294,7 @@ t((int)$q->fetchColumn() === 3, "Audit: Entfernen/Löschen als Sicherheits-Eintr
 $writeStatus($ext);
 t(str_contains(bk_cloud_add_card($ext), 'name="host"') && !str_contains(bk_cloud_add_card($ext), 'name="otp"'), 'Anlegen: RootAdmin sieht das Formular ohne Server-Code-Feld');
 $stepup(false);
-t(throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'box2', 'host' => 'u2.your-storagebox.de', 'user' => 'u2']), '/Passwort und 2FA/') && !$reqs(), 'Anlegen: ohne Passwort/2FA abgelehnt');
+t(throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'box2', 'host' => 'u2.your-storagebox.de', 'user' => 'u2']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'Anlegen: ohne Passwort/2FA abgelehnt');
 $stepup(true);
 admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'box2', 'host' => 'U2.Your-Storagebox.de', 'user' => 'u2', 'port' => '', 'dir' => '', 'keep' => '', 'bw' => '', 'otp' => '123456']);
 $r = $reqs();
