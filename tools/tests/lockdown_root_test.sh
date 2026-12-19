@@ -276,6 +276,16 @@ i_f2b=$(grep '^-A INPUT' "$F" | grep -n -- '-j f2b-sshd' | cut -d: -f1); i_acc=$
 ( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1; [ ! -e "$LD_F2B" ] && grep -q 'svc restart fail2ban' "$ARGV"; t $(( $? == 0 )) "aus: fail2ban-Jail wie vorher"
 rm -rf "$(dirname "$LD_F2B")"; ipt_reset
 
+# ---- update (ld_auto) wartet auf die eigene Sperre – nie zwei „fw up“ gleichzeitig
+if command -v flock >/dev/null 2>&1; then
+    ipt_reset; ( ARGS=(an --port=40404 --ja); cmd_lockdown ) > /dev/null 2>&1
+    flock() { echo "flock $*" >> "$ARGV"; [ "${FLOCK_BUSY:-0}" = 1 ] && return 1; command flock "$@"; }
+    : > "$ARGV"; : > "$OUT"; ld_auto; grep -q 'flock -w 30 207' "$ARGV"; t $(( $? == 0 )) "update: ld_auto nimmt die Lockdown-Sperre"
+    "$LD_FW" down; FLOCK_BUSY=1; : > "$OUT"; ld_auto; FLOCK_BUSY=0
+    grep -q 'WARN Lockdown: ein anderer Lockdown-Befehl läuft' "$OUT" && ! grep -q DIE "$OUT"; t $(( $? == 0 )) "… Sperre belegt: Hinweis, update bricht nicht ab"
+    unset -f flock; ( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1
+fi
+
 # ---- Einbindung
 fws=$(root_func cmd_firewall); grep -q 'declare -F ld_active >/dev/null && ld_active' <<<"$fws" && grep -q 'erst nach dem Aufheben (ghostnode lockdown aus)' <<<"$fws"; t $(( $? == 0 )) "firewall auf im Lockdown: Hinweis, dass die Freigabe erst nach aus wirkt"
 grep -q '^gn_modul_ok 75-lockdown.sh && \. "\$GN_MOD_DIR/75-lockdown.sh"' "$RSRC"; t $(( $? == 0 )) "Modul wird geladen"

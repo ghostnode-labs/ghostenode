@@ -563,12 +563,16 @@ ld_status() {
 }
 ld_auto() {   # install/update: aktiven Lockdown nie still aufheben – Regeln wieder ganz nach oben, nichts öffnen
     ld_active || return 0
-    ( ld_reapply ) || warn "Lockdown: Regeln nach dem Update nicht vollständig erneuert – ghostnode lockdown status"
+    # eigene Sperre auch hier: update hält die globale Sperre, „lockdown an/bestaetigen“ nicht – ohne sie liefen zwei „fw up“ ineinander
+    ( ld_lock weich || { warn "Lockdown: ein anderer Lockdown-Befehl läuft – Regeln nicht erneuert (danach: ghostnode lockdown an)"; exit 0; }
+      ld_reapply ) || warn "Lockdown: Regeln nach dem Update nicht vollständig erneuert – ghostnode lockdown status"
 }
-ld_lock() {   # eigene Sperre (nie hinter einem langen Update warten – Notfall)
+ld_lock() {   # ld_lock [weich] – eigene Sperre (nie hinter einem langen Update warten – Notfall); weich = 1 statt Abbruch
     command -v flock >/dev/null 2>&1 || return 0
     exec 207>"$LD_LOCK" || return 0
-    flock -w 30 207 || die "Lockdown: ein anderer Lockdown-Befehl läuft noch ($LD_LOCK)."
+    flock -w 30 207 && return 0
+    [ "${1:-}" = weich ] && return 1
+    die "Lockdown: ein anderer Lockdown-Befehl läuft noch ($LD_LOCK)."
 }
 cmd_lockdown() {
     local sub=${ARGS[0]:-status} a port='' ja=${YES:-0} x
