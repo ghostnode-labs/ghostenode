@@ -20,7 +20,7 @@ define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
 define('VPN_JSON', $tmp . '/vpn.json');
 define('VPN_JSON_TRUST_TEST', 1);
 define('VPN_SPOOL', $tmp . '/spool');
-define('VPN_LOCKDOWN_FILE', $tmp . '/lockdown');
+define('VPN_LOCKDOWN_FILE', $tmp . '/lockdown.json');
 define('VPN_FRONT_FILE', $tmp . '/front.key');   // Nachweis „über nginx“ (Attrappe wie vom Root-Script)
 $FRONT = bin2hex(random_bytes(32)); file_put_contents(VPN_FRONT_FILE, $FRONT . "\n");
 $PUBLIC = '203.0.113.88';
@@ -112,10 +112,26 @@ t(!vpn_wall_blocks($u($M)), 'Nicht-Admins betrifft die Wand nie');
 $web($O, $PUBLIC); test_2fa_session($O);
 t(!vpn_wall_blocks($u($O)), 'die Besitzerin wird nie ausgesperrt');
 set_setting('gn_lockdown', '0');
-@touch(VPN_LOCKDOWN_FILE);
 $web($AD, $PUBLIC); test_2fa_session($AD);
-t(vpn_lockdown_on() && vpn_wall_blocks($u($AD)), 'Lockdown-Datei des Root-Scripts (VPN_LOCKDOWN_FILE) → Wand an');
 @unlink(VPN_LOCKDOWN_FILE);
+t(!vpn_lockdown_on() && !vpn_wall_blocks($u($AD)), 'lockdown.json fehlt → Lockdown aus');
+file_put_contents(VPN_LOCKDOWN_FILE, '{"v":1,"aktiv":false,"seit":0,"bestaetigt":0,"vpn_wand":false,"time":1}' . "\n");
+t(!vpn_lockdown_on() && !vpn_wall_blocks($u($AD)), 'lockdown.json „aktiv“: false → aus');
+file_put_contents(VPN_LOCKDOWN_FILE, '{"v":1,"aktiv":true,"seit":1,"bestaetigt":0,"vpn_wand":true,"time":1}' . "\n");
+t(vpn_lockdown_on() && vpn_wall_blocks($u($AD)) && vpn_wall_kind($u($AD)) === 'lockdown', 'lockdown.json des Root-Scripts „aktiv“: true → Wand an');
+set_setting('vpn_wand_bis', (string)(time() + 3600));
+t(vpn_wall_blocks($u($AD)), 'Lockdown geht dem Notfall „Wand aus“ vor');
+set_setting('vpn_wand_bis', '0');
+foreach (['{kaputt', '{"v":2,"aktiv":false}', '{"v":1,"aktiv":"nein"}', '{"v":1}', ''] as $bad) {
+    file_put_contents(VPN_LOCKDOWN_FILE, $bad);
+    t(vpn_lockdown_on(), 'kaputte lockdown.json (' . ($bad === '' ? 'leer' : $bad) . ') → Lockdown an (fail closed)');
+}
+@unlink(VPN_LOCKDOWN_FILE);
+if (@symlink($tmp . '/gibtsnicht', VPN_LOCKDOWN_FILE)) { t(vpn_lockdown_on(), 'lockdown.json als Symlink → an (fail closed)'); @unlink(VPN_LOCKDOWN_FILE); }
+@mkdir(VPN_LOCKDOWN_FILE);
+t(vpn_lockdown_on(), 'lockdown.json ist ein Ordner → an (fail closed)');
+@rmdir(VPN_LOCKDOWN_FILE);
+t(!vpn_lockdown_on(), 'danach wieder aus');
 set_setting('vpn_modus', 'pflicht');
 t(vpn_wall_blocks($u($AD)) && vpn_wall_kind($u($AD)) === 'modus', 'Modus „Pflicht“ → Wand für alle ab Admin');
 set_setting('vpn_wand_bis', (string)(time() + 3600));
