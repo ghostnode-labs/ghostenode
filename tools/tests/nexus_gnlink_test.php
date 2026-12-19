@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für „Mit GhostID verbinden“ (Besitzerin 2026-12-11): Nexus-Konto nur noch über die GhostID (act=link_gn,
@@ -219,7 +220,7 @@ t(throws(fn() => admin_nexus_vrc_unlink($uOwner + ['preview' => ['role' => 'x']]
 t(throws(fn() => admin_nexus_vrc_unlink($uOwner, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/Passwort und 2FA/') && count(vrc_users_for($V['dup'])) === 2, 'Besitzerin ohne Step-up: abgelehnt');
 t(throws(fn() => admin_nexus_vrc_unlink($uOwner, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2'], 'password' => 'falsch']), '/Zwei-Faktor|falsch/') && count(vrc_users_for($V['dup'])) === 2, 'Besitzerin mit falschem Passwort/ohne 2FA: abgelehnt');
 t(throws(fn() => admin_nexus_vrc_unlink($uOwner, ['vrc_id' => $V['ann'], 'user_id' => $U['ann']]), '/nicht mehr\) doppelt/') && vrc_account($U['ann']) !== null, 'nicht doppelte ID: nichts gelöst');
-$_SESSION['sv_stepup'] = ['uid' => (int)$uSup['id'], 'until' => time() + 300];
+test_2fa_session((int)(int)$uSup['id']);
 $msg = admin_nexus_vrc_unlink($uSup, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]);
 t(str_contains($msg, 'gelöst') && vrc_users_for($V['dup']) === [$U['dup1']] && vrc_account($U['dup1']) !== null && vrc_duplicates() === [], 'RootAdmin mit Step-up: Verbindung gelöst, die andere bleibt');
 t((int)$one($db, "SELECT COUNT(*) FROM audit_log WHERE action = 'Nexus: doppelte VRChat-Verbindung gelöst' AND level = 'security'") === 1 && (int)$one($db, "SELECT COUNT(*) FROM audit_log WHERE action = 'Nexus: VRChat-Verbindung lösen abgelehnt'") >= 2, 'Audit: gelöst + abgelehnte Versuche');

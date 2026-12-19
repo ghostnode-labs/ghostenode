@@ -101,7 +101,7 @@ function dst_request_check(string $arg, ?array $as = null, ?array $me = null): v
     if ($as !== null) throw new InvalidArgumentException('Dienste-Aufträge gehen nur in der Zentrale (mit Passwort + 2FA), nie aus der Admin-App.');
     if (!dst_allowed($me)) throw new InvalidArgumentException('Die Dienste-Verwaltung ist nur für RootAdmin und die Besitzerin.');
     if (!sv_is_superuser($me)) throw new InvalidArgumentException('👑 Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode rootadmin besitzerin ' . (string)($me['username'] ?? 'NAME') . ' (dann darfst du hier alles, was RootAdmins dürfen).');
-    if (!sv_stepup_ok($me, 'dienste')) throw new InvalidArgumentException('Bitte zuerst im Bereich „🧩 Dienste“ mit Passwort und 2FA bestätigen (gilt 5 Minuten).');   // 🛡 #115: eigenes GhostVPN-Gerät ersetzt den Code
+    if (!sv_stepup_ok($me, 'dienste')) throw new InvalidArgumentException(twofa_admin_reason($me));   // 🛡 #115: eigenes GhostVPN-Gerät ersetzt den Code
     $p = dst_parse($arg);
     if (!$p) throw new InvalidArgumentException('Ungültige Angabe.');
     require_once __DIR__ . '/../modules/nexusacct.php';

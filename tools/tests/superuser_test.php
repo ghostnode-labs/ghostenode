@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
@@ -34,8 +35,8 @@ $clear = function () { foreach (glob(SV_DIR . '/requests/*.json') as $f) unlink(
 $status = fn(bool $otp) => file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => $otp, 'backup' => ['keep_days' => 14]]));
 $su = fn(array $names) => file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n" . implode("\n", $names) . "\n");
 $mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['SuT' . bin2hex(random_bytes(3))]); $id = (int)$db->lastInsertId(); foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
-$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; unset($_SESSION['sv_stepup']); return current_user(true); };
-$stepup = function (bool $on) { $u = current_user(); if ($on) $_SESSION['sv_stepup'] = ['uid' => (int)$u['id'], 'until' => time() + 300]; else unset($_SESSION['sv_stepup']); };
+$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; test_2fa_off(); return current_user(true); };
+$stepup = function (bool $on) { $u = current_user(); if ($on) test_2fa_session((int)$u['id']); else test_2fa_off(); };
 $tfa = fn(int $uid) => $db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$uid]);
 $pw = 'Test-Passwort-123!';
 $r6 = fn(string $p) => $p . bin2hex(random_bytes(3));

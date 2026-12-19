@@ -534,7 +534,7 @@ $cfg = $GLOBALS['__db_cfg'] ?? null;
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
-    . ' if (strpos($_SERVER["REQUEST_URI"], "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($_SERVER["REQUEST_URI"], 13))); echo "ok"; exit; }'
+    . ' if (strpos($_SERVER["REQUEST_URI"], "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($_SERVER["REQUEST_URI"], 13)); echo "ok"; exit; }'
     . ' require "admin.php";');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
@@ -576,7 +576,7 @@ t(task_run('vrcgruppe') !== '' && $calls('GET', '/requests') === 1, 'Aufgabe „
 t($throws(fn() => vg_logout($A2), 'Nur die Besitzerin'), 'Admin kann nicht abmelden');
 $_SESSION['sv_stepup']['until'] = time() - 1;
 t($throws(fn() => vg_logout($O), 'Passwort und 2FA'), 'Abmelden braucht frischen Step-up');
-$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];   // echte Bestätigung oben schon geprüft (TOTP-Schritte verbraucht)
+test_2fa_session((int)($owner));   // echte Bestätigung oben schon geprüft (TOTP-Schritte verbraucht)
 vg_logout($O);
 t(vg_account() === null && $calls('PUT', '/logout') >= 1 && vg_pause_reason() === 'Kein Gruppenkonto angemeldet.', 'Abmelden löscht das Cookie (auch bei VRChat abgemeldet)');
 t($scan($PW_VRC) === [] && $scan($AUTHC) === [], 'Am Ende: Passwort und Cookie nirgends im Klartext');

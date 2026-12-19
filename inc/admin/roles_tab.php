@@ -289,10 +289,19 @@ function admin_twofa_gate_page(array $me, string $kind): void {
     $av = sec_available(user_load((int)$me['id']) ?: $me);
     $v = fn(string $f) => (int)@filemtime(APP_ROOT . '/' . $f);
     echo '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex, nofollow">'
-        . '<title>Admin-Zentrale – Passkey bestätigen</title><link rel="stylesheet" href="assets/css/hig.css?v=' . $v('assets/css/hig.css') . '"><link rel="stylesheet" href="assets/css/admin.css?v=' . $v('assets/css/admin.css') . '">'
+        . '<title>Admin-Zentrale – ' . e(['setup2fa' => '2FA einrichten', 'relogin' => 'neu anmelden', 'vpn' => 'GhostVPN'][$kind] ?? 'Passkey bestätigen') . '</title><link rel="stylesheet" href="assets/css/hig.css?v=' . $v('assets/css/hig.css') . '"><link rel="stylesheet" href="assets/css/admin.css?v=' . $v('assets/css/admin.css') . '">'
         . '<link rel="stylesheet" href="assets/css/roles.css?v=' . $v('assets/css/roles.css') . '"></head><body class="tf-gate-body"><main class="tf-gate" aria-labelledby="tfgT"><div class="panel">'
         . '<div class="panel-title"><span id="tfgT">// 🔐 Admin-Zentrale</span><span class="muted small">' . e(user_label($me)) . '</span></div>';
-    if ($kind === 'setup') {
+    if ($kind === 'setup2fa') {
+        echo '<p>Die Zentrale öffnet sich nur mit einer <b>Zwei-Faktor-Anmeldung</b> (Besitzerin 2026-12-19). Dein Konto hat noch keinen zweiten Faktor.</p>'
+            . '<p>Richte unter „Mein Konto“ eine Authenticator-App, einen Passkey oder einen Sicherheitsschlüssel ein – danach fragt die Zentrale nichts mehr extra ab.</p>'
+            . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#tfa">🔐 2FA einrichten</a></p>';
+    } elseif ($kind === 'relogin') {
+        echo '<p>Diese Anmeldung lief <b>ohne zweiten Faktor</b>. Die Zentrale öffnet sich nur mit einer Zwei-Faktor-Anmeldung – bitte abmelden und mit 2FA (Code, Passkey oder Sicherheitsschlüssel) neu anmelden.</p>';
+    } elseif ($kind === 'vpn') {
+        echo '<p>🛡 Für dich gilt gerade die <b>GhostVPN-Pflicht</b>: die Zentrale öffnet sich nur über dein eigenes GhostVPN-Gerät. Verbinde es und lade die Seite neu.</p>'
+            . '<p class="muted small">' . e(function_exists('vpn_wall_why') ? vpn_wall_why($me) : '') . '</p>';
+    } elseif ($kind === 'setup') {
         echo '<p>Für dein Konto gilt die 2FA-Stufe <b>„Nur Passkey/Schlüssel“</b>: die Admin-Zentrale öffnet sich nur mit einem Passkey oder Sicherheitsschlüssel mit PIN oder Biometrie (z. B. Windows Hello).</p>'
             . '<p>Du hast noch keinen eingetragen. Richte ihn unter „Mein Konto“ ein – <b>am besten zwei</b> (z. B. Windows Hello und einen Stick), falls einer verloren geht.</p>'
             . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#passkeys">🔑 Passkey einrichten</a></p>';

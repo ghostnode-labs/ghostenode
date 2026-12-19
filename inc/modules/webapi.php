@@ -440,10 +440,7 @@ function wa_panic_grant(?array $me, int $keyId, array $in): string {
     if (!in_array('admin.access', wa_permissions($tu), true)) throw new InvalidArgumentException('Das Konto des Schlüssels hat kein Admin-Recht (admin.access).');
     if (!user_has_2fa($tu)) throw new InvalidArgumentException('Das Konto des Schlüssels braucht eine Zwei-Faktor-Anmeldung.');
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
-    if (!sv_stepup_ok($me)) {
-        if ((string)($in['password'] ?? '') === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen – nötig für das Not-Aus-Recht.');
-        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));   // wirft bei Fehler (protokolliert, bremst)
-    }
+    if (!sv_stepup_ok($me)) throw new InvalidArgumentException(twofa_admin_reason($me));   // 🔐 2026-12-19: 2FA-Anmeldung statt erneuter Abfrage
     $sc[] = WA_PANIC_SCOPE;
     site_db()->prepare('UPDATE api_keys SET scopes = ? WHERE id = ?')->execute([implode(',', array_values(array_unique($sc))), $keyId]);
     audit('Web-API: Not-Aus-Recht vergeben', 'Schlüssel #' . $keyId . ' („' . mb_substr((string)$k['name'], 0, 40) . '“) von @' . $tu['username'], 'security', $me);

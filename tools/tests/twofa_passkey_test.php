@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die 2FA-Hebel-Stufe „passkey“ (inc/core/twofa.php; Besitzerin 2026-12-13 „Windows-Hello-PIN oder 2FA-Key only“):
@@ -42,7 +43,7 @@ $audits = fn(string $action) => (int)$db->query('SELECT COUNT(*) FROM audit_log 
 $tfa = function (int $uid) use ($db, $SEC) { $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([crypto_encrypt('totp', $SEC), $uid]); };
 $code = function (int $uid, int $d = 0) use ($SEC) { set_setting('totp_last_' . $uid, '0'); return totp_code($SEC, intdiv(time(), 30) + $d); };
 $login = function (int $uid, array $factors) { $x = user_load($uid); $_SESSION = ['auth' => ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false), 'factors' => $factors]]; return current_user(true); };
-$fresh = function (array $u) { $_SESSION['sv_stepup'] = ['uid' => (int)$u['id'], 'until' => time() + 300]; };
+$fresh = function (array $u) { test_2fa_session((int)$u['id']); };
 $reg = function (array $u, WatAuth $a) use ($O) { $opt = webauthn_reg_options($u); return webauthn_reg_finish($u, $a->reg($opt['rp']['id'], pk_b64u_dec($opt['challenge']), $O), 'Test'); };
 /** so wie webauthn.php?a=stepup_*: Stufe „passkey“ → Modus uvstep (UV Pflicht) und Vermerk twofa_pk_mark */
 $prove = function (array $u, WatAuth $a, bool $uv) use ($O) {

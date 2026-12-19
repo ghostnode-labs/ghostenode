@@ -204,10 +204,10 @@ function rz_panic(): bool { return setting('discord_nsfw_off', '') === '1'; }
 function rz_is_owner(?array $me): bool {
     if (!$me || !empty($me['preview']) || empty($me['id']) || empty($me['active'])) return false;
     $o = auth_account();
-    return $o !== null && (int)$o['id'] > 0 && (int)$o['id'] === (int)$me['id'];
+    return $o !== null && (int)$o['id'] > 0 && (int)$o['id'] === (int)$me['id'] || (function_exists('roles_root_session') && roles_root_session($me));   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
 }
 function rz_may_sfw(?array $me): bool { return $me !== null && empty($me['preview']) && in_array('rules.manage', (array)($me['permissions'] ?? []), true); }
-/** Schritte für 18+: Besitzerin (sonst protokolliert abgelehnt) → kein Not-Aus → frisches Passwort + 2FA (Eingaben aus $in, sonst Fehler) */
+/** Schritte für 18+: Besitzerin/RootAdmin (sonst protokolliert abgelehnt) → kein Not-Aus → 2FA-Anmeldung + 🔞 18+-Moderator (seit 2026-12-19 keine erneute Abfrage) */
 function rz18_guard(?array $me, array $in, string $what): void {
     if (!rz_is_owner($me)) {
         require_once __DIR__ . '/../core/logs.php';
@@ -217,10 +217,8 @@ function rz18_guard(?array $me, array $in, string $what): void {
     }
     if (rz_panic()) throw new InvalidArgumentException('🔞 Not-Aus ist an – 18+-Regeln sind gesperrt, bis die Besitzerin ihn aufhebt.');
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
-    if (!sv_stepup_ok($me)) {
-        if (trim((string)($in['password'] ?? '')) === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen – nötig für 🔞-Regeln.');
-        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));   // wirft bei Fehler (protokolliert, bremst)
-    }
+    require_once __DIR__ . '/age18acc.php';
+    try { adult_stepup_require($me, $in, '🔞-Regeln'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }   // 🔐 2026-12-19: 2FA-Anmeldung + 🔞 18+-Moderator statt erneuter Abfrage
 }
 
 // ---------------------------------------------------------------- Lesen

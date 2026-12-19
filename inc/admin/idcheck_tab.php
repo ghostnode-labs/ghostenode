@@ -4,7 +4,7 @@
  * Zentrale → 🥽 Nexus & Apps → „🪪 Ausweis-Prüfung“ – NUR die Besitzerin (nx_age_is_owner: nie weitere Admins, RootAdmin, „Ansicht
  * als Rolle“, Admin-App, Bot oder API; der Bereich ist für alle anderen unsichtbar, die Aktionen lehnen zusätzlich ab und protokollieren).
  * Liste offener Anfragen (Konto, Datum, Restzeit) · Ansehen erst nach frischem Step-up (Passwort + 2FA, 5 Minuten) über einen
- * Einmal-Link · ✅ bestätigen (bestehender manueller Weg, höchstens 90 Tage) / ❌ ablehnen mit Grund → Bild sofort gelöscht.
+ * Einmal-Link · ✅ bestätigen (bestehender manueller Weg, höchstens NX_MANUAL_MAX_DAYS = 183 Tage) / ❌ ablehnen mit Grund → Bild sofort gelöscht.
  * 🎥 Video-Hilfe (inc/modules/videocheck.php): Ergebnis-Karte mit Ampel und Klartext neben der Kopie, Einzelbilder als Übersichtsbild über
  * einen eigenen Einmal-Link (gleiche Regeln), „Jetzt auswerten“ – nur eine Hilfe, bestätigt wird weiter über den bestehenden Weg.
  * 🎥 Das Video ist PFLICHT (Besitzerin 2026-12-13): ohne Auswerte-Dienst ist der Ausweis-Weg geschlossen. „👁 Formular-Vorschau“ öffnet
@@ -119,7 +119,7 @@ function admin_idc_view(?array $me = null): void {
             . '</div>';
         if ($hasVc) admin_idc_vc_card($me, $sel, $vrow);
         if (!$fileOk) { echo '</div>'; return; }
-        $days = ''; foreach ([90, 60, 30, 14, 7] as $d) $days .= '<option value="' . $d . '"' . ($d === NX_MANUAL_MAX_DAYS ? ' selected' : '') . '>' . $d . ' Tage</option>';
+        $days = ''; foreach ([183, 90, 60, 30, 14, 7] as $d) $days .= '<option value="' . $d . '"' . ($d === NX_MANUAL_MAX_DAYS ? ' selected' : '') . '>' . $d . ' Tage</option>';
         echo '<div class="panel sz-m"><div class="panel-title"><span>// ✅ 18+ bestätigen</span></div>'
             . idc_h_form('idc_approve', '<input type="hidden" name="rid" value="' . e($sel) . '">'
                 . '<label class="idc-chk"><input type="checkbox" name="confirm" value="1" required> Ich habe das Geburtsdatum selbst geprüft: Die Person ist mindestens 18 Jahre alt, der Ausweis ist gültig, das Foto passt zum Konto (soweit erkennbar).</label>'

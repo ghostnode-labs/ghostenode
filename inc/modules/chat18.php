@@ -111,12 +111,12 @@ function ch18_release_request(array $owner): string {
     if (!ch18_locked()) return 'Die Räume sind nicht gesperrt.';
     if (!function_exists('fg_create')) require_once __DIR__ . '/freigabe.php';
     if (!function_exists('sv_status')) require_once __DIR__ . '/../admin/server_tab.php';   // fg_approvers liest den Stand des Root-Agents über sv_status
-    $ap = function_exists('sv_status') ? fg_approvers() : ['state' => 'fehler'];   // ohne Stand nie „kein Gerät“ annehmen (fail closed)
+    $ap = function_exists('sv_status') ? fg_approvers_for($owner) : ['state' => 'fehler'];   // ohne Stand nie „kein Gerät“ annehmen (fail closed); 👑 RootAdmin-Sitzung ohne Geräte-Freigabe
     if ($ap['state'] === 'fehler') {
         audit('🔞 GhostStrip Chat: Freigabe abgelehnt', 'Liste der Freigabe-Geräte fehlerhaft – ohne Geräte-Freigabe nicht möglich', 'security', $owner);
         throw new InvalidArgumentException('Die Liste der Freigabe-Geräte auf dem Server ist fehlerhaft – die Räume bleiben gesperrt, bis sie wieder lesbar ist (als root: ghostnode freigabe status).');
     }
-    if ($ap['state'] !== 'an') return ch18_unlock($owner, 'Zentrale, eigenes GhostVPN-Gerät der Besitzerin – kein Freigabe-Gerät eingetragen');
+    if ($ap['state'] !== 'an') return ch18_unlock($owner, !empty($ap['root']) ? 'Zentrale, RootAdmin/Besitzerin (2FA-Anmeldung) – ohne Geräte-Freigabe' : 'Zentrale, Besitzerin (2FA-Anmeldung) – kein Freigabe-Gerät eingetragen');
     $r = fg_create($owner, CH18_FG_ACTION, ch18_fg_arg(), true);
     if (!empty($r['existing'])) return 'Die Anfrage „Räume freigeben“ wartet schon auf deine Freigabe in der Admin-App (bis ' . date('H:i', (int)$r['expires']) . ').';
     audit('🔞 GhostStrip Chat: Freigabe angefragt', 'wartet auf die Geräte-Freigabe der Besitzerin (Anfrage ' . $r['rid'] . ')', 'security', $owner);
@@ -173,7 +173,11 @@ function ch18_reason_text(string $why): string {
 
 function ch18_is_mod(array $u): bool {
     $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']);
-    return in_array(CH18_PERM_MOD, $perms, true);
+    if (in_array(CH18_PERM_MOD, $perms, true)) return true;
+    // 🔞 18+-Moderator (adult.moderate, Besitzerin 2026-12-19): moderiert auch die 🔞-Räume – nur mit eigenem gültigem Verified 18+ (automatisch
+    // oder manuell, v18_valid_uid) und ohne Not-Aus; Mitglied/Tor prüft ch18_deny_reason wie bei allen anderen
+    if (!in_array('adult.moderate', $perms, true)) return false;
+    try { require_once __DIR__ . '/age18acc.php'; return !nx_panic_on() && v18_valid_uid((int)$u['id']); } catch (Throwable $e) { return false; }
 }
 
 /** Zustimmung (Opt-in) des Kontos: Zeitpunkt oder 0 */

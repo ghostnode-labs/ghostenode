@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
@@ -157,7 +158,7 @@ t(throws(fn() => fg_request($uA, 'restart:vsftpd'), '/offene Freigabe-Anfragen/'
 $db->exec("UPDATE admin_approvals SET status = 'abgelehnt' WHERE status = 'offen'");
 
 // ---------- RootAdmin: kritische Aufträge brauchen eine eigene Bestätigung ----------
-auth_start_session($uS); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $S, 'until' => time() + 300];
+auth_start_session($uS); current_user(true); test_2fa_session((int)($S));
 $fp43 = 'SHA256:' . str_repeat('B', 43);
 $status('aus', []);
 $m = sv_request('ssh_key_del', $fp43);

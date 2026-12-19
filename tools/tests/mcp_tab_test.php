@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → 🧠 MCP-Zugänge (inc/admin/mcp_tab.php + inc/modules/mcpvault.php).
@@ -86,7 +87,7 @@ t(mcp_tab_visible(), 'RootAdmin → Bereich sichtbar');
 // ---------- Ausstellen nur mit erneuter Bestätigung
 t(throws(fn() => admin_mcp_post('mcp_issue', ['name' => '<script>']), '/Name/') && !$calls, 'ungültiger Name → kein Aufruf');
 t(throws(fn() => admin_mcp_post('mcp_issue', ['name' => 'claude', 'password' => 'falsch'])) && !$calls, 'ohne Bestätigung (Passwort/2FA) → kein Token');
-$_SESSION['sv_stepup'] = ['uid' => $uid, 'until' => time() + 300];   // Bestätigung wie nach sv_stepup()
+test_2fa_session((int)($uid));   // Bestätigung wie nach sv_stepup()
 $msg = admin_mcp_post('mcp_issue', ['name' => 'claude-desktop']);
 $c = end($calls);
 t(str_contains($msg, 'ausgestellt') && $c['m'] === 'POST' && $c['url'] === 'http://127.0.0.1:18099/admin/tokens' && $c['b'] === ['name' => 'claude-desktop', 'write' => true, 'by' => '@' . $uname], 'Token ausstellen: lesen + schreiben, ausgestellt von @Person');

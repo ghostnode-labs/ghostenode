@@ -318,7 +318,7 @@ function g18_reason_text(string $why): string {
         'passwort' => 'Bitte zuerst dein Passwort ändern.',
         'sicherheit' => 'Deine Sicherheitsstufe verlangt eine Anmeldung mit allen Faktoren – bitte unter „Mein Konto → Diese Anmeldung“ bestätigen.',
         'zweifaktor' => 'Dieser Bereich geht nur mit Zwei-Faktor-Anmeldung oder über dein eigenes GhostVPN-Gerät. Richte 2FA unter „Mein Konto → Zwei-Faktor“ ein.',
-        'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte unter „Mein Konto → Diese Anmeldung“ mit Passwort und 2FA bestätigen – oder über dein eigenes GhostVPN-Gerät öffnen.',
+        'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte abmelden und mit 2FA neu anmelden – oder über dein eigenes GhostVPN-Gerät öffnen.',
         'optin' => 'Dieser Bereich ist für dein Konto aus. Du kannst ihn selbst einschalten.',
         'einwilligung' => 'Für diese Funktion fehlt noch deine Einwilligung.',
         'unbekannt' => 'Diesen Bereich gibt es nicht.',

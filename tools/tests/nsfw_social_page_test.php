@@ -66,7 +66,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' putenv("GN_SOCIALAPI_URL"); putenv("GN_SOCIALAPI_KEY"); putenv("GN_SOCIALAPI_OWNER_KEY");'
     . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
-    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
     . ' if (!in_array($u, ["/medien.php", "/nsfw.php"], true)) { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1);');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $pa = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $saPort, $tmp . '/sa.php'], [1 => ['file', $tmp . '/sa-srv.log', 'a'], 2 => ['file', $tmp . '/sa-srv.log', 'a']], $pp);

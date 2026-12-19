@@ -270,19 +270,61 @@ function vpn_owner_id(): int {
 /** Skripte, für die die Wand nie gilt: Anmeldungen bei Diensten (OIDC) – GhostServers/Pelican-Admin und andere Dienste bleiben unberührt */
 const VPN_WALL_FREE_SCRIPTS = ['oauth.php'];
 /**
- * Stuft die Wand dieses Konto JETZT herunter? (nur „pflicht“, nur Web-Anfrage der angemeldeten Person selbst, nie die Besitzerin, nie oauth.php,
- * nur ohne eigenen VPN-Peer). Ohne Rechte-Auflösung (wird aus roles_is_superuser/roles_rank aufgerufen). Fehler → herunterstufen (fail closed).
+ * Früher: die Wand stufte RootAdmin/SuperAdmin ohne eigenes Gerät herunter. Seit 2026-12-19 (Besitzerin: „RootAdmin = keine Limits … nur
+ * Login-Schutz“; Wand Standard aus) stuft sie niemanden mehr herunter – sie SPERRT stattdessen die Zentrale (vpn_wall_blocks). Immer false.
  */
-function vpn_wall_demotes(?array $u): bool {
-    if (!$u || empty($u['id']) || !empty($u['preview'])) return false;
+function vpn_wall_demotes(?array $u): bool { return false; }
+
+/**
+ * 🛡 Server-Notfallsperre („Lockdown“): an, wenn die Einstellung gn_lockdown = 1 ist oder das Root-Script die Datei VPN_LOCKDOWN_FILE anlegt
+ * (Hook für später – der Lockdown selbst ist noch nicht gebaut). Dann gilt die GhostVPN-Pflicht für alle ab Admin.
+ */
+if (!defined('VPN_LOCKDOWN_FILE')) define('VPN_LOCKDOWN_FILE', '/var/lib/ghostnode/lockdown');   // Tests lenken um
+function vpn_lockdown_on(): bool {
+    if (function_exists('setting') && setting('gn_lockdown', '0') === '1') return true;
+    return @is_file(VPN_LOCKDOWN_FILE) && !@is_link(VPN_LOCKDOWN_FILE);
+}
+/** Recht-Häkchen im Rollen-Editor: „🛡 GhostVPN-Pflicht für die Zentrale“ – eine PFLICHT, kein Recht (zählt nur, wenn es an der Rolle selbst steht) */
+const VPN_PERM_PFLICHT = 'zentrale.vpn_pflicht';
+/** Steht die Pflicht an einer der Rollen des Kontos? (direkt in role_permissions – nie über „alle Rechte“ von RootAdmin/Systemrolle) */
+function vpn_role_pflicht(int $uid): bool {
+    try {
+        $st = site_db()->prepare("SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id JOIN role_permissions rp ON rp.role_id = ur.role_id
+                                  WHERE ur.user_id = ? AND rp.permission = ? AND r.kind NOT IN ('trenner', 'farbe', 'gast') LIMIT 1");
+        $st->execute([$uid, VPN_PERM_PFLICHT]); $v = $st->fetchColumn(); $st->closeCursor();
+        return $v !== false;
+    } catch (Throwable $e) { return true; }   // fail closed
+}
+/** Warum gilt die GhostVPN-Pflicht für dieses Konto? '' = gar nicht, sonst 'lockdown' | 'modus' | 'rolle' */
+function vpn_wall_kind(array $u): string {
+    if (vpn_wand_until() > 0) return '';   // Notfall „Wand aus“ (3FA) läuft
+    if (vpn_lockdown_on()) return 'lockdown';
+    if (vpn_mode() === 'pflicht') return 'modus';
+    return vpn_role_pflicht((int)$u['id']) ? 'rolle' : '';
+}
+/**
+ * 🛡 GhostVPN-Pflicht (Besitzerin 2026-12-19): Standard AUS – auch für RootAdmin. An für ALLE ab Admin (Rechte der Zentrale: admin.access,
+ * RootAdmin, SuperAdmin), wenn (a) die Server-Notfallsperre/Lockdown aktiv ist oder der Modus „Pflicht“ eingeschaltet ist, oder (b) für Mitglieder
+ * einer Rolle mit dem Häkchen VPN_PERM_PFLICHT. Dann: Zentrale (und jede Prüfung über twofa_admin_ok) nur über das eigene GhostVPN-Gerät.
+ * Nicht-Admins nie, die Besitzerin nie (kein Aussperren), nur Web-Anfragen der angemeldeten Person selbst, nie oauth.php. Fehler → sperren.
+ */
+function vpn_wall_blocks(?array $u): bool {
+    if (!$u || empty($u['id'])) return false;
     if (!vpn_web_context()) return false;
     if (vpn_session_uid() <= 0 || vpn_session_uid() !== (int)$u['id']) return false;
     if (in_array(basename((string)($_SERVER['SCRIPT_NAME'] ?? '')), VPN_WALL_FREE_SCRIPTS, true)) return false;
     try {
         if ((int)$u['id'] === vpn_owner_id()) return false;   // 👑 Besitzerin: nie ausgesperrt
-        if (vpn_mode_effective() !== 'pflicht') return false;
+        if (!function_exists('twofa_admin_rights') || !twofa_admin_rights($u)) return false;   // Nicht-Admins betrifft die Wand nie
+        if (vpn_wall_kind($u) === '') return false;
         return vpn_own_peer($u) === null;
     } catch (Throwable $e) { return true; }
+}
+/** Text zur Sperre ('' = keine) */
+function vpn_wall_why(?array $u): string {
+    if (!$u || !vpn_wall_blocks($u)) return '';
+    return ['lockdown' => 'Grund: Server-Notfallsperre (Lockdown) ist aktiv – gilt für alle ab Admin.', 'modus' => 'Grund: GhostVPN-Modus „Pflicht“ – gilt für alle ab Admin.',
+        'rolle' => 'Grund: eine deiner Rollen verlangt GhostVPN für die Zentrale.'][vpn_wall_kind($u)] ?? '';
 }
 /** RootAdmin oder SuperAdmin ohne die Wand? (für Hinweise) */
 function vpn_is_elevated(array $u): bool {
@@ -303,8 +345,8 @@ function vpn_banner(?array $u): string {
     if (!$u || empty($u['id']) || !empty($u['preview']) || (int)$u['id'] === vpn_owner_id() || !vpn_is_elevated($u)) return '';
     $m = vpn_mode_effective();
     if ($m === 'aus' || vpn_own_peer($u)) return '';
-    if ($m === 'pflicht') return '🛡 Nur über GhostVPN: RootAdmin- und SuperAdmin-Funktionen sind gesperrt – ohne VPN bist du gerade normaler Admin. Verbinde dein GhostVPN-Gerät und lade die Seite neu.';
-    return '🛡 Hinweis: Du bist nicht über dein GhostVPN-Gerät verbunden. Stellt die Besitzerin auf „Pflicht“, gehen RootAdmin- und SuperAdmin-Funktionen nur noch über GhostVPN.';
+    if ($m === 'pflicht') return '🛡 Nur über GhostVPN: die Zentrale ist ohne dein GhostVPN-Gerät gesperrt. Verbinde es und lade die Seite neu.';
+    return '🛡 Hinweis: Du bist nicht über dein GhostVPN-Gerät verbunden. Bei Lockdown, Modus „Pflicht“ oder einer Rolle mit GhostVPN-Pflicht geht die Zentrale nur noch über GhostVPN.';
 }
 /** GhostVPN eingerichtet, aber der Nachweis „über nginx“ fehlt (alter Stand) – Hinweis nur für Besitzerin, RootAdmin, SuperAdmin */
 function vpn_front_missing_for(?array $u): bool {
@@ -315,7 +357,7 @@ function vpn_front_missing_for(?array $u): bool {
 }
 /** Meldung für abgelehnte RootAdmin-Aufträge ('' = nicht wegen der Wand) */
 function vpn_wall_reason(?array $u): string {
-    return $u && vpn_wall_demotes($u) && vpn_is_elevated($u) ? 'Das geht nur über GhostVPN – ohne VPN bist du gerade normaler Admin (Wand „Pflicht“).' : '';
+    return $u && vpn_wall_blocks($u) ? 'Das geht nur über GhostVPN – für dich gilt gerade die GhostVPN-Pflicht der Zentrale. ' . vpn_wall_why($u) : '';
 }
 
 // ---------------------------------------------------------------- Protokoll + Mail an die Besitzerin
@@ -342,16 +384,14 @@ function vpn_mail_owner(string $subject, string $text): bool {
 
 // ---------------------------------------------------------------- Besitzerin: Modus, Entzug (Passwort + echte 2FA)
 
-function vpn_is_owner(?array $u): bool { return $u && !empty($u['id']) && empty($u['preview']) && (!isset($u['active']) || (int)$u['active']) && (int)$u['id'] === vpn_owner_id(); }
+function vpn_is_owner(?array $u): bool { return $u && !empty($u['id']) && empty($u['preview']) && (!isset($u['active']) || (int)$u['active']) && ((int)$u['id'] === vpn_owner_id() || (function_exists('roles_root_session') && roles_root_session($u))); }   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
 /**
  * Bestätigung für GhostVPN-Aktionen. $excepted = true (Ausnahme „vpn“: Wand senken, Modus herunterstufen, Notfall-Dauer verlängern, Geräte
  * anderer Konten): nur Passwort + ECHTE 2FA. Sonst (Schutz steigt, eigenes Gerät entziehen) zählt auch die Bestätigung über das eigene Gerät.
  */
 function vpn_require_mfa(array $me, string $what, bool $excepted = true): void {
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
-    if (!sv_stepup_ok($me, $excepted ? 'vpn' : 'vpn_hoch'))
-        throw new VpnError($excepted ? 'Bitte zuerst mit Passwort und echter 2FA bestätigen (Code oder Passkey, gilt 5 Minuten) – nötig für ' . $what . '. GhostVPN zählt hier nicht als zweiter Faktor.'
-            : 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für ' . $what . '.');
+    if (!sv_stepup_ok($me)) throw new VpnError(twofa_admin_reason($me) . ' (nötig für ' . $what . ')');   // 🔐 2026-12-19: 2FA-Anmeldung statt erneuter Abfrage
 }
 /** Modus setzen (nur Besitzerin, echte 2FA; „pflicht“ nur über das eigene VPN-Gerät – beweist, dass es geht; senken nur über das eigene VPN, sonst Notfall 3FA) */
 function vpn_set_mode(?array $me, string $mode, ?int $hours = null): string {

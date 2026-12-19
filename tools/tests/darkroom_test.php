@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für das 🔞 Darkroom-Tor (inc/modules/darkroom.php, darkroom-gate.php, tools/darkroom-tor.php, tools/darkroom-oidc.php):
@@ -570,7 +571,7 @@ t(throws(fn() => admin_darkroom_sperre_post($pvo, ['sperre' => 'hart']), '/nur d
 t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Darkroom: Sperre umschalten abgelehnt'")->fetchColumn() >= 2, 'abgelehnte Versuche im Audit-Log');
 $_SESSION = [];
 t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']), '/Passwort/') && dr_sperre() === 'weich', 'Zentrale: Besitzerin ohne Passwort + 2FA → abgelehnt');
-$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];
+test_2fa_session((int)($owner));
 t(throws(fn() => admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'zu'])) && dr_sperre() === 'weich', 'Zentrale: ungültiger Wert → abgelehnt');
 $msg = admin_darkroom_sperre_post(user_load($owner), ['sperre' => 'hart']);
 t(dr_sperre() === 'hart' && str_contains($msg, 'hart'), 'Zentrale: Besitzerin (bestätigt) schaltet auf hart – sofort, ohne Geräte-Freigabe (Schutz steigt)');

@@ -272,7 +272,7 @@ function invite_find(string $code): ?array {
     // 🔞 Darkroom: Rollen mit einem Recht, das nur die Besitzerin vergibt (ROLE_OWNER_GRANT_PERMS), gelten nur aus IHREN Einladungen –
     // sonst würde eine ältere Einladung eines Admins das Recht verteilen, sobald die Besitzerin es der Rolle später gibt. Fehler → ungültig.
     try {
-        if (array_intersect(role_permissions((int)$r['role_id']), ROLE_OWNER_GRANT_PERMS)) {
+        if (array_intersect(role_permissions((int)$r['role_id']), roles_restricted_grant_perms())) {   // 🔞 auch 18+-Moderator
             $o = user_load(roles_owner_id());
             if (!$o || strtolower((string)$o['username']) !== strtolower((string)$r['created_by'])) return null;
         }

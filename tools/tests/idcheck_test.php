@@ -69,8 +69,8 @@ $M = $mk('icmia' . $sfx, $vid('a')); $M2 = $mk('icmib' . $sfx, $vid('b')); $M3 =
 // 🎥 Video ist Pflicht: Felder vorhanden (für Fehlerfälle, die vorher abbrechen); echte Aufgabe + Einzelbilder über $okv()
 $ok = ['consent' => '1', 'own' => '1', 'canvas' => '1', 'vc' => '1', 'vc_consent' => '1', 'vc_task' => str_repeat('0', 32), 'vc_frames' => '[]'];
 $GLOBALS['__vc_transport'] = fn(string $p): string => '{"ok":false,"err":"intern"}';   // Attrappe des lokalen Auswerte-Dienstes
-$stepup = function (int $uid) { $_SESSION['sv_stepup'] = ['uid' => $uid, 'until' => time() + 300]; };
-$nostep = function () { unset($_SESSION['sv_stepup']); };
+$stepup = function (int $uid) { test_2fa_session((int)($uid)); };
+$nostep = function () { test_2fa_off(); };
 $rl = function () use ($db) { foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f); vc_schema(); $db->exec('DELETE FROM idcheck_vctask'); };   // Minuten-Bremse + 24-h-Zählung der Video-Aufgaben leeren (nur Test)
 
 // ---------- Testbilder (GD) mit EXIF/GPS-Block ----------
@@ -215,7 +215,7 @@ $ref = $events('Ausweis-Prüfung: Zugriff abgelehnt');
 for ($i = 0; $i < 40; $i++) { try { idc_view_token($uA2, $r1['rid']); } catch (IdcError $e) { /* erwartet */ } }
 t($events('Ausweis-Prüfung: Zugriff abgelehnt') - $ref <= 20, 'Bremse: abgelehnte Zugriffe fluten das Protokoll nicht (höchstens 20/Min. je Konto)');
 t(!array_filter(array_keys(ADM_ENDPOINTS), fn($k) => stripos($k, 'idc') !== false || stripos($k, 'ausweis') !== false), 'Admin-App/API: keine Route für Ausweis-Prüfungen');
-$_SESSION['sv_stepup'] = ['uid' => $A2, 'until' => time() + 300];
+test_2fa_session((int)($A2));
 auth_start_session($uA2); current_user(true);
 t(throws(fn() => admin_idc_post('idc_approve', ['rid' => $r1['rid'], 'confirm' => '1']), '/Nur die Besitzerin/'), 'admin_idc_post als weiterer Admin → abgelehnt');
 $nostep();
@@ -426,7 +426,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' $GLOBALS["__vc_transport"] = function ($p) { return "{\\"ok\\":false,\\"err\\":\\"intern\\"}"; };'   // Attrappe des Auswerte-Dienstes
     . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
-    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
     . ' $f = ltrim($u, "/"); if (!in_array($f, ["alter18.php", "admin.php", "me.php"], true)) { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
