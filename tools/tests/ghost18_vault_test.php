@@ -119,7 +119,12 @@ t(throws(fn() => g18v_put($uA, 'limits', 2, base64_encode('{"a":1}'))) && g18v_g
 t(throws(fn() => g18v_put($uA, 'limits', -1, $blk())), 'negative Version → abgelehnt');
 t(throws(fn() => g18v_put($uA, 'kinks', 0, $blk())) && g18v_row($A, 'kinks') === null, 'unbekannter Bereich wird nie gespeichert');
 t(g18v_put($uA, 'block', 0, $blk(), "<b>PC</b>\n")['ok'] && g18v_row($A, 'block')['device'] === 'bPCb', 'Gerätename bereinigt');
-$fb = $blk(500); t(g18v_put($uA, 'fantasy', 0, $fb)['ok'] && g18v_put($uA, 'trust', 0, $blk(300))['ok'], 'Fantasien + Vertrauen gespeichert');
+$fb = $blk(500); $tb = $blk(300); t(g18v_put($uA, 'fantasy', 0, $fb)['ok'] && g18v_put($uA, 'trust', 0, $tb)['ok'], 'Fantasien + Vertrauen gespeichert');
+// Review E2: ohne (Web-)Einwilligung einer Funktion verlässt deren Block den Server auch nicht zum Passwort-Abgleich (z. B. später nur in der App eingewilligt)
+$db->prepare('DELETE FROM g18_consent WHERE user_id = ? AND feature IN (?, ?)')->execute([$A, 'fantasie', 'vertrauen']);
+$pr = [g18v_probe($uA, 'limits'), g18v_probe($uA, 'block')];
+t(!in_array($fb, $pr, true) && !in_array($tb, $pr, true) && $pr[0] !== '' && g18v_probe($uA, 'kinks') !== $tb, 'Passwort-Abgleich: nie ein Block einer Funktion ohne Einwilligung');
+g18_consent_set($uA, 'fantasie', true); g18_consent_set($uA, 'vertrauen', true);
 t(g18v_probe($uA, 'kinks') !== '' && strlen(g18v_probe($uA, 'fantasy')) < strlen($fb), 'Passwort-Abgleich: kürzester ANDERER eigener Block');
 $uB = $as($B); g18_optin_set($uB, true, true);
 t(g18v_get($uB, 'limits')['data'] === '' && g18v_probe($uB, 'limits') === '', 'anderes Konto sieht nie fremde Blöcke');
@@ -163,6 +168,13 @@ $cnt = a94_counts($A, $vaA);
 t(($cnt['g18_vault'] ?? 0) === 1, 'daten18.php zählt Tresor-Blöcke (ohne Inhalt)');
 $del = a94_delete($A, $vaA, 'test');
 t(($del['g18_vault'] ?? 0) === 1 && g18v_meta($A) === [] && !g18_optin_on($A) && g18v_meta($B) !== [], 'daten18.php „alle 18+-Daten löschen“: Tresor, Opt-in und Einwilligungen weg – nur eigene');
+// Review E2: Konto löschen (me_delete, admin.php einzeln + Sammelaktion) entfernt alle Ghost18-Daten des Kontos
+t(g18v_meta($B) !== [] && g18_optin_on($B), 'Konto B hat Tresor + Opt-in');
+g18_delete_user($B);
+$cB = $db->prepare('SELECT COUNT(*) FROM g18_consent WHERE user_id = ?'); $cB->execute([$B]);
+t(g18v_meta($B) === [] && !g18_optin_on($B) && (int)$cB->fetchColumn() === 0, 'Konto löschen: Tresor, Opt-in, Einwilligungen weg');
+$meSrc = (string)file_get_contents($root . '/inc/modules/me.php'); $adSrc = (string)file_get_contents($root . '/admin.php');
+t(str_contains($meSrc, 'g18_delete_user($uid)') && substr_count($adSrc, 'g18_delete_user($uid)') === 2, 'me_delete und beide Lösch-Wege in admin.php rufen g18_delete_user');
 
 // ---------- Endpunkt + Seite (Quelltext) ----------
 $api = (string)file_get_contents($root . '/g18api.php');

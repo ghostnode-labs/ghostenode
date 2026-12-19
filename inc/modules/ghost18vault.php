@@ -92,7 +92,8 @@ function g18v_get(?array $u, string $kind): array {
 
 /**
  * Ein anderer eigener Block (kürzester) – nur zur Prüfung im Browser, dass beim ersten Anlegen eines Bereichs dasselbe Tresor-Passwort
- * benutzt wird (und für dasselbe Salz). Nur Chiffretext der eigenen Person, nur mit offenem Tor (ohne Einwilligung des anderen Bereichs).
+ * benutzt wird (und für dasselbe Salz). Nur Chiffretext der eigenen Person, nur mit offenem Tor UND nur aus Bereichen, deren eigenes Tor
+ * (samt Einwilligung) gerade offen ist – ein Block einer Funktion ohne (Web-)Einwilligung verlässt den Server nie (Review E2).
  */
 function g18v_probe(?array $u, string $exceptKind): string {
     if (g18_gate($u) !== '') return '';
@@ -100,8 +101,8 @@ function g18v_probe(?array $u, string $exceptKind): string {
         $st = site_db()->prepare('SELECT kind, data FROM g18_vault WHERE user_id = ? AND kind <> ?'); $st->execute([(int)$u['id'], $exceptKind]);
         $best = '';
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $d = (string)$r['data'];
-            if (g18v_kind_ok((string)$r['kind']) && g18v_blob_problem((string)$r['kind'], $d) === '' && ($best === '' || strlen($d) < strlen($best))) $best = $d;
+            $d = (string)$r['data']; $k = (string)$r['kind'];
+            if (g18v_kind_ok($k) && g18v_reason($u, $k) === '' && g18v_blob_problem($k, $d) === '' && ($best === '' || strlen($d) < strlen($best))) $best = $d;
         }
         return $best;
     } catch (Throwable $e) { return ''; }
@@ -147,6 +148,16 @@ function g18v_wipe(int $uid, array $kinds = []): int {
     $n = 0;
     foreach (array_unique($kinds) as $k) if (g18v_kind_ok((string)$k)) { $st = $db->prepare('DELETE FROM g18_vault WHERE user_id = ? AND kind = ?'); $st->execute([$uid, (string)$k]); $n += $st->rowCount(); }
     return $n;
+}
+
+/**
+ * Konto gelöscht (me_delete, admin.php): ALLE Ghost18-Daten des Kontos weg – Tresor, Einwilligungen, Opt-in (Review E2: vorher blieben sie
+ * nach dem Löschen des Kontos liegen). Ohne Prüfung, nie werfend (fehlende Tabellen werden übergangen).
+ */
+function g18_delete_user(int $uid): void {
+    if ($uid <= 0) return;
+    foreach (['g18_vault', 'g18_consent', 'g18_optin'] as $t)
+        try { site_db()->prepare('DELETE FROM ' . $t . ' WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }
 }
 
 /** Export: nur Chiffretext (mit dem Tresor-Passwort verschlüsselt), nur mit offenem Tor. JSON-fähiges Array. */
