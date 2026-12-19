@@ -182,7 +182,7 @@ set_setting('discord_nsfw_off', '1'); t(err(fn() => vw_channels($P2))[0] === 403
 $rc = vw_issue($P2, $roomA);
 $pc = vw_token_verify($rc['token'], $WTOK, $AUD);
 t($pc['ch'] === $roomA && $pc['mch'] === 50 && $rc['channel']['name'] === 'Raum A', 'Ausstellen mit Kanal: Token für den gewählten Kanal');
-t(err(fn() => vw_issue($P2, $adultId))[0] === 403 && err(fn() => vw_issue($L('admin'), $adultKid))[0] === 403, 'gewählter 18+-Kanal (auch geerbt) → 403');
+t(err(fn() => vw_issue($P2, $adultId)) === [403, 'Für diesen Kanal fehlt dir der Zugang.'] && err(fn() => vw_issue($L('admin'), $adultKid))[0] === 403, 'gewählter 18+-Kanal (auch geerbt) → 403; ohne Sicht dieselbe Antwort wie „kein Zugang“ (verrät nicht, dass er 18+ ist)');
 t(err(fn() => vw_issue($P2, $clubOnly)) === [403, 'Für diesen Kanal fehlt dir der Zugang.'], 'gewählter Kanal ohne Zugang → 403');
 t(err(fn() => vw_issue($P2, $roomOld))[0] === 404 && err(fn() => vw_issue($P2, 999999))[0] === 404, 'archivierter/unbekannter Kanal → 404');
 t(err(fn() => vw_issue($P2, $roomNo))[0] === 503, 'Kanal ohne Mumble-ID → 503');

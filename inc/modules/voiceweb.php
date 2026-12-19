@@ -122,11 +122,13 @@ function vw_channel(array $user, int $want = 0): array {
     $c = null;
     foreach ($all as $r) if ($want > 0 ? (int)$r['id'] === $want : ($r['kind'] === 'public' && $r['ref'] === 'lobby')) { $c = $r; break; }
     if (!$c || (int)$c['archived'] === 1) throw new VwError($explicit ? 'Diesen Kanal gibt es nicht (mehr).' : 'Der Sprachraum ist noch nicht eingerichtet (kein Kanal).', $explicit ? 404 : 503);
+    // Sicht zuerst: für Kanäle ohne Zugang immer dieselbe Antwort – sonst verriete die Fehlermeldung bei frei gewählter ID, ob ein fremder Kanal 18+ oder noch nicht angelegt ist
+    $seen = false;
+    foreach (vo_channels_for($user, 'self')['channels'] as $v) if ((int)$v['id'] === (int)$c['id']) { $seen = true; break; }
+    if (!$seen) throw new VwError('Für diesen Kanal fehlt dir der Zugang.', 403);
     if (vo_is_adult($c, $all)) throw new VwError('Dieser Kanal ist nicht für den Browser freigegeben.', 403);
     if ((int)$c['mumble_id'] < 0) throw new VwError('Der Kanal ist am Sprachserver noch nicht angelegt – bitte später noch einmal.', 503);
-    $vis = vo_channels_for($user, 'self')['channels'];
-    foreach ($vis as $v) if ((int)$v['id'] === (int)$c['id']) return ['id' => (int)$c['id'], 'mumble_id' => (int)$c['mumble_id'], 'name' => (string)$c['name']];
-    throw new VwError('Für diesen Kanal fehlt dir der Zugang.', 403);
+    return ['id' => (int)$c['id'], 'mumble_id' => (int)$c['mumble_id'], 'name' => (string)$c['name']];
 }
 
 /**
