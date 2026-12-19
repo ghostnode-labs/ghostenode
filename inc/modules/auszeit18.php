@@ -7,13 +7,18 @@ declare(strict_types=1);
  * Für wen: angemeldete Konten, deren Anmeldung OHNE zweiten Faktor lief (dr_2fa_reason($u, true) ≠ '') – Standard AN, 30 Minuten.
  *   Mit 2FA dieser Anmeldung: Standard AUS, freiwillig einschaltbar (gleiche Einstellung). Einstellbar 30–300 Minuten oder AUS;
  *   AUS nur nach Warnung mit Bestätigung. Einstellung je Konto in settings „az18_<uid>“ (JSON {min, at}) – keine Migration nötig.
- * Uhr: läuft ab der Anmeldung ($_SESSION['auth']['since']); nur echte 18+-Aktivität hält sie offen (Seitenaufruf einer 18+-Seite oder
- *   „Ich bin aktiv“-Meldung aus assets/js/auszeit18.js bei echter Interaktion – POST + CSRF, höchstens 1/min). Hintergrund-Abfragen zählen nie.
+ * Uhr (Inaktivität): Bis zum ersten 18+-Aufruf dieser Anmeldung hält JEDER Seitenaufruf der Webseite die Uhr offen (Start: Anmeldung) – wer
+ *   in der Sitzung länger als X gar nichts aufgerufen hat, ist beim ersten 18+-Aufruf gesperrt (Besitzerin 2026-12-19, „Inaktivität“). Ab dem
+ *   ersten 18+-Aufruf zählt nur noch echte 18+-Aktivität (Seitenaufruf einer 18+-Seite oder „Ich bin aktiv“-Meldung aus
+ *   assets/js/auszeit18.js bei echter Interaktion – POST + CSRF, höchstens 1/min). Seitenaufruf = Navigation, die der Browser als vom Menschen
+ *   ausgelöst meldet (Sec-Fetch-User: ?1); Hintergrund-Abfragen, iframes und Skript-Weiterleitungen zählen nie.
  * Abgelaufen: Sitzungs-Flag „gesperrt“ (gilt für alle Tabs dieser Sitzung). Ab dann:
  *   - v18_allowed() (die EINE 18+-Prüfung, dahinter botsso_verified18, Ghost18, Darkroom, Strip, Medien-NSFW, Regeln 18+, 18++, …) → nein
  *     für das Konto dieser Sitzung (fail closed – nichts 18+ im HTML, auch auf gemischten Seiten),
  *   - Seiten aus AZ18_SCRIPTS (az18_enforce aus current_user) → 303 zur Startseite, fetch/XHR → 403 JSON {why: auszeit},
- *   - g18_gate_base → Grund „auszeit“; nxweb_who (Nexus Web) → kein NSFW.
+ *   - g18_gate_base → Grund „auszeit“; nxweb_who (Nexus Web) und nx_nsfw_allowed für das eigene Nexus-Konto der Sitzung → kein NSFW,
+ *   - Darkroom: Tor-Sitzungen dieser Anmeldung enden sofort (dr_revoke_ws), neuer Einlass nur über darkroom-gate.php (gesperrt).
+ *   Prüfungen „Not-Aus aufheben“ / Verwaltung ($ignorePanic = true in v18_allowed/nx_nsfw_allowed) sind KEIN 18+-Inhalt und bleiben offen.
  *   Ausnahme: Ein-Klick-Privat (daten18.php, schaltet nur ab) und der Not-Aus (discord.php) gehen immer.
  * Wieder öffnen: NUR mit dem Passwort (auszeit18.php) – Neuladen/Zurück öffnet nie. Fehlversuche: eigene Bremse je Sperre + die
  *   Login-Bremse (auth_register_fail je IP, auth_account_fail je Konto). Panik/Not-Aus, Ein-Klick-Privat und Tresor-Sperre wirken zusätzlich.
@@ -73,6 +78,7 @@ function az18_set(array $u, $value, bool $confirmed): int {
     $old = az18_minutes(user_load($uid) ?: $u);
     if ($min === 0 && !$confirmed) throw new InvalidArgumentException('Zum Ausschalten bitte die Warnung bestätigen: ' . AZ18_WARN);
     set_setting(az18_key($uid), json_encode(['min' => $min, 'at' => az18_now()]));
+    $GLOBALS['__az18_gen'] = (int)($GLOBALS['__az18_gen'] ?? 0) + 1;
     if (az18_session_uid() === $uid) { $st = &az18_state($uid); if (empty($st['lock'])) $st['t'] = az18_now(); }
     az18_log($min === 0 ? 'ausgeschaltet (Warnung bestätigt)' : 'eingestellt', $u, ($old === 0 ? 'aus' : $old . ' min') . ' → ' . ($min === 0 ? 'aus' : $min . ' min'), $min === 0 ? 'warn' : 'info');
     return $min;
@@ -97,7 +103,11 @@ function &az18_state(int $uid): array {
     $st = $_SESSION['az18'] ?? null;
     if (!is_array($st) || (int)($st['uid'] ?? 0) !== $uid || (string)($st['sid'] ?? '') !== $sid) {
         $since = (int)($_SESSION['auth']['since'] ?? 0);
-        $_SESSION['az18'] = ['uid' => $uid, 'sid' => $sid, 't' => $since > 0 ? min($since, az18_now()) : az18_now(), 'lock' => 0, 'at' => 0, 'p' => 0, 'tries' => 0, 'try_at' => 0];
+        // Sitzung von vor dieser Funktion (noch kein Zustand): letzter Aufruf laut current_user statt Anmeldezeit – nie früher als die Anmeldung
+        $prev = (int)($GLOBALS['__auth_prev_last'] ?? 0);
+        if ($since > 0 && $prev > $since) $since = $prev;
+        // a18 = in dieser Anmeldung schon eine 18+-Seite aufgerufen (ab dann zählt nur noch 18+-Aktivität)
+        $_SESSION['az18'] = ['uid' => $uid, 'sid' => $sid, 't' => $since > 0 ? min($since, az18_now()) : az18_now(), 'lock' => 0, 'at' => 0, 'p' => 0, 'tries' => 0, 'try_at' => 0, 'a18' => 0];
     }
     return $_SESSION['az18'];
 }
@@ -108,6 +118,9 @@ function az18_lock(array $u, string $why): void {
     $st = &az18_state($uid);
     if (!empty($st['lock'])) return;
     $st['lock'] = 1; $st['at'] = az18_now(); $st['tries'] = 0;
+    // Darkroom (darkroom.<domain>, eigene Tor-Sitzung): Sitzungen aus DIESER Anmeldung sofort beenden – neuer Einlass nur über darkroom-gate.php
+    try { $ws = (string)($_SESSION['auth']['sid'] ?? ''); if ($ws !== '') { require_once __DIR__ . '/darkroom.php'; dr_revoke_ws($ws); } }
+    catch (Throwable $e) { error_log('auszeit18: Darkroom-Sitzungen nicht beendet – ' . $e->getMessage()); }
     az18_log('gesperrt', $u, $why);
 }
 
@@ -138,9 +151,41 @@ function az18_blocked(int $uid): bool {
         $st = &az18_state($uid);
         if (!empty($st['lock'])) return true;
         if (az18_now() - (int)$st['t'] <= AZ18_MIN * 60) return false;   // schneller Weg: kürzeste Einstellung noch nicht erreicht
-        return az18_eval(user_load($uid) ?: ['id' => $uid])['locked'];
+        // „offen“ je Anfrage nur einmal voll prüfen (nx_nsfw_allowed läuft z. B. in Listen je Zeile); gemerkt wird nur „offen“ – eine Sperre
+        // steht im Sitzungs-Flag oben. Neuer Stand (Zeit, Uhr, Einstellung) → neu prüfen.
+        static $open = [];
+        $k = $uid . '|' . ($st['sid'] ?? '') . '|' . az18_now() . '|' . (int)$st['t'] . '|' . (int)($GLOBALS['__az18_gen'] ?? 0);
+        if (isset($open[$k])) return false;
+        if (az18_eval(user_load($uid) ?: ['id' => $uid])['locked']) return true;
+        if (count($open) > 32) $open = [];
+        $open[$k] = true;
+        return false;
     } catch (Throwable $e) {
         error_log('auszeit18: Prüfung fehlgeschlagen – ' . $e->getMessage());
+        return true;
+    }
+}
+
+/**
+ * Ist dieses Nexus-Konto (vrc_id bzw. gn_<uid>) das eigene Konto der laufenden, gerade gesperrten Sitzung? – Einhängepunkt in nx_nsfw_allowed
+ * (Nexus Web, Community, Clubs, Pulse … prüfen dort direkt am Nexus-Konto). Schneller Weg ohne Datenbank, solange die Sitzung offen ist.
+ * Fehler bei gesperrter Sitzung → gesperrt (fail closed).
+ */
+function az18_nexus_blocked(string $vid): bool {
+    $uid = az18_session_uid();
+    if ($uid <= 0 || $vid === '' || !az18_blocked($uid)) return false;
+    static $own = [];
+    try {
+        if (!isset($own[$uid])) {
+            $ids = ['gn_' . $uid];
+            if (!function_exists('vrc_account')) require_once __DIR__ . '/vrchat.php';
+            $acc = vrc_account($uid);
+            if ($acc && (string)($acc['vrc_id'] ?? '') !== '') $ids[] = strtolower((string)$acc['vrc_id']);
+            $own[$uid] = $ids;
+        }
+        return in_array(strtolower($vid), $own[$uid], true);
+    } catch (Throwable $e) {
+        error_log('auszeit18: Nexus-Prüfung fehlgeschlagen – ' . $e->getMessage());
         return true;
     }
 }
@@ -173,7 +218,7 @@ function az18_reopen(array $u, string $pass): void {
         throw new InvalidArgumentException('Passwort falsch.');
     }
     auth_account_clear((string)$full['username']);
-    $st['lock'] = 0; $st['at'] = 0; $st['tries'] = 0; $st['t'] = az18_now();
+    $st['lock'] = 0; $st['at'] = 0; $st['tries'] = 0; $st['t'] = az18_now(); $st['a18'] = 1;
     az18_log('wieder geöffnet', $full, 'Passwort');
 }
 
@@ -190,7 +235,7 @@ function az18_ping(array $u): array {
         return [429, ['ok' => false, 'throttled' => true, 'locked' => $e['locked'], 'left' => $e['left'], 'min' => $e['min']]];
     }
     $e = az18_eval($u, true);
-    if (!$e['locked']) $st['p'] = $now;
+    if (!$e['locked']) { $st['p'] = $now; $st['a18'] = 1; }
     return [$e['locked'] ? 403 : 200, ['ok' => !$e['locked'], 'locked' => $e['locked'], 'left' => $e['left'], 'min' => $e['min']]];
 }
 
@@ -208,10 +253,16 @@ function az18_wants_json(): bool {
     return ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'empty' || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
         || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false || isset($_SERVER['HTTP_X_REQUESTED_WITH']);
 }
-/** echte Aktivität? Nur Seitenaufrufe und abgeschickte Formulare (Navigation) – nie fetch/XHR im Hintergrund */
+/**
+ * echte Aktivität? Nur Seitenaufrufe und abgeschickte Formulare, die der Browser als vom Menschen ausgelöst meldet (Sec-Fetch-User: ?1 –
+ * Klick, Tastatur, Adresszeile; NICHT Skript-Weiterleitung, Meta-Refresh, iframe, fetch/XHR). Browser ohne Sec-Fetch-Köpfe: jede Navigation.
+ */
 function az18_is_activity(): bool {
     $mode = (string)($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '');
-    if ($mode !== '') return $mode === 'navigate';
+    if ($mode !== '') {
+        $dest = (string)($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document');
+        return $mode === 'navigate' && in_array($dest, ['document', ''], true) && ($_SERVER['HTTP_SEC_FETCH_USER'] ?? '') === '?1';
+    }
     return !az18_wants_json();
 }
 /** darf trotz Sperre durch? Nur, was 18+ ABSCHALTET: Ein-Klick-Privat */
@@ -241,20 +292,39 @@ function az18_enforce(?array $u): void {
     static $busy = false;
     if ($busy || !$u || empty($u['id'])) return;
     if (PHP_SAPI === 'cli' && empty($GLOBALS['__az18_test'])) return;
-    if (!az18_is_adult_request()) return;
     $busy = true;
     try {
+        if (!az18_is_adult_request()) { az18_nav($u); return; }
         $GLOBALS['__az18_page'] = true;
-        $st = az18_eval($u, az18_is_activity());
+        $act = az18_is_activity();
+        $st = az18_eval($u, $act);
         if ($st['locked'] && !az18_exempt()) az18_deny();
+        if ($act && !$st['locked']) $_SESSION['az18']['a18'] = 1;
     } finally { $busy = false; }
+}
+/**
+ * Seitenaufruf einer NICHT-18+-Seite: hält die Uhr nur offen, solange in dieser Anmeldung noch keine 18+-Seite aufgerufen wurde
+ * (Inaktivität = gar keine Seite). Lag der letzte Aufruf schon länger als X zurück, sperrt az18_eval zuerst. Ohne Datenbank, außer nach
+ * mindestens 30 min Pause. Fehler stören die Seite nie (die 18+-Prüfungen selbst bleiben fail closed).
+ */
+function az18_nav(array $u): void {
+    try {
+        $uid = (int)($u['id'] ?? 0);
+        if ($uid <= 0 || az18_session_uid() !== $uid || !az18_is_activity()) return;
+        $st = &az18_state($uid);
+        if (!empty($st['lock']) || !empty($st['a18'])) return;
+        if (az18_now() - (int)$st['t'] <= AZ18_MIN * 60) { $st['t'] = az18_now(); return; }
+        az18_eval($u, true);
+    } catch (Throwable $e) { error_log('auszeit18: Seitenaufruf nicht gezählt – ' . $e->getMessage()); }
 }
 /** gemischte Seite meldet: dieser Aufruf zeigt 18+ (medien.php im NSFW-Modus) → Aktivität + Browser-Timer; gesperrt → weg */
 function az18_mark(?array $u): void {
     if (!$u || empty($u['id'])) return;
     $GLOBALS['__az18_page'] = true;
-    $st = az18_eval($u, az18_is_activity());
+    $act = az18_is_activity();
+    $st = az18_eval($u, $act);
     if ($st['locked']) az18_deny();
+    if ($act) $_SESSION['az18']['a18'] = 1;
 }
 
 // ---------------------------------------------------------------- Browser-Timer (assets/js/auszeit18.js, kein Inline-Skript)
