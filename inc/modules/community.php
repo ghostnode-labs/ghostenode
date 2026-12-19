@@ -56,11 +56,31 @@ function gc_menu_base(): array {
     ];
 }
 
+/** Adresse einer Ansicht: community.php?v=<id> (leer = Übersicht). Nur Kennungen aus gc_menu() sind gültig. */
+function gc_url(string $id = ''): string { return 'community.php' . ($id === '' ? '' : '?v=' . rawurlencode($id)); }
+
+/** Ansicht aus ?v= – nur aus der festen Menüliste, sonst '' (= Übersicht). Eintrag „modq“ nur mit dem Recht (gc_menu prüft es). */
+function gc_view_id(string $v): string {
+    if ($v === '' || !preg_match('/^[a-z0-9]{2,16}$/', $v)) return '';
+    foreach (gc_items() as $i) if ($i['id'] === $v) return $v;
+    return '';
+}
+
+/** Eintrag zu einer Kennung (aus gc_items) oder null */
+function gc_item(string $id): ?array { foreach (gc_items() as $i) if ($i['id'] === $id) return $i; return null; }
+
+/** Kachelgrößen der Übersicht je Gruppe: volle Zeilen im 4-Spalten-Raster, keine Lücken (1→xl, 2→m m, 3→s s m, 4→s s s s, mehr: Reihen zu 4 + Rest) */
+function gc_tile_sizes(int $n): array {
+    $out = [];
+    while ($n >= 4) { array_push($out, 's', 's', 's', 's'); $n -= 4; }
+    return array_merge($out, [[], ['xl'], ['m', 'm'], ['s', 's', 'm']][$n]);
+}
+
 /** Flache Liste für Direkt-Zugriff (Strg+D) und Tests; Einträge ohne passendes Recht bleiben drin (Zugriff regelt das Ziel). */
 function gc_items(): array {
     $out = [];
     foreach (gc_menu() as $gk => [$gi, $gl, $items]) foreach ($items as [$id, $ic, $l, $t, $kind, $d, $perm, $size]) {
-        $href = $kind === 'soon' ? '#s-' . $id : $t;
+        $href = gc_url($id);   // jeder Menüpunkt hat eine eigene Ansicht (kein OnePager)
         $out[] = ['id' => $id, 'group' => $gl, 'icon' => $ic, 'label' => $l, 'href' => $href, 'kind' => $kind, 'desc' => $d, 'perm' => $perm, 'to' => $t, 'size' => $size];
     }
     return $out;

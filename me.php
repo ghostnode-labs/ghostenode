@@ -226,22 +226,7 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 <button class="btn">💾 Speichern</button></form>
 
 <?php elseif ($tab === 'profile'): $pubF = me_pub_fields($d); $hasVrc = (bool)me_vrc($uid); ?>
-<form method="POST" class="me-card"><input type="hidden" name="tab" value="profile"><input type="hidden" name="action" value="profile"><h3>🌐 Öffentliches Profil (freiwillig)</h3>
-<div class="me-row"><label><input type="checkbox" name="public" value="1"<?php echo $p['public'] ? ' checked' : ''; ?>> Profil öffentlich zeigen</label></div>
-<div class="me-row"><label for="me-slug">Adresse</label><code data-no-i18n><?php echo e(me_site()); ?>/u/</code><input type="text" id="me-slug" name="slug" maxlength="24" value="<?php echo e($p['slug']); ?>" placeholder="dein-name"></div>
-<div class="me-row"><label for="me-bio">Über mich</label><textarea id="me-bio" name="bio" rows="4" maxlength="600" style="flex:1"><?php echo e($d['bio'] ?? ''); ?></textarea></div><?php if (me_bio_held($d)): ?><p class="muted small" role="status">⏳ Dein „Über mich“-Text wird kurz von einem Menschen geprüft und ist bis dahin nicht öffentlich. Grund und Stand: <a href="moderation.php">Moderations-Hinweise</a>.</p><?php endif; ?>
-<div class="me-row"><label for="me-links">Links (https, max. 4)</label><input type="text" id="me-links" name="links" value="<?php echo e(implode(' ', (array)($d['links'] ?? []))); ?>" placeholder="https://… https://…"></div>
-<?php require_once __DIR__ . '/inc/modules/signalpn.php'; $sg = sg_get($d); ?>
-<div class="me-row"><label for="me-signal">Signal (freiwillig)</label><input type="text" id="me-signal" name="signal" maxlength="200" value="<?php echo e($sg['value']); ?>" placeholder="name.42 oder https://signal.me/#eu/…" autocomplete="off" style="flex:1"></div>
-<div class="me-row"><label for="me-signal-vis">Wer sieht Signal?</label><select id="me-signal-vis" name="signal_vis"><?php foreach (SG_VIS as $k => $l) echo '<option value="' . e($k) . '"' . ($sg['vis'] === $k ? ' selected' : '') . '>' . e($l) . '</option>'; ?></select></div>
-<p class="muted small">Nur Signal-Benutzername oder -Link, <b>keine Telefonnummer</b> (Datenschutz). Nie für Gäste sichtbar. <?php echo e(SG_NOTE); ?> Die Webseite sendet nichts an Signal.</p>
-<fieldset class="me-row" style="border:0;padding:0;margin:12px 0"><legend class="muted" style="padding:0;margin-bottom:6px">Was andere sehen dürfen – jedes Feld einzeln (gilt für deine Profilseite und für Foren, die du mit deinem Konto verbindest):</legend>
-<div class="me-themes"><?php foreach (ME_PUB_FIELDS as $k => $l) echo '<label><input type="checkbox" name="pub[]" value="' . e($k) . '"' . (in_array($k, $pubF, true) ? ' checked' : '') . (!$hasVrc && in_array($k, ['vrc_name', 'vrc_link'], true) ? ' title="Erst ein VRChat-Konto in VRC Nexus Web verbinden"' : '') . '> ' . e($l) . '</label>'; ?></div></fieldset>
-<div class="me-row"><label><input type="checkbox" name="index" value="1"<?php echo !empty($d['index']) ? ' checked' : ''; ?>> 🔎 Suchmaschinen dürfen die Seite aufnehmen (sonst „noindex“)</label></div>
-<div class="me-row"><label><input type="checkbox" name="federate" value="1"<?php echo !empty($d['federate']) ? ' checked' : ''; ?>> 🛰 Auch auf Partner-Servern zeigen (Föderation – nur Name, Text und Link)</label></div>
-<button class="btn btn-gold">💾 Speichern</button>
-<?php if ($p['public'] && $p['slug']): ?> <a class="btn" href="u/<?php echo e(rawurlencode($p['slug'])); ?>" target="_blank" rel="noopener">👁 Ansehen</a><?php endif; ?>
-<p class="muted">Der Anzeigename ist immer zu sehen. Nie gezeigt werden E-Mail, 🔞-Einstellungen, Geräte oder deine Welt. Die VRChat-ID steckt nur im Link zum VRChat-Profil – den gibt es nur, wenn du ihn freigibst.</p></form>
+<?php echo me_profile_form($uid, ['tab' => 'profile', 'action' => 'profile']); ?>
 <?php $lay = me_layout($d); $layCustom = me_layout_custom($d); $layW = ['s' => 1, 'm' => 2, 'l' => 3, 'xl' => 4]; $focus = (string)($GLOBALS['me_focus'] ?? ''); ?>
 <form method="POST" class="me-card" id="layout"><input type="hidden" name="tab" value="profile"><input type="hidden" name="action" value="layout"><button class="lay-default" tabindex="-1" aria-hidden="true">Speichern</button><h3>🧩 Anordnung deiner Profilseite</h3>
 <p class="muted">Reihenfolge, Größe im 4er-Raster (S = 1 Spalte … XL = volle Breite) und welche Karten erscheinen. Karten ohne Inhalt oder ohne Freigabe oben bleiben immer verborgen; eine Lücke am Ende der letzten Reihe wird automatisch gefüllt. <?php echo $layCustom ? '' : '<b>Gerade gilt die Standard-Anordnung.</b>'; ?></p>

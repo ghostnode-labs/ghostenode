@@ -294,10 +294,10 @@ t($c4 === 400 && str_contains((string)(json_decode($b4, true)['error'] ?? ''), '
 $http('/__login?uid=' . $U['nob'], 'jn');
 [$c5] = $http('/community.php', 'jn', ['act' => 'me']);
 t($c5 === 403, 'HTTP: ohne Recht community.use → 403');
-[$c6, $b6] = $http('/community.php', 'jb');
+[$c6, $b6] = $http('/community.php?v=profile', 'jb');
 $main = (string)strstr($b6, '<div class="hs-shell"');   // Inhalt von GhostCommunity (ohne die gemeinsame Seiten-Navigation)
 t($c6 === 200 && str_contains($b6, 'data-pane="profile"') && str_contains($b6, 'assets/js/community-app.js') && $main !== '' && !preg_match('~VRChat|Nexus-Konto~', $main), 'HTTP: Seite mit Bereichen, ohne VRChat-Texte');
-[$c7, $b7] = $http('/community.php', 'jn');
+[$c7, $b7] = $http('/community.php?v=profile', 'jn');
 t($c7 === 200 && !str_contains($b7, 'data-pane=') && str_contains($b7, 'fehlt dir noch das Recht'), 'HTTP: ohne Recht keine Bereiche, Hinweis');
 
 if (is_resource($proc)) { proc_terminate($proc); proc_close($proc); }

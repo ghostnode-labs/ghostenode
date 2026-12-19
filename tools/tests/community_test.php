@@ -57,7 +57,10 @@ t(str_contains($js, 'const jump = /^#t=') && str_contains($js, 'TABS.includes(ju
 $d = gc_direct_data();
 t(count($d) === 16 && !array_diff(['id', 'g', 'i', 'l', 'h'], array_keys($d[0])), 'Direkt-Zugriff: 16 Einträge mit Gruppe, Symbol, Name, Ziel');
 t(count(array_filter($d, fn($x) => $x['h'] === '' || $x['l'] === '')) === 0, 'Direkt-Zugriff: kein leeres Ziel / Name');
-t(in_array('#s-chat', array_column($d, 'h'), true) && in_array('#lgbtqia', array_column($d, 'h'), true) && in_array('furhub.php', array_column($d, 'h'), true), 'Direkt-Zugriff: Platzhalter/LGBTQIA+ als Anker, Furry → furhub.php');
+t(in_array('community.php?v=chat', array_column($d, 'h'), true) && in_array('community.php?v=lgbtq', array_column($d, 'h'), true) && in_array('community.php?v=furry', array_column($d, 'h'), true) && !array_filter($d, fn($x) => !preg_match('~^community\.php\?v=[a-z0-9]+$~', $x['h'])), 'Direkt-Zugriff: jeder Punkt zeigt auf eine eigene Ansicht community.php?v=<id> (kein Anker mehr)');
+t(gc_view_id('profile') === 'profile' && gc_view_id('lgbtq') === 'lgbtq' && gc_view_id('') === '' && gc_view_id('nope') === '' && gc_view_id('../x') === '' && gc_view_id('modq') === '' && gc_view_id("profile\n") === '', 'gc_view_id: nur feste Kennungen, sonst Übersicht (modq ohne Recht ungültig)');
+$ts = true; foreach (range(1, 9) as $k) if (array_sum(array_map(fn($z) => ['s' => 1, 'm' => 2, 'l' => 3, 'xl' => 4][$z], gc_tile_sizes($k))) % 4 !== 0 || count(gc_tile_sizes($k)) !== $k) $ts = false;
+t($ts, 'Übersicht: Kachelgrößen füllen je Gruppe volle Zeilen (1–9 Kacheln)');
 $cj = (string)file_get_contents($root . '/assets/js/community.js');
 t(str_contains($cj, "e.key === 'd'") && str_contains($cj, 'preventDefault') && str_contains($cj, 'ArrowDown') && str_contains($cj, "'Enter'") && str_contains($cj, "'Escape'"), 'community.js: Strg+D, Pfeile, Enter, Escape');
 t(!preg_match('~\b(fetch|XMLHttpRequest|eval|innerHTML)\b~', $cj), 'community.js: keine Netzwerkaufrufe, kein eval/innerHTML');
@@ -113,19 +116,50 @@ $menuCheck = function (string $b) use ($labelsHtml): bool { foreach ($labelsHtml
 t($c === 200 && str_contains($b, 'class="hs-side"') && str_contains($b, 'id="hsTabs"') && str_contains($b, 'id="gcQ"') && str_contains($b, 'data-gc-items='), 'abgemeldet: Seite 200 mit Seitenleiste und Direkt-Zugriff');
 t($menuCheck($b), 'abgemeldet: alle 16 Menüpunkte in der Leiste');
 t(str_contains($b, 'Du bist nicht angemeldet.') && str_contains($b, 'admin.php?next=community.php'), 'abgemeldet: Hinweis + Login-Link');
-t(str_contains($b, 'id="lgbtqia"') && str_contains($b, 'https://www.regenbogenportal.de/') && str_contains($b, 'id="s-chat"') && str_contains($b, 'kommt in Etappe 5'), 'abgemeldet: LGBTQIA+-Bereich mit Hilfelinks, Platzhalter mit Etappe');
+t(!str_contains($b, 'id="lgbtqia"') && !str_contains($b, 'regenbogenportal.de') && !str_contains($b, 'id="s-chat"') && str_contains($b, 'href="community.php?v=chat"') && str_contains($b, 'kommt in Etappe 5') && str_contains($b, 'aria-current="page"'), 'Übersicht: nur Kacheln, keine langen Inhalte (kein LGBTQIA+-Text), Platzhalter mit Etappe, Übersicht markiert');
+foreach (['profile', 'following', 'saved', 'friends', 'friendlog', 'network', 'blocked', 'clubs', 'together', 'calendar', 'furry', 'lgbtq', 'rooms', 'chat', 'voice', 'albums'] as $vid) {
+    [$cv, , $bv] = $http('/community.php?v=' . $vid);
+    $own = preg_match_all('~<section class="gc-sec gc-view"~', $bv);
+    t($cv === 200 && $own === 1 && str_contains($bv, 'data-gc-id="' . $vid . '" aria-current="page"') && substr_count($bv, 'aria-current="page"') === 1 && str_contains($bv, 'class="hs-side"') && !str_contains($bv, 'id="g-ich"'), 'Ansicht ?v=' . $vid . ': genau ein Bereich, Menüpunkt markiert, Seitenleiste da');
+}
+[$cv, , $bv] = $http('/community.php?v=lgbtq');
+t(str_contains($bv, 'id="lgbtqia"') && str_contains($bv, 'https://www.regenbogenportal.de/') && !str_contains($bv, 'id="s-chat"'), 'Ansicht LGBTQIA+: Safe-Space-Regeln und Hilfelinks (nur dort)');
+[$cv, , $bv] = $http('/community.php?v=chat');
+t(str_contains($bv, 'id="s-chat"') && str_contains($bv, 'kommt in Etappe 5') && !str_contains($bv, 'regenbogenportal'), 'Ansicht Platzhalter: kurze „kommt in …“-Ansicht');
+[$cv, , $bv] = $http('/community.php?v=furry');
+t(str_contains($bv, 'href="furhub.php"') && !str_contains($bv, 'id="lgbtqia"'), 'Ansicht Furry: eigene Ansicht mit Einstieg in den Furry Hub');
+foreach (['nope', '../admin', 'modq', 'profile%0A', 'PROFILE', 'a-profile'] as $bad) {
+    [$cv, , $bv] = $http('/community.php?v=' . $bad);
+    t($cv === 200 && !str_contains($bv, 'gc-sec gc-view') && str_contains($bv, 'id="g-ich"'), 'ungültige Ansicht „' . $bad . '“ → Übersicht');
+}
 t(!preg_match('~href="[^"]*(nsfw|erp|darkroom|strip|chat18|daten18|regeln18)[^"]*"~i', $b), 'abgemeldet: kein 18+-Link im HTML');
 t(!str_contains($b, 'Community-Moderation'), 'abgemeldet: keine Moderation');
-t(substr_count($b, 'class="gc-card') >= 17 && !str_contains($b, 'data-pane=') && str_contains($b, '🔒 Anmeldung mit GhostID nötig') && str_contains($b, 'sz-xl') && str_contains($b, 'nx-masonry'), 'Raster: Karten mit sz-Klassen im Mauerwerk');
+t(substr_count($b, 'class="gc-card') === 16 && !str_contains($b, 'data-pane=') && str_contains($b, '🔒 Anmeldung nötig') && str_contains($b, 'sz-m') && str_contains($b, 'nx-masonry'), 'Raster: 16 Kacheln mit sz-Klassen im Mauerwerk, abgemeldet mit Schloss-Hinweis');
+[$cv, , $bv] = $http('/community.php?v=profile');
+t(str_contains($bv, '🔒 Anmeldung mit GhostID nötig') && str_contains($bv, 'id="webprofile"') && str_contains($bv, '🔒 Anmeldung nötig') && !str_contains($bv, 'name="gcweb"'), 'abgemeldet: Profil-Ansicht zeigt nur Hinweise, kein Formular');
 
 $logged = function (string $key, string $jar) use ($http, $U): array { $http('/__login?uid=' . $U[$key], $jar); return $http('/community.php', $jar); };
 [$c, , $b] = $logged('plain', 'j1');
 t($c === 200 && $menuCheck($b) && !str_contains($b, 'Du bist nicht angemeldet.') && str_contains($b, 'fehlt dir noch das Recht.') && !str_contains($b, 'data-pane='), 'angemeldet ohne community.use: Seite + Hinweis zum fehlenden Recht, keine Bereiche');
+[$c, , $bv] = $http('/community.php?v=profile', 'j1');
+t(!str_contains($bv, 'data-pane=') && str_contains($bv, 'name="gcweb"') && !str_contains($bv, 'assets/js/community-app.js'), 'ohne community.use: Profil-Ansicht – Webseiten-Profil bearbeitbar, kein Community-Bereich/Skript');
 [$c, , $b] = $logged('nx', 'j2');
-t($c === 200 && $menuCheck($b) && !str_contains($b, 'Du bist nicht angemeldet.') && !str_contains($b, 'fehlt dir noch das Recht') && str_contains($b, 'data-pane="profile"') && str_contains($b, 'data-pane="clubs"') && !str_contains($b, 'href="nexus.php') && str_contains($b, 'href="furhub.php"') && str_contains($b, 'assets/js/community-app.js'), 'angemeldet mit community.use (ohne VRChat): Bereiche direkt auf der Seite, keine Links nach nexus.php');
+t($c === 200 && $menuCheck($b) && !str_contains($b, 'Du bist nicht angemeldet.') && !str_contains($b, 'fehlt dir noch das Recht') && !str_contains($b, 'data-pane=') && !str_contains($b, 'href="nexus.php') && !str_contains($b, 'assets/js/community-app.js'), 'angemeldet mit community.use: Übersicht ohne Bereiche/Skripte (die laden in ihrer Ansicht), keine Links nach nexus.php');
+foreach (['profile', 'following', 'saved', 'friends', 'blocked', 'clubs', 'calendar'] as $vid) {
+    [$cv, , $bv] = $http('/community.php?v=' . $vid, 'j2');
+    t(substr_count($bv, 'data-pane="') === 1 && str_contains($bv, 'data-pane="' . $vid . '"') && str_contains($bv, 'assets/js/community-app.js') && !str_contains($bv, 'community-rooms.js'), 'Ansicht ?v=' . $vid . ' (mit Recht): nur dieser Bereich + Skript');
+}
+[$cv, , $bv] = $http('/community.php?v=rooms', 'j2');
+t(str_contains($bv, 'data-pane="rooms"') && str_contains($bv, 'assets/js/community-rooms.js') && str_contains($bv, 'assets/js/community-app.js') && substr_count($bv, 'data-pane="') === 1, 'Ansicht Chaträume: Bereich + beide Skripte');
+[$cv, , $bv] = $http('/community.php?v=voice', 'j2');
+t(str_contains($bv, 'id="voiceweb"') && str_contains($bv, 'id="s-voice"') && !str_contains($bv, 'data-pane='), 'Ansicht Sprachräume: Platzhalter + Sprachraum (Test)');
+[$cv, , $bv] = $http('/community.php?v=profile', 'j2');
+t(str_contains($bv, 'data-pane="profile"') && str_contains($bv, 'id="webprofile"') && str_contains($bv, 'name="gcweb"') && str_contains($bv, 'Community-Profil') && str_contains($bv, 'Profilseite der Webseite') && !preg_match('~VRChat|Nexus-Konto~', (string)strstr($bv, '<main')), 'Profil-Ansicht: Community-Profil und Webseiten-Profil getrennt, ohne VRChat-Felder');
 t(!str_contains($b, 'Community-Moderation') && !str_contains($b, '🔒 Anmeldung nötig'), 'angemeldet: ohne nexus.community keine Moderation, kein Schloss-Hinweis');
 [$c, , $b] = $logged('mod', 'j3');
-t($c === 200 && str_contains($b, 'href="nexus.php#t=community:mod"') && str_contains($b, 'Community-Moderation'), 'mit nexus.community: Moderations-Eintrag (vorhandenes Recht, unverändert)');
+t($c === 200 && str_contains($b, 'href="community.php?v=modq"') && str_contains($b, 'Community-Moderation'), 'mit nexus.community: Moderations-Eintrag in der Leiste (vorhandenes Recht, unverändert)');
+[$cv, , $bv] = $http('/community.php?v=modq', 'j3');
+t(str_contains($bv, 'href="nexus.php#t=community:mod"') && substr_count($bv, 'aria-current="page"') === 1, 'mit nexus.community: eigene Ansicht Moderation mit Einstieg');
 t(!preg_match('~href="[^"]*(nsfw|erp|darkroom|strip|chat18|daten18|regeln18)[^"]*"~i', $b), 'angemeldet: kein 18+-Link im HTML');
 t(isset(PERMISSIONS['community.use']), 'Recht community.use (GhostID-Zugang, docs/ghostid-zugang.md)');
 $aj = (string)file_get_contents($root . '/assets/js/community-app.js');
