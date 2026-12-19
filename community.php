@@ -26,7 +26,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if (nw_rate_over('gc|' . (int)$me['id'], 240)) { $code = 429; throw new GidError('Zu viele Anfragen – kurz warten.'); }
         if ((string)($_POST['act'] ?? '') === 'voiceweb_token') {   // 🎙 Sprachraum (Test): Einmal-Token für die Brücke (inc/modules/voiceweb.php)
             require_once __DIR__ . '/inc/modules/voiceweb.php';
-            $out = vw_issue($me);
+            $out = vw_issue($me, (int)($_POST['channel'] ?? 0));
+        } elseif ((string)($_POST['act'] ?? '') === 'voiceweb_channels') {   // Kanalbaum zur Auswahl (nur freigegebene Kanäle, nie 18+)
+            require_once __DIR__ . '/inc/modules/voiceweb.php';
+            $out = vw_channels($me);
         } else $out = gid_action($me, (string)($_POST['act'] ?? ''), $_POST);
     } catch (WaError $e) {
         $out = ['error' => $e->getMessage()]; $code = $e->status;
@@ -136,14 +139,16 @@ if ($canUse) { try { require_once __DIR__ . '/inc/modules/voiceweb.php'; $vwRead
         <?php if ($gk === 'austausch' && $canUse): ?>
           <div class="gc-card sz-xl gc-vw" id="voiceweb" tabindex="-1" aria-labelledby="vwH" data-vw="<?= $vwReady ? '1' : '0' ?>"><div class="bd">
             <h3 id="vwH"><span aria-hidden="true">🎙</span> Sprachraum (Test)</h3>
-            <p class="muted">GhostVoice im Browser – ein Kanal, Push-to-Talk. Verbindung verschlüsselt (TLS), nicht Ende-zu-Ende. Das Mikrofon wird erst beim ersten Sprechen angefragt.</p>
+            <p class="muted">GhostVoice im Browser – Kanal wählbar, Push-to-Talk. Verbindung verschlüsselt (TLS), nicht Ende-zu-Ende. Das Mikrofon wird erst beim ersten Sprechen angefragt.</p>
             <?php if (!$vwReady): ?>
             <p class="gc-go">Noch nicht eingerichtet (Server: <code>ghostnode voice web install</code>).</p>
             <?php else: ?>
+            <div class="vw-chan"><label for="vwChan">Kanal</label><select id="vwChan" aria-describedby="vwState"><option value="0">Standardkanal</option></select></div>
             <div class="vw-bar" role="group" aria-label="Sprachraum steuern">
               <button type="button" class="btn btn-gold" id="vwConnect">Verbinden</button>
               <button type="button" class="btn vw-ptt" id="vwPtt" aria-pressed="false" aria-keyshortcuts="Space" disabled>🎤 Gedrückt halten zum Sprechen</button>
-              <button type="button" class="btn" id="vwMute" aria-pressed="false" disabled>🔇 Stumm: aus</button>
+              <button type="button" class="btn" id="vwMute" aria-pressed="false" aria-keyshortcuts="M" disabled>🎙 Mikro: an</button>
+              <button type="button" class="btn" id="vwDeaf" aria-pressed="false" aria-keyshortcuts="D" disabled>🔈 Lautsprecher: an</button>
               <button type="button" class="btn" id="vwLeave" disabled>Trennen</button>
             </div>
             <p class="vw-state" id="vwState" role="status" aria-live="polite">Nicht verbunden.</p>
