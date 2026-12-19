@@ -59,9 +59,8 @@ function gx_site(): string {
     $x = mx_clean_url((string)setting('matrix_ext_site', ''));   // setzt das Root-Script (tools/matrix-oidc.php erweiterungen --seite=)
     if ($x !== '') return $x;
     $s = (string)setting('site_url', '');
-    if (preg_match('#^https://[a-z0-9.-]+$#i', rtrim($s, '/'))) return strtolower(rtrim($s, '/'));
-    $h = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
-    return preg_match('/^[a-z0-9.-]{1,200}(:[0-9]{1,5})?$/', $h) ? 'https://' . $h : '';
+    // nie aus dem Host-Kopf der Anfrage (vom Client setzbar) – sonst könnten Widget-Adressen und die Herkunftsprüfung umgebogen werden
+    return preg_match('#^https://[a-z0-9.-]+$#i', rtrim($s, '/')) ? strtolower(rtrim($s, '/')) : '';
 }
 /** Host eines eigenen Dienstes (docs/cloud) oder '' */
 function gx_service_host(string $svc): string {
@@ -71,7 +70,7 @@ function gx_service_host(string $svc): string {
 
 /** an? (Root-Script: „ghostnode matrix erweiterungen ghostextensions“ → tools/matrix-oidc.php erweiterungen) */
 function gx_enabled(): bool {
-    return setting('matrix_ext', '0') === '1' && mx_host() !== '' && gx_server_name() !== '' && gx_local_url() !== '' && gx_chat_origin() !== '';
+    return setting('matrix_ext', '0') === '1' && mx_host() !== '' && gx_server_name() !== '' && gx_local_url() !== '' && gx_chat_origin() !== '' && gx_site() !== '';
 }
 /** Grund, warum gerade nichts geht – '' = frei */
 function gx_pause_reason(): string {
