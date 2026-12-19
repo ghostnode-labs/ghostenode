@@ -490,7 +490,8 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             if (!$r['enc']) {
                 $pid = rm_pid($r);
                 $pend = $db->prepare("SELECT * FROM comm_posts WHERE room_id = ? AND status IN ('pending', 'hidden') ORDER BY id DESC LIMIT 100"); $pend->execute([$pid]); $held = nc_decorate($pend->fetchAll(PDO::FETCH_ASSOC), $who);
-                $rq = $db->prepare("SELECT r.id, r.post_id, r.reason, r.created, p.author, p.text FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE p.room_id = ? AND r.status = 'open' ORDER BY r.id LIMIT 100"); $rq->execute([$pid]); $rep = $rq->fetchAll(PDO::FETCH_ASSOC);
+                require_once __DIR__ . '/gcqueer.php'; gq_schema();
+                $rq = $db->prepare("SELECT r.id, r.post_id, r.reason, r.created, r.prio, p.author, p.text FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE p.room_id = ? AND r.status = 'open' ORDER BY r.prio DESC, r.id LIMIT 100"); $rq->execute([$pid]); $rep = $rq->fetchAll(PDO::FETCH_ASSOC);
             } else { $rq = $db->prepare("SELECT id, enc_id, author, reason, plaintext, verdict, created FROM comm_room_enc_reports WHERE room_id = ? AND status = 'open' ORDER BY id LIMIT 100"); $rq->execute([$r['id']]); $rep = $rq->fetchAll(PDO::FETCH_ASSOC); }
             $san = $db->prepare('SELECT s.vrc_id, s.mute_until, s.banned, s.note, a.display_name AS name FROM comm_srv_sanctions s LEFT JOIN nexus_accounts a ON a.vrc_id = s.vrc_id WHERE s.server_id = ? AND (s.banned = 1 OR s.mute_until > ?)'); $san->execute([$sid, time()]);
             return ['held' => $held, 'reports' => $rep, 'sanctions' => $san->fetchAll(PDO::FETCH_ASSOC), 'encrypted' => (bool)$r['enc']];

@@ -68,7 +68,7 @@ function nxweb_action_raw(int $uid, string $act, array $in): array {
         case 'nw_edit': return nc_edit($who, (int)($in['id'] ?? 0), (string)($in['text'] ?? ''));
         case 'nw_delete': return nc_delete($who, (int)($in['id'] ?? 0));
         case 'nw_react': return nc_react($who, (int)($in['id'] ?? 0), (string)($in['emoji'] ?? ''));
-        case 'nw_report': return nc_report($who, (int)($in['id'] ?? 0), (string)($in['reason'] ?? ''));
+        case 'nw_report': return nc_report($who, (int)($in['id'] ?? 0), (string)($in['reason'] ?? ''), (string)($in['category'] ?? ''));
         case 'nw_upload': return nc_upload($who, ['data' => (string)($in['data'] ?? ''), 'rating' => (string)($in['rating'] ?? 'sfw')]);
         case 'nw_profile': return ['profile' => nc_profile($who, trim((string)($in['id'] ?? '')) !== '' ? (string)$in['id'] : (string)$who['vrc_id'])];
         case 'nw_profile_save': return ['profile' => nc_profile_save($who, $J('profile')), 'msg' => 'Profil gespeichert.'];

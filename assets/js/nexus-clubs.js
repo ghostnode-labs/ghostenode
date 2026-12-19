@@ -31,7 +31,7 @@
     function card(c) {
         return '<div class="nw-card cl-card" data-club="' + esc(c.slug) + '" style="cursor:pointer' + (c.color ? ';border-left:4px solid ' + c.color : '') + '">'
             + (c.banner ? '<div class="cl-ban" style="background-image:url(\'' + encodeURI(c.banner) + '\')"></div>' : '')
-            + (c.adult ? '<span class="cl-18">🔞 18+</span> ' : '') + '<b>' + esc(c.name) + '</b> <span class="nw-muted">/' + esc(c.slug) + '</span>'
+            + (c.adult ? '<span class="cl-18">🔞 18+</span> ' : '') + (c.safe_space ? '<span class="nw-muted" title="Safe Space">🏳️‍🌈</span> ' : '') + '<b>' + esc(c.name) + '</b> <span class="nw-muted">/' + esc(c.slug) + '</span>'
             + '<div class="nw-muted">' + esc(meta.topics[c.topic] || c.topic) + ' · ' + esc(meta.langs[c.lang] || c.lang) + ' · 👥 ' + c.members + ' · 📅 ' + c.upcoming + ' · ' + esc(meta.join[c.join_mode] || '') + '</div>'
             + '<div class="nw-text" style="margin-top:6px">' + esc(c.descr.slice(0, 180)) + '</div>'
             + (c.my_role ? '<div class="nw-muted" style="margin-top:4px">' + (ROLE[c.my_role] || '') + '</div>' : '') + '</div>';
@@ -39,7 +39,7 @@
     function evCard(e, withClub) {
         const full = e.capacity && e.going >= e.capacity;
         const st = { going: '✅ angemeldet', wait: '⏳ Warteliste', maybe: '🤔 vielleicht' }[e.mine] || '';
-        return '<div class="nw-card cl-ev" data-ev="' + e.id + '"><div class="nw-row"><b>' + esc(e.title) + '</b>' + (e.status === 'cancelled' ? ' <span class="nw-muted">❌ abgesagt</span>' : '')
+        return '<div class="nw-card cl-ev" data-ev="' + e.id + '"><div class="nw-row"><b>' + esc(e.title) + '</b>' + (e.pride ? ' <span class="nw-muted">🏳️‍🌈 Pride</span>' : '') + (e.status === 'cancelled' ? ' <span class="nw-muted">❌ abgesagt</span>' : '')
             + (e.members_only ? ' <span class="nw-muted">🔒 nur Mitglieder</span>' : '') + '<span class="sp"></span><span class="nw-muted">' + dt(e.starts) + ' – ' + new Date(e.ends * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + '</span></div>'
             + (withClub && e.club ? '<div class="nw-muted">🏠 <a href="#" data-goclub="' + esc(e.club.slug) + '">' + esc(e.club.name) + '</a> · ' + esc(meta.topics[e.club.topic] || '') + ' · ' + esc(meta.langs[e.club.lang] || '') + '</div>' : '')
             + (e.plan_board ? '<div class="nw-muted">📋 <a href="' + esc(e.plan_board) + '" target="_blank" rel="noopener noreferrer">Planungs-Board öffnen ↗</a></div>' : '')
@@ -74,7 +74,7 @@
     function browse(mine) {
         const body = shell('<div class="nw-row" style="margin-bottom:10px"><input type="search" placeholder="Clubs suchen …" data-q style="flex:1;min-width:160px"><select data-topic></select><select data-lang></select></div><div class="nw-grid" data-list><span class="nw-muted">Lädt …</span></div>');
         const load = () => call('list', { mine: mine ? '1' : '', q: $('[data-q]', body).value, topic: $('[data-topic]', body).value, lang: $('[data-lang]', body).value }).then(d => {
-            meta = { topics: d.topics, langs: d.langs, join: d.join, adult_ok: !!d.adult_ok };
+            meta = { topics: d.topics, langs: d.langs, join: d.join, adult_ok: !!d.adult_ok, safe_note: d.safe_note || '' };
             const t = $('[data-topic]', body), l = $('[data-lang]', body);
             if (!t.options.length) { t.innerHTML = opts(d.topics, '', 'Alle Themen'); l.innerHTML = opts(d.langs, '', 'Alle Sprachen'); }
             const list = $('[data-list]', body);
@@ -115,13 +115,14 @@
                 + (plan && plan.ok ? '<label class="cl-wide">📋 Planungs-Board (CryptPad-Link, optional – nur für Mitglieder mit „Dokumente“ sichtbar)<input data-f="plan_board" maxlength="600" placeholder="https://…/kanban/#/…" value="' + esc(plan.board || '') + '"></label>'
                     + '<span class="nw-muted cl-wide">Der Link enthält den Zugangsschlüssel. Am besten einen Link mit Leserechten oder einen Link für bestimmte Personen teilen. Leer lassen entfernt das Board.</span>' : '')
                 + '<label class="cl-chk"><input type="checkbox" data-f="listed"' + (c.listed ? ' checked' : '') + '> im Verzeichnis und Kalender zeigen</label>'
+                + '<label class="cl-chk cl-wide"><input type="checkbox" data-f="safe_space"' + (c.safe_space ? ' checked' : '') + '> 🏳️‍🌈 Safe Space – Regeln sind Pflicht; der Club trägt das Kennzeichen und erscheint im Filter „Safe Space“. ' + esc(meta.safe_note || '') + '</label>'
                 + (meta.adult_ok || c.adult ? '<label class="cl-chk cl-wide"><input type="checkbox" data-f="adult"' + (c.adult ? ' checked' : '') + '> 🔞 18+-Club – nur für Konten mit Verified 18+ und NSFW sichtbar; Regeln sind Pflicht und werden vor dem Beitritt bestätigt</label>' : '') + '</div>'
                 + '<div class="nw-row" style="margin-top:10px"><span class="sp"></span>' + (c.id ? '<button type="button" class="btn btn-sm" data-back>Zurück</button>' : '') + '<button type="button" class="btn btn-sm btn-gold" data-save>Speichern</button></div></div>';
             const body = c.id ? $('[data-body]', box) : shell('');
             body.innerHTML = html;
             const v = k => { const el = $('[data-f="' + k + '"]', body); return !el ? undefined : el.type === 'checkbox' ? el.checked : el.value; };
             $('[data-save]', body).onclick = () => {
-                const d = { club: c.slug, name: v('name'), slug: v('slug'), topic: v('topic'), lang: v('lang'), join_mode: v('join_mode'), color: v('color'), descr: v('descr'), rules: v('rules'), banner: v('banner').trim(), listed: v('listed') ? 1 : 0, adult: v('adult') ? 1 : 0,
+                const d = { club: c.slug, name: v('name'), slug: v('slug'), topic: v('topic'), lang: v('lang'), join_mode: v('join_mode'), color: v('color'), descr: v('descr'), rules: v('rules'), banner: v('banner').trim(), listed: v('listed') ? 1 : 0, safe_space: v('safe_space') ? 1 : 0, adult: v('adult') ? 1 : 0,
                     questions: v('questions').split('\n').map(s => s.trim()).filter(Boolean) };
                 if (v('plan_board') !== undefined) d.plan_board = v('plan_board').trim();   // fehlt das Feld, bleibt das Board unverändert
                 call(c.id ? 'update' : 'create', d).then(r => { toast(r.msg); openClub(r.club.slug); }).catch(fail);
@@ -183,7 +184,7 @@
                     pane.innerHTML = (staff && t === 'events' ? '<details class="nw-card"><summary>➕ Neues Event</summary><div class="cl-form" data-evf>'
                         + '<label class="cl-wide">Titel<input data-e="title" maxlength="80"></label><label>Beginn<input type="datetime-local" data-e="starts" value="' + dIn(Math.ceil(Date.now() / 3600000 + 24) * 3600) + '"></label>'
                         + '<label>Ende<input type="datetime-local" data-e="ends"></label><label class="cl-wide">Ort (Welt / Instanz)<input data-e="place" maxlength="160"></label><label>Plätze (0 = offen)<input type="number" min="0" max="500" data-e="capacity" value="0"></label>'
-                        + '<label class="cl-chk"><input type="checkbox" data-e="members_only"> nur für Mitglieder</label>'
+                        + '<label class="cl-chk"><input type="checkbox" data-e="members_only"> nur für Mitglieder</label><label class="cl-chk"><input type="checkbox" data-e="pride"> 🏳️‍🌈 Pride-Termin</label>'
                         + (d.plan && d.plan.ok ? '<label class="cl-wide">📋 Planungs-Board (CryptPad-Link, optional)<input data-e="plan_board" maxlength="600" placeholder="https://…/kanban/#/…"></label>' : '') + '<label class="cl-wide">Beschreibung<textarea data-e="descr" rows="2" maxlength="2000"></textarea></label></div>'
                         + '<div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-evsave>Event anlegen</button></div></details>' : '')
                         + (list.length ? list.map(e => evCard(e, false) + (staff && t === 'events' ? '<div class="nw-row" style="margin:-6px 0 8px"><span class="sp"></span>' + (d.plan && d.plan.ok ? '<button type="button" class="btn btn-sm" data-evplan="' + e.id + '" data-cur="' + esc(e.plan_board || '') + '">📋 Board</button>' : '') + '<button type="button" class="btn btn-sm" data-evcancel="' + e.id + '">❌ Absagen</button></div>' : '')).join('')
@@ -191,7 +192,7 @@
                     bindEv(pane);
                     const sv = $('[data-evsave]', pane);
                     if (sv) sv.onclick = () => { const g = k => $('[data-e="' + k + '"]', pane); const ts = s => s ? Math.floor(new Date(s).getTime() / 1000) : 0;
-                        call('event_save', Object.assign({ club: slug, title: g('title').value, starts: ts(g('starts').value), ends: ts(g('ends').value), place: g('place').value, capacity: +g('capacity').value || 0, members_only: g('members_only').checked ? 1 : 0, descr: g('descr').value }, g('plan_board') ? { plan_board: g('plan_board').value.trim() } : {}))
+                        call('event_save', Object.assign({ club: slug, title: g('title').value, starts: ts(g('starts').value), ends: ts(g('ends').value), place: g('place').value, capacity: +g('capacity').value || 0, members_only: g('members_only').checked ? 1 : 0, pride: g('pride').checked ? 1 : 0, descr: g('descr').value }, g('plan_board') ? { plan_board: g('plan_board').value.trim() } : {}))
                             .then(r => { toast(r.msg); reload(); }).catch(fail); };
                     $$('[data-evplan]', pane).forEach(b => b.onclick = () => { const v = prompt('Link zum Planungs-Board (CryptPad). Am besten ein Link mit Leserechten. Leer = entfernen:', b.dataset.cur || ''); if (v === null) return;
                         call('event_plan', { id: +b.dataset.evplan, plan_board: v.trim() }).then(r => { toast(r.msg); reload(); }).catch(fail); });

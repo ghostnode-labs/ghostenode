@@ -41,7 +41,17 @@ function cl_schema(): void {
     ");
     set_setting('clubs_schema', '1');
 }
-function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); return nc_db(); }
+function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); require_once __DIR__ . '/gcqueer.php'; gq_schema(); cl_con_schema(); return nc_db(); }
+/** GhostCommunity Furry: Tag „Con“ an Events (club_events.con, additiv, idempotent). Clubs tragen das Thema „furry“ schon in clubs.topic. */
+function cl_con_schema(): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    if (setting('clubs_con', '0') === '1') return;
+    $db = nc_db();
+    if (!in_array('con', db_columns($db, 'club_events'), true)) $db->exec('ALTER TABLE club_events ADD COLUMN con INTEGER NOT NULL DEFAULT 0');
+    set_setting('clubs_con', '1');
+}
 function cl_need_ok(array $who): void { $s = nc_sanction($who['vrc_id']); if (!empty($s['banned']) || (int)($s['mute_until'] ?? 0) > time()) throw new NcError('Dein Konto ist für die Community gerade gesperrt.'); }
 function cl_get(string $key): array {
     $st = cl_db()->prepare(ctype_digit($key) ? 'SELECT * FROM clubs WHERE id = ? AND status = \'active\'' : 'SELECT * FROM clubs WHERE slug = ? AND status = \'active\'');
@@ -68,7 +78,7 @@ function cl_pub(array $c, ?array $who = null): array {
     $next = $db->prepare("SELECT COUNT(*) FROM club_events WHERE club_id = ? AND status = 'active' AND ends > ?"); $next->execute([$c['id'], time()]);
     return ['id' => (int)$c['id'], 'slug' => $c['slug'], 'name' => $c['name'], 'descr' => $c['descr'], 'rules' => $c['rules'], 'lang' => $c['lang'], 'topic' => $c['topic'], 'join_mode' => $c['join_mode'],
         'questions' => json_decode($c['questions'], true) ?: [], 'banner' => $c['banner'], 'color' => $c['color'], 'listed' => (bool)$c['listed'], 'members' => (int)$n->fetchColumn(),
-        'upcoming' => (int)$next->fetchColumn(), 'created' => (int)$c['created'], 'my_role' => $who ? cl_role($c, $who) : '', 'adult' => !empty($c['adult'])];
+        'upcoming' => (int)$next->fetchColumn(), 'created' => (int)$c['created'], 'my_role' => $who ? cl_role($c, $who) : '', 'adult' => !empty($c['adult']), 'safe_space' => !empty($c['safe_space'])];
 }
 function cl_clean(array $in, bool $new): array {
     $name = nc_cut((string)($in['name'] ?? ''), 60);
@@ -81,7 +91,8 @@ function cl_clean(array $in, bool $new): array {
     $d = ['name' => $name, 'descr' => nc_cut((string)($in['descr'] ?? ''), 2000), 'rules' => nc_cut((string)($in['rules'] ?? ''), 3000),
         'lang' => isset(CL_LANGS[$in['lang'] ?? '']) ? $in['lang'] : 'de', 'topic' => isset(CL_TOPICS[$in['topic'] ?? '']) ? $in['topic'] : 'allgemein',
         'join_mode' => isset(CL_JOIN[$in['join_mode'] ?? '']) ? $in['join_mode'] : 'open', 'questions' => json_encode($q, JSON_UNESCAPED_UNICODE), 'banner' => $banner,
-        'color' => preg_match('/^#[0-9a-f]{6}$/i', $color) ? strtolower($color) : '', 'listed' => !isset($in['listed']) || !empty($in['listed']) ? 1 : 0];
+        'color' => preg_match('/^#[0-9a-f]{6}$/i', $color) ? strtolower($color) : '', 'listed' => !isset($in['listed']) || !empty($in['listed']) ? 1 : 0, 'safe_space' => !empty($in['safe_space']) ? 1 : 0];
+    if ($d['safe_space'] && mb_strlen($d['rules']) < 10) throw new NcError('Safe Space braucht ausgeschriebene Regeln (mindestens 10 Zeichen).');
     if ($new) {
         $slug = strtolower(trim((string)($in['slug'] ?? '')));
         if (!preg_match('/^[a-z0-9][a-z0-9-]{2,31}$/', $slug)) throw new NcError('Adresse: 3–32 Zeichen, nur a–z, 0–9 und -.');
@@ -98,8 +109,8 @@ function cl_create(array $who, array $in): array {
     $adult = ad_club_flag($who, $in, $d, null);
     $ex = $db->prepare('SELECT 1 FROM clubs WHERE slug = ?'); $ex->execute([$d['slug']]);
     if ($ex->fetch()) throw new NcError('Diese Adresse ist schon vergeben.');
-    $db->prepare('INSERT INTO clubs (slug, name, descr, rules, lang, topic, join_mode, questions, banner, color, listed, owner, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        ->execute([$d['slug'], $d['name'], $d['descr'], $d['rules'], $d['lang'], $d['topic'], $d['join_mode'], $d['questions'], $d['banner'], $d['color'], $d['listed'], $who['vrc_id'], time()]);
+    $db->prepare('INSERT INTO clubs (slug, name, descr, rules, lang, topic, join_mode, questions, banner, color, listed, owner, created, safe_space) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$d['slug'], $d['name'], $d['descr'], $d['rules'], $d['lang'], $d['topic'], $d['join_mode'], $d['questions'], $d['banner'], $d['color'], $d['listed'], $who['vrc_id'], time(), $d['safe_space']]);
     $id = (int)$db->lastInsertId();
     if ($adult) $db->prepare('UPDATE clubs SET adult = 1 WHERE id = ?')->execute([$id]);
     $db->prepare("INSERT INTO club_members (club_id, vrc_id, role, status, joined) VALUES (?, ?, 'owner', 'active', ?)")->execute([$id, $who['vrc_id'], time()]);
@@ -111,8 +122,8 @@ function cl_update(array $who, string $key, array $in): array {
     $d = cl_clean($in + $old, false); // fehlende Felder behalten ihren alten Wert
     $adult = ad_club_flag($who, $in, $d, $c);
     $plan = plan_prepare($c, $who, $in);   // prüft vor jeder Änderung (null = Feld fehlt → unverändert)
-    cl_db()->prepare('UPDATE clubs SET name=?, descr=?, rules=?, lang=?, topic=?, join_mode=?, questions=?, banner=?, color=?, listed=? WHERE id = ?')
-        ->execute([$d['name'], $d['descr'], $d['rules'], $d['lang'], $d['topic'], $d['join_mode'], $d['questions'], $d['banner'], $d['color'], $d['listed'], $c['id']]);
+    cl_db()->prepare('UPDATE clubs SET name=?, descr=?, rules=?, lang=?, topic=?, join_mode=?, questions=?, banner=?, color=?, listed=?, safe_space=? WHERE id = ?')
+        ->execute([$d['name'], $d['descr'], $d['rules'], $d['lang'], $d['topic'], $d['join_mode'], $d['questions'], $d['banner'], $d['color'], $d['listed'], $d['safe_space'], $c['id']]);
     cl_db()->prepare('UPDATE clubs SET adult = ? WHERE id = ?')->execute([$adult, $c['id']]);
     plan_store_club($c, $who, $plan);
     return ['club' => cl_pub(cl_get((string)$c['id']), $who), 'msg' => 'Gespeichert.'];
@@ -123,9 +134,10 @@ function cl_list(array $who, array $opt): array {
     else $sql .= ' AND listed = 1';
     if (isset(CL_TOPICS[$opt['topic'] ?? ''])) { $sql .= ' AND topic = ?'; $args[] = $opt['topic']; }
     if (isset(CL_LANGS[$opt['lang'] ?? ''])) { $sql .= ' AND lang = ?'; $args[] = $opt['lang']; }
+    if (!empty($opt['safe'])) $sql .= ' AND safe_space = 1';   // 🏳️‍🌈 Filter „Safe Space“
     if (($q = trim((string)($opt['q'] ?? ''))) !== '') { $sql .= ' AND (name LIKE ? OR descr LIKE ?)'; $args[] = '%' . $q . '%'; $args[] = '%' . $q . '%'; }
     $st = cl_db()->prepare($sql . ' ORDER BY id DESC LIMIT 100'); $st->execute($args);
-    return ['items' => array_map(fn($c) => cl_pub($c, $who), $st->fetchAll(PDO::FETCH_ASSOC)), 'topics' => CL_TOPICS, 'langs' => CL_LANGS, 'join' => CL_JOIN, 'adult_ok' => ad_ok()];
+    return ['items' => array_map(fn($c) => cl_pub($c, $who), $st->fetchAll(PDO::FETCH_ASSOC)), 'topics' => CL_TOPICS, 'langs' => CL_LANGS, 'join' => CL_JOIN, 'adult_ok' => ad_ok(), 'safe_note' => GQ_SAFE_NOTE];
 }
 function cl_view(array $who, string $key): array {
     $c = cl_get($key); $role = cl_role($c, $who); $mem = in_array($role, ['owner', 'mod', 'member', 'site_mod'], true);
@@ -250,7 +262,9 @@ function cl_event_save(array $who, string $key, array $in): array {
     if ($id) { $chk = $db->prepare('SELECT 1 FROM club_events WHERE id = ? AND club_id = ?'); $chk->execute([$id, $c['id']]); if (!$chk->fetch()) throw new NcError('Event nicht gefunden.');
         $db->prepare('UPDATE club_events SET title=?, descr=?, starts=?, ends=?, place=?, capacity=?, members_only=? WHERE id = ?')->execute(array_merge($d, [$id])); cl_promote($id); }
     else { $db->prepare('INSERT INTO club_events (title, descr, starts, ends, place, capacity, members_only, club_id, created_by, created) VALUES (?,?,?,?,?,?,?,?,?,?)')->execute(array_merge($d, [$c['id'], $who['vrc_id'], time()])); $id = (int)$db->lastInsertId(); }
+    if (array_key_exists('pride', $in)) $db->prepare('UPDATE club_events SET pride = ? WHERE id = ?')->execute([!empty($in['pride']) ? 1 : 0, $id]);   // 🏳️‍🌈 Kategorie „Pride“ (fehlt das Feld → unverändert)
     plan_store_event($c, $who, $id, $plan);
+    if (array_key_exists('con', $in)) $db->prepare('UPDATE club_events SET con = ? WHERE id = ?')->execute([!empty($in['con']) && $in['con'] !== '0' ? 1 : 0, $id]);   // Tag „Con“ (nur wenn mitgeschickt)
     return ['msg' => '📅 Event gespeichert.', 'id' => $id];
 }
 function cl_event_cancel(array $who, int $id): array {
@@ -289,7 +303,7 @@ function cl_event_pub(array $e, ?array $who, ?array $club = null): array {
     $n = cl_counts((int)$e['id']); $mine = '';
     if ($who) { $st = cl_db()->prepare('SELECT status FROM club_rsvp WHERE event_id = ? AND vrc_id = ?'); $st->execute([$e['id'], $who['vrc_id']]); $mine = (string)$st->fetchColumn(); }
     $o = ['id' => (int)$e['id'], 'club_id' => (int)$e['club_id'], 'title' => $e['title'], 'descr' => $e['descr'], 'starts' => (int)$e['starts'], 'ends' => (int)$e['ends'], 'place' => $e['place'],
-        'capacity' => (int)$e['capacity'], 'members_only' => (bool)$e['members_only'], 'status' => $e['status'], 'going' => $n['going'], 'wait' => $n['wait'], 'maybe' => $n['maybe'], 'mine' => $mine];
+        'capacity' => (int)$e['capacity'], 'members_only' => (bool)$e['members_only'], 'status' => $e['status'], 'pride' => !empty($e['pride']), 'con' => !empty($e['con']), 'going' => $n['going'], 'wait' => $n['wait'], 'maybe' => $n['maybe'], 'mine' => $mine];
     if ($club) $o += ['club' => ['slug' => $club['slug'], 'name' => $club['name'], 'lang' => $club['lang'], 'topic' => $club['topic'], 'color' => $club['color']]];
     return $o;
 }
@@ -304,6 +318,9 @@ function cl_calendar(?array $who, array $f): array {
     if (!$who) $sql .= ' AND e.members_only = 0'; else { $sql .= " AND (e.members_only = 0 OR e.club_id IN (SELECT club_id FROM club_members WHERE vrc_id = ? AND status = 'active'))"; $args[] = $who['vrc_id']; }
     if (isset(CL_LANGS[$f['lang'] ?? ''])) { $sql .= ' AND c.lang = ?'; $args[] = $f['lang']; }
     if (isset(CL_TOPICS[$f['topic'] ?? ''])) { $sql .= ' AND c.topic = ?'; $args[] = $f['topic']; }
+    if (!empty($f['pride'])) $sql .= ' AND e.pride = 1';   // 🏳️‍🌈 Filter „Pride“
+    if (!empty($f['safe'])) $sql .= ' AND c.safe_space = 1';
+    if (!empty($f['con']) && $f['con'] !== '0') $sql .= ' AND e.con = 1';   // Filter „nur Cons“
     $st = cl_db()->prepare($sql . ' ORDER BY e.starts LIMIT 200'); $st->execute($args);
     $out = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {

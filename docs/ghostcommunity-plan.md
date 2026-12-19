@@ -164,4 +164,13 @@ Die Community-Funktionen bekommen eigene Bereiche (jugendfrei, 18+ bleibt in Gho
   Löschung jederzeit; Melden/Blockieren mit Vorrang für Hass gegen Furry/queere Menschen; Moderation per AutoMod-Liste.
 - Seitenleiste: neue Gruppe „Communities“ (🐾 Furry, 🏳️‍🌈 LGBTQIA+) unter „Gruppen & Events“.
 
+**Stand LGBTQIA+ Etappe 2 (2026-12-19):** `inc/modules/gcqueer.php` – freiwillige Felder Pronomen/Identität in eigenen Tabellen
+(`gc_queer`, `gc_queer_log`), nur nach ausdrücklicher, protokollierter Einwilligung (Art. 9 DSGVO), Widerruf löscht sofort, Sichtbarkeit je Feld
+(privat/Freunde/alle Angemeldeten), nur über die Aktion `queer_view` der angemeldeten Community (nie Profil/Suche/API/Föderation/Bot),
+Export (`me_export`) und Kontolöschung (`gid_forget_user`) enthalten sie. Safe-Space-Kennzeichen (`clubs.safe_space`, Regeln Pflicht) mit Filter in
+der Club-Liste, Tag „Pride“ (`club_events.pride`) mit Filter im Kalender, Melde-Vorrang (`comm_reports.prio`, Grund „Hass gegen queere oder
+Furry-Menschen“ steht in der Moderations-Warteschlange und in der Raum-Moderation oben). Schema lazy-idempotent wie Clubs (`setting gcq_schema`),
+keine neue Migrationsnummer. Das alte, öffentliche Profilfeld „Pronomen“ im GhostProfile bleibt unverändert (bewusst öffentlich); offen: ob es
+langfristig durch das neue Feld ersetzt wird.
+
 > **Entscheidung Besitzerin (2026-12-18):** Der Web-Sprachdienst (`ghostvoice-bridge`, Dienst `ghostnode-voiceweb`) läuft auf dem **jetzigen Server** als eigener Dienst mit eigener Subdomain/WSS-Pfad – kein zweiter Host. Das Root-Skript soll einen späteren Umzug auf einen zweiten Host trotzdem erlauben (Ziel-Adresse als Einstellung).

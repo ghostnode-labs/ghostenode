@@ -44,7 +44,7 @@ function gc_menu_base(): array {
             ['calendar',  '🗓️', 'Event-Kalender',  '#a-calendar', 'app',  'Termine der Clubs mit Zu- und Absage.', 'community.use', 'xl'],
         ]],
         'communities' => ['🌈', 'Communities', [
-            ['furry', '🐾', 'Furry',     'furhub.php',  'reuse', 'Fursona, Spiele, Cons und Links im Furry Hub.', '', 'm'],
+            ['furry', '🐾', 'Furry',     'furhub.php',  'reuse', 'Fursona mit Sichtbarkeit, Fursona-Suche, Furry-Clubs, Cons und der Furry Hub.', '', 'm'],
             ['lgbtq', '🏳️‍🌈', 'LGBTQIA+', '#lgbtqia',    'here',  'Safe Space, Hilfe- und Beratungslinks.', '', 'm'],
         ]],
         'austausch' => ['💬', 'Austausch', [

@@ -124,6 +124,7 @@ foreach (['profile', 'following', 'saved', 'friends', 'friendlog', 'network', 'b
 }
 [$cv, , $bv] = $http('/community.php?v=lgbtq');
 t(str_contains($bv, 'id="lgbtqia"') && str_contains($bv, 'https://www.regenbogenportal.de/') && !str_contains($bv, 'id="s-chat"'), 'Ansicht LGBTQIA+: Safe-Space-Regeln und Hilfelinks (nur dort)');
+t(str_contains($bv, 'Hass gegen queere oder Furry-Menschen') && str_contains($bv, 'v=clubs&amp;safe=1') && str_contains($bv, 'v=calendar&amp;pride=1') && !str_contains($bv, 'kommen in späteren Etappen') && !str_contains($bv, 'data-pane="queer"') && str_contains($bv, 'Art. 9 DSGVO'), 'Ansicht LGBTQIA+ (abgemeldet): aktuelle Hinweise, Filter-Links, kein Formular, keine Angaben');
 [$cv, , $bv] = $http('/community.php?v=chat');
 t(str_contains($bv, 'id="s-chat"') && str_contains($bv, 'kommt in Etappe 5') && !str_contains($bv, 'regenbogenportal'), 'Ansicht Platzhalter: kurze „kommt in …“-Ansicht');
 [$cv, , $bv] = $http('/community.php?v=furry');
