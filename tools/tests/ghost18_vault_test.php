@@ -83,7 +83,7 @@ t(g18v_blob_problem('limits', $blk(120, 10)) !== '' && g18v_blob_problem('limits
 t(g18v_blob_problem('limits', base64_encode('NXS2' . chr(17) . chr(8) . chr(1) . random_bytes(20))) !== '', 'zu kurz (ohne IV/Tag) → abgelehnt');
 t(g18v_blob_problem('limits', base64_encode('XXS2' . chr(17) . chr(8) . chr(1) . random_bytes(80))) !== '', 'fremdes Format → abgelehnt');
 t(g18v_blob_problem('limits', $blk(65536)) === 'Der Block ist zu groß.' && g18v_blob_problem('fantasy', $blk(65536)) === '' && g18v_blob_problem('fantasy', $blk(262144)) !== '', 'Größen-Grenze je Bereich');
-t(g18v_blob_problem('kinks', $blk()) !== '' && g18v_reason(null, 'kinks') === 'unbekannt', 'nur bekannte Bereiche (E2: limits, fantasy, block, trust)');
+t(g18v_blob_problem('xyz', $blk()) !== '' && g18v_reason(null, 'xyz') === 'unbekannt', 'nur bekannte Bereiche (E2 + E3: limits, fantasy, block, trust, kinks, keys, collection)');
 t(g18v_blob_problem('limits', $blk() . "\n") !== '' && g18v_blob_problem('limits', '') !== '', 'kein Base64 mit Fremdzeichen, nicht leer');
 
 // ---------- Tor ----------
@@ -117,15 +117,15 @@ $r = g18v_put($uA, 'block', 5, $blk());
 t(!$r['ok'] && $r['conflict'] && $r['ver'] === 0, 'Version zu einem fehlenden Block → Konflikt (Version 0)');
 t(throws(fn() => g18v_put($uA, 'limits', 2, base64_encode('{"a":1}'))) && g18v_get($uA, 'limits')['ver'] === 2, 'Klartext über die Schnittstelle → abgelehnt, nichts gespeichert');
 t(throws(fn() => g18v_put($uA, 'limits', -1, $blk())), 'negative Version → abgelehnt');
-t(throws(fn() => g18v_put($uA, 'kinks', 0, $blk())) && g18v_row($A, 'kinks') === null, 'unbekannter Bereich wird nie gespeichert');
+t(throws(fn() => g18v_put($uA, 'xyz', 0, $blk())) && g18v_row($A, 'xyz') === null, 'unbekannter Bereich wird nie gespeichert');
 t(g18v_put($uA, 'block', 0, $blk(), "<b>PC</b>\n")['ok'] && g18v_row($A, 'block')['device'] === 'bPCb', 'Gerätename bereinigt');
 $fb = $blk(500); $tb = $blk(300); t(g18v_put($uA, 'fantasy', 0, $fb)['ok'] && g18v_put($uA, 'trust', 0, $tb)['ok'], 'Fantasien + Vertrauen gespeichert');
 // Review E2: ohne (Web-)Einwilligung einer Funktion verlässt deren Block den Server auch nicht zum Passwort-Abgleich (z. B. später nur in der App eingewilligt)
 $db->prepare('DELETE FROM g18_consent WHERE user_id = ? AND feature IN (?, ?)')->execute([$A, 'fantasie', 'vertrauen']);
 $pr = [g18v_probe($uA, 'limits'), g18v_probe($uA, 'block')];
-t(!in_array($fb, $pr, true) && !in_array($tb, $pr, true) && $pr[0] !== '' && g18v_probe($uA, 'kinks') !== $tb, 'Passwort-Abgleich: nie ein Block einer Funktion ohne Einwilligung');
+t(!in_array($fb, $pr, true) && !in_array($tb, $pr, true) && $pr[0] !== '' && g18v_probe($uA, 'xyz') !== $tb, 'Passwort-Abgleich: nie ein Block einer Funktion ohne Einwilligung');
 g18_consent_set($uA, 'fantasie', true); g18_consent_set($uA, 'vertrauen', true);
-t(g18v_probe($uA, 'kinks') !== '' && strlen(g18v_probe($uA, 'fantasy')) < strlen($fb), 'Passwort-Abgleich: kürzester ANDERER eigener Block');
+t(g18v_probe($uA, 'xyz') !== '' && strlen(g18v_probe($uA, 'fantasy')) < strlen($fb), 'Passwort-Abgleich: kürzester ANDERER eigener Block');
 $uB = $as($B); g18_optin_set($uB, true, true);
 t(g18v_get($uB, 'limits')['data'] === '' && g18v_probe($uB, 'limits') === '', 'anderes Konto sieht nie fremde Blöcke');
 g18v_put($uB, 'limits', 0, $blk());

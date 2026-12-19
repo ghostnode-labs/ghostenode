@@ -116,7 +116,9 @@ function g18k_denied(string $text): bool {
             if ($wc === '') continue;
             if (str_contains($compact, $wc) || str_contains($single, $ws)) return true;
         }
-        $words = ' ' . $sp . ' ';
+        // einzeln gesperrte Buchstaben („r a p e“) zu einem Wort zusammenziehen
+        $joined = preg_replace_callback('/(?:\b[a-z]\b ?){3,}/', fn($m) => str_replace(' ', '', $m[0]) . ' ', $sp) ?? '';
+        $words = ' ' . $sp . ' ' . trim($joined) . ' ';
         foreach (G18K_DENY_WORD as $w) {
             [$ww] = g18k_norm($w);
             if ($ww !== '' && str_contains($words, ' ' . $ww . ' ')) return true;
