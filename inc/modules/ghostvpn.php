@@ -18,11 +18,15 @@
  *     normale Admins (roles_is_superuser → false, roles_rank ohne SuperAdmin). Gilt nur für Web-Anfragen der angemeldeten Person, nie für
  *     root/Cron/Abgleiche, nie für oauth.php (Anmeldungen bei Diensten – GhostServers/Pelican-Admin bleibt unberührt, Besitzerin:
  *     „Pelican admin nicht“). Die Besitzerin ist nie betroffen (Freifahrtschein).
- *  2. Zweiter Faktor beim Step-up der Zentrale (sv_stepup): Passwort + eigener VPN-Peer statt Code/Passkey. AUSNAHMEN (bleiben Passwort + echte
- *     2FA, sv_stepup_ok($u, true)): RootAdmin/SuperAdmin vergeben/entziehen, VPN-Geräte entziehen und Wand-Schalter, 2FA-Einstellungen und der
- *     feste Boden (TWOFA_HARD_FLOOR: twofa_fresh_ok – phpMyAdmin, Backups; Zugänge/Cloud-Ziele, Dienste, Admin-Geräte). Manuelle 18+/18++-Vergabe:
- *     Passwort + 2FA ODER eigener VPN-Peer (adult_stepup_require, Besitzerin 2026-12-18 – die einzige ausdrücklich erlaubte Stelle im festen Boden).
- *     Der Login selbst bleibt unverändert.
+ *  2. Zweiter Faktor im Admin (#115, Besitzerin 2026-12-18: „Generell wo 2FA im Admin ist, soll via VPN übersprungen werden.“): überall, wo die
+ *     Zentrale Passwort + 2FA verlangt (sv_stepup/sv_stepup_ok, twofa_fresh_ok/twofa_floor_reason – auch der feste Boden: phpMyAdmin, Backups,
+ *     Zugänge/Cloud-Ziele, Dienste, Admin-Geräte, 18+/18++-Vergabe), ersetzt das eigene VPN-Gerät den Code; das Passwort
+ *     bleibt. EINE Stelle: vpn_2fa_peer()/vpn_counts_as_2fa(). AUSNAHMEN (VPN_2FA_AUSNAHMEN, bleiben Passwort + echte 2FA): 2FA-Einstellungen
+ *     (inkl. 2FA-Hebel der Rollen, 2FA-Beweis der Anmeldung), GhostVPN selbst (Wand senken, Modus herunterstufen, Geräte anderer Konten) und
+ *     RootAdmin ernennen/entfernen sowie SuperAdmin vergeben/entziehen (Besitzerin 2026-12-19: „2FA bleibt Pflicht – via Terminal frei“:
+ *     ghostnode rootadmin … / ghostnode superadmin … als root ohne 2FA, Konsolenzugang = Besitz).
+ *     🔞-Räume nach Not-Aus freigeben: nur die Besitzerin, nur über ihr eigenes Gerät, dann ohne weitere Abfrage. Der Login selbst bleibt
+ *     unverändert; die Admin-App (Edge/Admin-API, Dienst-Konten) bleibt ohne Wand.
  *  3. Notfall „🛡 VPN-Wand ausschalten (3FA)“: ohne VPN nur die Besitzerin mit Passwort + TOTP + dritter Faktor (heute: Einmal-Notfallcode von
  *     der Konsole; vorbereitet: Passkey/Sicherheitsschlüssel mit Prüfung am Gerät, vpn_third_factor). Höchstens VPN_RATE_MAX Versuche je Stunde,
  *     danach 1 h gesperrt; jede Nutzung im Audit und per Mail an die Besitzerin; die Wand geht nach vpn_wand_stunden (Standard 24) wieder an.
@@ -39,6 +43,10 @@ const VPN_RATE_WINDOW = 3600;
 const VPN_PEER_NAME_RX = '/^[a-z0-9][a-z0-9-]{0,31}$/';
 if (!defined('VPN_JSON')) define('VPN_JSON', '/var/lib/ghostnode/vpn.json');                 // Tests lenken auf einen Wegwerf-Ordner um
 if (!defined('VPN_SPOOL')) define('VPN_SPOOL', '/var/lib/ghostnode/vpn-entzug');             // Anstoß für den Root-Abgleich (Inhalt egal)
+// Nachweis „Anfrage kam über das öffentliche nginx“ (Härtung 2026-12-18): 64 Hex-Zeichen, vom Root-Script einmal zufällig erzeugt
+// (root:<Web-Benutzer> 0640). nginx setzt in jedem Weg zur Webseite den Kopf X-GN-Front mit diesem Wert und überschreibt dabei einen vom Browser
+// gesendeten gleichnamigen Kopf. Nie in Git, Datenbank, Protokoll, argv oder HTML.
+if (!defined('VPN_FRONT_FILE')) define('VPN_FRONT_FILE', '/etc/ghostnode/front.key');      // Tests lenken auf einen Wegwerf-Ordner um
 
 class VpnError extends RuntimeException {}
 
@@ -72,16 +80,46 @@ function vpn_in_range(string $ip): bool {
     return $ip !== '' && (vpn_cidr_has(VPN_NET4, $ip) || vpn_cidr_has(VPN_NET6, $ip));
 }
 /**
+ * Geheimnis „über nginx gekommen“ aus VPN_FRONT_FILE oder '' (fehlt, kaputt, falsche Rechte → '' = fail closed: keine Anfrage zählt als VPN).
+ * Nur root darf die Datei schreiben, niemand außer root/Web-Gruppe lesen (Tests: VPN_JSON_TRUST_TEST überspringt die Rechte-Prüfung).
+ */
+function vpn_front_secret(bool $reset = false): string {
+    static $memo = null;
+    if ($reset || !empty($GLOBALS['__vpn_nomemo'])) $memo = null;
+    if ($memo !== null) return $memo;
+    $memo = '';
+    $f = VPN_FRONT_FILE;
+    if (!@is_file($f) || @is_link($f)) return '';
+    if (!defined('VPN_JSON_TRUST_TEST')) {
+        $st = @stat($f);
+        if (!$st || (int)$st['uid'] !== 0 || ((int)$st['mode'] & 0027)) return '';   // root-eigen, Gruppe nur lesen, Rest nichts
+    }
+    $s = trim((string)@file_get_contents($f, false, null, 0, 256));
+    return $memo = preg_match('/^[0-9a-f]{64}$/D', $s) ? $s : '';
+}
+/** ist der Nachweis am Server eingerichtet? (sonst: „ghostnode update“ ausführen) */
+function vpn_front_ready(): bool { return vpn_front_secret() !== ''; }
+/** kam DIESE Anfrage nachweislich über das öffentliche nginx? (Kopf X-GN-Front = Geheimnis, Vergleich in konstanter Zeit) */
+function vpn_front_ok(): bool {
+    $s = vpn_front_secret();
+    $h = $_SERVER['HTTP_X_GN_FRONT'] ?? null;
+    return $s !== '' && is_string($h) && hash_equals($s, $h);
+}
+/**
  * Quell-Adresse der Anfrage – NUR REMOTE_ADDR (client_ip()); Köpfe wie X-Forwarded-For/X-Real-IP liefern hier nie eine Adresse.
  * Prüfung 2026-12-18 (nur einschränkend): hinter nginx setzt Apache mod_remoteip REMOTE_ADDR aus X-Forwarded-For und geht dabei über den
  * vertrauenswürdigen Proxy 127.0.0.1 HINWEG weiter nach links. Eine Anfrage vom Server selbst (127.0.0.1 → nginx) mit eigenem
  * „X-Forwarded-For: 10.77.0.x“ käme so als VPN-Adresse an. nginx überschreibt X-Real-IP immer mit seiner echten Gegenstelle – weicht ein
  * vorhandener X-Real-IP von REMOTE_ADDR ab, gilt die Anfrage nicht als VPN (''), sie wird dadurch nie „mehr“ VPN.
+ * Härtung 2026-12-18: ein Prozess auf dem Server kann Apache (127.0.0.1:BACKEND_PORT) auch DIREKT ansprechen und X-Forwarded-For + X-Real-IP
+ * selbst setzen. Eine Adresse im VPN-Bereich zählt deshalb nur, wenn die Anfrage nachweislich über nginx kam (vpn_front_ok) UND nginx' X-Real-IP
+ * vorhanden ist und zu REMOTE_ADDR passt. Fehlt der Nachweis am Server (alter Stand), zählt keine Anfrage als VPN (fail closed).
  */
 function vpn_request_ip(): string {
     $ip = vpn_ip_norm(function_exists('client_ip') ? client_ip() : (string)($_SERVER['REMOTE_ADDR'] ?? ''));
-    $real = $_SERVER['HTTP_X_REAL_IP'] ?? null;   // einzige gelesene Kopfzeile – nur zum Ablehnen
+    $real = $_SERVER['HTTP_X_REAL_IP'] ?? null;   // nur zum Ablehnen
     if ($ip !== '' && $real !== null && vpn_ip_norm((string)$real) !== $ip) return '';
+    if ($ip !== '' && vpn_in_range($ip) && ($real === null || !vpn_front_ok())) return '';   // VPN-Adresse ohne Weg über nginx → nie VPN
     return $ip;
 }
 
@@ -158,6 +196,41 @@ function vpn_peers_of(int $uid): array {
     return $s ? array_values(array_filter($s['peers'], fn($p) => $p['konto_id'] === $uid && !isset($rev[$p['pub']]))) : [];
 }
 
+// ---------------------------------------------------------------- GhostVPN als zweiter Faktor im Admin (#115, Besitzerin 2026-12-18)
+/**
+ * „Generell wo 2FA im Admin ist, soll via VPN übersprungen werden.“ EINE Stelle für die Entscheidung: kommt die Anfrage über das EIGENE, aktive,
+ * nicht entzogene GhostVPN-Gerät dieses Kontos (Quell-IP = REMOTE_ADDR im VPN-Bereich UND Peer gehört genau diesem Konto), ersetzt das den
+ * 2FA-Code (Besitz) – das Passwort bleibt, wo es verlangt wird (Wissen + Besitz). Nie im CLI-Kontext, nie in „Ansicht als Rolle“, nie für
+ * inaktive Konten. Bereiche ($scope) in VPN_2FA_AUSNAHMEN verlangen IMMER echte 2FA (Code, Passkey, Sicherheitsschlüssel).
+ * Sonderfall „ch18“ (🔞-Räume nach Not-Aus freigeben): nur die Besitzerin und NUR über ihr eigenes Gerät (admin_chat18_post).
+ */
+const VPN_2FA_AUSNAHMEN = [
+    '2fa' => '2FA-Einstellungen (2FA ab-/einschalten, Passkeys/Wiederherstellung, 2FA-Hebel der Rollen, 2FA-Beweis der Anmeldung)',
+    'vpn' => 'GhostVPN selbst (Wand senken/abschalten, Modus herunterstufen, Geräte anderer Konten verwalten)',
+    'rootadmin' => 'RootAdmin ernennen oder entfernen (Besitzerin 2026-12-19: in der Zentrale immer echte 2FA; ohne 2FA nur im Terminal: ghostnode rootadmin)',
+    'superadmin' => 'SuperAdmin vergeben oder entziehen (Besitzerin 2026-12-19: in der Zentrale immer echte 2FA; ohne 2FA nur im Terminal)',
+];
+/** Bereich aus dem Aufruf: true (alte Aufrufe „echte 2FA“) → '2fa' (fail closed), false/'' → allgemein */
+function vpn_2fa_scope(string|bool $scope): string { return $scope === true ? '2fa' : ($scope === false ? '' : $scope); }
+function vpn_2fa_excepted(string|bool $scope): bool { return isset(VPN_2FA_AUSNAHMEN[vpn_2fa_scope($scope)]); }
+/** ersetzt das eigene GhostVPN-Gerät DIESER Anfrage den 2FA-Code? → Peer oder null */
+function vpn_2fa_peer(?array $u, string|bool $scope = ''): ?array {
+    if (vpn_2fa_excepted($scope)) return null;
+    if (!$u || empty($u['id']) || !empty($u['preview']) || (isset($u['active']) && !(int)$u['active'])) return null;
+    if (!vpn_web_context()) return null;   // root/Cron/Konsole: nie
+    try { return vpn_own_peer($u); } catch (Throwable $e) { return null; }
+}
+function vpn_counts_as_2fa(?array $u, string|bool $scope = ''): bool { return vpn_2fa_peer($u, $scope) !== null; }
+/** gilt eine Bestätigung über GhostVPN (Sitzung, Art „vpn“) noch – derselbe Peer, gleiche Bedingungen, kein Ausnahme-Bereich? */
+function vpn_2fa_session_ok(array $u, array $s, string|bool $scope = ''): bool {
+    $p = vpn_2fa_peer($u, $scope);
+    return $p !== null && hash_equals((string)($s['peer'] ?? ''), (string)$p['pub']);
+}
+/** jede Übersprung-Entscheidung ins Audit-Log */
+function vpn_2fa_audit(array $u, array $peer, string $what): void {
+    try { audit('2FA via GhostVPN-Gerät ' . $peer['name'] . ' ersetzt', mb_substr($what, 0, 200), 'security', $u); } catch (Throwable $e) { /* nie stoppen */ }
+}
+
 // ---------------------------------------------------------------- Wand (aus / Hinweis / Pflicht)
 
 function vpn_mode(): string { $m = function_exists('setting') ? setting('vpn_modus', VPN_MODE_DEFAULT) : VPN_MODE_DEFAULT; return isset(VPN_MODES[$m]) ? $m : VPN_MODE_DEFAULT; }
@@ -214,11 +287,24 @@ function vpn_is_elevated(array $u): bool {
 }
 /** Hinweis für die Zentrale ('' = keiner) */
 function vpn_banner(?array $u): string {
+    if (vpn_front_missing_for($u)) {
+        $t = '🛡 GhostVPN wird gerade nicht erkannt: am Server fehlt der Nachweis „Anfrage kam über nginx“. Als root ausführen: ghostnode update – bis dahin gilt die normale Anmeldung mit Passwort + 2FA.';
+        // Wand „Pflicht“: ohne Nachweis sind RootAdmin/SuperAdmin herabgestuft (Besitzerin nie) – Konsolen-Ausweg nennen
+        if ((int)$u['id'] !== vpn_owner_id() && vpn_mode_effective() === 'pflicht') $t .= ' Wegen „Pflicht“ sind RootAdmin- und SuperAdmin-Funktionen bis dahin gesperrt (Ausweg an der Konsole: ghostnode vpn wand aus).';
+        return $t;
+    }
     if (!$u || empty($u['id']) || !empty($u['preview']) || (int)$u['id'] === vpn_owner_id() || !vpn_is_elevated($u)) return '';
     $m = vpn_mode_effective();
     if ($m === 'aus' || vpn_own_peer($u)) return '';
     if ($m === 'pflicht') return '🛡 Nur über GhostVPN: RootAdmin- und SuperAdmin-Funktionen sind gesperrt – ohne VPN bist du gerade normaler Admin. Verbinde dein GhostVPN-Gerät und lade die Seite neu.';
     return '🛡 Hinweis: Du bist nicht über dein GhostVPN-Gerät verbunden. Stellt die Besitzerin auf „Pflicht“, gehen RootAdmin- und SuperAdmin-Funktionen nur noch über GhostVPN.';
+}
+/** GhostVPN eingerichtet, aber der Nachweis „über nginx“ fehlt (alter Stand) – Hinweis nur für Besitzerin, RootAdmin, SuperAdmin */
+function vpn_front_missing_for(?array $u): bool {
+    if (!$u || empty($u['id']) || !empty($u['preview'])) return false;
+    if ((int)$u['id'] !== vpn_owner_id() && !vpn_is_elevated($u)) return false;
+    $s = vpn_state();
+    return $s && !empty($s['installed']) && !vpn_front_ready();
 }
 /** Meldung für abgelehnte RootAdmin-Aufträge ('' = nicht wegen der Wand) */
 function vpn_wall_reason(?array $u): string {
@@ -250,18 +336,25 @@ function vpn_mail_owner(string $subject, string $text): bool {
 // ---------------------------------------------------------------- Besitzerin: Modus, Entzug (Passwort + echte 2FA)
 
 function vpn_is_owner(?array $u): bool { return $u && !empty($u['id']) && empty($u['preview']) && (!isset($u['active']) || (int)$u['active']) && (int)$u['id'] === vpn_owner_id(); }
-/** echte 2FA (Ausnahme der Besitzerin: hier zählt GhostVPN nie als zweiter Faktor) */
-function vpn_require_mfa(array $me, string $what): void {
+/**
+ * Bestätigung für GhostVPN-Aktionen. $excepted = true (Ausnahme „vpn“: Wand senken, Modus herunterstufen, Notfall-Dauer verlängern, Geräte
+ * anderer Konten): nur Passwort + ECHTE 2FA. Sonst (Schutz steigt, eigenes Gerät entziehen) zählt auch die Bestätigung über das eigene Gerät.
+ */
+function vpn_require_mfa(array $me, string $what, bool $excepted = true): void {
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
-    if (!sv_stepup_ok($me, true)) throw new VpnError('Bitte zuerst mit Passwort und echter 2FA bestätigen (Code oder Passkey, gilt 5 Minuten) – nötig für ' . $what . '. GhostVPN zählt hier nicht als zweiter Faktor.');
+    if (!sv_stepup_ok($me, $excepted ? 'vpn' : 'vpn_hoch'))
+        throw new VpnError($excepted ? 'Bitte zuerst mit Passwort und echter 2FA bestätigen (Code oder Passkey, gilt 5 Minuten) – nötig für ' . $what . '. GhostVPN zählt hier nicht als zweiter Faktor.'
+            : 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für ' . $what . '.');
 }
 /** Modus setzen (nur Besitzerin, echte 2FA; „pflicht“ nur über das eigene VPN-Gerät – beweist, dass es geht; senken nur über das eigene VPN, sonst Notfall 3FA) */
 function vpn_set_mode(?array $me, string $mode, ?int $hours = null): string {
     if (!vpn_is_owner($me)) { vpn_log('GhostVPN: Modus ändern abgelehnt', $me, 'nicht die Besitzerin', 'abgelehnt'); throw new VpnError('Den GhostVPN-Schalter bedient nur die Besitzerin.'); }
     if (!isset(VPN_MODES[$mode])) throw new VpnError('Ungültiger Modus.');
-    vpn_require_mfa($me, 'den GhostVPN-Schalter');
     $old = vpn_mode();
     $rank = ['aus' => 0, 'hinweis' => 1, 'pflicht' => 2];
+    // 🛡 #115: nur wenn der Schutz STEIGT (höherer Modus, Notfall-Dauer nicht länger) zählt das eigene Gerät – Senken bleibt echte 2FA
+    $raises = $rank[$mode] > $rank[$old] && ($hours === null || $hours <= vpn_wand_hours());
+    vpn_require_mfa($me, 'den GhostVPN-Schalter', !$raises);
     if ($mode === 'pflicht' && !vpn_own_peer($me)) throw new VpnError('„Pflicht“ schaltest du nur über dein eigenes GhostVPN-Gerät ein – so ist sicher, dass das VPN funktioniert.');
     if ($rank[$mode] < $rank[$old] && $old === 'pflicht' && !vpn_own_peer($me))
         throw new VpnError('Die Wand senkst du nur über dein GhostVPN-Gerät – ohne VPN: „🛡 VPN-Wand ausschalten (3FA)“.');
@@ -284,7 +377,7 @@ function vpn_revoke(?array $me, string $name): string {
     if (!$p) throw new VpnError('Dieses Gerät gibt es nicht (mehr).');
     $owner = vpn_is_owner($me);
     if (!$owner && $p['konto_id'] !== (int)$me['id']) { vpn_log('GhostVPN: Entzug abgelehnt', $me, $name . ' (fremdes Gerät)', 'abgelehnt'); throw new VpnError('Fremde Geräte entzieht nur die Besitzerin.'); }
-    vpn_require_mfa($me, 'das Entziehen eines GhostVPN-Geräts');
+    vpn_require_mfa($me, 'das Entziehen eines GhostVPN-Geräts', $p['konto_id'] !== (int)$me['id']);   // 🛡 #115: eigenes Gerät auch über GhostVPN, fremde nur echte 2FA
     $db = site_db();
     $st = $db->prepare('SELECT COUNT(*) FROM vpn_entzug WHERE pub = ?'); $st->execute([$p['pub']]);
     if ((int)$st->fetchColumn() === 0)

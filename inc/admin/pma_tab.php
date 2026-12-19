@@ -55,10 +55,10 @@ function admin_pma_view(): void {
         $tfa = str_contains($why, 'Zwei-Faktor');
         echo '<div class="flash warn" style="margin:12px 0 0">🔐 ' . e($why) . ($tfa ? ' <a href="admin.php?tab=account#tfa">Zwei-Faktor einrichten (Mein Konto)</a>' : '') . '</div>'
             . '<div class="pma-open"><button type="button" class="btn btn-gold btn-lg" disabled aria-disabled="true" title="' . e($why) . '">🗄 Öffnen</button></div>';
-    } elseif (($fw = twofa_floor_reason($me)) !== '') {   // 🧱 fester Boden: erst frisch mit Passwort + 2FA bestätigen (5 Minuten)
+    } elseif (($fw = twofa_floor_reason($me, 'pma')) !== '') {   // 🧱 fester Boden: erst frisch mit Passwort + 2FA bestätigen (5 Minuten)
         echo '<div class="flash warn" style="margin:12px 0 0">🔐 ' . e($fw) . '</div>'
-            . '<form method="POST" class="pma-open" autocomplete="off"><input type="hidden" name="tab" value="pma"><input type="hidden" name="action" value="tf_stepup">'
-            . sv_stepup_fields($me, true) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+            . '<form method="POST" class="pma-open" autocomplete="off"><input type="hidden" name="tab" value="pma"><input type="hidden" name="action" value="tf_stepup"><input type="hidden" name="tf_scope" value="pma">'
+            . sv_stepup_fields($me, 'pma') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
     } else {
         echo '<div class="pma-open">' . $form(true, '🗄 Öffnen', 'btn btn-gold btn-lg') . $form(false, 'Im selben Fenster öffnen', 'btn btn-sm') . '</div>'
             . '<p class="muted small">Öffnet in einem neuen Tab (in der VRC-Nexus-App: „Im selben Fenster öffnen“). Jede Anmeldung wird im <a href="admin.php?tab=audit">Protokoll</a> vermerkt.'

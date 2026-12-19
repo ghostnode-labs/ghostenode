@@ -263,6 +263,7 @@ syl_nginx_text() {   # syl_nginx_text MIT_TLS(0|1) → nginx-Block (HTTP: ACME +
         echo "        proxy_http_version 1.1;"
         echo "        proxy_set_header Host $DOMAIN;"
         echo "        proxy_set_header X-Real-IP \$remote_addr;"
+        if declare -F front_nginx_line >/dev/null; then front_nginx_line; else echo '        proxy_set_header X-GN-Front "";'; fi   # 🛡 Nachweis „über nginx“ (gn-web)
         echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
         echo "        proxy_set_header X-Forwarded-Proto https;"
         echo "        proxy_set_header Connection \"\";"

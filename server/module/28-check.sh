@@ -72,6 +72,9 @@ check_all() {
         [ "$(port_owner 80)" = nginx ] && ok "Port 80 gehört nginx" || fail "Port 80 gehört nicht nginx"
         if want web; then
             [ "$(port_owner "$BACKEND_PORT")" = apache2 ] && ok "Apache nur intern auf 127.0.0.1:$BACKEND_PORT" || fail "Apache lauscht nicht auf 127.0.0.1:$BACKEND_PORT"
+            # 🛡 Nachweis „über nginx“ (gn-web, front_secret_ensure): ohne ihn zählt kein GhostVPN-Gerät – Inhalt wird nie gezeigt
+            if [ "$(stat -c %a "${GN_FRONT_KEY:-$CONF_DIR/front.key}" 2>/dev/null)" = 640 ] && grep -qsF 'front-nginx.conf;' "${NGINX_SITES_DIR:-/etc/nginx/sites-available}/ghostnode.conf"; then ok "Nachweis „über nginx“ eingerichtet (Apache direkt angesprochen zählt nie als GhostVPN)"
+            else warn "Nachweis „über nginx“ fehlt – ghostnode update ausführen (bis dahin zählt kein GhostVPN-Gerät; Anmeldung mit 2FA geht weiter)"; fi
             c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -H "Host: $DOMAIN" "http://127.0.0.1/status.php?api=1" 2>/dev/null) || true; c=${c:-000}
             [[ "$c" =~ ^(200|301|308)$ ]] && ok "Webseite über nginx erreichbar ($c$([[ "$c" =~ ^30 ]] && echo ' → HTTPS'))" || fail "Webseite über nginx → $c"
         fi

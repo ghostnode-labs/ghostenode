@@ -180,6 +180,8 @@ ${b}Einstellungen${z}
                     entfernt nur „-d @name --force“; in der Zentrale → 🖥 Server → 👑 RootAdmin können RootAdmins das auch – mit Passwort + 2FA + Server-Code)
                     (Alias: ghostnode superuser … – der alte Name funktioniert weiter)
            besitzerin [NAME|--entfernen]   👑 Besitzerin der Webseite eintragen (nur im Terminal): darf alles, was RootAdmins dürfen
+  superadmin [list|add @name|-d @name]   👑 Rolle „SuperAdmin“ der Webseite vergeben/entziehen – im Terminal ohne 2FA
+                    (in der Zentrale immer Passwort + echte 2FA, GhostVPN ersetzt sie dort nicht; die Besitzerin braucht die Rolle nicht)
   admin-geraet [neu [@konto] [handy|uhr] [--tage=N] [--rechte=…]|liste [@konto]|sperren gnd_…]
                     📱 Admin-App (Handy/Uhr): Einmal-Code + QR zum Anmelden eines Geräts, Geräte anzeigen, sofort sperren
   freigabe [status|geraete|geraet add <fingerabdruck>|geraet entfernen <fingerabdruck>] [--yes]
@@ -392,7 +394,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain wings agent-2fa rootadmin superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -572,6 +574,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status update rollback remove" -- "$cur"))
     elif [ "$prev" = update ] && [ "$COMP_CWORD" -eq 2 ] && [[ "$cur" != -* ]]; then
         COMPREPLY=($(compgen -W "@UPD_DIENSTE@" -- "$cur"))
+    elif [ "$prev" = superadmin ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "list add -d" -- "$cur"))
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
@@ -650,7 +654,7 @@ for a in "$@"; do
            case "$CMD" in freigabe|freigaben) continue ;; esac
            case "$CMD" in ui-katalog|ui-status|logs|protokolle) continue ;; esac   # logs DIENST --zeilen=N (Block „gn-uikatalog“)   # status|geraete|geraet add|entfernen <fingerabdruck>
            [ "$CMD" = firewall ] && continue   # 9.8: auf|zu PORT PROTO [kommentar] --von=CIDR --kommentar=… | sync | tick | pelican an|aus
-           [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = rootadmin ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
+           [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = rootadmin ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || [ "$CMD" = superadmin ] || [ "$CMD" = superadmins ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
 done
 gn_lib_ok 30-sperre.sh && . "$GN_LIB_DIR/30-sperre.sh"   # Kern: sperre
@@ -976,6 +980,7 @@ case "$CMD" in
     sshkey|ssh-key|ssh) cmd_sshkey ;;
     agent-2fa|agent2fa) cmd_agent_2fa ;;
     rootadmin|superuser|superusers) cmd_superuser ;;   # rootadmin = Hauptname, superuser = Alias (alter Name)
+    superadmin|superadmins) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_superadmin ;;   # 👑 Rolle SuperAdmin (Block „gn-superuser“), ohne 2FA
     admin-geraet|admin-geraete|admin-device) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_admin_geraet ;;   # Admin-App: Geräte (Block „gn-admindev“)
     freigabe|freigaben) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_freigabe ;;   # 🔐 Freigabe-Geräte (Block „gn-freigabe“), nur Terminal
     sso) sso_cmd ;;

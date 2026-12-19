@@ -14,6 +14,9 @@ mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
 define('SV_DIR', $tmp . '/sv'); mkdir(SV_DIR, 0700, true);
 define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+define('VPN_JSON', $tmp . '/vpn.json');   // 🛡 #115: Freigeben nach Not-Aus nur über das eigene GhostVPN-Gerät der Besitzerin
+define('VPN_JSON_TRUST_TEST', 1);
+define('VPN_FRONT_FILE', $tmp . '/front.key'); $FRONT = bin2hex(random_bytes(32)); file_put_contents(VPN_FRONT_FILE, $FRONT . "\n");   // Nachweis „über nginx“ (Attrappe)
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/chat18.php';
 $root = realpath(__DIR__ . '/../..');
@@ -178,6 +181,18 @@ t(isset(DR_ADMIN_ACTIONS['sv_ch18']), 'Aktion sv_ch18 bekannt (admin.php prüft 
 // ---------- Freigabe nach Not-Aus: mit Freigabe-Gerät nur über die Geräte-Freigabe der Besitzerin ----------
 require_once $root . '/inc/modules/admindev.php';
 $saveS = $_SESSION; $_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];
+// 🛡 #115: Freigeben nur über das eigene GhostVPN-Gerät der Besitzerin (ohne weitere Abfrage) – Peer wie vom Root-Script
+$vpnPub = substr(base64_encode(str_repeat('o', 32)), 0, 42) . 'A=';
+file_put_contents(VPN_JSON, json_encode(['v' => 1, 'installed' => true, 'time' => time(), 'port' => 51820, 'endpoint' => 'site.test:51820', 'peers' => [
+    ['name' => 'own-handy', 'konto_id' => $owner, 'konto' => 'besitzerin', 'ip4' => '10.77.0.9', 'ip6' => '', 'profil' => 'split', 'pub' => $vpnPub, 'created' => time(), 'handshake' => time()]]]));
+vpn_state(true); $GLOBALS['__vpn_nomemo'] = 1; $GLOBALS['__vpn_web'] = 1;
+$_SERVER['REMOTE_ADDR'] = '203.0.113.9'; ch18_lock_set('Test', $O);
+t(throws(fn() => admin_chat18_post(user_load($owner), ['op' => 'freigeben', 'password' => 'Test-Passwort-123!']), '/GhostVPN-Gerät/') && !str_contains(sv_chat18_card(user_load($owner), true), 'name="op" value="freigeben"'),
+    'Freigeben ohne eigenes GhostVPN-Gerät → abgelehnt (auch mit Passwort + 2FA), kein Knopf');
+$_SERVER['REMOTE_ADDR'] = '10.77.0.9'; $_SERVER['HTTP_X_REAL_IP'] = '10.77.0.9'; $_SERVER['HTTP_X_GN_FRONT'] = '';
+t(!str_contains(sv_chat18_card(user_load($owner), true), 'name="op" value="freigeben"'), 'VPN-Adresse ohne Nachweis „über nginx“ (Apache direkt) → kein Knopf');
+$_SERVER['HTTP_X_GN_FRONT'] = $FRONT;   // wie hinter nginx
+t(str_contains(sv_chat18_card(user_load($owner), true), 'name="op" value="freigeben"'), 'über ihr GhostVPN-Gerät: Knopf „freigeben“ ohne Passwort-/Code-Feld');
 $apState = function (string $state, array $fps) { file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => false,
     'approvers' => ['state' => $state, 'count' => count($fps), 'fps' => $fps, 'error' => $state === 'fehler' ? 'kaputt' : '']])); };
 $mkKey = function () { $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); $pem = openssl_pkey_get_details($k)['key'];
@@ -214,8 +229,9 @@ t(throws(fn() => fg_request(user_load($M) + ['permissions' => ['system.manage']]
 t(str_contains((string)file_get_contents($root . '/inc/modules/admindev.php'), 'FG_CH18_ACTION], true)'), 'Admin-App: Anfrage sieht nur die Besitzerin');
 @unlink(SV_DIR . '/status.json');
 ch18_lock_set('Test', $O);
-t(str_contains(admin_chat18_post(user_load($owner), ['op' => 'freigeben']), 'aufgehoben') && !ch18_locked(), 'ohne eingetragenes Freigabe-Gerät: Besitzerin mit Passwort + 2FA gibt sofort frei');
-$_SESSION = $saveS;
+unset($_SESSION['sv_stepup']);
+t(str_contains(admin_chat18_post(user_load($owner), ['op' => 'freigeben']), 'aufgehoben') && !ch18_locked(), 'ohne eingetragenes Freigabe-Gerät: Besitzerin über ihr GhostVPN-Gerät gibt sofort frei (ohne Passwort/Code)');
+$_SESSION = $saveS; $_SERVER['REMOTE_ADDR'] = '127.0.0.1'; unset($GLOBALS['__vpn_web'], $_SERVER['HTTP_X_REAL_IP'], $_SERVER['HTTP_X_GN_FRONT']);
 
 // ---------- Konto gelöscht → Zustimmung weg ----------
 $db->prepare('INSERT INTO chat18_optin (user_id, created) VALUES (?, ?)')->execute([$NV, time()]);

@@ -73,6 +73,7 @@ lip_proxy() {   # Weitergabe an Apache wie beim Haupt-Block, plus fester Kopf X-
     echo "        proxy_http_version 1.1;"
     echo "        proxy_set_header Host \$host;"
     echo "        proxy_set_header X-Real-IP \$remote_addr;"
+    if declare -F front_nginx_line >/dev/null; then front_nginx_line; else echo '        proxy_set_header X-GN-Front "";'; fi   # 🛡 Nachweis „über nginx“ (gn-web)
     echo "        proxy_set_header X-Forwarded-For \$remote_addr;"
     echo "        proxy_set_header X-Forwarded-Proto \$scheme;"
     echo "        proxy_set_header X-GN-Login-IP 1;"

@@ -65,16 +65,17 @@ const TWOFA_FG_ACTION = 'twofa_senken';
 const TWOFA_GATE_EXEMPT = ['nsfw_off', 'tf_stepup', 'sv_reauth', 'rl_stepup', 'vg_reauth', 'idc_stepup', 'sv_vpn_reauth', 'sv_vpn_notfall'];   // 🛡 GhostVPN: Bestätigung bzw. Notfall-Login (3FA) prüfen selbst
 /**
  * 🧱 Fester Boden: Bereich → wo es geprüft wird. Kein Hebel senkt ihn (frisches Passwort + 2FA, sv_stepup bzw. twofa_fresh_ok()).
+ * 🛡 #115 (Besitzerin 2026-12-18): als zweiter Faktor zählt hier auch das eigene GhostVPN-Gerät (Passwort bleibt) – außer beim 2FA-Hebel selbst.
  */
 const TWOFA_HARD_FLOOR = [
     '🔞 Verified 18+ manuell vergeben (nur Besitzerin)' => 'Nexus → Konten (nx_age_grant, sv_stepup + Geräte-Freigabe; zweiter Faktor: 2FA oder eigenes GhostVPN-Gerät, Besitzerin 2026-12-18)',
     '🔞 Darkroom-Tor und Darkroom-Anmeldung' => 'Zwei-Faktor dieser Anmeldung (Login oder Bestätigung), darkroom.php / oauth.php',
-    '🗄 phpMyAdmin / direkter Datenbank-Zugriff' => 'pma.php (frische Bestätigung)',
+    '🗄 phpMyAdmin / direkter Datenbank-Zugriff' => 'pma.php (frische Bestätigung; zweiter Faktor: 2FA oder eigenes GhostVPN-Gerät)',
     '👑 RootAdmin und SuperAdmin ändern' => 'Server → RootAdmin, Rollen → SuperAdmin (sv_stepup)',
     '📱 Admin-Geräte / Freigabe-Geräte' => 'Admin-Geräte ausstellen (sv_stepup); Freigabe-Geräte nur als root',
     '💾 Backups herunterladen und wiederherstellen' => 'backup.php, Backup → Wiederherstellen (frische Bestätigung)',
     '🧩 Dienste und Server-Aufträge' => 'Dienste, RootAdmin, Backup-Ziele/Cloud-Zugänge (immer sv_stepup); übrige Server-Aufträge mit „Zusatz-Bestätigung“ (server_stepup) frisch, sonst 2FA-Beweis der Anmeldung',
-    '🔐 Dieser 2FA-Hebel selbst' => 'nur die Besitzerin, frische Bestätigung, Senken mit Geräte-Freigabe',
+    '🔐 Dieser 2FA-Hebel selbst' => 'nur die Besitzerin, frische Bestätigung mit echter 2FA (GhostVPN zählt nicht), Senken mit Geräte-Freigabe',
 ];
 
 require_once __DIR__ . '/twofa_lock.php';   // 🔒 Sperre nach Leerlauf statt Abmelden
@@ -241,18 +242,23 @@ function twofa_session_mark(array $u, array $types): void {
     $_SESSION['auth']['factors'] = array_values(array_unique(array_merge((array)($_SESSION['auth']['factors'] ?? ['password']), $types)));
     $_SESSION['auth']['mfa_at'] = time();
 }
-/** frische Bestätigung (Passwort + 2FA, 5 Minuten – derselbe Stand wie sv_stepup_ok in inc/admin/server_tab.php) */
-function twofa_fresh_ok(?array $u): bool {
+/**
+ * frische Bestätigung (Passwort + 2FA, 5 Minuten – derselbe Stand wie sv_stepup_ok in inc/admin/server_tab.php). 🛡 #115 (Besitzerin 2026-12-18):
+ * eine Bestätigung über das eigene GhostVPN-Gerät (Art „vpn“) zählt auch im festen Boden – außer in den Ausnahmen ($scope '2fa' = 2FA-Hebel,
+ * 'vpn'), Entscheidung in vpn_2fa_session_ok() (inc/modules/ghostvpn.php). Ohne das Modul: nie (fail closed).
+ */
+function twofa_fresh_ok(?array $u, string|bool $scope = ''): bool {
     if (!$u || empty($u['id']) || !empty($u['preview']) || session_status() !== PHP_SESSION_ACTIVE) return false;
     $s = $_SESSION['sv_stepup'] ?? null;
-    // 🛡 fester Boden: nur Passwort + ECHTE 2FA – eine Bestätigung über GhostVPN (kind „vpn“) zählt hier nie
-    return is_array($s) && (int)($s['uid'] ?? 0) === (int)$u['id'] && (int)($s['until'] ?? 0) > time() && (string)($s['kind'] ?? 'mfa') !== 'vpn';
+    if (!(is_array($s) && (int)($s['uid'] ?? 0) === (int)$u['id'] && (int)($s['until'] ?? 0) > time())) return false;
+    if ((string)($s['kind'] ?? 'mfa') !== 'vpn') return true;
+    return function_exists('vpn_2fa_session_ok') && vpn_2fa_session_ok($u, $s, $scope);
 }
 /** fester Boden: '' = frisch bestätigt, sonst deutscher Grund (ohne 2FA: einrichten; sonst: bestätigen) */
-function twofa_floor_reason(?array $u): string {
+function twofa_floor_reason(?array $u, string|bool $scope = ''): string {
     if (!$u || empty($u['id'])) return 'Bitte anmelden.';
     if (!empty($u['preview'])) return 'Nicht während „Ansicht als Rolle“.';
-    if (twofa_fresh_ok($u)) return '';
+    if (twofa_fresh_ok($u, $scope)) return '';
     $full = user_load((int)$u['id']);
     if (!$full || !user_has_2fa($full)) return 'Das geht nur mit Zwei-Faktor-Anmeldung – richte sie unter „Mein Konto → Zwei-Faktor“ ein (Authenticator-App, Passkey oder Sicherheitsschlüssel).';
     return 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten) – das verlangt der feste Boden immer, auch nach einer Anmeldung ohne 2FA.';
@@ -364,7 +370,7 @@ function twofa_request(?array $me, string $arg): string {
     $c = twofa_arg_parse($arg);
     if (!$c) $deny('Ungültige Angabe.');
     if ($c['kind'] === 'rolle' && !role_row($c['rid'])) $deny('Rolle nicht gefunden.');
-    if (!twofa_fresh_ok($me)) $deny(twofa_floor_reason($me));
+    if (!twofa_fresh_ok($me, '2fa')) $deny(twofa_floor_reason($me, '2fa'));   // 🛡 Ausnahme: 2FA-Hebel nur mit echter 2FA (GhostVPN zählt nicht)
     // kein Aussperren: „nur Passkey“ für sich selbst (oder eine eigene Rolle) nur mit mindestens einem eingetragenen Passkey/Schlüssel
     $pkOn = ($c['kind'] === 'ownpk' && $c['on']) || ($c['kind'] === 'rolle' && $c['mode'] === 'passkey' && in_array($c['rid'], array_map(fn($r) => (int)$r['id'], roles_user_rows((int)$me['id'])), true));
     if ($pkOn && webauthn_count((int)$me['id']) === 0) $deny('„Nur Passkey“ geht erst mit mindestens einem eingetragenen Passkey oder Sicherheitsschlüssel (Mein Konto → Passkeys) – besser zwei, sonst sperrst du dich aus.');

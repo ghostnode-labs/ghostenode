@@ -32,6 +32,7 @@ try {
             $out('NOTFALL_STUNDEN=' . vpn_wand_hours());
             $out('NOTFALLCODE=' . (vpn_notfallcode_active() ? 'vorhanden' : 'keiner'));
             $out('ENTZOGEN=' . count(vpn_revoked_pubs()));
+            $out('NGINX_NACHWEIS=' . (vpn_front_ready() ? 'bereit' : 'fehlt (ghostnode update ausführen – bis dahin zählt kein Gerät)'));
             break;
         case 'schutz':
             $m = (string)($args[1] ?? '');

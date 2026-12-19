@@ -9,6 +9,7 @@
 #  4. sync: entzogene Geräte (Liste der Webseite) → wg set … remove, Anstoß-Dateien weg; peer remove; peer qr nur im Terminal
 #  5. Konsole: wand aus/an, notfallcode (nur Terminal), schutz → tools/vpn.php ohne Rückfrage; remove nur mit --ja
 #  6. Einbindung: Modul, install/update (vpn_auto nach der Firewall), Hilfe, Vervollständigung, Sperre, UI-Katalog
+#  7. Nachweis „über nginx“ (gn-web): Geheimnis 0640/Include 0600, nie in Ausgaben, Nachziehen der Blöcke (idempotent, nginx -t + Rückbau), echtes nginx
 # Aufruf: bash tools/tests/vpn_root_test.sh < /dev/null   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
@@ -178,6 +179,82 @@ ro() { CMD=vpn; ARGS=("$@"); gn_lock_readonly; }
 ro && ro status && ro peer list && ro sync && ro wand aus && ro notfallcode && ro schutz pflicht; t $(( $? == 0 )) "Sperre: lesen, sync (eigene Sperre), Notweg (wand/notfallcode/schutz) warten nie"
 ! ro install && ! ro peer add x && ! ro peer remove x && ! ro remove --ja; t $(( $? == 0 )) "Sperre: install/peer add/remove nehmen die globale Sperre"
 grep -q "C('vpn-status', 'system', 'GhostVPN'" "$REPO/server/module/54-uikatalog.sh"; t $(( $? == 0 )) "UI-Katalog: vpn status"
+
+# ---- 7. Nachweis „über nginx“ (Härtung 2026-12-18): Apache auf 127.0.0.1:BACKEND_PORT direkt angesprochen zählt nie als GhostVPN
+for f in front_secret_ensure front_nginx_line nginx_front_migrate; do eval "$(root_func $f)"; done
+declare -F front_secret_ensure front_nginx_line nginx_front_migrate >/dev/null; t $(( $? == 0 )) "Nachweis-Funktionen (gn-web) gefunden"
+FK=$CONF_DIR/front.key; FI=$CONF_DIR/front-nginx.conf; : > "$OUT"; : > "$ARGV"
+APP_USER=$(id -gn)   # Attrappe: Gruppe muss existieren
+front_secret_ensure; t $(( $? == 0 )) "front_secret_ensure läuft"
+SEC=$(cat "$FK" 2>/dev/null)
+[[ "$SEC" =~ ^[0-9a-f]{64}$ ]]; t $(( $? == 0 )) "Geheimnis: 64 Hex-Zeichen (32 Byte)"
+[ "$(stat -c %a "$FK")" = 640 ] && [ "$(stat -c %a "$FI")" = 600 ]; t $(( $? == 0 )) "Rechte: front.key 0640 (root:Web-Benutzer), front-nginx.conf 0600 (nur root)"
+[ "$(grep -c "^proxy_set_header X-GN-Front \"$SEC\";\$" "$FI")" = 1 ]; t $(( $? == 0 )) "nginx-Include setzt genau den Kopf X-GN-Front mit dem Geheimnis"
+! grep -qF "$SEC" "$OUT" "$ARGV"; t $(( $? == 0 )) "Geheimnis nie in Ausgabe/argv"
+[ "${FRONT_CHANGED:-}" = 1 ]; t $(( $? == 0 )) "neu → FRONT_CHANGED=1 (nginx wird neu geladen)"
+front_secret_ensure; [ "$(cat "$FK")" = "$SEC" ] && [ "$FRONT_CHANGED" = 0 ]; t $(( $? == 0 )) "zweimal: Geheimnis bleibt, Include unverändert (idempotent, kein Ausfall)"
+chmod 644 "$FK"; chmod 644 "$FI"; front_secret_ensure; [ "$(stat -c %a "$FK")/$(stat -c %a "$FI")" = 640/600 ] && [ "$(cat "$FK")" = "$SEC" ]; t $(( $? == 0 )) "falsche Rechte werden jedes Mal korrigiert (Geheimnis bleibt)"
+echo kaputt > "$FK"; : > "$OUT"; front_secret_ensure; S2=$(cat "$FK"); [[ "$S2" =~ ^[0-9a-f]{64}$ ]] && [ "$S2" != "$SEC" ] && grep -q 'WARN .*unbrauchbar' "$OUT" && grep -qF "\"$S2\"" "$FI"; t $(( $? == 0 )) "kaputtes Geheimnis → neu erzeugt (Warnung), Include folgt"
+rm -f "$FK"; ln -s /etc/hostname "$FK"; front_secret_ensure; [ ! -L "$FK" ] && [[ "$(cat "$FK")" =~ ^[0-9a-f]{64}$ ]] && [ -f /etc/hostname ]; t $(( $? == 0 )) "Link statt Datei → durch eigene Datei ersetzt, Link-Ziel unberührt"
+SEC=$(cat "$FK")
+[ "$(front_nginx_line)" = "        include $FI;" ]; t $(( $? == 0 )) "front_nginx_line: Include, wenn eingerichtet"
+mv "$FI" "$FI.weg"; [ "$(front_nginx_line)" = '        proxy_set_header X-GN-Front "";' ]; t $(( $? == 0 )) "front_nginx_line ohne Include: Kopf vom Browser wird geleert"; mv "$FI.weg" "$FI"
+
+# Nachziehen vorhandener Blöcke (ghostnode update): nur location mit proxy_pass auf Apache, direkt nach X-Real-IP; Live-Dienst, Bot, HypeRate, fremde Dateien nie
+NGINX_SITES_DIR=$T/nginx/sites; mkdir -p "$NGINX_SITES_DIR"; BACKEND_PORT=18080; NLOG=$T/nginx.log; : > "$NLOG"
+nginx() { echo "nginx $*" >> "$NLOG"; [ ! -e "$T/nginx_fail" ]; }; svc() { echo "svc $*" >> "$NLOG"; }
+printf '%s\n' '# erzeugt von ghostnode-root.sh – web' 'server {' '    location /live/ {' '        proxy_pass http://127.0.0.1:18090;' '        proxy_set_header X-Real-IP $remote_addr;' '    }' \
+  '    location / {' '        proxy_pass http://127.0.0.1:18080;' '        proxy_set_header X-Real-IP $remote_addr;' '        proxy_set_header X-GN-Front "";' '        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;' '    }' '}' \
+  'server {' '    location / {' '        proxy_pass http://127.0.0.1:18080;' '        proxy_set_header X-Real-IP $remote_addr;' '    }' '}' > "$NGINX_SITES_DIR/ghostnode.conf"
+printf '%s\n' '# erzeugt von ghostnode-root.sh – bot' 'server {' '    location / {' '        proxy_pass http://127.0.0.1:3000;' '        proxy_set_header X-Real-IP $remote_addr;' '    }' '}' > "$NGINX_SITES_DIR/ghostnode-bot.conf"
+printf '%s\n' 'server {' '    location / {' '        proxy_pass http://127.0.0.1:18080;' '        proxy_set_header X-Real-IP $remote_addr;' '    }' '}' > "$NGINX_SITES_DIR/fremd.conf"
+cp -a "$NGINX_SITES_DIR" "$T/nginx.orig"; : > "$OUT"
+nginx_front_migrate
+[ "$(grep -c "^        include $FI;\$" "$NGINX_SITES_DIR/ghostnode.conf")" = 2 ] && ! grep -q 'X-GN-Front ""' "$NGINX_SITES_DIR/ghostnode.conf"; t $(( $? == 0 )) "Nachziehen: beide Wege zur Webseite bekommen das Include (alte Leer-Zeile ersetzt)"
+awk '/X-Real-IP/ {r=NR} /include .*front-nginx.conf;/ {exit !(NR == r + 1)}' "$NGINX_SITES_DIR/ghostnode.conf"; t $(( $? == 0 )) "Include steht direkt nach X-Real-IP"
+awk '/location \/live\// {l=1} l && /^    }/ {exit} l && /front-nginx/ {exit 1}' "$NGINX_SITES_DIR/ghostnode.conf"; t $(( $? == 0 )) "Live-Dienst (/live/) bekommt das Geheimnis nie"
+cmp -s "$NGINX_SITES_DIR/ghostnode-bot.conf" "$T/nginx.orig/ghostnode-bot.conf" && cmp -s "$NGINX_SITES_DIR/fremd.conf" "$T/nginx.orig/fremd.conf"; t $(( $? == 0 )) "Bot (anderer Port) und fremde Dateien bleiben unverändert"
+grep -q '^nginx -t$' "$NLOG" && grep -q '^svc reload nginx$' "$NLOG"; t $(( $? == 0 )) "nginx -t, dann Reload (kein Neustart, kein Ausfall)"
+! grep -rqF "$SEC" "$NGINX_SITES_DIR" "$OUT" "$NLOG"; t $(( $? == 0 )) "Geheimnis steht nie in den Server-Blöcken/Protokollen (nur im Include)"
+: > "$NLOG"; S1=$(cat "$NGINX_SITES_DIR"/*.conf | md5sum); nginx_front_migrate; [ "$(cat "$NGINX_SITES_DIR"/*.conf | md5sum)" = "$S1" ] && ! grep -q '^svc reload' "$NLOG"; t $(( $? == 0 )) "zweimal: unverändert, kein Reload"
+rm -rf "$NGINX_SITES_DIR"; cp -a "$T/nginx.orig" "$NGINX_SITES_DIR"; touch "$T/nginx_fail"; : > "$NLOG"; : > "$OUT"; nginx_front_migrate; rm -f "$T/nginx_fail"
+cmp -s "$NGINX_SITES_DIR/ghostnode.conf" "$T/nginx.orig/ghostnode.conf" && grep -q 'WARN nginx: Nachweis' "$OUT" && ! grep -q '^svc reload' "$NLOG"; t $(( $? == 0 )) "nginx -t schlägt fehl → alter Stand, Warnung, kein Reload"
+unset -f nginx svc
+
+# Erzeuger: jeder Weg zur Webseite schreibt die Zeile, andere Dienste nie
+src=$(root_func nginx_site)
+grep -q '\[ "\$kind" = web \] && front_nginx_line' <<<"$src"; t $(( $? == 0 )) "nginx_site: Nachweis nur bei Art „web“ (nie Bot/HypeRate/Panel)"
+src=$(root_func setup_web); grep -q 'front_secret_ensure || true; nginx_site ghostnode ' <<<"$src"; t $(( $? == 0 )) "install: Geheimnis vor dem Web-Block"
+src=$(root_func upd_run_webseite); grep -q 'nginx_front_migrate ||' <<<"$src"; t $(( $? == 0 )) "update (auch „update webseite“): Nachweis nachziehen, Fehler brechen nie ab"
+for m in 46-sylvan 64-loginip 65-zweitdomain; do
+    awk '/proxy_pass http:\/\/127\.0\.0\.1:\$\{?BACKEND_PORT/ {p=1} p && /X-Real-IP/ {getline n; if (n ~ /front_nginx_line/) ok=1; p=0} END {exit !ok}' "$REPO/server/module/$m.sh"; t $(( $? == 0 )) "$m: Weg zur Webseite mit Nachweis"
+done
+rm -f "$FK"; : > "$OUT"; front_secret_ensure > "$T/so" 2>&1; SEC=$(cat "$FK"); [ -n "$SEC" ] && ! grep -qF "$SEC" "$T/so" "$OUT" && grep -q 'OK Nachweis' "$OUT"; t $(( $? == 0 )) "neu erzeugt: Geheimnis nie auf dem Bildschirm (stdout/stderr/Meldungen)"
+src=$(root_func vpn_status); grep -q 'Nachweis „über nginx“ fehlt – ghostnode update' <<<"$src"; t $(( $? == 0 )) "vpn status: Hinweis „ghostnode update“, wenn der Nachweis fehlt"
+grep -q 'Nachweis „über nginx“ fehlt – ghostnode update ausführen' "$REPO/server/module/28-check.sh"; t $(( $? == 0 )) "check: Hinweis „ghostnode update“"
+# echtes nginx (wenn vorhanden): Konfiguration mit Include gültig, Kopf vom Browser wird überschrieben
+if command -v nginx >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+    NX=$T/nx; mkdir -p "$NX/logs"; NP=$(( 20000 + RANDOM % 20000 )); BP=$(( NP + 1 ))
+    printf 'pid %s/nginx.pid; error_log %s/logs/err.log; daemon on;\nevents {}\nhttp { access_log off; server { listen 127.0.0.1:%s; location / { proxy_pass http://127.0.0.1:%s;\n        proxy_set_header X-Real-IP $remote_addr;\n%s\n    } } }\n' "$NX" "$NX" "$NP" "$BP" "$(front_nginx_line)" > "$NX/nginx.conf"
+    printf '%s\n' 'import http.server,sys' 'class H(http.server.BaseHTTPRequestHandler):' '    def do_GET(self):' "        b=repr([v for k,v in self.headers.items() if k.lower().replace('_','-')=='x-gn-front']).encode(); self.send_response(200); self.end_headers(); self.wfile.write(b)" '    def log_message(self,*a): pass' "http.server.HTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()" > "$NX/echo.py"
+    python3 -I "$NX/echo.py" "$BP" & EPID=$!
+    if nginx -t -q -c "$NX/nginx.conf" -p "$NX" 2>/dev/null && nginx -c "$NX/nginx.conf" -p "$NX" 2>/dev/null; then
+        sleep 1; R=$(curl -s --max-time 5 -H 'X-GN-Front: falsch' -H 'X-Real-IP: 10.77.0.2' "http://127.0.0.1:$NP/")
+        [ "$R" = "['$SEC']" ]; t $(( $? == 0 )) "echtes nginx: vom Browser gesendeter X-GN-Front wird durch genau einen richtigen Kopf ersetzt"
+        # Einschleus-Varianten: zwei gleichnamige Köpfe, andere Schreibweise, Unterstrich (PHP machte daraus HTTP_X_GN_FRONT) – nginx reicht nie einen davon durch
+        R=$(curl -s --max-time 5 -H 'X-GN-Front: a' -H 'x-gn-front: b' -H 'X-Gn-FrOnT: c' -H 'X_GN_Front: d' -H 'x_gn_front: e' "http://127.0.0.1:$NP/")
+        [ "$R" = "['$SEC']" ]; t $(( $? == 0 )) "echtes nginx: doppelte Köpfe, Groß/Klein und Unterstrich-Varianten kommen nie an (nur der echte Kopf) – $R"
+        kill "$(cat "$NX/nginx.pid")" 2>/dev/null; sleep 1
+        # alter Stand ohne Include: die Leer-Zeile entfernt jeden vom Browser gesendeten Kopf (auch doppelt/anders geschrieben)
+        mv "$FI" "$FI.weg"; sed -i "s#^        include $FI;\$#$(front_nginx_line)#" "$NX/nginx.conf"; mv "$FI.weg" "$FI"
+        if nginx -t -q -c "$NX/nginx.conf" -p "$NX" 2>/dev/null && nginx -c "$NX/nginx.conf" -p "$NX" 2>/dev/null; then
+            sleep 1; R=$(curl -s --max-time 5 -H 'X-GN-Front: a' -H 'x-gn-front: b' -H 'X_GN_Front: d' "http://127.0.0.1:$NP/")
+            [ "$R" = "[]" ]; t $(( $? == 0 )) "echtes nginx ohne Include: Browser-Kopf X-GN-Front wird geleert (kommt gar nicht an) – $R"
+            kill "$(cat "$NX/nginx.pid")" 2>/dev/null
+        else t 0 "echtes nginx: Konfiguration mit Leer-Zeile ungültig"; fi
+    else t 1 "echtes nginx nicht startbar – übersprungen"; fi
+    kill "$EPID" 2>/dev/null; wait "$EPID" 2>/dev/null
+fi
 
 echo "vpn_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

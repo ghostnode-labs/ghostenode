@@ -333,6 +333,8 @@ vpn_status() {
     if vpn_wg_up; then echo "    ✔ Schnittstelle $VPN_IF läuft"; else echo "    ✖ Schnittstelle $VPN_IF läuft nicht – systemctl restart wg-quick@$VPN_IF"; fi
     [ "$(stat -c %a "$(vpn_wg_conf)" 2>/dev/null)" = 600 ] && echo "    ✔ $(vpn_wg_conf) 0600" || echo "    ✖ $(vpn_wg_conf) hat falsche Rechte (chmod 600)"
     if command -v ufw >/dev/null 2>&1 && ufw show added 2>/dev/null | grep -qF -- "$VPN_MARK WireGuard"; then echo "    ✔ ufw: UDP $port frei"; else echo "    ✖ ufw-Regel fehlt – ghostnode vpn install"; fi
+    if [ -s "${GN_FRONT_KEY:-$CONF_DIR/front.key}" ] && grep -qsF 'front-nginx.conf;' "${NGINX_SITES_DIR:-/etc/nginx/sites-available}/ghostnode.conf"; then echo "    ✔ Nachweis „über nginx“ eingerichtet (Apache direkt zählt nie als VPN)"
+    else echo "    ✖ Nachweis „über nginx“ fehlt – ghostnode update ausführen (bis dahin zählt kein Gerät)"; fi
     echo "  Geräte:"; vpn_peer_list
     echo "  Webseite:"; vpn_web status 2>/dev/null | sed 's/^/    /' || echo "    (nicht lesbar)"
 }

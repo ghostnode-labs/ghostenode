@@ -5,9 +5,9 @@
  *
  * Zeigt: Stand der Wand (aus / Hinweis / Pflicht / aus bis … nach Notfall), ob DIESE Anfrage über das eigene Gerät kommt, die Geräte (ohne Schlüssel).
  * Ändern (nur über admin.php → guard_post, Recht system.manage; jede Aktion prüft hier noch einmal):
- *   sv_vpn_reauth   Passwort + ECHTE 2FA (GhostVPN zählt nicht) – für die folgenden Aktionen
+ *   sv_vpn_reauth   Passwort + ECHTE 2FA (GhostVPN zählt nicht, Ausnahme „vpn“ #115) – für die folgenden Aktionen
  *   sv_vpn_modus    Schalter aus/Hinweis/Pflicht + Notfall-Dauer – nur Besitzerin, echte 2FA; „Pflicht“ und Senken nur über das eigene Gerät
- *   sv_vpn_entzug   Gerät entziehen – Besitzerin jedes, andere nur eigene; echte 2FA; wirkt auf der Webseite sofort
+ *   sv_vpn_entzug   Gerät entziehen – Besitzerin jedes, andere nur eigene; fremde echte 2FA, eigenes auch über GhostVPN; wirkt sofort
  *   sv_vpn_notfall  „🛡 VPN-Wand ausschalten (3FA)“ – nur Besitzerin, Passwort + TOTP + Notfallcode (Konsole), 3 Versuche/h
  *   sv_vpn_wand_an  Wand sofort wieder an (Schutz steigt) – nur Besitzerin
  * Neue Geräte legt nur root auf der Konsole an (ghostnode vpn peer add NAME --konto=… --profil=split|voll): privater Schlüssel nie auf der Webseite.
@@ -22,7 +22,7 @@ function admin_vpn_post(string $act, array $in): string {
     try {
         switch ($act) {
             case 'sv_vpn_reauth':
-                return sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']), true);   // echte 2FA
+                return sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']), 'vpn');   // echte 2FA (Ausnahme „vpn“, #115)
             case 'sv_vpn_modus':
                 $h = trim((string)($in['stunden'] ?? ''));
                 return vpn_set_mode($me, (string)($in['modus'] ?? ''), $h === '' ? null : (ctype_digit($h) ? (int)$h : -1));
@@ -45,17 +45,19 @@ function sv_vpn_form(string $act, string $inner, string $cls = 'sv-k'): string {
 function sv_vpn_card(?array $me): string {
     if (!$me || !in_array('system.manage', (array)($me['permissions'] ?? []), true)) return '';
     $s = vpn_state(); $mode = vpn_mode(); $eff = vpn_mode_effective(); $until = vpn_wand_until();
-    $owner = vpn_is_owner($me); $mine = vpn_own_peer($me); $mfa = sv_stepup_ok($me, true);
+    $owner = vpn_is_owner($me); $mine = vpn_own_peer($me); $mfa = sv_stepup_ok($me, 'vpn'); $own = $mfa || sv_stepup_ok($me, 'vpn_hoch');   // 🛡 #115: eigenes Gerät entziehen auch über GhostVPN
     $stand = $mode === 'pflicht' && $until > 0 ? '<span class="sv-warn">● aus bis ' . e(date('d.m. H:i', $until)) . ' (Notfall)</span>'
         : ['aus' => '<span class="muted">● aus</span>', 'hinweis' => '<span class="sv-warn">● Hinweis</span>', 'pflicht' => '<span class="sv-ok">● Pflicht</span>'][$mode];
     $h = '<div class="panel sz-m sv-vpn" id="sv-vpn"><div class="panel-title"><span>// 🛡 GhostVPN</span>' . $stand . '</div>'
-        . '<p class="muted small">WireGuard auf diesem Server. Bei „Pflicht“ gelten RootAdmin- und SuperAdmin-Rechte nur über das eigene, an das Konto gebundene Gerät – ohne VPN ist man normaler Admin. Die Besitzerin ist nie ausgesperrt; GhostServers (Pelican) bleibt unberührt. Über das eigene Gerät genügt beim Bestätigen das Passwort – außer für RootAdmin/SuperAdmin, GhostVPN, 2FA-Einstellungen und den festen Boden (Zugänge, Dienste, Admin-Geräte, Backups, phpMyAdmin): dort Code oder Passkey.</p>';
+        . '<p class="muted small">WireGuard auf diesem Server. Bei „Pflicht“ gelten RootAdmin- und SuperAdmin-Rechte nur über das eigene, an das Konto gebundene Gerät – ohne VPN ist man normaler Admin. Die Besitzerin ist nie ausgesperrt; GhostServers (Pelican) bleibt unberührt. Über das eigene Gerät ersetzt es überall im Admin den 2FA-Code (das Passwort bleibt) – außer bei den 2FA-Einstellungen und beim Senken von GhostVPN (Wand, Modus, Geräte anderer): dort Code oder Passkey.</p>';
     if ($b = vpn_banner($me)) $h .= '<p class="sv-warn small" role="status">' . e($b) . '</p>';
     $h .= '<div class="sv-k"><span>Diese Anfrage</span><b>' . ($mine ? '🛡 über dein Gerät „' . e($mine['name']) . '“' : 'nicht über dein GhostVPN-Gerät') . '</b></div>';
     if (!$s || !$s['installed']) {
         return $h . '<p class="muted small">Noch nicht eingerichtet. Auf dem Server (als root): <code>ghostnode vpn install</code>, danach je Gerät <code>ghostnode vpn peer add NAME --konto=BENUTZER --profil=split</code> (QR-Code nur in der Konsole).</p></div>';
     }
     $h .= '<div class="sv-k"><span>Port</span><b>UDP ' . (int)$s['port'] . '</b></div>';
+    $h .= '<div class="sv-k"><span>Weg über nginx</span><b>' . (vpn_front_ready() ? '<span class="sv-ok">● Nachweis eingerichtet</span>'
+        : '<span class="sv-warn">● fehlt – am Server <code>ghostnode update</code> ausführen (bis dahin zählt kein Gerät)</span>') . '</b></div>';
     $peers = $s['peers']; $rev = vpn_revoked() ?? [];
     if (!$owner) $peers = array_values(array_filter($peers, fn($p) => $p['konto_id'] === (int)$me['id']));
     $h .= '<table class="sv-t"><thead><tr><th scope="col">Gerät</th><th scope="col">Konto</th><th scope="col">Profil</th><th scope="col">Zuletzt</th><th scope="col">Aktion</th></tr></thead><tbody>';
@@ -63,15 +65,15 @@ function sv_vpn_card(?array $me): string {
     foreach ($peers as $p) {
         $gone = isset($rev[$p['pub']]);
         $act = $gone ? '<span class="muted small">entzogen</span>'
-            : ($mfa ? sv_vpn_form('sv_vpn_entzug', '<input type="hidden" name="name" value="' . e($p['name']) . '"><button class="btn btn-sm btn-danger" onclick="return confirm(' . e(json_encode('Gerät „' . $p['name'] . '“ entziehen? Es zählt sofort nicht mehr.', JSON_UNESCAPED_UNICODE)) . ')">Entziehen</button>', 'sv-vpn-row')
+            : ($mfa || ($own && $p['konto_id'] === (int)$me['id']) ? sv_vpn_form('sv_vpn_entzug', '<input type="hidden" name="name" value="' . e($p['name']) . '"><button class="btn btn-sm btn-danger" onclick="return confirm(' . e(json_encode('Gerät „' . $p['name'] . '“ entziehen? Es zählt sofort nicht mehr.', JSON_UNESCAPED_UNICODE)) . ')">Entziehen</button>', 'sv-vpn-row')
                 : '<span class="muted small">erst bestätigen</span>');
         $h .= '<tr><td><b>' . e($p['name']) . '</b>' . ($mine && $mine['pub'] === $p['pub'] ? ' <span class="sv-su-tag">jetzt</span>' : '') . '<br><span class="muted small">' . e($p['ip4']) . '</span></td>'
             . '<td>' . e($p['konto'] !== '' ? $p['konto'] : '#' . $p['konto_id']) . '</td><td>' . ($p['profil'] === 'voll' ? 'voll' : 'split') . '</td>'
             . '<td class="small">' . ($p['handshake'] > 0 ? e(date('d.m. H:i', $p['handshake'])) : '–') . '</td><td style="text-align:right">' . $act . '</td></tr>';
     }
     $h .= '</tbody></table>';
-    if (!$mfa) $h .= sv_vpn_form('sv_vpn_reauth', '<span class="muted small" style="flex-basis:100%">Entziehen und Schalter brauchen Passwort + echte 2FA (Code oder Passkey; GhostVPN zählt hier nicht, gilt 5 Minuten):</span>'
-        . sv_stepup_fields($me, true) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>');
+    if (!$mfa) $h .= sv_vpn_form('sv_vpn_reauth', '<span class="muted small" style="flex-basis:100%">Schalter und fremde Geräte brauchen Passwort + echte 2FA (Code oder Passkey; GhostVPN zählt hier nicht, gilt 5 Minuten):</span>'
+        . sv_stepup_fields($me, 'vpn') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>');
     if (!$owner) return $h . '<p class="muted small">Neue Geräte legt die Besitzerin auf der Konsole an.</p></div>';
     // ---- nur die Besitzerin: Schalter, Wand, Notfall
     if ($mfa) {

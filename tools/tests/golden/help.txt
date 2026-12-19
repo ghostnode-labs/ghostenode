@@ -53,6 +53,8 @@ Einstellungen
                     entfernt nur „-d @name --force“; in der Zentrale → 🖥 Server → 👑 RootAdmin können RootAdmins das auch – mit Passwort + 2FA + Server-Code)
                     (Alias: ghostnode superuser … – der alte Name funktioniert weiter)
            besitzerin [NAME|--entfernen]   👑 Besitzerin der Webseite eintragen (nur im Terminal): darf alles, was RootAdmins dürfen
+  superadmin [list|add @name|-d @name]   👑 Rolle „SuperAdmin“ der Webseite vergeben/entziehen – im Terminal ohne 2FA
+                    (in der Zentrale immer Passwort + echte 2FA, GhostVPN ersetzt sie dort nicht; die Besitzerin braucht die Rolle nicht)
   admin-geraet [neu [@konto] [handy|uhr] [--tage=N] [--rechte=…]|liste [@konto]|sperren gnd_…]
                     📱 Admin-App (Handy/Uhr): Einmal-Code + QR zum Anmelden eines Geräts, Geräte anzeigen, sofort sperren
   freigabe [status|geraete|geraet add <fingerabdruck>|geraet entfernen <fingerabdruck>] [--yes]

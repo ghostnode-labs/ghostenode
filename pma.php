@@ -51,7 +51,7 @@ if ($st['state'] !== 'ready') {
 }
 // 🧱 fester Boden (inc/core/twofa.php): direkter Datenbank-Zugriff immer nur frisch mit Passwort + 2FA – nie allein, weil die Anmeldung
 // irgendwann 2FA hatte (Schalter „Anmeldung ohne 2FA“ der Besitzerin)
-if (($fw = twofa_floor_reason($me)) !== '') {
+if (($fw = twofa_floor_reason($me, 'pma')) !== '') {   // 🛡 #115: zweiter Faktor auch das eigene GhostVPN-Gerät (Passwort bleibt)
     audit('phpMyAdmin verweigert', $fw, 'security', $me);
     header('Location: ' . $back . '&error=' . urlencode($fw));
     exit;

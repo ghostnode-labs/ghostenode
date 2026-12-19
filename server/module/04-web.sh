@@ -148,7 +148,7 @@ $extra
 EOF
     a2ensite -q ghostnode >/dev/null; a2dissite -q 000-default >/dev/null 2>&1 || true
     apache2ctl configtest >/dev/null 2>&1 || die "Apache-Konfiguration fehlerhaft: $(apache2ctl configtest 2>&1 | tail -3)"
-    if [ "$FRONT" = nginx ]; then svc enable apache2; svc restart apache2; nginx_site ghostnode "$DOMAIN www.$DOMAIN" "$BACKEND_PORT" web
+    if [ "$FRONT" = nginx ]; then svc enable apache2; svc restart apache2; front_secret_ensure || true; nginx_site ghostnode "$DOMAIN www.$DOMAIN" "$BACKEND_PORT" web   # 🛡 Nachweis vor dem Block
     else svc enable apache2; svc reload apache2 2>/dev/null || svc restart apache2; fi
     ok "Apache: $DOMAIN → $WEB_DIR$([ "$FRONT" = nginx ] && echo " (über nginx → 127.0.0.1:$BACKEND_PORT)")"
 }
@@ -241,6 +241,68 @@ nginx_data_migrate() {   # vorhandene Web-Blöcke: data/ nie ausliefern (DB, Sch
     fi
     rm -rf "$snap"
 }
+# 🛡 Nachweis „Anfrage kam über das öffentliche nginx“ (Härtung GhostVPN, 2026-12-18). Apache lauscht auf 127.0.0.1:$BACKEND_PORT und übernimmt
+# per mod_remoteip die Absender-Adresse aus X-Forwarded-For – ein Prozess auf dem Server selbst (Container, anderer Dienst, SSRF mit setzbaren
+# Köpfen) könnte Apache direkt ansprechen und sich als GhostVPN-Gerät (10.77.0.x) ausgeben. Darum setzt nginx in jedem Weg zur Webseite den Kopf
+# X-GN-Front mit einem Geheimnis (überschreibt einen vom Browser gesendeten gleichnamigen Kopf); die Webseite (inc/modules/ghostvpn.php,
+# vpn_front_ok) erkennt eine VPN-Adresse nur mit passendem Kopf (hash_equals), sonst nie (fail closed). Kein Unix-Socket: Apache kann nicht auf
+# einem Unix-Socket lauschen (Listen kennt nur Adresse:Port), und der Kopf deckt alle Wege (Haupt-Block, Zweit-Domain, Login-IP, Sylvan-Alias) ab.
+#   $CONF_DIR/front.key          64 Hex-Zeichen, root:<Web-Benutzer> 0640 – liest nur PHP (nie Git, Protokoll, argv, Bildschirm)
+#   $CONF_DIR/front-nginx.conf   „proxy_set_header X-GN-Front "…";“, root 0600 – nginx liest seine Konfiguration als root (include im location-Block)
+front_secret_ensure() {   # Geheimnis einmal zufällig erzeugen (32 Byte aus /dev/urandom, nie über argv), Rechte jedes Mal; FRONT_CHANGED=1, wenn das Include neu ist
+    local key=${GN_FRONT_KEY:-$CONF_DIR/front.key} inc=${GN_FRONT_NGINX:-$CONF_DIR/front-nginx.conf} s='' want
+    FRONT_CHANGED=0
+    install -d -m 0750 "${key%/*}" 2>/dev/null || true
+    [ -f "$key" ] && [ ! -L "$key" ] && s=$(head -c 200 "$key" 2>/dev/null | tr -d '\n')
+    if ! [[ "$s" =~ ^[0-9a-f]{64}$ ]]; then
+        [ -e "$key" ] && warn "Nachweis „über nginx“: $key war unbrauchbar – wird neu erzeugt."
+        rm -f "$key.tmp"
+        s=$( (umask 077; head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n') 2>/dev/null ) || s=''
+        [[ "$s" =~ ^[0-9a-f]{64}$ ]] || { warn "Nachweis „über nginx“ konnte nicht erzeugt werden – GhostVPN zählt bis dahin nicht (normale Anmeldung mit 2FA geht weiter)."; return 1; }
+        ( umask 077; printf '%s\n' "$s" > "$key.tmp" ) && mv -f "$key.tmp" "$key" || { rm -f "$key.tmp"; warn "Nachweis „über nginx“: $key nicht schreibbar."; return 1; }
+        ok "Nachweis „über nginx“ für GhostVPN erzeugt ($key – steht nie auf dem Bildschirm)"
+    fi
+    chown root:"$APP_USER" "$key" 2>/dev/null || true; chmod 0640 "$key"
+    want=$(printf '# erzeugt von ghostnode-root.sh – Nachweis „Anfrage kam über nginx“ für die Webseite (nie ausgeben, nie in Git; nur root)\nproxy_set_header X-GN-Front "%s";' "$s")
+    if [ ! -f "$inc" ] || [ -L "$inc" ] || [ "$(cat "$inc" 2>/dev/null)" != "$want" ]; then
+        rm -f "$inc.tmp"; ( umask 077; printf '%s\n' "$want" > "$inc.tmp" ) && mv -f "$inc.tmp" "$inc" || { rm -f "$inc.tmp"; warn "Nachweis „über nginx“: $inc nicht schreibbar."; return 1; }
+        FRONT_CHANGED=1
+    fi
+    chown root:root "$inc" 2>/dev/null || true; chmod 0600 "$inc"
+    return 0
+}
+front_nginx_line() {   # Zeile für einen proxy-Block zur Webseite (Apache): Nachweis-Include; fehlt er (alter Stand), wird ein vom Browser gesendeter Kopf geleert
+    local inc=${GN_FRONT_NGINX:-$CONF_DIR/front-nginx.conf}
+    if [ -s "$inc" ]; then echo "        include $inc;"; else echo '        proxy_set_header X-GN-Front "";'; fi
+}
+nginx_front_migrate() {   # vorhandene, von uns erzeugte Blöcke: Nachweis in jedem Weg zur Webseite (proxy_pass auf Apache + X-Real-IP) – idempotent, nginx -t + Rückbau
+    command -v nginx >/dev/null 2>&1 || return 0
+    local f b snap changed=0 why line be="http://127.0.0.1:${BACKEND_PORT:-18080};"
+    front_secret_ensure || true
+    [ "${FRONT_CHANGED:-0}" = 1 ] && changed=1
+    line=$(front_nginx_line); line=${line#"${line%%[![:space:]]*}"}
+    snap=$(mktemp -d)
+    for f in "${NGINX_SITES_DIR:-/etc/nginx/sites-available}"/*.conf; do
+        [ -f "$f" ] && grep -q 'erzeugt von ghostnode-root.sh' "$f" 2>/dev/null && grep -qF "proxy_pass $be" "$f" || continue
+        b=${f##*/}; cp -a "$f" "$snap/$b"
+        # alte Nachweis-Zeilen weg, dann je location mit proxy_pass auf Apache direkt nach „X-Real-IP $remote_addr“ die aktuelle Zeile (gleiche Einrückung)
+        awk -v be="$be" -v add="$line" '
+            /^[[:space:]]*location[[:space:]]/ { pp = "" }
+            /^[[:space:]]*proxy_pass[[:space:]]/ { pp = $0; sub(/^[[:space:]]*proxy_pass[[:space:]]+/, "", pp) }
+            /^[[:space:]]*proxy_set_header X-GN-Front / || /^[[:space:]]*include [^;]*front-nginx\.conf;[[:space:]]*$/ { next }
+            { print }
+            /^[[:space:]]*proxy_set_header X-Real-IP \$remote_addr;/ && pp == be { ind = $0; sub(/[^[:space:]].*$/, "", ind); print ind add }' "$snap/$b" > "$f.tmp-front" && cat "$f.tmp-front" > "$f"
+        rm -f "$f.tmp-front"
+        cmp -s "$f" "$snap/$b" && { rm -f "$snap/$b"; continue; }
+        changed=1
+    done
+    if [ "$changed" = 1 ]; then
+        if why=$(nginx -t 2>&1); then svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || warn "nginx ließ sich nicht neu laden – bitte prüfen: nginx -t"; ok "nginx: Nachweis „über nginx“ in allen Wegen zur Webseite (GhostVPN zählt nur so)"
+        else for f in "$snap"/*; do [ -f "$f" ] && cp -a "$f" "${NGINX_SITES_DIR:-/etc/nginx/sites-available}/${f##*/}"; done
+            warn "nginx: Nachweis „über nginx“ nicht eingerichtet (nginx -t schlug fehl, alter Stand ist zurück – GhostVPN zählt bis dahin nicht): $(printf '%s' "$why" | grep -v 'X-GN-Front' | tail -2 | tr '\n' ' ' | cut -c1-200)"; fi
+    fi
+    rm -rf "$snap"
+}
 # nginx als Reverse Proxy vorne: ein Server-Block je Name, Ziel = interner Port (Apache, Bot, HypeRate, Panel-Zuweisung)
 nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static|upload – schreibt HTTP + (mit Zertifikat) HTTPS selbst (static: PORT = Ordner)
     local name=$1 hosts=$2 port=$3 kind=$4 f=/etc/nginx/sites-available/$1.conf up
@@ -303,6 +365,7 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static|up
         echo "        proxy_http_version 1.1;"
         echo "        proxy_set_header Host \$host;"
         echo "        proxy_set_header X-Real-IP \$remote_addr;"
+        [ "$kind" = web ] && front_nginx_line   # 🛡 Nachweis „über nginx“ nur zur Webseite (nie an Bot, HypeRate, Panel …)
         echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
         echo "        proxy_set_header X-Forwarded-Proto \$scheme;"
         echo "        proxy_set_header Connection \"\";"

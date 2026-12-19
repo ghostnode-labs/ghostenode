@@ -2467,3 +2467,5 @@ Ein-Klick-Privat	One-click private	Privé en un clic	ワンクリック・プラ
 Bitte bestätige zuerst, dass du volljährig bist und den Bereich bewusst einschalten willst.	Please first confirm that you are an adult and want to turn this area on deliberately.	Confirme d’abord que tu es majeur·e et que tu veux activer cette zone délibérément.	まず、成人であり、このエリアを意図的にオンにすることを確認してください。
 Für diesen Bereich gibt es keine Einwilligung.	There is no consent for this area.	Il n’y a pas de consentement pour cette zone.	このエリアには同意がありません。
 Unbekannte Aktion.	Unknown action.	Action inconnue.	不明な操作です。
+🛡 GhostVPN-Gerät ersetzt den 2FA-Code	🛡 GhostVPN device replaces the 2FA code	🛡 L’appareil GhostVPN remplace le code 2FA	🛡 GhostVPN デバイスが 2FA コードの代わりになります
+🛡 Freigeben nach einem Not-Aus geht nur über dein eigenes GhostVPN-Gerät – verbinde es und lade die Seite neu.	🛡 Releasing after an emergency stop only works through your own GhostVPN device – connect it and reload the page.	🛡 Après un arrêt d’urgence, la libération ne fonctionne que via ton propre appareil GhostVPN – connecte-le et recharge la page.	🛡 緊急停止後の解除は、自分の GhostVPN デバイス経由でのみ可能です。接続してページを再読み込みしてください。

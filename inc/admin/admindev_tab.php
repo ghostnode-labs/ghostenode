@@ -22,7 +22,7 @@ function admin_admindev_post(string $act, array $in): string {
         if ($act === 'adm_revoke') return adm_revoke($me, (string)($in['device'] ?? ''), (string)($in['why'] ?? ''))['message'];
         if ($act === 'adm_issue') {
             if (!adm_is_superuser($me)) throw new InvalidArgumentException('Nur RootAdmins dürfen Admin-Geräte ausstellen – deine eigenen Geräte siehst und sperrst du hier.');
-            if (!sv_stepup_ok($me, true)) sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']), true);   // 2FA erneut (wirft bei Fehler) – 🛡 fester Boden: GhostVPN zählt nicht
+            if (!sv_stepup_ok($me, 'admingeraete')) sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']), 'admingeraete');   // 2FA erneut (wirft bei Fehler) – 🛡 #115: eigenes GhostVPN-Gerät ersetzt den Code
             $uid = ban_resolve_user((string)($in['who'] ?? ''));
             if ($uid <= 0) throw new InvalidArgumentException('Konto nicht gefunden.');
             $r = adm_issue($me, $uid, ['name' => (string)($in['name'] ?? ''), 'kind' => (string)($in['kind'] ?? 'phone'), 'scopes' => array_keys(array_filter((array)($in['scopes'] ?? []))),
@@ -91,7 +91,7 @@ function admin_admindev_view(): void {
             . '<label>Gültig (Tage)<input type="number" name="days" min="1" max="' . ADM_DAYS_MAX . '" value="' . ADM_DAYS_DEFAULT . '"></label></div>'
             . '<fieldset><legend>Freigaben (leer = Vorgabe: Uhr ansehen + Panik + Bestätigen · Handy alles, begrenzt durch die Rechte der Person)</legend>' . $scopes
             . '<label class="ad-cb"><input type="checkbox" name="watch_dangerous" value="1"> Uhr darf gefährliche Aktionen (nur mit Freigabe „Gefährliche Aktionen“)</label></fieldset>'
-            . (sv_stepup_ok($me, true) ? '<p class="muted small">✓ Bestätigt (gilt noch einige Minuten).</p>' : '<div><p class="muted small">Zur Sicherheit Passwort und 2FA erneut bestätigen:</p><div class="ad-inline">' . sv_stepup_fields($me, true) . '</div></div>')
+            . (sv_stepup_ok($me, 'admingeraete') ? '<p class="muted small">✓ Bestätigt (gilt noch einige Minuten).</p>' : '<div><p class="muted small">Zur Sicherheit Passwort und 2FA erneut bestätigen:</p><div class="ad-inline">' . sv_stepup_fields($me, 'admingeraete') . '</div></div>')
             . '<button class="btn btn-gold">📱 Gerät ausstellen</button></form>'
             . '<p class="muted small">Auch auf dem Server: <code>ghostnode admin-geraet neu</code>. Die App erzeugt ihren Schlüssel selbst – die Webseite sieht nie den privaten Teil.</p></div>';
         echo '<div class="panel sz-xl"><div class="panel-title"><span>// Alle Admin-Geräte</span></div>' . $table(adm_devices(0), true) . '</div>';
