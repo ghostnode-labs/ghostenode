@@ -274,7 +274,11 @@ function invite_find(string $code): ?array {
     try {
         if (array_intersect(role_permissions((int)$r['role_id']), roles_restricted_grant_perms())) {   // 🔞 auch 18+-Moderator
             $o = user_load(roles_owner_id());
-            if (!$o || strtolower((string)$o['username']) !== strtolower((string)$r['created_by'])) return null;
+            $by = strtolower((string)$r['created_by']);
+            // 👑 Hauptregel 2026-12-19: auch Einladungen eines RootAdmins gelten – geprüft gegen die RootAdmin-Liste von JETZT (wer nicht mehr
+            // RootAdmin ist, dessen Einladungen mit solchen Rollen gelten nicht mehr). Erstellt werden sie nur nach roles_assign_why (2FA-Sitzung).
+            $isOwner = $o && strtolower((string)$o['username']) === $by;
+            if (!$isOwner && ($by === '' || !roles_is_superuser(['id' => 0, 'username' => (string)$r['created_by']], true))) return null;
         }
     } catch (Throwable $e) { error_log('invite_find: ' . $e->getMessage()); return null; }
     return $r;

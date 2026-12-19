@@ -58,7 +58,12 @@ t(!in_array('adult.moderate', roles_guest_permissions(true), true) && !array_key
 
 // ---------- Vergeben/entziehen nur RootAdmin (serverseitig, protokolliert) ----------
 $d0 = $audits('Rolle: Aktion verweigert');
-t(!roles_can_grant($u($A2), 'adult.moderate') && roles_can_grant($u($S), 'adult.moderate') && roles_can_grant($u($O), 'adult.moderate'), 'roles_can_grant: Admin nein, RootAdmin und Besitzerin ja');
+t(!roles_can_grant($u($S), 'adult.moderate'), 'RootAdmin ohne eigene 2FA-Web-Sitzung (Name auf der Liste reicht nicht) → darf 18+-Moderator nicht vergeben');
+test_2fa_session($S);
+t(!roles_can_grant($u($A2), 'adult.moderate') && roles_can_grant($u($S), 'adult.moderate') && roles_can_grant($u($O), 'adult.moderate'), 'roles_can_grant: Admin nein, RootAdmin (2FA-Sitzung) und Besitzerin ja');
+$GLOBALS['__log_admin_ctx'] = true;
+t(!roles_root_grant_ok($u($S)) && roles_root_grant_ok($u($O)), 'über die Admin-App: RootAdmin nein, Besitzerin ja');
+unset($GLOBALS['__log_admin_ctx']);
 t(throws(fn() => roles_set_perms($u($A2), $RM, ['adult.moderate']), '/nur RootAdmin/') && !in_array('adult.moderate', roles_raw_perms($RM), true) && $audits('Rolle: Aktion verweigert') === $d0 + 1,
     'Admin (alle Rechte, Rollen verwalten) fügt 18+-Moderator hinzu → abgelehnt + Audit');
 $g0 = $audits('Rollenrechte geändert');
@@ -75,6 +80,19 @@ t(in_array($RM, $u($MOD)['role_ids'], true) && in_array('adult.moderate', $u($MO
 t(throws(fn() => roles_remove($u($A2), $MOD, $RM), '/nur RootAdmin/') && in_array($RM, $u($MOD)['role_ids'], true), 'Admin entzieht die Rolle → abgelehnt');
 $cp = roles_duplicate($u($A2), $RM);
 t(!in_array('adult.moderate', roles_raw_perms($cp), true), 'Admin kopiert die Rolle → Kopie ohne 18+-Moderator');
+$RD = roles_duplicate($u($S), $RM);
+t(in_array('adult.moderate', roles_raw_perms($RD), true), 'RootAdmin kopiert die Rolle → Kopie mit 18+-Moderator');
+t(throws(fn() => roles_delete($u($A2), $RD), '/nur RootAdmin/') && role_row($RD) !== null, 'Admin löscht eine Rolle mit 18+-Moderator (= entziehen) → abgelehnt');
+roles_delete($u($S), $RD);
+t(role_row($RD) === null, 'RootAdmin löscht sie');
+// Einladungen: Rollen mit 18+-Moderator gelten nur aus Einladungen der Besitzerin oder eines (aktuellen) RootAdmins
+$inv = fn(string $by) => invite_new($RM, 1, 1, 'Test', $by);
+t(invite_find($inv((string)$u($A2)['username'])) === null && invite_find($inv((string)$u($O)['username'])) !== null && invite_find($inv((string)$u($S)['username'])) !== null,
+    'Einladung mit 18+-Moderator-Rolle: von Admin ungültig, von Besitzerin und RootAdmin gültig');
+$ci = $inv((string)$u($S)['username']);
+file_put_contents(SV_SUPERUSERS_FILE, "# Test\n");
+t(invite_find($ci) === null, 'Einladung eines früheren RootAdmins → ungültig');
+file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . user_load($S)['username'] . "\n");
 set_setting('reg_role', (string)$RM);
 t(acc_reg_role() === null, 'Registrierung: nie automatisch 18+-Moderator');
 set_setting('reg_role', '0');
@@ -106,8 +124,11 @@ t(adult_mod_ok($u($MOD)) && throws(fn() => acc18_grant($u($MOD), ['uid' => $X, '
     '18+-Moderatorin vergibt kein Verified 18+ (nur Besitzerin bzw. RootAdmin)');
 t(throws(fn() => rz18_guard($u($MOD), [], 'Test'), '/nur die Besitzerin/'), '🔞-Regeltexte: 18+-Moderatorin → abgelehnt');
 test_2fa_session($S);
+t(roles_root_session($u($S)) && !adult_mod_ok($u($S)) && throws(fn() => adult_stepup_require($u($S), [], 'Test'), '/Verified 18\+/'),
+    'RootAdmin ohne eigenes Verified 18+ → 18+-Verwaltung wirkt nicht (harte Grenze, auch für RootAdmin)');
+acc18_apply($S, 183, 'Persönlich bekannt (Test)', 'Besitzerin (Test)');
 t(roles_root_session($u($S)) && adult_mod_ok($u($S)) && !throws(fn() => adult_stepup_require($u($S), [], 'Test')) && !throws(fn() => rz18_guard($u($S), [], 'Test')),
-    '👑 RootAdmin mit 2FA-Anmeldung: 18+-Verwaltung ohne weitere Hürde');
+    '👑 RootAdmin mit 2FA-Anmeldung und eigenem Verified 18+: 18+-Verwaltung ohne weitere Hürde');
 $m = acc18_grant($u($S), ['uid' => $X, 'note' => 'Persönlich bekannt, sicher', 'confirm' => '1', 'days' => '183']);
 $r = acc18_row($X);
 t(acc18_active($X) && strpos((string)$r['granted_by'], 'RootAdmin') === 0 && (int)$r['valid_until'] <= time() + 183 * 86400 + 5 && $r['note'] === 'Persönlich bekannt, sicher',
@@ -119,7 +140,8 @@ $GLOBALS['__log_admin_ctx'] = true; test_2fa_session($S);
 t(!roles_root_session($u($S)) && !acc18_is_owner($u($S)), 'Admin-App/API (kein Login der Zentrale) → RootAdmin zählt nie wie die Besitzerin');
 unset($GLOBALS['__log_admin_ctx']);
 set_setting('discord_nsfw_off', '1');
-t(!adult_mod_ok($u($MOD)) && adult_mod_ok($u($S)), 'Not-Aus: Moderatorin gesperrt; RootAdmin (Besitzerin-gleich) kann ihn aufheben');
+test_2fa_session($S);
+t(!adult_mod_ok($u($MOD)) && !adult_mod_ok($u($S)) && adult_mod_ok($u($O)), 'Not-Aus: Moderatorin und RootAdmin gesperrt, die Besitzerin nicht');
 set_setting('discord_nsfw_off', '');
 // Konto der Besitzerin bleibt geschützt (Schutz für Nutzer, kein Limit)
 t(roles_user_why($u($S), $u($O)) !== '' && roles_user_why($u($O), $u($O)) === '', 'Konto der Besitzerin bearbeitet auch RootAdmin nicht');
