@@ -627,6 +627,13 @@ function rz_arg_is18(string $arg): bool { $z = array_search($arg, RZ_AGENT_ARGS,
  * weiter gezeigt, auf der Webseite mit dem Hinweis „Übersetzung veraltet – maßgeblich ist die deutsche Fassung“; an GhostSocials (Mastodon) gehen
  * nur aktuelle Übersetzungen (dort ist kein Hinweis möglich – Mastodon zeigt dann den deutschen Text). Pixelfed/GhostStrip und GhostChat bleiben deutsch.
  * 18+: Überschriften und Schutzsatz übersetzt der Code (Konstanten unten, nie bearbeitbar); Texte nur die Besitzerin (rz18_guard), nie bei Not-Aus.
+ *
+ * JSON-Format (eins für alle Sprachen – auch für den späteren Regel-Editor mit deutschem Text gedacht, Besitzerin 2026-12-19):
+ *   jugendfrei  { "<sprache>": { "<dienst>.<kennung>": {"titel": "…", "text": "…", "hinweis": "…"}, … }, … }   z. B. "allgemein.r1", "mastodon.r2"
+ *   18+         { "<sprache>": { "<schlüssel aus RZ_18_KEYS>": "Text", … }, … }
+ *   <sprache> = de | en | fr | ja. Kurzform ohne Sprach-Ebene = eine Sprache (im Formular gewählt). Heute nimmt der Import nur en/fr/ja an;
+ *   "de" ist für den Regel-Editor reserviert (deutsche Fassung über dieselbe Struktur – stabile Kennung, Reihenfolge = Reihenfolge im JSON)
+ *   und wird bis dahin mit „Deutsch ist die Quelle“ abgelehnt. Alles leer ({} bzw. "") = Übersetzung entfernen (Fallback Deutsch).
  */
 const RZ_SPRACHEN = ['de' => ['Deutsch', '🇩🇪'], 'en' => ['English', '🇬🇧'], 'fr' => ['Français', '🇫🇷'], 'ja' => ['日本語', '🇯🇵']];
 const RZ_TR_SPRACHEN = ['en', 'fr', 'ja'];
