@@ -132,6 +132,41 @@ function nc_can_post(array $who): void {
     if ((int)$s['mute_until'] > time()) throw new NcError('Du bist stummgeschaltet bis ' . date('d.m.Y H:i', (int)$s['mute_until']) . '.');
 }
 function nc_require_mod(array $who): void { if (empty($who['_mod'])) throw new NcError('Nur für Moderatoren.'); }
+/** Rang in der globalen Moderation: 1 = Mod (App-Schlüssel „mod“ bzw. Recht nexus.community), 2 = Admin der Zentrale (_rank vom Aufrufer gesetzt). */
+function nc_mod_rank(array $who): int { return max(empty($who['_mod']) ? 0 : 1, (int)($who['_rank'] ?? 0)); }
+/** Webseiten-Konten einer Person (gn_<Konto> direkt, VRChat-ID über die Verknüpfung). */
+function nc_site_uids(string $id): array {
+    $out = [];
+    foreach (nc_person_ids($id) as $al) {
+        if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $al, $m)) $out[] = (int)$m[1];
+        elseif (function_exists('vrc_users_for')) foreach (vrc_users_for($al) as $u) $out[] = (int)$u;
+    }
+    return array_values(array_unique(array_filter($out)));
+}
+/**
+ * Ist die Person selbst Moderator? Ja, wenn ein Webseiten-Konto von ihr das Recht nexus.community oder admin.access hat, oder wenn sie in den
+ * letzten 180 Tagen als Moderator gehandelt hat (App-Mods haben einen Schlüssel, der serverseitig nicht gelistet ist – ihre Mod-Einträge im Protokoll belegen ihn).
+ */
+function nc_target_is_mod(string $target): bool {
+    foreach (nc_site_uids($target) as $uid) {
+        try { $p = roles_user_permissions($uid); } catch (Throwable $e) { $p = []; }
+        if (in_array('nexus.community', $p, true) || in_array('admin.access', $p, true)) return true;
+    }
+    $al = nc_person_ids($target);
+    try {
+        $st = nw_db()->prepare("SELECT COUNT(*) FROM warn_log WHERE action LIKE 'Mod:%' AND ts > ? AND actor IN (" . implode(',', array_fill(0, count($al), '?')) . ')');
+        $st->execute(array_merge([time() - 180 * 86400], $al));
+        return (int)$st->fetchColumn() > 0;
+    } catch (Throwable $e) { return false; }
+}
+/** Zentrale: Admins sanktionieren nur Konten mit niedrigerem Rang als dem eigenen (Besitzerin immer). */
+function nc_rank_guard(int $actorUid, string $target): void {
+    $actor = user_load($actorUid);
+    if (!$actor || roles_is_owner($actor)) return;
+    $mine = roles_rank($actor);
+    foreach (nc_site_uids($target) as $uid) if ($uid !== $actorUid && roles_rank_of_uid($uid) >= $mine)
+        throw new NcError('Diese Person steht im Rang gleich oder über dir – das kann nur jemand mit höherem Rang.');
+}
 function nc_need_nsfw(array $who): void { if (empty($who['_nsfw'])) throw new NcError('NSFW ist für dieses Konto nicht freigegeben (Verified 18+ und NSFW-Schalter nötig).'); }
 /**
  * Ziel einer Moderation/Sperre: Kennung (usr_… / gn_…) ODER Benutzername des Webseiten-Kontos („@name“ bzw. „name“, Groß/Klein egal).
@@ -572,6 +607,9 @@ function nc_mod(array $who, string $do, array $in): array {
                 if (nw_is_owner($al)) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
                 if ($al === strtolower((string)$who['vrc_id'])) throw new NcError('Dich selbst kannst du nicht sperren.');
             }
+            if (nc_mod_rank($who) < 2 && !nw_is_owner((string)$who['vrc_id']) && nc_target_is_mod($target))   // Rangordnung: Mods sperren keine Mods
+                throw new NcError('Andere Moderatoren können nur Admins der Zentrale oder die Besitzerin sperren.');
+            if (!empty($who['_uid'])) nc_rank_guard((int)$who['_uid'], $target);   // Zentrale: nur Konten unter dem eigenen Rang
             $s = nc_sanction($target);   // über alle Kennungen der Person (VRChat-ID ↔ gn_<Konto>)
             $mute = $do === 'mute' ? time() + max(1, min(24 * 90, (int)($in['hours'] ?? 24))) * 3600 : ($do === 'unban' ? 0 : (int)$s['mute_until']);
             $ban = $do === 'ban' ? 1 : ($do === 'unban' ? 0 : (int)$s['banned']);

@@ -528,7 +528,8 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             if ($do === 'kick') {
                 if ($sid === 0) throw new NcError('Im GhostNode-Server kann niemand entfernt werden – dafür gibt es Auszeit oder Sperre.');
                 cs_db()->prepare('DELETE FROM cs_members WHERE space_id = ? AND user_id = ?')->execute([$sid, rm_site_uid($t)]);
-                $db->prepare('DELETE FROM comm_role_members WHERE server_id = ? AND vrc_id = ?')->execute([$sid, $t]);
+                $kal = rm_aliases($t) ?: [$t];   // Rollen unter jeder Kennung der Person (VRChat-ID, gn_<Konto>) entfernen, nicht nur unter der eingegebenen
+                $db->prepare('DELETE FROM comm_role_members WHERE server_id = ? AND vrc_id IN (' . implode(',', array_fill(0, count($kal), '?')) . ')')->execute(array_merge([$sid], $kal));
                 rm_audit($sid, $me, 'Mitglied entfernt', $t, $note);
                 require_once __DIR__ . '/toybox.php'; rm_live_server($sid, tb_hash($t));
                 break;
