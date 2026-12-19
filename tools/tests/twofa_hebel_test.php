@@ -120,6 +120,8 @@ t(twofa_guard($mB, 'budget.access') !== '', 'Rolle „heikel“: jede Änderung 
 $mA = $login($A, ['password', 'totp']);
 t(twofa_guard($mA, 'budget.access') === '' && twofa_guard($mA, 'security.manage') === '', 'mit 2FA angemeldet: Gate offen');
 set_setting('twofa_roles', '');
+$mA1 = $login($A, ['password']);   // Review 2026-12-19: Rechte der Zentrale → auch außerhalb von admin.php (guard_post) nur aus 2FA-Anmeldung
+t(twofa_guard($mA1, 'budget.access') !== '' && twofa_guard($mA1, 'budget.access', 'nsfw_off') === '', 'Konto mit Rechten der Zentrale, Anmeldung ohne 2FA: jede Änderung mit Recht gesperrt (Stufe „aus“), Not-Aus nie');
 
 // ---------- 4. Ändern: nur die Besitzerin, frisch, protokolliert
 $fresh = function (array $u) { test_2fa_session((int)$u['id']); };
@@ -128,6 +130,9 @@ $d0 = $audits('2FA-Hebel: Änderung abgelehnt');
 t(throws(fn() => twofa_request($mA, 'rolle ' . $R2 . ' login'), '/nur die Besitzerin/') && twofa_role_map() === [], 'Admin mit „Rollen verwalten“ + Bestätigung: abgelehnt');
 $mS = $login($S, ['password']);
 t(throws(fn() => twofa_request($mS, 'rolle ' . $R2 . ' aus'), '/nur die Besitzerin/'), 'RootAdmin ohne 2FA-Anmeldung: abgelehnt');
+$mS2 = $login($S, ['password', 'totp']);
+t(roles_root_session($mS2) && throws(fn() => twofa_request($mS2, 'besitzerin-passkey an'), '/nur sie selbst/') && throws(fn() => twofa_request($mS2, 'besitzerin-passkey aus'), '/nur sie selbst/')
+    && setting_fresh('twofa_owner_passkey') === '', 'RootAdmin (2FA-Sitzung) stellt „Nur Passkey“ der Besitzerin nie (Schutz ihres Kontos)');
 t($audits('2FA-Hebel: Änderung abgelehnt') >= $d0 + 2, 'abgelehnte Versuche im Audit-Log');
 $mO = $login($OWN, ['password']);
 t(throws(fn() => twofa_request($mO, 'rolle ' . $R2 . ' login'), '/neu anmelden|Zwei-Faktor/') && twofa_role_map() === [], 'Besitzerin ohne 2FA-Anmeldung: abgelehnt');

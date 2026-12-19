@@ -334,6 +334,9 @@ function twofa_perm_needs_proof(array $u, ?string $perm): bool {
     if ($perm === null || $perm === '') return false;
     if (in_array($perm, twofa_perms(), true)) return true;
     if (twofa_session_unproved($u)) return true;   // Anmeldung ohne 2FA (Schalter) – auch wenn der Schalter inzwischen aus ist
+    // 🔐 Besitzerin 2026-12-19 („wer Zentrale-Rechte hat, braucht 2FA im Konto und beim Login“): Konten mit Rechten der Zentrale ändern mit
+    // Rechten auch AUSSERHALB von admin.php (guard_post auf nexus*.php, botdash … ) nur aus einer 2FA-Anmeldung (Review 2026-12-19)
+    if (twofa_admin_rights($u)) return true;
     return TWOFA_RANK[twofa_level($u)] >= TWOFA_RANK['heikel'];
 }
 /**
@@ -436,6 +439,9 @@ function twofa_request(?array $me, string $arg): string {
     if (!$c) $deny('Ungültige Angabe.');
     if ($c['kind'] === 'besitzerin' && $c['on']) $deny('Die Anmeldung ohne 2FA gibt es nicht mehr (Besitzerin 2026-12-19: die Zentrale braucht immer eine 2FA-Anmeldung).');
     if ($c['kind'] === 'rolle' && !role_row($c['rid'])) $deny('Rolle nicht gefunden.');
+    // Schutz IHRES Kontos (Review 2026-12-19): „Admin-Zentrale nur mit Passkey“ der Besitzerin stellt nur sie selbst – RootAdmin nicht
+    // (sonst könnte er sie aussperren oder ihren Schutz senken)
+    if ($c['kind'] === 'ownpk' && !roles_is_real_owner($me)) $deny('„Nur Passkey“ der Besitzerin stellt nur sie selbst.');
     if (!twofa_fresh_ok($me, '2fa')) $deny(twofa_floor_reason($me, '2fa'));   // 🛡 Ausnahme: 2FA-Hebel nur mit echter 2FA (GhostVPN zählt nicht)
     // kein Aussperren: „nur Passkey“ für sich selbst (oder eine eigene Rolle) nur mit mindestens einem eingetragenen Passkey/Schlüssel
     $pkOn = ($c['kind'] === 'ownpk' && $c['on']) || ($c['kind'] === 'rolle' && $c['mode'] === 'passkey' && in_array($c['rid'], array_map(fn($r) => (int)$r['id'], roles_user_rows((int)$me['id'])), true));
