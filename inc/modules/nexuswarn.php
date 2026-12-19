@@ -81,7 +81,16 @@ function nw_b64u(string $s): string { return (string)base64_decode(strtr($s, '-_
 function nw_cut(string $s, int $n): string { return mb_substr(trim(str_replace("\r", '', $s)), 0, $n); }
 function nw_min(): int { return max(1, min(10, (int)setting('nexuswarn_min', '2'))); }
 function nw_revoked(): array { return array_values(array_filter(explode(',', setting('nexuswarn_revoked', '')))); }
-function nw_is_owner(string $uid): bool { return hash_equals(NW_OWNER_HASH, hash('sha256', $uid)); }
+function nw_is_owner(string $uid): bool {
+    if (hash_equals(NW_OWNER_HASH, hash('sha256', $uid))) return true;
+    // GhostID der Besitzerin (gn_<Webseiten-Konto>): nur das Konto der Besitzerin (auth_owner_id), nie Superuser/RootAdmin/andere Admins.
+    // $uid kommt von den Aufrufern aus verifizierten Quellen (Token/Sitzung) bzw. wird zum Schutz geprüft; hier wird nichts vom Client geglaubt.
+    if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $uid, $m) && function_exists('auth_owner_id')) {
+        if (!isset($GLOBALS['__nw_owner_uid'])) { try { $GLOBALS['__nw_owner_uid'] = auth_owner_id(); } catch (Throwable $e) { return false; } }
+        return (int)$GLOBALS['__nw_owner_uid'] > 0 && (int)$m[1] === (int)$GLOBALS['__nw_owner_uid'];
+    }
+    return false;
+}
 
 /**
  * NXK1-Schlüssel prüfen → ['uid' => …, 'admin' => bool, 'kid' => …]

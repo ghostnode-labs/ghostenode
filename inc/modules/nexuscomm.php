@@ -122,6 +122,26 @@ function nc_can_post(array $who): void {
 }
 function nc_require_mod(array $who): void { if (empty($who['_mod'])) throw new NcError('Nur für Moderatoren.'); }
 function nc_need_nsfw(array $who): void { if (empty($who['_nsfw'])) throw new NcError('NSFW ist für dieses Konto nicht freigegeben (Verified 18+ und NSFW-Schalter nötig).'); }
+/**
+ * Ziel einer Moderation/Sperre: Kennung (usr_… / gn_…) ODER Benutzername des Webseiten-Kontos („@name“ bzw. „name“, Groß/Klein egal).
+ * Ein Name wird serverseitig über users.username zu gn_<Konto> aufgelöst; die bestehende Sperr-Logik (nc_person_ids) erfasst dann alle Kennungen
+ * der Person. Unbekannt/nicht eindeutig → Fehler, es wird nichts gesperrt. → [Kennung, Audit-Hinweis ('' wenn direkt eine Kennung eingegeben wurde)]
+ */
+function nc_resolve_target(string $in): array {
+    $raw = trim($in);
+    $id = strtolower($raw);
+    if ($id !== '' && nx_cid_ok($id)) return [$id, ''];
+    $name = trim(ltrim($raw, '@'));
+    if ($name === '' || mb_strlen($name) > 64) throw new NcError('Ungültige Kennung oder Benutzername – nichts gesperrt.');
+    try {
+        $st = site_db()->prepare('SELECT id, username FROM users WHERE LOWER(username) = LOWER(?)');
+        $st->execute([$name]); $rows = $st->fetchAll(PDO::FETCH_ASSOC); $st->closeCursor();
+    } catch (Throwable $e) { error_log('nc_resolve_target: ' . $e->getMessage()); throw new NcError('Der Benutzername lässt sich gerade nicht prüfen – nichts gesperrt.'); }
+    if (!$rows) throw new NcError('Benutzername „' . mb_substr($name, 0, 40) . '“ nicht gefunden – nichts gesperrt.');
+    if (count($rows) > 1) throw new NcError('Benutzername „' . mb_substr($name, 0, 40) . '“ ist nicht eindeutig – bitte die Kennung (usr_… / gn_…) angeben. Nichts gesperrt.');
+    $gn = 'gn_' . (int)$rows[0]['id'];
+    return [$gn, 'Eingabe „' . mb_substr($raw, 0, 40) . '“ → ' . $gn . ' (' . (string)$rows[0]['username'] . ')'];
+}
 function nc_cut(string $s, int $n): string { return mb_substr(trim(str_replace("\r", '', $s)), 0, $n); }
 /** 9.2: Fediverse (ActivityPub) über Änderungen informieren – Create/Update/Delete; stört die Community-Aktion nie */
 function nc_ap(int $id, bool $new = false, string $vrc = ''): void {
@@ -510,7 +530,8 @@ function nc_mod(array $who, string $do, array $in): array {
             nw_log($who['vrc_id'], $do === 'media_ok' ? 'Mod: Bild freigegeben' : 'Mod: Bild abgelehnt', $m['owner'], $m['id']);
             break;
         case 'mute': case 'ban': case 'unban':
-            $target = strtolower((string)($in['vrc_id'] ?? ($p['author'] ?? '')));
+            [$target, $via] = nc_resolve_target((string)($in['vrc_id'] ?? ($p['author'] ?? '')));   // Kennung oder @Benutzername
+            if ($via !== '') $note = nc_cut($via . ($note !== '' ? ' · ' . $note : ''), 300);   // Protokoll nennt Eingabe + aufgelöste Person
             if (!nx_cid_ok($target)) throw new NcError('Ungültige Kennung.');   // auch GhostID-Konten (gn_…) sanktionierbar
             if (nw_is_owner($target)) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
             if ($target === $who['vrc_id']) throw new NcError('Dich selbst kannst du nicht sperren.');

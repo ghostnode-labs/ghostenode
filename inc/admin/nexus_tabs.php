@@ -31,12 +31,21 @@ function admin_nexus_post(string $act, array $in): string {
             case 'nx_service': set_setting('nexus_service_uid', (string)(int)($in['uid'] ?? 0)); audit('Nexus: VRChat-Konto für die 18+-Prüfung', (string)(int)($in['uid'] ?? 0)); return 'Gespeichert.';
             case 'nx_vrc_unlink': return admin_nexus_vrc_unlink(current_user(), $in);
             case 'nx_ban': case 'nx_unban':
+                require_once __DIR__ . '/../modules/nexuscomm.php';
+                $via = '';
+                try { [$id, $via] = nc_resolve_target((string)($in['vrc_id'] ?? '')); } catch (NcError $e) { throw new InvalidArgumentException($e->getMessage()); }   // Kennung oder @Benutzername
                 if (!nx_cid_ok($id)) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
                 if ($act === 'nx_ban' && nw_is_owner($id)) throw new InvalidArgumentException('Die Besitzerin kann nicht gesperrt werden.');
-                nx_db()->prepare('UPDATE nexus_accounts SET banned = ?, nsfw_on = 0 WHERE vrc_id = ?')->execute([$act === 'nx_ban' ? 1 : 0, $id]);
-                if ($act === 'nx_ban') nx_db()->prepare('DELETE FROM nexus_devices WHERE vrc_id = ?')->execute([$id]);
-                nw_log($actor, $act === 'nx_ban' ? 'Admin: Konto gesperrt' : 'Admin: Konto entsperrt', $id);
-                audit('Nexus-Konto ' . ($act === 'nx_ban' ? 'gesperrt' : 'entsperrt'), $id, 'security');
+                // Name eingegeben → alle Kennungen der Person (gn_<Konto> hat selbst kein Nexus-Konto); nie die Besitzerin, nie man selbst
+                $ids = $via !== '' ? nc_person_ids($id) : [$id];
+                foreach ($ids as $al) if ($act === 'nx_ban' && (nw_is_owner($al))) throw new InvalidArgumentException('Die Besitzerin kann nicht gesperrt werden.');
+                if ($via !== '' && (int)substr($id, 3) === (int)(current_user()['id'] ?? 0)) throw new InvalidArgumentException('Dich selbst kannst du nicht sperren.');
+                foreach ($ids as $al) {
+                    nx_db()->prepare('UPDATE nexus_accounts SET banned = ?, nsfw_on = 0 WHERE vrc_id = ?')->execute([$act === 'nx_ban' ? 1 : 0, $al]);
+                    if ($act === 'nx_ban') nx_db()->prepare('DELETE FROM nexus_devices WHERE vrc_id = ?')->execute([$al]);
+                }
+                nw_log($actor, $act === 'nx_ban' ? 'Admin: Konto gesperrt' : 'Admin: Konto entsperrt', $id, $via);
+                audit('Nexus-Konto ' . ($act === 'nx_ban' ? 'gesperrt' : 'entsperrt'), $id . ($via !== '' ? ' · ' . $via : ''), 'security');
                 return $act === 'nx_ban' ? 'Konto gesperrt, alle Geräte abgemeldet.' : 'Konto entsperrt.';
             case 'nx_age_revoke':
                 if (!nx_uid_ok($id)) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
