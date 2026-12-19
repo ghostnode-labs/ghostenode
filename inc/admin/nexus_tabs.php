@@ -85,7 +85,7 @@ function admin_nexus_post(string $act, array $in): string {
                 return (string)($r['msg'] ?? 'Gespeichert.');
             // --- Community ---
             case 'nx_comm':
-                $who = ['vrc_id' => $actor, '_mod' => true, '_nsfw' => true];   // Admins der Webseite moderieren alles
+                $who = ['vrc_id' => $actor, '_mod' => true, '_nsfw' => true, '_rank' => 2, '_uid' => (int)(current_user()['id'] ?? 0)];   // Admins der Webseite moderieren alles – Rang der Rollen gilt
                 $do = (string)($in['do'] ?? '');
                 if (in_array($do, ['mute', 'ban', 'unban'], true) && !nx_cid_ok($id) && empty($in['id'])) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
                 $r = nc_mod($who, $do, $in);
