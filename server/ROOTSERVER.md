@@ -345,6 +345,43 @@ ghostnode vpn remove --ja                                        # abschalten (S
 
 - Tests: `tools/tests/vpn_root_test.sh` (mit `server_root_test.sh`; Attrappen für wg/ip/ufw/iptables/systemd), `tools/tests/ghostvpn_test.php` (SQLite + MySQL).
 
+## Lockdown bei Angriff (🚨 `ghostnode lockdown`)
+
+Wenn jemand einbricht oder ein DDoS die Dienste überlastet: mit einem Befehl alles dicht. Nur im Terminal (die Webseite ist im
+Lockdown von außen nicht erreichbar – über GhostVPN schon).
+
+```
+ghostnode lockdown an [--port=N] [--ja]   # Rückfrage: „LOCKDOWN“ tippen (ohne Terminal nur mit --ja)
+ghostnode lockdown bestaetigen            # in einer ZWEITEN Sitzung über den NEUEN Port – erst dann ist der alte SSH-Port zu
+ghostnode lockdown status                 # an/aus, seit wann, Port, Totmann-Restzeit, ob die Regeln stehen
+ghostnode lockdown aus [--ja]             # alles exakt zurück
+```
+
+- **SSH:** sshd lauscht zusätzlich auf einem neuen Port (zufällig 20000–60999 oder `--port=N`; Drop-in
+  `/etc/ssh/sshd_config.d/01-ghostnode-lockdown.conf`, `sshd -t` vor dem Neuladen, bei `ssh.socket` daemon-reload + restart).
+  Die laufende Sitzung bleibt bestehen.
+- **Totmann:** ohne `bestaetigen` hebt ein systemd-Timer (`ghostnode-lockdown-totmann.timer`, feste Uhrzeit, `Persistent=true` –
+  überlebt Sitzungsende und Neustart) den Lockdown nach **10 Minuten** automatisch auf. Bestätigen geht nur aus einer Sitzung über den
+  neuen Port.
+- **Firewall:** eigene Kette `GN-LOCKDOWN` in der Tabelle `mangle` (iptables + ip6tables), ganz oben aus `PREROUTING` für die äußere
+  Schnittstelle – vor ufw, Docker (`DOCKER-USER`/DNAT), `ghostnode firewall`, Login-IP und GhostVPN, die sie deshalb nie überholen können.
+  Durch kommen nur: bestehende Verbindungen, neuer SSH-Port, alter SSH-Port (bis zur Bestätigung), WireGuard-UDP, Ping (begrenzt),
+  IPv6-Nachbarerkennung, DHCP-Antworten und 80/443. Alles andere eingehend wird verworfen (Mail, Matrix-Föderation, Mumble, Spiele …),
+  ausgehend bleibt frei (Updates, Backups). Skript `/usr/local/sbin/ghostnode-lockdown-fw up|down|check`, nach Neustart über
+  `ghostnode-lockdown-fw.service`.
+- **Webseite:** 80/443 von außen werden per REDIRECT auf einen eigenen nginx-Block (Ports 18503/18504) umgelenkt, der für jeden Host nur
+  eine statische 503-Seite liefert (`errors/503.html` der Webseite, sonst eine eingebaute; `Retry-After`, `Cache-Control: no-store`) –
+  kein PHP, keine Weiterleitung an Synapse, Mastodon, Nextcloud, Pelican … Zusätzlich wird der Wartungsmodus der Webseite eingeschaltet;
+  `aus` stellt den vorherigen Stand (an/aus + Zeitfenster) genau wieder her. Über GhostVPN (gn0) ist die Zentrale normal erreichbar.
+- **Für die Webseite:** `/var/lib/ghostnode/lockdown.json` (`aktiv`, `seit`, `bestaetigt`, `vpn_wand`) – daraus soll die Webseite
+  im Lockdown die VPN-Wand für alle ab Admin erzwingen. Zustand selbst: `/etc/ghostnode/lockdown.state` (root, 0600).
+  Protokoll: `/var/log/ghostnode-lockdown.log` und Systemprotokoll (`journalctl -t ghostnode`).
+- **`ghostnode update`** hebt einen aktiven Lockdown nie auf: am Ende werden die Regeln erneut ganz oben gesetzt.
+- **Grenzen:** Gegen große volumetrische DDoS-Angriffe (Leitung voll) hilft nur der DDoS-Schutz des Hosters (Hetzner) – der Lockdown
+  schützt vor Einbruch und vor Last auf den Diensten. Läuft beim Hoster eine eigene Firewall (z. B. Hetzner Cloud Firewall), dort den
+  neuen SSH-Port **vor** dem Bestätigen freigeben, sonst greift der Totmann.
+- Tests: `tools/tests/lockdown_root_test.sh` (mit `server_root_test.sh`; echter Wegwerf-nginx für die 503-Seite).
+
 ## Zweit-Domain (🌐 `ghostnode zweitdomain`)
 
 Dauerhafte zweite Adresse der Webseite (z. B. `ghostnode-labs.de`), die auch dann funktioniert, wenn die Hauptdomain nicht erreichbar ist.

@@ -231,6 +231,10 @@ Einstellungen
                     nginx reicht dort nur die Anmelde-Pfade der Hauptdomain durch, ufw + Docker sperren alles außer 80/443 (auch SSH – SSH über
                     die Haupt-IP); Vorgabe aus, „aus“ entfernt alles; --vorbereiten = nur Firewall, bevor die IP per netplan auf die Schnittstelle
                     kommt; nie die Haupt-IP (wird sie es später, entfernt update alle Regeln und warnt)
+  lockdown [status|an [--port=N] [--ja]|aus [--ja]|bestaetigen]  🚨 bei Angriff/DDoS: SSH zusätzlich auf neuem Port (zufällig 20000–60999), Firewall
+                    lässt nur SSH, GhostVPN (WireGuard) und 80/443 → statische 503-Seite für jeden Host durch (Webseite zusätzlich im Wartungsmodus);
+                    alles andere eingehend zu, ausgehend frei. Totmann: in einer ZWEITEN Sitzung über den neuen Port „bestaetigen“, sonst nach
+                    10 min automatisch aus; erst dann ist der alte Port zu. „aus“ stellt alles exakt wieder her; „update“ hebt nie auf
   vpn [status|install [--port=N] [--dns=IP] [--endpoint=NAME]|peer add NAME --konto=BENUTZER --profil=split|voll|peer list|peer remove NAME|
        peer qr NAME|sync|remove --ja|wand aus [--stunden=N]|wand an|notfallcode|schutz [status|aus|hinweis|pflicht]]
                     🛡 GhostVPN: WireGuard (Debian/Ubuntu-Paket) auf gn0, 10.77.0.0/24 + fd47:6e76:706e::/64, UDP 51820 (ufw); je Gerät ein Peer, gebunden

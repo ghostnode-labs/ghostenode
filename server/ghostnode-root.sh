@@ -349,6 +349,10 @@ $(sa_sources_help)
                     nginx reicht dort nur die Anmelde-Pfade der Hauptdomain durch, ufw + Docker sperren alles außer 80/443 (auch SSH – SSH über
                     die Haupt-IP); Vorgabe aus, „aus“ entfernt alles; --vorbereiten = nur Firewall, bevor die IP per netplan auf die Schnittstelle
                     kommt; nie die Haupt-IP (wird sie es später, entfernt update alle Regeln und warnt)
+  lockdown [status|an [--port=N] [--ja]|aus [--ja]|bestaetigen]  🚨 bei Angriff/DDoS: SSH zusätzlich auf neuem Port (zufällig 20000–60999), Firewall
+                    lässt nur SSH, GhostVPN (WireGuard) und 80/443 → statische 503-Seite für jeden Host durch (Webseite zusätzlich im Wartungsmodus);
+                    alles andere eingehend zu, ausgehend frei. Totmann: in einer ZWEITEN Sitzung über den neuen Port „bestaetigen“, sonst nach
+                    10 min automatisch aus; erst dann ist der alte Port zu. „aus“ stellt alles exakt wieder her; „update“ hebt nie auf
   vpn [status|install [--port=N] [--dns=IP] [--endpoint=NAME]|peer add NAME --konto=BENUTZER --profil=split|voll|peer list|peer remove NAME|
        peer qr NAME|sync|remove --ja|wand aus [--stunden=N]|wand an|notfallcode|schutz [status|aus|hinweis|pflicht]]
                     🛡 GhostVPN: WireGuard (Debian/Ubuntu-Paket) auf gn0, 10.77.0.0/24 + fd47:6e76:706e::/64, UDP 51820 (ufw); je Gerät ein Peer, gebunden
@@ -403,7 +407,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -559,6 +563,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status install update remove --host= --mumble= --mumble-name=" -- "$cur"))
     elif [ "$prev" = loginip ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
+    elif [ "$prev" = lockdown ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status an aus bestaetigen" -- "$cur"))
     elif [ "$prev" = vpn ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install peer sync remove wand notfallcode schutz" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = vpn ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -657,6 +663,7 @@ for a in "$@"; do
            case "$CMD" in movie|film) continue ;; esac   # status|zugang [--stdin]|zugang entfernen|test|aufraeumen|an|aus
            case "$CMD" in videocheck|video-hilfe) continue ;; esac   # status|test|an|aus
            case "$CMD" in loginip|login-ip) continue ;; esac   # status|an IP|aus
+           [ "$CMD" = lockdown ] && continue   # 🚨 an|aus|status|bestaetigen --port=N --ja
            case "$CMD" in vpn|ghostvpn) continue ;; esac   # 🛡 install --port= --dns= --endpoint=|peer add NAME --konto= --profil=|remove --ja|wand aus --stunden=
            case "$CMD" in versionen|versions) continue ;; esac   # liste|pruefen [--leise]|update WERKZEUG|alle [--ja]
            [ "$CMD" = socialapi ] && continue   # status|install|update|zugang|remove|reddit-direkt …|redditapis …
@@ -797,6 +804,7 @@ gn_modul_ok 73-update.sh && . "$GN_MOD_DIR/73-update.sh"   # gn-update (ghostnod
 gn_modul_ok 73-regeln.sh && . "$GN_MOD_DIR/73-regeln.sh"   # gn-regeln (📜 Regel-Zentrale → GhostSocials, GhostPictures, GhostStrip, GhostChat)
 gn_modul_ok 73-vpn.sh && . "$GN_MOD_DIR/73-vpn.sh"   # gn-vpn (🛡 GhostVPN: WireGuard, Peers je Konto, Wand für RootAdmin/SuperAdmin)
 gn_modul_ok 74-voiceweb.sh && . "$GN_MOD_DIR/74-voiceweb.sh"   # gn-voiceweb (🎙 Sprachraum im Browser: GhostVoice Web, Brücke zu mumble-server)
+gn_modul_ok 75-lockdown.sh && . "$GN_MOD_DIR/75-lockdown.sh"   # gn-lockdown (🚨 Lockdown: SSH neuer Port, Firewall zu, Web 503, Totmann)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -851,6 +859,7 @@ case "$CMD" in
         want web && [ "$RUN_MODE" = systemd ] && { gh_auto || true; }   # 🎮 Game Hub: Zeitplan (News stündlich, Spieldaten wöchentlich), erster Import wird angefordert – bricht nie ab
         want web && lip_auto   # 🔐 Login-IP (nur wenn mit „ghostnode loginip an IP“ eingeschaltet): nginx-Blöcke, ufw ganz oben, Docker – nach der Firewall
         vpn_auto   # 🛡 GhostVPN (nur wenn mit „ghostnode vpn install“ eingerichtet): ufw-Regel, Skripte, Einheiten, Stand für die Webseite
+        ld_auto   # 🚨 aktiver Lockdown: nie still aufheben – Regeln wieder ganz oben, nichts öffnen (nach allen Firewall-Schritten)
         zs_ok
         check_all || true
         summary ;;
@@ -914,6 +923,7 @@ case "$CMD" in
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports (ufw + Docker-Kette)
         want web && lip_auto   # 🔐 Login-IP (nur wenn eingeschaltet): nginx-Blöcke neu, ufw-Regeln wieder ganz oben, Docker-Regel – nach der Firewall
         vpn_auto   # 🛡 GhostVPN (nur wenn eingerichtet): ufw-Regel, Skripte, Einheiten, Stand für die Webseite – nach der Firewall
+        ld_auto   # 🚨 aktiver Lockdown: nie still aufheben – Regeln wieder ganz oben, nichts öffnen (nach allen Firewall-Schritten)
         motd_auto   # 🪧 Anmeldebild aktuell halten (idempotent; abgewählt → bleibt aus)
         install_cli
         zs_ok
@@ -1033,6 +1043,7 @@ case "$CMD" in
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
     motd|anmeldebild) cmd_motd ;;   # 🪧 GhostNode-Anmeldebild statt Ubuntu-Werbung (Block „gn-motd“)
     loginip|login-ip) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_loginip ;;   # 🔐 Login-IP (Block „gn-loginip“)
+    lockdown) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_lockdown ;;   # 🚨 Lockdown (Block „gn-lockdown“)
     vpn|ghostvpn) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_vpn ;;   # 🛡 GhostVPN (Block „gn-vpn“)
     gamehub|spiele) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_gamehub ;;   # 🎮 Game Hub (Block „gn-gamehub“)
     movie|film) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_movie ;;   # 🎬 GhostMovie (Block „gn-movie“)
