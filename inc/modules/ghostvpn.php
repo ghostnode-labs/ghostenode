@@ -276,13 +276,24 @@ const VPN_WALL_FREE_SCRIPTS = ['oauth.php'];
 function vpn_wall_demotes(?array $u): bool { return false; }
 
 /**
- * 🛡 Server-Notfallsperre („Lockdown“): an, wenn die Einstellung gn_lockdown = 1 ist oder das Root-Script die Datei VPN_LOCKDOWN_FILE anlegt
- * (Hook für später – der Lockdown selbst ist noch nicht gebaut). Dann gilt die GhostVPN-Pflicht für alle ab Admin.
+ * 🛡 Server-Notfallsperre („Lockdown“, Root-Script-Modul server/module/75-lockdown.sh): das Modul schreibt seinen Zustand nach VPN_LOCKDOWN_FILE
+ * (/var/lib/ghostnode/lockdown.json, root:Web-Gruppe 0640, {"v":1,"aktiv":true|false,…}). An, wenn dort "aktiv": true steht – oder die
+ * Einstellung gn_lockdown = 1 ist. Dann gilt die GhostVPN-Pflicht für alle ab Admin (nie die Besitzerin).
+ * Fail closed (Review 2026-12-19): fehlt die Datei → aus (Modul nicht eingerichtet bzw. nie aktiviert); ist sie da, aber unlesbar, ein Symlink,
+ * kein gültiges JSON, falsche Version oder "aktiv" kein true/false → AN (lieber Admins hinter GhostVPN als eine Sperre still übergehen).
  */
-if (!defined('VPN_LOCKDOWN_FILE')) define('VPN_LOCKDOWN_FILE', '/var/lib/ghostnode/lockdown');   // Tests lenken um
+if (!defined('VPN_LOCKDOWN_FILE')) define('VPN_LOCKDOWN_FILE', '/var/lib/ghostnode/lockdown.json');   // Tests lenken um
 function vpn_lockdown_on(): bool {
     if (function_exists('setting') && setting('gn_lockdown', '0') === '1') return true;
-    return @is_file(VPN_LOCKDOWN_FILE) && !@is_link(VPN_LOCKDOWN_FILE);
+    $f = VPN_LOCKDOWN_FILE;
+    clearstatcache(true, $f);
+    if (!@file_exists($f) && !@is_link($f)) return false;
+    if (@is_link($f) || !@is_file($f)) return true;
+    $raw = @file_get_contents($f, false, null, 0, 4096);
+    if (!is_string($raw)) return true;
+    $j = json_decode($raw, true);
+    if (!is_array($j) || ($j['v'] ?? null) !== 1 || !is_bool($j['aktiv'] ?? null)) return true;
+    return $j['aktiv'];
 }
 /** Recht-Häkchen im Rollen-Editor: „🛡 GhostVPN-Pflicht für die Zentrale“ – eine PFLICHT, kein Recht (zählt nur, wenn es an der Rolle selbst steht) */
 const VPN_PERM_PFLICHT = 'zentrale.vpn_pflicht';
@@ -297,8 +308,8 @@ function vpn_role_pflicht(int $uid): bool {
 }
 /** Warum gilt die GhostVPN-Pflicht für dieses Konto? '' = gar nicht, sonst 'lockdown' | 'modus' | 'rolle' */
 function vpn_wall_kind(array $u): string {
+    if (vpn_lockdown_on()) return 'lockdown';   // Lockdown geht dem Notfall „Wand aus“ vor (Review 2026-12-19)
     if (vpn_wand_until() > 0) return '';   // Notfall „Wand aus“ (3FA) läuft
-    if (vpn_lockdown_on()) return 'lockdown';
     if (vpn_mode() === 'pflicht') return 'modus';
     return vpn_role_pflicht((int)$u['id']) ? 'rolle' : '';
 }
