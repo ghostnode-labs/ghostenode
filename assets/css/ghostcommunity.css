@@ -150,3 +150,11 @@ a.gc-card:focus-visible, .gc-card:focus-visible, .gc-links a:focus-visible, .gc-
 .gc-webprofile .btn { min-height: 36px; }
 @media (pointer: coarse) { .gc-webprofile .btn, .gc-webprofile .me-row input, .gc-webprofile .me-row select, .gc-webprofile .me-themes label { min-height: 44px; } }
 @media (max-width: 700px) { .gc-hero h1 { font-size: 1.15rem; letter-spacing: .04em; overflow-wrap: break-word; } }
+/* zusätzlicher, eingeklappter Profil-Abschnitt (nur serverseitig, nur für berechtigte Betrachter) */
+.gc-xdet summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.gc-xdet summary:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.gc-xdl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 12px 0; }
+.gc-xdl dt { color: var(--text-muted); font-size: .8125rem; }
+.gc-xdl dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 519px) { .gc-xdl { grid-template-columns: minmax(0, 1fr); } }
+@media (pointer: coarse) { .gc-xdet summary { min-height: 44px; } }

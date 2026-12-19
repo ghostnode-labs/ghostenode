@@ -237,6 +237,63 @@ t($fv['nsfw_bio'] === 'freunde' && $fv['position'] === 'paar' && $fv['behavior']
 $vB = g18s_profile_view($as($B), $A); $vC = g18s_profile_view($as($C), $A);
 t(array_keys($vB) === ['nsfw_bio'] && $vB['nsfw_bio'][1] === 'Mein Profiltext' && isset($vC['position'], $vC['nsfw_bio'], $vC['couple']) === false && isset($vC['position'], $vC['nsfw_bio']) && $vC['position'][1] === 'Top', 'Freund sieht „freunde“-Felder, Paar zusätzlich „paar“-Felder');
 t(g18s_profile_view($as($D), $A) === null, 'Fremde: Profil nicht verfügbar');
+// ---------- Feld-Freigabe „Alle (nur Verified 18+)“ (alle18) ----------
+$F = auth_create('g18kf' . $tag, $PW, $R, 'Fritz'); $vaF = $mkv($F); $totp($F);   // fremd, ohne Opt-in (kein Tor)
+$uA = $as($A); g18s_fields_set($uA, ['nsfw_bio' => 'freunde', 'position' => 'paar', 'behavior' => 'alle18']);
+t(g18s_fields_get($A)['behavior'] === 'alle18' && isset(G18P_LEVELS['alle18'], G18P_LEVELS['aus'], G18P_LEVELS['paar'], G18P_LEVELS['freunde']), 'alle18: speichern/lesen, alte Stufen unverändert');
+$st = $db->prepare('SELECT fields FROM g18_profile_show WHERE user_id = ?'); $st->execute([$A]);
+t((json_decode((string)$st->fetchColumn(), true)['behavior'] ?? '') === 'alle18' && g18s_fields_get($F) === array_fill_keys(array_keys(G18P_FIELDS), 'aus'), 'alle18 gespeichert; Standard bleibt „aus“');
+$vD = g18s_profile_view($as($D), $A);
+t(is_array($vD) && array_keys($vD) === ['behavior'] && $vD['behavior'][1] === 'Switch', 'Fremde mit Tor sehen nur „alle18“-Felder');
+$vB = g18s_profile_view($as($B), $A);
+t(array_keys($vB) === ['behavior', 'nsfw_bio'] || (isset($vB['behavior'], $vB['nsfw_bio']) && !isset($vB['position'])), 'Freund sieht „freunde“ + „alle18“, nicht „paar“');
+t(g18s_public_view($as($D), $A) === ['behavior' => ['Verhalten', 'Switch']] && g18s_public_view($as($B), $A) === ['behavior' => ['Verhalten', 'Switch']], 'Community-Ebene: nur „alle18“-Felder, auch für Freunde');
+$uF = $as($F);
+t(g18s_profile_view($uF, $A) === null && g18s_public_view($uF, $A) === null && g18s_community_block_html($uF, $vaA) === '', 'ohne Tor (kein Opt-in): nichts');
+unset($_SESSION['auth']);
+t(g18s_profile_view(null, $A) === null && g18s_public_view(null, $A) === null && g18s_community_block_html(null, $vaA) === '' && g18s_public_view(current_user(), $A) === null, 'Gast: nichts');
+$db->prepare("INSERT INTO bans (user_id, label, kind, start_at, state, created) VALUES (?, 'Test', 'perm', ?, 'active', ?)")->execute([$D, time(), time()]); $banId = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([$banId, (string)$D, time()]);
+t(g18s_profile_view($as($D), $A) === null && g18s_public_view($as($D), $A) === null, 'gesperrte Betrachterin: nichts');
+$db->prepare("INSERT INTO bans (user_id, label, kind, start_at, state, created) VALUES (?, 'Test', 'perm', ?, 'active', ?)")->execute([$A, time(), time()]); $banA = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([$banA, (string)$A, time()]);
+$db->exec('DELETE FROM ban_links WHERE ban_id = ' . $banId); $db->exec('DELETE FROM bans WHERE id = ' . $banId);
+t(g18s_profile_view($as($D), $A) === null && g18s_public_view($as($D), $A) === null, 'gesperrte Profil-Person: nicht sichtbar');
+$db->exec('DELETE FROM ban_links WHERE ban_id = ' . $banA); $db->exec('DELETE FROM bans WHERE id = ' . $banA);
+t(is_array(g18s_public_view($as($D), $A)), 'nach Aufheben der Sperre wieder sichtbar');
+foreach ([[$vaA, $vaD], [$vaD, $vaA]] as [$o, $b]) {
+    nx_db()->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute([$o, $b, time()]);
+    t(g18s_profile_view($as($D), $A) === null && g18s_public_view($as($D), $A) === null && g18s_community_block_html($as($D), $vaA) === '', 'Sperrliste (' . ($o === $vaA ? 'Profil-Person' : 'Betrachterin') . ' blockiert): nichts');
+    nx_db()->prepare('DELETE FROM chat_blocks WHERE owner = ?')->execute([$o]);
+}
+set_setting('discord_nsfw_off', '1');
+t(g18s_profile_view($as($D), $A) === null && g18s_public_view($as($D), $A) === null && g18s_community_block_html($as($D), $vaA) === '', 'Not-Aus: „alle18“ sofort weg');
+set_setting('discord_nsfw_off', '');
+set_setting('nx_priv_' . strtolower($vaA), json_encode(['on' => true, 'at' => time()]));
+t(g18s_profile_view($as($D), $A) === null && g18s_public_view($as($D), $A) === null, 'Ein-Klick-Privat der Person: „alle18“ sofort weg');
+set_setting('nx_priv_' . strtolower($vaA), '');
+set_setting('nx_priv_' . strtolower($vaD), json_encode(['on' => true, 'at' => time()]));
+t(g18s_public_view($as($D), $A) === null, 'Ein-Klick-Privat der Betrachterin: nichts');
+set_setting('nx_priv_' . strtolower($vaD), '');
+nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vaA]);
+t(g18s_public_view($as($D), $A) === null, 'NSFW-Schalter der Person aus: nichts');
+nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vaA]);
+// 18++: das Ghost18Profil hat keine 18++-Felder; Kinks (auch 18++) gehören nie zur Feld-Freigabe
+t(!isset(G18P_FIELDS['kinks']) && !array_filter(array_keys(G18P_FIELDS), fn($k) => isset(g18k_items()[$k])) && !str_contains(json_encode(g18s_public_view($as($D), $A)), 'choking')
+  && !str_contains(json_encode(g18s_profile_view($as($D), $A)), 'kissing'), '18++/Kinks nie über „alle18“ (nur Steckbrief-Felder)');
+$cb = g18s_community_block_html($as($D), $vaA);
+t(str_contains($cb, '<details') && str_contains($cb, 'Switch') && str_contains($cb, 'g18.php?s=profil&amp;p=' . $A) && !str_contains($cb, 'Mein Profiltext') && !str_contains($cb, ' open'), 'Community-Block: eingeklappt, nur „alle18“, Link zur vollen Ansicht');
+$pvD = g18_render_shell(['me' => $as($D), 's' => 'profil', 'p' => $A]);
+t(str_contains($pvD, 'Switch') && !str_contains($pvD, 'Mein Profiltext') && !str_contains($pvD, 'data-g18k-view') && !str_contains($pvD, 'value="g18k_optin"'), 'Ghost18-Ansicht für Fremde: nur „alle18“, kein Abgleich, keine Freigaben');
+$pgA = g18_render_shell(['me' => $as($A), 's' => 'profil']);
+t(str_contains($pgA, '<option value="alle18" selected>') && str_contains($pgA, 'g18.php?s=profil&amp;p=' . $A), 'Feld-Freigabe: Stufe „Alle (nur Verified 18+)“ im Auswahlfeld, eigener Link');
+$cs = (string)file_get_contents($root . '/community.php');
+t(str_contains($cs, "\$canUse && \$view === 'profile'") && str_contains($cs, 'g18s_community_block_html($me') && str_contains($cs, "header('Cache-Control: no-store, private')"), 'community.php: Block nur serverseitig, mit „no-store“');
+$leak = [];
+foreach (['g18api.php', 'inc/modules/ghostid.php', 'inc/modules/nexuscomm.php', 'nexuscomm.php', 'inc/modules/nexusweb.php', 'api.php', 'botapi.php', 'inc/modules/webapi.php', 'inc/modules/siteapi.php', 'mcp.php'] as $f)
+    if (is_file($root . '/' . $f) && preg_match('/g18s_(public|profile)_view|g18s_community_block_html|g18_profile_show/', (string)file_get_contents($root . '/' . $f))) $leak[] = $f;
+t($leak === [], 'keine API/App/Bot-Schnittstelle liefert Feld-Freigaben' . ($leak ? ': ' . implode(', ', $leak) : ''));
+$uA = $as($A); g18s_fields_set($uA, ['nsfw_bio' => 'freunde', 'position' => 'paar']);
 $lg = g18s_legacy_kinks($as($A));
 t(isset($lg['kissing'], $lg['choking']) && !isset($lg['cnc']) && $lg['kissing'] === ['l' => 'liebe', 'r' => 'beides', 'v' => 'privat'], 'Übernehmen aus dem Steckbrief: nur Liste, Sichtbarkeit „nur ich“');
 

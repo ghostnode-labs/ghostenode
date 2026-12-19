@@ -63,7 +63,6 @@ body.g18-body { --g18-red: #ff8a8a; --g18-red-bg: rgba(255, 138, 138, 0.14); --h
 .g18v-f.g18-check { flex-direction: row; align-items: center; }
 .g18v-f :is(input[type=text], input[type=number], select, textarea) { min-height: 32px; box-sizing: border-box; width: 100%; font: inherit; color: inherit;
     background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-color, #3a4456); border-radius: 6px; padding: 6px 8px; }
-.g18v-f select option { color: #040609; }
 .g18v-f.g18v-pairs, .g18v-f.g18v-area { grid-column: 1 / -1; }
 .g18v-pairs-rows .g18-row { margin: 6px 0 0; flex-wrap: nowrap; }
 @media (max-width: 600px) { .g18v-pairs-rows .g18-row { flex-wrap: wrap; } }
@@ -113,7 +112,9 @@ body.g18-body { --g18-red: #ff8a8a; --g18-red-bg: rgba(255, 138, 138, 0.14); --h
 .g18k-name { font-size: .875rem; overflow-wrap: anywhere; }
 .g18k-row select, .g18-table select { min-height: 32px; width: 100%; box-sizing: border-box; font: inherit; font-size: .8125rem; color: inherit;
     background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-color, #3a4456); border-radius: 6px; padding: 4px 6px; }
-.g18k-row select option, .g18-table select option { color: #040609; }
+/* aufgeklappte Auswahllisten: eigener Grund + Schrift (sonst dunkel auf dunkel im Browser-Menü) – Kontrast ≈ 16:1 */
+.g18-body select option, .g18-body select optgroup { background-color: #0b121b; color: #e8eef6; }
+.g18-body select option:checked { background-color: #1f2b3a; color: #ffffff; }
 .g18-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; }
 .g18-dl dt { color: var(--text-muted, #8696ab); font-size: .8125rem; }
 .g18-dl dd { margin: 0; overflow-wrap: anywhere; }
