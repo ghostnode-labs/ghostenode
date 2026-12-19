@@ -55,6 +55,7 @@ SYL_DIR=$T/www; SYL_STATE=$T/state; SYL_NGINX_DIR=$T/nginx; SYL_LE_LIVE=$T/le; S
 mkdir -p /tmp/gnsyl 2>/dev/null || true
 eval "$(sed -n '/^# >>> gn-zugang/,/^# <<< gn-zugang/p; /^# >>> gn-sylvan/,/^# <<< gn-sylvan/p' "$RSRC")"
 declare -F syl_install syl_import syl_nginx_text syl_status cmd_sylvan >/dev/null; t $(( $? == 0 )) "gn-sylvan-Block gefunden"
+nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 nginx() { echo "nginx $*" >> "$LOG"; return 0; }
 
 # ---- Domain-Prüfung

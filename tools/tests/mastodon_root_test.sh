@@ -22,6 +22,7 @@ declare -F mstdn_install mstdn_compose_yml mstdn_env_ensure mstdn_nginx_conf mst
 OUT=$T/out.log; : > "$OUT"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
 die() { echo "DIE $*" >> "$OUT"; exit 1; }   # Aufrufe, die abbrechen sollen, laufen in einer Subshell ( … )
+nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 svc() { echo "SVC $*" >> "$OUT"; }
 WANT="web db"; want() { [[ " $WANT " == *" $1 "* ]]; }
 DOMAIN=example.org; APP_USER=ghostnode; HAS_SYSTEMD=0; YES=0; NO_TLS=1; c_b=; c_0=

@@ -44,6 +44,7 @@ svc() { echo "svc $*" >> "$LOG"; case "$1" in stop) rm -f "$T/active-$2" ;; star
 is_active() { [ -f "$T/active-$1" ]; }
 systemctl() { echo "systemctl $*" >> "$LOG"; }
 ufw() { echo "ufw $*" >> "$LOG"; if [ "$1" = status ]; then cat "$T/ufw-status" 2>/dev/null; fi; return 0; }
+nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 nginx() { echo "nginx $*" >> "$LOG"; [ ! -f "$T/nginx-bad" ]; }
 nginx_site() { echo "nginx_site $*" >> "$LOG"; }
 ss() { local p; p=$(printf '%s' "$*" | sed -n 's/.*sport = :\([0-9]*\).*/\1/p'); [ -f "$T/busy-$p" ] && echo "LISTEN 0 4096 0.0.0.0:$p 0.0.0.0:*"; return 0; }
