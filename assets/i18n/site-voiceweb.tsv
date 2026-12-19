@@ -1,0 +1,34 @@
+Sprachraum (Test)	Voice room (test)	Salon vocal (test)	ボイスルーム（テスト）
+GhostVoice im Browser – ein Kanal, Push-to-Talk. Verbindung verschlüsselt (TLS), nicht Ende-zu-Ende. Das Mikrofon wird erst beim ersten Sprechen angefragt.	GhostVoice in your browser – one channel, push-to-talk. The connection uses TLS encryption, without end-to-end encryption. You’ll be asked for microphone access the first time you speak.	GhostVoice dans le navigateur – un seul canal, appuie pour parler. La connexion est chiffrée (TLS), sans chiffrement de bout en bout. L’accès au micro ne sera demandé que la première fois que tu parleras.	ブラウザー版GhostVoiceは1チャンネルで、プッシュトゥトーク方式です。通信はTLSで暗号化されますが、エンドツーエンド暗号化ではありません。初めて話すときにマイクの使用許可を求められます。
+Noch nicht eingerichtet (Server:	Not set up yet (server:	Pas encore configuré (serveur :	未設定（サーバー:
+Sprachraum steuern	Voice room controls	Commandes du salon vocal	ボイスルームの操作
+Verbinden	Connect	Se connecter	接続
+🎤 Gedrückt halten zum Sprechen	🎤 Hold to talk	🎤 Maintiens pour parler	🎤 押しながら話す
+🎤 Du sprichst …	🎤 You’re speaking …	🎤 Tu parles …	🎤 発話中…
+🔇 Stumm: aus	🔇 Mute: off	🔇 Micro activé	🔇 ミュート：オフ
+🔇 Stumm: an	🔇 Mute: on	🔇 Micro coupé	🔇 ミュート：オン
+Nicht verbunden.	Not connected.	Hors connexion.	未接続です。
+Personen im Kanal	People in the channel	Personnes dans le canal	チャンネルの参加者
+(du)	(you)	(toi)	（自分）
+vom Server stumm	muted by the server	micro coupé par le serveur	サーバーによりミュート中
+stumm	muted	micro coupé	ミュート中
+taub	deafened	son désactivé	スピーカーミュート中
+nimmt auf	recording	enregistre	録音中
+🔊 spricht	🔊 speaking	🔊 parle	🔊 発話中
+Dein Browser kann nicht direkt in Opus kodieren (WebCodecs) – Zuhören geht, Sprechen nicht.	Your browser can’t encode Opus directly with WebCodecs. You can listen but can’t speak.	Ton navigateur ne peut pas encoder directement en Opus avec WebCodecs. Tu peux écouter, mais pas parler.	このブラウザーはWebCodecsでOpusに直接エンコードできません。聞くことはできますが、話すことはできません。
+Opus-Kodierung wird von diesem Browser nicht unterstützt.	This browser doesn’t support Opus encoding.	Ce navigateur ne prend pas en charge l’encodage Opus.	このブラウザーはOpusエンコードに対応していません。
+Kodierer-Fehler:	Encoder error:	Erreur d’encodage :	エンコーダーエラー：
+Mikrofon nicht freigegeben – Zuhören geht weiter.	Microphone access denied. You can still listen.	Accès au micro refusé. Tu peux continuer à écouter.	マイクの使用が許可されていません。引き続き聞くことはできます。
+Mikrofon nicht verfügbar:	Microphone unavailable:	Micro indisponible :	マイクを使用できません：
+Verbunden mit „{name}“.	Connected to “{name}”.	Connexion établie à « {name} ».	「{name}」に接続しました。
+Zum Sprechen die Taste gedrückt halten (oder Leertaste auf der Taste).	Hold the button to talk, or focus it and hold the space bar.	Pour parler, maintiens le bouton enfoncé ou sélectionne-le et maintiens la barre d’espace.	話すにはボタンを押し続けるか、ボタンにフォーカスしてスペースキーを押し続けてください。
+Nur Zuhören – dein Browser kann nicht in Opus kodieren.	Listen only – your browser can’t encode Opus.	Écoute seule – ton navigateur ne peut pas encoder en Opus.	このブラウザーはOpusにエンコードできないため、聞くことだけができます。
+Dein Browser kann Opus nicht direkt abspielen (WebCodecs fehlt) – bitte einen aktuellen Chrome, Edge oder Firefox nutzen.	Your browser can’t play Opus directly because WebCodecs is missing. Please use a recent version of Chrome, Edge or Firefox.	Ton navigateur ne peut pas lire directement le format Opus sans WebCodecs. Utilise une version récente de Chrome, Edge ou Firefox.	WebCodecsがないため、Opusを直接再生できません。最新版のChrome、Edge、Firefoxをお使いください。
+Verbinde …	Connecting …	Connexion en cours…	接続中…
+Audio im Browser nicht verfügbar.	Audio is unavailable in this browser.	L’audio est indisponible dans ce navigateur.	このブラウザーでは音声を使用できません。
+Antwort nicht lesbar.	Couldn’t read the response.	Réponse illisible.	応答を読み取れませんでした。
+Kein Zugang erhalten.	Access wasn’t granted.	Accès refusé.	アクセスが許可されませんでした。
+Verbindung zum Sprachraum fehlgeschlagen.	Couldn’t connect to the voice room.	Échec de la connexion au salon vocal.	ボイスルームに接続できませんでした。
+Verbindung fehlgeschlagen.	Connection failed.	Échec de la connexion.	接続に失敗しました。
+Getrennt.	Disconnected.	Connexion fermée.	切断しました。
+Dein Browser unterstützt WebCodecs-Audio nicht – bitte einen aktuellen Chrome, Edge oder Firefox nutzen.	Your browser doesn’t support WebCodecs audio. Please use a recent version of Chrome, Edge or Firefox.	Ton navigateur ne prend pas en charge l’audio WebCodecs. Utilise une version récente de Chrome, Edge ou Firefox.	このブラウザーはWebCodecsの音声機能に対応していません。最新版のChrome、Edge、Firefoxをお使いください。
