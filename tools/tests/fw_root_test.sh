@@ -240,7 +240,7 @@ root_func setup_docker_fw | grep -q 'docker_fw_rules "$ifc" "$ports" "$FW_CHAIN"
 t $(( $? == 0 )) "ghostnode-docker-fw: Kette GN-FW + Wiederherstellung nach Docker-Neustart"
 
 # ---- Einbindung ins Script
-grep -q '    firewall|fw) cmd_firewall ;;' "$RSRC" && grep -q '\[ "\$CMD" = firewall \] && continue' "$RSRC" && root_grep -q 'superuser avatare firewall pma pelican' \
+grep -q '    firewall|fw) cmd_firewall ;;' "$RSRC" && grep -q '\[ "\$CMD" = firewall \] && continue' "$RSRC" && root_grep -q 'superadmin avatare firewall pma pelican' \
     && root_grep -q 'compgen -W "status auf zu sync pelican"' && grep -q '^  firewall \[status|auf <port\[-port\]> <tcp|udp|beide> \[kommentar\] \[--von=CIDR\]|zu' "$RSRC"
 t $(( $? == 0 )) "Befehl „ghostnode firewall“ eingehängt (Hilfe, Tab-Vervollständigung)"
 [ "$(grep -c 'want fw && { ( if pel_installed; then pel_load; fi; fw_sync )' "$RSRC")" = 2 ]; t $(( $? == 0 )) "install + update gleichen die Firewall ab"

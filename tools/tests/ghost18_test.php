@@ -11,6 +11,7 @@
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $tmp = sys_get_temp_dir() . '/gng18-' . bin2hex(random_bytes(4));
+@mkdir($tmp, 0700, true); define('VPN_FRONT_FILE', $tmp . '/front.key'); $FRONT = bin2hex(random_bytes(32)); file_put_contents(VPN_FRONT_FILE, $FRONT . "\n");   // Nachweis „über nginx“ (X-GN-Front) wie vom Root-Script
 mkdir($tmp . '/data', 0700, true); mkdir($tmp . '/sv', 0700, true); mkdir($tmp . '/spool', 0700, true);
 define('DATA_DIR', $tmp . '/data');
 define('SV_DIR', $tmp . '/sv');
@@ -137,7 +138,7 @@ t(g18_gate_base(user_load($A)) === 'login', 'ohne Sitzung der Webseite (API-Schl
 $as($ADM); t(g18_gate_base(user_load($A)) !== '', 'Sitzung eines anderen Kontos zählt nie');
 t(in_array($gate($A, []), ['sicherheit', 'zweifaktor_anmeldung'], true), 'Anmeldung ohne zweiten Faktor (2FA eingerichtet) → gesperrt');
 // ohne 2FA und ohne GhostVPN / mit eigenem GhostVPN-Gerät
-$at = function (string $ip, array $h = []) { foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP'] as $k) unset($_SERVER[$k]); $_SERVER['REMOTE_ADDR'] = $ip; foreach ($h as $k => $v) $_SERVER[$k] = $v; };
+$at = function (string $ip, array $h = []) { foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP'] as $k) unset($_SERVER[$k]); $_SERVER['REMOTE_ADDR'] = $ip; $_SERVER['HTTP_X_REAL_IP'] = $ip; $_SERVER['HTTP_X_GN_FRONT'] = $GLOBALS['FRONT']; foreach ($h as $k => $v) $_SERVER[$k] = $v; };   // wie hinter nginx
 $at($PUBLIC);
 t($gate($W, []) === 'zweifaktor', 'ohne 2FA und ohne GhostVPN → gesperrt (zweifaktor)');
 t($gate($V, []) === 'zweifaktor', 'ohne 2FA, GhostVPN-Konto, aber Anfrage aus dem Internet → gesperrt');
