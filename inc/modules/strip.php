@@ -284,7 +284,7 @@ function strip_index(?int $now = null): array {
     return ['t' => $d['t'], 'posts' => $out, 'why' => ''];
 }
 
-/** freigegebene Beiträge (live gefiltert: Freigabe + Darkroom-Konto erlaubt) – ohne Verbraucher-Prüfung, nur intern */
+/** freigegebene Beiträge (live gefiltert: Freigabe + Darkroom-Konto erlaubt + feste Sperrliste) – ohne Verbraucher-Prüfung, nur intern */
 function strip_visible_posts(?int $now = null): array {
     if (strip_off_reason() !== '') return [];
     $ix = strip_index($now);
@@ -296,7 +296,8 @@ function strip_visible_posts(?int $now = null): array {
         $uid = (int)$p['sub'];
         if (!isset($opt[$uid])) continue;
         if (!array_key_exists($uid, $ok)) $ok[$uid] = dr_deny_reason($opt[$uid], true) === '';
-        if ($ok[$uid]) $out[] = $p;
+        // feste Sperrliste (Minderjährige) für ALLE Wege – Bereich der NSFW-Seite, strip.php, Bild-Proxy, Galerie-Quelle, Bot (Review 2026-12-19)
+        if ($ok[$uid] && !strip_text_blocked($p['name'] . "\n" . $p['caption'] . "\n" . implode("\n", array_column($p['media'], 'alt')))) $out[] = $p;
     }
     return $out;
 }
@@ -584,16 +585,46 @@ function strip_gallery_post(array $p, string $drUrl = ''): array {
             'dr' => $drUrl !== '' ? $drUrl . rawurlencode($p['user']) : '', 'fav' => false];
 }
 
+/** eindeutige Begriffe der festen Sperrliste, die auch als Wortteil sperren („#TeenLoli“, „lolis“, „schoolgirls“) – mehrdeutige („teen“ in „eighteen“) nicht */
+const STRIP_BLOCK_INFIX = ['loli', 'shota', 'jailbait', 'underage', 'preteen', 'toddler', 'schoolgirl'];
+
+/** Wörter eines Texts in Reihenfolge: NFKC (Vollbreite/Sonderformen → normal), klein, getrennt an allem außer Buchstaben/Ziffern (auch „_“, „#“, „.“) */
+function strip_block_words(string $s): array {
+    if (class_exists('Normalizer')) { $n = Normalizer::normalize($s, Normalizer::FORM_KC); if (is_string($n)) $s = $n; }
+    return array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($s)) ?: [], 'strlen'));
+}
+
+/**
+ * true = Text enthält einen gesperrten Begriff: feste Sperrliste (NSFW_FORCED_BLACKLIST) und $own (eigene Sperrliste der Galerie) als ganzes Wort
+ * bzw. Wortfolge („female_child“ = „female child“/„#female_child“), eindeutige Begriffe (STRIP_BLOCK_INFIX) auch als Wortteil. Im Zweifel sperren.
+ */
+function strip_text_blocked(string $s, array $own = []): bool {
+    require_once __DIR__ . '/nsfw.php';
+    $w = strip_block_words($s);
+    if (!$w) return false;
+    $joined = '_' . implode('_', $w) . '_';
+    foreach (array_merge(NSFW_FORCED_BLACKLIST, $own) as $b) {
+        $bw = strip_block_words((string)$b);
+        if ($bw && str_contains($joined, '_' . implode('_', $bw) . '_')) return true;
+    }
+    foreach ($w as $x) foreach (STRIP_BLOCK_INFIX as $b) if (str_contains($x, $b)) return true;
+    return false;
+}
+
 /**
  * Suche/Feed der Quelle GhostStrip für die NSFW-Medien → ['posts', 'more', 'hidden', 'cursor'] oder null (Tor nicht erfüllt – der Aufrufer
- * antwortet dann wie bei jeder unbekannten Quelle). Feste Sperrliste + eigene Blacklist der Galerie gelten für Suchbegriffe und Hashtags.
+ * antwortet dann wie bei jeder unbekannten Quelle). Feste Sperrliste + eigene Blacklist der Galerie gelten für Suchbegriffe und alles Sichtbare (strip_text_blocked).
  * $cursor = „<Zeit>.<Beitrags-ID>“ des letzten gezeigten Beitrags.
  */
 function strip_gallery_search(?array $u, string $q, string $cursor = '', int $limit = 40): ?array {
     if (strip_viewer_reason($u) !== '') return null;
     require_once __DIR__ . '/nsfw.php';
     $q = trim(mb_substr($q, 0, 300));
-    foreach (strip_query_parse($q) as [$k, $v, $neg]) if (!$neg && $k !== 'user') nsfw_parse_tags($v);   // wirft „Diese Suche ist gesperrt.“
+    foreach (strip_query_parse($q) as [$k, $v, $neg]) {   // Sperrliste: wie die Booru-Suche UND wortweise (Text-Suche ist Teilwort-Suche, „#te_en“/„teen.“/Vollbreite …)
+        if ($neg || $k === 'user') continue;
+        nsfw_parse_tags($v);   // wirft „Diese Suche ist gesperrt.“
+        if (strip_text_blocked($v)) throw new NsfwError('Diese Suche ist gesperrt.');
+    }
     $limit = max(1, min(48, $limit));
     $o = ['limit' => $limit + 1, 'q' => $q];
     if (preg_match('/^(\d{1,12})\.([0-9a-f]{24})$/', $cursor, $m)) $o += ['before' => (int)$m[1], 'after' => $m[2]];
@@ -601,14 +632,13 @@ function strip_gallery_search(?array $u, string $q, string $cursor = '', int $li
     $more = count($posts) > $limit;
     $posts = array_slice($posts, 0, $limit);
     $last = $posts ? end($posts) : null;
-    $block = array_flip(nsfw_blacklist());
+    $own = nsfw_user_blacklist();
     $hidden = 0;
     $dr = dr_link_url($u);
     $out = [];
     foreach ($posts as $p) {
-        $bad = false;
-        foreach (strip_hashtags($p['caption']) as $t) if (isset($block[$t])) { $bad = true; break; }
-        if ($bad) { $hidden++; continue; }
+        // eigene Sperrliste der Galerie auf ALLES Sichtbare (Name, Bildtext inkl. Hashtags, Bildbeschreibungen); die feste gilt schon in strip_visible_posts
+        if (strip_text_blocked($p['name'] . "\n" . $p['caption'] . "\n" . implode("\n", array_column($p['media'], 'alt')), $own)) { $hidden++; continue; }
         $out[] = strip_gallery_post($p, $dr);
     }
     return ['posts' => $out, 'more' => $more, 'hidden' => $hidden, 'cursor' => $more && $last ? $last['at'] . '.' . $last['id'] : ''];

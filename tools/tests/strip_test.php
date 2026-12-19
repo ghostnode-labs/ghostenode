@@ -240,12 +240,46 @@ t(strip_stats(1)['bot'] >= 1, 'Bot-Abrufe gezählt');
 $ep = (string)file_get_contents($root . '/stripapi.php');
 t(str_contains($ep, 'strip_bot_endpoint()') && !str_contains($ep, 'botapi_endpoint'), 'stripapi.php: eigener Einstieg (nicht botapi)');
 
-// ---------- getrennt von Web-API, Claude-Konnektor, Social-API ----------
+// ---------- getrennt von Web-API, Claude-Konnektor, Social-API, Apps ----------
+// Geprüft wird echter Code (Aufrufe, Konstanten, Einstiege, Schlüssel) – Kommentare dürfen GhostStrip erwähnen (z. B. „18+ überall aus … GhostStrip“).
+$codeOnly = function (string $f): string {
+    $src = (string)file_get_contents($f);
+    if (str_ends_with($f, '.php')) {
+        $o = '';
+        foreach (token_get_all($src) as $tk) $o .= is_array($tk) ? (in_array($tk[0], [T_COMMENT, T_DOC_COMMENT], true) ? ' ' : $tk[1]) : $tk;
+        return $o;
+    }
+    // JS: Kommentare außerhalb von Zeichenketten entfernen
+    return (string)preg_replace_callback('~("(?:\\\\.|[^"\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\n])*\'|`(?:\\\\.|[^`\\\\])*`)|/\*.*?\*/|//[^\n]*~s', fn($m) => isset($m[1]) && $m[1] !== '' ? $m[1] : ' ', $src);
+};
+$phpRx = '/\b(?:strip_(?:api|auth|conf|optin|viewer|bot|web|index|visible|export|media|discord|gallery|query|hashtags|card|sign|count|stats|schema|off_reason|preview|reason_text|post_ok|clean_text|dir|text_blocked|block_words)\w*|medien_strip_html)\s*\(/i';
+$phpRx2 = '/\bSTRIP_[A-Z_]+\b|stripapi|strip\.php|modules\/strip\b|ghostnode-strip|strip\.env|GN_STRIP/';
+$jsRx = '/stripapi|strip\.php|ghostnode-strip|STRIP_(WEB|BOT)_KEY|GN_STRIP|strip_optin|strip\.env/i';
+t(preg_match($phpRx, $codeOnly($root . '/inc/modules/medien_nsfw.php')) === 1 && preg_match($phpRx, 'strip_tags($x); stripslashes($y);') === 0, 'Prüfung GhostStrip-Trennung erkennt echte Aufrufe (und nicht strip_tags)');
+$cmt = $tmp . '/kommentar.php'; file_put_contents($cmt, "<?php\n// GhostStrip strip_api( strip.php\n/** strip_web_posts( */\n\$x = 1;\n");
+$cd = $tmp . '/code.php'; file_put_contents($cd, "<?php\n\$p = strip_web_posts(['limit' => 1]);\n");
+$cjs = $tmp . '/c.js'; file_put_contents($cjs, "// stripapi.php\nconst u = 'https://x.test/a'; /* strip.php */\n");
+$cjs2 = $tmp . '/d.js'; file_put_contents($cjs2, "const u = 'https://x.test/stripapi.php'; // ok\n");
+t(!preg_match($phpRx, $codeOnly($cmt)) && !preg_match($phpRx2, $codeOnly($cmt)) && preg_match($phpRx, $codeOnly($cd)) && !preg_match($jsRx, $codeOnly($cjs)) && preg_match($jsRx, $codeOnly($cjs2)),
+  'Trennungs-Prüfung: Kommentare zählen nicht, Code schon (PHP + JS)');
 $sep = true;
-foreach (['api.php', 'mcpconn.php', 'inc/modules/webapi.php', 'inc/modules/mcpconn.php', 'inc/modules/mcpconn_tools.php', 'inc/modules/mcpconn_aktionen.php', 'inc/modules/mcp_http.php', 'inc/modules/socialapi.php', 'inc/modules/botapi.php'] as $f)
-    if (is_file($root . '/' . $f) && preg_match('/\bstrip_(api|auth|conf|optin|viewer|bot|web|index|visible|export|media|discord)|stripapi|ghoststrip/i', (string)file_get_contents($root . '/' . $f))) { $sep = false; echo "   $f nennt GhostStrip\n"; }
-foreach (glob($root . '/server/socialapi/{app.js,lib/*.js,lib/*/*.js}', GLOB_BRACE) ?: [] as $f) if (preg_match('/stripapi|strip\.php|ghostnode-strip|STRIP_(WEB|BOT)_KEY|GN_STRIP|strip_optin|strip\.env/i', (string)file_get_contents($f)))   // Sperrlisten-Erwähnungen (darkroom/ghoststrip als gesperrter Rechner) sind gewollt { $sep = false; echo "   $f nennt GhostStrip\n"; }
-t($sep, 'GhostStrip ist weder in der Web-API, im Claude-Konnektor (mcpconn), in botapi noch in der GhostSocial-API');
+$apiFiles = ['api.php', 'adminapi.php', 'g18api.php', 'client.php', 'toyrelay.php', 'mcpconn.php', 'botapi.php', 'nexusacct.php', 'twitchext.php', 'kofi.php',
+             'inc/modules/webapi.php', 'inc/modules/webapi_docs.php', 'inc/modules/mcpconn.php', 'inc/modules/mcpconn_tools.php', 'inc/modules/mcpconn_aktionen.php', 'inc/modules/mcpconn_mail.php',
+             'inc/modules/mcp_http.php', 'inc/modules/mcpvault.php', 'inc/modules/socialapi.php', 'inc/modules/botapi.php', 'inc/modules/siteapi.php', 'inc/modules/nexus_client.php', 'inc/modules/nexusacct.php'];
+$checked = 0;
+foreach ($apiFiles as $f) {
+    if (!is_file($root . '/' . $f)) continue;
+    $checked++;
+    $c = $codeOnly($root . '/' . $f);
+    if (preg_match($phpRx, $c) || preg_match($phpRx2, $c)) { $sep = false; echo "   $f greift auf GhostStrip zu\n"; }
+}
+foreach (glob($root . '/server/socialapi/{app.js,lib/*.js,lib/*/*.js}', GLOB_BRACE) ?: [] as $f) {
+    $checked++;
+    // Sperrlisten-Einträge (darkroom/ghoststrip als gesperrter Rechner) sind gewollt – gesucht sind Zugriffe (Einstieg, Schlüssel, Ordner)
+    if (preg_match($jsRx, $codeOnly($f))) { $sep = false; echo "   $f greift auf GhostStrip zu\n"; }
+}
+t($checked >= 15, 'Trennungs-Prüfung hat die API-/App-/MCP-Dateien wirklich gelesen (' . $checked . ')');
+t($sep, 'GhostStrip ist weder in der Web-API, im Claude-Konnektor (mcpconn), in botapi/siteapi, den App-Schnittstellen noch in der GhostSocial-API');
 
 // ---------- Zentrale: Schalter der Besitzerin ----------
 require_once $root . '/inc/admin/darkroom_card.php';
@@ -352,7 +386,12 @@ t(is_array($src) && $src['name'] === 'GhostStrip' && $src['icon'] === '🔞' && 
 t(!isset(NSFW_PROVIDERS[STRIP_GALLERY_ID]) && !in_array(STRIP_GALLERY_ID, NSFW_SOCIAL_SOURCES, true), 'GhostStrip steht NICHT in NSFW_PROVIDERS (nie Bot/Automatik/Discord/SFW-Medien)');
 $r = strip_gallery_search($uA, '', '', 40);
 $ids = array_column($r['posts'], 'id');
-t($ids === [$G1, $G2, $G3, $G4, $G5] && $r['hidden'] === 1 && $r['more'] === false && $r['cursor'] === '', 'Feed: nur freigegebene Beiträge, neueste zuerst; Bea ohne Freigabe fehlt; #teen (feste Sperrliste) ausgeblendet');
+t($ids === [$G1, $G2, $G3, $G4, $G5] && $r['hidden'] === 0 && $r['more'] === false && $r['cursor'] === '', 'Feed: nur freigegebene Beiträge, neueste zuerst; Bea ohne Freigabe fehlt; #teen (feste Sperrliste) gar nicht geliefert');
+t(strip_web_posts(['id' => $GT]) === [] && array_search($GT, array_column(strip_web_posts(['limit' => 50]), 'id'), true) === false, 'feste Sperrliste gilt für alle Wege (Bereich der NSFW-Seite, strip.php, Bild-Proxy) – nicht nur die Galerie-Quelle');
+$c0 = nsfw_cfg(); $c1 = $c0; $c1['blacklist'] = ['latex']; nsfw_cfg_save($c1);
+$rl = strip_gallery_search($uA, '');
+t(array_column($rl['posts'], 'id') === [$G2, $G3, $G4, $G5] && $rl['hidden'] === 1, 'eigene Sperrliste der Galerie (#Latex) → ausgeblendet und gezählt');
+nsfw_cfg_save($c0);
 $p0 = $r['posts'][0];
 t($p0['provider'] === 'strip' && $p0['key'] === 'strip:' . $G1 && $p0['v_preview'] === 'strip.php?m=' . $f1 . '&p=' . $G1 && $p0['x_url'] === $p0['url'] && count($p0['media']) === 2
   && $p0['media'][1]['src'] === 'strip.php?m=' . $fd . '&p=' . $G1 && $p0['media'][1]['t'] === 'image' && $p0['tags'] === ['latex', 'fox'] && $p0['acct'] === 'anna' && $p0['page'] === 'strip.php?p=' . $G1 && $p0['fav'] === false,
@@ -421,7 +460,19 @@ foreach (['api.php', 'mcpconn.php', 'inc/modules/webapi.php', 'inc/modules/mcpco
 t($noLeak, 'GhostStrip-Quelle nur in den NSFW-Medien – nicht in Web-API, Claude-Konnektor, botapi/siteapi, Apps, Bilder-APIs, Discord');
 t(nsfw_start_badge('strip') === ['Darkroom · mit 2FA', 'own'], 'Startkachel: Abzeichen „Darkroom · mit 2FA“');
 $bt = strip_api('bot', STRIP_SCOPE, $BK, ['limit' => 50]);
-t(count($bt['posts']) === 6, 'Bot-Feed unverändert (keine Suche über den Bot-Weg)');
+t(count($bt['posts']) === 5 && !in_array($GT, array_column($bt['posts'], 'id'), true), 'Bot-Feed: keine Suche über den Bot-Weg; feste Sperrliste gilt auch dort (#teen fehlt)');
+// Sperrliste auch gegen Umgehung (Review 2026-12-19): Wortteile, Unterstrich, Groß/Klein, Vollbreite, Bildtext ohne #, Bildbeschreibung, Name
+$K = fn(int $i) => sprintf('c%023x', $i);
+$ix([$gp($K(1), $A, 'anna', 'ok und erlaubt #fox', 5), $gp($K(2), $A, 'anna', 'neu #Teen_Girl', 6), $gp($K(3), $A, 'anna', 'TEEN ohne Raute', 7), $gp($K(4), $A, 'anna', "\u{FF54}\u{FF45}\u{FF45}\u{FF4E} vollbreit", 8),
+     $gp($K(5), $A, 'anna', '#TeenLoli', 9), $gp($K(6), $A, 'anna', 'zwei #female_child', 10), $gp($K(7), $A, 'anna', 'eighteen und canteen sind ok', 11)]);
+$ixw = json_decode((string)file_get_contents("$SD/index.json"), true); $ixw['posts'][] = $gp($K(8), $A, 'anna', 'nur Bild', 12); $ixw['posts'][7]['media'][0]['alt'] = 'a child';
+$ixw['posts'][] = $gp($K(9), $A, 'anna', 'Name', 13); $ixw['posts'][8]['name'] = 'Schoolgirls'; file_put_contents("$SD/index.json", json_encode($ixw)); chmod("$SD/index.json", 0640);
+$rb = strip_gallery_search($uA, '');
+t(array_column($rb['posts'], 'id') === [$K(1), $K(7)] && count(strip_api('bot', STRIP_SCOPE, $BK, ['limit' => 50])['posts']) === 2, 'Sperrliste: #Teen_Girl, Text ohne #, Vollbreite, Wortteil (#TeenLoli), Wortfolge (#female_child), Bildbeschreibung, Name → ausgeblendet; „eighteen“/„canteen“ bleiben');
+t(throws(fn() => strip_gallery_search($uA, 'teen.'), '/gesperrt/') && throws(fn() => strip_gallery_search($uA, "\u{FF54}\u{FF45}\u{FF45}\u{FF4E}"), '/gesperrt/') && throws(fn() => strip_gallery_search($uA, '#Teen_Girl'), '/gesperrt/')
+  && throws(fn() => strip_gallery_search($uA, 'lolis'), '/gesperrt/') && throws(fn() => strip_gallery_search($uA, 'female-child'), '/gesperrt/') && !throws(fn() => strip_gallery_search($uA, 'eighteen -teen'), '/gesperrt/'),
+  'Suche: gesperrte Begriffe auch mit Satzzeichen, Vollbreite, Unterstrich, Wortteil, Bindestrich gesperrt – Ausschluss „-teen“ erlaubt');
+t(strip_gallery_search($uA, '%') ['posts'] === [] && strip_gallery_search($uA, '_')['posts'] === [] && count(strip_gallery_search($uA, str_repeat('(a+)+', 60))['posts']) === 0, 'Suche: Platzhalter/Regex-Zeichen wirken nur als Text (keine SQL/LIKE/Regex)');
 $db->prepare('DELETE FROM oauth_apps WHERE client_id = ?')->execute([$cidG]); set_setting('darkroom_oidc_client', '');
 
 rmrf($tmp);
