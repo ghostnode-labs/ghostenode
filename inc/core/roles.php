@@ -423,10 +423,13 @@ function roles_can_grant(array $actor, string $perm): bool {
     return roles_actor_all($actor) || in_array($perm, (array)($actor['permissions'] ?? []), true);
 }
 
-/** 🔞 18+-Moderator (ROLE_ROOT_GRANT_PERMS) vergeben/entziehen: nur RootAdmin (Server-Liste) und die Besitzerin – nie in „Ansicht als Rolle“ */
+/**
+ * 🔞 18+-Moderator (ROLE_ROOT_GRANT_PERMS) vergeben/entziehen: nur die Besitzerin oder ein RootAdmin in SEINER EIGENEN Web-Sitzung mit
+ * 2FA-Anmeldung (roles_root_session) – nie Admin-App, API, Bot, MCP oder Konsole mit RootAdmin-Namen, nie in „Ansicht als Rolle“ (Review 2026-12-19).
+ */
 function roles_root_grant_ok(array $actor): bool {
     if (!empty($actor['preview']) || empty($actor['id'])) return false;
-    return roles_is_owner($actor) || roles_is_superuser($actor);
+    return roles_is_real_owner($actor) || roles_root_session($actor);
 }
 /** Rechte einer Rolle, die nur RootAdmin vergibt */
 function roles_root_perms_of(int $rid, bool $sys = false): array { return array_values(array_intersect(role_permissions($rid, $sys), ROLE_ROOT_GRANT_PERMS)); }
@@ -743,6 +746,9 @@ function roles_delete(array $actor, int $rid): string {
     if ($rid === roles_default_id()) throw new RoleDenied('Die Standardrolle kann nicht gelöscht werden.');
     if (role_kind($r) === 'verwaltet') throw new RoleDenied('Verwaltete Rollen gehören zu einer Integration und bleiben bestehen.');
     if ($sole = roles_sole_holders($rid)) throw new RoleDenied(count($sole) . ' Konto/Konten haben nur diese Rolle – bitte erst eine andere Rolle geben.');
+    // 🔞 18+-Moderator: eine Rolle mit diesem Recht löschen = das Recht allen Mitgliedern entziehen → nur RootAdmin/Besitzerin (Review 2026-12-19)
+    if (!roles_root_grant_ok($actor) && ($rp = roles_root_perms_of($rid)))
+        roles_deny($actor, 'Rolle „' . $r['name'] . '“ löschen', 'Diese Rolle gibt das Recht „' . (ROLE_PERM_TITLES[$rp[0]] ?? $rp[0]) . '“ – löschen (= entziehen) nur RootAdmin.');
     $db = site_db();
     $uids = array_map('intval', $db->query('SELECT user_id FROM user_roles WHERE role_id = ' . $rid)->fetchAll(PDO::FETCH_COLUMN));
     $db->beginTransaction();
