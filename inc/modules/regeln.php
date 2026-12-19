@@ -315,22 +315,31 @@ function rz_diff(array $a, array $b): array {
 
 // ---------------------------------------------------------------- Schreiben
 
-/** Eingabe-Zeilen (Formular) → geprüfte Einträge eines jugendfreien Satzes */
+/** eine jugendfreie Regel prüfen (Formular + Regel-JSON): gesäuberter Eintrag oder Fehler; $nr = Nummer für die Meldung */
+function rz_item_clean(string $icon, string $titel, string $text, string $hint, int $nr, string $key = ''): array {
+    $text = rz_clean($text, RZ_MAX_TEXT + 1);
+    $titel = rz_clean($titel, RZ_MAX_TITEL + 1, false);
+    $hint = rz_clean($hint, RZ_MAX_HINT + 1);
+    $icon = rz_clean($icon, 8, false);
+    if ($text === '') throw new InvalidArgumentException('Regel ' . $nr . ': Text fehlt.');
+    if (mb_strlen($text) > RZ_MAX_TEXT) throw new InvalidArgumentException('Regel ' . $nr . ': Text zu lang (höchstens ' . RZ_MAX_TEXT . ' Zeichen).');
+    if (mb_strlen($titel) > RZ_MAX_TITEL) throw new InvalidArgumentException('Regel ' . $nr . ': Titel zu lang (höchstens ' . RZ_MAX_TITEL . ' Zeichen).');
+    if (mb_strlen($hint) > RZ_MAX_HINT) throw new InvalidArgumentException('Regel ' . $nr . ': Hinweis zu lang (höchstens ' . RZ_MAX_HINT . ' Zeichen).');
+    if ($icon !== '' && (preg_match('/[A-Za-z0-9<>&"\']/', $icon) || mb_strlen($icon) > 4)) $icon = '';
+    return ['key' => $key, 'icon' => $icon, 'titel' => $titel, 'text' => $text, 'hint' => $hint];
+}
+/** Eingabe-Zeilen (Formular) → geprüfte Einträge eines jugendfreien Satzes; r_id[] (Regel-Editor) trägt die Kennung mit – sonst leer */
 function rz_items_from_input(array $in): array {
     $out = [];
     $tx = (array)($in['r_text'] ?? []);
     foreach ($tx as $i => $text) {
-        $text = rz_clean((string)$text, RZ_MAX_TEXT + 1);
         $titel = rz_clean((string)(($in['r_titel'] ?? [])[$i] ?? ''), RZ_MAX_TITEL + 1, false);
         $hint = rz_clean((string)(($in['r_hint'] ?? [])[$i] ?? ''), RZ_MAX_HINT + 1);
         $icon = rz_clean((string)(($in['r_icon'] ?? [])[$i] ?? ''), 8, false);
+        $text = rz_clean((string)$text, RZ_MAX_TEXT + 1);
         if ($text === '' && $titel === '' && $hint === '') continue;
-        if ($text === '') throw new InvalidArgumentException('Regel ' . ((int)$i + 1) . ': Text fehlt.');
-        if (mb_strlen($text) > RZ_MAX_TEXT) throw new InvalidArgumentException('Regel ' . ((int)$i + 1) . ': Text zu lang (höchstens ' . RZ_MAX_TEXT . ' Zeichen).');
-        if (mb_strlen($titel) > RZ_MAX_TITEL) throw new InvalidArgumentException('Regel ' . ((int)$i + 1) . ': Titel zu lang (höchstens ' . RZ_MAX_TITEL . ' Zeichen).');
-        if (mb_strlen($hint) > RZ_MAX_HINT) throw new InvalidArgumentException('Regel ' . ((int)$i + 1) . ': Hinweis zu lang (höchstens ' . RZ_MAX_HINT . ' Zeichen).');
-        if ($icon !== '' && (preg_match('/[A-Za-z0-9<>&"\']/', $icon) || mb_strlen($icon) > 4)) $icon = '';
-        $out[] = ['key' => '', 'icon' => $icon, 'titel' => $titel, 'text' => $text, 'hint' => $hint];
+        $id = (string)(($in['r_id'] ?? [])[$i] ?? '');
+        $out[] = rz_item_clean($icon, $titel, $text, $hint, (int)$i + 1, preg_match('/^r\d+$/D', $id) ? $id : '');
         if (count($out) > RZ_MAX_ITEMS) throw new InvalidArgumentException('Höchstens ' . RZ_MAX_ITEMS . ' Regeln je Satz.');
     }
     return $out;
@@ -363,7 +372,11 @@ function rz_save_sfw(?array $me, string $dienst, array $in): string {
     $items = rz_items_from_input($in);
     if ($dienst === 'allgemein' && !$items) throw new InvalidArgumentException('Der allgemeine Teil braucht mindestens eine Regel.');
     $items = rz_sfw_assign($dienst, $items, rz_set($dienst, 'sfw')['items']);   // stabile Kennungen → Übersetzungen bleiben an ihrer Regel
-    $v = rz_store($dienst, 'sfw', $items, $me, rz_clean((string)($in['notiz'] ?? ''), 200, false));
+    return rz_save_sfw_items($me, $dienst, $items, rz_clean((string)($in['notiz'] ?? ''), 200, false));
+}
+/** geprüfte Einträge (mit Kennungen) als neue Fassung speichern + Audit → Meldung */
+function rz_save_sfw_items(array $me, string $dienst, array $items, string $notiz): string {
+    $v = rz_store($dienst, 'sfw', $items, $me, $notiz);
     if ($v === 0) return 'Unverändert – keine neue Fassung.';
     audit('Regeln: gespeichert', RZ_DIENSTE[$dienst][1] . ' · Fassung ' . $v . ' · ' . count($items) . ' Regeln', 'info', $me);
     return '📜 ' . RZ_DIENSTE[$dienst][1] . ': Fassung ' . $v . ' gespeichert (' . count($items) . ' Regeln). Verteilen nicht vergessen.';
@@ -629,9 +642,15 @@ function rz_arg_is18(string $arg): bool { $z = array_search($arg, RZ_AGENT_ARGS,
  * JSON-Format (eins für alle Sprachen – auch für den späteren Regel-Editor mit deutschem Text gedacht, Besitzerin 2026-12-19):
  *   jugendfrei  { "<sprache>": { "<dienst>.<kennung>": {"titel": "…", "text": "…", "hinweis": "…"}, … }, … }   z. B. "allgemein.r1", "mastodon.r2"
  *   18+         { "<sprache>": { "<schlüssel aus RZ_18_KEYS>": "Text", … }, … }
- *   <sprache> = de | en | fr | ja. Kurzform ohne Sprach-Ebene = eine Sprache (im Formular gewählt). Heute nimmt der Import nur en/fr/ja an;
- *   "de" ist für den Regel-Editor reserviert (deutsche Fassung über dieselbe Struktur – stabile Kennung, Reihenfolge = Reihenfolge im JSON)
- *   und wird bis dahin mit „Deutsch ist die Quelle“ abgelehnt. Alles leer ({} bzw. "") = Übersetzung entfernen (Fallback Deutsch).
+ *   <sprache> = de | en | fr | ja. Kurzform ohne Sprach-Ebene = eine Sprache (im Formular gewählt). Der Sammel-Import (Übersetzung einfügen)
+ *   nimmt nur en/fr/ja an. Alles leer ({} bzw. "") = Übersetzung entfernen (Fallback Deutsch).
+ *
+ * Regel-JSON je Satz (Regel-Editor, Besitzerin 2026-12-19; Abschnitt „Regel-JSON“ am Ende): EIN JSON trägt alle Sprachen eines Satzes
+ *   { "dienst": "allgemein", "bereich": "sfw",                       (optional; muss zum Satz passen)
+ *     "de": [ {"id": "r1", "symbol": "🤝", "titel": "…", "text": "…", "hinweis": "…"}, … ],   (Reihenfolge = Reihenfolge; ohne "id" = neue Regel)
+ *     "en": { "r1": {"titel": "…", "text": "…", "hinweis": "…"}, … },  "fr": {…},  "ja": {…} }
+ *   18+: "de": { "<schlüssel aus RZ_18_KEYS dieses Satzes>": "Text", … }, "en": { "<schlüssel>": "Text", … } usw.
+ *   Deutsch gespeichert = neue Fassung (rz_store), en/fr/ja = Übersetzungen (rz_tr_store); unveränderte Teile bleiben unberührt.
  */
 const RZ_SPRACHEN = ['de' => ['Deutsch', '🇩🇪'], 'en' => ['English', '🇬🇧'], 'fr' => ['Français', '🇫🇷'], 'ja' => ['日本語', '🇯🇵']];
 const RZ_TR_SPRACHEN = ['en', 'fr', 'ja'];
@@ -724,6 +743,17 @@ function rz_sfw_fill(array $items): array {
     unset($it);
     return $items;
 }
+/** höchste je vergebene Kennungsnummer eines jugendfreien Satzes (alle Fassungen, Übersetzungen, aktuelle Regeln) – neue Regeln bekommen max + 1 */
+function rz_sfw_max_id(string $dienst, array $cur): int {
+    $max = 0;
+    $st = site_db()->prepare("SELECT i.schluessel FROM rules_items i JOIN rules_sets s ON s.id = i.set_id WHERE s.dienst = ? AND s.bereich = 'sfw'");
+    $st->execute([$dienst]);
+    $all = $st->fetchAll(PDO::FETCH_COLUMN);
+    $st = site_db()->prepare("SELECT ref FROM rules_tr WHERE dienst = ? AND bereich = 'sfw'");
+    $st->execute([$dienst]);
+    foreach (array_merge($all, $st->fetchAll(PDO::FETCH_COLUMN), array_column($cur, 'key')) as $k) if (preg_match('/^r(\d+)$/D', (string)$k, $m)) $max = max($max, (int)$m[1]);
+    return $max;
+}
 /**
  * Kennungen für eine neue jugendfreie Fassung: 1. gleicher Text → gleiche Regel, 2. gleicher Titel → gleiche Regel (Text geändert → Übersetzung
  * veraltet), 3. gleiche Position (noch frei) → gleiche Regel, sonst neue Kennung (nie eine je vergebene wieder – sonst hinge eine fremde
@@ -738,13 +768,7 @@ function rz_sfw_assign(string $dienst, array $new, array $cur): array {
             foreach ($cur as $c) if (!isset($claimed[$c['key']]) && $same($it, $c)) { $keys[$i] = $c['key']; $claimed[$c['key']] = true; break; }
         }
     foreach ($new as $i => $it) if ($keys[$i] === null && isset($cur[$i]) && !isset($claimed[$cur[$i]['key']])) { $keys[$i] = $cur[$i]['key']; $claimed[$cur[$i]['key']] = true; }
-    $max = 0;
-    $st = site_db()->prepare("SELECT i.schluessel FROM rules_items i JOIN rules_sets s ON s.id = i.set_id WHERE s.dienst = ? AND s.bereich = 'sfw'");
-    $st->execute([$dienst]);
-    $all = $st->fetchAll(PDO::FETCH_COLUMN);
-    $st = site_db()->prepare("SELECT ref FROM rules_tr WHERE dienst = ? AND bereich = 'sfw'");
-    $st->execute([$dienst]);
-    foreach (array_merge($all, $st->fetchAll(PDO::FETCH_COLUMN), array_column($cur, 'key')) as $k) if (preg_match('/^r(\d+)$/D', (string)$k, $m)) $max = max($max, (int)$m[1]);
+    $max = rz_sfw_max_id($dienst, $cur);
     foreach ($new as $i => &$it) { if ($keys[$i] === null) $keys[$i] = 'r' . (++$max); $it['key'] = $keys[$i]; }
     unset($it);
     return $new;
@@ -898,8 +922,8 @@ function rz_tr_parse(string $json, string $lang, bool $r18): array {
     return $out;
 }
 /** jugendfreie Übersetzung prüfen: "dienst.rN" => {"titel", "text", "hinweis"}; alles leer = Übersetzung löschen */
-function rz_tr_check_sfw(string $lang, array $j): array {
-    $src = rz_tr_source_sfw(); $out = []; $bad = [];
+function rz_tr_check_sfw(string $lang, array $j, ?array $src = null): array {
+    $src ??= rz_tr_source_sfw(); $out = []; $bad = [];
     foreach ($j as $k => $v) {
         if (!is_string($k) || !isset($src[$k])) { $bad[] = (string)$k; continue; }
         if (!is_array($v) || array_is_list($v) && $v !== []) throw new InvalidArgumentException($lang . ' „' . $k . '“: erwartet ein Objekt {"titel", "text", "hinweis"}.');
@@ -1003,4 +1027,272 @@ function rz_tr_stand(bool $r18): array {
         }
     }
     return $out;
+}
+
+
+// ---------------------------------------------------------------- Regel-JSON + Regel-Editor (Besitzerin 2026-12-19)
+
+const RZ_JSON_FELDER = ['id', 'symbol', 'titel', 'text', 'hinweis'];
+
+/** alle 18+-Sätze [Dienst, Bereich] in der Reihenfolge von RZ_18_KEYS */
+function rz_sets_18(): array {
+    $o = [];
+    foreach (RZ_18_KEYS as [$d, $b]) $o[$d . '|' . $b] = [$d, $b];
+    return array_values($o);
+}
+/** Anzeigename eines Satzes */
+function rz_set_name(string $d, string $b): string {
+    return RZ_DIENSTE[$d][0] . ' ' . RZ_DIENSTE[$d][1] . ($b === 'sfw' ? '' : ' · ' . RZ_BEREICHE[$b]);
+}
+/** Sprach-Abdeckung eines Satzes: ['en' => ['ok', 'veraltet', 'fehlt', 'gesamt'], …] (18+: nur Regeln mit Text) */
+function rz_set_tr_stand(string $dienst, string $bereich): array {
+    $items = rz_is_18($bereich) ? array_values(array_filter(rz18_items($dienst, $bereich), fn($it) => $it['text'] !== '')) : rz_set($dienst, $bereich)['items'];
+    $out = [];
+    foreach (RZ_TR_SPRACHEN as $l) {
+        $c = ['ok' => 0, 'veraltet' => 0, 'fehlt' => 0, 'gesamt' => count($items)];
+        foreach (rz_tr_apply($items, $dienst, $bereich, $l) as $it) $c[$it['tr']]++;
+        $out[$l] = $c;
+    }
+    return $out;
+}
+/** Vergleichsform einer jugendfreien Regel-Liste */
+function rz_json_norm(array $items): array {
+    return array_map(fn($it) => [(string)$it['key'], (string)$it['icon'], (string)$it['titel'], (string)$it['text'], (string)$it['hint']], array_values($items));
+}
+
+/** Aktuelle Fassung eines Satzes als Regel-JSON (alle Sprachen, nur vorhandene Übersetzungen). 18+ fail closed bei Not-Aus; Rechte prüft der Aufrufer. */
+function rz_json_export(string $dienst, string $bereich): array {
+    if (!rz_valid_set($dienst, $bereich)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
+    $r18 = rz_is_18($bereich);
+    if ($r18 && rz_panic()) throw new InvalidArgumentException('🔞 Not-Aus ist an – 18+-Regeln sind gesperrt.');
+    $out = ['dienst' => $dienst, 'bereich' => $bereich];
+    if ($r18) {
+        $items = rz18_items($dienst, $bereich);
+        $out['de'] = [];
+        foreach ($items as $it) $out['de'][$it['key']] = $it['text'];
+    } else {
+        $items = rz_set($dienst, 'sfw')['items'];
+        $out['de'] = array_map(fn($it) => ['id' => $it['key'], 'symbol' => $it['icon'], 'titel' => $it['titel'], 'text' => $it['text'], 'hinweis' => $it['hint']], array_values($items));
+    }
+    foreach (RZ_TR_SPRACHEN as $l) {
+        $rows = rz_tr_rows($dienst, $bereich, $l); $o = [];
+        foreach ($items as $it) {
+            $r = $rows[$it['key']] ?? null;
+            if (!$r || (string)$r['inhalt'] === '') continue;
+            $o[$it['key']] = $r18 ? (string)$r['inhalt'] : ['titel' => (string)$r['titel'], 'text' => (string)$r['inhalt'], 'hinweis' => (string)$r['hinweis']];
+        }
+        if ($o) $out[$l] = $o;
+    }
+    return $out;
+}
+function rz_json_text(array $j): string { return (string)json_encode($j, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT); }
+
+/** "de" eines jugendfreien Satzes (Liste oder Objekt rN => Regel) → Einträge mit Kennung ('' = neue Regel); nur Kennungen der aktuellen Fassung */
+function rz_json_de_sfw(string $dienst, $v): array {
+    if (!is_array($v)) throw new InvalidArgumentException('de: erwartet eine Liste von Regeln [ {"titel": …, "text": …}, … ].');
+    $isList = array_is_list($v);
+    $curIds = array_column(rz_set($dienst, 'sfw')['items'], 'key');
+    $out = []; $seen = []; $n = 0;
+    foreach ($v as $k => $o) {
+        $n++;
+        if (!is_array($o) || ($o !== [] && array_is_list($o))) throw new InvalidArgumentException('Regel ' . $n . ': erwartet ein Objekt {"symbol", "titel", "text", "hinweis"}.');
+        foreach ($o as $f => $x) {
+            if (!in_array($f, RZ_JSON_FELDER, true)) throw new InvalidArgumentException('Regel ' . $n . ': unbekanntes Feld „' . mb_substr((string)$f, 0, 20) . '“ – erlaubt: ' . implode(', ', RZ_JSON_FELDER) . '.');
+            if (!is_string($x)) throw new InvalidArgumentException('Regel ' . $n . ': Feld „' . $f . '“ – nur Text erlaubt.');
+        }
+        $id = (string)($o['id'] ?? '');
+        if (!$isList && preg_match('/^r\d+$/D', (string)$k)) {
+            if ($id !== '' && $id !== (string)$k) throw new InvalidArgumentException('Regel ' . $n . ': Kennung „' . mb_substr($id, 0, 12) . '“ passt nicht zu „' . $k . '“.');
+            $id = (string)$k;
+        }
+        if ($id !== '') {
+            if (!preg_match('/^r\d+$/D', $id)) throw new InvalidArgumentException('Regel ' . $n . ': Kennung „' . mb_substr($id, 0, 12) . '“ ungültig (erlaubt: r1, r2 …; bei einer neuen Regel weglassen).');
+            if (isset($seen[$id])) throw new InvalidArgumentException('Regel ' . $n . ': Kennung ' . $id . ' kommt doppelt vor.');
+            if (!in_array($id, $curIds, true)) throw new InvalidArgumentException('Regel ' . $n . ': Kennung ' . $id . ' gehört zu keiner Regel der aktuellen Fassung – bei einer neuen Regel weglassen.');
+            $seen[$id] = true;
+        }
+        $out[] = rz_item_clean((string)($o['symbol'] ?? ''), (string)($o['titel'] ?? ''), (string)($o['text'] ?? ''), (string)($o['hinweis'] ?? ''), $n, $id);
+        if (count($out) > RZ_MAX_ITEMS) throw new InvalidArgumentException('Höchstens ' . RZ_MAX_ITEMS . ' Regeln je Satz.');
+    }
+    if ($dienst === 'allgemein' && !$out) throw new InvalidArgumentException('Der allgemeine Teil braucht mindestens eine Regel.');
+    return $out;
+}
+/** Kennungen für neue Regeln vergeben (nie eine je vergebene wieder); vergebene müssen zur aktuellen Fassung gehören */
+function rz_json_assign(string $dienst, array $items, array $cur): array {
+    $curIds = array_column($cur, 'key'); $seen = [];
+    $items = array_values($items);
+    foreach ($items as $i => $it) {
+        if ($it['key'] === '') continue;
+        if (!in_array($it['key'], $curIds, true) || isset($seen[$it['key']])) throw new InvalidArgumentException('Regel ' . ($i + 1) . ': Kennung ' . $it['key'] . ' passt nicht zur aktuellen Fassung – bitte neu laden.');
+        $seen[$it['key']] = true;
+    }
+    $max = rz_sfw_max_id($dienst, $cur);
+    foreach ($items as &$it) if ($it['key'] === '') $it['key'] = 'r' . (++$max);
+    unset($it);
+    return $items;
+}
+/** Regel-Editor (jugendfrei) speichern: Reihenfolge der Zeilen, Kennung je Regel im Feld r_id, neue Regeln ohne Kennung → Meldung */
+function rz_editor_save(?array $me, string $dienst, array $in): string {
+    if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+    if (!in_array($dienst, RZ_SFW_DIENSTE, true)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
+    $items = rz_items_from_input($in);
+    if ($dienst === 'allgemein' && !$items) throw new InvalidArgumentException('Der allgemeine Teil braucht mindestens eine Regel.');
+    $cur = rz_set($dienst, 'sfw')['items'];
+    $items = rz_json_assign($dienst, $items, $cur);
+    if (rz_json_norm($items) === rz_json_norm($cur)) return 'Unverändert – keine neue Fassung.';
+    return rz_save_sfw_items($me, $dienst, $items, rz_clean((string)($in['notiz'] ?? ''), 200, false));
+}
+
+/**
+ * Regel-JSON lesen und prüfen (noch nichts gespeichert). Nur "dienst"/"bereich" (müssen zum Satz passen) und die Sprachen de/en/fr/ja.
+ * → ['dienst', 'bereich', 'de' => null | Einträge (jugendfrei) | Schlüssel => Text (18+), 'tr' => [Sprache => [Schlüssel => Wert | null]]]
+ * jugendfrei: Übersetzungs-Schlüssel "dienst.rN" (im JSON auch kurz "rN"), 18+: feste Schlüssel dieses Satzes. Rechte prüft der Aufrufer.
+ */
+function rz_json_parse(string $json, string $dienst, string $bereich): array {
+    if (!rz_valid_set($dienst, $bereich)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
+    if (strlen($json) > RZ_MAX_JSON_TR) throw new InvalidArgumentException('JSON zu groß (höchstens ' . RZ_MAX_JSON_TR . ' Byte).');
+    $json = trim((string)preg_replace('/^```(?:json)?\s*|\s*```$/u', '', trim($json)));
+    $j = json_decode($json, true, 8);
+    if (!is_array($j) || $j === [] || array_is_list($j)) throw new InvalidArgumentException('Kein gültiges JSON-Objekt { "de": …, "en": … }.');
+    $r18 = rz_is_18($bereich);
+    $de = null; $trRaw = [];
+    foreach ($j as $k => $v) {
+        $k = (string)$k;
+        if ($k === 'dienst' || $k === 'bereich') {
+            if ($v !== ($k === 'dienst' ? $dienst : $bereich)) throw new InvalidArgumentException('Das JSON gehört zu einem anderen Satz („' . $k . '“ passt nicht zu ' . rz_set_name($dienst, $bereich) . ').');
+            continue;
+        }
+        if ($k === 'de') {
+            if ($r18) {
+                if (!is_array($v) || $v === [] || array_is_list($v)) throw new InvalidArgumentException('de: erwartet ein Objekt { "schlüssel": "Text", … }.');
+                $de = rz18_check(rz_json_keys18($dienst, $bereich, $v, 'de'));
+            } else $de = rz_json_de_sfw($dienst, $v);
+            continue;
+        }
+        if (in_array($k, RZ_TR_SPRACHEN, true)) { $trRaw[$k] = $v; continue; }
+        throw new InvalidArgumentException('Unbekannter Schlüssel oder unbekannte Sprache „' . mb_substr($k, 0, 20) . '“ – erlaubt: de, en, fr, ja (und dienst, bereich).');
+    }
+    if ($de === null && !$trRaw) throw new InvalidArgumentException('Keine Sprache gefunden – erwartet "de" und/oder "en", "fr", "ja".');
+    $tr = [];
+    if (!$r18) {   // Quelle, gegen die geprüft wird: die deutschen Regeln nach dem Speichern (neue Regeln haben noch keine Kennung → keine Übersetzung)
+        $src = [];
+        foreach ($de === null ? rz_set($dienst, 'sfw')['items'] : $de as $it) if ($it['key'] !== '') $src[$dienst . '.' . $it['key']] = ['titel' => $it['titel'], 'text' => $it['text'], 'hinweis' => $it['hint']];
+    }
+    foreach ($trRaw as $l => $v) {
+        if (!is_array($v) || $v === [] || array_is_list($v)) throw new InvalidArgumentException($l . ': erwartet ein Objekt { "schlüssel": … }.');
+        if ($r18) $tr[$l] = rz18_tr_check($l, rz_json_keys18($dienst, $bereich, $v, $l));
+        else {
+            $m = [];
+            foreach ($v as $kk => $x) $m[preg_match('/^r\d+$/D', (string)$kk) ? $dienst . '.' . $kk : (string)$kk] = $x;
+            $tr[$l] = rz_tr_check_sfw($l, $m, $src);
+        }
+    }
+    return ['dienst' => $dienst, 'bereich' => $bereich, 'de' => $de, 'tr' => $tr];
+}
+/** 18+: nur Schlüssel dieses Satzes (fremde/unbekannte → Fehler) */
+function rz_json_keys18(string $dienst, string $bereich, array $v, string $lang): array {
+    $bad = [];
+    foreach ($v as $k => $_) if (!is_string($k) || !isset(RZ_18_KEYS[$k]) || RZ_18_KEYS[$k][0] !== $dienst || RZ_18_KEYS[$k][1] !== $bereich) $bad[] = (string)$k;
+    if ($bad) throw new InvalidArgumentException('Unbekannte Schlüssel (' . $lang . '): ' . implode(', ', array_map(fn($b) => mb_substr($b, 0, 40), array_slice($bad, 0, 8))) . ' – erlaubt sind nur die festen Schlüssel dieses Satzes.');
+    return $v;
+}
+/** was ein geprüftes Regel-JSON an den Übersetzungen ändert: [Sprache => [Schlüssel => ['status' => neu|geaendert|gleich|entfernt, 'val' => Wert | null]]] */
+function rz_json_tr_changes(array $d): array {
+    $r18 = rz_is_18($d['bereich']); $out = [];
+    foreach ($d['tr'] as $l => $vals) {
+        $rows = rz_tr_rows($d['dienst'], $d['bereich'], $l);
+        foreach ($vals as $k => $v) {
+            $ref = $r18 ? $k : substr($k, strlen($d['dienst']) + 1);
+            $old = $rows[$ref] ?? null;
+            if ($v === null) { $out[$l][$k] = ['status' => $old ? 'entfernt' : 'gleich', 'val' => null]; continue; }
+            $row = $r18 ? [$v] : [$v['titel'], $v['text'], $v['hinweis']];
+            $cur = $old ? ($r18 ? [(string)$old['inhalt']] : [(string)$old['titel'], (string)$old['inhalt'], (string)$old['hinweis']]) : null;
+            $out[$l][$k] = ['status' => !$old ? 'neu' : ($cur === $row ? 'gleich' : 'geaendert'), 'val' => $v];
+        }
+    }
+    return $out;
+}
+/** Vorschau: was ändert sich? ['de' => null | ['neu', 'geaendert', 'gleich', 'entfernt', 'reihenfolge', 'zeilen' => [[status, symbol, titel, text, schluessel]]], 'tr' => [Sprache => [neu, geaendert, entfernt, gleich]]] */
+function rz_json_summary(array $d): array {
+    $r18 = rz_is_18($d['bereich']); $de = null;
+    if ($d['de'] !== null) {
+        $de = ['neu' => 0, 'geaendert' => 0, 'gleich' => 0, 'entfernt' => 0, 'reihenfolge' => false, 'zeilen' => []];
+        if ($r18) {
+            $cur = rz18_texts();
+            foreach ($d['de'] as $k => $t) {
+                $st = ($cur[$k] ?? '') === $t ? 'gleich' : 'geaendert'; $de[$st]++;
+                $de['zeilen'][] = [$st, RZ_18_KEYS[$k][2], RZ_18_KEYS[$k][3], $t, $k];
+            }
+        } else {
+            $cur = []; foreach (rz_set($d['dienst'], 'sfw')['items'] as $it) $cur[$it['key']] = $it;
+            $ids = [];
+            foreach ($d['de'] as $it) {
+                if ($it['key'] === '') $st = 'neu';
+                else { $ids[] = $it['key']; $c = $cur[$it['key']]; $st = rz_json_norm([$c]) === rz_json_norm([$it]) ? 'gleich' : 'geaendert'; }
+                $de[$st]++;
+                $de['zeilen'][] = [$st, $it['icon'], $it['titel'], $it['text'], $it['key']];
+            }
+            $de['entfernt'] = count(array_diff(array_keys($cur), $ids));
+            $de['reihenfolge'] = $ids !== array_values(array_intersect(array_keys($cur), $ids));
+        }
+    }
+    $tr = [];
+    foreach (rz_json_tr_changes($d) as $l => $rows) {
+        $c = ['neu' => 0, 'geaendert' => 0, 'entfernt' => 0, 'gleich' => 0];
+        foreach ($rows as $r) $c[$r['status']]++;
+        $tr[$l] = $c;
+    }
+    return ['de' => $de, 'tr' => $tr];
+}
+/** Kurzfassung der Vorschau für die Meldung */
+function rz_json_summary_text(array $s): string {
+    $p = [];
+    if ($s['de'] !== null) {
+        $d = $s['de'];
+        $p[] = 'de: ' . $d['neu'] . ' neu, ' . $d['geaendert'] . ' geändert, ' . $d['entfernt'] . ' entfernt' . ($d['reihenfolge'] ? ', Reihenfolge geändert' : '');
+    }
+    foreach ($s['tr'] as $l => $c) $p[] = $l . ': ' . $c['neu'] . ' neu, ' . $c['geaendert'] . ' geändert, ' . $c['entfernt'] . ' entfernt';
+    return implode(' · ', $p);
+}
+/** geprüftes Regel-JSON speichern: Deutsch = neue Fassung (nur bei Änderung), en/fr/ja = geänderte Übersetzungen. jugendfrei: rules.manage, 18+: rz18_guard (Besitzerin …) → Meldung */
+function rz_json_apply(?array $me, array $d, array $in = []): string {
+    $dienst = (string)($d['dienst'] ?? ''); $bereich = (string)($d['bereich'] ?? '');
+    if (!rz_valid_set($dienst, $bereich)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
+    $r18 = rz_is_18($bereich);
+    if ($r18) rz18_guard($me, $in, 'JSON speichern');
+    elseif (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+    $msgs = [];
+    if ($d['de'] !== null) {
+        if ($r18) {
+            $cur = rz18_texts(); $chg = [];
+            foreach ($d['de'] as $k => $t) if (($cur[$k] ?? '') !== $t) $chg[$k] = $t;
+            if ($chg) $msgs[] = rz18_save($me, $chg, $in);
+        } else {
+            $cur = rz_set($dienst, 'sfw')['items'];
+            $items = rz_json_assign($dienst, $d['de'], $cur);
+            if (rz_json_norm($items) !== rz_json_norm($cur)) $msgs[] = rz_save_sfw_items($me, $dienst, $items, 'JSON (Regel-Editor)');
+        }
+    }
+    $tr = [];
+    foreach (rz_json_tr_changes($d) as $l => $rows) foreach ($rows as $k => $c) if ($c['status'] !== 'gleich') $tr[$l][$k] = $c['val'];
+    if ($tr) $msgs[] = $r18 ? rz18_tr_save($me, $tr, $in) : rz_tr_save_sfw($me, $tr);
+    return $msgs ? implode(' ', $msgs) : 'Unverändert – nichts gespeichert.';
+}
+
+/** Alle veralteten (veraltet, nie verteilt, Fehler) verteilbaren Ziele verteilen – je Ziel die bestehende Verteil-Logik (Rechte, Grenzen, 18+-Prüfung). 18+-Ziele nur für die Besitzerin ohne Not-Aus. */
+function rz_dist_all(?array $me, array $in = []): string {
+    $todo = [];
+    foreach (RZ_ZIELE as $z => [, $r18, , $dist]) {
+        if (!$dist) continue;
+        if ($r18 && (!rz_is_owner($me) || rz_panic())) continue;
+        if (in_array(rz_dist_state($z)['state'], ['veraltet', 'nie', 'fehler'], true)) $todo[] = $z;
+    }
+    if (!$todo) return 'Alles aktuell – nichts zu verteilen.';
+    $ok = []; $err = [];
+    foreach ($todo as $z) {
+        try { rz_dist_request($me, $z, $in); $ok[] = RZ_ZIELE[$z][0]; }
+        catch (InvalidArgumentException $e) { $err[] = RZ_ZIELE[$z][0] . ': ' . $e->getMessage(); }
+    }
+    if (!$ok) throw new InvalidArgumentException('Nichts verteilt – ' . implode(' · ', $err));
+    return 'Auftrag gegeben für: ' . implode(', ', $ok) . '.' . ($err ? ' Nicht verteilt – ' . implode(' · ', $err) : '') . ' Der Server führt es innerhalb einer Minute aus.';
 }

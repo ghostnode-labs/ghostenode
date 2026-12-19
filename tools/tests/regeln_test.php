@@ -114,9 +114,12 @@ t(rz18_parse_json("```json\n{\"strip_inhalte\": \"A\\u0007B\"}\n```") === ['stri
 $msg = admin_rz_post('rz18_check', ['json' => json_encode(['strip_inhalte' => $MARK . ' <script>alert(1)</script>', 'chat18_verhalten' => 'Freundlich bleiben. ' . $MARK, 'pp_worum' => 'Kink ' . $MARK])]);
 t(str_contains($msg, 'Geprüft: 3') && rz18_texts()['strip_inhalte'] === '' && isset($_SESSION['rz18_draft']), 'Prüfen → Vorschau (noch nicht gespeichert)');
 ob_start(); admin_rz_view(); $html = ob_get_clean();
-t(str_contains($html, 'Vorschau (nicht gespeichert)') && str_contains($html, '&lt;script&gt;') && !str_contains($html, '<script>alert') && str_contains($html, 'rz18-a18_alter') && str_contains($html, '［Platzhalter ghost18_hinweis'),
-  'Zentrale (Besitzerin): Vorschau escaped, Felder je Schlüssel, sichtbare Platzhalter');
-t(str_contains($html, 'class="panel sz-xl"') && str_contains($html, 'sz-m') && str_contains($html, 'class="grid2"') && str_contains($html, RZ_18_SCHUTZ), 'Karte im 4er-Raster (sz-*), Schutzsatz sichtbar');
+t(str_contains($html, 'Vorschau (nicht gespeichert)') && str_contains($html, '&lt;script&gt;') && !str_contains($html, '<script>alert') && str_contains($html, 'id="rz-18-darkroom"') && str_contains($html, 'Vorlagen &amp; Aufträge'),
+  'Zentrale (Besitzerin): Vorschau escaped, Karte je 18+-Satz, Vorlagen eingeklappt');
+$_GET = ['ansicht' => 'editor', 'dienst' => 'ghost18', 'bereich' => '18'];
+ob_start(); admin_rz_view(); $html2 = ob_get_clean(); $_GET = [];
+t(str_contains($html2, 'rz18-a18_alter') === false && str_contains($html2, 'rz18-ghost18_hinweis') && str_contains($html2, '［Platzhalter ghost18_hinweis'), 'Regel-Editor 18+: Felder je fester Schlüssel, sichtbare Platzhalter');
+t(str_contains($html, 'class="panel sz-xl"') && str_contains($html, 'sz-m') && str_contains($html, 'class="grid2') && str_contains($html, RZ_18_SCHUTZ), 'Karte im 4er-Raster (sz-*), Schutzsatz sichtbar');
 $msg = admin_rz_post('rz18_save', []);
 $tx = rz18_texts();
 t(str_contains($msg, 'Gespeichert') && str_contains($tx['strip_inhalte'], $MARK) && str_contains($tx['chat18_verhalten'], $MARK) && !isset($_SESSION['rz18_draft']) && $nsfwLog('Regeln 18+: Texte gespeichert') >= 1
@@ -402,6 +405,178 @@ $h = $page('regeln.php', null);
 t(str_contains($h, 'rz-v rz-v-en') && str_contains($h, 'lang="en"') && str_contains($h, 'No hate.') && str_contains($h, 'Übersetzung veraltet') && str_contains($h, 'Ganz neue Regel.') && str_contains($h, '<html lang="de">')
   && !str_contains($h, $M2) && !str_contains($h, RZ_18_SCHUTZ_TR['en']) && str_contains($h, 'noch nicht übersetzt'), 'regeln.php: alle Sprachen (CSS wählt nach <html lang>), Fallback + veraltet-Hinweis, nie 18+');
 t(!str_contains($page('regeln18.php', null), $M2) && str_contains((string)file_get_contents($root . '/regeln18.php'), 'rz18_items_lang($d, $b, $l)'), 'regeln18.php: Übersetzungen nur hinter dem Tor');
+
+// ---------- Regel-JSON + Regel-Editor + Übersicht (Besitzerin 2026-12-19)
+$view = function (array $get) { $_GET = $get; ob_start(); try { admin_rz_view(); } finally { $out = ob_get_clean(); $_GET = []; } return $out; };
+$noInline = fn(string $h) => !preg_match('/<script(?![^>]*\bsrc=)/i', $h) && !preg_match('/\son(click|change|input|submit)=/i', $h);
+$login($ED);
+$exp0 = rz_json_text(rz_json_export('allgemein', 'sfw'));
+$ej = json_decode($exp0, true);
+t(array_keys($ej) === ['dienst', 'bereich', 'de', 'en', 'fr'] || array_keys($ej) === ['dienst', 'bereich', 'de', 'en'] || isset($ej['de'][0]['id']), 'JSON-Export: Satz, Kennungen, Sprachen mit vorhandenen Übersetzungen');
+// Roundtrip ohne Änderung: keine neue Fassung, Stand der Übersetzungen unverändert (veraltet bleibt veraltet)
+$v0 = rz_set('allgemein', 'sfw')['version']; $st0 = rz_tr_stand(false); $trN0 = (int)$db->query('SELECT COUNT(*) FROM rules_tr')->fetchColumn();
+$trU0 = (string)$db->query('SELECT MAX(updated) FROM rules_tr')->fetchColumn();
+$m = admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $exp0]);
+$m2 = admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']);
+t(str_contains($m, 'Geprüft') && str_contains($m2, 'Unverändert') && rz_set('allgemein', 'sfw')['version'] === $v0 && rz_tr_stand(false) === $st0 && (int)$db->query('SELECT COUNT(*) FROM rules_tr')->fetchColumn() === $trN0
+  && (string)$db->query('SELECT MAX(updated) FROM rules_tr')->fetchColumn() === $trU0 && !isset($_SESSION['rzj_draft']), 'JSON-Roundtrip: Export → Import ohne Änderung = keine neue Fassung, Übersetzungen unberührt');
+// de + en + fr + ja in EINEM JSON, neue Regel ohne Kennung, Reihenfolge
+$cur = rz_set('allgemein', 'sfw')['items']; $ids = array_column($cur, 'key');
+$maxBefore = rz_sfw_max_id('allgemein', $cur);
+$new = ['dienst' => 'allgemein', 'bereich' => 'sfw', 'de' => [
+    ['symbol' => '🧪', 'titel' => 'Brandneu', 'text' => 'Eine Regel ohne Kennung <i>Test</i>.'],
+    ['id' => $ids[1], 'symbol' => $cur[1]['icon'], 'titel' => $cur[1]['titel'], 'text' => $cur[1]['text'], 'hinweis' => 'Mit Hinweis'],
+    ['id' => $ids[0], 'symbol' => $cur[0]['icon'], 'titel' => $cur[0]['titel'], 'text' => $cur[0]['text'] . ' (neu gefasst)', 'hinweis' => ''],
+], 'en' => [$ids[1] => ['titel' => 'EN2', 'text' => 'English two.', 'hinweis' => 'EN hint']], 'fr' => [$ids[1] => ['titel' => 'FR2', 'text' => 'Français deux.', 'hinweis' => 'FR indice']],
+   'ja' => ['allgemein.' . $ids[1] => ['titel' => 'JA2', 'text' => '日本語。', 'hinweis' => 'JA']]];
+$m = admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $J($new)]);
+t(str_contains($m, 'de: 1 neu, 2 geändert, 1 entfernt, Reihenfolge geändert') && str_contains($m, 'en: 0 neu, 1 geändert') && str_contains($m, 'fr: 0 neu, 1 geändert') && str_contains($m, 'ja: 1 neu') && rz_set('allgemein', 'sfw')['version'] === $v0, 'JSON de+en+fr+ja: Prüfen zeigt die Änderungen, speichert noch nichts');
+$html = $view(['ansicht' => 'json', 'dienst' => 'allgemein', 'bereich' => 'sfw']);
+t(str_contains($html, 'Vorschau (nicht gespeichert)') && str_contains($html, 'rzj_save') && str_contains($html, '&lt;i&gt;Test&lt;/i&gt;') && !str_contains($html, '<i>Test</i>') && str_contains($html, 'data-act="rz-copy"') && str_contains($html, 'readonly') && $noInline($html),
+  'JSON-Seite: Kopieren-Knopf, readonly-Export, Vorschau escaped, keine Inline-Skripte');
+$m = admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']);
+$al = rz_set('allgemein', 'sfw');
+t($al['version'] === $v0 + 1 && count($al['items']) === 3 && $al['items'][0]['key'] === 'r' . ($maxBefore + 1) && $al['items'][1]['key'] === $ids[1] && $al['items'][2]['key'] === $ids[0]
+  && $al['items'][0]['text'] === 'Eine Regel ohne Kennung <i>Test</i>.' && $al['items'][1]['hint'] === 'Mit Hinweis' && str_contains($m, 'Fassung ' . ($v0 + 1)), 'JSON speichern: neue Regel bekommt neue Kennung (nie wieder vergeben), Reihenfolge = JSON, genau eine neue Fassung');
+$en = rz_compose_lang('webseite', 'en'); $fr = rz_compose_lang('webseite', 'fr'); $ja = rz_compose_lang('webseite', 'ja');
+t($en[1]['text'] === 'English two.' && $en[1]['tr'] === 'ok' && $fr[1]['text'] === 'Français deux.' && $fr[1]['tr'] === 'ok' && $ja[1]['text'] === '日本語。' && $ja[1]['tr'] === 'ok', 'JSON: Übersetzungen aller drei Sprachen gespeichert, gegen den neuen deutschen Text aktuell');
+// erneuter Export → Import = keine Änderung (jetzt mit allen Sprachen)
+$exp1 = rz_json_text(rz_json_export('allgemein', 'sfw'));
+admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $exp1]);
+t(str_contains(admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']), 'Unverändert') && rz_set('allgemein', 'sfw')['version'] === $v0 + 1, 'Roundtrip mit allen Sprachen: unverändert');
+// Objekt-Form + nur eine Übersetzung löschen; fehlende Regeln in en bleiben
+$c2 = rz_set('allgemein', 'sfw')['items']; $ob = ['de' => [$ids[0] => ['titel' => $cur[0]['titel'], 'text' => $cur[0]['text'] . ' (neu gefasst)', 'symbol' => $cur[0]['icon']], $ids[1] => ['titel' => $cur[1]['titel'], 'text' => $cur[1]['text'], 'hinweis' => 'Mit Hinweis']], 'en' => [$ids[1] => ['titel' => '', 'text' => '', 'hinweis' => '']]];
+admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $J($ob)]);
+$m = admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']);
+t(count(rz_set('allgemein', 'sfw')['items']) === 2 && array_column(rz_set('allgemein', 'sfw')['items'], 'key') === [$ids[0], $ids[1]] && (int)$db->query("SELECT COUNT(*) FROM rules_tr WHERE dienst = 'allgemein' AND bereich = 'sfw' AND sprache = 'en' AND ref = " . $db->quote($ids[1]))->fetchColumn() === 0,
+  'JSON: Objekt-Form {rN: …}; Regel nicht mehr in de = entfernt; leere Übersetzung = gelöscht');
+// ungültige Eingaben
+$bad = fn(array $j, string $rx) => throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $J($j)]), $rx);
+$k0 = rz_set('allgemein', 'sfw')['items'][0];
+$ok1 = ['titel' => 'T', 'text' => 'X'];
+t($bad(['xx' => [$ok1]], '/Unbekannter Schlüssel oder unbekannte Sprache/') && $bad(['de' => [$ok1], 'zz' => ['r1' => $ok1]], '/unbekannte Sprache/') && $bad(['de' => [['titel' => 'a', 'text' => 'b', 'farbe' => 'rot']]], '/unbekanntes Feld/')
+  && $bad(['de' => [['id' => 'r999', 'text' => 'b']]], '/gehört zu keiner Regel/') && $bad(['de' => [['id' => 'x1', 'text' => 'b']]], '/ungültig/') && $bad(['de' => [['id' => $k0['key'], 'text' => 'a'], ['id' => $k0['key'], 'text' => 'b']]], '/doppelt/')
+  && $bad(['dienst' => 'mastodon', 'de' => [$ok1]], '/anderen Satz/') && $bad(['en' => ['r999' => $ok1]], '/Unbekannte Schlüssel/') && $bad(['en' => ['mastodon.r1' => $ok1]], '/Unbekannte Schlüssel/') && $bad(['de' => []], '/mindestens eine Regel/')
+  && $bad(['de' => [['text' => str_repeat('x', RZ_MAX_TEXT + 1)]]], '/zu lang/') && $bad(['de' => [['titel' => 'ohne Text']]], '/Text fehlt/') && $bad(['de' => ['kaputt']], '/Objekt/') && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => '{kaputt']), '/JSON/')
+  && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => 'sfw', 'json' => '{"de":[]}']), '/Unbekannter Regel-Satz/') && throws(fn() => admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']), '/Kein geprüfter Entwurf/'),
+  'JSON: unbekannte Schlüssel/Sprachen/Felder, fremde Kennung, doppelt, anderer Satz, zu lang, Text fehlt, kaputt, kein Entwurf → abgelehnt');
+// Entwurf eines anderen Satzes lässt sich nicht für einen anderen speichern
+admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $J(['de' => [['id' => $k0['key'], 'titel' => 'Anderer Titel', 'text' => 'Anderer Text']]])]);
+t(throws(fn() => admin_rz_post('rzj_save', ['dienst' => 'mastodon', 'bereich' => 'sfw']), '/anderen Satz/') && rz_set('allgemein', 'sfw')['items'][0]['text'] !== 'Anderer Text', 'Entwurf gilt nur für seinen Satz');
+admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']);
+$login($NO);
+t(throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $J(['de' => [$ok1]])]), '/rules\.manage/') && throws(fn() => admin_rz_post('rze_save', ['dienst' => 'allgemein', 'r_text' => ['x']]), '/rules\.manage/')
+  , 'ohne Recht: JSON, Editor abgelehnt');
+$login($ED);
+
+// ---------- Regel-Editor (jugendfrei): Seite + Speichern
+$html = $view(['ansicht' => 'editor', 'dienst' => 'allgemein', 'bereich' => 'sfw']);
+t(str_contains($html, 'class="panel sz-m rz-card"') && str_contains($html, 'data-act="rz-up"') && str_contains($html, 'aria-label="Regel 1 nach oben"') && str_contains($html, 'aria-label="Regel 1 löschen"') && str_contains($html, '＋ Hinweis')
+  && str_contains($html, '＋ Regel hinzufügen') && str_contains($html, '<template data-rz-tpl>') && str_contains($html, 'name="r_id[0]"') && str_contains($html, 'data-rz-grow') && str_contains($html, 'name="back_q" value="ansicht=editor&amp;dienst=allgemein&amp;bereich=sfw"')
+  && $noInline($html) && !str_contains($html, 'GhostStrip'), 'Regel-Editor: Karten sz-m, Knöpfe mit aria-label, Hinweis-Details, Hinzufügen, Vorlage, keine Inline-Skripte');
+t(preg_match('/<label class="field"[^>]*>Symbol<\/label>/', $html) === 1 && str_contains((string)file_get_contents($root . '/assets/css/regeln-admin.css'), 'white-space: nowrap') && str_contains((string)file_get_contents($root . '/assets/css/regeln-admin.css'), '.rz-ib') && !str_contains($html, '<style'),
+  'Regel-Editor: Beschriftung „Symbol“ bricht nicht um (CSS in eigener Datei)');
+t(preg_match('/<details class="rz-hint"[^>]*>/', $html, $mh) === 1 && !str_contains($mh[0], ' open'), 'Hinweis eingeklappt, solange leer');
+admin_rz_post('rz_save', ['dienst' => 'mastodon', 'r_titel' => ['Mit Hinweis'], 'r_text' => ['Text'], 'r_hint' => ['Ein Hinweis']]);
+t(str_contains($view(['ansicht' => 'editor', 'dienst' => 'mastodon', 'bereich' => 'sfw']), '<details class="rz-hint" open>'), 'Hinweis offen, wenn gefüllt');
+// Speichern über das Formular: Reihenfolge, neue Regel (r_id leer), Löschen, unverändert
+$cur = rz_set('allgemein', 'sfw'); $vE = $cur['version'];
+$ids = array_column($cur['items'], 'key');
+t(str_contains(admin_rz_post('rze_save', ['dienst' => 'allgemein', 'r_id' => $ids, 'r_icon' => array_column($cur['items'], 'icon'), 'r_titel' => array_column($cur['items'], 'titel'), 'r_text' => array_column($cur['items'], 'text'), 'r_hint' => array_column($cur['items'], 'hint')]), 'Unverändert')
+  && rz_set('allgemein', 'sfw')['version'] === $vE, 'Editor: unverändert speichern = keine neue Fassung');
+$in = ['dienst' => 'allgemein', 'notiz' => 'Editor', 'r_id' => [5 => '', 2 => $ids[0]], 'r_icon' => [5 => '🆕', 2 => '🤝'], 'r_titel' => [5 => 'Zuerst', 2 => 'Danach'], 'r_text' => [5 => 'Neue Regel oben.', 2 => 'Alte Regel.'], 'r_hint' => [5 => '', 2 => '']];
+$m = admin_rz_post('rze_save', $in);
+$al = rz_set('allgemein', 'sfw');
+t(str_contains($m, 'gespeichert') && $al['version'] === $vE + 1 && $al['items'][0]['text'] === 'Neue Regel oben.' && $al['items'][1]['key'] === $ids[0] && !in_array($al['items'][0]['key'], $ids, true) && $al['notiz'] === 'Editor', 'Editor: Reihenfolge der Felder, neue Regel ohne Kennung bekommt neue, Notiz');
+t(throws(fn() => admin_rz_post('rze_save', ['dienst' => 'allgemein', 'r_id' => ['r999'], 'r_text' => ['x'], 'r_titel' => ['x'], 'r_icon' => [''], 'r_hint' => ['']]), '/passt nicht zur aktuellen Fassung/') && throws(fn() => admin_rz_post('rze_save', ['dienst' => 'allgemein', 'r_text' => ['']]), '/mindestens eine/')
+  && throws(fn() => admin_rz_post('rze_save', ['dienst' => 'darkroom', 'r_text' => ['x']]), '/Unbekannt/') && throws(fn() => admin_rz_post('rze_save', ['dienst' => 'allgemein', 'r_text' => [str_repeat('x', RZ_MAX_TEXT + 1)]]), '/zu lang/'), 'Editor: fremde Kennung, leer, falscher Dienst, zu lang → abgelehnt');
+$mid = $al['items'][0]['key'];
+admin_rz_post('rze_save', ['dienst' => 'allgemein', 'r_id' => [$ids[0]], 'r_text' => ['Nur noch eine.'], 'r_titel' => ['Danach'], 'r_icon' => ['🤝'], 'r_hint' => ['']]);
+t(array_column(rz_set('allgemein', 'sfw')['items'], 'key') === [$ids[0]] && rz_sfw_max_id('allgemein', rz_set('allgemein', 'sfw')['items']) >= (int)substr($mid, 1), 'Editor: Regel löschen (Kennung bleibt vergeben)');
+
+// ---------- Übersicht
+$html = $view([]);
+t(str_contains($html, 'Alle veralteten verteilen') && str_contains($html, 'value="rz_dist_all"') && substr_count($html, 'value="rz_dist_all"') === 1 && str_contains($html, 'class="panel sz-m rz-set"') && str_contains($html, 'ansicht=editor&amp;dienst=allgemein&amp;bereich=sfw')
+  && str_contains($html, 'ansicht=json') && str_contains($html, 'ansicht=fassungen') && str_contains($html, '🇩🇪 DE ✔') && str_contains($html, '🇬🇧 EN') && str_contains($html, '🇫🇷 FR') && str_contains($html, '🇯🇵 JP')
+  && str_contains($html, 'Fassung ') && str_contains($html, 'zuletzt ') && preg_match('/<details[^>]*>\s*<summary class="rz-sum">🧩 Vorlagen/', $html) === 1 && $noInline($html) && !str_contains($html, 'rz-18-') && !str_contains($html, 'rz-12345'),
+  'Übersicht (Regel-Team): Stand + EIN Verteilen-Knopf, Karte je Dienst mit Fassung/Zuletzt/Sprachen/Knöpfen, Vorlagen eingeklappt, keine 18+-Karten');
+t(!str_contains($html, '<textarea') || preg_match('/<details[^>]*>(?:(?!<\/details>).)*<textarea/s', $html) === 1, 'Übersicht: Textfelder nur eingeklappt');
+t(preg_match('/<span class="badge (green|gold|red)?">(✅|⚠|❌|⏳) /u', $html) === 1, 'Übersicht zeigt den Stand mit Symbol und Wort (nie nur Farbe)');
+// Sprach-Abdeckung
+$cv = rz_set_tr_stand('allgemein', 'sfw');
+t(array_keys($cv) === ['en', 'fr', 'ja'] && $cv['en']['gesamt'] === count(rz_set('allgemein', 'sfw')['items']) && str_contains(rz_langs_html($cv), 'DE ✔'), 'Sprach-Abdeckung je Satz');
+// Fassungen-Seite
+$html = $view(['ansicht' => 'fassungen', 'dienst' => 'allgemein', 'bereich' => 'sfw']);
+t(str_contains($html, '🕘 Fassungen') && str_contains($html, 'rz_restore') && str_contains($html, 'name="back_q"'), 'Fassungen-Seite: Liste + Zurückholen');
+// ungültige Ansicht → Übersicht
+t(str_contains($view(['ansicht' => 'editor', 'dienst' => 'nix', 'bereich' => 'sfw']), 'Alle veralteten verteilen') && !str_contains($view(['ansicht' => 'editor', 'dienst' => 'darkroom', 'bereich' => '18']), 'rz18-strip_inhalte'), 'unbekannter Satz → Übersicht; 18+-Editor für Regel-Team leer');
+t(str_contains($view(['ansicht' => 'json', 'dienst' => 'darkroom', 'bereich' => '18']), 'nur die Besitzerin') && !str_contains($view(['ansicht' => 'json', 'dienst' => 'darkroom', 'bereich' => '18']), $MARK), '18+-JSON-Seite für Regel-Team: gesperrt, kein 18+-Text');
+
+// ---------- 18+: JSON je Satz nur mit denselben Prüfungen wie bisher
+$bn = $nsfwLog('Regeln 18+: JSON Vorschau abgelehnt');
+$login($EDSYS); $stepup();
+t(throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $J(['de' => ['strip_inhalte' => 'x']])]), '/nur die Besitzerin/') && $nsfwLog('Regeln 18+: JSON Vorschau abgelehnt') === $bn + 1 && !isset($_SESSION['rzj_draft'])
+  && throws(fn() => admin_rz_post('rzj_save', ['dienst' => 'darkroom', 'bereich' => '18']), '/Entwurf|nur die Besitzerin/'), '18+-JSON: Regel-Team (auch mit System) abgelehnt + 18+-Protokoll');
+$login($OWN);
+$M3 = 'JSON18-' . bin2hex(random_bytes(4));
+$j18 = $J(['dienst' => 'darkroom', 'bereich' => '18', 'de' => ['strip_inhalte' => 'Nur eigene Bilder ' . $M3], 'en' => ['strip_inhalte' => 'Own pictures ' . $M3], 'fr' => ['strip_kommentare' => 'Commentaires ' . $M3]]);
+t(throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $j18]), '/Passwort und 2FA/') && !isset($_SESSION['rzj_draft']), '18+-JSON: Besitzerin ohne Passwort + 2FA → abgelehnt');
+$stepup();
+t(throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $J(['de' => ['a18_alter' => 'x']])]), '/Unbekannte Schlüssel \(de\): a18_alter/') && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $J(['en' => ['schutz' => 'x']])]), '/Unbekannte Schlüssel/')
+  && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $J(['xx' => ['strip_inhalte' => 'x']])]), '/unbekannte Sprache/') && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $J(['de' => ['strip_inhalte' => ['x']]])]), '/nur Text/')
+  && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $J(['bereich' => 'sfw', 'de' => ['strip_inhalte' => 'x']])]), '/anderen Satz/'), '18+-JSON: fremde Schlüssel, Schutzsatz, unbekannte Sprache, kein Text, anderer Bereich → abgelehnt');
+$m = admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $j18]);
+$html = $view(['ansicht' => 'json', 'dienst' => 'darkroom', 'bereich' => '18']);
+t(str_contains($m, 'de: 0 neu, 1 geändert') && str_contains($html, 'Vorschau (nicht gespeichert)') && str_contains($html, $M3) && rz18_texts()['strip_inhalte'] !== 'Nur eigene Bilder ' . $M3, '18+-JSON: Vorschau nur für die Besitzerin, noch nicht gespeichert');
+unset($_SESSION['sv_stepup']);
+t(throws(fn() => admin_rz_post('rzj_save', ['dienst' => 'darkroom', 'bereich' => '18']), '/Passwort und 2FA/') && rz18_texts()['strip_inhalte'] !== 'Nur eigene Bilder ' . $M3, '18+-JSON speichern: ohne frische Bestätigung abgelehnt (Entwurf bleibt)');
+$stepup();
+$m = admin_rz_post('rzj_save', ['dienst' => 'darkroom', 'bereich' => '18']);
+t(str_contains($m, 'Gespeichert') && rz18_texts()['strip_inhalte'] === 'Nur eigene Bilder ' . $M3 && rz_tr_rows('darkroom', '18', 'en')['strip_inhalte']['inhalt'] === 'Own pictures ' . $M3 && rz_tr_rows('darkroom', '18', 'fr')['strip_kommentare']['inhalt'] === 'Commentaires ' . $M3
+  && $nsfwLog('Regeln 18+: Texte gespeichert') >= 1 && $nsfwLog('Regeln 18+: Übersetzung gespeichert') >= 1 && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE detail LIKE " . $db->quote('%' . $M3 . '%'))->fetchColumn() === 0, '18+-JSON: Deutsch + en/fr in einem Rutsch, 18+-Protokoll, nichts im allgemeinen Audit');
+$exp18 = rz_json_text(rz_json_export('darkroom', '18'));
+$vD = rz_set('darkroom', '18')['version']; $trD = (int)$db->query("SELECT COUNT(*) FROM rules_tr WHERE bereich = '18'")->fetchColumn();
+admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $exp18]);
+t(str_contains(admin_rz_post('rzj_save', ['dienst' => 'darkroom', 'bereich' => '18']), 'Unverändert') && rz_set('darkroom', '18')['version'] === $vD && (int)$db->query("SELECT COUNT(*) FROM rules_tr WHERE bereich = '18'")->fetchColumn() === $trD
+  && json_decode($exp18, true)['de'] === array_intersect_key(rz18_texts(), json_decode($exp18, true)['de']) && array_keys(json_decode($exp18, true)['de']) === ['strip_inhalte', 'strip_einwilligung', 'strip_kommentare'], '18+-JSON-Roundtrip: unverändert, nur Schlüssel dieses Satzes');
+$ex18 = json_encode(rz_json_export('darkroom', '18'), JSON_UNESCAPED_UNICODE);
+t(!str_contains($ex18, RZ_18_SCHUTZ) && !str_contains($ex18, 'Gilt immer'), '18+-JSON enthält nie den Schutzsatz');
+// 18+-Editor + Übersicht für die Besitzerin
+$html = $view(['ansicht' => 'editor', 'dienst' => 'darkroom', 'bereich' => '18']);
+t(str_contains($html, 'name="t[strip_inhalte]"') && !str_contains($html, 'name="r_titel') && str_contains($html, 'value="rz18_form"') && str_contains($html, 'name="back_q" value="ansicht=editor&amp;dienst=darkroom&amp;bereich=18"') && str_contains($html, 'class="panel sz-m rz-card"') && $noInline($html) && !str_contains($html, 'name="t[a18_alter]"'),
+  '18+-Editor: nur Text je fester Schlüssel dieses Satzes, Schritt (Passwort/2FA) an einer Stelle');
+t(substr_count($html, 'name="password"') <= 1, '18+-Editor: Passwort-Feld höchstens einmal je Formular');
+$m = admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => 'Editor ' . $M3]]);
+t(rz18_texts()['strip_inhalte'] === 'Editor ' . $M3 && str_contains($m, 'Gespeichert'), '18+-Editor speichert über rz18_form (Besitzerin, bestätigt)');
+$html = $view([]);
+$posSfw = strrpos($html, 'id="rz-sfw-discord"'); $posA18 = strpos($html, 'id="rz-18-allgemein"'); $pos18 = strpos($html, 'id="rz18"');
+t($posSfw !== false && $pos18 !== false && $pos18 > $posSfw && $posA18 > $pos18 && substr_count($html, 'class="panel sz-m rz-set"') === count(RZ_SFW_DIENSTE) + count(rz_sets_18()) && str_contains($html, 'id="rz-18pp-allgemein"') && $noInline($html),
+  'Übersicht (Besitzerin): 18+ als eigener Abschnitt ganz unten, Karte je 18+-Satz');
+set_setting('discord_nsfw_off', '1');
+$h1 = $view([]); $h2 = $view(['ansicht' => 'json', 'dienst' => 'darkroom', 'bereich' => '18']); $h3 = $view(['ansicht' => 'editor', 'dienst' => 'darkroom', 'bereich' => '18']);
+t(throws(fn() => rz_json_export('darkroom', '18'), '/Not-Aus/') && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $j18]), '/Not-Aus/') && str_contains($h1, 'Not-Aus ist an') && !str_contains($h1, 'id="rz-18-') && !str_contains($h1 . $h2 . $h3, $M3) && str_contains($h2, 'Not-Aus ist an') && str_contains($h3, 'Not-Aus ist an'),
+  'Not-Aus: 18+-Teil gesperrt (Übersicht, JSON, Editor, Export, Prüfen)');
+set_setting('discord_nsfw_off', '');
+
+// ---------- „Alle veralteten verteilen“
+$clear(); $login($ED);
+t(throws(fn() => admin_rz_post('rz_dist_all', []), '/Nichts verteilt/') && !$reqs(), 'Alle verteilen: Regel-Team ohne Server-Rechte → nichts');
+$login($OWN); $stepup();
+$stale = []; foreach (RZ_ZIELE as $z => [, $r18, , $dist]) if ($dist && in_array(rz_dist_state($z)['state'], ['veraltet', 'nie', 'fehler'], true)) $stale[] = RZ_AGENT_ARGS[$z];
+$m = admin_rz_post('rz_dist_all', []);
+$args = array_map(fn($x) => $x['arg'], $reqs()); sort($args); sort($stale);
+$raw = ''; foreach (glob(SV_DIR . '/requests/*.json') as $f) $raw .= file_get_contents($f);
+t($stale && $args === $stale && str_contains($m, 'Auftrag gegeben') && !str_contains($raw, $M3) && !str_contains($raw, 'Nur noch eine'), 'Alle veralteten verteilen: ein Auftrag je veraltetem Ziel (nur Zielnamen, nie Text)');
+$clear();
+foreach (RZ_ZIELE as $z => [, , , $dist]) if ($dist) rz_dist_put($z, rz_hash($z), 'ok');
+t(str_contains(admin_rz_post('rz_dist_all', []), 'Alles aktuell') && !$reqs(), 'Alle verteilen: alles aktuell → nichts zu tun');
+$login($ED); $clear();
+rz_dist_put('mastodon', str_repeat('0', 64), 'ok');
+$login($OWN); unset($_SESSION['sv_stepup']);
+$m = admin_rz_post('rz_dist_all', []);
+$args = array_map(fn($x) => $x['arg'], $reqs());
+t($args === ['mastodon'] && !in_array('darkroom', $args, true), 'Alle verteilen: 18+-Ziele nur bei Besitzerin + Bestätigung, jugendfreie laufen auch ohne');
+$clear();
 } finally {
     if (getenv('KEEP_TMP')) echo "tmp: $tmp\n"; else rmrf($tmp);
 }

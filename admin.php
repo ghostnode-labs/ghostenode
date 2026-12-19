@@ -1447,6 +1447,10 @@ function bytes(int $b): string {
     <link rel="stylesheet" href="assets/css/ghostchat-admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/ghostchat-admin.css'); ?>">
     <script defer src="assets/js/ghostchat-admin.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/ghostchat-admin.js'); ?>"></script>
     <?php endif; ?>
+    <?php if (($tab ?? '') === 'regeln'): ?>
+    <link rel="stylesheet" href="assets/css/regeln-admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/regeln-admin.css'); ?>">
+    <script defer src="assets/js/regeln-editor.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/regeln-editor.js'); ?>"></script>
+    <?php endif; ?>
     <link rel="stylesheet" href="assets/css/admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/admin.css'); ?>">
     <link rel="stylesheet" href="assets/css/roles.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/roles.css'); ?>">
     <?php if ($mode !== 'panel'): // 🔞 Ghost18-Tresor: Anmeldeseite = Sperr-Signal – ein in diesem Browser gespeicherter Tresor-Schlüssel wird gelöscht, bevor sich jemand (neu) anmeldet ?>
