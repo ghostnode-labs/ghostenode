@@ -56,3 +56,18 @@ body.g18-body { --g18-red: #ff8a8a; --g18-red-bg: rgba(255, 138, 138, 0.14); --h
 .g18-tgroups { margin: 0 0 12px; }
 .g18-tgroups a[aria-current="page"] { border-color: var(--g18-red); color: var(--g18-red); }
 .g18-area h3 { display: flex; align-items: center; gap: 8px; }
+/* E2: Tresor */
+.g18v-items { margin: 12px 0 0; }
+.g18v-item { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 12px; align-items: end; padding: 10px; border: 1px solid var(--border-color, #3a4456); border-radius: 8px; }
+.g18v-f { display: flex; flex-direction: column; gap: 4px; font-size: .8125rem; min-width: 0; }
+.g18v-f.g18-check { flex-direction: row; align-items: center; }
+.g18v-f :is(input[type=text], input[type=number], select, textarea) { min-height: 32px; box-sizing: border-box; width: 100%; font: inherit; color: inherit;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-color, #3a4456); border-radius: 6px; padding: 6px 8px; }
+.g18v-f select option { color: #040609; }
+.g18v-f.g18v-pairs, .g18v-f.g18v-area { grid-column: 1 / -1; }
+.g18v-pairs-rows .g18-row { margin: 6px 0 0; flex-wrap: nowrap; }
+@media (max-width: 600px) { .g18v-pairs-rows .g18-row { flex-wrap: wrap; } }
+.g18v-settings { display: flex; flex-wrap: wrap; gap: 12px; }
+.g18v-prog { width: 100%; height: 8px; margin-top: 10px; accent-color: var(--g18-red); }
+.g18-body :is(select):focus-visible { outline: 2px solid var(--g18-red); outline-offset: 2px; }
+@media (pointer: coarse) { .g18v-f :is(input, select, textarea) { min-height: 44px; } }

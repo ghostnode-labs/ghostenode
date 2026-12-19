@@ -81,6 +81,8 @@ const G18_TEXT_GROUPS = [
                    'hub for the person themselves: leads to rules, own data and further 18+ areas of the website – each with its own access check'],
     'consent'  => ['Einwilligungen', 'Einwilligungs-Karte vor der ersten Nutzung einer Funktion', 'consent card before a feature is used for the first time'],
     'common'   => ['Allgemein', 'Texte auf allen Seiten des Bereichs', 'texts on every page of the area'],
+    'tresor'   => ['Tresor', 'verschlüsselter Tresor (nur im Browser entschlüsselt): Grenzen, Fantasien, Sperrliste, Vertrauen & Fürsorge',
+                   'encrypted vault (decrypted only in the browser): limits, fantasies, block list, trust & care'],
 ];
 /** Schlüssel → [Art (title|line|footer|block), Beschreibung de, en, Gruppe (G18_TEXT_GROUPS)] – feste Schlüssel für den Textgenerator */
 const G18_TEXT_KEYS = [
@@ -116,6 +118,12 @@ const G18_TEXT_KEYS = [
     'consent_vertrauen' => ['line',  'Einwilligung: Vertrauen & Fürsorge', 'consent: trust & care', 'consent'],
     'soon_hint'        => ['line',   'Text für Bereiche, die noch gebaut werden', 'text for areas still being built', 'common'],
     'footer'           => ['footer', 'Sicherheits-Fußzeile', 'safety footer', 'common'],
+    'vault_intro'      => ['block',  'Einleitung des Tresors, 2–3 Sätze (nur du kannst ihn öffnen)', 'vault intro, 2–3 sentences (only you can open it)', 'tresor'],
+    'vault_limits'     => ['line',   'Karte Grenzen: ein Satz', 'limits card: one sentence', 'tresor'],
+    'vault_fantasy'    => ['line',   'Karte Fantasien: ein Satz', 'fantasies card: one sentence', 'tresor'],
+    'vault_block'      => ['line',   'Karte Sperrliste: ein Satz', 'block list card: one sentence', 'tresor'],
+    'vault_trust'      => ['line',   'Karte Vertrauen & Fürsorge: ein Satz', 'trust & care card: one sentence', 'tresor'],
+    'vault_manage'     => ['line',   'Karte Tresor verwalten (Export, Löschen): ein Satz', 'manage vault card (export, delete): one sentence', 'tresor'],
 ];
 const G18_TEXT_MAX = ['title' => 80, 'line' => 200, 'footer' => 400, 'block' => 800];
 const G18_TEXT_LANGS = ['de', 'en'];
@@ -129,6 +137,8 @@ const G18_TEXT_CORE = [
                         'en' => 'One-click private switches 18+ off at once – on the website and in your apps.'],
     'zentrale_intro' => ['de' => 'Jeder Bereich behält seinen eigenen Zugang – hier erscheint nur, was für dich gerade offen ist.',
                          'en' => 'Every area keeps its own access check – only what is open for you right now appears here.'],
+    'vault_intro'    => ['de' => 'Verschlüsselt wird nur in deinem Browser – der Server sieht nie Inhalt, Passwort oder Schlüssel. Passwort vergessen heißt: Daten weg, es gibt keinen Wiederherstellungs-Weg.',
+                         'en' => 'Encryption happens only in your browser – the server never sees content, password or key. Forgotten password means the data is gone; there is no recovery.'],
 ];
 const G18_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; media-src 'self'; "
     . "frame-src 'none'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
@@ -285,9 +295,11 @@ function g18_optin_set(?array $u, bool $on, bool $adultOk = false): void {
         try {
             $db->prepare('DELETE FROM g18_consent WHERE user_id = ?')->execute([$uid]);
             $db->prepare('DELETE FROM g18_optin WHERE user_id = ?')->execute([$uid]);
+            // E2: Widerruf aller Einwilligungen löscht auch die Tresor-Blöcke dieser Funktionen (Bereiche ohne Einwilligung bleiben bis „Tresor löschen“)
+            g18v_wipe($uid, array_keys(array_filter(G18V_KINDS, fn($d) => g18_needs_consent($d[0]))));
             $db->commit();
         } catch (Throwable $e) { $db->rollBack(); throw $e; }
-        g18_log('ausgeschaltet', $u, 'Opt-in und alle Einwilligungen gelöscht');
+        g18_log('ausgeschaltet', $u, 'Opt-in, alle Einwilligungen und Tresor-Blöcke der Funktionen gelöscht');
         return;
     }
     if (($r = g18_gate_base($u)) !== '') throw new G18Error(g18_reason_text($r));
@@ -326,6 +338,7 @@ function g18_consent_set(?array $u, string $section, bool $on, string $device = 
     $uid = (int)$u['id']; $db = site_db();
     if (!$on) {
         $db->prepare('DELETE FROM g18_consent WHERE user_id = ? AND feature = ? AND device = ?')->execute([$uid, $section, $device]);
+        if ($device === G18_DEVICE_WEB) g18v_wipe($uid, g18v_kinds_of($section));   // E2: Widerruf löscht die Tresor-Blöcke dieser Funktion
         g18_log('Einwilligung widerrufen', $u, $section);
         return;
     }
@@ -460,13 +473,13 @@ function g18_text_prompt(string $group = ''): string {
 // ---------------------------------------------------------------- HTML
 
 /** Kopf jeder Ghost18-Seite – nur eigene Dateien, keine Inline-Skripte; „data-no-sitenav“: kein Menü-/Hilfs-Einschub mit Inline-Code */
-function g18_html_head(string $title, string $icon = '🔞', bool $dict = false): string {
+function g18_html_head(string $title, string $icon = '🔞', bool $dict = false, bool $vault = false): string {
     $css = ['tokens', 'components', 'hud', 'hig', 'masonry', 'hubside', 'theme-warm', 'g18'];
     $h = '<!DOCTYPE html><html lang="de" data-no-sitenav><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>' . e($title) . '</title>';
     if (function_exists('emoji_favicon')) $h .= emoji_favicon($icon);
     foreach ($css as $c) $h .= '<link rel="stylesheet" href="assets/css/' . $c . '.css' . g18_asset_v('assets/css/' . $c . '.css') . '">';
-    foreach (['masonry', 'site-theme', 'g18'] as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
+    foreach (array_merge(['masonry', 'site-theme', 'g18'], $vault ? ['g18-crypto', 'g18-vault'] : []) as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
     if (function_exists('site_i18n_tags')) $h .= site_i18n_tags();
     // eigenes Wörterbuch nur auf Seiten hinter dem Tor (nach site-dict.js, vor dem Start von site-i18n.js – alle „defer“, Reihenfolge bleibt)
     if ($dict) $h .= '<script src="g18.php?dict=1&amp;v=' . (int)@filemtime(G18_DICT_FILE) . '" defer></script>';
@@ -675,7 +688,7 @@ function g18_render_shell(array $ctx): string {
     $more = g18_more_areas($me);
     $rules = g18_rules_open($me);
     $panic = !empty($ctx['panic']);
-    $h = g18_html_head(G18_DISPLAY, '🔞', true) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
+    $h = g18_html_head(G18_DISPLAY, '🔞', true, (bool)g18v_kinds_of($s)) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
         . g18_sidebar_html($s, $owner, $more, $rules) . '<main class="hs-main" id="main">';
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
     $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>🔞 ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
@@ -693,6 +706,8 @@ function g18_render_shell(array $ctx): string {
                 . '<p>' . g18_text_html('consent_intro', $st) . '</p><p>' . g18_text_html('consent_' . $s, $st) . '</p>'
                 . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_consent"><input type="hidden" name="s" value="' . e($s) . '">'
                 . '<button type="submit" class="btn btn-gold">Einwilligen</button></form></section>';
+        } elseif (g18v_kinds_of($s)) {
+            $h .= g18v_section_html($s, $st, $uid);   // E2 Tresor (Grenzen, Fantasien, Sicherheit, Vertrauen & Fürsorge)
         } else {
             $h .= '<section class="panel sz-xl" aria-labelledby="g18p"><h2 id="g18p"><span aria-hidden="true">' . $ic . '</span> ' . e($name) . '</h2>'
                 . '<p><span aria-hidden="true">🚧</span> <span>In Arbeit</span> · <span>Etappe</span> ' . e($stage) . '</p><p>' . g18_text_html('soon_hint', $st) . '</p>'
@@ -811,3 +826,5 @@ function g18_editor_html(array $st, ?array $preview, string $group = ''): string
     }
     return $h . '</tbody></table></details></section>';
 }
+
+require_once __DIR__ . '/ghost18vault.php';   // E2 Tresor (nach allen Definitionen – die Datei bindet diese hier selbst ein)

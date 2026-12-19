@@ -64,3 +64,62 @@ Einlass über das Darkroom-Tor	Entry through the darkroom gate	Entrée par la po
 Noch nicht zugestimmt	Not agreed yet	Pas encore accepté	まだ同意していません
 Ein-Klick-Privat braucht ein verbundenes VRChat-Konto	One-click private needs a connected VRChat account	Le privé en un clic nécessite un compte VRChat connecté	ワンクリック・プライベートには VRChat アカウントの連携が必要です
 Allgemein	General	Général	一般
+Tresor	Vault	Coffre	金庫
+Der Tresor braucht JavaScript – entschlüsselt wird nur in deinem Browser.	The vault needs JavaScript – decryption happens only in your browser.	Le coffre nécessite JavaScript – le déchiffrement se fait uniquement dans ton navigateur.	金庫には JavaScript が必要です – 復号はあなたのブラウザ内でのみ行われます。
+Tresor-Passwort	Vault password	Mot de passe du coffre	金庫のパスワード
+Passwort wiederholen	Repeat password	Répéter le mot de passe	パスワードを再入力
+Empfehlung: dasselbe Passwort wie für den Abgleich in VRC Nexus – dann lesen App und Webseite dieselben Daten.	Tip: use the same password as for sync in VRC Nexus – then the app and the website read the same data.	Conseil : utilise le même mot de passe que pour la synchronisation dans VRC Nexus – l’app et le site lisent alors les mêmes données.	おすすめ：VRC Nexus の同期と同じパスワードを使うと、アプリとウェブサイトが同じデータを読めます。
+Neuer Tresor: mindestens 10 Zeichen. Das Passwort wird nirgends gespeichert.	New vault: at least 10 characters. The password is never stored anywhere.	Nouveau coffre : au moins 10 caractères. Le mot de passe n’est enregistré nulle part.	新しい金庫：10 文字以上。パスワードはどこにも保存されません。
+Verschlüsselt speichern	Save encrypted	Enregistrer chiffré	暗号化して保存
+Widerrufen löscht auch die Tresor-Daten dieser Funktion.	Withdrawing also deletes this feature’s vault data.	Le retrait supprime aussi les données du coffre de cette fonction.	取り消すと、この機能の金庫データも削除されます。
+Tresor verwalten	Manage vault	Gérer le coffre	金庫の管理
+Noch nichts im Tresor gespeichert.	Nothing stored in the vault yet.	Rien n’est encore enregistré dans le coffre.	金庫にはまだ何も保存されていません。
+Bereich	Area	Espace	エリア
+Geändert	Changed	Modifié	変更日時
+Verschlüsselt exportieren	Export encrypted	Exporter chiffré	暗号化してエクスポート
+Ganzen Tresor unwiderruflich löschen	Delete the whole vault irrevocably	Supprimer tout le coffre de façon irréversible	金庫全体を完全に削除
+„LÖSCHEN“ eintippen	Type “LÖSCHEN”	Saisir « LÖSCHEN »	「LÖSCHEN」と入力
+Tresor löschen	Delete vault	Supprimer le coffre	金庫を削除
+Tresor gelöscht (# Blöcke).	Vault deleted (# blocks).	Coffre supprimé (# blocs).	金庫を削除しました（# ブロック）。
+Zum Löschen den Haken setzen und „LÖSCHEN“ eintippen.	To delete, tick the box and type “LÖSCHEN”.	Pour supprimer, coche la case et saisis « LÖSCHEN ».	削除するにはチェックを入れて「LÖSCHEN」と入力してください。
+Grenze	Limit	Limite	境界
+Safeword	Safeword	Safeword	セーフワード
+Ort	Place	Lieu	場所
+Stimmung	Mood	Ambiance	雰囲気
+Grenzen	Limits	Limites	境界
+VRChat-ID (usr_…)	VRChat ID (usr_…)	ID VRChat (usr_…)	VRChat ID（usr_…）
+Vielleicht	Maybe	Peut-être	たぶん
+Partner	Partner	Partenaire	パートナー
+Vertraut	Trusted	De confiance	信頼
+Bekannt	Known	Connu	知り合い
+Aftercare-Erinnerung	Aftercare reminder	Rappel d’aftercare	アフターケアのリマインダー
+Minuten danach	Minutes after	Minutes après	何分後
+Auch nach dem Safeword	Also after the safeword	Aussi après le safeword	セーフワードの後も
++ Grenze	+ Limit	+ Limite	+ 境界
++ Fantasie	+ Fantasy	+ Fantasme	+ ファンタジー
++ Person	+ Person	+ Personne	+ 人
+Berührung	Touch	Toucher	接触
+Sprache & Rollen	Language & roles	Langage & rôles	言葉 & 役割
+Kleidung & Avatar	Clothing & avatar	Vêtements & avatar	服装 & アバター
+Öffentlichkeit	Public settings	Lieux publics	公共の場
+Intensität	Intensity	Intensité	強さ
+Tabus	Taboos	Tabous	タブー
+Verschlüsselt gespeichert (Version #).	Saved encrypted (version #).	Enregistré chiffré (version #).	暗号化して保存しました（バージョン #）。
+Noch leer.	Still empty.	Encore vide.	まだ空です。
+Fehler beim Laden.	Error while loading.	Erreur lors du chargement.	読み込みエラー。
+Keine Verbindung.	No connection.	Pas de connexion.	接続がありません。
+Bitte mindestens # Zeichen.	Please at least # characters.	Au moins # caractères, s’il te plaît.	# 文字以上にしてください。
+Die Passwörter stimmen nicht überein.	The passwords do not match.	Les mots de passe ne correspondent pas.	パスワードが一致しません。
+Schlüssel wird berechnet	Computing key	Calcul de la clé	鍵を計算中
+Entsperrt – nur in diesem Tab, bis du sperrst oder die Seite verlässt.	Unlocked – only in this tab, until you lock it or leave the page.	Déverrouillé – seulement dans cet onglet, jusqu’à ce que tu verrouilles ou quittes la page.	ロック解除 – このタブ内のみ、ロックするかページを離れるまで有効です。
+Falsches Tresor-Passwort (oder beschädigter Block).	Wrong vault password (or damaged block).	Mauvais mot de passe du coffre (ou bloc endommagé).	金庫のパスワードが違います（またはブロックが破損しています）。
+Höchstens # Einträge.	At most # entries.	Au maximum # entrées.	最大 # 件まで。
+Wird verschlüsselt	Encrypting	Chiffrement en cours	暗号化中
+Mit dem Stand eines anderen Geräts zusammengeführt und gespeichert (Version #).	Merged with another device’s state and saved (version #).	Fusionné avec l’état d’un autre appareil et enregistré (version #).	別のデバイスの状態と統合して保存しました（バージョン #）。
+Speichern fehlgeschlagen.	Saving failed.	Échec de l’enregistrement.	保存に失敗しました。
+Zu viele Daten für diesen Bereich.	Too much data for this area.	Trop de données pour cet espace.	このエリアにはデータが多すぎます。
+Der Block gehört nicht zu diesem Bereich.	The block does not belong to this area.	Le bloc n’appartient pas à cet espace.	このブロックはこのエリアのものではありません。
+Auf einem anderen Gerät wurde mit einem anderen Salz gespeichert – bitte sperren und neu entsperren.	Another device saved with a different salt – please lock and unlock again.	Un autre appareil a enregistré avec un autre sel – verrouille puis déverrouille à nouveau.	別のデバイスが別のソルトで保存しました – ロックしてからもう一度解除してください。
+Anfrage abgelehnt – bitte die Seite neu laden.	Request rejected – please reload the page.	Requête refusée – recharge la page.	リクエストが拒否されました – ページを再読み込みしてください。
+Tresor verwalten (Export, Löschen)	Manage vault (export, delete)	Gérer le coffre (export, suppression)	金庫の管理（エクスポート、削除）
+Ungültige VRChat-ID: 	Invalid VRChat ID: 	ID VRChat invalide : 	無効な VRChat ID：

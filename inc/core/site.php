@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 20;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0)
+const SITE_SCHEMA_VERSION = 22;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: reserviert, 22: Ghost18-Tresor (E2)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -791,6 +791,21 @@ function site_migrate(PDO $db): void {
                 device   TEXT NOT NULL DEFAULT 'web',
                 at       INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (user_id, feature, device)
+            );
+        ");
+    }
+    if ($version < 22) {
+        // 🔞 Ghost18 E2 Tresor (inc/modules/ghost18vault.php): je Konto und Bereich EIN Block Chiffretext (im Browser verschlüsselt, Format wie der
+        // Einstellungs-Abgleich der App) + Version für die Konflikt-Erkennung. Der Server sieht nie Klartext. Rein additiv. (21 ist für einen anderen Zweig reserviert.)
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS g18_vault (
+                user_id  INTEGER NOT NULL,
+                kind     TEXT NOT NULL,
+                ver      INTEGER NOT NULL DEFAULT 0,
+                data     TEXT NOT NULL,
+                updated  INTEGER NOT NULL DEFAULT 0,
+                device   TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (user_id, kind)
             );
         ");
     }
