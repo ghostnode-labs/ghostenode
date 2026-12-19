@@ -63,7 +63,7 @@
     // =============== Suche ===============
     const form = $('#searchForm'), prov = $('#provider');
     prov.innerHTML = Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.icon + ' ' + p.name) + (p.needs_key ? ' 🔑' : '') + '</option>').join('');
-    $('#favProv').innerHTML += Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.icon + ' ' + p.name) + '</option>').join('');
+    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.icon + ' ' + p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && NS.providers[last.provider] ? last.provider : NS.default;
     if (last) { form.q.value = last.q || ''; form.rating.value = last.rating || 'nsfw'; form.order.value = last.order || 'new'; }
@@ -72,11 +72,12 @@
     const PX = NS.pixiv;                // Pixiv: Grauzone, nur Besitzerin
     const SOCIAL = NS.social || ['reddit', 'redgifs', 'x'];
     const isSocial = id => SOCIAL.includes(id);
+    const isStrip = id => id === 'strip';   // 🔞 GhostStrip: nur vorhanden, wenn der Server die Quelle liefert (volles Tor); keine Favoriten, kein Discord, nie gespeichert
     const ORDER_STD = form.order.innerHTML;
     let rgKind = store.get('rg-kind', 'gifs'), rgTags = null;
     function provChanged() {
         const p = NS.providers[prov.value];
-        const isRd = prov.value === 'reddit' && RD, isX = prov.value === 'x' && XS, isRg = prov.value === 'redgifs' && RG, isPx = prov.value === 'pixiv' && PX;
+        const isRd = prov.value === 'reddit' && RD, isX = prov.value === 'x' && XS, isRg = prov.value === 'redgifs' && RG, isPx = prov.value === 'pixiv' && PX, isGs = isStrip(prov.value);
         $('#provHint').innerHTML = esc(p.icon + ' ' + p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>🔑 API-Schlüssel eintragen</a>' : '')
             + (isRd && !RD.ready ? '<br>' + esc(RD.hint) : '') + (isRd && !RD.subs.length ? ' – <a href="#" data-gosettings>👽 Subreddits eintragen</a>' : '')
             + (isX && !XS.ready && XS.acc_on && XS.accounts.length ? '<br>' + esc(XS.hint) : '') + (isX && !XS.accounts.length && !(XS.tags || []).length ? ' – <a href="#" data-gosettings>𝕏 Konten oder Hashtags eintragen</a>' : '')
@@ -92,8 +93,10 @@
             form.order.dataset.rg = wantRg ? '1' : '';
             form.order.value = wantRg ? store.get('rg-sort', 'trending') : 'new';
         }
-        form.order.disabled = !!(isRd || isX);
-        form.order.title = isRd ? 'Bei Reddit: Sortierung je Subreddit unter ⚙ Einstellungen' : isX ? 'Bei X: immer die neuesten Beiträge' : '';
+        form.order.disabled = !!(isRd || isX || isGs);
+        form.order.title = isRd ? 'Bei Reddit: Sortierung je Subreddit unter ⚙ Einstellungen' : isX ? 'Bei X: immer die neuesten Beiträge' : isGs ? 'Bei GhostStrip: immer die neuesten Beiträge' : '';
+        $('#saveSearch').disabled = isGs;
+        $('#saveSearch').title = isGs ? 'GhostStrip-Suchen lassen sich nicht speichern' : 'Suche merken';
         const cats = $('#cats');
         if (isX) {
             cats.hidden = false;
@@ -121,7 +124,8 @@
             cats.hidden = false;
             cats.innerHTML = '<span class="ns-small">Kategorie:</span>' + (nsfw ? p.cats.nsfw : p.cats.sfw).map(c => '<button type="button" class="ns-chip' + (form.q.value === c ? ' on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>').join('');
             form.q.placeholder = 'Kategorie, z. B. ' + (nsfw ? p.cats.nsfw : p.cats.sfw)[0];
-        } else if (isPx) { cats.hidden = true; form.q.placeholder = 'Schlagwörter, z. B. 風景 fox -ai · leer = Rangliste · @Nutzer-Nr. · Pixiv-Adresse'; }
+        } else if (isGs) { cats.hidden = true; form.q.placeholder = 'Text, #Hashtag oder @Konto – leer = neueste'; }
+        else if (isPx) { cats.hidden = true; form.q.placeholder = 'Schlagwörter, z. B. 風景 fox -ai · leer = Rangliste · @Nutzer-Nr. · Pixiv-Adresse'; }
         else { cats.hidden = true; form.q.placeholder = 'Tags, z. B. fox solo -feral'; }
     }
     prov.addEventListener('change', () => { if (NS.providers[prov.value].cats || prov.value === 'x' || prov.value === 'reddit') form.q.value = ''; provChanged(); });
@@ -204,8 +208,8 @@
     function renderGrid(box, list) {
         box.innerHTML = list.map((p, i) => '<button type="button" class="ns-item r-' + esc(p.rating) + '" data-i="' + i + '" title="' + esc(p.title || p.tags.slice(0, 12).join(' ')) + '">'
             + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
-            + '<span class="ns-badges"><b class="ns-rt">' + RT[p.rating][0] + '</b>' + (p.provider === 'reddit' && p.tags[0] ? '<b>r/' + esc(p.tags[0]) + '</b>' : '') + (p.provider === 'x' && p.acct ? '<b>@' + esc(p.acct) + '</b>' : '')
-            + (isSocial(p.provider) ? socialBadge(p) : p.provider === 'iwara' ? '<b>▶ Video' + (p.duration ? ' ' + dur(p.duration) : '') + '</b>' : p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">⭐</b>' : '') + '</span>'
+            + '<span class="ns-badges"><b class="ns-rt">' + (isStrip(p.provider) ? '18+' : RT[p.rating][0]) + '</b>' + (p.provider === 'reddit' && p.tags[0] ? '<b>r/' + esc(p.tags[0]) + '</b>' : '') + ((p.provider === 'x' || isStrip(p.provider)) && p.acct ? '<b>@' + esc(p.acct) + '</b>' : '')
+            + (isSocial(p.provider) || isStrip(p.provider) ? socialBadge(p) : p.provider === 'iwara' ? '<b>▶ Video' + (p.duration ? ' ' + dur(p.duration) : '') + '</b>' : p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">⭐</b>' : '') + '</span>'
             + (p.score ? '<span class="ns-score">⬆ ' + p.score + '</span>' : '') + '</button>').join('');
         box._list = list;
     }
@@ -315,7 +319,7 @@
         const p = lbList[lbIdx];
         if (!p) return;
         const P = NS.providers[p.provider] || { icon: '', name: p.provider };
-        if (isSocial(p.provider)) renderSocial(p);
+        if (isSocial(p.provider) || isStrip(p.provider)) renderSocial(p);   // GhostStrip: Bilder (auch mehrere) über strip.php
         else { stopPlayer();
         $('#lbMedia').innerHTML = p.provider === 'iwara'   // 9.6: erst Vorschaubild, Abspielen holt frische Adressen (laufen bei Iwara ab)
             ? '<div class="ns-iw">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"') + '<button type="button" class="ns-iwplay" data-a="iwplay" aria-label="Video abspielen">▶</button></div>'
@@ -323,17 +327,22 @@
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer" data-full="1" title="Klicken für volle Auflösung"'); }
         const artist = new Set(p.artists);
         $('#lbSide').innerHTML = '<div class="ns-lbtitle">' + esc(P.icon + ' ' + P.name) + ' #' + esc(p.id) + '</div>' + (p.title ? '<div class="ns-lbtitle" data-no-i18n>' + esc(p.title) + '</div>' : '')
-            + '<div class="ns-meta"><span class="ns-rt r-' + esc(p.rating) + '">' + RT[p.rating][1] + '</span>' + (p.w ? '<span>' + p.w + '×' + p.h + '</span>' : '') + (p.ext ? '<span>' + esc(p.ext.toUpperCase()) + '</span>' : '') + (p.score ? '<span>⬆ ' + p.score + '</span>' : '') + (p.favs ? '<span>♥ ' + p.favs + '</span>' : '') + '</div>'
-            + '<div class="ns-acts"><button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav">' + (p.fav ? '⭐ Favorit' : '☆ Favorit') + '</button>'
-            + (p.provider === 'iwara' ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Auf Iwara ansehen</a>'
+            + '<div class="ns-meta"><span class="ns-rt r-' + esc(p.rating) + '">' + (isStrip(p.provider) ? '🔞 Darkroom' : RT[p.rating][1]) + '</span>' + (p.w ? '<span>' + p.w + '×' + p.h + '</span>' : '') + (p.ext ? '<span>' + esc(p.ext.toUpperCase()) + '</span>' : '') + (p.score ? '<span>⬆ ' + p.score + '</span>' : '') + (p.favs ? '<span>♥ ' + p.favs + '</span>' : '') + '</div>'
+            + (isStrip(p.provider) ? (p.at ? '<div class="ns-meta"><span>' + esc(new Date(p.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })) + '</span></div>' : '')
+                + (p.text ? '<p class="ns-lbtext" data-no-i18n style="white-space:pre-wrap;margin:.4rem 0">' + esc(p.text) + '</p>' : '') : '')
+            + '<div class="ns-acts">' + (isStrip(p.provider) ? '' : '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav">' + (p.fav ? '⭐ Favorit' : '☆ Favorit') + '</button>')
+            + (isStrip(p.provider) ? (p.dr ? '<a class="btn btn-sm btn-gold" href="' + esc(p.dr) + '" target="_blank" rel="noopener noreferrer" title="Profil von @' + esc(p.acct) + ' im Darkroom">🔞 Im Darkroom öffnen</a>' : '')
+                + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener">🔗 GhostStrip-Seite</a>'
+            : p.provider === 'iwara' ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Auf Iwara ansehen</a>'
                 : isSocial(p.provider) ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">' + SRC_LINK[p.provider] + '</a>' + (p.rg ? '<a class="btn btn-sm" href="https://www.redgifs.com/watch/' + esc(p.rg) + '" target="_blank" rel="noopener noreferrer">🎬 RedGIFs</a>' : '')
                 : '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">🔗 Seite</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">⬇ Original</a>')
-            + '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button><button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? '⏸ Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && !isSocial(p.provider) ? '<button type="button" class="btn btn-sm" data-a="discord">📨 Discord</button>' : '') + '</div>'
+            + '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button><button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? '⏸ Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && !isSocial(p.provider) && !isStrip(p.provider) ? '<button type="button" class="btn btn-sm" data-a="discord">📨 Discord</button>' : '') + '</div>'
             + '<div id="dcBox"></div>'
-            + (p.artists.length ? '<h4>🎨 Künstler</h4><div class="ns-tags">' + p.artists.map(a => '<button type="button" class="art" data-t="' + esc(a) + '">' + esc(a) + '</button>').join('') + '</div>' : '')
+            + (p.artists.length && !isStrip(p.provider) ? '<h4>🎨 Künstler</h4><div class="ns-tags">' + p.artists.map(a => '<button type="button" class="art" data-t="' + esc(a) + '">' + esc(a) + '</button>').join('') + '</div>' : '')
             + (p.sources.length ? '<h4>Quellen</h4><div class="ns-srcs">' + p.sources.slice(0, 5).map(s => '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)) + '</a>').join('') + '</div>' : '')
-            + '<h4>Tags <small>(klicken = hinzufügen, ⇧-Klick = ausschließen)</small></h4><div class="ns-tags">' + p.tags.filter(t => !artist.has(t)).map(t => '<button type="button" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>'
-            + '<p class="ns-small">← → blättern · F = Favorit · Esc = schließen</p>';
+            + (isStrip(p.provider) && !p.tags.length ? '' : '<h4>' + (isStrip(p.provider) ? 'Hashtags' : 'Tags') + ' <small>(klicken = hinzufügen, ⇧-Klick = ausschließen)</small></h4>')
+            + '<div class="ns-tags">' + p.tags.filter(t => !artist.has(t)).map(t => '<button type="button" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>'
+            + '<p class="ns-small">← → blättern' + (isStrip(p.provider) ? '' : ' · F = Favorit') + ' · Esc = schließen</p>';
         $$('.ns-nav').forEach(b => { b.hidden = lbList.length < 2; });
     }
     lb.addEventListener('click', e => {
@@ -360,6 +369,15 @@
             prov.value = 'pixiv'; form.q.value = t.classList.contains('art') ? (cur.acct ? '@' + cur.acct : '') : t.dataset.t;
             closeLb(); tab('search'); provChanged(); search(false); return;
         }
+        if (t && isStrip(lbList[lbIdx].provider)) {   // GhostStrip: Hashtag = Suche (⇧ = ausschließen)
+            const tag = (e.shiftKey ? '-' : '') + '#' + t.dataset.t;
+            if (!current || current.provider !== 'strip') form.q.value = '';
+            prov.value = 'strip';
+            const parts = form.q.value.trim().split(/\s+/).filter(Boolean);
+            if (!parts.includes(tag)) parts.push(tag);
+            form.q.value = parts.join(' ');
+            closeLb(); tab('search'); provChanged(); search(false); return;
+        }
         if (t && lbList[lbIdx].provider === 'redgifs') {   // RedGIFs: Tag = neue Suche, Künstlerin = @Ersteller
             prov.value = 'redgifs'; form.q.value = t.classList.contains('art') ? '@' + t.dataset.t : t.dataset.t.replace(/_/g, ' ');
             closeLb(); tab('search'); provChanged(); search(false); return;
@@ -377,7 +395,8 @@
         if (!a) return;
         const p = lbList[lbIdx];
         if (a.dataset.a === 'fav') toggleFav(p).then(renderLb);
-        if (a.dataset.a === 'copy') (navigator.clipboard ? navigator.clipboard.writeText(p.page) : Promise.reject()).then(() => toast('Link kopiert.')).catch(() => prompt('Link:', p.page));
+        const link = new URL(p.page, location.href).href;   // GhostStrip: Seite mit Tor (relativ gespeichert)
+        if (a.dataset.a === 'copy') (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Link kopiert.')).catch(() => prompt('Link:', link));
         if (a.dataset.a === 'discord') discordBox(p);
         if (a.dataset.a === 'slide') toggleSlide();
         if (a.dataset.a === 'iwplay') iwPlay(p, a);
@@ -405,7 +424,7 @@
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { lbIdx = (lbIdx + (e.key === 'ArrowRight' ? 1 : -1) + lbList.length) % lbList.length; gIdx = 0; renderLb(); }
         const gl = lbList[lbIdx] ? (lbList[lbIdx].rgMedia || lbList[lbIdx].media || []) : [];
         if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && gl.length > 1) { e.preventDefault(); const n = gl.length; gIdx = (gIdx + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; renderSocial(lbList[lbIdx]); }
-        if ((e.key === 'f' || e.key === 'F') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) toggleFav(lbList[lbIdx]).then(renderLb);
+        if ((e.key === 'f' || e.key === 'F') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && lbList[lbIdx] && !isStrip(lbList[lbIdx].provider)) toggleFav(lbList[lbIdx]).then(renderLb);
     });
     const slim = p => JSON.stringify({ provider: p.provider, id: p.id, url: p.url, sample: p.sample, preview: p.preview, ext: p.ext, video: p.video, w: p.w, h: p.h, rating: p.rating, score: p.score, tags: p.tags, artists: p.artists, sources: p.sources, page: p.page, title: p.title, duration: p.duration,
         media: p.media, rg: p.rg, acct: p.acct, pages: p.pages });
@@ -482,6 +501,7 @@
     }
     function loadSaved() { api('saved').then(r => renderSaved(r.items)).catch(x => toast(x.message, true)); }
     $('#saveSearch').addEventListener('click', () => {
+        if (isStrip(prov.value)) return toast('GhostStrip-Suchen lassen sich nicht speichern.', true);
         const name = prompt('Name für diese Suche:', form.q.value.trim() || NS.providers[prov.value].name);
         if (name === null) return;
         api('saved_add', { name, provider: prov.value, q: form.q.value, rating: form.rating.value, order: form.order.value }).then(r => { toast(r.msg); renderSaved(r.items); loaded.saved = true; }).catch(x => toast(x.message, true));

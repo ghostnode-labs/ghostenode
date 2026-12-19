@@ -168,6 +168,7 @@ function nsfw_start_html(string $key, ?array $stored = null, string $tag = 'span
 /** Freigabe-Abzeichen einer Quelle: [Text, Art (all|own|grey)] – nur zur Anzeige */
 function nsfw_start_badge(string $id): array {
     if ($id === 'pixiv') return ['Grauzone · nur du', 'grey'];
+    if ($id === 'strip') return ['Darkroom · mit 2FA', 'own'];   // 🔞 GhostStrip (erscheint nur mit vollem Tor)
     if (in_array($id, ['reddit', 'x'], true)) return nsfw_social_access($id) === 'alle' ? ['Grauzone · für alle', 'grey'] : ['Grauzone · nur du', 'grey'];
     if ($id === 'redgifs') return nsfw_social_access('redgifs') === 'alle' ? ['für alle', 'all'] : ['nur du', 'own'];
     if ($id === 'iwara' && setting('nsfw_iwara_erlaubt', '0') !== '1') return ['nur du', 'own'];
