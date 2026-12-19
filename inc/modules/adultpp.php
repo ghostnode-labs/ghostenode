@@ -201,6 +201,7 @@ function pp_grant(?array $me, array $in, int $ticket = 0, ?int $now = null): str
     }
     if (nx_panic_on()) throw new PpError('Not-Aus (Panik) ist an – solange wird 18++ nicht vergeben. Hebe ihn zuerst auf.');
     [$note, $days] = pp_input($in);
+    if ($me && !acc18_is_real_owner($me) && $uid === (int)$me['id']) { pp_refuse($me, $uid, 'eigenes Konto'); throw new PpError('18++ vergibt man nie sich selbst.'); }   // nie für das eigene Konto (Review 2026-12-19: RootAdmin vergibt Alter nie sich selbst – Vier-Augen, harte Grenze)
     $u = pp_target($uid);
     try { adult_stepup_require($me, $in, '18++'); } catch (Acc18Error $e) { throw new PpError($e->getMessage()); }   // EINE Step-up-Prüfung (age18acc.php)
     $by = (roles_is_real_owner($me) ? 'Besitzerin' : 'RootAdmin') . ' (' . user_label($me) . ')';

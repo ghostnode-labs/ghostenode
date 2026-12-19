@@ -80,6 +80,7 @@ t(throws(fn() => pp_grant($uA2, ['uid' => $U['p']] + $ok + ['password' => $PW]),
 test_2fa_session((int)($O));   // RootAdmin OHNE eigene Sitzung (wie Bot/API/Admin-App) – zählt nie wie die Besitzerin
 t(throws(fn() => pp_grant($uS, ['uid' => $U['p']] + $ok), '/Nur die Besitzerin/') && !pp_row($U['p']), 'RootAdmin ohne eigene 2FA-Sitzung (Bot/API/App) → abgelehnt');
 test_2fa_session((int)($S));
+acc18_apply($S, 30, 'Persönlich bekannt (Test)', 'Besitzerin (Test)');   // RootAdmin braucht für 18+-Verwaltung selbst Verified 18+ (Review 2026-12-19)
 t(pp_is_owner($uS) && adult_mod_ok($uS), '👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin (inkl. 🔞 18+-Moderator)');
 test_2fa_off();
 t(!pp_is_owner($uS), 'RootAdmin-Sitzung ohne 2FA-Anmeldung → nicht');
