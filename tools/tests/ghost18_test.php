@@ -431,7 +431,7 @@ $lockedMissing = array_filter(array_keys(G18_TEXT_KEYS), fn($k) => (str_starts_w
 $lockedUnknown = array_diff(G18_TEXT_SEX_LOCKED, array_keys(G18_TEXT_KEYS));
 t(!$lockedMissing && !$lockedUnknown && G18_TEXT_LANGS === ['de', 'en', 'sex'] && G18_TLANG_LABEL === 'de Sexuel',
   'feste Liste der Sicherheitstexte: jede Einwilligung und jeder Schutzsatz-Schlüssel steht darin, nur bekannte Schlüssel' . ($lockedMissing ? ': ' . implode(', ', $lockedMissing) : ''));
-$mustLock = ['consent_intro', 'consent_toys', 'consent_remote', 'footer', 'private_hint', 'toys_stop_hint', 'remote_recv_hint', 'vault_intro', 'vault_manage', 'vault_limits', 'vault_block', 'kinks_vis_hint', 'zentrale_data'];
+$mustLock = ['consent_intro', 'consent_toys', 'consent_remote', 'footer', 'private_hint', 'toys_stop_hint', 'remote_recv_hint', 'remote_app_hint', 'remote_grant_hint', 'peers_hint', 'fields_hint', 'vault_intro', 'vault_manage', 'vault_limits', 'vault_block', 'kinks_vis_hint', 'zentrale_data'];
 t(!array_filter($mustLock, 'g18_text_sex_ok') && !array_filter(G18_TEXT_SEX_LOCKED, 'g18_text_sex_ok') && g18_text_sex_ok('intro') && g18_text_sex_ok('title') && g18_text_sex_ok('toys_hint_spiel') && !g18_text_sex_ok('gibtsnicht'),
   'Panik/Not-Aus, Ein-Klick-Privat, ALLES STOPPEN, Einwilligungen, Grenzen, Tresor: in „de Sexuel“ nie überschreibbar; Fließtexte schon');
 $ps = g18_text_parse('{"sex":{"intro":"<b>Na</b> du?","consent_toys":"x","footer":"y","toys_stop_hint":"z","vault_intro":"w"}}');
@@ -482,6 +482,7 @@ $openMissing = array_filter(array_keys(G18_TEXT_KEYS), fn($k) => g18_text_sex_ok
 t(!$lockedIn && !$openMissing && str_contains($pS, '{"sex": {') && !str_contains($pS, '"en": {') && str_contains($pS, 'Minderjährige') && str_contains($pS, 'Einwilligung')
   && str_contains($pS, 'Tiere') && str_contains($pS, 'Gewalt') && str_contains($pS, 'Keine Links, kein HTML') && str_contains($pS, 'frech, versaut') && str_contains($pS, 'Safeword'),
   'Grok-Auftrag „de Sexuel“: nur überschreibbare Schlüssel, harte Grenzen, JSON {"sex": …}' . ($lockedIn ? ': gesperrt drin ' . implode(', ', $lockedIn) : ''));
+t(g18_text_prompt_sex('fern') === '' && !array_filter(g18_text_group_keys('fern'), 'g18_text_sex_ok'), 'Fernsteuerung: alle Texte gesperrt (Grenzen, Freigaben, Partner-Links) – kein Auftrag „de Sexuel“');
 t(g18_text_prompt_sex('consent') === '' && !str_contains(g18_text_prompt_sex('overview'), '- private_hint (') && str_contains(g18_text_prompt_sex('overview'), '- intro ('), 'Auftrag „de Sexuel“ je Seite; Seite nur mit Sicherheitstexten → kein Auftrag');
 $as($owner); $uO = user_load($owner);
 $edS = g18_render_shell(['me' => $uO, 's' => 'texte', 'owner' => true, 'preview' => g18_text_parse('{"sex":{"intro":"<i>frech</i>"}}') + ['json' => '{}']]);

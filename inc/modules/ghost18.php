@@ -179,8 +179,8 @@ const G18_TEXT_SEX_LOCKED = [
     'consent_profil', 'consent_sammlung', 'consent_fantasie', 'consent_paar', 'consent_vorlagen', 'consent_vertrauen',
     'footer', 'private_hint', 'status_hint', 'toys_stop_hint', 'zentrale_toys', 'zentrale_intro', 'zentrale_rules', 'zentrale_data',
     'vault_intro', 'vault_limits', 'vault_block', 'vault_trust', 'vault_manage',
-    'kinks_vis_hint', 'match_hint', 'fields_hint', 'pp_hint',
-    'remote_hint', 'remote_recv_hint', 'remote_grant_hint', 'remote_ctl_hint',
+    'kinks_vis_hint', 'match_hint', 'fields_hint', 'pp_hint', 'peers_hint',   // peers_hint: mit wem geteilt werden kann (Sichtbarkeit)
+    'remote_hint', 'remote_recv_hint', 'remote_grant_hint', 'remote_ctl_hint', 'remote_app_hint',   // remote_app_hint: Partner-Links = Fernsteuer-Freigabe über die App
 ];
 /** feste Schutzsätze (nicht abschaltbar) – vom Code angehängt, nie Teil des bearbeitbaren Texts */
 const G18_TEXT_CORE = [
