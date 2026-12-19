@@ -34,6 +34,7 @@ svc() { echo "svc $*" >> "$LOG"; }; svc_user() { echo "svc_user $*" >> "$LOG"; }
 install_quiet() { echo "install_quiet $*" >> "$LOG"; }; need_port() { echo "need_port $*" >> "$LOG"; }
 ACTIVE=1; is_active() { [ "$ACTIVE" = 1 ]; }
 systemctl() { echo "systemctl $*" >> "$LOG"; }; journalctl() { :; }
+nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 NGINX_OK=1; nginx() { echo "nginx $*" >> "$LOG"; [ "$NGINX_OK" = 1 ]; }
 certbot() { echo "certbot $*" >> "$LOG"; return 1; }
 HEALTH=200; curl() { echo "curl $*" >> "$LOG"; printf '%s' "$HEALTH"; }
