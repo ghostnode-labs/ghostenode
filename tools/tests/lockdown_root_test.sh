@@ -146,7 +146,7 @@ t $(( $? == 0 )) "Firewall nach Neustart: eigene Einheit vor dem Netz"
 web_load; [ "${WEBSET[maintenance]}" = 1 ] && [ "$(ld_get WARTUNG_VORHER)" = 0 ]; t $(( $? == 0 )) "Webseite: Wartungsmodus an, vorheriger Wert gemerkt"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["v"]==1 and d["aktiv"] is True and d["bestaetigt"] is False and d["vpn_wand"] is True and "port" not in json.dumps(d)' "$LD_JSON" && [ "$(stat -c %a "$LD_JSON")" = 640 ]
 t $(( $? == 0 )) "lockdown.json für die Webseite: aktiv, VPN-Wand, ohne Ports, 0640"
-grep -q 'an: neuer SSH-Port 40404' "$LD_LOG" && grep -q 'an: aktiv' "$LD_LOG"; t $(( $? == 0 )) "Protokoll geschrieben"
+grep -q 'an: neuer SSH-Port 40404' "$LD_LOG" && grep -q 'an: aktiv' "$LD_LOG" && [ "$(stat -c %a "$LD_LOG")" = 600 ]; t $(( $? == 0 )) "Protokoll geschrieben (0600, enthält Ports)"
 ARGS=(status); cmd_lockdown > "$T/st.out" 2>&1
 grep -q 'AN seit' "$T/st.out" && grep -q 'SSH-Port neu:   40404' "$T/st.out" && grep -q 'noch offen' "$T/st.out" && grep -q '10:00 min' "$T/st.out" && grep -q 'Regeln stehen' "$T/st.out"
 t $(( $? == 0 )) "status: an, Port, alter Port offen, Totmann-Restzeit, Regeln stehen"
@@ -253,6 +253,17 @@ mv "$T/503.bak" "$WEB_DIR/errors/503.html"
 # ohne GhostVPN: kein UDP-Port
 VPN_ON=0; ipt_reset; ( ARGS=(an --ja); cmd_lockdown ) > /dev/null 2>&1; ! grep -q -- '-p udp --dport 51820' "$M"; t $(( $? == 0 )) "ohne GhostVPN: kein WireGuard-Port"
 ( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1; VPN_ON=1
+
+# ---- aus räumt auch ohne Firewall-Skript/Zustand alle Regeln weg; status meldet einen halben Zustand
+ipt_reset; ( ARGS=(an --ja); cmd_lockdown ) > /dev/null 2>&1; rm -f "$LD_FW" "$LD_STATE"
+ARGS=(status); cmd_lockdown | grep -q 'HALB'; t $(( $? == 0 )) "status: Regeln ohne Zustand → „HALB“ mit Hinweis auf aus"
+( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1; [ -z "$(ipt_all)" ] && ! grep -q GN-LOCKDOWN "$FAKE_IPT"/*/*.chains && [ ! -e "$LD_FW" ] && [ ! -e "$LD_SSHD" ] && [ ! -e "$NG" ]
+t $(( $? == 0 )) "aus ohne Firewall-Skript und ohne Zustand: alle Regeln, Kette, Drop-in, nginx weg"
+ARGS=(status); cmd_lockdown | grep -qx '  Lockdown: aus'; t $(( $? == 0 )) "… danach status: aus"
+# check erkennt eine fehlende filter-Regel für den neuen Port (z. B. nach „ufw reset“)
+( ARGS=(an --port=40404 --ja); cmd_lockdown ) > /dev/null 2>&1; iptables -D INPUT -p tcp --dport 40404 -m conntrack --ctstate NEW -m comment --comment gn-lockdown -j ACCEPT
+! "$LD_FW" check; t $(( $? == 0 )) "check: fehlende ACCEPT-Regel für den neuen SSH-Port wird erkannt"
+( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1
 
 # ---- fail2ban: sshd-Jail deckt den neuen Port ab, ACCEPT steht hinter den fail2ban-Sprüngen (gesperrte Adressen bleiben gesperrt)
 ipt_reset; mkdir -p "$(dirname "$LD_F2B")"; LISTEN=" 22 80 443 "; SSHD_MAIN=""
