@@ -431,9 +431,32 @@ function g18r_app_do(?array $me, string $do, array $in): array {
 const G18R_APP_RATE = 30;   // Prüfungen je Minute und App-Gerät (Live-Dienst prüft alle 30 s je Verbindung neu)
 
 /**
+ * Zweiter Faktor des Kontos für den App-Empfang (Besitzerin 2026-12-19, Regel 2026-12-18 „GhostVPN-Gerät ersetzt 2FA“): das Webseiten-Konto hat
+ * 2FA eingerichtet (TOTP oder Passkey/Sicherheitsschlüssel, user_has_2fa) ODER besitzt ein eigenes, aktives, nicht entzogenes GhostVPN-Gerät.
+ * Die App hat keine Sitzung der Webseite – deshalb die Prüfung auf Kontoebene (nicht dr_2fa_reason/vpn_own_peer, die an DIESE Anfrage bzw.
+ * Anmeldung gebunden sind und VPN-Nutzerinnen hier aussperren würden). 2FA entfernt oder Gerät entzogen → nächste Prüfung des Live-Dienstes
+ * (alle 30 s) bzw. nächste Listen-Abfrage lehnt ab. GhostVPN abgebaut („ghostnode vpn remove“), Entzugsliste nicht lesbar, Fehler → nein.
+ */
+function g18r_app_second_factor(array $u): bool {
+    try {
+        if (empty($u['id']) || (isset($u['active']) && !(int)$u['active'])) return false;
+        if (!function_exists('user_has_2fa')) require_once dirname(__DIR__) . '/core/webauthn.php';
+        if (user_has_2fa($u)) return true;
+        require_once __DIR__ . '/ghostvpn.php';
+        $s = vpn_state();
+        if (!$s || empty($s['installed']) || vpn_revoked() === null) return false;   // vpn_peers_of zählt sonst bei Lesefehler alle Geräte
+        return vpn_peers_of((int)$u['id']) !== [];
+    } catch (Throwable $e) {
+        error_log('ghost18 remote: Zweiter-Faktor-Prüfung der App fehlgeschlagen – ' . $e->getMessage());
+        return false;
+    }
+}
+
+/**
  * Webseiten-Konto eines App-Geräts, wenn Empfang gerade erlaubt ist – sonst 0. Bedingungen: Gerät über GhostID verbunden und die VRChat-ID
  * hängt genau an diesem Konto (nx_device_site_uid), Nexus-Konto nicht gesperrt und NSFW erlaubt (Verified 18+, Schalter an, nicht privat,
- * kein Not-Aus), volles Konto-Tor + Einwilligung „Fernsteuerung“ (g18r_account_reason). Fehler → 0 (fail closed).
+ * kein Not-Aus), volles Konto-Tor + Einwilligung „Fernsteuerung“ (g18r_account_reason) und zweiter Faktor des Kontos (2FA eingerichtet oder
+ * eigenes GhostVPN-Gerät, g18r_app_second_factor). Fehler → 0 (fail closed).
  */
 function g18r_app_uid(array $acc): int {
     try {
@@ -442,7 +465,9 @@ function g18r_app_uid(array $acc): int {
         if (!$a || !empty($a['banned']) || !nx_nsfw_allowed($a)) return 0;
         $uid = nx_device_site_uid($acc);
         if ($uid <= 0 || g18_own_vid($uid) !== $vid) return 0;
-        return g18r_account_reason($uid) === '' ? $uid : 0;
+        if (g18r_account_reason($uid) !== '') return 0;
+        $u = user_load($uid);
+        return ($u && g18r_app_second_factor($u)) ? $uid : 0;
     } catch (Throwable $e) {
         error_log('ghost18 remote: App-Prüfung fehlgeschlagen – ' . $e->getMessage());
         return 0;

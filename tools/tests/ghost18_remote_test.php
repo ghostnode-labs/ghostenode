@@ -309,6 +309,28 @@ $tkB = nx_device_token($vaB, 'Ben-PC', $B);
 t(g18r_app_incoming(nx_auth($tkB))['mine'] === [] && g18r_app_token_who($tkB)[1]['box'] === g18r_box($B), 'Steuernder bekommt keine fremden Freigaben/Schlüssel (nur eigene eingehende)');
 // Gründe für „nichts“
 $deny = fn(string $why) => t(g18r_app_token_who($tkA)[0] === 403 && throws(fn() => g18r_app_incoming(nx_auth($tkA)), '/nicht freigegeben/'), 'kein Zugang: ' . $why);
+// Zweiter Faktor des Kontos (Besitzerin 2026-12-19): 2FA eingerichtet ODER eigenes, aktives GhostVPN-Gerät – sonst 403 ohne Grund
+$ok2 = fn(string $why) => t(g18r_app_token_who($tkA)[0] === 200 && count(g18r_app_incoming(nx_auth($tkA))['mine']) > 0, 'App-Empfang ok: ' . $why);
+$ok2('mit 2FA (TOTP), ohne GhostVPN-Gerät');
+$vpnPub = fn(string $c) => substr(base64_encode(str_repeat($c, 32)), 0, 42) . 'A=';
+$vpnWrite = function (array $peers, bool $installed = true) {
+    file_put_contents(VPN_JSON, json_encode(['v' => 1, 'installed' => $installed, 'time' => time(), 'port' => 51820, 'endpoint' => 'site.test:51820', 'peers' => $peers]));
+    vpn_state(true);
+};
+$peerA = ['name' => 'anna-pc', 'konto_id' => $A, 'konto' => 'anna', 'ip4' => '10.77.0.7', 'profil' => 'split', 'pub' => $vpnPub('q'), 'created' => time(), 'handshake' => time()];
+$peerC = ['name' => 'cleo-pc', 'konto_id' => $C, 'konto' => 'cleo', 'ip4' => '10.77.0.8', 'profil' => 'split', 'pub' => $vpnPub('r'), 'created' => time(), 'handshake' => time()];
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute(['', $A]);
+$deny('2FA entfernt, kein GhostVPN-Gerät');
+t(g18r_app_token_who($tkA) === [403, ['error' => 'Kein Zugang.']], '2FA entfernt → 403 ohne Grund nach außen');
+$vpnWrite([$peerC]); $deny('nur fremdes GhostVPN-Gerät (anderes Konto) zählt nie');
+$vpnWrite([$peerA]); $ok2('ohne 2FA, mit eigenem GhostVPN-Gerät (ersetzt 2FA)');
+$vpnWrite([$peerA], false); $deny('GhostVPN abgebaut (installed = false) – Gerät zählt nicht mehr');
+$vpnWrite([$peerA]);
+$db->prepare('INSERT INTO vpn_entzug (pub, name, konto_id, by_uid, ts) VALUES (?, ?, ?, ?, ?)')->execute([$peerA['pub'], 'anna-pc', $A, $owner, time()]);
+$deny('GhostVPN-Gerät entzogen (ohne 2FA)');
+$db->prepare('DELETE FROM vpn_entzug WHERE pub = ?')->execute([$peerA['pub']]); $ok2('Entzug aufgehoben – Gerät zählt wieder');
+$totp($A); $ok2('2FA wieder eingerichtet und GhostVPN-Gerät');
+$vpnWrite([]); $ok2('2FA wieder eingerichtet, Gerät weg');
 set_setting('discord_nsfw_off', '1'); $deny('Not-Aus'); set_setting('discord_nsfw_off', '');
 set_setting('maintenance', '1'); $deny('Wartung'); set_setting('maintenance', '0');
 nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vaA]); $deny('NSFW in der App aus'); nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vaA]);
