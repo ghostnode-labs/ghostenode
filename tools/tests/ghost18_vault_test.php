@@ -199,11 +199,18 @@ t(!str_contains($pn, 'data-g18v-kind') && !str_contains($pn, 'data-g18v-bar') &&
 $jsv = (string)file_get_contents($root . '/assets/js/g18-vault.js') . (string)file_get_contents($root . '/assets/js/g18-crypto.js');
 t(!preg_match('/localStorage|sessionStorage|indexedDB|\.innerHTML\s*=|insertAdjacentHTML|eval\(|new Function/', $jsv), 'Browser-Code: kein Web-Speicher, kein innerHTML/eval');
 $jst = (string)file_get_contents($root . '/assets/js/g18-tresor.js');
-t(str_contains($jst, 'indexedDB.open(') && !preg_match('/localStorage|sessionStorage|document\.cookie|\.innerHTML\s*=|insertAdjacentHTML|eval\(|new Function|exportKey|importKey/', $jst)
+preg_match_all('/localStorage\.(\w+)\(([^,)]*)/', $jst, $lsm, PREG_SET_ORDER);
+t(count($lsm) === 3 && !array_filter($lsm, fn($m) => !in_array($m[1], ['getItem', 'setItem'], true) || $m[2] !== 'MARK') && str_contains($jst, "MARK = 'g18v_locked'")
+  && str_contains($jst, 'setItem(MARK, String(Math.max(o, at)))'), 'g18-tresor.js: localStorage nur für den Sperr-Marker (eine Uhrzeit, kein Geheimnis)');
+t(preg_match("/function lock\(reason\) \{\s*markLocked\(Date\.now\(\)\);/", $jst) === 1, 'Sperren setzt den Marker ZUERST (synchron), dann erst das Löschen in IndexedDB');
+$adm = (string)file_get_contents($root . '/admin.php');
+t(str_contains($adm, "<?php if (\$mode !== 'panel'): ?>\n<div hidden data-g18v-cfg=\"{&quot;v&quot;:1,&quot;lock&quot;:1}\"></div>") && str_contains($adm, 'src="assets/js/g18-tresor.js?v='), 'Anmeldeseite: Sperr-Signal – gespeicherter Tresor-Schlüssel wird vor jeder (neuen) Anmeldung gelöscht');
+t(A94_G18_EPOCH === 'g18_vault_epoch', 'Sperr-Zähler im Präfix g18_ (nicht im allgemeinen Datenexport me.php)');
+t(str_contains($jst, 'indexedDB.open(') && !preg_match('/sessionStorage|document\.cookie|\.innerHTML\s*=|insertAdjacentHTML|eval\(|new Function|exportKey|importKey/', $jst)
   && str_contains($jst, 'kr.snapshot()') && !str_contains($jst, G18_DISPLAY), 'g18-tresor.js: nur IndexedDB mit dem Schlüsselbund (CryptoKey), kein localStorage/sessionStorage/Cookie, kein Export von Schlüsseln');
 $jsc = (string)file_get_contents($root . '/assets/js/g18-crypto.js');
 t(str_contains($jsc, "k.extractable !== false") && preg_match("/importKey\('raw', raw, \{ name: 'AES-GCM' \}, false,/", $jsc) === 1, 'Tresor-Schlüssel nie exportierbar (Ableiten und Zurückholen prüfen es)');
-t(str_contains($jst, "'g18_optout', 'g18v_wipe', 'a94_private_on'") && str_contains($jst, 'BroadcastChannel') && str_contains($jst, "act: 'ping'") && str_contains($jst, 'r.bind !== cfg.bind')
+t(str_contains($jst, "'g18_optout', 'g18v_wipe', 'a94_private_on', 'logout'") && str_contains($jst, 'BroadcastChannel') && str_contains($jst, "act: 'ping'") && str_contains($jst, 'r.bind !== cfg.bind')
   && str_contains($jst, "lock('recht')") && str_contains($jst, "lock('ablauf')") && str_contains($jst, "if (cfg.lock) { lock('tor'); return; }"), 'g18-tresor.js: Sperren bei Ausschalten/Tresor löschen/Privat, alle Tabs, Bindung/Recht je Abfrage, Ablauf, Sperr-Signal');
 t(!str_contains($jsv, G18_DISPLAY), 'öffentliche Skripte ohne Anzeigenamen');
 $g18p = (string)file_get_contents($root . '/g18.php');

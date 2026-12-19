@@ -39,7 +39,7 @@ function a94_private_set(string $vid, bool $on, string $by): void {
  * beim nächsten Aufruf bzw. der nächsten Abfrage (≤ 30 s) verworfen. Hier (und nicht im Tresor-Modul), damit Ein-Klick-Privat und „alles löschen“
  * ihn ohne das ganze Ghost18-Modul auslösen. Nie werfend.
  */
-const A94_G18_EPOCH = 'g18v_epoch';
+const A94_G18_EPOCH = 'g18_vault_epoch';   // Präfix g18_: bleibt aus dem allgemeinen Datenexport (me.php) – 18+-Trennung
 function a94_g18_lock(int $uid): void {
     if ($uid <= 0) return;
     try { user_pref_set($uid, A94_G18_EPOCH, bin2hex(random_bytes(8))); } catch (Throwable $e) { error_log('ghost18: Tresor-Sperre nicht gesetzt – ' . get_class($e)); }

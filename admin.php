@@ -1448,10 +1448,14 @@ function bytes(int $b): string {
     <?php endif; ?>
     <link rel="stylesheet" href="assets/css/admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/admin.css'); ?>">
     <link rel="stylesheet" href="assets/css/roles.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/roles.css'); ?>">
+    <?php if ($mode !== 'panel'): // 🔞 Ghost18-Tresor: Anmeldeseite = Sperr-Signal – ein in diesem Browser gespeicherter Tresor-Schlüssel wird gelöscht, bevor sich jemand (neu) anmeldet ?>
+    <script defer src="assets/js/g18-tresor.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/g18-tresor.js'); ?>"></script>
+    <?php endif; ?>
 </head>
 <body class="<?php echo $mode === 'panel' ? 'panel-mode gna-app' . ($nav_mini ? ' gna-mini' : '') . ($info_off ? ' gna-noinfo' : '') : 'gate-mode'; ?>">
 
 <?php if ($mode !== 'panel'): ?>
+<div hidden data-g18v-cfg="{&quot;v&quot;:1,&quot;lock&quot;:1}"></div>
 <!-- ======================= Einrichtung / Login / 2FA / Einladung ======================= -->
 <?php $gate = [
     'setup'    => ['⚡', 'System // Erstinitialisierung', 'Admin anlegen', 'Lege das erste Konto an – es wird Administrator'],

@@ -59,9 +59,9 @@ t(isset(PERMISSIONS[G18_PERM], ROLE_PERM_TITLES[G18_PERM]) && in_array(G18_PERM,
 t(!in_array(G18_PERM, role_permissions(1, true), true), 'Systemrolle (Admin) hat ghost18.use nie von selbst');
 t(!in_array(G18_PERM, ROLE_GUEST_SAFE_PERMS, true) && !isset(roles_access_perms()[G18_PERM]), 'nie Gast-Recht, nie im Reiter „Zugang“');
 // EIN Tresor: Recht „dauerhaft offen“ (Besitzerin 2026-12-19)
-t(G18V_PERM_DAUER === 'g18.vault_dauerauf' && isset(PERMISSIONS[G18V_PERM_DAUER], ROLE_PERM_TITLES[G18V_PERM_DAUER]) && in_array(G18V_PERM_DAUER, ROLE_NSFW_PERMS, true)
+t(G18V_PERM_DAUER === 'ghost18.vault_dauerauf' && isset(PERMISSIONS[G18V_PERM_DAUER], ROLE_PERM_TITLES[G18V_PERM_DAUER]) && in_array(G18V_PERM_DAUER, ROLE_NSFW_PERMS, true)
   && in_array(G18V_PERM_DAUER, ROLE_OWNER_GRANT_PERMS, true) && !in_array(G18V_PERM_DAUER, role_permissions(1, true), true) && !in_array(G18V_PERM_DAUER, ROLE_GUEST_SAFE_PERMS, true)
-  && !isset(roles_access_perms()[G18V_PERM_DAUER]), 'Recht g18.vault_dauerauf: Katalog + Kurztitel, 18+-Recht, nur die Besitzerin vergibt, nie Systemrolle/Gast/Zugang');
+  && !isset(roles_access_perms()[G18V_PERM_DAUER]), 'Recht ghost18.vault_dauerauf: Katalog + Kurztitel, 18+-Recht, nur die Besitzerin vergibt, nie Systemrolle/Gast/Zugang');
 $guest = roles_guest_row();
 if ($guest) {
     $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([(int)$guest['id'], G18_PERM]);
@@ -194,6 +194,7 @@ $SV = auth_create('g18sv' . $tag, $PW, $RX, 'Svea'); $mkv($SV);                 
 file_put_contents(SV_SUPERUSERS_FILE, "# Liste (Test)\ng18su$tag\ng18sv$tag\n");
 $as($SU);
 t(roles_is_superuser(user_load($SU)) && in_array(G18_PERM, (array)user_load($SU)['permissions'], true), 'Testaufbau: RootAdmin hat ghost18.use durch den Status');
+t(in_array(G18V_PERM_DAUER, (array)user_load($SU)['permissions'], true) && g18v_dauer_allowed(user_load($SU)) === false, 'RootAdmin hat ghost18.vault_dauerauf durch den Status – wirkt aber nur hinter dem vollen Tor');
 t($gate($SU) === 'alter', 'RootAdmin ohne Verified 18+ → gesperrt (Recht allein reicht nie)');
 t($gate($SV, []) === 'zweifaktor', 'RootAdmin mit Verified 18+, aber ohne 2FA/eigenes GhostVPN-Gerät → gesperrt');
 $totp($SV);

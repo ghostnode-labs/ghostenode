@@ -42,7 +42,14 @@ const rejects = async (p, rx) => { try { await p; } catch (e) { if (rx && !rx.te
     });
     await t('anderes Konto im selben Browser → verworfen', () => { const r = T.makeRecord({ v: 1 }, cfg, '2h', now); assert.strictEqual(T.check(r, Object.assign({}, cfg, { uid: 8 }), now + 1), 'konto'); });
     await t('leer / fremde Art', () => { assert.strictEqual(T.check(null, cfg, now), 'leer'); assert.strictEqual(T.check({ v: 1, uid: 7, bind: cfg.bind, mode: 'x', at: now, exp: now + 1 }, cfg, now), 'art'); });
-    await t('Sperr-Formulare: Ausschalten, Tresor löschen, Ein-Klick-Privat', () => { assert.deepStrictEqual(T.LOCK_ACTS.slice().sort(), ['a94_private_on', 'g18_optout', 'g18v_wipe']); });
+    await t('Sperr-Formulare: Ausschalten, Tresor löschen, Ein-Klick-Privat, Abmelden', () => { assert.deepStrictEqual(T.LOCK_ACTS.slice().sort(), ['a94_private_on', 'g18_optout', 'g18v_wipe', 'logout']); });
+    await t('Sperr-Marker: Eintrag von vor dem letzten Sperren gilt als gesperrt (abgebrochenes Löschen)', () => {
+        const r = T.makeRecord({ v: 1 }, cfgD, 'dauer', now);
+        assert.strictEqual(T.check(r, cfgD, now + 5, now), 'gesperrt'); assert.strictEqual(T.check(r, cfgD, now + 5, now + 1), 'gesperrt');
+        assert.strictEqual(T.check(r, cfgD, now + 5, now - 1), ''); assert.strictEqual(T.check(r, cfgD, now + 5, 0), '');
+        const r2 = T.makeRecord({ v: 1 }, cfg, '2h', now + 10);   // nach dem Sperren neu entsperrt → gültig
+        assert.strictEqual(T.check(r2, cfg, now + 20, now), '');
+    });
 
     // ---------- EIN Passwort für alle Bereiche ----------
     const PW = 'Gemeinsames-Passwort-1', OLD = 'Altes-anderes-Passwort';

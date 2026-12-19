@@ -9,6 +9,10 @@
  * - Offen-Dauer: der Schlüssel liegt als NICHT exportierbarer CryptoKey in IndexedDB („g18v“) nur in diesem Browser – 2 Stunden ab dem Entsperren
  *   oder „dauerhaft (dieses Gerät)“, wenn der Server das Recht meldet (data-g18v-cfg „dauer“, bei jeder Seite und alle 30 s über act=ping neu).
  *   Das Passwort wird nie gespeichert; kein Schlüssel im lokalen oder Sitzungs-Speicher des Browsers, in Cookies oder auf dem Server.
+ * - Sperr-Marker (Prüfung Opus 2026-12-19): Sperren schreibt ZUERST synchron die Uhrzeit in localStorage („g18v_locked“, nur eine Zahl, kein
+ *   Geheimnis), erst danach wird der Eintrag in IndexedDB gelöscht. Bricht das Löschen ab (schnelles Weiterklicken, Tab zu), gilt jeder Eintrag, der
+ *   nicht NACH dieser Uhrzeit entstand, als gesperrt und wird beim nächsten Start gelöscht. Die Anmeldeseite (admin.php) sendet das Sperr-Signal:
+ *   wer sich in diesem Browser (neu) anmeldet – auch ein anderes Konto –, findet keinen gespeicherten Schlüssel mehr vor.
  * - Sofort sperren (Schlüssel löschen, alle Tabs über BroadcastChannel): „🔒 Jetzt sperren“, Ablauf, Tor zu (Not-Aus, Privat, Abmelden … → 403 oder
  *   die neutrale Seite mit dem Sperr-Signal), andere Bindung (Server: Sitzung/Sperr-Zähler/Not-Aus-Zähler), Recht entzogen (bei „dauerhaft“),
  *   Formulare Ausschalten, Ein-Klick-Privat und Tresor löschen (erst sperren, dann absenden).
@@ -22,7 +26,7 @@
     else { root.G18Tresor = api; if (api.start) api.start(); }
 }(typeof self !== 'undefined' ? self : this, function (root) {
     'use strict';
-    var DB = 'g18v', STORE = 'k', KEY = 'tresor', CH = 'g18v', TTL = 7200;
+    var DB = 'g18v', STORE = 'k', KEY = 'tresor', CH = 'g18v', TTL = 7200, MARK = 'g18v_locked';
 
     /** Einstellungen der Seite (JSON aus data-g18v-cfg) – alles Unlesbare zählt als Sperr-Signal */
     function cfgParse(s) {
@@ -30,10 +34,11 @@
         return { v: 1, lock: 1 };
     }
     function ttlMs(cfg) { return (cfg && cfg.ttl > 0 ? cfg.ttl : TTL) * 1000; }
-    /** gespeicherter Eintrag noch gültig? '' = ja, sonst Grund. Reine Regel (Node-Test). */
-    function check(rec, cfg, now) {
+    /** gespeicherter Eintrag noch gültig? '' = ja, sonst Grund. lockedAt = Sperr-Marker (ms, 0 = keiner). Reine Regel (Node-Test). */
+    function check(rec, cfg, now, lockedAt) {
         if (!rec || typeof rec !== 'object' || rec.v !== 1) return 'leer';
         if (!cfg || cfg.lock || !cfg.bind) return 'tor';
+        if (lockedAt > 0 && !(rec.at > lockedAt)) return 'gesperrt';   // vor dem letzten Sperren entstanden (Löschen evtl. abgebrochen)
         if (rec.uid !== cfg.uid) return 'konto';
         if (rec.bind !== cfg.bind) return 'bindung';
         if (rec.mode === 'dauer') return cfg.dauer === true ? '' : 'recht';
@@ -47,7 +52,7 @@
         return { v: 1, uid: cfg.uid, bind: cfg.bind, mode: m, at: now, exp: m === 'dauer' ? 0 : now + ttlMs(cfg), ring: ring };
     }
     /** Formulare, vor deren Absenden der Tresor gesperrt wird (Ausschalten, Tresor löschen, Ein-Klick-Privat) */
-    var LOCK_ACTS = ['g18_optout', 'g18v_wipe', 'a94_private_on'];
+    var LOCK_ACTS = ['g18_optout', 'g18v_wipe', 'a94_private_on', 'logout'];
 
     var api = { check: check, makeRecord: makeRecord, cfgParse: cfgParse, LOCK_ACTS: LOCK_ACTS };
     if (typeof document === 'undefined' || typeof window === 'undefined') return api;
@@ -89,6 +94,9 @@
             try { root.indexedDB.deleteDatabase(DB); } catch (e) { /* kein IndexedDB: nichts gespeichert */ }
         });
     }
+    /** Sperr-Marker: synchron, VOR dem (asynchronen) Löschen in IndexedDB. Nie werfend (privates Fenster: dann nur IndexedDB). */
+    function markLocked(at) { try { var o = +root.localStorage.getItem(MARK) || 0; root.localStorage.setItem(MARK, String(Math.max(o, at))); } catch (e) { /* leer */ } }
+    function lockedAt() { try { return +root.localStorage.getItem(MARK) || 0; } catch (e) { return 0; } }
     function say(t) { if (bc) try { bc.postMessage({ t: t }); } catch (e) { /* leer */ } }
     function emit(name, detail) { try { document.dispatchEvent(new CustomEvent(name, { detail: detail || {} })); } catch (e) { /* leer */ } }
     function call(method, params) {
@@ -126,6 +134,7 @@
     }
     /** sperren: Speicher leeren, gespeicherten Schlüssel löschen, alle Tabs benachrichtigen */
     function lock(reason) {
+        markLocked(Date.now());   // zuerst: übersteht auch ein abgebrochenes Löschen
         forget(reason || 'sperren');
         say('lock');
         return idbWipe();
@@ -146,7 +155,7 @@
     /** offenen Schlüsselbund im Browser behalten (2 h oder dauerhaft). Ohne IndexedDB (z. B. privates Fenster): nur dieser Tab. */
     function remember(m) {
         if (!unlocked() || cfg.lock || !cfg.bind) return Promise.resolve(false);
-        var r = makeRecord(kr.snapshot(), cfg, m || mode(), Date.now());
+        var r = makeRecord(kr.snapshot(), cfg, m || mode(), Math.max(Date.now(), lockedAt() + 1));
         return idbPut(r).then(function () { rec = r; arm(); show(); say('open'); return true; }, function () { rec = null; show(); return false; });
     }
     api.remember = remember;
@@ -156,7 +165,7 @@
      */
     function restore(fromTab) {
         return idbGet().then(function (r) {
-            var why = check(r, cfg, Date.now());
+            var why = check(r, cfg, Date.now(), lockedAt());
             if (why && fromTab && ['bindung', 'konto', 'recht'].indexOf(why) >= 0) { forget('anderer Tab'); return false; }
             if (why) { if (r) return lock(why).then(function () { return false; }); show(); return false; }
             if (!kr) { rec = r; show(); return false; }   // Seite ohne Verschlüsselung: nur den Zustand zeigen
@@ -251,7 +260,7 @@
     /** Tab wieder sichtbar: anderer Tab gesperrt (auch ohne BroadcastChannel)? */
     function recheck() {
         if (document.visibilityState === 'hidden') return;
-        idbGet().then(function (r) { if (unlocked() && rec && (!r || check(r, cfg, Date.now()) !== '')) forget('anderer Tab'); });
+        idbGet().then(function (r) { if (unlocked() && rec && (!r || check(r, cfg, Date.now(), lockedAt()) !== '')) forget('anderer Tab'); });
         if (Date.now() - lastPing > 5000) ping();
     }
 

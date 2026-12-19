@@ -42,7 +42,7 @@ const G18V_MIN = 51;           // Kopf + IV(12) + Tag(16)
 const G18V_LOGN_MIN = 17;      // wie die App (settingsync.js MIN) – schwächere Werte nie annehmen
 const G18V_LOGN_MAX = 20;
 const G18V_TTL = 7200;                         // Standard-Offen-Dauer des Tresors im Browser (Sekunden) – 2 Stunden
-const G18V_PERM_DAUER = 'g18.vault_dauerauf';  // Recht: „dauerhaft offen (dieses Gerät)“ wählen (vergibt nur die Besitzerin)
+const G18V_PERM_DAUER = 'ghost18.vault_dauerauf';  // Recht: „dauerhaft offen (dieses Gerät)“ wählen (vergibt nur die Besitzerin)
 const G18V_PANIC_EPOCH = 'g18v_panic_epoch';   // Not-Aus-Zähler (gesetzt in botlink_nsfw_set beim Einschalten des Not-Aus)
 
 /** Darf dieses Konto „dauerhaft offen“ wählen? Volles Tor + (Besitzerin oder Recht G18V_PERM_DAUER) – Rechte frisch aus der Datenbank (Entziehen wirkt sofort). Fehler → nein */
