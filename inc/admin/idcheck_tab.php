@@ -88,9 +88,9 @@ function admin_idc_view(?array $me = null): void {
     // ---- Bestätigung
     echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔐 Bestätigung</span><span class="muted small">nur Besitzerin</span></div>';
     echo '<p class="small"><a class="btn btn-sm" href="alter18.php?vorschau=1">👁 Formular-Vorschau</a> <span class="muted">so sieht alter18.php für Personen aus – Hochladen und Video-Senden sind dort abgeschaltet.</span></p>';
-    if ($ok) echo '<p class="small">✓ Bestätigt – gilt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) . ' Uhr. Danach erneut mit Passwort + 2FA bestätigen.</p>';
-    else echo '<p class="small">Ausweis-Kopien siehst du erst nach einer frischen Bestätigung mit Passwort + 2FA (gilt 5 Minuten). Jeder Abruf steht im Protokoll.</p>'
-        . idc_h_form('idc_stepup', '<div class="idc-row">' . sv_stepup_fields($me) . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></div>');
+    if ($ok) echo '<p class="small">✓ Anmeldung mit 2FA – keine erneute Abfrage.</p>';
+    else echo '<p class="small">Ausweis-Kopien siehst du nur aus einer Anmeldung mit 2FA. Jeder Abruf steht im Protokoll.</p>'
+        . idc_h_form('idc_stepup', '<div class="idc-row">' . sv_stepup_fields($me) . '</div>');
     echo '<p class="muted small">Sichtprüfung einer Ausweis-Kopie ist <b>kein</b> von der KJM bewertetes Altersverifikationssystem – sie ist deine persönliche Prüfung (Rückfall-Weg). '
         . 'Keine automatische Freigabe, keine Weitergabe. Freigabe höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage.</p>';
     if ($vcOn) {

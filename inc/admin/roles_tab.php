@@ -450,7 +450,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
             echo '</details>';
         }
         if (role_is_super($r) && $owner && !$ctx['stepup']) {
-            echo rl_form('rl_stepup', '<p class="rl-note">Zum Vergeben oder Entziehen von SuperAdmin bitte erneut mit Passwort und 2FA bestätigen (Code, Passkey oder Sicherheitsschlüssel – GhostVPN zählt hier nicht; gilt 5 Minuten). Ohne 2FA nur als root im Terminal: <code>ghostnode superadmin</code></p>' . sv_stepup_fields($me, 'superadmin') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>', ['id' => $id], 'rl-stepup');
+            echo rl_form('rl_stepup', '<p class="rl-note">SuperAdmin vergeben oder entziehen geht nur aus einer Anmeldung mit 2FA (keine erneute Abfrage). Ohne 2FA nur als root im Terminal: <code>ghostnode superadmin</code></p>' . sv_stepup_fields($me, 'superadmin') . '', ['id' => $id], 'rl-stepup');
         }
         if ($k !== 'verwaltet' && !$ro && ($k !== 'normal' || true)) {
             $cands = [];
