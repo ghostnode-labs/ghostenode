@@ -11,6 +11,8 @@
 <FilesMatch "^(ghost18|regeln18)-.*\.md$">
     Require all denied
 </FilesMatch>
+# 🔞 Anleitungen (docs/hilfe/) nur über hilfe.php – dort entfernt das 18+-Tor gekennzeichnete 18+-Blöcke; roh wären sie für alle lesbar
+RedirectMatch 404 ^.*/docs/hilfe/.*$
 
 # Versteckte Dateien (Zugangsdaten, Protokoll, Einstellungen) sperren – außer /.well-known/ (WebFinger, NodeInfo, OpenID-Metadaten:
 # der Ordner existiert nicht, Apache sieht „.well-known“ sonst als Dateinamen und sperrt ihn vor den RewriteRules unten)

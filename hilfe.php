@@ -20,6 +20,19 @@ $q = !$detail && is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 $slug = !$detail && is_string($_GET['a'] ?? null) ? hw_slug($_GET['a']) : '';
 $guides = $slug === '' && $q === '' ? hw_guides() : [];
 $guide = is_string($_GET['seite'] ?? null) ? ($guides[$_GET['seite']] ?? null) : null;
+// 🔞 Anleitung mit gekennzeichnetem 18+-Block: Block nur für Personen, die das zentrale 18+-Tor bestehen (botsso_verified18 → v18_allowed:
+// Verified 18+ auch manuell, NSFW an, kein Not-Aus, kein Ein-Klick-Privat). Nie in einem geteilten Zwischenspeicher (no-store, für alle).
+$guideHtml = '';
+if ($guide) {
+    $adult = false;
+    if (!empty($guide['has18'])) {
+        header('Cache-Control: private, no-store');
+        header('Vary: Cookie');
+        $me = current_user();
+        if ($me) { require_once __DIR__ . '/inc/modules/botsso.php'; $adult = botsso_verified18($me); }
+    }
+    $guideHtml = hw_md_guide($adult ? (hw_guide_raw((string)$_GET['seite']) ?? '') : $guide['body'], $adult);
+}
 $canEdit = function_exists('can') && can('help.edit');
 $cats = hw_cats($lang);
 $art = $slug !== '' ? hw_get($slug, $lang, $canEdit) : null;
@@ -61,6 +74,7 @@ a.hw-card:hover,a.hw-card:focus-visible{border-color:var(--accent-cyan)}
 .hw-body blockquote{margin:.8em 0;padding:4px 0 4px 12px;border-left:3px solid var(--accent-cyan);color:var(--text-muted)}
 .hw-body a{color:var(--accent-cyan)}.hw-body a.hw-missing{color:var(--text-muted);text-decoration:line-through}
 .hw-note{border:1px dashed var(--accent-gold);padding:10px 12px;margin:10px 0;font-size:.9rem}
+.hw-body .hw-18{border:2px solid var(--accent-red);border-radius:8px;padding:2px 16px 10px;margin:1.2em 0}.hw-body .hw-18 .hw-18-h{color:var(--accent-red);margin:.7em 0 .4em}
 .hw-toc{list-style:none;margin:0;padding:0;font-size:.9rem;display:grid;gap:4px}
 </style></head><body class="hw">
 <main class="wrapper hw-wrap" id="main">
@@ -85,7 +99,7 @@ a.hw-card:hover,a.hw-card:focus-visible{border-color:var(--accent-cyan)}
     <div lang="de" data-no-i18n>
         <h2><?php echo e($guide['title']); ?></h2>
         <p class="hw-muted"><?php echo e($guide['summary']); ?></p>
-        <div class="hw-body"><?php echo hw_md($guide['body'], 'de', []); ?></div>
+        <div class="hw-body"><?php echo $guideHtml; ?></div>
     </div>
     <?php else: ?><h2>Anleitung nicht gefunden</h2><?php endif; ?>
 </article>
