@@ -444,7 +444,7 @@ function g18r_app_second_factor(array $u): bool {
         if (user_has_2fa($u)) return true;
         require_once __DIR__ . '/ghostvpn.php';
         $s = vpn_state();
-        if (!$s || empty($s['installed']) || vpn_revoked() === null) return false;   // vpn_peers_of zählt sonst bei Lesefehler alle Geräte
+        if (!$s || empty($s['installed']) || vpn_revoked() === null) return false;   // doppelt zu vpn_peers_of (dort seit E6 ebenfalls fail closed)
         return vpn_peers_of((int)$u['id']) !== [];
     } catch (Throwable $e) {
         error_log('ghost18 remote: Zweiter-Faktor-Prüfung der App fehlgeschlagen – ' . $e->getMessage());
