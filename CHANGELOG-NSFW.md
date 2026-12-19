@@ -3,6 +3,13 @@
 This file holds the details of the 18+ areas of the website and the root script. Public texts (README, changelog page, docs) only say "🔞 ***".
 Minors are never involved: every 18+ path requires website "Verified 18+" (never a self-claim) and stops on the panic switch.
 
+### Unreleased – 🔞 Ghost18 E1: overview & hub (owner, 2026-12-19)
+
+- **Overview** (`g18.php`, default view, behind `g18_gate`): status (opt-in, Verified 18+, second factor of this login, consents), private & panic card, shortcuts. The one prominent action is now a real one-click private (POST to `daten18.php`, needs a linked VRChat account; otherwise a link there).
+- **Hub** (`?s=zentrale`) and sidebar group "Mehr 18+": rules, own data, media NSFW, GhostStrip posts, darkroom link, GhostStrip chat – each only while **its own gate** is open for this person (`g18_more_areas`: `medien_gate`, `strip_viewer_reason`, `dr_link_url` + `dr_issue_reason`, `ch18_deny_reason(…, true)`; rules: `botsso_verified18`). Nothing is bypassed or loosened; during panic the owner stays in Ghost18 but every other area stays closed for her too.
+- **Owner texts per page**: key groups `G18_TEXT_GROUPS` (overview, hub, consent, common); editor tabs and `g18_text_prompt($group)`; JSON stays flat and merges. New safety sentences by code (one-click private, own gate per area).
+- Tests extended (overview/hub only with the gate, panic, foreign gates, key groups, new words never in `site-dict.js`).
+
 ### Unreleased – 🔞 Ghost18 E0: groundwork (owner, 2026-12-18)
 
 The app's 🔞 system becomes its own website feature. System name **Ghost18** (paths, rights, tables, anything outside the gate); display name **GhostSex** only in HTML produced after the gate passed (constants `G18_SYS` / `G18_DISPLAY` in `inc/modules/ghost18.php`). Plan: private repo admintools, `docs/ghost18/`. E0 has no content yet (no vault, kinks or toys).
