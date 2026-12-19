@@ -274,6 +274,9 @@ ${b}Einstellungen${z}
                     GhostChat-Konsolenräume ohne 18+-Hinweise, privat als Standard. --oeffentlich erlaubt den Beitritt und veröffentlicht im Verzeichnis.
                     --einladen lädt eine Person ein und macht sie zur Raum-Admin (sonst ist ein privater Raum leer).
                     archiv entfernt den Verzeichniseintrag und sperrt den Raum auf Synapse. Der Verlauf bleibt erhalten.
+  matrix standard [status|einrichten [--name=TEXT]|raum-dazu '!RAUM-ID'|raum-weg '!RAUM-ID'|aus]
+                    🏠 Standard-Space „GhostNode“, dem alle Konten automatisch beitreten (Synapse auto_join_rooms; Bestandskonten einmalig geholt,
+                    gedrosselt; Brücken-/Bot-Konten nie). raum-dazu/-weg: nur Konsolenräume (matrix raum liste), nie 18+. aus: Beitritt aus, Space bleibt.
   matrix integrationen an|aus|status [--ja]
                     🧩 Integrations-Manager von Element („Scalar“, externer Dienst: New Vector Ltd./UK, Hosting AWS → CLOUD Act) – Standard aus;
                     an nur mit Bestätigung (EXTERN) oder --ja; Not-Aus schaltet ihn aus; 🔞-Räume bekommen nie Widgets (Abgleich entfernt sie jede Minute)
@@ -462,11 +465,14 @@ _ghostnode() {
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = matrix ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update sync raum strip anrufe bruecke integrationen admin backup remove logs" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update sync raum standard strip anrufe bruecke integrationen admin backup remove logs" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "${COMP_WORDS[2]:-}" = raum ]; then
         if [ "$COMP_CWORD" -eq 3 ]; then COMPREPLY=($(compgen -W "liste neu archiv" -- "$cur"))
         elif [ "${COMP_WORDS[3]:-}" = neu ] && [ "$COMP_CWORD" -ge 5 ]; then COMPREPLY=($(compgen -W "--thema= --oeffentlich --einladen=" -- "$cur"))
         else COMPREPLY=($(compgen -W "--warten=" -- "$cur")); fi
+    elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "${COMP_WORDS[2]:-}" = standard ]; then
+        if [ "$COMP_CWORD" -eq 3 ]; then COMPREPLY=($(compgen -W "status einrichten raum-dazu raum-weg aus" -- "$cur"))
+        elif [ "${COMP_WORDS[3]:-}" = einrichten ]; then COMPREPLY=($(compgen -W "--name=" -- "$cur")); fi
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = regeln ]; then
         COMPREPLY=($(compgen -W "sfw 18" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = integrationen ]; then

@@ -147,6 +147,9 @@ Einstellungen
                     GhostChat-Konsolenräume ohne 18+-Hinweise, privat als Standard. --oeffentlich erlaubt den Beitritt und veröffentlicht im Verzeichnis.
                     --einladen lädt eine Person ein und macht sie zur Raum-Admin (sonst ist ein privater Raum leer).
                     archiv entfernt den Verzeichniseintrag und sperrt den Raum auf Synapse. Der Verlauf bleibt erhalten.
+  matrix standard [status|einrichten [--name=TEXT]|raum-dazu '!RAUM-ID'|raum-weg '!RAUM-ID'|aus]
+                    🏠 Standard-Space „GhostNode“, dem alle Konten automatisch beitreten (Synapse auto_join_rooms; Bestandskonten einmalig geholt,
+                    gedrosselt; Brücken-/Bot-Konten nie). raum-dazu/-weg: nur Konsolenräume (matrix raum liste), nie 18+. aus: Beitritt aus, Space bleibt.
   matrix integrationen an|aus|status [--ja]
                     🧩 Integrations-Manager von Element („Scalar“, externer Dienst: New Vector Ltd./UK, Hosting AWS → CLOUD Act) – Standard aus;
                     an nur mit Bestätigung (EXTERN) oder --ja; Not-Aus schaltet ihn aus; 🔞-Räume bekommen nie Widgets (Abgleich entfernt sie jede Minute)

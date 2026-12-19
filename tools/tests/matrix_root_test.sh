@@ -25,7 +25,7 @@ grep -q '^gn_modul_ok 71-matrix.sh && \. "\$GN_MOD_DIR/71-matrix.sh"   # gn-matr
 grep -qE '^    matrix\|chat\|ghostchat\) \[ -f "\$CONF" \] \|\| die .*cmd_matrix ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode matrix“ (nur nach ghostnode install)"
 grep -qE 'if mx_installed; then \( mx_install "\$\{UPD_STAND:-pflege\}" \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt GhostChat (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in matrix\|chat\|ghostchat\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „matrix“ werden durchgereicht"
-grep -qE 'compgen -W "status install update sync raum strip anrufe bruecke integrationen admin backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke integrationen admin backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 grep -qE 'matrix\|chat\|ghostchat\) case "\$sub" in wache\|strip\|18\) return 0' "$RSRC"; t $(( $? == 0 )) "Not-Aus-Wache läuft ohne globale Sperre (eigene Sperre)"
 grep -qE 'mx_admin_sync_now \|\| rc=1' "$RSRC"; t $(( $? == 0 )) "„ghostnode sso admin-sync“ gleicht GhostChat-Admins sofort ab"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
@@ -740,7 +740,7 @@ strip status > "$T/ststatus"; grep -q 'GhostStrip Chat' "$T/ststatus" && grep -q
 splan false false 2 '[]' '[]' '[]' false '[]'
 
 # ---- 📞 Anrufe 1:1 über den eigenen TURN-Server (coturn) – fail closed ohne TURN, Geheimnis nie in argv/Protokoll/Stand
-grep -q 'anrufe|anruf|calls) mx_calls_cmd' "$MOD" && grep -q 'anrufe \[status|an|aus\]' <<<"$HELP" && grep -qE 'compgen -W "status install update sync raum strip anrufe bruecke integrationen admin backup remove logs"' "$RSRC"
+grep -q 'anrufe|anruf|calls) mx_calls_cmd' "$MOD" && grep -q 'anrufe \[status|an|aus\]' <<<"$HELP" && grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke integrationen admin backup remove logs"' "$RSRC"
 t $(( $? == 0 )) "📞 Befehl „ghostnode matrix anrufe“ + Hilfe + Vervollständigung"
 grep -qE 'anrufe\|anruf\|calls\) \[ "\$\{ARGS\[1\]:-status\}" = status \] && return 0' "$RSRC"; t $(( $? == 0 )) "📞 „anrufe status“ liest nur (ohne globale Sperre), an/aus sperren"
 mx_load; : > "$OUT"; : > "$ARGV"

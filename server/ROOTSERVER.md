@@ -1659,6 +1659,22 @@ ghostnode matrix integrationen an|aus|status [--ja]      # Integrations-Manager 
   🔞-Abgleich löscht jede Minute alle Widget-Zustände. Element sperrt den Manager selbst aber nicht je Raum – öffnet ihn jemand in einem 🔞-Raum,
   erfährt Scalar Konto- und Raum-ID (nicht Inhalte).
 
+### GhostChat: Standard-Space für alle Konten
+
+```
+ghostnode matrix standard [status|einrichten [--name=TEXT]|raum-dazu '!RAUM-ID'|raum-weg '!RAUM-ID'|aus]
+```
+
+- `einrichten` legt (einmalig, wiederholbar) den Space „GhostNode“ an (Name änderbar, ohne 18+-Hinweis; das Systemkonto ist Admin, Beitritt nur für
+  Konten dieses Servers, nicht föderiert, nicht im Raumverzeichnis), trägt ihn in `homeserver.yaml` als `auto_join_rooms` ein
+  (`autocreate_auto_join_rooms: false`) und holt **einmalig alle Bestandskonten** per Admin-Schnittstelle hinein (gedrosselt, Fehler je Konto
+  gezählt, nie Abbruch; Brücken-Geister `discord_*`/`telegram_*`, Brücken-Bots, Systemkonto, gesperrte Konten bleiben draußen). Synapse wird nur
+  neu gestartet, wenn sich `homeserver.yaml` ändert. Zustand (`MX_STD_ID`, `MX_STD_AUTO`) steht in `matrix.conf`; `ghostnode update` behält ihn.
+- `raum-dazu` / `raum-weg`: Kind-Räume des Space (`m.space.child`). Erlaubt sind nur Konsolenräume aus `ghostnode matrix raum liste`; 🔞-Räume,
+  Räume der Ausschlussliste und Spaces darin nie. Der Space selbst steht nie in der Ausschlussliste (sonst verweigert `einrichten`).
+- `aus` leert `auto_join_rooms`; der Space und seine Mitglieder bleiben. `status` zeigt Space-ID, Name, Mitglieder, Kind-Räume, automatischen Beitritt.
+- Not-Aus der Webseite: solange er an ist, legt `einrichten`/`raum-dazu` nichts an.
+
 ## GhostChat-Brücken – Discord und Telegram (🔗 optional, `ghostnode matrix bruecke`)
 
 ```
