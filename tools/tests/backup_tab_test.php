@@ -378,7 +378,7 @@ $writeStatus($ext); set_setting('bk_watch_last', '[]');
 t(is_string(task_run('bkwatch')), 'Aufgabe bkwatch läuft im Aufgabenplaner');
 // Ansicht: Bestätigungsfeld für RootAdmin auch ohne Zusatz-Bestätigung
 ob_start(); admin_bk_view(); $v = ob_get_clean();
-t(str_contains($v, 'Cloud-Zugänge anlegen, entfernen und löschen brauchen immer') && str_contains($v, 'value="sv_reauth"'), 'Ansicht: Bestätigung (Passwort + 2FA) für Zugänge immer angeboten');
+t(str_contains($v, 'Cloud-Zugänge anlegen, entfernen und löschen gehen nur aus einer Anmeldung mit 2FA') && !str_contains($v, 'name="password"'), 'Ansicht: Zugänge nur aus einer 2FA-Anmeldung – kein Passwort-Formular');
 unlink(SV_DIR . '/status.json'); $clear();
 
 // ---------- Einbindung
