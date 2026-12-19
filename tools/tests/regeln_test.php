@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die 📜 Regel-Zentrale (inc/modules/regeln.php, inc/admin/regeln_tab.php, regeln.php, regeln18.php, tools/regeln.php,
@@ -35,8 +36,8 @@ foreach (['server_stepup' => '0', 'discord_nsfw_off' => '', 'maintenance' => '0'
 $reqs = function () { $o = []; foreach (glob(SV_DIR . '/requests/*.json') as $f) $o[] = json_decode((string)file_get_contents($f), true); return $o; };
 $clear = function () { foreach (glob(SV_DIR . '/requests/*.json') as $f) unlink($f); };
 $mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['RzT' . bin2hex(random_bytes(3))]); $id = (int)$db->lastInsertId(); foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
-$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; unset($_SESSION['sv_stepup'], $_SESSION['rz18_draft']); return current_user(true); };
-$stepup = function () { $u = current_user(); $_SESSION['sv_stepup'] = ['uid' => (int)$u['id'], 'until' => time() + 300]; };
+$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; test_2fa_off(); unset($_SESSION['rz18_draft']); return current_user(true); };
+$stepup = function () { $u = current_user(); test_2fa_session((int)$u['id']); };
 $nsfwLog = fn(string $a) => (int)$db->query("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND action = " . $db->quote($a))->fetchColumn();
 
 try {

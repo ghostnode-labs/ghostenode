@@ -162,7 +162,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . '   if (str_ends_with(parse_url($u, PHP_URL_PATH), "/power")) { http_response_code(204); exit; }'
     . '   if (str_contains($u, "/resources")) { echo json_encode(["attributes" => ["current_state" => "offline", "resources" => ["cpu_absolute" => 0, "memory_bytes" => 0]]]); exit; }'
     . '   echo json_encode(["data" => [["attributes" => ["identifier" => "abcd1234", "name" => "Valheim", "node" => "n1", "limits" => ["memory" => 2048]]]]]); exit; }'
-    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
     . ' if (strpos($u, "/widgets.php") === 0) { $_SERVER["SCRIPT_NAME"] = "/widgets.php"; require "widgets.php"; exit; }'
     . ' if (strpos($u, "/oauth.php") === 0) { $_SERVER["SCRIPT_NAME"] = "/oauth.php"; require "oauth.php"; exit; }'
     . ' http_response_code(404);');

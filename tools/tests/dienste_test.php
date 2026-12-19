@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → „🧩 Dienste“ (inc/admin/dienste_tab.php + Auftrag „dienst“ in server_tab.php/freigabe.php).
@@ -34,8 +35,8 @@ $reqs = function () { $o = []; foreach (glob(SV_DIR . '/requests/*.json') as $f)
 $clear = function () { foreach (glob(SV_DIR . '/requests/*.json') as $f) unlink($f); };
 $writeStatus = fn(array $s) => file_put_contents(SV_DIR . '/status.json', json_encode($s + ['time' => time()]));
 $mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['DstT' . bin2hex(random_bytes(3))]); $id = (int)$db->lastInsertId(); foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
-$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; unset($_SESSION['sv_stepup']); return current_user(true); };
-$stepup = function () { $u = current_user(); $_SESSION['sv_stepup'] = ['uid' => (int)$u['id'], 'until' => time() + 300]; };
+$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; test_2fa_off(); return current_user(true); };
+$stepup = function () { $u = current_user(); test_2fa_session((int)$u['id']); };
 $audits = fn(string $a) => (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = " . $db->quote($a))->fetchColumn();
 
 // ---------- Whitelist + Werte (gleiche Regeln wie Agent und Root-Script)

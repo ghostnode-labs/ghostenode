@@ -166,7 +166,7 @@ function mxa_is_rootadmin(?array $u): bool {
     } catch (Throwable $e) { return false; }
 }
 function mxa_is_owner(?array $u): bool {
-    try { $own = auth_owner_id(); return $u && empty($u['preview']) && $own > 0 && (int)($u['id'] ?? 0) === $own; } catch (Throwable $e) { return false; }
+    try { $own = auth_owner_id(); return $u && empty($u['preview']) && (($own > 0 && (int)($u['id'] ?? 0) === $own) || (function_exists('roles_root_session') && roles_root_session($u))); } catch (Throwable $e) { return false; }   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
 }
 
 /** Darf dieses Konto JETZT (Neu-Prüfung jeder Tor-Sitzung)? '' = ja, sonst Grund */
@@ -252,7 +252,7 @@ function mxa_reason_text(string $why): string {
         'synapse_recht' => 'Deinem Konto fehlt das Recht „💬 GhostChat“ – ohne das wird dein Matrix-Konto kein Synapse-Admin, und der GhostChat-Admin bleibt zu.',
         'synapse_18' => 'Synapse-Admin (und damit der GhostChat-Admin) bekommen nur RootAdmins, die selbst die 18+-Prüfung der Webseite bestehen (Verified 18+, nicht gesperrt oder gebannt) – Entscheidung der Besitzerin. Dein Konto erfüllt das gerade nicht.',
         'zweifaktor' => 'Der GhostChat-Admin geht nur mit Zwei-Faktor-Anmeldung. Richte sie unter „Mein Konto → Zwei-Faktor“ ein.',
-        'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte unter „Mein Konto → Diese Anmeldung“ mit Passwort und 2FA bestätigen.',
+        'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte abmelden und mit 2FA neu anmelden.',
         'no2fa' => 'Diese Anmeldung hat den zweiten Faktor übersprungen – damit öffnet sich der GhostChat-Admin nie. Bitte mit allen Faktoren anmelden.',
         'stepup' => 'Bitte zuerst frisch mit Passwort und 2FA (bzw. Passkey) bestätigen – die Bestätigung gilt 5 Minuten. Danach den GhostChat-Admin erneut öffnen.',
         'passwort' => 'Bitte zuerst dein Passwort ändern.',

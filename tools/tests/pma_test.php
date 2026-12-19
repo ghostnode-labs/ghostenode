@@ -120,7 +120,7 @@ $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export(realpath(__DIR__ . '/../..'), true) . ');'
     . ' if (strpos($_SERVER["REQUEST_URI"], "/__testtoken/") === 0) { require "inc/core/pages.php"; auth_session(); $_SESSION["pma_csrf"] = substr($_SERVER["REQUEST_URI"], 13); echo "ok"; exit; }'
     . ' if (strpos($_SERVER["REQUEST_URI"], "/__teststepup") === 0) { require "inc/core/pages.php"; auth_session(); $_SESSION["sv_stepup"] = ["uid" => (int)($_SESSION["auth"]["uid"] ?? 0), "until" => time() + 300]; echo "ok"; exit; }'
-    . ' if (strpos($_SERVER["REQUEST_URI"], "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($_SERVER["REQUEST_URI"], 13))); echo "ok"; exit; }'
+    . ' if (strpos($_SERVER["REQUEST_URI"], "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($_SERVER["REQUEST_URI"], 13)); echo "ok"; exit; }'
     . ' if (strpos($_SERVER["REQUEST_URI"], "/pma.php") === 0) { require "pma.php"; exit; } require "admin.php";');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $env = array_merge(getenv(), ['GN_PMA_CONF' => $conf]);

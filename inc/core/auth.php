@@ -98,7 +98,7 @@ function user_load(int $id): ?array {
 function role_permissions(int $role_id, bool $is_system = false): array {
     if ($is_system) {
         // 🔞 Darkroom: nie von selbst über eine Systemrolle; 💬 chat.create (ROLE_OWNER_TOGGLE_PERMS) nur, wenn die Besitzerin es dieser Systemrolle gab (inc/core/roles.php)
-        $all = array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS));
+        $all = array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS, ROLE_ROOT_GRANT_PERMS));   // 🔞 18+-Moderator nie über Systemrollen
         $st = site_db()->prepare('SELECT permission FROM role_permissions WHERE role_id = ?'); $st->execute([$role_id]);
         return array_values(array_unique(array_merge($all, array_intersect($st->fetchAll(PDO::FETCH_COLUMN), ROLE_OWNER_TOGGLE_PERMS))));
     }
@@ -620,7 +620,7 @@ function guard_post(?string $permission = null): void {
     if (($why = twofa_guard(current_user(), $permission, twofa_request_action())) !== '') {
         audit('Aktion verweigert (2FA-Hebel)', ($permission ?? twofa_request_action()) . ' auf ' . basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) . ' – Anmeldung ohne zweiten Faktor', 'security');
         if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false) { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['error' => $why], JSON_UNESCAPED_UNICODE)); }
-        http_response_code(303);   // zur Bestätigung „Diese Anmeldung mit 2FA bestätigen“ (Mein Konto) – danach die Aktion erneut abschicken
+        http_response_code(303);   // zu „Mein Konto“ (Hinweis: mit 2FA neu anmelden) – seit 2026-12-19 keine Bestätigung im Nachhinein mehr
         header('Location: admin.php?tab=account&error=' . urlencode($why) . '#tfa-session');
         exit;
     }

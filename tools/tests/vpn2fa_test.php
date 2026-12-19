@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests: 🛡 #115 „Generell wo 2FA im Admin ist, soll via VPN übersprungen werden“ (Besitzerin 2026-12-18) – EINE Stelle vpn_2fa_peer() in
@@ -63,7 +64,7 @@ $GLOBALS['__vpn_nomemo'] = 1;
 $u = fn(int $id) => user_load($id);
 $web = function (int $uid, string $ip) use ($FRONT) { $GLOBALS['__vpn_web'] = 1; $_SESSION['auth']['uid'] = $uid; foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP'] as $k) unset($_SERVER[$k]); $_SERVER['REMOTE_ADDR'] = $ip;
     $_SERVER['HTTP_X_REAL_IP'] = $ip; $_SERVER['HTTP_X_GN_FRONT'] = $FRONT; };   // wie hinter nginx (X-Real-IP + Nachweis X-GN-Front)
-$reset = function () { unset($_SESSION['sv_stepup']); site_db()->exec('DELETE FROM login_attempts'); };
+$reset = function () { test_2fa_off(); site_db()->exec('DELETE FROM login_attempts'); };
 
 // ---------- EINE Stelle ----------
 $web($R, '10.77.0.20');
@@ -118,7 +119,7 @@ t(($_SESSION['sv_stepup']['kind'] ?? '') === 'vpn' && throws(fn() => twofa_reque
 $card = admin_twofa_card($u($O));
 t(str_contains($card, 'gesperrt – erst bestätigen') && str_contains($card, 'name="code"'), '(a) Karte „2FA-Hebel“: Bestätigung über VPN zählt nicht als „bestätigt“ (Code-Feld bleibt)');
 t(str_contains($adm = (string)file_get_contents(__DIR__ . '/../../admin.php'), "\$tf_fresh = twofa_fresh_ok(\$me, '2fa');"), '(a) „Mein Konto → Zwei-Faktor“: Frische nur mit echter 2FA');
-$_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300, 'kind' => 'mfa'];
+test_2fa_session((int)($O));
 t(!throws(fn() => twofa_request($u($O), 'besitzerin mit-2fa')), '(a) 2FA-Hebel mit echter 2FA → geht');
 $adm = (string)file_get_contents(__DIR__ . '/../../admin.php');
 t(str_contains($adm, "\$tf_scope = in_array((string)(\$_POST['tf_scope'] ?? ''), ['backup', 'pma'], true) ? (string)\$_POST['tf_scope'] : '2fa';"), '(a) „Diese Anmeldung mit 2FA bestätigen“ bleibt echte 2FA (nur Backup/phpMyAdmin über VPN)');
@@ -172,7 +173,7 @@ require_once __DIR__ . '/../../inc/modules/chat18.php'; ch18_schema();
 ch18_lock_set('Test', $u($O));
 $reset(); $web($R, '10.77.0.20'); auth_start_session($u($R)); current_user(true); sv_stepup($u($R), $PW, '');
 t(throws(fn() => admin_chat18_post($u($R), ['op' => 'freigeben']), '/nur die Besitzerin/') && ch18_locked(), 'RootAdmin über eigenes VPN → nicht erlaubt');
-$reset(); $web($O, $PUBLIC); auth_start_session($u($O)); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300, 'kind' => 'mfa'];
+$reset(); $web($O, $PUBLIC); auth_start_session($u($O)); current_user(true); test_2fa_session((int)($O));
 t(throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben', 'password' => $PW]), '/GhostVPN-Gerät/') && ch18_locked(), 'Besitzerin ohne VPN (auch mit echter 2FA) → nicht erlaubt');
 $web($O, '10.77.0.20'); t(throws(fn() => admin_chat18_post($u($O), ['op' => 'freigeben']), '/GhostVPN-Gerät/') && ch18_locked(), 'Besitzerin über fremdes Gerät → nicht erlaubt');
 set_setting('discord_nsfw_off', '1'); $web($O, '10.77.0.22');

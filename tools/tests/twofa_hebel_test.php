@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für den 🔐 2FA-Hebel (inc/core/twofa.php; Besitzerin 2026-12-13): Stufe je Rolle (strengste zählt), Schalter „Anmeldung ohne 2FA“ nur
@@ -141,9 +142,9 @@ t(!twofa_fresh_ok($me) && twofa_floor_reason($me) !== '' && twofa_session_proved
 $pvo = $me; $pvo['preview'] = ['role' => 'x']; $_SESSION['sv_stepup']['until'] = time() + 300;
 t(!twofa_fresh_ok($pvo) && str_contains(twofa_floor_reason($pvo), 'Ansicht als Rolle'), 'fester Boden nie während „Ansicht als Rolle“');
 // Konto ganz ohne 2FA: fester Boden bleibt zu (nie still umgangen)
-$mB = $login($B, ['password']); $_SESSION['sv_stepup'] = ['uid' => $B, 'until' => time() + 300];
+$mB = $login($B, ['password']); test_2fa_session((int)($B));
 t(twofa_fresh_ok($mB) || true, 'Aufbau');
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 t(str_contains(twofa_floor_reason($mB), 'Zwei-Faktor-Anmeldung') && throws(fn() => sv_stepup($mB, $pw, ''), '/Zwei-Faktor/'), 'Konto ohne zweiten Faktor: fester Boden gesperrt, Bestätigung unmöglich (Hinweis „einrichten“)');
 // Gate je Stufe / Rechte-Liste
 t(twofa_perms() === TWOFA_DEFAULT_PERMS && twofa_guard($mB, 'budget.access') === '' && str_contains(twofa_guard($mB, 'security.manage'), 'Zwei-Faktor'), 'Rechte-Liste (Standard) gilt für jede Rolle, sonst „aus“ = kein Gate');
@@ -154,7 +155,7 @@ t(twofa_guard($mA, 'budget.access') === '' && twofa_guard($mA, 'security.manage'
 set_setting('twofa_roles', '');
 
 // ---------- 4. Ändern: nur die Besitzerin, frisch, protokolliert
-$fresh = function (array $u) { $_SESSION['sv_stepup'] = ['uid' => (int)$u['id'], 'until' => time() + 300]; };
+$fresh = function (array $u) { test_2fa_session((int)$u['id']); };
 $mA = $login($A, ['password', 'totp']); $fresh($mA);
 $d0 = $audits('2FA-Hebel: Änderung abgelehnt');
 t(throws(fn() => twofa_request($mA, 'rolle ' . $R2 . ' login'), '/nur die Besitzerin/') && twofa_role_map() === [], 'Admin mit „Rollen verwalten“ + Bestätigung: abgelehnt');
@@ -239,7 +240,7 @@ $mA = $login($A, ['password', 'totp']); $fresh($mA);
 $hA = admin_twofa_card(user_load($A));
 $mO = $login($OWN, ['password', 'totp']); $fresh($mO);
 $hO = admin_twofa_card(user_load($OWN));
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 $hO2 = admin_twofa_card(user_load($OWN));
 t(!str_contains($hA, 'value="tf_role"') && str_contains($hA, 'nur ansehen') && str_contains($hO, 'value="tf_role"') && str_contains($hO, 'value="tf_perms"')
     && !str_contains($hO2, 'value="tf_role"') && str_contains($hO2, 'value="tf_stepup"'), 'Karte: Admin nur ansehen; Besitzerin ändert erst nach Bestätigung');

@@ -59,9 +59,16 @@ const ROLE_MANAGED = [
     'creator'    => ['Creator-Seite (freigeschaltet) oder Nexus-Tag „creator“', true],
 ];
 /** Rechte, die die Rolle „Verified 18+“ nie geben kann (18+ prüft immer die Verifizierung selbst) */
-const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf'];
+const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf', 'adult.moderate'];
 /** Rechte, die nur die Besitzerin einer Rolle HINZUFÜGEN darf (Entziehen darf, wer die Rolle verwalten darf) – 🔞 Darkroom */
 const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf'];   // 🔞 GhostStrip Chat moderieren und 🔞 Ghost18: ebenso nur die Besitzerin
+/**
+ * 🔞 18+-Moderator (Besitzerin 2026-12-19: „18+ bekommt eine Permission, die nur RootAdmin vergeben kann“): Rechte, die NUR RootAdmin (und die
+ * Besitzerin, die über RootAdmin steht) einer Rolle hinzufügen ODER entziehen und Rollen mit diesem Recht vergeben/entziehen darf – serverseitig
+ * in roles_set_perms/roles_assign_why/roles_remove/roles_duplicate/roles_copy_perms, protokolliert. Nie automatisch über Systemrollen; RootAdmin hat
+ * es über seinen Status (alle Rechte), die Besitzerin immer. Wirkt nur mit eigenem Verified 18+ (adult_mod_ok, inc/modules/age18acc.php).
+ */
+const ROLE_ROOT_GRANT_PERMS = ['adult.moderate'];
 /** Hintergrund, gegen den Rollenfarben ≥ 4.5:1 haben müssen (hellste dunkle Fläche: --gn-surface-2) */
 const ROLE_BG = '#121c2a';
 const ROLE_MIN_CONTRAST = 4.5;
@@ -91,6 +98,8 @@ const ROLE_PERM_TITLES = [
     'chat18.moderate' => '🔞 GhostStrip Chat moderieren',
     'ghost18.use' => '🔞 Ghost18',
     'ghost18.vault_dauerauf' => '🔞 Ghost18: Tresor dauerhaft offen',
+    'adult.moderate' => '🔞 18+-Moderator',
+    'zentrale.vpn_pflicht' => '🛡 GhostVPN-Pflicht (Zentrale)',
 ];
 
 class RoleDenied extends InvalidArgumentException {}
@@ -239,9 +248,8 @@ function roles_su_holders(string $norm): array {
  */
 function roles_is_superuser(?array $u, bool $raw = false): bool {
     if (!$u || !empty($u['preview'])) return false;
-    // 🛡 GhostVPN-Wand (inc/modules/ghostvpn.php): bei „Pflicht“ ohne eigenes VPN-Gerät kein RootAdmin – nur Web-Anfragen der Person selbst,
-    // nie die Besitzerin, nie oauth.php. $raw = true: Liste ohne Wand (Hinweise, Konsole).
-    if (!$raw && function_exists('vpn_wall_demotes') && vpn_wall_demotes($u)) return false;
+    // 👑 Hauptregel der Besitzerin (2026-12-19): „RootAdmin = keine Limits … nur Login-Schutz“ – die GhostVPN-Wand (#89) stuft RootAdmin nicht
+    // mehr herunter ($raw bleibt als Parameter für ältere Aufrufer, wirkt gleich).
     $name = roles_su_norm((string)($u['username'] ?? ''));
     if ($name === '') return false;
     try {
@@ -302,9 +310,10 @@ function roles_perms_of(array $rows, ?array $who = null): array {
     if ($who !== null && roles_is_superuser($who)) return [array_values(array_filter(array_keys(PERMISSIONS), $toggle)), $sys];
     if (!$ids && !$own) return [[], false];
     // Systemrollen: alle Rechte – außer denen, die nur die Besitzerin vergibt (🔞 Darkroom); die kommen nur aus einer Rolle, der sie sie gegeben hat
-    if ($sys) return [array_values(array_filter(array_keys(PERMISSIONS), fn($k) => (!in_array($k, ROLE_OWNER_GRANT_PERMS, true) || isset($p[$k])) && $toggle($k))), true];
+    // 🔞 18+-Moderator (ROLE_ROOT_GRANT_PERMS): nie automatisch über eine Systemrolle; die Besitzerin hat es immer (kein Aussperren)
+    if ($sys) return [array_values(array_filter(array_keys(PERMISSIONS), fn($k) => (!in_array($k, ROLE_OWNER_GRANT_PERMS, true) || isset($p[$k])) && (!in_array($k, ROLE_ROOT_GRANT_PERMS, true) || isset($p[$k]) || $own) && $toggle($k))), true];
     if (isset($p['system.manage'])) $p['status.manage'] = true;   // 9.6: Status-Hinweise erbt von „System“
-    if ($own) foreach (ROLE_OWNER_TOGGLE_PERMS as $k) if (isset(PERMISSIONS[$k])) $p[$k] = true;
+    if ($own) foreach (array_merge(ROLE_OWNER_TOGGLE_PERMS, ROLE_ROOT_GRANT_PERMS) as $k) if (isset(PERMISSIONS[$k])) $p[$k] = true;
     return [array_keys($p), false];
 }
 
@@ -367,7 +376,25 @@ function roles_hoist_group(array $rows): ?array {
 // ---------------------------------------------------------------- Rang & Regeln
 
 function roles_owner_id(): int { try { $o = auth_account(); return $o ? (int)$o['id'] : 0; } catch (Throwable $e) { return 0; } }
-function roles_is_owner(array $u): bool { $o = roles_owner_id(); return $o > 0 && (int)($u['id'] ?? 0) === $o && empty($u['preview']); }
+function roles_is_owner(array $u): bool { $o = roles_owner_id(); return ($o > 0 && (int)($u['id'] ?? 0) === $o && empty($u['preview'])) || roles_root_session($u); }
+/** nur die echte Besitzerin (Konto), ohne RootAdmin – für Anzeigen („👑 Besitzerin“) und den Schutz IHRES Kontos */
+function roles_is_real_owner(array $u): bool { $o = roles_owner_id(); return $o > 0 && (int)($u['id'] ?? 0) === $o && empty($u['preview']); }
+/**
+ * 👑 Hauptregel der Besitzerin (2026-12-19, wörtlich): „RootAdmin = keine Limits in allem, was auf GhostNode passiert. Keine Sicherung
+ * innerhalb, nur Login-Schutz.“ → Ein RootAdmin (Server-Liste, roles_is_superuser) in SEINER EIGENEN Web-Sitzung, die mit 2FA angemeldet wurde,
+ * zählt überall wie die Besitzerin (roles_is_owner und die *_is_owner-Prüfungen der Module), ohne Step-up, ohne GhostVPN, ohne Geräte-Freigabe.
+ * Bleibt: Login mit 2FA, Protokoll, Panik/Not-Aus für Nutzer, CSRF, harte Inhaltsgrenzen. Nie in „Ansicht als Rolle“, nie ohne Sitzung dieses
+ * Kontos (Admin-App, API, Bot, MCP, Cron, Konsole – die vergeben z. B. nie Verified 18+).
+ */
+function roles_root_session(?array $u): bool {
+    if (!$u || empty($u['id']) || !empty($u['preview'])) return false;
+    if (isset($u['active']) && !(int)$u['active']) return false;
+    if (!empty($GLOBALS['__log_admin_ctx']) || !empty($GLOBALS['__vg_via_api'])) return false;   // Admin-App/API (adminapi.php)
+    if (session_status() !== PHP_SESSION_ACTIVE || (int)($_SESSION['auth']['uid'] ?? 0) !== (int)$u['id']) return false;
+    if (!function_exists('twofa_session_2fa') || !twofa_session_2fa($u)) return false;
+    if (function_exists('vpn_wall_blocks') && vpn_wall_blocks($u)) return false;   // 🛡 GhostVPN-Pflicht (Lockdown/Rolle), falls an
+    return roles_is_superuser($u);
+}
 
 /** Rang eines Kontos: Besitzerin = unendlich, sonst höchste Position einer normalen Rolle */
 function roles_rank(array $u): int {
@@ -390,9 +417,21 @@ function role_is_fixed(array $r): bool { return (int)$r['is_system'] === 1 || (i
 /** Darf $actor alle Rechte vergeben? (Besitzerin, Systemrolle) */
 function roles_actor_all(array $actor): bool { return roles_is_owner($actor) || (!empty($actor['role_is_system']) && empty($actor['preview'])); }
 function roles_can_grant(array $actor, string $perm): bool {
-    if (in_array($perm, roles_owner_add_perms(), true)) return roles_is_owner($actor);   // 🔞 Darkroom und 💬 chat.create vergibt nur die Besitzerin – auch RootAdmin nicht
+    if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true)) return roles_root_grant_ok($actor);   // 🔞 18+-Moderator: nur RootAdmin (und die Besitzerin)
+    if ($perm === 'zentrale.vpn_pflicht') return roles_is_owner($actor) || in_array('roles.manage', (array)($actor['permissions'] ?? []), true);   // 🛡 Pflicht, kein Recht: wer Rollen verwalten darf
+    if (in_array($perm, roles_owner_add_perms(), true)) return roles_is_owner($actor);   // 🔞 Darkroom und 💬 chat.create vergibt nur die Besitzerin (seit 2026-12-19 auch RootAdmin in eigener 2FA-Sitzung)
     return roles_actor_all($actor) || in_array($perm, (array)($actor['permissions'] ?? []), true);
 }
+
+/** 🔞 18+-Moderator (ROLE_ROOT_GRANT_PERMS) vergeben/entziehen: nur RootAdmin (Server-Liste) und die Besitzerin – nie in „Ansicht als Rolle“ */
+function roles_root_grant_ok(array $actor): bool {
+    if (!empty($actor['preview']) || empty($actor['id'])) return false;
+    return roles_is_owner($actor) || roles_is_superuser($actor);
+}
+/** Rechte einer Rolle, die nur RootAdmin vergibt */
+function roles_root_perms_of(int $rid, bool $sys = false): array { return array_values(array_intersect(role_permissions($rid, $sys), ROLE_ROOT_GRANT_PERMS)); }
+/** Rechte, die eine Rolle nie über Einladung/Registrierung verteilen darf (Besitzerin bzw. RootAdmin vergeben sie) */
+function roles_restricted_grant_perms(): array { return array_values(array_unique(array_merge(ROLE_OWNER_GRANT_PERMS, ROLE_ROOT_GRANT_PERMS))); }
 
 /** Verweigern + protokollieren */
 function roles_deny(array $actor, string $what, string $msg): void {
@@ -456,6 +495,8 @@ function roles_assign_why(array $actor, array $target, array $role, array $ctx =
     // 🔞 Darkroom: eine Rolle mit einem Recht, das nur die Besitzerin vergibt, vergibt auch nur sie (sonst könnte jede/r mit „Rollen verwalten“ es verteilen)
     if (!roles_is_owner($actor) && ($own = array_values(array_intersect(role_permissions((int)$role['id'], (bool)(int)$role['is_system']), ROLE_OWNER_GRANT_PERMS))))
         return 'Diese Rolle gibt das Recht „' . (ROLE_PERM_TITLES[$own[0]] ?? $own[0]) . '“ – sie vergibt nur die Besitzerin.';
+    if (!roles_root_grant_ok($actor) && ($rp = roles_root_perms_of((int)$role['id'], (bool)(int)$role['is_system'])))
+        return 'Diese Rolle gibt das Recht „' . (ROLE_PERM_TITLES[$rp[0]] ?? $rp[0]) . '“ – sie vergibt und entzieht nur RootAdmin.';
     if (!roles_actor_all($actor) && (int)$role['is_system'] === 0) {
         $lack = array_diff(role_permissions((int)$role['id']), (array)$actor['permissions']);
         if ($lack) return 'Diese Rolle hat Rechte, die du selbst nicht hast (' . implode(', ', array_slice($lack, 0, 3)) . ').';
@@ -624,8 +665,13 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
     $prev = role_permissions($rid);
     if (!roles_is_owner($actor) && ($own = array_values(array_intersect(array_diff($wanted, $prev), roles_owner_add_perms()))))
         roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Das Recht „' . (ROLE_PERM_TITLES[$own[0]] ?? $own[0]) . '“ vergibt nur die Besitzerin.');
+    if (!roles_root_grant_ok($actor)) {   // 🔞 18+-Moderator: hinzufügen → abgelehnt (protokolliert); Abwahl ohne RootAdmin bleibt wirkungslos (wie fehlende Rechte)
+        if ($rp = array_values(array_intersect(array_diff($wanted, $prev), ROLE_ROOT_GRANT_PERMS)))
+            roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Das Recht „' . (ROLE_PERM_TITLES[$rp[0]] ?? $rp[0]) . '“ vergibt und entzieht nur RootAdmin.');
+        $wanted = array_values(array_unique(array_merge(array_diff($wanted, ROLE_ROOT_GRANT_PERMS), array_intersect($prev, ROLE_ROOT_GRANT_PERMS))));
+    }
     if (!roles_actor_all($actor)) {
-        $mine = (array)$actor['permissions'];
+        $mine = array_merge((array)$actor['permissions'], ['zentrale.vpn_pflicht']);   // 🛡 GhostVPN-Pflicht ist eine Pflicht, kein Recht – setzt, wer Rollen verwalten darf
         $add = array_diff($wanted, $prev, $mine);
         if ($add) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Du kannst nur Rechte vergeben, die du selbst hast (' . implode(', ', array_slice($add, 0, 3)) . ').');
         $wanted = array_values(array_unique(array_merge(array_intersect($wanted, $mine), array_diff($prev, $mine))));
@@ -724,6 +770,7 @@ function roles_duplicate(array $actor, int $rid): int {
     $perms = role_permissions($rid);
     if (!roles_actor_all($actor)) $perms = array_values(array_intersect($perms, (array)$actor['permissions']));
     if (!roles_is_owner($actor)) $perms = array_values(array_diff($perms, roles_owner_add_perms()));   // nur die Besitzerin vergibt sie
+    if (!roles_root_grant_ok($actor)) $perms = array_values(array_diff($perms, ROLE_ROOT_GRANT_PERMS));   // 🔞 18+-Moderator: nur RootAdmin
     $db = site_db();
     $db->beginTransaction();
     try {
@@ -749,6 +796,7 @@ function roles_copy_perms(array $actor, int $rid, int $src): array {
     $t = role_row($rid);
     if ($t && (string)$t['slug'] === 'verified18') { $skip = array_values(array_unique(array_merge($skip, array_intersect($want, ROLE_NSFW_PERMS)))); }
     if (!roles_is_owner($actor) && $t) $skip = array_values(array_unique(array_merge($skip, array_diff(array_intersect($want, roles_owner_add_perms()), role_permissions($rid)))));
+    if (!roles_root_grant_ok($actor) && $t) $skip = array_values(array_unique(array_merge($skip, array_diff(array_intersect($want, ROLE_ROOT_GRANT_PERMS), role_permissions($rid)))));
     if ($t && role_kind($t) === 'gast') $skip = array_values(array_unique(array_merge($skip, array_diff($want, ROLE_GUEST_SAFE_PERMS))));   // 👤 Gast: nur Ansehen
     $n = roles_set_perms($actor, $rid, array_values(array_diff($want, $skip)));
     return [$n, count($skip)];
@@ -831,6 +879,8 @@ function roles_remove(array $actor, int $uid, int $rid, array $ctx = []): string
     $owner = roles_owner_id();
     if ((int)$t['id'] === $owner && (int)$r['is_system']) roles_deny($actor, $what, 'Die Besitzerin behält immer ihre Admin-Rolle.');
     if (!$self && ($w = roles_user_why($actor, $t))) roles_deny($actor, $what, $w);
+    if (!roles_root_grant_ok($actor) && ($rp = roles_root_perms_of($rid, (bool)(int)$r['is_system'])))
+        roles_deny($actor, $what, 'Diese Rolle gibt das Recht „' . (ROLE_PERM_TITLES[$rp[0]] ?? $rp[0]) . '“ – sie entzieht nur RootAdmin.');
     if (role_is_super($r) && !roles_ctx_terminal($ctx)) {
         if (($ctx['via'] ?? 'web') !== 'web') roles_deny($actor, $what, 'SuperAdmin entzieht die Besitzerin nur in der Zentrale (oder root im Terminal: ghostnode superadmin) – nie über App, API oder Bot.');
         if (empty($ctx['stepup'])) roles_deny($actor, $what, 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).');

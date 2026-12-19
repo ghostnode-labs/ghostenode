@@ -213,12 +213,13 @@ if (!$configured) {
 // Aktionen (angemeldet)
 // =====================================================================
 $me = current_user();
-// 🔐 2FA-Hebel Stufe „passkey“ (inc/core/twofa.php): Admin-Zentrale nur nach frischer Passkey-Bestätigung mit PIN/Biometrie (Windows Hello, Schlüssel)
+// 🔐 Zentrale nur mit 2FA-Anmeldung (Besitzerin 2026-12-19; setup2fa/relogin), 🛡 GhostVPN-Pflicht (vpn) und 2FA-Hebel Stufe „passkey“ (inc/core/twofa.php)
 if ($mode === 'panel' && $me
     && ($tfGate = twofa_admin_gate($me, (string)($_GET['tab'] ?? ''), $_SERVER['REQUEST_METHOD'] === 'POST' ? (string)($_POST['action'] ?? '') : '')) !== '') {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' || ($_GET['sv_procs'] ?? '') === '1') {
-        audit('Admin-Zentrale: Passkey-Bestätigung fehlt', 'Aktion ' . mb_substr((string)($_POST['action'] ?? 'Ansicht'), 0, 60) . ' abgelehnt', 'security');
-        header('Location: admin.php' . ($tfGate === 'setup' ? '?tab=account#passkeys' : '')); exit;
+        audit(['setup2fa' => 'Admin-Zentrale: 2FA fehlt am Konto', 'relogin' => 'Admin-Zentrale: Anmeldung ohne 2FA', 'vpn' => 'Admin-Zentrale: GhostVPN-Pflicht'][$tfGate] ?? 'Admin-Zentrale: Passkey-Bestätigung fehlt',
+            'Aktion ' . mb_substr((string)($_POST['action'] ?? 'Ansicht'), 0, 60) . ' abgelehnt', 'security');
+        header('Location: admin.php' . ($tfGate === 'setup' ? '?tab=account#passkeys' : ($tfGate === 'setup2fa' ? '?tab=account#tfa' : ''))); exit;
     }
     admin_twofa_gate_page($me, $tfGate);
     exit;
@@ -301,15 +302,11 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (in_array($act, ['account_save', 'acc_email', 'totp_begin', 'totp_confirm', 'totp_disable', 'totp_recovery', 'wa_cls'], true) && empty($me['preview'])
             && twofa_session_unproved(user_load((int)$me['id']) ?: $me) && ($act !== 'account_save' || ($_POST['password'] ?? '') !== '')) {
             audit('Konto-Änderung verweigert (2FA-Hebel)', $act . ' – Anmeldung ohne zweiten Faktor', 'security');
-            throw new InvalidArgumentException('Diese Anmeldung lief ohne zweiten Faktor – bitte zuerst unten „Diese Anmeldung mit 2FA bestätigen“, dann erneut speichern.');
+            throw new InvalidArgumentException('Diese Anmeldung lief ohne zweiten Faktor – bitte abmelden und mit 2FA neu anmelden, dann erneut speichern.');
         }
-        if ($act === 'tf_stepup') {   // 🔐 Passwort + 2FA/Passkey: frisch für 5 Minuten (fester Boden) und als 2FA-Beweis dieser Anmeldung
+        if ($act === 'tf_stepup') {   // früher: Passwort + 2FA erneut bestätigen – seit 2026-12-19 (Besitzerin) keine erneute Abfrage mehr
             if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
-            // 🛡 #115: aus „Mein Konto“/2FA-Hebel echte 2FA (Ausnahme 2FA-Einstellungen; Login-2FA bleibt wie bisher). Aus Backup/phpMyAdmin (fester Boden)
-            // ersetzt das eigene GhostVPN-Gerät den Code – das gilt dann nur als frische Bestätigung, nie als 2FA-Beweis der Anmeldung.
-            $tf_scope = in_array((string)($_POST['tf_scope'] ?? ''), ['backup', 'pma'], true) ? (string)$_POST['tf_scope'] : '2fa';
-            $msg = sv_stepup($me, (string)($_POST['password'] ?? ''), (string)($_POST['code'] ?? ''), !empty($_POST['wa_ok']), $tf_scope);
-            if ((string)($_SESSION['sv_stepup']['kind'] ?? 'mfa') !== 'vpn') $msg .= ' Diese Anmeldung gilt jetzt als mit 2FA bestätigt.';
+            $msg = sv_stepup($me);
             $act = '__done';
         }
         if ($act === 'tf_owner') {   // 🔐 Schalter der Besitzerin: Anmeldung mit Passwort ohne 2FA (an = Schutz sinkt → Geräte-Freigabe, falls eingetragen)
@@ -410,7 +407,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $rr = $rid ? $role_row($rid) : null;
                 if ($rr && (int)$rr['is_system']) throw new InvalidArgumentException('Neue Konten dürfen nie automatisch Administrator werden.');
                 if ($rr && role_kind($rr) !== 'normal') throw new InvalidArgumentException('Registrierung nur mit einer normalen Rolle (nicht „Gast“, Trenner, Farb- oder verwaltete Rolle).');
-                if ($rr && array_intersect(role_permissions($rid), ROLE_OWNER_GRANT_PERMS)) throw new InvalidArgumentException('Neue Konten bekommen nie automatisch das Recht „🔞 Darkroom“ – bitte eine Rolle ohne dieses Recht wählen.');
+                if ($rr && array_intersect(role_permissions($rid), roles_restricted_grant_perms())) throw new InvalidArgumentException('Neue Konten bekommen nie automatisch ein 🔞-Recht („🔞 Darkroom“, „🔞 18+-Moderator“ …) – bitte eine Rolle ohne dieses Recht wählen.');
                 set_setting('reg_role', (string)($rr ? $rid : 0));
                 set_setting('reg_email', !empty($_POST['reg_email']) ? '1' : '0');
                 $ru = trim((string)($_POST['reg_rules_url'] ?? ''));
@@ -464,8 +461,12 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     header('Location: admin.php?tab=account&totp=setup&error=' . urlencode('Der Code stimmt nicht – Uhrzeit am Handy prüfen und erneut versuchen.') . '#tfa');
                     exit;
                 }
+                $tf_had = user_has_2fa(user_load((int)$me['id']) ?: $me);
                 $_SESSION['totp_codes'] = totp_enable((int)$me['id'], $sec);
                 unset($_SESSION['totp_setup']);
+                // 🔐 erster zweiter Faktor gerade mit gültigem Code bewiesen → diese Anmeldung zählt als 2FA-Anmeldung (sonst müsste man sich nach
+                // der Pflicht-Einrichtung der Zentrale sofort neu anmelden). Wer schon 2FA hatte, kommt hier ohnehin nur aus einer 2FA-Anmeldung hin.
+                if (!$tf_had) twofa_session_mark(user_load((int)$me['id']) ?: $me, ['totp']);
                 audit('Zwei-Faktor-Anmeldung eingeschaltet', '', 'security');
                 header('Location: admin.php?tab=account&totp=codes#tfa');
                 exit;
@@ -2464,36 +2465,22 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <button name="action" value="totp_disable" class="btn btn-sm btn-danger" onclick="return confirm('Zwei-Faktor wirklich ausschalten?');">Ausschalten</button></form>
                 <?php endif; ?>
             </div>
-            <?php $tf_full = user_load((int)$me['id']) ?: $me; $tf_has = user_has_2fa($tf_full); $tf_proved = twofa_session_proved($tf_full); $tf_fresh = twofa_fresh_ok($me, '2fa'); /* 🛡 #115: 2FA-Einstellungen nur mit echter 2FA – eine Bestätigung über GhostVPN blendet das Formular nicht aus */ $tf_owner = roles_is_owner($me); $tf_nologin = $tf_owner && twofa_is_owner_nologin($tf_full); ?>
+            <?php $tf_full = user_load((int)$me['id']) ?: $me; $tf_has = user_has_2fa($tf_full); $tf_proved = twofa_session_proved($tf_full); $tf_fresh = twofa_admin_ok($me); /* 🔐 Besitzerin 2026-12-19: keine erneute Abfrage – 2FA-Anmeldung genügt */ $tf_owner = roles_is_owner($me); ?>
             <?php if ($tf_has && empty($me['preview'])): ?>
             <div class="panel" id="tfa-session">
-                <div class="panel-title"><span>// 🔐 Diese Anmeldung</span><?php echo $tf_proved ? '<span class="dot-ok">mit 2FA bestätigt</span>' : '<span class="dot-off">ohne zweiten Faktor</span>'; ?></div>
+                <div class="panel-title"><span>// 🔐 Diese Anmeldung</span><?php echo $tf_proved ? '<span class="dot-ok">mit 2FA angemeldet</span>' : '<span class="dot-off">ohne zweiten Faktor</span>'; ?></div>
                 <?php if ($tf_proved): ?>
-                    <p class="muted small">Diese Anmeldung hat einen zweiten Faktor bewiesen.<?php echo $tf_fresh ? ' Frisch bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) . ' (Backups, Datenbank, Server …).' : ' Für Backups, Datenbank, Server und andere Bereiche des festen Bodens fragt die Zentrale Passwort + 2FA noch einmal frisch ab.'; ?></p>
+                    <p class="muted small">Diese Anmeldung hat einen zweiten Faktor bewiesen – die Zentrale fragt Passwort und 2FA nicht noch einmal ab.</p>
                 <?php else: ?>
-                    <p class="muted">Du bist ohne zweiten Faktor angemeldet. Ansehen geht – Änderungen mit Rechten (je nach 2FA-Hebel), dein Passwort, deine E-Mail und deine Faktoren erst nach einer Bestätigung.</p>
-                <?php endif; ?>
-                <?php if (!$tf_fresh): ?>
-                <form method="POST" class="tf-step" autocomplete="off"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="tf_stepup">
-                    <?php echo sv_stepup_fields($me, '2fa'); /* 🛡 tf_stepup = echte 2FA (Ausnahme 2FA-Einstellungen) */ ?> <button class="btn btn-sm"><?php echo $tf_proved ? 'Frisch bestätigen (5 Minuten)' : 'Diese Anmeldung mit 2FA bestätigen'; ?></button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>
+                    <p class="muted">Du bist ohne zweiten Faktor angemeldet. Bitte abmelden und mit 2FA neu anmelden – erst dann gehen Änderungen mit Rechten, dein Passwort, deine E-Mail und deine Faktoren.</p>
                 <?php endif; ?>
             </div>
             <?php endif; ?>
             <?php if ($tf_owner && empty($me['preview'])): ?>
             <div class="panel" id="tfa-owner">
-                <div class="panel-title"><span>// 👑 Anmeldung ohne 2FA (nur Besitzerin)</span><?php echo $tf_nologin ? '<span class="dot-off">an – Passwort reicht</span>' : '<span class="dot-ok">aus – 2FA beim Anmelden</span>'; ?></div>
-                <p class="muted">Wenn an, meldest du dich mit Benutzername + Passwort ohne zweiten Faktor an. Für dich gilt dann die Stufe „2FA für heikle Aktionen“: Änderungen mit Rechten, dein Passwort, deine E-Mail und deine Faktoren fragen den zweiten Faktor ab („Diese Anmeldung bestätigen“). Anmeldung mit Discord fragt weiter nach 2FA.</p>
-                <p class="muted small">💡 Bequemer und sicherer: <b>„Mit Passkey anmelden“</b> (Fingerabdruck, Gesicht oder Geräte-PIN) – das ersetzt Passwort und Code in einem Schritt und zählt als zweiter Faktor.</p>
-                <p class="muted small">🧱 Fester Boden bleibt immer: <?php echo e(implode(' · ', array_map(fn($k) => preg_replace('/^\S+\s/u', '', $k), array_keys(TWOFA_HARD_FLOOR)))); ?> – dafür immer frisch Passwort + 2FA.</p>
-                <?php if (!$tf_has): ?>
-                    <p class="muted small">Erst einen zweiten Faktor einrichten – ohne ihn lässt sich der Schalter nicht bedienen und der feste Boden bleibt gesperrt.</p>
-                <?php elseif (!$tf_fresh): ?>
-                    <p class="muted small">Zum Umschalten zuerst oben bei „Diese Anmeldung“ mit Passwort und 2FA bestätigen.</p>
-                <?php else: ?>
-                    <form method="POST" class="tf-step"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="tf_owner"><input type="hidden" name="on" value="<?php echo $tf_nologin ? '0' : '1'; ?>">
-                        <button class="btn btn-sm<?php echo $tf_nologin ? '' : ' btn-danger'; ?>"><?php echo $tf_nologin ? '2FA beim Anmelden wieder einschalten' : 'Anmeldung ohne 2FA einschalten'; ?></button></form>
-                    <p class="muted small"><?php echo $tf_nologin ? 'Einschalten der 2FA gilt sofort.' : 'Der Schutz sinkt: mit eingetragenem Freigabe-Gerät bestätigst du es zusätzlich in der Admin-App.'; ?></p>
-                <?php endif; ?>
+                <div class="panel-title"><span>// 👑 Anmeldung</span><span class="dot-ok">immer mit 2FA</span></div>
+                <p class="muted small">Die Zentrale braucht immer eine Anmeldung mit zweitem Faktor – auch für dich. Die frühere „Anmeldung ohne 2FA“ gibt es nicht mehr.</p>
+                <p class="muted small">💡 Bequem und sicher: <b>„Mit Passkey anmelden“</b> (Fingerabdruck, Gesicht oder Geräte-PIN) – das ersetzt Passwort und Code in einem Schritt und zählt als zweiter Faktor.</p>
                 <?php $tf_pk = twofa_is_owner_passkey($tf_full); $tf_nkeys = webauthn_count((int)$me['id']); ?>
                 <div class="panel-title" style="margin-top: 18px;"><span>// 🔑 Admin-Zentrale nur mit Passkey</span><?php echo $tf_pk ? '<span class="dot-ok">an</span>' : '<span class="dot-off">aus</span>'; ?></div>
                 <p class="muted small">Wenn an, öffnet sich die Admin-Zentrale nur nach einer Bestätigung mit Passkey oder Sicherheitsschlüssel mit PIN/Biometrie (z. B. Windows-Hello-PIN) – Code aus der App und Passwort allein zählen nicht. Nach <?php echo twofa_pk_idle(); ?> Minuten ohne Aktivität wird die Sitzung gesperrt (nicht abgemeldet) und mit Passkey entsperrt. Auch der feste Boden fragt dann Passkey statt Code.</p>

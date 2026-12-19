@@ -21,7 +21,7 @@ declare(strict_types=1);
  *     Einmal-Link (IDC_VIEW_TTL Sekunden, an die Sitzung gebunden, nach einem Abruf verbraucht); entschlüsselt wird nur im Speicher,
  *     Antwort mit no-store/nosniff/CSP sandbox; jeder Abruf im Protokoll.
  *  4. Entscheidung: „✅ 18+ bestätigen“ → der BESTEHENDE manuelle Weg admin_nexus_age_grant() (Besitzerin, Step-up, Geräte-Freigabe,
- *     höchstens 90 Tage, Protokolle; Nachweis-Notiz automatisch „Ausweis-Prüfung (Upload) am …“). „❌ ablehnen“ mit Grund.
+ *     höchstens NX_MANUAL_MAX_DAYS (183) Tage, Protokolle; Nachweis-Notiz automatisch „Ausweis-Prüfung (Upload) am …“). „❌ ablehnen“ mit Grund.
  *     Danach wird das Bild SOFORT gelöscht (überschreiben + unlink, Schlüssel aus der Datenbank entfernt). Ohne Entscheidung:
  *     automatisch nach IDC_KEEP_DAYS Tagen (Aufgabe „idcheck“) + Hinweis an das Konto (internes Postfach).
  *  5. Gespeichert bleibt nur: Ergebnis, Methode „ausweis_upload“, Datum, Prüferin, Ablauf (bei Ablehnung der Grund).
@@ -486,7 +486,9 @@ function idc_need_owner(?array $me, string $what, string $rid = '', bool $stepup
     if (!idc_is_owner($me)) idc_deny($me, $what, $rid);
     if (!$stepup) return;
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
-    if (!sv_stepup_ok($me)) throw new IdcError('Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).', 403);
+    if (!sv_stepup_ok($me)) throw new IdcError(twofa_admin_reason($me), 403);   // 🔐 2026-12-19: 2FA-Anmeldung statt erneuter Abfrage
+    require_once __DIR__ . '/age18acc.php';
+    if (!adult_mod_ok($me)) throw new IdcError('Dafür brauchst du das Recht „🔞 18+-Moderator“.', 403);
 }
 function idc_open_row(string $rid): array {
     $r = idc_row($rid);

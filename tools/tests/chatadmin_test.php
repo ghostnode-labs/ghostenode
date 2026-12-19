@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für den 🛠 GhostChat-Admin (inc/modules/chatadmin.php, chatadmin-gate.php, tools/chatadmin-tor.php, Karte inc/admin/matrix_card.php):
@@ -88,7 +89,7 @@ $sess = function (int $uid, array $factors = ['password', 'totp'], bool $stepup 
     $wsid = bin2hex(random_bytes(16));
     $db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsid, $uid, '127.0.0.1', 'test']);
     $_SESSION = ['auth' => ['uid' => $uid, 'sid' => $wsid, 'version' => 1, 'last' => time(), 'factors' => $factors, 'rec' => false] + ($no2fa ? ['no2fa' => 1] : [])];
-    if ($stepup) $_SESSION['sv_stepup'] = ['uid' => $uid, 'until' => time() + 300];
+    if ($stepup) test_2fa_session((int)($uid));
     current_user(true);
     return $wsid;
 };
@@ -438,7 +439,7 @@ set_setting('maintenance', '1'); [$c1] = $api('GET', '/admin-api/_synapse/admin/
 
 // ---------- Karte ----------
 require_once $root . '/inc/admin/matrix_card.php';
-$_SESSION['sv_stepup'] = ['uid' => $R, 'until' => time() + 300];
+test_2fa_session((int)($R));
 $uR = user_load($R); $uR['permissions'] = array_values(array_unique(array_merge((array)$uR['permissions'], ['system.manage'])));
 $st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test'];
 $sess($R); $html = sv_matrix_card($st, null, $uR);

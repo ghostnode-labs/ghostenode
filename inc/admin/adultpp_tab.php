@@ -52,7 +52,7 @@ function pp_h_user(int $uid): string { $u = user_load($uid); return e($u ? '@' .
 /** Felder einer Vergabe (Notiz, Ablauf, Häkchen, ggf. Passwort + 2FA) */
 function pp_h_grant_fields(array $me, string $idp): string {
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
-    $days = ''; foreach ([90, 60, 30, 14, 7] as $d) $days .= '<option value="' . $d . '"' . ($d === 30 ? ' selected' : '') . '>' . $d . ' Tage</option>';
+    $days = ''; foreach ([183, 90, 60, 30, 14, 7] as $d) $days .= '<option value="' . $d . '"' . ($d === 30 ? ' selected' : '') . '>' . $d . ' Tage</option>';
     return '<label for="' . $idp . '-note">Nachweis-Notiz (wird protokolliert, nichts Persönliches speichern)</label><input type="text" id="' . $idp . '-note" name="note" required minlength="10" maxlength="' . PP_NOTE_MAX . '" placeholder="z. B. persönlich bekannt, Gespräch am …">'
         . '<div class="pp-row"><label for="' . $idp . '-days">Ablauf (Pflicht)</label><select id="' . $idp . '-days" name="days">' . $days . '</select></div>'
         . '<label class="pp-chk"><input type="checkbox" name="confirm" value="1" required> Ich habe Person, Verified 18+ und die Regeln geprüft.</label>'

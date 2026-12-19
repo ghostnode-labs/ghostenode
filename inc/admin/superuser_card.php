@@ -71,7 +71,7 @@ function sv_su_check(string $action, string $arg, ?array $me, ?array $as): void 
     // Besitzerin, 2026-12-13: RootAdmin haben immer ALLE Rechte (auch 🔞 Darkroom, das nur sie vergibt) → ernennen = alle Rechte vergeben = nur sie
     // (oder root im Terminal). Entfernen nimmt nur Rechte und bleibt bei allen RootAdmins.
     if ($action === 'superuser_add' && !roles_is_owner($me)) throw new InvalidArgumentException(SV_SU_OWNER_ADD);
-    if (!sv_stepup_ok($me, 'rootadmin')) throw new InvalidArgumentException('Bitte zuerst mit Passwort und 2FA bestätigen (Code, Passkey oder Sicherheitsschlüssel – GhostVPN ersetzt die 2FA hier nicht; gilt 5 Minuten) – nötig für RootAdmin ernennen oder entfernen. Ohne 2FA nur als root im Terminal: ghostnode rootadmin …');
+    if (!sv_stepup_ok($me, 'rootadmin')) throw new InvalidArgumentException(twofa_admin_reason($me));
     if (!sv_su_name_ok($arg)) throw new InvalidArgumentException('Ungültiger Benutzername (3–32 Zeichen: Buchstaben, Ziffern, _ . -; nicht mit . oder - am Anfang).');
     $list = sv_su_list(); $n = sv_su_norm($arg);
     if ($action === 'superuser_add') {

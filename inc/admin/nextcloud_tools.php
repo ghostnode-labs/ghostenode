@@ -157,7 +157,7 @@ function nct_request_check(string $arg, ?array $as = null, ?array $me = null): v
     if (nct_protected_target($arg) && !sv_is_superuser($me)) throw new InvalidArgumentException('Dieses Konto ist geschützt (Notfall-Admin, Besitzerin, RootAdmin oder Administrator) – das dürfen nur RootAdmins ändern.');
     if ($as !== null) throw new InvalidArgumentException('Ändernde Nextcloud-Werkzeuge gehen nur in der Zentrale (mit Passwort + 2FA).');
     if (($why = nct_paused()) !== '') throw new InvalidArgumentException($why);
-    if (!sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst in „☁️ Nextcloud → Werkzeuge“ mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für ändernde Werkzeuge.');
+    if (!sv_stepup_ok()) throw new InvalidArgumentException(twofa_admin_reason(current_user()));
 }
 
 /** Formular → „NAME [WERT …]“ (alle Werte geprüft) */

@@ -28,7 +28,7 @@
 require_once __DIR__ . '/vrchat.php';
 require_once __DIR__ . '/nexuswarn.php';
 
-const NX_MANUAL_MAX_DAYS = 90;       // Besitzerin 2026-12-05: manuelle 18+-Freigabe höchstens 90 Tage
+const NX_MANUAL_MAX_DAYS = 183;      // Besitzerin 2026-12-05: höchstens 90 Tage; 2026-12-19: ein halbes Jahr (183 Tage) – bestehende Freigaben behalten ihr Ablaufdatum
 const NX_AGE_DAYS = 90;              // 9.4: Standard-Gültigkeit der 18+-Bestätigung (Einstellung „nexus_age_days“, 7–365)
 const NX_RECHECK_MIN = 60;           // 18+-Bestätigung auf dem Profil höchstens 1×/Minute
 const NX_CONTACT_TTL = 30 * 86400;   // peer-Abfrage: Bezug zwischen zwei Konten gilt 30 Tage

@@ -31,6 +31,13 @@
  * Faktor (Code aus der App oder Passkey/Sicherheitsschlüssel, sv_stepup, 5 Minuten) nötig – auch nach einer Anmeldung ohne 2FA. Ohne
  * eingerichteten zweiten Faktor bleiben diese Bereiche im Web gesperrt (nie still umgangen).
  *
+ * 🔐 BESITZERIN 2026-12-19 („Mache alles, was mit doppeltem 2FA zu tun hat, auf der gesamten Zentrale RAUS und mache nur so, dass der Account
+ * 2FA benötigt“): es gibt KEINE erneute Abfrage von Passwort/2FA mehr (kein sv_stepup, kein „frisch bestätigen“, kein Zeitfenster). Überall, wo
+ * früher frisch bestätigt wurde, gilt EINE Prüfung: twofa_admin_ok() = das Konto hat 2FA UND diese Anmeldung wurde mit 2FA bewiesen. Wer Rechte
+ * der Zentrale hat (twofa_admin_rights), kommt ohne 2FA-Anmeldung nur auf „2FA einrichten“ bzw. „neu anmelden“ (twofa_admin_gate) – auch die
+ * Besitzerin; der Schalter „Besitzerin-Login ohne 2FA“ (#71) ist abgeschaltet. GhostVPN ersetzt die Login-2FA nicht (#115 entfällt).
+ * Die Texte unten zum „festen Boden“/„frisch, 5 Minuten“ beschreiben den alten Stand; twofa_fresh_ok()/twofa_floor_reason() bleiben als Namen.
+ *
  * Grundsatz: „Anmeldung hatte 2FA“ ist nie mehr stillschweigend ein Ausweis – Stellen, die das brauchen, fragen twofa_session_proved()
  * (Login-Faktoren ODER eine Bestätigung in dieser Sitzung) bzw. twofa_fresh_ok() (frisch, 5 Minuten).
  */
@@ -67,15 +74,15 @@ const TWOFA_GATE_EXEMPT = ['nsfw_off', 'tf_stepup', 'sv_reauth', 'rl_stepup', 'v
  * 🧱 Fester Boden: Bereich → wo es geprüft wird. Kein Hebel senkt ihn (frisches Passwort + 2FA, sv_stepup bzw. twofa_fresh_ok()).
  * 🛡 #115 (Besitzerin 2026-12-18): als zweiter Faktor zählt hier auch das eigene GhostVPN-Gerät (Passwort bleibt) – außer beim 2FA-Hebel selbst.
  */
-const TWOFA_HARD_FLOOR = [
-    '🔞 Verified 18+ manuell vergeben (nur Besitzerin)' => 'Nexus → Konten (nx_age_grant, sv_stepup + Geräte-Freigabe; zweiter Faktor: 2FA oder eigenes GhostVPN-Gerät, Besitzerin 2026-12-18)',
-    '🔞 Darkroom-Tor und Darkroom-Anmeldung' => 'Zwei-Faktor dieser Anmeldung (Login oder Bestätigung), darkroom.php / oauth.php',
-    '🗄 phpMyAdmin / direkter Datenbank-Zugriff' => 'pma.php (frische Bestätigung; zweiter Faktor: 2FA oder eigenes GhostVPN-Gerät)',
-    '👑 RootAdmin und SuperAdmin ändern' => 'Server → RootAdmin, Rollen → SuperAdmin (sv_stepup)',
-    '📱 Admin-Geräte / Freigabe-Geräte' => 'Admin-Geräte ausstellen (sv_stepup); Freigabe-Geräte nur als root',
-    '💾 Backups herunterladen und wiederherstellen' => 'backup.php, Backup → Wiederherstellen (frische Bestätigung)',
-    '🧩 Dienste und Server-Aufträge' => 'Dienste, RootAdmin, Backup-Ziele/Cloud-Zugänge (immer sv_stepup); übrige Server-Aufträge mit „Zusatz-Bestätigung“ (server_stepup) frisch, sonst 2FA-Beweis der Anmeldung',
-    '🔐 Dieser 2FA-Hebel selbst' => 'nur die Besitzerin, frische Bestätigung mit echter 2FA (GhostVPN zählt nicht), Senken mit Geräte-Freigabe',
+const TWOFA_HARD_FLOOR = [   // Stand 2026-12-19: überall „Konto mit 2FA + Anmeldung mit 2FA“ (twofa_admin_ok) – keine erneute Abfrage
+    '🔞 Verified 18+ manuell vergeben (Besitzerin bzw. RootAdmin)' => 'Nexus → Konten (nx_age_grant): 2FA-Anmeldung, 🔞 18+-Moderator, Nachweis-Notiz, max. NX_MANUAL_MAX_DAYS (183) Tage, Panik, Protokoll',
+    '🔞 Darkroom-Tor und Darkroom-Anmeldung' => 'Zwei-Faktor dieser Anmeldung, darkroom.php / oauth.php',
+    '🗄 phpMyAdmin / direkter Datenbank-Zugriff' => 'pma.php (2FA-Anmeldung)',
+    '👑 RootAdmin und SuperAdmin ändern' => 'Server → RootAdmin, Rollen → SuperAdmin (2FA-Anmeldung)',
+    '📱 Admin-Geräte / Freigabe-Geräte' => 'Admin-Geräte ausstellen (2FA-Anmeldung); Freigabe-Geräte nur als root',
+    '💾 Backups herunterladen und wiederherstellen' => 'backup.php, Backup → Wiederherstellen (2FA-Anmeldung)',
+    '🧩 Dienste und Server-Aufträge' => 'Dienste, RootAdmin, Backup-Ziele/Cloud-Zugänge (2FA-Anmeldung)',
+    '🔐 Dieser 2FA-Hebel selbst' => 'nur die Besitzerin bzw. RootAdmin (2FA-Anmeldung)',
 ];
 
 require_once __DIR__ . '/twofa_lock.php';   // 🔒 Sperre nach Leerlauf statt Abmelden
@@ -110,8 +117,15 @@ function twofa_user_role_level(array $u): string {
     foreach ($rows as $r) { $l = twofa_role_level($r); if (TWOFA_RANK[$l] > TWOFA_RANK[$best]) $best = $l; }
     return $best;
 }
-/** Schalter der Besitzerin an? (Wert = ihre Konto-ID – wechselt die Besitzerin, gilt er nie für jemand anderen) */
+/**
+ * Schalter der Besitzerin „Anmeldung ohne 2FA“ (#71) – ABGESCHALTET (Besitzerin 2026-12-19: „nur so, dass der Account 2FA benötigt“): liefert
+ * immer false, niemand kommt ohne 2FA in die Zentrale. Die gespeicherte Einstellung bleibt unbeachtet liegen (twofa_request setzt sie nur noch aus).
+ */
 function twofa_owner_nologin(): bool {
+    return false;
+}
+/** früherer Stand des Schalters (nur Anzeige/Protokoll) */
+function twofa_owner_nologin_stored(): bool {
     $v = setting('twofa_owner_nologin', '');
     if ($v === '' || !ctype_digit($v)) return false;
     $own = auth_owner_id();
@@ -165,7 +179,22 @@ function twofa_pk_fresh(array $u, int $ttl = 120): bool {
  * $tab = gewünschter Bereich (GET), $action = POST-Aktion ('' bei GET).
  */
 function twofa_admin_gate(?array $u, string $tab, string $action): string {
-    if (!$u || empty($u['id']) || twofa_level($u) !== 'passkey') return '';
+    if (!$u || empty($u['id'])) return '';
+    // 🔐 Besitzerin 2026-12-19: Rechte der Zentrale nur mit 2FA-Anmeldung. Ohne 2FA am Konto: nur „Mein Konto“ zum Einrichten ('setup2fa');
+    // mit 2FA, aber diese Anmeldung ohne: nur Abmelden/neu anmelden ('relogin'). Der Not-Aus (discord.php) liegt nicht hinter diesem Tor.
+    $real = !empty($u['preview']) ? (user_load((int)$u['id']) ?: $u) : $u;
+    if (twofa_admin_rights($real) && !twofa_session_2fa($real)) {
+        if ($action !== '' && in_array($action, TWOFA_PK_GATE_FREE, true)) return '';
+        $full = user_load((int)$u['id']) ?: $real;
+        if (user_has_2fa($full)) return 'relogin';
+        $getOk = $tab === 'account' && !array_diff(array_keys($_GET), TWOFA_PK_SETUP_GET);
+        if ($action === '' ? $getOk : in_array($action, TWOFA_PK_SETUP_ACTIONS, true)) return '';
+        return 'setup2fa';
+    }
+    // 🛡 GhostVPN-Pflicht (Besitzerin 2026-12-19: Standard aus; an bei Lockdown/Pflicht-Modus für alle ab Admin oder als Pflicht einer Rolle):
+    // Zentrale nur über das eigene GhostVPN-Gerät – nur Abmelden geht (inc/modules/ghostvpn.php vpn_wall_blocks)
+    if (function_exists('vpn_wall_blocks') && vpn_wall_blocks($real)) return $action !== '' && in_array($action, TWOFA_PK_GATE_FREE, true) ? '' : 'vpn';
+    if (twofa_level($u) !== 'passkey') return '';
     if ($action !== '' && in_array($action, TWOFA_PK_GATE_FREE, true)) return '';
     if (webauthn_count((int)$u['id']) === 0) {   // kein Aussperren: nur das eigene Konto, um einen Passkey einzurichten
         // GET: nur die Ansicht „Mein Konto“ – keine Neben-Ausgänge derselben Seite (Prozessliste, Ausweis-/Video-Bilder, CSV-Export …)
@@ -183,9 +212,41 @@ function twofa_login_factors(array $u, string $via = 'password'): int {
     if ($via === 'password' && twofa_is_owner_nologin($u)) return 0;
     return sec_required($u);
 }
-/** muss das Konto einen zweiten Faktor haben? (Rolle „login“; die Besitzerin mit Schalter auch – sonst wäre der feste Boden zu) */
+/** muss das Konto einen zweiten Faktor haben? (Rolle „login“, Stufe „passkey“; seit 2026-12-19 jede Person mit Rechten der Zentrale) */
 function twofa_must_have(array $u): bool {
-    return TWOFA_RANK[twofa_user_role_level($u)] >= TWOFA_RANK['login'] || twofa_is_owner_passkey($u);
+    return TWOFA_RANK[twofa_user_role_level($u)] >= TWOFA_RANK['login'] || twofa_is_owner_passkey($u) || twofa_admin_rights($u);
+}
+/**
+ * Hat das Konto Rechte der Zentrale? (Besitzerin 2026-12-19: wer in die Verwaltung kommt, braucht 2FA beim Anmelden) – „Zentrale öffnen“
+ * (admin.access), RootAdmin (Server-Liste) oder die Besitzerin. Echte Rechte (nie „Ansicht als Rolle“). Fehler → ja (fail closed).
+ */
+function twofa_admin_rights(array $u): bool {
+    $uid = (int)($u['id'] ?? 0);
+    if ($uid <= 0) return false;
+    try {
+        if ($uid === auth_owner_id()) return true;
+        $perms = !empty($u['preview']) || !isset($u['permissions']) ? roles_user_permissions($uid) : (array)$u['permissions'];
+        if (in_array('admin.access', $perms, true)) return true;
+        $row = !empty($u['preview']) || !isset($u['username']) ? user_load($uid) : $u;
+        return $row !== null && roles_is_superuser(['id' => $uid, 'username' => (string)($row['username'] ?? '')], true);
+    } catch (Throwable $e) { return true; }
+}
+/**
+ * EINE Prüfung statt erneuter Abfragen (Besitzerin 2026-12-19): Konto hat 2FA (App-Code, Passkey oder Sicherheitsschlüssel) UND diese
+ * Anmeldung wurde mit 2FA bewiesen (Faktoren der Anmeldung, twofa_session_proved). Gilt auch während „Ansicht als Rolle“ (die Vorschau-Rechte
+ * begrenzen dann) – twofa_admin_ok() schließt die Vorschau aus.
+ */
+function twofa_session_2fa(?array $u): bool {
+    if (!$u || empty($u['id']) || session_status() !== PHP_SESSION_ACTIVE) return false;
+    if ((int)($_SESSION['auth']['uid'] ?? 0) !== (int)$u['id']) return false;
+    if (!twofa_session_proved($u)) return false;
+    if (array_key_exists('totp_secret', $u)) return (string)$u['totp_secret'] !== '' || webauthn_count((int)$u['id']) > 0;
+    $st = site_db()->prepare('SELECT totp_secret FROM users WHERE id = ?'); $st->execute([(int)$u['id']]); $t = $st->fetchColumn(); $st->closeCursor();
+    return ($t !== false && (string)$t !== '') || webauthn_count((int)$u['id']) > 0;
+}
+/** Aktion der Zentrale erlaubt? (2FA-Anmeldung, keine Vorschau) – ersetzt sv_stepup_ok/twofa_fresh_ok (ohne Zeitfenster, ohne Passwort-Abfrage) */
+function twofa_admin_ok(?array $u): bool {
+    return $u !== null && empty($u['preview']) && twofa_session_2fa($u) && !(function_exists('vpn_wall_blocks') && vpn_wall_blocks($u));   // 🛡 GhostVPN-Pflicht, falls an
 }
 
 // ---------------------------------------------------------------- Rechte-Liste
@@ -232,7 +293,7 @@ const TWOFA_NO2FA_FREE = ['logout', 'preview_end', 'sitetheme', 'look', 'seen', 
 function twofa_no2fa_reason(?array $u, string $action = ''): string {
     if (!$u || empty($u['id']) || !twofa_session_unproved($u)) return '';
     if (in_array($action, TWOFA_NO2FA_FREE, true) || in_array($action, TWOFA_GATE_EXEMPT, true)) return '';
-    return 'Diese Anmeldung lief ohne zweiten Faktor. Bitte unter „Mein Konto → Diese Anmeldung“ mit Passwort und 2FA bestätigen (oder mit Passkey anmelden) – danach geht es weiter.';
+    return 'Diese Anmeldung lief ohne zweiten Faktor – bitte abmelden und mit 2FA neu anmelden.';
 }
 /** bestätigte Faktoren in die Anmeldung übernehmen (nach Passwort + 2FA bzw. Passkey) */
 function twofa_session_mark(array $u, array $types): void {
@@ -248,20 +309,24 @@ function twofa_session_mark(array $u, array $types): void {
  * 'vpn'), Entscheidung in vpn_2fa_session_ok() (inc/modules/ghostvpn.php). Ohne das Modul: nie (fail closed).
  */
 function twofa_fresh_ok(?array $u, string|bool $scope = ''): bool {
-    if (!$u || empty($u['id']) || !empty($u['preview']) || session_status() !== PHP_SESSION_ACTIVE) return false;
-    $s = $_SESSION['sv_stepup'] ?? null;
-    if (!(is_array($s) && (int)($s['uid'] ?? 0) === (int)$u['id'] && (int)($s['until'] ?? 0) > time())) return false;
-    if ((string)($s['kind'] ?? 'mfa') !== 'vpn') return true;
-    return function_exists('vpn_2fa_session_ok') && vpn_2fa_session_ok($u, $s, $scope);
+    return twofa_admin_ok($u);   // 2026-12-19: keine frische Bestätigung mehr – 2FA-Anmeldung genügt ($scope ohne Wirkung)
 }
 /** fester Boden: '' = frisch bestätigt, sonst deutscher Grund (ohne 2FA: einrichten; sonst: bestätigen) */
 function twofa_floor_reason(?array $u, string|bool $scope = ''): string {
     if (!$u || empty($u['id'])) return 'Bitte anmelden.';
     if (!empty($u['preview'])) return 'Nicht während „Ansicht als Rolle“.';
-    if (twofa_fresh_ok($u, $scope)) return '';
+    if (twofa_admin_ok($u)) return '';
+    return twofa_admin_reason($u);
+}
+
+/** Grund, warum twofa_admin_ok() nein sagt (deutsch) */
+function twofa_admin_reason(?array $u): string {
+    if (!$u || empty($u['id'])) return 'Bitte anmelden.';
+    if (!empty($u['preview'])) return 'Nicht während „Ansicht als Rolle“.';
     $full = user_load((int)$u['id']);
-    if (!$full || !user_has_2fa($full)) return 'Das geht nur mit Zwei-Faktor-Anmeldung – richte sie unter „Mein Konto → Zwei-Faktor“ ein (Authenticator-App, Passkey oder Sicherheitsschlüssel).';
-    return 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten) – das verlangt der feste Boden immer, auch nach einer Anmeldung ohne 2FA.';
+    if (!$full || !user_has_2fa($full)) return 'Das geht nur mit Zwei-Faktor-Anmeldung – richte sie unter „Mein Konto → Zwei-Faktor“ ein (Authenticator-App, Passkey oder Sicherheitsschlüssel) und melde dich neu an.';
+    if (twofa_session_2fa($u) && function_exists('vpn_wall_blocks') && vpn_wall_blocks($u)) return vpn_wall_reason($u);
+    return 'Diese Anmeldung lief ohne zweiten Faktor – bitte abmelden und mit 2FA neu anmelden.';
 }
 
 /** Braucht eine Änderung mit diesem Recht eine 2FA-bewiesene Anmeldung? */
@@ -292,7 +357,7 @@ function twofa_guard(?array $u, ?string $perm, string $action = ''): string {
     if (twofa_session_proved($u)) return '';
     $full = user_load((int)$u['id']) ?: $u;
     if (!user_has_2fa($full)) return 'Dafür braucht dein Konto eine Zwei-Faktor-Anmeldung (Authenticator-App, Passkey oder Sicherheitsschlüssel) – unter „Mein Konto → Zwei-Faktor“ einrichten.';
-    return 'Diese Anmeldung lief ohne zweiten Faktor. Bitte unter „Mein Konto“ mit Passwort und 2FA bestätigen (oder mit Passkey anmelden) – danach geht es weiter.';
+    return 'Diese Anmeldung lief ohne zweiten Faktor – bitte abmelden und mit 2FA neu anmelden.';
 }
 
 // ---------------------------------------------------------------- Ändern (nur die Besitzerin)
@@ -366,19 +431,20 @@ function twofa_request(?array $me, string $arg): string {
     if (!$me || empty($me['id'])) throw new InvalidArgumentException('Bitte anmelden.');
     $deny = function (string $why) use ($me, $arg) { audit('2FA-Hebel: Änderung abgelehnt', mb_substr($arg, 0, 120) . ' – ' . $why, 'security', $me); throw new InvalidArgumentException($why); };
     if (!empty($me['preview'])) $deny('Nicht während „Ansicht als Rolle“.');
-    if (!roles_is_owner($me)) $deny('Den 2FA-Hebel stellt nur die Besitzerin – auch RootAdmin und Admins nicht.');
+    if (!roles_is_owner($me)) $deny('Den 2FA-Hebel stellt nur die Besitzerin bzw. RootAdmin (eigene 2FA-Anmeldung) – Admins nicht.');
     $c = twofa_arg_parse($arg);
     if (!$c) $deny('Ungültige Angabe.');
+    if ($c['kind'] === 'besitzerin' && $c['on']) $deny('Die Anmeldung ohne 2FA gibt es nicht mehr (Besitzerin 2026-12-19: die Zentrale braucht immer eine 2FA-Anmeldung).');
     if ($c['kind'] === 'rolle' && !role_row($c['rid'])) $deny('Rolle nicht gefunden.');
     if (!twofa_fresh_ok($me, '2fa')) $deny(twofa_floor_reason($me, '2fa'));   // 🛡 Ausnahme: 2FA-Hebel nur mit echter 2FA (GhostVPN zählt nicht)
     // kein Aussperren: „nur Passkey“ für sich selbst (oder eine eigene Rolle) nur mit mindestens einem eingetragenen Passkey/Schlüssel
     $pkOn = ($c['kind'] === 'ownpk' && $c['on']) || ($c['kind'] === 'rolle' && $c['mode'] === 'passkey' && in_array($c['rid'], array_map(fn($r) => (int)$r['id'], roles_user_rows((int)$me['id'])), true));
     if ($pkOn && webauthn_count((int)$me['id']) === 0) $deny('„Nur Passkey“ geht erst mit mindestens einem eingetragenen Passkey oder Sicherheitsschlüssel (Mein Konto → Passkeys) – besser zwei, sonst sperrst du dich aus.');
-    if (!twofa_change_lowers($c)) return twofa_apply($c, $me, 'Zentrale (Besitzerin, Passwort + 2FA)');
+    if (!twofa_change_lowers($c)) return twofa_apply($c, $me, 'Zentrale (' . (roles_is_real_owner($me) ? 'Besitzerin' : 'RootAdmin') . ', 2FA-Anmeldung)');
     if (!function_exists('fg_approvers')) require_once APP_ROOT . '/inc/modules/freigabe.php';
-    $ap = fg_approvers();
+    $ap = fg_approvers_for($me);   // 👑 RootAdmin-Sitzung: ohne Geräte-Freigabe (Hauptregel 2026-12-19)
     if ($ap['state'] === 'fehler') $deny('Die Liste der Freigabe-Geräte ist fehlerhaft – Schutz senken geht gerade nicht (als root prüfen: ghostnode freigabe geraet).');
-    if ($ap['state'] !== 'an') return twofa_apply($c, $me, 'Zentrale (Besitzerin, Passwort + 2FA, kein Freigabe-Gerät eingetragen)');
+    if ($ap['state'] !== 'an') return twofa_apply($c, $me, 'Zentrale (' . (roles_is_real_owner($me) ? 'Besitzerin' : 'RootAdmin') . ', 2FA-Anmeldung' . (!empty($ap['root']) ? ', RootAdmin ohne Geräte-Freigabe' : ', kein Freigabe-Gerät eingetragen') . ')');
     $r = fg_create($me, TWOFA_FG_ACTION, $arg, true);
     if (!empty($r['existing'])) return 'Diese Änderung wartet schon auf deine Freigabe in der Admin-App (bis ' . date('H:i', (int)$r['expires']) . ').';
     audit('2FA-Hebel: Senken angefragt', twofa_change_label($c) . ' – wartet auf die Geräte-Freigabe der Besitzerin (Anfrage ' . $r['rid'] . ')', 'security', $me);

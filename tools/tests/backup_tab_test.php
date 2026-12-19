@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → 💾 Backup (inc/admin/backup_tab.php + Cloud-Aufträge in server_tab.php/cloud_card.php).
@@ -135,12 +136,12 @@ t(bk_can_act()[0] && sv_needs_code('backup') && str_contains(bk_otp_field('backu
 t(throws(fn() => admin_bk_post('bk_do', ['do' => 'backup']), '/Server-Code/') && !$reqs(), 'normaler Admin ohne Code: kein Auftrag');
 admin_bk_post('bk_do', ['do' => 'backup', 'otp' => '654321']);
 t(($reqs()[0]['otp'] ?? '') === '654321' && ($reqs()[0]['action'] ?? '') === 'backup', 'normaler Admin mit Code: Auftrag mit Code an den Agent'); $clear();
-$_SESSION['sv_stepup'] = ['uid' => (int)$SYS, 'until' => time() + 300];
+test_2fa_session((int)((int)$SYS));
 t(throws(fn() => admin_bk_post('bk_cloud_wipe', ['confirm' => 'LÖSCHEN', 'otp' => '123456']), '/nur RootAdmins/') && throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'x2', 'host' => 'u2.example', 'user' => 'u2', 'otp' => '123456']), '/nur RootAdmins/')
   && throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3', 'zugang' => '1', 'otp' => '123456']), '/nur RootAdmins/') && throws(fn() => sv_request('cloud_wipe', 'alle', '123456'), '/nur RootAdmins/') && !$reqs(),
   'normaler Admin: Zugänge anlegen/löschen auch mit Code und Bestätigung nie');
 t(!str_contains(bk_cloud_card($good, $now), 'bk_cloud_wipe') && !str_contains(bk_cloud_card($good, $now), 'name="zugang"') && !str_contains(bk_cloud_add_card($good), 'name="host"'), 'normaler Admin: kein Formular für Zugänge');
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 $writeStatus($good);
 
 $own_u = $login($OWN);
@@ -232,7 +233,7 @@ t($m[1] === ['xl', 'm', 'm'] && str_contains($v, 'GhostNode-Root-Server') && !st
 // ---------- 💾 Erweiterungen: Plan, Prüfung, Ziele anlegen/bearbeiten/entfernen, S3-Umschlag, Liste, Warnungen, Wächter
 $login($OWN); $clear();
 $OWNU = current_user();
-$stepup = function (bool $on) use ($OWNU) { if ($on) $_SESSION['sv_stepup'] = ['uid' => (int)$OWNU['id'], 'until' => time() + 300]; else unset($_SESSION['sv_stepup']); };
+$stepup = function (bool $on) use ($OWNU) { if ($on) test_2fa_session((int)(int)$OWNU['id']); else test_2fa_off(); };
 $stepup(false);
 $priv = openssl_pkey_new(['private_key_bits' => 3072, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
 $pub = openssl_pkey_get_details($priv)['key'];

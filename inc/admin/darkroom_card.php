@@ -34,16 +34,13 @@ function admin_darkroom_strip_post(?array $me, array $in): string {
             throw new InvalidArgumentException('Einschalten darf nur die Besitzerin.');
         }
         if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
-        if (!sv_stepup_ok($me)) {
-            if (trim((string)($in['password'] ?? '')) === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen.');
-            sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));
-        }
+        try { require_once __DIR__ . '/../modules/age18acc.php'; adult_stepup_require($me, $in, '🔞 GhostStrip einschalten'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }   // 🔐 2026-12-19: 2FA-Anmeldung + 🔞 18+-Moderator statt erneuter Abfrage
     }
     if (!function_exists('fg_create')) require_once __DIR__ . '/../modules/freigabe.php';
     if (!$on) fg_dr_cancel($me, FG_STRIP_ACTION, $what, $label . ' ausgeschaltet');   // Schutz steigt → offene Anfragen verfallen
     if (setting($key, '0') === ($on ? '1' : '0')) return $label . ' ist schon ' . ($on ? 'an' : 'aus') . '.';
     if ($on) {
-        $ap = fg_approvers();
+        $ap = fg_approvers_for($me);   // 👑 RootAdmin-Sitzung: ohne Geräte-Freigabe (Hauptregel 2026-12-19)
         if ($ap['state'] === 'fehler') {
             audit('GhostStrip: Einschalten abgelehnt', $label . ' – Liste der Freigabe-Geräte fehlerhaft', 'security', $me);
             throw new InvalidArgumentException('Die Liste der Freigabe-Geräte ist fehlerhaft – Schutz senken geht gerade nicht (als root prüfen: ghostnode freigabe geraet).');
@@ -105,15 +102,16 @@ function admin_darkroom_sperre_post(?array $me, array $in): string {
     }
     if (!in_array($mode, DR_SPERREN, true)) throw new InvalidArgumentException('Sperre: nur „hart“ oder „weich“.');
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
-    if (!sv_stepup_ok($me)) {
-        if (trim((string)($in['password'] ?? '')) === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen.');
-        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));   // wirft bei Fehler (protokolliert, bremst)
-    }
+    try { require_once __DIR__ . '/../modules/age18acc.php'; adult_stepup_require($me, $in, 'die Darkroom-Sperre'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }   // 🔐 2026-12-19: 2FA-Anmeldung + 🔞 18+-Moderator statt erneuter Abfrage
     if (!function_exists('fg_create')) require_once __DIR__ . '/../modules/freigabe.php';
     $old = dr_sperre();
     if ($mode === 'weich') {   // Schutz sinkt → nur mit Geräte-Freigabe der Besitzerin (fg_decide → fg_dr_apply schaltet)
         if ($old === 'weich') return 'Sperre ist schon „weich“.';
-        $ap = fg_approvers();
+        $ap = fg_approvers_for($me);
+        if (!empty($ap['root'])) {   // 👑 Hauptregel 2026-12-19: RootAdmin (eigene 2FA-Sitzung) schaltet direkt, protokolliert
+            dr_sperre_set('weich', $me, 'Zentrale (RootAdmin, ohne Geräte-Freigabe)');
+            return 'Sperre „weich“: wer durchs Tor kommt, braucht das Recht „🔞 Darkroom“ nicht mehr (Verified 18+ bleibt Pflicht).';
+        }
         if ($ap['state'] !== 'an') {
             audit('Darkroom: Sperre weich abgelehnt', 'ohne Geräte-Freigabe nicht möglich (' . ($ap['state'] === 'fehler' ? 'Liste der Freigabe-Geräte fehlerhaft' : 'kein Freigabe-Gerät eingetragen') . ')', 'security', $me);
             throw new InvalidArgumentException('Sperre „weich“ senkt den Schutz und braucht die Freigabe auf deinem Gerät (Admin-App) – auf diesem Server ist '
@@ -199,22 +197,9 @@ function admin_chat18_post(?array $me, array $in): string {
     }
     if (!in_array($op, ['space', 'raum', 'freigeben'], true)) throw new InvalidArgumentException('Unbekannte Aktion.');
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
-    if ($op === 'freigeben') {
-        // 🛡 #115 (Besitzerin 2026-12-18): Sperre nach Not-Aus aufheben – NUR die Besitzerin und NUR über ihr eigenes GhostVPN-Gerät, dann ohne
-        // weitere Abfrage (kein Passwort/Code). Ohne eigenes Gerät: abgelehnt (auch mit Passwort + 2FA). Weiter gelten: Not-Aus der Webseite noch an
-        // → abgelehnt; mit eingetragenem Freigabe-Gerät nur über die Geräte-Freigabe (Liste kaputt → abgelehnt) – ch18_release_request.
-        $peer = function_exists('vpn_is_owner') && vpn_is_owner($me) ? vpn_2fa_peer($me, 'ch18') : null;
-        if ($peer === null) {
-            audit('🔞 GhostStrip Chat: Freigabe abgelehnt', 'nicht über das eigene GhostVPN-Gerät der Besitzerin', 'security', $me);
-            throw new InvalidArgumentException('Die 🔞-Räume gibst du nach einem Not-Aus nur über dein eigenes GhostVPN-Gerät wieder frei – verbinde es und lade die Seite neu.');
-        }
-        vpn_2fa_audit($me, $peer, '🔞 GhostStrip Chat: Räume nach Not-Aus freigeben (Besitzerin, ohne weitere Abfrage)');
-        return ch18_release_request($me);
-    }
-    if (!sv_stepup_ok($me)) {
-        if (trim((string)($in['password'] ?? '')) === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen.');
-        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));
-    }
+    // 🔐 Besitzerin 2026-12-19: keine erneute Abfrage (auch kein GhostVPN-Gerät mehr für „freigeben“) – 2FA-Anmeldung + 🔞 18+-Moderator
+    try { require_once __DIR__ . '/../modules/age18acc.php'; adult_stepup_require($me, $in, 'die 🔞-Räume'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
+    if ($op === 'freigeben') return ch18_release_request($me);   // Not-Aus der Webseite noch an → abgelehnt; Geräte-Freigabe nur für Nicht-RootAdmin
     if (ch18_locked()) throw new InvalidArgumentException('Die 🔞-Räume sind nach einem Not-Aus gesperrt – erst freigeben.');
     if ($op === 'space') return ch18_space_wish($me) ? 'Space angefragt – das System-Konto legt ihn innerhalb einer Minute an.' : 'Der Space ist schon angelegt bzw. angefragt.';
     ch18_room_wish($me, (string)($in['name'] ?? ''));

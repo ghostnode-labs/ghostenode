@@ -28,7 +28,7 @@ function acc18_now(): int { return (int)($GLOBALS['__acc18_now'] ?? time()); }  
 function acc18_is_owner(?array $u): bool {
     if (!$u || !empty($u['preview']) || empty($u['id']) || empty($u['active'])) return false;   // wie nx_age_is_owner: „active“ muss gesetzt sein
     $o = function_exists('roles_owner_id') ? roles_owner_id() : (int)(auth_account()['id'] ?? 0);
-    return $o > 0 && (int)$u['id'] === $o;
+    return ($o > 0 && (int)$u['id'] === $o) || (function_exists('roles_root_session') && roles_root_session($u));   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
 }
 function acc18_log(string $action, array $o): void {
     try { require_once __DIR__ . '/../core/logs.php'; log_record_nsfw($action, $o); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
@@ -128,20 +128,33 @@ function acc18_self_state(int $uid): ?array {
 }
 
 /**
- * EINE zentrale Step-up-Prüfung für alle 18+-Vergaben der Besitzerin (Verified 18+ am Nexus- und am Webseiten-Konto, 18++).
- * Frische Bestätigung (sv_stepup_ok, 5 Minuten) oder hier Passwort + zweiter Faktor (sv_stepup: protokolliert, bremst).
- * 🛡 Zweiter Faktor (Besitzerin 2026-12-18): echte 2FA (Code, Passkey, Sicherheitsschlüssel) ODER die Anfrage kommt über ihr EIGENES, an ihr
- * Konto gebundenes GhostVPN-Gerät (inc/modules/ghostvpn.php, vpn_own_peer – Besitz des Geräteschlüssels). Das Passwort bleibt immer Pflicht.
- * Seit #115 gilt das im ganzen Admin (vpn_2fa_peer); Ausnahmen (2FA-Einstellungen, GhostVPN senken) prüfen sv_stepup_ok($u, '2fa'|'vpn').
- * $what: Text für die Meldung („eine manuelle 18+-Freigabe“, „18++“). Wirft Acc18Error.
+ * 🔞 18+-Moderator wirksam? (Recht adult.moderate, Besitzerin 2026-12-19) – nur mit EIGENEM gültigem Verified 18+ (v18_valid_uid: automatisch über
+ * VRChat/Nexus ODER manuell durch die Besitzerin, solange nicht abgelaufen/widerrufen, kein Bann, kein Dienst-Konto) und ohne Not-Aus. Läuft die
+ * manuelle Freigabe ab, wirkt das Recht sofort nicht mehr. Die Besitzerin und RootAdmin in eigener 2FA-Sitzung (roles_is_owner, Hauptregel
+ * „RootAdmin = keine Limits“) immer. Nie in „Ansicht als Rolle“. Fehler → nein.
+ */
+function adult_mod_ok(?array $u): bool {
+    try {
+        if (!$u || empty($u['id']) || !empty($u['preview'])) return false;
+        if (roles_is_owner($u)) return true;
+        $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']);
+        if (!in_array('adult.moderate', $perms, true)) return false;
+        if (nx_panic_on()) return false;
+        return v18_valid_uid((int)$u['id']);
+    } catch (Throwable $e) { return false; }
+}
+/**
+ * EINE Prüfung für alle 18+-Verwaltungsaktionen der Zentrale (Verified 18+ am Nexus- und am Webseiten-Konto, 18++, 🔞-Regeln, Darkroom, 🔞-Räume,
+ * Ausweis-Prüfung). Seit 2026-12-19 (Besitzerin): KEINE erneute Passwort/2FA-Abfrage mehr – stattdessen 2FA-Anmeldung (sv_stepup_ok) UND
+ * wirksamer 🔞 18+-Moderator (adult_mod_ok). Abgelehnt → 18+-Protokoll + Acc18Error. $in bleibt als Parameter (ältere Aufrufer), wird nicht gelesen.
  */
 function adult_stepup_require(array $me, array $in, string $what): void {
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
-    if (sv_stepup_ok($me)) return;   // auch eine Bestätigung über das eigene GhostVPN-Gerät (gilt nur, solange die Anfrage noch darüber kommt)
-    $vpn = function_exists('vpn_counts_as_2fa') && vpn_counts_as_2fa($me, 'age18');
-    if ((string)($in['password'] ?? '') === '') throw new Acc18Error($vpn ? 'Bitte mit deinem Passwort bestätigen (GhostVPN-Gerät erkannt) – nötig für ' . $what . '.' : 'Bitte mit Passwort und 2FA bestätigen – nötig für ' . $what . '.');
-    try { sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']), 'age18'); }   // ohne Code: zählt das eigene GhostVPN-Gerät
-    catch (InvalidArgumentException $e) { throw new Acc18Error($e->getMessage()); }
+    if (!sv_stepup_ok($me)) throw new Acc18Error(twofa_admin_reason($me));
+    if (!adult_mod_ok($me)) {
+        acc18_log('18+-Verwaltung abgelehnt (kein 18+-Moderator)', ['actor_id' => (int)($me['id'] ?? 0) ?: null, 'actor' => (string)($me['username'] ?? '?'), 'detail' => $what, 'level' => 'warn', 'result' => 'abgelehnt']);
+        throw new Acc18Error('Dafür brauchst du das Recht „🔞 18+-Moderator“ (vergibt nur RootAdmin) und selbst ein gültiges Verified 18+ – nötig für ' . $what . '.');
+    }
 }
 
 /** Namen von Dienst-/System-Konten, die nie Verified 18+ bekommen (zusätzlich zum Kennzeichen, „bot“ im Namen und Konten ohne Passwort) */
@@ -205,9 +218,9 @@ function acc18_grant(?array $me, array $in, ?int $now = null): string {
     try { [$note, $days] = nx_age_manual_input($in); } catch (NxError $e) { throw new Acc18Error($e->getMessage()); }
     $u = acc18_target($uid);
     adult_stepup_require($me, $in, 'eine manuelle 18+-Freigabe');
-    $by = 'Besitzerin (' . user_label($me) . ')';
+    $by = (roles_is_real_owner($me) ? 'Besitzerin' : 'RootAdmin') . ' (' . user_label($me) . ')';
     if (!function_exists('fg_approvers')) require_once __DIR__ . '/freigabe.php';
-    $ap = fg_approvers();
+    $ap = fg_approvers_for($me);   // 👑 RootAdmin-Sitzung: ohne Geräte-Freigabe (Hauptregel 2026-12-19)
     if ($ap['state'] === 'fehler') {
         acc18_refuse($me, $uid, 'Liste der Freigabe-Geräte auf dem Server fehlerhaft');
         throw new Acc18Error('Die Liste der Freigabe-Geräte auf dem Server ist fehlerhaft – manuelle 18+-Freigaben sind gesperrt, bis root sie repariert.');

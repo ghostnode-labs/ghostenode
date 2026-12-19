@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests: Verified 18+ manuell am Webseiten-Konto OHNE Nexus/VRChat (inc/modules/age18acc.php) – EINE 18+-Quelle (botsso_verified18 → v18_allowed).
@@ -68,15 +69,17 @@ t(in_array($K, $cids, true) && !in_array($B, $cids, true) && !in_array($B2, $cid
 
 // ---------- nur die Besitzerin ----------
 $ref = $ev('Konto: 18+ manuell vergeben abgelehnt');
-$_SESSION['sv_stepup'] = ['uid' => $A2, 'until' => time() + 300];
+test_2fa_session((int)($A2));
 t(throws(fn() => acc18_grant($uA2, ['uid' => $K] + $ok), '/Nur die Besitzerin/') && !acc18_row($K), 'Admin (mit Step-up) → abgelehnt');
-$_SESSION['sv_stepup'] = ['uid' => $S, 'until' => time() + 300];
-t(throws(fn() => acc18_grant($uS, ['uid' => $K] + $ok), '/Nur die Besitzerin/') && !acc18_row($K), 'RootAdmin → abgelehnt');
+test_2fa_session((int)($O));   // RootAdmin ohne eigene Sitzung (Bot/API/Admin-App)
+t(throws(fn() => acc18_grant($uS, ['uid' => $K] + $ok), '/Nur die Besitzerin/') && !acc18_row($K), 'RootAdmin ohne eigene 2FA-Sitzung → abgelehnt');
+test_2fa_session((int)($S));
+t(acc18_is_owner($uS) && nx_age_is_owner($uS) && rz_is_owner($uS) && adult_mod_ok($uS), '👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin');
 t(throws(fn() => acc18_grant($uO + ['preview' => ['role' => 'x']], ['uid' => $K] + $ok), '/Nur die Besitzerin/'), 'Besitzerin in „Ansicht als Rolle“ → abgelehnt');
 t(throws(fn() => acc18_grant(null, ['uid' => $K] + $ok), '/Nur die Besitzerin/'), 'ohne Anmeldung (Bot/API) → abgelehnt');
 auth_start_session($uA2); current_user(true);
 t(throws(fn() => admin_nexus_post('nx_age_grant_acc', ['uid' => $K] + $ok), '/Nur die Besitzerin/') && !acc18_row($K), 'Zentrale-Aktion als Admin → abgelehnt');
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 t($ev('Konto: 18+ manuell vergeben abgelehnt') - $ref === 5, 'abgelehnte Versuche im 18+-Protokoll');
 $routes = '';
 foreach (['botapi.php', 'inc/modules/botapi.php', 'adminapi.php', 'api.php', 'inc/modules/webapi.php', 'client.php', 'nexusacct.php'] as $f) $routes .= (string)@file_get_contents(__DIR__ . '/../../' . $f);
@@ -86,14 +89,15 @@ $uSys = $uA2; $uSys['permissions'][] = 'system.manage';
 t(throws(fn() => fg_request($uSys, 'age_grant_acc', 'u' . $K . ' 30 0123456789abcdef')), 'age_grant_acc ist kein Server-Auftrag');
 
 // ---------- Besitzerin: Step-up, Pflichtfelder, 90 Tage, Bots ----------
-auth_start_session($uO); current_user(true);
-t(throws(fn() => acc18_grant($uO, ['uid' => $K] + $ok), '/Passwort und 2FA/') && !acc18_row($K), 'ohne Passwort + 2FA → abgelehnt');
-foreach ([['days' => '91'], ['days' => '0'], ['days' => 'x'], ['note' => 'kurz'], ['confirm' => '']] as $bad)
+auth_start_session($uO); current_user(true); test_2fa_off();
+t(throws(fn() => acc18_grant($uO, ['uid' => $K] + $ok), '/ohne zweiten Faktor/') && !acc18_row($K), 'ohne 2FA-Anmeldung → abgelehnt');
+test_2fa_session($O);
+foreach ([['days' => '184'], ['days' => '0'], ['days' => 'x'], ['note' => 'kurz'], ['confirm' => '']] as $bad)
     t(throws(fn() => acc18_grant($uO, ['uid' => $K] + $bad + $ok)) && !acc18_row($K), 'Pflichtfelder/Grenze: ' . json_encode($bad) . ' → abgelehnt');
 t(throws(fn() => acc18_grant($uO, ['uid' => $O] + $ok), '/braucht keine/'), 'Besitzerin selbst → nicht nötig');
-$m = acc18_grant($uO, ['uid' => $K, 'password' => $PW, 'code' => totp_code($SECRET, intdiv(time(), 30))] + $ok);
+$m = acc18_grant($uO, ['uid' => $K] + $ok);   // 2026-12-19: keine Passwort-/Code-Felder mehr
 $r = acc18_row($K);
-t(strpos($m, 'freigegeben bis') !== false && $r['status'] === 'aktiv' && (int)$r['valid_until'] <= time() + 30 * 86400 + 5 && (int)$r['nsfw_on'] === 0 && strpos($r['granted_by'], 'Besitzerin') === 0 && sv_stepup_ok($uO), 'Besitzerin mit Passwort + 2FA → eingetragen (NSFW aus)');
+t(strpos($m, 'freigegeben bis') !== false && $r['status'] === 'aktiv' && (int)$r['valid_until'] <= time() + 30 * 86400 + 5 && (int)$r['nsfw_on'] === 0 && strpos($r['granted_by'], 'Besitzerin') === 0 && sv_stepup_ok($uO), 'Besitzerin mit 2FA-Anmeldung → eingetragen (NSFW aus)');
 t(throws(fn() => acc18_grant($uO, ['uid' => $B] + $ok), '/nie Verified/') && throws(fn() => acc18_grant($uO, ['uid' => $B2] + $ok), '/nie Verified/') && !acc18_row($B) && !acc18_row($B2), 'Bot-/Dienst-Konto: serverseitig nie Verified 18+ (auch mit frischer Bestätigung)');
 t($ev('Konto: 18+ manuell vergeben (Besitzerin)') === 1 && (int)$one('SELECT COUNT(*) FROM audit_log WHERE detail LIKE ?', ['%' . $ok['note'] . '%']) === 0, 'Protokoll nur 18+-markiert');
 t(v18_valid_uid($K) && !botsso_verified18($uK()), 'gültig, aber NSFW aus → 18+-Inhalte noch zu');
@@ -114,7 +118,7 @@ set_setting('discord_nsfw_off', '');
 t(v18_admin_label($K) === 'Verified 18+ (* bis ' . date('d.m.Y', (int)$r['valid_until']) . ')', 'Zentrale: „Verified 18+ (* bis …)“');
 $card = me_age_card($K, ['linked' => false], 'age');
 t(strpos($card, '✔ Verified 18+') !== false && strpos($card, '(*') === false && strpos($card, 'manuell') === false, 'Mein Bereich: wie normales Verified 18+ (kein Stern, kein „manuell“)');
-$_GET = ['age_grant_user' => (string)$L]; $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300];
+$_GET = ['age_grant_user' => (string)$L]; test_2fa_session((int)($O));
 ob_start(); admin_nexus_view('nx_accounts'); $h = ob_get_clean();
 t(strpos($h, 'nx_age_grant_acc') !== false && strpos($h, 'Verified 18+ (* bis') !== false, 'Zentrale (Besitzerin): Formular für Konto ohne Nexus + Liste mit Stern');
 $_GET = ['tab' => 'roles', 'role' => (string)$v18role['id'], 'rt' => 'members'];
@@ -138,7 +142,7 @@ roles_sync_managed($K);
 t(!$hasRole($K), 'Rolle „verified18“ nach Ablauf entzogen');
 
 // ---------- Neu vergeben, Entzug ----------
-$_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300];
+test_2fa_session((int)($O));
 acc18_grant($uO, ['uid' => $K, 'days' => '90'] + $ok);
 t((int)acc18_row($K)['nsfw_on'] === 0 && v18_valid_uid($K), 'nach Lücke neu vergeben: NSFW wieder aus (Person schaltet selbst)');
 acc18_set_nsfw($uK(), true);
@@ -164,18 +168,25 @@ t(throws(fn() => acc18_grant($uO, ['uid' => $L] + $ok), '/gesperrt/'), 'Vergabe 
 // ---------- Geräte-Freigabe ----------
 $Q = auth_create('acque' . $sfx, $PW, 2);
 $status('an', [str_repeat('ab', 32)]);
+file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . user_load($S)['username'] . "\n");   // Besitzerin ohne RootAdmin-Status: Geräte-Freigabe bleibt
 $m = acc18_grant($uO, ['uid' => $Q] + $ok);
 $row = $db->query("SELECT * FROM admin_approvals WHERE action = 'age_grant_acc' ORDER BY id DESC")->fetch(PDO::FETCH_ASSOC);
 t(strpos($m, 'Admin-App') !== false && $row && (int)$row['self_req'] === 1 && $row['arg'] === acc18_fg_arg($Q, 30, $ok['note']) && !acc18_row($Q), 'Freigabe-Geräte eingetragen → Anfrage „age_grant_acc“, noch nicht eingetragen');
 $status('fehler', []);
 t(throws(fn() => acc18_grant($uO, ['uid' => $Q] + $ok), '/fehlerhaft/') && !acc18_row($Q), 'Liste der Freigabe-Geräte fehlerhaft → gesperrt');
+file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . user_load($O)['username'] . "\n" . user_load($S)['username'] . "\n");
+$status('an', [str_repeat('ab', 32)]);
+$Q2 = auth_create('acqr' . $sfx, $PW, 2);
+$m = acc18_grant($uO, ['uid' => $Q2] + $ok);
+t(acc18_active($Q2) && strpos($m, 'freigegeben bis') !== false, '👑 Besitzerin/RootAdmin (eigene 2FA-Sitzung): ohne Geräte-Freigabe eingetragen, protokolliert');
+acc18_delete_user($Q2);
 $status('aus', []);
 acc18_delete_user($Q);
 t(!acc18_row($Q), 'Konto gelöscht → Freigabe weg');
 
 // ---------- Sicherheitsprüfung 2026-12-18: Konto-Zustand, Dienst-Kennzeichen, nx_public ----------
 t(in_array('service_account', db_columns($db, 'users'), true), 'Migration 17: users.service_account (' . $engine . ')');
-$_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300];
+test_2fa_session((int)($O));
 $W = auth_create('acwen' . $sfx, $PW, 2);
 acc18_grant($uO, ['uid' => $W] + $ok); acc18_set_nsfw(user_load($W), true);
 t(v18_valid_uid($W) && botsso_verified18(user_load($W)), 'Ausgangslage W: Konto-Freigabe + NSFW an');
@@ -215,7 +226,7 @@ $pub = nx_public(nx_account($vX));
 t(array_key_exists('age_status', $pub) && array_key_exists('age_checked', $pub) && $pub['age_until'] > time() && $pub['age_manual'] === false && $pub['verified18'] === true, 'nx_public: age_status/age_checked/age_until wieder da (vorher von einem Kommentar verschluckt)');
 $a = file_get_contents(__DIR__ . '/../../admin.php');
 t(strpos($a, "'nx_acc_service' => 'admin.access'") !== false && strpos($a, 'value="nx_acc_service"') !== false, 'Zentrale: Aktion + Knopf für das Dienst-Kennzeichen');
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 
 echo "\n$n Tests, $fails Fehler ($engine)\n";
 exit($fails ? 1 : 0);
