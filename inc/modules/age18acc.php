@@ -95,7 +95,9 @@ function v18_allowed(array $u, bool $ignorePanic = false): bool {
         $uid = (int)($u['id'] ?? 0);
         if ($uid <= 0) return false;
         require_once __DIR__ . '/auszeit18.php';
-        if (az18_blocked($uid)) return false;   // 🔞 18+-Auszeit: nach Inaktivität in DIESER Sitzung gesperrt (nur das eigene Konto der Sitzung)
+        // 🔞 18+-Auszeit: nach Inaktivität in DIESER Sitzung gesperrt (nur das eigene Konto der Sitzung). $ignorePanic = Verwaltungsprüfung
+        // („Not-Aus aufheben“, Darkroom-Abgleich, Anzeige in der Zentrale) – kein 18+-Inhalt, darum nicht von der eigenen Auszeit blockiert.
+        if (!$ignorePanic && az18_blocked($uid)) return false;
         if (!$ignorePanic && nx_panic_on()) return false;
         if (acc18_service_flag($uid)) return false;   // Dienst-/Bot-Konto (Kennzeichen) → nie
         $a = acc18_nexus($uid);

@@ -166,13 +166,13 @@ az18_reopen($uW, $PW);
 $GLOBALS['__az18_test'] = 1;
 $enf = function (string $script, array $server = [], array $post = null, array $get = []) use ($uW) {
     $keep = $_SERVER; $_SERVER['SCRIPT_NAME'] = '/' . $script; $_SERVER['REQUEST_METHOD'] = $post === null ? 'GET' : 'POST';
-    foreach (['HTTP_SEC_FETCH_MODE', 'HTTP_SEC_FETCH_DEST', 'HTTP_ACCEPT', 'CONTENT_TYPE', 'HTTP_X_REQUESTED_WITH'] as $k) unset($_SERVER[$k]);
+    foreach (['HTTP_SEC_FETCH_MODE', 'HTTP_SEC_FETCH_DEST', 'HTTP_SEC_FETCH_USER', 'HTTP_ACCEPT', 'CONTENT_TYPE', 'HTTP_X_REQUESTED_WITH'] as $k) unset($_SERVER[$k]);
     $_SERVER = $server + $_SERVER; $_POST = $post ?? []; $_GET = $get; $GLOBALS['__az18_out'] = null; unset($GLOBALS['__az18_page']);
     try { az18_enforce($uW); $r = null; } catch (Az18Exit $e) { $r = $GLOBALS['__az18_out']; }
     $_SERVER = $keep; $_POST = []; $_GET = [];
     return $r;
 };
-$NAV = ['HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_SEC_FETCH_DEST' => 'document', 'HTTP_ACCEPT' => 'text/html'];
+$NAV = ['HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_SEC_FETCH_DEST' => 'document', 'HTTP_SEC_FETCH_USER' => '?1', 'HTTP_ACCEPT' => 'text/html'];
 $FETCH = ['HTTP_SEC_FETCH_MODE' => 'cors', 'HTTP_SEC_FETCH_DEST' => 'empty', 'HTTP_ACCEPT' => 'application/json'];
 $as($W, ['password'], $now); $at(20 * 60);
 t($enf('regeln18.php', $NAV) === null && (int)$_SESSION['az18']['t'] === $now + 20 * 60, 'offen: 18+-Seitenaufruf läuft durch und zählt als Aktivität');
@@ -201,10 +201,68 @@ t($enf('regeln18.php', $NAV) === null, 'CLI ohne Testmodus: kein Eingriff (Cron,
 // ---------- 8. Browser-Skript: keine Inline-Skripte, data-Attribute, nur bei Interaktion
 $js = (string)file_get_contents($root . '/assets/js/auszeit18.js');
 t(str_contains($js, "location.replace('index.php')") && str_contains($js, 'G18Tresor.lock') && str_contains($js, 'g18v_locked') && str_contains($js, 'X-CSRF-Token'), 'JS: Startseite (replace), Tresor sperren, CSRF-Kopf');
-t((bool)preg_match("/\\['pointerdown', 'keydown', 'wheel', 'touchstart', 'input', 'scroll'\\]/", $js) && !preg_match('/setInterval\s*\(\s*ping/', $js), 'JS: Ping nur aus Interaktions-Ereignissen');
+t((bool)preg_match("/\\['pointerdown', 'keydown', 'wheel', 'touchstart'\\]/", $js) && !preg_match('/setInterval\s*\(\s*ping/', $js), 'JS: Ping nur aus Interaktions-Ereignissen');
+t(str_contains($js, 'ev.isTrusted === false') && str_contains($js, 'document.hidden) return') && !preg_match("/'scroll'|'input'/", $js), 'JS: nur echte Eingaben (isTrusted), sichtbarer Tab, kein scroll/input (feuern ohne Menschen)');
 $src = (string)file_get_contents($root . '/inc/modules/auszeit18.php') . (string)file_get_contents($root . '/auszeit18.php');
 t(!preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $src) && !preg_match('/\son[a-z]+\s*=\s*"/i', $src), 'PHP: keine Inline-Skripte/Handler');
 foreach (glob($root . '/assets/i18n/*.tsv') ?: [] as $f) t(!str_contains((string)file_get_contents($f), '18+-Auszeit') && !str_contains((string)file_get_contents($f), 'Kinderschutz'), basename($f) . ': keine Texte der 18+-Auszeit');
+
+// ---------- 8b. Prüfung (2026-12-19): Uhr vor dem ersten 18+-Aufruf, Sec-Fetch-User, Not-Aus aufheben, Nexus-Konto, Darkroom, Protokoll
+$GLOBALS['__az18_test'] = 1;
+// a) vor dem ersten 18+-Aufruf zählt jeder Seitenaufruf (gesamte Inaktivität); danach nur noch 18+
+$as($W, ['password'], $now - 3 * 3600); $at(0);
+$enf('index.php', $NAV);
+t(az18_blocked($W), 'Anmeldung vor 3 h und seither wirklich keine Seite: erster Aufruf → gesperrt');
+$as($W, ['password'], $now - 3 * 3600); $GLOBALS['__auth_prev_last'] = $now - 120;
+t($enf('index.php', $NAV) === null && !az18_blocked($W) && (int)$_SESSION['az18']['t'] === $now, 'Sitzung ohne Zustand (älter als die Funktion): Start = letzter Aufruf, nicht Anmeldezeit');
+unset($GLOBALS['__auth_prev_last']);
+$as($W, ['password'], $now - 3 * 3600);
+for ($m = 0; $m <= 180; $m += 20) { $at($m * 60 - 3 * 3600); $enf('me.php', $NAV); }
+$at(0); $enf('index.php', $NAV);
+t(!az18_blocked($W) && $enf('regeln18.php', $NAV) === null && !empty($_SESSION['az18']['a18']), 'seit 3 h angemeldet, ständig auf normalen Seiten: erster 18+-Aufruf offen (Inaktivität, nicht Anmeldezeit)');
+$at(20 * 60); $enf('index.php', $NAV); $at(31 * 60); $enf('me.php', $NAV);
+t(az18_blocked($W) && is_array($enf('regeln18.php', $NAV)), 'nach dem ersten 18+-Aufruf zählen normale Seiten nicht mehr – 31 min ohne 18+ → gesperrt');
+$as($W, ['password'], $now); $at(0); $enf('index.php', $NAV);
+$at(31 * 60); $enf('me.php', $NAV);
+t(az18_blocked($W) && $evlog('gesperrt') > 0, 'vor dem ersten 18+-Aufruf: 31 min gar keine Seite → gesperrt (auch wenn danach eine normale Seite kommt)');
+$as($W, ['password'], $now); $at(0); $enf('index.php', $NAV);
+$at(20 * 60); $enf('index.php', $FETCH); $enf('index.php', ['HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_SEC_FETCH_DEST' => 'iframe', 'HTTP_SEC_FETCH_USER' => '?1']);
+t((int)$_SESSION['az18']['t'] === $now, 'Hintergrund-Abfrage und iframe zählen nicht als Seitenaufruf');
+// Sec-Fetch-User: nur vom Menschen ausgelöste Navigation zählt
+$as($W, ['password'], $now); $at(0); $enf('regeln18.php', $NAV);
+$at(20 * 60); $enf('regeln18.php', ['HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_SEC_FETCH_DEST' => 'document', 'HTTP_ACCEPT' => 'text/html']);
+t((int)$_SESSION['az18']['t'] === $now, '18+-Seite ohne Sec-Fetch-User (Skript-Weiterleitung/Meta-Refresh) zählt nicht als Aktivität');
+$enf('regeln18.php', ['HTTP_ACCEPT' => 'text/html']);
+t((int)$_SESSION['az18']['t'] === $now + 20 * 60, 'alter Browser ohne Sec-Fetch-Köpfe: Seitenaufruf zählt');
+// c) Not-Aus aufheben / Verwaltung trotz eigener Auszeit
+$as($W, ['password'], $now); $at(31 * 60); az18_blocked($W);
+t(az18_blocked($W) && !v18_allowed($uW) && !botsso_nsfw18($uW) && botsso_nsfw18($uW, true) && v18_allowed($uW, true), 'gesperrt: 18+-Inhalt nein, aber „Not-Aus aufheben“-Prüfung (ignorePanic) bleibt möglich');
+foreach (['discord.php', 'admin.php', 'pma.php'] as $s) t($enf($s, $NAV) === null, 'gesperrt: ' . $s . ' (Verwaltung/Not-Aus) nicht blockiert');
+// Nexus-Konto der Sitzung (Nexus Web, Community, Clubs …) – nur das eigene
+$vW = strtolower((string)vrc_account($W)['vrc_id']); $vA = strtolower((string)vrc_account($A)['vrc_id']);
+$aW = nx_account($vW); $aA = nx_account($vA);
+t(!nx_nsfw_allowed($aW) && nx_nsfw_allowed($aW, true) && nx_nsfw_allowed($aA), 'gesperrt: nx_nsfw_allowed für das eigene Nexus-Konto nein (Verwaltungsprüfung ja), fremdes Konto unbeeinflusst');
+$gW = ['vrc_id' => 'gn_' . $W] + $aW;
+t(az18_nexus_blocked('gn_' . $W) && !az18_nexus_blocked('gn_' . $A), 'GhostID-Konto gn_<uid> der Sitzung ebenfalls gesperrt');
+az18_reopen($uW, $PW);
+t(nx_nsfw_allowed($aW) && !az18_nexus_blocked($vW), 'wieder geöffnet: Nexus-Konto wieder frei');
+// Darkroom: Tor-Sitzungen dieser Anmeldung enden mit der Sperre
+require_once $root . '/inc/modules/darkroom.php';
+dr_schema(); set_setting('darkroom_schema', '1');
+$as($W, ['password'], $now); $at(0);
+$sidW = (string)$_SESSION['auth']['sid'];
+$dr1 = dr_session_create($W, $sidW, (int)$uW['session_version'], $now);
+$dr2 = dr_session_create($W, 'andere-sitzung', (int)$uW['session_version'], $now);
+$cnt = function (string $ws) use ($db) { $q = $db->prepare('SELECT COUNT(*) FROM dr_sessions WHERE wsid = ?'); $q->execute([$ws]); return (int)$q->fetchColumn(); };
+$at(31 * 60); az18_blocked($W);
+t($cnt($sidW) === 0 && $cnt('andere-sitzung') === 1, 'Sperre beendet die Darkroom-Tor-Sitzungen dieser Anmeldung (andere bleiben)');
+$db->prepare('DELETE FROM dr_sessions WHERE user_id = ?')->execute([$W]);
+az18_reopen($uW, $PW);
+unset($GLOBALS['__az18_test']);
+// 4) Nebenbefunde
+t(in_array('g18live.php', PAGE_IGNORE, true), 'g18live.php nicht in Menü/Suche (PAGE_IGNORE)');
+$d18 = (string)file_get_contents($root . '/daten18.php');
+t(!preg_match("/\\baudit\\(\\s*'18\\+/", $d18) && substr_count($d18, 'd18_log(') >= 4 && str_contains($d18, 'log_record_nsfw('), 'daten18.php: kein 18+-Klartext im allgemeinen Audit (nur 18+-Protokoll)');
 
 // ---------- 9. HTTP (lokaler Test-Server): Seite, Ping, Wieder öffnen
 $GLOBALS['__az18_now'] = null; unset($GLOBALS['__az18_now']);
@@ -231,7 +289,7 @@ $req = function (string $path, string $jar, $post = null, array $hdr = [], bool 
     $r = (string)curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
     return ['code' => $c, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs), 'json' => json_decode(substr($r, $hs), true)];
 };
-$NAVH = ['Sec-Fetch-Mode: navigate', 'Sec-Fetch-Dest: document', 'Accept: text/html'];
+$NAVH = ['Sec-Fetch-Mode: navigate', 'Sec-Fetch-Dest: document', 'Sec-Fetch-User: ?1', 'Accept: text/html'];
 $FETCHH = ['Sec-Fetch-Mode: cors', 'Sec-Fetch-Dest: empty', 'Accept: application/json'];
 try {
     $jar = $tmp . '/jar_w'; @unlink($jar); $req('/__testlogin/' . $W, $jar);
