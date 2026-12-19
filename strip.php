@@ -15,7 +15,7 @@ require_once __DIR__ . '/inc/modules/strip.php';
 ip_block_check();
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow, noarchive, noimageindex');
-header('Referrer-Policy: no-referrer');
+header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen/POST „Origin: null“ → Herkunftsprüfung lehnt ab; nach außen geht weiterhin nichts
 auth_require_setup();
 $me = current_user();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -81,7 +81,7 @@ if ($one !== '' && !$posts) { render_notice_page(404, '🔞', 'GhostStrip', 'Die
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <meta name="referrer" content="no-referrer">
+    <meta name="referrer" content="same-origin">
     <title>GhostStrip</title>
     <?php echo emoji_favicon('🔞'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
