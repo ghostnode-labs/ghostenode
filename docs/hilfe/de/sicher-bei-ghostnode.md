@@ -53,6 +53,41 @@ Bei Anbietern aus den USA (Google, Microsoft, Meta, Discord …) können US-Beh�
 
 Admins und das Team nutzen für Admin-Rechte **GhostVPN** (WireGuard). Siehe Anleitung **GhostVPN**.
 
+:::18+
+## 🔞 Sicher im 18+-Bereich
+
+Diese Werkzeuge gelten für alles, was bei GhostNode ab 18 ist. Du findest sie unter **18+: Privatsphäre & Daten** (daten18.php) und in Ghost18.
+
+**🕶 Ein-Klick-Privat**
+
+- **Jetzt privat** blendet 18+ auf der Webseite sofort aus, deine Partner sehen dich als „nicht verfügbar“, und VRC Nexus auf PC, Handy und Uhr wechselt innerhalb weniger Minuten in den Privat-Modus.
+- Der geöffnete Tresor wird dabei in allen Browsern gesperrt.
+- Einschalten geht jederzeit mit einem Klick. Beenden musst du bewusst je Gerät – auf der Webseite mit **Privat hier beenden**.
+
+**🔐 Tresor**
+
+- Der Tresor wird nur in deinem Browser ver- und entschlüsselt. Der Server sieht nie Inhalt, Passwort oder Schlüssel.
+- Ein Passwort öffnet alle Bereiche. Nach dem Entsperren bleibt er **2 Stunden** offen – danach ist er wieder zu.
+- **Jetzt sperren** schließt ihn sofort. Abmelden, Ein-Klick-Privat, Ausschalten und der Not-Aus sperren ihn ebenfalls.
+- **Passwort vergessen heißt: Daten weg.** Es gibt keinen Wiederherstellungs-Weg, auch das Team kann nicht helfen. Bewahre das Passwort in einem Passwort-Manager auf.
+
+**🛑 Panik-Knopf und Stopp**
+
+- Der Panik-Knopf in VRC Nexus und auf der Uhr schaltet 18+-Inhalte und -Werkzeuge sofort ab; Stopp hält Spielzeuge an. Beides geht immer.
+- Beim Not-Aus des Teams ist 18+ bei GhostNode überall aus – Webseite, Apps, GhostChat-Räume und Bot.
+
+**✋ Einwilligungen widerrufen**
+
+- Jede Einwilligung kannst du jederzeit widerrufen. Damit werden auch die Tresor-Daten dieser Funktion gelöscht.
+- Schaltest du Ghost18 ganz aus, werden alle Einwilligungen und die Tresor-Daten dieser Funktionen gelöscht.
+
+**📦 Exportieren und 🗑 Löschen**
+
+- **Exportieren:** alle 18+-Daten, die die Webseite zu deinem Konto hat, als Datei, verschlüsselt mit einem Passwort, das du dort wählst (mindestens 10 Zeichen, wird nicht gespeichert).
+- **Löschen:** Haken setzen und **LÖSCHEN** eintippen – alle 18+-Daten werden endgültig gelöscht und NSFW wird ausgeschaltet. Dein Altersstatus bleibt; den verwaltest du unter **Mein Bereich**. Die tägliche Server-Sicherung überschreibt sich nach 14 Tagen.
+- Löschen und Ein-Klick-Privat gehen auch, wenn NSFW aus oder deine Altersbestätigung abgelaufen ist.
+:::
+
 ## 8. Wenn etwas passiert ist
 
 1. **Passwort sofort ändern** (Zentrale → Mein Konto).
