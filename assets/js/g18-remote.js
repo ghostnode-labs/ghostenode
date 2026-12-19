@@ -58,7 +58,7 @@
         var j = ev.detail || {};
         if (!j.ok) {
             gone = true; recvWanted = false; rec.stop('Kein Zugang mehr'); Object.keys(ctlOn).forEach(function (id) { ctlStop(id, true); }); live.close('Kein Zugang mehr');
-            keys.clear();   // Not-Aus / Tor zu: private Schlüssel aus dem Browser
+            keys.clear(); rec.v.clear();   // Not-Aus / Tor zu: private Schlüssel aus dem Browser, Freigaben vergessen (nur danach signierte Befehle)
             return;
         }
         if (j.rmax !== undefined) rec.setMax((j.rmax | 0) / 100);

@@ -276,6 +276,161 @@ t(throws(fn() => g18r_app_state($as($A)), '/Einwilligung/') && throws(fn() => g1
 t(throws(fn() => g18r_app_do($as($A), 'stop', ['target' => 'self']), '/nicht erreichbar|Fernsteuerung empfangen/'), 'App-Weg: Stopp geht auch ohne Einwilligung');
 g18_consent_set($uA, 'remote', true);
 
+// ---------- E6: Empfang in VRC Nexus (Nexus-Konto-Token der App) ----------
+$uA = $as($A); $uB = $as($B);
+$keyPem = ''; $pubPem = function () use (&$keyPem): string {   // wie $pub, merkt sich den privaten Schlüssel (für den Ende-zu-Ende-Teil)
+    $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); openssl_pkey_export($k, $keyPem); $d = openssl_pkey_get_details($k);
+    return rtrim(strtr(base64_encode("\x04" . str_pad($d['ec']['x'], 32, "\0", STR_PAD_LEFT) . str_pad($d['ec']['y'], 32, "\0", STR_PAD_LEFT)), '+/', '-_'), '=');
+};
+$g9 = g18r_grant_create($as($A), ['partner' => $vaB, 'basis' => 'paar', 'cap' => '60', 'minutes' => '60'])['id'];
+$P9 = $pubPem(); g18r_grant_accept($as($B), $g9, $P9);
+$tkA = nx_device_token($vaA, 'Test-PC', $A);   // wie „Mit GhostID verbinden“ (gn_uid = Konto A)
+[$c, $j] = g18r_app_token_who($tkA);
+t($c === 200 && $j === ['box' => g18r_box($A), 'recv' => true], 'App-Empfang: gleiche Kennung wie der Browser des Kontos, nur box + recv (keine Ziele, keine Namen)');
+t(g18r_app_token_who('x')[0] === 401 && g18r_app_token_who(str_repeat('a', 64))[0] === 401 && g18r_app_token_who('')[0] === 401, 'App-Empfang: ungültiges/unbekanntes Token → 401');
+$tkOld = nx_device_token($vaA, 'Altgerät', 0);
+t(g18r_app_token_who($tkOld) === [403, ['error' => 'Kein Zugang.']] && nx_device_site_uid(nx_auth($tkOld)) === 0, 'Altgerät ohne GhostID-Verbindung → 403 ohne Grund');
+$tkF = nx_device_token($vaA, 'Fremd', $C);
+t(g18r_app_token_who($tkF)[0] === 401 && (int)nx_db()->query("SELECT COUNT(*) FROM nexus_devices WHERE token_hash = '" . hash('sha256', $tkF) . "'")->fetchColumn() === 0, 'Gerät an fremdem Webseiten-Konto → 401, Gerät entfernt');
+$D = auth_create('g18rd' . $tag, $PW, $R, 'Doppelt');   // Altbestand: dieselbe VRChat-ID an einem zweiten Konto
+vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$D, strtoupper($vaA), 'Doppelt', '', time()]);
+t(g18r_app_token_who($tkA)[0] === 403 && throws(fn() => g18r_app_incoming(nx_auth($tkA)), '/nicht freigegeben/'), 'VRChat-ID an zwei Webseiten-Konten (mehrdeutig) → kein Zugang');
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$D]);
+// Liste für die App
+$ga = g18r_app_incoming(nx_auth($tkA));
+$st9 = g18r_state($as($A)); $m9 = $st9['mine'][array_search($g9, array_column($st9['mine'], 'id'))];
+$x9 = $ga['mine'][array_search($g9, array_column($ga['mine'], 'id'))];
+t(array_keys($ga) === ['mine', 'rmax'] && $ga['rmax'] === g18r_cfg($A)['rmax'] && count($ga['mine']) === count($st9['mine']), 'g18_remote: dieselbe Liste wie die Seite (mine) + rmax');
+t(array_keys($x9) === ['id', 'cap', 'status', 'expires', 'name', 'ready', 'pub', 'from'] && $x9 === array_intersect_key($m9, $x9), 'g18_remote: nur id, status, ready, pub, cap, expires, from, name');
+t($x9['status'] === 'aktiv' && $x9['ready'] === true && $x9['pub'] === $P9 && $x9['from'] === g18r_box($B) && $x9['cap'] === 60 && is_int($x9['expires']) && $x9['expires'] > time() && $x9['expires'] < time() + 3700
+  && preg_match('/^[0-9a-f]{20}$/', $x9['id']) && $x9['name'] === 'Ben', 'g18_remote: Format wie die App es prüft (20 hex, Kennung 64 hex, Sekunden, Prozent)');
+t(!str_contains(json_encode($ga), $vaB) && !str_contains(json_encode($ga), $tkA), 'g18_remote: keine VRChat-ID der Gegenseite, kein Token');
+$tkB = nx_device_token($vaB, 'Ben-PC', $B);
+t(g18r_app_incoming(nx_auth($tkB))['mine'] === [] && g18r_app_token_who($tkB)[1]['box'] === g18r_box($B), 'Steuernder bekommt keine fremden Freigaben/Schlüssel (nur eigene eingehende)');
+// Gründe für „nichts“
+$deny = fn(string $why) => t(g18r_app_token_who($tkA)[0] === 403 && throws(fn() => g18r_app_incoming(nx_auth($tkA)), '/nicht freigegeben/'), 'kein Zugang: ' . $why);
+// Zweiter Faktor des Kontos (Besitzerin 2026-12-19): 2FA eingerichtet ODER eigenes, aktives GhostVPN-Gerät – sonst 403 ohne Grund
+$ok2 = fn(string $why) => t(g18r_app_token_who($tkA)[0] === 200 && count(g18r_app_incoming(nx_auth($tkA))['mine']) > 0, 'App-Empfang ok: ' . $why);
+$ok2('mit 2FA (TOTP), ohne GhostVPN-Gerät');
+$vpnPub = fn(string $c) => substr(base64_encode(str_repeat($c, 32)), 0, 42) . 'A=';
+$vpnWrite = function (array $peers, bool $installed = true) {
+    file_put_contents(VPN_JSON, json_encode(['v' => 1, 'installed' => $installed, 'time' => time(), 'port' => 51820, 'endpoint' => 'site.test:51820', 'peers' => $peers]));
+    vpn_state(true);
+};
+$peerA = ['name' => 'anna-pc', 'konto_id' => $A, 'konto' => 'anna', 'ip4' => '10.77.0.7', 'profil' => 'split', 'pub' => $vpnPub('q'), 'created' => time(), 'handshake' => time()];
+$peerC = ['name' => 'cleo-pc', 'konto_id' => $C, 'konto' => 'cleo', 'ip4' => '10.77.0.8', 'profil' => 'split', 'pub' => $vpnPub('r'), 'created' => time(), 'handshake' => time()];
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute(['', $A]);
+$deny('2FA entfernt, kein GhostVPN-Gerät');
+t(g18r_app_token_who($tkA) === [403, ['error' => 'Kein Zugang.']], '2FA entfernt → 403 ohne Grund nach außen');
+$vpnWrite([$peerC]); $deny('nur fremdes GhostVPN-Gerät (anderes Konto) zählt nie');
+$vpnWrite([$peerA]); $ok2('ohne 2FA, mit eigenem GhostVPN-Gerät (ersetzt 2FA)');
+$vpnWrite([$peerA], false); $deny('GhostVPN abgebaut (installed = false) – Gerät zählt nicht mehr');
+$vpnWrite([$peerA]);
+$db->prepare('INSERT INTO vpn_entzug (pub, name, konto_id, by_uid, ts) VALUES (?, ?, ?, ?, ?)')->execute([$peerA['pub'], 'anna-pc', $A, $owner, time()]);
+$deny('GhostVPN-Gerät entzogen (ohne 2FA)');
+$db->prepare('DELETE FROM vpn_entzug WHERE pub = ?')->execute([$peerA['pub']]); $ok2('Entzug aufgehoben – Gerät zählt wieder');
+// Prüfung E6 (Opus): fail closed bei kaputter/fehlender Peer-Liste und unlesbarer Entzugsliste; Zuordnung über die Konto-ID (Umbenennen ändert nichts)
+$db->exec('ALTER TABLE vpn_entzug RENAME TO vpn_entzug_weg');
+$deny('Entzugsliste nicht lesbar (ohne 2FA) – kein Gerät zählt');
+t(vpn_peers_of($A) === [], 'vpn_peers_of: Entzugsliste nicht lesbar → [] (fail closed)');
+$db->exec('ALTER TABLE vpn_entzug_weg RENAME TO vpn_entzug');
+$ok2('Entzugsliste wieder lesbar – Gerät zählt');
+file_put_contents(VPN_JSON, '{kaputt'); vpn_state(true); $deny('vpn.json kaputt (ohne 2FA)');
+@unlink(VPN_JSON); vpn_state(true); $deny('vpn.json fehlt (ohne 2FA)');
+$vpnWrite([['konto_id' => (string)$A] + $peerA]); $deny('Konto-ID in vpn.json als Text („' . $A . '“) – Eintrag ungültig');
+$vpnWrite([['konto' => 'jemand-anders'] + $peerA]); $ok2('Gerätename/Kontoname in vpn.json egal – Zuordnung nur über die Konto-ID');
+$nameA = (string)user_load($A)['username'];
+$db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute([$nameA . 'x', $A]); $ok2('Konto umbenannt – eigenes Gerät zählt weiter (Konto-ID)');
+$db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute([$nameA, $A]);
+$vpnWrite([['konto' => $nameA] + $peerC]); $deny('fremdes Gerät mit dem Kontonamen dieses Kontos (andere Konto-ID) zählt nie');
+$vpnWrite([$peerA]);
+$totp($A); $ok2('2FA wieder eingerichtet und GhostVPN-Gerät');
+$vpnWrite([]); $ok2('2FA wieder eingerichtet, Gerät weg');
+set_setting('discord_nsfw_off', '1'); $deny('Not-Aus'); set_setting('discord_nsfw_off', '');
+set_setting('maintenance', '1'); $deny('Wartung'); set_setting('maintenance', '0');
+nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vaA]); $deny('NSFW in der App aus'); nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vaA]);
+$au = (int)nx_db()->query("SELECT age_until FROM nexus_accounts WHERE vrc_id = '$vaA'")->fetchColumn();
+nx_db()->prepare('UPDATE nexus_accounts SET age_until = ? WHERE vrc_id = ?')->execute([time() - 10, $vaA]); $deny('Verified 18+ abgelaufen'); nx_db()->prepare('UPDATE nexus_accounts SET age_until = ? WHERE vrc_id = ?')->execute([$au, $vaA]);
+set_setting('nx_priv_' . $vaA, json_encode(['on' => true])); $deny('Ein-Klick-Privat'); set_setting('nx_priv_' . $vaA, '');
+nx_db()->prepare('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?')->execute([$vaA]);
+t(g18r_app_token_who($tkA)[0] === 401 && throws(fn() => nx_auth($tkA), '/gesperrt/'), 'kein Zugang: Nexus-Konto gesperrt (401 wie bei allen App-Wegen)');
+nx_db()->prepare('UPDATE nexus_accounts SET banned = 0 WHERE vrc_id = ?')->execute([$vaA]);
+roles_set_perms(user_load($owner), $R, []); $deny('Recht Ghost18 fehlt'); roles_set_perms(user_load($owner), $R, [G18_PERM]);
+g18_optin_set($as($A), false); g18_optin_set($as($A), true, true); g18_consent_set($as($A), 'remote', true);
+t(g18r_row($g9)['status'] === 'beendet' && !array_filter(g18r_app_incoming(nx_auth($tkA))['mine'], fn($g) => $g['status'] === 'aktiv'), 'Opt-out beendet die Freigabe – App-Liste ohne aktive Freigabe');
+$g9 = g18r_grant_create($as($A), ['partner' => $vaB, 'basis' => 'paar', 'cap' => '60', 'minutes' => '60'])['id'];
+$P9 = $pubPem(); g18r_grant_accept($as($B), $g9, $P9);
+g18_consent_set($as($A), 'remote', false); $deny('Einwilligung „Fernsteuerung“ fehlt'); g18_consent_set($as($A), 'remote', true);
+$g9 = g18r_grant_create($as($A), ['partner' => $vaB, 'basis' => 'paar', 'cap' => '60', 'minutes' => '60'])['id'];
+$P9 = $pubPem(); g18r_grant_accept($as($B), $g9, $P9);
+$GLOBALS['__g18_now'] = time() + 7200;
+$gx = g18r_app_incoming(nx_auth($tkA))['mine'];
+t($gx[array_search($g9, array_column($gx, 'id'))]['status'] === 'abgelaufen', 'abgelaufene Freigabe: Status „abgelaufen“ (die App nimmt nur „aktiv“)');
+unset($GLOBALS['__g18_now']);
+$g9 = g18r_grant_create($as($A), ['partner' => $vaB, 'basis' => 'paar', 'cap' => '60', 'minutes' => '60'])['id'];
+$P9 = $pubPem(); g18r_grant_accept($as($B), $g9, $P9);
+// 18++ in der Konto-Antwort
+t(!nx_app_pp(nx_auth($tkA)), 'adult_pp: ohne 18++ nicht gesetzt');
+$vaO = g18_own_vid($owner); $tkO = nx_device_token($vaO, 'Besitzerin-PC', $owner);
+t(nx_app_pp(nx_auth($tkO)) && !nx_app_pp(nx_auth($tkOld)), 'adult_pp: nur mit offenem 18++-Tor (Besitzerin) und nur für GhostID-Geräte');
+set_setting('discord_nsfw_off', '1'); t(!nx_app_pp(nx_auth($tkO)), 'adult_pp: Not-Aus → weg'); set_setting('discord_nsfw_off', '');
+nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vaO]); t(!nx_app_pp(nx_auth($tkO)), 'adult_pp: NSFW der App aus → weg'); nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vaO]);
+// Quellen
+$nxa = (string)file_get_contents($root . '/nexusacct.php');
+t(str_contains($nxa, "case 'g18_remote'") && strpos($nxa, "case 'g18_remote'") > strpos($nxa, '$acc = nx_auth(') && str_contains($nxa, "\$out(['error' => \$e->getMessage()], 403)"), 'nexusacct.php: g18_remote nach Konto-Prüfung, Ablehnung 403 (nie 401 – sonst meldet die App sich ab)');
+$gl = (string)file_get_contents($root . '/g18live.php');
+t(strpos($gl, 'hash_equals(') < strpos($gl, 'g18r_app_token_who(') && str_contains($gl, "\$kind === 'app'"), 'g18live.php: App-Weg ebenfalls erst nach dem gemeinsamen Schlüssel');
+$srcE6 = (string)file_get_contents($root . '/inc/modules/ghost18remote.php');
+t(!preg_match('/error_log\([^;]*\$token/', $srcE6) && !preg_match('/g18_log\([^;]*\$token/', $srcE6), 'Token wird nie protokolliert');
+t(str_contains(g18_render_shell(['me' => $as($A), 's' => 'remote']), 'Empfang läuft auch in der App, wenn sie verbunden ist – beide führen aus.') && isset(g18_dict()['ja']['Empfang läuft auch in der App, wenn sie verbunden ist – beide führen aus.']), 'Seite: Hinweis „Empfang auch in der App“ (de/en/fr/ja)');
+
+// HTTP: g18live.php (kind „app“) und nexusacct.php?a=g18_remote über einen eingebauten PHP-Server (nur 127.0.0.1, Test-Schlüssel)
+$SECRET = bin2hex(random_bytes(24)); $procs = [];
+file_put_contents($tmp . '/cfg.json', json_encode($GLOBALS['__db_cfg'] ?? null));
+file_put_contents($tmp . '/router.php', '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_DIR", ' . var_export(SV_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . ');'
+    . ' define("VPN_JSON", ' . var_export(VPN_JSON, true) . '); define("VPN_JSON_TRUST_TEST", 1); define("VPN_SPOOL", ' . var_export(VPN_SPOOL, true) . '); define("VPN_FRONT_FILE", ' . var_export(VPN_FRONT_FILE, true) . ');'
+    . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; $GLOBALS["__g18r_live_log"] = [];'
+    . ' chdir(' . var_export($root, true) . '); $f = ltrim(parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH), "/"); if (!in_array($f, ["nexusacct.php", "g18live.php"], true)) { http_response_code(404); exit; } require $f;');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$procs[] = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $tmp . '/router.php'], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, array_merge(getenv(), ['GN_LIVE_SECRET' => $SECRET]));
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
+$http = function (string $path, array $body, ?string $hdr = null) use ($port): array {
+    $ch = curl_init('http://127.0.0.1:' . $port . $path);
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($body), CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20,
+        CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json'], $hdr !== null ? ['X-GhostNode-Live: ' . $hdr] : [])]);
+    $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    return [$code, json_decode($r, true), $r];
+};
+try {
+    [$c, $j] = $http('/g18live.php', ['token' => $tkA, 'kind' => 'app'], $SECRET);
+    t($c === 200 && $j === ['box' => g18r_box($A), 'recv' => true], 'HTTP g18live.php kind „app“ → {box, recv}');
+    t($http('/g18live.php', ['token' => $tkA, 'kind' => 'app'])[0] === 403 && $http('/g18live.php', ['token' => $tkA, 'kind' => 'app'], $SECRET . 'x')[0] === 403, 'HTTP g18live.php: ohne/falscher Dienst-Schlüssel → 403');
+    t($http('/g18live.php', ['token' => $tkA, 'kind' => 'egal'], $SECRET)[0] === 400 && $http('/g18live.php', ['token' => $tkA], $SECRET)[0] === 401, 'HTTP g18live.php: unbekannte Art → 400; App-Token auf dem Browser-Weg → 401');
+    set_setting('discord_nsfw_off', '1');
+    [$c, $j, $raw] = $http('/g18live.php', ['token' => $tkA, 'kind' => 'app'], $SECRET);
+    t($c === 403 && $j === ['error' => 'Kein Zugang.'], 'HTTP g18live.php: Not-Aus → 403 ohne Details');
+    set_setting('discord_nsfw_off', '');
+    [$c, $j] = $http('/nexusacct.php?a=g18_remote', ['token' => $tkA]);
+    t($c === 200 && $j['rmax'] === g18r_cfg($A)['rmax'] && in_array($g9, array_column($j['mine'], 'id'), true), 'HTTP nexusacct.php?a=g18_remote → Liste');
+    [$c, $j] = $http('/nexusacct.php?a=g18_remote', ['token' => $tkOld]);
+    t($c === 403 && !isset($j['mine']), 'HTTP g18_remote: Altgerät → 403, keine Liste');
+    t($http('/nexusacct.php?a=g18_remote', ['token' => str_repeat('b', 64)])[0] === 401, 'HTTP g18_remote: unbekanntes Token → 401');
+    [$c, $j] = $http('/nexusacct.php?a=me', ['token' => $tkA]);
+    [$c2, $j2] = $http('/nexusacct.php?a=me', ['token' => $tkO]);
+    t($c === 200 && !array_key_exists('adult_pp', $j['account']) && $c2 === 200 && ($j2['account']['adult_pp'] ?? null) === true, 'HTTP a=me: adult_pp nur mit offenem 18++-Tor, sonst weggelassen');
+    // Ende zu Ende mit der App (optional: G18_APP_DIR = apps/vrc-nexus eines vrc_nexus-Checkouts)
+    $appDir = (string)getenv('G18_APP_DIR'); $node = trim((string)@shell_exec('command -v node 2>/dev/null'));
+    if ($appDir === '' || $node === '' || !is_file($appDir . '/backend/g18remote.js') || !is_file($appDir . '/../nexus-live/live.js')) echo "--   G18_APP_DIR/Node fehlt – Ende-zu-Ende mit VRC Nexus übersprungen\n";
+    else {
+        file_put_contents($tmp . '/k.pem', $keyPem);
+        $cmd = escapeshellarg($node) . ' ' . implode(' ', array_map('escapeshellarg', [$root . '/tools/tests/g18_app_e2e.js', $appDir, (string)$port, $SECRET, $tkA, g18r_box($A), g18r_box($B), $tmp . '/k.pem', $g9, '60', (string)g18r_cfg($A)['rmax']])) . ' 2>&1';
+        $eo = []; exec($cmd, $eo, $erc); @unlink($tmp . '/k.pem');
+        t($erc === 0, 'Ende zu Ende mit VRC Nexus (g18remote.js + live.js gegen g18live.php/nexusacct.php)' . ($erc ? "\n" . implode("\n", array_slice($eo, -8)) : ' – ' . end($eo)));
+    }
+} finally {
+    foreach ($procs as $pr) proc_terminate($pr);
+}
+
 // ---------- Export / Löschen ----------
 $g6 = g18r_grant_create($as($A), ['partner' => $gid, 'basis' => 'vertrauen', 'trust_ok' => '1', 'cap' => '20'])['id'];
 g18r_grant_accept($as($C), $g6, $pub()); g18r_token_issue($as($A));

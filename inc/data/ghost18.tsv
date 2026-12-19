@@ -293,6 +293,7 @@ Outfit	Outfit	Tenue	衣装
 Fernsteuerung empfangen	Receive remote control	Recevoir le contrôle à distance	リモート操作を受信
 Empfang beenden	Stop receiving	Arrêter la réception	受信を終了
 Empfang aus	Receiving off	Réception désactivée	受信オフ
+Empfang läuft auch in der App, wenn sie verbunden ist – beide führen aus.	Receiving also runs in the app when it is connected – both carry out commands.	La réception fonctionne aussi dans l’app quand elle est connectée – les deux exécutent les commandes.	アプリが接続中はアプリでも受信します – 両方が実行します。
 Wer darf mich steuern	Who may control me	Qui peut me contrôler	誰が私を操作できるか
 Ich steuere	I control	Je contrôle	私が操作
 Partner-Links der App	App partner links	Liens partenaires de l’app	アプリのパートナーリンク

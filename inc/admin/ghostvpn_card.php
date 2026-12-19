@@ -58,7 +58,8 @@ function sv_vpn_card(?array $me): string {
     $h .= '<div class="sv-k"><span>Port</span><b>UDP ' . (int)$s['port'] . '</b></div>';
     $h .= '<div class="sv-k"><span>Weg über nginx</span><b>' . (vpn_front_ready() ? '<span class="sv-ok">● Nachweis eingerichtet</span>'
         : '<span class="sv-warn">● fehlt – am Server <code>ghostnode update</code> ausführen (bis dahin zählt kein Gerät)</span>') . '</b></div>';
-    $peers = $s['peers']; $rev = vpn_revoked() ?? [];
+    $peers = $s['peers']; $rev = vpn_revoked();
+    if ($rev === null) { $h .= '<p class="sv-warn small" role="status">Liste entzogener Geräte gerade nicht lesbar (Datenbank) – bis dahin zählt kein Gerät.</p>'; $rev = []; }
     if (!$owner) $peers = array_values(array_filter($peers, fn($p) => $p['konto_id'] === (int)$me['id']));
     $h .= '<table class="sv-t"><thead><tr><th scope="col">Gerät</th><th scope="col">Konto</th><th scope="col">Profil</th><th scope="col">Zuletzt</th><th scope="col">Aktion</th></tr></thead><tbody>';
     if (!$peers) $h .= '<tr><td colspan="5" class="muted small">' . ($owner ? 'Noch keine Geräte.' : 'Du hast kein eigenes GhostVPN-Gerät.') . '</td></tr>';

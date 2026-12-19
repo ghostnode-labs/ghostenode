@@ -7,7 +7,8 @@
    Signiert wird 'g18r1|' + g + '|' + ts + '|' + n + '|' + c + '|' + JSON(a, Schlüssel sortiert).
    Empfänger prüft (fail closed): Freigabe bekannt + aktiv + nicht abgelaufen, Absender = Kennung der Freigabe, Befehl bekannt, Zeitstempel ≤ 10 s alt
    (und nicht mehr als 10 s in der Zukunft), Zähler größer als jeder bisher angenommene dieser Freigabe UND größer als der Zeitpunkt, an dem die Seite
-   des Empfängers geladen wurde (kein Wiederholen alter Befehle nach Neuladen), Signatur mit dem öffentlichen Schlüssel der Freigabe.
+   des Empfängers geladen bzw. zuletzt Safeword/„Empfang aus“/Vergessen ausgelöst wurde (kein Wiederholen alter Befehle; Zähler bleiben über
+   Listen-Aktualisierungen erhalten), Signatur mit dem öffentlichen Schlüssel der Freigabe.
    Ausgeführt wird nur über den Treiber (G18Toys.Driver.command, Quelle 'remote') – Einwilligung, Herzschlag, Zentrale, Fern-Höchststärke
    (setSourceMax('remote', …)) und die Obergrenze der Freigabe gelten dort bzw. werden vorher abgerundet. „stop“ geht immer (auch unsigniert).
    Ohne Lebenszeichen der steuernden Person (≤ 5 s) fällt die Fernsteuerung auf 0. */
@@ -151,8 +152,14 @@
             if (!rec.key) jobs.push(importPub(g.pub).then(function (k) { rec.key = k; }, function () { next.delete(g.id); }));
         });
         this.grants.forEach(function (g, id) { var n = next.get(id); if (!n || n.pub !== g.pub || n.cap < g.cap) removed.push(id); });
-        return Promise.all(jobs).then(function () { self.grants = next; removed.forEach(function (id) { if (!next.has(id)) delete self.last[id]; }); return removed; });
+        // Prüfung E6 (wie die App, vrc_nexus backend/g18remote.js): Zähler („last“) bleiben über Listen-Aktualisierungen erhalten – sonst ließe sich
+        // nach einer kurz leeren Liste (Netzfehler, Neuladen der Liste) ein ≤ 10 s alter Befehl einmal wiederholen
+        return Promise.all(jobs).then(function () { self.grants = next; return removed; });
     };
+    /** ab jetzt gelten nur Befehle, die NACH diesem Zeitpunkt signiert wurden (Safeword, Empfang aus) – Freigaben bleiben bekannt */
+    Verifier.prototype.forget = function () { this.start = Math.max(this.start, this.now()); };
+    /** alles vergessen (Not-Aus, Tor zu, Schlüssel gelöscht): Freigaben weg und nur noch Befehle, die danach signiert wurden */
+    Verifier.prototype.clear = function () { this.grants = new Map(); this.forget(); };
     /** → Promise({ ok, why, grant, c, a }) – zählt den Befehl nur, wenn alles stimmt */
     Verifier.prototype.verify = function (m, from) {
         var self = this, no = function (why) { return Promise.resolve({ ok: false, why: why }); };
@@ -206,7 +213,7 @@
     };
     /** Empfang aus: alles stoppen */
     Receiver.prototype.stop = function (why) {
-        this.on = false;
+        this.on = false; this.v.forget();   // nach „Empfang aus“ nie ein vorher signierter Befehl
         if (this.timer) { this.T.clearInterval(this.timer); this.timer = null; }
         return this.halt(why || 'aus');
     };
@@ -219,7 +226,7 @@
         return this.d.stopAll('stopp').then(function () { return had; });
     };
     /** Ampel Rot / Safeword: stoppt und sperrt, bis bewusst Grün */
-    Receiver.prototype.setRed = function (on) { this.red = !!on; if (on) this.halt('Rot – gesperrt bis Grün'); else { this.note('🟢 Grün'); this.emit('state'); } };
+    Receiver.prototype.setRed = function (on) { this.red = !!on; if (on) { this.v.forget(); this.halt('Rot – gesperrt bis Grün'); } else { this.note('🟢 Grün'); this.emit('state'); } };
     /** Totmann der Gegenseite: ohne Lebenszeichen ≤ 5 s → anhalten */
     Receiver.prototype.tick = function () { if (this.active && this.now() - this.lastAt > IDLE_MS) this.halt('Keine Lebenszeichen der steuernden Person'); };
     /** neue Freigabe-Liste: entfernte, geänderte oder gesenkte Freigaben → sofort anhalten */

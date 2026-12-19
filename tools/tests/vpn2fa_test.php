@@ -128,6 +128,17 @@ $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300, 'kind' => 'vpn',
 set_setting('vpn_modus', 'hinweis');
 t(throws(fn() => vpn_set_mode($u($O), 'aus'), '/echter 2FA/') && vpn_mode() === 'hinweis', '(b) Modus herunterstufen über VPN → echte 2FA nötig');
 t(throws(fn() => vpn_revoke($u($O), 'zwei-pc'), '/echter 2FA/') && vpn_peers_of($R2) !== [], '(b) Peer eines anderen Kontos entziehen über VPN → echte 2FA nötig');
+// Prüfung E6 (Opus): vpn_peers_of / vpn_revoked_pubs fail closed
+t(vpn_counts_as_2fa($u($O)) && count(vpn_peers_of($R)) === 1 && vpn_peers_of($R)[0]['name'] === 'root-pc' && vpn_peers_of(0) === [], 'vpn_peers_of: nur eigene, nicht entzogene Geräte (Konto-ID)');
+$db->exec('ALTER TABLE vpn_entzug RENAME TO vpn_entzug_weg');
+t(vpn_peers_of($R) === [] && vpn_peers_of($O) === [] && throws(fn() => vpn_revoked_pubs(), '/nicht lesbar/'), 'Entzugsliste nicht lesbar → kein Gerät zählt, Root-Abgleich bekommt Fehler statt „nichts entzogen“');
+t(!vpn_counts_as_2fa($u($O)), 'Entzugsliste nicht lesbar → GhostVPN ersetzt keine 2FA (eigenes Gerät der Besitzerin)');
+$db->exec('ALTER TABLE vpn_entzug_weg RENAME TO vpn_entzug');
+t(vpn_counts_as_2fa($u($O)) && vpn_peers_of($R) !== [] && vpn_revoked_pubs() === [$P_X], 'Entzugsliste wieder lesbar → wie vorher');
+$keepJ = (string)file_get_contents(VPN_JSON);
+file_put_contents(VPN_JSON, '{kaputt'); vpn_state(true); t(vpn_peers_of($R) === [], 'vpn.json kaputt → []');
+file_put_contents(VPN_JSON, json_encode(['installed' => false] + json_decode($keepJ, true))); vpn_state(true); t(vpn_peers_of($R) === [], 'GhostVPN abgebaut (installed = false) → []');
+file_put_contents(VPN_JSON, $keepJ); vpn_state(true);
 t(str_contains(vpn_set_mode($u($O), 'pflicht'), 'Pflicht') && vpn_mode() === 'pflicht', '(b) Schutz erhöhen über das eigene Gerät → geht');
 set_setting('vpn_modus', 'hinweis');
 

@@ -190,10 +190,17 @@ function vpn_own_peer(?array $u): ?array {
     $p = vpn_peer_for_ip($ip);
     return $memo[$k] = ($p && $p['konto_id'] === (int)$u['id']) ? $p : null;
 }
-/** Peers eines Kontos (nicht entzogen) */
+/**
+ * Peers eines Kontos (Zuordnung über die Konto-ID aus vpn.json, nie über den Namen; nicht entzogen). Fail closed (Prüfung E6, 2026-12-19):
+ * vpn.json fehlt/kaputt/fremder Besitzer, GhostVPN abgebaut (installed = false) oder Entzugsliste nicht lesbar → [] (kein Gerät zählt).
+ */
 function vpn_peers_of(int $uid): array {
-    $s = vpn_state(); $rev = vpn_revoked() ?? [];
-    return $s ? array_values(array_filter($s['peers'], fn($p) => $p['konto_id'] === $uid && !isset($rev[$p['pub']]))) : [];
+    if ($uid <= 0) return [];
+    $s = vpn_state();
+    if (!$s || empty($s['installed'])) return [];
+    $rev = vpn_revoked();
+    if ($rev === null) return [];
+    return array_values(array_filter($s['peers'], fn($p) => $p['konto_id'] === $uid && !isset($rev[$p['pub']])));
 }
 
 // ---------------------------------------------------------------- GhostVPN als zweiter Faktor im Admin (#115, Besitzerin 2026-12-18)
@@ -515,5 +522,9 @@ function vpn_konto_for_peer(string $name): array {
     if ($art === '') throw new VpnError('GhostVPN-Geräte gibt es nur für die Besitzerin, RootAdmins und SuperAdmins.');
     return [$id, (string)$u['username'], $art];
 }
-/** öffentliche Schlüssel entzogener Peers (für den Root-Abgleich) */
-function vpn_revoked_pubs(): array { return array_keys(vpn_revoked() ?? []); }
+/** öffentliche Schlüssel entzogener Peers (für den Root-Abgleich) – Liste nicht lesbar → VpnError (der Abgleich bricht dann ab statt „nichts entzogen“) */
+function vpn_revoked_pubs(): array {
+    $rev = vpn_revoked();
+    if ($rev === null) throw new VpnError('Liste entzogener GhostVPN-Geräte nicht lesbar (Datenbank).');
+    return array_keys($rev);
+}

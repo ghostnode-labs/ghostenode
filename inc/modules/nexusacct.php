@@ -322,6 +322,40 @@ function nx_auth(string $token): array {
     return $a;
 }
 
+/**
+ * Ghost18 E6: Webseiten-Konto (GhostID) eines App-Geräts – nur für Geräte, die über „Mit GhostID verbinden“ entstanden sind (gn_uid > 0),
+ * und nur, wenn die VRChat-ID GENAU an diesem einen Webseiten-Konto hängt. Sonst 0 (alte Geräte, mehrdeutig, getrennt, Fehler → fail closed).
+ * $acc = Ergebnis von nx_auth() (enthält _token_hash). Das Token selbst wird nie gespeichert oder protokolliert.
+ */
+function nx_device_site_uid(array $acc): int {
+    $h = (string)($acc['_token_hash'] ?? '');
+    if (!preg_match('/^[0-9a-f]{64}$/', $h)) return 0;
+    try {
+        $st = nx_db()->prepare('SELECT gn_uid, vrc_id FROM nexus_devices WHERE token_hash = ?'); $st->execute([$h]);
+        $d = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+        if (!$d) return 0;
+        $uid = (int)$d['gn_uid']; $vid = strtolower((string)$d['vrc_id']);
+        if ($uid <= 0 || $vid === '' || $vid !== strtolower((string)($acc['vrc_id'] ?? ''))) return 0;
+        return vrc_users_for($vid) === [$uid] ? $uid : 0;
+    } catch (Throwable $e) { error_log('nexusacct: Geräte-Konto nicht lesbar – ' . $e->getMessage()); return 0; }
+}
+/**
+ * Ghost18 E6: 18++ für die App anzeigen? Nur wenn das 18++-Tor der verbundenen GhostID offen ist (adult_pp_allowed), das Nexus-Konto NSFW
+ * darf (Verified 18+, Schalter an, nicht privat) und kein Not-Aus läuft. Fehler → nein.
+ */
+function nx_app_pp(array $acc): bool {
+    try {
+        if (nx_panic_on()) return false;
+        $a = nx_account((string)($acc['vrc_id'] ?? ''));
+        if (!$a || !empty($a['banned']) || !nx_nsfw_allowed($a)) return false;
+        $uid = nx_device_site_uid($acc);
+        if ($uid <= 0) return false;
+        require_once __DIR__ . '/adultpp.php';
+        $u = user_load($uid);
+        return $u && adult_pp_allowed($u);
+    } catch (Throwable $e) { return false; }
+}
+
 // ---------- Altersfreigabe ----------
 /** Ende einer manuellen Freigabe der Besitzerin (0 = keine). Zählt nur mit age_src = 'manual'. */
 function nx_manual_until(?array $a): int { return $a && ($a['age_src'] ?? '') === 'manual' ? max(0, (int)($a['age_manual_until'] ?? 0)) : 0; }

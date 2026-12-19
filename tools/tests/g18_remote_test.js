@@ -263,6 +263,52 @@ const noTimers = { setInterval: () => 1, clearInterval: () => {}, setTimeout: ()
         assert.ok(s.level() <= 0.2 + 1e-9 && s.level() > 0, 'danach gekappt: ' + s.level());
     });
 
+    await t('Prüfung E6: Zähler bleiben über Listen-Aktualisierungen erhalten (leere/neu geladene Liste erlaubt kein Wiederholen)', async () => {
+        clock += 10;
+        const s = await setup({ cap: 100, rmax: 1, zmax: 100 });
+        const m = await s.sg.sign('set', { lv: 0.3 });
+        assert.ok((await s.rec.handle(m, FROM)).ok);
+        await s.rec.setGrants([]);                 // z. B. Netzfehler: Liste kurz leer
+        await s.rec.setGrants(s.grants);           // und wieder geladen
+        clock += 2000;                             // Befehl ist noch frisch (≤ 10 s)
+        const r = await s.rec.handle(JSON.parse(JSON.stringify(m)), FROM);
+        assert.ok(!r.ok && /doppelt/.test(r.why), 'Wiederholung nach leerer Liste: ' + JSON.stringify(r));
+        await s.rec.setGrants(s.grants);           // nur neu geladen (gleiche Liste)
+        assert.ok(!(await s.rec.handle(JSON.parse(JSON.stringify(m)), FROM)).ok, 'Wiederholung nach neu geladener Liste');
+        assert.ok((await s.rec.handle(await s.sg.sign('set', { lv: 0.2 }), FROM)).ok, 'neuer Befehl geht weiter');
+    });
+
+    await t('Prüfung E6: nach Safeword, „Empfang aus“ und Vergessen gelten nur Befehle, die danach signiert wurden', async () => {
+        clock += 10;
+        const s = await setup({ cap: 100, rmax: 1, zmax: 100 });
+        // Safeword: vorher signiert (noch frisch, Zähler nie gesehen) → nach Grün abgelehnt; danach signiert → ok
+        let pre = await s.sg.sign('set', { lv: 0.3 });
+        clock += 1;
+        s.rec.setRed(true); await new Promise(r => setImmediate(r));
+        clock += 1; s.rec.setRed(false);
+        let r = await s.rec.handle(pre, FROM);
+        assert.ok(!r.ok && /doppelt|alt/.test(r.why), 'Safeword: ' + JSON.stringify(r));
+        clock += 1;
+        assert.ok((await s.rec.handle(await s.sg.sign('set', { lv: 0.2 }), FROM)).ok, 'nach Grün neu signiert');
+        // Empfang aus → wieder an
+        clock += 1; pre = await s.sg.sign('set', { lv: 0.3 });
+        clock += 1; await s.rec.stop('aus'); clock += 1; s.rec.start();
+        r = await s.rec.handle(pre, FROM);
+        assert.ok(!r.ok && /doppelt|alt/.test(r.why), 'Empfang aus: ' + JSON.stringify(r));
+        clock += 1;
+        assert.ok((await s.rec.handle(await s.sg.sign('set', { lv: 0.2 }), FROM)).ok, 'nach Wieder-Ein neu signiert');
+        // Vergessen (Not-Aus / Tor zu / Schlüssel gelöscht): Freigaben weg, Liste neu geladen → vorher signierte bleiben ungültig
+        clock += 1; pre = await s.sg.sign('set', { lv: 0.3 });
+        clock += 1; s.rec.v.clear();
+        assert.strictEqual(s.rec.v.grants.size, 0);
+        assert.match((await s.rec.handle(pre, FROM)).why, /Freigabe/);
+        await s.rec.setGrants(s.grants);
+        r = await s.rec.handle(pre, FROM);
+        assert.ok(!r.ok && /doppelt|alt/.test(r.why), 'Vergessen: ' + JSON.stringify(r));
+        clock += 1;
+        assert.ok((await s.rec.handle(await s.sg.sign('set', { lv: 0.2 }), FROM)).ok, 'nach Vergessen neu signiert');
+    });
+
     console.log('\n' + (fails ? fails + ' von ' + n + ' Tests FEHLGESCHLAGEN' : 'Alle ' + n + ' Tests bestanden'));
     process.exit(fails ? 1 : 0);
 })();
