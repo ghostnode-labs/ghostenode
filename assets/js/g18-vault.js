@@ -11,6 +11,7 @@
     if (!C || !secs.length) return;
     var kr = new C.Keyring();
     var UID = /^usr_[0-9a-f-]{36}$/i;
+    var URLRX = /^https:\/\/[^\s<>"']{3,300}$/;
     var meta = document.querySelector('meta[name="csrf-token"]'), token = meta ? meta.getAttribute('content') : '';
 
     function api(method, params) {
@@ -94,6 +95,11 @@
                 box.appendChild(row);
             }
             wrap.appendChild(box); return wrap;
+        } else if (type === 'url') {   // E3 Sammlung: nur https-Links; „Öffnen“ ohne Referrer in einem neuen Tab
+            inp = el('input', { type: 'url', 'data-f': key, maxlength: String(max), spellcheck: 'false', placeholder: 'https://…', inputmode: 'url' }); inp.value = val || '';
+            wrap.appendChild(inp);
+            if (URLRX.test(val || '')) { var a = el('a', { href: val, target: '_blank', rel: 'noopener noreferrer', class: 'g18-small' }, '↗ Öffnen'); wrap.appendChild(a); }
+            return wrap;
         } else {
             inp = el('input', { type: 'text', 'data-f': key, maxlength: String(max), spellcheck: 'false' });
             if (type === 'uid') { inp.setAttribute('pattern', 'usr_[0-9a-fA-F-]{36}'); inp.setAttribute('placeholder', 'usr_…'); }
@@ -113,6 +119,7 @@
             }).filter(function (o) { return o[(f[4] || [['name']])[0][0]]; });
         }
         var v = String(node.value || '').replace(/[\r\n]+/g, type === 'area' ? '\n' : ' ').trim();
+        if (type === 'url' && v && !URLRX.test(v)) return { bad: f[2] };
         if (type === 'uid') v = v.toLowerCase();
         return f[3] ? v.slice(0, f[3]) : v;
     };
@@ -142,7 +149,9 @@
         (this.schema.settings || []).forEach(function (f) { setPath(settings, f[0], self.readField(self.sets, f)); });
         Array.prototype.forEach.call(this.list.children, function (li) {
             var it = {}, req = '';
-            (self.schema.items || []).forEach(function (f) { var v = self.readField(li, f); if (v !== undefined) it[f[0]] = v; if (f[5] && !v) req = f[2]; });
+            var bad = '';
+            (self.schema.items || []).forEach(function (f) { var v = self.readField(li, f); if (v && v.bad) { bad = v.bad; v = ''; } if (v !== undefined) it[f[0]] = v; if (f[5] && !v) req = f[2]; });
+            if (bad) { errors.push(bad + ': nur https-Links.'); return; }
             if (req) { if (Object.keys(it).some(function (k) { return it[k] && (!Array.isArray(it[k]) || it[k].length); })) errors.push(req + ' fehlt.'); return; }
             if (self.schema.idp === '') {   // Personen: id = VRChat-ID
                 if (!UID.test(it.id)) { errors.push('Ungültige VRChat-ID: ' + it.id); return; }

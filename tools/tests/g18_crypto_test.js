@@ -124,6 +124,61 @@ const rejects = async (p, rx) => { try { await p; } catch (e) { if (rx && !rx.te
         assert.deepStrictEqual(C.merge('trust', D('trust', 5, [], { a: 1 }), D('trust', 5, [], { a: 2 }), 1).data.settings, { a: 2 });
     });
 
+    // ---------- E3: Teilen Ende-zu-Ende (ECDH P-256 + HKDF + AES-GCM) ----------
+    // feste Testschlüssel (nur Testvektoren, nie im Betrieb): PKCS#8 + öffentlicher Rohschlüssel
+    const KA = { pk: 'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgpRRnpycvL/uyp9IjQnmJqcFLpApQTOF8hbInJ4XAp3GhRANCAAQsMibSaD2EP3xtlWTwKF5qCkBGEtpDe38pLw2A1K9iQ9qt38qmxpaDOsdHsOtaQ4MmU3Sh4Xd/YuDu+q+fzMRg',
+        pub: 'BCwyJtJoPYQ/fG2VZPAoXmoKQEYS2kN7fykvDYDUr2JD2q3fyqbGloM6x0ew61pDgyZTdKHhd39i4O76r5/MxGA=' };
+    const KB = { pk: 'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgd0JmgHrzIXOF3w4BBZCTT/xpV25LBGnSwaQOn6dcHp6hRANCAASQXqNEPVmGSt7mbCsMXcPw1C4cbFkQXDFYlaV6mR4+6f4eQ+XNs4+XTkDAho4NxTr9Y11vcxtsDGTzWzxLv2pI',
+        pub: 'BJBeo0Q9WYZK3uZsKwxdw/DULhxsWRBcMViVpXqZHj7p/h5D5c2zj5dOQMCGjg3FOv1jXW9zG2wMZPNbPEu/akg=' };
+    const SALT = new Uint8Array(16).fill(9), IV = new Uint8Array(12).fill(5);
+    const SOBJ = { v: 1, kind: 'freunde', items: { kissing: { l: 'liebe', r: 'beides' } } };
+    /** Gegenprobe mit Node-Bordmitteln (createECDH, hkdfSync, aes-256-gcm) – unabhängig vom Browser-Code */
+    function nodeSeal(obj, kind, myPk, myPub, peerPub, salt, iv) {
+        const priv = nc.createPrivateKey({ key: Buffer.from(myPk, 'base64'), format: 'der', type: 'pkcs8' });
+        const pubK = nc.createPublicKey({ key: Buffer.concat([Buffer.from('3059301306072a8648ce3d020106082a8648ce3d030107034200', 'hex'), Buffer.from(peerPub, 'base64')]), format: 'der', type: 'spki' });
+        const shared = nc.diffieHellman({ privateKey: priv, publicKey: pubK });
+        const key = Buffer.from(nc.hkdfSync('sha256', shared, Buffer.from(salt), Buffer.from('ghost18-share-v1:' + kind), 32));
+        const f = b => nc.createHash('sha256').update(Buffer.from(b, 'base64')).digest().subarray(0, 8);
+        const head = Buffer.concat([Buffer.from('G18E'), Buffer.from([1]), f(myPub), f(peerPub), Buffer.from(salt)]);
+        const c = nc.createCipheriv('aes-256-gcm', key, Buffer.from(iv)); c.setAAD(head);
+        const ct = Buffer.concat([c.update(Buffer.from(JSON.stringify(obj))), c.final(), c.getAuthTag()]);
+        return Buffer.concat([head, Buffer.from(iv), ct]).toString('base64');
+    }
+    const NODE_VEC = nodeSeal(SOBJ, 'freunde', KA.pk, KA.pub, KB.pub, SALT, IV);
+    await t('Teilen: Fingerabdruck = SHA-256(Rohschlüssel)[0..8]', async () => {
+        assert.strictEqual(await C.fp(KA.pub), nc.createHash('sha256').update(Buffer.from(KA.pub, 'base64')).digest().subarray(0, 8).toString('hex'));
+    });
+    await t('Teilen: Browser-Code verschlüsselt bitgleich zur Node-Gegenprobe (feste Testwerte)', async () => {
+        const a = await C.importPriv(KA.pk);
+        assert.strictEqual(await C.shareSeal(SOBJ, 'freunde', a, KA.pub, KB.pub, { salt: SALT, iv: IV }), NODE_VEC);
+    });
+    await t('Teilen: Empfänger öffnet den Node-Testvektor mit eigenem privatem Schlüssel', async () => {
+        const b = await C.importPriv(KB.pk);
+        assert.deepStrictEqual(await C.shareOpen(NODE_VEC, 'freunde', b, KB.pub, KA.pub), SOBJ);
+    });
+    await t('Teilen: andere Art (freunde ↔ paar), fremder Schlüssel, verändertes Byte → abgelehnt', async () => {
+        const b = await C.importPriv(KB.pk), a = await C.importPriv(KA.pk);
+        await rejects(C.shareOpen(NODE_VEC, 'paar', b, KB.pub, KA.pub), /nicht lesbar/);
+        await rejects(C.shareOpen(NODE_VEC, 'freunde', a, KA.pub, KB.pub), /anderen Schlüsseln/);   // Absender kann seinen eigenen Block für B nicht als Empfänger öffnen
+        await rejects(C.shareOpen(flip(NODE_VEC, 30), 'freunde', b, KB.pub, KA.pub), /nicht lesbar/);   // Salz (AAD)
+        await rejects(C.shareOpen(flip(NODE_VEC, 70), 'freunde', b, KB.pub, KA.pub), /nicht lesbar/);   // Chiffretext
+        await rejects(C.shareOpen(flip(NODE_VEC, 6), 'freunde', b, KB.pub, KA.pub), /anderen Schlüsseln/);   // Fingerabdruck
+        await rejects(C.shareOpen(Buffer.from('{"items":1}').toString('base64'), 'freunde', b, KB.pub, KA.pub), /Format/);
+    });
+    await t('Teilen: neues Schlüsselpaar – privater Schlüssel nicht exportierbar, Rundweg, kein Klartext im Block, neuer IV je Block', async () => {
+        const x = await C.genKeys(), y = await C.genKeys();
+        assert.strictEqual(x.priv.extractable, false); await rejects(globalThis.crypto.subtle.exportKey('pkcs8', x.priv));
+        assert.strictEqual(Buffer.from(x.pub, 'base64').length, 65);
+        const o = { v: 1, items: { bondage: { l: 'mag', r: 'gebend' } }, limits: ['Geheimnis'] };
+        const b1 = await C.shareSeal(o, 'paar', x.priv, x.pub, y.pub), b2 = await C.shareSeal(o, 'paar', x.priv, x.pub, y.pub);
+        assert.notStrictEqual(b1, b2);
+        assert.ok(!Buffer.from(b1, 'base64').toString('latin1').includes('Geheimnis') && !Buffer.from(b1, 'base64').toString('latin1').includes('bondage'));
+        assert.deepStrictEqual(await C.shareOpen(b1, 'paar', y.priv, y.pub, x.pub), o);
+        const yi = await C.importPriv(y.pkcs8);   // aus dem Tresor wieder geladen
+        assert.deepStrictEqual(await C.shareOpen(b2, 'paar', yi, y.pub, x.pub), o);
+        const P = C.shareParse(b1); assert.strictEqual(P.from, await C.fp(x.pub)); assert.strictEqual(P.to, await C.fp(y.pub));
+    });
+
     console.log('\n' + (fails ? fails + ' von ' + n + ' Tests FEHLGESCHLAGEN' : 'Alle ' + n + ' Tests bestanden'));
     process.exit(fails ? 1 : 0);
 })();

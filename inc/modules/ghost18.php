@@ -297,6 +297,7 @@ function g18_optin_set(?array $u, bool $on, bool $adultOk = false): void {
             $db->prepare('DELETE FROM g18_optin WHERE user_id = ?')->execute([$uid]);
             // E2: Widerruf aller Einwilligungen löscht auch die Tresor-Blöcke dieser Funktionen (Bereiche ohne Einwilligung bleiben bis „Tresor löschen“)
             g18v_wipe($uid, array_keys(array_filter(G18V_KINDS, fn($d) => g18_needs_consent($d[0]))));
+            g18s_wipe($uid);   // E3: Schlüssel, Freigaben (von und an), Abgleich, Feld-Freigabe
             $db->commit();
         } catch (Throwable $e) { $db->rollBack(); throw $e; }
         g18_log('ausgeschaltet', $u, 'Opt-in, alle Einwilligungen und Tresor-Blöcke der Funktionen gelöscht');
@@ -339,6 +340,7 @@ function g18_consent_set(?array $u, string $section, bool $on, string $device = 
     if (!$on) {
         $db->prepare('DELETE FROM g18_consent WHERE user_id = ? AND feature = ? AND device = ?')->execute([$uid, $section, $device]);
         if ($device === G18_DEVICE_WEB) g18v_wipe($uid, g18v_kinds_of($section));   // E2: Widerruf löscht die Tresor-Blöcke dieser Funktion
+        if ($device === G18_DEVICE_WEB && $section === 'profil') g18s_wipe($uid);   // E3: Widerruf „Ghost18Profil“ löscht Schlüssel, Freigaben, Abgleich
         g18_log('Einwilligung widerrufen', $u, $section);
         return;
     }
@@ -828,3 +830,4 @@ function g18_editor_html(array $st, ?array $preview, string $group = ''): string
 }
 
 require_once __DIR__ . '/ghost18vault.php';   // E2 Tresor (nach allen Definitionen – die Datei bindet diese hier selbst ein)
+require_once __DIR__ . '/ghost18share.php';   // E3 Ghost18Profil, Teilen, Abgleich

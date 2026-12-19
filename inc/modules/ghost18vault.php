@@ -23,6 +23,9 @@ const G18V_KINDS = [
     'fantasy' => ['fantasie',   262144],
     'block'   => ['sicherheit', 65536],
     'trust'   => ['vertrauen',  65536],
+    'kinks'   => ['profil',     131072],   // E3: Kink-Profil (alle Einträge mit Stufe/Rolle/Sichtbarkeit) – Quelle für Abgleich und Freigaben
+    'keys'    => ['profil',     8192],     // E3: eigener privater Schlüssel zum Teilen (ECDH P-256, nur verschlüsselt)
+    'collection' => ['sammlung', 131072],  // E3: Sammlung (nur Links)
 ];
 const G18V_MAGIC = 'NXS2';
 const G18V_HEAD = 23;          // Magic(4) + logN, r, p (3) + Salz(16)
@@ -151,13 +154,14 @@ function g18v_wipe(int $uid, array $kinds = []): int {
 }
 
 /**
- * Konto gelöscht (me_delete, admin.php): ALLE Ghost18-Daten des Kontos weg – Tresor, Einwilligungen, Opt-in (Review E2: vorher blieben sie
+ * Konto gelöscht (me_delete, admin.php): ALLE Ghost18-Daten des Kontos weg – Tresor, Einwilligungen, Opt-in, E3-Tabellen (Review E2: vorher blieben sie
  * nach dem Löschen des Kontos liegen). Ohne Prüfung, nie werfend (fehlende Tabellen werden übergangen).
  */
 function g18_delete_user(int $uid): void {
     if ($uid <= 0) return;
     foreach (['g18_vault', 'g18_consent', 'g18_optin'] as $t)
         try { site_db()->prepare('DELETE FROM ' . $t . ' WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }
+    g18s_wipe($uid);   // E3: Schlüssel, Freigaben (von und an), Abgleich-Kopie, Opt-ins, Feld-Freigabe
 }
 
 /** Export: nur Chiffretext (mit dem Tresor-Passwort verschlüsselt), nur mit offenem Tor. JSON-fähiges Array. */
@@ -197,6 +201,11 @@ function g18v_schema(string $kind): array {
             ['id', 'uid', 'VRChat-ID (usr_…)', 41, null, true], ['name', 'text', 'Name', 40],
             ['level', 'select', 'Stufe', 0, ['partner' => 'Partner', 'trusted' => 'Vertraut', 'known' => 'Bekannt']], ['note', 'text', 'Notiz', 200]],
             'settings' => [['aftercare.on', 'check', 'Aftercare-Erinnerung', 0], ['aftercare.delay_min', 'number', 'Minuten danach', 120], ['aftercare.after_safeword', 'check', 'Auch nach dem Safeword', 0]]],
+        // E3 Sammlung: nur Links (https), keine Dateien – Beitreten/Tragen passiert dort, wo der Link hinführt
+        'collection' => ['max' => 300, 'idp' => 'c', 'add' => '+ Eintrag', 'items' => [
+            ['title', 'text', 'Titel', 80, null, true], ['type', 'select', 'Art', 0, ['avatar' => 'Avatar', 'welt' => 'Welt', 'outfit' => 'Outfit', 'gruppe' => 'Gruppe', 'sonst' => 'Sonstiges']],
+            ['url', 'url', 'Link (https)', 300], ['note', 'text', 'Notiz', 200]],
+            'settings' => []],
     ];
     return ($S[$kind] ?? []) + ['kind' => $kind, 'bytes' => G18V_KINDS[$kind][1] ?? 0];
 }

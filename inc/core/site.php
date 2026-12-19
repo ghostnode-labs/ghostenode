@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 22;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2)
+const SITE_SCHEMA_VERSION = 23;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -817,6 +817,48 @@ function site_migrate(PDO $db): void {
                 updated  INTEGER NOT NULL DEFAULT 0,
                 device   TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY (user_id, kind)
+            );
+        ");
+    }
+    if ($version < 23) {
+        // 🔞 Ghost18 E3 (inc/modules/ghost18share.php): öffentlicher Schlüssel je Konto (Teilen Ende-zu-Ende, der private Schlüssel liegt verschlüsselt
+        // im eigenen Tresor), verschlüsselte Freigaben je Empfänger (nur Chiffretext), Abgleich-Kopie (nur bewusst dafür freigegebene Einträge),
+        // beidseitiges Opt-in für den Abgleich, Feld-Freigabe des Profils. Schlüssel = Webseiten-Konto wie Migration 20/22. Rein additiv.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS g18_keys (
+                user_id  INTEGER PRIMARY KEY,
+                pub      TEXT NOT NULL,
+                fp       TEXT NOT NULL,
+                updated  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS g18_share (
+                owner    INTEGER NOT NULL,
+                peer     INTEGER NOT NULL,
+                kind     TEXT NOT NULL,
+                data     TEXT NOT NULL,
+                updated  INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (owner, peer, kind)
+            );
+            CREATE INDEX IF NOT EXISTS idx_g18_share_peer ON g18_share(peer);
+            CREATE TABLE IF NOT EXISTS g18_kink_match (
+                user_id  INTEGER NOT NULL,
+                kink     TEXT NOT NULL,
+                level    TEXT NOT NULL,
+                role     TEXT NOT NULL,
+                updated  INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, kink)
+            );
+            CREATE TABLE IF NOT EXISTS g18_match_optin (
+                a        INTEGER NOT NULL,
+                b        INTEGER NOT NULL,
+                at       INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (a, b)
+            );
+            CREATE INDEX IF NOT EXISTS idx_g18_match_b ON g18_match_optin(b);
+            CREATE TABLE IF NOT EXISTS g18_profile_show (
+                user_id  INTEGER PRIMARY KEY,
+                fields   TEXT NOT NULL,
+                updated  INTEGER NOT NULL DEFAULT 0
             );
         ");
     }
