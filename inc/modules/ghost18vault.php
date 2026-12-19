@@ -51,7 +51,7 @@ function g18v_dauer_allowed(?array $u): bool {
         if (g18_gate($u) !== '') return false;
         $uid = (int)$u['id'];
         $full = user_load($uid);
-        if ($full && acc18_is_owner($full)) return true;
+        if ($full && acc18_is_real_owner($full)) return true;
         return in_array(G18V_PERM_DAUER, roles_user_permissions($uid), true);
     } catch (Throwable $e) { error_log('ghost18: Recht Tresor-dauerhaft nicht prüfbar – ' . get_class($e)); return false; }
 }

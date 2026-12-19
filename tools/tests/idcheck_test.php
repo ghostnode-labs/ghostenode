@@ -1,9 +1,10 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests: 18+ per Ausweis-Upload mit manueller Prüfung durch die Besitzerin (inc/modules/idcheck.php, alter18.php, inc/admin/idcheck_tab.php).
  * Upload nur angemeldet/Einwilligung/Canvas, kein Klartext auf der Platte, EXIF weg, nur die Besitzerin sieht/entscheidet (Admin/RootAdmin/
- * Bot/Vorschau → 403), Step-up + Einmal-Link, no-store, Bestätigen über den bestehenden manuellen Weg (max. 90 Tage), Ablehnen, Löschen nach
+ * Bot/Vorschau → 403), Step-up + Einmal-Link, no-store, Bestätigen über den bestehenden manuellen Weg (max. 183 Tage), Ablehnen, Löschen nach
  * Entscheidung/7 Tagen/Zurückziehen/Kontolöschung, Panik, Bremse, Datenexport, kein Abruf per erratenem Pfad.
  * 🎥 Video ist Pflicht (2026-12-13): ohne Video/Einwilligung kein Upload (serverseitig), ohne Auswerte-Dienst ist der Weg geschlossen;
  * Seitenaufbau (Hauptaktion zuerst, Info-Karten daneben), Vorschau nur für die Besitzerin, Mein Bereich: VRChat als Hauptaktion, Ausweis zweitrangig.
@@ -195,7 +196,9 @@ t(idc_open_count() === 1 && isset(admin_open_items(['idcheck' => 1])['idcheck'])
 
 // ---------- Zugriff: nur die Besitzerin ----------
 $ref = $events('Ausweis-Prüfung: Zugriff abgelehnt');
-foreach ([['weiterer Administrator', $uA2, $A2], ['RootAdmin', $uS, $S]] as [$who, $u, $id]) {
+$stepup($S);
+t(idc_is_owner($uS) && idc_tab_visible($uS), '👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin (Ausweis-Prüfung sichtbar)');
+foreach ([['weiterer Administrator', $uA2, $A2]] as [$who, $u, $id]) {
     $stepup($id);
     $tok = '';
     t(throws(fn() => idc_view_token($u, $r1['rid']), '/Nur die Besitzerin/', 403), $who . ' (mit Passwort + 2FA) → kein Ansichts-Link');
@@ -210,7 +213,7 @@ t($c === 403, 'Besitzerin in „Ansicht als Rolle“ → 403');
 t(idc_is_owner($uO) && !idc_is_owner($uO + ['preview' => ['role' => 'Admin']]) && !idc_is_owner(null) && !idc_is_owner(['id' => (int)$uO['id']]), 'Vorschau-Recht: Besitzerin ja; in „Ansicht als Rolle“, ohne Konto oder ohne aktiv-Kennung nein (fail-closed)');
 [$c] = idc_image_response(null, $r1['rid'], str_repeat('a', 32));
 t($c === 403, 'ohne Anmeldung (Bot/CLI) → 403');
-t($events('Ausweis-Prüfung: Zugriff abgelehnt') - $ref >= 10, 'abgelehnte Zugriffe protokolliert (Ereignis-Log, 18+-markiert)');
+t($events('Ausweis-Prüfung: Zugriff abgelehnt') - $ref >= 5, 'abgelehnte Zugriffe protokolliert (Ereignis-Log, 18+-markiert)');
 $ref = $events('Ausweis-Prüfung: Zugriff abgelehnt');
 for ($i = 0; $i < 40; $i++) { try { idc_view_token($uA2, $r1['rid']); } catch (IdcError $e) { /* erwartet */ } }
 t($events('Ausweis-Prüfung: Zugriff abgelehnt') - $ref <= 20, 'Bremse: abgelehnte Zugriffe fluten das Protokoll nicht (höchstens 20/Min. je Konto)');
@@ -226,15 +229,13 @@ auth_start_session($uO); current_user(true); $uO = current_user();
 
 // ---------- Besitzerin: Step-up + Einmal-Link ----------
 $nostep();
-t(throws(fn() => idc_view_token($uO, $r1['rid']), '/Passwort und 2FA/', 403), 'Besitzerin ohne Step-up → kein Ansichts-Link');
+t(throws(fn() => idc_view_token($uO, $r1['rid']), '/ohne zweiten Faktor|Zwei-Faktor/', 403), 'Besitzerin ohne 2FA-Anmeldung → kein Ansichts-Link');
 [$c] = idc_image_response($uO, $r1['rid'], str_repeat('a', 32));
-t($c === 403, 'Besitzerin ohne Step-up → Bild 403');
+t($c === 403, 'Besitzerin ohne 2FA-Anmeldung → Bild 403');
 ob_start(); admin_idc_view($uO); $hv = ob_get_clean();
-t(strpos($hv, '@' . $M['username']) !== false && strpos($hv, 'idc_img') === false && strpos($hv, 'name="action" value="idc_stepup"') !== false && strpos($hv, 'name="password"') !== false, 'Liste ohne Step-up: Konto + Datum, kein Bild, Formular Passwort + 2FA');
-t(throws(fn() => admin_idc_post('idc_stepup', ['password' => 'falsch', 'code' => totp_code($SECRET, intdiv(time(), 30))]), '/falsch/') && !sv_stepup_ok($uO), 'Step-up mit falschem Passwort → abgelehnt');
-auth_account_clear((string)$uO['username']); $db->exec('DELETE FROM login_attempts');
-$m = admin_idc_post('idc_stepup', ['password' => $PW, 'code' => totp_code($SECRET, intdiv(time(), 30) + 1)]);
-t(strpos($m, '5 Minuten') !== false && sv_stepup_ok($uO), 'Step-up mit Passwort + 2FA → 5 Minuten freigeschaltet');
+t(strpos($hv, '@' . $M['username']) !== false && strpos($hv, 'idc_img') === false && strpos($hv, 'name="password"') === false, 'Liste ohne 2FA-Anmeldung: Konto + Datum, kein Bild, kein Passwort-Feld (2026-12-19)');
+$stepup($O); $uO = current_user(true) ?: $uO;
+t(sv_stepup_ok($uO), 'Besitzerin mit 2FA-Anmeldung → ohne erneute Abfrage freigeschaltet');
 $nonce = idc_view_token($uO, $r1['rid']);
 [$c, $hd, $b] = idc_image_response($uO, $r1['rid'], str_repeat('0', 32));
 t($c === 403, 'falscher Einmal-Link → 403');
@@ -257,7 +258,7 @@ t($c === 403 && $c2 === 403 && $c3 === 403, 'erratene Anfrage-ID / Pfad / Datein
 $_GET['idc'] = $r1['rid'];
 ob_start(); admin_idc_view($uO); $hv = ob_get_clean(); unset($_GET['idc']);
 t(preg_match('/<img class="idc-img" src="admin\.php\?idc_img=' . $r1['rid'] . '&amp;n=([0-9a-f]{32})"/', $hv, $mm) === 1 && strpos($hv, 'value="idc_approve"') !== false && strpos($hv, 'value="idc_reject"') !== false
-    && strpos($hv, '<option value="90" selected>') !== false && strpos($hv, 'value="91"') === false && strpos($hv, '<script') === false, 'Ansicht mit Step-up: Bild über Einmal-Link, Bestätigen (max. 90 Tage) / Ablehnen, kein Inline-Skript');
+    && strpos($hv, '<option value="183" selected>') !== false && strpos($hv, 'value="184"') === false && strpos($hv, '<script') === false, 'Ansicht mit Step-up: Bild über Einmal-Link, Bestätigen (max. 183 Tage) / Ablehnen, kein Inline-Skript');
 [$c] = idc_image_response($uO, $r1['rid'], $mm[1] ?? '');
 t($c === 200, 'Einmal-Link aus der Ansicht funktioniert genau einmal');
 
@@ -266,12 +267,12 @@ t(throws(fn() => idc_approve($uO, $r1['rid'], ['days' => '30']), '/selbst geprü
 $db->prepare('UPDATE idcheck_requests SET views = 0 WHERE rid = ?')->execute([$r1['rid']]);
 t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']), '/zuerst ansehen/', 409) && $row($r1['rid'])['status'] === 'open', 'Bestätigen ohne vorheriges Ansehen → abgelehnt');
 $db->prepare('UPDATE idcheck_requests SET views = 2 WHERE rid = ?')->execute([$r1['rid']]);
-foreach (['91', '0', 'abc', '12.5'] as $d) t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => $d]), '/1 bis 90/'), 'Gültigkeit ' . $d . ' → abgelehnt');
+foreach (['184', '0', 'abc', '12.5'] as $d) t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => $d]), '/1 bis 183/'), 'Gültigkeit ' . $d . ' → abgelehnt');
 set_setting('discord_nsfw_off', '1');
 t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']), '/Not-Aus/', 423) && $row($r1['rid'])['status'] === 'open', 'Panik → keine Freigabe (Anfrage bleibt offen)');
 set_setting('discord_nsfw_off', '');
 $nostep();
-t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']), '/Passwort und 2FA/', 403), 'Bestätigen ohne Step-up → abgelehnt');
+t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']), '/ohne zweiten Faktor|Zwei-Faktor/', 403), 'Bestätigen ohne 2FA-Anmeldung → abgelehnt');
 $stepup($O);
 $m = idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']);
 $a = nx_account($vid('a')); $R1 = $row($r1['rid']);

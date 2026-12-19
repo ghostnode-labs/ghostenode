@@ -91,7 +91,7 @@ function g18r_account_reason(int $uid, bool $consent = true): string {
         if (acc18_excluded($u)) return 'dienst';
         if (setting('maintenance', '0') === '1') return 'wartung';
         if (g18t_panic()) return 'panik';
-        $owner = acc18_is_owner($u);
+        $owner = acc18_is_real_owner($u);
         if (!$owner && !in_array(G18_PERM, roles_user_permissions($uid), true)) return 'recht';
         if (!botsso_verified18($u, $owner)) return 'alter';
         if (!empty($u['must_change_pw'])) return 'passwort';

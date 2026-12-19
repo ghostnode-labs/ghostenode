@@ -27,6 +27,7 @@ require_once $root . '/inc/modules/nexusacct.php';
 require_once $root . '/inc/modules/strip.php';
 require_once $root . '/inc/modules/botapi.php';
 require_once $root . '/inc/core/accounts.php';
+test_2fa_boot($tmp);
 
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
@@ -287,7 +288,7 @@ require_once $root . '/inc/admin/darkroom_card.php';
 set_setting(STRIP_ON_SETTING, '0');
 $_SESSION = [];
 t(throws(fn() => admin_darkroom_strip_post(user_load($ADM), ['was' => 'strip', 'an' => '1']), '/Besitzerin/') && setting(STRIP_ON_SETTING) === '0', 'Admin (nicht Besitzerin) kann GhostStrip nicht einschalten');
-t(throws(fn() => admin_darkroom_strip_post(user_load($owner), ['was' => 'strip', 'an' => '1']), '/Passwort/') && setting(STRIP_ON_SETTING) === '0', 'Besitzerin ohne Passwort + 2FA → nicht eingeschaltet');
+t(throws(fn() => admin_darkroom_strip_post(user_load($owner), ['was' => 'strip', 'an' => '1']), '/ohne zweiten Faktor|Zwei-Faktor/') && setting(STRIP_ON_SETTING) === '0', 'Besitzerin ohne 2FA-Anmeldung → nicht eingeschaltet');
 test_2fa_session((int)($owner));
 admin_darkroom_strip_post(user_load($owner), ['was' => 'strip', 'an' => '1']); t(setting(STRIP_ON_SETTING) === '1', 'Besitzerin (bestätigt) schaltet GhostStrip ein');
 t(throws(fn() => admin_darkroom_strip_post(user_load($ADM), ['was' => 'vorschau', 'an' => '1']), '/Besitzerin/') && !strip_preview_allowed(), 'Vorschau in Discord erlauben: nur die Besitzerin');
@@ -341,7 +342,9 @@ $ua = user_load($A);
 t(in_array(strip_viewer_reason($ua), ['zweifaktor_anmeldung', 'sicherheit'], true) && medien_strip_html($ua) === '', 'no2fa-Anmeldung: kein GhostStrip (Seite, Abschnitt)');
 t(throws(fn() => strip_optin_set(user_load($A), true)), 'no2fa-Anmeldung: keine Freigabe erteilen');
 $session($A); $_SESSION['auth']['no2fa'] = true;   // Markierung bleibt, auch wenn Faktoren (fälschlich) dabei stünden → ohne aktive, bewiesene Sitzung nie
+$__s = $_SESSION; session_write_close(); $_SESSION = $__s;   // ohne aktive Sitzung prüfen
 t(strip_viewer_2fa_reason($ua) === 'zweifaktor_anmeldung', 'no2fa-Markierung ohne bewiesene Sitzung → nein (doppelt geprüft)');
+session_start(); $_SESSION = $__s;
 t(in_array(STRIP_OPTOUT_ACT, TWOFA_NO2FA_FREE, true) && !in_array('optin', TWOFA_NO2FA_FREE, true) && twofa_no2fa_reason(null, STRIP_OPTOUT_ACT) === ''
     && str_contains(strip_optin_form_html($A), 'value="' . STRIP_OPTOUT_ACT . '"'), 'Zurücknehmen geht auch aus einer no2fa-Anmeldung (Schutz steigt); Erteilen nicht');
 $session($A);

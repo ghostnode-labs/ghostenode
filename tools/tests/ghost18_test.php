@@ -302,8 +302,7 @@ t(throws(fn() => g18_text_save($uA, [], ['de' => ['intro' => 'x']]), '/Besitzeri
 $as($owner); $uO = user_load($owner);
 g18_optin_set($uO, true, true);
 test_2fa_off();
-t(throws(fn() => g18_text_save($uO, ['password' => ''], ['de' => ['intro' => 'x']]), '/Passwort und 2FA bestätigen/'), 'Besitzerin ohne Passwort + 2FA → abgelehnt');
-t(throws(fn() => g18_text_save($uO, ['password' => 'falsch', 'code' => '000000'], ['de' => ['intro' => 'x']]), '/falsch/'), 'Besitzerin mit falschem Passwort → abgelehnt');
+t(throws(fn() => g18_text_save($uO, [], ['de' => ['intro' => 'x']]), '/ohne zweiten Faktor|Sicherheitsstufe|Anmeldung/'), 'Besitzerin ohne 2FA-Anmeldung → abgelehnt');
 $as($owner);   // der Fehlversuch (auth_register_fail …) verändert die simulierte Sitzung – für den nächsten Schritt neu setzen
 test_2fa_session((int)($owner));
 g18_text_save($uO, [], g18_text_parse('{"de":{"intro":"Willkommen.","footer":"Achtsam bleiben."},"en":{"intro":"Welcome."}}')['texts']);

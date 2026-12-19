@@ -267,7 +267,7 @@ function g18_gate_base(?array $u): string {
         if (!$full || !(int)$full['active']) return 'gesperrt';
         if (acc18_excluded($full)) return 'dienst';   // Dienst-/Bot-/System-Konto (Kennzeichen, kein Passwort, Name) – nie
         if (setting('maintenance', '0') === '1') return 'wartung';
-        $owner = acc18_is_owner($full);
+        $owner = acc18_is_real_owner($full);   // Ausnahmen des Tors nur für die echte Besitzerin – Panik/Not-Aus gilt für alle anderen (auch RootAdmin)
         if (!$owner && nx_panic_on()) return 'panik';   // Not-Aus: alle anderen sofort raus; die Besitzerin bleibt drin und darf ihn aufheben
         $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions($uid);
         if (!$owner && !in_array(G18_PERM, $perms, true)) return 'recht';   // Besitzerin hat das Recht immer – allein reicht es nie
