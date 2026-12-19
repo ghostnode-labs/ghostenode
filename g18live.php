@@ -3,6 +3,8 @@
 /**
  * Ghost18 – Prüfweg NUR für den Live-Dienst (apps/nexus-live, Verbindungsart „toyweb“). Keine Sitzung, keine Cookies.
  *   POST g18live.php {"token":"<64 hex>"} + Kopf X-GhostNode-Live: <GN_LIVE_SECRET>  →  {"box","recv","to":[…]} (Logik: g18r_token_who)
+ *   E6 App-Empfang (Verbindungsart „toyapp“): {"token":<Nexus-Konto-Token>,"kind":"app"}  →  {"box","recv"} oder 403 ohne Grund
+ *        (Logik: g18r_app_token_who – GhostID-Gerät, Nexus-NSFW, volles Tor + Einwilligung „Fernsteuerung“, kein Not-Aus; Bremse je Gerät)
  * Ohne gültigen gemeinsamen Schlüssel immer 403 – auch das Format der Antwort verrät dann nichts.
  */
 require_once __DIR__ . '/inc/core/jsonguard.php'; json_guard();
@@ -22,5 +24,7 @@ if (!is_array($in)) g18live_out(['error' => 'JSON erwartet.'], 400);
 
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/ghost18.php';
-[$code, $j] = g18r_token_who((string)($in['token'] ?? ''));
+$kind = (string)($in['kind'] ?? '');
+if ($kind !== '' && $kind !== 'app') g18live_out(['error' => 'Unbekannte Art.'], 400);
+[$code, $j] = $kind === 'app' ? g18r_app_token_who((string)($in['token'] ?? '')) : g18r_token_who((string)($in['token'] ?? ''));
 g18live_out($j, $code);

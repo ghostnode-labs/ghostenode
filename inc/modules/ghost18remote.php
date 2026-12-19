@@ -283,6 +283,11 @@ function g18r_end_all(int $uid, string $why = ''): int {
 function g18r_state(?array $me): array {
     if (($r = g18_feature_reason($me, 'remote')) !== '') throw new G18Error(g18_reason_text($r));
     $uid = (int)$me['id'];
+    [$mine, $ctl] = g18r_lists($uid);
+    return ['box' => g18r_box($uid), 'rmax' => g18r_cfg($uid)['rmax'], 'mine' => $mine, 'ctl' => $ctl, 'rev' => g18r_rev($uid), 'now' => g18_now()];
+}
+/** Freigaben eines Kontos (ohne Tor – die Aufrufer prüfen es) → [eingehend (mine), ausgehend (ctl)] */
+function g18r_lists(int $uid): array {
     $st = site_db()->prepare('SELECT * FROM g18_remote_grant WHERE (owner = ? OR partner = ?) AND (status IN (\'offen\', \'aktiv\') OR ended > ?) ORDER BY created DESC LIMIT 60');
     $st->execute([$uid, $uid, g18_now() - 7 * 86400]);
     $mine = []; $ctl = [];
@@ -296,7 +301,7 @@ function g18r_state(?array $me): array {
         if ($own) { $o['pub'] = $g['status'] === 'aktiv' ? (string)$g['pub'] : ''; $o['from'] = g18r_box($other); $mine[] = $o; }
         else { $o['to'] = g18r_box($other); $ctl[] = $o; }
     }
-    return ['box' => g18r_box($uid), 'rmax' => g18r_cfg($uid)['rmax'], 'mine' => $mine, 'ctl' => $ctl, 'rev' => g18r_rev($uid), 'now' => g18_now()];
+    return [$mine, $ctl];
 }
 /** Stand der eingehenden Freigaben (Kennung, Schlüssel, Grenze, Ablauf) – ändert sich etwas, lädt die empfangende Seite neu */
 function g18r_rev(int $uid): string {
@@ -419,6 +424,58 @@ function g18r_app_do(?array $me, string $do, array $in): array {
     } catch (NcError $e) { throw new G18Error($e->getMessage()); }
 }
 
+// ---------------------------------------------------------------- Ghost18 E6: Empfang in VRC Nexus (Nexus-Konto-Token der App)
+// Die App ist reiner EMPFÄNGER derselben Browser-Freigaben (Repo vrc_nexus: backend/g18remote.js prüft jede Signatur selbst; Live-Dienst
+// Verbindungsart „toyapp“). Sie bekommt dieselbe Kennung wie der Browser des Kontos – beide führen aus; Stopp/Schließen gilt für beide.
+
+const G18R_APP_RATE = 30;   // Prüfungen je Minute und App-Gerät (Live-Dienst prüft alle 30 s je Verbindung neu)
+
+/**
+ * Webseiten-Konto eines App-Geräts, wenn Empfang gerade erlaubt ist – sonst 0. Bedingungen: Gerät über GhostID verbunden und die VRChat-ID
+ * hängt genau an diesem Konto (nx_device_site_uid), Nexus-Konto nicht gesperrt und NSFW erlaubt (Verified 18+, Schalter an, nicht privat,
+ * kein Not-Aus), volles Konto-Tor + Einwilligung „Fernsteuerung“ (g18r_account_reason). Fehler → 0 (fail closed).
+ */
+function g18r_app_uid(array $acc): int {
+    try {
+        $vid = strtolower((string)($acc['vrc_id'] ?? ''));
+        $a = nx_account($vid);
+        if (!$a || !empty($a['banned']) || !nx_nsfw_allowed($a)) return 0;
+        $uid = nx_device_site_uid($acc);
+        if ($uid <= 0 || g18_own_vid($uid) !== $vid) return 0;
+        return g18r_account_reason($uid) === '' ? $uid : 0;
+    } catch (Throwable $e) {
+        error_log('ghost18 remote: App-Prüfung fehlgeschlagen – ' . $e->getMessage());
+        return 0;
+    }
+}
+
+/**
+ * Prüfweg des Live-Dienstes für den App-Empfang (g18live.php, kind „app“): Nexus-Konto-Token → [HTTP-Code, Antwort].
+ * Antwort nur {box, recv} – nie Ziele (die App sendet nicht), keine Namen; Ablehnung 403 ohne Grund. Token wird nie protokolliert.
+ */
+function g18r_app_token_who(string $token): array {
+    if (!preg_match('/^[0-9a-f]{64}$/', $token)) return [401, ['error' => 'Anmeldung ungültig.']];
+    if (nw_rate_over('g18a|' . substr(hash('sha256', $token), 0, 24), G18R_APP_RATE)) return [429, ['error' => 'Zu viele Anfragen.']];
+    try { $acc = nx_auth($token); }
+    catch (NxLinkError $e) { return [503, ['error' => 'Gerade nicht prüfbar.']]; }
+    catch (NxError $e) { return [401, ['error' => 'Anmeldung ungültig.']]; }
+    catch (Throwable $e) { error_log('ghost18 remote: App-Anmeldung – ' . $e->getMessage()); return [500, ['error' => 'Serverfehler.']]; }
+    $uid = g18r_app_uid($acc);
+    if ($uid <= 0) return [403, ['error' => 'Kein Zugang.']];
+    return [200, ['box' => g18r_box($uid), 'recv' => true]];
+}
+
+/**
+ * Eigene eingehende Freigaben für die App (nexusacct.php?a=g18_remote) – dieselbe Liste wie g18r_state()['mine'], nur die Felder, die die App
+ * braucht, plus eigene Fern-Höchststärke. Kein Zugang → G18Error (die App leert dann ihre Liste).
+ */
+function g18r_app_grants(array $acc): array {
+    $uid = g18r_app_uid($acc);
+    if ($uid <= 0) throw new G18Error('Fernsteuerung ist für dieses Konto gerade nicht freigegeben.');
+    $keep = array_flip(['id', 'status', 'ready', 'pub', 'cap', 'expires', 'from', 'name']);
+    return ['mine' => array_map(fn(array $g) => array_intersect_key($g, $keep), g18r_lists($uid)[0]), 'rmax' => g18r_cfg($uid)['rmax']];
+}
+
 // ---------------------------------------------------------------- HTML (nur nach bestandenem Tor)
 
 /** Seite Fernsteuerung (Einwilligung vorhanden) – Listen füllt der Browser (g18-remote.js) aus g18api.php act=r_state */
@@ -435,6 +492,7 @@ function g18r_section_html(array $st, array $me, bool $panic): string {
         . '<div class="g18-row"><button type="button" class="btn btn-gold" data-g18r="recv" aria-pressed="false">📥 Fernsteuerung empfangen</button>'
         . '<button type="button" class="btn btn-sm g18r-red" data-g18r="red">🔴 Rot (Safeword)</button></div>'
         . '<p class="g18-chip" data-g18r="recvstate" role="status" aria-live="polite">Empfang aus</p>'
+        . '<p class="g18-small" data-g18r="apphint">Empfang läuft auch in der App, wenn sie verbunden ist – beide führen aus.</p>'
         . '<form class="g18-form" data-g18r="rmaxform"><div class="g18-row"><label>Fern-Höchststärke (%) <input type="number" name="rmax" min="0" max="100" step="5" value="' . (int)$rc['rmax'] . '" required></label>'
         . '<button type="submit" class="btn btn-sm">Speichern</button></div><p class="g18-small">Gilt für alle, die dich steuern – nie über der Grenze der Zentrale (' . (int)$cfg['max'] . ' %).</p></form></section>';
     // Freigaben (wer darf mich steuern)
