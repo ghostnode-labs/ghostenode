@@ -213,7 +213,7 @@ function rz18_guard(?array $me, array $in, string $what): void {
         require_once __DIR__ . '/../core/logs.php';
         log_record_nsfw('Regeln 18+: ' . $what . ' abgelehnt', ['actor_id' => isset($me['id']) ? (int)$me['id'] : null, 'actor' => (string)($me['username'] ?? 'unbekannt'),
             'detail' => !$me ? 'nicht angemeldet' : (!empty($me['preview']) ? 'während „Ansicht als Rolle“' : 'nicht die Besitzerin'), 'level' => 'warn', 'result' => 'abgelehnt']);
-        throw new InvalidArgumentException('🔞-Regeln bearbeitet und verteilt nur die Besitzerin.');
+        throw new InvalidArgumentException('🔞-Regeln bearbeitet und verteilt nur die Besitzerin (bzw. RootAdmin mit 2FA-Anmeldung).');
     }
     if (rz_panic()) throw new InvalidArgumentException('🔞 Not-Aus ist an – 18+-Regeln sind gesperrt, bis die Besitzerin ihn aufhebt.');
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
