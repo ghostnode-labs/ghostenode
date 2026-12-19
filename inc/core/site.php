@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 24;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5)
+const SITE_SCHEMA_VERSION = 25;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -895,6 +895,28 @@ function site_migrate(PDO $db): void {
                 expires  INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_g18_rt_user ON g18_remote_tok(user_id);
+        ");
+    }
+    if ($version < 25) {
+        // 📜 Regel-Zentrale – Übersetzungen (inc/modules/regeln.php „Übersetzungen“): je Regel (Dienst + Bereich + stabile Kennung ref) und Sprache
+        // (en | fr | ja) eine Zeile; quelle = Prüfsumme des deutschen Textes beim Übersetzen (weicht sie ab → „veraltet“). Deutsch bleibt die Quelle
+        // in rules_items. Unabhängig von den Fassungen, damit unveränderte Regeln ihre Übersetzung behalten. Rein additiv.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS rules_tr (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                dienst     TEXT NOT NULL,
+                bereich    TEXT NOT NULL,
+                ref        TEXT NOT NULL,
+                sprache    TEXT NOT NULL,
+                titel      TEXT NOT NULL DEFAULT '',
+                inhalt     TEXT NOT NULL DEFAULT '',
+                hinweis    TEXT NOT NULL DEFAULT '',
+                quelle     TEXT NOT NULL DEFAULT '',
+                user_id    INTEGER,
+                user_name  TEXT NOT NULL DEFAULT '',
+                updated    INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (dienst, bereich, ref, sprache)
+            );
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
