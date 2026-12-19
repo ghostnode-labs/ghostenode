@@ -204,6 +204,10 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         require_once __DIR__ . '/community_rooms.php';
         return nw_room_action($who, $act, $in);
     }
+    if (strpos($act, 'fursona') === 0 || strpos($act, 'furry_') === 0) {   // GhostCommunity Furry (inc/modules/furry.php): Fursona, Suche, Cons, Furry-Clubs – nie 18+
+        require_once __DIR__ . '/furry.php';
+        return fy_action($who, $act, $in, (array)$user);
+    }
     if (strpos($act, 'club_') === 0) {
         $sub = substr($act, 5);
         if (!in_array($sub, GID_CLUB_ACTS, true)) throw new GidError('Diese Club-Funktion gibt es in GhostCommunity nicht.');
@@ -348,6 +352,8 @@ function gid_person_sanctioned(string $gn): bool {
 function gid_forget_user(int $uid): void {
     if ($uid <= 0) return;
     try { require_once __DIR__ . '/gcqueer.php'; gq_delete_user($uid); } catch (Throwable $e) { error_log('gid_forget_user (queer): ' . $e->getMessage()); }   // 🏳️‍🌈 Art.-9-Angaben + Einwilligungsprotokoll weg (vor dem Trennen der VRChat-Verbindung)
+    // Furry (inc/modules/furry.php): Ref-Sheet bei GhostDrop und Fursona-Zeile des Furry Hubs weg – gilt für alle Löschwege (me.php, admin.php), die hier zusammenlaufen
+    try { require_once __DIR__ . '/furry.php'; fy_forget_account($uid); } catch (Throwable $e) { error_log('gid_forget_user (furry): ' . $e->getMessage()); }
     // öffentliche Kennung zuerst und unabhängig löschen (Datenschutz; eine neu vergebene Konto-Nummer darf sie nie erben). Sperren bleiben unter gn_<Nummer>.
     try { site_db()->prepare('DELETE FROM gid_public WHERE user_id = ?')->execute([$uid]); unset($GLOBALS['__gid_pub'][$uid]); } catch (Throwable $e) { error_log('gid_forget_user (gid_public): ' . $e->getMessage()); }
     $keep = true;

@@ -41,7 +41,17 @@ function cl_schema(): void {
     ");
     set_setting('clubs_schema', '1');
 }
-function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); require_once __DIR__ . '/gcqueer.php'; gq_schema(); return nc_db(); }
+function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); require_once __DIR__ . '/gcqueer.php'; gq_schema(); cl_con_schema(); return nc_db(); }
+/** GhostCommunity Furry: Tag „Con“ an Events (club_events.con, additiv, idempotent). Clubs tragen das Thema „furry“ schon in clubs.topic. */
+function cl_con_schema(): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    if (setting('clubs_con', '0') === '1') return;
+    $db = nc_db();
+    if (!in_array('con', db_columns($db, 'club_events'), true)) $db->exec('ALTER TABLE club_events ADD COLUMN con INTEGER NOT NULL DEFAULT 0');
+    set_setting('clubs_con', '1');
+}
 function cl_need_ok(array $who): void { $s = nc_sanction($who['vrc_id']); if (!empty($s['banned']) || (int)($s['mute_until'] ?? 0) > time()) throw new NcError('Dein Konto ist für die Community gerade gesperrt.'); }
 function cl_get(string $key): array {
     $st = cl_db()->prepare(ctype_digit($key) ? 'SELECT * FROM clubs WHERE id = ? AND status = \'active\'' : 'SELECT * FROM clubs WHERE slug = ? AND status = \'active\'');
@@ -254,6 +264,7 @@ function cl_event_save(array $who, string $key, array $in): array {
     else { $db->prepare('INSERT INTO club_events (title, descr, starts, ends, place, capacity, members_only, club_id, created_by, created) VALUES (?,?,?,?,?,?,?,?,?,?)')->execute(array_merge($d, [$c['id'], $who['vrc_id'], time()])); $id = (int)$db->lastInsertId(); }
     if (array_key_exists('pride', $in)) $db->prepare('UPDATE club_events SET pride = ? WHERE id = ?')->execute([!empty($in['pride']) ? 1 : 0, $id]);   // 🏳️‍🌈 Kategorie „Pride“ (fehlt das Feld → unverändert)
     plan_store_event($c, $who, $id, $plan);
+    if (array_key_exists('con', $in)) $db->prepare('UPDATE club_events SET con = ? WHERE id = ?')->execute([!empty($in['con']) && $in['con'] !== '0' ? 1 : 0, $id]);   // Tag „Con“ (nur wenn mitgeschickt)
     return ['msg' => '📅 Event gespeichert.', 'id' => $id];
 }
 function cl_event_cancel(array $who, int $id): array {
@@ -292,7 +303,7 @@ function cl_event_pub(array $e, ?array $who, ?array $club = null): array {
     $n = cl_counts((int)$e['id']); $mine = '';
     if ($who) { $st = cl_db()->prepare('SELECT status FROM club_rsvp WHERE event_id = ? AND vrc_id = ?'); $st->execute([$e['id'], $who['vrc_id']]); $mine = (string)$st->fetchColumn(); }
     $o = ['id' => (int)$e['id'], 'club_id' => (int)$e['club_id'], 'title' => $e['title'], 'descr' => $e['descr'], 'starts' => (int)$e['starts'], 'ends' => (int)$e['ends'], 'place' => $e['place'],
-        'capacity' => (int)$e['capacity'], 'members_only' => (bool)$e['members_only'], 'status' => $e['status'], 'pride' => !empty($e['pride']), 'going' => $n['going'], 'wait' => $n['wait'], 'maybe' => $n['maybe'], 'mine' => $mine];
+        'capacity' => (int)$e['capacity'], 'members_only' => (bool)$e['members_only'], 'status' => $e['status'], 'pride' => !empty($e['pride']), 'con' => !empty($e['con']), 'going' => $n['going'], 'wait' => $n['wait'], 'maybe' => $n['maybe'], 'mine' => $mine];
     if ($club) $o += ['club' => ['slug' => $club['slug'], 'name' => $club['name'], 'lang' => $club['lang'], 'topic' => $club['topic'], 'color' => $club['color']]];
     return $o;
 }
@@ -309,6 +320,7 @@ function cl_calendar(?array $who, array $f): array {
     if (isset(CL_TOPICS[$f['topic'] ?? ''])) { $sql .= ' AND c.topic = ?'; $args[] = $f['topic']; }
     if (!empty($f['pride'])) $sql .= ' AND e.pride = 1';   // 🏳️‍🌈 Filter „Pride“
     if (!empty($f['safe'])) $sql .= ' AND c.safe_space = 1';
+    if (!empty($f['con']) && $f['con'] !== '0') $sql .= ' AND e.con = 1';   // Filter „nur Cons“
     $st = cl_db()->prepare($sql . ' ORDER BY e.starts LIMIT 200'); $st->execute($args);
     $out = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {

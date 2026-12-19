@@ -83,7 +83,7 @@ if (isset($_GET['api'])) {
                 $need_post(); $need_login();
                 $uid = (int)($_POST['user_id'] ?? 0);
                 if ($uid === (int)$me['id']) throw new InvalidArgumentException('Die eigene Sona kannst du nicht liken – aber wir finden sie auch toll. 💖');
-                if (!fh_sona($uid)) throw new InvalidArgumentException('Diese Sona gibt es nicht mehr.');
+                if (!fh_sona($uid) || !fh_sona_visible($uid, (int)$me['id'], fh_db()->query('SELECT cvis FROM sonas WHERE user_id = ' . (int)$uid)->fetchColumn() ?: null)) throw new InvalidArgumentException('Diese Sona gibt es nicht mehr.');
                 $out += fh_sona_like($uid, (int)$me['id']);
                 break;
             case 'img_upload':

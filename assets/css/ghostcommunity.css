@@ -166,3 +166,17 @@ a.gc-card:focus-visible, .gc-card:focus-visible, .gc-links a:focus-visible, .gc-
 .gc-report summary:focus-visible, .gc-chk input:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 .gc-form datalist { display: none; }
 @media (pointer: coarse) { .gc-report summary, .gc-chk { min-height: 44px; } }
+/* Furry (inc/modules/furry.php): Fursona-Formular, Farbfelder, Trefferliste – Text >= 12px, Ziele >= 28px, Farbe nie allein (Hex/Wort steht daneben) */
+.gc-form select { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; font: inherit; font-size: .9rem; color: var(--text-main); background: rgba(255, 255, 255, .05); border: 1px solid var(--border-color); border-radius: 8px; }
+.gc-form select:focus-visible, .gc-form input[type="color"]:focus-visible, .gc-form input[type="file"]:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.fy-form { max-width: 46rem; }
+.fy-cols { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 6px 0 0; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; }
+.fy-cols legend { font-size: .8rem; color: var(--text-muted); padding: 0 4px; }
+.fy-cols input[type="color"] { width: 44px; min-height: 36px; padding: 2px; }
+.fy-cols label { margin-top: 0; }
+.fy-check { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.fy-check input { width: auto; min-height: 0; }
+.fy-sws { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 0; }
+.fy-sw { flex: none; vertical-align: middle; }
+.fy-hits a { color: var(--accent-cyan); }
+@media (pointer: coarse) { .gc-form select, .fy-cols input[type="color"] { min-height: 44px; } }
