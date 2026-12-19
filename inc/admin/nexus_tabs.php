@@ -145,6 +145,7 @@ function admin_nexus_age_grant(?array $me, array $in): string {
         $acc = nx_account($id);
         if (!$acc) throw new NxError('Zu dieser VRChat-ID gibt es noch kein Nexus-Konto – die Person muss VRC Nexus einmal mit ihrem Konto verbinden.');
         if (!empty($acc['banned'])) throw new NxError('Das Konto ist gesperrt.');
+        if ($me && !roles_is_real_owner($me) && in_array((int)$me['id'], vrc_users_for($id), true)) { nx_age_refuse($me, $id, 'eigenes Konto'); throw new NxError('Verified 18+ vergibt man nie sich selbst.'); }   // nie für das eigene Konto (Review 2026-12-19: RootAdmin vergibt Alter nie sich selbst – Vier-Augen, harte Grenze)
         if (($acc['age_src'] ?? '') === 'web' && nx_verified18($acc)) throw new NxError('Diese Person ist schon über VRChat bestätigt – eine manuelle Freigabe ist nicht nötig.');
     } catch (NxError $e) { throw new InvalidArgumentException($e->getMessage()); }
     try { adult_stepup_require($me, $in, 'eine manuelle 18+-Freigabe'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }   // EINE Step-up-Prüfung (age18acc.php)

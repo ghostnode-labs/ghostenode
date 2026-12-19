@@ -245,6 +245,8 @@ $status('an', [$fpO]);
 test_2fa_session((int)($O));
 t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['tam']] + $ok), '/Nur die Besitzerin/') && !(int)$one($db, "SELECT COUNT(*) FROM admin_approvals WHERE action = 'age_grant' AND requester_id = ?", [$S]), 'RootAdmin ohne eigene Sitzung (Bot/API/App) stellt keine Geräte-Anfrage');
 test_2fa_session((int)($S));
+t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['tam']] + $ok), '/Verified 18\+/') && !nx_verified18($acc('tam')), 'RootAdmin ohne eigenes Verified 18+ → manuelle Freigabe abgelehnt (harte Grenze)');
+acc18_apply($S, 30, 'Persönlich bekannt (Test)', 'Besitzerin (Test)');   // Review 2026-12-19: 18+-Verwaltung nur mit eigenem Verified 18+
 $mS = admin_nexus_age_grant($uS, ['vrc_id' => $V['tam']] + $ok);
 t(strpos($mS, 'manuell freigegeben bis') !== false && nx_verified18($acc('tam')) && strpos((string)$acc('tam')['age_manual_by'], 'RootAdmin') === 0
     && !(int)$one($db, "SELECT COUNT(*) FROM admin_approvals WHERE action = 'age_grant' AND requester_id = ?", [$S]) && $audits('Nexus: 18+ manuell vergeben (Besitzerin)') >= 2,
