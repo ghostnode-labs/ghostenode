@@ -2469,3 +2469,28 @@ Für diesen Bereich gibt es keine Einwilligung.	There is no consent for this are
 Unbekannte Aktion.	Unknown action.	Action inconnue.	不明な操作です。
 🛡 GhostVPN-Gerät ersetzt den 2FA-Code	🛡 GhostVPN device replaces the 2FA code	🛡 L’appareil GhostVPN remplace le code 2FA	🛡 GhostVPN デバイスが 2FA コードの代わりになります
 🛡 Freigeben nach einem Not-Aus geht nur über dein eigenes GhostVPN-Gerät – verbinde es und lade die Seite neu.	🛡 Releasing after an emergency stop only works through your own GhostVPN device – connect it and reload the page.	🛡 Après un arrêt d’urgence, la libération ne fonctionne que via ton propre appareil GhostVPN – connecte-le et recharge la page.	🛡 緊急停止後の解除は、自分の GhostVPN デバイス経由でのみ可能です。接続してページを再読み込みしてください。
+// Transparenz
+Transparenz	Transparency	Transparence	透明性
+Transparenz · GhostNode	Transparency · GhostNode	Transparence · GhostNode	透明性 · GhostNode
+Dienste, Open Source und US-Anbieter	Ghost services, open source and optional US providers	Services Ghost, logiciels libres et prestataires américains facultatifs	Ghost サービス、オープンソース、任意で利用できる米国のサービス
+Transparenz · Selfhost first	Transparency · Selfhost first	Transparence · Priorité à l’auto-hébergement	透明性 · セルフホスティングを優先
+Wir betreiben unsere Ghost-Dienste auf unserem eigenen Server in der EU. Auf dieser Seite verwenden wir keine Tracker.	We run our Ghost services on our own server in the EU. We use no trackers on this page.	Nous hébergeons les services Ghost sur notre propre serveur dans l’UE. Cette page ne contient aucun traceur.	Ghost の各サービスは EU 内の自前のサーバーで運用しています。このページではトラッカーを使用していません。
+Unsere Dienste und die Software dahinter	Our services and the software behind them	Nos services et les logiciels utilisés	各サービスと使用ソフトウェア
+Wir setzen auf Open Source. Wenn du dich mit anderen Servern austauschst, können deine Beiträge oder Nachrichten auch dort gespeichert werden.	We rely on open source software. When you communicate with other servers, they may also store your posts or messages.	Nous privilégions les logiciels libres. Lorsque tu communiques avec d’autres serveurs, ils peuvent aussi conserver tes publications ou tes messages.	オープンソースを重視しています。他のサーバーとやり取りすると、投稿やメッセージが相手のサーバーにも保存される場合があります。
+Ein Konto für die Ghost-Dienste	One account for Ghost services	Un compte pour les services Ghost	Ghost サービス共通のアカウント
+Eigene Software	In-house software	Logiciel développé en interne	自社開発ソフトウェア
+Beiträge im Fediverse	Posts in the Fediverse	Publications sur le fédivers	フェディバースへの投稿
+Fotos und Kunst teilen	Share photos and art	Partager des photos et des œuvres	写真やアートの共有
+Direktnachrichten und Gruppen	Direct messages and groups	Messages directs et groupes	ダイレクトメッセージとグループ
+Dateien, Kalender und Kontakte	Files, calendars and contacts	Fichiers, calendriers et contacts	ファイル、カレンダー、連絡先
+Gemeinsam Dokumente bearbeiten	Edit documents together	Modifier des documents ensemble	ドキュメントの共同編集
+E-Mails senden und empfangen	Send and receive email	Envoyer et recevoir des e-mails	メールの送受信
+Dateien per Link teilen	Share files by link	Partager des fichiers par lien	リンクでファイルを共有
+Sprachkanäle für Gruppen	Voice channels for groups	Salons vocaux pour les groupes	グループ用のボイスチャンネル
+Spiele entdecken	Discover games	Découvrir des jeux	ゲームを探す
+Eigene Software mit Daten aus Wikidata	In-house software using Wikidata	Logiciel interne utilisant les données de Wikidata	Wikidata のデータを利用した独自ソフトウェア
+Bot für Matrix, Discord und Telegram	Bot for Matrix, Discord and Telegram	Bot pour Matrix, Discord et Telegram	Matrix、Discord、Telegram 用のボット
+Optionale US-Anbieter	Optional US providers	Prestataires américains facultatifs	任意で利用できる米国のサービス
+Für GhostChat brauchst du kein Discord-Konto. Wenn du GhostBot auf Discord nutzt, verarbeitet Discord deine Eingaben.	You don’t need a Discord account for GhostChat. If you use GhostBot on Discord, Discord processes what you type.	Tu n’as pas besoin d’un compte Discord pour GhostChat. Si tu utilises GhostBot sur Discord, Discord traite ce que tu saisis.	GhostChat に Discord アカウントは不要です。Discord で GhostBot を使うと、Discord が入力内容を処理します。
+GitHub gehört zu Microsoft. Dort veröffentlichen wir Quellcode und App-Downloads. Beim Besuch oder Download erhält GitHub Verbindungsdaten.	Microsoft owns GitHub, where we publish source code and app downloads. GitHub receives connection data when you visit or download files.	GitHub appartient à Microsoft. Nous y publions notre code source et nos applications. GitHub reçoit des données de connexion lors de tes visites ou téléchargements.	Microsoft 傘下の GitHub でソースコードやアプリを公開しています。アクセス時やダウンロード時には GitHub に接続情報が送られます。
+Nach dem US CLOUD Act können US-Behörden diese Anbieter unter bestimmten Voraussetzungen zur Herausgabe von Daten verpflichten, auch wenn die Daten in der EU liegen.	Under the US CLOUD Act, US authorities can require these providers to disclose data under certain conditions, even if the data is stored in the EU.	En vertu du CLOUD Act américain, les autorités américaines peuvent, sous certaines conditions, obliger ces prestataires à communiquer des données, même si elles sont stockées dans l’UE.	米国の CLOUD Act により、データが EU 内に保管されていても、一定の条件下で米国当局がこれらの事業者にデータの開示を義務付ける場合があります。
