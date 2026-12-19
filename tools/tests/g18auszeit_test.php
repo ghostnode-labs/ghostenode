@@ -129,8 +129,11 @@ $f0 = $evlog('Wieder öffnen fehlgeschlagen');
 t(throws(fn() => az18_reopen($uW, 'falsch'), '/Passwort falsch/') && az18_blocked($W) && $ipFails() === 1 && $accFails() === 1 && $evlog('Wieder öffnen fehlgeschlagen') === $f0 + 1,
   'falsches Passwort: bleibt zu, zählt in die Login-Bremse (IP + Konto), 18+-Protokoll');
 t(throws(fn() => az18_reopen($uW, ''), '/Passwort falsch/') && az18_blocked($W), 'leeres Passwort: bleibt zu');
+$sidBefore = session_id(); $authBefore = $_SESSION['auth'];
 az18_reopen($uW, $PW);
 t(!az18_blocked($W) && v18_allowed($uW) && $accFails() === 0, 'richtiges Passwort: wieder offen, Konto-Bremse zurückgesetzt');
+t(session_id() !== $sidBefore && session_id() !== '' && $_SESSION['auth'] === $authBefore && empty($_SESSION['az18']['lock']) && az18_session_uid() === $W,
+  'Wiederöffnen: neue Sitzungs-ID (Session-Fixation), weiter angemeldet (gleiche Anmeldedaten), Sperr-Flag weg');
 $at(31 * 60 + 29 * 60); t(!az18_blocked($W), 'nach dem Öffnen läuft die Uhr neu');
 $at(31 * 60 + 31 * 60); t(az18_blocked($W), '… und sperrt wieder nach 30 min');
 auth_clear_fails();
@@ -289,6 +292,7 @@ $req = function (string $path, string $jar, $post = null, array $hdr = [], bool 
     $r = (string)curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
     return ['code' => $c, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs), 'json' => json_decode(substr($r, $hs), true)];
 };
+$sidCookie = function (string $jar): string { foreach (@file($jar) ?: [] as $l) { $f = explode("\t", trim($l)); if (count($f) >= 7 && stripos($f[5], 'GHOSTNODE') !== false) return $f[6]; } return ''; };
 $NAVH = ['Sec-Fetch-Mode: navigate', 'Sec-Fetch-Dest: document', 'Sec-Fetch-User: ?1', 'Accept: text/html'];
 $FETCHH = ['Sec-Fetch-Mode: cors', 'Sec-Fetch-Dest: empty', 'Accept: application/json'];
 try {
@@ -322,8 +326,9 @@ try {
     $r = $req('/auszeit18.php', $jar, ['action' => 'open', 'pass' => $PW, 'next' => 'regeln18.php'], $NAVH, false);
     t($r['code'] === 403, 'HTTP: Wieder öffnen ohne CSRF-Token → abgelehnt');
     auth_clear_fails(); auth_account_clear($uW['username']);
+    $sidOld = $sidCookie($jar);
     $r = $req('/auszeit18.php', $jar, ['action' => 'open', 'pass' => $PW, 'next' => 'https://evil.example/'], $NAVH);
-    t($r['code'] === 303 && preg_match('/^Location: daten18\.php#auszeit\r?$/mi', $r['head']) === 1, 'HTTP: Passwort → offen; fremdes Ziel wird ignoriert');
+    t($r['code'] === 303 && $sidCookie($jar) !== '' && $sidCookie($jar) !== $sidOld && preg_match('/^Location: daten18\.php#auszeit\r?$/mi', $r['head']) === 1, 'HTTP: Passwort → offen; neue Sitzungs-ID im Cookie; fremdes Ziel wird ignoriert');
     $r = $req('/regeln18.php', $jar, null, $NAVH);
     t($r['code'] === 200 && str_contains($r['body'], 'data-az18'), 'HTTP: danach Regeln 18+ wieder offen');
     $r = $req('/auszeit18.php?a=ping', $jar, '', $FETCHH);
