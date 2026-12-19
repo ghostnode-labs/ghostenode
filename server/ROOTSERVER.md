@@ -361,8 +361,11 @@ ghostnode lockdown aus [--ja]             # alles exakt zurück
   `/etc/ssh/sshd_config.d/01-ghostnode-lockdown.conf`, `sshd -t` vor dem Neuladen, bei `ssh.socket` daemon-reload + restart).
   Die laufende Sitzung bleibt bestehen.
 - **Totmann:** ohne `bestaetigen` hebt ein systemd-Timer (`ghostnode-lockdown-totmann.timer`, feste Uhrzeit, `Persistent=true` –
-  überlebt Sitzungsende und Neustart) den Lockdown nach **10 Minuten** automatisch auf. Bestätigen geht nur aus einer Sitzung über den
-  neuen Port.
+  überlebt Sitzungsende und Neustart) den Lockdown nach **10 Minuten** automatisch auf. Bestätigen geht nur aus einer angemeldeten
+  Sitzung über den neuen Port **von außen** (nicht über GhostVPN – das zeigt nicht, dass der Port öffentlich erreichbar ist). Für die
+  zweite Sitzung am besten die IP-Adresse des Servers nehmen (`ssh -p PORT root@IP`), falls der Name über den eigenen DNS läuft.
+- **Abbruch:** Strg+C, ein Abbruch der SSH-Sitzung oder ein Fehler mitten in `an` rollt alles zurück – nie ein halber Lockdown.
+  `status` meldet übrig gebliebene Regeln als „HALB“; `aus` räumt dann alles weg (Regeln werden über ihren Kommentar gefunden).
 - **Firewall:** eigene Kette `GN-LOCKDOWN` in der Tabelle `mangle` (iptables + ip6tables), ganz oben aus `PREROUTING` für die äußere
   Schnittstelle – vor ufw, Docker (`DOCKER-USER`/DNAT), `ghostnode firewall`, Login-IP und GhostVPN, die sie deshalb nie überholen können.
   Durch kommen nur: bestehende Verbindungen, neuer SSH-Port, alter SSH-Port (bis zur Bestätigung), WireGuard-UDP, Ping (begrenzt),
@@ -376,7 +379,12 @@ ghostnode lockdown aus [--ja]             # alles exakt zurück
 - **Für die Webseite:** `/var/lib/ghostnode/lockdown.json` (`aktiv`, `seit`, `bestaetigt`, `vpn_wand`) – daraus soll die Webseite
   im Lockdown die VPN-Wand für alle ab Admin erzwingen. Zustand selbst: `/etc/ghostnode/lockdown.state` (root, 0600).
   Protokoll: `/var/log/ghostnode-lockdown.log` und Systemprotokoll (`journalctl -t ghostnode`).
-- **`ghostnode update`** hebt einen aktiven Lockdown nie auf: am Ende werden die Regeln erneut ganz oben gesetzt.
+- **fail2ban:** im Lockdown deckt der sshd-Jail auch den neuen Port ab (`/etc/fail2ban/jail.d/zz-ghostnode-lockdown.conf`); die
+  Freigabe des neuen Ports steht in `INPUT` hinter den fail2ban-Sprüngen. `aus` entfernt die Datei.
+- **`ghostnode update`** hebt einen aktiven Lockdown nie auf: am Ende werden die Regeln erneut ganz oben gesetzt. Nimmt sshd den neuen
+  Port nicht mehr (z. B. Drop-in gelöscht, `sshd_config` von Hand geändert), legt update ihn neu an; klappt das nicht, wird der alte
+  SSH-Port wieder geöffnet (Schutz vor dem Aussperren) – danach erneut bestätigen. `ghostnode firewall auf …` speichert Freigaben, sie
+  wirken aber erst nach `aus`.
 - **Grenzen:** Gegen große volumetrische DDoS-Angriffe (Leitung voll) hilft nur der DDoS-Schutz des Hosters (Hetzner) – der Lockdown
   schützt vor Einbruch und vor Last auf den Diensten. Läuft beim Hoster eine eigene Firewall (z. B. Hetzner Cloud Firewall), dort den
   neuen SSH-Port **vor** dem Bestätigen freigeben, sonst greift der Totmann.
