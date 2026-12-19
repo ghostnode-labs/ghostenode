@@ -228,7 +228,7 @@ function rz_set(string $dienst, string $bereich): array {
     $st = site_db()->prepare("SELECT * FROM rules_sets WHERE dienst = ? AND bereich = ? AND status = 'aktiv' ORDER BY version DESC LIMIT 1");
     $st->execute([$dienst, $bereich]); $row = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
     if (!$row) return ['version' => 0, 'items' => rz_default_items($dienst, $bereich), 'user_name' => '', 'created' => 0, 'notiz' => 'Vorgabe'];
-    return ['version' => (int)$row['version'], 'items' => rz_items((int)$row['id']), 'user_name' => (string)$row['user_name'], 'created' => (int)$row['created'], 'notiz' => (string)$row['notiz']];
+    return ['version' => (int)$row['version'], 'items' => $bereich === 'sfw' ? rz_sfw_fill(rz_items((int)$row['id'])) : rz_items((int)$row['id']), 'user_name' => (string)$row['user_name'], 'created' => (int)$row['created'], 'notiz' => (string)$row['notiz']];
 }
 function rz_items(int $setId): array {
     $st = site_db()->prepare('SELECT schluessel, icon, titel, inhalt, hinweis FROM rules_items WHERE set_id = ? ORDER BY pos, id');
@@ -237,7 +237,7 @@ function rz_items(int $setId): array {
         $st->fetchAll(PDO::FETCH_ASSOC));
 }
 function rz_default_items(string $dienst, string $bereich): array {
-    if ($bereich === 'sfw') return array_map(fn($d) => ['key' => '', 'icon' => $d[0], 'titel' => $d[1], 'text' => $d[2], 'hint' => $d[3]], rz_defaults($dienst));
+    if ($bereich === 'sfw') return rz_sfw_fill(array_map(fn($d) => ['key' => '', 'icon' => $d[0], 'titel' => $d[1], 'text' => $d[2], 'hint' => $d[3]], rz_defaults($dienst)));
     $def = rz18_defaults(); $out = [];
     foreach (RZ_18_KEYS as $k => [$d, $b, $ic, $ti]) if ($d === $dienst && $b === $bereich) $out[] = ['key' => $k, 'icon' => $ic, 'titel' => $ti, 'text' => (string)($def[$k] ?? ''), 'hint' => ''];
     return $out;
@@ -264,7 +264,8 @@ function rz18_texts(): array {
  * Auftrag für Grok (DE + EN) – füllt genau die Schlüssel aus RZ_18_KEYS als flaches JSON; der Schutzsatz hängt der Code selbst an.
  * Ersetzt die frühere Vorlage in docs/ (Anleitung jetzt im privaten Repo admintools: docs/ghost18/); nur in der Zentrale für die Besitzerin.
  */
-function rz18_prompt(): string {
+function rz18_prompt(string $lang = 'de'): string {
+    if ($lang !== 'de') return rz18_prompt_tr(rz_tr_lang($lang));   // Übersetzungs-Auftrag EN/FR/JA (gleiche harten Grenzen)
     $tpl = [];
     foreach (RZ_18_KEYS as $k => $_) $tpl[$k] = '…';
     $keys = [];
@@ -299,11 +300,12 @@ function rz_versions(string $dienst, string $bereich, int $limit = 15): array {
 function rz_version_items(string $dienst, string $bereich, int $version): ?array {
     $st = site_db()->prepare('SELECT id FROM rules_sets WHERE dienst = ? AND bereich = ? AND version = ?');
     $st->execute([$dienst, $bereich, $version]); $id = (int)$st->fetchColumn(); $st->closeCursor();
-    return $id ? rz_items($id) : null;
+    if (!$id) return null;
+    return $bereich === 'sfw' ? rz_sfw_fill(rz_items($id)) : rz_items($id);
 }
 /** einfacher Vergleich zweier Fassungen: Zeilen „- alt“ / „+ neu“ (je Regel eine Zeile) */
 function rz_diff(array $a, array $b): array {
-    $line = fn($it) => trim(($it['key'] !== '' ? '[' . $it['key'] . '] ' : '') . ($it['titel'] !== '' ? $it['titel'] . ': ' : '') . $it['text'] . ($it['hint'] !== '' ? ' (' . $it['hint'] . ')' : ''));
+    $line = fn($it) => trim((isset(RZ_18_KEYS[$it['key']]) ? '[' . $it['key'] . '] ' : '') . ($it['titel'] !== '' ? $it['titel'] . ': ' : '') . $it['text'] . ($it['hint'] !== '' ? ' (' . $it['hint'] . ')' : ''));
     $la = array_map($line, $a); $lb = array_map($line, $b);
     $out = [];
     foreach (array_diff($la, $lb) as $l) $out[] = ['-', $l];
@@ -360,6 +362,7 @@ function rz_save_sfw(?array $me, string $dienst, array $in): string {
     if (!in_array($dienst, RZ_SFW_DIENSTE, true)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
     $items = rz_items_from_input($in);
     if ($dienst === 'allgemein' && !$items) throw new InvalidArgumentException('Der allgemeine Teil braucht mindestens eine Regel.');
+    $items = rz_sfw_assign($dienst, $items, rz_set($dienst, 'sfw')['items']);   // stabile Kennungen → Übersetzungen bleiben an ihrer Regel
     $v = rz_store($dienst, 'sfw', $items, $me, rz_clean((string)($in['notiz'] ?? ''), 200, false));
     if ($v === 0) return 'Unverändert – keine neue Fassung.';
     audit('Regeln: gespeichert', RZ_DIENSTE[$dienst][1] . ' · Fassung ' . $v . ' · ' . count($items) . ' Regeln', 'info', $me);
@@ -463,7 +466,13 @@ function rz_split300(string $s): array {
 function rz_payload(string $ziel, array $items): array {
     switch ($ziel) {
         case 'mastodon':
-            return array_map(function ($it) { [$t, $rest] = rz_split300(rz_line($it)); return ['text' => $t, 'hint' => trim($rest . ($rest !== '' && $it['hint'] !== '' ? "\n" : '') . $it['hint'])]; }, $items);
+            $m300 = function (array $it): array { [$t, $rest] = rz_split300(rz_line($it)); return ['text' => $t, 'hint' => trim($rest . ($rest !== '' && $it['hint'] !== '' ? "\n" : '') . $it['hint'])]; };
+            return array_map(function ($it) use ($m300) {
+                $r = $m300($it);
+                $tr = rz_mastodon_translations($it, $m300);   // nur aktuelle Übersetzungen (veraltete/fehlende → Mastodon zeigt den deutschen Text)
+                if ($tr) $r['translations'] = $tr;
+                return $r;
+            }, $items);
         case 'pixelfed': case 'darkroom':
             return array_map(fn($it) => rz_line($it) . ($it['hint'] !== '' ? ' (' . $it['hint'] . ')' : ''), $items);
         default:
@@ -482,6 +491,8 @@ function rz_limits(string $ziel, array $items): array {
     if (!$items) return [['fehler', RZ_ZIELE[$ziel][1] && rz_panic() ? 'Not-Aus: 18+-Regeln sind aus.' : 'Keine Regeln für dieses Ziel.']];
     if ($ziel === 'mastodon') {
         foreach ($items as $i => $it) { $n = mb_strlen(rz_line($it)); if ($n > RZ_MASTODON_MAX) $p[] = ['hinweis', 'Regel ' . ($i + 1) . ': ' . $n . ' Zeichen – Mastodon zeigt höchstens ' . RZ_MASTODON_MAX . ', der Rest steht im Hinweis.']; }
+        $ntr = 0; foreach (rz_payload($ziel, $items) as $r) $ntr += count($r['translations'] ?? []);
+        $p[] = ['hinweis', 'Übersetzungen (en/fr/ja): ' . $ntr . ' aktuelle gehen mit – veraltete oder fehlende nicht (dort zeigt GhostSocials den deutschen Text).'];
     } elseif ($ziel === 'pixelfed' || $ziel === 'darkroom') {
         $max = RZ_PIXELFED_MAX_RULES - ($ziel === 'darkroom' ? 3 : 1);   // Platz für den Hinweis zur Registrierung (+ Darkroom: 2 feste Schutzsätze des Servers)
         if (count($items) > $max) $p[] = ['fehler', count($items) . ' Regeln – hier höchstens ' . $max . ' (Pixelfed nimmt ' . RZ_PIXELFED_MAX_RULES . ', der Server hängt noch ' . ($ziel === 'darkroom' ? 'Hinweis + 2 Schutzsätze' : 'den Hinweis zur Registrierung') . ' an).'];
@@ -564,32 +575,39 @@ function rz_dist_report(string $ziel, string $hash, string $status, string $meld
 }
 /** GhostBot (siteapi „rules.get“): jugendfrei immer; 18+ nur mit adult_ok === true (Kanal mit Altersgrenze, prüft der Bot) UND ohne Not-Aus */
 function rz_for_bot(array $in): array {
-    if (array_key_exists('dienst', $in) && $in['dienst'] !== null && $in['dienst'] !== '') return rz_for_bot_dienst($in);
+    // optionale Sprache (de|en|fr|ja, Region wird abgeschnitten, andere Sprachen → de); Unsinn → Fehler ohne Inhalt
+    $lang = rz_lang_norm($in['lang'] ?? null);
+    if ($lang === null) return ['ok' => false, 'error' => 'sprache_unbekannt', 'code' => 'sprache_unbekannt', 'sprachen' => array_keys(RZ_SPRACHEN), 'rules' => []];
+    if (array_key_exists('dienst', $in) && $in['dienst'] !== null && $in['dienst'] !== '') return rz_for_bot_dienst($in, $lang);
     $want18 = ($in['bereich'] ?? 'sfw') === '18';
     if ($want18 && (($in['adult_ok'] ?? false) !== true || rz_panic())) return ['ok' => false, 'error' => '18+-Regeln nur für Kanäle mit Altersgrenze und ohne Not-Aus.', 'rules' => []];
     $ziel = $want18 ? 'discord18' : 'discord';
     $items = rz_compose($ziel);
     $hash = rz_hash($ziel, $items);
     try { rz_dist_put($ziel, $hash, 'ok', 'vom GhostBot abgeholt'); } catch (Throwable $e) { /* Stand ist nur Anzeige */ }
-    return ['ok' => true, 'bereich' => $want18 ? '18' : 'sfw', 'hash' => $hash, 'stand' => date('Y-m-d', rz_last_change($ziel) ?: rz_now()),
-        'rules' => array_map(fn($it) => ['icon' => $it['icon'], 'title' => $it['titel'], 'text' => $it['text'], 'hint' => $it['hint']], $items)];
+    if ($lang !== 'de') { $items = rz_compose_lang($ziel, $lang); $hash = hash('sha256', $ziel . '|' . $lang . "\n" . json_encode(rz_bot_rules($items), JSON_UNESCAPED_UNICODE)); }
+    return ['ok' => true, 'bereich' => $want18 ? '18' : 'sfw', 'lang' => $lang, 'hash' => $hash, 'stand' => date('Y-m-d', rz_last_change($ziel) ?: rz_now()), 'rules' => rz_bot_rules($items)];
+}
+/** Regeln in der Form für den GhostBot; lang = Sprache des Textes (de, wenn die Übersetzung fehlt) */
+function rz_bot_rules(array $items): array {
+    return array_map(fn($it) => ['icon' => $it['icon'], 'title' => $it['titel'], 'text' => $it['text'], 'hint' => $it['hint'], 'lang' => (string)($it['lang'] ?? 'de')], $items);
 }
 /**
  * GhostBot /regeln <Dienst> (siteapi „rules.get“ mit Parameter dienst): NUR jugendfreie Dienste aus fester Liste (RZ_SFW_DIENSTE); alles andere
  * (auch GhostStrip/18+-Dienste, auch mit adult_ok) → Fehler dienst_unbekannt, nie Inhalt. bereich=18 zusammen mit dienst wird abgelehnt.
  * Antwort wie sonst plus dienst + url (absolut, regeln.php#dienst). Der Not-Aus ändert den jugendfreien Satz nicht.
  */
-function rz_for_bot_dienst(array $in): array {
+function rz_for_bot_dienst(array $in, string $lang = 'de'): array {
     $d = is_string($in['dienst']) ? strtolower(trim($in['dienst'])) : '';
     if ($d === '' || !in_array($d, RZ_SFW_DIENSTE, true) || ($in['bereich'] ?? 'sfw') !== 'sfw')
         return ['ok' => false, 'error' => 'dienst_unbekannt', 'code' => 'dienst_unbekannt', 'dienste' => RZ_SFW_DIENSTE, 'rules' => []];
-    $items = isset(RZ_ZIELE[$d]) && !RZ_ZIELE[$d][1] ? rz_compose($d) : rz_set($d, 'sfw')['items'];
+    $items = isset(RZ_ZIELE[$d]) && !RZ_ZIELE[$d][1] ? rz_compose_lang($d, $lang) : rz_tr_apply(rz_set($d, 'sfw')['items'], $d, 'sfw', $lang);
     $items = array_values(array_filter($items, fn($it) => ($it['quelle'] ?? 'x/sfw') !== '' && !str_ends_with((string)($it['quelle'] ?? 'x/sfw'), '/18') && !str_ends_with((string)($it['quelle'] ?? ''), '/18pp')));
     $base = rtrim(trim((string)setting('site_url', '')), '/');
-    return ['ok' => true, 'bereich' => 'sfw', 'dienst' => $d, 'name' => RZ_DIENSTE[$d][1], 'url' => $base . '/regeln.php#' . $d,
+    return ['ok' => true, 'bereich' => 'sfw', 'dienst' => $d, 'lang' => $lang, 'name' => RZ_DIENSTE[$d][1], 'url' => $base . '/regeln.php#' . $d,
         'hash' => hash('sha256', json_encode($items, JSON_UNESCAPED_UNICODE)),
         'stand' => date('Y-m-d', ($d === 'webseite' || $d === 'allgemein' ? rz_last_change('webseite') : rz_set($d, 'sfw')['created']) ?: rz_now()),
-        'rules' => array_map(fn($it) => ['icon' => $it['icon'], 'title' => $it['titel'], 'text' => $it['text'], 'hint' => $it['hint']], $items)];
+        'rules' => rz_bot_rules($items)];
 }
 /** Argument des Auftrags „regeln“ gültig? (gleiche Liste: Agent rz_parse, Root-Script rz_cmd) */
 function rz_arg_ok(string $arg): bool { return in_array($arg, RZ_AGENT_ARGS, true); }
