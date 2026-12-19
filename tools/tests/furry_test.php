@@ -133,6 +133,12 @@ t(!in_array('Blau', $names($A('cat', 'fursona_search', ['q' => 'Blau'])), true) 
 $nx->prepare('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?')->execute([$gn('ban')]);
 t(!in_array('Banned', $names($A('bob', 'fursona_search', ['q' => 'Banned'])), true), 'gesperrtes Konto in der Suche ausgeschlossen');
 t($view('ann', 'ban') === null, 'gesperrtes Konto: Profil-Fursona unsichtbar');
+// Entscheidung Lead 2026-12-19: auch Community-Sperre/Auszeit (comm_sanctions) blendet die Fursona für andere aus
+$nx->prepare('DELETE FROM comm_sanctions WHERE vrc_id = ?')->execute([$gn('fox')]);
+$nx->prepare('INSERT INTO comm_sanctions (vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, 0, ?, ?, ?)')->execute([$gn('fox'), time() + 3600, 'Test', 'mod', time()]);
+t(!in_array('Fi%na', $names($A('bob', 'fursona_search', ['q' => 'Fi'])), true) && $view('bob', 'fox') === null, 'Community-Sperre (Auszeit): Fursona in Suche und Ansicht ausgeblendet');
+$nx->prepare('DELETE FROM comm_sanctions WHERE vrc_id = ?')->execute([$gn('fox')]);
+t(in_array('Fi%na', $names($A('bob', 'fursona_search', ['q' => 'Fi'])), true) && $view('bob', 'fox')['name'] === 'Fi%na', 'nach Ende der Sperre wieder sichtbar');
 $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$U['dan']]);
 t(!in_array('Blau', $names($A('ann', 'fursona_search', ['q' => 'Blau'])), true), 'deaktiviertes Konto in der Suche ausgeschlossen');
 $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$U['dan']]);
@@ -235,10 +241,12 @@ $A('bob', 'follow', ['id' => $gn('eve'), 'on' => '1']);
 t(in_array('Hidden', $hubNames((int)$U['bob']), true) && !in_array('Hidden', $hubNames((int)$U['cat']), true), 'Hub: „Freunde“ → gegenseitige Freunde sehen sie, andere nicht');
 t(!fh_sona_visible((int)$U['eve'], null, 'friends') && fh_sona_visible((int)$U['eve'], (int)$U['eve'], 'private') && fh_sona_visible(1, null, null), 'fh_sona_visible: Gast/Selbst/NULL');
 fh_db()->prepare("INSERT INTO guestbook (user_id, msg, paw, ts) VALUES (?, 'Hallo', '#f3c262', ?)")->execute([(int)$U['eve'], time()]);
+fh_db()->prepare("UPDATE sonas SET avatar_svg = '<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>' WHERE user_id = ?")->execute([(int)$U['eve']]);
 fy_set_vis((int)$U['eve'], 'private');
 $gb = array_values(array_filter(fh_guestbook((int)$U['cat']), fn($x) => $x['msg'] === 'Hallo'))[0] ?? [];
 $gbMe = array_values(array_filter(fh_guestbook((int)$U['eve']), fn($x) => $x['msg'] === 'Hallo'))[0] ?? [];
 t($gb && array_key_exists('avatar', $gb) && $gb['avatar'] === null && is_array($gbMe['avatar'] ?? null), 'Hub-Gästebuch: Aussehen der versteckten Fursona nur für die Person selbst');
+t(($gb['avatar_url'] ?? 'x') === '' && ($gbMe['avatar_url'] ?? '') !== '', 'Hub-Gästebuch: Fursona-Bild (Avatar) der versteckten Fursona nur für die Person selbst');
 fy_set_vis((int)$U['eve'], 'friends');
 
 // ---------- Kontolöschung: Ref-Sheet und Hub-Zeile weg ----------

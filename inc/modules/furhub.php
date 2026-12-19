@@ -114,9 +114,13 @@ function fh_stats(): array {
     $out = ['total' => [], 'mine' => null, 'today' => null, 'top' => []];
     foreach ($db->query('SELECT key, n FROM counters') as $r) $out['total'][$r['key']] = (int)$r['n'];
     $names = fh_user_names();
+    $cu = current_user(); $meId = $cu ? (int)$cu['id'] : null;
+    $cvis = [];   // Fursona-Bild in der Bestenliste nur, wenn die Fursona für mich sichtbar ist (sonas.cvis, fh_sona_visible)
+    foreach ($db->query('SELECT user_id, cvis FROM sonas WHERE cvis IS NOT NULL') as $c) $cvis[(int)$c['user_id']] = (string)$c['cvis'];
     foreach ($db->query("SELECT user_id, SUM(n) AS n FROM user_counts WHERE key = 'boop' GROUP BY user_id ORDER BY n DESC LIMIT 10") as $r) {
-        if (!isset($names[(int)$r['user_id']])) continue;
-        $out['top'][] = ['name' => $names[(int)$r['user_id']]['name'], 'color' => $names[(int)$r['user_id']]['color'], 'n' => (int)$r['n'], 'avatar' => fh_avatar_url((int)$r['user_id'])];
+        $ru = (int)$r['user_id'];
+        if (!isset($names[$ru])) continue;
+        $out['top'][] = ['name' => $names[$ru]['name'], 'color' => $names[$ru]['color'], 'n' => (int)$r['n'], 'avatar' => fh_sona_visible($ru, $meId, $cvis[$ru] ?? null) ? fh_avatar_url($ru) : ''];
     }
     if ($u = current_user()) {
         $st = $db->prepare('SELECT key, SUM(n) AS n, SUM(CASE WHEN day = ? THEN n ELSE 0 END) AS today FROM user_counts WHERE user_id = ? GROUP BY key');
@@ -529,7 +533,7 @@ function fh_guestbook($as = false): array {
     foreach (fh_db()->query('SELECT user_id, look, cvis FROM sonas') as $r) if (fh_sona_visible((int)$r['user_id'], $meId, $r['cvis'] ?? null)) $av[(int)$r['user_id']] = json_decode($r['look'], true);
     foreach (fh_db()->query('SELECT * FROM guestbook ORDER BY id DESC LIMIT 80') as $r) {
         $out[] = ['id' => (int)$r['id'], 'name' => $names[(int)$r['user_id']]['name'] ?? 'Ehemaliges Mitglied', 'msg' => $r['msg'], 'paw' => $r['paw'], 'ts' => (int)$r['ts'],
-                  'can_delete' => $mod || ($me && (int)$me['id'] === (int)$r['user_id']), 'avatar' => $av[(int)$r['user_id']] ?? null, 'avatar_url' => fh_avatar_url((int)$r['user_id'])];
+                  'can_delete' => $mod || ($me && (int)$me['id'] === (int)$r['user_id']), 'avatar' => $av[(int)$r['user_id']] ?? null, 'avatar_url' => array_key_exists((int)$r['user_id'], $av) ? fh_avatar_url((int)$r['user_id']) : ''];   // Fursona-Bild nur, wenn die Fursona sichtbar ist (cvis)
     }
     return $out;
 }

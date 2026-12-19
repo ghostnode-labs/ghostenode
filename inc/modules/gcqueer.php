@@ -115,6 +115,7 @@ function gq_view(array $who, string $target): array {
     $out = ['target' => $target, 'pronouns' => '', 'identity' => ''];
     $r = gq_row($target);
     if (!$r || gq_blocked_either($me, $target) || !gq_current_owner($target)) return $out;   // veraltete Kennung (VRChat getrennt, Konto inaktiv) → nichts
+    if (gq_sanctioned($target)) return $out;   // Entscheidung Lead 2026-12-19: Angaben gesperrter/gebannter Personen sind für andere ausgeblendet (die eigenen bleiben)
     $friend = null;
     foreach (['pronouns' => 'vis_pronouns', 'identity' => 'vis_identity'] as $f => $v) {
         $vis = gq_vis((string)$r[$v]);
@@ -123,6 +124,11 @@ function gq_view(array $who, string $target): array {
     return $out;
 }
 
+/** Person gesperrt (Community-Bann, Sperre/Auszeit, GhostNode-Bann an irgendeiner ihrer Kennungen)? Prüfung nicht möglich → ja (nichts zeigen) */
+function gq_sanctioned(string $id): bool {
+    require_once __DIR__ . '/ghostid.php';
+    try { return gid_person_sanctioned($id); } catch (Throwable $e) { error_log('gcqueer sanctioned: ' . get_class($e)); return true; }
+}
 /** Ist die Kennung gerade die Community-Kennung eines aktiven Kontos? (sonst: veraltete Zeile, z. B. nach dem Trennen von VRChat) */
 function gq_current_owner(string $id): bool {
     require_once __DIR__ . '/ghostid.php';

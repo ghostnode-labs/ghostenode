@@ -69,6 +69,17 @@ $v = $A('bob', 'queer_view', ['id' => $gn('ann')])['queer'];
 t($v['pronouns'] === '' && $v['identity'] === '' && $A('ann', 'queer_view', ['id' => $gn('ann')])['queer']['identity'] === $ID, 'privat: nur ich sehe es');
 $A('ann', 'queer_save', ['queer' => json_encode(['pronouns' => $PR, 'identity' => $ID, 'vis_pronouns' => 'members', 'vis_identity' => 'members'])]);
 t($A('dan', 'queer_view', ['id' => $gn('ann')])['queer']['identity'] === $ID, '„alle Angemeldeten“ zeigt beide Felder');
+// Entscheidung Lead 2026-12-19: Angaben gesperrter/gebannter Personen sind für andere ausgeblendet (die eigenen bleiben)
+$annWho = gid_who($user('ann'));
+$nx->prepare('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?')->execute([$gn('ann')]);
+$v = $A('dan', 'queer_view', ['id' => $gn('ann')])['queer'];
+t($v['pronouns'] === '' && $v['identity'] === '' && gq_view($annWho, $gn('ann'))['identity'] === $ID, 'gebannte Person: andere sehen keine Angaben, sie selbst schon');
+$nx->prepare('UPDATE nexus_accounts SET banned = 0 WHERE vrc_id = ?')->execute([$gn('ann')]);
+$nx->prepare('DELETE FROM comm_sanctions WHERE vrc_id = ?')->execute([$gn('ann')]);
+$nx->prepare('INSERT INTO comm_sanctions (vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, 0, ?, ?, ?)')->execute([$gn('ann'), time() + 3600, 'Test', 'mod', time()]);
+t($A('dan', 'queer_view', ['id' => $gn('ann')])['queer']['identity'] === '', 'gesperrte Person (Community-Auszeit): Angaben ausgeblendet');
+$nx->prepare('DELETE FROM comm_sanctions WHERE vrc_id = ?')->execute([$gn('ann')]);
+t($A('dan', 'queer_view', ['id' => $gn('ann')])['queer']['identity'] === $ID, 'nach Ende der Sperre wieder sichtbar');
 $A('ann', 'block', ['id' => $gn('dan'), 'on' => '1']);
 t(err(fn() => $A('dan', 'queer_view', ['id' => $gn('ann')]), '/Nicht verfügbar/'), 'Blockierte sehen nichts (Fehler wie beim Profil)');
 t($A('cat', 'queer_view', ['id' => $gn('bob')])['queer']['pronouns'] === '', 'Person ohne Einwilligung/Angaben: leer, ohne Hinweis auf versteckte Felder');

@@ -134,14 +134,18 @@ function fy_uid_of_cid(string $cid): int {
         return gid_ident($uid)[0] === $cid ? $uid : 0;
     } catch (Throwable $e) { return 0; }
 }
-/** Konto aktiv, keine Dienst-Konto, nicht gesperrt (Community-Sperre an irgendeiner Kennung der Person) */
+/**
+ * Konto aktiv, kein Dienst-Konto, nicht gesperrt: Community-Bann, Community-/Server-Sperre oder Auszeit, GhostNode-Bann (bans.php) an
+ * irgendeiner Kennung der Person (gid_person_sanctioned). Entscheidung Lead 2026-12-19: Fursonas gesperrter Personen sind für andere
+ * unsichtbar (Suche und Ansicht). Prüfung nicht möglich → unsichtbar (fail closed).
+ */
 function fy_account_ok(int $uid, string $cid): bool {
     $st = site_db()->prepare('SELECT active FROM users WHERE id = ?');
     $st->execute([$uid]);
     $a = $st->fetchColumn(); $st->closeCursor();
     if ($a === false || (int)$a !== 1) return false;
     if (function_exists('acc18_service_flag') && acc18_service_flag($uid)) return false;
-    try { return !nc_person_banned($cid); } catch (Throwable $e) { return false; }
+    try { return !gid_person_sanctioned($cid); } catch (Throwable $e) { return false; }
 }
 
 /** Anzeigeform für andere: nie Pronomen, Ref-Link, Eigenschaften oder Galerie – nur Name, Art, Farben, Kurztext, Ref-Sheet */
