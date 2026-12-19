@@ -277,6 +277,8 @@ ${b}Einstellungen${z}
   matrix integrationen an|aus|status [--ja]
                     🧩 Integrations-Manager von Element („Scalar“, externer Dienst: New Vector Ltd./UK, Hosting AWS → CLOUD Act) – Standard aus;
                     an nur mit Bestätigung (EXTERN) oder --ja; Not-Aus schaltet ihn aus; 🔞-Räume bekommen nie Widgets (Abgleich entfernt sie jede Minute)
+  matrix ank [status|lauf|liste]
+                    📣 Ankündigungen der Webseite (Releases, Events, Poster, Status) in einen GhostChat-Raum – Timer jede Minute, nie 🔞, Not-Aus stoppt
   matrix bruecke [status|pruefen !RAUM|discord|telegram an|aus|zugang|abmelden|verbinden !RAUM KANAL-ID|trennen !RAUM|logs]
                     🔗 GhostChat ↔ Discord/Telegram (mautrix, offizielle Abbilder mit Tag + Digest): nur Relay-Bot (zugang = Bot-Token verdeckt,
                     nie persönliche Konten), nur ausdrücklich verbundene, unverschlüsselte Räume – nie 🔞 (Prüfung beim Verbinden + jede Minute,
@@ -783,6 +785,7 @@ gn_modul_ok 69-wings.sh && . "$GN_MOD_DIR/69-wings.sh"   # gn-wings
 gn_modul_ok 70-dienste.sh && . "$GN_MOD_DIR/70-dienste.sh"   # gn-dienste (🧩 Zentrale → Dienste: Konten, Rollen, Domains, Pflege für Mastodon/Pixelfed/Darkroom)
 gn_modul_ok 71-matrix.sh && . "$GN_MOD_DIR/71-matrix.sh"   # gn-matrix (💬 GhostChat: Synapse + Element Web)
 gn_modul_ok 72-matrixbruecke.sh && . "$GN_MOD_DIR/72-matrixbruecke.sh"   # gn-matrixbruecke (🔗 GhostChat ↔ Discord/Telegram, nur Relay, je Raum)
+gn_modul_ok 72-matrixank.sh && . "$GN_MOD_DIR/72-matrixank.sh"   # gn-matrixank (📣 GhostChat-Ankündigungen der Webseite, nur normale Räume, nie 🔞)
 gn_modul_ok 73-movie.sh && . "$GN_MOD_DIR/73-movie.sh"   # gn-movie (🎬 GhostMovie: TMDB-Zugang, Zustand, Pflege des Zwischenspeichers)
 gn_modul_ok 73-update.sh && . "$GN_MOD_DIR/73-update.sh"   # gn-update (ghostnode update <dienst> | dienste | server)
 gn_modul_ok 73-regeln.sh && . "$GN_MOD_DIR/73-regeln.sh"   # gn-regeln (📜 Regel-Zentrale → GhostSocials, GhostPictures, GhostStrip, GhostChat)

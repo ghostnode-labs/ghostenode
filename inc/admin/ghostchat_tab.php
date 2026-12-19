@@ -3,10 +3,11 @@
 // 💬 Reiter „GhostChat“ der Zentrale (nur RootAdmins/Besitzerin nach Regel „A“, inc/modules/ghostchat.php). Ändern nur mit CSRF,
 // Bestätigungsdialog, frischer Bestätigung (sv_stepup) und Audit; Fehler → nichts geändert. 🔞 GhostStrip Chat: nur Platzhalter.
 require_once __DIR__ . '/../modules/ghostchat.php';
+require_once __DIR__ . '/../modules/chatann.php';
 
 const GC_AREAS = ['home'=>'Übersicht', 'users'=>'Konten', 'rooms'=>'Räume', 'tree'=>'Space-Baum',
     'reports'=>'Meldungen', 'media'=>'Medien', 'servers'=>'Föderation', 'notice'=>'Server-Mitteilung',
-    'new'=>'Raum anlegen', 'strip'=>'🔞 GhostStrip Chat'];
+    'new'=>'Raum anlegen', 'ann'=>'📣 Ankündigungen', 'strip'=>'🔞 GhostStrip Chat'];
 const GC_OPS = ['lock'=>'Konto sperren', 'unlock'=>'Konto entsperren', 'disable'=>'Konto dauerhaft deaktivieren',
     'device'=>'Gerät abmelden', 'notice'=>'Mitteilung senden', 'create'=>'Privaten Raum anlegen',
     'space'=>'Private Kategorie anlegen', 'promote'=>'Mich zum Raum-Admin machen', 'block'=>'Raum blockieren',
@@ -40,6 +41,48 @@ function gc_post(array $me, array $data): string {
     }
     audit('GhostChat-Admin: ' . $label, $target, 'security', $me);
     return 'GhostChat hat die Anfrage angenommen.';
+}
+
+/**
+ * 📣 Ankündigungs-Bot: Einstellung speichern / Testmitteilung. Gleiche Regeln wie gc_post: POST + CSRF + Bestätigung + Zugang mit frischer
+ * Bestätigung (mxa_issue_reason, nur RootAdmins/Besitzerin) – sonst nichts geändert, Ablehnung im Audit.
+ */
+function gc_ann_post(array $me, array $data): string {
+    $op = gc_input($data, 'gc_op'); $why = '';
+    try {
+        if (!in_array($op, ['ann_save', 'ann_test'], true) || gc_input($data, 'gc_confirm') !== 'yes' ||
+            ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !csrf_valid()) throw new RuntimeException();
+        if (($why = mxa_issue_reason($me)) !== '') throw new RuntimeException();
+    } catch (Throwable) {
+        audit('GhostChat-Ankündigungen abgelehnt', $op . ($why !== '' ? ' · ' . $why : ''), 'security', $me);
+        throw new InvalidArgumentException($why !== '' ? mxa_reason_text($why) : 'Aktion fehlgeschlagen.');
+    }
+    return $op === 'ann_test' ? ca_test($me) : ca_save($data, $me);
+}
+
+/** Karte „📣 Ankündigungen“ (Raum, Arten, Testmitteilung) */
+function gc_ann_card(): string {
+    $cfg = ca_cfg(); $info = ca_rooms_info(); $pause = ca_paused_reason();
+    $out = '';
+    $state = $pause !== '' ? '🔴 pausiert – ' . $pause : ($cfg['room'] !== '' ? '🟢 aktiv' : '⚪ aus');
+    $out .= gc_card('Stand', '<p>' . e($state) . '</p><p>Letzter Lauf: ' . e(setting('chatann_last', '–') ?: '–') . '</p><p>Offene Aufträge am Server: ' . (int)ca_spool_pending() . '</p>'
+        . '<p>Gesendet wird als Systemkonto, nur kurze Hinweise mit Link. Nie 🔞, nie bei Not-Aus oder Wartung.</p>');
+    if (!gc_writable()) return $out . gc_card('Einstellung', '<p>Zum Ändern zuerst bestätigen (siehe oben).</p>', 'xl');
+    $opts = '<option value="">– aus –</option>';
+    foreach ($info['rooms'] as $id => $name) $opts .= '<option value="' . e($id) . '"' . ($id === $cfg['room'] ? ' selected' : '') . '>' . e($name) . '</option>';
+    $kinds = '';
+    foreach (CA_KINDS as $k => [$ic, $label]) $kinds .= '<label class="gc-row"><input type="checkbox" name="kind[' . e($k) . ']" value="1"' . ($cfg['on'][$k] ? ' checked' : '') . '> ' . e($ic . ' ' . $label) . '</label>';
+    $max = '<select name="max" aria-label="Höchstens je Art und Lauf">';
+    for ($i = 1; $i <= CA_MAX_PER_RUN; $i++) $max .= '<option value="' . $i . '"' . ($i === $cfg['max'] ? ' selected' : '') . '>' . $i . '</option>';
+    $max .= '</select>';
+    $hidden = fn(string $op) => '<input type="hidden" name="action" value="ghostchat_ann"><input type="hidden" name="tab" value="ghostchat"><input type="hidden" name="gc_op" value="' . $op
+        . '"><input type="hidden" name="gc_id" value="Ankündigungen"><input type="hidden" name="gc_value" value=""><input type="hidden" name="gc_confirm" value="">';
+    $form = '<form class="gc-change gc-row" method="post" action="admin.php?tab=ghostchat&amp;gc=ann">' . csrf_field() . $hidden('ann_save')
+        . '<label>Zielraum (nur normale Räume)<br>' . '<select name="room">' . $opts . '</select></label>' . $kinds
+        . '<label>Höchstens je Art und Lauf ' . $max . '</label><button type="submit" class="btn btn-sm">Ankündigungen speichern</button></form>';
+    if ($info['why'] !== '') $form = '<p>' . e($info['why']) . '</p>' . $form;
+    $test = '<form class="gc-change gc-row" method="post" action="admin.php?tab=ghostchat&amp;gc=ann">' . csrf_field() . $hidden('ann_test') . '<button type="submit" class="btn btn-sm">Testmitteilung senden</button></form>';
+    return $out . gc_card('Einstellung', $form, 'l') . gc_card('Test', $test, 's');
 }
 
 /** Ändern erlaubt? (frische Bestätigung) – gc_form zeigt sonst keine Knöpfe */
@@ -181,8 +224,8 @@ function gc_view(array $me, array $get): void {
     echo gc_card('GhostChat', '<nav class="gc-row" aria-label="GhostChat">' . $nav . '</nav>', 'xl');
     if (!gc_writable()) echo gc_card('Ändern', gc_stepup_form($me), 'xl');
     try {
-        echo $area === 'strip' ? gc_card('🔞 GhostStrip Chat', '<p>wird separat gebaut</p>')
-            : gc_content(new GhostChatAdmin($me), $area, $get);
+        echo $area === 'ann' ? gc_ann_card() : ($area === 'strip' ? gc_card('🔞 GhostStrip Chat', '<p>wird separat gebaut</p>')
+            : gc_content(new GhostChatAdmin($me), $area, $get));
     } catch (Throwable) {
         echo gc_card('🔴 GhostChat', '<p>Ansicht nicht verfügbar. Bitte Zugang und Serverstatus prüfen.</p>', 'xl');
     }

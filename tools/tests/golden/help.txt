@@ -150,6 +150,8 @@ Einstellungen
   matrix integrationen an|aus|status [--ja]
                     🧩 Integrations-Manager von Element („Scalar“, externer Dienst: New Vector Ltd./UK, Hosting AWS → CLOUD Act) – Standard aus;
                     an nur mit Bestätigung (EXTERN) oder --ja; Not-Aus schaltet ihn aus; 🔞-Räume bekommen nie Widgets (Abgleich entfernt sie jede Minute)
+  matrix ank [status|lauf|liste]
+                    📣 Ankündigungen der Webseite (Releases, Events, Poster, Status) in einen GhostChat-Raum – Timer jede Minute, nie 🔞, Not-Aus stoppt
   matrix bruecke [status|pruefen !RAUM|discord|telegram an|aus|zugang|abmelden|verbinden !RAUM KANAL-ID|trennen !RAUM|logs]
                     🔗 GhostChat ↔ Discord/Telegram (mautrix, offizielle Abbilder mit Tag + Digest): nur Relay-Bot (zugang = Bot-Token verdeckt,
                     nie persönliche Konten), nur ausdrücklich verbundene, unverschlüsselte Räume – nie 🔞 (Prüfung beim Verbinden + jede Minute,
