@@ -429,10 +429,7 @@ Optional später (nicht geplant): Mastodon-Client-API-Teilmenge (Apps wie Tusky/
 
 ### 18.1 Entschieden (Besitzerin, 2026-12-20)
 
-1. **GhostSocials (Mastodon) wird abgeschaltet (Weg C).** GhostCommunity wird der eine Fediverse-Server (Weg A). Abschalten erst,
-   wenn GhostCommunity E3 (Folgen + Eingang) live ist: vorher Ankündigung an alle GhostSocials-Konten (mind. 30 Tage), Export ihrer
-   Daten anbieten, Umzug per `Move` (Follower ziehen mit, E7 wird dafür vorgezogen), danach `ghostnode mastodon` stilllegen
-   (Backup bleibt), Weiterleitung `social.<domain>` → GhostCommunity-Profile. Bis dahin läuft GhostSocials unverändert.
+1. **GhostSocials (Mastodon) bleibt neben GhostCommunity bestehen (Weg A, Empfehlung).** Kein Abschalten, keine Brücke; beide föderieren wie zwei normale Server; Verlinkung/Umzug nur auf Wunsch der Person (E7). GhostPictures (Pixelfed) bleibt ebenfalls.
 2. **Offen mit Sperrliste** (jugendfrei).
 3. **Aufbewahrung:** fremde Beiträge ohne Interaktion 60 Tage, Medien-Proxy höchstens 5 GB, je Datei 14 Tage.
 4. **„Nicht gelistet“** als vierte Sichtbarkeit: ja.
@@ -445,3 +442,29 @@ Optional später (nicht geplant): Mastodon-Client-API-Teilmenge (Apps wie Tusky/
      als eigene Seite; für alle anderen steht nichts davon im HTML, nicht in Suche, Feeds, OG, API, Föderation oder site-dict.js.
    - Pflege mit `federation.moderate` **und** eigenem Verified 18+ (sonst nur Hinzufügen per Host ohne Anzeige der Liste).
    - Ob Verified 18+ später Inhalte dieser Server sehen dürfen, gehört zum nicht öffentlichen 18+-Teil (separates Dokument) – nicht hier.
+
+### 18.2 Ergänzungen der Besitzerin (2026-12-20)
+
+**A. 18+-Kennzeichnungspflicht.** Wer Erwachsenes zeigt, muss es als 18+ markieren.
+- Datenmodell (E0): Spalte `adult` (0/1, Standard 0) an `comm_posts`, `comm_media` und `comm_collections`; additiv.
+- Beitragsformular (E1): deutlicher Schalter „🔞 18+-Inhalt“ – nur sichtbar für Autorinnen/Autoren, die selbst das 18+-Tor bestehen; alle anderen können nichts als 18+ posten.
+- Vor dem Absenden fragt eine Heuristik (Schlüsselwörter, Hashtags, „sensibel“-Markierung von Medien) „Ist das 18+? Dann markieren – Pflicht“.
+- Markierte Beiträge werden nur hinter dem 18+-Tor gerendert und im allgemeinen Bereich **nie** föderiert (Regeln 4/5, Prüfstelle `ap_post_reason()`).
+- Nicht markierte Erwachseneninhalte = Regelverstoß: Meldegrund „nicht als 18+ markiert“; Moderation (mit eigenem Verified 18+) setzt die Markierung (Audit) oder entfernt; Wiederholung → vorhandener Sperr-Ablauf.
+- Der Pflichtsatz kommt in E1 in die Community-Regeln (Regel-Zentrale).
+- Eingehend: fremde Beiträge mit „sensibel“ und Medien werden im allgemeinen Bereich weiter verworfen (Regel 4).
+
+**B. „Mix aus Pixelfed und Mastodon“ – Clean Room.** Mastodon-artiges Microblogging (siehe oben) **plus** Pixelfed-artige Foto-Funktionen. Alles eigener Code; öffentliche Dokumentation und sichtbares Verhalten von Mastodon und Pixelfed dienen nur der Orientierung, werden im Code als Kommentar genannt, nichts wird kopiert (auch wenn beide AGPL sind – Wunsch der Besitzerin: Clean Room).
+
+| Funktion | Etappe |
+|---|---|
+| Foto-Beiträge mit bis zu 10 Bildern, Alt-Text-Abfrage (Pflichtfeld-Hinweis) | E1 |
+| Profil: Foto-Raster neben der Listenansicht | E1 |
+| Alben/Sammlungen (lokal; später als Collections föderiert) | E1/E2 |
+| Bildorientiertes „Entdecken“-Raster | E3 |
+| Einfache Filter/Zuschneiden beim Hochladen | E7 (optional) |
+| Stories | später, nicht geplant |
+
+E0-Datenmodell dafür: `comm_media` erhält `post_id`, `sort`, `w`, `h`, `alt`, `focus`, `blurhash`, `adult`; neu `comm_collections` und `comm_collection_items` (Datenbank „vrchat“, additiv, leer).
+
+**C.** GhostSocials (Mastodon) **und** GhostPictures (Pixelfed) bleiben bestehen; es gibt keine Entscheidung, eines davon abzuschalten.
