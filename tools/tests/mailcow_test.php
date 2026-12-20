@@ -316,6 +316,18 @@ t(mcow_pull($UH, $now, new FakeImapIo($box, $MPW)) === 0 && $cnt($UH) === 0, 'ge
 t(mcow_mirror($UA, 'm5@x', 'seen', new FakeImapIo($box, $MPW)) && $box[5]['flags'] === ['\\Seen'] && mcow_mirror($UA, 'm5@x', 'unseen', new FakeImapIo($box, $MPW)) && $box[5]['flags'] === [], 'gelesen/ungelesen wird nach Mailcow gespiegelt');
 t(mcow_mirror($UA, 'm4@x', 'trash', new FakeImapIo($box, $MPW)) && !isset($box[4]) && count(array_filter($box, fn($x) => $x['box'] === 'Trash')) === 1, 'Papierkorb: Mail wandert in Mailcow nach „Trash“');
 t(!mcow_mirror($UA, 'gibt-es-nicht@x', 'seen', new FakeImapIo($box, $MPW)) && !mcow_mirror($UA, 'bö"se', 'seen', new FakeImapIo($box, $MPW)) && !mcow_mirror($UA, 'm5@x', 'loeschen', new FakeImapIo($box, $MPW)), 'spiegeln: unbekannte Mail/ungültige Message-ID/unbekannte Aktion → nichts');
+// 📮 Team-Postfach contact@ (Nummer < 0): Mails landen in team_mail, Stand in mailcow_imap unter derselben (negativen) Nummer, Spiegeln geht
+$TC = TEAM_BOXES['contact'];
+$tb = [11 => ['raw' => $mail('t11@x', 'Team'), 'flags' => [], 'box' => 'INBOX']];
+$tio = new FakeImapIo($tb, $MPW);
+t(mcow_pull($TC, $now, $tio) === 1 && $tio->login === 'contact@example.org*gnmaster01@mailcow.local' && (int)$one('SELECT COUNT(*) FROM team_mail WHERE box = ? AND message_id = ?', ['contact', 't11@x']) === 1
+    && (int)$one('SELECT COUNT(*) FROM inbox_mail WHERE message_id = ?', ['t11@x']) === 0 && (int)$one('SELECT last_uid FROM mailcow_imap WHERE user_id = ?', [$TC]) === 11,
+    'Team-Postfach contact@: geholt in team_mail (nie inbox_mail), Stand unter der negativen Nummer');
+t(mcow_pull($TC, $now + 10, new FakeImapIo($tb, $MPW)) === 0 && mcow_pull(TEAM_BOXES['info'], $now, new FakeImapIo($tb, $MPW)) === 0
+    && mcow_mirror($TC, 't11@x', 'seen', new FakeImapIo($tb, $MPW)) && $tb[11]['flags'] === ['\\Seen'], 'Team-Postfach: nichts doppelt, info@ wird nie geholt, gelesen wird gespiegelt');
+$d = mcow_desired($now);
+t(($d['aliases']['info@example.org'] ?? '') === 'contact@example.org' && ($d['aliases']['support@example.org'] ?? '') === 'contact@example.org',
+    'Soll: info@/support@ (Team-Adressen) landen mit Mailcow in contact@ statt unzustellbar');
 $sent = [];
 $imap = mcow_imap_open($la, new FakeImapIo($sent, $MPW));
 t($imap->append('Sent', "Subject: x\n\n.Punkt\n") && count($sent) === 1 && array_values($sent)[0]['box'] === 'Sent' && array_values($sent)[0]['raw'] === "Subject: x\r\n\r\n.Punkt", 'APPEND nach „Sent“ (Literal, CRLF)');

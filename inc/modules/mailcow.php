@@ -33,7 +33,7 @@ if (!defined('MCOW_ENV_FILE')) define('MCOW_ENV_FILE', '/etc/ghostnode/mailcow.e
 
 /** geteiltes Admin-Postfach + Adressen, die dort landen (alle für Benutzernamen gesperrt: USERNAME_RESERVED / MAIL_RESERVED) */
 const MCOW_ADMIN_BOX = 'contact';
-const MCOW_ADMIN_ALIASES = ['admin', 'mail', 'postmaster', 'abuse', 'hostmaster', 'webmaster', 'root', 'security', 'dmarc'];
+const MCOW_ADMIN_ALIASES = ['admin', 'mail', 'postmaster', 'abuse', 'hostmaster', 'webmaster', 'root', 'security', 'dmarc', 'info', 'support'];   // info/support: 📮 Team-Adressen (inbox.php TEAM_BOXES) – mit Mailcow sonst unzustellbar
 const MCOW_NOREPLY = 'no-reply';
 const MCOW_NOREPLY_ALIASES = ['noreply'];
 const MCOW_GROUP_NAME = 'GhostNode Admin-Postfach';
