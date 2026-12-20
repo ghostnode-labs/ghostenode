@@ -110,7 +110,10 @@ function mstdn_ip_blocked(?string $ip = null): bool {
     return $u !== false && (int)$u > time();
 }
 /** ist das die Mastodon-App? (feste Dienst-App, Kennung aus der Einstellung) */
-function mstdn_is_app(array $app): bool { $c = setting('mastodon_oidc_client', ''); return $c !== '' && (string)($app['client_id'] ?? '') === $c; }
+function mstdn_is_app(array $app): bool {
+    foreach (['mastodon_oidc_client', 'ghostsozials_oidc_client'] as $k) { $c = setting($k, ''); if ($c !== '' && (string)($app['client_id'] ?? '') === $c) return true; }   // GhostSocials ersetzt Mastodon: gleiche Altersfrage
+    return false;
+}
 /** ok = darf weiter · ask = Altersfrage zeigen · deny = kein Mastodon */
 function mstdn_gate(array $u): string {
     $s = mstdn_age_status((int)$u['id']);

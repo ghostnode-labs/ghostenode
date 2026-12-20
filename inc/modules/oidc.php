@@ -23,6 +23,7 @@ const OIDC_TTL = 600;
 const OIDC_PELICAN_NAME = '🎮 GhostNode-Gameserver-Panel';
 /** feste Kennung der Mastodon-App (Einstellung „mastodon_oidc_client“) */
 const OIDC_MASTODON_NAME = '🐘 GhostNode-Mastodon';
+const OIDC_GHOSTSOZIALS_NAME = '🐘 GhostSocials';
 /** feste Kennung der Webmail-App (Roundcube, Einstellung „roundcube_oidc_client“, Recht mail.webmail – inc/modules/mailprog.php) */
 const OIDC_ROUNDCUBE_NAME = '🌐 GhostNode-Webmail';
 /** feste Kennung der Mailcow-App (Mailcow-Oberfläche + SOGo, Einstellung „mailcow_oidc_client“ – inc/modules/mailcow.php) */
@@ -184,6 +185,7 @@ function oidc_user_banned(int $uid): bool {
 const OIDC_SERVICE_APPS = [
     'pelican'  => [OIDC_PELICAN_NAME, 'pelican_oidc_client', 'panel.access'],
     'mastodon' => [OIDC_MASTODON_NAME, 'mastodon_oidc_client', 'social.access'],
+    'ghostsozials' => [OIDC_GHOSTSOZIALS_NAME, 'ghostsozials_oidc_client', 'social.access'],   // GhostSocials (R1a): Weiterleitung genau https://social.<domain>/auth/oidc/callback; PKCE S256 + state + nonce Pflicht (oidc_hardened_check)
     'roundcube' => [OIDC_ROUNDCUBE_NAME, 'roundcube_oidc_client', 'mail.webmail'],
     'mailcow'  => [OIDC_MAILCOW_NAME, 'mailcow_oidc_client', 'mail.webmail|mail.send'],   // eines der beiden Rechte genügt („a|b“)
     'docs'     => [OIDC_DOCS_NAME, 'docs_oidc_client', 'docs.access'],   // CryptPad: Weiterleitung https://docs.<domain>/ssoauth (ghostnode docs install)
@@ -409,6 +411,26 @@ function oidc_site_panic(): bool { return setting('discord_nsfw_off', '') === '1
 function oidc_expires_in(array $app): int {
     $rc = setting('roundcube_oidc_client', '');
     return $rc !== '' && (int)($app['user_id'] ?? -1) === 0 && hash_equals($rc, (string)($app['client_id'] ?? '')) ? OIDC_WEBMAIL_TTL : OIDC_TTL;
+}
+/**
+ * GhostSocials-App (Recht social.access, PLAN §8): strenger als andere Dienst-Apps – Authorization Code NUR mit PKCE (S256), state (≥ 16 Zeichen) und
+ * nonce, Weiterleitung muss ausdrücklich angegeben werden und exakt der eingetragenen entsprechen, nur Identität (openid/profile), keine API-Rechte.
+ * Gilt bei authorize (oa_check_request) UND beim Token-Austausch (Code ohne Challenge wird nie eingelöst).
+ */
+function oidc_ghostsozials_client(string $redirect, bool $rotate = false): array { return oidc_service_client('ghostsozials', $redirect, $rotate); }
+function oidc_ghostsozials_client_remove(): bool { return oidc_service_client_remove('ghostsozials'); }
+function oidc_is_ghostsozials(array $app): bool {
+    $c = setting('ghostsozials_oidc_client', '');
+    return $c !== '' && (int)($app['user_id'] ?? -1) === 0 && hash_equals($c, (string)($app['client_id'] ?? ''));
+}
+/** wirft InvalidArgumentException, wenn die authorize-Anfrage für die GhostSocials-App nicht streng genug ist */
+function oidc_hardened_check(array $app, array $q): void {
+    if (!oidc_is_ghostsozials($app)) return;
+    if ((string)($q['redirect_uri'] ?? '') === '') throw new InvalidArgumentException('redirect_uri fehlt.');
+    if (strlen((string)($q['state'] ?? '')) < 16) throw new InvalidArgumentException('state fehlt oder ist zu kurz.');
+    if (trim((string)($q['nonce'] ?? '')) === '' || !in_array('openid', preg_split('/[\s,+]+/', (string)($q['scope'] ?? '')), true)) throw new InvalidArgumentException('OIDC mit nonce ist Pflicht.');
+    if (!preg_match('/^[A-Za-z0-9_-]{43}$/D', (string)($q['code_challenge'] ?? '')) || (string)($q['code_challenge_method'] ?? '') !== 'S256') throw new InvalidArgumentException('PKCE (S256) ist Pflicht.');
+    if (preg_split('/[\s,+]+/', trim((string)($q['scope'] ?? ''))) !== array_values(array_intersect(preg_split('/[\s,+]+/', trim((string)($q['scope'] ?? ''))), OIDC_SCOPES))) throw new InvalidArgumentException('Nur die Bereiche openid, profile, email.');
 }
 /** Mastodon-App (Recht social.access) */
 function oidc_mastodon_client(string $redirect, bool $rotate = false): array { return oidc_service_client('mastodon', $redirect, $rotate); }

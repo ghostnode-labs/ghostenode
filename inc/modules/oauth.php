@@ -104,6 +104,7 @@ function oa_app_delete(int $uid, int $id): void {
 function oa_check_request(array $q): array {
     $app = oa_app_by_client((string)($q['client_id'] ?? ''));
     if (!$app) throw new InvalidArgumentException('Unbekannte App (client_id).');
+    oidc_hardened_check($app, $q);   // GhostSocials (PLAN §8): PKCE/state/nonce/redirect_uri Pflicht – VOR dem Standardwert der Weiterleitung
     $red = (string)($q['redirect_uri'] ?? '');
     if ($red === '' && count($app['redirects']) === 1) $red = $app['redirects'][0];
     $builtinOk = $app['client_id'] === OA_APPS_CLIENT && preg_match(OA_APPS_REDIRECT, $red);
@@ -150,6 +151,7 @@ function oa_token(array $p, string $basicUser = '', string $basicPass = ''): arr
         throw new OaError('invalid_grant', 'Code wurde schon benutzt.');
     }
     if ((string)($p['redirect_uri'] ?? $c['redirect']) !== $c['redirect']) throw new OaError('invalid_grant', 'redirect_uri passt nicht.');
+    if (oidc_is_ghostsozials($app) && (string)$c['challenge'] === '') throw new OaError('invalid_grant', 'PKCE ist Pflicht.');   // nie ein Code ohne Challenge (GhostSocials)
     if ($c['challenge'] !== '') {
         $v = (string)($p['code_verifier'] ?? '');
         if (!preg_match('/^[A-Za-z0-9._~-]{43,128}$/', $v) || !hash_equals($c['challenge'], rtrim(strtr(base64_encode(hash('sha256', $v, true)), '+/', '-_'), '='))) throw new OaError('invalid_grant', 'code_verifier passt nicht.');
