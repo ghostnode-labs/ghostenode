@@ -180,6 +180,31 @@ $dO = $nsData($pO); $dA = $nsData($pA);
 t(is_array($dO) && $dO['blur'] === false && is_array($dA) && $dA['blur'] === true, 'Seite: Unschärfe-Vorgabe für die Besitzerin aus, für andere unverändert an' . (is_array($dO) ? '' : ' – ' . substr($pO, 0, 120)));
 t(str_contains($pO, 'Filter: aus (Besitzerin)') && !str_contains($pA, 'Filter: aus'), 'Seite: Schalter nur in der Ansicht der Besitzerin');
 
+// ---- Einstellungen der Galerie gelten für alle: nur Besitzerin/RootAdmin (Prüfung 2026-12-20; vorher reichte nsfw.browse + Verified 18+)
+$before = setting('nsfw_cfg', '{}');
+$err = ''; try { medien_nsfw_api($gA, 'settings_save', ['blacklist' => '', 'proxy' => '1', 'default' => 'rule34', 'user_e621' => 'evil', 'key_e621' => 'k']); } catch (NsfwError $e) { $err = $e->getMessage(); }
+t($err !== '' && setting('nsfw_cfg', '{}') === $before, 'andere Person (18+): settings_save abgelehnt, Blacklist/Proxy/Quelle/Schlüssel unverändert');
+$err = ''; try { medien_nsfw_api(medien_gate($uR), 'settings_save', ['blacklist' => '']); } catch (NsfwError $e) { $err = $e->getMessage(); }
+t($err !== '' && setting('nsfw_cfg', '{}') === $before, 'Admin-Rolle ohne RootAdmin: settings_save abgelehnt');
+$gPv = medien_gate($pv);
+$err = ''; try { medien_nsfw_api($gPv, 'settings_save', ['blacklist' => '']); } catch (NsfwError $e) { $err = $e->getMessage(); }
+t(empty($gPv['cfg_admin']) && $err !== '' && setting('nsfw_cfg', '{}') === $before, '„Ansicht als Rolle“ der Besitzerin: settings_save abgelehnt');
+t(medien_gate(null)['cfg_admin'] === false, 'ohne Anmeldung: nie Verwaltung');
+$gAdm = medien_gate($uO);
+$r = medien_nsfw_api($gAdm, 'settings_save', ['blacklist' => 'gore scat vore', 'default' => 'e621']);
+$cNow = nsfw_cfg();
+t($gAdm['cfg_admin'] === true && ($r['msg'] ?? '') === 'Gespeichert.' && $cNow['blacklist'] === ['gore', 'scat', 'vore'], 'Besitzerin: settings_save gespeichert');
+nsfw_key_set('e621', 'ownuser', 'secretkey');
+$pO = $page(medien_gate($uO)); $pA = $page($gA);
+t(str_contains($pO, 'name="blacklist"') && str_contains($pO, 'name="key_e621"') && str_contains($pO, 'name="proxy"') && str_contains($pO, 'name="default"'),
+  'Seite der Besitzerin: Felder für Blacklist, Schlüssel, Proxy, Standard-Quelle');
+t(!str_contains($pA, 'name="blacklist"') && !str_contains($pA, 'name="key_') && !str_contains($pA, 'name="user_') && !str_contains($pA, 'name="proxy"') && !str_contains($pA, 'name="default"')
+  && str_contains($pA, 'id="diagBtn"') && str_contains($pA, 'verwalten die Besitzerin und RootAdmin'), 'Seite anderer Personen: keine globalen Felder im HTML, Bilder-Test bleibt');
+$dA = $nsData($pA); $dO = $nsData($pO);
+t(is_array($dA) && ($dA['providers']['e621']['user'] ?? 'x') === '' && !empty($dA['providers']['e621']['has_key']) && is_array($dO) && ($dO['providers']['e621']['user'] ?? '') === 'ownuser',
+  'Konto-Name des API-Schlüssels nur für die Verwaltung im Seiten-JSON');
+nsfw_key_set('e621', '', null);
+
 rmrf($tmp);
 echo "\n" . ($n - $fails) . "/$n ok ($engine)\n";
 exit($fails ? 1 : 0);

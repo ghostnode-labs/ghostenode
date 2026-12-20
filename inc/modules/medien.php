@@ -80,7 +80,18 @@ function medien_gate(?array $u): array {
     // Besitzerin (2026-12-20): nur im NSFW-Modus (also mit allen Toren oben); „free“ = ihre Ansicht ohne Inhaltsfilter (Minderjährigenschutz bleibt)
     $G['owner'] = $G['mode'] === 'nsfw' && medien_is_owner($u);
     $G['free'] = $G['owner'] && !medien_owner_filter_on($uid);
+    $G['cfg_admin'] = $G['mode'] === 'nsfw' && medien_nsfw_cfg_admin($u);
     return $G;
+}
+
+/**
+ * Darf die Einstellungen der NSFW-Galerie ändern, die für ALLE gelten (Galerie-Blacklist, Bilder-Proxy, Standard-Quelle, API-Schlüssel der Anbieter)?
+ * Nur die Besitzerin oder RootAdmin (roles_is_owner/roles_is_superuser: nie „Ansicht als Rolle“, GhostVPN-Wand gilt). Ein eigenes Recht dafür gibt es
+ * (noch) nicht; „settings.nsfw“ ist der NSFW-Schalter für Besucher, „adult.moderate“ steht noch nicht im Code (Prüfung 2026-12-20).
+ */
+function medien_nsfw_cfg_admin(?array $u): bool {
+    if ($u === null || empty($u['id']) || !empty($u['preview'])) return false;
+    return roles_is_owner($u) || roles_is_superuser($u);
 }
 
 // ---------------------------------------------------------------- Besitzerin: Ansicht ohne Inhaltsfilter (2026-12-20)
