@@ -93,7 +93,8 @@ function dbg_panel_html(?array $u): string {
     if (!dbg_can($u, 'debug.panel')) return '';
     $ms = (int)round((microtime(true) - (float)($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true))) * 1000);
     $q = isset($GLOBALS['__dbg_q']) ? (string)(int)$GLOBALS['__dbg_q'] : '–';
-    $roles = []; foreach ((array)($u['role_ids'] ?? []) as $rid) { $r = role_row((int)$rid); if ($r) $roles[] = $r['name']; }
+    $roles = []; $hid = 0; foreach ((array)($u['role_ids'] ?? []) as $rid) { $r = role_row((int)$rid); if ($r) { if (preg_match('/18|nsfw|🔞|darkroom/i', (string)$r['name'])) $hid++; else $roles[] = $r['name']; } }
+    if ($hid) $roles[] = '+' . $hid . ' weitere';   // nie 18+-Namen in der Leiste (Not-Aus/Jugendschutz)
     return '<aside class="dbg-panel" role="region" aria-label="Debug" style="position:fixed;left:0;right:0;bottom:0;z-index:50;background:#0b121b;color:#e2e8f0;border-top:1px solid #3a4456;font:.75rem/1.4 system-ui,sans-serif;padding:6px 12px;max-height:30vh;overflow:auto">'
         . '<b>🐞 Debug</b> · Seite ' . $ms . ' ms · DB-Abfragen ' . htmlspecialchars($q) . ' · Rollen: ' . htmlspecialchars(implode(', ', $roles) ?: '–') . ' · ' . count((array)($u['permissions'] ?? [])) . ' Rechte</aside>';
 }
