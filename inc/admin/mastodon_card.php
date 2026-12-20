@@ -50,6 +50,15 @@ function sv_mastodon_card(?array $m, ?callable $btn = null, bool $super = false,
         . $row('Anmeldung mit GhostID', !empty($m['sso']) ? 'eingerichtet (Recht „social.access“)' : 'aus', !empty($m['sso']) ? 'sv-ok' : 'sv-warn')
         . sv_sso_rows(['url' => $url] + $m, 'mastodon', $btn, $super, $uid)
         . $row('Backup', !empty($m['media_backup']) ? 'Datenbank + Schlüssel + Medien' : 'Datenbank + Schlüssel (ohne Medien)');
+    // R8: Version/Quell-Link, Update-Prüfung, automatische Updates (Kurzwerte aus dem Stand des Root-Scripts, streng geprüft)
+    $tag = (string)($m['source_tag'] ?? '');
+    if (preg_match('/^ghostsozial-v[0-9.]{1,20}$/', $tag)) $h .= $row('GhostSocials-Version', e('Mastodon ' . (string)($m['version'] ?? '?') . ' – GhostSozial v' . substr($tag, 13)));
+    $h .= $row('Update-Prüfung (api.joinmastodon.org)', !empty($m['update_check']) ? 'an – US-Anbieter (Fastly-CDN, CLOUD Act)' : 'aus', !empty($m['update_check']) ? 'sv-warn' : 'sv-ok');
+    if (($m['source'] ?? '') === 'ghostnode') {
+        $auto = mstdn_autoup_on();
+        $h .= $row('Automatische Updates', $auto ? 'an (Sicherheit nächste Nacht, normal Nacht auf Freitag 03:30)' : 'AUS (Zentrale)', $auto ? 'sv-ok' : 'sv-warn')
+            . $row('Letztes automatisches Update', e(mstdn_autoup_last_text($m)), (($m['autoup_last'] ?? '') === 'kritisch') ? 'sv-bad' : (in_array($m['autoup_last'] ?? '', ['zurueckgerollt', 'abgebrochen'], true) ? 'sv-warn' : ''));
+    }
     if (!empty($m['updated'])) $h .= '<p class="muted small">Stand: ' . e(date('d.m.Y H:i', (int)$m['updated'])) . ' · Updates mit <code>ghostnode update</code> (fest eingestellte Version, Backup vorher)</p>';
     if ($url !== '') $h .= '<p style="margin:10px 0 0"><a class="btn btn-sm" href="' . e($url) . '" target="_blank" rel="noopener">Mastodon öffnen ↗</a></p>';
     $h .= '<p class="muted small">Registrierung ändern: <code>ghostnode mastodon register zu|antrag|offen</code> · Besitzer-Konto: <code>ghostnode mastodon admin @name E-MAIL</code> · mit GhostNode verknüpfen: <code>ghostnode mastodon sso verknuepfen @name WEBSEITEN-NAME</code></p>';
@@ -67,6 +76,7 @@ function sv_mstdn_admin_card(bool $super): string {
     foreach (MSTDN_ROLE_LEVELS as $k => $def) $h .= '<label class="muted small" style="display:block;margin:4px 0">' . e($def) . ' → Name in Mastodon <input type="text" maxlength="40" name="mstdn_role[' . $k . ']" value="' . e($map[$k]) . '" style="min-height:28px"' . $dis . '></label>';
     $h .= '<p class="muted small" style="margin-top:10px">Altersfrage (ersetzt Verified 18+ nur für Mastodon): Dauer der IP-Sperre bei „Nein“ <input type="number" min="1" max="3650" name="mstdn_ip_days" value="' . (int)mstdn_ip_days() . '" style="width:6em;min-height:28px"' . $dis . '> Tage (IP nur als Hash)</p>'
         . '<label class="muted small" style="display:block;margin:4px 0"><input type="checkbox" name="mstdn_iftas_on" value="1"' . (mstdn_iftas_on() ? ' checked' : '') . $dis . '> IFTAS-Sperrliste (DNI) automatisch übernehmen – von Hand gesetzte Sperren bleiben unberührt</label>'
+        . '<label class="muted small" style="display:block;margin:4px 0"><input type="hidden" name="mstdn_autoup_form" value="1"><input type="checkbox" name="mstdn_autoup_on" value="1"' . (mstdn_autoup_on() ? ' checked' : '') . $dis . '> Automatische Updates des GhostNode-Forks (Sicherheitsreleases in der nächsten Nacht, normale Releases in der Nacht auf Freitag 03:30; vorher Backup, bei Fehler Rücknahme + Meldung im Protokoll) – ausgeschaltet wird nichts mehr automatisch ausgerollt</label>'
         . '<label class="muted small" style="display:block;margin:4px 0">Quelle <input type="text" maxlength="300" name="mstdn_iftas_url" value="' . e(mstdn_iftas_url()) . '" style="width:100%;min-height:28px"' . $dis . '></label>'
         . ($super ? '<p><button class="btn btn-sm btn-gold" type="submit">Speichern</button></p>' : '<p class="muted small">Ändern: nur RootAdmins.</p>') . '</form>';
     $h .= '<p class="muted small">Bestätigt „ab 18“: ' . (int)$ov['adults'] . ' · „unter 18“ markiert: ' . count($ov['minors']) . ' · aktive IP-Sperren: ' . count($ov['ips']) . '</p>';
@@ -80,6 +90,6 @@ function sv_mstdn_admin_card(bool $super): string {
         foreach (array_slice($ov['ips'], 0, 50) as $i) $h .= '<li><code>' . e($i['id']) . '</code> bis ' . e(date('d.m.Y', $i['until'])) . ' <form method="POST" style="display:inline">' . $f('mstdn_ip_remove') . '<input type="hidden" name="ip" value="' . e($i['id']) . '"><button class="btn btn-sm" type="submit">entfernen</button></form></li>';
         $h .= '</ul><form method="POST">' . $f('mstdn_ip_remove') . '<input type="hidden" name="ip" value=""><button class="btn btn-sm" type="submit">alle IP-Sperren entfernen</button></form>';
     }
-    return $h . '<p class="muted small">Sperrliste: <code>ghostnode mastodon sperrliste [status|jetzt|an|aus|probelauf]</code></p></div>';
+    return $h . '<p class="muted small">Sperrliste: <code>ghostnode mastodon sperrliste [status|jetzt|an|aus|probelauf]</code> · Updates: <code>ghostnode mastodon check</code> · <code>ghostnode mastodon autoupdate [status|jetzt|an|aus]</code> · Update-Prüfung: <code>ghostnode mastodon update-check [an|aus]</code></p></div>';
 }
 

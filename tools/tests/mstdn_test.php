@@ -9,6 +9,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $tmp = sys_get_temp_dir() . '/gnmsd-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');   // RootAdmin-Liste im Wegwerf-Ordner (R8: Schalter der automatischen Updates)
 $_SERVER['REMOTE_ADDR'] = '203.0.113.7';
 $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/oauth.php';
 require __DIR__ . '/../../inc/core/pages.php';
@@ -125,6 +126,45 @@ t(str_contains($html, 'name="action" value="mstdn_save"') && str_contains($html,
 t(str_contains(sv_mstdn_admin_card(false), 'disabled') && str_contains(sv_mstdn_admin_card(false), 'nur RootAdmins'), 'Karte: ohne RootAdmin nur Anzeige');
 $admin = (string)file_get_contents(__DIR__ . '/../../admin.php');
 t(str_contains($admin, 'MSTDN_ADMIN_ACTIONS[$act]') && isset(MSTDN_ADMIN_ACTIONS['mstdn_save']), 'admin.php: Aktionen angebunden');
+
+// ---------- Automatische Updates (R8) ----------
+t(mstdn_autoup_on() && mstdn_autoup_config() === ['on' => true], 'Auto-Updates: Vorgabe an');
+file_put_contents(SV_SUPERUSERS_FILE, strtolower($su['username']) . "\n");
+$normal = user_load($ADM);
+t(throws(fn() => mstdn_autoup_set(false, $normal), '/RootAdmin/') && mstdn_autoup_on(), 'Auto-Updates: normaler Admin darf nicht ausschalten');
+t(roles_is_superuser($su), 'Test-Vorbereitung: Konto ist RootAdmin');
+mstdn_settings_save(['mstdn_ip_days' => '90', 'mstdn_iftas_on' => '1'], $su);
+t(mstdn_autoup_on(), 'Einstellungen ohne Formular-Marke ändern den Schalter nie');
+mstdn_settings_save(['mstdn_ip_days' => '90', 'mstdn_iftas_on' => '1', 'mstdn_autoup_form' => '1'], $su);
+t(!mstdn_autoup_on() && mstdn_autoup_config() === ['on' => false], 'Auto-Updates: RootAdmin schaltet aus (Formular, Häkchen fehlt)');
+$a = $db->query("SELECT detail, level FROM audit_log WHERE action = 'Mastodon: Automatische Updates' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+t(is_array($a) && str_starts_with($a['detail'], 'aus') && $a['level'] === 'security', 'Auto-Updates: Änderung im Protokoll (security)');
+$cnt = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Mastodon: Automatische Updates'")->fetchColumn();
+mstdn_autoup_set(false, $su);
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Mastodon: Automatische Updates'")->fetchColumn() === $cnt, 'Auto-Updates: keine Änderung = kein Protokolleintrag');
+mstdn_autoup_set(true, MSTDN_ROOT, 'Befehl ghostnode mastodon autoupdate');
+t(mstdn_autoup_on(), 'Auto-Updates: Root-Skript kann einschalten (Befehl)');
+t(mstdn_log(['events' => [['a' => 'autoup', 'd' => 'Automatisches Update (normal): a → b']]]) === 1
+    && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Mastodon: Automatisches Update'")->fetchColumn() === 1, 'Meldung des Root-Skripts landet im Protokoll');
+t(mstdn_autoup_last_text(['autoup_last' => 'kritisch', 'autoup_last_at' => 1766000000]) === 'EINGRIFF NÖTIG (' . date('d.m.Y H:i', 1766000000) . ')' && mstdn_autoup_last_text([]) === 'noch kein Update ausgeführt'
+    && mstdn_autoup_last_text(['autoup_last' => '<script>']) === 'noch kein Update ausgeführt', 'letzter Lauf: Text nur aus bekannten Kurzwerten');
+// Karte: Schalter, Zeilen aus dem Stand des Root-Skripts
+$h = sv_mstdn_admin_card(true);
+t(str_contains($h, 'name="mstdn_autoup_form"') && str_contains($h, 'name="mstdn_autoup_on"') && str_contains($h, 'checked'), 'Karte: Schalter „Automatische Updates“ (an)');
+mstdn_autoup_set(false, $su);
+t(!preg_match('/name="mstdn_autoup_on"[^>]* checked/', sv_mstdn_admin_card(true)), 'Karte: Schalter aus');
+t(preg_match('/name="mstdn_autoup_on"[^>]* disabled/', sv_mstdn_admin_card(false)) === 1, 'Karte: ohne RootAdmin nur Anzeige (Schalter gesperrt)');
+$m = ['installed' => true, 'url' => 'https://social.example.org', 'domain' => 'social.example.org', 'version' => 'v5.0.0', 'source' => 'ghostnode', 'source_tag' => 'ghostsozial-v1.2.3', 'update_check' => false,
+      'autoup_last' => 'zurueckgerollt', 'autoup_last_at' => 1766000000];
+$card = sv_mastodon_card($m);
+t(str_contains($card, 'GhostSozial v1.2.3') && str_contains($card, 'Update-Prüfung') && str_contains($card, 'Letztes automatisches Update') && str_contains($card, 'AUS (Zentrale)') && str_contains($card, 'fehlgeschlagen, zurückgenommen'), 'Karte: Version, Update-Prüfung, Auto-Update-Stand');
+$m['source_tag'] = '"><script>'; $m['update_check'] = true;
+$card = sv_mastodon_card($m);
+t(!str_contains($card, '<script>') && str_contains($card, 'CLOUD Act'), 'Karte: Tag wird nicht ungeprüft ausgegeben; Update-Prüfung an = US-Hinweis');
+$m['source'] = 'original'; $card = sv_mastodon_card($m);
+t(!str_contains($card, 'Letztes automatisches Update'), 'Karte: Stand der Auto-Updates nur beim GhostNode-Fork');
+$tool = (string)file_get_contents(__DIR__ . '/../mastodon-roles.php');
+t(str_contains($tool, "'autoup-config'") && str_contains($tool, "'autoup-set'") && str_contains($tool, 'MSTDN_ROOT'), 'tools/mastodon-roles.php: autoup-config + autoup-set');
 
 echo ($fails ? "\n✖ $fails von $n fehlgeschlagen ($engine)\n" : "\n✔ $n Tests bestanden ($engine)\n");
 exit($fails ? 1 : 0);

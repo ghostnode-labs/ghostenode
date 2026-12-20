@@ -213,7 +213,15 @@ ${b}Einstellungen${z}
            theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
            maskottchen [fuchs|geist|aus]           eigenes Maskottchen (Standard: Geisterfuchs, nur wenn noch keins da ist)
            quelle [status|original|ghostnode]      offizielle Abbilder oder eigener GhostNode-Fork (signiert, auf dem Server gebaut; Backup, Rücknahme)
-           bauen                                   GhostNode-Fork nur bauen (20–30 min), ohne umzuschalten
+           bauen                                   GhostNode-Fork nur bauen (20–30 min), ohne umzuschalten (aus dem neuesten gültig signierten Release-Tag ghostsozial-vX.Y.Z)
+           check                                   Update-Prüfung, Quell-Link (AGPL §13), Auto-Update, Backup-Teil, Dienste prüfen
+           tor [status|an [@owner-konto] --yes|aus]  Tor des Forks (GHOSTNODE_GATE): Anmeldung nur mit GhostID, Rechte/Sperren/Panik von der Webseite – nur zusammen mit neuer OIDC-App,
+                                                   Verbindung und Notzugang (lokales Owner-Konto mit 2FA); Prüfung + signierter Ping vorher, beendet alle Sitzungen einmal; Standard AUS
+           owner-verknuepfen [@konto] WEBSEITEN-NAME   lokales Owner-Konto mit ihrer GhostID verknüpfen (nie automatisch zusammenführen)
+           sozapi [status|rotieren|alt-entfernen]  Verbindung Webseite ↔ GhostSocials: Geheimnis nur auf dem Server (ghostsozials-web.env + mastodon.env), nie angezeigt; rotieren behält das alte als _PREV
+           update-check [status|an|aus]            Update-Prüfung bei api.joinmastodon.org – Standard AUS (läuft über das US-CDN Fastly, CLOUD Act); auch: install|update --update-check=an|aus
+           autoupdate [status|jetzt|probelauf|an|aus|freigeben|wiederherstellen --yes]   automatische Updates des Forks: täglich 03:30 (cron), Sicherheit in der nächsten Nacht,
+                                                   normal nur in der Nacht auf Freitag; je Lauf Backup + DB-Sicherung, Prüfung, Rücknahme, Meldung (Schalter: Zentrale)
            abzeichen | farben                      Abzeichen-Emojis (:gn_admin: …) einspielen · Rollen-Farben (Admin rot, Moderator grün …; „rollen“ = Abgleich mit der Webseite)
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit der GhostID verknüpfen
@@ -612,7 +620,7 @@ _ghostnode() {
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
-        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --warten= --rolle=panel --rolle=social --rolle=wings --fqdn= --panel= --ports= --email= --datei= --daten-loeschen --zugang-loeschen --von= --kommentar= --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
+        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --warten= --rolle=panel --rolle=social --rolle=wings --update-check=an --update-check=aus --fqdn= --panel= --ports= --email= --datei= --daten-loeschen --zugang-loeschen --von= --kommentar= --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
     fi
 }
 complete -o nospace -F _ghostnode ghostnode
@@ -648,6 +656,7 @@ for a in "$@"; do
         --rolle) _rolle_next=1 ;;
         -h|--help) show_help; exit 0 ;;
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
+           case "$a" in --update-check=*) case "$CMD" in install|update) continue ;; esac ;; esac   # R8: Mastodon-Update-Prüfung an|aus (US-CDN, CLOUD Act)
            case "$a" in --fqdn=*|--panel=*|--ports=*|--email=*|--datei=*) case "$CMD" in install|update) continue ;; esac ;; esac   # 🎮 Wings-Knoten (Block „gn-wings“, Werte liest wng_opts); sonst wie jede Option: Befehle mit eigener Liste unten (dns --datei=, nextcloud occ …)
            if [ "$CMD" = update ]; then case "$a" in -*) die "Unbekannte Option: $a (Hilfe: --help)" ;; *) continue ;; esac; fi   # update <dienst>|dienste|server (Block „gn-update“ prüft den Namen)
            [ "$CMD" = pelican ] && continue

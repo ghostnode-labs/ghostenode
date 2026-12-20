@@ -598,7 +598,7 @@ grep -q '^+.*GHOSTNODE_KOFI' "$KP" && grep -q 'A-Za-z0-9_-\]{1,40}' "$KP" && gre
 ( MSTDN_CONF=$T/nix.conf; MSTDN_KOFI='a/b"x'; mstdn_load; [ -z "$MSTDN_KOFI" ] ); t $(( $? == 0 )) "Ko-fi: ungültiger Name = Link aus"
 MSTDN_KOFI=ghostnodelabs; [ -f "$MSTDN_ENV" ] || ( umask 077; : > "$MSTDN_ENV" ); mstdn_kofi_env; grep -qx 'GHOSTNODE_KOFI=ghostnodelabs' "$MSTDN_ENV"; t $(( $? == 0 )) "Ko-fi: Name kommt als GHOSTNODE_KOFI in mastodon.env"
 MSTDN_KOFI=''; mstdn_kofi_env; ! grep -q '^GHOSTNODE_KOFI=' "$MSTDN_ENV"; t $(( $? == 0 )) "Ko-fi: leer entfernt die Zeile (kein Link)"
-grep -q 'MSTDN_GN_ROLLEN_CSS MSTDN_KOFI)' "$RSRC"; t $(( $? == 0 )) "Ko-fi: MSTDN_KOFI wird in der Modul-Konfiguration gespeichert"
+grep -q 'MSTDN_GN_ROLLEN_CSS MSTDN_KOFI$' "$RSRC"; t $(( $? == 0 )) "Ko-fi: MSTDN_KOFI wird in der Modul-Konfiguration gespeichert"
 # Patch beim Bau: Fehler warnen nur
 MSTDN_BUILD_LOG=$T/bau.log; : > "$MSTDN_BUILD_LOG"; MSTDN_THEMES_DIR="$HERE/../../server/themes"
 KD=$T/kofidir; mkdir -p "$KD"; : > "$OUT"

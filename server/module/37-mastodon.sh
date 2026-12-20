@@ -48,7 +48,8 @@ MSTDN_CRON_FILE=/etc/cron.d/ghostnode-mastodon
 MSTDN_PFLEGE=/usr/local/sbin/ghostnode-mastodon-pflege
 MSTDN_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
 MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME MSTDN_SSO_AUTO MSTDN_MASCOT
-    MSTDN_SOURCE MSTDN_GN_SHA MSTDN_GN_VERSION MSTDN_GN_WEB_ID MSTDN_GN_STREAM_ID MSTDN_GN_BUILT MSTDN_GN_ROLLEN_CSS MSTDN_KOFI)   # Quelle: original|ghostnode (eigener Fork, siehe unten)
+    MSTDN_SOURCE MSTDN_GN_SHA MSTDN_GN_VERSION MSTDN_GN_WEB_ID MSTDN_GN_STREAM_ID MSTDN_GN_BUILT MSTDN_GN_ROLLEN_CSS MSTDN_KOFI
+    MSTDN_GN_TAG MSTDN_GN_TAGMODE MSTDN_GN_PREV MSTDN_UPDATE_CHECK MSTDN_AUTOUP MSTDN_AUTOUP_HOLD)   # Quelle: original|ghostnode (eigener Fork, siehe unten)
 
 mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
 mstdn_load() {
@@ -57,6 +58,10 @@ mstdn_load() {
     MSTDN_HOST=${MSTDN_HOST:-social.${DOMAIN:-example.org}}; MSTDN_REG=${MSTDN_REG:-zu}; MSTDN_SSO=${MSTDN_SSO:-0}
     MSTDN_MEDIA_BACKUP=${MSTDN_MEDIA_BACKUP:-0}; MSTDN_DB_READY=${MSTDN_DB_READY:-0}; MSTDN_THEME=${MSTDN_THEME:-1}; MSTDN_SSO_AUTO=${MSTDN_SSO_AUTO:-1}
     MSTDN_KOFI=${MSTDN_KOFI-ghostnodelabs}; [[ "$MSTDN_KOFI" =~ ^[A-Za-z0-9_-]{1,40}$ ]] || MSTDN_KOFI=''   # Ko-fi-Seite im Fuß (Fork); leer/ungültig = kein Link
+    MSTDN_UPDATE_CHECK=${MSTDN_UPDATE_CHECK:-0}; [ "$MSTDN_UPDATE_CHECK" = 1 ] || MSTDN_UPDATE_CHECK=0   # R8: Update-Prüfung bei Mastodon GmbH (US-CDN Fastly) – nur auf ausdrücklichen Wunsch
+    MSTDN_AUTOUP=${MSTDN_AUTOUP:-1}; [ "$MSTDN_AUTOUP" = 0 ] || MSTDN_AUTOUP=1   # R8: Zwischenspeicher des Schalters aus der Zentrale (Webseite ist maßgeblich)
+    case "${MSTDN_GN_TAGMODE:-}" in tag|head) ;; *) MSTDN_GN_TAGMODE=auto ;; esac
+    [[ "${MSTDN_GN_TAG:-}" =~ ^ghostsozial-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$ ]] || MSTDN_GN_TAG=''
     case "${MSTDN_SOURCE:-}" in ghostnode) ;; *) MSTDN_SOURCE=original ;; esac   # fehlt/unbekannt → offizielle Abbilder (alte Installationen unverändert)
     return 0
 }
@@ -98,7 +103,7 @@ mstdn_env_add() {   # mstdn_env_add SCHLÜSSEL WERT → 0 = angehängt, 1 = scho
 }
 mstdn_env_put() {   # mstdn_env_put SCHLÜSSEL WERT – nur für veränderliche Zeilen (OIDC); leerer Wert entfernt die Zeile
     local line="" tmp
-    if [ -n "$2" ]; then line=$(GN_V=$2 mstdn_env_line "$1") || die "Ungültiger Wert für $1."; fi
+    if [ -n "$2" ]; then line=$(GN_V=$2 mstdn_env_line "$1") || die "Ungültiger Wert für $1."; elif [ "${3:-}" = leer ]; then line="$1="; fi   # „leer“: Zeile „KEY=“ bleibt (leerer Wert ≠ Zeile fehlt)
     [ "$(grep -m1 "^$1=" "$MSTDN_ENV" 2>/dev/null || true)" = "$line" ] && return 1
     tmp=$(umask 077; mktemp "$MSTDN_ENV.XXXXXX")
     GN_K=$1 GN_L=$line awk 'BEGIN{k=ENVIRON["GN_K"]"="; l=ENVIRON["GN_L"]} index($0,k)==1 {if(!d && l!="") print l; d=1; next} {print} END{if(!d && l!="") print l}' "$MSTDN_ENV" > "$tmp"
@@ -358,11 +363,39 @@ mstdn_nginx_noreg_locations() {   # 9.6: neue Konten nur über die Webseite (Alt
     mstdn_nginx_proxy
     echo "    }"
 }
+mstdn_nginx_inbox_defs() {   # R2: Zone für /inbox (10 Anfragen/s je IP) + Inhaltstyp-Prüfung (nur ActivityPub darf per POST in den Eingang)
+    echo "limit_req_zone \$binary_remote_addr zone=gn_mstdn_inbox:10m rate=10r/s;"
+    echo "map \"\$request_method:\$content_type\" \$gn_mstdn_inbox_bad {"
+    echo "    default 0;"
+    echo "    \"~*^POST:application/activity\\+json\\s*(;.*)?\$\" 0;"
+    echo "    \"~*^POST:application/ld\\+json\\s*;.*profile=.*www\\.w3\\.org/ns/activitystreams.*\$\" 0;"
+    echo "    \"~^POST:\" 1;"
+    echo "}"
+}
+mstdn_nginx_hardening_locations() {   # R2: Eingang begrenzt + nur ActivityPub (415), Medien (/system/) mit CSP sandbox
+    echo "    # Eingang: höchstens 10 Anfragen/s je IP (Spitze 50), POST nur mit ActivityPub-Inhaltstyp – sonst 415"
+    echo "    location ~ ^/(inbox|users/[^/]+/inbox)\$ {"
+    echo "        limit_req zone=gn_mstdn_inbox burst=50 nodelay;"
+    echo "        limit_req_status 429;"
+    echo "        if (\$gn_mstdn_inbox_bad) { return 415; }"
+    mstdn_nginx_proxy
+    echo "    }"
+    echo "    # hochgeladene/zwischengespeicherte Medien: nie als Seite ausführbar (sandbox), Kopfzeilen des Servers wiederholt (add_header erbt nicht)"
+    echo "    location ^~ /system/ {"
+    echo "        add_header Content-Security-Policy \"sandbox\" always;"
+    echo "        add_header Strict-Transport-Security \"max-age=31536000\" always;"
+    echo "        add_header X-Content-Type-Options \"nosniff\" always;"
+    echo "        proxy_hide_header Content-Security-Policy;"
+    echo "        proxy_hide_header X-Content-Type-Options;"
+    mstdn_nginx_proxy
+    echo "    }"
+}
 mstdn_nginx_conf() {   # mstdn_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME + Hinweis (keine Anmeldung über http)
     local tls=$1 cert=/etc/letsencrypt/live/$MSTDN_HOST v6=""
     [ -s /proc/net/if_inet6 ] && v6=1
     echo "# erzeugt von ghostnode-root.sh – Mastodon $MSTDN_HOST (nicht von Hand ändern)"
     echo "map \$http_upgrade \$gn_mstdn_conn { default upgrade; '' close; }"
+    mstdn_nginx_inbox_defs
     local sso=""; if [ "$tls" = 1 ] && mstdn_sso_auto_on && mstdn_nginx_sub_ok; then sso=1; mstdn_nginx_sso_map; fi
     echo "server {"
     echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
@@ -393,6 +426,8 @@ mstdn_nginx_conf() {   # mstdn_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME 
     echo "        proxy_buffering off;"; echo "        proxy_redirect off;"
     echo "        proxy_read_timeout 3600s;"; echo "        proxy_send_timeout 3600s;"
     echo "    }"
+    mstdn_nginx_hardening_locations
+    mstdn_nginx_ops_locations
     if [ -n "$sso" ]; then mstdn_nginx_sso_locations; fi
     if mstdn_noreg_on; then mstdn_nginx_noreg_locations; fi
     echo "    location / {"
@@ -493,6 +528,7 @@ mstdn_db() {   # erste Einrichtung: db:setup; Update: Migrationen in der dokumen
         && ok "PgHero: Abfrage-Statistik (pg_stat_statements) an" || warn "PgHero-Abfrage-Statistik nicht eingeschaltet (nicht schlimm) – Protokoll: $MSTDN_LOG"
 }
 mstdn_migrate_update() {   # Migrationen wie beim Update: vor dem Neustart (ohne Post-Deployment), Neustart, danach – 0 ok, 1 Fehler (Text als Warnung)
+    MSTDN_MIG_RAN=1   # R8: ab hier können Schema-Änderungen gelaufen sein (für die Entscheidung „Datenbank zurückspielen?“ beim automatischen Update)
     mstdn_run_log mstdn_dc run --rm -T -e SKIP_POST_DEPLOYMENT_MIGRATIONS=true web bundle exec rails db:migrate \
         || { warn "Migration (vor dem Neustart) fehlgeschlagen – Protokoll: $MSTDN_LOG"; return 1; }
     mstdn_run_log mstdn_dc up -d --remove-orphans || { warn "Mastodon startet nicht – Protokoll: $MSTDN_LOG"; return 1; }
@@ -541,11 +577,12 @@ mstdn_cert() {   # eigenes Zertifikat für social.<domain> (Webroot wie beim Pan
     ok "Zertifikat für $MSTDN_HOST (Verlängerung automatisch)"
 }
 mstdn_sso() {   # „Mit GhostID anmelden“ (OIDC der Webseite, Recht social.access) – Mastodons eigene Anmeldung bleibt
+    if mstdn_gate_on; then MSTDN_SSO=1; ok "Tor an: die GhostID-Anmeldung verwaltet „ghostnode mastodon tor“ (ghostnode mastodon tor status)"; return 0; fi   # R8: Update/Install darf die Tor-Umgebung nie zurückstellen
     local was=${MSTDN_SSO:-0}
     MSTDN_SSO=0
     if ! want web || [ ! -f "${WEB_DIR:-/nonexistent}/tools/mastodon-oidc.php" ]; then
         warn "Anmeldung mit GhostID bleibt aus (Webseite nicht auf diesem Server oder zu alt) – Mastodon nutzt eigene Konten."
-    elif [ ! -s "/etc/letsencrypt/live/$MSTDN_HOST/fullchain.pem" ]; then
+    elif [ ! -s "${MSTDN_LE:-/etc/letsencrypt/live}/$MSTDN_HOST/fullchain.pem" ]; then
         warn "Anmeldung mit GhostID erst mit HTTPS für $MSTDN_HOST."
     else
         local rot=() out cid sec
@@ -640,7 +677,7 @@ if ENV["GN_STEP"] == "check"
   puts "GNLINK=mail:" + (u.email.to_s.casecmp?(ENV["GN_MAIL"].to_s) ? "gleich" : "anders"); exit
 end
 other = Identity.find_by(provider: "openid_connect", uid: sub)
-if other && other.user_id != u.id then puts "GNLINK=taken"; exit end
+if other && other.user_id != u.id then puts "GNLINK=taken:" + other.user.account.username.to_s; exit end
 if Identity.where(user_id: u.id, provider: "openid_connect").where.not(uid: sub).exists? then puts "GNLINK=other"; exit end
 if other then puts "GNLINK=same" else Identity.create!(provider: "openid_connect", uid: sub, user: u); puts "GNLINK=ok" end'
 mstdn_sso_link() {   # mstdn_sso_link @konto WEBSEITEN-NAME
@@ -667,7 +704,7 @@ mstdn_sso_link() {   # mstdn_sso_link @konto WEBSEITEN-NAME
     case "$out" in
         *GNLINK=ok*) ok "@$acct ist mit der GhostID „$web“ verknüpft – „Mit GhostID anmelden“ landet jetzt in diesem Konto (Passwort bleibt als Notzugang)." ;;
         *GNLINK=same*) ok "@$acct war schon mit „$web“ verknüpft." ;;
-        *GNLINK=taken*) die "Die GhostID „$web“ gehört in Mastodon schon zu einem anderen Konto – dort zuerst trennen (Mastodon → Einstellungen)." ;;
+        *GNLINK=taken*) die "Die GhostID „$web“ gehört in Mastodon schon zu @$(printf '%s' "$out" | sed -n 's/.*GNLINK=taken:\([A-Za-z0-9_]*\).*/\1/p' | head -n1) (anderes Konto) – nichts verknüpft, nie automatisch zusammengeführt. Dort zuerst trennen (Mastodon → Einstellungen)." ;;
         *GNLINK=other*) die "@$acct ist schon mit einer anderen GhostID verknüpft." ;;
         *) die "Verknüpfen fehlgeschlagen – Protokoll: $MSTDN_LOG" ;;
     esac
@@ -700,10 +737,19 @@ mstdn_state() {   # Status für Admin → Server (der Agent ergänzt die laufend
     local admins='[]'
     if declare -F sso_json >/dev/null; then admins=$(sso_json "$(sso_state_get mastodon '{}')" admins); [[ "$admins" =~ ^\[(\"[0-9]{1,12}\"(,\"[0-9]{1,12}\")*)?\]$ ]] || admins='[]'; fi
     local gsha=''; mstdn_gn_on && [[ "${MSTDN_GN_SHA:-}" =~ ^[0-9a-f]{40}$ ]] && gsha=${MSTDN_GN_SHA:0:12}
-    printf '{"installed":true,"url":"https://%s","domain":"%s","version":"%s","registrations":"%s","sso":%s,"sso_auto":%s,"admin_subs":%s,"media_backup":%s,"source":"%s","source_sha":"%s","updated":%s}\n' \
+    # R8: Update-Prüfung, Quell-Tag, Version, automatische Updates (nur geprüfte Kurzwerte – die Zentrale zeigt sie an)
+    local stag='' gver='' alast='' alat=0 atick='' ahold=''
+    mstdn_gn_on && stag=${MSTDN_GN_TAG:-}; [[ "$stag" =~ ^ghostsozial-v[0-9.]{1,20}$ ]] || stag=''
+    [ -n "$stag" ] && gver=$(mstdn_tag_ver "$stag")
+    alast=$(mstdn_autoup_get result); [[ "$alast" =~ ^[a-z_]{0,20}$ ]] || alast=''
+    alat=$(mstdn_autoup_get at); [[ "$alat" =~ ^[0-9]{1,12}$ ]] || alat=0
+    atick=$(mstdn_autoup_get tick); [[ "$atick" =~ ^[a-z_]{0,20}$ ]] || atick=''
+    ahold=${MSTDN_AUTOUP_HOLD:-}; [[ "$ahold" =~ ^ghostsozial-v[0-9.]{1,20}$ ]] || ahold=''
+    printf '{"installed":true,"url":"https://%s","domain":"%s","version":"%s","registrations":"%s","sso":%s,"sso_auto":%s,"admin_subs":%s,"media_backup":%s,"source":"%s","source_sha":"%s","source_tag":"%s","gs_version":"%s","update_check":%s,"autoup":%s,"autoup_last":"%s","autoup_last_at":%s,"autoup_tick":"%s","autoup_hold":"%s","updated":%s}\n' \
         "$MSTDN_HOST" "$MSTDN_HOST" "${MSTDN_INSTALLED:-?}" "$MSTDN_REG" "$([ "$MSTDN_SSO" = 1 ] && echo true || echo false)" \
         "$(mstdn_sso_auto_on && mstdn_nginx_sub_ok && echo true || echo false)" "$admins" "$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo true || echo false)" \
-        "$(mstdn_gn_on && echo ghostnode || echo original)" "$gsha" "$(date +%s)" > "$MSTDN_STATE.tmp"
+        "$(mstdn_gn_on && echo ghostnode || echo original)" "$gsha" "$stag" "$gver" "$([ "${MSTDN_UPDATE_CHECK:-0}" = 1 ] && echo true || echo false)" \
+        "$([ "${MSTDN_AUTOUP:-1}" = 1 ] && echo true || echo false)" "$alast" "$alat" "$atick" "$ahold" "$(date +%s)" > "$MSTDN_STATE.tmp"
     chown root:"$APP_USER" "$MSTDN_STATE.tmp" 2>/dev/null || true; chmod 640 "$MSTDN_STATE.tmp"; mv "$MSTDN_STATE.tmp" "$MSTDN_STATE"
 }
 mstdn_check() {
@@ -728,6 +774,7 @@ mstdn_check() {
             mstdn_dc logs --no-color --tail 12 web 2>&1 | cut -c1-220 | sed -E 's/(pass(word)?|secret|token|key)([=:] *)[^ ,;]{6,}/\1\3•••/Ig; s/^/    /' || true
         fi
     else warn "Mastodon noch ohne HTTPS ($MSTDN_HOST)"; fi
+    mstdn_check_r8   # R8: Update-Prüfung, Quell-Link, Auto-Update, Backup-Teil
     if declare -F ff_check >/dev/null; then ff_check; fi   # 🤖 FediFetcher (nur wenn an)
     return 0
 }
@@ -755,6 +802,10 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     mstdn_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode mastodon install“ setzt fort)
     mstdn_env_ensure || true
     mstdn_kofi_env || true
+    mstdn_flags_parse; mstdn_save
+    mstdn_hardening_env || true   # R2: AUTHORIZED_FETCH, nie ALLOWED_PRIVATE_ADDRESSES/Proxy
+    [ -n "${DOMAIN:-}" ] && { mstdn_sozapi_ensure || true; }   # R2: Verbindung Webseite ↔ GhostSocials (Geheimnis einmal erzeugt)
+    mstdn_gn_env || true   # R8: Update-Prüfung aus (UPDATE_CHECK_URL leer), Quell-Link + Version passend zum laufenden Stand
     pf_mastodon_prepare || true   # 9.6: internes Postfach – Mails über das lokale Postfix (nur wenn eingerichtet; eigene SMTP-Werte bleiben)
     if mstdn_gn_on; then   # eigener Fork: neuer signierter Commit derselben Version → bauen + umschalten (mit Rücknahme); sonst bleibt das laufende Abbild
         mstdn_gn_refresh || true
@@ -773,6 +824,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     if [ "${MSTDN_INSTALLED:-}" != "$tv" ] || [ "${MSTDN_DB_READY:-0}" != 1 ]; then mstdn_db; fi
     MSTDN_INSTALLED=$tv; mstdn_save
     mstdn_unit
+    mstdn_autoup_cron   # R8: täglich 03:30 (nur mit GhostNode-Fork)
     if [ "$MSTDN_THEME" = 1 ]; then mstdn_theme_apply an || true; fi   # GhostNode-Look; ein Fehler hält das Update nie auf
     if [ "$MSTDN_THEME" = 1 ] && [ "${MSTDN_MASCOT:-fuchs}" != aus ]; then mstdn_mascot_apply "${MSTDN_MASCOT:-fuchs}" 0 || true; fi   # nur, wenn noch keins gesetzt ist
     mstdn_backup_hook
@@ -930,7 +982,7 @@ mstdn_remove() {   # Dienst, Container, nginx weg – Daten + Schlüssel bleiben
     elif [ "$wipe" = 1 ]; then die "Kein Backup möglich (ghostnode-backup fehlt) – Daten werden NICHT gelöscht."; fi
     if [ "$HAS_SYSTEMD" = 1 ]; then systemctl disable --now "$MSTDN_UNIT" >/dev/null 2>&1 || true; rm -f "$MSTDN_UNIT_DIR/$MSTDN_UNIT.service"; systemctl daemon-reload; fi
     [ -f "$MSTDN_COMPOSE_DIR/docker-compose.yml" ] && { mstdn_dc down --remove-orphans >/dev/null 2>&1 || warn "Container nicht sauber gestoppt – docker ps prüfen."; }
-    rm -f "$MSTDN_CRON_FILE" "$MSTDN_PFLEGE" "$MSTDN_NGINX_DIR/sites-enabled/ghostnode-mastodon.conf" "$MSTDN_NGINX_DIR/sites-available/ghostnode-mastodon.conf"
+    rm -f "$MSTDN_CRON_FILE" "$MSTDN_AUTOUP_CRON" "$MSTDN_PFLEGE" "$MSTDN_NGINX_DIR/sites-enabled/ghostnode-mastodon.conf" "$MSTDN_NGINX_DIR/sites-available/ghostnode-mastodon.conf"
     nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
     if want web && [ -f "${WEB_DIR:-/nonexistent}/tools/mastodon-oidc.php" ]; then (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/mastodon-oidc.php" remove >/dev/null 2>&1) && ok "OIDC-App auf der Webseite entfernt"; fi
     rm -f "$MSTDN_STATE" "$CONF_DIR/backup.d/mastodon.sh"
@@ -950,6 +1002,7 @@ mstdn_status() {
     echo "${c_b}Mastodon${c_0}  https://$MSTDN_HOST"
     echo "  Version:      ${MSTDN_INSTALLED:-?} (fest: $MSTDN_VERSION) · PostgreSQL ${MSTDN_PG_IMAGE##*:} · Valkey ${MSTDN_KV_IMAGE##*:}" | sed -E 's/@sha256:[0-9a-f]{64}//g'
     echo "  Quelle:       $(mstdn_src_name) (ghostnode mastodon quelle original|ghostnode)"
+    echo "  Updates:      Update-Prüfung $(mstdn_update_check_label | cut -d' ' -f1) · automatisch: $(mstdn_autoup_summary)"
     echo "  Registrierung: $MSTDN_REG · Anmeldung: $(mstdn_sso_auto_on && echo 'nur GhostID (automatisch, Recht social.access) · Notzugang /auth/sign_in?lokal=1' || { [ "$MSTDN_SSO" = 1 ] && echo 'eigene Konten + mit GhostNode (Recht social.access)' || echo 'nur eigene Konten'; })"
     echo "  Backup:       Datenbank + Schlüssel täglich$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo ' + Medien' || echo ' (ohne Medien)')"
     echo "  Aussehen:     GhostNode-Look $([ "$MSTDN_THEME" = 1 ] && echo an || echo aus) (ghostnode mastodon theme an|aus)"
@@ -1440,7 +1493,7 @@ mstdn_img() {   # mstdn_img web|streaming → Abbild, das Compose startet (origi
     else echo "$MSTDN_IMAGE"; fi
 }
 mstdn_src_name() {
-    if mstdn_gn_on; then echo "GhostNode-Fork ${MSTDN_GN_SHA:0:12} (Mastodon ${MSTDN_GN_VERSION:-?})"
+    if mstdn_gn_on; then echo "GhostNode-Fork ${MSTDN_GN_SHA:0:12} (Mastodon ${MSTDN_GN_VERSION:-?}${MSTDN_GN_TAG:+, GhostSozial $(mstdn_tag_ver "$MSTDN_GN_TAG")})"
     else echo "offizielle Abbilder (ghcr.io, Mastodon $MSTDN_VERSION)"; fi
 }
 mstdn_img_id() { docker image inspect -f '{{.Id}}' "$1" 2>/dev/null </dev/null; }
@@ -1554,6 +1607,7 @@ mstdn_gn_build() {   # mstdn_gn_build SHA VERSION → baut Web + Streaming (oder
 
 # ---- Umschalten mit Rücknahme
 mstdn_backup_before() {   # mstdn_backup_before ANLASS → 0 Backup ok, 1 fehlgeschlagen/nicht möglich (Aufrufer ändert dann nichts)
+    if [ "${MSTDN_BACKUP_FRESH:-0}" = 1 ]; then ok "Backup vor: $1 (eben erst gemacht)"; return 0; fi   # R8: das automatische Update hat es soeben selbst gemacht (nie ohne eigenes Backup gesetzt)
     [ -x "$MSTDN_BACKUP_BIN" ] || { warn "ghostnode-backup fehlt ($MSTDN_BACKUP_BIN) – ohne Backup keine Änderung ($1)."; return 1; }
     local brc=0; run_backup "$MSTDN_BACKUP_BIN" || brc=$?
     case $brc in
@@ -1568,23 +1622,29 @@ mstdn_health() {   # Web /health und Streaming-Health direkt an den lokalen Port
     for i in $(seq 1 "$MSTDN_HEALTH_TRIES"); do
         w=$(curl --noproxy '*' -s -m 10 -H "Host: $MSTDN_HOST" -H 'X-Forwarded-Proto: https' "http://127.0.0.1:$MSTDN_WEB_PORT/health" 2>/dev/null </dev/null) || w=""
         s=$(curl --noproxy '*' -s -m 10 "http://127.0.0.1:$MSTDN_STREAM_PORT/api/v1/streaming/health" 2>/dev/null </dev/null) || s=""
-        [[ "$w" == OK* && "$s" == OK* ]] && return 0
+        if [[ "$w" == OK* && "$s" == OK* ]]; then
+            [ "${MSTDN_HEALTH_DEEP:-0}" = 1 ] || return 0   # R8: beim automatischen Update zusätzlich Sidekiq + Akteur (/actor)
+            mstdn_health_deep && return 0
+        fi
         [ "$i" -lt "$MSTDN_HEALTH_TRIES" ] && sleep "$MSTDN_HEALTH_SLEEP"
     done
     return 1
 }
-mstdn_switch_vars() {   # mstdn_switch_vars QUELLE SHA VERSION WEB-ID STREAM-ID – setzt die Quelle (ohne zu speichern)
-    MSTDN_SOURCE=$1; MSTDN_GN_SHA=$2; MSTDN_GN_VERSION=$3; MSTDN_GN_WEB_ID=$4; MSTDN_GN_STREAM_ID=$5
+mstdn_switch_vars() {   # mstdn_switch_vars QUELLE SHA VERSION WEB-ID STREAM-ID [TAG] – setzt die Quelle (ohne zu speichern); TAG = Release-Tag ghostsozial-vX.Y.Z (R8) oder leer
+    MSTDN_SOURCE=$1; MSTDN_GN_SHA=$2; MSTDN_GN_VERSION=$3; MSTDN_GN_WEB_ID=$4; MSTDN_GN_STREAM_ID=$5; MSTDN_GN_TAG=${6:-}
 }
 mstdn_switch() {   # mstdn_switch QUELLE SHA VERSION WEB-ID STREAM-ID ZIELVERSION → 0 umgeschaltet + gesund, 1 abgebrochen/zurückgenommen
     local new_inst=$6 old_inst=${MSTDN_INSTALLED:-} yml=$MSTDN_COMPOSE_DIR/docker-compose.yml bak
-    local old=("$MSTDN_SOURCE" "${MSTDN_GN_SHA:-}" "${MSTDN_GN_VERSION:-}" "${MSTDN_GN_WEB_ID:-}" "${MSTDN_GN_STREAM_ID:-}")
+    local old=("$MSTDN_SOURCE" "${MSTDN_GN_SHA:-}" "${MSTDN_GN_VERSION:-}" "${MSTDN_GN_WEB_ID:-}" "${MSTDN_GN_STREAM_ID:-}" "${MSTDN_GN_TAG:-}")
+    MSTDN_MIG_RAN=0; MSTDN_PAST_NORETURN=0
     [ -f "$yml" ] || { warn "Compose-Datei fehlt ($yml) – zuerst: ghostnode mastodon install"; return 1; }
     mstdn_backup_before "Umschalten der Mastodon-Quelle" || return 1
+    MSTDN_SWITCH_TRIED=1
     bak=$(mktemp "$MSTDN_COMPOSE_DIR/.compose.vorher.XXXXXX"); cp -a "$yml" "$bak"
     ( umask 077; : >> "$MSTDN_LOG" ); chmod 600 "$MSTDN_LOG" 2>/dev/null || true
-    mstdn_switch_vars "$1" "$2" "$3" "$4" "$5"
+    mstdn_switch_vars "$1" "$2" "$3" "$4" "$5" "${MSTDN_GN_TAG_NEXT:-}"
     mstdn_files
+    mstdn_gn_env || true   # R8: SOURCE_TAG/GHOSTSOZIAL_VERSION/UPDATE_CHECK_URL passend zum neuen Stand (vor dem Neustart)
     echo "  Umschalten auf: $(mstdn_src_name) – Migrationen, Neustart, Prüfung (/health) …"
     if [ -n "$old_inst" ] && [ "$new_inst" != "$old_inst" ]; then mstdn_switch_upgrade "$new_inst" "$old_inst" "$bak" "${old[@]}"; return $?; fi
     if mstdn_run_log mstdn_dc up -d db redis && mstdn_db_wait && [ "$(mstdn_has_schema)" = t ] && mstdn_migrate_update && mstdn_health; then
@@ -1594,7 +1654,7 @@ mstdn_switch() {   # mstdn_switch QUELLE SHA VERSION WEB-ID STREAM-ID ZIELVERSIO
     fi
     warn "Umschalten fehlgeschlagen – nehme zurück (alte Abbilder, alte Compose-Datei) …"
     mstdn_switch_vars "${old[@]}"; MSTDN_INSTALLED=$old_inst
-    mv -f "$bak" "$yml"; mstdn_save
+    mv -f "$bak" "$yml"; mstdn_save; mstdn_gn_env || true
     mstdn_run_log mstdn_dc up -d --remove-orphans || true
     if mstdn_health; then warn "Zurückgenommen – Mastodon läuft wieder mit: $(mstdn_src_name). Protokoll: $MSTDN_LOG"
     else fail "Mastodon antwortet auch nach der Rücknahme nicht – Protokoll: $MSTDN_LOG · Backup: /var/backups/ghostnode · ghostnode mastodon logs"; fi
@@ -1607,9 +1667,10 @@ mstdn_switch() {   # mstdn_switch QUELLE SHA VERSION WEB-ID STREAM-ID ZIELVERSIO
 mstdn_switch_upgrade() {   # mstdn_switch_upgrade NEU ALT BAK ALTE-VARS… → 0 ok, 1 Fehler
     local new_inst=$1 old_inst=$2 bak=$3 yml=$MSTDN_COMPOSE_DIR/docker-compose.yml; shift 3
     if mstdn_run_log mstdn_dc up -d db redis && mstdn_db_wait && [ "$(mstdn_has_schema)" = t ] \
-       && mstdn_run_log mstdn_dc run --rm -T -e SKIP_POST_DEPLOYMENT_MIGRATIONS=true web bundle exec rails db:migrate \
+       && { MSTDN_MIG_RAN=1; mstdn_run_log mstdn_dc run --rm -T -e SKIP_POST_DEPLOYMENT_MIGRATIONS=true web bundle exec rails db:migrate; } \
        && mstdn_run_log mstdn_dc up -d --remove-orphans && mstdn_health; then
         MSTDN_INSTALLED=$new_inst; mstdn_save; rm -f "$bak"; mstdn_state
+        MSTDN_PAST_NORETURN=1   # R8: neue Abbilder laufen und gelten – Rücknahme der Abbilder wäre ab hier unsicher (Post-Deployment-Migrationen)
         if mstdn_run_log mstdn_dc run --rm -T web bundle exec rails db:migrate && mstdn_health; then
             ok "Mastodon läuft mit: $(mstdn_src_name) – Update $old_inst → $new_inst, /health OK"; return 0
         fi
@@ -1618,7 +1679,7 @@ mstdn_switch_upgrade() {   # mstdn_switch_upgrade NEU ALT BAK ALTE-VARS… → 0
     fi
     warn "Update auf $new_inst fehlgeschlagen (vor den Post-Deployment-Migrationen) – nehme zurück (alte Abbilder, alte Compose-Datei) …"
     mstdn_switch_vars "$@"; MSTDN_INSTALLED=$old_inst
-    mv -f "$bak" "$yml"; mstdn_save
+    mv -f "$bak" "$yml"; mstdn_save; mstdn_gn_env || true
     mstdn_run_log mstdn_dc up -d --remove-orphans || true
     if mstdn_health; then warn "Zurückgenommen – Mastodon läuft wieder mit: $(mstdn_src_name) ($old_inst). Protokoll: $MSTDN_LOG"
     else fail "Mastodon antwortet auch nach der Rücknahme nicht – Protokoll: $MSTDN_LOG · Backup: /var/backups/ghostnode · ghostnode mastodon logs"; fi
@@ -1659,7 +1720,9 @@ mstdn_gn_activate() {   # mstdn_gn_activate SHA → Version prüfen, bauen (fall
     mstdn_gn_build "$sha" "$ver" || return 1
     read -r -a b <<<"$MSTDN_GN_BUILT"
     mstdn_gn_on && was_gn=1
-    mstdn_switch ghostnode "$sha" "$ver" "${b[2]}" "${b[3]}" "$ver" || return 1
+    MSTDN_GN_TAG_NEXT=$(mstdn_tag_at "$sha")   # R8: Release-Tag auf diesem Commit (Quell-Link + Versionsanzeige); leer = Entwicklungsstand
+    mstdn_switch ghostnode "$sha" "$ver" "${b[2]}" "${b[3]}" "$ver" || { MSTDN_GN_TAG_NEXT=''; return 1; }
+    MSTDN_GN_TAG_NEXT=''
     mstdn_gn_after_switch
     if [ "$was_gn" = 1 ] && [ -n "$old_sha" ] && [ "$old_sha" != "$sha" ]; then   # vorheriger Build wird nicht mehr gebraucht (Platz)
         docker image rm "$(mstdn_gn_tag web "$old_ver" "$old_sha")" "$(mstdn_gn_tag streaming "$old_ver" "$old_sha")" </dev/null >/dev/null 2>&1 || true
@@ -1669,7 +1732,8 @@ mstdn_gn_refresh() {   # aus install/update (Quelle ghostnode): neuer signierter
     local rc=0 head b=()
     mstdn_gn_fetch || rc=$?
     [ "$rc" = 0 ] || warn "GhostNode-Quelle: $GN_GIT_INFO – Mastodon bleibt auf ${MSTDN_GN_SHA:0:12}"
-    head=$(mstdn_gn_head) || head=""
+    if [ "${AUTO_RUN:-0}" = 1 ]; then head=${MSTDN_GN_SHA:-}   # R8: der nächtliche „update --auto“ rollt keinen neuen Fork-Stand aus – das tut nur der eigene Zeitplan (ghostnode mastodon autoupdate)
+    elif mstdn_gn_target; then head=$MSTDN_TARGET_SHA; else head=""; fi   # R8: mit Release-Tags nur ein gültig signierter Tag, sonst der signierte Zweigstand
     if [ -n "$head" ] && [ "$head" != "${MSTDN_GN_SHA:-}" ]; then
         echo "  Neue signierte Version des GhostNode-Forks: ${head:0:12} (läuft: ${MSTDN_GN_SHA:0:12})"
         mstdn_gn_activate "$head" || { warn "Mastodon bleibt auf ${MSTDN_GN_SHA:0:12}"; return 1; }
@@ -1692,7 +1756,8 @@ mstdn_to_ghostnode() {   # „quelle ghostnode“
         2) warn "Quelle: $GN_GIT_INFO" ;;
         *) warn "Quelle nicht geholt: $GN_GIT_INFO – nichts geändert."; return 1 ;;
     esac
-    head=$(mstdn_gn_head) || { warn "Keine gültig signierte Version des Forks – nichts gebaut, Mastodon bleibt bei: $(mstdn_src_name)."; return 1; }
+    mstdn_gn_target || { warn "Keine gültig signierte Version des Forks – nichts gebaut, Mastodon bleibt bei: $(mstdn_src_name)."; return 1; }
+    head=$MSTDN_TARGET_SHA
     if mstdn_gn_on && [ "$head" = "${MSTDN_GN_SHA:-}" ] && mstdn_gn_pins_ok; then ok "Mastodon läuft schon mit: $(mstdn_src_name)"; return 0; fi
     mstdn_gn_activate "$head"
 }
@@ -1710,6 +1775,7 @@ mstdn_to_original() {   # „quelle original“: zurück auf die festen offiziel
         docker image inspect "$p" </dev/null >/dev/null 2>&1 || mstdn_run_log docker pull -q "$p" </dev/null \
             || { warn "Abbild nicht ladbar ($p) – nichts geändert. Protokoll: $MSTDN_LOG"; return 1; }
     done
+    MSTDN_GN_TAG_NEXT=''
     mstdn_switch original "" "" "" "" "$MSTDN_VERSION" || return 1
     mstdn_orig_after_switch
 }
@@ -1723,8 +1789,8 @@ mstdn_quelle_cmd() {   # ghostnode mastodon quelle [status|original|ghostnode]
             if mstdn_gn_head >/dev/null; then echo "  Fork-Quelle: $MSTDN_GN_SRC ($(git_v "$MSTDN_GN_SRC" log -1 --format='%h %cs' 2>/dev/null), Zweig $MSTDN_GN_BRANCH)"
             else echo "  Fork-Quelle: noch nicht geholt (ghostnode mastodon quelle ghostnode)"; fi
             echo "  Ändern: ghostnode mastodon quelle original|ghostnode · nur bauen: ghostnode mastodon bauen" ;;
-        ghostnode|fork) mstdn_to_ghostnode || exit 1 ;;
-        original|offiziell|upstream) mstdn_to_original || exit 1 ;;
+        ghostnode|fork) mstdn_to_ghostnode || exit 1; mstdn_autoup_cron ;;
+        original|offiziell|upstream) mstdn_to_original || exit 1; mstdn_autoup_cron ;;
         *) die "Aufruf: ghostnode mastodon quelle [status|original|ghostnode]" ;;
     esac
 }
@@ -1749,11 +1815,589 @@ mstdn_bauen_cmd() {   # ghostnode mastodon bauen – signierte Quelle holen, Ver
     step "Mastodon: GhostNode-Fork bauen"
     mstdn_gn_fetch || rc=$?
     case $rc in 0) ok "Quelle: $GN_GIT_INFO" ;; 2) warn "Quelle: $GN_GIT_INFO" ;; *) die "Quelle nicht geholt: $GN_GIT_INFO" ;; esac
-    head=$(mstdn_gn_head) || die "Keine gültig signierte Version des Forks – nichts gebaut."
+    mstdn_gn_target || die "Keine gültig signierte Version des Forks – nichts gebaut."
+    head=$MSTDN_TARGET_SHA
     ver=$(mstdn_gn_src_version "$head") || die "lib/mastodon/version.rb im Fork nicht lesbar (oder Vorabversion) – nichts gebaut."
     mstdn_gn_version_ok "$ver" || exit 1
     mstdn_gn_build "$head" "$ver" || exit 1
     if mstdn_gn_on && [ "$head" = "${MSTDN_GN_SHA:-}" ]; then echo "  Läuft bereits."; else echo "  Einschalten: ghostnode mastodon quelle ghostnode"; fi
+}
+# ---------------------------------------------------------------- R8 (2026-12-20): Betrieb – Release-Tags, Quell-Link (AGPL §13), Update-Prüfung aus, automatische Updates
+# Eigene Umsetzung nach docs/PLAN.md §16 (Projekt ghostnode-labs/ghostsozials, Etappe R8) und der US-Prüfung R0 (docs/us-integrations.md im Fork).
+#   Release      Tag ghostsozial-v<X.Y.Z> auf dem Zweig ghostnode, gültig signiert (Tag oder Commit, gleiche Schlüssel wie alle Module). Mit Tags
+#                (MSTDN_GN_TAGMODE=auto|tag) wird nur ein solcher Tag gebaut/ausgerollt, nie der lose Zweigstand; ohne Tags (auto) wie bisher der signierte Zweigstand.
+#   Quell-Link   SOURCE_TAG = laufender Tag (sonst der volle Commit), GITHUB_REPOSITORY = ghostnode-labs/mastodon (AGPL §13: der Link zeigt genau den laufenden Stand).
+#   Version      GHOSTSOZIAL_VERSION = Tag ohne Vorsatz (X.Y.Z, ohne Tag „0.0.0-dev.<sha12>“) → die Oberfläche zeigt „Mastodon v{Upstream} – GhostSozial v{unser}“ (Etappe R3 liest es).
+#   Update-Prüfung UPDATE_CHECK_URL= (leer = aus): Mastodons Prüfung läuft über api.joinmastodon.org auf dem US-CDN Fastly (CLOUD Act) – nur mit --update-check=an.
+#   Tag-Format   (Upstream-Workflow, verbindlich) annotierter Tag ghostsozial-v<MAJOR>.<MINOR>.<PATCH>; Nachricht: „GhostSocials 1.2.4 (Upstream Mastodon v5.0.5)“, Leerzeile,
+#                „UPSTREAM: v5.0.5“, „SECURITY: yes“ – nur genau die Zeile „SECURITY: yes“ = Sicherheitsrelease; fehlt sie oder „SECURITY: no“ = normal.
+#                Signatur: wo Schlüssel eingerichtet sind (update-signers), muss Tag oder Commit gültig signiert sein (gleiche Regel wie alle Module); ohne Schlüssel gibt es keine Auto-Updates.
+#   Auto-Update  täglich 03:30 (cron, nach dem Backup 03:17): Sicherheitsrelease in der nächsten Nacht, normales Release nur in der Nacht auf Freitag (Europe/Berlin);
+#                je Lauf: ghostnode-backup → eigener Datenbank-Dump → bauen → Migrationen → Prüfung (Web, Streaming, Sidekiq, Akteur /actor) → sonst Rücknahme + Meldung.
+MSTDN_TAG_RE='^ghostsozial-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$'
+MSTDN_SRC_SLUG=ghostnode-labs/mastodon
+MSTDN_UPDATE_CHECK_URL=https://api.joinmastodon.org/update-check
+MSTDN_AUTOUP_CRON=/etc/cron.d/ghostnode-mastodon-autoupdate
+MSTDN_AUTOUP_STATE=$CONF_DIR/mastodon-autoupdate.json   # 0600 root: letzter Lauf {at,result,from,to,kind,tick_at,tick}
+MSTDN_AUTOUP_DAY=5                                       # date +%u: 5 = Freitag (Nacht Donnerstag → Freitag)
+MSTDN_AUTOUP_TZ=Europe/Berlin
+mstdn_rollback_dir() { echo "${MSTDN_ROLLBACK_DIR:-$MSTDN_DATA/rollback}"; }   # Datenbank-Sicherungen vor Updates (0700, nie im Medien-Backup)
+mstdn_tag_ok() { [[ "${1:-}" =~ $MSTDN_TAG_RE ]]; }
+mstdn_tag_ver() { echo "${1#ghostsozial-v}"; }
+mstdn_tag_sha() { mstdn_tag_ok "${1:-}" && git_v "$MSTDN_GN_SRC" rev-parse -q --verify "refs/tags/$1^{commit}" 2>/dev/null </dev/null; }
+mstdn_tag_at() {   # mstdn_tag_at SHA → höchster Release-Tag auf diesem Commit (leer = keiner)
+    local t best=''
+    [[ "${1:-}" =~ ^[0-9a-f]{40}$ ]] || return 0
+    for t in $(git_v "$MSTDN_GN_SRC" tag --points-at "$1" 2>/dev/null </dev/null); do
+        mstdn_tag_ok "$t" || continue
+        if [ -z "$best" ] || [ "$(printf '%s\n%s\n' "$(mstdn_tag_ver "$t")" "$(mstdn_tag_ver "$best")" | sort -V | tail -n1)" = "$(mstdn_tag_ver "$t")" ]; then best=$t; fi
+    done
+    echo "$best"
+}
+mstdn_tag_verified() {   # mstdn_tag_verified TAG SHA → 0 gültig signiert (Tag oder Commit; Schlüssel wie bei allen Modulen) oder Prüfung bewusst aus (--unsigned von Hand)
+    [ "${GN_ALLOW_UNSIGNED:-0}" = 1 ] && return 0
+    signing_configured || return 1
+    git_v "$MSTDN_GN_SRC" verify-tag "refs/tags/$1" >/dev/null 2>&1 </dev/null && return 0
+    git_v "$MSTDN_GN_SRC" verify-commit "$2" >/dev/null 2>&1 </dev/null
+}
+mstdn_tag_security() {   # mstdn_tag_security TAG SHA → 0 Sicherheitsrelease: Zeile „SECURITY: yes“ (genau so, am Zeilenanfang) in der Tag-Nachricht; fehlt sie oder „SECURITY: no“ = normal
+    git_v "$MSTDN_GN_SRC" tag -l --format='%(contents)' "$1" 2>/dev/null </dev/null | grep -qx 'SECURITY: yes'
+}
+mstdn_tag_upstream() {   # mstdn_tag_upstream TAG → Wert der Zeile „UPSTREAM: vX.Y.Z“ aus der Tag-Nachricht (leer, wenn keine/ungültig)
+    local u; u=$(git_v "$MSTDN_GN_SRC" tag -l --format='%(contents)' "$1" 2>/dev/null </dev/null | sed -n 's/^UPSTREAM: \(v[0-9]\{1,3\}\.[0-9]\{1,3\}\.[0-9]\{1,4\}\)$/\1/p' | head -n1)
+    echo "$u"
+}
+mstdn_gn_pick_tag() {   # → 0 Ziel gefunden (MSTDN_PICK_TAG/SHA/SEC; SHA = laufender Stand heißt „aktuell“), 1 Tags da, aber keiner gültig/passend, 2 überhaupt keine Release-Tags
+    MSTDN_PICK_TAG=''; MSTDN_PICK_SHA=''; MSTDN_PICK_SEC=0
+    local t sha ref inst=${MSTDN_GN_SHA:-} tags=() s2
+    ref=$(git_v "$MSTDN_GN_SRC" rev-parse -q --verify "refs/remotes/origin/$MSTDN_GN_BRANCH" 2>/dev/null </dev/null) || ref=""
+    while IFS= read -r t; do mstdn_tag_ok "$t" && tags+=("$t"); done < <(git_v "$MSTDN_GN_SRC" tag --list 'ghostsozial-v*' --sort=-version:refname 2>/dev/null </dev/null)
+    [ "${#tags[@]}" -gt 0 ] || return 2
+    [ -n "$ref" ] || return 1
+    for t in "${tags[@]}"; do   # höchste Version zuerst
+        sha=$(mstdn_tag_sha "$t") || continue
+        git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$sha" "$ref" 2>/dev/null </dev/null || { warn "Release $t liegt nicht auf dem Zweig $MSTDN_GN_BRANCH – ignoriert."; continue; }
+        mstdn_tag_verified "$t" "$sha" || { warn "Release $t ist nicht gültig signiert – ignoriert."; continue; }
+        if [ -n "$inst" ] && [ "$sha" != "$inst" ] && ! git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$inst" "$sha" 2>/dev/null </dev/null; then continue; fi   # nie zurück, nie seitwärts
+        MSTDN_PICK_TAG=$t; MSTDN_PICK_SHA=$sha; break
+    done
+    [ -n "$MSTDN_PICK_SHA" ] || return 1
+    [ "$MSTDN_PICK_SHA" != "$inst" ] || return 0
+    for t in "${tags[@]}"; do   # Sicherheitsmarke: irgendein gültiges Release zwischen dem laufenden Stand (ausschließlich) und dem Ziel (einschließlich)?
+        s2=$(mstdn_tag_sha "$t") || continue
+        git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$s2" "$MSTDN_PICK_SHA" 2>/dev/null </dev/null || continue
+        if [ -n "$inst" ] && git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$s2" "$inst" 2>/dev/null </dev/null; then continue; fi
+        mstdn_tag_verified "$t" "$s2" || continue
+        if mstdn_tag_security "$t" "$s2"; then MSTDN_PICK_SEC=1; break; fi
+    done
+    return 0
+}
+mstdn_gn_target() {   # → 0 MSTDN_TARGET_SHA/TAG/SEC gesetzt, 1 kein Ziel (Grund als Warnung)
+    MSTDN_TARGET_SHA=''; MSTDN_TARGET_TAG=''; MSTDN_TARGET_SEC=0
+    local rc=0 mode=${MSTDN_GN_TAGMODE:-auto} head
+    if [ "$mode" != head ]; then
+        mstdn_gn_pick_tag || rc=$?
+        case $rc in
+            0) MSTDN_TARGET_SHA=$MSTDN_PICK_SHA; MSTDN_TARGET_TAG=$MSTDN_PICK_TAG; MSTDN_TARGET_SEC=$MSTDN_PICK_SEC; return 0 ;;
+            1) warn "Der Fork hat Release-Tags (ghostsozial-vX.Y.Z), aber keinen gültig signierten, der zum laufenden Stand passt – nichts gebaut, nichts umgeschaltet."; return 1 ;;
+            *) [ "$mode" = tag ] && { warn "Der Fork hat noch kein Release-Tag ghostsozial-vX.Y.Z (MSTDN_GN_TAGMODE=tag) – nichts gebaut."; return 1; } ;;
+        esac
+    fi
+    head=$(mstdn_gn_head) || return 1
+    MSTDN_TARGET_SHA=$head; MSTDN_TARGET_TAG=$(mstdn_tag_at "$head")
+    return 0
+}
+# ---- Umgebung: Quell-Link, Version, Update-Prüfung → 0 geändert (Neustart nötig), 1 unverändert
+mstdn_gn_env() {
+    local c=1 tag=${MSTDN_GN_TAG:-} sha=${MSTDN_GN_SHA:-}
+    [ -f "$MSTDN_ENV" ] || return 1
+    if [ "${MSTDN_UPDATE_CHECK:-0}" = 1 ]; then mstdn_env_put UPDATE_CHECK_URL "$MSTDN_UPDATE_CHECK_URL" && c=0
+    else mstdn_env_put UPDATE_CHECK_URL "" leer && c=0; fi   # leerer Wert = Prüfung aus (SoftwareUpdate.check_enabled? ist dann false)
+    if mstdn_gn_on && [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+        mstdn_env_put GITHUB_REPOSITORY "$MSTDN_SRC_SLUG" && c=0
+        mstdn_env_put SOURCE_TAG "${tag:-$sha}" && c=0
+        if [ -n "$tag" ]; then mstdn_env_put GHOSTSOZIAL_VERSION "$(mstdn_tag_ver "$tag")" && c=0
+        else mstdn_env_put GHOSTSOZIAL_VERSION "0.0.0-dev.${sha:0:12}" && c=0; fi
+        mstdn_env_put GHOSTSOZIAL_UPSTREAM "${MSTDN_GN_VERSION:-}" && c=0   # Anzeige „Mastodon v{Upstream} – GhostSozial v{unser}“ (Upstream = lib/mastodon/version.rb des Builds)
+    else
+        mstdn_env_put GITHUB_REPOSITORY "" && c=0
+        mstdn_env_put SOURCE_TAG "" && c=0
+        mstdn_env_put GHOSTSOZIAL_VERSION "" && c=0
+        mstdn_env_put GHOSTSOZIAL_UPSTREAM "" && c=0
+    fi
+    return $c
+}
+mstdn_update_check_label() {
+    if [ "${MSTDN_UPDATE_CHECK:-0}" = 1 ]; then echo "an – ⚠ US-Anbieter (Fastly-CDN, CLOUD Act): sendet Versionsnummer, Server-IP und Kennung an api.joinmastodon.org (ghostnode mastodon update-check aus)"
+    else echo "aus (Standard; api.joinmastodon.org läuft über das US-CDN Fastly, CLOUD Act – nur mit ghostnode mastodon update-check an)"; fi
+}
+mstdn_flags_parse() {   # --update-check=an|aus aus der Befehlszeile (install/update) → MSTDN_UPDATE_CHECK (wird mit mstdn_save gespeichert)
+    local a v
+    for a in "${ARGS[@]:-}"; do
+        case "$a" in
+            --update-check=*) v=${a#--update-check=}
+                case "$v" in an|on) MSTDN_UPDATE_CHECK=1 ;; aus|off) MSTDN_UPDATE_CHECK=0 ;; *) die "--update-check=an|aus (an = Prüfung bei api.joinmastodon.org, US-CDN Fastly, CLOUD Act; Standard aus)" ;; esac ;;
+        esac
+    done
+    return 0
+}
+mstdn_update_check_cmd() {   # ghostnode mastodon update-check [status|an|aus]
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    case "${1:-status}" in
+        status) echo "Update-Prüfung: $(mstdn_update_check_label)" ;;
+        an|on|aus|off)
+            case "$1" in an|on) MSTDN_UPDATE_CHECK=1 ;; *) MSTDN_UPDATE_CHECK=0 ;; esac
+            mstdn_save
+            if mstdn_gn_env; then mstdn_run_log mstdn_dc up -d --force-recreate web sidekiq || warn "Web/Sidekiq ließen sich nicht neu starten – Protokoll: $MSTDN_LOG"; fi
+            mstdn_state; ok "Update-Prüfung: $(mstdn_update_check_label)" ;;
+        *) die "Aufruf: ghostnode mastodon update-check [status|an|aus]" ;;
+    esac
+}
+# ---- Prüfung nach dem Start (tief): Sidekiq läuft + der Instanz-Akteur (/actor, ActivityPub) antwortet lokal mit Schlüssel und Eingang
+mstdn_health_deep() {
+    local a
+    mstdn_dc ps --status running --services </dev/null 2>/dev/null | grep -qx sidekiq || return 1
+    a=$(curl --noproxy '*' -s -m 10 -H "Host: $MSTDN_HOST" -H 'X-Forwarded-Proto: https' -H 'Accept: application/activity+json' "http://127.0.0.1:$MSTDN_WEB_PORT/actor" 2>/dev/null </dev/null) || return 1
+    [[ "$a" == *'"inbox"'* && "$a" == *'"publicKey"'* ]]
+}
+# ---- Datenbank: Sicherung vor dem Update, Zurückspielen (nie ohne zweite Kopie des aktuellen Stands)
+mstdn_autoup_dump() {   # → Pfad der Sicherung (stdout) oder 1; die letzten 2 bleiben
+    local d f
+    d=$(mstdn_rollback_dir); ( umask 077; install -d -m 0700 "$d" ) || return 1
+    f=$d/vorher-$(date +%Y%m%d-%H%M%S)-$RANDOM.dump
+    ( umask 077; mstdn_dc exec -T db pg_dump -U "$MSTDN_DB_USER" -Fc "$MSTDN_DB_NAME" > "$f" 2>>"$MSTDN_LOG" ) && [ -s "$f" ] || { rm -f -- "$f"; return 1; }
+    chmod 600 "$f"
+    ls -1t "$d"/vorher-*.dump 2>/dev/null | tail -n +3 | while IFS= read -r old; do rm -f -- "$old"; done
+    echo "$f"
+}
+mstdn_db_restore() {   # mstdn_db_restore DUMP → 0 zurückgespielt, 1 nichts/Fehler (Mastodon läuft danach wieder, soweit möglich)
+    local dump=$1 d safety rc=0
+    [ -f "$dump" ] && [ -s "$dump" ] || { warn "Datenbank-Sicherung fehlt ($dump) – nichts zurückgespielt."; return 1; }
+    d=$(mstdn_rollback_dir); ( umask 077; install -d -m 0700 "$d" ) || return 1
+    safety=$d/vor-restore-$(date +%Y%m%d-%H%M%S)-$RANDOM.dump   # der aktuelle Stand wird erst gesichert – nie Daten ohne Kopie verwerfen
+    ( umask 077; mstdn_dc exec -T db pg_dump -U "$MSTDN_DB_USER" -Fc "$MSTDN_DB_NAME" > "$safety" 2>>"$MSTDN_LOG" ) && [ -s "$safety" ] \
+        || { rm -f -- "$safety"; warn "Aktueller Stand ließ sich nicht sichern – nichts zurückgespielt."; return 1; }
+    chmod 600 "$safety"
+    ls -1t "$d"/vor-restore-*.dump 2>/dev/null | tail -n +4 | while IFS= read -r old; do rm -f -- "$old"; done
+    mstdn_run_log mstdn_dc stop web streaming sidekiq || true
+    mstdn_dc exec -T db pg_restore -U "$MSTDN_DB_USER" -d "$MSTDN_DB_NAME" --clean --if-exists --no-owner --no-acl < "$dump" >>"$MSTDN_LOG" 2>&1 || rc=1
+    mstdn_run_log mstdn_dc up -d --remove-orphans || true
+    [ "$rc" = 0 ] || warn "pg_restore meldete Fehler (Protokoll: $MSTDN_LOG) – Stand vor dem Zurückspielen: $safety"
+    return $rc
+}
+# ---- Zustand + Meldung
+MSTDN_AUTOUP_PY='import sys, json, re
+try: d = json.load(open(sys.argv[1])) if sys.argv[1] != "-" else {}
+except Exception: d = {}
+if not isinstance(d, dict): d = {}
+for kv in sys.argv[2:]:
+    k, _, v = kv.partition("=")
+    if k not in ("at", "result", "from", "to", "kind", "tick_at", "tick") or not re.fullmatch(r"[A-Za-z0-9._+-]{0,60}", v): sys.exit(1)
+    d[k] = int(v) if k.endswith("at") and v.isdigit() else v
+print(json.dumps({k: d.get(k, "") for k in ("at", "result", "from", "to", "kind", "tick_at", "tick") if k in d}, separators=(",", ":")))'
+mstdn_autoup_put() {   # mstdn_autoup_put K=V … → Zustandsdatei ergänzen (0600 root); Fehler egal
+    local cur new
+    cur=$MSTDN_AUTOUP_STATE; [ -s "$cur" ] || cur=-
+    new=$(python3 -I -c "$MSTDN_AUTOUP_PY" "$cur" "$@" 2>/dev/null) || return 0
+    mstdn_st_put "$MSTDN_AUTOUP_STATE" "$new"
+}
+mstdn_autoup_get() { local st; st=$(mstdn_st_get "$MSTDN_AUTOUP_STATE" '{}'); mstdn_py get "$st" "$1" 2>/dev/null || true; }
+mstdn_autoup_tick() { mstdn_autoup_put "tick_at=$(date +%s)" "tick=$1"; mstdn_state || true; }   # nur der Stand der nächtlichen Prüfung (kein Ereignis)
+mstdn_autoup_note() {   # mstdn_autoup_note ERGEBNIS VON NACH ART TEXT → Ergebnis eines echten Laufs: Zustand + Meldung im Protokoll der Webseite (Admin → Protokoll)
+    local res=$1 from=${2:-} to=${3:-} kind=${4:-} text=${5:-}
+    mstdn_autoup_put "at=$(date +%s)" "result=$res" "from=${from//[^A-Za-z0-9._+-]/}" "to=${to//[^A-Za-z0-9._+-]/}" "kind=${kind//[^a-z]/}" "tick_at=$(date +%s)" "tick=$res"
+    mstdn_state || true
+    mstdn_web_log autoup "$text"
+}
+mstdn_autoup_enabled() {   # 0 an, 1 aus – die Webseite (Zentrale) ist maßgeblich, MSTDN_AUTOUP ist der Zwischenspeicher, falls sie nicht antwortet
+    local cfg on
+    if mstdn_web_ok && cfg=$(mstdn_web_tool autoup-config 2>/dev/null) && on=$(mstdn_py get "$cfg" on 2>/dev/null); then
+        case "$on" in true) [ "$MSTDN_AUTOUP" = 1 ] || { MSTDN_AUTOUP=1; mstdn_save; } ;; false) [ "$MSTDN_AUTOUP" = 0 ] || { MSTDN_AUTOUP=0; mstdn_save; } ;; esac
+    fi
+    [ "${MSTDN_AUTOUP:-1}" = 1 ]
+}
+mstdn_autoup_wait_backup() {   # läuft gerade das tägliche Backup (03:17)? bis zu 20 Minuten warten, dann trotzdem weiter (eigenes Backup folgt)
+    local i
+    for i in $(seq 1 "${MSTDN_AUTOUP_BACKUP_TRIES:-120}"); do
+        pgrep -f '^(/bin/)?(ba)?sh /usr/local/sbin/ghostnode-backup' >/dev/null 2>&1 || return 0
+        sleep 10
+    done
+    return 0
+}
+mstdn_autoup_apply() {   # mstdn_autoup_apply SHA TAG ART VERSION → 0 neu + gesund, 1 abgebrochen/zurückgenommen/Eingriff nötig (immer mit Zustand + Meldung)
+    local sha=$1 tag=$2 kind=$3 ver=$4 from dump='' rc=0 healthy=0
+    from=${MSTDN_GN_TAG:-${MSTDN_GN_SHA:0:12}}; from=${from:-original}
+    step "Automatisches Update ($kind): $from → $tag (Mastodon $ver)"
+    mstdn_autoup_wait_backup
+    MSTDN_BACKUP_FRESH=0
+    mstdn_backup_before "automatisches Update auf $tag" || { mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Backup fehlgeschlagen – nichts verändert."; return 1; }
+    dump=$(mstdn_autoup_dump) || { mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Datenbank-Sicherung fehlgeschlagen – nichts verändert."; return 1; }
+    MSTDN_BACKUP_FRESH=1; MSTDN_HEALTH_DEEP=1; MSTDN_SWITCH_TRIED=0; MSTDN_MIG_RAN=0; MSTDN_PAST_NORETURN=0; MSTDN_AUTOUP_DBRESTORED=0
+    mstdn_gn_activate "$sha" || rc=$?
+    MSTDN_BACKUP_FRESH=0
+    if [ "$rc" = 0 ]; then
+        MSTDN_HEALTH_DEEP=0
+        MSTDN_AUTOUP_HOLD=''; mstdn_save
+        mstdn_autoup_note ok "$from" "$tag" "$kind" "Automatisches Update ($kind): $from → $tag, Prüfung bestanden (Web, Streaming, Sidekiq, Akteur)."
+        ok "Automatisches Update fertig: $tag"
+        return 0
+    fi
+    MSTDN_AUTOUP_HOLD=$tag; mstdn_save   # dieses Release nicht jede Nacht neu versuchen (freigeben: ghostnode mastodon autoupdate freigeben)
+    if [ "$MSTDN_PAST_NORETURN" = 1 ]; then   # Post-Deployment-Migrationen fehlgeschlagen: neue Abbilder laufen, Rücknahme wäre unsicher
+        MSTDN_HEALTH_DEEP=0
+        mstdn_autoup_note kritisch "$from" "$tag" "$kind" "EINGRIFF NÖTIG: Update auf $tag – Migrationen nach dem Neustart fehlgeschlagen. Neue Version läuft weiter (Rücknahme wäre unsicher). Datenbank-Sicherung: $dump · zurückspielen nur von Hand: ghostnode mastodon autoupdate wiederherstellen --yes"
+        warn "Eingriff nötig – siehe Meldung. Sicherung vor dem Update: $dump"
+        return 1
+    fi
+    if mstdn_health && mstdn_health_deep; then healthy=1; fi
+    if [ "$healthy" = 0 ] && [ "$MSTDN_MIG_RAN" = 1 ]; then   # Schema könnte verändert sein und der alte Code läuft nicht darauf → Datenbank aus der Sicherung vor dem Update
+        warn "Alter Stand antwortet nicht – spiele die Datenbank aus der Sicherung vor dem Update zurück …"
+        if mstdn_db_restore "$dump" && mstdn_health && mstdn_health_deep; then healthy=1; MSTDN_AUTOUP_DBRESTORED=1; fi
+    fi
+    MSTDN_HEALTH_DEEP=0
+    if [ "$healthy" = 1 ]; then
+        local res=zurueckgerollt txt="Automatisches Update auf $tag fehlgeschlagen und zurückgenommen – $from läuft wieder."
+        [ "$MSTDN_SWITCH_TRIED" = 1 ] || { res=abgebrochen; txt="Automatisches Update auf $tag abgebrochen (Bau fehlgeschlagen) – $from läuft unverändert."; }
+        [ "${MSTDN_AUTOUP_DBRESTORED:-0}" != 1 ] || txt="$txt Datenbank aus der Sicherung vor dem Update zurückgespielt (Stand davor: $(mstdn_rollback_dir)/vor-restore-*.dump)."
+        mstdn_autoup_note "$res" "$from" "$tag" "$kind" "$txt Details: ghostnode mastodon logs · Protokoll: $MSTDN_LOG"
+        return 1
+    fi
+    mstdn_autoup_note kritisch "$from" "$tag" "$kind" "EINGRIFF NÖTIG: Update auf $tag fehlgeschlagen und Mastodon antwortet auch nach der Rücknahme nicht. Backup: /var/backups/ghostnode · Datenbank-Sicherung: $dump · ghostnode mastodon logs"
+    return 1
+}
+mstdn_autoup_run() {   # mstdn_autoup_run auto|jetzt|probelauf → 0 (auch wenn nichts zu tun), 1 Fehler im Lauf
+    local mode=${1:-auto} rc=0 ver kind tag sha
+    mstdn_installed || return 0
+    mstdn_load
+    if ! mstdn_gn_on; then [ "$mode" = auto ] || warn "Mastodon läuft mit den offiziellen Abbildern – automatische Updates gibt es nur mit dem GhostNode-Fork (ghostnode mastodon quelle ghostnode)."; return 0; fi
+    if declare -F sp_move_running >/dev/null && sp_move_running; then mstdn_autoup_tick uebersprungen; return 0; fi
+    { exec 7>"$CONF_DIR/.mastodon-autoup.lock"; } 2>/dev/null || true
+    flock -n 7 || { [ "$mode" = auto ] || warn "Ein automatisches Update läuft schon."; return 0; }
+    if [ "${GN_ALLOW_UNSIGNED:-0}" != 1 ] && ! signing_configured; then mstdn_autoup_tick ohne_signatur; [ "$mode" = auto ] || warn "Signaturprüfung nicht eingerichtet – keine automatischen Updates ($UPDATE_SIGNERS)."; return 0; fi
+    if [ "$mode" = auto ] && ! mstdn_autoup_enabled; then mstdn_autoup_tick pausiert; return 0; fi
+    mstdn_gn_fetch || rc=$?
+    if [ "$rc" = 1 ]; then mstdn_autoup_tick quelle_fehler; [ "$mode" = auto ] || warn "Quelle nicht geholt: $GN_GIT_INFO"; return 1; fi
+    rc=0; mstdn_gn_pick_tag || rc=$?
+    case $rc in
+        2) mstdn_autoup_tick keine_tags; [ "$mode" = auto ] || warn "Der Fork hat noch kein Release-Tag ghostsozial-vX.Y.Z – automatisch wird nur aus Release-Tags aktualisiert."; return 0 ;;
+        1) mstdn_autoup_tick kein_gueltiges; [ "$mode" = auto ] || warn "Kein gültig signiertes Release, das zum laufenden Stand passt."; return 0 ;;
+    esac
+    tag=$MSTDN_PICK_TAG; sha=$MSTDN_PICK_SHA
+    if [ "$sha" = "${MSTDN_GN_SHA:-}" ]; then mstdn_autoup_tick aktuell; [ "$mode" = auto ] || ok "Mastodon ist aktuell ($tag)."; return 0; fi
+    kind=normal; [ "$MSTDN_PICK_SEC" = 1 ] && kind=security
+    if [ "$mode" = auto ] && [ "${MSTDN_AUTOUP_HOLD:-}" = "$tag" ]; then mstdn_autoup_tick angehalten; return 0; fi
+    if [ "$mode" = auto ] && [ "$kind" = normal ] && [ "$(TZ=$MSTDN_AUTOUP_TZ date +%u)" != "$MSTDN_AUTOUP_DAY" ]; then mstdn_autoup_tick wartet; return 0; fi   # normale Releases nur in der Nacht auf Freitag
+    ver=$(mstdn_gn_src_version "$sha") || { mstdn_autoup_note abgebrochen "${MSTDN_GN_TAG:-}" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Version im Fork nicht lesbar."; return 1; }
+    mstdn_gn_version_ok "$ver" || { mstdn_autoup_note abgebrochen "${MSTDN_GN_TAG:-}" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Version $ver passt nicht zur installierten (Hauptversion?)."; return 1; }
+    if [ "$mode" = probelauf ]; then ok "Probelauf: würde $tag ($kind, Mastodon $ver) bauen und ausrollen – nichts geändert."; return 0; fi
+    mstdn_autoup_apply "$sha" "$tag" "$kind" "$ver"
+}
+# ---- R2/R8: gehärtete Umgebung + Verbindung zur Webseite (sozapi)
+# Härtung (docs/hardening-r2.md im Fork): AUTHORIZED_FETCH=true (nur signierte Abrufe), nie ALLOWED_PRIVATE_ADDRESSES, kein HTTP-Proxy für die App, RAILS_ENV nur production.
+# Verbindung: Geheimnis einmal auf dem Server erzeugt (32 Zufallsbytes, base64url, 43 Zeichen), nie auf dem Bildschirm; beide Seiten bekommen dieselben Werte:
+#   Webseite  /etc/ghostnode/ghostsozials-web.env (0640 root:<Web-Benutzer>)  GN_SOZAPI_URL (= https://<social-Host>, Pfad /siteapi), _KID, _SECRET, _KID_PREV, _SECRET_PREV
+#   Mastodon  mastodon.env  GHOSTSOZIALS_SITE_URL (= https://<Hauptdomain>, Pfad /sozapi.php), _SITE_KID, _SITE_SECRET, _SITE_KID_PREV, _SITE_SECRET_PREV
+# Schlüsselwechsel (sozapi rotieren): neue Kennung k<N+1> + neues Geheimnis, das bisherige bleibt als _PREV gültig (beide Seiten), bis „sozapi alt-entfernen“.
+MSTDN_WEB_ENV=${MSTDN_WEB_ENV:-$CONF_DIR/ghostsozials-web.env}
+mstdn_hardening_env() {   # → 0 geändert (Neustart nötig), 1 unverändert
+    local c=1 k
+    mstdn_env_put AUTHORIZED_FETCH true && c=0
+    mstdn_env_put RAILS_ENV production && c=0
+    for k in ALLOWED_PRIVATE_ADDRESSES http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY all_proxy; do mstdn_env_put "$k" "" && c=0; done   # leerer Wert entfernt die Zeile
+    return $c
+}
+mstdn_secret_new() { head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'; }
+mstdn_secret_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9_-]{43,200}$ ]]; }
+mstdn_kid_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9_-]{1,20}$ ]]; }
+mstdn_webenv_get() { [ -f "$MSTDN_WEB_ENV" ] || return 0; sed -n "s/^$1='\\([^']*\\)'\$/\\1/p" "$MSTDN_WEB_ENV" | head -1; }
+mstdn_webenv_text() {   # mstdn_webenv_text KID SECRET [PKID PSECRET] → Text der Datei
+    printf '%s\n' "# erzeugt von ghostnode-root.sh – Verbindung Webseite ↔ GhostSocials (sozapi). Nur root + Webseiten-Benutzer lesen. Nie ins Git, nie anzeigen." \
+        "GN_SOZAPI_URL='https://$MSTDN_HOST'" "GN_SOZAPI_KID='$1'" "GN_SOZAPI_SECRET='$2'"
+    if [ -n "${3:-}" ] && [ -n "${4:-}" ]; then printf '%s\n' "GN_SOZAPI_KID_PREV='$3'" "GN_SOZAPI_SECRET_PREV='$4'"; fi
+}
+mstdn_sozapi_apply() {   # mstdn_sozapi_apply KID SECRET [PKID PSECRET] → beide Seiten auf diese Werte bringen → 0 geändert, 1 unverändert
+    local c=1 tmp want
+    want=$(mstdn_webenv_text "$@")
+    if [ "$(cat "$MSTDN_WEB_ENV" 2>/dev/null)" != "$want" ]; then
+        tmp=$(umask 077; mktemp "$MSTDN_WEB_ENV.XXXXXX"); printf '%s\n' "$want" > "$tmp"
+        chmod 640 "$tmp"; chown root:"${APP_USER:-root}" "$tmp" 2>/dev/null || true; mv -f "$tmp" "$MSTDN_WEB_ENV"; c=0
+    fi
+    [ -n "${DOMAIN:-}" ] && { mstdn_env_put GHOSTSOZIALS_SITE_URL "https://$DOMAIN" && c=0; }
+    mstdn_env_put GHOSTSOZIALS_SITE_KID "$1" && c=0
+    mstdn_env_put GHOSTSOZIALS_SITE_SECRET "$2" && c=0
+    mstdn_env_put GHOSTSOZIALS_SITE_KID_PREV "${3:-}" && c=0
+    mstdn_env_put GHOSTSOZIALS_SITE_SECRET_PREV "${4:-}" && c=0
+    return $c
+}
+mstdn_sozapi_ensure() {   # einmal erzeugen, nie überschrieben; fehlende/abweichende Seite wird angeglichen (Quelle: Webseiten-Datei, sonst Mastodon-Umgebung) → 0 geändert
+    local kid sec pk ps
+    kid=$(mstdn_webenv_get GN_SOZAPI_KID); sec=$(mstdn_webenv_get GN_SOZAPI_SECRET); pk=$(mstdn_webenv_get GN_SOZAPI_KID_PREV); ps=$(mstdn_webenv_get GN_SOZAPI_SECRET_PREV)
+    if ! mstdn_kid_ok "$kid" || ! mstdn_secret_ok "$sec"; then
+        kid=$(mstdn_env_get GHOSTSOZIALS_SITE_KID); sec=$(mstdn_env_get GHOSTSOZIALS_SITE_SECRET); pk=$(mstdn_env_get GHOSTSOZIALS_SITE_KID_PREV); ps=$(mstdn_env_get GHOSTSOZIALS_SITE_SECRET_PREV)
+    fi
+    if ! mstdn_kid_ok "$kid" || ! mstdn_secret_ok "$sec"; then kid=k1; sec=$(mstdn_secret_new); pk=''; ps=''; fi
+    mstdn_kid_ok "$pk" && mstdn_secret_ok "$ps" || { pk=''; ps=''; }
+    mstdn_sozapi_apply "$kid" "$sec" "$pk" "$ps"
+}
+mstdn_sozapi_cmd() {   # ghostnode mastodon sozapi [status|rotieren|alt-entfernen]
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    local kid sec pk ps n
+    kid=$(mstdn_webenv_get GN_SOZAPI_KID); sec=$(mstdn_webenv_get GN_SOZAPI_SECRET); pk=$(mstdn_webenv_get GN_SOZAPI_KID_PREV); ps=$(mstdn_webenv_get GN_SOZAPI_SECRET_PREV)
+    case "${1:-status}" in
+        status) mstdn_sozapi_status ;;
+        rotieren|rotate)
+            mstdn_kid_ok "$kid" && mstdn_secret_ok "$sec" || die "Noch keine Verbindung eingerichtet – ghostnode mastodon update"
+            n=${kid//[^0-9]/}; n=${n:-0}; n=$(( 10#$n + 1 ))
+            mstdn_sozapi_apply "k$n" "$(mstdn_secret_new)" "$kid" "$sec" || true
+            mstdn_run_log mstdn_dc up -d --force-recreate web sidekiq || warn "Web/Sidekiq ließen sich nicht neu starten – Protokoll: $MSTDN_LOG"
+            ok "Verbindungsschlüssel gewechselt: neu k$n, bisher $kid bleibt als _PREV gültig (Geheimnisse werden nie angezeigt). Danach: ghostnode mastodon sozapi alt-entfernen" ;;
+        alt-entfernen)
+            mstdn_kid_ok "$kid" && mstdn_secret_ok "$sec" || die "Noch keine Verbindung eingerichtet."
+            mstdn_sozapi_apply "$kid" "$sec" "" "" || true
+            mstdn_run_log mstdn_dc up -d --force-recreate web sidekiq || true
+            ok "Bisheriger Verbindungsschlüssel entfernt (nur noch $kid)." ;;
+        *) die "Aufruf: ghostnode mastodon sozapi [status|rotieren|alt-entfernen]" ;;
+    esac
+}
+mstdn_sozapi_status() {   # nur Kennungen und Übereinstimmung – nie ein Geheimnis
+    local kid sec pk ps mk ms
+    kid=$(mstdn_webenv_get GN_SOZAPI_KID); sec=$(mstdn_webenv_get GN_SOZAPI_SECRET); pk=$(mstdn_webenv_get GN_SOZAPI_KID_PREV); ps=$(mstdn_webenv_get GN_SOZAPI_SECRET_PREV)
+    mk=$(mstdn_env_get GHOSTSOZIALS_SITE_KID); ms=$(mstdn_env_get GHOSTSOZIALS_SITE_SECRET)
+    if ! mstdn_kid_ok "$kid" || ! mstdn_secret_ok "$sec"; then echo "Verbindung zur Webseite: nicht eingerichtet (ghostnode mastodon update)"; return 1; fi
+    if [ "$mk" = "$kid" ] && [ "$ms" = "$sec" ] && [ "$(mstdn_env_get GHOSTSOZIALS_SITE_KID_PREV)" = "$pk" ] && [ "$(mstdn_env_get GHOSTSOZIALS_SITE_SECRET_PREV)" = "$ps" ]; then
+        echo "Verbindung zur Webseite: Kennung $kid${pk:+ (bisher $pk noch gültig)} – beide Seiten stimmen überein"
+    else echo "Verbindung zur Webseite: Seiten weichen ab (Webseite $kid, Mastodon ${mk:-?}) – ghostnode mastodon update gleicht an"; return 1; fi
+}
+# ---- Tor („Gate“) des Forks: GHOSTNODE_GATE=true (R1b) – Anmeldung nur mit GhostID, Rechte/Sperren/Panik von der Webseite; STANDARD AUS
+# Eingeschaltet wird nur ALLES zusammen (sonst startet Mastodon mit dem Tor nicht): OIDC_REDIRECT_URI=https://<social>/auth/oidc/callback (statt /auth/auth/openid_connect/callback),
+# neue OIDC-App der Webseite (tools/ghostsozials-oidc.php ensure), OIDC_ENABLED=true, https-Endpunkte, OMNIAUTH_ONLY=false, GHOSTNODE_ONE_CLICK_SSO + ONE_CLICK_SSO_LOGIN,
+# Verbindung (sozapi) auf beiden Seiten gleich, GHOSTNODE_EMERGENCY_USER_IDS = lokales Owner-Konto mit lokaler 2FA (Notzugang). Vorher prüft das Skript die Konfiguration
+# und einen signierten Ping an die Webseite; scheitert etwas, bleibt alles wie es war (Umgebung wird zurückgelegt).
+MSTDN_LE=${MSTDN_LE:-/etc/letsencrypt/live}   # Zertifikate (Tests: Wegwerf-Ordner)
+MSTDN_VPN_CIDR=10.77.0.0/24   # GhostVPN (Modul vpn): /sidekiq und /pghero nur von localhost und aus dem VPN
+MSTDN_TOR_RB='acct = ENV["GN_ACCT"].to_s
+us = acct.empty? ? User.includes(:role).select { |x| x.role && x.role.position.to_i >= 1000 } : [Account.find_local(acct)&.user].compact
+if us.empty? then puts "GNTOR=" + JSON.generate({ n: 0 }); exit end
+if us.size > 1 then puts "GNTOR=" + JSON.generate({ n: us.size }); exit end
+u = us.first
+puts "GNTOR=" + JSON.generate({ n: 1, id: u.id, name: u.account.username, owner: (u.role.present? && u.role.position.to_i >= 1000), tfa: u.two_factor_enabled? })'
+MSTDN_PING_RB='begin
+  Ghostnode::SiteApi.call("state.get")
+  puts "GNPING=ok"
+rescue => e
+  puts "GNPING=fail:" + e.class.name.to_s.split("::").last.to_s[0, 40]
+end'
+mstdn_gate_on() { grep -qx 'GHOSTNODE_GATE=true' "$MSTDN_ENV" 2>/dev/null; }
+mstdn_tor_owner() {   # mstdn_tor_owner [KONTO] → 0: MSTDN_TOR_ID/NAME gesetzt; 1: Grund in MSTDN_TOR_WHY (nur lesend: rails runner)
+    local acct=${1#@} out j n
+    MSTDN_TOR_ID=''; MSTDN_TOR_NAME=''; MSTDN_TOR_WHY=''
+    [ -z "$acct" ] || [[ "$acct" =~ ^[A-Za-z0-9_]{1,30}$ ]] || { MSTDN_TOR_WHY="Kontoname ungültig"; return 1; }
+    out=$(mstdn_rails_in -e "GN_ACCT=$acct" web bin/rails runner "$MSTDN_TOR_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    j=$(printf '%s\n' "$out" | sed -n 's/^GNTOR=\({.*}\)[[:space:]]*$/\1/p' | tail -1)
+    [ -n "$j" ] || { MSTDN_TOR_WHY="Mastodon antwortet nicht – läuft es? (ghostnode mastodon status)"; return 1; }
+    n=$(mstdn_py get "$j" n 2>/dev/null) || n=""
+    case "$n" in
+        0) MSTDN_TOR_WHY="${acct:+Kein lokales Konto @$acct}${acct:-Kein lokales Konto mit der Rolle Owner} – zuerst: ghostnode mastodon admin @name E-MAIL"; return 1 ;;
+        1) ;;
+        *) MSTDN_TOR_WHY="Mehrere Owner-Konten – bitte eines nennen: ghostnode mastodon tor an @konto"; return 1 ;;
+    esac
+    [ "$(mstdn_py get "$j" owner)" = true ] || { MSTDN_TOR_WHY="@$(mstdn_py get "$j" name) hat nicht die Rolle Owner – der Notzugang gilt nur für den Owner."; return 1; }
+    [ "$(mstdn_py get "$j" tfa)" = true ] || { MSTDN_TOR_WHY="@$(mstdn_py get "$j" name) hat keine lokale Zwei-Faktor-Anmeldung – zuerst in Mastodon (Einstellungen → Sicherheit) TOTP einrichten."; return 1; }
+    MSTDN_TOR_ID=$(mstdn_py get "$j" id); MSTDN_TOR_NAME=$(mstdn_py get "$j" name)
+    [[ "$MSTDN_TOR_ID" =~ ^[1-9][0-9]{0,18}$ ]] || { MSTDN_TOR_WHY="Konto-Nummer unerwartet"; return 1; }
+    return 0
+}
+mstdn_tor_ping() {   # mstdn_tor_ping [fresh] → 0: signierter Ping (state.get) an die Webseite beantwortet; fresh = Wegwerf-Container mit der soeben geschriebenen Umgebung
+    local out
+    if [ "${1:-}" = fresh ]; then out=$(mstdn_dc run --rm --no-deps -T web bin/rails runner "$MSTDN_PING_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    else out=$(mstdn_rails_in web bin/rails runner "$MSTDN_PING_RB" </dev/null 2>>"$MSTDN_LOG") || true; fi
+    MSTDN_PING_OUT=$(printf '%s\n' "$out" | sed -n 's/^GNPING=\(.*\)$/\1/p' | tail -1)
+    [ "$MSTDN_PING_OUT" = ok ]
+}
+mstdn_tor_check() {   # mstdn_tor_check [fresh] → Anzahl Probleme (0 = ok); meldet Zeile für Zeile
+    local bad=0 v h=https://$MSTDN_HOST
+    chk() { if [ "$1" = ok ]; then ok "$2"; else fail "$2"; bad=$((bad + 1)); fi; }
+    [ "$(mstdn_env_get OIDC_ENABLED)" = true ] && chk ok "Tor: OIDC an" || chk fail "Tor: OIDC_ENABLED ist nicht true"
+    v=$(mstdn_env_get OIDC_ISSUER); [[ "$v" =~ ^https://[a-z0-9.-]+$ ]] && chk ok "Tor: OIDC_ISSUER https ($v)" || chk fail "Tor: OIDC_ISSUER fehlt oder nicht https"
+    v=$(mstdn_env_get OIDC_AUTH_ENDPOINT); [ -z "$v" ] || [[ "$v" =~ ^https:// ]] && chk ok "Tor: OIDC-Endpunkt https" || chk fail "Tor: OIDC_AUTH_ENDPOINT nicht https"
+    [ "$(mstdn_env_get OIDC_REDIRECT_URI)" = "$h/auth/oidc/callback" ] && chk ok "Tor: Rückkehr-Adresse $h/auth/oidc/callback" || chk fail "Tor: OIDC_REDIRECT_URI ist nicht $h/auth/oidc/callback (Mastodon startet sonst nicht)"
+    [[ "$(mstdn_env_get OIDC_CLIENT_ID)" =~ ^gnc_[0-9a-f]{24}$ ]] && [ -n "$(mstdn_env_get OIDC_CLIENT_SECRET)" ] && chk ok "Tor: OIDC-App der Webseite eingetragen" || chk fail "Tor: OIDC_CLIENT_ID/_SECRET fehlen (ghostnode mastodon tor an)"
+    [ "$(mstdn_env_get OMNIAUTH_ONLY)" = false ] && [ "$(mstdn_env_get GHOSTNODE_ONE_CLICK_SSO)" = true ] && [ "$(mstdn_env_get ONE_CLICK_SSO_LOGIN)" = true ] && chk ok "Tor: Direkt-Anmeldung an, OMNIAUTH_ONLY=false (Notzugang bleibt)" || chk fail "Tor: Direkt-Anmeldung/OMNIAUTH_ONLY falsch gesetzt"
+    [ "$(mstdn_webenv_get GN_SOZAPI_URL)" = "$h" ] && [ "$(mstdn_env_get GHOSTSOZIALS_SITE_URL)" = "https://${DOMAIN:-}" ] && mstdn_sozapi_status >/dev/null 2>&1 && chk ok "Tor: Verbindung zur Webseite gleich auf beiden Seiten (GN_SOZAPI_URL=$h)" || chk fail "Tor: Verbindung (GN_SOZAPI_URL=$h / GHOSTSOZIALS_SITE_*) weicht ab – ghostnode mastodon sozapi status"
+    [[ "$(mstdn_env_get GHOSTNODE_EMERGENCY_USER_IDS)" =~ ^[1-9][0-9]{0,18}$ ]] && chk ok "Tor: Notzugang für Konto Nr. $(mstdn_env_get GHOSTNODE_EMERGENCY_USER_IDS)" || chk fail "Tor: GHOSTNODE_EMERGENCY_USER_IDS fehlt"
+    if mstdn_tor_ping "${1:-}"; then chk ok "Tor: signierter Ping an die Webseite beantwortet"; else chk fail "Tor: signierter Ping an die Webseite ohne gültige Antwort (${MSTDN_PING_OUT:-keine Antwort}) – Schlüssel/URL prüfen: ghostnode mastodon sozapi status"; fi
+    return "$bad"
+}
+mstdn_tor_apply_env() {   # mstdn_tor_apply_env ID CLIENT_ID SECRET → schreibt alles auf einmal (mstdn.env); Secret leer = behalten
+    mstdn_env_put OIDC_ENABLED true || true
+    mstdn_env_put OIDC_DISPLAY_NAME GhostID || true
+    mstdn_env_put OIDC_ISSUER "https://$DOMAIN" || true
+    mstdn_env_put OIDC_DISCOVERY true || true
+    mstdn_env_put OIDC_AUTH_ENDPOINT "https://$DOMAIN/oauth/authorize" || true
+    mstdn_env_put OIDC_SCOPE openid,profile,email || true
+    mstdn_env_put OIDC_UID_FIELD sub || true
+    mstdn_env_put OIDC_REDIRECT_URI "https://$MSTDN_HOST/auth/oidc/callback" || true
+    mstdn_env_put OIDC_USE_PKCE true || true
+    mstdn_env_put OIDC_SECURITY_ASSUME_EMAIL_IS_VERIFIED false || true
+    mstdn_env_put OMNIAUTH_ONLY false || true
+    mstdn_env_put OIDC_CLIENT_ID "$2" || true
+    if [ -n "$3" ]; then mstdn_env_put OIDC_CLIENT_SECRET "$3" || true; fi
+    mstdn_env_put GHOSTNODE_ONE_CLICK_SSO true || true
+    mstdn_env_put ONE_CLICK_SSO_LOGIN true || true
+    mstdn_env_put GHOSTNODE_EMERGENCY_USER_IDS "$1" || true
+    mstdn_env_put GHOSTNODE_GATE true || true
+}
+mstdn_tor_restart() { mstdn_run_log mstdn_dc up -d --force-recreate web streaming sidekiq && mstdn_health; }
+mstdn_tor_on() {   # mstdn_tor_on [KONTO]
+    local acct=${1:-} out cid sec rot=() envbak webbak='' hadweb=0
+    mstdn_gn_on || die "Das Tor gibt es nur im GhostNode-Fork (ghostnode mastodon quelle ghostnode)."
+    [ -n "${DOMAIN:-}" ] && want web && [ -f "${WEB_DIR:-/nonexistent}/tools/ghostsozials-oidc.php" ] || die "Die Webseite auf diesem Server fehlt oder ist zu alt (tools/ghostsozials-oidc.php) – nichts geändert."
+    [ -s "$MSTDN_LE/$MSTDN_HOST/fullchain.pem" ] || die "Kein HTTPS-Zertifikat für $MSTDN_HOST – nichts geändert."
+    mstdn_tor_owner "$acct" || die "Notzugang nicht möglich: $MSTDN_TOR_WHY (nichts geändert)"
+    echo "  Notzugang: Konto @$MSTDN_TOR_NAME (Nr. $MSTDN_TOR_ID, Owner, lokale 2FA ok)"
+    warn "Mit dem Tor werden ALLE bestehenden Mastodon-Sitzungen einmal beendet; danach nur noch „Mit GhostID anmelden“ (Notzugang: nur das Owner-Konto mit 2FA unter /auth/sign_in?lokal=1)."
+    [ "${YES:-0}" = 1 ] || die "Bewusst einschalten: ghostnode mastodon tor an${acct:+ $acct} --yes"
+    mstdn_backup_before "Tor einschalten" || die "Abgebrochen (nichts verändert)."
+    envbak=$(mktemp "$MSTDN_COMPOSE_DIR/.env.vorher.XXXXXX") || die "Kein Arbeitsordner."; cp -a "$MSTDN_ENV" "$envbak"
+    [ -f "$MSTDN_WEB_ENV" ] && { hadweb=1; webbak=$(mktemp "$MSTDN_COMPOSE_DIR/.webenv.vorher.XXXXXX"); cp -a "$MSTDN_WEB_ENV" "$webbak"; }
+    tor_back() { cp -a "$envbak" "$MSTDN_ENV"; if [ "$hadweb" = 1 ]; then cp -a "$webbak" "$MSTDN_WEB_ENV"; else rm -f "$MSTDN_WEB_ENV"; fi; rm -f "$envbak" "$webbak"; }
+    [ -n "$(mstdn_env_get OIDC_CLIENT_SECRET)" ] && [[ "$(mstdn_env_get OIDC_REDIRECT_URI)" == */auth/oidc/callback ]] || rot=(--rotate)   # neue App (anderer Rückkehr-Pfad) → neues Geheimnis
+    if out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/ghostsozials-oidc.php" ensure "--url=https://$MSTDN_HOST" "${rot[@]}" 2>/dev/null); then
+        cid=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["client_id"])' 2>/dev/null) || cid=""
+        sec=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["secret"])' 2>/dev/null) || sec=""
+    fi
+    [[ "${cid:-}" =~ ^gnc_[0-9a-f]{24}$ ]] || { tor_back; die "OIDC-App der Webseite für GhostSocials nicht angelegt – nichts geändert."; }
+    mstdn_sozapi_ensure || true
+    mstdn_tor_apply_env "$MSTDN_TOR_ID" "$cid" "$sec"
+    MSTDN_SSO=1; mstdn_save
+    if ! mstdn_tor_check fresh; then
+        tor_back; mstdn_load
+        die "Prüfung gescheitert – Tor NICHT eingeschaltet, Umgebung zurückgelegt (Mastodon läuft unverändert)."
+    fi
+    if ! mstdn_tor_restart; then
+        warn "Mastodon antwortet mit dem Tor nicht – lege die Umgebung zurück …"
+        tor_back; mstdn_load; mstdn_run_log mstdn_dc up -d --force-recreate web streaming sidekiq || true
+        mstdn_health && die "Zurückgenommen: Mastodon läuft ohne Tor (Protokoll: $MSTDN_LOG)." || die "Mastodon antwortet auch nach der Rücknahme nicht – ghostnode mastodon logs · Backup: /var/backups/ghostnode"
+    fi
+    rm -f "$envbak" "$webbak"; mstdn_state
+    ok "Tor an: Anmeldung nur mit GhostID; Notzugang @$MSTDN_TOR_NAME (lokal, 2FA). Eigenes Owner-Konto mit der GhostID verknüpfen: ghostnode mastodon owner-verknuepfen WEBSEITEN-NAME"
+}
+mstdn_tor_off() {
+    mstdn_gate_on || { ok "Das Tor ist schon aus."; return 0; }
+    mstdn_backup_before "Tor ausschalten" || die "Abgebrochen (nichts verändert)."
+    mstdn_env_put GHOSTNODE_GATE "" || true
+    mstdn_env_put GHOSTNODE_EMERGENCY_USER_IDS "" || true
+    mstdn_env_put OIDC_CLIENT_SECRET "" || true   # die App des Tors (anderer Rückkehr-Pfad) gilt nicht mehr → die bisherige Anmeldung bekommt eine eigene App
+    mstdn_sso || true
+    mstdn_save
+    mstdn_tor_restart || warn "Mastodon antwortet nach dem Ausschalten nicht – ghostnode mastodon logs"
+    mstdn_state; ok "Tor aus (Mastodon wie vorher; Anmeldung mit GhostID über die bisherige App)."
+}
+mstdn_tor_cmd() {   # ghostnode mastodon tor [status|an [@konto]|aus]
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    case "${1:-status}" in
+        status) if mstdn_gate_on; then echo "Tor: AN"; mstdn_tor_check || exit 1; else echo "Tor: aus (Standard; einschalten: ghostnode mastodon tor an [@owner-konto] --yes)"; fi ;;
+        an|on) mstdn_tor_on "${2:-}" ;;
+        aus|off) mstdn_tor_off ;;
+        *) die "Aufruf: ghostnode mastodon tor [status|an [@konto]|aus]" ;;
+    esac
+}
+mstdn_owner_link_cmd() {   # ghostnode mastodon owner-verknuepfen [@konto] WEBSEITEN-NAME → verknüpft das lokale Owner-Konto mit ihrer GhostID (nie automatisch zusammenführen)
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    local acct='' web=''
+    if [ -n "${2:-}" ]; then acct=${1#@}; web=$2; else web=${1:-}; fi
+    [ -n "$web" ] || die "Aufruf: ghostnode mastodon owner-verknuepfen [@konto] WEBSEITEN-NAME"
+    if [ -z "$acct" ]; then mstdn_tor_owner "" || { [ "$MSTDN_TOR_WHY" != "${MSTDN_TOR_WHY#Mehrere}" ] && die "$MSTDN_TOR_WHY"; true; }; acct=$MSTDN_TOR_NAME; fi
+    [ -n "$acct" ] || { mstdn_tor_owner "" ; die "Owner-Konto nicht gefunden${MSTDN_TOR_WHY:+: $MSTDN_TOR_WHY}"; }
+    mstdn_sso_link "$acct" "$web"
+}
+mstdn_nginx_ops_locations() {   # /sidekiq und /pghero: nur localhost und GhostVPN (10.77.0.0/24) – sonst 403
+    local p
+    for p in sidekiq pghero; do
+        echo "    location ^~ /$p {"
+        echo "        allow 127.0.0.1;"; echo "        allow ::1;"; echo "        allow $MSTDN_VPN_CIDR;"; echo "        deny all;"
+        mstdn_nginx_proxy
+        echo "    }"
+    done
+}
+mstdn_autoup_cron() {   # täglich 03:30 (Zeitzone des Servers = Europe/Berlin wie beim Backup 03:17); nur mit GhostNode-Fork, sonst Datei weg
+    if ! mstdn_gn_on; then rm -f "$MSTDN_AUTOUP_CRON"; return 0; fi
+    local run="bash $(readlink -f "$0") mastodon autoupdate auto"
+    [ -x /usr/local/sbin/ghostnode-run ] && run="/usr/local/sbin/ghostnode-run mastodon-autoupdate $run"
+    printf '# erzeugt von ghostnode-root.sh – Mastodon: automatische Updates (täglich 03:30 nach dem Backup 03:17; Sicherheit nächste Nacht, normal nur Nacht auf Freitag; Schalter: Zentrale)\nSHELL=/bin/sh\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n30 3 * * * root %s >/dev/null 2>&1\n' "$run" > "$MSTDN_AUTOUP_CRON"
+    chmod 644 "$MSTDN_AUTOUP_CRON"
+}
+mstdn_autoup_cmd() {   # ghostnode mastodon autoupdate [status|auto|jetzt|probelauf|an|aus|freigeben|wiederherstellen [DATEI]]
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    local sub=${1:-status} f
+    case "$sub" in
+        status) echo "Automatische Updates: $(mstdn_autoup_summary)" ;;
+        auto|jetzt|probelauf) mstdn_autoup_run "$sub" || exit 1 ;;
+        an|aus)
+            if mstdn_web_ok && mstdn_web_tool autoup-set "$sub" >/dev/null 2>&1; then :; else warn "Webseite nicht erreichbar – nur der Zwischenspeicher wurde gesetzt (die Zentrale ist maßgeblich)."; fi
+            MSTDN_AUTOUP=$([ "$sub" = an ] && echo 1 || echo 0); mstdn_save; mstdn_state
+            ok "Automatische Updates: $sub" ;;
+        freigeben) MSTDN_AUTOUP_HOLD=''; mstdn_save; ok "Angehaltenes Release wird in der nächsten Nacht wieder versucht." ;;
+        wiederherstellen)
+            f=${2:-$(ls -1t "$(mstdn_rollback_dir)"/vorher-*.dump 2>/dev/null | head -n1)}
+            [ -n "$f" ] || die "Keine Datenbank-Sicherung vor einem Update gefunden ($(mstdn_rollback_dir))."
+            case "$f" in "$(mstdn_rollback_dir)"/*.dump) ;; *) die "Nur Sicherungen aus $(mstdn_rollback_dir) (Dateiname *.dump)." ;; esac
+            [ "${YES:-0}" = 1 ] || die "Das ersetzt die Datenbank durch den Stand von $(basename "$f") (Beiträge seither gehen verloren; der aktuelle Stand wird vorher gesichert). Bewusst: ghostnode mastodon autoupdate wiederherstellen [DATEI] --yes"
+            mstdn_db_restore "$f" || die "Zurückspielen fehlgeschlagen – Protokoll: $MSTDN_LOG"
+            mstdn_health && ok "Datenbank zurückgespielt ($(basename "$f")); Mastodon antwortet." || warn "Mastodon antwortet nach dem Zurückspielen nicht – ghostnode mastodon logs" ;;
+        *) die "Aufruf: ghostnode mastodon autoupdate [status|auto|jetzt|probelauf|an|aus|freigeben|wiederherstellen [DATEI] --yes]" ;;
+    esac
+}
+mstdn_autoup_summary() {   # eine Zeile: Schalter + letzter Lauf
+    local on=aus r at; mstdn_autoup_enabled && on=an
+    r=$(mstdn_autoup_get result); at=$(mstdn_autoup_get at)
+    local s="$on (Sicherheit nächste Nacht 03:30, normal nur Nacht auf Freitag)"
+    if [ -n "$r" ]; then s+=" · letzter Lauf: $r $(mstdn_autoup_get from) → $(mstdn_autoup_get to)$([[ "$at" =~ ^[0-9]+$ ]] && date -d "@$at" '+ (%F %H:%M)' 2>/dev/null)"; else s+=" · noch kein Lauf"; fi
+    [ -z "${MSTDN_AUTOUP_HOLD:-}" ] || s+=" · angehalten bei $MSTDN_AUTOUP_HOLD (ghostnode mastodon autoupdate freigeben)"
+    echo "$s"
+}
+mstdn_check_r8() {   # ghostnode mastodon check / ghostnode check: Update-Prüfung, Quell-Link, Auto-Update, Backup
+    local v e want_tag
+    v=$(mstdn_env_get UPDATE_CHECK_URL)
+    if [ "${MSTDN_UPDATE_CHECK:-0}" = 1 ]; then warn "Update-Prüfung ist AN (US-CDN Fastly, CLOUD Act) – bewusst eingeschaltet (ghostnode mastodon update-check aus)"
+    elif [ -f "$MSTDN_ENV" ] && grep -q '^UPDATE_CHECK_URL=$' "$MSTDN_ENV"; then ok "Update-Prüfung aus (UPDATE_CHECK_URL leer – kein Abruf bei api.joinmastodon.org)"
+    else fail "Update-Prüfung nicht ausgeschaltet (UPDATE_CHECK_URL=${v:-fehlt} in mastodon.env) – ghostnode mastodon update-check aus"; fi
+    if mstdn_gn_on; then
+        want_tag=${MSTDN_GN_TAG:-${MSTDN_GN_SHA:-}}
+        e=$(mstdn_env_get SOURCE_TAG)
+        if [ -n "$want_tag" ] && [ "$e" = "$want_tag" ] && [ "$(mstdn_env_get GITHUB_REPOSITORY)" = "$MSTDN_SRC_SLUG" ]; then ok "Quell-Link (AGPL §13): $MSTDN_SRC_SLUG @ $e${MSTDN_GN_TAG:+ (Commit ${MSTDN_GN_SHA:0:12})}"
+        else fail "Quell-Link passt nicht zum laufenden Stand (SOURCE_TAG=${e:-fehlt}, erwartet ${want_tag:-?}) – ghostnode mastodon update neu schreibt es"; fi
+        [ -n "${MSTDN_GN_TAG:-}" ] && ok "Version: Mastodon ${MSTDN_GN_VERSION:-?} – GhostSozial $(mstdn_tag_ver "$MSTDN_GN_TAG")" \
+            || warn "Der laufende Stand hat keinen Release-Tag ghostsozial-vX.Y.Z (Entwicklungsstand ${MSTDN_GN_SHA:0:12}) – GHOSTSOZIAL_VERSION=$(mstdn_env_get GHOSTSOZIAL_VERSION)"
+        local r; r=$(mstdn_autoup_get result)
+        case "$r" in
+            kritisch) fail "Automatisches Update: EINGRIFF NÖTIG ($(mstdn_autoup_get from) → $(mstdn_autoup_get to)) – ghostnode mastodon autoupdate status · logs" ;;
+            zurueckgerollt|abgebrochen) warn "Automatisches Update: $(mstdn_autoup_summary)" ;;
+            *) if mstdn_autoup_enabled; then ok "Automatische Updates: $(mstdn_autoup_summary)"; else warn "Automatische Updates sind AUS (Zentrale → Mastodon): $(mstdn_autoup_summary)"; fi ;;
+        esac
+        [ -f "$MSTDN_AUTOUP_CRON" ] || warn "Zeitplan für automatische Updates fehlt ($MSTDN_AUTOUP_CRON) – ghostnode mastodon update"
+    else ok "Automatische Updates: nur mit dem GhostNode-Fork (Quelle original)"; fi
+    if grep -qx 'AUTHORIZED_FETCH=true' "$MSTDN_ENV" 2>/dev/null && ! grep -qiE '^(ALLOWED_PRIVATE_ADDRESSES|http_proxy|https_proxy|all_proxy)=' "$MSTDN_ENV" && grep -qx 'RAILS_ENV=production' "$MSTDN_ENV"; then ok "Härtung: AUTHORIZED_FETCH=true, kein ALLOWED_PRIVATE_ADDRESSES, kein Proxy, RAILS_ENV=production"
+    else fail "Härtung der Mastodon-Umgebung unvollständig (AUTHORIZED_FETCH/ALLOWED_PRIVATE_ADDRESSES/Proxy/RAILS_ENV) – ghostnode mastodon update"; fi
+    if [ -n "${DOMAIN:-}" ]; then local sz; if sz=$(mstdn_sozapi_status); then ok "$sz"; else fail "$sz"; fi; fi
+    local ng=$MSTDN_NGINX_DIR/sites-available/ghostnode-mastodon.conf
+    if [ -f "$ng" ] && [ -s "${MSTDN_LE:-/etc/letsencrypt/live}/$MSTDN_HOST/fullchain.pem" ]; then
+        if grep -q 'limit_req zone=gn_mstdn_inbox' "$ng" && grep -q 'return 415' "$ng" && grep -q 'Content-Security-Policy "sandbox"' "$ng"; then ok "nginx: /inbox begrenzt + nur ActivityPub (415), /system/ mit CSP sandbox"
+        else fail "nginx: Härtung (limit_req für /inbox, 415, CSP sandbox für /system/) fehlt – ghostnode mastodon update"; fi
+    fi
+    if mstdn_gate_on; then mstdn_tor_check || true; else ok "Tor (GHOSTNODE_GATE) aus – Standard (ghostnode mastodon tor an)"; fi
+    if [ -f "$ng" ] && [ -s "${MSTDN_LE:-/etc/letsencrypt/live}/$MSTDN_HOST/fullchain.pem" ]; then
+        if grep -q 'location ^~ /sidekiq' "$ng" && grep -q 'location ^~ /pghero' "$ng" && grep -q "allow $MSTDN_VPN_CIDR" "$ng"; then ok "nginx: /sidekiq und /pghero nur von localhost + GhostVPN"
+        else fail "nginx: /sidekiq und /pghero nicht gesperrt – ghostnode mastodon update"; fi
+    fi
+    if [ -f "$CONF_DIR/backup.d/mastodon.sh" ] && grep -q 'pg_dump' "$CONF_DIR/backup.d/mastodon.sh" && grep -q "$(basename "$MSTDN_ENV")" "$CONF_DIR/backup.d/mastodon.sh"; then
+        ok "Backup-Teil Mastodon: Datenbank (pg_dump) + $(basename "$MSTDN_ENV")/$(basename "$MSTDN_DB_ENV")/$(basename "$MSTDN_CONF")$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo ' + Medien' || echo ' (Medien nicht – ghostnode speicher an mastodon-medien)')"
+    else fail "Backup-Teil Mastodon fehlt oder unvollständig ($CONF_DIR/backup.d/mastodon.sh) – ghostnode mastodon update"; fi
 }
 cmd_mastodon() {
     local pos=() a
@@ -1788,6 +2432,12 @@ cmd_mastodon() {
         sso) mstdn_sso_cmd "${pos[1]:-status}" "${pos[2]:-}" "${pos[3]:-}" ;;
         quelle|source) mstdn_quelle_cmd "${pos[1]:-status}" ;;   # offizielle Abbilder oder eigener GhostNode-Fork (nicht verwechseln mit „rollen“/„farben“)
         bauen|build) mstdn_bauen_cmd ;;
+        check|pruefen) mstdn_installed || die "Nicht eingerichtet."; mstdn_load; mstdn_check ;;   # R8: Update-Prüfung, Quell-Link, Auto-Update, Backup
+        tor|gate) mstdn_tor_cmd "${pos[1]:-status}" "${pos[2]:-}" ;;   # R1b/R8: Tor (GHOSTNODE_GATE) – nur gemeinsam mit OIDC/Verbindung/Notzugang, Standard aus
+        owner-verknuepfen|owner-link) mstdn_owner_link_cmd "${pos[1]:-}" "${pos[2]:-}" ;;   # lokales Owner-Konto mit der GhostID verknüpfen (nie zusammenführen)
+        sozapi) mstdn_sozapi_cmd "${pos[1]:-status}" ;;   # R2/R8: Verbindung zur Webseite (Schlüssel: nie angezeigt) – status|rotieren|alt-entfernen
+        update-check|updatecheck) mstdn_update_check_cmd "${pos[1]:-status}" ;;   # R8: Prüfung bei api.joinmastodon.org (US-CDN Fastly, CLOUD Act) – Standard aus
+        autoupdate|auto-update|autoup) mstdn_autoup_cmd "${pos[1]:-status}" "${pos[2]:-}" ;;   # R8: automatische Updates (cron 03:30; Schalter in der Zentrale)
         forkupdate) mstdn_forkupdate_cmd ;;   # ⬆️ nur vom Root-Agent (Update-Freigabe per Passkey); ohne Pin wie ein normales Fork-Update (nur signiert)
         rollen|roles) mstdn_roles_sync full || exit 1 ;;   # 9.6: Moderator/Admin/Owner aus der Webseite
         sperrliste|blocklist) mstdn_iftas_cmd "${pos[1]:-status}" ;;   # 9.6: IFTAS-Sperrliste
@@ -1797,7 +2447,7 @@ cmd_mastodon() {
         regeln) declare -F rz_cmd >/dev/null || die "Modul gn-regeln fehlt (server/module/73-regeln.sh)."; rz_cmd mastodon ;;   # 📜 Regel-Zentrale (Block „gn-regeln“)
         zahlen|benutzer|domain|pflege|admin-abgleich|einstellen) declare -F dst_cmd >/dev/null || die "Modul gn-dienste fehlt (server/module/70-dienste.sh)."
             dst_cmd mastodon "${ARGS[@]}" ;;   # 🧩 Zentrale → Dienste (Block „gn-dienste“)
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|quelle [status|original|ghostnode]|kofi [NAME|aus|status]|bauen|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …|zahlen|benutzer suche|antraege|rolle|sperren|entsperren|bestaetigen|freigeben …|domain liste|sperren|freigeben D|pflege cache|medien TAGE|admin-abgleich|einstellen --registrierung=…|regeln]" ;;
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|quelle [status|original|ghostnode]|kofi [NAME|aus|status]|bauen|check|tor [status|an [@konto] --yes|aus]|owner-verknuepfen [@konto] NAME|sozapi [status|rotieren|alt-entfernen]|update-check [status|an|aus]|autoupdate [status|jetzt|probelauf|an|aus|freigeben|wiederherstellen --yes]|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …|zahlen|benutzer suche|antraege|rolle|sperren|entsperren|bestaetigen|freigeben …|domain liste|sperren|freigeben D|pflege cache|medien TAGE|admin-abgleich|einstellen --registrierung=…|regeln]" ;;
     esac
 }
 # <<< gn-mastodon
