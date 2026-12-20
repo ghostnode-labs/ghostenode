@@ -501,10 +501,10 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
     $cpus = max(1, (int)($s['cpus'] ?? 1)); $load = $s['load'] ?? [0, 0, 0];
     $cert = $s['cert'] ?? null; $certDays = $cert ? intdiv((int)$cert['until'] - time(), 86400) : null;
     $down = array_filter($s['services'] ?? [], fn($x) => empty($x['active']));
-    ?>
     $ssh = $s['ssh'] ?? null; $cu = current_user(); $uid = (int)($cu['id'] ?? 0); $su_ = sv_is_superuser();
     ?>
     <?php if ($page === 'server'): ?>
+    <?php if ($age > 180): ?><p class="flash err">⚠ Der Status ist <?= e(sv_dur($age)) ?> alt – läuft der Agent? (Cron: <code>* * * * * root /usr/local/sbin/ghostnode-agent</code>)</p><?php endif; ?>
     <?php if ($down): ?><p class="flash err">✖ Nicht aktiv: <?= e(implode(', ', array_map(fn($x) => SV_LABELS[$x['name']] ?? $x['name'], $down))) ?> – der Wächter startet Dienste nach 2 Fehlversuchen selbst neu, oder unten „↻“.</p><?php endif; ?>
     <?= sv_usage_flash(sv_usage_warnings($mem, $disks)) ?>
     <?php if (!empty($s['reboot_required'])): ?><p class="flash err">🔁 Ein Sicherheitsupdate braucht einen Neustart des Servers (per SSH: <code>reboot</code>).</p><?php endif; ?>
