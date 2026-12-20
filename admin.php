@@ -711,6 +711,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
                 try { require_once __DIR__ . '/inc/modules/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
                 try { require_once __DIR__ . '/inc/modules/ghost18.php'; g18_delete_user($uid); } catch (Throwable $e) { /* 🔞 Ghost18: Tresor (Chiffretext), Einwilligungen, Opt-in weg */ }
+                try { require_once __DIR__ . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'deleted'); } catch (Throwable $e) { /* GhostSocials: der Abgleich holt es nach */ }
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                 audit('Benutzer gelöscht', $u['username'], 'security');
                 $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.';
@@ -779,6 +780,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
                             try { require_once __DIR__ . '/inc/modules/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
                             try { require_once __DIR__ . '/inc/modules/ghost18.php'; g18_delete_user($uid); } catch (Throwable $e) { /* 🔞 Ghost18: Tresor (Chiffretext), Einwilligungen, Opt-in weg */ }
+                            try { require_once __DIR__ . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'deleted'); } catch (Throwable $e) { /* GhostSocials: der Abgleich holt es nach */ }
                             $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                             break;
                         default: throw new InvalidArgumentException('Unbekannte Aktion.');

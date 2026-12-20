@@ -75,7 +75,8 @@ function sozapi_cfg(bool $fresh = false): array {
             if (preg_match("/^(GN_SOZAPI_(?:URL|KID|SECRET|KID_PREV|SECRET_PREV))='([^']*)'$/", (string)$line, $m)) $v[$m[1]] = $m[2];
         }
     }
-    $sec = fn(string $s) => preg_match('/^[A-Za-z0-9_-]{43,256}$/', $s) ? $s : '';
+    // ≥ 43 Zeichen base64url und mindestens 16 verschiedene Zeichen (fängt Platzhalter wie „CHANGE_ME…“ oder „aaaa…“ ab; Zufall hat im Mittel ~31)
+    $sec = fn(string $s) => preg_match('/^[A-Za-z0-9_-]{43,256}$/D', $s) && count(array_unique(str_split($s))) >= 16 ? $s : '';
     $kidOk = fn(string $k) => preg_match('/^[A-Za-z0-9_-]{1,16}$/', $k) ? $k : '';
     $kid = $kidOk($v['GN_SOZAPI_KID'] !== '' ? $v['GN_SOZAPI_KID'] : 'k1');
     $keys = []; $prev = '';
@@ -110,6 +111,9 @@ function sozapi_schema(): void {
     if ($done) return;
     $db = site_db();
     $have = db_tables($db);
+    // Haken laufen teils in offenen Transaktionen (Rollen-Sammelaktion): CREATE TABLE würde dort auf MySQL/MariaDB still committen → dann nicht anlegen
+    // (der Haken fängt die Ausnahme, die Aufgabe „sozapi“ legt die Tabellen beim nächsten Lauf an, der Abgleich holt die Meldung nach)
+    if (array_diff(['sozapi_nonce', 'sozapi_rate', 'sozapi_outbox', 'sozapi_fp'], $have) && $db->inTransaction()) throw new RuntimeException('sozapi: Tabellen fehlen (offene Transaktion)');
     if (!in_array('sozapi_nonce', $have, true)) $db->exec('CREATE TABLE IF NOT EXISTS sozapi_nonce (n TEXT PRIMARY KEY, exp INTEGER NOT NULL DEFAULT 0)');
     if (!in_array('sozapi_rate', $have, true)) $db->exec('CREATE TABLE IF NOT EXISTS sozapi_rate (k TEXT PRIMARY KEY, win INTEGER NOT NULL DEFAULT 0, cnt INTEGER NOT NULL DEFAULT 0)');
     if (!in_array('sozapi_outbox', $have, true)) {
@@ -500,7 +504,8 @@ function sozapi_relevant(int $uid): bool {
 function sozapi_user_changed(int $uid, string $field = 'sessions'): void {
     try {
         if ($uid <= 0 || !sozapi_enabled() || !in_array($field, SOZAPI_FIELDS_USER, true) || !sozapi_relevant($uid)) return;
-        sozapi_enqueue('user.changed', ['sub' => (string)$uid, 'field' => $field], 'u' . $uid . ':' . $field);
+        $ok = sozapi_enqueue('user.changed', ['sub' => (string)$uid, 'field' => $field], 'u' . $uid . ':' . $field);
+        if ($ok && $field === 'deleted') site_db()->prepare('DELETE FROM sozapi_fp WHERE uid = ?')->execute([$uid]);   // gemeldet → der Abgleich meldet es nicht noch einmal
     } catch (Throwable $e) { error_log('sozapi: user.changed – ' . $e->getMessage()); }
 }
 /** Haken: Not-Aus / Wartung / 18+-Sperre geändert → state.changed einreihen. Wirft nie. */

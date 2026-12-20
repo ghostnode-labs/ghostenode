@@ -151,7 +151,7 @@ function oa_token(array $p, string $basicUser = '', string $basicPass = ''): arr
         throw new OaError('invalid_grant', 'Code wurde schon benutzt.');
     }
     if ((string)($p['redirect_uri'] ?? $c['redirect']) !== $c['redirect']) throw new OaError('invalid_grant', 'redirect_uri passt nicht.');
-    if (oidc_is_ghostsozials($app) && (string)$c['challenge'] === '') throw new OaError('invalid_grant', 'PKCE ist Pflicht.');   // nie ein Code ohne Challenge (GhostSocials)
+    if (oidc_is_ghostsozials($app) && ((string)$c['challenge'] === '' || (string)($p['redirect_uri'] ?? '') === '')) throw new OaError('invalid_grant', (string)$c['challenge'] === '' ? 'PKCE ist Pflicht.' : 'redirect_uri fehlt.');   // GhostSocials: nie ein Code ohne Challenge, Weiterleitung beim Austausch Pflicht (RFC 6749 4.1.3)
     if ($c['challenge'] !== '') {
         $v = (string)($p['code_verifier'] ?? '');
         if (!preg_match('/^[A-Za-z0-9._~-]{43,128}$/', $v) || !hash_equals($c['challenge'], rtrim(strtr(base64_encode(hash('sha256', $v, true)), '+/', '-_'), '='))) throw new OaError('invalid_grant', 'code_verifier passt nicht.');

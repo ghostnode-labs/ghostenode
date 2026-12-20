@@ -118,6 +118,7 @@ t(sozapi_url_clean('https://social.example.org') === 'https://social.example.org
 t(sozapi_url_clean('http://social.example.org') === '' && sozapi_url_clean('https://social.example.org/siteapi') === '' && sozapi_url_clean('https://u:p@social.example.org') === '' && sozapi_url_clean('https://127.0.0.1') === ''
     && sozapi_url_clean('http://10.0.0.5:3000') === '' && sozapi_url_clean('https://social.example.org?x=1') === '' && sozapi_url_clean('ftp://x.example') === '', 'Ziel: kein http außer Loopback, kein Pfad/Login/Abfrage, keine IP, kein fremdes Schema');
 putenv('GN_SOZAPI_SECRET=zu-kurz'); $x = sozapi_cfg(true); t($x['kid'] === '' && !sozapi_enabled() && !sozapi_configured(), 'zu kurzes Geheimnis → nicht eingerichtet (fail closed)');
+putenv('GN_SOZAPI_SECRET=' . str_repeat('CHANGE_ME_', 6)); $x = sozapi_cfg(true); t($x['kid'] === '', 'Platzhalter-Geheimnis (wenig verschiedene Zeichen) → nicht eingerichtet');
 putenv('GN_SOZAPI_SECRET=' . SECRET_A); putenv('GN_SOZAPI_KID=k 1!'); $x = sozapi_cfg(true); t($x['kid'] === '' , 'ungültige Kennung → nicht eingerichtet'); putenv('GN_SOZAPI_KID=k1');
 putenv('GN_SOZAPI_URL=http://evil.example'); $x = sozapi_cfg(true); t($x['kid'] === 'k1' && $x['url'] === '' && !sozapi_enabled() && sozapi_configured(), 'Ziel ungültig → Empfang geht, Senden aus'); putenv('GN_SOZAPI_URL=http://127.0.0.1:18999');
 // env-Datei (nur wenn kein Geheimnis in der Umgebung), nur Zeilen NAME='wert'
@@ -416,7 +417,8 @@ $db->exec('DELETE FROM sozapi_outbox');
 sozapi_state_changed('panic'); sozapi_state_changed('lever'); sozapi_state_changed('maintenance'); sozapi_state_changed('quatsch'); t((int)$one('SELECT COUNT(*) FROM sozapi_outbox') === 3, 'Haken state_changed: Not-Aus, 18+-Sperre, Wartung eingereiht');
 $db->exec('DELETE FROM sozapi_outbox');
 $hb = ['inc/modules/botlink.php' => "sozapi_state_changed('panic')", 'inc/modules/hebel18.php' => "sozapi_state_changed('lever')", 'inc/modules/admindev.php' => "sozapi_state_changed('maintenance')", 'inc/modules/freigabe.php' => "sozapi_state_changed('maintenance')", 'admin.php' => "sozapi_state_changed('maintenance')",
-       'inc/core/auth.php' => "sozapi_user_changed(\$uid, 'sessions')", 'inc/core/roles.php' => "sozapi_user_changed(\$uid, 'roles')", 'inc/modules/bans.php' => "sozapi_user_changed(\$uid, 'ban')"];
+       'inc/core/auth.php' => "sozapi_user_changed(\$uid, 'sessions')", 'inc/core/roles.php' => "sozapi_user_changed(\$uid, 'roles')", 'inc/modules/bans.php' => "sozapi_user_changed(\$uid, 'ban')", 'inc/modules/me.php' => "sozapi_user_changed(\$uid, 'deleted')"];
+t(substr_count((string)file_get_contents(__DIR__ . '/../../admin.php'), "sozapi_user_changed(\$uid, 'deleted')") === 2, 'Haken: beide Lösch-Wege der Zentrale (einzeln + Sammelaktion) melden user.changed deleted');
 $miss = []; foreach ($hb as $f => $needle) if (!str_contains((string)file_get_contents(__DIR__ . '/../../' . $f), $needle)) $miss[] = $f;
 t(!$miss, 'Haken sind an Bann, Rollen, Sitzungen, Not-Aus, 18+-Sperre und Wartung angeschlossen' . ($miss ? ' – fehlt: ' . implode(', ', $miss) : ''));
 // Hook am Not-Aus wirklich ausführen
@@ -438,6 +440,8 @@ $db->prepare('DELETE FROM user_roles WHERE user_id = ?')->execute([$EXP]); $db->
 $db->exec('DELETE FROM sozapi_outbox'); set_setting('sozapi_cursor', '0'); sozapi_reconcile(500, $NOW);
 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$B]); $db->exec('DELETE FROM sozapi_outbox'); set_setting('sozapi_cursor', '0'); sozapi_reconcile(500, $NOW); sozapi_reconcile(500, $NOW);
 t((int)$one("SELECT COUNT(*) FROM sozapi_outbox WHERE dedupe = ?", ['u' . $B . ':deleted']) === 1 && (int)$one('SELECT COUNT(*) FROM sozapi_fp WHERE uid = ?', [$B]) === 0, 'Abgleich: gelöschtes Konto → user.changed deleted, Abbild entfernt');
+$db->exec('DELETE FROM sozapi_outbox'); set_setting('sozapi_cursor', '0'); sozapi_reconcile(500, $NOW); sozapi_user_changed($A, 'deleted');
+t((int)$one("SELECT COUNT(*) FROM sozapi_outbox WHERE dedupe = ?", ['u' . $A . ':deleted']) === 1 && (int)$one('SELECT COUNT(*) FROM sozapi_fp WHERE uid = ?', [$A]) === 0, 'Haken deleted: eingereiht, Abbild entfernt (kein zweites „deleted“ durch den Abgleich)');
 $tk = sozapi_task(); t(is_string($tk) && str_contains($tk, 'gesendet'), 'Aufgabe sozapi läuft: ' . $tk);
 t(isset(TASKS['sozapi']) && task_conf('sozapi')['every'] === 1 && task_conf('sozapi')['on'] && is_string(task_run('sozapi')), 'Aufgabe „sozapi“: im Planer, jede Minute, task_run funktioniert');
 $p = sozapi_ping(); $st = sozapi_status();
@@ -490,6 +494,9 @@ t(stripos($m, 'PKCE') !== false, 'token: Code ohne Challenge → abgelehnt (' . 
 $code = oa_issue_code($a1, $A, [], $red, $chal, $oidc);
 $m = $thr(fn() => oa_token(['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $red, 'client_id' => $app['client_id'], 'client_secret' => $app['secret'], 'code_verifier' => 'falsch-falsch-falsch-falsch-falsch-falsch-falsch']));
 t($m !== '', 'token: falscher code_verifier abgelehnt');
+$code = oa_issue_code($a1, $A, [], $red, $chal, $oidc);
+$m = $thr(fn() => oa_token(['grant_type' => 'authorization_code', 'code' => $code, 'client_id' => $app['client_id'], 'client_secret' => $app['secret'], 'code_verifier' => 'verifier-verifier-verifier-verifier-verifier']));
+t(stripos($m, 'redirect_uri') !== false, 'token: ohne redirect_uri abgelehnt (' . $m . ')');
 $ver = str_repeat('v', 43); $chal2 = rtrim(strtr(base64_encode(hash('sha256', $ver, true)), '+/', '-_'), '=');
 $code = oa_issue_code($a1, $A, [], $red, $chal2, $oidc);
 $tok = oa_token(['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $red, 'client_id' => $app['client_id'], 'client_secret' => $app['secret'], 'code_verifier' => $ver]);

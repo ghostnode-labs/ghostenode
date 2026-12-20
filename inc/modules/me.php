@@ -594,6 +594,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
     try { require_once __DIR__ . '/ghost18.php'; g18_delete_user($uid); } catch (Throwable $e) { /* 🔞 Ghost18: Tresor (Chiffretext), Einwilligungen, Opt-in weg */ }
     try { site_db()->prepare('DELETE FROM tg_links WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* Anmeldung mit Telegram: Verknüpfung weg */ }
+    try { require_once __DIR__ . '/sozapi.php'; sozapi_user_changed($uid, 'deleted'); } catch (Throwable $e) { /* GhostSocials: der Abgleich holt es nach */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
         try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }
