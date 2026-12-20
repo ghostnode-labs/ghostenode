@@ -75,7 +75,7 @@ t(str_contains($h, '<b>?</b>') && str_contains($h, '<td>?</td>') && !str_contain
 t(!preg_match('/token|secret|passw/i', sv_cloud_card($m, $now)), 'Karte zeigt keine Zugangsdaten');
 
 $tab = file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
-t(str_contains($tab, "require_once __DIR__ . '/cloud_card.php'") && str_contains($tab, "sv_cloud_card(\$s['cloud'] ?? null)"), 'Server-Bereich: Karte neben den Backups');
+t(str_contains($tab, "require_once __DIR__ . '/cloud_card.php'") && str_contains((string)file_get_contents(__DIR__ . '/../../inc/admin/backup_tab.php'), "sv_cloud_card(\$s['cloud'] ?? null, null, 'xl')"), 'Bereich Backup: Karte neben den Backups (früher im Server-Bereich)');
 $dict = file_get_contents(__DIR__ . '/../../assets/js/site-dict.js');
 t(str_contains($dict, '"Cloud-Kopie der Backups":"Cloud copy of the backups"') && str_contains($dict, '"Letzter Erfolg"') && str_contains($dict, '"# von # Zielen an"')
   && str_contains($dict, '"Object Lock # Tage"') && str_contains($dict, '"Google Drive nutzt die Standard-client_id von rclone – sie wird # abgeschaltet.'), 'Texte im Wörterbuch (i18n-build gelaufen)');

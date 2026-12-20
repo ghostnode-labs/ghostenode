@@ -128,8 +128,10 @@ $c = bk_speicher_section(sv_status(), $now);
 t(str_contains($c, 'nicht eingerichtet') && str_contains($c, 'ghostnode speicher einrichten') && str_contains($c, 'sz-xl') && !str_contains($c, 'value="bk_speicher"'), 'nicht eingerichtet: Hinweis (XL), keine Aufträge');
 t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'test']), '/nicht eingerichtet/'), 'nicht eingerichtet: kein Auftrag');
 $writeStatus($st);
+ob_start(); admin_speicher_view(); $v = ob_get_clean();
+t(str_contains($v, 'id="zusatzspeicher"') && substr_count($v, '<div class="gna-grid nx-masonry">') === 1 && str_contains($v, 'name="tab" value="speicher"'), 'Ansicht: eigene Seite Speicher mit eigenem Raster, Formulare bleiben dort');
 ob_start(); admin_bk_view(); $v = ob_get_clean();
-t(str_contains($v, 'id="zusatzspeicher"') && substr_count($v, '<div class="gna-grid nx-masonry">') === 2, 'Ansicht: Abschnitt nach dem Backup-Raster, beide Raster geschlossen');
+t(!str_contains($v, 'id="zusatzspeicher"'), 'Seite Backup: Zusatzspeicher steht nicht mehr dort');
 t(substr_count($v, '<div') === substr_count($v, '</div>'), 'Ansicht: div-Tags ausgeglichen');
 
 // ---------- 📥 Umzug aus einer Cloud (nur Anzeige)
@@ -171,7 +173,7 @@ t(!str_contains(bk_speicher_section(sv_status(), $now), 'Umzug aus einer Cloud')
 t(str_contains($sh0 = (string)root_src($root), '"onedrive|OneDrive (Microsoft)|onedrive|us|1|1"') && array_keys(SPI_CARD_ANBIETER) === ['onedrive', 'google', 'dropbox', 'pcloud', 'box', 'icloud'], 'Anbieter gleich in Webseite und Root-Script');
 
 // ---------- Einbindung
-t(BK_ADMIN_TABS['backup'][1] === 'Backup & Speicher' && isset(BK_ADMIN_ACTIONS['bk_speicher']) && BK_ADMIN_ACTIONS['bk_speicher'] === 'system.manage', 'Bereich heißt „Backup & Speicher“ (Schlüssel „backup“ bleibt), Aktion bk_speicher = system.manage');
+t(BK_ADMIN_TABS['backup'][1] === 'Backup' && BK_ADMIN_TABS['speicher'][1] === 'Speicher' && BK_ADMIN_TABS['speicher'][2] === 'system.manage' && isset(BK_ADMIN_ACTIONS['bk_speicher']) && BK_ADMIN_ACTIONS['bk_speicher'] === 'system.manage', 'Bereiche „Backup“ und „Speicher“ (Schlüssel „backup“ bleibt), Aktion bk_speicher = system.manage');
 t(in_array('speicher_bereich', BK_JOB_ACTIONS, true) && in_array('speicher_test', BK_JOB_ACTIONS, true), 'Aufträge erscheinen in „Letzte Aufträge“');
 $sh = (string)root_src($root);
 t(str_contains($sh, "p[0] not in ('fdroid', 'mastodon-medien', 'pelican-backups', 'alle')") && str_contains($sh, '"fdroid|') && str_contains($sh, '"mastodon-medien|') && str_contains($sh, '"pelican-backups|'), 'Bereiche gleich in Webseite, Agent und Root-Script');

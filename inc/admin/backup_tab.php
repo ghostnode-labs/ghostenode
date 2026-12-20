@@ -19,7 +19,7 @@
  */
 require_once __DIR__ . '/server_tab.php';
 
-const BK_ADMIN_TABS = ['backup' => ['💾', 'Backup & Speicher', ['backup.download', 'system.manage']]];   // Schlüssel/Adresse bleiben „backup“ (Links)
+const BK_ADMIN_TABS = ['backup' => ['💾', 'Backup', ['backup.download', 'system.manage']], 'speicher' => ['🗄', 'Speicher', 'system.manage']];   // Schlüssel/Adresse bleiben „backup“ (Links)
 /** Aktion des Bereichs → Recht (admin.php: $perm_for + guard_post); RootAdmin und Server-Code prüft sv_request bzw. der Agent */
 const BK_ADMIN_ACTIONS = ['bk_do' => 'system.manage', 'bk_plan' => 'system.manage', 'bk_cloud_add' => 'system.manage', 'bk_cloud_edit' => 'system.manage',
     'bk_cloud_remove' => 'system.manage', 'bk_cloud_wipe' => 'system.manage', 'bk_speicher' => 'system.manage'];   // 🗄 Zusatzspeicher (speicher_card.php)
@@ -542,10 +542,9 @@ function bk_jobs_card(array $res, array $pend): string {
     return $h . '</div>';
 }
 
-function admin_bk_view(): void {
-    require_once APP_ROOT . '/inc/core/backup.php';
-    $s = sv_status(); $web = backup_list(); $now = time(); $me = current_user();
-    echo '<style>.sv-ok{color:var(--accent-green,#51e57e)}.sv-bad{color:#ff5c5c}.sv-warn{color:var(--accent-gold)}'
+/** Gemeinsames Aussehen der Seiten „💾 Backup“ und „🗄 Speicher“ */
+function bk_css(): string {
+    return '<style>.sv-ok{color:var(--accent-green,#51e57e)}.sv-bad{color:#ff5c5c}.sv-warn{color:var(--accent-gold)}'
         . '.sv-k{display:flex;justify-content:space-between;gap:8px;font-size:.85rem}.sv-k span{color:var(--text-muted)}'
         . '.sv-t{width:100%;border-collapse:collapse;font-size:.84rem}.sv-t td{padding:5px 4px;border-bottom:1px solid rgba(56,213,230,.12);vertical-align:top}'
         . '.bk-t th{text-align:left;color:var(--text-muted);font-size:.78rem;padding:4px}.sv-p-scroll{overflow-x:auto}'
@@ -561,14 +560,26 @@ function admin_bk_view(): void {
         . '.bk-danger{border-top:1px dashed rgba(255,92,92,.35);padding-top:8px}.bk-key{width:100%;font-family:monospace;font-size:.75rem;word-break:break-all}'
         . '.bk-sec{font-size:1.1rem;margin:22px 0 10px}.bk-inline{display:inline-flex;gap:6px;align-items:center}'
         . '@media (pointer:coarse){.bk-f input,.bk-ed .btn,.bk-inline .btn{min-height:44px}}</style>';
+}
+
+/** Hinweis „Bestätigung für Server-Aufträge“ (Backup und Speicher) */
+function bk_stepup_panel(?array $s, ?array $me): string {
     if ($s && can('system.manage') && (sv_strict() || sv_can_act())) {   // Zugänge anlegen/löschen brauchen die Bestätigung immer
         $su = sv_stepup_ok(null, 'zugaenge');   // 🛡 Cloud-Zugänge: Passwort + 2FA oder eigenes GhostVPN-Gerät (#115)
-        echo '<div class="panel"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● 2FA-Anmeldung' : '● gesperrt') . '</span></div>'
+        return '<div class="panel"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● 2FA-Anmeldung' : '● gesperrt') . '</span></div>'
             . '<p class="muted small">' . (sv_strict() ? 'Cloud-Aufträge gehen nur aus einer Anmeldung mit 2FA' : 'Cloud-Zugänge anlegen, entfernen und löschen gehen nur aus einer Anmeldung mit 2FA') . (sv_is_superuser() ? '.' : ' und je Auftrag den Server-Code.') . '</p>'
             . ($su || !$me ? '' : '<p class="sv-k">' . sv_stepup_fields($me) . '</p>')   // 🔐 2026-12-19: nur Hinweis
             . '</div>';
     }
-    $closed = false;
+    return '';
+}
+
+function admin_bk_view(): void {
+    zs_ctx('backup');
+    require_once APP_ROOT . '/inc/core/backup.php';
+    $s = sv_status(); $web = backup_list(); $now = time(); $me = current_user();
+    echo bk_css();
+    echo bk_stepup_panel($s, $me);
     $sys = can('system.manage');   // Server-, Cloud- und Auftragsdetails nur mit dem Recht „System“ (geringste Rechte)
     echo '<div class="gna-grid nx-masonry">' . bk_overview_card($s, $web, $now, !$sys);
     if (!$sys) {
@@ -577,18 +588,31 @@ function admin_bk_view(): void {
             . '<p class="muted small">Hier siehst du die Backups der Webseite. Fragen zu Server-Backups bitte an die Administration.</p></div>';
     } elseif ($s) {
         $pend = sv_pending();
-        echo bk_server_card($s, $pend) . bk_parts_card($s) . bk_cloud_card($s, $now) . bk_restore_card() . bk_cloud_add_card($s) . bk_plan_card($s, $pend) . bk_web_card($web, $me) . bk_jobs_card(sv_results(40), $pend);
-        echo '</div>' . bk_speicher_section($s, $now);   // 🗄 eigener Abschnitt mit eigenem Raster (Zusatzspeicher)
-        $closed = true;
+        echo bk_server_card($s, $pend) . bk_parts_card($s) . bk_cloud_card($s, $now) . bk_restore_card() . bk_cloud_add_card($s) . bk_plan_card($s, $pend) . bk_web_card($web, $me) . bk_jobs_card(sv_results(40), $pend)
+            . sv_cloud_card($s['cloud'] ?? null, null, 'xl');   // frühere Server-Karte „☁ Cloud-Kopie der Backups“
     } else {
         echo bk_web_card($web, $me)
             . '<div class="panel sz-m"><div class="panel-title"><span>// Server-Backups</span></div><p>Server-Backups und die Cloud-Kopie gibt es auf dem <b>GhostNode-Root-Server</b> (täglich, verschlüsselt, Aufbewahrung einstellbar).</p>'
             . '<p class="muted small">Hier wurde kein Status des Server-Agents gefunden – auf Plesk oder einem normalen Webhosting gibt es ihn nicht. Dort bitte die Webseiten-Backups regelmäßig herunterladen.</p></div>';
     }
-    if (!$closed) echo '</div>';
+    echo '</div>' . zs_legacy_script();
     $running = $s && $sys && (array_filter(sv_results(12), fn($r) => ($r['state'] ?? '') === 'läuft' && in_array((string)($r['action'] ?? ''), BK_JOB_ACTIONS, true))
         || (sv_speicher_info($s)['job']['state'] ?? '') === 'läuft');   // 🗄 Umzug im Hintergrund
     if ($s && $sys && ($running || array_filter(sv_pending(), fn($p) => in_array((string)($p['action'] ?? ''), BK_JOB_ACTIONS, true)))) echo '<script>setTimeout(() => location.reload(), 15000);</script>';
+}
+
+/** 🗄 Speicher: Zusatzspeicher (Storage Box) – Zustand, Bereiche, Umzug aus einer Cloud; Recht system.manage wie bisher */
+function admin_speicher_view(): void {
+    zs_ctx('speicher');
+    $s = sv_status(); $now = time(); $me = current_user();
+    echo bk_css() . bk_stepup_panel($s, $me);
+    if (!can('system.manage')) { echo '<div class="panel"><p class="muted">Der Zusatzspeicher ist nur mit dem Recht „System“ (system.manage) sichtbar.</p></div>'; return; }
+    if (!$s) {
+        echo '<div class="gna-grid nx-masonry"><div class="panel sz-xl"><div class="panel-title"><span>// 🗄 Zusatzspeicher</span></div><p>Den Zusatzspeicher gibt es auf dem <b>GhostNode-Root-Server</b> – hier wurde kein Status des Server-Agents gefunden (Plesk/Webhosting).</p></div></div>';
+        return;
+    }
+    echo bk_speicher_section($s, $now) . zs_legacy_script();
+    if ((sv_speicher_info($s)['job']['state'] ?? '') === 'läuft') echo '<script>setTimeout(() => location.reload(), 15000);</script>';
 }
 
 // ---------------------------------------------------------------- 💾 Backup-Wächter (Aufgabe „bkwatch“): Probleme ins Ereignis-Log

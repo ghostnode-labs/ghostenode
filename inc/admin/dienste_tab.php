@@ -248,7 +248,7 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
     $dis = $off ? ' disabled' : '';
     $su = $ctx['su'];
     if ($svc === 'darkroom') {
-        $h .= dst_row('Sperre', e(dr_sperre()) . ' – umschalten nur in <a href="admin.php?tab=server">🖥 Server → 🔞 Darkroom – Sperre</a>', dr_sperre() === 'weich' ? 'sv-warn' : 'sv-ok')
+        $h .= dst_row('Sperre', e(dr_sperre()) . ' – umschalten nur in <a href="admin.php?tab=dienste&amp;d=darkroom">🧩 Dienste → 🔞 GhostStrip → Darkroom – Sperre</a>', dr_sperre() === 'weich' ? 'sv-warn' : 'sv-ok')
             . dst_row('Föderation', 'immer aus (18+, nichts verlässt den Server)');
         if ($why !== '') $h .= '<p class="sv-warn small" role="status">🔞 Nur Ansicht: ' . e($why) . '</p>';
     }

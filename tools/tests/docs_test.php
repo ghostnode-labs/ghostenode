@@ -144,7 +144,7 @@ t(sv_docs_card(null, $admin) === '' && sv_docs_card(['installed' => false], $adm
 $bad = sv_docs_card(['installed' => true, 'url' => 'javascript:alert(1)', 'sandbox' => 'https://x', 'quota_mb' => '5<b>'], $admin);
 t(!str_contains($bad, 'href=') && !str_contains($bad, '5<b>') && !str_contains($bad, '5&lt;b') && str_contains($bad, '>?<'), 'Admin-Karte: fremdes Schema nie als Link, ungültige Werte als „?“');
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
-t(str_contains($tab, "require_once __DIR__ . '/docs_card.php'") && str_contains($tab, "sv_docs_card(\$s['docs'] ?? null, current_user())") && str_contains($tab, "'ghostnode-docs' => 'GhostPad (CryptPad)'"), 'Server-Bereich: Karte + Dienst in der Liste');
+t(str_contains($tab, "require_once __DIR__ . '/docs_card.php'") && str_contains($tab, "sv_docs_card(\$s['docs'] ?? null, \$cu)") && str_contains($tab, "'ghostnode-docs' => 'GhostPad (CryptPad)'"), 'Server-Bereich: Karte + Dienst in der Liste');
 
 
 // ---------- Supporter-Speicher: CryptPad-Schlüssel, Export ----------

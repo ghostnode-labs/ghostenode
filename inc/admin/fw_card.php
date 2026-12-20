@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Seite (zs_tab_fields)
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Admin → 🖥 Server: Karte „🧱 Firewall“ (9.8) – freigegebene Ports anzeigen, Ports freigeben/schließen, Pelican-Automatik an/aus.
@@ -125,7 +126,7 @@ function sv_fw_card(?array $fw, ?callable $btn = null, bool $su = false, bool $n
     }
     // Formular „Port freigeben“
     $dis = $su ? '' : ' disabled title="Nur RootAdmins"';
-    $h .= '<form method="POST" class="sv-fw-form" id="svFwForm"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_fw_open">'
+    $h .= '<form method="POST" class="sv-fw-form" id="svFwForm">' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_fw_open">'
         . '<div class="sv-fw-presets" role="group" aria-label="Vorlagen"><span class="muted small">Vorlagen:</span>';
     foreach (FW_CARD_PRESETS as [$name, $ports, $proto])
         $h .= ' <button type="button" class="btn btn-sm" data-fw-ports="' . e($ports) . '" data-fw-proto="' . e($proto) . '" data-fw-comment="' . e($name) . '"' . $dis . '>' . e($name) . '</button>';

@@ -22,6 +22,7 @@ require_once __DIR__ . '/../core/roles.php';   // sv_superusers / roles_is_super
 const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Webseite)', 'php-fpm' => 'PHP-FPM', 'mariadb' => 'MariaDB (Datenbank)',
     'ghostnode-live' => 'Live-Dienst (Echtzeit)', 'ghostnode-bot' => 'Discord-Bot', 'ghostnode-hr' => 'HypeRate-Weiterleitung', 'coturn' => 'TURN (Anrufe)', 'mumble-server' => 'Mumble (Voice)',
     'vsftpd' => 'Poster-FTPS', 'cron' => 'Cron', 'fail2ban' => 'fail2ban', 'pelican-queue' => 'Gameserver-Panel (Queue)', 'pelican-wings' => 'Gameserver-Wings', 'ghostnode-mastodon' => 'Mastodon (Docker)', 'ghostnode-docs' => 'GhostPad (CryptPad)', 'ghostnode-nextcloud' => 'Nextcloud (Docker)', 'postfix' => 'Postfix (Mail)', 'rspamd' => 'rspamd (Spamfilter)'];
+require_once __DIR__ . '/system_pages.php';   // 🖥️ Gruppe „System“: Unterseiten, Rücksprung, alte Adressen
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/docs_card.php';   // 📝 GhostPad (CryptPad) – nur Anzeige, prüft system.manage selbst
@@ -400,16 +401,14 @@ function sv_fg_card(): string {
     return $h . '</div>';
 }
 
-function admin_server_view(): void {
-    $s = sv_status();
-    $res = dst_results_visible(sv_results(), current_user()); $pend = array_values(array_filter(sv_pending(), fn($p) => ($p['action'] ?? '') !== 'dienst' || dst_allowed(current_user())));   // 🧩 Dienste-Ergebnisse nur RootAdmins/Besitzerin
-    $when = fn($t) => $t ? date('d.m. H:i', (int)$t) : '–';
-    $btn = function (string $do, string $label, string $confirm = '', string $arg = '') {
+/** Knopf „Server-Auftrag“ (sv_do) – gleiche Prüfungen wie bisher; Rücksprung auf die Seite, auf der der Knopf steht (zs_tab_fields) */
+function sv_btn_factory(): callable {
+    return function (string $do, string $label, string $confirm = '', string $arg = '') {
         if (!sv_can_act() || (!sv_is_superuser() && sv_superuser_only($do, $arg))) return '<button class="btn btn-sm" disabled title="' . (sv_can_act() ? 'Nur RootAdmins' : 'Nur RootAdmins oder Admins mit Server-Code (ghostnode agent-2fa) bzw. Freigabe-Gerät (ghostnode freigabe)') . '">' . e($label) . '</button>';
         $crit = sv_needs_code($do) && sv_otp_on();
         $fg = !sv_is_superuser() && fg_active();   // 🔐 normale Admins: statt Server-Code eine Freigabe in der Admin-App anfragen
         return '<form method="POST" style="display:inline"' . ($confirm ? ' onsubmit="return confirm(' . e(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>'
-            . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="' . e($do) . '">'
+            . '' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="' . e($do) . '">'
             . ($arg !== '' ? '<input type="hidden" name="arg" value="' . e($arg) . '">' : '')
             . ($crit ? '<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" size="7" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:7.5em"> ' : '')
             . ($crit || !$fg ? '<button class="btn btn-sm">' . e($label) . '</button>' : '')
@@ -417,6 +416,18 @@ function admin_server_view(): void {
                 . ($crit ? '🔐 Freigabe anfragen' : '🔐 ' . e($label)) . '</button>' : '')
             . '</form>';
     };
+}
+
+/**
+ * Seiten der Gruppe „System“ mit Agent-Status: server | dienste (Unterseite $sub, siehe ZS_DIENSTE) | vpn | rootadmin.
+ * Jede frühere Karte steht auf genau einer Seite (system_pages.php, Test zsys_test.php); Backup/Speicher: backup_tab.php.
+ */
+function admin_server_view(string $page = 'server', string $sub = ''): void {
+    zs_ctx($page, $sub);
+    $s = sv_status();
+    $res = dst_results_visible(sv_results(), current_user()); $pend = array_values(array_filter(sv_pending(), fn($p) => ($p['action'] ?? '') !== 'dienst' || dst_allowed(current_user())));   // 🧩 Dienste-Ergebnisse nur RootAdmins/Besitzerin
+    $when = fn($t) => $t ? date('d.m. H:i', (int)$t) : '–';
+    $btn = sv_btn_factory();
     $su = sv_stepup_ok();
     if (($vb = vpn_banner(current_user())) !== '') echo '<div class="panel"><p class="sv-warn" role="status">' . e($vb) . '</p></div>';   // 🛡 GhostVPN-Wand
     if (!sv_is_superuser()) echo '<div class="panel"><p class="sv-warn">' . (sv_can_act()
@@ -473,15 +484,17 @@ function admin_server_view(): void {
         .sv-p-t td{padding:3px 6px}.sv-p-t td.n{text-align:right}.sv-p-t td.cmd{max-width:520px;overflow:hidden;text-overflow:ellipsis}
         .sv-p-t tr.hot td{color:var(--accent-gold)}.sv-p-t tr.r td:first-child{box-shadow:inset 2px 0 0 var(--accent-green,#51e57e)}
     </style>
-    <?php if (!$s): ?>
+    <?= zs_css() ?>
+    <?php if (!$s && !($page === 'dienste' && $sub === 'uebersicht')): ?>
         <?= sv_usage_flash(sv_usage_warnings(sv_local_mem(), sv_disks(null))) ?>
         <div class="panel"><div class="panel-title"><span>// Server</span></div>
             <p>Das Server-Dashboard gibt es auf dem <b>GhostNode-Root-Server</b>. Der Agent schreibt jede Minute den Status, und diese Seite liest ihn.</p>
             <p class="muted">Hier wurde kein Status gefunden (<code><?= e(SV_DIR) ?>/status.json</code>). Auf Plesk oder einem normalen Webhosting steht er nicht zur Verfügung.
                 Auf dem Root-Server richtest du ihn so ein: <code>bash /root/ghostenode/server/ghostnode-root.sh update</code></p></div>
+        <?php if ($page === 'server'): ?>
         <div class="sv-grid"><?= sv_procs_panel() ?></div>
         <script src="assets/js/sv-procs.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-procs.js') ?>"></script>
-        <?php return; endif;
+        <?php endif; return; endif;
     $age = time() - (int)($s['time'] ?? 0);
     $mem = $s['mem'] ?? ['total' => 0, 'avail' => 0]; $memUsed = max(0, $mem['total'] - $mem['avail']);
     $disks = sv_disks($s);
@@ -489,7 +502,9 @@ function admin_server_view(): void {
     $cert = $s['cert'] ?? null; $certDays = $cert ? intdiv((int)$cert['until'] - time(), 86400) : null;
     $down = array_filter($s['services'] ?? [], fn($x) => empty($x['active']));
     ?>
-    <?php if ($age > 180): ?><p class="flash err">⚠ Der Status ist <?= e(sv_dur($age)) ?> alt – läuft der Agent? (Cron: <code>* * * * * root /usr/local/sbin/ghostnode-agent</code>)</p><?php endif; ?>
+    $ssh = $s['ssh'] ?? null; $cu = current_user(); $uid = (int)($cu['id'] ?? 0); $su_ = sv_is_superuser();
+    ?>
+    <?php if ($page === 'server'): ?>
     <?php if ($down): ?><p class="flash err">✖ Nicht aktiv: <?= e(implode(', ', array_map(fn($x) => SV_LABELS[$x['name']] ?? $x['name'], $down))) ?> – der Wächter startet Dienste nach 2 Fehlversuchen selbst neu, oder unten „↻“.</p><?php endif; ?>
     <?= sv_usage_flash(sv_usage_warnings($mem, $disks)) ?>
     <?php if (!empty($s['reboot_required'])): ?><p class="flash err">🔁 Ein Sicherheitsupdate braucht einen Neustart des Servers (per SSH: <code>reboot</code>).</p><?php endif; ?>
@@ -561,33 +576,66 @@ function admin_server_view(): void {
             </table>
         </div>
         <?= sv_versionen_card(is_array($s['available_updates'] ?? null) ? $s['available_updates'] : null, isset($s['versions_checked']) ? (int)$s['versions_checked'] : null) ?>
-        <?= sv_cloud_card($s['cloud'] ?? null) ?>
-        <?= sv_fdroid_card() ?>
-        <?= sv_pelican_card($s['pelican'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
-        <?= sv_plim_card($s['pelican'] ?? null, plim_status(), sv_is_superuser()) ?>
-        <?= sv_mastodon_card($s['mastodon'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
-        <?= sv_docs_card($s['docs'] ?? null, current_user()) ?>
-        <?= sv_nextcloud_card($s['nextcloud'] ?? null, current_user()) ?>
-        <?= sv_pixelfed_card($s['pixelfed'] ?? null, $btn, current_user()) ?>
-        <?= sv_matrix_card($s['matrix'] ?? null, $btn, current_user()) ?>
-        <?= sv_matrix_bruecken_card($s['matrix_bruecken'] ?? null, current_user(), !empty($s['matrix']['installed'])) ?>
-        <?= sv_darkroom_card(current_user()) ?>
-        <?= sv_chat18_card(current_user(), !empty($s['matrix']['installed'])) ?>
-        <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>
-        <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>
-        <?= sv_su_card() ?>
-        <?= sv_vpn_card(current_user()) ?>
-        <?= sv_fg_card() ?>
         <?= sv_upd_card() ?>
-        <?= sv_fw_card($s['firewall'] ?? null, sv_can_act() ? $btn : null, sv_is_superuser(), sv_needs_code('fw_open')) ?>
         <?= sv_procs_panel() ?>
     </div>
-    <?= sv_nextcloud_tools($s['nextcloud'] ?? null, current_user(), $res) ?>
     <script src="assets/js/sv-procs.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-procs.js') ?>"></script>
-    <script src="assets/js/sv-fw.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-fw.js') ?>"></script>
-
-    <?php $ssh = $s['ssh'] ?? null; ?>
+    <?= zs_legacy_script() ?>
     <div class="sv-grid" style="margin-top:12px">
+        <div class="panel"><div class="panel-title"><span>// Protokolle ansehen</span></div>
+            <p class="muted small">Die letzten 80 Zeilen eines Dienstes – erscheinen unten bei „Aufträge“.</p>
+            <div class="sv-actions"><?php foreach ($s['services'] ?? [] as $x) echo $btn('logs', '📜 ' . (SV_LABELS[$x['name']] ?? $x['name']), '', $x['name']); ?></div>
+            <div class="panel-title" style="margin-top:14px"><span>// Letzte SSH-Anmeldungen</span></div>
+            <div class="sv-log" style="max-height:200px"><?= e(implode("\n", $ssh['logins'] ?? [])) ?: 'keine Angaben' ?></div>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-top:12px"><div class="panel-title"><span>// Aufträge aus dem Admin-Panel</span></div>
+        <?php if (!$res): ?><p class="muted">Noch keine.</p><?php endif; ?>
+        <?php foreach ($res as $r): $st = (string)($r['state'] ?? ''); ?>
+            <details<?= $st === 'läuft' ? ' open' : '' ?>><summary><b class="<?= $st === 'ok' ? 'sv-ok' : ($st === 'läuft' ? 'sv-warn' : 'sv-bad') ?>"><?= $st === 'ok' ? '✔' : ($st === 'läuft' ? '⏳' : '✖') ?></b>
+                <?= e((string)($r['action'] ?? '')) ?><?= !empty($r['arg']) ? ' ' . e((string)$r['arg']) : '' ?> · <?= e($when($r['started'] ?? 0)) ?> · von <?= e((string)($r['by'] ?? '')) ?><?= isset($r['finished']) ? ' · ' . ((int)$r['finished'] - (int)$r['started']) . ' s' : '' ?></summary>
+                <?php if (!empty($r['out'])): ?><div class="sv-log"><?= e((string)$r['out']) ?></div><?php endif; ?></details>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="panel" style="margin-top:12px"><div class="panel-title"><span>// Protokoll (/var/log/ghostnode-cron.log)</span></div>
+        <div class="sv-log"><?= e(implode("\n", $s['cronlog'] ?? [])) ?: 'leer' ?></div>
+    </div>
+    <?php endif; /* server */ ?>
+
+    <?php if ($page === 'dienste'): ?>
+    <?php $subs = zs_dienst_subs($cu); $sub = zs_dienst_sub($sub, $cu); zs_ctx('dienste', $sub); ?>
+    <?= zs_submenu_html($subs, $sub) ?>
+    <?php if ($sub === 'uebersicht'): admin_dienste_view($cu); ?>
+    <div class="sv-grid" style="margin-top:12px">
+        <div class="panel sz-xl"><div class="panel-title"><span>// Weitere Dienst-Verwaltungen</span></div><p class="muted small">Eigene Bereiche der Zentrale – die Verwaltung bleibt dort.</p>
+            <div class="zs-links"><?php foreach (ZS_DIENST_LINKS as $lk => [$lic, $lname]) if (isset($GLOBALS['TABS'][$lk])) echo '<a class="btn btn-sm" href="admin.php?tab=' . e($lk) . '">' . $lic . ' ' . e($lname) . '</a> '; ?></div></div>
+    </div>
+    <?php else: ?>
+    <div class="sv-grid">
+        <?php $zs_h = ''; switch ($sub) {
+            case 'pelican': $zs_h = sv_pelican_card($s['pelican'] ?? null, $btn, $su_, $uid) . sv_plim_card($s['pelican'] ?? null, plim_status(), $su_); break;
+            case 'mastodon': $zs_h = sv_mastodon_card($s['mastodon'] ?? null, $btn, $su_, $uid); break;
+            case 'pixelfed': $zs_h = sv_pixelfed_card($s['pixelfed'] ?? null, $btn, $cu); break;
+            case 'darkroom': $zs_h = sv_darkroom_card($cu) . sv_chat18_card($cu, !empty($s['matrix']['installed'])); break;
+            case 'matrix': $zs_h = sv_matrix_card($s['matrix'] ?? null, $btn, $cu) . sv_matrix_bruecken_card($s['matrix_bruecken'] ?? null, $cu, !empty($s['matrix']['installed'])); break;
+            case 'nextcloud': $zs_h = sv_nextcloud_card($s['nextcloud'] ?? null, $cu); break;
+            case 'docs': $zs_h = sv_docs_card($s['docs'] ?? null, $cu); break;
+            case 'mail': $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; }
+                $zs_h = sv_mail_card($s['mail'] ?? null, $btn, $mstats); break;
+            case 'fdroid': $zs_h = sv_fdroid_card(); break;
+        } echo $zs_h !== '' ? $zs_h : '<div class="panel sz-m"><p class="muted">Dieser Dienst ist auf diesem Server nicht eingerichtet oder du hast hier keine Rechte dafür.</p></div>'; ?>
+    </div>
+    <?php if ($sub === 'nextcloud') echo sv_nextcloud_tools($s['nextcloud'] ?? null, $cu, $res); ?>
+    <?php endif; ?>
+    <?php endif; /* dienste */ ?>
+
+    <?php if ($page === 'vpn'): ?>
+    <div class="sv-grid">
+        <?= sv_vpn_card($cu) ?>
+        <?= sv_fg_card() ?>
+        <?= sv_fw_card($s['firewall'] ?? null, sv_can_act() ? $btn : null, $su_, sv_needs_code('fw_open')) ?>
         <div class="panel"><div class="panel-title"><span>// SSH-Zugang</span><?php if ($ssh && empty($ssh['error'])): ?><span class="<?= !empty($ssh['active']) ? 'sv-ok' : 'sv-bad' ?>"><?= !empty($ssh['active']) ? '● läuft' : '● aus' ?></span><?php endif; ?></div>
             <?php if (!$ssh || !empty($ssh['error'])): ?><p class="muted">Noch keine SSH-Angaben – nach dem nächsten Update des Servers verfügbar.</p><?php else: ?>
             <div class="sv-k"><span>Port</span><b><?= e($ssh['port'] ?: '22') ?></b></div>
@@ -610,7 +658,7 @@ function admin_server_view(): void {
                     <td style="text-align:right"><?= $btn('ssh_key_del', '✕', 'Diesen SSH-Schlüssel entfernen? Wer ihn benutzt, kommt danach nicht mehr per SSH rein.', $k['fp']) ?></td></tr>
             <?php endforeach; if (empty($ssh['keys'])): ?><tr><td class="muted">Noch kein Schlüssel hinterlegt.</td></tr><?php endif; ?>
             </table>
-            <form method="POST" style="margin-top:10px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="ssh_key_add">
+            <form method="POST" style="margin-top:10px"><?= zs_tab_fields() ?><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="ssh_key_add">
                 <label class="field" for="sv-key">Öffentlichen Schlüssel hinzufügen (Inhalt von <code>id_ed25519.pub</code>)</label>
                 <textarea id="sv-key" name="arg" rows="3" placeholder="ssh-ed25519 AAAA… dein-pc" style="width:100%;font-family:monospace;font-size:.78rem"></textarea>
                 <button class="btn btn-sm" style="margin-top:6px"<?= sv_is_superuser() ? '' : ' disabled title="Nur RootAdmins"' ?>>＋ Schlüssel hinzufügen</button> <span class="muted small">nur RootAdmins</span></form>
@@ -629,26 +677,15 @@ function admin_server_view(): void {
             <div class="sv-log" style="max-height:180px"><?= e(implode("\n", $s['ufw'] ?? [])) ?: 'keine Angaben' ?></div>
         </div>
 
-        <div class="panel"><div class="panel-title"><span>// Protokolle ansehen</span></div>
-            <p class="muted small">Die letzten 80 Zeilen eines Dienstes – erscheinen unten bei „Aufträge“.</p>
-            <div class="sv-actions"><?php foreach ($s['services'] ?? [] as $x) echo $btn('logs', '📜 ' . (SV_LABELS[$x['name']] ?? $x['name']), '', $x['name']); ?></div>
-            <div class="panel-title" style="margin-top:14px"><span>// Letzte SSH-Anmeldungen</span></div>
-            <div class="sv-log" style="max-height:200px"><?= e(implode("\n", $ssh['logins'] ?? [])) ?: 'keine Angaben' ?></div>
-        </div>
     </div>
+    <script src="assets/js/sv-fw.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-fw.js') ?>"></script>
+    <?= zs_legacy_script() ?>
+    <?php endif; /* vpn */ ?>
 
-    <div class="panel" style="margin-top:12px"><div class="panel-title"><span>// Aufträge aus dem Admin-Panel</span></div>
-        <?php if (!$res): ?><p class="muted">Noch keine.</p><?php endif; ?>
-        <?php foreach ($res as $r): $st = (string)($r['state'] ?? ''); ?>
-            <details<?= $st === 'läuft' ? ' open' : '' ?>><summary><b class="<?= $st === 'ok' ? 'sv-ok' : ($st === 'läuft' ? 'sv-warn' : 'sv-bad') ?>"><?= $st === 'ok' ? '✔' : ($st === 'läuft' ? '⏳' : '✖') ?></b>
-                <?= e((string)($r['action'] ?? '')) ?><?= !empty($r['arg']) ? ' ' . e((string)$r['arg']) : '' ?> · <?= e($when($r['started'] ?? 0)) ?> · von <?= e((string)($r['by'] ?? '')) ?><?= isset($r['finished']) ? ' · ' . ((int)$r['finished'] - (int)$r['started']) . ' s' : '' ?></summary>
-                <?php if (!empty($r['out'])): ?><div class="sv-log"><?= e((string)$r['out']) ?></div><?php endif; ?></details>
-        <?php endforeach; ?>
-    </div>
-
-    <div class="panel" style="margin-top:12px"><div class="panel-title"><span>// Protokoll (/var/log/ghostnode-cron.log)</span></div>
-        <div class="sv-log"><?= e(implode("\n", $s['cronlog'] ?? [])) ?: 'leer' ?></div>
-    </div>
+    <?php if ($page === 'rootadmin'): ?>
+    <div class="sv-grid"><?= sv_su_card() ?></div>
+    <?= zs_legacy_script() ?>
+    <?php endif; /* rootadmin */ ?>
     <?php if ($pend || array_filter($res, fn($r) => ($r['state'] ?? '') === 'läuft') || sv_fg_waiting()): ?><script>setTimeout(() => location.reload(), 15000);</script><?php endif; ?>
     <?php
 }

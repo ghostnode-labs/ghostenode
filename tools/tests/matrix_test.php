@@ -181,7 +181,7 @@ $bad = sv_matrix_card(['installed' => true, 'url' => 'javascript:alert(1)', 'web
 t(!str_contains($bad, 'href=') && !str_contains($bad, '1<b>') && !str_contains($bad, '<i>') && str_contains($bad, '>?<'), 'Admin-Karte: fremdes Schema nie als Link, ungültige Werte als „?“');
 t(in_array($RC, array_column(sv_mx_access_roles(), 'id'), true), 'Rollen mit Zugang: die mit chat.access (+ Systemrolle)');
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
-t(str_contains($tab, "require_once __DIR__ . '/matrix_card.php'") && str_contains($tab, "sv_matrix_card(\$s['matrix'] ?? null, \$btn, current_user())") && str_contains($tab, 'isset(SV_MX_ACTIONS[$action])'),
+t(str_contains($tab, "require_once __DIR__ . '/matrix_card.php'") && str_contains($tab, "sv_matrix_card(\$s['matrix'] ?? null, \$btn, \$cu)") && str_contains($tab, 'isset(SV_MX_ACTIONS[$action])'),
     'Server-Bereich: Karte eingebunden, Aufträge matrix_update/matrix_backup bekannt');
 $agent = (string)file_get_contents(__DIR__ . '/../../server/libexec/ghostnode-agent.py');
 t(str_contains($agent, "'matrix_update': (['bash', ROOT_SCRIPT, 'matrix', 'update', '--yes']") && str_contains($agent, "'matrix_backup': (['bash', ROOT_SCRIPT, 'matrix', 'backup']") && str_contains($agent, "S + '/matrix.json'"),

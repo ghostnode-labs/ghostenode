@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Seite (zs_tab_fields)
 /**
  * Admin → 🖥 Server: Karte „🐘 Mastodon“ – Anzeige, Links und der Auftrag „Eigene Anmeldung ein-/ausblenden“ (RootAdmin).
  * RootAdmin kommen mit IHREM über GhostID verknüpften Konto in die Verwaltung (Rolle Admin per Abgleich), nie über ein gemeinsames Konto. Daten: status.json → „mastodon“ (Agent liest /var/lib/ghostnode/mastodon.json,
@@ -59,7 +60,7 @@ function sv_mastodon_card(?array $m, ?callable $btn = null, bool $super = false,
 function sv_mstdn_admin_card(bool $super): string {
     $map = mstdn_role_map(); $ov = mstdn_gate_overview();
     $dis = $super ? '' : ' disabled';
-    $f = fn(string $d) => '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="' . $d . '">';
+    $f = fn(string $d) => '' . zs_tab_fields() . '<input type="hidden" name="action" value="' . $d . '">';
     $h = '<div class="panel sv-mastodon-gate sz-m"><div class="panel-title"><span>// 🐘 GhostSocials: Rollen, Alter, Sperrliste</span></div>'
         . '<form method="POST">' . $f('mstdn_save')
         . '<p class="muted small">Rollen in Mastodon (nur über GhostID verknüpfte Konten, Abgleich jede Minute): Recht „social.moderate“ → Moderator, Administratoren der Webseite → Admin, Besitzerin → Owner. Entzogen wird nur, was der Abgleich selbst vergeben hat; der letzte Owner bleibt immer.</p>';

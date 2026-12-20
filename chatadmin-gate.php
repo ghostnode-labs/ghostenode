@@ -37,7 +37,7 @@ if ($why !== '') {
     if ($why === 'stepup' || $why === 'zweifaktor' || $why === 'zweifaktor_anmeldung') {
         http_response_code(403); header('Content-Type: text/html; charset=utf-8');
         echo $why === 'stepup'
-            ? mxa_page('Bitte frisch bestätigen', mxa_reason_text($why), 'admin.php?tab=server#sv-matrix-admin', 'Jetzt bestätigen (Zentrale → Server)')
+            ? mxa_page('Bitte frisch bestätigen', mxa_reason_text($why), 'admin.php?tab=dienste&d=matrix#sv-matrix-admin', 'Jetzt bestätigen (Zentrale → System → Dienste → GhostChat)')
             : mxa_page('Zwei-Faktor nötig', mxa_reason_text($why), 'admin.php?tab=account#tfa', 'Mein Konto → Zwei-Faktor');
         exit;
     }

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Seite (zs_tab_fields)
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Admin → 🖥 Server: Karte „🔗 GhostChat-Brücken“ (unter der GhostChat-Karte) – Discord/Telegram über mautrix (Root-Script-Block „gn-matrixbruecke“,
@@ -80,7 +81,7 @@ function sv_matrix_bruecken_card(?array $d, ?array $u, bool $installed): string 
     $ver = fn($v) => is_string($v) && preg_match('/^v[0-9]{1,2}\.[0-9]{1,5}\.[0-9]{1,3}$/', $v) ? $v : '';
     $can = mxb_allowed($u);
     $form = fn(string $br, string $op, string $inner, string $btn, string $cls = 'btn-gold') => '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">' . csrf_field()
-        . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_mxb"><input type="hidden" name="bruecke" value="' . e($br) . '">'
+        . '' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_mxb"><input type="hidden" name="bruecke" value="' . e($br) . '">'
         . '<input type="hidden" name="op" value="' . e($op) . '">' . $inner . (sv_stepup_ok($u) ? '' : sv_stepup_fields($u) . ' ') . '<button class="btn btn-sm ' . $cls . '">' . e($btn) . '</button></form>';
     $h = '<div class="panel sv-matrix-bruecken sz-m"><div class="panel-title"><span>// 🔗 GhostChat-Brücken (Discord · Telegram)</span></div>';
     if (!empty($d['panik'])) $h .= $row('Zustand', 'Not-Aus – Brücken angehalten', 'sv-bad');

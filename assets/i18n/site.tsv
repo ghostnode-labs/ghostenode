@@ -2519,3 +2519,10 @@ Aktuelle Fassung	Current version	Version actuelle	現在の内容
 Geändertes JSON	Edited JSON	JSON modifié	編集した JSON
 Prüfen & Vorschau	Check and preview	Vérifier et prévisualiser	確認とプレビュー
 Vorschau (nicht gespeichert)	Preview (not saved)	Aperçu (non enregistré)	プレビュー（未保存）
+// 🖥️ Zentrale: Gruppe System (inc/admin/system_pages.php)
+System	System	Système	システム
+Speicher	Storage	Stockage	ストレージ
+VPN & Firewall	VPN & firewall	VPN et pare-feu	VPN とファイアウォール
+RootAdmin	RootAdmin	RootAdmin	RootAdmin
+Sicherheit & Protokolle	Security & logs	Sécurité et journaux	セキュリティとログ
+Weitere Dienst-Verwaltungen	More service administration	Autres administrations de services	その他のサービス管理
