@@ -1,0 +1,3 @@
+{"@context":["https://www.w3.org/ns/activitystreams","https://w3id.org/security/v1",{"misskey":"https://misskey-hub.net/ns#","_misskey_content":"misskey:_misskey_content","isCat":"misskey:isCat"}],
+"id":"https://miss.example/notes/9abc","type":"Note","attributedTo":"https://miss.example/users/9xyz","to":["https://www.w3.org/ns/activitystreams#Public"],"cc":["https://miss.example/users/9xyz/followers"],
+"published":"2026-12-02T08:00:00.000Z","content":"<p><span>Misskey-artiger Beitrag</span></p>","_misskey_content":"Misskey-artiger Beitrag","source":{"content":"Misskey-artiger Beitrag","mediaType":"text/x.misskeymarkdown"},"attachment":[]}

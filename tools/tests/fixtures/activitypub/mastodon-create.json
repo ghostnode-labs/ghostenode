@@ -1,0 +1,3 @@
+{"@context":"https://www.w3.org/ns/activitystreams","id":"https://masto.example/users/alice/statuses/1001/activity","type":"Create","actor":"https://masto.example/users/alice",
+"published":"2026-12-01T10:00:00Z","to":["https://www.w3.org/ns/activitystreams#Public"],"cc":["https://masto.example/users/alice/followers"],
+"object":{"id":"https://masto.example/users/alice/statuses/1001","type":"Note","attributedTo":"https://masto.example/users/alice","content":"<p>Hallo</p>","attachment":[]}}

@@ -1,0 +1,3 @@
+{"@context":["https://www.w3.org/ns/activitystreams","https://w3id.org/security/v1"],"id":"https://lemm.example/c/testgruppe","type":"Group","preferredUsername":"testgruppe","name":"Testgruppe",
+"summary":"<p>Erfundene Gruppe</p>","inbox":"https://lemm.example/c/testgruppe/inbox","outbox":"https://lemm.example/c/testgruppe/outbox","followers":"https://lemm.example/c/testgruppe/followers",
+"endpoints":{"sharedInbox":"https://lemm.example/inbox"},"publicKey":{"id":"https://lemm.example/c/testgruppe#main-key","owner":"https://lemm.example/c/testgruppe","publicKeyPem":"%%PUBKEY%%"}}

@@ -1,0 +1,3 @@
+{"@context":"https://www.w3.org/ns/activitystreams","id":"https://masto.example/users/alice/statuses/1002","type":"Note","attributedTo":"https://masto.example/users/alice",
+"to":["https://www.w3.org/ns/activitystreams#Public"],"cc":[],"published":"2026-12-01T11:00:00Z","sensitive":true,"summary":"Politik",
+"content":"<p>Langer Text hinter einer Inhaltswarnung.</p>","attachment":[]}

@@ -1,0 +1,2 @@
+{"@context":"https://www.w3.org/ns/activitystreams","id":"https://mobi.example/@orga/e1","type":"Event","attributedTo":"https://mobi.example/@orga","name":"Treffen im Testland",
+"startTime":"2027-01-10T18:00:00Z","endTime":"2027-01-10T20:00:00Z","content":"<p>Ein erfundenes Treffen.</p>","to":["https://www.w3.org/ns/activitystreams#Public"],"attachment":[]}

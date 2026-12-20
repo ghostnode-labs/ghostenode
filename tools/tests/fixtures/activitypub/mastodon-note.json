@@ -1,0 +1,4 @@
+{"@context":"https://www.w3.org/ns/activitystreams","id":"https://masto.example/users/alice/statuses/1001","type":"Note","attributedTo":"https://masto.example/users/alice",
+"to":["https://www.w3.org/ns/activitystreams#Public"],"cc":["https://masto.example/users/alice/followers"],"published":"2026-12-01T10:00:00Z","sensitive":false,
+"content":"<p>Hallo Fediverse! <a href=\"https://masto.example/tags/test\" class=\"mention hashtag\" rel=\"tag\">#<span>test</span></a></p><p>Zweite Zeile<br>mit Umbruch</p>",
+"contentMap":{"de":"<p>Hallo Fediverse!</p>"},"url":"https://masto.example/@alice/1001","tag":[{"type":"Hashtag","href":"https://masto.example/tags/test","name":"#test"}],"attachment":[]}

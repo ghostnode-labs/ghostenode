@@ -1,0 +1,2 @@
+{"subject":"acct:alice@masto.example","aliases":["https://masto.example/@alice","https://masto.example/users/alice"],
+"links":[{"rel":"http://webfinger.net/rel/profile-page","type":"text/html","href":"https://masto.example/@alice"},{"rel":"self","type":"application/activity+json","href":"https://masto.example/users/alice"}]}

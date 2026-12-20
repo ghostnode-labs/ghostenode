@@ -1,0 +1,7 @@
+{"@context":["https://www.w3.org/ns/activitystreams","https://w3id.org/security/v1",{"manuallyApprovesFollowers":"as:manuallyApprovesFollowers","toot":"http://joinmastodon.org/ns#","discoverable":"toot:discoverable","indexable":"toot:indexable"}],
+"id":"https://masto.example/users/alice","type":"Person","preferredUsername":"alice","name":"Alice Beispiel","summary":"<p>Testkonto auf einem erfundenen Server.</p>",
+"url":"https://masto.example/@alice","inbox":"https://masto.example/users/alice/inbox","outbox":"https://masto.example/users/alice/outbox",
+"followers":"https://masto.example/users/alice/followers","following":"https://masto.example/users/alice/following",
+"endpoints":{"sharedInbox":"https://masto.example/inbox"},"manuallyApprovesFollowers":false,"discoverable":true,"indexable":false,
+"publicKey":{"id":"https://masto.example/users/alice#main-key","owner":"https://masto.example/users/alice","publicKeyPem":"%%PUBKEY%%"},
+"attachment":[{"type":"PropertyValue","name":"Web","value":"<a href=\"https://alice.example\" rel=\"me nofollow noopener noreferrer\" target=\"_blank\">alice.example</a>"}]}
