@@ -8,8 +8,9 @@ require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Se
  */
 require_once __DIR__ . '/pelican_card.php';   // sv_sso_rows (Anmelde-Teil, gemeinsam mit dem Panel)
 require_once __DIR__ . '/../modules/mstdn.php';
+require_once __DIR__ . '/sozapi_card.php';   // 🛰 GhostSocials: Verbindung zur Webseite (inc/modules/sozapi.php)
 
-const MSTDN_ADMIN_ACTIONS = ['mstdn_save' => 'system.manage', 'mstdn_age_reset' => 'system.manage', 'mstdn_ip_remove' => 'system.manage'];
+const MSTDN_ADMIN_ACTIONS = ['mstdn_save' => 'system.manage', 'mstdn_age_reset' => 'system.manage', 'mstdn_ip_remove' => 'system.manage', 'sozapi_ping' => 'system.manage'];
 
 /** Aktionen der Karte: Rollen-Namen + Einstellungen nur RootAdmins, Zurücksetzen/Entfernen mit system.manage (alles protokolliert) */
 function admin_mstdn_post(string $act, array $in): string {
@@ -20,6 +21,12 @@ function admin_mstdn_post(string $act, array $in): string {
         if (!function_exists('sv_is_superuser') || !sv_is_superuser($u)) throw new InvalidArgumentException('Nur RootAdmins können die Mastodon-Einstellungen ändern (ghostnode rootadmin @name).');
         $m = mstdn_role_map_save(is_array($in['mstdn_role'] ?? null) ? $in['mstdn_role'] : [], $u);
         return mstdn_settings_save($in, $u) . ' ' . $m;
+    }
+    if ($act === 'sozapi_ping') {
+        if (!sozapi_enabled()) throw new InvalidArgumentException('GhostSocials-Schnittstelle ist nicht eingerichtet.');
+        $r = sozapi_ping();
+        audit('GhostSocials: ping', $r['ok'] ? 'ok ' . $r['ms'] . ' ms' : 'Fehler', $r['ok'] ? 'info' : 'warn', $u);
+        return $r['ok'] ? 'ping ok (' . $r['ms'] . ' ms).' : 'ping fehlgeschlagen: ' . $r['error'];
     }
     if ($act === 'mstdn_age_reset') return mstdn_age_reset((int)($in['uid'] ?? 0), $u);
     $n = mstdn_ip_remove((string)($in['ip'] ?? ''), $u);

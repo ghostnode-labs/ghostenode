@@ -620,7 +620,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
     <div class="sv-grid">
         <?php $zs_h = ''; switch ($sub) {
             case 'pelican': $zs_h = zs_size(sv_pelican_card($s['pelican'] ?? null, $btn, $su_, $uid), 'xl') . zs_size(sv_plim_card($s['pelican'] ?? null, plim_status(), $su_), 'xl'); break;
-            case 'mastodon': $zs_h = sv_mastodon_card($s['mastodon'] ?? null, $btn, $su_, $uid); break;
+            case 'mastodon': $zs_h = sv_mastodon_card($s['mastodon'] ?? null, $btn, $su_, $uid) . sv_sozapi_card(sv_can_act()); break;
             case 'pixelfed': $zs_h = zs_size(sv_pixelfed_card($s['pixelfed'] ?? null, $btn, $cu), 'l'); break;
             case 'darkroom': $zs_h = sv_hebel18_card($cu) . sv_darkroom_card($cu) . sv_chat18_card($cu, !empty($s['matrix']['installed'])); break;
             case 'matrix': $zs_h = zs_size(sv_matrix_card($s['matrix'] ?? null, $btn, $cu), 'xl') . zs_size(sv_matrix_bruecken_card($s['matrix_bruecken'] ?? null, $cu, !empty($s['matrix']['installed'])), 'xl'); break;
