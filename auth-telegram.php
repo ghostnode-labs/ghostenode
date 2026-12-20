@@ -21,7 +21,8 @@ acc_schema();
 auth_session();
 
 $back = function (string $to, string $msg = '', bool $err = true): void {
-    header('Location: ' . $to . ($msg !== '' ? (strpos($to, '?') !== false ? '&' : '?') . ($err ? 'error=' : 'msg=') . rawurlencode($msg) : ''));
+    $frag = ''; if (($h = strpos($to, '#')) !== false) { $frag = substr($to, $h); $to = substr($to, 0, $h); }   // Meldung vor den Anker, sonst landet sie im Fragment
+    header('Location: ' . $to . ($msg !== '' ? (strpos($to, '?') !== false ? '&' : '?') . ($err ? 'error=' : 'msg=') . rawurlencode($msg) : '') . $frag);
     exit;
 };
 if (!tgl_ready()) $back('admin.php', 'Die Anmeldung mit Telegram ist nicht eingerichtet.');

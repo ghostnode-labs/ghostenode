@@ -53,7 +53,7 @@ parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
 t(strpos($url, 'https://oauth.telegram.org/auth?') === 0 && $q['bot_id'] === '123456789' && $q['origin'] === 'https://site.test' && $q['request_access'] === 'write'
     && preg_match('#^https://site\.test/auth-telegram\.php\?s=[a-f0-9]{32}$#', $q['return_to']) && strpos($url, 'AAEtest') === false, 'Start: Weiterleitung zu oauth.telegram.org mit bot_id, origin, return_to + Sitzungs-Kennung – nie das Token');
 $s = substr($q['return_to'], -32);
-t(tgl_take_state('0' . substr($s, 1)) === null && tgl_take_state($s) === null, 'Kennung falsch → abgelehnt und verbraucht (zweiter Versuch mit richtiger Kennung geht nicht mehr)');
+t(tgl_take_state(($s[0] === '0' ? '1' : '0') . substr($s, 1)) === null && tgl_take_state($s) === null, 'Kennung falsch → abgelehnt und verbraucht (zweiter Versuch mit richtiger Kennung geht nicht mehr)');
 tgl_start('register'); t(($_SESSION['tglogin']['intent'] ?? '') === 'login', 'go=register wird zu login (keine Neuanmeldung über Telegram)');
 $s2 = $_SESSION['tglogin']['state']; $_SESSION['tglogin']['t'] = time() - 700;
 t(tgl_take_state($s2) === null, 'Kennung älter als 10 Minuten → abgelehnt');
@@ -84,8 +84,8 @@ t(tgl_replay_mark($good) === true && tgl_replay_mark($good) === false, 'derselbe
 $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['TGL' . $tag]); $R = (int)$db->lastInsertId();
 $mk = function (string $name) use ($R) { return user_load(auth_create($name, 'Test-Passwort-123!', $R, $name)); };
 $alice = $mk('tgla' . $tag); $bob = $mk('tglb' . $tag); $carl = $mk('tglc' . $tag); $dora = $mk('tgld' . $tag);
-$GLOBALS['__tgseq'] = 0;   // jeder Datensatz eine andere auth_date (sonst gleicher Hash = Replay)
-$d = function (string $id, int $at = 0, array $x = []) use ($TOKEN) { $at = $at ?: time() - (($GLOBALS['__tgseq']++) % 250); return tg_sign(['id' => $id, 'first_name' => 'N' . $id, 'username' => 'u' . $id, 'photo_url' => 'https://t.me/i/' . $id . '.jpg', 'auth_date' => (string)$at] + $x, $TOKEN); };
+$GLOBALS['__tgseq'] = 0; $T0 = time();   // jeder Datensatz eine andere auth_date (sonst gleicher Hash = Replay); feste Basis, sonst gleicht ein Sekundenwechsel den Zähler aus
+$d = function (string $id, int $at = 0, array $x = []) use ($TOKEN, $T0) { $at = $at ?: $T0 - (($GLOBALS['__tgseq']++) % 250); return tg_sign(['id' => $id, 'first_name' => 'N' . $id, 'username' => 'u' . $id, 'photo_url' => 'https://t.me/i/' . $id . '.jpg', 'auth_date' => (string)$at] + $x, $TOKEN); };
 $fin = function (array $data, string $intent = 'login', string $next = '') { return tgl_finish(['intent' => $intent, 'next' => $next, 't' => time()], $data); };
 $logout = function () { unset($_SESSION['auth'], $_SESSION['auth_pending']); current_user(true); };
 $clear = function () use ($db) { $db->exec('DELETE FROM login_attempts'); };
@@ -257,6 +257,11 @@ try {
     $enc = rtrim(strtr(base64_encode(json_encode($data)), '+/', '-_'), '=');
     $r = $req($port, '/auth-telegram.php', $jar, ['s' => $s, 'r' => $enc, '_csrf' => csrf_token_for($sid)]);
     t($r['loc'] === 'dashboard.php', 'HTTP: Fragment-Antwort per POST mit Kennung + CSRF → angemeldet, weiter zu next');
+    $r = $req($port, '/auth-telegram.php?go=link', $jar); parse_str((string)parse_url($r['loc'], PHP_URL_QUERY), $q); $s = substr((string)($q['return_to'] ?? ''), -32);
+    $sid = ''; foreach ((array)@file($jar) as $l) { $p = explode("\t", trim((string)$l)); if (count($p) >= 7 && in_array($p[5], ['GHOSTNODE', '__Host-GHOSTNODE'], true)) $sid = $p[6]; }
+    $enc = rtrim(strtr(base64_encode(json_encode($d('5001'))), '+/', '-_'), '=');
+    $r = $req($port, '/auth-telegram.php', $jar, ['s' => $s, 'r' => $enc, '_csrf' => csrf_token_for($sid)]);
+    t(preg_match('/^admin\.php\?tab=account&msg=[^#]+#tglink$/', $r['loc']) === 1, 'HTTP: Verknüpfen → Meldung vor dem Anker (#tglink), nicht im Fragment');
     $r = $req($port, '/auth-telegram.php?go=login', $jar . 'x');
     parse_str((string)parse_url($r['loc'], PHP_URL_QUERY), $q); $s = substr((string)$q['return_to'], -32);
     $data = $d('5001', time() - 1);
