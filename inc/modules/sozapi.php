@@ -109,6 +109,7 @@ function sozapi_json(array $a): string { return json_encode($a, JSON_UNESCAPED_U
 function sozapi_schema(): void {
     static $done = false;
     if ($done) return;
+    if (setting('sozapi_schema', '0') === '1') { $done = true; return; }   // wie oauth_schema: nicht bei jedem Aufruf die Tabellenliste lesen
     $db = site_db();
     $have = db_tables($db);
     // Haken laufen teils in offenen Transaktionen (Rollen-Sammelaktion): CREATE TABLE würde dort auf MySQL/MariaDB still committen → dann nicht anlegen
@@ -126,6 +127,7 @@ function sozapi_schema(): void {
         $db->exec('CREATE INDEX IF NOT EXISTS idx_sozapi_outbox_open ON sozapi_outbox(done, next_try)');
     }
     if (!in_array('sozapi_fp', $have, true)) $db->exec("CREATE TABLE IF NOT EXISTS sozapi_fp (uid INTEGER PRIMARY KEY, fp TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL DEFAULT 0)");
+    if (!$db->inTransaction()) set_setting('sozapi_schema', '1');
     $done = true;
 }
 
