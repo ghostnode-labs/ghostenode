@@ -22,7 +22,8 @@ declare(strict_types=1);
  *     Nur mit Recht gibt es den Umschalter; ohne Wahl öffnet die Seite das gemerkte Postfach (user_pref „pf_box“), sonst contact@.
  *     Links mit ?id/antwort/gesendet/neu ohne box (Widget, Benachrichtigung) meinen immer das eigene Postfach. Jede POST-Aktion nennt ihr
  *     Postfach (Feld „box“, fehlt = eigenes) und prüft das Recht neu (team_mail_denied + 2FA dieser Anmeldung); Schreiben nur mit admin.mail.write.
- *     Ohne Recht ändert sich nichts – kein Umschalter, kein Hinweis.
+ *     Ohne Recht kein Umschalter, kein Hinweis; mit mail.webmail und eingerichtetem Webmailer (GhostMail) geht es dorthin
+ *     (postfach_webmail_redirect), sonst bleibt das eigene Postfach wie bisher.
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
@@ -37,6 +38,10 @@ if (!$uid) { header('Location: admin.php?next=' . urlencode('postfach.php')); ex
 
 // 📮 Team-Postfächer: welches Postfach? '' = eigenes, sonst lokaler Teil (contact, info …). $owner = Nummer für die inbox_*-Funktionen.
 $teamAny = team_mail_any($me);
+// 🌐 ohne Team-Recht: GhostMail-Webmail (mail.<domain>) statt dieser Seite – nur wenn er eingerichtet ist und das Konto mail.webmail hat,
+// sonst bleibt alles wie bisher (eigenes Postfach). Aktionen (POST) werden dann nicht ausgeführt, sondern ebenfalls dorthin geschickt.
+$webmail = postfach_webmail_redirect($me, (string)($_SERVER['HTTP_HOST'] ?? ''));
+if ($webmail !== '') { header('Location: ' . $webmail, true, ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? 303 : 302); exit; }
 $teamBoxes = $teamAny ? team_boxes_visible() : [];
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 /** Recht + Zwei-Faktor (Konto UND diese Anmeldung) für ein Team-Postfach → '' = ja, sonst Grund */

@@ -55,9 +55,11 @@ $UR = auth_create('rita' . $sfx, $PW, $rRead, 'Rita Lesen');
 $UW = auth_create('wanda' . $sfx, $PW, $rWrite, 'Wanda Schreiben');
 $UR0 = auth_create('ralf' . $sfx, $PW, $rRead, 'Ralf ohne 2FA');
 $UADM = auth_create('chef' . $sfx, $PW, 1, 'Chefin');
+$UWEB = auth_create('wela' . $sfx, $PW, $mkrole(['mail.webmail']), 'Wela Webmail');
+$UWR = auth_create('wero' . $sfx, $PW, $mkrole(['mail.webmail', 'admin.mail.read']), 'Wero Webmail+Team');
 $old = date('Y-m-d H:i:s', $now - 30 * 86400);
 $db->prepare('UPDATE users SET created_at = ? WHERE id IN (?, ?, ?, ?, ?)')->execute([$old, $UN, $UR, $UW, $UR0, $UADM]);
-$db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id IN (?, ?, ?, ?)")->execute([$UN, $UR, $UW, $UADM]);   // Attrappe: Zwei-Faktor eingerichtet
+$db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id IN (?, ?, ?, ?, ?)")->execute([$UN, $UR, $UW, $UADM, $UWR]);   // Attrappe: Zwei-Faktor eingerichtet
 file_put_contents(INBOX_SUPERUSERS_FILE, '@chef' . $sfx . "\n");
 set_setting('inbox_domain', 'post.example.org');
 $C = TEAM_BOXES['contact']; $I = TEAM_BOXES['info']; $AB = TEAM_BOXES['abuse'];
@@ -147,6 +149,27 @@ t(($sentArgs[0] ?? '') === 'nora' . $sfx . '@example.org', 'eigenes Postfach: Ab
 // ---------- Mailcow-Übersicht ----------
 t(mcow_pull_box($C) === ['user_id' => $C, 'address' => 'contact@example.org', 'state' => 1] && mcow_pull_box($I) === null && !team_mailcow(), 'Mailcow: nur contact@ wird in die Übersicht geholt (geteiltes Admin-Postfach)');
 
+// ---------- 🌐 GhostMail: ohne Team-Recht zum Webmailer (nur wenn eingerichtet) ----------
+t(postfach_webmail_redirect($u($UWEB), 'site.test') === '', 'Webmail: ohne Einstellung „webmail_url“/Mail-Programme → hier bleiben (kein toter Link)');
+set_setting('mailprog_on', '1'); set_setting('webmail_url', 'https://mail.example.org');
+t(postfach_webmail_redirect($u($UWEB), 'site.test') === 'https://mail.example.org/', 'Webmail (Roundcube, mp_webmail_url): mail.webmail ohne Team-Recht → https://mail.example.org/');
+t(postfach_webmail_redirect($u($UN), 'site.test') === '' && postfach_webmail_redirect($u($UWR), 'site.test') === '' && postfach_webmail_redirect($u($UR), 'site.test') === '',
+    'Webmail: ohne mail.webmail bzw. mit Team-Recht (admin.mail.read) → keine Weiterleitung');
+t(postfach_webmail_redirect(['preview' => 1] + $u($UWEB), 'site.test') === '' && postfach_webmail_redirect($u($UWEB), 'mail.example.org:443') === '' && postfach_webmail_redirect(null) === '',
+    'Webmail: nicht bei „Ansicht als Rolle“, nie auf den eigenen Host (keine Schleife), nicht ohne Anmeldung');
+set_setting('mail_domain', '');
+t(postfach_webmail_redirect($u($UWEB), 'site.test') === '', 'Webmail: Mailserver aus → hier bleiben');
+set_setting('mail_domain', 'example.org');
+// Mailcow umgeschaltet: GhostMail (mcow_urls) – nur mit bestätigtem Postfach
+file_put_contents(MCOW_ENV_FILE, "MCOW_API_URL='http://127.0.0.1:18097'\nMCOW_API_KEY='" . str_repeat('k', 32) . "'\nMCOW_HOST='mail.example.org'\nMCOW_LIVE='1'\nMCOW_IMAP='127.0.0.1:10993'\nMCOW_SMTP='127.0.0.1:10587'\nMCOW_MASTER_USER='gnmaster'\nMCOW_MASTER_PASS='" . str_repeat('p', 32) . "'\n");
+mcow_env(true);
+$w1 = postfach_webmail_redirect($u($UWEB), 'site.test');
+$db->prepare('INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, 1, ?, ?)')->execute([$UWEB, 'wela' . $sfx . '@example.org', $now, $now]);
+$w2 = postfach_webmail_redirect($u($UWEB), 'site.test');
+t(team_mailcow() && $w1 === '' && $w2 === 'https://mail.example.org/' && team_boxes_visible()[0] === 'contact', 'Webmail mit Mailcow (GhostMail, mcow_urls): erst mit bestätigtem Postfach, sonst hier bleiben');
+unlink(MCOW_ENV_FILE); mcow_env(true);
+set_setting('webmail_url', '');
+
 // ---------- MCP-Konnektor bleibt beim eigenen Postfach ----------
 $mcp = (string)file_get_contents($root . '/inc/modules/mcpconn_mail.php');
 t(!str_contains($mcp, 'team_') && !str_contains($mcp, 'TEAM_BOXES'), 'GhostMail-Konnektor (Claude) kennt keine Team-Postfächer');
@@ -235,6 +258,22 @@ try {
         'HTTP schreiben: gesendet über sendmail mit -f contact@example.org');
     $r = req('/postfach.php?box=contact&ordner=gesendet', $jW);
     t(str_contains($r['body'], 'An: kundin@fremd.org') && str_contains($r['body'], 'Wanda Schreiben'), 'HTTP: „Gesendet“ im Team-Postfach zeigt, wer geschrieben hat');
+    // 🌐 GhostMail-Weiterleitung über HTTP
+    $jWeb = $tmp . '/jWeb'; req('/__testlogin2fa/' . $UWEB, $jWeb);
+    $r = req('/postfach.php', $jWeb);
+    t($r['code'] === 200 && str_contains($r['body'], 'wela' . $sfx . '@example.org'), 'HTTP Webmail nicht eingerichtet: eigenes Postfach wie bisher');
+    set_setting('webmail_url', 'https://mail.example.org');
+    $r = req('/postfach.php?ordner=spam', $jWeb);
+    t($r['code'] === 302 && preg_match('~^Location: https://mail\.example\.org/\r?$~mi', $r['head']), 'HTTP: ohne Team-Recht mit mail.webmail → 302 zu https://mail.example.org/');
+    inbox_deliver("From: z@fremd.org\nSubject: W\nMessage-ID: <w1@x>\n\nx", 'wela' . $sfx . '@example.org', $now);
+    $r = req('/postfach.php', $jWeb, ['action' => 'readall']);
+    t($r['code'] === 303 && str_contains($r['head'], 'mail.example.org') && inbox_counts($UWEB)['unread'] === 1, 'HTTP: POST im Webmail-Modus → 303 zum Webmailer, Aktion nicht ausgeführt');
+    $r = req('/postfach.php', $jN);
+    t($r['code'] === 200 && !str_contains($r['body'], 'name="box"'), 'HTTP: ohne mail.webmail → eigenes Postfach (keine Weiterleitung)');
+    $jWR = $tmp . '/jWR'; req('/__testlogin2fa/' . $UWR, $jWR);
+    $r = req('/postfach.php', $jWR);
+    t($r['code'] === 200 && str_contains($r['body'], 'name="box"') && preg_match('/<option value="mein"/', $r['body']), 'HTTP: admin.mail.read + mail.webmail → keine Weiterleitung, Umschalter mit „Mein Postfach“');
+    set_setting('webmail_url', '');
     $r = req('/postfach.php?box=contact', $jW);
     t(!str_contains($r['body'], 'ordner=filter') && !str_contains($r['body'], 'Postfach leeren') && !preg_match('/\son[a-z]+="/i', $r['body']), 'HTTP: im Team-Postfach kein Filter-Bereich, kein „Postfach leeren“, keine Inline-Handler');
 } finally { proc_terminate($proc); proc_close($proc); }

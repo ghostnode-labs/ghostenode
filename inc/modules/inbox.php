@@ -278,6 +278,30 @@ function team_send_denied(?array $u, string $box): string {
     if (team_mailcow() && $box !== 'contact') return 'Mit Mailcow wird aus den Team-Postfächern nur als contact@ gesendet – bitte im Postfach „contact@“ antworten.';
     return '';
 }
+/**
+ * 🌐 GhostMail (Besitzerin 2026-12-20): Konten OHNE Team-Recht öffnen statt postfach.php den Webmailer unter mail.<domain>.
+ * → Adresse für die Weiterleitung, '' = hier bleiben (eigenes Postfach wie bisher). Nur wenn der Webmailer wirklich eingerichtet ist:
+ *   Mailserver-Domain gesetzt + Recht mail.webmail; mit Mailcow (umgeschaltet, mcow_active) mcow_urls()['ui'] und ein bestätigtes
+ *   Postfach (mailcow_box Stand 1), sonst der Webmailer der Mail-Programme (mp_webmail_url, Einstellung „webmail_url“, nur mit
+ *   mailprog_on). Nie während „Ansicht als Rolle“, nie mit Team-Recht, nie auf den eigenen Host (keine Schleife).
+ */
+function postfach_webmail_redirect(?array $u, string $selfHost = ''): string {
+    if (!$u || empty($u['id']) || (int)$u['id'] <= 0 || !empty($u['preview']) || team_mail_any($u)) return '';
+    if (!in_array('mail.webmail', (array)($u['permissions'] ?? []), true) || !mail_enabled()) return '';
+    $url = '';
+    try {
+        if (team_mailcow()) {
+            $b = mcow_box((int)$u['id']);
+            if ($b && (int)$b['state'] === 1) $url = (string)(mcow_urls()['ui'] ?? '');
+        } else {
+            if (!function_exists('mp_webmail_url')) require_once __DIR__ . '/mailprog.php';
+            $url = mp_webmail_url();
+        }
+    } catch (Throwable $e) { return ''; }
+    if (!preg_match('#^https://([a-z0-9.-]{4,200})/$#', $url, $m)) return '';
+    $self = strtolower((string)preg_replace('/:\d+$/', '', trim($selfHost)));
+    return $self !== '' && $m[1] === $self ? '' : $url;
+}
 /** ungelesene Mails je sichtbarem Team-Postfach → [box => Zahl] (eine Abfrage) */
 function team_unread_counts(): array {
     $out = [];
