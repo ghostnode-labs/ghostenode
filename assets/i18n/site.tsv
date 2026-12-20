@@ -2498,3 +2498,13 @@ Optionale US-Anbieter	Optional US providers	Prestataires américains facultatifs
 Für GhostChat brauchst du kein Discord-Konto. Wenn du GhostBot auf Discord nutzt, verarbeitet Discord deine Eingaben.	You don’t need a Discord account for GhostChat. If you use GhostBot on Discord, Discord processes what you type.	Tu n’as pas besoin d’un compte Discord pour GhostChat. Si tu utilises GhostBot sur Discord, Discord traite ce que tu saisis.	GhostChat に Discord アカウントは不要です。Discord で GhostBot を使うと、Discord が入力内容を処理します。
 GitHub gehört zu Microsoft. Dort veröffentlichen wir Quellcode und App-Downloads. Beim Besuch oder Download erhält GitHub Verbindungsdaten.	Microsoft owns GitHub, where we publish source code and app downloads. GitHub receives connection data when you visit or download files.	GitHub appartient à Microsoft. Nous y publions notre code source et nos applications. GitHub reçoit des données de connexion lors de tes visites ou téléchargements.	Microsoft 傘下の GitHub でソースコードやアプリを公開しています。アクセス時やダウンロード時には GitHub に接続情報が送られます。
 Nach dem US CLOUD Act können US-Behörden diese Anbieter unter bestimmten Voraussetzungen zur Herausgabe von Daten verpflichten, auch wenn die Daten in der EU liegen.	Under the US CLOUD Act, US authorities can require these providers to disclose data under certain conditions, even if the data is stored in the EU.	En vertu du CLOUD Act américain, les autorités américaines peuvent, sous certaines conditions, obliger ces prestataires à communiquer des données, même si elles sont stockées dans l’UE.	米国の CLOUD Act により、データが EU 内に保管されていても、一定の条件下で米国当局がこれらの事業者にデータの開示を義務付ける場合があります。
+Regel-Editor	Rule editor	Éditeur de règles	ルールエディター
+Nur Titel zeigen	Show titles only	Afficher uniquement les titres	タイトルのみ表示
+Alles zeigen	Show all	Tout afficher	すべて表示
+Regel hinzufügen	Add rule	Ajouter une règle	ルールを追加
+Verteilung angefragt.	Distribution requested.	Diffusion demandée.	配信をリクエストしました。
+Die Vorschau ist nicht mehr aktuell. Bitte prüfe das JSON erneut.	The preview is out of date. Check the JSON again.	L’aperçu n’est plus à jour. Vérifiez à nouveau le JSON.	プレビューが古くなっています。JSON をもう一度確認してください。
+Aktuelle Fassung	Current version	Version actuelle	現在の内容
+Geändertes JSON	Edited JSON	JSON modifié	編集した JSON
+Prüfen & Vorschau	Check and preview	Vérifier et prévisualiser	確認とプレビュー
+Vorschau (nicht gespeichert)	Preview (not saved)	Aperçu (non enregistré)	プレビュー（未保存）

@@ -411,12 +411,20 @@ $noInline = fn(string $h) => !preg_match('/<script(?![^>]*\bsrc=)/i', $h) && !pr
 $login($ED);
 $exp0 = rz_json_text(rz_json_export('allgemein', 'sfw'));
 $ej = json_decode($exp0, true);
-t(array_keys($ej) === ['dienst', 'bereich', 'de', 'en', 'fr'] || array_keys($ej) === ['dienst', 'bereich', 'de', 'en'] || isset($ej['de'][0]['id']), 'JSON-Export: Satz, Kennungen, Sprachen mit vorhandenen Übersetzungen');
+t(array_keys($ej) === ['dienst', 'bereich', 'de', 'en', 'fr', 'ja'] && isset($ej['de'][0]['id']), 'JSON-Export: alle vier Sprachen und Regelkennungen');
+foreach (RZ_TR_SPRACHEN as $lang) t(is_object(json_decode($exp0)->$lang), 'Übersetzungen als Objekt: ' . $lang);
+t(throws(fn() => rz_items_from_input(['r_titel' => [1000 => 'Fehlt'], 'r_text' => [1000 => '']]), '/Regel 1: Text fehlt/'), 'Fehler nennt die sichtbare Position');
+$checkSfw = ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $exp0];
+admin_rz_post('rzj_check', $checkSfw);
+$firstPreview = $_SESSION['rzj_draft']['vorschau'];
+admin_rz_post('rzj_check', $checkSfw);
+t(throws(fn() => admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'vorschau' => $firstPreview]), '/Vorschau/') && isset($_SESSION['rzj_draft']), 'Zweiter Tab: alte Vorschau speichert keinen fremden Entwurf');
+t(throws(fn() => admin_rz_post('rzj_check', ['json' => '{'] + $checkSfw), '/JSON/') && !isset($_SESSION['rzj_draft']), 'Fehlerhafte Prüfung verwirft die alte Vorschau');
 // Roundtrip ohne Änderung: keine neue Fassung, Stand der Übersetzungen unverändert (veraltet bleibt veraltet)
 $v0 = rz_set('allgemein', 'sfw')['version']; $st0 = rz_tr_stand(false); $trN0 = (int)$db->query('SELECT COUNT(*) FROM rules_tr')->fetchColumn();
 $trU0 = (string)$db->query('SELECT MAX(updated) FROM rules_tr')->fetchColumn();
 $m = admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $exp0]);
-$m2 = admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']);
+$m2 = admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'vorschau' => $_SESSION['rzj_draft']['vorschau']]);
 t(str_contains($m, 'Geprüft') && str_contains($m2, 'Unverändert') && rz_set('allgemein', 'sfw')['version'] === $v0 && rz_tr_stand(false) === $st0 && (int)$db->query('SELECT COUNT(*) FROM rules_tr')->fetchColumn() === $trN0
   && (string)$db->query('SELECT MAX(updated) FROM rules_tr')->fetchColumn() === $trU0 && !isset($_SESSION['rzj_draft']), 'JSON-Roundtrip: Export → Import ohne Änderung = keine neue Fassung, Übersetzungen unberührt');
 // de + en + fr + ja in EINEM JSON, neue Regel ohne Kennung, Reihenfolge
@@ -431,9 +439,10 @@ $new = ['dienst' => 'allgemein', 'bereich' => 'sfw', 'de' => [
 $m = admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $J($new)]);
 t(str_contains($m, 'de: 1 neu, 2 geändert, 1 entfernt, Reihenfolge geändert') && str_contains($m, 'en: 0 neu, 1 geändert') && str_contains($m, 'fr: 0 neu, 1 geändert') && str_contains($m, 'ja: 1 neu') && rz_set('allgemein', 'sfw')['version'] === $v0, 'JSON de+en+fr+ja: Prüfen zeigt die Änderungen, speichert noch nichts');
 $html = $view(['ansicht' => 'json', 'dienst' => 'allgemein', 'bereich' => 'sfw']);
+t(str_contains($html, 'name="vorschau" value="' . $_SESSION['rzj_draft']['vorschau'] . '"'), 'Formular ist an die geprüfte Vorschau gebunden');
 t(str_contains($html, 'Vorschau (nicht gespeichert)') && str_contains($html, 'rzj_save') && str_contains($html, '&lt;i&gt;Test&lt;/i&gt;') && !str_contains($html, '<i>Test</i>') && str_contains($html, 'data-act="rz-copy"') && str_contains($html, 'readonly') && $noInline($html),
   'JSON-Seite: Kopieren-Knopf, readonly-Export, Vorschau escaped, keine Inline-Skripte');
-$m = admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']);
+$m = admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'vorschau' => $_SESSION['rzj_draft']['vorschau']]);
 $al = rz_set('allgemein', 'sfw');
 t($al['version'] === $v0 + 1 && count($al['items']) === 3 && $al['items'][0]['key'] === 'r' . ($maxBefore + 1) && $al['items'][1]['key'] === $ids[1] && $al['items'][2]['key'] === $ids[0]
   && $al['items'][0]['text'] === 'Eine Regel ohne Kennung <i>Test</i>.' && $al['items'][1]['hint'] === 'Mit Hinweis' && str_contains($m, 'Fassung ' . ($v0 + 1)), 'JSON speichern: neue Regel bekommt neue Kennung (nie wieder vergeben), Reihenfolge = JSON, genau eine neue Fassung');
@@ -442,11 +451,11 @@ t($en[1]['text'] === 'English two.' && $en[1]['tr'] === 'ok' && $fr[1]['text'] =
 // erneuter Export → Import = keine Änderung (jetzt mit allen Sprachen)
 $exp1 = rz_json_text(rz_json_export('allgemein', 'sfw'));
 admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $exp1]);
-t(str_contains(admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']), 'Unverändert') && rz_set('allgemein', 'sfw')['version'] === $v0 + 1, 'Roundtrip mit allen Sprachen: unverändert');
+t(str_contains(admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'vorschau' => $_SESSION['rzj_draft']['vorschau']]), 'Unverändert') && rz_set('allgemein', 'sfw')['version'] === $v0 + 1, 'Roundtrip mit allen Sprachen: unverändert');
 // Objekt-Form + nur eine Übersetzung löschen; fehlende Regeln in en bleiben
 $c2 = rz_set('allgemein', 'sfw')['items']; $ob = ['de' => [$ids[0] => ['titel' => $cur[0]['titel'], 'text' => $cur[0]['text'] . ' (neu gefasst)', 'symbol' => $cur[0]['icon']], $ids[1] => ['titel' => $cur[1]['titel'], 'text' => $cur[1]['text'], 'hinweis' => 'Mit Hinweis']], 'en' => [$ids[1] => ['titel' => '', 'text' => '', 'hinweis' => '']]];
 admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $J($ob)]);
-$m = admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']);
+$m = admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'vorschau' => $_SESSION['rzj_draft']['vorschau']]);
 t(count(rz_set('allgemein', 'sfw')['items']) === 2 && array_column(rz_set('allgemein', 'sfw')['items'], 'key') === [$ids[0], $ids[1]] && (int)$db->query("SELECT COUNT(*) FROM rules_tr WHERE dienst = 'allgemein' AND bereich = 'sfw' AND sprache = 'en' AND ref = " . $db->quote($ids[1]))->fetchColumn() === 0,
   'JSON: Objekt-Form {rN: …}; Regel nicht mehr in de = entfernt; leere Übersetzung = gelöscht');
 // ungültige Eingaben
@@ -462,7 +471,7 @@ t($bad(['xx' => [$ok1]], '/Unbekannter Schlüssel oder unbekannte Sprache/') && 
 // Entwurf eines anderen Satzes lässt sich nicht für einen anderen speichern
 admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $J(['de' => [['id' => $k0['key'], 'titel' => 'Anderer Titel', 'text' => 'Anderer Text']]])]);
 t(throws(fn() => admin_rz_post('rzj_save', ['dienst' => 'mastodon', 'bereich' => 'sfw']), '/anderen Satz/') && rz_set('allgemein', 'sfw')['items'][0]['text'] !== 'Anderer Text', 'Entwurf gilt nur für seinen Satz');
-admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw']);
+admin_rz_post('rzj_save', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'vorschau' => $_SESSION['rzj_draft']['vorschau']]);
 $login($NO);
 t(throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'allgemein', 'bereich' => 'sfw', 'json' => $J(['de' => [$ok1]])]), '/rules\.manage/') && throws(fn() => admin_rz_post('rze_save', ['dienst' => 'allgemein', 'r_text' => ['x']]), '/rules\.manage/')
   , 'ohne Recht: JSON, Editor abgelehnt');

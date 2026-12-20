@@ -31,12 +31,17 @@ function admin_rz_post(string $act, array $in, ?array $me = null): string {
             if (!rz_valid_set($d, $b)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
             if (rz_is_18($b)) rz18_guard($me, $in, 'JSON Vorschau');
             elseif (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+            if ($b === 'sfw' && ($_SESSION['rzj_draft']['bereich'] ?? '') === 'sfw') unset($_SESSION['rzj_draft']);
             $data = rz_json_parse((string)($in['json'] ?? ''), $d, $b);
             $_SESSION['rzj_draft'] = ['uid' => (int)$me['id'], 'dienst' => $d, 'bereich' => $b, 'data' => $data, 'until' => time() + 900];
+            if ($b === 'sfw') $_SESSION['rzj_draft']['vorschau'] = bin2hex(random_bytes(16));
             return 'Geprüft: ' . rz_json_summary_text(rz_json_summary($data)) . ' – Vorschau unten, noch nicht gespeichert.';
         case 'rzj_save':
             $d = rz_tr_draft('rzj_draft', $me);
             if ((string)$d['dienst'] !== (string)($in['dienst'] ?? '') || (string)$d['bereich'] !== (string)($in['bereich'] ?? '')) throw new InvalidArgumentException('Der geprüfte Entwurf gehört zu einem anderen Satz – bitte JSON erneut prüfen.');
+            if ($d['bereich'] === 'sfw' && (!isset($d['vorschau']) || ($in['vorschau'] ?? null) !== $d['vorschau'])) {
+                throw new InvalidArgumentException('Die Vorschau ist nicht mehr aktuell. Bitte prüfe das JSON erneut.');
+            }
             $msg = rz_json_apply($me, (array)$d['data'], $in);
             unset($_SESSION['rzj_draft']);
             return $msg;
@@ -208,12 +213,14 @@ function rz_overview(?array $me): void {
     echo '<div class="grid2 rz-wrap">';
 
     // ---- Stand je Ziel + EIN Knopf
+    $pendingSfw = false;
     $rows = ''; $stale = 0; $stale18 = 0;
     foreach (RZ_ZIELE as $z => [$name, $r18, , $dist]) {
         if ($r18 && !$owner) continue;
         $s = rz_dist_state($z);
         if ($dist && !($r18 && $panic)) {
             if (in_array($s['state'], ['veraltet', 'nie', 'fehler'], true)) { $stale++; if ($r18) $stale18++; }
+            if (!$r18 && $s['state'] === 'angefragt') $pendingSfw = true;
             $cell = rz_state_html($s) . ' <span class="muted small">' . e($s['text']) . '</span>';
         } elseif ($z === 'discord' || $z === 'discord18') $cell = '<span class="badge">🤖 holt selbst</span> <span class="muted small">GhostBot holt über „rules.get“ · ' . e($s['text']) . '</span>';
         else $cell = '<span class="badge green">✅ liest direkt</span> <span class="muted small">immer die aktuelle Fassung</span>';
@@ -226,7 +233,7 @@ function rz_overview(?array $me): void {
         . (function_exists('sv_needs_code') && sv_needs_code('regeln', $me) && $stale ? '<label class="rz-inl">Server-Code <input name="otp" inputmode="numeric" pattern="\d{6}" placeholder="123456" aria-label="Server-Code" autocomplete="one-time-code" class="rz-otp"></label> ' : '')
         . ($stale18 && $owner && !$panic ? rz_step_html($me) . ' ' : '')
         . '<button class="btn btn-gold" name="action" value="rz_dist_all"' . (!$stale || !$mayDist ? ' disabled' : '') . '>📤 Alle veralteten verteilen' . ($stale ? ' (' . $stale . ')' : '') . '</button> '
-        . ($stale ? '' : '<span class="muted small">Alles aktuell.</span>')
+        . ($stale ? '' : '<span class="muted small">' . ($pendingSfw ? 'Verteilung angefragt.' : 'Alles aktuell.') . '</span>')
         . (!$mayDist ? '<span class="muted small">Verteilen braucht zusätzlich Server-Rechte (RootAdmin oder „System“ mit Server-Code).</span>' : '')
         . '</form>'
         . (!$owner ? '<p class="muted small">🔞 18+-Regeln (GhostStrip, GhostChat-🔞-Räume, GhostBot-18+-Bereich, 18++) bearbeitet und verteilt nur die Besitzerin.</p>' : '') . '</div>';
@@ -389,6 +396,7 @@ function rz_json_view(string $d, string $b, array $me): void {
         $data = (array)$draft['data']; $sum = rz_json_summary($data);
         $lab = ['neu' => '🆕 neu', 'geaendert' => '✎ geändert', 'gleich' => '= gleich'];
         echo '<form method="POST" class="panel sz-xl" id="rzj-vorschau">' . rz_form_head('json', $d, $b) . '<div class="panel-title"><span>// 3 · Vorschau (nicht gespeichert)</span></div>';
+        if ($b === 'sfw') echo '<input type="hidden" name="vorschau" value="' . e($draft['vorschau'] ?? '') . '">';
         if ($sum['de'] !== null) {
             $x = $sum['de'];
             echo '<h3 class="small">🇩🇪 Deutsch – ' . $x['neu'] . ' neu, ' . $x['geaendert'] . ' geändert, ' . $x['gleich'] . ' gleich' . ($x['entfernt'] ? ', <strong>' . $x['entfernt'] . ' entfernt</strong>' : '') . ($x['reihenfolge'] ? ', Reihenfolge geändert' : '') . ($x['neu'] + $x['geaendert'] + $x['entfernt'] === 0 && !$x['reihenfolge'] ? ' – keine neue Fassung' : ' → neue Fassung') . '</h3><ol class="rz-list">';
