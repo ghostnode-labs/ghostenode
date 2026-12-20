@@ -463,8 +463,8 @@ function user_rank(array $u): array {
     $r = ['label' => (string)($u['role_name'] ?? ''), 'color' => (string)($u['role_color'] ?? ''), 'kind' => 'role'];
     try {
         $rows = isset($u['roles']) && is_array($u['roles']) ? $u['roles'] : ($uid > 0 ? roles_user_rows($uid) : []);
-        if ($uid > 0 && roles_is_real_owner($u)) $r = ['label' => '👑 Besitzerin', 'color' => '#f3c262', 'kind' => 'owner'];
-        elseif ($uid > 0 && roles_is_superuser($u)) $r = ['label' => 'RootAdmin', 'color' => '#f3c262', 'kind' => 'root'];
+        if ($uid > 0 && roles_is_real_owner($u)) { [$pn, $pc, $pi] = roles_pseudo_style('owner'); $r = ['label' => trim($pi . ' ' . $pn), 'color' => $pc, 'kind' => 'owner']; }
+        elseif ($uid > 0 && roles_is_superuser($u)) { [$pn, $pc, $pi] = roles_pseudo_style('root'); $r = ['label' => trim($pi . ' ' . $pn), 'color' => $pc, 'kind' => 'root']; }
         else {
             $sup = null; foreach ($rows as $row) if (role_is_super($row)) { $sup = $row; break; }
             if ($sup) $r = ['label' => (string)$sup['name'], 'color' => (string)$sup['color'], 'kind' => 'super'];

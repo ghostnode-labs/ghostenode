@@ -37,7 +37,7 @@ file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n" . $rn . "\n");
 
 $rk = fn(int $id) => user_rank(user_load($id));
 t($rk($OWN)['kind'] === 'owner' && str_contains($rk($OWN)['label'], 'Besitzerin'), 'Besitzerin → 👑 Besitzerin');
-t($rk($ROOT)['kind'] === 'root' && $rk($ROOT)['label'] === 'RootAdmin', 'RootAdmin (Server-Liste) → RootAdmin');
+t($rk($ROOT)['kind'] === 'root' && str_contains($rk($ROOT)['label'], 'RootAdmin'), 'RootAdmin (Server-Liste) → RootAdmin');
 t($rk($SUP)['kind'] === 'super' && $rk($SUP)['label'] === (string)$db->query("SELECT name FROM roles WHERE id = $super")->fetchColumn(), 'SuperAdmin-Rolle → SuperAdmin');
 t($rk($MUL)['kind'] === 'role' && $rk($MUL)['label'] === (string)$db->query("SELECT name FROM roles WHERE id = $high")->fetchColumn(), 'mehrere Rollen → höchste');
 $pl = user_load($PLAIN);
