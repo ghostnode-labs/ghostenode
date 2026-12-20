@@ -11,8 +11,9 @@
  *  • Das alte Protokoll (audit_log) bleibt unverändert bestehen – alte Einträge gehen nicht verloren, die Ansicht „📜 Protokoll“ bleibt.
  *
  * Nie im Log: Passwörter, Schlüssel/Tokens (log_scrub maskiert typische Muster), Mail-Inhalte, volle IP-Adressen (nur gekürzt: a.b.c.x
- * bzw. die ersten drei IPv6-Gruppen). 🔞-Ereignisse werden markiert (nsfw = 1) und nach Discord nur als „🔞 ***“ in einen Kanal mit
- * 18+-Freigabe geschickt – ohne Kanal mit Freigabe gar nicht.
+ * bzw. die ersten drei IPv6-Gruppen). 🔞-Ereignisse werden markiert (nsfw = 1) und nach Discord nur in den 18+-Kanal geschickt (in Discord
+ * als altersbeschränkt markiert, gewählt nur mit 🔞 18+-Moderator) – maskiert „🔞 ***“ plus Klartext-Teil, den der Bot nur im live bestätigten
+ * altersbeschränkten Kanal ausgibt (Besitzerin 2026-12-20; Einzelheiten nur nach LOG_NSFW_DETAIL_OK). Ohne 18+-Kanal und bei Not-Aus gar nicht.
  *
  * Versand: Warteschlange log_outbox → botlink_call('log', …) (signiert, Schlüssel „siteapi-v1“), sofort oder gesammelt alle N Minuten,
  * Wiederholung mit wachsender Wartezeit, nach 3 Tagen aufgegeben. Einstellungen je Strom und je Bereich (Kanal, an/aus, Mindest-Stufe, Sammeln).
@@ -288,15 +289,21 @@ function log_discord_save(array $in, ?array $who = null): array {
     foreach ($c['streams'] as $k => $v) if ($v['on'] && $v['channel'] === '') throw new InvalidArgumentException('Für das ' . ($k === 'audit' ? 'Audit-Log' : 'Ereignis-Log') . ' fehlt die Kanal-ID.');
     foreach ($c['areas'] as $k => $v) if ($v['on'] && $v['channel'] === '' && $c['streams']['event']['channel'] === '') throw new InvalidArgumentException('Für den Bereich „' . LOG_AREAS[$k][1] . '“ fehlt die Kanal-ID (oder beim Ereignis-Log einen Kanal eintragen).');
     if ($c['nsfw_channel'] !== '' && !preg_match('/^\d{15,22}$/', $c['nsfw_channel'])) throw new InvalidArgumentException('Die 18+-Kanal-ID ist ungültig (nur Ziffern).');
-    // 18+-Kanal: nur ein in Discord als 18+ (altersbeschränkt) markierter Kanal; Leeren immer erlaubt, unverändert ohne Botabfrage, sonst fail closed
+    // 18+-Kanal: nur ein in Discord als 18+ (altersbeschränkt) markierter Kanal; Leeren immer erlaubt (Sicherheits-Richtung), unverändert ohne Botabfrage,
+    // sonst nur mit 2FA-Anmeldung + wirksamem 🔞 18+-Moderator (adult_stepup_require: Besitzerin/RootAdmin/adult.moderate mit eigenem Verified 18+, kein Not-Aus) – fail closed
     if ($c['nsfw_channel'] !== '' && $c['nsfw_channel'] !== log_discord_conf()['nsfw_channel']) {
+        require_once APP_ROOT . '/inc/modules/age18acc.php';
+        if (!$who) throw new InvalidArgumentException('Den 18+-Kanal ändert nur ein angemeldetes Konto.');
+        try { adult_stepup_require($who, [], 'den 🔞 18+-Log-Kanal'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
         $L = log_discord_channels();
         if (!$L['ok']) throw new InvalidArgumentException('Der 18+-Kanal kann gerade nicht geprüft werden (Bot nicht erreichbar) – bitte später nochmal versuchen.');
         $okNsfw = false;
         foreach ($L['channels'] as $ch) if ($ch['id'] === $c['nsfw_channel'] && $ch['nsfw']) { $okNsfw = true; break; }
         if (!$okNsfw) throw new InvalidArgumentException('Dieser Kanal ist in Discord nicht als 18+ (altersbeschränkt) markiert.');
     }
+    $old18 = log_discord_conf()['nsfw_channel'];
     set_setting('log_discord', json_encode($c, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    if ($c['nsfw_channel'] !== $old18) log_drop_nsfw('18+-Kanal geändert', $c['nsfw_channel']);   // Wartendes nie in den abgewählten Kanal
     log_record('einstellung', 'Log-Versand nach Discord geändert', ['actor_id' => $who['id'] ?? null, 'actor' => (string)($who['username'] ?? ''),
         'detail' => 'Audit: ' . ($c['streams']['audit']['on'] ? 'an' : 'aus') . ' · Ereignisse: ' . ($c['streams']['event']['on'] ? 'an' : 'aus') . ' · ' . count($c['areas']) . ' Bereich(e) eigen · 18+-Kanal ' . ($c['nsfw_channel'] !== '' ? 'gesetzt' : 'keiner')]);
     return log_discord_conf();
@@ -332,20 +339,62 @@ function log_queue(string $stream, int $id, array $r): void {
 }
 
 /**
- * Eintrag für Discord (nie IPs). 🔞: standardmäßig nur „🔞 ***“; zusätzlich der „klartext“-Teil (dieselben Felder wie jede Zeile, nur was das 18+-Protokoll ohnehin speichert) –
- * der Bot gibt ihn NUR aus, wenn er den Zielkanal live als altersbeschränkt bestätigt; sonst bleibt es „🔞 ***“.
+ * 🔞 Klartext nach Discord: „detail“ nur bei 18+-Vorgängen, deren Einzelheiten nachweislich nur Schalter, Zahlen, Codes oder Schlüssel-Namen sind
+ * (Prüfung 2026-12-20). Alle anderen 18+-Vorgänge (manuelle Vergabe/Entzug von Verified 18+ bzw. 18++ mit Nachweis-Notiz, Ausweis-Prüfung,
+ * Antworten auf Anträge, Vorlagen-Meldungen mit Melder-ID, über audit() als 18+ erkannte Einträge, künftige Aufrufer …) gehen ohne „detail“
+ * hinaus – fail closed: Neues kommt erst nach Prüfung auf diese Liste.
+ */
+const LOG_NSFW_DETAIL_OK = ['Ghost18: ', '18+-Auszeit: ', 'Telegram 18+: ', 'Regeln 18+: ', '🔞 GhostStrip Chat: ', 'GhostBot Telegram: '];
+function log_nsfw_detail_ok(string $action): bool {
+    foreach (LOG_NSFW_DETAIL_OK as $p) if (strncmp($action, $p, strlen($p)) === 0) return true;
+    return false;
+}
+
+/**
+ * Eintrag für Discord (nie IPs). 🔞: standardmäßig nur „🔞 ***“; zusätzlich der „klartext“-Teil (Aktion, wer, Ziel, Ergebnis; „detail“ nur nach
+ * LOG_NSFW_DETAIL_OK) – der Bot gibt ihn NUR aus, wenn er den Zielkanal live als altersbeschränkt bestätigt und 18+ nicht abgeschaltet ist; sonst „🔞 ***“.
  */
 function log_discord_entry(array $row): array {
-    if (!empty($row['nsfw'])) return ['ts' => (int)$row['ts'], 'area' => 'nsfw', 'action' => '🔞 ***', 'actor' => '', 'target' => '', 'result' => '', 'level' => (string)$row['level'], 'detail' => '',
-        'klartext' => ['area' => 'nsfw', 'area_label' => LOG_AREAS['nsfw'][1] ?? 'nsfw', 'action' => mb_substr((string)$row['action'], 0, 120), 'actor' => (string)$row['actor'], 'target' => (string)$row['target'],
-                       'result' => (string)$row['result'], 'detail' => mb_substr((string)$row['detail'], 0, 300)]];
+    if (!empty($row['nsfw'])) {
+        $act = (string)$row['action'];
+        return ['ts' => (int)$row['ts'], 'area' => 'nsfw', 'action' => '🔞 ***', 'actor' => '', 'target' => '', 'result' => '', 'level' => (string)$row['level'], 'detail' => '',
+            'klartext' => ['area' => 'nsfw', 'area_label' => LOG_AREAS['nsfw'][1] ?? 'nsfw', 'action' => mb_substr($act, 0, 120), 'actor' => mb_substr((string)$row['actor'], 0, 60),
+                           'target' => mb_substr((string)$row['target'], 0, 160), 'result' => (string)$row['result'],
+                           'detail' => log_nsfw_detail_ok($act) ? mb_substr((string)$row['detail'], 0, 300) : '']];
+    }
     return ['ts' => (int)$row['ts'], 'area' => (string)$row['area'], 'area_label' => LOG_AREAS[$row['area']][1] ?? $row['area'], 'action' => (string)$row['action'], 'actor' => (string)$row['actor'],
             'target' => (string)$row['target'], 'result' => (string)$row['result'], 'level' => (string)$row['level'], 'detail' => mb_substr((string)$row['detail'], 0, 300)];
+}
+
+/** Not-Aus der Webseite – frisch aus der Datenbank (setting() ist je Anfrage zwischengespeichert; ein langer Lauf sähe ihn sonst nicht). Im Zweifel: an. */
+function log_panic_now(): bool {
+    try {
+        $st = site_db()->prepare('SELECT value FROM settings WHERE key = ?');
+        $st->execute(['discord_nsfw_off']);
+        $v = $st->fetchColumn(); $st->closeCursor();
+        return $v === '1';
+    } catch (Throwable $e) { return true; }
+}
+/** Offene 18+-Einträge der Warteschlange verwerfen (Not-Aus, 18+-Kanal geändert/geleert) → Anzahl; $keepChannel ≠ '' behält die für diesen Kanal */
+function log_drop_nsfw(string $why, string $keepChannel = ''): int {
+    try {
+        $sql = 'UPDATE log_outbox SET sent = -1, err = ? WHERE sent = 0 AND nsfw = 1';
+        $p = [mb_substr($why, 0, 200)];
+        if ($keepChannel !== '') { $sql .= ' AND channel <> ?'; $p[] = $keepChannel; }
+        $st = site_db()->prepare($sql); $st->execute($p);
+        return $st->rowCount();
+    } catch (Throwable $e) { return 0; }
 }
 
 /** Fällige Einträge senden (Aufgabe „logs“). Für Tests: $send = function (array $data): void – sonst botlink_call('log', …). */
 function log_send_due(int $limit = 200, ?callable $send = null): string {
     $db = site_db(); $now = time();
+    // 🔞 Not-Aus: alle offenen 18+-Einträge verwerfen (auch noch nicht fällige) – nie, auch später nicht, senden.
+    // 18+-Kanal geändert oder geleert: Einträge für den alten Kanal verwerfen (nie in einen abgewählten Kanal).
+    $n18 = log_discord_conf()['nsfw_channel'];
+    $panic = log_panic_now();
+    if ($panic) log_drop_nsfw('Not-Aus');
+    else log_drop_nsfw('18+-Kanal geändert', $n18);   // leer → alle offenen 18+-Einträge
     $st = $db->prepare('SELECT * FROM log_outbox WHERE sent = 0 AND due <= ? AND next_try <= ? ORDER BY id LIMIT ' . max(1, min(1000, $limit)));
     $st->execute([$now, $now]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -355,10 +404,7 @@ function log_send_due(int $limit = 200, ?callable $send = null): string {
         $send = function (array $d) { botlink_call('log', $d); };
     }
     $groups = [];
-    $panic = setting('discord_nsfw_off', '') === '1';
-    foreach ($rows as $k => $r) if ($panic && (int)$r['nsfw']) {   // Not-Aus: 18+-Einträge werden nie (auch später nicht) gesendet
-        $db->prepare('UPDATE log_outbox SET sent = -1, err = ? WHERE id = ?')->execute(['Not-Aus', (int)$r['id']]); unset($rows[$k]);
-    }
+    foreach ($rows as $k => $r) if ((int)$r['nsfw'] && ($panic || $n18 === '' || (string)$r['channel'] !== $n18)) unset($rows[$k]);
     foreach ($rows as $r) $groups[$r['stream'] . '|' . $r['channel'] . '|' . (int)$r['digest'] . '|' . (int)$r['nsfw']][] = $r;
     $ok = 0; $bad = 0;
     foreach ($groups as $g) {
@@ -368,10 +414,11 @@ function log_send_due(int $limit = 200, ?callable $send = null): string {
             $entries = [];
             foreach ($chunk as $q) {
                 $e = $db->prepare('SELECT * FROM ' . $table . ' WHERE id = ?'); $e->execute([(int)$q['entry_id']]);
-                if ($row = $e->fetch(PDO::FETCH_ASSOC)) $entries[] = log_discord_entry($row);
+                if ($row = $e->fetch(PDO::FETCH_ASSOC)) { $x = log_discord_entry($row); if (!(int)$first['nsfw']) unset($x['klartext']); $entries[] = $x; }   // Klartext nie in normale Ströme
             }
             $ids = array_map(fn($q) => (int)$q['id'], $chunk);
             $in = implode(',', $ids);
+            if ((int)$first['nsfw'] && log_panic_now()) { log_drop_nsfw('Not-Aus'); continue; }   // Not-Aus während des Laufs
             try {
                 if ($entries) $send(['stream' => (string)$first['stream'], 'channel' => (string)$first['channel'], 'nsfw' => (bool)$first['nsfw'], 'digest' => (int)$first['digest'] > 0, 'entries' => $entries]);
                 $db->exec('UPDATE log_outbox SET sent = ' . $now . ", err = '' WHERE id IN (" . $in . ')');
