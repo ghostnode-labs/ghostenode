@@ -196,8 +196,9 @@ function roles_pseudo_save(array $actor, string $key, array $in): string {
     if ($name === '' || mb_strlen($name) > 40) throw new InvalidArgumentException('Name: 1–40 Zeichen.');
     if (!preg_match('/^#[0-9a-fA-F]{6}$/', $col)) throw new InvalidArgumentException('Farbe: Hex-Wert wie #f3c262.');
     if (mb_strlen($ic) > 8 || preg_match('/[<>"\'&]/', $ic)) throw new InvalidArgumentException('Symbol: höchstens ein kurzes Emoji.');
-    set_setting('rank_' . $key . '_name', $name); set_setting('rank_' . $key . '_color', strtolower($col)); set_setting('rank_' . $key . '_icon', $ic);
-    audit('Rang-Optik geändert', ROLE_PSEUDO[$key][0] . ' → ' . $name . ' ' . strtolower($col), 'info', $actor);
+    [$col] = roles_color_fix(strtolower($col));   // lesbar auf dunkel (≥ 4.5:1) wie normale Rollenfarben
+    set_setting('rank_' . $key . '_name', $name); set_setting('rank_' . $key . '_color', $col); set_setting('rank_' . $key . '_icon', $ic);
+    audit('Rang-Optik geändert', ROLE_PSEUDO[$key][0] . ' → ' . $name . ' ' . $col, 'info', $actor);
     return 'Rang „' . $name . '“ gespeichert (nur Optik).';
 }
 /** Rechte/Mitglieder der festen Ränge: immer abgelehnt (Besitzerin: „alles“; RootAdmin: Server-Liste) */

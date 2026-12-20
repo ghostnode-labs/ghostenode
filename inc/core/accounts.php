@@ -47,15 +47,18 @@ function acc_reg_auto_perms(): array {
 }
 /** wirksamer Modus: Admin-Einstellung ODER (Gast hat einen Konto-Dienst) → „offen“ */
 function acc_reg_mode(): string { return acc_reg_auto_perms() ? 'open' : acc_reg_mode_set(); }
-function acc_reg_role(): ?array {
+/** Rolle für neue Konten; $auto = false: nur die Einstellung des Admins (ohne Gast-Automatik, z. B. für Discord) */
+function acc_reg_role(bool $auto = true): ?array {
     $id = (int)setting('reg_role', '0');
-    if ($id <= 0 && acc_reg_auto_perms() && function_exists('roles_default_id')) $id = roles_default_id();   // Automatik ohne eigene Registrierungs-Rolle: Standardrolle (gleiche Schutzprüfung unten)
+    if ($id <= 0 && $auto && acc_reg_auto_perms() && function_exists('roles_default_id')) $id = roles_default_id();   // Automatik ohne eigene Registrierungs-Rolle: Standardrolle (gleiche Schutzprüfung unten)
     if ($id <= 0) return null;
     $st = site_db()->prepare('SELECT * FROM roles WHERE id = ?'); $st->execute([$id]);
     $r = $st->fetch();
     return $r && !(int)$r['is_system'] && role_kind($r) === 'normal' && !array_intersect(role_permissions((int)$r['id']), roles_restricted_grant_perms()) ? $r : null;   // nie automatisch Administrator, nie automatisch 🔞 Darkroom, nie „Gast“/Trenner/Farbrolle
 }
 function acc_open(): bool { return acc_reg_mode() === 'open' && acc_reg_role() !== null; }
+/** Konto über Discord anlegen? Nur nach der Einstellung des Admins – die Gast-Automatik öffnet ausschließlich E-Mail/Passwort (Discord = US-Anbieter, bleibt bewusst zuschaltbar) */
+function acc_open_discord(): bool { return acc_reg_mode_set() === 'open' && acc_reg_role(false) !== null; }
 
 // ---------- Discord-OAuth ----------
 function acc_discord_client_id(): string { $v = (string)getenv('GN_DISCORD_CLIENT_ID'); return preg_match('/^\d{15,22}$/', $v) ? $v : (preg_match('/^\d{15,22}$/', setting('dlogin_client_id', '')) ? setting('dlogin_client_id', '') : ''); }
@@ -182,8 +185,8 @@ function acc_free_username(string $want): string {
 /** Konto über Discord anlegen (nur bei offener Registrierung) */
 function acc_create_from_discord(array $me): array {
     acc_schema();
-    $role = acc_reg_role();
-    if (acc_reg_mode() !== 'open' || !$role) throw new InvalidArgumentException('Neue Konten sind gerade nur mit Einladung möglich.');
+    $role = acc_reg_role(false);
+    if (!acc_open_discord() || !$role) throw new InvalidArgumentException('Neue Konten sind gerade nur mit Einladung möglich.');
     $user = acc_free_username((string)($me['username'] ?? 'discord'));
     $id = auth_create($user, bin2hex(random_bytes(24)), (int)$role['id'], acc_discord_label($me));
     $email = !empty($me['verified']) && filter_var((string)($me['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? mb_substr((string)$me['email'], 0, 190) : '';
