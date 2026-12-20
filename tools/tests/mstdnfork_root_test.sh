@@ -77,6 +77,11 @@ mstdn_dc() {
     case "$*" in
         "ps --status running --services") printf 'db\nredis\nweb\nstreaming\nsidekiq\n' ;;
         *"exec -T db psql"*to_regclass*) echo t ;;
+        *GNTOR=*) cat "$T/tor_reply" 2>/dev/null ;;
+        *GNPING=*) echo "GNPING=${PING_RESULT:-ok}" ;;
+        *GNLINK=*) if [[ "$*" == *GN_STEP=check* ]]; then echo "GNLINK=mail:gleich"; else cat "$T/link_reply" 2>/dev/null; fi ;;
+        *pg_dump*) echo "PGDUMP-DATA" ;;
+        *pg_restore*) cat >/dev/null; return "${RESTORE_RC:-0}" ;;
         *"db:migrate"*) [ -e "$T/migrate_fail" ] && return 1; [ -e "$T/post_fail" ] && [[ "$*" != *SKIP_POST_DEPLOYMENT* ]] && return 1 ;;
         *GN_SECTION=*) echo "GNSTRIP=${STRIP_RESULT:-same}" ;;
         *GN_MODE=*) echo "GNCSS=same" ;;
@@ -86,6 +91,8 @@ mstdn_dc() {
 curl() {   # Health: mit HEALTH_BAD=1 ist der GhostNode-Build „krank“ (die offiziellen Abbilder gesund)
     echo "CURL $*" >> "$DC_LOG"
     if [ "${HEALTH_BAD:-0}" = 1 ] && grep -q 'image: ghostnode/' "$MSTDN_COMPOSE_DIR/docker-compose.yml"; then echo "Bad Gateway"; return 0; fi
+    if [ -n "${HEALTH_BAD_TAG:-}" ] && grep -q "gn-${HEALTH_BAD_TAG:0:12}" "$MSTDN_COMPOSE_DIR/docker-compose.yml"; then echo "Bad Gateway"; return 0; fi
+    if [[ "$*" == */actor* ]]; then [ -e "$T/actor_bad" ] && echo '{}' || echo '{"id":"x","inbox":"x/inbox","publicKey":{"id":"k"}}'; return 0; fi
     echo OK
 }
 DISK_FREE_MB=40000
@@ -410,6 +417,8 @@ is "$(mstdn_env_get GHOSTNODE_ONE_CLICK_SSO)" "false" "ohne eingerichtetes SSO: 
 ! grep -q '^OMNIAUTH_ONLY=' "$MSTDN_ENV"; t $(( $? == 0 )) "Direkt-Anmeldung setzt nie OMNIAUTH_ONLY (Passwort-Notzugang bleibt)"
 grep -q 'mstdn_one_click_env || true' <<<"$(root_func mstdn_sso)"; t $(( $? == 0 )) "SSO-Einrichtung schreibt die Direkt-Anmeldung"
 grep -q 'mstdn_one_click_env && mstdn_gn_on' <<<"$(root_func mstdn_sso_cmd)"; t $(( $? == 0 )) "sso an|aus: Schalter + Neustart im Fork-Modus"
+
+. "$HERE/lib/mstdnr8_section.sh"
 
 echo "mstdnfork_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

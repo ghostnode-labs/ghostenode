@@ -211,16 +211,39 @@ function mstdn_settings_save(array $in, array $u): string {
     set_setting('mstdn_ip_days', (string)$days);
     set_setting('mstdn_iftas_on', !empty($in['mstdn_iftas_on']) ? '1' : '0');
     set_setting('mstdn_iftas_url', $url);
+    if (!empty($in['mstdn_autoup_form'])) mstdn_autoup_set(!empty($in['mstdn_autoup_on']), $u);   // R8: Marke im Formular, damit andere Aufrufer den Schalter nie versehentlich ausschalten
     audit('Mastodon: Einstellungen', 'IP-Sperre ' . $days . ' Tage · Sperrliste ' . (!empty($in['mstdn_iftas_on']) ? 'an' : 'aus') . ' · Quelle ' . preg_replace('#^https://([^/]+).*#', '$1', $url), 'security', $u);
     return 'Mastodon-Einstellungen gespeichert.';
 }
 /** Konfiguration für das Root-Script */
 function mstdn_iftas_config(): array { return ['on' => mstdn_iftas_on(), 'url' => mstdn_iftas_url()]; }
 
+// ---------------------------------------------------------------- Automatische Updates des GhostNode-Forks (R8)
+/** Schalter „Automatische Updates“ (Vorgabe an). Das Root-Script (cron 03:30, ghostnode mastodon autoupdate) fragt ihn vor jedem Lauf; aus = nichts wird ausgerollt. */
+function mstdn_autoup_on(): bool { return setting('mstdn_autoup_on', '1') !== '0'; }
+function mstdn_autoup_config(): array { return ['on' => mstdn_autoup_on()]; }
+/** Ein-/Ausschalten – nur RootAdmin/Besitzerin ($u = Konto aus der Zentrale) oder das Root-Script selbst (MSTDN_ROOT, Befehl ghostnode mastodon autoupdate an|aus); jede Änderung im Protokoll */
+function mstdn_autoup_set(bool $on, $u, string $via = 'Zentrale'): bool {
+    if ($u !== MSTDN_ROOT && (!is_array($u) || !function_exists('roles_is_superuser') || !roles_is_superuser($u)))
+        throw new InvalidArgumentException('Nur RootAdmins können die automatischen Updates ein- oder ausschalten.');
+    $was = mstdn_autoup_on();
+    set_setting('mstdn_autoup_on', $on ? '1' : '0');
+    if ($was !== $on) audit('Mastodon: Automatische Updates', ($on ? 'an' : 'aus') . ' (' . $via . ')', 'security', $u);
+    return $was !== $on;
+}
+/** Letzter Lauf aus dem Stand des Root-Scripts (status.json → mastodon): Kurzwerte → deutscher Text */
+function mstdn_autoup_last_text(array $m): string {
+    $names = ['ok' => 'aktualisiert', 'zurueckgerollt' => 'fehlgeschlagen, zurückgenommen', 'abgebrochen' => 'abgebrochen, nichts verändert', 'kritisch' => 'EINGRIFF NÖTIG'];
+    $r = (string)($m['autoup_last'] ?? '');
+    if (!isset($names[$r])) return 'noch kein Update ausgeführt';
+    $at = (int)($m['autoup_last_at'] ?? 0);
+    return $names[$r] . ($at > 0 ? ' (' . date('d.m.Y H:i', $at) . ')' : '');
+}
+
 // ---------------------------------------------------------------- Protokoll vom Root-Script
 /** {"events":[{"a":"roles|iftas|suspend|unsuspend","d":"Text"}]} → Audit-Log (nur kurze, harmlose Texte) */
 function mstdn_log(array $r): int {
-    $names = ['roles' => 'Mastodon: Rollen-Abgleich', 'iftas' => 'Mastodon: Sperrliste (IFTAS)', 'suspend' => 'Mastodon: Konto gesperrt', 'unsuspend' => 'Mastodon: Konto freigegeben'];
+    $names = ['autoup' => 'Mastodon: Automatisches Update', 'roles' => 'Mastodon: Rollen-Abgleich', 'iftas' => 'Mastodon: Sperrliste (IFTAS)', 'suspend' => 'Mastodon: Konto gesperrt', 'unsuspend' => 'Mastodon: Konto freigegeben'];
     $n = 0;
     foreach (array_slice((array)($r['events'] ?? []), 0, 50) as $e) {
         if (!is_array($e) || !isset($names[$e['a'] ?? ''])) continue;
