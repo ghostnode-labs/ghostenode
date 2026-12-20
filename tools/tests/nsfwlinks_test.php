@@ -99,5 +99,55 @@ $r1 = $seesNsfw($V); $r2 = $seesNsfw(null); t($r1['hub'] && !$r2['hubLeak'] && !
 $_GET = ['q' => 'TREFFERXY']; $as(null);
 $src = file_get_contents(__DIR__ . '/../../search.php'); t(str_contains($src, 'nsfw_visible($l'), 'Suche prüft jeden Hub-Link mit nsfw_visible');
 
+// 11) 🔞-Kategorie per Emoji gilt als NSFW (fail closed)
+t(is_nsfw_link([], '🔞 Nachtleben') && !is_nsfw_link([], 'Normal'), 'Kategorie mit 🔞 gilt als NSFW');
+
+// 12) Bearbeiten ohne Tor: Redakteur kann versteckte NSFW-Links/-Kategorien weder löschen, umbenennen, verschieben noch über Meldungen erraten.
+//     hub_handle_post endet mit exit → im Kindprozess (pcntl_fork); das Kind beendet sich hart, damit die geteilte DB-Verbindung offen bleibt.
+$hubFile = 'page_' . $slug;
+$hubPost = function (int $uid, array $post) use ($as, $hubFile, $slug, $db): string {
+    $as($uid);
+    $max = (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM audit_log')->fetchColumn();
+    $pid = pcntl_fork();
+    if ($pid === 0) {
+        register_shutdown_function(function () { posix_kill(posix_getpid(), SIGKILL); });
+        $_SERVER['REQUEST_METHOD'] = 'POST'; $_SERVER['HTTP_ORIGIN'] = 'https://site.test'; $_POST = $post + ['_csrf' => csrf_token()];
+        ob_start();
+        hub_handle_post($hubFile, hub_load($hubFile, []), 'page.php?p=' . $slug);
+        exit;
+    }
+    pcntl_waitpid($pid, $st);
+    $q = $db->prepare('SELECT action, detail FROM audit_log WHERE id > ? ORDER BY id');
+    $q->execute([$max]);
+    return implode("\n", array_map(fn($r) => $r['action'] . ' ' . $r['detail'], $q->fetchAll(PDO::FETCH_ASSOC)));
+};
+if (function_exists('pcntl_fork') && function_exists('posix_kill')) {
+    $before = hub_load($hubFile, []);
+    $log = $hubPost($E, ['hub_action' => 'delete_link', 'orig_category' => 'Normal', 'orig_index' => '1']);
+    t(str_contains($log, 'Link-Hub geändert') && !str_contains($log, 'NSFWTREFFERXY') && hub_load($hubFile, []) === $before, 'Redakteur ohne Tor: versteckten NSFW-Link nicht löschbar, Titel nicht in Meldung/Protokoll');
+    $log = $hubPost($E, ['hub_action' => 'delete_category', 'name' => 'Adult 18+']);
+    t(hub_load($hubFile, []) === $before && !str_contains($log, 'Adult 18+'), 'Redakteur ohne Tor: NSFW-Kategorie nicht löschbar');
+    $hubPost($E, ['hub_action' => 'rename_category', 'old_name' => 'Adult 18+', 'name' => 'Harmlos']);
+    $hubPost($E, ['hub_action' => 'rename_category', 'old_name' => 'Normal', 'name' => 'Adult 18+']);
+    $hubPost($E, ['hub_action' => 'move_category', 'name' => 'Normal', 'direction' => 'down']);
+    t(hub_load($hubFile, []) === $before, 'Redakteur ohne Tor: NSFW-Kategorie weder umbenennen noch als Ziel nutzen; Verschieben überspringt sie');
+    $hubPost($E, ['hub_action' => 'edit_link', 'orig_category' => 'Normal', 'orig_index' => '1', 'title' => 'Überschrieben', 'url' => 'https://neu.example/x', 'category' => 'Normal']);
+    t(hub_load($hubFile, []) === $before, 'Redakteur ohne Tor: versteckten NSFW-Link nicht bearbeitbar');
+    $hubPost($E, ['hub_action' => 'add_link', 'title' => 'Doppelt', 'url' => 'https://nsfw.example/c', 'category' => 'Normal']);
+    $hubPost($E, ['hub_action' => 'add_link', 'title' => 'Neu', 'url' => 'https://neu.example/y', 'category' => 'Adult 18+']);
+    t(hub_load($hubFile, []) === $before, 'Redakteur ohne Tor: Doppel-Adresse eines versteckten Links und NSFW-Kategorie als Ziel abgelehnt');
+    $log = $hubPost($E, ['hub_action' => 'delete_link', 'orig_category' => 'Normal', 'orig_index' => '0']);
+    t(str_contains($log, 'SFWTREFFERXY') && count(hub_load($hubFile, [])['Normal']) === 1, 'Gegenprobe: sichtbaren Link löschen geht (Kindprozess-Aufbau trägt)');
+    save_json(hub_data_file($hubFile), $before);
+} else t(false, 'pcntl/posix fehlen – Bearbeiten-Tests nicht ausführbar');
+$src = (string)file_get_contents(__DIR__ . '/../../inc/modules/hub.php');
+t(str_contains($src, "\$hidden(\$dupe) ? 'Diesen Link gibt es schon.'"), 'Doppel-Meldung nennt versteckte Kategorie nicht');
+
+// 13) Link-Check-Zahlen ohne versteckte NSFW-Links
+require_once __DIR__ . '/../../inc/modules/linkcheck.php';
+$rep = ['checked_at' => time(), 'results' => ['https://nsfw.example/b' => ['status' => 'dead', 'code' => 0], 'https://sfw.example/a' => ['status' => 'broken', 'code' => 404]]];
+$as(null); $g = linkcheck_bad_count($rep); $as($V); $v = linkcheck_bad_count($rep);
+t($g === 1 && $v === 2, 'Link-Check: kaputte NSFW-Links zählen nur hinter dem Tor (Gast 1, Verified 2)');
+
 echo "\n$n Tests, $fails Fehler (" . (db_is_mysql() ? 'MySQL' : 'SQLite') . ")\n";
 exit($fails ? 1 : 0);

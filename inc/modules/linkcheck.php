@@ -5,6 +5,7 @@
  * und werden von den Hub-Seiten als kleine Warnhinweise angezeigt.
  */
 require_once __DIR__ . '/../core/common.php';
+require_once __DIR__ . '/../core/auth.php';   // is_nsfw_link / nsfw_visible
 
 const LINKCHECK_CACHE = DATA_DIR . '/cache/linkcheck_cache.json';
 
@@ -37,8 +38,7 @@ function collect_hub_links(): array {
                 $links[$item['url']]['title'] = $item['title'];
                 $links[$item['url']]['category'] = $category;
                 $links[$item['url']]['hubs'][] = $file;
-                $links[$item['url']]['nsfw'] = !empty($links[$item['url']]['nsfw']) || !empty($item['nsfw'])
-                    || (bool)preg_match('/\b(nsfw|adult)\b|18\+/i', $category);
+                $links[$item['url']]['nsfw'] = !empty($links[$item['url']]['nsfw']) || is_nsfw_link((array)$item, (string)$category);
             }
         }
     }
@@ -52,7 +52,7 @@ function collect_hub_links(): array {
                     $links[$item['url']]['title'] = $item['title'];
                     $links[$item['url']]['category'] = $category;
                     $links[$item['url']]['hubs'][] = $p['title'];
-                    $links[$item['url']]['nsfw'] = !empty($links[$item['url']]['nsfw']) || !empty($item['nsfw']) || (bool)preg_match('/\b(nsfw|adult)\b|18\+/i', $category);
+                    $links[$item['url']]['nsfw'] = !empty($links[$item['url']]['nsfw']) || is_nsfw_link((array)$item, (string)$category);
                 }
             }
         }
@@ -177,6 +177,24 @@ function linkcheck_step(): array {
 
 function load_linkcheck(): array {
     return load_json(LINKCHECK_CACHE, ['checked_at' => 0, 'results' => []]);
+}
+
+/**
+ * 🔞 Adressen der NSFW-Links, die die aktuelle Person NICHT sehen darf (18+-Tor, nsfw_visible) – für Zahlen/Fortschritt (kaputte Links,
+ * Link-Anzahl, gerade geprüfter Host), damit dort kein Hinweis auf versteckte 18+-Links steht. Fehler → alle NSFW-Adressen (fail closed).
+ */
+function linkcheck_hidden_urls(?array $links = null): array {
+    if (nsfw_visible(['nsfw' => true])) return [];   // einmal je Aufruf (das Tor hängt nur an der Person, nicht am Link)
+    $out = [];
+    foreach ($links ?? collect_hub_links() as $url => $info) if (!empty($info['nsfw'])) $out[$url] = true;
+    return $out;
+}
+/** Anzahl kaputter Links (tot/Fehler) im letzten Bericht – ohne die für diese Person versteckten NSFW-Links */
+function linkcheck_bad_count(?array $report = null): int {
+    $report ??= load_linkcheck();
+    $bad = [];
+    foreach ((array)($report['results'] ?? []) as $url => $r) if (in_array($r['status'] ?? '', ['dead', 'broken'], true)) $bad[$url] = true;
+    return $bad ? count(array_diff_key($bad, linkcheck_hidden_urls())) : 0;
 }
 
 /** Kleiner Warnhinweis für eine Hub-Karte (leer, wenn alles ok oder ungeprüft). */

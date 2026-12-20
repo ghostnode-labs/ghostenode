@@ -1257,8 +1257,9 @@ if ($mode === 'panel') {
             'locked' => (int)$db->query('SELECT COUNT(*) FROM login_attempts WHERE count >= ' . AUTH_MAX_FAILS . ' AND last > ' . (time() - AUTH_LOCK_SECONDS))->fetchColumn(),
         ];
         $links = collect_hub_links();
+        $links = array_diff_key($links, linkcheck_hidden_urls($links));   // 🔞 versteckte NSFW-Links (ohne 18+-Tor) nicht mitzählen
         $lc = load_linkcheck();
-        $lc_bad = count(array_filter($lc['results'], function ($r) { return in_array($r['status'], ['dead', 'broken'], true); }));
+        $lc_bad = linkcheck_bad_count($lc);
         try {
             require_once __DIR__ . '/inc/modules/calendar.php';
             $cal_events = (int)cal_db()->query('SELECT COUNT(*) FROM events')->fetchColumn();

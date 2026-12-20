@@ -47,7 +47,7 @@ if (!function_exists('aq_items')) {
             try {
                 require_once APP_ROOT . '/inc/modules/linkcheck.php';
                 $r = load_linkcheck();
-                $bad = count(array_filter((array)$r['results'], fn($x) => in_array($x['status'] ?? '', ['dead', 'broken'], true)));
+                $bad = linkcheck_bad_count($r);   // 🔞 ohne versteckte NSFW-Links
                 if ($r['checked_at']) $out[] = [$bad ? 'warn' : 'ok', '🔗', $bad ? $bad . ' kaputte Links in den Hubs' : 'Alle Hub-Links erreichbar', 'linkcheck.php'];
             } catch (Throwable $e) { /* egal */ }
         }

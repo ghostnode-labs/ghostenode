@@ -628,16 +628,16 @@ function guard_post(?string $permission = null): void {
 
 // ---------- NSFW ----------
 
-/** Gilt ein Link als NSFW? (Markierung am Link oder Kategorie-Name mit NSFW/Adult/18+) */
+/** Gilt ein Link als NSFW? (Markierung am Link oder Kategorie-Name mit NSFW/Adult/18+/🔞) */
 function is_nsfw_link(array $link, string $category = ''): bool {
-    return !empty($link['nsfw']) || (bool)preg_match('/\b(nsfw|adult)\b|18\+/i', $category);
+    return !empty($link['nsfw']) || (bool)preg_match('/\b(nsfw|adult)\b|18\+|\x{1F51E}/iu', $category);
 }
 
 /**
  * Wird der Link angezeigt? NSFW-Links (Markierung/Kategorie) sieht NUR, wer das zentrale 18+-Tor besteht: angemeldet + v18_allowed() (Verified 18+,
  * eigener NSFW-Schalter, kein Ein-Klick-Privat, kein Not-Aus, 18+-Auszeit, Hebel-Stufe 1 „nur Team“; die Besitzerin zählt als Verified).
  * Der Schalter show_nsfw ist nur noch ein zusätzlicher globaler AUS-Schalter (aus → niemand sieht NSFW-Links) und macht NIE etwas für Gäste/
- * Ungeprüfte sichtbar (Besitzerin 2026-12-19, „NSFW in öffentlichen Bereichen“). Je Anfrage gemerkt. Fehler → nein (fail closed).
+ * Ungeprüfte sichtbar (Besitzerin 2026-12-19, „NSFW in öffentlichen Bereichen“). Bewusst ohne Zwischenspeicher (kein Übertrag zwischen Betrachtern). Fehler → nein (fail closed).
  */
 function nsfw_visible(array $link, string $category = ''): bool {
     if (!is_nsfw_link($link, $category)) return true;

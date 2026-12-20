@@ -19,7 +19,7 @@
  *                                                      Rolle „verified18“ (GhostChat-🔞-Räume über den Abgleich), 18+-Hilfeblöcke
  *   nx_nsfw_allowed()    inc/modules/nexusacct.php  → App-Endpunkte (nexusacct, Toy-Relay, Nexus Web, Clubs, Partner-Abfragen)
  *   g18_gate_base()      inc/modules/ghost18.php    → Ghost18 (eigener Grund „team“)
- *   nsfw_visible()       inc/core/auth.php          → NSFW-Links in Link-Hubs/Suche (Stufe 1: nur Team, sonst wie bisher)
+ *   nsfw_visible()       inc/core/auth.php          → NSFW-Links in Link-Hubs/Suche (immer v18_allowed; Stufe 1 damit nur Team)
  * Warnseite (Stufe 3): g18.php, regeln18.php, nsfw.php (Gäste + Ungeprüfte), daten18.php, strip.php, chat18.php (nur Gäste).
  * Umschalten: nur Besitzerin und RootAdmin (serverseitig, eigene 2FA-Anmeldung, eigenes Verified 18+), Protokoll mit alt → neu; Stufe 3 nur mit
  * Bestätigungshaken; danach ist die Aufgabe „roles“ (Rolle „Verified 18+“) sofort fällig. Gespeichert in der

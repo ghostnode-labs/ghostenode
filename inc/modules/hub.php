@@ -63,6 +63,9 @@ function hub_handle_post(string $hub_file, array $categories, ?string $redirect 
     $msg = '';
     $error = '';
     $action = $_POST['hub_action'];
+    // 🔞 Wer NSFW-Links nicht sieht (18+-Tor, nsfw_visible), kann sie und NSFW-Kategorien auch nicht bearbeiten, löschen, verschieben oder über
+    // Meldungen („gibt es schon in …“, „Link „…“ gelöscht“) erraten – die Antwort ist dieselbe wie bei „gibt es nicht“.
+    $hidden = fn(string $cat, array $l = []): bool => !nsfw_visible($l, $cat);
 
     switch ($action) {
         case 'add_link':
@@ -70,15 +73,15 @@ function hub_handle_post(string $hub_file, array $categories, ?string $redirect 
             [$link, $error] = hub_link_from_post();
             if (!$link) break;
             $target = hub_target_category();
-            if ($target === '') { $error = 'Bitte eine Kategorie wählen oder neu anlegen.'; break; }
+            if ($target === '' || $hidden($target)) { $error = 'Bitte eine Kategorie wählen oder neu anlegen.'; break; }
 
-            $orig_cat = $_POST['orig_category'] ?? '';
+            $orig_cat = (string)($_POST['orig_category'] ?? '');
             $orig_idx = isset($_POST['orig_index']) ? (int)$_POST['orig_index'] : -1;
-            $editing = $action === 'edit_link' && isset($categories[$orig_cat][$orig_idx]);
+            $editing = $action === 'edit_link' && isset($categories[$orig_cat][$orig_idx]) && !$hidden($orig_cat, (array)$categories[$orig_cat][$orig_idx]);
             if ($action === 'edit_link' && !$editing) { $error = 'Der Link wurde inzwischen geändert – bitte Seite neu laden.'; break; }
 
             $dupe = hub_find_url($categories, $link['url'], $editing ? [$orig_cat, $orig_idx] : null);
-            if ($dupe !== null) { $error = 'Diesen Link gibt es schon in „' . $dupe . '“.'; break; }
+            if ($dupe !== null) { $error = $hidden($dupe) ? 'Diesen Link gibt es schon.' : 'Diesen Link gibt es schon in „' . $dupe . '“.'; break; }
 
             if ($editing && $orig_cat === $target) {
                 $categories[$target][$orig_idx] = $link;          // an gleicher Stelle ersetzen
@@ -93,9 +96,9 @@ function hub_handle_post(string $hub_file, array $categories, ?string $redirect 
             break;
 
         case 'delete_link':
-            $cat = $_POST['orig_category'] ?? '';
+            $cat = (string)($_POST['orig_category'] ?? '');
             $idx = (int)($_POST['orig_index'] ?? -1);
-            if (isset($categories[$cat][$idx])) {
+            if (isset($categories[$cat][$idx]) && !$hidden($cat, (array)$categories[$cat][$idx])) {
                 $msg = 'Link „' . $categories[$cat][$idx]['title'] . '“ gelöscht.';
                 array_splice($categories[$cat], $idx, 1);
             }
@@ -104,6 +107,7 @@ function hub_handle_post(string $hub_file, array $categories, ?string $redirect 
         case 'add_category':
             $name = mb_substr(trim($_POST['name'] ?? ''), 0, 80);
             if ($name === '') { $error = 'Bitte einen Namen eingeben.'; break; }
+            if ($hidden($name)) { $error = 'Ungültiger Name.'; break; }
             if (isset($categories[$name])) { $error = 'Die Kategorie „' . $name . '“ gibt es schon.'; break; }
             $categories[$name] = [];
             $msg = 'Kategorie „' . $name . '“ angelegt – jetzt Links hinzufügen.';
@@ -112,7 +116,7 @@ function hub_handle_post(string $hub_file, array $categories, ?string $redirect 
         case 'rename_category':
             $old = $_POST['old_name'] ?? '';
             $name = mb_substr(trim($_POST['name'] ?? ''), 0, 80);
-            if ($name === '' || !isset($categories[$old])) { $error = 'Ungültiger Name.'; break; }
+            if ($name === '' || !isset($categories[$old]) || $hidden((string)$old) || $hidden($name)) { $error = 'Ungültiger Name.'; break; }
             if ($name !== $old && isset($categories[$name])) { $error = 'Die Kategorie „' . $name . '“ gibt es schon.'; break; }
             $renamed = [];
             foreach ($categories as $cat => $links) $renamed[$cat === $old ? $name : $cat] = $links;  // Reihenfolge behalten
@@ -125,8 +129,11 @@ function hub_handle_post(string $hub_file, array $categories, ?string $redirect 
             $keys = array_keys($categories);
             $pos = array_search($name, $keys, true);
             $dir = ($_POST['direction'] ?? '') === 'up' ? -1 : 1;
-            if ($pos !== false && isset($keys[$pos + $dir])) {
-                [$keys[$pos], $keys[$pos + $dir]] = [$keys[$pos + $dir], $keys[$pos]];
+            if ($pos !== false && $hidden((string)$name)) $pos = false;
+            $to = $pos === false ? false : $pos + $dir;   // unsichtbare Nachbarn (NSFW ohne Tor) überspringen
+            while ($to !== false && isset($keys[$to]) && $hidden((string)$keys[$to])) $to += $dir;
+            if ($pos !== false && isset($keys[$to])) {
+                [$keys[$pos], $keys[$to]] = [$keys[$to], $keys[$pos]];
                 $sorted = [];
                 foreach ($keys as $k) $sorted[$k] = $categories[$k];
                 $categories = $sorted;
@@ -135,7 +142,7 @@ function hub_handle_post(string $hub_file, array $categories, ?string $redirect 
 
         case 'delete_category':
             $name = $_POST['name'] ?? '';
-            if (isset($categories[$name])) {
+            if (isset($categories[$name]) && !$hidden((string)$name)) {
                 unset($categories[$name]);
                 $msg = 'Kategorie „' . $name . '“ gelöscht.';
             }

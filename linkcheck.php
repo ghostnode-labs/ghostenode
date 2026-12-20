@@ -14,7 +14,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['lc_action'])) {
             audit('Link-Check gestartet');
             echo json_encode(linkcheck_start());
         } else {
-            echo json_encode(linkcheck_step());
+            $st = linkcheck_step();
+            // 🔞 kein Host eines versteckten NSFW-Links im Fortschritt (Person ohne 18+-Tor)
+            if (($st['current'] ?? '') !== '') foreach (linkcheck_hidden_urls() as $hu => $_) if (strcasecmp((string)parse_url((string)$hu, PHP_URL_HOST), (string)$st['current']) === 0) { $st['current'] = ''; break; }
+            echo json_encode($st);
         }
     } catch (Throwable $e) {
         http_response_code(500);
@@ -47,8 +50,9 @@ $labels = [
 
 $rows = [];
 $counts = array_fill_keys(array_keys($labels), 0);
-// NSFW-Links ausblenden, wenn sie für Besucher versteckt sind
-$links = array_filter($links, function ($info) { return nsfw_visible(['nsfw' => $info['nsfw'] ?? false], $info['category']); });
+// 🔞 NSFW-Links nur hinter dem 18+-Tor (nsfw_visible), sonst weder Zeile noch Zählung
+$hiddenUrls = linkcheck_hidden_urls($links);
+$links = array_diff_key($links, $hiddenUrls);
 
 foreach ($links as $url => $info) {
     $r = $results[$url] ?? null;

@@ -141,7 +141,7 @@ function live_info(array $p): string {
             case 'linkcheck.php':
                 $r = load_linkcheck();
                 if (!$r['checked_at']) return 'noch nicht geprüft';
-                $bad = count(array_filter($r['results'], function ($x) { return in_array($x['status'], ['dead', 'broken'], true); }));
+                $bad = linkcheck_bad_count($r);   // 🔞 ohne versteckte NSFW-Links
                 return ($bad ? "⚠ $bad kaputte Links" : '✓ alle Links erreichbar') . ' · ' . date('d.m.', (int)$r['checked_at']);
             case 'calendar.php':
                 return cal_preview(can('calendar.private') || can('calendar.edit'));
@@ -158,7 +158,7 @@ function live_info(array $p): string {
                 return vrc_live_info((int)current_user()['id']);
         }
         if ($p['kind'] === 'custom') {
-            if ($p['template'] === 'links') { $n = 0; foreach (hub_load('page_' . $p['slug'], []) as $l) $n += count($l); return $n . ' Links'; }
+            if ($p['template'] === 'links') { $n = 0; foreach (hub_load('page_' . $p['slug'], []) as $c => $l) foreach ((array)$l as $x) if (is_array($x) && nsfw_visible($x, (string)$c)) $n++; return $n . ' Links'; }   // 🔞 NSFW nur hinter dem Tor mitzählen
             if ($p['template'] === 'external') return parse_url($p['url'], PHP_URL_HOST) ?: '';
             return (string)tpl_call($p['template'], 'live', page_content_normalized($p));
         }
