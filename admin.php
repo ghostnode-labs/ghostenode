@@ -1172,6 +1172,8 @@ if ($mode === 'panel') {
         $TABS['ghostchat'] = ['💬', 'GhostChat', null];
     }
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
+    // 🧩 Dienste: sichtbar mit system.manage (wie der frühere Server-Reiter) oder wenn einer der Dienst-Reiter (DNS, Datenbank, GhostBot …) sichtbar ist – die stehen nur noch dort im Menü
+    if (!isset($TABS['dienste']) && array_intersect_key(ZS_DIENST_TABS, $TABS)) $TABS['dienste'] = DST_ADMIN_TABS['dienste'];
     $tab = $_GET['tab'] ?? (can('admin.access') ? 'overview' : 'account');
     if (!isset($TABS[$tab])) $tab = 'account';
     // Pflichten zuerst: Passwort ändern bzw. Zwei-Faktor für Admins einrichten
@@ -1598,12 +1600,12 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <nav aria-label="Bereiche">
             <?php $mgmt_head = false; foreach ($nav_groups as $gid => [$gic, $gname, $keys]): ?>
                 <?php if (!$mgmt_head && !in_array($gid, ADMIN_NAV_MINE, true)): $mgmt_head = true; ?><div class="gna-super" role="presentation"><span class="gna-sec-ic" aria-hidden="true">⚙️</span><span class="gna-sec-t">Verwaltung</span></div><?php endif; ?>
-                <?php $g_open = in_array($tab, $keys, true) || ($gid === 'account' && !isset($TABS[$tab])); $g_n = count($keys) + ($gid === 'account' ? count($member_links) : 0); ?>
+                <?php $g_open = in_array($tab, $keys, true) || in_array(ADMIN_NAV_PARENT[$tab] ?? '', $keys, true) || ($gid === 'account' && !isset($TABS[$tab])); $g_n = count($keys) + ($gid === 'account' ? count($member_links) : 0); ?>
                 <div class="gna-g<?php echo $g_open ? ' open' : ''; ?>" data-g="<?php echo e($gid); ?>">
                 <button type="button" class="gna-sec gna-sec-btn" id="adg-<?php echo e($gid); ?>" data-gna-act="grp" aria-expanded="<?php echo $g_open ? 'true' : 'false'; ?>" aria-controls="adl-<?php echo e($gid); ?>" title="<?php echo e($gname); ?>"><span class="gna-sec-ic" aria-hidden="true"><?php echo $gic; ?></span><span class="gna-sec-t"><?php echo e($gname); ?></span><span class="gna-sec-n" aria-label="<?php echo $g_n; ?> Einträge"><?php echo $g_n; ?></span><i class="gna-chev" aria-hidden="true">▸</i></button>
                 <ul class="gna-grp" id="adl-<?php echo e($gid); ?>" aria-labelledby="adg-<?php echo e($gid); ?>">
                 <?php foreach ($keys as $k): [$ic, $label] = $TABS[$k]; $lk = $locked_ui && $k !== 'account'; $nb = $info['open'][$k][2] ?? 0; ?>
-                    <li><a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k ? 'active' : ''; ?><?php echo $lk ? ' locked' : ''; ?>"<?php echo $tab === $k ? ' aria-current="page"' : ''; ?><?php echo $lk ? ' aria-disabled="true" tabindex="-1"' : ''; ?> title="<?php echo e($label); ?>"><span class="ni" aria-hidden="true"><?php echo $ic; ?></span><span class="nt"><?php echo e($label); ?></span><?php if ($nb): ?><span class="gna-badge" aria-label="<?php echo (int)$nb; ?> offen"><?php echo (int)$nb; ?></span><?php endif; ?></a></li>
+                    <li><a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k || (ADMIN_NAV_PARENT[$tab] ?? '') === $k ? 'active' : ''; ?><?php echo $lk ? ' locked' : ''; ?>"<?php echo $tab === $k || (ADMIN_NAV_PARENT[$tab] ?? '') === $k ? ' aria-current="page"' : ''; ?><?php echo $lk ? ' aria-disabled="true" tabindex="-1"' : ''; ?> title="<?php echo e($label); ?>"><span class="ni" aria-hidden="true"><?php echo $ic; ?></span><span class="nt"><?php echo e($label); ?></span><?php if ($nb): ?><span class="gna-badge" aria-label="<?php echo (int)$nb; ?> offen"><?php echo (int)$nb; ?></span><?php endif; ?></a></li>
                 <?php endforeach; ?>
                 <?php if ($gid === 'account') foreach ($member_links as [$lic, $llabel, $lhref]): ?>
                     <li><a href="<?php echo e($lhref); ?>" class="gna-link<?php echo $locked_ui ? ' locked' : ''; ?>"<?php echo $locked_ui ? ' aria-disabled="true" tabindex="-1"' : ''; ?><?php echo strpos($lhref, 'https://') === 0 ? ' rel="noreferrer"' : ''; ?> title="<?php echo e($llabel); ?>"><span class="ni" aria-hidden="true"><?php echo $lic; ?></span><span class="nt"><?php echo e($llabel); ?></span><?php if (strpos($lhref, 'https://') === 0): ?><span class="gna-ext" aria-label="(eigener Dienst)">↗</span><?php endif; ?></a></li>
@@ -1618,7 +1620,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </div>
     </aside>
 
-    <main class="main gna-main" data-nxm-c4="840">
+    <main class="main gna-main" data-nxm-c4="760">
         <header class="topbar gna-top">
             <button type="button" class="gna-ibtn gna-menu-btn" data-gna-act="nav" aria-controls="adSide" aria-expanded="false" title="Bereiche der Zentrale"><span aria-hidden="true">▦</span> <span>Bereiche</span></button>
             <div class="gna-title">
@@ -1646,6 +1648,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php if ($flash_err): ?><div class="flash err"><?php echo e($flash_err); ?></div><?php endif; ?>
         <?php if ($settings['maintenance']): ?><div class="flash warn">🛠️ Wartungsmodus ist aktiv – Besucher sehen nur den Wartungshinweis. <?php if (can('system.manage')): ?><a href="admin.php?tab=system">Ausschalten</a><?php endif; ?></div><?php endif; ?>
 
+<?php if (isset(ZS_DIENST_TABS[$tab])) echo zs_submenu_html(zs_dienst_items($me), $tab); ?>
 <?php if ($tab === 'overview'): $open_tabs = $info['open'] ?? []; $open_first = array_key_first($open_tabs); ?>
         <div class="gna-grid nx-masonry">
             <a class="kpi sz-s" href="<?php echo isset($TABS['users']) ? 'admin.php?tab=users' : '#'; ?>"><span class="k">Benutzer</span><span class="v" data-count="<?php echo $stats['users']; ?>">0</span><span class="s"><?php echo $stats['users_all'] - $stats['users']; ?> deaktiviert · <?php echo count($roles); ?> Rollen</span><i aria-hidden="true">👥</i></a>

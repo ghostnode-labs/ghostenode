@@ -52,7 +52,7 @@ t(ghostbot_commands($tmp . '/fehlt.json') === [], 'fehlende Datei → leere List
 // ---------- Seitenregister / Menü ----------
 t(isset(PAGE_DEFAULTS['ghostbot.php']) && PAGE_DEFAULTS['ghostbot.php'][4] === 'public' && is_file($root . '/ghostbot.php'), 'Seitenregister: ghostbot.php öffentlich');
 t(in_array('ghostbot.php', SITENAV_GROUPS['community'][3], true) && isset(SITENAV_SHORT['ghostbot.php']), 'Menü: unter „Community“ mit Kurztext');
-t(in_array('ghostbot', ADMIN_NAV_GROUPS['server'][2], true), 'Zentrale: Reiter in „System“');
+t(!in_array('ghostbot', ADMIN_NAV_GROUPS['server'][2], true) && (ADMIN_NAV_PARENT['ghostbot'] ?? '') === 'dienste', 'Zentrale: GhostBot im Untermenü von „Dienste“');
 t(is_file($root . '/assets/i18n/site-ghostbot.tsv') && str_contains((string)file_get_contents($root . '/assets/js/site-dict.js'), 'GhostBot-Plattformen'), 'i18n: eigene TSV gebaut');
 
 // ---------- Erlaubt-Liste (Modul, mit Recht über HTTP weiter unten; hier ohne angemeldete Person → abgelehnt) ----------

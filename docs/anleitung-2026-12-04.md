@@ -198,7 +198,7 @@ Er geht automatisch wieder an, sobald ein offizieller Reddit-Zugang eingetragen 
 - **Gebannte Person:** sieht auf `bann.php` Grund und Ende und kann einmal Einspruch einlegen.
 - **Hängende Aufträge** (z. B. ein Mastodon-Konto, das du schon von Hand gesperrt hast) stehen als „manuell nötig“ mit dem Knopf „Erneut versuchen“.
 
-**Logs (Zentrale → System & Sicherheit):**
+**Logs (Zentrale → Sicherheit & Protokolle):**
 - **📋 Ereignis-Log:** System, Dienste, Sicherheit, mit Filtern.
 - **🧾 Audit-Log:** Wer hat was in der Verwaltung getan. Einträge lassen sich nicht ändern, jede Änderung würde auffallen.
 - **📣 Logs → Discord:** je Log und Bereich einen Kanal, eine Mindest-Stufe und „sofort“ oder „gesammelt“ einstellen.
@@ -230,7 +230,7 @@ Er geht automatisch wieder an, sobald ein offizieller Reddit-Zugang eingetragen 
    `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
 2. Claude Bescheid sagen. Der Build wird neu gestartet und das Zertifikat geprüft (muss mit `14b6f326…` beginnen, wie VRC Nexus).
 3. Danach Gerät koppeln:
-   - **Zentrale → System & Sicherheit → 📱 Admin-Geräte → Gerät hinzufügen.** Nur RootAdmins, Passwort und 2FA werden erneut abgefragt.
+   - **Zentrale → Sicherheit & Protokolle → 📱 Admin-Geräte → Gerät hinzufügen.** Nur RootAdmins, Passwort und 2FA werden erneut abgefragt.
      Es erscheinen ein Einmal-Code und ein QR-Code, 10 Minuten gültig.
    - oder auf dem Server: `ghostnode admin-geraet neu` (auch `liste` und `sperren`).
    - In der App den QR-Code scannen oder den Code eintippen.

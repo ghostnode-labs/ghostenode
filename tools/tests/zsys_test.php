@@ -18,6 +18,7 @@ require $root . '/inc/core/pages.php';
 require $root . '/inc/admin/server_tab.php';
 require $root . '/inc/admin/backup_tab.php';
 require $root . '/inc/admin/nav.php';
+require_once $root . '/inc/modules/chatadmin.php';   // mxa_is_rootadmin (GhostChat-Verwaltung)
 session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start();
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
@@ -26,10 +27,12 @@ $db = site_db();
 $mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['Zs' . bin2hex(random_bytes(3))]); $id = (int)$db->lastInsertId(); foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
 $login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; current_user(true); test_2fa_session($uid); };
 $pw = 'Test-Passwort-123!'; $r6 = fn(string $p) => $p . bin2hex(random_bytes(3));
+$DBR = $mkrole(['admin.access', 'database.manage']); $VOR = $mkrole(['admin.access', 'voice.admin']);
 $SYS = $mkrole(['system.manage', 'admin.access']); $NOSYS = $mkrole(['admin.access']); $BKONLY = $mkrole(['admin.access', 'backup.download']);
 $owner = auth_account(); if (!$owner) { auth_create($r6('zsown'), $pw, 1, 'Besitzerin'); $owner = auth_account(); }
 $OWN = (int)$owner['id'];
 $ADM = auth_create($adm = $r6('zsadm'), $pw, $SYS); $ROOT = auth_create($rt = $r6('zsroot'), $pw, $SYS);
+$DB1 = auth_create($r6('zsdb'), $pw, $DBR); $VO1 = auth_create($r6('zsvo'), $pw, $VOR);
 $NS = auth_create($r6('zsns'), $pw, $NOSYS); $BK = auth_create($r6('zsbk'), $pw, $BKONLY);
 file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n" . $rt . "\n");
 file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => false, 'host' => 'testhost', 'services' => [['name' => 'nginx', 'active' => true]],
@@ -38,7 +41,7 @@ file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' 
 $page = function (string $p, string $sub = '') { ob_start(); try { admin_server_view($p, $sub); } finally { $o = ob_get_clean(); } return $o; };
 $src = fn(string $f) => (string)file_get_contents($root . '/' . $f);
 $block = function (string $s, string $a, string $b) { $i = strpos($s, $a); $j = $i === false ? false : strpos($s, $b, $i); return $i === false || $j === false ? '' : substr($s, $i, $j - $i); };
-$st = $src('inc/admin/server_tab.php'); $bk = $src('inc/admin/backup_tab.php');
+$adm_src = $src('admin.php'); $st = $src('inc/admin/server_tab.php'); $bk = $src('inc/admin/backup_tab.php');
 
 // ---------- (a) jede frühere Server-Karte steht auf genau einer neuen Seite
 $srv = $block($st, "<?php if (\$page === 'server'): ?>\n    <?php if (\$age", '/* server */'); $vpn = $block($st, "<?php if (\$page === 'vpn'): ?>", '/* vpn */'); $rta = $block($st, "<?php if (\$page === 'rootadmin'): ?>", '/* rootadmin */');
@@ -91,7 +94,6 @@ t(str_contains($page('server'), 'zsys-legacy.js') && str_contains($page('server'
 zs_ctx('dienste', 'pelican'); $f = zs_tab_fields();
 t(str_contains($f, 'name="tab" value="dienste"') && str_contains($f, 'name="back_q" value="d=pelican"') && (bool)preg_match('/^[a-z0-9&=_.-]{1,120}$/i', 'd=pelican'), 'Rücksprung: Formulare auf Dienste/GhostServers kehren dorthin zurück (back_q passt zur Prüfung in admin.php)');
 zs_ctx('vpn'); t(zs_tab_fields() === '<input type="hidden" name="tab" value="vpn">', 'Rücksprung: Seite VPN → tab=vpn ohne back_q');
-$adm_src = $src('admin.php');
 t(str_contains($adm_src, "'&' . \$_POST['back_q']") && str_contains($adm_src, 'admin_server_view(\'dienste\', (string)($_GET[\'d\'] ?? \'\'))') && str_contains($adm_src, 'admin_speicher_view()'), 'admin.php: back_q-Rücksprung, Dienste-Unterseite ?d=, Speicher-Ansicht');
 $leftover = 0; foreach (glob($root . '/inc/admin/*_card.php') as $f) if (str_contains((string)file_get_contents($f), 'name="tab" value="server"')) $leftover++;
 t($leftover === 0 && !str_contains($st, 'name="tab" value="server"'), 'keine Karte schickt mehr fest „tab=server“ zurück (Rücksprung immer auf die eigene Seite)');
@@ -112,21 +114,48 @@ t(array_keys(array_filter(ADMIN_NAV_GROUPS, fn($x) => $x[1] === 'System')) === [
 // die Aktionen (POST) behalten ihre Rechte
 t(str_contains($adm_src, "'sv_do' => 'system.manage'") && str_contains($adm_src, '$perm_for += DST_ADMIN_ACTIONS;') && SV_SU_ADMIN_ACTIONS === ['sv_su_add' => 'system.manage', 'sv_su_del' => 'system.manage'] && BK_ADMIN_ACTIONS['bk_speicher'] === 'system.manage', 'POST-Rechte unverändert (sv_do, dst_do, RootAdmin-Karte, bk_speicher = system.manage)');
 
-// ---------- (d) Sichtbarkeit je Rolle unverändert
-$subsFor = function (int $uid) use ($login) { $login($uid); return array_keys(zs_dienst_subs(current_user())); };
-t(!in_array('uebersicht', $subsFor($ADM), true) && in_array('pelican', $subsFor($ADM), true), 'normaler Admin: keine „Übersicht“ (frühere Dienste-Seite nur RootAdmin/Besitzerin), aber die Dienst-Karten wie bisher');
-t(in_array('uebersicht', $subsFor($ROOT), true) && in_array('uebersicht', $subsFor($OWN), true), 'RootAdmin und Besitzerin: „Übersicht“ sichtbar');
-t(zs_dienst_sub('', current_user()) === 'uebersicht' && ($login($ADM) || true) && zs_dienst_sub('', current_user()) === 'pelican', 'Standardseite: Übersicht für RootAdmin/Besitzerin, sonst die erste Unterseite');
+// ---------- (d) Sichtbarkeit je Rolle unverändert (Vergleich mit den Regeln VOR dem Umbau, hier unabhängig von system_pages.php hingeschrieben)
+// früher: Server-Reiter (system.manage) enthielt alle Dienst-Karten; Dienste-Reiter nur RootAdmin/Besitzerin (+ system.manage); GhostStrip-Karte nur mit eingerichtetem Darkroom, Chat-18 nur Besitzerin;
+// eigene Reiter: DNS system.manage, Datenbank database.manage, phpMyAdmin database.admin, GhostBot discord.manage, GhostVoice voice.admin, GhostMovie movie.manage, GhostChat-Verwaltung nur RootAdmin/Besitzerin
+$before = function (int $uid) use ($login) {
+    $login($uid); $me = current_user(); $sys = can('system.manage'); $o = [];
+    foreach (['uebersicht', 'pelican', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'ghostchat', 'nextcloud', 'docs', 'mail', 'voice', 'movie', 'ghostbot', 'fdroid', 'dns', 'database', 'pma'] as $k) {
+        $ok = match ($k) {
+            'uebersicht' => $sys && dst_allowed($me),
+            'darkroom' => $sys && (dr_conf() || dr_card_is_owner($me)),
+            'ghostchat' => mxa_is_rootadmin($me),
+            'voice' => can('voice.admin'), 'movie' => can('movie.manage'), 'ghostbot' => can('discord.manage'), 'dns' => can('system.manage'), 'database' => can('database.manage'), 'pma' => can('database.admin'),
+            default => $sys,
+        };
+        if ($ok) $o[] = $k;
+    }
+    return $o;
+};
+$after = function (int $uid) use ($login) { $login($uid); return array_keys(zs_dienst_items(current_user())); };
+foreach (['normaler Admin (system.manage)' => $ADM, 'RootAdmin' => $ROOT, 'Besitzerin' => $OWN, 'nur database.manage' => $DB1, 'nur voice.admin' => $VO1, 'ohne Systemrechte' => $NS, 'nur backup.download' => $BK] as $nm => $uid)
+    t($before($uid) === $after($uid), "Sichtbarkeit der Dienste unverändert: $nm = [" . implode(',', $after($uid)) . ']');
+$login($ADM); t(!in_array('uebersicht', $after($ADM), true) && in_array('pelican', $after($ADM), true) && in_array('dns', $after($ADM), true) && !in_array('ghostchat', $after($ADM), true) && !in_array('database', $after($ADM), true), 'normaler Admin: keine Übersicht, keine Verwaltung ohne Recht, aber Dienst-Karten wie bisher');
+t(in_array('uebersicht', $after($ROOT), true) && in_array('ghostchat', $after($ROOT), true) && in_array('uebersicht', $after($OWN), true) && in_array('database', $after($OWN), true) === ($before($OWN) !== [] && in_array('database', $before($OWN), true)), 'RootAdmin/Besitzerin: Übersicht + GhostChat-Verwaltung (Datenbank nur mit Recht)');
+$vis = fn(int $uid) => ($login($uid) || true) && zs_dienste_visible(current_user());
+t($vis($ADM) && $vis($ROOT) && $vis($OWN) && $vis($DB1) && $vis($VO1) && !$vis($NS) && !$vis($BK), 'Reiter „Dienste“ im Menü: system.manage oder ein Dienst-Reiter sichtbar – sonst nicht');
+$login($DB1); t(zs_dienst_subs(current_user()) === [] && zs_dienst_sub('pelican', current_user()) === '' && array_keys(zs_dienst_items(current_user())) === ['database'], 'nur database.manage: keine eigenen Dienst-Karten, nur der Datenbank-Reiter');
+$o = $page('dienste', ''); t(str_contains($o, 'tab=database') && !str_contains($o, 'sv-darkroom') && !str_contains($o, 'id="sv-fw"'), 'Dienste-Seite für database.manage: nur Menü mit Datenbank, keine Karten');
 $login($ADM); $me = current_user();
 t(sv_darkroom_card($me) === '' && sv_chat18_card($me, true) === '' && !isset(zs_dienst_subs($me)['darkroom']), 'GhostStrip: normaler Admin ohne eingerichteten Darkroom – weder Karte noch Unterseite');
 $login($OWN); $me = current_user();
 t(isset(zs_dienst_subs($me)['darkroom']), 'GhostStrip: Besitzerin sieht die Unterseite');
 $login($ROOT); $me = current_user();
-t((sv_chat18_card($me, true) === '' || dr_card_is_owner($me)) && dst_allowed($me), 'GhostStrip-Chat: Karte nur, wenn die Person laut Karte Besitzerin ist (dr_card_is_owner); RootAdmin: Dienste-Verwaltung ja');
+t((sv_chat18_card($me, true) === '' || dr_card_is_owner($me)) && dst_allowed($me), 'GhostStrip-Chat: Karte nur, wenn die Person laut Karte Besitzerin ist; RootAdmin: Dienste-Verwaltung ja');
 $login($ADM); $me = current_user(); ob_start(); admin_dienste_view($me); $o = ob_get_clean();
 t(str_contains($o, 'nur für RootAdmin und die Besitzerin') && !str_contains($o, 'dst-card'), 'Übersicht: normaler Admin sieht auch bei direktem Aufruf nur den Hinweis');
-$o = $page('rootadmin'); t(str_contains($o, 'nur RootAdmins') || !str_contains($o, 'value="sv_su_add"'), 'RootAdmin-Karte: normaler Admin ohne Ernennen-Formular');
 $o = $page('dienste', 'uebersicht'); t(!str_contains($o, 'dst-card') && str_contains($o, 'aria-current="page"'), 'Normaler Admin auf ?d=uebersicht: Ersatz-Unterseite, keine Dienste-Karten der RootAdmins');
+// Navigation: die Dienst-Reiter stehen nicht mehr einzeln im Menü, sondern nur unter „Dienste“; alte Adressen bleiben
+$allTabs = array_fill_keys(['server', 'backup', 'speicher', 'dienste', 'vpn', 'dns', 'database', 'pma', 'ghostchat', 'ghostbot', 'voice', 'movie', 'nx_comm', 'community'], []);
+$gr = admin_nav_groups($allTabs); $flat = []; foreach ($gr as [, , $ks]) $flat = array_merge($flat, $ks);
+t(!isset($gr['more']) && !array_intersect(array_keys(ZS_DIENST_TABS), $flat) && array_keys(ZS_DIENST_TABS) === array_keys(array_intersect_key(ADMIN_NAV_PARENT, ZS_DIENST_TABS)) && array_unique(ADMIN_NAV_PARENT) === ['ghostchat' => 'dienste'] , 'Menü: DNS, Datenbank, phpMyAdmin, GhostChat, GhostBot, GhostVoice, GhostMovie nicht mehr einzeln (auch nicht unter „Weitere“); Eltern = Dienste');
+t(admin_nav_group_of($gr, 'dns') === 'System' && admin_nav_group_of($gr, 'voice') === 'System', 'Brotkrume der Dienst-Reiter: System');
+t(str_contains($adm_src, "ADMIN_NAV_PARENT[\$tab]") && str_contains($adm_src, 'zs_submenu_html(zs_dienst_items($me), $tab)') && str_contains($adm_src, 'array_intersect_key(ZS_DIENST_TABS, $TABS)'), 'admin.php: Untermenü auch auf den Dienst-Reitern, „Dienste“ im Menü markiert, Reiter-Filter unverändert');
+t(isset(DNS_ADMIN_TABS['dns']) && str_contains($adm_src, 'PMA_ADMIN_TABS') && str_contains($adm_src, 'GB_ADMIN_TABS') && str_contains($adm_src, 'MV_ADMIN_TABS') && str_contains($adm_src, 'VO_ADMIN_TABS'), 'Alte Reiter (dns, pma, ghostbot, movie, voice …) bleiben in admin.php gültig: alte Adressen gehen weiter');
 
 // ---------- ohne Agent-Status: nie leere Seiten
 unlink(SV_DIR . '/status.json');

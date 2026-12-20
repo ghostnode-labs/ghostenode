@@ -11,7 +11,7 @@ Tests: `tools/tests/adminapi_test.php` · Plan: admin repo `docs/plan-admin-app.
 
 ## 1. Device keys and pairing
 
-1. A **RootAdmin** issues a device in the website's control centre (Zentrale → System & Sicherheit → „📱 Admin-Geräte“, password + 2FA are
+1. A **RootAdmin** issues a device in the website's control centre (Zentrale → Sicherheit & Protokolle → „📱 Admin-Geräte“, password + 2FA are
    asked again) or root runs `ghostnode admin-geraet neu @account [handy|uhr]` on the server. Only accounts with the right `admin.access`
    and 2FA (TOTP or passkey) can get devices. Devices for the owner's account are issued only by the owner herself (or root).
 2. The website shows a **one-time code** (`XXXX-XXXX-XXXX`, alphabet `A–Z` without `I`/`O` plus `2–9`, case-insensitive, dashes/spaces ignored),
@@ -212,7 +212,7 @@ Always `{"error": "<German text for the user>"}` – never stack traces or inter
 
 ## 7. Server side (for operators)
 
-- Website: Zentrale → System & Sicherheit → „📱 Admin-Geräte“ (own devices for every admin; issue + all devices for RootAdmins).
+- Website: Zentrale → Sicherheit & Protokolle → „📱 Admin-Geräte“ (own devices for every admin; issue + all devices for RootAdmins).
 - Server: `ghostnode admin-geraet neu [@account] [handy|uhr] [--name=…] [--tage=N] [--rechte=read,panic,…] [--uhr-gefaehrlich]`,
   `ghostnode admin-geraet liste [@account]`, `ghostnode admin-geraet sperren gnd_…` (root only; QR code via `qrencode` if installed).
 - Storage: only the public key (SPKI) and its SHA-256 fingerprint; pairing codes only as SHA-256; used nonces for 10 minutes.

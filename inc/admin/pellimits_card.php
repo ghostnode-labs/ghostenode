@@ -40,7 +40,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
     $dis = $super ? '' : ' disabled';
     $h = '<style>.sv-plim{grid-column:span 2;min-width:0}@media (max-width:760px){.sv-plim{grid-column:auto}}'
         . '.sv-plim input[type=number]{width:6.5em;min-height:28px}.sv-plim input[type=text]{width:100%;min-width:9em;min-height:28px}.sv-plim .sv-t th{text-align:left;color:var(--text-muted);font-size:.78rem;padding:4px}'
-        . '.sv-plim-scroll{overflow-x:auto}.sv-plim label{display:inline-flex;gap:6px;align-items:center;min-height:28px}</style>'
+        . '.sv-plim-scroll{overflow-x:auto}.sv-plim-scroll .sv-t{min-width:680px}.sv-plim label{display:inline-flex;gap:6px;align-items:center;min-height:28px}</style>'
         . '<div class="panel sv-plim sz-l"><div class="panel-title"><span>// 🎮 Panel-Grenzen je Rolle</span>';
     if (!$st) $h .= '<span class="sv-warn">● noch kein Abgleich</span>';
     elseif (empty($st['plugin'])) $h .= '<span class="sv-warn">● Plugin fehlt</span>';

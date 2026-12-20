@@ -1,6 +1,6 @@
 # GhostChat in der Zentrale
 
-Der Reiter „💬 GhostChat“ (Zentrale → Server & Dienste, `inc/admin/ghostchat_tab.php`,
+Der Reiter „💬 GhostChat“ (Zentrale → System → 🧩 Dienste → GhostChat-Verwaltung, `inc/admin/ghostchat_tab.php`,
 `inc/modules/ghostchat.php`) verwaltet Synapse serverseitig – ohne fremde Oberfläche.
 Das bisherige Synapse Admin unter `chat.<domain>/admin/` bleibt vorerst erreichbar.
 
