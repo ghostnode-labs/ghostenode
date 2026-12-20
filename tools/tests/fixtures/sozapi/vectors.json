@@ -1,0 +1,238 @@
+{
+    "description": "GhostSocials <-> website server API test vectors. Keys are TEST ONLY. See tools/sozapi-vectors.php for the rules.",
+    "version": 1,
+    "now": 1800000000,
+    "window": 120,
+    "secret": "TEST-ONLY-vector-secret-ghostsozials-0123456789ABCDEFGHIJ",
+    "kid": "k1",
+    "secret_prev": "TEST-ONLY-previous-secret-ghostsozials-0123456789ABCDEFG",
+    "kid_prev": "k0",
+    "hkdf": {
+        "hash": "sha256",
+        "salt": "",
+        "length": 32,
+        "ikm": "the secret string as is (UTF-8 bytes, NOT base64-decoded)",
+        "info_ghostsozials_to_site": "ghostsozials-to-site-v1",
+        "info_site_to_ghostsozials": "site-to-ghostsozials-v1",
+        "key_ghostsozials_to_site_hex": "3733a1fd9f37a46f11f98ab2b97aa7d6de0fe478cd0fcf0dd95a46fdcd06f14c",
+        "key_site_to_ghostsozials_hex": "799df6ae52010519c779f2c71eae2bb9a1b1444c521760149be6d41ecb692e13",
+        "key_prev_ghostsozials_to_site_hex": "e5dc0a34a826e5b2108092bce1c5adb4e7158ee6292d1e638ca9ae15ce0caf39"
+    },
+    "signature": "base64url (no padding) of HMAC-SHA256(key, raw body text) in header X-GN-Sig; key id in header X-GN-Kid",
+    "cases": [
+        {
+            "name": "request user.get",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"user.get\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000001\",\"sub\":\"42\"}",
+            "sig": "rm0_MnlBhZ8MxFLwE3ftrzncNZ6UElMcpDyaJNWXIyo",
+            "now": 1800000000,
+            "expect": "ok"
+        },
+        {
+            "name": "request gate.check adult",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"gate.check\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000002\",\"sub\":\"42\",\"area\":\"adult\"}",
+            "sig": "GwtPyxTUB88_6vUtn8jrGoK8m7Mp2soiuPIqvQAjPZ0",
+            "now": 1800000000,
+            "expect": "ok"
+        },
+        {
+            "name": "request audit.write (Unicode + Schrägstriche im Körper)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"audit.write\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000003\",\"sub\":\"42\",\"action\":\"mod.suspend\",\"target\":\"Konto https://ex.example/@müller\",\"meta\":{\"reason\":\"Spam ✓\"}}",
+            "sig": "3YYPsuxh9M54YjHzMeQq_U2BmdRFo3LDbHgAezf-9Dg",
+            "now": 1800000000,
+            "expect": "ok"
+        },
+        {
+            "name": "request signed with previous key (kid k0)",
+            "kind": "request",
+            "kid": "k0",
+            "raw": "{\"t\":\"q\",\"act\":\"state.get\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000004\"}",
+            "sig": "d5BpXZNXME70-n2A1drb2UL_6521b_AIFF1mtgVvz-s",
+            "now": 1800000000,
+            "expect": "ok_prev"
+        },
+        {
+            "name": "NEG wrong direction (signed with site-to-ghostsozials key)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"user.get\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000005\",\"sub\":\"42\"}",
+            "sig": "SY8XU3O47It1y6qRiqMcNuHG87ow5BvxdrmD13ME_qk",
+            "now": 1800000000,
+            "expect": "bad_auth"
+        },
+        {
+            "name": "NEG previous key under current kid",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"user.get\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000006\",\"sub\":\"42\"}",
+            "sig": "U_OdtfPPUwKb2iIyKK2Ts3YZ5QnU5WWU4g9COdYRnkc",
+            "now": 1800000000,
+            "expect": "bad_auth"
+        },
+        {
+            "name": "NEG unknown kid",
+            "kind": "request",
+            "kid": "k9",
+            "raw": "{\"t\":\"q\",\"act\":\"user.get\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000007\",\"sub\":\"42\"}",
+            "sig": "QWR6Ilx4ybGWIIHY3oS3onPmTlt7CtTLlFCRA3nuOlw",
+            "now": 1800000000,
+            "expect": "bad_auth"
+        },
+        {
+            "name": "NEG stale timestamp (now - 121)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"user.get\",\"ts\":1799999879,\"n\":\"00000000000000000000000000000008\",\"sub\":\"42\"}",
+            "sig": "ZhyhlbuI7Hw6dkx2stq3zrd9zyCewWYMoaCxKRdi7pk",
+            "now": 1800000000,
+            "expect": "stale"
+        },
+        {
+            "name": "NEG future timestamp (now + 121)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"user.get\",\"ts\":1800000121,\"n\":\"00000000000000000000000000000009\",\"sub\":\"42\"}",
+            "sig": "j14P7GRYzGC4MOCT3T9VTCKAbKUb3Cqj9m8JZMo5uwQ",
+            "now": 1800000000,
+            "expect": "stale"
+        },
+        {
+            "name": "NEG type r instead of q",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"act\":\"user.get\",\"ts\":1800000000,\"n\":\"0000000000000000000000000000000a\",\"sub\":\"42\"}",
+            "sig": "kColZuOKlMQwpvfZfLWjTB7-iJefDTkv4wPJ9NBc7oU",
+            "now": 1800000000,
+            "expect": "bad_request"
+        },
+        {
+            "name": "NEG body changed after signing",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"user.get\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000001\",\"sub\":\"42\"} ",
+            "sig": "rm0_MnlBhZ8MxFLwE3ftrzncNZ6UElMcpDyaJNWXIyo",
+            "now": 1800000000,
+            "expect": "bad_auth"
+        },
+        {
+            "name": "NEG replay (send the case “request gate.check adult” a second time)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"gate.check\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000002\",\"sub\":\"42\",\"area\":\"adult\"}",
+            "sig": "GwtPyxTUB88_6vUtn8jrGoK8m7Mp2soiuPIqvQAjPZ0",
+            "now": 1800000000,
+            "expect": "replay",
+            "replay_of": "request gate.check adult"
+        },
+        {
+            "name": "site request user.changed (verify with site-to-ghostsozials key)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"user.changed\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000014\",\"sub\":\"42\",\"field\":\"ban\"}",
+            "sig": "5XyyGf7TMdW4XSDNpi-2r50rZz2FVCKC-zLJrLqpC4k",
+            "now": 1800000000,
+            "expect": "site_request"
+        },
+        {
+            "name": "GhostSocials response to user.changed",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000014\",\"ts\":1800000001,\"act\":\"user.changed\",\"ok\":true}",
+            "sig": "y7xDe6WC2_q0D4of9OXGVE37WEQiTOrOk28lO7nLL1U",
+            "now": 1800000000,
+            "expect": "ok",
+            "request_n": "00000000000000000000000000000014",
+            "request_act": "user.changed",
+            "http": 200
+        },
+        {
+            "name": "NEG response with other nonce",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000015\",\"ts\":1800000001,\"act\":\"user.changed\",\"ok\":true}",
+            "sig": "sAMqV9loxtDyzinbz-kPm0qmidVLH9FuH8BVWzdM9mk",
+            "now": 1800000000,
+            "expect": "bad_response",
+            "request_n": "00000000000000000000000000000014",
+            "request_act": "user.changed",
+            "http": 200
+        },
+        {
+            "name": "NEG response for other act",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000014\",\"ts\":1800000001,\"act\":\"ping\",\"ok\":true}",
+            "sig": "5Zl90m9AgAT0gzBnXrd098CgEAaUL7ZAYPyQURB8WQo",
+            "now": 1800000000,
+            "expect": "bad_response",
+            "request_n": "00000000000000000000000000000014",
+            "request_act": "user.changed",
+            "http": 200
+        },
+        {
+            "name": "NEG response signed with wrong direction key",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000014\",\"ts\":1800000001,\"act\":\"user.changed\",\"ok\":true}",
+            "sig": "W2Y4Df8snTPT6toq94pGc-JqD9-fU2W9X41FsjyfTWo",
+            "now": 1800000000,
+            "expect": "bad_response",
+            "request_n": "00000000000000000000000000000014",
+            "request_act": "user.changed",
+            "http": 200
+        },
+        {
+            "name": "NEG response too old",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000014\",\"ts\":1799999500,\"act\":\"user.changed\",\"ok\":true}",
+            "sig": "kT84L2WeEERIisocTbihDfdclxOt46jbQHeHJWTi_W8",
+            "now": 1800000000,
+            "expect": "bad_response",
+            "request_n": "00000000000000000000000000000014",
+            "request_act": "user.changed",
+            "http": 200
+        },
+        {
+            "name": "NEG response ok=false",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000014\",\"ts\":1800000000,\"act\":\"user.changed\",\"ok\":false,\"error\":\"denied\"}",
+            "sig": "9HZLANeh0U8n8R4JCu7OnsICSqNneb67as7WixSz-Yk",
+            "now": 1800000000,
+            "expect": "bad_response",
+            "request_n": "00000000000000000000000000000014",
+            "request_act": "user.changed",
+            "http": 200
+        },
+        {
+            "name": "NEG response with other kid header",
+            "kind": "response",
+            "kid": "k0",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000014\",\"ts\":1800000000,\"act\":\"user.changed\",\"ok\":true}",
+            "sig": "TPvceCdZYsAiZiIBt8wtm9Qjl_xq9jcImOYBKvzWrtI",
+            "now": 1800000000,
+            "expect": "bad_response",
+            "request_n": "00000000000000000000000000000014",
+            "request_act": "user.changed",
+            "http": 200
+        },
+        {
+            "name": "site response to request user.get (verify with site-to-ghostsozials key)",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000001\",\"ts\":1800000000,\"act\":\"user.get\",\"ok\":true,\"found\":true,\"active\":true}",
+            "sig": "liPeTQRbzfB8hsn4O8xjNnu6WhWx4i-MUVagV7QX5fk",
+            "now": 1800000000,
+            "expect": "site_response",
+            "request_n": "00000000000000000000000000000001",
+            "request_act": "user.get",
+            "http": 200
+        }
+    ]
+}

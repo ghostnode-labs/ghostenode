@@ -79,7 +79,7 @@ const ROLE_MIN_CONTRAST = 4.5;
 const ROLE_PERM_TITLES = [
     'admin.access' => 'Zentrale öffnen', 'users.view' => 'Benutzer ansehen', 'users.manage' => 'Benutzer verwalten', 'roles.manage' => 'Rollen verwalten',
     'invites.manage' => 'Einladungen', 'pages.manage' => 'Seiten verwalten', 'system.manage' => 'System', 'panel.access' => 'Gameserver-Panel',
-    'social.access' => 'Mastodon', 'social.moderate' => 'Mastodon moderieren', 'audit.view' => 'Protokoll ansehen', 'audit.export' => 'Protokoll exportieren',
+    'social.access' => 'Mastodon', 'social.moderate' => 'Mastodon moderieren', 'federation.moderate' => 'Föderation moderieren', 'audit.view' => 'Protokoll ansehen', 'audit.export' => 'Protokoll exportieren',
     'announce.manage' => 'Ankündigungen', 'backup.download' => 'Backups', 'database.manage' => 'Datenbank', 'database.admin' => 'phpMyAdmin', 'server.actions' => 'Claude: Server-Aktionen', 'mail.mcp' => 'Claude: GhostMail',
     'security.manage' => 'Sicherheit', 'sessions.manage' => 'Sitzungen', 'settings.nsfw' => 'NSFW-Schalter', 'nsfw.view' => 'NSFW-Links sehen',
     'links.edit' => 'Links bearbeiten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
@@ -807,6 +807,7 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
     $plus = array_diff($wanted, $prev); $minus = array_diff($prev, $wanted);
     if ($plus || $minus) audit('Rollenrechte geändert', $r['name'] . ($plus ? ' · +' . implode(' +', $plus) : '') . ($minus ? ' · −' . implode(' −', $minus) : ''), 'security', $actor);
     if ($k === 'gast') roles_guest_permissions(true);
+    try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_reconcile_soon(); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
     return count($wanted);
 }
 
@@ -990,6 +991,7 @@ function roles_assign(array $actor, int $uid, int $rid, array $ctx = []): string
     $db = site_db();
     $db->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id, added_by) VALUES (?, ?, ?)')->execute([$uid, $rid, (int)$actor['id']]);
     roles_sync_compat($uid);
+    try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'roles'); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
     audit('Rolle vergeben', $r['name'] . ' → @' . $t['username'] . (roles_ctx_terminal($ctx) ? ' · über Terminal (root)' : ''), role_is_super($r) ? 'security' : roles_audit_level($r), $actor);
     return 'Rolle „' . $r['name'] . '“ an ' . user_label($t) . ' vergeben.';
 }
@@ -1020,6 +1022,7 @@ function roles_remove(array $actor, int $uid, int $rid, array $ctx = []): string
     }
     site_db()->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, $rid]);
     roles_sync_compat($uid);
+    try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'roles'); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
     if (!$self && role_permissions($rid, (bool)$r['is_system'])) user_bump_sessions($uid);   // Rechte weg → neu anmelden
     audit('Rolle entzogen', $r['name'] . ' ← @' . $t['username'] . (roles_ctx_terminal($ctx) ? ' · über Terminal (root)' : ''), role_is_super($r) ? 'security' : roles_audit_level($r), $actor);
     return 'Rolle „' . $r['name'] . '“ von ' . user_label($t) . ' entfernt.';

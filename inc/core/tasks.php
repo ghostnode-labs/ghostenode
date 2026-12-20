@@ -45,6 +45,7 @@ const TASKS = [
     'roles'     => ['🛡️', 'Verwaltete Rollen', 'Automatische Rollen abgleichen: Verified 18+, VRChat verknüpft, Supporter, Creator (vergeben und entziehen – zusätzlich bei jedem Login).', 60, true],
     'vrcgruppe' => ['👥', 'VRChat-Gruppenkonto', 'Mit dem GhostNode-Gruppenkonto (zweites VRChat-Konto) Beitrittsanfragen prüfen, freigegebene Events in den Gruppenkalender spiegeln und Ankündigungen senden – sparsam (Mindestabstände, Budget je Stunde, Pause bei 429), pausiert bei Not-Aus, Wartung und abgelaufener Sitzung. Ohne Anmeldung passiert nichts.', 5, true],
     'chatann'   => ['📣', 'GhostChat-Ankündigungen', 'Neue Releases, öffentliche Club-Events, öffentliche Poster und Störungen der Status-Seite als kurze Mitteilung in den gewählten GhostChat-Raum legen (der Server sendet sie; je Art höchstens N je Lauf, nie 🔞, pausiert bei Not-Aus und Wartung). Ohne Einstellung passiert nichts.', 5, true],
+    'sozapi'    => ['🛰', 'GhostSocials-Abgleich', 'Änderungen an Konten (Bann, Rollen, Rechte, Name, Löschung) und am Zustand (Not-Aus, Wartung, 18+-Sperre) an GhostSocials melden (Warteschlange mit Wiederholung, signiert), alle 5 Minuten ping. Ohne Einrichtung (/etc/ghostnode/ghostsozials-web.env) passiert nichts.', 1, true],
     'mailcow'   => ['✉️', 'Mailcow-Abgleich', 'Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts.', 5, true],
 ];
 const TASK_INTERVALS = [1 => '1 min', 5 => '5 min', 15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
@@ -53,7 +54,7 @@ function tasks_mode(): string { $m = setting('tasks_mode', 'pseudo'); return in_
 
 function task_conf(string $id): array {
     $d = TASKS[$id];
-    return ['on' => setting("task_{$id}_on", $d[4] ? '1' : '0') === '1', 'every' => max(in_array($id, ['activitypub', 'bans', 'logs'], true) ? 1 : 5, (int)setting("task_{$id}_every", (string)$d[3])),   // 9.2: Zustellung jede Minute
+    return ['on' => setting("task_{$id}_on", $d[4] ? '1' : '0') === '1', 'every' => max(in_array($id, ['activitypub', 'bans', 'logs', 'sozapi'], true) ? 1 : 5, (int)setting("task_{$id}_every", (string)$d[3])),   // 9.2: Zustellung jede Minute
             'last' => (int)setting("task_{$id}_last", '0'), 'result' => setting("task_{$id}_result", ''), 'ok' => setting("task_{$id}_ok", '1') === '1'];
 }
 
@@ -100,6 +101,9 @@ function task_run(string $id): string {
         case 'vrcgruppe':   // 👥 GhostNode-Gruppenkonto (inc/modules/vrcgruppe.php) – eigene Sperre, Mindestabstände je Funktion
             require_once APP_ROOT . '/inc/modules/vrcgruppe.php';
             return vg_task();
+        case 'sozapi':   // 🛰 GhostSocials (inc/modules/sozapi.php): Abgleich + Warteschlange + ping
+            require_once APP_ROOT . '/inc/modules/sozapi.php';
+            return sozapi_task();
         case 'bans':   // 9.6: GhostNode-Bann (inc/modules/bans.php)
             require_once APP_ROOT . '/inc/modules/bans.php';
             return ban_task();
