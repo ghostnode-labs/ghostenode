@@ -2,6 +2,8 @@
 
 Hier steht, was die Webseite von außen übernimmt: Quelle, Lizenz, Stand. Eigener Code wird selbst geschrieben; öffentliche Projekte dienen nur der Orientierung.
 
+**Liste für die Webseite: `inc/data/third-party.json` – beide gleich halten** (öffentliche Seite `lizenzen.php` „📜 Quellen & Lizenzen“ liest die JSON-Datei; Test `tools/tests/lizenzseite_test.php` prüft, dass jede Zeile hier dort vorkommt und umgekehrt). Übernommener Code aus Open-Source-Projekten (Art `code`) kommt zusätzlich mit Datei, Version und Lizenz in beide Listen.
+
 | Was | Wo | Quelle | Lizenz | Stand |
 |---|---|---|---|---|
 | hls.js 1.7.4 (`hls.min.js`, unverändert) | `assets/vendor/hls.js-1.7.4/hls.min.js` + `LICENSE` (Nutzung: `assets/js/nsfw.js`, wird erst beim Abspielen eines HLS-Videos nachgeladen) | [video-dev/hls.js](https://github.com/video-dev/hls.js), npm `hls.js@1.7.4` = cdnjs `hls.js/1.7.4` (SHA-512 `qAdlc/bqvk7TgsYN+hBGRedEDa7pemFS66dS4iAmMcG1hfL5xwq66KkI47KJQR7RONabnCbcM5M+W5pwxE/PEg==`, beide gleich geprüft) | Apache-2.0 (Copyright Dailymotion; Lizenztext liegt daneben) – mit AGPL-3.0 vereinbar | 2026-12-05 (Version vom 2026-10-28) |
