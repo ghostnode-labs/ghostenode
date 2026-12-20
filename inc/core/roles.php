@@ -68,7 +68,7 @@ const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.u
  * in roles_set_perms/roles_assign_why/roles_remove/roles_duplicate/roles_copy_perms, protokolliert. Nie automatisch über Systemrollen; RootAdmin hat
  * es über seinen Status (alle Rechte), die Besitzerin immer. Wirkt nur mit eigenem Verified 18+ (adult_mod_ok, inc/modules/age18acc.php).
  */
-const ROLE_ROOT_GRANT_PERMS = ['adult.moderate'];
+const ROLE_ROOT_GRANT_PERMS = ['adult.moderate', 'debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags'];   // 🐞 debug.*: nie für Gäste, nie automatisch über Systemrollen
 /** 🛡 GhostVPN-Pflicht an einer Rolle (eine Pflicht, kein Recht): setzt, wer Rollen verwalten darf; entfernt nur die Besitzerin (2026-12-20) */
 const ROLE_VPN_PFLICHT = 'zentrale.vpn_pflicht';
 /** Hintergrund, gegen den Rollenfarben ≥ 4.5:1 haben müssen (hellste dunkle Fläche: --gn-surface-2) */
@@ -101,6 +101,8 @@ const ROLE_PERM_TITLES = [
     'ghost18.use' => '🔞 Ghost18',
     'ghost18.vault_dauerauf' => '🔞 Ghost18: Tresor dauerhaft offen',
     'adult.moderate' => '🔞 18+-Moderator',
+    'debug.panel' => 'Debug-Leiste', 'debug.perm_explain' => 'Warum erlaubt/verboten?', 'debug.preview_any' => 'Ansicht als jede Rolle', 'debug.log_view' => 'Fehlerprotokoll lesen',
+    'debug.mail_preview' => 'Mail-Vorschau', 'debug.cache_clear' => 'Zwischenspeicher leeren', 'debug.flags' => 'Schalter ansehen',
     'zentrale.vpn_pflicht' => '🛡 GhostVPN-Pflicht (Zentrale)',
 ];
 
@@ -148,6 +150,67 @@ function roles_guest_permissions(bool $reset = false): array {
     catch (Throwable $e) { return $memo = []; }
     return $memo = array_values(array_diff(array_intersect(ROLE_GUEST_SAFE_PERMS, $p, array_keys(PERMISSIONS)), ROLE_NSFW_PERMS, ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS));
 }
+/**
+ * 🔞 harte Grenze für die Rolle „Gast“ (Besitzerin 2026-12-20): 18+-Rechte (ROLE_NSFW_PERMS, nur-Besitzerin-Darkroom/Ghost18, nur-RootAdmin-18+-Moderator,
+ * alles mit „nsfw“/„18“/„darkroom“ im Namen) bekommt die Gast-Rolle NIE – Gäste haben keine Altersprüfung. Gilt auch für RootAdmin und Besitzerin.
+ */
+function roles_guest_hard_stop(string $perm): bool {
+    return in_array($perm, ROLE_NSFW_PERMS, true) || in_array($perm, ROLE_OWNER_GRANT_PERMS, true) || in_array($perm, ROLE_ROOT_GRANT_PERMS, true)
+        || strpos($perm, 'debug.') === 0 || strpos($perm, 'nsfw') !== false || strpos($perm, '18') !== false || strpos($perm, 'darkroom') !== false;
+}
+/**
+ * Darf $actor dieses Recht der Gast-Rolle geben? Ansehen-Liste (ROLE_GUEST_SAFE_PERMS): wie bisher. Alles andere (Konto nötig, wirkt für Besucher
+ * ohne Konto nicht – roles_guest_permissions bleibt auf die sichere Liste begrenzt): nur Besitzerin/RootAdmin in eigener 2FA-Web-Sitzung
+ * (roles_is_owner → nie „Ansicht als Rolle“, nie API/Bot) und nie ein 18+-Recht.
+ */
+function roles_guest_perm_ok(array $actor, string $perm): bool {
+    if (roles_guest_hard_stop($perm)) return false;
+    return in_array($perm, ROLE_GUEST_SAFE_PERMS, true) || roles_is_owner($actor);
+}
+// ---------------------------------------------------------------- Pseudo-Rollen „Besitzerin“ und „RootAdmin“ (nur Optik)
+/**
+ * 👑 Besitzerin und 🗝️ RootAdmin stehen im Rollen-Editor als feste Ränge ganz oben (Besitzerin 2026-12-20). Sie sind KEINE Zeilen der Tabelle roles:
+ * Mitglieder kommen aus dem Server (Besitzerin: das echte Konto, RootAdmin: Liste `ghostnode rootadmin`), nie über Editor/Bot/API vergebbar,
+ * Rechte immer „alles“ und nicht änderbar. Änderbar ist nur die Optik (Name, Farbe, Symbol) – gespeichert additiv als Einstellungen
+ * rank_<key>_name|color|icon. Quelle für Rang-Anzeigen (user_rank() u. a.); Standardwerte = bisherige feste Texte.
+ */
+const ROLE_PSEUDO = ['owner' => ['Besitzerin', '#f3c262', '👑'], 'root' => ['RootAdmin', '#5ec8ff', '🗝️']];
+/** Optik eines Rangs → [name, color, icon] (Standardwerte, wenn nichts gespeichert/ungültig) */
+function roles_pseudo_style(string $key): array {
+    $d = ROLE_PSEUDO[$key] ?? null;
+    if (!$d) return ['', '#8fb8ff', ''];
+    $name = trim(setting('rank_' . $key . '_name', '')); $col = trim(setting('rank_' . $key . '_color', '')); $ic = trim(setting('rank_' . $key . '_icon', ''));
+    return [$name !== '' && mb_strlen($name) <= 40 ? $name : $d[0], preg_match('/^#[0-9a-fA-F]{6}$/', $col) ? strtolower($col) : $d[1], $ic !== '' && mb_strlen($ic) <= 8 ? $ic : $d[2]];
+}
+/** darf $actor die Optik ändern? Besitzerin: nur die echte Besitzerin; RootAdmin: Besitzerin + RootAdmin (eigene 2FA-Web-Sitzung); nie „Ansicht als Rolle“ */
+function roles_pseudo_edit_why(array $actor, string $key): string {
+    if (!isset(ROLE_PSEUDO[$key])) return 'Rang nicht gefunden.';
+    if (!empty($actor['preview']) || empty($actor['id'])) return 'In „Ansicht als Rolle“ gesperrt.';
+    if ($key === 'owner') return roles_is_real_owner($actor) ? '' : 'Die Optik der Besitzerin ändert nur sie selbst.';
+    return roles_is_owner($actor) ? '' : 'Die Optik von RootAdmin ändern nur die Besitzerin und RootAdmin.';
+}
+/** nur Optik speichern (Name, Farbe, Symbol); Rechte/Mitglieder gibt es hier nicht */
+function roles_pseudo_save(array $actor, string $key, array $in): string {
+    if ($w = roles_pseudo_edit_why($actor, $key)) roles_deny($actor, 'Rang „' . ROLE_PSEUDO[$key][0] . '“', $w);
+    $name = trim((string)($in['name'] ?? '')); $col = trim((string)($in['color'] ?? '')); $ic = trim((string)($in['icon'] ?? ''));
+    if ($name === '' || mb_strlen($name) > 40) throw new InvalidArgumentException('Name: 1–40 Zeichen.');
+    if (!preg_match('/^#[0-9a-fA-F]{6}$/', $col)) throw new InvalidArgumentException('Farbe: Hex-Wert wie #f3c262.');
+    if (mb_strlen($ic) > 8 || preg_match('/[<>"\'&]/', $ic)) throw new InvalidArgumentException('Symbol: höchstens ein kurzes Emoji.');
+    set_setting('rank_' . $key . '_name', $name); set_setting('rank_' . $key . '_color', strtolower($col)); set_setting('rank_' . $key . '_icon', $ic);
+    audit('Rang-Optik geändert', ROLE_PSEUDO[$key][0] . ' → ' . $name . ' ' . strtolower($col), 'info', $actor);
+    return 'Rang „' . $name . '“ gespeichert (nur Optik).';
+}
+/** Rechte/Mitglieder der festen Ränge: immer abgelehnt (Besitzerin: „alles“; RootAdmin: Server-Liste) */
+function roles_pseudo_set_perms(array $actor, string $key, array $wanted): int {
+    roles_deny($actor, 'Rang „' . (ROLE_PSEUDO[$key][0] ?? $key) . '“', 'Alle Rechte – fest, nicht änderbar. Mitglieder kommen vom Server, nie aus dem Editor.');
+    return 0;
+}
+/** Mitglieder: Besitzerin = das echte Konto, RootAdmin = Server-Liste (nur Anzeige) → [Namen] */
+function roles_pseudo_members(string $key): array {
+    if ($key === 'owner') { $o = function_exists('auth_account') ? auth_account() : null; return $o ? [(string)($o['username'] ?? '')] : []; }
+    try { return array_values(array_filter(array_map('strval', sv_superusers()))); } catch (Throwable $e) { return []; }
+}
+
 /** Dienst-Rechte des Reiters „🔑 Zugang“ (nur existierende, nie 18+) → [Recht => [Titel, Erklärung]] */
 function roles_access_perms(): array {
     $o = [];
@@ -691,8 +754,13 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
     if ($k === 'verwaltet' && !roles_is_owner($actor)) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Rechte verwalteter Rollen setzt nur die Besitzerin.');
     $wanted = array_values(array_intersect(array_keys(PERMISSIONS), array_map('strval', $wanted)));
     // 👤 Gast: nur die sichere Erlaubt-Liste (ansehen) – nie schreiben/erstellen, nie Admin, nie 18+
-    if ($k === 'gast' && ($bad = array_values(array_diff($wanted, ROLE_GUEST_SAFE_PERMS))))
-        roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Gäste ohne Konto bekommen nur Rechte zum Ansehen (' . implode(', ', array_slice($bad, 0, 3)) . ' geht nicht).');
+    if ($k === 'gast') {
+        if ($hs = array_values(array_filter($wanted, 'roles_guest_hard_stop')))
+            roles_deny($actor, 'Rechte von „' . $r['name'] . '“', '18+-Rechte bekommen Gäste nie – sie haben keine Altersprüfung (' . $hs[0] . ').');
+        $prevG = role_permissions($rid);
+        if ($bad = array_values(array_filter(array_diff($wanted, $prevG), fn($p) => !roles_guest_perm_ok($actor, $p))))
+            roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Gäste ohne Konto bekommen nur Rechte zum Ansehen (' . implode(', ', array_slice($bad, 0, 3)) . ' geht nur für Besitzerin/RootAdmin).');
+    }
     if ((string)$r['slug'] === 'verified18' && array_intersect($wanted, ROLE_NSFW_PERMS)) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', '„Verified 18+“ gibt nie 18+-Rechte – der Zugang prüft immer die Verifizierung selbst.');
     $prev = role_permissions($rid);
     if (!roles_is_owner($actor) && ($own = array_values(array_intersect(array_diff($wanted, $prev), roles_owner_add_perms()))))
@@ -839,7 +907,7 @@ function roles_copy_perms(array $actor, int $rid, int $src): array {
     if (!roles_is_owner($actor) && $t) $skip = array_values(array_unique(array_merge($skip, array_diff(array_intersect($want, roles_owner_add_perms()), role_permissions($rid)))));
     if (!roles_root_grant_ok($actor) && $t) $skip = array_values(array_unique(array_merge($skip, array_diff(array_intersect($want, ROLE_ROOT_GRANT_PERMS), role_permissions($rid)))));
     if ($t && !roles_is_real_owner($actor) && in_array(ROLE_VPN_PFLICHT, role_permissions($rid), true)) $want[] = ROLE_VPN_PFLICHT;   // 🛡 Pflicht bleibt (nur die Besitzerin entfernt sie)
-    if ($t && role_kind($t) === 'gast') $skip = array_values(array_unique(array_merge($skip, array_diff($want, ROLE_GUEST_SAFE_PERMS))));   // 👤 Gast: nur Ansehen
+    if ($t && role_kind($t) === 'gast') $skip = array_values(array_unique(array_merge($skip, array_filter($want, fn($p) => !roles_guest_perm_ok($actor, $p)))));   // 👤 Gast: nur Ansehen (Besitzerin/RootAdmin mehr, nie 18+)
     $n = roles_set_perms($actor, $rid, array_values(array_diff($want, $skip)));
     return [$n, count($skip)];
 }
@@ -1017,3 +1085,5 @@ function roles_sync_managed_all(): string {
     }
     return $c . ' Konten geprüft, ' . $n . ' Änderungen.';
 }
+
+require_once __DIR__ . '/../modules/debugtools.php';

@@ -27,9 +27,29 @@ function acc_schema(): void {
     set_setting('acc_schema', '1');
 }
 
-function acc_reg_mode(): string { $m = setting('reg_mode', 'invite'); return isset(ACC_REG_MODES[$m]) ? $m : 'invite'; }
+/** Einstellung des Admins (Registrierungsmodus), ohne die Gast-Automatik */
+function acc_reg_mode_set(): string { $m = setting('reg_mode', 'invite'); return isset(ACC_REG_MODES[$m]) ? $m : 'invite'; }
+/**
+ * 👤 Gast-Automatik (Besitzerin 2026-12-20): sobald die Rolle „Gast“ mindestens ein Dienst-Recht hat, das ein Konto braucht (Reiter „Zugang“:
+ * GhostChat, GhostCloud, GhostPad …), ist die Registrierung per E-Mail/Passwort (GhostNode als Konto-System) automatisch offen. Ausnahme:
+ * Mail-Rechte (mail.*, Webmail) lösen sie nie aus; 18+ steht nie auf Gast. Alle Schutzmaßnahmen der Registrierung bleiben (Honigtopf, Mindestzeit,
+ * IP-Limit, E-Mail-Bestätigung, Not-Aus/Wartung, nie 18+ durch Registrierung). → Liste der auslösenden Rechte
+ */
+function acc_reg_auto_perms(): array {
+    try { $g = roles_guest_row(); if (!$g) return []; $raw = roles_raw_perms((int)$g['id']); } catch (Throwable $e) { return []; }
+    $out = [];
+    foreach (array_keys(roles_access_perms()) as $p) {
+        if (!in_array($p, $raw, true) || in_array($p, ROLE_GUEST_SAFE_PERMS, true) || roles_guest_hard_stop($p)) continue;
+        if (strpos($p, 'mail.') === 0 || strpos($p, 'webmail') !== false) continue;
+        $out[] = $p;
+    }
+    return $out;
+}
+/** wirksamer Modus: Admin-Einstellung ODER (Gast hat einen Konto-Dienst) → „offen“ */
+function acc_reg_mode(): string { return acc_reg_auto_perms() ? 'open' : acc_reg_mode_set(); }
 function acc_reg_role(): ?array {
     $id = (int)setting('reg_role', '0');
+    if ($id <= 0 && acc_reg_auto_perms() && function_exists('roles_default_id')) $id = roles_default_id();   // Automatik ohne eigene Registrierungs-Rolle: Standardrolle (gleiche Schutzprüfung unten)
     if ($id <= 0) return null;
     $st = site_db()->prepare('SELECT * FROM roles WHERE id = ?'); $st->execute([$id]);
     $r = $st->fetch();

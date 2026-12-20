@@ -75,8 +75,10 @@ t(acc_reg_role() === null, 'Gast nie als Registrierungs-Rolle (Registrierung ble
 set_setting('reg_role', (string)$mem);
 
 // ---------- Gast: nur die sichere Liste ----------
-foreach (['chat.access', 'admin.access', 'nsfw.view', 'darkroom.access', 'calendar.edit'] as $bad)
-    t($throws(fn() => roles_set_perms($O(), $gid, [$bad]), 'Ansehen') && !in_array($bad, roles_raw_perms($gid), true), 'Gast bekommt „' . $bad . '“ nie (auch nicht von der Besitzerin)');
+foreach (['chat.access', 'admin.access', 'nsfw.view', 'darkroom.access', 'calendar.edit'] as $bad)   // Besitzerin/RootAdmin dürfen mehr (2026-12-20, rollenroot_test.php) – normale Admins nicht
+    t($throws(fn() => roles_set_perms($A(), $gid, [$bad])) && !in_array($bad, roles_raw_perms($gid), true), 'Gast bekommt „' . $bad . '“ nie von normalen Admins');
+foreach (['nsfw.view', 'darkroom.access', 'adult.moderate'] as $bad)
+    t($throws(fn() => roles_set_perms($O(), $gid, [$bad]), '18+') && !in_array($bad, roles_raw_perms($gid), true), '18+-Recht „' . $bad . '“ nie auf Gast (auch nicht von der Besitzerin)');
 t(!array_intersect(ROLE_GUEST_SAFE_PERMS, array_merge(ROLE_NSFW_PERMS, ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS))
     && !array_filter(ROLE_GUEST_SAFE_PERMS, fn($p) => preg_match('/\.(edit|manage|upload|create|admin|moderate|send|submit|write|access)$/', $p)), 'Sichere Liste: nur Ansehen, nie 18+/Verwaltung/Schreiben');
 t(!can('calendar.private') && roles_guest_permissions(true) === [], 'Ohne Recht an der Gast-Rolle: Besucher ohne Konto haben nichts');
@@ -89,7 +91,8 @@ $db->prepare("DELETE FROM role_permissions WHERE role_id = ? AND permission IN (
 $ug = user_load($plain);
 t(!in_array('calendar.private', array_diff($ug['permissions'], role_permissions($mem)), true) && roles_perms_of([$G])[0] === [], 'Gast gibt Konten nie Rechte (roles_perms_of überspringt die Art „gast“)');
 [$c, $skip] = roles_copy_perms($O(), $gid, 1);
-t($sorted(roles_raw_perms($gid)) === ['calendar.private'] && $skip > 0, 'Rechte kopieren auf Gast: nur die sichere Liste kommt an');
+t(!array_intersect(roles_raw_perms($gid), ROLE_NSFW_PERMS) && !in_array('darkroom.access', roles_raw_perms($gid), true) && in_array('calendar.private', roles_raw_perms($gid), true) && $skip > 0, 'Rechte kopieren auf Gast: nie 18+ (Besitzerin darf sonst mehr)');
+roles_set_perms($O(), $gid, ['calendar.private']);
 
 // ---------- 💬 chat.create ----------
 t(isset(PERMISSIONS['chat.create'], ROLE_PERM_TITLES['chat.create']) && in_array('chat.create', ROLE_OWNER_TOGGLE_PERMS, true), 'Recht chat.create vorhanden, nur durch die Besitzerin');
@@ -122,7 +125,7 @@ $acc = roles_access_perms();
 t(isset($acc['chat.access'], $acc['chat.create'], $acc['pixelfed.access'], $acc['social.access'], $acc['cloud.access'], $acc['docs.access'], $acc['panel.access'])
     && !array_intersect(array_keys($acc), ROLE_NSFW_PERMS) && !isset($acc['darkroom.access']) && !array_diff(array_keys($acc), array_keys(PERMISSIONS)), 'Zugang: echte Dienst-Rechte, nie 18+');
 t($throws(fn() => roles_set_access($O(), $mem, ['chat.access', 'darkroom.access']), '18+') && !in_array('darkroom.access', roles_raw_perms($mem), true), 'Zugang: 18+-Recht einschalten wird abgelehnt (auch für die Besitzerin)');
-t($throws(fn() => roles_set_access($O(), $gid, ['chat.access']), 'Ansehen'), 'Zugang für Gast: Dienste brauchen ein Konto');
+t($throws(fn() => roles_set_access($A(), $gid, ['chat.access']), 'Ansehen'), 'Zugang für Gast: Dienste brauchen ein Konto (normaler Admin)');
 
 // ---------- 🔐 neue Rollen: 2FA beim Anmelden ----------
 t(twofa_role_level(role_row($nr)) === 'login', 'Neue Rolle: „2FA beim Anmelden“');
@@ -149,7 +152,7 @@ t(stripos($html, '<script') === false && !preg_match('/\son[a-z]+\s*=/i', $html)
 $_GET = ['tab' => 'roles', 'role' => (string)$gid];
 ob_start(); admin_roles_view($O()); $html = ob_get_clean();
 t(strpos($html, 'ohne Konto') !== false && strpos($html, 'rlt-members') === false && strpos($html, 'rl_delete') === false && strpos($html, 'rl_dup') === false && strpos($html, 'rl_preview') === false
-    && strpos($html, 'value="calendar.private"') !== false && strpos($html, 'value="admin.access"') === false, 'Gast-Seite: Hinweis, keine Mitglieder/Löschen/Kopieren/Vorschau, nur sichere Rechte');
+    && strpos($html, 'value="calendar.private"') !== false && strpos($html, 'value="admin.access"') !== false && strpos($html, 'value="darkroom.access"') === false, 'Gast-Seite: Hinweis, keine Mitglieder/Löschen/Kopieren/Vorschau; Besitzerin sieht Schalter, 18+ nie');
 preg_match('/id="twofa".*$/s', $html, $tf);
 t(!empty($tf) && strpos($tf[0], '>Gast<') === false, '2FA-Hebel listet die Gast-Rolle nicht');
 // rl_save (Berechtigungen) lässt die Dienst-Rechte unverändert
