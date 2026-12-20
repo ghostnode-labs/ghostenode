@@ -108,6 +108,8 @@ const BOTAPI_SERVICE = ['nsfw_state', 'verify18', 'svc_countdowns', 'svc_calenda
     'dcsync.state', 'dcsync.report', 'dcsync.off', 'dc_members', 'dc_online', 'dc_warn', 'svc_world',
     // GhostBot auf GhostChat (Matrix) und Telegram: darf der Bot in diesem Raum / dieser Gruppe arbeiten? Nur ein echtes true erlaubt.
     'matrix.room_allowed', 'telegram.chat_allowed',
+    // 🔞 *** GhostBot auf Telegram: Verified-18+-Prüfung der mit der Telegram-ID verknüpften GhostID (Verknüpfung: „Login mit Telegram“, work/tg-login)
+    'telegram.verify18',
     // 📜 Regel-Zentrale (inc/modules/regeln.php rz_for_bot): jugendfreie Regeln immer; 🔞 nur mit adult_ok === true und ohne Not-Aus
     'rules.get'];
 
@@ -184,6 +186,19 @@ function botapi_service(string $a, array $in, int $now): array {
             if (!preg_match('/^-?\d{1,20}$/D', $cid)) return ['allowed' => false];
             $list = array_filter(array_map('trim', explode(',', setting('ghostbot_telegram_chats', ''))), fn($x) => $x !== '');
             return ['allowed' => in_array($cid, $list, true)];
+        case 'telegram.verify18':   // 🔞 *** GhostBot (adult.js, Telegram): ist die mit dieser Telegram-ID verknüpfte GhostID Verified 18+ (mit NSFW an)? Not-Aus/Fehler → nein
+            // Verknüpfung Telegram ↔ GhostID kommt aus „Login mit Telegram“ (ghostid_by_telegram, Branch work/tg-login). Fehlt die Funktion → fail closed.
+            $tid = is_scalar($in['tg_id'] ?? null) ? (string)$in['tg_id'] : '';
+            if (!$on || !preg_match('/^[1-9]\d{0,15}$/D', $tid) || !function_exists('ghostid_by_telegram')) return ['verified' => false, 'linked' => false];
+            try { $u = ghostid_by_telegram((int)$tid); } catch (Throwable $e) { error_log('botapi: telegram.verify18 – ' . $e->getMessage()); return ['verified' => false, 'linked' => false]; }
+            if (!is_array($u) || empty($u['id'])) return ['verified' => false, 'linked' => false];
+            $u = user_load((int)$u['id']);   // frisch laden: nur aktive, nicht abgelaufene Konten
+            if (!$u || empty($u['active']) || user_expired($u)) return ['verified' => false, 'linked' => false];
+            $ok = botsso_verified18($u);
+            try { require_once __DIR__ . '/../core/logs.php'; log_record_nsfw('GhostBot Telegram: 18+-Prüfung', ['actor_id' => (int)$u['id'], 'actor' => (string)$u['username'], 'detail' => $ok ? 'ja' : 'nein', 'level' => 'info'], false); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+            $out = ['verified' => $ok, 'linked' => true];
+            if ($ok && preg_match('/^\d{15,22}$/', (string)($u['discord_id'] ?? ''))) $out['discord_id'] = (string)$u['discord_id'];   // Ampel/Safeword derselben Person auf Discord gelten auch auf Telegram
+            return $out;
         case 'rules.get':   // 📜 GhostBot: Regeln für den Regel-Kanal (bereich sfw | 18; 18 nur mit adult_ok === true des Kanals und ohne Not-Aus)
             require_once __DIR__ . '/regeln.php';
             return rz_for_bot($in);
