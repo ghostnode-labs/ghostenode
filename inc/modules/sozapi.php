@@ -169,8 +169,10 @@ function sozapi_handle(string $method, string $raw, string $sig, string $kid, ?i
         if ($cfg['kid'] === '') return $plain(503, 'not_configured');
         if ($method !== 'POST') return $plain(405, 'method');
         $ipk = 'f:' . substr(hash('sha256', $ip), 0, 24);
-        if (sozapi_rate_over($ipk, 60, SOZAPI_FAIL_RATE, $now)) return $plain(429, 'rate_limited');
+        // Bremse nur für FALSCHE Anfragen: eine gültige Signatur wird nie gebremst – sonst könnte jeder, der dieselbe Absender-IP hat
+        // (Loopback, gemeinsamer Proxy/NAT), mit 30 Fehlversuchen GhostSocials aussperren (dort gilt dann fail closed). HMAC ist billig.
         $fail = function (string $why) use ($ipk, $now, $plain, $ip) {
+            if (sozapi_rate_over($ipk, 60, SOZAPI_FAIL_RATE, $now)) return $plain(429, 'rate_limited');
             sozapi_rate_hit($ipk, 60, SOZAPI_FAIL_RATE, $now);
             if (sozapi_rate_hit('fl:' . substr(hash('sha256', $ip), 0, 24), 300, 1, $now)) {   // höchstens ein Protokolleintrag je IP und 5 min
                 try { audit('GhostSocials-API: Anfrage abgelehnt', $why, 'security', ['id' => null, 'username' => 'sozapi']); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }

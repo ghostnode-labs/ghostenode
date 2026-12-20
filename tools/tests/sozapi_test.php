@@ -200,7 +200,8 @@ $o = sozapi_handle('POST', '', '', 'k1', $NOW, '203.0.113.50'); t($o[0] === 400,
 $ipx = '198.51.100.200'; $codes = [];
 for ($i = 0; $i < 33; $i++) $codes[] = $call('state.get', [], ['sig' => str_repeat('B', 43), 'ip' => $ipx])['code'];
 t($codes[0] === 401 && end($codes) === 429, 'viele falsche Signaturen von einer IP → 429');
-t($call('state.get', [], ['ip' => $ipx])['code'] === 429 && $call('state.get', [], ['ip' => '198.51.100.201'])['code'] === 200, 'Bremse gilt je IP (andere IP unberührt)');
+t($call('state.get', [], ['ip' => $ipx, 'sig' => str_repeat('D', 43)])['code'] === 429 && $call('state.get', [], ['ip' => '198.51.100.201', 'sig' => str_repeat('D', 43)])['code'] === 401, 'Bremse gilt je IP (andere IP unberührt)');
+t($call('state.get', [], ['ip' => $ipx])['code'] === 200, 'Bremse sperrt nie eine gültig signierte Anfrage derselben IP aus (kein Aussperren von GhostSocials über gemeinsame IP)');
 t((int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostSocials-API: Anfrage abgelehnt'") >= 1 && (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostSocials-API: Anfrage abgelehnt'") <= 12, 'abgelehnte Anfragen: ins Protokoll, aber gedrosselt (kein Fluten)');
 
 // ---------- Schlüsselwechsel (kid) ----------
