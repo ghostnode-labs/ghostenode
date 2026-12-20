@@ -231,5 +231,22 @@ $a = file_get_contents(__DIR__ . '/../../admin.php');
 t(strpos($a, "'nx_acc_service' => 'admin.access'") !== false && strpos($a, 'value="nx_acc_service"') !== false, 'Zentrale: Aktion + Knopf für das Dienst-Kennzeichen');
 test_2fa_off();
 
+// ---------- 👑 Besitzerin 2026-12-20: „Ich zähle auch ohne Verify18+ als Verified 18+“ ----------
+$db->prepare('DELETE FROM age_manual_acc WHERE user_id = ?')->execute([$O]);
+$Z = auth_create('acnull' . $sfx, $PW, 2);   // anderes Konto ohne jeden Datensatz
+t(v18_valid_uid($O) && !acc18_row($O) && !v18_valid_uid($Z), 'Besitzerin ohne Datensatz = Verified 18+; anderes Konto ohne Datensatz = nicht');
+t(!v18_valid_uid($S) || acc18_row($S) !== null, 'RootAdmin bekommt das nie automatisch (nur mit eigener Freigabe)');
+t(!v18_allowed($uO) && acc18_self_state($O) !== null && acc18_self_state($O)['until'] === 0 && !acc18_self_state($O)['nsfw'], 'ihr NSFW-Schalter gilt weiter: aus → keine 18+-Inhalte (Mein Bereich: ohne Ablauf)');
+acc18_set_nsfw($uO, true);
+t(v18_allowed($uO) && !acc18_active($O) && botsso_verified18($uO), 'NSFW selbst eingeschaltet → 18+-Inhalte; zählt nie als Freigabe (acc18_active bleibt aus)');
+t(!v18_allowed($uO + ['preview' => ['role' => 'x']]), '„Ansicht als Rolle“ → nicht');
+set_setting('discord_nsfw_off', '1');
+t(!v18_allowed($uO) && v18_allowed($uO, true), 'Not-Aus wirkt wie bisher (nur mit ausdrücklicher Ausnahme)');
+set_setting('discord_nsfw_off', '');
+acc18_set_nsfw($uO, false);
+t(!v18_allowed($uO) && v18_valid_uid($O), 'NSFW wieder aus → keine Inhalte, Verified 18+ bleibt');
+t(throws(fn() => acc18_set_nsfw($u = user_load($Z), true), '/Verified 18\+/'), 'andere ohne Freigabe können NSFW nicht einschalten');
+$db->prepare('DELETE FROM age_manual_acc WHERE user_id = ?')->execute([$O]);
+
 echo "\n$n Tests, $fails Fehler ($engine)\n";
 exit($fails ? 1 : 0);
