@@ -260,6 +260,23 @@ function log_discord_norm(array $c, array $def): array {
             'min' => isset(LOG_LEVELS[$c['min'] ?? '']) ? (string)$c['min'] : $def['min'], 'digest' => isset(LOG_DIGEST_STEPS[(int)($c['digest'] ?? -1)]) ? (int)$c['digest'] : (int)$def['digest']];
 }
 
+/**
+ * Textkanäle des Discord-Servers der Webseite über den Bot (Aktion „channels“).
+ * Rückgabe: ['ok' => bool, 'channels' => [['id','name','nsfw'(bool)], …]]; Bot nicht erreichbar → ok=false.
+ */
+function log_discord_channels(): array {
+    try {
+        require_once APP_ROOT . '/inc/modules/botlink.php';
+        $r = botlink_call('channels');
+    } catch (Throwable $e) { return ['ok' => false, 'channels' => []]; }
+    $out = [];
+    foreach ((array)($r['channels'] ?? []) as $c) {
+        if (!is_array($c) || !preg_match('/^\d{15,22}$/', (string)($c['id'] ?? ''))) continue;
+        $out[] = ['id' => (string)$c['id'], 'name' => mb_substr((string)($c['name'] ?? ''), 0, 100), 'nsfw' => ($c['nsfw'] ?? false) === true];
+    }
+    return ['ok' => true, 'channels' => $out];
+}
+
 /** Einstellungen speichern (aus dem Formular der Zentrale) */
 function log_discord_save(array $in, ?array $who = null): array {
     $c = ['streams' => [], 'areas' => [], 'nsfw_channel' => trim((string)($in['nsfw_channel'] ?? ''))];
@@ -271,6 +288,14 @@ function log_discord_save(array $in, ?array $who = null): array {
     foreach ($c['streams'] as $k => $v) if ($v['on'] && $v['channel'] === '') throw new InvalidArgumentException('Für das ' . ($k === 'audit' ? 'Audit-Log' : 'Ereignis-Log') . ' fehlt die Kanal-ID.');
     foreach ($c['areas'] as $k => $v) if ($v['on'] && $v['channel'] === '' && $c['streams']['event']['channel'] === '') throw new InvalidArgumentException('Für den Bereich „' . LOG_AREAS[$k][1] . '“ fehlt die Kanal-ID (oder beim Ereignis-Log einen Kanal eintragen).');
     if ($c['nsfw_channel'] !== '' && !preg_match('/^\d{15,22}$/', $c['nsfw_channel'])) throw new InvalidArgumentException('Die 18+-Kanal-ID ist ungültig (nur Ziffern).');
+    // 18+-Kanal: nur ein in Discord als 18+ (altersbeschränkt) markierter Kanal; Leeren immer erlaubt, unverändert ohne Botabfrage, sonst fail closed
+    if ($c['nsfw_channel'] !== '' && $c['nsfw_channel'] !== log_discord_conf()['nsfw_channel']) {
+        $L = log_discord_channels();
+        if (!$L['ok']) throw new InvalidArgumentException('Der 18+-Kanal kann gerade nicht geprüft werden (Bot nicht erreichbar) – bitte später nochmal versuchen.');
+        $okNsfw = false;
+        foreach ($L['channels'] as $ch) if ($ch['id'] === $c['nsfw_channel'] && $ch['nsfw']) { $okNsfw = true; break; }
+        if (!$okNsfw) throw new InvalidArgumentException('Dieser Kanal ist in Discord nicht als 18+ (altersbeschränkt) markiert.');
+    }
     set_setting('log_discord', json_encode($c, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     log_record('einstellung', 'Log-Versand nach Discord geändert', ['actor_id' => $who['id'] ?? null, 'actor' => (string)($who['username'] ?? ''),
         'detail' => 'Audit: ' . ($c['streams']['audit']['on'] ? 'an' : 'aus') . ' · Ereignisse: ' . ($c['streams']['event']['on'] ? 'an' : 'aus') . ' · ' . count($c['areas']) . ' Bereich(e) eigen · 18+-Kanal ' . ($c['nsfw_channel'] !== '' ? 'gesetzt' : 'keiner')]);
@@ -289,7 +314,7 @@ function log_route(string $stream, string $area, string $level, bool $nsfw, ?arr
     if (!$c || empty($c['on'])) return null;
     if ((LOG_LEVELS[$level] ?? 0) < (LOG_LEVELS[$c['min']] ?? 0)) return null;
     $ch = $c['channel'] !== '' ? $c['channel'] : (string)($conf['streams'][$stream]['channel'] ?? '');
-    if ($nsfw) $ch = $conf['nsfw_channel'];
+    if ($nsfw) { if (setting('discord_nsfw_off', '') === '1') return null; $ch = $conf['nsfw_channel']; }   // Not-Aus: keine 18+-Ereignisse
     if ($ch === '') return null;
     return ['channel' => $ch, 'digest' => (int)$c['digest']];
 }
@@ -306,9 +331,14 @@ function log_queue(string $stream, int $id, array $r): void {
     } catch (Throwable $e) { /* Versand darf nie das Protokoll stoppen */ }
 }
 
-/** Eintrag für Discord (🔞 nur „🔞 ***“, nie IPs, nie Einzelheiten zu 18+) */
+/**
+ * Eintrag für Discord (nie IPs). 🔞: standardmäßig nur „🔞 ***“; zusätzlich der „klartext“-Teil (dieselben Felder wie jede Zeile, nur was das 18+-Protokoll ohnehin speichert) –
+ * der Bot gibt ihn NUR aus, wenn er den Zielkanal live als altersbeschränkt bestätigt; sonst bleibt es „🔞 ***“.
+ */
 function log_discord_entry(array $row): array {
-    if (!empty($row['nsfw'])) return ['ts' => (int)$row['ts'], 'area' => 'nsfw', 'action' => '🔞 ***', 'actor' => '', 'target' => '', 'result' => '', 'level' => (string)$row['level'], 'detail' => ''];
+    if (!empty($row['nsfw'])) return ['ts' => (int)$row['ts'], 'area' => 'nsfw', 'action' => '🔞 ***', 'actor' => '', 'target' => '', 'result' => '', 'level' => (string)$row['level'], 'detail' => '',
+        'klartext' => ['area' => 'nsfw', 'area_label' => LOG_AREAS['nsfw'][1] ?? 'nsfw', 'action' => mb_substr((string)$row['action'], 0, 120), 'actor' => (string)$row['actor'], 'target' => (string)$row['target'],
+                       'result' => (string)$row['result'], 'detail' => mb_substr((string)$row['detail'], 0, 300)]];
     return ['ts' => (int)$row['ts'], 'area' => (string)$row['area'], 'area_label' => LOG_AREAS[$row['area']][1] ?? $row['area'], 'action' => (string)$row['action'], 'actor' => (string)$row['actor'],
             'target' => (string)$row['target'], 'result' => (string)$row['result'], 'level' => (string)$row['level'], 'detail' => mb_substr((string)$row['detail'], 0, 300)];
 }
@@ -325,6 +355,10 @@ function log_send_due(int $limit = 200, ?callable $send = null): string {
         $send = function (array $d) { botlink_call('log', $d); };
     }
     $groups = [];
+    $panic = setting('discord_nsfw_off', '') === '1';
+    foreach ($rows as $k => $r) if ($panic && (int)$r['nsfw']) {   // Not-Aus: 18+-Einträge werden nie (auch später nicht) gesendet
+        $db->prepare('UPDATE log_outbox SET sent = -1, err = ? WHERE id = ?')->execute(['Not-Aus', (int)$r['id']]); unset($rows[$k]);
+    }
     foreach ($rows as $r) $groups[$r['stream'] . '|' . $r['channel'] . '|' . (int)$r['digest'] . '|' . (int)$r['nsfw']][] = $r;
     $ok = 0; $bad = 0;
     foreach ($groups as $g) {
