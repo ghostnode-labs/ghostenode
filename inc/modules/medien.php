@@ -75,8 +75,31 @@ function medien_gate(?array $u): array {
     $uid = (int)($u['id'] ?? 0);
     $ok = medien_nsfw_allowed($u);
     $age = $uid > 0 && setting('nsfw_age_' . $uid, '') !== '';
-    return ['uid' => $uid, 'member' => $uid > 0 && in_array('media.browse', (array)($u['permissions'] ?? []), true), 'nsfw_ok' => $ok, 'age' => $ok && $age,
+    $G = ['uid' => $uid, 'member' => $uid > 0 && in_array('media.browse', (array)($u['permissions'] ?? []), true), 'nsfw_ok' => $ok, 'age' => $ok && $age,
             'mode' => $ok && $age && medien_mode_stored($uid) === 'nsfw' ? 'nsfw' : 'sfw'];
+    // Besitzerin (2026-12-20): nur im NSFW-Modus (also mit allen Toren oben); „free“ = ihre Ansicht ohne Inhaltsfilter (Minderjährigenschutz bleibt)
+    $G['owner'] = $G['mode'] === 'nsfw' && medien_is_owner($u);
+    $G['free'] = $G['owner'] && !medien_owner_filter_on($uid);
+    return $G;
+}
+
+// ---------------------------------------------------------------- Besitzerin: Ansicht ohne Inhaltsfilter (2026-12-20)
+
+/**
+ * Echtes Konto der Besitzerin (acc18_is_owner: auth_account, aktiv, nie „Ansicht als Rolle“; RootAdmin allein reicht nie). Nur über die
+ * Sitzung von medien.php – Bot, Web-API und App-Token laufen nie durch medien_gate(). Not-Aus: medien_nsfw_allowed() ist dann schon false.
+ */
+function medien_is_owner(?array $u): bool {
+    if ($u === null || empty($u['id'])) return false;
+    require_once __DIR__ . '/age18acc.php';
+    return acc18_is_owner($u);
+}
+/** Filter der Besitzerin an? Standard: aus ('0'). Gespeichert je Konto (media_owner_filter_<uid>). */
+function medien_owner_filter_on(int $uid): bool {
+    return $uid > 0 && setting('media_owner_filter_' . $uid, '0') === '1';
+}
+function medien_owner_filter_set(int $uid, bool $on): void {
+    if ($uid > 0) set_setting('media_owner_filter_' . $uid, $on ? '1' : '0');
 }
 
 /** Rate-Limit je IP (bestehende Bremse nw_rate_over: Datei je gehashter IP, je Minute, alte Dateien werden aufgeräumt) */
