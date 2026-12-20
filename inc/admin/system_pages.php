@@ -73,7 +73,7 @@ function zs_dienst_subs(?array $me = null): array {
     if (!function_exists('dst_allowed')) require_once __DIR__ . '/dienste_tab.php';
     if (!dst_allowed($me)) unset($out['uebersicht']);
     // 🔞 GhostStrip: gleiche Regel wie die Karten (sv_darkroom_card: nie in „Ansicht als Rolle“, nur eingerichtet; sv_chat18_card: nur Besitzerin) – sonst kein Hinweis, dass es ihn gibt
-    $dr = empty($me['preview']) && ((function_exists('dr_conf') && dr_conf()) || (function_exists('dr_card_is_owner') && dr_card_is_owner($me)));
+    $dr = empty($me['preview']) && ((function_exists('dr_conf') && dr_conf()) || (function_exists('dr_card_is_owner') && dr_card_is_owner($me)) || (function_exists('hb18_card_visible') && hb18_card_visible($me)));   // + 🔞 18+-Sperre (Besitzerin/RootAdmin)
     if (!$dr) unset($out['darkroom']);
     return $out;
 }

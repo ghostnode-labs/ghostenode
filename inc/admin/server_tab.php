@@ -29,6 +29,7 @@ require_once __DIR__ . '/docs_card.php';   // 📝 GhostPad (CryptPad) – nur A
 require_once __DIR__ . '/pixelfed_card.php';   // 📸 Pixelfed – Anzeige + Aufträge pixelfed_update/pixelfed_backup (prüft system.manage selbst)
 require_once __DIR__ . '/matrix_card.php';   // 💬 GhostChat – Anzeige + Aufträge matrix_update/matrix_backup (prüft system.manage selbst)
 require_once __DIR__ . '/matrix_bruecken_card.php';   // 🔗 GhostChat-Brücken Discord/Telegram (Auftrag matrix_bruecke; nur RootAdmins/Besitzerin + Step-up)
+require_once __DIR__ . '/hebel18_card.php';   // 🔞 18+-Sperre: dreistufiger Hebel (Besitzerin/RootAdmin)
 require_once __DIR__ . '/darkroom_card.php';   // 🔞 Darkroom – Sperre hart/weich (nur die Besitzerin, Passwort + 2FA; weich zusätzlich Geräte-Freigabe)
 require_once __DIR__ . '/nextcloud_card.php';   // ☁️ Nextcloud – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/nextcloud_tools.php';   // ☁️ Nextcloud → Werkzeuge: feste occ-Aufgaben (Auftrag nc_tool, Agent-Block gn-nctool-agent)
@@ -259,6 +260,7 @@ function admin_server_post(string $act, array $in): string {
         catch (InvalidArgumentException $e) { audit('Server: Firewall-Freigabe abgelehnt', mb_substr($e->getMessage(), 0, 160), 'security'); throw $e; }
         return sv_request('fw_open', $arg, (string)($in['otp'] ?? ''));
     }
+    if ($act === 'sv_hb18') return admin_hb18_post(current_user(), $in);   // 🔞 18+-Sperre: nur Besitzerin/RootAdmin (hb18_set prüft und protokolliert)
     if ($act === 'sv_dr_sperre') return admin_darkroom_sperre_post(current_user(), $in);   // 🔞 nur die Besitzerin (prüft die Karte)
     if ($act === 'sv_dr_strip') return admin_darkroom_strip_post(current_user(), $in);   // 🔞 GhostStrip: an nur die Besitzerin (Passwort + 2FA), aus jede Person mit system.manage
     if ($act === 'sv_ch18') return admin_chat18_post(current_user(), $in);   // 🔞 GhostStrip Chat: nur die Besitzerin (prüft die Karte)
@@ -620,7 +622,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
             case 'pelican': $zs_h = zs_size(sv_pelican_card($s['pelican'] ?? null, $btn, $su_, $uid), 'xl') . zs_size(sv_plim_card($s['pelican'] ?? null, plim_status(), $su_), 'xl'); break;
             case 'mastodon': $zs_h = sv_mastodon_card($s['mastodon'] ?? null, $btn, $su_, $uid); break;
             case 'pixelfed': $zs_h = zs_size(sv_pixelfed_card($s['pixelfed'] ?? null, $btn, $cu), 'l'); break;
-            case 'darkroom': $zs_h = sv_darkroom_card($cu) . sv_chat18_card($cu, !empty($s['matrix']['installed'])); break;
+            case 'darkroom': $zs_h = sv_hebel18_card($cu) . sv_darkroom_card($cu) . sv_chat18_card($cu, !empty($s['matrix']['installed'])); break;
             case 'matrix': $zs_h = zs_size(sv_matrix_card($s['matrix'] ?? null, $btn, $cu), 'xl') . zs_size(sv_matrix_bruecken_card($s['matrix_bruecken'] ?? null, $cu, !empty($s['matrix']['installed'])), 'xl'); break;
             case 'nextcloud': $zs_h = zs_size(sv_nextcloud_card($s['nextcloud'] ?? null, $cu), 'l'); break;
             case 'docs': $zs_h = zs_size(sv_docs_card($s['docs'] ?? null, $cu), 'l'); break;

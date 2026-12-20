@@ -15,7 +15,8 @@ require_once __DIR__ . '/inc/modules/botsso.php';
 require_once __DIR__ . '/inc/modules/auszeit18.php';   // 18+-Auszeit: Einstellung hier; gesperrt → Startseite (az18_enforce, außer Ein-Klick-Privat)
 
 $me = current_user();
-if (!$me) { header('Location: admin.php?next=daten18.php'); exit; }
+require_once __DIR__ . '/inc/modules/hebel18.php';
+if (!$me) { hb18_warn_exit($me, 'daten18.php'); header('Location: admin.php?next=daten18.php'); exit; }   // 🔞 Stufe 3: Gäste bekommen die Warnseite
 guard_post();
 $uid = (int)$me['id'];
 $va = vrc_account($uid);

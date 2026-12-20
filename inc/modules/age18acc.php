@@ -114,6 +114,8 @@ function v18_allowed(array $u, bool $ignorePanic = false): bool {
     try {
         $uid = (int)($u['id'] ?? 0);
         if ($uid <= 0) return false;
+        require_once __DIR__ . '/hebel18.php';
+        if (!hb18_user_ok($uid, $u)) return false;   // 🔞 18+-Sperre Stufe 1 „Nur noch Team“ (gilt auch für Verwaltungs-/Abgleichsprüfungen: wer nicht Team ist, hat kein 18+)
         require_once __DIR__ . '/auszeit18.php';
         // 🔞 18+-Auszeit: nach Inaktivität in DIESER Sitzung gesperrt (nur das eigene Konto der Sitzung). $ignorePanic = Verwaltungsprüfung
         // („Not-Aus aufheben“, Darkroom-Abgleich, Anzeige in der Zentrale) – kein 18+-Inhalt, darum nicht von der eigenen Auszeit blockiert.
