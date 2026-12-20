@@ -11,6 +11,8 @@
  *        act=g18k_optin  Abgleich mit einer bekannten Person erlauben/zurücknehmen (E3)   act=g18p_fields  Feld-Freigabe des Ghost18Profils (E3)
  *        act=g18v_wipe   ganzen Tresor löschen (E2, geht immer – Haken + „LÖSCHEN“); Tresor lesen/schreiben/exportieren: g18api.php
  *        act=g18_tlang   Textfassung „de Sexuel“ wählen (v=sex, volles Tor) bzw. zurück auf normales Deutsch (v=de, geht immer) – je Konto gemerkt (user_kv)
+ *        act=g18_tg_unlock (hours) | g18_tg_end | g18_tg_groups  🔞 *** Telegram 18+ (inc/modules/telegram18.php): Freischaltung (volles Tor), beenden (geht immer),
+ *                            Gruppen-Namen/Einladungs-Links (Besitzerin/RootAdmin, volles Tor)
  *        act=g18_texts_preview|g18_texts_save  Texte der Besitzerin (Tor + Besitzerin; Speichern mit Passwort + 2FA bzw. eigenem GhostVPN-Gerät);
  *                            g = Seite/Gruppe des Editors (G18_TEXT_GROUPS) – nur für Auftrag und Ansicht, das JSON bestimmt, was gespeichert wird
  *   Übersicht (?s=overview) und 18+-Zentrale (?s=zentrale) zeigen weitere 🔞-Bereiche nur, wenn deren EIGENES Tor offen ist (g18_more_areas).
@@ -37,7 +39,7 @@ if ($method === 'POST') {
     try {
         switch ($act) {
             case 'g18_optin':   g18_optin_set($me, true, ($_POST['adult_ok'] ?? '') === '1'); $back = 'g18.php?s=' . G18_CONSENT_PAGE; break;
-            case 'g18_optout':  g18_optin_set($me, false); $back = 'index.php'; break;
+            case 'g18_optout':  g18_optin_set($me, false); try { require_once __DIR__ . '/inc/modules/telegram18.php'; t18_unlock_end($me, 'Ghost18 ausgeschaltet'); } catch (Throwable $e) { /* Ausschalten geht immer */ } $back = 'index.php'; break;
             case 'g18_consent': g18_consent_set($me, $s, true); break;
             case 'g18_revoke':  g18_consent_set($me, $s, false); break;
             case 'g18_consent_all':   // Einwilligungen auf EINER Seite: genau die angehakten (volles Tor) – zurück zur Funktion, von der man kam
@@ -70,6 +72,23 @@ if ($method === 'POST') {
                 g18_tlang_set($me, (string)($_POST['v'] ?? ''));
                 if ($s === 'texte' || $s === G18_CONSENT_PAGE) $back = 'g18.php?s=' . $s;
                 break;
+            case 'g18_tg_unlock':   // 🔞 *** Telegram 18+: Freischaltung für X Stunden (volles Tor, frisch geprüft; kein Not-Aus; Telegram verknüpft)
+                require_once __DIR__ . '/inc/modules/telegram18.php';
+                $until = t18_unlock_start($me, (int)($_POST['hours'] ?? T18_DEFAULT_HOURS));
+                $_SESSION['g18_msg'] = 'Freigeschaltet bis ' . date('H:i', $until) . ' Uhr.';
+                $back = 'g18.php?s=zentrale#g18tg';
+                break;
+            case 'g18_tg_end':   // Freischaltung beenden – geht immer (Schutz steigt)
+                require_once __DIR__ . '/inc/modules/telegram18.php';
+                $_SESSION['g18_msg'] = t18_unlock_end($me) ? 'Freischaltung beendet – der Bot entfernt dich aus den Gruppen.' : 'Keine aktive Freischaltung.';
+                $back = g18_gate($me) === '' ? 'g18.php?s=zentrale#g18tg' : 'g18.php';
+                break;
+            case 'g18_tg_groups':   // Namen/Einladungs-Links der Gruppen (Besitzerin/RootAdmin, volles Tor)
+                require_once __DIR__ . '/inc/modules/telegram18.php';
+                t18_groups_set($me, $_POST);
+                $_SESSION['g18_msg'] = 'Telegram-Gruppen gespeichert.';
+                $back = 'g18.php?s=zentrale#g18tg';
+                break;
             case 'g18_texts_preview':
             case 'g18_texts_save':
                 if (!acc18_is_owner($me) || g18_gate($me) !== '') throw new G18Error('Nur die Besitzerin darf diese Texte ändern.');
@@ -87,7 +106,7 @@ if ($method === 'POST') {
     } catch (G18Error $e) {
         if ($act === 'g18_toys_cfg' && g18_gate($me) === '') $_SESSION['g18_msg'] = $e->getMessage();
         elseif (str_starts_with($act, 'g18_texts')) { $_SESSION['g18_msg'] = $e->getMessage(); $back = $texte; }
-        elseif ($act === 'g18v_wipe' || (in_array($act, ['g18k_optin', 'g18p_fields', 'g18_consent_all'], true) && g18_gate($me) === '')) $_SESSION['g18_msg'] = $e->getMessage();
+        elseif ($act === 'g18v_wipe' || (in_array($act, ['g18k_optin', 'g18p_fields', 'g18_consent_all', 'g18_tg_unlock', 'g18_tg_groups'], true) && g18_gate($me) === '')) { $_SESSION['g18_msg'] = $e->getMessage(); if (str_starts_with($act, 'g18_tg_')) $back = 'g18.php?s=zentrale#g18tg'; }
         else {
             $why = g18_gate_base($me);
             http_response_code(403);

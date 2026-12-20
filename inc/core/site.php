@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 26;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram
+const SITE_SCHEMA_VERSION = 27;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -937,6 +937,19 @@ function site_migrate(PDO $db): void {
                 seen  INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_tg_replay_seen ON tg_replay(seen);
+        ");
+    }
+    if ($version < 27) {
+        // 🔞 *** (CHANGELOG-NSFW.md) GhostBot auf Telegram – Freischaltung je Person für X Stunden (inc/modules/telegram18.php). Eine Zeile je
+        // Konto; ended > 0 = vorzeitig beendet. Mitgliedschaften speichert nur der Bot. Rein additiv.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS t18_unlock (
+                user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                valid_until  INTEGER NOT NULL DEFAULT 0,
+                hours        INTEGER NOT NULL DEFAULT 0,
+                created      INTEGER NOT NULL DEFAULT 0,
+                ended        INTEGER NOT NULL DEFAULT 0
+            );
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

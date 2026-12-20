@@ -110,6 +110,8 @@ const BOTAPI_SERVICE = ['nsfw_state', 'verify18', 'svc_countdowns', 'svc_calenda
     'matrix.room_allowed', 'telegram.chat_allowed',
     // 🔞 *** GhostBot auf Telegram: Verified-18+-Prüfung der mit der Telegram-ID verknüpften GhostID (Verknüpfung: „Login mit Telegram“, work/tg-login)
     'telegram.verify18',
+    // 🔞 *** GhostBot auf Telegram: 18+-Gruppen nur mit Einladung über die Webseite – Beitrittsanfrage prüfen, Mitglieder abgleichen (inc/modules/telegram18.php)
+    'telegram.join18', 'telegram.members18',
     // 📜 Regel-Zentrale (inc/modules/regeln.php rz_for_bot): jugendfreie Regeln immer; 🔞 nur mit adult_ok === true und ohne Not-Aus
     'rules.get'];
 
@@ -189,6 +191,7 @@ function botapi_service(string $a, array $in, int $now): array {
         case 'telegram.verify18':   // 🔞 *** GhostBot (adult.js, Telegram): ist die mit dieser Telegram-ID verknüpfte GhostID Verified 18+ (mit NSFW an)? Not-Aus/Fehler → nein
             // Verknüpfung Telegram ↔ GhostID kommt aus „Login mit Telegram“ (ghostid_by_telegram, Branch work/tg-login). Fehlt die Funktion → fail closed.
             $tid = is_scalar($in['tg_id'] ?? null) ? (string)$in['tg_id'] : '';
+            try { require_once __DIR__ . '/tglogin.php'; } catch (Throwable $e) { /* unten: fail closed */ }
             if (!$on || !preg_match('/^[1-9]\d{0,15}$/D', $tid) || !function_exists('ghostid_by_telegram')) return ['verified' => false, 'linked' => false];
             try { $u = ghostid_by_telegram((int)$tid); } catch (Throwable $e) { error_log('botapi: telegram.verify18 – ' . $e->getMessage()); return ['verified' => false, 'linked' => false]; }
             if (!is_array($u) || empty($u['id'])) return ['verified' => false, 'linked' => false];
@@ -199,6 +202,19 @@ function botapi_service(string $a, array $in, int $now): array {
             $out = ['verified' => $ok, 'linked' => true];
             if ($ok && preg_match('/^\d{15,22}$/', (string)($u['discord_id'] ?? ''))) $out['discord_id'] = (string)$u['discord_id'];   // Ampel/Safeword derselben Person auf Discord gelten auch auf Telegram
             return $out;
+        case 'telegram.join18':   // 🔞 *** Beitrittsanfrage (chat_join_request): annehmen nur mit Freischaltung über die Webseite – Fehler → nein
+            $tid = is_scalar($in['tg_id'] ?? null) ? (string)$in['tg_id'] : '';
+            $cid = is_scalar($in['chat_id'] ?? null) ? (string)$in['chat_id'] : '';
+            if (!$on) return ['approve' => false, 'reason' => 'panik'];
+            if (!preg_match('/^[1-9]\d{0,15}$/D', $tid) || !preg_match('/^-?\d{1,20}$/D', $cid)) return ['approve' => false, 'reason' => 'ungueltig'];
+            try { require_once __DIR__ . '/telegram18.php'; $r = t18_decide_join((int)$tid, $cid, is_string($in['chat_username'] ?? null) ? $in['chat_username'] : ''); }
+            catch (Throwable $e) { error_log('botapi: telegram.join18 – ' . $e->getMessage()); return ['approve' => false, 'reason' => 'fehler']; }
+            return ['approve' => $r['approve'] === true, 'reason' => (string)$r['reason'], 'text' => $r['approve'] === true ? '' : t18_reason_text((string)$r['reason'])];
+        case 'telegram.members18':   // 🔞 *** Abgleich: wer darf in den 18+-Gruppen bleiben? Not-Aus → niemand. Fehler → HTTP 500 (Bot entfernt dann niemanden)
+            $ids = is_array($in['ids'] ?? null) ? $in['ids'] : [];
+            if (!$on) return ['keep' => [], 'panic' => true];
+            require_once __DIR__ . '/telegram18.php';
+            return ['keep' => t18_member_keep($ids)['keep'], 'panic' => false];
         case 'rules.get':   // 📜 GhostBot: Regeln für den Regel-Kanal (bereich sfw | 18; 18 nur mit adult_ok === true des Kanals und ohne Not-Aus)
             require_once __DIR__ . '/regeln.php';
             return rz_for_bot($in);

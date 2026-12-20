@@ -140,6 +140,7 @@ const G18_TEXT_KEYS = [
     'toys_hint_kreativ' => ['block', 'Seite Kreativ: Einleitung, 1–3 Sätze (Test-Modus ohne Gerät, Packs, Geräte-Liste)', 'creative page: intro, 1–3 sentences (test mode without device, packs, device list)', 'spielzeug'],
     'toys_stop_hint'   => ['line',   'Satz zur Steuerleiste mit ALLES STOPPEN', 'sentence for the control bar with STOP EVERYTHING', 'spielzeug'],
     'vault_toys'       => ['line',   'Karte eigene Muster im Tresor: ein Satz', 'own patterns in the vault card: one sentence', 'spielzeug'],
+    'zentrale_telegram' => ['line',  'Zentrale, Karte Telegram 18+: ein Satz (Beitritt nur mit Freischaltung über die Webseite)', 'hub, Telegram 18+ card: one sentence (joining only with an unlock on the website)', 'zentrale'],
     'zentrale_toys'    => ['line',   'Zentrale, Karte Spielzeug-Grenze: ein Satz', 'hub, toy limit card: one sentence', 'spielzeug'],
     'profil_intro'     => ['block',  'Einleitung des Ghost18Profils, 2–3 Sätze', 'Ghost18 profile intro, 2–3 sentences', 'profil'],
     'kinks_intro'      => ['line',   'Karte Kinks: was Stufe und Rolle bedeuten, ein Satz', 'kinks card: what level and role mean, one sentence', 'profil'],
@@ -177,7 +178,7 @@ const G18_TLANG_LABEL = 'de Sexuel';   // Anzeigename im Sprachmenü – nur in 
 const G18_TEXT_SEX_LOCKED = [
     'consent_intro', 'consent_toys', 'consent_lust', 'consent_labor', 'consent_editor', 'consent_kreativ', 'consent_extras', 'consent_spiel', 'consent_remote',
     'consent_profil', 'consent_sammlung', 'consent_fantasie', 'consent_paar', 'consent_vorlagen', 'consent_vertrauen',
-    'footer', 'private_hint', 'status_hint', 'toys_stop_hint', 'zentrale_toys', 'zentrale_intro', 'zentrale_rules', 'zentrale_data',
+    'footer', 'private_hint', 'status_hint', 'toys_stop_hint', 'zentrale_toys', 'zentrale_telegram', 'zentrale_intro', 'zentrale_rules', 'zentrale_data',
     'vault_intro', 'vault_limits', 'vault_block', 'vault_trust', 'vault_manage',
     'kinks_vis_hint', 'match_hint', 'fields_hint', 'pp_hint', 'peers_hint',   // peers_hint: mit wem geteilt werden kann (Sichtbarkeit)
     'remote_hint', 'remote_recv_hint', 'remote_grant_hint', 'remote_ctl_hint', 'remote_app_hint',   // remote_app_hint: Partner-Links = Fernsteuer-Freigabe über die App
@@ -1019,7 +1020,9 @@ function g18_zentrale_html(array $me, array $st, array $more, bool $rules): stri
             . ($href !== '' ? '<p class="g18-row"><a class="btn btn-sm" href="' . e($href) . '">Öffnen</a></p>' : '')
             . '</section>';
     }
-    return $h . g18t_zentrale_card($uid, $st);   // E4: Höchststärke für Spielzeug
+    $tg = '';
+    try { require_once __DIR__ . '/telegram18.php'; $tg = t18_zentrale_card($me, $st); } catch (Throwable $e) { error_log('ghost18: Telegram-Karte – ' . $e->getMessage()); }
+    return $h . g18t_zentrale_card($uid, $st) . $tg;   // E4: Höchststärke für Spielzeug · 🔞 *** Telegram 18+ (Einladung über die Webseite)
 }
 
 /**
