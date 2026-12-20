@@ -84,7 +84,7 @@ if ($isPost) {
             $_SESSION['pf_flash'] = ['err', $why !== '' ? $why : 'Diese Aktion gibt es im Team-Postfach nicht.'];
             header('Location: postfach.php?box=mein'); exit;
         }
-        guard_post($write ? TEAM_PERM_WRITE : (can(TEAM_PERM_READ) ? TEAM_PERM_READ : TEAM_PERM_WRITE));   // Recht + 2FA-Hebel wie andere Rechte
+        guard_post($write ? TEAM_PERM_WRITE : (can(TEAM_PERM_READ) ? TEAM_PERM_READ : (can(TEAM_PERM_WRITE) ? TEAM_PERM_WRITE : TEAM_PERM_ADMIN)));   // Recht + 2FA-Hebel wie andere Rechte (mail.admin: nur Lese-Aktionen)
         $box = $bxRaw; $owner = team_box_id($box); $boxAddr = team_box_address($box);
         $bxq = 'box=' . $box;
     }

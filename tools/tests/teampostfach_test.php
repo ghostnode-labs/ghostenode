@@ -268,6 +268,17 @@ try {
     req('/postfach.php?box=info', $jR);
     t(user_pref($UR, 'pf_box', '') === 'info', 'HTTP: Wechsel auf info@ gemerkt');
 
+    // 🛡️ nur mail.admin (Besitzerin 2026-12-20): Team-Postfach lesen inkl. Lese-Aktionen (wie admin.mail.read), nie schreiben
+    $jMA = $tmp . '/jMA'; req('/__testlogin2fa/' . $UMA, $jMA);
+    $r = req('/postfach.php?box=contact&id=' . $tid, $jMA);
+    t($r['code'] === 200 && str_contains($r['body'], 'Frage an das Team') && !str_contains($r['body'], 'antwort=') && !str_contains($r['body'], 'neu=1'), 'HTTP mail.admin: Team-Mail lesen, ohne „Antworten“/„Verfassen“');
+    $a0 = $auditN();
+    $r = req('/postfach.php', $jMA, ['action' => 'spam', 'id' => $tid, 'box' => 'contact']);
+    t($r['code'] === 302 && str_contains($r['head'], 'box=contact') && (int)inbox_get($C, $tid)['spam'] === 1 && $auditN() === $a0 + 1, 'HTTP mail.admin: Lese-Aktion (Spam) im Team-Postfach wirkt, protokolliert');
+    inbox_mark_spam($C, $tid, false);
+    $r = req('/postfach.php', $jMA, ['action' => 'send', 'box' => 'contact', 'to' => 'ma@fremd.org', 'subject' => 'x', 'body' => 'y']);
+    t($r['code'] === 302 && !$db->query("SELECT COUNT(*) FROM inbox_sent WHERE to_addrs = 'ma@fremd.org'")->fetchColumn(), 'HTTP mail.admin: Senden als contact@ per POST abgelehnt');
+
     // Recht, aber Anmeldung ohne zweiten Faktor
     $jR2 = $tmp . '/jR2'; req('/__testlogin/' . $UR, $jR2);
     $r = req('/postfach.php?box=contact', $jR2);
