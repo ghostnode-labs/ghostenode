@@ -285,7 +285,11 @@ function auth_account_clear(string $username): void { site_db()->prepare('DELETE
  * „admin“ die Adresse admin@<domain> bekommt. Bestehende Konten bleiben, bekommen aber nie diese Adresse (MAIL_RESERVED, inbox.php).
  */
 const USERNAME_RESERVED = ['admin', 'contact', 'mail', 'postmaster', 'abuse', 'no-reply', 'noreply', 'hostmaster', 'webmaster', 'root', 'security'];
-function auth_username_reserved(string $user): bool { return in_array(mb_strtolower(trim($user)), USERNAME_RESERVED, true); }
+/** reserviert: Systemadressen + „club“/„club_…“ (R7: Namen der Club-Dienstkonten in GhostSocials – niemand kann sie belegen oder nachahmen) */
+function auth_username_reserved(string $user): bool {
+    $u = mb_strtolower(trim($user));
+    return in_array($u, USERNAME_RESERVED, true) || $u === 'club' || str_starts_with($u, 'club_');
+}
 
 /** Prüft Benutzername/Passwort-Regeln, liefert Fehlermeldung oder '' */
 function auth_validate(string $user, string $pass, string $pass2): string {

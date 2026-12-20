@@ -146,6 +146,17 @@ cl_action($W['owner'], 'update', ['club' => $slug, 'fediverse' => 1]);
 t(count($outbox()) === $before && (int)$ndb->query("SELECT sent FROM club_fedi WHERE club_id = $cid")->fetchColumn() === 0, 'Ohne Ziel-Adresse: nichts eingereiht, nichts als „gesendet“ vermerkt');
 putenv('GN_SOZAPI_URL=http://127.0.0.1:18999'); sozapi_cfg(true); $flush();
 t(cfd_notify($cid) === true && count($open()) === 1, 'Nach Einrichtung: cfd_notify holt es nach');
+// Benutzernamen „club“/„club_…“ sind reserviert (Dienstkonten in GhostSocials), ähnliche bleiben frei
+t(auth_username_reserved('club_party') && auth_username_reserved('CLUB_x') && auth_username_reserved(' Club ') && !auth_username_reserved('clubber') && !auth_username_reserved('club-x')
+    && auth_validate('club_party', 'x', 'x') !== '' && !str_starts_with(acc_free_username('club_party'), 'club_'), 'Benutzernamen: club/club_… reserviert (Anmeldung, Discord-Ableitung), ähnliche Namen frei');
+// Adresse: site_url bzw. GN_SITE_URL vor dem Host-Kopf (GhostSocials ruft über 127.0.0.1)
+$_SERVER['HTTP_HOST'] = '127.0.0.1:8080'; $_SERVER['HTTPS'] = '';
+putenv('GN_SITE_URL=https://www.site.example');
+t(cfd_base() === 'https://www.site.example', 'Adresse: GN_SITE_URL statt Host-Kopf');
+set_setting('site_url', 'https://site.example/');
+t(cfd_base() === 'https://site.example', 'Adresse: Einstellung site_url zuerst');
+set_setting('site_url', ''); putenv('GN_SITE_URL');
+$_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on';
 // Quelle: keine Mitglieder-/18+-Spalten in der Ausgabe
 $src = (string)file_get_contents($root . '/inc/modules/clubfedi.php');
 t(strpos($src, 'club_members') === false && strpos($src, 'club_rsvp') === false && strpos($src, "'rules'") === false, 'Quelle clubfedi.php: liest nie club_members / club_rsvp / Regeln');

@@ -35,10 +35,17 @@ function cfd_schema(): void {
     set_setting('clubs_fedi_schema', '1');
 }
 
-/** Adresse der Webseite (Einstellung site_url, sonst aus der Anfrage); nie mit abschließendem Schrägstrich */
+/**
+ * Adresse der Webseite (Einstellung site_url → GN_SITE_URL → aus der Anfrage); nie mit abschließendem Schrägstrich.
+ * GhostSocials ruft sozapi.php oft über 127.0.0.1 auf – der Host-Kopf ist dann keine öffentliche Adresse; GhostSocials nimmt nur
+ * https-Links auf den eigenen Webseiten-Host an (sonst wird der Club nicht veröffentlicht, aber auch nicht entfernt).
+ */
 function cfd_base(): string {
-    $s = rtrim(trim((string)setting('site_url', '')), '/');
-    return preg_match('#^https://[\w.\-]+(:\d+)?$#', $s) ? $s : rtrim(acc_base_url(), '/');
+    foreach ([(string)setting('site_url', ''), (string)getenv('GN_SITE_URL')] as $s) {
+        $s = rtrim(trim($s), '/');
+        if (preg_match('#^https://[\w.\-]+(:\d+)?$#', $s)) return $s;
+    }
+    return rtrim(acc_base_url(), '/');
 }
 function cfd_text(string $s, int $max): string { return sozapi_clean_text($s, $max); }
 
