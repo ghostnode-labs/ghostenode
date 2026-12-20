@@ -2237,7 +2237,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </div>
         <?php endif; ?>
         <?php if ($ksub === 'einstellungen'): ?>
-        <?php require_once __DIR__ . '/inc/modules/privacy.php'; $pvs = privacy_settings(); ?>
+        <div class="grid2">
+<?php require_once __DIR__ . '/inc/modules/privacy.php'; $pvs = privacy_settings(); ?>
         <form method="POST" class="panel" id="privacy">
             <input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="privacy_save">
             <div class="panel-title"><span>// Datenschutz – Verantwortlicher</span><a class="small" href="datenschutz.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>
@@ -2265,7 +2266,6 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <input id="sp-aff" type="url" name="support_aff_url" value="<?php echo e(setting('support_aff_url', '')); ?>" maxlength="300" placeholder="<?php echo e(SUPPORT_DEFAULT_AFF); ?>">
             <button class="btn btn-gold" style="margin-top:12px">Speichern</button>
         </form>
-        <div class="grid2">
             <form method="POST" class="panel" autocomplete="off" id="kc-registrierung">
                 <input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="reg_save">
                 <div class="panel-title"><span>// ✨ Registrierung</span><span class="muted small"><?php echo e(ACC_REG_MODES[acc_reg_mode()]); ?></span></div>
