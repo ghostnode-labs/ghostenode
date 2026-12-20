@@ -134,9 +134,12 @@ if ($isPost) {
             $_SESSION['pf_flash'] = ['ok', 'Postfach geleert (' . inbox_empty($uid) . ' Nachricht(en)).']; break;
         case 'sent_delete': $ok = mail_sent_delete($owner, $id); if ($ok) $teamLog('gesendete Nachricht gelöscht', 'Nr. ' . $id); $_SESSION['pf_flash'] = $ok ? ['ok', 'Gesendete Nachricht gelöscht.'] : ['err', 'Nachricht nicht gefunden.']; $back .= '?ordner=gesendet'; break;
         case 'send':
-            $draft = ['to' => mb_substr((string)($_POST['to'] ?? ''), 0, 3000), 'subject' => mb_substr((string)($_POST['subject'] ?? ''), 0, 300),
+            $toRaw = (string)($_POST['to'] ?? ''); $toMax = mail_unlimited($me) ? MAIL_MAX_TO_LEN_ROOT : MAIL_MAX_TO_LEN;
+            $draft = ['to' => mb_substr($toRaw, 0, $toMax), 'subject' => mb_substr((string)($_POST['subject'] ?? ''), 0, 300),
                 'body' => mb_substr((string)($_POST['body'] ?? ''), 0, MAIL_MAX_BODY + 1), 'reply' => (int)($_POST['reply'] ?? 0)];
             try {
+                // nie still abschneiden: ein abgeschnittenes Feld kann eine ANDERE gültige Adresse ergeben (…@example.com → …@example.co)
+                if (mb_strlen($toRaw) > $toMax) throw new InboxError('Die Empfängerliste ist zu lang (höchstens ' . $toMax . ' Zeichen).');
                 mail_send($me, $draft['to'], $draft['subject'], $draft['body'], $draft['reply'], null, null, $box);   // 📮 $box: Absender Team-Postfach
                 unset($_SESSION['pf_draft']);
                 $_SESSION['pf_flash'] = ['ok', 'Nachricht gesendet. Kommt sie nicht an, meldet sich der Mailserver hier im Posteingang.'];
@@ -528,7 +531,7 @@ body.pf{padding:0;display:block}
 <section class="pf-reader pf-card sz-m" aria-labelledby="pf-new"><h2 id="pf-new" style="margin:0 0 12px"><?php echo $compose['reply'] ? '↩ Antworten' : '✏ Neue Nachricht'; ?></h2>
     <form method="POST" action="postfach.php" class="pf-form"><?php echo $boxIn; ?><input type="hidden" name="action" value="send"><input type="hidden" name="reply" value="<?php echo (int)$compose['reply']; ?>">
         <p class="pf-muted" style="margin:0">Von: <code data-no-i18n><?php echo e($box !== '' ? team_display_name() . ' <' . $boxAddr . '>' : user_label($me) . ' <' . $main . '>'); ?></code></p>
-        <label>An (Adressen mit Komma getrennt, höchstens <?php echo $unlimited ? MAIL_MAX_RCPT_ROOT : MAIL_MAX_RCPT; ?>)<input name="to" required maxlength="3000" autocomplete="off" inputmode="email" value="<?php echo e((string)$compose['to']); ?>" data-no-i18n></label>
+        <label>An (Adressen mit Komma getrennt, höchstens <?php echo $unlimited ? MAIL_MAX_RCPT_ROOT : MAIL_MAX_RCPT; ?>)<input name="to" required maxlength="<?php echo $unlimited ? MAIL_MAX_TO_LEN_ROOT : MAIL_MAX_TO_LEN; ?>" autocomplete="off" inputmode="email" value="<?php echo e((string)$compose['to']); ?>" data-no-i18n></label>
         <label>Betreff<input name="subject" maxlength="200" value="<?php echo e((string)$compose['subject']); ?>" data-no-i18n></label>
         <label>Nachricht (nur Text, keine Anhänge)<textarea name="body" maxlength="<?php echo MAIL_MAX_BODY; ?>" data-no-i18n><?php echo e((string)$compose['body']); ?></textarea></label>
         <div class="pf-acts"><button class="btn btn-gold">📤 Senden</button><a class="btn btn-sm" href="<?php echo e($url()); ?>" data-pf-key="esc">Abbrechen</a>

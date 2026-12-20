@@ -212,7 +212,7 @@ t($b0 === 1 && $cntT('support') === 0, 'Aufräumen: Team-Mails nach 90 Tagen weg
 // ---------- postfach.php über HTTP ----------
 file_put_contents($tmp . '/cfg.json', json_encode(db_is_mysql() ? db_config() : null));
 $router = $tmp . '/router.php';
-file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("INBOX_SUPERUSERS_FILE", ' . var_export(INBOX_SUPERUSERS_FILE, true) . '); define("MAIL_SENDMAIL", ' . var_export($fake, true) . '); define("MCOW_ENV_FILE", ' . var_export(MCOW_ENV_FILE, true) . ');'
+file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("INBOX_SUPERUSERS_FILE", ' . var_export(INBOX_SUPERUSERS_FILE, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); define("MAIL_SENDMAIL", ' . var_export($fake, true) . '); define("MCOW_ENV_FILE", ' . var_export(MCOW_ENV_FILE, true) . ');'
     . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (preg_match("~^/__testlogin(2fa)?/(\\\\d+)$~", $u, $m)) { require "inc/core/pages.php"; $x = user_load((int)$m[2]); auth_start_session($x); if ($m[1] !== "") twofa_session_mark($x, ["totp"]); echo "ok"; exit; }'
@@ -278,6 +278,19 @@ try {
     inbox_mark_spam($C, $tid, false);
     $r = req('/postfach.php', $jMA, ['action' => 'send', 'box' => 'contact', 'to' => 'ma@fremd.org', 'subject' => 'x', 'body' => 'y']);
     t($r['code'] === 302 && !$db->query("SELECT COUNT(*) FROM inbox_sent WHERE to_addrs = 'ma@fremd.org'")->fetchColumn(), 'HTTP mail.admin: Senden als contact@ per POST abgelehnt');
+
+    // 👑 RootAdmin: lange Empfängerliste (100 Adressen > 3000 Zeichen) wird nie still abgeschnitten
+    $jA = $tmp . '/jA'; req('/__testlogin2fa/' . $UADM, $jA);
+    $r = req('/postfach.php?neu=1&box=mein', $jA);
+    t(str_contains($r['body'], 'höchstens ' . MAIL_MAX_RCPT_ROOT) && !preg_match('/name="to"[^>]*maxlength="3000"/', $r['body']), 'HTTP RootAdmin: Formular nennt 100 Empfänger, Feld nicht auf 3000 Zeichen begrenzt');
+    $long = implode(', ', array_map(fn($i) => 'empfaenger-nummer-' . $i . '@lange-domain.example.com', range(1, 100)));
+    $r = req('/postfach.php', $jA, ['action' => 'send', 'box' => 'mein', 'to' => $long, 'subject' => 'lang', 'body' => 'x']);
+    $row = $db->query("SELECT rcpt_count, to_addrs FROM inbox_sent WHERE subject = 'lang' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    t(strlen($long) > 3000 && $row && (int)$row['rcpt_count'] === 100 && str_contains((string)$row['to_addrs'], 'empfaenger-nummer-100@lange-domain.example.com'), 'HTTP RootAdmin: 100 Empfänger mit über 3000 Zeichen vollständig gesendet');
+    $r = req('/postfach.php', $jA, ['action' => 'send', 'box' => 'mein', 'to' => str_repeat('a', 30000) . '@x.example.com', 'subject' => 'zulang', 'body' => 'x']);
+    t($r['code'] === 302 && !$db->query("SELECT COUNT(*) FROM inbox_sent WHERE subject = 'zulang'")->fetchColumn(), 'HTTP: zu lange Empfängerliste abgelehnt, nicht abgeschnitten gesendet');
+    $r = req('/postfach.php', $jN, ['action' => 'send', 'box' => 'mein', 'to' => 'a@fremd.de' . str_repeat(' ', 2976) . ' kurz@fremd.example.com', 'subject' => 'abgeschnitten', 'body' => 'x']);
+    t(!$db->query("SELECT COUNT(*) FROM inbox_sent WHERE subject = 'abgeschnitten'")->fetchColumn(), 'HTTP: normales Konto – nichts wird durch Abschneiden zu einer anderen Adresse');
 
     // Recht, aber Anmeldung ohne zweiten Faktor
     $jR2 = $tmp . '/jR2'; req('/__testlogin/' . $UR, $jR2);
