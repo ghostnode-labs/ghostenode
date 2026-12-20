@@ -383,7 +383,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'toggle_nsfw':
                 $on = !site_settings()['show_nsfw'];
                 save_site_setting('show_nsfw', $on);
-                audit($on ? 'NSFW für Besucher eingeblendet' : 'NSFW für Besucher ausgeblendet');
+                audit($on ? 'NSFW-Links angezeigt (nur für Verified 18+)' : 'NSFW-Links ausgeblendet (für alle)');
                 header('Location: ' . safe_next($_POST['back'] ?? 'admin.php'));
                 exit;
 
@@ -1664,7 +1664,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <a class="kpi sz-s" href="<?php echo isset($TABS['pages']) ? 'admin.php?tab=pages' : '#'; ?>"><span class="k">Seiten</span><span class="v" data-count="<?php echo $stats['pages']; ?>">0</span><span class="s"><?php echo $stats['custom']; ?> eigene · <?php echo $stats['protected']; ?> geschützt</span><i aria-hidden="true">🗂️</i></a>
             <a class="kpi sz-s" href="linkcheck.php"><span class="k">Links</span><span class="v" data-count="<?php echo count($links); ?>">0</span><span class="s <?php echo $lc_bad ? 'red' : ''; ?>"><?php echo $lc['checked_at'] ? ($lc_bad ? "⚠ $lc_bad kaputt" : '✓ alle erreichbar') : 'noch nicht geprüft'; ?></span><i aria-hidden="true">🔗</i></a>
             <a class="kpi sz-s" href="calendar.php"><span class="k">Termine</span><span class="v" data-count="<?php echo $cal_events; ?>">0</span><span class="s"><?php echo $cal_subs; ?> Abos · <?php echo $upcoming ? e($upcoming[0]['title'] . ' ' . relative_days($upcoming[0]['ts'])) : 'kein Countdown'; ?></span><i aria-hidden="true">📅</i></a>
-            <div class="kpi sz-s"><span class="k">Status</span><span class="v small <?php echo $settings['maintenance'] ? 'gold' : 'green'; ?>"><?php echo $settings['maintenance'] ? 'Wartung' : 'Online'; ?></span><span class="s">NSFW für Besucher: <?php echo $settings['show_nsfw'] ? 'sichtbar' : 'versteckt'; ?><?php echo $stats['blocked'] ? ' · 🚫 ' . $stats['blocked'] . ' IP-Sperren' : ''; ?></span><i aria-hidden="true">🛰️</i></div>
+            <div class="kpi sz-s"><span class="k">Status</span><span class="v small <?php echo $settings['maintenance'] ? 'gold' : 'green'; ?>"><?php echo $settings['maintenance'] ? 'Wartung' : 'Online'; ?></span><span class="s">NSFW-Links anzeigen (nur für Verified 18+): <?php echo $settings['show_nsfw'] ? 'an' : 'aus'; ?><?php echo $stats['blocked'] ? ' · 🚫 ' . $stats['blocked'] . ' IP-Sperren' : ''; ?></span><i aria-hidden="true">🛰️</i></div>
 
             <?php if (can('announce.manage')): ?>
             <form method="POST" class="panel announce sz-xl" id="announce">
@@ -1701,7 +1701,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div class="quick">
                     <?php foreach (admin_quick_actions() as [$qic, $qlabel, $qhref]): ?><a href="<?php echo e($qhref); ?>"><span class="qi" aria-hidden="true"><?php echo $qic; ?></span><span><?php echo e($qlabel); ?></span></a><?php endforeach; ?>
                     <?php if (can('settings.nsfw')): ?>
-                        <form method="POST"><input type="hidden" name="action" value="toggle_nsfw"><input type="hidden" name="back" value="admin.php"><button><span class="qi" aria-hidden="true">🔞</span><span>NSFW <?php echo $settings['show_nsfw'] ? 'ausblenden' : 'einblenden'; ?></span></button></form>
+                        <form method="POST"><input type="hidden" name="action" value="toggle_nsfw"><input type="hidden" name="back" value="admin.php"><button><span class="qi" aria-hidden="true">🔞</span><span>NSFW-Links <?php echo $settings['show_nsfw'] ? 'ausblenden' : 'anzeigen (nur Verified 18+)'; ?></span></button></form>
                     <?php endif; ?>
                 </div>
             </section>

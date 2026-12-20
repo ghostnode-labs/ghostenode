@@ -633,25 +633,25 @@ function is_nsfw_link(array $link, string $category = ''): bool {
     return !empty($link['nsfw']) || (bool)preg_match('/\b(nsfw|adult)\b|18\+/i', $category);
 }
 
-/** Wird der Link angezeigt? Wer "nsfw.view" hat, sieht immer alles (mit 18+-Markierung). */
+/**
+ * Wird der Link angezeigt? NSFW-Links (Markierung/Kategorie) sieht NUR, wer das zentrale 18+-Tor besteht: angemeldet + v18_allowed() (Verified 18+,
+ * eigener NSFW-Schalter, kein Ein-Klick-Privat, kein Not-Aus, 18+-Auszeit, Hebel-Stufe 1 „nur Team“; die Besitzerin zählt als Verified).
+ * Der Schalter show_nsfw ist nur noch ein zusätzlicher globaler AUS-Schalter (aus → niemand sieht NSFW-Links) und macht NIE etwas für Gäste/
+ * Ungeprüfte sichtbar (Besitzerin 2026-12-19, „NSFW in öffentlichen Bereichen“). Je Anfrage gemerkt. Fehler → nein (fail closed).
+ */
 function nsfw_visible(array $link, string $category = ''): bool {
     if (!is_nsfw_link($link, $category)) return true;
-    if (!nsfw_links_lever_ok()) return false;   // 🔞 18+-Sperre Stufe 1 „Nur noch Team“: NSFW-Links nur fürs Team (sonst wie bisher)
-    return site_settings()['show_nsfw'] || can('nsfw.view') || can('links.edit');
+    return nsfw_links_gate_ok();
 }
-/** 🔞 18+-Sperre (inc/modules/hebel18.php): Stufe 1 → nur Team (je Anfrage einmal geprüft); Stufe 2/3 → wie bisher. Fehler → nein (fail closed). */
-function nsfw_links_lever_ok(): bool {
-    static $memo = [];
+function nsfw_links_gate_ok(): bool {
     try {
-        require_once __DIR__ . '/../modules/hebel18.php';
-        if (hb18_stage() !== HB18_TEAM) return true;
+        if (!site_settings()['show_nsfw']) return false;   // globaler AUS-Schalter
         $u = current_user();
         if (!$u || empty($u['id'])) return false;
-        $k = (int)$u['id'] . (empty($u['preview']) ? '' : ':p');
-        return $memo[$k] ??= hb18_team_uid((int)$u['id'], $u);
+        require_once __DIR__ . '/../modules/age18acc.php';
+        return v18_allowed($u);   // enthält Hebel-Stufe 1 (nur Team), Not-Aus, Ein-Klick-Privat, NSFW-Schalter, Auszeit
     } catch (Throwable $e) { return false; }
 }
-
 /** Kleine Leiste "Angemeldet als … / Login" für die Seiten */
 function auth_corner(): void {
     echo site_i18n_tags();

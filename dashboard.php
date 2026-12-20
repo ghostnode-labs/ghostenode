@@ -302,7 +302,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                         <form method="POST" action="admin.php" class="nsfw-form dh-nsfw">
                             <input type="hidden" name="action" value="toggle_nsfw"><input type="hidden" name="back" value="dashboard.php">
                             <span class="nsfw-label">NSFW</span>
-                            <button type="submit" class="mini-switch <?php echo $show_nsfw ? 'on' : ''; ?>" role="switch" aria-checked="<?php echo $show_nsfw ? 'true' : 'false'; ?>" title="NSFW-Links für Besucher <?php echo $show_nsfw ? 'ausblenden' : 'anzeigen'; ?>"></button>
+                            <button type="submit" class="mini-switch <?php echo $show_nsfw ? 'on' : ''; ?>" role="switch" aria-checked="<?php echo $show_nsfw ? 'true' : 'false'; ?>" title="NSFW-Links (nur für Verified 18+) <?php echo $show_nsfw ? 'ausblenden' : 'anzeigen'; ?>"></button>
                         </form>
                     <?php endif; ?>
                     <?php if (can('admin.access')): ?><a href="admin.php" class="dh-btn ic-only" title="Admin-Zentrale">⚙</a><?php endif; ?>

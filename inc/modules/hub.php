@@ -153,7 +153,8 @@ function hub_handle_post(string $hub_file, array $categories, ?string $redirect 
 
 /** Soll die Kategorie angezeigt werden? Besucher sehen keine leeren bzw. komplett ausgeblendeten Kategorien. */
 function hub_category_visible(string $name, array $links): bool {
-    if (can('links.edit')) return true;
+    // Redakteure sehen leere Kategorien zum Befüllen – eine NSFW-benannte Kategorie aber nur hinter dem 18+-Tor (kein Hinweis, dass es sie gibt)
+    if (can('links.edit')) return !is_nsfw_link([], $name) || nsfw_visible([], $name);
     foreach ($links as $l) if (nsfw_visible($l, $name)) return true;
     return false;
 }
@@ -162,7 +163,7 @@ function hub_category_visible(string $name, array $links): bool {
 function hub_nsfw_badge(array $link, string $category): string {
     if (!is_nsfw_link($link, $category)) return '';
     $hidden = !site_settings()['show_nsfw'];
-    return '<span class="nsfw-badge' . ($hidden ? ' hidden-for-guests' : '') . '" title="' . ($hidden ? 'NSFW – für Besucher ausgeblendet' : 'NSFW') . '">18+</span>';
+    return '<span class="nsfw-badge' . ($hidden ? ' hidden-for-guests' : '') . '" title="' . ($hidden ? 'NSFW – global ausgeblendet' : 'NSFW – nur für Verified 18+') . '">18+</span>';
 }
 
 /** Hinweisbalken nach einer Aktion */
@@ -229,7 +230,7 @@ function hub_dialogs(array $categories, bool $standalone = true): void {
             <div class="hub-row">
                 <label class="hub-label" style="flex: 2;">Kategorie *
                     <select name="category">
-                        <?php foreach (array_keys($categories) as $cat): ?>
+                        <?php foreach (array_keys($categories) as $cat): if (!nsfw_visible([], (string)$cat)) continue; ?>
                             <option value="<?php echo e($cat); ?>"><?php echo e($cat); ?></option>
                         <?php endforeach; ?>
                         <option value="__new__">＋ Neue Kategorie…</option>
@@ -238,7 +239,7 @@ function hub_dialogs(array $categories, bool $standalone = true): void {
                 <label class="hub-label" style="flex: 1;">Icon<input type="text" name="icon" maxlength="4" value="🔗"></label>
             </div>
             <label class="hub-label hub-new-cat" hidden>Name der neuen Kategorie<input type="text" name="new_category" maxlength="80"></label>
-            <label class="hub-check"><input type="checkbox" name="nsfw" value="1"> NSFW / 18+ (wird für Besucher ausgeblendet, solange NSFW aus ist)</label>
+            <label class="hub-check"><input type="checkbox" name="nsfw" value="1"> NSFW / 18+ (nur für Verified 18+ sichtbar, für alle anderen unsichtbar)</label>
 
             <div class="hub-icons">
                 <?php foreach ($icons as $ic): ?><button type="button"><?php echo $ic; ?></button><?php endforeach; ?>

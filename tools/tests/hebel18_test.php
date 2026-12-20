@@ -126,7 +126,7 @@ t(is_array($r1[1]['verified'] ?? null) && !in_array($DM, $r1[1]['verified'], tru
 $st = roles_managed_state($M); $stT = roles_managed_state($T);
 t(($st['verified18'] ?? null) === false && ($stT['verified18'] ?? null) === true, 'Stufe 1: Rolle „verified18“ (Soll-Stand) nur für Team – Chat-Abgleich folgt');
 set_setting(HB18_KEY, '2'); t((roles_managed_state($M)['verified18'] ?? null) === true, 'zurück auf Stufe 2: Rolle wieder Soll');
-// NSFW-Links (Link-Hubs, Suche): Stufe 1 → nur Team, sonst wie bisher (show_nsfw / nsfw.view / links.edit)
+// NSFW-Links (Link-Hubs, Suche): immer nur hinter dem 18+-Tor (v18_allowed); Stufe 1 → zusätzlich nur Team; show_nsfw öffnet nie etwas für Gäste
 $lnk = ['url' => 'https://x.example', 'nsfw' => true]; $sfwl = ['url' => 'https://y.example'];
 set_setting('show_nsfw', '1');
 $asUser = function (int $id) { test_2fa_session($id); return current_user(true); };
@@ -135,7 +135,7 @@ set_setting(HB18_KEY, '1'); $v1M = nsfw_visible($lnk); $v1Ms = nsfw_visible($sfw
 $asUser($T); $v1T = nsfw_visible($lnk);
 unset($_SESSION['auth']); current_user(true); $v1G = nsfw_visible($lnk); set_setting(HB18_KEY, '2'); $v2G = nsfw_visible($lnk);
 set_setting('show_nsfw', '0');
-t($v2 && $v2G && !$v1M && $v1Ms && $v1T && !$v1G, 'NSFW-Links: Stufe 2 wie bisher; Stufe 1 nur Team (Mitglied/Gast nicht, auch nicht per Kategorie), SFW-Links bleiben');
+t($v2 && !$v2G && !$v1M && $v1Ms && $v1T && !$v1G, 'NSFW-Links: Stufe 2 nur Verified (Gast trotz show_nsfw nicht); Stufe 1 nur Team (Mitglied/Gast nicht, auch nicht per Kategorie), SFW-Links bleiben');
 // Not-Aus gewinnt
 set_setting(HB18_KEY, '1'); set_setting('discord_nsfw_off', '1');
 t(!$allowed($T) && !hb18_warn_applies(null), 'Not-Aus: auch Team ohne 18+ (Stufe 1)');
