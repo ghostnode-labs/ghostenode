@@ -69,7 +69,22 @@ vpn_peer_get() {   # vpn_peer_get NAME KEY → Wert (geprüft)
         PROFIL) [[ "$v" =~ ^(split|voll)$ ]] && printf '%s' "$v" ;;
         KONTO_ID|CREATED) [[ "$v" =~ ^[0-9]{1,11}$ ]] && printf '%s' "$v" ;;
         KONTO) [[ "$v" =~ ^[^\'[:cntrl:]]{1,40}$ ]] && printf '%s' "$v" ;;
+        NETZ) vpn_netz_ok "$v" && printf '%s' "$v" ;;
     esac
+}
+vpn_netz_ok() {   # privates IPv4-Heimnetz hinter einem Gerät (z. B. Telefon-Relay, „ghostnode telefon“): 10/8, 172.16/12 oder 192.168/16, Länge 16–30, nie das GhostVPN-Netz
+    local a b c d l
+    [[ "${1:-}" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})/([0-9]{1,2})$ ]] || return 1
+    a=$((10#${BASH_REMATCH[1]})); b=$((10#${BASH_REMATCH[2]})); c=$((10#${BASH_REMATCH[3]})); d=$((10#${BASH_REMATCH[4]})); l=$((10#${BASH_REMATCH[5]}))
+    (( a <= 255 && b <= 255 && c <= 255 && d <= 255 && l >= 16 && l <= 30 )) || return 1
+    [ "$a.$b.$c" = "$VPN_NET4_P" ] && return 1
+    (( a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) )) || return 1
+    # Netzadresse (Host-Bits 0) und keine Überschneidung mit dem GhostVPN-Netz 10.77.0.0/24
+    local ip=$(( (a << 24) | (b << 16) | (c << 8) | d )) mask=$(( (0xFFFFFFFF << (32 - l)) & 0xFFFFFFFF ))
+    (( (ip & mask) == ip )) || return 1
+    local v=$(( (10 << 24) | (77 << 16) ))
+    (( (v & mask) != (ip & mask) )) || return 1
+    return 0
 }
 vpn_peer_names() { local f; for f in "$VPN_DIR"/peers/*.peer; do [ -f "$f" ] || continue; f=${f##*/}; f=${f%.peer}; vpn_name_ok "$f" && echo "$f"; done; }
 vpn_ip_alloc() {   # vpn_ip_alloc PROFIL → freie letzte Zahl (split 2–127, voll 128–254) oder leer
@@ -81,7 +96,7 @@ vpn_ip_alloc() {   # vpn_ip_alloc PROFIL → freie letzte Zahl (split 2–127, v
 
 # ---------------------------------------------------------------- Server-Konfiguration
 vpn_wg_text() {   # Server-Konfiguration (enthält private Schlüssel → nur 0600 root)
-    local port=$1 n pub psk ip4 ip6
+    local port=$1 n pub psk ip4 ip6 netz
     echo "# erzeugt von ghostnode-root.sh (Block gn-vpn) – nicht von Hand ändern: ghostnode vpn peer add|remove"
     echo "[Interface]"
     echo "Address = $VPN_NET4_P.1/24, ${VPN_NET6_P}:1/64"
@@ -96,7 +111,8 @@ vpn_wg_text() {   # Server-Konfiguration (enthält private Schlüssel → nur 06
         echo; echo "[Peer]"; echo "# $n"
         echo "PublicKey = $pub"
         vpn_key_ok "$psk" && echo "PresharedKey = $psk"
-        echo "AllowedIPs = $ip4/32${ip6:+, $ip6/128}"
+        netz=$(vpn_peer_get "$n" NETZ)
+        echo "AllowedIPs = $ip4/32${ip6:+, $ip6/128}${netz:+, $netz}"
     done
 }
 vpn_wg_write() {   # Server-Konfiguration neu schreiben (atomar, 0600) – nur bei Änderung; 0 = geschrieben/aktuell
@@ -237,9 +253,10 @@ vpn_install() {   # ghostnode vpn install [--port=N] [--dns=IP[,IP]] [--endpoint
     ok "GhostVPN läuft: $VPN_IF, $VPN_NET4_P.0/24 + ${VPN_NET6_P}:/64, Endpunkt $endpoint:$port"
     echo "  Nächster Schritt (je Gerät): ghostnode vpn peer add NAME --konto=BENUTZER --profil=split|voll"
 }
-vpn_peer_add() {   # ghostnode vpn peer add NAME --konto=BENUTZER [--profil=split|voll]
-    local name=$1 konto='' profil=split a out kid kname art last ip4 ip6 priv pub psk srv port endpoint dns allowed f pub6
-    for a in "${ARGS[@]}"; do case "$a" in --konto=*) konto=${a#--konto=} ;; --profil=*) profil=${a#--profil=} ;; esac; done
+vpn_peer_add() {   # ghostnode vpn peer add NAME --konto=BENUTZER [--profil=split|voll] [--netz=192.168.2.0/24]
+    local name=$1 konto='' profil=split netz='' a out kid kname art last ip4 ip6 priv pub psk srv port endpoint dns allowed f pub6
+    for a in "${ARGS[@]}"; do case "$a" in --konto=*) konto=${a#--konto=} ;; --profil=*) profil=${a#--profil=} ;; --netz=*) netz=${a#--netz=} ;; esac; done
+    [ -z "$netz" ] || vpn_netz_ok "$netz" || { die "--netz: privates Heimnetz wie 192.168.2.0/24 (Länge 16–30, Netzadresse, nicht das GhostVPN-Netz)"; return 1; }
     vpn_installed || { die "GhostVPN ist nicht eingerichtet – zuerst: ghostnode vpn install"; return 1; }
     vpn_name_ok "$name" || { die "Name: 1–32 Zeichen a-z, 0-9, „-“ (z. B. handy-anna)"; return 1; }
     [ ! -e "$(vpn_peer_file "$name")" ] || { die "Gerät „$name“ gibt es schon (ghostnode vpn peer list)."; return 1; }
@@ -264,6 +281,7 @@ vpn_peer_add() {   # ghostnode vpn peer add NAME --konto=BENUTZER [--profil=spli
         umask 077
         printf "# GhostVPN-Gerät (ghostnode vpn peer add) – kein privater Schlüssel\nPUB='%s'\nIP4='%s'\nIP6='%s'\nPROFIL='%s'\nKONTO_ID='%s'\nKONTO='%s'\nCREATED='%s'\n" \
             "$pub" "$ip4" "$ip6" "$profil" "$kid" "$kname" "$(date +%s)" > "$f"
+        [ -z "$netz" ] || printf "NETZ='%s'\n" "$netz" >> "$f"
         printf '%s\n' "$psk" > "$VPN_DIR/peers/$name.psk"
         { echo "# GhostVPN – Gerät „$name“ (Konto $kname, Profil $profil) – enthält den privaten Schlüssel: nur auf dieses Gerät, nie weitergeben"
           echo "[Interface]"; echo "PrivateKey = $priv"; echo "Address = $ip4/32, $ip6/128"; [ -n "$dns" ] && echo "DNS = $dns"
