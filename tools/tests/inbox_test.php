@@ -253,7 +253,7 @@ t(!preg_match('/PHP (Warning|Fatal|Notice|Deprecated)/', $log), 'HTTP: keine PHP
 
 // ---------- Seite, Widget, Zustell-Skript (statisch) ----------
 $page = (string)file_get_contents($root . '/postfach.php');
-t(str_contains($page, 'inbox_get($uid,') && str_contains($page, 'inbox_list($uid,') && str_contains($page, 'guard_post()') && !preg_match('/\son[a-z]+="/i', $page) && !preg_match('/<script>/i', $page),
+t(str_contains($page, 'inbox_get($owner,') && str_contains($page, 'inbox_list($owner,') && str_contains($page, '$owner = $box !== \'\' ? team_box_id($box) : $uid;') && str_contains($page, 'guard_post()') && !preg_match('/\son[a-z]+="/i', $page) && !preg_match('/<script>/i', $page),
     'postfach.php: nur eigene Mails, POST nur mit guard_post, keine Inline-Skripte/-Handler');
 t(str_contains($page, "img-src 'self' data:") && str_contains($page, "frame-src 'none'") && preg_match('/echo e\(\(string\)\$cur\[.body_text.\]/', $page) === 1, 'postfach.php: eigene CSP ohne fremde Bilder, Text immer maskiert');
 t(isset(PAGE_DEFAULTS['postfach.php']) && PAGE_DEFAULTS['postfach.php'][4] === 'users', 'Seitenregister: postfach.php nur angemeldet');

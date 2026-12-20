@@ -174,7 +174,7 @@ function mp_login_uid(string $login, ?int $now = null): int {
     if ($m[2] === MP_LMTP_DOMAIN) return 0;   // der interne Name ist kein Anmeldename
     if ($m[2] === inbox_domain() ? !preg_match('/^u[1-9]\d{0,9}$/', $m[1]) : in_array($m[1], MAIL_RESERVED, true)) return 0;
     $ids = inbox_resolve($a, $now);
-    return count($ids) === 1 ? (int)$ids[0] : 0;
+    return count($ids) === 1 && (int)$ids[0] > 0 ? (int)$ids[0] : 0;   // nie ein Team-Postfach
 }
 function mp_fail_count(string $k, int $now): int {
     $st = site_db()->prepare('SELECT COUNT(*) FROM mail_auth_fail WHERE k = ? AND t > ?');
@@ -294,7 +294,7 @@ function mp_export(?int $now = null): array {
     $now = $now ?? time();
     $out = []; $main = [];
     foreach (inbox_export_addresses($now) as $addr) {
-        $ids = inbox_resolve($addr, $now);
+        $ids = array_values(array_filter(inbox_resolve($addr, $now), fn($x) => $x > 0));   // 📮 Team-Postfächer (< 0) liegen nur in der Webseite, nie in Dovecot
         if (!$ids) continue;
         $kind = 'r';
         if ($uid = mp_login_uid($addr, $now)) {

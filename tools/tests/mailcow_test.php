@@ -393,7 +393,7 @@ t(task_run('mailcow') !== '' && !mcow_active() && mail_default_transport() === '
 $src = (string)file_get_contents($root . '/inc/modules/mailcow.php') . (string)file_get_contents($root . '/tools/mailcow.php') . (string)file_get_contents($root . '/inc/admin/mailcow_card.php');
 t(!preg_match('#(delete|del)/(mailbox|alias|domain)#', $src) && strpos($src, 'password_hash FROM users') === false && !preg_match('/verify_peer\W+=>\s*false/', $src), 'Quelltext: kein Lösch-Aufruf, kein Webseiten-Passwort, TLS-Prüfung nie abgeschaltet');
 $pf = (string)file_get_contents($root . '/postfach.php');
-t(strpos($pf, 'mcow_pull_maybe($uid)') !== false && substr_count($pf, 'mcow_mirror_mail(') >= 4, 'postfach.php: holt beim Öffnen und spiegelt gelesen/ungelesen/Papierkorb');
+t(strpos($pf, 'mcow_pull_maybe($owner)') !== false && substr_count($pf, 'mcow_mirror_mail(') >= 4, 'postfach.php: holt beim Öffnen und spiegelt gelesen/ungelesen/Papierkorb');
 
 exec('rm -rf ' . escapeshellarg($tmp));
 echo "\n" . ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";
