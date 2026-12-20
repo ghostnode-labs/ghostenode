@@ -167,7 +167,7 @@ az18_reopen($uW, $PW);
 
 // ---------- 7. Durchsetzen (current_user-Haken), Testmodus statt exit
 $GLOBALS['__az18_test'] = 1;
-$enf = function (string $script, array $server = [], array $post = null, array $get = []) use ($uW) {
+$enf = function (string $script, array $server = [], ?array $post = null, array $get = []) use ($uW) {
     $keep = $_SERVER; $_SERVER['SCRIPT_NAME'] = '/' . $script; $_SERVER['REQUEST_METHOD'] = $post === null ? 'GET' : 'POST';
     foreach (['HTTP_SEC_FETCH_MODE', 'HTTP_SEC_FETCH_DEST', 'HTTP_SEC_FETCH_USER', 'HTTP_ACCEPT', 'CONTENT_TYPE', 'HTTP_X_REQUESTED_WITH'] as $k) unset($_SERVER[$k]);
     $_SERVER = $server + $_SERVER; $_POST = $post ?? []; $_GET = $get; $GLOBALS['__az18_out'] = null; unset($GLOBALS['__az18_page']);
