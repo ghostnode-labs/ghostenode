@@ -339,9 +339,10 @@ $o = $call('audit.write', ['sub' => (string)$B, 'action' => 'rate.next', 'target
 $RL2 = $NOW + 7200; $okc = 0; $subs = [$A, $B, $MOD, $ADM, $TV, $MOD0, $NA, $BAN, $INA, $EXP, $MIN];
 for ($i = 0; $i < 620; $i++) { $x = $call('audit.write', ['sub' => (string)$subs[$i % count($subs)], 'action' => 'rate.all', 'target' => 't'], ['now' => $RL2]); if (($x['j']['ok'] ?? false) === true) $okc++; }
 t($okc === SOZAPI_AUDIT_RATE_ALL, 'audit.write: insgesamt 600 je Minute');
-// club.*
-$x = $call('club.list'); t($x['code'] === 501 && ($x['j']['error'] ?? '') === 'not_implemented' && $x['sig'] !== '', 'club.list: nicht umgesetzt (501, signiert)');
-$x = $call('club.events', ['club' => 1]); t($x['code'] === 501, 'club.events: nicht umgesetzt (501)');
+// club.* (R7: umgesetzt; ausführliche Tests in clubfedi_test.php)
+$x = $call('club.list'); t($x['code'] === 200 && $bound($x) && ($x['j']['clubs'] ?? null) === [] && array_key_exists('next', $x['j']), 'club.list: umgesetzt – ohne eingeschaltete Clubs leer (200, signiert, gebunden)');
+$x = $call('club.events', ['club' => 1]); t($x['code'] === 200 && $bound($x) && ($x['j']['eligible'] ?? null) === false && ($x['j']['events'] ?? null) === [], 'club.events: unbekannter/nicht berechtigter Club → eligible false, keine Events');
+$x = $call('club.events', ['club' => 'x']); t($x['code'] === 400 && ($x['j']['error'] ?? '') === 'bad_club', 'club.events: ungültiger Club → 400 bad_club');
 // Fehler in der Verarbeitung → fail closed, signiert, ohne Einzelheiten
 $src = (string)file_get_contents(__DIR__ . '/../../inc/modules/sozapi.php');
 t(str_contains($src, "'internal'") && str_contains($src, 'catch (Throwable $e)'), 'Quelle: Ausnahme → internal (kein Text der Ausnahme in der Antwort)');

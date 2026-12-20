@@ -14,6 +14,7 @@ require_once __DIR__ . '/adult.php';    // 7.3.2: 18+-Clubs, Paar-Profile, Vorla
 require_once __DIR__ . '/clubs3.php';   // 9.3: Moderations-Dashboard, Club-Protokoll, Rangprüfung
 require_once __DIR__ . '/clubplan.php'; // Planungs-Board (CryptPad-Link) an Clubs und Events – nur Mitglieder mit docs.access
 
+require_once __DIR__ . '/clubfedi.php'; // R7: Clubs/Events im Fediverse (GhostSocials-Dienstkonto je Club), club.list/club.events/club.sync
 require_once __DIR__ . '/clubs4.php';   // 9.9: Aufgabenliste, Ziele, Punkte, Chat-Link, Bühne, Abzeichen, Einzel-iCal
 
 const CL_JOIN = ['open' => 'offen', 'apply' => 'mit Bewerbung', 'invite' => 'nur mit Einladung'];
@@ -41,7 +42,7 @@ function cl_schema(): void {
     ");
     set_setting('clubs_schema', '1');
 }
-function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); require_once __DIR__ . '/gcqueer.php'; gq_schema(); cl_con_schema(); return nc_db(); }
+function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); cfd_schema(); require_once __DIR__ . '/gcqueer.php'; gq_schema(); cl_con_schema(); return nc_db(); }
 /** GhostCommunity Furry: Tag „Con“ an Events (club_events.con, additiv, idempotent). Clubs tragen das Thema „furry“ schon in clubs.topic. */
 function cl_con_schema(): void {
     static $done = false;
@@ -78,7 +79,7 @@ function cl_pub(array $c, ?array $who = null): array {
     $next = $db->prepare("SELECT COUNT(*) FROM club_events WHERE club_id = ? AND status = 'active' AND ends > ?"); $next->execute([$c['id'], time()]);
     return ['id' => (int)$c['id'], 'slug' => $c['slug'], 'name' => $c['name'], 'descr' => $c['descr'], 'rules' => $c['rules'], 'lang' => $c['lang'], 'topic' => $c['topic'], 'join_mode' => $c['join_mode'],
         'questions' => json_decode($c['questions'], true) ?: [], 'banner' => $c['banner'], 'color' => $c['color'], 'listed' => (bool)$c['listed'], 'members' => (int)$n->fetchColumn(),
-        'upcoming' => (int)$next->fetchColumn(), 'created' => (int)$c['created'], 'my_role' => $who ? cl_role($c, $who) : '', 'adult' => !empty($c['adult']), 'safe_space' => !empty($c['safe_space'])];
+        'upcoming' => (int)$next->fetchColumn(), 'created' => (int)$c['created'], 'my_role' => $who ? cl_role($c, $who) : '', 'adult' => !empty($c['adult']), 'safe_space' => !empty($c['safe_space']), 'fediverse' => !empty($c['fediverse'])];
 }
 function cl_clean(array $in, bool $new): array {
     $name = nc_cut((string)($in['name'] ?? ''), 60);
@@ -343,8 +344,10 @@ function cl_action(array $who, string $a, array $in): array {
     $GLOBALS['cl_adult_ok'] = !empty($who['_nsfw']);
     $GLOBALS['cl_join_in'] = $in;
     cl3_before($who, $a, $in);
+    cfd_before($who, $a, $in);   // R7: „im Fediverse“ nur durch die Leitung, nie für 18+-Clubs
     $r = cl3_action($who, $a, $in) ?? cl_action_base($who, $a, $in);
     cl3_after($who, $a, $in, $r);
+    cfd_after($who, $a, $in, $r);   // R7: Schalter speichern, GhostSocials benachrichtigen (wirft nie)
     // 9.9: Punkte aus dem Einlass-Haken (nur mit Opt-in) und Löschen der eigenen Anwesenheit beim Verlassen
     try {
         if ($a === 'door_check') cl4_door($in, !isset($in['on']) || !empty($in['on']));

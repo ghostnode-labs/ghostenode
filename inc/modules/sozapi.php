@@ -263,7 +263,8 @@ function sozapi_dispatch(string $act, array $in, int $now): array {
             return sozapi_audit_write($in, $now);
         case 'club.list':
         case 'club.events':
-            throw new SozapiError('not_implemented', 501);   // Etappe E10a/R7
+            require_once __DIR__ . '/clubs.php';   // lädt clubfedi.php; nur öffentliche, gelistete Clubs mit „im Fediverse“, nie 18+ / Mitglieder
+            return $act === 'club.list' ? cfd_list($in) : cfd_events($in);
     }
     throw new SozapiError('unknown_act');
 }

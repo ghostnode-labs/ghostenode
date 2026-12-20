@@ -48,6 +48,24 @@
             "expect": "ok"
         },
         {
+            "name": "request club.list (R7)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"club.list\",\"ts\":1800000000,\"n\":\"0000000000000000000000000000001e\",\"after\":0,\"limit\":100}",
+            "sig": "EU7ftCQO3MAbrqa6dpnXDvwmUOjBna-uAT1eZlhCiuc",
+            "now": 1800000000,
+            "expect": "ok"
+        },
+        {
+            "name": "request club.events (R7)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"club.events\",\"ts\":1800000000,\"n\":\"0000000000000000000000000000001f\",\"club\":7}",
+            "sig": "WBU1RpumamDXHnI89soxygSKzzMSsHgKAIS9qEGsIfo",
+            "now": 1800000000,
+            "expect": "ok"
+        },
+        {
             "name": "request signed with previous key (kid k0)",
             "kind": "request",
             "kid": "k0",
@@ -223,6 +241,27 @@
             "http": 200
         },
         {
+            "name": "site request club.sync (R7, verify with site-to-ghostsozials key)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"club.sync\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000016\",\"club\":7,\"op\":\"upsert\"}",
+            "sig": "RdI1CveElZNRB49AaqsBxtz5_SAKRHZxiMKWhGw-zJI",
+            "now": 1800000000,
+            "expect": "site_request"
+        },
+        {
+            "name": "GhostSocials response to club.sync (R7)",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000016\",\"ts\":1800000001,\"act\":\"club.sync\",\"ok\":true}",
+            "sig": "zsujCxO8ByV__FpZobHuZ7DRWR73KEa6l4hj6pRn7Fc",
+            "now": 1800000000,
+            "expect": "ok",
+            "request_n": "00000000000000000000000000000016",
+            "request_act": "club.sync",
+            "http": 200
+        },
+        {
             "name": "site response to request user.get (verify with site-to-ghostsozials key)",
             "kind": "response",
             "kid": "k1",
@@ -232,6 +271,30 @@
             "expect": "site_response",
             "request_n": "00000000000000000000000000000001",
             "request_act": "user.get",
+            "http": 200
+        },
+        {
+            "name": "site response to club.list (R7, no members/rules in the answer)",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"0000000000000000000000000000001e\",\"ts\":1800000000,\"act\":\"club.list\",\"ok\":true,\"clubs\":[{\"club\":7,\"slug\":\"beispiel\",\"name\":\"Beispiel\",\"descr\":\"Ein Club\",\"lang\":\"de\",\"topic\":\"allgemein\",\"url\":\"https://site.example/nexus.php?club=beispiel\",\"avatar\":\"\",\"banner\":\"\",\"created\":1799990000}],\"next\":null}",
+            "sig": "69alVt2C38xTc4QNIL6wav7I_oHso9z1FwTnQcfC4P0",
+            "now": 1800000000,
+            "expect": "site_response",
+            "request_n": "0000000000000000000000000000001e",
+            "request_act": "club.list",
+            "http": 200
+        },
+        {
+            "name": "site response to club.events (R7)",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"0000000000000000000000000000001f\",\"ts\":1800000000,\"act\":\"club.events\",\"ok\":true,\"eligible\":true,\"events\":[{\"event\":3,\"title\":\"Treffen\",\"descr\":\"\",\"starts\":1800003600,\"ends\":1800007200,\"place\":\"Welt A\",\"status\":\"active\",\"url\":\"https://site.example/nexus.php?club=beispiel&event=3\"}]}",
+            "sig": "Y9i5xL24Fpz2iqg7GvGxucVMvknCK2WMhtYn_VVToNw",
+            "now": 1800000000,
+            "expect": "site_response",
+            "request_n": "0000000000000000000000000000001f",
+            "request_act": "club.events",
             "http": 200
         }
     ]

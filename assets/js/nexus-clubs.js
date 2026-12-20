@@ -115,6 +115,7 @@
                 + (plan && plan.ok ? '<label class="cl-wide">📋 Planungs-Board (CryptPad-Link, optional – nur für Mitglieder mit „Dokumente“ sichtbar)<input data-f="plan_board" maxlength="600" placeholder="https://…/kanban/#/…" value="' + esc(plan.board || '') + '"></label>'
                     + '<span class="nw-muted cl-wide">Der Link enthält den Zugangsschlüssel. Am besten einen Link mit Leserechten oder einen Link für bestimmte Personen teilen. Leer lassen entfernt das Board.</span>' : '')
                 + '<label class="cl-chk"><input type="checkbox" data-f="listed"' + (c.listed ? ' checked' : '') + '> im Verzeichnis und Kalender zeigen</label>'
+                + '<label class="cl-chk cl-wide"><input type="checkbox" data-f="fediverse"' + (c.fediverse ? ' checked' : '') + '> 🌐 im Fediverse (GhostSocials) – öffentliche Club-Seite und öffentliche Events erscheinen als Konto „club_…“; nie Mitglieder, nie Events „nur Mitglieder“, nie 18+ (nur für gelistete Clubs, ändern darf nur die Besitzerin bzw. der Besitzer)</label>'
                 + '<label class="cl-chk cl-wide"><input type="checkbox" data-f="safe_space"' + (c.safe_space ? ' checked' : '') + '> 🏳️‍🌈 Safe Space – Regeln sind Pflicht; der Club trägt das Kennzeichen und erscheint im Filter „Safe Space“. ' + esc(meta.safe_note || '') + '</label>'
                 + (meta.adult_ok || c.adult ? '<label class="cl-chk cl-wide"><input type="checkbox" data-f="adult"' + (c.adult ? ' checked' : '') + '> 🔞 18+-Club – nur für Konten mit Verified 18+ und NSFW sichtbar; Regeln sind Pflicht und werden vor dem Beitritt bestätigt</label>' : '') + '</div>'
                 + '<div class="nw-row" style="margin-top:10px"><span class="sp"></span>' + (c.id ? '<button type="button" class="btn btn-sm" data-back>Zurück</button>' : '') + '<button type="button" class="btn btn-sm btn-gold" data-save>Speichern</button></div></div>';
@@ -124,6 +125,7 @@
             $('[data-save]', body).onclick = () => {
                 const d = { club: c.slug, name: v('name'), slug: v('slug'), topic: v('topic'), lang: v('lang'), join_mode: v('join_mode'), color: v('color'), descr: v('descr'), rules: v('rules'), banner: v('banner').trim(), listed: v('listed') ? 1 : 0, safe_space: v('safe_space') ? 1 : 0, adult: v('adult') ? 1 : 0,
                     questions: v('questions').split('\n').map(s => s.trim()).filter(Boolean) };
+                if (v('fediverse') !== undefined) d.fediverse = v('fediverse') ? 1 : 0;   // nur wenn das Feld da ist; ändern darf nur die Besitzerin
                 if (v('plan_board') !== undefined) d.plan_board = v('plan_board').trim();   // fehlt das Feld, bleibt das Board unverändert
                 call(c.id ? 'update' : 'create', d).then(r => { toast(r.msg); openClub(r.club.slug); }).catch(fail);
             };
