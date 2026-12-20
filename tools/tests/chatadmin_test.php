@@ -388,6 +388,10 @@ $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$A]);
 $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$A]);
 
 // ---------- 🔞-Räume ----------
+// RootAdmin mit ausgeschaltetem eigenem NSFW-Schalter: kommt nicht durchs Darkroom-Tor → sieht 🔞 nicht (Ausblenden wird hier geprüft)
+$nsfwR = function (int $on) use ($R) { foreach (vrc_db()->query('SELECT vrc_id FROM accounts WHERE user_id = ' . (int)$R)->fetchAll(PDO::FETCH_COLUMN) as $v) nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = ? WHERE vrc_id = ?')->execute([$on, $v]); };
+$nsfwR(0);
+t(!mxa_adult_ok(user_load($R)), 'Testaufbau: RootAdmin mit eigenem NSFW-Schalter aus → kein 🔞');
 $db->prepare("INSERT INTO chat18_rooms (rkey, kind, name, room_id, status, created, updated) VALUES ('w00000001', 'room', 'X', '!adult2:site.test', 'aktiv', 1, 1)")->execute();
 [$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/rooms?from=0&limit=10', $T['R']);
 $ids = array_column($j['rooms'] ?? [], 'room_id');
@@ -418,6 +422,13 @@ t($c1 === 503 && $c2 === 503 && $c3 === 200, 'Ausschluss-Liste fehlt → Raum-Fu
 file_put_contents($excl, '{"v":1,"rooms":"kaputt"}'); [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms', $T['R']); t($c1 === 503, 'Ausschluss-Liste ungültig → gesperrt');
 rename($excl . '.weg', $excl);
 $SYN['down'] = true; [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!pub:site.test', $T['R']); t($c1 === 503, 'Zustand eines Raums nicht prüfbar → 503 (fail closed)'); $SYN['down'] = false;
+// 👑 Besitzerin 2026-12-20: auch RootAdmin (eigene 2FA-Sitzung) sieht 🔞 – nur mit eigenem gültigem Verified 18+, durchs Darkroom-Tor, ohne Not-Aus
+$nsfwR(1);
+[$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/rooms', $T['R']); t($c1 === 200 && count($j['rooms'] ?? []) === 6, 'RootAdmin mit eigenem Verified 18+ und Darkroom-Tor: alle Räume sichtbar');
+[$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!adult1:site.test/members', $T['R']); t($c1 === 200, 'RootAdmin mit Verified 18+: 🔞-Raum erreichbar');
+set_setting('discord_nsfw_off', '1'); t(!mxa_adult_ok(user_load($R)), 'Not-Aus → RootAdmin sieht 🔞 nicht'); set_setting('discord_nsfw_off', '');
+$GLOBALS['__log_admin_ctx'] = true; t(!mxa_adult_ok(user_load($R)), 'über die Admin-App → nie'); unset($GLOBALS['__log_admin_ctx']);
+$nsfwR(0);
 // Besitzerin: sieht 🔞 nur mit Darkroom-Tor
 $cookieO = $newSession($OWN);
 $SYN['login'] = [$LT => $T['O']]; $api('POST', '/admin-api/_matrix/client/r0/login', null, json_encode(['type' => 'm.login.token', 'token' => $LT]), [], $cookieO);
@@ -432,6 +443,7 @@ $ev = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND action 
 [$c1] = $api('PUT', '/admin-api/_matrix/client/r0/directory/list/room/!adult1:site.test', $T['O'], '{"visibility":"public"}', [], $cookieO); t($c1 === 403, '🔞-Raum ins öffentliche Verzeichnis → nie (auch nicht die Besitzerin)');
 set_setting('maintenance', '1'); [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!adult1:site.test', $T['O'], '', [], $cookieO); t($c1 === 403, 'Darkroom-Tor zu (Wartung) → auch für die Besitzerin wieder 403'); set_setting('maintenance', '0');
 
+$nsfwR(1);
 // ---------- Karte ----------
 require_once $root . '/inc/admin/matrix_card.php';
 test_2fa_session((int)($R));
