@@ -85,10 +85,24 @@ function acc18_service_flag(int $uid): bool {
         return $v === false ? true : (int)$v === 1;
     } catch (Throwable $e) { return true; }
 }
+/**
+ * 👑 Besitzerin 2026-12-20 („Ich zähle auch ohne Verify18+ als Verified 18+“): das Konto der ECHTEN Besitzerin (auth_account) gilt immer als
+ * Verified 18+ – ohne Prüfdatensatz, ohne Ablauf. Nie RootAdmin oder andere Konten. Ihr NSFW-Schalter, Ein-Klick-Privat und Not-Aus wirken
+ * weiter wie bisher (v18_allowed). Konto muss aktiv sein.
+ */
+function acc18_owner_uid(int $uid): bool {
+    try {
+        $o = function_exists('roles_owner_id') ? roles_owner_id() : (int)(auth_account()['id'] ?? 0);
+        if ($uid <= 0 || $o <= 0 || $uid !== $o) return false;
+        $u = user_load($uid);
+        return $u !== null && (int)$u['active'] === 1;
+    } catch (Throwable $e) { return false; }
+}
 /** EINE Gültigkeitsprüfung „Verified 18+“ eines Webseiten-Kontos (ohne NSFW-Schalter, ohne Not-Aus) */
 function v18_valid_uid(int $uid): bool {
     try {
         if ($uid <= 0 || acc18_service_flag($uid)) return false;   // als Dienst-/Bot-Konto gekennzeichnet → nie Verified 18+ (beide Wege)
+        if (acc18_owner_uid($uid)) return true;   // 👑 die Besitzerin gilt immer als Verified 18+ (2026-12-20)
         $a = acc18_nexus($uid);
         if ($a && !empty($a['banned'])) return false;
         if ($a && nx_verified18($a)) return true;
@@ -105,6 +119,10 @@ function v18_allowed(array $u, bool $ignorePanic = false): bool {
         $a = acc18_nexus($uid);
         if ($a && !empty($a['banned'])) return false;
         if ($a && nx_verified18($a)) return nx_nsfw_allowed($a, $ignorePanic);
+        if (empty($u['preview']) && acc18_owner_uid($uid)) {   // 👑 Besitzerin: Verified 18+ ohne Datensatz – ihr eigener NSFW-Schalter und Ein-Klick-Privat gelten weiter
+            if ($a && nx_private_on((string)$a['vrc_id'])) return false;
+            return (int)(acc18_row($uid)['nsfw_on'] ?? 0) === 1;
+        }
         if (!acc18_active($uid) || !acc18_account_ok($uid)) return false;   // Konto-Freigabe: zusätzlich Konto aktiv, nicht abgelaufen, nicht gebannt, kein Bot
         if ($a && nx_private_on((string)$a['vrc_id'])) return false;
         return (int)(acc18_row($uid)['nsfw_on'] ?? 0) === 1;
@@ -124,6 +142,7 @@ function v18_admin_label(int $uid): string {
 function acc18_self_state(int $uid): ?array {
     $a = acc18_nexus($uid);
     if ($a && nx_verified18($a)) return null;
+    if (acc18_owner_uid($uid)) return ['until' => 0, 'nsfw' => (int)(acc18_row($uid)['nsfw_on'] ?? 0) === 1, 'owner' => true];   // 👑 ohne Ablauf
     if (!acc18_active($uid)) return null;
     $r = acc18_row($uid);
     return ['until' => (int)$r['valid_until'], 'nsfw' => (int)$r['nsfw_on'] === 1];
@@ -290,7 +309,10 @@ function acc18_revoke(?array $me, int $uid, string $why = ''): string {
 function acc18_set_nsfw(array $u, bool $on): string {
     $uid = (int)($u['id'] ?? 0);
     if ($uid <= 0 || !empty($u['preview'])) throw new Acc18Error('Nicht möglich.');
-    if ($on && !acc18_active($uid)) throw new Acc18Error('NSFW lässt sich nur mit gültigem „Verified 18+“ einschalten.');
+    $own = acc18_owner_uid($uid);
+    if ($on && !$own && !acc18_active($uid)) throw new Acc18Error('NSFW lässt sich nur mit gültigem „Verified 18+“ einschalten.');
+    // 👑 Besitzerin ohne Datensatz: Zeile nur für ihren Schalter (Status „besitzerin“ – zählt nie als Freigabe, acc18_active bleibt false)
+    if ($own && !acc18_row($uid)) site_db()->prepare("INSERT INTO age_manual_acc (user_id, status, granted_by, nsfw_on) VALUES (?, 'besitzerin', '', 0)")->execute([$uid]);
     site_db()->prepare('UPDATE age_manual_acc SET nsfw_on = ? WHERE user_id = ?')->execute([$on ? 1 : 0, $uid]);
     acc18_sync_role($uid);
     return $on ? 'NSFW eingeschaltet.' : 'NSFW ausgeschaltet.';
