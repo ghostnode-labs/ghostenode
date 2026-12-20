@@ -423,6 +423,12 @@ function sv_btn_factory(): callable {
  * Jede frühere Karte steht auf genau einer Seite (system_pages.php, Test zsys_test.php); Backup/Speicher: backup_tab.php.
  */
 function admin_server_view(string $page = 'server', string $sub = ''): void {
+    // Ohne Recht „System“ (z. B. nur database.manage / voice.admin: „Dienste“ steht dann nur als Menü da) nur das Untermenü – keine Server-Hinweise,
+    // keine Bestätigungs-Karte, kein Neuladen nach Server-Aufträgen (früher sahen diese Rollen die Server-Seite gar nicht)
+    if (!can('system.manage')) {
+        if ($page === 'dienste') echo zs_submenu_html(zs_dienst_items(current_user()), '') . '<div class="panel"><p class="muted">Wähle oben einen Dienst.</p></div>';
+        return;
+    }
     if ($page === 'dienste') $sub = zs_dienst_sub($sub, current_user());
     zs_ctx($page, $sub);
     $s = sv_status();

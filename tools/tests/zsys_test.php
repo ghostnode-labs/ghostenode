@@ -122,7 +122,7 @@ $before = function (int $uid) use ($login) {
     foreach (['uebersicht', 'pelican', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'ghostchat', 'nextcloud', 'docs', 'mail', 'voice', 'movie', 'ghostbot', 'fdroid', 'dns', 'database', 'pma'] as $k) {
         $ok = match ($k) {
             'uebersicht' => $sys && dst_allowed($me),
-            'darkroom' => $sys && (dr_conf() || dr_card_is_owner($me)),
+            'darkroom' => $sys && empty($me['preview']) && (dr_conf() || dr_card_is_owner($me)),   // Karte: nie in der Vorschau
             'ghostchat' => mxa_is_rootadmin($me),
             'voice' => can('voice.admin'), 'movie' => can('movie.manage'), 'ghostbot' => can('discord.manage'), 'dns' => can('system.manage'), 'database' => can('database.manage'), 'pma' => can('database.admin'),
             default => $sys,
@@ -140,8 +140,17 @@ $vis = fn(int $uid) => ($login($uid) || true) && zs_dienste_visible(current_user
 t($vis($ADM) && $vis($ROOT) && $vis($OWN) && $vis($DB1) && $vis($VO1) && !$vis($NS) && !$vis($BK), 'Reiter „Dienste“ im Menü: system.manage oder ein Dienst-Reiter sichtbar – sonst nicht');
 $login($DB1); t(zs_dienst_subs(current_user()) === [] && zs_dienst_sub('pelican', current_user()) === '' && array_keys(zs_dienst_items(current_user())) === ['database'], 'nur database.manage: keine eigenen Dienst-Karten, nur der Datenbank-Reiter');
 $o = $page('dienste', ''); t(str_contains($o, 'tab=database') && !str_contains($o, 'sv-darkroom') && !str_contains($o, 'id="sv-fw"'), 'Dienste-Seite für database.manage: nur Menü mit Datenbank, keine Karten');
+$o = $page('dienste', 'pelican'); t(!str_contains($o, 'kein RootAdmin') && !str_contains($o, 'sv-stepup') && !str_contains($o, 'location.reload') && !str_contains($o, 'GhostNode-Root-Server') && !str_contains($o, 'GhostStrip'), 'Dienste-Seite für database.manage: keine Server-Hinweise, keine Bestätigungs-Karte, kein Neuladen, kein GhostStrip');
+foreach (['server', 'vpn', 'rootadmin'] as $p) t($page($p) === '', "ohne system.manage: Seite $p gibt nichts aus (auch bei direktem Aufruf)");
 $login($ADM); $me = current_user();
 t(sv_darkroom_card($me) === '' && sv_chat18_card($me, true) === '' && !isset(zs_dienst_subs($me)['darkroom']), 'GhostStrip: normaler Admin ohne eingerichteten Darkroom – weder Karte noch Unterseite');
+// 🔞 eingerichteter Darkroom: Admin mit system.manage sieht Karte + Unterseite; „Ansicht als Rolle“ (auch mit system.manage) weder Karte noch Link
+$drc = $tmp . '/darkroom-tor.env'; file_put_contents($drc, "DR_HOST='darkroom.site.test'\nDR_SITE='https://site.test'\nDR_KEY='" . str_repeat('a1B2', 16) . "'\n"); chmod($drc, 0600); putenv('GN_DARKROOM_CONF=' . $drc);
+$login($ADM); $me = current_user();
+t(dr_conf() !== null && sv_darkroom_card($me) !== '' && isset(zs_dienst_subs($me)['darkroom']), 'GhostStrip eingerichtet: Admin mit system.manage sieht Karte und Unterseite (wie bisher)');
+$_SESSION['auth']['preview'] = $SYS; $me = current_user(true);
+t(!empty($me['preview']) && can('system.manage') && sv_darkroom_card($me) === '' && !isset(zs_dienst_subs($me)['darkroom']) && !str_contains(zs_submenu_html(zs_dienst_items($me), ''), 'GhostStrip'), '„Ansicht als Rolle“: GhostStrip weder Karte noch Link im Untermenü');
+unset($_SESSION['auth']['preview']); putenv('GN_DARKROOM_CONF=' . $tmp . '/fehlt.env'); $login($ADM);
 $login($OWN); $me = current_user();
 t(isset(zs_dienst_subs($me)['darkroom']), 'GhostStrip: Besitzerin sieht die Unterseite');
 $login($ROOT); $me = current_user();
