@@ -37,6 +37,8 @@ foreach (explode("\n", (string)file_get_contents($root . '/docs/third-party.md')
     if (!str_starts_with($l, '| ') || str_starts_with($l, '| Was') || str_starts_with($l, '|---')) continue;
     if ($sec !== '' && !str_starts_with($sec, 'Programme') && !str_starts_with($sec, 'Nur gelesen')) continue;
     $cells = preg_split('/(?<!\\\\)\|/', trim($l, "| \t"));
+    // ein „|“ im Text (auch in `…`) muss als „\|“ stehen, sonst verrutschen die Spalten (Was | Wo | Quelle | Lizenz | Stand)
+    if (!str_starts_with($sec, 'Nur gelesen') && count($cells) !== 5) fail('md-Zeile mit ' . count($cells) . ' statt 5 Spalten: ' . mb_substr($l, 0, 60));
     $rows[] = str_replace(['`', '**'], '', trim($cells[0]));
 }
 if (count($rows) !== count($json)) fail('Zeilen md ' . count($rows) . ' ≠ Einträge JSON ' . count($json));
