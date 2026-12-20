@@ -82,7 +82,7 @@ const MAIL_ALIAS_DAYS = 90;     // alte Adresse nach einer Umbenennung
 const MAIL_MAX_RCPT = 10;       // Empfänger je Mail
 const MAIL_MAX_RCPT_ROOT = 100; // technische Obergrenze je Mail für RootAdmin (Schutz vor Unfällen/gestohlener Sitzung; kein Tageslimit)
 const MAIL_DAILY_CAP = 50;      // Empfänger je Konto in 24 Stunden
-const MAIL_MIN_AGE_DAYS = 3;    // neue Konten schreiben erst nach 3 Tagen (Administratoren sofort)
+const MAIL_MIN_AGE_DAYS = 3;    // neue Konten schreiben erst nach 3 Tagen (Administratoren und RootAdmin sofort)
 const MAIL_MAX_BODY = 100000;   // Zeichen je Mail
 if (!defined('MAIL_SENDMAIL')) define('MAIL_SENDMAIL', '/usr/sbin/sendmail');
 if (!defined('INBOX_SUPERUSERS_FILE')) define('INBOX_SUPERUSERS_FILE', '/etc/ghostnode/superusers');
@@ -756,7 +756,7 @@ function mail_send_denied(array $u, ?int $now = null): string {
     if (!$full || (int)$full['active'] !== 1 || user_expired($full)) return 'Dieses Konto ist gesperrt oder abgelaufen.';
     if (!in_array('mail.send', (array)$full['permissions'], true)) return 'Zum Schreiben nach außen fehlt das Recht „mail.send“ – ein Admin kann es deiner Rolle geben.';
     $age = $now - (int)strtotime((string)$full['created_at']);
-    if (empty($full['role_is_system']) && $age < MAIL_MIN_AGE_DAYS * 86400) return 'Neue Konten können erst nach ' . MAIL_MIN_AGE_DAYS . ' Tagen schreiben (Schutz vor Spam).';
+    if (empty($full['role_is_system']) && $age < MAIL_MIN_AGE_DAYS * 86400 && !mail_unlimited($full)) return 'Neue Konten können erst nach ' . MAIL_MIN_AGE_DAYS . ' Tagen schreiben (Schutz vor Spam).';
     return '';
 }
 /** Empfänger in den letzten 24 Stunden (auch gelöschte und fehlgeschlagene zählen) – Postfach der Webseite UND Mail-Programme (SMTP, mail_submit_log) zusammen */

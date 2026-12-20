@@ -293,6 +293,13 @@ t(mail_sent_today($UADM, $now) > MAIL_DAILY_CAP && $err(fn() => mail_send(user_l
 t($err(fn() => mail_send(['preview' => 1] + user_load($UADM), $eleven, 'x', 'y', 0, $tr, $now)) !== '', 'RootAdmin in „Ansicht als Rolle“: kein Senden');
 t(str_contains($err(fn() => mail_send(user_load($UA), $eleven, 'x', 'y', 0, $tr, $now)), 'Höchstens 10'), 'normales Konto: Grenze 10 unverändert');
 t(str_contains($err(fn() => mail_parse_rcpts($rc(11))), 'Höchstens 10') && count(mail_parse_rcpts($rc(11), MAIL_MAX_RCPT_ROOT)) === 11, 'mail_parse_rcpts: Standard 10, mit Obergrenze wählbar');
+// 👑 RootAdmin mit normaler Rolle und neuem Konto: keine 3-Tage-Wartezeit (Hauptregel „keine Limits“); in der Vorschau nie
+$URN = auth_create('neuroot' . $sfx, 'Test-Passwort-123!', $rid, 'Neu-Root');   // Rolle ohne mail.send, keine Systemrolle, Konto von heute
+file_put_contents(SV_SUPERUSERS_FILE, '@chef' . $sfx . "\n@neuroot" . $sfx . "\n");
+t(mail_unlimited(user_load($URN)) && empty(user_load($URN)['role_is_system']) && mail_send_denied(user_load($URN), $now) === '', 'RootAdmin ohne Systemrolle: neues Konto schreibt sofort');
+t(mail_send_denied(['preview' => 1] + user_load($URN), $now) !== '', 'RootAdmin ohne Systemrolle in „Ansicht als Rolle“: kein Senden');
+file_put_contents(SV_SUPERUSERS_FILE, '@chef' . $sfx . "\n");
+t(mail_send_denied(user_load($URN), $now) !== '', 'ohne RootAdmin-Eintrag: neues Konto ohne Recht darf nicht schreiben');
 
 echo "\n" . ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";
 exec('rm -rf ' . escapeshellarg($tmp));
