@@ -301,7 +301,7 @@ function sitenav_html(): string {
     // 9.6: mit eigenem Profilbild (inc/modules/avatar.php) statt 🏠 – fehlt das Modul, bleibt das Symbol
     $zav = '🏠 ';
     if ($u) { try { require_once APP_ROOT . '/inc/modules/avatar.php'; $zav = user_avatar_img((int)$u['id'], 22, 'gn-av', ''); } catch (Throwable $e) { $zav = '🏠 '; } }
-    $o .= $u ? '<a class="gn-user' . ($here === 'admin.php' ? ' on' : '') . '" href="admin.php" title="Zentrale · ' . $h(function_exists('user_label') ? user_label($u) : ($u['username'] ?? '')) . ' (' . $h($u['role_name'] ?? '') . ')"'
+    $o .= $u ? '<a class="gn-user' . ($here === 'admin.php' ? ' on' : '') . '" href="admin.php" title="Zentrale · ' . $h(function_exists('user_label') ? user_label($u) : ($u['username'] ?? '')) . ' (' . $h(function_exists('user_rank') ? user_rank($u)['label'] : ($u['role_name'] ?? '')) . ')"'
                 . ($here === 'admin.php' ? ' aria-current="page"' : '') . '>' . $zav . 'Zentrale</a>'
              : '<a class="gn-user" href="admin.php?next=' . $h(urlencode($here)) . '">🔒 Anmelden</a>';
     $o .= '</div></nav><div class="gn-spacer"></div>';

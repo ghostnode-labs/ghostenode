@@ -369,6 +369,33 @@ function roles_rows_for(array $uids): array {
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['user_id']][] = $r;
     return $o;
 }
+/**
+ * 🏅 Höchster Rang einer Person – NUR zur Anzeige neben dem Namen (Zentrale/angemeldete Ansichten), nie für Zugriffsprüfungen.
+ * Reihenfolge: 👑 Besitzerin (echtes Konto) > RootAdmin (Server-Liste) > SuperAdmin (Rolle) > höchste Rolle (roles_top) > role_name.
+ * „Ansicht als Rolle“ ($u['preview']): zeigt die simulierte Rolle (Besitzerin/RootAdmin greifen dort nie). Je Anfrage zwischengespeichert.
+ * $u: Konto-Zeile mit id (+ optional username, roles, role_name, role_color, preview). Rückgabe: label, color, kind (owner|root|super|role).
+ */
+function user_rank(array $u): array {
+    static $memo = [];
+    $uid = (int)($u['id'] ?? 0);
+    $key = $uid . '|' . (string)($u['preview']['role'] ?? '') . '|' . (string)($u['role_name'] ?? '');
+    if ($uid > 0 && isset($memo[$key])) return $memo[$key];
+    $r = ['label' => (string)($u['role_name'] ?? ''), 'color' => (string)($u['role_color'] ?? ''), 'kind' => 'role'];
+    try {
+        $rows = isset($u['roles']) && is_array($u['roles']) ? $u['roles'] : ($uid > 0 ? roles_user_rows($uid) : []);
+        if ($uid > 0 && roles_is_real_owner($u)) $r = ['label' => '👑 Besitzerin', 'color' => '#f3c262', 'kind' => 'owner'];
+        elseif ($uid > 0 && roles_is_superuser($u)) $r = ['label' => 'RootAdmin', 'color' => '#f3c262', 'kind' => 'root'];
+        else {
+            $sup = null; foreach ($rows as $row) if (role_is_super($row)) { $sup = $row; break; }
+            if ($sup) $r = ['label' => (string)$sup['name'], 'color' => (string)$sup['color'], 'kind' => 'super'];
+            elseif (($t = roles_top($rows))) { $r['label'] = (string)$t['name']; if ($r['color'] === '') $r['color'] = roles_display_color($rows, (string)$t['color']); }
+        }
+    } catch (Throwable $e) { /* Anzeige: bei Fehler bleibt role_name */ }
+    if ($r['color'] === '') $r['color'] = '#38d5e6';
+    if ($uid > 0) $memo[$key] = $r;
+    return $r;
+}
+
 /** Gruppe für Mitgliederlisten: höchste Rolle mit „getrennt anzeigen“ (sonst null = „Online“) */
 function roles_hoist_group(array $rows): ?array {
     foreach ($rows as $r) if ((int)$r['hoist'] && role_kind($r) !== 'trenner' && role_kind($r) !== 'farbe' && !((string)$r['slug'] === 'verified18')) return $r;

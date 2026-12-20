@@ -1633,7 +1633,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <button type="button" class="gna-ibtn gna-info-btn" data-gna-act="info" aria-controls="adInfo" aria-expanded="<?php echo $info_off ? 'false' : 'true'; ?>" aria-label="Schnellinfo ein-/ausblenden" title="Schnellinfo"><span aria-hidden="true">ℹ</span><?php $open_n = $info ? array_sum(array_column($info['open'], 2)) : 0; if ($open_n): ?><span class="gna-badge gna-dot"><?php echo $open_n; ?></span><?php endif; ?></button>
                 <div class="me">
                     <?php echo avatar($me, 'lg'); ?>
-                    <div class="me-t"><b><?php echo e(user_label($me)); ?></b><small style="color: <?php echo e($me['role_color']); ?>; --rc: <?php echo e($me['role_color']); ?>;"><?php echo e($me['role_name']); ?></small></div>
+                    <div class="me-t"><b><?php echo e(user_label($me)); ?></b><?php $rk = user_rank($me); ?><small style="color: <?php echo e($rk['color']); ?>; --rc: <?php echo e($rk['color']); ?>;"><?php echo e($rk['label']); ?></small></div>
                     <form method="POST"><input type="hidden" name="action" value="logout"><button class="btn btn-sm btn-danger" title="Abmelden" aria-label="Abmelden">⏻</button></form>
                 </div>
             </div>
@@ -1715,7 +1715,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div class="panel-title"><span>// Team</span><?php if (isset($TABS['users'])): ?><a href="admin.php?tab=users" class="btn btn-sm">Verwalten</a><?php endif; ?></div>
                 <div class="team scroll">
                     <?php foreach ($users as $u): ?>
-                        <div class="tm <?php echo $u['active'] ? '' : 'off'; ?>"><?php echo avatar($u, !empty($u['online']) ? 'online' : ''); ?><div><b><?php echo e($u['display_name'] ?: $u['username']); ?></b><small style="color: <?php echo e($u['role_color']); ?>; --rc: <?php echo e($u['role_color']); ?>;"><?php echo e($u['role_name']); ?></small></div><span class="muted"><?php echo e(ago($u['last_login'])); ?></span></div>
+                        <div class="tm <?php echo $u['active'] ? '' : 'off'; ?>"><?php echo avatar($u, !empty($u['online']) ? 'online' : ''); ?><div><b><?php echo e($u['display_name'] ?: $u['username']); ?></b><?php $rk = user_rank($u); ?><small style="color: <?php echo e($rk['color']); ?>; --rc: <?php echo e($rk['color']); ?>;"><?php echo e($rk['label']); ?></small></div><span class="muted"><?php echo e(ago($u['last_login'])); ?></span></div>
                     <?php endforeach; ?>
                 </div>
             </section>
@@ -2001,7 +2001,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <div class="panel">
                 <div class="panel-title"><span>// 🔐 Zwei-Faktor-Status</span><span class="muted small"><?php echo count(array_filter($users, $has2)); ?>/<?php echo count($users); ?> geschützt</span></div>
                 <?php foreach ($users as $u): ?>
-                    <div class="kv"><span class="ucell"><?php echo avatar($u); ?><span><b><?php echo e($u['display_name'] ?: $u['username']); ?></b> <small class="muted"><?php echo e($u['role_name']); ?> · Passwort <?php echo e(ago($u['password_changed'])); ?></small></span></span>
+                    <div class="kv"><span class="ucell"><?php echo avatar($u); ?><span><b><?php echo e($u['display_name'] ?: $u['username']); ?></b> <small class="muted"><?php echo e(user_rank($u)['label']); ?> · Passwort <?php echo e(ago($u['password_changed'])); ?></small></span></span>
                         <?php if ($has2($u)): ?>
                             <form method="POST" onsubmit="return confirm('Zwei-Faktor zurücksetzen?');"><input type="hidden" name="tab" value="security"><input type="hidden" name="action" value="user_2fa_reset"><input type="hidden" name="id" value="<?php echo (int)$u['id']; ?>"><span class="bdg ok">🔐 aktiv</span> <button class="btn btn-sm" title="Zurücksetzen">↺</button></form>
                         <?php else: ?><span class="bdg <?php echo $u['is_system'] ? 'warn' : ''; ?>">🔓 aus</span><?php endif; ?></div>
@@ -2445,7 +2445,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <form method="POST" class="panel" autocomplete="off" id="kc-profil">
                 <input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="account_save">
                 <div class="panel-title"><span>// Profil &amp; Passwort</span></div>
-                <div class="profile"><?php echo avatar($me, 'xl'); ?><div><b><?php echo e(user_label($me)); ?></b><small>@<?php echo e($me['username']); ?></small><?php echo roles_badges_html($me['roles'] ?? [], 4, (int)$me['id']) ?: '<small style="color: ' . e($me['role_color']) . ';">' . e($me['role_name']) . '</small>'; ?><small>dabei seit <?php echo e(date('d.m.Y', strtotime($me['created_at']))); ?> · Passwort geändert <?php echo e(ago($me['password_changed'])); ?></small></div></div>
+                <div class="profile"><?php echo avatar($me, 'xl'); ?><div><b><?php echo e(user_label($me)); ?></b><small>@<?php echo e($me['username']); ?></small><?php echo roles_badges_html($me['roles'] ?? [], 4, (int)$me['id']) ?: '<small style="color: ' . e(user_rank($me)['color']) . ';">' . e(user_rank($me)['label']) . '</small>'; ?><small>dabei seit <?php echo e(date('d.m.Y', strtotime($me['created_at']))); ?> · Passwort geändert <?php echo e(ago($me['password_changed'])); ?></small></div></div>
                 <label class="field">Anzeigename</label><input type="text" name="display_name" value="<?php echo e($me['display_name']); ?>" maxlength="60">
                 <?php if (roles_self_color_on() && ($rcc = roles_color_choices())): $myc = 0; foreach ($me['roles'] ?? [] as $x) if (role_kind($x) === 'farbe') $myc = (int)$x['id']; ?>
                     <label class="field" for="rlSelfColor">Namensfarbe (Farbrolle)</label>

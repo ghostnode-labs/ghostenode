@@ -288,7 +288,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                     <div class="hud-tag"><?php echo e($settings['site_title']); ?> // Dashboard</div>
                     <h1 id="dashGreet"><?php echo e($greet . ($user ? ', ' . user_label($user) : '')); ?></h1>
                     <p class="dh-sub"><?php echo e($wd . ', ' . date('j') . '. ' . $mo . ' ' . date('Y')); ?> · KW <?php echo (int)date('W'); ?> · <span id="liveClock">--:--:--</span>
-                        <?php if ($user): ?> · <span class="dh-role" style="--rc: <?php echo e($user['role_color']); ?>;"><?php echo e($user['role_name']); ?></span><?php endif; ?></p>
+                        <?php if ($user): ?> · <?php $rk = user_rank($user); ?><span class="dh-role" style="--rc: <?php echo e($rk['color']); ?>;"><?php echo e($rk['label']); ?></span><?php endif; ?></p>
                 </div>
             </div>
             <div class="dh-actions">

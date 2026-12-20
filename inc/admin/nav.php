@@ -178,7 +178,7 @@ function admin_info_view(array $info, array $settings): void {
     echo '<section class="ai-sec" aria-labelledby="aiOn"><h2 id="aiOn">Gerade online <small>' . count($info['online']) . '</small></h2>';
     if ($info['online']) {
         echo '<ul class="ai-list ai-people">';
-        foreach ($info['online'] as $u) echo '<li><span class="ai-p">' . avatar($u, 'online') . '<span class="ai-t"><b>' . $h($u['display_name'] ?: $u['username']) . '</b><small>' . $h($u['role_name']) . ' · ' . $h($ago($u['seen'])) . '</small></span></span></li>';
+        foreach ($info['online'] as $u) echo '<li><span class="ai-p">' . avatar($u, 'online') . '<span class="ai-t"><b>' . $h($u['display_name'] ?: $u['username']) . '</b><small>' . $h(user_rank($u)['label']) . ' · ' . $h($ago($u['seen'])) . '</small></span></span></li>';
         echo '</ul>';
     } else echo '<p class="ai-empty">Niemand außer dir</p>';
     echo '</section>';
