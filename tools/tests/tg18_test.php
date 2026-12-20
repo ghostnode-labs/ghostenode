@@ -180,7 +180,7 @@ $GLOBALS['__t18_now'] = time() + 4 * 3600;
 t($mem([(string)$TA, (string)$TO])[1]['keep'] === [(string)$TO], 'Abgleich: Zeit abgelaufen → Anna raus, Besitzerin bleibt (Ausnahme nur für den Zeitablauf)');
 unset($GLOBALS['__t18_now']);
 $db->prepare('UPDATE age_manual_acc SET status = ? WHERE user_id = ?')->execute(['entzogen', $owner]);
-t($mem([(string)$TO])[1]['keep'] === [], 'Abgleich: Besitzerin ohne Verified 18+ → raus');
+t($mem([(string)$TO])[1]['keep'] === [(string)$TO], 'Abgleich: Besitzerin zählt auch ohne Prüfdatensatz als Verified 18+ (Besitzerin 2026-12-20) → bleibt');
 $grant($owner);
 set_setting('discord_nsfw_off', '1');
 t($mem([(string)$TA, (string)$TO])[1] === ['keep' => [], 'panic' => true], 'Abgleich: Not-Aus → niemand bleibt (auch nicht die Besitzerin)');
