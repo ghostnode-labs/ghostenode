@@ -69,6 +69,8 @@ const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.u
  * es über seinen Status (alle Rechte), die Besitzerin immer. Wirkt nur mit eigenem Verified 18+ (adult_mod_ok, inc/modules/age18acc.php).
  */
 const ROLE_ROOT_GRANT_PERMS = ['adult.moderate'];
+/** 🛡 GhostVPN-Pflicht an einer Rolle (eine Pflicht, kein Recht): setzt, wer Rollen verwalten darf; entfernt nur die Besitzerin (2026-12-20) */
+const ROLE_VPN_PFLICHT = 'zentrale.vpn_pflicht';
 /** Hintergrund, gegen den Rollenfarben ≥ 4.5:1 haben müssen (hellste dunkle Fläche: --gn-surface-2) */
 const ROLE_BG = '#121c2a';
 const ROLE_MIN_CONTRAST = 4.5;
@@ -673,6 +675,9 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
             roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Das Recht „' . (ROLE_PERM_TITLES[$rp[0]] ?? $rp[0]) . '“ vergibt und entzieht nur RootAdmin.');
         $wanted = array_values(array_unique(array_merge(array_diff($wanted, ROLE_ROOT_GRANT_PERMS), array_intersect($prev, ROLE_ROOT_GRANT_PERMS))));
     }
+    // 🛡 GhostVPN-Pflicht (Besitzerin 2026-12-20): setzen darf, wer Rollen verwalten darf – ENTFERNEN nur die Besitzerin selbst (nicht RootAdmin)
+    if (in_array(ROLE_VPN_PFLICHT, $prev, true) && !in_array(ROLE_VPN_PFLICHT, $wanted, true) && !roles_is_real_owner($actor))
+        roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Die GhostVPN-Pflicht einer Rolle entfernt nur die Besitzerin.');
     if (!roles_actor_all($actor)) {
         $mine = array_merge((array)$actor['permissions'], ['zentrale.vpn_pflicht']);   // 🛡 GhostVPN-Pflicht ist eine Pflicht, kein Recht – setzt, wer Rollen verwalten darf
         $add = array_diff($wanted, $prev, $mine);
@@ -741,14 +746,17 @@ function roles_delete(array $actor, int $rid): string {
     $r = role_row($rid);
     if (!$r) throw new RoleDenied('Rolle nicht gefunden.');
     if ($w = roles_manage_why($actor, $r)) roles_deny($actor, 'Rolle „' . $r['name'] . '“ löschen', $w);
+    // 🛡 GhostVPN-Pflicht: eine Rolle mit der Pflicht löschen = Pflicht entfernen → nur die Besitzerin (2026-12-20)
+    if (!roles_is_real_owner($actor) && in_array(ROLE_VPN_PFLICHT, role_permissions($rid), true))
+        roles_deny($actor, 'Rolle „' . $r['name'] . '“ löschen', 'Diese Rolle hat die GhostVPN-Pflicht – löschen (= Pflicht entfernen) nur die Besitzerin.');
+    // 🔞 18+-Moderator: eine Rolle mit diesem Recht löschen = das Recht allen Mitgliedern entziehen → nur RootAdmin/Besitzerin (Review 2026-12-19)
+    if (!roles_root_grant_ok($actor) && ($rp = roles_root_perms_of($rid)))
+        roles_deny($actor, 'Rolle „' . $r['name'] . '“ löschen', 'Diese Rolle gibt das Recht „' . (ROLE_PERM_TITLES[$rp[0]] ?? $rp[0]) . '“ – löschen (= entziehen) nur RootAdmin.');
     if ((int)$r['is_system']) throw new RoleDenied('System-Rollen (Admin, SuperAdmin) können nicht gelöscht werden.');
     if (role_kind($r) === 'gast') throw new RoleDenied('Die Rolle „Gast“ (Besucher ohne Konto) bleibt bestehen.');
     if ($rid === roles_default_id()) throw new RoleDenied('Die Standardrolle kann nicht gelöscht werden.');
     if (role_kind($r) === 'verwaltet') throw new RoleDenied('Verwaltete Rollen gehören zu einer Integration und bleiben bestehen.');
     if ($sole = roles_sole_holders($rid)) throw new RoleDenied(count($sole) . ' Konto/Konten haben nur diese Rolle – bitte erst eine andere Rolle geben.');
-    // 🔞 18+-Moderator: eine Rolle mit diesem Recht löschen = das Recht allen Mitgliedern entziehen → nur RootAdmin/Besitzerin (Review 2026-12-19)
-    if (!roles_root_grant_ok($actor) && ($rp = roles_root_perms_of($rid)))
-        roles_deny($actor, 'Rolle „' . $r['name'] . '“ löschen', 'Diese Rolle gibt das Recht „' . (ROLE_PERM_TITLES[$rp[0]] ?? $rp[0]) . '“ – löschen (= entziehen) nur RootAdmin.');
     $db = site_db();
     $uids = array_map('intval', $db->query('SELECT user_id FROM user_roles WHERE role_id = ' . $rid)->fetchAll(PDO::FETCH_COLUMN));
     $db->beginTransaction();
@@ -803,6 +811,7 @@ function roles_copy_perms(array $actor, int $rid, int $src): array {
     if ($t && (string)$t['slug'] === 'verified18') { $skip = array_values(array_unique(array_merge($skip, array_intersect($want, ROLE_NSFW_PERMS)))); }
     if (!roles_is_owner($actor) && $t) $skip = array_values(array_unique(array_merge($skip, array_diff(array_intersect($want, roles_owner_add_perms()), role_permissions($rid)))));
     if (!roles_root_grant_ok($actor) && $t) $skip = array_values(array_unique(array_merge($skip, array_diff(array_intersect($want, ROLE_ROOT_GRANT_PERMS), role_permissions($rid)))));
+    if ($t && !roles_is_real_owner($actor) && in_array(ROLE_VPN_PFLICHT, role_permissions($rid), true)) $want[] = ROLE_VPN_PFLICHT;   // 🛡 Pflicht bleibt (nur die Besitzerin entfernt sie)
     if ($t && role_kind($t) === 'gast') $skip = array_values(array_unique(array_merge($skip, array_diff($want, ROLE_GUEST_SAFE_PERMS))));   // 👤 Gast: nur Ansehen
     $n = roles_set_perms($actor, $rid, array_values(array_diff($want, $skip)));
     return [$n, count($skip)];
