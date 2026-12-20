@@ -139,8 +139,8 @@ $idx = (string)file_get_contents(__DIR__ . '/../../index.php');
 t(str_contains($idx, "(\$urls['chat'] ?? '')") && str_contains($idx, '<?php if ($chatUrl !== \'\'): ?>') && str_contains($idx, 'GhostChat öffnen →'), 'Landing: Link „GhostChat öffnen“ nur, wenn GhostChat eingerichtet ist (sonst „kommt bald“)');
 
 // ---------- Admin-Karte ----------
-$st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test', 'version' => 'v1.166.0', 'pinned' => 'v1.166.0',
-    'element' => 'v1.12.36', 'element_pinned' => 'v1.12.36', 'sso' => true, 'federation' => false, 'federation_allow' => [], 'panik' => false, 'upload_mb' => 50,
+$st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test', 'version' => 'v1.167.1', 'pinned' => 'v1.166.0',
+    'element' => 'v1.12.38', 'element_pinned' => 'v1.12.38', 'sso' => true, 'federation' => false, 'federation_allow' => [], 'panik' => false, 'upload_mb' => 50,
     'users' => 1234, 'users_locked' => 2, 'rooms' => 17, 'sync_time' => time(), 'sync_over' => 0, 'updated' => time(),
     'services' => ['synapse' => true, 'db' => true, 'wache' => true, 'sync' => false]];
 $admin = ['id' => 1, 'permissions' => ['system.manage', 'admin.access']];

@@ -1082,7 +1082,7 @@ entpacken, `mailcow.conf` nach `/opt/ghostnode/mailcow/`, `mailcow.env` nach `/e
 
 | Teil | Version | Lizenz |
 |---|---|---|
-| mailcow-dockerized (github.com/mailcow/mailcow-dockerized; enthält u. a. Postfix, Dovecot, rspamd, SOGo, ClamAV, MariaDB, Redis/Valkey, nginx als Container-Abbilder mit ihren eigenen Lizenzen) | **2026-11b**, Commit `4721f2e7060e2bec35f1d8c2d32683d49ea78760` (`MCOW_VERSION` / `MCOW_COMMIT` oben im Script; die Abbilder legt `docker-compose.yml` dieses Commits fest) | GPL-3.0 |
+| mailcow-dockerized (github.com/mailcow/mailcow-dockerized; enthält u. a. Postfix, Dovecot, rspamd, SOGo, ClamAV, MariaDB, Redis/Valkey, nginx als Container-Abbilder mit ihren eigenen Lizenzen) | **2026-12a**, Commit `2dbcac6c142f57ee4f2e1ebb7f8fade0b1900be4` (`MCOW_VERSION` / `MCOW_COMMIT` oben im Script; die Abbilder legt `docker-compose.yml` dieses Commits fest) | GPL-3.0 |
 
 Neue Version: Tag aus `git ls-remote --tags https://github.com/mailcow/mailcow-dockerized` (Form `JJJJ-MM[x]`), Release-Hinweise lesen
 (neue Zeilen in `mailcow.conf`, Mindest-Docker), `MCOW_VERSION` + `MCOW_COMMIT` ändern, Tests laufen lassen, dann `ghostnode update`

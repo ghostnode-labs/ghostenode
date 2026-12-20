@@ -222,9 +222,9 @@ has "$VER_FILE" "MSTDN_VERSION='v5.0.0'" && has "$LOG" "ver_sub mastodon update"
 rm -f "$VER_FILE"; echo "MSTDN_INSTALLED='v4.7.7'" > "$MSTDN_CONF"; tags mastodon v4.7.7 v4.7.8
 # Mailcow: Commit des Tags (annotiert → ^{})
 C1=$(printf 'c%.0s' {1..40}); C2=$(printf 'd%.0s' {1..40})
-tags mailcow-dockerized 2026-11b 2026-12; printf '%s\trefs/tags/2026-12\n%s\trefs/tags/2026-12^{}\n' "$C1" "$C2" > "$T/tags/mailcow-dockerized.peeled"
+tags mailcow-dockerized 2026-12a 2026-12b; printf '%s\trefs/tags/2026-12b\n%s\trefs/tags/2026-12b^{}\n' "$C1" "$C2" > "$T/tags/mailcow-dockerized.peeled"
 reset_run; run_upd mailcow 1 >/dev/null
-has "$VER_FILE" "MCOW_VERSION='2026-12'" && has "$VER_FILE" "MCOW_COMMIT='$C2'" && has "$OUT" "hier nicht eingerichtet, gilt bei der Einrichtung" && ! grep -q ver_sub "$LOG"; t $(( $? == 0 )) "Mailcow: Commit des Tags (^{}), nicht eingerichtet → nur Festlegung"
+has "$VER_FILE" "MCOW_VERSION='2026-12b'" && has "$VER_FILE" "MCOW_COMMIT='$C2'" && has "$OUT" "hier nicht eingerichtet, gilt bei der Einrichtung" && ! grep -q ver_sub "$LOG"; t $(( $? == 0 )) "Mailcow: Commit des Tags (^{}), nicht eingerichtet → nur Festlegung"
 printf '%s\trefs/tags/2026-12\n' "nichthex" > "$T/tags/mailcow-dockerized.peeled"; rm -f "$VER_FILE"
 reset_run; run_upd mailcow 1 >/dev/null; [ ! -e "$VER_FILE" ]; t $(( $? == 0 )) "Mailcow: ungültiger Commit → nichts übernommen"
 # rclone: SHA256SUMS nur mit Signatur des festen Schlüssels

@@ -71,7 +71,7 @@ $SU = auth_create('mxbsu' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkr
 $ADM = auth_create('mxbadm' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'Admin');
 $suName = (string)user_load($SU)['username'];
 file_put_contents(SV_SUPERUSERS_FILE, '@' . $suName . "\n");
-$st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test', 'version' => 'v1.166.0', 'e2e' => 'alle', 'integrations' => true];
+$st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test', 'version' => 'v1.167.1', 'e2e' => 'alle', 'integrations' => true];
 $mb = ['v' => 1, 'panik' => false, 'halt' => false, 'bridges' => ['discord' => ['on' => true, 'version' => 'v0.7.7', 'login' => true, 'bot' => 'GhostChatBruecke'], 'telegram' => ['on' => false]],
     'links' => [['bridge' => 'discord', 'room' => $R, 'remote' => '112233445566778899', 'name' => 'Plauderecke <b>', 'since' => time()]],
     'entfernt' => [['bridge' => 'telegram', 'room' => '!x:site.test', 'grund' => '18']], 'services' => ['discord' => true, 'wache' => true]];
