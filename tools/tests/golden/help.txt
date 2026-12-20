@@ -242,6 +242,12 @@ Einstellungen
                     an ein Konto (Besitzerin, RootAdmin, SuperAdmin mit 2FA); split = nur GhostNode, voll = gesamter Verkehr (NAT); QR/Konfiguration nur
                     im Terminal; Entzug in der Zentrale wirkt sofort. Wand „Pflicht“: RootAdmin/SuperAdmin nur über das eigene Gerät (Besitzerin nie
                     ausgesperrt, GhostServers unberührt). wand/notfallcode/schutz: root genügt (Audit + Mail an die Besitzerin)
+  desktop [status|install [kde|xfce] [--sudo]|an|aus|entfernen [--ja] [--mit-home]|passwort [--stdin]]
+                    🖥 GhostDesktop: grafische Oberfläche (XFCE, Vorgabe, ≈ 400 MB RAM; oder KDE Plasma, ≈ 1–1,5 GB) per Remotedesktop (xrdp) auf dem
+                    Server – NUR über GhostVPN (RDP lauscht auf 10.77.0.1:3389, ufw nur aus 10.77.0.0/24; ohne „vpn install“ verweigert). Benutzer
+                    gn-desktop (root gesperrt, sudo nur mit --sudo), Kennwort nur mit „passwort“ (verdeckt), TLS, Leerlauf 30 min, getrennte Sitzung
+                    2 h, fail2ban-Jail. Im Lockdown aus (danach nur zurück, wenn er an war). „aus“ stoppt (Pakete bleiben), „entfernen“ löscht
+                    Pakete/Einstellungen (Home bleibt, außer --mit-home). Windows: Remotedesktop → 10.77.0.1 → gn-desktop, siehe server/ROOTSERVER.md
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
   gamehub [status|import [--limit=N] [--force]|news|an|aus]  🎮 Game Hub: Spiele-Datenbank aus Wikidata (CC0), News-Feeds, Gratis-Spiele (nur der Server ruft ab, nie die

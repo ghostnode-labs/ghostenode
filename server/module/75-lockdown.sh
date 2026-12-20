@@ -408,6 +408,7 @@ ld_json_write() {   # /var/lib/ghostnode/lockdown.json – root:<Web-Gruppe> 064
     printf '{"v":1,"aktiv":%s,"seit":%s,"bestaetigt":%s,"vpn_wand":%s,"time":%s}\n' "$a" "$s" "$b" "$a" "$(ld_now)" > "$LD_JSON.tmp"
     chown "root:${APP_USER:-root}" "$LD_JSON.tmp" 2>/dev/null || true
     chmod 0640 "$LD_JSON.tmp"; mv -f "$LD_JSON.tmp" "$LD_JSON"
+    if declare -F dsk_lockdown_sync >/dev/null; then dsk_lockdown_sync || true; fi   # 🖥 GhostDesktop (Block gn-desktop): im Lockdown RDP aus, danach nur zurück, wenn er an war
 }
 
 # ---------------------------------------------------------------- an / aus / bestätigen / Totmann

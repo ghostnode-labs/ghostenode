@@ -123,6 +123,7 @@ check_all() {
     if mcow_installed; then mcow_check; fi   # 9.6: Mailcow (Container, API, Zertifikat, Ports)
     cloud_check
     sp_check   # 🗄 Zusatzspeicher (nur wenn eingerichtet)
+    if declare -F dsk_check >/dev/null; then dsk_check; fi   # 🖥 GhostDesktop (Block „gn-desktop“): an/aus, lauscht nur auf der WireGuard-Adresse
     ver_check   # neuere stabile Versionen / Sicherheitsupdates der fest eingetragenen Werkzeuge (Zwischenspeicher ≤ 6 h, offline kein Fehler)
     want web && fd_check   # 9.6: F-Droid-Paketquelle (nur wenn eingerichtet)
     want web && mv_check   # 🎬 GhostMovie: Zeitplan und Zugang (nur lesen)

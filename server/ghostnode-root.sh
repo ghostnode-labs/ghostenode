@@ -360,6 +360,12 @@ $(sa_sources_help)
                     an ein Konto (Besitzerin, RootAdmin, SuperAdmin mit 2FA); split = nur GhostNode, voll = gesamter Verkehr (NAT); QR/Konfiguration nur
                     im Terminal; Entzug in der Zentrale wirkt sofort. Wand „Pflicht“: RootAdmin/SuperAdmin nur über das eigene Gerät (Besitzerin nie
                     ausgesperrt, GhostServers unberührt). wand/notfallcode/schutz: root genügt (Audit + Mail an die Besitzerin)
+  desktop [status|install [kde|xfce] [--sudo]|an|aus|entfernen [--ja] [--mit-home]|passwort [--stdin]]
+                    🖥 GhostDesktop: grafische Oberfläche (XFCE, Vorgabe, ≈ 400 MB RAM; oder KDE Plasma, ≈ 1–1,5 GB) per Remotedesktop (xrdp) auf dem
+                    Server – NUR über GhostVPN (RDP lauscht auf 10.77.0.1:3389, ufw nur aus 10.77.0.0/24; ohne „vpn install“ verweigert). Benutzer
+                    gn-desktop (root gesperrt, sudo nur mit --sudo), Kennwort nur mit „passwort“ (verdeckt), TLS, Leerlauf 30 min, getrennte Sitzung
+                    2 h, fail2ban-Jail. Im Lockdown aus (danach nur zurück, wenn er an war). „aus“ stoppt (Pakete bleiben), „entfernen“ löscht
+                    Pakete/Einstellungen (Home bleibt, außer --mit-home). Windows: Remotedesktop → 10.77.0.1 → gn-desktop, siehe server/ROOTSERVER.md
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
   gamehub [status|import [--limit=N] [--force]|news|an|aus]  🎮 Game Hub: Spiele-Datenbank aus Wikidata (CC0), News-Feeds, Gratis-Spiele (nur der Server ruft ab, nie die
@@ -408,7 +414,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -566,6 +572,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = lockdown ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status an aus bestaetigen" -- "$cur"))
+    elif [ "$prev" = desktop ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install an aus entfernen passwort" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = desktop ] && [ "${COMP_WORDS[2]:-}" = install ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "xfce kde --sudo" -- "$cur"))
     elif [ "$prev" = vpn ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install peer sync remove wand notfallcode schutz" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = vpn ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -665,6 +675,7 @@ for a in "$@"; do
            case "$CMD" in videocheck|video-hilfe) continue ;; esac   # status|test|an|aus
            case "$CMD" in loginip|login-ip) continue ;; esac   # status|an IP|aus
            [ "$CMD" = lockdown ] && continue   # 🚨 an|aus|status|bestaetigen --port=N --ja
+           case "$CMD" in desktop|ghostdesktop) continue ;; esac   # 🖥 install [kde|xfce] --sudo|an|aus|entfernen --ja --mit-home|passwort --stdin
            case "$CMD" in vpn|ghostvpn) continue ;; esac   # 🛡 install --port= --dns= --endpoint=|peer add NAME --konto= --profil=|remove --ja|wand aus --stunden=
            case "$CMD" in versionen|versions) continue ;; esac   # liste|pruefen [--leise]|update WERKZEUG|alle [--ja]
            [ "$CMD" = socialapi ] && continue   # status|install|update|zugang|remove|reddit-direkt …|redditapis …
@@ -806,6 +817,7 @@ gn_modul_ok 73-regeln.sh && . "$GN_MOD_DIR/73-regeln.sh"   # gn-regeln (📜 Reg
 gn_modul_ok 73-vpn.sh && . "$GN_MOD_DIR/73-vpn.sh"   # gn-vpn (🛡 GhostVPN: WireGuard, Peers je Konto, Wand für RootAdmin/SuperAdmin)
 gn_modul_ok 74-voiceweb.sh && . "$GN_MOD_DIR/74-voiceweb.sh"   # gn-voiceweb (🎙 Sprachraum im Browser: GhostVoice Web, Brücke zu mumble-server)
 gn_modul_ok 75-lockdown.sh && . "$GN_MOD_DIR/75-lockdown.sh"   # gn-lockdown (🚨 Lockdown: SSH neuer Port, Firewall zu, Web 503, Totmann)
+gn_modul_ok 76-desktop.sh && . "$GN_MOD_DIR/76-desktop.sh"   # gn-desktop (🖥 GhostDesktop: XFCE/KDE per Remotedesktop, nur über GhostVPN)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -860,6 +872,7 @@ case "$CMD" in
         want web && [ "$RUN_MODE" = systemd ] && { gh_auto || true; }   # 🎮 Game Hub: Zeitplan (News stündlich, Spieldaten wöchentlich), erster Import wird angefordert – bricht nie ab
         want web && lip_auto   # 🔐 Login-IP (nur wenn mit „ghostnode loginip an IP“ eingeschaltet): nginx-Blöcke, ufw ganz oben, Docker – nach der Firewall
         vpn_auto   # 🛡 GhostVPN (nur wenn mit „ghostnode vpn install“ eingerichtet): ufw-Regel, Skripte, Einheiten, Stand für die Webseite
+        dsk_auto   # 🖥 GhostDesktop (nur wenn mit „ghostnode desktop install“ eingerichtet): xrdp-Einstellungen, ufw nur GhostVPN – nach GhostVPN
         ld_auto   # 🚨 aktiver Lockdown: nie still aufheben – Regeln wieder ganz oben, nichts öffnen (nach allen Firewall-Schritten)
         zs_ok
         check_all || true
@@ -924,6 +937,7 @@ case "$CMD" in
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports (ufw + Docker-Kette)
         want web && lip_auto   # 🔐 Login-IP (nur wenn eingeschaltet): nginx-Blöcke neu, ufw-Regeln wieder ganz oben, Docker-Regel – nach der Firewall
         vpn_auto   # 🛡 GhostVPN (nur wenn eingerichtet): ufw-Regel, Skripte, Einheiten, Stand für die Webseite – nach der Firewall
+        dsk_auto   # 🖥 GhostDesktop (nur wenn eingerichtet): xrdp-Einstellungen neu anwenden, nie neu installieren – nach GhostVPN
         ld_auto   # 🚨 aktiver Lockdown: nie still aufheben – Regeln wieder ganz oben, nichts öffnen (nach allen Firewall-Schritten)
         motd_auto   # 🪧 Anmeldebild aktuell halten (idempotent; abgewählt → bleibt aus)
         install_cli
@@ -1045,6 +1059,7 @@ case "$CMD" in
     motd|anmeldebild) cmd_motd ;;   # 🪧 GhostNode-Anmeldebild statt Ubuntu-Werbung (Block „gn-motd“)
     loginip|login-ip) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_loginip ;;   # 🔐 Login-IP (Block „gn-loginip“)
     lockdown) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_lockdown ;;   # 🚨 Lockdown (Block „gn-lockdown“)
+    desktop|ghostdesktop) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_desktop ;;   # 🖥 GhostDesktop (Block „gn-desktop“)
     vpn|ghostvpn) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_vpn ;;   # 🛡 GhostVPN (Block „gn-vpn“)
     gamehub|spiele) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_gamehub ;;   # 🎮 Game Hub (Block „gn-gamehub“)
     movie|film) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_movie ;;   # 🎬 GhostMovie (Block „gn-movie“)
