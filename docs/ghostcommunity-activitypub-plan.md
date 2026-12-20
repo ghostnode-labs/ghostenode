@@ -454,7 +454,7 @@ Optional später (nicht geplant): Mastodon-Client-API-Teilmenge (Apps wie Tusky/
 - Der Pflichtsatz kommt in E1 in die Community-Regeln (Regel-Zentrale).
 - Eingehend: fremde Beiträge mit „sensibel“ und Medien werden im allgemeinen Bereich weiter verworfen (Regel 4).
 
-**B. „Mix aus Pixelfed und Mastodon“ – Clean Room.** Mastodon-artiges Microblogging (siehe oben) **plus** Pixelfed-artige Foto-Funktionen. Alles eigener Code; öffentliche Dokumentation und sichtbares Verhalten von Mastodon und Pixelfed dienen nur der Orientierung, werden im Code als Kommentar genannt, nichts wird kopiert (auch wenn beide AGPL sind – Wunsch der Besitzerin: Clean Room).
+**B. „Mix aus Pixelfed und Mastodon“ – halb Clean Room (Besitzerin 2026-12-20).** Mastodon-artiges Microblogging (siehe oben) **plus** Pixelfed-artige Foto-Funktionen. Der Kern ist eigener Code. Wo es sinnvoll ist, darf Code aus Pixelfed (PHP) angepasst übernommen werden – nach der Regel „Open-source code“ in CLAUDE.md: Lizenz mit AGPL-3.0-only verträglich (**genaue Pixelfed-Lizenz und -Version vor der Übernahme prüfen**, **unsicher**), Copyright-Zeile + SPDX-Kennung direkt am Ausschnitt, Herkunftskommentar (Projekt, Datei, Version/Commit), Eintrag in den Drittanbieter-Hinweisen des Repos, verstanden und getestet wie eigener Code. Mastodon (Ruby) dient nur als Referenz für Verhalten und Protokoll – **kein** direkter Code. In E0 wird nichts davon übernommen.
 
 | Funktion | Etappe |
 |---|---|

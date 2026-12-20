@@ -4,6 +4,7 @@
  *   /.well-known/webfinger        → ap.php?r=webfinger&resource=acct:<adresse>@<host>
  *   /.well-known/nodeinfo         → ap.php?r=nodeinfo-links      /ap/nodeinfo/2.1 → ap.php?r=nodeinfo
  *   /ap/u/<adresse>               → ap.php?r=actor&n=…           (outbox, followers, following, inbox)
+ *   /ap/actor, /ap/actor/outbox   → ap.php?r=instance|instance-outbox  (Instanz-Actor, E0)
  *   /ap/inbox                     → ap.php?r=inbox               (geteilte Inbox, POST)
  *   /ap/p/<id>                    → ap.php?r=note&id=…           /ap/a/create-<id> → ap.php?r=activity&id=…
  *   /ap/m/<bild>                  → ap.php?r=media&id=…          (nur SFW-Bilder föderierter Beiträge)
@@ -78,6 +79,8 @@ try {
         case 'nodeinfo':
             header('Access-Control-Allow-Origin: *');
             ap_out(200, ap_nodeinfo(), 'application/json; profile="http://nodeinfo.diaspora.software/ns/schema/2.1#"; charset=utf-8');
+        case 'instance': case 'instance-outbox':   // E0: Instanz-Actor (Application) – offen, auch bei „authorized fetch“ (sonst findet niemand den Schlüssel)
+            ap_out(200, $r === 'instance' ? ap_instance_actor_doc() : ap_instance_outbox_doc());
         case 'actor': case 'outbox': case 'followers': case 'following': {
             $slug = strtolower((string)($_GET['n'] ?? ''));
             $loc = preg_match(ME_SLUG_RE, $slug) ? ap_local($slug) : null;

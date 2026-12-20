@@ -377,6 +377,7 @@ function ap_webfinger_slug(string $res): ?string {
     return null;
 }
 function ap_webfinger(string $res): ?array {
+    if (($inst = ap_instance_webfinger($res)) !== null) return $inst;   // E0: Instanz-Actor (acct:<host>@<host>)
     $slug = ap_webfinger_slug($res);
     $loc = $slug !== null ? ap_local($slug) : null;
     if (!$loc) return null;   // nicht freigegeben = gibt es nicht (keine Unterscheidung)
@@ -635,6 +636,7 @@ function ap_sign(int $uid, string $keyId, string $method, string $url, string $b
 // ---------------------------------------------------------------- Sperren & Bremsen
 function ap_blocked(string $actor, int $uid = 0): bool {
     $host = ap_url_host($actor);
+    if (ap_host_suspended($host)) return true;   // E0: Stufen suspend/adult aus ap_hosts (leer = ohne Wirkung)
     $st = site_db()->prepare("SELECT COUNT(*) FROM ap_blocks WHERE ((kind = 'domain' AND (value = ? OR ? LIKE ('%.' || value))) OR (kind = 'actor' AND value = ?)) AND (user_id = 0 OR user_id = ?)");
     $st->execute([$host, $host, $actor, $uid]);
     return (int)$st->fetchColumn() > 0;

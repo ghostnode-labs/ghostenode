@@ -57,6 +57,8 @@ RedirectMatch 404 /\.git(/|$)
     RewriteRule ^_matrix/integrations/v1(?:/(.*))?$ ghostext.php?api=$1 [L,QSA]
     RewriteRule ^ap/nodeinfo/2\.1$ ap.php?r=nodeinfo [L,QSA]
     RewriteRule ^ap/inbox$ ap.php?r=inbox [L,QSA]
+    RewriteRule ^ap/actor$ ap.php?r=instance [L,QSA]
+    RewriteRule ^ap/actor/outbox$ ap.php?r=instance-outbox [L,QSA]
     RewriteRule ^ap/u/([a-z0-9][a-z0-9_-]{2,23})$ ap.php?r=actor&n=$1 [L,QSA]
     RewriteRule ^ap/u/([a-z0-9][a-z0-9_-]{2,23})/(outbox|followers|following|inbox)$ ap.php?r=$2&n=$1 [L,QSA]
     RewriteRule ^ap/p/([0-9]{1,12})$ ap.php?r=note&id=$1 [L,QSA]
