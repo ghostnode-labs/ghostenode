@@ -3,6 +3,12 @@
 This file holds the details of the 18+ areas of the website and the root script. Public texts (README, changelog page, docs) only say "🔞 ***".
 Minors are never involved: every 18+ path requires website "Verified 18+" (never a self-claim) and stops on the panic switch.
 
+### Unreleased – 🔞 GhostBot on Telegram: allow-list + GhostID check (owner, 2026-12-19)
+
+- **botapi `telegram.verify18`** (service action, signed like every botapi call): is the GhostID linked to this Telegram user ID Verified 18+ with NSFW on? The link comes from „Login mit Telegram“ (`ghostid_by_telegram(int)`, branch `work/tg-login`); while that function is missing the answer is always `verified: false` (fail closed). Only through `botsso_verified18` (= `v18_allowed`); panic, unknown/invalid ID, inactive/expired account, error in the lookup → no. The linked Discord ID is returned only for verified accounts (so red light / safeword of the same person on Discord also pauses Telegram). Every check goes only to the 18+ log (`log_record_nsfw`, not the admin log). No own link table.
+- **Root script:** new secret `GN_BOT_TELEGRAM_CHATS18` (`ghostnode secrets`, `SECRET_VARS`) → `TELEGRAM_ADULT_CHATS` in `bot.env`. Comma list of Telegram group IDs / `@names`; empty = 18+ nowhere on Telegram (fail closed).
+- Tests: `tools/tests/tg18_test.php` (SQLite + MySQL), golden root files updated.
+
 ### Unreleased – 🔞 Ghost18 E1: overview & hub (owner, 2026-12-19)
 
 - **Overview** (`g18.php`, default view, behind `g18_gate`): status (opt-in, Verified 18+, second factor of this login, consents), private & panic card, shortcuts. The one prominent action is now a real one-click private (POST to `daten18.php`, needs a linked VRChat account; otherwise a link there).
