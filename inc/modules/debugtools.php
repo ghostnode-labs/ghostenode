@@ -9,6 +9,8 @@
 const DEBUG_PERMS = ['debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags'];
 const DEBUG_ADULT_WARNING = '⚠ Nur zum Testen in deiner eigenen Vorschau. Echte Gäste sehen nie 18+ – eine reine Ja/Nein-Frage ist nach deutschem Jugendmedienschutz (JMStV) keine ausreichende Altersprüfung. Schaltet sich nach 2 Stunden automatisch aus.';
 
+/** Not-Aus der Webseite – direkt aus der Einstellung (die Modul-Funktion ist nicht überall geladen → nie „aus“ raten, Fehler = an) */
+function dbg_panic(): bool { try { return setting('discord_nsfw_off', '') === '1'; } catch (Throwable $e) { return true; } }
 /** hat $u dieses Debug-Recht? (permissions des Kontos; in „Ansicht als Rolle“ gelten die simulierten Rechte) */
 function dbg_can(?array $u, string $perm): bool {
     if (!$u || empty($u['id']) || !in_array($perm, DEBUG_PERMS, true)) return false;
@@ -18,9 +20,19 @@ function dbg_can(?array $u, string $perm): bool {
 function dbg_mask(string $s): string {
     $s = preg_replace('/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/', '[mail]', $s);
     $s = preg_replace('/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=\-]{8,}/i', '$1 [geheim]', $s);
-    $s = preg_replace('/((?:pass(?:word|wd)?|passwort|secret|token|api[_-]?key|apikey|key|auth|sid|session|cookie|signature)["\']?\s*[=:]\s*["\']?)[^\s"\'&,;]+/i', '$1[geheim]', $s);
-    $s = preg_replace('/[A-Za-z0-9_\-+\/=]{24,}/', '[geheim]', $s);
+    $kw = '(?:pass(?:word|wd)?|passwort|pwd|secret|token|api[_-]?key|apikey|key|auth|sid|session|cookie|signature|credential|otp|code)';
+    $s = preg_replace('/(' . $kw . '["\']?\s*[=:]\s*)"[^"]*"/i', '$1"[geheim]"', $s);   // Werte in Anführungszeichen (auch mit Leerzeichen)
+    $s = preg_replace('/(' . $kw . '["\']?\s*[=:]\s*)\'[^\']*\'/i', '$1\'[geheim]\'', $s);
+    $s = preg_replace('/(' . $kw . '["\']?\s*[=:]\s*)(?!["\']\[geheim\])[^\s"\'&,;]+/i', '$1[geheim]', $s);
+    $s = preg_replace('/\b(?:\d{1,3}\.){3}\d{1,3}\b/', '[ip]', $s);                                   // IPv4 (personenbezogen)
+    $s = preg_replace('/(?<![0-9a-z:])(?=[0-9a-f:]*(?:::|[a-f]|(?:[0-9a-f]*:){4}))(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{1,4}(?![0-9a-z:])/i', '[ip]', $s);   // IPv6 (nicht Uhrzeiten)
+    $s = preg_replace('/[A-Za-z0-9_\-+=]{24,}/', '[geheim]', $s);   // lange Zufallsfolgen (ohne „/“, damit Dateipfade lesbar bleiben)
     return $s;
+}
+/** Zeile mit 18+-Bezug? (Dateien/Funktionen wie g18*, chat18, age18acc, alter18, auszeit18, telegram18, strip/stripapi, nsfw*, darkroom, adult*,
+ *  ghost18kink …) – lieber zu viel auslassen als zu wenig; „i18n“ zählt nicht */
+function dbg_line_is_adult(string $l): bool {
+    return (bool)preg_match('/nsfw|darkroom|ghoststrip|strip(?:api)?\.php|adult|kink|[a-hj-z_]18(?![0-9])|(?<![0-9])18\s*\+|18plus|verified ?18/i', $l);
 }
 /** 📜 letzte $n Zeilen (höchstens 200) des PHP-Fehlerprotokolls, maskiert; Zeilen mit 18+-Bezug werden ausgelassen */
 function dbg_log_tail(int $n = 200, ?string $file = null): array {
@@ -31,7 +43,7 @@ function dbg_log_tail(int $n = 200, ?string $file = null): array {
     $lines = array_slice(preg_split('/\r?\n/', rtrim($raw)), -max(1, min(200, $n)));
     $out = [];
     foreach ($lines as $l) {
-        if (preg_match('/nsfw|darkroom|ghost18|g18\.php|18\+|adult|daten18|regeln18/i', $l)) { $out[] = '[Zeile mit 18+-Bezug ausgelassen]'; continue; }
+        if (dbg_line_is_adult($l)) { $out[] = '[Zeile mit 18+-Bezug ausgelassen]'; continue; }
         $out[] = mb_substr(dbg_mask($l), 0, 600);
     }
     return $out;
@@ -69,7 +81,7 @@ function dbg_flags(array $actor): array {
     $auto = function_exists('acc_reg_auto_perms') ? acc_reg_auto_perms() : [];
     return [
         ['Wartungsmodus', function_exists('maintenance_window_active') && maintenance_window_active() ? 'an' : 'aus'],
-        ['Not-Aus (18+ aus)', function_exists('nx_panic_on') && nx_panic_on() ? 'an' : 'aus'],
+        ['Not-Aus (18+ aus)', dbg_panic() ? 'an' : 'aus'],
         ['Registrierung (wirksam)', (function_exists('acc_reg_mode') ? acc_reg_mode() : '?') . ($auto ? ' – automatisch, weil Gäste Dienste nutzen dürfen: ' . implode(', ', $auto) : '')],
         ['Registrierung (Einstellung)', function_exists('acc_reg_mode_set') ? acc_reg_mode_set() : '?'],
         ['18+ für Gast (Debug)', roles_guest_adult_debug_on() ? 'an (nur Vorschau, bis ' . date('H:i', roles_guest_adult_debug_until()) . ')' : 'aus'],
@@ -119,7 +131,7 @@ function roles_guest_adult_debug_on(): bool { return roles_guest_adult_debug_unt
 function roles_guest_adult_debug_set(array $actor, bool $on, bool $confirm = false): string {
     if (!roles_is_owner($actor)) roles_deny($actor, '„18+ für Gast (nur Debug)“', 'Das schaltet nur die Besitzerin bzw. RootAdmin.');
     if ($on) {
-        if (function_exists('nx_panic_on') && nx_panic_on()) throw new RoleDenied('Not-Aus ist an – 18+ bleibt aus, auch in der Vorschau.');
+        if (dbg_panic()) throw new RoleDenied('Not-Aus ist an – 18+ bleibt aus, auch in der Vorschau.');
         if (!$confirm) throw new InvalidArgumentException('Bitte erst die Warnung lesen und „Verstanden“ ankreuzen.');
         audit('Debug: Warnung „18+ für Gast“ bestätigt', 'Verstanden', 'security', $actor);
     }
@@ -133,7 +145,7 @@ function roles_guest_adult_debug_set(array $actor, bool $on, bool $confirm = fal
  */
 function roles_guest_adult_debug_for(?array $viewer): bool {
     if ($viewer === null || empty($viewer['id']) || !roles_guest_adult_debug_on()) return false;
-    if (function_exists('nx_panic_on') && nx_panic_on()) return false;
+    if (dbg_panic()) return false;
     return roles_is_real_owner($viewer) || (function_exists('roles_is_superuser') && roles_is_superuser($viewer));
 }
 /** „Bist du schon 18?“ in der Gast-Vorschau: Antwort JA/NEIN, sitzungsgebunden, protokolliert → true bei JA */
