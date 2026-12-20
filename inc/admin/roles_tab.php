@@ -10,7 +10,7 @@ require_once __DIR__ . '/../core/roles.php';
 
 const ROLES_ADMIN_ACTIONS = ['rl_create' => 'roles.manage', 'rl_save' => 'roles.manage', 'rl_delete' => 'roles.manage', 'rl_dup' => 'roles.manage',
     'rl_copyperms' => 'roles.manage', 'rl_reorder' => 'roles.manage', 'rl_move' => 'roles.manage', 'rl_member_add' => 'roles.manage',
-    'rl_member_remove' => 'roles.manage', 'rl_settings' => 'roles.manage', 'rl_access' => 'roles.manage', 'rl_stepup' => 'roles.manage', 'rl_preview' => 'roles.manage', 'rl_pseudo_save' => 'roles.manage', 'rl_dbg_adult' => 'roles.manage', 'rl_dbg_cache' => 'roles.manage', 'rl_pseudo_perms' => 'roles.manage',
+    'rl_member_remove' => 'roles.manage', 'rl_settings' => 'roles.manage', 'rl_access' => 'roles.manage', 'rl_stepup' => 'roles.manage', 'rl_preview' => 'roles.manage', 'rl_pseudo_save' => 'roles.manage', 'rl_dbg_adult' => 'roles.manage', 'rl_pseudo_perms' => 'roles.manage',
     'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage', 'tf_role' => 'roles.manage', 'tf_perms' => 'roles.manage', 'tf_idle' => 'roles.manage', 'tf_lock' => 'roles.manage'];
 
 /** Kontext für SuperAdmin: nur Zentrale (Web) und mit frischer Bestätigung (Passwort + 2FA, sv_stepup_ok aus server_tab.php) */
@@ -52,8 +52,6 @@ function admin_roles_post(string $act, array $in): string {
         case 'rl_dbg_adult':   // 🐞 „18+ für Gast (nur Debug)“: Einschalten nur nach Warnung + „Verstanden“ (serverseitig erzwungen)
             $_POST['back_q'] = 'role=' . $rid;
             return roles_guest_adult_debug_set($me, !empty($in['on']), !empty($in['confirm']));
-        case 'rl_dbg_cache':   // 🧹 Zwischenspeicher leeren (mit Bestätigung)
-            return 'Zwischenspeicher geleert: ' . dbg_cache_clear($me, !empty($in['confirm'])) . ' Dateien.';
         case 'rl_access':   // 🔑 Reiter „Zugang“: nur Dienst-Rechte (inc/core/roles.php roles_set_access)
             $back($rid, 'access');
             $n = roles_set_access($me, $rid, (array)($in['perms'] ?? []));
@@ -116,8 +114,7 @@ function admin_roles_post(string $act, array $in): string {
         case 'rl_preview':
             $r = role_row($rid);
             if (!$r) throw new InvalidArgumentException('Rolle nicht gefunden.');
-            if (role_kind($r) === 'gast') throw new InvalidArgumentException('„Ansicht als Gast“ gibt es nicht – zum Prüfen bitte abmelden oder ein privates Fenster öffnen.');
-            if (!in_array($rid, $me['role_ids'] ?? [], true) && roles_manage_why($me, $r) !== '') roles_deny($me, 'Ansicht als „' . $r['name'] . '“', 'Ansicht nur für eigene Rollen oder Rollen unter deinem Rang.');
+            if (($why = roles_preview_why($me, $r)) !== '') { if (role_kind($r) === 'gast') throw new InvalidArgumentException($why); roles_deny($me, 'Ansicht als „' . $r['name'] . '“', $why); }
             $_SESSION['auth']['preview'] = $rid;
             audit('Ansicht als Rolle', $r['name'], 'info', $me);
             header('Location: dashboard.php');
@@ -227,7 +224,6 @@ function admin_roles_view(array $me): void {
     }
     echo '</div></div></section>';
     echo admin_twofa_card($me);
-    echo admin_roles_debug_card($me);
     echo '</div>';
 }
 
@@ -553,7 +549,13 @@ function admin_roles_access_pane(array $me, array $r, array $roles, bool $show, 
         $why = '';
         $gInfo = '';
         if ($k === 'gast' && !roles_guest_perm_ok($me, $pk)) $why = 'Braucht ein Konto – für Gäste nicht möglich.';
-        elseif ($k === 'gast' && !in_array($pk, ROLE_GUEST_SAFE_PERMS, true)) $gInfo = 'ℹ Wirkt nur mit Konto – Gäste haben keins';
+        elseif ($k === 'gast' && !in_array($pk, ROLE_GUEST_SAFE_PERMS, true)) {
+            $dr = role_row(roles_default_id());
+            $mailP = strpos($pk, 'mail.') === 0 || strpos($pk, 'webmail') !== false;
+            $gInfo = $mailP ? 'ℹ Gäste haben kein Konto – Mail-Rechte öffnen keine Registrierung.'
+                : 'ℹ Gäste haben kein Konto – dieses Recht öffnet nur die Registrierung. Neue Konten bekommen die Standardrolle (' . ($dr['name'] ?? '–') . ')'
+                . ($dr && !in_array($pk, role_permissions((int)$dr['id'], (bool)(int)$dr['is_system']), true) ? ' ⚠ Die Standardrolle hat dieses Recht nicht' : '');
+        }
         elseif ($sys && !$toggle) $why = 'Systemrollen haben diesen Dienst immer.';
         elseif (!roles_can_grant($me, $pk)) $why = in_array($pk, ROLE_ROOT_GRANT_PERMS, true) ? 'Dieses Recht vergibt und entzieht nur RootAdmin.' : ($toggle || in_array($pk, ROLE_OWNER_GRANT_PERMS, true) ? 'Dieses Recht schaltet nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.');
         $off = !$edit || $why !== '';
@@ -561,7 +563,7 @@ function admin_roles_access_pane(array $me, array $r, array $roles, bool $show, 
         $names = array_map(fn($o) => $o['name'] . ((int)$o['is_system'] ? ' (System)' : ''), $who[$pk] ?? []);
         $names[] = $toggle ? '👑 Besitzerin (immer) · 🗝️ RootAdmin: nur über eine Rolle' : '👑 Besitzerin · 🗝️ RootAdmin (immer)';
         echo '<div class="rl-perm"' . ($why !== '' && $edit ? ' title="' . e($why) . '"' : '') . '><label class="rl-switch rl-pswitch" for="' . $pid . '"><span class="rl-ptext"><b>' . rl_pe($pk, $title) . e($title) . '</b><small id="' . $pid . '_d">' . e($desc) . ' · <code>' . e($pk) . '</code></small>'
-            . '<small class="rl-who">An bei: <span data-no-i18n>' . e(implode(', ', $names)) . '</span></small>' . ($why !== '' && $edit ? '<small class="rl-why">' . e($why) . '</small>' : '') . ($gInfo !== '' ? '<small class="rl-info">' . e($gInfo) . '</small>' : '') . '</span>'
+            . '<small class="rl-who">An bei: <span data-no-i18n>' . e(implode(', ', $names)) . '</span></small>' . ($why !== '' && $edit ? '<small class="rl-why">' . e($why) . '</small>' : '') . ($gInfo !== '' ? '<small class="rl-info">' . e($gInfo) . '</small>' : '') . ($why !== '' && $edit && ($wl = dbg_why_line($me, $pk)) !== '' ? '<small class="rl-info">🔍 ' . e($wl) . '</small>' : '') . '</span>'
             . '<input type="checkbox" role="switch" id="' . $pid . '" name="perms[]" value="' . e($pk) . '"' . ($on ? ' checked' : '') . ($off ? ' disabled' : '') . ' aria-describedby="' . $pid . '_d"><span class="rl-sw" aria-hidden="true"></span></label></div>';
         // gesperrte, aber gesetzte Rechte bleiben erhalten (roles_set_perms behält Rechte, die man nicht vergeben darf)
         if ($on && $off && !$sys) echo '<input type="hidden" name="perms[]" value="' . e($pk) . '">';
@@ -613,24 +615,6 @@ function admin_roles_dbg_adult(array $me, int $rid): string {
             . '<label class="rl-radio"><input type="checkbox" name="confirm" value="1" data-rl-need="#rlDbgGo" required> Verstanden</label>'
             . '<button class="btn btn-sm btn-gold" id="rlDbgGo" disabled>Einschalten</button></form>';
     }
-    return $h . '</section>';
-}
-
-/** 🐞 Debug-Karte (nur mit den jeweiligen debug.*-Rechten): Schalter, Mail-Vorschau, Fehlerprotokoll, Zwischenspeicher */
-function admin_roles_debug_card(array $me): string {
-    $any = false; foreach (DEBUG_PERMS as $dp) if (dbg_can($me, $dp)) $any = true;
-    if (!$any) return '';
-    $h = '<section class="panel sz-xl" id="debug" aria-labelledby="dbgT"><div class="panel-title"><span id="dbgT">// 🐞 Debug</span></div>';
-    if (dbg_can($me, 'debug.flags')) { $h .= '<h3 class="tf-h">🚩 Schalter (nur lesen)</h3><ul>'; foreach (dbg_flags($me) as [$n, $v]) $h .= '<li><b>' . e($n) . '</b>: ' . e($v) . '</li>'; $h .= '</ul>'; }
-    if (dbg_can($me, 'debug.mail_preview')) {
-        $h .= '<h3 class="tf-h">✉ Mail-Vorschau (wird nie gesendet)</h3><p>';
-        foreach (dbg_mail_kinds() as $mk => $ml) $h .= '<a class="btn btn-sm" href="admin.php?tab=roles&amp;dbgmail=' . e($mk) . '#debug">' . e($ml) . '</a> ';
-        $mk = (string)($_GET['dbgmail'] ?? '');
-        if ($mk !== '' && isset(dbg_mail_kinds()[$mk])) { $m = dbg_mail_preview($me, $mk); $h .= '</p><pre class="rl-note">An: ' . e($m['to']) . "\nBetreff: " . e($m['subject']) . "\n\n" . e($m['body']) . '</pre><p class="muted small">Nur Vorschau – es wurde nichts gesendet.'; }
-        $h .= '</p>';
-    }
-    if (dbg_can($me, 'debug.log_view')) $h .= '<h3 class="tf-h">📜 PHP-Fehlerprotokoll (letzte 200 Zeilen, maskiert)</h3><pre class="rl-note" style="max-height:260px;overflow:auto;white-space:pre-wrap">' . e(implode("\n", dbg_log_view($me)) ?: 'leer') . '</pre>';
-    if (dbg_can($me, 'debug.cache_clear')) $h .= rl_form('rl_dbg_cache', '<label class="rl-radio"><input type="checkbox" name="confirm" value="1" required> Zwischenspeicher wirklich leeren</label><button class="btn btn-sm">🧹 Leeren</button>', [], 'rl-form');
     return $h . '</section>';
 }
 
