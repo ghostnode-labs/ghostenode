@@ -243,6 +243,7 @@ try {
     $jR2 = $tmp . '/jR2'; req('/__testlogin/' . $UR, $jR2);
     $r = req('/postfach.php?box=contact', $jR2);
     t(str_contains($r['body'], 'ohne zweiten Faktor') && !str_contains($r['body'], 'Frage an das Team'), 'HTTP: Anmeldung ohne 2FA → Hinweis, Team-Mails bleiben verborgen');
+    t(!preg_match('/<option value="[a-z]+"[^>]*>📮[^<]*\(\d+\)</u', $r['body']), 'HTTP: Anmeldung ohne 2FA → keine Zahl ungelesener Team-Mails im Umschalter');
     $jR0 = $tmp . '/jR0'; req('/__testlogin2fa/' . $UR0, $jR0);
     $r = req('/postfach.php?box=contact', $jR0);
     t(str_contains($r['body'], 'Zwei-Faktor') && !str_contains($r['body'], 'Frage an das Team'), 'HTTP: Konto ohne 2FA → Hinweis, keine Team-Mails');
@@ -268,6 +269,12 @@ try {
     inbox_deliver("From: z@fremd.org\nSubject: W\nMessage-ID: <w1@x>\n\nx", 'wela' . $sfx . '@example.org', $now);
     $r = req('/postfach.php', $jWeb, ['action' => 'readall']);
     t($r['code'] === 303 && str_contains($r['head'], 'mail.example.org') && inbox_counts($UWEB)['unread'] === 1, 'HTTP: POST im Webmail-Modus → 303 zum Webmailer, Aktion nicht ausgeführt');
+    $r = req('/postfach.php?ordner=programme', $jWeb);
+    t($r['code'] === 200 && !str_contains($r['head'], 'mail.example.org'), 'HTTP Webmail-Modus: „📱 Mail-Programm“ (App-Passwörter) bleibt erreichbar – keine Weiterleitung');
+    $r = req('/postfach.php?ordner=filter', $jWeb);
+    t($r['code'] === 200, 'HTTP Webmail-Modus: „⚙ Filter“ (Abwesenheitsnotiz abschalten) bleibt erreichbar');
+    $r = req('/postfach.php', $jWeb, ['action' => 'apppw_revoke', 'id' => '999999']);
+    t($r['code'] === 302 && str_contains($r['head'], 'ordner=programme') && !str_contains($r['head'], 'mail.example.org'), 'HTTP Webmail-Modus: App-Passwort widerrufen wird ausgeführt, nicht zum Webmailer umgeleitet');
     $r = req('/postfach.php', $jN);
     t($r['code'] === 200 && !str_contains($r['body'], 'name="box"'), 'HTTP: ohne mail.webmail → eigenes Postfach (keine Weiterleitung)');
     $jWR = $tmp . '/jWR'; req('/__testlogin2fa/' . $UWR, $jWR);

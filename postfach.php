@@ -40,7 +40,12 @@ if (!$uid) { header('Location: admin.php?next=' . urlencode('postfach.php')); ex
 $teamAny = team_mail_any($me);
 // 🌐 ohne Team-Recht: GhostMail-Webmail (mail.<domain>) statt dieser Seite – nur wenn er eingerichtet ist und das Konto mail.webmail hat,
 // sonst bleibt alles wie bisher (eigenes Postfach). Aktionen (POST) werden dann nicht ausgeführt, sondern ebenfalls dorthin geschickt.
-$webmail = postfach_webmail_redirect($me, (string)($_SERVER['HTTP_HOST'] ?? ''));
+// Ausnahme (Prüfung 2026-12-20): „📱 Mail-Programm“ (App-Passwörter anlegen/WIDERRUFEN, Ziel von mailconfig.php) und „⚙ Filter“
+// (Abwesenheitsnotiz der Webseite abschalten) gibt es nur hier – die bleiben erreichbar, sonst ließe sich ein App-Passwort nie widerrufen.
+$pfKeep = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+    ? in_array((string)($_POST['action'] ?? ''), ['apppw_create', 'apppw_revoke', 'folder_add', 'folder_rename', 'folder_delete', 'rule_save', 'rule_delete', 'rule_up', 'rule_down', 'sender_add', 'sender_del', 'vacation_save'], true)
+    : in_array((string)($_GET['ordner'] ?? ''), ['programme', 'filter'], true);
+$webmail = $pfKeep ? '' : postfach_webmail_redirect($me, (string)($_SERVER['HTTP_HOST'] ?? ''));
 if ($webmail !== '') { header('Location: ' . $webmail, true, ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? 303 : 302); exit; }
 $teamBoxes = $teamAny ? team_boxes_visible() : [];
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
@@ -196,7 +201,7 @@ $addr = inbox_address($uid);
 $main = inbox_user_address($me);
 $shown = $box !== '' ? $boxAddr : (mail_enabled() ? $main : $addr);   // Adresse unten in der Ordnerleiste
 $aliases = mail_enabled() ? inbox_aliases($uid) : [];
-$teamUnread = $teamAny && $teamBoxes ? team_unread_counts() : [];
+$teamUnread = $teamAny && $teamBoxes && $teamDeny($teamBoxes[0]) === '' ? team_unread_counts() : [];   // Zahlen erst mit 2FA (Konto + Anmeldung), sonst nichts aus den Team-Postfächern
 $sentBy = [];   // 📮 „Gesendet“ im Team-Postfach: wer hat geschrieben (Anzeigename)
 if ($box !== '') foreach ($sent as $r) { $sb = (int)$r['user_id']; if (!isset($sentBy[$sb])) { $su = user_load($sb); $sentBy[$sb] = $su ? user_label($su) : 'gelöschtes Konto'; } }
 $left = max(0, MAIL_DAILY_CAP - mail_sent_today($uid));
