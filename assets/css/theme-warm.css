@@ -1539,6 +1539,10 @@
 :root[data-site-theme="warm"] .tf-row { border-bottom: 1px solid #b0aea5; }
 :root[data-site-theme="warm"] .tf-head { color: #56544d; }
 :root[data-site-theme="warm"] .tf-rn { color: color-mix(in srgb, var(--rc, #8f3e1f) 35%, #141413); }
+:root[data-site-theme="warm"] .rl-info { color: #8f3e1f !important; }
+:root[data-site-theme="warm"] details.rl-pg > summary.rl-pg-h::before { color: #56544d; }
+:root[data-site-theme="warm"] details.rl-pg > summary:focus-visible { outline: 2px solid #6a9bcc; }
+:root[data-site-theme="warm"] .rl-pg-n { color: #56544d; }
 /* ---- search.php ---- */
 :root[data-site-theme="warm"] .sr-hit { border-bottom: 1px solid rgba(20,20,19,0.1); }
 /* ---- status.php ---- */

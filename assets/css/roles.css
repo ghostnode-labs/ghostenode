@@ -188,7 +188,7 @@
 .rl-ageform .rl-chk { display: flex; gap: 8px; align-items: center; min-height: 28px; }
 .rl-ageform .rl-chk input { width: auto; }
 .rl-ageform .rl-step { display: flex; flex-wrap: wrap; gap: 6px; }
-/* ℹ neutrale Info-Zeile (nicht grau gesperrt) – z. B. „Wirkt nur mit Konto“, „nie für Gäste“; #a9b6c8 auf dunkel ≥ 4.5:1 */
+/* ℹ neutrale Info-Zeile (nicht grau gesperrt), z. B. Hinweise zu Gästen und 18+: #8fd9ff auf dem dunklen Rollen-Editor (#0b121b/#121c2a) ca. 12:1, also ≥ 4.5:1; Warm bekommt eine eigene dunkle Farbe aus theme-warm.css */
 .rl-info { color: #8fd9ff !important; font-size: .75rem; }
 .rl-note.rl-info { font-size: .875rem; }
 .rl-perm-info { padding: 8px 2px; min-height: 44px; }

@@ -18,6 +18,8 @@ require_once __DIR__ . '/../../inc/core/accounts.php';
 require_once __DIR__ . '/../../inc/admin/server_tab.php';
 require_once __DIR__ . '/../../inc/modules/nexusacct.php';
 require_once __DIR__ . '/../../inc/admin/roles_tab.php';
+require_once __DIR__ . '/../../inc/admin/debug_tab.php';
+require_once __DIR__ . '/../../inc/admin/nav.php';
 test_2fa_boot($tmp); ob_start();
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
@@ -51,7 +53,7 @@ t(throws(fn() => roles_set_perms($u($adm), $gid, ['chat.access', 'cloud.access']
 // Optik/Editor
 test_2fa_session($root);
 $h = ''; ob_start(); admin_roles_detail($u($root), roles_guest_row(), roles_all(), [], 'access', true, $mem); $h = ob_get_clean();
-t(strpos($h, 'Wirkt nur mit Konto') !== false && strpos($h, 'Registrierung per E-Mail/Passwort ist automatisch an') !== false, 'Editor (RootAdmin, Gast, Zugang): Info statt Sperre + Registrierungs-Hinweis');
+t(strpos($h, 'dieses Recht öffnet nur die Registrierung') !== false && strpos($h, 'Standardrolle (Mitglied)') !== false && strpos($h, 'Die Standardrolle hat dieses Recht nicht') !== false && strpos($h, 'Registrierung per E-Mail/Passwort ist automatisch an') !== false, 'Editor (RootAdmin, Gast, Zugang): Info statt Sperre + Registrierungs-Hinweis');
 test_2fa_session($adm); ob_start(); admin_roles_detail($u($adm), roles_guest_row(), roles_all(), [], 'access', false, $mem); $h2 = ob_get_clean();
 t(strpos($h2, 'Braucht ein Konto – für Gäste nicht möglich.') !== false, 'Editor (normaler Admin): Sperre wie bisher');
 test_2fa_session($root); ob_start(); admin_roles_detail($u($root), roles_guest_row(), roles_all(), [], 'perms', true, $mem); $h3 = ob_get_clean();
@@ -139,7 +141,11 @@ t(dbg_cache_clear($R, true) >= 1 && !is_file(DATA_DIR . '/cache/x.json'), 'cache
 $fl = dbg_flags($R); $flat = json_encode($fl);
 t(count($fl) >= 4 && throws(fn() => dbg_flags($A)) && strpos($flat, 'Registrierung (wirksam)') !== false, 'flags: Schalter lesbar, ohne Recht abgelehnt');
 t(strpos(dbg_perm_explain($R, $A, 'users.manage'), 'erlaubt') === 0 && strpos(dbg_perm_explain($R, $A, 'debug.panel'), 'verboten') === 0 && throws(fn() => dbg_perm_explain($A, $A, 'users.manage')), 'perm_explain: erlaubt/verboten mit Grund, ohne Recht abgelehnt');
-t(strpos(dbg_panel_html($R), 'Debug') !== false && dbg_panel_html($A) === '' && dbg_preview_any_ok($R) && !dbg_preview_any_ok($A), 'panel/preview_any: nur mit Recht');
+t(dbg_panel_html($R) === '' && !dbg_panel_on(), 'Debug-Leiste: Standard aus (auch für RootAdmin)');
+t(dbg_panel_set($R, true) !== '' && strpos(dbg_panel_html($R), 'Debug-Leiste aus') !== false && strpos(dbg_panel_html($R), '<details') !== false && dbg_panel_html($A) === '' && throws(fn() => dbg_panel_set($A, true)), 'Debug-Leiste: selbst eingeschaltet → eingeklappte Pille mit „aus“-Knopf; ohne Recht nie');
+dbg_panel_set($R, false);
+t(dbg_panel_html($R) === '', 'Debug-Leiste: wieder aus');
+t(dbg_preview_any_ok($R) && !dbg_preview_any_ok($A), 'preview_any: nur mit Recht');
 
 // ---------- 🐞 18+ für Gast (nur Debug) ----------
 set_setting('debug_guest_adult_until', '0');
@@ -168,6 +174,43 @@ t(!roles_guest_adult_debug_on() && !roles_guest_adult_debug_for($R), 'Debug-Scha
 test_2fa_session($root);
 $_GET = ['tab' => 'roles', 'role' => (string)$gid, 'rt' => 'perms'];
 ob_start(); admin_roles_view($u($root)); $pgg = ob_get_clean();
-t(strpos($pgg, 'Verstanden') !== false && strpos($pgg, 'JMStV') !== false && strpos($pgg, 'id="rlDbgGo" disabled') !== false && strpos($pgg, 'Wirkt nur in deiner Vorschau') !== false && strpos($pgg, 'id="debug"') !== false, 'Editor: Warnung, „Verstanden“, Einschalten-Knopf (bis Haken deaktiviert), Debug-Karte');
+t(strpos($pgg, 'Verstanden') !== false && strpos($pgg, 'JMStV') !== false && strpos($pgg, 'id="rlDbgGo" disabled') !== false && strpos($pgg, 'Wirkt nur in deiner Vorschau') !== false && strpos($pgg, 'id="debug"') === false, 'Editor: Warnung, „Verstanden“, Einschalten-Knopf (bis Haken deaktiviert); Debug-Karte nicht mehr im Rollen-Editor');
+
+// ---------- 🐞 Debug-Seite (System → Debug), 403-Warum, preview_any ----------
+test_2fa_session($root);
+$only = roles_create($u($root), ['name' => 'Nur Debug', 'color' => '#aabbcc']);
+roles_set_perms($u($root), $only, ['debug.flags', 'debug.perm_explain', 'debug.panel', 'debug.cache_clear', 'debug.preview_any']);
+$dbgU = auth_create('debuggerin', $PW, $only, 'Debuggerin');
+$D = $u($dbgU);
+t(dbg_can($D, 'debug.flags') && !in_array('roles.manage', $D['permissions'], true) && !in_array('system.manage', $D['permissions'], true), 'Debug-Rolle: hat debug.*, aber weder roles.manage noch system.manage');
+test_2fa_session($dbgU); $D = $u($dbgU);
+ob_start(); admin_debug_view($D); $dv = ob_get_clean();
+t(strpos($dv, 'id="dbg-flags"') !== false && strpos($dv, 'id="dbg-why"') !== false && strpos($dv, 'id="dbg-panel"') !== false && strpos($dv, 'id="dbg-cache"') !== false && strpos($dv, 'id="dbg-preview"') !== false
+  && strpos($dv, 'id="dbg-log"') === false && strpos($dv, 'id="dbg-mail"') === false, 'System → Debug: nur Abschnitte, für die das jeweilige Recht da ist');
+t(admin_debug_post('dbg_panel', ['on' => '1']) !== '' && dbg_panel_on() && throws(fn() => admin_debug_post('dbg_cache', []), '/bestätigen/') && DEBUG_ADMIN_ACTIONS['dbg_cache'] === 'debug.cache_clear' && DEBUG_ADMIN_ACTIONS['dbg_panel'] === 'debug.panel', 'Debug-Aktionen: je eigenes Recht, Leiste einschaltbar, Leeren braucht Bestätigung');
+dbg_panel_set($D, false);
+// Tab sichtbar mit einem debug.*-Recht (Liste „eines von“)
+t(DEBUG_ADMIN_TABS['debug'][2] === DEBUG_PERMS && ADMIN_NAV_GROUPS['server'][2] && in_array('debug', ADMIN_NAV_GROUPS['server'][2], true), 'Menü: Reiter „Debug“ in der Gruppe System, sichtbar mit jedem debug.*-Recht');
+// Warum-Zeile
+t(strpos(dbg_why_line($D, 'users.manage'), 'Warum?') === 0 && dbg_why_line($D, 'nsfw.view') === '' && dbg_why_line($D, 'darkroom.access') === '' && dbg_why_line($A, 'users.manage') === '' && dbg_why_line(null, 'users.manage') === '', '403-Warum: nur mit debug.perm_explain, nie bei 18+-Rechten');
+$tabs = (string)file_get_contents(__DIR__ . '/../../inc/core/auth.php');
+t(substr_count($tabs, 'dbg_why_line(current_user()') >= 2, '403-Seiten (require_permission, guard_post) hängen die Warum-Zeile an');
+// preview_any
+test_2fa_session($root);
+$norm = roles_create($u($root), ['name' => 'Testrolle P', 'color' => '#334455']);
+$sysR = role_row(1);
+$gR = roles_guest_row();
+t(roles_preview_why($D, role_row($norm)) === '', 'preview_any: normale Rolle ohne roles.manage erlaubt');
+t(roles_preview_why($D, $sysR) !== '' && roles_preview_why($D, $gR) !== '', 'preview_any: nie Systemrolle, nie Gast');
+$plain2 = auth_create('ohnedebug', $PW, $mem, 'Ohne');
+t(roles_preview_why($u($plain2), role_row($norm)) !== '', 'ohne preview_any und ohne roles.manage: abgelehnt');
+$pvD = $D; $pvD['preview'] = $norm;
+t(roles_preview_why($pvD, role_row($norm)) !== '' && !roles_is_owner($pvD) && !roles_root_session($pvD), 'Vorschau zählt nie als RootAdmin/Besitzerin, keine Vorschau in der Vorschau');
+$ra = (string)file_get_contents(__DIR__ . '/../../admin.php');
+t(strpos($ra, "dbg_preview_any_ok(current_user())") !== false, 'admin.php: guard_post lässt preview_start mit debug.preview_any ohne roles.manage zu');
+// Flags: Not-Aus
+test_2fa_session($root); set_setting('discord_nsfw_off', '1'); $fl = json_encode(dbg_flags($R), JSON_UNESCAPED_UNICODE);
+t(strpos($fl, 'aus (Not-Aus)') !== false, 'Schalter-Ansicht: „18+ für Gast: aus (Not-Aus)“ bei Not-Aus');
+set_setting('discord_nsfw_off', '');
 echo "\n" . ($n - $fails) . '/' . $n . " Tests ok (" . $engine . ")\n";
 exit($fails ? 1 : 0);
