@@ -33,15 +33,16 @@ function apm_row(int $uid): ?array {
     $st->closeCursor();
     return $r ?: null;
 }
-/** umgezogen oder stillgelegt? (heißer Pfad von ap_local; ohne Tabelle: false) */
+/** umgezogen oder stillgelegt? (heißer Pfad von ap_local; Fehler → true = nichts ausliefern, fail closed – sonst käme nach dem Umzug das alte Profil zurück) */
 function apm_blocks(int $uid): bool {
     try {
+        ap_schema();   // legt ap_move an (Schema 2); einmal je Anfrage
         $st = site_db()->prepare("SELECT 1 FROM ap_move WHERE user_id = ? AND state IN ('moved', 'retired')");
         $st->execute([$uid]);
         $has = $st->fetchColumn();
         $st->closeCursor();
         return $has !== false;
-    } catch (Throwable $e) { return false; }
+    } catch (Throwable $e) { error_log('apm_blocks: ' . $e->getMessage()); return true; }
 }
 function apm_put(int $uid, string $slug, array $f, ?int $now = null): void {
     $db = site_db();
@@ -191,6 +192,7 @@ function apm_run_one(int $uid, bool $force = false, ?int $now = null): array {
     $db->beginTransaction();
     try {
         $db->prepare("DELETE FROM ap_queue WHERE user_id = ? AND kind NOT IN ('move', 'delete_actor')")->execute([$uid]);   // keine Beiträge/Updates mehr nach dem Umzug
+        $inb = ap_follower_inboxes($uid);   // in der Transaktion neu lesen (nach dem ersten Schreiben): wer gerade noch angenommen wurde, bekommt den Move auch, bevor die Zeilen gehen
         $have = $db->prepare("SELECT COUNT(*) FROM ap_queue WHERE user_id = ? AND kind = 'move'"); $have->execute([$uid]);
         $n = (int)$have->fetchColumn() > 0 ? count($inb) : ap_enqueue($uid, 'move', ['id' => ap_new_id(), 'type' => 'Move', 'actor' => $actor, 'object' => $actor, 'target' => $target, 'to' => [$actor . '/followers']], $inb, APM_STAGGER_SEC, APM_STAGGER_PER);
         $db->prepare('UPDATE ap_keys SET live = 0 WHERE user_id = ?')->execute([$uid]);

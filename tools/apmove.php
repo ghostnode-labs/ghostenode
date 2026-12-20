@@ -27,8 +27,8 @@ try {
         }
         case 'run': $say(apm_run(max(1, min(50, (int)($argv[2] ?? APM_BATCH))))); break;
         case 'one': $say(apm_run(1, max(1, (int)($argv[2] ?? 0)), true)); break;
-        case 'freeze': set_setting('comm_microblog_frozen', '1'); $say('Mikroblog der Webseite eingefroren.'); break;
-        case 'unfreeze': set_setting('comm_microblog_frozen', '0'); $say('Mikroblog der Webseite offen.'); break;
+        case 'freeze': set_setting('comm_microblog_frozen', '1'); apm_audit('ActivityPub', 'microblog_freeze – eingefroren (Befehl tools/apmove.php)'); $say('Mikroblog der Webseite eingefroren.'); break;
+        case 'unfreeze': set_setting('comm_microblog_frozen', '0'); apm_audit('ActivityPub', 'microblog_freeze – wieder offen (Befehl tools/apmove.php)'); $say('Mikroblog der Webseite offen.'); break;
         default: fwrite(STDERR, "Unbekannter Befehl. status | run [N] | one <uid> | freeze | unfreeze\n"); exit(1);
     }
 } catch (Throwable $e) { fwrite(STDERR, 'Fehler: ' . $e->getMessage() . "\n"); exit(1); }

@@ -202,6 +202,10 @@ function me_profile_save(int $uid, array $in): array {
         $st = site_db()->prepare('SELECT user_id FROM user_prefs WHERE slug = ? AND user_id <> ?');
         $st->execute([$slug, $uid]);
         if ($st->fetch()) throw new RuntimeException('Diese Adresse ist schon vergeben.');
+        // R6b: Adressen umgezogener/stillgelegter Fediverse-Profile bleiben ihrer Person (sonst übernähme jemand die Alt-Antwort /ap/u/<adresse> mit movedTo)
+        try { $st = site_db()->prepare("SELECT 1 FROM ap_move WHERE slug = ? AND user_id <> ? AND state IN ('moved', 'retired')"); $st->execute([$slug, $uid]); $gone = $st->fetchColumn() !== false; $st->closeCursor(); }
+        catch (Throwable $e) { $gone = in_array('ap_move', db_tables(site_db()), true); }   // Tabelle fehlt = noch nie umgezogen; anderer Fehler → lieber ablehnen
+        if ($gone) throw new RuntimeException('Diese Adresse ist schon vergeben.');
     }
     $oldBio = (string)($d['bio'] ?? '');
     $d['bio'] = mb_substr(trim(str_replace("\r", '', (string)($in['bio'] ?? ''))), 0, 600);

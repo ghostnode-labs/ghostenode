@@ -698,6 +698,7 @@ function ap_inbox(string $method, string $target, array $h, string $body, ?strin
     $aid = ap_id_of($act['id'] ?? '');
     if (!ap_url_ok($actor) || $aid === '' || strlen($aid) > 1000 || ap_url_host($aid) !== ap_url_host($actor)) return [400, ''];
     if (nw_rate_over('apin-actor|' . $actor, 30)) return [429, ''];
+    if ($legacy && !in_array($act['type'], ['Undo', 'Delete'], true)) return [202, ''];   // R6b: Follow, Like, Create … werden nach dem Umzug nie mehr angenommen – vor der Signaturprüfung, damit Fremde keine Schlüsselabrufe auslösen
     $v = ap_verify($method, $target, $h, $body, $actor);
     if (!$v['ok']) {
         // gelöschter fremder Actor meldet sich ab: Schlüssel ist weg (410) – Follower-Einträge entfernen ist harmlos
@@ -705,7 +706,6 @@ function ap_inbox(string $method, string $target, array $h, string $body, ?strin
         return [401, ''];
     }
     $local = $slug !== null ? ap_local($slug) : null;
-    if ($legacy && !in_array($act['type'], ['Undo', 'Delete'], true)) return [202, ''];   // R6b: Follow, Like, Create … werden nach dem Umzug nie mehr angenommen
     if (ap_blocked($actor, $local['uid'] ?? 0)) return [403, ''];
     $seen = hash('sha256', $aid);
     $st = site_db()->prepare('SELECT COUNT(*) FROM ap_seen WHERE id = ?'); $st->execute([$seen]);
@@ -952,7 +952,12 @@ function ap_task(int $max = AP_RUN_MAX): string {
     $db->prepare('DELETE FROM ap_seen WHERE at < ?')->execute([time() - AP_SEEN_TTL]);
     $db->prepare('DELETE FROM ap_rate WHERE win < ?')->execute([intdiv(time(), 3600) - 48]);
     $exp = apm_expire();   // R6b: Alt-Antwort nach 12 Monaten beenden (Schlüssel löschen, danach 410) – auch bei ausgeschaltetem ActivityPub
-    if (!ap_enabled()) return 'ActivityPub ist aus' . ($exp ? ', ' . $exp . ' Alt-Antworten beendet' : '');
+    if (!ap_enabled()) {
+        // R6b: ausgeschaltet → nichts Neues, aber schon eingereihte Umzugsmeldungen (Move) werden noch zugestellt: die Follower-Zeilen sind nach dem Umzug
+        // gelöscht, ein nach AP_GIVE_UP verworfener Move wäre für immer verloren. Ein Move trägt nur die beiden Actor-Adressen.
+        [$ok, $fail, $drop] = ap_deliver_due($max, 'move');
+        return 'ActivityPub ist aus' . ($ok + $fail + $drop ? ' – Umzug: ' . $ok . ' zugestellt, ' . $fail . ' später erneut, ' . $drop . ' verworfen' : '') . ($exp ? ', ' . $exp . ' Alt-Antworten beendet' : '');
+    }
     // Abgleich: Personen, die nicht mehr freigegeben sind (z. B. vom Admin deaktiviert, Community-Sperre) → Delete(Actor)
     $off = 0;
     foreach ($db->query('SELECT user_id FROM ap_keys WHERE live = 1')->fetchAll(PDO::FETCH_COLUMN) as $u) if (!ap_local_uid((int)$u)) { ap_actor_off((int)$u); $off++; }
@@ -962,8 +967,19 @@ function ap_task(int $max = AP_RUN_MAX): string {
         $p = ap_post_row((int)$pid); $why = $p ? ap_post_reason($p) : 'gone';
         if ($why !== '' && $why !== 'muted' && ap_post_changed((int)$pid) === 'delete') $del++;
     }
-    $st = $db->prepare('SELECT * FROM ap_queue WHERE next_at <= ? ORDER BY next_at, id LIMIT ' . (int)$max);
-    $st->execute([time()]);
+    [$ok, $fail, $drop] = ap_deliver_due($max);
+    // Schlüssel gelöschter Konten zuletzt entfernen (wenn nichts mehr zuzustellen ist)
+    foreach ($db->query('SELECT user_id FROM ap_keys WHERE gone = 1')->fetchAll(PDO::FETCH_COLUMN) as $u) {
+        $c = $db->prepare('SELECT COUNT(*) FROM ap_queue WHERE user_id = ?'); $c->execute([(int)$u]);
+        if (!(int)$c->fetchColumn()) $db->prepare('DELETE FROM ap_keys WHERE user_id = ? AND gone = 1')->execute([(int)$u]);
+    }
+    return $ok . ' zugestellt, ' . $fail . ' später erneut, ' . $drop . ' verworfen' . ($off ? ', ' . $off . ' Profile abgemeldet' : '') . ($del ? ', ' . $del . ' Beiträge zurückgezogen' : '') . ($exp ? ', ' . $exp . ' Alt-Antworten beendet' : '');
+}
+/** fällige Aufträge zustellen (höchstens $max; $kind = nur diese Art) → [zugestellt, später erneut, verworfen] */
+function ap_deliver_due(int $max, ?string $kind = null): array {
+    $db = site_db();
+    $st = $db->prepare('SELECT * FROM ap_queue WHERE next_at <= ?' . ($kind !== null ? ' AND kind = ?' : '') . ' ORDER BY next_at, id LIMIT ' . (int)$max);
+    $st->execute($kind !== null ? [time(), $kind] : [time()]);
     $ok = 0; $fail = 0; $drop = 0; $badHost = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $q) {
         $id = (int)$q['id'];
@@ -984,12 +1000,7 @@ function ap_task(int $max = AP_RUN_MAX): string {
            ->execute([$tries, time() + AP_BACKOFF[min($tries - 1, count(AP_BACKOFF) - 1)], mb_substr(($code ? 'HTTP ' . $code : '') . ' ' . (string)($r['error'] ?? ''), 0, 200), $id]);
         $fail++;
     }
-    // Schlüssel gelöschter Konten zuletzt entfernen (wenn nichts mehr zuzustellen ist)
-    foreach ($db->query('SELECT user_id FROM ap_keys WHERE gone = 1')->fetchAll(PDO::FETCH_COLUMN) as $u) {
-        $c = $db->prepare('SELECT COUNT(*) FROM ap_queue WHERE user_id = ?'); $c->execute([(int)$u]);
-        if (!(int)$c->fetchColumn()) $db->prepare('DELETE FROM ap_keys WHERE user_id = ? AND gone = 1')->execute([(int)$u]);
-    }
-    return $ok . ' zugestellt, ' . $fail . ' später erneut, ' . $drop . ' verworfen' . ($off ? ', ' . $off . ' Profile abgemeldet' : '') . ($del ? ', ' . $del . ' Beiträge zurückgezogen' : '') . ($exp ? ', ' . $exp . ' Alt-Antworten beendet' : '');
+    return [$ok, $fail, $drop];
 }
 
 // ---------------------------------------------------------------- Person: Einstellungen & Follower (Mein Bereich, App)
@@ -1095,7 +1106,7 @@ function ap_admin_action(array $in): string {
             if ($on) { $p = parse_url(me_site()); set_setting('ap_base', 'https://' . strtolower((string)($p['host'] ?? ''))); ap_server_key(); }
             set_setting('ap_enabled', $on ? '1' : '0');
             foreach (site_db()->query('SELECT user_id FROM user_prefs')->fetchAll(PDO::FETCH_COLUMN) as $u) if ($on && ap_prefs((int)$u)['on']) ap_sync_user((int)$u);
-            return $on ? 'ActivityPub eingeschaltet (' . ap_base() . ').' : 'ActivityPub ausgeschaltet – nichts wird mehr ausgeliefert oder zugestellt.';
+            return $on ? 'ActivityPub eingeschaltet (' . ap_base() . ').' : 'ActivityPub ausgeschaltet – nichts wird mehr ausgeliefert oder zugestellt (nur noch ausstehende Umzugsmeldungen und die Alt-Antwort umgezogener Profile).';
         case 'authfetch': set_setting('ap_authfetch', ap_authfetch() ? '0' : '1'); return ap_authfetch() ? 'Authorized fetch an: Outbox, Beiträge und Follower nur mit gültiger Signatur.' : 'Authorized fetch aus.';
         case 'block': ap_block_add('domain', (string)($in['value'] ?? ''), 0, (string)($in['reason'] ?? '')); return 'Domain gesperrt.';
         case 'unblock': ap_block_remove((string)($in['kind'] ?? 'domain') === 'actor' ? 'actor' : 'domain', (string)($in['value'] ?? ''), 0); return 'Sperre aufgehoben.';

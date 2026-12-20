@@ -90,6 +90,15 @@ t(apm_target_ok('https://social.test/users/anna') && apm_target_ok('https://soci
 foreach (['http://social.test/users/a', 'https://gn.test/users/a', 'https://social.test/@a', 'https://social.test/users/a/b', 'https://u:p@social.test/users/a', 'https://social.test/users/' . str_repeat('a', 40), 'javascript:alert(1)', '', 'https://social.test/users/a b'] as $bad)
     t(!apm_target_ok($bad), 'Ziel abgelehnt: ' . ($bad === '' ? '(leer)' : $bad));
 
+// Review R6b: ist die GhostSocials-App (OIDC) eingerichtet, muss der Ziel-Host genau deren Host sein
+require_once $root . '/inc/modules/oauth.php'; require_once $root . '/inc/core/sitenav.php'; oa_schema();
+$cidT = 'gnc_' . bin2hex(random_bytes(12));
+$db->prepare('INSERT INTO oauth_apps (user_id, name, client_id, secret_hash, redirects, homepage, created) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$A, 'GhostSocials Test', $cidT, '', json_encode(['https://social.test/auth/auth/openid_connect/callback']), 'https://social.test/', time()]);
+set_setting('mastodon_oidc_client', $cidT); sitenav_service_urls(true);
+t(sitenav_service_urls()['social'] === 'https://social.test/' && apm_target_ok('https://social.test/users/anna'), 'Ziel-Host = Host der GhostSocials-App → gültig');
+t(!apm_target_ok('https://evil.test/users/anna') && !apm_target_ok('https://social.test.evil.test/users/anna') && !apm_target_ok('https://xsocial.test/users/anna'), 'Ziel auf einem fremden Host (auch Präfix/Suffix-Tricks) → abgelehnt, wenn die GhostSocials-Adresse bekannt ist');
+set_setting('mastodon_oidc_client', ''); sitenav_service_urls(true);
+
 // ---------- Fehlerfälle: nichts wird gesendet ----------
 $SOZ['fail'][$D] = 1;
 t(throws(fn() => apm_run_one($D), '/nicht erreichbar/') && apm_row($D) === null && !$cnt("SELECT COUNT(*) FROM ap_queue WHERE kind = 'move' AND user_id = $D") && ap_local_uid($D) !== null, 'GhostSocials nicht erreichbar → Fehler, kein Move, Actor bleibt live');
@@ -178,6 +187,26 @@ t(str_contains($out, '1 umgezogen') && !apm_candidates() && apm_run(5) === 'Nich
 $ov = apm_overview();
 t(count(array_filter($ov['rows'], fn($r) => $r['state'] === 'moved')) === 4 && count(array_filter($ov['rows'], fn($r) => $r['state'] === 'retired')) === 1, 'Übersicht: 4 umgezogen, 1 stillgelegt');
 
+// ---------- Review R6b: ActivityPub aus, während Moves ausstehen ----------
+$nMoveE = $cnt("SELECT COUNT(*) FROM ap_queue WHERE kind = 'move'");
+$db->exec("UPDATE ap_queue SET next_at = " . (time() - 1));
+$db->prepare("INSERT INTO ap_queue (user_id, kind, target_inbox, host, body, tries, next_at, created, last_error) VALUES (?, 'accept', ?, ?, ?, 0, ?, ?, '')")->execute([$D, 'https://x0.example/inbox', 'x0.example', '{}', time() - 1, time()]);
+set_setting('ap_enabled', '0');
+$SENT = []; $res = ap_task();
+$types = array_map(fn($s) => json_decode($s['body'], true)['type'] ?? '', $SENT);
+t($nMoveE > 0 && count($SENT) === $nMoveE && array_unique($types) === ['Move'] && !$cnt("SELECT COUNT(*) FROM ap_queue WHERE kind = 'move'") && $cnt("SELECT COUNT(*) FROM ap_queue WHERE kind = 'accept'") === 1 && str_contains($res, 'ActivityPub ist aus'),
+  'ActivityPub aus: ausstehende Moves werden noch zugestellt (' . count($SENT) . '), sonst nichts (' . $res . ')');
+set_setting('ap_enabled', '1');
+$db->exec("DELETE FROM ap_queue WHERE kind = 'accept'");
+
+// Review R6b: Adresse eines umgezogenen Actors kann niemand anders übernehmen (sonst übernähme er die Alt-Antwort)
+$db->prepare('UPDATE user_prefs SET slug = ? WHERE user_id = ?')->execute(['anna-neu-' . $tag, $A]);
+t(throws(fn() => me_profile_save($D, ['public' => 1, 'slug' => $slugA, 'pub' => []]), '/vergeben/'), 'umbenannter, umgezogener Actor: seine alte Adresse ist für andere gesperrt');
+t(apm_legacy($slugA) !== null && ap_local('anna-neu-' . $tag) === null, 'umbenannt: Alt-Antwort bleibt unter der alten Adresse, die neue liefert nichts');
+$db->prepare('UPDATE user_prefs SET slug = ? WHERE user_id = ?')->execute([$slugA, $A]);
+me_profile_save($A, ['public' => 1, 'slug' => $slugA, 'bio' => 'Bio anna', 'pub' => ['bio']]);
+t(apm_legacy($slugA) !== null, 'die Person selbst darf ihre alte Adresse wieder nehmen');
+
 // ---------- Alt-Antwort: Funktionen ----------
 $lgA = apm_legacy($slugA);
 t($lgA && $lgA['live'] && $lgA['target'] === 'https://social.test/users/anna', 'apm_legacy: A lebt in der Alt-Antwort');
@@ -208,6 +237,13 @@ $followRow = fn(int $u) => $cnt("SELECT COUNT(*) FROM ap_followers WHERE user_id
 t($inb(['type' => 'Follow', 'object' => $actA], $slugA) === 202 && $followRow($A) === 0 && !$cnt("SELECT COUNT(*) FROM ap_queue WHERE user_id = $A"), 'Alt-Inbox: Follow wird nicht mehr angenommen (202, nichts gespeichert, keine Antwort)');
 t($inb(['type' => 'Follow', 'object' => $actA], null) === 202 && $followRow($A) === 0, 'geteilte Inbox: Follow an einen umgezogenen Actor ebenso wirkungslos');
 t($inb(['type' => 'Create', 'object' => ['type' => 'Note', 'id' => $kk . '/n1', 'inReplyTo' => 'https://gn.test/ap/p/1']], $slugA) === 202 && !$cnt('SELECT COUNT(*) FROM ap_reactions'), 'Alt-Inbox: Create/Like/Announce nie gespeichert');
+$GETS = 0; $httpBefore = $GLOBALS['__ap_http'];
+$GLOBALS['__ap_http'] = function ($method, $url, $headers, $body) use (&$GETS, $httpBefore) { if ($method === 'GET') $GETS++; return $httpBefore($method, $url, $headers, $body); };
+clear_rates();
+$fb = json_encode(['@context' => AP_CONTEXT[0], 'id' => 'https://other.example/a/1', 'type' => 'Follow', 'actor' => 'https://other.example/users/x', 'object' => $actA]);
+t(ap_inbox('POST', '/ap/u/' . $slugA . '/inbox', ['content-type' => 'application/activity+json', 'signature' => 'keyId="https://other.example/users/x#main-key",signature="eA=="'], $fb, $slugA, '127.0.0.1')[0] === 202 && $GETS === 0,
+  'Alt-Inbox: Follow ohne gültige Signatur → 202 ohne Schlüsselabruf beim Fremden (Review R6b)');
+$GLOBALS['__ap_http'] = $httpBefore;
 $db->prepare('INSERT INTO ap_followers (user_id, actor, inbox, shared_inbox, name, handle, state, follow_id, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$A, $kk, $kk . '/inbox', '', 'R', '@rem', 'accepted', 'f1', time()]);
 t($inb(['type' => 'Undo', 'object' => ['type' => 'Follow', 'actor' => $kk, 'object' => $actA, 'id' => $kk . '#f']], $slugA) === 202 && $followRow($A) === 0, 'Alt-Inbox: Undo(Follow) räumt auf');
 t($inb(['type' => 'Delete', 'object' => $kk], $slugA) === 202, 'Alt-Inbox: Delete des fremden Actors angenommen');
