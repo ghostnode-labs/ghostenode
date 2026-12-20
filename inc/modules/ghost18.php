@@ -270,6 +270,8 @@ function g18_gate_base(?array $u): string {
         if (setting('maintenance', '0') === '1') return 'wartung';
         $owner = acc18_is_real_owner($full);   // Ausnahmen des Tors nur für die echte Besitzerin – Panik/Not-Aus gilt für alle anderen (auch RootAdmin)
         if (!$owner && nx_panic_on()) return 'panik';   // Not-Aus: alle anderen sofort raus; die Besitzerin bleibt drin und darf ihn aufheben
+        require_once __DIR__ . '/hebel18.php';
+        if (!hb18_user_ok($uid, $u)) return 'team';   // 🔞 18+-Sperre Stufe 1 „Nur noch Team“ (Besitzerin und RootAdmin gehören immer dazu)
         require_once __DIR__ . '/auszeit18.php';
         if (az18_blocked($uid)) return 'auszeit';   // 18+-Auszeit: nach Inaktivität gesperrt, nur mit Passwort wieder offen (auszeit18.php)
         $perms = isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions($uid);
@@ -316,6 +318,7 @@ function g18_reason_text(string $why): string {
         'dienst' => 'Dienst- und Bot-Konten haben hier nie Zugang.',
         'wartung' => 'Die Webseite ist gerade in Wartung – dieser Bereich ist so lange geschlossen.',
         'panik' => 'Der Not-Aus der Webseite ist aktiv – alle 🔞-Bereiche sind geschlossen.',
+        'team' => 'Dieser Bereich ist gerade nur für das Team geöffnet.',
         'recht' => 'Deinem Konto fehlt das Recht dafür (vergibt nur die Besitzerin).',
         'alter' => 'Nur mit „Verified 18+“ und eingeschaltetem NSFW-Schalter (Mein Bereich → 18+), nicht im Ein-Klick-Privat. Rollen oder Rechte allein reichen nie.',
         'passwort' => 'Bitte zuerst dein Passwort ändern.',

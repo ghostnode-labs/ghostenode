@@ -18,6 +18,8 @@ require_once __DIR__ . '/inc/modules/regeln.php';
 require_once __DIR__ . '/inc/modules/botsso.php';
 
 $me = current_user();
+require_once __DIR__ . '/inc/modules/hebel18.php';
+hb18_warn_exit($me, 'regeln18.php');   // 🔞 18+-Sperre Stufe 3: Gäste und Unverifizierte bekommen die Warnseite (kein Inhalt); sonst unverändert
 if (!$me) { header('Location: admin.php?next=regeln18.php'); exit; }
 if (!botsso_verified18($me)) render_notice_page(403, '🔒', 'Nur mit Verified 18+', 'Diese Seite gibt es nur mit „Verified 18+“ (auf deinem Profil unter „Mein Bereich“ bestätigt) und eingeschaltetem NSFW – nicht im Privat-Modus.');
 header('Referrer-Policy: same-origin');

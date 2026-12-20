@@ -345,6 +345,7 @@ function adm_can(array $u, string $perm): bool { return in_array($perm, (array)(
 /** Übersicht: Dienste, offene Meldungen, Banne, Backups, Server-Last – je nach Recht */
 function adm_overview(array $u): array {
     $out = ['server_time' => adm_now(), 'panic' => setting('discord_nsfw_off', '') === '1', 'maintenance' => setting('maintenance', '0') === '1', 'superuser' => adm_is_superuser($u)];
+    if ($out['superuser']) { try { require_once __DIR__ . '/hebel18.php'; $out['adult_stage'] = hb18_stage(); } catch (Throwable $e) { /* Anzeige optional */ } }   // 🔞 18+-Sperre (1 Team · 2 verifiziert · 3 offen mit Warnung) nur für RootAdmin/Besitzerin
     // öffentliche Dienste (Statusseite – sieht jede Person)
     try {
         require_once __DIR__ . '/status.php';

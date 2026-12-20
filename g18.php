@@ -126,8 +126,10 @@ if (isset($_GET['dict'])) {
     echo g18_dict_js();
     exit;
 }
-if (!$me) { header('Location: admin.php?next=' . urlencode('g18.php'), true, 302); exit; }
+require_once __DIR__ . '/inc/modules/hebel18.php';
+if (!$me) { hb18_warn_exit($me, 'g18.php'); header('Location: admin.php?next=' . urlencode('g18.php'), true, 302); exit; }   // 🔞 Stufe 3: Gäste bekommen die Warnseite (kein Inhalt)
 $why = g18_gate($me);
+if (in_array($why, ['recht', 'alter'], true)) hb18_warn_exit($me, 'g18.php');   // Stufe 3: angemeldet, aber ohne Altersprüfung → Warnseite mit Weg zur Prüfung
 if ($why === 'optin') { echo g18_render_optin(); exit; }
 if ($why !== '') {
     if (!in_array($why, ['login', 'vorschau'], true)) g18_log('Zugang verweigert', $me, $why, 'warn');

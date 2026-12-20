@@ -17,6 +17,8 @@ if (isset($_GET['img'])) {
     exit;
 }
 auth_require_setup();
+require_once __DIR__ . '/inc/modules/hebel18.php';
+hb18_warn_exit(current_user(), 'nsfw.php');   // 🔞 18+-Sperre Stufe 3: Gäste und Unverifizierte bekommen die Warnseite (kein Inhalt)
 $G = medien_gate(current_user());
 header('Location: medien.php' . ($G['nsfw_ok'] ? '?modus=nsfw' : ''), true, 302);
 exit;
