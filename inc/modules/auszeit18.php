@@ -57,10 +57,16 @@ function az18_stored(int $uid): ?int {
 function az18_has_2fa(array $u): bool {
     try { require_once __DIR__ . '/darkroom.php'; return dr_2fa_reason($u, true) === ''; } catch (Throwable $e) { return false; }
 }
+/** echtes Konto der Besitzerin (nie „Ansicht als Rolle“) – Fehler → nein */
+function az18_is_owner(array $u): bool {
+    if (!empty($u['preview']) || empty($u['id'])) return false;
+    try { $o = auth_account(); return $o !== null && (int)$o['id'] > 0 && (int)$o['id'] === (int)$u['id']; } catch (Throwable $e) { return false; }
+}
 /** wirksame Minuten für dieses Konto (0 = aus) */
 function az18_minutes(array $u): int {
     $s = az18_stored((int)($u['id'] ?? 0));
     if ($s !== null) return $s;
+    if (az18_is_owner($u)) return 0;   // Besitzerin 2026-12-20: von allen Regeln befreit – Auszeit für sie standardmäßig aus (selbst einschaltbar)
     return az18_has_2fa($u) ? 0 : AZ18_DEFAULT;
 }
 /** Eingabe prüfen: 'aus'/'0' → 0, sonst ganze Minuten 30–300. Wirft InvalidArgumentException. */
