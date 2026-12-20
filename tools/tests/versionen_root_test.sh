@@ -141,7 +141,7 @@ ver_is_major mailcow 2026-11b 2027-01; t $(( $? != 0 )) "Mailcow (Datum) kennt k
 # ---- 3. Prüfen (Tabelle, Zwischenspeicher, Sicherheitshinweis, offline)
 tags mastodon v4.7.7 v4.7.8 v4.8.0-rc.1
 fx "https://api.github.com/repos/mastodon/mastodon/releases/tags/v4.7.8" '{"tag_name":"v4.7.8","body":"Fixes GHSA-5j82-abcd-73xp (critical)"}'
-tags mailcow-dockerized 2026-11b
+tags mailcow-dockerized 2026-12a
 fx "https://www.phpmyadmin.net/home_page/version.json" '{"version":"5.2.3","date":"2025-10-08"}'
 tags rclone v1.76.0 v1.76.1
 fx "https://api.github.com/repos/rclone/rclone/releases/tags/v1.76.1" '{"body":"Bug fixes only"}'
@@ -225,7 +225,7 @@ C1=$(printf 'c%.0s' {1..40}); C2=$(printf 'd%.0s' {1..40})
 tags mailcow-dockerized 2026-12a 2026-12b; printf '%s\trefs/tags/2026-12b\n%s\trefs/tags/2026-12b^{}\n' "$C1" "$C2" > "$T/tags/mailcow-dockerized.peeled"
 reset_run; run_upd mailcow 1 >/dev/null
 has "$VER_FILE" "MCOW_VERSION='2026-12b'" && has "$VER_FILE" "MCOW_COMMIT='$C2'" && has "$OUT" "hier nicht eingerichtet, gilt bei der Einrichtung" && ! grep -q ver_sub "$LOG"; t $(( $? == 0 )) "Mailcow: Commit des Tags (^{}), nicht eingerichtet → nur Festlegung"
-printf '%s\trefs/tags/2026-12\n' "nichthex" > "$T/tags/mailcow-dockerized.peeled"; rm -f "$VER_FILE"
+printf '%s\trefs/tags/2026-12b\n' "nichthex" > "$T/tags/mailcow-dockerized.peeled"; rm -f "$VER_FILE"
 reset_run; run_upd mailcow 1 >/dev/null; [ ! -e "$VER_FILE" ]; t $(( $? == 0 )) "Mailcow: ungültiger Commit → nichts übernommen"
 # rclone: SHA256SUMS nur mit Signatur des festen Schlüssels
 tags rclone v1.76.0 v1.77.0

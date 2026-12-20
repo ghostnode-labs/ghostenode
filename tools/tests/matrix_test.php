@@ -139,7 +139,7 @@ $idx = (string)file_get_contents(__DIR__ . '/../../index.php');
 t(str_contains($idx, "(\$urls['chat'] ?? '')") && str_contains($idx, '<?php if ($chatUrl !== \'\'): ?>') && str_contains($idx, 'GhostChat öffnen →'), 'Landing: Link „GhostChat öffnen“ nur, wenn GhostChat eingerichtet ist (sonst „kommt bald“)');
 
 // ---------- Admin-Karte ----------
-$st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test', 'version' => 'v1.167.1', 'pinned' => 'v1.166.0',
+$st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test', 'version' => 'v1.167.1', 'pinned' => 'v1.167.1',
     'element' => 'v1.12.38', 'element_pinned' => 'v1.12.38', 'sso' => true, 'federation' => false, 'federation_allow' => [], 'panik' => false, 'upload_mb' => 50,
     'users' => 1234, 'users_locked' => 2, 'rooms' => 17, 'sync_time' => time(), 'sync_over' => 0, 'updated' => time(),
     'services' => ['synapse' => true, 'db' => true, 'wache' => true, 'sync' => false]];
@@ -147,7 +147,7 @@ $admin = ['id' => 1, 'permissions' => ['system.manage', 'admin.access']];
 $calls = [];
 $btn = function (string $do, string $label, string $confirm = '', string $arg = '') use (&$calls) { $calls[] = $do; return '<form data-do="' . e($do) . '"><button>' . e($label) . '</button></form>'; };
 $html = sv_matrix_card($st, $btn, $admin);
-t(str_contains($html, 'class="panel sv-matrix sz-m"') && str_contains($html, 'chat.site.test') && str_contains($html, 'matrix.site.test') && str_contains($html, '@name:site.test') && str_contains($html, 'Synapse v1.166.0'),
+t(str_contains($html, 'class="panel sv-matrix sz-m"') && str_contains($html, 'chat.site.test') && str_contains($html, 'matrix.site.test') && str_contains($html, '@name:site.test') && str_contains($html, 'Synapse v1.167.1') && !str_contains($html, 'wartet auf'),
     'Admin-Karte: Adressen, Konten-Namen, Version, Größe sz-m (4-Spalten-Raster)');
 t(str_contains($html, '1.234') && str_contains($html, '>17<') && str_contains($html, 'gesperrt: 2'), 'Admin-Karte: Konten, gesperrte, Räume');
 t(substr_count($html, '● läuft') === 3 && substr_count($html, '● aus') === 1, 'Admin-Karte: Synapse, PostgreSQL, Wache laufen – Abgleich aus');
@@ -158,7 +158,7 @@ t(str_contains(sv_matrix_card(['federation' => true, 'federation_allow' => ['a.o
     'Admin-Karte: Föderation an mit Erlaubt-Liste (ungültige Einträge nie ausgegeben)');
 t(str_contains(sv_matrix_card(['panik' => true] + $st, null, $admin), 'Not-Aus – gesperrt'), 'Admin-Karte: Not-Aus sichtbar');
 t(str_contains(sv_matrix_card(['sync_over' => 40] + $st, null, $admin), '40 Konten ohne Recht auf einmal'), 'Admin-Karte: Grenzüberschreitung beim Abgleich');
-t(str_contains(sv_matrix_card(['pinned' => 'v1.167.0'] + $st, null, $admin), 'wartet auf „Update einspielen“'), 'Admin-Karte: neuer fester Stand wartet');
+t(str_contains(sv_matrix_card(['pinned' => 'v1.168.0'] + $st, null, $admin), 'wartet auf „Update einspielen“'), 'Admin-Karte: neuer fester Stand wartet');
 t(str_contains(sv_matrix_card(['users' => -1, 'rooms' => -1] + $st, null, $admin), 'Konten</span><b>?'), 'Admin-Karte: unbekannte Zahlen als „?“');
 t(!preg_match('/gns_|syt_|secret|password/i', $html), 'Admin-Karte: keine Geheimnisse');
 t(sv_matrix_card($st, $btn, ['id' => 2, 'permissions' => ['admin.access']]) === '' && sv_matrix_card($st, $btn, null) === '' && sv_matrix_card($st, $btn, ['preview' => 3] + $admin) === '', 'Admin-Karte: nur mit system.manage (nicht in „Ansicht als Rolle“)');

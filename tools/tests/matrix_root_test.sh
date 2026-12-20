@@ -359,10 +359,9 @@ grep -q 'v1.167.1' "$T/img" && grep -q 'neuer fester Stand wartet' "$OUT" && ! g
 ( MX_IMAGE=docker.io/matrixdotorg/synapse:v1.168.0@sha256:$(printf 'f%.0s' {1..64}); MX_VERSION=v1.168.0; ARGS=(update); mx_install update >/dev/null; mx_load; echo "$MX_IMAGE_RUN" > "$T/img" )
 grep -q 'v1.168.0' "$T/img" && grep -q run_backup "$LOG"; t $(( $? == 0 )) "update: Backup, dann neuer fester Stand"
 # update ohne ghostnode-backup: eigenes geprüftes GhostChat-Backup – schlägt es fehl, wird nichts gewechselt
-( ARGS=(update); mx_install update ) >/dev/null 2>&1   # zurück auf den Pin dieses Tests (vorheriger Test hat auf v1.168.0 gewechselt)
 : > "$LOG"; : > "$OUT"
-( MX_BACKUP_BIN=$T/fehlt; mx_backup_now() { echo "mx_backup_now" >> "$LOG"; return 1; }; MX_IMAGE=docker.io/matrixdotorg/synapse:v1.168.0@sha256:$(printf 'e%.0s' {1..64}); MX_VERSION=v1.168.0; ARGS=(update); mx_install update >/dev/null ); RC=$?
-mx_load; [ "$RC" != 0 ] && grep -q mx_backup_now "$LOG" && grep -q 'Update abgebrochen' "$OUT" && [[ "$MX_IMAGE_RUN" != *v1.168.0* ]]; t $(( $? == 0 )) "update ohne Backup-Programm: eigenes Backup Pflicht, Fehler → Abbruch ohne Wechsel"
+( MX_BACKUP_BIN=$T/fehlt; mx_backup_now() { echo "mx_backup_now" >> "$LOG"; return 1; }; MX_IMAGE=docker.io/matrixdotorg/synapse:v1.169.0@sha256:$(printf 'e%.0s' {1..64}); MX_VERSION=v1.169.0; ARGS=(update); mx_install update >/dev/null ); RC=$?
+mx_load; [ "$RC" != 0 ] && grep -q mx_backup_now "$LOG" && grep -q 'Update abgebrochen' "$OUT" && [[ "$MX_IMAGE_RUN" != *v1.169.0* ]]; t $(( $? == 0 )) "update ohne Backup-Programm: eigenes Backup Pflicht, Fehler → Abbruch ohne Wechsel"
 ( ARGS=(update); mx_install update ) >/dev/null 2>&1   # zurück auf den Pin dieses Tests
 # 🔐 Verschlüsselung neuer Räume: --verschluesselung=alle|privat (Standard privat = invite), bleibt bei späteren Läufen
 argtest --verschluesselung=keine; t $(( $? != 0 )) "--verschluesselung nur alle|privat"
