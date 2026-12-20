@@ -337,6 +337,8 @@
 :root[data-site-theme="warm"] .as-rate button[aria-pressed="true"] { background: rgba(106,155,204,0.16); }
 :root[data-site-theme="warm"] .as-form label { color: #141413; }
 :root[data-site-theme="warm"] .as-toast { background: #faf9f5; }
+/* ---- auszeit18.php ---- */
+:root[data-site-theme="warm"] .az18-msg { border-left: 3px solid #e5736a; background: rgba(229,115,106,0.08); }
 /* ---- avatarbasen.css ---- */
 :root[data-site-theme="warm"] .ab-img { background: rgba(176,174,165,0.12); }
 :root[data-site-theme="warm"] .ab-lists a:hover, :root[data-site-theme="warm"] .ab-lists a:focus-visible { background: rgba(176,174,165,0.15); }
@@ -1462,6 +1464,10 @@
 /* ---- providerstatus.css ---- */
 :root[data-site-theme="warm"] .ps-down { color: var(--accent-red, #9b1c1c); }
 :root[data-site-theme="warm"] .ps-m-down .ps-st { color: var(--accent-red, #9b1c1c); }
+/* ---- regeln-admin.css ---- */
+@media (min-width: 900px) {
+:root[data-site-theme="warm"] .rz-save { background: var(--panel-bg, #faf9f5); }
+}
 /* ---- roles.css ---- */
 :root[data-site-theme="warm"] .rl-badge { color: #141413; border: 1px solid color-mix(in srgb, var(--rc, #d97757) 45%, transparent); background: color-mix(in srgb, var(--rc, #d97757) 10%, #faf9f5); }
 :root[data-site-theme="warm"] .rl-chip { color: #8f3e1f; border: 1px solid #b0aea5; background: #faf9f5; }

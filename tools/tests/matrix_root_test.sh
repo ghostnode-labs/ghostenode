@@ -34,8 +34,8 @@ grep -q "'matrix_update': (\['bash', ROOT_SCRIPT, 'matrix', 'update', '--yes'\]"
 
 # ---- feste Werte + Block
 eval "$(grep -E '^MX_(VERSION|IMAGE|PG_IMAGE|ELEMENT_VERSION|ELEMENT_SHA256)=' "$MOD" | sed 's/[[:space:]]*#.*$//')"
-is "$MX_VERSION" "v1.166.0" "fester Stand: Synapse v1.166.0"
-[[ "$MX_IMAGE" == docker.io/matrixdotorg/synapse:v1.166.0@sha256:* ]] && [[ "$MX_ELEMENT_SHA256" =~ ^[0-9a-f]{64}$ ]]; t $(( $? == 0 )) "Synapse mit Tag + Digest, Element Web mit SHA-256"
+is "$MX_VERSION" "v1.167.1" "fester Stand: Synapse v1.167.1"
+[[ "$MX_IMAGE" == docker.io/matrixdotorg/synapse:v1.167.1@sha256:* ]] && [[ "$MX_ELEMENT_SHA256" =~ ^[0-9a-f]{64}$ ]]; t $(( $? == 0 )) "Synapse mit Tag + Digest, Element Web mit SHA-256"
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
 MX_DATA=$T/data; MX_COMPOSE_DIR=$T/compose; MX_WEB_ROOT=$T/www/chat; MX_STATE=$T/state/matrix.json; MX_SAFETY=$T/state/safety.json; MX_LOG=$T/matrix.log
 MX_RAUM_SRC=$HERE/../../server/libexec/gn_raumrechte.py   # 💬 Synapse-Modul „Räume erstellen“ aus dem Checkout
@@ -48,8 +48,8 @@ eval "$(root_block sso)"
 declare -F mx_install mx_wache mx_sync mx_remove mx_status cmd_matrix mx_hs_yaml mx_nginx_text mx_element_json >/dev/null; t $(( $? == 0 )) "gn-matrix-Block gefunden"
 mx_pins_ok 2>/dev/null; t $(( $? == 0 )) "Pins gültig"
 ( MX_IMAGE=docker.io/matrixdotorg/synapse:latest; mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Abbild ohne Digest → abgelehnt"
-( MX_IMAGE=docker.io/fremd/synapse:v1.166.0@sha256:$(printf '%064d' 0); mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "fremdes Abbild → abgelehnt"
-( MX_IMAGE=${MX_IMAGE/v1.166.0/v1.165.0}; mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Tag passt nicht zu MX_VERSION → abgelehnt"
+( MX_IMAGE=docker.io/fremd/synapse:v1.167.1@sha256:$(printf '%064d' 0); mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "fremdes Abbild → abgelehnt"
+( MX_IMAGE=${MX_IMAGE/v1.167.1/v1.166.0}; mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Tag passt nicht zu MX_VERSION → abgelehnt"
 ( MX_ELEMENT_SHA256=abc; mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Element ohne gültige Prüfsumme → abgelehnt"
 ( MX_ELEMENT_URL=https://example.org/element; mx_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Element aus fremder Quelle → abgelehnt"
 
@@ -354,14 +354,14 @@ t $(( $? == 0 )) "kein Geheimnis in Stand, Compose, Element-Konfiguration, Ausga
 ! grep -q 'curl element' "$LOG" && ! grep -q -- '--rotate' "$LOG" && [ "$(mx_env_get MX_ADMIN_TOKEN)" = "$TOK" ] && [ "$(mx_env_get MX_DB_PASS)" = "$DBP" ]; t $(( $? == 0 )) "idempotent: kein Download, kein neues Geheimnis, Token bleibt"
 # Pflege mit neuem Pin: nie wechseln (nur Hinweis); update wechselt mit Backup
 : > "$LOG"; : > "$OUT"
-( MX_IMAGE=docker.io/matrixdotorg/synapse:v1.167.0@sha256:$(printf 'f%.0s' {1..64}); MX_VERSION=v1.167.0; ARGS=(--warten=5); mx_install pflege >/dev/null; mx_load; echo "$MX_IMAGE_RUN" > "$T/img" )
-grep -q 'v1.166.0' "$T/img" && grep -q 'neuer fester Stand wartet' "$OUT" && ! grep -q run_backup "$LOG"; t $(( $? == 0 )) "Pflege (ghostnode update): kein Versionswechsel, fremde Optionen stören nicht"
-( MX_IMAGE=docker.io/matrixdotorg/synapse:v1.167.0@sha256:$(printf 'f%.0s' {1..64}); MX_VERSION=v1.167.0; ARGS=(update); mx_install update >/dev/null; mx_load; echo "$MX_IMAGE_RUN" > "$T/img" )
-grep -q 'v1.167.0' "$T/img" && grep -q run_backup "$LOG"; t $(( $? == 0 )) "update: Backup, dann neuer fester Stand"
+( MX_IMAGE=docker.io/matrixdotorg/synapse:v1.168.0@sha256:$(printf 'f%.0s' {1..64}); MX_VERSION=v1.168.0; ARGS=(--warten=5); mx_install pflege >/dev/null; mx_load; echo "$MX_IMAGE_RUN" > "$T/img" )
+grep -q 'v1.167.1' "$T/img" && grep -q 'neuer fester Stand wartet' "$OUT" && ! grep -q run_backup "$LOG"; t $(( $? == 0 )) "Pflege (ghostnode update): kein Versionswechsel, fremde Optionen stören nicht"
+( MX_IMAGE=docker.io/matrixdotorg/synapse:v1.168.0@sha256:$(printf 'f%.0s' {1..64}); MX_VERSION=v1.168.0; ARGS=(update); mx_install update >/dev/null; mx_load; echo "$MX_IMAGE_RUN" > "$T/img" )
+grep -q 'v1.168.0' "$T/img" && grep -q run_backup "$LOG"; t $(( $? == 0 )) "update: Backup, dann neuer fester Stand"
 # update ohne ghostnode-backup: eigenes geprüftes GhostChat-Backup – schlägt es fehl, wird nichts gewechselt
 : > "$LOG"; : > "$OUT"
-( MX_BACKUP_BIN=$T/fehlt; mx_backup_now() { echo "mx_backup_now" >> "$LOG"; return 1; }; MX_IMAGE=docker.io/matrixdotorg/synapse:v1.168.0@sha256:$(printf 'e%.0s' {1..64}); MX_VERSION=v1.168.0; ARGS=(update); mx_install update >/dev/null ); RC=$?
-mx_load; [ "$RC" != 0 ] && grep -q mx_backup_now "$LOG" && grep -q 'Update abgebrochen' "$OUT" && [[ "$MX_IMAGE_RUN" != *v1.168.0* ]]; t $(( $? == 0 )) "update ohne Backup-Programm: eigenes Backup Pflicht, Fehler → Abbruch ohne Wechsel"
+( MX_BACKUP_BIN=$T/fehlt; mx_backup_now() { echo "mx_backup_now" >> "$LOG"; return 1; }; MX_IMAGE=docker.io/matrixdotorg/synapse:v1.169.0@sha256:$(printf 'e%.0s' {1..64}); MX_VERSION=v1.169.0; ARGS=(update); mx_install update >/dev/null ); RC=$?
+mx_load; [ "$RC" != 0 ] && grep -q mx_backup_now "$LOG" && grep -q 'Update abgebrochen' "$OUT" && [[ "$MX_IMAGE_RUN" != *v1.169.0* ]]; t $(( $? == 0 )) "update ohne Backup-Programm: eigenes Backup Pflicht, Fehler → Abbruch ohne Wechsel"
 ( ARGS=(update); mx_install update ) >/dev/null 2>&1   # zurück auf den Pin dieses Tests
 # 🔐 Verschlüsselung neuer Räume: --verschluesselung=alle|privat (Standard privat = invite), bleibt bei späteren Läufen
 argtest --verschluesselung=keine; t $(( $? != 0 )) "--verschluesselung nur alle|privat"

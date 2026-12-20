@@ -120,7 +120,7 @@
 - Tests: Root-Script-Suite `mailcow` (Mocks für docker/curl/API), PHP-Tests SQLite + MySQL.
 - **Stand (2026-12-04, gebaut – Einrichten und Umschalten auf dem Server stehen aus):**
   - Root-Script, Block „gn-mailcow“: `ghostnode mailcow status|install|update|sync|import|umschalten|zurueck|logs|remove`, feste Version
-    **2026-11b** + Commit `4721f2e7…` (fail closed), `ghostnode update` hält es aktuell, `ghostnode check` prüft es. Stufen wie oben;
+    **2026-12a** + Commit `2dbcac6c…` (fail closed), `ghostnode update` hält es aktuell, `ghostnode check` prüft es. Stufen wie oben;
     `umschalten` verlangt ein Backup ≤ 6 h, Zertifikat und erreichbare API und rollt bei belegten Ports oder Startfehler sofort zurück.
     Solange Mailcow die Ports hält, ruht der eigene Stack (kein Update/Befehl startet ihn wieder). Mail-Ports nur über IPv4
     (Schutz vor offenem Relay über IPv6), API nur lokal, Start-Passwort der Verwaltung wird sofort ersetzt.

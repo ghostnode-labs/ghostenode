@@ -32,7 +32,7 @@ require_once __DIR__ . '/inc/admin/avatar_tab.php';  // 9.6: Profilbilder moderi
 require_once __DIR__ . '/inc/admin/adultpp_tab.php';   // 🔞 18++ (NUR die Besitzerin) und 📨 Team-Tickets (feedback.manage)
 require_once __DIR__ . '/inc/admin/gsantrag_tab.php';  // 🎮 Anträge: Gameserver und mehr Speicher (gameserver.approve / Besitzerin)
 require_once __DIR__ . '/inc/admin/legal_tab.php';   // 📜 Rechtstexte: Impressum + eigene Datenschutz-Abschnitte (system.manage / Besitzerin)
-require_once __DIR__ . '/inc/admin/regeln_tab.php';   // 📜 Regel-Zentrale: Regeln je Dienst, Fassungen, Verteilen (rules.manage; 🔞 nur Besitzerin + Passwort/2FA)
+require_once __DIR__ . '/inc/admin/regeln_tab.php';   // 📜 Regel-Zentrale: Regeln je Dienst, Fassungen, Verteilen (rules.manage; 🔞 rz18_guard: Besitzerin/RootAdmin, 2FA-Anmeldung, 18+-Moderator)
 require_once __DIR__ . '/inc/admin/upload_tab.php';  // 📤 GhostDrop: Zahlen, Einstellungen (system.manage), Meldungen (upload.moderate)
 require_once __DIR__ . '/inc/admin/dsp_tab.php';     // 9.6: Wegwerf-Mails (users.manage)
 require_once __DIR__ . '/inc/admin/st_tab.php';      // 9.6: Status-Hinweise (status.manage, erbt von system.manage)
@@ -261,7 +261,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     $perm_for += PP_ADMIN_ACTIONS;   // 🔞 18++ / 📨 Team-Tickets (Besitzerin bzw. Ticket-Recht prüft das Modul, Ablehnung wird protokolliert)
     $perm_for += LEGAL_ADMIN_ACTIONS;   // 📜 Rechtstexte
-    $perm_for += RZ_ADMIN_ACTIONS;   // 📜 Regel-Zentrale (inc/admin/regeln_tab.php; 🔞 prüft das Modul: Besitzerin + Passwort/2FA)
+    $perm_for += RZ_ADMIN_ACTIONS;   // 📜 Regel-Zentrale (inc/admin/regeln_tab.php; 🔞 prüft das Modul: rz18_guard)
     $perm_for += LANDING_ADMIN_ACTIONS;   // 🖼 Startseite: Bilder der Dienste (inc/admin/landing_card.php)
     $perm_for += MV_ADMIN_ACTIONS;   // 🎬 GhostMovie (inc/admin/movie_tab.php)
     $perm_for += GH_ADMIN_ACTIONS;   // 🎮 GhostGames (inc/admin/gamehub_tab.php)
@@ -1453,6 +1453,10 @@ function bytes(int $b): string {
     <?php if (($tab ?? '') === 'ghostchat'): ?>
     <link rel="stylesheet" href="assets/css/ghostchat-admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/ghostchat-admin.css'); ?>">
     <script defer src="assets/js/ghostchat-admin.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/ghostchat-admin.js'); ?>"></script>
+    <?php endif; ?>
+    <?php if (($tab ?? '') === 'regeln'): ?>
+    <link rel="stylesheet" href="assets/css/regeln-admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/regeln-admin.css'); ?>">
+    <script defer src="assets/js/regeln-editor.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/regeln-editor.js'); ?>"></script>
     <?php endif; ?>
     <link rel="stylesheet" href="assets/css/admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/admin.css'); ?>">
     <link rel="stylesheet" href="assets/css/roles.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/roles.css'); ?>">

@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* 📜 Regel-Zentrale (admin.php?tab=regeln): Übersicht, JSON, Regel-Editor. Nur Farb-Variablen – das Thema „Warm“ greift von selbst. */
+.rz-list { margin: 6px 0 0 20px; padding: 0 }
+.rz-list li { margin: 0 0 6px; line-height: 1.5; overflow-wrap: anywhere }
+.rz-ph { color: var(--accent-gold); font-style: italic }
+.rz-err { color: var(--accent-red) }
+.rz-ok { color: var(--accent-green) }
+.rz-lim { margin: 6px 0 0 18px; padding: 0 }
+.rz-diff { white-space: pre-wrap; font-size: .8rem; max-height: 240px; overflow: auto }
+.rz-add { color: var(--accent-green) }
+.rz-del { color: var(--accent-red) }
+.rz-inline { display: inline; margin: 0 }
+.rz-stand { width: 100%; border-collapse: collapse }
+.rz-stand td, .rz-stand th { padding: 6px 8px; vertical-align: top; text-align: left }
+.rz-stand tr { border-bottom: 1px solid var(--border-color) }
+.rz-ver ul { margin: 6px 0 0 18px; padding: 0 }
+.rz-ver li { margin: 4px 0 }
+.rz-json { width: 100%; box-sizing: border-box; min-height: 12em; font-family: var(--font-mono, monospace); font-size: .82rem }
+.rz-key { font-family: var(--font-mono, monospace); font-size: .78rem; color: var(--text-muted) }
+
+/* Übersicht */
+.rz-distform { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center }
+.rz-inl { display: inline-flex; gap: 6px; align-items: center; font-size: .85rem }
+.rz-otp { width: 7em }
+.rz-sum { cursor: pointer; font-weight: 700; padding: 4px 0 }
+.rz-tool { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--border-color) }
+.rz-tool h3 { font-size: .95rem; margin: 0 0 6px }
+.rz-meta { margin: 0 0 8px; line-height: 1.5 }
+.rz-langs { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px }
+.rz-langs li { margin: 0 }
+.rz-btns { margin: 0; display: flex; flex-wrap: wrap; gap: 8px }
+.rz-tabs { display: flex; flex-wrap: wrap; gap: 8px }
+.rz-tabs .rz-on { border-color: var(--accent-gold); color: var(--accent-gold) }
+
+/* JSON-Seite */
+.rz-json-card .rz-json { min-height: 14em; max-height: 32em }
+
+/* Regel-Editor: Karten (sz-m = 2 nebeneinander, Handy 1) */
+.rz-form { margin: 0 }
+.rz-card { padding: 10px 12px }
+.rz-head { display: grid; grid-template-columns: minmax(6.5em, 7.5em) minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; margin-bottom: 8px }
+.rz-f { min-width: 0 }
+.rz-f label.field { white-space: nowrap; margin: 0 0 3px }
+.rz-sym input { width: 100%; box-sizing: border-box; text-align: center; font-size: 1.1rem }
+.rz-tit input, .rz-f textarea, .rz-hint textarea { width: 100%; box-sizing: border-box }
+.rz-f textarea, .rz-hint textarea, .rz-sec textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.2em; overflow-y: hidden }
+.rz-hint textarea { min-height: 2.4em }
+.rz-act { display: flex; gap: 4px }
+.rz-ib { min-width: 32px; padding: 4px 8px; line-height: 1 }
+.rz-hint { margin-top: 8px }
+.rz-compact .rz-body { display: none }
+.rz-compact .rz-head { margin-bottom: 0 }
+.rz-hint summary { cursor: pointer; font-size: .85rem; color: var(--accent-cyan) }
+.rz-sec > summary { cursor: pointer; padding: 2px 0; margin-bottom: 6px }
+.rz-save p { margin: 8px 0 0 }
+@media (min-width: 900px) { .rz-save { position: sticky; bottom: 0; z-index: 3; background: var(--panel-bg, #0b1118) } }
+@media (max-width: 640px) {
+    .rz-head { grid-template-columns: minmax(6.5em, 7.5em) minmax(0, 1fr) }
+    .rz-act { grid-column: 1 / -1 }
+}
+@media (pointer: coarse) { .rz-ib { min-width: 44px; min-height: 44px } }

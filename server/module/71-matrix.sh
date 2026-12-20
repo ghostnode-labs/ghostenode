@@ -4,18 +4,18 @@
 
 # 💬 GhostChat (optional – „ghostnode matrix install“): eigener Matrix-Homeserver für Gruppenchats. Homeserver Synapse (element-hq, AGPL-3.0-only)
 # im offiziellen Abbild, fest mit Tag UND Digest; Web-Client Element Web (AGPL-3.0-only / GPL-3.0-only) als fester Release mit SHA-256.
-# Stand 2026-12-13: Synapse v1.166.0 (24.11.2026; v1.167.0 vom 08.12. ist jünger als zwei Wochen und bringt keine Sicherheitskorrektur),
-# Element Web v1.12.36 (24.11.2026, Signatur mit dem Element-Release-Schlüssel 712BFBEE92DCA45252DB17D7C7BE97EFA179B100 geprüft).
+# Stand 2026-12-20: Synapse v1.167.1 (17.12.2026, Sicherheitsversion: 5 kritische + 1 mittlere Lücke, u. a. GHSA-5932-7xvf-gh5q – deshalb trotz Alter < 2 Wochen),
+# Element Web v1.12.38 (17.12.2026, Sicherheitsversion GHSA-4crj-gcvp-hvww, Signatur mit dem Element-Release-Schlüssel 712BFBEE92DCA45252DB17D7C7BE97EFA179B100 geprüft).
 # Neuer Stand: Synapse-Tag aus „git ls-remote --tags https://github.com/element-hq/synapse“ (ohne rc), CHANGES.md + docs/upgrade.md lesen,
 # Digest des Multi-Arch-Index: Token https://auth.docker.io/token?service=registry.docker.io&scope=repository:matrixdotorg/synapse:pull, dann
 # HEAD https://registry-1.docker.io/v2/matrixdotorg/synapse/manifests/<tag> (Accept: application/vnd.oci.image.index.v1+json) → docker-content-digest.
 # Element: element-<tag>.tar.gz + .asc von den GitHub-Releases, Signatur gegen https://packages.element.io/element-release-key.asc prüfen,
 # sha256sum eintragen. Dann „ghostnode matrix update“ (Backup → neuer Stand). „ghostnode update“ wechselt den Stand NIE von selbst.
-MX_VERSION=v1.166.0
-MX_IMAGE=docker.io/matrixdotorg/synapse:v1.166.0@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525
+MX_VERSION=v1.167.1
+MX_IMAGE=docker.io/matrixdotorg/synapse:v1.167.1@sha256:7349ce7195d8154b9aa1ba683cbae695d94b8eae172819bd3b372b94f2eb0550
 MX_PG_IMAGE=docker.io/library/postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73   # PostgreSQL-Lizenz (gleiches Abbild wie Mastodon)
-MX_ELEMENT_VERSION=v1.12.36
-MX_ELEMENT_SHA256=505a513b5d7957ddec9d6a443b683ec0bf2cf550b9297f4efffb32bde770be48
+MX_ELEMENT_VERSION=v1.12.38
+MX_ELEMENT_SHA256=ecd24924da6c39a4d2bd73ec8855f710306435bb578705976fb8e8c8071e133c
 
 # >>> gn-matrix (💬 GhostChat: Synapse auf matrix.<domain>, Element Web auf chat.<domain> – Tests lösen diesen Block heraus: tools/tests/matrix_root_test.sh)
 # Eigene Umsetzung nach der offiziellen Doku (nur gelesen, nichts übernommen): Synapse v1.166.0 docs/usage/configuration/config_documentation.md

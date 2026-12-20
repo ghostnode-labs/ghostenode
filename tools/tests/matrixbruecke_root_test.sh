@@ -206,7 +206,7 @@ memb() { synj "d['rooms']['$1']['state'].get('m.room.member\\x00$2',{}).get('con
 
 # GhostChat „eingerichtet“ (Stand wie nach ghostnode matrix install)
 MX_HOME=$MX_DATA/gn; MXB_LINKS=$MX_HOME/bruecken.json; mkdir -p "$MX_HOME" "$MX_DATA/synapse"
-mx_load; MX_BOT_ID=$GN; MX_INSTALLED=v1.166.0; MX_IMAGE_RUN=$MX_IMAGE; mx_save
+mx_load; MX_BOT_ID=$GN; MX_INSTALLED=v1.167.1; MX_IMAGE_RUN=$MX_IMAGE; mx_save
 mx_env_set MX_DB_PASS="$(printf 'a%.0s' {1..64})" MX_MACAROON="$(printf 'b%.0s' {1..64})" MX_FORM="$(printf 'c%.0s' {1..64})" MX_ADMIN_TOKEN="$GNTOK"
 printf '%s\n' '{"v": 1, "rooms": []}' > "$MX_EXCLUDE"
 mx_hs_yaml > "$T/hs-ohne.yaml"; mx_compose_yml > "$T/compose-ohne.yml"
