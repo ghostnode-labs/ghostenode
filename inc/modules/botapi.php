@@ -207,13 +207,16 @@ function botapi_service(string $a, array $in, int $now): array {
             $cid = is_scalar($in['chat_id'] ?? null) ? (string)$in['chat_id'] : '';
             if (!$on) return ['approve' => false, 'reason' => 'panik'];
             if (!preg_match('/^[1-9]\d{0,15}$/D', $tid) || !preg_match('/^-?\d{1,20}$/D', $cid)) return ['approve' => false, 'reason' => 'ungueltig'];
-            try { require_once __DIR__ . '/telegram18.php'; $r = t18_decide_join((int)$tid, $cid, is_string($in['chat_username'] ?? null) ? $in['chat_username'] : ''); }
+            require_once __DIR__ . '/telegram18.php';
+            if (t18_maintenance()) return ['approve' => false, 'reason' => 'wartung', 'text' => t18_reason_text('wartung')];   // Wartung: nichts annehmen (Not-Aus oben hat Vorrang)
+            try { $r = t18_decide_join((int)$tid, $cid, is_string($in['chat_username'] ?? null) ? $in['chat_username'] : ''); }
             catch (Throwable $e) { error_log('botapi: telegram.join18 – ' . $e->getMessage()); return ['approve' => false, 'reason' => 'fehler']; }
             return ['approve' => $r['approve'] === true, 'reason' => (string)$r['reason'], 'text' => $r['approve'] === true ? '' : t18_reason_text((string)$r['reason'])];
         case 'telegram.members18':   // 🔞 *** Abgleich: wer darf in den 18+-Gruppen bleiben? Not-Aus → niemand. Fehler → HTTP 500 (Bot entfernt dann niemanden)
             $ids = is_array($in['ids'] ?? null) ? $in['ids'] : [];
             if (!$on) return ['keep' => [], 'panic' => true];
             require_once __DIR__ . '/telegram18.php';
+            if (t18_maintenance()) throw new BotApiError('Wartung', 503);   // Wartung: Bot entfernt niemanden (Not-Aus oben hat Vorrang)
             return ['keep' => t18_member_keep($ids)['keep'], 'panic' => false];
         case 'rules.get':   // 📜 GhostBot: Regeln für den Regel-Kanal (bereich sfw | 18; 18 nur mit adult_ok === true des Kanals und ohne Not-Aus)
             require_once __DIR__ . '/regeln.php';

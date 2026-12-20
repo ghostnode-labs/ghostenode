@@ -26,7 +26,7 @@ const T18_HOURS = [1, 3, 6, 12, 24];
 const T18_DEFAULT_HOURS = 3;
 const T18_GROUPS_SETTING = 't18_groups';   // {"<chat-id>": {"name": "…", "link": "https://t.me/+…"}} – nur die Besitzerin
 const T18_MAX_IDS = 200;                   // höchstens so viele Telegram-IDs je Abfrage des Bots
-const T18_LINK_RE = '#^https://t\.me/(\+|joinchat/)[A-Za-z0-9_\-]{8,64}$#';
+const T18_LINK_RE = '#^https://t\.me/\+[A-Za-z0-9_\-]{8,64}$#';
 
 function t18_now(): int { return (int)($GLOBALS['__t18_now'] ?? time()); }   // Tests: $GLOBALS['__t18_now']
 
@@ -163,6 +163,8 @@ function t18_person_reason(int $tgId, bool $join, ?int $now = null): array {
         return ['fehler', null];
     }
 }
+/** Wartungsmodus aktiv? (gleiche Bedingung wie im Rest der Seite: Schalter + Zeitfenster) */
+function t18_maintenance(): bool { return setting('maintenance', '0') === '1' && function_exists('maintenance_window_active') && maintenance_window_active(); }
 /** Beitrittsanfrage: annehmen? (nur 18+-Gruppen der Webseite) → ['approve' => bool, 'reason' => Kennung] */
 function t18_decide_join(int $tgId, string $chatId, string $chatUser = '', ?int $now = null): array {
     if (!t18_chat_allowed($chatId, $chatUser)) return ['approve' => false, 'reason' => 'gruppe'];
@@ -190,6 +192,7 @@ function t18_reason_text(string $why): string {
         'gruppe' => 'Diese Gruppe ist nicht für Einladungen über die Webseite eingerichtet.',
         'nicht_verknuepft' => 'Dein Telegram-Konto ist mit keiner GhostID verknüpft.',
         'freischaltung' => 'Keine aktive Freischaltung – schalte dich auf der Webseite frei und frage dann erneut an.',
+        'wartung' => 'Die Webseite ist gerade in Wartung – bitte später erneut anfragen.',
         'fehler' => 'Die Prüfung ist gerade nicht möglich – bitte später erneut versuchen.',
     ][$why] ?? g18_reason_text($why);
 }
