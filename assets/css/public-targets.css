@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Mindestmaß aus tokens.css – 28 px mit Maus, 44 px auf Touchgeräten.
+   Bei Schaltern zählt die gesamte anklickbare Beschriftung. */
+body :is(a[href], button, summary, select, textarea, label.toggle,
+         input:not([type=hidden], [type=checkbox], [type=radio], [type=range])) {
+    min-height: var(--gn-hit) !important;
+    min-width: var(--gn-hit) !important;
+    box-sizing: border-box;
+}
+body :where(a[href]:not([class], [hidden]), .dl-card > a.muted, .gn-skip) {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+    align-content: center;
+}

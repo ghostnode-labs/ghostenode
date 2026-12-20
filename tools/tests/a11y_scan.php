@@ -31,7 +31,7 @@ auth_create('a11y' . bin2hex(random_bytes(2)), 'Test-Passwort-123!', (int)$db->l
 // Seiten: alle öffentlichen laut Seitenregister + bekannte öffentliche Einstiegsseiten
 $pages = [];
 foreach (PAGE_DEFAULTS as $f => $d) if (($d[4] ?? '') === 'public') $pages[] = $f;
-foreach (['index.php', 'downloads.php', 'changelog.php', 'events.php', 'wiki.php', 'nexuswiki.php', 'vip.php', 'status.php', 'themes.php', 'uebersetzen.php', 'dev.php', 'search.php', 'creator.php', 'market.php', 'tutorials.php', 'showcase.php', 'furhub.php', 'medien.php', 'u.php'] as $f) if (is_file($root . '/' . $f)) $pages[] = $f;
+foreach (['index.php', 'downloads.php', 'changelog.php', 'events.php', 'wiki.php', 'nexuswiki.php', 'vip.php', 'status.php', 'regeln.php', 'themes.php', 'uebersetzen.php', 'dev.php', 'search.php', 'creator.php', 'market.php', 'tutorials.php', 'showcase.php', 'furhub.php', 'medien.php', 'u.php'] as $f) if (is_file($root . '/' . $f)) $pages[] = $f;
 $pages = array_values(array_unique(array_filter($pages, fn($f) => is_file($root . '/' . $f) && $f !== 'admin.php')));
 if (!empty($opt['pages'])) $pages = array_values(array_intersect($pages, explode(',', (string)$opt['pages'])) ?: explode(',', (string)$opt['pages']));
 sort($pages);

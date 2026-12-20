@@ -192,6 +192,13 @@ function a11y_fix(string $buf): string {
         $head = substr($head, 0, $hp) . '<script>try{if(localStorage.getItem("gnSiteTheme")==="warm")document.documentElement.setAttribute("data-site-theme","warm")}catch(e){}</script>'
             . '<link rel="stylesheet" href="assets/css/theme-warm.css?v=' . $tv . '">' . substr($head, $hp);
     }
+    // Gemeinsame Klickflächen der öffentlichen Einstiegsseiten.
+    $page = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (in_array($page, ['index.php', 'downloads.php', 'changelog.php', 'Roadmap.php', 'market.php',
+        'events.php', 'calendar.php', 'wiki.php', 'hilfe.php', 'status.php', 'transparenz.php',
+        'regeln.php', 'furhub.php', 'gamehub.php', 'search.php'], true) && ($hp = strripos($head, '</head>')) !== false) {
+        $head = substr($head, 0, $hp) . '<link rel="stylesheet" href="assets/css/public-targets.css">' . substr($head, $hp);
+    }
     // Hauptbereich
     $target = '';
     if (preg_match('/<main\b[^>]*\bid="([^"]+)"/i', $body, $m)) $target = $m[1];
