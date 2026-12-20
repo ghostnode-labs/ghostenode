@@ -143,7 +143,11 @@ function hub_handle_post(string $hub_file, array $categories, ?string $redirect 
         case 'delete_category':
             $name = $_POST['name'] ?? '';
             if (isset($categories[$name]) && !$hidden((string)$name)) {
+                // NSFW-Links, die diese Person nicht sieht, gehen nicht verloren: sie wandern in die (versteckte) 18+-Sammelkategorie
+                $keep = [];
+                foreach ((array)$categories[$name] as $l) if (is_array($l) && is_nsfw_link($l, (string)$name) && !nsfw_visible($l, (string)$name)) { $l['nsfw'] = true; $keep[] = $l; }
                 unset($categories[$name]);
+                if ($keep) { $k18 = '🔞 Adult 18+'; $categories[$k18] = array_merge((array)($categories[$k18] ?? []), $keep); }
                 $msg = 'Kategorie „' . $name . '“ gelöscht.';
             }
             break;
