@@ -454,7 +454,13 @@ Optional später (nicht geplant): Mastodon-Client-API-Teilmenge (Apps wie Tusky/
 - Der Pflichtsatz kommt in E1 in die Community-Regeln (Regel-Zentrale).
 - Eingehend: fremde Beiträge mit „sensibel“ und Medien werden im allgemeinen Bereich weiter verworfen (Regel 4).
 
-**B. „Mix aus Pixelfed und Mastodon“ – halb Clean Room (Besitzerin 2026-12-20).** Mastodon-artiges Microblogging (siehe oben) **plus** Pixelfed-artige Foto-Funktionen. Der Kern ist eigener Code. Wo es sinnvoll ist, darf Code aus Pixelfed (PHP) angepasst übernommen werden – nach der Regel „Open-source code“ in CLAUDE.md: Lizenz mit AGPL-3.0-only verträglich (**genaue Pixelfed-Lizenz und -Version vor der Übernahme prüfen**, **unsicher**), Copyright-Zeile + SPDX-Kennung direkt am Ausschnitt, Herkunftskommentar (Projekt, Datei, Version/Commit), Eintrag in den Drittanbieter-Hinweisen des Repos, verstanden und getestet wie eigener Code. Mastodon (Ruby) dient nur als Referenz für Verhalten und Protokoll – **kein** direkter Code. In E0 wird nichts davon übernommen.
+**B. „Mix aus Pixelfed und Mastodon“ – etwa halb übernommen, halb eigener Code (Besitzerin 2026-12-20, endgültig).** Mastodon-artiges Microblogging (siehe oben) **plus** Pixelfed-artige Foto-Funktionen. Etwa die Hälfte darf aus Mastodon **und** Pixelfed angepasst werden, die andere Hälfte ist eigener Code.
+- **Pixelfed (PHP):** direkt anpassen.
+- **Mastodon (Ruby):** Logik nach PHP portieren; eine Portierung ist ein abgeleitetes Werk und hat dieselben Lizenzpflichten.
+- **Vorher prüfen:** die genaue Lizenz beider Projekte (AGPL-3.0-only oder -or-later; beide gelten mit AGPL-3.0-only dieses Repos als verträglich) – **unsicher, bis geprüft**; das Ergebnis wird hier in diesem Abschnitt festgehalten (Version/Commit, Lizenz, Datum).
+- **Pflichten für jeden übernommenen oder portierten Teil:** Copyright-Zeile + SPDX-Kennung direkt daneben, Herkunftskommentar (Projekt, Dateipfad, Version/Commit), Eintrag in den Drittanbieter-/Lizenz-Hinweisen des Repos, verstanden und getestet wie eigener Code (CLAUDE.md „Open-source code“).
+- **Kandidaten zum Portieren** (gut getestete Logik): HTTP-Signaturen, Inbox-Prüfung, SSRF-Schutz, Medien-Proxy – dennoch immer von Opus geprüft (Sicherheit).
+- **E0:** nichts davon übernommen; alles in E0 ist eigener Code nach den öffentlichen Spezifikationen.
 
 | Funktion | Etappe |
 |---|---|
