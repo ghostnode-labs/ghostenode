@@ -346,7 +346,7 @@ $login($EDSYS); $stepup();
 t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/nur die Besitzerin/') && !isset($_SESSION['rz18tr_draft']) && $nsfwLog('Regeln 18+: Übersetzung Vorschau abgelehnt') === $b18 + 1
   && throws(fn() => admin_rz_post('rz18tr_save', []), '/nur die Besitzerin/'), '18+-Übersetzung: Regel-Team (auch mit System) abgelehnt + 18+-Protokoll');
 $login($OWN);
-t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/Passwort und 2FA/'), '18+-Übersetzung: Besitzerin ohne Passwort + 2FA → abgelehnt');
+t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/neu anmelden|Zwei-Faktor/'), '18+-Übersetzung: Besitzerin ohne 2FA-Anmeldung → abgelehnt');
 $stepup();
 set_setting('discord_nsfw_off', '1');
 t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/Not-Aus/'), '18+-Übersetzung: Not-Aus → gesperrt');
