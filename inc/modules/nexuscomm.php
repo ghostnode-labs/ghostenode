@@ -483,6 +483,17 @@ function nc_thread(array $who, int $id): array {
     $st->execute([$id, $who['vrc_id']]);
     return ['post' => nc_decorate([$p], $who)[0], 'replies' => nc_decorate($st->fetchAll(PDO::FETCH_ASSOC), $who)];
 }
+/**
+ * R6b: Mikroblog des Hauptfeeds (Raum 0, SFW) – GhostSocials ist der Ort für kurze Beiträge. Eingefroren (Zentrale → Fediverse, Einstellung comm_microblog_frozen):
+ * keine neuen Beiträge, Antworten, Bearbeitungen oder Reaktionen; alte Beiträge bleiben lesbar, Löschen und Melden bleiben möglich. Chaträume, Clubs und der
+ * getrennte 18+-Feed sind nicht betroffen.
+ */
+function nc_microblog_frozen(): bool { return setting('comm_microblog_frozen', '0') === '1'; }
+function nc_microblog_msg(): string {
+    $u = '';
+    try { require_once __DIR__ . '/../core/sitenav.php'; $u = (string)(sitenav_service_urls()['social'] ?? ''); } catch (Throwable $e) { $u = ''; }
+    return 'Kurze Beiträge schreibst du jetzt in GhostSocials' . ($u !== '' ? ' (' . $u . ')' : '') . ' – hier bleiben die alten Beiträge nur lesbar.';
+}
 function nc_create(array $who, array $in): array {
     nc_can_post($who);
     $text = nc_cut((string)($in['text'] ?? ''), NC_MAX_TEXT);
@@ -494,6 +505,7 @@ function nc_create(array $who, array $in): array {
     $pp = null;
     if ($parent) { $pp = nc_post_row($parent); if (!$pp || $pp['parent']) throw new NcError('Antwort nicht möglich.'); nc_visible($who, $pp); $rating = $pp['rating']; }   // Antworten erben die Einstufung
     [$room, $roomPid] = rm_before_post($who, $in, $pp);   // 9.5: Raum, Rechte, Langsam-Modus, Raten
+    if ($roomPid === 0 && $rating === 'sfw' && nc_microblog_frozen()) throw new NcError(nc_microblog_msg());   // R6b
     if ($roomPid !== 0 && $rating === 'nsfw') throw new NcError('Chaträume sind nie 18+ – 🔞-Beiträge gehören in den getrennten NSFW-Feed.');
     if ($rating === 'nsfw') nc_need_nsfw($who);
     $pending = false;
@@ -522,6 +534,7 @@ function nc_edit(array $who, int $id, string $text): array {
     if (!$p || $p['author'] !== $who['vrc_id'] || $p['status'] === 'deleted') throw new NcError('Nur eigene Beiträge.');
     nc_can_post($who);
     $room = rm_of_post($p);
+    if ((int)($p['room_id'] ?? 0) === 0 && $p['rating'] === 'sfw' && nc_microblog_frozen()) throw new NcError(nc_microblog_msg());   // R6b
     if ($room) { $acc = rm_need($who, $room, 'read'); if (!$acc['write']) throw new NcError($acc['why'] ?: 'Du kannst hier gerade nicht schreiben.'); }
     $text = nc_cut($text, NC_MAX_TEXT);
     $verdict = $room && $p['rating'] === 'sfw' ? rm_automod($who, $room, $text, false) : ['action' => 'none'];   // 9.5: auch Änderungen prüfen
@@ -547,6 +560,7 @@ function nc_react(array $who, int $id, string $emoji): array {
     $p = nc_post_row($id);
     if (!$p) throw new NcError('Beitrag nicht gefunden.');
     nc_visible($who, $p);
+    if ((int)($p['room_id'] ?? 0) === 0 && $p['rating'] === 'sfw' && nc_microblog_frozen()) throw new NcError(nc_microblog_msg());   // R6b
     $db = nc_db();
     $st = $db->prepare('DELETE FROM comm_reactions WHERE post_id = ? AND vrc_id = ? AND emoji = ?'); $st->execute([$id, $who['vrc_id'], $emoji]);
     if (!$st->rowCount()) $db->prepare('INSERT INTO comm_reactions (post_id, vrc_id, emoji, created) VALUES (?, ?, ?, ?)')->execute([$id, $who['vrc_id'], $emoji, time()]);

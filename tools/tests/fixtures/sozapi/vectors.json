@@ -262,6 +262,39 @@
             "http": 200
         },
         {
+            "name": "site request account.alias (verify with site-to-ghostsozials key)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"account.alias\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000018\",\"sub\":\"42\",\"alias\":\"https://site.example/ap/u/natsuki\",\"op\":\"set\"}",
+            "sig": "SgiUSLdhwNmxM_LDNqlfh5PF-wQlDB6KQCl8YTtuW0Y",
+            "now": 1800000000,
+            "expect": "site_request"
+        },
+        {
+            "name": "GhostSocials response to account.alias (linked)",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000018\",\"ts\":1800000001,\"act\":\"account.alias\",\"ok\":true,\"linked\":true,\"actor\":\"https://social.example/users/natsuki\",\"acct\":\"natsuki@social.example\"}",
+            "sig": "5smNKFT-rsBJ67wfN0Hb4PDKIdBX9M8s9MeUFzLWBWA",
+            "now": 1800000000,
+            "expect": "ok",
+            "request_n": "00000000000000000000000000000018",
+            "request_act": "account.alias",
+            "http": 200
+        },
+        {
+            "name": "GhostSocials response to account.alias (not linked)",
+            "kind": "response",
+            "kid": "k1",
+            "raw": "{\"t\":\"r\",\"n\":\"00000000000000000000000000000019\",\"ts\":1800000001,\"act\":\"account.alias\",\"ok\":true,\"linked\":false}",
+            "sig": "zcNWWnMZAfHDp-r1w_oHFU7nhEYyhFxgvFDdclx7Efo",
+            "now": 1800000000,
+            "expect": "ok",
+            "request_n": "00000000000000000000000000000019",
+            "request_act": "account.alias",
+            "http": 200
+        },
+        {
             "name": "site response to request user.get (verify with site-to-ghostsozials key)",
             "kind": "response",
             "kid": "k1",

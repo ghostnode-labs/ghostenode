@@ -16,6 +16,20 @@ function ap_admin_card(): void {
     echo $f('toggle', $o['enabled'] ? 'Ausschalten' : 'Einschalten', $o['enabled'] ? 'btn-danger' : 'btn-gold', '', $o['enabled'] ? 'ActivityPub ausschalten? Profile und Beiträge werden dann nicht mehr ausgeliefert.' : '') . ' ';
     echo $f('authfetch', '🔏 Authorized fetch: ' . ($o['authfetch'] ? 'an' : 'aus'), '', '') . ' ';
     if ($o['enabled']) echo $f('run', '▶ Jetzt zustellen') . ' <small class="muted">Adresse: <code>' . e($o['base']) . '</code></small>';
+    // R6b: Umzug zu GhostSocials
+    $mv = $o['move'];
+    $sl = ['unlinked' => '⏳ nicht verknüpft', 'aliased' => '🔗 verknüpft', 'moved' => '✅ umgezogen', 'retired' => '⚪ stillgelegt', '' => 'offen'];
+    echo '<h4 class="small" style="margin:12px 0 4px">Föderation zu GhostSocials umziehen</h4>';
+    echo '<p class="muted small">GhostSocials ist der einzige föderierende Server. Je Actor mit Followern: GhostSocials trägt die alte Adresse als alsoKnownAs ein, dann geht ein signierter <code>Move</code> an alle Follower (gestaffelt, je ' . APM_STAGGER_PER . ' Ziele alle ' . APM_STAGGER_SEC . ' s). Danach antwortet die Webseite ' . APM_LEGACY_MONTHS . ' Monate lang nur mit „umgezogen“, dann 410. Wer noch kein GhostSocials-Konto hat, bekommt eine Nachricht und bleibt bestehen, bis er sich dort anmeldet.</p>';
+    foreach ($mv['candidates'] as $c)
+        echo '<div class="stor"><span>' . e($sl[$c['state']] ?? 'offen') . ' <b>@' . e($c['slug']) . '</b></span><span class="small muted">' . (int)$c['followers'] . ' Follower' . ($c['live'] ? '' : ' · nicht ausgeliefert') . '</span><span class="tools">'
+           . $f('move_run', '▶ Umziehen', '', '<input type="hidden" name="uid" value="' . (int)$c['uid'] . '">', '@' . $c['slug'] . ' jetzt zu GhostSocials umziehen? Die Follower bekommen einen Move.') . '</span></div>';
+    if (!$mv['candidates']) echo '<p class="muted small">Nichts mehr umzuziehen.</p>';
+    foreach ($mv['rows'] as $r) if (in_array($r['state'], ['moved', 'retired'], true))
+        echo '<div class="stor"><span>' . e($sl[$r['state']]) . ' <b>@' . e($r['slug']) . '</b></span><span class="small muted">' . ($r['state'] === 'moved' ? e(date('d.m.Y', (int)$r['moved_at'])) . ' · Alt-Antwort bis ' . e(date('d.m.Y', (int)$r['legacy_until'])) . ' · ' . (int)$r['followers'] . ' Ziele' : 'ohne Follower') . '</span></div>';
+    foreach ($mv['rows'] as $r) if ($r['note'] !== '' && !in_array($r['state'], ['moved', 'retired'], true)) echo '<p class="small muted">⚠ @' . e($r['slug']) . ': ' . e($r['note']) . '</p>';
+    if ($o['enabled']) echo $f('move_run', '▶ Alle umziehen (bis ' . APM_BATCH . ' je Klick)', 'btn-gold', '', 'Bis zu ' . APM_BATCH . ' Actors jetzt zu GhostSocials umziehen?') . ' ';
+    echo $f('microblog_freeze', '📝 Mikroblog der Webseite: ' . ($mv['frozen'] ? 'eingefroren (aufheben)' : 'offen (einfrieren)'), '', '', $mv['frozen'] ? '' : 'Neue Beiträge im Mikroblog der Webseite sperren? Alte bleiben lesbar; Neues schreiben die Leute dann in GhostSocials.') . ' <small class="muted">' . (int)$mv['move_queue'] . ' Move-Zustellungen offen · Befehl: <code>php tools/apmove.php status|run</code></small>';
     // Personen
     echo '<h4 class="small" style="margin:12px 0 4px">Personen mit Fediverse-Profil</h4>';
     if (!$o['people']) echo '<p class="muted small">Noch niemand.</p>';

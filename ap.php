@@ -63,12 +63,14 @@ try {
     }
     if (!in_array($method, ['GET', 'HEAD'], true)) { header('Allow: GET, HEAD'); ap_out(405, ['error' => 'Nur GET.']); }
     if (nw_rate_over('apget|' . $ip, 60)) ap_out(429, ['error' => 'Zu viele Anfragen.']);
-    if (!ap_enabled()) ap_out(404, ['error' => 'Nicht gefunden.']);
+    // R6b: auch bei ausgeschaltetem ActivityPub antwortet die Alt-Antwort umgezogener Actors (nur WebFinger + Actor, siehe inc/modules/apmove.php)
+    if (!ap_enabled() && !in_array($r, ['webfinger', 'actor'], true)) ap_out(404, ['error' => 'Nicht gefunden.']);
 
     switch ($r) {
         case 'webfinger': {
             header('Access-Control-Allow-Origin: *');
             $wf = ap_webfinger((string)($_GET['resource'] ?? ''));
+            if (!$wf && ($ws = ap_webfinger_slug((string)($_GET['resource'] ?? ''))) && ($lg = apm_legacy($ws)) && $lg['state'] === 'moved' && !$lg['live']) ap_out(410, ['error' => 'Umgezogen und nicht mehr erreichbar.'], 'application/jrd+json; charset=utf-8');   // Alt-Antwort abgelaufen
             if (!$wf) ap_out(404, ['error' => 'Nicht gefunden.'], 'application/jrd+json; charset=utf-8');
             ap_out(200, $wf, 'application/jrd+json; charset=utf-8');
         }
@@ -81,7 +83,12 @@ try {
         case 'actor': case 'outbox': case 'followers': case 'following': {
             $slug = strtolower((string)($_GET['n'] ?? ''));
             $loc = preg_match(ME_SLUG_RE, $slug) ? ap_local($slug) : null;
-            if (!$loc) ap_out(preg_match(ME_SLUG_RE, $slug) && ap_was_live($slug) ? 410 : 404, ['error' => 'Nicht gefunden.']);
+            if (!$loc && ($lg = apm_legacy($slug))) {   // R6b: umgezogen → nur der Actor mit movedTo; Sammlungen und alles nach Ablauf: 410
+                if ($r !== 'actor' || !$lg['live']) ap_out(410, ['error' => 'Umgezogen.']);
+                if (!ap_wants_json()) { header('Cache-Control: no-store'); header('Location: ' . $lg['target'], true, 302); exit; }
+                ap_out(200, apm_legacy_doc($lg));
+            }
+            if (!$loc) ap_out(ap_enabled() && preg_match(ME_SLUG_RE, $slug) && ap_was_live($slug) ? 410 : 404, ['error' => 'Nicht gefunden.']);   // ausgeschaltet: alles 404 (nur die Alt-Antwort oben antwortet)
             if ($r === 'actor' && !ap_wants_json()) { header('Cache-Control: no-store'); header('Location: ' . me_profile_url($loc['slug']), true, 302); exit; }
             if ($r !== 'actor') ap_need_signed_get();
             $doc = $r === 'actor' ? ap_actor_doc($loc) : ($r === 'outbox' ? ap_outbox($loc, isset($_GET['page']) ? (string)$_GET['page'] : null) : ($r === 'followers' ? ap_followers_doc($loc) : ap_following_doc($loc)));

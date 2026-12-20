@@ -179,6 +179,13 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
     <?php elseif ($linked && !$cur): ?>
     <div class="gc-note gc-ok" role="status"><b>Deine GhostID ist mit der App VRC Nexus verbunden.</b> Profil, Folgen, Gemerkt und Clubs sind hier dieselben wie in der App.</div>
     <?php endif; ?>
+    <?php // R6b: der öffentliche Beitragsstrom lebt in GhostSocials; hier nur ein Link auf den eigenen Dienst (kein Fremd-Embed, kein Tracking). Alte Beiträge bleiben lesbar.
+    $socUrl = '';
+    if ($view === '' || in_array($view, ['following', 'saved'], true)) { try { require_once __DIR__ . '/inc/core/sitenav.php'; $socUrl = (string)(sitenav_service_urls()['social'] ?? ''); } catch (Throwable $e) { $socUrl = ''; } }
+    if ($socUrl !== ''): ?>
+    <div class="gc-note" role="note"><b>🐘 Kurze Beiträge und Fotos schreibst du jetzt in GhostSocials.</b> Der öffentliche Beitragsstrom der Community lebt dort im Fediverse – mit deiner GhostID, ohne neues Konto. Alte Beiträge hier bleiben lesbar.
+      <a class="btn btn-gold" href="<?= e($socUrl) ?>" rel="noopener">Zu GhostSocials</a></div>
+    <?php endif; ?>
     <p class="gc-live" id="gcLive" role="status" aria-live="polite"></p>
 
     <?php if (!$cur): ?>

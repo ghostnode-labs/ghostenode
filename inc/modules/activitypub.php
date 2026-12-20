@@ -14,13 +14,16 @@
  *  - Abrufe fremder Server nur über ap_http(): https, Port 443, nur öffentliche IPs (auch nach DNS, IP festgenagelt), 10 s, 1 MB, ≤ 2 Weiterleitungen.
  *  - Version 1 ist nur ausgehend: fremde Inhalte werden nie gespeichert oder angezeigt (nur Zähler, Name + Handle der Follower).
  * Die GhostNode-Föderation 8.1 (fed.php, Ed25519) bleibt davon unabhängig.
+ * Rückbau (Etappe R6b, inc/modules/apmove.php): GhostSocials ist der einzige föderierende Server. Je Actor mit Followern wird per signiertem `Move` zum
+ * GhostSocials-Konto der GhostID umgezogen, danach antwortet die Webseite 12 Monate nur schlank (WebFinger + Actor mit movedTo, Inbox nur Undo/Delete),
+ * dann 410. Tabelle ap_move; ap_local() liefert für umgezogene/stillgelegte Actors null (keine neuen Beiträge, keine Follower, kein Outbox).
  * Tabellen in der Site-Datenbank (ap_*), Spalte comm_posts.ap im Modul „vrchat“. Einrichtung über ap_schema().
  */
 require_once __DIR__ . '/../core/common.php';
 require_once __DIR__ . '/me.php';
 require_once __DIR__ . '/nexuswarn.php';   // nw_rate_over()
 
-const AP_SCHEMA = '1';
+const AP_SCHEMA = '2';
 const AP_PAGE = 20;
 const AP_MAX_FOLLOWERS = 5000;
 const AP_MAX_BODY = 262144;            // eingehend: 256 KB
@@ -61,6 +64,11 @@ function ap_schema(): void {
         "CREATE TABLE IF NOT EXISTS ap_blocks (kind TEXT NOT NULL, value TEXT NOT NULL, user_id INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (kind, value, user_id))",
         'CREATE TABLE IF NOT EXISTS ap_sent (post_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, at INTEGER NOT NULL)',
         'CREATE TABLE IF NOT EXISTS ap_rate (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL)',
+        // R6b: Umzugs-Stand je Actor (additiv): unlinked | aliased | moved | retired
+        "CREATE TABLE IF NOT EXISTS ap_move (user_id INTEGER PRIMARY KEY, slug TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '', target TEXT NOT NULL DEFAULT '', followers INTEGER NOT NULL DEFAULT 0,
+            created INTEGER NOT NULL DEFAULT 0, aliased_at INTEGER NOT NULL DEFAULT 0, moved_at INTEGER NOT NULL DEFAULT 0, legacy_until INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0,
+            last_try INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '')",
+        'CREATE INDEX IF NOT EXISTS idx_ap_move_slug ON ap_move(slug)',
     ] as $q) $db->exec($q);
     // Spalte comm_posts.ap (Community-Datenbank, Modul „vrchat“) – nur ergänzen, nie ändern
     try {
@@ -175,6 +183,7 @@ function ap_local(string $slug): ?array {
     if (!$r) return null;
     if ((string)($r['expires_at'] ?? '') !== '' && (strtotime((string)$r['expires_at']) ?: PHP_INT_MAX) < time()) return null;
     $uid = (int)$r['user_id'];
+    if (apm_blocks($uid)) return null;   // R6b: umgezogen oder stillgelegt → nichts mehr ausliefern (nur die Alt-Antwort in apmove.php)
     $pf = ap_prefs($uid);
     if (!$pf['on']) return null;
     $vrc = ap_vrc_of($uid);
@@ -376,6 +385,7 @@ function ap_webfinger_slug(string $res): ?string {
 function ap_webfinger(string $res): ?array {
     $slug = ap_webfinger_slug($res);
     $loc = $slug !== null ? ap_local($slug) : null;
+    if (!$loc && $slug !== null && ($lg = apm_legacy($slug)) && $lg['live']) return apm_legacy_webfinger($lg);   // R6b: Alt-Antwort
     if (!$loc) return null;   // nicht freigegeben = gibt es nicht (keine Unterscheidung)
     return ['subject' => 'acct:' . $loc['slug'] . '@' . ap_host(), 'aliases' => [ap_actor_url($loc['slug']), me_profile_url($loc['slug'])],
             'links' => [['rel' => 'self', 'type' => 'application/activity+json', 'href' => ap_actor_url($loc['slug'])],
@@ -670,9 +680,11 @@ function ap_rate_over(string $key, int $max, int $window): bool {
  */
 function ap_inbox(string $method, string $target, array $h, string $body, ?string $slug, string $ip): array {
     ap_schema();
-    if (!ap_enabled()) return [404, ''];
+    $legacy = $slug !== null ? apm_legacy($slug) : null;   // R6b: umgezogener Actor in der Alt-Antwort: nur Undo/Delete
+    $legacy = $legacy && $legacy['live'] ? $legacy : null;
+    if (!ap_enabled() && !$legacy) return [404, ''];
     if ($method !== 'POST') return [405, ''];
-    if ($slug !== null && !ap_local($slug)) return [ap_was_live($slug) ? 410 : 404, ''];
+    if ($slug !== null && !$legacy && !ap_local($slug)) return [ap_was_live($slug) ? 410 : 404, ''];
     if (strlen($body) > AP_MAX_BODY || (int)($h['content-length'] ?? 0) > AP_MAX_BODY) return [413, ''];
     $ct = strtolower((string)($h['content-type'] ?? ''));
     if (strpos($ct, 'application/activity+json') !== 0 && !(strpos($ct, 'application/ld+json') === 0)) return [415, ''];
@@ -693,6 +705,7 @@ function ap_inbox(string $method, string $target, array $h, string $body, ?strin
         return [401, ''];
     }
     $local = $slug !== null ? ap_local($slug) : null;
+    if ($legacy && !in_array($act['type'], ['Undo', 'Delete'], true)) return [202, ''];   // R6b: Follow, Like, Create … werden nach dem Umzug nie mehr angenommen
     if (ap_blocked($actor, $local['uid'] ?? 0)) return [403, ''];
     $seen = hash('sha256', $aid);
     $st = site_db()->prepare('SELECT COUNT(*) FROM ap_seen WHERE id = ?'); $st->execute([$seen]);
@@ -703,7 +716,7 @@ function ap_inbox(string $method, string $target, array $h, string $body, ?strin
 }
 function ap_was_live(string $slug): bool {
     $st = site_db()->prepare('SELECT COUNT(*) FROM ap_keys WHERE slug = ?'); $st->execute([strtolower($slug)]);
-    return (int)$st->fetchColumn() > 0;
+    return (int)$st->fetchColumn() > 0 || apm_legacy($slug) !== null;   // R6b: auch umgezogene Adressen (Schlüssel nach 12 Monaten gelöscht) → 410
 }
 /** lokaler Actor aus einer Objekt-Adresse (…/ap/u/<slug>) */
 function ap_local_by_actor_url(string $u): ?array {
@@ -803,7 +816,7 @@ function ap_local_by_slug_any(string $u): int {
 }
 
 // ---------------------------------------------------------------- Ausgang (Warteschlange)
-function ap_enqueue(int $uid, string $kind, array $activity, array $inboxes): int {
+function ap_enqueue(int $uid, string $kind, array $activity, array $inboxes, int $stagger = 0, int $per = 50): int {
     $activity = ['@context' => AP_CONTEXT] + $activity;
     $body = ap_json($activity);
     $n = 0; $seen = [];
@@ -813,7 +826,7 @@ function ap_enqueue(int $uid, string $kind, array $activity, array $inboxes): in
         $seen[$ib] = 1;
         if (ap_blocked($ib)) continue;
         $db->prepare('INSERT INTO ap_queue (user_id, kind, target_inbox, host, body, tries, next_at, created, last_error) VALUES (?, ?, ?, ?, ?, 0, ?, ?, \'\')')
-           ->execute([$uid, $kind, $ib, ap_url_host($ib), $body, time(), time()]);
+           ->execute([$uid, $kind, $ib, ap_url_host($ib), $body, time() + ($stagger > 0 ? intdiv($n, max(1, $per)) * $stagger : 0), time()]);   // $stagger: je $per Ziele eine Staffel (R6b: Umzug gedrosselt)
         $n++;
     }
     return $n;
@@ -842,6 +855,7 @@ function ap_reject(array $f): void {
 /** Profil geändert / Schalter umgelegt / Konto gesperrt: Zustand abgleichen (sofort wirksam) */
 function ap_sync_user(int $uid): string {
     ap_schema();
+    if (apm_blocks($uid)) return 'moved';   // R6b: umgezogen/stillgelegt bleibt es (kein Wieder-Einschalten, kein Delete)
     $k = ap_key_row($uid);
     $loc = ap_local_uid($uid);
     if ($loc) {
@@ -873,6 +887,7 @@ function ap_actor_off(int $uid, bool $purge = false): int {
     $db->prepare('DELETE FROM ap_sent WHERE user_id = ?')->execute([$uid]);
     $db->prepare('DELETE FROM ap_blocks WHERE user_id = ? AND ? = 1')->execute([$uid, $purge ? 1 : 0]);
     if ($k) $db->prepare('UPDATE ap_keys SET live = 0, gone = ? WHERE user_id = ?')->execute([$purge ? 1 : (int)$k['gone'], $uid]);
+    if ($purge) $db->prepare('DELETE FROM ap_move WHERE user_id = ?')->execute([$uid]);   // R6b: Konto gelöscht → auch der Alt-Eintrag (WebFinger/Actor dann 404)
     if ($k && $purge && !$n) $db->prepare('DELETE FROM ap_keys WHERE user_id = ?')->execute([$uid]);   // nichts mehr zu signieren → Schlüssel zuletzt löschen
     return $n;
 }
@@ -936,7 +951,8 @@ function ap_task(int $max = AP_RUN_MAX): string {
     $db = site_db();
     $db->prepare('DELETE FROM ap_seen WHERE at < ?')->execute([time() - AP_SEEN_TTL]);
     $db->prepare('DELETE FROM ap_rate WHERE win < ?')->execute([intdiv(time(), 3600) - 48]);
-    if (!ap_enabled()) return 'ActivityPub ist aus';
+    $exp = apm_expire();   // R6b: Alt-Antwort nach 12 Monaten beenden (Schlüssel löschen, danach 410) – auch bei ausgeschaltetem ActivityPub
+    if (!ap_enabled()) return 'ActivityPub ist aus' . ($exp ? ', ' . $exp . ' Alt-Antworten beendet' : '');
     // Abgleich: Personen, die nicht mehr freigegeben sind (z. B. vom Admin deaktiviert, Community-Sperre) → Delete(Actor)
     $off = 0;
     foreach ($db->query('SELECT user_id FROM ap_keys WHERE live = 1')->fetchAll(PDO::FETCH_COLUMN) as $u) if (!ap_local_uid((int)$u)) { ap_actor_off((int)$u); $off++; }
@@ -951,7 +967,7 @@ function ap_task(int $max = AP_RUN_MAX): string {
     $ok = 0; $fail = 0; $drop = 0; $badHost = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $q) {
         $id = (int)$q['id'];
-        if (($q['kind'] !== 'delete_actor' && !ap_local_uid((int)$q['user_id'])) || ap_blocked((string)$q['target_inbox']) || (int)$q['created'] < time() - AP_GIVE_UP) {
+        if ((!in_array($q['kind'], ['delete_actor', 'move'], true) && !ap_local_uid((int)$q['user_id'])) || ap_blocked((string)$q['target_inbox']) || (int)$q['created'] < time() - AP_GIVE_UP) {
             $db->prepare('DELETE FROM ap_queue WHERE id = ?')->execute([$id]); $drop++; continue;
         }
         if (isset($badHost[$q['host']])) continue;   // Ziel antwortet gerade nicht → in diesem Lauf nicht weiter warten
@@ -973,7 +989,7 @@ function ap_task(int $max = AP_RUN_MAX): string {
         $c = $db->prepare('SELECT COUNT(*) FROM ap_queue WHERE user_id = ?'); $c->execute([(int)$u]);
         if (!(int)$c->fetchColumn()) $db->prepare('DELETE FROM ap_keys WHERE user_id = ? AND gone = 1')->execute([(int)$u]);
     }
-    return $ok . ' zugestellt, ' . $fail . ' später erneut, ' . $drop . ' verworfen' . ($off ? ', ' . $off . ' Profile abgemeldet' : '') . ($del ? ', ' . $del . ' Beiträge zurückgezogen' : '');
+    return $ok . ' zugestellt, ' . $fail . ' später erneut, ' . $drop . ' verworfen' . ($off ? ', ' . $off . ' Profile abgemeldet' : '') . ($del ? ', ' . $del . ' Beiträge zurückgezogen' : '') . ($exp ? ', ' . $exp . ' Alt-Antworten beendet' : '');
 }
 
 // ---------------------------------------------------------------- Person: Einstellungen & Follower (Mein Bereich, App)
@@ -983,7 +999,8 @@ function ap_status(int $uid): array {
     $loc = ap_local_uid($uid);
     return ['ok' => true, 'enabled_site' => ap_enabled(), 'on' => $pf['on'], 'live' => (bool)$loc, 'handle' => $p['slug'] !== '' ? '@' . $p['slug'] . '@' . ap_host() : '',
             'profile_public' => (int)$p['public'] === 1 && $p['slug'] !== '', 'approve' => $pf['approve'], 'posts_auto' => $pf['posts_auto'], 'followers_public' => $pf['followers_public'],
-            'discoverable' => $pf['discoverable'], 'vrchat_link' => $pf['vrchat_link'], 'followers' => ap_followers_count($uid), 'pending' => ap_followers_count($uid, 'pending')];
+            'discoverable' => $pf['discoverable'], 'vrchat_link' => $pf['vrchat_link'], 'followers' => ap_followers_count($uid), 'pending' => ap_followers_count($uid, 'pending'),
+            'move' => apm_public($uid)];   // R6b: null | {state, target, legacy_until}
 }
 function ap_set(int $uid, array $in): array {
     ap_schema();
@@ -1067,6 +1084,7 @@ function ap_admin_overview(): array {
     return ['enabled' => ap_enabled(), 'authfetch' => ap_authfetch(), 'base' => ap_base(), 'people' => $people,
             'blocks' => $db->query('SELECT kind, value, reason, at FROM ap_blocks WHERE user_id = 0 ORDER BY at DESC')->fetchAll(PDO::FETCH_ASSOC),
             'queue' => ['n' => (int)$q['n'], 'failing' => (int)$q['failing'], 'oldest' => (int)$q['oldest']],
+            'move' => apm_overview(),
             'errors' => $db->query("SELECT id, host, kind, tries, next_at, last_error FROM ap_queue WHERE tries > 0 ORDER BY next_at LIMIT 20")->fetchAll(PDO::FETCH_ASSOC)];
 }
 function ap_admin_action(array $in): string {
@@ -1087,8 +1105,20 @@ function ap_admin_action(array $in): string {
             ap_sync_user($uid);
             return 'Fediverse-Profil ausgeschaltet (Delete an alle Follower).';
         }
+        // R6b: Umzug zu GhostSocials (inc/modules/apmove.php) – nur Inhaber/RootAdmin (admin.php prüft role_is_system), Audit in admin.php
+        case 'move_run': {
+            $uid = (int)($in['uid'] ?? 0);
+            return 'Umzug: ' . apm_run($uid > 0 ? 1 : max(1, min(50, (int)($in['max'] ?? APM_BATCH))), $uid > 0 ? $uid : null);
+        }
+        case 'microblog_freeze': {
+            $on = !apm_microblog_frozen();
+            set_setting('comm_microblog_frozen', $on ? '1' : '0');
+            return $on ? 'Mikroblog der Webseite eingefroren: keine neuen Beiträge, Antworten oder Bearbeitungen – alte Beiträge bleiben lesbar.' : 'Mikroblog der Webseite wieder offen.';
+        }
         case 'queue_clear': site_db()->exec('DELETE FROM ap_queue WHERE tries > 0'); return 'Fehlgeschlagene Zustellungen verworfen.';
         case 'run': return ap_task();
     }
     throw new RuntimeException('Unbekannte Aktion.');
 }
+
+require_once __DIR__ . '/apmove.php';   // R6b: Umzug zu GhostSocials + Alt-Antwort (ruft zurück in dieses Modul)

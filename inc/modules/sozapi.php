@@ -19,6 +19,8 @@
  *   (GN_SOZAPI_URL: https://host oder http://127.0.0.1:Port, Pfad immer /siteapi), nie aus Daten; keine Weiterleitungen, kein Proxy, kurze Zeitgrenzen.
  * Konfiguration NUR aus der Umgebung bzw. /etc/ghostnode/ghostsozials-web.env (NAME='wert', 0640 root:<Web-Benutzer>) – nie im Git, nie in der
  * Datenbank, nie im HTML, nie im Protokoll. Gleicher Wert wie GHOSTSOZIALS_SITE_SECRET auf der GhostSocials-Seite.
+ * account.alias (Etappe R6b, nur synchron aus der Zentrale, nie über die Warteschlange): {sub, alias = Actor-Adresse der Webseite, op = set|remove} – GhostSocials trägt die
+ *   Webseiten-Adresse als alsoKnownAs im Konto der GhostID ein (Voraussetzung für den ActivityPub-Umzug „Move“); Antwort {linked, actor, acct}.
  * Datensparsamkeit: user.get liefert nur das Konto des angefragten sub und nur, was GhostSocials braucht; 18+ nur als neutrale Wahrheitswerte
  * (gate.check area=adult → ok, reason immer „denied“ bei Nein; state.get adult_off); Verified-18+-Rolle und -Status tauchen nirgends auf.
  */
@@ -37,7 +39,7 @@ const SOZAPI_GATE_TTL = 15;
 /** Aufrufe von GhostSocials (feste Liste) */
 const SOZAPI_ACTS_IN = ['user.get', 'gate.check', 'state.get', 'perm.check', 'audit.write', 'club.list', 'club.events'];
 /** Aufrufe an GhostSocials (feste Liste) */
-const SOZAPI_ACTS_OUT = ['user.changed', 'state.changed', 'club.sync', 'ping'];
+const SOZAPI_ACTS_OUT = ['user.changed', 'state.changed', 'club.sync', 'ping', 'account.alias'];
 /** Bereiche für gate.check (fest; 'adult' = der EINE 18+-Einhängepunkt, 'internal_peers' = vorgesehener, noch leerer Haken) */
 const SOZAPI_AREAS = ['access', 'write', 'moderate', 'admin', 'adult', 'internal_peers'];
 /** Rechte, die user.get ausgibt (sonst nichts) */
