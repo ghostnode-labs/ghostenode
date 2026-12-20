@@ -205,6 +205,9 @@ t($call('state.get', [], ['ip' => $ipx, 'sig' => str_repeat('D', 43)])['code'] =
 t($call('state.get', [], ['ip' => $ipx])['code'] === 200, 'Bremse sperrt nie eine gültig signierte Anfrage derselben IP aus (kein Aussperren von GhostSocials über gemeinsame IP)');
 t((int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostSocials-API: Anfrage abgelehnt'") >= 1 && (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'GhostSocials-API: Anfrage abgelehnt'") <= 12, 'abgelehnte Anfragen: ins Protokoll, aber gedrosselt (kein Fluten)');
 
+sozapi_rate_hit('tst:600', 600, 5, $NOW); sozapi_rate_hit('tst:60', 60, 5, $NOW);
+t((int)$one('SELECT win FROM sozapi_rate WHERE k = ?', ['tst:600']) === intdiv($NOW, 600) * 600 && (int)$one('SELECT win FROM sozapi_rate WHERE k = ?', ['tst:60']) === intdiv($NOW, 60) * 60, 'Begrenzung: Fensterbeginn als Unix-Zeit (Fenster verschiedener Länge beim Aufräumen vergleichbar)');
+
 // ---------- Schlüsselwechsel (kid) ----------
 putenv('GN_SOZAPI_KID=k2'); putenv('GN_SOZAPI_SECRET=' . SECRET_B); putenv('GN_SOZAPI_KID_PREV=k1'); putenv('GN_SOZAPI_SECRET_PREV=' . SECRET_A); $x = sozapi_cfg(true);
 t($x['kid'] === 'k2' && $x['prev'] === 'k1' && count($x['keys']) === 2, 'Wechsel: zwei Schlüssel gleichzeitig gültig');

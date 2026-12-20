@@ -114,7 +114,10 @@ function sozapi_schema(): void {
     // Haken laufen teils in offenen Transaktionen (Rollen-Sammelaktion): CREATE TABLE würde dort auf MySQL/MariaDB still committen → dann nicht anlegen
     // (der Haken fängt die Ausnahme, die Aufgabe „sozapi“ legt die Tabellen beim nächsten Lauf an, der Abgleich holt die Meldung nach)
     if (array_diff(['sozapi_nonce', 'sozapi_rate', 'sozapi_outbox', 'sozapi_fp'], $have) && $db->inTransaction()) throw new RuntimeException('sozapi: Tabellen fehlen (offene Transaktion)');
-    if (!in_array('sozapi_nonce', $have, true)) $db->exec('CREATE TABLE IF NOT EXISTS sozapi_nonce (n TEXT PRIMARY KEY, exp INTEGER NOT NULL DEFAULT 0)');
+    if (!in_array('sozapi_nonce', $have, true)) {
+        $db->exec('CREATE TABLE IF NOT EXISTS sozapi_nonce (n TEXT PRIMARY KEY, exp INTEGER NOT NULL DEFAULT 0)');
+        $db->exec('CREATE INDEX IF NOT EXISTS idx_sozapi_nonce_exp ON sozapi_nonce(exp)');   // Aufräumen ohne Durchsuchen der ganzen Tabelle
+    }
     if (!in_array('sozapi_rate', $have, true)) $db->exec('CREATE TABLE IF NOT EXISTS sozapi_rate (k TEXT PRIMARY KEY, win INTEGER NOT NULL DEFAULT 0, cnt INTEGER NOT NULL DEFAULT 0)');
     if (!in_array('sozapi_outbox', $have, true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS sozapi_outbox (
@@ -135,15 +138,18 @@ function sozapi_nonce_new(string $n, int $now): bool {
     $st->execute([$n, $now + SOZAPI_NONCE_TTL]);
     return $st->rowCount() > 0;
 }
-/** Festes Fenster je Schlüssel; true = noch erlaubt (zählt den Aufruf mit) */
+/**
+ * Festes Fenster je Schlüssel; true = noch erlaubt (zählt den Aufruf mit). Spalte win = BEGINN des Fensters als Unix-Zeit (nicht die Fensternummer),
+ * damit Fenster verschiedener Länge (60/300/600 s) beim Aufräumen vergleichbar sind.
+ */
 function sozapi_rate_hit(string $k, int $win, int $max, int $now): bool {
     sozapi_schema();
-    $db = site_db(); $k = substr($k, 0, 120); $slot = intdiv($now, $win);
+    $db = site_db(); $k = substr($k, 0, 120); $slot = intdiv($now, $win) * $win;
     $up = $db->prepare('UPDATE sozapi_rate SET cnt = cnt + 1 WHERE k = ? AND win = ?'); $up->execute([$k, $slot]);
     if ($up->rowCount() === 0) {
         $in = $db->prepare('INSERT OR IGNORE INTO sozapi_rate (k, win, cnt) VALUES (?, ?, 1)'); $in->execute([$k, $slot]);
         if ($in->rowCount() === 0) { $db->prepare('UPDATE sozapi_rate SET win = ?, cnt = 1 WHERE k = ? AND win <> ?')->execute([$slot, $k, $slot]); return true; }
-        if (random_int(1, 100) === 1) $db->prepare('DELETE FROM sozapi_rate WHERE win < ?')->execute([$slot - 5]);
+        if (random_int(1, 100) === 1) $db->prepare('DELETE FROM sozapi_rate WHERE win < ?')->execute([$now - 3600]);   // längstes Fenster 600 s
         return true;
     }
     $c = $db->prepare('SELECT cnt FROM sozapi_rate WHERE k = ?'); $c->execute([$k]); $n = (int)$c->fetchColumn(); $c->closeCursor();
@@ -152,7 +158,7 @@ function sozapi_rate_hit(string $k, int $win, int $max, int $now): bool {
 /** Wie sozapi_rate_hit, zählt aber nicht (nur prüfen) */
 function sozapi_rate_over(string $k, int $win, int $max, int $now): bool {
     sozapi_schema();
-    $st = site_db()->prepare('SELECT cnt FROM sozapi_rate WHERE k = ? AND win = ?'); $st->execute([substr($k, 0, 120), intdiv($now, $win)]);
+    $st = site_db()->prepare('SELECT cnt FROM sozapi_rate WHERE k = ? AND win = ?'); $st->execute([substr($k, 0, 120), intdiv($now, $win) * $win]);
     $n = $st->fetchColumn(); $st->closeCursor();
     return $n !== false && (int)$n >= $max;
 }
