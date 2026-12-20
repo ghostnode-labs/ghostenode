@@ -151,9 +151,29 @@ t(vpn_wall_blocks($u($V)) && vpn_wall_kind($u($V)) === 'rolle' && twofa_admin_ga
 $web($AD, $PUBLIC); test_2fa_session($AD);
 t(!vpn_wall_blocks($u($AD)), 'andere Admins (ohne diese Rolle) nicht betroffen');
 t(!vpn_role_pflicht($R) && !vpn_role_pflicht($AD), 'RootAdmin/Systemrolle bekommen die Pflicht nie über „alle Rechte“ (nur das Häkchen an der Rolle zählt)');
-roles_set_perms($OW, $RV, ['admin.access']);
+// Besitzerin 2026-12-20: ENTFERNEN nur die Besitzerin – nicht RootAdmin, nicht Admins (alle Wege, protokolliert)
+$web($R, '10.77.0.20'); test_2fa_session($R); $uR = $u($R);
+$d0 = $audits('Rolle: Aktion verweigert');
+t(roles_root_session($uR) && throws(fn() => roles_set_perms($uR, $RV, ['admin.access']), '/nur die Besitzerin/') && in_array(VPN_PERM_PFLICHT, roles_raw_perms($RV), true)
+    && $audits('Rolle: Aktion verweigert') === $d0 + 1, 'RootAdmin entfernt das Häkchen → abgelehnt + Audit');
+$db->prepare("INSERT INTO roles (name, kind, position) VALUES (?, 'normal', 49)")->execute(['Leer ' . $sfx]); $RL = (int)$db->lastInsertId();
+roles_copy_perms($uR, $RV, $RL);
+t(in_array(VPN_PERM_PFLICHT, roles_raw_perms($RV), true), '„Rechte kopieren“ von einer Rolle ohne Pflicht: Pflicht bleibt');
+t(throws(fn() => roles_delete($uR, $RV), '/nur die Besitzerin/') && role_row($RV) !== null, 'Rolle mit Pflicht löschen (RootAdmin) → abgelehnt');
+$web($AD, $PUBLIC); test_2fa_session($AD);
+$db->prepare("INSERT INTO roles (name, kind, position) VALUES (?, 'normal', 2)")->execute(['VPN-Unten ' . $sfx]); $RU = (int)$db->lastInsertId();
+roles_set_perms($uR, $RU, [VPN_PERM_PFLICHT]);
+t(in_array(VPN_PERM_PFLICHT, roles_raw_perms($RU), true), 'RootAdmin SETZT das Häkchen (erlaubt)');
+t(throws(fn() => roles_set_perms($u($AD), $RU, []), '/nur die Besitzerin/') && in_array(VPN_PERM_PFLICHT, roles_raw_perms($RU), true), 'Admin (Rollen verwalten) entfernt das Häkchen → abgelehnt');
+$web($R, '10.77.0.20'); test_2fa_session($R);
+$RD2 = roles_duplicate($uR, $RV);
+t(in_array(VPN_PERM_PFLICHT, roles_raw_perms($RD2), true), 'Duplikat behält die Pflicht');
+$web($O, $PUBLIC); test_2fa_session($O);
+roles_delete($u($O), $RD2);
+t(role_row($RD2) === null, 'die Besitzerin löscht eine Rolle mit Pflicht');
+roles_set_perms($OW, $RV, ['admin.access']); roles_set_perms($OW, $RU, []);
 $web($V, $PUBLIC); test_2fa_session($V);
-t(!vpn_wall_blocks($u($V)), 'Häkchen weg → frei');
+t(!vpn_wall_blocks($u($V)), 'Häkchen weg (durch die Besitzerin) → frei');
 
 unset($GLOBALS['__vpn_web'], $GLOBALS['__vpn_nomemo']);
 echo "\n" . ($n - $fails) . "/$n Tests ok ($engine)\n";
