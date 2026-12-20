@@ -124,9 +124,20 @@ try {
     t($r['code'] === 200 && $has($r['body'], 'tfa') && !$has($r['body'], 'tfa-owner') && $has($r['body'], 'tfa-session') === (bool)user_has_2fa(user_load($UA['mem'])), 'normales Mitglied: Anmeldung ohne „👑 Anmeldung“; „Diese Anmeldung“ nur mit 2FA am Konto (wie bisher)');
     $r = req('/admin.php?tab=account&k=verknuepfungen', $J['mem']); t($has($r['body'], 'dlink') && $has($r['body'], 'uhr') && !$has($r['body'], 'tfa'), 'Mitglied: Verknüpfungen = Discord/Telegram + Uhr');
     $r = req('/admin.php?tab=account&k=geraete', $J['mem']); t($has($r['body'], 'kc-geraete') && $has($r['body'], 'kc-aktivitaeten') && !$has($r['body'], 'uhr') && !$has($r['body'], 'kc-profil'), 'Mitglied: Geräte & Aktivität');
-    // Pflicht (Passwort ändern): landet auf „Anmeldung“, auch bei ?k=verknuepfungen; Sperr-Karten (Uhr, Mail) bleiben weg
+    // Pflicht (Passwort ändern): Standard „Anmeldung“ mit der Passwort-Karte; die übrigen Seiten bleiben wie früher sichtbar (Geräte abmelden ist während der Pflicht erlaubt), Sperr-Karten (Uhr, Mail) bleiben weg
+    $r = req('/admin.php?tab=account', $J['lock']);
+    t($cur($r['body']) === ['anmeldung'] && $has($r['body'], 'kc-profil') && $has($r['body'], 'tfa'), 'Pflicht „Passwort ändern“: Standardseite Anmeldung (Passwort-Karte)');
+    $r = req('/admin.php?tab=users', $J['lock']);
+    t($cur($r['body']) === ['anmeldung'] && $has($r['body'], 'kc-profil'), 'Pflicht „Passwort ändern“: anderer Bereich → Mein Konto/Anmeldung');
     $r = req('/admin.php?tab=account&k=verknuepfungen', $J['lock']);
-    t($cur($r['body']) === ['anmeldung'] && $has($r['body'], 'kc-profil') && !$has($r['body'], 'uhr') && !$has($r['body'], 'mailcow'), 'Pflicht „Passwort ändern“: Seite Anmeldung erzwungen (Passwort-Karte oben), keine Sperr-Karten');
+    t($cur($r['body']) === ['verknuepfungen'] && $has($r['body'], 'dlink') && !$has($r['body'], 'uhr') && !$has($r['body'], 'mailcow'), 'Pflicht „Passwort ändern“: Verknüpfungen erreichbar wie früher, Sperr-Karten (Uhr, Mail) weg');
+    $r = req('/admin.php?tab=account&k=geraete', $J['lock']);
+    t($cur($r['body']) === ['geraete'] && $has($r['body'], 'kc-geraete') && str_contains($r['body'], 'value="account_logout_everywhere"'), 'Pflicht „Passwort ändern“: Geräte erreichbar (Abmelden ist während der Pflicht erlaubt)');
+    $r = req('/admin.php', $J['lock'], ['tab' => 'account', 'back_q' => 'k=profil', 'action' => 'acc_email', 'email' => 'zklock@example.org'], $same);
+    t(str_contains($r['loc'], 'tab=account&error=') && (string)(user_load($UA['lock'])['email'] ?? '') !== 'zklock@example.org', 'Pflicht „Passwort ändern“: andere Aktionen weiter gesperrt (Unterseite ändert nichts)');
+    $r = req('/admin.php', $J['mem'], ['tab' => 'account', 'action' => 'totp_begin'], $same);
+    $r = req('/admin.php?tab=account&k=profil&totp=setup', $J['mem']);
+    t($cur($r['body']) === ['anmeldung'] && str_contains($r['body'], 'value="totp_confirm"'), '?totp=setup (2FA-Einrichtung läuft): immer auf „Anmeldung“, auch mit ?k=profil');
     $r = req('/admin.php?tab=system', $J['mem']); t(!$has($r['body'], 'kc-webseite') && !str_contains($r['body'], 'Systemstatus'), 'normales Mitglied: System & Wartung nicht erreichbar (fällt auf Mein Konto zurück)');
 
     // ---------- System & Wartung

@@ -2427,7 +2427,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             $kp_mail = $locked_ui ? '' : mcow_card_html($me); /* 9.6: ✉️ Mail (Mailcow) */
             $kp_quick = $locked_ui ? [] : admin_member_links($me, true);
             $kp_vis = array_keys(KP_KONTO);   // jede Seite hat mindestens eine immer sichtbare Karte
-            $ksub = kp_pick($kp_vis, (string)($_GET['k'] ?? ''), ($must_pw || $must_2fa || $totp_setup !== '' || $totp_codes) ? 'anmeldung' : '');
+            /* 2FA-Einrichtung/Wiederherstellungscodes (?totp=) nur auf „Anmeldung“ (die Codes stehen nur einmal in der Sitzung). Offene Pflicht (Passwort/2FA):
+               Standardseite „Anmeldung“, die anderen Seiten bleiben wie früher erreichbar (z. B. „Geräte“: Abmelden ist während der Pflicht erlaubt) – gesperrt wird über $tab und die POST-Liste oben, nicht über die Unterseite. */
+            $ksub = kp_pick($kp_vis, (string)($_GET['k'] ?? ''), ($totp_setup !== '' || $totp_codes) ? 'anmeldung' : '');
             kp_ctx('account', $ksub);
             echo kp_submenu_html('account', KP_KONTO, $kp_vis, $ksub, 'Mein Konto'); ?>
         <?php if ($ksub === 'profil' && $kp_quick): $quick = $kp_quick; ?>
