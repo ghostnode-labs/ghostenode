@@ -560,6 +560,7 @@ class DbStatement extends PDOStatement {
     /** Ganze Zahlen als Zahl binden (sonst schreibt MySQL bei LIMIT ? z. B. LIMIT '10') */
     #[\ReturnTypeWillChange]
     public function execute($params = null) {
+        $GLOBALS['__dbg_q'] = ($GLOBALS['__dbg_q'] ?? 0) + 1;   // 🐞 Abfragezähler für debug.panel
         if (!$params) return parent::execute();
         foreach ($params as $k => $v) {
             $key = is_int($k) ? $k + 1 : (strpos((string)$k, ':') === 0 ? $k : ':' . $k);

@@ -1,0 +1,156 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 🐞 Debug-Rechte (Besitzerin 2026-12-20): debug.panel, debug.perm_explain, debug.preview_any, debug.log_view, debug.mail_preview,
+ * debug.cache_clear, debug.flags + der Gast-Debug-Schalter „18+ für Gast“. Gilt für Besitzerin/RootAdmin (haben alles) und Rollen, denen nur
+ * RootAdmin/Besitzerin ein Recht gibt (ROLE_ROOT_GRANT_PERMS). Nie für Gäste. Nie Geheimnisse, Umgebungswerte, Passwörter, Tokens, E-Mail-Adressen
+ * oder private Daten anderer – alles Ausgegebene läuft durch dbg_mask(). Nur lesen bzw. Vorschau (nichts wird gesendet).
+ */
+const DEBUG_PERMS = ['debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags'];
+const DEBUG_ADULT_WARNING = '⚠ Nur zum Testen in deiner eigenen Vorschau. Echte Gäste sehen nie 18+ – eine reine Ja/Nein-Frage ist nach deutschem Jugendmedienschutz (JMStV) keine ausreichende Altersprüfung. Schaltet sich nach 2 Stunden automatisch aus.';
+
+/** hat $u dieses Debug-Recht? (permissions des Kontos; in „Ansicht als Rolle“ gelten die simulierten Rechte) */
+function dbg_can(?array $u, string $perm): bool {
+    if (!$u || empty($u['id']) || !in_array($perm, DEBUG_PERMS, true)) return false;
+    return in_array($perm, (array)($u['permissions'] ?? []), true);
+}
+/** Geheimnisse maskieren: E-Mail-Adressen, Bearer-/Basic-Header, key/token/secret/password=…, lange Zufallsfolgen (≥ 24 Zeichen) */
+function dbg_mask(string $s): string {
+    $s = preg_replace('/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/', '[mail]', $s);
+    $s = preg_replace('/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=\-]{8,}/i', '$1 [geheim]', $s);
+    $s = preg_replace('/((?:pass(?:word|wd)?|passwort|secret|token|api[_-]?key|apikey|key|auth|sid|session|cookie|signature)["\']?\s*[=:]\s*["\']?)[^\s"\'&,;]+/i', '$1[geheim]', $s);
+    $s = preg_replace('/[A-Za-z0-9_\-+\/=]{24,}/', '[geheim]', $s);
+    return $s;
+}
+/** 📜 letzte $n Zeilen (höchstens 200) des PHP-Fehlerprotokolls, maskiert; Zeilen mit 18+-Bezug werden ausgelassen */
+function dbg_log_tail(int $n = 200, ?string $file = null): array {
+    $file = $file ?? ((string)ini_get('error_log') !== '' ? (string)ini_get('error_log') : (defined('DATA_DIR') ? DATA_DIR . '/php-error.log' : ''));
+    if ($file === '' || !is_file($file) || !is_readable($file)) return [];
+    $size = (int)@filesize($file); $fh = @fopen($file, 'rb'); if (!$fh) return [];
+    fseek($fh, max(0, $size - 262144)); $raw = (string)stream_get_contents($fh); fclose($fh);
+    $lines = array_slice(preg_split('/\r?\n/', rtrim($raw)), -max(1, min(200, $n)));
+    $out = [];
+    foreach ($lines as $l) {
+        if (preg_match('/nsfw|darkroom|ghost18|g18\.php|18\+|adult|daten18|regeln18/i', $l)) { $out[] = '[Zeile mit 18+-Bezug ausgelassen]'; continue; }
+        $out[] = mb_substr(dbg_mask($l), 0, 600);
+    }
+    return $out;
+}
+/** Lesen des Protokolls mit Rechte-Prüfung */
+function dbg_log_view(array $actor): array {
+    if (!dbg_can($actor, 'debug.log_view')) throw new RoleDenied('Dafür fehlt das Recht „Fehlerprotokoll lesen“.');
+    return dbg_log_tail(200);
+}
+/** ✉ Vorschau von Systemmails mit Dummy-Daten – wird NIE gesendet */
+function dbg_mail_kinds(): array { return ['register' => 'Registrierung (E-Mail bestätigen)', 'reset' => 'Passwort zurücksetzen', 'team' => 'Team-Postfach (Antwort)']; }
+function dbg_mail_preview(array $actor, string $kind): array {
+    if (!dbg_can($actor, 'debug.mail_preview')) throw new RoleDenied('Dafür fehlt das Recht „Mail-Vorschau“.');
+    $t = [
+        'register' => ['Willkommen bei GhostNode – bitte E-Mail bestätigen', "Hallo Beispiel-Person,\n\nbitte bestätige deine E-Mail-Adresse:\nhttps://beispiel.invalid/bestaetigen?code=BEISPIEL\n\nWenn du dich nicht registriert hast, ignoriere diese Nachricht."],
+        'reset' => ['Passwort zurücksetzen', "Hallo Beispiel-Person,\n\nüber diesen Link setzt du ein neues Passwort (30 Minuten gültig):\nhttps://beispiel.invalid/reset?code=BEISPIEL"],
+        'team' => ['Re: Deine Anfrage', "Hallo Beispiel-Person,\n\nvielen Dank für deine Nachricht. (Beispieltext)\n\nViele Grüße\nDas Team"],
+    ][$kind] ?? null;
+    if (!$t) throw new InvalidArgumentException('Unbekannte Mail-Vorlage.');
+    return ['to' => 'beispiel@beispiel.invalid', 'subject' => $t[0], 'body' => $t[1], 'sent' => false];
+}
+/** 🧹 eigene Zwischenspeicher leeren (nur DATA_DIR/cache/*.json|*.tmp, opcache) → Anzahl Dateien; $confirm = Bestätigung des Nutzers */
+function dbg_cache_clear(array $actor, bool $confirm = false): int {
+    if (!dbg_can($actor, 'debug.cache_clear')) throw new RoleDenied('Dafür fehlt das Recht „Zwischenspeicher leeren“.');
+    if (!$confirm) throw new InvalidArgumentException('Bitte das Leeren bestätigen.');
+    $n = 0; $dir = defined('DATA_DIR') ? DATA_DIR . '/cache' : '';
+    foreach (($dir !== '' ? (glob($dir . '/*.{json,tmp}', GLOB_BRACE) ?: []) : []) as $f) if (@unlink($f)) $n++;
+    if (function_exists('opcache_reset')) @opcache_reset();
+    audit('Debug: Zwischenspeicher geleert', $n . ' Dateien', 'warn', $actor);
+    return $n;
+}
+/** 🚩 wirksame Schalter (nur lesen, keine Geheimnisse) → [[Name, Wert]] */
+function dbg_flags(array $actor): array {
+    if (!dbg_can($actor, 'debug.flags')) throw new RoleDenied('Dafür fehlt das Recht „Schalter ansehen“.');
+    $auto = function_exists('acc_reg_auto_perms') ? acc_reg_auto_perms() : [];
+    return [
+        ['Wartungsmodus', function_exists('maintenance_window_active') && maintenance_window_active() ? 'an' : 'aus'],
+        ['Not-Aus (18+ aus)', function_exists('nx_panic_on') && nx_panic_on() ? 'an' : 'aus'],
+        ['Registrierung (wirksam)', (function_exists('acc_reg_mode') ? acc_reg_mode() : '?') . ($auto ? ' – automatisch, weil Gäste Dienste nutzen dürfen: ' . implode(', ', $auto) : '')],
+        ['Registrierung (Einstellung)', function_exists('acc_reg_mode_set') ? acc_reg_mode_set() : '?'],
+        ['18+ für Gast (Debug)', roles_guest_adult_debug_on() ? 'an (nur Vorschau, bis ' . date('H:i', roles_guest_adult_debug_until()) . ')' : 'aus'],
+    ];
+}
+/** 🔍 „Warum erlaubt/verboten?“ für Recht $perm und Konto $u → Text (welche Rolle/Regel/Tor entschied) */
+function dbg_perm_explain(array $actor, array $u, string $perm): string {
+    if (!dbg_can($actor, 'debug.perm_explain')) throw new RoleDenied('Dafür fehlt das Recht „Warum erlaubt/verboten?“.');
+    if (!isset(PERMISSIONS[$perm])) return 'Unbekanntes Recht.';
+    $has = in_array($perm, (array)($u['permissions'] ?? []), true);
+    $why = [];
+    if (roles_is_real_owner($u)) $why[] = 'Besitzerin: alle Rechte';
+    elseif (function_exists('roles_is_superuser') && roles_is_superuser($u)) $why[] = 'RootAdmin: alle Rechte';
+    foreach ((array)($u['role_ids'] ?? []) as $rid) { $r = role_row((int)$rid); if ($r && in_array($perm, role_permissions((int)$rid, (bool)(int)$r['is_system']), true)) $why[] = 'Rolle „' . $r['name'] . '“ gibt es'; }
+    if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true) && !$why) $why[] = 'nur RootAdmin/Besitzerin vergeben dieses Recht';
+    if (in_array($perm, ROLE_NSFW_PERMS, true)) $why[] = '🔞 zusätzlich Tor: Verified 18+, NSFW an, kein Not-Aus';
+    return ($has ? 'erlaubt' : 'verboten') . ($why ? ' – ' . implode('; ', $why) : ' – keine Rolle gibt es');
+}
+/** 🐞 Leiste am Seitenende (debug.panel): Renderzeit, DB-Abfragen (MySQL), Rollen, Anzahl Rechte – keine Werte */
+function dbg_panel_html(?array $u): string {
+    if (!dbg_can($u, 'debug.panel')) return '';
+    $ms = (int)round((microtime(true) - (float)($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true))) * 1000);
+    $q = isset($GLOBALS['__dbg_q']) ? (string)(int)$GLOBALS['__dbg_q'] : '–';
+    $roles = []; foreach ((array)($u['role_ids'] ?? []) as $rid) { $r = role_row((int)$rid); if ($r) $roles[] = $r['name']; }
+    return '<aside class="dbg-panel" role="region" aria-label="Debug" style="position:fixed;left:0;right:0;bottom:0;z-index:50;background:#0b121b;color:#e2e8f0;border-top:1px solid #3a4456;font:.75rem/1.4 system-ui,sans-serif;padding:6px 12px;max-height:30vh;overflow:auto">'
+        . '<b>🐞 Debug</b> · Seite ' . $ms . ' ms · DB-Abfragen ' . htmlspecialchars($q) . ' · Rollen: ' . htmlspecialchars(implode(', ', $roles) ?: '–') . ' · ' . count((array)($u['permissions'] ?? [])) . ' Rechte</aside>';
+}
+function dbg_inject(string $buf): string {
+    try {
+        if (!function_exists('current_user')) return $buf;
+        $h = dbg_panel_html(current_user()); if ($h === '') return $buf;
+        $bp = strripos($buf, '</body>'); return $bp === false ? $buf : substr($buf, 0, $bp) . $h . substr($buf, $bp);
+    } catch (Throwable $e) { return $buf; }
+}
+/** 🎭 „Ansicht als Rolle“ für jede Rolle: braucht debug.preview_any statt roles.manage – hier die Prüfung */
+function dbg_preview_any_ok(?array $u): bool { return dbg_can($u, 'debug.preview_any') && empty($u['preview']); }
+
+// ---------------------------------------------------------------- 🐞 „18+ für Gast (nur Debug)“
+const DEBUG_GUEST_ADULT_HOURS = 2;
+function roles_guest_adult_debug_until(): int { return (int)setting('debug_guest_adult_until', '0'); }
+function roles_guest_adult_debug_on(): bool { return roles_guest_adult_debug_until() > time(); }
+/**
+ * Schalten dürfen nur Besitzerin/RootAdmin in eigener Sitzung (nie Vorschau). Einschalten nur in zwei Schritten: Warnung lesen + „Verstanden“
+ * ($confirm, serverseitig erzwungen, protokolliert); schaltet sich nach 2 h selbst aus; Not-Aus verbietet es. Ausschalten braucht keine Bestätigung.
+ */
+function roles_guest_adult_debug_set(array $actor, bool $on, bool $confirm = false): string {
+    if (!roles_is_owner($actor)) roles_deny($actor, '„18+ für Gast (nur Debug)“', 'Das schaltet nur die Besitzerin bzw. RootAdmin.');
+    if ($on) {
+        if (function_exists('nx_panic_on') && nx_panic_on()) throw new RoleDenied('Not-Aus ist an – 18+ bleibt aus, auch in der Vorschau.');
+        if (!$confirm) throw new InvalidArgumentException('Bitte erst die Warnung lesen und „Verstanden“ ankreuzen.');
+        audit('Debug: Warnung „18+ für Gast“ bestätigt', 'Verstanden', 'security', $actor);
+    }
+    set_setting('debug_guest_adult_until', $on ? (string)(time() + DEBUG_GUEST_ADULT_HOURS * 3600) : '0');
+    audit('Debug: 18+ für Gast ' . ($on ? 'an (2 h, nur Vorschau)' : 'aus'), '', 'security', $actor);
+    return $on ? 'An für 2 Stunden – wirkt nur in deiner Vorschau.' : 'Aus.';
+}
+/**
+ * Gilt NUR für die eigene Vorschau von Besitzerin/RootAdmin (selbst Verified 18+ – das 18+-Tor dort prüft weiter). Nicht angemeldete Gäste und alle
+ * anderen: immer false. Die 18+-Tore (Verified 18+, NSFW an, Not-Aus) ändert der Schalter nicht; Not-Aus sperrt auch diesen Weg.
+ */
+function roles_guest_adult_debug_for(?array $viewer): bool {
+    if ($viewer === null || empty($viewer['id']) || !roles_guest_adult_debug_on()) return false;
+    if (function_exists('nx_panic_on') && nx_panic_on()) return false;
+    return roles_is_real_owner($viewer) || (function_exists('roles_is_superuser') && roles_is_superuser($viewer));
+}
+/** „Bist du schon 18?“ in der Gast-Vorschau: Antwort JA/NEIN, sitzungsgebunden, protokolliert → true bei JA */
+function roles_guest_adult_debug_answer(array $viewer, bool $yes): bool {
+    if (!roles_guest_adult_debug_for($viewer)) return false;
+    $_SESSION['dbg_adult_yes'] = $yes ? min(roles_guest_adult_debug_until(), time() + DEBUG_GUEST_ADULT_HOURS * 3600) : 0;
+    audit('Debug-Vorschau Gast: „Bist du schon 18?“ → ' . ($yes ? 'JA' : 'NEIN'), '', 'security', $viewer);
+    return $yes;
+}
+/** hat der Betrachter in dieser Sitzung JA gewählt (und läuft der Schalter noch)? */
+function roles_guest_adult_debug_passed(?array $viewer): bool {
+    return roles_guest_adult_debug_for($viewer) && (int)($_SESSION['dbg_adult_yes'] ?? 0) > time();
+}
+/** Zwischenseite (Markup): nur wenn der Schalter an ist; sonst leer. Knöpfe ≥ 44 px, ohne Inline-Skript. $target = lokaler Pfad für „JA“ */
+function roles_guest_adult_debug_interstitial(?array $viewer, string $target): string {
+    if (!roles_guest_adult_debug_for($viewer)) return '';
+    $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+    return '<main class="dbg-18" style="max-width:640px;margin:40px auto;padding:0 16px"><p role="note" style="border:1px solid #f3c262;border-radius:10px;padding:10px 12px">🐞 Debug-Vorschau – echte Gäste bekommen diese Frage nie, für sie bleibt 18+ gesperrt (Ja/Nein reicht nach JMStV nicht).</p>'
+        . '<h1>Bist du schon 18?</h1><form method="POST" style="display:flex;gap:12px"><input type="hidden" name="dbg18_target" value="' . $h($target) . '">'
+        . '<button name="dbg18" value="1" class="btn btn-gold" style="min-height:44px;min-width:120px">JA</button><button name="dbg18" value="0" class="btn" style="min-height:44px;min-width:120px">NEIN</button></form></main>';
+}

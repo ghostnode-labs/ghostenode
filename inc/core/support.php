@@ -84,6 +84,7 @@ function support_footer_html(array $c): string {
 /** Knopf + Fußzeile in die fertige Seite einsetzen (vor </body>); wirft nie, ändert nichts auf nicht erlaubten Seiten oder bei Doppelaufruf */
 function support_inject(string $buf, string $script): string {
     try {
+        if (function_exists('dbg_inject')) $buf = dbg_inject($buf);   // 🐞 debug.panel (nur mit Recht)
         if (!support_page_ok($script) || strpos($buf, 'class="gn-tip"') !== false || strpos($buf, 'class="gn-sfoot') !== false) return $buf;
         $bp = strripos($buf, '</body>');
         if ($bp === false) return $buf;
