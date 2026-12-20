@@ -406,11 +406,15 @@ ghostnode desktop entfernen [--ja] [--mit-home] # Pakete + Einstellungen weg; Be
 
 - **Verbinden (Windows):** GhostVPN-Gerät einschalten (`ghostnode vpn peer add …`) → *Remotedesktopverbindung* (`mstsc`) → Computer
   **10.77.0.1** (WireGuard-Adresse des Servers) → Benutzer **gn-desktop** und das gesetzte Kennwort.
-- **Nie öffentlich:** xrdp ist an `10.77.0.1:3389` gebunden (`address=` in `/etc/xrdp/xrdp.ini`), ufw erlaubt 3389/tcp nur aus `10.77.0.0/24`
-  (Kommentar „gn-desktop RDP“), die Einheit `xrdp.service` verlangt `wg-quick@gn0` (Drop-in). `ghostnode check` meldet einen Fehler, wenn 3389
-  irgendwo sonst lauscht.
+- **Nie öffentlich:** xrdp ist an `10.77.0.1:3389` gebunden (`port=tcp://10.77.0.1:3389` in `/etc/xrdp/xrdp.ini` – xrdp kennt kein
+  `address=`, eine reine Portnummer hieße 0.0.0.0), ufw erlaubt 3389/tcp nur auf `gn0` aus `10.77.0.0/24` (Kommentar „gn-desktop RDP“). Drop-in
+  für `xrdp.service`: verlangt `wg-quick@gn0`, `IPAddressDeny=any` + `IPAddressAllow=localhost 10.77.0.0/24` (wirkt auch ohne ufw). xrdp ist
+  maskiert, bevor apt das Paket einrichtet, und bei „aus“/Lockdown. Die Proxy-Sitzungsarten `vnc-any`/`neutrinordp-any` sind entfernt.
+  `ghostnode check` meldet einen Fehler, wenn 3389 irgendwo sonst lauscht oder ein Paket-Update `xrdp.ini` zurückgesetzt hat.
 - **Konto:** nur der Benutzer `gn-desktop` (Gruppe = einzige erlaubte in `sesman.ini`), `AllowRootLogin=false`, sudo nur mit `--sudo`.
-  Das Kennwort geht nie über eine Befehlszeile (Pipe an `chpasswd`).
+  Per SSH gesperrt (`/etc/ssh/sshd_config.d/02-ghostnode-desktop.conf`: `DenyUsers gn-desktop`) – ohne diese Sperre setzt `passwort` kein
+  Kennwort. Das Kennwort geht nie über eine Befehlszeile (Pipe an `chpasswd`).
+- **Entfernen:** nur Pakete, die `install` selbst neu installiert hat, und nur, wenn `apt-get -s purge` nichts weiter mitnähme; sudo wird entzogen.
 - **TLS/Sitzung:** `security_layer=tls`, `crypt_level=high`, nur TLS 1.2/1.3 (eigenes xrdp-Zertifikat); Laufwerksumleitung aus; Leerlauf
   30 min → getrennt, getrennte Sitzung nach 2 h beendet; fail2ban-Jail `ghostnode-xrdp`, wenn fail2ban eingerichtet ist.
 - **Lockdown:** aktiver Lockdown stoppt xrdp und schließt den Port; nach `lockdown aus` kommt er nur zurück, wenn der Desktop vorher an war.
