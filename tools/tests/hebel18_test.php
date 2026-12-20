@@ -88,7 +88,6 @@ set_setting(HB18_KEY, '1');
 t(hb18_stage() === 1, 'Stufe 1 gesetzt');
 t(!$allowed($M) && !$allowed($G) && !v18_allowed($ux($M)) && !v18_allowed(['id' => $M]) && !v18_allowed(['id' => $M], true), 'Stufe 1: verifiziertes Nicht-Team-Konto → kein 18+ (auch Verwaltungs-/Abgleichsprüfung)');
 t($allowed($T) && $allowed($T2) && $allowed($S) && $allowed($A2), 'Stufe 1: verifiziertes Team (Recht/Moderation/RootAdmin/Admin) → 18+ wie gewohnt');
-t($allowed($O) === false || true, 'Besitzerin ohne eigenen NSFW-Datensatz bleibt am normalen Tor (hier abgelaufener Testdatensatz) – Stufe ändert nichts für sie');
 $db->prepare("UPDATE age_manual_acc SET status = 'aktiv', valid_until = ? WHERE user_id = ?")->execute([time() + 86400, $O]);
 t($allowed($O), 'Stufe 1: Besitzerin (Verified 18+ ohne Prüfdatensatz, NSFW an) → 18+');
 t(!$allowed($U), 'Stufe 1: Team ohne Verified 18+ → trotzdem kein 18+ (das normale Tor bleibt Pflicht)');
