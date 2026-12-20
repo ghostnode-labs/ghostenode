@@ -332,7 +332,7 @@ function sv_usage_flash(array $warnings): string {
 
 /** 9.0: htop-artige Prozessanzeige (Daten: admin.php?sv_procs=1, Skript: assets/js/sv-procs.js) – nur Anzeige */
 function sv_procs_panel(): string {
-    return '<div class="panel sv-procs" id="svProcs"><div class="panel-title"><span>// Prozesse</span><span class="sv-p-state muted small" id="svpState">lädt …</span></div>'
+    return '<div class="panel sv-procs sz-xl" id="svProcs"><div class="panel-title"><span>// Prozesse</span><span class="sv-p-state muted small" id="svpState">lädt …</span></div>'
         . '<div class="sv-p-head"><div class="sv-p-cores" id="svpCores"></div><div class="sv-p-sum">'
         . '<div class="sv-k"><span>Load 1 / 5 / 15</span><b id="svpLoad">–</b></div><div class="sv-k"><span>Arbeitsspeicher</span><b id="svpMemT">–</b></div><div class="sv-bar"><i id="svpMem"></i></div>'
         . '<div class="sv-k"><span>Swap</span><b id="svpSwapT">–</b></div><div class="sv-bar"><i id="svpSwap"></i></div>'
@@ -423,6 +423,7 @@ function sv_btn_factory(): callable {
  * Jede frühere Karte steht auf genau einer Seite (system_pages.php, Test zsys_test.php); Backup/Speicher: backup_tab.php.
  */
 function admin_server_view(string $page = 'server', string $sub = ''): void {
+    if ($page === 'dienste') $sub = zs_dienst_sub($sub, current_user());
     zs_ctx($page, $sub);
     $s = sv_status();
     $res = dst_results_visible(sv_results(), current_user()); $pend = array_values(array_filter(sv_pending(), fn($p) => ($p['action'] ?? '') !== 'dienst' || dst_allowed(current_user())));   // 🧩 Dienste-Ergebnisse nur RootAdmins/Besitzerin
@@ -485,7 +486,8 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
         .sv-p-t tr.hot td{color:var(--accent-gold)}.sv-p-t tr.r td:first-child{box-shadow:inset 2px 0 0 var(--accent-green,#51e57e)}
     </style>
     <?= zs_css() ?>
-    <?php if (!$s && !($page === 'dienste' && $sub === 'uebersicht')): ?>
+    <?php if ($page === 'dienste') echo zs_submenu_html(zs_dienst_items(current_user()), $sub); ?>
+    <?php if (!$s && !($page === 'dienste' && ($sub === 'uebersicht' || $sub === ''))): ?>
         <?= sv_usage_flash(sv_usage_warnings(sv_local_mem(), sv_disks(null))) ?>
         <div class="panel"><div class="panel-title"><span>// Server</span></div>
             <p>Das Server-Dashboard gibt es auf dem <b>GhostNode-Root-Server</b>. Der Agent schreibt jede Minute den Status, und diese Seite liest ihn.</p>
@@ -495,6 +497,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
         <div class="sv-grid"><?= sv_procs_panel() ?></div>
         <script src="assets/js/sv-procs.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-procs.js') ?>"></script>
         <?php endif; return; endif;
+    if (!$s) { if ($sub === 'uebersicht') admin_dienste_view(current_user()); return; }   // ohne Agent: nur die Dienste-Übersicht (arbeitet ohne Status)
     $age = time() - (int)($s['time'] ?? 0);
     $mem = $s['mem'] ?? ['total' => 0, 'avail' => 0]; $memUsed = max(0, $mem['total'] - $mem['avail']);
     $disks = sv_disks($s);
@@ -510,7 +513,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
     <?php if (!empty($s['reboot_required'])): ?><p class="flash err">🔁 Ein Sicherheitsupdate braucht einen Neustart des Servers (per SSH: <code>reboot</code>).</p><?php endif; ?>
 
     <div class="sv-grid">
-        <div class="panel"><div class="panel-title"><span>// System</span></div>
+        <div class="panel sz-m"><div class="panel-title"><span>// System</span></div>
             <div class="sv-k"><span>Server</span><b><?= e($s['host'] ?? '') ?></b></div>
             <div class="sv-k"><span>System</span><b><?= e($s['os'] ?? '') ?></b></div>
             <div class="sv-k"><span>Läuft seit</span><b><?= e(sv_dur((int)($s['uptime'] ?? 0))) ?></b></div>
@@ -528,7 +531,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
             <p class="muted small">Stand: <?= e(date('H:i:s', (int)$s['time'])) ?> · aktualisiert sich jede Minute</p>
         </div>
 
-        <div class="panel"><div class="panel-title"><span>// Dienste</span></div>
+        <div class="panel sz-m"><div class="panel-title"><span>// Dienste</span></div>
             <table class="sv-t">
             <?php foreach ($s['services'] ?? [] as $x): ?>
                 <tr><td><?= !empty($x['active']) ? '<span class="sv-ok">●</span>' : '<span class="sv-bad">●</span>' ?> <?= e(SV_LABELS[$x['name']] ?? $x['name']) ?></td>
@@ -538,7 +541,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
             </table>
         </div>
 
-        <div class="panel"><div class="panel-title"><span>// Aktionen</span></div>
+        <div class="panel sz-m"><div class="panel-title"><span>// Aktionen</span></div>
             <div class="sv-actions">
                 <?php $confirms = ['update' => 'Webseite, Bot, HypeRate und Installer von GitHub aktualisieren? Dienste starten dabei kurz neu.',
                     'update_dienste' => 'Alle Dienste von GitHub aktualisieren – ohne Systempakete (die kommen mit „System-Updates einspielen“)? Dienste starten dabei kurz neu.',
@@ -561,7 +564,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
             <p class="muted small">Auto-Update holt jede Nacht um 04:41 alles von GitHub.</p>
         </div>
 
-        <div class="panel"><div class="panel-title"><span>// Geplante Aufgaben</span></div>
+        <div class="panel sz-m"><div class="panel-title"><span>// Geplante Aufgaben</span></div>
             <table class="sv-t">
             <?php $names = ['aufgaben' => 'Aufgaben der Webseite (5 min)', 'waechter' => 'Wächter (5 min)', 'backup' => 'Backup (täglich, Zeit unter 💾 Backup)', 'update' => 'Auto-Update (04:41)'];
             foreach ($s['cron'] ?? [] as $c): if (strpos($c['name'], 'web-') === 0) continue; ?>
@@ -577,20 +580,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
         </div>
         <?= sv_versionen_card(is_array($s['available_updates'] ?? null) ? $s['available_updates'] : null, isset($s['versions_checked']) ? (int)$s['versions_checked'] : null) ?>
         <?= sv_upd_card() ?>
-        <?= sv_procs_panel() ?>
-    </div>
-    <script src="assets/js/sv-procs.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-procs.js') ?>"></script>
-    <?= zs_legacy_script() ?>
-    <div class="sv-grid" style="margin-top:12px">
-        <div class="panel"><div class="panel-title"><span>// Protokolle ansehen</span></div>
-            <p class="muted small">Die letzten 80 Zeilen eines Dienstes – erscheinen unten bei „Aufträge“.</p>
-            <div class="sv-actions"><?php foreach ($s['services'] ?? [] as $x) echo $btn('logs', '📜 ' . (SV_LABELS[$x['name']] ?? $x['name']), '', $x['name']); ?></div>
-            <div class="panel-title" style="margin-top:14px"><span>// Letzte SSH-Anmeldungen</span></div>
-            <div class="sv-log" style="max-height:200px"><?= e(implode("\n", $ssh['logins'] ?? [])) ?: 'keine Angaben' ?></div>
-        </div>
-    </div>
-
-    <div class="panel" style="margin-top:12px"><div class="panel-title"><span>// Aufträge aus dem Admin-Panel</span></div>
+    <div class="panel sz-m"><div class="panel-title"><span>// Aufträge aus dem Admin-Panel</span></div>
         <?php if (!$res): ?><p class="muted">Noch keine.</p><?php endif; ?>
         <?php foreach ($res as $r): $st = (string)($r['state'] ?? ''); ?>
             <details<?= $st === 'läuft' ? ' open' : '' ?>><summary><b class="<?= $st === 'ok' ? 'sv-ok' : ($st === 'läuft' ? 'sv-warn' : 'sv-bad') ?>"><?= $st === 'ok' ? '✔' : ($st === 'läuft' ? '⏳' : '✖') ?></b>
@@ -599,32 +589,38 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
         <?php endforeach; ?>
     </div>
 
-    <div class="panel" style="margin-top:12px"><div class="panel-title"><span>// Protokoll (/var/log/ghostnode-cron.log)</span></div>
+        <div class="panel sz-m"><div class="panel-title"><span>// Protokolle ansehen</span></div>
+            <p class="muted small">Die letzten 80 Zeilen eines Dienstes – erscheinen unten bei „Aufträge“.</p>
+            <div class="sv-actions"><?php foreach ($s['services'] ?? [] as $x) echo $btn('logs', '📜 ' . (SV_LABELS[$x['name']] ?? $x['name']), '', $x['name']); ?></div>
+            <div class="panel-title" style="margin-top:14px"><span>// Letzte SSH-Anmeldungen</span></div>
+            <div class="sv-log" style="max-height:200px"><?= e(implode("\n", $ssh['logins'] ?? [])) ?: 'keine Angaben' ?></div>
+        </div>
+    <div class="panel sz-xl"><div class="panel-title"><span>// Protokoll (/var/log/ghostnode-cron.log)</span></div>
         <div class="sv-log"><?= e(implode("\n", $s['cronlog'] ?? [])) ?: 'leer' ?></div>
     </div>
+        <?= sv_procs_panel() ?>
+    </div>
+    <script src="assets/js/sv-procs.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-procs.js') ?>"></script>
+    <?= zs_legacy_script() ?>
     <?php endif; /* server */ ?>
 
     <?php if ($page === 'dienste'): ?>
-    <?php $subs = zs_dienst_subs($cu); $sub = zs_dienst_sub($sub, $cu); zs_ctx('dienste', $sub); ?>
-    <?= zs_submenu_html($subs, $sub) ?>
-    <?php if ($sub === 'uebersicht'): admin_dienste_view($cu); ?>
-    <div class="sv-grid" style="margin-top:12px">
-        <div class="panel sz-xl"><div class="panel-title"><span>// Weitere Dienst-Verwaltungen</span></div><p class="muted small">Eigene Bereiche der Zentrale – die Verwaltung bleibt dort.</p>
-            <div class="zs-links"><?php foreach (ZS_DIENST_LINKS as $lk => [$lic, $lname]) if (isset($GLOBALS['TABS'][$lk])) echo '<a class="btn btn-sm" href="admin.php?tab=' . e($lk) . '">' . $lic . ' ' . e($lname) . '</a> '; ?></div></div>
-    </div>
+    <?php if ($sub === ''): ?>
+    <div class="sv-grid"><div class="panel sz-m"><p class="muted">Wähle oben einen Dienst.</p></div></div>
+    <?php elseif ($sub === 'uebersicht'): admin_dienste_view($cu); ?>
     <?php else: ?>
     <div class="sv-grid">
         <?php $zs_h = ''; switch ($sub) {
-            case 'pelican': $zs_h = sv_pelican_card($s['pelican'] ?? null, $btn, $su_, $uid) . sv_plim_card($s['pelican'] ?? null, plim_status(), $su_); break;
+            case 'pelican': $zs_h = zs_size(sv_pelican_card($s['pelican'] ?? null, $btn, $su_, $uid), 'xl') . zs_size(sv_plim_card($s['pelican'] ?? null, plim_status(), $su_), 'xl'); break;
             case 'mastodon': $zs_h = sv_mastodon_card($s['mastodon'] ?? null, $btn, $su_, $uid); break;
-            case 'pixelfed': $zs_h = sv_pixelfed_card($s['pixelfed'] ?? null, $btn, $cu); break;
+            case 'pixelfed': $zs_h = zs_size(sv_pixelfed_card($s['pixelfed'] ?? null, $btn, $cu), 'l'); break;
             case 'darkroom': $zs_h = sv_darkroom_card($cu) . sv_chat18_card($cu, !empty($s['matrix']['installed'])); break;
-            case 'matrix': $zs_h = sv_matrix_card($s['matrix'] ?? null, $btn, $cu) . sv_matrix_bruecken_card($s['matrix_bruecken'] ?? null, $cu, !empty($s['matrix']['installed'])); break;
-            case 'nextcloud': $zs_h = sv_nextcloud_card($s['nextcloud'] ?? null, $cu); break;
-            case 'docs': $zs_h = sv_docs_card($s['docs'] ?? null, $cu); break;
+            case 'matrix': $zs_h = zs_size(sv_matrix_card($s['matrix'] ?? null, $btn, $cu), 'xl') . zs_size(sv_matrix_bruecken_card($s['matrix_bruecken'] ?? null, $cu, !empty($s['matrix']['installed'])), 'xl'); break;
+            case 'nextcloud': $zs_h = zs_size(sv_nextcloud_card($s['nextcloud'] ?? null, $cu), 'l'); break;
+            case 'docs': $zs_h = zs_size(sv_docs_card($s['docs'] ?? null, $cu), 'l'); break;
             case 'mail': $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; }
-                $zs_h = sv_mail_card($s['mail'] ?? null, $btn, $mstats); break;
-            case 'fdroid': $zs_h = sv_fdroid_card(); break;
+                $zs_h = zs_size(sv_mail_card($s['mail'] ?? null, $btn, $mstats), 'l'); break;
+            case 'fdroid': $zs_h = zs_size(sv_fdroid_card(), 'l'); break;
         } echo $zs_h !== '' ? $zs_h : '<div class="panel sz-m"><p class="muted">Dieser Dienst ist auf diesem Server nicht eingerichtet oder du hast hier keine Rechte dafür.</p></div>'; ?>
     </div>
     <?php if ($sub === 'nextcloud') echo sv_nextcloud_tools($s['nextcloud'] ?? null, $cu, $res); ?>
@@ -683,7 +679,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
     <?php endif; /* vpn */ ?>
 
     <?php if ($page === 'rootadmin'): ?>
-    <div class="sv-grid"><?= sv_su_card() ?></div>
+    <div class="sv-grid"><?= zs_size(sv_su_card(), 'l') ?></div>
     <?= zs_legacy_script() ?>
     <?php endif; /* rootadmin */ ?>
     <?php if ($pend || array_filter($res, fn($r) => ($r['state'] ?? '') === 'läuft') || sv_fg_waiting()): ?><script>setTimeout(() => location.reload(), 15000);</script><?php endif; ?>

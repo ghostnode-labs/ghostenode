@@ -89,7 +89,7 @@ t(current_user(true) !== null, 'Test-Admin angemeldet');
 t(DNS_ADMIN_TABS['dns'][2] === 'system.manage' && DNS_ADMIN_ACTIONS['dns_do'] === 'system.manage' && DNS_ADMIN_ACTIONS['dns_upload'] === 'system.manage', 'Recht: system.manage für Bereich und Aktionen');
 $admin = (string)file_get_contents($root . '/admin.php');
 t(str_contains($admin, '+ DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;') && str_contains($admin, 'admin_dns_post($act, $_POST)') && str_contains($admin, 'admin_dns_view()') && str_contains($admin, 'BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS'), 'admin.php: Rechte ($perm_for → guard_post mit CSRF), Aktion, Ansicht');
-t(str_contains((string)file_get_contents($root . '/inc/admin/nav.php'), "'ghostbot', 'dns', 'database'"), 'Navigation: unter „System“');
+t(str_contains((string)file_get_contents($root . '/inc/admin/nav.php'), "'dns' => 'dienste'"), 'Navigation: DNS im Untermenü von „Dienste“ (nicht mehr einzeln im Menü)');
 t(throws(fn() => admin_dns_post('dns_do', ['do' => 'check', 'domain' => 'gn.example']), '/Nur RootAdmins/') && !$reqs(), 'ohne RootAdmin-Eintrag: kein Auftrag');
 file_put_contents(SV_SUPERUSERS_FILE, "@" . $uname . "\n");
 t(sv_is_superuser(), 'RootAdmin aus der (Test-)Liste');

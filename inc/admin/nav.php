@@ -18,17 +18,22 @@ const ADMIN_NAV_GROUPS = [
     'start'     => ['📊', 'Übersicht', ['overview', 'stats']],
     'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'rootadmin', 'invites', 'sessions', 'disposable', 'bans']],
     'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'regeln', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
-    'community' => ['🫂', 'Community & Moderation', ['community', 'gamehub', 'movie', 'creator', 'collab', 'feedback', 'tickets', 'automod', 'avatars', 'uploads', 'spaces']],
-    'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'idcheck', 'pp18', 'voice', 'vrcgruppe', 'vrcg_mod']],
-    'server'    => ['🖥️', 'System', ['server', 'backup', 'speicher', 'dienste', 'vpn', 'ghostchat', 'ghostbot', 'dns', 'database', 'pma']],
+    'community' => ['🫂', 'Community & Moderation', ['community', 'gamehub', 'creator', 'collab', 'feedback', 'tickets', 'automod', 'avatars', 'uploads', 'spaces']],
+    'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'idcheck', 'pp18', 'vrcgruppe', 'vrcg_mod']],
+    'server'    => ['🖥️', 'System', ['server', 'backup', 'speicher', 'dienste', 'vpn']],
     'system'    => ['🛡️', 'Sicherheit & Protokolle', ['system', 'status_notes', 'security', 'audit', 'events', 'adminaudit', 'logsend', 'admindev', 'mcp']],
 ];
+/**
+ * Reiter, die nur noch im Untermenü von „🧩 Dienste“ stehen (system_pages.php: ZS_DIENST_TABS): Reiter => Eltern-Reiter im Menü.
+ * Die alten Adressen (admin.php?tab=dns …) gelten weiter; das Menü markiert dann „Dienste“.
+ */
+const ADMIN_NAV_PARENT = ['ghostchat' => 'dienste', 'ghostbot' => 'dienste', 'voice' => 'dienste', 'movie' => 'dienste', 'dns' => 'dienste', 'database' => 'dienste', 'pma' => 'dienste'];
 /** Gruppen, die zu „Mein Bereich“ gehören (alles andere = „Verwaltung“) */
 const ADMIN_NAV_MINE = ['account'];
 
 /** Gruppen mit den Bereichen, die die Person sehen darf (leere Gruppen fallen weg) */
 function admin_nav_groups(array $tabs): array {
-    $out = []; $placed = [];
+    $out = []; $placed = array_keys(ADMIN_NAV_PARENT);
     foreach (ADMIN_NAV_GROUPS as $id => [$ic, $name, $keys]) {
         $placed = array_merge($placed, $keys);
         $out[$id] = [$ic, $name, array_values(array_filter($keys, fn($k) => isset($tabs[$k])))];
@@ -59,6 +64,7 @@ function admin_member_links(?array $u, bool $tiles = false): array {
 
 /** Name der Gruppe eines Bereichs (für die Brotkrume über der Überschrift) */
 function admin_nav_group_of(array $groups, string $tab): string {
+    $tab = ADMIN_NAV_PARENT[$tab] ?? $tab;
     foreach ($groups as [, $name, $keys]) if (in_array($tab, $keys, true)) return $name;
     return '';
 }

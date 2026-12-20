@@ -23,7 +23,7 @@
 | Roadmap.php | ul.rm-items | 1366:44 1920:44 | ok |
 | admin.php?tab=pages | div.tpl-info | 1366:25 1920:40 420:45 | ok |
 | admin.php?tab=roles | div.roles | 1366:25 1920:25 | ok |
-| admin.php?tab=server | div.sv-grid | 1366:125 1920:239 | 1920:100 |
+| admin.php?tab=server | div.sv-grid | 1366:125 1920:239 | 1920:100 |  <!-- 2026-12-20: Seite „System → Server“ (früher „Server & Dienste“); Karten jetzt sz-m/sz-xl, Admin-Raster ab 760 px vierspaltig (data-nxm-c4) -->
 | admin.php?tab=system | div.grid2 | 1366:1653 1920:1339 | ok |
 | budget.php | div.bd-addgrid | 420:25 | 420:25 |
 | budget.php | div.bd-kpis | 420:44 | 420:44 |

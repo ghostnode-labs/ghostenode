@@ -17,15 +17,24 @@ const ZS_DIENSTE = [
     'mastodon'   => ['🐘', 'GhostSocials'],
     'pixelfed'   => ['📷', 'GhostPictures'],
     'darkroom'   => ['🔞', 'GhostStrip'],
-    'matrix'     => ['💬', 'GhostChat'],
+    'matrix'     => ['💬', 'GhostChat (Server)'],
     'nextcloud'  => ['☁️', 'GhostCloud'],
     'docs'       => ['📝', 'GhostPad'],
     'mail'       => ['✉️', 'GhostMail'],
     'fdroid'     => ['📦', 'F-Droid'],
 ];
-/** Eigene Reiter anderer Dienste (Verwaltung unverändert dort): Reiter => Name – die Übersicht verlinkt sie, wenn die Person den Reiter sieht */
-const ZS_DIENST_LINKS = ['ghostchat' => ['💬', 'GhostChat-Verwaltung (Synapse)'], 'ghostbot' => ['🤖', 'GhostBot'], 'dns' => ['🌐', 'DNS (eigene Nameserver)'],
-    'database' => ['🗄️', 'Datenbank'], 'pma' => ['🗄', 'phpMyAdmin'], 'voice' => ['🎙', 'GhostVoice'], 'movie' => ['🎬', 'GhostMovie']];
+/**
+ * Dienste, die ihre eigene Seite (Reiter) behalten: Reiter => [Symbol, Name, Recht]. Sie stehen im Untermenü der Dienste und NICHT mehr einzeln im
+ * Menü; die alten Adressen (admin.php?tab=dns …) gelten unverändert, das Menü markiert dann „Dienste“. Sichtbar nur mit dem Recht, das der Reiter schon hatte.
+ * (Recht null = Sonderprüfung: GhostChat-Verwaltung nur RootAdmin/Besitzerin wie bisher.)
+ */
+const ZS_DIENST_TABS = [
+    'ghostchat' => ['💬', 'GhostChat-Verwaltung', null], 'ghostbot' => ['🤖', 'GhostBot', 'discord.manage'], 'voice' => ['🎙', 'GhostVoice', 'voice.admin'], 'movie' => ['🎬', 'GhostMovie', 'movie.manage'],
+    'dns' => ['🌐', 'DNS', 'system.manage'], 'database' => ['🗄️', 'Datenbank', 'database.manage'], 'pma' => ['🗄', 'phpMyAdmin', 'database.admin'],
+];
+/** Reihenfolge im Untermenü (Schlüssel aus ZS_DIENSTE und ZS_DIENST_TABS gemischt) */
+const ZS_MENU_ORDER = ['uebersicht', 'pelican', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'ghostchat', 'nextcloud', 'docs', 'mail', 'voice', 'movie', 'ghostbot', 'fdroid', 'dns', 'database', 'pma'];
+
 /** Alte Adresse (Anker nach #) → [Reiter, Unterseite]. Der Anker bleibt gleich; ein Mini-Skript springt von der alten Seite dorthin. */
 const ZS_LEGACY_ANCHORS = [
     'sv-matrix-admin' => ['dienste', 'matrix'], 'nc-werkzeuge' => ['dienste', 'nextcloud'], 'docs_supporter_mb' => ['dienste', 'docs'],
@@ -48,27 +57,52 @@ function zs_tab_fields(): string {
 /** Adresse einer Seite */
 function zs_url(string $tab, string $sub = ''): string { return 'admin.php?tab=' . $tab . ($sub !== '' ? '&d=' . $sub : ''); }
 
-/** Gültige Unterseite aus ?d= (Standard: Übersicht für RootAdmin/Besitzerin, sonst die erste weitere) */
-function zs_dienst_sub(string $d, ?array $me = null): string {
-    $subs = zs_dienst_subs($me);
-    if (isset($subs[$d])) return $d;
-    return (string)array_key_first($subs);
+/** Ist der Reiter dieses Dienstes für die Person sichtbar? Gleiche Regel wie früher: das Recht des Reiters (GhostChat-Verwaltung: RootAdmin/Besitzerin) */
+function zs_tab_visible(string $tab, ?array $me = null): bool {
+    $me = $me ?? current_user();
+    if (!$me || !isset(ZS_DIENST_TABS[$tab])) return false;
+    if ($tab === 'ghostchat') return function_exists('mxa_is_rootadmin') && mxa_is_rootadmin($me);
+    $perm = ZS_DIENST_TABS[$tab][2];
+    return $perm !== null && can($perm);
 }
-/** Unterseiten, die diese Person sieht: Übersicht nur RootAdmin/Besitzerin (wie der frühere Reiter), GhostStrip nur wenn der Dienst eingerichtet ist bzw. für die Besitzerin */
+/** Eigene Unterseiten (Karten dieser Seite), die diese Person sieht: nur mit system.manage (wie der frühere Server-Reiter); Übersicht nur RootAdmin/Besitzerin (wie der frühere Dienste-Reiter); GhostStrip nur wenn eingerichtet bzw. Besitzerin */
 function zs_dienst_subs(?array $me = null): array {
     $me = $me ?? current_user();
+    if (!$me || !can('system.manage')) return [];
     $out = ZS_DIENSTE;
     if (!function_exists('dst_allowed')) require_once __DIR__ . '/dienste_tab.php';
     if (!dst_allowed($me)) unset($out['uebersicht']);
     if (function_exists('dr_conf') && !dr_conf() && !(function_exists('dr_card_is_owner') && dr_card_is_owner($me))) unset($out['darkroom']);
     return $out;
 }
+/** Gültige Unterseite aus ?d= (sonst die erste sichtbare); '' wenn die Person keine eigene Unterseite hat */
+function zs_dienst_sub(string $d, ?array $me = null): string {
+    $subs = zs_dienst_subs($me);
+    if (isset($subs[$d])) return $d;
+    return (string)(array_key_first($subs) ?? '');
+}
+/** Alle Einträge des Untermenüs in fester Reihenfolge: Schlüssel => [Symbol, Name, Adresse] (eigene Unterseiten + Reiter anderer Dienste, die die Person sehen darf) */
+function zs_dienst_items(?array $me = null): array {
+    $me = $me ?? current_user();
+    $subs = zs_dienst_subs($me); $out = [];
+    foreach (ZS_MENU_ORDER as $k) {
+        if (isset($subs[$k])) $out[$k] = [$subs[$k][0], $subs[$k][1], zs_url('dienste', $k)];
+        elseif (isset(ZS_DIENST_TABS[$k]) && zs_tab_visible($k, $me)) $out[$k] = [ZS_DIENST_TABS[$k][0], ZS_DIENST_TABS[$k][1], 'admin.php?tab=' . $k];
+    }
+    return $out;
+}
+/** Soll der Reiter „Dienste“ in der Navigation stehen? system.manage oder einer der Dienst-Reiter sichtbar */
+function zs_dienste_visible(?array $me = null): bool {
+    if (can('system.manage')) return true;
+    foreach (array_keys(ZS_DIENST_TABS) as $t) if (zs_tab_visible($t, $me)) return true;
+    return false;
+}
 
 /** Untermenü der Dienste: kompakte Linkleiste, aktuelle Seite mit aria-current */
-function zs_submenu_html(array $subs, string $cur): string {
-    $h = '<nav class="zs-sub" aria-label="Dienste"><ul>';
-    foreach ($subs as $k => [$ic, $n]) {
-        $h .= '<li><a href="' . htmlspecialchars(zs_url('dienste', $k)) . '"' . ($k === $cur ? ' class="on" aria-current="page"' : '') . '><span aria-hidden="true">' . $ic . '</span> ' . htmlspecialchars($n) . '</a></li>';
+function zs_submenu_html(array $items, string $cur): string {
+    $h = zs_css() . '<nav class="zs-sub" aria-label="Dienste"><ul>';
+    foreach ($items as $k => [$ic, $n, $url]) {
+        $h .= '<li><a href="' . htmlspecialchars($url) . '"' . ($k === $cur ? ' class="on" aria-current="page"' : '') . '><span aria-hidden="true">' . $ic . '</span> ' . htmlspecialchars($n) . '</a></li>';
     }
     return $h . '</ul></nav>';
 }
@@ -83,4 +117,11 @@ function zs_legacy_script(): string {
     $map = [];
     foreach (ZS_LEGACY_ANCHORS as $a => [$t, $d]) $map[$a] = zs_url($t, $d);
     return '<script src="assets/js/zsys-legacy.js?v=' . (int)@filemtime(APP_ROOT . '/assets/js/zsys-legacy.js') . '" data-map="' . htmlspecialchars((string)json_encode($map), ENT_QUOTES) . '"></script>';
+}
+
+/** Größenklasse (S/M/L/XL, 4er-Raster) der ersten Karte in $h setzen – Einzelkarten füllen so die Seite, breite Tabellen bekommen Platz (nur Darstellung) */
+function zs_size(string $h, string $size): string {
+    $n = 0;
+    $h = preg_replace('/\bsz-(?:s|m|l|xl)\b/', 'sz-' . $size, $h, 1, $n);
+    return $n ? $h : (string)preg_replace('/<div class="panel /', '<div class="panel sz-' . $size . ' ', $h, 1);
 }

@@ -1292,7 +1292,7 @@ Ein [MCP](https://modelcontextprotocol.io)-Server unter `https://mcp.<domain>/mc
    ```
    GitHub → Repo `ghostnode-labs/obsidian-vault` → **Settings → Deploy keys → Add deploy key** → Titel z. B. „GhostNode MCP“, den angezeigten Schlüssel einfügen, **„Allow write access“ ankreuzen** (der Server speichert Änderungen als Commits) → *Add key*. Danach `ghostnode mcp status` – unter „Vault“ steht dann „bereit“.
 4. **Token ausstellen** (ein Token je Client, damit jeder einzeln gesperrt werden kann):
-   - Webseite: **Zentrale → System & Sicherheit → 🧠 MCP-Zugänge** (nur RootAdmins; Passwort + 2FA werden erneut abgefragt), oder
+   - Webseite: **Zentrale → Sicherheit & Protokolle → 🧠 MCP-Zugänge** (nur RootAdmins; Passwort + 2FA werden erneut abgefragt), oder
    - Server: `ghostnode mcp token neu claude-desktop` (mit `--nur-lesen` nur suchen/lesen).
 
    Das Token (`gnmcp_…`) erscheint **genau einmal**; gespeichert wird nur sein SHA-256.
@@ -1862,7 +1862,7 @@ zusätzlich immer **Verified 18+** mit eingeschaltetem NSFW-Schalter, Zwei-Fakto
   (JSON-Liste, root-eigen; bis dahin ein sichtbarer Platzhalter).
 
 ## Dienste in der Zentrale (🧩 Mastodon, Pixelfed, Darkroom – Block `gn-dienste`)
-Zentrale → 🖥 Server & Dienste → **🧩 Dienste** – nur für RootAdmin und die Besitzerin (nie normale Admins, nie Admin-App), jede Aufgabe mit frischem
+Zentrale → 🖥️ System → **🧩 Dienste** – nur für RootAdmin und die Besitzerin (nie normale Admins, nie Admin-App), jede Aufgabe mit frischem
 Passwort + 2FA. Die Webseite legt den Auftrag `dienst` mit `DIENST BEFEHL [WERT …]` ab, der Root-Agent prüft ihn gegen seine eigene Liste
 (Block `gn-dienste-agent`) und ruft `ghostnode mastodon|pixelfed|darkroom …` auf; das Root-Script prüft ein drittes Mal und gibt die Werte einzeln an
 tootctl, `bin/rails runner` (nur `-e GN_*=`) bzw. PHP (nur Umgebung) – nie eine Shell, nie Passwörter.
@@ -2108,7 +2108,7 @@ dann koppeln (siehe oben). Neue/entfernte Zonen meldet ns1 automatisch, wenn mit
 - TSIG-Schlüssel (`hmac-sha256`) nur in `/etc/knot/ghostnode-tsig.conf` (0640 root:knot – Knot liest ihn beim Neuladen ohne root-Rechte). Übertragung
   (AXFR/IXFR) nur an die IP von ns2 mit Schlüssel, NOTIFY nur vom Primär mit Schlüssel.
 - Firewall: 53/udp + 53/tcp (ufw; beim Anbieter des zweiten Servers ggf. zusätzlich freigeben). Backup: `backup.d/dns.sh` (Zonen, DNSSEC-Schlüssel, knot.conf).
-- Zentrale → Server & Dienste → 🌐 DNS: dasselbe über Aufträge an den Server-Agent (RootAdmin, Recht „System“); der Schlüssel erscheint dort nie.
+- Zentrale → System → 🧩 Dienste → 🌐 DNS: dasselbe über Aufträge an den Server-Agent (RootAdmin, Recht „System“); der Schlüssel erscheint dort nie.
 - Übernahme (netcup & Co. erlauben kein AXFR): gefunden wird nur, was in der Suchliste steht (übliche Namen, Namen aus der Server-Einrichtung,
   Platzhalter `*` über einen Zufallsnamen, `_minecraft._tcp.<name>` unter gefundenen Namen). Vorschau mit der Verwaltung des Anbieters vergleichen,
   fehlende Namen mit `--namen=` ergänzen.

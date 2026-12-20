@@ -51,7 +51,7 @@ $grp = array_merge(...array_map(fn($g) => $g[3], array_values(SITENAV_GROUPS)));
 t(in_array('ghostmovie.php', $grp, true) && isset(SITENAV_SHORT['ghostmovie.php']), 'Menü: Eintrag „GhostMovie“ in „Apps & Spiele“');
 $adm = (string)file_get_contents($root . '/admin.php');
 t(isset(MV_ADMIN_TABS['movie']) && str_contains($adm, 'admin_mv_view()') && str_contains($adm, 'MV_ADMIN_ACTIONS') && str_contains($adm, 'admin_mv_post'), 'Admin-Reiter „GhostMovie“ eingebunden');
-t(in_array('movie', ADMIN_NAV_GROUPS['community'][2], true), 'Admin-Menü: Reiter in „Community & Moderation“');
+t(!in_array('movie', ADMIN_NAV_GROUPS['community'][2], true) && (ADMIN_NAV_PARENT['movie'] ?? '') === 'dienste', 'Admin-Menü: GhostMovie steht im Untermenü von „Dienste“ (System)');
 t(MV_ADULT_ENABLED === false, 'MV_ADULT_ENABLED ist fest false');
 t(strpos(MV_UA, '@') === false && str_starts_with(MV_UA, 'GhostNodeMovie/1.0'), 'User-Agent ohne E-Mail-Adresse');
 $tables = db_tables($db);
