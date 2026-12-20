@@ -6,7 +6,7 @@
  * („Checking authorization“: data_check_string, secret_key = SHA256(bot_token), HMAC-SHA256, auth_date).
  *
  * Ablauf (ohne fremdes Skript – telegram-widget.js wird NICHT geladen):
- *   1. auth-telegram.php?go=login|link|register → Zustand (Einmal-Kennung) in die Sitzung → Weiterleitung zu
+ *   1. auth-telegram.php?go=login|link → Zustand (Einmal-Kennung) in die Sitzung → Weiterleitung zu
  *      https://oauth.telegram.org/auth?bot_id=…&origin=…&request_access=write&return_to=…/auth-telegram.php?s=<Kennung>
  *   2. Telegram schickt zurück an return_to – als Fragment „#tgAuthResult=<base64 JSON>“ (oder, wie beim Widget mit data-auth-url, als
  *      Parameter). Das Fragment sieht nur der Browser: assets/js/tglogin.js (eigenes Skript) schickt es per POST mit CSRF-Token zurück.
@@ -15,8 +15,8 @@
  *
  * Token: NUR Umgebungsvariable GN_TELEGRAM_LOGIN_TOKEN (Root-Script `ghostnode secrets` → PHP-FPM-Pool + /etc/ghostnode/web.env, 0640
  * root:Web-Benutzer) – nie in DB, HTML, Log. Leer → Telegram-Anmeldung unsichtbar. Die bot_id ist der Teil vor dem „:“ (nicht geheim).
- * Telegram ist KEIN zweiter Faktor: Konten mit 2FA müssen danach den zweiten Faktor eingeben (wie bei Discord). Login nur für verknüpfte
- * Konten; neue Konten nur bei offener Registrierung (gleiches Verhalten wie „Mit Discord anmelden“). Gesperrte/abgelaufene Konten nie.
+ * Telegram ist KEIN zweiter Faktor: Konten mit 2FA müssen danach den zweiten Faktor eingeben (wie bei Discord). Login NUR für verknüpfte
+ * Konten – über Telegram entstehen keine neuen Konten (Besitzerin 2026-12-19: „nur mit Einladung und über Webseite“). Gesperrte/abgelaufene Konten nie.
  * Gespeichert: Telegram-ID, Benutzername, Anzeigename (tg_links, Migration 26). Das Profilbild (photo_url) wird nie gespeichert.
  */
 require_once __DIR__ . '/../core/accounts.php';
@@ -52,11 +52,12 @@ function tgl_origin(): string {
     return ($p['scheme'] ?? 'https') . '://' . ($p['host'] ?? 'localhost') . (isset($p['port']) ? ':' . $p['port'] : '');
 }
 
-/** Startet die Anmeldung: intent login | link | register → Adresse bei Telegram */
+/** Startet die Anmeldung: intent login | link → Adresse bei Telegram */
 function tgl_start(string $intent, string $next = ''): string {
+    if ($intent === 'register') $intent = 'login';   // keine Neuanmeldung über Telegram
     auth_session();
     $state = bin2hex(random_bytes(16));
-    $_SESSION['tglogin'] = ['state' => $state, 'intent' => in_array($intent, ['login', 'link', 'register'], true) ? $intent : 'login', 'next' => $next, 't' => time()];
+    $_SESSION['tglogin'] = ['state' => $state, 'intent' => $intent === 'link' ? 'link' : 'login', 'next' => $next, 't' => time()];
     return TGL_OAUTH . '?' . http_build_query(['bot_id' => tgl_bot_id(), 'origin' => tgl_origin(), 'request_access' => 'write',
         'return_to' => tgl_return_base() . '?s=' . $state]);
 }
@@ -157,30 +158,12 @@ function tgl_unlink(array $u): void {
  * null = keine Verknüpfung oder Konto gesperrt/abgelaufen. Liefert das Konto (user_load); die 18+-Prüfung macht der Aufrufer selbst
  * (Verified 18+, Panik usw. über die vorhandenen Tore) – hier wird bewusst nichts 18+ entschieden.
  */
-function ghostid_by_telegram($tgId): ?array {
+function ghostid_by_telegram(int $tgId): ?array {
+    if ($tgId <= 0) return null;
     $tg = (string)$tgId;
-    if (!preg_match('/^[1-9]\d{0,15}$/', $tg)) return null;
     $uid = tgl_uid_by_tg($tg);
     $u = $uid ? user_load($uid) : null;
     if (!$u || !(int)$u['active'] || user_expired($u)) return null;
-    return $u;
-}
-
-/** Konto über Telegram anlegen – nur bei offener Registrierung (wie Discord), höchstens 3 neue Konten je IP und Tag */
-function tgl_create_account(array $d): array {
-    acc_schema();
-    $role = acc_reg_role();
-    if (!acc_open() || !$role) throw new InvalidArgumentException('Neue Konten sind gerade nur mit Einladung möglich.');
-    $k = 'reg_ip_' . hash('sha256', client_ip() . date('Y-m-d'));
-    $n = (int)setting($k, '0');
-    if ($n >= 3) throw new InvalidArgumentException('Heute wurden von hier schon genug Konten erstellt.');
-    set_setting($k, (string)($n + 1));
-    $user = acc_free_username(tgl_username($d) !== '' ? tgl_username($d) : 'telegram');
-    $id = auth_create($user, bin2hex(random_bytes(24)), (int)$role['id'], tgl_label($d));
-    site_db()->prepare("UPDATE users SET pw_set = 0, registered_via = 'telegram', note = ? WHERE id = ?")->execute(['Registriert mit Telegram', $id]);
-    tgl_link($id, $d);
-    $u = user_load($id);
-    audit('Registriert mit Telegram', $user . ' · Rolle ' . $role['name'], 'security', $u);
     return $u;
 }
 
@@ -210,14 +193,9 @@ function tgl_finish(array $state, array $data): array {
         }
         $uid = tgl_uid_by_tg((string)$d['id']);
         $u = $uid ? user_load($uid) : null;
-        $new = false;
-        if (!$u) {
-            if (!acc_open()) {
-                auth_register_fail();
-                return ['admin.php', 'Mit diesem Telegram-Konto ist noch keine GhostID verknüpft. Melde dich an und verknüpfe Telegram unter „Mein Konto“.', true];
-            }
-            $u = tgl_create_account($d);
-            $new = true;
+        if (!$u) {   // keine Neuanmeldung über Telegram (Besitzerin 2026-12-19: neue Konten nur mit Einladung über die Webseite)
+            auth_register_fail();
+            return ['admin.php', 'Mit diesem Telegram-Konto ist noch keine GhostID verknüpft. Melde dich an und verknüpfe Telegram unter „Mein Konto“.', true];
         }
         if (auth_account_wait((string)$u['username']) > 0) {   // Bremse je Konto wie beim Passwort-Login
             auth_register_fail();
@@ -244,7 +222,6 @@ function tgl_finish(array $state, array $data): array {
         }
         auth_finish_login($u, false, 'Telegram', ['telegram']);
         auth_account_clear((string)$u['username']);
-        if ($new) return ['admin.php?tab=account&welcome=1', '👋 Willkommen! Dein Konto ist angelegt – du kannst hier ein Passwort setzen.', false];
         return [$next !== '' ? $next : (can('admin.access') ? 'admin.php' : 'dashboard.php'), '', false];
     } catch (InvalidArgumentException $e) {
         return [$home, $e->getMessage(), true];

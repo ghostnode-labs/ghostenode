@@ -1,0 +1,12 @@
+// Anmeldung mit Telegram (admin.php, auth-telegram.php) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
+Mit Telegram anmelden	Sign in with Telegram	Se connecter avec Telegram	Telegram でログイン
+Anmeldung mit Telegram	Sign-in with Telegram	Connexion avec Telegram	Telegram でのログイン
+Telegram verknüpfen	Link Telegram	Lier Telegram	Telegram を連携
+Telegram getrennt	Telegram unlinked	Telegram délié	Telegram の連携を解除しました
+Verknüpfe dein Telegram-Konto, um dich mit einem Klick anzumelden	Link your Telegram account to sign in with one click	Lie ton compte Telegram pour te connecter en un clic	Telegram アカウントを連携すると、ワンクリックでログインできます
+Du kannst dich mit „Mit Telegram anmelden“ einloggen. Zwei-Faktor gilt auch dort	You can sign in with “Sign in with Telegram”. Two-factor still applies there	Tu peux te connecter avec « Se connecter avec Telegram ». La double authentification s’applique aussi	「Telegram でログイン」でログインできます。二要素認証はそこでも必要です
+Einen Moment – die Antwort von Telegram wird geprüft …	One moment – checking the answer from Telegram …	Un instant – vérification de la réponse de Telegram …	少々お待ちください – Telegram からの応答を確認しています …
+Von Telegram kam keine Antwort an. Bitte noch einmal versuchen	No answer arrived from Telegram. Please try again	Aucune réponse de Telegram n’est arrivée. Réessaie	Telegram から応答がありませんでした。もう一度お試しください
+Für die Anmeldung mit Telegram wird JavaScript gebraucht (nur unser eigenes Skript, nichts von Telegram)	Signing in with Telegram needs JavaScript (only our own script, nothing from Telegram)	La connexion avec Telegram nécessite JavaScript (uniquement notre propre script, rien de Telegram)	Telegram でのログインには JavaScript が必要です（当サイト独自のスクリプトのみで、Telegram のものは使いません）
+Zur Anmeldung	To sign-in	Vers la connexion	ログインへ
+Mit diesem Telegram-Konto ist noch keine GhostID verknüpft. Melde dich an und verknüpfe Telegram unter „Mein Konto“	No GhostID is linked to this Telegram account yet. Sign in and link Telegram under “My account”	Aucune GhostID n’est encore liée à ce compte Telegram. Connecte-toi et lie Telegram dans « Mon compte »	この Telegram アカウントに連携された GhostID はまだありません。ログインして「マイアカウント」で Telegram を連携してください

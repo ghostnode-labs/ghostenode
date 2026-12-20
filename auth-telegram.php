@@ -4,7 +4,7 @@ declare(strict_types=1);
 /**
  * Anmeldung mit Telegram (GhostID) – Logik und Sicherheitsregeln: inc/modules/tglogin.php.
  * <title>Anmeldung mit Telegram</title>
- *   ?go=login|link|register  → Zustand in die Sitzung, weiter zu oauth.telegram.org (kein fremdes Skript auf unserer Seite)
+ *   ?go=login|link           → Zustand in die Sitzung, weiter zu oauth.telegram.org (kein fremdes Skript auf unserer Seite)
  *   ?s=<Kennung>#tgAuthResult=… → kleine Brücke: assets/js/tglogin.js schickt das Fragment per POST (CSRF-Token) zurück; das Fragment
  *                                  landet so nie in Zugriffs-Logs. Kommt die Antwort als Parameter (?s=…&id=…&hash=…), wird sie direkt geprüft.
  *   POST s, r                  → prüfen (HMAC, Zeit, Felder, Replay, Kennung der Sitzung) → anmelden, 2FA-Schritt oder verknüpfen.

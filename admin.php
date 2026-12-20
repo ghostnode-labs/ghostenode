@@ -1509,7 +1509,6 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php elseif ($mode === 'signup'): ?>
                 <?php if (acc_open()): ?>
                     <?php if (acc_discord_ready()): ?><a class="btn btn-discord" href="auth-discord.php?go=register">🎮 Mit Discord registrieren</a><div class="or-sep"><span>oder</span></div><?php endif; ?>
-                    <?php if (tgl_ready()): ?><a class="btn btn-telegram" href="auth-telegram.php?go=register">✈️ Mit Telegram registrieren</a><div class="or-sep"><span>oder</span></div><?php endif; ?>
                     <form method="POST" autocomplete="on">
                         <input type="hidden" name="signup" value="1"><input type="hidden" name="t" value="<?php echo time(); ?>">
                         <div class="hp" aria-hidden="true"><label>Webseite<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -2233,7 +2232,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <p class="muted small">Meldet Discord „Ungültiges OAuth2 redirect_uri“, fehlt genau diese Zeile dort (oder sie weicht ab, z. B. http statt https oder mit www.).</p>
                 <p class="muted small">Besser: Client-ID und Secret als Umgebungsvariablen <code>GN_DISCORD_CLIENT_ID</code> / <code>GN_DISCORD_CLIENT_SECRET</code> setzen. Ein hier eingetragenes Secret wird verschlüsselt gespeichert und nie wieder angezeigt.</p>
                 <div class="panel-title" style="margin-top: 16px;"><span>// ✈️ Anmeldung mit Telegram</span><?php echo tgl_ready() ? '<span class="dot-ok">bereit</span>' : '<span class="dot-off">aus</span>'; ?></div>
-                <p class="muted small">Eingerichtet nur auf dem Server: Bot-Token als Geheimnis <code>GN_TELEGRAM_LOGIN_TOKEN</code> (<code>ghostnode secrets</code>), optional der Bot-Name <code>GN_TELEGRAM_LOGIN_BOT</code><?php echo tgl_bot_name() !== '' ? ' (@' . e(tgl_bot_name()) . ')' : ''; ?>. Leer = „Mit Telegram anmelden“ ist unsichtbar. Beim BotFather mit <code>/setdomain</code> genau diese Domain eintragen: <code style="user-select:all"><?php echo e((string)parse_url(tgl_origin(), PHP_URL_HOST)); ?></code>. Anmelden können sich nur verknüpfte Konten (bei offener Registrierung auch neue, wie bei Discord); Zwei-Faktor gilt weiter.</p>
+                <p class="muted small">Eingerichtet nur auf dem Server: Bot-Token als Geheimnis <code>GN_TELEGRAM_LOGIN_TOKEN</code> (<code>ghostnode secrets</code>), optional der Bot-Name <code>GN_TELEGRAM_LOGIN_BOT</code><?php echo tgl_bot_name() !== '' ? ' (@' . e(tgl_bot_name()) . ')' : ''; ?>. Leer = „Mit Telegram anmelden“ ist unsichtbar. Beim BotFather mit <code>/setdomain</code> genau diese Domain eintragen: <code style="user-select:all"><?php echo e((string)parse_url(tgl_origin(), PHP_URL_HOST)); ?></code>. Anmelden können sich nur verknüpfte Konten – über Telegram entstehen keine neuen Konten; Zwei-Faktor gilt weiter.</p>
                 <button class="btn btn-gold" style="margin-top: 10px;">Speichern</button>
             </form>
         </div>

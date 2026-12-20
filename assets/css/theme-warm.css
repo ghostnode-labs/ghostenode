@@ -223,6 +223,8 @@
 :root[data-site-theme="warm"] .dblog { background: rgba(250,249,245,0.53); border: 1px solid rgba(217,119,87,0.12); }
 :root[data-site-theme="warm"] .btn-discord { background: #5865f2; border-color: #5865f2; color: #141413; }
 :root[data-site-theme="warm"] .btn-discord:hover { background: #4752c4; border-color: #4752c4; color: #141413; }
+:root[data-site-theme="warm"] .btn-telegram { background: #d97757; border-color: #d97757; color: #141413; }
+:root[data-site-theme="warm"] .btn-telegram:hover { background: #d97757; border-color: #d97757; color: #141413; }
 :root[data-site-theme="warm"] .or-sep { color: var(--muted, #56544d); }
 :root[data-site-theme="warm"] .side { background: rgba(250,249,245,0.97); }
 :root[data-site-theme="warm"] .side .gna-sec { border-top: 1px solid rgba(217,119,87,0.22); }
@@ -937,6 +939,8 @@
 :root[data-site-theme="warm"] .gc-webprofile .me-row input[type=text], :root[data-site-theme="warm"] .gc-webprofile .me-row select { background: rgba(255,255,255,0.13); }
 :root[data-site-theme="warm"] .gc-webprofile .me-row textarea { background: rgba(255,255,255,0.13); }
 :root[data-site-theme="warm"] .gc-form select { background: rgba(255,255,255,0.13); }
+/* ---- ghostext.css ---- */
+:root[data-site-theme="warm"] .gx-if { background: #ffffff; }
 /* ---- ghostmovie.css ---- */
 :root[data-site-theme="warm"] .mv-poster, :root[data-site-theme="warm"] .mv-noimg { background: rgba(255,255,255,0.1); }
 :root[data-site-theme="warm"] .mv-tabs a[aria-current="page"] { background: rgba(217,119,87,0.12); }
