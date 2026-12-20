@@ -1,6 +1,6 @@
 # Entwurf für die Zusammenarbeit mit KI-Werkzeugen
 
-Dieser Vorschlag steht zur Abstimmung. Bis zur Freigabe gelten die bisherigen Projektregeln.
+Von der Besitzerin freigegeben am 20.12.2026 (Rollen und KI-Ausnahme stehen auch in CLAUDE.md).
 
 ## Wer übernimmt was?
 
