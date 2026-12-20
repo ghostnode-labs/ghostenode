@@ -431,10 +431,17 @@ function mxa_excluded(array $c): ?array {
     }
 }
 
-/** Darf die Besitzerin 🔞-Räume sehen? Nur sie, und nur wenn sie JETZT durchs Darkroom-Tor käme (dr_deny_reason). */
+/** Darf $u 🔞-Räume sehen/verwalten? Besitzerin oder RootAdmin (eigene 2FA-Sitzung, eigenes Verified 18+, kein Not-Aus) – nur, wenn JETZT durchs Darkroom-Tor (dr_deny_reason). */
 function mxa_adult_ok(?array $u): bool {
-    // bewusst nur die echte Besitzerin (NSFW-Trennung im Synapse-Admin; RootAdmin hier offen für die Besitzerin, Review 2026-12-19)
-    try { return mxa_is_owner($u) && dr_deny_reason($u) === ''; } catch (Throwable $e) { return false; }
+    // Besitzerin 2026-12-20: auch RootAdmin (eigene 2FA-Web-Sitzung) – aber nur mit EIGENEM gültigem Verified 18+ (automatisch oder manuell,
+    // v18_valid_uid) und ohne Not-Aus; für alle gilt zusätzlich das Darkroom-Tor (dr_deny_reason: Verified 18+, NSFW-Schalter, Panik, Wartung)
+    try {
+        if (dr_deny_reason($u) !== '') return false;
+        if (mxa_is_owner($u)) return true;
+        if (!mxa_is_root($u) || nx_panic_on()) return false;
+        require_once __DIR__ . '/age18acc.php';
+        return v18_valid_uid((int)$u['id']);
+    } catch (Throwable $e) { return false; }
 }
 
 // ---------------------------------------------------------------- Verbindung zu Synapse (nur 127.0.0.1, ohne Proxy)
