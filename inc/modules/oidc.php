@@ -143,6 +143,12 @@ function oidc_id_token(array $app, array $u, array $o, ?int $now = null): string
         $box = mcow_box((int)$u['id']);
         if ($box && (int)$box['state'] === 1) $c['email'] = (string)$box['address']; else unset($c['email']);
     }
+    // GhostSocials (R1a, Lead 2026-12-20): nie die private E-Mail – immer die interne Postfach-Adresse u<ID>@post.<domain> (Datensparsamkeit)
+    if (isset($c['email']) && (int)($app['user_id'] ?? -1) === 0 && ($gs = setting('ghostsozials_oidc_client', '')) !== '' && hash_equals($gs, (string)$app['client_id'])) {
+        require_once __DIR__ . '/inbox.php';
+        $c['email'] = inbox_address((int)$u['id']);
+        if ($c['email'] === '') unset($c['email']);
+    }
     $jwk = oidc_jwk();
     $head = oidc_b64u(json_encode(['alg' => 'RS256', 'typ' => 'JWT', 'kid' => $jwk['kid']]));
     $body = oidc_b64u(json_encode($c, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
