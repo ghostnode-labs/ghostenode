@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests: 🔞 Stufe „18++“ und Team-Tickets (inc/modules/adultpp.php, inc/admin/adultpp_tab.php, antrag.php, Geräte-Freigabe „pp_grant“).
@@ -74,15 +75,20 @@ $ok = ['note' => 'Persönlich bekannt, Gespräch am 18.12.', 'confirm' => '1', '
 
 // ---------- Vergabe: nur die Besitzerin ----------
 $ref0 = $ev('18++ vergeben abgelehnt');
-$_SESSION['sv_stepup'] = ['uid' => $A2, 'until' => time() + 300];
+test_2fa_session((int)($A2));
 t(throws(fn() => pp_grant($uA2, ['uid' => $U['p']] + $ok + ['password' => $PW]), '/Nur die Besitzerin/') && !pp_row($U['p']), 'weiterer Administrator (mit Passwort + 2FA) → abgelehnt');
-$_SESSION['sv_stepup'] = ['uid' => $S, 'until' => time() + 300];
-t(throws(fn() => pp_grant($uS, ['uid' => $U['p']] + $ok), '/Nur die Besitzerin/') && !pp_row($U['p']), 'RootAdmin → abgelehnt (kein 18+-Notzugang)');
-$_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300];
+test_2fa_session((int)($O));   // RootAdmin OHNE eigene Sitzung (wie Bot/API/Admin-App) – zählt nie wie die Besitzerin
+t(throws(fn() => pp_grant($uS, ['uid' => $U['p']] + $ok), '/Nur die Besitzerin/') && !pp_row($U['p']), 'RootAdmin ohne eigene 2FA-Sitzung (Bot/API/App) → abgelehnt');
+test_2fa_session((int)($S));
+acc18_apply($S, 30, 'Persönlich bekannt (Test)', 'Besitzerin (Test)');   // RootAdmin braucht für 18+-Verwaltung selbst Verified 18+ (Review 2026-12-19)
+t(pp_is_owner($uS) && adult_mod_ok($uS), '👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin (inkl. 🔞 18+-Moderator)');
+test_2fa_off();
+t(!pp_is_owner($uS), 'RootAdmin-Sitzung ohne 2FA-Anmeldung → nicht');
+test_2fa_session((int)($O));
 t(throws(fn() => pp_grant($uO + ['preview' => ['role' => 'Admin']], ['uid' => $U['p']] + $ok), '/Nur die Besitzerin/'), 'Besitzerin in „Ansicht als Rolle“ → abgelehnt');
 t(throws(fn() => pp_grant(null, ['uid' => $U['p']] + $ok), '/Nur die Besitzerin/'), 'ohne Anmeldung (Bot/API/CLI) → abgelehnt');
 t(throws(fn() => admin_pp_post('pp_grant', ['user' => '#' . $U['p']] + $ok, $uA2), '/Nur die Besitzerin/'), 'Zentrale-Aktion pp_grant als Admin → abgelehnt');
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 t($ev('18++ vergeben abgelehnt') - $ref0 === 5 && (int)$one($db, 'SELECT COUNT(*) FROM audit_log WHERE detail LIKE ?', ['%#' . $U['p'] . '%']) === 0, 'abgelehnte Versuche: 18+-Protokoll, altes audit_log ohne Ziel');
 t(!pp_tab_visible($uA2) && !pp_tab_visible($uS) && pp_tab_visible($uO), 'Reiter „🔞 18++“ nur für die Besitzerin');
 t(!array_filter(array_keys(ADM_ENDPOINTS), fn($k) => preg_match('/^pp_|18|adult|age/i', $k)), 'Admin-App: keine Route für 18++');
@@ -93,10 +99,10 @@ $uSys = $uA2; $uSys['permissions'][] = 'system.manage';
 t(throws(fn() => fg_request($uSys, 'pp_grant', 'u' . $U['p'] . ' 30 0123456789abcdef')) && throws(fn() => sv_request('pp_grant', 'u1 30 x', '', $uS), '/Unbekannter/'), 'pp_grant ist kein Server-Auftrag');
 
 // ---------- Besitzerin: Step-up und Pflichtfelder ----------
-t(throws(fn() => pp_grant($uO, ['uid' => $U['p']] + $ok), '/Passwort und 2FA/') && !pp_row($U['p']), 'Besitzerin ohne Passwort + 2FA → abgelehnt');
-t(throws(fn() => pp_grant($uO, ['uid' => $U['p'], 'password' => 'falsch', 'code' => totp_code($SECRET, intdiv(time(), 30))] + $ok)) && !sv_stepup_ok($uO) && !pp_row($U['p']), 'falsches Passwort → abgelehnt');
-auth_account_clear((string)$uO['username']); $db->exec('DELETE FROM login_attempts');
-foreach ([['note' => 'zu kurz'], ['note' => str_repeat('x', 301)], ['confirm' => ''], ['days' => ''], ['days' => '0'], ['days' => '91'], ['days' => 'abc'], ['note' => 'Bild data:image/png;base64,AAAA']] as $bad)
+test_2fa_session($O); test_2fa_off();
+t(throws(fn() => pp_grant($uO, ['uid' => $U['p']] + $ok), '/ohne zweiten Faktor/') && !pp_row($U['p']), 'Besitzerin ohne 2FA-Anmeldung → abgelehnt');
+test_2fa_session($O);
+foreach ([['note' => 'zu kurz'], ['note' => str_repeat('x', 301)], ['confirm' => ''], ['days' => ''], ['days' => '0'], ['days' => '184'], ['days' => 'abc'], ['note' => 'Bild data:image/png;base64,AAAA']] as $bad)
     t(throws(fn() => pp_grant($uO, ['uid' => $U['p']] + $bad + $ok)) && !pp_row($U['p']), 'Pflichtfelder: ' . mb_substr(json_encode($bad, JSON_UNESCAPED_UNICODE), 0, 40) . ' → abgelehnt');
 t(throws(fn() => pp_grant($uO, ['uid' => $U['q']] + $ok), '/Verified 18\+/') && !pp_row($U['q']), 'ohne gültiges Verified 18+ → abgelehnt');
 t(throws(fn() => pp_grant($uO, ['uid' => $O] + $ok), '/immer/'), 'an die Besitzerin selbst → nichts zu vergeben');
@@ -105,10 +111,10 @@ $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$U['x']]);
 t(throws(fn() => pp_grant($uO, ['uid' => $U['x']] + $ok), '/nicht aktiv/') && !pp_row($U['x']), 'inaktives Konto → abgelehnt');
 $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$U['x']]);
 
-$m = pp_grant($uO, ['uid' => $U['p'], 'password' => $PW, 'code' => totp_code($SECRET, intdiv(time(), 30) + 1)] + $ok);
+$m = pp_grant($uO, ['uid' => $U['p']] + $ok);   // 2026-12-19: keine Passwort-/Code-Felder mehr – die 2FA-Anmeldung genügt
 $r = pp_row($U['p']);
 t(strpos($m, '18++') !== false && sv_stepup_ok($uO) && $r && $r['status'] === 'aktiv' && (int)$r['valid_until'] >= time() + 30 * 86400 - 5 && (int)$r['valid_until'] <= time() + 30 * 86400 + 5
-    && strpos($r['granted_by'], 'Besitzerin') === 0 && $r['note'] === $ok['note'], 'Besitzerin mit Passwort + 2FA → 18++ vergeben (bis, von, Notiz)');
+    && strpos($r['granted_by'], 'Besitzerin') === 0 && $r['note'] === $ok['note'], 'Besitzerin mit 2FA-Anmeldung (ohne erneute Abfrage) → 18++ vergeben (bis, von, Notiz)');
 t($ev('18++ vergeben (Besitzerin)') === 1 && (int)$one($db, 'SELECT COUNT(*) FROM audit_log WHERE detail LIKE ?', ['%' . $ok['note'] . '%']) === 0, 'Vergabe nur im 18+-markierten Protokoll');
 t(adult_pp_deny_reason($u('p')) === '' && adult_pp_allowed($u('p')), 'Tor: 18++ + Verified 18+ + NSFW an → erlaubt');
 $nx->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$V['p']]);
@@ -168,7 +174,15 @@ $sign = function ($key, string $text) { openssl_sign($text, $s, $key, OPENSSL_AL
 [$kO, $pubO] = $mkkey(); [$kS, $pubS] = $mkkey();
 $devO = $pair(adm_issue(null, $O, ['kind' => 'phone']), $pubO); $devS = $pair(adm_issue(null, $S, ['kind' => 'phone']), $pubS);
 $status('an', [adm_key_fp($pubO), adm_key_fp($pubS)]);
+// 👑 Hauptregel 2026-12-19: RootAdmin (eigene 2FA-Sitzung) braucht keine Geräte-Freigabe – direkt eingetragen, protokolliert
+test_2fa_session($S);
+$m = pp_grant($uS, ['uid' => $U['t']] + $ok);
+t(pp_active($U['t']) && strpos((string)pp_row($U['t'])['granted_by'], 'RootAdmin') === 0 && $ev('18++ vergeben (Besitzerin)') >= 1, 'RootAdmin mit 2FA-Anmeldung: 18++ ohne Geräte-Freigabe vergeben, protokolliert');
+// Besitzerin, die NICHT auf der RootAdmin-Liste steht: Geräte-Freigabe bleibt
+file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . user_load($S)['username'] . "\n");
+test_2fa_session($O);
 $m = pp_grant($uO, ['uid' => $U['x']] + $ok);
+file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . user_load($O)['username'] . "\n" . user_load($S)['username'] . "\n");   // Admin-App-Geräte brauchen RootAdmin
 $row = $db->query("SELECT * FROM admin_approvals WHERE action = 'pp_grant' ORDER BY id DESC")->fetch(PDO::FETCH_ASSOC);
 t(strpos($m, 'Admin-App') !== false && $row && $row['status'] === 'offen' && (int)$row['self_req'] === 1 && !pp_row($U['x']) && $row['arg'] === pp_fg_arg($U['x'], 30, $ok['note']) && !glob(SV_DIR . '/requests/*.json'),
     'Freigabe-Geräte eingetragen → Anfrage „pp_grant“, noch NICHT eingetragen, kein Auftrag für den Root-Agent');
@@ -184,8 +198,10 @@ t($c === 400 && !pp_row($U['x']), 'veränderter Text → abgelehnt');
 $row2 = fg_row($row['rid']);
 t($c === 200 && pp_active($U['x']) && $row2['agent_state'] === 'angewendet' && $row2['extra'] === '' && $ev('18++ vergeben (Besitzerin, Geräte-Freigabe)') === 1, 'gültige Signatur vom Gerät der Besitzerin → eingetragen');
 $status('fehler', []);
+file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . user_load($S)['username'] . "\n");   // Besitzerin ohne RootAdmin-Status
 t(throws(fn() => pp_grant($uO, ['uid' => $U['r']] + $ok), '/fehlerhaft/') && !pp_active($U['r']), 'Liste der Freigabe-Geräte fehlerhaft → gesperrt');
 $status('aus', []);
+file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . user_load($O)['username'] . "\n" . user_load($S)['username'] . "\n");
 
 // ---------- Tickets / Antrag ----------
 set_setting('mail_domain', 'site.test');
@@ -207,9 +223,9 @@ t(throws(fn() => tt_admin_list($uA2, 'pp'), '/Besitzerin/') && throws(fn() => tt
 ob_start(); admin_pp_view($uA2); $hA = ob_get_clean(); ob_start(); admin_tt_view($uA2); $hT = ob_get_clean();
 t(strpos($hA . $hT, 'XYZ') === false && strpos($hA, 'pp_accept') === false, 'Ansicht als Admin: weder Antrag noch Formular (auch nicht unter Team-Tickets)');
 t(throws(fn() => pp_ticket_accept($uA2, (int)$tk['id'], $ok), '/Besitzerin/') && throws(fn() => tt_decide($uA2, (int)$tk['id'], 'abgelehnt'), '/Besitzerin/') && tt_get((int)$tk['id'])['status'] === 'offen', 'Admin kann 18++-Antrag weder annehmen noch ablehnen');
-unset($_SESSION['sv_stepup']);
-t(throws(fn() => pp_ticket_accept($uO, (int)$tk['id'], $ok), '/Passwort und 2FA/') && !pp_active($U['r']), 'Annehmen braucht Passwort + 2FA');
-$_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300];   // Passwort + 2FA frisch bestätigt (Prüfung selbst oben getestet)
+test_2fa_off();
+t(throws(fn() => pp_ticket_accept($uO, (int)$tk['id'], $ok), '/ohne zweiten Faktor/') && !pp_active($U['r']), 'Annehmen braucht eine 2FA-Anmeldung');
+test_2fa_session((int)($O));   // Passwort + 2FA frisch bestätigt (Prüfung selbst oben getestet)
 pp_ticket_accept($uO, (int)$tk['id'], $ok);
 t(pp_active($U['r']) && tt_get((int)$tk['id'])['status'] === 'angenommen' && (int)pp_row($U['r'])['ticket_id'] === (int)$tk['id'], 'Annehmen = Vergabe, Antrag „angenommen“');
 $inb = $db->prepare('SELECT subject, body_text FROM inbox_mail WHERE user_id = ? ORDER BY id DESC'); $inb->execute([$U['r']]); $im = $inb->fetch(PDO::FETCH_ASSOC); $inb->closeCursor();

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
@@ -76,10 +77,10 @@ t(str_contains($c, '🗄 Zusatzspeicher') && str_contains($c, 'u1-sub2@u1-sub2.y
 t(str_contains($c, 'nur RootAdmins'), '… mit Hinweis');
 admin_bk_post('bk_speicher', ['do' => 'test', 'otp' => '123456']);
 t(($reqs()[0]['action'] ?? '') === 'speicher_test' && ($reqs()[0]['otp'] ?? '') === '123456', 'normaler Admin: Test mit Server-Code an den Agent'); $clear();
-$_SESSION['sv_stepup'] = ['uid' => (int)$SYS, 'until' => time() + 300];
+test_2fa_session((int)((int)$SYS));
 t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien', 'otp' => '123456']), '/nur RootAdmins/') && throws(fn() => admin_bk_post('bk_speicher', ['do' => 'alle', 'confirm' => 'ALLE', 'otp' => '123456']), '/nur RootAdmins/')
   && throws(fn() => sv_request('speicher_bereich', 'fdroid aus', '123456'), '/nur RootAdmins/') && !$reqs(), 'normaler Admin: Bereiche umziehen nie (auch mit Code und Bestätigung)');
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 $login($DL);
 t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'test'])) && !$reqs(), 'nur backup.download: kein Auftrag');
 ob_start(); admin_bk_view(); $v = ob_get_clean();
@@ -96,8 +97,8 @@ t(str_contains($c, 'value="aus"') && str_contains($c, 'name="bereich" value="fdr
 t(str_contains($c, 'Alle Bereiche auslagern (1)') && str_contains($c, 'pattern="ALLE"') && str_contains($c, 'name="confirm"'), '„Alle Bereiche auslagern“ mit eingetipptem ALLE');
 t(!str_contains($c, 'name="otp"'), 'RootAdmin: kein Server-Code-Feld');
 t(str_contains($c, 'nicht</b> im täglichen Backup') && str_contains($c, '100,0 GB von 1.000,0 GB'), 'Hinweis Backup + Platz');
-t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien']), '/Passwort und 2FA/') && !$reqs(), 'RootAdmin ohne Passwort + 2FA: abgelehnt');
-$_SESSION['sv_stepup'] = ['uid' => (int)$OWN, 'until' => time() + 300];
+t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'RootAdmin ohne Passwort + 2FA: abgelehnt');
+test_2fa_session((int)((int)$OWN));
 admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'mastodon-medien']);
 t(($reqs()[0]['action'] ?? '') === 'speicher_bereich' && ($reqs()[0]['arg'] ?? '') === 'mastodon-medien an', 'RootAdmin: Auslagern → Auftrag „mastodon-medien an“'); $clear();
 admin_bk_post('bk_speicher', ['do' => 'aus', 'bereich' => 'fdroid']);

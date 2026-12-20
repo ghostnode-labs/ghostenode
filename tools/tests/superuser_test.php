@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
@@ -34,8 +35,8 @@ $clear = function () { foreach (glob(SV_DIR . '/requests/*.json') as $f) unlink(
 $status = fn(bool $otp) => file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => $otp, 'backup' => ['keep_days' => 14]]));
 $su = fn(array $names) => file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n" . implode("\n", $names) . "\n");
 $mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['SuT' . bin2hex(random_bytes(3))]); $id = (int)$db->lastInsertId(); foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
-$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; unset($_SESSION['sv_stepup']); return current_user(true); };
-$stepup = function (bool $on) { $u = current_user(); if ($on) $_SESSION['sv_stepup'] = ['uid' => (int)$u['id'], 'until' => time() + 300]; else unset($_SESSION['sv_stepup']); };
+$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; test_2fa_off(); return current_user(true); };
+$stepup = function (bool $on) { $u = current_user(); if ($on) test_2fa_session((int)$u['id']); else test_2fa_off(); };
 $tfa = fn(int $uid) => $db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$uid]);
 $pw = 'Test-Passwort-123!';
 $r6 = fn(string $p) => $p . bin2hex(random_bytes(3));
@@ -93,11 +94,12 @@ t(throws(fn() => sv_request('superuser_add', $b, '', user_load($A)), '/Admin-App
 $stepup(true);
 t(throws(fn() => sv_request('superuser_add', $b, '', user_load($A)), '/Admin-App/') && !$reqs(), 'Admin-App auch mit bestätigter Sitzung nie');
 // Besitzerin, 2026-12-13: RootAdmin haben immer alle Rechte (auch 🔞 Darkroom) → ernennen nur die Besitzerin (Weitergeben = Besitzerin-only)
-t(throws(fn() => sv_su_post('sv_su_add', ['name' => $b]), '/nur die Besitzerin/') && throws(fn() => sv_request('superuser_add', $b), '/nur die Besitzerin/')
-  && throws(fn() => admin_server_post('sv_do', ['do' => 'superuser_add', 'arg' => $b]), '/nur die Besitzerin/') && !$reqs(), 'RootAdmin (nicht Besitzerin): ernennen abgelehnt – auch über sv_request/„sv_do“');
-t(throws(fn() => sv_su_post('sv_su_add', ['name' => 'gibtsnicht' . $b]), '/nur die Besitzerin/'), 'RootAdmin (nicht Besitzerin): keine Auskunft über Konten');
+// 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung = keine Limits → ernennen wie die Besitzerin (über den Agent-Weg), protokolliert
+t(!throws(fn() => sv_su_post('sv_su_add', ['name' => $b])) && count($reqs()) === 1, 'RootAdmin (2FA-Anmeldung): ernennen geht (Auftrag für den Agent)');
+$clear();
+t(throws(fn() => sv_su_post('sv_su_add', ['name' => 'gibtsnicht' . $b]), '/gibt es nicht/') && !$reqs(), 'RootAdmin: unbekanntes Konto → abgelehnt');
 $login($OWN); $stepup(false);
-t(throws(fn() => sv_su_post('sv_su_add', ['name' => $b]), '/Passwort und 2FA/') && !$reqs(), 'Besitzerin: ernennen ohne Passwort/2FA abgelehnt');
+t(throws(fn() => sv_su_post('sv_su_add', ['name' => $b]), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'Besitzerin: ernennen ohne Passwort/2FA abgelehnt');
 $stepup(true);
 foreach ([[$no2fa, '/Zwei-Faktor/'], [$nosys, '/system\.manage/'], ['gibtsnicht' . $b, '/gibt es nicht/'], [$off, '/deaktiviert/'], [$ban, '/gebannt/'], [$a, '/schon RootAdmin/'],
           ['x;reboot', '/Ungültige Angabe/'], ['--force', '/Ungültige Angabe/'], ["ab\ncd", '/Ungültige Angabe/']] as [$name, $rx])
@@ -119,7 +121,7 @@ t((int)$q->fetchColumn() >= 9, "Ereignis-Log: Ablehnungen protokolliert ($engine
 $q = $db->prepare("SELECT level FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? AND detail = ?"); $q->execute([$own, 'superuser_add ' . $b]);
 t($q->fetchColumn() === 'security', "Audit: Server-Auftrag superuser_add als Sicherheits-Eintrag ($engine)");
 $q = $db->prepare("SELECT COUNT(*) FROM event_log WHERE action = 'RootAdmin: ernennen abgelehnt' AND actor = ? AND detail = 'nicht die Besitzerin'"); $q->execute([$a]);
-$okNo = (int)$q->fetchColumn() >= 2;
+$okNo = (int)$q->fetchColumn() >= 1;
 t($okNo, "Ereignis-Log: Ernennen durch Nicht-Besitzerin protokolliert ($engine)");
 
 // ---------- entfernen: nie den letzten, die Besitzerin nur sie selbst, sich selbst nur mit Bestätigung (alle RootAdmins)
@@ -155,8 +157,8 @@ $c = sv_su_card();
 t(str_contains($c, 'sv_reauth') && !str_contains($c, 'sv_su_add') && !str_contains($c, 'name="otp"'), 'RootAdmin ohne Bestätigung: erst Passwort + 2FA (kein Server-Code-Feld)');
 $stepup(true);
 $c = sv_su_card();
-t(!str_contains($c, 'value="sv_su_add"') && str_contains($c, 'Ernennen kann nur die Besitzerin') && substr_count($c, 'value="sv_su_del"') === 1 && str_contains($c, 'nur sie selbst') && str_contains($c, 'confirm_self') && !str_contains($c, 'name="otp"'),
-    'RootAdmin bestätigt: kein Ernennen (nur die Besitzerin), Entfernen (sich selbst mit Bestätigung, Besitzerin geschützt), kein Server-Code');
+t(str_contains($c, 'value="sv_su_add"') && substr_count($c, 'value="sv_su_del"') === 1 && str_contains($c, 'nur sie selbst') && str_contains($c, 'confirm_self') && !str_contains($c, 'name="otp"'),
+    'RootAdmin (2FA-Anmeldung): Ernennen (Hauptregel 2026-12-19), Entfernen (sich selbst mit Bestätigung, Besitzerin geschützt), kein Server-Code');
 $login($OWN); $stepup(true);
 $c = sv_su_card();
 t(str_contains($c, 'value="sv_su_add"') && substr_count($c, 'btn-gold') === 1 && substr_count($c, 'value="sv_su_del"') === 2 && !str_contains($c, 'name="otp"'), 'Besitzerin bestätigt: Ernennen (eine Hauptaktion) + Entfernen');

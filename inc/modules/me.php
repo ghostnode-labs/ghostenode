@@ -707,7 +707,7 @@ function me_age_card(int $uid, array $ag, string $tab): string {
     require_once APP_ROOT . '/inc/modules/age18acc.php';
     if ($acc = acc18_self_state($uid)) {   // 2026-12-18: Freigabe der Besitzerin am Konto (ohne Nexus) – hier wie normales Verified 18+, NSFW schaltet die Person selbst
         return '<form method="POST" class="me-card" id="age"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="age18_nsfw"><input type="hidden" name="on" value="' . ($acc['nsfw'] ? '0' : '1') . '">'
-            . '<h3>🔞 Altersfreigabe (Verified 18+)</h3><p><span class="ok">✔ Verified 18+</span> – gültig bis ' . e(date('d.m.Y', $acc['until'])) . ' · NSFW ' . ($acc['nsfw'] ? 'an' : 'aus') . '</p>'
+            . '<h3>🔞 Altersfreigabe (Verified 18+)</h3><p><span class="ok">✔ Verified 18+</span> – ' . (!empty($acc['owner']) ? 'Besitzerin, ohne Ablauf' : 'gültig bis ' . e(date('d.m.Y', $acc['until']))) . ' · NSFW ' . ($acc['nsfw'] ? 'an' : 'aus') . '</p>'
             . '<p class="muted">18+-Inhalte der Webseite siehst du nur, wenn NSFW an ist. Not-Aus schaltet alles ab.</p>'
             . '<div class="me-age-acts"><button class="btn' . ($acc['nsfw'] ? '' : ' btn-gold') . ' me-age-btn">' . ($acc['nsfw'] ? 'NSFW ausschalten' : 'NSFW einschalten') . '</button></div></form>';
     }

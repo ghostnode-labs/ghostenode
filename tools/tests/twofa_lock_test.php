@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die 🔒 Sperre nach Leerlauf (inc/core/twofa_lock.php, sperre.php, assets/js/lock.js; Besitzerin 2026-12-13 „Nach 60 Min Sperre,
@@ -114,14 +115,14 @@ t(!twofa_lock_eval($mO)['locked'] && twofa_pk_gate_ok($mO), 'Passkey mit UV: ent
 set_setting('twofa_owner_passkey', '');
 
 // ---------- 4. Bereich ändern: nur Besitzerin, Senken mit Geräte-Freigabe
-$mO = $login($OWN, ['password', 'totp']); $_SESSION['sv_stepup'] = ['uid' => $OWN, 'until' => time() + 300];
+$mO = $login($OWN, ['password', 'totp']); test_2fa_session((int)($OWN));
 twofa_request($mO, 'sperre seite');
 t(twofa_lock_site(), 'Besitzerin: Sperre für die ganze Seite (Schutz steigt → sofort)');
 file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'approvers' => ['state' => 'an', 'count' => 1, 'fps' => [str_repeat('a', 64)]]]));
 $r = twofa_request($mO, 'sperre zentrale');
 t(twofa_lock_site() && str_contains($r, 'Admin-App'), '… zurück auf „nur Zentrale“ (Schutz sinkt): nur über Geräte-Freigabe');
 @unlink(SV_DIR . '/status.json');
-$mA = $login($A, ['password']); $_SESSION['sv_stepup'] = ['uid' => $A, 'until' => time() + 300];
+$mA = $login($A, ['password']); test_2fa_session((int)($A));
 t(throws(fn() => twofa_request($mA, 'sperre zentrale'), '/nur die Besitzerin/'), 'Admin: kann den Bereich nicht ändern');
 set_setting('twofa_lock_site', '');
 

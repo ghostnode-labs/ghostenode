@@ -63,7 +63,7 @@ t($rc === 0 && !$isSa($ANNA) && (int)$one("SELECT COUNT(*) FROM audit_log WHERE 
 
 // ---------- Kontext „terminal“: nur im CLI, nie über App/API/Web; Zentrale weiter nur mit frischer Bestätigung
 t(roles_ctx_terminal(['via' => 'terminal']) && !roles_ctx_terminal(['via' => 'web', 'stepup' => true]) && !roles_ctx_terminal([]), 'roles_ctx_terminal: nur via „terminal“ (und nur im PHP-CLI)');
-t(throws(fn() => roles_assign(user_load($O), $ANNA, (int)$S['id'], ['via' => 'web']), '/Passwort und 2FA/') && !$isSa($ANNA), 'Zentrale ohne frische Bestätigung → verweigert');
+t(throws(fn() => roles_assign(user_load($O), $ANNA, (int)$S['id'], ['via' => 'web']), '/2FA/') && !$isSa($ANNA), 'Zentrale ohne 2FA-Anmeldung → verweigert');
 t(throws(fn() => roles_assign(user_load($O), $ANNA, (int)$S['id'], ['via' => 'api', 'stepup' => true]), '/nie über/') && !$isSa($ANNA), 'API/App/Bot → verweigert');
 t(throws(fn() => roles_assign(user_load($ANNA), $NORM, (int)$S['id'], ['via' => 'terminal']), '/nur die Besitzerin/') && !$isSa($NORM), 'auch „terminal“: nur im Namen der Besitzerin (andere Handelnde → verweigert)');
 $src = (string)file_get_contents($root . '/inc/core/roles.php');

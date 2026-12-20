@@ -115,7 +115,7 @@ const NX_AGE_OWNER_ONLY = 'Nur die Besitzerin kann 18+ manuell vergeben; alle an
 function nx_age_is_owner(?array $me): bool {
     if (!$me || !empty($me['preview']) || empty($me['id']) || empty($me['active'])) return false;
     $o = auth_account();
-    return $o !== null && (int)$o['id'] > 0 && (int)$o['id'] === (int)$me['id'];
+    return $o !== null && (int)$o['id'] > 0 && (int)$o['id'] === (int)$me['id'] || (function_exists('roles_root_session') && roles_root_session($me));   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
 }
 /** abgelehnter Versuch → Sicherheits-Audit + Ereignis-/Audit-Log + Nexus-Protokoll, danach Fehler */
 function nx_age_refuse(?array $me, string $target, string $why): void {
@@ -145,11 +145,12 @@ function admin_nexus_age_grant(?array $me, array $in): string {
         $acc = nx_account($id);
         if (!$acc) throw new NxError('Zu dieser VRChat-ID gibt es noch kein Nexus-Konto – die Person muss VRC Nexus einmal mit ihrem Konto verbinden.');
         if (!empty($acc['banned'])) throw new NxError('Das Konto ist gesperrt.');
+        if ($me && !roles_is_real_owner($me) && in_array((int)$me['id'], vrc_users_for($id), true)) { nx_age_refuse($me, $id, 'eigenes Konto'); throw new NxError('Verified 18+ vergibt man nie sich selbst.'); }   // nie für das eigene Konto (Review 2026-12-19: RootAdmin vergibt Alter nie sich selbst – Vier-Augen, harte Grenze)
         if (($acc['age_src'] ?? '') === 'web' && nx_verified18($acc)) throw new NxError('Diese Person ist schon über VRChat bestätigt – eine manuelle Freigabe ist nicht nötig.');
     } catch (NxError $e) { throw new InvalidArgumentException($e->getMessage()); }
     try { adult_stepup_require($me, $in, 'eine manuelle 18+-Freigabe'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }   // EINE Step-up-Prüfung (age18acc.php)
-    $by = 'Besitzerin (' . user_label($me) . ')';
-    $ap = fg_approvers();
+    $by = (roles_is_real_owner($me) ? 'Besitzerin' : 'RootAdmin') . ' (' . user_label($me) . ')';
+    $ap = fg_approvers_for($me);   // 👑 RootAdmin-Sitzung: ohne Geräte-Freigabe (Hauptregel 2026-12-19)
     if ($ap['state'] === 'fehler') {
         nx_age_refuse($me, $id, 'Liste der Freigabe-Geräte auf dem Server fehlerhaft');
         throw new InvalidArgumentException('Die Liste der Freigabe-Geräte auf dem Server ist fehlerhaft (' . ($ap['error'] ?: 'unbekannt') . ') – manuelle 18+-Freigaben sind gesperrt, bis root sie repariert.');
@@ -186,10 +187,7 @@ function admin_nexus_vrc_unlink(?array $me, array $in): string {
     }
     $users = vrc_users_for($vid);
     if (count($users) < 2 || !in_array($uid, $users, true)) throw new InvalidArgumentException('Diese VRChat-ID ist (nicht mehr) doppelt verbunden – nichts zu tun.');
-    if (!sv_stepup_ok($me)) {
-        if ((string)($in['password'] ?? '') === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen – nötig zum Lösen einer VRChat-Verbindung.');
-        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));   // wirft bei Fehler (protokolliert, bremst)
-    }
+    if (!sv_stepup_ok($me)) throw new InvalidArgumentException(twofa_admin_reason($me));   // 🔐 2026-12-19: 2FA-Anmeldung statt erneuter Abfrage
     $u = user_load($uid);
     // nur genau diese Verbindung (Konto + VRChat-ID); die VRChat-Sitzung selbst bleibt bei VRChat unberührt
     $del = vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ? AND LOWER(vrc_id) = ?');

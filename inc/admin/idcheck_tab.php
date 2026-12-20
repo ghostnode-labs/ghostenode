@@ -4,7 +4,7 @@
  * Zentrale → 🥽 Nexus & Apps → „🪪 Ausweis-Prüfung“ – NUR die Besitzerin (nx_age_is_owner: nie weitere Admins, RootAdmin, „Ansicht
  * als Rolle“, Admin-App, Bot oder API; der Bereich ist für alle anderen unsichtbar, die Aktionen lehnen zusätzlich ab und protokollieren).
  * Liste offener Anfragen (Konto, Datum, Restzeit) · Ansehen erst nach frischem Step-up (Passwort + 2FA, 5 Minuten) über einen
- * Einmal-Link · ✅ bestätigen (bestehender manueller Weg, höchstens 90 Tage) / ❌ ablehnen mit Grund → Bild sofort gelöscht.
+ * Einmal-Link · ✅ bestätigen (bestehender manueller Weg, höchstens NX_MANUAL_MAX_DAYS = 183 Tage) / ❌ ablehnen mit Grund → Bild sofort gelöscht.
  * 🎥 Video-Hilfe (inc/modules/videocheck.php): Ergebnis-Karte mit Ampel und Klartext neben der Kopie, Einzelbilder als Übersichtsbild über
  * einen eigenen Einmal-Link (gleiche Regeln), „Jetzt auswerten“ – nur eine Hilfe, bestätigt wird weiter über den bestehenden Weg.
  * 🎥 Das Video ist PFLICHT (Besitzerin 2026-12-13): ohne Auswerte-Dienst ist der Ausweis-Weg geschlossen. „👁 Formular-Vorschau“ öffnet
@@ -88,9 +88,9 @@ function admin_idc_view(?array $me = null): void {
     // ---- Bestätigung
     echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔐 Bestätigung</span><span class="muted small">nur Besitzerin</span></div>';
     echo '<p class="small"><a class="btn btn-sm" href="alter18.php?vorschau=1">👁 Formular-Vorschau</a> <span class="muted">so sieht alter18.php für Personen aus – Hochladen und Video-Senden sind dort abgeschaltet.</span></p>';
-    if ($ok) echo '<p class="small">✓ Bestätigt – gilt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) . ' Uhr. Danach erneut mit Passwort + 2FA bestätigen.</p>';
-    else echo '<p class="small">Ausweis-Kopien siehst du erst nach einer frischen Bestätigung mit Passwort + 2FA (gilt 5 Minuten). Jeder Abruf steht im Protokoll.</p>'
-        . idc_h_form('idc_stepup', '<div class="idc-row">' . sv_stepup_fields($me) . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></div>');
+    if ($ok) echo '<p class="small">✓ Anmeldung mit 2FA – keine erneute Abfrage.</p>';
+    else echo '<p class="small">Ausweis-Kopien siehst du nur aus einer Anmeldung mit 2FA. Jeder Abruf steht im Protokoll.</p>'
+        . idc_h_form('idc_stepup', '<div class="idc-row">' . sv_stepup_fields($me) . '</div>');
     echo '<p class="muted small">Sichtprüfung einer Ausweis-Kopie ist <b>kein</b> von der KJM bewertetes Altersverifikationssystem – sie ist deine persönliche Prüfung (Rückfall-Weg). '
         . 'Keine automatische Freigabe, keine Weitergabe. Freigabe höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage.</p>';
     if ($vcOn) {
@@ -119,7 +119,7 @@ function admin_idc_view(?array $me = null): void {
             . '</div>';
         if ($hasVc) admin_idc_vc_card($me, $sel, $vrow);
         if (!$fileOk) { echo '</div>'; return; }
-        $days = ''; foreach ([90, 60, 30, 14, 7] as $d) $days .= '<option value="' . $d . '"' . ($d === NX_MANUAL_MAX_DAYS ? ' selected' : '') . '>' . $d . ' Tage</option>';
+        $days = ''; foreach ([183, 90, 60, 30, 14, 7] as $d) $days .= '<option value="' . $d . '"' . ($d === NX_MANUAL_MAX_DAYS ? ' selected' : '') . '>' . $d . ' Tage</option>';
         echo '<div class="panel sz-m"><div class="panel-title"><span>// ✅ 18+ bestätigen</span></div>'
             . idc_h_form('idc_approve', '<input type="hidden" name="rid" value="' . e($sel) . '">'
                 . '<label class="idc-chk"><input type="checkbox" name="confirm" value="1" required> Ich habe das Geburtsdatum selbst geprüft: Die Person ist mindestens 18 Jahre alt, der Ausweis ist gültig, das Foto passt zum Konto (soweit erkennbar).</label>'

@@ -96,7 +96,73 @@ function nsfw_user_blacklist(): array {
 }
 
 function nsfw_blacklist(): array {
-    return array_values(array_unique(array_merge(NSFW_FORCED_BLACKLIST, nsfw_user_blacklist())));
+    return array_values(array_unique(array_merge(NSFW_FORCED_BLACKLIST, nsfw_user_blacklist_active())));
+}
+
+/**
+ * Besitzerin (2026-12-20): in IHRER Medien-Ansicht (NSFW-Modus) entfallen die Inhaltsfilter – die Blacklist der Galerie (Standard-Ausschlüsse)
+ * und die Unschärfe-Vorgabe. Gesetzt NUR von medien_nsfw_api()/medien_nsfw_page() für diese eine Anfrage, wenn medien_gate() „free“ ergibt
+ * (echtes Konto der Besitzerin, nie „Ansicht als Rolle“, nie RootAdmin allein, nie Bot/API/App-Token – die laufen nie durch diese Funktionen;
+ * 18+-Tor, NSFW-Schalter und Not-Aus gelten weiter). Nie beim Posten nach Discord.
+ * Der Minderjährigenschutz bleibt IMMER: NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, Teilwort-Liste (NSFW_MINOR_INFIX / STRIP_BLOCK_INFIX),
+ * die japanische Pixiv-Liste und alle Einträge der Galerie-Blacklist, die selbst Minderjährige betreffen (nsfw_minor_term).
+ */
+function nsfw_owner_unfiltered(): bool { return !empty($GLOBALS['__nsfw_owner_free']); }
+
+/** eindeutige Begriffe für Minderjährige, die auch als Wortteil zählen – mindestens STRIP_BLOCK_INFIX (strip.php; Test prüft die Teilmenge) */
+const NSFW_MINOR_INFIX = ['loli', 'shota', 'jailbait', 'underage', 'preteen', 'toddler', 'schoolgirl'];
+
+/**
+ * zusätzliche Wörter/Wortfolgen, die auf Minderjährige hindeuten, aber NICHT in der festen Liste stehen (dort würden sie bei allen die Suche
+ * sperren). Hier zählen sie nur dafür, dass ein solcher Eintrag der Galerie-Blacklist auch in der Ansicht der Besitzerin bleibt – im Zweifel bleibt er.
+ */
+const NSFW_MINOR_WORDS = ['minor', 'minors', 'cubs', 'kiddie', 'kiddies', 'kiddo', 'kiddos', 'babies', 'infants', 'toddlers', 'childs', 'childlike', 'child_like',
+                          'teenage', 'teenaged', 'teenagers', 'tween', 'tweens', 'preteens', 'adolescent', 'adolescents', 'adolescence', 'juvenile', 'juveniles',
+                          'pubescent', 'prepubescent', 'youth', 'youngster', 'youngsters', 'younger', 'under_age', 'u18', 'u_18', 'pedo', 'pedos', 'pedophile',
+                          'pedophilia', 'paedo', 'paedophile', 'paedophilia', 'kindergarten', 'schoolboy', 'schoolboys', 'grade_school', 'primary_school',
+                          'high_school', 'highschool', 'junior_high', 'little_girl', 'little_girls', 'little_boy', 'little_boys', 'small_girl', 'small_boy',
+                          'ageplay', 'age_play', 'randoseru', 'kodomo', 'jk', 'js', 'jc'];
+/** Wortteile (nach NFKC, klein, auch nach Ziffern-Ersatz „l0li“ → „loli“): NSFW_MINOR_INFIX plus eindeutige weitere Stämme */
+const NSFW_MINOR_INFIX_MORE = ['pedophil', 'paedophil', 'prepubescen', 'kindergarten', 'shotacon', 'lolicon', 'toddlercon'];
+
+/**
+ * true = der Eintrag (Tag/Wort) betrifft Minderjährige. Geprüft nach NFKC (Vollbreite) und klein, dazu in einer Variante mit Ziffern-/Zeichen-Ersatz
+ * („l0li“, „sh0ta“, „1oli“): Wort bzw. Wortfolge (auch mitten im Tag: „cute_little_girl“) aus fester Liste, harter Liste oder NSFW_MINOR_WORDS,
+ * auch in Mehrzahl („cubs“, „babies“); eindeutige Stämme als Wortteil („lolis“, „#TeenLoli“); japanische Begriffe der Pixiv-Liste als Teilwort.
+ * Solche Einträge bleiben in der Ansicht der Besitzerin immer gesperrt – im Zweifel bleibt ein Eintrag (Fehlalarm kostet nur einen Filter).
+ */
+function nsfw_minor_term(string $t): bool {
+    if (class_exists('Normalizer')) { $n = Normalizer::normalize($t, Normalizer::FORM_KC); if (is_string($n)) $t = $n; }
+    $t = mb_strtolower($t);
+    require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA
+    foreach (NSFW_PIXIV_BLOCK_JA as $b) if (!preg_match('/^[a-z]+$/', $b) && mb_strpos($t, $b) !== false) return true;
+    $all = array_values(array_unique(array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, NSFW_MINOR_WORDS)));
+    $infix = array_merge(NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE);
+    $leet = ['0' => 'o', '1' => 'l', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '!' => 'i'];
+    foreach (array_unique([$t, strtr($t, $leet), strtr($t, ['1' => 'i'] + $leet)]) as $v) {
+        $words = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $v) ?: [], 'strlen'));
+        if (!$words) continue;
+        $joined = '_' . implode('_', $words) . '_';
+        foreach ($all as $b) {
+            $bw = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $b) ?: [], 'strlen'));
+            if ($bw && str_contains($joined, '_' . implode('_', $bw) . '_')) return true;
+        }
+        foreach ($words as $w) {
+            $stems = [$w];
+            if (strlen($w) > 3 && substr($w, -3) === 'ies') $stems[] = substr($w, 0, -3) . 'y';
+            if (strlen($w) > 2 && substr($w, -2) === 'es') $stems[] = substr($w, 0, -2);
+            if (strlen($w) > 1 && substr($w, -1) === 's') $stems[] = substr($w, 0, -1);
+            foreach ($stems as $st) if (in_array($st, $all, true)) return true;
+            foreach ($infix as $b) if (str_contains($w, $b)) return true;
+        }
+    }
+    return false;
+}
+
+/** wirksame Blacklist der Galerie: sonst vollständig; für die Besitzerin ohne Filter nur die Einträge, die Minderjährige betreffen */
+function nsfw_user_blacklist_active(): array {
+    $l = nsfw_user_blacklist();
+    return nsfw_owner_unfiltered() ? array_values(array_filter($l, 'nsfw_minor_term')) : $l;
 }
 
 function nsfw_norm_tag(string $t): string {

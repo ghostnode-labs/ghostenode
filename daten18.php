@@ -12,6 +12,7 @@ require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/adult94.php';
 require_once __DIR__ . '/inc/modules/botsso.php';
+require_once __DIR__ . '/inc/modules/auszeit18.php';   // 18+-Auszeit: Einstellung hier; gesperrt → Startseite (az18_enforce, außer Ein-Klick-Privat)
 
 $me = current_user();
 if (!$me) { header('Location: admin.php?next=daten18.php'); exit; }
@@ -21,6 +22,11 @@ $va = vrc_account($uid);
 $vid = strtolower((string)($va['vrc_id'] ?? ''));
 if (!nx_uid_ok($vid)) $vid = '';
 $msg = ''; $bad = false;
+/** 18+-Protokoll: Details nur ins 18+-Protokoll (log_record_nsfw) – im allgemeinen Audit steht nur „🔞 ***“ */
+function d18_log(string $action, array $me, string $detail = '', string $level = 'info'): void {
+    try { require_once __DIR__ . '/inc/core/logs.php'; log_record_nsfw('18+: ' . $action, ['actor_id' => (int)$me['id'], 'actor' => (string)($me['username'] ?? ''), 'detail' => $detail, 'level' => $level]); }
+    catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+}
 header('Referrer-Policy: same-origin');
 header('Cache-Control: no-store');
 
@@ -31,11 +37,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (in_array($act, [A94_PRIVATE_ON_ACT, 'private_off'], true)) {
             if ($vid === '') throw new NxError('Erst ein VRChat-Konto verbinden.');
             a94_private_set($vid, $act === A94_PRIVATE_ON_ACT, 'web');
-            audit('18+: Ein-Klick-Privat ' . ($act === A94_PRIVATE_ON_ACT ? 'an' : 'aus'));
+            d18_log('Ein-Klick-Privat ' . ($act === A94_PRIVATE_ON_ACT ? 'an' : 'aus'), $me);
             $msg = $act === A94_PRIVATE_ON_ACT ? '🕶 Privat ist an – 18+ ist auf der Webseite aus, deine Apps übernehmen es in wenigen Minuten.' : 'Privat auf der Webseite beendet (deine Geräte beendest du je Gerät).';
+        } elseif ($act === 'az18_set') {
+            try { $m = az18_set($me, (string)($_POST['az18_min'] ?? ''), !empty($_POST['az18_ok'])); }
+            catch (InvalidArgumentException $e) { throw new NxError($e->getMessage()); }
+            $msg = $m === 0 ? '⏱ 18+-Auszeit ist aus – du bist selbst verantwortlich, wer an deinen PC geht.' : '⏱ 18+-Auszeit: Sperre nach ' . $m . ' Minuten ohne Aktivität.';
         } elseif ($act === 'export') {
             $bin = a94_seal(a94_collect($uid, $vid), (string)($_POST['pass'] ?? ''));
-            audit('18+: Daten exportiert');
+            d18_log('Daten exportiert', $me);
             header('Content-Type: application/octet-stream');
             header('Content-Disposition: attachment; filename="ghostnode-18plus-' . date('Y-m-d') . '.gn18"');
             header('Content-Length: ' . strlen($bin));
@@ -44,11 +54,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($act === 'delete') {
             if (empty($_POST['sure']) || mb_strtoupper(trim((string)($_POST['confirm'] ?? ''))) !== 'LÖSCHEN') throw new NxError('Zum Löschen den Haken setzen und „LÖSCHEN“ eintippen.');
             $n = a94_delete($uid, $vid, 'web');
-            audit('18+: alle 18+-Daten gelöscht', implode(', ', array_keys($n)));
+            d18_log('alle 18+-Daten gelöscht', $me, implode(', ', array_keys($n)), 'warn');
             $msg = '🗑 Gelöscht: ' . (array_sum($n) ?: 0) . ' Einträge. NSFW ist aus. Deinen Altersstatus verwaltest du auf „Mein Bereich“.';
         } else throw new NxError('Unbekannte Aktion.');
     } catch (NxError $e) { $msg = '⚠ ' . $e->getMessage(); $bad = true; }
 }
+if (az18_blocked($uid)) { header('Location: index.php', true, 303); exit; }   // nach Ein-Klick-Privat während der Auszeit: nichts von hier zeigen
 $priv = $vid !== '' && a94_private($vid);
 $counts = a94_counts($uid, $vid);
 $v18 = botsso_verified18($me);
@@ -71,6 +82,7 @@ body.a94{padding:0;display:block}
 .a94-muted{color:var(--text-muted);font-size:.85rem;line-height:1.5}
 .a94-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .a94-row input[type=password],.a94-row input[type=text]{flex:1;min-width:0;min-height:36px;box-sizing:border-box}
+.a94-row select{min-height:36px;min-width:0}
 @media (max-width:519px){.a94-row input[type=password],.a94-row input[type=text]{flex-basis:100%}}
 .a94-msg{padding:10px 14px;border-left:3px solid var(--accent-gold);background:rgba(243,194,98,.08);margin:0;overflow-wrap:anywhere}
 .a94-msg.bad{border-left-color:#ff5c5c}
@@ -78,7 +90,7 @@ body.a94{padding:0;display:block}
 .a94-check{display:flex;gap:8px;align-items:flex-start;font-size:.9rem;min-height:28px;margin-top:8px}
 .a94-check input{margin-top:3px;min-width:18px;min-height:18px}
 .a94-card a{color:var(--accent-cyan)}
-.a94-card a:focus-visible,.a94-card button:focus-visible,.a94-card input:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
+.a94-card a:focus-visible,.a94-card button:focus-visible,.a94-card input:focus-visible,.a94-card select:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
 </style></head><body class="a94">
 <main class="wrapper a94-wrap" id="main">
 <div class="a94-grid nx-masonry">
@@ -98,6 +110,7 @@ body.a94{padding:0;display:block}
         <?php else: ?><input type="hidden" name="action" value="a94_private_on"><button class="btn btn-gold"<?php echo $vid === '' ? ' disabled' : ''; ?>>🕶 Jetzt privat</button><?php endif; ?>
     </form>
 </section>
+<?php echo az18_settings_card($me); ?>
 <section class="a94-card sz-m">
     <h2>📊 Was die Webseite zu dir hat</h2>
     <?php if ($counts): ?><ul class="a94-list"><?php

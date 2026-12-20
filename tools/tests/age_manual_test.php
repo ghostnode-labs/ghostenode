@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die manuelle „Verified 18+“-Freigabe der Besitzerin (Entscheidung 2026-12-05):
@@ -76,15 +77,14 @@ t(nx_verified18($base + ['age_src' => 'web']), 'Weg „web“ unverändert');
 
 // ---------- Nicht-Besitzerin: abgelehnt + protokolliert ----------
 $ref0 = $audits('Nexus: 18+ manuell vergeben abgelehnt');
-$_SESSION['sv_stepup'] = ['uid' => $A2, 'until' => time() + 300];
+test_2fa_session((int)($A2));
 t(throws(fn() => admin_nexus_age_grant($uA2, ['vrc_id' => $V['ann']] + $ok + ['password' => $PW]), '/Nur die Besitzerin/') && !nx_verified18($acc('ann')), 'weiterer Administrator (mit Passwort + 2FA) → abgelehnt');
-$_SESSION['sv_stepup'] = ['uid' => $S, 'until' => time() + 300];
-t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['ann']] + $ok), '/Nur die Besitzerin/') && !nx_verified18($acc('ann')), 'RootAdmin (nicht Besitzerin) → abgelehnt');
-$_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300];
+unset($_SESSION['auth']); current_user(true);   // keine Sitzung (wie Bot/API/Admin-App)
+t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['ann']] + $ok), '/Nur die Besitzerin/') && !nx_verified18($acc('ann')), 'RootAdmin ohne eigene 2FA-Sitzung (Bot/API/App) → abgelehnt');
 t(throws(fn() => admin_nexus_age_grant($uO + ['preview' => ['role' => 'Admin']], ['vrc_id' => $V['ann']] + $ok), '/Nur die Besitzerin/'), 'Besitzerin in „Ansicht als Rolle“ → abgelehnt');
 t(throws(fn() => admin_nexus_age_grant(null, ['vrc_id' => $V['ann']] + $ok), '/Nur die Besitzerin/'), 'ohne Anmeldung (CLI/Bot) → abgelehnt');
 t(throws(fn() => admin_nexus_post('nx_age_grant', ['vrc_id' => $V['ann']] + $ok), '/Nur die Besitzerin/'), 'admin_nexus_post ohne angemeldete Besitzerin → abgelehnt');
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 t($audits('Nexus: 18+ manuell vergeben abgelehnt') - $ref0 === 5 && $nwlogs('Admin: Verified 18+ manuell vergeben abgelehnt', $V['ann']) === 5
     && (int)$one($db, "SELECT COUNT(*) FROM admin_audit WHERE action = 'Nexus: 18+ manuell vergeben abgelehnt'") >= 1, 'abgelehnte Versuche: Sicherheits-Audit + Nexus-Protokoll + Audit-Log');
 t(!nx_verified18($acc('ann')) && (string)$acc('ann')['age_src'] === '', 'nichts eingetragen');
@@ -98,20 +98,19 @@ $uSys = $uA2; $uSys['permissions'][] = 'system.manage';
 t(throws(fn() => fg_request($uSys, 'age_grant', $V['ann'] . ' 30 0123456789abcdef')) && throws(fn() => sv_request('age_grant', $V['ann'] . ' 30 x', '', $uS), '/Unbekannter/'), 'age_grant ist kein Server-Auftrag (fg_request / sv_request lehnen ab)');
 
 // ---------- Besitzerin: Passwort + 2FA, Pflichtfelder ----------
-unset($_SESSION['sv_stepup']);
-t(throws(fn() => admin_nexus_age_grant($uO, ['vrc_id' => $V['ann']] + $ok), '/Passwort und 2FA/') && !nx_verified18($acc('ann')), 'Besitzerin ohne Passwort + 2FA → abgelehnt');
-t(throws(fn() => admin_nexus_age_grant($uO, ['vrc_id' => $V['ann'], 'password' => 'falsch', 'code' => $stepup()] + $ok), '/falsch/') && !sv_stepup_ok($uO), 'falsches Passwort → abgelehnt, keine Bestätigung');
-auth_account_clear((string)$uO['username']); $db->exec('DELETE FROM login_attempts');
-foreach ([['note' => 'zu kurz'], ['note' => str_repeat('x', 301)], ['confirm' => ''], ['days' => '91'], ['days' => '0'], ['days' => 'abc'], ['days' => '12.5'], ['note' => 'Bild data:image/png;base64,AAAA']] as $bad)
+test_2fa_session($O); test_2fa_off();
+t(throws(fn() => admin_nexus_age_grant($uO, ['vrc_id' => $V['ann']] + $ok), '/ohne zweiten Faktor/') && !nx_verified18($acc('ann')), 'Besitzerin ohne 2FA-Anmeldung → abgelehnt');
+test_2fa_session($O);
+foreach ([['note' => 'zu kurz'], ['note' => str_repeat('x', 301)], ['confirm' => ''], ['days' => '184'], ['days' => '0'], ['days' => 'abc'], ['days' => '12.5'], ['note' => 'Bild data:image/png;base64,AAAA']] as $bad)
     t(throws(fn() => admin_nexus_age_grant($uO, ['vrc_id' => $V['ann']] + $bad + $ok)) && !nx_verified18($acc('ann')), 'Pflichtfelder: ' . mb_substr(json_encode($bad, JSON_UNESCAPED_UNICODE), 0, 50) . ' → abgelehnt');
 t(throws(fn() => admin_nexus_age_grant($uO, ['vrc_id' => 'usr_kaputt'] + $ok), '/Ungültige/'), 'ungültige VRChat-ID → abgelehnt');
 t(throws(fn() => admin_nexus_age_grant($uO, ['vrc_id' => $vid('f')] + $ok), '/kein Nexus-Konto/'), 'ohne Nexus-Konto → abgelehnt');
 t(throws(fn() => admin_nexus_age_grant($uO, ['vrc_id' => $V['ban']] + $ok), '/gesperrt/') && !nx_verified18($acc('ban')), 'gesperrtes Konto → abgelehnt');
 t(throws(fn() => admin_nexus_age_grant($uO, ['vrc_id' => $V['web']] + $ok), '/schon über VRChat/') && $acc('web')['age_src'] === 'web', 'schon über VRChat bestätigt → keine manuelle Freigabe');
 
-$m = admin_nexus_age_grant($uO, ['vrc_id' => strtoupper($V['ann']), 'password' => $PW, 'code' => totp_code($SECRET, intdiv(time(), 30) + 1)] + $ok);   // nächster Zeitschritt: der vorige ist verbraucht
+$m = admin_nexus_age_grant($uO, ['vrc_id' => strtoupper($V['ann'])] + $ok);   // 2026-12-19: keine Passwort-/Code-Felder mehr
 $a = $acc('ann');
-t(strpos($m, 'manuell freigegeben bis') !== false && sv_stepup_ok($uO), 'Besitzerin mit Passwort + 2FA → freigegeben (Bestätigung gilt danach 5 Minuten)');
+t(strpos($m, 'manuell freigegeben bis') !== false && sv_stepup_ok($uO), 'Besitzerin mit 2FA-Anmeldung → freigegeben (ohne erneute Abfrage)');
 t($a['age_src'] === 'manual' && $a['age_status'] === 'manuell' && (int)$a['age_manual_until'] === (int)$a['age_until'] && (int)$a['age_until'] >= time() + 30 * 86400 - 5 && (int)$a['age_until'] <= time() + 30 * 86400
     && strpos($a['age_manual_by'], 'Besitzerin') === 0 && $a['age_manual_note'] === $ok['note'] && (int)$a['nsfw_on'] === 0, 'gespeichert: age_src manual, bis, von, Notiz, Status „manuell“, NSFW bleibt aus');
 t(nx_verified18($a) && !nx_nsfw_allowed($a) && nx_public($a)['verified18'] && nx_public($a)['age_manual'] === false && !nx_public($a)['nsfw_on'], 'Verified 18+ zählt (Apps sehen es wie normales Verified 18+, Besitzerin 2026-12-18), NSFW schaltet die Person selbst ein');
@@ -122,8 +121,8 @@ t(strpos((string)$one($db, "SELECT detail FROM event_log WHERE action = 'Nexus: 
 $stars = $db->query("SELECT detail, username, user_id FROM audit_log WHERE action = '🔞 ***'")->fetchAll(PDO::FETCH_ASSOC);
 t($oldlog('Nexus: 18+ manuell vergeben (Besitzerin)') === 0 && $oldlog('Nexus: 18+ manuell vergeben abgelehnt') === 0 && (int)$one($db, 'SELECT COUNT(*) FROM audit_log WHERE detail LIKE ?', ['%' . $V['ann'] . '%']) === 0
     && count($stars) >= 6 && !array_filter($stars, fn($x) => $x['detail'] !== '' || $x['username'] !== '' || $x['user_id'] !== null), 'altes audit_log: nur „🔞 ***“ ohne VRChat-ID, Notiz oder Person');
-$m90 = admin_nexus_age_grant($uO, ['vrc_id' => $V['bob'], 'days' => '90'] + $ok);
-t(nx_verified18($acc('bob')) && (int)$acc('bob')['age_until'] <= time() + 90 * 86400, '90 Tage (Höchstwert) erlaubt, Bestätigung im 5-Minuten-Fenster');
+$m90 = admin_nexus_age_grant($uO, ['vrc_id' => $V['bob'], 'days' => '183'] + $ok);
+t(nx_verified18($acc('bob')) && (int)$acc('bob')['age_until'] <= time() + 183 * 86400 && (int)$acc('bob')['age_until'] >= time() + 183 * 86400 - 10 && NX_MANUAL_MAX_DAYS === 183, '183 Tage (halbes Jahr, Höchstwert, Besitzerin 2026-12-19) erlaubt');
 t(stc_adult_total() >= 3, 'Statistik zählt manuelle Freigaben wie nx_verified18');
 
 // ---------- Panik, Privat, Bot-Tor ----------
@@ -191,8 +190,11 @@ $sign = function ($key, string $text) { openssl_sign($text, $s, $key, OPENSSL_AL
 $devO = $pair(adm_issue(null, $O, ['kind' => 'phone']), $pubO); $devS = $pair(adm_issue(null, $S, ['kind' => 'phone']), $pubS); $devO2 = $pair(adm_issue(null, $O, ['kind' => 'phone']), $pubO2);
 $fpO = adm_key_fp($pubO); $fpS = adm_key_fp($pubS);
 t($devO !== '' && $devS !== '' && $devO2 !== '', 'Geräte gekoppelt (Besitzerin, RootAdmin)');
+// Besitzerin OHNE RootAdmin-Status (sonst gilt die Hauptregel 2026-12-19: RootAdmin ohne Geräte-Freigabe) – die Geräte selbst bleiben RootAdmin
+$gaOwn = function (array $in) use ($uO, $uS) { file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . $uS['username'] . "\n");
+    try { return admin_nexus_age_grant($uO, $in); } finally { file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . $uO['username'] . "\n" . $uS['username'] . "\n"); } };
 $status('an', [$fpO, $fpS]);
-$m = admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok);
+$m = $gaOwn(['vrc_id' => $V['tam']] + $ok);
 $row = $db->query("SELECT * FROM admin_approvals WHERE action = 'age_grant' ORDER BY id DESC")->fetch(PDO::FETCH_ASSOC);
 t(strpos($m, 'Admin-App') !== false && $row && $row['status'] === 'offen' && (int)$row['self_req'] === 1 && (int)$row['requester_id'] === $O && !nx_verified18($acc('tam')),
     'Freigabe-Geräte eingetragen → Anfrage „age_grant“, noch NICHT eingetragen');
@@ -221,7 +223,7 @@ t($c === 409, 'dieselbe Freigabe ein zweites Mal → 409');
 t(fg_sync() >= 0 && fg_row($row['rid'])['agent_state'] === 'angewendet', 'fg_sync lässt angewendete 18+-Freigaben in Ruhe');
 // manipulierte Notiz in der Datenbank passt nicht mehr zum signierten Hash
 admin_nexus_post('nx_age_revoke', ['vrc_id' => $V['tam']]);
-admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok);
+$gaOwn(['vrc_id' => $V['tam']] + $ok);
 $row = $db->query("SELECT * FROM admin_approvals WHERE action = 'age_grant' AND status = 'offen' ORDER BY id DESC")->fetch(PDO::FETCH_ASSOC);
 $ex = json_decode($row['extra'], true); $ex['age']['days'] = 90; $ex['age']['note'] = 'andere Notiz, nachträglich geändert';
 $db->prepare('UPDATE admin_approvals SET extra = ? WHERE id = ?')->execute([json_encode($ex), (int)$row['id']]);
@@ -229,7 +231,7 @@ $canon = fg_canonical($row['rid'], $row['job_id'], 'age_grant', $row['arg'], $ro
 [$c, $j] = $signed($devO, $kO, 'POST', 'approval_approve', ['id' => $row['rid'], 'sig' => $sign($kO, $canon)]);
 t($c === 409 && !nx_verified18($acc('tam')) && fg_row($row['rid'])['agent_state'] === 'Fehler', 'nachträglich veränderte Angaben → nicht eingetragen (Fehler vermerkt)');
 // abgelaufene Anfrage
-admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok);
+$gaOwn(['vrc_id' => $V['tam']] + $ok);
 $row = $db->query("SELECT * FROM admin_approvals WHERE action = 'age_grant' AND status = 'offen' ORDER BY id DESC")->fetch(PDO::FETCH_ASSOC);
 $db->prepare('UPDATE admin_approvals SET expires = ? WHERE id = ?')->execute([time() - 1, (int)$row['id']]);
 $canon = fg_canonical($row['rid'], $row['job_id'], 'age_grant', $row['arg'], $row['requester'], time() - 1);
@@ -237,21 +239,29 @@ $canon = fg_canonical($row['rid'], $row['job_id'], 'age_grant', $row['arg'], $ro
 t($c === 409 && !nx_verified18($acc('tam')) && fg_row($row['rid'])['extra'] === '', 'abgelaufene Anfrage → nicht eingetragen, Angaben gelöscht');
 // kaputte Liste → gesperrt
 $status('fehler', []);
-t(throws(fn() => admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok), '/fehlerhaft/') && !nx_verified18($acc('tam')), 'Liste der Freigabe-Geräte fehlerhaft → manuelle Freigabe gesperrt');
+t(throws(fn() => $gaOwn(['vrc_id' => $V['tam']] + $ok), '/fehlerhaft/') && !nx_verified18($acc('tam')), 'Liste der Freigabe-Geräte fehlerhaft → manuelle Freigabe gesperrt');
 // Nicht-Besitzerin auch hier abgelehnt
 $status('an', [$fpO]);
-$_SESSION['sv_stepup'] = ['uid' => $S, 'until' => time() + 300];
-t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['tam']] + $ok), '/Nur die Besitzerin/') && !(int)$one($db, "SELECT COUNT(*) FROM admin_approvals WHERE action = 'age_grant' AND requester_id = ?", [$S]), 'RootAdmin kann auch keine Geräte-Anfrage stellen');
+test_2fa_session((int)($O));
+t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['tam']] + $ok), '/Nur die Besitzerin/') && !(int)$one($db, "SELECT COUNT(*) FROM admin_approvals WHERE action = 'age_grant' AND requester_id = ?", [$S]), 'RootAdmin ohne eigene Sitzung (Bot/API/App) stellt keine Geräte-Anfrage');
+test_2fa_session((int)($S));
+t(throws(fn() => admin_nexus_age_grant($uS, ['vrc_id' => $V['tam']] + $ok), '/Verified 18\+/') && !nx_verified18($acc('tam')), 'RootAdmin ohne eigenes Verified 18+ → manuelle Freigabe abgelehnt (harte Grenze)');
+acc18_apply($S, 30, 'Persönlich bekannt (Test)', 'Besitzerin (Test)');   // Review 2026-12-19: 18+-Verwaltung nur mit eigenem Verified 18+
+$mS = admin_nexus_age_grant($uS, ['vrc_id' => $V['tam']] + $ok);
+t(strpos($mS, 'manuell freigegeben bis') !== false && nx_verified18($acc('tam')) && strpos((string)$acc('tam')['age_manual_by'], 'RootAdmin') === 0
+    && !(int)$one($db, "SELECT COUNT(*) FROM admin_approvals WHERE action = 'age_grant' AND requester_id = ?", [$S]) && $audits('Nexus: 18+ manuell vergeben (Besitzerin)') >= 2,
+    '👑 Hauptregel 2026-12-19: RootAdmin (eigene 2FA-Sitzung) vergibt Verified 18+ manuell – ohne Geräte-Freigabe, mit Notiz und Protokoll');
+admin_nexus_post('nx_age_revoke', ['vrc_id' => $V['tam']]);
 $status('aus', []);
 
 // ---------- Oberfläche ----------
 auth_start_session($uA2); current_user(true);
 ob_start(); admin_nexus_view('nx_accounts'); $h = ob_get_clean();
 t(strpos($h, 'Nur die Besitzerin kann 18+ manuell vergeben') !== false && strpos($h, 'nx_age_grant') === false, 'Zentrale (weiterer Admin): nur der Hinweis, kein Formular');
-auth_start_session($uO); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300];
+auth_start_session($uO); current_user(true); test_2fa_session((int)($O));
 admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok);
 ob_start(); admin_nexus_view('nx_accounts'); $h = ob_get_clean();
-t(strpos($h, 'name="action" value="nx_age_grant"') !== false && strpos($h, 'nachweislich volljährig') !== false && strpos($h, 'max="90"') !== false && strpos($h, 'Wie geprüft?') !== false && strpos($h, 'persönlich sicher kennst') !== false, 'Zentrale (Besitzerin): Formular mit Hilfetext, Notiz, Haken, max. 90 Tage');
+t(strpos($h, 'name="action" value="nx_age_grant"') !== false && strpos($h, 'nachweislich volljährig') !== false && strpos($h, 'max="183"') !== false && strpos($h, 'Wie geprüft?') !== false && strpos($h, 'persönlich sicher kennst') !== false, 'Zentrale (Besitzerin): Formular mit Hilfetext, Notiz, Haken, max. 183 Tage');
 t(strpos($h, 'Verified 18+ (* bis ' . date('d.m.Y', (int)$acc('tam')['age_manual_until']) . ')') !== false && strpos($h, 'von Besitzerin') !== false, 'Konten-Liste (Zentrale): Abzeichen „Verified 18+ (* bis …)“ mit von/Notiz');
 $me = (string)file_get_contents(__DIR__ . '/../../me.php') . (string)file_get_contents(__DIR__ . '/../../inc/modules/me.php');   // Karte: me_age_card()
 t(strpos($me, '18+ manuell freigegeben bis') === false && strpos($me, '(von der Besitzerin)') === false, 'me.php#age zeigt eine manuelle Freigabe wie normales Verified 18+ (Stern nur in der Zentrale)');

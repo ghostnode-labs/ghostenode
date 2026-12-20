@@ -230,7 +230,7 @@ function admin_rz_view(): void {
 /** 🔞-Teil (nur die Besitzerin, ohne Not-Aus): feste Schlüssel mit Platzhaltern, Felder, JSON einfügen → prüfen → Vorschau → speichern */
 function rz18_view(array $me): void {
     $texts = rz18_texts();
-    $step = function_exists('sv_stepup_ok') && sv_stepup_ok($me) ? '<span class="muted small">✔ Passwort + 2FA bestätigt (5 Minuten)</span>' : sv_stepup_fields($me);
+    $step = function_exists('sv_stepup_ok') && sv_stepup_ok($me) ? '<span class="muted small">✔ Anmeldung mit 2FA</span>' : sv_stepup_fields($me);
     $draft = $_SESSION['rz18_draft'] ?? null;
     if (!is_array($draft) || (int)($draft['uid'] ?? 0) !== (int)$me['id'] || (int)($draft['until'] ?? 0) < time()) $draft = null;
 

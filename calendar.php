@@ -671,7 +671,7 @@ $flash_err = $_GET['error'] ?? '';
     <div class="modal-box">
         <button type="button" class="modal-close" data-close aria-label="Schließen">&times;</button>
         <div class="detail-type" id="dType"></div>
-        <h2 class="detail-title" id="dTitle"></h2>
+        <h2 class="detail-title" id="dTitle">Details</h2>
         <div class="detail-when" id="dWhen"></div>
         <dl class="detail-list" id="dList"></dl>
         <div class="detail-actions" id="dActions"></div>

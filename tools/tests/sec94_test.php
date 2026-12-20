@@ -173,7 +173,7 @@ $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
     . ' $GLOBALS["__nx_vrc_mock"] = function ($who, $path) { $m = json_decode(file_get_contents(' . var_export($tmp . '/vrc.json', true) . '), true); $k = (strpos($who, "self:") === 0 ? $who : "service") . $path; if (!isset($m[$k])) throw new NxError("VRChat-Profil nicht abrufbar: 404"); return $m[$k]; };'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
-    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
     . ' $f = ltrim($u, "/"); if (!in_array($f, ["nexusacct.php", "toyrelay.php", "me.php", "admin.php", "nsfw.php", "medien.php", "nexus.php", "collab.php"], true)) { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
@@ -260,7 +260,7 @@ try {
     $r = req('/admin.php', $jo, ['tab' => 'server', 'action' => 'sv_do', 'do' => 'ssh_key_add', 'arg' => 'ssh-ed25519 ' . str_repeat('A', 68) . ' test', 'otp' => '123456'], $same);
     t(str_contains(urldecode($r['head']), 'nur RootAdmins'), 'Admin → Server: ohne RootAdmin-Eintrag – SSH-Schlüssel abgelehnt (nur RootAdmins, auch mit Server-Code)');
     $r = req('/admin.php', $jo, ['tab' => 'server', 'action' => 'sv_reauth', 'password' => 'Test-Passwort-123!', 'code' => '123456'], $same);
-    t(str_contains(urldecode($r['head']), 'Zwei-Faktor'), 'Admin → Server: Bestätigung nur mit eingerichteter 2FA');
+    t(str_contains(urldecode($r['head']), 'keine weitere Abfrage'), 'Admin → Server: mit 2FA-Anmeldung keine erneute Bestätigung nötig (2026-12-19)');
 } finally {
     proc_terminate($proc);
 }

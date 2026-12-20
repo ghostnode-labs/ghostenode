@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → 💾 Backup (inc/admin/backup_tab.php + Cloud-Aufträge in server_tab.php/cloud_card.php).
@@ -135,12 +136,12 @@ t(bk_can_act()[0] && sv_needs_code('backup') && str_contains(bk_otp_field('backu
 t(throws(fn() => admin_bk_post('bk_do', ['do' => 'backup']), '/Server-Code/') && !$reqs(), 'normaler Admin ohne Code: kein Auftrag');
 admin_bk_post('bk_do', ['do' => 'backup', 'otp' => '654321']);
 t(($reqs()[0]['otp'] ?? '') === '654321' && ($reqs()[0]['action'] ?? '') === 'backup', 'normaler Admin mit Code: Auftrag mit Code an den Agent'); $clear();
-$_SESSION['sv_stepup'] = ['uid' => (int)$SYS, 'until' => time() + 300];
+test_2fa_session((int)((int)$SYS));
 t(throws(fn() => admin_bk_post('bk_cloud_wipe', ['confirm' => 'LÖSCHEN', 'otp' => '123456']), '/nur RootAdmins/') && throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'x2', 'host' => 'u2.example', 'user' => 'u2', 'otp' => '123456']), '/nur RootAdmins/')
   && throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3', 'zugang' => '1', 'otp' => '123456']), '/nur RootAdmins/') && throws(fn() => sv_request('cloud_wipe', 'alle', '123456'), '/nur RootAdmins/') && !$reqs(),
   'normaler Admin: Zugänge anlegen/löschen auch mit Code und Bestätigung nie');
 t(!str_contains(bk_cloud_card($good, $now), 'bk_cloud_wipe') && !str_contains(bk_cloud_card($good, $now), 'name="zugang"') && !str_contains(bk_cloud_add_card($good), 'name="host"'), 'normaler Admin: kein Formular für Zugänge');
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 $writeStatus($good);
 
 $own_u = $login($OWN);
@@ -187,7 +188,7 @@ $c = bk_cloud_card(json_decode((string)file_get_contents(SV_DIR . '/status.json'
 t(substr_count($c, 'name="otp"') === 0 && substr_count($c, 'class="bk-acts"') === 3 && str_contains($c, 'bk_cloud_wipe') && str_contains($c, 'name="zugang"'), 'Cloud-Karte (RootAdmin): je Ziel Aktionen, Bearbeiten, Entfernen, alle Zugänge löschen – ohne Server-Code-Feld');
 // Step-up
 set_setting('server_stepup', '1');
-t(throws(fn() => admin_bk_post('bk_do', ['do' => 'cloud_test', 'target' => 's3', 'otp' => '123456']), '/Passwort und 2FA/') && !$reqs(), 'mit Step-up: Cloud-Aufträge erst nach Passwort + 2FA');
+t(throws(fn() => admin_bk_post('bk_do', ['do' => 'cloud_test', 'target' => 's3', 'otp' => '123456']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'mit Step-up: Cloud-Aufträge erst nach Passwort + 2FA');
 set_setting('server_stepup', '0');
 $writeStatus($good);
 // Ansicht als Rolle
@@ -232,7 +233,7 @@ t($m[1] === ['xl', 'm', 'm'] && str_contains($v, 'GhostNode-Root-Server') && !st
 // ---------- 💾 Erweiterungen: Plan, Prüfung, Ziele anlegen/bearbeiten/entfernen, S3-Umschlag, Liste, Warnungen, Wächter
 $login($OWN); $clear();
 $OWNU = current_user();
-$stepup = function (bool $on) use ($OWNU) { if ($on) $_SESSION['sv_stepup'] = ['uid' => (int)$OWNU['id'], 'until' => time() + 300]; else unset($_SESSION['sv_stepup']); };
+$stepup = function (bool $on) use ($OWNU) { if ($on) test_2fa_session((int)(int)$OWNU['id']); else test_2fa_off(); };
 $stepup(false);
 $priv = openssl_pkey_new(['private_key_bits' => 3072, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
 $pub = openssl_pkey_get_details($priv)['key'];
@@ -275,7 +276,7 @@ foreach ([['dir' => '../x', 'keep' => '3'], ['dir' => 'a//b', 'keep' => '3'], ['
     t(throws(fn() => admin_bk_post('bk_cloud_edit', ['target' => 's3'] + $bad), '/Ungültige Angabe/') && !$reqs(), 'Bearbeiten: ungültig abgelehnt ' . json_encode($bad));
 t(throws(fn() => admin_bk_post('bk_cloud_edit', ['target' => 'fehlt', 'dir' => 'x', 'keep' => '3']), '/gibt es nicht/') && throws(fn() => sv_request('cloud_edit', 's3 host=evil.example')) && throws(fn() => sv_request('cloud_edit', 's3')) && !$reqs(), 'Bearbeiten: unbekanntes Ziel / fremde Schlüssel abgelehnt');
 // Entfernen + alles löschen: Name/LÖSCHEN eintippen + immer Passwort/2FA
-t(throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 'S3'])) && throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3']), '/Passwort und 2FA/') && !$reqs(), 'Entfernen: Name + Bestätigung (Passwort/2FA) nötig, obwohl die Zusatz-Bestätigung aus ist');
+t(throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 'S3'])) && throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'Entfernen: Name + Bestätigung (Passwort/2FA) nötig, obwohl die Zusatz-Bestätigung aus ist');
 t(throws(fn() => sv_request('cloud_remove', 's3')) && throws(fn() => sv_request('cloud_wipe', 'alle')) && throws(fn() => sv_request('cloud_remove', 's3', '', $OWNU), '/Zentrale/') && !$reqs(), 'sv_request: Zugänge löschen ohne Bestätigung / aus der Admin-App abgelehnt');
 $stepup(true);
 admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3', 'zugang' => '1']);
@@ -293,7 +294,7 @@ t((int)$q->fetchColumn() === 3, "Audit: Entfernen/Löschen als Sicherheits-Eintr
 $writeStatus($ext);
 t(str_contains(bk_cloud_add_card($ext), 'name="host"') && !str_contains(bk_cloud_add_card($ext), 'name="otp"'), 'Anlegen: RootAdmin sieht das Formular ohne Server-Code-Feld');
 $stepup(false);
-t(throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'box2', 'host' => 'u2.your-storagebox.de', 'user' => 'u2']), '/Passwort und 2FA/') && !$reqs(), 'Anlegen: ohne Passwort/2FA abgelehnt');
+t(throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'box2', 'host' => 'u2.your-storagebox.de', 'user' => 'u2']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'Anlegen: ohne Passwort/2FA abgelehnt');
 $stepup(true);
 admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'box2', 'host' => 'U2.Your-Storagebox.de', 'user' => 'u2', 'port' => '', 'dir' => '', 'keep' => '', 'bw' => '', 'otp' => '123456']);
 $r = $reqs();
@@ -377,7 +378,7 @@ $writeStatus($ext); set_setting('bk_watch_last', '[]');
 t(is_string(task_run('bkwatch')), 'Aufgabe bkwatch läuft im Aufgabenplaner');
 // Ansicht: Bestätigungsfeld für RootAdmin auch ohne Zusatz-Bestätigung
 ob_start(); admin_bk_view(); $v = ob_get_clean();
-t(str_contains($v, 'Cloud-Zugänge anlegen, entfernen und löschen brauchen immer') && str_contains($v, 'value="sv_reauth"'), 'Ansicht: Bestätigung (Passwort + 2FA) für Zugänge immer angeboten');
+t(str_contains($v, 'Cloud-Zugänge anlegen, entfernen und löschen gehen nur aus einer Anmeldung mit 2FA') && !str_contains($v, 'name="password"'), 'Ansicht: Zugänge nur aus einer 2FA-Anmeldung – kein Passwort-Formular');
 unlink(SV_DIR . '/status.json'); $clear();
 
 // ---------- Einbindung

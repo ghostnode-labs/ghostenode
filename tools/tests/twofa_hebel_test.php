@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für den 🔐 2FA-Hebel (inc/core/twofa.php; Besitzerin 2026-12-13): Stufe je Rolle (strengste zählt), Schalter „Anmeldung ohne 2FA“ nur
@@ -77,74 +78,41 @@ set_setting('twofa_roles', json_encode([$R2 => 'login']));
 t(user_2fa_required(user_load($B)) && !user_has_2fa(user_load($B)) && webauthn_factor_remove_block(user_load($A), 'totp') !== '', 'Rolle „login“: 2FA Pflicht (Einrichtung erzwungen, letzter Faktor nicht entfernbar)');
 set_setting('twofa_roles', '');
 
-// ---------- 2. Anmeldung: Schalter nur für die Besitzerin
+// ---------- 2. Anmeldung: der Schalter „ohne 2FA“ (#71) ist abgeschaltet (Besitzerin 2026-12-19: „nur so, dass der Account 2FA benötigt“)
 $logout();
-t(auth_login($ownName, $pw, false) === '2fa', 'Besitzerin ohne Schalter: Passwort allein reicht nicht (2FA-Schritt)');
-unset($_SESSION['auth_pending']);
-set_setting('twofa_owner_nologin', (string)$A);   // gefälscht: Wert eines anderen Kontos
-t(!twofa_owner_nologin() && auth_login('tfa' . $tag, $pw, false) === '2fa' && auth_login($ownName, $pw, false) === '2fa', 'Schalter mit fremder Konto-ID wirkt für niemanden (auch nicht für dieses Konto)');
-unset($_SESSION['auth_pending']);
 set_setting('twofa_owner_nologin', (string)$OWN);
 $a0 = $audits('Anmeldung ohne zweiten Faktor');
-t(auth_login('tfa' . $tag, $pw, false) === '2fa', 'Schalter an: andere Konten mit 2FA brauchen weiter den zweiten Faktor');
+t(!twofa_owner_nologin() && !twofa_is_owner_nologin(user_load($OWN)) && auth_login($ownName, $pw, false) === '2fa' && twofa_login_factors(user_load($OWN), 'password') === 1,
+    'Schalter gesetzt: wirkt nicht mehr – auch die Besitzerin braucht beim Anmelden den zweiten Faktor');
 unset($_SESSION['auth_pending']);
-$r = auth_login($ownName, $pw, false);
-$me = current_user(true);
-t($r === true && $me && (int)$me['id'] === $OWN && ($_SESSION['auth']['factors'] ?? null) === ['password'] && $audits('Anmeldung ohne zweiten Faktor') === $a0 + 1,
-    'Besitzerin mit Schalter: Anmeldung mit Passwort, Faktoren = nur Passwort, Audit (security)');
-t(twofa_level($me) === 'heikel' && !twofa_session_proved($me) && twofa_session_unproved(user_load($OWN)) && twofa_login_factors(user_load($OWN), 'discord') === 1,
-    'Besitzerin ohne 2FA angemeldet: Stufe „heikel“, Anmeldung nicht 2FA-bewiesen; Discord-Anmeldung fragt weiter 2FA');
-
-t(!empty($_SESSION['auth']['no2fa']), 'Sitzung trägt die Markierung „ohne 2FA“');
+t(auth_login('tfa' . $tag, $pw, false) === '2fa' && $audits('Anmeldung ohne zweiten Faktor') === $a0, 'andere Konten mit 2FA ebenso; keine „Anmeldung ohne zweiten Faktor“');
+unset($_SESSION['auth_pending']);
+t(twofa_admin_rights(user_load($OWN)) && twofa_admin_rights(user_load($A)) && twofa_admin_rights(user_load($S)) && !twofa_admin_rights(user_load($B)) && twofa_must_have(user_load($A)),
+    'Rechte der Zentrale (Besitzerin, admin.access, RootAdmin) → 2FA Pflicht; Mitglied nicht');
 set_setting('twofa_owner_nologin', '');
-t(twofa_guard($me, 'users.manage') !== '' && !webauthn_reauth_ok(user_load($OWN), $pw, false), 'Schalter danach aus: diese Sitzung bleibt eingeschränkt (Markierung an der Sitzung)');
-set_setting('twofa_owner_nologin', (string)$OWN);
-$keep = $_SESSION; $mX = $login($A, ['password']);
-t(!twofa_session_unproved(user_load($A)) && webauthn_reauth_ok(user_load($A), $pw, false), 'Sitzung ohne Markierung (z. B. 2FA erst später eingerichtet): Verhalten wie bisher');
-$_SESSION = $keep; $me = current_user(true);
-// ---------- 3. fester Boden + Gate nach Anmeldung ohne 2FA
-t(!twofa_fresh_ok($me) && str_contains(twofa_floor_reason($me), 'Passwort und 2FA') && !sv_stepup_ok($me), 'fester Boden: ohne frische Bestätigung gesperrt');
+// alte Sitzung (vor der Änderung) mit Markierung „ohne 2FA“: bleibt eingeschränkt, bis neu mit 2FA angemeldet
+$me = $login($OWN, ['password']); $_SESSION['auth']['no2fa'] = true; $me = current_user(true) ?: $me;
+t(!twofa_session_proved($me) && twofa_session_unproved(user_load($OWN)) && !webauthn_reauth_ok(user_load($OWN), $pw, false), 'alte Sitzung „ohne 2FA“: nicht 2FA-bewiesen, Passwort allein reicht nicht');
+// ---------- 3. EINE Prüfung statt erneuter Abfrage (twofa_admin_ok): Konto mit 2FA + Anmeldung mit 2FA
+t(!twofa_fresh_ok($me) && !sv_stepup_ok($me) && str_contains(twofa_floor_reason($me), 'neu anmelden') && str_contains(sv_stepup_fields($me), 'neu anmelden') && !str_contains(sv_stepup_fields($me), 'name="password"'),
+    'ohne 2FA-Anmeldung: gesperrt, Hinweis „mit 2FA neu anmelden“ statt Passwort-/Code-Feld');
+t(throws(fn() => sv_stepup($me, $pw, $code($OWN)), '/neu anmelden/') && !twofa_session_proved($me), 'Passwort + Code eingeben hilft nicht mehr (keine Bestätigung im Nachhinein)');
 t(dr_2fa_reason(user_load($OWN), true) === 'zweifaktor_anmeldung' && !sec_session_ok(user_load($OWN)), 'Darkroom-Tor und Apps mit Sicherheitsstufe: Anmeldung ohne 2FA zählt nicht');
 t(twofa_guard($me, 'users.manage') !== '' && twofa_guard($me, 'users.manage', 'nsfw_off') === '', 'Gate: Änderung mit Recht blockiert, Not-Aus nie');
-// Review 2026-12-13: Aktionen OHNE Recht (Webhooks, Profil, Uhr koppeln, Poster-Token …) aus einer Anmeldung ohne 2FA ebenfalls erst nach Bestätigung
 t(twofa_guard($me, null, 'hooks') !== '' && twofa_guard($me, null, 'watch_confirm') !== '' && twofa_guard($me, null, '') !== '' && twofa_no2fa_reason($me) !== '',
     'Anmeldung ohne 2FA: auch Aktionen ohne Recht (Webhooks, Uhr koppeln, Seiten ohne guard_post) blockiert');
-t(twofa_guard($me, null, 'logout') === '' && twofa_guard($me, null, 'tf_stepup') === '' && twofa_guard($me, null, 'nsfw_off') === '' && twofa_guard($me, null, 'sitetheme') === '',
-    '… Abmelden, Bestätigen, Not-Aus und Darstellung gehen immer');
-// Aktion aus der Anfrage: „action“ und „act“ müssen dasselbe nennen – sonst keine Ausnahme (fail closed)
+t(twofa_guard($me, null, 'logout') === '' && twofa_guard($me, null, 'nsfw_off') === '' && twofa_guard($me, null, 'sitetheme') === '', '… Abmelden, Not-Aus und Darstellung gehen immer');
 t(twofa_request_action(['action' => 'logout']) === 'logout' && twofa_request_action(['act' => 'g18_optout']) === 'g18_optout' && twofa_request_action(['action' => 'logout', 'act' => 'logout']) === 'logout'
   && twofa_request_action(['action' => 'logout', 'act' => 'g18_optin']) === '' && twofa_request_action(['act' => 'logout', 'action' => 'hooks']) === ''
   && twofa_request_action(['action' => ['logout'], 'act' => 'logout']) === '' && twofa_request_action([]) === '', 'twofa_request_action: verschiedene action/act → keine Aktion');
-t(twofa_guard($me, null, twofa_request_action(['action' => 'logout', 'act' => 'g18_optin'])) !== '' && twofa_guard($me, 'users.manage', twofa_request_action(['action' => 'nsfw_off', 'act' => 'role_save'])) !== ''
-  && twofa_guard($me, null, twofa_request_action(['action' => 'logout'])) === '', 'action=logout + act=<gefährlich> aus einer Anmeldung ohne 2FA → gesperrt (Ausnahme greift nicht)');
-$mA0 = $login($A, ['password']); t(twofa_guard($mA0, null, 'hooks') === '', 'andere Konten ohne Schalter: Aktionen ohne Recht wie bisher');
-$_SESSION = $keep; $me = current_user(true);
-// Review 2026-12-13 (hoch): neue Sitzungs-Zeile (z. B. „andere Geräte abmelden“, eigenes Passwort ändern) verlor Faktoren UND Markierung → Passwort allein
-// reichte danach für einen eigenen Passkey (fester Boden offen). Jetzt bleibt beides; zusätzlich zählt der Schalter selbst (fail closed).
-auth_start_session(user_load($OWN), false); $me = current_user(true);
-t(!empty($_SESSION['auth']['no2fa']) && ($_SESSION['auth']['factors'] ?? null) === ['password'] && twofa_session_unproved(user_load($OWN)) && !webauthn_reauth_ok(user_load($OWN), $pw, false),
-    'Sitzung neu aufgebaut (gleiches Konto): Markierung „ohne 2FA“ und Faktoren bleiben – Passwort allein reicht weiter nicht');
-$sv = $_SESSION['auth']; unset($_SESSION['auth']['no2fa']);
-t(twofa_session_unproved(user_load($OWN)) && !webauthn_reauth_ok(user_load($OWN), $pw, false), 'Markierung fehlt, Schalter an, nicht bewiesen → trotzdem eingeschränkt (fail closed)');
-$_SESSION['auth'] = $sv;
-$keep = $_SESSION;
-t(!webauthn_reauth_ok(user_load($OWN), $pw, false), 'eigene Faktoren: Passwort allein reicht ohne 2FA-Anmeldung nicht (kein fremder Passkey nur mit Passwort)');
-t(webauthn_reauth_ok(user_load($OWN), $code($OWN), false), '… mit Code aus der App schon');
-t(throws(fn() => sv_stepup($me, $pw, '000000'), '/falsch/') && !twofa_session_proved($me) && !twofa_fresh_ok($me), 'Bestätigung mit falschem Code: bleibt gesperrt');
-auth_clear_fails(); auth_account_clear($ownName);
-sv_stepup($me, $pw, $code($OWN, -1));
-t(twofa_fresh_ok($me) && twofa_session_proved($me) && in_array('totp', $_SESSION['auth']['factors'], true) && twofa_floor_reason($me) === '', 'Passwort + 2FA: frisch (5 Minuten) und als 2FA dieser Anmeldung vermerkt');
-t(dr_2fa_reason(user_load($OWN), true) === '' && sec_session_ok(user_load($OWN)) && twofa_guard($me, 'users.manage') === '' && webauthn_reauth_ok(user_load($OWN), $pw, false),
-    'nach der Bestätigung: Darkroom-2FA, Apps, Gate und Passwort-Bestätigung gehen');
-$_SESSION['sv_stepup']['until'] = time() - 1;
-t(!twofa_fresh_ok($me) && twofa_floor_reason($me) !== '' && twofa_session_proved($me), 'nach 5 Minuten: fester Boden fragt wieder frisch, die Anmeldung bleibt 2FA-bewiesen');
-$pvo = $me; $pvo['preview'] = ['role' => 'x']; $_SESSION['sv_stepup']['until'] = time() + 300;
-t(!twofa_fresh_ok($pvo) && str_contains(twofa_floor_reason($pvo), 'Ansicht als Rolle'), 'fester Boden nie während „Ansicht als Rolle“');
-// Konto ganz ohne 2FA: fester Boden bleibt zu (nie still umgangen)
-$mB = $login($B, ['password']); $_SESSION['sv_stepup'] = ['uid' => $B, 'until' => time() + 300];
-t(twofa_fresh_ok($mB) || true, 'Aufbau');
-unset($_SESSION['sv_stepup']);
-t(str_contains(twofa_floor_reason($mB), 'Zwei-Faktor-Anmeldung') && throws(fn() => sv_stepup($mB, $pw, ''), '/Zwei-Faktor/'), 'Konto ohne zweiten Faktor: fester Boden gesperrt, Bestätigung unmöglich (Hinweis „einrichten“)');
+$mO2 = $login($OWN, ['password', 'totp']);
+t(twofa_admin_ok($mO2) && sv_stepup_ok($mO2) && twofa_fresh_ok($mO2) && twofa_floor_reason($mO2) === '' && sv_stepup_fields($mO2) === '' && str_contains(sv_stepup($mO2), 'keine weitere Abfrage'),
+    'mit 2FA angemeldet: alles frei – ohne Zeitfenster und ohne erneute Abfrage');
+$pvo = $mO2; $pvo['preview'] = ['role' => 'x'];
+t(!twofa_fresh_ok($pvo) && str_contains(twofa_floor_reason($pvo), 'Ansicht als Rolle'), 'nie während „Ansicht als Rolle“');
+$mB = $login($B, ['password', 'totp']);   // Faktoren ohne eingerichteten zweiten Faktor am Konto zählen nie
+t(!twofa_admin_ok($mB) && str_contains(twofa_floor_reason($mB), 'Zwei-Faktor-Anmeldung') && throws(fn() => sv_stepup($mB, $pw, ''), '/Zwei-Faktor/'), 'Konto ohne zweiten Faktor: gesperrt (Hinweis „einrichten“)');
+$mB = $login($B, ['password']);
 // Gate je Stufe / Rechte-Liste
 t(twofa_perms() === TWOFA_DEFAULT_PERMS && twofa_guard($mB, 'budget.access') === '' && str_contains(twofa_guard($mB, 'security.manage'), 'Zwei-Faktor'), 'Rechte-Liste (Standard) gilt für jede Rolle, sonst „aus“ = kein Gate');
 set_setting('twofa_roles', json_encode([$R2 => 'heikel']));
@@ -152,17 +120,22 @@ t(twofa_guard($mB, 'budget.access') !== '', 'Rolle „heikel“: jede Änderung 
 $mA = $login($A, ['password', 'totp']);
 t(twofa_guard($mA, 'budget.access') === '' && twofa_guard($mA, 'security.manage') === '', 'mit 2FA angemeldet: Gate offen');
 set_setting('twofa_roles', '');
+$mA1 = $login($A, ['password']);   // Review 2026-12-19: Rechte der Zentrale → auch außerhalb von admin.php (guard_post) nur aus 2FA-Anmeldung
+t(twofa_guard($mA1, 'budget.access') !== '' && twofa_guard($mA1, 'budget.access', 'nsfw_off') === '', 'Konto mit Rechten der Zentrale, Anmeldung ohne 2FA: jede Änderung mit Recht gesperrt (Stufe „aus“), Not-Aus nie');
 
 // ---------- 4. Ändern: nur die Besitzerin, frisch, protokolliert
-$fresh = function (array $u) { $_SESSION['sv_stepup'] = ['uid' => (int)$u['id'], 'until' => time() + 300]; };
+$fresh = function (array $u) { test_2fa_session((int)$u['id']); };
 $mA = $login($A, ['password', 'totp']); $fresh($mA);
 $d0 = $audits('2FA-Hebel: Änderung abgelehnt');
 t(throws(fn() => twofa_request($mA, 'rolle ' . $R2 . ' login'), '/nur die Besitzerin/') && twofa_role_map() === [], 'Admin mit „Rollen verwalten“ + Bestätigung: abgelehnt');
-$mS = $login($S, ['password', 'totp']); $fresh($mS);
-t(throws(fn() => twofa_request($mS, 'rolle ' . $R2 . ' aus'), '/nur die Besitzerin/') && throws(fn() => twofa_request($mS, 'besitzerin ohne-2fa'), '/nur die Besitzerin/'), 'RootAdmin: abgelehnt (senkt und hebt nichts)');
-t($audits('2FA-Hebel: Änderung abgelehnt') >= $d0 + 3, 'abgelehnte Versuche im Audit-Log');
+$mS = $login($S, ['password']);
+t(throws(fn() => twofa_request($mS, 'rolle ' . $R2 . ' aus'), '/nur die Besitzerin/'), 'RootAdmin ohne 2FA-Anmeldung: abgelehnt');
+$mS2 = $login($S, ['password', 'totp']);
+t(roles_root_session($mS2) && throws(fn() => twofa_request($mS2, 'besitzerin-passkey an'), '/nur sie selbst/') && throws(fn() => twofa_request($mS2, 'besitzerin-passkey aus'), '/nur sie selbst/')
+    && setting_fresh('twofa_owner_passkey') === '', 'RootAdmin (2FA-Sitzung) stellt „Nur Passkey“ der Besitzerin nie (Schutz ihres Kontos)');
+t($audits('2FA-Hebel: Änderung abgelehnt') >= $d0 + 2, 'abgelehnte Versuche im Audit-Log');
 $mO = $login($OWN, ['password']);
-t(throws(fn() => twofa_request($mO, 'rolle ' . $R2 . ' login'), '/bestätigen/') && twofa_role_map() === [], 'Besitzerin ohne frische Bestätigung: abgelehnt');
+t(throws(fn() => twofa_request($mO, 'rolle ' . $R2 . ' login'), '/neu anmelden|Zwei-Faktor/') && twofa_role_map() === [], 'Besitzerin ohne 2FA-Anmeldung: abgelehnt');
 $fresh($mO);
 $pvo = $mO; $pvo['preview'] = ['role' => 'x'];
 t(throws(fn() => twofa_request($pvo, 'rolle ' . $R2 . ' login'), '/Ansicht als Rolle/'), 'Besitzerin in „Ansicht als Rolle“: abgelehnt');
@@ -214,13 +187,10 @@ t(throws(fn() => fg_request(user_load($S), 'twofa_senken', 'rolle ' . $R2 . ' au
 // Schalter der Besitzerin über die Freigabe; Ausschalten (Schutz steigt) sofort
 set_setting('twofa_owner_nologin', '');
 $fresh($mO);
-twofa_request($mO, 'besitzerin ohne-2fa');
-$rq = $rows()[0];
-t(!twofa_owner_nologin() && $rq['arg'] === 'besitzerin ohne-2fa' && $rq['status'] === 'offen', 'Schalter „ohne 2FA“: mit Freigabe-Gerät erst Anfrage');
-fg_decide(user_load($OWN), $devO, $rq['rid'], true, $sigOf($kO, $rq));
-t(twofa_owner_nologin() && setting('twofa_owner_nologin') === (string)$OWN, '… nach Geräte-Freigabe an (gebunden an ihre Konto-ID)');
+$n0 = count($rows());
+t(throws(fn() => twofa_request($mO, 'besitzerin ohne-2fa'), '/gibt es nicht mehr/') && count($rows()) === $n0 && !twofa_owner_nologin(), 'Schalter „ohne 2FA“ einschalten: gibt es nicht mehr (abgelehnt, keine Anfrage, protokolliert)');
 twofa_request($mO, 'besitzerin mit-2fa');
-t(!twofa_owner_nologin() && $audits('2FA-Hebel geändert') >= $g0 + 5, 'Schalter aus (2FA beim Anmelden): sofort, protokolliert');
+t(!twofa_owner_nologin() && setting_fresh('twofa_owner_nologin') === '' && $audits('2FA-Hebel geändert') >= $g0 + 3, 'Schalter aus (2FA beim Anmelden): sofort, protokolliert');
 // Rechte-Liste: hinzufügen sofort, entfernen nur über die Freigabe
 twofa_request($mO, 'rechte-dazu users.manage');
 t(in_array('users.manage', twofa_perms(), true), 'Recht zur 2FA-Liste hinzufügen: sofort');
@@ -239,10 +209,10 @@ $mA = $login($A, ['password', 'totp']); $fresh($mA);
 $hA = admin_twofa_card(user_load($A));
 $mO = $login($OWN, ['password', 'totp']); $fresh($mO);
 $hO = admin_twofa_card(user_load($OWN));
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 $hO2 = admin_twofa_card(user_load($OWN));
 t(!str_contains($hA, 'value="tf_role"') && str_contains($hA, 'nur ansehen') && str_contains($hO, 'value="tf_role"') && str_contains($hO, 'value="tf_perms"')
-    && !str_contains($hO2, 'value="tf_role"') && str_contains($hO2, 'value="tf_stepup"'), 'Karte: Admin nur ansehen; Besitzerin ändert erst nach Bestätigung');
+    && !str_contains($hO2, 'value="tf_role"') && !str_contains($hO2, 'name="password"') && str_contains($hO2, 'neu anmelden'), 'Karte: Admin nur ansehen; Besitzerin ändert nur aus einer 2FA-Anmeldung (Hinweis statt Passwort-Formular)');
 t(str_contains($hO, 'Fester Boden') && substr_count($hO, '<li><b>') >= count(TWOFA_HARD_FLOOR) && str_contains($hO, 'Darkroom') && str_contains($hO, 'phpMyAdmin'), 'Karte nennt den festen Boden');
 
 // ---------- 6. HTTP: Anmeldung, Gate (guard_post), Konto-Schutz, Backup-Download (eingebauter PHP-Server, nur 127.0.0.1)
@@ -271,44 +241,40 @@ $req = function (string $path, string $jar = '', ?array $post = null) use (&$por
 };
 $as = function (int $uid, string $factors) use ($req, $tmp) { $jar = $tmp . '/jar_' . $uid . '_' . str_replace(',', '_', $factors); @unlink($jar); $req('/__testlogin/' . $uid . '/' . $factors, $jar); return $jar; };
 try {
-    // Anmeldung über das Formular
+    // Anmeldung über das Formular: der alte Schalter wirkt nicht mehr (gesetzt, aber abgeschaltet)
     $jl = $tmp . '/jar_login'; @unlink($jl); $req('/admin.php', $jl);
     $r = $req('/admin.php', $jl, ['login' => '1', 'username' => $ownName, 'password' => $pw]);
-    t($r['code'] === 302 && !str_contains($r['head'], 'admin.php?next=') && !preg_match('/Location: [^\r\n]*error/', $r['head']), 'HTTP: Besitzerin mit Schalter – Anmeldung mit Passwort ohne Code-Schritt');
-    $r = $req('/admin.php?tab=account', $jl);
-    t($r['code'] === 200 && str_contains($r['body'], 'id="tfa-session"') && str_contains($r['body'], 'ohne zweiten Faktor') && str_contains($r['body'], 'value="tf_stepup"') && str_contains($r['body'], 'id="tfa-owner"'),
-        'HTTP: Mein Konto zeigt „Diese Anmeldung … ohne zweiten Faktor“ mit Bestätigung und den Schalter');
+    t($r['code'] === 302 && str_contains($r['head'], 'admin.php?next='), 'HTTP: Besitzerin (Schalter gesetzt) – Passwort führt trotzdem zum 2FA-Schritt');
     set_setting('twofa_owner_nologin', '');
-    $jl2 = $tmp . '/jar_login2'; @unlink($jl2); $req('/admin.php', $jl2);
-    $r = $req('/admin.php', $jl2, ['login' => '1', 'username' => $ownName, 'password' => $pw]);
-    t($r['code'] === 302 && str_contains($r['head'], 'admin.php?next='), 'HTTP: Schalter aus – Passwort führt zum 2FA-Schritt');
-    set_setting('twofa_owner_nologin', (string)$OWN);
-    // Gate: Änderung mit Recht ohne 2FA-Anmeldung → zur Bestätigung; mit 2FA → durch
+    // Zentrale ohne 2FA-Anmeldung (alte Sitzung): nur „neu anmelden“, keine Änderung
     $jo = $as($OWN, 'password');
+    $r = $req('/admin.php?tab=overview', $jo);
+    t($r['code'] === 200 && str_contains($r['body'], 'ohne zweiten Faktor') && str_contains($r['body'], 'value="logout"') && !str_contains($r['body'], 'name="password"'), 'HTTP: Zentrale ohne 2FA-Anmeldung → nur Seite „neu anmelden“');
     $r = $req('/admin.php', $jo, ['tab' => 'overview', 'action' => 'announce_save', 'text' => 'Test ' . $tag, 'level' => 'info']);
-    t(in_array($r['code'], [302, 303], true) && str_contains($r['head'], 'tab=account') && str_contains($r['head'], 'ohne zweiten Faktor') && !str_contains(setting_fresh('announcement'), 'Test ' . $tag),
-        'HTTP: Besitzerin ohne 2FA – Änderung mit Recht wird zur Bestätigung umgeleitet, nichts gespeichert');
-    $jo2 = $as($OWN, 'password,totp');
-    $r = $req('/admin.php', $jo2, ['tab' => 'overview', 'action' => 'announce_save', 'text' => 'Test ' . $tag, 'level' => 'info']);
-    t(!str_contains($r['head'], 'ohne zweiten Faktor') && str_contains(setting_fresh('announcement'), 'Test ' . $tag), 'HTTP: mit 2FA angemeldet – Änderung geht');
-    // Konto-Schutz: Passwort/E-Mail ohne 2FA-Anmeldung nicht änderbar
+    t(in_array($r['code'], [302, 303], true) && !str_contains(setting_fresh('announcement'), 'Test ' . $tag), 'HTTP: Änderung ohne 2FA-Anmeldung → nichts gespeichert');
     $r = $req('/admin.php', $jo, ['tab' => 'account', 'action' => 'acc_email', 'email' => 'neu' . $tag . '@example.org']);
     $em = $db->query('SELECT email FROM users WHERE id = ' . $OWN)->fetchColumn();
-    t(str_contains($r['head'], 'ohne zweiten Faktor') && (string)$em !== 'neu' . $tag . '@example.org', 'HTTP: E-Mail ändern ohne 2FA-Anmeldung abgelehnt');
-    $r = $req('/admin.php', $jo, ['tab' => 'account', 'action' => 'account_save', 'display_name' => 'X', 'password' => 'Neu-Passwort-456!', 'password2' => 'Neu-Passwort-456!', 'current' => $pw]);
-    t(str_contains($r['head'], 'ohne zweiten Faktor') && password_verify($pw, (string)$db->query('SELECT password_hash FROM users WHERE id = ' . $OWN)->fetchColumn()), 'HTTP: Passwort ändern ohne 2FA-Anmeldung abgelehnt');
-    $r = $req('/admin.php', $jo, ['tab' => 'account', 'action' => 'tf_owner', 'on' => '0']);
-    t(str_contains($r['head'], 'bestätigen') && twofa_owner_nologin(), 'HTTP: Schalter umschalten ohne frische Bestätigung abgelehnt');
-    // fester Boden: Backup-Download nur frisch mit Passwort + 2FA – auch mit 2FA-Anmeldung
-    $r = $req('/backup.php', $jo2);
-    t($r['code'] === 302 && str_contains($r['head'], 'tab=backup') && str_contains($r['head'], 'Passwort und 2FA') && !str_contains($r['head'], 'application/zip'), 'HTTP: Backup-Download ohne frische Bestätigung → gesperrt (auch nach 2FA-Anmeldung)');
-    // Bestätigen über das Formular (Passwort + Code) → Backup geht
+    t((string)$em !== 'neu' . $tag . '@example.org', 'HTTP: E-Mail ändern ohne 2FA-Anmeldung abgelehnt');
     $r = $req('/admin.php', $jo, ['tab' => 'account', 'action' => 'tf_stepup', 'password' => $pw, 'code' => $code($OWN, 1)]);
-    t(str_contains($r['head'], 'msg=') && str_contains($r['head'], 'Bestätigt'), 'HTTP: „Diese Anmeldung bestätigen“ mit Passwort + Code');
-    $r = $req('/admin.php', $jo, ['tab' => 'overview', 'action' => 'announce_save', 'text' => 'Zwei ' . $tag, 'level' => 'info']);
-    t(!str_contains($r['head'], 'ohne zweiten Faktor') && str_contains(setting_fresh('announcement'), 'Zwei ' . $tag), 'HTTP: danach geht die Änderung');
+    $r = $req('/admin.php', $jo, ['tab' => 'overview', 'action' => 'announce_save', 'text' => 'Test ' . $tag, 'level' => 'info']);
+    t(!str_contains(setting_fresh('announcement'), 'Test ' . $tag), 'HTTP: Passwort + Code nachreichen hilft nicht (keine Bestätigung im Nachhinein)');
     $r = $req('/backup.php', $jo);
-    t($r['code'] === 200 && (str_contains($r['head'], 'application/zip') || str_contains($r['head'], 'application/json')), 'HTTP: frisch bestätigt → Backup-Download geht');
+    t($r['code'] === 302 && !str_contains($r['head'], 'application/zip'), 'HTTP: Backup-Download ohne 2FA-Anmeldung → gesperrt');
+    // mit 2FA angemeldet: alles ohne erneute Abfrage
+    $jo2 = $as($OWN, 'password,totp');
+    $r = $req('/admin.php', $jo2, ['tab' => 'overview', 'action' => 'announce_save', 'text' => 'Zwei ' . $tag, 'level' => 'info']);
+    t(!str_contains($r['head'], 'ohne zweiten Faktor') && str_contains(setting_fresh('announcement'), 'Zwei ' . $tag), 'HTTP: mit 2FA angemeldet – Änderung geht ohne erneute Abfrage');
+    $r = $req('/admin.php?tab=account', $jo2);
+    t($r['code'] === 200 && str_contains($r['body'], 'mit 2FA angemeldet') && !str_contains($r['body'], 'value="tf_stepup"') && !str_contains($r['body'], 'Anmeldung ohne 2FA einschalten'), 'HTTP: Mein Konto – kein „frisch bestätigen“, kein Schalter „ohne 2FA“');
+    $r = $req('/backup.php', $jo2);
+    t($r['code'] === 200 && (str_contains($r['head'], 'application/zip') || str_contains($r['head'], 'application/json')), 'HTTP: mit 2FA-Anmeldung → Backup-Download ohne erneute Bestätigung');
+    // Konto mit Rechten der Zentrale, aber ohne 2FA am Konto: nur „2FA einrichten“
+    $jb = $as($B, 'password');
+    $db->prepare('UPDATE users SET role_id = 1 WHERE id = ?')->execute([$B]); $addRole($B, 1);
+    $r = $req('/admin.php?tab=users', $jb);
+    t($r['code'] === 200 && str_contains($r['body'], '2FA einrichten') && str_contains($r['body'], 'tab=account#tfa'), 'HTTP: Admin ohne 2FA am Konto → nur „2FA einrichten“');
+    $r = $req('/admin.php?tab=account', $jb);
+    t($r['code'] === 200 && str_contains($r['body'], 'id="tfa"'), 'HTTP: … „Mein Konto“ zum Einrichten bleibt erreichbar');
 } finally {
     proc_terminate($proc);
 }

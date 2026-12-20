@@ -73,8 +73,8 @@ function sv_vpn_card(?array $me): string {
             . '<td class="small">' . ($p['handshake'] > 0 ? e(date('d.m. H:i', $p['handshake'])) : '–') . '</td><td style="text-align:right">' . $act . '</td></tr>';
     }
     $h .= '</tbody></table>';
-    if (!$mfa) $h .= sv_vpn_form('sv_vpn_reauth', '<span class="muted small" style="flex-basis:100%">Schalter und fremde Geräte brauchen Passwort + echte 2FA (Code oder Passkey; GhostVPN zählt hier nicht, gilt 5 Minuten):</span>'
-        . sv_stepup_fields($me, 'vpn') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>');
+    if (!$mfa) $h .= sv_vpn_form('sv_vpn_reauth', '<span class="muted small" style="flex-basis:100%">Schalter und fremde Geräte gehen nur aus einer Anmeldung mit 2FA:</span>'
+        . sv_stepup_fields($me, 'vpn') . '');
     if (!$owner) return $h . '<p class="muted small">Neue Geräte legt die Besitzerin auf der Konsole an.</p></div>';
     // ---- nur die Besitzerin: Schalter, Wand, Notfall
     if ($mfa) {

@@ -55,6 +55,34 @@ Verifizierte Kontakte bekommen ein grünes Schild. Ein **rotes Schild** heißt: 
 2. Prüfe die Liste: Kennst du jedes Gerät?
 3. Unbekannte oder alte Geräte **abmelden**.
 
+:::18+
+## 🔞-Räume in GhostChat
+
+Die 🔞-Räume („GhostStrip Chat“) sind ein eigener Space in GhostChat – nur für verifizierte Erwachsene.
+
+**So kommst du hinein**
+
+1. Voraussetzungen: **Verified 18+**, eingeschaltetes NSFW, **Zwei-Faktor-Anmeldung** an deinem GhostNode-Konto, das Recht für GhostChat und – in der Standard-Einstellung – das Recht für die 🔞-Bereiche (vergibt nur die Besitzerin).
+2. Öffne auf der Webseite **🔞 GhostChat-Räume** (chat18.php) und wähle **🔞-Räume beitreten**. Ohne diese Zustimmung bekommst du nie eine Einladung.
+3. Die Einladungen kommen vom System-Konto in GhostChat, meist innerhalb einer Minute. Hast du noch kein GhostChat-Konto, melde dich einmal mit **Mit GhostID anmelden** an.
+
+**Was dich dort schützt**
+
+- **Nur auf Einladung:** Niemand kann den Räumen selbst beitreten, und nur das System-Konto lädt ein. Der Abgleich läuft jede Minute – wer die Voraussetzungen nicht mehr erfüllt, wird automatisch entfernt.
+- **Ende-zu-Ende-verschlüsselt:** Die Räume sind immer verschlüsselt; die Verschlüsselung wird bei jedem Abgleich geprüft.
+- **Nur hier:** keine Föderation, keine Gäste, nie im Raumverzeichnis. Neue Mitglieder sehen nur Nachrichten ab ihrem Beitritt.
+- **Keine Brücken, Bots oder Erweiterungen:** Brücken zu anderen Diensten und Ankündigungs-Bots sind für 🔞-Räume gesperrt, Widgets entfernt der Abgleich.
+- **Not-Aus:** Schaltet das Team den Not-Aus ein, werden alle sofort aus den Räumen entfernt und die Räume gesperrt. Wieder geöffnet werden sie erst nach Freigabe durch die Besitzerin.
+
+**Deine Verantwortung**
+
+- **Nichts weitergeben:** keine Screenshots, Weiterleitungen oder Kopien von Inhalten oder Namen aus den 🔞-Räumen nach außen.
+- Achte auf das **Schloss-Symbol** und verifiziere neue Geräte (Schritt 2), bevor du Persönliches teilst.
+- **Melden:** Nachrichten in GhostChat mit **Melden** an das Team schicken oder die Moderation im Raum ansprechen. Grenzüberschreitungen, Inhalte ohne Einwilligung oder mit Minderjährigen sofort melden.
+- **Austreten:** Auf der Seite **🔞 GhostChat-Räume** die Zustimmung widerrufen – du wirst aus allen 🔞-Räumen entfernt und bekommst keine Einladungen mehr.
+- Es gelten die **Community-Regeln 18+**.
+:::
+
 ## Was GhostChat schützt – und was nicht
 
 **Geschützt (bei verschlüsselten Räumen):** Inhalt der Nachrichten, Bilder, Dateien, Sprachnachrichten.

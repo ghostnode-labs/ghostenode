@@ -12,6 +12,11 @@
  *  - Text: kleines Markdown (## Überschriften, Listen, **fett**, *kursiv*, `Code`, ```Codeblöcke```, > Zitat, [Text](https://…)). ALLES wird
  *    zuerst als Text maskiert (kein HTML aus Artikeln), Links nur https/mailto bzw. interne Artikel. 🔞-Details werden beim Speichern entfernt
  *    (wie im Archiv: Zeile → „🔞 ***“); das Wiki ist öffentlich.
+ *  - 🔞 Anleitungen (docs/hilfe/de/*.md) dürfen einen gekennzeichneten 18+-Block enthalten: Zeile „:::18+“ … Zeile „:::“ (nicht verschachtelt).
+ *    Ausgeliefert wird er NUR über hw_md_guide($md, true) – hilfe.php ruft das nur, wenn die Person das zentrale 18+-Tor besteht
+ *    (botsso_verified18 → v18_allowed: Verified 18+ auch manuell, NSFW an, kein Not-Aus, kein Ein-Klick-Privat). Überall sonst (hw_md, Wiki-Artikel,
+ *    Import, Zusammenfassung, Karten, Suche, Beschreibung) wird er entfernt. Fail closed: fehlt das „:::“ oder steht darin ein zweites „:::18+“,
+ *    fällt der ganze Rest ab dem öffnenden „:::18+“ weg.
  * Tabellen in der Site-Datenbank (SQLite und MySQL über die Db-Übersetzung); Einrichtung über hw_schema().
  */
 require_once __DIR__ . '/../core/auth.php';
@@ -68,7 +73,83 @@ function hw_pick_lang(?string $get, string $accept = ''): string {
     return 'de';
 }
 function hw_fallback_chain(string $lang): array { return array_values(array_unique([$lang, 'en', 'de', 'fr', 'ja'])); }
-function hw_body_clean(string $body): string { return hw_cut(ar_nsfw_clean(hw_cut($body, HW_MAX_BODY * 2, true)), HW_MAX_BODY, true); }
+function hw_body_clean(string $body): string { return hw_cut(ar_nsfw_clean(hw18_strip(hw_cut($body, HW_MAX_BODY * 2, true))), HW_MAX_BODY, true); }   // Wiki ist öffentlich: 18+-Blöcke nie speichern
+
+// ---------- 🔞 gekennzeichnete 18+-Blöcke (nur Anleitungen aus docs/hilfe/de, nur hinter dem Tor) ----------
+const HW18_OPEN_RX = '/^\s*:::\s*18\s*\+{1,2}\s*$/u';   // „:::18+“ (tolerant: Leerzeichen, „18++“)
+const HW18_CLOSE_RX = '/^\s*:::\s*$/u';
+/**
+ * Fail closed bei Tippfehlern: jede Zeile, die wie ein 18+-Marker AUSSIEHT (≥ 2 Doppelpunkte auch in Unicode-Varianten, davor BOM/unsichtbare
+ * Zeichen, Zitat-/Listenzeichen; danach „18“, „１８“, „nsfw“, „🔞“, „adult“ …), öffnet ebenfalls einen Block – sonst stünde ein falsch
+ * geschriebener Block öffentlich da. Schließen nur mit dem genauen „:::“ (HW18_CLOSE_RX).
+ */
+const HW18_LOOSE_RX = '/^[\s\x{FEFF}\x{200B}-\x{200D}\x{2060}>*\-]*(?:[:\x{FF1A}\x{FE55}\x{FE13}\x{2236}\x{A789}\x{02F8}\x{05C3}]\s*){2,}[^\pL\pN]{0,4}(?:18|\x{FF11}\x{FF18}|nsfw|adult|\x{1F51E}|ab\s*18|ü\s*18)/iu';
+const HW18_TITLE = '🔞 Nur für Verified 18+';
+/** Öffnet diese Zeile einen 18+-Block? Regex-Fehler zählt als ja (fail closed). */
+function hw18_is_open(string $l): bool {
+    $a = preg_match(HW18_OPEN_RX, $l); $b = preg_match(HW18_LOOSE_RX, $l);
+    return $a !== 0 || $b !== 0;
+}
+/**
+ * Markdown → Abschnitte [[bool istBlock, string text], …] in Reihenfolge. Fail closed: ein „:::18+“ ohne schließendes „:::“ oder mit einem
+ * zweiten „:::18+“ darin → alles ab dem öffnenden „:::18+“ fällt weg. Ein einzelnes „:::“ außerhalb eines Blocks wird entfernt.
+ * Ein „:::“ innerhalb eines ```-Codeblocks im 18+-Block schließt ihn nicht (sonst stünde der Rest öffentlich da).
+ * Ungültiges UTF-8 wird vorher ersetzt (sonst scheitern die /u-Ausdrücke still und ein Marker würde übersehen).
+ */
+function hw18_parts(string $md): array {
+    if (!mb_check_encoding($md, 'UTF-8')) $md = mb_scrub($md, 'UTF-8');
+    $parts = []; $buf = []; $blk = null; $fence = false;
+    foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $md)) as $l) {
+        if ($blk === null) {
+            if (hw18_is_open($l)) { if ($buf) $parts[] = [false, implode("\n", $buf)]; $buf = []; $blk = []; $fence = false; continue; }
+            if (preg_match(HW18_CLOSE_RX, $l)) continue;
+            $buf[] = $l;
+            continue;
+        }
+        if (preg_match('/^\s*```/', $l)) $fence = !$fence;
+        if (hw18_is_open($l)) return $parts;                             // verschachtelt → Rest weg
+        if (!$fence && preg_match(HW18_CLOSE_RX, $l)) { $parts[] = [true, implode("\n", $blk)]; $blk = null; continue; }
+        $blk[] = $l;
+    }
+    if ($blk !== null) return $parts;                                  // nicht geschlossen → Rest weg
+    if ($buf) $parts[] = [false, implode("\n", $buf)];
+    return $parts;
+}
+/** Markdown ohne jeden 18+-Block (für alles Öffentliche: Suche, Karten, Beschreibung, Wiki, Export) */
+function hw18_strip(string $md): string {
+    return implode("\n\n", array_map(fn($p) => $p[1], array_filter(hw18_parts($md), fn($p) => !$p[0])));
+}
+/** Enthält der Text einen 18+-Marker (auch unbalanciert)? – nur zur Kennzeichnung, nie für die Freigabe */
+function hw18_has(string $md): bool {
+    if (!mb_check_encoding($md, 'UTF-8')) $md = mb_scrub($md, 'UTF-8');
+    foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $md)) as $l) if (hw18_is_open($l)) return true;
+    return false;
+}
+/**
+ * DAS Tor für 18+-Blöcke der Anleitungen: angemeldet, nicht in „Ansicht als Rolle“ (wie g18_gate), zentrales 18+-Tor (botsso_verified18 →
+ * v18_allowed: Verified 18+ auch manuell, NSFW an, kein Not-Aus, kein Ein-Klick-Privat, kein Bann/Dienstkonto). Jeder Fehler → nein.
+ */
+function hw18_viewer_ok(?array $me): bool {
+    try {
+        if (!$me || empty($me['id']) || !empty($me['preview'])) return false;
+        require_once __DIR__ . '/botsso.php';
+        return botsso_verified18($me);
+    } catch (Throwable $e) { return false; }
+}
+/**
+ * Anleitung rendern. $adult = Ergebnis des zentralen 18+-Tors für die anschauende Person (botsso_verified18) – nur dann erscheinen die Blöcke,
+ * gerahmt und mit der Überschrift HW18_TITLE; sonst fehlen sie spurlos (kein Hinweis, keine Lücke).
+ */
+function hw_md_guide(string $md, bool $adult, string $lang = 'de', array $known = []): string {
+    $out = []; $n = 0;
+    foreach (hw18_parts($md) as [$isBlock, $text]) {
+        if (!$isBlock) { $h = hw_md($text, $lang, $known); if ($h !== '') $out[] = $h; continue; }
+        if (!$adult) continue;
+        $n++;
+        $out[] = '<section class="hw-18" aria-labelledby="hw18-' . $n . '"><h3 class="hw-18-h" id="hw18-' . $n . '">' . e(HW18_TITLE) . '</h3>' . "\n" . hw_md($text, $lang, $known) . '</section>';
+    }
+    return implode("\n", $out);
+}
 
 // ---------- Kategorien ----------
 function hw_cats(string $lang = 'de'): array {
@@ -276,7 +357,7 @@ function hw_inline(string $s, string $lang, array $known): string {
 }
 function hw_md(string $md, string $lang, ?array $known = null): string {
     $known ??= hw_known($lang);
-    $lines = explode("\n", str_replace("\r", '', $md));
+    $lines = explode("\n", str_replace("\r", '', hw18_strip($md)));   // 🔞-Blöcke nie über den allgemeinen Renderer (nur hw_md_guide hinter dem Tor)
     $out = []; $para = []; $list = null; $code = null;
     $flushP = function () use (&$para, &$out, $lang, $known) { if ($para) { $out[] = '<p>' . implode('<br>', array_map(fn($l) => hw_inline($l, $lang, $known), $para)) . '</p>'; $para = []; } };
     $flushL = function () use (&$list, &$out) { if ($list) { $out[] = '</' . $list . '>'; $list = null; } };
@@ -322,7 +403,10 @@ function hw_front(string $md): array {
     }
     return [$meta, $md];
 }
-/** Nur lokale Anleitungen aus dem festen Verzeichnis, ohne Symlinks. */
+/**
+ * Nur lokale Anleitungen aus dem festen Verzeichnis, ohne Symlinks. 'body' ist IMMER ohne 18+-Blöcke; 'has18' sagt nur, dass es einen gibt
+ * (für den Cache-Kopf). Den vollständigen Text liefert nur hw_guide_raw() – ausschließlich für hw_md_guide() nach bestandenem Tor.
+ */
 function hw_guides(): array {
     $dir = __DIR__ . '/../../docs/hilfe/de';
     $guides = [];
@@ -335,9 +419,19 @@ function hw_guides(): array {
         if ($md === false) continue;
         [$meta, $body] = hw_front($md);
         if (($meta['title'] ?? '') === '') continue;
-        $guides[$match[1]] = ['title' => $meta['title'], 'summary' => $meta['summary'] ?? '', 'body' => $body];
+        $guides[$match[1]] = ['title' => $meta['title'], 'summary' => hw18_strip($meta['summary'] ?? ''), 'body' => hw18_strip($body), 'has18' => hw18_has($body)];
     }
     return $guides;
+}
+/** Volltext einer Anleitung (mit 18+-Blöcken) – nur für hw_md_guide(…, $adult) in hilfe.php; null = gibt es nicht */
+function hw_guide_raw(string $name): ?string {
+    if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/D', $name)) return null;
+    $path = __DIR__ . '/../../docs/hilfe/de/' . $name . '.md';
+    if (is_link($path) || !is_file($path) || !is_readable($path)) return null;
+    $md = file_get_contents($path);
+    if ($md === false) return null;
+    [$meta, $body] = hw_front($md);
+    return ($meta['title'] ?? '') === '' ? null : $body;
 }
 
 /**

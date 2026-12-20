@@ -31,7 +31,7 @@ require_once __DIR__ . '/age18acc.php';   // EINE 18+-Quelle (Nexus oder Konto-F
 
 class PpError extends RuntimeException {}
 
-const PP_MAX_DAYS = 90;                 // wie die manuelle Verified-18+-Freigabe (NX_MANUAL_MAX_DAYS)
+const PP_MAX_DAYS = 183;                // wie die manuelle Verified-18+-Freigabe (NX_MANUAL_MAX_DAYS, Besitzerin 2026-12-19: ein halbes Jahr)
 const PP_OWNER_ONLY = 'Nur die Besitzerin kann 18++ vergeben.';
 const PP_RULES_VERSION = 1;
 const PP_COOLDOWN_DAYS = 14;            // nach einer Ablehnung frühestens nach 14 Tagen neu beantragen
@@ -125,7 +125,7 @@ function adult_pp_deny_reason(?array $u, ?int $now = null): string {
     try {
         if (!$u || empty($u['id'])) return 'login';
         if (!empty($u['preview'])) return 'vorschau';
-        if (pp_is_owner($u)) return '';
+        if (acc18_is_real_owner($u)) return '';
         if (isset($u['active']) && !(int)$u['active']) return 'gesperrt';
         if (user_expired($u)) return 'abgelaufen';
         require_once __DIR__ . '/bans.php';
@@ -177,7 +177,7 @@ function pp_target(int $uid): array {
     $u = $uid > 0 ? user_load($uid) : null;
     if (!$u) throw new PpError('Dieses Konto gibt es nicht.');
     if ($w = pp_account_block($u)) throw new PpError($w);
-    if (pp_is_owner($u)) throw new PpError('Die Besitzerin hat 18++ immer – nichts zu vergeben.');
+    if (acc18_is_real_owner($u)) throw new PpError('Die Besitzerin hat 18++ immer – nichts zu vergeben.');
     if (acc18_excluded($u)) throw new PpError('Bot-, System- und Dienst-Konten bekommen nie 18++.');
     if (!pp_v18_valid($uid)) throw new PpError('Voraussetzung fehlt: Das Konto hat kein gültiges Verified 18+.');
     return $u;
@@ -201,11 +201,12 @@ function pp_grant(?array $me, array $in, int $ticket = 0, ?int $now = null): str
     }
     if (nx_panic_on()) throw new PpError('Not-Aus (Panik) ist an – solange wird 18++ nicht vergeben. Hebe ihn zuerst auf.');
     [$note, $days] = pp_input($in);
+    if ($me && !acc18_is_real_owner($me) && $uid === (int)$me['id']) { pp_refuse($me, $uid, 'eigenes Konto'); throw new PpError('18++ vergibt man nie sich selbst.'); }   // nie für das eigene Konto (Review 2026-12-19: RootAdmin vergibt Alter nie sich selbst – Vier-Augen, harte Grenze)
     $u = pp_target($uid);
     try { adult_stepup_require($me, $in, '18++'); } catch (Acc18Error $e) { throw new PpError($e->getMessage()); }   // EINE Step-up-Prüfung (age18acc.php)
-    $by = 'Besitzerin (' . user_label($me) . ')';
+    $by = (roles_is_real_owner($me) ? 'Besitzerin' : 'RootAdmin') . ' (' . user_label($me) . ')';
     if (!function_exists('fg_approvers')) require_once __DIR__ . '/freigabe.php';
-    $ap = fg_approvers();
+    $ap = fg_approvers_for($me);   // 👑 RootAdmin-Sitzung: ohne Geräte-Freigabe (Hauptregel 2026-12-19)
     if ($ap['state'] === 'fehler') {
         pp_refuse($me, $uid, 'Liste der Freigabe-Geräte auf dem Server fehlerhaft');
         throw new PpError('Die Liste der Freigabe-Geräte auf dem Server ist fehlerhaft – 18++ ist gesperrt, bis root sie repariert.');
@@ -392,9 +393,9 @@ function tt_pp_block(?array $u): string {
     if (!$u || empty($u['id'])) return 'Bitte anmelden.';
     if (!empty($u['preview'])) return 'Nicht während „Ansicht als Rolle“.';
     if ($w = pp_account_block($u)) return $w;
-    if (setting('maintenance', '0') === '1' && !pp_is_owner($u)) return 'Wartungsmodus – gerade nicht verfügbar.';
-    if (nx_panic_on() && !pp_is_owner($u)) return 'Not-Aus ist an – 18+ ist überall aus.';
-    if (!pp_is_owner($u) && !pp_v18_valid((int)$u['id'])) return 'Nur mit gültigem Verified 18+.';
+    if (setting('maintenance', '0') === '1' && !acc18_is_real_owner($u)) return 'Wartungsmodus – gerade nicht verfügbar.';
+    if (nx_panic_on() && !acc18_is_real_owner($u)) return 'Not-Aus ist an – 18+ ist überall aus.';
+    if (!acc18_is_real_owner($u) && !pp_v18_valid((int)$u['id'])) return 'Nur mit gültigem Verified 18+.';
     return '';
 }
 /** eigene Tickets einer Kategorie (neueste zuerst) */
@@ -419,7 +420,7 @@ function tt_create(?array $u, string $cat, array $in, ?int $now = null, ?callabl
     $subject = '';
     if ($cat === 'pp') {
         if ($w = tt_pp_block($u)) throw new PpError($w);
-        if (pp_is_owner($u) || pp_active($uid, $now)) throw new PpError('Du hast 18++ schon.');
+        if (acc18_is_real_owner($u) || pp_active($uid, $now)) throw new PpError('Du hast 18++ schon.');
         $st = $db->prepare("SELECT COUNT(*) FROM team_tickets WHERE user_id = ? AND cat = 'pp' AND status IN ('offen', 'wartet')"); $st->execute([$uid]);
         $open = (int)$st->fetchColumn(); $st->closeCursor();
         if ($open > 0) throw new PpError('Du hast schon einen offenen Antrag – bitte warte auf die Entscheidung.');

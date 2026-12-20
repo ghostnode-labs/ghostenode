@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die 📜 Regel-Zentrale (inc/modules/regeln.php, inc/admin/regeln_tab.php, regeln.php, regeln18.php, tools/regeln.php,
@@ -35,8 +36,8 @@ foreach (['server_stepup' => '0', 'discord_nsfw_off' => '', 'maintenance' => '0'
 $reqs = function () { $o = []; foreach (glob(SV_DIR . '/requests/*.json') as $f) $o[] = json_decode((string)file_get_contents($f), true); return $o; };
 $clear = function () { foreach (glob(SV_DIR . '/requests/*.json') as $f) unlink($f); };
 $mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['RzT' . bin2hex(random_bytes(3))]); $id = (int)$db->lastInsertId(); foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
-$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; unset($_SESSION['sv_stepup'], $_SESSION['rz18_draft']); return current_user(true); };
-$stepup = function () { $u = current_user(); $_SESSION['sv_stepup'] = ['uid' => (int)$u['id'], 'until' => time() + 300]; };
+$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; test_2fa_off(); unset($_SESSION['rz18_draft']); return current_user(true); };
+$stepup = function () { $u = current_user(); test_2fa_session((int)$u['id']); };
 $nsfwLog = fn(string $a) => (int)$db->query("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND action = " . $db->quote($a))->fetchColumn();
 
 try {
@@ -100,7 +101,7 @@ t(throws(fn() => admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => $MARK]])
   'Regel-Team (auch RootAdmin-nah mit system.manage): 18+ abgelehnt + 18+-Protokoll');
 t(throws(fn() => admin_rz_post('rz18_check', ['json' => '{"strip_inhalte":"x"}']), '/nur die Besitzerin/') && !isset($_SESSION['rz18_draft']), 'JSON-Vorschau: nur die Besitzerin');
 $login($OWN);
-t(throws(fn() => admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => $MARK]]), '/Passwort und 2FA/') && rz18_texts()['strip_inhalte'] === '', 'Besitzerin ohne Passwort + 2FA → abgelehnt');
+t(throws(fn() => admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => $MARK]]), '/ohne zweiten Faktor|Zwei-Faktor/') && rz18_texts()['strip_inhalte'] === '', 'Besitzerin ohne Passwort + 2FA → abgelehnt');
 $stepup();
 set_setting('discord_nsfw_off', '1');
 t(throws(fn() => admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => $MARK]]), '/Not-Aus/') && rz_compose('darkroom') === [] && rz_compose('matrix18') === [], 'Not-Aus: 18+ gesperrt, 18+-Ziele leer');
@@ -174,7 +175,7 @@ $clear(); $login($ED);
 t(throws(fn() => admin_rz_post('rz_dist', ['ziel' => 'mastodon']), '/System|RootAdmin/') && !$reqs(), 'Regel-Team ohne Server-Rechte: Verteilen abgelehnt');
 t(throws(fn() => admin_rz_post('rz_dist', ['ziel' => 'webseite'])) && throws(fn() => admin_rz_post('rz_dist', ['ziel' => 'darkroom']), '/nur die Besitzerin/') && !$reqs(), 'Webseite nicht verteilbar; 🔞 durch andere → abgelehnt');
 $login($OWN);
-t(throws(fn() => admin_rz_post('rz_dist', ['ziel' => 'darkroom']), '/Passwort und 2FA/') && !$reqs(), 'Besitzerin: 🔞 verteilen nur mit Passwort + 2FA');
+t(throws(fn() => admin_rz_post('rz_dist', ['ziel' => 'darkroom']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'Besitzerin: 🔞 verteilen nur mit Passwort + 2FA');
 $stepup();
 admin_rz_post('rz_dist', ['ziel' => 'mastodon']);
 admin_rz_post('rz_dist', ['ziel' => 'darkroom']);
@@ -345,7 +346,7 @@ $login($EDSYS); $stepup();
 t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/nur die Besitzerin/') && !isset($_SESSION['rz18tr_draft']) && $nsfwLog('Regeln 18+: Übersetzung Vorschau abgelehnt') === $b18 + 1
   && throws(fn() => admin_rz_post('rz18tr_save', []), '/nur die Besitzerin/'), '18+-Übersetzung: Regel-Team (auch mit System) abgelehnt + 18+-Protokoll');
 $login($OWN);
-t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/Passwort und 2FA/'), '18+-Übersetzung: Besitzerin ohne Passwort + 2FA → abgelehnt');
+t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/neu anmelden|Zwei-Faktor/'), '18+-Übersetzung: Besitzerin ohne 2FA-Anmeldung → abgelehnt');
 $stepup();
 set_setting('discord_nsfw_off', '1');
 t(throws(fn() => admin_rz_post('rz18tr_check', ['lang' => 'en', 'json' => $j18]), '/Not-Aus/'), '18+-Übersetzung: Not-Aus → gesperrt');

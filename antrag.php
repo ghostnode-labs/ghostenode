@@ -112,7 +112,7 @@ $lang = 'de';
 <?php elseif ($kat === 'pp' && $ppOk):
     $s = pp_texts_stored();
     $txt = function (string $k) use ($s, $lang, $h) { $t = pp_text($k, $lang, $s); return isset($s[$lang][$k]) ? $h($t) : '<span class="tt-ph">' . $h($t) . '</span>'; };
-    $has = pp_is_owner($me) || pp_active($uid);
+    $has = acc18_is_real_owner($me) || pp_active($uid);   // 18++ „hat“ nur die echte Besitzerin von selbst – RootAdmin nur mit eigener Freigabe
     $mine = tt_mine($uid, 'pp', 5);
     $openPp = array_values(array_filter($mine, fn($t) => in_array((string)$t['status'], ['offen', 'wartet'], true)));
     $lastNo = array_values(array_filter($mine, fn($t) => (string)$t['status'] === 'abgelehnt'))[0] ?? null; ?>

@@ -28,7 +28,7 @@
 require_once __DIR__ . '/vrchat.php';
 require_once __DIR__ . '/nexuswarn.php';
 
-const NX_MANUAL_MAX_DAYS = 90;       // Besitzerin 2026-12-05: manuelle 18+-Freigabe höchstens 90 Tage
+const NX_MANUAL_MAX_DAYS = 183;      // Besitzerin 2026-12-05: höchstens 90 Tage; 2026-12-19: ein halbes Jahr (183 Tage) – bestehende Freigaben behalten ihr Ablaufdatum
 const NX_AGE_DAYS = 90;              // 9.4: Standard-Gültigkeit der 18+-Bestätigung (Einstellung „nexus_age_days“, 7–365)
 const NX_RECHECK_MIN = 60;           // 18+-Bestätigung auf dem Profil höchstens 1×/Minute
 const NX_CONTACT_TTL = 30 * 86400;   // peer-Abfrage: Bezug zwischen zwei Konten gilt 30 Tage
@@ -501,6 +501,10 @@ function nx_nsfw_allowed(array &$a, bool $ignorePanic = false): bool {
     if (!$ignorePanic && nx_panic_on()) return false;
     if (empty($a['nsfw_on'])) return false;
     if (nx_private_on((string)($a['vrc_id'] ?? ''))) return false;   // 9.4: Ein-Klick-Privat – 18+ auf der Webseite aus, für Partner „nicht verfügbar“
+    if (!$ignorePanic) {   // 🔞 18+-Auszeit: eigenes Nexus-Konto der gerade gesperrten Sitzung → nein (inc/modules/auszeit18.php; ohne Sitzung nie)
+        require_once __DIR__ . '/auszeit18.php';
+        if (az18_nexus_blocked((string)($a['vrc_id'] ?? ''))) return false;
+    }
     if (!nx_verified18($a)) return false;
     return !empty($a['nsfw_on']);
 }

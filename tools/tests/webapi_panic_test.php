@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die Web-API-Endpunkte des Xeneon-Edge-Widgets (inc/modules/webapi.php): GET admin/safety, POST admin/panic (nur EINschalten),
@@ -108,7 +109,7 @@ t($c === 403 && str_contains($j['error'], 'admin.panic') && setting('discord_nsf
 t($c === 401, 'panic ohne Schlüssel → 401');
 
 // ---------- Scope-Vergabe: nur Besitzerin mit Step-up ----------
-$as = function (int $uid) { auth_start_session(user_load($uid)); current_user(true); unset($_SESSION['sv_stepup']); return current_user(); };
+$as = function (int $uid) { auth_start_session(user_load($uid)); current_user(true); test_2fa_off(); return current_user(); };
 $auditN = fn(string $a) => (int)$one('SELECT COUNT(*) FROM audit_log WHERE action = ?', [$a]);
 $denied0 = $auditN('Web-API: Not-Aus-Recht vergeben abgelehnt');
 $meA = $as($adm);
@@ -126,14 +127,14 @@ t($auditN('Web-API: Not-Aus-Recht vergeben abgelehnt') >= $denied0 + 5 && !in_ar
 t($c === 404, 'kein API-Endpunkt zum Vergeben');
 
 $meO = $as($owner);
-t(throws(fn() => wa_panic_grant($meO, $kid($kAdm), []), '/Passwort und 2FA/'), 'Besitzerin ohne Bestätigung → Passwort + 2FA verlangt');
-t(throws(fn() => wa_panic_grant($meO, $kid($kAdm), ['password' => 'falsch', 'code' => totp_code($SECRET, intdiv(time(), 30))]), '/falsch/') && !in_array('admin.panic', $scopesOf($kAdm), true), 'Besitzerin mit falschem Passwort → abgelehnt');
+t(throws(fn() => wa_panic_grant($meO, $kid($kAdm), []), '/ohne zweiten Faktor/') && !in_array('admin.panic', $scopesOf($kAdm), true), 'Besitzerin ohne 2FA-Anmeldung → abgelehnt');
+test_2fa_session($owner); $meO = current_user(true);
 t(throws(fn() => wa_panic_grant($meO, $kid($kRead), ['password' => $PW]), '/Admin/'), 'nur Schlüssel mit Scope „admin“');
 t(throws(fn() => wa_panic_grant($meO, $kid($kPlainAdm), ['password' => $PW]), '/admin\.access/'), 'nur Konten mit admin.access');
 t(throws(fn() => wa_panic_grant($meO, $kid($kNf), ['password' => $PW]), '/Zwei-Faktor/'), 'nur Konten mit 2FA');
-$m = admin_admindev_post('wa_panic_grant', ['key' => $kid($kAdm), 'password' => $PW, 'code' => totp_code($SECRET, intdiv(time(), 30) + 1)]);
+$m = admin_admindev_post('wa_panic_grant', ['key' => $kid($kAdm)]);   // 2026-12-19: ohne Passwort-/Code-Felder
 t(str_contains($m, 'vergeben') && in_array('admin.panic', $scopesOf($kAdm), true) && in_array('admin', $scopesOf($kAdm), true) && $auditN('Web-API: Not-Aus-Recht vergeben') === 1,
-    'Besitzerin mit Passwort + 2FA (Zentrale) → Scope vergeben, auditiert');
+    'Besitzerin mit 2FA-Anmeldung (Zentrale) → Scope vergeben, auditiert');
 t(str_contains(wa_panic_grant($meO, $kid($kAdm), []), 'schon'), 'zweite Vergabe: schon vorhanden (keine Doppel-Einträge)');
 // Zentrale markiert den Schlüssel
 ob_start(); admin_admindev_view(); $html = (string)ob_get_clean();
@@ -243,7 +244,7 @@ t(str_contains(admin_admindev_post('wa_panic_drop', ['key' => $kid($kAdm)]), 'en
 [$c, $j] = $call('GET', 'admin/safety', $kAdm);
 t($j['can_panic'] === false, 'nach Entzug: can_panic false');
 $meO = $as($owner);
-$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];
+test_2fa_session((int)($owner));
 wa_panic_grant($meO, $kid($kAdm), []);
 t(str_contains(admin_admindev_post('wa_panic_delete', ['key' => $kid($kAdm)]), 'widerrufen') && $kid($kAdm) === 0, 'Besitzerin widerruft den ganzen Schlüssel');
 [$c] = $call('POST', 'admin/panic', $kAdm, '{"on":true}');

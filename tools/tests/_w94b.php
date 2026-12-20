@@ -34,7 +34,7 @@ function w94b_server(array $pages): void {
     $router = $tmp . '/router.php';
     file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
         . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
-        . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
+        . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
         . ' $f = ltrim($u, "/"); if (preg_match("#^assets/[A-Za-z0-9_./-]+\\.(css|js|svg|png|woff2?)$#", $f) && is_file($f) && strpos($f, "..") === false) return false;'
         . ' if (!in_array($f, ' . var_export($pages, true) . ', true)) { http_response_code(404); exit; }'
         . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');

@@ -71,7 +71,7 @@ function sv_su_check(string $action, string $arg, ?array $me, ?array $as): void 
     // Besitzerin, 2026-12-13: RootAdmin haben immer ALLE Rechte (auch 🔞 Darkroom, das nur sie vergibt) → ernennen = alle Rechte vergeben = nur sie
     // (oder root im Terminal). Entfernen nimmt nur Rechte und bleibt bei allen RootAdmins.
     if ($action === 'superuser_add' && !roles_is_owner($me)) throw new InvalidArgumentException(SV_SU_OWNER_ADD);
-    if (!sv_stepup_ok($me, 'rootadmin')) throw new InvalidArgumentException('Bitte zuerst mit Passwort und 2FA bestätigen (Code, Passkey oder Sicherheitsschlüssel – GhostVPN ersetzt die 2FA hier nicht; gilt 5 Minuten) – nötig für RootAdmin ernennen oder entfernen. Ohne 2FA nur als root im Terminal: ghostnode rootadmin …');
+    if (!sv_stepup_ok($me, 'rootadmin')) throw new InvalidArgumentException(twofa_admin_reason($me));
     if (!sv_su_name_ok($arg)) throw new InvalidArgumentException('Ungültiger Benutzername (3–32 Zeichen: Buchstaben, Ziffern, _ . -; nicht mit . oder - am Anfang).');
     $list = sv_su_list(); $n = sv_su_norm($arg);
     if ($action === 'superuser_add') {
@@ -158,9 +158,9 @@ function sv_su_card(): string {
     $h .= '</tbody></table>';
     if ($pend) $h .= '<p class="sv-warn small">⏳ Wartet: ' . e(implode(', ', array_map(fn($p) => ($p['action'] === 'superuser_add' ? 'ernennen ' : 'entfernen ') . (string)($p['arg'] ?? ''), $pend))) . ' – der Server holt den Auftrag innerhalb einer Minute ab.</p>';
     if (!$su) return $h . '<p class="muted small">👁 Ernennen und entfernen können nur RootAdmins – auch mit Server-Code nicht (hier oder als root: <code>ghostnode rootadmin @name</code> / <code>-d @name</code>).</p></div>';
-    if (!$ok) return $h . '<p class="muted small">Ernennen und entfernen braucht jedes Mal dein Passwort + echte 2FA (Code, Passkey oder Sicherheitsschlüssel – GhostVPN ersetzt sie hier nicht; gilt 5 Minuten). Ohne 2FA nur als root im Terminal: <code>ghostnode rootadmin …</code></p>'
+    if (!$ok) return $h . '<p class="muted small">Ernennen und entfernen geht nur aus einer Anmeldung mit 2FA (keine erneute Abfrage). Ohne 2FA nur als root im Terminal: <code>ghostnode rootadmin …</code></p>'
         . '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth"><input type="hidden" name="scope" value="rootadmin">'
-        . sv_stepup_fields($me, 'rootadmin') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form></div>';
+        . sv_stepup_fields($me, 'rootadmin') . '</form></div>';
     if (!roles_is_owner($me)) return $h . '<p class="muted small">👑 Ernennen kann nur die Besitzerin (oder root: <code>ghostnode rootadmin @name</code>) – RootAdmin haben immer alle Rechte.</p></div>';
     $h .= '<form method="POST" class="sv-su-add"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_su_add">'
         . '<label class="field" for="sv-su-name">RootAdmin ernennen (Konto mit 2FA und dem Recht „System“)</label>'

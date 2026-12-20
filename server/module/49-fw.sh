@@ -422,6 +422,10 @@ cmd_firewall() {   # ghostnode firewall [status|auf …|zu …|sync|tick|pelican
     [ "$(id -u)" = 0 ] || die "Nur als root."
     if fw_pel_installed; then pel_load; fi
     fw_protected >/dev/null
+    # 🚨 Lockdown (Modul 75): eigene mangle-Kette vor ufw/Docker – Freigaben werden gespeichert, wirken aber erst nach „lockdown aus“
+    if declare -F ld_active >/dev/null && ld_active; then
+        case "$sub" in auf|open|allow|status|'') warn "Lockdown ist an: Freigaben wirken erst nach dem Aufheben (ghostnode lockdown aus); bis dahin lässt die Lockdown-Firewall eingehend nur SSH, GhostVPN und die 503-Seite durch." ;; esac
+    fi
     case "$sub" in
         status|'') fw_status ;;
         auf|open|allow)

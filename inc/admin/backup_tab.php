@@ -177,7 +177,7 @@ function bk_need_superuser(): void {
     if (!sv_is_superuser()) throw new InvalidArgumentException('Cloud-Zugänge anlegen oder löschen dürfen nur RootAdmins – auch mit Server-Code nicht (als root: ghostnode rootadmin @name).');
 }
 function bk_need_stepup(): void {
-    if (!sv_stepup_ok(null, 'zugaenge')) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');   // 🛡 #115: eigenes GhostVPN-Gerät ersetzt den Code
+    if (!sv_stepup_ok(null, 'zugaenge')) throw new InvalidArgumentException(twofa_admin_reason(current_user()));   // 🛡 #115: eigenes GhostVPN-Gerät ersetzt den Code
 }
 
 /** POST: nur die Aktionen aus BK_ADMIN_ACTIONS → sv_request (RootAdmin, Argumente, Step-up, Server-Code, Agent-Ordner, Audit) */
@@ -432,7 +432,7 @@ function bk_cloud_add_card(array $s): string {
     if (!$can) return $h . '<p class="muted small">' . e($why) . '.</p>' . bk_oauth_hint() . '</div>';
     if (!sv_is_superuser()) return $h . '<p class="muted small">Neue Ziele (neue Zugänge) legen nur RootAdmins an – auch mit Server-Code nicht. Im Terminal: <code>ghostnode cloud neu NAME --typ=sftp --host=… --benutzer=…</code> bzw. <code>--typ=s3 --endpoint=…</code> (fragt den S3-Zugang verdeckt ab).</p>' . bk_oauth_hint() . '</div>';
     $su = sv_stepup_ok(null, 'zugaenge');   // 🛡 Zugänge: Passwort + 2FA oder eigenes GhostVPN-Gerät (#115)
-    if (!$su) $h .= '<p class="sv-warn small">▲ Neue Zugänge brauchen immer die Bestätigung oben (Kennwort + 2FA, 5 Minuten).</p>';
+    if (!$su) $h .= '<p class="sv-warn small">▲ Neue Zugänge gehen nur aus einer Anmeldung mit 2FA.</p>';
     $common = fn(string $dirPh) => '<label class="bk-f">Name des Ziels<input name="name" required maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,31}" placeholder="z. B. storagebox"></label>'
         . '<label class="bk-f">Ordner<input name="dir" maxlength="200" placeholder="' . e($dirPh) . '" pattern="[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}"></label>'
         . '<label class="bk-f">Behalten (Anzahl)<input name="keep" type="number" min="1" max="365" value="14"></label>'
@@ -503,10 +503,7 @@ function bk_web_card(array $web, ?array $me): string {
     $h = '<div class="panel sz-m"><div class="panel-title"><span>// 💾 Webseiten-Backups</span><span class="muted small">data/backups · ' . count($web) . '</span></div>';
     // 🧱 fester Boden: Herunterladen und Wiederherstellen nur frisch mit Passwort + 2FA (inc/core/twofa.php)
     if (($dl || $owner) && $me && ($fw = twofa_floor_reason($me)) !== '') {
-        $h .= '<p class="muted small">🔐 ' . e($fw) . '</p>';
-        if ($me && user_has_2fa(user_load((int)$me['id']) ?: $me) && empty($me['preview']))
-            $h .= '<form method="POST" class="bk-inline" autocomplete="off"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="tf_stepup"><input type="hidden" name="tf_scope" value="backup">'
-                . sv_stepup_fields($me, 'backup') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+        $h .= '<p class="muted small">🔐 ' . e($fw) . '</p>';   // 2026-12-19: nur Hinweis – keine erneute Abfrage
     }
     if (!$web) $h .= '<p class="muted small">Noch keine. Aufgabe „Automatisches Backup“ einschalten oder jetzt eines erstellen.</p>';
     foreach (array_slice($web, 0, 15) as $b) {
@@ -566,10 +563,9 @@ function admin_bk_view(): void {
         . '@media (pointer:coarse){.bk-f input,.bk-ed .btn,.bk-inline .btn{min-height:44px}}</style>';
     if ($s && can('system.manage') && (sv_strict() || sv_can_act())) {   // Zugänge anlegen/löschen brauchen die Bestätigung immer
         $su = sv_stepup_ok(null, 'zugaenge');   // 🛡 Cloud-Zugänge: Passwort + 2FA oder eigenes GhostVPN-Gerät (#115)
-        echo '<div class="panel"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
-            . '<p class="muted small">' . (sv_strict() ? 'Cloud-Aufträge brauchen dein Passwort + 2FA (gilt 5 Minuten)' : 'Cloud-Zugänge anlegen, entfernen und löschen brauchen immer dein Passwort + 2FA (gilt 5 Minuten)') . (sv_is_superuser() ? '.' : ' und je Auftrag den Server-Code.') . '</p>'
-            . ($su || !$me ? '' : '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="sv_reauth">'
-                . sv_stepup_fields($me, 'zugaenge') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>')
+        echo '<div class="panel"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● 2FA-Anmeldung' : '● gesperrt') . '</span></div>'
+            . '<p class="muted small">' . (sv_strict() ? 'Cloud-Aufträge gehen nur aus einer Anmeldung mit 2FA' : 'Cloud-Zugänge anlegen, entfernen und löschen gehen nur aus einer Anmeldung mit 2FA') . (sv_is_superuser() ? '.' : ' und je Auftrag den Server-Code.') . '</p>'
+            . ($su || !$me ? '' : '<p class="sv-k">' . sv_stepup_fields($me) . '</p>')   // 🔐 2026-12-19: nur Hinweis
             . '</div>';
     }
     $closed = false;

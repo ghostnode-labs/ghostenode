@@ -97,7 +97,7 @@ function admin_mcp_view(): void {
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Zugang ausstellen</span></div>' . $form('mcp_issue')
         . '<label>Name des Clients<input type="text" name="name" required maxlength="40" placeholder="z. B. claude-desktop" autocomplete="off"></label>'
         . '<label class="mcp-cb"><input type="checkbox" name="readonly" value="1"> Nur lesen (suchen, lesen, Verlauf – keine Änderungen)</label>'
-        . (sv_stepup_ok($me) ? '<p class="muted small">✓ Bestätigt (gilt noch einige Minuten).</p>' : '<div><p class="muted small">Zur Sicherheit Passwort und 2FA erneut bestätigen:</p><div class="mcp-inline">' . sv_stepup_fields($me) . '</div></div>')
+        . sv_stepup_fields($me)   /* 🔐 2026-12-19: keine erneute Abfrage – '' bei 2FA-Anmeldung, sonst Hinweis */
         . '<button class="btn btn-gold">🧠 Token ausstellen</button></form>'
         . '<p class="muted small">Ein Token je Client – so lässt sich jeder einzeln sperren. Auch auf dem Server: <code>ghostnode mcp token neu NAME [--nur-lesen]</code>.</p></div>';
 

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die Karte „🔗 GhostChat-Brücken“ (inc/admin/matrix_bruecken_card.php + Auftrag „matrix_bruecke“ in server_tab.php, Agent, matrix-oidc.php).
@@ -33,8 +34,8 @@ $reqs = function () { $o = []; foreach (glob(SV_DIR . '/requests/*.json') as $f)
 $clear = function () { foreach (glob(SV_DIR . '/requests/*.json') as $f) unlink($f); };
 $writeStatus = fn(array $s) => file_put_contents(SV_DIR . '/status.json', json_encode($s + ['time' => time()]));
 $mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['MxbT' . bin2hex(random_bytes(3))]); $id = (int)$db->lastInsertId(); foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
-$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; unset($_SESSION['sv_stepup']); return current_user(true); };
-$stepup = function () { $u = current_user(); $_SESSION['sv_stepup'] = ['uid' => (int)$u['id'], 'until' => time() + 300]; };
+$login = function (int $uid) { $x = user_load($uid); $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)]; test_2fa_off(); return current_user(true); };
+$stepup = function () { $u = current_user(); test_2fa_session((int)$u['id']); };
 $audits = fn(string $a) => (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = " . $db->quote($a))->fetchColumn();
 
 $R = '!' . str_repeat('aB3_-', 8) . 'xyz';   // Raumversion 12 (43 Zeichen Hash)
@@ -91,7 +92,7 @@ t($html !== '' && !str_contains($html, 'name="op"') && str_contains($html, 'nur 
 // Superuser
 $writeStatus(['otp' => false, 'matrix' => $st, 'matrix_bruecken' => $mb]);
 $login($SU);
-t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'an']), '/Passwort und 2FA/') && !$reqs(), 'Superuser ohne Step-up: abgelehnt');
+t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'an']), '/ohne zweiten Faktor|Zwei-Faktor/') && !$reqs(), 'Superuser ohne Step-up: abgelehnt');
 $stepup();
 $b2 = $audits('Server: Auftrag');
 admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'verbinden', 'raum' => " $R ", 'fern' => '112233445566778899']);

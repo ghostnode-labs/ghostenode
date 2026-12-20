@@ -216,16 +216,15 @@ function admin_roles_view(array $me): void {
  */
 function admin_twofa_card(array $me): string {
     $owner = roles_is_owner($me);
-    $fresh = $owner && twofa_fresh_ok($me, '2fa');   // 🛡 #115: 2FA-Hebel nur mit echter 2FA (wie twofa_request) – sonst stünde „bestätigt“ da und jede Änderung scheiterte
+    $fresh = $owner && twofa_fresh_ok($me);   // 🔐 2026-12-19: 2FA-Anmeldung genügt (keine erneute Abfrage)
     $ro = !$owner || !$fresh;
     $h = '<section class="panel sz-xl tf-card" id="twofa" aria-labelledby="tfTitle"><div class="panel-title"><span id="tfTitle">// 🔐 2FA-Hebel</span>'
-        . '<span class="muted small">' . ($owner ? ($fresh ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt – erst bestätigen') : 'nur ansehen – stellt nur die Besitzerin') . '</span></div>';
+        . '<span class="muted small">' . ($owner ? ($fresh ? '● 2FA-Anmeldung' : '● gesperrt – mit 2FA neu anmelden') : 'nur ansehen – stellt nur die Besitzerin bzw. RootAdmin') . '</span></div>';
     $h .= '<p class="rl-note">Je Rolle, wie streng Zwei-Faktor gilt. Für ein Konto zählt die <b>strengste</b> seiner Rollen. Wer 2FA eingerichtet hat, wird beim Anmelden weiter danach gefragt.</p><ul class="tf-modes">';
     foreach (TWOFA_MODES as $mk => [$ml, $md]) $h .= '<li><b>' . e($ml) . '</b> – ' . e($md) . '</li>';
     $h .= '</ul>';
     if ($owner && !$fresh) {
-        $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-step"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_stepup">'
-            . '<p class="rl-note">Zum Ändern mit Passwort und 2FA bestätigen (gilt 5 Minuten, GhostVPN zählt hier nicht):</p>' . sv_stepup_fields($me, '2fa') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
+        $h .= '<p class="rl-note tf-step">' . sv_stepup_fields($me) . '</p>';   // 🔐 2026-12-19: nur Hinweis, kein Passwort-/Code-Formular
     }
     $map = twofa_role_map();
     $h .= '<div class="tf-table" role="table" aria-label="2FA-Pflicht je Rolle"><div class="tf-row tf-head" role="row"><span role="columnheader">Rolle</span><span role="columnheader">2FA-Pflicht</span></div>';
@@ -289,10 +288,19 @@ function admin_twofa_gate_page(array $me, string $kind): void {
     $av = sec_available(user_load((int)$me['id']) ?: $me);
     $v = fn(string $f) => (int)@filemtime(APP_ROOT . '/' . $f);
     echo '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex, nofollow">'
-        . '<title>Admin-Zentrale – Passkey bestätigen</title><link rel="stylesheet" href="assets/css/hig.css?v=' . $v('assets/css/hig.css') . '"><link rel="stylesheet" href="assets/css/admin.css?v=' . $v('assets/css/admin.css') . '">'
+        . '<title>Admin-Zentrale – ' . e(['setup2fa' => '2FA einrichten', 'relogin' => 'neu anmelden', 'vpn' => 'GhostVPN'][$kind] ?? 'Passkey bestätigen') . '</title><link rel="stylesheet" href="assets/css/hig.css?v=' . $v('assets/css/hig.css') . '"><link rel="stylesheet" href="assets/css/admin.css?v=' . $v('assets/css/admin.css') . '">'
         . '<link rel="stylesheet" href="assets/css/roles.css?v=' . $v('assets/css/roles.css') . '"></head><body class="tf-gate-body"><main class="tf-gate" aria-labelledby="tfgT"><div class="panel">'
         . '<div class="panel-title"><span id="tfgT">// 🔐 Admin-Zentrale</span><span class="muted small">' . e(user_label($me)) . '</span></div>';
-    if ($kind === 'setup') {
+    if ($kind === 'setup2fa') {
+        echo '<p>Die Zentrale öffnet sich nur mit einer <b>Zwei-Faktor-Anmeldung</b> (Besitzerin 2026-12-19). Dein Konto hat noch keinen zweiten Faktor.</p>'
+            . '<p>Richte unter „Mein Konto“ eine Authenticator-App, einen Passkey oder einen Sicherheitsschlüssel ein – danach fragt die Zentrale nichts mehr extra ab.</p>'
+            . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#tfa">🔐 2FA einrichten</a></p>';
+    } elseif ($kind === 'relogin') {
+        echo '<p>Diese Anmeldung lief <b>ohne zweiten Faktor</b>. Die Zentrale öffnet sich nur mit einer Zwei-Faktor-Anmeldung – bitte abmelden und mit 2FA (Code, Passkey oder Sicherheitsschlüssel) neu anmelden.</p>';
+    } elseif ($kind === 'vpn') {
+        echo '<p>🛡 Für dich gilt gerade die <b>GhostVPN-Pflicht</b>: die Zentrale öffnet sich nur über dein eigenes GhostVPN-Gerät. Verbinde es und lade die Seite neu.</p>'
+            . '<p class="muted small">' . e(function_exists('vpn_wall_why') ? vpn_wall_why($me) : '') . '</p>';
+    } elseif ($kind === 'setup') {
         echo '<p>Für dein Konto gilt die 2FA-Stufe <b>„Nur Passkey/Schlüssel“</b>: die Admin-Zentrale öffnet sich nur mit einem Passkey oder Sicherheitsschlüssel mit PIN oder Biometrie (z. B. Windows Hello).</p>'
             . '<p>Du hast noch keinen eingetragen. Richte ihn unter „Mein Konto“ ein – <b>am besten zwei</b> (z. B. Windows Hello und einen Stick), falls einer verloren geht.</p>'
             . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#passkeys">🔑 Passkey einrichten</a></p>';
@@ -442,7 +450,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
             echo '</details>';
         }
         if (role_is_super($r) && $owner && !$ctx['stepup']) {
-            echo rl_form('rl_stepup', '<p class="rl-note">Zum Vergeben oder Entziehen von SuperAdmin bitte erneut mit Passwort und 2FA bestätigen (Code, Passkey oder Sicherheitsschlüssel – GhostVPN zählt hier nicht; gilt 5 Minuten). Ohne 2FA nur als root im Terminal: <code>ghostnode superadmin</code></p>' . sv_stepup_fields($me, 'superadmin') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>', ['id' => $id], 'rl-stepup');
+            echo rl_form('rl_stepup', '<p class="rl-note">SuperAdmin vergeben oder entziehen geht nur aus einer Anmeldung mit 2FA (keine erneute Abfrage). Ohne 2FA nur als root im Terminal: <code>ghostnode superadmin</code></p>' . sv_stepup_fields($me, 'superadmin') . '', ['id' => $id], 'rl-stepup');
         }
         if ($k !== 'verwaltet' && !$ro && ($k !== 'normal' || true)) {
             $cands = [];
@@ -509,7 +517,7 @@ function admin_roles_access_pane(array $me, array $r, array $roles, bool $show, 
         $why = '';
         if ($k === 'gast' && !in_array($pk, ROLE_GUEST_SAFE_PERMS, true)) $why = 'Braucht ein Konto – für Gäste nicht möglich.';
         elseif ($sys && !$toggle) $why = 'Systemrollen haben diesen Dienst immer.';
-        elseif (!roles_can_grant($me, $pk)) $why = $toggle || in_array($pk, ROLE_OWNER_GRANT_PERMS, true) ? 'Dieses Recht schaltet nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.';
+        elseif (!roles_can_grant($me, $pk)) $why = in_array($pk, ROLE_ROOT_GRANT_PERMS, true) ? 'Dieses Recht vergibt und entzieht nur RootAdmin.' : ($toggle || in_array($pk, ROLE_OWNER_GRANT_PERMS, true) ? 'Dieses Recht schaltet nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.');
         $off = !$edit || $why !== '';
         if ($k === 'gast') $on = $on && in_array($pk, ROLE_GUEST_SAFE_PERMS, true);
         $pid = 'rla_' . str_replace('.', '_', $pk);

@@ -166,7 +166,12 @@ function mxa_is_rootadmin(?array $u): bool {
     } catch (Throwable $e) { return false; }
 }
 function mxa_is_owner(?array $u): bool {
+    // nur die echte Besitzerin (Schutz IHRES Matrix-Kontos) – RootAdmin siehe mxa_is_root
     try { $own = auth_owner_id(); return $u && empty($u['preview']) && $own > 0 && (int)($u['id'] ?? 0) === $own; } catch (Throwable $e) { return false; }
+}
+/** 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Web-Sitzung zählt wie die Besitzerin – außer beim Matrix-Konto der Besitzerin selbst */
+function mxa_is_root(?array $u): bool {
+    try { return $u !== null && function_exists('roles_root_session') && roles_root_session($u); } catch (Throwable $e) { return false; }
 }
 
 /** Darf dieses Konto JETZT (Neu-Prüfung jeder Tor-Sitzung)? '' = ja, sonst Grund */
@@ -252,9 +257,9 @@ function mxa_reason_text(string $why): string {
         'synapse_recht' => 'Deinem Konto fehlt das Recht „💬 GhostChat“ – ohne das wird dein Matrix-Konto kein Synapse-Admin, und der GhostChat-Admin bleibt zu.',
         'synapse_18' => 'Synapse-Admin (und damit der GhostChat-Admin) bekommen nur RootAdmins, die selbst die 18+-Prüfung der Webseite bestehen (Verified 18+, nicht gesperrt oder gebannt) – Entscheidung der Besitzerin. Dein Konto erfüllt das gerade nicht.',
         'zweifaktor' => 'Der GhostChat-Admin geht nur mit Zwei-Faktor-Anmeldung. Richte sie unter „Mein Konto → Zwei-Faktor“ ein.',
-        'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte unter „Mein Konto → Diese Anmeldung“ mit Passwort und 2FA bestätigen.',
+        'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte abmelden und mit 2FA neu anmelden.',
         'no2fa' => 'Diese Anmeldung hat den zweiten Faktor übersprungen – damit öffnet sich der GhostChat-Admin nie. Bitte mit allen Faktoren anmelden.',
-        'stepup' => 'Bitte zuerst frisch mit Passwort und 2FA (bzw. Passkey) bestätigen – die Bestätigung gilt 5 Minuten. Danach den GhostChat-Admin erneut öffnen.',
+        'stepup' => 'Bitte abmelden und mit 2FA neu anmelden – danach den GhostChat-Admin erneut öffnen.',
         'passwort' => 'Bitte zuerst dein Passwort ändern.',
         'sicherheit' => 'Deine Sicherheitsstufe verlangt eine Anmeldung mit allen Faktoren.',
         'aus' => 'Der GhostChat-Admin ist auf diesem Server aus (ghostnode matrix admin an).',
@@ -426,9 +431,17 @@ function mxa_excluded(array $c): ?array {
     }
 }
 
-/** Darf die Besitzerin 🔞-Räume sehen? Nur sie, und nur wenn sie JETZT durchs Darkroom-Tor käme (dr_deny_reason). */
+/** Darf $u 🔞-Räume sehen/verwalten? Besitzerin oder RootAdmin (eigene 2FA-Sitzung, eigenes Verified 18+, kein Not-Aus) – nur, wenn JETZT durchs Darkroom-Tor (dr_deny_reason). */
 function mxa_adult_ok(?array $u): bool {
-    try { return mxa_is_owner($u) && dr_deny_reason($u) === ''; } catch (Throwable $e) { return false; }
+    // Besitzerin 2026-12-20: auch RootAdmin (eigene 2FA-Web-Sitzung) – aber nur mit EIGENEM gültigem Verified 18+ (automatisch oder manuell,
+    // v18_valid_uid) und ohne Not-Aus; für alle gilt zusätzlich das Darkroom-Tor (dr_deny_reason: Verified 18+, NSFW-Schalter, Panik, Wartung)
+    try {
+        if (dr_deny_reason($u) !== '') return false;
+        if (mxa_is_owner($u)) return true;
+        if (!mxa_is_root($u) || nx_panic_on()) return false;
+        require_once __DIR__ . '/age18acc.php';
+        return v18_valid_uid((int)$u['id']);
+    } catch (Throwable $e) { return false; }
 }
 
 // ---------------------------------------------------------------- Verbindung zu Synapse (nur 127.0.0.1, ohne Proxy)
@@ -502,6 +515,7 @@ function mxa_target_guard(array $c, array $u, array $cur, string $target, string
     if (mxa_is_owner($u)) return '';
     $own = auth_owner_id();
     if ($own > 0 && mxa_target_sub($c, $cur) === $own) return 'Das Matrix-Konto der Besitzerin ändert nur sie selbst.';
+    if (mxa_is_root($u)) return '';   // 👑 RootAdmin (eigene 2FA-Sitzung): auch andere Synapse-Admins – nie das Konto der Besitzerin (oben)
     if (!empty($cur['admin'])) return 'Andere Synapse-Admins (RootAdmins) ändert nur die Besitzerin – wer RootAdmin ist, regelt die RootAdmin-Liste des Servers.';
     return '';
 }

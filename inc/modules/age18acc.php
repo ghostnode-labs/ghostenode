@@ -28,6 +28,12 @@ function acc18_now(): int { return (int)($GLOBALS['__acc18_now'] ?? time()); }  
 function acc18_is_owner(?array $u): bool {
     if (!$u || !empty($u['preview']) || empty($u['id']) || empty($u['active'])) return false;   // wie nx_age_is_owner: „active“ muss gesetzt sein
     $o = function_exists('roles_owner_id') ? roles_owner_id() : (int)(auth_account()['id'] ?? 0);
+    return ($o > 0 && (int)$u['id'] === $o) || (function_exists('roles_root_session') && roles_root_session($u));   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
+}
+/** nur die echte Besitzerin (ohne RootAdmin) – für ihre persönlichen Ausnahmen (z. B. bleibt bei Not-Aus im 18+-Bereich, um ihn aufzuheben) */
+function acc18_is_real_owner(?array $u): bool {
+    if (!$u || !empty($u['preview']) || empty($u['id']) || empty($u['active'])) return false;
+    $o = function_exists('roles_owner_id') ? roles_owner_id() : (int)(auth_account()['id'] ?? 0);
     return $o > 0 && (int)$u['id'] === $o;
 }
 function acc18_log(string $action, array $o): void {
@@ -79,10 +85,24 @@ function acc18_service_flag(int $uid): bool {
         return $v === false ? true : (int)$v === 1;
     } catch (Throwable $e) { return true; }
 }
+/**
+ * 👑 Besitzerin 2026-12-20 („Ich zähle auch ohne Verify18+ als Verified 18+“): das Konto der ECHTEN Besitzerin (auth_account) gilt immer als
+ * Verified 18+ – ohne Prüfdatensatz, ohne Ablauf. Nie RootAdmin oder andere Konten. Ihr NSFW-Schalter, Ein-Klick-Privat und Not-Aus wirken
+ * weiter wie bisher (v18_allowed). Konto muss aktiv sein.
+ */
+function acc18_owner_uid(int $uid): bool {
+    try {
+        $o = function_exists('roles_owner_id') ? roles_owner_id() : (int)(auth_account()['id'] ?? 0);
+        if ($uid <= 0 || $o <= 0 || $uid !== $o) return false;
+        $u = user_load($uid);
+        return $u !== null && (int)$u['active'] === 1;
+    } catch (Throwable $e) { return false; }
+}
 /** EINE Gültigkeitsprüfung „Verified 18+“ eines Webseiten-Kontos (ohne NSFW-Schalter, ohne Not-Aus) */
 function v18_valid_uid(int $uid): bool {
     try {
         if ($uid <= 0 || acc18_service_flag($uid)) return false;   // als Dienst-/Bot-Konto gekennzeichnet → nie Verified 18+ (beide Wege)
+        if (acc18_owner_uid($uid)) return true;   // 👑 die Besitzerin gilt immer als Verified 18+ (2026-12-20)
         $a = acc18_nexus($uid);
         if ($a && !empty($a['banned'])) return false;
         if ($a && nx_verified18($a)) return true;
@@ -94,11 +114,19 @@ function v18_allowed(array $u, bool $ignorePanic = false): bool {
     try {
         $uid = (int)($u['id'] ?? 0);
         if ($uid <= 0) return false;
+        require_once __DIR__ . '/auszeit18.php';
+        // 🔞 18+-Auszeit: nach Inaktivität in DIESER Sitzung gesperrt (nur das eigene Konto der Sitzung). $ignorePanic = Verwaltungsprüfung
+        // („Not-Aus aufheben“, Darkroom-Abgleich, Anzeige in der Zentrale) – kein 18+-Inhalt, darum nicht von der eigenen Auszeit blockiert.
+        if (!$ignorePanic && az18_blocked($uid)) return false;
         if (!$ignorePanic && nx_panic_on()) return false;
         if (acc18_service_flag($uid)) return false;   // Dienst-/Bot-Konto (Kennzeichen) → nie
         $a = acc18_nexus($uid);
         if ($a && !empty($a['banned'])) return false;
         if ($a && nx_verified18($a)) return nx_nsfw_allowed($a, $ignorePanic);
+        if (empty($u['preview']) && acc18_owner_uid($uid)) {   // 👑 Besitzerin: Verified 18+ ohne Datensatz – ihr eigener NSFW-Schalter und Ein-Klick-Privat gelten weiter
+            if ($a && nx_private_on((string)$a['vrc_id'])) return false;
+            return (int)(acc18_row($uid)['nsfw_on'] ?? 0) === 1;
+        }
         if (!acc18_active($uid) || !acc18_account_ok($uid)) return false;   // Konto-Freigabe: zusätzlich Konto aktiv, nicht abgelaufen, nicht gebannt, kein Bot
         if ($a && nx_private_on((string)$a['vrc_id'])) return false;
         return (int)(acc18_row($uid)['nsfw_on'] ?? 0) === 1;
@@ -118,26 +146,42 @@ function v18_admin_label(int $uid): string {
 function acc18_self_state(int $uid): ?array {
     $a = acc18_nexus($uid);
     if ($a && nx_verified18($a)) return null;
+    if (acc18_owner_uid($uid)) return ['until' => 0, 'nsfw' => (int)(acc18_row($uid)['nsfw_on'] ?? 0) === 1, 'owner' => true];   // 👑 ohne Ablauf
     if (!acc18_active($uid)) return null;
     $r = acc18_row($uid);
     return ['until' => (int)$r['valid_until'], 'nsfw' => (int)$r['nsfw_on'] === 1];
 }
 
 /**
- * EINE zentrale Step-up-Prüfung für alle 18+-Vergaben der Besitzerin (Verified 18+ am Nexus- und am Webseiten-Konto, 18++).
- * Frische Bestätigung (sv_stepup_ok, 5 Minuten) oder hier Passwort + zweiter Faktor (sv_stepup: protokolliert, bremst).
- * 🛡 Zweiter Faktor (Besitzerin 2026-12-18): echte 2FA (Code, Passkey, Sicherheitsschlüssel) ODER die Anfrage kommt über ihr EIGENES, an ihr
- * Konto gebundenes GhostVPN-Gerät (inc/modules/ghostvpn.php, vpn_own_peer – Besitz des Geräteschlüssels). Das Passwort bleibt immer Pflicht.
- * Seit #115 gilt das im ganzen Admin (vpn_2fa_peer); Ausnahmen (2FA-Einstellungen, GhostVPN senken) prüfen sv_stepup_ok($u, '2fa'|'vpn').
- * $what: Text für die Meldung („eine manuelle 18+-Freigabe“, „18++“). Wirft Acc18Error.
+ * 🔞 18+-Moderator wirksam? (Recht adult.moderate, Besitzerin 2026-12-19) – nur mit EIGENEM gültigem Verified 18+ (v18_valid_uid: automatisch über
+ * VRChat/Nexus ODER manuell durch die Besitzerin, solange nicht abgelaufen/widerrufen, kein Bann, kein Dienst-Konto) und ohne Not-Aus. Läuft die
+ * manuelle Freigabe ab, wirkt das Recht sofort nicht mehr. Die Besitzerin immer; RootAdmin in eigener 2FA-Sitzung hat das Recht über seinen
+ * Status, braucht aber ebenso eigenes gültiges Verified 18+ und keinen Not-Aus. Nie in „Ansicht als Rolle“. Fehler → nein.
+ */
+function adult_mod_ok(?array $u): bool {
+    try {
+        if (!$u || empty($u['id']) || !empty($u['preview'])) return false;
+        if (acc18_is_real_owner($u)) return true;
+        // 👑 RootAdmin (eigene 2FA-Sitzung) hat das Recht über seinen Status – es WIRKT aber wie bei allen nur mit eigenem gültigem Verified 18+ und
+        // ohne Not-Aus (harte Grenze „keine Minderjährigen“; Review 2026-12-19, wie der Synapse-Admin nur für RootAdmins mit Verified 18+)
+        $perms = roles_is_owner($u) ? ['adult.moderate'] : (isset($u['permissions']) ? (array)$u['permissions'] : roles_user_permissions((int)$u['id']));
+        if (!in_array('adult.moderate', $perms, true)) return false;
+        if (nx_panic_on()) return false;
+        return v18_valid_uid((int)$u['id']);
+    } catch (Throwable $e) { return false; }
+}
+/**
+ * EINE Prüfung für alle 18+-Verwaltungsaktionen der Zentrale (Verified 18+ am Nexus- und am Webseiten-Konto, 18++, 🔞-Regeln, Darkroom, 🔞-Räume,
+ * Ausweis-Prüfung). Seit 2026-12-19 (Besitzerin): KEINE erneute Passwort/2FA-Abfrage mehr – stattdessen 2FA-Anmeldung (sv_stepup_ok) UND
+ * wirksamer 🔞 18+-Moderator (adult_mod_ok). Abgelehnt → 18+-Protokoll + Acc18Error. $in bleibt als Parameter (ältere Aufrufer), wird nicht gelesen.
  */
 function adult_stepup_require(array $me, array $in, string $what): void {
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
-    if (sv_stepup_ok($me)) return;   // auch eine Bestätigung über das eigene GhostVPN-Gerät (gilt nur, solange die Anfrage noch darüber kommt)
-    $vpn = function_exists('vpn_counts_as_2fa') && vpn_counts_as_2fa($me, 'age18');
-    if ((string)($in['password'] ?? '') === '') throw new Acc18Error($vpn ? 'Bitte mit deinem Passwort bestätigen (GhostVPN-Gerät erkannt) – nötig für ' . $what . '.' : 'Bitte mit Passwort und 2FA bestätigen – nötig für ' . $what . '.');
-    try { sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']), 'age18'); }   // ohne Code: zählt das eigene GhostVPN-Gerät
-    catch (InvalidArgumentException $e) { throw new Acc18Error($e->getMessage()); }
+    if (!sv_stepup_ok($me)) throw new Acc18Error(twofa_admin_reason($me));
+    if (!adult_mod_ok($me)) {
+        acc18_log('18+-Verwaltung abgelehnt (kein 18+-Moderator)', ['actor_id' => (int)($me['id'] ?? 0) ?: null, 'actor' => (string)($me['username'] ?? '?'), 'detail' => $what, 'level' => 'warn', 'result' => 'abgelehnt']);
+        throw new Acc18Error('Dafür brauchst du das Recht „🔞 18+-Moderator“ (vergibt nur RootAdmin) und selbst ein gültiges Verified 18+ – nötig für ' . $what . '.');
+    }
 }
 
 /** Namen von Dienst-/System-Konten, die nie Verified 18+ bekommen (zusätzlich zum Kennzeichen, „bot“ im Namen und Konten ohne Passwort) */
@@ -165,7 +209,7 @@ function acc18_candidates(int $limit = 500): array {
     $out = [];
     foreach (site_db()->query('SELECT id FROM users WHERE active = 1 ORDER BY username LIMIT ' . max(1, min(2000, $limit)))->fetchAll(PDO::FETCH_COLUMN) as $id) {
         $u = user_load((int)$id);
-        if (!$u || acc18_excluded($u) || acc18_is_owner($u) || acc18_block($u) !== '' || v18_valid_uid((int)$id)) continue;
+        if (!$u || acc18_excluded($u) || acc18_is_real_owner($u) || acc18_block($u) !== '' || v18_valid_uid((int)$id)) continue;
         $out[] = $u;
     }
     return $out;
@@ -199,11 +243,12 @@ function acc18_grant(?array $me, array $in, ?int $now = null): string {
         throw new Acc18Error(ACC18_OWNER_ONLY);
     }
     try { [$note, $days] = nx_age_manual_input($in); } catch (NxError $e) { throw new Acc18Error($e->getMessage()); }
+    if ($me && !acc18_is_real_owner($me) && $uid === (int)$me['id']) { acc18_refuse($me, $uid, 'eigenes Konto'); throw new Acc18Error('Verified 18+ vergibt man nie sich selbst.'); }   // nie für das eigene Konto (Review 2026-12-19: RootAdmin vergibt Alter nie sich selbst – Vier-Augen, harte Grenze)
     $u = acc18_target($uid);
     adult_stepup_require($me, $in, 'eine manuelle 18+-Freigabe');
-    $by = 'Besitzerin (' . user_label($me) . ')';
+    $by = (roles_is_real_owner($me) ? 'Besitzerin' : 'RootAdmin') . ' (' . user_label($me) . ')';
     if (!function_exists('fg_approvers')) require_once __DIR__ . '/freigabe.php';
-    $ap = fg_approvers();
+    $ap = fg_approvers_for($me);   // 👑 RootAdmin-Sitzung: ohne Geräte-Freigabe (Hauptregel 2026-12-19)
     if ($ap['state'] === 'fehler') {
         acc18_refuse($me, $uid, 'Liste der Freigabe-Geräte auf dem Server fehlerhaft');
         throw new Acc18Error('Die Liste der Freigabe-Geräte auf dem Server ist fehlerhaft – manuelle 18+-Freigaben sind gesperrt, bis root sie repariert.');
@@ -223,7 +268,7 @@ function acc18_grant(?array $me, array $in, ?int $now = null): string {
 function acc18_target(int $uid): array {
     $u = $uid > 0 ? user_load($uid) : null;
     if ($w = acc18_block($u)) throw new Acc18Error($w);
-    if (acc18_is_owner($u)) throw new Acc18Error('Die Besitzerin braucht keine Freigabe.');
+    if (acc18_is_real_owner($u)) throw new Acc18Error('Die Besitzerin braucht keine Freigabe.');
     if (acc18_excluded($u)) throw new Acc18Error('Bot-, System- und Gast-Konten bekommen nie Verified 18+.');
     $a = acc18_nexus($uid);
     if ($a && !empty($a['banned'])) throw new Acc18Error('Das verbundene Nexus-Konto ist gesperrt.');
@@ -268,7 +313,10 @@ function acc18_revoke(?array $me, int $uid, string $why = ''): string {
 function acc18_set_nsfw(array $u, bool $on): string {
     $uid = (int)($u['id'] ?? 0);
     if ($uid <= 0 || !empty($u['preview'])) throw new Acc18Error('Nicht möglich.');
-    if ($on && !acc18_active($uid)) throw new Acc18Error('NSFW lässt sich nur mit gültigem „Verified 18+“ einschalten.');
+    $own = acc18_owner_uid($uid);
+    if ($on && !$own && !acc18_active($uid)) throw new Acc18Error('NSFW lässt sich nur mit gültigem „Verified 18+“ einschalten.');
+    // 👑 Besitzerin ohne Datensatz: Zeile nur für ihren Schalter (Status „besitzerin“ – zählt nie als Freigabe, acc18_active bleibt false)
+    if ($own && !acc18_row($uid)) site_db()->prepare("INSERT INTO age_manual_acc (user_id, status, granted_by, nsfw_on) VALUES (?, 'besitzerin', '', 0)")->execute([$uid]);
     site_db()->prepare('UPDATE age_manual_acc SET nsfw_on = ? WHERE user_id = ?')->execute([$on ? 1 : 0, $uid]);
     acc18_sync_role($uid);
     return $on ? 'NSFW eingeschaltet.' : 'NSFW ausgeschaltet.';
@@ -296,7 +344,7 @@ function acc18_set_service(?array $me, int $uid, bool $on): string {
     if (!acc18_is_owner($me)) { acc18_refuse($me, $uid, 'Dienst-Kennzeichen ohne Besitzerin'); throw new Acc18Error('Nur die Besitzerin kennzeichnet Dienst-/Bot-Konten.'); }
     $u = $uid > 0 ? user_load($uid) : null;
     if (!$u) throw new Acc18Error('Dieses Konto gibt es nicht.');
-    if (acc18_is_owner($u) || (int)$u['id'] === (int)$me['id']) throw new Acc18Error('Die Besitzerin ist kein Dienst-Konto.');
+    if (acc18_is_real_owner($u) || (int)$u['id'] === (int)$me['id']) throw new Acc18Error('Die Besitzerin ist kein Dienst-Konto.');
     acc18_service_col();
     site_db()->prepare('UPDATE users SET service_account = ? WHERE id = ?')->execute([$on ? 1 : 0, $uid]);
     if ($on) {

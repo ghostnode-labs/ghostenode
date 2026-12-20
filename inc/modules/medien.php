@@ -75,8 +75,42 @@ function medien_gate(?array $u): array {
     $uid = (int)($u['id'] ?? 0);
     $ok = medien_nsfw_allowed($u);
     $age = $uid > 0 && setting('nsfw_age_' . $uid, '') !== '';
-    return ['uid' => $uid, 'member' => $uid > 0 && in_array('media.browse', (array)($u['permissions'] ?? []), true), 'nsfw_ok' => $ok, 'age' => $ok && $age,
+    $G = ['uid' => $uid, 'member' => $uid > 0 && in_array('media.browse', (array)($u['permissions'] ?? []), true), 'nsfw_ok' => $ok, 'age' => $ok && $age,
             'mode' => $ok && $age && medien_mode_stored($uid) === 'nsfw' ? 'nsfw' : 'sfw'];
+    // Besitzerin (2026-12-20): nur im NSFW-Modus (also mit allen Toren oben); „free“ = ihre Ansicht ohne Inhaltsfilter (Minderjährigenschutz bleibt)
+    $G['owner'] = $G['mode'] === 'nsfw' && medien_is_owner($u);
+    $G['free'] = $G['owner'] && !medien_owner_filter_on($uid);
+    $G['cfg_admin'] = $G['mode'] === 'nsfw' && medien_nsfw_cfg_admin($u);
+    return $G;
+}
+
+/**
+ * Darf die Einstellungen der NSFW-Galerie ändern, die für ALLE gelten (Galerie-Blacklist, Bilder-Proxy, Standard-Quelle, API-Schlüssel der Anbieter)?
+ * Nur die Besitzerin oder RootAdmin (roles_is_owner/roles_is_superuser: nie „Ansicht als Rolle“, GhostVPN-Wand gilt). Ein eigenes Recht dafür gibt es
+ * (noch) nicht; „settings.nsfw“ ist der NSFW-Schalter für Besucher, „adult.moderate“ steht noch nicht im Code (Prüfung 2026-12-20).
+ */
+function medien_nsfw_cfg_admin(?array $u): bool {
+    if ($u === null || empty($u['id']) || !empty($u['preview'])) return false;
+    return roles_is_owner($u) || roles_is_superuser($u);
+}
+
+// ---------------------------------------------------------------- Besitzerin: Ansicht ohne Inhaltsfilter (2026-12-20)
+
+/**
+ * Echtes Konto der Besitzerin (acc18_is_owner: auth_account, aktiv, nie „Ansicht als Rolle“; RootAdmin allein reicht nie). Nur über die
+ * Sitzung von medien.php – Bot, Web-API und App-Token laufen nie durch medien_gate(). Not-Aus: medien_nsfw_allowed() ist dann schon false.
+ */
+function medien_is_owner(?array $u): bool {
+    if ($u === null || empty($u['id'])) return false;
+    require_once __DIR__ . '/age18acc.php';
+    return acc18_is_owner($u);
+}
+/** Filter der Besitzerin an? Standard: aus ('0'). Gespeichert je Konto (media_owner_filter_<uid>). */
+function medien_owner_filter_on(int $uid): bool {
+    return $uid > 0 && setting('media_owner_filter_' . $uid, '0') === '1';
+}
+function medien_owner_filter_set(int $uid, bool $on): void {
+    if ($uid > 0) set_setting('media_owner_filter_' . $uid, $on ? '1' : '0');
 }
 
 /** Rate-Limit je IP (bestehende Bremse nw_rate_over: Datei je gehashter IP, je Minute, alte Dateien werden aufgeräumt) */

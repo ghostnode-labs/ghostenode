@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
@@ -69,14 +70,14 @@ $inf = uf_info();
 t($inf['state'] === 'aus' && $inf['host'] === 'freigabe.site.test' && count($inf['teile']) === 2 && $inf['teile']['webseite']['branch'] === 'main', 'Stand: Freigabe-Seite, Teile mit festem Zweig, ohne Update-Passkey „aus“');
 
 // ---------- Anfrage ----------
-$_SESSION['sv_stepup'] = ['uid' => (int)$uO['id'], 'until' => time() + 300];
+test_2fa_session((int)(int)$uO['id']);
 t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/ghostnode freigabe passkey neu/'), 'ohne Update-Passkey: keine Anfrage (Hinweis auf „passkey neu“)');
 $status('an', ['seite' => false]);
 t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/DNS-Eintrag/'), 'ohne Freigabe-Seite (DNS): keine Anfrage');
 $status('an', ['sperre' => true]);
 t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/sperre aus/'), 'Update-Sperre (Not-Aus gesehen): keine Anfrage');
 $status('an');
-t(throws(fn() => uf_request($uS, 'webseite', $C[1]), '/nur die Besitzerin/'), 'anderer RootAdmin → keine Anfrage');
+t(throws(fn() => uf_request($uS, 'webseite', $C[1]), '/nur die Besitzerin/'), 'anderer RootAdmin ohne eigene Sitzung → keine Anfrage');
 t(throws(fn() => uf_request($uO + ['preview' => 1], 'webseite', $C[1]), '/nur die Besitzerin/'), '„Ansicht als Rolle“ → keine Anfrage');
 t(throws(fn() => uf_request($uO, 'webseite', substr($C[1], 0, 12)), '/vollständigen Commit/'), 'kurzer Commit → abgelehnt');
 t(throws(fn() => uf_request($uO, 'webseite', str_repeat('9', 40)), '/kein neuer Stand/'), 'Commit nicht in der Liste des Agents → abgelehnt');
@@ -84,9 +85,9 @@ t(throws(fn() => uf_request($uO, 'mastodon', $C[1]), '/kein neuer Stand/'), 'Com
 set_setting('discord_nsfw_off', '1');
 t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/Not-Aus/'), 'Not-Aus → keine Anfrage');
 set_setting('discord_nsfw_off', '0');
-unset($_SESSION['sv_stepup']);
-t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/Passwort und 2FA/'), 'Zentrale: ohne Passwort + 2FA → keine Anfrage');
-$_SESSION['sv_stepup'] = ['uid' => (int)$uO['id'], 'until' => time() + 300];
+test_2fa_off();
+t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/ohne zweiten Faktor|Zwei-Faktor/'), 'Zentrale: ohne 2FA-Anmeldung → keine Anfrage');
+test_2fa_session((int)(int)$uO['id']);
 $r1 = uf_request($uO, 'webseite', strtoupper($C[1]));
 $j = $jobs();
 t($r1['action'] === 'update_commit' && $r1['arg'] === 'webseite ' . $C[1] && $r1['status'] === 'offen' && count($j) === 1 && $j[0]['id'] === $r1['job_id'] && $j[0]['rid'] === $r1['rid']
@@ -196,7 +197,7 @@ t($code === 200 && $code2 === 409 && str_contains((string)file_get_contents(SV_D
 
 // ---------- Karte ----------
 auth_start_session($uO); $me = current_user(true);
-$_SESSION['sv_stepup'] = ['uid' => (int)$uO['id'], 'until' => time() + 300];
+test_2fa_session((int)(int)$uO['id']);
 $db->exec("UPDATE admin_approvals SET status = 'abgelaufen' WHERE status = 'offen'");
 $r3 = uf_request($uO, 'webseite', $C[0]); $py('angebot');
 $card = sv_upd_card();
@@ -218,7 +219,7 @@ $tools = array_column(mcca_tools($uO, ['family' => 'claude', 'client' => ['name'
 t(isset($tools['update_freigeben']) && $tools['update_freigeben']['scope'] === 'aktionen.write' && $tools['update_freigeben']['inputSchema']['properties']['commit']['pattern'] === '^[0-9a-f]{40}$'
     && array_keys(UF_TEILE_MCP) === array_keys(UF_TEILE), 'Claude: Werkzeug update_freigeben (Schreib-Recht, nur 40-Hex, gleiche Teile)');
 $db->exec("UPDATE admin_approvals SET status = 'abgelaufen' WHERE status = 'offen'"); $clear();
-unset($_SESSION['sv_stepup']);
+test_2fa_off();
 $cr = ($tools['update_freigeben']['handler'])(['teil' => 'webseite', 'commit' => $C[1]]);
 $jc = $jobs();
 t(($cr['data']['status'] ?? '') === 'wartet_auf_freigabe' && count($jc) === 1 && ($jc[0]['via'] ?? '') === 'claude' && !isset($jc[0]['approval']) && str_contains((string)$cr['text'], 'freigabe.site.test'),

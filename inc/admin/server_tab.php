@@ -162,73 +162,25 @@ function sv_can_act(?array $u = null): bool {
  * Entscheidung an EINER Stelle: vpn_2fa_session_ok() in inc/modules/ghostvpn.php.
  */
 function sv_stepup_ok(?array $u = null, string|bool $scope = ''): bool {
-    $u = $u ?? current_user();
-    $s = $_SESSION['sv_stepup'] ?? null;
-    if (!($u && is_array($s) && (int)($s['uid'] ?? 0) === (int)$u['id'] && (int)($s['until'] ?? 0) > time() && empty($u['preview']))) return false;
-    if ((string)($s['kind'] ?? 'mfa') !== 'vpn') return true;
-    return function_exists('vpn_2fa_session_ok') && vpn_2fa_session_ok($u, $s, $scope);
+    // 🔐 Besitzerin 2026-12-19: keine erneute Abfrage mehr – EINE Prüfung: Konto mit 2FA + diese Anmeldung mit 2FA (twofa_admin_ok, ohne Zeitfenster;
+    // $scope ohne Wirkung, GhostVPN ersetzt die Login-2FA nicht). Name bleibt, damit alle Aufrufer dieselbe Prüfung nutzen.
+    return function_exists('twofa_admin_ok') && twofa_admin_ok($u ?? current_user());
 }
-/**
- * Passwort + zweite Faktoren (keine Wiederherstellungscodes) erneut prüfen → für SV_STEPUP_TTL Sekunden freigeschaltet.
- * 9.7: so viele verschiedene Faktor-Arten, wie die Sicherheitsstufe des Kontos verlangt (mindestens eine): Code aus der App und/oder
- * frische Bestätigungen mit Passkey/Sicherheitsschlüssel (webauthn.php?a=stepup_*, in der Sitzung, $passkey = Formular meldet sie).
- */
-function sv_stepup(array $u, string $pass, string $code, bool $passkey = false, string|bool $scope = ''): string {
-    $full = user_load((int)$u['id']);
-    if (!$full || !user_has_2fa($full)) throw new InvalidArgumentException('Server-Aufträge gehen nur mit Zwei-Faktor-Anmeldung – bitte zuerst unter „Mein Konto“ 2FA oder einen Passkey einrichten.');
-    if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
-    $okp = (string)$full['password_hash'] !== '' && password_verify($pass, (string)$full['password_hash']);
-    $done = webauthn_proof_take((int)$full['id']);
-    // 🔐 2FA-Hebel Stufe „passkey“: nur Passwort + frische Passkey-Bestätigung MIT Prüfung am Gerät – der Code aus der App zählt nicht
-    $pkLevel = function_exists('twofa_level') && twofa_level($full) === 'passkey';
-    if (!$pkLevel && trim($code) !== '' && preg_match('/^\d{3}\s?\d{3}$/', trim($code)) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $code) === 'totp') $done[] = 'totp';
-    $need = max(1, sec_required($full));
-    $okc = $pkLevel ? ($done !== [] && twofa_pk_fresh($full, PK_STEPUP_TTL)) : sec_satisfied($need, $done);
-    // 🛡 GhostVPN (#115, Besitzerin 2026-12-18): die Anfrage kommt über das EIGENE, an dieses Konto gebundene VPN-Gerät → zählt als EIN zweiter
-    // Faktor (Besitz des Geräteschlüssels) – ersetzt höchstens einen fehlenden. Nie in den Ausnahmen ($scope in VPN_2FA_AUSNAHMEN), nie auf Stufe
-    // „Nur Passkey“, nie ohne 2FA am Konto. Ein eingegebener, aber falscher Code zählt als Fehlversuch (nie still übergangen).
-    $vpn = !$okc && !$pkLevel && $okp && trim($code) === '' && function_exists('vpn_2fa_peer') ? vpn_2fa_peer($full, $scope) : null;
-    if ($vpn !== null && sec_satisfied($need, $done, true)) {
-        $_SESSION['sv_stepup'] = ['uid' => (int)$full['id'], 'until' => time() + SV_STEPUP_TTL, 'kind' => 'vpn', 'peer' => (string)$vpn['pub']];
-        vpn_2fa_audit($full, $vpn, 'Bestätigung in der Zentrale: Passwort + GhostVPN-Gerät' . ($done ? ' + ' . implode(' + ', sec_done_types($done)) : '') . ' · 5 Minuten');
-        return 'Bestätigt über dein GhostVPN-Gerät – gilt 5 Minuten (nicht für 2FA-Einstellungen, zum Senken von GhostVPN und für RootAdmin/SuperAdmin: dort Code oder Passkey).';
-    }
-    if (!$okp || !$okc) {
-        // Ausnahme-Bereich über das eigene Gerät ohne Code: klar sagen, dass GhostVPN hier nicht zählt (zählt trotzdem als Fehlversuch – nie still)
-        $vpnHere = $okp && !$okc && !$pkLevel && trim($code) === '' && $done === [] && function_exists('vpn_2fa_excepted') && vpn_2fa_excepted($scope) && vpn_2fa_peer($full) !== null;
-        auth_register_fail(); auth_account_fail((string)$full['username'], $full);
-        audit('Server: Bestätigung fehlgeschlagen', $okp ? 'zweite Faktoren fehlen/falsch (' . count(sec_done_types($done)) . ' von ' . $need . ')' : 'Passwort falsch', 'security');
-        if ($vpnHere) throw new InvalidArgumentException('GhostVPN ersetzt die 2FA hier nicht – bitte 2FA-Code, Passkey oder Sicherheitsschlüssel. Gilt für: ' . VPN_2FA_AUSNAHMEN[vpn_2fa_scope($scope)]);
-        if ($okp && $pkLevel) throw new InvalidArgumentException('Deine 2FA-Stufe „Nur Passkey/Schlüssel“ verlangt Passwort + Passkey oder Sicherheitsschlüssel mit PIN/Biometrie (z. B. Windows Hello) – der Code aus der App zählt hier nicht.');
-        throw new InvalidArgumentException($okp && $need > 1 ? 'Deine Sicherheitsstufe verlangt ' . $need . ' verschiedene Faktoren (Code, Passkey, Sicherheitsschlüssel) – bitte alle bestätigen.' : 'Passwort oder 2FA-Code falsch.');
-    }
-    $_SESSION['sv_stepup'] = ['uid' => (int)$full['id'], 'until' => time() + SV_STEPUP_TTL, 'kind' => 'mfa'];
-    if (function_exists('twofa_session_mark')) twofa_session_mark($full, sec_done_types($done));   // 🔐 zählt auch als 2FA-Beweis dieser Anmeldung (2FA-Hebel)
-    audit('Server: erneut bestätigt (Passwort + ' . implode(' + ', sec_done_types($done)) . ')', '5 Minuten', 'security');
-    return 'Bestätigt – Server-Aufträge sind für 5 Minuten freigeschaltet.';
+/** Früher: Passwort + zweite Faktoren erneut prüfen (5 Minuten). Seit 2026-12-19 nur noch die Prüfung der 2FA-Anmeldung (siehe unten). */
+function sv_stepup(array $u, string $pass = '', string $code = '', bool $passkey = false, string|bool $scope = ''): string {
+    // 🔐 Besitzerin 2026-12-19: kein Passwort/2FA-Code mehr für Aktionen – Eingaben werden nicht mehr geprüft. Mit 2FA-Anmeldung: weiter;
+    // sonst Grund (2FA einrichten bzw. neu anmelden). Bleibt für ältere Aufrufer („erst bestätigen, dann Aktion“).
+    if (!sv_stepup_ok($u)) throw new InvalidArgumentException(twofa_admin_reason($u));
+    return 'Diese Anmeldung ist mit 2FA bestätigt – keine weitere Abfrage nötig.';
 }
 
-/** 9.7: Eingaben für die Bestätigung je nach eingerichteten Faktoren und Sicherheitsstufe */
+/**
+ * Früher: Passwort- und 2FA-Felder für die erneute Bestätigung. Seit 2026-12-19 (Besitzerin: „nur so, dass der Account 2FA benötigt“) ohne
+ * Eingaben – '' bei 2FA-Anmeldung, sonst ein Hinweis. Nie mehr ein Passwort- oder Code-Feld.
+ */
 function sv_stepup_fields(array $u, string|bool $scope = ''): string {
-    $full = isset($u['id']) ? user_load((int)$u['id']) : null;
-    // 🛡 GhostVPN (#115): über das eigene Gerät genügt das Passwort – statt des Code-Felds ein Hinweis; außer in den Ausnahmen ($scope)
-    $vpn = $full && function_exists('vpn_2fa_peer') && !(function_exists('twofa_level') && twofa_level($full) === 'passkey') && sec_required($full) <= 1 ? vpn_2fa_peer($full, $scope) : null;
-    $av = $full ? sec_available($full) : ['totp' => false, 'passkey' => false, 'key' => false];
-    $need = $full ? max(1, sec_required($full)) : 1;
-    $keys = $av['passkey'] || $av['key'];
-    $pkLevel = $full && function_exists('twofa_level') && twofa_level($full) === 'passkey';
-    $h = '<input type="hidden" name="wa_ok" value=""><input type="password" name="password" autocomplete="current-password" required placeholder="Passwort" aria-label="Passwort">';
-    if ($pkLevel) {   // 🔐 Stufe „passkey“: kein Code-Feld – nur Passkey/Sicherheitsschlüssel mit PIN/Biometrie
-        foreach (['passkey' => '🔑 Passkey bestätigen', 'key' => '🗝️ Sicherheitsschlüssel bestätigen'] as $c => $l)
-            if ($av[$c]) $h .= ' <button type="button" class="btn btn-sm" data-wa-need data-wa-prove="' . $c . '" hidden>' . $l . '</button>';
-        return $h . ' <span class="muted small">Stufe „Nur Passkey/Schlüssel“: mit PIN, Fingerabdruck oder Gesicht (z. B. Windows Hello) – kein App-Code.</span>';
-    }
-    if ($vpn) return $h . ' <span class="muted small" role="status" data-vpn2fa><span>🛡 GhostVPN-Gerät ersetzt den 2FA-Code</span> („' . e($vpn['name']) . '“)</span>';
-    if ($av['totp']) $h .= ' <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{3} ?\d{3}"' . ($keys ? ' data-wa-optional' : ' required') . ' placeholder="2FA-Code" aria-label="2FA-Code" style="width:8em">';
-    foreach (['passkey' => '🔑 Passkey bestätigen', 'key' => '🗝️ Sicherheitsschlüssel bestätigen'] as $c => $l)
-        if ($av[$c]) $h .= ' <button type="button" class="btn btn-sm" data-wa-need data-wa-prove="' . $c . '" hidden>' . $l . '</button>';
-    if ($need > 1) $h .= ' <span class="muted small">Deine Stufe ' . e(SEC_LEVELS[sec_level($full)][0]) . ': ' . $need . ' verschiedene Faktoren nötig.</span>';
-    return $h;
+    if (sv_stepup_ok($u ?: null)) return '';
+    return '<span class="muted small" role="status">🔐 ' . e(twofa_admin_reason($u ?: null)) . '</span>';
 }
 
 /** bekannter Auftrag? (fest erlaubte Liste – der Agent hat seine eigene) */
@@ -272,9 +224,9 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur RootAdmins; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
     if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
     if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
-    if ($action === 'regeln' && rz_arg_is18($arg) && ($as !== null || !rz_is_owner($me))) throw new InvalidArgumentException('🔞-Regeln verteilt nur die Besitzerin – in der Zentrale (Regeln), mit Passwort + 2FA.');   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
-    if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok(null, in_array($action, SV_SU_ACTIONS, true) ? 'rootadmin' : 'zugaenge'))) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
-    if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
+    if ($action === 'regeln' && rz_arg_is18($arg) && ($as !== null || !rz_is_owner($me))) throw new InvalidArgumentException('🔞-Regeln verteilt nur die Besitzerin bzw. RootAdmin – in der Zentrale (Regeln).');   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
+    if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (2FA-Anmeldung).' : twofa_admin_reason(current_user()));
+    if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Prüfung ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben (2FA-Anmeldung).' : twofa_admin_reason(current_user()));
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
         $otp = preg_replace('/\s+/', '', $otp);
         if (!preg_match('/^\d{6}$/', $otp)) throw new InvalidArgumentException('Bitte den 6-stelligen Server-Code eingeben (Authenticator-Eintrag „GhostNode Server“, eingerichtet mit „ghostnode agent-2fa“ auf dem Server).');
@@ -471,11 +423,9 @@ function admin_server_view(): void {
             ? '🔢 Du bist kein RootAdmin: Server-Aufträge gehen für dich nur mit dem <b>Server-Code</b> (Authenticator-Eintrag „GhostNode Server“)' . (fg_active() ? ' oder per <b>🔐 Freigabe anfragen</b> – ein RootAdmin bestätigt dann in der Admin-App' : '') . '. Zugänge, RootAdmin und Ports öffnen bleiben RootAdmins vorbehalten.'
             : '👁 Nur Ansicht: Du bist auf diesem Server kein RootAdmin. Mit dem Server-Code könntest du Server-Aufträge geben, sobald root ihn einrichtet (<code>ghostnode agent-2fa</code>); RootAdmin freischalten (als root): <code>ghostnode rootadmin @' . e((string)(current_user()['username'] ?? 'name')) . '</code>')
         . '</p></div>';
-    if (sv_strict()) echo '<div class="panel" id="sv-stepup"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
-        . '<p class="muted small">Alles, was den Server verändert (Updates, Neustarts, SSH, Firewall-Sperren), braucht dein Passwort + 2FA-Code (gilt 5 Minuten)' . (sv_is_superuser() ? '.' : ' und je Auftrag den <b>Server-Code</b> aus dem Authenticator-Eintrag „GhostNode Server“ (<code>ghostnode agent-2fa</code>). Den Server-Code prüft der Server selbst – ohne ihn führt er nichts aus.') . '</p>'
-        . ($su ? '' : '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth">'
-            . sv_stepup_fields(current_user() ?: []) . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>')
-        . '</div>';
+    if (sv_strict()) echo '<div class="panel" id="sv-stepup"><div class="panel-title"><span>// Zusatz-Prüfung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● 2FA-Anmeldung' : '● gesperrt') . '</span></div>'
+        . '<p class="muted small">Alles, was den Server verändert (Updates, Neustarts, SSH, Firewall-Sperren), geht nur aus einer Anmeldung mit 2FA' . (sv_is_superuser() ? '.' : ' und je Auftrag mit dem <b>Server-Code</b> aus dem Authenticator-Eintrag „GhostNode Server“ (<code>ghostnode agent-2fa</code>). Den Server-Code prüft der Server selbst – ohne ihn führt er nichts aus.') . '</p>'
+        . sv_stepup_fields(current_user() ?: []) . '</div>';
     ?>
     <style>
         .sv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}

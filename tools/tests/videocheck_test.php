@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests: 🎥 Video-Hilfe zur 18+-Prüfung per Ausweis-Upload (inc/modules/videocheck.php, idcheck.php, alter18.php, inc/admin/idcheck_tab.php).
@@ -63,8 +64,8 @@ $vid = fn(string $c) => 'usr_' . str_repeat($c, 8) . '-4444-5555-6666-' . substr
 $mk = function (string $name, ?string $v) use ($PW) { $id = auth_create($name, $PW, 2); if ($v) vrc_save_account($id, ['id' => $v, 'displayName' => ucfirst($name)], ['auth' => 'testcookie']); return user_load($id); };
 $M = $mk('vcmia' . $sfx, $vid('a')); $M2 = $mk('vcmib' . $sfx, $vid('b')); $M3 = $mk('vcmic' . $sfx, $vid('c')); $M4 = $mk('vcmid' . $sfx, $vid('d')); $M5 = $mk('vcmie' . $sfx, $vid('e'));
 $ok = ['consent' => '1', 'own' => '1', 'canvas' => '1'];
-$stepup = function (int $uid) { $_SESSION['sv_stepup'] = ['uid' => $uid, 'until' => time() + 300]; };
-$nostep = function () { unset($_SESSION['sv_stepup']); };
+$stepup = function (int $uid) { test_2fa_session((int)($uid)); };
+$nostep = function () { test_2fa_off(); };
 $rl = function () use ($db) { foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f); $db->exec('DELETE FROM idcheck_vctask'); };   // Minuten-Bremse + 24-h-Zählung der Aufgaben leeren (nur Test)
 
 // ---------- Testbilder (GD, ohne Gesichter) ----------
@@ -312,7 +313,7 @@ auth_start_session($uA2); current_user(true);
 t(throws(fn() => admin_idc_post('idc_vc_analyse', ['rid' => $r2['rid']]), '/Nur die Besitzerin/'), 'admin_idc_post (Video auswerten) als weiterer Admin → abgelehnt');
 auth_start_session($uO); current_user(true); $uO = current_user();
 $nostep();
-t(throws(fn() => vc_view_token($uO, $r1['rid']), '/Passwort und 2FA/', 403), 'Besitzerin ohne Step-up → kein Link');
+t(throws(fn() => vc_view_token($uO, $r1['rid']), '/ohne zweiten Faktor|Zwei-Faktor/', 403), 'Besitzerin ohne Step-up → kein Link');
 [$c] = vc_image_response($uO, $r1['rid'], str_repeat('a', 32));
 t($c === 403, 'Besitzerin ohne Step-up → Video-Bilder 403');
 ob_start(); admin_idc_view($uO); $hv = ob_get_clean();

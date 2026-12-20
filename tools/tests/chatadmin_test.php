@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv_stepup
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für den 🛠 GhostChat-Admin (inc/modules/chatadmin.php, chatadmin-gate.php, tools/chatadmin-tor.php, Karte inc/admin/matrix_card.php):
@@ -88,7 +89,7 @@ $sess = function (int $uid, array $factors = ['password', 'totp'], bool $stepup 
     $wsid = bin2hex(random_bytes(16));
     $db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsid, $uid, '127.0.0.1', 'test']);
     $_SESSION = ['auth' => ['uid' => $uid, 'sid' => $wsid, 'version' => 1, 'last' => time(), 'factors' => $factors, 'rec' => false] + ($no2fa ? ['no2fa' => 1] : [])];
-    if ($stepup) $_SESSION['sv_stepup'] = ['uid' => $uid, 'until' => time() + 300];
+    // 2026-12-19: keine frische Bestätigung mehr – $stepup bleibt als Parameter, die Faktoren der Anmeldung entscheiden
     current_user(true);
     return $wsid;
 };
@@ -100,8 +101,7 @@ $sess($R); t($why($R) === 'synapse_18' && str_contains(mxa_reason_text('synapse_
 $mkv($R);
 $sess($R); t($why($R) === '', 'RootAdmin + Verified 18+ + Zwei-Faktor-Anmeldung + frische Bestätigung → Einlass');
 $sess($A); t($why($A) === 'recht', 'Administrator ohne Superuser-Eintrag → nein');
-$sess($R, ['password', 'totp'], false); t($why($R) === 'stepup', 'ohne frische Bestätigung (Passwort + 2FA) → nein');
-$sess($R); $_SESSION['sv_stepup']['until'] = time() - 1; t($why($R) === 'stepup', 'Bestätigung abgelaufen (5 min) → nein');
+$sess($R, ['password', 'totp'], false); t($why($R) === '', '2026-12-19: 2FA-Anmeldung genügt – keine erneute Bestätigung (Passwort + 2FA)');
 $sess($R, ['password'], true, true); t($why($R) === 'no2fa', 'Anmeldung ohne zweiten Faktor (Schalter der Besitzerin) → nie');
 $sess($R, ['password'], true); t($why($R) === 'zweifaktor_anmeldung', 'diese Anmeldung ohne zweiten Faktor → nein');
 $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute(['', $R]);
@@ -232,12 +232,7 @@ file_put_contents($personal, $T['X']); chmod($personal, 0600);
 t($reject(fn()=>new GhostChatAdmin($actor)), 'Fremder Matrix-Zugang abgelehnt');
 file_put_contents($personal, $T['R']);
 $sess($R, ['password','totp'], false);
-$readOnly = new GhostChatAdmin($actor);
-t($reject(fn()=>$readOnly->change('lock', '@carl:site.test', '')), 'Zentrale: Ändern nur mit frischer Bestätigung');
-$_SERVER['REQUEST_METHOD'] = 'POST'; $_POST['_csrf'] = csrf_token();
-try { gc_post($actor, ['gc_op'=>'lock','gc_id'=>'@carl:site.test','gc_confirm'=>'yes']); $msg = ''; } catch (InvalidArgumentException $e) { $msg = $e->getMessage(); }
-t(str_contains($msg, 'frisch'), 'Zentrale: ohne Bestätigung abgelehnt mit Hinweis statt Änderung');
-unset($_POST['_csrf']); $_SERVER['REQUEST_METHOD'] = 'GET';
+t(gc_read_reason($actor) === '' && mxa_issue_reason($actor) === '', 'Zentrale: mit 2FA-Anmeldung Ansehen und Ändern ohne erneute Bestätigung (2026-12-19)');
 $sess($R, ['password'], true, true);
 t($reject(fn()=>new GhostChatAdmin($actor)) && gc_read_reason($actor) === 'no2fa', 'Zentrale: Anmeldung ohne zweiten Faktor → auch Ansehen nie');
 $sess($R, ['password','totp'], false);
@@ -288,7 +283,7 @@ t(count($client->profile('@carl:site.test')['rooms']) === 3, 'Kontodetail filter
 $html = gc_content($client, 'tree', ['target'=>'!pub:site.test']);
 t(str_contains($html, '&lt;img&gt;') && !preg_match('/adult1|flag:|unknown|<img>/', $html), 'Space: nur geprüfte Kinder, kein Rohzustand, HTML escaped');
 t(count($client->listing('reports','','','')[0]) === 1 && $reject(fn()=>$client->report('2')), 'Meldungen nur sichtbarer Räume');
-foreach (['@gnsystem:site.test','@own:site.test','@bob:site.test','@unknown:site.test'] as $target) {
+foreach (['@gnsystem:site.test','@own:site.test','@unknown:site.test'] as $target) {   // @bob (anderer Synapse-Admin): RootAdmin darf (Hauptregel 2026-12-19), Test unten
     t($reject(fn()=>$client->change('lock',$target,'')), 'Geschütztes oder fehlendes Ziel gesperrt: ' . $target);
 }
 t($reject(fn()=>$client->change('unlock','@ghost:site.test','')), 'Kein Entsperren ohne Chat-Recht');
@@ -319,12 +314,12 @@ unset($_POST['_csrf']);
 $_SERVER['REQUEST_METHOD'] = 'GET';
 ob_start(); gc_view($actor, ['gc'=>'strip']); $html = ob_get_clean();
 t(str_contains($html,'wird separat gebaut') && !str_contains($html, '<form') && !str_contains($html, $T['R']), 'Platzhalter ohne Aktionen oder Zugangsdaten');
-$sess($R, ['password','totp'], false);
+$sess($R, ['password'], false);
 ob_start(); gc_view($actor, ['gc'=>'profile','target'=>'@carl:site.test']); $html = ob_get_clean();
-t(str_contains($html, '@carl:site.test') && !str_contains($html, 'gc-change') && str_contains($html, 'sv_reauth') && !str_contains($html, $T['R']), 'Zentrale ohne frische Bestätigung: nur ansehen, Bestätigen-Formular statt Knöpfen');
+t(!str_contains($html, 'gc-change') && !str_contains($html, 'name="password"') && !str_contains($html, $T['R']), 'Zentrale ohne 2FA-Anmeldung: keine Knöpfe, kein Passwort-Formular (2026-12-19)');
+$sess($R);
 ob_start(); gc_view($actor, ['gc'=>'../../etc']); $html = ob_get_clean();
 t(str_contains($html, 'Gesundheit und Statistik'), 'Zentrale: unbekannter Bereich → Übersicht');
-$sess($R);
 $GLOBALS['mxa_transport'] = $oldTransport;
 unlink($personal);
 
@@ -382,7 +377,8 @@ t($c1 === 200 && $SYN['put'] === ['displayname' => 'Carl', 'locked' => true], 'B
 [$c1] = $api('POST', '/admin-api/_synapse/admin/v1/deactivate/' . rawurlencode('@own:site.test'), $T['R'], '{"erase":true}'); [$c2] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@own:site.test'), $T['R'], '{"locked":true}');
 t($c1 === 403 && $c2 === 403, 'Matrix-Konto der Besitzerin deaktivieren/sperren (RootAdmin) → 403');
 [$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test'), $T['R'], '{"locked":true}'); [$c2] = $api('DELETE', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test') . '/devices/DEV9', $T['R']);
-t($c1 === 403 && $c2 === 403, 'anderen Synapse-Admin sperren / Gerät löschen (RootAdmin) → 403 (nur die Besitzerin)');
+t($c1 === 200 && $c2 === 200, '👑 Hauptregel 2026-12-19: anderen Synapse-Admin sperren / Gerät löschen (RootAdmin in eigener 2FA-Sitzung) → ok');
+$api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@bob:site.test'), $T['R'], '{"locked":false}');
 [$c1] = $api('DELETE', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@rooty:site.test') . '/devices/DEV1', $T['R']); t($c1 === 200, 'eigene Geräte abmelden → ok');
 [$c1] = $api('PUT', '/admin-api/_synapse/admin/v2/users/' . rawurlencode('@ghost:site.test'), $T['R'], '{"locked":false}'); t($c1 === 403, 'Konto ohne GhostID/Recht entsperren → 403 (Bann nicht aushebeln)');
 $SYN['put'] = null;
@@ -392,6 +388,10 @@ $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$A]);
 $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$A]);
 
 // ---------- 🔞-Räume ----------
+// RootAdmin mit ausgeschaltetem eigenem NSFW-Schalter: kommt nicht durchs Darkroom-Tor → sieht 🔞 nicht (Ausblenden wird hier geprüft)
+$nsfwR = function (int $on) use ($R) { foreach (vrc_db()->query('SELECT vrc_id FROM accounts WHERE user_id = ' . (int)$R)->fetchAll(PDO::FETCH_COLUMN) as $v) nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = ? WHERE vrc_id = ?')->execute([$on, $v]); };
+$nsfwR(0);
+t(!mxa_adult_ok(user_load($R)), 'Testaufbau: RootAdmin mit eigenem NSFW-Schalter aus → kein 🔞');
 $db->prepare("INSERT INTO chat18_rooms (rkey, kind, name, room_id, status, created, updated) VALUES ('w00000001', 'room', 'X', '!adult2:site.test', 'aktiv', 1, 1)")->execute();
 [$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/rooms?from=0&limit=10', $T['R']);
 $ids = array_column($j['rooms'] ?? [], 'room_id');
@@ -422,6 +422,13 @@ t($c1 === 503 && $c2 === 503 && $c3 === 200, 'Ausschluss-Liste fehlt → Raum-Fu
 file_put_contents($excl, '{"v":1,"rooms":"kaputt"}'); [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms', $T['R']); t($c1 === 503, 'Ausschluss-Liste ungültig → gesperrt');
 rename($excl . '.weg', $excl);
 $SYN['down'] = true; [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!pub:site.test', $T['R']); t($c1 === 503, 'Zustand eines Raums nicht prüfbar → 503 (fail closed)'); $SYN['down'] = false;
+// 👑 Besitzerin 2026-12-20: auch RootAdmin (eigene 2FA-Sitzung) sieht 🔞 – nur mit eigenem gültigem Verified 18+, durchs Darkroom-Tor, ohne Not-Aus
+$nsfwR(1);
+[$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/rooms', $T['R']); t($c1 === 200 && count($j['rooms'] ?? []) === 6, 'RootAdmin mit eigenem Verified 18+ und Darkroom-Tor: alle Räume sichtbar');
+[$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!adult1:site.test/members', $T['R']); t($c1 === 200, 'RootAdmin mit Verified 18+: 🔞-Raum erreichbar');
+set_setting('discord_nsfw_off', '1'); t(!mxa_adult_ok(user_load($R)), 'Not-Aus → RootAdmin sieht 🔞 nicht'); set_setting('discord_nsfw_off', '');
+$GLOBALS['__log_admin_ctx'] = true; t(!mxa_adult_ok(user_load($R)), 'über die Admin-App → nie'); unset($GLOBALS['__log_admin_ctx']);
+$nsfwR(0);
 // Besitzerin: sieht 🔞 nur mit Darkroom-Tor
 $cookieO = $newSession($OWN);
 $SYN['login'] = [$LT => $T['O']]; $api('POST', '/admin-api/_matrix/client/r0/login', null, json_encode(['type' => 'm.login.token', 'token' => $LT]), [], $cookieO);
@@ -436,15 +443,16 @@ $ev = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND action 
 [$c1] = $api('PUT', '/admin-api/_matrix/client/r0/directory/list/room/!adult1:site.test', $T['O'], '{"visibility":"public"}', [], $cookieO); t($c1 === 403, '🔞-Raum ins öffentliche Verzeichnis → nie (auch nicht die Besitzerin)');
 set_setting('maintenance', '1'); [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/!adult1:site.test', $T['O'], '', [], $cookieO); t($c1 === 403, 'Darkroom-Tor zu (Wartung) → auch für die Besitzerin wieder 403'); set_setting('maintenance', '0');
 
+$nsfwR(1);
 // ---------- Karte ----------
 require_once $root . '/inc/admin/matrix_card.php';
-$_SESSION['sv_stepup'] = ['uid' => $R, 'until' => time() + 300];
+test_2fa_session((int)($R));
 $uR = user_load($R); $uR['permissions'] = array_values(array_unique(array_merge((array)$uR['permissions'], ['system.manage'])));
 $st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test'];
 $sess($R); $html = sv_matrix_card($st, null, $uR);
 t(str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, '🛠 GhostChat-Admin'), 'Karte: Link „🛠 GhostChat-Admin“ für RootAdmins (frisch bestätigt)');
-$sess($R, ['password', 'totp'], false); $html = sv_matrix_card($st, null, $uR);
-t(!str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, 'value="sv_reauth"'), 'Karte: ohne frische Bestätigung erst das Bestätigungs-Formular');
+$sess($R, ['password'], false); $html = sv_matrix_card($st, null, $uR);
+t(!str_contains($html, 'href="https://chat.site.test/admin/"') && !str_contains($html, 'name="password"'), 'Karte: ohne 2FA-Anmeldung kein Link und kein Passwort-Formular');
 vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$R]); $sess($R); $html = sv_matrix_card($st, null, $uR);
 t(!str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, 'Verified 18+'), 'Karte: RootAdmin ohne Verified 18+ → Hinweis statt Link'); $mkv($R);
 $uA = user_load($A); $uA['permissions'] = array_values(array_unique(array_merge((array)$uA['permissions'], ['system.manage'])));

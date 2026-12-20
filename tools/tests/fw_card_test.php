@@ -105,7 +105,7 @@ t(!sv_can_act() && throws(fn() => sv_request('fw_close', '25565/tcp -', '123456'
 file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n@" . $uname . "\n");
 $writeStatus(['otp' => true]);
 set_setting('server_stepup', '1');
-t(sv_critical('fw_open') && throws(fn() => sv_request('fw_open', '25565/tcp -', '123456'), '/Passwort und 2FA/'), 'mit Step-up: erst Passwort + 2FA');
+t(sv_critical('fw_open') && throws(fn() => sv_request('fw_open', '25565/tcp -', '123456'), '/ohne zweiten Faktor|Zwei-Faktor/'), 'mit Step-up: erst Passwort + 2FA');
 set_setting('server_stepup', '0');
 
 // ---------- Karte
