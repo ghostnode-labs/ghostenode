@@ -110,7 +110,7 @@ try {
     foreach ([['downloads.php', $b], ['status.php', req('/status.php')['body']], ['infrastruktur.php', req('/infrastruktur.php')['body']], ['datenschutz.php', req('/datenschutz.php')['body']]] as [$p, $body]) t(!$ext($body), $p . ': keine fremden script/img/iframe/link/url()');
     // Nie
     foreach ($never as $p) { $r = req('/' . $p); t(!$tip($r['body']) && !$foot($r['body']), $p . ': kein Knopf, keine Fußzeile (HTTP ' . $r['code'] . ')'); }
-    $jsys = $login('sys'); $r = req('/admin.php?tab=system', $jsys);
+    $jsys = $login('sys'); $r = req('/admin.php?tab=system&k=einstellungen', $jsys);
     t($r['code'] === 200 && !$tip($r['body']) && !$foot($r['body']) && str_contains($r['body'], 'name="support_aff_url"'), 'Zentrale (angemeldet): kein Knopf; Einstellungs-Karte vorhanden');
     // Karte „Unser Hoster“ + Infrastruktur
     $r = req('/status.php'); $b = $r['body'];
@@ -133,7 +133,7 @@ try {
     t($r['code'] === 302 && $fs('support_kofi_name') === 'testname', 'mit system.manage: gespeichert');
     $b = req('/downloads.php')['body'];
     t(str_contains($b, 'href="https://ko-fi.com/testname"') && str_contains($b, 'href="https://spende.example/abc"') && str_contains($b, 'href="https://aff.example/xyz"') && !str_contains($b, 'mc-host24.de/cmp/195074'), 'eigene Ko-fi-Name und Adressen wirken auf der Seite');
-    $r = req('/admin.php?tab=system', $jsys);
+    $r = req('/admin.php?tab=system&k=einstellungen', $jsys);
     t(str_contains($r['body'], 'value="testname"') && str_contains($r['body'], 'value="https://aff.example/xyz"'), 'Zentrale: gespeicherte Werte im Formular');
     $r = req('/admin.php', $jsys, ['support_donate_url' => 'javascript:alert(1)', 'support_aff_url' => 'http://x.example'] + $form, $same);
     $b = req('/downloads.php')['body'];

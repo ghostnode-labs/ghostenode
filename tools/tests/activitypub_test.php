@@ -456,7 +456,7 @@ try {
     [$c] = $page('/me.php', $ja, ['tab' => 'fedi', 'action' => 'ap_set', 'on' => '1', 'approve' => '1']);
     t($c === 200 && ap_prefs($A)['on'] && !ap_prefs($A)['posts_auto'], 'Mein Bereich: Schalter speichern (nicht angehakt = aus)');
     $jo = $jar($owner);
-    [$c, $b] = $page('/admin.php?tab=system', $jo);
+    [$c, $b] = $page('/admin.php?tab=system&k=foederation', $jo);
     t($c === 200 && strpos($b, 'id="activitypub"') !== false && strpos($b, '@' . $slugA) !== false && strpos($b, 'Gesperrte Instanzen') !== false, 'Admin → System: Karte Fediverse mit Personen und Sperrliste');
     [$c] = $page('/admin.php', $jo, ['tab' => 'system', 'action' => 'ap_save', 'do' => 'block', 'value' => 'spam.example', 'reason' => 'Test']);
     $bk = $db->prepare("SELECT COUNT(*) FROM ap_blocks WHERE kind = 'domain' AND value = 'spam.example' AND user_id = 0"); $bk->execute(); $bn = (int)$bk->fetchColumn(); $bk = null;

@@ -265,7 +265,7 @@ try {
     $sid = ''; foreach ((array)@file($jar) as $l) { $p = explode("\t", trim((string)$l)); if (count($p) >= 7 && in_array($p[5], ['GHOSTNODE', '__Host-GHOSTNODE'], true)) $sid = $p[6]; }
     $enc = rtrim(strtr(base64_encode(json_encode($d('5001'))), '+/', '-_'), '=');
     $r = $req($port, '/auth-telegram.php', $jar, ['s' => $s, 'r' => $enc, '_csrf' => csrf_token_for($sid)]);
-    t(preg_match('/^admin\.php\?tab=account&msg=[^#]+#tglink$/', $r['loc']) === 1, 'HTTP: Verknüpfen → Meldung vor dem Anker (#tglink), nicht im Fragment');
+    t(preg_match('/^admin\.php\?tab=account&k=verknuepfungen&msg=[^#]+#tglink$/', $r['loc']) === 1, 'HTTP: Verknüpfen → Meldung vor dem Anker (#tglink), nicht im Fragment');
     $r = $req($port, '/auth-telegram.php?go=login', $jar . 'x');
     parse_str((string)parse_url($r['loc'], PHP_URL_QUERY), $q); $s = substr((string)$q['return_to'], -32);
     $data = $d('5001', time() - 1);

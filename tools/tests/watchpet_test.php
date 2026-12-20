@@ -345,13 +345,15 @@ try {
     t($r['code'] === 200 && json_decode($r['body'], true)['status'] === 'wait', 'HTTP: watch_pair_poll wartet');
     // Konto-Seite: Karte „⌚ Uhr verbinden“ in Mein Konto
     $jb = $login($B);
-    $r = req('/admin.php?tab=account', $jb);
-    t($r['code'] === 200 && str_contains($r['body'], 'id="uhr"') && str_contains($r['body'], '⌚ Uhr verbinden') && str_contains($r['body'], 'HTTP-Uhr') && str_contains($r['body'], 'watch_revoke'), 'Mein Konto: Karte „Uhr verbinden“ + verbundene Uhr in „Meine Geräte“ mit Trennen');
+    $r = req('/admin.php?tab=account&k=verknuepfungen', $jb);
+    t($r['code'] === 200 && str_contains($r['body'], 'id="uhr"') && str_contains($r['body'], '⌚ Uhr verbinden'), 'Mein Konto → Verknüpfungen: Karte „Uhr verbinden“');
+    $rg = req('/admin.php?tab=account&k=geraete', $jb);
+    t($rg['code'] === 200 && str_contains($rg['body'], 'HTTP-Uhr') && str_contains($rg['body'], 'watch_revoke') && !str_contains($rg['body'], 'id="uhr"'), 'Mein Konto → Geräte & Aktivität: verbundene Uhr in „Meine Geräte“ mit Trennen');
     $r = req('/admin.php', $jb, ['tab' => 'account', 'action' => 'watch_check', 'code' => $j['code']], [], false);
     t($r['code'] === 403 || !str_contains($r['head'] . $r['body'], 'gefunden'), 'Code prüfen ohne CSRF-Token abgelehnt');
     $r = req('/admin.php', $jb, ['tab' => 'account', 'action' => 'watch_check', 'code' => $j['code']], $same);
     t(in_array($r['code'], [302, 303], true) && str_contains(urldecode($r['head']), 'Pixel Watch'), 'Code prüfen (CSRF): Gerätename „Pixel Watch“ sichtbar');
-    $r = req('/admin.php?tab=account', $jb);
+    $r = req('/admin.php?tab=account&k=verknuepfungen', $jb);
     t(str_contains($r['body'], 'Diese Uhr verbinden') && str_contains($r['body'], 'Pixel Watch'), 'Bestätigen-Knopf mit Gerätename');
     t(str_contains($r['body'], 'Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.') && str_contains($r['body'], '127.0.0.0/24') && str_contains($r['body'], 'Angefordert'), 'Bestätigung zeigt Startzeit, grobe Herkunft (/24) und Warnsatz');
     $r = req('/admin.php', $jb, ['tab' => 'account', 'action' => 'watch_confirm'], [], false);

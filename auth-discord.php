@@ -37,7 +37,7 @@ try {
         if (!$cur) $back('admin.php', 'Bitte zuerst anmelden.');
         acc_link_discord((int)$cur['id'], $me);
         audit('Discord verknüpft', acc_discord_label($me), 'security', $cur);
-        $back('admin.php?tab=account', '🔗 Discord „' . acc_discord_label($me) . '“ verknüpft.', false);
+        $back('admin.php?tab=account&k=verknuepfungen', '🔗 Discord „' . acc_discord_label($me) . '“ verknüpft.', false);
     }
     $u = acc_by_discord((string)$me['id']);
     if (!$u) {

@@ -95,7 +95,7 @@ try {
     t($r['code'] === 403 && fs('privacy_controller_name', '') === '', 'fremde Herkunft: 403');
     $r = req('/admin.php', $js, $form, $same);
     t($r['code'] === 302 && fs('privacy_controller_name', '') === 'Test <i>GmbH</i>', 'mit system.manage: gespeichert');
-    $r = req('/admin.php?tab=system', $js);
+    $r = req('/admin.php?tab=system&k=einstellungen', $js);
     t(str_contains($r['body'], 'name="privacy_controller_address"') && str_contains($r['body'], 'Test &lt;i&gt;GmbH&lt;/i&gt;'), 'Admin → System: Formular mit gespeicherten Werten (maskiert)');
     $r = req('/datenschutz.php');
     t(!str_contains($r['body'], 'Angaben zum Verantwortlichen werden ergänzt') && str_contains($r['body'], 'Test &lt;i&gt;GmbH&lt;/i&gt;') && str_contains($r['body'], 'Teststraße 1<br>') && str_contains($r['body'], 'href="https://example.org/kontakt"'), 'Seite gefüllt: Name maskiert, Anschrift mehrzeilig, Kontakt-Link');
