@@ -183,8 +183,8 @@ $src = (string)file_get_contents($root . '/inc/admin/dienste_tab.php');
 t(str_contains($src, "if (\$p[1] === 'einstellen' && !roles_is_owner(\$me)) foreach (\$p[2] as \$t) if (str_starts_with(\$t, 'reg='))"), 'Darkroom-Registrierung ändert nur die Besitzerin');
 $html = dst_view(current_user(), ['mastodon' => $mst], []);
 preg_match('/dst-card dst-darkroom.*?<\/div><\/details><\/div>|dst-card dst-darkroom.*$/s', $html, $dm); $dh = $dm[0] ?? '';
-t($dh !== '' && !str_contains($dh, 'name="set_fed"') && !str_contains($dh, 'domsperren') && str_contains($dh, 'immer aus') && str_contains($dh, 'Nur Ansicht') && str_contains($dh, 'tab=server'),
-  'Darkroom-Karte: keine Föderation, keine Domains, Nur-Ansicht-Grund, Sperre nur in der Server-Karte');
+t($dh !== '' && !str_contains($dh, 'name="set_fed"') && !str_contains($dh, 'domsperren') && str_contains($dh, 'immer aus') && str_contains($dh, 'Nur Ansicht') && str_contains($dh, 'd=darkroom'),
+  'Darkroom-Karte: keine Föderation, keine Domains, Nur-Ansicht-Grund, Sperre nur in der Karte GhostStrip (System → Dienste)');
 $rs = [['action' => 'dienst', 'arg' => 'darkroom suche anna', 'state' => 'ok', 'out' => '@anna · #3', 'started' => 1], ['action' => 'dienst', 'arg' => 'mastodon suche bob', 'state' => 'ok', 'out' => '@bob', 'started' => 1],
     ['action' => 'backup', 'arg' => '', 'state' => 'ok', 'out' => 'x', 'started' => 1]];
 $vis = dst_results_visible($rs, current_user());
@@ -207,9 +207,9 @@ t(str_contains($fsrc, "if (fg_dr_dienst(\$r) && !fg_dr_viewer_ok(\$u)) {") && st
 // ---------- Einbindung
 $adm = (string)file_get_contents($root . '/admin.php');
 t(str_contains($adm, '$perm_for += DST_ADMIN_ACTIONS;') && strpos($adm, '$perm_for += DST_ADMIN_ACTIONS;') < strpos($adm, 'guard_post($perm_for[$act] ?? null);')
-  && str_contains($adm, 'admin_dst_post($act, $_POST)') && str_contains($adm, '(dst_tab_visible($me) ? DST_ADMIN_TABS : [])') && DST_ADMIN_ACTIONS === ['dst_do' => 'system.manage'],
+  && str_contains($adm, 'admin_dst_post($act, $_POST)') && str_contains($adm, '+ DST_ADMIN_TABS +') && DST_ADMIN_ACTIONS === ['dst_do' => 'system.manage'],
   'admin.php: guard_post (CSRF + Recht) vor der Aktion; Bereich nur für RootAdmin/Besitzerin');
-t(in_array('dienste', ADMIN_NAV_GROUPS['server'][2], true), 'Navigation: „Dienste“ unter „Server & Dienste“');
+t(in_array('dienste', ADMIN_NAV_GROUPS['server'][2], true), 'Navigation: „Dienste“ unter „System“');
 $dict = (string)file_get_contents($root . '/assets/js/site-dict.js');
 t(str_contains($dict, '"Dienste – Übersicht"') || str_contains($dict, '"🧩 Dienste – Übersicht"'), 'Texte im Wörterbuch (i18n-build gelaufen)');
 

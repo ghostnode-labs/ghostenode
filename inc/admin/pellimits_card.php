@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Seite (zs_tab_fields)
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Admin → 🖥 Server: Karte „🎮 Panel-Grenzen je Rolle“ (Gameserver-Panel Pelican, Plugin „User Creatable Servers“).
@@ -48,7 +49,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
         . '0 = unbegrenzt (nur bei „Anlegen erlaubt“). Bei mehreren passenden Stufen gilt die höchste; RootAdmin sind immer „GhostNode Admin“. '
         . 'Wer das Recht „' . e(plim_perm()) . '“ verliert oder gesperrt wird, dessen Server werden im Panel <b>gesperrt</b> (nie gelöscht) und beim Zurückgeben wieder freigegeben.</p>';
 
-    $h .= '<form method="POST"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="plim_save">'
+    $h .= '<form method="POST">' . zs_tab_fields() . '<input type="hidden" name="action" value="plim_save">'
         . '<div class="sv-plim-scroll"><table class="sv-t"><thead><tr><th scope="col">Stufe</th><th scope="col">Rollen (Komma)</th><th scope="col">Unbegrenzt</th><th scope="col">Anlegen erlaubt</th><th scope="col">Server</th><th scope="col">CPU %</th><th scope="col">RAM GB</th><th scope="col">Platte GB</th></tr></thead><tbody>';
     foreach (PLIM_TIERS as $k => $label) {
         $t = $cfg['tiers'][$k]; $n = 'plim[' . $k . ']';

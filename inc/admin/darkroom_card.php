@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Seite (zs_tab_fields)
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Admin → 🖥 Server: Karte „🔞 Darkroom – Sperre“ (Besitzerin 2026-12-13). Zeigt die Sperre (hart/weich) und die Registrierung des Darkrooms
@@ -67,7 +68,7 @@ function dr_card_strip_html(?array $me): string {
     $form = function (string $was, bool $to, string $label, bool $danger) use ($me, $owner): string {
         if ($to && !$owner) return '';
         return '<form method="POST" style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center">' . csrf_field()
-            . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_dr_strip"><input type="hidden" name="was" value="' . e($was) . '"><input type="hidden" name="an" value="' . ($to ? '1' : '0') . '">'
+            . '' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_dr_strip"><input type="hidden" name="was" value="' . e($was) . '"><input type="hidden" name="an" value="' . ($to ? '1' : '0') . '">'
             . ($to && !sv_stepup_ok($me) ? sv_stepup_fields($me) . ' ' : '')
             . '<button class="btn btn-sm' . ($danger ? ' btn-danger' : '') . '">' . e($label) . '</button></form>';
     };
@@ -170,7 +171,7 @@ function sv_darkroom_card(?array $me, ?array $state = null): string {
         $to = $sperre === 'weich' ? 'hart' : 'weich';
         if ($to === 'weich' && ($pend = dr_card_pending()) > 0) $h .= $row('Anfrage „weich“', 'wartet auf deine Freigabe in der Admin-App (bis ' . e(date('H:i', $pend)) . ')', 'sv-warn');
         $h .= '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px" onsubmit="return confirm(' . e(json_encode('Darkroom-Sperre auf „' . $to . '“ umschalten?', JSON_UNESCAPED_UNICODE)) . ')">'
-            . csrf_field() . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_dr_sperre"><input type="hidden" name="sperre" value="' . e($to) . '">'
+            . csrf_field() . '' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_dr_sperre"><input type="hidden" name="sperre" value="' . e($to) . '">'
             . (sv_stepup_ok($me) ? '' : sv_stepup_fields($me) . ' ')
             . '<button class="btn btn-sm' . ($to === 'weich' ? ' btn-danger' : ' btn-gold') . '">' . ($to === 'weich' ? 'Sperre „weich“ anfragen (Geräte-Freigabe)' : 'Sperre auf „hart“ umschalten') . '</button>'
             . '<span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
@@ -218,7 +219,7 @@ function sv_chat18_card(?array $me, bool $installed): string {
     $row = fn(string $k, string $v, string $cls = '') => '<div class="sv-k"><span>' . e($k) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . $v . '</b></div>';
     $form = fn(string $op, string $inner, string $btn, string $cls = 'btn-gold', string $ask = '') => '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"'
         . ($ask !== '' ? ' onsubmit="return confirm(' . e(json_encode($ask, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>' . csrf_field()
-        . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_ch18"><input type="hidden" name="op" value="' . e($op) . '">' . $inner
+        . '' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_ch18"><input type="hidden" name="op" value="' . e($op) . '">' . $inner
         . sv_stepup_fields($me) . ' <button class="btn btn-sm ' . $cls . '">' . e($btn) . '</button></form>';   // 🔐 2026-12-19: keine Passwort-/Code-Felder mehr
     $h = '<div class="panel sv-chat18 sz-m"><div class="panel-title"><span>// ' . e(CH18_NAME) . '</span></div>'
         . $row('Zustand', $lock ? 'gesperrt (Not-Aus) – alle entfernt, Räume blockiert' : 'frei', $lock ? 'sv-bad' : 'sv-ok')

@@ -56,7 +56,7 @@ if (mb_strlen($q) >= 2) {
               ['admin.php?tab=invites', '🎟️', 'Einladungen', 'invites.manage', 'Registrierung Code'], ['admin.php?tab=sessions', '🖥️', 'Sitzungen & Geräte', 'sessions.manage', 'abmelden'],
               ['admin.php?tab=security', '🔐', 'Sicherheit', 'security.manage', 'Passwort IP Sperre 2FA'], ['admin.php?tab=audit', '📜', 'Protokoll', 'audit.view', 'Log Audit'],
               ['admin.php?tab=database', '🗄️', 'Datenbank', 'database.manage', 'MySQL SQLite'], ['admin.php?tab=system', '🛰️', 'System & Wartung', 'system.manage', 'Wartungsmodus Wartungsfenster Aufgaben Backup'],
-              ['admin.php?tab=server', '🖥', 'Server & Prozesse', 'system.manage', 'htop CPU RAM Dienste'], ['admin.php?tab=account', '👤', 'Mein Konto', null, 'Passwort Zwei-Faktor Discord'],
+              ['admin.php?tab=server', '🖥', 'Server & Prozesse', 'system.manage', 'htop CPU RAM Dienste'], ['admin.php?tab=dienste', '🧩', 'Dienste (GhostServers, GhostSocials, GhostChat …)', 'system.manage', 'Pelican Mastodon Pixelfed Matrix Nextcloud Mail'], ['admin.php?tab=vpn', '🛡', 'VPN & Firewall', 'system.manage', 'GhostVPN Ports SSH fail2ban'], ['admin.php?tab=speicher', '🗄', 'Speicher (Storage Box)', 'system.manage', 'Zusatzspeicher Umzug Cloud'], ['admin.php?tab=rootadmin', '👑', 'RootAdmin', 'system.manage', 'Superuser ernennen'], ['admin.php?tab=account', '👤', 'Mein Konto', null, 'Passwort Zwei-Faktor Discord'],
               ['me.php', '👤', 'Mein Bereich', null, 'Darstellung Benachrichtigungen Profil Webhooks Datenschutz']] as [$h, $i, $t, $perm, $kw])
         if (($perm === null || can($perm)) && $has($t, $kw)) $hits[] = ['k' => '⚙ Verwaltung', 'icon' => $i, 't' => $t, 's' => '', 'h' => $h];
     // 9.0: Dashboard-Widgets

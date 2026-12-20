@@ -134,7 +134,7 @@ t(!str_contains($bad, 'href=') && !str_contains($bad, '34<b>') && !str_contains(
 $roleNames = array_column(sv_nc_access_roles(), 'id');
 t(in_array($RC, $roleNames, true) && !in_array((int)user_load($UD)['role_id'], $roleNames, true), 'Rollen mit Zugang: genau die mit cloud.access (+ Systemrolle)');
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
-t(str_contains($tab, "require_once __DIR__ . '/nextcloud_card.php'") && str_contains($tab, "sv_nextcloud_card(\$s['nextcloud'] ?? null, current_user())") && str_contains($tab, "'ghostnode-nextcloud' => 'Nextcloud (Docker)'"), 'Server-Bereich: Karte + Dienst in der Liste');
+t(str_contains($tab, "require_once __DIR__ . '/nextcloud_card.php'") && str_contains($tab, "sv_nextcloud_card(\$s['nextcloud'] ?? null, \$cu)") && str_contains($tab, "'ghostnode-nextcloud' => 'Nextcloud (Docker)'"), 'Server-Bereich: Karte + Dienst in der Liste');
 
 // ---------- Werkzeug fürs Root-Script ----------
 $tool = (string)file_get_contents(__DIR__ . '/../nextcloud-oidc.php');

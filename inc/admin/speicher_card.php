@@ -179,7 +179,7 @@ function bk_speicher_section(?array $s, int $now): string {
     $su = sv_is_superuser() && $act;
     $busy = ($sp['job']['state'] ?? '') === 'läuft';
     $form = fn(string $do, string $label, string $extra = '', string $confirm = '') => '<form method="POST" class="bk-inline"' . ($confirm !== '' ? ' onsubmit="return confirm(' . e(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>'
-        . '<input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_speicher"><input type="hidden" name="do" value="' . e($do) . '">' . $extra
+        . '<input type="hidden" name="tab" value="speicher"><input type="hidden" name="action" value="bk_speicher"><input type="hidden" name="do" value="' . e($do) . '">' . $extra
         . bk_otp_field($do === 'test' ? 'speicher_test' : 'speicher_bereich') . '<button class="btn btn-sm"' . ($busy && $do !== 'test' ? ' disabled' : '') . '>' . e($label) . '</button></form>';
     // Karte 1: Zustand
     $stale = $sp['time'] > 0 && $now - $sp['time'] > SP_CARD_STALE;
@@ -231,7 +231,7 @@ function bk_speicher_section(?array $s, int $now): string {
     if ($su && $local > 0) {
         $h .= '<details class="bk-ed bk-danger"><summary>Alle Bereiche auslagern (' . $local . ')</summary>'
             . '<p class="muted small">Alle lokalen Bereiche, einer nach dem anderen: Probe, Kopie bei laufenden Diensten, kurz anhalten für Abgleich und Prüfung, umschalten. Beim ersten Fehler hält der Server an und meldet, welche fertig sind. </p>'
-            . '<form method="POST" class="bk-row"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_speicher"><input type="hidden" name="do" value="alle">'
+            . '<form method="POST" class="bk-row"><input type="hidden" name="tab" value="speicher"><input type="hidden" name="action" value="bk_speicher"><input type="hidden" name="do" value="alle">'
             . '<label class="bk-f">Zum Bestätigen ALLE eintippen<input name="confirm" required pattern="ALLE" autocomplete="off" aria-label="Zum Bestätigen ALLE eintippen"></label>'
             . '<button class="btn btn-sm"' . ($busy ? ' disabled' : '') . '>Alle Bereiche auslagern</button></form></details>';
     } elseif (!$su) {

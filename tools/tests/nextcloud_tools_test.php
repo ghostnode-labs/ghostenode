@@ -251,7 +251,7 @@ t(str_contains($adm, '$perm_for += NCT_ADMIN_ACTIONS;') && str_contains($adm, 'i
   && strpos($adm, '$perm_for += NCT_ADMIN_ACTIONS;') < strpos($adm, 'guard_post($perm_for[$act] ?? null);') && NCT_ADMIN_ACTIONS === ['nct_do' => 'system.manage'],
     'admin.php: Recht system.manage über $perm_for → guard_post (CSRF + Recht) vor der Aktion');
 $tab = (string)file_get_contents($root . '/inc/admin/server_tab.php');
-t(str_contains($tab, "sv_nextcloud_tools(\$s['nextcloud'] ?? null, current_user(), \$res)") && str_contains($tab, "require_once __DIR__ . '/nextcloud_tools.php'"), 'server_tab: Bereich eingebunden');
+t(str_contains($tab, "sv_nextcloud_tools(\$s['nextcloud'] ?? null, \$cu, \$res)") && str_contains($tab, "require_once __DIR__ . '/nextcloud_tools.php'"), 'server_tab: Bereich eingebunden');
 t(str_contains($adm, '+ DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;'), 'bestehende Aktionsliste unverändert');
 $dict = (string)file_get_contents($root . '/assets/js/site-dict.js');
 t(str_contains($dict, '"Nextcloud → Werkzeuge"') || str_contains($dict, '"☁️ Nextcloud → Werkzeuge"'), 'Texte im Wörterbuch (i18n-build gelaufen)');

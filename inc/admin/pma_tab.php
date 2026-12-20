@@ -72,7 +72,7 @@ function admin_pma_view(): void {
             . '<button class="btn btn-sm">💾 Server-Backup jetzt (ghostnode backup)</button></form>';
     }
     if (can('backup.download')) echo '<a class="btn btn-sm" href="backup.php">⇩ Backup herunterladen</a>';
-    if (can('system.manage')) echo '<a class="btn btn-sm" href="admin.php?tab=server">🖥 Backups ansehen</a>';
+    if (can('system.manage')) echo '<a class="btn btn-sm" href="admin.php?tab=backup">💾 Backups ansehen</a>';
     echo '</div><p class="muted small">Ohne diese Rechte: per SSH <code>ghostnode backup</code>. Tägliche Server-Backups liegen in <code>/var/backups/ghostnode</code> (14 Tage).</p></div>';
     echo '</div>';
 }

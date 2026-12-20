@@ -174,7 +174,7 @@ t(!str_contains($bad, 'href=') && !str_contains($bad, '1<b>') && !str_contains($
 $roleIds = array_column(sv_pxf_access_roles(), 'id');
 t(in_array($RP, $roleIds, true) && !in_array((int)user_load($UO)['role_id'], $roleIds, true), 'Rollen mit Zugang: genau die mit pixelfed.access (+ Systemrolle)');
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
-t(str_contains($tab, "require_once __DIR__ . '/pixelfed_card.php'") && str_contains($tab, "sv_pixelfed_card(\$s['pixelfed'] ?? null, \$btn, current_user())") && str_contains($tab, 'isset(SV_PXF_ACTIONS[$action])'),
+t(str_contains($tab, "require_once __DIR__ . '/pixelfed_card.php'") && str_contains($tab, "sv_pixelfed_card(\$s['pixelfed'] ?? null, \$btn, \$cu)") && str_contains($tab, 'isset(SV_PXF_ACTIONS[$action])'),
     'Server-Bereich: Karte eingebunden, Aufträge pixelfed_update/pixelfed_backup bekannt');
 $agent = (string)file_get_contents(__DIR__ . '/../../server/libexec/ghostnode-agent.py');
 t(str_contains($agent, "'pixelfed_update': (['bash', ROOT_SCRIPT, 'pixelfed', 'update', '--yes']") && str_contains($agent, "'pixelfed_backup': (['bash', ROOT_SCRIPT, 'pixelfed', 'backup']") && str_contains($agent, "S + '/pixelfed.json'"),

@@ -167,10 +167,10 @@ $su([$a]);
 t(str_contains(sv_su_card(), 'letzter – nur im Terminal') && !str_contains(sv_su_card(), 'value="sv_su_del"'), 'letzter RootAdmin: kein Entfernen-Knopf');
 $su([$a, 'weg' . $b]);
 t(str_contains(sv_su_card(), 'gibt es nicht'), 'Liste: Hinweis bei Einträgen ohne Konto');
-unlink(SV_DIR . '/status.json'); ob_start(); admin_server_view(); $v = ob_get_clean();
+unlink(SV_DIR . '/status.json'); ob_start(); admin_server_view('rootadmin'); $v = ob_get_clean();
 t(!str_contains($v, 'id="sv-su"'), 'ohne Agent-Status: Karte nicht gezeigt (wie alle Server-Karten)');
-$status(false); ob_start(); admin_server_view(); $v = ob_get_clean();
-t(str_contains($v, 'id="sv-su"') && str_contains($v, '👑 RootAdmin'), 'Server-Bereich zeigt die Karte');
+$status(false); ob_start(); admin_server_view('rootadmin'); $v = ob_get_clean();
+t(str_contains($v, 'id="sv-su"') && str_contains($v, '👑 RootAdmin'), 'Bereich RootAdmin zeigt die Karte');
 
 // ---------- Einbindung
 $adm_php = (string)file_get_contents($root . '/admin.php');

@@ -296,7 +296,7 @@ $web($R, '10.77.0.130'); auth_start_session($u($R)); current_user(true); test_2f
 $h = sv_vpn_card(current_user(true));
 t(str_contains($h, 'root-pc') && !str_contains($h, 'owner-handy') && !str_contains($h, 'sv_vpn_modus') && !str_contains($h, 'sv_vpn_notfall'), 'Karte (RootAdmin): nur eigene Geräte, kein Schalter, kein Notfall');
 $adm = (string)file_get_contents(__DIR__ . '/../../admin.php');
-t(str_contains($adm, 'VPN_ADMIN_ACTIONS') && str_contains((string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php'), 'sv_vpn_card(current_user())'), 'Karte im Bereich Server, Aktionen in admin.php (guard_post)');
+t(str_contains($adm, 'VPN_ADMIN_ACTIONS') && str_contains((string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php'), 'sv_vpn_card($cu)'), 'Karte im Bereich VPN & Firewall, Aktionen in admin.php (guard_post)');
 t(throws(fn() => admin_vpn_post('sv_vpn_modus', ['modus' => 'aus'])) && vpn_mode() === 'pflicht', 'Aktion über die Zentrale als RootAdmin → abgelehnt');
 
 unset($GLOBALS['__vpn_web'], $GLOBALS['__vpn_mail']);

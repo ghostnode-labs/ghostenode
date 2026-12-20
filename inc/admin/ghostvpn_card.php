@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Seite (zs_tab_fields)
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Admin → 🖥 Server: Karte „🛡 GhostVPN“ (#89, Besitzerin 2026-12-18). Eigene Umsetzung für GhostNode Labs. Logik: inc/modules/ghostvpn.php.
@@ -38,7 +39,7 @@ function admin_vpn_post(string $act, array $in): string {
 }
 
 function sv_vpn_form(string $act, string $inner, string $cls = 'sv-k'): string {
-    return '<form method="POST" class="' . e($cls) . '" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="' . e($act) . '">' . $inner . '</form>';
+    return '<form method="POST" class="' . e($cls) . '" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">' . zs_tab_fields() . '<input type="hidden" name="action" value="' . e($act) . '">' . $inner . '</form>';
 }
 
 /** Karte „🛡 GhostVPN“ ('' ohne Recht system.manage) */

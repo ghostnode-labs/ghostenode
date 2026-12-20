@@ -223,7 +223,7 @@ ob_start(); admin_bk_view(); $v = ob_get_clean();
 preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $v, $m);
 $w = ['s' => 1, 'm' => 2, 'l' => 3, 'xl' => 4]; $rows = []; $cur = 0;
 foreach ($m[1] as $z) { $cur += $w[$z]; if ($cur >= 4) { $rows[] = $cur; $cur = 0; } }
-t($m[1] === ['xl', 'l', 's', 'l', 's', 'm', 'm', 'm', 'm', 'xl'] && $cur === 0 && !array_filter($rows, fn($r) => $r !== 4), 'Raster mit Agent: XL | L+S | L+S | M+M | M+M | 🗄 XL (keine Lücken) ' . implode(',', $m[1]));
+t($m[1] === ['xl', 'l', 's', 'l', 's', 'm', 'm', 'm', 'm', 'xl'] && $cur === 0 && !array_filter($rows, fn($r) => $r !== 4), 'Raster mit Agent: XL | L+S | L+S | M+M | M+M | ☁ XL (🗄 steht jetzt auf der Seite Speicher; keine Lücken) ' . implode(',', $m[1]));
 t(str_contains($v, 'class="gna-grid nx-masonry"') && substr_count($v, '<div') === substr_count($v, '</div>'), 'Ansicht: 4er-Mauerwerk, Tags geschlossen');
 unlink(SV_DIR . '/status.json');
 ob_start(); admin_bk_view(); $v = ob_get_clean();
@@ -391,7 +391,7 @@ t(str_contains($adm, "'backup_delete' => 'backup.download', 'backup_now' => 'bac
     'Webseiten-Backups: Rechte und Besitzer-Prüfung beim Wiederherstellen unverändert');
 t(!str_contains($adm, 'value="backup_restore"') && str_contains($adm, 'admin.php?tab=backup'), 'System-Bereich: Liste verschoben, Link auf 💾 Backup');
 require_once $root . '/inc/admin/nav.php';
-t(in_array('backup', ADMIN_NAV_GROUPS['server'][2], true), 'Menü: „Server & Dienste“ enthält 💾 Backup');
+t(in_array('backup', ADMIN_NAV_GROUPS['server'][2], true) && ADMIN_NAV_GROUPS['server'][1] === 'System' && in_array('speicher', ADMIN_NAV_GROUPS['server'][2], true), 'Menü: „System“ enthält 💾 Backup und 🗄 Speicher');
 $dict = (string)file_get_contents($root . '/assets/js/site-dict.js');
 t(str_contains($dict, '"Server-Backups"') && str_contains($dict, '"Cloud-Ziele"') && str_contains($dict, '"Jetzt sichern"') && str_contains($dict, '"Webseiten-Backups"'), 'Texte im Wörterbuch (i18n-build gelaufen)');
 

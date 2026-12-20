@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Seite (zs_tab_fields)
 /**
  * Admin → 🖥 Server: Karte „📝 GhostPad (CryptPad)“ – nur Anzeige: Stand des Dienstes, Adresse, Speicher je Konto, Anmeldung und wer Zugang hat
  * (Rollen mit docs.access). Daten: status.json → „docs“ (der Agent liest /var/lib/ghostnode/docs.json, das ghostnode-root.sh schreibt, und
@@ -52,7 +53,7 @@ function sv_docs_card(?array $d, ?array $u): string {
     try { $sup = docs_supporters_export(); } catch (Throwable $e) { /* ältere Datenbank ohne Rollen-Tabellen */ }
     $h .= '<p class="muted small" style="margin:10px 0 4px">Mehr Speicher auf Antrag (genehmigte Anträge unter Admin → Gameserver-Anträge, mit eingetragenem CryptPad-Schlüssel):</p>'
         . $row('Genehmigt mit Schlüssel', e((string)(int)$sup['with_key']) . ' von ' . e((string)(int)$sup['supporters']) . ' (ohne Schlüssel: ' . e((string)max(0, (int)$sup['supporters'] - (int)$sup['with_key'])) . ')')
-        . '<form method="POST" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="docs_supporter_save">'
+        . '<form method="POST" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0">' . zs_tab_fields() . '<input type="hidden" name="action" value="docs_supporter_save">'
         . '<label for="docs_supporter_mb">Speicher je genehmigtem Antrag (MB)</label><input type="number" id="docs_supporter_mb" name="docs_supporter_mb" min="1" max="' . DOCS_SUPPORTER_MAX_MB . '" step="1" value="' . e((string)docs_supporter_mb()) . '" style="width:7em;min-height:28px"> '
         . '<button class="btn btn-sm">Speichern</button></form>'
         . '<p class="muted small">Eigene Regeln der Besitzerin in der CryptPad-Verwaltung gehen immer vor und werden nie überschrieben. Abgleich stündlich vom Server (<code>ghostnode docs supporter status|sync</code>).</p>';

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Seite (zs_tab_fields)
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Admin → 🖥 Server: Karte „👑 RootAdmin“ – RootAdmin ernennen und entfernen (Besitzerin, 2026-12-05). Eigene Umsetzung für GhostNode.
@@ -149,7 +150,7 @@ function sv_su_card(): string {
             if (!array_diff($list, $pdel, [$n])) $act = '<span class="muted small">letzter – nur im Terminal</span>';
             elseif ($n === $ownerN && !$self) $act = '<span class="muted small">nur sie selbst</span>';
             else $act = '<form method="POST" class="sv-su-row" onsubmit="return confirm(' . e(json_encode('„' . $n . '“ als RootAdmin entfernen? Danach kann ' . ($self ? 'du' : 'diese Person') . ' keine Server-Aufträge mehr geben.', JSON_UNESCAPED_UNICODE)) . ')">'
-                . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_su_del"><input type="hidden" name="name" value="' . e($n) . '">'
+                . '' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_su_del"><input type="hidden" name="name" value="' . e($n) . '">'
                 . ($self ? '<input name="confirm_self" required autocomplete="off" placeholder="eigenen Namen eintippen" aria-label="Zum Bestätigen deinen Benutzernamen eintippen" style="width:11em"> ' : '')
                 . '<button class="btn btn-sm btn-danger">Entfernen</button></form>';
         }
@@ -159,10 +160,10 @@ function sv_su_card(): string {
     if ($pend) $h .= '<p class="sv-warn small">⏳ Wartet: ' . e(implode(', ', array_map(fn($p) => ($p['action'] === 'superuser_add' ? 'ernennen ' : 'entfernen ') . (string)($p['arg'] ?? ''), $pend))) . ' – der Server holt den Auftrag innerhalb einer Minute ab.</p>';
     if (!$su) return $h . '<p class="muted small">👁 Ernennen und entfernen können nur RootAdmins – auch mit Server-Code nicht (hier oder als root: <code>ghostnode rootadmin @name</code> / <code>-d @name</code>).</p></div>';
     if (!$ok) return $h . '<p class="muted small">Ernennen und entfernen geht nur aus einer Anmeldung mit 2FA (keine erneute Abfrage). Ohne 2FA nur als root im Terminal: <code>ghostnode rootadmin …</code></p>'
-        . '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth"><input type="hidden" name="scope" value="rootadmin">'
+        . '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_reauth"><input type="hidden" name="scope" value="rootadmin">'
         . sv_stepup_fields($me, 'rootadmin') . '</form></div>';
     if (!roles_is_owner($me)) return $h . '<p class="muted small">👑 Ernennen kann nur die Besitzerin (oder root: <code>ghostnode rootadmin @name</code>) – RootAdmin haben immer alle Rechte.</p></div>';
-    $h .= '<form method="POST" class="sv-su-add"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_su_add">'
+    $h .= '<form method="POST" class="sv-su-add">' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_su_add">'
         . '<label class="field" for="sv-su-name">RootAdmin ernennen (Konto mit 2FA und dem Recht „System“)</label>'
         . '<div class="sv-su-row"><input id="sv-su-name" name="name" required minlength="3" maxlength="33" autocomplete="off" spellcheck="false" pattern="@?[\p{L}\p{N}_][\p{L}\p{N}_.\-]{2,31}" placeholder="Benutzername" style="flex:1;min-width:10em"> '
         . '<button class="btn btn-sm btn-gold">Ernennen</button></div></form>'

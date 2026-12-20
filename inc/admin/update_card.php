@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Seite (zs_tab_fields)
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Admin → 🖥 Server: Karte „⬆️ Update freigeben“ (Besitzerin, 2026-12-08; Überarbeitung nach Sicherheits-Prüfung) – eigene Umsetzung.
@@ -52,7 +53,7 @@ function sv_upd_card(): string {
         if ($teil === 'mastodon') $h .= '<p class="sv-warn small">Beim Mastodon-Fork läuft der gesamte Code in Containern mit Zugriff auf die Mastodon-Datenbank und die Medien – die Root-Markierung ist hier nur eine Faustregel. Prüfe alle Änderungen.</p>';
         if ($t['root_paths']) $h .= '<p class="sv-warn small" role="alert">⚠ Geändert wird Code, den der Server als root ausführt: ' . e(implode(', ', array_slice($t['root_paths'], 0, 8))) . (count($t['root_paths']) > 8 || $t['root_more'] > 0 ? ' …' : '') . '</p>';
         if (!$t['commits']) { $h .= '<p class="muted small">Aktuell – nichts freizugeben.</p>'; continue; }
-        $h .= '<form method="POST" class="sv-upd-form"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_upd_req"><input type="hidden" name="teil" value="' . e($teil) . '">'
+        $h .= '<form method="POST" class="sv-upd-form">' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_upd_req"><input type="hidden" name="teil" value="' . e($teil) . '">'
             . '<fieldset class="sv-upd-list"><legend class="small muted">Bis zu welchem Commit? (neueste zuerst)</legend>';
         foreach (array_slice($t['commits'], 0, 10) as $i => $c) {
             $id = 'sv-upd-' . $teil . '-' . $i;
