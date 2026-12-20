@@ -189,6 +189,7 @@ function hb18_set(?array $me, int $stage, bool $confirm3): string {
     $old = hb18_stage();
     if ($old === $stage && trim(setting(HB18_KEY, '')) === (string)$stage) return 'Die Sperre steht schon auf „' . hb18_label($stage) . '“.';
     set_setting(HB18_KEY, (string)$stage);
+    try { require_once __DIR__ . '/sozapi.php'; sozapi_state_changed('lever'); } catch (Throwable $e) { /* GhostSocials-Meldung optional */ }
     // Rolle „Verified 18+“ (Anzeige, gibt nie Zugang) zeitnah angleichen: Aufgabe „roles“ beim nächsten Lauf fällig machen (Zugang selbst prüft jedes Tor sofort live)
     try { set_setting('task_roles_last', '0'); } catch (Throwable $e) { /* Abgleich läuft spätestens zur normalen Zeit */ }
     $log('18+-Sperre geändert', 'Stufe ' . $old . ' → ' . $stage . ' (' . HB18_STAGES[$old][1] . ' → ' . HB18_STAGES[$stage][1] . ')', 'info');

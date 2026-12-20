@@ -180,6 +180,7 @@ function ban_apply_link(array $b, array $l): string {
             $prev['active'] = (int)$was;
             $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$uid]);
             user_bump_sessions($uid);
+            try { require_once __DIR__ . '/sozapi.php'; sozapi_user_changed($uid, 'ban'); } catch (Throwable $e) { /* GhostSocials-Meldung optional */ }
             $n = 0;
             try { require_once __DIR__ . '/oauth.php'; $n = oa_revoke_grants($uid); } catch (Throwable $e) { /* OAuth nie benutzt */ }
             try { require_once __DIR__ . '/mcpconn.php'; $n += mcc_revoke_user($uid); } catch (Throwable $e) { /* Claude-Konnektoren nie benutzt */ }
@@ -225,6 +226,7 @@ function ban_unapply_link(array $b, array $l): string {
         case 'user': case 'alt':
             $uid = (int)$v;
             $db->prepare('UPDATE users SET active = ? WHERE id = ?')->execute([array_key_exists('active', $prev) ? (int)$prev['active'] : 1, $uid]);
+            try { require_once __DIR__ . '/sozapi.php'; sozapi_user_changed($uid, 'ban'); } catch (Throwable $e) { /* GhostSocials-Meldung optional */ }
             try { require_once __DIR__ . '/me.php'; if (function_exists('me_ap_sync')) me_ap_sync($uid); } catch (Throwable $e) { /* egal */ }
             if (ban_mstdn_on()) ban_job_add((int)$b['id'], 'mastodon', 'unsuspend', (string)$uid);
             return 'Konto #' . $uid . (array_key_exists('active', $prev) && !(int)$prev['active'] ? ' bleibt deaktiviert (war schon vorher aus)' : ' wieder aktiv');

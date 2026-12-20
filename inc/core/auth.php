@@ -491,6 +491,7 @@ function user_bump_sessions(int $uid): void {
     site_db()->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$uid]);
     try { require_once APP_ROOT . '/inc/modules/darkroom.php'; dr_revoke_user($uid); } catch (Throwable $e) { /* 🔞 Tor prüft die Sitzung ohnehin alle 2 min */ }
     try { require_once APP_ROOT . '/inc/modules/chatadmin.php'; mxa_revoke_user($uid); } catch (Throwable $e) { /* 🛠 Tor prüft die Sitzung ohnehin jede Minute */ }
+    try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'sessions'); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
 }
 
 // ---------- Schutz für Seiten & Formulare ----------

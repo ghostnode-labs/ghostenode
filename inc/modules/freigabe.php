@@ -575,6 +575,7 @@ function fg_maint_apply(array $u, array $dev, array $r, string $fp): array {
         throw new AdmError(400, 'Ungültige Angabe.');
     }
     set_setting('maintenance', $on ? '1' : '0');
+    try { require_once __DIR__ . '/sozapi.php'; sozapi_state_changed('maintenance'); } catch (Throwable $e) { /* GhostSocials-Meldung optional */ }
     if ($on) {   // sofort: ein geplanter Beginn in der Zukunft würde sonst warten
         set_setting('maintenance_from', '');
         $until = strtotime(setting('maintenance_until', '')) ?: 0;

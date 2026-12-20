@@ -495,6 +495,7 @@ function adm_action(string $a, array $dev, array $u, array $in): array {
                 if (!is_bool($in['on'] ?? null)) throw new AdmError(400, 'Feld „on“ (true/false) fehlt.');
                 $on = $in['on'];
                 set_setting('maintenance', $on ? '1' : '0');
+                try { require_once __DIR__ . '/sozapi.php'; sozapi_state_changed('maintenance'); } catch (Throwable $e) { /* GhostSocials-Meldung optional */ }
                 if ($on) {   // sofort: ein geplanter Beginn in der Zukunft würde sonst warten
                     set_setting('maintenance_from', '');
                     $until = strtotime(setting('maintenance_until', '')) ?: 0;

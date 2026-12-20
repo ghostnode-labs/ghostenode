@@ -900,6 +900,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $maint = !empty($_POST['maintenance']);
                 if ($maint !== site_settings()['maintenance']) audit($maint ? 'Wartungsmodus EIN' : 'Wartungsmodus AUS', '', 'warn');
                 save_site_setting('maintenance', $maint);
+                try { require_once __DIR__ . '/inc/modules/sozapi.php'; sozapi_state_changed('maintenance'); } catch (Throwable $e) { /* GhostSocials-Meldung optional */ }
                 $dt = function ($v) { return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', (string)$v) ? str_replace('T', ' ', $v) . ':00' : ''; };
                 set_setting('maintenance_from', $dt($_POST['maintenance_from'] ?? ''));
                 set_setting('maintenance_until', $dt($_POST['maintenance_until'] ?? ''));
