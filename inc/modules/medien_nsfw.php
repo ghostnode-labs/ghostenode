@@ -18,6 +18,8 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
     if ($G['mode'] !== 'nsfw') throw new NsfwError('Unbekannte Aktion.');   // doppelt gesichert
     $uid = (int)$G['uid'];
     $out = ['ok' => true];
+    // Besitzerin ohne Inhaltsfilter (nsfw_owner_unfiltered): nur für diese Anfrage, nie beim Posten nach Discord; Minderjährigenschutz bleibt immer
+    $GLOBALS['__nsfw_owner_free'] = !empty($G['free']) && $act !== 'discord_post';
     if ($act !== 'settings_save') session_write_close();
         switch ($act) {
             case 'search':
@@ -123,6 +125,13 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 nsfw_saved_save($uid, $l);
                 $out = ['items' => $l];
                 break;
+            case 'owner_filter':   // Besitzerin: Inhaltsfilter ihrer Ansicht an/aus (Minderjährigenschutz bleibt immer aktiv)
+                if (empty($G['owner'])) throw new NsfwError('Unbekannte Aktion.');
+                $on = ($in['filter'] ?? '') === 'an';
+                medien_owner_filter_set($uid, $on);
+                audit('Medien: Filter der Besitzerin ' . ($on ? 'an' : 'aus'), 'Minderjährigenschutz bleibt immer aktiv');
+                $out = ['msg' => $on ? 'Filter an.' : 'Filter aus – der Minderjährigenschutz bleibt immer aktiv.', 'filter' => $on];
+                break;
             case 'settings_save':
                 $c = nsfw_cfg();
                 $c['blacklist'] = array_slice(array_values(array_unique(array_filter(array_map('nsfw_norm_tag', preg_split('/[\s,]+/u', (string)($in['blacklist'] ?? '')) ?: []), 'strlen'))), 0, 200);
@@ -172,9 +181,21 @@ function medien_darkroom_html(?array $u): string {
         . '<a class="btn" href="' . htmlspecialchars($url, ENT_QUOTES) . '" rel="noopener noreferrer">🔞 Darkroom öffnen</a>'
         . '<span>Eigene Bilder teilen – nur für verifizierte Erwachsene, Einlass über deine GhostID.</span></div>';
 }
+/** Schalter „Filter: aus (Besitzerin)“ – nur für die Besitzerin im NSFW-Modus (sonst leer). Echtes Formular, geht ohne Skript. */
+function medien_owner_filter_html(array $G): string {
+    if (empty($G['owner'])) return '';
+    $free = !empty($G['free']);
+    return '<form class="md-ownerfilter" method="post" action="medien.php" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">'
+        . csrf_field() . '<input type="hidden" name="act" value="owner_filter"><input type="hidden" name="filter" value="' . ($free ? 'an' : 'aus') . '">'
+        . '<button type="submit" class="btn btn-sm" role="switch" aria-checked="' . ($free ? 'false' : 'true') . '" title="' . ($free ? 'Filter einschalten' : 'Filter ausschalten') . '">'
+        . ($free ? 'Filter: aus (Besitzerin)' : 'Filter: an') . '</button>'
+        . '<span class="ns-small">Der Minderjährigenschutz bleibt immer aktiv.</span></form>';
+}
 function medien_nsfw_page(array $G, string $switch): void {
     $uid = (int)$G['uid'];
+    $GLOBALS['__nsfw_owner_free'] = !empty($G['free']);   // Besitzerin ohne Filter: Start-Favoriten ohne Galerie-Blacklist, keine Unschärfe-Vorgabe
     $cfg = nsfw_cfg();
+    if (!empty($G['free'])) $cfg['blur'] = false;
     $providers = [];
     foreach (NSFW_PROVIDERS as $id => $_) {
         if (!nsfw_provider_on($id)) continue;   // 9.6: Iwara nur mit schriftlicher Erlaubnis
@@ -226,6 +247,7 @@ function medien_nsfw_page(array $G, string $switch): void {
             <h1>NSFW-Galerie</h1>
         </div>
         <?php echo $switch; ?>
+        <?php echo medien_owner_filter_html($G); ?>
     </header>
 
     <nav class="ns-tabs" id="tabs" aria-label="Bereiche">

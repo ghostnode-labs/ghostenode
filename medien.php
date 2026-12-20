@@ -80,7 +80,9 @@ if ($method === 'POST') {
         if ($act === 'search' && medien_rate_over('search', $guest)) $send(429, ['error' => 'Zu viele Suchen – bitte kurz warten.']);
         if ($G['mode'] === 'nsfw') {
             require_once __DIR__ . '/inc/modules/medien_nsfw.php';
-            $send(200, medien_nsfw_api($G, $act, $in));
+            $r = medien_nsfw_api($G, $act, $in);
+            if ($act === 'owner_filter' && stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') === false) { header('Location: medien.php', true, 303); exit; }   // Formular ohne Skript
+            $send(200, $r);
         }
         // ---- SFW-Modus
         $needMember = ['favs', 'fav_toggle', 'saved', 'saved_add', 'saved_delete'];
