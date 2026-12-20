@@ -280,6 +280,11 @@ t((int)$one('SELECT COUNT(*) FROM admin_audit') >= 5, 'Aufräumen kürzt das Aud
 
 // ---------- Discord-Versand ----------
 $_SERVER['SCRIPT_NAME'] = '/index.php'; $_SERVER['REQUEST_METHOD'] = 'GET'; $_POST = [];
+putenv('GN_BOT_SSO_URL=http://127.0.0.1:9'); putenv('GN_BOT_SSO_SECRET=' . str_repeat('s', 40));
+require_once $root . '/inc/modules/botlink.php';
+$botCalls = 0; $botDown = false;
+$BOT_CH = [['id' => '444444444444444444', 'name' => 'log-18', 'nsfw' => true], ['id' => '555555555555555555', 'name' => 'allgemein', 'nsfw' => false], ['id' => '666666666666666666', 'name' => 'nsfw-2', 'nsfw' => true]];
+$GLOBALS['botlink_transport'] = function ($url, $body, $h) use (&$botCalls, &$botDown, &$BOT_CH) { $botCalls++; return $botDown ? [0, false] : [200, json_encode(['ok' => 1, 'channels' => $BOT_CH])]; };
 $CH_A = '111111111111111111'; $CH_E = '222222222222222222'; $CH_M = '333333333333333333'; $CH_N = '444444444444444444';
 t($throws(fn() => log_discord_save(['streams' => ['audit' => ['on' => 1, 'channel' => '']]], $M), 'Kanal'), 'Speichern: eingeschaltet ohne Kanal-ID → Fehler');
 log_discord_save(['streams' => ['audit' => ['on' => 1, 'channel' => $CH_A, 'min' => 'info', 'digest' => 0], 'event' => ['on' => 1, 'channel' => $CH_E, 'min' => 'warn', 'digest' => 15]],
@@ -310,10 +315,24 @@ log_send_due(100, function (array $d) use (&$got) { $got[] = $d; });
 $byCh = []; foreach ($got as $g) $byCh[$g['channel']] = $g;
 t(count($got) === 2 && $byCh[$CH_E]['digest'] === true && $byCh[$CH_E]['entries'][0]['action'] === 'Dienst neu gestartet', 'Wiederholung klappt: Sammel-Nachricht (digest) an den Ereignis-Kanal');
 t($byCh[$CH_N]['entries'][0]['action'] === '🔞 ***' && $byCh[$CH_N]['entries'][0]['target'] === '' && $byCh[$CH_N]['entries'][0]['detail'] === '' && $byCh[$CH_N]['nsfw'] === true
-    && strpos(json_encode($got), 'usr_x') === false && strpos(json_encode($got), 'Verified') === false, '🔞-Ereignis: nur „🔞 ***“ ohne Einzelheiten, nur in den 18+-Kanal');
+    && $byCh[$CH_N]['entries'][0]['klartext']['target'] === 'usr_x' && !array_key_exists('klartext', $byCh[$CH_A]['entries'][0] ?? []), '🔞-Ereignis: maskiert + Klartext-Teil (Bot gibt ihn nur im bestätigt altersbeschränkten Kanal aus), nur in den 18+-Kanal');
 $db->exec('UPDATE log_outbox SET sent = 0, tries = 0, next_try = 0, created = ' . (time() - 4 * 86400) . " WHERE channel = '$CH_E'");
 log_send_due(100, function () { throw new BotLinkError('weg'); });
 t((int)$one("SELECT sent FROM log_outbox WHERE channel = ?", [$CH_E]) === -1, 'nach 3 Tagen aufgegeben');
+// Not-Aus: keine 18+-Ereignisse mehr
+set_setting('discord_nsfw_off', '1');
+t(log_route('event', 'nsfw', 'warn', true, $c) === null && log_route('event', 'mastodon', 'info', false, $c) !== null, 'Not-Aus: 18+-Ereignisse werden nicht eingereiht, normale schon');
+$db->exec('DELETE FROM log_outbox');
+$db->prepare('INSERT INTO log_outbox (stream, entry_id, area, channel, nsfw, digest, created, due) VALUES (?, ?, ?, ?, 1, 0, ?, 0)')->execute(['event', (int)$one("SELECT MAX(id) FROM event_log WHERE nsfw = 1"), 'nsfw', $CH_N, time()]);
+$got = []; log_send_due(100, function (array $d) use (&$got) { $got[] = $d; });
+t(!$got && (int)$one('SELECT sent FROM log_outbox') === -1, 'Not-Aus: bereits eingereihte 18+-Einträge werden verworfen, nicht gesendet');
+set_setting('discord_nsfw_off', '');
+$db->exec('DELETE FROM log_outbox');
+log_event('nsfw', 'Verified 18+ entzogen', ['actor' => 'mod', 'target' => 'usr_x', 'level' => 'warn']);
+$db->exec('UPDATE log_outbox SET due = 0');
+$db->exec("UPDATE log_outbox SET sent = 1 WHERE channel <> '$CH_N'");
+$got = []; log_send_due(100, function (array $d) use (&$got) { $got[] = $d; });
+t(count($got) === 1 && $got[0]['entries'][0]['action'] === '🔞 ***' && $got[0]['entries'][0]['klartext']['action'] === 'Verified 18+ entzogen', 'nach Not-Aus wieder normal');
 
 // ---------- Ansichten (Ausgabe ohne Fehler) ----------
 $_GET = ['ban' => (string)$B1]; $_SESSION['auth'] = null;
@@ -321,7 +340,7 @@ ob_start(); try { admin_bans_view(); $html = ob_get_clean(); } catch (Throwable 
 t(strpos($html, 'Bann #' . $B1) !== false && strpos($html, 'Null-Toleranz') !== false && strpos($html, 'Wiederherstellung in Mastodon') !== false && strpos($html, 'ERR ') !== 0, 'Zentrale „🚫 Banne“: Liste, Detail, Hinweis zur Mastodon-Löschung');
 $_GET = [];
 ob_start(); try { admin_logs_view('events'); admin_logs_view('adminaudit'); admin_logs_send_view(); $html = ob_get_clean(); } catch (Throwable $e) { ob_end_clean(); $html = 'ERR ' . $e->getMessage(); }
-t(strpos($html, 'Ereignis-Log') !== false && strpos($html, 'Prüfsummen-Kette') !== false && strpos($html, '18+-Freigabe') !== false && strpos($html, 'ERR ') !== 0, 'Zentrale: Ereignis-Log, Audit-Log (mit Kettenprüfung), Logs → Discord');
+t(strpos($html, 'Ereignis-Log') !== false && strpos($html, 'Prüfsummen-Kette') !== false && strpos($html, '18+-Kanal') !== false && strpos($html, 'ERR ') !== 0, 'Zentrale: Ereignis-Log, Audit-Log (mit Kettenprüfung), Logs → Discord');
 // ---------- Gameserver-Anträge × Bann (Besitzerin 2026-12-12): gebannte Konten verlieren im Soll-Stand der Panel-Grenzen das Recht → Server gesperrt; Bann vorbei → frei ----------
 require_once $root . '/inc/modules/pellimits.php';
 $gsU = auth_create('gs' . $sfx, $PW, $rUser, 'GS');
