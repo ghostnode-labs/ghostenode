@@ -108,9 +108,9 @@ function t18_unlock_start(?array $me, int $hours, ?int $now = null): int {
     if (!t18_chat_ids()) throw new G18Error('Es sind noch keine Telegram-Gruppen eingerichtet.');
     $until = $now + $hours * 3600;
     $db = site_db();
-    $up = $db->prepare('UPDATE t18_unlock SET valid_until = ?, hours = ?, created = ?, ended = 0 WHERE user_id = ?');
-    $up->execute([$until, $hours, $now, $uid]);
-    if ($up->rowCount() === 0) $db->prepare('INSERT INTO t18_unlock (user_id, valid_until, hours, created, ended) VALUES (?, ?, ?, ?, 0)')->execute([$uid, $until, $hours, $now]);
+    // erst nachsehen, dann UPDATE oder INSERT: MySQL meldet bei unveränderten Werten rowCount() 0 (kein FOUND_ROWS) – doppelter Klick sonst Fehler
+    if (t18_row($uid)) $db->prepare('UPDATE t18_unlock SET valid_until = ?, hours = ?, created = ?, ended = 0 WHERE user_id = ?')->execute([$until, $hours, $now, $uid]);
+    else $db->prepare('INSERT INTO t18_unlock (user_id, valid_until, hours, created, ended) VALUES (?, ?, ?, ?, 0)')->execute([$uid, $until, $hours, $now]);
     g18_log('Telegram 18+: freigeschaltet', $me, $hours . ' h');
     return $until;
 }
@@ -125,6 +125,11 @@ function t18_unlock_end(?array $me, string $why = 'selbst beendet', bool $push =
         if ($push) t18_bot_sync();
     }
     return $done;
+}
+/** Telegram unter „Mein Konto“ getrennt: Freischaltung beenden und den Bot sofort abgleichen lassen (sonst erst nach bis zu 5 Minuten) */
+function t18_on_unlink(?array $me): void {
+    if (!$me || empty($me['id']) || !t18_chat_ids()) return;
+    if (!t18_unlock_end($me, 'Telegram getrennt')) t18_bot_sync();
 }
 /** Bot sofort abgleichen lassen (siteapi „tg18_sync“) – Fehler egal, der Bot fragt ohnehin alle 5 Minuten */
 function t18_bot_sync(): void {

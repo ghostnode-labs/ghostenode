@@ -116,6 +116,7 @@ t((int)$one('SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND action = ?', ['Gh
 t(t18_left($A, $now + 3 * 3600 + 1) === 0, 'nach Ablauf: 0');
 t18_unlock_start($uA, 1, $now);
 t(t18_left($A, $now) === 3600 && (int)$one('SELECT COUNT(*) FROM t18_unlock WHERE user_id = ?', [$A]) === 1, 'erneut freischalten ersetzt (eine Zeile je Konto)');
+t(!throws(fn() => t18_unlock_start($uA, 1, $now)) && t18_left($A, $now) === 3600 && (int)$one('SELECT COUNT(*) FROM t18_unlock WHERE user_id = ?', [$A]) === 1, 'doppelt geklickt (gleiche Werte, gleiche Sekunde): kein Fehler, eine Zeile');
 $pushed = [];
 t(t18_unlock_end($uA) && t18_left($A, $now) === 0 && in_array('tg18_sync', $pushed, true), '„Jetzt beenden“: Freischaltung vorbei, Bot sofort benachrichtigt');
 t(!t18_unlock_end($uA), 'zweites Beenden: nichts zu tun');
@@ -226,6 +227,16 @@ $uA = $as($A);
 t(t18_left($A) > 0, 'vor dem Ausschalten: freigeschaltet');
 g18_optin_set($uA, false); t18_unlock_end($uA, 'Ghost18 ausgeschaltet');
 t(t18_left($A) === 0 && str_contains($src, "t18_unlock_end(\$me, 'Ghost18 ausgeschaltet')"), 'Ghost18 ausschalten beendet die Freischaltung');
+
+// Telegram unter „Mein Konto“ trennen: Freischaltung endet, Bot wird sofort abgeglichen, Mitgliedschaft fällt weg
+$db->prepare('UPDATE t18_unlock SET valid_until = ?, ended = 0 WHERE user_id = ?')->execute([time() + 3600, $C]);
+t(t18_left($C) > 0, 'vor dem Trennen: freigeschaltet');
+$pushed = [];
+tgl_unlink(user_load($C)); t18_on_unlink(user_load($C));
+t(t18_left($C) === 0 && in_array('tg18_sync', $pushed, true) && t18_person_reason((int)$TC, false)[0] === 'nicht_verknuepft', 'Telegram getrennt: Freischaltung beendet, Bot sofort abgeglichen, alte Telegram-ID fällt raus');
+$pushed = []; t18_on_unlink(user_load($C));
+t(in_array('tg18_sync', $pushed, true), 'Telegram getrennt ohne Freischaltung: Bot trotzdem sofort abgeglichen');
+t(str_contains((string)file_get_contents($root . '/admin.php'), 't18_on_unlink('), 'admin.php: Trennen ruft t18_on_unlink');
 
 echo "\n$n Tests ($engine), $fails Fehler\n";
 @exec('rm -rf ' . escapeshellarg($tmp));

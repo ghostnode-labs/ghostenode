@@ -438,6 +438,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'acc_tg_unlink':   // Anmeldung mit Telegram trennen (inc/modules/tglogin.php)
                 tgl_unlink(user_load((int)$me['id']));
                 audit('Telegram getrennt', '', 'security');
+                try { require_once __DIR__ . '/inc/modules/telegram18.php'; t18_on_unlink(user_load((int)$me['id'])); } catch (Throwable $e) { /* Bot gleicht ohnehin alle 5 Minuten ab */ }
                 $msg = 'Telegram getrennt.';
                 break;
             case 'acc_first_pw':
