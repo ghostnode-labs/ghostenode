@@ -92,7 +92,10 @@ function tgl_decode_result(string $raw): ?array {
 function tgl_verify(array $data, ?int $now = null, ?string $token = null): array {
     $token = $token ?? tgl_token();
     if ($token === '') throw new InvalidArgumentException('Die Anmeldung mit Telegram ist nicht eingerichtet.');
-    foreach ($data as $k => $v) if (!is_string($k) || !in_array($k, TGL_FIELDS, true) || !is_string($v) || strlen($v) > 512) throw new InvalidArgumentException('Ungültige Antwort von Telegram.');
+    // Weitere, von Telegram signierte Felder (z. B. künftige Zusätze) sind erlaubt und fließen in die Prüfsumme ein (laut Doku: alle Felder
+    // außer hash) – zurück kommen aber nur die bekannten Felder aus TGL_FIELDS. Grenzen: höchstens 20 Felder, schlichte Namen, je ≤ 512 Byte.
+    if (count($data) > 20) throw new InvalidArgumentException('Ungültige Antwort von Telegram.');
+    foreach ($data as $k => $v) if (!is_string($k) || !preg_match('/^[a-z][a-z0-9_]{0,31}$/', $k) || !is_string($v) || strlen($v) > 512 || strpbrk($v, "\n\r\0") !== false) throw new InvalidArgumentException('Ungültige Antwort von Telegram.');
     if (!isset($data['id'], $data['auth_date'], $data['hash'])) throw new InvalidArgumentException('Ungültige Antwort von Telegram.');
     if (!preg_match('/^[1-9]\d{0,15}$/', $data['id']) || !preg_match('/^\d{1,12}$/', $data['auth_date']) || !preg_match('/^[a-f0-9]{64}$/', $data['hash']))
         throw new InvalidArgumentException('Ungültige Antwort von Telegram.');
@@ -104,7 +107,7 @@ function tgl_verify(array $data, ?int $now = null, ?string $token = null): array
     $now = $now ?? time(); $at = (int)$data['auth_date'];
     if ($at > $now + TGL_SKEW) throw new InvalidArgumentException('Die Antwort von Telegram hat eine ungültige Zeit.');
     if ($now - $at > TGL_MAX_AGE) throw new InvalidArgumentException('Die Anmeldung ist abgelaufen – bitte noch einmal versuchen.');
-    return $data;
+    return array_intersect_key($data, array_flip(TGL_FIELDS));
 }
 
 /** Derselbe Datensatz nur einmal (Replay): hash + id werden 1 Tag gemerkt. true = neu, false = schon gesehen */

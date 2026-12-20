@@ -69,7 +69,11 @@ t(throws(fn() => tgl_verify(tg_sign(['id' => '777000111', 'auth_date' => (string
 t(is_array(tgl_verify(tg_sign(['id' => '777000111', 'auth_date' => (string)($now - 299)], $TOKEN), $now)), 'auth_date knapp 5 Minuten alt → noch gültig');
 t(throws(fn() => tgl_verify(tg_sign(['id' => '777000111', 'auth_date' => (string)($now + 120)], $TOKEN), $now), '/ungültige Zeit/'), 'auth_date in der Zukunft → abgelehnt');
 t(throws(fn() => tgl_verify(tg_sign(['first_name' => 'X', 'auth_date' => (string)$now], $TOKEN), $now)) && throws(fn() => tgl_verify(tg_sign(['id' => '1'], $TOKEN), $now)) && throws(fn() => tgl_verify(['id' => '1', 'auth_date' => (string)$now], $now)), 'fehlende Felder (id, auth_date, hash) → abgelehnt');
-t(throws(fn() => tgl_verify(tg_sign(['id' => '777000111', 'auth_date' => (string)$now, 'is_admin' => '1'], $TOKEN), $now), '/Ungültige/'), 'zusätzliches, unbekanntes Feld (auch korrekt signiert) → abgelehnt');
+$extra = tgl_verify(tg_sign(['id' => '777000111', 'auth_date' => (string)$now, 'allows_write_to_pm' => 'true'], $TOKEN), $now);
+t(!isset($extra['allows_write_to_pm']) && $extra['id'] === '777000111', 'zusätzliches, korrekt signiertes Feld → angenommen, aber nicht zurückgegeben');
+$forged = tg_sign(['id' => '777000111', 'auth_date' => (string)$now], $TOKEN); $forged['is_admin'] = '1';
+t(throws(fn() => tgl_verify($forged, $now), '/nicht echt/'), 'nachträglich angehängtes Feld (nicht signiert) → abgelehnt');
+t(throws(fn() => tgl_verify(tg_sign(['id' => '777000111', 'auth_date' => (string)$now, 'Bad-Key' => '1'], $TOKEN), $now), '/Ungültige/'), 'Feldname mit ungültigen Zeichen → abgelehnt');
 t(throws(fn() => tgl_verify(tg_sign(['id' => 'abc', 'auth_date' => (string)$now], $TOKEN), $now)) && throws(fn() => tgl_verify(['id' => ['1'], 'auth_date' => (string)$now, 'hash' => str_repeat('a', 64)], $now)), 'ID keine Zahl / Liste statt Text → abgelehnt');
 t(throws(fn() => tgl_verify($good, $now, ''), '/nicht eingerichtet/'), 'ohne Token keine Prüfung');
 $enc = rtrim(strtr(base64_encode(json_encode(['id' => 777000111, 'first_name' => 'Ghost', 'auth_date' => $now, 'hash' => str_repeat('a', 64)])), '+/', '-_'), '=');
