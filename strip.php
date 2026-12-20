@@ -57,7 +57,7 @@ if (isset($_GET['m'])) {
 }
 
 // ---------------------------------------------------------------- Seiten
-if (!$me) { header('Location: admin.php?next=' . urlencode('strip.php' . (isset($_GET['p']) ? '?p=' . rawurlencode((string)$_GET['p']) : '')), true, 302); exit; }
+if (!$me) { require_once __DIR__ . '/inc/modules/hebel18.php'; hb18_warn_exit($me, 'strip.php'); header('Location: admin.php?next=' . urlencode('strip.php' . (isset($_GET['p']) ? '?p=' . rawurlencode((string)$_GET['p']) : '')), true, 302); exit; }   // 🔞 Stufe 3: Gäste bekommen die Warnseite (kein Inhalt)
 if ($why !== '') {
     if (!in_array($why, ['login', 'vorschau'], true)) audit('GhostStrip: Zugang verweigert', strip_reason_text($why), 'security', $me);
     if (strip_optin_on((int)$me['id'])) {   // eigene Freigabe zurücknehmen geht immer – sonst nichts 18+ ohne Tor

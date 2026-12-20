@@ -127,6 +127,16 @@ t(is_array($r1[1]['verified'] ?? null) && !in_array($DM, $r1[1]['verified'], tru
 $st = roles_managed_state($M); $stT = roles_managed_state($T);
 t(($st['verified18'] ?? null) === false && ($stT['verified18'] ?? null) === true, 'Stufe 1: Rolle „verified18“ (Soll-Stand) nur für Team – Chat-Abgleich folgt');
 set_setting(HB18_KEY, '2'); t((roles_managed_state($M)['verified18'] ?? null) === true, 'zurück auf Stufe 2: Rolle wieder Soll');
+// NSFW-Links (Link-Hubs, Suche): Stufe 1 → nur Team, sonst wie bisher (show_nsfw / nsfw.view / links.edit)
+$lnk = ['url' => 'https://x.example', 'nsfw' => true]; $sfwl = ['url' => 'https://y.example'];
+set_setting('show_nsfw', '1');
+$asUser = function (int $id) { test_2fa_session($id); return current_user(true); };
+$asUser($M); set_setting(HB18_KEY, '2'); $v2 = nsfw_visible($lnk);
+set_setting(HB18_KEY, '1'); $v1M = nsfw_visible($lnk); $v1Ms = nsfw_visible($sfwl) && nsfw_visible(['url' => 'https://z.example'], 'Adult 18+') === false;
+$asUser($T); $v1T = nsfw_visible($lnk);
+unset($_SESSION['auth']); current_user(true); $v1G = nsfw_visible($lnk); set_setting(HB18_KEY, '2'); $v2G = nsfw_visible($lnk);
+set_setting('show_nsfw', '0');
+t($v2 && $v2G && !$v1M && $v1Ms && $v1T && !$v1G, 'NSFW-Links: Stufe 2 wie bisher; Stufe 1 nur Team (Mitglied/Gast nicht, auch nicht per Kategorie), SFW-Links bleiben');
 // Not-Aus gewinnt
 set_setting(HB18_KEY, '1'); set_setting('discord_nsfw_off', '1');
 t(!$allowed($T) && !hb18_warn_applies(null), 'Not-Aus: auch Team ohne 18+ (Stufe 1)');
@@ -161,7 +171,12 @@ t(hb18_can_switch($ux($O)) && !hb18_can_switch($ux($M)) && !hb18_can_switch($ux(
     'Umschalten darf nur die Besitzerin – nie Mitglied, Team, normaler Admin, anonym, „Ansicht als Rolle“');
 t(throws(fn() => hb18_set($ux($M), 1, false), '/nur die Besitzerin und RootAdmins/') && throws(fn() => hb18_set($ux($T), 3, true)) && throws(fn() => hb18_set($ux($A2), 1, true)) && throws(fn() => hb18_set(null, 1, true)) && hb18_stage() === 2, 'Nicht-Besitzerin/RootAdmin → abgelehnt, nichts geändert');
 t(throws(fn() => admin_hb18_post($ux($M), ['stage' => '1'])) && hb18_stage() === 2, 'Karten-Handler lehnt Nicht-Besitzerin ab');
+test_2fa_off();
+t(throws(fn() => hb18_set($ux($O), 1, false)) && hb18_stage() === 2 && $ev('18+-Sperre ändern abgelehnt', 'ohne 2FA') >= 1, 'Besitzerin ohne 2FA-Anmeldung → abgelehnt (wie alle 18+-Verwaltungsaktionen), protokolliert');
+test_2fa_session($O);
+set_setting('task_roles_last', (string)time());
 $msg = hb18_set($ux($O), 1, false);
+t(setting('task_roles_last') === '0', 'Umschalten macht den Rollen-Abgleich (Verified 18+) sofort fällig');
 t(hb18_stage() === 1 && str_contains($msg, 'Nur noch Team') && setting(HB18_KEY) === '1', 'Besitzerin → Stufe 1 (ohne Haken)');
 t(throws(fn() => hb18_set($ux($O), 3, false), '/Haken/') && hb18_stage() === 1, 'Stufe 3 ohne Bestätigung → abgelehnt (serverseitig)');
 t(throws(fn() => admin_hb18_post($ux($O), ['stage' => '3'])) && hb18_stage() === 1, 'Stufe 3 ohne Haken über den Karten-Handler → abgelehnt');
@@ -170,7 +185,7 @@ hb18_set($ux($O), 3, true); t(hb18_stage() === 3, 'Besitzerin → Stufe 3 mit Ha
 admin_hb18_post($ux($O), ['stage' => '2']); t(hb18_stage() === 2, 'Besitzerin → Stufe 2 über den Karten-Handler');
 t(str_contains(hb18_set($ux($O), 2, false), 'schon'), 'gleiche Stufe → freundliche Meldung');
 t($ev('18+-Sperre geändert') - $before === 3 && $ev('18+-Sperre geändert', 'Stufe 2 → 1') >= 1 && $ev('18+-Sperre geändert', 'Stufe 1 → 3') >= 1 && $ev('18+-Sperre geändert', 'Stufe 3 → 2') >= 1, '18+-Protokoll: jede Änderung mit alt → neu');
-t($ev('18+-Sperre ändern abgelehnt') >= 5, '18+-Protokoll: abgelehnte Versuche (Nicht-Berechtigte, Stufe 3 ohne Haken)');
+t($ev('18+-Sperre ändern abgelehnt') >= 6, '18+-Protokoll: abgelehnte Versuche (Nicht-Berechtigte, Stufe 3 ohne Haken)');
 t((int)$one("SELECT COUNT(*) FROM audit_log WHERE detail LIKE '%Stufe 2 → 3%' OR detail LIKE '%Stufe 1 → 3%'") === 0, 'allgemeines Audit-Log enthält keine 18+-Einzelheiten');
 // RootAdmin: nur mit eigener 2FA-Sitzung und eigenem Verified 18+
 test_2fa_session($S);
@@ -199,7 +214,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' $c = json_decode(file_get_contents(' . var_export($cfg, true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); $_SESSION["auth"]["factors"] = ["password"]; echo "ok"; exit; }'
-    . ' $f = ltrim($u, "/"); if (!in_array($f, ["g18.php", "regeln18.php", "daten18.php", "nsfw.php", "index.php"], true)) { http_response_code(404); exit; }'
+    . ' $f = ltrim($u, "/"); if (!in_array($f, ["g18.php", "regeln18.php", "daten18.php", "nsfw.php", "strip.php", "chat18.php", "index.php"], true)) { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2'] + getenv());
@@ -217,7 +232,7 @@ try {
     $jg = $tmp . '/jar_g'; $jm = $tmp . '/jar_m'; $ju = $tmp . '/jar_u'; $jt = $tmp . '/jar_t';
     foreach ([[$jm, $M], [$ju, $U], [$jt, $T]] as [$j, $id]) { @unlink($j); $req('/__testlogin/' . $id, $j); }
     @unlink($jg);
-    $pages = ['/g18.php', '/g18.php?s=toys', '/regeln18.php', '/daten18.php', '/nsfw.php'];
+    $pages = ['/g18.php', '/g18.php?s=toys', '/regeln18.php', '/daten18.php', '/nsfw.php', '/strip.php', '/strip.php?p=0123456789abcdef01234567', '/chat18.php'];
     set_setting(HB18_KEY, '2'); set_setting('discord_nsfw_off', '');
     $ok2 = true; foreach ($pages as $pg) { $r = $req($pg, $jg); if ($isWarn($r) || $r['code'] === 200) $ok2 = false; }
     t($ok2, 'HTTP Stufe 2: Gast sieht an keiner 18+-Adresse eine Warnseite oder Inhalt (wie bisher Weiterleitung/Hinweis)');
@@ -227,7 +242,7 @@ try {
 
     set_setting(HB18_KEY, '3');
     $all = true; foreach ($pages as $pg) { $r = $req($pg, $jg); if (!$isWarn($r)) { $all = false; echo "   Gast $pg → " . $r['code'] . "\n"; } }
-    t($all, 'HTTP Stufe 3: Gast bekommt an allen 18+-Adressen (g18, g18?s=…, Regeln, Daten, nsfw) die Warnseite (403, noindex, no-store)');
+    t($all, 'HTTP Stufe 3: Gast bekommt an allen 18+-Adressen (g18, g18?s=…, Regeln, Daten, nsfw, GhostStrip, 🔞-Räume) die Warnseite (403, noindex, no-store)');
     $r = $req('/g18.php?s=toys', $jg);
     t($isWarn($r) && !preg_match('/toys|Spielzeug|Tresor|Kink|Darkroom|GhostStrip|NSFW|<script|<img|<video/i', $r['body']), 'HTTP Stufe 3: Warnseite ohne 18+-Titel/Inhalt/Skript/Bild, spiegelt die Anfrage nicht');
     $all = true; foreach (['/g18.php', '/regeln18.php', '/nsfw.php'] as $pg) { $r = $req($pg, $ju); if (!$isWarn($r) || !str_contains($r['body'], 'me.php#age') || str_contains($r['body'], 'signup=1')) $all = false; }
