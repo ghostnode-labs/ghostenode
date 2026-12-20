@@ -26,6 +26,7 @@ require_once __DIR__ . '/../../inc/modules/bans.php';
 require_once __DIR__ . '/../../inc/modules/gsantrag.php';
 require_once __DIR__ . '/../../inc/admin/bans_tab.php';
 require_once __DIR__ . '/../../inc/admin/logs_tab.php';
+require_once __DIR__ . '/_2fa.php';
 
 session_save_path($tmp); session_name('GNBANTEST'); session_start(); ob_start();   // vor jeder Ausgabe (Login-Tests brauchen eine Sitzung; Ausgabe gepuffert, damit session_regenerate_id geht)
 $fails = 0; $n = 0;
@@ -287,8 +288,31 @@ $BOT_CH = [['id' => '444444444444444444', 'name' => 'log-18', 'nsfw' => true], [
 $GLOBALS['botlink_transport'] = function ($url, $body, $h) use (&$botCalls, &$botDown, &$BOT_CH) { $botCalls++; return $botDown ? [0, false] : [200, json_encode(['ok' => 1, 'channels' => $BOT_CH])]; };
 $CH_A = '111111111111111111'; $CH_E = '222222222222222222'; $CH_M = '333333333333333333'; $CH_N = '444444444444444444';
 t($throws(fn() => log_discord_save(['streams' => ['audit' => ['on' => 1, 'channel' => '']]], $M), 'Kanal'), 'Speichern: eingeschaltet ohne Kanal-ID → Fehler');
-log_discord_save(['streams' => ['audit' => ['on' => 1, 'channel' => $CH_A, 'min' => 'info', 'digest' => 0], 'event' => ['on' => 1, 'channel' => $CH_E, 'min' => 'warn', 'digest' => 15]],
-    'areas' => ['mastodon' => ['mode' => 'own', 'channel' => $CH_M, 'min' => 'info', 'digest' => 0], 'backup' => ['mode' => 'off']], 'nsfw_channel' => $CH_N], $M);
+$LS = ['streams' => ['audit' => ['on' => 1, 'channel' => $CH_A, 'min' => 'info', 'digest' => 0], 'event' => ['on' => 1, 'channel' => $CH_E, 'min' => 'warn', 'digest' => 15]],
+    'areas' => ['mastodon' => ['mode' => 'own', 'channel' => $CH_M, 'min' => 'info', 'digest' => 0], 'backup' => ['mode' => 'off']]];
+$sm = auth_create('sm' . $sfx, $PW, $mkrole(['system.manage', 'admin.access']), 'System');   // aktives Konto mit system.manage, ohne 🔞 18+-Moderator
+// 🔞 18+-Kanal (Prüfung 2026-12-20): nur mit 2FA-Anmeldung + wirksamem 18+-Moderator, nur ein in Discord als 18+ markierter Kanal, Bot weg → fail closed
+test_2fa_session($sm); $SM = user_load($sm);
+$b0 = $botCalls;
+t($throws(fn() => log_discord_save($LS + ['nsfw_channel' => $CH_N], $SM), '18+-Moderator') && log_discord_conf()['nsfw_channel'] === '' && $botCalls === $b0, '18+-Kanal: system.manage ohne 🔞 18+-Moderator → abgelehnt (vor jeder Botabfrage)');
+log_discord_save($LS + ['nsfw_channel' => ''], $SM);
+t(log_discord_conf()['streams']['audit']['on'] && log_discord_conf()['nsfw_channel'] === '', 'ohne 18+-Kanal speichern geht für system.manage');
+test_2fa_session($owner); $O = user_load($owner);
+t($throws(fn() => log_discord_save($LS + ['nsfw_channel' => '555555555555555555'], $O), 'nicht als 18+') && log_discord_conf()['nsfw_channel'] === '', '18+-Kanal: Kanal ohne Discord-18+-Markierung → abgelehnt');
+t($throws(fn() => log_discord_save($LS + ['nsfw_channel' => '777777777777777777'], $O), 'nicht als 18+'), '18+-Kanal: unbekannter Kanal → abgelehnt');
+$botDown = true;
+t($throws(fn() => log_discord_save($LS + ['nsfw_channel' => $CH_N], $O), 'nicht erreichbar') && log_discord_conf()['nsfw_channel'] === '', '18+-Kanal: Bot nicht erreichbar → abgelehnt (fail closed)');
+$botDown = false;
+log_discord_save($LS + ['nsfw_channel' => $CH_N], $O);
+$b0 = $botCalls;
+log_discord_save($LS + ['nsfw_channel' => $CH_N], $SM);
+t(log_discord_conf()['nsfw_channel'] === $CH_N && $botCalls === $b0, '18+-Kanal unverändert: andere Einstellungen speichern ohne 18+-Recht und ohne Botabfrage');
+ob_start(); admin_logs_send_view(); $html18 = ob_get_clean();
+t(strpos($html18, '#log-18') !== false && strpos($html18, '#nsfw-2') !== false && strpos($html18, 'allgemein') === false, 'Zentrale (18+-Moderator): Auswahl nur der in Discord als 18+ markierten Kanäle');
+test_2fa_session($sm);
+ob_start(); admin_logs_send_view(); $html18 = ob_get_clean();
+t(strpos($html18, '#log-18') === false && strpos($html18, 'nur mit dem Recht') !== false, 'Zentrale (ohne 18+-Moderator): keine Kanal-Auswahl, nur „keiner“ oder der bisherige');
+$_SESSION['auth'] = null; current_user(true);
 $c = log_discord_conf();
 t($c['streams']['audit']['on'] && $c['areas']['mastodon']['channel'] === $CH_M && !$c['areas']['backup']['on'] && $c['nsfw_channel'] === $CH_N, 'Einstellungen je Strom und Bereich gespeichert');
 t(log_route('event', 'system', 'info', false, $c) === null && log_route('event', 'system', 'warn', false, $c)['channel'] === $CH_E && log_route('event', 'system', 'warn', false, $c)['digest'] === 15
@@ -328,11 +352,47 @@ $got = []; log_send_due(100, function (array $d) use (&$got) { $got[] = $d; });
 t(!$got && (int)$one('SELECT sent FROM log_outbox') === -1, 'Not-Aus: bereits eingereihte 18+-Einträge werden verworfen, nicht gesendet');
 set_setting('discord_nsfw_off', '');
 $db->exec('DELETE FROM log_outbox');
+// noch nicht fällige (gesammelte) und wartende 18+-Einträge: Not-Aus verwirft auch sie, nicht erst bei Fälligkeit
+log_event('nsfw', 'Verified 18+ entzogen', ['actor' => 'mod', 'target' => 'usr_x', 'level' => 'warn']);
+$db->exec('UPDATE log_outbox SET due = ' . (time() + 3600));
+set_setting('discord_nsfw_off', '1');
+log_send_due(100, function () {});
+t((int)$one('SELECT COUNT(*) FROM log_outbox WHERE nsfw = 1 AND sent = 0') === 0 && (int)$one("SELECT COUNT(*) FROM log_outbox WHERE nsfw = 1 AND err = 'Not-Aus'") >= 1, 'Not-Aus: auch noch nicht fällige 18+-Einträge werden verworfen');
+set_setting('discord_nsfw_off', '');
+$db->exec('DELETE FROM log_outbox');
 log_event('nsfw', 'Verified 18+ entzogen', ['actor' => 'mod', 'target' => 'usr_x', 'level' => 'warn']);
 $db->exec('UPDATE log_outbox SET due = 0');
 $db->exec("UPDATE log_outbox SET sent = 1 WHERE channel <> '$CH_N'");
 $got = []; log_send_due(100, function (array $d) use (&$got) { $got[] = $d; });
 t(count($got) === 1 && $got[0]['entries'][0]['action'] === '🔞 ***' && $got[0]['entries'][0]['klartext']['action'] === 'Verified 18+ entzogen', 'nach Not-Aus wieder normal');
+// Not-Aus mitten im Lauf (anderer Prozess setzt ihn): vor jedem 18+-Paket frisch geprüft
+$db->exec('DELETE FROM log_outbox');
+log_event('system', 'Dienst neu gestartet', ['level' => 'error', 'actor' => 'root']);
+log_event('nsfw', 'Verified 18+ entzogen', ['actor' => 'mod', 'target' => 'usr_y', 'level' => 'warn']);
+$db->exec('UPDATE log_outbox SET due = 0');
+$got = []; log_send_due(100, function (array $d) use (&$got, $db) { $got[] = $d; $db->prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')->execute(['discord_nsfw_off', '1']); });
+t(count($got) === 1 && !$got[0]['nsfw'] && (int)$one('SELECT COUNT(*) FROM log_outbox WHERE nsfw = 1 AND sent = 0') === 0, 'Not-Aus während des Versands (frisch aus der Datenbank): kein 18+-Paket mehr');
+set_setting('discord_nsfw_off', '');
+// Klartext-Inhalt: „detail“ nur bei geprüften Vorgängen – nie Nachweis-Notizen, Ausweis-Prüfung, Antworten, Melder
+$ke = fn(string $a, string $d) => log_discord_entry(['ts' => 1, 'area' => 'nsfw', 'action' => $a, 'actor' => 'mod', 'target' => 'usr_z', 'result' => 'ok', 'level' => 'warn', 'detail' => $d, 'nsfw' => 1])['klartext'];
+t($ke('Nexus: 18+ manuell vergeben (Besitzerin)', '30 Tage · Notiz: persönlich bekannt')['detail'] === '' && $ke('Konto: 18+ entzogen', 'Grund privat')['detail'] === ''
+    && $ke('Ausweis-Prüfung: abgelehnt', 'Konto #3 · Grund')['detail'] === '' && $ke('18++-Antrag abgelehnt', 'Antwort')['detail'] === '' && $ke('18+-Vorlagen: Hinweis auf Minderjährige', 'gemeldet von usr_q')['detail'] === ''
+    && $ke('Nexus: 18+ manuell vergeben (Besitzerin)', 'x')['target'] === 'usr_z', '🔞 Klartext: Notizen/Begründungen/Melder nie (Aktion, wer, Ziel bleiben)');
+t($ke('Ghost18: Spielzeug-Höchststärke', '50 % → 80 %')['detail'] === '50 % → 80 %' && $ke('Telegram 18+: freigeschaltet', '4 h')['detail'] === '4 h', '🔞 Klartext: geprüfte Vorgänge mit Einzelheiten (Zahlen, Schalter)');
+// 18+-Kanal geändert oder geleert: Wartendes für den alten Kanal wird verworfen, nie gesendet
+$db->exec('DELETE FROM log_outbox');
+log_event('nsfw', 'Ghost18: eingeschaltet', ['actor' => 'mod', 'level' => 'warn']);
+$db->exec('UPDATE log_outbox SET due = ' . (time() + 3600));
+test_2fa_session($owner); $O = user_load($owner);
+log_discord_save($LS + ['nsfw_channel' => '666666666666666666'], $O);
+t((int)$one("SELECT COUNT(*) FROM log_outbox WHERE nsfw = 1 AND sent = 0 AND channel = '$CH_N'") === 0 && (int)$one("SELECT COUNT(*) FROM log_outbox WHERE err = '18+-Kanal geändert'") >= 1, '18+-Kanal gewechselt: Wartendes für den alten Kanal verworfen');
+log_event('nsfw', 'Ghost18: eingeschaltet', ['actor' => 'mod', 'level' => 'warn']);
+test_2fa_session($sm); $SM = user_load($sm);
+log_discord_save($LS + ['nsfw_channel' => ''], $SM);
+$db->exec('UPDATE log_outbox SET due = 0');
+$got = []; log_send_due(100, function (array $d) use (&$got) { $got[] = $d; });
+t(log_discord_conf()['nsfw_channel'] === '' && !array_filter($got, fn($d) => $d['nsfw']) && (int)$one('SELECT COUNT(*) FROM log_outbox WHERE nsfw = 1 AND sent = 0') === 0, '18+-Kanal geleert (geht ohne 18+-Recht): nichts Wartendes wird mehr gesendet');
+$_SESSION['auth'] = null; current_user(true);
 
 // ---------- Ansichten (Ausgabe ohne Fehler) ----------
 $_GET = ['ban' => (string)$B1]; $_SESSION['auth'] = null;

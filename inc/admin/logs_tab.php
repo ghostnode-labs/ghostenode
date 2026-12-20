@@ -95,10 +95,14 @@ function admin_logs_send_view(): void {
             . '<td>' . $lvl('areas[' . $a . '][min]', (string)($x['min'] ?? 'info')) . '</td><td>' . $dig('areas[' . $a . '][digest]', (int)($x['digest'] ?? 0)) . '</td></tr>';
     }
     echo '</tbody></table></div></div>';
-    $L = log_discord_channels();
     $cur = (string)$c['nsfw_channel'];
+    require_once APP_ROOT . '/inc/modules/age18acc.php';
+    $may18 = adult_mod_ok(current_user());   // Ändern nur mit wirksamem 🔞 18+-Moderator (Besitzerin/RootAdmin/adult.moderate + eigenes Verified 18+); Leeren darf jede Person mit system.manage
     echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔞 18+-Ereignisse</span></div>';
-    if ($L['ok']) {
+    if (!$may18) {
+        echo '<label>18+-Kanal<select name="nsfw_channel"><option value="">— keiner (nie senden) —</option>' . ($cur !== '' ? '<option value="' . $h($cur) . '" selected>' . $h($cur) . '</option>' : '') . '</select></label>'
+            . '<p class="muted small">Einen 18+-Kanal wählen geht nur mit dem Recht „🔞 18+-Moderator“ und eigenem Verified 18+. Abschalten („keiner“) geht immer.</p>';
+    } elseif (($L = log_discord_channels())['ok']) {
         $opts = ''; $found = false;
         foreach ($L['channels'] as $ch) {
             if (!$ch['nsfw']) continue;
@@ -110,11 +114,10 @@ function admin_logs_send_view(): void {
             . ($stale ? '<option value="' . $h($cur) . '" selected>' . $h($cur) . ' – ⚠ nicht mehr als 18+ markiert / unbekannt</option>' : '') . $opts . '</select></label>';
         if ($stale) echo '<p class="small" style="color:#ff8a8a">⚠ Der gespeicherte Kanal ist in Discord nicht (mehr) als 18+ markiert oder unbekannt. Bitte einen anderen wählen oder „keiner“.</p>';
     } else {
-        echo '<p class="small">18+-Kanal: ' . ($cur !== '' ? '<span data-no-i18n>' . $h($cur) . '</span>' : 'keiner') . '</p>'
-            . '<p class="muted small">Bot nicht erreichbar – Kanalliste kann nicht geladen werden. Der 18+-Kanal lässt sich jetzt nicht ändern.</p>'
-            . ($cur !== '' ? '<input type="hidden" name="nsfw_channel" value="' . $h($cur) . '">' : '');
+        echo '<label>18+-Kanal<select name="nsfw_channel"><option value="">— keiner (nie senden) —</option>' . ($cur !== '' ? '<option value="' . $h($cur) . '" selected>' . $h($cur) . '</option>' : '') . '</select></label>'
+            . '<p class="muted small">Bot nicht erreichbar – Kanalliste kann nicht geladen werden. Einen anderen 18+-Kanal wählen geht erst wieder, wenn der Bot antwortet; Abschalten („keiner“) geht immer.</p>';
     }
-    echo '<p class="muted small">Nur Kanäle, die in Discord als 18+ (altersbeschränkt) markiert sind. Ist der Kanal in Discord als 18+ markiert, kommen die Ereignisse im Klartext, sonst nur als „🔞 ***“. „keiner“ = nie senden.</p></div>';
+    echo '<p class="muted small">Nur Kanäle, die in Discord als 18+ (altersbeschränkt) markiert sind. Ist der Kanal in Discord als 18+ markiert, kommen die Ereignisse im Klartext (persönliche Notizen und Begründungen nie), sonst nur als „🔞 ***“. Bei Not-Aus wird nichts gesendet und Wartendes verworfen. „keiner“ = nie senden.</p></div>';
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Warteschlange</span></div><p class="small">Offen: ' . (int)$st['open'] . ' · in Wiederholung: ' . (int)$st['retry'] . ' · aufgegeben (nach 3 Tagen): ' . (int)$st['failed'] . '</p>'
         . ($st['last_err'] !== '' ? '<p class="muted small" data-no-i18n>Letzter Fehler: ' . $h($st['last_err']) . '</p>' : '')
         . '<p class="muted small">Gesendet wird über den GhostNode-Bot (Aktion „log“, signiert). Ist er nicht erreichbar, wartet der Eintrag und wird später erneut gesendet.</p></div>';
