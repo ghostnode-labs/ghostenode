@@ -113,18 +113,48 @@ function nsfw_owner_unfiltered(): bool { return !empty($GLOBALS['__nsfw_owner_fr
 const NSFW_MINOR_INFIX = ['loli', 'shota', 'jailbait', 'underage', 'preteen', 'toddler', 'schoolgirl'];
 
 /**
- * true = der Eintrag (Tag/Wort) betrifft Minderjährige: ganzes Wort/Tag aus der festen oder harten Liste (auch „x_young“, „young_x“, „Young Girl“),
- * eindeutiger Begriff als Wortteil („lolis“, „#TeenLoli“), nach NFKC (Vollbreite) und klein. Solche Einträge bleiben immer gesperrt.
+ * zusätzliche Wörter/Wortfolgen, die auf Minderjährige hindeuten, aber NICHT in der festen Liste stehen (dort würden sie bei allen die Suche
+ * sperren). Hier zählen sie nur dafür, dass ein solcher Eintrag der Galerie-Blacklist auch in der Ansicht der Besitzerin bleibt – im Zweifel bleibt er.
+ */
+const NSFW_MINOR_WORDS = ['minor', 'minors', 'cubs', 'kiddie', 'kiddies', 'kiddo', 'kiddos', 'babies', 'infants', 'toddlers', 'childs', 'childlike', 'child_like',
+                          'teenage', 'teenaged', 'teenagers', 'tween', 'tweens', 'preteens', 'adolescent', 'adolescents', 'adolescence', 'juvenile', 'juveniles',
+                          'pubescent', 'prepubescent', 'youth', 'youngster', 'youngsters', 'younger', 'under_age', 'u18', 'u_18', 'pedo', 'pedos', 'pedophile',
+                          'pedophilia', 'paedo', 'paedophile', 'paedophilia', 'kindergarten', 'schoolboy', 'schoolboys', 'grade_school', 'primary_school',
+                          'high_school', 'highschool', 'junior_high', 'little_girl', 'little_girls', 'little_boy', 'little_boys', 'small_girl', 'small_boy',
+                          'ageplay', 'age_play', 'randoseru', 'kodomo', 'jk', 'js', 'jc'];
+/** Wortteile (nach NFKC, klein, auch nach Ziffern-Ersatz „l0li“ → „loli“): NSFW_MINOR_INFIX plus eindeutige weitere Stämme */
+const NSFW_MINOR_INFIX_MORE = ['pedophil', 'paedophil', 'prepubescen', 'kindergarten', 'shotacon', 'lolicon', 'toddlercon'];
+
+/**
+ * true = der Eintrag (Tag/Wort) betrifft Minderjährige. Geprüft nach NFKC (Vollbreite) und klein, dazu in einer Variante mit Ziffern-/Zeichen-Ersatz
+ * („l0li“, „sh0ta“, „1oli“): Wort bzw. Wortfolge (auch mitten im Tag: „cute_little_girl“) aus fester Liste, harter Liste oder NSFW_MINOR_WORDS,
+ * auch in Mehrzahl („cubs“, „babies“); eindeutige Stämme als Wortteil („lolis“, „#TeenLoli“); japanische Begriffe der Pixiv-Liste als Teilwort.
+ * Solche Einträge bleiben in der Ansicht der Besitzerin immer gesperrt – im Zweifel bleibt ein Eintrag (Fehlalarm kostet nur einen Filter).
  */
 function nsfw_minor_term(string $t): bool {
     if (class_exists('Normalizer')) { $n = Normalizer::normalize($t, Normalizer::FORM_KC); if (is_string($n)) $t = $n; }
-    $tag = nsfw_norm_tag($t);
-    $all = array_values(array_unique(array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST)));
-    foreach ($all as $b) if ($tag === $b || strpos($tag, $b . '_') === 0 || substr($tag, -strlen($b) - 1) === '_' . $b) return true;
-    $words = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($t)) ?: [], 'strlen'));
-    foreach ($words as $w) {
-        if (in_array($w, $all, true)) return true;
-        foreach (NSFW_MINOR_INFIX as $b) if (str_contains($w, $b)) return true;
+    $t = mb_strtolower($t);
+    require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA
+    foreach (NSFW_PIXIV_BLOCK_JA as $b) if (!preg_match('/^[a-z]+$/', $b) && mb_strpos($t, $b) !== false) return true;
+    $all = array_values(array_unique(array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, NSFW_MINOR_WORDS)));
+    $infix = array_merge(NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE);
+    $leet = ['0' => 'o', '1' => 'l', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '!' => 'i'];
+    foreach (array_unique([$t, strtr($t, $leet), strtr($t, ['1' => 'i'] + $leet)]) as $v) {
+        $words = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $v) ?: [], 'strlen'));
+        if (!$words) continue;
+        $joined = '_' . implode('_', $words) . '_';
+        foreach ($all as $b) {
+            $bw = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $b) ?: [], 'strlen'));
+            if ($bw && str_contains($joined, '_' . implode('_', $bw) . '_')) return true;
+        }
+        foreach ($words as $w) {
+            $stems = [$w];
+            if (strlen($w) > 3 && substr($w, -3) === 'ies') $stems[] = substr($w, 0, -3) . 'y';
+            if (strlen($w) > 2 && substr($w, -2) === 'es') $stems[] = substr($w, 0, -2);
+            if (strlen($w) > 1 && substr($w, -1) === 's') $stems[] = substr($w, 0, -1);
+            foreach ($stems as $st) if (in_array($st, $all, true)) return true;
+            foreach ($infix as $b) if (str_contains($w, $b)) return true;
+        }
     }
     return false;
 }
