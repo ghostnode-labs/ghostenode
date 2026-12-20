@@ -523,7 +523,7 @@
         i.src = url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now();
     });
     $('#diagBtn').addEventListener('click', async () => {
-        const box = $('#diagBox'), prov = $('#settingsForm select[name=default]').value;
+        const box = $('#diagBox'), defSel = $('#settingsForm select[name=default]'), prov = defSel ? defSel.value : NS.default;   // ohne Verwaltungsrecht kein Auswahlfeld
         box.innerHTML = '<div class="ns-small">Teste …</div>';
         try {
             const r = await api('diag', { provider: prov });

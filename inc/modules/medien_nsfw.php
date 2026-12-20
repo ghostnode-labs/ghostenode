@@ -132,7 +132,8 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 audit('Medien: Filter der Besitzerin ' . ($on ? 'an' : 'aus'), 'Minderjährigenschutz bleibt immer aktiv');
                 $out = ['msg' => $on ? 'Filter an.' : 'Filter aus – der Minderjährigenschutz bleibt immer aktiv.', 'filter' => $on];
                 break;
-            case 'settings_save':
+            case 'settings_save':   // gilt für ALLE (Blacklist, Proxy, Standard-Quelle, API-Schlüssel) – nur Besitzerin/RootAdmin (Prüfung 2026-12-20)
+                if (empty($G['cfg_admin'])) throw new NsfwError('Diese Einstellungen gelten für alle – ändern dürfen sie nur die Besitzerin und RootAdmin.');
                 $c = nsfw_cfg();
                 $c['blacklist'] = array_slice(array_values(array_unique(array_filter(array_map('nsfw_norm_tag', preg_split('/[\s,]+/u', (string)($in['blacklist'] ?? '')) ?: []), 'strlen'))), 0, 200);
                 $c['proxy'] = !empty($in['proxy']);
@@ -203,7 +204,7 @@ function medien_nsfw_page(array $G, string $switch): void {
         $k = nsfw_key($id);
         $providers[$id] = ['name' => $P['name'], 'icon' => $P['icon'], 'hint' => $P['hint'], 'nsfw' => $P['nsfw'], 'sfw' => $P['sfw'], 'fmt' => $P['fmt'],
                            'auto' => in_array($P['fmt'], ['e621', 'danbooru', 'waifuim', 'waifupics', 'redgifs', 'pixiv'], true), 'cats' => NSFW_CATEGORIES[$id] ?? null,
-                           'needs_key' => in_array($id, ['gelbooru', 'rule34'], true) && $k['key'] === '', 'user' => $k['user'], 'has_key' => $k['key'] !== ''];
+                           'needs_key' => in_array($id, ['gelbooru', 'rule34'], true) && $k['key'] === '', 'user' => !empty($G['cfg_admin']) ? $k['user'] : '', 'has_key' => $k['key'] !== ''];   // Konto-Name nur für die Verwaltung
     }
     $gs = strip_gallery_source(current_user());   // 🔞 GhostStrip: nur mit vollem Tor – sonst steht die Quelle nirgends (Liste, JSON, Startkacheln)
     if ($gs !== null) $providers[STRIP_GALLERY_ID] = $gs;
@@ -301,6 +302,15 @@ function medien_nsfw_page(array $G, string $switch): void {
 
     <section data-pane="settings" hidden>
         <form id="settingsForm" class="ns-cols">
+<?php if (empty($G['cfg_admin'])): ?>
+            <div class="panel">
+                <div class="panel-title">🚫 Blacklist &amp; Quellen</div>
+                <p class="ns-small">Blacklist, API-Schlüssel, Bilder-Proxy und Standard-Quelle gelten für alle – sie verwalten die Besitzerin und RootAdmin.</p>
+                <p class="ns-small">Immer gesperrt (fest eingebaut): <?php echo e(implode(', ', NSFW_FORCED_BLACKLIST)); ?></p>
+                <button type="button" class="btn btn-sm" id="diagBtn">🩺 Bilder-Test für die Standard-Quelle</button>
+                <div id="diagBox" class="ns-diag"></div>
+            </div>
+<?php else: ?>
             <div class="panel">
                 <div class="panel-title">🔑 Konten &amp; API-Schlüssel</div>
                 <p class="ns-small">Gelbooru und Rule34 verlangen inzwischen einen kostenlosen API-Schlüssel. Bei e621 und Danbooru ist er optional (mehr Tags, eigene Blacklist der Seite).
@@ -330,6 +340,7 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <select name="default"><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true) || $id === STRIP_GALLERY_ID) continue; ?><option value="<?php echo $id; ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['icon'] . ' ' . $p['name']); ?></option><?php endforeach; ?></select>
                 <button class="btn btn-gold" style="margin-top: 14px;">Speichern</button>
             </div>
+<?php endif; ?>
 <?php if ($reddit !== null): ?>
             <div class="panel sz-xl" id="redditCard" aria-labelledby="rdTitle">
                 <div class="panel-title" id="rdTitle">👽 Reddit · deine Subreddits</div>
