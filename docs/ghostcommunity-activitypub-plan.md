@@ -426,3 +426,22 @@ Optional später (nicht geplant): Mastodon-Client-API-Teilmenge (Apps wie Tusky/
 3. Aufbewahrung fremder Inhalte (Vorschlag 60 Tage ohne Interaktion) und Medien-Proxy-Grenze (Vorschlag 5 GB, 14 Tage).
 4. Vierte Sichtbarkeit „nicht gelistet“ (öffentlich, aber nicht in Lokal/Föderiert) zusätzlich anbieten? (Vorschlag ja, kostet wenig.)
 5. Favoriten von außen: Actor speichern (Liste „wer hat favorisiert“, wie Mastodon) oder weiter nur zählen (Hash, datensparsam)?
+
+### 18.1 Entschieden (Besitzerin, 2026-12-20)
+
+1. **GhostSocials (Mastodon) wird abgeschaltet (Weg C).** GhostCommunity wird der eine Fediverse-Server (Weg A). Abschalten erst,
+   wenn GhostCommunity E3 (Folgen + Eingang) live ist: vorher Ankündigung an alle GhostSocials-Konten (mind. 30 Tage), Export ihrer
+   Daten anbieten, Umzug per `Move` (Follower ziehen mit, E7 wird dafür vorgezogen), danach `ghostnode mastodon` stilllegen
+   (Backup bleibt), Weiterleitung `social.<domain>` → GhostCommunity-Profile. Bis dahin läuft GhostSocials unverändert.
+2. **Offen mit Sperrliste** (jugendfrei).
+3. **Aufbewahrung:** fremde Beiträge ohne Interaktion 60 Tage, Medien-Proxy höchstens 5 GB, je Datei 14 Tage.
+4. **„Nicht gelistet“** als vierte Sichtbarkeit: ja.
+5. **Favoriten von außen:** Actor wird gespeichert (Liste „wer hat favorisiert“).
+6. **Eigenes Recht `federation.moderate`** (Server-Sperren, Meldungen weiterleiten) neben `community.admin`.
+   Allgemeine Sperrliste: nicht öffentlich.
+7. **18+-Server (neu):** Server, die 18+-Inhalte verbreiten, kommen auf eine eigene Liste „🔞 18+-Server“ (Stufe `adult`):
+   - Für den allgemeinen Bereich wirken sie wie `suspend` (nichts rein, nichts raus, keine Follows) – jugendfreie Föderation bleibt sauber.
+   - Die Liste selbst ist „öffentlich“, aber **nur hinter dem 18+-Tor** (`v18_allowed`, Hebel-Stufe, Panik): Verified 18+ sehen sie
+     als eigene Seite; für alle anderen steht nichts davon im HTML, nicht in Suche, Feeds, OG, API, Föderation oder site-dict.js.
+   - Pflege mit `federation.moderate` **und** eigenem Verified 18+ (sonst nur Hinzufügen per Host ohne Anzeige der Liste).
+   - Ob Verified 18+ später Inhalte dieser Server sehen dürfen, gehört zum nicht öffentlichen 18+-Teil (separates Dokument) – nicht hier.
