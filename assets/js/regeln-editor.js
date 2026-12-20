@@ -8,7 +8,7 @@
     function grow(t) { t.style.height = 'auto'; if (t.scrollHeight > 0) t.style.height = (t.scrollHeight + 2) + 'px'; }
     function growAll(root) { (root || document).querySelectorAll('textarea[data-rz-grow]').forEach(grow); }
     function say(from, msg) {
-        var scope = from && from.closest('form, .panel');
+        var scope = from && (from.closest('form') || from.closest('.panel'));
         var s = (scope && scope.querySelector('[data-rz-status]')) || document.querySelector('[data-rz-status]');
         if (s) s.textContent = msg;
     }
@@ -91,9 +91,9 @@
             if (!l || !tpl) return;
             var max = parseInt(form.dataset.rzMax || '40', 10);
             if (cards().length >= max) { say(b, 'Höchstens ' + max + ' Regeln je Satz.'); return; }
-            var anchor = l.querySelector(':scope > [data-rz-anchor]');
-            if (!anchor) return;
-            anchor.insertAdjacentHTML('beforebegin', tpl.innerHTML.replace(/__i__/g, String(NEXT++)));
+            // Die Vorlage bleibt hinter der letzten Regel, damit alle Karten direkte Nachbarn sind.
+            if (form.classList.contains('rz-compact')) form.querySelector('[data-act="rz-compact"]').click();
+            tpl.insertAdjacentHTML('beforebegin', tpl.innerHTML.replace(/__i__/g, String(NEXT++)));
             renumber();
             var nc = cards().pop(), first = nc && nc.querySelector('input[type=text]:not([name^="r_icon"])');
             if (first) first.focus();

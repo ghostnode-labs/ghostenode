@@ -332,14 +332,16 @@ function rz_item_clean(string $icon, string $titel, string $text, string $hint, 
 function rz_items_from_input(array $in): array {
     $out = [];
     $tx = (array)($in['r_text'] ?? []);
+    $position = 0;
     foreach ($tx as $i => $text) {
+        $position++;
         $titel = rz_clean((string)(($in['r_titel'] ?? [])[$i] ?? ''), RZ_MAX_TITEL + 1, false);
         $hint = rz_clean((string)(($in['r_hint'] ?? [])[$i] ?? ''), RZ_MAX_HINT + 1);
         $icon = rz_clean((string)(($in['r_icon'] ?? [])[$i] ?? ''), 8, false);
         $text = rz_clean((string)$text, RZ_MAX_TEXT + 1);
         if ($text === '' && $titel === '' && $hint === '') continue;
         $id = (string)(($in['r_id'] ?? [])[$i] ?? '');
-        $out[] = rz_item_clean($icon, $titel, $text, $hint, (int)$i + 1, preg_match('/^r\d+$/D', $id) ? $id : '');
+        $out[] = rz_item_clean($icon, $titel, $text, $hint, $position, preg_match('/^r\d+$/D', $id) ? $id : '');
         if (count($out) > RZ_MAX_ITEMS) throw new InvalidArgumentException('Höchstens ' . RZ_MAX_ITEMS . ' Regeln je Satz.');
     }
     return $out;
@@ -1082,6 +1084,7 @@ function rz_json_export(string $dienst, string $bereich): array {
             $o[$it['key']] = $r18 ? (string)$r['inhalt'] : ['titel' => (string)$r['titel'], 'text' => (string)$r['inhalt'], 'hinweis' => (string)$r['hinweis']];
         }
         if ($o) $out[$l] = $o;
+        elseif ($bereich === 'sfw') $out[$l] = (object)[];
     }
     return $out;
 }
@@ -1179,6 +1182,11 @@ function rz_json_parse(string $json, string $dienst, string $bereich): array {
         foreach ($de === null ? rz_set($dienst, 'sfw')['items'] : $de as $it) if ($it['key'] !== '') $src[$dienst . '.' . $it['key']] = ['titel' => $it['titel'], 'text' => $it['text'], 'hinweis' => $it['hint']];
     }
     foreach ($trRaw as $l => $v) {
+        // Leere Sprachobjekte aus dem Export lassen vorhandene Übersetzungen unverändert.
+        if ($bereich === 'sfw' && $v === [] && $de !== null) {
+            $objects ??= json_decode($json, false, 8);
+            if (is_object($objects->$l)) continue;
+        }
         if (!is_array($v) || $v === [] || array_is_list($v)) throw new InvalidArgumentException($l . ': erwartet ein Objekt { "schlüssel": … }.');
         if ($r18) $tr[$l] = rz18_tr_check($l, rz_json_keys18($dienst, $bereich, $v, $l));
         else {
