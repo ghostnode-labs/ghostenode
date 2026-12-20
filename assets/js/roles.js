@@ -71,15 +71,22 @@
             const q = ps.value.toLowerCase().trim();
             $$('.rl-pg', form).forEach(g => {
                 let any = false;
-                $$('.rl-perm', g).forEach(p => { const ok = q === '' || p.dataset.q.includes(q); p.hidden = !ok; any = any || ok; });
+                $$('.rl-perm', g).forEach(p => { const ok = q === '' || (p.dataset.q || '').includes(q); p.hidden = !ok; any = any || ok; });
                 g.hidden = !any;
+                if (q !== '' && any && g.tagName === 'DETAILS') g.open = true;   // Treffer aufklappen
             });
         });
+        // „x von y an“ je Kategorie
+        const cnt = () => $$('.rl-pg', form).forEach(g => { const n = $('[data-rl-n]', g); if (!n) return; const all = $$('input[type=checkbox][name="perms[]"]', g); n.textContent = all.filter(c => c.checked).length + ' von ' + n.dataset.rlN + ' an'; });
+        form.addEventListener('change', cnt);
         $$('[data-rl-clear]', form).forEach(b => b.addEventListener('click', () => {
             $$('input[type=checkbox]:not(:disabled)', b.closest('.rl-pg')).forEach(c => { c.checked = false; });
-            check();
+            cnt(); check();
         }));
     }
+
+    // Knopf erst aktiv, wenn „Verstanden“ angekreuzt ist (der Server prüft es trotzdem)
+    document.addEventListener('change', e => { const c = e.target; if (c && c.dataset && c.dataset.rlNeed) { const b = document.querySelector(c.dataset.rlNeed); if (b) b.disabled = !c.checked; } });
 
     // Esc schließt die Bearbeitung (nicht in Eingabefeldern, nicht bei offenem Menü)
     const close = $('[data-rl-close]');

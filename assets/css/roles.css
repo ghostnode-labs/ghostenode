@@ -188,3 +188,21 @@
 .rl-ageform .rl-chk { display: flex; gap: 8px; align-items: center; min-height: 28px; }
 .rl-ageform .rl-chk input { width: auto; }
 .rl-ageform .rl-step { display: flex; flex-wrap: wrap; gap: 6px; }
+/* ℹ neutrale Info-Zeile (nicht grau gesperrt) – z. B. „Wirkt nur mit Konto“, „nie für Gäste“; #a9b6c8 auf dunkel ≥ 4.5:1 */
+.rl-info { color: #8fd9ff !important; font-size: .75rem; }
+.rl-note.rl-info { font-size: .875rem; }
+.rl-perm-info { padding: 8px 2px; min-height: 44px; }
+/* Rechte-Kategorien: aufklappbar (details), Zähler „x von y an“, Emoji vor dem Namen */
+details.rl-pg > summary.rl-pg-h { cursor: pointer; list-style: none; min-height: 44px; }
+details.rl-pg > summary.rl-pg-h::-webkit-details-marker { display: none; }
+details.rl-pg > summary.rl-pg-h::before { content: "▸"; color: #a9b6c8; margin-right: 6px; }
+details.rl-pg[open] > summary.rl-pg-h::before { content: "▾"; }
+details.rl-pg > summary.rl-pg-h h3 { flex: 1; }
+details.rl-pg > summary:focus-visible { outline: 2px solid #f3c262; outline-offset: 2px; }
+.rl-pg-n { font-size: .75rem; color: #a9b6c8; white-space: nowrap; }
+.rl-pg-b { padding: 8px 0 0; }
+.rl-pe { display: inline-block; min-width: 1.4em; text-align: center; }
+/* Schalter: das echte Kontrollkästchen bleibt unsichtbar am Rand (nie ein graues Quadrat über dem Text, auch wenn gesperrt) – genau ein sichtbares Bedienelement (.rl-sw) */
+.rl-switch input[type="checkbox"] { appearance: none; -webkit-appearance: none; position: absolute; left: 0; top: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.rl-switch input[type="checkbox"]:disabled { background: none; }
+.rl-pswitch .rl-ptext { flex: 1; }
