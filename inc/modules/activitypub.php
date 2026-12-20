@@ -19,8 +19,9 @@
 require_once __DIR__ . '/../core/common.php';
 require_once __DIR__ . '/me.php';
 require_once __DIR__ . '/nexuswarn.php';   // nw_rate_over()
+require_once __DIR__ . '/apfed.php';        // E0: Instanz-Actor, Server-Stufen, Textbereinigung, ap_accept_reason()
 
-const AP_SCHEMA = '1';
+const AP_SCHEMA = '2';   // 2 = Etappe E0 der Föderation (docs/ghostcommunity-activitypub-plan.md): neue Tabellen, Instanz-Actor, Server-Stufen
 const AP_PAGE = 20;
 const AP_MAX_FOLLOWERS = 5000;
 const AP_MAX_BODY = 262144;            // eingehend: 256 KB
@@ -62,11 +63,13 @@ function ap_schema(): void {
         'CREATE TABLE IF NOT EXISTS ap_sent (post_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, at INTEGER NOT NULL)',
         'CREATE TABLE IF NOT EXISTS ap_rate (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL)',
     ] as $q) $db->exec($q);
+    apfed_schema($db);   // E0: Tabellen aus Abschnitt 3.2 des Plans (additiv, leer)
     // Spalte comm_posts.ap (Community-Datenbank, Modul „vrchat“) – nur ergänzen, nie ändern
     try {
         require_once __DIR__ . '/vrchat.php';
         $v = vrc_db();
         if (!in_array('ap', db_columns($v, 'comm_posts'), true)) $v->exec('ALTER TABLE comm_posts ADD COLUMN ap INTEGER NOT NULL DEFAULT 0');
+        apfed_schema_vrc($v);   // E0: 18+-Kennzeichnung, Bild-Spalten, Sammlungen (additiv)
     } catch (Throwable $e) { error_log('ap_schema: ' . $e->getMessage()); }
     set_setting('ap_schema', AP_SCHEMA);
 }

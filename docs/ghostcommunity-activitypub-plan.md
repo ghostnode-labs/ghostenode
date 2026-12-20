@@ -468,3 +468,5 @@ Optional später (nicht geplant): Mastodon-Client-API-Teilmenge (Apps wie Tusky/
 E0-Datenmodell dafür: `comm_media` erhält `post_id`, `sort`, `w`, `h`, `alt`, `focus`, `blurhash`, `adult`; neu `comm_collections` und `comm_collection_items` (Datenbank „vrchat“, additiv, leer).
 
 **C.** GhostSocials (Mastodon) **und** GhostPictures (Pixelfed) bleiben bestehen; es gibt keine Entscheidung, eines davon abzuschalten.
+
+**D.** Anbindung von GhostStrip: nur hinter dem 18+-Tor, lokal (nie über die öffentliche Föderation); Ausgestaltung im nicht öffentlichen 18+-Teil.
