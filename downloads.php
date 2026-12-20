@@ -30,7 +30,7 @@ $size = fn(int $b) => $b > 1048576 ? number_format($b / 1048576, 1, ',', '.') . 
 body.dl{padding:0;display:block}.dl-wrap{box-sizing:border-box;max-width:980px;margin:0 auto;padding:20px 20px 60px}
 .dl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 .dl-card{border:1px solid var(--border-color);background:var(--panel-bg);padding:16px;clip-path:var(--cut-md);display:flex;flex-direction:column;gap:8px}
-.dl-card h3{margin:0;color:var(--accent-gold)}.dl-card p{margin:0;color:var(--text-muted);font-size:.85rem;line-height:1.45}
+.dl-card :is(h2,h3){font-size:1.17em;margin:0;color:var(--accent-gold)}.dl-card p{margin:0;color:var(--text-muted);font-size:.85rem;line-height:1.45}
 .sha{font-family:monospace;font-size:.75rem;word-break:break-all;background:rgba(255,255,255,.05);padding:6px;cursor:copy}
 .muted{color:var(--text-muted);font-size:.85rem}
 details{margin-top:18px}summary{cursor:pointer;color:var(--accent-cyan)}
@@ -47,7 +47,7 @@ pre{background:rgba(255,255,255,.05);padding:10px;overflow:auto;font-size:.8rem}
 <?php foreach ($KINDS as $k => [$ic, $label, $match, $help]):
     $a = null; foreach ($latest['assets'] as $x) if ($match($x['name']) && ($k !== 'android' || (!str_contains($x['name'], 'Watch') && !str_starts_with($x['name'], 'Nexus-Pet')))) { $a = $x; break; }
     if (!$a) continue; ?>
-<div class="dl-card"><h3><?php echo $ic . ' ' . e($label); ?></h3><p><?php echo e($help); ?></p>
+<div class="dl-card"><h2><?php echo $ic . ' ' . e($label); ?></h2><p><?php echo e($help); ?></p>
 <a class="btn" href="<?php echo e($a['url']); ?>" rel="noopener">⬇ <?php echo e($a['name']); ?> · <?php echo $size((int)$a['size']); ?></a>
 <?php if (!empty($a['sha256'])): ?><div class="sha" title="Klicken zum Kopieren" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.dataset.h)" data-h="<?php echo e($a['sha256']); ?>">SHA-256: <?php echo e($a['sha256']); ?></div>
 <?php else: ?><p class="muted">Prüfsumme: auf der GitHub-Seite der Version.</p><?php endif; ?></div>
