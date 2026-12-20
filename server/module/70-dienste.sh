@@ -5,8 +5,9 @@
 # >>> gn-dienste (🧩 Zentrale → Dienste: Verwaltung von GhostSocials/Mastodon, GhostPictures/Pixelfed und 🔞 GhostStrip/Darkroom – Tests: tools/tests/dienste_root_test.sh)
 # Eigene Umsetzung. Gelesen (nur zur Orientierung): docs.joinmastodon.org admin/tootctl (accounts modify/approve, cache clear, media remove),
 # Mastodon v4.7.6 app/models/{account,user,user_role,domain_block}.rb, app/services/unblock_domain_service.rb; Pixelfed v0.15.2
-# app/Console/Commands (user:unsuspend, media:gc, instance:actor), app/Http/Controllers/AdminCuratedRegisterController.php (apiHandleApprove –
-# die Freigabe eines Antrags folgt diesem Ablauf; Pixelfed: AGPL-3.0), config/horizon.php (Namen der Warteschlangen).
+# app/Console/Commands (user:unsuspend, media:gc, instance:actor), config/horizon.php (Namen der Warteschlangen).
+# Ausnahme – angepasst übernommen (nicht nur gelesen): Fall „freigeben“ in DST_PXF_PHP aus Pixelfed v0.15.2
+# AdminCuratedRegisterController::apiHandleApprove (AGPL-3.0-only, Herkunft + Copyright direkt am Fall; docs/third-party.md).
 # Aufrufe (immer root, im Terminal oder vom Agent über den Auftrag „dienst“ – Block „gn-dienste-agent“ prüft dieselbe Liste):
 #   ghostnode mastodon|pixelfed|darkroom zahlen                          Konten, Anträge, Warteschlange (nur lesen)
 #   ghostnode … benutzer suche TEXT | antraege                           Konten suchen (höchstens 20) · offene Anträge (nur lesen)
@@ -286,7 +287,11 @@ case "entsperren":
 case "bestaetigen":
     $u = $user(); if ($u->email_verified_at) $fin("same");
     $u->email_verified_at = now(); $u->save(); $out($line($u)); $fin("ok");
-case "freigeben":   // Ablauf wie AdminCuratedRegisterController::apiHandleApprove (Pixelfed v0.15.2)
+case "freigeben":
+    // Angepasst übernommen aus Pixelfed v0.15.2 (Commit b19607f1315b45aead25bc827c5e691a62317894),
+    // app/Http/Controllers/AdminCuratedRegisterController.php, apiHandleApprove() – https://github.com/pixelfed/pixelfed
+    // Copyright (C) Pixelfed-Projekt und Beitragende (die Quelldatei nennt keinen eigenen Inhaber) · SPDX-License-Identifier: AGPL-3.0-only
+    // Geändert: Antrag per Kontoname statt ID, Fehler als GNDST-Rückgabe statt abort/HTTP, Mailfehler nur als Hinweis. Liste: docs/third-party.md
     $r = App\Models\CuratedRegister::where("username", $name)->where("is_closed", false)->whereNotNull("email_verified_at")->first();
     if (!$r) $fin("fehler:antrag");
     $r->is_approved = true; $r->is_closed = true; $r->action_taken_at = now(); $r->save();
