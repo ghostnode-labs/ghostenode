@@ -140,7 +140,17 @@ t($withFlag === $without, 'feste GhostStrip-Prüfung (strip_text_blocked ohne ei
 t(!strip_text_blocked('gore pic', nsfw_user_blacklist_active()) && nsfw_social_blocked(['cute teen pic'], []) && !nsfw_social_blocked(['gore pic'], []),
   'Besitzerin: GhostStrip/Reddit/X ohne Galerie-Blacklist, Minderjährige weiter gesperrt');
 t(nsfw_pixiv_blocked(['ロリ'], []) && nsfw_social_blocked([], ['cub']), 'Pixiv (japanische Liste) und Schlagwörter: Minderjährige weiter gesperrt');
-foreach (['gore', 'scat', 'vore', 'big_breasts', 'teenage_mutant', 'eighteen'] as $w) if (nsfw_minor_term($w)) t(false, 'nsfw_minor_term: „' . $w . '“ fälschlich als Minderjährige');
+foreach (['gore', 'scat', 'vore', 'big_breasts', 'eighteen', 'futanari', 'latex', 'feet'] as $w) if (nsfw_minor_term($w)) t(false, 'nsfw_minor_term: „' . $w . '“ fälschlich als Minderjährige');
+// Prüfung 2026-12-20: Minderjährigen-Einträge, die NICHT in der festen Liste stehen, dürfen in der Ansicht der Besitzerin nie aus der Blacklist fallen
+$keep = ['cubs', 'minors', 'teenage', 'teenaged', 'pedo', 'pedophile', 'paedophilia', 'kindergarten', 'kiddie', 'little_girl', 'cute_little_boy', 'schoolboy', 'babies',
+         'infants', 'childlike', 'under_age', 'tween', 'adolescent', 'juvenile', 'prepubescent', 'youth', 'randoseru', 'l0li', 'sh0ta', '1oli', 'ｃｕｂｓ',
+         'ロリ', '幼女', 'ショタ', '小学生', 'jk', 'grade_school', 'high_school', 'ageplay', 'toddlercon', 'u18'];
+$miss = array_values(array_filter($keep, fn($w) => !nsfw_minor_term($w)));
+t(!$miss, 'nsfw_minor_term: Mehrzahl, Wortfolgen, Ziffern-Ersatz, Japanisch und weitere Begriffe bleiben gesperrt' . ($miss ? ' – fehlt: ' . implode(', ', $miss) : ''));
+$c2 = nsfw_cfg(); $c2['blacklist'] = array_merge(['gore'], $keep); nsfw_cfg_save($c2);
+$act = nsfw_user_blacklist_active();
+t(!in_array('gore', $act, true) && count($act) === count(array_unique(array_map('nsfw_norm_tag', $keep))), 'Besitzerin: alle diese Einträge bleiben in ihrer wirksamen Blacklist, nur „gore“ entfällt');
+nsfw_cfg_save($c);
 t(nsfw_minor_term('cute_loli') && nsfw_minor_term('teen_girl') && nsfw_minor_term('ｌｏｌｉｓ') && nsfw_minor_term('Young Girl') && nsfw_minor_term('tiny_shotas') && !nsfw_minor_term('gore'),
   'nsfw_minor_term erkennt Minderjährigen-Einträge (Wortfolge, Vollbreite, Teilwort)');
 $GLOBALS['__nsfw_owner_free'] = false;
