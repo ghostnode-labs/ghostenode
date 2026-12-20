@@ -10,7 +10,7 @@
  *               site-Migration 25: rules_tr = Übersetzungen (en | fr | ja) je Regel – Deutsch bleibt die Quelle; Regeln siehe Abschnitt
  *               „Übersetzungen“ unten (stabile Kennungen, „veraltet“ über die Prüfsumme des deutschen Textes, Fallback Deutsch).
  *  Rechte       sfw: Recht rules.manage (nie während „Ansicht als Rolle“). 18 / 18pp: NUR die Besitzerin (nx_age_is_owner – gleiche Prüfung wie
- *               die manuelle Verified-18+-Vergabe) mit frischem Passwort + 2FA (sv_stepup, 5 min); während des Not-Aus gar nicht.
+ *               die manuelle Verified-18+-Vergabe) mit 2FA-Anmeldung + 🔞 18+-Moderator (seit 2026-12-19 keine erneute Abfrage); während des Not-Aus gar nicht.
  *  18+-Texte    feste Schlüssel (RZ_18_KEYS) mit sichtbaren Platzhaltern; Besitzerin fügt JSON ein (Grok-Auftrag: rz18_prompt(); Anleitung im privaten Repo admintools: docs/ghost18/),
  *               geprüft (nur bekannte Schlüssel, nur Text, Länge), Vorschau, dann gespeichert. Der Schutzsatz (RZ_18_SCHUTZ) hängt der Code an –
  *               er steht in keinem Eingabefeld und lässt sich nicht entfernen.
@@ -205,6 +205,17 @@ function rz_is_owner(?array $me): bool {
     if (!$me || !empty($me['preview']) || empty($me['id']) || empty($me['active'])) return false;
     $o = auth_account();
     return $o !== null && (int)$o['id'] > 0 && (int)$o['id'] === (int)$me['id'] || (function_exists('roles_root_session') && roles_root_session($me));   // 👑 Hauptregel 2026-12-19: RootAdmin in eigener 2FA-Sitzung zählt wie die Besitzerin
+}
+/**
+ * 🔞-Teil der Zentrale ANZEIGEN (Übersicht, JSON, Editor, Fassungen): dieselbe Person wie rz18_guard (Besitzerin bzw. RootAdmin in eigener
+ * 2FA-Sitzung) UND wirksamer 🔞 18+-Moderator (adult_mod_ok: Besitzerin immer; RootAdmin nur mit eigenem gültigem Verified 18+). Während des
+ * Not-Aus zeigen die Ansichten ohnehin nur den Hinweis – dann reicht die Person. Kein neues Tor: nur die Teile von rz18_guard, die ohne Eingabe gelten.
+ */
+function rz18_may_view(?array $me): bool {
+    if (!rz_is_owner($me)) return false;
+    if (rz_panic()) return true;
+    require_once __DIR__ . '/age18acc.php';
+    return adult_mod_ok($me);
 }
 function rz_may_sfw(?array $me): bool { return $me !== null && empty($me['preview']) && in_array('rules.manage', (array)($me['permissions'] ?? []), true); }
 /** Schritte für 18+: Besitzerin/RootAdmin (sonst protokolliert abgelehnt) → kein Not-Aus → 2FA-Anmeldung + 🔞 18+-Moderator (seit 2026-12-19 keine erneute Abfrage) */
@@ -424,7 +435,7 @@ function rz18_check(array $j): array {
     if (!$out) throw new InvalidArgumentException('Keine Texte gefunden.');
     return $out;
 }
-/** 18+-Texte speichern (nur Besitzerin, Passwort + 2FA, kein Not-Aus): je betroffenem Satz eine neue Fassung → Meldung */
+/** 18+-Texte speichern (nur Besitzerin/RootAdmin, 2FA-Anmeldung + 18+-Moderator, kein Not-Aus): je betroffenem Satz eine neue Fassung → Meldung */
 function rz18_save(?array $me, array $texts, array $in = []): string {
     rz18_guard($me, $in, 'Texte speichern');
     $texts = rz18_check($texts);
@@ -1004,7 +1015,7 @@ function rz_tr_save_sfw(?array $me, array $data): string {
     if ($c || $d) audit('Regeln: Übersetzung gespeichert', $info, 'info', $me);
     return $c || $d ? '🌐 Übersetzung (' . $info . '). GhostSocials danach neu verteilen.' : 'Unverändert – nichts gespeichert.';
 }
-/** 🔞 Übersetzungen speichern: NUR Besitzerin, Passwort + 2FA, kein Not-Aus (rz18_guard) → 18+-Protokoll, nie das allgemeine Audit */
+/** 🔞 Übersetzungen speichern: NUR Besitzerin/RootAdmin, 2FA-Anmeldung + 18+-Moderator, kein Not-Aus (rz18_guard) → 18+-Protokoll, nie das allgemeine Audit */
 function rz18_tr_save(?array $me, array $data, array $in = []): string {
     rz18_guard($me, $in, 'Übersetzung speichern');
     $data = rz_tr_redo($data, true);
@@ -1287,12 +1298,12 @@ function rz_json_apply(?array $me, array $d, array $in = []): string {
     return $msgs ? implode(' ', $msgs) : 'Unverändert – nichts gespeichert.';
 }
 
-/** Alle veralteten (veraltet, nie verteilt, Fehler) verteilbaren Ziele verteilen – je Ziel die bestehende Verteil-Logik (Rechte, Grenzen, 18+-Prüfung). 18+-Ziele nur für die Besitzerin ohne Not-Aus. */
+/** Alle veralteten (veraltet, nie verteilt, Fehler) verteilbaren Ziele verteilen – je Ziel die bestehende Verteil-Logik (Rechte, Grenzen, 18+-Prüfung). 18+-Ziele nur, wer den 🔞-Teil sieht (rz18_may_view), ohne Not-Aus; rz18_guard prüft je Ziel. */
 function rz_dist_all(?array $me, array $in = []): string {
     $todo = [];
     foreach (RZ_ZIELE as $z => [, $r18, , $dist]) {
         if (!$dist) continue;
-        if ($r18 && (!rz_is_owner($me) || rz_panic())) continue;
+        if ($r18 && (!rz18_may_view($me) || rz_panic())) continue;
         if (in_array(rz_dist_state($z)['state'], ['veraltet', 'nie', 'fehler'], true)) $todo[] = $z;
     }
     if (!$todo) return 'Alles aktuell – nichts zu verteilen.';

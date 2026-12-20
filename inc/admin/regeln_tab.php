@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Zentrale – Reiter „📜 Regeln“ (Regel-Zentrale #107, Recht rules.manage; 🔞-Teil nur die Besitzerin mit Passwort + 2FA).
+ * Zentrale – Reiter „📜 Regeln“ (Regel-Zentrale #107, Recht rules.manage; 🔞-Teil nur Besitzerin/RootAdmin mit 2FA-Anmeldung + 🔞 18+-Moderator, ohne erneute Abfrage).
  * Allgemeiner Teil + Ergänzung je Dienst (Webseite, GhostSocials, GhostPictures, GhostChat, GhostBot), Vorschau und Grenzprüfung je Ziel,
  * Fassungen (Vergleich, Zurückholen), Stand der Verteilung je Dienst, „Verteilen“ (Auftrag „regeln“ an den Root-Agent).
  * Logik + Sicherheit: inc/modules/regeln.php. Reine Darstellung im 4er-Raster (sz-*), Texte immer escaped.
@@ -11,7 +11,7 @@
 require_once __DIR__ . '/../modules/regeln.php';
 
 const RZ_ADMIN_TABS = ['regeln' => ['📜', 'Regeln', 'rules.manage']];
-/** Aktion → Recht (admin.php guard_post: Herkunft + Formular-Schlüssel); 🔞 prüft zusätzlich die Besitzerin + Passwort/2FA im Modul */
+/** Aktion → Recht (admin.php guard_post: Herkunft + Formular-Schlüssel); 🔞 prüft zusätzlich rz18_guard im Modul (Besitzerin/RootAdmin, 2FA-Anmeldung, 18+-Moderator, kein Not-Aus) */
 const RZ_ADMIN_ACTIONS = ['rz_save' => 'rules.manage', 'rz_restore' => 'rules.manage', 'rz_dist' => 'rules.manage',
     'rz18_check' => 'rules.manage', 'rz18_save' => 'rules.manage', 'rz18_form' => 'rules.manage',
     'rztr_check' => 'rules.manage', 'rztr_save' => 'rules.manage', 'rz18tr_check' => 'rules.manage', 'rz18tr_save' => 'rules.manage',
@@ -26,7 +26,7 @@ function admin_rz_post(string $act, array $in, ?array $me = null): string {
         case 'rz_dist': return rz_dist_request($me, (string)($in['ziel'] ?? ''), $in);
         case 'rze_save': return rz_editor_save($me, (string)($in['dienst'] ?? ''), $in);   // Regel-Editor (jugendfrei); 18+ geht über rz18_form
         case 'rz_dist_all': return rz_dist_all($me, $in);
-        case 'rzj_check':    // Regel-JSON prüfen → Vorschau (noch nicht gespeichert); 18+: nur die Besitzerin mit Passwort + 2FA
+        case 'rzj_check':    // Regel-JSON prüfen → Vorschau (noch nicht gespeichert); 18+: rz18_guard
             [$d, $b] = [(string)($in['dienst'] ?? ''), (string)($in['bereich'] ?? '')];
             if (!rz_valid_set($d, $b)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
             if (rz_is_18($b)) rz18_guard($me, $in, 'JSON Vorschau');
@@ -66,7 +66,7 @@ function admin_rz_post(string $act, array $in, ?array $me = null): string {
             $msg = rz_tr_save_sfw($me, (array)$d['data']);
             unset($_SESSION['rztr_draft']);
             return $msg;
-        case 'rz18tr_check': // 🔞 Übersetzung prüfen → Vorschau (nur die Besitzerin, Passwort + 2FA, kein Not-Aus)
+        case 'rz18tr_check': // 🔞 Übersetzung prüfen → Vorschau (rz18_guard: Besitzerin/RootAdmin, 2FA-Anmeldung, 18+-Moderator, kein Not-Aus)
             rz18_guard($me, $in, 'Übersetzung Vorschau');
             $t = rz_tr_parse((string)($in['json'] ?? ''), (string)($in['lang'] ?? ''), true);
             $_SESSION['rz18tr_draft'] = ['uid' => (int)$me['id'], 'data' => $t, 'until' => time() + 900];
@@ -162,9 +162,9 @@ function rz_versions_html(string $dienst, string $bereich, array $active, string
 
 // ---------------------------------------------------------------- Ansichten
 
-/** Schritt für 18+: Hinweis „bestätigt“ oder die Eingaben (Passwort + 2FA) – an EINER Stelle je Formular ausgeben */
+/** Hinweis für 18+-Formulare: „Anmeldung mit 2FA“ oder der Grund, warum es nicht geht (nie Passwort-/Code-Felder – Zentrale ohne doppelte 2FA, 2026-12-19) */
 function rz_step_html(array $me): string {
-    return function_exists('sv_stepup_ok') && sv_stepup_ok($me) ? '<span class="muted small">✔ Passwort + 2FA bestätigt (5 Minuten)</span>' : sv_stepup_fields($me);
+    return function_exists('sv_stepup_ok') && sv_stepup_ok($me) ? '<span class="muted small">✔ Anmeldung mit 2FA</span>' : sv_stepup_fields($me);
 }
 /** Adresse einer Ansicht (für href, schon escaped) */
 function rz_url(string $ansicht, string $dienst, string $bereich): string {
@@ -207,7 +207,7 @@ function admin_rz_view(): void {
 
 /** Übersicht: Stand & Verteilen, je Dienst eine kleine Karte, Vorlagen eingeklappt, 🔞 ganz unten */
 function rz_overview(?array $me): void {
-    $owner = rz_is_owner($me);
+    $owner = rz18_may_view($me);
     $panic = rz_panic();
     $mayDist = function_exists('sv_can_act') && sv_can_act($me);
     echo '<div class="grid2 rz-wrap">';
@@ -236,7 +236,7 @@ function rz_overview(?array $me): void {
         . ($stale ? '' : '<span class="muted small">' . ($pendingSfw ? 'Verteilung angefragt.' : 'Alles aktuell.') . '</span>')
         . (!$mayDist ? '<span class="muted small">Verteilen braucht zusätzlich Server-Rechte (RootAdmin oder „System“ mit Server-Code).</span>' : '')
         . '</form>'
-        . (!$owner ? '<p class="muted small">🔞 18+-Regeln (GhostStrip, GhostChat-🔞-Räume, GhostBot-18+-Bereich, 18++) bearbeitet und verteilt nur die Besitzerin.</p>' : '') . '</div>';
+        . (!$owner ? '<p class="muted small">🔞 18+-Regeln (GhostStrip, GhostChat-🔞-Räume, GhostBot-18+-Bereich, 18++) bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.</p>' : '') . '</div>';
 
     // ---- je Dienst eine Karte (jugendfrei)
     foreach (RZ_SFW_DIENSTE as $d) echo rz_set_card($d, 'sfw');
@@ -273,7 +273,7 @@ function rz_overview(?array $me): void {
     }
     echo '</details></div>';
 
-    // ---- 🔞 ganz unten: nur die Besitzerin (gleiche Bedingungen wie bisher)
+    // ---- 🔞 ganz unten: nur wer den 🔞-Teil sehen darf (rz18_may_view)
     if ($owner && $panic) echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🔞 18+-Regeln</span></div><p>🔞 Not-Aus ist an – 18+-Regeln sind ausgeblendet und gesperrt.</p></div>';
     if ($owner && !$panic) rz18_view($me);
     echo '</div>';
@@ -306,7 +306,7 @@ function rz18_view(array $me): void {
 
     echo '<div class="panel sz-xl" id="rz18"><div class="panel-title"><span>// 🔞 18+-Regeln (nur Besitzerin)</span><a class="small" href="regeln18.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
         . '<p class="muted small">Feste Schlüssel – leere Texte erscheinen als Platzhalter und gehen nie an einen Dienst. Der Schutzsatz „' . e(RZ_18_SCHUTZ) . '“ wird immer per Code angehängt. '
-        . '18+-Regeln gehen nur an GhostStrip, die 🔞-Räume von GhostChat, den 18+-Bereich von GhostBot und regeln18.php – nie an jugendfreie Ziele. Bearbeiten und Speichern mit Passwort + 2FA.</p></div>';
+        . '18+-Regeln gehen nur an GhostStrip, die 🔞-Räume von GhostChat, den 18+-Bereich von GhostBot und regeln18.php – nie an jugendfreie Ziele. Bearbeiten und Speichern mit 2FA-Anmeldung und dem Recht „🔞 18+-Moderator“ – ohne erneute Abfrage.</p></div>';
     foreach (rz_sets_18() as [$d, $b]) echo rz_set_card($d, $b);
 
     // Vorlagen & Aufträge (eingeklappt)
@@ -354,10 +354,10 @@ function rz18_view(array $me): void {
 /** Unterseiten: JSON, Regel-Editor, Fassungen eines Satzes */
 function rz_sub_view(string $a, string $d, string $b, ?array $me): void {
     $r18 = rz_is_18($b);
-    $owner = rz_is_owner($me);
+    $owner = rz18_may_view($me);
     $titles = ['json' => '{ } JSON', 'editor' => '✎ Regel-Editor', 'fassungen' => '🕘 Fassungen'];
     $deny = '';
-    if ($r18 && !$owner) $deny = '🔞-Regeln bearbeitet und verteilt nur die Besitzerin.';
+    if ($r18 && !$owner) $deny = '🔞-Regeln bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.';
     elseif ($r18 && rz_panic()) $deny = '🔞 Not-Aus ist an – 18+-Regeln sind gesperrt, bis die Besitzerin ihn aufhebt.';
     elseif (!$r18 && !rz_may_sfw($me)) $deny = 'Dafür fehlt das Recht „📜 Regeln“ (rules.manage).';
     // Der Editor ist selbst das Raster (Formular = grid2): so liegen die Karten direkt im Raster – sz-m = 2 nebeneinander
@@ -373,7 +373,7 @@ function rz_sub_view(string $a, string $d, string $b, ?array $me): void {
     else {
         $set = rz_set($d, $b);
         echo '<div class="panel sz-xl" id="fassungen"><p class="muted small">' . ($set['version'] ? 'Aktiv: Fassung ' . $set['version'] . '. ' : '') . 'Eine alte Fassung zurückholen kopiert sie als neue Fassung – nichts geht verloren.</p>'
-            . rz_versions_html($d, $b, $set['items'], rz_form_head('fassungen', $d, $b) . ($r18 && !(function_exists('sv_stepup_ok') && sv_stepup_ok($me)) ? sv_stepup_fields($me) : ''), 15) . '</div>';
+            . rz_versions_html($d, $b, $set['items'], rz_form_head('fassungen', $d, $b) . ($r18 ? rz_step_html($me) . ' ' : ''), 15) . '</div>';
     }
     echo $form ? '</form>' : '</div>';
 }

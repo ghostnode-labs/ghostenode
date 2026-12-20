@@ -4,7 +4,7 @@ require_once __DIR__ . '/_2fa.php';   // 🔐 2026-12-19: 2FA-Anmeldung statt sv
 /**
  * Tests für die 📜 Regel-Zentrale (inc/modules/regeln.php, inc/admin/regeln_tab.php, regeln.php, regeln18.php, tools/regeln.php,
  * siteapi „rules.get“ in inc/modules/botapi.php, Auftrag „regeln“ in server_tab.php + Agent): Migration + Recht, Fassungen/Vergleich/Zurückholen,
- * 18+ nur Besitzerin mit Passwort + 2FA (nie während Not-Aus), JSON-Prüfung der Grok-Texte, Schutzsatz per Code, Grenzprüfung (Mastodon 300,
+ * 18+ nur Besitzerin/RootAdmin mit 2FA-Anmeldung + 🔞 18+-Moderator, ohne erneute Abfrage (nie während Not-Aus), JSON-Prüfung der Grok-Texte, Schutzsatz per Code, Grenzprüfung (Mastodon 300,
  * Pixelfed 30 / 5–1000), Trennung: 18+ NIE an jugendfreie Ziele (Export, Bot, Seite, Auftrag), Regeltext nie im Auftrag, Stand je Ziel.
  *   php tools/tests/regeln_test.php                 (SQLite in einem Wegwerf-Ordner)
  *   php tools/ci/my.php tools/tests/regeln_test.php (MySQL/MariaDB-Testdatenbank)
@@ -529,7 +529,7 @@ t(throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' =
 $login($OWN);
 $M3 = 'JSON18-' . bin2hex(random_bytes(4));
 $j18 = $J(['dienst' => 'darkroom', 'bereich' => '18', 'de' => ['strip_inhalte' => 'Nur eigene Bilder ' . $M3], 'en' => ['strip_inhalte' => 'Own pictures ' . $M3], 'fr' => ['strip_kommentare' => 'Commentaires ' . $M3]]);
-t(throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $j18]), '/Passwort und 2FA/') && !isset($_SESSION['rzj_draft']), '18+-JSON: Besitzerin ohne Passwort + 2FA → abgelehnt');
+t(throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $j18]), '/ohne zweiten Faktor|Zwei-Faktor|neu anmelden/') && !isset($_SESSION['rzj_draft']), '18+-JSON: Besitzerin ohne 2FA-Anmeldung → abgelehnt');
 $stepup();
 t(throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $J(['de' => ['a18_alter' => 'x']])]), '/Unbekannte Schlüssel \(de\): a18_alter/') && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $J(['en' => ['schutz' => 'x']])]), '/Unbekannte Schlüssel/')
   && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $J(['xx' => ['strip_inhalte' => 'x']])]), '/unbekannte Sprache/') && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $J(['de' => ['strip_inhalte' => ['x']]])]), '/nur Text/')
@@ -537,8 +537,8 @@ t(throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' =
 $m = admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $j18]);
 $html = $view(['ansicht' => 'json', 'dienst' => 'darkroom', 'bereich' => '18']);
 t(str_contains($m, 'de: 0 neu, 1 geändert') && str_contains($html, 'Vorschau (nicht gespeichert)') && str_contains($html, $M3) && rz18_texts()['strip_inhalte'] !== 'Nur eigene Bilder ' . $M3, '18+-JSON: Vorschau nur für die Besitzerin, noch nicht gespeichert');
-unset($_SESSION['sv_stepup']);
-t(throws(fn() => admin_rz_post('rzj_save', ['dienst' => 'darkroom', 'bereich' => '18']), '/Passwort und 2FA/') && rz18_texts()['strip_inhalte'] !== 'Nur eigene Bilder ' . $M3, '18+-JSON speichern: ohne frische Bestätigung abgelehnt (Entwurf bleibt)');
+test_2fa_off();
+t(throws(fn() => admin_rz_post('rzj_save', ['dienst' => 'darkroom', 'bereich' => '18']), '/ohne zweiten Faktor|Zwei-Faktor|neu anmelden/') && rz18_texts()['strip_inhalte'] !== 'Nur eigene Bilder ' . $M3 && isset($_SESSION['rzj_draft']), '18+-JSON speichern: ohne 2FA-Anmeldung abgelehnt (Entwurf bleibt)');
 $stepup();
 $m = admin_rz_post('rzj_save', ['dienst' => 'darkroom', 'bereich' => '18']);
 t(str_contains($m, 'Gespeichert') && rz18_texts()['strip_inhalte'] === 'Nur eigene Bilder ' . $M3 && rz_tr_rows('darkroom', '18', 'en')['strip_inhalte']['inhalt'] === 'Own pictures ' . $M3 && rz_tr_rows('darkroom', '18', 'fr')['strip_kommentare']['inhalt'] === 'Commentaires ' . $M3
@@ -553,8 +553,8 @@ t(!str_contains($ex18, RZ_18_SCHUTZ) && !str_contains($ex18, 'Gilt immer'), '18+
 // 18+-Editor + Übersicht für die Besitzerin
 $html = $view(['ansicht' => 'editor', 'dienst' => 'darkroom', 'bereich' => '18']);
 t(str_contains($html, 'name="t[strip_inhalte]"') && !str_contains($html, 'name="r_titel') && str_contains($html, 'value="rz18_form"') && str_contains($html, 'name="back_q" value="ansicht=editor&amp;dienst=darkroom&amp;bereich=18"') && str_contains($html, 'class="panel sz-m rz-card"') && $noInline($html) && !str_contains($html, 'name="t[a18_alter]"'),
-  '18+-Editor: nur Text je fester Schlüssel dieses Satzes, Schritt (Passwort/2FA) an einer Stelle');
-t(substr_count($html, 'name="password"') <= 1, '18+-Editor: Passwort-Feld höchstens einmal je Formular');
+  '18+-Editor: nur Text je fester Schlüssel dieses Satzes');
+t(!str_contains($html, 'name="password"') && !str_contains($html, 'name="code"'), '18+-Editor: keine Passwort-/2FA-Abfrage (Zentrale ohne doppelte 2FA)');
 $m = admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => 'Editor ' . $M3]]);
 t(rz18_texts()['strip_inhalte'] === 'Editor ' . $M3 && str_contains($m, 'Gespeichert'), '18+-Editor speichert über rz18_form (Besitzerin, bestätigt)');
 $html = $view([]);
@@ -566,6 +566,24 @@ $h1 = $view([]); $h2 = $view(['ansicht' => 'json', 'dienst' => 'darkroom', 'bere
 t(throws(fn() => rz_json_export('darkroom', '18'), '/Not-Aus/') && throws(fn() => admin_rz_post('rzj_check', ['dienst' => 'darkroom', 'bereich' => '18', 'json' => $j18]), '/Not-Aus/') && str_contains($h1, 'Not-Aus ist an') && !str_contains($h1, 'id="rz-18-') && !str_contains($h1 . $h2 . $h3, $M3) && str_contains($h2, 'Not-Aus ist an') && str_contains($h3, 'Not-Aus ist an'),
   'Not-Aus: 18+-Teil gesperrt (Übersicht, JSON, Editor, Export, Prüfen)');
 set_setting('discord_nsfw_off', '');
+
+// ---------- 🔞 Anzeige wie rz18_guard: RootAdmin nur mit eigenem Verified 18+ (adult_mod_ok), Besitzerin immer
+require_once $root . '/inc/modules/age18acc.php'; acc_schema();
+$suOld = (string)@file_get_contents(SV_SUPERUSERS_FILE);
+$RA = auth_create('rzroot' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['admin.access', 'rules.manage']), 'RootAdmin-Test');
+file_put_contents(SV_SUPERUSERS_FILE, $suOld . "\n" . user_load($RA)['username'] . "\n");
+$login($RA); $stepup(); $me = current_user(true);
+$hO = $view([]); $hJ = $view(['ansicht' => 'json', 'dienst' => 'darkroom', 'bereich' => '18']); $hE = $view(['ansicht' => 'editor', 'dienst' => 'darkroom', 'bereich' => '18']);
+t(rz_is_owner($me) && !rz18_may_view($me) && !str_contains($hO . $hJ . $hE, $M3) && !str_contains($hO, 'id="rz18"') && !str_contains($hO, 'id="rz-18-') && !str_contains($hE, 'name="t[strip_inhalte]"') && str_contains($hJ, 'Verified 18+')
+  && throws(fn() => admin_rz_post('rz18_form', ['t' => ['strip_inhalte' => 'x']]), '/Verified 18\+/') && rz18_texts()['strip_inhalte'] === 'Editor ' . $M3,
+  'RootAdmin ohne eigenes Verified 18+: 🔞-Teil weder sichtbar noch bearbeitbar (wie rz18_guard)');
+acc18_apply($RA, 30, 'Persönlich bekannt (Test)', 'Besitzerin (Test)');
+$me = current_user(true);
+t(rz18_may_view($me) && str_contains($view(['ansicht' => 'editor', 'dienst' => 'darkroom', 'bereich' => '18']), 'name="t[strip_inhalte]"') && !str_contains($view([]), 'name="password"'),
+  '👑 RootAdmin mit 2FA-Anmeldung + eigenem Verified 18+: 🔞-Teil sichtbar, keine Passwort-/2FA-Abfrage');
+test_2fa_off(); $me = current_user(true);
+t(!rz18_may_view($me) && !str_contains($view([]), 'id="rz18"'), 'RootAdmin ohne 2FA-Anmeldung: kein 🔞-Teil');
+file_put_contents(SV_SUPERUSERS_FILE, $suOld);
 
 // ---------- „Alle veralteten verteilen“
 $clear(); $login($ED);
@@ -581,10 +599,10 @@ foreach (RZ_ZIELE as $z => [, , , $dist]) if ($dist) rz_dist_put($z, rz_hash($z)
 t(str_contains(admin_rz_post('rz_dist_all', []), 'Alles aktuell') && !$reqs(), 'Alle verteilen: alles aktuell → nichts zu tun');
 $login($ED); $clear();
 rz_dist_put('mastodon', str_repeat('0', 64), 'ok');
-$login($OWN); unset($_SESSION['sv_stepup']);
+$login($OWN);   // Anmeldung nur mit Passwort (test_2fa_off in $login)
 $m = admin_rz_post('rz_dist_all', []);
 $args = array_map(fn($x) => $x['arg'], $reqs());
-t($args === ['mastodon'] && !in_array('darkroom', $args, true), 'Alle verteilen: 18+-Ziele nur bei Besitzerin + Bestätigung, jugendfreie laufen auch ohne');
+t($args === ['mastodon'] && !in_array('darkroom', $args, true), 'Alle verteilen: 18+-Ziele nur mit 2FA-Anmeldung + 18+-Moderator, jugendfreie laufen auch ohne');
 $clear();
 } finally {
     if (getenv('KEEP_TMP')) echo "tmp: $tmp\n"; else rmrf($tmp);

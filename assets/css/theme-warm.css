@@ -335,6 +335,8 @@
 :root[data-site-theme="warm"] .as-rate button[aria-pressed="true"] { background: rgba(106,155,204,0.16); }
 :root[data-site-theme="warm"] .as-form label { color: #141413; }
 :root[data-site-theme="warm"] .as-toast { background: #faf9f5; }
+/* ---- auszeit18.php ---- */
+:root[data-site-theme="warm"] .az18-msg { border-left: 3px solid #e5736a; background: rgba(229,115,106,0.08); }
 /* ---- avatarbasen.css ---- */
 :root[data-site-theme="warm"] .ab-img { background: rgba(176,174,165,0.12); }
 :root[data-site-theme="warm"] .ab-lists a:hover, :root[data-site-theme="warm"] .ab-lists a:focus-visible { background: rgba(176,174,165,0.15); }
