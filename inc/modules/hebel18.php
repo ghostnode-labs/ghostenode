@@ -19,7 +19,10 @@
  *                                                      Rolle „verified18“ (GhostChat-🔞-Räume über den Abgleich), 18+-Hilfeblöcke
  *   nx_nsfw_allowed()    inc/modules/nexusacct.php  → App-Endpunkte (nexusacct, Toy-Relay, Nexus Web, Clubs, Partner-Abfragen)
  *   g18_gate_base()      inc/modules/ghost18.php    → Ghost18 (eigener Grund „team“)
- * Umschalten: nur Besitzerin und RootAdmin (serverseitig), Protokoll mit alt → neu; Stufe 3 nur mit Bestätigungshaken. Gespeichert in der
+ *   nsfw_visible()       inc/core/auth.php          → NSFW-Links in Link-Hubs/Suche (Stufe 1: nur Team, sonst wie bisher)
+ * Warnseite (Stufe 3): g18.php, regeln18.php, nsfw.php (Gäste + Ungeprüfte), daten18.php, strip.php, chat18.php (nur Gäste).
+ * Umschalten: nur Besitzerin und RootAdmin (serverseitig, eigene 2FA-Anmeldung, eigenes Verified 18+), Protokoll mit alt → neu; Stufe 3 nur mit
+ * Bestätigungshaken; danach ist die Aufgabe „roles“ (Rolle „Verified 18+“) sofort fällig. Gespeichert in der
  * Einstellung „adult_stage“ (additiv, SQLite + MySQL, fehlend = 2). Karte: inc/admin/hebel18_card.php.
  */
 
@@ -30,7 +33,7 @@ const HB18_WARN = 3;
 const HB18_CONFIRM3 = 'Verstanden: Gäste sehen nur eine Warnseite, keine 18+-Inhalte';
 /** Anzeige: Stufe => [Symbol, Name, Erklärung] */
 const HB18_STAGES = [
-    1 => ['🔒', 'Nur noch Team', '18+ nur für Team (Besitzerin, RootAdmin, Konten mit Zentrale-/Moderations-Recht) – und nur mit bestandenem 18+-Tor. Alle anderen merken nichts davon.'],
+    1 => ['🔒', 'Nur noch Team', '18+ nur für Team (Besitzerin, RootAdmin, Konten mit Zentrale-/Moderations-Recht) – und nur mit bestandenem 18+-Tor. Alle anderen bekommen kein 18+ (auch nicht mit Verified 18+).'],
     2 => ['🔞', '18+ verifiziert', 'Standard: 18+ für alle, die das 18+-Tor bestehen (Verified 18+, NSFW an, kein Not-Aus).'],
     3 => ['🚪', 'Offen mit Warnung', 'Gäste sehen an 18+-Adressen eine Warnseite mit Registrierung + Altersprüfung – keine Inhalte (Jugendschutz).'],
 ];
@@ -174,6 +177,10 @@ function hb18_set(?array $me, int $stage, bool $confirm3): string {
         $log('18+-Sperre ändern abgelehnt', 'Stufe ' . $stage . ' – nicht Besitzerin/RootAdmin', 'warn');
         throw new InvalidArgumentException('Die 18+-Sperre schalten nur die Besitzerin und RootAdmins (mit eigenem Verified 18+).');
     }
+    if (!function_exists('twofa_admin_ok') || !twofa_admin_ok($me)) {   // wie alle 18+-Verwaltungsaktionen (adult_stepup_require): Konto mit 2FA + diese Anmeldung mit 2FA
+        $log('18+-Sperre ändern abgelehnt', 'Stufe ' . $stage . ' – Anmeldung ohne 2FA', 'warn');
+        throw new InvalidArgumentException(function_exists('twofa_admin_reason') ? twofa_admin_reason($me) : 'Bitte mit Zwei-Faktor anmelden.');
+    }
     if (!isset(HB18_STAGES[$stage])) throw new InvalidArgumentException('Unbekannte Stufe.');
     if ($stage === HB18_WARN && !$confirm3) {
         $log('18+-Sperre ändern abgelehnt', 'Stufe 3 ohne Bestätigung', 'warn');
@@ -182,6 +189,8 @@ function hb18_set(?array $me, int $stage, bool $confirm3): string {
     $old = hb18_stage();
     if ($old === $stage && trim(setting(HB18_KEY, '')) === (string)$stage) return 'Die Sperre steht schon auf „' . hb18_label($stage) . '“.';
     set_setting(HB18_KEY, (string)$stage);
+    // Rolle „Verified 18+“ (Anzeige, gibt nie Zugang) zeitnah angleichen: Aufgabe „roles“ beim nächsten Lauf fällig machen (Zugang selbst prüft jedes Tor sofort live)
+    try { set_setting('task_roles_last', '0'); } catch (Throwable $e) { /* Abgleich läuft spätestens zur normalen Zeit */ }
     $log('18+-Sperre geändert', 'Stufe ' . $old . ' → ' . $stage . ' (' . HB18_STAGES[$old][1] . ' → ' . HB18_STAGES[$stage][1] . ')', 'info');
-    return 'Die 18+-Sperre steht jetzt auf „' . hb18_label($stage) . '“.' . ($stage === HB18_TEAM ? ' Alle außer dem Team verlieren den Zugang sofort; die Rolle „Verified 18+“ folgt beim nächsten Abgleich.' : '');
+    return 'Die 18+-Sperre steht jetzt auf „' . hb18_label($stage) . '“.' . ($stage === HB18_TEAM ? ' Alle außer dem Team verlieren den Zugang sofort; die Rolle „Verified 18+“ folgt beim nächsten Abgleich (wenige Minuten).' : '');
 }

@@ -15,7 +15,7 @@ auth_require_setup();
 require_once __DIR__ . '/inc/modules/chat18.php';
 
 $me = current_user();
-if (!$me) { header('Location: admin.php?next=chat18.php'); exit; }
+if (!$me) { require_once __DIR__ . '/inc/modules/hebel18.php'; hb18_warn_exit($me, 'chat18.php'); header('Location: admin.php?next=chat18.php'); exit; }   // 🔞 Stufe 3: Gäste bekommen die Warnseite (kein Inhalt)
 header('X-Robots-Tag: noindex, nofollow, noarchive');
 header('Cache-Control: no-store');
 header('Referrer-Policy: same-origin');

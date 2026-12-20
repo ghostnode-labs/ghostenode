@@ -635,7 +635,21 @@ function is_nsfw_link(array $link, string $category = ''): bool {
 
 /** Wird der Link angezeigt? Wer "nsfw.view" hat, sieht immer alles (mit 18+-Markierung). */
 function nsfw_visible(array $link, string $category = ''): bool {
-    return site_settings()['show_nsfw'] || can('nsfw.view') || can('links.edit') || !is_nsfw_link($link, $category);
+    if (!is_nsfw_link($link, $category)) return true;
+    if (!nsfw_links_lever_ok()) return false;   // 🔞 18+-Sperre Stufe 1 „Nur noch Team“: NSFW-Links nur fürs Team (sonst wie bisher)
+    return site_settings()['show_nsfw'] || can('nsfw.view') || can('links.edit');
+}
+/** 🔞 18+-Sperre (inc/modules/hebel18.php): Stufe 1 → nur Team (je Anfrage einmal geprüft); Stufe 2/3 → wie bisher. Fehler → nein (fail closed). */
+function nsfw_links_lever_ok(): bool {
+    static $memo = [];
+    try {
+        require_once __DIR__ . '/../modules/hebel18.php';
+        if (hb18_stage() !== HB18_TEAM) return true;
+        $u = current_user();
+        if (!$u || empty($u['id'])) return false;
+        $k = (int)$u['id'] . (empty($u['preview']) ? '' : ':p');
+        return $memo[$k] ??= hb18_team_uid((int)$u['id'], $u);
+    } catch (Throwable $e) { return false; }
 }
 
 /** Kleine Leiste "Angemeldet als … / Login" für die Seiten */

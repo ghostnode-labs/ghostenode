@@ -10,6 +10,7 @@ Minors are never involved: every 18+ path requires website "Verified 18+" (never
 - **Stage 2 „🔞 18+ verifiziert“:** today's behaviour, default.
 - **Stage 3 „🚪 Offen mit Warnung“:** opens **no** 18+ content (JMStV: closed user group + real age check). Guests and logged-in people without Verified 18+ who open a direct 18+ address (`g18.php`, `regeln18.php`, `daten18.php`, `nsfw.php`) get a warning page instead of redirect/notice: no title, image, preview or echo of the request, `noindex`, `no-store`, 403; buttons register + check age / sign in / back (logged in: check age in „Mein Bereich“). Panic always wins: no warning page while the panic switch is on.
 - **Switching:** owner and RootAdmin (own 2FA session, own Verified 18+) only, server-side; stage 3 needs the confirmation tick; every change and every refusal in the 18+ log (`Stufe 2 → 3`), never in the general audit. Tests: `tools/tests/hebel18_test.php` (SQLite + MySQL, incl. HTTP checks against the real pages).
+- **Review (Opus, 2026-12-20):** switching also needs the own 2FA login (`twofa_admin_ok`, like every 18+ admin action) and makes the `roles` task due at once (role „Verified 18+“ follows within minutes; 🔞 rooms/Darkroom/bot check live anyway); stage 1 also hides NSFW links in link hubs/search (`nsfw_visible`) for non-team; stage 3 warning page also for guests on `strip.php` and `chat18.php`.
 
 ### Unreleased – 🔞 GhostBot on Telegram: 18+ groups only by invitation through the website (owner, 2026-12-20)
 
