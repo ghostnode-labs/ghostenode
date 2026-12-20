@@ -22,13 +22,13 @@ if (isset($_GET['go'])) {
     header('Location: ' . acc_discord_start($go, $next));
     exit;
 }
-if (isset($_GET['error'])) $back(is_logged_in() ? 'admin.php?tab=account' : 'admin.php', 'Discord-Anmeldung abgebrochen.');
+if (isset($_GET['error'])) $back(is_logged_in() ? 'admin.php?tab=account&k=verknuepfungen' : 'admin.php', 'Discord-Anmeldung abgebrochen.');
 
 try {
     [$me, $intent, $next] = acc_discord_finish((string)($_GET['code'] ?? ''), (string)($_GET['state'] ?? ''));
 } catch (Throwable $e) {
     auth_register_fail();
-    $back(is_logged_in() ? 'admin.php?tab=account' : 'admin.php', $e->getMessage());
+    $back(is_logged_in() ? 'admin.php?tab=account&k=verknuepfungen' : 'admin.php', $e->getMessage());
 }
 
 $cur = current_user();
@@ -57,5 +57,5 @@ try {
     header('Location: ' . ($next !== '' ? $next : (can('admin.access') ? 'admin.php' : 'dashboard.php')));
     exit;
 } catch (Throwable $e) {
-    $back($cur ? 'admin.php?tab=account' : 'admin.php', $e->getMessage());
+    $back($cur ? 'admin.php?tab=account&k=verknuepfungen' : 'admin.php', $e->getMessage());
 }

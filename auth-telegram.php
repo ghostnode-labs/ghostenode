@@ -43,9 +43,9 @@ if (!preg_match('/^[a-f0-9]{32}$/', $s)) $s = '';
 
 $data = null;
 if ($method === 'POST') {
-    if (!same_origin_request()) { http_response_code(403); $back(is_logged_in() ? 'admin.php?tab=account' : 'admin.php', 'Anfrage abgelehnt (abgelaufenes Formular) – bitte noch einmal versuchen.'); }
+    if (!same_origin_request()) { http_response_code(403); $back(is_logged_in() ? 'admin.php?tab=account&k=verknuepfungen' : 'admin.php', 'Anfrage abgelehnt (abgelaufenes Formular) – bitte noch einmal versuchen.'); }
     $data = tgl_decode_result((string)($_POST['r'] ?? ''));
-    if ($data === null) { tgl_take_state($s); auth_register_fail(); $back(is_logged_in() ? 'admin.php?tab=account' : 'admin.php', 'Telegram-Anmeldung abgebrochen.'); }
+    if ($data === null) { tgl_take_state($s); auth_register_fail(); $back(is_logged_in() ? 'admin.php?tab=account&k=verknuepfungen' : 'admin.php', 'Telegram-Anmeldung abgebrochen.'); }
 } elseif (isset($_GET['hash'])) {   // Antwort als Parameter (wie beim Widget mit data-auth-url)
     $data = [];
     foreach ($_GET as $k => $v) if ($k !== 's') $data[(string)$k] = is_string($v) ? $v : '';
@@ -53,7 +53,7 @@ if ($method === 'POST') {
 
 if ($data !== null) {
     $state = tgl_take_state($s);
-    if (!$state) { auth_register_fail(); $back(is_logged_in() ? 'admin.php?tab=account' : 'admin.php', 'Die Anmeldung ist abgelaufen – bitte noch einmal versuchen.'); }
+    if (!$state) { auth_register_fail(); $back(is_logged_in() ? 'admin.php?tab=account&k=verknuepfungen' : 'admin.php', 'Die Anmeldung ist abgelaufen – bitte noch einmal versuchen.'); }
     [$to, $msg, $err] = tgl_finish($state, $data);
     $back($to, $msg, $err);
 }

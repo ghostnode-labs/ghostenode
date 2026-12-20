@@ -13,8 +13,8 @@ if (!function_exists('ac_checks')) {
             $ok = $pwAge === null || ($max ? $pwAge < $max : $pwAge < 365);
             $out[] = [$ok, '🔑', $pwAge === null ? 'Passwort gesetzt' : ($ok ? 'Passwort ist ' . $pwAge . ' Tage alt' : 'Passwort ist ' . $pwAge . ' Tage alt – erneuern'), 'admin.php?tab=account', 20];
         } else $out[] = [false, '🔑', 'Noch kein Passwort (nur Discord-Anmeldung) – Passwort setzen', 'admin.php?tab=account', 20];
-        $out[] = [$sessions <= 3, '💻', $sessions . ' angemeldete' . ($sessions === 1 ? 's Gerät' : ' Geräte') . ($sessions > 3 ? ' – alte abmelden?' : ''), 'admin.php?tab=account', 15];
-        $out[] = [!empty($u['discord_id']), '💬', !empty($u['discord_id']) ? 'Discord verknüpft (' . (string)($u['discord_name'] ?? '') . ')' : 'Discord verknüpfen (Anmeldung ohne Passwort möglich)', 'admin.php?tab=account', 10];
+        $out[] = [$sessions <= 3, '💻', $sessions . ' angemeldete' . ($sessions === 1 ? 's Gerät' : ' Geräte') . ($sessions > 3 ? ' – alte abmelden?' : ''), 'admin.php?tab=account&k=geraete', 15];
+        $out[] = [!empty($u['discord_id']), '💬', !empty($u['discord_id']) ? 'Discord verknüpft (' . (string)($u['discord_name'] ?? '') . ')' : 'Discord verknüpfen (Anmeldung ohne Passwort möglich)', 'admin.php?tab=account&k=verknuepfungen', 10];
         $out[] = [trim((string)($u['display_name'] ?? '')) !== '', '🪪', trim((string)($u['display_name'] ?? '')) !== '' ? 'Anzeigename gesetzt' : 'Anzeigename festlegen', 'admin.php?tab=account', 10];
         $out[] = [empty($u['expires_at']) || strtotime((string)$u['expires_at']) > $now + 14 * 86400, '⏳', empty($u['expires_at']) ? 'Konto läuft nicht ab' : 'Konto läuft ab am ' . date('d.m.Y', strtotime((string)$u['expires_at'])), 'admin.php?tab=account', 10];
         return $out;

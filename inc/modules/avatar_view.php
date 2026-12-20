@@ -50,7 +50,7 @@ function av_me_view(array $me): void {
         : '<a class="btn" href="furhub.php?tab=avatar">Im Furry Hub zeichnen</a>') . '</div>';
     echo '<div class="av-src"><span>💬 Discord</span>' . ($src['discord']
         ? $form('av_source') . '<input type="hidden" name="src" value="discord"><button class="btn"' . $dis . '>Übernehmen</button></form>'
-        : '<a class="btn" href="admin.php?tab=account">Discord verbinden</a>') . '</div>';
+        : '<a class="btn" href="admin.php?tab=account&amp;k=verknuepfungen#dlink">Discord verbinden</a>') . '</div>';
     echo '<div class="av-src"><span>🟦 VRChat</span>' . ($src['vrchat']
         ? $form('av_source') . '<input type="hidden" name="src" value="vrchat"><button class="btn"' . $dis . '>Übernehmen</button></form>'
         : '<a class="btn" href="nexus.php">VRChat verbinden</a>') . '</div>';

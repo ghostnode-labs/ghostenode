@@ -62,6 +62,11 @@ t($okl, 'jeder alte Anker (#dlink, #tglink, #uhr, #mailcow, #privacy, #support, 
 t(kp_pick(['a', 'b'], 'b') === 'b' && kp_pick(['a', 'b'], 'x') === 'a' && kp_pick(['a', 'b'], 'b', 'a') === 'a' && kp_pick(['a'], 'b', 'zz') === 'a' && kp_pick([], 'a') === '', 'kp_pick: gültig, unbekannt → erste, erzwungen, nie ein ungültiger Wert');
 kp_ctx('account', 'profil'); t(kp_back() === '<input type="hidden" name="back_q" value="k=profil">' && (bool)preg_match('/^[a-z0-9&=_.-]{1,120}$/i', 'k=profil'), 'kp_back: Rücksprung-Feld passt zur Prüfung in admin.php');
 t(str_contains($adm_src, "'&' . \$_POST['back_q']"), 'admin.php: back_q-Rücksprung vorhanden');
+$src = fn(string $f) => (string)file_get_contents($root . '/' . $f);
+t(substr_count($src('auth-discord.php'), "'admin.php?tab=account&k=verknuepfungen'") === 4 && !str_contains($src('auth-discord.php'), "'admin.php?tab=account'") && substr_count($src('auth-telegram.php'), "'admin.php?tab=account&k=verknuepfungen'") === 3 && !str_contains($src('auth-telegram.php'), "'admin.php?tab=account'"),
+  'Discord/Telegram verknüpfen: Erfolg und Fehler (angemeldet) landen auf „Verknüpfungen“ (nur lokale Adressen)');
+t(str_contains($src('widgets/accountcheck/widget.php'), "'admin.php?tab=account&k=geraete', 15]") && str_contains($src('widgets/accountcheck/widget.php'), "'admin.php?tab=account&k=verknuepfungen', 10]") && str_contains($src('inc/modules/avatar_view.php'), 'admin.php?tab=account&amp;k=verknuepfungen#dlink'),
+  'Links mit klarem Ziel (Konto-Check: Geräte, Discord; Avatar: Discord verbinden) zeigen direkt auf die Unterseite');
 
 // ---------- HTTP ----------
 $sdb = site_db();
