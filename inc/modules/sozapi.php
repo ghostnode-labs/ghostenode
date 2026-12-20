@@ -281,13 +281,18 @@ function sozapi_user_snapshot(int $uid): array {
     }
     return ['u' => $u, 'active' => $active, 'banned' => $banned, 'tfa' => $tfa, 'perms' => $perms];
 }
-/** Stufe wie die Mastodon-Rollen der Webseite (inc/modules/mstdn.php): owner | admin | moderator | '' – nie ohne 2FA, nie ohne social.access */
+/**
+ * Stufe wie die Mastodon-Rollen der Webseite (inc/modules/mstdn.php): owner | admin | moderator | '' – nie ohne 2FA, nie ohne social.access.
+ * RootAdmin (Server-Liste, roles_is_superuser) = „admin“ (HAUPTREGEL RootAdmin: keine Limits; Schutz bleibt der Login mit 2FA).
+ */
 function sozapi_level(array $s): string {
     if (!$s['u'] || !$s['active'] || !$s['tfa'] || !in_array('social.access', $s['perms'], true)) return '';
     try {
         require_once __DIR__ . '/mstdn.php';
-        $o = auth_account();
-        return mstdn_level($s['u'], $o ? (int)$o['id'] : null);
+        $oid = auth_owner_id();
+        $lv = mstdn_level($s['u'], $oid > 0 ? $oid : null);
+        if ($lv === 'owner' || mstdn_age_status((int)$s['u']['id']) === 'minor') return $lv;
+        return roles_is_superuser($s['u']) ? 'admin' : $lv;
     } catch (Throwable $e) { return ''; }
 }
 function sozapi_clean_text(string $s, int $max): string {
@@ -297,6 +302,9 @@ function sozapi_user_get(int $uid): array {
     $s = sozapi_user_snapshot($uid);
     $u = $s['u'];
     if (!$u) return ['found' => false, 'deleted' => true, 'active' => false, 'banned' => false];
+    // Datensparsamkeit: Konten, die mit GhostSocials nichts zu tun haben (kein social.access, nie abgeglichen), nur als „vorhanden, kein Zugang“ –
+    // ohne Name, Anzeige, Rollen, Sprache, 2FA-Stand (kein Auslesen aller Webseiten-Konten über das gemeinsame Geheimnis)
+    if (!sozapi_relevant($uid)) return ['found' => true, 'deleted' => false, 'active' => $s['active'], 'banned' => $s['banned'], 'perms' => []];
     $roles = [];
     foreach (array_slice(roles_public_badges((array)$u['roles']), 0, 10) as $r) $roles[] = sozapi_clean_text((string)$r['name'], 40);
     $loc = user_pref($uid, 'lang', 'de');
@@ -565,11 +573,12 @@ function sozapi_reconcile(int $limit = 100, ?int $now = null): int {
     $ids = $st->fetchAll(PDO::FETCH_COLUMN);
     foreach ($ids as $id) {
         $id = (int)$id;
-        $c = sozapi_components($id);
         $fs = $db->prepare('SELECT fp FROM sozapi_fp WHERE uid = ?'); $fs->execute([$id]); $old = $fs->fetchColumn(); $fs->closeCursor();
+        if ($old === false && !in_array('social.access', roles_user_permissions($id), true)) continue;   // unbeteiligtes Konto: nichts laden
+        $c = sozapi_components($id);
         $fp = sozapi_json($c ?? []);
         if ($old === false) {
-            if ($c && in_array('social.access', roles_user_permissions($id), true)) $db->prepare('INSERT OR IGNORE INTO sozapi_fp (uid, fp, ts) VALUES (?, ?, ?)')->execute([$id, $fp, $now]);
+            if ($c) $db->prepare('INSERT OR IGNORE INTO sozapi_fp (uid, fp, ts) VALUES (?, ?, ?)')->execute([$id, $fp, $now]);
             continue;
         }
         if ((string)$old === $fp) continue;

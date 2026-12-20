@@ -234,6 +234,12 @@ t($UG($ADM)['j']['level'] === 'admin' || $UG($ADM)['j']['level'] === '', 'Konto 
 $b = $UG($BAN)['j']; t(($b['found'] ?? false) && $b['banned'] === true && $b['active'] === false && $b['perms'] === [] && $b['level'] === '', 'gebanntes Konto: banned, nicht aktiv, keine Rechte');
 $b = $UG($INA)['j']; t($b['active'] === false && $b['perms'] === [], 'deaktiviertes Konto: nicht aktiv, keine Rechte');
 $b = $UG($EXP)['j']; t($b['active'] === false && $b['perms'] === [], 'abgelaufenes Konto: nicht aktiv, keine Rechte');
+$nj = $UG($NA)['j'];
+t(array_keys($nj) === ['t', 'n', 'ts', 'act', 'ok', 'found', 'deleted', 'active', 'banned', 'perms'] && $nj['found'] === true && $nj['perms'] === [], 'user.get: Konto ohne Bezug zu GhostSocials → nur „vorhanden, kein Zugang“ (kein Name, keine Rollen, kein 2FA-Stand)');
+$RU = auth_create('szr' . $sfx, $PW, $R_USER, 'RootAdmin'); totp_enable($RU, $TOTP); file_put_contents(SV_SUPERUSERS_FILE, 'szr' . $sfx . "\n");
+t($UG($RU)['j']['level'] === 'admin' && $GATE($RU, 'admin')['ok'] === true, 'RootAdmin (Server-Liste) mit 2FA: Stufe admin, Tor admin offen (HAUPTREGEL)');
+$db->prepare("UPDATE users SET totp_secret = '' WHERE id = ?")->execute([$RU]); t($UG($RU)['j']['level'] === '' && $GATE($RU, 'admin')['reason'] === 'twofa', 'RootAdmin ohne 2FA: keine Stufe, Tor admin zu');
+file_put_contents(SV_SUPERUSERS_FILE, '');
 $b = $UG(987654321)['j']; t($b['found'] === false && $b['deleted'] === true && $b['active'] === false && !isset($b['username']) && !isset($b['perms']), 'gelöschtes/unbekanntes Konto: found false, deleted true, sonst nichts');
 $b = $call('user.get', ['sub' => '0'])['j']; t(($b['error'] ?? '') === 'bad_sub', 'sub 0 → bad_sub');
 foreach (['abc', '1; DROP', '-5', '01', '12345678901', 5] as $bs) { $b = $call('user.get', ['sub' => $bs])['j']; if (($b['error'] ?? '') !== 'bad_sub') { t(false, 'sub „' . $bs . '“ muss bad_sub sein'); break; } }
