@@ -48,7 +48,9 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
 .lz-card a { color: var(--accent-cyan); text-decoration: underline; text-underline-offset: 3px; }
 .lz-link { display: inline-flex; align-items: center; min-height: 44px; }
 .lz-card details { margin-top: 8px; font-size: .875rem; }
-.lz-card summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.lz-card summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 6px; }
+.lz-card summary::before { content: "▸"; }
+.lz-card details[open] > summary::before { content: "▾"; }
 .lz-empty { color: var(--text-muted, #8696ab); }
 @media (max-width: 1100px) { .lz-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .lz-grid { grid-template-columns: minmax(0, 1fr); } .lz-grid .sz-m { grid-column: 1 / -1; } }
@@ -80,7 +82,7 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
             $hay = mb_strtolower(lz_public_text($e) . ' ' . ($e['where'] ?? ''));
             $note = trim((string)($e['note'] ?? ''));
             $lnote = trim((string)($e['licence_note'] ?? '')); ?>
-        <section class="sz-m lz-card" data-kind="<?= e($k) ?>" data-hay="<?= e($hay) ?>">
+        <section class="<?= count($list) === 1 ? 'sz-xl' : 'sz-m' ?> lz-card" data-kind="<?= e($k) ?>" data-hay="<?= e($hay) ?>">
             <h3 translate="no"><?= e((string)$e['name']) ?></h3>
             <span class="lz-badge" translate="no"><?= e((string)($e['licence'] ?? '')) ?></span>
             <p class="lz-meta"><?php
