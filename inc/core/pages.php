@@ -75,6 +75,7 @@ const PAGE_DEFAULTS = [
     'impressum.php'        => ['Impressum', '⚖', 'Anbieterkennzeichnung (§ 5 DDG, § 18 MStV) für die Webseite, die internen Dienste und die Auftritte auf anderen Plattformen', 'System', 'public'],
     'ghostbot.php'         => ['GhostBot', '🤖', 'GhostBot auf Discord, GhostChat (Matrix) und Telegram: was er kann, wie du ihn einlädst und wo er arbeitet', 'Community', 'public'],
     'transparenz.php'       => ['Transparenz', '🔎', 'Dienste, Open Source und US-Anbieter', 'System', 'public'],
+    'lizenzen.php'          => ['Quellen & Lizenzen', '📜', 'Was wir von anderen übernehmen: Code, Bibliotheken, Daten und Programme mit Herkunft und Lizenz', 'System', 'public'],
     'infrastruktur.php'    => ['Infrastruktur', '🏗', 'Wo GhostNode läuft: eigene Server in Deutschland, Speicher bei Hetzner, US-Dienste nur freiwillig', 'System', 'public'],
 ];
 

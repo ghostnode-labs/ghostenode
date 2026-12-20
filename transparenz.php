@@ -74,6 +74,7 @@ $services = [
             <?php endforeach; ?>
             <div class="tr-links">
                 <a href="infrastruktur.php">Unsere Infrastruktur</a>
+                <a href="lizenzen.php">Quellen &amp; Lizenzen</a>
                 <a href="datenschutz.php">Datenschutzerklärung</a>
             </div>
         </section>

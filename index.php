@@ -204,7 +204,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
 
 </main>
 <footer class="ld-foot">
-    <nav aria-label="Rechtliches und Regeln"><a href="impressum.php">Impressum</a> · <a href="datenschutz.php">Datenschutz</a> · <a href="moderation.php">Moderation &amp; Regeln</a> · <a href="infrastruktur.php">Infrastruktur</a> · <a href="changelog.php">Neuigkeiten</a></nav>
+    <nav aria-label="Rechtliches und Regeln"><a href="impressum.php">Impressum</a> · <a href="datenschutz.php">Datenschutz</a> · <a href="moderation.php">Moderation &amp; Regeln</a> · <a href="infrastruktur.php">Infrastruktur</a> · <a href="lizenzen.php">Quellen &amp; Lizenzen</a> · <a href="changelog.php">Neuigkeiten</a></nav>
     <span>◈ <?php echo e($title); ?> · <?php echo date('Y'); ?></span>
 </footer>
 <?php echo site_i18n_tags(); ?>

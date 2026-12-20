@@ -25,7 +25,7 @@ t(!$dup, 'Wörterbuch: keine doppelten deutschen Texte ' . implode(' | ', array_
 t(!$hash, 'Wörterbuch: gleiche Anzahl „#“ in allen Sprachen ' . implode(' ', array_slice($hash, 0, 3)));
 t(str_contains((string)file_get_contents($root . '/assets/js/site-dict.js'), '"Verifizierter Creator"'), 'site-dict.js ist aktuell gebaut (php tools/i18n-build.php)');
 // Durchsicht der wichtigsten Seiten in einem eigenen Prozess (eigene Wegwerf-Daten)
-$pages = 'index.php,downloads.php,calendar.php,countdown.php,furhub.php,wiki.php,creator.php,market.php,poster.php,events.php,feedback.php,hilfe.php,tutorials.php,medien.php,changelog.php,Roadmap.php,status.php,transparenz.php,regeln.php,gamehub.php,search.php';
+$pages = 'index.php,downloads.php,calendar.php,countdown.php,furhub.php,wiki.php,creator.php,market.php,poster.php,events.php,feedback.php,hilfe.php,tutorials.php,medien.php,changelog.php,Roadmap.php,status.php,transparenz.php,lizenzen.php,regeln.php,gamehub.php,search.php';
 $wrap = $GLOBALS['__db_cfg'] ?? null;
 $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/a11y_scan.php') . ' --strict --pages=' . $pages;
 $out = []; exec($cmd . ' 2>&1', $out, $code);
