@@ -84,7 +84,8 @@ function dbg_flags(array $actor): array {
         ['Not-Aus (18+ aus)', dbg_panic() ? 'an' : 'aus'],
         ['Registrierung (wirksam)', (function_exists('acc_reg_mode') ? acc_reg_mode() : '?') . ($auto ? ' – automatisch, weil Gäste Dienste nutzen dürfen: ' . implode(', ', $auto) : '')],
         ['Registrierung (Einstellung)', function_exists('acc_reg_mode_set') ? acc_reg_mode_set() : '?'],
-        ['18+ für Gast (Debug)', roles_guest_adult_debug_on() ? 'an (nur Vorschau, bis ' . date('H:i', roles_guest_adult_debug_until()) . ')' : 'aus'],
+        ['18+ für Gast (Debug)', dbg_panic() ? 'aus (Not-Aus)' : (roles_guest_adult_debug_on() ? 'an (nur Vorschau, bis ' . date('H:i', roles_guest_adult_debug_until()) . ')' : 'aus')],
+        ['Debug-Leiste (diese Sitzung)', dbg_panel_on() ? 'an' : 'aus'],
     ];
 }
 /** 🔍 „Warum erlaubt/verboten?“ für Recht $perm und Konto $u → Text (welche Rolle/Regel/Tor entschied) */
@@ -100,15 +101,24 @@ function dbg_perm_explain(array $actor, array $u, string $perm): string {
     if (in_array($perm, ROLE_NSFW_PERMS, true)) $why[] = '🔞 zusätzlich Tor: Verified 18+, NSFW an, kein Not-Aus';
     return ($has ? 'erlaubt' : 'verboten') . ($why ? ' – ' . implode('; ', $why) : ' – keine Rolle gibt es');
 }
-/** 🐞 Leiste am Seitenende (debug.panel): Renderzeit, DB-Abfragen (MySQL), Rollen, Anzahl Rechte – keine Werte */
+/** 🐞 Leiste: nur mit debug.panel UND selbst eingeschaltet (Sitzung, Standard aus) */
+function dbg_panel_on(): bool { return !empty($_SESSION['dbg_panel_on']); }
+function dbg_panel_set(array $actor, bool $on): string {
+    if (!dbg_can($actor, 'debug.panel')) throw new RoleDenied('Dafür fehlt das Recht „Debug-Leiste“.');
+    if ($on) $_SESSION['dbg_panel_on'] = 1; else unset($_SESSION['dbg_panel_on']);
+    return $on ? 'Debug-Leiste an (bis zum Abmelden).' : 'Debug-Leiste aus.';
+}
+/** kleine eingeklappte Pille unten links (verdeckt keine anderen festen Leisten), aufklappbar: Renderzeit, DB-Abfragen (MySQL), Rollen, Anzahl Rechte – keine Werte */
 function dbg_panel_html(?array $u): string {
-    if (!dbg_can($u, 'debug.panel')) return '';
+    if (!dbg_can($u, 'debug.panel') || !dbg_panel_on()) return '';
     $ms = (int)round((microtime(true) - (float)($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true))) * 1000);
     $q = isset($GLOBALS['__dbg_q']) ? (string)(int)$GLOBALS['__dbg_q'] : '–';
     $roles = []; $hid = 0; foreach ((array)($u['role_ids'] ?? []) as $rid) { $r = role_row((int)$rid); if ($r) { if (preg_match('/18|nsfw|🔞|darkroom/i', (string)$r['name'])) $hid++; else $roles[] = $r['name']; } }
     if ($hid) $roles[] = '+' . $hid . ' weitere';   // nie 18+-Namen in der Leiste (Not-Aus/Jugendschutz)
-    return '<aside class="dbg-panel" role="region" aria-label="Debug" style="position:fixed;left:0;right:0;bottom:0;z-index:50;background:#0b121b;color:#e2e8f0;border-top:1px solid #3a4456;font:.75rem/1.4 system-ui,sans-serif;padding:6px 12px;max-height:30vh;overflow:auto">'
-        . '<b>🐞 Debug</b> · Seite ' . $ms . ' ms · DB-Abfragen ' . htmlspecialchars($q) . ' · Rollen: ' . htmlspecialchars(implode(', ', $roles) ?: '–') . ' · ' . count((array)($u['permissions'] ?? [])) . ' Rechte</aside>';
+    $st = 'background:#0b121b;color:#e2e8f0;border:1px solid #3a4456;border-radius:12px;font:.75rem/1.4 system-ui,sans-serif';
+    return '<details class="dbg-panel" style="position:fixed;left:8px;bottom:8px;z-index:40;max-width:min(92vw,420px);' . $st . '"><summary aria-label="Debug-Leiste öffnen" title="Debug" style="cursor:pointer;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;list-style:none">🐞</summary>'
+        . '<div style="padding:8px 12px;max-height:40vh;overflow:auto"><b>Debug</b> · Seite ' . $ms . ' ms · DB-Abfragen ' . htmlspecialchars($q) . ' · Rollen: ' . htmlspecialchars(implode(', ', $roles) ?: '–') . ' · ' . count((array)($u['permissions'] ?? [])) . ' Rechte'
+        . '<form method="POST" action="admin.php?tab=debug" style="margin-top:6px"><input type="hidden" name="action" value="dbg_panel"><input type="hidden" name="on" value="0"><button style="min-height:32px;cursor:pointer">🐞 Debug-Leiste aus</button></form></div></details>';
 }
 function dbg_inject(string $buf): string {
     try {
@@ -142,6 +152,8 @@ function roles_guest_adult_debug_set(array $actor, bool $on, bool $confirm = fal
 /**
  * Gilt NUR für die eigene Vorschau von Besitzerin/RootAdmin (selbst Verified 18+ – das 18+-Tor dort prüft weiter). Nicht angemeldete Gäste und alle
  * anderen: immer false. Die 18+-Tore (Verified 18+, NSFW an, Not-Aus) ändert der Schalter nicht; Not-Aus sperrt auch diesen Weg.
+ * NICHT ANGESCHLOSSEN: Es gibt keine „Ansicht als Gast“ und keine Ja/Nein-Zwischenseite in echten 18+-Zonen; die Funktionen sind nur vorbereitet.
+ * Wird sie je angeschlossen: das Ziel (dbg18_target) MUSS als lokaler Pfad geprüft werden (kein „//“, kein Schema, kein Host), sonst offener Weiterleiter.
  */
 function roles_guest_adult_debug_for(?array $viewer): bool {
     if ($viewer === null || empty($viewer['id']) || !roles_guest_adult_debug_on()) return false;
@@ -166,4 +178,14 @@ function roles_guest_adult_debug_interstitial(?array $viewer, string $target): s
     return '<main class="dbg-18" style="max-width:640px;margin:40px auto;padding:0 16px"><p role="note" style="border:1px solid #f3c262;border-radius:10px;padding:10px 12px">🐞 Debug-Vorschau – echte Gäste bekommen diese Frage nie, für sie bleibt 18+ gesperrt (Ja/Nein reicht nach JMStV nicht).</p>'
         . '<h1>Bist du schon 18?</h1><form method="POST" style="display:flex;gap:12px"><input type="hidden" name="dbg18_target" value="' . $h($target) . '">'
         . '<button name="dbg18" value="1" class="btn btn-gold" style="min-height:44px;min-width:120px">JA</button><button name="dbg18" value="0" class="btn" style="min-height:44px;min-width:120px">NEIN</button></form></main>';
+}
+
+/**
+ * 🔍 „Warum?“-Zeile für Fehlerseiten (403) und den Rollen-Editor: nur für Inhaber von debug.perm_explain, nie bei 18+-Rechten (keine Details zu 18+-Bereichen
+ * für Personen, die das 18+-Tor nicht bestehen – sie sehen dort gar nichts). → Text oder ''
+ */
+function dbg_why_line(?array $u, string $perm): string {
+    if (!dbg_can($u, 'debug.perm_explain') || !isset(PERMISSIONS[$perm])) return '';
+    if (in_array($perm, ROLE_NSFW_PERMS, true) || roles_guest_hard_stop($perm) && strpos($perm, 'debug.') !== 0) return '';
+    try { return 'Warum? Fehlendes Recht „' . (ROLE_PERM_TITLES[$perm] ?? $perm) . '“ (' . $perm . ') – ' . dbg_perm_explain($u, $u, $perm); } catch (Throwable $e) { return ''; }
 }

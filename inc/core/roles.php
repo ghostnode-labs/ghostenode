@@ -212,6 +212,20 @@ function roles_pseudo_members(string $key): array {
     try { return array_values(array_filter(array_map('strval', sv_superusers()))); } catch (Throwable $e) { return []; }
 }
 
+/**
+ * „Ansicht als Rolle“ für $r erlaubt? '' = ja, sonst der Grund. Wie bisher: eigene Rollen oder Rollen unter dem Rang (roles.manage). Zusätzlich mit
+ * debug.preview_any (ohne roles.manage): jede normale Rolle – nie Gast/Trenner/Farbrolle, nie Systemrollen oder Rollen mit nur-RootAdmin/Besitzerin-Rechten;
+ * die Vorschau zählt nie als RootAdmin/Besitzerin.
+ */
+function roles_preview_why(array $me, array $r): string {
+    $k = role_kind($r);
+    if ($k === 'gast') return '„Ansicht als Gast“ gibt es nicht – zum Prüfen bitte abmelden oder ein privates Fenster öffnen.';
+    if ($k === 'trenner' || $k === 'farbe') return 'Diese Rolle gibt keine Rechte.';
+    if (!empty($me['preview'])) return 'Schon in einer Vorschau.';
+    if (in_array((int)$r['id'], $me['role_ids'] ?? [], true) || roles_manage_why($me, $r) === '') return '';
+    if (dbg_preview_any_ok($me) && !(int)$r['is_system'] && !array_intersect(role_permissions((int)$r['id']), roles_restricted_grant_perms())) return '';
+    return 'Ansicht nur für eigene Rollen oder Rollen unter deinem Rang.';
+}
 /** Dienst-Rechte des Reiters „🔑 Zugang“ (nur existierende, nie 18+) → [Recht => [Titel, Erklärung]] */
 function roles_access_perms(): array {
     $o = [];

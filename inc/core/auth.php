@@ -565,7 +565,7 @@ function require_permission(string $permission): void {
         header('Location: admin.php?next=' . urlencode(basename($_SERVER['SCRIPT_NAME']) . (($_SERVER['QUERY_STRING'] ?? '') !== '' ? '?' . $_SERVER['QUERY_STRING'] : '')));
         exit;
     }
-    render_notice_page(403, '⛔', 'Kein Zugriff', 'Dafür fehlt deiner Rolle das Recht „' . (PERMISSIONS[$permission][0] ?? $permission) . '“.');
+    render_notice_page(403, '⛔', 'Kein Zugriff', 'Dafür fehlt deiner Rolle das Recht „' . (PERMISSIONS[$permission][0] ?? $permission) . '“.' . (function_exists('dbg_why_line') && ($w = dbg_why_line(current_user(), $permission)) !== '' ? ' ' . $w : ''));   // 🔍 debug.perm_explain: „Warum?“
 }
 
 /** Kompatibel zur Vorversion */
@@ -614,7 +614,7 @@ function guard_post(?string $permission = null): void {
     }
     if ($permission !== null && !can($permission)) {
         audit('Aktion verweigert', 'Fehlendes Recht: ' . $permission . ' auf ' . basename($_SERVER['SCRIPT_NAME']), 'warn');
-        render_notice_page(403, '⛔', 'Keine Berechtigung', 'Dafür fehlt deiner Rolle das Recht „' . (PERMISSIONS[$permission][0] ?? $permission) . '“.');
+        render_notice_page(403, '⛔', 'Keine Berechtigung', 'Dafür fehlt deiner Rolle das Recht „' . (PERMISSIONS[$permission][0] ?? $permission) . '“.' . (function_exists('dbg_why_line') && ($w = dbg_why_line(current_user(), $permission)) !== '' ? ' ' . $w : ''));
     }
     // 🔐 2FA-Hebel (inc/core/twofa.php): Rolle „heikel“/„login“ oder Recht auf der 2FA-Liste → nur mit 2FA-bewiesener Anmeldung
     if (($why = twofa_guard(current_user(), $permission, twofa_request_action())) !== '') {
