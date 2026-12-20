@@ -6,6 +6,7 @@ Rückgaben an murmur (authenticate): >= 0 = angenommen (user_id), -1 = abgelehnt
 nicht erreichbar ist), -2 = „weiß nicht“
 (murmur prüft selbst – nur für den Namen SuperUser: Notfall-Anmeldung, auch wenn die Webseite nicht erreichbar ist).
 """
+import hmac
 import logging
 import threading
 import time
@@ -16,6 +17,8 @@ from . import token as tk
 log = logging.getLogger('gnauth')
 
 SUPERUSER = 'SuperUser'
+TEL_NAME = 'GhostTelefon'     # Dienstkonto der Telefon-Brücke (server/telefon, ghostnode telefon) – nur mit eigenem Geheimnis, nur im Telefon-Kanal
+TEL_GROUP = 'gn_tel'
 UID_OFFSET_DEFAULT = 1000000
 
 # Rechte-Bits aus der Slice-Datei von mumble-server (MumbleServer.ice / Murmur.ice, „Permission…“-Konstanten)
@@ -62,13 +65,26 @@ def foreign_allowed(groups, policy):
     return policy != 'none' and 'gn_admin' in (groups or ())
 
 
-def root_acl():
-    """Wurzelkanal, fail-closed: @all darf nichts (auch nicht registrieren); Konten dürfen nur durchgehen."""
-    return [
+def root_acl(tel=False):
+    """Wurzelkanal, fail-closed: @all darf nichts (auch nicht registrieren); Konten dürfen nur durchgehen. tel: Telefon-Konto darf durchgehen."""
+    out = [
         Acl(True, True, 'all', 0, P_ALL),
         Acl(True, False, 'gn_user', P_TRAVERSE, 0),
         Acl(True, False, 'gn_mod', P_TRAVERSE | P_MOD, 0),
         Acl(True, False, 'gn_admin', P_SEE | P_TALK | P_MOD | P_MAKECHANNEL, 0),
+    ]
+    if tel:
+        out.append(Acl(True, False, TEL_GROUP, P_TRAVERSE, 0))
+    return out
+
+
+def tel_channel_acl():
+    """Telefon-Kanal (nicht von der Webseite verwaltet): nur das Telefon-Konto (hören/sprechen/Text) und gn_admin/gn_mod (Team)."""
+    return [
+        Acl(True, True, 'all', 0, P_ALL),
+        Acl(True, False, TEL_GROUP, P_SEE | P_SPEAK | P_TEXTMESSAGE, 0),
+        Acl(True, False, 'gn_mod', P_SEE | P_TALK | P_MOD, 0),
+        Acl(True, False, 'gn_admin', P_SEE | P_TALK | P_MOD, 0),
     ]
 
 
@@ -126,8 +142,19 @@ class Core:
         self.synced = False
         self.sessions = {}                     # Mumble-user_id → Gruppen beim Anmelden (aus dem Token)
         self.names = {}                        # vergebener Anzeigename → Mumble-user_id
+        self.tel_secret = ''                   # Telefon-Brücke: Geheimnis (leer = Funktion aus)
         self._seen = {}                        # jti → Ablaufzeit (Einmal-Nutzung, auch wenn die Webseite zweimal „ok“ sagen würde)
         self._lock = threading.Lock()
+
+    def enable_telefon(self, secret):
+        """Dienstkonto der Telefon-Brücke zulassen (Geheimnis ≥ 32 Zeichen, verschieden von den anderen Schlüsseln)."""
+        with self._lock:
+            self.tel_secret = secret if isinstance(secret, str) and len(secret) >= 32 and secret not in (self.auth_secret,) else ''
+            if self.tel_secret:
+                self.names[TEL_NAME] = self.tel_id()      # Name reserviert: GhostIDs bekommen sonst ein Suffix
+
+    def tel_id(self):
+        return self.uid_offset - 1                        # unterhalb aller GhostID-Konten (offset + uid)
 
     # ------------------------------------------------------------------ Abgleich-Daten übernehmen
     def apply_sync(self, data):
@@ -153,6 +180,16 @@ class Core:
         if name == SUPERUSER:
             log.info('Anmeldung SuperUser → murmur prüft das SuperUser-Passwort selbst (Notfallzugang)')
             return -2, '', []
+        if name == TEL_NAME:
+            with self._lock:
+                good = bool(self.tel_secret) and isinstance(pw, str) and hmac.compare_digest(pw.encode('utf-8'), self.tel_secret.encode('utf-8'))
+                off = self.synced and not self.enabled
+                tid = self.tel_id()
+            if not good or off:
+                log.info('Anmeldung Telefon-Konto abgelehnt (%s)', 'Sprachräume ausgeschaltet' if good else 'Geheimnis falsch oder Funktion aus')
+                return -1, '', []
+            log.info('Anmeldung ok: Telefon-Brücke')
+            return tid, TEL_NAME, [TEL_GROUP]
         now = int(self.clock())
         p, why = tk.verify(pw, self.auth_secret, self.aud, now)
         if p is None:
@@ -220,9 +257,14 @@ class Core:
             return None                                       # SuperUser (Notfall-Verwaltung)
         with self._lock:
             offset, enabled, policy, synced = self.uid_offset, self.enabled, self.foreign_policy, self.synced
+            tel_on, tid = bool(self.tel_secret), self.tel_id()
             gid = user.userid - offset
             sync_u = self.users.get(gid) if user.userid >= offset else None
             auth_g = self.sessions.get(user.userid)
+        if tel_on and user.userid == tid:
+            if user.name != TEL_NAME:
+                return 'Reservierte Kennung.'                 # fremdes Programm mit der Telefon-ID
+            return 'Die Sprachräume sind gerade ausgeschaltet.' if synced and not enabled else None   # Telefon-Brücke: kein GhostID-Konto
         if user.userid < offset:
             return 'Nur mit GhostID (VRC Nexus).'
         if synced and not enabled:

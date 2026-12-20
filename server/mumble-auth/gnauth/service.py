@@ -5,7 +5,8 @@
 Konfiguration nur aus der Umgebung (systemd EnvironmentFile /etc/ghostnode/mumble-auth.env, root-only):
   GN_VOICE_AUTH_SECRET, GN_VOICE_SYNC_SECRET (verschieden, je ≥ 32 Zeichen), GN_VOICE_HOST, GN_VOICE_SYNC_URL,
   GN_VOICE_SYNC_CONNECT (optional, z. B. 127.0.0.1:443), GN_MUMBLE_ICE (Standard „tcp -h 127.0.0.1 -p 6502“),
-  GN_MUMBLE_ICE_SECRET, GN_MUMBLE_SERVER_ID (1), GN_VOICE_SYNC_INTERVAL (60), GN_MUMBLE_SLICE (optional), STATE_DIRECTORY.
+  GN_MUMBLE_ICE_SECRET, GN_MUMBLE_SERVER_ID (1), GN_VOICE_SYNC_INTERVAL (60), GN_MUMBLE_SLICE (optional), STATE_DIRECTORY,
+  GN_TEL_BRIDGE_SECRET + GN_TEL_CHANNEL (optional: Dienstkonto "GhostTelefon" der Telefon-Brücke, Kanal wird hier angelegt).
 """
 import json
 import logging
@@ -37,7 +38,11 @@ def load_config(env):
         'server_id': g('GN_MUMBLE_SERVER_ID', '1'), 'interval': g('GN_VOICE_SYNC_INTERVAL', '60'),
         'slice': g('GN_MUMBLE_SLICE'), 'state_dir': g('STATE_DIRECTORY', '/var/lib/ghostnode-mumble-auth').split(':')[0],
     }
+    cfg['tel_secret'] = g('GN_TEL_BRIDGE_SECRET')        # optional: Telefon-Brücke (ghostnode telefon)
+    cfg['tel_channel'] = g('GN_TEL_CHANNEL', '📞 Telefon-Support')[:100] if cfg['tel_secret'] else ''
     errs = []
+    if cfg['tel_secret'] and (len(cfg['tel_secret']) < 32 or cfg['tel_secret'] in (cfg['auth_secret'], cfg['sync_secret'])):
+        errs.append('GN_TEL_BRIDGE_SECRET zu kurz oder gleich einem anderen Schlüssel')
     if len(cfg['auth_secret']) < 32:
         errs.append('GN_VOICE_AUTH_SECRET fehlt/zu kurz')
     if len(cfg['sync_secret']) < 32:
@@ -100,6 +105,8 @@ class Service:
         self.cfg, self.link, self.site, self.clock = cfg, link, site, clock
         self.server_factory = server_factory
         self.core = core.Core(cfg['auth_secret'], cfg['host'], site.consume, clock)
+        if cfg.get('tel_secret'):
+            self.core.enable_telefon(cfg['tel_secret'])
         self.state = State(cfg['state_dir'])
         self.rec = None
         self.events = queue.Queue()
@@ -121,7 +128,7 @@ class Service:
         if self.server_factory is None:
             from .iceglue import IceServer
             self.server_factory = IceServer
-        self.rec = reconcile.Reconciler(self.server_factory(self.link), self.core, self.state.load(), fatal=self._fatal)
+        self.rec = reconcile.Reconciler(self.server_factory(self.link), self.core, self.state.load(), fatal=self._fatal, tel_channel=self.cfg.get('tel_channel', ''))
         self.connected = True
         self.last_attach = int(self.clock())
         self._uptime = None

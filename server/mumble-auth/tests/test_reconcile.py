@@ -165,3 +165,29 @@ class ReconcileTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TelefonChannelTest(unittest.TestCase):
+    def test_channel_created_once_and_locked(self):
+        srv = FakeServer()
+        c = core.Core(AUTH, HOST, FakeSite().consume, clock=lambda: NOW)
+        r = Reconciler(srv, c, tel_channel='📞 Telefon-Support')
+        r.run(sample(), FakeSite())
+        names = [x.name for x in srv.ch.values()]
+        self.assertEqual(names.count('📞 Telefon-Support'), 1)
+        self.assertEqual(srv.ch[r.tel_id].parent, 0)
+        acls, groups, inherit = srv.acl[r.tel_id]
+        self.assertFalse(inherit)
+        self.assertEqual([a.group for a in acls], ['all', 'gn_tel', 'gn_mod', 'gn_admin'])
+        self.assertIn('gn_tel', srv.acl[0][1])
+        self.assertTrue(any(a.group == 'gn_tel' for a in srv.acl[0][0]))
+        r.run(sample(), FakeSite())
+        self.assertEqual([x.name for x in srv.ch.values()].count('📞 Telefon-Support'), 1)
+        self.assertNotIn(r.tel_id, r.managed)                 # gehört nicht der Webseite
+
+    def test_off_without_channel(self):
+        srv = FakeServer()
+        r = Reconciler(srv, core.Core(AUTH, HOST, FakeSite().consume, clock=lambda: NOW))
+        r.run(sample(), FakeSite())
+        self.assertNotIn('📞 Telefon-Support', [x.name for x in srv.ch.values()])
+        self.assertFalse(any(a.group == 'gn_tel' for a in srv.acl[0][0]))

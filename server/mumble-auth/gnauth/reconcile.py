@@ -28,8 +28,10 @@ def _norm_acl(acls):
 
 
 class Reconciler:
-    def __init__(self, server, core_, managed=None, fatal=None):
+    def __init__(self, server, core_, managed=None, fatal=None, tel_channel=''):
         self.s = server
+        self.tel_channel = tel_channel or ''   # Name des Telefon-Kanals (leer = Funktion aus)
+        self.tel_id = None
         self.core = core_
         self.fatal = fatal or (lambda e: False)   # True = Verbindung zu murmur weg (Ice.LocalException) → ganzer Abgleich bricht ab
         self.managed = set(managed or ())       # Mumble-Kanal-IDs, die schon einmal von der Webseite kamen (Zustandsdatei)
@@ -106,8 +108,25 @@ class Reconciler:
         self.managed = (self.managed & set(server)) | used
         self.require = require
         self.known_groups = groups
-        self._acl(0, core.root_acl(), root_groups=sorted(groups))
+        if self.tel_channel:
+            groups.add(core.TEL_GROUP)
+            self._tel(server)
+        self._acl(0, core.root_acl(tel=bool(self.tel_channel)), root_groups=sorted(groups))
         return report
+
+    def _tel(self, server):
+        """Telefon-Kanal (unter der Wurzel) anlegen, falls er fehlt, und die ACL setzen. Gehört nicht der Webseite → nie gesperrt/umbenannt."""
+        try:
+            mid = next((sid for sid, sc in server.items() if sid > 0 and sc.parent == 0 and sc.name == self.tel_channel), None)
+            if mid is None:
+                mid = self.s.add_channel(self.tel_channel, 0)
+                log.info('Telefon-Kanal angelegt: Mumble %d', mid)
+            self.tel_id = mid
+            self._acl(mid, core.tel_channel_acl())
+        except Exception as e:
+            if self.fatal(e):
+                raise
+            log.warning('Telefon-Kanal: Abgleich fehlgeschlagen (%s)', type(e).__name__)
 
     def _acl(self, cid, acls, root_groups=None):
         cur_acls, cur_groups, inherit = self.s.get_acl(cid)

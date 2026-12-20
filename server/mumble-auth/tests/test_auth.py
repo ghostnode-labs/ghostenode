@@ -153,3 +153,65 @@ class ForeignClientTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TelefonAccountTest(unittest.TestCase):
+    """Dienstkonto der Telefon-Brücke (ghostnode telefon): eigenes Geheimnis, nur im Telefon-Kanal, nie als GhostID."""
+    SECRET = 'tel-only-secret-0123456789abcdef0123456789'
+
+    def setUp(self):
+        self.site = FakeSite()
+        self.c = core.Core(AUTH, HOST, self.site.consume, clock=lambda: NOW)
+        self.c.apply_sync(sample())
+
+    def test_off_by_default(self):
+        self.assertEqual(self.c.authenticate(core.TEL_NAME, self.SECRET)[0], -1)
+
+    def test_login_with_secret_only(self):
+        self.c.enable_telefon(self.SECRET)
+        mid, name, groups = self.c.authenticate(core.TEL_NAME, self.SECRET)
+        self.assertEqual((mid, name, groups), (self.c.uid_offset - 1, core.TEL_NAME, ['gn_tel']))
+        for pw in ('', 'falsch', self.SECRET[:-1], AUTH):
+            self.assertEqual(self.c.authenticate(core.TEL_NAME, pw)[0], -1)
+        self.assertEqual(self.site.consumed, [])             # nie über die Webseite
+
+    def test_short_or_shared_secret_not_accepted(self):
+        self.c.enable_telefon('kurz')
+        self.assertEqual(self.c.authenticate(core.TEL_NAME, 'kurz')[0], -1)
+        self.c.enable_telefon(AUTH)
+        self.assertEqual(self.c.authenticate(core.TEL_NAME, AUTH)[0], -1)
+
+    def test_secret_is_not_a_token_for_other_names(self):
+        self.c.enable_telefon(self.SECRET)
+        self.assertEqual(self.c.authenticate('Gast', self.SECRET)[0], -1)
+
+    def test_rooms_off_blocks(self):
+        self.c.enable_telefon(self.SECRET)
+        d = sample()
+        d['server']['enabled'] = False
+        self.c.apply_sync(d)
+        self.assertEqual(self.c.authenticate(core.TEL_NAME, self.SECRET)[0], -1)
+
+    def test_check_user(self):
+        self.c.enable_telefon(self.SECRET)
+        tid = self.c.uid_offset - 1
+        ok = core.UserInfo(5, tid, core.TEL_NAME, 3, 'GhostNode Telefon-Bruecke', 'Linux')
+        self.assertIsNone(self.c.check_user(ok))
+        fake = core.UserInfo(6, tid, 'Anderer', 3, 'Mumble', 'x')
+        self.assertIsNotNone(self.c.check_user(fake))
+        self.assertIsNotNone(self.c.check_user(core.UserInfo(7, tid - 1, 'x', 0, 'Mumble', 'x')))   # normale ID unter dem Offset bleibt gesperrt
+
+    def test_name_reserved(self):
+        self.c.enable_telefon(self.SECRET)
+        from gnauth import token as tk  # noqa: F401
+        mid, name, _ = self.c.authenticate('x', tok(name=core.TEL_NAME))
+        self.assertNotEqual(name, core.TEL_NAME)
+
+    def test_acls(self):
+        root = core.root_acl(tel=True)
+        self.assertIn(core.Acl(True, False, 'gn_tel', core.P_TRAVERSE, 0), root)
+        self.assertNotIn('gn_tel', [a.group for a in core.root_acl()])
+        ch = core.tel_channel_acl()
+        users = [a for a in ch if a.group == 'gn_user']
+        self.assertEqual(users, [])                           # normale Konten sehen den Kanal nicht
+        self.assertEqual(ch[0].deny, core.P_ALL)
