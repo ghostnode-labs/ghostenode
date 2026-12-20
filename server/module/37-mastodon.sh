@@ -363,18 +363,17 @@ mstdn_nginx_noreg_locations() {   # 9.6: neue Konten nur über die Webseite (Alt
     mstdn_nginx_proxy
     echo "    }"
 }
-mstdn_nginx_inbox_defs() {   # R2: Zone für /inbox (10 Anfragen/s je IP) + Inhaltstyp-Prüfung (nur ActivityPub darf per POST in den Eingang)
+mstdn_nginx_inbox_defs() {   # R2: Zone für /inbox (10 Anfragen/s je IP) + Inhaltstyp-Prüfung (nur ActivityPub-JSON darf per POST in den Eingang)
     echo "limit_req_zone \$binary_remote_addr zone=gn_mstdn_inbox:10m rate=10r/s;"
     echo "map \"\$request_method:\$content_type\" \$gn_mstdn_inbox_bad {"
     echo "    default 0;"
-    echo "    \"~*^POST:application/activity\\+json\\s*(;.*)?\$\" 0;"
-    echo "    \"~*^POST:application/ld\\+json\\s*;.*profile=.*www\\.w3\\.org/ns/activitystreams.*\$\" 0;"
+    echo "    \"~*^POST:application/(activity|ld)\\+json\\s*(;.*)?\$\" 0;"   # activity+json und ld+json (mit oder ohne profile/charset – PLAN §5a.2; ld+json ist kein „einfacher“ Typ, öffnet also kein CSRF)
     echo "    \"~^POST:\" 1;"
     echo "}"
 }
 mstdn_nginx_hardening_locations() {   # R2: Eingang begrenzt + nur ActivityPub (415), Medien (/system/) mit CSP sandbox
     echo "    # Eingang: höchstens 10 Anfragen/s je IP (Spitze 50), POST nur mit ActivityPub-Inhaltstyp – sonst 415"
-    echo "    location ~ ^/(inbox|users/[^/]+/inbox)\$ {"
+    echo "    location ~ ^/(inbox|actor/inbox|users/[^/]+/inbox)\$ {"
     echo "        limit_req zone=gn_mstdn_inbox burst=50 nodelay;"
     echo "        limit_req_status 429;"
     echo "        if (\$gn_mstdn_inbox_bad) { return 415; }"
@@ -783,6 +782,11 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     # 🗄 Zusatzspeicher-Umzug läuft (Mastodon absichtlich angehalten): nichts starten – Container sähen sonst den alten Ordner
     if declare -F sp_move_running >/dev/null && sp_move_running; then warn "Mastodon: Zusatzspeicher-Umzug läuft – Einrichten/Update übersprungen (danach erneut: ghostnode mastodon install)."; return 1; fi
     mstdn_load
+    if ! mstdn_autoup_lock -n; then   # R8: automatisches Mastodon-Update (03:30) läuft – nie zwei Umbauten gleichzeitig (Compose-Datei, Abbilder, Migrationen)
+        if [ "${AUTO_RUN:-0}" = 1 ]; then warn "Mastodon: automatisches Update läuft gerade – hier übersprungen."; return 0; fi
+        echo "  Warte auf das laufende automatische Mastodon-Update (höchstens 2 Stunden) …"
+        mstdn_autoup_lock -w 7200 || die "Mastodon: automatisches Update läuft noch – nichts verändert, bitte später erneut."
+    fi
     local fresh=0; mstdn_installed || fresh=1
     if [ "$fresh" = 1 ] && [ -z "${MSTDN_HOST_SET:-}" ]; then   # Vorgabe: früherer Name (Daten nach „remove“ behalten) oder social.<domain>
         local def; def=$(mstdn_env_get LOCAL_DOMAIN); def=${def:-social.$DOMAIN}
@@ -842,6 +846,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
         echo "   2. Webseite → Admin → Rollen: Recht „social.access“ an Rollen geben, die sich mit GhostID anmelden dürfen."
         echo "   3. Registrierung: ghostnode mastodon register zu|antrag|offen  (Mailversand nötig – SMTP_* in $MSTDN_ENV)."
     fi
+    mstdn_autoup_unlock
 }
 mstdn_register() {
     local w; w=$(mstdn_reg_arg "${1:-}") || die "Aufruf: ghostnode mastodon register offen|antrag|zu"
@@ -1420,6 +1425,7 @@ mstdn_account_delete_due() {   # startet Mastodons eigene Löschung für gesperr
     return $rc
 }
 mstdn_auto() {   # jede Minute (Agent): Rollen (Hash/5 Minuten), Löschfristen, IFTAS (alle 24 h)
+    if declare -F mstdn_autoup_busy >/dev/null && mstdn_autoup_busy; then return 0; fi   # R8: Update/Zurückspielen läuft – keine Wegwerf-Container dazwischen
     mstdn_roles_sync auto || true
     mstdn_account_delete_due || true
     mstdn_iftas_sync auto || true
@@ -1833,7 +1839,7 @@ mstdn_bauen_cmd() {   # ghostnode mastodon bauen – signierte Quelle holen, Ver
 #                „UPSTREAM: v5.0.5“, „SECURITY: yes“ – nur genau die Zeile „SECURITY: yes“ = Sicherheitsrelease; fehlt sie oder „SECURITY: no“ = normal.
 #                Signatur: wo Schlüssel eingerichtet sind (update-signers), muss Tag oder Commit gültig signiert sein (gleiche Regel wie alle Module); ohne Schlüssel gibt es keine Auto-Updates.
 #   Auto-Update  täglich 03:30 (cron, nach dem Backup 03:17): Sicherheitsrelease in der nächsten Nacht, normales Release nur in der Nacht auf Freitag (Europe/Berlin);
-#                je Lauf: ghostnode-backup → eigener Datenbank-Dump → bauen → Migrationen → Prüfung (Web, Streaming, Sidekiq, Akteur /actor) → sonst Rücknahme + Meldung.
+#                je Lauf: ghostnode-backup → bauen → eigener Datenbank-Dump (direkt vor den Migrationen) → Migrationen → Prüfung (Web, Streaming, Sidekiq, Akteur /actor) → sonst Rücknahme + Meldung.
 MSTDN_TAG_RE='^ghostsozial-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$'
 MSTDN_SRC_SLUG=ghostnode-labs/mastodon
 MSTDN_UPDATE_CHECK_URL=https://api.joinmastodon.org/update-check
@@ -1962,28 +1968,58 @@ mstdn_health_deep() {
     [[ "$a" == *'"inbox"'* && "$a" == *'"publicKey"'* ]]
 }
 # ---- Datenbank: Sicherung vor dem Update, Zurückspielen (nie ohne zweite Kopie des aktuellen Stands)
+mstdn_autoup_space_ok() {   # genug Platz für eine Sicherung im Rollback-Ordner? (freier Platz ≥ 2 × Datenbankgröße + 1 GB; Größe unbekannt = ok)
+    local d=$1 sz free
+    sz=$(mstdn_dc exec -T db psql -U "$MSTDN_DB_USER" -d "$MSTDN_DB_NAME" -qAt -c "SELECT pg_database_size(current_database())/1048576" </dev/null 2>/dev/null | tr -dc '0-9')
+    [ -n "$sz" ] || return 0
+    free=$(df -Pm "$d" 2>/dev/null | awk 'NR==2 {print $4}'); [[ "$free" =~ ^[0-9]+$ ]] || return 0
+    [ "$free" -ge $(( sz * 2 + 1024 )) ] || { warn "Zu wenig Platz für die Datenbank-Sicherung in $d (frei ${free} MB, Datenbank ${sz} MB)."; return 1; }
+}
 mstdn_autoup_dump() {   # → Pfad der Sicherung (stdout) oder 1; die letzten 2 bleiben
     local d f
     d=$(mstdn_rollback_dir); ( umask 077; install -d -m 0700 "$d" ) || return 1
+    mstdn_autoup_space_ok "$d" >&2 || return 1
     f=$d/vorher-$(date +%Y%m%d-%H%M%S)-$RANDOM.dump
     ( umask 077; mstdn_dc exec -T db pg_dump -U "$MSTDN_DB_USER" -Fc "$MSTDN_DB_NAME" > "$f" 2>>"$MSTDN_LOG" ) && [ -s "$f" ] || { rm -f -- "$f"; return 1; }
     chmod 600 "$f"
     ls -1t "$d"/vorher-*.dump 2>/dev/null | tail -n +3 | while IFS= read -r old; do rm -f -- "$old"; done
     echo "$f"
 }
+mstdn_pg_admin() { mstdn_dc exec -T db psql -U "$MSTDN_DB_USER" -d postgres -v ON_ERROR_STOP=1 -qAt -c "$1" </dev/null >>"$MSTDN_LOG" 2>&1; }
 mstdn_db_restore() {   # mstdn_db_restore DUMP → 0 zurückgespielt, 1 nichts/Fehler (Mastodon läuft danach wieder, soweit möglich)
-    local dump=$1 d safety rc=0
+    # Nie auf der laufenden Datenbank „--clean“: die Sicherung wird in eine NEUE Datenbank eingespielt (Abbruch beim ersten Fehler) und erst nach
+    # Erfolg gegen die laufende getauscht (umbenennen). Scheitert das Einspielen, bleibt die laufende Datenbank unberührt. Die bisherige wird
+    # vorher als vor-restore-*.dump gesichert und nach dem Tausch nur gelöscht, wenn diese Sicherung da ist (nie Daten ohne Kopie verwerfen).
+    local dump=$1 d safety rc=0 neu=${MSTDN_DB_NAME}_gnneu alt=${MSTDN_DB_NAME}_gnalt
     [ -f "$dump" ] && [ -s "$dump" ] || { warn "Datenbank-Sicherung fehlt ($dump) – nichts zurückgespielt."; return 1; }
     d=$(mstdn_rollback_dir); ( umask 077; install -d -m 0700 "$d" ) || return 1
+    if [ "$(mstdn_dc exec -T db psql -U "$MSTDN_DB_USER" -d postgres -qAt -c "SELECT 1 FROM pg_database WHERE datname = '$alt'" </dev/null 2>/dev/null | tr -dc '0-9')" = 1 ]; then
+        warn "Datenbank $alt aus einem früheren Zurückspielen ist noch da – erst von Hand prüfen (nichts zurückgespielt)."; return 1
+    fi
+    mstdn_autoup_space_ok "$d" || return 1
     safety=$d/vor-restore-$(date +%Y%m%d-%H%M%S)-$RANDOM.dump   # der aktuelle Stand wird erst gesichert – nie Daten ohne Kopie verwerfen
     ( umask 077; mstdn_dc exec -T db pg_dump -U "$MSTDN_DB_USER" -Fc "$MSTDN_DB_NAME" > "$safety" 2>>"$MSTDN_LOG" ) && [ -s "$safety" ] \
         || { rm -f -- "$safety"; warn "Aktueller Stand ließ sich nicht sichern – nichts zurückgespielt."; return 1; }
     chmod 600 "$safety"
     ls -1t "$d"/vor-restore-*.dump 2>/dev/null | tail -n +4 | while IFS= read -r old; do rm -f -- "$old"; done
+    mstdn_pg_admin "DROP DATABASE IF EXISTS $neu" && mstdn_pg_admin "CREATE DATABASE $neu OWNER $MSTDN_DB_USER" \
+        || { warn "Neue Datenbank für das Zurückspielen nicht angelegt – nichts zurückgespielt (Protokoll: $MSTDN_LOG)."; return 1; }
+    if ! mstdn_dc exec -T db pg_restore -U "$MSTDN_DB_USER" -d "$neu" --no-owner --no-acl --exit-on-error < "$dump" >>"$MSTDN_LOG" 2>&1; then
+        mstdn_pg_admin "DROP DATABASE IF EXISTS $neu" || true
+        warn "pg_restore gescheitert – die laufende Datenbank ist unverändert (Protokoll: $MSTDN_LOG)."; return 1
+    fi
     mstdn_run_log mstdn_dc stop web streaming sidekiq || true
-    mstdn_dc exec -T db pg_restore -U "$MSTDN_DB_USER" -d "$MSTDN_DB_NAME" --clean --if-exists --no-owner --no-acl < "$dump" >>"$MSTDN_LOG" 2>&1 || rc=1
+    mstdn_pg_admin "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('$MSTDN_DB_NAME', '$neu') AND pid <> pg_backend_pid()" || true
+    if mstdn_pg_admin "ALTER DATABASE $MSTDN_DB_NAME RENAME TO $alt"; then
+        if mstdn_pg_admin "ALTER DATABASE $neu RENAME TO $MSTDN_DB_NAME"; then
+            mstdn_pg_admin "DROP DATABASE $alt" || warn "Bisherige Datenbank bleibt als $alt liegen (Sicherung: $safety)."
+        else
+            rc=1; mstdn_pg_admin "ALTER DATABASE $alt RENAME TO $MSTDN_DB_NAME" || fail "Datenbank heißt jetzt $alt – von Hand zurück umbenennen! (Sicherung: $safety)"
+        fi
+    else rc=1; fi
+    [ "$rc" = 0 ] || mstdn_pg_admin "DROP DATABASE IF EXISTS $neu" || true
     mstdn_run_log mstdn_dc up -d --remove-orphans || true
-    [ "$rc" = 0 ] || warn "pg_restore meldete Fehler (Protokoll: $MSTDN_LOG) – Stand vor dem Zurückspielen: $safety"
+    [ "$rc" = 0 ] || warn "Tausch der Datenbank gescheitert (Protokoll: $MSTDN_LOG) – Stand vor dem Zurückspielen: $safety"
     return $rc
 }
 # ---- Zustand + Meldung
@@ -2032,7 +2068,10 @@ mstdn_autoup_apply() {   # mstdn_autoup_apply SHA TAG ART VERSION → 0 neu + ge
     mstdn_autoup_wait_backup
     MSTDN_BACKUP_FRESH=0
     mstdn_backup_before "automatisches Update auf $tag" || { mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Backup fehlgeschlagen – nichts verändert."; return 1; }
-    dump=$(mstdn_autoup_dump) || { mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Datenbank-Sicherung fehlgeschlagen – nichts verändert."; return 1; }
+    # erst bauen (20–30 min, Mastodon läuft weiter), DANN die Datenbank sichern: so liegt die Sicherung direkt vor den Migrationen und ein
+    # Zurückspielen verliert nicht alles, was während des Baus geschrieben wurde
+    mstdn_gn_build "$sha" "$ver" || { MSTDN_AUTOUP_HOLD=$tag; mstdn_save; mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Bau fehlgeschlagen – $from läuft unverändert. Protokoll: $MSTDN_BUILD_LOG"; return 1; }
+    dump=$(mstdn_autoup_dump) || { mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Datenbank-Sicherung fehlgeschlagen (Platz?) – nichts verändert."; return 1; }
     MSTDN_BACKUP_FRESH=1; MSTDN_HEALTH_DEEP=1; MSTDN_SWITCH_TRIED=0; MSTDN_MIG_RAN=0; MSTDN_PAST_NORETURN=0; MSTDN_AUTOUP_DBRESTORED=0
     mstdn_gn_activate "$sha" || rc=$?
     MSTDN_BACKUP_FRESH=0
@@ -2066,14 +2105,28 @@ mstdn_autoup_apply() {   # mstdn_autoup_apply SHA TAG ART VERSION → 0 neu + ge
     mstdn_autoup_note kritisch "$from" "$tag" "$kind" "EINGRIFF NÖTIG: Update auf $tag fehlgeschlagen und Mastodon antwortet auch nach der Rücknahme nicht. Backup: /var/backups/ghostnode · Datenbank-Sicherung: $dump · ghostnode mastodon logs"
     return 1
 }
+# Eine Sperre für alles, was Mastodon umbaut: automatisches Update, install/update (auch das nächtliche „update --auto“), quelle, tor, Zurückspielen.
+# Der minütliche Abgleich (mastodon auto) setzt aus, solange sie belegt ist (er startet sonst Wegwerf-Container mitten in Migration/Zurückspielen).
+# Eigener Dateideskriptor 204 (7/8/9 nutzen andere Abgleiche im selben Prozess – „exec 7>“ würde die Sperre lösen).
+MSTDN_AUTOUP_LOCK=${MSTDN_AUTOUP_LOCK:-$CONF_DIR/.mastodon-autoup.lock}
+mstdn_autoup_lock() {   # mstdn_autoup_lock -n | -w SEKUNDEN → 0 Sperre gehalten (bis mstdn_autoup_unlock oder Prozessende), 1 belegt
+    { exec 204>"$MSTDN_AUTOUP_LOCK"; } 2>/dev/null || return 0
+    flock "$@" 204
+}
+mstdn_autoup_unlock() { { flock -u 204; exec 204>&-; } 2>/dev/null || true; }
+mstdn_autoup_busy() { [ -e "$MSTDN_AUTOUP_LOCK" ] || return 1; ! ( exec 205<"$MSTDN_AUTOUP_LOCK" && flock -n 205 ) 2>/dev/null; }
 mstdn_autoup_run() {   # mstdn_autoup_run auto|jetzt|probelauf → 0 (auch wenn nichts zu tun), 1 Fehler im Lauf
+    local rc=0; mstdn_autoup_run_inner "$@" || rc=$?
+    mstdn_autoup_unlock
+    return $rc
+}
+mstdn_autoup_run_inner() {
     local mode=${1:-auto} rc=0 ver kind tag sha
     mstdn_installed || return 0
     mstdn_load
     if ! mstdn_gn_on; then [ "$mode" = auto ] || warn "Mastodon läuft mit den offiziellen Abbildern – automatische Updates gibt es nur mit dem GhostNode-Fork (ghostnode mastodon quelle ghostnode)."; return 0; fi
     if declare -F sp_move_running >/dev/null && sp_move_running; then mstdn_autoup_tick uebersprungen; return 0; fi
-    { exec 7>"$CONF_DIR/.mastodon-autoup.lock"; } 2>/dev/null || true
-    flock -n 7 || { [ "$mode" = auto ] || warn "Ein automatisches Update läuft schon."; return 0; }
+    mstdn_autoup_lock -n || { [ "$mode" = auto ] || warn "Ein automatisches Update (oder ghostnode update/mastodon …) läuft schon."; return 0; }
     if [ "${GN_ALLOW_UNSIGNED:-0}" != 1 ] && ! signing_configured; then mstdn_autoup_tick ohne_signatur; [ "$mode" = auto ] || warn "Signaturprüfung nicht eingerichtet – keine automatischen Updates ($UPDATE_SIGNERS)."; return 0; fi
     if [ "$mode" = auto ] && ! mstdn_autoup_enabled; then mstdn_autoup_tick pausiert; return 0; fi
     mstdn_gn_fetch || rc=$?
@@ -2271,7 +2324,6 @@ mstdn_tor_on() {   # mstdn_tor_on [KONTO]
     [[ "${cid:-}" =~ ^gnc_[0-9a-f]{24}$ ]] || { tor_back; die "OIDC-App der Webseite für GhostSocials nicht angelegt – nichts geändert."; }
     mstdn_sozapi_ensure || true
     mstdn_tor_apply_env "$MSTDN_TOR_ID" "$cid" "$sec"
-    MSTDN_SSO=1; mstdn_save
     if ! mstdn_tor_check fresh; then
         tor_back; mstdn_load
         die "Prüfung gescheitert – Tor NICHT eingeschaltet, Umgebung zurückgelegt (Mastodon läuft unverändert)."
@@ -2281,7 +2333,7 @@ mstdn_tor_on() {   # mstdn_tor_on [KONTO]
         tor_back; mstdn_load; mstdn_run_log mstdn_dc up -d --force-recreate web streaming sidekiq || true
         mstdn_health && die "Zurückgenommen: Mastodon läuft ohne Tor (Protokoll: $MSTDN_LOG)." || die "Mastodon antwortet auch nach der Rücknahme nicht – ghostnode mastodon logs · Backup: /var/backups/ghostnode"
     fi
-    rm -f "$envbak" "$webbak"; mstdn_state
+    rm -f "$envbak" "$webbak"; MSTDN_SSO=1; mstdn_save; mstdn_state   # erst nach Erfolg (bei Rücknahme bleibt mastodon.conf wie vorher)
     ok "Tor an: Anmeldung nur mit GhostID; Notzugang @$MSTDN_TOR_NAME (lokal, 2FA). Eigenes Owner-Konto mit der GhostID verknüpfen: ghostnode mastodon owner-verknuepfen WEBSEITEN-NAME"
 }
 mstdn_tor_off() {
@@ -2348,6 +2400,7 @@ mstdn_autoup_cmd() {   # ghostnode mastodon autoupdate [status|auto|jetzt|probel
             [ -n "$f" ] || die "Keine Datenbank-Sicherung vor einem Update gefunden ($(mstdn_rollback_dir))."
             case "$f" in "$(mstdn_rollback_dir)"/*.dump) ;; *) die "Nur Sicherungen aus $(mstdn_rollback_dir) (Dateiname *.dump)." ;; esac
             [ "${YES:-0}" = 1 ] || die "Das ersetzt die Datenbank durch den Stand von $(basename "$f") (Beiträge seither gehen verloren; der aktuelle Stand wird vorher gesichert). Bewusst: ghostnode mastodon autoupdate wiederherstellen [DATEI] --yes"
+            mstdn_autoup_lock -n || die "Ein automatisches Mastodon-Update läuft gerade – bitte danach erneut."
             mstdn_db_restore "$f" || die "Zurückspielen fehlgeschlagen – Protokoll: $MSTDN_LOG"
             mstdn_health && ok "Datenbank zurückgespielt ($(basename "$f")); Mastodon antwortet." || warn "Mastodon antwortet nach dem Zurückspielen nicht – ghostnode mastodon logs" ;;
         *) die "Aufruf: ghostnode mastodon autoupdate [status|auto|jetzt|probelauf|an|aus|freigeben|wiederherstellen [DATEI] --yes]" ;;
@@ -2405,6 +2458,9 @@ cmd_mastodon() {
     local sub=${pos[0]:-status}
     case "$sub" in status|logs|log) ;; *)   # 🗄 während eines Zusatzspeicher-Umzugs keine Container starten/ändern
         if declare -F sp_move_running >/dev/null && sp_move_running; then [ "$sub" = auto ] && return 0; die "Zusatzspeicher-Umzug läuft – „ghostnode mastodon $sub“ bitte danach (Stand: ghostnode speicher status)."; fi ;; esac
+    local mut=0   # R8: Umbauten nie gleichzeitig mit einem automatischen Update (Anzeigen wie „… status“ bleiben frei)
+    case "$sub" in bauen|build|owner-verknuepfen) mut=1 ;; quelle|source|tor|gate|update-check|sozapi) [ "${pos[1]:-status}" = status ] || mut=1 ;; esac
+    if [ "$mut" = 1 ]; then mstdn_autoup_lock -n || die "Ein automatisches Mastodon-Update (oder ghostnode update) läuft gerade – „ghostnode mastodon $sub“ bitte danach."; fi
     case "$sub" in
         status) mstdn_status ;;
         kofi) mstdn_installed || die "Nicht eingerichtet."; mstdn_load

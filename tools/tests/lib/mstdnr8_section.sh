@@ -128,6 +128,10 @@ HEALTH_BAD=1; reset_logs; mstdn_autoup_run auto >/dev/null 2>&1; rc=$?
 has "$DC_LOG" 'pg_restore'; t $(( $? == 0 )) "alter Stand antwortet nicht + Migrationen liefen → Datenbank zurückgespielt"
 ls "$T/rollback"/vor-restore-*.dump >/dev/null 2>&1; t $(( $? == 0 )) "… der aktuelle Stand wurde vorher gesichert (nie Daten ohne Kopie verwerfen)"
 is "$rc|$(mstdn_autoup_get result)" "1|kritisch" "… bleibt alles krank: Zustand kritisch (Eingriff nötig)"
+DBN=$MSTDN_DB_NAME
+has "$DC_LOG" "CREATE DATABASE ${DBN}_gnneu" && has "$DC_LOG" "pg_restore .*-d ${DBN}_gnneu .*--exit-on-error" \
+  && has "$DC_LOG" "ALTER DATABASE $DBN RENAME TO ${DBN}_gnalt" && has "$DC_LOG" "ALTER DATABASE ${DBN}_gnneu RENAME TO $DBN"; t $(( $? == 0 )) "… in eine NEUE Datenbank eingespielt und erst danach getauscht"
+! has "$DC_LOG" 'pg_restore.*--clean'; t $(( $? == 0 )) "… nie „pg_restore --clean“ auf der laufenden Datenbank"
 HEALTH_BAD=0; mstdn_load; ( mstdn_autoup_cmd freigeben ) >/dev/null 2>&1
 
 # Backup scheitert → nichts verändert
@@ -140,8 +144,9 @@ BACKUP_RC=0; ( mstdn_autoup_cmd freigeben ) >/dev/null 2>&1
 # (pg_dump liefert nichts) – Ersatz der Attrappe nur für diesen Lauf
 mstdn_dc_orig=$(declare -f mstdn_dc)
 mstdn_dc() { case "$*" in *pg_dump*) return 0 ;; esac; echo "DC $*" >> "$DC_LOG"; return 0; }
+SHA_BEFORE=$MSTDN_GN_SHA
 reset_logs; mstdn_autoup_run auto >/dev/null 2>&1; is "$(mstdn_autoup_get result)" "abgebrochen" "leere Datenbank-Sicherung: abgebrochen"
-! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… nichts gebaut"
+mstdn_load; ! has "$DC_LOG" 'db:migrate|up -d' && [ "$MSTDN_GN_SHA" = "$SHA_BEFORE" ]; t $(( $? == 0 )) "… nichts umgeschaltet, keine Migration"
 eval "$mstdn_dc_orig"; ( mstdn_autoup_cmd freigeben ) >/dev/null 2>&1
 
 # gleiche Version, Migration „nach dem Neustart“ scheitert: normale Rücknahme (alter Code läuft auf dem Schema), keine Datenbank-Rückspielung
@@ -161,6 +166,11 @@ has "$OUT" 'Sicherung vor dem Update:'; t $(( $? == 0 )) "… Meldung nennt die 
 YES=1; reset_logs; ( mstdn_autoup_cmd wiederherstellen ) >/dev/null 2>&1; rc=$?; YES=0
 t $(( rc == 0 )) "wiederherstellen --yes: spielt zurück"; has "$DC_LOG" 'pg_restore'; t $(( $? == 0 )) "… über pg_restore"
 ( mstdn_autoup_cmd wiederherstellen /etc/passwd ) >/dev/null 2>&1; t $(( $? != 0 )) "wiederherstellen: fremde Datei abgelehnt"
+YES=1; RESTORE_RC=1; reset_logs; ( mstdn_autoup_cmd wiederherstellen ) >/dev/null 2>&1; rc=$?; RESTORE_RC=0
+t $(( rc != 0 )) "pg_restore scheitert → Fehler gemeldet"
+! has "$DC_LOG" 'RENAME TO' && ! has "$DC_LOG" 'stop web streaming sidekiq' && has "$DC_LOG" "DROP DATABASE IF EXISTS ${DBN}_gnneu"; t $(( $? == 0 )) "… laufende Datenbank unberührt (kein Tausch, kein Stopp), halbe neue Datenbank wieder weg"
+touch "$T/alt_db"; reset_logs; ( mstdn_autoup_cmd wiederherstellen ) >/dev/null 2>&1; rc=$?; rm -f "$T/alt_db"; YES=0
+t $(( rc != 0 )) "Rest „…_gnalt“ einer früheren Rückspielung → nichts zurückgespielt"; ! has "$DC_LOG" 'pg_restore|DROP DATABASE'; t $(( $? == 0 )) "… nichts gelöscht, nichts eingespielt"
 MSTDN_AUTOUP_HOLD=''; mstdn_save
 
 # AUTO_RUN (nächtliches „update --auto“): rollt nie einen neuen Stand aus
@@ -168,6 +178,20 @@ mktag ghostsozial-v1.11.1 yes; N7=$TSHA
 mstdn_load; AUTO_RUN=1; reset_logs; mstdn_gn_refresh >/dev/null 2>&1; AUTO_RUN=0; mstdn_load
 is "$MSTDN_GN_SHA" "$N6" "update --auto: neuer Release-Tag wird NICHT ausgerollt (eigener Zeitplan)"
 ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… kein Bau"
+
+# Sperre: nie zwei Umbauten gleichzeitig (Auto-Update ↔ install/update/„update --auto“, minütlicher Abgleich setzt aus)
+mstdn_load; MSTDN_AUTOUP_HOLD=''; mstdn_save
+( exec 9>"$MSTDN_AUTOUP_LOCK"; flock 9; command sleep 5 ) & LPID=$!; for i in 1 2 3 4 5 6 7 8 9 10; do mstdn_autoup_busy && break; command sleep 0.2; done
+mstdn_autoup_busy; t $(( $? == 0 )) "Sperre belegt wird erkannt"
+reset_logs; mstdn_autoup_run jetzt >/dev/null 2>&1
+! has "$DC_LOG" 'BACKUP|pg_dump' && ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "Auto-Update bei belegter Sperre: nichts gemacht"
+eval "$(root_func mstdn_auto)"; mstdn_roles_sync() { echo ROLES >> "$DC_LOG"; }; mstdn_account_delete_due() { :; }; mstdn_iftas_sync() { :; }
+reset_logs; mstdn_auto; ! has "$DC_LOG" ROLES; t $(( $? == 0 )) "minütlicher Abgleich setzt während eines Updates aus"
+kill "$LPID" 2>/dev/null; wait "$LPID" 2>/dev/null
+reset_logs; mstdn_auto; has "$DC_LOG" ROLES; t $(( $? == 0 )) "… und läuft danach wieder"
+eval "$(root_func mstdn_roles_sync)"; eval "$(root_func mstdn_account_delete_due)"; eval "$(root_func mstdn_iftas_sync)"
+grep -q 'mstdn_autoup_lock -n' <<<"$(root_func mstdn_install)" && grep -q 'AUTO_RUN:-0}" = 1 ]; then warn "Mastodon: automatisches Update läuft' <<<"$(root_func mstdn_install)"; t $(( $? == 0 )) "install/update nimmt die Sperre („update --auto“ überspringt Mastodon, solange ein Auto-Update läuft)"
+grep -q 'exec 204>' <<<"$(root_func mstdn_autoup_lock)" && ! grep -q 'exec 204>' <<<"$(root_func mstdn_roles_sync)$(root_func mstdn_iftas_sync)"; t $(( $? == 0 )) "Sperre auf eigenem Dateideskriptor (kein anderer Abgleich überschreibt ihn)"
 
 # check
 mstdn_load; MSTDN_UPDATE_CHECK=0; mstdn_gn_env >/dev/null 2>&1; mkdir -p "$CONF_DIR/backup.d"; mstdn_backup_hook_text > "$CONF_DIR/backup.d/mastodon.sh"
@@ -255,7 +279,7 @@ eval "$(root_func mstdn_nginx_proxy)"; eval "$(root_func nginx_h2_listen 2>/dev/
 nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 MSTDN_SSO=0; NG=$(mstdn_nginx_conf 1)
 grep -q 'limit_req_zone \$binary_remote_addr zone=gn_mstdn_inbox:10m rate=10r/s;' <<<"$NG"; t $(( $? == 0 )) "nginx: Zone 10 Anfragen/s je IP"
-grep -q 'location ~ \^/(inbox|users/\[^/\]+/inbox)\$ {' <<<"$NG" && grep -q 'limit_req zone=gn_mstdn_inbox burst=50 nodelay;' <<<"$NG" && grep -q 'limit_req_status 429;' <<<"$NG"; t $(( $? == 0 )) "nginx: /inbox und /users/*/inbox mit Spitze 50"
+grep -q 'location ~ \^/(inbox|actor/inbox|users/\[^/\]+/inbox)\$ {' <<<"$NG" && grep -q 'limit_req zone=gn_mstdn_inbox burst=50 nodelay;' <<<"$NG" && grep -q 'limit_req_status 429;' <<<"$NG"; t $(( $? == 0 )) "nginx: /inbox, /actor/inbox und /users/*/inbox mit Spitze 50"
 grep -q 'if (\$gn_mstdn_inbox_bad) { return 415; }' <<<"$NG"; t $(( $? == 0 )) "nginx: falscher Inhaltstyp → 415"
 grep -q 'location \^~ /system/ {' <<<"$NG" && grep -q 'add_header Content-Security-Policy "sandbox" always;' <<<"$NG" && grep -q 'add_header Strict-Transport-Security' <<<"$NG"; t $(( $? == 0 )) "nginx: /system/ mit CSP sandbox + vorhandene Kopfzeilen"
 # Inhaltstyp-Karte tatsächlich auswerten (nginx-Regeln in Python nachgebildet: erste passende Zeile gilt)
@@ -272,11 +296,12 @@ def bad(method, ct):
     return 0
 cases = [("POST", "application/activity+json", 0), ("POST", "application/activity+json; charset=utf-8", 0),
          ("POST", 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"', 0),
-         ("POST", "application/ld+json", 1), ("POST", "application/json", 1), ("POST", "text/html", 1), ("POST", "", 1),
+         ("POST", "application/ld+json", 0), ("POST", 'application/ld+json; charset=utf-8; profile="https://www.w3.org/ns/activitystreams"', 0),
+         ("POST", "APPLICATION/ACTIVITY+JSON", 0), ("POST", "application/activity+jsonx", 1), ("POST", "application/json", 1), ("POST", "text/html", 1), ("POST", "", 1),
          ("POST", "application/x-www-form-urlencoded", 1), ("GET", "", 0), ("GET", "text/html", 0)]
 sys.exit(0 if all(bad(m, c) == w for m, c, w in cases) else 1)
 PY
-t $(( $? == 0 )) "Inhaltstyp-Prüfung: activity+json und ld+json mit activitystreams-Profil erlaubt, alles andere bei POST 415, GET unberührt"
+t $(( $? == 0 )) "Inhaltstyp-Prüfung: activity+json und ld+json (auch mit profile/charset) erlaubt, alles andere bei POST 415, GET unberührt"
 
 # ---- Tor (GHOSTNODE_GATE): nur gemeinsam mit allem anderen, Standard aus
 eval "$(root_func mstdn_sso)"; eval "$(root_func mstdn_sso_link)"; eval "$(root_func mstdn_sso_cmd)"; mstdn_load
@@ -337,11 +362,13 @@ tor_off_quiet() { ( mstdn_tor_off ) >/dev/null 2>&1; }
 tor_off_quiet; is "$(mstdn_gate_on && echo an || echo aus)|$(mstdn_env_get GHOSTNODE_EMERGENCY_USER_IDS)" "aus|" "Tor aus: GATE und Notzugang weg"
 is "$(mstdn_env_get OIDC_REDIRECT_URI)|$(mstdn_env_get OIDC_CLIENT_ID)" "https://social.example.org/auth/auth/openid_connect/callback|$CID2" "Tor aus: bisherige OIDC-App + alter Rückkehr-Pfad wieder da"
 good_owner; HEALTH_BAD_TAG=''; cp -a "$MSTDN_ENV" "$T/env.before"
+MSTDN_SSO=0; mstdn_save; cp -a "$MSTDN_CONF" "$T/conf.before"
 mstdn_health() { [ -e "$T/health_off" ] && return 1; return 0; }
 touch "$T/health_off"; : > "$DC_LOG"; ( mstdn_tor_on ) >/dev/null 2>&1; TORRC=$?; rm -f "$T/health_off"
 t $(( TORRC != 0 )) "Tor an: antwortet Mastodon danach nicht → Fehler"
 is "$(mstdn_gate_on && echo an || echo aus)" "aus" "… Umgebung zurückgelegt (Tor aus)"
 cmp -s "$T/env.before" "$MSTDN_ENV"; t $(( $? == 0 )) "… Umgebung Byte für Byte wie vorher"
+cmp -s "$T/conf.before" "$MSTDN_CONF"; t $(( $? == 0 )) "… mastodon.conf unverändert (MSTDN_SSO erst nach Erfolg gespeichert)"
 eval "$(root_func mstdn_health)"
 
 # ---- Owner-Konto mit der GhostID verknüpfen (nie zusammenführen)

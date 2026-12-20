@@ -80,6 +80,7 @@ mstdn_dc() {
         *GNTOR=*) cat "$T/tor_reply" 2>/dev/null ;;
         *GNPING=*) echo "GNPING=${PING_RESULT:-ok}" ;;
         *GNLINK=*) if [[ "$*" == *GN_STEP=check* ]]; then echo "GNLINK=mail:gleich"; else cat "$T/link_reply" 2>/dev/null; fi ;;
+        *"pg_database WHERE datname"*) [ -e "$T/alt_db" ] && echo 1 ;;   # R8: Rest einer früheren Rückspielung (…_gnalt)
         *pg_dump*) echo "PGDUMP-DATA" ;;
         *pg_restore*) cat >/dev/null; return "${RESTORE_RC:-0}" ;;
         *"db:migrate"*) [ -e "$T/migrate_fail" ] && return 1; [ -e "$T/post_fail" ] && [[ "$*" != *SKIP_POST_DEPLOYMENT* ]] && return 1 ;;
