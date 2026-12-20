@@ -72,13 +72,12 @@ t(inbox_resolve('niemand' . $sfx . '@example.org') === [] && inbox_resolve($la .
 t(inbox_username_local('jürgen' . $sfx) === '' && inbox_resolve('jrgen' . $sfx . '@example.org') === [] && inbox_user_address(user_load($UJ)) === 'u' . $UJ . '@post.example.org', 'Umlaut im Namen: nur u<ID>@post');
 t(inbox_username_local('.dot' . $sfx) === '' && inbox_username_local('a..b') === '' && inbox_username_local('a+b') === '' && inbox_username_local('-ab') === '' && inbox_username_local('ok.name_1-x') === 'ok.name_1-x',
     'ungeeignete lokale Teile (Punkt am Rand, „..“, „+“, „-“ vorn) abgelehnt');
-t(inbox_resolve('info@example.org') === [] && inbox_user_address(user_load($UR)) === 'u' . $UR . '@post.example.org' && inbox_resolve('admin@example.org') === [] && inbox_resolve('noreply@example.org') === [] && inbox_resolve('mailer-daemon@example.org') === [],
-    'reservierte Namen (info, admin, noreply, mailer-daemon) gehören nie einem Konto – auch nicht dem Konto „Info“');
-t(inbox_resolve('postmaster@example.org') === [$UADM] && inbox_resolve('abuse@example.org') === [$UADM] && inbox_resolve('postmaster@post.example.org') === [$UADM], 'ohne RootAdmin-Liste: postmaster/abuse → aktive Administratoren');
+t(inbox_resolve('info@example.org') === [TEAM_BOXES['info']] && inbox_user_address(user_load($UR)) === 'u' . $UR . '@post.example.org' && inbox_resolve('admin@example.org') === [TEAM_BOXES['admin']] && inbox_resolve('noreply@example.org') === [] && inbox_resolve('mailer-daemon@example.org') === []
+    && inbox_resolve('root@example.org') === [] && inbox_resolve('mail@example.org') === [] && inbox_resolve('dmarc@example.org') === [],
+    'reservierte Namen gehören nie einem Konto – auch nicht dem Konto „Info“: info/admin → 📮 Team-Postfach, noreply/mailer-daemon/root/mail/dmarc unzustellbar');
+t(inbox_resolve('postmaster@example.org') === [TEAM_BOXES['postmaster']] && inbox_resolve('abuse@example.org') === [TEAM_BOXES['abuse']] && inbox_resolve('postmaster@post.example.org') === [TEAM_BOXES['postmaster']], '📮 postmaster/abuse → Team-Postfach (nicht mehr an die Administratoren)');
 file_put_contents(INBOX_SUPERUSERS_FILE, "# RootAdmin\n@" . strtoupper($la) . "\n" . $lb . "\nunbekannt\n");
-$su = inbox_resolve('security@example.org'); sort($su);
-$want = [$UA, $UB]; sort($want);
-t($su === $want && inbox_resolve('hostmaster@example.org') === $su, 'RFC 2142 (postmaster, abuse, hostmaster, security) → alle RootAdmins aus der Liste des Servers');
+t(inbox_resolve('security@example.org') === [TEAM_BOXES['security']] && inbox_resolve('hostmaster@example.org') === [TEAM_BOXES['hostmaster']] && inbox_resolve('contact+x@example.org') === [TEAM_BOXES['contact']], '📮 RFC 2142 (hostmaster, security) + contact → je ein Team-Postfach, auch mit RootAdmin-Liste');
 
 // ---------- Umbenennen → Alias 90 Tage ----------
 $UC = auth_create('carla' . $sfx, 'Test-Passwort-123!', $rid, 'Carla');
@@ -102,8 +101,8 @@ t(str_contains($adm, 'inbox_alias_on_rename($uid, (string)$was[\'username\'], $u
 
 // ---------- Liste für Postfix ----------
 $ex = inbox_export_addresses($now);
-t(in_array($la . '@example.org', $ex, true) && in_array('u' . $UJ . '@post.example.org', $ex, true) && in_array('u' . $UR . '@post.example.org', $ex, true) && !in_array('info@example.org', $ex, true), 'Liste enthält Namen + u<ID> (auch für Konten mit reserviertem Namen)');
-t(in_array('postmaster@example.org', $ex, true) && in_array('abuse@post.example.org', $ex, true) && !preg_grep('/^(admin|noreply|panel|social|info|support|webmaster|root)@/', $ex) && !preg_grep('/[^a-z0-9.@_-]/', $ex)
+t(in_array($la . '@example.org', $ex, true) && in_array('u' . $UJ . '@post.example.org', $ex, true) && in_array('u' . $UR . '@post.example.org', $ex, true) && in_array('info@example.org', $ex, true), 'Liste enthält Namen + u<ID> (auch für Konten mit reserviertem Namen) + 📮 Team-Adressen');
+t(in_array('postmaster@example.org', $ex, true) && in_array('abuse@post.example.org', $ex, true) && !array_diff(['contact@example.org', 'info@example.org', 'support@example.org', 'webmaster@example.org', 'admin@example.org', 'security@example.org'], $ex) && !preg_grep('/^(noreply|no-reply|panel|social|root|mail|dmarc|mailer-daemon)@/', $ex) && !preg_grep('/[^a-z0-9.@_-]/', $ex)
     && !in_array('gesperrt' . $sfx . '@example.org', $ex, true) && !preg_grep('/^jürgen/u', $ex), 'Liste: Sammeladressen ja, reservierte Dienstnamen/gesperrte/ungeeignete nie, nur sichere Zeichen');
 
 // ---------- Zustellung ----------
@@ -111,7 +110,7 @@ $cnt = function (int $uid, int $spam = -1) use ($db) { $s = $db->prepare('SELECT
 t(inbox_deliver("From: x@fremd.org\nSubject: Hallo Anna\nMessage-ID: <h1@x>\n\nHi", $la . '+news@example.org', $now) === 0 && $cnt($UA) === 1, 'Zustellung an <name>+zusatz@<domain>');
 $m = inbox_get($UA, (int)inbox_list($UA)[0]['id']);
 t($m['rcpt'] === $la . '+news@example.org' && (int)$m['spam'] === 0 && $m['kind'] === '', 'gespeichert mit Empfangsadresse, kein Spam');
-t(inbox_deliver("From: x@fremd.org\nSubject: x\n\nx", 'niemand' . $sfx . '@example.org') === 67 && inbox_deliver("From: x@fremd.org\nSubject: x\n\nx", 'info@example.org') === 67, 'unbekannt / reserviert → 67');
+t(inbox_deliver("From: x@fremd.org\nSubject: x\n\nx", 'niemand' . $sfx . '@example.org') === 67 && inbox_deliver("From: x@fremd.org\nSubject: x\n\nx", 'noreply@example.org') === 67, 'unbekannt / reserviert → 67');
 $spam = "From: Gewinn <win@spam.example>\nSubject: Sie haben gewonnen\nMessage-ID: <s1@x>\nX-Spam-Status: No, score=0\nX-Spam-Status: Yes, score=9.1\n\nKlick hier";
 t(inbox_deliver($spam, $la . '@example.org', $now + 1) === 0 && $cnt($UA, 1) === 1, 'rspamd-Markierung (X-Spam-Status: Yes) → spam = 1; gefälschtes „No“ hebt es nicht auf');
 t(inbox_deliver("From: a@b.example\nSubject: y\nX-Spam: yes\n\nx", $la . '@example.org', $now + 2) === 0 && inbox_deliver("From: a@b.example\nSubject: z\nX-Spam: no\n\nx", $la . '@example.org', $now + 3) === 0 && $cnt($UA, 1) === 2 && $cnt($UA, 0) === 2, 'X-Spam: yes → Spam, X-Spam: no → Posteingang');
@@ -121,7 +120,7 @@ $sid = (int)inbox_list($UA, 50, 0, 'spam')[0]['id'];
 t(!inbox_mark_spam($UB, $sid, false) && inbox_mark_spam($UA, $sid, false) && count(inbox_list($UA)) === 3 && inbox_mark_spam($UA, $sid, true) && count(inbox_list($UA)) === 2, 'Spam ↔ Posteingang verschieben (nur eigene)');
 t(inbox_mark_all($UA) === 2 && inbox_counts($UA)['spam'] === 2 && (int)$db->query('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ' . $UA . ' AND spam = 1 AND read_at IS NULL')->fetchColumn() === 2, '„Alle gelesen“ lässt Spam ungelesen');
 $before = $cnt($UA) + $cnt($UB);
-t(inbox_deliver("From: melder@fremd.org\nSubject: Abuse\nMessage-ID: <ab1@x>\n\nBitte prüfen", 'abuse@example.org', $now) === 0 && $cnt($UA) + $cnt($UB) === $before + 2, 'abuse@ → je eine Kopie für jeden RootAdmin');
+t(inbox_deliver("From: melder@fremd.org\nSubject: Abuse\nMessage-ID: <ab1@x>\n\nBitte prüfen", 'abuse@example.org', $now) === 0 && $cnt($UA) + $cnt($UB) === $before && count(inbox_list(TEAM_BOXES['abuse'])) === 1, '📮 abuse@ → einmal ins Team-Postfach, keine Kopien bei den RootAdmins');
 $dsn = "From: MAILER-DAEMON@mail.example.org (Mail Delivery System)\nTo: $la@example.org\nSubject: Undelivered Mail Returned to Sender\nMIME-Version: 1.0\nContent-Type: multipart/report; report-type=delivery-status; boundary=\"B\"\n\n--B\nContent-Type: text/plain\n\nIhre Nachricht konnte nicht zugestellt werden.\n--B\nContent-Type: message/delivery-status\n\nReporting-MTA: dns; mail.example.org\n\nFinal-Recipient: rfc822; weg@fremd.org\nAction: failed\nStatus: 5.1.1\n--B\nContent-Type: message/rfc822\n\nSubject: Original\n\ngeheim\n--B--\n";
 t(inbox_deliver($dsn, $la . '@example.org', $now + 5) === 0, 'Unzustellbar-Meldung (Bounce) an die Absender-Adresse zugestellt');
 $bm = null; foreach (inbox_list($UA) as $r) if ($r['kind'] === 'bounce') $bm = inbox_get($UA, (int)$r['id']);
@@ -207,7 +206,7 @@ t($c2 === 64 && $c3 === 64 && setting('mail_domain', '') === 'example.org', '--s
 t($c4 === 0 && (setting('mail_domain', 'x') === '' || ($db->query("SELECT value FROM settings WHERE " . (db_is_mysql() ? '`key`' : 'key') . " = 'mail_domain'")->fetchColumn() === '')), '--set-mail-domain= (leer) schaltet die Adressen aus');
 set_setting('mail_domain', 'example.org');
 [$c5, $o5] = $run($la . '@example.org', "From: p@fremd.org\nSubject: Pipe\nMessage-ID: <p2@x>\n\nx");
-[$c6, $o6] = $run('info@example.org', "Subject: x\n\nx");
+[$c6, $o6] = $run('noreply@example.org', "Subject: x\n\nx");
 t($c5 === 0 && $c6 === 67 && str_contains($o6, '5.1.1'), 'Pipe: <name>@<domain> zugestellt, reservierter Name → 67');
 
 // ---------- postfach.php über HTTP ----------

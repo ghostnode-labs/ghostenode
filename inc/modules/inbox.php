@@ -12,9 +12,15 @@ declare(strict_types=1);
  *   • Grenzen    10 MB je Mail, 500 Mails / 50 MB je Konto (älteste fallen weg), 90 Tage Aufbewahrung (Aufgabe „postfach“).
  *   • Zustellung unabhängig davon, wie die Mail ankam (lokal oder über den öffentlichen MX) – nur Rohtext + Empfänger.
  *   • Phase 2 (9.7, „ghostnode mail an“): zusätzlich <benutzername>@<domain> (Einstellung „mail_domain“, setzt das Root-Script),
- *                alte Namen 90 Tage als Alias (inbox_alias), RFC-2142-Adressen an die RootAdmin, Spam-Markierung von rspamd,
+ *                alte Namen 90 Tage als Alias (inbox_alias), Spam-Markierung von rspamd,
  *                Schreiben/Antworten nach außen (mail_send: eigener Absender, ≤ 10 Empfänger, ≤ 50 am Tag, Recht mail.send).
  *                Postfix kennt die gültigen Empfänger nur über die Liste aus „inbox-deliver.php --export-addresses“ (kein DB-Zugang).
+ *   • Team-Postfächer (📮, Migration 28): contact@, info@, support@, webmaster@, admin@ und die RFC-2142-Adressen (postmaster@, abuse@,
+ *                hostmaster@, security@) landen EINMAL in einem gemeinsamen Postfach (Tabelle team_mail, box = lokaler Teil) – keine Kopien
+ *                mehr bei jeder RootAdmin. Lesen mit Recht admin.mail.read, Schreiben als contact@ … mit admin.mail.write, beides nur mit
+ *                Zwei-Faktor-Anmeldung (team_mail_denied). In PHP hat jedes Team-Postfach eine feste negative Nummer (TEAM_BOXES) – so
+ *                arbeiten Liste, Lesen, Markieren, Papierkorb … mit derselben Funktion; inbox_store() wählt Tabelle und Spalte.
+ *                Konten haben immer Nummern > 0, Formulare und Sitzung liefern nie eine negative – nur postfach.php nach der Rechte-Prüfung.
  * Eigener MIME-Parser (RFC 2045–2047, 2231 nur für Dateinamen-Erkennung); Vorbild für Ablauf und Randfälle waren die RFCs selbst,
  * kein fremder Code.
  */
@@ -60,8 +66,17 @@ function inbox_recipient_uid(string $rcpt): int {
 // ------------------------------------------------------------------ Phase 2: <benutzername>@<domain>, Aliasse, Sammeladressen
 /** Lokale Teile, die nie einem Konto gehören (Rollen, Dienste, typische Missbrauchsziele) */
 const MAIL_RESERVED = ['postmaster', 'abuse', 'hostmaster', 'webmaster', 'root', 'admin', 'noreply', 'no-reply', 'mailer-daemon', 'panel', 'social', 'security', 'info', 'support', 'contact', 'mail', 'dmarc'];
-/** RFC 2142: diese gehen an die Postfächer aller RootAdmin */
+/** RFC 2142 (Rollen-Adressen) – seit den Team-Postfächern je ein eigenes Team-Postfach (vorher Kopien bei allen RootAdmin) */
 const MAIL_ROLE_ADDRS = ['postmaster', 'abuse', 'hostmaster', 'security'];
+/**
+ * 📮 Team-Postfächer: lokaler Teil → feste Nummer in PHP (< 0; Konten sind > 0). In der Datenbank steht der Name (team_mail.box).
+ * Reihenfolge = Anzeige im Umschalter, contact zuerst (Standard). Nummern nie umbelegen – nur hinten anhängen.
+ */
+const TEAM_BOXES = ['contact' => -1, 'info' => -2, 'support' => -3, 'webmaster' => -4, 'admin' => -5, 'postmaster' => -6, 'abuse' => -7, 'hostmaster' => -8, 'security' => -9];
+const TEAM_CAP_COUNT = 2000;                 // je Team-Postfach (älteste fallen weg)
+const TEAM_CAP_BYTES = 200 * 1024 * 1024;
+const TEAM_PERM_READ = 'admin.mail.read';
+const TEAM_PERM_WRITE = 'admin.mail.write';
 const MAIL_ALIAS_DAYS = 90;     // alte Adresse nach einer Umbenennung
 const MAIL_MAX_RCPT = 10;       // Empfänger je Mail
 const MAIL_DAILY_CAP = 50;      // Empfänger je Konto in 24 Stunden
@@ -118,8 +133,8 @@ function inbox_alias_uid(string $local, ?int $now = null): int {
 
 /**
  * Empfänger → Konto-IDs (leer = unbekannt → 5.1.1). Für Zustellung UND die Empfänger-Liste von Postfix:
- *   u<ID>[+x]@post.<domain> · postmaster|abuse@post.<domain> → RootAdmin
- *   <name>[+x]@<mail_domain>: reservierte Namen nie ein Konto (RFC 2142 → RootAdmin), sonst zuerst ein gültiger Alias
+ *   u<ID>[+x]@post.<domain> · postmaster|abuse@post.<domain> → Team-Postfach (negative Nummer aus TEAM_BOXES)
+ *   <name>[+x]@<mail_domain>: reservierte Namen nie ein Konto (Team-Adressen → Team-Postfach, Rest unzustellbar), sonst zuerst ein gültiger Alias
  *   (schützt die bisherige Person 90 Tage lang), dann der aktuelle Benutzername. Nur aktive Konten.
  */
 function inbox_resolve(string $rcpt, ?int $now = null): array {
@@ -130,12 +145,12 @@ function inbox_resolve(string $rcpt, ?int $now = null): array {
     if ($local === '') return [];
     if ($dom === '' || $dom === inbox_domain()) {
         if (preg_match('/^u([1-9]\d{0,9})$/', $local, $u)) return inbox_active_ids([(int)$u[1]]);
-        if ($dom !== '' && in_array($local, ['postmaster', 'abuse'], true)) return inbox_superuser_ids();
+        if ($dom !== '' && in_array($local, ['postmaster', 'abuse'], true)) return [TEAM_BOXES[$local]];   // 📮 Team-Postfach
         return [];
     }
     $main = mail_domain();
     if ($main === '' || $dom !== $main || !inbox_local_ok($local)) return [];
-    if (in_array($local, MAIL_RESERVED, true)) return in_array($local, MAIL_ROLE_ADDRS, true) ? inbox_superuser_ids() : [];
+    if (in_array($local, MAIL_RESERVED, true)) return isset(TEAM_BOXES[$local]) ? [TEAM_BOXES[$local]] : [];   // 📮 Team-Postfach, sonst nie zustellbar
     if ($aid = inbox_alias_uid($local, $now)) return inbox_active_ids([$aid]);
     $st = site_db()->prepare('SELECT id, username FROM users WHERE username = ? COLLATE NOCASE AND active = 1');
     $st->execute([$local]);
@@ -180,8 +195,7 @@ function inbox_export_addresses(?int $now = null): array {
     $out = [];
     $users = $db->query('SELECT id, username FROM users WHERE active = 1 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
     foreach ($users as $u) $out[] = 'u' . (int)$u['id'] . '@' . $post;
-    $super = inbox_superuser_ids();
-    if ($super) { $out[] = 'postmaster@' . $post; $out[] = 'abuse@' . $post; }
+    $out[] = 'postmaster@' . $post; $out[] = 'abuse@' . $post;   // 📮 Team-Postfächer (gibt es immer)
     if ($main !== '') {
         $active = array_flip(array_map(fn($u) => (int)$u['id'], $users));
         $alias = [];
@@ -189,10 +203,111 @@ function inbox_export_addresses(?int $now = null): array {
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $a) if (inbox_local_ok((string)$a['local']) && !in_array($a['local'], MAIL_RESERVED, true) && isset($active[(int)$a['user_id']])) $alias[(string)$a['local']] = (int)$a['user_id'];
         foreach ($alias as $l => $_) $out[] = $l . '@' . $main;
         foreach ($users as $u) { $l = inbox_username_local((string)$u['username']); if ($l !== '' && !isset($alias[$l])) $out[] = $l . '@' . $main; }
-        if ($super) foreach (MAIL_ROLE_ADDRS as $r) $out[] = $r . '@' . $main;
+        foreach (array_keys(TEAM_BOXES) as $b) $out[] = $b . '@' . $main;   // 📮 nur mit Mailserver-Domain
     }
     $out = array_values(array_unique(array_filter($out, fn($x) => (bool)preg_match('/^[a-z0-9._-]{1,64}@[a-z0-9.-]{4,200}$/', $x))));
     sort($out);
+    return $out;
+}
+
+// ------------------------------------------------------------------ 📮 Team-Postfächer (contact@, info@ … – gemeinsam, Rechte admin.mail.read/write)
+/**
+ * Ablage einer Postfach-Nummer → [Tabelle, Spalte, Wert]: Konto (> 0) → inbox_mail.user_id, Team-Postfach (< 0) → team_mail.box.
+ * Eine unbekannte negative Nummer ergibt den Wert '' – der trifft nie eine Zeile (box ist nie leer).
+ */
+function inbox_store(int $uid): array {
+    if ($uid < 0) return ['team_mail', 'box', team_box_name($uid)];
+    return ['inbox_mail', 'user_id', $uid];
+}
+function team_box_id(string $box): int { return TEAM_BOXES[$box] ?? 0; }
+function team_box_name(int $id): string { $k = array_search($id, TEAM_BOXES, true); return $k === false ? '' : (string)$k; }
+/** Mit Mailcow (umgeschaltet) gibt es nur das geteilte Postfach contact@ – admin@, info@ … sind dort Aliasse (inc/modules/mailcow.php) */
+function team_mailcow(): bool {
+    if (!function_exists('mcow_active')) { if (!is_file(__DIR__ . '/mailcow.php')) return false; require_once __DIR__ . '/mailcow.php'; }
+    try { return mcow_active(); } catch (Throwable $e) { return false; }
+}
+/** Adresse eines Team-Postfachs: <box>@<mail_domain>; ohne Mailserver nur postmaster@/abuse@post.<domain>; sonst '' */
+function team_box_address(string $box): string {
+    if (!isset(TEAM_BOXES[$box])) return '';
+    if (($main = mail_domain()) !== '') return $box . '@' . $main;
+    return in_array($box, ['postmaster', 'abuse'], true) ? $box . '@' . inbox_domain() : '';
+}
+/** Absendername der Team-Postfächer (Einstellung „team_mail_name“, Standard „GhostNode Team“) */
+function team_display_name(): string {
+    $n = trim(preg_replace('/[\x00-\x1f\x7f<>"]+/', ' ', setting('team_mail_name', '')));
+    return $n !== '' ? mb_substr($n, 0, 60) : 'GhostNode Team';
+}
+/**
+ * Team-Postfächer für den Umschalter (Reihenfolge wie TEAM_BOXES, contact zuerst): die, die gerade Mails bekommen können
+ * (mit Mailserver alle, mit Mailcow nur contact, ohne Mailserver postmaster/abuse@post) – dazu jedes, in dem noch Mails liegen.
+ */
+function team_boxes_visible(): array {
+    $live = mail_domain() === '' ? ['postmaster', 'abuse'] : (team_mailcow() ? ['contact'] : array_keys(TEAM_BOXES));
+    $have = [];
+    try { $have = array_map('strval', site_db()->query('SELECT DISTINCT box FROM team_mail WHERE deleted_at IS NULL')->fetchAll(PDO::FETCH_COLUMN)); } catch (Throwable $e) { /* Tabelle fehlt (vor Migration 28) */ }
+    return array_values(array_filter(array_keys(TEAM_BOXES), fn($b) => in_array($b, $live, true) || in_array($b, $have, true)));
+}
+/**
+ * Darf $u das Team-Postfach $box lesen ($write: als es schreiben/antworten)? '' = ja, sonst deutscher Grund.
+ * Lesen: admin.mail.read ODER admin.mail.write (Schreiben enthält Lesen); Schreiben: admin.mail.write. Rechte aus $u (current_user –
+ * so wirkt auch „Ansicht als Rolle“, die hier ohnehin gesperrt ist), Konto aktiv, Zwei-Faktor eingerichtet (wie andere Rechte der Zentrale).
+ * Ob DIESE Anmeldung den zweiten Faktor bewiesen hat, prüft postfach.php zusätzlich (twofa_session_proved / guard_post).
+ */
+function team_mail_denied(?array $u, string $box, bool $write = false): string {
+    if (!$u || empty($u['id']) || (int)$u['id'] <= 0) return 'Bitte anmelden.';
+    if (!isset(TEAM_BOXES[$box])) return 'Dieses Team-Postfach gibt es nicht.';
+    if (!empty($u['preview'])) return 'Team-Postfächer nicht während „Ansicht als Rolle“.';
+    $p = (array)($u['permissions'] ?? []);
+    $ok = $write ? in_array(TEAM_PERM_WRITE, $p, true) : (in_array(TEAM_PERM_READ, $p, true) || in_array(TEAM_PERM_WRITE, $p, true));
+    if (!$ok) return 'Dafür fehlt das Recht „' . ($write ? TEAM_PERM_WRITE : TEAM_PERM_READ) . '“.';
+    $full = user_load((int)$u['id']);
+    if (!$full || (int)$full['active'] !== 1 || user_expired($full)) return 'Dieses Konto ist gesperrt oder abgelaufen.';
+    if (!function_exists('user_has_2fa')) require_once dirname(__DIR__) . '/core/webauthn.php';
+    if (!user_has_2fa($full)) return 'Team-Postfächer gehen nur mit Zwei-Faktor-Anmeldung – richte sie unter „Mein Konto → Zwei-Faktor“ ein (Authenticator-App, Passkey oder Sicherheitsschlüssel).';
+    return '';
+}
+/** darf $u überhaupt ein Team-Postfach sehen (Recht vorhanden – für den Umschalter; Zwei-Faktor etc. prüft team_mail_denied) */
+function team_mail_any(?array $u): bool {
+    $p = (array)($u['permissions'] ?? []);
+    return $u && empty($u['preview']) && (in_array(TEAM_PERM_READ, $p, true) || in_array(TEAM_PERM_WRITE, $p, true));
+}
+/** Darf $u jetzt als Team-Postfach senden? '' = ja (Mailserver an, Recht admin.mail.write, mit Mailcow nur als contact@) */
+function team_send_denied(?array $u, string $box): string {
+    if (!mail_enabled()) return 'Der Mailserver ist aus – Schreiben nach außen geht erst, wenn er auf dem Server eingeschaltet ist (ghostnode mail an).';
+    if (($why = team_mail_denied($u, $box, true)) !== '') return $why;
+    if (team_mailcow() && $box !== 'contact') return 'Mit Mailcow wird aus den Team-Postfächern nur als contact@ gesendet – bitte im Postfach „contact@“ antworten.';
+    return '';
+}
+/**
+ * 🌐 GhostMail (Besitzerin 2026-12-20): Konten OHNE Team-Recht öffnen statt postfach.php den Webmailer unter mail.<domain>.
+ * → Adresse für die Weiterleitung, '' = hier bleiben (eigenes Postfach wie bisher). Nur wenn der Webmailer wirklich eingerichtet ist:
+ *   Mailserver-Domain gesetzt + Recht mail.webmail; mit Mailcow (umgeschaltet, mcow_active) mcow_urls()['ui'] und ein bestätigtes
+ *   Postfach (mailcow_box Stand 1), sonst der Webmailer der Mail-Programme (mp_webmail_url, Einstellung „webmail_url“, nur mit
+ *   mailprog_on). Nie während „Ansicht als Rolle“, nie mit Team-Recht, nie auf den eigenen Host (keine Schleife).
+ */
+function postfach_webmail_redirect(?array $u, string $selfHost = ''): string {
+    if (!$u || empty($u['id']) || (int)$u['id'] <= 0 || !empty($u['preview']) || team_mail_any($u)) return '';
+    if (!in_array('mail.webmail', (array)($u['permissions'] ?? []), true) || !mail_enabled()) return '';
+    $url = '';
+    try {
+        if (team_mailcow()) {
+            $b = mcow_box((int)$u['id']);
+            if ($b && (int)$b['state'] === 1) $url = (string)(mcow_urls()['ui'] ?? '');
+        } else {
+            if (!function_exists('mp_webmail_url')) require_once __DIR__ . '/mailprog.php';
+            $url = mp_webmail_url();
+        }
+    } catch (Throwable $e) { return ''; }
+    if (!preg_match('#^https://([a-z0-9.-]{4,200})/$#', $url, $m)) return '';
+    $self = strtolower((string)preg_replace('/:\d+$/', '', trim($selfHost)));
+    return $self !== '' && $m[1] === $self ? '' : $url;
+}
+/** ungelesene Mails je sichtbarem Team-Postfach → [box => Zahl] (eine Abfrage) */
+function team_unread_counts(): array {
+    $out = [];
+    try {
+        foreach (site_db()->query('SELECT box, COUNT(*) AS n FROM team_mail WHERE read_at IS NULL AND deleted_at IS NULL AND spam = 0 AND trashed_at IS NULL GROUP BY box')->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(string)$r['box']] = (int)$r['n'];
+    } catch (Throwable $e) { /* vor Migration 28 */ }
     return $out;
 }
 
@@ -443,33 +558,41 @@ function inbox_deliver(string $raw, string $rcpt, ?int $now = null, ?callable $t
     if ($m['attachments'] > 0) $text = rtrim($text) . "\n\n[" . $m['attachments'] . ' Anhang/Anhänge entfernt – das Postfach speichert keine Anhänge]';
     $to = mb_substr(strtolower(trim($rcpt, " \t\r\n<>")), 0, 250);
     $code = INBOX_EX_OK;
-    foreach ($uids as $uid) {   // Sammeladressen (postmaster@ …) gehen an mehrere Konten
+    foreach ($uids as $uid) {   // je Empfänger genau ein Postfach (Konto oder 📮 Team-Postfach)
+        $team = $uid < 0;
         try {
             $db = site_db();
+            [$T, $C, $V] = inbox_store($uid);
+            if ($team && $V === '') continue;
             if ($m['message_id'] !== '') {   // dieselbe Mail nicht doppelt (z. B. nach einer Wiederholung durch Postfix)
-                $st = $db->prepare('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND message_id = ? AND received >= ?');
-                $st->execute([$uid, $m['message_id'], $now - 7 * 86400]);
+                $st = $db->prepare("SELECT COUNT(*) FROM $T WHERE $C = ? AND message_id = ? AND received >= ?");
+                $st->execute([$V, $m['message_id'], $now - 7 * 86400]);
                 $dup = (int)$st->fetchColumn(); $st->closeCursor();
                 if ($dup > 0) continue;
             }
-            $f = inbox_filter_apply($uid, $m, $to, $text, $now);   // Sperr-/Erlaubt-Liste + Regeln des Kontos (inbox_filter.php)
-            $db->prepare('INSERT INTO inbox_mail (user_id, from_addr, from_name, subject, body_text, body_html_sanitized, received, size, message_id, attachments, spam, rcpt, kind, folder_id, read_at, starred, trashed_at, score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$uid, $m['from_addr'], $m['from_name'], $m['subject'], $text, $html, $now, strlen($raw), $m['message_id'], $m['attachments'], $f['spam'], $to, $m['bounce'] ? 'bounce' : '',
+            // Sperr-/Erlaubt-Liste + Regeln des Kontos (inbox_filter.php); Team-Postfächer haben keine eigenen Regeln
+            $f = $team ? ['spam' => !empty($m['spam']) ? 1 : 0, 'folder_id' => null, 'read_at' => null, 'starred' => 0, 'trashed_at' => null, 'rules' => []] : inbox_filter_apply($uid, $m, $to, $text, $now);
+            $db->prepare("INSERT INTO $T ($C, from_addr, from_name, subject, body_text, body_html_sanitized, received, size, message_id, attachments, spam, rcpt, kind, folder_id, read_at, starred, trashed_at, score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute([$V, $m['from_addr'], $m['from_name'], $m['subject'], $text, $html, $now, strlen($raw), $m['message_id'], $m['attachments'], $f['spam'], $to, $m['bounce'] ? 'bounce' : '',
                     $f['folder_id'], $f['read_at'], $f['starred'], $f['trashed_at'], (int)round($m['score'] * 10)]);
             inbox_enforce_cap($uid);
         } catch (Throwable $e) { error_log('inbox: ' . $e->getMessage()); $code = INBOX_EX_TEMPFAIL; continue; }
+        if ($team) continue;   // kein Push, keine Abwesenheitsnotiz aus Team-Postfächern
         if (!$f['spam'] && $f['trashed_at'] === null && $f['read_at'] === null) inbox_push($uid, $m, $now);
         if (!$f['spam'] && $f['trashed_at'] === null) { try { inbox_vacation_maybe($uid, $m, $now, $transport); } catch (Throwable $e) { error_log('inbox vacation: ' . $e->getMessage()); } }
     }
     return $code;
 }
-/** höchstens INBOX_CAP_COUNT Mails bzw. INBOX_CAP_BYTES je Konto – die ältesten fallen weg */
+/** Obergrenzen eines Postfachs → [Anzahl, Bytes] (Team-Postfächer: TEAM_CAP_*) */
+function inbox_caps(int $uid): array { return $uid < 0 ? [TEAM_CAP_COUNT, TEAM_CAP_BYTES] : [INBOX_CAP_COUNT, INBOX_CAP_BYTES]; }
+/** höchstens INBOX_CAP_COUNT Mails bzw. INBOX_CAP_BYTES je Konto (Team-Postfach: TEAM_CAP_*) – die ältesten fallen weg */
 function inbox_enforce_cap(int $uid): int {
     $db = site_db();
-    $st = $db->prepare('SELECT id, size FROM inbox_mail WHERE user_id = ? ORDER BY received DESC, id DESC'); $st->execute([$uid]);
+    [$T, $C, $V] = inbox_store($uid); [$capN, $capB] = inbox_caps($uid);
+    $st = $db->prepare("SELECT id, size FROM $T WHERE $C = ? ORDER BY received DESC, id DESC"); $st->execute([$V]);
     $n = 0; $bytes = 0; $drop = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $n++; $bytes += (int)$r['size']; if ($n > INBOX_CAP_COUNT || $bytes > INBOX_CAP_BYTES) $drop[] = (int)$r['id']; }
-    foreach (array_chunk($drop, 200) as $ch) $db->prepare('DELETE FROM inbox_mail WHERE user_id = ? AND id IN (' . implode(',', array_fill(0, count($ch), '?')) . ')')->execute(array_merge([$uid], $ch));
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $n++; $bytes += (int)$r['size']; if ($n > $capN || $bytes > $capB) $drop[] = (int)$r['id']; }
+    foreach (array_chunk($drop, 200) as $ch) $db->prepare("DELETE FROM $T WHERE $C = ? AND id IN (" . implode(',', array_fill(0, count($ch), '?')) . ')')->execute(array_merge([$V], $ch));
     return count($drop);
 }
 /** Web-Push an die Geräte des Kontos (falls welche angemeldet sind), höchstens alle 5 Minuten – Inhalt bleibt im Postfach */
@@ -497,11 +620,12 @@ const INBOX_SEARCH_IN = ['from' => ['from_name', 'from_addr'], 'to' => ['rcpt'],
  * Bedingung für Liste und Trefferzahl. $opt (alles optional):
  *   q        Suchtext (LIKE, % und _ werden maskiert, immer als Parameter)   in  Suchbereiche aus INBOX_SEARCH_IN (Standard: from + subject)
  *   unread   nur ungelesene    starred  nur markierte (Stern)    attach  nur mit (entferntem) Anhang
- * user_id ist immer die erste Bedingung – fremde Mails kommen nie zurück.
+ * user_id (Team-Postfach: box) ist immer die erste Bedingung – fremde Mails kommen nie zurück.
  */
 function inbox_list_where(int $uid, string $folder, array $opt = []): array {
     [$w, $p] = inbox_folder_sql($folder);
-    $sql = 'user_id = ? AND deleted_at IS NULL AND ' . $w; $args = array_merge([$uid], $p);
+    [, $C, $V] = inbox_store($uid);
+    $sql = $C . ' = ? AND deleted_at IS NULL AND ' . $w; $args = array_merge([$V], $p);
     if (!empty($opt['unread'])) $sql .= ' AND read_at IS NULL';
     if (!empty($opt['starred'])) $sql .= ' AND starred = 1';
     if (!empty($opt['attach'])) $sql .= ' AND attachments > 0';
@@ -519,36 +643,39 @@ function inbox_list_where(int $uid, string $folder, array $opt = []): array {
 /** $folder: inbox (ohne Spam/Papierkorb/eigene Ordner) | spam | trash | f<ID>; $opt siehe inbox_list_where. preview = erste 160 Zeichen des Texts */
 function inbox_list(int $uid, int $limit = 50, int $offset = 0, string $folder = 'inbox', array $opt = []): array {
     [$w, $p] = inbox_list_where($uid, $folder, $opt);
-    $st = site_db()->prepare('SELECT id, from_addr, from_name, subject, received, read_at, size, attachments, spam, kind, starred, folder_id, trashed_at, SUBSTR(body_text, 1, 160) AS preview FROM inbox_mail WHERE ' . $w . ' ORDER BY received DESC, id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset));
+    $st = site_db()->prepare('SELECT id, from_addr, from_name, subject, received, read_at, size, attachments, spam, kind, starred, folder_id, trashed_at, rcpt, SUBSTR(body_text, 1, 160) AS preview FROM ' . inbox_store($uid)[0] . ' WHERE ' . $w . ' ORDER BY received DESC, id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset));
     $st->execute($p);
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 /** Trefferzahl zu inbox_list (gleiche Bedingung, ohne Grenze) */
 function inbox_list_count(int $uid, string $folder = 'inbox', array $opt = []): int {
     [$w, $p] = inbox_list_where($uid, $folder, $opt);
-    $st = site_db()->prepare('SELECT COUNT(*) FROM inbox_mail WHERE ' . $w);
+    $st = site_db()->prepare('SELECT COUNT(*) FROM ' . inbox_store($uid)[0] . ' WHERE ' . $w);
     $st->execute($p);
     $n = (int)$st->fetchColumn(); $st->closeCursor();
     return $n;
 }
 function inbox_get(int $uid, int $id): ?array {
-    $st = site_db()->prepare('SELECT * FROM inbox_mail WHERE id = ? AND user_id = ? AND deleted_at IS NULL');
-    $st->execute([$id, $uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("SELECT * FROM $T WHERE id = ? AND $C = ? AND deleted_at IS NULL");
+    $st->execute([$id, $V]);
     $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
     return $r ?: null;
 }
 /** n/unread/last nur Posteingang (ohne Spam), bytes alles, spam = Zahl im Spam-Ordner */
 function inbox_counts(int $uid): array {
+    [$T, $C, $V] = inbox_store($uid);
     $in = 'spam = 0 AND trashed_at IS NULL AND folder_id IS NULL';
-    $st = site_db()->prepare("SELECT SUM(CASE WHEN $in THEN 1 ELSE 0 END) AS n, SUM(CASE WHEN read_at IS NULL AND $in THEN 1 ELSE 0 END) AS unread, SUM(size) AS bytes, MAX(CASE WHEN $in THEN received ELSE 0 END) AS last, SUM(CASE WHEN spam = 1 AND trashed_at IS NULL THEN 1 ELSE 0 END) AS spam, SUM(CASE WHEN trashed_at IS NOT NULL THEN 1 ELSE 0 END) AS trash FROM inbox_mail WHERE user_id = ? AND deleted_at IS NULL");
-    $st->execute([$uid]);
+    $st = site_db()->prepare("SELECT SUM(CASE WHEN $in THEN 1 ELSE 0 END) AS n, SUM(CASE WHEN read_at IS NULL AND $in THEN 1 ELSE 0 END) AS unread, SUM(size) AS bytes, MAX(CASE WHEN $in THEN received ELSE 0 END) AS last, SUM(CASE WHEN spam = 1 AND trashed_at IS NULL THEN 1 ELSE 0 END) AS spam, SUM(CASE WHEN trashed_at IS NOT NULL THEN 1 ELSE 0 END) AS trash FROM $T WHERE $C = ? AND deleted_at IS NULL");
+    $st->execute([$V]);
     $r = $st->fetch(PDO::FETCH_ASSOC) ?: []; $st->closeCursor();
     return ['n' => (int)($r['n'] ?? 0), 'unread' => (int)($r['unread'] ?? 0), 'bytes' => (int)($r['bytes'] ?? 0), 'last' => (int)($r['last'] ?? 0), 'spam' => (int)($r['spam'] ?? 0), 'trash' => (int)($r['trash'] ?? 0)];
 }
 /** Spam ↔ Posteingang verschieben (nur eigene Mails) */
 function inbox_mark_spam(int $uid, int $id, bool $spam): bool {
-    $st = site_db()->prepare('UPDATE inbox_mail SET spam = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL');
-    $st->execute([$spam ? 1 : 0, $id, $uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("UPDATE $T SET spam = ? WHERE id = ? AND $C = ? AND deleted_at IS NULL");
+    $st->execute([$spam ? 1 : 0, $id, $V]);
     return $st->rowCount() > 0;
 }
 /** Zahl ungelesener Mails – für Menü und Dashboard; nie ein Fehler nach außen */
@@ -557,24 +684,28 @@ function inbox_unread(int $uid): int {
     try { return inbox_counts($uid)['unread']; } catch (Throwable $e) { return 0; }
 }
 function inbox_mark(int $uid, int $id, bool $read = true, ?int $now = null): bool {
-    $st = site_db()->prepare('UPDATE inbox_mail SET read_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL');
-    $st->execute([$read ? ($now ?? time()) : null, $id, $uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("UPDATE $T SET read_at = ? WHERE id = ? AND $C = ? AND deleted_at IS NULL");
+    $st->execute([$read ? ($now ?? time()) : null, $id, $V]);
     return $st->rowCount() > 0;
 }
 function inbox_mark_all(int $uid, ?int $now = null): int {
-    $st = site_db()->prepare('UPDATE inbox_mail SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL AND spam = 0 AND trashed_at IS NULL AND folder_id IS NULL');
-    $st->execute([$now ?? time(), $uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("UPDATE $T SET read_at = ? WHERE $C = ? AND read_at IS NULL AND deleted_at IS NULL AND spam = 0 AND trashed_at IS NULL AND folder_id IS NULL");
+    $st->execute([$now ?? time(), $V]);
     return $st->rowCount();
 }
 /** löschen = Inhalt sofort leeren, Zeile verschwindet mit der nächsten Aufräum-Runde ganz */
 function inbox_delete(int $uid, int $id, ?int $now = null): bool {
-    $st = site_db()->prepare("UPDATE inbox_mail SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE id = ? AND user_id = ? AND deleted_at IS NULL");
-    $st->execute([$now ?? time(), $id, $uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("UPDATE $T SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE id = ? AND $C = ? AND deleted_at IS NULL");
+    $st->execute([$now ?? time(), $id, $V]);
     return $st->rowCount() > 0;
 }
 function inbox_empty(int $uid): int {
-    $st = site_db()->prepare('DELETE FROM inbox_mail WHERE user_id = ?');
-    $st->execute([$uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("DELETE FROM $T WHERE $C = ?");
+    $st->execute([$V]);
     return $st->rowCount();
 }
 
@@ -585,10 +716,14 @@ function inbox_cleanup(?int $now = null): string {
     $a = $db->prepare('DELETE FROM inbox_mail WHERE received < ?'); $a->execute([$now - INBOX_RETENTION_DAYS * 86400]);
     $b = $db->prepare('DELETE FROM inbox_mail WHERE deleted_at IS NOT NULL AND deleted_at < ?'); $b->execute([$now - INBOX_PURGE_DELETED_SEC]);
     $db->prepare("UPDATE inbox_mail SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE trashed_at IS NOT NULL AND trashed_at < ? AND deleted_at IS NULL")->execute([$now, $now - INBOX_TRASH_DAYS * 86400]);   // Papierkorb: nach 30 Tagen leeren
+    // 📮 Team-Postfächer: dieselben Fristen (90 Tage, gelöschte nach einem Tag, Papierkorb nach 30 Tagen)
+    $ta = $db->prepare('DELETE FROM team_mail WHERE received < ?'); $ta->execute([$now - INBOX_RETENTION_DAYS * 86400]);
+    $tb = $db->prepare('DELETE FROM team_mail WHERE deleted_at IS NOT NULL AND deleted_at < ?'); $tb->execute([$now - INBOX_PURGE_DELETED_SEC]);
+    $db->prepare("UPDATE team_mail SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE trashed_at IS NOT NULL AND trashed_at < ? AND deleted_at IS NULL")->execute([$now, $now - INBOX_TRASH_DAYS * 86400]);
     $db->prepare('DELETE FROM inbox_vacation_log WHERE sent_at < ?')->execute([$now - 8 * 86400]);
     $c = $db->prepare('DELETE FROM inbox_alias WHERE expires <= ?'); $c->execute([$now]);
     $d = $db->prepare('DELETE FROM inbox_sent WHERE sent_at < ?'); $d->execute([$now - INBOX_RETENTION_DAYS * 86400]);
-    return $a->rowCount() . ' alte, ' . $b->rowCount() . ' gelöschte Mail(s) entfernt' . ($c->rowCount() || $d->rowCount() ? ', ' . $c->rowCount() . ' abgelaufene Alias(se), ' . $d->rowCount() . ' alte gesendete' : '');
+    return ($a->rowCount() + $ta->rowCount()) . ' alte, ' . ($b->rowCount() + $tb->rowCount()) . ' gelöschte Mail(s) entfernt' . ($c->rowCount() || $d->rowCount() ? ', ' . $c->rowCount() . ' abgelaufene Alias(se), ' . $d->rowCount() . ' alte gesendete' : '');
 }
 
 /** für „Mein Bereich → Benachrichtigungen“ (me_notes): ein Eintrag, wenn Ungelesenes da ist */
@@ -692,9 +827,10 @@ function mail_transport_sendmail(string $from, array $rcpts, string $raw): array
  * Recht mail.send, Konto aktiv. Zustellfehler kommen als Unzustellbar-Meldung von Postfix ins eigene Postfach (Absender = eigene Adresse).
  * $transport(from, rcpts, raw) → [ok, info] (Tests: Attrappe). Liefert die ID in inbox_sent.
  */
-function mail_send(array $u, string $to, string $subject, string $body, int $replyId = 0, ?callable $transport = null, ?int $now = null): int {
+function mail_send(array $u, string $to, string $subject, string $body, int $replyId = 0, ?callable $transport = null, ?int $now = null, string $box = ''): int {
     $now = $now ?? time();
-    if (($why = mail_send_denied($u, $now)) !== '') throw new InboxError($why);
+    $team = $box !== '';   // 📮 aus einem Team-Postfach (Absender <box>@<domain>, Recht admin.mail.write statt mail.send)
+    if (($why = $team ? team_send_denied($u, $box) : mail_send_denied($u, $now)) !== '') throw new InboxError($why);
     $full = user_load((int)$u['id']);
     $rcpts = mail_parse_rcpts($to);
     $left = MAIL_DAILY_CAP - mail_sent_today((int)$full['id'], $now);
@@ -703,44 +839,57 @@ function mail_send(array $u, string $to, string $subject, string $body, int $rep
     if (mb_strlen($body) > MAIL_MAX_BODY) throw new InboxError('Die Nachricht ist zu lang (höchstens ' . MAIL_MAX_BODY . ' Zeichen).');
     if ($subject === '' && trim($body) === '') throw new InboxError('Betreff oder Text fehlt.');
     $irt = '';
-    if ($replyId > 0) { $orig = inbox_get((int)$full['id'], $replyId); if (!$orig) throw new InboxError('Die Nachricht, auf die du antwortest, gibt es nicht (mehr).'); $irt = (string)$orig['message_id']; }
-    $from = inbox_user_address($full, $now);
-    if (inbox_resolve($from, $now) !== [(int)$full['id']]) throw new InboxError('Deine Absender-Adresse ist gerade nicht verfügbar.');   // nie eine fremde Adresse
-    [$mid, $raw] = mail_build($from, user_label($full), $rcpts, $subject, $body, $irt, $now);
+    $owner = $team ? team_box_id($box) : (int)$full['id'];   // Postfach, aus dem geantwortet wird
+    if ($replyId > 0) { $orig = inbox_get($owner, $replyId); if (!$orig) throw new InboxError('Die Nachricht, auf die du antwortest, gibt es nicht (mehr).'); $irt = (string)$orig['message_id']; }
+    $from = $team ? team_box_address($box) : inbox_user_address($full, $now);
+    if ($from === '' || inbox_resolve($from, $now) !== [$owner]) throw new InboxError($team ? 'Die Adresse dieses Team-Postfachs ist gerade nicht verfügbar.' : 'Deine Absender-Adresse ist gerade nicht verfügbar.');   // nie eine fremde Adresse
+    [$mid, $raw] = mail_build($from, $team ? team_display_name() : user_label($full), $rcpts, $subject, $body, $irt, $now);
     $db = site_db();
-    $db->prepare('INSERT INTO inbox_sent (user_id, from_addr, to_addrs, subject, body_text, sent_at, message_id, rcpt_count, status, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([(int)$full['id'], $from, implode(', ', $rcpts), mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/', ' ', $subject)), 0, 200), $body, $now, $mid, count($rcpts), 'pending', $replyId ?: null]);
+    $db->prepare('INSERT INTO inbox_sent (user_id, from_addr, to_addrs, subject, body_text, sent_at, message_id, rcpt_count, status, reply_to, team_box) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([(int)$full['id'], $from, implode(', ', $rcpts), mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/', ' ', $subject)), 0, 200), $body, $now, $mid, count($rcpts), 'pending', $replyId ?: null, $team ? $box : '']);
     $id = (int)$db->lastInsertId();
     try { [$ok, $info] = ($transport ?? mail_default_transport())($from, $rcpts, $raw); } catch (Throwable $e) { $ok = false; $info = $e->getMessage(); }
     $db->prepare('UPDATE inbox_sent SET status = ? WHERE id = ?')->execute([$ok ? 'sent' : 'failed', $id]);
     $doms = implode(', ', array_unique(array_map(fn($a) => substr(strrchr($a, '@'), 1), $rcpts)));
-    audit($ok ? 'Postfach: Mail gesendet' : 'Postfach: Senden fehlgeschlagen', count($rcpts) . ' Empfänger (' . $doms . ')' . ($ok ? '' : ' · ' . $info), $ok ? 'info' : 'warn', $full);
+    if ($team) audit($ok ? 'Team-Postfach: Mail gesendet' : 'Team-Postfach: Senden fehlgeschlagen', 'als ' . $from . ' · ' . count($rcpts) . ' Empfänger (' . $doms . ')' . ($replyId ? ' · Antwort' : '') . ($ok ? '' : ' · ' . $info), $ok ? 'info' : 'warn', $full);
+    else audit($ok ? 'Postfach: Mail gesendet' : 'Postfach: Senden fehlgeschlagen', count($rcpts) . ' Empfänger (' . $doms . ')' . ($ok ? '' : ' · ' . $info), $ok ? 'info' : 'warn', $full);
     if (!$ok) throw new InboxError('Der Mailserver hat die Nachricht nicht angenommen – bitte später noch einmal.');
     return $id;
 }
+/** Bedingung für „Gesendet“: eigenes Postfach = vom Konto, nicht aus einem Team-Postfach; Team-Postfach (< 0) = alle aus diesem Team-Postfach */
+function mail_sent_scope(int $uid): array {
+    if ($uid < 0) { $b = team_box_name($uid); return $b !== '' ? ['team_box = ?', [$b]] : ['1 = 0', []]; }   // unbekannte Nummer: nie etwas
+    return ["user_id = ? AND team_box = ''", [$uid]];
+}
 function mail_sent_list(int $uid, int $limit = 50): array {
-    $st = site_db()->prepare('SELECT id, to_addrs, subject, sent_at, rcpt_count, status FROM inbox_sent WHERE user_id = ? AND deleted_at IS NULL ORDER BY sent_at DESC, id DESC LIMIT ' . max(1, min(200, $limit)));
-    $st->execute([$uid]);
+    [$w, $a] = mail_sent_scope($uid);
+    $st = site_db()->prepare('SELECT id, user_id, to_addrs, subject, sent_at, rcpt_count, status FROM inbox_sent WHERE ' . $w . ' AND deleted_at IS NULL ORDER BY sent_at DESC, id DESC LIMIT ' . max(1, min(200, $limit)));
+    $st->execute($a);
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 function mail_sent_get(int $uid, int $id): ?array {
-    $st = site_db()->prepare('SELECT * FROM inbox_sent WHERE id = ? AND user_id = ? AND deleted_at IS NULL');
-    $st->execute([$id, $uid]);
+    [$w, $a] = mail_sent_scope($uid);
+    $st = site_db()->prepare('SELECT * FROM inbox_sent WHERE id = ? AND ' . $w . ' AND deleted_at IS NULL');
+    $st->execute(array_merge([$id], $a));
     $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
     return $r ?: null;
 }
 /** gesendete löschen = Inhalt leeren, Zeile bleibt für die Tagesgrenze */
 function mail_sent_delete(int $uid, int $id, ?int $now = null): bool {
-    $st = site_db()->prepare("UPDATE inbox_sent SET deleted_at = ?, body_text = '', subject = '', to_addrs = '' WHERE id = ? AND user_id = ? AND deleted_at IS NULL");
-    $st->execute([$now ?? time(), $id, $uid]);
+    [$w, $a] = mail_sent_scope($uid);
+    $st = site_db()->prepare("UPDATE inbox_sent SET deleted_at = ?, body_text = '', subject = '', to_addrs = '' WHERE id = ? AND " . $w . ' AND deleted_at IS NULL');
+    $st->execute(array_merge([$now ?? time(), $id], $a));
     return $st->rowCount() > 0;
 }
 /** Zahlen für die Admin-Karte (letzte 24 h, nur Summen – keine Inhalte, keine Adressen) */
 function mail_stats(?int $now = null): array {
     $now = $now ?? time(); $db = site_db();
     $q = function (string $sql) use ($db, $now) { $st = $db->prepare($sql); $st->execute([$now - 86400]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n; };
-    return ['in' => $q('SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND spam = 0'), 'spam' => $q('SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND spam = 1'),
-        'sent' => $q("SELECT COALESCE(SUM(rcpt_count), 0) FROM inbox_sent WHERE sent_at > ? AND status = 'sent'"), 'bounce' => $q("SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND kind = 'bounce'")];
+    $t = function (string $sql) use ($q) { try { return $q($sql); } catch (Throwable $e) { return 0; } };   // 📮 Team-Postfächer zählen mit (vor Migration 28: 0)
+    return ['in' => $q('SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND spam = 0') + $t('SELECT COUNT(*) FROM team_mail WHERE received > ? AND spam = 0'),
+        'spam' => $q('SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND spam = 1') + $t('SELECT COUNT(*) FROM team_mail WHERE received > ? AND spam = 1'),
+        'sent' => $q("SELECT COALESCE(SUM(rcpt_count), 0) FROM inbox_sent WHERE sent_at > ? AND status = 'sent'"),
+        'bounce' => $q("SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND kind = 'bounce'") + $t("SELECT COUNT(*) FROM team_mail WHERE received > ? AND kind = 'bounce'")];
 }
 
 require_once __DIR__ . '/inbox_filter.php';   // 9.7: Ordner, Regeln, Absender-Listen, Abwesenheitsnotiz

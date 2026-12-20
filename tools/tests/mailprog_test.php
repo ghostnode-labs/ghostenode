@@ -208,9 +208,9 @@ t($pc === 0 && (bool)preg_match('/^action=DUNNO\n\naction=REJECT 5\.7\.1 [^\n]+\
 
 // ---------- Listen für das Root-Script ----------
 $ex = mp_export($now);
-t(in_array($la . ' ' . $UA . ' m', $ex, true) && in_array('u' . $UA . '@post.example.org ' . $UA . ' p', $ex, true) && in_array('postmaster@example.org ' . $UADM . ' r', $ex, true)
+t(in_array($la . ' ' . $UA . ' m', $ex, true) && in_array('u' . $UA . '@post.example.org ' . $UA . ' p', $ex, true) && !preg_grep('/^(postmaster|abuse|contact|info)@/', $ex) && !preg_grep('/ -\d/', $ex)
     && in_array($lb . ' ' . $UB . ' p', $ex, true) && in_array('u' . $UB . '@post.example.org ' . $UB . ' p', $ex, true) && in_array('berta' . $sfx . '@example.org ' . $UB . ' m', $ex, true),
-    'Export: Hauptadresse (m, nach Umbenennung der neue Name), weitere persönliche (p: feste Adresse, alter Name als Alias), Sammeladressen (r)');
+    'Export: Hauptadresse (m, nach Umbenennung der neue Name), weitere persönliche (p: feste Adresse, alter Name als Alias); 📮 Team-Adressen nie (nur in der Webseite)');
 $mains = []; foreach ($ex as $l) { [$ad, $ids, $k] = explode(' ', $l); if ($k === 'm') $mains[$ids] = ($mains[$ids] ?? 0) + 1; }
 t($mains && max($mains) === 1, 'Export: je Konto genau eine Hauptadresse');
 t(!array_filter($ex, fn($l) => !preg_match('/^[a-z0-9._-]{1,64}@[a-z0-9.-]{4,200} [0-9]+(,[0-9]+)* [mpr]$/', $l)), 'Export: jede Zeile im festen Format (keine Namen, keine Leerzeichen)');

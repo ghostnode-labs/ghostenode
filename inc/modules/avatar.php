@@ -171,7 +171,7 @@ function av_uid_for_mail(string $addr): int {
         require_once __DIR__ . '/inbox.php';
         if (in_array($m[1], MAIL_RESERVED, true)) return 0;
         $ids = inbox_resolve($addr);
-        return count($ids) === 1 ? (int)$ids[0] : 0;
+        return count($ids) === 1 && (int)$ids[0] > 0 ? (int)$ids[0] : 0;
     } catch (Throwable $e) { return 0; }
 }
 

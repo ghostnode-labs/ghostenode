@@ -33,7 +33,7 @@ if (!defined('MCOW_ENV_FILE')) define('MCOW_ENV_FILE', '/etc/ghostnode/mailcow.e
 
 /** geteiltes Admin-Postfach + Adressen, die dort landen (alle für Benutzernamen gesperrt: USERNAME_RESERVED / MAIL_RESERVED) */
 const MCOW_ADMIN_BOX = 'contact';
-const MCOW_ADMIN_ALIASES = ['admin', 'mail', 'postmaster', 'abuse', 'hostmaster', 'webmaster', 'root', 'security', 'dmarc'];
+const MCOW_ADMIN_ALIASES = ['admin', 'mail', 'postmaster', 'abuse', 'hostmaster', 'webmaster', 'root', 'security', 'dmarc', 'info', 'support'];   // info/support: 📮 Team-Adressen (inbox.php TEAM_BOXES) – mit Mailcow sonst unzustellbar
 const MCOW_NOREPLY = 'no-reply';
 const MCOW_NOREPLY_ALIASES = ['noreply'];
 const MCOW_GROUP_NAME = 'GhostNode Admin-Postfach';
@@ -103,6 +103,15 @@ function mcow_box(int $uid): ?array {
     $st->execute([$uid]);
     $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
     return $r ?: null;
+}
+/**
+ * 📮 Postfach für die Übersicht: Konto (> 0) → Zeile aus mailcow_box; Team-Postfach (< 0) → nur „contact“ = das geteilte Admin-Postfach
+ * contact@<domain> (admin@, info@ … sind dort Aliasse). Gleiche Form wie mcow_box() (address, state).
+ */
+function mcow_pull_box(int $uid): ?array {
+    if ($uid > 0) return mcow_box($uid);
+    if (team_box_name($uid) !== MCOW_ADMIN_BOX || ($main = mail_domain()) === '') return null;
+    return ['user_id' => $uid, 'address' => MCOW_ADMIN_BOX . '@' . $main, 'state' => 1];
 }
 function mcow_addr_ok(string $a): bool { return (bool)preg_match('/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?@(?=.{4,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $a); }
 /**
@@ -532,7 +541,7 @@ function mcow_imap_state_save(int $uid, int $validity, int $last, int $now, int 
  */
 function mcow_pull(int $uid, ?int $now = null, ?McowIo $io = null, int $max = MCOW_PULL_MAX): int {
     $now = $now ?? time();
-    $box = mcow_box($uid);
+    $box = mcow_pull_box($uid);   // 📮 auch das Team-Postfach contact (Nummer < 0, Stand in mailcow_imap unter derselben Nummer)
     if (!$box || (int)$box['state'] < 1 || !mcow_active()) return 0;
     $s = mcow_imap_state($uid);
     try {
@@ -543,8 +552,9 @@ function mcow_pull(int $uid, ?int $now = null, ?McowIo $io = null, int $max = MC
             $last = $fresh ? 0 : $s['last_uid'];
             $ids = $fresh ? $imap->uidSearch('SINCE ' . date('j-M-Y', $now - 3 * 86400)) : array_values(array_filter($imap->uidSearch('UID ' . ($last + 1) . ':*'), fn($x) => $x > $last));
             if ($fresh && !$ids) $last = max(0, $imap->uidnext - 1);
-            $rcpt = inbox_address($uid);
-            $maxId = function () use ($uid): int { $q = site_db()->prepare('SELECT COALESCE(MAX(id), 0) FROM inbox_mail WHERE user_id = ?'); $q->execute([$uid]); $v = (int)$q->fetchColumn(); $q->closeCursor(); return $v; };
+            $rcpt = $uid < 0 ? (string)$box['address'] : inbox_address($uid);
+            [$T, $C, $V] = inbox_store($uid);
+            $maxId = function () use ($T, $C, $V): int { $q = site_db()->prepare("SELECT COALESCE(MAX(id), 0) FROM $T WHERE $C = ?"); $q->execute([$V]); $v = (int)$q->fetchColumn(); $q->closeCursor(); return $v; };
             $before = $maxId();
             foreach (array_slice($ids, 0, max(1, $max)) as $id) {
                 $size = $imap->uidSize($id);
@@ -556,7 +566,7 @@ function mcow_pull(int $uid, ?int $now = null, ?McowIo $io = null, int $max = MC
                 $last = $id;
             }
             mcow_imap_state_save($uid, $imap->uidvalidity, $last, $now);
-            $q = site_db()->prepare('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND id > ?'); $q->execute([$uid, $before]);   // doppelte (gleiche Message-ID) zählen nicht
+            $q = site_db()->prepare("SELECT COUNT(*) FROM $T WHERE $C = ? AND id > ?"); $q->execute([$V, $before]);   // doppelte (gleiche Message-ID) zählen nicht
             $n = (int)$q->fetchColumn(); $q->closeCursor();
             return $n;
         } finally { $imap->logout(); }
@@ -588,6 +598,7 @@ function mcow_task(?int $now = null): string {
             if (microtime(true) - $t0 > 25) break;
             $n += mcow_pull((int)$uid, $now); $boxes++;
         }
+        if (microtime(true) - $t0 <= 25) { $n += mcow_pull(TEAM_BOXES[MCOW_ADMIN_BOX], $now); $boxes++; }   // 📮 Team-Postfach contact@
         $txt .= ' · ' . $n . ' neue Mail(s) aus ' . $boxes . ' Postfächern geholt';
     }
     if (!$r['ok']) throw new RuntimeException($txt);
@@ -656,7 +667,7 @@ function mcow_mirror(int $uid, string $messageId, string $what, ?McowIo $io = nu
     try {
         if (!mcow_active() || !in_array($what, ['seen', 'unseen', 'trash'], true)) return false;
         if (!preg_match('/^[\x21-\x3b\x3d\x3f-\x7e]{3,250}$/', $messageId) || strpbrk($messageId, '"\\') !== false) return false;
-        $box = mcow_box($uid);
+        $box = mcow_pull_box($uid);
         if (!$box || (int)$box['state'] < 1) return false;
         $imap = mcow_imap_open((string)$box['address'], $io);
         try {
@@ -676,7 +687,8 @@ function mcow_mirror(int $uid, string $messageId, string $what, ?McowIo $io = nu
 /** wie mcow_mirror, aber für eine Mail der Übersicht (ID in inbox_mail) */
 function mcow_mirror_mail(int $uid, int $mailId, string $what): bool {
     if (!mcow_active()) return false;
-    $st = site_db()->prepare('SELECT message_id FROM inbox_mail WHERE id = ? AND user_id = ?'); $st->execute([$mailId, $uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("SELECT message_id FROM $T WHERE id = ? AND $C = ?"); $st->execute([$mailId, $V]);
     $mid = (string)$st->fetchColumn(); $st->closeCursor();
     return $mid !== '' && mcow_mirror($uid, $mid, $what);
 }

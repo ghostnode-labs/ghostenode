@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 27;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung
+const SITE_SCHEMA_VERSION = 28;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -97,6 +97,8 @@ const PERMISSIONS = [
     'mail.send'              => ['📧 Mailserver: aus dem Postfach E-Mails nach außen schreiben und beantworten (Absender nur die eigene Adresse, höchstens 10 Empfänger je Mail und 50 am Tag, protokolliert)', 'Community'],
     'mail.webmail'           => ['🌐 Webmail: Postfach unter mail.<domain> mit „Mit GhostID anmelden“ öffnen – mit Mailcow: SOGo mit Kalender und Kontakten, sonst Roundcube (ohne eigenes Passwort; Senden braucht zusätzlich mail.send)', 'Community'],
     'mail.admin'             => ['🛡️ Admin-Postfach: gemeinsames Postfach für contact@, admin@, mail@, postmaster@ und abuse@ lesen und beantworten (Mailcow-Freigabe) und die Mailcow-Verwaltung öffnen', 'Community'],
+    'admin.mail.read'        => ['📮 Team-Postfächer lesen (contact@, info@, support@, webmaster@, admin@, postmaster@, abuse@, hostmaster@, security@) – im Postfach der Webseite umschaltbar, gemeinsamer Stand (gelesen, Stern, Spam, Papierkorb) für alle mit dem Recht; nur mit Zwei-Faktor-Anmeldung, Löschen/Spam/Papierkorb leeren protokolliert', 'Verwaltung'],
+    'admin.mail.write'       => ['📮 Team-Postfächer: schreiben und antworten als contact@ … (Absender „GhostNode Team“, zählt zur eigenen Tagesgrenze von 50 Empfängern; enthält das Lesen) – nur mit Zwei-Faktor-Anmeldung, jede gesendete Mail protokolliert', 'Verwaltung'],
     'bans.manage'            => ['🚫 Banne & Sperren: Personen dauerhaft bannen oder zeitlich sperren (Webseite, Discord, VRChat/Nexus, Mastodon, verknüpfte Zweitkonten), ändern, aufheben, Einsprüche – Besitzerin geschützt, Admins nur durch Admins, protokolliert', 'Sicherheit'],
     'status.manage'          => ['Status-Seite: Hinweise zu Störungen und Wartungen schreiben, ändern, erledigen (erbt jede Rolle mit „System“; protokolliert)', 'Verwaltung'],
     'server.actions'         => ['🔌 Claude-Konnektor „Server-Aktionen“: Server über Claude lesen (Prüfung, Dienste, Protokolle) und Änderungen anfragen – wirkt NUR für die Besitzerin, jede Änderung erst nach ihrer Freigabe in der Admin-App, protokolliert', 'Verwaltung'],
@@ -952,6 +954,38 @@ function site_migrate(PDO $db): void {
                 created      INTEGER NOT NULL DEFAULT 0,
                 ended        INTEGER NOT NULL DEFAULT 0
             );
+        ");
+    }
+    if ($version < 28) {
+        // 📮 Team-Postfächer (inc/modules/inbox.php „Team-Postfächer“): Mails an contact@, info@, support@, webmaster@, admin@ und die RFC-2142-Adressen
+        // landen EINMAL in einem gemeinsamen Postfach (box = lokaler Teil) statt als Kopie bei jeder RootAdmin. Spalten wie inbox_mail (ohne Konto),
+        // gelesen/Stern/Spam/Papierkorb gelten für alle mit Recht admin.mail.read. inbox_sent.team_box: aus einem Team-Postfach gesendet ('' = eigenes).
+        // Rein additiv; Mails, die schon bei RootAdmins liegen, bleiben dort.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS team_mail (
+                id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                box                 TEXT NOT NULL,
+                from_addr           TEXT NOT NULL DEFAULT '',
+                from_name           TEXT NOT NULL DEFAULT '',
+                subject             TEXT NOT NULL DEFAULT '',
+                body_text           TEXT NOT NULL DEFAULT '',
+                body_html_sanitized TEXT NOT NULL DEFAULT '',
+                received            INTEGER NOT NULL DEFAULT 0,
+                read_at             INTEGER,
+                deleted_at          INTEGER,
+                size                INTEGER NOT NULL DEFAULT 0,
+                message_id          TEXT NOT NULL DEFAULT '',
+                attachments         INTEGER NOT NULL DEFAULT 0,
+                spam                INTEGER NOT NULL DEFAULT 0,
+                rcpt                TEXT NOT NULL DEFAULT '',
+                kind                TEXT NOT NULL DEFAULT '',
+                folder_id           INTEGER,
+                starred             INTEGER NOT NULL DEFAULT 0,
+                trashed_at          INTEGER,
+                score               INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_team_mail_box ON team_mail(box, received);
+            ALTER TABLE inbox_sent ADD COLUMN team_box TEXT NOT NULL DEFAULT '';
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

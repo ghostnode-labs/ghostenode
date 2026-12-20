@@ -26,6 +26,7 @@ const INBOX_VAC_NEVER = ['noreply', 'no-reply', 'donotreply', 'do-not-reply', 'm
 
 // ------------------------------------------------------------------ Ordner
 function inbox_folders(int $uid): array {
+    if ($uid <= 0) return [];   // 📮 Team-Postfächer haben keine eigenen Ordner
     $st = site_db()->prepare('SELECT f.id, f.name, f.sort, (SELECT COUNT(*) FROM inbox_mail m WHERE m.folder_id = f.id AND m.user_id = f.user_id AND m.deleted_at IS NULL AND m.trashed_at IS NULL AND m.spam = 0) AS n,
         (SELECT COUNT(*) FROM inbox_mail m WHERE m.folder_id = f.id AND m.user_id = f.user_id AND m.deleted_at IS NULL AND m.trashed_at IS NULL AND m.spam = 0 AND m.read_at IS NULL) AS unread
         FROM inbox_folder f WHERE f.user_id = ? ORDER BY f.sort, f.id');
@@ -33,7 +34,7 @@ function inbox_folders(int $uid): array {
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 function inbox_folder_owned(int $uid, int $fid): bool {
-    if ($fid <= 0) return false;
+    if ($fid <= 0 || $uid <= 0) return false;
     $st = site_db()->prepare('SELECT COUNT(*) FROM inbox_folder WHERE id = ? AND user_id = ?'); $st->execute([$fid, $uid]);
     $n = (int)$st->fetchColumn(); $st->closeCursor();
     return $n > 0;
@@ -69,24 +70,28 @@ function inbox_folder_delete(int $uid, int $fid): bool {
 /** Mail verschieben: 0 = Posteingang, sonst eigener Ordner (holt sie auch aus Spam/Papierkorb) */
 function inbox_move(int $uid, int $id, int $fid): bool {
     if ($fid !== 0 && !inbox_folder_owned($uid, $fid)) return false;
-    $st = site_db()->prepare('UPDATE inbox_mail SET folder_id = ?, spam = 0, trashed_at = NULL WHERE id = ? AND user_id = ? AND deleted_at IS NULL');
-    $st->execute([$fid ?: null, $id, $uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("UPDATE $T SET folder_id = ?, spam = 0, trashed_at = NULL WHERE id = ? AND $C = ? AND deleted_at IS NULL");
+    $st->execute([$fid ?: null, $id, $V]);
     return $st->rowCount() > 0;
 }
 function inbox_trash(int $uid, int $id, ?int $now = null): bool {
-    $st = site_db()->prepare('UPDATE inbox_mail SET trashed_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL AND trashed_at IS NULL');
-    $st->execute([$now ?? time(), $id, $uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("UPDATE $T SET trashed_at = ? WHERE id = ? AND $C = ? AND deleted_at IS NULL AND trashed_at IS NULL");
+    $st->execute([$now ?? time(), $id, $V]);
     return $st->rowCount() > 0;
 }
 function inbox_star(int $uid, int $id, bool $on): bool {
-    $st = site_db()->prepare('UPDATE inbox_mail SET starred = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL');
-    $st->execute([$on ? 1 : 0, $id, $uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("UPDATE $T SET starred = ? WHERE id = ? AND $C = ? AND deleted_at IS NULL");
+    $st->execute([$on ? 1 : 0, $id, $V]);
     return $st->rowCount() > 0;
 }
 /** Papierkorb leeren (endgültig: Inhalt sofort weg, Zeile verschwindet mit dem Aufräumen) */
 function inbox_trash_empty(int $uid, ?int $now = null): int {
-    $st = site_db()->prepare("UPDATE inbox_mail SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE user_id = ? AND trashed_at IS NOT NULL AND deleted_at IS NULL");
-    $st->execute([$now ?? time(), $uid]);
+    [$T, $C, $V] = inbox_store($uid);
+    $st = site_db()->prepare("UPDATE $T SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE $C = ? AND trashed_at IS NOT NULL AND deleted_at IS NULL");
+    $st->execute([$now ?? time(), $V]);
     return $st->rowCount();
 }
 
