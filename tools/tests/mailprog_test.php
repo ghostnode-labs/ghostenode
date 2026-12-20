@@ -14,6 +14,7 @@ $tmp = sys_get_temp_dir() . '/gnmp-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
 define('INBOX_SUPERUSERS_FILE', $tmp . '/superusers');
+define('SV_SUPERUSERS_FILE', $tmp . '/sv-superusers');
 define('MP_ENV_FILE', $tmp . '/mailprog.env');
 $SECRET = bin2hex(random_bytes(24));
 file_put_contents(MP_ENV_FILE, "MP_AUTH_SECRET='" . $SECRET . "'\nFREMD='x'\n");
@@ -191,6 +192,11 @@ $db->prepare('INSERT INTO inbox_sent (user_id, from_addr, to_addrs, subject, bod
 t($pol($UA) === 'DUNNO' && strpos($pol($UA), 'REJECT 5.7.1 Tagesgrenze') === 0 && mail_sent_today($UA, $now) === MAIL_DAILY_CAP, 'Policy: Tagesgrenze ' . MAIL_DAILY_CAP . ' gilt für Postfach + SMTP zusammen');
 t(!preg_match('/[^\x20-\x7e]/', $pol($UA) . $pol($UB)), 'Policy: Antworten nur ASCII');
 t($pol($UA, 'RCPT', $now + 86401) === 'DUNNO', 'Policy: nach 24 Stunden wieder frei');
+file_put_contents(SV_SUPERUSERS_FILE, '@chef' . $sfx . "\n");
+$db->prepare('INSERT INTO inbox_sent (user_id, from_addr, to_addrs, subject, body_text, sent_at, message_id, rcpt_count, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$UADM, 'chef@example.org', 'x@example.net', 's', 'b', $now, 'root@x', MAIL_DAILY_CAP + 20, 'sent']);
+t(mail_sent_today($UADM, $now) > MAIL_DAILY_CAP && $pol($UADM) === 'DUNNO', 'Policy: RootAdmin ohne Tagesgrenze');
+file_put_contents(SV_SUPERUSERS_FILE, "\n");
+t(strpos($pol($UADM), 'REJECT 5.7.1 Tagesgrenze') === 0, 'Policy: ohne RootAdmin-Eintrag gilt die Tagesgrenze auch für Administratoren-Rolle');
 
 // Policy-Programm als eigener Prozess (wie von Postfix „spawn“ aufgerufen)
 $pre = $tmp . '/prepend.php';

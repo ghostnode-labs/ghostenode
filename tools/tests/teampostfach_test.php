@@ -15,6 +15,7 @@ $tmp = sys_get_temp_dir() . '/gnteam-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
 define('INBOX_SUPERUSERS_FILE', $tmp . '/superusers');
+define('SV_SUPERUSERS_FILE', $tmp . '/sv-superusers');
 $fake = $tmp . '/sendmail';
 file_put_contents($fake, "#!/bin/sh\nprintf '%s\\n' \"\$@\" > " . escapeshellarg($tmp . '/sm.args') . "\ncat > " . escapeshellarg($tmp . '/sm.eml') . "\nexit 0\n");
 chmod($fake, 0700);
@@ -61,6 +62,7 @@ $old = date('Y-m-d H:i:s', $now - 30 * 86400);
 $db->prepare('UPDATE users SET created_at = ? WHERE id IN (?, ?, ?, ?, ?)')->execute([$old, $UN, $UR, $UW, $UR0, $UADM]);
 $db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id IN (?, ?, ?, ?, ?)")->execute([$UN, $UR, $UW, $UADM, $UWR]);   // Attrappe: Zwei-Faktor eingerichtet
 file_put_contents(INBOX_SUPERUSERS_FILE, '@chef' . $sfx . "\n");
+file_put_contents(SV_SUPERUSERS_FILE, '@chef' . $sfx . "\n");
 set_setting('inbox_domain', 'post.example.org');
 $C = TEAM_BOXES['contact']; $I = TEAM_BOXES['info']; $AB = TEAM_BOXES['abuse'];
 
@@ -145,6 +147,33 @@ $sentArgs = [];
 $pidW = 0; inbox_deliver("From: q@fremd.org\nSubject: Privat W\nMessage-ID: <pw@x>\n\nx", 'wanda' . $sfx . '@example.org', $now); $pidW = (int)inbox_list($UW)[0]['id'];
 try { mail_send($u($UN), 'z@fremd.org', 'eigen', 'text', 0, $tr, $now); } catch (InboxError $e) { /* egal */ }
 t(($sentArgs[0] ?? '') === 'nora' . $sfx . '@example.org', 'eigenes Postfach: Absender bleibt die eigene Adresse (unverändert)');
+
+// ---------- 👑 RootAdmin ohne Mail-Limits + mail.admin liest Team-Postfächer (Besitzerin 2026-12-20) ----------
+$UMA = auth_create('mada' . $sfx, $PW, $mkrole(['mail.admin', 'mail.send']), 'Mada Admin-Postfach');
+$db->prepare('UPDATE users SET created_at = ? WHERE id = ?')->execute([$old, $UMA]);
+$db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$UMA]);
+t(team_mail_denied($u($UMA), 'contact') === '' && team_mail_any($u($UMA)), 'mail.admin: Team-Postfach lesen ja, Umschalter sichtbar');
+t(team_mail_denied($u($UMA), 'contact', true) !== '' && team_send_denied($u($UMA), 'contact') !== '', 'mail.admin: Schreiben als Team-Postfach nein');
+t(team_mail_denied(['preview' => 1] + $u($UMA), 'contact') !== '', 'mail.admin: nicht in „Ansicht als Rolle“');
+$db->prepare("UPDATE users SET totp_secret = '' WHERE id = ?")->execute([$UMA]);
+t(str_contains(team_mail_denied($u($UMA), 'contact'), 'Zwei-Faktor'), 'mail.admin ohne Zwei-Faktor → verweigert');
+$db->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$UMA]);
+t(!empty(PERMISSIONS['mail.admin']) && str_contains(PERMISSIONS['mail.admin'][0], 'Team-Postfächer lesen'), 'Rechtebeschreibung mail.admin nennt Team-Postfächer lesen');
+$rcp = fn(int $k) => implode(', ', array_map(fn($i) => 'r' . $i . '@fremd.org', range(1, $k)));
+$tryS = function (array $user, int $k, string $box = '') use ($rcp, $tr, $now): string { try { mail_send($user, $rcp($k), 's', 'b', 0, $tr, $now, $box); return ''; } catch (InboxError $e) { return $e->getMessage(); } };
+t(mail_unlimited($u($UADM)) && !mail_unlimited($u($UW)) && !mail_unlimited(['preview' => 1] + $u($UADM)) && !mail_unlimited(null), 'mail_unlimited: nur RootAdmin, nie in der Vorschau');
+t($tryS($u($UADM), 11) === '' && $tryS($u($UADM), 60) === '', 'RootAdmin: 11 und 60 Empfänger ok (eigenes Postfach)');
+t($tryS($u($UADM), 101) !== '' && $tryS($u($UADM), 100) === '', 'RootAdmin: 101 Empfänger abgelehnt, 100 ok (technische Obergrenze)');
+t(mail_sent_today($UADM, $now) > MAIL_DAILY_CAP && $tryS($u($UADM), 1) === '', 'RootAdmin: weitere Mail nach über 50 Empfängern am Tag ok (kein Tageslimit)');
+t($tryS($u($UADM), 20, 'contact') === '', 'RootAdmin: auch als Team-Postfach über 10 Empfänger ok');
+t($tryS(['preview' => 1] + $u($UADM), 11) !== '', 'RootAdmin in „Ansicht als Rolle“: kein Senden');
+t($tryS($u($UW), 11, 'contact') !== '' && str_contains($tryS($u($UW), 11, 'contact'), 'Höchstens 10'), 'normales Konto: 11 Empfänger abgelehnt (Team-Postfach, unverändert)');
+$db->prepare('INSERT INTO inbox_sent (user_id, from_addr, to_addrs, subject, body_text, sent_at, message_id, rcpt_count, status, team_box) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$UW, 'x@example.org', '', '', '', $now - 60, 'cap@x', MAIL_DAILY_CAP - mail_sent_today($UW, $now), 'sent', '']);
+t(str_contains($tryS($u($UW), 1, 'contact'), 'Tagesgrenze') && mail_sent_today($UW, $now) === MAIL_DAILY_CAP, 'normales Konto: Tagesgrenze 50 unverändert');
+$db->exec("DELETE FROM inbox_sent WHERE message_id = 'cap@x'");   // Aufräumen für die HTTP-Tests unten
+$au = $db->query("SELECT action FROM audit_log WHERE action LIKE 'Team-Postfach: Mail gesendet' ORDER BY id DESC LIMIT 1")->fetchColumn();
+t($au === 'Team-Postfach: Mail gesendet', 'Protokoll bleibt bei RootAdmin-Sendungen');
 
 // ---------- Mailcow-Übersicht ----------
 t(mcow_pull_box($C) === ['user_id' => $C, 'address' => 'contact@example.org', 'state' => 1] && mcow_pull_box($I) === null && !team_mailcow(), 'Mailcow: nur contact@ wird in die Übersicht geholt (geteiltes Admin-Postfach)');

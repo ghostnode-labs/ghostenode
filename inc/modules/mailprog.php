@@ -277,7 +277,7 @@ function mp_policy(array $a, ?int $now = null): string {
     $uid = (int)$m[1];
     $u = user_load($uid);
     if (!mp_enabled() || !mp_account_ok($u) || mail_send_denied($u, $now) !== '') return 'REJECT 5.7.1 Senden ist fuer dieses Konto nicht erlaubt';
-    if (mail_sent_today($uid, $now) >= MAIL_DAILY_CAP) return 'REJECT 5.7.1 Tagesgrenze erreicht (hoechstens ' . MAIL_DAILY_CAP . ' Empfaenger in 24 Stunden)';
+    if (!mail_unlimited($u) && mail_sent_today($uid, $now) >= MAIL_DAILY_CAP) return 'REJECT 5.7.1 Tagesgrenze erreicht (hoechstens ' . MAIL_DAILY_CAP . ' Empfaenger in 24 Stunden)';
     $db = site_db();
     $db->prepare('INSERT INTO mail_submit_log (user_id, sent_at, rcpt_count) VALUES (?, ?, 1)')->execute([$uid, $now]);
     if (random_int(1, 100) === 1) $db->prepare('DELETE FROM mail_submit_log WHERE sent_at < ?')->execute([$now - 7 * 86400]);

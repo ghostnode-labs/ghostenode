@@ -204,6 +204,7 @@ $aliases = mail_enabled() ? inbox_aliases($uid) : [];
 $teamUnread = $teamAny && $teamBoxes && $teamDeny($teamBoxes[0]) === '' ? team_unread_counts() : [];   // Zahlen erst mit 2FA (Konto + Anmeldung), sonst nichts aus den Team-Postfächern
 $sentBy = [];   // 📮 „Gesendet“ im Team-Postfach: wer hat geschrieben (Anzeigename)
 if ($box !== '') foreach ($sent as $r) { $sb = (int)$r['user_id']; if (!isset($sentBy[$sb])) { $su = user_load($sb); $sentBy[$sb] = $su ? user_label($su) : 'gelöschtes Konto'; } }
+$unlimited = mail_unlimited($me);
 $left = max(0, MAIL_DAILY_CAP - mail_sent_today($uid));
 $fmtSize = fn(int $b) => $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : max(1, (int)ceil($b / 1024)) . ' KB';
 $sender = fn(array $r) => (string)($r['from_name'] !== '' ? $r['from_name'] : ($r['from_addr'] !== '' ? $r['from_addr'] : 'Unbekannt'));
@@ -456,7 +457,7 @@ body.pf{padding:0;display:block}
 </section>
 <?php if ($folder === 'gesendet'): ?>
 <section class="pf-listc pf-card <?php echo $wide ? 'sz-s' : 'sz-l'; ?>" aria-label="Gesendet" id="pf-listc">
-    <div class="pf-lh"><h2>📤 Gesendet</h2><span class="pf-muted">Heute noch <?php echo $left; ?> von <?php echo MAIL_DAILY_CAP; ?> Empfängern.</span></div>
+    <div class="pf-lh"><h2>📤 Gesendet</h2><span class="pf-muted"><?php echo $unlimited ? 'Als RootAdmin ohne Tageslimit.' : 'Heute noch ' . $left . ' von ' . MAIL_DAILY_CAP . ' Empfängern.'; ?></span></div>
 <?php if (!$sent): ?><p class="pf-muted" style="margin:0">Noch nichts gesendet.</p><?php else: ?>
     <div class="pf-scroll"><ul class="pf-list">
     <?php foreach ($sent as $r): $to = (string)$r['to_addrs']; ?>
@@ -527,11 +528,11 @@ body.pf{padding:0;display:block}
 <section class="pf-reader pf-card sz-m" aria-labelledby="pf-new"><h2 id="pf-new" style="margin:0 0 12px"><?php echo $compose['reply'] ? '↩ Antworten' : '✏ Neue Nachricht'; ?></h2>
     <form method="POST" action="postfach.php" class="pf-form"><?php echo $boxIn; ?><input type="hidden" name="action" value="send"><input type="hidden" name="reply" value="<?php echo (int)$compose['reply']; ?>">
         <p class="pf-muted" style="margin:0">Von: <code data-no-i18n><?php echo e($box !== '' ? team_display_name() . ' <' . $boxAddr . '>' : user_label($me) . ' <' . $main . '>'); ?></code></p>
-        <label>An (Adressen mit Komma getrennt, höchstens <?php echo MAIL_MAX_RCPT; ?>)<input name="to" required maxlength="3000" autocomplete="off" inputmode="email" value="<?php echo e((string)$compose['to']); ?>" data-no-i18n></label>
+        <label>An (Adressen mit Komma getrennt, höchstens <?php echo $unlimited ? MAIL_MAX_RCPT_ROOT : MAIL_MAX_RCPT; ?>)<input name="to" required maxlength="3000" autocomplete="off" inputmode="email" value="<?php echo e((string)$compose['to']); ?>" data-no-i18n></label>
         <label>Betreff<input name="subject" maxlength="200" value="<?php echo e((string)$compose['subject']); ?>" data-no-i18n></label>
         <label>Nachricht (nur Text, keine Anhänge)<textarea name="body" maxlength="<?php echo MAIL_MAX_BODY; ?>" data-no-i18n><?php echo e((string)$compose['body']); ?></textarea></label>
         <div class="pf-acts"><button class="btn btn-gold">📤 Senden</button><a class="btn btn-sm" href="<?php echo e($url()); ?>" data-pf-key="esc">Abbrechen</a>
-            <span class="pf-muted">Heute noch <?php echo $left; ?> von <?php echo MAIL_DAILY_CAP; ?> Empfängern · jede gesendete Mail wird protokolliert.</span></div>
+            <span class="pf-muted"><?php echo $unlimited ? 'Ohne Tageslimit (RootAdmin)' : 'Heute noch ' . $left . ' von ' . MAIL_DAILY_CAP . ' Empfängern'; ?> · jede gesendete Mail wird protokolliert.</span></div>
     </form>
 </section>
 <?php elseif ($cur): $id = (int)$cur['id']; $trash = $cur['trashed_at'] !== null; ?>

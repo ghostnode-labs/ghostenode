@@ -77,8 +77,10 @@ const TEAM_CAP_COUNT = 2000;                 // je Team-Postfach (älteste falle
 const TEAM_CAP_BYTES = 200 * 1024 * 1024;
 const TEAM_PERM_READ = 'admin.mail.read';
 const TEAM_PERM_WRITE = 'admin.mail.write';
+const TEAM_PERM_ADMIN = 'mail.admin';   // Admin-Postfach-Recht: schließt das LESEN der Team-Postfächer ein (nicht das Schreiben)
 const MAIL_ALIAS_DAYS = 90;     // alte Adresse nach einer Umbenennung
 const MAIL_MAX_RCPT = 10;       // Empfänger je Mail
+const MAIL_MAX_RCPT_ROOT = 100; // technische Obergrenze je Mail für RootAdmin (Schutz vor Unfällen/gestohlener Sitzung; kein Tageslimit)
 const MAIL_DAILY_CAP = 50;      // Empfänger je Konto in 24 Stunden
 const MAIL_MIN_AGE_DAYS = 3;    // neue Konten schreiben erst nach 3 Tagen (Administratoren sofort)
 const MAIL_MAX_BODY = 100000;   // Zeichen je Mail
@@ -249,7 +251,7 @@ function team_boxes_visible(): array {
 }
 /**
  * Darf $u das Team-Postfach $box lesen ($write: als es schreiben/antworten)? '' = ja, sonst deutscher Grund.
- * Lesen: admin.mail.read ODER admin.mail.write (Schreiben enthält Lesen); Schreiben: admin.mail.write. Rechte aus $u (current_user –
+ * Lesen: admin.mail.read, admin.mail.write ODER mail.admin (Besitzerin 2026-12-20; Schreiben enthält Lesen, mail.admin gibt kein Schreiben); Schreiben: admin.mail.write. Rechte aus $u (current_user –
  * so wirkt auch „Ansicht als Rolle“, die hier ohnehin gesperrt ist), Konto aktiv, Zwei-Faktor eingerichtet (wie andere Rechte der Zentrale).
  * Ob DIESE Anmeldung den zweiten Faktor bewiesen hat, prüft postfach.php zusätzlich (twofa_session_proved / guard_post).
  */
@@ -258,7 +260,7 @@ function team_mail_denied(?array $u, string $box, bool $write = false): string {
     if (!isset(TEAM_BOXES[$box])) return 'Dieses Team-Postfach gibt es nicht.';
     if (!empty($u['preview'])) return 'Team-Postfächer nicht während „Ansicht als Rolle“.';
     $p = (array)($u['permissions'] ?? []);
-    $ok = $write ? in_array(TEAM_PERM_WRITE, $p, true) : (in_array(TEAM_PERM_READ, $p, true) || in_array(TEAM_PERM_WRITE, $p, true));
+    $ok = $write ? in_array(TEAM_PERM_WRITE, $p, true) : (in_array(TEAM_PERM_READ, $p, true) || in_array(TEAM_PERM_WRITE, $p, true) || in_array(TEAM_PERM_ADMIN, $p, true));
     if (!$ok) return 'Dafür fehlt das Recht „' . ($write ? TEAM_PERM_WRITE : TEAM_PERM_READ) . '“.';
     $full = user_load((int)$u['id']);
     if (!$full || (int)$full['active'] !== 1 || user_expired($full)) return 'Dieses Konto ist gesperrt oder abgelaufen.';
@@ -269,7 +271,7 @@ function team_mail_denied(?array $u, string $box, bool $write = false): string {
 /** darf $u überhaupt ein Team-Postfach sehen (Recht vorhanden – für den Umschalter; Zwei-Faktor etc. prüft team_mail_denied) */
 function team_mail_any(?array $u): bool {
     $p = (array)($u['permissions'] ?? []);
-    return $u && empty($u['preview']) && (in_array(TEAM_PERM_READ, $p, true) || in_array(TEAM_PERM_WRITE, $p, true));
+    return $u && empty($u['preview']) && (in_array(TEAM_PERM_READ, $p, true) || in_array(TEAM_PERM_WRITE, $p, true) || in_array(TEAM_PERM_ADMIN, $p, true));
 }
 /** Darf $u jetzt als Team-Postfach senden? '' = ja (Mailserver an, Recht admin.mail.write, mit Mailcow nur als contact@) */
 function team_send_denied(?array $u, string $box): string {
@@ -737,6 +739,14 @@ function inbox_note(int $uid): ?array {
 }
 
 // ------------------------------------------------------------------ Schreiben & Antworten (Phase 2, nur mit „ghostnode mail an“)
+/**
+ * RootAdmin ohne Mail-Limits (Besitzerin 2026-12-20, Hauptregel RootAdmin): kein 10-Empfänger-/50-am-Tag-Limit, nur MAIL_MAX_RCPT_ROOT je Mail.
+ * Nie während „Ansicht als Rolle“ (roles_is_superuser prüft preview). Absender-/Header-Regeln und Audit bleiben.
+ */
+function mail_unlimited(?array $u): bool {
+    if (!$u || !function_exists('roles_is_superuser')) return false;
+    try { return roles_is_superuser($u); } catch (Throwable $e) { return false; }
+}
 /** Darf dieses Konto gerade schreiben? '' = ja, sonst der Grund (deutsch, für die Anzeige) */
 function mail_send_denied(array $u, ?int $now = null): string {
     $now = $now ?? time();
@@ -759,7 +769,7 @@ function mail_sent_today(int $uid, ?int $now = null): int {
     return $n;
 }
 /** „a@b.de, c@d.org“ → geprüfte Liste. Nur reine Adressen (kein Name, keine Klammern, kein Zeilenumbruch), 1–10, ohne Doppelte. */
-function mail_parse_rcpts(string $s): array {
+function mail_parse_rcpts(string $s, int $max = MAIL_MAX_RCPT): array {
     if (preg_match('/[\r\n\0]/', $s)) throw new InboxError('Ungültige Empfänger (Zeilenumbruch).');
     $out = [];
     foreach (preg_split('/[\s,;]+/', trim($s), -1, PREG_SPLIT_NO_EMPTY) as $a) {
@@ -770,7 +780,7 @@ function mail_parse_rcpts(string $s): array {
         $out[strtolower($a)] = $a;
     }
     if (!$out) throw new InboxError('Bitte mindestens einen Empfänger angeben.');
-    if (count($out) > MAIL_MAX_RCPT) throw new InboxError('Höchstens ' . MAIL_MAX_RCPT . ' Empfänger je Nachricht.');
+    if (count($out) > $max) throw new InboxError('Höchstens ' . $max . ' Empfänger je Nachricht.');
     return array_values($out);
 }
 /** Kopfzeilen-Text: Steuerzeichen (auch CR/LF – Header-Injection) werden Leerzeichen; Nicht-ASCII als RFC-2047-Wörter (B) */
@@ -832,9 +842,11 @@ function mail_send(array $u, string $to, string $subject, string $body, int $rep
     $team = $box !== '';   // 📮 aus einem Team-Postfach (Absender <box>@<domain>, Recht admin.mail.write statt mail.send)
     if (($why = $team ? team_send_denied($u, $box) : mail_send_denied($u, $now)) !== '') throw new InboxError($why);
     $full = user_load((int)$u['id']);
-    $rcpts = mail_parse_rcpts($to);
+    // RootAdmin: $u (current_user) trägt „preview“ – $full nicht; also beides zusammen prüfen
+    $unl = mail_unlimited(array_merge($full, ['preview' => $u['preview'] ?? null]));
+    $rcpts = mail_parse_rcpts($to, $unl ? MAIL_MAX_RCPT_ROOT : MAIL_MAX_RCPT);
     $left = MAIL_DAILY_CAP - mail_sent_today((int)$full['id'], $now);
-    if (count($rcpts) > $left) throw new InboxError('Tagesgrenze erreicht: höchstens ' . MAIL_DAILY_CAP . ' Empfänger in 24 Stunden (noch ' . max(0, $left) . ').');
+    if (!$unl && count($rcpts) > $left) throw new InboxError('Tagesgrenze erreicht: höchstens ' . MAIL_DAILY_CAP . ' Empfänger in 24 Stunden (noch ' . max(0, $left) . ').');
     $subject = trim($subject);
     if (mb_strlen($body) > MAIL_MAX_BODY) throw new InboxError('Die Nachricht ist zu lang (höchstens ' . MAIL_MAX_BODY . ' Zeichen).');
     if ($subject === '' && trim($body) === '') throw new InboxError('Betreff oder Text fehlt.');

@@ -13,6 +13,7 @@ $tmp = sys_get_temp_dir() . '/gnmail-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
 define('INBOX_SUPERUSERS_FILE', $tmp . '/superusers');
+define('SV_SUPERUSERS_FILE', $tmp . '/sv-superusers');
 $fake = $tmp . '/sendmail';
 file_put_contents($fake, "#!/bin/sh\nprintf '%s\\n' \"\$@\" > " . escapeshellarg($tmp . '/sm.args') . "\ncat > " . escapeshellarg($tmp . '/sm.eml') . "\nexit 0\n");
 chmod($fake, 0700);
@@ -52,6 +53,7 @@ $UX = auth_create('gesperrt' . $sfx, 'Test-Passwort-123!', $rsend, 'Gesperrt');
 $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$UX]);
 $old = date('Y-m-d H:i:s', $now - 30 * 86400);
 $db->prepare('UPDATE users SET created_at = ? WHERE id IN (?, ?, ?, ?)')->execute([$old, $UA, $UB, $UJ, $UX]);
+file_put_contents(SV_SUPERUSERS_FILE, '@chef' . $sfx . "\n");   // RootAdmin-Liste (Besitzerin 2026-12-20: RootAdmin ohne Mail-Limits)
 $la = strtolower('Anna' . $sfx); $lb = 'bert' . $sfx;
 
 // ---------- Mailserver aus: nur u<ID>@post ----------
@@ -281,6 +283,16 @@ require_once $root . '/inc/admin/server_tab.php';
 t(sv_arg_ok('mail_server', 'an') && sv_arg_ok('mail_server', 'aus') && !sv_arg_ok('mail_server', 'an; reboot') && !sv_arg_ok('mail_server', ''), 'sv_arg_ok: mail_server an|aus, sonst nichts');
 $page = (string)file_get_contents($root . '/postfach.php');
 t(str_contains($page, 'mail_send($me,') && !preg_match('/\son[a-z]+="/i', $page) && !preg_match('/<script>/i', $page) && preg_match_all('/guard_post\(\)/', $page) === 1, 'postfach.php: Senden nur über mail_send, keine Inline-Skripte');
+
+// 👑 RootAdmin: kein 10er-/50er-Limit, nur die technische Obergrenze (100 je Mail)
+$rc = fn(int $k) => implode(',', array_map(fn($i) => "r$i@fremd.org", range(1, $k)));
+t(mail_unlimited(user_load($UADM)) && !mail_unlimited(user_load($UA)) && !mail_unlimited(['preview' => 1] + user_load($UADM)), 'mail_unlimited: nur RootAdmin, nie bei „Ansicht als Rolle“');
+t($err(fn() => mail_send(user_load($UADM), $eleven, 'x', 'y', 0, $tr, $now)) === '' && $err(fn() => mail_send(user_load($UADM), $rc(60), 'x', 'y', 0, $tr, $now)) === '', 'RootAdmin: 11 und 60 Empfänger ok');
+t(str_contains($err(fn() => mail_send(user_load($UADM), $rc(101), 'x', 'y', 0, $tr, $now)), 'Höchstens 100') && $err(fn() => mail_send(user_load($UADM), $rc(100), 'x', 'y', 0, $tr, $now)) === '', 'RootAdmin: 101 Empfänger abgelehnt, 100 ok');
+t(mail_sent_today($UADM, $now) > MAIL_DAILY_CAP && $err(fn() => mail_send(user_load($UADM), 'noch@fremd.org', 'x', 'y', 0, $tr, $now)) === '', 'RootAdmin: weitere Mail nach über 50 Empfängern am Tag ok');
+t($err(fn() => mail_send(['preview' => 1] + user_load($UADM), $eleven, 'x', 'y', 0, $tr, $now)) !== '', 'RootAdmin in „Ansicht als Rolle“: kein Senden');
+t(str_contains($err(fn() => mail_send(user_load($UA), $eleven, 'x', 'y', 0, $tr, $now)), 'Höchstens 10'), 'normales Konto: Grenze 10 unverändert');
+t(str_contains($err(fn() => mail_parse_rcpts($rc(11))), 'Höchstens 10') && count(mail_parse_rcpts($rc(11), MAIL_MAX_RCPT_ROOT)) === 11, 'mail_parse_rcpts: Standard 10, mit Obergrenze wählbar');
 
 echo "\n" . ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";
 exec('rm -rf ' . escapeshellarg($tmp));
