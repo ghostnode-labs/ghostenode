@@ -83,19 +83,17 @@ is "$(mstdn_autoup_get tick)" "aktuell" "nichts Neues: aktuell, kein Backup, kei
 ! has "$DC_LOG" 'BACKUP|pg_dump' && ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… ohne Eingriff"
 
 mktag ghostsozial-v1.10.1 no; N1=$TSHA
-MSTDN_AUTOUP_DAY=$OTHER; reset_logs; mstdn_autoup_run auto >/dev/null 2>&1
-is "$(mstdn_autoup_get tick)" "wartet" "normales Release an einem anderen Tag als Freitag: wartet"
-! has "$DC_LOG" 'BACKUP' && ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… kein Backup, kein Bau"
-MSTDN_AUTOUP=0; mstdn_save; MSTDN_AUTOUP_DAY=$TODAY; reset_logs; mstdn_autoup_run auto >/dev/null 2>&1
+MSTDN_AUTOUP_DAY=$OTHER
+MSTDN_AUTOUP=0; mstdn_save; reset_logs; mstdn_autoup_run auto >/dev/null 2>&1
 is "$(mstdn_autoup_get tick)" "pausiert" "Schalter aus (Zentrale): pausiert"
 ! has "$DC_LOG" 'BACKUP' && ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… nichts ausgerollt"
 MSTDN_AUTOUP=1; mstdn_save
-reset_logs; mstdn_autoup_run probelauf >/dev/null 2>&1; has "$OUT" 'Probelauf: würde ghostsozial-v1.10.1'; t $(( $? == 0 )) "Probelauf nennt das Release"
+reset_logs; mstdn_autoup_run probelauf >/dev/null 2>&1; has "$OUT" 'Probelauf: würde Fork-Stand ghostsozial-v1.10.1'; t $(( $? == 0 )) "Probelauf nennt das Release"
 ! has "$DC_LOG" 'BACKUP' && ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… ändert nichts"
 
-# Freitag: normales Release wird ausgerollt – Reihenfolge: Backup → DB-Sicherung → Bau → Migrationen → tiefe Prüfung
+# Neuer Fork-Stand (Tag) wird beim nächsten Lauf übernommen – an jedem Wochentag, ohne Signatur und ohne Verzögerung (Besitzerin 2026-12-20); Freitag gilt nur für Upstream-Minor – Reihenfolge: Backup → DB-Sicherung → Bau → Migrationen → tiefe Prüfung
 reset_logs; mstdn_autoup_run auto >/dev/null 2>&1; rc=$?
-mstdn_load; is "$rc|$MSTDN_GN_SHA|$MSTDN_GN_TAG|$(mstdn_autoup_get result)|$(mstdn_autoup_get kind)" "0|$N1|ghostsozial-v1.10.1|ok|normal" "Nacht auf Freitag: normales Release ausgerollt (Zustand ok)"
+mstdn_load; is "$rc|$MSTDN_GN_SHA|$MSTDN_GN_TAG|$(mstdn_autoup_get result)|$(mstdn_autoup_get kind)" "0|$N1|ghostsozial-v1.10.1|ok|normal" "neuer Fork-Stand: im nächsten Lauf ausgerollt, auch an einem anderen Tag als Freitag (Zustand ok)"
 b=$(grep -n '^BACKUP' "$DC_LOG" | head -1 | cut -d: -f1); d=$(grep -n 'pg_dump' "$DC_LOG" | head -1 | cut -d: -f1); m=$(grep -n 'db:migrate' "$DC_LOG" | head -1 | cut -d: -f1)
 [ -n "$b" ] && [ -n "$d" ] && [ -n "$m" ] && [ "$b" -lt "$d" ] && [ "$d" -lt "$m" ]; t $(( $? == 0 )) "Reihenfolge: Backup → Datenbank-Sicherung → Migrationen"
 [ "$(grep -c '^BACKUP' "$DC_LOG")" = 1 ]; t $(( $? == 0 )) "… genau ein Backup (kein zweites beim Umschalten)"
@@ -322,8 +320,14 @@ printf 'GNTOR={"n":0}\n' > "$T/tor_reply"; tor_try; t $(( TORRC != 0 )) "Tor an:
 cmp -s "$T/env.before" "$MSTDN_ENV" && ! has "$DC_LOG" 'force-recreate|BACKUP'; t $(( $? == 0 )) "… nichts geändert, kein Neustart, kein Backup"
 printf 'GNTOR={"n":1,"id":42,"name":"chefin","owner":false,"tfa":true}\n' > "$T/tor_reply"; tor_try; t $(( TORRC != 0 )) "Tor an: Konto ist nicht Owner → abgelehnt"
 has "$OUT" 'nicht die Rolle Owner'; t $(( $? == 0 )) "… Grund genannt"
-printf 'GNTOR={"n":1,"id":42,"name":"chefin","owner":true,"tfa":false}\n' > "$T/tor_reply"; tor_try; t $(( TORRC != 0 )) "Tor an: Owner ohne lokale 2FA → abgelehnt"
-has "$OUT" 'TOTP einrichten'; t $(( $? == 0 )) "… Hinweis: zuerst TOTP einrichten"
+# Besitzerin 2026-12-20: „2FA in GhostSocials nicht gebraucht“ → ohne lokale 2FA wird das Tor trotzdem eingeschaltet, mit klarem Hinweis (Notzugang bleibt zu)
+printf 'GNTOR={"n":1,"id":42,"name":"chefin","owner":true,"tfa":false}\n' > "$T/tor_reply"
+cp -a "$MSTDN_ENV" "$T/env.t1"; cp -a "$MSTDN_CONF" "$T/conf.t1"; cp -a "$MSTDN_WEB_ENV" "$T/web.t1"
+YES=1; tor_try; t $(( TORRC == 0 )) "Tor an: Owner ohne lokale 2FA → geht (kein Abbruch mehr)"
+has "$OUT" 'hat keine lokale Zwei-Faktor-Anmeldung' && has "$OUT" 'Notzugang ohne Webseite' && has "$OUT" 'bleibt deshalb geschlossen, bis dort TOTP eingerichtet ist' && has "$OUT" 'nur über GhostID – mit der 2FA der Webseite' && has "$OUT" 'Das Tor wird trotzdem eingeschaltet'; t $(( $? == 0 )) "… klarer Hinweis: Notzugang zu, bis lokale 2FA da ist; Anmeldung nur über GhostID mit der 2FA der Webseite"
+is "$(mstdn_env_get GHOSTNODE_GATE)|$(mstdn_env_get GHOSTNODE_EMERGENCY_USER_IDS)" "true|42" "… Tor an, Notzugangs-Konto eingetragen (im Fork ohne lokale 2FA nicht nutzbar: Ghostnode::Gate.emergency_user?)"
+has "$OUT" 'Notzugang @chefin \(geschlossen, bis lokale 2FA eingerichtet ist\)'; t $(( $? == 0 )) "… Abschlussmeldung nennt den geschlossenen Notzugang"
+cp -a "$T/env.t1" "$MSTDN_ENV"; cp -a "$T/conf.t1" "$MSTDN_CONF"; cp -a "$T/web.t1" "$MSTDN_WEB_ENV"; mstdn_load; YES=0   # Zustand für die weiteren Fälle zurücklegen
 printf 'GNTOR={"n":2}\n' > "$T/tor_reply"; tor_try; t $(( TORRC != 0 )) "Tor an: mehrere Owner-Konten → Konto muss genannt werden"
 printf 'GNTOR={"n":1,"id":0,"name":"x","owner":true,"tfa":true}\n' > "$T/tor_reply"; tor_try; t $(( TORRC != 0 )) "Tor an: unplausible Konto-Nummer → abgelehnt"
 good_owner; YES=0; tor_try; t $(( TORRC != 0 )) "Tor an: ohne --yes → abgelehnt (Sitzungen enden einmal)"

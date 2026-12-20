@@ -49,7 +49,8 @@ MSTDN_PFLEGE=/usr/local/sbin/ghostnode-mastodon-pflege
 MSTDN_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
 MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME MSTDN_SSO_AUTO MSTDN_MASCOT
     MSTDN_SOURCE MSTDN_GN_SHA MSTDN_GN_VERSION MSTDN_GN_WEB_ID MSTDN_GN_STREAM_ID MSTDN_GN_BUILT MSTDN_GN_ROLLEN_CSS MSTDN_KOFI
-    MSTDN_GN_TAG MSTDN_GN_TAGMODE MSTDN_GN_PREV MSTDN_UPDATE_CHECK MSTDN_AUTOUP MSTDN_AUTOUP_HOLD)   # Quelle: original|ghostnode (eigener Fork, siehe unten)
+    MSTDN_GN_TAG MSTDN_GN_TAGMODE MSTDN_GN_PREV MSTDN_UPDATE_CHECK MSTDN_AUTOUP MSTDN_AUTOUP_HOLD
+    MSTDN_GN_BASE MSTDN_GN_UP MSTDN_AUTOUP_HOLD_UP MSTDN_UP_MAJOR_NOTE MSTDN_FORK_REWRITE_NOTE)   # Quelle: original|ghostnode (eigener Fork, siehe unten)
 
 mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
 mstdn_load() {
@@ -62,6 +63,12 @@ mstdn_load() {
     MSTDN_AUTOUP=${MSTDN_AUTOUP:-1}; [ "$MSTDN_AUTOUP" = 0 ] || MSTDN_AUTOUP=1   # R8: Zwischenspeicher des Schalters aus der Zentrale (Webseite ist maßgeblich)
     case "${MSTDN_GN_TAGMODE:-}" in tag|head) ;; *) MSTDN_GN_TAGMODE=auto ;; esac
     [[ "${MSTDN_GN_TAG:-}" =~ ^ghostsozial-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$ ]] || MSTDN_GN_TAG=''
+    # Auto-Update aus Upstream (2026-12-20): BASE = freigegebener Fork-Commit, auf dem der laufende lokale Merge-Commit aufbaut (leer = der laufende Stand ist selbst freigegeben); UP = zuletzt zusammengeführter Upstream-Tag
+    [[ "${MSTDN_GN_BASE:-}" =~ ^[0-9a-f]{40}$ ]] || MSTDN_GN_BASE=''
+    [[ "${MSTDN_GN_UP:-}" =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$ && -n "$MSTDN_GN_BASE" ]] || MSTDN_GN_UP=''
+    [[ "${MSTDN_AUTOUP_HOLD_UP:-}" =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}@[0-9a-f]{12}$ ]] || MSTDN_AUTOUP_HOLD_UP=''
+    [[ "${MSTDN_FORK_REWRITE_NOTE:-}" =~ ^[0-9a-f]{0,12}$ ]] || MSTDN_FORK_REWRITE_NOTE=''
+    [[ "${MSTDN_UP_MAJOR_NOTE:-}" =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$ ]] || MSTDN_UP_MAJOR_NOTE=''
     case "${MSTDN_SOURCE:-}" in ghostnode) ;; *) MSTDN_SOURCE=original ;; esac   # fehlt/unbekannt → offizielle Abbilder (alte Installationen unverändert)
     return 0
 }
@@ -743,11 +750,12 @@ mstdn_state() {   # Status für Admin → Server (der Agent ergänzt die laufend
     alast=$(mstdn_autoup_get result); [[ "$alast" =~ ^[a-z_]{0,20}$ ]] || alast=''
     alat=$(mstdn_autoup_get at); [[ "$alat" =~ ^[0-9]{1,12}$ ]] || alat=0
     atick=$(mstdn_autoup_get tick); [[ "$atick" =~ ^[a-z_]{0,20}$ ]] || atick=''
-    ahold=${MSTDN_AUTOUP_HOLD:-}; [[ "$ahold" =~ ^ghostsozial-v[0-9.]{1,20}$ ]] || ahold=''
-    printf '{"installed":true,"url":"https://%s","domain":"%s","version":"%s","registrations":"%s","sso":%s,"sso_auto":%s,"admin_subs":%s,"media_backup":%s,"source":"%s","source_sha":"%s","source_tag":"%s","gs_version":"%s","update_check":%s,"autoup":%s,"autoup_last":"%s","autoup_last_at":%s,"autoup_tick":"%s","autoup_hold":"%s","updated":%s}\n' \
+    ahold=${MSTDN_AUTOUP_HOLD:-}; [[ "$ahold" =~ ^(ghostsozial-v[0-9.]{1,20}|[0-9a-f]{12})$ ]] || ahold=${MSTDN_AUTOUP_HOLD_UP:-}; ahold=${ahold%@*}; [[ "$ahold" =~ ^((ghostsozial-)?v[0-9.]{1,20}|[0-9a-f]{12})$ ]] || ahold=''
+    local gbase='' gup=''; mstdn_gn_on && [[ "${MSTDN_GN_BASE:-}" =~ ^[0-9a-f]{40}$ ]] && gbase=${MSTDN_GN_BASE:0:12} && gup=${MSTDN_GN_UP:-}; [[ "$gup" =~ ^v[0-9.]{1,20}$ ]] || gup=''
+    printf '{"installed":true,"url":"https://%s","domain":"%s","version":"%s","registrations":"%s","sso":%s,"sso_auto":%s,"admin_subs":%s,"media_backup":%s,"source":"%s","source_sha":"%s","source_tag":"%s","source_base":"%s","upstream_merged":"%s","gs_version":"%s","update_check":%s,"autoup":%s,"autoup_last":"%s","autoup_last_at":%s,"autoup_tick":"%s","autoup_hold":"%s","updated":%s}\n' \
         "$MSTDN_HOST" "$MSTDN_HOST" "${MSTDN_INSTALLED:-?}" "$MSTDN_REG" "$([ "$MSTDN_SSO" = 1 ] && echo true || echo false)" \
         "$(mstdn_sso_auto_on && mstdn_nginx_sub_ok && echo true || echo false)" "$admins" "$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo true || echo false)" \
-        "$(mstdn_gn_on && echo ghostnode || echo original)" "$gsha" "$stag" "$gver" "$([ "${MSTDN_UPDATE_CHECK:-0}" = 1 ] && echo true || echo false)" \
+        "$(mstdn_gn_on && echo ghostnode || echo original)" "$gsha" "$stag" "$gbase" "$gup" "$gver" "$([ "${MSTDN_UPDATE_CHECK:-0}" = 1 ] && echo true || echo false)" \
         "$([ "${MSTDN_AUTOUP:-1}" = 1 ] && echo true || echo false)" "$alast" "$alat" "$atick" "$ahold" "$(date +%s)" > "$MSTDN_STATE.tmp"
     chown root:"$APP_USER" "$MSTDN_STATE.tmp" 2>/dev/null || true; chmod 640 "$MSTDN_STATE.tmp"; mv "$MSTDN_STATE.tmp" "$MSTDN_STATE"
 }
@@ -1470,7 +1478,7 @@ mstdn_rollen() {   # Rollen Owner/Admin/Moderator (nur Farbe + Abzeichen) und Cr
 # ---------------------------------------------------------------- Quelle: offizielle Abbilder oder eigener GhostNode-Fork (auf dem Server gebaut)
 # „ghostnode mastodon quelle original|ghostnode“, „ghostnode mastodon bauen“. Fork: github.com/ghostnode-labs/mastodon, Zweig ghostnode
 # (= Mastodon-Veröffentlichung + kleine GhostNode-Commits: Rollen-Abzeichen, eingebauter Look, Quell-Link – siehe GHOSTNODE.md dort).
-#   Quelle      nur gültig signierte Commits (gn_git_update, gleiche Regeln wie Webseite/Module; GN_ALLOW_UNSIGNED wie dort), root-eigen
+#   Quelle      Zweig ghostnode, nur Fast-Forward, OHNE Signaturpflicht (Besitzerin 2026-12-20; gn_git_update mit GN_ALLOW_UNSIGNED=1 nur in mstdn_gn_fetch; Pin/Passkey und signierte Tags bleiben zusätzliche Wege), root-eigen
 #   Version     lib/mastodon/version.rb des Forks muss genau der installierten Version entsprechen – sonst wird nichts gebaut/umgeschaltet
 #   Bau         docker build auf dem Server (Dockerfile + streaming/Dockerfile aus „git archive“ des signierten Commits), lokale Namen
 #               ghostnode/mastodon[-streaming]:<version>-gn-<sha12>, „pull_policy: never“ (nie aus einer Registry); geprüft über die
@@ -1499,7 +1507,8 @@ mstdn_img() {   # mstdn_img web|streaming → Abbild, das Compose startet (origi
     else echo "$MSTDN_IMAGE"; fi
 }
 mstdn_src_name() {
-    if mstdn_gn_on; then echo "GhostNode-Fork ${MSTDN_GN_SHA:0:12} (Mastodon ${MSTDN_GN_VERSION:-?}${MSTDN_GN_TAG:+, GhostSozial $(mstdn_tag_ver "$MSTDN_GN_TAG")})"
+    if mstdn_gn_on && [ -n "${MSTDN_GN_BASE:-}" ]; then echo "GhostNode-Fork ${MSTDN_GN_BASE:0:12} + Mastodon ${MSTDN_GN_UP:-?} (lokal zusammengeführt ${MSTDN_GN_SHA:0:12}; Mastodon ${MSTDN_GN_VERSION:-?}${MSTDN_GN_TAG:+, GhostSozial $(mstdn_tag_ver "$MSTDN_GN_TAG")})"
+    elif mstdn_gn_on; then echo "GhostNode-Fork ${MSTDN_GN_SHA:0:12} (Mastodon ${MSTDN_GN_VERSION:-?}${MSTDN_GN_TAG:+, GhostSozial $(mstdn_tag_ver "$MSTDN_GN_TAG")})"
     else echo "offizielle Abbilder (ghcr.io, Mastodon $MSTDN_VERSION)"; fi
 }
 mstdn_img_id() { docker image inspect -f '{{.Id}}' "$1" 2>/dev/null </dev/null; }
@@ -1515,8 +1524,8 @@ mstdn_gn_pins_ok() {   # „Pin“-Prüfung für den GhostNode-Build: Commit, Ve
     MSTDN_GN_WHY="lokale Abbilder fehlen oder passen nicht zum gebauten Stand (${MSTDN_GN_SHA:0:12})"; return 1
 }
 
-# ---- Quelle holen (nur signiert), Version lesen und prüfen
-mstdn_gn_fetch() {   # → 0 aktualisiert/aktuell, 1 Fehler, 2 keine freigegebene (signierte) Version; Text in GN_GIT_INFO
+# ---- Quelle holen (Zweig ghostnode, nur Fast-Forward, ohne Signaturpflicht), Version lesen und prüfen
+mstdn_gn_fetch() {   # → 0 aktualisiert/aktuell, 1 Fehler, 2 keine neue Version; Text in GN_GIT_INFO (bei umgeschriebenem Verlauf mit „kein Nachfolger“)
     local mode='' rc=0
     if [ ! -d "$MSTDN_GN_SRC/.git" ]; then   # erster Abruf: leeres Repo + origin, dann dieselbe Prüfung wie bei jedem Update
         install -d -m 0755 "$(dirname "$MSTDN_GN_SRC")" "$MSTDN_GN_SRC"
@@ -1526,13 +1535,15 @@ mstdn_gn_fetch() {   # → 0 aktualisiert/aktuell, 1 Fehler, 2 keine freigegeben
         echo "  Erster Abruf der GhostNode-Quelle (ganze Mastodon-Historie, einige 100 MB) …"
     fi
     git_v "$MSTDN_GN_SRC" remote set-url origin "$MSTDN_GN_REPO" 2>/dev/null || true
-    GN_GIT_PIN=${MSTDN_GN_PIN:-} GN_GIT_BRANCH=$MSTDN_GN_BRANCH gn_git_update "$MSTDN_GN_SRC" $mode || rc=$?   # ⬆️ MSTDN_GN_PIN nur bei „mastodon forkupdate“ (Passkey-Freigabe)
+    # Besitzerin 2026-12-20 („es kann ja eigentlich keiner ändern bei uns“): der eigene Fork wird ohne Signatur geholt – aber nur der Zweig, nur Fast-Forward
+    # (umgeschriebener Verlauf = Fehler „kein Nachfolger“, nie übernommen). Wer das Skript als root aufruft, gibt damit frei. Die Passkey-Freigabe (Pin) gilt weiter.
+    GN_ALLOW_UNSIGNED=1 GN_GIT_PIN=${MSTDN_GN_PIN:-} GN_GIT_BRANCH=$MSTDN_GN_BRANCH gn_git_update "$MSTDN_GN_SRC" $mode || rc=$?   # ⬆️ MSTDN_GN_PIN nur bei „mastodon forkupdate“ (Passkey-Freigabe)
     chown -R root:root "$MSTDN_GN_SRC" 2>/dev/null || true
     return $rc
 }
 mstdn_gn_head() { git_v "$MSTDN_GN_SRC" rev-parse -q --verify HEAD 2>/dev/null; }
-mstdn_gn_src_version() {   # mstdn_gn_src_version SHA → vX.Y.Z aus lib/mastodon/version.rb (major/minor/patch; Vorabversion → Fehler)
-    git_v "$MSTDN_GN_SRC" show "$1:lib/mastodon/version.rb" 2>/dev/null | awk '
+mstdn_gn_src_version() {   # mstdn_gn_src_version SHA [REPO] → vX.Y.Z aus lib/mastodon/version.rb (major/minor/patch; Vorabversion → Fehler); REPO: Standard die Fork-Quelle
+    git_v "${2:-$MSTDN_GN_SRC}" show "$1:lib/mastodon/version.rb" 2>/dev/null | awk '
         /def (major|minor|patch)[[:space:]]*$/ { k = $2; next }
         /def default_prerelease[[:space:]]*$/ { k = "pre"; next }
         k != "" && k != "pre" && /^[[:space:]]*[0-9]+[[:space:]]*$/ { v[k] = $1 + 0; k = ""; next }
@@ -1636,19 +1647,19 @@ mstdn_health() {   # Web /health und Streaming-Health direkt an den lokalen Port
     done
     return 1
 }
-mstdn_switch_vars() {   # mstdn_switch_vars QUELLE SHA VERSION WEB-ID STREAM-ID [TAG] – setzt die Quelle (ohne zu speichern); TAG = Release-Tag ghostsozial-vX.Y.Z (R8) oder leer
-    MSTDN_SOURCE=$1; MSTDN_GN_SHA=$2; MSTDN_GN_VERSION=$3; MSTDN_GN_WEB_ID=$4; MSTDN_GN_STREAM_ID=$5; MSTDN_GN_TAG=${6:-}
+mstdn_switch_vars() {   # mstdn_switch_vars QUELLE SHA VERSION WEB-ID STREAM-ID [TAG [BASIS [UPSTREAM-TAG]]] – setzt die Quelle (ohne zu speichern); TAG = Release-Tag ghostsozial-vX.Y.Z (R8) oder leer; BASIS/UPSTREAM-TAG nur bei einem lokalen Merge-Commit des Servers
+    MSTDN_SOURCE=$1; MSTDN_GN_SHA=$2; MSTDN_GN_VERSION=$3; MSTDN_GN_WEB_ID=$4; MSTDN_GN_STREAM_ID=$5; MSTDN_GN_TAG=${6:-}; MSTDN_GN_BASE=${7:-}; MSTDN_GN_UP=${8:-}
 }
 mstdn_switch() {   # mstdn_switch QUELLE SHA VERSION WEB-ID STREAM-ID ZIELVERSION → 0 umgeschaltet + gesund, 1 abgebrochen/zurückgenommen
     local new_inst=$6 old_inst=${MSTDN_INSTALLED:-} yml=$MSTDN_COMPOSE_DIR/docker-compose.yml bak
-    local old=("$MSTDN_SOURCE" "${MSTDN_GN_SHA:-}" "${MSTDN_GN_VERSION:-}" "${MSTDN_GN_WEB_ID:-}" "${MSTDN_GN_STREAM_ID:-}" "${MSTDN_GN_TAG:-}")
+    local old=("$MSTDN_SOURCE" "${MSTDN_GN_SHA:-}" "${MSTDN_GN_VERSION:-}" "${MSTDN_GN_WEB_ID:-}" "${MSTDN_GN_STREAM_ID:-}" "${MSTDN_GN_TAG:-}" "${MSTDN_GN_BASE:-}" "${MSTDN_GN_UP:-}")
     MSTDN_MIG_RAN=0; MSTDN_PAST_NORETURN=0
     [ -f "$yml" ] || { warn "Compose-Datei fehlt ($yml) – zuerst: ghostnode mastodon install"; return 1; }
     mstdn_backup_before "Umschalten der Mastodon-Quelle" || return 1
     MSTDN_SWITCH_TRIED=1
     bak=$(mktemp "$MSTDN_COMPOSE_DIR/.compose.vorher.XXXXXX"); cp -a "$yml" "$bak"
     ( umask 077; : >> "$MSTDN_LOG" ); chmod 600 "$MSTDN_LOG" 2>/dev/null || true
-    mstdn_switch_vars "$1" "$2" "$3" "$4" "$5" "${MSTDN_GN_TAG_NEXT:-}"
+    mstdn_switch_vars "$1" "$2" "$3" "$4" "$5" "${MSTDN_GN_TAG_NEXT:-}" "${MSTDN_GN_BASE_NEXT:-}" "${MSTDN_GN_UP_NEXT:-}"
     mstdn_files
     mstdn_gn_env || true   # R8: SOURCE_TAG/GHOSTSOZIAL_VERSION/UPDATE_CHECK_URL passend zum neuen Stand (vor dem Neustart)
     echo "  Umschalten auf: $(mstdn_src_name) – Migrationen, Neustart, Prüfung (/health) …"
@@ -1726,7 +1737,7 @@ mstdn_gn_activate() {   # mstdn_gn_activate SHA → Version prüfen, bauen (fall
     mstdn_gn_build "$sha" "$ver" || return 1
     read -r -a b <<<"$MSTDN_GN_BUILT"
     mstdn_gn_on && was_gn=1
-    MSTDN_GN_TAG_NEXT=$(mstdn_tag_at "$sha")   # R8: Release-Tag auf diesem Commit (Quell-Link + Versionsanzeige); leer = Entwicklungsstand
+    MSTDN_GN_TAG_NEXT=$(mstdn_tag_at "${MSTDN_GN_BASE_NEXT:-$sha}")   # R8: Release-Tag auf diesem Commit (Quell-Link + Versionsanzeige); leer = Entwicklungsstand; bei einem lokalen Merge der Tag der freigegebenen Basis
     mstdn_switch ghostnode "$sha" "$ver" "${b[2]}" "${b[3]}" "$ver" || { MSTDN_GN_TAG_NEXT=''; return 1; }
     MSTDN_GN_TAG_NEXT=''
     mstdn_gn_after_switch
@@ -1734,14 +1745,14 @@ mstdn_gn_activate() {   # mstdn_gn_activate SHA → Version prüfen, bauen (fall
         docker image rm "$(mstdn_gn_tag web "$old_ver" "$old_sha")" "$(mstdn_gn_tag streaming "$old_ver" "$old_sha")" </dev/null >/dev/null 2>&1 || true
     fi
 }
-mstdn_gn_refresh() {   # aus install/update (Quelle ghostnode): neuer signierter Commit → bauen + umschalten; sonst bleibt das laufende Abbild
+mstdn_gn_refresh() {   # aus install/update (Quelle ghostnode): neuer Commit des Zweigs → bauen + umschalten; sonst bleibt das laufende Abbild
     local rc=0 head b=()
     mstdn_gn_fetch || rc=$?
     [ "$rc" = 0 ] || warn "GhostNode-Quelle: $GN_GIT_INFO – Mastodon bleibt auf ${MSTDN_GN_SHA:0:12}"
     if [ "${AUTO_RUN:-0}" = 1 ]; then head=${MSTDN_GN_SHA:-}   # R8: der nächtliche „update --auto“ rollt keinen neuen Fork-Stand aus – das tut nur der eigene Zeitplan (ghostnode mastodon autoupdate)
-    elif mstdn_gn_target; then head=$MSTDN_TARGET_SHA; else head=""; fi   # R8: mit Release-Tags nur ein gültig signierter Tag, sonst der signierte Zweigstand
+    elif mstdn_gn_target; then head=$MSTDN_TARGET_SHA; else head=""; fi   # Zweigstand (MSTDN_GN_TAGMODE=tag: nur ein gültig signierter Release-Tag)
     if [ -n "$head" ] && [ "$head" != "${MSTDN_GN_SHA:-}" ]; then
-        echo "  Neue signierte Version des GhostNode-Forks: ${head:0:12} (läuft: ${MSTDN_GN_SHA:0:12})"
+        echo "  Neue Version des GhostNode-Forks: ${head:0:12} (läuft: ${MSTDN_GN_SHA:0:12})"
         mstdn_gn_activate "$head" || { warn "Mastodon bleibt auf ${MSTDN_GN_SHA:0:12}"; return 1; }
         return 0
     fi
@@ -1762,7 +1773,7 @@ mstdn_to_ghostnode() {   # „quelle ghostnode“
         2) warn "Quelle: $GN_GIT_INFO" ;;
         *) warn "Quelle nicht geholt: $GN_GIT_INFO – nichts geändert."; return 1 ;;
     esac
-    mstdn_gn_target || { warn "Keine gültig signierte Version des Forks – nichts gebaut, Mastodon bleibt bei: $(mstdn_src_name)."; return 1; }
+    mstdn_gn_target || { warn "Kein passender Stand des Forks – nichts gebaut, Mastodon bleibt bei: $(mstdn_src_name)."; return 1; }
     head=$MSTDN_TARGET_SHA
     if mstdn_gn_on && [ "$head" = "${MSTDN_GN_SHA:-}" ] && mstdn_gn_pins_ok; then ok "Mastodon läuft schon mit: $(mstdn_src_name)"; return 0; fi
     mstdn_gn_activate "$head"
@@ -1814,14 +1825,14 @@ mstdn_forkupdate_cmd() {   # ghostnode mastodon forkupdate – ⬆️ nur aus de
     if [ "$head" = "${MSTDN_GN_SHA:-}" ] && mstdn_gn_pins_ok; then ok "GhostNode-Build ${head:0:12} läuft schon"; return 0; fi
     mstdn_gn_activate "$head" || { warn "Mastodon bleibt auf ${MSTDN_GN_SHA:0:12}"; exit 1; }
 }
-mstdn_bauen_cmd() {   # ghostnode mastodon bauen – signierte Quelle holen, Version prüfen, Abbilder bauen (ohne umzuschalten)
+mstdn_bauen_cmd() {   # ghostnode mastodon bauen – Quelle holen, Version prüfen, Abbilder bauen (ohne umzuschalten)
     local rc=0 head ver
     mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
     mstdn_load
     step "Mastodon: GhostNode-Fork bauen"
     mstdn_gn_fetch || rc=$?
     case $rc in 0) ok "Quelle: $GN_GIT_INFO" ;; 2) warn "Quelle: $GN_GIT_INFO" ;; *) die "Quelle nicht geholt: $GN_GIT_INFO" ;; esac
-    mstdn_gn_target || die "Keine gültig signierte Version des Forks – nichts gebaut."
+    mstdn_gn_target || die "Kein passender Stand des Forks – nichts gebaut."
     head=$MSTDN_TARGET_SHA
     ver=$(mstdn_gn_src_version "$head") || die "lib/mastodon/version.rb im Fork nicht lesbar (oder Vorabversion) – nichts gebaut."
     mstdn_gn_version_ok "$ver" || exit 1
@@ -1830,15 +1841,15 @@ mstdn_bauen_cmd() {   # ghostnode mastodon bauen – signierte Quelle holen, Ver
 }
 # ---------------------------------------------------------------- R8 (2026-12-20): Betrieb – Release-Tags, Quell-Link (AGPL §13), Update-Prüfung aus, automatische Updates
 # Eigene Umsetzung nach docs/PLAN.md §16 (Projekt ghostnode-labs/ghostsozials, Etappe R8) und der US-Prüfung R0 (docs/us-integrations.md im Fork).
-#   Release      Tag ghostsozial-v<X.Y.Z> auf dem Zweig ghostnode, gültig signiert (Tag oder Commit, gleiche Schlüssel wie alle Module). Mit Tags
-#                (MSTDN_GN_TAGMODE=auto|tag) wird nur ein solcher Tag gebaut/ausgerollt, nie der lose Zweigstand; ohne Tags (auto) wie bisher der signierte Zweigstand.
+#   Release      Tag ghostsozial-v<X.Y.Z> auf dem Zweig ghostnode (Quell-Link/Version/Sicherheitsmarke). Seit 2026-12-20 wird der Zweigstand übernommen
+#                (MSTDN_GN_TAGMODE=auto|head); nur mit MSTDN_GN_TAGMODE=tag wird ausschließlich ein gültig signierter Tag gebaut (wie in R8).
 #   Quell-Link   SOURCE_TAG = laufender Tag (sonst der volle Commit), GITHUB_REPOSITORY = ghostnode-labs/mastodon (AGPL §13: der Link zeigt genau den laufenden Stand).
 #   Version      GHOSTSOZIAL_VERSION = Tag ohne Vorsatz (X.Y.Z, ohne Tag „0.0.0-dev.<sha12>“) → die Oberfläche zeigt „Mastodon v{Upstream} – GhostSozial v{unser}“ (Etappe R3 liest es).
 #   Update-Prüfung UPDATE_CHECK_URL= (leer = aus): Mastodons Prüfung läuft über api.joinmastodon.org auf dem US-CDN Fastly (CLOUD Act) – nur mit --update-check=an.
 #   Tag-Format   (Upstream-Workflow, verbindlich) annotierter Tag ghostsozial-v<MAJOR>.<MINOR>.<PATCH>; Nachricht: „GhostSocials 1.2.4 (Upstream Mastodon v5.0.5)“, Leerzeile,
 #                „UPSTREAM: v5.0.5“, „SECURITY: yes“ – nur genau die Zeile „SECURITY: yes“ = Sicherheitsrelease; fehlt sie oder „SECURITY: no“ = normal.
-#                Signatur: wo Schlüssel eingerichtet sind (update-signers), muss Tag oder Commit gültig signiert sein (gleiche Regel wie alle Module); ohne Schlüssel gibt es keine Auto-Updates.
-#   Auto-Update  täglich 03:30 (cron, nach dem Backup 03:17): Sicherheitsrelease in der nächsten Nacht, normales Release nur in der Nacht auf Freitag (Europe/Berlin);
+#                Signatur: nur im Modus tag nötig; sonst keine (Besitzerin 2026-12-20: „es kann ja eigentlich keiner ändern bei uns“).
+#   Auto-Update  täglich 03:30 (cron, nach dem Backup 03:17): neuer Fork-Stand im nächsten Lauf; Upstream: Patch nächste Nacht, Minor Nacht auf Freitag (Europe/Berlin), Major nie;
 #                je Lauf: ghostnode-backup → bauen → eigener Datenbank-Dump (direkt vor den Migrationen) → Migrationen → Prüfung (Web, Streaming, Sidekiq, Akteur /actor) → sonst Rücknahme + Meldung.
 MSTDN_TAG_RE='^ghostsozial-v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$'
 MSTDN_SRC_SLUG=ghostnode-labs/mastodon
@@ -1875,7 +1886,7 @@ mstdn_tag_upstream() {   # mstdn_tag_upstream TAG → Wert der Zeile „UPSTREAM
 }
 mstdn_gn_pick_tag() {   # → 0 Ziel gefunden (MSTDN_PICK_TAG/SHA/SEC; SHA = laufender Stand heißt „aktuell“), 1 Tags da, aber keiner gültig/passend, 2 überhaupt keine Release-Tags
     MSTDN_PICK_TAG=''; MSTDN_PICK_SHA=''; MSTDN_PICK_SEC=0
-    local t sha ref inst=${MSTDN_GN_SHA:-} tags=() s2
+    local t sha ref inst=${MSTDN_GN_SHA:-} cur=${MSTDN_GN_BASE:-${MSTDN_GN_SHA:-}} tags=() s2   # cur = freigegebener Stand, auf dem der Betrieb steht (bei einem lokalen Merge die Fork-Basis, sonst der laufende Commit)
     ref=$(git_v "$MSTDN_GN_SRC" rev-parse -q --verify "refs/remotes/origin/$MSTDN_GN_BRANCH" 2>/dev/null </dev/null) || ref=""
     while IFS= read -r t; do mstdn_tag_ok "$t" && tags+=("$t"); done < <(git_v "$MSTDN_GN_SRC" tag --list 'ghostsozial-v*' --sort=-version:refname 2>/dev/null </dev/null)
     [ "${#tags[@]}" -gt 0 ] || return 2
@@ -1884,46 +1895,60 @@ mstdn_gn_pick_tag() {   # → 0 Ziel gefunden (MSTDN_PICK_TAG/SHA/SEC; SHA = lau
         sha=$(mstdn_tag_sha "$t") || continue
         git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$sha" "$ref" 2>/dev/null </dev/null || { warn "Release $t liegt nicht auf dem Zweig $MSTDN_GN_BRANCH – ignoriert."; continue; }
         mstdn_tag_verified "$t" "$sha" || { warn "Release $t ist nicht gültig signiert – ignoriert."; continue; }
-        if [ -n "$inst" ] && [ "$sha" != "$inst" ] && ! git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$inst" "$sha" 2>/dev/null </dev/null; then continue; fi   # nie zurück, nie seitwärts
+        if [ -n "$cur" ] && [ "$sha" != "$cur" ] && ! git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$cur" "$sha" 2>/dev/null </dev/null; then continue; fi   # nie zurück, nie seitwärts (neben einem lokalen Merge zählt die Fork-Basis; die Mastodon-Version prüft mstdn_gn_version_ok)
         MSTDN_PICK_TAG=$t; MSTDN_PICK_SHA=$sha; break
     done
     [ -n "$MSTDN_PICK_SHA" ] || return 1
-    [ "$MSTDN_PICK_SHA" != "$inst" ] || return 0
+    if [ "$MSTDN_PICK_SHA" = "$cur" ]; then MSTDN_PICK_SHA=$inst; return 0; fi   # schon freigegeben und im laufenden Stand enthalten = aktuell
     for t in "${tags[@]}"; do   # Sicherheitsmarke: irgendein gültiges Release zwischen dem laufenden Stand (ausschließlich) und dem Ziel (einschließlich)?
         s2=$(mstdn_tag_sha "$t") || continue
         git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$s2" "$MSTDN_PICK_SHA" 2>/dev/null </dev/null || continue
-        if [ -n "$inst" ] && git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$s2" "$inst" 2>/dev/null </dev/null; then continue; fi
+        if [ -n "$cur" ] && git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$s2" "$cur" 2>/dev/null </dev/null; then continue; fi
         mstdn_tag_verified "$t" "$s2" || continue
         if mstdn_tag_security "$t" "$s2"; then MSTDN_PICK_SEC=1; break; fi
     done
     return 0
 }
-mstdn_gn_target() {   # → 0 MSTDN_TARGET_SHA/TAG/SEC gesetzt, 1 kein Ziel (Grund als Warnung)
+mstdn_gn_sec_range() {   # mstdn_gn_sec_range VON BIS → 0, wenn ein Release-Tag ghostsozial-v… zwischen VON (ausschließlich) und BIS (einschließlich) die Zeile „SECURITY: yes“ trägt
+    local from=${1:-} to=$2 t s2
+    while IFS= read -r t; do
+        mstdn_tag_ok "$t" || continue
+        s2=$(mstdn_tag_sha "$t") || continue
+        git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$s2" "$to" 2>/dev/null </dev/null || continue
+        [ -z "$from" ] || ! git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$s2" "$from" 2>/dev/null </dev/null || continue
+        if mstdn_tag_security "$t" "$s2"; then return 0; fi
+    done < <(git_v "$MSTDN_GN_SRC" tag --list 'ghostsozial-v*' 2>/dev/null </dev/null)
+    return 1
+}
+mstdn_gn_target() {   # → 0 MSTDN_TARGET_SHA/TAG/SEC gesetzt, 1 kein Ziel (Grund als Warnung); Standard (auto/head) = Zweigstand, tag = nur gültig signierte Release-Tags
     MSTDN_TARGET_SHA=''; MSTDN_TARGET_TAG=''; MSTDN_TARGET_SEC=0
-    local rc=0 mode=${MSTDN_GN_TAGMODE:-auto} head
-    if [ "$mode" != head ]; then
+    local rc=0 mode=${MSTDN_GN_TAGMODE:-auto} head cur=${MSTDN_GN_BASE:-${MSTDN_GN_SHA:-}}
+    if [ "$mode" = tag ]; then
         mstdn_gn_pick_tag || rc=$?
         case $rc in
             0) MSTDN_TARGET_SHA=$MSTDN_PICK_SHA; MSTDN_TARGET_TAG=$MSTDN_PICK_TAG; MSTDN_TARGET_SEC=$MSTDN_PICK_SEC; return 0 ;;
             1) warn "Der Fork hat Release-Tags (ghostsozial-vX.Y.Z), aber keinen gültig signierten, der zum laufenden Stand passt – nichts gebaut, nichts umgeschaltet."; return 1 ;;
-            *) [ "$mode" = tag ] && { warn "Der Fork hat noch kein Release-Tag ghostsozial-vX.Y.Z (MSTDN_GN_TAGMODE=tag) – nichts gebaut."; return 1; } ;;
+            *) warn "Der Fork hat noch kein Release-Tag ghostsozial-vX.Y.Z (MSTDN_GN_TAGMODE=tag) – nichts gebaut."; return 1 ;;
         esac
     fi
     head=$(mstdn_gn_head) || return 1
+    [ -z "${MSTDN_GN_BASE:-}" ] || [ "$head" != "$MSTDN_GN_BASE" ] || head=${MSTDN_GN_SHA:-$head}   # der Zweigstand ist die Basis des lokalen Merges = aktuell
     MSTDN_TARGET_SHA=$head; MSTDN_TARGET_TAG=$(mstdn_tag_at "$head")
+    if mstdn_gn_sec_range "$cur" "$head"; then MSTDN_TARGET_SEC=1; fi
     return 0
 }
 # ---- Umgebung: Quell-Link, Version, Update-Prüfung → 0 geändert (Neustart nötig), 1 unverändert
 mstdn_gn_env() {
-    local c=1 tag=${MSTDN_GN_TAG:-} sha=${MSTDN_GN_SHA:-}
+    local c=1 tag=${MSTDN_GN_TAG:-} sha=${MSTDN_GN_SHA:-} src
+    src=${MSTDN_GN_BASE:-$sha}   # Quell-Link: bei einem lokalen Merge der freigegebene Fork-Stand (der Merge-Commit selbst liegt nur auf dem Server – siehe ROOTSERVER.md, AGPL §13)
     [ -f "$MSTDN_ENV" ] || return 1
     if [ "${MSTDN_UPDATE_CHECK:-0}" = 1 ]; then mstdn_env_put UPDATE_CHECK_URL "$MSTDN_UPDATE_CHECK_URL" && c=0
     else mstdn_env_put UPDATE_CHECK_URL "" leer && c=0; fi   # leerer Wert = Prüfung aus (SoftwareUpdate.check_enabled? ist dann false)
     if mstdn_gn_on && [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
         mstdn_env_put GITHUB_REPOSITORY "$MSTDN_SRC_SLUG" && c=0
-        mstdn_env_put SOURCE_TAG "${tag:-$sha}" && c=0
+        mstdn_env_put SOURCE_TAG "${tag:-$src}" && c=0
         if [ -n "$tag" ]; then mstdn_env_put GHOSTSOZIAL_VERSION "$(mstdn_tag_ver "$tag")" && c=0
-        else mstdn_env_put GHOSTSOZIAL_VERSION "0.0.0-dev.${sha:0:12}" && c=0; fi
+        else mstdn_env_put GHOSTSOZIAL_VERSION "0.0.0-dev.${src:0:12}" && c=0; fi
         mstdn_env_put GHOSTSOZIAL_UPSTREAM "${MSTDN_GN_VERSION:-}" && c=0   # Anzeige „Mastodon v{Upstream} – GhostSozial v{unser}“ (Upstream = lib/mastodon/version.rb des Builds)
     else
         mstdn_env_put GITHUB_REPOSITORY "" && c=0
@@ -2061,31 +2086,38 @@ mstdn_autoup_wait_backup() {   # läuft gerade das tägliche Backup (03:17)? bis
     done
     return 0
 }
-mstdn_autoup_apply() {   # mstdn_autoup_apply SHA TAG ART VERSION → 0 neu + gesund, 1 abgebrochen/zurückgenommen/Eingriff nötig (immer mit Zustand + Meldung)
-    local sha=$1 tag=$2 kind=$3 ver=$4 from dump='' rc=0 healthy=0
-    from=${MSTDN_GN_TAG:-${MSTDN_GN_SHA:0:12}}; from=${from:-original}
-    step "Automatisches Update ($kind): $from → $tag (Mastodon $ver)"
+mstdn_autoup_hold_set() { if [ -n "${MSTDN_UP_HOLDKEY:-}" ]; then MSTDN_AUTOUP_HOLD_UP=$MSTDN_UP_HOLDKEY; else MSTDN_AUTOUP_HOLD=$1; fi; mstdn_save; }   # Haltemarke: eigener Release-Tag bzw. (Upstream-Weg) Tag@Basis – getrennt, damit sich beide Wege nicht stören
+mstdn_autoup_hold_clear() { if [ -n "${MSTDN_UP_HOLDKEY:-}" ]; then MSTDN_AUTOUP_HOLD_UP=''; else MSTDN_AUTOUP_HOLD=''; fi; mstdn_save; }
+mstdn_autoup_running_label() {   # Anzeigename des laufenden Stands für Zustand + Meldung (nur A–Z a–z 0–9 . _ + -)
+    local l
+    if [ -n "${MSTDN_GN_BASE:-}" ]; then l="${MSTDN_GN_TAG:-${MSTDN_GN_BASE:0:12}}+${MSTDN_GN_UP:-up}"; else l=${MSTDN_GN_TAG:-${MSTDN_GN_SHA:0:12}}; fi
+    echo "${l:-original}"
+}
+mstdn_autoup_apply() {   # mstdn_autoup_apply SHA TAG ART VERSION [BEZEICHNUNG] → 0 neu + gesund, 1 abgebrochen/zurückgenommen/Eingriff nötig (immer mit Zustand + Meldung); BEZEICHNUNG = Text in den Meldungen (Standard TAG)
+    local sha=$1 tag=$2 kind=$3 ver=$4 lbl=${5:-$2} from dump='' rc=0 healthy=0
+    from=$(mstdn_autoup_running_label)
+    step "Automatisches Update ($kind): $from → $lbl (Mastodon $ver)"
     mstdn_autoup_wait_backup
     MSTDN_BACKUP_FRESH=0
-    mstdn_backup_before "automatisches Update auf $tag" || { mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Backup fehlgeschlagen – nichts verändert."; return 1; }
+    mstdn_backup_before "automatisches Update auf $lbl" || { mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $lbl abgebrochen: Backup fehlgeschlagen – nichts verändert."; return 1; }
     # erst bauen (20–30 min, Mastodon läuft weiter), DANN die Datenbank sichern: so liegt die Sicherung direkt vor den Migrationen und ein
     # Zurückspielen verliert nicht alles, was während des Baus geschrieben wurde
-    mstdn_gn_build "$sha" "$ver" || { MSTDN_AUTOUP_HOLD=$tag; mstdn_save; mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Bau fehlgeschlagen – $from läuft unverändert. Protokoll: $MSTDN_BUILD_LOG"; return 1; }
-    dump=$(mstdn_autoup_dump) || { mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Datenbank-Sicherung fehlgeschlagen (Platz?) – nichts verändert."; return 1; }
+    mstdn_gn_build "$sha" "$ver" || { mstdn_autoup_hold_set "$tag"; mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $lbl abgebrochen: Bau fehlgeschlagen – $from läuft unverändert. Protokoll: $MSTDN_BUILD_LOG"; return 1; }
+    dump=$(mstdn_autoup_dump) || { mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $lbl abgebrochen: Datenbank-Sicherung fehlgeschlagen (Platz?) – nichts verändert."; return 1; }
     MSTDN_BACKUP_FRESH=1; MSTDN_HEALTH_DEEP=1; MSTDN_SWITCH_TRIED=0; MSTDN_MIG_RAN=0; MSTDN_PAST_NORETURN=0; MSTDN_AUTOUP_DBRESTORED=0
     mstdn_gn_activate "$sha" || rc=$?
     MSTDN_BACKUP_FRESH=0
     if [ "$rc" = 0 ]; then
         MSTDN_HEALTH_DEEP=0
-        MSTDN_AUTOUP_HOLD=''; mstdn_save
-        mstdn_autoup_note ok "$from" "$tag" "$kind" "Automatisches Update ($kind): $from → $tag, Prüfung bestanden (Web, Streaming, Sidekiq, Akteur)."
-        ok "Automatisches Update fertig: $tag"
+        mstdn_autoup_hold_clear
+        mstdn_autoup_note ok "$from" "$tag" "$kind" "Automatisches Update ($kind): $from → $lbl, Prüfung bestanden (Web, Streaming, Sidekiq, Akteur).${MSTDN_UP_NOTE_EXTRA:+ $MSTDN_UP_NOTE_EXTRA}"
+        ok "Automatisches Update fertig: $lbl"
         return 0
     fi
-    MSTDN_AUTOUP_HOLD=$tag; mstdn_save   # dieses Release nicht jede Nacht neu versuchen (freigeben: ghostnode mastodon autoupdate freigeben)
+    mstdn_autoup_hold_set "$tag"   # dieses Release nicht jede Nacht neu versuchen (freigeben: ghostnode mastodon autoupdate freigeben)
     if [ "$MSTDN_PAST_NORETURN" = 1 ]; then   # Post-Deployment-Migrationen fehlgeschlagen: neue Abbilder laufen, Rücknahme wäre unsicher
         MSTDN_HEALTH_DEEP=0
-        mstdn_autoup_note kritisch "$from" "$tag" "$kind" "EINGRIFF NÖTIG: Update auf $tag – Migrationen nach dem Neustart fehlgeschlagen. Neue Version läuft weiter (Rücknahme wäre unsicher). Datenbank-Sicherung: $dump · zurückspielen nur von Hand: ghostnode mastodon autoupdate wiederherstellen --yes"
+        mstdn_autoup_note kritisch "$from" "$tag" "$kind" "EINGRIFF NÖTIG: Update auf $lbl – Migrationen nach dem Neustart fehlgeschlagen. Neue Version läuft weiter (Rücknahme wäre unsicher). Datenbank-Sicherung: $dump · zurückspielen nur von Hand: ghostnode mastodon autoupdate wiederherstellen --yes"
         warn "Eingriff nötig – siehe Meldung. Sicherung vor dem Update: $dump"
         return 1
     fi
@@ -2096,13 +2128,13 @@ mstdn_autoup_apply() {   # mstdn_autoup_apply SHA TAG ART VERSION → 0 neu + ge
     fi
     MSTDN_HEALTH_DEEP=0
     if [ "$healthy" = 1 ]; then
-        local res=zurueckgerollt txt="Automatisches Update auf $tag fehlgeschlagen und zurückgenommen – $from läuft wieder."
-        [ "$MSTDN_SWITCH_TRIED" = 1 ] || { res=abgebrochen; txt="Automatisches Update auf $tag abgebrochen (Bau fehlgeschlagen) – $from läuft unverändert."; }
+        local res=zurueckgerollt txt="Automatisches Update auf $lbl fehlgeschlagen und zurückgenommen – $from läuft wieder."
+        [ "$MSTDN_SWITCH_TRIED" = 1 ] || { res=abgebrochen; txt="Automatisches Update auf $lbl abgebrochen (Bau fehlgeschlagen) – $from läuft unverändert."; }
         [ "${MSTDN_AUTOUP_DBRESTORED:-0}" != 1 ] || txt="$txt Datenbank aus der Sicherung vor dem Update zurückgespielt (Stand davor: $(mstdn_rollback_dir)/vor-restore-*.dump)."
         mstdn_autoup_note "$res" "$from" "$tag" "$kind" "$txt Details: ghostnode mastodon logs · Protokoll: $MSTDN_LOG"
         return 1
     fi
-    mstdn_autoup_note kritisch "$from" "$tag" "$kind" "EINGRIFF NÖTIG: Update auf $tag fehlgeschlagen und Mastodon antwortet auch nach der Rücknahme nicht. Backup: /var/backups/ghostnode · Datenbank-Sicherung: $dump · ghostnode mastodon logs"
+    mstdn_autoup_note kritisch "$from" "$tag" "$kind" "EINGRIFF NÖTIG: Update auf $lbl fehlgeschlagen und Mastodon antwortet auch nach der Rücknahme nicht. Backup: /var/backups/ghostnode · Datenbank-Sicherung: $dump · ghostnode mastodon logs"
     return 1
 }
 # Eine Sperre für alles, was Mastodon umbaut: automatisches Update, install/update (auch das nächtliche „update --auto“), quelle, tor, Zurückspielen.
@@ -2121,30 +2153,320 @@ mstdn_autoup_run() {   # mstdn_autoup_run auto|jetzt|probelauf → 0 (auch wenn 
     return $rc
 }
 mstdn_autoup_run_inner() {
-    local mode=${1:-auto} rc=0 ver kind tag sha
+    local mode=${1:-auto} urc=0 t1 t2 tick
     mstdn_installed || return 0
     mstdn_load
     if ! mstdn_gn_on; then [ "$mode" = auto ] || warn "Mastodon läuft mit den offiziellen Abbildern – automatische Updates gibt es nur mit dem GhostNode-Fork (ghostnode mastodon quelle ghostnode)."; return 0; fi
     if declare -F sp_move_running >/dev/null && sp_move_running; then mstdn_autoup_tick uebersprungen; return 0; fi
     mstdn_autoup_lock -n || { [ "$mode" = auto ] || warn "Ein automatisches Update (oder ghostnode update/mastodon …) läuft schon."; return 0; }
-    if [ "${GN_ALLOW_UNSIGNED:-0}" != 1 ] && ! signing_configured; then mstdn_autoup_tick ohne_signatur; [ "$mode" = auto ] || warn "Signaturprüfung nicht eingerichtet – keine automatischen Updates ($UPDATE_SIGNERS)."; return 0; fi
-    if [ "$mode" = auto ] && ! mstdn_autoup_enabled; then mstdn_autoup_tick pausiert; return 0; fi
-    mstdn_gn_fetch || rc=$?
-    if [ "$rc" = 1 ]; then mstdn_autoup_tick quelle_fehler; [ "$mode" = auto ] || warn "Quelle nicht geholt: $GN_GIT_INFO"; return 1; fi
-    rc=0; mstdn_gn_pick_tag || rc=$?
-    case $rc in
-        2) mstdn_autoup_tick keine_tags; [ "$mode" = auto ] || warn "Der Fork hat noch kein Release-Tag ghostsozial-vX.Y.Z – automatisch wird nur aus Release-Tags aktualisiert."; return 0 ;;
-        1) mstdn_autoup_tick kein_gueltiges; [ "$mode" = auto ] || warn "Kein gültig signiertes Release, das zum laufenden Stand passt."; return 0 ;;
+    if [ "$mode" = auto ] && ! mstdn_autoup_enabled; then mstdn_autoup_tick pausiert; return 0; fi   # Schalter „Automatische Updates“ (Zentrale) / autoupdate aus: nichts wird übernommen
+    MSTDN_AUTOUP_T1=''; MSTDN_AUTOUP_ACTED=0; MSTDN_AUTOUP_RC=0; MSTDN_AUTOUP_FORKRC=0; MSTDN_AUTOUP_FORKDONE=0; MSTDN_UP_TICK=''; MSTDN_UP_ACTED=0
+    # Weg 1: neuer Stand des eigenen Forks (Zweig ghostnode, nur Fast-Forward) – ohne Signatur, ohne Passkey; Fehlschlag = nichts weiter in dieser Nacht
+    mstdn_autoup_fork "$mode"
+    [ "$MSTDN_AUTOUP_ACTED" != 1 ] || return "$MSTDN_AUTOUP_RC"
+    # Weg 2: offizielle Mastodon-Tags, vom Server selbst mit dem laufenden Stand zusammengesetzt (danach, Basis = der eben übernommene Fork-Stand)
+    mstdn_up_run "$mode" || urc=$?
+    [ "$MSTDN_UP_ACTED" != 1 ] || return "$urc"
+    if [ "$MSTDN_AUTOUP_FORKDONE" = 1 ]; then [ "$urc" = 0 ]; return; fi   # der Fork-Stand ist übernommen (Zustand + Meldung stehen schon)
+    t1=$MSTDN_AUTOUP_T1; t2=$MSTDN_UP_TICK
+    case "$t1" in
+        wartet|angehalten) tick=$t1 ;;
+        *) case "$t2" in wartet|angehalten|upstream_fehler|neue_hauptversion) tick=$t2 ;; *) tick=${t1:-$t2} ;; esac ;;
     esac
-    tag=$MSTDN_PICK_TAG; sha=$MSTDN_PICK_SHA
-    if [ "$sha" = "${MSTDN_GN_SHA:-}" ]; then mstdn_autoup_tick aktuell; [ "$mode" = auto ] || ok "Mastodon ist aktuell ($tag)."; return 0; fi
-    kind=normal; [ "$MSTDN_PICK_SEC" = 1 ] && kind=security
-    if [ "$mode" = auto ] && [ "${MSTDN_AUTOUP_HOLD:-}" = "$tag" ]; then mstdn_autoup_tick angehalten; return 0; fi
-    if [ "$mode" = auto ] && [ "$kind" = normal ] && [ "$(TZ=$MSTDN_AUTOUP_TZ date +%u)" != "$MSTDN_AUTOUP_DAY" ]; then mstdn_autoup_tick wartet; return 0; fi   # normale Releases nur in der Nacht auf Freitag
-    ver=$(mstdn_gn_src_version "$sha") || { mstdn_autoup_note abgebrochen "${MSTDN_GN_TAG:-}" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Version im Fork nicht lesbar."; return 1; }
-    mstdn_gn_version_ok "$ver" || { mstdn_autoup_note abgebrochen "${MSTDN_GN_TAG:-}" "$tag" "$kind" "Automatisches Update auf $tag abgebrochen: Version $ver passt nicht zur installierten (Hauptversion?)."; return 1; }
-    if [ "$mode" = probelauf ]; then ok "Probelauf: würde $tag ($kind, Mastodon $ver) bauen und ausrollen – nichts geändert."; return 0; fi
-    mstdn_autoup_apply "$sha" "$tag" "$kind" "$ver"
+    mstdn_autoup_tick "${tick:-aktuell}"
+    [ "$MSTDN_AUTOUP_FORKRC" = 0 ] && [ "$urc" = 0 ]
+}
+mstdn_autoup_fork_commits() {   # mstdn_autoup_fork_commits VON BIS LABEL → alle neuen Commits (Titel + Autor, Steuerzeichen entfernt) in die Konsole und ins Protokoll der Webseite
+    local from=${1:-} to=$2 label=$3 line n=0 lines range=$2
+    [ -z "$from" ] || range="$from..$to"
+    lines=$(git_v "$MSTDN_GN_SRC" log -n 20 --format='%h %s (%an)' "$range" </dev/null 2>/dev/null | tr -d '\000-\011\013-\037\177' | cut -c1-200) || lines=''
+    n=$(printf '%s\n' "$lines" | grep -c . || true)
+    mstdn_web_log autoup "Neuer Fork-Stand $label (${to:0:12}) wird übernommen – ${n}${n:+ }neue Commits (höchstens 20 gezeigt):"
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        echo "  Commit: $line"
+        mstdn_web_log autoup "Commit: $line"
+    done <<<"$lines"
+    return 0
+}
+mstdn_autoup_fork() {   # Weg 1: neuer Stand des eigenen Forks (Zweig ghostnode, nur Fast-Forward) – ohne Signatur und ohne Passkey (Besitzerin 2026-12-20: „es kann ja eigentlich keiner ändern bei uns“)
+    local mode=${1:-auto} rc=0 ver kind tag sha cur label ref12
+    MSTDN_UP_HOLDKEY=''
+    mstdn_gn_fetch || rc=$?
+    if [ "$rc" != 0 ]; then
+        if [[ "${GN_GIT_INFO:-}" == *Nachfolger* ]]; then   # Verlauf umgeschrieben (Force-Push): nie übernommen, nur Meldung (einmal je Stand)
+            MSTDN_AUTOUP_T1=verlauf_umgeschrieben
+            ref12=$(git_v "$MSTDN_GN_SRC" rev-parse -q --verify "refs/remotes/origin/$MSTDN_GN_BRANCH" 2>/dev/null </dev/null) || ref12=''; ref12=${ref12:0:12}
+            [ "$mode" = auto ] || warn "Der Fork (Zweig $MSTDN_GN_BRANCH) wurde umgeschrieben (Force-Push?) – wird nie übernommen. Der laufende Stand bleibt."
+            if [ "${MSTDN_FORK_REWRITE_NOTE:-}" != "$ref12" ]; then
+                MSTDN_FORK_REWRITE_NOTE=$ref12; mstdn_save
+                mstdn_web_log autoup "Der Fork (Zweig $MSTDN_GN_BRANCH, jetzt ${ref12:-?}) wurde umgeschrieben (Force-Push?) – wird nie übernommen; der laufende Stand bleibt. Lead prüft den Fork."
+            fi
+        else MSTDN_AUTOUP_T1=quelle_fehler; MSTDN_AUTOUP_FORKRC=1; [ "$mode" = auto ] || warn "Quelle nicht geholt: $GN_GIT_INFO"; fi
+        return 0
+    fi
+    mstdn_gn_target || { MSTDN_AUTOUP_T1=kein_ziel; return 0; }
+    sha=$MSTDN_TARGET_SHA; tag=$MSTDN_TARGET_TAG; label=${tag:-${sha:0:12}}
+    if [ "$sha" = "${MSTDN_GN_SHA:-}" ]; then MSTDN_AUTOUP_T1=aktuell; [ "$mode" = auto ] || ok "Mastodon ist aktuell ($label)."; return 0; fi
+    cur=${MSTDN_GN_BASE:-${MSTDN_GN_SHA:-}}
+    if [ -n "$cur" ] && ! git_v "$MSTDN_GN_SRC" merge-base --is-ancestor "$cur" "$sha" 2>/dev/null </dev/null; then   # nie zurück, nie seitwärts
+        MSTDN_AUTOUP_T1=kein_nachfolger; [ "$mode" = auto ] || warn "Der Fork-Stand ${sha:0:12} ist kein Nachfolger des laufenden Stands – nicht übernommen."; return 0
+    fi
+    kind=normal; [ "$MSTDN_TARGET_SEC" = 1 ] && kind=security
+    if [ "$mode" = auto ] && [ "${MSTDN_AUTOUP_HOLD:-}" = "$label" ]; then MSTDN_AUTOUP_T1=angehalten; return 0; fi
+    MSTDN_AUTOUP_ACTED=1; MSTDN_AUTOUP_RC=1
+    ver=$(mstdn_gn_src_version "$sha") || { mstdn_autoup_note abgebrochen "$(mstdn_autoup_running_label)" "$label" "$kind" "Automatisches Update auf $label abgebrochen: Version im Fork nicht lesbar."; return 0; }
+    if [ "$mode" != probelauf ]; then mstdn_autoup_fork_commits "$cur" "$sha" "$label"; fi
+    if [ -n "${MSTDN_GN_UP:-}" ] && mstdn_ver_lt "$ver" "${MSTDN_INSTALLED:-v0.0.0}" && [ "${ver%%.*}" = "${MSTDN_INSTALLED%%.*}" ]; then
+        # der Fork hat noch das ältere Mastodon: den laufenden Upstream-Tag (schon einmal zusammengeführt) auf den neuen Fork-Stand legen
+        mstdn_autoup_fork_remerge "$mode" "$sha" "$label" "$kind"; return 0
+    fi
+    mstdn_gn_version_ok "$ver" || {
+        mstdn_autoup_hold_set "$label"   # nicht jede Nacht neu melden
+        mstdn_autoup_note abgebrochen "$(mstdn_autoup_running_label)" "$label" "$kind" "Automatisches Update auf $label abgebrochen: Mastodon $ver im Fork passt nicht zur installierten (Hauptversion oder Fork älter – Fork muss Upstream nachziehen, Lead)."
+        return 0; }
+    if [ "$mode" = probelauf ]; then ok "Probelauf: würde Fork-Stand $label ($kind, Mastodon $ver) bauen und ausrollen – nichts geändert."; MSTDN_AUTOUP_RC=0; return 0; fi
+    MSTDN_AUTOUP_RC=0; mstdn_autoup_apply "$sha" "$label" "$kind" "$ver" || MSTDN_AUTOUP_RC=1
+    if [ "$MSTDN_AUTOUP_RC" = 0 ]; then MSTDN_AUTOUP_ACTED=0; MSTDN_AUTOUP_FORKDONE=1; mstdn_load; fi   # danach darf noch der Upstream-Weg laufen (Basis = neuer Stand)
+    return 0
+}
+mstdn_autoup_fork_remerge() {   # mstdn_autoup_fork_remerge MODUS SHA LABEL ART – Fork-Stand SHA (älteres Mastodon) + der laufende Upstream-Tag → lokaler Merge; setzt ACTED/RC
+    local mode=$1 sha=$2 label=$3 kind=$4 tag=${MSTDN_GN_UP:-} usha st from rc=0 to
+    from=$(mstdn_autoup_running_label); to="${label}+$tag"
+    MSTDN_UP_TAG=$tag
+    if ! mstdn_up_prepare; then mstdn_autoup_note abgebrochen "$from" "$to" "$kind" "Automatisches Update auf Fork-Stand $label abgebrochen: $MSTDN_UP_WHY."; mstdn_up_cleanup; return 0; fi
+    usha=$(mstdn_up_git "$MSTDN_UP_WORK" rev-parse -q --verify "refs/gn-up/$tag^{commit}" 2>/dev/null </dev/null) || usha=''
+    st=$(mstdn_up_seen_state "$tag" "${usha:-x}")
+    if [ "$st" != ok ] || ! mstdn_up_git "$MSTDN_UP_WORK" merge-base --is-ancestor "$usha" "${MSTDN_GN_SHA:-x}" 2>/dev/null </dev/null; then   # nur ein Tag, den dieser Server schon geprüft und eingemischt hat
+        mstdn_autoup_hold_set "$label"; mstdn_autoup_note abgebrochen "$from" "$to" "$kind" "Automatisches Update auf Fork-Stand $label abgebrochen: Upstream-Tag $tag nicht mehr unverändert vorhanden (Merkbuch) – Fork muss Upstream nachziehen, Lead."; mstdn_up_cleanup; return 0
+    fi
+    MSTDN_UP_SHA=$usha; MSTDN_UP_MBASE=$sha
+    mstdn_up_merge || rc=$?
+    MSTDN_UP_MBASE=''
+    if [ "$rc" != 0 ]; then
+        mstdn_autoup_hold_set "$label"
+        if [ "$rc" = 1 ]; then mstdn_autoup_note konflikt "$from" "$to" "$kind" "Konflikt – Lead muss nachziehen: Fork-Stand $label lässt sich nicht mit Upstream $tag zusammenführen${MSTDN_UP_CONFLICTS:+ (Dateien: $MSTDN_UP_CONFLICTS)}. $from läuft unverändert."
+        else mstdn_autoup_note abgebrochen "$from" "$to" "$kind" "Automatisches Update auf Fork-Stand $label abgebrochen: Zusammenführen fehlgeschlagen (Protokoll: $MSTDN_LOG) – $from läuft unverändert."; fi
+        mstdn_up_cleanup; return 0
+    fi
+    if [ "$mode" = probelauf ]; then ok "Probelauf: würde Fork-Stand $label mit Upstream $tag zusammenführen (Zusammenführen ok), bauen und ausrollen – nichts geändert."; MSTDN_AUTOUP_RC=0; mstdn_up_cleanup; return 0; fi
+    if ! mstdn_up_publish; then mstdn_autoup_note abgebrochen "$from" "$to" "$kind" "Automatisches Update auf Fork-Stand $label abgebrochen: Merge-Commit nicht in die Quelle übernommen – nichts verändert."; mstdn_up_cleanup; return 0; fi
+    MSTDN_GN_BASE_NEXT=$sha; MSTDN_GN_UP_NEXT=$tag
+    MSTDN_UP_NOTE_EXTRA="Fork ${sha:0:12} + Upstream-Tag $tag (Commit ${usha:0:12}), Merge ${MSTDN_UP_MERGED:0:12}."
+    MSTDN_AUTOUP_RC=0; mstdn_autoup_apply "$MSTDN_UP_MERGED" "$to" "$kind" "$tag" "Fork-Stand $label + Upstream $tag" || MSTDN_AUTOUP_RC=1
+    [ "$MSTDN_AUTOUP_RC" != 0 ] || mstdn_up_git "$MSTDN_GN_SRC" update-ref refs/gn/lokal "$MSTDN_UP_MERGED" </dev/null >/dev/null 2>&1 || true
+    [ "$MSTDN_AUTOUP_RC" = 0 ] || mstdn_autoup_hold_set "$label"   # Haltemarke = Fork-Stand (nicht die Mischbezeichnung)
+    MSTDN_GN_BASE_NEXT=''; MSTDN_GN_UP_NEXT=''; MSTDN_UP_NOTE_EXTRA=''
+    mstdn_up_cleanup
+    if [ "$MSTDN_AUTOUP_RC" = 0 ]; then MSTDN_AUTOUP_ACTED=0; MSTDN_AUTOUP_FORKDONE=1; mstdn_load; fi
+    return 0
+}
+# ---------------------------------------------------------------- Auto-Update aus Upstream (Besitzerin 2026-12-20: „automatisch heißt ohne dass ich was machen muss“)
+# Eigene Umsetzung. Der Server setzt das Update selbst aus zwei vertrauenswürdigen Teilen zusammen – es braucht keinen Schlüssel bei GitHub
+# (der wäre verboten: wer auf GitHub schreiben kann, dürfte sonst Code auf den Server bringen):
+#   Basis     der Stand, der gerade läuft (MSTDN_GN_SHA). Den hat die Besitzerin freigegeben (Signatur, Passkey-Freigabe oder Hand-Update mit --unsigned).
+#             Dieser Weg holt selbst nie Fork-Code – das macht Weg 1 (mstdn_autoup_fork: Zweig ghostnode, Fast-Forward, ohne Signatur, 2026-12-20).
+#   Upstream  die offizielle Mastodon-Version aus https://github.com/mastodon/mastodon, nur als stabiler Tag vX.Y.Z (nie -rc/-beta). Der Tag wird zum Commit
+#             aufgelöst (peeled), im Protokoll der Webseite genannt und in $MSTDN_UP_SEEN gemerkt: zeigt ein bekannter Tag später auf einen anderen
+#             Commit, wird er abgelehnt (verschobener Tag). Wer auf github.com/mastodon/mastodon schreiben kann, wird damit vertraut – wie bei der
+#             bisherigen Installation der offiziellen Abbilder; das ist die Grenze dieses Weges.
+#   Nachfolger  Basis-Upstream-Version = der höchste stabile Upstream-Tag, der Vorfahr des laufenden Commits ist. Ein Tag zählt nur, wenn seine Version höher ist,
+#             die Hauptversion gleich bleibt, lib/mastodon/version.rb genau diese Version nennt und er – bei gleichem X.Y (Patch) – die Basis-Version als Vorfahr hat;
+#             bei höherem Y (Minor) muss er gemeinsame Historie haben und darf nicht schon enthalten sein (Mastodon pflegt Patches auf Release-Zweigen,
+#             die nicht immer in den Hauptzweig zurückfließen – deshalb dort keine strenge Vorfahren-Regel).
+#   Zeitpunkt   Patch (gleiches X.Y, höheres Z) = Sicherheits-Update → nächste Nacht (03:30). Minor (höheres Y) → Nacht auf Freitag (Europe/Berlin). Major → nie,
+#             nur eine Meldung. Vorzieher: steht in der CHANGELOG.md des Tags (Teil der Quelle, kein Dienst) zwischen laufender Version und Tag ein Abschnitt
+#             „### Security“, läuft auch ein Minor in der nächsten Nacht. Sonst gilt nur die Regel oben.
+#   Zusammenführen  in einem eigenen Arbeitsordner (nicht in /opt/ghostnode/mastodon-src): Basis auschecken, Upstream-Tag mit „git merge“ einmischen. Konflikt → Abbruch
+#             (nichts wird gebaut, die alte Version läuft), Meldung „Konflikt – Lead muss nachziehen“. Der Merge-Commit wird nur lokal festgehalten (Ref
+#             refs/gn/lokal in der Quelle + MSTDN_GN_BASE/_UP in mastodon.conf) und ist die Basis für das nächste Mal. Danach dieselbe Kette wie bei Weg 1
+#             (Sperre, Backup → Bau → DB-Sicherung → Migrationen → Prüfung → Rücknahme, Platzprüfung, Schalter der Zentrale).
+#   Neuer Fork-Stand daneben: er muss die Basis des lokalen Merges als Vorfahr haben; hat er ein älteres Mastodon, wird der laufende Upstream-Tag daraufgelegt (mstdn_autoup_fork_remerge), sonst pur ausgerollt.
+MSTDN_UP_REPO=${MSTDN_UP_REPO:-https://github.com/mastodon/mastodon.git}
+MSTDN_UP_TAG_RE='^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$'
+MSTDN_UP_SEEN=${MSTDN_UP_SEEN:-/var/lib/ghostnode/mastodon-upstream-seen}   # 0600 root: „TAG COMMIT“ (angenommen) bzw. „TAG COMMIT X“ (abgelehnt) je Zeile
+MSTDN_UP_TMP=${MSTDN_UP_TMP:-/var/lib/ghostnode}                            # hier entstehen die Arbeitsordner mastodon-merge.XXXXXX (0700, nach jedem Lauf gelöscht)
+MSTDN_UP_MIN_MB=${MSTDN_UP_MIN_MB:-2000}
+MSTDN_UP_WORK=''
+mstdn_up_git() {   # mstdn_up_git ORDNER ARGS… – git ohne Benutzer-/Systemkonfiguration und ohne Hooks; nur https/file, nie ext/git; Kennung für den Merge-Commit
+    local d=$1; shift
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 git -c safe.directory="$d" -c safe.directory="$MSTDN_GN_SRC" -c core.hooksPath=/dev/null \
+        -c protocol.ext.allow=never -c protocol.git.allow=never -c protocol.file.allow=always -c commit.gpgsign=false -c merge.gpgsign=false \
+        -c user.name=GhostNode-Server -c user.email=server@ghostnode.invalid -C "$d" "$@"
+}
+mstdn_up_cleanup() {
+    if [ -d "$MSTDN_GN_SRC/.git" ]; then mstdn_up_git "$MSTDN_GN_SRC" update-ref -d refs/gn/neu >/dev/null 2>&1 </dev/null || true; fi
+    if [ -n "${MSTDN_UP_WORK:-}" ] && [[ "$MSTDN_UP_WORK" == "$MSTDN_UP_TMP"/mastodon-merge.* ]]; then rm -rf -- "$MSTDN_UP_WORK"; fi
+    MSTDN_UP_WORK=''
+}
+mstdn_up_prepare() {   # → 0 Arbeitsordner MSTDN_UP_WORK bereit (Basis erreichbar, Upstream-Tags unter refs/gn-up/), 1 Fehler (Grund in MSTDN_UP_WHY)
+    MSTDN_UP_WHY=''
+    local base=${MSTDN_GN_SHA:-} free
+    [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { MSTDN_UP_WHY="laufender Commit unbekannt"; return 1; }
+    mstdn_up_git "$MSTDN_GN_SRC" cat-file -e "$base^{commit}" 2>/dev/null </dev/null || { MSTDN_UP_WHY="laufender Commit ${base:0:12} fehlt in der Quelle"; return 1; }
+    if [ -n "${MSTDN_GN_BASE:-}" ]; then mstdn_up_git "$MSTDN_GN_SRC" cat-file -e "$MSTDN_GN_BASE^{commit}" 2>/dev/null </dev/null || { MSTDN_UP_WHY="Basis ${MSTDN_GN_BASE:0:12} fehlt in der Quelle"; return 1; }; fi
+    install -d -m 0755 "$MSTDN_UP_TMP" 2>/dev/null || true
+    find "$MSTDN_UP_TMP" -maxdepth 1 -type d -name 'mastodon-merge.*' -exec rm -rf {} + 2>/dev/null || true   # Reste eines abgebrochenen Laufs (die Sperre hält, es läuft kein zweiter)
+    free=$(df -Pm "$MSTDN_UP_TMP" 2>/dev/null | awk 'NR==2 {print $4}'); [[ "$free" =~ ^[0-9]+$ ]] || free=999999
+    [ "$free" -ge "$MSTDN_UP_MIN_MB" ] || { MSTDN_UP_WHY="zu wenig Platz für den Arbeitsordner (frei ${free} MB, nötig $MSTDN_UP_MIN_MB MB)"; return 1; }
+    MSTDN_UP_WORK=$(mktemp -d "$MSTDN_UP_TMP/mastodon-merge.XXXXXX") || { MSTDN_UP_WHY="Arbeitsordner nicht angelegt"; return 1; }
+    chmod 700 "$MSTDN_UP_WORK"
+    # Objekte der Quelle werden nur mitgenutzt (--shared), nichts kopiert; die Quelle selbst bleibt unberührt
+    mstdn_up_git "$MSTDN_UP_TMP" clone -q --shared --no-checkout "$MSTDN_GN_SRC" "$MSTDN_UP_WORK" </dev/null >>"$MSTDN_LOG" 2>&1 \
+        || { MSTDN_UP_WHY="Arbeitsordner nicht angelegt (clone)"; return 1; }
+    mstdn_up_git "$MSTDN_UP_WORK" fetch -q --no-tags --force "$MSTDN_UP_REPO" '+refs/tags/*:refs/gn-up/*' </dev/null >>"$MSTDN_LOG" 2>&1 \
+        || { MSTDN_UP_WHY="Upstream nicht erreichbar ($MSTDN_UP_REPO)"; return 1; }
+}
+mstdn_up_seen_state() {   # mstdn_up_seen_state TAG COMMIT → new | ok | rejected | moved (Tag war schon mit einem anderen Commit bekannt)
+    [ -f "$MSTDN_UP_SEEN" ] || { echo new; return 0; }
+    awk -v t="$1" -v s="$2" '$1 == t && $2 == s { r = ($3 == "X") ? "rejected" : "ok"; f = 1 } $1 == t && $2 != s { o = 1 } END { print f ? r : (o ? "moved" : "new") }' "$MSTDN_UP_SEEN"
+}
+mstdn_up_seen_add() {   # mstdn_up_seen_add TAG COMMIT [X]
+    [[ "$1" =~ $MSTDN_UP_TAG_RE && "$2" =~ ^[0-9a-f]{40}$ ]] || return 0
+    [ -d "$(dirname "$MSTDN_UP_SEEN")" ] || install -d -m 0750 "$(dirname "$MSTDN_UP_SEEN")" 2>/dev/null || true
+    ( umask 077; printf '%s %s%s\n' "$1" "$2" "${3:+ X}" >> "$MSTDN_UP_SEEN" ) 2>/dev/null || true
+    chmod 600 "$MSTDN_UP_SEEN" 2>/dev/null || true
+}
+mstdn_up_reject() {   # mstdn_up_reject TAG TEXT – einmal melden (Konsole + Protokoll der Webseite)
+    warn "Upstream-Tag $1 abgelehnt: $2"
+    mstdn_web_log autoup "Upstream-Tag $1 abgelehnt: $2 – nichts ausgerollt."
+}
+mstdn_up_sec_hint() {   # mstdn_up_sec_hint TAG COMMIT → 0, wenn die CHANGELOG.md dieses Tags zwischen laufender Upstream-Version (ausschließlich) und TAG (einschließlich) einen Abschnitt „### Security“ hat
+    mstdn_up_git "$MSTDN_UP_WORK" show "$2:CHANGELOG.md" 2>/dev/null </dev/null | awk -v lo="${MSTDN_UP_BASEUP#v}" -v hi="${1#v}" '
+        function vn(v,  a) { split(v, a, "."); return a[1] * 100000000 + a[2] * 10000 + a[3] }
+        /^## \[/ { v = $0; sub(/^## \[/, "", v); sub(/\].*/, "", v); inr = (v ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ && vn(v) > vn(lo) && vn(v) <= vn(hi)); next }
+        inr && /^### Security[[:space:]]*$/ { found = 1 }
+        END { exit !found }'
+}
+mstdn_up_pick() {   # mstdn_up_pick MODUS → MSTDN_UP_RES = ziel | aktuell | wartet | ohne_basis; bei „ziel“ MSTDN_UP_TAG/SHA/KIND; MSTDN_UP_MAJOR = neuere Hauptversion (nur Meldung)
+    local mode=${1:-auto} w=$MSTDN_UP_WORK base=${MSTDN_GN_SHA:-} t sha all=() bmaj bmin bpat tmaj tmin tpat st ok friday=0 hi='' hisha='' pt='' ptsha=''
+    MSTDN_UP_RES=aktuell; MSTDN_UP_TAG=''; MSTDN_UP_SHA=''; MSTDN_UP_KIND=normal; MSTDN_UP_BASEUP=''; MSTDN_UP_BASEUPSHA=''; MSTDN_UP_MAJOR=''
+    while IFS= read -r t; do [[ "$t" =~ $MSTDN_UP_TAG_RE ]] && all+=("$t"); done < <(mstdn_up_git "$w" for-each-ref --format='%(refname:strip=2)' refs/gn-up </dev/null | sort -rV)   # nur stabile Tags (kein -rc/-beta)
+    [ "${#all[@]}" -gt 0 ] || { MSTDN_UP_RES=ohne_basis; return 0; }
+    for t in "${all[@]}"; do   # Basis-Upstream-Version: der höchste stabile Upstream-Tag, der Vorfahr des laufenden Commits ist
+        sha=$(mstdn_up_git "$w" rev-parse -q --verify "refs/gn-up/$t^{commit}" 2>/dev/null </dev/null) || continue
+        if mstdn_up_git "$w" merge-base --is-ancestor "$sha" "$base" 2>/dev/null </dev/null; then MSTDN_UP_BASEUP=$t; MSTDN_UP_BASEUPSHA=$sha; break; fi
+    done
+    [ -n "$MSTDN_UP_BASEUP" ] || { MSTDN_UP_RES=ohne_basis; return 0; }
+    IFS=. read -r bmaj bmin bpat <<<"${MSTDN_UP_BASEUP#v}"
+    for t in "${all[@]}"; do
+        [ "$t" != "$MSTDN_UP_BASEUP" ] || break   # absteigend sortiert: ab hier nur noch gleiche/ältere Versionen
+        mstdn_ver_lt "$MSTDN_UP_BASEUP" "$t" || continue
+        IFS=. read -r tmaj tmin tpat <<<"${t#v}"
+        if [ $((10#$tmaj)) -gt $((10#$bmaj)) ]; then [ -n "$MSTDN_UP_MAJOR" ] || MSTDN_UP_MAJOR=$t; continue; fi   # andere Hauptversion: nie automatisch
+        [ $((10#$tmaj)) -eq $((10#$bmaj)) ] || continue
+        sha=$(mstdn_up_git "$w" rev-parse -q --verify "refs/gn-up/$t^{commit}" 2>/dev/null </dev/null) || continue   # aufgelöst (peeled) auf den Commit
+        st=$(mstdn_up_seen_state "$t" "$sha")
+        case $st in
+            rejected) continue ;;
+            moved) mstdn_up_seen_add "$t" "$sha" X; mstdn_up_reject "$t" "der Tag zeigt jetzt auf einen anderen Commit (${sha:0:12}) als beim ersten Mal – verschobener Tag"; continue ;;
+        esac
+        ok=1
+        if [ $((10#$tmin)) -eq $((10#$bmin)) ]; then   # Patch: gleiche Linie, die Basis-Version muss Vorfahr sein
+            mstdn_up_git "$w" merge-base --is-ancestor "$MSTDN_UP_BASEUPSHA" "$sha" 2>/dev/null </dev/null || ok=0
+        else   # Minor: gemeinsame Historie mit dem laufenden Stand, nicht schon enthalten
+            mstdn_up_git "$w" merge-base "$base" "$sha" >/dev/null 2>&1 </dev/null || ok=0
+            ! mstdn_up_git "$w" merge-base --is-ancestor "$sha" "$base" 2>/dev/null </dev/null || ok=0
+        fi
+        [ "$ok" = 1 ] && [ "$(mstdn_gn_src_version "$sha" "$w")" = "$t" ] || ok=0   # version.rb muss genau diese stabile Version nennen
+        if [ "$ok" = 0 ]; then
+            mstdn_up_seen_add "$t" "$sha" X
+            mstdn_up_reject "$t" "kein Nachfolger der laufenden Upstream-Version $MSTDN_UP_BASEUP (Historie/Version passt nicht, Commit ${sha:0:12})"
+            continue
+        fi
+        [ "$st" != new ] || mstdn_up_seen_add "$t" "$sha"
+        [ -n "$hi" ] || { hi=$t; hisha=$sha; }
+        if [ $((10#$tmin)) -eq $((10#$bmin)) ] && [ -z "$pt" ]; then pt=$t; ptsha=$sha; fi
+    done
+    if [ -z "$hi" ]; then MSTDN_UP_RES=aktuell; return 0; fi
+    [ "$mode" = auto ] || friday=1   # jetzt/probelauf: Wochentag egal (wie bei Weg 1)
+    [ "$(TZ=$MSTDN_AUTOUP_TZ date +%u)" != "$MSTDN_AUTOUP_DAY" ] || friday=1
+    if [ "$friday" = 1 ]; then MSTDN_UP_TAG=$hi; MSTDN_UP_SHA=$hisha
+    elif [ -n "$pt" ]; then MSTDN_UP_TAG=$pt; MSTDN_UP_SHA=$ptsha
+    elif mstdn_up_sec_hint "$hi" "$hisha"; then MSTDN_UP_TAG=$hi; MSTDN_UP_SHA=$hisha
+    else MSTDN_UP_RES=wartet; MSTDN_UP_TAG=$hi; MSTDN_UP_SHA=$hisha; return 0; fi
+    IFS=. read -r tmaj tmin tpat <<<"${MSTDN_UP_TAG#v}"
+    if [ $((10#$tmin)) -eq $((10#$bmin)) ] || mstdn_up_sec_hint "$MSTDN_UP_TAG" "$MSTDN_UP_SHA"; then MSTDN_UP_KIND=security; fi
+    MSTDN_UP_RES=ziel
+}
+mstdn_up_merge() {   # → 0 Merge-Commit MSTDN_UP_MERGED (Zweig gn-merge im Arbeitsordner), 1 Konflikt (abgebrochen, Dateien in MSTDN_UP_CONFLICTS), 2 anderer Fehler
+    local w=$MSTDN_UP_WORK base=${MSTDN_UP_MBASE:-${MSTDN_GN_SHA:-}} p1 p2   # MSTDN_UP_MBASE: neuer Fork-Stand statt des laufenden (Fork + laufender Upstream-Tag)
+    MSTDN_UP_MERGED=''; MSTDN_UP_CONFLICTS=''
+    mstdn_up_git "$w" checkout -q --detach "$base" </dev/null >>"$MSTDN_LOG" 2>&1 || return 2
+    if ! mstdn_up_git "$w" merge -q --no-ff --no-edit -m "Upstream Mastodon $MSTDN_UP_TAG (automatisch vom Server zusammengeführt)
+
+Basis: $base
+Upstream: $MSTDN_UP_TAG $MSTDN_UP_SHA" "$MSTDN_UP_SHA" </dev/null >>"$MSTDN_LOG" 2>&1; then
+        local unmerged conflict=0
+        unmerged=$(mstdn_up_git "$w" diff --name-only --diff-filter=U </dev/null 2>/dev/null) || unmerged=''
+        [ -z "$unmerged" ] || conflict=1
+        MSTDN_UP_CONFLICTS=$(printf '%s\n' "$unmerged" | head -n 3 | tr '\n' ' ' | tr -cd 'A-Za-z0-9._/ -') || MSTDN_UP_CONFLICTS=''
+        mstdn_up_git "$w" merge --abort </dev/null >>"$MSTDN_LOG" 2>&1 || mstdn_up_git "$w" reset -q --hard "$base" </dev/null >>"$MSTDN_LOG" 2>&1 || true
+        [ "$conflict" = 0 ] || return 1
+        return 2
+    fi
+    p1=$(mstdn_up_git "$w" rev-parse -q --verify 'HEAD^1' 2>/dev/null </dev/null) || return 2
+    p2=$(mstdn_up_git "$w" rev-parse -q --verify 'HEAD^2' 2>/dev/null </dev/null) || return 2
+    [ "$p1" = "$base" ] && [ "$p2" = "$MSTDN_UP_SHA" ] || return 2   # genau: laufender Stand + aufgelöster Upstream-Commit, sonst nichts
+    [ "$(mstdn_gn_src_version HEAD "$w")" = "$MSTDN_UP_TAG" ] || return 2   # das Ergebnis muss genau die Upstream-Version tragen (stilles Überschreiben von version.rb fiele auf)
+    MSTDN_UP_MERGED=$(mstdn_up_git "$w" rev-parse -q --verify HEAD 2>/dev/null </dev/null) || return 2
+    mstdn_up_git "$w" branch -f gn-merge HEAD </dev/null >>"$MSTDN_LOG" 2>&1 || return 2
+}
+mstdn_up_publish() {   # Merge-Commit aus dem Arbeitsordner in die Quelle holen (nur Objekte + Ref refs/gn/neu; HEAD und Zweig der Quelle bleiben unberührt)
+    mstdn_up_git "$MSTDN_GN_SRC" fetch -q "$MSTDN_UP_WORK" '+refs/heads/gn-merge:refs/gn/neu' </dev/null >>"$MSTDN_LOG" 2>&1 || return 1
+    [ "$(mstdn_up_git "$MSTDN_GN_SRC" rev-parse -q --verify refs/gn/neu 2>/dev/null </dev/null)" = "$MSTDN_UP_MERGED" ]
+}
+mstdn_up_run() {   # mstdn_up_run MODUS → Weg 2: setzt MSTDN_UP_TICK; MSTDN_UP_ACTED=1, wenn ein Update versucht wurde (Ergebnis dann in Zustand + Meldung); Rückgabe 0 / 1 (Fehler im Lauf)
+    local mode=${1:-auto} rc=0
+    MSTDN_UP_TICK=''; MSTDN_UP_ACTED=0; MSTDN_UP_HOLDKEY=''; MSTDN_UP_NOTE_EXTRA=''
+    mstdn_up_run_inner "$mode" || rc=$?
+    MSTDN_UP_HOLDKEY=''; MSTDN_UP_NOTE_EXTRA=''; MSTDN_GN_BASE_NEXT=''; MSTDN_GN_UP_NEXT=''
+    mstdn_up_cleanup
+    return $rc
+}
+mstdn_up_run_inner() {
+    local mode=$1 tag sha kind key base=${MSTDN_GN_SHA:-} b lbl to from rc=0
+    if ! mstdn_up_prepare; then MSTDN_UP_TICK=upstream_fehler; [ "$mode" = auto ] || warn "Upstream nicht geholt: $MSTDN_UP_WHY"; return 1; fi
+    mstdn_up_pick "$mode"
+    if [ -n "$MSTDN_UP_MAJOR" ]; then   # neue Hauptversion: nie automatisch – nur eine Meldung (einmal je Version)
+        [ "$mode" = auto ] || warn "Neue Hauptversion von Mastodon: $MSTDN_UP_MAJOR – wird nie automatisch eingespielt."
+        if [ "${MSTDN_UP_MAJOR_NOTE:-}" != "$MSTDN_UP_MAJOR" ]; then
+            MSTDN_UP_MAJOR_NOTE=$MSTDN_UP_MAJOR; mstdn_save
+            mstdn_web_log autoup "Neue Hauptversion von Mastodon: $MSTDN_UP_MAJOR (läuft: ${MSTDN_INSTALLED:-?}). Wird nie automatisch eingespielt – nur bewusst von Hand (ROOTSERVER.md, Mastodon-Fork)."
+        fi
+    fi
+    case $MSTDN_UP_RES in
+        ohne_basis) MSTDN_UP_TICK=ohne_basis; [ "$mode" = auto ] || warn "Der laufende Stand lässt sich keinem stabilen Upstream-Tag zuordnen – keine Upstream-Updates."; return 0 ;;
+        aktuell) MSTDN_UP_TICK=aktuell; [ -z "$MSTDN_UP_MAJOR" ] || MSTDN_UP_TICK=neue_hauptversion; [ "$mode" = auto ] || ok "Mastodon ist aktuell (Upstream ${MSTDN_UP_BASEUP})."; return 0 ;;
+        wartet) MSTDN_UP_TICK=wartet; [ "$mode" = auto ] || warn "Upstream $MSTDN_UP_TAG wartet auf die Nacht auf Freitag."; return 0 ;;
+    esac
+    tag=$MSTDN_UP_TAG; sha=$MSTDN_UP_SHA; kind=$MSTDN_UP_KIND; key="$tag@${base:0:12}"
+    b=${MSTDN_GN_BASE:-$base}; to="${MSTDN_GN_TAG:-${b:0:12}}+$tag"; lbl="Upstream Mastodon $tag"; from=$(mstdn_autoup_running_label)
+    if [ "$mode" = auto ] && [ "${MSTDN_AUTOUP_HOLD_UP:-}" = "$key" ]; then MSTDN_UP_TICK=angehalten; return 0; fi
+    if [ "$mode" = probelauf ]; then
+        MSTDN_UP_ACTED=1
+        if mstdn_up_merge; then ok "Probelauf: würde Upstream $tag ($kind, Tag-Commit ${sha:0:12}) mit dem laufenden Stand zusammenführen (Zusammenführen ok), bauen und ausrollen – nichts geändert."; return 0; fi
+        warn "Probelauf: Upstream $tag lässt sich nicht mit dem laufenden Stand zusammenführen${MSTDN_UP_CONFLICTS:+ (Konflikt: $MSTDN_UP_CONFLICTS)}."; return 1
+    fi
+    MSTDN_UP_ACTED=1; MSTDN_UP_HOLDKEY=$key
+    mstdn_web_log autoup "Upstream-Update $tag ($kind) ausgewählt: Tag-Commit $sha, Basis ${base:0:12}."
+    mstdn_gn_version_ok "$tag" || { mstdn_autoup_hold_set "$tag"; mstdn_autoup_note abgebrochen "$from" "$to" "$kind" "Automatisches Update auf $lbl abgebrochen: Version passt nicht zur installierten (Hauptversion?)."; return 1; }
+    mstdn_up_merge || rc=$?
+    case $rc in
+        0) ;;
+        1) mstdn_autoup_hold_set "$tag"
+           mstdn_autoup_note konflikt "$from" "$to" "$kind" "Konflikt – Lead muss nachziehen: $lbl lässt sich nicht mit dem laufenden Stand ${from} zusammenführen${MSTDN_UP_CONFLICTS:+ (Dateien: $MSTDN_UP_CONFLICTS)}. $from läuft unverändert."
+           return 1 ;;
+        *) mstdn_autoup_hold_set "$tag"
+           mstdn_autoup_note abgebrochen "$from" "$to" "$kind" "Automatisches Update auf $lbl abgebrochen: Zusammenführen fehlgeschlagen (Protokoll: $MSTDN_LOG) – $from läuft unverändert."
+           return 1 ;;
+    esac
+    mstdn_up_publish || { mstdn_autoup_note abgebrochen "$from" "$to" "$kind" "Automatisches Update auf $lbl abgebrochen: Merge-Commit nicht in die Quelle übernommen – nichts verändert."; return 1; }
+    MSTDN_GN_BASE_NEXT=$b; MSTDN_GN_UP_NEXT=$tag
+    MSTDN_UP_NOTE_EXTRA="Tag-Commit ${sha:0:12}, Basis ${b:0:12}, Merge ${MSTDN_UP_MERGED:0:12}."
+    mstdn_autoup_apply "$MSTDN_UP_MERGED" "$to" "$kind" "$tag" "$lbl" || rc=$?
+    [ "$rc" != 0 ] || mstdn_up_git "$MSTDN_GN_SRC" update-ref refs/gn/lokal "$MSTDN_UP_MERGED" </dev/null >/dev/null 2>&1 || true   # erst nach Erfolg: der Merge-Commit ist die Basis für das nächste Mal
+    return "$rc"
 }
 # ---- R2/R8: gehärtete Umgebung + Verbindung zur Webseite (sozapi)
 # Härtung (docs/hardening-r2.md im Fork): AUTHORIZED_FETCH=true (nur signierte Abrufe), nie ALLOWED_PRIVATE_ADDRESSES, kein HTTP-Proxy für die App, RAILS_ENV nur production.
@@ -2226,7 +2548,7 @@ mstdn_sozapi_status() {   # nur Kennungen und Übereinstimmung – nie ein Gehei
 # ---- Tor („Gate“) des Forks: GHOSTNODE_GATE=true (R1b) – Anmeldung nur mit GhostID, Rechte/Sperren/Panik von der Webseite; STANDARD AUS
 # Eingeschaltet wird nur ALLES zusammen (sonst startet Mastodon mit dem Tor nicht): OIDC_REDIRECT_URI=https://<social>/auth/oidc/callback (statt /auth/auth/openid_connect/callback),
 # neue OIDC-App der Webseite (tools/ghostsozials-oidc.php ensure), OIDC_ENABLED=true, https-Endpunkte, OMNIAUTH_ONLY=false, GHOSTNODE_ONE_CLICK_SSO + ONE_CLICK_SSO_LOGIN,
-# Verbindung (sozapi) auf beiden Seiten gleich, GHOSTNODE_EMERGENCY_USER_IDS = lokales Owner-Konto mit lokaler 2FA (Notzugang). Vorher prüft das Skript die Konfiguration
+# Verbindung (sozapi) auf beiden Seiten gleich, GHOSTNODE_EMERGENCY_USER_IDS = lokales Owner-Konto (Notzugang; offen nur mit lokaler 2FA – ohne sie bleibt er zu, das Tor geht trotzdem an). Vorher prüft das Skript die Konfiguration
 # und einen signierten Ping an die Webseite; scheitert etwas, bleibt alles wie es war (Umgebung wird zurückgelegt).
 MSTDN_LE=${MSTDN_LE:-/etc/letsencrypt/live}   # Zertifikate (Tests: Wegwerf-Ordner)
 MSTDN_VPN_CIDR=10.77.0.0/24   # GhostVPN (Modul vpn): /sidekiq und /pghero nur von localhost und aus dem VPN
@@ -2245,7 +2567,7 @@ end'
 mstdn_gate_on() { grep -qx 'GHOSTNODE_GATE=true' "$MSTDN_ENV" 2>/dev/null; }
 mstdn_tor_owner() {   # mstdn_tor_owner [KONTO] → 0: MSTDN_TOR_ID/NAME gesetzt; 1: Grund in MSTDN_TOR_WHY (nur lesend: rails runner)
     local acct=${1#@} out j n
-    MSTDN_TOR_ID=''; MSTDN_TOR_NAME=''; MSTDN_TOR_WHY=''
+    MSTDN_TOR_ID=''; MSTDN_TOR_NAME=''; MSTDN_TOR_WHY=''; MSTDN_TOR_TFA=0
     [ -z "$acct" ] || [[ "$acct" =~ ^[A-Za-z0-9_]{1,30}$ ]] || { MSTDN_TOR_WHY="Kontoname ungültig"; return 1; }
     out=$(mstdn_rails_in -e "GN_ACCT=$acct" web bin/rails runner "$MSTDN_TOR_RB" </dev/null 2>>"$MSTDN_LOG") || true
     j=$(printf '%s\n' "$out" | sed -n 's/^GNTOR=\({.*}\)[[:space:]]*$/\1/p' | tail -1)
@@ -2257,7 +2579,7 @@ mstdn_tor_owner() {   # mstdn_tor_owner [KONTO] → 0: MSTDN_TOR_ID/NAME gesetzt
         *) MSTDN_TOR_WHY="Mehrere Owner-Konten – bitte eines nennen: ghostnode mastodon tor an @konto"; return 1 ;;
     esac
     [ "$(mstdn_py get "$j" owner)" = true ] || { MSTDN_TOR_WHY="@$(mstdn_py get "$j" name) hat nicht die Rolle Owner – der Notzugang gilt nur für den Owner."; return 1; }
-    [ "$(mstdn_py get "$j" tfa)" = true ] || { MSTDN_TOR_WHY="@$(mstdn_py get "$j" name) hat keine lokale Zwei-Faktor-Anmeldung – zuerst in Mastodon (Einstellungen → Sicherheit) TOTP einrichten."; return 1; }
+    MSTDN_TOR_TFA=0; [ "$(mstdn_py get "$j" tfa)" = true ] && MSTDN_TOR_TFA=1   # Besitzerin 2026-12-20: lokale 2FA in GhostSocials nicht nötig – ohne sie bleibt nur der Notzugang zu (Hinweis in tor an), das Tor selbst geht trotzdem an
     MSTDN_TOR_ID=$(mstdn_py get "$j" id); MSTDN_TOR_NAME=$(mstdn_py get "$j" name)
     [[ "$MSTDN_TOR_ID" =~ ^[1-9][0-9]{0,18}$ ]] || { MSTDN_TOR_WHY="Konto-Nummer unerwartet"; return 1; }
     return 0
@@ -2309,8 +2631,9 @@ mstdn_tor_on() {   # mstdn_tor_on [KONTO]
     [ -n "${DOMAIN:-}" ] && want web && [ -f "${WEB_DIR:-/nonexistent}/tools/ghostsozials-oidc.php" ] || die "Die Webseite auf diesem Server fehlt oder ist zu alt (tools/ghostsozials-oidc.php) – nichts geändert."
     [ -s "$MSTDN_LE/$MSTDN_HOST/fullchain.pem" ] || die "Kein HTTPS-Zertifikat für $MSTDN_HOST – nichts geändert."
     mstdn_tor_owner "$acct" || die "Notzugang nicht möglich: $MSTDN_TOR_WHY (nichts geändert)"
-    echo "  Notzugang: Konto @$MSTDN_TOR_NAME (Nr. $MSTDN_TOR_ID, Owner, lokale 2FA ok)"
-    warn "Mit dem Tor werden ALLE bestehenden Mastodon-Sitzungen einmal beendet; danach nur noch „Mit GhostID anmelden“ (Notzugang: nur das Owner-Konto mit 2FA unter /auth/sign_in?lokal=1)."
+    if [ "$MSTDN_TOR_TFA" = 1 ]; then echo "  Notzugang: Konto @$MSTDN_TOR_NAME (Nr. $MSTDN_TOR_ID, Owner, lokale 2FA ok)"
+    else warn "Hinweis: @$MSTDN_TOR_NAME hat keine lokale Zwei-Faktor-Anmeldung in Mastodon. Der Notzugang ohne Webseite (/auth/sign_in?lokal=1) bleibt deshalb geschlossen, bis dort TOTP eingerichtet ist (Einstellungen → Sicherheit). Angemeldet wird dann nur über GhostID – mit der 2FA der Webseite. Das Tor wird trotzdem eingeschaltet."; fi
+    warn "Mit dem Tor werden ALLE bestehenden Mastodon-Sitzungen einmal beendet; danach nur noch „Mit GhostID anmelden“ (Notzugang: nur das Owner-Konto mit lokaler 2FA unter /auth/sign_in?lokal=1)."
     [ "${YES:-0}" = 1 ] || die "Bewusst einschalten: ghostnode mastodon tor an${acct:+ $acct} --yes"
     mstdn_backup_before "Tor einschalten" || die "Abgebrochen (nichts verändert)."
     envbak=$(mktemp "$MSTDN_COMPOSE_DIR/.env.vorher.XXXXXX") || die "Kein Arbeitsordner."; cp -a "$MSTDN_ENV" "$envbak"
@@ -2334,7 +2657,7 @@ mstdn_tor_on() {   # mstdn_tor_on [KONTO]
         mstdn_health && die "Zurückgenommen: Mastodon läuft ohne Tor (Protokoll: $MSTDN_LOG)." || die "Mastodon antwortet auch nach der Rücknahme nicht – ghostnode mastodon logs · Backup: /var/backups/ghostnode"
     fi
     rm -f "$envbak" "$webbak"; MSTDN_SSO=1; mstdn_save; mstdn_state   # erst nach Erfolg (bei Rücknahme bleibt mastodon.conf wie vorher)
-    ok "Tor an: Anmeldung nur mit GhostID; Notzugang @$MSTDN_TOR_NAME (lokal, 2FA). Eigenes Owner-Konto mit der GhostID verknüpfen: ghostnode mastodon owner-verknuepfen WEBSEITEN-NAME"
+    ok "Tor an: Anmeldung nur mit GhostID; Notzugang @$MSTDN_TOR_NAME ($([ "$MSTDN_TOR_TFA" = 1 ] && echo 'lokal, 2FA' || echo 'geschlossen, bis lokale 2FA eingerichtet ist')). Eigenes Owner-Konto mit der GhostID verknüpfen: ghostnode mastodon owner-verknuepfen WEBSEITEN-NAME"
 }
 mstdn_tor_off() {
     mstdn_gate_on || { ok "Das Tor ist schon aus."; return 0; }
@@ -2380,7 +2703,7 @@ mstdn_autoup_cron() {   # täglich 03:30 (Zeitzone des Servers = Europe/Berlin w
     if ! mstdn_gn_on; then rm -f "$MSTDN_AUTOUP_CRON"; return 0; fi
     local run="bash $(readlink -f "$0") mastodon autoupdate auto"
     [ -x /usr/local/sbin/ghostnode-run ] && run="/usr/local/sbin/ghostnode-run mastodon-autoupdate $run"
-    printf '# erzeugt von ghostnode-root.sh – Mastodon: automatische Updates (täglich 03:30 nach dem Backup 03:17; Sicherheit nächste Nacht, normal nur Nacht auf Freitag; Schalter: Zentrale)\nSHELL=/bin/sh\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n30 3 * * * root %s >/dev/null 2>&1\n' "$run" > "$MSTDN_AUTOUP_CRON"
+    printf '# erzeugt von ghostnode-root.sh – Mastodon: automatische Updates (täglich 03:30 nach dem Backup 03:17; Sicherheit/Patch nächste Nacht, normal/Minor nur Nacht auf Freitag, Hauptversion nie; Schalter: Zentrale)\nSHELL=/bin/sh\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n30 3 * * * root %s >/dev/null 2>&1\n' "$run" > "$MSTDN_AUTOUP_CRON"
     chmod 644 "$MSTDN_AUTOUP_CRON"
 }
 mstdn_autoup_cmd() {   # ghostnode mastodon autoupdate [status|auto|jetzt|probelauf|an|aus|freigeben|wiederherstellen [DATEI]]
@@ -2394,7 +2717,9 @@ mstdn_autoup_cmd() {   # ghostnode mastodon autoupdate [status|auto|jetzt|probel
             if mstdn_web_ok && mstdn_web_tool autoup-set "$sub" >/dev/null 2>&1; then :; else warn "Webseite nicht erreichbar – nur der Zwischenspeicher wurde gesetzt (die Zentrale ist maßgeblich)."; fi
             MSTDN_AUTOUP=$([ "$sub" = an ] && echo 1 || echo 0); mstdn_save; mstdn_state
             ok "Automatische Updates: $sub" ;;
-        freigeben) MSTDN_AUTOUP_HOLD=''; mstdn_save; ok "Angehaltenes Release wird in der nächsten Nacht wieder versucht." ;;
+        freigeben) MSTDN_AUTOUP_HOLD=''; MSTDN_AUTOUP_HOLD_UP=''; mstdn_save
+            [ ! -f "$MSTDN_UP_SEEN" ] || sed -i '/ X$/d' "$MSTDN_UP_SEEN"   # abgelehnte Upstream-Tags werden neu geprüft (ein verschobener Tag bleibt abgelehnt, solange sein alter Eintrag steht)
+            ok "Angehaltene Releases (eigener Fork-Tag und Upstream-Update) und abgelehnte Upstream-Tags werden in der nächsten Nacht neu geprüft." ;;
         wiederherstellen)
             f=${2:-$(ls -1t "$(mstdn_rollback_dir)"/vorher-*.dump 2>/dev/null | head -n1)}
             [ -n "$f" ] || die "Keine Datenbank-Sicherung vor einem Update gefunden ($(mstdn_rollback_dir))."
@@ -2409,9 +2734,10 @@ mstdn_autoup_cmd() {   # ghostnode mastodon autoupdate [status|auto|jetzt|probel
 mstdn_autoup_summary() {   # eine Zeile: Schalter + letzter Lauf
     local on=aus r at; mstdn_autoup_enabled && on=an
     r=$(mstdn_autoup_get result); at=$(mstdn_autoup_get at)
-    local s="$on (Sicherheit nächste Nacht 03:30, normal nur Nacht auf Freitag)"
+    local s="$on (Sicherheit/Patch nächste Nacht 03:30, normal/Minor nur Nacht auf Freitag, neue Hauptversion nie)"
     if [ -n "$r" ]; then s+=" · letzter Lauf: $r $(mstdn_autoup_get from) → $(mstdn_autoup_get to)$([[ "$at" =~ ^[0-9]+$ ]] && date -d "@$at" '+ (%F %H:%M)' 2>/dev/null)"; else s+=" · noch kein Lauf"; fi
     [ -z "${MSTDN_AUTOUP_HOLD:-}" ] || s+=" · angehalten bei $MSTDN_AUTOUP_HOLD (ghostnode mastodon autoupdate freigeben)"
+    [ -z "${MSTDN_AUTOUP_HOLD_UP:-}" ] || s+=" · Upstream angehalten bei ${MSTDN_AUTOUP_HOLD_UP%@*} (ghostnode mastodon autoupdate freigeben)"
     echo "$s"
 }
 mstdn_check_r8() {   # ghostnode mastodon check / ghostnode check: Update-Prüfung, Quell-Link, Auto-Update, Backup
@@ -2421,15 +2747,20 @@ mstdn_check_r8() {   # ghostnode mastodon check / ghostnode check: Update-Prüfu
     elif [ -f "$MSTDN_ENV" ] && grep -q '^UPDATE_CHECK_URL=$' "$MSTDN_ENV"; then ok "Update-Prüfung aus (UPDATE_CHECK_URL leer – kein Abruf bei api.joinmastodon.org)"
     else fail "Update-Prüfung nicht ausgeschaltet (UPDATE_CHECK_URL=${v:-fehlt} in mastodon.env) – ghostnode mastodon update-check aus"; fi
     if mstdn_gn_on; then
-        want_tag=${MSTDN_GN_TAG:-${MSTDN_GN_SHA:-}}
+        want_tag=${MSTDN_GN_TAG:-${MSTDN_GN_BASE:-${MSTDN_GN_SHA:-}}}
         e=$(mstdn_env_get SOURCE_TAG)
-        if [ -n "$want_tag" ] && [ "$e" = "$want_tag" ] && [ "$(mstdn_env_get GITHUB_REPOSITORY)" = "$MSTDN_SRC_SLUG" ]; then ok "Quell-Link (AGPL §13): $MSTDN_SRC_SLUG @ $e${MSTDN_GN_TAG:+ (Commit ${MSTDN_GN_SHA:0:12})}"
+        if [ -n "$want_tag" ] && [ "$e" = "$want_tag" ] && [ "$(mstdn_env_get GITHUB_REPOSITORY)" = "$MSTDN_SRC_SLUG" ]; then ok "Quell-Link (AGPL §13): $MSTDN_SRC_SLUG @ $e${MSTDN_GN_TAG:+ (Commit ${MSTDN_GN_SHA:0:12})}${MSTDN_GN_UP:+ + Mastodon $MSTDN_GN_UP (lokal zusammengeführt)}"
         else fail "Quell-Link passt nicht zum laufenden Stand (SOURCE_TAG=${e:-fehlt}, erwartet ${want_tag:-?}) – ghostnode mastodon update neu schreibt es"; fi
         [ -n "${MSTDN_GN_TAG:-}" ] && ok "Version: Mastodon ${MSTDN_GN_VERSION:-?} – GhostSozial $(mstdn_tag_ver "$MSTDN_GN_TAG")" \
             || warn "Der laufende Stand hat keinen Release-Tag ghostsozial-vX.Y.Z (Entwicklungsstand ${MSTDN_GN_SHA:0:12}) – GHOSTSOZIAL_VERSION=$(mstdn_env_get GHOSTSOZIAL_VERSION)"
+        if [ -n "${MSTDN_GN_BASE:-}" ]; then
+            if [ "$(mstdn_up_git "$MSTDN_GN_SRC" rev-parse -q --verify refs/gn/lokal 2>/dev/null </dev/null)" = "${MSTDN_GN_SHA:-}" ]; then ok "Lokaler Merge: Fork-Basis ${MSTDN_GN_BASE:0:12} + Mastodon ${MSTDN_GN_UP:-?} (Merge ${MSTDN_GN_SHA:0:12}, nur auf diesem Server – Ref refs/gn/lokal)"
+            else warn "Lokaler Merge ${MSTDN_GN_SHA:0:12}: Ref refs/gn/lokal in $MSTDN_GN_SRC fehlt oder weicht ab – ein Neubau des Abbilds wäre nicht möglich (nächstes Upstream-Update setzt neu zusammen)"; fi
+        fi
         local r; r=$(mstdn_autoup_get result)
         case "$r" in
             kritisch) fail "Automatisches Update: EINGRIFF NÖTIG ($(mstdn_autoup_get from) → $(mstdn_autoup_get to)) – ghostnode mastodon autoupdate status · logs" ;;
+            konflikt) warn "Automatisches Update: Konflikt – Lead muss nachziehen ($(mstdn_autoup_get from) → $(mstdn_autoup_get to)); der laufende Stand läuft unverändert" ;;
             zurueckgerollt|abgebrochen) warn "Automatisches Update: $(mstdn_autoup_summary)" ;;
             *) if mstdn_autoup_enabled; then ok "Automatische Updates: $(mstdn_autoup_summary)"; else warn "Automatische Updates sind AUS (Zentrale → Mastodon): $(mstdn_autoup_summary)"; fi ;;
         esac
@@ -2494,7 +2825,7 @@ cmd_mastodon() {
         sozapi) mstdn_sozapi_cmd "${pos[1]:-status}" ;;   # R2/R8: Verbindung zur Webseite (Schlüssel: nie angezeigt) – status|rotieren|alt-entfernen
         update-check|updatecheck) mstdn_update_check_cmd "${pos[1]:-status}" ;;   # R8: Prüfung bei api.joinmastodon.org (US-CDN Fastly, CLOUD Act) – Standard aus
         autoupdate|auto-update|autoup) mstdn_autoup_cmd "${pos[1]:-status}" "${pos[2]:-}" ;;   # R8: automatische Updates (cron 03:30; Schalter in der Zentrale)
-        forkupdate) mstdn_forkupdate_cmd ;;   # ⬆️ nur vom Root-Agent (Update-Freigabe per Passkey); ohne Pin wie ein normales Fork-Update (nur signiert)
+        forkupdate) mstdn_forkupdate_cmd ;;   # ⬆️ nur vom Root-Agent (Update-Freigabe per Passkey); ohne Pin wie ein normales Fork-Update
         rollen|roles) mstdn_roles_sync full || exit 1 ;;   # 9.6: Moderator/Admin/Owner aus der Webseite
         sperrliste|blocklist) mstdn_iftas_cmd "${pos[1]:-status}" ;;   # 9.6: IFTAS-Sperrliste
         fetcher|fedifetcher) ff_cmd "${pos[@]:1}" ;;   # 🤖 FediFetcher (Block „gn-fedifetcher“, Modul 59)

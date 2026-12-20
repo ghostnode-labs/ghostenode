@@ -63,8 +63,8 @@ function sv_mastodon_card(?array $m, ?callable $btn = null, bool $super = false,
     $h .= $row('Update-Prüfung (api.joinmastodon.org)', !empty($m['update_check']) ? 'an – US-Anbieter (Fastly-CDN, CLOUD Act)' : 'aus', !empty($m['update_check']) ? 'sv-warn' : 'sv-ok');
     if (($m['source'] ?? '') === 'ghostnode') {
         $auto = mstdn_autoup_on();
-        $h .= $row('Automatische Updates', $auto ? 'an (Sicherheit nächste Nacht, normal Nacht auf Freitag 03:30)' : 'AUS (Zentrale)', $auto ? 'sv-ok' : 'sv-warn')
-            . $row('Letztes automatisches Update', e(mstdn_autoup_last_text($m)), (($m['autoup_last'] ?? '') === 'kritisch') ? 'sv-bad' : (in_array($m['autoup_last'] ?? '', ['zurueckgerollt', 'abgebrochen'], true) ? 'sv-warn' : ''));
+        $h .= $row('Automatische Updates', $auto ? 'an (Patch/Sicherheit nächste Nacht, Minor Nacht auf Freitag 03:30, neue Hauptversion nie)' : 'AUS (Zentrale)', $auto ? 'sv-ok' : 'sv-warn')
+            . $row('Letztes automatisches Update', e(mstdn_autoup_last_text($m)), (($m['autoup_last'] ?? '') === 'kritisch') ? 'sv-bad' : (in_array($m['autoup_last'] ?? '', ['zurueckgerollt', 'abgebrochen', 'konflikt'], true) ? 'sv-warn' : ''));
     }
     if (!empty($m['updated'])) $h .= '<p class="muted small">Stand: ' . e(date('d.m.Y H:i', (int)$m['updated'])) . ' · Updates mit <code>ghostnode update</code> (fest eingestellte Version, Backup vorher)</p>';
     if ($url !== '') $h .= '<p style="margin:10px 0 0"><a class="btn btn-sm" href="' . e($url) . '" target="_blank" rel="noopener">Mastodon öffnen ↗</a></p>';

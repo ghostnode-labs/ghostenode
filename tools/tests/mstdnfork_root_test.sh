@@ -136,15 +136,14 @@ is "$(disp quelle)|$(disp quelle ghostnode)|$(disp source original)|$(disp bauen
 is "$(disp rollen)|$(disp roles)|$(disp farben)|$(disp status)" "ROLLENABGLEICH full|ROLLENABGLEICH full|FARBEN|STATUS" "rollen = Abgleich, farben = Rollen-Farben, status – unverändert (Regression)"
 ( disp quelle quatsch ) >/dev/null 2>&1; ( ARGS=(quelle quatsch); mstdn_installed() { return 0; }; cmd_mastodon ) >/dev/null 2>&1; t $(( $? != 0 )) "quelle mit unbekanntem Wert → Aufruf-Hinweis, Abbruch"
 
-# ---- ohne Signatur (und ohne --unsigned): nichts geholt, nichts gebaut, nichts umgeschaltet
+# ---- ohne Signatur und ohne --unsigned: der eigene Fork wird trotzdem geholt (Besitzerin 2026-12-20: „es kann ja eigentlich keiner ändern bei uns“) – aber nur Zweig + Fast-Forward
 cp "$MSTDN_COMPOSE_DIR/docker-compose.yml" "$T/compose.original"
 GN_ALLOW_UNSIGNED=0; : > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"
-( mstdn_to_ghostnode ) >/dev/null 2>&1; rc=$?
-t $(( rc != 0 )) "quelle ghostnode ohne Signaturprüfung/--unsigned → abgelehnt"
-has "$OUT" "Keine gültig signierte Version" && ! has "$MOCK_LOG" '^docker build' && ! has "$DC_LOG" 'BACKUP|^DC up'; t $(( $? == 0 )) "… mit Hinweis, ohne Bau, ohne Backup/Neustart"
-mstdn_load; is "$MSTDN_SOURCE" "original" "… Quelle bleibt original"
-cmp -s "$MSTDN_COMPOSE_DIR/docker-compose.yml" "$T/compose.original"; t $(( $? == 0 )) "… Compose-Datei unverändert"
-grep -q 'GN_GIT_BRANCH=$MSTDN_GN_BRANCH gn_git_update "$MSTDN_GN_SRC"' "$RSRC" && ! grep -n 'GN_ALLOW_UNSIGNED=1' <(root_block mastodon) | grep -q .; t $(( $? == 0 )) "Quelle nur über gn_git_update (Zweig ghostnode), kein eigenes Umgehen der Signatur"
+mstdn_gn_fetch >/dev/null 2>&1; rc=$?
+is "$rc|$(git -C "$MSTDN_GN_SRC" rev-parse HEAD)" "0|$SHA1" "ohne Signaturschlüssel/--unsigned: Fork-Stand wird geholt (offen, Zweig ghostnode)"
+! has "$MOCK_LOG" '^docker build' && ! has "$DC_LOG" 'BACKUP|^DC up'; t $(( $? == 0 )) "… das Holen allein baut/startet nichts"
+mstdn_load; is "$MSTDN_SOURCE" "original" "… Quelle bleibt original (umgeschaltet wird nur auf Befehl bzw. im Auto-Update)"
+grep -q 'GN_GIT_BRANCH=$MSTDN_GN_BRANCH gn_git_update "$MSTDN_GN_SRC"' "$RSRC" && [ "$(root_block mastodon | grep -c 'GN_ALLOW_UNSIGNED=1 GN_GIT_PIN')" = 1 ]; t $(( $? == 0 )) "Quelle nur über gn_git_update (Zweig ghostnode, Fast-Forward); das offene Holen steht genau an einer Stelle (mstdn_gn_fetch)"
 is "$MSTDN_GN_BRANCH|${MSTDN_GN_REPO#"$T/"}" "ghostnode|up" "Zweig ghostnode"
 grep -q '^MSTDN_GN_REPO=${MSTDN_GN_REPO:-https://github.com/ghostnode-labs/mastodon.git}$' "$RSRC"; t $(( $? == 0 )) "Quelle: öffentliches Repo ghostnode-labs/mastodon über https"
 
@@ -158,7 +157,7 @@ if command -v gpg >/dev/null; then
     unset GNUPGHOME
     ( MSTDN_GN_REPO=$T/upsig; MSTDN_GN_SRC=$T/opt/src-sig; UPDATE_GPG_KEYS=$T/keys.asc; GN_ALLOW_UNSIGNED=0; gpg_keys_import; mstdn_gn_fetch >/dev/null 2>&1
       git -C "$MSTDN_GN_SRC" log -1 --format=%s ) > "$T/sig.out" 2>/dev/null
-    is "$(cat "$T/sig.out")" "signiert" "mit Signaturschlüsseln: neuester signierter Commit, unsignierte obendrauf ausgelassen"
+    is "$(cat "$T/sig.out")" "unsigniert" "auch mit Signaturschlüsseln wird der neueste Commit des Zweigs übernommen (Signatur nicht mehr nötig, nur Fast-Forward)"
 fi
 GN_ALLOW_UNSIGNED=1   # ab hier wie „ghostnode update --unsigned“ (die Signaturprüfung selbst liegt in gn_git_update)
 
@@ -419,7 +418,11 @@ is "$(mstdn_env_get GHOSTNODE_ONE_CLICK_SSO)" "false" "ohne eingerichtetes SSO: 
 grep -q 'mstdn_one_click_env || true' <<<"$(root_func mstdn_sso)"; t $(( $? == 0 )) "SSO-Einrichtung schreibt die Direkt-Anmeldung"
 grep -q 'mstdn_one_click_env && mstdn_gn_on' <<<"$(root_func mstdn_sso_cmd)"; t $(( $? == 0 )) "sso an|aus: Schalter + Neustart im Fork-Modus"
 
+# Upstream für den R8-Teil: lokales Wegwerf-Repo ohne Bezug zum Fork (kein Netz); der eigene Teil kommt in mstdnup_section.sh
+MSTDN_UP_REPO=$T/up-none; MSTDN_UP_TMP=$T/upvar0; MSTDN_UP_SEEN=$T/upvar0/seen; mkdir -p "$MSTDN_UP_TMP"
+G init -q -b main "$MSTDN_UP_REPO"; ( cd "$MSTDN_UP_REPO" && mkdir -p lib/mastodon && verrb 4 0 0 > lib/mastodon/version.rb && G add . && G commit -q -m "Mastodon 4.0.0" && G tag -a v4.0.0 -m v4.0.0 )
 . "$HERE/lib/mstdnr8_section.sh"
+. "$HERE/lib/mstdnup_section.sh"
 
 echo "mstdnfork_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

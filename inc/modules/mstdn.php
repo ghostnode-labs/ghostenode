@@ -233,7 +233,7 @@ function mstdn_autoup_set(bool $on, $u, string $via = 'Zentrale'): bool {
 }
 /** Letzter Lauf aus dem Stand des Root-Scripts (status.json → mastodon): Kurzwerte → deutscher Text */
 function mstdn_autoup_last_text(array $m): string {
-    $names = ['ok' => 'aktualisiert', 'zurueckgerollt' => 'fehlgeschlagen, zurückgenommen', 'abgebrochen' => 'abgebrochen, nichts verändert', 'kritisch' => 'EINGRIFF NÖTIG'];
+    $names = ['ok' => 'aktualisiert', 'zurueckgerollt' => 'fehlgeschlagen, zurückgenommen', 'abgebrochen' => 'abgebrochen, nichts verändert', 'konflikt' => 'Konflikt – Lead muss nachziehen (alter Stand läuft)', 'kritisch' => 'EINGRIFF NÖTIG'];
     $r = (string)($m['autoup_last'] ?? '');
     if (!isset($names[$r])) return 'noch kein Update ausgeführt';
     $at = (int)($m['autoup_last_at'] ?? 0);

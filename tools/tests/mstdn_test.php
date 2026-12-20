@@ -148,6 +148,7 @@ t(mstdn_log(['events' => [['a' => 'autoup', 'd' => 'Automatisches Update (normal
     && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Mastodon: Automatisches Update'")->fetchColumn() === 1, 'Meldung des Root-Skripts landet im Protokoll');
 t(mstdn_autoup_last_text(['autoup_last' => 'kritisch', 'autoup_last_at' => 1766000000]) === 'EINGRIFF NÖTIG (' . date('d.m.Y H:i', 1766000000) . ')' && mstdn_autoup_last_text([]) === 'noch kein Update ausgeführt'
     && mstdn_autoup_last_text(['autoup_last' => '<script>']) === 'noch kein Update ausgeführt', 'letzter Lauf: Text nur aus bekannten Kurzwerten');
+t(mstdn_autoup_last_text(['autoup_last' => 'konflikt', 'autoup_last_at' => 1766000000]) === 'Konflikt – Lead muss nachziehen (alter Stand läuft) (' . date('d.m.Y H:i', 1766000000) . ')', 'letzter Lauf: Konflikt beim Zusammenführen (Upstream) wird angezeigt');
 // Karte: Schalter, Zeilen aus dem Stand des Root-Skripts
 $h = sv_mstdn_admin_card(true);
 t(str_contains($h, 'name="mstdn_autoup_form"') && str_contains($h, 'name="mstdn_autoup_on"') && str_contains($h, 'checked'), 'Karte: Schalter „Automatische Updates“ (an)');
