@@ -557,6 +557,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostDrop (Liste mit Links, ohne IP-Prüfsummen) */ }
     try { require_once __DIR__ . '/gamehub.php'; $out['game_hub'] = gh_export_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames: Merkliste, Cheats, Stimmen, Meldungen */ }
     try { require_once __DIR__ . '/ghostmovie_lib.php'; $out['ghostmovie'] = mv_export_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Export ' . get_class($e)); /* 🎬 GhostMovie: Merkliste, Fortschritt, Einstellungen, Feed-Adressen (ohne Hash) */ }
+    try { $st = site_db()->prepare('SELECT tg_id, username, name, linked FROM tg_links WHERE user_id = ?'); $st->execute([$uid]); if ($r = $st->fetch()) $out['telegram'] = ['id' => (string)$r['tg_id'], 'username' => (string)$r['username'], 'name' => (string)$r['name'], 'linked' => date('c', (int)$r['linked'])]; } catch (Throwable $e) { /* Anmeldung mit Telegram */ }
     try { require_once __DIR__ . '/idcheck.php'; $out['age_id_check'] = idc_export_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: nur Ergebnis-Daten, nie das Bild */ }
     try { require_once __DIR__ . '/videocheck.php'; if ($v = vc_export_user($uid)) $out['age_id_check_video'] = $v; } catch (Throwable $e) { /* 🎥 Video-Hilfe: nur ob genutzt/gespeichert, nie Bilder oder Werte */ }
     return $out;
@@ -592,6 +593,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* ⌚ Uhren, Fluffogotchi-Stand und Sicherungen */ }
     try { require_once __DIR__ . '/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
     try { require_once __DIR__ . '/ghost18.php'; g18_delete_user($uid); } catch (Throwable $e) { /* 🔞 Ghost18: Tresor (Chiffretext), Einwilligungen, Opt-in weg */ }
+    try { site_db()->prepare('DELETE FROM tg_links WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* Anmeldung mit Telegram: Verknüpfung weg */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
         try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }

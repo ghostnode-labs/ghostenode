@@ -470,6 +470,11 @@ if command -v script >/dev/null 2>&1; then
     r no 0 ""; t $(( $? != 0 )) "nicht über SSH (lokale Konsole): weiter nur mit --unsigned"
 fi
 unset -f sshd id r; rm -f "$TSK"
+# Anmeldung mit Telegram (inc/modules/tglogin.php): Token nur als Geheimnis, nur für die Webseite (FPM-Pool + web.env 0640), über `ghostnode secrets` pflegbar
+grep -qE '^SECRET_VARS=\(.*' "$RSRC" && awk '/^SECRET_VARS=\(/,/\)/' "$RSRC" | grep -q 'GN_TELEGRAM_LOGIN_TOKEN GN_TELEGRAM_LOGIN_BOT'; t $(( $? == 0 )) "Telegram-Anmeldung: Token in SECRET_VARS (secrets.env 0600)"
+grep -E '^\s*for v in HYPERATE_API_KEY .*; do' "$RSRC" | grep -q 'GN_TELEGRAM_LOGIN_TOKEN'; t $(( $? == 0 )) "Telegram-Anmeldung: in der Liste von „ghostnode secrets“"
+[ "$(grep -cE "(for v in|save_kv \"\\\$CONF_DIR/web.env\") GN_DISCORD_CLIENT_ID .*GN_TELEGRAM_LOGIN_TOKEN GN_TELEGRAM_LOGIN_BOT" "$RSRC")" = 2 ]; t $(( $? == 0 )) "Telegram-Anmeldung: Token an PHP-FPM-Pool und web.env der Webseite"
+grep -n 'GN_TELEGRAM_LOGIN_TOKEN' "$RSRC" | grep -vE 'SECRET_VARS|for v in|save_kv|GN_BOT_MATRIX_HS' | grep -qE 'echo|printf.*TELEGRAM_LOGIN_TOKEN\}'; t $(( $? != 0 )) "Telegram-Anmeldung: Token wird nirgends ausgegeben"
 echo "server_root_test: $PASS ok, $FAILN Fehler"
 # optionale Mastodon-Rolle (eigene Datei, gleiche Regeln: nur Mocks)
 bash "$HERE/mastodon_root_test.sh"; MR=$?

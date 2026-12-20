@@ -332,6 +332,8 @@ code.wrap { word-break: break-all; display: inline-block; }
 /* Registrierung & Discord-Anmeldung */
 .btn-discord { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; background: #5865f2; border-color: #5865f2; color: #fff; text-decoration: none; }
 .btn-discord:hover { background: #4752c4; border-color: #4752c4; color: #fff; }
+.btn-telegram { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; background: #2aabee; border-color: #2aabee; color: #06141c; text-decoration: none; }   /* Telegram-Blau, dunkle Schrift: 7,2:1 */
+.btn-telegram:hover { background: #229ed9; border-color: #229ed9; color: #06141c; }
 .or-sep { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--muted, #8a93a6); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
 .or-sep::before, .or-sep::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .3; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

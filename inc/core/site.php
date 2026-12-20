@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 25;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen
+const SITE_SCHEMA_VERSION = 26;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -917,6 +917,26 @@ function site_migrate(PDO $db): void {
                 updated    INTEGER NOT NULL DEFAULT 0,
                 UNIQUE (dienst, bereich, ref, sprache)
             );
+        ");
+    }
+    if ($version < 26) {
+        // Anmeldung mit Telegram (inc/modules/tglogin.php): Verknüpfung Telegram-ID ↔ GhostID, eindeutig in beide Richtungen
+        // (tg_id = Primärschlüssel, user_id eindeutig). Gespeichert nur ID, Benutzername, Anzeigename – nie das Profilbild.
+        // tg_replay: Prüfsumme bereits benutzter Anmelde-Datensätze (1 Tag, gegen Wiederverwendung). Rein additiv.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS tg_links (
+                tg_id     TEXT PRIMARY KEY,
+                user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                username  TEXT NOT NULL DEFAULT '',
+                name      TEXT NOT NULL DEFAULT '',
+                linked    INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_tg_links_user ON tg_links(user_id);
+            CREATE TABLE IF NOT EXISTS tg_replay (
+                h     TEXT PRIMARY KEY,
+                seen  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_tg_replay_seen ON tg_replay(seen);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

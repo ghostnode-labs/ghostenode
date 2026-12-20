@@ -48,6 +48,7 @@ require_once __DIR__ . '/inc/admin/admindev_tab.php';   // 📱 Admin-Geräte (G
 require_once __DIR__ . '/inc/admin/roles_tab.php';   // 🛡️ Rollen wie bei Discord: mehrere Rollen, Rangfolge, Editor (Regeln: inc/core/roles.php)
 require_once __DIR__ . '/inc/admin/nav.php';      // Aufbau wie die VRC-Nexus-App: Menü-Gruppen (eine Tabelle), Schnellinfo rechts
 require_once __DIR__ . '/inc/core/accounts.php';
+require_once __DIR__ . '/inc/modules/tglogin.php';   // Anmeldung mit Telegram (GhostID)
 acc_schema();
 
 /** Nur lokale Ziele für die Weiterleitung nach dem Login zulassen */
@@ -433,6 +434,11 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 acc_unlink_discord(user_load((int)$me['id']));
                 audit('Discord getrennt', '', 'security');
                 $msg = 'Discord getrennt.';
+                break;
+            case 'acc_tg_unlink':   // Anmeldung mit Telegram trennen (inc/modules/tglogin.php)
+                tgl_unlink(user_load((int)$me['id']));
+                audit('Telegram getrennt', '', 'security');
+                $msg = 'Telegram getrennt.';
                 break;
             case 'acc_first_pw':
                 if ($e = acc_set_first_password(user_load((int)$me['id']), (string)($_POST['password'] ?? ''), (string)($_POST['password2'] ?? ''))) throw new InvalidArgumentException($e);
@@ -1503,6 +1509,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php elseif ($mode === 'signup'): ?>
                 <?php if (acc_open()): ?>
                     <?php if (acc_discord_ready()): ?><a class="btn btn-discord" href="auth-discord.php?go=register">🎮 Mit Discord registrieren</a><div class="or-sep"><span>oder</span></div><?php endif; ?>
+                    <?php if (tgl_ready()): ?><a class="btn btn-telegram" href="auth-telegram.php?go=register">✈️ Mit Telegram registrieren</a><div class="or-sep"><span>oder</span></div><?php endif; ?>
                     <form method="POST" autocomplete="on">
                         <input type="hidden" name="signup" value="1"><input type="hidden" name="t" value="<?php echo time(); ?>">
                         <div class="hp" aria-hidden="true"><label>Webseite<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -1566,6 +1573,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             </form>
             <?php if ($mode === 'login'): ?><div class="or-sep" data-wa-need hidden><span>oder</span></div><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" hidden <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>🔑 Mit Passkey anmelden</button><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" data-wa-cls="key" hidden <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>🗝️ Mit Sicherheitsschlüssel anmelden</button><p class="muted small" data-wa-need hidden>Ohne Passwort nur mit PIN, Fingerabdruck oder Gesicht am Gerät bzw. Stick. Stick ohne gespeicherte Anmeldung? Erst oben den Benutzernamen eintragen.</p><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p><?php endif; ?>
             <?php if ($mode === 'login' && acc_discord_ready()): ?><div class="or-sep"><span>oder</span></div><a class="btn btn-discord" href="auth-discord.php?go=login&amp;next=<?php echo e(rawurlencode($next)); ?>">🎮 Mit Discord anmelden</a><?php endif; ?>
+            <?php if ($mode === 'login' && tgl_ready()): ?><div class="or-sep"><span>oder</span></div><a class="btn btn-telegram" href="auth-telegram.php?go=login&amp;next=<?php echo e(rawurlencode($next)); ?>">✈️ Mit Telegram anmelden</a><?php endif; ?>
             <?php if ($mode === 'login'): ?><p class="muted small" style="text-align: center; margin-top: 14px;"><?php if (acc_open()): ?>Neu hier? <a href="admin.php?signup=1">Konto erstellen</a> · <?php endif; ?><?php if (acc_reg_mode() !== 'off'): ?>Du hast einen Einladungscode? <a href="admin.php?invite=-">Einlösen</a><?php endif; ?></p><?php endif; ?>
             <?php endif; ?>
         </div>
@@ -2224,6 +2232,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <p class="small" style="margin:6px 0 0">Diese Adresse wird gerade an Discord geschickt – genau so (inkl. https, ohne Schrägstrich am Ende) im Developer Portal unter <b>OAuth2 → Redirects</b> eintragen:<br><code style="user-select:all"><?php echo e(acc_redirect_uri()); ?></code></p>
                 <p class="muted small">Meldet Discord „Ungültiges OAuth2 redirect_uri“, fehlt genau diese Zeile dort (oder sie weicht ab, z. B. http statt https oder mit www.).</p>
                 <p class="muted small">Besser: Client-ID und Secret als Umgebungsvariablen <code>GN_DISCORD_CLIENT_ID</code> / <code>GN_DISCORD_CLIENT_SECRET</code> setzen. Ein hier eingetragenes Secret wird verschlüsselt gespeichert und nie wieder angezeigt.</p>
+                <div class="panel-title" style="margin-top: 16px;"><span>// ✈️ Anmeldung mit Telegram</span><?php echo tgl_ready() ? '<span class="dot-ok">bereit</span>' : '<span class="dot-off">aus</span>'; ?></div>
+                <p class="muted small">Eingerichtet nur auf dem Server: Bot-Token als Geheimnis <code>GN_TELEGRAM_LOGIN_TOKEN</code> (<code>ghostnode secrets</code>), optional der Bot-Name <code>GN_TELEGRAM_LOGIN_BOT</code><?php echo tgl_bot_name() !== '' ? ' (@' . e(tgl_bot_name()) . ')' : ''; ?>. Leer = „Mit Telegram anmelden“ ist unsichtbar. Beim BotFather mit <code>/setdomain</code> genau diese Domain eintragen: <code style="user-select:all"><?php echo e((string)parse_url(tgl_origin(), PHP_URL_HOST)); ?></code>. Anmelden können sich nur verknüpfte Konten (bei offener Registrierung auch neue, wie bei Discord); Zwei-Faktor gilt weiter.</p>
                 <button class="btn btn-gold" style="margin-top: 10px;">Speichern</button>
             </form>
         </div>
@@ -2422,6 +2432,17 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <a class="btn btn-discord" href="auth-discord.php?go=link">🎮 Discord verknüpfen</a>
                 <?php else: ?>
                     <p class="muted small">Die Discord-Anmeldung ist auf dieser Webseite noch nicht eingerichtet.</p>
+                <?php endif; ?>
+                <?php $tgl = tgl_link_of((int)$mu['id']); if ($tgl || tgl_ready()): ?>
+                    <div class="panel-title" style="margin-top: 18px;" id="tglink"><span>// ✈️ Telegram</span><?php echo $tgl ? '<span class="dot-ok">verknüpft</span>' : '<span class="dot-off">nicht verknüpft</span>'; ?></div>
+                    <?php if ($tgl): ?>
+                        <div class="profile"><div><b><?php echo e($tgl['name'] !== '' ? $tgl['name'] : 'Telegram'); ?></b><small><?php echo $tgl['username'] !== '' ? '@' . e($tgl['username']) . ' · ' : ''; ?>Telegram-ID <?php echo e($tgl['tg_id']); ?></small></div></div>
+                        <p class="muted small">Du kannst dich mit „Mit Telegram anmelden“ einloggen. Zwei-Faktor gilt auch dort.</p>
+                        <form method="POST"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="acc_tg_unlink"><button class="btn btn-sm btn-danger" <?php echo ((int)$mu['pw_set'] || ($mu['discord_id'] ?? '') !== '') ? '' : 'disabled title="Erst ein Passwort setzen"'; ?>>Trennen</button></form>
+                    <?php else: ?>
+                        <p class="muted">Verknüpfe dein Telegram-Konto, um dich mit einem Klick anzumelden.</p>
+                        <a class="btn btn-telegram" href="auth-telegram.php?go=link">✈️ Telegram verknüpfen</a>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <?php if (!(int)($mu['pw_set'] ?? 1)): ?>
                     <div class="panel-title" style="margin-top: 18px;"><span>// Passwort setzen</span></div>
