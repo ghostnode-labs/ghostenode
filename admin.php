@@ -272,7 +272,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $perm_for += NCT_ADMIN_ACTIONS;   // ☁️ Nextcloud → Werkzeuge (inc/admin/nextcloud_tools.php, über sv_request)
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     // 🎭 debug.preview_any: „Ansicht als Rolle“ ohne roles.manage (roles_preview_why prüft die Rolle)
-    guard_post(($act === 'preview_start' && dbg_preview_any_ok(current_user())) ? null : ($perm_for[$act] ?? null));
+    if ($act === 'preview_start' && dbg_preview_any_ok(current_user())) $perm_for[$act] = null;   // 🎭 debug.preview_any: Vorschau ohne roles.manage (roles_preview_why prüft weiter)
+    guard_post($perm_for[$act] ?? null);
     $tab = $_POST['tab'] ?? 'overview';
     // Offener Passwortwechsel: nur das eigene Konto ist bedienbar
     if (!empty($me['must_change_pw']) && empty($me['preview']) && !in_array($act, ['logout', 'account_save', 'totp_begin', 'totp_confirm', 'totp_disable', 'totp_recovery', 'wa_rename', 'wa_delete', 'wa_cls', 'sec_level', 'session_revoke', 'account_logout_everywhere', 'preview_end'], true)) {
@@ -1170,7 +1171,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DEBUG_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
