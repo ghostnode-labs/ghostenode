@@ -118,7 +118,7 @@ function dbg_panel_html(?array $u): string {
     $st = 'background:#0b121b;color:#e2e8f0;border:1px solid #3a4456;border-radius:12px;font:.75rem/1.4 system-ui,sans-serif';
     return '<details class="dbg-panel" style="position:fixed;left:8px;bottom:8px;z-index:40;max-width:min(92vw,420px);' . $st . '"><summary aria-label="Debug-Leiste öffnen" title="Debug" style="cursor:pointer;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;list-style:none">🐞</summary>'
         . '<div style="padding:8px 12px;max-height:40vh;overflow:auto"><b>Debug</b> · Seite ' . $ms . ' ms · DB-Abfragen ' . htmlspecialchars($q) . ' · Rollen: ' . htmlspecialchars(implode(', ', $roles) ?: '–') . ' · ' . count((array)($u['permissions'] ?? [])) . ' Rechte'
-        . '<form method="POST" action="admin.php?tab=debug" style="margin-top:6px"><input type="hidden" name="action" value="dbg_panel"><input type="hidden" name="on" value="0"><button style="min-height:32px;cursor:pointer">🐞 Debug-Leiste aus</button></form></div></details>';
+        . '<form method="POST" action="admin.php?tab=debug" style="margin-top:6px">' . (function_exists('csrf_field') ? csrf_field() : '') . '<input type="hidden" name="tab" value="debug"><input type="hidden" name="action" value="dbg_panel"><input type="hidden" name="on" value="0"><button style="min-height:32px;cursor:pointer">🐞 Debug-Leiste aus</button></form></div></details>';
 }
 function dbg_inject(string $buf): string {
     try {

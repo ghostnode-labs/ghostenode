@@ -223,7 +223,9 @@ function roles_preview_why(array $me, array $r): string {
     if ($k === 'trenner' || $k === 'farbe') return 'Diese Rolle gibt keine Rechte.';
     if (!empty($me['preview'])) return 'Schon in einer Vorschau.';
     if (in_array((int)$r['id'], $me['role_ids'] ?? [], true) || roles_manage_why($me, $r) === '') return '';
-    if (dbg_preview_any_ok($me) && !(int)$r['is_system'] && !array_intersect(role_permissions((int)$r['id']), roles_restricted_grant_perms())) return '';
+    // 🔞 nie 18+-Rollen (18+-Recht oder 18+-Name) – sonst stünden ihre Namen auf der Debug-Seite für Personen ohne 18+-Tor; nie SuperAdmin
+    if (dbg_preview_any_ok($me) && !(int)$r['is_system'] && !role_is_super($r) && !preg_match('/18|nsfw|🔞|darkroom|adult/iu', (string)$r['name'] . ' ' . (string)($r['slug'] ?? ''))
+        && !array_intersect(role_permissions((int)$r['id']), array_merge(roles_restricted_grant_perms(), ROLE_NSFW_PERMS))) return '';
     return 'Ansicht nur für eigene Rollen oder Rollen unter deinem Rang.';
 }
 /** Dienst-Rechte des Reiters „🔑 Zugang“ (nur existierende, nie 18+) → [Recht => [Titel, Erklärung]] */
