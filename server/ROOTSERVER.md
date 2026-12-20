@@ -391,6 +391,33 @@ ghostnode lockdown aus [--ja]             # alles exakt zurück
   neuen SSH-Port **vor** dem Bestätigen freigeben, sonst greift der Totmann.
 - Tests: `tools/tests/lockdown_root_test.sh` (mit `server_root_test.sh`; echter Wegwerf-nginx für die 503-Seite).
 
+## GhostDesktop (🖥 `ghostnode desktop`, grafische Oberfläche per Remotedesktop)
+
+Optional: eine Linux-Oberfläche (**XFCE**, Vorgabe, ca. 400 MB RAM – oder **KDE Plasma**, ca. 1–1,5 GB) auf dem Root-Server, bedient mit dem
+Windows-Remotedesktop. **Nur über GhostVPN** – ohne `ghostnode vpn install` verweigert die Einrichtung.
+
+```bash
+ghostnode desktop install [kde|xfce] [--sudo]   # Pakete (ohne „Empfohlene“), xrdp, Benutzer gn-desktop, Firewall – Vorgabe xfce, kein sudo
+ghostnode desktop passwort                      # Kennwort für gn-desktop (verdeckte Eingabe, mind. 12 Zeichen) – vorher ist das Konto gesperrt
+ghostnode desktop status                        # an/aus, Kennwort, lauscht nur auf der WireGuard-Adresse?
+ghostnode desktop aus | an                      # stoppen + abschalten (Pakete bleiben) bzw. wieder an
+ghostnode desktop entfernen [--ja] [--mit-home] # Pakete + Einstellungen weg; Benutzer/Home bleiben, außer --mit-home
+```
+
+- **Verbinden (Windows):** GhostVPN-Gerät einschalten (`ghostnode vpn peer add …`) → *Remotedesktopverbindung* (`mstsc`) → Computer
+  **10.77.0.1** (WireGuard-Adresse des Servers) → Benutzer **gn-desktop** und das gesetzte Kennwort.
+- **Nie öffentlich:** xrdp ist an `10.77.0.1:3389` gebunden (`address=` in `/etc/xrdp/xrdp.ini`), ufw erlaubt 3389/tcp nur aus `10.77.0.0/24`
+  (Kommentar „gn-desktop RDP“), die Einheit `xrdp.service` verlangt `wg-quick@gn0` (Drop-in). `ghostnode check` meldet einen Fehler, wenn 3389
+  irgendwo sonst lauscht.
+- **Konto:** nur der Benutzer `gn-desktop` (Gruppe = einzige erlaubte in `sesman.ini`), `AllowRootLogin=false`, sudo nur mit `--sudo`.
+  Das Kennwort geht nie über eine Befehlszeile (Pipe an `chpasswd`).
+- **TLS/Sitzung:** `security_layer=tls`, `crypt_level=high`, nur TLS 1.2/1.3 (eigenes xrdp-Zertifikat); Laufwerksumleitung aus; Leerlauf
+  30 min → getrennt, getrennte Sitzung nach 2 h beendet; fail2ban-Jail `ghostnode-xrdp`, wenn fail2ban eingerichtet ist.
+- **Lockdown:** aktiver Lockdown stoppt xrdp und schließt den Port; nach `lockdown aus` kommt er nur zurück, wenn der Desktop vorher an war.
+- **Update:** `ghostnode update` wendet die Einstellungen neu an, installiert einen entfernten oder ausgeschalteten Desktop nie neu.
+- **Backup:** der Zustand (`/etc/ghostnode/desktop.conf`) liegt in der täglichen Sicherung; das Home von `gn-desktop` (`/home/gn-desktop`) nicht.
+- Tests: `tools/tests/desktop_root_test.sh` (mit `server_root_test.sh`).
+
 ## Zweit-Domain (🌐 `ghostnode zweitdomain`)
 
 Dauerhafte zweite Adresse der Webseite (z. B. `ghostnode-labs.de`), die auch dann funktioniert, wenn die Hauptdomain nicht erreichbar ist.
