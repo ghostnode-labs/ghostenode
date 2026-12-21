@@ -251,6 +251,25 @@ function mrg_address_taken(string $addr): bool {
     }
     return false;
 }
+/**
+ * Adressen, die ein GhostMail-Antrag hält (slot gesetzt) oder die schon in Mailcow angelegt wurden – für den Abgleich (mcow_desired:
+ * nie als automatisches Postfach eines Kontos übernehmen) und die Namensprüfung neuer Benutzernamen. Ohne Tabelle: [].
+ */
+function mrg_held_addresses(): array {
+    try {
+        $rows = site_db()->query('SELECT address, slot, mc_state FROM mailreg_requests WHERE slot IS NOT NULL OR mc_state > 0')->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { return []; }
+    $out = [];
+    foreach ($rows as $r) foreach ([(string)$r['slot'], (string)$r['address']] as $a) if ($a !== '') $out[strtolower($a)] = true;
+    return $out;
+}
+/** Benutzername → gehört <name>@<Hauptdomain> schon einem GhostMail-Postfach (Antrag oder angelegt)? Dann darf ihn kein Konto neu bekommen. */
+function mrg_username_held(string $username): bool {
+    $l = strtolower(trim($username));
+    if ($l === '' || preg_match('/[^\x21-\x7e]/', $l)) return false;   // so ein Name bekommt ohnehin keine <name>@-Adresse
+    $main = mail_domain();
+    return $main !== '' && isset(mrg_held_addresses()[$l . '@' . $main]);
+}
 function mrg_insert(int $uid, string $l, string $dom, int $quota, int $now): int {
     $addr = $l . '@' . $dom;
     try {
@@ -292,6 +311,8 @@ function mrg_request(array $u, array $in, ?int $now = null, ?callable $transport
     $r = mrg_get($id);
     audit('GhostMail beantragt', 'Postfach #' . $id . ' · ' . $r['address'] . ' · ' . (mrg_mode() === 'auto' ? 'automatisch' : 'zur Prüfung'), 'info', $u);
     if (mrg_mode() === 'auto') {
+        // automatisch entschieden (decided_by = -1): ab hier kein Zurückziehen/Ablehnen mehr, während Mailcow anlegt
+        mrg_db()->prepare("UPDATE mailreg_requests SET decided_by = -1, decided_at = ?, updated = ? WHERE id = ? AND status = 'offen' AND decided_by = 0")->execute([$now, $now, $id]);
         mrg_provision($id, $transport, $now, MRG_SYS);
         $r = mrg_get($id);
     }
@@ -302,8 +323,10 @@ function mrg_cancel(array $u, int $id, ?int $now = null): string {
     $now = $now ?? time();
     if (!empty($u['preview'])) throw new MrgError('Nicht während „Ansicht als Rolle“.');
     $r = mrg_get($id);
-    if (!$r || (int)$r['user_id'] !== (int)$u['id'] || $r['status'] !== 'offen') throw new MrgError('Antrag nicht (mehr) offen.');
-    mrg_db()->prepare("UPDATE mailreg_requests SET status = 'storniert', slot = NULL, updated = ? WHERE id = ? AND status = 'offen'")->execute([$now, $id]);
+    if (!$r || (int)$r['user_id'] !== (int)$u['id'] || $r['status'] !== 'offen' || (int)$r['decided_by'] !== 0) throw new MrgError('Antrag nicht (mehr) offen.');
+    $q = mrg_db()->prepare("UPDATE mailreg_requests SET status = 'storniert', slot = NULL, updated = ? WHERE id = ? AND status = 'offen' AND decided_by = 0");   // nie, während schon angelegt wird
+    $q->execute([$now, $id]);
+    if ($q->rowCount() !== 1) throw new MrgError('Antrag nicht (mehr) offen.');
     audit('GhostMail-Antrag zurückgezogen', 'Postfach #' . $id . ' · ' . $r['address'], 'info', $u);
     return 'Antrag zurückgezogen.';
 }
@@ -319,6 +342,7 @@ function mrg_provision(int $id, ?callable $transport = null, ?int $now = null, ?
     $now = $now ?? time();
     $r = mrg_get($id);
     if (!$r || !in_array($r['status'], ['offen', 'fehler'], true)) throw new MrgError('Antrag nicht (mehr) in diesem Zustand.');
+    if ($r['status'] === 'offen' && (int)$r['decided_by'] === 0) throw new MrgError('Antrag ist noch nicht entschieden.');   // nur nach Genehmigung bzw. im Modus „automatisch“
     $addr = (string)$r['address']; $dom = (string)$r['dom']; $l = (string)$r['lpart'];
     if (!mcow_addr_ok($addr) || !mrg_domain_ok($dom)) throw new MrgError('Ungültige Adresse.');
     $u = user_load((int)$r['user_id']);
@@ -346,7 +370,16 @@ function mrg_provision(int $id, ?callable $transport = null, ?int $now = null, ?
         audit('GhostMail: Anlegen fehlgeschlagen', 'Postfach #' . $id . ' · ' . $addr . ' · ' . mrg_err_text($e), 'warn', $actor ?? MRG_SYS);
         return mrg_get($id) ?? $r;
     }
-    $db->prepare("UPDATE mailreg_requests SET status = 'aktiv', last_err = '', updated = ? WHERE id = ?")->execute([$now, $id]);
+    $q = $db->prepare("UPDATE mailreg_requests SET status = 'aktiv', last_err = '', updated = ? WHERE id = ? AND status IN ('offen', 'fehler')");
+    $q->execute([$now, $id]);
+    if ($q->rowCount() !== 1) {   // inzwischen anders entschieden (z. B. gleichzeitig ein zweiter Lauf) → Postfach nicht eingeschaltet lassen, wenn die Zeile es nicht hält
+        $cur = mrg_get($id);
+        if (!$cur || $cur['status'] !== 'aktiv') {
+            try { mcow_api('POST', 'edit/mailbox', ['items' => [$addr], 'attr' => ['active' => 0]], $transport); } catch (McowError $e) { /* bleibt im Protokoll unten */ }
+            audit('GhostMail: Anlegen überholt – Postfach ausgeschaltet', 'Postfach #' . $id . ' · ' . $addr . ' · Zustand ' . ($cur['status'] ?? 'weg'), 'warn', $actor ?? MRG_SYS);
+        }
+        return $cur ?? $r;
+    }
     audit('GhostMail: Postfach angelegt', 'Postfach #' . $id . ' · ' . $addr . ' · ' . (int)$r['quota_mb'] . ' MB' . ($rl > 0 ? ' · ' . $rl . ' Mails/h' : ''), 'info', $actor ?? MRG_SYS);
     mrg_notify((int)$r['user_id'], 'GhostMail: dein Postfach ' . $addr . ' ist bereit',
         "Dein Postfach " . $addr . " wurde angelegt. Lege jetzt unter „Mein Bereich → GhostMail“ dein Passwort fest; dort stehen auch die Einstellungen für Webmail und Mail-Programme.", $now);
@@ -383,8 +416,9 @@ function mrg_reject(array $actor, int $id, string $reason, ?int $now = null): st
     $r = mrg_pending($actor, $id, 'Ablehnen', ['offen']);
     $note = mb_substr(mrg_clean($reason), 0, MRG_NOTE_MAX);
     if (mb_strlen($note) < 3) throw new MrgError('Bitte einen Grund angeben (sieht die Person).');
-    mrg_db()->prepare("UPDATE mailreg_requests SET status = 'abgelehnt', slot = NULL, note = ?, decided_by = ?, decided_at = ?, updated = ? WHERE id = ? AND status = 'offen'")
-        ->execute([$note, (int)$actor['id'], $now, $now, $id]);
+    $q = mrg_db()->prepare("UPDATE mailreg_requests SET status = 'abgelehnt', slot = NULL, note = ?, decided_by = ?, decided_at = ?, updated = ? WHERE id = ? AND status = 'offen' AND decided_by = 0");   // nie nach einer Genehmigung (Mailcow legt evtl. gerade an)
+    $q->execute([$note, (int)$actor['id'], $now, $now, $id]);
+    if ($q->rowCount() !== 1) throw new MrgError('Antrag nicht (mehr) offen – bitte neu laden.');
     audit('GhostMail-Antrag abgelehnt', mrg_label($r) . ' · ' . $note, 'security', $actor);
     mrg_notify((int)$r['user_id'], 'GhostMail: dein Antrag wurde abgelehnt', "Dein Antrag auf " . $r['address'] . " wurde abgelehnt.\n\nGrund: " . $note, $now);
     return 'Abgelehnt: ' . mrg_label($r) . '.';
@@ -400,6 +434,10 @@ function mrg_lock(array $actor, int $id, bool $lock, string $note = '', ?int $no
     $r = mrg_pending($actor, $id, $lock ? 'Sperren' : 'Entsperren', $lock ? ['aktiv', 'ruhend'] : ['gesperrt']);
     $note = mb_substr(mrg_clean($note), 0, MRG_NOTE_MAX);
     if ($lock && mb_strlen($note) < 3) throw new MrgError('Bitte einen Grund angeben (sieht die Person).');
+    if (!$lock && (int)$r['user_id'] === (int)$actor['id'] && !roles_is_owner($actor)) {   // das eigene gesperrte Postfach entsperrt jemand anderes
+        audit('GhostMail: Selbst-Entsperren verweigert', mrg_label($r), 'security', $actor);
+        throw new MrgError('Das eigene Postfach entsperrt jemand anderes.');
+    }
     if (!$lock) {
         $u = user_load((int)$r['user_id']);
         if ($w = mrg_account_block($u)) throw new MrgError('Nicht entsperrt – ' . str_replace('Dein Konto', 'das Konto', $w));
@@ -499,27 +537,43 @@ function mrg_task(?int $now = null, ?callable $transport = null): string {
     $n = ['ruhend' => 0, 'zurueck' => 0, 'retry' => 0, 'fehler' => 0];
     $db = mrg_db();
     $t0 = microtime(true);
-    $rows = $db->query("SELECT * FROM mailreg_requests WHERE status IN ('aktiv','ruhend','fehler') ORDER BY updated, id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    // alle Zeilen (kein festes LIMIT – sonst würden Postfächer jenseits der ersten N nie ruhend); die Zeitgrenze schützt die Aufgabe, und
+    // Zeilen mit Mailcow-Aufruf rücken über „updated“ nach hinten
+    $rows = $db->query("SELECT * FROM mailreg_requests WHERE status IN ('aktiv','ruhend','fehler') ORDER BY updated, id LIMIT 5000")->fetchAll(PDO::FETCH_ASSOC);
+    // Zustand nur mit bedingtem UPDATE wechseln (die Zeile kann seit dem Lesen von der Verwaltung gesperrt worden sein – „gesperrt“ fasst die Aufgabe nie an)
+    $claim = function (int $id, string $from, string $to) use ($db, $now): bool {
+        $q = $db->prepare('UPDATE mailreg_requests SET status = ?, updated = ? WHERE id = ? AND status = ?'); $q->execute([$to, $now, $id, $from]);
+        return $q->rowCount() === 1;
+    };
     foreach ($rows as $r) {
         if (microtime(true) - $t0 > 20) break;
-        $id = (int)$r['id']; $st = (string)$r['status'];
+        $id = (int)$r['id']; $st = (string)$r['status']; $addr = (string)$r['address'];
         $u = user_load((int)$r['user_id']);
-        $blocked = mrg_account_block($u, false) !== '';
-        $unknown = $u && mrg_banned((int)$u['id']) === null;   // Bann-Liste nicht lesbar → nichts ändern
+        $blocked = mrg_account_block($u, false) !== '';          // sicherer Grund (inaktiv, abgelaufen, gebannt, Konto gelöscht)
+        $unknown = $u && mrg_banned((int)$u['id']) === null;      // Bann-Liste nicht lesbar → nie wieder einschalten
         try {
-            if ($st === 'aktiv' && $blocked && !$unknown) {
-                mcow_api('POST', 'edit/mailbox', ['items' => [(string)$r['address']], 'attr' => ['active' => 0]], $transport);
-                $db->prepare("UPDATE mailreg_requests SET status = 'ruhend', updated = ? WHERE id = ?")->execute([$now, $id]); $n['ruhend']++;
-                audit('GhostMail: Postfach ruhend (Konto gilt nicht)', 'Postfach #' . $id . ' · ' . $r['address'], 'info', MRG_SYS);
-            } elseif ($st === 'ruhend' && !$blocked) {
-                mcow_api('POST', 'edit/mailbox', ['items' => [(string)$r['address']], 'attr' => ['active' => 1]], $transport);
-                $db->prepare("UPDATE mailreg_requests SET status = 'aktiv', updated = ? WHERE id = ?")->execute([$now, $id]); $n['zurueck']++;
-                audit('GhostMail: Postfach wieder aktiv', 'Postfach #' . $id . ' · ' . $r['address'], 'info', MRG_SYS);
-            } elseif ($st === 'fehler' && (int)$r['tries'] < MRG_RETRY_MAX && !$blocked && ((int)$r['decided_by'] > 0 || mrg_mode() === 'auto')) {
+            if ($st === 'aktiv' && $blocked) {
+                if (!$claim($id, 'aktiv', 'ruhend')) continue;
+                try { mcow_api('POST', 'edit/mailbox', ['items' => [$addr], 'attr' => ['active' => 0]], $transport); }
+                catch (McowError $e) { $claim($id, 'ruhend', 'aktiv'); throw $e; }
+                $n['ruhend']++;
+                audit('GhostMail: Postfach ruhend (Konto gilt nicht)', 'Postfach #' . $id . ' · ' . $addr, 'info', MRG_SYS);
+            } elseif ($st === 'ruhend' && !$blocked && !$unknown) {
+                if (!$claim($id, 'ruhend', 'aktiv')) continue;
+                try { mcow_api('POST', 'edit/mailbox', ['items' => [$addr], 'attr' => ['active' => 1]], $transport); }
+                catch (McowError $e) { $claim($id, 'aktiv', 'ruhend'); throw $e; }
+                $cur = mrg_get($id);
+                if (!$cur || $cur['status'] !== 'aktiv') {   // gleichzeitig gesperrt → wieder aus
+                    mcow_api('POST', 'edit/mailbox', ['items' => [$addr], 'attr' => ['active' => 0]], $transport);
+                    continue;
+                }
+                $n['zurueck']++;
+                audit('GhostMail: Postfach wieder aktiv', 'Postfach #' . $id . ' · ' . $addr, 'info', MRG_SYS);
+            } elseif ($st === 'fehler' && (int)$r['tries'] < MRG_RETRY_MAX && !$blocked && ((int)$r['decided_by'] !== 0 || mrg_mode() === 'auto')) {
                 $res = mrg_provision($id, $transport, $now, MRG_SYS);
                 if ($res['status'] === 'aktiv') $n['retry']++; else $n['fehler']++;
             }
-        } catch (McowError $e) { $n['fehler']++; }
+        } catch (McowError | MrgError $e) { $n['fehler']++; }
     }
     return $n['ruhend'] . ' ruhend, ' . $n['zurueck'] . ' zurück, ' . $n['retry'] . ' nachgeholt' . ($n['fehler'] ? ', ' . $n['fehler'] . ' Fehler' : '');
 }

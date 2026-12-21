@@ -261,12 +261,31 @@ t(mrg_get($aId)['status'] === 'aktiv', 'Bann aufgehoben → wieder aktiv');
 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$UC]);
 mrg_task($now + 90, $api);
 t(mrg_get($rUC)['status'] === 'ruhend' && $mc['boxes']['anna.box@example.org']['active'] === 0 && !array_filter($mc['calls'], fn($c) => strpos($c[1], 'delete') !== false), 'gelöschtes Konto → Postfach ruhend, nie gelöscht');
+// das eigene gesperrte Postfach entsperrt nicht man selbst (mail.admin), nur jemand anderes
+mrg_lock($L($SY), (int)$rAd['id'], true, 'Prüfung', $now + 91, $api);
+t(throws(fn() => mrg_lock($L($AD), (int)$rAd['id'], false, '', $now + 92, $api), '/eigene Postfach/') && mrg_get((int)$rAd['id'])['status'] === 'gesperrt' && strpos($audAll(), 'Selbst-Entsperren verweigert') !== false, 'eigenes gesperrtes Postfach: Selbst-Entsperren verweigert (Audit)');
+t(strpos(mrg_lock($L($SY), (int)$rAd['id'], false, '', $now + 93, $api), 'Entsperrt') === 0 && mrg_get((int)$rAd['id'])['status'] === 'aktiv', 'ein anderer mail.admin entsperrt');
+// genehmigt, aber noch beim Anlegen (decided_by gesetzt, Zustand offen): weder zurückziehen noch ablehnen; unentschieden nie anlegen
+$UM = auth_create('mia' . $sfx, $PW, $rNone, 'Mia'); test_2fa_account($UM);
+$rM = mrg_request($L($UM), ['name' => 'mia.box', 'domain' => 'example.org', 'rules' => '1'], $now + 94, $api);
+t(throws(fn() => mrg_provision((int)$rM['id'], $api, $now + 94), '/nicht entschieden/') && !isset($mc['boxes']['mia.box@example.org']), 'unentschiedener Antrag wird nie angelegt');
+$db->prepare('UPDATE mailreg_requests SET decided_by = ? WHERE id = ?')->execute([$AD, (int)$rM['id']]);
+t(throws(fn() => mrg_cancel($L($UM), (int)$rM['id'], $now + 95), '/nicht \(mehr\) offen/') && throws(fn() => mrg_reject($L($SY), (int)$rM['id'], 'zu spät', $now + 95), '/nicht \(mehr\) offen/') && mrg_get((int)$rM['id'])['slot'] === 'mia.box@example.org', 'nach der Genehmigung: kein Zurückziehen/Ablehnen mehr (Adresse bleibt belegt)');
+$db->prepare("UPDATE mailreg_requests SET status = 'storniert', slot = NULL WHERE id = ?")->execute([(int)$rM['id']]);
 
 // ---------- Automatik ----------
 set_setting('mailreg_mode', 'auto');
 $mc['calls'] = [];
 $rG = mrg_request($L($UG), ['name' => 'gina.mail', 'domain' => 'example.org', 'rules' => '1'], $now + 100, $api);
-t($rG['status'] === 'aktiv' && ($mc['boxes']['gina.mail@example.org']['active'] ?? 0) === 1 && (int)$rG['decided_by'] === 0, 'Modus automatisch: Antrag legt sofort an (kein Prüfer)');
+t($rG['status'] === 'aktiv' && ($mc['boxes']['gina.mail@example.org']['active'] ?? 0) === 1 && (int)$rG['decided_by'] === -1, 'Modus automatisch: Antrag legt sofort an (kein Prüfer, decided_by = -1)');
+// Namenskollision: ein Benutzername, dessen <name>@<Hauptdomain> schon ein GhostMail-Postfach ist, ist für neue Konten gesperrt …
+t(auth_username_reserved('gina.mail') && auth_username_reserved('Gina.Mail') && auth_username_reserved('anna.box') && auth_validate('gina.mail', 'Lang-Genug-Passwort-1', 'Lang-Genug-Passwort-1') !== ''
+    && !auth_username_reserved('eva.post') && !auth_username_reserved('ganz.frei') && !auth_username_reserved('mia.box'), 'Benutzername = belegte GhostMail-Adresse (Hauptdomain) → für neue Konten gesperrt; freie/zurückgezogene Adressen nicht');
+// … und der Mailcow-Abgleich übernimmt so ein Postfach nie als automatisches Postfach eines Kontos (auch wenn ein Konto den Namen schon hat)
+$UGM = auth_create('gina.mail', $PW, $rNone, 'Gina Doppel');
+$des = mcow_desired($now + 101);
+t(!isset($des['boxes']['gina.mail@example.org']) && !isset($des['boxes']['anna.box@example.org']) && !in_array('gina.mail@example.org', $des['aliases'], true), 'Abgleich: GhostMail-Adresse wird nie das automatische Postfach eines gleichnamigen Kontos (keine Übernahme, kein Alias darauf)');
+$db->prepare('DELETE FROM users WHERE id = ?')->execute([$UGM]);
 $mc['fail'] = 'add/mailbox';
 $UH = auth_create('hanna' . $sfx, $PW, $rNone, 'Hanna'); test_2fa_account($UH);
 $rH = mrg_request($L($UH), ['name' => 'hanna.mail', 'domain' => 'example.org', 'rules' => '1'], $now + 110, $api);
@@ -323,7 +342,7 @@ t(str_contains($adm, 'MRG_ADMIN_ACTIONS') && str_contains($adm, 'admin_mrg_post(
 $me = (string)file_get_contents($root . '/me.php');
 t(str_contains($me, "case 'mrg_request'") && str_contains($me, "'ghostmail' =>") && str_contains($me, 'mrg_me_html($me)') && str_contains($me, 'nw_rate_over(\'mrg|\''), 'me.php: Tab, Aktionen, Ratenbegrenzung');
 t(str_contains((string)file_get_contents($root . '/inc/modules/mailcow.php'), 'mrg_task($now)') && in_array('mailreg', ADMIN_NAV_GROUPS['people'][2], true), 'Aufgabe „Mailcow-Abgleich“ ruft mrg_task, Menüpunkt in „Benutzer & Rechte“');
-t(!str_contains((string)file_get_contents($root . '/inc/modules/mailcow.php'), 'mailreg_requests'), 'der Mailcow-Abgleich (mcow_sync) kennt die neue Tabelle nicht – fasst diese Postfächer nie an');
+t(!str_contains((string)file_get_contents($root . '/inc/modules/mailcow.php'), 'mailreg_requests'), 'der Mailcow-Abgleich (mcow_sync) kennt die neue Tabelle nicht – fasst diese Postfächer nie an (nur über mrg_held_addresses, um sie auszusparen)');
 
 exec('rm -rf ' . escapeshellarg($tmp));
 echo "\n" . ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";

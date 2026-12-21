@@ -288,7 +288,17 @@ const USERNAME_RESERVED = ['admin', 'contact', 'mail', 'postmaster', 'abuse', 'n
 /** reserviert: Systemadressen + „club“/„club_…“ (R7: Namen der Club-Dienstkonten in GhostSocials – niemand kann sie belegen oder nachahmen) */
 function auth_username_reserved(string $user): bool {
     $u = mb_strtolower(trim($user));
-    return in_array($u, USERNAME_RESERVED, true) || $u === 'club' || str_starts_with($u, 'club_');
+    return in_array($u, USERNAME_RESERVED, true) || $u === 'club' || str_starts_with($u, 'club_') || auth_username_mail_held($u);
+}
+/**
+ * ✉️ <name>@<Hauptdomain> gehört schon einem GhostMail-Postfach eines anderen Kontos (inc/modules/mailreg.php) → Name für neue Konten gesperrt,
+ * sonst bekäme das neue Konto beim Mailcow-Abgleich kein bzw. das fremde Postfach. Fehler beim Nachsehen → nicht gesperrt (Abgleich schützt zusätzlich).
+ */
+function auth_username_mail_held(string $user): bool {
+    try {
+        if (!function_exists('mrg_username_held')) require_once __DIR__ . '/../modules/mailreg.php';
+        return mrg_username_held($user);
+    } catch (Throwable $e) { return false; }
 }
 
 /** Prüft Benutzername/Passwort-Regeln, liefert Fehlermeldung oder '' */

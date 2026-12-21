@@ -127,6 +127,9 @@ function mcow_desired(?int $now = null): array {
     $known = mcow_boxes();
     $db = site_db();
     $seen = [];
+    // ✉️ Adressen der GhostMail-Anträge (inc/modules/mailreg.php) gehören einem anderen Konto – nie als automatisches Postfach übernehmen
+    // (sonst bekäme ein später registriertes Konto mit diesem Namen das fremde Postfach samt GhostID-Anmeldung)
+    try { require_once __DIR__ . '/mailreg.php'; $held = mrg_held_addresses(); } catch (Throwable $e) { $held = []; }
     foreach ($db->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $id) {
         $id = (int)$id; $seen[$id] = true;
         $u = user_load($id);
@@ -137,7 +140,7 @@ function mcow_desired(?int $now = null): array {
             continue;
         }
         $addr = inbox_user_address($u, $now);
-        if (!mcow_addr_ok($addr) || isset($d['boxes'][$addr])) continue;
+        if (!mcow_addr_ok($addr) || isset($d['boxes'][$addr]) || isset($held[$addr])) continue;
         $prev = $box && (string)$box['address'] !== $addr && mcow_addr_ok((string)$box['address']) ? (string)$box['address'] : '';
         $d['boxes'][$addr] = ['uid' => $id, 'state' => $state, 'name' => mb_substr(trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1f\x7f<>]+/u', ' ', user_label($u)))), 0, 80), 'prev' => $prev];
         if (in_array('mail.admin', (array)$u['permissions'], true) && $state === 1) $d['members'][] = $addr;
