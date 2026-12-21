@@ -124,5 +124,22 @@ t(in_array('market.sell', $perms($owner), true), 'Besitzerin/Systemrolle unverä
 // Admin-Speichern
 admin_market_post('mkt_sellbadge', ['badges' => 'bdg_abc, Creator Economy Seller <script>']);
 t(setting('mkt_seller_badges') === 'bdg_abc, Creator Economy Seller script', 'Admin: Kennungen gespeichert und gesäubert');
+set_setting('mkt_seller_badges', '');
+// Prüfung (Nachtrag): Muster nur über den Namen, Tags nur system_*/admin_*
+t(msl_badge_present(['badges' => [['badgeId' => 'bdg_z', 'badgeName' => 'Early Adopter', 'badgeDescription' => 'For Creator Economy sellers and buyers']]]) === false, 'Erkennung: Beschreibung allein zählt nicht');
+set_setting('mkt_seller_badges', 'language_deu, system_ce_seller');
+t(msl_badge_present(['tags' => ['language_deu']]) === null && msl_badge_present(['badges' => [], 'tags' => ['language_deu']]) === false, 'Erkennung: selbst setzbarer Tag (language_*) zählt nie');
+t(msl_badge_present(['badges' => [], 'tags' => ['system_ce_seller']]) === true, 'Erkennung: VRChat-Tag system_* zählt, wenn eingestellt');
+set_setting('mkt_seller_badges', '');
+// Prüfung (Nachtrag): ausgeblendetes Angebot ist nicht öffentlich (Bewerten/Melden) und bleibt beim Bearbeiten durch die Verwaltung ausgeblendet
+$E = auth_create('e' . $sfx, $PW, $mem, 'E'); $link($E, $vid('e'));
+msl_record($E, $vid('e'), ['badges' => [$badge()]]);
+foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f);
+$idE = mkt_asset_save(array_replace(user_load($E), ['permissions' => $perms($E)]), $in)['id'];
+msl_record($E, $vid('e'), ['badges' => []]);
+t((int)mkt_asset($idE)['sell_hidden'] === 1 && !mkt_exists('asset', (string)$idE), 'ausgeblendetes Angebot gilt nicht als öffentlich (kein Bewerten/Melden)');
+foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f);
+mkt_asset_save(array_replace(user_load($owner), ['permissions' => $perms($owner)]), ['id' => $idE] + $in);
+t((int)mkt_asset($idE)['sell_hidden'] === 1 && (int)mkt_asset($idE)['for_sale'] === 1, 'Bearbeiten durch die Verwaltung blendet ein Angebot ohne Verkaufsrecht nicht wieder ein');
 echo "\n$n Tests, $fails fehlgeschlagen ($engine)\n";
 exit($fails ? 1 : 0);

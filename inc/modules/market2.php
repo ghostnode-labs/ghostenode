@@ -624,7 +624,7 @@ function mkt_exists(string $kind, string $ref): bool {
     if ($kind === 'theme') return (tm_load()[$ref]['status'] ?? '') === 'approved';
     if ($kind === 'widget') { require_once __DIR__ . '/../core/widgets.php'; $w = widgets_available()[$ref] ?? null; return $w && empty($w['error']); }
     if (isset(MKT_PKG_KINDS[$kind])) return (mkt_pkg($kind, $ref)['status'] ?? '') === 'approved';
-    if ($kind === 'asset') return (mkt_asset((int)$ref)['status'] ?? '') === 'approved';
+    if ($kind === 'asset') { $a = mkt_asset((int)$ref); return $a && $a['status'] === 'approved' && !$a['sell_hidden']; }   // ausgeblendete Verkaufs-Angebote (marktverkauf.php) gelten nicht als öffentlich – kein Bewerten/Melden
     return false;
 }
 function mkt_rate(array $user, string $kind, string $ref, int $stars): array {
@@ -952,7 +952,9 @@ function mkt_asset_save(array $user, array $in, ?string $img = null): array {
             ->execute([$uid, $title, $desc, $cat, $lic, $ltext, $url, $author, $tj, $preview, $status, $now, $now, $sale]);
         $id = (int)$db->lastInsertId();
     }
-    audit('Asset-Sammlung: gespeichert', '#' . $id . ' ' . $title . ' (' . $lic . ')', 'info', $user);
+    // Bearbeitet die Verwaltung ein fremdes Verkaufs-Angebot, zählt das Recht der Eigentümerin/des Eigentümers – sonst würde sell_hidden = 0 es wieder einblenden
+    if ($sale && $old && $old['owner'] !== $uid) { require_once __DIR__ . '/marktverkauf.php'; msl_enforce($old['owner']); }
+    audit('Asset-Sammlung: gespeichert', '#' . $id . ' ' . $title . ' (' . $lic . ')' . ($sale ? ' 🛒 Verkauf' : ''), 'info', $user);
     return ['id' => $id, 'status' => $status];
 }
 function mkt_asset_review(int $id, string $decision, string $note, array $by): void {

@@ -15,7 +15,7 @@
  *  - Abzeichen-Format (Quelle: VRChat-API-Dokumentation der Community, https://vrchat.community – Objekt „Badge“: badgeId, badgeName,
  *    badgeDescription, badgeImageUrl, showcased, hidden; Name laut VRChat-Wiki https://wiki.vrchat.com/wiki/Badges „Creator Economy Seller“):
  *    UNSICHER – die genaue badgeId ist nicht belegt. Darum: Einstellung „mkt_seller_badges“ (Komma-Liste aus badgeId, Tag oder Namen, genau, ohne
- *    Groß/Klein) und als Standard ein Namens-Muster (Name enthält „Creator Economy“ und „Seller“/„Verkäufer“). Die echte ID bitte in der Admin-Karte eintragen.
+ *    Groß/Klein) und als Standard ein Namens-Muster (Abzeichen-NAME enthält „Creator Economy“ und „Seller“/„Verkäufer“; Tags zählen nur als system_… bzw. admin_…). Die echte ID bitte in der Admin-Karte eintragen.
  *  - Entzug: verschwindet das Abzeichen (oder wird das Konto getrennt), fällt die Rolle weg; die Verkaufs-Angebote (mkt_assets.for_sale) des Kontos
  *    werden ausgeblendet (sell_hidden = 1), NICHT gelöscht, und kommen mit dem Recht zurück. Alles im Prüfprotokoll (audit).
  *  - Nicht angetastet: Besitzerin/RootAdmin (alle Rechte über ihren Status), VIP (vip.manage), Verified 18+.
@@ -29,11 +29,15 @@ const MSL_SYS = ['id' => null, 'username' => 'system'];
 function msl_badge_setting(): array {
     return array_values(array_filter(array_map(fn($x) => mb_strtolower(trim($x)), explode(',', (string)setting('mkt_seller_badges', ''))), fn($x) => $x !== ''));
 }
+/** Kennungen, die als VRChat-Tag zählen dürfen: nur die, die VRChat selbst vergibt (system_*, admin_*) – nie z. B. language_*, die man selbst setzt */
+function msl_badge_tag_ids(): array {
+    return array_values(array_filter(msl_badge_setting(), fn($x) => str_starts_with($x, 'system_') || str_starts_with($x, 'admin_')));
+}
 /** Steht das Verkäufer-Abzeichen in diesen VRChat-Daten? $u = Antwort von VRChat (mit „badges“ und/oder „tags“). null = Antwort enthält keine Abzeichen-Angabe */
 function msl_badge_present(array $u): ?bool {
     if (!array_key_exists('badges', $u) || !is_array($u['badges'])) {
         // ohne Abzeichen-Liste nur Tags prüfen, und nur, wenn welche konfiguriert sind
-        $ids = msl_badge_setting();
+        $ids = msl_badge_tag_ids();
         if (!$ids || !is_array($u['tags'] ?? null)) return null;
         foreach ($u['tags'] as $t) if (in_array(mb_strtolower((string)$t), $ids, true)) return true;
         return null;
@@ -43,9 +47,10 @@ function msl_badge_present(array $u): ?bool {
         if (!is_array($b)) continue;
         $id = mb_strtolower((string)($b['badgeId'] ?? '')); $name = (string)($b['badgeName'] ?? ''); $desc = (string)($b['badgeDescription'] ?? '');
         if ($ids && (in_array($id, $ids, true) || in_array(mb_strtolower($name), $ids, true))) return true;
-        if (!$ids && preg_match('/creator[\s_-]*economy/iu', $name . ' ' . $desc) && preg_match('/seller|verk(?:ä|ae)ufer/iu', $name . ' ' . $desc)) return true;
+        // Standard-Muster nur über den NAMEN (von VRChat vergeben); die Beschreibung zählt nicht – sie könnte bei anderen Abzeichen beide Wörter enthalten
+        if (!$ids && preg_match('/creator[\s_-]*economy/iu', $name) && preg_match('/seller|verk(?:ä|ae)ufer/iu', $name)) return true;
     }
-    if ($ids && is_array($u['tags'] ?? null)) foreach ($u['tags'] as $t) if (in_array(mb_strtolower((string)$t), $ids, true)) return true;
+    if (($tids = msl_badge_tag_ids()) && is_array($u['tags'] ?? null)) foreach ($u['tags'] as $t) if (in_array(mb_strtolower((string)$t), $tids, true)) return true;
     return false;
 }
 /** Ergebnis festhalten (nur wenn die Antwort wirklich eine Abzeichen-Angabe enthielt) und die Rolle sofort angleichen */
