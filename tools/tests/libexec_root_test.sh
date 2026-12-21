@@ -274,8 +274,13 @@ def back(s, new, old, f):
     return s.replace(new, old)
 SPEC = {
  'ghostnode-backup.sh': ([('# S2: Dateien, die dieses Programm', '}', ''),
+                          # 2026-12-21: Rückgabecode 5 (zu wenig Platz) in der Übersicht; Arbeitsordner auf Platte + trap + Platzprüfung statt mktemp in /tmp
+                          ('# Rückgabecodes (Übersicht, Einzelheiten am Ende)', '# · 5 = NICHT gestartet: zu wenig freier Platz auf dem Backup-Datenträger (mindestens max(2 × letztes Archiv, 2 GB); nichts verändert) · sonst = Abbruch (z. B. tar ab 2)', ''),
+                          ('# Arbeitsordner (Vorfall 21.12.2026)', 'W=$(mktemp -d -p "$D" .arbeit.XXXXXX)', 'D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=$(mktemp -d)\nmkdir -p "$D"\n'),
                           # 2026-12-08: SQLite-Kopie statt Spiegel in die alte MySQL (Gegenstück in BCUTS: der alte Spiegel-Block in BASE)
                           ('    # SQLite-Kopie der Webseiten-Datenbank (Besitzerin 2026-12-08', '    rm -rf "$S" "$GN_SQ_LOG"', '@@SQLITE_STATT_SPIEGEL@@\n')], [
+    ('GN_TEILE=("$D/ghostnode-$T.tar.age.tmp" "$D/ghostnode-$T.tar")   # fürs Aufräumen, falls das Schreiben abbricht\n', ''),
+    ('chmod 600 "$D"/ghostnode-* 2>/dev/null || true\nGN_TEILE=()\n', 'chmod 600 "$D"/ghostnode-* 2>/dev/null || true\n'),
     ('# 3 = Backup gespeichert, nur die SQLite-Kopie der Webseiten-Datenbank fehlt (Aufrufer dürfen weitermachen)\n',
      '# 3 = Backup gespeichert, nur der Spiegel in die alte MySQL fehlte (Aufrufer dürfen weitermachen)\n'),
     ('[ -r "$h" ] && gn_vertraut "$h" "Backup-Hook – übersprungen" && . "$h"; done', '[ -r "$h" ] && . "$h"; done'),

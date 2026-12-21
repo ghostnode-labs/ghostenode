@@ -3,6 +3,8 @@
 # Pterodactyl-Server (Eggs) sichert das Panel selbst (Server → Backups).
 set -euo pipefail
 umask 077
+# Rückgabecodes (Übersicht, Einzelheiten am Ende): 0 = ok · 3 = gespeichert, nur die SQLite-Kopie der Webseite fehlt · 4 = gespeichert, aber unvollständig (unsichere Datei / Hook-Fehler)
+# · 5 = NICHT gestartet: zu wenig freier Platz auf dem Backup-Datenträger (mindestens max(2 × letztes Archiv, 2 GB); nichts verändert) · sonst = Abbruch (z. B. tar ab 2)
 # S2: Dateien, die dieses Programm als root lädt (backup.d-Hooks) oder als Einstellung nimmt (age-Empfänger, backup.conf), nur
 # verwenden, wenn sie, ihr Ordner, das Link-Ziel und dessen Ordner root gehören und weder Gruppe noch Andere sie ändern können – gleiche
 # Regel wie conf_source_ok in ghostnode-root.sh (dieses Programm ist eigenständig installiert und lädt den Einstieg nicht). Sonst: laut
@@ -23,8 +25,37 @@ gn_vertraut() {   # gn_vertraut DATEI ZWECK → 0 = darf verwendet werden; sonst
     GN_UNSICHER="${GN_UNSICHER:+$GN_UNSICHER, }$f"
     return 1
 }
-D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=$(mktemp -d)
+# Arbeitsordner (Vorfall 21.12.2026): auf dem Backup-Datenträger statt in /tmp – /tmp ist dort ein tmpfs (RAM); abgebrochene Läufe haben es mit mehreren GB
+# gefüllt, danach scheiterten mysqldump/gzip/MariaDB. W = Teile des Archivs (root, 0700) in $D/.arbeit.*; S = Übergabeordner für den Web-Benutzer
+# (SQLite-Export) in ${D}-arbeit/.arbeit.* (Ordner 0711: der Web-Benutzer darf hindurch, aber nichts auflisten; $D selbst bleibt 0700).
+# Der trap räumt beides bei Ende, Fehler, INT und TERM weg – ohne den Rückgabecode zu ändern; Reste älter als 1 Tag räumt der nächste Lauf.
+D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=; S=; GN_TEILE=(); DW=${D}-arbeit
+gn_aufraeumen() {
+    [ -z "$W" ] || rm -rf -- "$W" 2>/dev/null || true
+    [ -z "$S" ] || rm -rf -- "$S" 2>/dev/null || true
+    [ "${#GN_TEILE[@]}" = 0 ] || rm -f -- "${GN_TEILE[@]}" 2>/dev/null || true   # halbes Archiv eines abgebrochenen Laufs
+    return 0
+}
+trap gn_aufraeumen EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
 mkdir -p "$D"
+find "$D" "$DW" -maxdepth 1 -type d -name '.arbeit.*' -mtime +0 -exec rm -rf -- {} + 2>/dev/null || true
+# Reste der alten Fassung (mktemp -d in /tmp): nur root-eigene tmp.*-Ordner älter als 1 Tag, die Teile dieses Backups enthalten – sonst nichts
+find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'tmp.*' -uid 0 -mtime +0 2>/dev/null | while IFS= read -r x; do
+    if [ -e "$x/webseite-data.tar.gz" ] || [ -e "$x/datenbank.sql.gz" ] || [ -e "$x/einstellungen.tar.gz" ]; then rm -rf -- "$x"; fi
+done || true
+# Platz prüfen: mindestens max(2 × letztes Archiv, 2 GB) frei – sonst klar abbrechen, bevor etwas angelegt wird (nicht prüfbar → weiter)
+GN_BRAUCHT=2147483648
+GN_LETZT=$(ls -t "$D"/ghostnode-*.tar "$D"/ghostnode-*.tar.age 2>/dev/null | head -n 1 || true)
+if [ -n "$GN_LETZT" ]; then
+    GN_G=$(stat -c %s -- "$GN_LETZT" 2>/dev/null || echo 0); [[ "$GN_G" =~ ^[0-9]{1,15}$ ]] || GN_G=0
+    [ $((GN_G * 2)) -le "$GN_BRAUCHT" ] || GN_BRAUCHT=$((GN_G * 2))
+fi
+GN_FREI=$(df -Pk "$D" 2>/dev/null | awk 'NR==2 {printf "%d", $4 * 1024}' || true)
+if [[ "$GN_FREI" =~ ^[0-9]+$ ]] && [ "$GN_FREI" -lt "$GN_BRAUCHT" ]; then
+    echo "FEHLER: Zu wenig freier Platz für das Backup auf dem Datenträger von $D: frei $((GN_FREI / 1048576)) MB, nötig mindestens $((GN_BRAUCHT / 1048576)) MB (2 × letztes Archiv, mindestens 2 GB). Nichts gesichert, nichts verändert – Platz schaffen (alte Backups, Docker-Cache: docker builder prune -af) und neu starten." >&2
+    exit 5
+fi
+W=$(mktemp -d -p "$D" .arbeit.XXXXXX)
 if [ "@WANT_WEB@" = 1 ]; then
     if [ "@DB_ENGINE@" = mariadb ]; then mysqldump --single-transaction --routines "@DB_NAME@" | gzip > "$W/datenbank.sql.gz"; fi
     # SQLite-Kopie der Webseiten-Datenbank (Besitzerin 2026-12-08, ersetzt den Spiegel in die alte MySQL, die es nicht mehr gibt):
@@ -32,7 +63,7 @@ if [ "@WANT_WEB@" = 1 ]; then
     # schaltet nie um, prüft integrity_check + Zeilen je Tabelle. SQLite-Modus: VACUUM INTO (nie die lebende Datei). Landet unter
     # datenbank-sqlite/webseite im (verschlüsselten) Archiv und wird mit ihm aufbewahrt. Fehler: Backup läuft weiter, Rückgabe 3.
     # Notfall-Start der Webseite aus dieser Kopie: server/ROOTSERVER.md (Backups).
-    S=$(mktemp -d); GN_SQ_LOG=$W/.sqlite.log; GN_SQ=1   # S: Arbeitsordner für den Web-Benutzer (W bleibt root-only)
+    install -d -m 0711 "$DW"; S=$(mktemp -d -p "$DW" .arbeit.XXXXXX); GN_SQ_LOG=$W/.sqlite.log; GN_SQ=1   # S: Arbeitsordner für den Web-Benutzer (W bleibt root-only)
     if ! grep -q "'export-sqlite'" "@WEB_DIR@/tools/db.php" 2>/dev/null; then echo "Webseite zu alt (tools/db.php ohne export-sqlite) – ghostnode update" > "$GN_SQ_LOG"
     elif chown "@APP_USER@" "$S" && ( cd / && runuser -u "@APP_USER@" -- php "@WEB_DIR@/tools/db.php" export-sqlite "$S/webseite" ) > "$GN_SQ_LOG" 2>&1 \
          && [ -d "$S/webseite/db" ] && [ ! -L "$S/webseite" ] && mkdir "$W/datenbank-sqlite" && mv "$S/webseite" "$W/datenbank-sqlite/webseite"; then GN_SQ=0; fi
@@ -56,6 +87,7 @@ GN_HOOKFEHLER=; for v in $(compgen -v); do case "$v" in *_BACKUP_FEHLER) if [ -n
 # 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)
 tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode
 # 9.4: verschlüsselt an die öffentlichen age-Schlüssel in @BACKUP_RECIPIENTS@ (privater Schlüssel liegt nur offline bei der Besitzerin)
+GN_TEILE=("$D/ghostnode-$T.tar.age.tmp" "$D/ghostnode-$T.tar")   # fürs Aufräumen, falls das Schreiben abbricht
 if [ -s "@BACKUP_RECIPIENTS@" ] && gn_vertraut "@BACKUP_RECIPIENTS@" "age-Empfänger – fremde Schlüssel könnten mitlesen, Backup bleibt lokal unverschlüsselt" && command -v age >/dev/null; then
     tar -cf - -C "$W" . | age -R "@BACKUP_RECIPIENTS@" -o "$D/ghostnode-$T.tar.age.tmp" && mv -f "$D/ghostnode-$T.tar.age.tmp" "$D/ghostnode-$T.tar.age"
 else
@@ -63,6 +95,7 @@ else
     tar -cf "$D/ghostnode-$T.tar" -C "$W" .
 fi
 chmod 600 "$D"/ghostnode-* 2>/dev/null || true
+GN_TEILE=()
 rm -rf "$W"
 # Aufbewahrung aus @BACKUP_CONF@ („ghostnode backup einstellen“, 3–365 Tage, sonst 14) – BACKUP_KEEP_DAYS
 K=; if [ ! -e "@BACKUP_CONF@" ] || gn_vertraut "@BACKUP_CONF@" "Aufbewahrung – Vorgabe 14 Tage"; then K=$(sed -n "s/^BACKUP_KEEP_DAYS='\([0-9]*\)'$/\1/p" "@BACKUP_CONF@" 2>/dev/null | head -n 1 || true); fi

@@ -372,11 +372,34 @@ has "$OUT" 'WARN nginx-Konfiguration .* zurückgenommen' && ! hasf "$MCOW_NGINX_
 mkdir -p "$MCOW_DIR/helper-scripts"; touch "$MCOW_CONF" "$CONF_DIR/$(basename "$MCOW_ENV")" "$MCOW_DIR/mailcow.conf"
 printf '#!/bin/bash\nu=$(umask); echo "umask=$u ziel=$MAILCOW_BACKUP_LOCATION"; [ "$u" = 0022 ] || { echo "Permission denied"; exit 1; }\nexit 0\n' > "$MCOW_DIR/helper-scripts/backup_and_restore.sh"; chmod +x "$MCOW_DIR/helper-scripts/backup_and_restore.sh"
 ( MCOW_VMAIL_BACKUP=0; mcow_load; mcow_backup_hook_text ) > "$T/hook2.sh"; : > "$MCOW_LOG"; HW=$(mktemp -d)
-r=$(bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER M=$(stat -c %a "$W/mailcow") W=$(stat -c %a "$W")"' _ "$HW" "$T/hook2.sh" 2>&1)
+# docker-Attrappe im PATH (der Hook läuft als eigene Shell): „docker ps“ meldet die Container als laufend, außer sie stehen in $T/mc-down; „docker rm“ wird mitgeschrieben
+HSTUB=$T/hstub; mkdir -p "$HSTUB"; : > "$T/mc-docker.calls"
+cat > "$HSTUB/docker" <<EOS
+#!/bin/bash
+echo "docker \$*" >> "$T/mc-docker.calls"
+if [ "\$1" = ps ]; then for a in "\$@"; do case "\$a" in name=*) n=\${a#name=}; grep -qx "\$n" "$T/mc-down" 2>/dev/null || echo "id-\$n" ;; esac; done; fi
+exit 0
+EOS
+chmod +x "$HSTUB/docker"; : > "$T/mc-down"
+r=$(PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER M=$(stat -c %a "$W/mailcow") W=$(stat -c %a "$W")"' _ "$HW" "$T/hook2.sh" 2>&1)
 [[ "$r" == *"F=0 M=755 W=700"* ]] && hasf "$MCOW_LOG" 'Rückgabe 0' && hasf "$MCOW_LOG" 'umask=0022' && [ -f "$HW/mailcow-einstellungen.tar.gz" ] && [ ! -e "$HW/.mailcow.log" ]; t $(( $? == 0 )) "Backup-Hook unter umask 077: Mailcow mit umask 022, Arbeitsordner bleibt 0700, Protokoll + Einstellungen da ($r)"
 printf '#!/bin/bash\necho "Fehler: Container fehlt"; exit 3\n' > "$MCOW_DIR/helper-scripts/backup_and_restore.sh"; : > "$MCOW_LOG"; rm -rf "$HW"; HW=$(mktemp -d)
-r=$(bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook2.sh" 2>&1)
+r=$(PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook2.sh" 2>&1)
 [[ "$r" == *"F=1"* ]] && [[ "$r" == *"Protokoll:"* ]] && hasf "$MCOW_LOG" 'Rückgabe 3' && hasf "$MCOW_LOG" 'Container fehlt' && [ ! -f "$HW/mailcow-einstellungen.tar.gz" ]; t $(( $? == 0 )) "Backup-Hook: Fehler von Mailcow → gemeldet, Grund im Protokoll, Backup läuft weiter"
+rm -rf "$HW"
+# Backup-Hook (Vorfall 21.12.2026): Mailcow läuft nicht → Hook startet Mailcows Script gar nicht (es würde hängen), meldet klar + ..._BACKUP_FEHLER=1
+printf '#!/bin/bash\ntouch "%s/mc-script-lief"\nexit 0\n' "$T" > "$MCOW_DIR/helper-scripts/backup_and_restore.sh"; rm -f "$T/mc-script-lief"; echo dovecot-mailcow > "$T/mc-down"
+: > "$MCOW_LOG"; HW=$(mktemp -d)
+r=$(PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook2.sh" 2>&1)
+[[ "$r" == *"F=1"* ]] && [[ "$r" == *"Mailcow-Backup übersprungen: Container laufen nicht (dovecot-mailcow)"* ]] && [ ! -e "$T/mc-script-lief" ] && [ ! -f "$HW/mailcow-einstellungen.tar.gz" ] && hasf "$MCOW_LOG" 'übersprungen'; t $(( $? == 0 )) "Backup-Hook: Mailcow-Container laufen nicht → übersprungen mit klarer Meldung, ..._BACKUP_FEHLER=1, Mailcows Script nicht gestartet ($r)"
+: > "$T/mc-down"; rm -rf "$HW"; HW=$(mktemp -d)
+r=$(PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook2.sh" 2>&1)
+[[ "$r" == *"F=0"* ]] && [ -e "$T/mc-script-lief" ]; t $(( $? == 0 )) "Backup-Hook: Container laufen → Script läuft, kein Fehler ($r)"
+# Hängt Mailcows Script (Kind-Prozess wie der „docker run“-Client), greift die Zeitgrenze: Gruppe beendet, Container entfernt, Fehler gemeldet
+printf '#!/bin/bash\nsleep 61 &\nwait\n' > "$MCOW_DIR/helper-scripts/backup_and_restore.sh"; : > "$T/mc-docker.calls"; : > "$MCOW_LOG"; rm -rf "$HW"; HW=$(mktemp -d)
+t0=$SECONDS; r=$(MCOW_BACKUP_TIMEOUT=2 PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook2.sh" 2>&1); dt=$((SECONDS - t0))
+[[ "$r" == *"F=1"* ]] && [ "$dt" -lt 20 ] && grep -qx 'docker rm -f mailcow-backup' "$T/mc-docker.calls" && hasf "$MCOW_LOG" 'Rückgabe 124' && hasf "$MCOW_LOG" 'Zeitgrenze' && [ ! -f "$HW/mailcow-einstellungen.tar.gz" ]; t $(( $? == 0 )) "Backup-Hook: hängendes Mailcow-Script → nach MCOW_BACKUP_TIMEOUT beendet (${dt}s), docker rm -f mailcow-backup, Fehler gemeldet ($r)"
+! pgrep -f 'sleep 61' >/dev/null 2>&1; t $(( $? == 0 )) "Backup-Hook: nach der Zeitgrenze läuft kein Kind-Prozess des Scripts mehr"
 rm -rf "$HW"
 grep -q '^ExecStart=/usr/bin/docker compose up -d --remove-orphans$' <<<"$( mcow_load; mcow_unit_text )"; t $(( $? == 0 )) "systemd-Einheit startet Docker Compose"
 # Ausgabe erst ganz lesen: „… | grep -q“ mit pipefail wackelt (SIGPIPE → 141)

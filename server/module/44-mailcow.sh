@@ -618,16 +618,35 @@ if [ -f $MCOW_CONF ] && [ -x $MCOW_DIR/helper-scripts/backup_and_restore.sh ]; t
     mkdir -p "\$W/mailcow"
     WAS="crypt redis rspamd postfix mysql"
     if grep -q "^MCOW_VMAIL_BACKUP='1'" $MCOW_CONF; then WAS="\$WAS vmail"; fi
-    # umask 022 nur für Mailcows Script: ghostnode-backup läuft mit umask 077, dann können Mailcows Sicherungs-Container (eigene Benutzer)
-    # nicht in den Ordner schreiben (12.12.2026). \$W selbst bleibt root-only (0700) – nach außen wird nichts lesbar. Meldungen ins Protokoll.
-    chmod 0755 "\$W/mailcow"
-    MC_RC=0
-    ( umask 022; MAILCOW_BACKUP_LOCATION="\$W/mailcow" THREADS=2 $MCOW_DIR/helper-scripts/backup_and_restore.sh backup \$WAS ) > "\$W/.mailcow.log" 2>&1 || MC_RC=\$?
-    { echo "== \$(date '+%F %T') Backup (\$WAS): Rückgabe \$MC_RC"; tail -n 40 "\$W/.mailcow.log"; } >> $MCOW_LOG 2>/dev/null || true
-    rm -f "\$W/.mailcow.log"
+    # Vorfall 21.12.2026: Mailcows Script startet einen Container (mailcow-backup) und wartet auf dessen „docker run“. Lief Mailcow nicht, oder
+    # starb der Container, hing der Client >36 Minuten und hielt die globale Sperre (/run/ghostnode.lock). Darum (1) nur starten, wenn die
+    # Mailcow-Container laufen, (2) harte Zeitgrenze MCOW_BACKUP_TIMEOUT (Sekunden, Vorgabe 1800) – danach Container und Client beenden. Fehler → ..._BACKUP_FEHLER=1.
+    MC_TIMEOUT=\${MCOW_BACKUP_TIMEOUT:-1800}; [[ "\$MC_TIMEOUT" =~ ^[1-9][0-9]{0,5}\$ ]] || MC_TIMEOUT=1800
+    MC_RC=0; MC_FEHLT=
+    for MC_C in mysql-mailcow redis-mailcow rspamd-mailcow postfix-mailcow dovecot-mailcow; do
+        [ -n "\$(docker ps -q --filter "name=\${MC_C}" --filter status=running 2>/dev/null || true)" ] || MC_FEHLT="\${MC_FEHLT:+\$MC_FEHLT }\$MC_C"
+    done
+    if [ -n "\$MC_FEHLT" ]; then
+        MC_RC=125
+        echo "Mailcow-Backup übersprungen: Container laufen nicht (\$MC_FEHLT) – sonst würde Mailcows Sicherung hängen (ghostnode mailcow status)" >&2
+        echo "== \$(date '+%F %T') Backup übersprungen: Container laufen nicht: \$MC_FEHLT" >> $MCOW_LOG 2>/dev/null || true
+    else
+        # umask 022 nur für Mailcows Script: ghostnode-backup läuft mit umask 077, dann können Mailcows Sicherungs-Container (eigene Benutzer)
+        # nicht in den Ordner schreiben (12.12.2026). \$W selbst bleibt root-only (0700) – nach außen wird nichts lesbar. Meldungen ins Protokoll.
+        chmod 0755 "\$W/mailcow"
+        ( umask 022; MAILCOW_BACKUP_LOCATION="\$W/mailcow" THREADS=2 timeout -k 30 "\$MC_TIMEOUT" $MCOW_DIR/helper-scripts/backup_and_restore.sh backup \$WAS ) > "\$W/.mailcow.log" 2>&1 || MC_RC=\$?
+        if [ "\$MC_RC" != 0 ]; then
+            # Reste beseitigen: toter Container und hängender Client würden sonst die Sperre halten (Name fest in Mailcows Script)
+            docker rm -f mailcow-backup >/dev/null 2>&1 || true
+            case "\$MC_RC" in 124|137) pkill -KILL -f 'docker run .*--name mailcow-backup' >/dev/null 2>&1 || true
+                echo "Mailcow-Backup nach \${MC_TIMEOUT}s abgebrochen (Zeitgrenze MCOW_BACKUP_TIMEOUT)" >> "\$W/.mailcow.log" ;; esac
+        fi
+        { echo "== \$(date '+%F %T') Backup (\$WAS): Rückgabe \$MC_RC"; tail -n 40 "\$W/.mailcow.log"; } >> $MCOW_LOG 2>/dev/null || true
+        rm -f "\$W/.mailcow.log"
+    fi
     { [ "\$MC_RC" = 0 ] \\
       && tar -czf "\$W/mailcow-einstellungen.tar.gz" -C $CONF_DIR $(basename "$MCOW_CONF") $(basename "$MCOW_ENV") -C $MCOW_DIR mailcow.conf; } \\
-        || { echo "Mailcow-Backup fehlgeschlagen (laufen die Container? ghostnode mailcow status; Protokoll: $MCOW_LOG)" >&2; MAILCOW_BACKUP_FEHLER=1; }
+        || { echo "Mailcow-Backup fehlgeschlagen (Rückgabe \$MC_RC; laufen die Container? ghostnode mailcow status; Protokoll: $MCOW_LOG)" >&2; MAILCOW_BACKUP_FEHLER=1; }
 fi
 EOF
 }

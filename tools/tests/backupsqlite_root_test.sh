@@ -38,6 +38,9 @@ EOF
 printf '#!/bin/sh\necho "chown $*" >> "%s/calls.log"\nexit 0\n' "$T" > "$STUB/chown"
 printf '#!/bin/sh\necho "mysqldump $*" >> "%s/calls.log"\necho "-- Dump"\n' "$T" > "$STUB/mysqldump"
 printf '#!/bin/sh\necho "mysql $*" >> "%s/calls.log"\ncat >/dev/null\nexit 0\n' "$T" > "$STUB/mysql"
+# df: mit MOCK_DF_KB=N meldet es N KB frei (sonst das echte df) – Platzprüfung des Backups
+REALDF=$(command -v df)
+printf '#!/bin/sh\nif [ -n "${MOCK_DF_KB:-}" ]; then echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "/dev/x 99999999 1 $MOCK_DF_KB 1%% /"; exit 0; fi\nexec "%s" "$@"\n' "$REALDF" > "$STUB/df"
 chmod 0755 "$STUB"/*
 CLOUD_UPLOADER=$T/up-mock; printf '#!/bin/sh\necho "$@" > "%s/up.args"\n' "$T" > "$CLOUD_UPLOADER"; chmod 0700 "$CLOUD_UPLOADER"
 eval "$(root_func cloud_backup_hook)"; HOOK=$(cloud_backup_hook)
@@ -55,14 +58,14 @@ mkbackup() {   # mkbackup R WANT_WEB DB_ENGINE → $R/backup.sh (Platzhalter wie
 }
 newroot() {   # Wegwerf-„Server“ mit Webseite (tools/db.php kennt export-sqlite), Einstellungen, Backup-Ordner
     local R; R=$(mktemp -d "$T/r.XXXX")
-    mkdir -p "$R/etc/ghostnode/backup.d" "$R/www site/data" "$R/www site/tools" "$R/bk" "$R/tmp"; chmod 0750 "$R/etc/ghostnode" "$R/etc/ghostnode/backup.d"
+    mkdir -p "$R/etc/ghostnode/backup.d" "$R/www site/data" "$R/www site/tools" "$R/bk" "$R/tmp"; chmod 0700 "$R/bk"; chmod 0750 "$R/etc/ghostnode" "$R/etc/ghostnode/backup.d"
     printf "<?php\n        case 'export-sqlite':\n" > "$R/www site/tools/db.php"; echo x > "$R/www site/data/x"
     mkdir -p "$R/www site/data/cache/movie"; echo c > "$R/www site/data/cache/movie/bild"
     echo "$R"
 }
 runbk() {   # runbk R [MOCK_PHP] → Rückgabe; Ausgabe in $R/out, Aufrufe in $T/calls.log
     rm -f "$T/up.args"; : > "$T/calls.log"
-    ( cd "$1" && env -i PATH="$STUB:$PATH" TMPDIR="$1/tmp" MOCK_PHP="${2:-ok}" bash "$1/backup.sh" ) > "$1/out" 2>&1; echo $?
+    ( cd "$1" && env -i PATH="$STUB:$PATH" TMPDIR="$1/tmp" MOCK_PHP="${2:-ok}" MOCK_DF_KB="${MOCK_DF_KB:-}" bash "$1/backup.sh" ) > "$1/out" 2>&1; echo $?
 }
 arch() { ls "$1"/bk/ghostnode-*.tar 2>/dev/null | head -n 1; }
 
@@ -87,9 +90,9 @@ t $(( $? == 0 )) "Export ok: datenbank-sqlite/webseite/ im Archiv"
 [ -n "$A" ] && ! tar -tf "$A" | grep -q 'tar.err'; t $(( $? == 0 )) "Export ok: kein tar-Fehlerprotokoll im Archiv"
 grep -q '^SQLite-Kopie der Webseite: ok (Fertig: 7 SQLite-Dateien' "$R/out"; t $(( $? == 0 )) "Export ok: gemeldet mit Zusammenfassung"
 [ "$(cat "$T/up.args" 2>/dev/null)" = "--auto 0" ]; t $(( $? == 0 )) "Export ok: Cloud-Kopie mit Code 0"
-grep -qx "runuser -u gnweb -- php $R/www site/tools/db.php export-sqlite $R/tmp/tmp\.[A-Za-z0-9]*/webseite" "$T/calls.log"
+grep -qx "runuser -u gnweb -- php $R/www site/tools/db.php export-sqlite $R/bk-arbeit/\.arbeit\.[A-Za-z0-9]*/webseite" "$T/calls.log"
 t $(( $? == 0 )) "Export: als Web-Benutzer (runuser -u gnweb), genau tools/db.php export-sqlite NEUER-ORDNER $(grep runuser "$T/calls.log" | head -c 300)"
-grep -qx "chown gnweb $R/tmp/tmp\.[A-Za-z0-9]*" "$T/calls.log"; t $(( $? == 0 )) "Export: nur der eigene Arbeitsordner gehört dem Web-Benutzer"
+grep -qx "chown gnweb $R/bk-arbeit/\.arbeit\.[A-Za-z0-9]*" "$T/calls.log"; t $(( $? == 0 )) "Export: nur der eigene Arbeitsordner gehört dem Web-Benutzer"
 ! grep -iE 'pass|secret|--pass|-p[^h]' "$T/calls.log" | grep -q .; t $(( $? == 0 )) "Export: kein Passwort auf der Kommandozeile"
 [ -z "$(ls -A "$R/tmp")" ]; t $(( $? == 0 )) "Export: Arbeitsordner aufgeräumt ($(ls -A "$R/tmp" | tr '\n' ' '))"
 ! grep -q '^mysql ' "$T/calls.log"; t $(( $? == 0 )) "kein mysql-Aufruf (Spiegel weg)"
@@ -181,6 +184,7 @@ for want in 1 2; do
         grep -q 'Hinweis: webseite-data – Dateien haben sich beim Sichern geändert (Archiv gespeichert): tar: data/x: file shrank' "$R/out" && [ -n "$(arch "$R")" ]; t $(( $? == 0 )) "tar-Rückgabe 1: Hinweis nennt die Datei, Archiv da"
     else
         t $(( rc == 2 )) "tar-Rückgabe 2: Backup bricht ab (Code 2, ist $rc)"
+        [ -z "$(find "$R/bk" "$R/bk-arbeit" -mindepth 1 2>/dev/null)" ] && [ -z "$(ls -A "$R/tmp")" ]; t $(( $? == 0 )) "tar-Rückgabe 2: Arbeitsordner trotz Abbruch aufgeräumt"
         grep -q 'file shrank' "$R/out"; t $(( $? == 0 )) "tar-Rückgabe 2: tar-Meldung ausgegeben"
     fi
 done
@@ -195,6 +199,62 @@ t $(( rc == 4 )) "Hook mit Fehler: Code 4 (ist $rc)"
 [ -n "$A" ] && tar -tf "$A" | grep -qx './teil-ok.txt' && grep -q 'unvollständig – Teil-Backup fehlgeschlagen: TST_BACKUP_FEHLER' "$R/out"; t $(( $? == 0 )) "Hook mit Fehler: Archiv gespeichert, Fehler mit Namen gemeldet"
 [ "$(cat "$T/up.args" 2>/dev/null)" = "--auto 4" ]; t $(( $? == 0 )) "Hook mit Fehler: Cloud-Kopie bekommt Code 4"
 printf 'TST_BACKUP_FEHLER=0\n' > "$R/etc/ghostnode/backup.d/b-kaputt.sh"; rc=$(runbk "$R"); t $(( rc == 0 )) "Variable = 0 gilt nicht als Fehler (ist $rc)"
+
+# ======================================================================== 🧹 Arbeitsordner auf Platte (nicht /tmp), trap-Aufräumen, Platzprüfung, alte Reste (Vorfall 21.12.2026)
+# 1) Arbeitsordner W liegt unter $D (.arbeit.*, 0700), nicht in $TMPDIR/„/tmp“; nach Erfolg alles weg
+R=$(newroot); mkbackup "$R" 1 sqlite
+printf 'echo "$W" > "%s/wpfad"; stat -c %%a "$W" > "%s/wmodus"\n' "$R" "$R" > "$R/etc/ghostnode/backup.d/a-w.sh"; chmod 0640 "$R/etc/ghostnode/backup.d/a-w.sh"
+rc=$(runbk "$R"); t $(( rc == 0 )) "Arbeitsordner: Lauf ok (ist $rc)"
+case "$(cat "$R/wpfad" 2>/dev/null)" in "$R"/bk/.arbeit.??????) t 1 ;; *) t 0 "Arbeitsordner: W unter \$D/.arbeit.XXXXXX (ist $(cat "$R/wpfad" 2>/dev/null))" ;; esac
+[ "$(cat "$R/wmodus" 2>/dev/null)" = 700 ]; t $(( $? == 0 )) "Arbeitsordner: W nur für root (0700, ist $(cat "$R/wmodus" 2>/dev/null))"
+[ -z "$(ls -A "$R/tmp")" ]; t $(( $? == 0 )) "Arbeitsordner: nichts in TMPDIR/tmp"
+[ -z "$(find "$R/bk" "$R/bk-arbeit" -mindepth 1 -name '.arbeit.*')" ]; t $(( $? == 0 )) "Arbeitsordner: nach Erfolg alles aufgeräumt"
+[ "$(stat -c %a "$R/bk-arbeit")" = 711 ] && [ "$(stat -c %a "$R/bk")" = 700 ]; t $(( $? == 0 )) "Arbeitsordner: Übergabe-Ordner 0711, \$D bleibt 0700 (ist $(stat -c %a "$R/bk-arbeit") / $(stat -c %a "$R/bk"))"
+# 2) Abbruch mitten im Lauf (Hook beendet das Programm mit Code 7 / bekommt TERM) → W und S weg, halbes Archiv weg, Code bleibt
+for mode in exit7 term; do
+    R=$(newroot); mkbackup "$R" 1 sqlite
+    if [ "$mode" = exit7 ]; then printf 'echo teil > "$W/teil"; mkdir -p "$S"; exit 7\n' > "$R/etc/ghostnode/backup.d/a-stop.sh"; want=7
+    else printf 'echo teil > "$W/teil"; kill -TERM $$; sleep 5\n' > "$R/etc/ghostnode/backup.d/a-stop.sh"; want=143; fi
+    chmod 0640 "$R/etc/ghostnode/backup.d/a-stop.sh"
+    rc=$(runbk "$R"); t $(( rc == want )) "Abbruch $mode: Rückgabecode bleibt $want (ist $rc)"
+    [ -z "$(find "$R/bk" "$R/bk-arbeit" -mindepth 1 2>/dev/null)" ]; t $(( $? == 0 )) "Abbruch $mode: Arbeitsordner und halbe Archive weg ($(ls -A "$R/bk" "$R/bk-arbeit" 2>/dev/null | tr '\n' ' '))"
+done
+# Abbruch beim Schreiben des Archivs (tar-Attrappe scheitert nur für das Archiv in $D) → kein halbes Archiv, alles aufgeräumt
+R=$(newroot); mkbackup "$R" 1 sqlite; mkdir -p "$R/tarstub"; RT=$(command -v tar)
+printf '#!/bin/bash\ncase " $* " in *" -cf %s/bk/ghostnode-"*) for a; do case $a in */bk/ghostnode-*) echo halb > "$a" ;; esac; done; exit 2 ;; esac\nexec "%s" "$@"\n' "$R" "$RT" > "$R/tarstub/tar"; chmod 0755 "$R/tarstub/tar"
+rm -f "$T/up.args"; : > "$T/calls.log"
+rc=$( ( cd "$R" && env -i PATH="$R/tarstub:$STUB:$PATH" TMPDIR="$R/tmp" MOCK_PHP=ok bash "$R/backup.sh" ) > "$R/out" 2>&1; echo $? )
+t $(( rc == 2 )) "tar scheitert beim Archiv: Code 2 (ist $rc)"
+[ -z "$(find "$R/bk" "$R/bk-arbeit" -mindepth 1 2>/dev/null)" ] && [ ! -e "$T/up.args" ]; t $(( $? == 0 )) "tar scheitert beim Archiv: nichts übrig, keine Cloud-Kopie ($(ls -A "$R/bk" | tr '\n' ' '))"
+# 3) Platzprüfung: nötig = max(2 × letztes Archiv, 2 GB)
+R=$(newroot); mkbackup "$R" 1 sqlite
+rc=$(MOCK_DF_KB=1000000 runbk "$R")   # ~1 GB frei, nötig 2 GB
+t $(( rc == 5 )) "Platz: zu wenig frei (1 GB) → Code 5 (ist $rc)"
+grep -q '^FEHLER: Zu wenig freier Platz für das Backup' "$R/out" && grep -q 'frei 976 MB, nötig mindestens 2048 MB' "$R/out"; t $(( $? == 0 )) "Platz: klare deutsche Meldung mit Zahlen ($(head -c 200 "$R/out"))"
+[ ! -s "$T/calls.log" ] && [ -z "$(ls -A "$R/bk")" ] && [ -z "$(ls -A "$R/bk-arbeit" 2>/dev/null)" ] && [ ! -e "$T/up.args" ]; t $(( $? == 0 )) "Platz: nichts gestartet (kein Dump, kein Export, kein Archiv, keine Cloud-Kopie)"
+rc=$(MOCK_DF_KB=2200000 runbk "$R"); t $(( rc == 0 )) "Platz: 2,1 GB frei ohne früheres Archiv reicht (ist $rc)"
+truncate -s 3G "$R/bk/ghostnode-alt.tar"; touch -d '1 hour ago' "$R/bk/ghostnode-alt.tar"   # letztes Archiv 3 GB → nötig 6 GB (das neue Archiv ist jünger; Datei entfernen)
+rm -f "$R"/bk/ghostnode-20*; rc=$(MOCK_DF_KB=5000000 runbk "$R"); t $(( rc == 5 )) "Platz: letztes Archiv 3 GB → 4,8 GB frei reichen nicht (Code 5, ist $rc)"
+grep -q 'nötig mindestens 6144 MB' "$R/out"; t $(( $? == 0 )) "Platz: 2 × letztes Archiv in der Meldung ($(head -c 160 "$R/out"))"
+rc=$(MOCK_DF_KB=7000000 runbk "$R"); t $(( rc == 0 )) "Platz: 6,7 GB frei reichen für 2 × 3 GB (ist $rc)"
+# 4) alte Reste: nur .arbeit.* älter als 1 Tag in $D und $D-arbeit; alte tmp.*-Ordner nur mit Backup-Teilen (und nur root-eigene)
+R=$(newroot); mkbackup "$R" 1 sqlite; mkdir -p "$R/bk-arbeit"
+mkdir -p "$R/bk/.arbeit.alt" "$R/bk/.arbeit.neu" "$R/bk/anderes.alt" "$R/bk-arbeit/.arbeit.alt2"
+echo x > "$R/bk/.arbeit.alt/teil"; echo x > "$R/bk/anderes.alt/wichtig"
+touch -d '3 days ago' "$R/bk/.arbeit.alt" "$R/bk/anderes.alt" "$R/bk-arbeit/.arbeit.alt2"
+mkdir -p "$R/tmp/tmp.altA" "$R/tmp/tmp.altB" "$R/tmp/tmp.altC" "$R/tmp/fremd" "$R/tmp/ziel"; echo x > "$R/tmp/tmp.altA/datenbank.sql.gz"; echo x > "$R/tmp/tmp.altB/notizen.txt"
+echo x > "$R/tmp/tmp.altC/einstellungen.tar.gz"; echo x > "$R/tmp/fremd/webseite-data.tar.gz"; echo x > "$R/tmp/ziel/webseite-data.tar.gz"; : > "$R/tmp/tmp.altD"
+ln -s "$R/tmp/ziel" "$R/tmp/tmp.altE"
+touch -d '3 days ago' "$R/tmp/tmp.altA" "$R/tmp/tmp.altB" "$R/tmp/fremd" "$R/tmp/ziel" "$R/tmp/tmp.altD"; touch -h -d '3 days ago' "$R/tmp/tmp.altE"
+rc=$(runbk "$R"); t $(( rc == 0 )) "Reste: Lauf ok (ist $rc)"
+[ ! -e "$R/bk/.arbeit.alt" ] && [ ! -e "$R/bk-arbeit/.arbeit.alt2" ]; t $(( $? == 0 )) "Reste: alte .arbeit.* (älter als 1 Tag) in \$D und \$D-arbeit entfernt"
+[ -d "$R/bk/.arbeit.neu" ]; t $(( $? == 0 )) "Reste: junges .arbeit.* bleibt (kann ein laufendes Backup sein)"
+[ -e "$R/bk/anderes.alt/wichtig" ]; t $(( $? == 0 )) "Reste: andere alte Ordner in \$D bleiben"
+if [ "$(id -u)" = 0 ]; then
+    [ ! -e "$R/tmp/tmp.altA" ]; t $(( $? == 0 )) "Reste: alter root-Ordner tmp.* mit Backup-Teil entfernt"
+else t 1; echo "  (Hinweis: nicht als root – tmp.*-Entfernung nicht prüfbar)"; fi
+[ -d "$R/tmp/tmp.altB" ] && [ -d "$R/tmp/tmp.altC" ] && [ -d "$R/tmp/fremd" ] && [ -f "$R/tmp/tmp.altD" ]; t $(( $? == 0 )) "Reste: tmp.* ohne Backup-Teile, junge, anders benannte und Dateien bleiben"
+[ -L "$R/tmp/tmp.altE" ] && [ -f "$R/tmp/ziel/webseite-data.tar.gz" ]; t $(( $? == 0 )) "Reste: Verknüpfung auf einen Ordner wird nie angefasst"
 
 echo "backupsqlite_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
