@@ -4,7 +4,8 @@
 set -euo pipefail
 umask 077
 # Rückgabecodes (Übersicht, Einzelheiten am Ende): 0 = ok · 3 = gespeichert, nur die SQLite-Kopie der Webseite fehlt · 4 = gespeichert, aber unvollständig (unsichere Datei / Hook-Fehler)
-# · 5 = NICHT gestartet: zu wenig freier Platz auf dem Backup-Datenträger (mindestens max(2 × letztes Archiv, 2 GB); nichts verändert) · sonst = Abbruch (z. B. tar ab 2)
+# · 5 = NICHT gestartet: zu wenig freier Platz auf dem Backup-Datenträger (mindestens max(2 × letztes Archiv, 2 GB); nichts verändert) · 75 = läuft schon (eigene Sperre, nichts getan)
+# · 2 = Archiv nicht geschrieben (Platte voll?), kein neues Backup · sonst = Abbruch (z. B. tar ab 2)
 # S2: Dateien, die dieses Programm als root lädt (backup.d-Hooks) oder als Einstellung nimmt (age-Empfänger, backup.conf), nur
 # verwenden, wenn sie, ihr Ordner, das Link-Ziel und dessen Ordner root gehören und weder Gruppe noch Andere sie ändern können – gleiche
 # Regel wie conf_source_ok in ghostnode-root.sh (dieses Programm ist eigenständig installiert und lädt den Einstieg nicht). Sonst: laut
@@ -29,19 +30,30 @@ gn_vertraut() {   # gn_vertraut DATEI ZWECK → 0 = darf verwendet werden; sonst
 # gefüllt, danach scheiterten mysqldump/gzip/MariaDB. W = Teile des Archivs (root, 0700) in $D/.arbeit.*; S = Übergabeordner für den Web-Benutzer
 # (SQLite-Export) in ${D}-arbeit/.arbeit.* (Ordner 0711: der Web-Benutzer darf hindurch, aber nichts auflisten; $D selbst bleibt 0700).
 # Der trap räumt beides bei Ende, Fehler, INT und TERM weg – ohne den Rückgabecode zu ändern; Reste älter als 1 Tag räumt der nächste Lauf.
+# Gelöscht wird im trap nur, was genau nach $D/.arbeit.* bzw. $DW/.arbeit.* aussieht (nie ein leerer oder fremder Pfad).
 D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=; S=; GN_TEILE=(); DW=${D}-arbeit
 gn_aufraeumen() {
-    [ -z "$W" ] || rm -rf -- "$W" 2>/dev/null || true
-    [ -z "$S" ] || rm -rf -- "$S" 2>/dev/null || true
-    [ "${#GN_TEILE[@]}" = 0 ] || rm -f -- "${GN_TEILE[@]}" 2>/dev/null || true   # halbes Archiv eines abgebrochenen Laufs
+    case "$W" in "$D"/.arbeit.?*) rm -rf -- "$W" 2>/dev/null || true ;; esac
+    case "$S" in "$DW"/.arbeit.?*) rm -rf -- "$S" 2>/dev/null || true ;; esac
+    local f; for f in ${GN_TEILE[@]+"${GN_TEILE[@]}"}; do   # halbes Archiv dieses Laufs (nur ghostnode-*.tmp in $D)
+        case "$f" in "$D"/ghostnode-?*.tmp) rm -f -- "$f" 2>/dev/null || true ;; esac
+    done
     return 0
 }
 trap gn_aufraeumen EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
 mkdir -p "$D"
+# eigene Sperre: nie zwei Backups gleichzeitig (Rückgabe 75 = läuft schon, nichts getan)
+exec 9>/run/ghostnode-backup.lock
+flock -w 7200 9 || { echo "Backup läuft schon (Sperre /run/ghostnode-backup.lock) – nichts getan." >&2; exit 75; }
 find "$D" "$DW" -maxdepth 1 -type d -name '.arbeit.*' -mtime +0 -exec rm -rf -- {} + 2>/dev/null || true
-# Reste der alten Fassung (mktemp -d in /tmp): nur root-eigene tmp.*-Ordner älter als 1 Tag, die Teile dieses Backups enthalten – sonst nichts
-find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'tmp.*' -uid 0 -mtime +0 2>/dev/null | while IFS= read -r x; do
-    if [ -e "$x/webseite-data.tar.gz" ] || [ -e "$x/datenbank.sql.gz" ] || [ -e "$x/einstellungen.tar.gz" ]; then rm -rf -- "$x"; fi
+find "$D" -maxdepth 1 -type f -name 'ghostnode-*.tmp' -mtime +0 -delete 2>/dev/null || true   # halbe Archive abgebrochener Läufe
+# Reste der alten Fassung (mktemp -d in /tmp): nur tmp.*-Ordner älter als 1 Tag – root-eigene mit Backup-Teilen, web-eigene mit halber SQLite-Kopie (webseite/) – sonst nichts
+{ find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'tmp.*' -uid 0 -mtime +0 2>/dev/null
+  if id -u "@APP_USER@" >/dev/null 2>&1; then find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'tmp.*' -user "@APP_USER@" -mtime +0 2>/dev/null; fi; } | while IFS= read -r x; do
+    if [ -L "$x" ]; then continue; fi
+    if [ "$(stat -c %u -- "$x" 2>/dev/null)" = 0 ]; then
+        if [ -e "$x/webseite-data.tar.gz" ] || [ -e "$x/datenbank.sql.gz" ] || [ -e "$x/einstellungen.tar.gz" ]; then rm -rf -- "$x"; fi
+    elif [ -d "$x/webseite" ] && [ ! -L "$x/webseite" ]; then rm -rf -- "$x"; fi
 done || true
 # Platz prüfen: mindestens max(2 × letztes Archiv, 2 GB) frei – sonst klar abbrechen, bevor etwas angelegt wird (nicht prüfbar → weiter)
 GN_BRAUCHT=2147483648
@@ -50,8 +62,9 @@ if [ -n "$GN_LETZT" ]; then
     GN_G=$(stat -c %s -- "$GN_LETZT" 2>/dev/null || echo 0); [[ "$GN_G" =~ ^[0-9]{1,15}$ ]] || GN_G=0
     [ $((GN_G * 2)) -le "$GN_BRAUCHT" ] || GN_BRAUCHT=$((GN_G * 2))
 fi
-GN_FREI=$(df -Pk "$D" 2>/dev/null | awk 'NR==2 {printf "%d", $4 * 1024}' || true)
-if [[ "$GN_FREI" =~ ^[0-9]+$ ]] && [ "$GN_FREI" -lt "$GN_BRAUCHT" ]; then
+GN_FREI=$(df -Pk "$D" 2>/dev/null | awk 'NR==2 {print $4}' || true)   # KiB als Text, gerechnet wird in bash (64 Bit)
+if [[ "$GN_FREI" =~ ^[0-9]{1,15}$ ]]; then GN_FREI=$((GN_FREI * 1024)); else GN_FREI=; fi
+if [ -n "$GN_FREI" ] && [ "$GN_FREI" -lt "$GN_BRAUCHT" ]; then
     echo "FEHLER: Zu wenig freier Platz für das Backup auf dem Datenträger von $D: frei $((GN_FREI / 1048576)) MB, nötig mindestens $((GN_BRAUCHT / 1048576)) MB (2 × letztes Archiv, mindestens 2 GB). Nichts gesichert, nichts verändert – Platz schaffen (alte Backups, Docker-Cache: docker builder prune -af) und neu starten." >&2
     exit 5
 fi
@@ -69,7 +82,7 @@ if [ "@WANT_WEB@" = 1 ]; then
          && [ -d "$S/webseite/db" ] && [ ! -L "$S/webseite" ] && mkdir "$W/datenbank-sqlite" && mv "$S/webseite" "$W/datenbank-sqlite/webseite"; then GN_SQ=0; fi
     if [ "$GN_SQ" = 0 ]; then echo "SQLite-Kopie der Webseite: ok ($(tail -n 1 "$GN_SQ_LOG" | cut -c1-200))"
     else echo "SQLite-Kopie der Webseiten-Datenbank fehlgeschlagen: $(tail -n 3 "$GN_SQ_LOG" 2>/dev/null | tr '\n' ' ' | cut -c1-400)" >&2; SPIEGEL_FEHLER=3; fi
-    rm -rf "$S" "$GN_SQ_LOG"
+    rm -rf "$S" "$GN_SQ_LOG"; S=
     # data/idcheck: Ausweis-Kopien (verschlüsselt, höchstens 7 Tage) kommen nie ins Backup
     # data/cache: nur Zwischenspeicher (Bilder-/Feed-/Release-Cache, wird neu geholt) – nicht sichern; ändert sich laufend („file changed as we read it“)
     # tar-Rückgabe 1 = eine Datei hat sich beim Lesen geändert (Archiv trotzdem vollständig lesbar) → nur Hinweis, kein Abbruch; ab 2 = echter Fehler
@@ -87,16 +100,20 @@ GN_HOOKFEHLER=; for v in $(compgen -v); do case "$v" in *_BACKUP_FEHLER) if [ -n
 # 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)
 tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode
 # 9.4: verschlüsselt an die öffentlichen age-Schlüssel in @BACKUP_RECIPIENTS@ (privater Schlüssel liegt nur offline bei der Besitzerin)
-GN_TEILE=("$D/ghostnode-$T.tar.age.tmp" "$D/ghostnode-$T.tar")   # fürs Aufräumen, falls das Schreiben abbricht
+GN_TMP=$(mktemp -p "$D" "ghostnode-$T.XXXXXX.tmp"); GN_TEILE=("$GN_TMP")   # eindeutiger Name; fürs Aufräumen, falls das Schreiben abbricht
 if [ -s "@BACKUP_RECIPIENTS@" ] && gn_vertraut "@BACKUP_RECIPIENTS@" "age-Empfänger – fremde Schlüssel könnten mitlesen, Backup bleibt lokal unverschlüsselt" && command -v age >/dev/null; then
-    tar -cf - -C "$W" . | age -R "@BACKUP_RECIPIENTS@" -o "$D/ghostnode-$T.tar.age.tmp" && mv -f "$D/ghostnode-$T.tar.age.tmp" "$D/ghostnode-$T.tar.age"
+    GN_ZIEL="$D/ghostnode-$T.tar.age"
+    # „if !“ statt „&&“-Kette: set -e greift dort nicht – bei voller Platte darf kein „erfolgreiches“ Backup ohne Archiv entstehen
+    if ! { tar -cf - -C "$W" . | age -R "@BACKUP_RECIPIENTS@" -o "$GN_TMP"; }; then echo "FEHLER: Archiv nicht verschlüsselt/geschrieben (Platte voll?) – kein neues Backup." >&2; exit 2; fi
 else
     echo "WARNUNG: Backup unverschlüsselt – öffentlichen age-Schlüssel in @BACKUP_RECIPIENTS@ eintragen (server/SECURITY.md)." >&2
-    tar -cf "$D/ghostnode-$T.tar" -C "$W" .
+    GN_ZIEL="$D/ghostnode-$T.tar"
+    if ! tar -cf "$GN_TMP" -C "$W" .; then echo "FEHLER: Archiv nicht geschrieben (Platte voll?) – kein neues Backup." >&2; exit 2; fi
 fi
+mv -f "$GN_TMP" "$GN_ZIEL"
 chmod 600 "$D"/ghostnode-* 2>/dev/null || true
 GN_TEILE=()
-rm -rf "$W"
+rm -rf "$W"; W=
 # Aufbewahrung aus @BACKUP_CONF@ („ghostnode backup einstellen“, 3–365 Tage, sonst 14) – BACKUP_KEEP_DAYS
 K=; if [ ! -e "@BACKUP_CONF@" ] || gn_vertraut "@BACKUP_CONF@" "Aufbewahrung – Vorgabe 14 Tage"; then K=$(sed -n "s/^BACKUP_KEEP_DAYS='\([0-9]*\)'$/\1/p" "@BACKUP_CONF@" 2>/dev/null | head -n 1 || true); fi
 [[ "$K" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$K" -ge 3 ] && [ "$K" -le 365 ] || K=14

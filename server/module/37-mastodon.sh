@@ -1655,6 +1655,7 @@ mstdn_gn_resources_ok() {   # freier RAM + Swap ≥ MSTDN_GN_MIN_MEM_MB, dazu ms
 }
 mstdn_gn_prune() {   # nach erfolgreichem Umbau und in der Nacht: Bau-Zwischenspeicher älter als MSTDN_GN_PRUNE_AGE + „dangling“-Abbilder (ohne Namen) entfernen – nie benannte Abbilder (laufender Stand, Rücknahme-Pins ghostnode/mastodon…:<version>-gn-<sha>); Fehler egal
     command -v docker >/dev/null 2>&1 || return 0
+    ( umask 077; : >> "$MSTDN_BUILD_LOG" ) 2>/dev/null || true   # neues Bau-Protokoll nur für root lesbar
     { echo "== $(date '+%F %T') Aufräumen: Bau-Zwischenspeicher älter als $MSTDN_GN_PRUNE_AGE, Abbilder ohne Namen"
       docker builder prune -f --filter "until=$MSTDN_GN_PRUNE_AGE" </dev/null 2>&1 | tail -n 2
       docker image prune -f </dev/null 2>&1 | tail -n 2; } >>"$MSTDN_BUILD_LOG" 2>&1 || true
@@ -2262,14 +2263,21 @@ mstdn_autoup_lock() {   # mstdn_autoup_lock -n | -w SEKUNDEN → 0 Sperre gehalt
 }
 mstdn_autoup_unlock() { { flock -u 204; exec 204>&-; } 2>/dev/null || true; }
 mstdn_autoup_busy() { [ -e "$MSTDN_AUTOUP_LOCK" ] || return 1; ! ( exec 205<"$MSTDN_AUTOUP_LOCK" && flock -n 205 ) 2>/dev/null; }
+mstdn_autoup_sig() {   # mstdn_autoup_sig CODE – Signal im Lauf: nur aufräumen, wenn WIR die Sperre halten (sonst gehört der Arbeitsordner einem anderen Lauf)
+    if [ "${MSTDN_AUTOUP_GOT:-0}" = 1 ]; then mstdn_up_cleanup; mstdn_autoup_unlock; fi
+    trap - TERM INT HUP; exit "$1"
+}
 mstdn_autoup_run() {   # mstdn_autoup_run auto|jetzt|probelauf → 0 (auch wenn nichts zu tun), 1 Fehler im Lauf
     local rc=0
-    # Strg+C/TERM mitten im Zusammenführen: Arbeitsordner (mastodon-merge.*, auf Platte unter MSTDN_UP_TMP) und Sperre nicht liegen lassen (Vorfall 21.12.2026)
-    trap 'mstdn_up_cleanup; mstdn_autoup_unlock; trap - TERM INT HUP; exit 143' TERM INT HUP
+    MSTDN_AUTOUP_GOT=0   # wird in mstdn_autoup_run_inner gesetzt, sobald die Sperre wirklich gehalten wird
+    # Strg+C/TERM/HUP mitten im Zusammenführen: Arbeitsordner (mastodon-merge.*, auf Platte unter MSTDN_UP_TMP) und Sperre nicht liegen lassen (Vorfall 21.12.2026)
+    trap 'mstdn_autoup_sig 130' INT; trap 'mstdn_autoup_sig 129' HUP; trap 'mstdn_autoup_sig 143' TERM
     mstdn_autoup_run_inner "$@" || rc=$?
     trap - TERM INT HUP
-    mstdn_up_cleanup   # auch nach Fehlern vor/in mstdn_up_prepare (nur die eigenen Arbeitsordner; leer = nichts)
-    if [ "${1:-auto}" = auto ] && mstdn_installed && mstdn_gn_on; then mstdn_gn_prune; fi   # nachts auch ohne Update (Reste fehlgeschlagener Bauten); die Sperre ist noch gehalten
+    if [ "$MSTDN_AUTOUP_GOT" = 1 ]; then   # nur mit eigener Sperre: nie den Arbeitsordner/das Aufräumen eines anderen, laufenden Updates anfassen
+        mstdn_up_cleanup   # auch nach Fehlern vor/in mstdn_up_prepare (nur die eigenen Arbeitsordner; leer = nichts)
+        if [ "${1:-auto}" = auto ] && mstdn_installed && mstdn_gn_on; then mstdn_gn_prune; fi   # nachts auch ohne Update (Reste fehlgeschlagener Bauten)
+    fi
     mstdn_autoup_unlock
     return $rc
 }
@@ -2280,6 +2288,7 @@ mstdn_autoup_run_inner() {
     if ! mstdn_gn_on; then [ "$mode" = auto ] || warn "Mastodon läuft mit den offiziellen Abbildern – automatische Updates gibt es nur mit dem GhostNode-Fork (ghostnode mastodon quelle ghostnode)."; return 0; fi
     if declare -F sp_move_running >/dev/null && sp_move_running; then mstdn_autoup_tick uebersprungen; return 0; fi
     mstdn_autoup_lock -n || { [ "$mode" = auto ] || warn "Ein automatisches Update (oder ghostnode update/mastodon …) läuft schon."; return 0; }
+    MSTDN_AUTOUP_GOT=1
     if [ "$mode" = auto ] && ! mstdn_autoup_enabled; then mstdn_autoup_tick pausiert; return 0; fi   # Schalter „Automatische Updates“ (Zentrale) / autoupdate aus: nichts wird übernommen
     MSTDN_AUTOUP_T1=''; MSTDN_AUTOUP_ACTED=0; MSTDN_AUTOUP_RC=0; MSTDN_AUTOUP_FORKRC=0; MSTDN_AUTOUP_FORKDONE=0; MSTDN_UP_TICK=''; MSTDN_UP_ACTED=0
     # Weg 1: neuer Stand des eigenen Forks (Zweig ghostnode, nur Fast-Forward) – ohne Signatur, ohne Passkey; Fehlschlag = nichts weiter in dieser Nacht

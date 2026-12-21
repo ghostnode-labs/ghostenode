@@ -377,10 +377,12 @@ HSTUB=$T/hstub; mkdir -p "$HSTUB"; : > "$T/mc-docker.calls"
 cat > "$HSTUB/docker" <<EOS
 #!/bin/bash
 echo "docker \$*" >> "$T/mc-docker.calls"
-if [ "\$1" = ps ]; then for a in "\$@"; do case "\$a" in name=*) n=\${a#name=}; grep -qx "\$n" "$T/mc-down" 2>/dev/null || echo "id-\$n" ;; esac; done; fi
+if [ "\$1" = ps ]; then for a in "\$@"; do case "\$a" in "name=^mailcow-backup\$") [ -e "$T/mc-leftover" ] && echo "id-rest" ;; name=*) n=\${a#name=}; grep -qx "\$n" "$T/mc-down" 2>/dev/null || echo "id-\$n" ;; esac; done; fi
 exit 0
 EOS
 chmod +x "$HSTUB/docker"; : > "$T/mc-down"
+# timeout-Wrapper: schreibt die Aufrufe mit, führt dann das echte timeout aus (Zeitgrenze und Wartezeit prüfbar)
+printf '#!/bin/bash\necho "timeout $*" >> "%s/mc-timeout.calls"\nexec %s "$@"\n' "$T" "$(command -v timeout)" > "$HSTUB/timeout"; chmod +x "$HSTUB/timeout"; : > "$T/mc-timeout.calls"
 r=$(PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER M=$(stat -c %a "$W/mailcow") W=$(stat -c %a "$W")"' _ "$HW" "$T/hook2.sh" 2>&1)
 [[ "$r" == *"F=0 M=755 W=700"* ]] && hasf "$MCOW_LOG" 'Rückgabe 0' && hasf "$MCOW_LOG" 'umask=0022' && [ -f "$HW/mailcow-einstellungen.tar.gz" ] && [ ! -e "$HW/.mailcow.log" ]; t $(( $? == 0 )) "Backup-Hook unter umask 077: Mailcow mit umask 022, Arbeitsordner bleibt 0700, Protokoll + Einstellungen da ($r)"
 printf '#!/bin/bash\necho "Fehler: Container fehlt"; exit 3\n' > "$MCOW_DIR/helper-scripts/backup_and_restore.sh"; : > "$MCOW_LOG"; rm -rf "$HW"; HW=$(mktemp -d)
@@ -395,11 +397,28 @@ r=$(PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BAC
 : > "$T/mc-down"; rm -rf "$HW"; HW=$(mktemp -d)
 r=$(PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook2.sh" 2>&1)
 [[ "$r" == *"F=0"* ]] && [ -e "$T/mc-script-lief" ]; t $(( $? == 0 )) "Backup-Hook: Container laufen → Script läuft, kein Fehler ($r)"
-# Hängt Mailcows Script (Kind-Prozess wie der „docker run“-Client), greift die Zeitgrenze: Gruppe beendet, Container entfernt, Fehler gemeldet
-printf '#!/bin/bash\nsleep 61 &\nwait\n' > "$MCOW_DIR/helper-scripts/backup_and_restore.sh"; : > "$T/mc-docker.calls"; : > "$MCOW_LOG"; rm -rf "$HW"; HW=$(mktemp -d)
-t0=$SECONDS; r=$(MCOW_BACKUP_TIMEOUT=2 PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook2.sh" 2>&1); dt=$((SECONDS - t0))
-[[ "$r" == *"F=1"* ]] && [ "$dt" -lt 20 ] && grep -qx 'docker rm -f mailcow-backup' "$T/mc-docker.calls" && hasf "$MCOW_LOG" 'Rückgabe 124' && hasf "$MCOW_LOG" 'Zeitgrenze' && [ ! -f "$HW/mailcow-einstellungen.tar.gz" ]; t $(( $? == 0 )) "Backup-Hook: hängendes Mailcow-Script → nach MCOW_BACKUP_TIMEOUT beendet (${dt}s), docker rm -f mailcow-backup, Fehler gemeldet ($r)"
-! pgrep -f 'sleep 61' >/dev/null 2>&1; t $(( $? == 0 )) "Backup-Hook: nach der Zeitgrenze läuft kein Kind-Prozess des Scripts mehr"
+# Hängt Mailcows Script (Kind-Prozess wie der „docker run“-Client, ignoriert TERM), greift die Zeitgrenze: eigene Prozessgruppe beendet, Container entfernt, Fehler gemeldet
+printf '#!/bin/bash\ntrap "" TERM\nsleep 62 &\nwhile :; do sleep 1; done\n' > "$MCOW_DIR/helper-scripts/backup_and_restore.sh"; : > "$T/mc-docker.calls"; : > "$T/mc-timeout.calls"; : > "$MCOW_LOG"; rm -rf "$HW"; HW=$(mktemp -d)
+sed 's/timeout -k 30 /timeout -k 2 /' "$T/hook2.sh" > "$T/hook3.sh"
+t0=$SECONDS; r=$(MCOW_BACKUP_TIMEOUT=2 PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook3.sh" 2>&1); dt=$((SECONDS - t0))
+[[ "$r" == *"F=1"* ]] && [ "$dt" -lt 20 ] && grep -qx 'docker rm -f mailcow-backup' "$T/mc-docker.calls" && grep -q '^timeout 60 docker rm -f mailcow-backup' "$T/mc-timeout.calls" && grep -qE 'Rückgabe (124|137)' "$MCOW_LOG" && [ ! -f "$HW/mailcow-einstellungen.tar.gz" ]; t $(( $? == 0 )) "Backup-Hook: hängendes Script (ignoriert TERM) → nach MCOW_BACKUP_TIMEOUT beendet (${dt}s), docker rm -f mailcow-backup, Fehler gemeldet ($r)"
+! pgrep -f 'sleep 62' >/dev/null 2>&1; t $(( $? == 0 )) "Backup-Hook: nach der Zeitgrenze läuft kein Kind-Prozess des Scripts mehr (Prozessgruppe beendet)"
+grep -q '^timeout 30 docker ps ' "$T/mc-timeout.calls"; t $(( $? == 0 )) "Backup-Hook: docker ps läuft unter timeout 30"
+# Rest-Container „mailcow-backup“ vorhanden → nichts starten, nichts entfernen
+printf '#!/bin/bash\ntouch "%s/mc-script-lief"\nexit 0\n' "$T" > "$MCOW_DIR/helper-scripts/backup_and_restore.sh"; rm -f "$T/mc-script-lief"; touch "$T/mc-leftover"; : > "$T/mc-docker.calls"; rm -rf "$HW"; HW=$(mktemp -d)
+r=$(PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook2.sh" 2>&1)
+[[ "$r" == *"F=1"* ]] && [[ "$r" == *"existiert schon"* ]] && [ ! -e "$T/mc-script-lief" ] && ! grep -q '^docker rm' "$T/mc-docker.calls"; t $(( $? == 0 )) "Backup-Hook: vorhandener Container mailcow-backup → übersprungen, nicht entfernt ($r)"
+rm -f "$T/mc-leftover"
+# Zeitgrenze: Umgebung vor mailcow.conf, sonst 1800 (ohne) bzw. 14400 (mit Postfächern)
+cp "$MCOW_CONF" "$T/mcconf.bak"
+tmo() { : > "$T/mc-timeout.calls"; rm -rf "$HW"; HW=$(mktemp -d); env "$@" PATH="$HSTUB:$PATH" bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"' _ "$HW" "$T/hook2.sh" >/dev/null 2>&1; sed -n 's/^timeout -k 30 \([0-9]*\) .*backup_and_restore.*/\1/p' "$T/mc-timeout.calls" | head -n 1; }
+printf "MCOW_VMAIL_BACKUP='0'\n" > "$MCOW_CONF"; is_t1=$(tmo A=1)
+printf "MCOW_VMAIL_BACKUP='1'\n" > "$MCOW_CONF"; is_t2=$(tmo A=1)
+printf "MCOW_VMAIL_BACKUP='1'\nMCOW_BACKUP_TIMEOUT='7200'\n" > "$MCOW_CONF"; is_t3=$(tmo A=1)
+is_t4=$(tmo MCOW_BACKUP_TIMEOUT=900)
+printf "MCOW_VMAIL_BACKUP='0'\nMCOW_BACKUP_TIMEOUT='abc'\n" > "$MCOW_CONF"; is_t5=$(tmo A=1)
+[ "$is_t1|$is_t2|$is_t3|$is_t4|$is_t5" = "1800|14400|7200|900|1800" ]; t $(( $? == 0 )) "Backup-Hook: Zeitgrenze ohne Postfächer 1800, mit 14400, aus mailcow.conf 7200, Umgebung gewinnt (900), ungültig → Vorgabe ($is_t1|$is_t2|$is_t3|$is_t4|$is_t5)"
+cp "$T/mcconf.bak" "$MCOW_CONF"
 rm -rf "$HW"
 grep -q '^ExecStart=/usr/bin/docker compose up -d --remove-orphans$' <<<"$( mcow_load; mcow_unit_text )"; t $(( $? == 0 )) "systemd-Einheit startet Docker Compose"
 # Ausgabe erst ganz lesen: „… | grep -q“ mit pipefail wackelt (SIGPIPE → 141)

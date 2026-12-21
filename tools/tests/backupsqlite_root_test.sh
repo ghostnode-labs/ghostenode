@@ -52,7 +52,7 @@ mkbackup() {   # mkbackup R WANT_WEB DB_ENGINE → $R/backup.sh (Platzhalter wie
                 "BACKUP_RECIPIENTS=$R/etc/ghostnode/backup-recipients.txt" "BACKUP_CONF=$R/etc/ghostnode/backup.conf" "WANT_WEB=$2" "CLOUD_BACKUP_HOOK=$HOOK"; do
         tpl=${tpl//"@${pair%%=*}@"/"${pair#*=}"}
     done
-    tpl=${tpl//"D=/var/backups/ghostnode"/"D=$R/bk"}; tpl=${tpl//"-C / etc/ghostnode"/"-C $R etc/ghostnode"}
+    tpl=${tpl//"D=/var/backups/ghostnode"/"D=$R/bk"}; tpl=${tpl//"/run/ghostnode-backup.lock"/"$R/backup.lock"}; tpl=${tpl//"-C / etc/ghostnode"/"-C $R etc/ghostnode"}
     tpl=${tpl//"/var/lib/mumble-server"/"$R/fehlt-mumble"}; tpl=${tpl//"/opt/ghostnode/discord-bot/data"/"$R/fehlt-bot"}
     printf '%s' "$tpl" > "$R/backup.sh"; chmod 0700 "$R/backup.sh"
 }
@@ -213,7 +213,7 @@ case "$(cat "$R/wpfad" 2>/dev/null)" in "$R"/bk/.arbeit.??????) t 1 ;; *) t 0 "A
 # 2) Abbruch mitten im Lauf (Hook beendet das Programm mit Code 7 / bekommt TERM) → W und S weg, halbes Archiv weg, Code bleibt
 for mode in exit7 term; do
     R=$(newroot); mkbackup "$R" 1 sqlite
-    if [ "$mode" = exit7 ]; then printf 'echo teil > "$W/teil"; mkdir -p "$S"; exit 7\n' > "$R/etc/ghostnode/backup.d/a-stop.sh"; want=7
+    if [ "$mode" = exit7 ]; then printf 'echo teil > "$W/teil"; exit 7\n' > "$R/etc/ghostnode/backup.d/a-stop.sh"; want=7
     else printf 'echo teil > "$W/teil"; kill -TERM $$; sleep 5\n' > "$R/etc/ghostnode/backup.d/a-stop.sh"; want=143; fi
     chmod 0640 "$R/etc/ghostnode/backup.d/a-stop.sh"
     rc=$(runbk "$R"); t $(( rc == want )) "Abbruch $mode: Rückgabecode bleibt $want (ist $rc)"
@@ -256,6 +256,50 @@ else t 1; echo "  (Hinweis: nicht als root – tmp.*-Entfernung nicht prüfbar)"
 [ -d "$R/tmp/tmp.altB" ] && [ -d "$R/tmp/tmp.altC" ] && [ -d "$R/tmp/fremd" ] && [ -f "$R/tmp/tmp.altD" ]; t $(( $? == 0 )) "Reste: tmp.* ohne Backup-Teile, junge, anders benannte und Dateien bleiben"
 [ -L "$R/tmp/tmp.altE" ] && [ -f "$R/tmp/ziel/webseite-data.tar.gz" ]; t $(( $? == 0 )) "Reste: Verknüpfung auf einen Ordner wird nie angefasst"
 
+# ======================================================================== Review-Nachbesserungen (Archiv schreiben, Sperre, halbe Dateien, Web-Reste)
+# P1) Schreiben des Archivs scheitert (Platte voll): kein „erfolgreiches“ Backup, nichts übrig, keine Cloud-Kopie – verschlüsselt und unverschlüsselt
+R=$(newroot); mkbackup "$R" 1 sqlite
+echo "age1testschluessel" > "$R/etc/ghostnode/backup-recipients.txt"; chmod 0600 "$R/etc/ghostnode/backup-recipients.txt"
+mkdir -p "$T/agestub"; printf '#!/bin/bash\nfor a; do case $a in *.tmp) echo halb > "$a" ;; esac; done\ncat > /dev/null\necho "age: write: No space left on device" >&2\nexit 1\n' > "$T/agestub/age"; chmod 0755 "$T/agestub/age"
+rm -f "$T/up.args"; : > "$T/calls.log"
+rc=$( ( cd "$R" && env -i PATH="$T/agestub:$STUB:$PATH" TMPDIR="$R/tmp" MOCK_PHP=ok bash "$R/backup.sh" ) > "$R/out" 2>&1; echo $? )
+t $(( rc == 2 )) "age scheitert (Platte voll): Rückgabe 2, kein stilles Backup (ist $rc)"
+grep -q '^FEHLER: Archiv nicht verschlüsselt/geschrieben' "$R/out" && [ -z "$(find "$R/bk" "$R/bk-arbeit" -mindepth 1 2>/dev/null)" ] && [ ! -e "$T/up.args" ]; t $(( $? == 0 )) "age scheitert: Meldung, keine .tmp-Datei, kein Archiv, keine Cloud-Kopie ($(ls -A "$R/bk" | tr '\n' ' '))"
+R=$(newroot); mkbackup "$R" 1 sqlite; mkdir -p "$R/tarstub"; RT=$(command -v tar)
+printf '#!/bin/bash\ncase " $* " in *" -cf %s/bk/ghostnode-"*) for a; do case $a in *.tmp) echo halb > "$a" ;; esac; done; exit 2 ;; esac\nexec "%s" "$@"\n' "$R" "$RT" > "$R/tarstub/tar"; chmod 0755 "$R/tarstub/tar"
+rm -f "$T/up.args"
+rc=$( ( cd "$R" && env -i PATH="$R/tarstub:$STUB:$PATH" TMPDIR="$R/tmp" MOCK_PHP=ok bash "$R/backup.sh" ) > "$R/out" 2>&1; echo $? )
+t $(( rc == 2 )) "tar scheitert (unverschlüsselt): Rückgabe 2 (ist $rc)"
+grep -q '^FEHLER: Archiv nicht geschrieben' "$R/out" && [ -z "$(find "$R/bk" -mindepth 1 2>/dev/null)" ] && [ ! -e "$T/up.args" ]; t $(( $? == 0 )) "tar scheitert: nichts übrig, keine Cloud-Kopie"
+# P7) der Aufräum-Trap löscht nur die eigene .tmp-Datei – nie ein gleichnamiges Archiv derselben Minute (Datum festgenagelt)
+R=$(newroot); mkbackup "$R" 1 sqlite; echo "age1testschluessel" > "$R/etc/ghostnode/backup-recipients.txt"; chmod 0600 "$R/etc/ghostnode/backup-recipients.txt"
+mkdir -p "$R/datestub"; printf '#!/bin/bash\ncase "$1" in +%%Y-%%m-%%d_%%H%%M) echo 2026-01-01_0000 ;; *) exec %s "$@" ;; esac\n' "$(command -v date)" > "$R/datestub/date"; chmod 0755 "$R/datestub/date"
+echo "klartext-altes-backup" > "$R/bk/ghostnode-2026-01-01_0000.tar"
+rc=$( ( cd "$R" && env -i PATH="$R/datestub:$T/agestub:$STUB:$PATH" TMPDIR="$R/tmp" MOCK_PHP=ok bash "$R/backup.sh" ) > "$R/out" 2>&1; echo $? )
+[ "$rc" = 2 ] && [ "$(cat "$R/bk/ghostnode-2026-01-01_0000.tar" 2>/dev/null)" = klartext-altes-backup ]; t $(( $? == 0 )) "Abbruch im age-Zweig: ein Archiv gleicher Minute (.tar) bleibt unberührt (rc $rc)"
+# P3) eigene Sperre: läuft schon ein Backup, wartet dieses (im Test 1 s) und endet mit 75 – ohne etwas anzufassen
+R=$(newroot); mkbackup "$R" 1 sqlite; sed -i 's/flock -w 7200 9/flock -w 1 9/' "$R/backup.sh"
+( exec 8>"$R/backup.lock"; flock 8; sleep 6 ) & HOLD=$!; sleep 1
+rc=$(runbk "$R"); wait "$HOLD" 2>/dev/null
+t $(( rc == 75 )) "zweites Backup bei gehaltener Sperre: Rückgabe 75 (ist $rc)"
+grep -q 'Backup läuft schon' "$R/out" && [ -z "$(find "$R/bk" "$R/bk-arbeit" -mindepth 1 2>/dev/null)" ] && [ ! -s "$T/calls.log" ] && [ ! -e "$T/up.args" ]; t $(( $? == 0 )) "… Meldung, nichts angelegt, nichts gestartet, keine Cloud-Kopie"
+rc=$(runbk "$R"); t $(( rc == 0 )) "danach (Sperre frei): Backup läuft (ist $rc)"
+# alte halbe Dateien: ghostnode-*.tmp älter als 1 Tag werden entfernt, junge und echte Archive nicht
+R=$(newroot); mkbackup "$R" 1 sqlite
+echo x > "$R/bk/ghostnode-alt.XXXX.tmp"; echo x > "$R/bk/ghostnode-neu.YYYY.tmp"; echo x > "$R/bk/ghostnode-2025-01-01_0000.tar.age"; touch -d '3 days ago' "$R/bk/ghostnode-alt.XXXX.tmp" "$R/bk/ghostnode-2025-01-01_0000.tar.age"
+rc=$(runbk "$R"); t $(( rc == 0 )) "alte .tmp: Lauf ok (ist $rc)"
+[ ! -e "$R/bk/ghostnode-alt.XXXX.tmp" ] && [ -e "$R/bk/ghostnode-neu.YYYY.tmp" ] && [ -e "$R/bk/ghostnode-2025-01-01_0000.tar.age" ]; t $(( $? == 0 )) "alte .tmp (> 1 Tag) entfernt, junge .tmp und Archive bleiben"
+# P9) Reste der alten Fassung, die der Web-Benutzer hinterließ (halbe SQLite-Kopie in tmp.*/webseite) – nur mit diesem Inhalt und Besitzer
+if [ "$(id -u)" = 0 ] && id nobody >/dev/null 2>&1; then
+    R=$(newroot); mkbackup "$R" 1 sqlite; sed -i 's/gnweb/nobody/g' "$R/backup.sh"
+    mkdir -p "$R/tmp/tmp.webA/webseite/db" "$R/tmp/tmp.webB/anderes" "$R/tmp/tmp.webC/webseite"; chown -R nobody "$R/tmp/tmp.webA" "$R/tmp/tmp.webB" "$R/tmp/tmp.webC"
+    mkdir -p "$R/tmp/tmp.rootD/webseite"; touch -d '3 days ago' "$R/tmp/tmp.webA" "$R/tmp/tmp.webB" "$R/tmp/tmp.rootD"
+    rc=$(runbk "$R"); t $(( rc == 0 )) "Web-Reste: Lauf ok (ist $rc)"
+    [ ! -e "$R/tmp/tmp.webA" ] && [ -d "$R/tmp/tmp.webB" ] && [ -d "$R/tmp/tmp.webC" ] && [ -d "$R/tmp/tmp.rootD" ]; t $(( $? == 0 )) "Web-Reste: alter web-eigener tmp.* mit webseite/ entfernt; ohne webseite/, junge und root-eigene ohne Backup-Teile bleiben"
+else t 1; t 1; echo "  (Hinweis: nicht als root oder Benutzer nobody fehlt – Web-Reste nicht prüfbar)"; fi
+# P12) riesiger freier Platz (10 TB als KiB-Text) wird richtig gelesen
+R=$(newroot); mkbackup "$R" 1 sqlite; rc=$(MOCK_DF_KB=10000000000 runbk "$R"); t $(( rc == 0 )) "Platz: 10 TB frei (große Zahl) → ok (ist $rc)"
+
 # ======================================================================== ghostnode check: /tmp > 80 % und Docker-Bau-Zwischenspeicher > 20 GB → Warnung mit Aufräum-Befehl
 eval "$(root_func platz_check)"
 ok() { echo "OK $*" >> "$T/chk.log"; }; warn() { echo "WARN $*" >> "$T/chk.log"; }
@@ -268,7 +312,7 @@ chmod +x "$STUB/docker"
 df() { printf 'Filesystem 1K-blocks Used Available Use%% Mounted on\n/dev/x 100 1 1 %s%% /tmp\n' "$MOCK_TMP_PCT"; }
 chk() { : > "$T/chk.log"; MOCK_TMP_PCT=$1 MOCK_CACHE=$2 PATH="$STUB:$PATH" platz_check; }
 chk 96 39.2GB
-grep -q '^WARN .*zu 96 % voll' "$T/chk.log" && grep -q "find .* -name 'tmp.\*' -user root" "$T/chk.log"; t $(( $? == 0 )) "check: /tmp zu 96 % voll → Warnung mit Aufräum-Befehl"
+grep -q '^WARN .*zu 96 % voll' "$T/chk.log" && grep -q 'räumt ghostnode backup selbst auf' "$T/chk.log" && ! grep -q 'rm -rf' "$T/chk.log"; t $(( $? == 0 )) "check: /tmp zu 96 % voll → Warnung mit Hinweis, kein pauschaler Lösch-Befehl"
 grep -q '^WARN Docker-Bau-Zwischenspeicher belegt 39 GB (> 20 GB) – aufräumen: docker builder prune -f --filter until=168h' "$T/chk.log"; t $(( $? == 0 )) "check: Build-Cache 39 GB → Warnung mit Aufräum-Befehl"
 chk 40 4.5GB
 ! grep -q '^WARN' "$T/chk.log" && grep -q '^OK .* zu 40 % belegt' "$T/chk.log" && grep -q '^OK Docker-Bau-Zwischenspeicher: 4 GB' "$T/chk.log"; t $(( $? == 0 )) "check: /tmp 40 % und 4,5 GB Cache → nur OK"

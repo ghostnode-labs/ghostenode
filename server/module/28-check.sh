@@ -15,14 +15,19 @@ platz_check() {   # /tmp > 80 % voll → Warnung; Docker-Bau-Zwischenspeicher > 
     t=${GN_CHECK_TMP:-/tmp}; lim=${GN_CHECK_CACHE_MAX:-$lim}
     p=$(df -P "$t" 2>/dev/null | awk 'NR==2{gsub("%","",$5); print $5}' || true)
     if [[ "$p" =~ ^[0-9]{1,3}$ ]]; then
-        if [ "$p" -gt 80 ]; then warn "$t ist zu $p % voll (tmpfs im RAM) – Reste abgebrochener Läufe? Größtes ansehen: du -xsh $t/* 2>/dev/null | sort -h | tail; Reste alter Backups entfernen: find $t -maxdepth 1 -type d -name 'tmp.*' -user root -mtime +0 -exec rm -rf {} +"
+        if [ "$p" -gt 80 ]; then warn "$t ist zu $p % voll (tmpfs im RAM) – Reste abgebrochener Läufe? Größtes ansehen: du -xsh $t/* 2>/dev/null | sort -h | tail  (Reste alter Backup-Läufe räumt ghostnode backup selbst auf; sonst nie pauschal tmp.* löschen)"
         else ok "$t zu $p % belegt"; fi
     fi
     command -v docker >/dev/null 2>&1 || return 0
-    bytes=$(timeout 30 docker system df --format '{{.Type}}|{{.Size}}' 2>/dev/null </dev/null | awk -F'|' '$1 == "Build Cache" {
-        n = $2; u = $2; gsub(/[^0-9.]/, "", n); gsub(/[0-9. ]/, "", u); m = 1
-        if (u == "kB" || u == "KB") m = 1e3; else if (u == "MB") m = 1e6; else if (u == "GB") m = 1e9; else if (u == "TB") m = 1e12
-        printf "%d", n * m }' || true)
+    local n u m ip fp
+    read -r n u < <(timeout 30 docker system df --format '{{.Type}}|{{.Size}}' 2>/dev/null </dev/null | awk -F'|' '$1 == "Build Cache" {
+        n = $2; u = $2; gsub(/[^0-9.]/, "", n); gsub(/[0-9. ]/, "", u); print n, u; exit }' || true) || true
+    m=1; case "${u:-}" in kB|KB) m=1000 ;; MB) m=1000000 ;; GB) m=1000000000 ;; TB) m=1000000000000 ;; esac
+    bytes=
+    if [[ "${n:-}" =~ ^[0-9]{1,9}(\.[0-9]+)?$ ]]; then   # in bash (64 Bit) gerechnet, nicht mit awk-printf (mawk: 32 Bit)
+        ip=${n%%.*}; fp=${n#*.}; [ "$fp" != "$n" ] || fp=0
+        bytes=$(( (10#$ip * 10 + 10#${fp:0:1}) * m / 10 ))
+    fi
     if [[ "$bytes" =~ ^[0-9]+$ ]]; then
         if [ "$bytes" -gt "$lim" ]; then warn "Docker-Bau-Zwischenspeicher belegt $(( bytes / 1000000000 )) GB (> $(( lim / 1000000000 )) GB) – aufräumen: docker builder prune -f --filter until=168h  (alles: docker builder prune -af; dazu: docker image prune -f)"
         else ok "Docker-Bau-Zwischenspeicher: $(( bytes / 1000000000 )) GB"; fi

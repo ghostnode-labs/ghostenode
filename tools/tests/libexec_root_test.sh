@@ -275,12 +275,28 @@ def back(s, new, old, f):
 SPEC = {
  'ghostnode-backup.sh': ([('# S2: Dateien, die dieses Programm', '}', ''),
                           # 2026-12-21: Rückgabecode 5 (zu wenig Platz) in der Übersicht; Arbeitsordner auf Platte + trap + Platzprüfung statt mktemp in /tmp
-                          ('# Rückgabecodes (Übersicht, Einzelheiten am Ende)', '# · 5 = NICHT gestartet: zu wenig freier Platz auf dem Backup-Datenträger (mindestens max(2 × letztes Archiv, 2 GB); nichts verändert) · sonst = Abbruch (z. B. tar ab 2)', ''),
+                          ('# Rückgabecodes (Übersicht, Einzelheiten am Ende)', '# · 2 = Archiv nicht geschrieben (Platte voll?), kein neues Backup · sonst = Abbruch (z. B. tar ab 2)', ''),
                           ('# Arbeitsordner (Vorfall 21.12.2026)', 'W=$(mktemp -d -p "$D" .arbeit.XXXXXX)', 'D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=$(mktemp -d)\nmkdir -p "$D"\n'),
                           # 2026-12-08: SQLite-Kopie statt Spiegel in die alte MySQL (Gegenstück in BCUTS: der alte Spiegel-Block in BASE)
-                          ('    # SQLite-Kopie der Webseiten-Datenbank (Besitzerin 2026-12-08', '    rm -rf "$S" "$GN_SQ_LOG"', '@@SQLITE_STATT_SPIEGEL@@\n')], [
-    ('GN_TEILE=("$D/ghostnode-$T.tar.age.tmp" "$D/ghostnode-$T.tar")   # fürs Aufräumen, falls das Schreiben abbricht\n', ''),
-    ('chmod 600 "$D"/ghostnode-* 2>/dev/null || true\nGN_TEILE=()\n', 'chmod 600 "$D"/ghostnode-* 2>/dev/null || true\n'),
+                          ('    # SQLite-Kopie der Webseiten-Datenbank (Besitzerin 2026-12-08', '    rm -rf "$S" "$GN_SQ_LOG"; S=', '@@SQLITE_STATT_SPIEGEL@@\n')], [
+    ('GN_TMP=$(mktemp -p "$D" "ghostnode-$T.XXXXXX.tmp"); GN_TEILE=("$GN_TMP")   # eindeutiger Name; fürs Aufräumen, falls das Schreiben abbricht\n'
+     'if [ -s "@BACKUP_RECIPIENTS@" ] && gn_vertraut "@BACKUP_RECIPIENTS@" "age-Empfänger – fremde Schlüssel könnten mitlesen, Backup bleibt lokal unverschlüsselt" && command -v age >/dev/null; then\n'
+     '    GN_ZIEL="$D/ghostnode-$T.tar.age"\n'
+     '    # „if !“ statt „&&“-Kette: set -e greift dort nicht – bei voller Platte darf kein „erfolgreiches“ Backup ohne Archiv entstehen\n'
+     '    if ! { tar -cf - -C "$W" . | age -R "@BACKUP_RECIPIENTS@" -o "$GN_TMP"; }; then echo "FEHLER: Archiv nicht verschlüsselt/geschrieben (Platte voll?) – kein neues Backup." >&2; exit 2; fi\n'
+     'else\n'
+     '    echo "WARNUNG: Backup unverschlüsselt – öffentlichen age-Schlüssel in @BACKUP_RECIPIENTS@ eintragen (server/SECURITY.md)." >&2\n'
+     '    GN_ZIEL="$D/ghostnode-$T.tar"\n'
+     '    if ! tar -cf "$GN_TMP" -C "$W" .; then echo "FEHLER: Archiv nicht geschrieben (Platte voll?) – kein neues Backup." >&2; exit 2; fi\n'
+     'fi\n'
+     'mv -f "$GN_TMP" "$GN_ZIEL"\n',
+     'if [ -s "@BACKUP_RECIPIENTS@" ] && gn_vertraut "@BACKUP_RECIPIENTS@" "age-Empfänger – fremde Schlüssel könnten mitlesen, Backup bleibt lokal unverschlüsselt" && command -v age >/dev/null; then\n'
+     '    tar -cf - -C "$W" . | age -R "@BACKUP_RECIPIENTS@" -o "$D/ghostnode-$T.tar.age.tmp" && mv -f "$D/ghostnode-$T.tar.age.tmp" "$D/ghostnode-$T.tar.age"\n'
+     'else\n'
+     '    echo "WARNUNG: Backup unverschlüsselt – öffentlichen age-Schlüssel in @BACKUP_RECIPIENTS@ eintragen (server/SECURITY.md)." >&2\n'
+     '    tar -cf "$D/ghostnode-$T.tar" -C "$W" .\n'
+     'fi\n'),
+    ('chmod 600 "$D"/ghostnode-* 2>/dev/null || true\nGN_TEILE=()\nrm -rf "$W"; W=\n', 'chmod 600 "$D"/ghostnode-* 2>/dev/null || true\nrm -rf "$W"\n'),
     ('# 3 = Backup gespeichert, nur die SQLite-Kopie der Webseiten-Datenbank fehlt (Aufrufer dürfen weitermachen)\n',
      '# 3 = Backup gespeichert, nur der Spiegel in die alte MySQL fehlte (Aufrufer dürfen weitermachen)\n'),
     ('[ -r "$h" ] && gn_vertraut "$h" "Backup-Hook – übersprungen" && . "$h"; done', '[ -r "$h" ] && . "$h"; done'),

@@ -290,7 +290,13 @@ has "$MOCK_LOG" '^docker builder prune -f --filter until=168h$'; t $(( $? == 0 )
 # Strg+C/TERM mitten im Lauf: Arbeitsordner und Sperre weg
 mkdir -p "$MSTDN_UP_TMP/mastodon-merge.stale"; echo x > "$MSTDN_UP_TMP/mastodon-merge.stale/f"; : > "$OUT"
 mstdn_autoup_run auto >/dev/null 2>&1; is "$(workdirs)" "0" "Rest eines abgebrochenen Laufs (mastodon-merge.*) wird beim nächsten Lauf entfernt"
-grep -q 'trap .mstdn_up_cleanup; mstdn_autoup_unlock' <<<"$(root_func mstdn_autoup_run)"; t $(( $? == 0 )) "mstdn_autoup_run: trap TERM/INT/HUP räumt Arbeitsordner + Sperre auf"
+grep -q "trap 'mstdn_autoup_sig 143' TERM" <<<"$(root_func mstdn_autoup_run)" && grep -q 'mstdn_up_cleanup; mstdn_autoup_unlock' <<<"$(root_func mstdn_autoup_sig)"; t $(( $? == 0 )) "mstdn_autoup_run: trap TERM/INT/HUP räumt Arbeitsordner + Sperre auf"
+# ohne eigene Sperre (anderer Lauf aktiv): weder dessen Arbeitsordner löschen noch aufräumen
+mkdir -p "$MSTDN_UP_TMP/mastodon-merge.fremd"; : > "$MOCK_LOG"
+( exec 7>"$MSTDN_AUTOUP_LOCK"; flock 7; command sleep 5 ) & LH=$!; for i in 1 2 3 4 5 6 7 8 9 10; do mstdn_autoup_busy && break; command sleep 0.2; done
+mstdn_autoup_run auto >/dev/null 2>&1; wait "$LH" 2>/dev/null
+[ -d "$MSTDN_UP_TMP/mastodon-merge.fremd" ] && ! has "$MOCK_LOG" 'prune'; t $(( $? == 0 )) "belegte Sperre (anderer Lauf): Arbeitsordner des anderen bleibt, kein Aufräumen"
+rm -rf "$MSTDN_UP_TMP/mastodon-merge.fremd"
 
 # ---- Verdrahtung und Texte
 BODY=$(root_func mstdn_autoup_run_inner)
