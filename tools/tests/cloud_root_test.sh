@@ -450,7 +450,7 @@ assert c["enabled"] and c["remote"]=="gdrive" and c["count"]==14 and c["last"]["
 python3 -c 'import json,sys; c=json.loads(sys.argv[1]); assert [x["name"] for x in c["targets"]]==["1"] and c["remote"]=="alt" and c["keep"]==7' "$(sed -n 2p "$T/agent.log")" 2>/dev/null; t $(( $? == 0 )) "Agent: alte cloud.conf (noch nicht übernommen) → Ziel „1“"
 grep -q '^none {"configured": false, "targets": \[\]}$' "$T/agent.log"; t $(( $? == 0 )) "Agent: nichts eingerichtet → configured false"
 root_grep -q "out\['cloud'\] = cloud_info()"; t $(( $? == 0 )) "Agent: status.json bekommt „cloud“"
-root_grep -q "'backup': (\[ '/usr/local/sbin/ghostnode-backup'\], 7200)"; t $(( $? == 0 )) "Agent: Backup-Aktion darf 2 h laufen (mehrere Ziele)"
+root_grep -q "'backup': (\[ '/usr/local/sbin/ghostnode-backup'\], 18000)"; t $(( $? == 0 )) "Agent: Backup-Aktion darf 5 h laufen (Mailcow mit Postfächern bis 4 h, dazu Cloud-Ziele)"
 
 # ---- Agent: Aufträge aus Zentrale → 💾 Backup (cloud_test/cloud_upload/cloud_toggle) + Server-Archive/Hooks in status.json
 mkdir -p "$T/bk/archiv/ordner.tar" "$T/bk/hooks"
