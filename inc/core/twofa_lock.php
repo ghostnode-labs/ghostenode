@@ -122,8 +122,14 @@ function twofa_lock_exempt(string $script): bool {
 }
 /** Anfrage aus einem Skript (fetch/XHR) statt einer Seite? */
 function twofa_lock_wants_json(): bool {
-    return ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'empty' || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
-        || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false || isset($_SERVER['HTTP_X_REQUESTED_WITH']) || isset($_GET['sv_procs']) || isset($_GET['api']);
+    // Echte Seiten-Navigation (Adresszeile, Link, Tab wiederherstellen, Neu laden) bekommt immer die Sperrseite – auch mit ?api=…
+    // in der Adresse oder in Android-WebViews/App-Browsern, die jeder Anfrage X-Requested-With: <App-Paket> mitgeben (Besitzerin 21.12.: rohes JSON am Handy).
+    $mode = (string)($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '');
+    $dest = (string)($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '');
+    if ($mode === 'navigate' && ($dest === '' || $dest === 'document')) return false;
+    return $dest === 'empty' || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
+        || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false
+        || strcasecmp((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''), 'XMLHttpRequest') === 0 || isset($_GET['sv_procs']) || isset($_GET['api']);
 }
 /** Normale Browser-Navigation (Seitenaufruf, abgeschicktes HTML-Formular) – nie fetch/XHR? Dann gehört die Sperrseite statt rohem JSON in den Browser. */
 function twofa_lock_is_navigation(): bool {

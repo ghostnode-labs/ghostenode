@@ -168,6 +168,10 @@ try {
     t($r['code'] === 423 && !empty($r['json']['locked']), 'HTTP: fetch-POST (cors) bekommt weiter JSON {locked}');
     $r = $req('/admin.php', $jar, ['tab' => 'overview', 'action' => 'announce_save', 'text' => 'TL ' . $tag, 'level' => 'info'], ['Accept: text/html,application/xhtml+xml']);
     t($r['code'] === 423 && str_contains($r['body'], 'data-locked="1"') && !str_contains((string)setting_db('announcement'), 'TL ' . $tag), 'HTTP: älterer Browser (Accept text/html, ohne Sec-Fetch) → Sperrseite');
+    $r = $req('/admin.php?tab=overview&api=x', $jar, null, array_merge($NAV, ['X-Requested-With: com.android.chrome']));
+    t($r['code'] === 423 && str_contains($r['body'], 'data-locked="1"') && $r['json'] === null, 'HTTP: Navigation mit ?api= und App-Browser-Kopfzeile (X-Requested-With: Paketname) → Sperrseite statt rohem JSON');
+    $r = $req('/admin.php?sv_procs=1', $jar, null, ['X-Requested-With: XMLHttpRequest']);
+    t($r['code'] === 423 && !empty($r['json']['locked']), 'HTTP: XMLHttpRequest ohne Sec-Fetch → weiter JSON {locked}');
     $r = $req('/session.php?a=check', $jar);
     t(!empty($r['json']['in']), 'HTTP: Sitzungs-Wächter meldet weiter „angemeldet“ (kein Logout)');
     $r = $req('/sperre.php?a=state', $jar);
