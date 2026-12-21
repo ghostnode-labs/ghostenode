@@ -57,6 +57,7 @@ const ROLE_MANAGED = [
     'supporter'  => ['Nexus-Lizenz-Tag „Supporter“ / „Early Supporter“ oder Ko-fi-Mitgliedschaft – nur ein Dank-Abzeichen, ohne Vorteile', true],
     'gameserver_nutzer' => ['genehmigter Gameserver-Antrag (inc/modules/gsantrag.php) – gibt nur die Anmeldung im Gameserver-Panel', false],
     'creator'    => ['Creator-Seite (freigeschaltet) oder Nexus-Tag „creator“', true],
+    'markt_verkaeufer' => ['VRChat-Abzeichen „Verkäufer in der Creator-Economy“ auf dem verbundenen, geprüften VRChat-Konto (inc/modules/marktverkauf.php) – gibt nur das Recht „Im Marktplatz verkaufen“, nie VIP', false],
 ];
 /** Rechte, die die Rolle „Verified 18+“ nie geben kann (18+ prüft immer die Verifizierung selbst) */
 const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf', 'adult.moderate'];
@@ -87,7 +88,7 @@ const ROLE_PERM_TITLES = [
     'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web', 'community.use' => 'GhostCommunity',
     'discord.manage' => 'Discord', 'furhub.moderate' => 'Furry Hub moderieren', 'posters.view' => 'Poster ansehen', 'posters.upload' => 'Poster hochladen',
     'posters.edit' => 'Poster bearbeiten', 'posters.manage' => 'Poster verwalten', 'roadmap.edit' => 'Roadmap', 'vip.manage' => 'VIP-Listen',
-    'market.submit' => 'Plugins einreichen', 'market.manage' => 'Marktplatz verwalten', 'nexus.age' => '18+ entziehen', 'nexus.community' => 'Nexus-Community',
+    'market.submit' => 'Plugins einreichen', 'market.manage' => 'Marktplatz verwalten', 'market.sell' => 'Im Marktplatz verkaufen', 'nexus.age' => '18+ entziehen', 'nexus.community' => 'Nexus-Community',
     'licenses.manage' => 'Lizenzen & Tags', 'voice.admin' => 'Sprachräume verwalten', 'collab.moderate' => 'Kollab-Suche moderieren',
     'newsletter.manage' => 'Newsletter', 'voice.moderate' => 'Sprachräume moderieren', 'creator.page' => 'Creator-Seite', 'creator.moderate' => 'Creator moderieren', 'creator.verify' => 'Creator verifizieren',
     'contests.create' => 'Wettbewerbe anlegen', 'contests.manage' => 'Wettbewerbe verwalten', 'showcase.edit' => 'Showcase', 'tutorials.write' => 'Tutorials schreiben',
@@ -1076,6 +1077,7 @@ function roles_managed_state(int $uid): array {
         $st = site_db()->prepare('SELECT enabled FROM creator_pages WHERE user_id = ?'); $st->execute([$uid]); $cr = (int)$st->fetchColumn() === 1; $st->closeCursor();
         if ($cr && user_pref($uid, 'creator_ban') === '1') $cr = false;
     } catch (Throwable $e) { $cr = false; }   // ohne Creator-Tabelle: keine Creator-Seite
+    try { require_once APP_ROOT . '/inc/modules/marktverkauf.php'; $out['markt_verkaeufer'] = msl_role_state($uid); } catch (Throwable $e) { $out['markt_verkaeufer'] = null; }
     $out['creator'] = $tags === null ? ($cr ?: null) : ($cr || in_array('creator', $tags, true));
     return $out;
 }
@@ -1094,6 +1096,7 @@ function roles_sync_managed(int $uid, ?array $state = null): int {
  audit('Verwaltete Rolle entzogen', $r['name'] . ' ← #' . $uid . ' (' . $src . ')', 'info', $sys); }
     }
     if ($n) roles_sync_compat($uid);
+    if ($n && function_exists('msl_enforce')) { try { msl_enforce($uid); } catch (Throwable $e) { error_log('msl_enforce: ' . $e->getMessage()); } }   // Verkaufs-Angebote an das Verkaufsrecht anpassen
     return $n;
 }
 /** alle aktiven Konten abgleichen (Aufgabe „roles“) */

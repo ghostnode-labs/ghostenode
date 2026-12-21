@@ -32,7 +32,7 @@ require_once __DIR__ . '/market.php';
 require_once __DIR__ . '/themes_market.php';
 require_once __DIR__ . '/nexuswarn.php';   // nw_rate_over (Bremse je Minute)
 
-const MKT_SCHEMA = '1';
+const MKT_SCHEMA = '2';
 const MKT_TYPES = [   // Reiter im Marktplatz: Schlüssel => [Icon, Name, Einzahl]
     'plugin' => ['🧩', 'Plugins', 'Plugin'], 'widget' => ['🧱', 'Widgets', 'Widget'], 'theme' => ['🎨', 'Themes', 'Theme'],
     'automation' => ['⚙️', 'Automationen', 'Automation'], 'scene' => ['🎛', 'OSC-Szenen', 'OSC-Szene'],
@@ -106,6 +106,10 @@ function mkt_schema(): void {
         note TEXT NOT NULL DEFAULT '', clicks INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0, reviewed INTEGER NOT NULL DEFAULT 0)");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mkt_assets_status ON mkt_assets (status, licence, category)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mkt_assets_owner ON mkt_assets (owner)');
+    // Migration 2 (Verkaufsrecht market.sell, inc/modules/marktverkauf.php): Verkaufs-Angebote + Erkennung des VRChat-Abzeichens – nur additiv
+    if (!in_array('for_sale', db_columns($db, 'mkt_assets'), true)) $db->exec('ALTER TABLE mkt_assets ADD COLUMN for_sale INTEGER NOT NULL DEFAULT 0');
+    if (!in_array('sell_hidden', db_columns($db, 'mkt_assets'), true)) $db->exec('ALTER TABLE mkt_assets ADD COLUMN sell_hidden INTEGER NOT NULL DEFAULT 0');
+    $db->exec("CREATE TABLE IF NOT EXISTS mkt_seller_badge (user_id INTEGER NOT NULL, vrc_id TEXT NOT NULL DEFAULT '', has_badge INTEGER NOT NULL DEFAULT 0, checked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id))");
     set_setting('mkt_schema', MKT_SCHEMA);
 }
 
@@ -843,7 +847,7 @@ function mkt_asset_dir(): string {
     return $d;
 }
 function mkt_asset_row(array $r): array {
-    foreach (['id', 'owner', 'clicks', 'created', 'updated', 'reviewed'] as $k) $r[$k] = (int)($r[$k] ?? 0);
+    foreach (['id', 'owner', 'clicks', 'created', 'updated', 'reviewed', 'for_sale', 'sell_hidden'] as $k) $r[$k] = (int)($r[$k] ?? 0);
     $r['tags'] = json_decode((string)$r['tags'], true) ?: [];
     return $r;
 }
@@ -863,6 +867,7 @@ function mkt_assets(array $f = []): array {
     if (!empty($f['licence']) && isset(MKT_LICENCES[$f['licence']])) { $w[] = 'licence = ?'; $a[] = $f['licence']; }
     if (!empty($f['category']) && isset(MKT_ASSET_CATS[$f['category']])) { $w[] = 'category = ?'; $a[] = $f['category']; }
     if (!empty($f['owner'])) { $w[] = 'owner = ?'; $a[] = (int)$f['owner']; }
+    if (empty($f['with_hidden'])) $w[] = 'sell_hidden = 0';   // Verkaufs-Angebote ohne Verkaufsrecht sind ausgeblendet (nicht gelöscht) – nur die eigene Liste/Verwaltung zeigt sie
     if (($q = trim((string)($f['q'] ?? ''))) !== '') { $w[] = '(LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(author) LIKE ? OR LOWER(tags) LIKE ?)'; $l = '%' . mb_strtolower(mb_substr($q, 0, 60)) . '%'; array_push($a, $l, $l, $l, $l); }
     $st = mkt_db()->prepare('SELECT * FROM mkt_assets' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY updated DESC, id DESC LIMIT 500');
     $st->execute($a);
@@ -930,17 +935,21 @@ function mkt_asset_save(array $user, array $in, ?string $img = null): array {
         if ($preview !== '') @unlink(mkt_asset_dir() . '/' . basename($preview));
         $preview = $file;
     } elseif (!empty($in['remove_img']) && $preview !== '') { @unlink(mkt_asset_dir() . '/' . basename($preview)); $preview = ''; }
+    // Verkaufs-Angebot (market.sell): nur mit dem Recht (RootAdmin/Besitzerin haben es über ihren Status); ohne Recht bleibt „kein Verkauf“
+    $sale = !empty($in['for_sale']) ? 1 : 0;
+    if ($sale && !$manage && !in_array('market.sell', (array)($user['permissions'] ?? []), true))
+        throw new InvalidArgumentException('Verkaufs-Angebote brauchen das Recht „Im Marktplatz verkaufen“ (automatisch mit dem VRChat-Abzeichen „Verkäufer in der Creator-Economy“ auf dem verbundenen Konto, sonst vom Team).');
     $status = $manage || !$cfg['assets_review'] ? 'approved' : 'pending';
     $now = time();
     $db = mkt_db();
     $tj = json_encode($tags, JSON_UNESCAPED_UNICODE);
     if ($old) {
-        $db->prepare('UPDATE mkt_assets SET title = ?, description = ?, category = ?, licence = ?, licence_text = ?, url = ?, author = ?, tags = ?, preview = ?, status = ?, note = ?, updated = ?, reviewed = 0 WHERE id = ?')
-            ->execute([$title, $desc, $cat, $lic, $ltext, $url, $author, $tj, $preview, $status, '', $now, $old['id']]);
+        $db->prepare('UPDATE mkt_assets SET title = ?, description = ?, category = ?, licence = ?, licence_text = ?, url = ?, author = ?, tags = ?, preview = ?, status = ?, note = ?, updated = ?, reviewed = 0, for_sale = ?, sell_hidden = 0 WHERE id = ?')
+            ->execute([$title, $desc, $cat, $lic, $ltext, $url, $author, $tj, $preview, $status, '', $now, $sale, $old['id']]);
         $id = $old['id'];
     } else {
-        $db->prepare('INSERT INTO mkt_assets (owner, title, description, category, licence, licence_text, url, author, tags, preview, status, note, clicks, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', 0, ?, ?)')
-            ->execute([$uid, $title, $desc, $cat, $lic, $ltext, $url, $author, $tj, $preview, $status, $now, $now]);
+        $db->prepare('INSERT INTO mkt_assets (owner, title, description, category, licence, licence_text, url, author, tags, preview, status, note, clicks, created, updated, for_sale) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', 0, ?, ?, ?)')
+            ->execute([$uid, $title, $desc, $cat, $lic, $ltext, $url, $author, $tj, $preview, $status, $now, $now, $sale]);
         $id = (int)$db->lastInsertId();
     }
     audit('Asset-Sammlung: gespeichert', '#' . $id . ' ' . $title . ' (' . $lic . ')', 'info', $user);

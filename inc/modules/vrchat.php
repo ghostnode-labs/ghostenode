@@ -684,6 +684,7 @@ function vrc_disconnect(int $uid, bool $remote = true): void {
     if ($a && $remote && $a['cookie_jar']) { try { vrc_http($a['cookie_jar'], 'PUT', '/logout'); } catch (Throwable $e) {} }
     if ($a) { try { require_once __DIR__ . '/dcsync.php'; dcs_forget_vrc((string)$a['vrc_id']); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand/Vermerke dieser VRChat-ID */ } }
     vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
+    if ($a) { try { require_once __DIR__ . '/marktverkauf.php'; msl_apply($uid); } catch (Throwable $e) { /* Marktplatz-Modul fehlt: der stündliche Abgleich holt es nach */ } }   // Verkaufsrecht hängt am verbundenen Konto
     if ($a) vrc_nexus_revoke_gn($uid, (string)$a['vrc_id']);   // über GhostID verbundene Nexus-Geräte dieses VRChat-Kontos sind damit ungültig
 }
 
@@ -913,6 +914,8 @@ function vrc_sync(int $uid, bool $force = false): array {
     $db->prepare("UPDATE accounts SET me_json = ?, display_name = ?, avatar = ?, last_error = '' WHERE user_id = ?")
        ->execute([json_encode(vrc_me_slim($me), JSON_UNESCAPED_UNICODE), $me['displayName'] ?? '', vrc_user_image($me), $uid]);
     $db->commit();
+    // Verkaufsrecht (inc/modules/marktverkauf.php): Abzeichen „Verkäufer in der Creator-Economy“ aus derselben Antwort – kein zusätzlicher Aufruf
+    if (is_array($me['badges'] ?? null)) { try { require_once __DIR__ . '/marktverkauf.php'; msl_record($uid, (string)$me['id'], $me); } catch (Throwable $e) { error_log('msl_record: ' . $e->getMessage()); } }
 
     $l = vrc_location((string)($me['location'] ?? ''));
     if (!empty($l['world'])) $worlds[] = $l['world'];

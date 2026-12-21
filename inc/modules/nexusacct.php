@@ -163,6 +163,7 @@ function nx_vrc_user(string $vrc_id): array {
         catch (VrcAuthError $e) { throw new NxError('Die VRChat-Sitzung des Dienst-Kontos ist abgelaufen – bitte im Dashboard neu verbinden.'); }
         catch (Throwable $e) { throw new NxError('VRChat-Profil nicht abrufbar: ' . $e->getMessage()); }
     }
+    if (is_array($u['badges'] ?? null) && !empty($u['id'])) { try { require_once __DIR__ . '/marktverkauf.php'; msl_record_for_vrc((string)$u['id'], $u); } catch (Throwable $e) { /* optional */ } }   // Verkaufsrecht: dasselbe Profil, kein neuer Aufruf
     return ['id' => (string)($u['id'] ?? ''), 'name' => (string)($u['displayName'] ?? ''), 'bio' => (string)($u['bio'] ?? ''),
             'status' => (string)($u['statusDescription'] ?? ''),
             'age' => (string)($u['ageVerificationStatus'] ?? ''), 'age_verified' => ($u['ageVerified'] ?? false) === true];

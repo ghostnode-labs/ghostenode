@@ -5,9 +5,10 @@
  * Logik: inc/modules/market2.php (Pakete, Bewertungen, Meldungen, Assets), market.php / themes_market.php (Plugins, Themes).
  */
 require_once __DIR__ . '/../modules/market2.php';
+require_once __DIR__ . '/../modules/marktverkauf.php';
 
 const MKT_ADMIN_TABS = ['market' => ['🧩', 'Marktplatz', 'market.manage']];
-const MKT_ADMIN_ACTIONS = ['mkt_settings', 'mkt_review', 'mkt_report', 'mkt_delete', 'mkt_key_reset'];
+const MKT_ADMIN_ACTIONS = ['mkt_settings', 'mkt_review', 'mkt_report', 'mkt_delete', 'mkt_key_reset', 'mkt_sellbadge'];
 
 function admin_market_post(string $act, array $in): string {
     mkt_schema();
@@ -30,6 +31,11 @@ function admin_market_post(string $act, array $in): string {
         case 'mkt_report':
             mkt_report_handle((int)($in['id'] ?? 0), (string)($in['do'] ?? ''), $note, $me);
             return 'Meldung bearbeitet.';
+        case 'mkt_sellbadge':
+            $list = array_slice(array_values(array_unique(array_filter(array_map(fn($x) => mb_substr(preg_replace('/[^\p{L}\p{N} _.:-]/u', '', trim($x)), 0, 80), explode(',', (string)($in['badges'] ?? ''))), fn($x) => $x !== ''))), 0, 10);
+            set_setting('mkt_seller_badges', implode(', ', $list));
+            audit('Marktplatz: Verkäufer-Abzeichen eingestellt', $list ? implode(', ', $list) : 'Standard (Namens-Muster)');
+            return 'Gespeichert.';
         case 'mkt_key_reset':
             return mkt_scene_key_reset((int)($in['user'] ?? 0), $me) ? 'Szenen-Schlüssel zurückgesetzt – der nächste signierte Upload legt ihn neu fest.' : 'Für dieses Konto war kein Schlüssel gespeichert.';
         case 'mkt_delete':
@@ -137,6 +143,16 @@ function admin_market_view(): void {
             <?php endforeach; ?>
             </tbody></table>
             <?php endif; ?>
+        </div>
+
+        <div class="panel sz-xl">
+            <div class="panel-title"><span>// 🛒 Verkaufsrecht (Im Marktplatz verkaufen)</span></div>
+            <p class="muted small">Das VRChat-Abzeichen „Verkäufer in der Creator-Economy“ auf dem verbundenen, geprüften VRChat-Konto gibt automatisch NUR dieses Recht (Rolle „Verkäufer“, nie VIP). Verschwindet es oder wird das Konto getrennt, fällt es weg und die Verkaufs-Angebote werden ausgeblendet (nicht gelöscht). Manuell vergibst du es, indem du einer normalen Rolle das Recht „Im Marktplatz verkaufen“ gibst – das bleibt unabhängig vom Abzeichen.</p>
+            <?= mkt_admin_form('mkt_sellbadge', [], '<label>Abzeichen-Kennung(en) (badgeId, Name oder Tag, Komma-getrennt; leer = Standard: Name enthält „Creator Economy“ und „Seller“) <input name="badges" maxlength="400" value="' . e(setting('mkt_seller_badges', '')) . '"></label><button class="btn btn-sm btn-gold">Speichern</button>') ?>
+            <?php $sl = msl_list(); if (!$sl): ?><p class="muted">Noch niemand hat das Recht über eine Rolle.</p><?php else: ?>
+            <table class="mka-tbl"><thead><tr><th>Konto</th><th>Quelle</th></tr></thead><tbody>
+            <?php foreach ($sl as $x): ?><tr><td><?= e($x['name']) ?></td><td><?= e(MSL_SOURCE_LABEL[$x['source']] ?? $x['source']) ?></td></tr><?php endforeach; ?>
+            </tbody></table><?php endif; ?>
         </div>
 
         <div class="panel sz-xl">

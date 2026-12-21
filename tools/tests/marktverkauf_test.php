@@ -1,0 +1,128 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Tests: Verkaufsrecht im Marktplatz über das VRChat-Abzeichen „Verkäufer in der Creator-Economy“ (inc/modules/marktverkauf.php).
+ * Nur Attrappen (erfundene Konten, erfundene VRChat-Antworten) – kein echtes VRChat.
+ *   php tools/tests/marktverkauf_test.php < /dev/null           (SQLite)
+ *   php tools/ci/my.php tools/tests/marktverkauf_test.php        (Test-MySQL/MariaDB)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnmsl-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+$_SERVER['REMOTE_ADDR'] = '203.0.113.90';
+$_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/admin.php';
+require_once __DIR__ . '/../../inc/core/pages.php';
+require_once __DIR__ . '/../../inc/core/accounts.php';
+require_once __DIR__ . '/../../inc/modules/vrchat.php';
+require_once __DIR__ . '/../../inc/modules/nexusacct.php';
+require_once __DIR__ . '/../../inc/modules/marktverkauf.php';
+require_once __DIR__ . '/../../inc/admin/market_tab.php';
+session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start(); ob_start();
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function throws(callable $f, string $rx = ''): bool { try { $f(); } catch (Throwable $e) { return $rx === '' || (bool)preg_match($rx, $e->getMessage()); } return false; }
+$engine = db_is_mysql() ? 'MySQL' : 'SQLite';
+$db = site_db(); acc_schema(); mkt_schema();
+$sfx = bin2hex(random_bytes(3)); $PW = 'Test-Passwort-123!';
+$mem = (int)$db->query("SELECT id FROM roles WHERE name = 'Mitglied'")->fetchColumn();
+$perms = fn(int $u) => roles_user_permissions($u);
+$can = fn(int $u) => in_array('market.sell', roles_user_permissions($u), true);
+$vid = fn(string $k) => 'usr_' . substr(md5($k . $sfx), 0, 8) . '-1111-2222-3333-444444444444';
+$link = function (int $uid, string $v) { vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $v, 'V' . $uid, '', time()]); };
+$badge = fn(string $id = 'bdg_x', string $name = 'Creator Economy Seller') => ['badgeId' => $id, 'badgeName' => $name, 'badgeDescription' => '', 'showcased' => true];
+$row = fn(int $uid) => (function () use ($db, $uid) { $s = $db->prepare('SELECT * FROM mkt_assets WHERE owner = ?'); $s->execute([$uid]); return $s->fetchAll(PDO::FETCH_ASSOC); })();
+$asset = function (int $uid, int $sale) use ($db) {
+    $db->prepare("INSERT INTO mkt_assets (owner, title, url, status, for_sale, created, updated) VALUES (?, 'Test', 'https://example.com/a', 'approved', ?, ?, ?)")->execute([$uid, $sale, time(), time()]);
+    return (int)$db->lastInsertId();
+};
+
+// Schema
+t(in_array('for_sale', db_columns($db, 'mkt_assets'), true) && in_array('sell_hidden', db_columns($db, 'mkt_assets'), true) && in_array('mkt_seller_badge', db_tables($db), true), 'Migration: Spalten for_sale/sell_hidden + Tabelle mkt_seller_badge (' . $engine . ')');
+t(isset(PERMISSIONS['market.sell']) && PERMISSIONS['market.sell'][1] === 'Marktplatz' && isset(PERMISSION_META['market.sell']) && isset(ROLE_MANAGED['markt_verkaeufer']), 'Recht market.sell + verwaltete Rolle registriert');
+
+// Erkennung
+t(msl_badge_present(['badges' => [$badge()]]) === true, 'Erkennung: Standard-Namensmuster trifft');
+t(msl_badge_present(['badges' => [['badgeId' => 'bdg_y', 'badgeName' => 'Early Adopter']]]) === false, 'Erkennung: anderes Abzeichen trifft nicht');
+t(msl_badge_present(['badges' => []]) === false, 'Erkennung: leere Liste = kein Abzeichen');
+t(msl_badge_present(['displayName' => 'X']) === null, 'Erkennung: ohne Abzeichen-Angabe = unbekannt (kein Raten)');
+set_setting('mkt_seller_badges', 'bdg_custom-1');
+t(msl_badge_present(['badges' => [['badgeId' => 'BDG_CUSTOM-1', 'badgeName' => 'x']]]) === true && msl_badge_present(['badges' => [$badge()]]) === false, 'Erkennung: eingestellte Kennung ersetzt das Muster');
+set_setting('mkt_seller_badges', '');
+
+// Konten
+$owner = auth_create('besitzerin' . $sfx, $PW, 1, 'Besitzerin');
+$A = auth_create('a' . $sfx, $PW, $mem, 'A'); $B = auth_create('b' . $sfx, $PW, $mem, 'B'); $C = auth_create('c' . $sfx, $PW, $mem, 'C'); $D = auth_create('d' . $sfx, $PW, $mem, 'D');
+$link($A, $vid('a')); $link($B, $vid('b')); $link($D, $vid('d'));   // C: nicht verbunden
+$vipBefore = in_array('vip.manage', $perms($A), true);
+
+// Vergeben
+msl_record($A, $vid('a'), ['badges' => [$badge()]]);
+t($can($A), 'verbundenes Konto mit Abzeichen: Recht market.sell automatisch');
+t(!in_array('vip.manage', $perms($A), true) && $vipBefore === false, 'keine VIP-Nebenwirkung (vip.manage nicht vergeben)');
+$rl = msl_role(false);
+t($rl && array_values(role_permissions((int)$rl['id'])) === ['market.sell'] && (string)$rl['kind'] === 'verwaltet', 'Rolle trägt nur market.sell');
+t(msl_source($A) === 'auto', 'Quelle = automatisch');
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Verkaufsrecht automatisch vergeben'")->fetchColumn() >= 1, 'Prüfprotokoll: automatische Vergabe');
+// ohne Abzeichen
+msl_record($B, $vid('b'), ['badges' => [['badgeId' => 'bdg_y', 'badgeName' => 'Early Adopter']]]);
+t(!$can($B), 'verbundenes Konto ohne Abzeichen: kein Recht');
+// nicht verbunden / fremde ID
+msl_record($C, $vid('c'), ['badges' => [$badge()]]);
+t(!$can($C) && msl_role_state($C) === false, 'nicht verbundenes Konto bekommt nichts (auch mit passender Antwort)');
+msl_record($D, $vid('andere'), ['badges' => [$badge()]]);
+t(!$can($D), 'Datensatz einer anderen VRChat-ID zählt nicht');
+// Verkaufs-Angebot nur mit Recht
+$uA = array_replace(user_load($A), ['permissions' => $perms($A)]); $uB = array_replace(user_load($B), ['permissions' => $perms($B)]);
+set_setting('mkt_daily_max', '100'); set_setting('mkt_assets_on', '1'); set_setting('mkt_assets_review', '0');
+$in = ['title' => 'Mein Avatar', 'category' => 'avatar', 'licence' => 'view-only', 'url' => 'https://example.com/shop', 'for_sale' => '1'];
+$r = mkt_asset_save($uA, $in); t($r['id'] > 0 && (int)mkt_asset($r['id'])['for_sale'] === 1, 'Verkaufs-Angebot mit Recht: gespeichert');
+unset($GLOBALS['x']); foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f);
+t(throws(fn() => mkt_asset_save($uB, $in), '/Recht/'), 'Verkaufs-Angebot ohne Recht: abgelehnt');
+foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f);
+t(mkt_asset_save($uB, ['for_sale' => '0'] + $in)['id'] > 0, 'normales (kostenloses) Asset ohne Recht bleibt möglich');
+$idA = $r['id']; $idPlain = $asset($A, 0);
+// Entzug: Abzeichen weg
+msl_record($A, $vid('a'), ['badges' => []]);
+t(!$can($A) && msl_source($A) === '', 'Abzeichen weg: Recht automatisch entzogen');
+t((int)mkt_asset($idA)['sell_hidden'] === 1 && (int)mkt_asset($idPlain)['sell_hidden'] === 0, 'Verkaufs-Angebote ausgeblendet (nicht gelöscht), normales Asset unberührt');
+t(!in_array($idA, array_column(mkt_assets(), 'id'), true) && in_array($idA, array_column(mkt_assets(['status' => '', 'owner' => $A, 'with_hidden' => true]), 'id'), true), 'Liste: öffentlich ohne, eigene Liste mit dem ausgeblendeten Angebot');
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Verkaufsrecht automatisch entzogen'")->fetchColumn() >= 1 && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Verkaufs-Angebote ausgeblendet'")->fetchColumn() >= 1, 'Prüfprotokoll: Entzug + Ausblenden');
+// Wiederkehr
+msl_record($A, $vid('a'), ['badges' => [$badge()]]);
+t($can($A) && (int)mkt_asset($idA)['sell_hidden'] === 0, 'Abzeichen wieder da: Recht + Angebot zurück');
+// Antwort ohne Abzeichen-Angabe ändert nichts
+msl_record($A, $vid('a'), ['displayName' => 'A']);
+t($can($A), 'Antwort ohne „badges“ lässt den Stand unverändert');
+// Trennen = Entzug
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$A]);
+msl_apply($A);
+t(!$can($A) && (int)mkt_asset($idA)['sell_hidden'] === 1, 'VRChat-Konto getrennt: Recht weg, Angebot ausgeblendet');
+$link($A, $vid('a'));
+roles_sync_managed($A);
+t($can($A), 'stündlicher Abgleich (roles_sync_managed) stellt es bei erneuter Verbindung wieder her');
+// Manuelles Recht bleibt unabhängig
+$db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['Manuell' . $sfx]); $mr = (int)$db->lastInsertId();
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$mr, 'market.sell']);
+$db->prepare('INSERT ' . (db_is_mysql() ? 'IGNORE ' : 'OR IGNORE ') . 'INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$A, $mr]);
+t(msl_source($A) === 'beides', 'Quelle: automatisch + manuell');
+msl_record($A, $vid('a'), ['badges' => []]);
+t($can($A) && msl_source($A) === 'manuell' && (int)mkt_asset($idA)['sell_hidden'] === 0, 'manuelles Recht bleibt beim Entzug des Abzeichens, Angebote bleiben sichtbar');
+$db->prepare('INSERT ' . (db_is_mysql() ? 'IGNORE ' : 'OR IGNORE ') . 'INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$B, $mr]);
+t($can($B) && msl_source($B) === 'manuell' && roles_sync_managed($B) >= 0 && $can($B), 'rein manuelles Recht übersteht den Abgleich');
+t(in_array('Verkäufer', array_column(msl_list(), 'name'), true) === false && count(array_filter(msl_list(), fn($x) => $x['id'] === $B && $x['source'] === 'manuell')) === 1, 'Admin-Liste zeigt Quelle „manuell“');
+t(str_contains(msl_hint($B, true), 'automatisch (VRChat') === false && str_contains(msl_hint($C, false), 'nichts mit VIP'), 'Hinweistexte (deutsch)');
+// Rolle aufgeweitet → keine automatische Vergabe
+$rl = msl_role(false);
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([(int)$rl['id'], 'vip.manage']);
+t(msl_role_state($A) === null, 'Rolle um VIP aufgeweitet: Abgleich vergibt/entzieht nichts mehr (null)');
+$db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([(int)$rl['id'], 'vip.manage']);
+// RootAdmin/Besitzerin unverändert
+t(in_array('market.sell', $perms($owner), true), 'Besitzerin/Systemrolle unverändert: hat alle Rechte');
+// Admin-Speichern
+admin_market_post('mkt_sellbadge', ['badges' => 'bdg_abc, Creator Economy Seller <script>']);
+t(setting('mkt_seller_badges') === 'bdg_abc, Creator Economy Seller script', 'Admin: Kennungen gespeichert und gesäubert');
+echo "\n$n Tests, $fails fehlgeschlagen ($engine)\n";
+exit($fails ? 1 : 0);

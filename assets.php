@@ -15,7 +15,7 @@ $manage = $me && can('market.manage');
 
 if (isset($_GET['img'])) {
     $a = mkt_asset((int)$_GET['img']);
-    $ok = $a && $a['preview'] !== '' && ($a['status'] === 'approved' || ($me && ($a['owner'] === (int)$me['id'] || $manage)));
+    $ok = $a && $a['preview'] !== '' && ((($a['status'] === 'approved') && !$a['sell_hidden']) || ($me && ($a['owner'] === (int)$me['id'] || $manage)));
     $f = $ok ? mkt_asset_dir() . '/' . basename($a['preview']) : '';
     if (!$ok || !is_file($f)) { http_response_code(404); exit('Nicht gefunden.'); }
     header('Content-Type: ' . (str_ends_with($f, '.png') ? 'image/png' : 'image/jpeg'));
@@ -28,7 +28,7 @@ if (isset($_GET['img'])) {
 }
 if (isset($_GET['go'])) {
     $a = mkt_asset((int)$_GET['go']);
-    if (!$a || $a['status'] !== 'approved') { http_response_code(404); exit('Nicht gefunden.'); }
+    if (!$a || $a['status'] !== 'approved' || $a['sell_hidden']) { http_response_code(404); exit('Nicht gefunden.'); }
     if (!nw_rate_over('mkt-go|' . client_ip(), 60)) mkt_db()->prepare('UPDATE mkt_assets SET clicks = clicks + 1 WHERE id = ?')->execute([$a['id']]);
     header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen „Origin: null“ → guard_post lehnt ab; nach außen geht weiterhin nichts
     header('Location: ' . $a['url'], true, 302);
@@ -77,7 +77,7 @@ $list = mkt_assets(['licence' => $lic, 'category' => $cat, 'q' => $q, 'owner' =>
 $author = $authorId ? mkt_author($authorId) : null;
 $rat = mkt_ratings_all()['asset'] ?? [];
 $myStars = $me ? (mkt_my_ratings((int)$me['id'])['asset'] ?? []) : [];
-$mine = $me ? mkt_assets(['status' => '', 'owner' => (int)$me['id']]) : [];
+$mine = $me ? mkt_assets(['status' => '', 'owner' => (int)$me['id'], 'with_hidden' => true]) : [];
 $edit = null;
 if ($me && isset($_GET['edit'])) { $edit = mkt_asset((int)$_GET['edit']); if ($edit && $edit['owner'] !== (int)$me['id'] && !$manage) $edit = null; }
 $v = fn(string $k, string $d = '') => e((string)($edit[$k] ?? $d));
@@ -210,6 +210,8 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
                     <label>Urheber/in (wie genannt werden soll) <input name="author" maxlength="60" value="<?= $v('author') ?>"></label>
                     <label>Tags <input name="tags" maxlength="200" placeholder="z. B. lowpoly, quest" value="<?= e(implode(', ', $edit['tags'] ?? [])) ?>"></label>
                 </div>
+                <?php $canSell = $me && (can('market.sell') || $manage); ?>
+                <?php if ($canSell): ?><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="for_sale" value="1"<?= !empty($edit['for_sale']) ? ' checked' : '' ?>> 🛒 Verkaufs-Angebot (der Link führt zu einem bezahlten Produkt / Shop)</label><?php endif; ?>
                 <p class="as-note" id="asLicHint" aria-live="polite"></p>
                 <label class="as-licbox" id="asLicText"<?= ($edit['licence'] ?? '') === 'own' ? '' : ' hidden' ?>>Deine Lizenzbedingungen * <textarea name="licence_text" rows="5" maxlength="4000"><?= $v('licence_text') ?></textarea></label>
                 <label>Vorschaubild (optional, PNG/JPG/WebP/GIF, max. 500 KB – wird verkleinert) <input type="file" name="preview" accept="image/png,image/jpeg,image/webp,image/gif"></label>
@@ -223,12 +225,13 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
             <?php foreach (MKT_LICENCES as $k => [$l, $t, $u]): ?><p><b><?= e($l) ?>:</b> <?= e($t) ?><?php if ($u !== ''): ?> <a href="<?= e($u) ?>" target="_blank" rel="noopener">↗</a><?php endif; ?></p><?php endforeach; ?>
             <p class="as-note">Keine Rechtsberatung – im Zweifel gilt der Lizenztext beim Anbieter.</p>
         </section>
-        <?php if ($mine): ?>
+        <?php if ($mine || ($me && !$canSell)): ?>
         <section class="as-card sz-xl">
             <h2>👤 Meine Assets</h2>
+            <?php if ($me): require_once __DIR__ . '/inc/modules/marktverkauf.php'; ?><p class="as-note"><?= e(msl_hint((int)$me['id'], (bool)$canSell)) ?></p><?php endif; ?>
             <table class="as-tbl"><thead><tr><th>Asset</th><th>Lizenz</th><th>Status</th><th></th></tr></thead><tbody>
             <?php foreach ($mine as $a): ?>
-                <tr><td><?= e($a['title']) ?></td><td><?= e(MKT_LICENCES[$a['licence']][0] ?? $a['licence']) ?></td><td><?= e(MKT_STATUS[$a['status']] ?? $a['status']) ?><?= $a['note'] !== '' ? '<br><small class="muted">' . e($a['note']) . '</small>' : '' ?></td>
+                <tr><td><?= e($a['title']) ?></td><td><?= e(MKT_LICENCES[$a['licence']][0] ?? $a['licence']) ?></td><td><?= e(MKT_STATUS[$a['status']] ?? $a['status']) ?><?= $a['for_sale'] ? ' · 🛒 Verkauf' : '' ?><?= $a['sell_hidden'] ? '<br><small class="muted">🙈 ausgeblendet – das Verkaufsrecht fehlt gerade; nichts ist gelöscht, es kommt mit dem Recht zurück.</small>' : '' ?><?= $a['note'] !== '' ? '<br><small class="muted">' . e($a['note']) . '</small>' : '' ?></td>
                     <td><a class="btn btn-sm" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen">✎</a> <button type="button" class="btn btn-sm btn-danger" data-del="<?= (int)$a['id'] ?>" aria-label="<?= e($a['title']) ?> löschen">Löschen</button></td></tr>
             <?php endforeach; ?>
             </tbody></table>
