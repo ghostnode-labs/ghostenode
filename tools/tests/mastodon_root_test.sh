@@ -95,6 +95,11 @@ grep -qx "SMTP_PASSWORD='Sm#tp Geh3im!x'" "$MSTDN_ENV" && grep -qx 'SMTP_SERVER=
 t $(( $? == 0 )) "Mail: vorhandener SMTP-Zugang übernommen (Sonderzeichen sicher in '…')"
 [ "$(mstdn_env_get SMTP_PASSWORD)" = 'Sm#tp Geh3im!x' ]; t $(( $? == 0 )) "mstdn_env_get liest Werte in Anführungszeichen zurück"
 ! grep -qF -e "$DBP" -e "$SKB" -e 'Geh3im' <<<"$shown$(cat "$OUT")"; t $(( $? == 0 )) "mstdn_env_ensure: keine Geheimnisse auf dem Bildschirm"
+# R5d: private Medien – Geheimnis für die Kurzzeit-Adressen: ≥ 32 Byte Zufall, nur in der Datei, nie angezeigt, nie überschrieben
+MSEC=$(mstdn_env_get GHOSTSOZIALS_MEDIA_SECRET)
+[[ "$MSEC" =~ ^[0-9a-f]{64}$ ]] && grep -qx 'GHOSTSOZIALS_PRIVATE_MEDIA_ROOT=/mastodon/private_media' "$MSTDN_ENV"; t $(( $? == 0 )) "R5d: GHOSTSOZIALS_MEDIA_SECRET (32 Byte Zufall, 64 Hex) + GHOSTSOZIALS_PRIVATE_MEDIA_ROOT in mastodon.env"
+! grep -qF "$MSEC" <<<"$shown$(cat "$OUT")"; t $(( $? == 0 )) "R5d: Medien-Geheimnis nie auf dem Bildschirm"
+! grep -qF "$MSEC" "$MSTDN_DB_ENV"; t $(( $? == 0 )) "R5d: Medien-Geheimnis nicht in mastodon-db.env (PostgreSQL sieht es nie)"
 cp "$MSTDN_ENV" "$T/env.1"; cp "$MSTDN_DB_ENV" "$T/dbenv.1"
 SMTP_HOST=anders.example.org; mstdn_env_ensure >/dev/null 2>&1; rc=$?
 is "$rc" "1" "zweiter Lauf: unverändert"
@@ -167,6 +172,38 @@ grep -q 'exec -T db pg_dump -U mastodon -Fc mastodon_production > "$W/mastodon-d
 grep -q 'mastodon.env' <<<"$H" && grep -q "MSTDN_MEDIA_BACKUP='1'" <<<"$H"; t $(( $? == 0 )) "Backup-Hook: Schlüssel immer, Medien nur mit MSTDN_MEDIA_BACKUP=1"
 ( W=$T/bw; mkdir -p "$W" "$MSTDN_COMPOSE_DIR"; mstdn_compose_yml > "$MSTDN_COMPOSE_DIR/docker-compose.yml"; MSTDN_BACKUP_FEHLER=0; docker() { return 1; }; set -euo pipefail; eval "$H"; [ "$MSTDN_BACKUP_FEHLER" = 1 ] ) 2>/dev/null; t $(( $? == 0 )) "Backup-Hook: Fehler bricht ghostnode-backup (set -e) nicht ab, sondern wird gemeldet"
 P=$(mstdn_pflege_text); grep -q 'tootctl media remove --days 14' <<<"$P" && grep -q 'tootctl preview_cards remove' <<<"$P"; t $(( $? == 0 )) "tägliches Aufräumen: media remove --days 14 + preview_cards remove"
+
+# ---- R5d: private Medien (Ordner, Geheimnis, nginx, Backup, tägliches Abgleichen)
+grep -q 'bin/rails runner .Ghostnode::PrivateMedia.sweep.' <<<"$P" && grep -q 'tootctl media remove --days 14' <<<"$P"; t $(( $? == 0 )) "R5d: tägliches Aufräumen ruft Ghostnode::PrivateMedia.sweep (Rails-Runner im Container, wie tootctl)"
+mkdir -p "$T/fakebin"; printf '%s\n' '#!/bin/sh' 'echo "$*" >> "$FAKE_LOG"' 'case "$*" in *PrivateMedia*) exit 1 ;; esac' 'exit 0' > "$T/fakebin/docker"; chmod 755 "$T/fakebin/docker"
+printf '%s\n' "$P" > "$T/pflege-test.sh"; : > "$T/fake.log"; PATH="$T/fakebin:$PATH" FAKE_LOG="$T/fake.log" bash "$T/pflege-test.sh" >/dev/null 2>&1; prc=$?
+[ "$prc" = 1 ] && grep -q 'tootctl media remove --days 14' "$T/fake.log" && grep -q 'tootctl preview_cards remove --days 30' "$T/fake.log"
+t $(( $? == 0 )) "R5d: schlägt der Abgleich fehl, laufen die übrigen Aufräumarbeiten weiter und der Rückgabewert ist 1"
+Y=$(mstdn_compose_yml)
+[ "$(grep -c "^      - $MSTDN_DATA/private_media:/mastodon/private_media\$" <<<"$Y")" = 2 ] && ! awk '/^  streaming:/{f=1;next} /^  [a-z]+:/{f=0} f' <<<"$Y" | grep -q private_media; t $(( $? == 0 )) "R5d: Compose: private Medien nur in Web + Sidekiq eingebunden (Streaming nicht)"
+! grep -q 'private_media' <<<"$(awk '/^  db:/{f=1;next} /^  [a-z]+:/{f=0} f' <<<"$Y")"; t $(( $? == 0 )) "R5d: Compose: nie in der Datenbank"
+mkdir -p "$T/pm" ; ( MSTDN_DATA=$T/pm/data; MSTDN_PRIVATE_GROUP=$(id -gn); mkdir -p "$MSTDN_DATA"; chmod 0777 "$MSTDN_DATA"; umask 077; mstdn_private_dir >/dev/null 2>&1; mstdn_private_dir >/dev/null 2>&1   # zweimal: idempotent
+  [ "$(stat -c %a "$MSTDN_DATA/private_media")" = 2750 ] && [ "$(stat -c %G "$MSTDN_DATA/private_media")" = "$MSTDN_PRIVATE_GROUP" ] && [ -s "$MSTDN_DATA/private_media/.platzhalter" ] && [ "$(stat -c %a "$MSTDN_DATA/private_media/.platzhalter")" = 640 ] )
+t $(( $? == 0 )) "R5d: Ordner private_media: Modus 2750 (setgid), Gruppe, Platzhalter 0640, wiederholbar"
+[ "$(id -u)" != 0 ] || [ "$(stat -c %u "$T/pm/data/private_media")" = 991 ]; t $(( $? == 0 )) "R5d: Ordner gehört UID 991 (Mastodon im Abbild)"
+( MSTDN_PRIVATE_GROUP=gibtesnicht-xyz; mstdn_private_dir ) >/dev/null 2>&1; t $(( $? != 0 )) "R5d: ohne Webserver-Gruppe Abbruch statt falscher Rechte"
+priv1=$(awk '/location \^~ \/gn-private\//{f=1} f{print} f&&/^    \}/{exit}' <<<"$https1")
+grep -q '^        internal;$' <<<"$priv1" && grep -qx "        alias $MSTDN_DATA/private_media/;" <<<"$priv1" && ! grep -q 'proxy_pass' <<<"$priv1"; t $(( $? == 0 )) "R5d: nginx /gn-private/: nur intern (internal), alias auf den privaten Ordner, kein Proxy"
+for h in 'Cache-Control "private, no-store"' 'X-Content-Type-Options "nosniff"' "Content-Security-Policy \"sandbox; default-src 'none'\"" 'Referrer-Policy "no-referrer"' 'Content-Disposition "inline"'; do
+    grep -qF "add_header $h always;" <<<"$priv1" || { echo "fehlt: $h"; false; }
+done >/dev/null; t $(( $? == 0 )) "R5d: nginx /gn-private/: Kopfzeilen im Block selbst (Cache-Control private/no-store, nosniff, CSP sandbox, Referrer-Policy, inline) mit always"
+media1=$(awk '/location \^~ \/gn\/m\//{f=1} f{print} f&&/^    \}/{exit}' <<<"$https1")
+grep -q 'proxy_pass http://127.0.0.1:18095;' <<<"$media1" && grep -q 'proxy_no_cache 1;' <<<"$media1" && grep -q 'proxy_cache_bypass 1;' <<<"$media1" && grep -q 'limit_req zone=gn_mstdn_media burst=40 nodelay;' <<<"$media1" && grep -q 'limit_req_status 429;' <<<"$media1"
+t $(( $? == 0 )) "R5d: nginx /gn/m/: an Mastodon-Web, nie zwischengespeichert, begrenzt (20/s, Spitze 40)"
+awk '/^server \{/{exit} {print}' <<<"$N1" | grep -q 'limit_req_zone .*zone=gn_mstdn_media:10m rate=20r/s;'; t $(( $? == 0 )) "R5d: Zone gn_mstdn_media einmal auf http-Ebene (vor den server-Blöcken)"
+! grep -q 'gn-private\|gn/m/' <<<"$N0"; t $(( $? == 0 )) "R5d: ohne Zertifikat nichts davon erreichbar"
+a_priv=$(grep -n 'location ^~ /gn-private/' <<<"$https1" | cut -d: -f1); a_root=$(grep -n '^    location / {' <<<"$https1" | cut -d: -f1); [ "$a_priv" -lt "$a_root" ]; t $(( $? == 0 )) "R5d: private Orte stehen vor location / (Präfix ^~ gewinnt vor Regex-Orten)"
+! grep -q 'location ^~ /system/' <<<"$priv1" && ! grep -q "alias $MSTDN_DATA/system" <<<"$https1"; t $(( $? == 0 )) "R5d: privater Ordner nie unter /system/"
+grep -q 'private_media' <<<"$H" && grep -q 'mastodon-private-medien.tar.gz' <<<"$H" && grep -q "tar -czf \"\$W/mastodon-private-medien.tar.gz\" -C $MSTDN_DATA private_media" <<<"$H"; t $(( $? == 0 )) "R5d: Backup-Hook sichert private_media immer (nicht nur mit MSTDN_MEDIA_BACKUP)"
+( W=$T/bw2; mkdir -p "$W" "$MSTDN_DATA/private_media" "$MSTDN_COMPOSE_DIR"; echo geheim > "$MSTDN_DATA/private_media/x.bin"; mstdn_compose_yml > "$MSTDN_COMPOSE_DIR/docker-compose.yml"
+  MSTDN_BACKUP_FEHLER=0; docker() { return 1; }; eval "$H" 2>/dev/null; [ "$MSTDN_BACKUP_FEHLER" = 1 ] && [ "$(stat -c %a "$W/mastodon-private-medien.tar.gz")" = 600 ] && tar -tzf "$W/mastodon-private-medien.tar.gz" | grep -q '^private_media/x.bin$' )
+t $(( $? == 0 )) "R5d: Backup-Hook: private Medien im Archiv (0600), auch wenn die Datenbank-Sicherung scheitert"
+grep -q 'bin/rails runner' "$RSRC" && grep -q 'private Medien nur intern' "$RSRC" && grep -q 'GHOSTSOZIALS_MEDIA_SECRET=' "$RSRC"; t $(( $? == 0 )) "R5d: „ghostnode mastodon check“ prüft nginx, Ordner (2750) und Geheimnis"
 
 # ---- Status-JSON für die Admin-Karte
 mkdir -p "$(dirname "$MSTDN_STATE")"; MSTDN_INSTALLED=$MSTDN_VERSION; MSTDN_REG=antrag; MSTDN_SSO=1; mstdn_state

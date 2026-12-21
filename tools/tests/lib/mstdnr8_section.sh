@@ -193,6 +193,7 @@ grep -q 'exec 204>' <<<"$(root_func mstdn_autoup_lock)" && ! grep -q 'exec 204>'
 
 # check
 mstdn_load; MSTDN_UPDATE_CHECK=0; mstdn_gn_env >/dev/null 2>&1; mkdir -p "$CONF_DIR/backup.d"; mstdn_backup_hook_text > "$CONF_DIR/backup.d/mastodon.sh"
+MSTDN_PRIVATE_GROUP=$(id -gn); mstdn_private_dir; mstdn_env_add GHOSTSOZIALS_MEDIA_SECRET "$(mstdn_hex 32)" || true   # R5d: „check“ prüft Ordner (2750) + Geheimnis
 MSTDN_WEB_ENV=$T/etc/ghostsozials-web.env; DOMAIN=example.org; mstdn_hardening_env; mstdn_sozapi_ensure
 mstdn_autoup_note ok a b normal x; reset_logs; mstdn_check_r8
 ! has "$OUT" '^FAIL' ; t $(( $? == 0 )) "check: grün bei passendem Zustand"
@@ -353,6 +354,7 @@ mstdn_sozapi_status >/dev/null; t $(( $? == 0 )) "Verbindung: Kennung/Geheimnis 
 has "$DC_LOG" '^BACKUP' && has "$DC_LOG" 'force-recreate web streaming sidekiq'; t $(( $? == 0 )) "Backup vorher, Neustart der drei Dienste"
 ! grep -q 'gns_geheimes_tor_secret' "$OUT"; t $(( $? == 0 )) "Geheimnis nie in der Ausgabe"
 is "$(mstdn_gate_on && echo an || echo aus)" "an" "Tor: an"
+MSTDN_PRIVATE_GROUP=$(id -gn); mstdn_private_dir; mstdn_env_add GHOSTSOZIALS_MEDIA_SECRET "$(mstdn_hex 32)" || true
 mstdn_hardening_env; MSTDN_UPDATE_CHECK=0; mstdn_gn_env; mkdir -p "$CONF_DIR/backup.d"
 reset_logs; mstdn_check_r8; has "$OUT" '^OK Tor: signierter Ping' && ! has "$OUT" '^FAIL'; t $(( $? == 0 )) "check bei Tor an: OIDC-Konfiguration + signierter Ping grün"
 sed -i 's#^OIDC_REDIRECT_URI=.*#OIDC_REDIRECT_URI=https://social.example.org/auth/auth/openid_connect/callback#' "$MSTDN_ENV"

@@ -41,6 +41,9 @@ MSTDN_WEB_PORT=18095
 MSTDN_STREAM_PORT=18096
 MSTDN_PG_DIR=postgres17                    # Ordner je PostgreSQL-Hauptversion (ein Wechsel braucht pg_dump/restore, siehe ROOTSERVER.md)
 MSTDN_DB_NAME=mastodon_production
+# R5d: Medien 18+-markierter Beiträge liegen in $MSTDN_DATA/private_media (nur über das Tor ausgeliefert, nie unter /system/)
+MSTDN_PRIVATE_GROUP=www-data                  # Gruppe des Webservers auf dem Host: nginx liest per X-Accel-Redirect, schreibt nie
+MSTDN_PRIVATE_APP=/mastodon/private_media     # Pfad im Container (GHOSTSOZIALS_PRIVATE_MEDIA_ROOT)
 MSTDN_DB_USER=mastodon
 MSTDN_UNIT_DIR=/etc/systemd/system
 MSTDN_NGINX_DIR=/etc/nginx
@@ -148,6 +151,9 @@ mstdn_env_ensure() {   # mastodon.env + mastodon-db.env anlegen bzw. ergänzen (
     mstdn_env_add ES_ENABLED false || true
     mstdn_env_add S3_ENABLED false || true
     mstdn_env_add SECRET_KEY_BASE "$(mstdn_hex 64)" || true
+    # R5d: private Medien 18+-markierter Beiträge. Geheimnis für die kurzlebigen Adressen (/gn/m/…): einmal erzeugt, nie überschrieben, nie angezeigt.
+    mstdn_env_add GHOSTSOZIALS_PRIVATE_MEDIA_ROOT "$MSTDN_PRIVATE_APP" || true
+    mstdn_env_add GHOSTSOZIALS_MEDIA_SECRET "$(mstdn_hex 32)" || true
     # Mail: vorhandener Mailversand des Servers (secrets.env, Teil „mail“) – nur, wenn hier noch nichts steht
     if [ -n "${SMTP_HOST:-}" ] && ! grep -q '^SMTP_SERVER=' "$MSTDN_ENV"; then
         mstdn_env_add SMTP_SERVER "$SMTP_HOST" || true
@@ -240,6 +246,7 @@ services:
     depends_on: [db, redis]
     volumes:
       - $MSTDN_DATA/system:/mastodon/public/system
+      - $MSTDN_DATA/private_media:$MSTDN_PRIVATE_APP
   streaming:
     image: $(mstdn_img streaming)$pn
     restart: always
@@ -260,6 +267,7 @@ services:
     depends_on: [db, redis]
     volumes:
       - $MSTDN_DATA/system:/mastodon/public/system
+      - $MSTDN_DATA/private_media:$MSTDN_PRIVATE_APP
 networks:
   external_network:
   internal_network:
@@ -372,6 +380,7 @@ mstdn_nginx_noreg_locations() {   # 9.6: neue Konten nur über die Webseite (Alt
 }
 mstdn_nginx_inbox_defs() {   # R2: Zone für /inbox (10 Anfragen/s je IP) + Inhaltstyp-Prüfung (nur ActivityPub-JSON darf per POST in den Eingang)
     echo "limit_req_zone \$binary_remote_addr zone=gn_mstdn_inbox:10m rate=10r/s;"
+    echo "limit_req_zone \$binary_remote_addr zone=gn_mstdn_media:10m rate=20r/s;"   # R5d: Medien hinter dem Tor – je IP 20/s (Spitze 40)
     echo "map \"\$request_method:\$content_type\" \$gn_mstdn_inbox_bad {"
     echo "    default 0;"
     echo "    \"~*^POST:application/(activity|ld)\\+json\\s*(;.*)?\$\" 0;"   # activity+json und ld+json (mit oder ohne profile/charset – PLAN §5a.2; ld+json ist kein „einfacher“ Typ, öffnet also kein CSRF)
@@ -385,6 +394,29 @@ mstdn_nginx_hardening_locations() {   # R2: Eingang begrenzt + nur ActivityPub (
     echo "        limit_req_status 429;"
     echo "        if (\$gn_mstdn_inbox_bad) { return 415; }"
     mstdn_nginx_proxy
+    echo "    }"
+    # R5d: private Medien 18+-markierter Beiträge. /gn/m/ = signierte Kurzzeit-Adresse → Mastodon (prüft Signatur + Tor frisch, antwortet X-Accel-Redirect oder 404);
+    # nie im Zwischenspeicher. /gn-private/ ist NUR intern erreichbar (kein direkter Zugriff von außen, nur per X-Accel-Redirect) – Kopfzeilen hier setzen
+    # (add_header erbt nicht): nie zwischenspeichern, kein Typ-Raten, nie als Seite ausführbar, kein Referer, inline.
+    echo "    location ^~ /gn/m/ {"
+    echo "        limit_req zone=gn_mstdn_media burst=40 nodelay;"
+    echo "        limit_req_status 429;"
+    echo "        proxy_no_cache 1;"
+    echo "        proxy_cache_bypass 1;"
+    echo "        add_header Cache-Control \"private, no-store\" always;"
+    echo "        add_header Referrer-Policy \"no-referrer\" always;"
+    echo "        add_header Strict-Transport-Security \"max-age=31536000\" always;"
+    mstdn_nginx_proxy
+    echo "    }"
+    echo "    location ^~ /gn-private/ {"
+    echo "        internal;"
+    echo "        alias $MSTDN_DATA/private_media/;"
+    echo "        add_header Cache-Control \"private, no-store\" always;"
+    echo "        add_header X-Content-Type-Options \"nosniff\" always;"
+    echo "        add_header Content-Security-Policy \"sandbox; default-src 'none'\" always;"
+    echo "        add_header Referrer-Policy \"no-referrer\" always;"
+    echo "        add_header Content-Disposition \"inline\" always;"
+    echo "        add_header Strict-Transport-Security \"max-age=31536000\" always;"
     echo "    }"
     echo "    # hochgeladene/zwischengespeicherte Medien: nie als Seite ausführbar (sandbox), Kopfzeilen des Servers wiederholt (add_header erbt nicht)"
     echo "    location ^~ /system/ {"
@@ -460,17 +492,27 @@ if [ -f $MSTDN_CONF ] && [ -f $MSTDN_COMPOSE_DIR/docker-compose.yml ]; then
       && tar -czf "\$W/mastodon-einstellungen.tar.gz" -C $CONF_DIR $(basename "$MSTDN_CONF") $(basename "$MSTDN_ENV") $(basename "$MSTDN_DB_ENV") \\
       && { ! grep -q "^MSTDN_MEDIA_BACKUP='1'" $MSTDN_CONF || tar -czf "\$W/mastodon-medien.tar.gz" -C $MSTDN_DATA system; }; } \\
         || { echo "Mastodon-Backup fehlgeschlagen (läuft der Datenbank-Container?)" >&2; MSTDN_BACKUP_FEHLER=1; }
+    # R5d: private Medien 18+-markierter Beiträge (nur hier vorhanden, nicht unter system/) – immer mitsichern; die Sicherung ist so vertraulich wie die Medien selbst
+    if [ -d $MSTDN_DATA/private_media ]; then
+        tar -czf "\$W/mastodon-private-medien.tar.gz" -C $MSTDN_DATA private_media \\
+            || { echo "Mastodon-Backup (private Medien) fehlgeschlagen" >&2; MSTDN_BACKUP_FEHLER=1; }
+        chmod 600 "\$W/mastodon-private-medien.tar.gz" 2>/dev/null || true
+    fi
 fi
 EOF
 }
 mstdn_pflege_text() {   # tägliche Aufräumarbeit (fremde Medien + Vorschaukarten) – Docs: admin/setup → „Cleaning up“
     cat <<EOF
 #!/bin/sh
-# erzeugt von ghostnode-root.sh – Mastodon: zwischengespeicherte fremde Medien (> 14 Tage) und Vorschaubilder (> 30 Tage) löschen
-set -e
+# erzeugt von ghostnode-root.sh – Mastodon: private Medien abgleichen, zwischengespeicherte fremde Medien (> 14 Tage) und Vorschaubilder (> 30 Tage) löschen
 dc="docker compose -p $MSTDN_PROJECT -f $MSTDN_COMPOSE_DIR/docker-compose.yml"
-\$dc exec -T web bin/tootctl media remove --days 14
-\$dc exec -T web bin/tootctl preview_cards remove --days 30
+rc=0
+# R5d: private Medien abgleichen (Dateien am Platz, den die Markierung verlangt; öffentliche Reste gesperrter Medien löschen) – als Mastodon-Benutzer im Container,
+# fehlgeschlagen = Rückgabewert 1 (steht im Protokoll von ghostnode-run), die übrigen Aufräumarbeiten laufen trotzdem
+\$dc exec -T web bin/rails runner 'Ghostnode::PrivateMedia.sweep' || rc=1
+\$dc exec -T web bin/tootctl media remove --days 14 || rc=1
+\$dc exec -T web bin/tootctl preview_cards remove --days 30 || rc=1
+exit \$rc
 EOF
 }
 
@@ -501,8 +543,16 @@ mstdn_files() {   # Compose-Datei, Datenordner (Medien gehören dem Mastodon-Ben
     install -d -m 0750 "$MSTDN_COMPOSE_DIR" "$MSTDN_DATA"
     install -d -m 0700 "$MSTDN_DATA/$MSTDN_PG_DIR" "$MSTDN_DATA/redis"
     install -d -m 0755 -o 991 -g 991 "$MSTDN_DATA/system"
+    mstdn_private_dir
     local tmp; tmp=$(mktemp "$MSTDN_COMPOSE_DIR/.compose.XXXXXX")
     mstdn_compose_yml > "$tmp"; chmod 640 "$tmp"; mv "$tmp" "$MSTDN_COMPOSE_DIR/docker-compose.yml"
+}
+mstdn_private_dir() {   # R5d: Ordner für private Medien – 2750 (setgid: neue Unterordner erben die Gruppe), Besitzer UID 991 (Mastodon im Abbild), Gruppe = Webserver
+    getent group "$MSTDN_PRIVATE_GROUP" >/dev/null 2>&1 || die "Gruppe $MSTDN_PRIVATE_GROUP (Webserver) fehlt – private Medien ($MSTDN_DATA/private_media) nicht eingerichtet."
+    install -d -m 2750 -o 991 -g "$MSTDN_PRIVATE_GROUP" "$MSTDN_DATA/private_media"
+    chown 991:"$MSTDN_PRIVATE_GROUP" "$MSTDN_DATA/private_media"; chmod 2750 "$MSTDN_DATA/private_media"   # auch bei schon vorhandenem Ordner (idempotent)
+    [ -e "$MSTDN_DATA/private_media/.platzhalter" ] || { printf '%s\n' 'Private Medien (GhostSocials): wird nur über das Tor ausgeliefert. Nicht löschen.' > "$MSTDN_DATA/private_media/.platzhalter"; }
+    chown 991:"$MSTDN_PRIVATE_GROUP" "$MSTDN_DATA/private_media/.platzhalter"; chmod 0640 "$MSTDN_DATA/private_media/.platzhalter"
 }
 mstdn_images_present() { local p; for p in "$(mstdn_img web)" "$(mstdn_img streaming)" "$MSTDN_PG_IMAGE" "$MSTDN_KV_IMAGE"; do docker image inspect "$p" >/dev/null 2>&1 || return 1; done; }
 mstdn_has_schema() { mstdn_dc exec -T db psql -U "$MSTDN_DB_USER" -d "$MSTDN_DB_NAME" -tAc "SELECT to_regclass('public.accounts') IS NOT NULL" 2>/dev/null | tr -d '[:space:]'; }
@@ -2862,6 +2912,13 @@ mstdn_check_r8() {   # ghostnode mastodon check / ghostnode check: Update-Prüfu
         if grep -q 'location ^~ /sidekiq' "$ng" && grep -q 'location ^~ /pghero' "$ng" && grep -q "allow $MSTDN_VPN_CIDR" "$ng"; then ok "nginx: /sidekiq und /pghero nur von localhost + GhostVPN"
         else fail "nginx: /sidekiq und /pghero nicht gesperrt – ghostnode mastodon update"; fi
     fi
+    if [ -f "$ng" ] && [ -s "${MSTDN_LE:-/etc/letsencrypt/live}/$MSTDN_HOST/fullchain.pem" ]; then
+        if grep -q 'location ^~ /gn-private/' "$ng" && grep -q 'internal;' "$ng" && grep -q "alias $MSTDN_DATA/private_media/;" "$ng" && grep -q 'limit_req zone=gn_mstdn_media' "$ng" && grep -q 'proxy_no_cache 1;' "$ng"; then ok "nginx: private Medien nur intern (X-Accel-Redirect), /gn/m/ begrenzt + nie zwischengespeichert"
+        else fail "nginx: private Medien (/gn-private/ intern, /gn/m/ begrenzt) fehlen – ghostnode mastodon update"; fi
+    fi
+    if [ -d "$MSTDN_DATA/private_media" ] && [ "$(stat -c '%a' "$MSTDN_DATA/private_media" 2>/dev/null)" = 2750 ] && [ "$(stat -c '%g' "$MSTDN_DATA/private_media" 2>/dev/null)" = "$(getent group "$MSTDN_PRIVATE_GROUP" | cut -d: -f3)" ] && grep -q '^GHOSTSOZIALS_MEDIA_SECRET=' "$MSTDN_ENV" 2>/dev/null; then
+        ok "Private Medien: $MSTDN_DATA/private_media (2750, Gruppe $MSTDN_PRIVATE_GROUP), Geheimnis gesetzt"
+    else fail "Private Medien: Ordner ($MSTDN_DATA/private_media, 2750) oder GHOSTSOZIALS_MEDIA_SECRET fehlt – ghostnode mastodon update"; fi
     if [ -f "$CONF_DIR/backup.d/mastodon.sh" ] && grep -q 'pg_dump' "$CONF_DIR/backup.d/mastodon.sh" && grep -q "$(basename "$MSTDN_ENV")" "$CONF_DIR/backup.d/mastodon.sh"; then
         ok "Backup-Teil Mastodon: Datenbank (pg_dump) + $(basename "$MSTDN_ENV")/$(basename "$MSTDN_DB_ENV")/$(basename "$MSTDN_CONF")$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo ' + Medien' || echo ' (Medien nicht – ghostnode speicher an mastodon-medien)')"
     else fail "Backup-Teil Mastodon fehlt oder unvollständig ($CONF_DIR/backup.d/mastodon.sh) – ghostnode mastodon update"; fi
