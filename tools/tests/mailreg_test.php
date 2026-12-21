@@ -381,7 +381,10 @@ t(!mrg_enabled() && throws(fn() => mrg_request($L($UF), ['name' => 'finn.neu', '
 set_setting('mailreg_enabled', '1');
 
 // ---------- Nacharbeit: Namen (Teilstrings), Sende-Grenze, Einstellungsrecht, Passwort-2FA, CSS ----------
-$bad = []; foreach (['xxadminxx', 'my-support-x', 'groot', 'adrnin', 'postmasterx', 'a.b.security', 'myghostnodex', 'no.reply.x', 'bigabusebox', 'ad-min-box', 'adm1nbox'] as $r) if ($ok($r)) $bad[] = $r;
+$bad = []; foreach (['xxadminxx', 'my-support-x', 'adrnin', 'postmasterx', 'a.b.security', 'myghostnodex', 'no.reply.x', 'bigabusebox', 'ad-min-box', 'adm1nbox'] as $r) if ($ok($r)) $bad[] = $r;
+$fine = []; foreach (['groot', 'bigrootx'] as $r) if (!$ok($r)) $fine[] = $r;
+t($fine === [], 'root nur als ganzes Wort/Anfang gesperrt, nicht mitten im Namen (rootbeer bleibt als Anfang gesperrt)' . ($fine ? ' – abgelehnt: ' . implode(',', $fine) : ''));
+t(!$ok('rootbeer') && !$ok('root'), 'root als ganzes Wort und als Anfang weiter gesperrt');
 t($bad === [] && $ok('roo') && $ok('rot') && $ok('annabox') && mrg_variants('adrnin') !== ['adrnin'] && in_array('admin', mrg_variants('adrnin'), true), 'Teamwörter auch mitten im Namen (ab 4 Zeichen), rn → m' . ($bad ? ' – offen: ' . implode(',', $bad) : ''));
 $rSysOnly = $mkrole(['system.manage']); $SO = auth_create('sysonly' . $sfx, $PW, $rSysOnly, 'Sysonly'); test_2fa_account($SO);
 t(throws(fn() => mrg_settings_save($L($SO), $base), '/Recht/') && throws(fn() => mrg_settings_save($L($AD), $base), '/Recht/') && strpos(mrg_settings_save($L($SY), $base), 'Gespeichert') === 0, 'Einstellungen: nur mail.admin UND system.manage (oder Besitzerin) – eines allein genügt nicht');

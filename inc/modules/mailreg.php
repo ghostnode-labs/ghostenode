@@ -61,7 +61,7 @@ const MRG_RESERVED = ['admin', 'administrator', 'root', 'info', 'contact', 'kont
     'spam', 'dmarc', 'dkim', 'bounce', 'bounces', 'unsubscribe', 'verwaltung', 'vorstand', 'panel', 'social', 'mail', 'autoconfig', 'autodiscover', 'test', 'testing'];
 /** Wörter, die in JEDEM Namensteil (getrennt an . _ -) oder als Anfang des zusammengezogenen Namens verboten sind (Verwechslung mit dem Team) */
 /** Teamwörter, die bei Namen ab 4 Zeichen auch MITTEN im Namen verboten sind (Teilstring nach der Normalisierung) */
-const MRG_SUBSTR = ['admin', 'support', 'abuse', 'postmaster', 'ghostnode', 'root', 'security', 'noreply'];
+const MRG_SUBSTR = ['admin', 'support', 'abuse', 'postmaster', 'ghostnode', 'security', 'noreply'];
 const MRG_STRONG = ['admin', 'administrator', 'postmaster', 'hostmaster', 'webmaster', 'abuse', 'security', 'root', 'moderator', 'staff', 'support', 'noreply', 'donotreply', 'ghostnode', 'owner', 'besitzerin'];
 
 class MrgError extends InvalidArgumentException {}
