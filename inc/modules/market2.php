@@ -624,7 +624,7 @@ function mkt_exists(string $kind, string $ref): bool {
     if ($kind === 'theme') return (tm_load()[$ref]['status'] ?? '') === 'approved';
     if ($kind === 'widget') { require_once __DIR__ . '/../core/widgets.php'; $w = widgets_available()[$ref] ?? null; return $w && empty($w['error']); }
     if (isset(MKT_PKG_KINDS[$kind])) return (mkt_pkg($kind, $ref)['status'] ?? '') === 'approved';
-    if ($kind === 'asset') { $a = mkt_asset((int)$ref); return $a && $a['status'] === 'approved' && !$a['sell_hidden']; }   // ausgeblendete Verkaufs-Angebote (marktverkauf.php) gelten nicht als öffentlich – kein Bewerten/Melden
+    if ($kind === 'asset') { $a = mkt_asset((int)$ref); return $a && mkt_asset_public($a); }   // ausgeblendete Verkaufs-Angebote (marktverkauf.php) gelten nicht als öffentlich – kein Bewerten/Melden
     return false;
 }
 function mkt_rate(array $user, string $kind, string $ref, int $stars): array {
@@ -846,6 +846,13 @@ function mkt_asset_dir(): string {
     if (!is_dir($d)) { @mkdir($d, 0755, true); @file_put_contents($d . '/.htaccess', "Require all denied\nDeny from all\n"); }
     return $d;
 }
+/** Öffentlich sichtbar? Freigegeben, nicht ausgeblendet; Verkaufs-Angebote nur von aktiven Konten (deaktiviert/gelöscht → weg, nach Reaktivierung zurück – nichts wird geändert) */
+function mkt_asset_public(array $a): bool {
+    if (($a['status'] ?? '') !== 'approved' || !empty($a['sell_hidden'])) return false;
+    if (empty($a['for_sale'])) return true;
+    $st = site_db()->prepare('SELECT active FROM users WHERE id = ?'); $st->execute([(int)$a['owner']]); $on = (int)$st->fetchColumn() === 1; $st->closeCursor();
+    return $on;
+}
 function mkt_asset_row(array $r): array {
     foreach (['id', 'owner', 'clicks', 'created', 'updated', 'reviewed', 'for_sale', 'sell_hidden'] as $k) $r[$k] = (int)($r[$k] ?? 0);
     $r['tags'] = json_decode((string)$r['tags'], true) ?: [];
@@ -867,7 +874,7 @@ function mkt_assets(array $f = []): array {
     if (!empty($f['licence']) && isset(MKT_LICENCES[$f['licence']])) { $w[] = 'licence = ?'; $a[] = $f['licence']; }
     if (!empty($f['category']) && isset(MKT_ASSET_CATS[$f['category']])) { $w[] = 'category = ?'; $a[] = $f['category']; }
     if (!empty($f['owner'])) { $w[] = 'owner = ?'; $a[] = (int)$f['owner']; }
-    if (empty($f['with_hidden'])) $w[] = 'sell_hidden = 0';   // Verkaufs-Angebote ohne Verkaufsrecht sind ausgeblendet (nicht gelöscht) – nur die eigene Liste/Verwaltung zeigt sie
+    if (empty($f['with_hidden'])) { $w[] = 'sell_hidden = 0'; $w[] = '(for_sale = 0 OR owner IN (SELECT id FROM users WHERE active = 1))'; }   // Verkaufs-Angebote ohne Verkaufsrecht oder von deaktivierten/gelöschten Konten sind ausgeblendet (nicht gelöscht) – nur die eigene Liste/Verwaltung zeigt sie
     if (($q = trim((string)($f['q'] ?? ''))) !== '') { $w[] = '(LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(author) LIKE ? OR LOWER(tags) LIKE ?)'; $l = '%' . mb_strtolower(mb_substr($q, 0, 60)) . '%'; array_push($a, $l, $l, $l, $l); }
     $st = mkt_db()->prepare('SELECT * FROM mkt_assets' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY updated DESC, id DESC LIMIT 500');
     $st->execute($a);

@@ -15,7 +15,7 @@ $manage = $me && can('market.manage');
 
 if (isset($_GET['img'])) {
     $a = mkt_asset((int)$_GET['img']);
-    $ok = $a && $a['preview'] !== '' && ((($a['status'] === 'approved') && !$a['sell_hidden']) || ($me && ($a['owner'] === (int)$me['id'] || $manage)));
+    $ok = $a && $a['preview'] !== '' && (mkt_asset_public($a) || ($me && ($a['owner'] === (int)$me['id'] || $manage)));
     $f = $ok ? mkt_asset_dir() . '/' . basename($a['preview']) : '';
     if (!$ok || !is_file($f)) { http_response_code(404); exit('Nicht gefunden.'); }
     header('Content-Type: ' . (str_ends_with($f, '.png') ? 'image/png' : 'image/jpeg'));
@@ -28,7 +28,7 @@ if (isset($_GET['img'])) {
 }
 if (isset($_GET['go'])) {
     $a = mkt_asset((int)$_GET['go']);
-    if (!$a || $a['status'] !== 'approved' || $a['sell_hidden']) { http_response_code(404); exit('Nicht gefunden.'); }
+    if (!$a || !mkt_asset_public($a)) { http_response_code(404); exit('Nicht gefunden.'); }
     if (!nw_rate_over('mkt-go|' . client_ip(), 60)) mkt_db()->prepare('UPDATE mkt_assets SET clicks = clicks + 1 WHERE id = ?')->execute([$a['id']]);
     header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen „Origin: null“ → guard_post lehnt ab; nach außen geht weiterhin nichts
     header('Location: ' . $a['url'], true, 302);

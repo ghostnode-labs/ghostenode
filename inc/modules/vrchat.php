@@ -627,6 +627,8 @@ function vrc_save_account(int $uid, array $user, array $cookies): void {
     // zugeordnet, bevor vrc_last_<Konto> überschrieben wird – sonst wäre „VRChat-Konto wechseln, dann trennen“ eine Bann-Umgehung
     foreach (array_unique([strtolower($prev), strtolower(setting('vrc_last_' . $uid))]) as $old) if ($old !== '' && $old !== strtolower($vid)) vrc_link_history_note($uid, $old);
     set_setting('vrc_last_' . $uid, $vid);
+    // Verkaufsrecht (marktverkauf.php): die Anmelde-Antwort ist /auth/user – Abzeichen gleich mitnehmen, kein zusätzlicher Aufruf
+    if (is_array($user['badges'] ?? null)) { try { require_once __DIR__ . '/marktverkauf.php'; msl_record($uid, $vid, $user); } catch (Throwable $e) { error_log('msl_record: ' . $e->getMessage()); } }
 }
 
 /** gid_merges (ghostid.php: Sicherung beim Zusammenführen gn_<Konto> → VRChat-ID; zugleich Verbindungs-Geschichte) – bei Bedarf angelegt */

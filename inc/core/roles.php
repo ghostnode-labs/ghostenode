@@ -987,7 +987,15 @@ function roles_ctx_terminal(array $ctx): bool { return ($ctx['via'] ?? '') === '
 
 /** Verkaufsrecht (market.sell): nach jeder Rollen-Änderung Verkaufs-Angebote der betroffenen Konten angleichen (ausblenden/einblenden, protokolliert). Darf nie stoppen. */
 function roles_market_recheck(array $uids): void {
-    try { require_once APP_ROOT . '/inc/modules/marktverkauf.php'; foreach (array_unique(array_map('intval', $uids)) as $u) if ($u > 0) msl_enforce($u); }
+    try {
+        require_once APP_ROOT . '/inc/modules/marktverkauf.php';
+        $uids = array_values(array_filter(array_unique(array_map('intval', $uids)), fn($u) => $u > 0));
+        if (!$uids) return;
+        mkt_schema();
+        // nur Konten mit Verkaufs-Angeboten – sonst gibt es nichts anzugleichen (bei Rollen mit vielen Inhabern, z. B. der Standardrolle, sonst sehr viele Abfragen)
+        $sellers = array_flip(array_map('intval', mkt_db()->query('SELECT DISTINCT owner FROM mkt_assets WHERE for_sale = 1')->fetchAll(PDO::FETCH_COLUMN)));
+        foreach ($uids as $u) if (isset($sellers[$u])) { try { msl_enforce($u); } catch (Throwable $e) { error_log('roles_market_recheck #' . $u . ': ' . $e->getMessage()); } }
+    }
     catch (Throwable $e) { error_log('roles_market_recheck: ' . $e->getMessage()); }
 }
 /** Rolle vergeben. $ctx = ['via' => 'web'|'api'|'app'|'bot'|'terminal' (nur CLI), 'stepup' => bool (frische Bestätigung, nur Zentrale)] */

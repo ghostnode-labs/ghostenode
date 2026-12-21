@@ -214,6 +214,38 @@ t($ag['for_sale'] === 0 && $ag['sell_hidden'] === 0 && $audit('Asset-Sammlung: a
 t(throws(fn() => mkt_asset_make_free($uG, $idG), '/schon/'), 'Knopf „kostenlos“ nur für Verkaufs-Angebote');
 t(str_contains((string)file_get_contents(APP_ROOT . '/assets.php'), 'data-free') && str_contains((string)file_get_contents(APP_ROOT . '/assets.php'), "case 'free'"), 'Knopf in der Oberfläche + API-Aktion');
 t(str_contains(admin_market_view_text(), 'badgeId bekannt ist, hier eintragen'), 'Admin-Karte: Hinweis zur echten badgeId');
+// ================= Prüfung der Nacharbeit (Verhalten statt Textsuche) =================
+// a) deaktiviertes Konto: Verkaufs-Angebote öffentlich weg (Liste, ?go/?img-Prüfung, Bewerten), kostenlose bleiben; Reaktivieren bringt sie zurück
+$K = auth_create('k' . $sfx, $PW, $mem, 'K');
+$db->prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$K, $vr]);
+$idKs = $asset($K, 1); $idKf = $asset($K, 0);
+$pub = fn(int $id) => in_array($id, array_column(mkt_assets(), 'id'), true) && mkt_asset_public(mkt_asset($id)) && mkt_exists('asset', (string)$id);
+t($pub($idKs) && $pub($idKf), 'aktives Konto mit Recht: Verkaufs-Angebot + kostenloses öffentlich');
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$K]);
+t(!$pub($idKs) && $pub($idKf) && (int)mkt_asset($idKs)['for_sale'] === 1, 'deaktiviert: Verkaufs-Angebot öffentlich weg (nicht geändert), kostenloses bleibt');
+t(in_array($idKs, array_column(mkt_assets(['status' => '', 'owner' => $K, 'with_hidden' => true]), 'id'), true), 'deaktiviert: eigene/Verwaltungs-Liste zeigt es weiter');
+$db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$K]);
+t($pub($idKs), 'reaktiviert: Verkaufs-Angebot wieder öffentlich');
+// b) Konto selbst löschen: Abzeichen-Zeile weg, Verkaufs-Angebot nicht mehr öffentlich, kein Abbruch
+$L = auth_create('l' . $sfx, $PW, $mem, 'L'); $link($L, $vid('l'));
+msl_record($L, $vid('l'), ['badges' => [$badge()]]); $idL = $asset($L, 1);
+t($can($L) && $pub($idL), 'vor dem Löschen: Recht + Angebot öffentlich');
+$uL = user_load($L); $uL['password_hash'] = (string)$db->query("SELECT password_hash FROM users WHERE id = $L")->fetchColumn();
+try { require_once APP_ROOT . '/inc/modules/me.php'; me_delete($uL, 'l' . $sfx, $PW); $delOk = true; } catch (Throwable $e) { $delOk = false; echo 'me_delete: ' . $e->getMessage() . "\n"; }
+t($delOk && (int)$db->query("SELECT COUNT(*) FROM mkt_seller_badge WHERE user_id = $L")->fetchColumn() === 0 && !$pub($idL), 'Konto gelöscht (me_delete): Abzeichen-Zeile weg, Verkaufs-Angebot nicht mehr öffentlich');
+// c) Verbinden: die Anmelde-Antwort (/auth/user) bringt das Recht sofort mit (auch nach Trennen durch abgelaufene Sitzung)
+$M = auth_create('m' . $sfx, $PW, $mem, 'M');
+vrc_save_account($M, ['id' => $vid('m'), 'displayName' => 'M', 'badges' => [$badge()]], ['auth' => 'x']);
+t($can($M), 'vrc_save_account mit Abzeichen in der Anmelde-Antwort: Recht sofort');
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$M]); msl_forget($M);   // wie die 401-Abmeldung in vrc_call
+t(!$can($M), '401-Abmeldung: Recht weg');
+vrc_save_account($M, ['id' => $vid('m'), 'displayName' => 'M', 'badges' => [$badge()]], ['auth' => 'y']);
+t($can($M), 'erneutes Verbinden bringt das Recht ohne eigenen Abgleich zurück');
+// d) Rollen-Abgleich bei Konten ohne Verkaufs-Angebote: nichts zu tun, kein Fehler; Fehler je Konto brechen die Rollen-Aktion nicht ab
+$N = auth_create('n' . $sfx, $PW, $mem, 'N');
+$a1 = $audit('Verkaufs-Angebote ausgeblendet');
+roles_market_recheck([$N, 0, -5, 999999999]);
+t($audit('Verkaufs-Angebote ausgeblendet') === $a1, 'roles_market_recheck: Konten ohne Angebote/ungültige IDs → nichts, kein Fehler');
 
 echo "\n$n Tests, $fails fehlgeschlagen ($engine)\n";
 exit($fails ? 1 : 0);

@@ -148,7 +148,8 @@ function msl_apply(int $uid): void {
 function msl_enforce(int $uid): int {
     mkt_schema();
     $db = mkt_db();
-    $can = in_array('market.sell', roles_user_permissions($uid), true) || in_array('market.manage', roles_user_permissions($uid), true);
+    $pm = roles_user_permissions($uid);
+    $can = in_array('market.sell', $pm, true) || in_array('market.manage', $pm, true);
     if ($can) {
         $q = $db->prepare('UPDATE mkt_assets SET sell_hidden = 0 WHERE owner = ? AND sell_hidden = 1'); $q->execute([$uid]);
         if ($q->rowCount() > 0) audit('🛒 Angebote wieder sichtbar', 'Konto #' . $uid . ' – ' . $q->rowCount() . ' Angebot(e), Verkaufsrecht wieder da', 'info', MSL_SYS);
