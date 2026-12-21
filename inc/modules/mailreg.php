@@ -37,7 +37,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/mailcow.php';
 require_once __DIR__ . '/../core/roles.php';
 
-const MRG_SCHEMA = '1';
+const MRG_SCHEMA = '2';
 const MRG_HOLD = ['offen', 'aktiv', 'fehler', 'ruhend', 'gesperrt'];   // belegen die Adresse (slot gesetzt)
 const MRG_LOCAL_MIN = 3;
 const MRG_LOCAL_MAX = 32;
@@ -60,6 +60,8 @@ const MRG_RESERVED = ['admin', 'administrator', 'root', 'info', 'contact', 'kont
     'hello', 'hallo', 'help', 'hilfe', 'mailerdaemon', 'daemon', 'nobody', 'www', 'ftp', 'smtp', 'imap', 'pop', 'pop3', 'api', 'dns', 'status', 'system', 'server', 'service',
     'spam', 'dmarc', 'dkim', 'bounce', 'bounces', 'unsubscribe', 'verwaltung', 'vorstand', 'panel', 'social', 'mail', 'autoconfig', 'autodiscover', 'test', 'testing'];
 /** Wörter, die in JEDEM Namensteil (getrennt an . _ -) oder als Anfang des zusammengezogenen Namens verboten sind (Verwechslung mit dem Team) */
+/** Teamwörter, die bei Namen ab 4 Zeichen auch MITTEN im Namen verboten sind (Teilstring nach der Normalisierung) */
+const MRG_SUBSTR = ['admin', 'support', 'abuse', 'postmaster', 'ghostnode', 'root', 'security', 'noreply'];
 const MRG_STRONG = ['admin', 'administrator', 'postmaster', 'hostmaster', 'webmaster', 'abuse', 'security', 'root', 'moderator', 'staff', 'support', 'noreply', 'donotreply', 'ghostnode', 'owner', 'besitzerin'];
 
 class MrgError extends InvalidArgumentException {}
@@ -73,11 +75,13 @@ function mrg_schema(): void {
     $done = true;
     $db = site_db();
     if (setting('mailreg_schema', '0') === MRG_SCHEMA && in_array('mailreg_requests', db_tables($db), true)) return;
+    $existed = in_array('mailreg_requests', db_tables($db), true);
     $db->exec("CREATE TABLE IF NOT EXISTS mailreg_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, lpart TEXT NOT NULL, dom TEXT NOT NULL,
         address TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'offen', slot TEXT, quota_mb INTEGER NOT NULL DEFAULT 1024, mc_state INTEGER NOT NULL DEFAULT 0,
         tries INTEGER NOT NULL DEFAULT 0, last_err TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', decided_by INTEGER NOT NULL DEFAULT 0,
         decided_at INTEGER NOT NULL DEFAULT 0, pw_set INTEGER NOT NULL DEFAULT 0, rules_ok INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0,
-        updated INTEGER NOT NULL DEFAULT 0)");
+        updated INTEGER NOT NULL DEFAULT 0, rl_applied INTEGER NOT NULL DEFAULT 0, rl_at INTEGER NOT NULL DEFAULT 0)");
+    if ($existed) foreach (['rl_applied', 'rl_at'] as $c) if (!in_array($c, db_columns($db, 'mailreg_requests'), true)) $db->exec('ALTER TABLE mailreg_requests ADD COLUMN ' . $c . ' INTEGER NOT NULL DEFAULT 0');   // Schema 2: gesetzte Sende-Grenze je Postfach (additiv)
     $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_mailreg_slot ON mailreg_requests (slot)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mailreg_user ON mailreg_requests (user_id, status)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mailreg_status ON mailreg_requests (status)');
@@ -88,7 +92,8 @@ function mrg_schema(): void {
 function mrg_mode(): string { return setting('mailreg_mode', 'approval') === 'auto' ? 'auto' : 'approval'; }
 function mrg_per_account(): int { return max(1, min(5, (int)setting('mailreg_per_account', '1'))); }
 function mrg_quota_mb(): int { return max(100, min(10240, (int)setting('mailreg_quota_mb', '1024'))); }
-function mrg_rl_per_hour(): int { return max(0, min(1000, (int)setting('mailreg_rl_per_hour', '50'))); }
+function mrg_rl_per_hour(): int { $v = (int)setting('mailreg_rl_per_hour', '50'); return $v < 1 ? 50 : min(1000, $v); }   // „keine Grenze“ gibt es nicht; alte Werte ≤ 0 gelten als 50
+const MRG_RL_REFRESH = 86400;   // Sende-Grenze je aktivem Postfach höchstens einmal am Tag neu setzen (heilt einen verlorenen Mailcow-Stand)
 function mrg_require_2fa(): bool { return setting('mailreg_require_2fa', '1') !== '0'; }
 function mrg_min_age_days(): int { return max(0, min(3650, (int)setting('mailreg_min_age_days', '0'))); }
 function mrg_domain_ok(string $d): bool { return (bool)preg_match('/^(?=.{4,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $d); }
@@ -109,7 +114,8 @@ function mrg_can_decide(?array $actor): bool {
 }
 function mrg_can_configure(?array $actor): bool {
     if (!$actor || empty($actor['id']) || !empty($actor['preview'])) return false;
-    return roles_is_owner($actor) || in_array('system.manage', (array)($actor['permissions'] ?? []), true);
+    $p = (array)($actor['permissions'] ?? []);
+    return roles_is_owner($actor) || (in_array('system.manage', $p, true) && in_array('mail.admin', $p, true));   // Einstellungen: mail.admin UND system.manage (oder Besitzerin)
 }
 function mrg_need(bool $ok, ?array $actor, string $what): void {
     if ($ok) return;
@@ -123,7 +129,9 @@ function mrg_norm(string $s): string { return preg_replace('/[._-]+/', '', strto
 function mrg_variants(string $n): array {
     $a = strtr($n, ['0' => 'o', '1' => 'i', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '8' => 'b']);
     $b = strtr($n, ['0' => 'o', '1' => 'l', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '8' => 'b']);
-    return array_values(array_unique([$n, $a, $b]));
+    $v = [$n, $a, $b];
+    foreach ([$n, $a, $b] as $x) $v[] = str_replace('rn', 'm', $x);   // „adrnin“ liest sich wie „admin“
+    return array_values(array_unique($v));
 }
 /** alle reservierten Namen, zusammengezogen (ohne . _ -) */
 function mrg_reserved_set(): array {
@@ -143,6 +151,7 @@ function mrg_check_local(string $raw, int $uid, string $dom = ''): string {
     foreach (mrg_variants($n) as $v) {
         if (in_array($v, $res, true)) throw new MrgError('Dieser Name ist reserviert.');
         foreach ($strong as $s) if (strncmp($v, $s, strlen($s)) === 0) throw new MrgError('Dieser Name klingt nach Team oder Verwaltung und ist nicht erlaubt.');
+        if (strlen($n) >= 4) foreach (MRG_SUBSTR as $s) if (str_contains($v, $s)) throw new MrgError('Der Name darf kein Team-/Verwaltungswort enthalten (z. B. …admin…, …support…).');
     }
     foreach ($parts as $i => $p) foreach (mrg_variants($p) as $v) {
         if ($i === 0 && in_array($v, $res, true)) throw new MrgError('Der Name darf nicht mit einem reservierten Wort beginnen (z. B. support-… oder info.…).');
@@ -323,8 +332,9 @@ function mrg_cancel(array $u, int $id, ?int $now = null): string {
     $now = $now ?? time();
     if (!empty($u['preview'])) throw new MrgError('Nicht während „Ansicht als Rolle“.');
     $r = mrg_get($id);
-    if (!$r || (int)$r['user_id'] !== (int)$u['id'] || $r['status'] !== 'offen' || (int)$r['decided_by'] !== 0) throw new MrgError('Antrag nicht (mehr) offen.');
-    $q = mrg_db()->prepare("UPDATE mailreg_requests SET status = 'storniert', slot = NULL, updated = ? WHERE id = ? AND status = 'offen' AND decided_by = 0");   // nie, während schon angelegt wird
+    $okState = $r && ($r['status'] === 'fehler' || ($r['status'] === 'offen' && (int)$r['decided_by'] === 0));   // offen vor der Entscheidung oder im Fehler-Zustand
+    if (!$r || (int)$r['user_id'] !== (int)$u['id'] || !$okState) throw new MrgError('Antrag nicht (mehr) offen.');
+    $q = mrg_db()->prepare("UPDATE mailreg_requests SET status = 'storniert', slot = NULL, updated = ? WHERE id = ? AND (status = 'fehler' OR (status = 'offen' AND decided_by = 0))");   // nie, während schon angelegt wird
     $q->execute([$now, $id]);
     if ($q->rowCount() !== 1) throw new MrgError('Antrag nicht (mehr) offen.');
     audit('GhostMail-Antrag zurückgezogen', 'Postfach #' . $id . ' · ' . $r['address'], 'info', $u);
@@ -334,6 +344,10 @@ function mrg_cancel(array $u, int $id, ?int $now = null): string {
 // ------------------------------------------------------------------ Mailcow (nur lokale API, Schlüssel aus mailcow.env)
 /** kurze, bereinigte Fehlermeldung für die Verwaltung (McowError ist schon ohne Geheimnisse; hier zusätzlich gekürzt) */
 function mrg_err_text(Throwable $e): string { return mb_substr((string)preg_replace('/[^\p{L}\p{N} .,:()\/_-]+/u', '', $e->getMessage()), 0, 160); }
+/** Anzeigename des Postfachs in Mailcow (bereinigter Anzeigename des Kontos, sonst der lokale Teil) */
+function mrg_box_name(?array $u, string $l): string {
+    return mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f<>]+/u', ' ', $u ? user_label($u) : $l)), 0, 80) ?: $l;
+}
 /**
  * Postfach in Mailcow anlegen/fertigstellen (idempotent, wiederholbar): Domain da? → Postfach AUS anlegen (zufälliges, unbekanntes Passwort) →
  * Sende-Grenze (rl-mbox) → einschalten. Zustand „aktiv“ oder „fehler“ (+ tries, last_err). Gibt die Zeile zurück.
@@ -356,14 +370,15 @@ function mrg_provision(int $id, ?callable $transport = null, ?int $now = null, ?
             $ex = mcow_api('GET', 'get/mailbox/' . $addr, null, $transport);
             if (!empty($ex['username'])) throw new McowError('Adresse ist in Mailcow schon belegt');
             $pw = mcow_random_pw();   // kennt niemand, wird nie gespeichert – das eigene Passwort setzt die Person später selbst
-            mcow_api('POST', 'add/mailbox', ['local_part' => $l, 'domain' => $dom, 'name' => mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f<>]+/u', ' ', $u ? user_label($u) : $l)), 0, 80) ?: $l,
+            mcow_api('POST', 'add/mailbox', ['local_part' => $l, 'domain' => $dom, 'name' => mrg_box_name($u, $l),
                 'quota' => (int)$r['quota_mb'], 'password' => $pw, 'password2' => $pw, 'active' => 0, 'force_pw_update' => 0, 'tls_enforce_in' => 0, 'tls_enforce_out' => 0, 'authsource' => 'mailcow'], $transport);
             unset($pw);
             $mc = 1;
             $db->prepare('UPDATE mailreg_requests SET mc_state = 1, updated = ? WHERE id = ?')->execute([$now, $id]);
         }
         $rl = mrg_rl_per_hour();
-        if ($rl > 0) mcow_api('POST', 'edit/rl-mbox', ['items' => [$addr], 'attr' => ['rl_value' => $rl, 'rl_frame' => 'h']], $transport);
+        mcow_api('POST', 'edit/rl-mbox', ['items' => [$addr], 'attr' => ['rl_value' => $rl, 'rl_frame' => 'h']], $transport);
+        $db->prepare('UPDATE mailreg_requests SET rl_applied = ?, rl_at = ? WHERE id = ?')->execute([$rl, $now, $id]);
         mcow_api('POST', 'edit/mailbox', ['items' => [$addr], 'attr' => ['active' => 1]], $transport);
     } catch (McowError $e) {
         $db->prepare("UPDATE mailreg_requests SET status = 'fehler', tries = tries + 1, last_err = ?, updated = ? WHERE id = ? AND status IN ('offen', 'fehler')")->execute([mrg_err_text($e), $now, $id]);
@@ -380,7 +395,7 @@ function mrg_provision(int $id, ?callable $transport = null, ?int $now = null, ?
         }
         return $cur ?? $r;
     }
-    audit('GhostMail: Postfach angelegt', 'Postfach #' . $id . ' · ' . $addr . ' · ' . (int)$r['quota_mb'] . ' MB' . ($rl > 0 ? ' · ' . $rl . ' Mails/h' : ''), 'info', $actor ?? MRG_SYS);
+    audit('GhostMail: Postfach angelegt', 'Postfach #' . $id . ' · ' . $addr . ' · ' . (int)$r['quota_mb'] . ' MB' . ' · ' . $rl . ' Mails/h', 'info', $actor ?? MRG_SYS);
     mrg_notify((int)$r['user_id'], 'GhostMail: dein Postfach ' . $addr . ' ist bereit',
         "Dein Postfach " . $addr . " wurde angelegt. Lege jetzt unter „Mein Bereich → GhostMail“ dein Passwort fest; dort stehen auch die Einstellungen für Webmail und Mail-Programme.", $now);
     return mrg_get($id) ?? $r;
@@ -413,10 +428,10 @@ function mrg_approve(array $actor, int $id, string $note = '', ?int $now = null,
 }
 function mrg_reject(array $actor, int $id, string $reason, ?int $now = null): string {
     $now = $now ?? time();
-    $r = mrg_pending($actor, $id, 'Ablehnen', ['offen']);
+    $r = mrg_pending($actor, $id, 'Ablehnen', ['offen', 'fehler']);
     $note = mb_substr(mrg_clean($reason), 0, MRG_NOTE_MAX);
     if (mb_strlen($note) < 3) throw new MrgError('Bitte einen Grund angeben (sieht die Person).');
-    $q = mrg_db()->prepare("UPDATE mailreg_requests SET status = 'abgelehnt', slot = NULL, note = ?, decided_by = ?, decided_at = ?, updated = ? WHERE id = ? AND status = 'offen' AND decided_by = 0");   // nie nach einer Genehmigung (Mailcow legt evtl. gerade an)
+    $q = mrg_db()->prepare("UPDATE mailreg_requests SET status = 'abgelehnt', slot = NULL, note = ?, decided_by = ?, decided_at = ?, updated = ? WHERE id = ? AND (status = 'fehler' OR (status = 'offen' AND decided_by = 0))");   // nie nach einer Genehmigung, während Mailcow anlegt; im Fehler-Zustand schon
     $q->execute([$note, (int)$actor['id'], $now, $now, $id]);
     if ($q->rowCount() !== 1) throw new MrgError('Antrag nicht (mehr) offen – bitte neu laden.');
     audit('GhostMail-Antrag abgelehnt', mrg_label($r) . ' · ' . $note, 'security', $actor);
@@ -428,6 +443,35 @@ function mrg_retry(array $actor, int $id, ?int $now = null, ?callable $transport
     if ($r['status'] === 'offen' && (int)$r['decided_by'] === 0) throw new MrgError('Antrag ist noch nicht entschieden – bitte genehmigen oder ablehnen.');   // nur „genehmigt, Anlegen abgebrochen“
     $res = mrg_provision($id, $transport, $now, $actor);
     return $res['status'] === 'aktiv' ? 'Angelegt: ' . mrg_label($r) . '.' : 'Weiterhin Fehler: ' . $res['last_err'];
+}
+/** Anzeige-Beweis für „Vorhandenes Postfach übernehmen“: Fehler „schon belegt“, von einer Person genehmigt, Name in Mailcow = Anzeigename des Kontos → Zeile oder null */
+function mrg_adopt_proof(array $r, ?callable $transport = null): ?array {
+    if ($r['status'] !== 'fehler' || (int)$r['mc_state'] !== 0 || (int)$r['decided_by'] <= 0 || strpos((string)$r['last_err'], 'schon belegt') === false) return null;
+    $u = user_load((int)$r['user_id']);
+    if (!$u || mrg_account_block($u) !== '') return null;
+    try { $ex = mcow_api('GET', 'get/mailbox/' . $r['address'], null, $transport); } catch (McowError $e) { return null; }
+    if (strtolower((string)($ex['username'] ?? '')) !== strtolower((string)$r['address'])) return null;
+    return (string)($ex['name'] ?? '') === mrg_box_name($u, (string)$r['lpart']) ? $ex : null;
+}
+/**
+ * Vorhandenes Mailcow-Postfach übernehmen (nur Besitzerin/mail.admin, Audit): geht nur mit Beweis (mrg_adopt_proof). Das alte Passwort wird sofort
+ * durch ein zufälliges ersetzt (die Person setzt ein neues), das Postfach bleibt aus, bis Grenze gesetzt ist; danach läuft das Anlegen weiter.
+ */
+function mrg_adopt(array $actor, int $id, ?int $now = null, ?callable $transport = null): string {
+    $now = $now ?? time();
+    $r = mrg_pending($actor, $id, 'Postfach übernehmen', ['fehler']);
+    if (mrg_adopt_proof($r, $transport) === null) throw new MrgError('Übernehmen nicht möglich – der Name des Postfachs in Mailcow passt nicht zum Konto oder der Antrag war nicht genehmigt.');
+    try {
+        $pw = mcow_random_pw();
+        mcow_api('POST', 'edit/mailbox', ['items' => [(string)$r['address']], 'attr' => ['active' => 0, 'password' => $pw, 'password2' => $pw]], $transport);
+        unset($pw);
+    } catch (McowError $e) { throw new MrgError('Mailcow: ' . mrg_err_text($e)); }
+    $q = mrg_db()->prepare("UPDATE mailreg_requests SET mc_state = 1, updated = ? WHERE id = ? AND status = 'fehler' AND mc_state = 0");
+    $q->execute([$now, $id]);
+    if ($q->rowCount() !== 1) throw new MrgError('Antrag nicht (mehr) in diesem Zustand – bitte neu laden.');
+    audit('GhostMail: vorhandenes Postfach übernommen', mrg_label($r), 'security', $actor);
+    $res = mrg_provision($id, $transport, $now, $actor);
+    return $res['status'] === 'aktiv' ? 'Übernommen und eingeschaltet: ' . mrg_label($r) . '.' : 'Übernommen, aber Fehler: ' . $res['last_err'];
 }
 /** Postfach von der Verwaltung sperren (aus in Mailcow, nie löschen) bzw. entsperren – Grund Pflicht beim Sperren */
 function mrg_lock(array $actor, int $id, bool $lock, string $note = '', ?int $now = null, ?callable $transport = null): string {
@@ -473,7 +517,7 @@ function mrg_settings_save(array $actor, array $in): string {
         return (int)$v;
     };
     $per = $num('per_account', 1, 5, 'Postfächer je Konto'); $quota = $num('quota_mb', 100, 10240, 'Speicher (MB)');
-    $rl = $num('rl_per_hour', 0, 1000, 'Sende-Grenze je Stunde'); $age = $num('min_age_days', 0, 3650, 'Mindestalter (Tage)');
+    $rl = $num('rl_per_hour', 1, 1000, 'Sende-Grenze je Stunde'); $age = $num('min_age_days', 0, 3650, 'Mindestalter (Tage)');
     set_setting('mailreg_mode', $mode); set_setting('mailreg_domains', implode(',', $doms)); set_setting('mailreg_per_account', (string)$per);
     set_setting('mailreg_quota_mb', (string)$quota); set_setting('mailreg_rl_per_hour', (string)$rl); set_setting('mailreg_min_age_days', (string)$age);
     set_setting('mailreg_require_2fa', !empty($in['require_2fa']) ? '1' : '0'); set_setting('mailreg_enabled', !empty($in['enabled']) ? '1' : '0');
@@ -517,7 +561,7 @@ function mrg_set_password(array $u, int $id, string $pw, string $pw2, ?int $now 
     $r = mrg_get($id);
     if (!$r || (int)$r['user_id'] !== (int)$u['id'] || $r['status'] !== 'aktiv') throw new MrgError('Das Postfach ist nicht (mehr) aktiv.');
     if ($w = mrg_account_block($u)) throw new MrgError($w);
-    if (mrg_require_2fa() && !(function_exists('twofa_session_2fa') && twofa_session_2fa($u))) throw new MrgError('Bitte melde dich mit Zwei-Faktor an, um das Passwort zu setzen.');
+    if ((mrg_require_2fa() || mrg_has_2fa($u)) && !(function_exists('twofa_session_2fa') && twofa_session_2fa($u))) throw new MrgError('Bitte melde dich mit Zwei-Faktor an, um das Passwort zu setzen.');   // hat das Konto 2FA, beweist die Anmeldung sie immer
     if ($m = mrg_pw_problem($pw, $pw2, $r, $u)) throw new MrgError($m);
     try {
         mcow_api('POST', 'edit/mailbox', ['items' => [(string)$r['address']], 'attr' => ['password' => $pw, 'password2' => $pw]], $transport);
@@ -535,7 +579,7 @@ function mrg_set_password(array $u, int $id, string $pw, string $pw2, ?int $now 
 function mrg_task(?int $now = null, ?callable $transport = null): string {
     $now = $now ?? time();
     if (!mcow_installed()) return 'Mailcow nicht eingerichtet.';
-    $n = ['ruhend' => 0, 'zurueck' => 0, 'retry' => 0, 'fehler' => 0];
+    $n = ['ruhend' => 0, 'zurueck' => 0, 'retry' => 0, 'fehler' => 0, 'rl' => 0];
     $db = mrg_db();
     $t0 = microtime(true);
     // alle Zeilen (kein festes LIMIT – sonst würden Postfächer jenseits der ersten N nie ruhend); die Zeitgrenze schützt die Aufgabe, und
@@ -570,6 +614,10 @@ function mrg_task(?int $now = null, ?callable $transport = null): string {
                 }
                 $n['zurueck']++;
                 audit('GhostMail: Postfach wieder aktiv', 'Postfach #' . $id . ' · ' . $addr, 'info', MRG_SYS);
+            } elseif ($st === 'aktiv' && !$blocked && ((int)$r['rl_applied'] !== mrg_rl_per_hour() || (int)$r['rl_at'] < $now - MRG_RL_REFRESH)) {   // Einstellung geändert bzw. einmal am Tag erneut setzen
+                $rl = mrg_rl_per_hour();
+                mcow_api('POST', 'edit/rl-mbox', ['items' => [$addr], 'attr' => ['rl_value' => $rl, 'rl_frame' => 'h']], $transport);
+                $db->prepare("UPDATE mailreg_requests SET rl_applied = ?, rl_at = ?, updated = ? WHERE id = ? AND status = 'aktiv'")->execute([$rl, $now, $now, $id]); $n['rl']++;
             } elseif ($st === 'offen' && (int)$r['decided_by'] !== 0 && (int)$r['updated'] < $now - 600 && !$blocked) {   // genehmigt, aber Anlegen abgebrochen (Absturz/Zeitüberschreitung) → nachholen
                 $res = mrg_provision($id, $transport, $now, MRG_SYS);
                 if ($res['status'] === 'aktiv') $n['retry']++; else $n['fehler']++;
@@ -579,7 +627,7 @@ function mrg_task(?int $now = null, ?callable $transport = null): string {
             }
         } catch (McowError | MrgError $e) { $n['fehler']++; }
     }
-    return $n['ruhend'] . ' ruhend, ' . $n['zurueck'] . ' zurück, ' . $n['retry'] . ' nachgeholt' . ($n['fehler'] ? ', ' . $n['fehler'] . ' Fehler' : '');
+    return $n['ruhend'] . ' ruhend, ' . $n['zurueck'] . ' zurück, ' . $n['retry'] . ' nachgeholt, ' . $n['rl'] . ' Sende-Grenzen gesetzt' . ($n['fehler'] ? ', ' . $n['fehler'] . ' Fehler' : '');
 }
 
 // ------------------------------------------------------------------ Profil, Export

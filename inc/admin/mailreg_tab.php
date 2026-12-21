@@ -10,7 +10,7 @@
 require_once __DIR__ . '/../modules/mailreg.php';
 
 const MRG_ADMIN_TABS = ['mailreg' => ['✉️', 'GhostMail-Anträge', ['mail.admin']]];
-const MRG_ADMIN_ACTIONS = ['mrg_approve' => 'mail.admin', 'mrg_reject' => 'mail.admin', 'mrg_retry' => 'mail.admin', 'mrg_lock' => 'mail.admin', 'mrg_unlock' => 'mail.admin',
+const MRG_ADMIN_ACTIONS = ['mrg_approve' => 'mail.admin', 'mrg_reject' => 'mail.admin', 'mrg_retry' => 'mail.admin', 'mrg_lock' => 'mail.admin', 'mrg_unlock' => 'mail.admin', 'mrg_adopt' => 'mail.admin',
     'mrg_settings' => 'mail.admin'];   // mrg_settings: das Modul verlangt zusätzlich Besitzerin oder system.manage
 
 function admin_mrg_post(string $act, array $in, ?array $me = null): string {
@@ -21,6 +21,7 @@ function admin_mrg_post(string $act, array $in, ?array $me = null): string {
         case 'mrg_approve':  return mrg_approve($me, $id, (string)($in['note'] ?? ''));
         case 'mrg_reject':   return mrg_reject($me, $id, (string)($in['note'] ?? ''));
         case 'mrg_retry':    return mrg_retry($me, $id);
+        case 'mrg_adopt':    return mrg_adopt($me, $id);
         case 'mrg_lock':     return mrg_lock($me, $id, true, (string)($in['note'] ?? ''));
         case 'mrg_unlock':   return mrg_lock($me, $id, false);
         case 'mrg_settings': return mrg_settings_save($me, $in);
@@ -60,11 +61,11 @@ function admin_mrg_view(?callable $domainStatus = null): void {
             . '<label for="mrgDom">Domains (kommagetrennt; leer = Hauptdomain)</label><input type="text" id="mrgDom" name="domains" maxlength="400" value="' . $h(setting('mailreg_domains', '')) . '" data-no-i18n placeholder="ghostnode-labs.dev, spukpost.de">'
             . '<label for="mrgPer">Postfächer je Konto</label><input type="number" id="mrgPer" name="per_account" min="1" max="5" value="' . mrg_per_account() . '">'
             . '<label for="mrgQ">Speicher je Postfach (MB)</label><input type="number" id="mrgQ" name="quota_mb" min="100" max="10240" value="' . mrg_quota_mb() . '">'
-            . '<label for="mrgRl">Sende-Grenze (Mails je Stunde, 0 = keine)</label><input type="number" id="mrgRl" name="rl_per_hour" min="0" max="1000" value="' . mrg_rl_per_hour() . '">'
+            . '<label for="mrgRl">Sende-Grenze (Mails je Stunde, 1 bis 1000)</label><input type="number" id="mrgRl" name="rl_per_hour" min="1" max="1000" value="' . mrg_rl_per_hour() . '">'
             . '<label for="mrgAge">Mindestalter des Kontos (Tage)</label><input type="number" id="mrgAge" name="min_age_days" min="0" max="3650" value="' . mrg_min_age_days() . '">'
             . '<label class="check" for="mrg2fa"><input type="checkbox" id="mrg2fa" name="require_2fa" value="1"' . (mrg_require_2fa() ? ' checked' : '') . '> Zwei-Faktor im Konto verlangen</label>'
             . '<label class="check" for="mrgOn"><input type="checkbox" id="mrgOn" name="enabled" value="1"' . (setting('mailreg_enabled', '1') !== '0' ? ' checked' : '') . '> Funktion eingeschaltet</label>'
-            . '<div class="mrg-f"><button class="btn btn-gold">Speichern</button></div></form></div>';
+            . '<div class="mrg-f"><button class="btn btn-gold">Speichern</button></div></form><p class="muted small">Einstellungen ändern darf nur die Besitzerin – oder wer „mail.admin“ UND „system.manage“ hat. Eine geänderte Sende-Grenze setzt die Aufgabe bei allen aktiven Postfächern neu (und ohnehin einmal am Tag).</p></div>';
     }
     $open = mrg_list(['offen', 'fehler']);
     echo '<div class="panel sz-xl"><div class="panel-title"><span>// Offene Anträge und Fehler (' . count($open) . ')</span></div>';
@@ -79,7 +80,11 @@ function admin_mrg_view(?callable $domainStatus = null): void {
         if ($stuck) echo '<div class="muted small">Genehmigt, das Anlegen in Mailcow wurde aber nicht abgeschlossen – die Aufgabe holt es nach, oder „Erneut versuchen“.</div>';
         if ($r['status'] === 'offen' && !$stuck) echo $f('mrg_approve', $id) . '<input type="text" name="note" maxlength="' . MRG_NOTE_MAX . '" placeholder="Hinweis (optional)" aria-label="Hinweis an die Person (optional)"><button class="btn btn-gold">✓ Genehmigen</button></form>'
             . $f('mrg_reject', $id) . '<input type="text" name="note" required minlength="3" maxlength="' . MRG_NOTE_MAX . '" placeholder="Grund (sieht die Person)" aria-label="Grund der Ablehnung"><button class="btn btn-danger">✕ Ablehnen</button></form>';
-        else echo $f('mrg_retry', $id) . '<button class="btn btn-gold">↻ Erneut versuchen</button></form>';
+        else {
+            echo $f('mrg_retry', $id) . '<button class="btn btn-gold">↻ Erneut versuchen</button></form>';
+            if (mrg_can_decide($me) && mrg_adopt_proof($r) !== null) echo $f('mrg_adopt', $id) . '<button class="btn" title="Der Name in Mailcow gleicht dem Anzeigenamen des Kontos und der Antrag war genehmigt. Das alte Passwort wird ersetzt.">Vorhandenes Postfach übernehmen</button></form>';
+            echo $f('mrg_reject', $id) . '<input type="text" name="note" required minlength="3" maxlength="' . MRG_NOTE_MAX . '" placeholder="Grund (sieht die Person)" aria-label="Grund der Ablehnung"><button class="btn btn-danger">✕ Ablehnen</button></form>';
+        }
         echo '</div></div>';
     }
     echo '</div>';
@@ -119,7 +124,7 @@ function mrg_me_html(array $u, ?string $msg = null): string {
         $st = (string)$r['status'];
         $o .= '<div class="me-card"><h3>' . $code((string)$r['address']) . ' <span class="mrg-chip">' . $e(['offen' => 'wird geprüft', 'aktiv' => 'aktiv', 'fehler' => 'wird eingerichtet', 'ruhend' => 'ruhend', 'gesperrt' => 'gesperrt', 'abgelehnt' => 'abgelehnt', 'storniert' => 'zurückgezogen'][$st] ?? $st) . '</span></h3>';
         if ($st === 'offen') $o .= '<p class="muted">Gestellt am ' . $e(date('d.m.Y', (int)$r['created'])) . '.</p><form method="POST" class="me-row"><input type="hidden" name="tab" value="ghostmail"><input type="hidden" name="action" value="mrg_cancel"><input type="hidden" name="id" value="' . (int)$r['id'] . '"><button class="btn btn-sm">Antrag zurückziehen</button></form>';
-        elseif ($st === 'fehler') $o .= '<p class="muted">Die Verwaltung bzw. die Aufgabe richtet das Postfach in Kürze ein – du bekommst eine Nachricht, sobald es bereit ist.</p>';
+        elseif ($st === 'fehler') $o .= '<p class="muted">Die Verwaltung bzw. die Aufgabe richtet das Postfach in Kürze ein – du bekommst eine Nachricht, sobald es bereit ist.</p><form method="POST" class="me-row"><input type="hidden" name="tab" value="ghostmail"><input type="hidden" name="action" value="mrg_cancel"><input type="hidden" name="id" value="' . (int)$r['id'] . '"><button class="btn btn-sm">Antrag zurückziehen</button></form>';
         elseif ($st === 'ruhend') $o .= '<p class="bad">Dein Konto gilt gerade nicht (gesperrt, gebannt oder abgelaufen) – das Postfach ist ausgeschaltet und kommt von selbst zurück.</p>';
         elseif ($st === 'gesperrt') $o .= '<p class="bad">Das Postfach wurde gesperrt' . ((string)$r['note'] !== '' ? ': ' . $e($r['note']) : '.') . '</p>';
         elseif ($st === 'abgelehnt') $o .= '<p class="bad">Abgelehnt' . ((string)$r['note'] !== '' ? ': ' . $e($r['note']) : '.') . '</p>';
@@ -128,7 +133,7 @@ function mrg_me_html(array $u, ?string $msg = null): string {
             $o .= '<div class="mrg-acts">' . ($p['urls']['sogo'] !== '' ? '<a class="btn btn-gold" href="' . $e($p['urls']['sogo']) . '" rel="noreferrer">Webmail, Kalender &amp; Kontakte öffnen</a>' : '')
                 . ($p['urls']['ui'] !== '' ? '<a class="btn" href="' . $e($p['urls']['ui']) . '" rel="noreferrer">Postfach-Einstellungen &amp; App-Passwörter</a>' : '') . '</div>';
             $o .= '<form method="POST" class="me-card" autocomplete="off"><input type="hidden" name="tab" value="ghostmail"><input type="hidden" name="action" value="mrg_password"><input type="hidden" name="id" value="' . (int)$r['id'] . '"><h3>🔑 Passwort ' . ((int)$r['pw_set'] > 0 ? 'ändern' : 'festlegen') . '</h3>';
-            if ($p['need_2fa'] && !$p['session_2fa']) $o .= '<p class="bad">Zum Setzen des Passworts musst du mit Zwei-Faktor angemeldet sein – bitte neu anmelden.</p>';
+            if (($p['need_2fa'] || $p['has_2fa']) && !$p['session_2fa']) $o .= '<p class="bad">Zum Setzen des Passworts musst du mit Zwei-Faktor angemeldet sein – bitte neu anmelden.</p>';
             $o .= '<div class="me-row"><label for="mrgPw' . (int)$r['id'] . '">Neues Passwort (mindestens ' . MRG_PW_MIN . ' Zeichen)</label><input type="password" id="mrgPw' . (int)$r['id'] . '" name="pw" minlength="' . MRG_PW_MIN . '" maxlength="' . MRG_PW_MAX . '" required autocomplete="new-password"></div>'
                 . '<div class="me-row"><label for="mrgPw2' . (int)$r['id'] . '">Noch einmal</label><input type="password" id="mrgPw2' . (int)$r['id'] . '" name="pw2" minlength="' . MRG_PW_MIN . '" maxlength="' . MRG_PW_MAX . '" required autocomplete="new-password"></div>'
                 . '<p class="muted">Das Passwort geht einmal an den Mailserver und wird bei GhostNode nirgends gespeichert oder protokolliert. Für Mail-Programme und Handy kannst du in den Postfach-Einstellungen zusätzlich App-Passwörter anlegen.</p>'
@@ -150,7 +155,7 @@ function mrg_me_html(array $u, ?string $msg = null): string {
             foreach ($p['domains'] as $d) $o .= '<option value="' . $e($d) . '" data-no-i18n>@' . $e($d) . '</option>';
             $o .= '</select></div><p class="muted">Reservierte Namen (admin, support, info, team …), Namen anderer Konten und teamähnliche Namen sind nicht möglich.</p><p class="muted">Regeln:</p><ul class="muted">';
             foreach (MRG_RULES as $x) $o .= '<li>' . $e($x) . '</li>';
-            $o .= '</ul><div class="me-row"><label class="check" for="mrgRules" style="min-width:0"><input type="checkbox" id="mrgRules" name="rules" value="1" required> Ich habe die Regeln gelesen und bestätige sie.</label></div>'
+            $o .= '</ul><div class="me-row"><label class="check mrg-nomin" for="mrgRules"><input type="checkbox" id="mrgRules" name="rules" value="1" required> Ich habe die Regeln gelesen und bestätige sie.</label></div>'
                 . '<div class="me-row"><button class="btn btn-gold">Antrag senden</button></div></form>';
         }
     } elseif (!$p['enabled'] && !$p['rows']) $o .= '<div class="me-card"><p class="muted">GhostMail-Postfächer sind gerade nicht verfügbar.</p></div>';

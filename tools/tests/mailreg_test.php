@@ -200,7 +200,35 @@ $mc['boxes']['fremd@example.org'] = ['username' => 'fremd@example.org', 'active'
 $rD = mrg_request($L($UD), ['name' => 'fremd', 'domain' => 'example.org', 'rules' => '1']);
 mrg_approve($L($AD), (int)$rD['id'], '', $now, $api);
 t(mrg_get((int)$rD['id'])['status'] === 'fehler' && strpos(mrg_get((int)$rD['id'])['last_err'], 'belegt') !== false && $mc['boxes']['fremd@example.org']['pw'] === 'x', 'Adresse in Mailcow schon belegt (von Hand angelegt) → Fehler, fremdes Postfach unangetastet');
-t(throws(fn() => mrg_reject($L($AD), (int)$rD['id'], 'nein', $now), '/nicht \(mehr\)/'), 'Ablehnen nur bei offenen Anträgen');
+// ---------- Nacharbeit: Fehler-Zustand ablehnen/zurückziehen, Postfach übernehmen ----------
+$ex2 = fn() => mrg_adopt_proof(mrg_get((int)$rD['id']), $api);
+t($ex2() === null && throws(fn() => mrg_adopt($L($AD), (int)$rD['id'], $now, $api), '/Übernehmen nicht möglich/'), 'Übernehmen: ohne gleichen Namen in Mailcow kein Beweis → kein Knopf, Aktion verweigert');
+$mc['boxes']['fremd@example.org']['name'] = 'Dirk';
+t($ex2() !== null && throws(fn() => mrg_adopt($L($UC), (int)$rD['id'], $now, $api), '/Recht/') && !in_array('mrg_adopt', array_keys(array_diff(MRG_ADMIN_ACTIONS, ['mail.admin'])), true), 'Übernehmen: Name = Anzeigename des Kontos und genehmigt → Beweis; ohne mail.admin/Besitzerin verweigert');
+$db->prepare('UPDATE mailreg_requests SET decided_by = -1 WHERE id = ?')->execute([(int)$rD['id']]);
+t($ex2() === null, 'Übernehmen: automatisch entschiedener Antrag (keine Person genehmigt) → kein Beweis');
+$db->prepare('UPDATE mailreg_requests SET decided_by = ? WHERE id = ?')->execute([$AD, (int)$rD['id']]);
+$mc['calls'] = [];
+$mm = mrg_adopt($L($AD), (int)$rD['id'], $now + 3, $api);
+$bf = $mc['boxes']['fremd@example.org'];
+t(mrg_get((int)$rD['id'])['status'] === 'aktiv' && (int)mrg_get((int)$rD['id'])['mc_state'] === 1 && $bf['pw'] !== 'x' && strlen($bf['pw']) >= 40 && $bf['active'] === 1 && ($bf['rl'] ?? null) === ['rl_value' => 50, 'rl_frame' => 'h'] && strpos($audAll(), 'vorhandenes Postfach übernommen') !== false && strpos($mm, 'Übernommen') === 0, 'Übernehmen: altes Passwort ersetzt, Grenze gesetzt, eingeschaltet, Audit');
+t(!array_filter($mc['calls'], fn($c) => $c[1] === 'add/mailbox') && throws(fn() => mrg_adopt($L($AD), (int)$rD['id'], $now, $api), '/nicht \(mehr\)/'), 'Übernehmen legt nichts neu an und geht nur im Fehler-Zustand');
+// Fehler-Zustand: Verwaltung lehnt ab, Person zieht zurück – Adresse wird frei
+$UM = auth_create('mona' . $sfx, $PW, $rNone, 'Mona'); $UN = auth_create('nils' . $sfx, $PW, $rNone, 'Nils'); test_2fa_account($UM); test_2fa_account($UN);
+$rM = mrg_request($L($UM), ['name' => 'mona.post', 'domain' => 'example.org', 'rules' => '1']); $rN = mrg_request($L($UN), ['name' => 'nils.post', 'domain' => 'example.org', 'rules' => '1']);
+$mc['fail'] = 'add/mailbox';
+mrg_approve($L($AD), (int)$rM['id'], '', $now, $api); mrg_approve($L($AD), (int)$rN['id'], '', $now, $api);
+$mc['fail'] = '';
+t(mrg_get((int)$rM['id'])['status'] === 'fehler' && mrg_get((int)$rN['id'])['status'] === 'fehler', 'zwei genehmigte Anträge im Zustand „fehler“');
+t(throws(fn() => mrg_reject($L($UC), (int)$rM['id'], 'nein', $now), '/Recht/') && throws(fn() => mrg_reject($L($AD), (int)$rM['id'], '', $now), '/Grund/'), 'Ablehnen im Fehler-Zustand: Recht + Grund nötig');
+mrg_reject($L($AD), (int)$rM['id'], 'Fehler nicht behebbar', $now);
+t(mrg_get((int)$rM['id'])['status'] === 'abgelehnt' && mrg_get((int)$rM['id'])['slot'] === null, 'Verwaltung lehnt „fehler“ ab → abgelehnt, Adresse frei');
+t(throws(fn() => mrg_cancel($L($UM), (int)$rN['id']), '/nicht/') && strpos(mrg_cancel($L($UN), (int)$rN['id']), 'zurückgezogen') !== false && mrg_get((int)$rN['id'])['status'] === 'storniert' && mrg_get((int)$rN['id'])['slot'] === null, 'Person zieht „fehler“ zurück (nur die eigene) → Adresse frei');
+$UP = auth_create('paul' . $sfx, $PW, $rNone, 'Paul'); test_2fa_account($UP);
+$rM2 = mrg_request($L($UP), ['name' => 'mona.post', 'domain' => 'example.org', 'rules' => '1']);
+t($rM2['status'] === 'offen', 'freigegebene Adresse ist wieder beantragbar');
+mrg_cancel($L($UP), (int)$rM2['id']);
+t(str_contains((string)file_get_contents($root . '/inc/admin/mailreg_tab.php'), "mrg_can_decide(\$me) && mrg_adopt_proof(\$r) !== null") && MRG_ADMIN_ACTIONS['mrg_adopt'] === 'mail.admin', 'Admin-Ansicht: Knopf „Vorhandenes Postfach übernehmen“ nur mit Beweis und Entscheidungsrecht');
 
 // ---------- Ablehnen, Zurückziehen ----------
 $UE = auth_create('eva' . $sfx, $PW, $rNone, 'Eva'); $UF = auth_create('finn' . $sfx, $PW, $rNone, 'Finn'); $UG = auth_create('gina' . $sfx, $PW, $rNone, 'Gina');
@@ -316,6 +344,46 @@ $base = ['per_account' => '1', 'min_age_days' => '0', 'quota_mb' => '1024', 'rl_
 mrg_settings_save($L($SY), ['enabled' => ''] + $base);
 t(!mrg_enabled() && throws(fn() => mrg_request($L($UF), ['name' => 'finn.neu', 'domain' => 'example.org', 'rules' => '1']), '/nicht verf/'), 'Funktion ausgeschaltet → kein neuer Antrag');
 set_setting('mailreg_enabled', '1');
+
+// ---------- Nacharbeit: Namen (Teilstrings), Sende-Grenze, Einstellungsrecht, Passwort-2FA, CSS ----------
+$bad = []; foreach (['xxadminxx', 'my-support-x', 'groot', 'adrnin', 'postmasterx', 'a.b.security', 'myghostnodex', 'no.reply.x', 'bigabusebox', 'ad-min-box', 'adm1nbox'] as $r) if ($ok($r)) $bad[] = $r;
+t($bad === [] && $ok('roo') && $ok('rot') && $ok('annabox') && mrg_variants('adrnin') !== ['adrnin'] && in_array('admin', mrg_variants('adrnin'), true), 'Teamwörter auch mitten im Namen (ab 4 Zeichen), rn → m' . ($bad ? ' – offen: ' . implode(',', $bad) : ''));
+$rSysOnly = $mkrole(['system.manage']); $SO = auth_create('sysonly' . $sfx, $PW, $rSysOnly, 'Sysonly'); test_2fa_account($SO);
+t(throws(fn() => mrg_settings_save($L($SO), $base), '/Recht/') && throws(fn() => mrg_settings_save($L($AD), $base), '/Recht/') && strpos(mrg_settings_save($L($SY), $base), 'Gespeichert') === 0, 'Einstellungen: nur mail.admin UND system.manage (oder Besitzerin) – eines allein genügt nicht');
+t(in_array('rl_applied', db_columns($db, 'mailreg_requests'), true) && in_array('rl_at', db_columns($db, 'mailreg_requests'), true), 'Spalten rl_applied/rl_at vorhanden');
+// Sende-Grenze
+t(throws(fn() => mrg_settings_save($L($SY), ['rl_per_hour' => '0'] + $base), '/Sende-Grenze/') && throws(fn() => mrg_settings_save($L($SY), ['rl_per_hour' => '1001'] + $base), '/Sende-Grenze/'), 'Sende-Grenze 0 und über 1000 abgelehnt (1 bis 1000)');
+set_setting('mailreg_rl_per_hour', '0'); $z = mrg_rl_per_hour(); set_setting('mailreg_rl_per_hour', '-7'); $z2 = mrg_rl_per_hour(); set_setting('mailreg_rl_per_hour', '5000'); $z3 = mrg_rl_per_hour();
+t($z === 50 && $z2 === 50 && $z3 === 1000, 'alte Werte ≤ 0 gelten als 50, Obergrenze 1000');
+set_setting('mailreg_rl_per_hour', '50');
+mrg_task($now + 1000, $api); $mc['calls'] = [];
+mrg_settings_save($L($SY), ['rl_per_hour' => '30'] + $base);
+$mc['calls'] = [];
+$tx = mrg_task($now + 1100, $api);
+$rlw = array_values(array_filter($writes(), fn($c) => $c[1] === 'edit/rl-mbox'));
+$nAkt = (int)$one("SELECT COUNT(*) FROM mailreg_requests WHERE status = 'aktiv'");
+t(count($rlw) === $nAkt && $nAkt >= 3 && !array_filter($rlw, fn($c) => json_decode($c[2], true)['attr']['rl_value'] !== 30) && (int)$one("SELECT COUNT(*) FROM mailreg_requests WHERE status = 'aktiv' AND rl_applied = 30") === $nAkt && ($mc['boxes']['anna.box@spukpost.de']['rl']['rl_value'] ?? 0) === 30 && strpos($tx, 'Sende-Grenzen') !== false, 'geänderte Sende-Grenze: die Aufgabe setzt sie bei allen aktiven Postfächern einmal neu (' . $nAkt . ')');
+$mc['calls'] = []; mrg_task($now + 1200, $api);
+t(!array_filter($writes(), fn($c) => $c[1] === 'edit/rl-mbox'), 'danach kein erneutes Setzen innerhalb eines Tages');
+mrg_task($now + 1200 + MRG_RL_REFRESH + 5, $api);
+t(count(array_filter($writes(), fn($c) => $c[1] === 'edit/rl-mbox')) === $nAkt, 'nach einem Tag wird die Grenze je Postfach einmal neu gesetzt (heilt verlorenen Stand)');
+mrg_settings_save($L($SY), ['rl_per_hour' => '50'] + $base);
+// Passwort: 2FA-Beweis immer, wenn das Konto 2FA hat – auch bei ausgeschalteter Pflicht
+set_setting('mailreg_require_2fa', '0');
+test_2fa_login($UA); test_2fa_off();
+t(throws(fn() => $setpw('Noch-Ein-Passwort-77!', 'Noch-Ein-Passwort-77!'), '/Zwei-Faktor/'), 'Konto mit 2FA, Anmeldung ohne Beweis: Passwort setzen verweigert, auch wenn „2FA verlangen“ aus ist');
+test_2fa_session($UA);
+t(strpos($setpw('Noch-Ein-Passwort-77!', 'Noch-Ein-Passwort-77!'), 'gespeichert') !== false, 'mit 2FA-Beweis geht es');
+$rB2 = (int)$rB['id'];
+mrg_approve($L($AD), $rB2, '', $now + 2000, $api);
+t(mrg_get($rB2)['status'] === 'aktiv' && !mrg_has_2fa($L($UB)), 'Konto ohne 2FA (Pflicht aus): Postfach genehmigt');
+t(strpos(mrg_set_password($L($UB), $rB2, 'Bert-Neues-Passwort-9!', 'Bert-Neues-Passwort-9!', $now + 2001, $api), 'gespeichert') !== false, 'Konto ohne 2FA und Pflicht aus: Passwort ohne Beweis möglich');
+set_setting('mailreg_require_2fa', '1');
+t(throws(fn() => mrg_set_password($L($UB), $rB2, 'Bert-Neues-Passwort-9!x', 'Bert-Neues-Passwort-9!x', $now + 2002, $api), '/Zwei-Faktor/'), 'Pflicht wieder an: Konto ohne 2FA kann kein Passwort setzen');
+// CSS-Klasse statt Inline-Stil
+$tabSrc = (string)file_get_contents($root . '/inc/admin/mailreg_tab.php');
+t(strpos($tabSrc, 'min-width:0') === false && strpos($tabSrc, 'mrg-nomin') !== false && str_contains((string)file_get_contents($root . '/assets/css/hud.css'), '.check.mrg-nomin'), 'Häkchen-Zeile: Klasse in hud.css statt style="min-width:0"');
+test_2fa_session($UA);
 
 // ---------- Oberflächen ----------
 test_2fa_login($SY);

@@ -96,3 +96,4 @@ input[type="checkbox"] { width: auto; accent-color: var(--accent-cyan); }
     h1 { font-size: 1.6rem; letter-spacing: 2px; }
     .nav-bar { flex-direction: column; align-items: flex-start; }
 }
+.check.mrg-nomin { min-width: 0; }
