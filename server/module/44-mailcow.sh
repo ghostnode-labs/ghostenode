@@ -642,12 +642,13 @@ if [ -f $MCOW_CONF ] && [ -x $MCOW_DIR/helper-scripts/backup_and_restore.sh ]; t
         # umask 022 nur für Mailcows Script: ghostnode-backup läuft mit umask 077, dann können Mailcows Sicherungs-Container (eigene Benutzer)
         # nicht in den Ordner schreiben (12.12.2026). \$W selbst bleibt root-only (0700) – nach außen wird nichts lesbar. Meldungen ins Protokoll.
         chmod 0755 "\$W/mailcow"
-        MC_SID=; command -v setsid >/dev/null 2>&1 && MC_SID=setsid   # eigene Prozessgruppe: beenden wir sie, trifft es auch einen Client, der TERM ignoriert
-        ( umask 022; MAILCOW_BACKUP_LOCATION="\$W/mailcow" THREADS=2 exec \$MC_SID timeout -k 30 "\$MC_TIMEOUT" $MCOW_DIR/helper-scripts/backup_and_restore.sh backup \$WAS </dev/null ) > "\$W/.mailcow.log" 2>&1 &
+        # timeout (ohne --foreground) macht sich selbst zum Leiter einer eigenen Prozessgruppe (= \$!): beenden wir die Gruppe, trifft es auch einen
+        # Docker-Client, der TERM ignoriert. Die Sperren (fd 9 Backup, fd 200 global) gibt die Gruppe nicht weiter – ein Rest hält sie nie fest.
+        ( umask 022; MAILCOW_BACKUP_LOCATION="\$W/mailcow" THREADS=2 exec timeout -k 30 "\$MC_TIMEOUT" $MCOW_DIR/helper-scripts/backup_and_restore.sh backup \$WAS </dev/null 9>&- 200>&- ) > "\$W/.mailcow.log" 2>&1 &
         MC_PID=\$!; wait "\$MC_PID" 2>/dev/null || MC_RC=\$?
         if [ "\$MC_RC" != 0 ]; then
             # Reste beseitigen: hängender Client/Prozesse der Gruppe (nur unsere) und toter Container würden sonst die Sperre halten
-            [ -z "\$MC_SID" ] || kill -KILL -- "-\$MC_PID" >/dev/null 2>&1 || true
+            kill -KILL -- "-\$MC_PID" >/dev/null 2>&1 || true
             timeout 60 docker rm -f mailcow-backup >/dev/null 2>&1 </dev/null || true
             case "\$MC_RC" in 124|137) echo "Mailcow-Backup nach \${MC_TIMEOUT}s abgebrochen (Zeitgrenze MCOW_BACKUP_TIMEOUT)" >> "\$W/.mailcow.log" ;; esac
         fi
@@ -667,7 +668,7 @@ mcow_backup_hook() {
 }
 mcow_backup_fresh() {   # gibt es ein Backup, das höchstens MCOW_BACKUP_MAX_AGE Sekunden alt ist?
     local f age
-    f=$(ls -t "$MCOW_BACKUP_DIR"/ghostnode-* 2>/dev/null | head -1) || true
+    f=$(ls -t "$MCOW_BACKUP_DIR"/ghostnode-*.tar "$MCOW_BACKUP_DIR"/ghostnode-*.tar.age 2>/dev/null | head -1) || true   # nie ein halbes .tmp-Archiv
     [ -n "$f" ] && [ -s "$f" ] || return 1
     age=$(( $(date +%s) - $(stat -c %Y "$f" 2>/dev/null || echo 0) ))
     [ "$age" -ge 0 ] && [ "$age" -le "$MCOW_BACKUP_MAX_AGE" ]

@@ -856,7 +856,7 @@ SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostno
 # ⬆️ „ghostnode update <dienst>“ (Besitzerin 2026-12-18, #86): NUR diese festen Namen (Erlaubt-Liste, nie freie Eingabe, nie an eine Shell) – gleiche Liste wie
 # UPD_DIENSTE in server/module/73-update.sh (Test: tools/tests/server_root_test.sh vergleicht beide). Kein apt: Systempakete bleiben bei „apt_upgrade“.
 UPD_DIENSTE = ('webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub')
-ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit mehreren Cloud-Zielen dauert das Hochladen großer Backups länger
+ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 18000),   # 5 h: Mailcow mit Postfächern darf bis 4 h (MCOW_BACKUP_TIMEOUT), dazu Cloud-Ziele
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'update_dienste': (['bash', ROOT_SCRIPT, 'update', 'dienste', '--yes'], 3600),   # alle Dienste, ohne apt (Systempakete: apt_upgrade)
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),

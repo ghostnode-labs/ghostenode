@@ -324,6 +324,9 @@ SPEC = {
                         ('def safety_refresh(c, now):', "    os.chmod(tmp, 0o640); os.chown(tmp, 0, grp.getgrnam(APP_GROUP).gr_gid); os.replace(tmp, f)", ''),
                         # 2026-12-09: Stand eines Cloud-Imports (ghostnode speicher import) – kein Gegenstück in BASE
                         ("SPI_JSON = S + '/speicher-import.json'", "            'check': {k: num(ck.get(k)) for k in ('time', 'rc', 'ok', 'missing', 'differ', 'errors', 'src_count', 'src_bytes', 'dst_count', 'dst_bytes')}}", '')], [
+    # 2026-12-21: Agent-Zeitgrenze fürs Backup 5 h (Mailcow mit Postfächern bis 4 h)
+    ("ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 18000),   # 5 h: Mailcow mit Postfächern darf bis 4 h (MCOW_BACKUP_TIMEOUT), dazu Cloud-Ziele",
+     "ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit mehreren Cloud-Zielen dauert das Hochladen großer Backups länger"),
     ("    try:   # 📥 Umzug aus einer Cloud (ghostnode speicher import): Stand vom Root-Script, ohne Token\n        si = speicher_import_info()\n        if si: out['speicher_import'] = si\n    except Exception: pass\n", ''),
     ("    try: safety_refresh(c, now)   # 🪧 Zwischenspeicher für das Anmeldebild\n    except Exception: pass\n", ''),
     # 2026-12-08: Fortschritt eines Zusatzspeicher-Umzugs (Phase, %, Tempo, Restzeit) in speicher_info – kein Gegenstück in BASE

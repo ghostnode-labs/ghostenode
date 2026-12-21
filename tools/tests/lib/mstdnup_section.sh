@@ -235,6 +235,7 @@ git -C "$MSTDN_GN_SRC" update-ref -d refs/gn/lokal; git -C "$MSTDN_GN_SRC" updat
 ! git -C "$MSTDN_GN_SRC" cat-file -e "$R1^{commit}" 2>/dev/null; t $(( $? == 0 )) "(Aufbau) Merge-Commit ist aus der Quelle verschwunden"
 ( AUTO_RUN=1; mstdn_gn_refresh ) >/dev/null 2>&1; mstdn_load
 [ "$MSTDN_GN_SHA" = "$R1" ]; t $(( $? == 0 )) "… nachts (update --auto) bei laufenden Abbildern nur ein Hinweis"
+command sleep 1   # neue Sekunde: sonst kann der neu zusammengesetzte Merge-Commit bit-gleich mit R1 sein (gleicher SHA)
 : > "$DC_LOG"; ( AUTO_RUN=0; mstdn_gn_refresh ) >/dev/null 2>&1; mstdn_load
 R2=$MSTDN_GN_SHA
 [ "$R2" != "$R1" ] && [ "$(git -C "$MSTDN_GN_SRC" rev-parse refs/gn/lokal)" = "$R2" ] && has "$DC_LOG" '^BACKUP' && grep -q "gn-${R2:0:12}" "$MSTDN_COMPOSE_DIR/docker-compose.yml"; t $(( $? == 0 )) "… von Hand: neu zusammengesetzt und umgeschaltet (Backup, Compose auf dem neuen Build)"
