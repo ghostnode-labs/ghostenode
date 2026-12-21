@@ -80,16 +80,16 @@ grep -q 'GhostSozial 1.10.0' <<<"$(mstdn_src_name)"; t $(( $? == 0 )) "… Quell
 MSTDN_AUTOUP_DAY=$TODAY
 reset_logs; mstdn_autoup_run auto >/dev/null 2>&1
 is "$(mstdn_autoup_get tick)" "aktuell" "nichts Neues: aktuell, kein Backup, kein Bau"
-! has "$DC_LOG" 'BACKUP|pg_dump' && ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… ohne Eingriff"
+! has "$DC_LOG" 'BACKUP|pg_dump' && ! has "$MOCK_LOG" 'docker build '; t $(( $? == 0 )) "… ohne Eingriff"
 
 mktag ghostsozial-v1.10.1 no; N1=$TSHA
 MSTDN_AUTOUP_DAY=$OTHER
 MSTDN_AUTOUP=0; mstdn_save; reset_logs; mstdn_autoup_run auto >/dev/null 2>&1
 is "$(mstdn_autoup_get tick)" "pausiert" "Schalter aus (Zentrale): pausiert"
-! has "$DC_LOG" 'BACKUP' && ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… nichts ausgerollt"
+! has "$DC_LOG" 'BACKUP' && ! has "$MOCK_LOG" 'docker build '; t $(( $? == 0 )) "… nichts ausgerollt"
 MSTDN_AUTOUP=1; mstdn_save
 reset_logs; mstdn_autoup_run probelauf >/dev/null 2>&1; has "$OUT" 'Probelauf: würde Fork-Stand ghostsozial-v1.10.1'; t $(( $? == 0 )) "Probelauf nennt das Release"
-! has "$DC_LOG" 'BACKUP' && ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… ändert nichts"
+! has "$DC_LOG" 'BACKUP' && ! has "$MOCK_LOG" 'docker build '; t $(( $? == 0 )) "… ändert nichts"
 
 # Neuer Fork-Stand (Tag) wird beim nächsten Lauf übernommen – an jedem Wochentag, ohne Signatur und ohne Verzögerung (Besitzerin 2026-12-20); Freitag gilt nur für Upstream-Minor – Reihenfolge: Backup → DB-Sicherung → Bau → Migrationen → tiefe Prüfung
 reset_logs; mstdn_autoup_run auto >/dev/null 2>&1; rc=$?
@@ -116,7 +116,7 @@ mstdn_load; is "$rc|$MSTDN_GN_SHA|$(mstdn_autoup_get result)" "1|$N2|zurueckgero
 is "$MSTDN_AUTOUP_HOLD" "ghostsozial-v1.10.3" "… Release angehalten (nicht jede Nacht neu versucht)"
 reset_logs; mstdn_autoup_run auto >/dev/null 2>&1
 is "$(mstdn_autoup_get tick)" "angehalten" "nächste Nacht: angehalten, kein Backup, kein Bau"
-! has "$DC_LOG" 'BACKUP' && ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… ohne Eingriff"
+! has "$DC_LOG" 'BACKUP' && ! has "$MOCK_LOG" 'docker build '; t $(( $? == 0 )) "… ohne Eingriff"
 ( mstdn_autoup_cmd freigeben ) >/dev/null 2>&1; mstdn_load; is "${MSTDN_AUTOUP_HOLD:-}" "" "freigeben hebt die Haltemarke auf"
 HEALTH_BAD_TAG=
 
@@ -135,7 +135,7 @@ HEALTH_BAD=0; mstdn_load; ( mstdn_autoup_cmd freigeben ) >/dev/null 2>&1
 # Backup scheitert → nichts verändert
 BACKUP_RC=1; reset_logs; mstdn_autoup_run auto >/dev/null 2>&1
 mstdn_load; is "$(mstdn_autoup_get result)|$MSTDN_GN_SHA" "abgebrochen|$N2" "Backup fehlgeschlagen: abgebrochen, Stand unverändert"
-! has "$MOCK_LOG" 'docker build' && ! has "$DC_LOG" 'pg_dump'; t $(( $? == 0 )) "… kein Bau, keine Datenbank-Sicherung"
+! has "$MOCK_LOG" 'docker build ' && ! has "$DC_LOG" 'pg_dump'; t $(( $? == 0 )) "… kein Bau, keine Datenbank-Sicherung"
 BACKUP_RC=0; ( mstdn_autoup_cmd freigeben ) >/dev/null 2>&1
 
 # Datenbank-Sicherung scheitert (leer) → abgebrochen
@@ -175,14 +175,14 @@ MSTDN_AUTOUP_HOLD=''; mstdn_save
 mktag ghostsozial-v1.11.1 yes; N7=$TSHA
 mstdn_load; AUTO_RUN=1; reset_logs; mstdn_gn_refresh >/dev/null 2>&1; AUTO_RUN=0; mstdn_load
 is "$MSTDN_GN_SHA" "$N6" "update --auto: neuer Release-Tag wird NICHT ausgerollt (eigener Zeitplan)"
-! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "… kein Bau"
+! has "$MOCK_LOG" 'docker build '; t $(( $? == 0 )) "… kein Bau"
 
 # Sperre: nie zwei Umbauten gleichzeitig (Auto-Update ↔ install/update/„update --auto“, minütlicher Abgleich setzt aus)
 mstdn_load; MSTDN_AUTOUP_HOLD=''; mstdn_save
 ( exec 9>"$MSTDN_AUTOUP_LOCK"; flock 9; command sleep 5 ) & LPID=$!; for i in 1 2 3 4 5 6 7 8 9 10; do mstdn_autoup_busy && break; command sleep 0.2; done
 mstdn_autoup_busy; t $(( $? == 0 )) "Sperre belegt wird erkannt"
 reset_logs; mstdn_autoup_run jetzt >/dev/null 2>&1
-! has "$DC_LOG" 'BACKUP|pg_dump' && ! has "$MOCK_LOG" 'docker build'; t $(( $? == 0 )) "Auto-Update bei belegter Sperre: nichts gemacht"
+! has "$DC_LOG" 'BACKUP|pg_dump' && ! has "$MOCK_LOG" 'docker build '; t $(( $? == 0 )) "Auto-Update bei belegter Sperre: nichts gemacht"
 eval "$(root_func mstdn_auto)"; mstdn_roles_sync() { echo ROLES >> "$DC_LOG"; }; mstdn_account_delete_due() { :; }; mstdn_iftas_sync() { :; }
 reset_logs; mstdn_auto; ! has "$DC_LOG" ROLES; t $(( $? == 0 )) "minütlicher Abgleich setzt während eines Updates aus"
 kill "$LPID" 2>/dev/null; wait "$LPID" 2>/dev/null

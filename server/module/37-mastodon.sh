@@ -1556,6 +1556,8 @@ MSTDN_GN_BUILD_DIR=${MSTDN_GN_BUILD_DIR:-/opt/ghostnode/mastodon-bau}
 MSTDN_BUILD_LOG=${MSTDN_BUILD_LOG:-/var/log/ghostnode-mastodon-bau.log}
 MSTDN_GN_MIN_MEM_MB=${MSTDN_GN_MIN_MEM_MB:-4000}      # freier RAM + freier Swap (Assets-Bau mit Node braucht viel)
 MSTDN_GN_MIN_DISK_MB=${MSTDN_GN_MIN_DISK_MB:-15000}   # frei unter Dockers Datenordner (Bau-Zwischenstufen)
+MSTDN_GN_MIN_BUILD_MB=${MSTDN_GN_MIN_BUILD_MB:-2000}  # frei im Bau-Ordner (entpackter Quelltext, Vorfall 21.12.2026: Platte voll → Bau/Umschalten scheitern)
+MSTDN_GN_PRUNE_AGE=${MSTDN_GN_PRUNE_AGE:-168h}        # Docker-Bau-Zwischenspeicher älter als 7 Tage wird nach einem Umbau/nachts entfernt
 MSTDN_HEALTH_TRIES=${MSTDN_HEALTH_TRIES:-36}           # × MSTDN_HEALTH_SLEEP s – Puma braucht nach dem Start bis ~1,5 min
 MSTDN_HEALTH_SLEEP=${MSTDN_HEALTH_SLEEP:-5}
 mstdn_gn_on() { [ "${MSTDN_SOURCE:-original}" = ghostnode ]; }
@@ -1627,18 +1629,36 @@ mstdn_gn_version_ok() {   # mstdn_gn_version_ok VERSION → gleiche Version oder
 }
 
 # ---- Bau
-mstdn_gn_resources_ok() {   # freier RAM + Swap ≥ MSTDN_GN_MIN_MEM_MB, freier Platz unter Dockers Datenordner ≥ MSTDN_GN_MIN_DISK_MB
-    local mem disk root
-    mem=$(awk '/^MemAvailable:/{a=$2} /^SwapFree:/{s=$2} END{print int((a+s)/1024)}' "${MSTDN_MEMINFO:-/proc/meminfo}" 2>/dev/null) || mem=0
+mstdn_gn_space_ok() {   # freier Platz unter Dockers Datenordner ≥ MSTDN_GN_MIN_DISK_MB und im Bau-Ordner ≥ MSTDN_GN_MIN_BUILD_MB → 0 ok, 1 zu wenig (Grund in MSTDN_GN_SPACE_WHY; nichts verändert)
+    local disk bdisk root bd=$MSTDN_GN_BUILD_DIR
+    MSTDN_GN_SPACE_WHY=''
     root=${MSTDN_DOCKER_ROOT:-$(docker info -f '{{.DockerRootDir}}' 2>/dev/null </dev/null || true)}; root=${root:-/var/lib/docker}
     while [ ! -d "$root" ] && [ "$root" != / ]; do root=$(dirname "$root"); done
+    while [ ! -d "$bd" ] && [ "$bd" != / ]; do bd=$(dirname "$bd"); done
     disk=$(df -Pm "$root" 2>/dev/null | awk 'NR==2{print $4}') || disk=0
+    bdisk=$(df -Pm "$bd" 2>/dev/null | awk 'NR==2{print $4}') || bdisk=0
+    [[ "$disk" =~ ^[0-9]+$ ]] || disk=0; [[ "$bdisk" =~ ^[0-9]+$ ]] || bdisk=0
+    if [ "$disk" -lt "$MSTDN_GN_MIN_DISK_MB" ]; then
+        MSTDN_GN_SPACE_WHY="Zu wenig Platz für den Bau: $(( disk / 1024 )) GB frei unter $root, nötig ≈ $(( MSTDN_GN_MIN_DISK_MB / 1024 )) GB – nichts gebaut, nichts verändert (aufräumen: docker builder prune -f --filter until=168h && docker image prune -f)."; return 1
+    fi
+    if [ "$bdisk" -lt "$MSTDN_GN_MIN_BUILD_MB" ]; then
+        MSTDN_GN_SPACE_WHY="Zu wenig Platz im Bau-Ordner: $(( bdisk / 1024 )) GB frei unter $bd, nötig ≈ $(( MSTDN_GN_MIN_BUILD_MB / 1024 )) GB – nichts gebaut, nichts verändert."; return 1
+    fi
+}
+mstdn_gn_resources_ok() {   # freier RAM + Swap ≥ MSTDN_GN_MIN_MEM_MB, dazu mstdn_gn_space_ok (Docker-Ordner + Bau-Ordner)
+    local mem
+    mem=$(awk '/^MemAvailable:/{a=$2} /^SwapFree:/{s=$2} END{print int((a+s)/1024)}' "${MSTDN_MEMINFO:-/proc/meminfo}" 2>/dev/null) || mem=0
     if [ "${mem:-0}" -lt "$MSTDN_GN_MIN_MEM_MB" ]; then
         warn "Zu wenig Arbeitsspeicher für den Bau: ${mem:-0} MB frei (RAM + Swap), nötig ≈ $MSTDN_GN_MIN_MEM_MB MB – nichts gebaut. Swap anlegen oder Dienste pausieren."; return 1
     fi
-    if [ "${disk:-0}" -lt "$MSTDN_GN_MIN_DISK_MB" ]; then
-        warn "Zu wenig Platz für den Bau: $(( ${disk:-0} / 1024 )) GB frei unter $root, nötig ≈ $(( MSTDN_GN_MIN_DISK_MB / 1024 )) GB – nichts gebaut (alte Abbilder: docker image prune)."; return 1
-    fi
+    mstdn_gn_space_ok || { warn "$MSTDN_GN_SPACE_WHY"; return 1; }
+}
+mstdn_gn_prune() {   # nach erfolgreichem Umbau und in der Nacht: Bau-Zwischenspeicher älter als MSTDN_GN_PRUNE_AGE + „dangling“-Abbilder (ohne Namen) entfernen – nie benannte Abbilder (laufender Stand, Rücknahme-Pins ghostnode/mastodon…:<version>-gn-<sha>); Fehler egal
+    command -v docker >/dev/null 2>&1 || return 0
+    { echo "== $(date '+%F %T') Aufräumen: Bau-Zwischenspeicher älter als $MSTDN_GN_PRUNE_AGE, Abbilder ohne Namen"
+      docker builder prune -f --filter "until=$MSTDN_GN_PRUNE_AGE" </dev/null 2>&1 | tail -n 2
+      docker image prune -f </dev/null 2>&1 | tail -n 2; } >>"$MSTDN_BUILD_LOG" 2>&1 || true
+    return 0
 }
 mstdn_gn_docker_build() {   # mstdn_gn_docker_build ARGS… – niedrige CPU-/E/A-Priorität, Ausgabe nur ins Bau-Protokoll
     local pre=(); command -v nice >/dev/null && pre+=(nice -n 10); command -v ionice >/dev/null && pre+=(ionice -c 3)
@@ -1654,10 +1674,13 @@ mstdn_gn_patch_kofi() {   # mstdn_gn_patch_kofi VERZEICHNIS → Ko-fi-Link-Patch
     warn "Ko-fi-Link: Patch passt nicht zu diesem Mastodon-Stand – Bau läuft ohne den Link weiter (Patch erneuern: server/themes/mastodon-kofi-linkfooter.patch)."
     return 1
 }
+mstdn_gn_built_already() {   # mstdn_gn_built_already SHA VERSION → 0, wenn genau dieser Stand schon gebaut ist (Abbild-IDs stimmen)
+    local b=(); read -r -a b <<<"${MSTDN_GN_BUILT:-}"
+    [ "${b[0]:-}" = "$1" ] && [ "${b[1]:-}" = "$2" ] && mstdn_gn_ids_ok "$2" "$1" "${b[2]:-}" "${b[3]:-}"
+}
 mstdn_gn_build() {   # mstdn_gn_build SHA VERSION → baut Web + Streaming (oder nutzt einen geprüften, schon gebauten Stand); Ergebnis in MSTDN_GN_BUILT
     local sha=$1 ver=$2 web st dir=$MSTDN_GN_BUILD_DIR rc=0 reg=() b=()
-    read -r -a b <<<"${MSTDN_GN_BUILT:-}"
-    if [ "${b[0]:-}" = "$sha" ] && [ "${b[1]:-}" = "$ver" ] && mstdn_gn_ids_ok "$ver" "$sha" "${b[2]:-}" "${b[3]:-}"; then
+    if mstdn_gn_built_already "$sha" "$ver"; then
         ok "GhostNode-Build ${sha:0:12} ist schon gebaut (Abbild-IDs geprüft)"; return 0
     fi
     mstdn_gn_resources_ok || return 1
@@ -1806,6 +1829,7 @@ mstdn_gn_activate() {   # mstdn_gn_activate SHA → Version prüfen, bauen (fall
     if [ "$was_gn" = 1 ] && [ -n "$old_sha" ] && [ "$old_sha" != "$sha" ]; then   # vorheriger Build wird nicht mehr gebraucht (Platz)
         docker image rm "$(mstdn_gn_tag web "$old_ver" "$old_sha")" "$(mstdn_gn_tag streaming "$old_ver" "$old_sha")" </dev/null >/dev/null 2>&1 || true
     fi
+    mstdn_gn_prune
 }
 mstdn_gn_refresh() {   # aus install/update (Quelle ghostnode): neuer Commit des Zweigs → bauen + umschalten; sonst bleibt das laufende Abbild
     local rc=0 head b=() cur
@@ -2188,6 +2212,8 @@ mstdn_autoup_apply() {   # mstdn_autoup_apply SHA TAG ART VERSION [BEZEICHNUNG] 
     step "Automatisches Update ($kind): $from → $lbl (Mastodon $ver)"
     mstdn_autoup_wait_backup
     MSTDN_BACKUP_FRESH=0
+    # Platz zuerst prüfen (Vorfall 21.12.2026: Platte voll → Bau/Umschalten brachen mitten drin ab): vor Backup und Bau, nichts verändert
+    if ! mstdn_gn_built_already "$sha" "$ver" && ! mstdn_gn_space_ok; then mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $lbl abgebrochen: $MSTDN_GN_SPACE_WHY"; return 1; fi
     mstdn_backup_before "automatisches Update auf $lbl" || { mstdn_autoup_note abgebrochen "$from" "$tag" "$kind" "Automatisches Update auf $lbl abgebrochen: Backup fehlgeschlagen – nichts verändert."; return 1; }
     # erst bauen (20–30 min, Mastodon läuft weiter), DANN die Datenbank sichern: so liegt die Sicherung direkt vor den Migrationen und ein
     # Zurückspielen verliert nicht alles, was während des Baus geschrieben wurde
@@ -2237,7 +2263,13 @@ mstdn_autoup_lock() {   # mstdn_autoup_lock -n | -w SEKUNDEN → 0 Sperre gehalt
 mstdn_autoup_unlock() { { flock -u 204; exec 204>&-; } 2>/dev/null || true; }
 mstdn_autoup_busy() { [ -e "$MSTDN_AUTOUP_LOCK" ] || return 1; ! ( exec 205<"$MSTDN_AUTOUP_LOCK" && flock -n 205 ) 2>/dev/null; }
 mstdn_autoup_run() {   # mstdn_autoup_run auto|jetzt|probelauf → 0 (auch wenn nichts zu tun), 1 Fehler im Lauf
-    local rc=0; mstdn_autoup_run_inner "$@" || rc=$?
+    local rc=0
+    # Strg+C/TERM mitten im Zusammenführen: Arbeitsordner (mastodon-merge.*, auf Platte unter MSTDN_UP_TMP) und Sperre nicht liegen lassen (Vorfall 21.12.2026)
+    trap 'mstdn_up_cleanup; mstdn_autoup_unlock; trap - TERM INT HUP; exit 143' TERM INT HUP
+    mstdn_autoup_run_inner "$@" || rc=$?
+    trap - TERM INT HUP
+    mstdn_up_cleanup   # auch nach Fehlern vor/in mstdn_up_prepare (nur die eigenen Arbeitsordner; leer = nichts)
+    if [ "${1:-auto}" = auto ] && mstdn_installed && mstdn_gn_on; then mstdn_gn_prune; fi   # nachts auch ohne Update (Reste fehlgeschlagener Bauten); die Sperre ist noch gehalten
     mstdn_autoup_unlock
     return $rc
 }
@@ -2397,6 +2429,7 @@ mstdn_up_prepare() {   # mstdn_up_prepare [BASIS] → 0 Arbeitsordner MSTDN_UP_W
     [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { MSTDN_UP_WHY="laufender Commit unbekannt"; return 1; }
     mstdn_up_git "$MSTDN_GN_SRC" cat-file -e "$base^{commit}" 2>/dev/null </dev/null || { MSTDN_UP_WHY="Commit ${base:0:12} fehlt in der Quelle$([ -z "${1:-}" ] && [ -n "${MSTDN_GN_BASE:-}" ] && echo ' – ghostnode update setzt den lokalen Merge neu zusammen')"; return 1; }
     if [ -z "${1:-}" ] && [ -n "${MSTDN_GN_BASE:-}" ]; then mstdn_up_git "$MSTDN_GN_SRC" cat-file -e "$MSTDN_GN_BASE^{commit}" 2>/dev/null </dev/null || { MSTDN_UP_WHY="Basis ${MSTDN_GN_BASE:0:12} fehlt in der Quelle"; return 1; }; fi
+    mstdn_gn_space_ok || { MSTDN_UP_WHY=${MSTDN_GN_SPACE_WHY%% – *}; return 1; }   # Platz für den späteren Bau zuerst: lieber vor dem Zusammenführen abbrechen (nichts verändert)
     install -d -m 0755 "$MSTDN_UP_TMP" 2>/dev/null || true
     find "$MSTDN_UP_TMP" -maxdepth 1 -type d -name 'mastodon-merge.*' -exec rm -rf {} + 2>/dev/null || true   # Reste eines abgebrochenen Laufs (die Sperre hält, es läuft kein zweiter)
     free=$(df -Pm "$MSTDN_UP_TMP" 2>/dev/null | awk 'NR==2 {print $4}'); [[ "$free" =~ ^[0-9]+$ ]] || free=999999

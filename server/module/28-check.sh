@@ -9,6 +9,25 @@ lcurl() { local host=$1 path=$2; shift 2
     if [ -d /etc/letsencrypt/live/ghostnode ]; then curl --noproxy "*" -s -k --max-time 10 --resolve "$host:443:127.0.0.1" "$@" "https://$host$path"
     else curl --noproxy "*" -s --max-time 10 -H "Host: $host" "$@" "http://127.0.0.1$path"; fi; }
 http_code() { local c; c=$(lcurl "$1" "$2" -o /dev/null -w '%{http_code}' 2>/dev/null) || true; echo "${c:-000}"; }
+# Vorfall 21.12.2026: /tmp ist hier ein tmpfs (RAM) – abgebrochene Läufe füllten es, dann scheiterten Datenbank-Dumps; der Docker-Bau-Zwischenspeicher wuchs auf 39 GB
+platz_check() {   # /tmp > 80 % voll → Warnung; Docker-Bau-Zwischenspeicher > 20 GB → Warnung (jeweils mit Aufräum-Befehl); nur lesen
+    local p t bytes lim=20000000000   # GN_CHECK_TMP / GN_CHECK_CACHE_MAX nur für Tests
+    t=${GN_CHECK_TMP:-/tmp}; lim=${GN_CHECK_CACHE_MAX:-$lim}
+    p=$(df -P "$t" 2>/dev/null | awk 'NR==2{gsub("%","",$5); print $5}' || true)
+    if [[ "$p" =~ ^[0-9]{1,3}$ ]]; then
+        if [ "$p" -gt 80 ]; then warn "$t ist zu $p % voll (tmpfs im RAM) – Reste abgebrochener Läufe? Größtes ansehen: du -xsh $t/* 2>/dev/null | sort -h | tail; Reste alter Backups entfernen: find $t -maxdepth 1 -type d -name 'tmp.*' -user root -mtime +0 -exec rm -rf {} +"
+        else ok "$t zu $p % belegt"; fi
+    fi
+    command -v docker >/dev/null 2>&1 || return 0
+    bytes=$(timeout 30 docker system df --format '{{.Type}}|{{.Size}}' 2>/dev/null </dev/null | awk -F'|' '$1 == "Build Cache" {
+        n = $2; u = $2; gsub(/[^0-9.]/, "", n); gsub(/[0-9. ]/, "", u); m = 1
+        if (u == "kB" || u == "KB") m = 1e3; else if (u == "MB") m = 1e6; else if (u == "GB") m = 1e9; else if (u == "TB") m = 1e12
+        printf "%d", n * m }' || true)
+    if [[ "$bytes" =~ ^[0-9]+$ ]]; then
+        if [ "$bytes" -gt "$lim" ]; then warn "Docker-Bau-Zwischenspeicher belegt $(( bytes / 1000000000 )) GB (> $(( lim / 1000000000 )) GB) – aufräumen: docker builder prune -f --filter until=168h  (alles: docker builder prune -af; dazu: docker image prune -f)"
+        else ok "Docker-Bau-Zwischenspeicher: $(( bytes / 1000000000 )) GB"; fi
+    fi
+}
 check_all() {
     step "Prüfung"
     FAILS=0
@@ -121,6 +140,7 @@ check_all() {
     if mstdn_installed; then mstdn_check; fi
     if declare -F nc_installed >/dev/null && nc_installed; then nc_check; fi   # ☁️ Nextcloud (Block „gn-nextcloud“)
     if mcow_installed; then mcow_check; fi   # 9.6: Mailcow (Container, API, Zertifikat, Ports)
+    platz_check   # /tmp (tmpfs) und Docker-Bau-Zwischenspeicher – nur Warnungen
     cloud_check
     sp_check   # 🗄 Zusatzspeicher (nur wenn eingerichtet)
     if declare -F dsk_check >/dev/null; then dsk_check; fi   # 🖥 GhostDesktop (Block „gn-desktop“): an/aus, lauscht nur auf der WireGuard-Adresse

@@ -33,7 +33,7 @@ mstdn_to_ghostnode > "$T/up_start.out" 2>&1; mstdn_load
 is "$MSTDN_SOURCE|$MSTDN_GN_SHA|$MSTDN_GN_BASE|$MSTDN_INSTALLED" "ghostnode|$FB||v5.0.0" "Grundstand: freigegebener Fork-Stand läuft (ohne lokalen Merge)"
 GN_ALLOW_UNSIGNED=0; UPDATE_SIGNERS=$T/none; UPDATE_GPG_KEYS=$T/none   # ab hier: KEINE Signaturschlüssel eingerichtet
 runup() { : > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"; : > "$T/weblog"; mstdn_autoup_run "${1:-auto}" >/dev/null 2>&1; UPRC=$?; mstdn_load; }
-nobuild() { ! has "$DC_LOG" 'BACKUP|pg_dump|db:migrate|^DC up' && ! has "$MOCK_LOG" '^docker build|^nice'; }
+nobuild() { ! has "$DC_LOG" 'BACKUP|pg_dump|db:migrate|^DC up' && ! has "$MOCK_LOG" '^docker build |^nice'; }
 workdirs() { ls -d "$MSTDN_UP_TMP"/mastodon-merge.* 2>/dev/null | wc -l; }
 
 # ---- nichts Neues, ohne Schlüssel: neuer Zustand statt „ohne_signatur“
@@ -272,6 +272,25 @@ is "$(mstdn_env_get GHOSTSOZIAL_UPSTREAM_TAG)|$(mstdn_env_get MASTODON_VERSION_M
 touch "$T/post_fail"; MSTDN_AUTOUP_DAY=$OTHER; runup; rm -f "$T/post_fail"
 is "$(mstdn_autoup_get result)|$MSTDN_GN_UP|$MSTDN_INSTALLED" "kritisch|v5.2.1|v5.2.1" "Upstream 5.2.1, Migration nach dem Neustart gescheitert: kritisch, neuer Stand bleibt aktiv"
 is "$(git -C "$MSTDN_GN_SRC" rev-parse refs/gn/lokal)" "$MSTDN_GN_SHA" "… laufender Merge-Commit als refs/gn/lokal festgehalten"
+
+# ---- Platz + Aufräumen (Vorfall 21.12.2026): zu wenig Platz → vor dem Zusammenführen abgebrochen (nichts verändert, Arbeitsordner weg); danach Aufräumen
+( cd "$UPM" && G checkout -q -b p522 v5.2.1 && sed -i 's/^line3$/line3-up/' app.txt && changelog 5.2.2 0 && upcommit 5 2 2 "Mastodon 5.2.2" && U tag -a v5.2.2 -m v5.2.2 && G checkout -q main -f ) 2>/dev/null
+rm -f "$T/post_fail"; MSTDN_AUTOUP_DAY=$OTHER; SHA_VOR=$MSTDN_GN_SHA
+DISK_FREE_MB=9000; runup; DISK_FREE_MB=40000
+is "$UPRC|$MSTDN_GN_SHA|$(workdirs)" "1|$SHA_VOR|0" "Upstream 5.2.2, Docker-Ordner zu voll: nichts verändert (gleicher Commit), kein Arbeitsordner übrig"
+nobuild; t $(( $? == 0 )) "… kein Backup, kein Bau, kein Neustart"
+! has "$MOCK_LOG" 'prune .*-a'; t $(( $? == 0 )) "… nachts nur der sichere Aufräum-Lauf (nie prune -a)"
+has "$MOCK_LOG" '^docker builder prune -f --filter until=168h$' && has "$MOCK_LOG" '^docker image prune -f$'; t $(( $? == 0 )) "… das nächtliche Aufräumen läuft trotzdem (Reste fehlgeschlagener Bauten)"
+DISK_BUILD_MB=1000; runup; DISK_BUILD_MB=
+is "$MSTDN_GN_SHA|$(workdirs)" "$SHA_VOR|0" "Bau-Ordner zu voll: ebenfalls nichts verändert"
+nobuild; t $(( $? == 0 )) "… kein Backup, kein Bau"
+runup
+is "$UPRC|$(mstdn_autoup_get result)|$MSTDN_GN_UP" "0|ok|v5.2.2" "danach mit genug Platz: Update läuft durch"
+has "$MOCK_LOG" '^docker builder prune -f --filter until=168h$'; t $(( $? == 0 )) "… und räumt danach auf"
+# Strg+C/TERM mitten im Lauf: Arbeitsordner und Sperre weg
+mkdir -p "$MSTDN_UP_TMP/mastodon-merge.stale"; echo x > "$MSTDN_UP_TMP/mastodon-merge.stale/f"; : > "$OUT"
+mstdn_autoup_run auto >/dev/null 2>&1; is "$(workdirs)" "0" "Rest eines abgebrochenen Laufs (mastodon-merge.*) wird beim nächsten Lauf entfernt"
+grep -q 'trap .mstdn_up_cleanup; mstdn_autoup_unlock' <<<"$(root_func mstdn_autoup_run)"; t $(( $? == 0 )) "mstdn_autoup_run: trap TERM/INT/HUP räumt Arbeitsordner + Sperre auf"
 
 # ---- Verdrahtung und Texte
 BODY=$(root_func mstdn_autoup_run_inner)

@@ -256,5 +256,28 @@ else t 1; echo "  (Hinweis: nicht als root – tmp.*-Entfernung nicht prüfbar)"
 [ -d "$R/tmp/tmp.altB" ] && [ -d "$R/tmp/tmp.altC" ] && [ -d "$R/tmp/fremd" ] && [ -f "$R/tmp/tmp.altD" ]; t $(( $? == 0 )) "Reste: tmp.* ohne Backup-Teile, junge, anders benannte und Dateien bleiben"
 [ -L "$R/tmp/tmp.altE" ] && [ -f "$R/tmp/ziel/webseite-data.tar.gz" ]; t $(( $? == 0 )) "Reste: Verknüpfung auf einen Ordner wird nie angefasst"
 
+# ======================================================================== ghostnode check: /tmp > 80 % und Docker-Bau-Zwischenspeicher > 20 GB → Warnung mit Aufräum-Befehl
+eval "$(root_func platz_check)"
+ok() { echo "OK $*" >> "$T/chk.log"; }; warn() { echo "WARN $*" >> "$T/chk.log"; }
+cat > "$STUB/docker" <<'DOCK'
+#!/bin/bash
+[ "$1 $2" = "system df" ] || exit 0
+printf 'Images|1.2GB\nContainers|3MB\nLocal Volumes|9GB\nBuild Cache|%s\n' "$MOCK_CACHE"
+DOCK
+chmod +x "$STUB/docker"
+df() { printf 'Filesystem 1K-blocks Used Available Use%% Mounted on\n/dev/x 100 1 1 %s%% /tmp\n' "$MOCK_TMP_PCT"; }
+chk() { : > "$T/chk.log"; MOCK_TMP_PCT=$1 MOCK_CACHE=$2 PATH="$STUB:$PATH" platz_check; }
+chk 96 39.2GB
+grep -q '^WARN .*zu 96 % voll' "$T/chk.log" && grep -q "find .* -name 'tmp.\*' -user root" "$T/chk.log"; t $(( $? == 0 )) "check: /tmp zu 96 % voll → Warnung mit Aufräum-Befehl"
+grep -q '^WARN Docker-Bau-Zwischenspeicher belegt 39 GB (> 20 GB) – aufräumen: docker builder prune -f --filter until=168h' "$T/chk.log"; t $(( $? == 0 )) "check: Build-Cache 39 GB → Warnung mit Aufräum-Befehl"
+chk 40 4.5GB
+! grep -q '^WARN' "$T/chk.log" && grep -q '^OK .* zu 40 % belegt' "$T/chk.log" && grep -q '^OK Docker-Bau-Zwischenspeicher: 4 GB' "$T/chk.log"; t $(( $? == 0 )) "check: /tmp 40 % und 4,5 GB Cache → nur OK"
+chk 80 800MB
+! grep -q '^WARN' "$T/chk.log"; t $(( $? == 0 )) "check: genau 80 % ist noch keine Warnung (erst darüber)"
+chk 10 1.1TB
+grep -q '^WARN Docker-Bau-Zwischenspeicher belegt 1100 GB' "$T/chk.log"; t $(( $? == 0 )) "check: TB-Angabe wird richtig gelesen"
+grep -q '    platz_check   #' "$RSRC"; t $(( $? == 0 )) "check_all ruft platz_check auf"
+unset -f df
+
 echo "backupsqlite_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

@@ -97,7 +97,8 @@ curl() {   # Health: mit HEALTH_BAD=1 ist der GhostNode-Build „krank“ (die o
     echo OK
 }
 DISK_FREE_MB=40000
-df() { printf 'Filesystem 1048576-blocks Used Available Capacity Mounted on\n/dev/x 100000 1 %s 1%% /\n' "$DISK_FREE_MB"; }
+DISK_BUILD_MB=   # frei im Bau-Ordner ($T/opt/…), wenn gesetzt (sonst DISK_FREE_MB)
+df() { local f=$DISK_FREE_MB; case "$*" in *"$T/opt"*) [ -z "${DISK_BUILD_MB:-}" ] || f=$DISK_BUILD_MB ;; esac; printf 'Filesystem 1048576-blocks Used Available Capacity Mounted on\n/dev/x 100000 1 %s 1%% /\n' "$f"; }
 run_backup() { echo "BACKUP $1" >> "$DC_LOG"; GN_BACKUP_OUT="Fehler beim Sichern"; return "${BACKUP_RC:-0}"; }
 mem() { printf 'MemTotal:       8000000 kB\nMemAvailable:   %s kB\nSwapTotal:      2097152 kB\nSwapFree:       %s kB\n' "$1" "$2" > "$MSTDN_MEMINFO"; }
 mem 3000000 2097152   # ≈ 2,9 GB RAM + 2 GB Swap frei
@@ -141,7 +142,7 @@ cp "$MSTDN_COMPOSE_DIR/docker-compose.yml" "$T/compose.original"
 GN_ALLOW_UNSIGNED=0; : > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"
 mstdn_gn_fetch >/dev/null 2>&1; rc=$?
 is "$rc|$(git -C "$MSTDN_GN_SRC" rev-parse HEAD)" "0|$SHA1" "ohne Signaturschlüssel/--unsigned: Fork-Stand wird geholt (offen, Zweig ghostnode)"
-! has "$MOCK_LOG" '^docker build' && ! has "$DC_LOG" 'BACKUP|^DC up'; t $(( $? == 0 )) "… das Holen allein baut/startet nichts"
+! has "$MOCK_LOG" '^docker build ' && ! has "$DC_LOG" 'BACKUP|^DC up'; t $(( $? == 0 )) "… das Holen allein baut/startet nichts"
 mstdn_load; is "$MSTDN_SOURCE" "original" "… Quelle bleibt original (umgeschaltet wird nur auf Befehl bzw. im Auto-Update)"
 grep -q 'GN_GIT_BRANCH=$MSTDN_GN_BRANCH gn_git_update "$MSTDN_GN_SRC"' "$RSRC" && [ "$(root_block mastodon | grep -c 'GN_ALLOW_UNSIGNED=1 GN_GIT_PIN')" = 1 ]; t $(( $? == 0 )) "Quelle nur über gn_git_update (Zweig ghostnode, Fast-Forward); das offene Holen steht genau an einer Stelle (mstdn_gn_fetch)"
 is "$MSTDN_GN_BRANCH|${MSTDN_GN_REPO#"$T/"}" "ghostnode|up" "Zweig ghostnode"
@@ -165,7 +166,7 @@ GN_ALLOW_UNSIGNED=1   # ab hier wie „ghostnode update --unsigned“ (die Signa
 : > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"
 ( MSTDN_INSTALLED=v4.7.7; mstdn_save; mstdn_to_ghostnode ) >/dev/null 2>&1; rc=$?
 t $(( rc != 0 )) "Fork v5.0.0, installiert v4.7.7 → abgelehnt"
-has "$OUT" 'Version passt nicht: GhostNode-Fork v5\.0\.0, installiert v4\.7\.7' && ! has "$MOCK_LOG" '^docker build' && ! has "$DC_LOG" BACKUP; t $(( $? == 0 )) "… klare Meldung, kein Bau, kein Backup"
+has "$OUT" 'Version passt nicht: GhostNode-Fork v5\.0\.0, installiert v4\.7\.7' && ! has "$MOCK_LOG" '^docker build ' && ! has "$DC_LOG" BACKUP; t $(( $? == 0 )) "… klare Meldung, kein Bau, kein Backup"
 mstdn_save; mstdn_load; is "$MSTDN_SOURCE/$MSTDN_INSTALLED" "original/v5.0.0" "… nichts umgestellt"
 is "$(mstdn_gn_src_version "$SHA1")" "v5.0.0" "version.rb: major/minor/patch → v5.0.0"
 ( cd "$T/up" && verrb 5 1 0 beta.1 > lib/mastodon/version.rb && G commit -qam pre ); PRE=$(git -C "$T/up" rev-parse HEAD)
@@ -177,12 +178,21 @@ mstdn_gn_src_version "$PRE" >/dev/null; t $(( $? != 0 )) "version.rb mit Vorabve
 mem 1000000 0; : > "$OUT"; : > "$MOCK_LOG"
 ( mstdn_to_ghostnode ) >/dev/null 2>&1; rc=$?
 t $(( rc != 0 )) "zu wenig RAM (+Swap) → abgelehnt"
-has "$OUT" 'Zu wenig Arbeitsspeicher für den Bau: 976 MB' && ! has "$MOCK_LOG" '^docker build'; t $(( $? == 0 )) "… Meldung mit freiem Speicher, kein Bau"
+has "$OUT" 'Zu wenig Arbeitsspeicher für den Bau: 976 MB' && ! has "$MOCK_LOG" '^docker build '; t $(( $? == 0 )) "… Meldung mit freiem Speicher, kein Bau"
 mem 3000000 2097152; DISK_FREE_MB=9000; : > "$OUT"; : > "$MOCK_LOG"
 ( mstdn_to_ghostnode ) >/dev/null 2>&1; rc=$?
 t $(( rc != 0 )) "zu wenig Platz → abgelehnt"
-has "$OUT" "Zu wenig Platz für den Bau: 8 GB frei unter $MSTDN_DOCKER_ROOT" && ! has "$MOCK_LOG" '^docker build'; t $(( $? == 0 )) "… Meldung mit Ort (Dockers Datenordner), kein Bau"
+has "$OUT" "Zu wenig Platz für den Bau: 8 GB frei unter $MSTDN_DOCKER_ROOT" && ! has "$MOCK_LOG" '^docker build '; t $(( $? == 0 )) "… Meldung mit Ort (Dockers Datenordner), kein Bau"
 DISK_FREE_MB=40000
+# Bau-Ordner zu voll (Docker-Ordner hat Platz) → ebenfalls nichts gebaut, nichts verändert (Vorfall 21.12.2026)
+DISK_BUILD_MB=1500; : > "$OUT"; : > "$MOCK_LOG"
+( mstdn_to_ghostnode ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "zu wenig Platz im Bau-Ordner → abgelehnt"
+has "$OUT" 'Zu wenig Platz im Bau-Ordner: 1 GB frei unter .*nichts verändert' && ! has "$MOCK_LOG" '^docker build ' && [ ! -e "$MSTDN_GN_BUILD_DIR" ]; t $(( $? == 0 )) "… Meldung mit Ort, kein Bau, Bau-Ordner nicht angelegt"
+DISK_BUILD_MB=
+# Docker-Ordner zu voll: Meldung nennt das Aufräumen (nur Zwischenspeicher/Abbilder ohne Namen)
+DISK_FREE_MB=9000; : > "$OUT"; ( mstdn_to_ghostnode ) >/dev/null 2>&1; DISK_FREE_MB=40000
+has "$OUT" 'docker builder prune -f --filter until=168h && docker image prune -f'; t $(( $? == 0 )) "… Meldung nennt den sicheren Aufräum-Befehl"
 
 # ---- Bau schlägt fehl → nichts umgeschaltet, Protokoll genannt
 touch "$T/build_fail"; : > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"
@@ -268,7 +278,7 @@ fi
 : > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"
 mstdn_gn_refresh >/dev/null 2>&1; rc=$?
 is "$rc" "0" "update ohne neuen Commit: ok"
-! has "$MOCK_LOG" '^docker build' && ! has "$DC_LOG" 'BACKUP|^DC up' && has "$OUT" 'ist aktuell – kein Neubau'; t $(( $? == 0 )) "… kein Bau, kein Backup, kein Neustart"
+! has "$MOCK_LOG" '^docker build ' && ! has "$DC_LOG" 'BACKUP|^DC up' && has "$OUT" 'ist aktuell – kein Neubau'; t $(( $? == 0 )) "… kein Bau, kein Backup, kein Neustart"
 mstdn_load; is "$MSTDN_GN_SHA" "$SHA1" "… Commit unverändert"
 
 # ---- update: neuer signierter Commit derselben Version → bauen + umschalten, alter Build weg
@@ -277,6 +287,9 @@ STRIP_RESULT=same; : > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"
 mstdn_gn_refresh >/dev/null 2>&1; rc=$?
 mstdn_load; is "$rc|$MSTDN_GN_SHA" "0|$SHA2" "update mit neuem Commit (gleiche Version): gebaut und umgeschaltet"
 has "$MOCK_LOG" "docker build .* -t ghostnode/mastodon:v5.0.0-gn-${SHA2:0:12} " && has "$DC_LOG" BACKUP && grep -q "image: ghostnode/mastodon:v5.0.0-gn-${SHA2:0:12}" "$MSTDN_COMPOSE_DIR/docker-compose.yml"; t $(( $? == 0 )) "… mit Backup, Compose auf dem neuen Build"
+# nach erfolgreichem Umbau: nur Zwischenspeicher > 7 Tage und Abbilder OHNE Namen weg – nie „-a“, nie benannte Abbilder (laufender Stand, Rücknahme-Pins)
+has "$MOCK_LOG" '^docker builder prune -f --filter until=168h$' && has "$MOCK_LOG" '^docker image prune -f$' && ! has "$MOCK_LOG" 'prune.* -a|prune -a|image rm .*ghostnode/mastodon:v5.0.0-gn-'"${SHA2:0:12}"; t $(( $? == 0 )) "… danach aufgeräumt: builder prune (älter 168h) + image prune (nur ohne Namen), kein -a, neuer Build nicht entfernt"
+docker image inspect "ghostnode/mastodon:v5.0.0-gn-${SHA2:0:12}" >/dev/null 2>&1; t $(( $? == 0 )) "… neuer (laufender) Build noch vorhanden"
 has "$MOCK_LOG" "^docker image rm $WEBTAG $STTAG\$" && ! docker image inspect "$WEBTAG" >/dev/null 2>&1; t $(( $? == 0 )) "… vorheriger Build entfernt (Platz)"
 
 # ---- update: Fork bringt eine neuere Version derselben Hauptversion → Update in zwei Stufen (Backup, Migrationen, Prüfung)
@@ -304,7 +317,7 @@ has "$OUT" 'Rücknahme wäre hier unsicher' && ! has "$OUT" 'Zurückgenommen'; t
 gn_restore
 # Fork älter als die installierte Version → abgelehnt (nie zurück)
 ( MSTDN_INSTALLED=v5.0.2; mstdn_save; : > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"; mstdn_gn_refresh >/dev/null 2>&1; echo "rc=$?" ) > "$T/old.out" 2>&1
-grep -q '^rc=[1-9]' "$T/old.out" && has "$OUT" 'älter als die installierte Version' && ! has "$MOCK_LOG" '^docker build' && ! has "$DC_LOG" BACKUP; t $(( $? == 0 )) "Fork älter als installiert → abgelehnt, kein Bau, kein Backup"
+grep -q '^rc=[1-9]' "$T/old.out" && has "$OUT" 'älter als die installierte Version' && ! has "$MOCK_LOG" '^docker build ' && ! has "$DC_LOG" BACKUP; t $(( $? == 0 )) "Fork älter als installiert → abgelehnt, kein Bau, kein Backup"
 gn_restore
 ( cd "$MSTDN_GN_SRC" && git reset -q --hard "$SHA2" 2>/dev/null )   # Quelle auf den bisherigen Stand (für die folgenden Fälle)
 
@@ -333,7 +346,7 @@ rm -f "$T/migrate_fail"
 : > "$OUT"; : > "$MOCK_LOG"
 mstdn_gn_refresh >/dev/null 2>&1; rc=$?
 mstdn_load; is "$rc|$MSTDN_GN_SHA" "0|$SHA3" "nächstes update: umgeschaltet"
-! has "$MOCK_LOG" '^docker build' && has "$OUT" "ist schon gebaut"; t $(( $? == 0 )) "… geprüfter, schon gebauter Stand wiederverwendet (kein zweiter Bau)"
+! has "$MOCK_LOG" '^docker build ' && has "$OUT" "ist schon gebaut"; t $(( $? == 0 )) "… geprüfter, schon gebauter Stand wiederverwendet (kein zweiter Bau)"
 
 # ---- Abbilder verschwunden (prune) → derselbe Stand wird neu gebaut
 docker image rm "ghostnode/mastodon:v5.0.0-gn-${SHA3:0:12}" >/dev/null; : > "$OUT"; : > "$MOCK_LOG"
@@ -350,7 +363,7 @@ stub_install() {
 : > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"
 ( stub_install; mstdn_gn_refresh() { echo REFRESH >> "$DC_LOG"; }; MSTDN_SOURCE=original; mstdn_save; mstdn_install ) >/dev/null 2>&1; rc=$?
 is "$rc" "0" "install/update im Original-Modus läuft durch"
-! has "$DC_LOG" 'REFRESH' && ! has "$MOCK_LOG" '^docker build' && has "$DC_LOG" 'GN_MODE=an'; t $(( $? == 0 )) "… kein Abruf/Bau des Forks, eigenes CSS wie bisher"
+! has "$DC_LOG" 'REFRESH' && ! has "$MOCK_LOG" '^docker build ' && has "$DC_LOG" 'GN_MODE=an'; t $(( $? == 0 )) "… kein Abruf/Bau des Forks, eigenes CSS wie bisher"
 grep -q "^    image: $MSTDN_IMAGE\$" "$MSTDN_COMPOSE_DIR/docker-compose.yml"; t $(( $? == 0 )) "… Compose mit den festen offiziellen Abbildern"
 mstdn_switch_vars ghostnode "$SHA3" v5.0.0 "$MSTDN_GN_WEB_ID" "$MSTDN_GN_STREAM_ID"; mstdn_load
 sed -i "s/^MSTDN_SOURCE=.*/MSTDN_SOURCE='ghostnode'/" "$MSTDN_CONF"; mstdn_load
