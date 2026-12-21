@@ -147,11 +147,11 @@ function admin_market_view(): void {
 
         <div class="panel sz-xl">
             <div class="panel-title"><span>// 🛒 Verkaufsrecht (Im Marktplatz verkaufen)</span></div>
-            <p class="muted small">Das VRChat-Abzeichen „Verkäufer in der Creator-Economy“ auf dem verbundenen, geprüften VRChat-Konto gibt automatisch NUR dieses Recht (Rolle „Verkäufer“, nie VIP). Verschwindet es oder wird das Konto getrennt, fällt es weg und die Verkaufs-Angebote werden ausgeblendet (nicht gelöscht). Manuell vergibst du es, indem du einer normalen Rolle das Recht „Im Marktplatz verkaufen“ gibst – das bleibt unabhängig vom Abzeichen.</p>
+            <p class="muted small">Das VRChat-Abzeichen „Verkäufer in der Creator-Economy“ auf dem verbundenen, geprüften VRChat-Konto gibt automatisch NUR dieses Recht (Rolle „Verkäufer“, nie VIP). Verschwindet es oder wird das Konto getrennt, fällt es weg und die Verkaufs-Angebote werden ausgeblendet (nicht gelöscht). Hinweis: Sobald die echte badgeId bekannt ist, hier eintragen. Die automatische Vergabe ruht, wenn die Prüfung älter als 30 Tage ist (der nächste VRChat-Abgleich bringt sie zurück). Manuell vergibst du es, indem du einer normalen Rolle das Recht „Im Marktplatz verkaufen“ gibst – das bleibt unabhängig vom Abzeichen.</p>
             <?= mkt_admin_form('mkt_sellbadge', [], '<label>Abzeichen-Kennung(en) (badgeId, Abzeichen-Name oder VRChat-Tag system_*/admin_*, Komma-getrennt; leer = Standard: Abzeichen-Name enthält „Creator Economy“ und „Seller“) <input name="badges" maxlength="400" value="' . e(setting('mkt_seller_badges', '')) . '"></label><button class="btn btn-sm btn-gold">Speichern</button>') ?>
             <?php $sl = msl_list(); if (!$sl): ?><p class="muted">Noch niemand hat das Recht über eine Rolle.</p><?php else: ?>
-            <table class="mka-tbl"><thead><tr><th>Konto</th><th>Quelle</th></tr></thead><tbody>
-            <?php foreach ($sl as $x): ?><tr><td><?= e($x['name']) ?></td><td><?= e(MSL_SOURCE_LABEL[$x['source']] ?? $x['source']) ?></td></tr><?php endforeach; ?>
+            <table class="mka-tbl"><thead><tr><th>Konto</th><th>Quelle</th><th>Letzte Abzeichen-Prüfung</th></tr></thead><tbody>
+            <?php foreach ($sl as $x): ?><tr><td><?= e($x['name']) ?></td><td><?= e(MSL_SOURCE_LABEL[$x['source']] ?? $x['source']) ?></td><td><?= $x['checked'] ? e(date('d.m.Y H:i', $x['checked'])) . (msl_expired($x['checked']) ? ' <span class="mka-chip warn">veraltet</span>' : '') : '<span class="muted">–</span>' ?></td></tr><?php endforeach; ?>
             </tbody></table><?php endif; ?>
         </div>
 

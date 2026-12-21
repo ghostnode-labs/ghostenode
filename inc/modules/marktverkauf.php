@@ -24,6 +24,8 @@ require_once __DIR__ . '/market2.php';
 
 const MSL_ROLE_SLUG = 'markt_verkaeufer';
 const MSL_ROLE_PERMS = ['market.sell'];
+/** Verfall: ist die letzte Prüfung des Abzeichens (mkt_seller_badge.checked) älter, ruht das automatische Recht – der nächste erfolgreiche vrc_sync bringt es zurück */
+const MSL_MAX_AGE_DAYS = 30;
 const MSL_SYS = ['id' => null, 'username' => 'system'];
 
 function msl_badge_setting(): array {
@@ -54,9 +56,10 @@ function msl_badge_present(array $u): ?bool {
     return false;
 }
 /** Ergebnis festhalten (nur wenn die Antwort wirklich eine Abzeichen-Angabe enthielt) und die Rolle sofort angleichen */
-function msl_record(int $uid, string $vrcId, array $u): void {
+function msl_record(int $uid, string $vrcId, array $u, bool $positiveOnly = false): void {
     $has = msl_badge_present($u);
     if ($has === null || $uid <= 0) return;
+    if ($positiveOnly && !$has) return;   // öffentliches Profil (/users/{id}) zeigt Abzeichen evtl. nicht (verborgen): nie „nein“ daraus – ein „nein“ kommt nur aus /auth/user (vrc_sync) oder durch Trennen
     mkt_schema();
     $db = mkt_db(); $vrcId = strtolower($vrcId);
     $st = $db->prepare('SELECT has_badge FROM mkt_seller_badge WHERE user_id = ?'); $st->execute([$uid]); $prev = $st->fetchColumn(); $st->closeCursor();
@@ -68,7 +71,7 @@ function msl_record(int $uid, string $vrcId, array $u): void {
 function msl_record_for_vrc(string $vrcId, array $u): void {
     try {
         require_once __DIR__ . '/vrchat.php';
-        foreach (vrc_users_for($vrcId) as $uid) msl_record((int)$uid, $vrcId, $u);
+        foreach (vrc_users_for($vrcId) as $uid) msl_record((int)$uid, $vrcId, $u, true);   // nur „vorhanden“, nie „nein“
     } catch (Throwable $e) { error_log('msl_record_for_vrc: ' . $e->getMessage()); }
 }
 /** Soll-Stand für roles_managed_state: true/false, null = nicht lesbar (dann nichts ändern) */
@@ -79,9 +82,27 @@ function msl_role_state(int $uid): ?bool {
         $vrc = me_vrc($uid);
         if (!$vrc) return false;   // nicht verbunden (oder getrennt) → kein automatisches Recht
         mkt_schema();
-        $st = mkt_db()->prepare('SELECT vrc_id, has_badge FROM mkt_seller_badge WHERE user_id = ?'); $st->execute([$uid]); $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
-        return $r && (int)$r['has_badge'] === 1 && strtolower((string)$r['vrc_id']) === strtolower((string)$vrc['id']);
+        $st = mkt_db()->prepare('SELECT vrc_id, has_badge, checked FROM mkt_seller_badge WHERE user_id = ?'); $st->execute([$uid]); $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+        return $r && (int)$r['has_badge'] === 1 && strtolower((string)$r['vrc_id']) === strtolower((string)$vrc['id']) && !msl_expired((int)$r['checked']);
     } catch (Throwable $e) { return null; }
+}
+function msl_expired(int $checked): bool { return time() - $checked > MSL_MAX_AGE_DAYS * 86400; }
+/** Ruht das automatische Recht nur wegen veralteter Prüfung? (Abzeichen war da, ID passt, Prüfung zu alt) – für den Hinweis */
+function msl_stale(int $uid): bool {
+    try {
+        require_once __DIR__ . '/me.php';
+        $vrc = me_vrc($uid); if (!$vrc) return false;
+        mkt_schema();
+        $st = mkt_db()->prepare('SELECT vrc_id, has_badge, checked FROM mkt_seller_badge WHERE user_id = ?'); $st->execute([$uid]); $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+        return $r && (int)$r['has_badge'] === 1 && strtolower((string)$r['vrc_id']) === strtolower((string)$vrc['id']) && msl_expired((int)$r['checked']);
+    } catch (Throwable $e) { return false; }
+}
+/** Nach jedem Trennen/Löschen der VRChat-Verbindung: Abzeichen-Zeile weg, Rolle entziehen, Angebote angleichen */
+function msl_forget_user(int $uid): void {
+    mkt_schema();
+    mkt_db()->prepare('DELETE FROM mkt_seller_badge WHERE user_id = ?')->execute([$uid]);
+    msl_apply($uid);
+    msl_enforce($uid);   // auch wenn die Rolle nie existierte
 }
 function msl_role(bool $create = true): ?array {
     $r = role_by_slug(MSL_ROLE_SLUG);
@@ -128,7 +149,11 @@ function msl_enforce(int $uid): int {
     mkt_schema();
     $db = mkt_db();
     $can = in_array('market.sell', roles_user_permissions($uid), true) || in_array('market.manage', roles_user_permissions($uid), true);
-    if ($can) { $q = $db->prepare('UPDATE mkt_assets SET sell_hidden = 0 WHERE owner = ? AND sell_hidden = 1'); $q->execute([$uid]); return 0; }
+    if ($can) {
+        $q = $db->prepare('UPDATE mkt_assets SET sell_hidden = 0 WHERE owner = ? AND sell_hidden = 1'); $q->execute([$uid]);
+        if ($q->rowCount() > 0) audit('🛒 Angebote wieder sichtbar', 'Konto #' . $uid . ' – ' . $q->rowCount() . ' Angebot(e), Verkaufsrecht wieder da', 'info', MSL_SYS);
+        return 0;
+    }
     $q = $db->prepare('UPDATE mkt_assets SET sell_hidden = 1 WHERE owner = ? AND for_sale = 1 AND sell_hidden = 0'); $q->execute([$uid]);
     $n = $q->rowCount();
     if ($n > 0) audit('Verkaufs-Angebote ausgeblendet', 'Konto #' . $uid . ' – ' . $n . ' Angebot(e), Verkaufsrecht fehlt (nicht gelöscht)', 'info', MSL_SYS);
@@ -150,7 +175,9 @@ function msl_list(): array {
     $db = site_db();
     $rows = $db->query("SELECT DISTINCT u.id, u.username FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN role_permissions rp ON rp.role_id = ur.role_id WHERE rp.permission = 'market.sell' ORDER BY u.username")->fetchAll(PDO::FETCH_ASSOC);
     $out = [];
-    foreach ($rows as $r) $out[] = ['id' => (int)$r['id'], 'name' => (string)$r['username'], 'source' => msl_source((int)$r['id'])];
+    $ck = [];
+    foreach ($db->query('SELECT user_id, checked FROM mkt_seller_badge')->fetchAll(PDO::FETCH_ASSOC) as $c) $ck[(int)$c['user_id']] = (int)$c['checked'];
+    foreach ($rows as $r) $out[] = ['id' => (int)$r['id'], 'name' => (string)$r['username'], 'source' => msl_source((int)$r['id']), 'checked' => $ck[(int)$r['id']] ?? 0];
     return $out;
 }
 /** Kurzer Hinweis für „Mein Bereich“/Asset-Sammlung (deutsch) */
@@ -159,5 +186,6 @@ function msl_hint(int $uid, bool $canSell): string {
         $s = msl_source($uid);
         return 'Du darfst im Marktplatz verkaufen' . ($s !== '' ? ' – ' . MSL_SOURCE_LABEL[$s] : '') . '. Verkaufs-Angebote haben beim Eintragen den Haken „🛒 Verkaufs-Angebot“.';
     }
+    if (msl_stale($uid)) return 'Verkaufsrecht ruht – bitte VRChat in Nexus Web einmal neu abgleichen (die letzte Prüfung deines Abzeichens ist älter als ' . MSL_MAX_AGE_DAYS . ' Tage). Deine Verkaufs-Angebote sind solange ausgeblendet, nichts ist gelöscht.';
     return 'Verkaufen im Marktplatz: Das Recht bekommst du automatisch, wenn dein verbundenes VRChat-Konto das Abzeichen „Verkäufer in der Creator-Economy“ trägt (nach dem nächsten VRChat-Abgleich), oder vom Team. Es hat nichts mit VIP zu tun.';
 }

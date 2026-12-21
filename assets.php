@@ -53,6 +53,7 @@ if (isset($_GET['api'])) {
                 }
                 $r = mkt_asset_save($me, $_POST, $img);
                 $out(['msg' => $r['status'] === 'approved' ? 'Asset ist veröffentlicht.' : 'Asset ist eingetragen und wartet auf Prüfung.', 'id' => $r['id']]);
+            case 'free': mkt_asset_make_free($me, (int)($_POST['id'] ?? 0)); $out(['msg' => 'Als kostenloser Eintrag weitergeführt.']);
             case 'delete': mkt_asset_delete((int)($_POST['id'] ?? 0), $me); $out(['msg' => 'Gelöscht.']);
             case 'rate':
                 $r = mkt_rate($me, 'asset', (string)(int)($_POST['ref'] ?? 0), (int)($_POST['stars'] ?? 0));
@@ -232,7 +233,7 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
             <table class="as-tbl"><thead><tr><th>Asset</th><th>Lizenz</th><th>Status</th><th></th></tr></thead><tbody>
             <?php foreach ($mine as $a): ?>
                 <tr><td><?= e($a['title']) ?></td><td><?= e(MKT_LICENCES[$a['licence']][0] ?? $a['licence']) ?></td><td><?= e(MKT_STATUS[$a['status']] ?? $a['status']) ?><?= $a['for_sale'] ? ' · 🛒 Verkauf' : '' ?><?= $a['sell_hidden'] ? '<br><small class="muted">🙈 ausgeblendet – das Verkaufsrecht fehlt gerade; nichts ist gelöscht, es kommt mit dem Recht zurück.</small>' : '' ?><?= $a['note'] !== '' ? '<br><small class="muted">' . e($a['note']) . '</small>' : '' ?></td>
-                    <td><a class="btn btn-sm" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen">✎</a> <button type="button" class="btn btn-sm btn-danger" data-del="<?= (int)$a['id'] ?>" aria-label="<?= e($a['title']) ?> löschen">Löschen</button></td></tr>
+                    <td><a class="btn btn-sm" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen">✎</a> <?php if ($a['for_sale'] && !$canSell): ?><button type="button" class="btn btn-sm" data-free="<?= (int)$a['id'] ?>">Als kostenlos weiterführen</button> <?php endif; ?><button type="button" class="btn btn-sm btn-danger" data-del="<?= (int)$a['id'] ?>" aria-label="<?= e($a['title']) ?> löschen">Löschen</button></td></tr>
             <?php endforeach; ?>
             </tbody></table>
         </section>
@@ -253,7 +254,8 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
     if (f) f.addEventListener('submit', e => { e.preventDefault(); const b = f.querySelector('.btn-gold'); b.disabled = true;
         post('save', new FormData(f)).then(d => { toast(d.msg); setTimeout(() => { location.href = 'assets.php#asset-' + d.id; location.reload(); }, 1200); }).catch(er => toast('⚠ ' + er.message)).finally(() => { b.disabled = false; }); });
     document.addEventListener('click', e => {
-        const r = e.target.closest('[data-rate]'), d = e.target.closest('[data-del]');
+        const r = e.target.closest('[data-rate]'), d = e.target.closest('[data-del]'), fr = e.target.closest('[data-free]');
+        if (fr) { if (!confirm('Das Angebot wird ein kostenloser Eintrag ohne Verkauf und ist danach wieder sichtbar. Fortfahren?')) return; const fd = new FormData(); fd.append('id', fr.dataset.free); post('free', fd).then(x => { toast(x.msg); setTimeout(() => location.reload(), 800); }).catch(er => toast('⚠ ' + er.message)); return; }
         if (r) { const fd = new FormData(); fd.append('ref', r.dataset.ref); fd.append('stars', r.dataset.rate);
             post('rate', fd).then(x => { toast(x.msg); $$('[data-rate]', r.parentElement).forEach(b => { const s = +b.dataset.rate; b.textContent = s <= +r.dataset.rate ? '★' : '☆'; b.setAttribute('aria-pressed', s === +r.dataset.rate ? 'true' : 'false'); }); }).catch(er => toast('⚠ ' + er.message)); }
         if (d) { if (!confirm('Asset wirklich löschen?')) return; const fd = new FormData(); fd.append('id', d.dataset.del); post('delete', fd).then(x => { toast(x.msg); setTimeout(() => location.reload(), 800); }).catch(er => toast('⚠ ' + er.message)); }

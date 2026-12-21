@@ -684,10 +684,14 @@ function vrc_disconnect(int $uid, bool $remote = true): void {
     if ($a && $remote && $a['cookie_jar']) { try { vrc_http($a['cookie_jar'], 'PUT', '/logout'); } catch (Throwable $e) {} }
     if ($a) { try { require_once __DIR__ . '/dcsync.php'; dcs_forget_vrc((string)$a['vrc_id']); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand/Vermerke dieser VRChat-ID */ } }
     vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
-    if ($a) { try { require_once __DIR__ . '/marktverkauf.php'; msl_apply($uid); } catch (Throwable $e) { /* Marktplatz-Modul fehlt: der stündliche Abgleich holt es nach */ } }   // Verkaufsrecht hängt am verbundenen Konto
+    msl_forget($uid);   // Verkaufsrecht hängt am verbundenen Konto
     if ($a) vrc_nexus_revoke_gn($uid, (string)$a['vrc_id']);   // über GhostID verbundene Nexus-Geräte dieses VRChat-Kontos sind damit ungültig
 }
 
+/** Verkaufsrecht (inc/modules/marktverkauf.php) nach jedem Trennen/Löschen der VRChat-Verbindung: Abzeichen-Zeile weg, Rolle + Angebote angleichen. Darf nie stoppen. */
+function msl_forget(int $uid): void {
+    try { require_once __DIR__ . '/marktverkauf.php'; msl_forget_user($uid); } catch (Throwable $e) { error_log('msl_forget: ' . $e->getMessage()); }
+}
 /** API-Aufruf im Namen des verbundenen Kontos; bei abgelaufener Sitzung VrcAuthError */
 function vrc_call(array &$acc, string $method, string $path, array $query = [], $body = null) {
     $before = $acc['cookie_jar'];
@@ -699,6 +703,7 @@ function vrc_call(array &$acc, string $method, string $path, array $query = [], 
         if (!$expired) { try { $jar = $acc['cookie_jar']; $expired = vrc_http($jar, 'GET', '/auth/user')[0] === 401; } catch (Throwable $e) { $expired = false; } }
         if ($expired) {
             vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$acc['user_id']]);
+            msl_forget((int)$acc['user_id']);
             if (session_status() !== PHP_SESSION_ACTIVE) @session_start();
             $_SESSION['vrc_expired'] = 1;
             throw new VrcAuthError('Die VRChat-Sitzung ist abgelaufen – du wurdest abgemeldet. Bitte neu anmelden.');
@@ -814,6 +819,7 @@ function vrc_sync(int $uid, bool $force = false): array {
     $me = vrc_call($acc, 'GET', '/auth/user');
     if (empty($me['id'])) {   // 200 ohne Benutzer (z. B. 2FA nötig) = Sitzung nicht mehr gültig → abmelden
         vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$acc['user_id']]);
+        msl_forget((int)$acc['user_id']);
         if (session_status() !== PHP_SESSION_ACTIVE) @session_start();
         $_SESSION['vrc_expired'] = 1;
         throw new VrcAuthError('Die VRChat-Sitzung ist abgelaufen – du wurdest abgemeldet. Bitte neu anmelden.');

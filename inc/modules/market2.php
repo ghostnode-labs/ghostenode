@@ -937,15 +937,18 @@ function mkt_asset_save(array $user, array $in, ?string $img = null): array {
     } elseif (!empty($in['remove_img']) && $preview !== '') { @unlink(mkt_asset_dir() . '/' . basename($preview)); $preview = ''; }
     // Verkaufs-Angebot (market.sell): nur mit dem Recht (RootAdmin/Besitzerin haben es über ihren Status); ohne Recht bleibt „kein Verkauf“
     $sale = !empty($in['for_sale']) ? 1 : 0;
-    if ($sale && !$manage && !in_array('market.sell', (array)($user['permissions'] ?? []), true))
+    $hasSell = $manage || in_array('market.sell', (array)($user['permissions'] ?? []), true);
+    $keepSale = $old && !$hasSell && $old['owner'] === $uid && $old['for_sale'];   // ohne Recht bleibt ein bestehendes Verkaufs-Angebot Verkauf (und ausgeblendet) – nie still „kostenlos“; dafür gibt es mkt_asset_make_free
+    if ($keepSale) $sale = 1;
+    elseif ($sale && !$hasSell)
         throw new InvalidArgumentException('Verkaufs-Angebote brauchen das Recht „Im Marktplatz verkaufen“ (automatisch mit dem VRChat-Abzeichen „Verkäufer in der Creator-Economy“ auf dem verbundenen Konto, sonst vom Team).');
     $status = $manage || !$cfg['assets_review'] ? 'approved' : 'pending';
     $now = time();
     $db = mkt_db();
     $tj = json_encode($tags, JSON_UNESCAPED_UNICODE);
     if ($old) {
-        $db->prepare('UPDATE mkt_assets SET title = ?, description = ?, category = ?, licence = ?, licence_text = ?, url = ?, author = ?, tags = ?, preview = ?, status = ?, note = ?, updated = ?, reviewed = 0, for_sale = ?, sell_hidden = 0 WHERE id = ?')
-            ->execute([$title, $desc, $cat, $lic, $ltext, $url, $author, $tj, $preview, $status, '', $now, $sale, $old['id']]);
+        $db->prepare('UPDATE mkt_assets SET title = ?, description = ?, category = ?, licence = ?, licence_text = ?, url = ?, author = ?, tags = ?, preview = ?, status = ?, note = ?, updated = ?, reviewed = 0, for_sale = ?, sell_hidden = ? WHERE id = ?')
+            ->execute([$title, $desc, $cat, $lic, $ltext, $url, $author, $tj, $preview, $status, '', $now, $sale, $keepSale ? $old['sell_hidden'] : 0, $old['id']]);
         $id = $old['id'];
     } else {
         $db->prepare('INSERT INTO mkt_assets (owner, title, description, category, licence, licence_text, url, author, tags, preview, status, note, clicks, created, updated, for_sale) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', 0, ?, ?, ?)')
@@ -953,9 +956,19 @@ function mkt_asset_save(array $user, array $in, ?string $img = null): array {
         $id = (int)$db->lastInsertId();
     }
     // Bearbeitet die Verwaltung ein fremdes Verkaufs-Angebot, zählt das Recht der Eigentümerin/des Eigentümers – sonst würde sell_hidden = 0 es wieder einblenden
-    if ($sale && $old && $old['owner'] !== $uid) { require_once __DIR__ . '/marktverkauf.php'; msl_enforce($old['owner']); }
+    if ($keepSale) { require_once __DIR__ . '/marktverkauf.php'; msl_enforce($uid); }
+    elseif ($sale && $old && $old['owner'] !== $uid) { require_once __DIR__ . '/marktverkauf.php'; msl_enforce($old['owner']); }
     audit('Asset-Sammlung: gespeichert', '#' . $id . ' ' . $title . ' (' . $lic . ')' . ($sale ? ' 🛒 Verkauf' : ''), 'info', $user);
     return ['id' => $id, 'status' => $status];
+}
+/** „Als kostenlos weiterführen“: ein Verkaufs-Angebot ohne Verkaufsrecht wird ausdrücklich ein kostenloser Eintrag (for_sale = 0, wieder sichtbar) – nur Eigentümer/in oder Verwaltung */
+function mkt_asset_make_free(array $by, int $id): void {
+    $a = mkt_asset($id);
+    if (!$a) throw new InvalidArgumentException('Asset nicht gefunden.');
+    if ($a['owner'] !== (int)$by['id'] && !in_array('market.manage', (array)($by['permissions'] ?? []), true)) throw new InvalidArgumentException('Keine Berechtigung.');
+    if (!$a['for_sale']) throw new InvalidArgumentException('Das ist schon ein kostenloser Eintrag.');
+    mkt_db()->prepare('UPDATE mkt_assets SET for_sale = 0, sell_hidden = 0, updated = ? WHERE id = ?')->execute([time(), $id]);
+    audit('Asset-Sammlung: als kostenlos weitergeführt', '#' . $id . ' ' . $a['title'] . ' (Verkauf aus)', 'info', $by);
 }
 function mkt_asset_review(int $id, string $decision, string $note, array $by): void {
     if (!in_array('market.manage', (array)($by['permissions'] ?? []), true)) throw new InvalidArgumentException('Keine Berechtigung.');

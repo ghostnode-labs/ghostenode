@@ -578,7 +578,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/chatwait.php'; cw_delete_vrc($vid); } } catch (Throwable $e) { /* 9.9: Warte-Einträge + eigene Blockliste */ }
     try { require_once __DIR__ . '/dcsync.php'; dcs_delete_user($uid); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand, Aufträge, Vermerke */ }
     try { require_once __DIR__ . '/ghostid.php'; gid_forget_user($uid); } catch (Throwable $e) { /* Datenschutz: Zuordnung/Sicherung kürzen (Sperren bleiben wirksam) – vor dem Trennen der VRChat-Verbindung */ }
-    try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat */ }
+    try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); msl_forget((int)$uid); vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
     try { require_once APP_ROOT . '/inc/modules/pageblocks.php'; pb_user_deleted($uid); } catch (Throwable $e) { /* 9.9: Seiten-Baukasten */ }
     try { require_once __DIR__ . '/collab.php'; cb_delete_user($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }

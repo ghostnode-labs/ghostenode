@@ -141,5 +141,79 @@ t((int)mkt_asset($idE)['sell_hidden'] === 1 && !mkt_exists('asset', (string)$idE
 foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f);
 mkt_asset_save(array_replace(user_load($owner), ['permissions' => $perms($owner)]), ['id' => $idE] + $in);
 t((int)mkt_asset($idE)['sell_hidden'] === 1 && (int)mkt_asset($idE)['for_sale'] === 1, 'Bearbeiten durch die Verwaltung blendet ein Angebot ohne Verkaufsrecht nicht wieder ein');
+// ================= Nacharbeit: Verfall, Profil, Trennen, Rollen, Bearbeiten ohne Recht =================
+function admin_market_view_text(): string { return (string)file_get_contents(APP_ROOT . '/inc/admin/market_tab.php'); }
+$rate = function () { foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f); };
+$H = auth_create('h' . $sfx, $PW, $mem, 'H'); $link($H, $vid('h'));
+$audit = fn(string $a) => (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = " . $db->quote($a))->fetchColumn();
+// 1. Verfall nach 30 Tagen und Rückkehr
+msl_record($H, $vid('h'), ['badges' => [$badge()]]);
+t($can($H) && MSL_MAX_AGE_DAYS === 30, 'Verfall: frische Prüfung → Recht');
+$db->prepare('UPDATE mkt_seller_badge SET checked = ? WHERE user_id = ?')->execute([time() - 31 * 86400, $H]);
+t(msl_role_state($H) === false && msl_stale($H), 'Verfall: Prüfung älter als 30 Tage → Soll-Stand false');
+roles_sync_managed($H);
+t(!$can($H), 'Verfall: der stündliche Abgleich entzieht das Recht');
+t(str_contains(msl_hint($H, false), 'Verkaufsrecht ruht') && str_contains(msl_hint($H, false), 'neu abgleichen'), 'Verfall: Hinweis „Verkaufsrecht ruht“');
+msl_record($H, $vid('h'), ['badges' => [$badge()]]);   // nächster erfolgreicher vrc_sync
+t($can($H) && !msl_stale($H), 'Verfall: nächster erfolgreicher Abgleich bringt das Recht zurück');
+$ck = array_values(array_filter(msl_list(), fn($x) => $x['id'] === $H))[0] ?? null;
+t($ck && $ck['checked'] > time() - 60, 'Admin-Liste zeigt das Datum der letzten Prüfung');
+// 2. Öffentliches Profil: nur „vorhanden“, nie „nein“
+$db->prepare('UPDATE mkt_seller_badge SET checked = ? WHERE user_id = ?')->execute([time() - 20 * 86400, $H]);
+msl_record_for_vrc($vid('h'), ['badges' => []]);
+t($can($H) && (int)$db->query("SELECT has_badge FROM mkt_seller_badge WHERE user_id = $H")->fetchColumn() === 1
+  && (int)$db->query("SELECT checked FROM mkt_seller_badge WHERE user_id = $H")->fetchColumn() < time() - 19 * 86400, 'öffentliches Profil ohne Abzeichen ändert nichts (auch nicht „checked“)');
+msl_record_for_vrc($vid('h'), ['badges' => [$badge()]]);
+t((int)$db->query("SELECT checked FROM mkt_seller_badge WHERE user_id = $H")->fetchColumn() > time() - 60, 'öffentliches Profil MIT Abzeichen erneuert „checked“');
+msl_record($H, $vid('h'), ['badges' => []]);
+t(!$can($H), 'ein „nein“ kommt aus /auth/user (vrc_sync)');
+msl_record($H, $vid('h'), ['badges' => [$badge()]]);
+// 3. Trennen/Löschen: Zeile weg + entzogen
+$idH = $asset($H, 1);
+t($can($H), 'vor dem Trennen: Recht da');
+foreach (['vrc_disconnect' => fn() => vrc_disconnect($H, false), 'msl_forget' => function () use ($H) { vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$H]); msl_forget($H); }] as $name => $fn) {
+    msl_record($H, $vid('h'), ['badges' => [$badge()]]);
+    $link($H, $vid('h')); msl_apply($H);
+    $db->prepare('UPDATE mkt_assets SET sell_hidden = 0 WHERE id = ?')->execute([$idH]);
+    $fn();
+    t((int)$db->query("SELECT COUNT(*) FROM mkt_seller_badge WHERE user_id = $H")->fetchColumn() === 0 && !$can($H) && (int)mkt_asset($idH)['sell_hidden'] === 1, "Trennen ($name): Abzeichen-Zeile gelöscht, Recht weg, Angebot ausgeblendet");
+}
+t(str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/vrchat.php'), 'msl_forget((int)$acc[\'user_id\'])') && substr_count((string)file_get_contents(APP_ROOT . '/inc/modules/vrchat.php'), 'msl_forget(') >= 4
+  && str_contains((string)file_get_contents(APP_ROOT . '/admin.php'), 'msl_forget((int)$uid)') && str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/me.php'), 'msl_forget((int)$uid)') && str_contains((string)file_get_contents(APP_ROOT . '/nexus.php'), 'msl_forget((int)$uid)'), 'Haken an abgelaufener Sitzung, Löschen (Admin, selbst) und nexus.php vorhanden');
+$link($H, $vid('h'));
+// 4. Rollenvergabe/-entzug blendet aus/ein
+$db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['Verk' . $sfx]); $vr = (int)$db->lastInsertId();
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$vr, 'market.sell']);
+$act = array_replace(user_load($owner), ['permissions' => roles_user_permissions($owner)]);
+$F = auth_create('f' . $sfx, $PW, $mem, 'F'); $idF = $asset($F, 1);
+$db->prepare('UPDATE mkt_assets SET sell_hidden = 1 WHERE id = ?')->execute([$idF]);
+$a0 = $audit('🛒 Angebote wieder sichtbar');
+try { roles_assign($act, $F, $vr); } catch (Throwable $e) { echo "assign: " . $e->getMessage() . "\n"; }
+t($can($F) && (int)mkt_asset($idF)['sell_hidden'] === 0 && $audit('🛒 Angebote wieder sichtbar') === $a0 + 1, 'Rollenvergabe blendet Angebote ein + Audit „🛒 Angebote wieder sichtbar“');
+try { roles_remove($act, $F, $vr); } catch (Throwable $e) { echo "remove: " . $e->getMessage() . "\n"; }
+t(!$can($F) && (int)mkt_asset($idF)['sell_hidden'] === 1, 'Rollenentzug blendet Angebote aus');
+roles_assign($act, $F, $vr);
+roles_set_perms($act, $vr, []);   // Recht der Rolle entfernt → alle Inhaber gebündelt
+t(!$can($F) && (int)mkt_asset($idF)['sell_hidden'] === 1, 'Rechte der Rolle geändert (market.sell weg): Inhaber ausgeblendet');
+roles_set_perms($act, $vr, ['market.sell']);
+t($can($F) && (int)mkt_asset($idF)['sell_hidden'] === 0, 'Rechte der Rolle geändert (market.sell dazu): Inhaber wieder sichtbar');
+// 5. Bearbeiten ohne Recht behält for_sale; Knopf „kostenlos“
+$G = auth_create('g' . $sfx, $PW, $mem, 'G'); $idG = $asset($G, 1);
+$db->prepare('UPDATE mkt_assets SET sell_hidden = 1 WHERE id = ?')->execute([$idG]);
+$uG = array_replace(user_load($G), ['permissions' => roles_user_permissions($G)]);
+$rate();
+mkt_asset_save($uG, ['id' => $idG, 'title' => 'Neu benannt', 'category' => 'avatar', 'licence' => 'view-only', 'url' => 'https://example.com/neu']);   // ohne for_sale-Haken, ohne Recht
+$ag = mkt_asset($idG);
+t($ag['title'] === 'Neu benannt' && $ag['for_sale'] === 1 && $ag['sell_hidden'] === 1, 'Bearbeiten ohne Recht: for_sale und sell_hidden bleiben, kein stilles Kostenlos');
+$rate();
+t(throws(fn() => mkt_asset_make_free(array_replace($uB, ['id' => $B]), $idG), '/Berechtigung/'), '„Als kostenlos weiterführen“: fremde Person abgelehnt');
+$f0 = $audit('Asset-Sammlung: als kostenlos weitergeführt');
+mkt_asset_make_free($uG, $idG);
+$ag = mkt_asset($idG);
+t($ag['for_sale'] === 0 && $ag['sell_hidden'] === 0 && $audit('Asset-Sammlung: als kostenlos weitergeführt') === $f0 + 1 && in_array($idG, array_column(mkt_assets(), 'id'), true), 'Knopf „kostenlos“: for_sale=0, sichtbar, Audit');
+t(throws(fn() => mkt_asset_make_free($uG, $idG), '/schon/'), 'Knopf „kostenlos“ nur für Verkaufs-Angebote');
+t(str_contains((string)file_get_contents(APP_ROOT . '/assets.php'), 'data-free') && str_contains((string)file_get_contents(APP_ROOT . '/assets.php'), "case 'free'"), 'Knopf in der Oberfläche + API-Aktion');
+t(str_contains(admin_market_view_text(), 'badgeId bekannt ist, hier eintragen'), 'Admin-Karte: Hinweis zur echten badgeId');
+
 echo "\n$n Tests, $fails fehlgeschlagen ($engine)\n";
 exit($fails ? 1 : 0);

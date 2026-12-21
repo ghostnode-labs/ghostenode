@@ -808,6 +808,7 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
     $plus = array_diff($wanted, $prev); $minus = array_diff($prev, $wanted);
     if ($plus || $minus) audit('Rollenrechte geändert', $r['name'] . ($plus ? ' · +' . implode(' +', $plus) : '') . ($minus ? ' · −' . implode(' −', $minus) : ''), 'security', $actor);
     if ($k === 'gast') roles_guest_permissions(true);
+    if (in_array('market.sell', $plus, true) || in_array('market.sell', $minus, true)) { $hs = site_db()->prepare('SELECT user_id FROM user_roles WHERE role_id = ?'); $hs->execute([$rid]); roles_market_recheck($hs->fetchAll(PDO::FETCH_COLUMN)); }   // alle Inhaber, gebündelt
     try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_reconcile_soon(); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
     return count($wanted);
 }
@@ -882,6 +883,7 @@ function roles_delete(array $actor, int $rid): string {
         $db->commit();
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
     foreach ($uids as $u) roles_sync_compat($u);
+    roles_market_recheck($uids);
     audit('Rolle gelöscht', $r['name'] . ' · ' . count($uids) . ' Mitglieder', 'security', $actor);
     return 'Rolle „' . $r['name'] . '“ gelöscht.';
 }
@@ -983,6 +985,11 @@ function roles_move(array $actor, int $rid, int $dir): int {
  */
 function roles_ctx_terminal(array $ctx): bool { return ($ctx['via'] ?? '') === 'terminal' && PHP_SAPI === 'cli'; }
 
+/** Verkaufsrecht (market.sell): nach jeder Rollen-Änderung Verkaufs-Angebote der betroffenen Konten angleichen (ausblenden/einblenden, protokolliert). Darf nie stoppen. */
+function roles_market_recheck(array $uids): void {
+    try { require_once APP_ROOT . '/inc/modules/marktverkauf.php'; foreach (array_unique(array_map('intval', $uids)) as $u) if ($u > 0) msl_enforce($u); }
+    catch (Throwable $e) { error_log('roles_market_recheck: ' . $e->getMessage()); }
+}
 /** Rolle vergeben. $ctx = ['via' => 'web'|'api'|'app'|'bot'|'terminal' (nur CLI), 'stepup' => bool (frische Bestätigung, nur Zentrale)] */
 function roles_assign(array $actor, int $uid, int $rid, array $ctx = []): string {
     $r = role_row($rid); $t = user_load($uid);
@@ -992,6 +999,7 @@ function roles_assign(array $actor, int $uid, int $rid, array $ctx = []): string
     $db = site_db();
     $db->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id, added_by) VALUES (?, ?, ?)')->execute([$uid, $rid, (int)$actor['id']]);
     roles_sync_compat($uid);
+    roles_market_recheck([$uid]);
     try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'roles'); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
     audit('Rolle vergeben', $r['name'] . ' → @' . $t['username'] . (roles_ctx_terminal($ctx) ? ' · über Terminal (root)' : ''), role_is_super($r) ? 'security' : roles_audit_level($r), $actor);
     return 'Rolle „' . $r['name'] . '“ an ' . user_label($t) . ' vergeben.';
@@ -1023,6 +1031,7 @@ function roles_remove(array $actor, int $uid, int $rid, array $ctx = []): string
     }
     site_db()->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, $rid]);
     roles_sync_compat($uid);
+    roles_market_recheck([$uid]);
     try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'roles'); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
     if (!$self && role_permissions($rid, (bool)$r['is_system'])) user_bump_sessions($uid);   // Rechte weg → neu anmelden
     audit('Rolle entzogen', $r['name'] . ' ← @' . $t['username'] . (roles_ctx_terminal($ctx) ? ' · über Terminal (root)' : ''), role_is_super($r) ? 'security' : roles_audit_level($r), $actor);

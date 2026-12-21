@@ -193,6 +193,7 @@ function admin_nexus_vrc_unlink(?array $me, array $in): string {
     $del = vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ? AND LOWER(vrc_id) = ?');
     $del->execute([$uid, $vid]);
     if ($del->rowCount() !== 1) throw new InvalidArgumentException('Die Verbindung hat sich inzwischen geändert – bitte die Seite neu laden.');
+    msl_forget((int)$uid);
     vrc_nexus_revoke_gn($uid, $vid);   // über dieses Konto verbundene Nexus-Geräte dieser VRChat-ID widerrufen
     try { nw_log('web:' . user_label($me), 'Admin: doppelte VRChat-Verbindung gelöst', $vid, 'Konto #' . $uid); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
     audit('Nexus: doppelte VRChat-Verbindung gelöst', $vid . ' · Konto #' . $uid . ' (' . (string)($u['username'] ?? '?') . ')', 'security', $me);
