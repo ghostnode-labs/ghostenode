@@ -60,6 +60,7 @@ has "$T/weblog" 'autoup Automatisches Update \(security\): .*Upstream Mastodon v
 b=$(grep -n '^BACKUP' "$DC_LOG" | head -1 | cut -d: -f1); d=$(grep -n 'pg_dump' "$DC_LOG" | head -1 | cut -d: -f1); m=$(grep -n 'db:migrate' "$DC_LOG" | head -1 | cut -d: -f1); h=$(grep -n 'actor' "$DC_LOG" | head -1 | cut -d: -f1)
 [ -n "$b" ] && [ -n "$d" ] && [ -n "$m" ] && [ -n "$h" ] && [ "$b" -lt "$d" ] && [ "$d" -lt "$m" ] && [ "$m" -lt "$h" ]; t $(( $? == 0 )) "… dieselbe Kette wie R8: Backup → Datenbank-Sicherung → Migrationen → tiefe Prüfung"
 is "$(mstdn_env_get SOURCE_TAG)|$(mstdn_env_get GHOSTSOZIAL_UPSTREAM)" "$FB|v5.0.1" "… Quell-Link zeigt den freigegebenen Fork-Stand (der Merge liegt nur lokal), Anzeige-Version v5.0.1"
+is "$(mstdn_env_get GHOSTSOZIAL_UPSTREAM_TAG)|$(mstdn_env_get MASTODON_VERSION_METADATA)" "v5.0.1|ghostnode.fork-${FB:0:12}.upstream-v5.0.1" "… AGPL §13: Quell-Angabe nennt beide Teile (Fork-Commit + Upstream-Tag; Version im Fuß „+ghostnode.fork-….upstream-v5.0.1“)"
 is "$(workdirs)" "0" "… Arbeitsordner wieder gelöscht"
 [ ! -e "$MSTDN_GN_BUILD_DIR" ]; t $(( $? == 0 )) "… Bau-Ordner aufgeräumt"
 grep -q "image: ghostnode/mastodon:v5.0.1-gn-${L1:0:12}" "$MSTDN_COMPOSE_DIR/docker-compose.yml"; t $(( $? == 0 )) "… Compose auf dem neuen Build"
@@ -205,6 +206,40 @@ mstdn_state() { :; }
 grep -q 'GhostNode-Fork' <<<"$(mstdn_src_name)" && grep -q 'Mastodon v5.2.0 (lokal zusammengeführt' <<<"$(mstdn_src_name)"; t $(( $? == 0 )) "Quellenname nennt Basis + Upstream-Tag (lokal zusammengeführt)"
 mstdn_check_r8 > /dev/null 2>&1; : > "$OUT"; mstdn_check_r8 >/dev/null 2>&1; has "$OUT" "Quell-Link \(AGPL §13\): $MSTDN_SRC_SLUG @ $FB"; t $(( $? == 0 )) "check: Quell-Link passt zum laufenden Stand (Fork-Basis + Upstream-Tag)"
 
+has "$OUT" "^OK Quell-Angabe \(AGPL §13\) nennt beide Teile: Fork ${FB:0:12} \+ Upstream-Tag v5.2.0"; t $(( $? == 0 )) "check: Quell-Angabe mit Fork-Commit und Upstream-Tag"
+
+# ---- unter set -Eeuo pipefail (wie im Root-Skript): Status-/Prüf-Funktionen mit lokalem Merge brechen nicht ab
+( set -Eeuo pipefail; trap 'exit 3' ERR; mstdn_load; mstdn_src_name >/dev/null; mstdn_gn_target >/dev/null; mstdn_gn_env || true; mstdn_check_r8 >/dev/null
+  mstdn_autoup_summary >/dev/null; ! mstdn_up_local_missing; eval "$(root_func mstdn_state)"; sso_state_get() { echo '{}'; }; mstdn_state; echo FERTIG ) > "$T/sete.out" 2>&1
+is "$?|$(tail -n1 "$T/sete.out")" "0|FERTIG" "set -Eeuo pipefail: load/src_name/target/env/check/summary/state mit lokalem Merge ohne Abbruch"
+
+# ---- nächtliches „update --auto“: holt den Fork nicht (Schalter/Zeitplan entscheiden), rollt nichts aus
+FN=$(fkcommit nacht $'Fork: nachts nicht geholt')
+( AUTO_RUN=1; mstdn_gn_refresh ) >/dev/null 2>&1; mstdn_load
+! git -C "$MSTDN_GN_SRC" cat-file -e "$FN^{commit}" 2>/dev/null && [ "$MSTDN_GN_SHA" = "$L4" ]; t $(( $? == 0 )) "update --auto: neuer Fork-Commit wird nicht einmal geholt, laufender Stand bleibt"
+FK reset -q --hard "$FB"
+
+# ---- Neuaufbau des Servers: lokaler Merge steckt nicht im Backup (Quelle, Abbilder, Merkbuch weg; mastodon.conf aus dem Backup)
+rm -rf "$MSTDN_GN_SRC" "$MSTDN_UP_SEEN"
+docker image rm "$(mstdn_gn_tag web v5.2.0 "$L4")" "$(mstdn_gn_tag streaming v5.2.0 "$L4")" >/dev/null 2>&1
+: > "$OUT"; : > "$DC_LOG"; : > "$MOCK_LOG"; : > "$T/weblog"
+( AUTO_RUN=0; mstdn_gn_refresh ) >/dev/null 2>&1; mstdn_load
+R1=$MSTDN_GN_SHA
+[ "$R1" != "$L4" ] && is "$(git -C "$MSTDN_GN_SRC" rev-parse "$R1^1")|$(git -C "$MSTDN_GN_SRC" rev-parse "$R1^2")|$MSTDN_GN_BASE|$MSTDN_GN_UP|$MSTDN_GN_VERSION|$MSTDN_INSTALLED" "$FB|$(U rev-parse v5.2.0^{commit})|$FB|v5.2.0|v5.2.0|v5.2.0" "Neuaufbau: ghostnode update setzt Fork-Basis + Upstream-Tag v5.2.0 neu zusammen (gleiche Version)"
+is "$(git -C "$MSTDN_GN_SRC" rev-parse refs/gn/lokal)" "$R1" "… neuer Merge als refs/gn/lokal festgehalten"
+mstdn_gn_pins_ok && ! has "$DC_LOG" 'db:migrate|pg_restore'; t $(( $? == 0 )) "… neu gebaut, keine Migration, nichts zurückgespielt"
+grep -q "^v5.2.0 $(U rev-parse v5.2.0^{commit})\$" "$MSTDN_UP_SEEN" && has "$T/weblog" 'neu zusammengesetzt'; t $(( $? == 0 )) "… Tag im Merkbuch, Meldung im Protokoll der Webseite"
+mstdn_files
+# Merge-Commit aufgeräumt (git gc), Abbilder laufen noch: neu zusammensetzen mit Umschalten (Backup, Prüfung, Rücknahme)
+git -C "$MSTDN_GN_SRC" update-ref -d refs/gn/lokal; git -C "$MSTDN_GN_SRC" update-ref -d refs/gn/neu 2>/dev/null; git -C "$MSTDN_GN_SRC" reflog expire --expire=now --all; git -C "$MSTDN_GN_SRC" gc -q --prune=now 2>/dev/null
+! git -C "$MSTDN_GN_SRC" cat-file -e "$R1^{commit}" 2>/dev/null; t $(( $? == 0 )) "(Aufbau) Merge-Commit ist aus der Quelle verschwunden"
+( AUTO_RUN=1; mstdn_gn_refresh ) >/dev/null 2>&1; mstdn_load
+[ "$MSTDN_GN_SHA" = "$R1" ]; t $(( $? == 0 )) "… nachts (update --auto) bei laufenden Abbildern nur ein Hinweis"
+: > "$DC_LOG"; ( AUTO_RUN=0; mstdn_gn_refresh ) >/dev/null 2>&1; mstdn_load
+R2=$MSTDN_GN_SHA
+[ "$R2" != "$R1" ] && [ "$(git -C "$MSTDN_GN_SRC" rev-parse refs/gn/lokal)" = "$R2" ] && has "$DC_LOG" '^BACKUP' && grep -q "gn-${R2:0:12}" "$MSTDN_COMPOSE_DIR/docker-compose.yml"; t $(( $? == 0 )) "… von Hand: neu zusammengesetzt und umgeschaltet (Backup, Compose auf dem neuen Build)"
+L4=$R2
+
 # ---- Fork-Freigabe neben dem lokalen Merge (kein Rückschritt, kein Seitenschritt)
 GN_ALLOW_UNSIGNED=1   # Freigabe wie „--unsigned von Hand“/Passkey (die Signaturprüfung selbst liegt in gn_git_update, getestet im R8-Teil)
 mktagfk() { ( cd "$UPF" && G tag -a "$1" -m "GhostSocials ${1#ghostsozial-v} (Upstream Mastodon $2)
@@ -230,12 +265,22 @@ runup; is "$(mstdn_autoup_get tick)" "neue_hauptversion" "danach: nichts Neues a
 nobuild; t $(( $? == 0 )) "… kein Backup, kein Bau"
 GN_ALLOW_UNSIGNED=0
 is "$(workdirs)" "0" "kein Arbeitsordner übrig"
+is "$(mstdn_env_get GHOSTSOZIAL_UPSTREAM_TAG)|$(mstdn_env_get MASTODON_VERSION_METADATA)" "|" "ohne lokalen Merge: keine Upstream-Angabe, Versionszusatz wieder die Vorgabe des Forks"
+
+# ---- Migrationen nach dem Neustart scheitern (kritisch): der laufende Merge-Commit bleibt referenziert (kein Aufräumen durch git gc)
+( cd "$UPM" && G checkout -q -b p521 v5.2.0 && sed -i 's/^line5$/line5-up/' app.txt && changelog 5.2.1 0 && upcommit 5 2 1 "Mastodon 5.2.1" && U tag -a v5.2.1 -m v5.2.1 && G checkout -q main -f ) 2>/dev/null
+touch "$T/post_fail"; MSTDN_AUTOUP_DAY=$OTHER; runup; rm -f "$T/post_fail"
+is "$(mstdn_autoup_get result)|$MSTDN_GN_UP|$MSTDN_INSTALLED" "kritisch|v5.2.1|v5.2.1" "Upstream 5.2.1, Migration nach dem Neustart gescheitert: kritisch, neuer Stand bleibt aktiv"
+is "$(git -C "$MSTDN_GN_SRC" rev-parse refs/gn/lokal)" "$MSTDN_GN_SHA" "… laufender Merge-Commit als refs/gn/lokal festgehalten"
 
 # ---- Verdrahtung und Texte
 BODY=$(root_func mstdn_autoup_run_inner)
 ! grep -q 'ohne_signatur' <<<"$BODY"; t $(( $? == 0 )) "kein Zustand ohne_signatur mehr (Upstream-Weg läuft ohne Schlüssel)"
-! grep -n 'GN_ALLOW_UNSIGNED=1' <(root_block mastodon) | grep -v 'Hand\|--unsigned\|#' | grep -q .; t $(( $? == 0 )) "kein eigenes Umgehen der Signaturprüfung im Mastodon-Block"
-grep -q '^MSTDN_UP_REPO=${MSTDN_UP_REPO:-https://github.com/mastodon/mastodon.git}$' "$RSRC"; t $(( $? == 0 )) "Upstream-Quelle: https://github.com/mastodon/mastodon (nur Code-Quelle, keine neue Abhängigkeit)"
+# GN_ALLOW_UNSIGNED=1 genau einmal, als Vorsatz NUR für gn_git_update in mstdn_gn_fetch (gilt nur für diesen Aufruf; danach wieder der alte Wert)
+is "$(grep -v '^[[:space:]]*#' <(root_block mastodon) | grep -c 'GN_ALLOW_UNSIGNED=1')|$(root_func mstdn_gn_fetch | grep -c 'GN_ALLOW_UNSIGNED=1 GN_GIT_PIN=${MSTDN_GN_PIN:-} GN_GIT_BRANCH=$MSTDN_GN_BRANCH gn_git_update ')" "1|1" "ohne Signatur nur der eigene Fork: genau ein GN_ALLOW_UNSIGNED=1, als Vorsatz von gn_git_update in mstdn_gn_fetch"
+( GN_ALLOW_UNSIGNED=0; gn_git_update() { echo "in:$GN_ALLOW_UNSIGNED env:$(printenv GN_ALLOW_UNSIGNED)"; }; git_v() { :; }; chown() { :; }; mstdn_gn_fetch; echo "nach:$GN_ALLOW_UNSIGNED env:$(printenv GN_ALLOW_UNSIGNED)" ) > "$T/leak.out" 2>/dev/null
+is "$(grep -o 'in:[0-9]' "$T/leak.out")|$(grep -o 'nach:[0-9] env:[0-9]*' "$T/leak.out")" "in:1|nach:0 env:" "… sickert nicht durch: nach dem Abruf wieder 0, nicht in der Umgebung"
+grep -q '^MSTDN_UP_REPO=https://github.com/mastodon/mastodon.git ' "$RSRC" && grep -q 'http.followRedirects=false fetch' <<<"$(root_func mstdn_up_prepare)"; t $(( $? == 0 )) "Upstream-Quelle fest https://github.com/mastodon/mastodon (nicht über die Umgebung änderbar, keine Weiterleitung)"
 ! grep -q 'api.github.com\|curl' <<<"$(root_func mstdn_up_pick)$(root_func mstdn_up_prepare)$(root_func mstdn_up_merge)"; t $(( $? == 0 )) "Upstream-Weg nutzt nur git (kein weiterer Dienst, nichts von GitHub-APIs)"
 grep -q 'GIT_CONFIG_NOSYSTEM=1' <<<"$(root_func mstdn_up_git)" && grep -q 'core.hooksPath=/dev/null' <<<"$(root_func mstdn_up_git)" && grep -q 'protocol.ext.allow=never' <<<"$(root_func mstdn_up_git)"; t $(( $? == 0 )) "git ohne Benutzer-/Systemkonfiguration und ohne Hooks, nie ext/git-Protokoll"
 curl() { curl_up_base "$@"; }
