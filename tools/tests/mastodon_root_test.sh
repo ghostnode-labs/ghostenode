@@ -199,10 +199,24 @@ awk '/^server \{/{exit} {print}' <<<"$N1" | grep -q 'limit_req_zone .*zone=gn_ms
 ! grep -q 'gn-private\|gn/m/' <<<"$N0"; t $(( $? == 0 )) "R5d: ohne Zertifikat nichts davon erreichbar"
 a_priv=$(grep -n 'location ^~ /gn-private/' <<<"$https1" | cut -d: -f1); a_root=$(grep -n '^    location / {' <<<"$https1" | cut -d: -f1); [ "$a_priv" -lt "$a_root" ]; t $(( $? == 0 )) "R5d: private Orte stehen vor location / (Präfix ^~ gewinnt vor Regex-Orten)"
 ! grep -q 'location ^~ /system/' <<<"$priv1" && ! grep -q "alias $MSTDN_DATA/system" <<<"$https1"; t $(( $? == 0 )) "R5d: privater Ordner nie unter /system/"
-grep -q 'private_media' <<<"$H" && grep -q 'mastodon-private-medien.tar.gz' <<<"$H" && grep -q "tar -czf \"\$W/mastodon-private-medien.tar.gz\" -C $MSTDN_DATA private_media" <<<"$H"; t $(( $? == 0 )) "R5d: Backup-Hook sichert private_media immer (nicht nur mit MSTDN_MEDIA_BACKUP)"
+grep -q 'private_media' <<<"$H" && grep -q 'mastodon-private-medien.tar.gz' <<<"$H" && grep -q "mastodon-private-medien.tar.gz\" -C $MSTDN_DATA private_media" <<<"$H"; t $(( $? == 0 )) "R5d: Backup-Hook sichert private_media immer (nicht nur mit MSTDN_MEDIA_BACKUP)"
 ( W=$T/bw2; mkdir -p "$W" "$MSTDN_DATA/private_media" "$MSTDN_COMPOSE_DIR"; echo geheim > "$MSTDN_DATA/private_media/x.bin"; mstdn_compose_yml > "$MSTDN_COMPOSE_DIR/docker-compose.yml"
   MSTDN_BACKUP_FEHLER=0; docker() { return 1; }; eval "$H" 2>/dev/null; [ "$MSTDN_BACKUP_FEHLER" = 1 ] && [ "$(stat -c %a "$W/mastodon-private-medien.tar.gz")" = 600 ] && tar -tzf "$W/mastodon-private-medien.tar.gz" | grep -q '^private_media/x.bin$' )
 t $(( $? == 0 )) "R5d: Backup-Hook: private Medien im Archiv (0600), auch wenn die Datenbank-Sicherung scheitert"
+( MSTDN_DATA=$T/pm2/data; MSTDN_COMPOSE_DIR=$T/pm2/opt; MSTDN_PRIVATE_GROUP=$(id -gn); mkdir -p "$T/pm2"; mstdn_files >/dev/null 2>&1; mstdn_files >/dev/null 2>&1
+  [ "$(stat -c %a "$MSTDN_DATA")" = 710 ] && [ "$(stat -c %G "$MSTDN_DATA")" = "$MSTDN_PRIVATE_GROUP" ] && [ "$(stat -c %a "$MSTDN_DATA/private_media")" = 2750 ] && [ "$(stat -c %a "$MSTDN_DATA/postgres17")" = 700 ] && [ "$(stat -c %a "$MSTDN_COMPOSE_DIR")" = 750 ] )
+t $(( $? == 0 )) "R5d: Datenordner 0710 root:Webserver-Gruppe (nginx kommt bis private_media; bleibt nach jedem Lauf so), postgres 0700, Compose 0750"
+grep -q '^        access_log off;' <<<"$media1" && grep -q '^        access_log off;' <<<"$priv1"; t $(( $? == 0 )) "R5d: nginx: /gn/m/ und /gn-private/ ohne Zugriffsprotokoll (signierte Adresse nie im Log)"
+grep -q '^        disable_symlinks on;' <<<"$priv1" && grep -qF 'add_header Cross-Origin-Resource-Policy "same-origin" always;' <<<"$priv1"; t $(( $? == 0 )) "R5d: nginx /gn-private/: disable_symlinks on + Cross-Origin-Resource-Policy same-origin"
+grep -q -- '--warning=no-file-changed --warning=no-file-removed' <<<"$H"; t $(( $? == 0 )) "R5d: Backup-Hook: Änderungen beim Sichern nur Hinweis"
+( W=$T/bw3; mkdir -p "$W" "$MSTDN_DATA/private_media" "$MSTDN_COMPOSE_DIR"; mstdn_compose_yml > "$MSTDN_COMPOSE_DIR/docker-compose.yml"
+  mkdir -p "$T/tfake"; printf '%s\n' '#!/bin/sh' 'echo "tar: private_media/x: file changed as we read it" >&2' 'cat >/dev/null 2>&1 </dev/null; : > "$(for a in "$@"; do case $a in *.tar.gz) echo $a;; esac; done)"' 'exit 1' > "$T/tfake/tar"; chmod 755 "$T/tfake/tar"
+  MSTDN_BACKUP_FEHLER=0; docker() { return 0; }; PATH="$T/tfake:$PATH"; out=$(eval "$H" 2>&1); [ "$MSTDN_BACKUP_FEHLER" = 0 ] && grep -q 'Hinweis: Mastodon private Medien' <<<"$out" )
+t $(( $? == 0 )) "R5d: tar-Rückgabe 1 (Datei geändert) = nur Hinweis, kein Backup-Fehler"
+( W=$T/bw4; mkdir -p "$W" "$MSTDN_DATA/private_media" "$MSTDN_COMPOSE_DIR"; mstdn_compose_yml > "$MSTDN_COMPOSE_DIR/docker-compose.yml"
+  mkdir -p "$T/tfake2"; printf '%s\n' '#!/bin/sh' 'echo "tar: kaputt" >&2' 'exit 2' > "$T/tfake2/tar"; chmod 755 "$T/tfake2/tar"
+  MSTDN_BACKUP_FEHLER=0; docker() { return 0; }; PATH="$T/tfake2:$PATH"; eval "$H" >/dev/null 2>&1; [ "$MSTDN_BACKUP_FEHLER" = 1 ] )
+t $(( $? == 0 )) "R5d: tar-Rückgabe ≥ 2 = Backup-Fehler"
 grep -q 'bin/rails runner' "$RSRC" && grep -q 'private Medien nur intern' "$RSRC" && grep -q 'GHOSTSOZIALS_MEDIA_SECRET=' "$RSRC"; t $(( $? == 0 )) "R5d: „ghostnode mastodon check“ prüft nginx, Ordner (2750) und Geheimnis"
 
 # ---- Status-JSON für die Admin-Karte
