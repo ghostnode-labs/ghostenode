@@ -424,7 +424,8 @@ function mrg_reject(array $actor, int $id, string $reason, ?int $now = null): st
     return 'Abgelehnt: ' . mrg_label($r) . '.';
 }
 function mrg_retry(array $actor, int $id, ?int $now = null, ?callable $transport = null): string {
-    $r = mrg_pending($actor, $id, 'Erneut versuchen', ['fehler']);
+    $r = mrg_pending($actor, $id, 'Erneut versuchen', ['fehler', 'offen']);
+    if ($r['status'] === 'offen' && (int)$r['decided_by'] === 0) throw new MrgError('Antrag ist noch nicht entschieden – bitte genehmigen oder ablehnen.');   // nur „genehmigt, Anlegen abgebrochen“
     $res = mrg_provision($id, $transport, $now, $actor);
     return $res['status'] === 'aktiv' ? 'Angelegt: ' . mrg_label($r) . '.' : 'Weiterhin Fehler: ' . $res['last_err'];
 }
@@ -539,7 +540,7 @@ function mrg_task(?int $now = null, ?callable $transport = null): string {
     $t0 = microtime(true);
     // alle Zeilen (kein festes LIMIT – sonst würden Postfächer jenseits der ersten N nie ruhend); die Zeitgrenze schützt die Aufgabe, und
     // Zeilen mit Mailcow-Aufruf rücken über „updated“ nach hinten
-    $rows = $db->query("SELECT * FROM mailreg_requests WHERE status IN ('aktiv','ruhend','fehler') ORDER BY updated, id LIMIT 5000")->fetchAll(PDO::FETCH_ASSOC);
+    $rows = $db->query("SELECT * FROM mailreg_requests WHERE status IN ('aktiv','ruhend','fehler') OR (status = 'offen' AND decided_by <> 0) ORDER BY updated, id LIMIT 5000")->fetchAll(PDO::FETCH_ASSOC);
     // Zustand nur mit bedingtem UPDATE wechseln (die Zeile kann seit dem Lesen von der Verwaltung gesperrt worden sein – „gesperrt“ fasst die Aufgabe nie an)
     $claim = function (int $id, string $from, string $to) use ($db, $now): bool {
         $q = $db->prepare('UPDATE mailreg_requests SET status = ?, updated = ? WHERE id = ? AND status = ?'); $q->execute([$to, $now, $id, $from]);
@@ -569,6 +570,9 @@ function mrg_task(?int $now = null, ?callable $transport = null): string {
                 }
                 $n['zurueck']++;
                 audit('GhostMail: Postfach wieder aktiv', 'Postfach #' . $id . ' · ' . $addr, 'info', MRG_SYS);
+            } elseif ($st === 'offen' && (int)$r['decided_by'] !== 0 && (int)$r['updated'] < $now - 600 && !$blocked) {   // genehmigt, aber Anlegen abgebrochen (Absturz/Zeitüberschreitung) → nachholen
+                $res = mrg_provision($id, $transport, $now, MRG_SYS);
+                if ($res['status'] === 'aktiv') $n['retry']++; else $n['fehler']++;
             } elseif ($st === 'fehler' && (int)$r['tries'] < MRG_RETRY_MAX && !$blocked && ((int)$r['decided_by'] !== 0 || mrg_mode() === 'auto')) {
                 $res = mrg_provision($id, $transport, $now, MRG_SYS);
                 if ($res['status'] === 'aktiv') $n['retry']++; else $n['fehler']++;

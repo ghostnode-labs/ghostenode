@@ -271,6 +271,11 @@ $rM = mrg_request($L($UM), ['name' => 'mia.box', 'domain' => 'example.org', 'rul
 t(throws(fn() => mrg_provision((int)$rM['id'], $api, $now + 94), '/nicht entschieden/') && !isset($mc['boxes']['mia.box@example.org']), 'unentschiedener Antrag wird nie angelegt');
 $db->prepare('UPDATE mailreg_requests SET decided_by = ? WHERE id = ?')->execute([$AD, (int)$rM['id']]);
 t(throws(fn() => mrg_cancel($L($UM), (int)$rM['id'], $now + 95), '/nicht \(mehr\) offen/') && throws(fn() => mrg_reject($L($SY), (int)$rM['id'], 'zu spät', $now + 95), '/nicht \(mehr\) offen/') && mrg_get((int)$rM['id'])['slot'] === 'mia.box@example.org', 'nach der Genehmigung: kein Zurückziehen/Ablehnen mehr (Adresse bleibt belegt)');
+$db->prepare('UPDATE mailreg_requests SET updated = ? WHERE id = ?')->execute([$now + 95, (int)$rM['id']]);
+mrg_task($now + 300, $api);
+t(mrg_get((int)$rM['id'])['status'] === 'offen' && !isset($mc['boxes']['mia.box@example.org']), 'genehmigt, Anlegen abgebrochen: Aufgabe wartet erst 10 Minuten');
+mrg_task($now + 800, $api);
+t(mrg_get((int)$rM['id'])['status'] === 'aktiv' && ($mc['boxes']['mia.box@example.org']['active'] ?? 0) === 1 && isset($mc['boxes']['mia.box@example.org']['rl']), '… dann holt die Aufgabe das Anlegen nach (Sende-Grenze, an)');
 $db->prepare("UPDATE mailreg_requests SET status = 'storniert', slot = NULL WHERE id = ?")->execute([(int)$rM['id']]);
 
 // ---------- Automatik ----------
@@ -280,7 +285,7 @@ $rG = mrg_request($L($UG), ['name' => 'gina.mail', 'domain' => 'example.org', 'r
 t($rG['status'] === 'aktiv' && ($mc['boxes']['gina.mail@example.org']['active'] ?? 0) === 1 && (int)$rG['decided_by'] === -1, 'Modus automatisch: Antrag legt sofort an (kein Prüfer, decided_by = -1)');
 // Namenskollision: ein Benutzername, dessen <name>@<Hauptdomain> schon ein GhostMail-Postfach ist, ist für neue Konten gesperrt …
 t(auth_username_reserved('gina.mail') && auth_username_reserved('Gina.Mail') && auth_username_reserved('anna.box') && auth_validate('gina.mail', 'Lang-Genug-Passwort-1', 'Lang-Genug-Passwort-1') !== ''
-    && !auth_username_reserved('eva.post') && !auth_username_reserved('ganz.frei') && !auth_username_reserved('mia.box'), 'Benutzername = belegte GhostMail-Adresse (Hauptdomain) → für neue Konten gesperrt; freie/zurückgezogene Adressen nicht');
+    && !auth_username_reserved('eva.post') && !auth_username_reserved('ganz.frei') && auth_username_reserved('mia.box'), 'Benutzername = belegte GhostMail-Adresse (Hauptdomain, auch schon in Mailcow angelegt) → für neue Konten gesperrt; freie/zurückgezogene Adressen nicht');
 // … und der Mailcow-Abgleich übernimmt so ein Postfach nie als automatisches Postfach eines Kontos (auch wenn ein Konto den Namen schon hat)
 $UGM = auth_create('gina.mail', $PW, $rNone, 'Gina Doppel');
 $des = mcow_desired($now + 101);

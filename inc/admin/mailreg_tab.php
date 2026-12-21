@@ -75,7 +75,9 @@ function admin_mrg_view(?callable $domainStatus = null): void {
             . ((int)($r['active'] ?? 1) ? '' : ' <span class="mrg-chip">Konto inaktiv</span>') . ' <span class="mrg-chip">' . (int)$r['quota_mb'] . ' MB</span></div>';
         if ($r['status'] === 'fehler') echo '<div class="muted small" data-no-i18n>Letzter Fehler (' . (int)$r['tries'] . '×): ' . $h($r['last_err']) . '</div>';
         echo '<div class="mrg-acts">';
-        if ($r['status'] === 'offen') echo $f('mrg_approve', $id) . '<input type="text" name="note" maxlength="' . MRG_NOTE_MAX . '" placeholder="Hinweis (optional)" aria-label="Hinweis an die Person (optional)"><button class="btn btn-gold">✓ Genehmigen</button></form>'
+        $stuck = $r['status'] === 'offen' && (int)$r['decided_by'] !== 0;   // genehmigt, Anlegen nicht fertig geworden
+        if ($stuck) echo '<div class="muted small">Genehmigt, das Anlegen in Mailcow wurde aber nicht abgeschlossen – die Aufgabe holt es nach, oder „Erneut versuchen“.</div>';
+        if ($r['status'] === 'offen' && !$stuck) echo $f('mrg_approve', $id) . '<input type="text" name="note" maxlength="' . MRG_NOTE_MAX . '" placeholder="Hinweis (optional)" aria-label="Hinweis an die Person (optional)"><button class="btn btn-gold">✓ Genehmigen</button></form>'
             . $f('mrg_reject', $id) . '<input type="text" name="note" required minlength="3" maxlength="' . MRG_NOTE_MAX . '" placeholder="Grund (sieht die Person)" aria-label="Grund der Ablehnung"><button class="btn btn-danger">✕ Ablehnen</button></form>';
         else echo $f('mrg_retry', $id) . '<button class="btn btn-gold">↻ Erneut versuchen</button></form>';
         echo '</div></div>';
