@@ -42,8 +42,10 @@ if [ "@WANT_WEB@" = 1 ]; then
     # data/idcheck: Ausweis-Kopien (verschlüsselt, höchstens 7 Tage) kommen nie ins Backup
     # data/cache: nur Zwischenspeicher (Bilder-/Feed-/Release-Cache, wird neu geholt) – nicht sichern; ändert sich laufend („file changed as we read it“)
     # tar-Rückgabe 1 = eine Datei hat sich beim Lesen geändert (Archiv trotzdem vollständig lesbar) → nur Hinweis, kein Abbruch; ab 2 = echter Fehler
-    GN_TAR=0; tar --warning=no-file-changed -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck --exclude=data/cache -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads ) || GN_TAR=$?
-    if [ "$GN_TAR" = 1 ]; then echo "Hinweis: webseite-data – Dateien haben sich beim Sichern geändert (Archiv gespeichert)" >&2; elif [ "$GN_TAR" != 0 ]; then exit "$GN_TAR"; fi
+    GN_TAR=0; tar --warning=no-file-changed -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck --exclude=data/cache -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads ) 2> "$W/.tar.err" || GN_TAR=$?
+    if [ "$GN_TAR" = 1 ]; then echo "Hinweis: webseite-data – Dateien haben sich beim Sichern geändert (Archiv gespeichert): $(head -n 3 "$W/.tar.err" | tr '\n' ' ' | cut -c1-300)" >&2
+    elif [ "$GN_TAR" != 0 ]; then cat "$W/.tar.err" >&2; exit "$GN_TAR"; fi
+    rm -f "$W/.tar.err"
 fi
 [ -d /var/lib/mumble-server ] && tar -czf "$W/mumble.tar.gz" -C /var/lib mumble-server
 [ -d /opt/ghostnode/discord-bot/data ] && tar -czf "$W/bot-data.tar.gz" -C /opt/ghostnode/discord-bot data

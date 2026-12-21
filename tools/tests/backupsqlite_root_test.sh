@@ -57,6 +57,7 @@ newroot() {   # Wegwerf-„Server“ mit Webseite (tools/db.php kennt export-sql
     local R; R=$(mktemp -d "$T/r.XXXX")
     mkdir -p "$R/etc/ghostnode/backup.d" "$R/www site/data" "$R/www site/tools" "$R/bk" "$R/tmp"; chmod 0750 "$R/etc/ghostnode" "$R/etc/ghostnode/backup.d"
     printf "<?php\n        case 'export-sqlite':\n" > "$R/www site/tools/db.php"; echo x > "$R/www site/data/x"
+    mkdir -p "$R/www site/data/cache/movie"; echo c > "$R/www site/data/cache/movie/bild"
     echo "$R"
 }
 runbk() {   # runbk R [MOCK_PHP] → Rückgabe; Ausgabe in $R/out, Aufrufe in $T/calls.log
@@ -82,6 +83,8 @@ t $(( $? == 0 )) "Export ok: datenbank-sqlite/webseite/ im Archiv"
 [ -n "$A" ] && tar -xOf "$A" ./datenbank-sqlite/webseite/db/site_0123456789abcdef01234567.sqlite | grep -qx 'SQLite-Daten'; t $(( $? == 0 )) "Export ok: Inhalt unverändert im Archiv"
 [ -n "$A" ] && tar -tf "$A" | grep -qx './webseite-data.tar.gz' && tar -tf "$A" | grep -qx './einstellungen.tar.gz'; t $(( $? == 0 )) "Export ok: übrige Teile wie bisher"
 [ -n "$A" ] && ! tar -tf "$A" | grep -q 'sqlite.log'; t $(( $? == 0 )) "Export ok: kein Protokoll der Kopie im Archiv"
+[ -n "$A" ] && tar -xOf "$A" ./webseite-data.tar.gz | tar -tzf - | grep -qx 'data/x' && ! tar -xOf "$A" ./webseite-data.tar.gz | tar -tzf - | grep -q '^data/cache'; t $(( $? == 0 )) "Export ok: data/cache (nur Zwischenspeicher) nicht in webseite-data, data/ sonst schon"
+[ -n "$A" ] && ! tar -tf "$A" | grep -q 'tar.err'; t $(( $? == 0 )) "Export ok: kein tar-Fehlerprotokoll im Archiv"
 grep -q '^SQLite-Kopie der Webseite: ok (Fertig: 7 SQLite-Dateien' "$R/out"; t $(( $? == 0 )) "Export ok: gemeldet mit Zusammenfassung"
 [ "$(cat "$T/up.args" 2>/dev/null)" = "--auto 0" ]; t $(( $? == 0 )) "Export ok: Cloud-Kopie mit Code 0"
 grep -qx "runuser -u gnweb -- php $R/www site/tools/db.php export-sqlite $R/tmp/tmp\.[A-Za-z0-9]*/webseite" "$T/calls.log"
@@ -165,6 +168,22 @@ for f in 30-pelican 37-mastodon 44-mailcow 52-docs 53-versionen; do
     grep -q '3) warn "Backup gespeichert – nur die SQLite-Kopie der Webseiten-Datenbank fehlt\. .*\(läuft weiter\|Weiter:\)' "$ROOT_SERVER_DIR/module/$f.sh"; t $(( $? == 0 )) "$f: Code 3 → Warnung und weiter"
 done
 grep -qF 'case "${1:-}" in 0|3|4)' "$(fn cloud_auto)"; t $(( $? == 0 )) "Cloud-Kopie: Code 3 lädt weiter hoch"
+
+# ======================================================================== tar: Rückgabe 1 (Datei beim Lesen geändert) = Hinweis, ≥2 = Abbruch
+for want in 1 2; do
+    R=$(newroot); mkbackup "$R" 1 sqlite
+    mkdir -p "$R/tarstub"; RT=$(command -v tar)
+    printf '#!/bin/bash\ncase " $* " in *webseite-data.tar.gz*) "%s" "$@"; echo "tar: data/x: file shrank by 1 byte" >&2; exit %s ;; esac\nexec "%s" "$@"\n' "$RT" "$want" "$RT" > "$R/tarstub/tar"; chmod 0755 "$R/tarstub/tar"
+    rm -f "$T/up.args"; : > "$T/calls.log"
+    rc=$( ( cd "$R" && env -i PATH="$R/tarstub:$STUB:$PATH" TMPDIR="$R/tmp" MOCK_PHP=ok bash "$R/backup.sh" ) > "$R/out" 2>&1; echo $? )
+    if [ "$want" = 1 ]; then
+        t $(( rc == 0 )) "tar-Rückgabe 1: Backup gespeichert, Code 0 (ist $rc: $(tail -n 2 "$R/out" | tr '\n' ' '))"
+        grep -q 'Hinweis: webseite-data – Dateien haben sich beim Sichern geändert (Archiv gespeichert): tar: data/x: file shrank' "$R/out" && [ -n "$(arch "$R")" ]; t $(( $? == 0 )) "tar-Rückgabe 1: Hinweis nennt die Datei, Archiv da"
+    else
+        t $(( rc == 2 )) "tar-Rückgabe 2: Backup bricht ab (Code 2, ist $rc)"
+        grep -q 'file shrank' "$R/out"; t $(( $? == 0 )) "tar-Rückgabe 2: tar-Meldung ausgegeben"
+    fi
+done
 
 # ======================================================================== 📸 backup.d-Hook meldet Fehler (<NAME>_BACKUP_FEHLER) → Archiv trotzdem, Code 4 (Aufrufer brechen vor Änderungen ab)
 R=$(newroot); mkbackup "$R" 1 sqlite

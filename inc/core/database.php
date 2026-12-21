@@ -447,18 +447,21 @@ function db_export_copy_mysql(Db $src, string $m, string $file, callable $qi, ca
             }
             $from = '`' . str_replace('`', '``', $src->prefix . $t) . '`';
             $n = (int)$src->rawQuery('SELECT COUNT(*) FROM ' . $from)->fetchColumn();
-            // ungepuffert lesen: große Tabellen (z. B. movie/availability) nie ganz in den PHP-Speicher laden (Besitzerin 21.12.: memory limit im Backup)
-            $buf = defined('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY') ? constant('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY') : constant('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY');   // PHP 8.4+: neuer Name (alter ab 8.5 veraltet)
-            $src->setAttribute($buf, false);
-            $sel = $src->rawQuery('SELECT ' . implode(', ', array_map(function ($c) { return '`' . str_replace('`', '``', $c) . '`'; }, $scols)) . ' FROM ' . $from);
             $dst->beginTransaction();
             $dst->exec('DELETE FROM ' . $qi($t));   // Startwerte der Migration (z. B. Rollen) durch den echten Stand ersetzen
             $ins = $dst->prepare('INSERT INTO ' . $qi($t) . ' (' . implode(', ', array_map($qi, $scols)) . ') VALUES (' . implode(', ', array_fill(0, count($scols), '?')) . ')');
             $k = 0;
+            // ungepuffert lesen: große Tabellen (z. B. movie/availability) nie ganz in den PHP-Speicher laden (Besitzerin 21.12.: memory limit im Backup).
+            // Ziel vorher vorbereiten, damit zwischen ungepuffertem SELECT und finally nichts anderes scheitern kann (sonst „unbuffered queries are active“ beim COMMIT)
+            $buf = defined('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY') ? constant('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY') : constant('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY');   // PHP 8.4+: neuer Name (alter ab 8.5 veraltet)
+            $sel = null;
+            $src->setAttribute($buf, false);
             try {
+                $sel = $src->rawQuery('SELECT ' . implode(', ', array_map(function ($c) { return '`' . str_replace('`', '``', $c) . '`'; }, $scols)) . ' FROM ' . $from);
                 while ($row = $sel->fetch(PDO::FETCH_NUM)) { $ins->execute($row); $k++; }
             } finally {
-                $sel->closeCursor(); $sel = null;
+                if ($sel) $sel->closeCursor();
+                $sel = null;
                 $src->setAttribute($buf, true);
             }
             $dst->commit();
