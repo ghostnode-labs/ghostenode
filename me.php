@@ -120,6 +120,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 } catch (InvalidArgumentException $e) { throw new RuntimeException($e->getMessage()); }
                 break;
+            case 'mrg_request': case 'mrg_cancel': case 'mrg_password':   // ✉️ GhostMail-Postfach beantragen / Antrag zurückziehen / Passwort festlegen (inc/modules/mailreg.php) – entscheiden nur Besitzerin/Recht mail.admin
+                require_once __DIR__ . '/inc/modules/mailreg.php'; require_once __DIR__ . '/inc/modules/nexuswarn.php';
+                if (!empty($me['preview'])) throw new RuntimeException('Nicht während „Ansicht als Rolle“.');
+                if (nw_rate_over('mrg|' . $uid, $_POST['action'] === 'mrg_password' ? 6 : 10)) throw new RuntimeException('Bitte einen Moment warten und dann noch einmal versuchen.');
+                if (nw_rate_over('mrg-ip|' . client_ip(), 30)) throw new RuntimeException('Bitte einen Moment warten und dann noch einmal versuchen.');
+                try {
+                    if ($_POST['action'] === 'mrg_cancel') $msg = mrg_cancel($me, (int)($_POST['id'] ?? 0));
+                    elseif ($_POST['action'] === 'mrg_password') $msg = mrg_set_password($me, (int)($_POST['id'] ?? 0), (string)($_POST['pw'] ?? ''), (string)($_POST['pw2'] ?? ''));
+                    else {
+                        $mr = mrg_request($me, ['name' => $_POST['name'] ?? '', 'domain' => $_POST['domain'] ?? '', 'rules' => $_POST['rules'] ?? '']);
+                        $msg = $mr['status'] === 'aktiv' ? 'Postfach ' . $mr['address'] . ' angelegt – lege jetzt dein Passwort fest.' : ($mr['status'] === 'fehler' ? 'Antrag gespeichert – das Postfach wird in Kürze eingerichtet.' : 'Antrag gestellt – du bekommst die Entscheidung als Nachricht in dein Postfach.');
+                    }
+                } catch (InvalidArgumentException $e) { throw new RuntimeException($e->getMessage()); }
+                unset($_POST['pw'], $_POST['pw2']);
+                break;
             case 'lic_xfer': case 'lic_xfer_ans': case 'lic_dev': case 'lic_remind':   // 9.9 Lizenzen 2.0 (inc/modules/nexuslic.php)
                 require_once __DIR__ . '/inc/modules/nexuslic.php';
                 if (!empty($me['preview'])) throw new RuntimeException('Nicht während „Ansicht als Rolle“.');
@@ -150,9 +165,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $err = $e->getMessage(); }
 }
 $p = me_get($uid); $d = $p['d'];
-$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'blocks' => ['🧱', 'Seiten-Baukasten'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'gameserver' => ['🎮', 'Gameserver'], 'speicher' => ['💾', 'Mehr Speicher'], 'kofi' => ['💖', 'Ko-fi'], 'privacy' => ['🛡', 'Datenschutz']];
+$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'blocks' => ['🧱', 'Seiten-Baukasten'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'gameserver' => ['🎮', 'Gameserver'], 'ghostmail' => ['✉️', 'GhostMail'], 'speicher' => ['💾', 'Mehr Speicher'], 'kofi' => ['💖', 'Ko-fi'], 'privacy' => ['🛡', 'Datenschutz']];
 require_once __DIR__ . '/inc/modules/docs.php';
 if (docs_user_allowed($me) && docs_url() !== '') $TABS = array_slice($TABS, 0, -1, true) + ['docs' => ['📝', 'Dokumente']] + array_slice($TABS, -1, 1, true);   // vor „Datenschutz“
+require_once __DIR__ . '/inc/modules/mailreg.php';
+if (!mrg_tab_visible($me)) unset($TABS['ghostmail']);   // ✉️ nur mit eingerichtetem Mailcow + Domain (oder schon vorhandenem Postfach)
 if (!isset($TABS[$tab])) $tab = 'notes';
 $notes = $tab === 'notes' ? me_notes($me) : [];
 $unread = $tab === 'notes' ? count(array_filter($notes, fn($n) => $n['new'])) : 0;
@@ -353,6 +370,8 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <div class="me-row"><button class="btn btn-gold">Antrag senden</button></div></form>
 <?php endif; ?>
 <?php endif; ?>
+
+<?php elseif ($tab === 'ghostmail'): require_once __DIR__ . '/inc/admin/mailreg_tab.php'; echo mrg_me_html($me); ?>
 
 <?php elseif ($tab === 'kofi'): require_once __DIR__ . '/inc/modules/kofirole.php'; $kp = kr_profile($uid); $kcode = (string)($GLOBALS['kofi_new_code'] ?? ''); ?>
 <div class="me-card"><h3>💖 Ko-fi-Supporter</h3>

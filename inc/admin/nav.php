@@ -16,7 +16,7 @@
 const ADMIN_NAV_GROUPS = [
     'account'   => ['👤', 'Mein Bereich', ['account']],
     'start'     => ['📊', 'Übersicht', ['overview', 'stats']],
-    'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'rootadmin', 'invites', 'sessions', 'disposable', 'bans']],
+    'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'rootadmin', 'invites', 'sessions', 'disposable', 'bans', 'mailreg']],
     'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'regeln', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
     'community' => ['🫂', 'Community & Moderation', ['community', 'gamehub', 'creator', 'collab', 'feedback', 'tickets', 'automod', 'avatars', 'uploads', 'spaces']],
     'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'idcheck', 'pp18', 'vrcgruppe', 'vrcg_mod']],
@@ -100,6 +100,7 @@ function admin_open_items(array $tabs): array {
         'pp18'     => ['🔞', '18++-Anträge warten', fn() => function_exists('tt_open_count') ? tt_open_count('pp') : 0],   // Tab nur für die Besitzerin sichtbar
         'tickets'  => ['📨', 'Team-Tickets offen', fn() => function_exists('tt_open_count') ? tt_open_count('allgemein') : 0],
         'uploads'  => ['📤', 'gemeldete Uploads', fn() => function_exists('upl_open_count') && can('upload.moderate') ? upl_open_count() : 0],
+        'mailreg'  => ['✉️', 'GhostMail-Anträge', fn() => function_exists('mrg_open_count') ? mrg_open_count() : 0],
         'bans'     => ['🚫', 'Einsprüche & Bann-Aufträge mit Handarbeit', fn() => function_exists('ban_get') ? (int)site_db()->query("SELECT COUNT(*) FROM bans WHERE appeal_state = 'open'")->fetchColumn() + (int)site_db()->query('SELECT COUNT(*) FROM ban_jobs WHERE done = -2')->fetchColumn() : 0],
     ];
     $out = [];

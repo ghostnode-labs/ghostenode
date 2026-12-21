@@ -1108,6 +1108,16 @@ wird), DMARC (`rua=mailto:dmarc@<domain>` landet im Admin-Postfach), PTR beim Se
   `security`) sind für neue Benutzernamen gesperrt; ein altes Konto mit so einem Namen behält ihn, bekommt aber nie diese Adresse.
 - Von Hand in Mailcow angelegte Postfächer und Aliasse fasst der Abgleich nie an.
 
+**GhostMail-Postfach beantragen (Zentrale → „✉️ GhostMail-Anträge“, Mein Bereich → „✉️ GhostMail“, `inc/modules/mailreg.php`):** Mitglieder mit
+2FA wählen Namen + Domain und bekommen ein **zusätzliches** Postfach (der Abgleich oben fasst es nie an). Die Webseite ruft dafür dieselbe lokale
+Mailcow-API wie der Abgleich auf (Schlüssel nur in `mailcow.env`, keine neue Root-Agent-Aktion). Anlegen: Postfach **aus** (Zufallspasswort, das niemand
+kennt) → Sende-Grenze `rl-mbox` (Vorgabe 50 Mails/h) → **an**; das eigene Passwort setzt die Person danach selbst im Formular (geht nur an Mailcow, nie in
+Datenbank/Protokoll). Entscheiden: Besitzerin oder Recht `mail.admin` (Vorgabe-Modus „Verwaltung prüft“, alternativ „automatisch“); Einstellungen
+(Modus, Domains, Postfächer je Konto, Speicher, Sende-Grenze, Mindestalter, 2FA-Pflicht): Besitzerin oder `system.manage`. **Zweite Domain (z. B. spukpost.de):**
+`ghostnode mailcow domain add spukpost.de` (zeigt den DKIM-Eintrag; MX/SPF/DKIM/DMARC trägt die Besitzerin selbst im DNS ein), dann die Domain in der
+Zentrale unter „Einstellungen → Domains“ eintragen – erst dann ist sie im Antragsformular wählbar; ohne Domain in Mailcow schlägt das Anlegen sauber
+fehl (Zustand „Fehler“, wiederholbar). Konto gesperrt/gebannt/abgelehnt/gelöscht → Postfach ruhend (in Mailcow aus, nie gelöscht), kommt von selbst zurück.
+
 **Admin-Postfach:** geteiltes Postfach `contact@<domain>` (ohne eigene Anmeldung) mit den Aliassen `admin@`, `mail@`, `postmaster@`,
 `abuse@`, `hostmaster@`, `webmaster@`, `root@`, `security@`, `dmarc@`. Zugriff für alle mit dem Recht `mail.admin` über die
 Mailcow-Postfach-Gruppe „GhostNode Admin-Postfach“ (IMAP-Freigabe unter „Shared“, Senden als diese Adressen) – der Abgleich setzt und

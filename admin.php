@@ -39,6 +39,7 @@ require_once __DIR__ . '/inc/admin/dsp_tab.php';     // 9.6: Wegwerf-Mails (user
 require_once __DIR__ . '/inc/admin/st_tab.php';      // 9.6: Status-Hinweise (status.manage, erbt von system.manage)
 require_once __DIR__ . '/inc/admin/am_tab.php';      // 9.4: Auto-Moderation (automod.review / automod.manage) + Community-Räume (spaces.manage)
 require_once __DIR__ . '/inc/admin/ext_tab.php';     // 9.6: optionale Zusatzmodule (📸 Instagram, Recht instagram.manage) – ohne Modul: „nicht installiert“
+require_once __DIR__ . '/inc/admin/mailreg_tab.php';   // ✉️ GhostMail-Anträge (mail.admin / Besitzerin)
 require_once __DIR__ . '/inc/admin/mailcow_card.php';   // 9.6: Karte „✉️ Mail“ in „Mein Konto“ (nur mit eingerichtetem Mailcow; Verwaltungs-Link nur mit mail.admin)
 require_once __DIR__ . '/inc/admin/bans_tab.php';   // 9.6: 🚫 Banne & Sperren (Recht bans.manage)
 require_once __DIR__ . '/inc/admin/logs_tab.php';
@@ -259,7 +260,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'sv_fw_open' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate') + array_fill_keys(CR_VERIFY_ACTIONS, 'creator.verify')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + GB_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + VPN_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + HB18_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + MRG_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + GB_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + VPN_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + HB18_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     $perm_for += DEBUG_ADMIN_ACTIONS;   // 🐞 Debug: jede Aktion mit ihrem eigenen debug.*-Recht
     $perm_for += PP_ADMIN_ACTIONS;   // 🔞 18++ / 📨 Team-Tickets (Besitzerin bzw. Ticket-Recht prüft das Modul, Ablehnung wird protokolliert)
@@ -340,6 +341,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(AV_ADMIN_ACTIONS[$act])) { $msg = admin_av_post($act, $_POST); $act = '__done'; }   // 9.6: Profilbilder
         if (isset(UPL_ADMIN_ACTIONS[$act])) { $msg = admin_upl_post($act, $_POST); $act = '__done'; }   // 📤 GhostDrop
         if (isset(GSA_ADMIN_ACTIONS[$act])) { $msg = admin_gsa_post($act, $_POST); $act = '__done'; }   // 🎮 Anträge (Besitzerin/Recht prüft das Modul)
+        if (isset(MRG_ADMIN_ACTIONS[$act])) { $msg = admin_mrg_post($act, $_POST); $act = '__done'; }   // ✉️ GhostMail-Anträge (Besitzerin/Recht prüft das Modul)
         if (isset(BANS_ADMIN_ACTIONS[$act])) { $msg = admin_bans_post($act, $_POST); $act = '__done'; }   // 9.6: Banne & Sperren
         if (isset(LOGS_ADMIN_ACTIONS[$act])) { $msg = admin_logs_post($act, $_POST); $act = '__done'; }   // 9.6: Logs → Discord
         if (isset(ADMDEV_ADMIN_ACTIONS[$act])) { $msg = admin_admindev_post($act, $_POST); $act = '__done'; }   // 📱 Admin-Geräte
@@ -1174,7 +1176,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
@@ -2408,6 +2410,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_upl_view(); ?>
 <?php elseif (isset(GSA_ADMIN_TABS[$tab])): ?>
         <?php admin_gsa_view(); ?>
+<?php elseif (isset(MRG_ADMIN_TABS[$tab])): ?>
+        <?php admin_mrg_view(); ?>
 <?php elseif (isset(BANS_ADMIN_TABS[$tab])): ?>
         <?php admin_bans_view(); ?>
 <?php elseif (isset(ADMDEV_ADMIN_TABS[$tab])): ?>

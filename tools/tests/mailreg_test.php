@@ -1,0 +1,330 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Tests: GhostMail-Postfach beantragen (inc/modules/mailreg.php, inc/admin/mailreg_tab.php, Einbau in admin.php/me.php/nav.php/mailcow.php).
+ * Namens-Regeln (erlaubte Zeichen, Länge, reservierte Namen, Team-Postfächer, Ähnlichkeiten, fremde Konten), Grenzen (2FA, Alter, ein Postfach je
+ * Konto, Tageslimit), Genehmigung (Modus Prüfung/automatisch, Rechte, Selbst-Genehmigung, Ablehnung, Audit), Anlegen über die Mailcow-API
+ * (Reihenfolge aus → Sende-Grenze → an, zweite Domain, Fehler + Wiederholung), Passwort (nur eigenes, 2FA-Anmeldung, nie gespeichert),
+ * Konto-Stand nachziehen, Sperren/Entsperren, Einstellungen, Karten ohne Geheimnisse.
+ * Nur Attrappen: Mailcow-API im Speicher, Wegwerf-Ordner, erfundene Konten – kein Netz, kein echtes Mailcow.
+ *   php tools/tests/mailreg_test.php              (SQLite)
+ *   php tools/ci/my.php tools/tests/mailreg_test.php  (MySQL)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnmrg-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+define('INBOX_SUPERUSERS_FILE', $tmp . '/superusers');
+define('SV_SUPERUSERS_FILE', $tmp . '/sv-superusers');
+define('MCOW_ENV_FILE', $tmp . '/mailcow.env');
+$_SERVER['REMOTE_ADDR'] = '203.0.113.50';
+$_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/admin.php';
+require __DIR__ . '/_2fa.php';
+require __DIR__ . '/../../inc/core/pages.php';
+require __DIR__ . '/../../inc/core/accounts.php';
+require __DIR__ . '/../../inc/modules/bans.php';
+require __DIR__ . '/../../inc/admin/mailreg_tab.php';
+require __DIR__ . '/../../inc/admin/nav.php';
+test_2fa_boot($tmp); ob_start();
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function throws(callable $f, string $rx = ''): bool { try { $f(); } catch (Throwable $e) { return $rx === '' || (bool)preg_match($rx, $e->getMessage()); } return false; }
+$engine = db_is_mysql() ? 'MySQL' : 'SQLite';
+$db = site_db();
+acc_schema();
+$root = dirname(__DIR__, 2);
+$now = time();
+$one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
+$sfx = bin2hex(random_bytes(2));
+$PW = 'Test-Passwort-123!';
+$mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['MR' . bin2hex(random_bytes(3))]); $id = (int)$db->lastInsertId();
+    foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
+$rNone = $mkrole([]); $rAdm = $mkrole(['mail.admin']); $rSys = $mkrole(['mail.admin', 'system.manage']);
+
+$OWN = auth_create('besitzerin' . $sfx, $PW, 1, 'Die Besitzerin');
+$UA = auth_create('anna' . $sfx, $PW, $rNone, 'Anna Beispiel');
+$UB = auth_create('bert' . $sfx, $PW, $rNone, 'Bert');          // ohne 2FA
+$UC = auth_create('cora' . $sfx, $PW, $rNone, 'Cora');
+$AD = auth_create('verwalter' . $sfx, $PW, $rAdm, 'Verwalter');   // mail.admin
+$SY = auth_create('sysadm' . $sfx, $PW, $rSys, 'Sysadm');         // mail.admin + system.manage
+$UD = auth_create('dirk' . $sfx, $PW, $rNone, 'Dirk'); $UK = auth_create('kai' . $sfx, $PW, $rNone, 'Kai');
+foreach ([$UA, $UC, $AD, $SY, $UD, $UK] as $x) test_2fa_account($x);
+$L = fn(int $id) => user_load($id);
+set_setting('inbox_domain', 'post.example.org'); set_setting('mail_domain', 'example.org');
+file_put_contents(INBOX_SUPERUSERS_FILE, "# leer\n"); file_put_contents(SV_SUPERUSERS_FILE, "# leer\n");
+
+// ---------- Schalter ohne Mailcow ----------
+t(!mrg_enabled() && throws(fn() => mrg_request($L($UA), ['name' => 'annabox', 'domain' => 'example.org', 'rules' => '1']), '/nicht verf/'), 'ohne mailcow.env: Funktion aus, kein Antrag');
+$KEY = 'k-' . bin2hex(random_bytes(16)); $MPW = bin2hex(random_bytes(20));
+$env = "MCOW_API_URL='http://127.0.0.1:18097'\nMCOW_API_KEY='$KEY'\nMCOW_HOST='mail.example.org'\nMCOW_LIVE='0'\nMCOW_MASTER_USER='gnmaster01'\nMCOW_MASTER_PASS='$MPW'\n";
+file_put_contents(MCOW_ENV_FILE, $env); mcow_env(true);
+t(mcow_installed() && mrg_enabled() && mrg_domains() === ['example.org'], 'mit Mailcow: Vorgabe-Domain = Hauptdomain');
+set_setting('mailreg_domains', 'example.org, SPUKPOST.de, post.example.org, kaputt, example.org');
+t(mrg_domains() === ['example.org', 'spukpost.de'], 'Domain-Liste: klein geschrieben, ohne Doppelte, ohne post.<domain> und ohne Ungültiges (zweite Domain wählbar)');
+
+// ---------- Tabelle ----------
+mrg_schema();
+t(!array_diff(['user_id', 'lpart', 'dom', 'address', 'status', 'slot', 'quota_mb', 'mc_state', 'tries', 'last_err', 'note', 'decided_by', 'decided_at', 'pw_set', 'created', 'updated'], db_columns($db, 'mailreg_requests')), 'Tabelle mailreg_requests angelegt (' . $engine . ')');
+
+// ---------- Namen ----------
+$ok = fn(string $l, int $uid = 0, string $d = 'example.org') => !throws(fn() => mrg_check_local($l, $uid ?: $UA, $d));
+t($ok('anna.box') && $ok('a-b_c9') && $ok('Anna.Box') && mrg_check_local('  Anna.Box ', $UA) === 'anna.box', 'gültige Namen (Groß/klein egal, wird klein)');
+t(!$ok('ab') && !$ok(str_repeat('a', 33)) && !$ok('') && $ok(str_repeat('a', 32)), 'Länge 3–32');
+t(!$ok('.anna') && !$ok('anna.') && !$ok('an..na') && !$ok('an-.na') && !$ok('an na') && !$ok('änna') && !$ok('anna+x') && !$ok('anna@x') && !$ok('anna/x') && !$ok("an\nna"), 'Zeichen: nur a–z, 0–9 und einzelne . _ -, nicht am Rand, keine Umlaute/Leerzeichen/+/@');
+$res = ['admin', 'postmaster', 'abuse', 'root', 'info', 'contact', 'support', 'noreply', 'no-reply', 'team', 'hostmaster', 'webmaster', 'security', 'dmarc', 'mail', 'mailer-daemon', 'ghostnode', 'moderator'];
+$bad = []; foreach ($res as $r) if ($ok($r)) $bad[] = $r;
+t($bad === [], 'reservierte Namen (admin, postmaster, abuse, root, info, contact, support, noreply, team …) abgelehnt' . ($bad ? ' – offen: ' . implode(',', $bad) : ''));
+$bad = []; foreach (array_keys(TEAM_BOXES) as $r) if ($ok($r)) $bad[] = $r;
+foreach (MCOW_ADMIN_ALIASES as $r) if ($ok($r)) $bad[] = $r;
+foreach (USERNAME_RESERVED as $r) if ($ok($r)) $bad[] = $r;
+t($bad === [], 'alle Team-Postfach-, Admin-Alias- und gesperrten Benutzernamen sind reserviert' . ($bad ? ' – offen: ' . implode(',', $bad) : ''));
+$bad = []; foreach (['a.d.m.i.n', 'adm1n', 'adm-in', 'r00t', 'n0reply', 'no_reply', 'p0stmaster', 'ad_min', 'administrator', 'admin-anna', 'anna-admin', 'support.anna', 'info.anna', 'team-x', 'anna.moderator', 'ghostnode-x', 'security2', 'test.anna', 'u123', 'u99999'] as $r) if ($ok($r)) $bad[] = $r;
+t($bad === [], 'Ähnlichkeiten/Verwechslung (a.d.m.i.n, adm1n, r00t, admin-x, x-admin, support.x, u<ID> …) abgelehnt' . ($bad ? ' – offen: ' . implode(',', $bad) : ''));
+t($ok('annabox') && !$ok('supporterin'), '„support…“ als Anfang gesperrt (auch supporterin), normale Namen frei');
+t(!$ok('bert' . $sfx, $UA) && $ok('bert' . $sfx, $UB, 'spukpost.de') && !$ok('b.e.r.t' . $sfx, $UA) && !$ok('BERT' . $sfx, $UA), 'Benutzername eines anderen Kontos nie (auch mit Trennzeichen/Großbuchstaben); der eigene darf auf einer anderen Domain');
+t(!$ok('annabeispiel', $UB) && $ok('annabeispiel', $UA), 'Anzeigename eines anderen Kontos nie');
+$db->prepare("INSERT INTO inbox_alias (user_id, local, expires) VALUES (?, ?, ?)")->execute([$UC, 'cora.alt', $now + 86400]);
+t(!$ok('cora.alt', $UA) && $ok('cora.alt', $UC), 'alter Name eines anderen Kontos (Alias, 90 Tage) belegt');
+t(mrg_reserved_set() === array_values(array_unique(mrg_reserved_set())) && in_array('noreply', mrg_reserved_set(), true), 'Liste der reservierten Namen ohne Doppelte');
+
+// ---------- Mailcow-Attrappe ----------
+$mc = ['domains' => ['example.org'], 'boxes' => [], 'rl' => [], 'calls' => [], 'fail' => '', 'bad' => 0, 'dkim' => ['example.org' => 'v=DKIM1;p=ABC']];
+$api = function (string $method, string $url, array $headers, ?string $body) use (&$mc, $KEY) {
+    $path = (string)preg_replace('#^http://127\.0\.0\.1:18097/api/v1/#', '', $url);
+    $mc['calls'][] = [$method, $path, $body];
+    if (!in_array('X-API-Key: ' . $KEY, $headers, true) || !in_array('Host: mail.example.org', $headers, true)) { $mc['bad']++; return [401, '{}']; }
+    $in = $body !== null ? json_decode($body, true) : null;
+    $ok = fn() => [200, json_encode([['type' => 'success', 'log' => ['x', $in], 'msg' => ['ok']]])];
+    $no = fn(string $m) => [200, json_encode([['type' => 'danger', 'log' => ['x', $in], 'msg' => [$m, 'geheim-im-log']]])];
+    if ($mc['fail'] !== '' && strpos($path, $mc['fail']) !== false) return $no('object_exists');
+    if ($method === 'GET') {
+        if ($path === 'get/domain/all') return [200, json_encode(array_map(fn($x) => ['domain_name' => $x, 'active' => 1], $mc['domains']))];
+        if (strpos($path, 'get/mailbox/') === 0) { $a = substr($path, 12); return [200, isset($mc['boxes'][$a]) ? json_encode($mc['boxes'][$a]) : '{}']; }
+        if (strpos($path, 'get/dkim/') === 0) { $d = substr($path, 9); return [200, isset($mc['dkim'][$d]) ? json_encode(['dkim_txt' => $mc['dkim'][$d]]) : '{}']; }
+        return [404, ''];
+    }
+    if ($path === 'add/mailbox') {
+        $u = $in['local_part'] . '@' . $in['domain'];
+        if (isset($mc['boxes'][$u])) return $no('object_exists');
+        $mc['boxes'][$u] = ['username' => $u, 'name' => $in['name'], 'active' => (int)$in['active'], 'quota' => $in['quota'], 'authsource' => $in['authsource'], 'pw' => $in['password'], 'order' => count($mc['calls'])];
+        return $ok();
+    }
+    if ($path === 'edit/rl-mbox') { foreach ($in['items'] as $u) { if (!isset($mc['boxes'][$u])) return $no('access_denied'); $mc['boxes'][$u]['rl'] = $in['attr']; $mc['boxes'][$u]['rl_order'] = count($mc['calls']); } return $ok(); }
+    if ($path === 'edit/mailbox') { foreach ($in['items'] as $u) { if (!isset($mc['boxes'][$u])) return $no('access_denied'); foreach ($in['attr'] as $k => $v) $mc['boxes'][$u][$k === 'password' ? 'pw' : $k] = $v; if (isset($in['attr']['active']) && $in['attr']['active'] === 1) $mc['boxes'][$u]['on_order'] = count($mc['calls']); } return $ok(); }
+    return [404, ''];
+};
+$writes = function () use (&$mc) { $w = array_values(array_filter($mc['calls'], fn($c) => $c[0] !== 'GET')); $mc['calls'] = []; return $w; };
+$audAll = function () use ($db) { $s = ''; foreach ($db->query('SELECT action, detail FROM audit_log')->fetchAll(PDO::FETCH_ASSOC) as $r) $s .= $r['action'] . ' ' . $r['detail'] . "\n"; return $s; };
+$act = fn(int $id) => $L($id);
+
+// ---------- Antrag (Modus „Prüfung“ = Vorgabe) ----------
+t(mrg_mode() === 'approval' && mrg_require_2fa() && mrg_per_account() === 1 && mrg_quota_mb() === 1024 && mrg_rl_per_hour() === 50 && mrg_min_age_days() === 0, 'Vorgaben: Prüfung durch die Verwaltung, 2FA verlangt, 1 Postfach, 1024 MB, 50/h');
+t(throws(fn() => mrg_request($L($UB), ['name' => 'bertbox', 'domain' => 'example.org', 'rules' => '1']), '/Zwei-Faktor/'), 'ohne 2FA im Konto: kein Antrag');
+$u = $L($UA);
+t(throws(fn() => mrg_request($u, ['name' => 'annabox', 'domain' => 'example.org', 'rules' => '']), '/Regeln/') && throws(fn() => mrg_request($u, ['name' => 'annabox', 'domain' => 'evil.org', 'rules' => '1']), '/Domain/')
+    && throws(fn() => mrg_request($u, ['name' => 'admin', 'domain' => 'example.org', 'rules' => '1']), '/reserviert/') && throws(fn() => mrg_request($u + ['preview' => 1], ['name' => 'annabox', 'domain' => 'example.org', 'rules' => '1']), '/Ansicht/'), 'Regeln-Häkchen, Domain-Auswahl, reservierter Name, „Ansicht als Rolle“ geprüft');
+t(throws(fn() => mrg_request($u, ['name' => 'anna' . $sfx, 'domain' => 'example.org', 'rules' => '1']), '/automatische Adresse/'), 'eigener Benutzername auf der Hauptdomain = schon die automatische Adresse');
+$db->prepare("INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, 1, ?, ?)")->execute([$UC, 'belegt@example.org', $now, $now]);
+t(throws(fn() => mrg_request($u, ['name' => 'belegt', 'domain' => 'example.org', 'rules' => '1']), '/vergeben/'), 'Adresse eines automatischen Postfachs ist belegt');
+$r1 = mrg_request($u, ['name' => 'Anna.Box', 'domain' => 'spukpost.de', 'rules' => '1'], $now, $api);
+t($r1['status'] === 'offen' && $r1['address'] === 'anna.box@spukpost.de' && (int)$r1['quota_mb'] === 1024 && $r1['slot'] === 'anna.box@spukpost.de' && $writes() === [], 'Antrag auf anna.box@spukpost.de (zweite Domain) → offen, noch KEIN Mailcow-Aufruf');
+t(throws(fn() => mrg_request($u, ['name' => 'annazwei', 'domain' => 'example.org', 'rules' => '1']), '/schon/'), 'ein Postfach (bzw. offener Antrag) je Konto');
+t(throws(fn() => mrg_request($L($UC), ['name' => 'anna.box', 'domain' => 'spukpost.de', 'rules' => '1']), '/vergeben/') && mrg_request($L($UC), ['name' => 'anna.box', 'domain' => 'example.org', 'rules' => '1'])['status'] === 'offen', 'dieselbe Adresse nie doppelt (andere Domain geht)');
+t(mrg_insert($UD, 'slotprobe', 'example.org', 1024, $now) > 0 && mrg_insert($UA, 'slotprobe', 'example.org', 1024, $now) === 0, 'slot UNIQUE: gleicher Treffer nie zweimal (' . $engine . ')');
+$db->prepare("UPDATE mailreg_requests SET status = 'storniert', slot = NULL WHERE lpart = 'slotprobe'")->execute();
+// Tageslimit
+set_setting('mailreg_per_account', '5');
+$cnt = 0; $err = '';
+for ($i = 0; $i < 8; $i++) try { mrg_request($L($UK), ['name' => 'dirk.box' . $i, 'domain' => 'example.org', 'rules' => '1'], $now); $cnt++; } catch (MrgError $e) { $err = $e->getMessage(); }
+t($cnt === MRG_DAILY_MAX && strpos($err, '24 Stunden') !== false, 'höchstens ' . MRG_DAILY_MAX . ' Anträge in 24 Stunden (' . $cnt . ' angenommen, dann gesperrt)');
+$db->prepare("UPDATE mailreg_requests SET status = 'storniert', slot = NULL WHERE user_id = ?")->execute([$UK]);
+set_setting('mailreg_per_account', '1');
+
+// Mindestalter
+set_setting('mailreg_min_age_days', '30');
+$db->prepare('UPDATE users SET created_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', $now - 5 * 86400), $AD]);
+t(throws(fn() => mrg_request($L($AD), ['name' => 'altersprobe', 'domain' => 'example.org', 'rules' => '1']), '/30 Tage/'), 'Mindestalter des Kontos (30 Tage) greift');
+set_setting('mailreg_min_age_days', '0');
+// 2FA nicht verlangt
+set_setting('mailreg_require_2fa', '0');
+$rB = mrg_request($L($UB), ['name' => 'bert.box', 'domain' => 'example.org', 'rules' => '1']);
+t($rB['status'] === 'offen', '2FA-Pflicht ausgeschaltet → Antrag auch ohne 2FA');
+set_setting('mailreg_require_2fa', '1');
+// Konto inaktiv / gebannt
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$UD]);
+t(throws(fn() => mrg_request($L($UD), ['name' => 'inaktiv1', 'domain' => 'example.org', 'rules' => '1']), '/nicht aktiv/'), 'inaktives Konto: kein Antrag');
+$db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$UD]);
+$bid = ban_create($L($OWN), ['who' => '#' . $UD, 'reason' => 'Testbann', 'kind' => 'temp', 'preset' => '1h', 'category' => 'spam']);
+t(throws(fn() => mrg_request($L($UD), ['name' => 'gebannt1', 'domain' => 'example.org', 'rules' => '1']), '/gesperrt|nicht aktiv/'), 'gebanntes Konto: kein Antrag');
+ban_lift($L($OWN), $bid, 'Test');
+
+// ---------- Rechte + Entscheidung ----------
+$aId = (int)$r1['id'];
+t(throws(fn() => mrg_approve($L($UC), $aId, '', $now, $api), '/Recht/') && throws(fn() => mrg_reject($L($UC), $aId, 'nein', $now), '/Recht/') && throws(fn() => mrg_lock($L($UC), $aId, true, 'x'), '/Recht/') && throws(fn() => mrg_settings_save($L($AD), []), '/Recht/'), 'ohne mail.admin: Genehmigen/Ablehnen/Sperren verweigert; mail.admin ohne system.manage: keine Einstellungen');
+t(strpos($audAll(), 'Aktion verweigert') !== false && $writes() === [], 'verweigerte Aktionen stehen im Audit-Log, kein Mailcow-Aufruf');
+t(throws(fn() => admin_mrg_post('quatsch', []), '/Unbekannte/') && throws(fn() => admin_mrg_post('mrg_approve', ['id' => $aId], $L($UC)), '/Recht/') && MRG_ADMIN_ACTIONS['mrg_approve'] === 'mail.admin' && MRG_ADMIN_TABS['mailreg'][2] === ['mail.admin'], 'Admin-Aktionen prüfen das Recht im Modul noch einmal; Reiter nur mit mail.admin');
+// Selbst-Genehmigung: Verwalter beantragt selbst
+$rAd = mrg_request($L($AD), ['name' => 'verwalter.box', 'domain' => 'example.org', 'rules' => '1']);
+t(throws(fn() => mrg_approve($L($AD), (int)$rAd['id'], '', $now, $api), '/eigenen Antrag/') && $writes() === [], 'den eigenen Antrag genehmigt niemand selbst');
+t(mrg_approve($L($SY), (int)$rAd['id'], '', $now, $api) !== '' && mrg_get((int)$rAd['id'])['status'] === 'aktiv', 'ein anderer mail.admin genehmigt');
+$mc['calls'] = [];
+// Spukpost: Domain noch nicht in Mailcow → Fehler, wiederholbar
+$msg = mrg_approve($L($AD), $aId, 'Willkommen', $now, $api);
+$row = mrg_get($aId);
+t($row['status'] === 'fehler' && strpos($row['last_err'], 'spukpost.de') !== false && (int)$row['tries'] === 1 && (int)$row['mc_state'] === 0 && strpos($msg, 'Fehler') !== false && !isset($mc['boxes']['anna.box@spukpost.de']), 'Domain spukpost.de noch nicht in Mailcow → Zustand „fehler“, nichts angelegt');
+$mc['domains'][] = 'spukpost.de'; $mc['dkim']['spukpost.de'] = 'v=DKIM1;p=XYZ';
+t(strpos(mrg_retry($L($AD), $aId, $now + 5, $api), 'Angelegt') === 0 && mrg_get($aId)['status'] === 'aktiv', 'Domain eingerichtet → „Erneut versuchen“ legt das Postfach an');
+$bx = $mc['boxes']['anna.box@spukpost.de'] ?? null;
+t($bx && $bx['active'] === 1 && $bx['authsource'] === 'mailcow' && $bx['quota'] === 1024 && ($bx['rl'] ?? null) === ['rl_value' => 50, 'rl_frame' => 'h'] && $bx['rl_order'] > $bx['order'] && $bx['on_order'] > $bx['rl_order'], 'Mailcow: angelegt (aus) → Sende-Grenze 50/h → eingeschaltet (in dieser Reihenfolge), Speicher 1024, eigene Anmeldung');
+t($bx && strlen($bx['pw']) >= 40 && $mc['bad'] === 0, 'Startpasswort: lang, zufällig; API-Schlüssel + Host in jedem Aufruf');
+$w = $writes();
+t(!array_filter($w, fn($c) => strpos($c[1], 'delete') !== false) && strpos(json_encode($w), $KEY) === false, 'nie ein delete-Aufruf; API-Schlüssel nie im Aufruf-Inhalt');
+$dump = json_encode($db->query('SELECT * FROM mailreg_requests')->fetchAll(PDO::FETCH_ASSOC)) . $audAll() . json_encode($db->query('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC));
+t(strpos($dump, $bx['pw']) === false && strpos($dump, $KEY) === false && strpos($dump, $MPW) === false, 'Startpasswort, API-Schlüssel und Master-Passwort stehen nirgends in Tabelle oder Audit-Log');
+t(strpos($audAll(), 'GhostMail-Antrag genehmigt') !== false && strpos($audAll(), 'GhostMail: Postfach angelegt') !== false && strpos($audAll(), 'GhostMail beantragt') !== false, 'Audit: beantragt, genehmigt, angelegt');
+// idempotent
+t(throws(fn() => mrg_approve($L($AD), $aId, '', $now, $api), '/nicht \(mehr\)/') && throws(fn() => mrg_provision($aId, $api), '/nicht \(mehr\)/'), 'schon aktiv: weder erneut genehmigen noch anlegen');
+// Fehler mitten im Anlegen (Sende-Grenze setzen schlägt fehl): Postfach bleibt AUS, Wiederholung legt nicht noch einmal an
+$rUC = (int)$one("SELECT id FROM mailreg_requests WHERE user_id = ? AND status = 'offen'", [$UC]);
+$mc['fail'] = 'edit/rl-mbox'; $mc['calls'] = [];
+mrg_approve($L($AD), $rUC, '', $now, $api);
+$row = mrg_get($rUC);
+t($row['status'] === 'fehler' && (int)$row['mc_state'] === 1 && ($mc['boxes']['anna.box@example.org']['active'] ?? 9) === 0 && !isset($mc['boxes']['anna.box@example.org']['on_order']), 'Sende-Grenze schlägt fehl → Postfach bleibt AUS (nie ohne Grenze eingeschaltet), Zustand „fehler“');
+$mc['fail'] = ''; $mc['calls'] = [];
+mrg_retry($L($AD), $rUC, $now + 9, $api);
+$w = $writes();
+t(mrg_get($rUC)['status'] === 'aktiv' && !array_filter($w, fn($c) => $c[1] === 'add/mailbox') && ($mc['boxes']['anna.box@example.org']['active'] ?? 0) === 1, 'Wiederholung: kein zweites add/mailbox, danach an');
+// bereits in Mailcow vorhandene (fremde) Adresse wird nie übernommen
+$mc['boxes']['fremd@example.org'] = ['username' => 'fremd@example.org', 'active' => 1, 'pw' => 'x'];
+$rD = mrg_request($L($UD), ['name' => 'fremd', 'domain' => 'example.org', 'rules' => '1']);
+mrg_approve($L($AD), (int)$rD['id'], '', $now, $api);
+t(mrg_get((int)$rD['id'])['status'] === 'fehler' && strpos(mrg_get((int)$rD['id'])['last_err'], 'belegt') !== false && $mc['boxes']['fremd@example.org']['pw'] === 'x', 'Adresse in Mailcow schon belegt (von Hand angelegt) → Fehler, fremdes Postfach unangetastet');
+t(throws(fn() => mrg_reject($L($AD), (int)$rD['id'], 'nein', $now), '/nicht \(mehr\)/'), 'Ablehnen nur bei offenen Anträgen');
+
+// ---------- Ablehnen, Zurückziehen ----------
+$UE = auth_create('eva' . $sfx, $PW, $rNone, 'Eva'); $UF = auth_create('finn' . $sfx, $PW, $rNone, 'Finn'); $UG = auth_create('gina' . $sfx, $PW, $rNone, 'Gina');
+foreach ([$UE, $UF, $UG] as $x) test_2fa_account($x);
+$rE = mrg_request($L($UE), ['name' => 'eva.post', 'domain' => 'example.org', 'rules' => '1']);
+t(throws(fn() => mrg_reject($L($AD), (int)$rE['id'], '  ', $now), '/Grund/') && mrg_get((int)$rE['id'])['status'] === 'offen', 'Ablehnen braucht einen Grund');
+mrg_reject($L($AD), (int)$rE['id'], 'Name klingt nach Firma', $now);
+$row = mrg_get((int)$rE['id']);
+t($row['status'] === 'abgelehnt' && $row['slot'] === null && $row['note'] === 'Name klingt nach Firma' && (int)$row['decided_by'] === $AD && strpos($audAll(), 'GhostMail-Antrag abgelehnt') !== false, 'abgelehnt: Grund gespeichert, Adresse wieder frei, Audit');
+$rF = mrg_request($L($UF), ['name' => 'eva.post', 'domain' => 'example.org', 'rules' => '1']);
+t($rF['status'] === 'offen', 'abgelehnte Adresse ist für andere wieder frei');
+t(throws(fn() => mrg_cancel($L($UE), (int)$rF['id']), '/nicht/') && strpos(mrg_cancel($L($UF), (int)$rF['id']), 'zurückgezogen') !== false && mrg_get((int)$rF['id'])['slot'] === null, 'Antrag zurückziehen: nur der eigene, Adresse wird frei');
+t($mc['bad'] === 0, 'bisher kein Aufruf ohne gültigen Schlüssel');
+
+// ---------- Passwort ----------
+test_2fa_login($UA);
+$boxA = mrg_get($aId);
+$setpw = fn(string $a, string $b, ?array $u = null, ?int $id = null) => mrg_set_password($u ?? $L($UA), $id ?? $aId, $a, $b, $now, $api);
+$mc['calls'] = [];
+t(throws(fn() => $setpw('Lang-Genug-Passwort-1', 'Anderes-Passwort-22'), '/nicht gleich/') && throws(fn() => $setpw('kurz1!', 'kurz1!'), '/mindestens/') && throws(fn() => $setpw('xxxxxxxxxxxxxx', 'xxxxxxxxxxxxxx'), '/einfach/')
+    && throws(fn() => $setpw('mein-anna.box-passwort', 'mein-anna.box-passwort'), '/nicht enthalten/') && throws(fn() => $setpw(str_repeat('ab', 70), str_repeat('ab', 70)), '/zu lang/') && $writes() === [], 'Passwort-Regeln (gleich, ≥ 12, nicht zu einfach, ohne Namen/Adresse, ≤ 128) – ohne Mailcow-Aufruf');
+t(throws(fn() => $setpw('Lang-Genug-Passwort-1', 'Lang-Genug-Passwort-1', $L($UC)), '/nicht \(mehr\) aktiv/') && $writes() === [], 'fremdes Postfach: kein Passwort setzen');
+test_2fa_off();
+t(throws(fn() => $setpw('Lang-Genug-Passwort-1', 'Lang-Genug-Passwort-1'), '/Zwei-Faktor/') && $writes() === [], 'Anmeldung ohne 2FA-Beweis: kein Passwort setzen');
+test_2fa_session($UA);
+$PWNEW = 'Sehr-Geheim-' . bin2hex(random_bytes(6)) . '!';
+$m = $setpw($PWNEW, $PWNEW);
+t(strpos($m, 'gespeichert') !== false && ($mc['boxes']['anna.box@spukpost.de']['pw'] ?? '') === $PWNEW && (int)mrg_get($aId)['pw_set'] === $now, 'Passwort geht an Mailcow (edit/mailbox) und die Zeile merkt nur „gesetzt am“');
+$dump = json_encode($db->query('SELECT * FROM mailreg_requests')->fetchAll(PDO::FETCH_ASSOC)) . json_encode($db->query('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC)) . json_encode($db->query('SELECT * FROM users')->fetchAll(PDO::FETCH_ASSOC));
+t(strpos($dump, $PWNEW) === false && strpos($audAll(), 'Passwort festgelegt') !== false, 'Passwort steht nirgends in Tabelle, Konten oder Audit-Log; Audit-Eintrag ohne Wert');
+$mc['fail'] = 'edit/mailbox';
+$ex = null; try { $setpw($PWNEW . 'x', $PWNEW . 'x'); } catch (Throwable $e) { $ex = $e; }
+t($ex instanceof MrgError && $ex->getPrevious() === null && strpos($ex->getMessage(), $PWNEW) === false && strpos($ex->getMessage(), 'geheim-im-log') === false && strpos($ex->getMessage(), $KEY) === false, 'Mailcow lehnt ab: Meldung ohne Passwort/Geheimnisse, ohne verkettete Ausnahme (kein Stack mit Argumenten)');
+$mc['fail'] = '';
+
+// ---------- Sperren / Entsperren / Konto-Stand ----------
+$boxName = 'anna.box@spukpost.de';
+t(throws(fn() => mrg_lock($L($AD), $aId, true, ''), '/Grund/') && $mc['boxes'][$boxName]['active'] === 1, 'Sperren braucht einen Grund');
+mrg_lock($L($AD), $aId, true, 'Spam-Meldung', $now + 20, $api);
+t(mrg_get($aId)['status'] === 'gesperrt' && $mc['boxes'][$boxName]['active'] === 0 && mrg_get($aId)['note'] === 'Spam-Meldung', 'gesperrt: Postfach in Mailcow AUS (nicht gelöscht), Grund gespeichert');
+t(throws(fn() => $setpw('Lang-Genug-Passwort-1', 'Lang-Genug-Passwort-1'), '/aktiv/'), 'gesperrtes Postfach: kein Passwort setzen');
+$tx = mrg_task($now + 30, $api);
+t(mrg_get($aId)['status'] === 'gesperrt' && $mc['boxes'][$boxName]['active'] === 0, 'Aufgabe schaltet ein von der Verwaltung gesperrtes Postfach nie wieder ein');
+mrg_lock($L($AD), $aId, false, '', $now + 40, $api);
+t(mrg_get($aId)['status'] === 'aktiv' && $mc['boxes'][$boxName]['active'] === 1 && strpos($audAll(), 'GhostMail entsperrt') !== false, 'entsperrt → aktiv, Audit');
+// Konto gesperrt → ruhend → zurück
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$UA]);
+$tx = mrg_task($now + 50, $api);
+t(mrg_get($aId)['status'] === 'ruhend' && $mc['boxes'][$boxName]['active'] === 0 && strpos($tx, '1 ruhend') !== false, 'Konto inaktiv → Postfach ruhend (in Mailcow aus, nie gelöscht)');
+$db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$UA]);
+$tx = mrg_task($now + 60, $api);
+t(mrg_get($aId)['status'] === 'aktiv' && $mc['boxes'][$boxName]['active'] === 1, 'Konto wieder gültig → Postfach kommt von selbst zurück');
+$bid = ban_create($L($OWN), ['who' => '#' . $UA, 'reason' => 'Testbann', 'kind' => 'temp', 'preset' => '1h', 'category' => 'spam']);
+mrg_task($now + 70, $api);
+t(mrg_get($aId)['status'] === 'ruhend' && $mc['boxes'][$boxName]['active'] === 0, 'Bann → Postfach ruhend');
+ban_lift($L($OWN), $bid, 'Test'); mrg_task($now + 80, $api);
+t(mrg_get($aId)['status'] === 'aktiv', 'Bann aufgehoben → wieder aktiv');
+$db->prepare('DELETE FROM users WHERE id = ?')->execute([$UC]);
+mrg_task($now + 90, $api);
+t(mrg_get($rUC)['status'] === 'ruhend' && $mc['boxes']['anna.box@example.org']['active'] === 0 && !array_filter($mc['calls'], fn($c) => strpos($c[1], 'delete') !== false), 'gelöschtes Konto → Postfach ruhend, nie gelöscht');
+
+// ---------- Automatik ----------
+set_setting('mailreg_mode', 'auto');
+$mc['calls'] = [];
+$rG = mrg_request($L($UG), ['name' => 'gina.mail', 'domain' => 'example.org', 'rules' => '1'], $now + 100, $api);
+t($rG['status'] === 'aktiv' && ($mc['boxes']['gina.mail@example.org']['active'] ?? 0) === 1 && (int)$rG['decided_by'] === 0, 'Modus automatisch: Antrag legt sofort an (kein Prüfer)');
+$mc['fail'] = 'add/mailbox';
+$UH = auth_create('hanna' . $sfx, $PW, $rNone, 'Hanna'); test_2fa_account($UH);
+$rH = mrg_request($L($UH), ['name' => 'hanna.mail', 'domain' => 'example.org', 'rules' => '1'], $now + 110, $api);
+t($rH['status'] === 'fehler' && !isset($mc['boxes']['hanna.mail@example.org']), 'automatisch + Mailcow-Fehler → Zustand „fehler“ (Antrag bleibt)');
+$mc['fail'] = '';
+$tx = mrg_task($now + 120, $api);
+t(mrg_get((int)$rH['id'])['status'] === 'aktiv' && isset($mc['boxes']['hanna.mail@example.org']) && strpos($tx, '1 nachgeholt') !== false, 'Aufgabe wiederholt den Fehler selbst');
+set_setting('mailreg_mode', 'approval');
+// Fehler im Zustand „approval“ ohne Entscheidung werden von der Aufgabe nicht angefasst
+$db->prepare("UPDATE mailreg_requests SET status = 'fehler', tries = 6 WHERE id = ?")->execute([(int)$rH['id']]);
+mrg_task($now + 130, $api);
+t(mrg_get((int)$rH['id'])['status'] === 'fehler', 'nach 5 Fehlversuchen wiederholt die Aufgabe nicht mehr (Verwaltung → „Erneut versuchen“)');
+$db->prepare("UPDATE mailreg_requests SET status = 'aktiv', tries = 0 WHERE id = ?")->execute([(int)$rH['id']]);
+
+// ---------- Einstellungen ----------
+$base = ['mode' => 'approval', 'domains' => 'example.org, spukpost.de', 'per_account' => '2', 'quota_mb' => '2048', 'rl_per_hour' => '20', 'min_age_days' => '7', 'require_2fa' => '1', 'enabled' => '1'];
+t(throws(fn() => mrg_settings_save($L($AD), $base), '/Recht/') && mrg_per_account() === 1, 'Einstellungen nur Besitzerin/system.manage (mail.admin genügt nicht)');
+t(strpos(mrg_settings_save($L($SY), $base), 'Gespeichert') === 0 && mrg_per_account() === 2 && mrg_quota_mb() === 2048 && mrg_rl_per_hour() === 20 && mrg_min_age_days() === 7 && mrg_domains() === ['example.org', 'spukpost.de'] && strpos($audAll(), 'GhostMail-Einstellungen') !== false, 'system.manage speichert (Audit)');
+t(throws(fn() => mrg_settings_save($L($SY), ['domains' => 'kaputt'] + $base), '/Ungültige Domain/') && throws(fn() => mrg_settings_save($L($SY), ['domains' => 'post.example.org'] + $base), '/intern/')
+    && throws(fn() => mrg_settings_save($L($SY), ['mode' => 'egal'] + $base), '/Modus/') && throws(fn() => mrg_settings_save($L($SY), ['quota_mb' => '5'] + $base), '/Speicher/') && throws(fn() => mrg_settings_save($L($SY), ['per_account' => '9'] + $base), '/Postfächer/')
+    && mrg_per_account() === 2, 'Einstellungen werden geprüft (Domain, Modus, Zahlen)');
+$base = ['per_account' => '1', 'min_age_days' => '0', 'quota_mb' => '1024', 'rl_per_hour' => '50'] + $base;
+mrg_settings_save($L($SY), ['enabled' => ''] + $base);
+t(!mrg_enabled() && throws(fn() => mrg_request($L($UF), ['name' => 'finn.neu', 'domain' => 'example.org', 'rules' => '1']), '/nicht verf/'), 'Funktion ausgeschaltet → kein neuer Antrag');
+set_setting('mailreg_enabled', '1');
+
+// ---------- Oberflächen ----------
+test_2fa_login($SY);
+$_SESSION['auth']['uid'] = $SY; current_user(true);
+ob_start(); admin_mrg_view(function () { return ['example.org' => ['mailcow' => true, 'active' => true, 'dkim' => true], 'spukpost.de' => ['mailcow' => false, 'active' => false, 'dkim' => null]]; }); $hv = (string)ob_get_clean();
+t(strpos($hv, 'anna.box@spukpost.de') !== false && strpos($hv, 'sz-xl') !== false && strpos($hv, 'sz-m') !== false && strpos($hv, 'mrg_settings') !== false && strpos($hv, 'noch nicht in Mailcow') !== false && strpos($hv, 'ghostnode mailcow domain add') !== false, 'Verwaltung: Karten im Raster (sz-*), Postfächer, Einstellungen, Domain-Stand');
+t(strpos($hv, $KEY) === false && strpos($hv, $MPW) === false && strpos($hv, $PWNEW) === false && strpos($hv, '<script') === false && strpos($hv, 'onclick') === false, 'Verwaltung: keine Geheimnisse, keine Inline-Skripte');
+$rI = mrg_request($L($UF), ['name' => 'finn.offen', 'domain' => 'example.org', 'rules' => '1']);
+ob_start(); admin_mrg_view(function () { return []; }); $hv2 = (string)ob_get_clean();
+t(strpos($hv2, 'finn.offen@example.org') !== false && strpos($hv2, 'mrg_approve') !== false && strpos($hv2, 'mrg_reject') !== false && strpos($hv2, 'required minlength="3"') !== false, 'offener Antrag: Genehmigen und Ablehnen (Grund Pflicht)');
+$hu = mrg_me_html($L($UA)); $hf = mrg_me_html($L($UF));
+t(strpos($hu, 'anna.box@spukpost.de') !== false && strpos($hu, 'mail.example.org') !== false && strpos($hu, '993') !== false && strpos($hu, '587') !== false && strpos($hu, 'mrg_password') !== false && strpos($hu, '/SOGo/') !== false && strpos($hu, 'type="password"') !== false, 'Mitglied: Adresse, Webmail, IMAP/SMTP-Angaben, Passwort-Formular');
+t(strpos($hu . $hf, $KEY) === false && strpos($hu . $hf, $MPW) === false && strpos($hu, $PWNEW) === false && strpos($hu . $hf, '<script') === false && strpos($hf, 'wird geprüft') !== false && strpos($hf, 'mrg_cancel') !== false, 'Mitglied: keine Geheimnisse/Inline-Skripte; offener Antrag zeigt „wird geprüft“ + Zurückziehen');
+$UL = auth_create('lena' . $sfx, $PW, $rNone, 'Lena');
+$hn = mrg_me_html($L($UL));
+t(strpos($hn, 'Zwei-Faktor') !== false && strpos($hn, 'mrg_request') === false, 'Konto ohne 2FA: Hinweis statt Formular');
+$hAnna = mrg_me_html($L($UE));
+t(strpos($hAnna, 'mrg_request') !== false && strpos($hAnna, '@spukpost.de') !== false && strpos($hAnna, '@example.org') !== false && strpos($hAnna, 'required') !== false, 'Antragsformular: Domains zur Auswahl (spukpost.de wählbar), Pflichtfelder');
+$ex = mrg_export($UA);
+t(count($ex) === 1 && $ex[0]['adresse'] === 'anna.box@spukpost.de' && strpos(json_encode($ex), $PWNEW) === false, 'Datenexport: eigene Postfächer ohne Passwort');
+t(mrg_tab_visible($L($UA)) && mrg_open_count() >= 1, 'Reiter sichtbar, offene Zahl für das Menü');
+
+// ---------- Einbau + Quelltext ----------
+$src = (string)file_get_contents($root . '/inc/modules/mailreg.php') . (string)file_get_contents($root . '/inc/admin/mailreg_tab.php');
+t(!preg_match('#(delete|del)/(mailbox|alias|domain)#', $src) && strpos($src, 'password_hash') === false && !preg_match('/error_log\([^;]*(pw|pass)/i', $src), 'Quelltext: kein Lösch-Aufruf, kein Passwort-Hash, kein Passwort im Fehlerprotokoll');
+t(!preg_match('/(?<!\$db->)\bexec\(|shell_exec|proc_open|passthru|\bsystem\(/', $src), 'Quelltext: kein Shell-Aufruf (nur die vorhandene lokale Mailcow-API)');
+$adm = (string)file_get_contents($root . '/admin.php');
+t(str_contains($adm, 'MRG_ADMIN_ACTIONS') && str_contains($adm, 'admin_mrg_post($act, $_POST)') && str_contains($adm, 'MRG_ADMIN_TABS[$tab]') && str_contains($adm, 'admin_mrg_view()') && str_contains($adm, "inc/admin/mailreg_tab.php"), 'admin.php: Aktionen mit Recht (guard_post), Reiter, Ansicht');
+$me = (string)file_get_contents($root . '/me.php');
+t(str_contains($me, "case 'mrg_request'") && str_contains($me, "'ghostmail' =>") && str_contains($me, 'mrg_me_html($me)') && str_contains($me, 'nw_rate_over(\'mrg|\''), 'me.php: Tab, Aktionen, Ratenbegrenzung');
+t(str_contains((string)file_get_contents($root . '/inc/modules/mailcow.php'), 'mrg_task($now)') && in_array('mailreg', ADMIN_NAV_GROUPS['people'][2], true), 'Aufgabe „Mailcow-Abgleich“ ruft mrg_task, Menüpunkt in „Benutzer & Rechte“');
+t(!str_contains((string)file_get_contents($root . '/inc/modules/mailcow.php'), 'mailreg_requests'), 'der Mailcow-Abgleich (mcow_sync) kennt die neue Tabelle nicht – fasst diese Postfächer nie an');
+
+exec('rm -rf ' . escapeshellarg($tmp));
+echo "\n" . ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";
+exit($fails ? 1 : 0);

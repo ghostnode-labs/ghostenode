@@ -45,6 +45,7 @@ function mcow_card_html(?array $u): string {
     $acts = '';
     if ($m['sogo'] !== '') $acts .= $ext($m['sogo'], 'Webmail, Kalender & Kontakte öffnen', true) . $ext($m['ui'], 'Postfach-Einstellungen & App-Passwörter');
     $acts .= '<a class="btn mcw-btn" href="postfach.php">Zum Postfach</a>';
+    if (function_exists('mrg_tab_visible') && mrg_tab_visible($u)) $acts .= '<a class="btn mcw-btn" href="me.php?tab=ghostmail">✉️ Eigene Adresse (GhostMail)</a>';
     if ($m['admin_url'] !== '') $acts .= $ext($m['admin_url'], 'Mailcow-Verwaltung');
     $h .= '<div class="mcw-acts">' . $acts . '</div>';
     if ($m['live'] && $m['state'] === 1) {

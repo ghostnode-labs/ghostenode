@@ -601,6 +601,7 @@ function mcow_task(?int $now = null): string {
         if (microtime(true) - $t0 <= 25) { $n += mcow_pull(TEAM_BOXES[MCOW_ADMIN_BOX], $now); $boxes++; }   // 📮 Team-Postfach contact@
         $txt .= ' · ' . $n . ' neue Mail(s) aus ' . $boxes . ' Postfächern geholt';
     }
+    try { require_once __DIR__ . '/mailreg.php'; $txt .= ' · GhostMail-Anträge: ' . mrg_task($now); } catch (Throwable $e) { error_log('mailreg: ' . $e->getMessage()); }   // ✉️ eigene Postfächer (Konto-Stand nachziehen, Fehler wiederholen)
     if (!$r['ok']) throw new RuntimeException($txt);
     return $txt;
 }
