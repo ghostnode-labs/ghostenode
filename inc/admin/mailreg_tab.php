@@ -11,7 +11,7 @@ require_once __DIR__ . '/../modules/mailreg.php';
 
 const MRG_ADMIN_TABS = ['mailreg' => ['✉️', 'GhostMail-Anträge', ['mail.admin']]];
 const MRG_ADMIN_ACTIONS = ['mrg_approve' => 'mail.admin', 'mrg_reject' => 'mail.admin', 'mrg_retry' => 'mail.admin', 'mrg_lock' => 'mail.admin', 'mrg_unlock' => 'mail.admin', 'mrg_adopt' => 'mail.admin',
-    'mrg_settings' => 'mail.admin'];   // mrg_settings: das Modul verlangt zusätzlich Besitzerin oder system.manage
+    'mrg_settings' => 'mail.admin'];   // mrg_settings: das Modul verlangt zusätzlich Besitzerin oder mail.admin + system.manage; mrg_adopt: Besitzerin oder RootAdmin
 
 function admin_mrg_post(string $act, array $in, ?array $me = null): string {
     $me = $me ?? current_user() ?? [];
@@ -21,7 +21,7 @@ function admin_mrg_post(string $act, array $in, ?array $me = null): string {
         case 'mrg_approve':  return mrg_approve($me, $id, (string)($in['note'] ?? ''));
         case 'mrg_reject':   return mrg_reject($me, $id, (string)($in['note'] ?? ''));
         case 'mrg_retry':    return mrg_retry($me, $id);
-        case 'mrg_adopt':    return mrg_adopt($me, $id);
+        case 'mrg_adopt':    return mrg_adopt($me, $id, !empty($in['confirm']), (string)($in['created'] ?? ''));   // zweistufig: Bestätigung + bestätigte Anlagezeit
         case 'mrg_lock':     return mrg_lock($me, $id, true, (string)($in['note'] ?? ''));
         case 'mrg_unlock':   return mrg_lock($me, $id, false);
         case 'mrg_settings': return mrg_settings_save($me, $in);
@@ -29,7 +29,7 @@ function admin_mrg_post(string $act, array $in, ?array $me = null): string {
     throw new InvalidArgumentException('Unbekannte Aktion.');
 }
 
-function admin_mrg_view(?callable $domainStatus = null): void {
+function admin_mrg_view(?callable $domainStatus = null, ?int $adoptId = null, ?callable $transport = null): void {
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     $me = current_user() ?? [];
     $cfg = mrg_can_configure($me);
@@ -67,6 +67,19 @@ function admin_mrg_view(?callable $domainStatus = null): void {
             . '<label class="check" for="mrgOn"><input type="checkbox" id="mrgOn" name="enabled" value="1"' . (setting('mailreg_enabled', '1') !== '0' ? ' checked' : '') . '> Funktion eingeschaltet</label>'
             . '<div class="mrg-f"><button class="btn btn-gold">Speichern</button></div></form><p class="muted small">Einstellungen ändern darf nur die Besitzerin – oder wer „mail.admin“ UND „system.manage“ hat. Eine geänderte Sende-Grenze setzt die Aufgabe bei allen aktiven Postfächern neu (und ohnehin einmal am Tag).</p></div>';
     }
+    $adoptId = $adoptId ?? (int)($_GET['adopt'] ?? 0);
+    $canAdopt = mrg_can_adopt($me);
+    if ($adoptId > 0 && $canAdopt && ($ar = mrg_get($adoptId)) && ($pf = mrg_adopt_proof($ar, $transport)) !== null) {   // Schritt 2: Bestätigung mit Adresse, Mailcow-Name, Anlagezeit
+        echo '<div class="panel sz-xl" id="mrgAdopt"><div class="panel-title"><span>// Vorhandenes Postfach übernehmen – bitte prüfen</span></div><dl class="mrg-kv">'
+            . '<dt>Adresse</dt><dd data-no-i18n><b>' . $h($pf['address']) . '</b></dd><dt>Konto</dt><dd>' . $who(['username' => (string)(user_load((int)$ar['user_id'])['username'] ?? ''), 'user_id' => (int)$ar['user_id']]) . '</dd>'
+            . '<dt>Name in Mailcow</dt><dd data-no-i18n>' . $h($pf['name']) . '</dd><dt>In Mailcow angelegt</dt><dd data-no-i18n>' . $h($pf['created']) . ' (' . $h($d($pf['created_ts'])) . ')</dd>'
+            . '<dt>Genehmigt</dt><dd>' . $h($d($pf['decided_at'])) . '</dd></dl>'
+            . '<p class="muted small">Das Postfach wurde nach der Genehmigung angelegt und trägt den Namen dieses Kontos – vermutlich hat das Anlegen geklappt, die Antwort kam aber nicht an. Beim Übernehmen wird das bisherige Passwort sofort ersetzt, das Postfach bekommt die Sende-Grenze und gehört danach diesem Konto. Passt etwas nicht, nicht übernehmen, sondern in Mailcow von Hand klären.</p>'
+            . $f('mrg_adopt', $adoptId) . '<input type="hidden" name="created" value="' . $h($pf['created']) . '" data-no-i18n>'
+            . '<label class="check" for="mrgAdoptOk"><input type="checkbox" id="mrgAdoptOk" name="confirm" value="1" required> Adresse, Name und Anlagezeit geprüft – übernehmen</label>'
+            . '<button class="btn btn-danger">Postfach übernehmen</button></form>'
+            . '<form method="GET" action="admin.php" class="mrg-f"><input type="hidden" name="tab" value="mailreg"><button class="btn">Abbrechen</button></form></div>';
+    }
     $open = mrg_list(['offen', 'fehler']);
     echo '<div class="panel sz-xl"><div class="panel-title"><span>// Offene Anträge und Fehler (' . count($open) . ')</span></div>';
     if (!$open) echo '<p class="muted">Nichts offen. 🎉</p>';
@@ -82,7 +95,7 @@ function admin_mrg_view(?callable $domainStatus = null): void {
             . $f('mrg_reject', $id) . '<input type="text" name="note" required minlength="3" maxlength="' . MRG_NOTE_MAX . '" placeholder="Grund (sieht die Person)" aria-label="Grund der Ablehnung"><button class="btn btn-danger">✕ Ablehnen</button></form>';
         else {
             echo $f('mrg_retry', $id) . '<button class="btn btn-gold">↻ Erneut versuchen</button></form>';
-            if (mrg_can_decide($me) && mrg_adopt_proof($r) !== null) echo $f('mrg_adopt', $id) . '<button class="btn" title="Der Name in Mailcow gleicht dem Anzeigenamen des Kontos und der Antrag war genehmigt. Das alte Passwort wird ersetzt.">Vorhandenes Postfach übernehmen</button></form>';
+            if ($canAdopt && mrg_adopt_proof($r, $transport) !== null) echo '<form method="GET" action="admin.php#mrgAdopt" class="mrg-f"><input type="hidden" name="tab" value="mailreg"><input type="hidden" name="adopt" value="' . $id . '"><button class="btn" title="Nur Besitzerin/RootAdmin: das Postfach wurde nach der Genehmigung in Mailcow angelegt und trägt den Namen des Kontos.">Vorhandenes Postfach übernehmen …</button></form>';   // Schritt 1: nur Ansicht (GET), übernommen wird erst nach Bestätigung
             echo $f('mrg_reject', $id) . '<input type="text" name="note" required minlength="3" maxlength="' . MRG_NOTE_MAX . '" placeholder="Grund (sieht die Person)" aria-label="Grund der Ablehnung"><button class="btn btn-danger">✕ Ablehnen</button></form>';
         }
         echo '</div></div>';

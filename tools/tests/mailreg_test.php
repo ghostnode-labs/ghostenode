@@ -201,18 +201,53 @@ $rD = mrg_request($L($UD), ['name' => 'fremd', 'domain' => 'example.org', 'rules
 mrg_approve($L($AD), (int)$rD['id'], '', $now, $api);
 t(mrg_get((int)$rD['id'])['status'] === 'fehler' && strpos(mrg_get((int)$rD['id'])['last_err'], 'belegt') !== false && $mc['boxes']['fremd@example.org']['pw'] === 'x', 'Adresse in Mailcow schon belegt (von Hand angelegt) → Fehler, fremdes Postfach unangetastet');
 // ---------- Nacharbeit: Fehler-Zustand ablehnen/zurückziehen, Postfach übernehmen ----------
-$ex2 = fn() => mrg_adopt_proof(mrg_get((int)$rD['id']), $api);
-t($ex2() === null && throws(fn() => mrg_adopt($L($AD), (int)$rD['id'], $now, $api), '/Übernehmen nicht möglich/'), 'Übernehmen: ohne gleichen Namen in Mailcow kein Beweis → kein Knopf, Aktion verweigert');
+// Übernehmen: nur Besitzerin/RootAdmin, Pflichtbeweis „in Mailcow NACH der Genehmigung angelegt“ (created, ±15 min) + Name, zweistufig bestätigt
+$rDid = (int)$rD['id'];
+$ex2 = fn(?int $at = null) => mrg_adopt_proof(mrg_get($rDid), $api, $at ?? $now + 5);
+$fmt = fn(int $t) => date('Y-m-d H:i:s', $t);
+$dAt = (int)mrg_get($rDid)['decided_at'];
+$adopt = function (array $who, bool $ok = true, ?string $cr = null) use (&$mc, $rDid, $now, $api) { return mrg_adopt($who, $rDid, $ok, $cr ?? (string)($mc['boxes']['fremd@example.org']['created'] ?? ''), $now + 5, $api); };
+t(roles_is_owner($L($OWN)) && mrg_can_adopt($L($OWN)) && !mrg_can_adopt($L($AD)) && !mrg_can_adopt($L($SY)) && !mrg_can_adopt($L($UC)), 'Übernehmen dürfen nur Besitzerin/RootAdmin (nicht mail.admin, nicht system.manage)');
+t($ex2() === null && throws(fn() => $adopt($L($OWN)), '/Übernehmen nicht möglich/'), 'Übernehmen: anderer Name in Mailcow → kein Beweis, Aktion verweigert');
 $mc['boxes']['fremd@example.org']['name'] = 'Dirk';
-t($ex2() !== null && throws(fn() => mrg_adopt($L($UC), (int)$rD['id'], $now, $api), '/Recht/') && !in_array('mrg_adopt', array_keys(array_diff(MRG_ADMIN_ACTIONS, ['mail.admin'])), true), 'Übernehmen: Name = Anzeigename des Kontos und genehmigt → Beweis; ohne mail.admin/Besitzerin verweigert');
-$db->prepare('UPDATE mailreg_requests SET decided_by = -1 WHERE id = ?')->execute([(int)$rD['id']]);
+t($ex2() === null, 'Übernehmen: Name passt, aber Mailcow liefert keine Anlagezeit → kein Beweis');
+$bad = [];
+foreach (['', 'gestern', '0000-00-00 00:00:00', '2026-13-40 10:00:00', $fmt($dAt) . '.5', date('Y-m-d\TH:i:s', $dAt), 12345, null] as $v) { $mc['boxes']['fremd@example.org']['created'] = $v; if ($ex2() !== null) $bad[] = var_export($v, true); }
+t($bad === [], 'Übernehmen: nicht sicher lesbare Anlagezeit → kein Beweis' . ($bad ? ' – offen: ' . implode(',', $bad) : ''));
+$mc['boxes']['fremd@example.org']['created'] = $fmt($dAt - 86400);
+t($ex2() === null && throws(fn() => $adopt($L($OWN)), '/nicht nachweislich/') && $mc['boxes']['fremd@example.org']['pw'] === 'x', 'Übernehmen: vor der Genehmigung angelegt (fremdes Postfach) → kein Beweis, Besitzerin wird abgewiesen, Postfach unangetastet');
+$mc['boxes']['fremd@example.org']['created'] = $fmt($dAt - 1000);
+$x1 = $ex2() === null;
+$mc['boxes']['fremd@example.org']['created'] = $fmt($now + 5 + 3600);
+$x2 = $ex2() === null;
+$mc['boxes']['fremd@example.org']['created'] = $fmt($dAt - 600);
+t($x1 && $x2 && $ex2() !== null, 'Übernehmen: höchstens 15 Minuten vor der Genehmigung, nie in der Zukunft');
+$mc['boxes']['fremd@example.org']['created'] = $fmt($dAt + 2);
+t($ex2() !== null && throws(fn() => $adopt($L($AD)), '/Recht/') && throws(fn() => $adopt($L($SY)), '/Recht/') && throws(fn() => $adopt($L($UC)), '/Recht/') && $mc['boxes']['fremd@example.org']['pw'] === 'x', 'Übernehmen: Beweis da, aber mail.admin/system.manage → verweigert');
+$db->prepare('UPDATE mailreg_requests SET decided_by = -1 WHERE id = ?')->execute([$rDid]);
 t($ex2() === null, 'Übernehmen: automatisch entschiedener Antrag (keine Person genehmigt) → kein Beweis');
-$db->prepare('UPDATE mailreg_requests SET decided_by = ? WHERE id = ?')->execute([$AD, (int)$rD['id']]);
+$db->prepare('UPDATE mailreg_requests SET decided_by = ? WHERE id = ?')->execute([$AD, $rDid]);
+$db->prepare("INSERT INTO mailreg_requests (user_id, lpart, dom, address, status, slot, mc_state, created, updated) VALUES (?, 'fremd', 'example.org', 'fremd@example.org', 'storniert', NULL, 1, ?, ?)")->execute([$UC, $now, $now]);
+$tmpId = (int)$db->lastInsertId();
+t($ex2() === null, 'Übernehmen: ein anderer Antrag hat dieses Postfach schon angelegt → kein Beweis');
+$UQ = auth_create('quinn' . $sfx, $PW, $rNone, 'Quinn'); test_2fa_account($UQ);
+$db->prepare("UPDATE mailreg_requests SET address = 'altbox@example.org', lpart = 'altbox' WHERE id = ?")->execute([$tmpId]);
+t(throws(fn() => mrg_request($L($UQ), ['name' => 'altbox', 'domain' => 'example.org', 'rules' => '1']), '/schon vergeben/'), 'Adresse, deren Postfach ein früherer (zurückgezogener) Antrag schon angelegt hat, bleibt vergeben');
+$db->prepare('DELETE FROM mailreg_requests WHERE id = ?')->execute([$tmpId]);
+// Ansicht: Knopf nur für die Besitzerin, Bestätigungsschritt zeigt Adresse, Mailcow-Name, Anlagezeit
+test_2fa_login($AD); $_SESSION['auth']['uid'] = $AD; current_user(true);
+ob_start(); admin_mrg_view(fn() => [], $rDid, $api); $hvA = (string)ob_get_clean();
+test_2fa_login($OWN); $_SESSION['auth']['uid'] = $OWN; current_user(true);
+ob_start(); admin_mrg_view(fn() => [], 0, $api); $hvO = (string)ob_get_clean();
+ob_start(); admin_mrg_view(fn() => [], $rDid, $api); $hvC = (string)ob_get_clean();
+t(strpos($hvA, 'name="adopt"') === false && strpos($hvA, 'mrg_adopt') === false && strpos($hvO, 'name="adopt" value="' . $rDid . '"') !== false && strpos($hvO, 'value="mrg_adopt"') === false, 'Ansicht: „übernehmen …“ nur für die Besitzerin, Schritt 1 ändert nichts (GET)');
+t(strpos($hvC, 'value="mrg_adopt"') !== false && strpos($hvC, 'Dirk') !== false && strpos($hvC, $fmt($dAt + 2)) !== false && strpos($hvC, 'fremd@example.org') !== false && strpos($hvC, 'name="confirm"') !== false && strpos($hvC, 'required') !== false, 'Bestätigung: Adresse, Mailcow-Name, Anlagezeit, Pflicht-Häkchen');
+t(throws(fn() => $adopt($L($OWN), false), '/bestätigen/') && throws(fn() => $adopt($L($OWN), true, $fmt($dAt + 3)), '/bestätigen/') && $mc['boxes']['fremd@example.org']['pw'] === 'x', 'Übernehmen ohne Bestätigung bzw. mit anderer Anlagezeit → nichts passiert');
 $mc['calls'] = [];
-$mm = mrg_adopt($L($AD), (int)$rD['id'], $now + 3, $api);
+$mm = $adopt($L($OWN));
 $bf = $mc['boxes']['fremd@example.org'];
-t(mrg_get((int)$rD['id'])['status'] === 'aktiv' && (int)mrg_get((int)$rD['id'])['mc_state'] === 1 && $bf['pw'] !== 'x' && strlen($bf['pw']) >= 40 && $bf['active'] === 1 && ($bf['rl'] ?? null) === ['rl_value' => 50, 'rl_frame' => 'h'] && strpos($audAll(), 'vorhandenes Postfach übernommen') !== false && strpos($mm, 'Übernommen') === 0, 'Übernehmen: altes Passwort ersetzt, Grenze gesetzt, eingeschaltet, Audit');
-t(!array_filter($mc['calls'], fn($c) => $c[1] === 'add/mailbox') && throws(fn() => mrg_adopt($L($AD), (int)$rD['id'], $now, $api), '/nicht \(mehr\)/'), 'Übernehmen legt nichts neu an und geht nur im Fehler-Zustand');
+t(mrg_get($rDid)['status'] === 'aktiv' && (int)mrg_get($rDid)['mc_state'] === 1 && $bf['pw'] !== 'x' && strlen($bf['pw']) >= 40 && $bf['active'] === 1 && ($bf['rl'] ?? null) === ['rl_value' => 50, 'rl_frame' => 'h'] && strpos($audAll(), 'vorhandenes Postfach übernommen') !== false && strpos($mm, 'Übernommen') === 0, 'Übernehmen (Besitzerin, bestätigt): altes Passwort ersetzt, Grenze gesetzt, eingeschaltet, Audit');
+t(!array_filter($mc['calls'], fn($c) => $c[1] === 'add/mailbox') && throws(fn() => $adopt($L($OWN)), '/nicht \(mehr\)/'), 'Übernehmen legt nichts neu an und geht nur im Fehler-Zustand');
 // Fehler-Zustand: Verwaltung lehnt ab, Person zieht zurück – Adresse wird frei
 $UM = auth_create('mona' . $sfx, $PW, $rNone, 'Mona'); $UN = auth_create('nils' . $sfx, $PW, $rNone, 'Nils'); test_2fa_account($UM); test_2fa_account($UN);
 $rM = mrg_request($L($UM), ['name' => 'mona.post', 'domain' => 'example.org', 'rules' => '1']); $rN = mrg_request($L($UN), ['name' => 'nils.post', 'domain' => 'example.org', 'rules' => '1']);
@@ -228,7 +263,7 @@ $UP = auth_create('paul' . $sfx, $PW, $rNone, 'Paul'); test_2fa_account($UP);
 $rM2 = mrg_request($L($UP), ['name' => 'mona.post', 'domain' => 'example.org', 'rules' => '1']);
 t($rM2['status'] === 'offen', 'freigegebene Adresse ist wieder beantragbar');
 mrg_cancel($L($UP), (int)$rM2['id']);
-t(str_contains((string)file_get_contents($root . '/inc/admin/mailreg_tab.php'), "mrg_can_decide(\$me) && mrg_adopt_proof(\$r) !== null") && MRG_ADMIN_ACTIONS['mrg_adopt'] === 'mail.admin', 'Admin-Ansicht: Knopf „Vorhandenes Postfach übernehmen“ nur mit Beweis und Entscheidungsrecht');
+t(str_contains((string)file_get_contents($root . '/inc/admin/mailreg_tab.php'), "\$canAdopt && mrg_adopt_proof(\$r, \$transport) !== null") && MRG_ADMIN_ACTIONS['mrg_adopt'] === 'mail.admin', 'Admin-Ansicht: Knopf „Vorhandenes Postfach übernehmen“ nur mit Beweis und Besitzerin/RootAdmin');
 
 // ---------- Ablehnen, Zurückziehen ----------
 $UE = auth_create('eva' . $sfx, $PW, $rNone, 'Eva'); $UF = auth_create('finn' . $sfx, $PW, $rNone, 'Finn'); $UG = auth_create('gina' . $sfx, $PW, $rNone, 'Gina');
@@ -360,7 +395,11 @@ mrg_task($now + 1000, $api); $mc['calls'] = [];
 mrg_settings_save($L($SY), ['rl_per_hour' => '30'] + $base);
 $mc['calls'] = [];
 $tx = mrg_task($now + 1100, $api);
-$rlw = array_values(array_filter($writes(), fn($c) => $c[1] === 'edit/rl-mbox'));
+$w1100 = $writes();
+$rlw = array_values(array_filter($w1100, fn($c) => $c[1] === 'edit/rl-mbox'));
+$notAkt = array_map('strval', $db->query("SELECT address FROM mailreg_requests WHERE status IN ('ruhend','gesperrt')")->fetchAll(PDO::FETCH_COLUMN));
+$rlAddr = array_merge(...array_map(fn($c) => (array)json_decode($c[2], true)['items'], $rlw ?: [['', '', '{"items":[]}']]));
+t(count($notAkt) >= 1 && !array_intersect($notAkt, $rlAddr) && !array_filter($w1100, fn($c) => $c[1] === 'edit/mailbox'), 'Nachziehen der Sende-Grenze: nur aktive Postfächer, nie ruhende/gesperrte, schaltet nichts ein (' . count($notAkt) . ' ruhend/gesperrt)');
 $nAkt = (int)$one("SELECT COUNT(*) FROM mailreg_requests WHERE status = 'aktiv'");
 t(count($rlw) === $nAkt && $nAkt >= 3 && !array_filter($rlw, fn($c) => json_decode($c[2], true)['attr']['rl_value'] !== 30) && (int)$one("SELECT COUNT(*) FROM mailreg_requests WHERE status = 'aktiv' AND rl_applied = 30") === $nAkt && ($mc['boxes']['anna.box@spukpost.de']['rl']['rl_value'] ?? 0) === 30 && strpos($tx, 'Sende-Grenzen') !== false, 'geänderte Sende-Grenze: die Aufgabe setzt sie bei allen aktiven Postfächern einmal neu (' . $nAkt . ')');
 $mc['calls'] = []; mrg_task($now + 1200, $api);

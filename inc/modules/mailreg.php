@@ -81,7 +81,10 @@ function mrg_schema(): void {
         tries INTEGER NOT NULL DEFAULT 0, last_err TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', decided_by INTEGER NOT NULL DEFAULT 0,
         decided_at INTEGER NOT NULL DEFAULT 0, pw_set INTEGER NOT NULL DEFAULT 0, rules_ok INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0,
         updated INTEGER NOT NULL DEFAULT 0, rl_applied INTEGER NOT NULL DEFAULT 0, rl_at INTEGER NOT NULL DEFAULT 0)");
-    if ($existed) foreach (['rl_applied', 'rl_at'] as $c) if (!in_array($c, db_columns($db, 'mailreg_requests'), true)) $db->exec('ALTER TABLE mailreg_requests ADD COLUMN ' . $c . ' INTEGER NOT NULL DEFAULT 0');   // Schema 2: gesetzte Sende-Grenze je Postfach (additiv)
+    if ($existed) foreach (['rl_applied', 'rl_at'] as $c) if (!in_array($c, db_columns($db, 'mailreg_requests'), true)) {   // Schema 2: gesetzte Sende-Grenze je Postfach (additiv)
+        try { $db->exec('ALTER TABLE mailreg_requests ADD COLUMN ' . $c . ' INTEGER NOT NULL DEFAULT 0'); }
+        catch (PDOException $e) { if (!in_array($c, db_columns($db, 'mailreg_requests'), true)) throw $e; }   // gleichzeitiger Lauf hat die Spalte schon ergänzt
+    }
     $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_mailreg_slot ON mailreg_requests (slot)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mailreg_user ON mailreg_requests (user_id, status)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mailreg_status ON mailreg_requests (status)');
@@ -254,6 +257,11 @@ function mrg_address_taken(string $addr): bool {
     $st = site_db()->prepare('SELECT 1 FROM mailcow_box WHERE LOWER(address) = ?'); $st->execute([$addr]);
     $a = $st->fetchColumn() !== false; $st->closeCursor();
     if ($a) return true;
+    try {   // ein früherer Antrag hat das Postfach in Mailcow schon angelegt (z. B. danach zurückgezogen) → bleibt vergeben
+        $st = site_db()->prepare('SELECT 1 FROM mailreg_requests WHERE address = ? AND mc_state > 0'); $st->execute([$addr]);
+        $a = $st->fetchColumn() !== false; $st->closeCursor();
+        if ($a) return true;
+    } catch (PDOException $e) { /* Tabelle fehlt noch */ }
     [$l, $d] = explode('@', $addr, 2);
     if (mail_domain() !== '' && $d === mail_domain()) {   // Hauptdomain: Benutzernamen/Aliasse/Team-Postfächer löst inbox_resolve auf
         if (inbox_resolve($addr) !== []) return true;
@@ -444,23 +452,65 @@ function mrg_retry(array $actor, int $id, ?int $now = null, ?callable $transport
     $res = mrg_provision($id, $transport, $now, $actor);
     return $res['status'] === 'aktiv' ? 'Angelegt: ' . mrg_label($r) . '.' : 'Weiterhin Fehler: ' . $res['last_err'];
 }
-/** Anzeige-Beweis für „Vorhandenes Postfach übernehmen“: Fehler „schon belegt“, von einer Person genehmigt, Name in Mailcow = Anzeigename des Kontos → Zeile oder null */
-function mrg_adopt_proof(array $r, ?callable $transport = null): ?array {
-    if ($r['status'] !== 'fehler' || (int)$r['mc_state'] !== 0 || (int)$r['decided_by'] <= 0 || strpos((string)$r['last_err'], 'schon belegt') === false) return null;
-    $u = user_load((int)$r['user_id']);
-    if (!$u || mrg_account_block($u) !== '') return null;
-    try { $ex = mcow_api('GET', 'get/mailbox/' . $r['address'], null, $transport); } catch (McowError $e) { return null; }
-    if (strtolower((string)($ex['username'] ?? '')) !== strtolower((string)$r['address'])) return null;
-    return (string)($ex['name'] ?? '') === mrg_box_name($u, (string)$r['lpart']) ? $ex : null;
+const MRG_ADOPT_SLACK = 900;   // Spielraum (Sekunden) beim Vergleich „in Mailcow angelegt“ ↔ Entscheidung (Uhren/Rundung)
+/** Übernehmen darf nur die Besitzerin oder ein RootAdmin (Server-Liste) – nie „nur“ mail.admin, nie in „Ansicht als Rolle“ */
+function mrg_can_adopt(?array $actor): bool {
+    if (!$actor || empty($actor['id']) || !empty($actor['preview'])) return false;
+    return roles_is_owner($actor) || roles_is_superuser($actor);
 }
 /**
- * Vorhandenes Mailcow-Postfach übernehmen (nur Besitzerin/mail.admin, Audit): geht nur mit Beweis (mrg_adopt_proof). Das alte Passwort wird sofort
- * durch ein zufälliges ersetzt (die Person setzt ein neues), das Postfach bleibt aus, bis Grenze gesetzt ist; danach läuft das Anlegen weiter.
+ * Anlagezeit aus Mailcow („created“ in get/mailbox/<adresse>, DATETIME „JJJJ-MM-TT hh:mm:ss“ in der Zeitzone von Mailcow – das Root-Script setzt
+ * TZ wie die Webseite auf Europe/Berlin) → Unix-Zeit oder null, wenn der Wert fehlt oder nicht genau so lesbar ist.
  */
-function mrg_adopt(array $actor, int $id, ?int $now = null, ?callable $transport = null): string {
+function mrg_mc_time($v): ?int {
+    if (!is_string($v) || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $v)) return null;
+    $d = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $v);
+    $e = DateTimeImmutable::getLastErrors();
+    if (!$d || ($e && ($e['warning_count'] > 0 || $e['error_count'] > 0)) || $d->format('Y-m-d H:i:s') !== $v) return null;
+    $t = $d->getTimestamp();
+    return $t > 946684800 ? $t : null;   // nach 2000 – „0000-00-00 00:00:00“ o. Ä. zählt nicht
+}
+/**
+ * Beweis für „Vorhandenes Postfach übernehmen“ → ['address', 'name', 'created', 'created_ts', 'decided_at'] oder null (dann gibt es keinen Knopf).
+ * Alles muss stimmen: Zustand „fehler“ mit „schon belegt“, noch nichts angelegt (mc_state 0), von einer Person genehmigt; Konto gilt; kein anderer
+ * Antrag hat dieses Postfach je angelegt; in Mailcow dieselbe Adresse, Name = Anzeigename des Kontos (wie beim Anlegen) UND Anlagezeit „created“
+ * NACH der Entscheidung (höchstens MRG_ADOPT_SLACK früher) und nicht in der Zukunft. Fehlt „created“ oder ist es nicht sicher lesbar → null.
+ */
+function mrg_adopt_proof(array $r, ?callable $transport = null, ?int $now = null): ?array {
     $now = $now ?? time();
-    $r = mrg_pending($actor, $id, 'Postfach übernehmen', ['fehler']);
-    if (mrg_adopt_proof($r, $transport) === null) throw new MrgError('Übernehmen nicht möglich – der Name des Postfachs in Mailcow passt nicht zum Konto oder der Antrag war nicht genehmigt.');
+    if ($r['status'] !== 'fehler' || (int)$r['mc_state'] !== 0 || (int)$r['decided_by'] <= 0 || (int)$r['decided_at'] <= 0 || strpos((string)$r['last_err'], 'schon belegt') === false) return null;
+    $u = user_load((int)$r['user_id']);
+    if (!$u || mrg_account_block($u) !== '') return null;
+    try {
+        $st = site_db()->prepare('SELECT COUNT(*) FROM mailreg_requests WHERE address = ? AND id <> ? AND mc_state > 0'); $st->execute([(string)$r['address'], (int)$r['id']]);
+        $other = (int)$st->fetchColumn(); $st->closeCursor();
+    } catch (PDOException $e) { return null; }
+    if ($other > 0) return null;   // ein anderer (zurückgezogener/abgelehnter) Antrag hat es angelegt – gehört nicht zu diesem
+    try { $ex = mcow_api('GET', 'get/mailbox/' . $r['address'], null, $transport); } catch (McowError $e) { return null; }
+    if (strtolower((string)($ex['username'] ?? '')) !== strtolower((string)$r['address'])) return null;
+    $name = (string)($ex['name'] ?? '');
+    if ($name !== mrg_box_name($u, (string)$r['lpart'])) return null;
+    $created = $ex['created'] ?? null;
+    $ts = mrg_mc_time($created);
+    if ($ts === null || $ts < (int)$r['decided_at'] - MRG_ADOPT_SLACK || $ts > $now + MRG_ADOPT_SLACK) return null;
+    return ['address' => (string)$r['address'], 'name' => $name, 'created' => (string)$created, 'created_ts' => $ts, 'decided_at' => (int)$r['decided_at']];
+}
+/**
+ * Vorhandenes Mailcow-Postfach übernehmen (nur Besitzerin/RootAdmin, zweistufig: $confirmed + die bestätigte Anlagezeit $created müssen zum
+ * aktuellen Beweis passen; Audit). Das alte Passwort wird sofort durch ein zufälliges ersetzt (die Person setzt ein neues), das Postfach bleibt aus,
+ * bis die Sende-Grenze gesetzt ist; danach läuft das Anlegen weiter.
+ */
+function mrg_adopt(array $actor, int $id, bool $confirmed, string $created, ?int $now = null, ?callable $transport = null): string {
+    $now = $now ?? time();
+    mrg_need(mrg_can_adopt($actor), $actor, 'Postfach übernehmen #' . $id);
+    $r = mrg_get($id);
+    if (!$r || $r['status'] !== 'fehler') throw new MrgError('Antrag nicht (mehr) in diesem Zustand – bitte neu laden.');
+    $proof = mrg_adopt_proof($r, $transport, $now);
+    if ($proof === null) {
+        audit('GhostMail: Übernehmen verweigert (kein Beweis)', mrg_label($r), 'security', $actor);
+        throw new MrgError('Übernehmen nicht möglich – das Postfach in Mailcow ist nicht nachweislich nach der Genehmigung für dieses Konto angelegt worden. Bitte in Mailcow von Hand klären.');
+    }
+    if (!$confirmed || $created === '' || !hash_equals($proof['created'], $created)) throw new MrgError('Bitte die Übernahme mit Adresse, Name und Anlagezeit bestätigen (Ansicht neu laden).');
     try {
         $pw = mcow_random_pw();
         mcow_api('POST', 'edit/mailbox', ['items' => [(string)$r['address']], 'attr' => ['active' => 0, 'password' => $pw, 'password2' => $pw]], $transport);
@@ -469,7 +519,7 @@ function mrg_adopt(array $actor, int $id, ?int $now = null, ?callable $transport
     $q = mrg_db()->prepare("UPDATE mailreg_requests SET mc_state = 1, updated = ? WHERE id = ? AND status = 'fehler' AND mc_state = 0");
     $q->execute([$now, $id]);
     if ($q->rowCount() !== 1) throw new MrgError('Antrag nicht (mehr) in diesem Zustand – bitte neu laden.');
-    audit('GhostMail: vorhandenes Postfach übernommen', mrg_label($r), 'security', $actor);
+    audit('GhostMail: vorhandenes Postfach übernommen', mrg_label($r) . ' · Mailcow-Name ' . $proof['name'] . ' · angelegt ' . $proof['created'], 'security', $actor);
     $res = mrg_provision($id, $transport, $now, $actor);
     return $res['status'] === 'aktiv' ? 'Übernommen und eingeschaltet: ' . mrg_label($r) . '.' : 'Übernommen, aber Fehler: ' . $res['last_err'];
 }
