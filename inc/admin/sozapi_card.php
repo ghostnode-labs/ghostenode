@@ -26,3 +26,19 @@ function sv_sozapi_card(bool $canAct = false): string {
     if ($canAct && $s['url_set']) $h .= '<form method="POST" style="margin-top:10px">' . zs_tab_fields() . '<input type="hidden" name="action" value="sozapi_ping"><button class="btn btn-sm" type="submit">ping jetzt</button></form>';
     return $h . '<p class="muted small">Fällt GhostSocials oder diese Verbindung aus, gilt dort „nicht erlaubt“ (Tor zu, Schreiben nach 5 Minuten zu). Schlüsselwechsel: neue Kennung + Geheimnis eintragen, alte als <code>_PREV</code> stehen lassen, später entfernen.</p></div>';
 }
+
+/**
+ * R5d: „GhostSocials: gemeldete 18+-Beiträge“ – Nummer der Meldung, Anzahl, Zeit; kein Inhalt, keine Konten. Nur für den wirksamen
+ * 🔞 18+-Moderator (adult_mod_ok: Recht adult.moderate + eigenes gültiges Verified 18+, kein Not-Aus). Für alle anderen (und bei jedem Fehler) leerer
+ * Text: kein verstecktes Element, kein Hinweis, dass es die Liste gibt. Bearbeitet wird in GhostSocials selbst.
+ */
+function sv_sozapi_adult_card(?array $viewer): string {
+    $rows = sozapi_adult_reports_list($viewer);
+    require_once __DIR__ . '/../modules/age18acc.php';
+    if (!adult_mod_ok($viewer)) return '';
+    $h = '<div class="panel sv-sozapi-adult sz-m"><div class="panel-title"><span>// 🔞 GhostSocials: gemeldete 18+-Beiträge</span></div>';
+    if (!$rows) return $h . '<p class="muted">Keine gemeldeten Meldungen.</p></div>';
+    $h .= '<div style="overflow-x:auto"><table class="ls-tbl"><thead><tr><th>Meldung</th><th>Beiträge</th><th>Zuletzt</th></tr></thead><tbody>';
+    foreach ($rows as $r) $h .= '<tr><td>#' . (int)$r['rid'] . '</td><td>' . (int)$r['cnt'] . '</td><td>' . e(date('d.m.Y H:i', (int)$r['last_ts'])) . '</td></tr>';
+    return $h . '</tbody></table></div><p class="muted small">Wird in GhostSocials bearbeitet (Moderation → Meldungen).</p></div>';
+}

@@ -37,7 +37,7 @@ const SOZAPI_CTX_TO_SOZ = 'site-to-ghostsozials-v1';
 const SOZAPI_ENV_FILE = '/etc/ghostnode/ghostsozials-web.env';
 const SOZAPI_GATE_TTL = 15;
 /** Aufrufe von GhostSocials (feste Liste) */
-const SOZAPI_ACTS_IN = ['user.get', 'gate.check', 'state.get', 'perm.check', 'audit.write', 'club.list', 'club.events'];
+const SOZAPI_ACTS_IN = ['user.get', 'gate.check', 'state.get', 'perm.check', 'audit.write', 'club.list', 'club.events', 'report.adult'];
 /** Aufrufe an GhostSocials (feste Liste) */
 const SOZAPI_ACTS_OUT = ['user.changed', 'state.changed', 'club.sync', 'ping', 'account.alias'];
 /** Bereiche für gate.check (fest; 'adult' = der EINE 18+-Einhängepunkt, 'internal_peers' = vorgesehener, noch leerer Haken) */
@@ -52,6 +52,7 @@ const SOZAPI_FIELDS_USER = ['active', 'ban', 'name', 'roles', 'perms', '2fa', 'd
 const SOZAPI_FIELDS_STATE = ['panic', 'maintenance', 'lever'];
 const SOZAPI_AUDIT_RATE_SUB = 60;     // audit.write je Konto und Minute
 const SOZAPI_AUDIT_RATE_ALL = 600;    // … insgesamt je Minute
+const SOZAPI_REPORT_RATE = 300;       // report.adult insgesamt je Minute
 const SOZAPI_FAIL_RATE = 30;          // abgelehnte Anfragen je IP und Minute, danach 429
 const SOZAPI_OUT_GIVE_UP = 3 * 86400;
 
@@ -111,12 +112,12 @@ function sozapi_json(array $a): string { return json_encode($a, JSON_UNESCAPED_U
 function sozapi_schema(): void {
     static $done = false;
     if ($done) return;
-    if (setting('sozapi_schema', '0') === '1') { $done = true; return; }   // wie oauth_schema: nicht bei jedem Aufruf die Tabellenliste lesen
+    if (setting('sozapi_schema', '0') === '2') { $done = true; return; }   // wie oauth_schema: nicht bei jedem Aufruf die Tabellenliste lesen
     $db = site_db();
     $have = db_tables($db);
     // Haken laufen teils in offenen Transaktionen (Rollen-Sammelaktion): CREATE TABLE würde dort auf MySQL/MariaDB still committen → dann nicht anlegen
     // (der Haken fängt die Ausnahme, die Aufgabe „sozapi“ legt die Tabellen beim nächsten Lauf an, der Abgleich holt die Meldung nach)
-    if (array_diff(['sozapi_nonce', 'sozapi_rate', 'sozapi_outbox', 'sozapi_fp'], $have) && $db->inTransaction()) throw new RuntimeException('sozapi: Tabellen fehlen (offene Transaktion)');
+    if (array_diff(['sozapi_nonce', 'sozapi_rate', 'sozapi_outbox', 'sozapi_fp', 'sozapi_adult_reports'], $have) && $db->inTransaction()) throw new RuntimeException('sozapi: Tabellen fehlen (offene Transaktion)');
     if (!in_array('sozapi_nonce', $have, true)) {
         $db->exec('CREATE TABLE IF NOT EXISTS sozapi_nonce (n TEXT PRIMARY KEY, exp INTEGER NOT NULL DEFAULT 0)');
         $db->exec('CREATE INDEX IF NOT EXISTS idx_sozapi_nonce_exp ON sozapi_nonce(exp)');   // Aufräumen ohne Durchsuchen der ganzen Tabelle
@@ -129,7 +130,9 @@ function sozapi_schema(): void {
         $db->exec('CREATE INDEX IF NOT EXISTS idx_sozapi_outbox_open ON sozapi_outbox(done, next_try)');
     }
     if (!in_array('sozapi_fp', $have, true)) $db->exec("CREATE TABLE IF NOT EXISTS sozapi_fp (uid INTEGER PRIMARY KEY, fp TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL DEFAULT 0)");
-    if (!$db->inTransaction()) set_setting('sozapi_schema', '1');
+    // R5d: gemeldete Meldungen mit 18+-markierten Beiträgen – NUR Nummer + Anzahl + Zeiten, nie Inhalt oder Konten
+    if (!in_array('sozapi_adult_reports', $have, true)) $db->exec('CREATE TABLE IF NOT EXISTS sozapi_adult_reports (rid INTEGER PRIMARY KEY, cnt INTEGER NOT NULL DEFAULT 0, first_ts INTEGER NOT NULL DEFAULT 0, last_ts INTEGER NOT NULL DEFAULT 0)');
+    if (!$db->inTransaction()) set_setting('sozapi_schema', '2');
     $done = true;
 }
 
@@ -263,6 +266,8 @@ function sozapi_dispatch(string $act, array $in, int $now): array {
             return ['ok' => sozapi_perm_ok(sozapi_sub($in), $perm)];
         case 'audit.write':
             return sozapi_audit_write($in, $now);
+        case 'report.adult':
+            return sozapi_report_adult($in, $now);
         case 'club.list':
         case 'club.events':
             require_once __DIR__ . '/clubs.php';   // lädt clubfedi.php; nur öffentliche, gelistete Clubs mit „im Fediverse“, nie 18+ / Mitglieder
@@ -413,6 +418,39 @@ function sozapi_audit_write(array $in, int $now): array {
     $id = (int)$db->lastInsertId();
     try { require_once __DIR__ . '/../core/logs.php'; log_from_audit($act, $dt, $level, ['id' => $uid > 0 ? $uid : null, 'username' => $name]); } catch (Throwable $e) { /* nie stoppen */ }
     return ['id' => $id];
+}
+
+/**
+ * report.adult (R5d): GhostSocials meldet „Meldung <rid> enthält <cnt> 18+-markierte Beiträge“ – NUR zwei Ganzzahlen, nie Inhalt, Konto oder Text.
+ * Streng (fail closed): außer t/act/ts/n genau rid und cnt, beide echte JSON-Ganzzahlen (kein Text, keine Kommazahl, kein bool). Eine Zeile je rid
+ * (Wiederholung aktualisiert Anzahl + Zeit). Protokoll nur im 18+-Protokoll (maskiert), das allgemeine Audit-Log bekommt nur „🔞 ***“.
+ * Gezeigt wird die Liste nur mit wirksamem 🔞 18+-Moderator (sozapi_adult_reports_list, Karte in inc/admin/sozapi_card.php).
+ */
+function sozapi_report_adult(array $in, int $now): array {
+    if (array_diff(array_keys($in), ['t', 'act', 'ts', 'n', 'rid', 'cnt'])) throw new SozapiError('bad_payload');
+    $rid = $in['rid'] ?? null; $cnt = $in['cnt'] ?? null;
+    if (!is_int($rid) || $rid < 1 || $rid > 9007199254740991 || !is_int($cnt) || $cnt < 1 || $cnt > 100000) throw new SozapiError('bad_payload');
+    if (!sozapi_rate_hit('ra:all', 60, SOZAPI_REPORT_RATE, $now)) throw new SozapiError('rate_limited', 429);
+    sozapi_schema();
+    $db = site_db();
+    $db->prepare('INSERT OR IGNORE INTO sozapi_adult_reports (rid, cnt, first_ts, last_ts) VALUES (?, ?, ?, ?)')->execute([$rid, $cnt, $now, $now]);
+    $db->prepare('UPDATE sozapi_adult_reports SET cnt = ?, last_ts = ? WHERE rid = ?')->execute([$cnt, $now, $rid]);
+    if (random_int(1, 50) === 1) $db->prepare('DELETE FROM sozapi_adult_reports WHERE last_ts < ?')->execute([$now - 400 * 86400]);
+    require_once __DIR__ . '/age18acc.php';
+    acc18_log('GhostSocials: Meldung mit 18+-Beiträgen gemeldet', ['actor' => 'GhostSocials', 'detail' => 'Meldung ' . $rid . ', ' . $cnt . ' markiert', 'level' => 'info', 'result' => 'ok']);
+    return ['ok' => true];
+}
+
+/** die letzten gemeldeten Meldungen (neueste zuerst) – NUR für den wirksamen 🔞 18+-Moderator; sonst leere Liste (fail closed, kein Fehlertext) */
+function sozapi_adult_reports_list(?array $viewer, int $limit = 50): array {
+    try {
+        require_once __DIR__ . '/age18acc.php';
+        if (!adult_mod_ok($viewer)) return [];
+        sozapi_schema();
+        $st = site_db()->prepare('SELECT rid, cnt, first_ts, last_ts FROM sozapi_adult_reports ORDER BY last_ts DESC, rid DESC LIMIT ' . max(1, min(200, $limit)));
+        $st->execute(); $r = $st->fetchAll(PDO::FETCH_ASSOC); $st->closeCursor();
+        return $r ?: [];
+    } catch (Throwable $e) { return []; }
 }
 
 // ---------------------------------------------------------------- Senden: Webseite → GhostSocials

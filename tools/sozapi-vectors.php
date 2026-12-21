@@ -35,6 +35,7 @@ $req('request gate.check adult', ['t' => 'q', 'act' => 'gate.check', 'ts' => V_N
 $req('request audit.write (Unicode + Schrägstriche im Körper)', ['t' => 'q', 'act' => 'audit.write', 'ts' => V_NOW, 'n' => $n(3), 'sub' => '42', 'action' => 'mod.suspend', 'target' => 'Konto https://ex.example/@müller', 'meta' => ['reason' => 'Spam ✓']], $kToSite, 'k1', 'ok');
 $req('request club.list (R7)', ['t' => 'q', 'act' => 'club.list', 'ts' => V_NOW, 'n' => $n(30), 'after' => 0, 'limit' => 100], $kToSite, 'k1', 'ok');
 $req('request club.events (R7)', ['t' => 'q', 'act' => 'club.events', 'ts' => V_NOW, 'n' => $n(31), 'club' => 7], $kToSite, 'k1', 'ok');
+$req('request report.adult (R5d, only two integers)', ['t' => 'q', 'act' => 'report.adult', 'ts' => V_NOW, 'n' => $n(40), 'rid' => 900001, 'cnt' => 2], $kToSite, 'k1', 'ok');
 $req('request signed with previous key (kid k0)', ['t' => 'q', 'act' => 'state.get', 'ts' => V_NOW, 'n' => $n(4)], $pToSite, 'k0', 'ok_prev');
 $req('NEG wrong direction (signed with site-to-ghostsozials key)', ['t' => 'q', 'act' => 'user.get', 'ts' => V_NOW, 'n' => $n(5), 'sub' => '42'], $kToSoz, 'k1', 'bad_auth');
 $req('NEG previous key under current kid', ['t' => 'q', 'act' => 'user.get', 'ts' => V_NOW, 'n' => $n(6), 'sub' => '42'], $pToSite, 'k1', 'bad_auth');

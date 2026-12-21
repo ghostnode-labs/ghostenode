@@ -464,6 +464,51 @@ putenv('GN_SOZAPI_SECRET'); sozapi_cfg(true); t(str_contains(sv_sozapi_card(true
 t(isset(MSTDN_ADMIN_ACTIONS['sozapi_ping']) && MSTDN_ADMIN_ACTIONS['sozapi_ping'] === 'system.manage', 'Admin-Aktion „sozapi_ping“ braucht system.manage');
 $srvTab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php'); t(str_contains($srvTab, 'sv_sozapi_card('), 'Karte hängt in Zentrale → Dienste → GhostSocials');
 
+// ---------- report.adult (R5d): nur rid + cnt, Liste nur für wirksamen 18+-Moderator ----------
+$ra = fn(array $d, array $o = []) => $call('report.adult', $d, $o);
+$ok1 = $ra(['rid' => 4711, 'cnt' => 2]);
+t($ok1['code'] === 200 && ($ok1['j']['ok'] ?? false) === true && $bound($ok1), 'report.adult: gültig → 200, signiertes ok');
+$rw = $db->prepare('SELECT cnt, first_ts, last_ts FROM sozapi_adult_reports WHERE rid = ?'); $rw->execute([4711]); $row = $rw->fetch(PDO::FETCH_ASSOC); $rw->closeCursor();
+t($row && (int)$row['cnt'] === 2 && (int)$row['first_ts'] === $NOW && (int)$row['last_ts'] === $NOW, 'report.adult: Zeile je Meldung angelegt');
+$NOW += 10; $ok2 = $ra(['rid' => 4711, 'cnt' => 5]);
+t($ok2['code'] === 200 && (int)$one('SELECT COUNT(*) FROM sozapi_adult_reports WHERE rid = 4711') === 1 && (int)$one('SELECT cnt FROM sozapi_adult_reports WHERE rid = 4711') === 5
+    && (int)$one('SELECT first_ts FROM sozapi_adult_reports WHERE rid = 4711') === $NOW - 10 && (int)$one('SELECT last_ts FROM sozapi_adult_reports WHERE rid = 4711') === $NOW, 'report.adult: zweiter Aufruf aktualisiert dieselbe Zeile (Upsert)');
+$cntBefore = (int)$one('SELECT COUNT(*) FROM sozapi_adult_reports');
+$badPayloads = [['rid' => '4712', 'cnt' => 1], ['rid' => 4712, 'cnt' => '1'], ['rid' => 4712, 'cnt' => 1.5], ['rid' => true, 'cnt' => 1], ['rid' => null, 'cnt' => 1],
+    ['rid' => 0, 'cnt' => 1], ['rid' => -3, 'cnt' => 1], ['rid' => 4712, 'cnt' => 0], ['rid' => 4712, 'cnt' => -1], ['rid' => 4712, 'cnt' => 100001], ['rid' => 4712], ['cnt' => 1], [], ['rid' => [4712], 'cnt' => 1],
+    ['rid' => 4712, 'cnt' => 1, 'extra' => 'x'], ['rid' => 4712, 'cnt' => 1, 'sub' => '1'], ['rid' => 4712, 'cnt' => 1, 'text' => 'Inhalt'], ['rid' => 1e30, 'cnt' => 1]];
+$badOk = true; foreach ($badPayloads as $bp) { $x = $ra($bp); if ($x['code'] !== 400 || ($x['j']['ok'] ?? true) !== false || ($x['j']['error'] ?? '') !== 'bad_payload' || !$bound($x)) { $badOk = false; echo "  zu Unrecht angenommen: " . json_encode($bp) . "\n"; } }
+t($badOk && (int)$one('SELECT COUNT(*) FROM sozapi_adult_reports') === $cntBefore, 'report.adult: falsche Typen, Bereiche, fehlende und Zusatz-Felder → 400 bad_payload, nichts gespeichert');
+$rawF = '{"t":"q","act":"report.adult","ts":' . $NOW . ',"n":"' . bin2hex(random_bytes(16)) . '","rid":4712.0,"cnt":1}';
+$x = $ra([], ['raw' => $rawF]); t($x['code'] === 400 && ($x['j']['error'] ?? '') === 'bad_payload' && (int)$one('SELECT COUNT(*) FROM sozapi_adult_reports WHERE rid = 4712') === 0, 'report.adult: 4712.0 (Kommazahl auf der Leitung) → 400');
+$x = $ra(['rid' => 4713, 'cnt' => 1], ['sig' => str_repeat('A', 43)]); t($x['code'] === 401 && $x['sig'] === '' && (int)$one('SELECT COUNT(*) FROM sozapi_adult_reports WHERE rid = 4713') === 0, 'report.adult: falsche Signatur → 401, nichts gespeichert');
+$x = $ra(['rid' => 4713, 'cnt' => 1], ['secret' => SECRET_B]); t($x['code'] === 401 && (int)$one('SELECT COUNT(*) FROM sozapi_adult_reports WHERE rid = 4713') === 0, 'report.adult: Signatur mit fremdem Geheimnis → 401');
+$x = $ra(['rid' => 4713, 'cnt' => 1], ['key' => $keyFrom(SECRET_A)]); t($x['code'] === 401, 'report.adult: Signatur der Gegenrichtung → 401');
+$nn = bin2hex(random_bytes(16)); $x1 = $ra(['rid' => 4714, 'cnt' => 1], ['n' => $nn]); $x2 = $ra(['rid' => 4714, 'cnt' => 9], ['n' => $nn]);
+t($x1['code'] === 200 && $x2['code'] === 403 && ($x2['j']['error'] ?? '') === 'replay' && (int)$one('SELECT cnt FROM sozapi_adult_reports WHERE rid = 4714') === 1, 'report.adult: Wiederholung (gleiche Einmal-Nummer) → 403 replay, Zeile unverändert');
+$x = $ra(['rid' => 4715, 'cnt' => 1], ['ts' => $NOW - 500]); t($x['code'] === 403 && ($x['j']['error'] ?? '') === 'stale' && (int)$one('SELECT COUNT(*) FROM sozapi_adult_reports WHERE rid = 4715') === 0, 'report.adult: altes ts → 403 stale');
+$plain = (int)$one("SELECT COUNT(*) FROM audit_log WHERE action LIKE '%report.adult%' OR detail LIKE '%4711%'");
+t($plain === 0, 'report.adult: das allgemeine Audit-Log enthält weder Aktion noch Meldungsnummer (nur „🔞 ***“)');
+
+// Anzeige: nur adult.moderate + eigenes Verified 18+ (adult_mod_ok); sonst nichts im HTML
+$R_AM = $mkrole(['social.access', 'adult.moderate'], 'AM'); $R_AM2 = $mkrole(['social.access', 'adult.moderate'], 'AM2');
+$AM = auth_create('sza1' . $sfx, $PW, $R_AM, '18+-Moderatorin');     // Recht + Verified 18+
+$AMN = auth_create('sza2' . $sfx, $PW, $R_AM2, '18+-Moderatorin ohne Verified');   // Recht, aber kein Verified 18+
+$VNO = auth_create('sza3' . $sfx, $PW, $R_USER, 'Nur Verified');   // Verified 18+, aber kein Recht
+$verify($AM); $verify($VNO);
+$card = sv_sozapi_adult_card(user_load($AM));
+t(str_contains($card, '#4711') && str_contains($card, 'gemeldete 18+-Beiträge') && str_contains($card, 'Wird in GhostSocials bearbeitet'), 'Anzeige: 18+-Moderatorin mit Verified 18+ sieht die Liste (Nummer, Hinweis)');
+t(str_contains($card, '#4714') && preg_match('/<td>5<\/td>/', $card) === 1, 'Anzeige: Anzahl + Meldungen sichtbar');
+t(!str_contains($card, 'Anna') && !str_contains($card, '@') && !str_contains($card, 'Inhalt'), 'Anzeige: keine Konten, kein Inhalt');
+foreach (['ohne Recht (nur Verified 18+)' => user_load($VNO), 'Recht ohne eigenes Verified 18+' => user_load($AMN), 'normales Mitglied' => user_load($A), 'Moderator (social.moderate)' => user_load($MOD), 'Gast' => null] as $lbl => $vw) {
+    t(sv_sozapi_adult_card($vw) === '' && sozapi_adult_reports_list($vw) === [], 'Anzeige: ' . $lbl . ' → nichts im HTML, leere Liste');
+}
+$pv = user_load($AM); $pv['preview'] = true; t(sv_sozapi_adult_card($pv) === '', 'Anzeige: „Ansicht als Rolle“ → nichts');
+set_setting('discord_nsfw_off', '1'); t(sv_sozapi_adult_card(user_load($AM)) === '', 'Anzeige: Not-Aus → nichts, auch mit Recht + Verified 18+'); set_setting('discord_nsfw_off', '');
+$db->prepare("UPDATE age_manual_acc SET status = 'widerrufen' WHERE user_id = ?")->execute([$AM]); t(sv_sozapi_adult_card(user_load($AM)) === '', 'Anzeige: Verified 18+ widerrufen → nichts sofort'); $verify($AM);
+t(sv_sozapi_adult_card(user_load($AM)) !== '', 'Anzeige: wieder gültig → Liste da');
+$srvTab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php'); t(str_contains($srvTab, 'sv_sozapi_adult_card('), 'Liste hängt in Zentrale → Dienste → GhostSocials');
+
 // ---------- Recht + OIDC ----------
 t(isset(PERMISSIONS['social.access']) && isset(PERMISSIONS['federation.moderate']) && isset(PERMISSION_META['federation.moderate']) && isset(PERMISSION_CATEGORIES[PERMISSION_META['federation.moderate'][0]]) && isset(PERMISSION_META['social.access']), 'Rechte social.access + federation.moderate mit Kategorie und Emoji');
 $app = oidc_ghostsozials_client('https://social.example.org/auth/oidc/callback');

@@ -66,6 +66,15 @@
             "expect": "ok"
         },
         {
+            "name": "request report.adult (R5d, only two integers)",
+            "kind": "request",
+            "kid": "k1",
+            "raw": "{\"t\":\"q\",\"act\":\"report.adult\",\"ts\":1800000000,\"n\":\"00000000000000000000000000000028\",\"rid\":900001,\"cnt\":2}",
+            "sig": "XlfPquZ5QVo9E6QSPDdyyiP8eiYQAqmYc7gt5H0F8-U",
+            "now": 1800000000,
+            "expect": "ok"
+        },
+        {
             "name": "request signed with previous key (kid k0)",
             "kind": "request",
             "kid": "k0",
