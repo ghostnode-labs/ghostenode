@@ -24,7 +24,7 @@
  * 2026-12-18 auch ohne Nexus/VRChat am Webseiten-Konto hängen kann (inc/modules/age18acc.php). Abweichung vom Plan (dort VRChat-ID) – bewusst.
  *
  * Fließtexte im Bereich schreibt die Besitzerin mit Grok (CLAUDE.md „Texte für 18+-Bereiche“): feste Schlüssel G18_TEXT_KEYS, sichtbare
- * Platzhalter, „✎ Texte bearbeiten → JSON einfügen“ nur für die Besitzerin (Passwort + 2FA bzw. eigenes GhostVPN-Gerät über
+ * Platzhalter, „Texte bearbeiten → JSON einfügen“ nur für die Besitzerin (Passwort + 2FA bzw. eigenes GhostVPN-Gerät über
  * adult_stepup_require), Bereinigung wie inc/modules/nsfwstart.php (nsfw_start_clean), Schutzsätze hängt der Code an. Auftrag: g18_text_prompt()
  * Dritte Fassung „de Sexuel“ (sex): nur hinter dem Tor wählbar (g18_tlang_*), Auftrag g18_text_prompt_sex(), Sicherheitstexte gesperrt (G18_TEXT_SEX_LOCKED).
  * (Anleitung: privates Repo admintools: docs/ghost18/).
@@ -1003,7 +1003,7 @@ function g18_overview_html(array $me, array $st, bool $owner, array $consents, a
     $uid = (int)$me['id'];
     $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18o"><h2 id="g18o">' . g18_text_html('title', $st) . '</h2>'
         . '<div class="g18-intro">' . g18_text_html('intro', $st) . '</div><p class="g18-small">' . g18_text_html('overview_hint', $st) . '</p>'
-        . ($owner ? '<p><a class="btn btn-sm" href="g18.php?s=texte">✎ Texte bearbeiten</a></p>' : '') . '</section>';
+        . ($owner ? '<p><a class="btn btn-sm" href="g18.php?s=texte">Texte bearbeiten</a></p>' : '') . '</section>';
     // Status: alles, was das Tor gerade geprüft hat (nur Anzeige – entschieden hat g18_gate)
     $since = g18_optin_since($uid); $until = g18_v18_until($uid);
     $h .= '<section class="panel sz-m" aria-labelledby="g18st"><h3 id="g18st">Status</h3><ul class="g18-list g18-status">'
@@ -1076,7 +1076,7 @@ function g18_editor_html(array $st, ?array $preview, string $group = ''): string
     $tabs = '<nav class="g18-row g18-tgroups" aria-label="Seiten"><a class="btn btn-sm" href="g18.php?s=texte"' . ($group === '' ? ' aria-current="page"' : '') . '>Alle</a>';
     foreach (G18_TEXT_GROUPS as $g => [$gname]) $tabs .= '<a class="btn btn-sm" href="g18.php?s=texte&amp;g=' . e($g) . '"' . ($group === $g ? ' aria-current="page"' : '') . '>' . e($gname) . '</a>';
     $tabs .= '</nav>';
-    $h = '<section class="panel sz-xl g18-editor" aria-labelledby="g18ed"><h2 id="g18ed">✎ Texte bearbeiten (nur du)</h2>' . $tabs
+    $h = '<section class="panel sz-xl g18-editor" aria-labelledby="g18ed"><h2 id="g18ed">Texte bearbeiten (nur du)</h2>' . $tabs
         . '<p class="g18-small">Nur reiner Text – HTML wird entfernt. Leerer Text = Platzhalter. Die Schutzsätze hängt die Seite immer selbst an.</p>'
         . '<p class="g18-small">Dritte Fassung „' . e(G18_TLANG_LABEL) . '“ (Schlüssel „sex“): fehlt ein Text, gilt die normale deutsche Fassung. Sicherheitstexte (Einwilligungen, Panik/Not-Aus, ALLES STOPPEN, Grenzen, Freigaben, Tresor …) bleiben dort immer normal – sie werden abgelehnt.</p>'
         . '<form method="post" action="g18.php" class="g18-form"><label for="g18Json">JSON einfügen (de/en/sex)</label>'

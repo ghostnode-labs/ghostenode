@@ -413,7 +413,7 @@ function con_donut(array $parts, float $total): string {
         </div>
         <div class="cn-actions">
             <button type="button" class="btn btn-sm btn-gold" data-open="conModal" data-title="Con bearbeiten"
-                    data-fill="<?php echo tpl_fill(['id' => $con['id'], 'name' => $con['name'], 'icon' => $con['icon'], 'start' => $con['start'], 'end' => $con['end'], 'city' => $con['city'], 'venue' => $con['venue'], 'website' => $con['website'], 'hotel' => $con['hotel'], 'budget' => eur($con['budget']), 'currency' => $con['currency'], 'fx_rate' => (string)$con['fx_rate'], 'status' => $con['status']]); ?>">✎ Bearbeiten</button>
+                    data-fill="<?php echo tpl_fill(['id' => $con['id'], 'name' => $con['name'], 'icon' => $con['icon'], 'start' => $con['start'], 'end' => $con['end'], 'city' => $con['city'], 'venue' => $con['venue'], 'website' => $con['website'], 'hotel' => $con['hotel'], 'budget' => eur($con['budget']), 'currency' => $con['currency'], 'fx_rate' => (string)$con['fx_rate'], 'status' => $con['status']]); ?>">Bearbeiten</button>
             <?php echo tpl_button('con_duplicate', $cf, '⧉ Als Vorlage', 'Für nächstes Jahr kopieren (Ausgaben als „geplant“)', 'btn btn-sm');
                   if (can('countdown.edit')) echo tpl_button('countdown', $cf, 'Countdown', 'Countdown anlegen/aktualisieren', 'btn btn-sm');
                   if (can('calendar.edit')) echo tpl_button('calendar', $cf, 'Kalender', !empty($con['cal_id']) ? 'Kalendertermin aktualisieren' : 'In den Kalender eintragen', 'btn btn-sm'); ?>

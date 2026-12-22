@@ -1747,7 +1747,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 </div>
                 <div class="ud-actions">
                     <?php if ($can_um && ((int)$dd['id'] === (int)$me['id'] || roles_user_why($me, $dd) === '')): ?>
-                        <button type="button" class="btn btn-sm btn-gold" data-user-edit="<?php echo e(json_encode(['id' => $dd['id'], 'username' => $dd['username'], 'display_name' => $dd['display_name'], 'role_id' => $dd['role_id'], 'active' => $dd['active'], 'note' => $dd['note'], 'expires_at' => $dd['expires_at'] ? substr($dd['expires_at'], 0, 10) : '', 'must_change_pw' => $dd['must_change_pw']])); ?>">✎ Bearbeiten</button>
+                        <button type="button" class="btn btn-sm btn-gold" data-user-edit="<?php echo e(json_encode(['id' => $dd['id'], 'username' => $dd['username'], 'display_name' => $dd['display_name'], 'role_id' => $dd['role_id'], 'active' => $dd['active'], 'note' => $dd['note'], 'expires_at' => $dd['expires_at'] ? substr($dd['expires_at'], 0, 10) : '', 'must_change_pw' => $dd['must_change_pw']])); ?>">Bearbeiten</button>
                     <?php endif; ?>
                     <?php if (can('security.manage') && $has2($dd)): ?>
                         <form method="POST" onsubmit="return confirm('Zwei-Faktor für diesen Benutzer zurücksetzen?');"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="user_2fa_reset"><input type="hidden" name="id" value="<?php echo (int)$dd['id']; ?>"><button class="btn btn-sm">2FA zurücksetzen</button></form>
@@ -2016,7 +2016,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 
 <?php elseif ($tab === 'pages'): ?>
         <div class="panel">
-            <div class="panel-title"><span>// <?php echo count($pages); ?> Seiten</span><span><a href="dashboard.php?edit=1#new" class="btn btn-sm btn-gold">＋ Neue Seite</a> <a href="dashboard.php?edit=1" class="btn btn-sm">✎ Index sortieren</a></span></div>
+            <div class="panel-title"><span>// <?php echo count($pages); ?> Seiten</span><span><a href="dashboard.php?edit=1#new" class="btn btn-sm btn-gold">＋ Neue Seite</a> <a href="dashboard.php?edit=1" class="btn btn-sm">Index sortieren</a></span></div>
             <div class="table-wrap">
                 <table class="tbl">
                     <thead><tr><th>Seite</th><th>Kategorie</th><th>Art</th><th>Zugriff</th><th>Geändert</th><th></th></tr></thead>

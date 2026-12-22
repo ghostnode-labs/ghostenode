@@ -294,7 +294,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
             <div class="dh-actions">
                 <?php if ($user): ?>
                     <?php if (!$wg_edit): ?><button type="button" class="dh-btn" id="wgCustomize" title="Widgets für dich sortieren und ausblenden (Taste A)">Anpassen</button><?php endif; ?>
-                    <?php if ($can_manage): ?><a href="dashboard.php<?php echo $edit ? '' : '?edit=1'; ?>" class="dh-btn <?php echo $edit ? 'on' : ''; ?>" title="Index bearbeiten (Taste E)"><?php echo $edit ? '✓ Fertig' : '✎ Bearbeiten'; ?></a>
+                    <?php if ($can_manage): ?><a href="dashboard.php<?php echo $edit ? '' : '?edit=1'; ?>" class="dh-btn <?php echo $edit ? 'on' : ''; ?>" title="Index bearbeiten (Taste E)"><?php echo $edit ? '✓ Fertig' : 'Bearbeiten'; ?></a>
                     <?php elseif (widgets_can_arrange()): ?><a href="dashboard.php<?php echo $wg_edit ? '' : '?widgets=1'; ?>" class="dh-btn <?php echo $wg_edit ? 'on' : ''; ?>" title="Widgets anordnen"><?php echo $wg_edit ? '✓ Fertig' : 'Widgets'; ?></a><?php endif; ?>
                     <button type="button" class="dh-btn <?php echo widgets_mine() ? 'on' : ''; ?>" id="wgMine" data-on="<?php echo widgets_mine() ? '1' : '0'; ?>" title="<?php echo widgets_mine() ? 'Eigenes Dashboard aus – wieder die gemeinsame Anordnung zeigen' : 'Eigenes Dashboard: Widgets nur für dich zusammenstellen (Baukasten)'; ?>"><?php echo widgets_mine() ? 'Mein Dashboard' : 'Baukasten'; ?></button>
                     <button type="button" class="dh-btn" id="cmdOpen" title="Befehlspalette (Strg+K)">⌘ <kbd>Strg K</kbd></button>
@@ -335,7 +335,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
 
     <?php if ($edit): ?>
         <div class="edit-bar">
-            <span>✎ Bearbeiten-Modus · Kacheln ziehen zum Sortieren · <span id="saveState">alles gespeichert</span></span>
+            <span>Bearbeiten-Modus · Kacheln ziehen zum Sortieren · <span id="saveState">alles gespeichert</span></span>
             <span>
                 <button type="button" class="btn btn-sm btn-gold" data-open="newPage">＋ Neue Seite</button>
                 <button type="button" class="btn btn-sm" data-cat-edit="new">＋ Kategorie</button>

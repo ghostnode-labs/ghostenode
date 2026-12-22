@@ -28,7 +28,7 @@ return [
         else {
             $h .= '<div class="nb-head"><b>' . e($cur['title']) . '</b><span><button type="button" class="ic" data-wg-action="pin" data-id="' . e($cur['id']) . '" title="' . (!empty($cur['pin']) ? 'Lösen' : 'Anheften') . '"></button>'
                 . '<button type="button" class="ic nb-edit" title="Bearbeiten">' . gn_ui('bearbeiten') . '</button><button type="button" class="ic danger" data-wg-action="delete" data-id="' . e($cur['id']) . '" data-confirm="Notiz löschen?" title="Löschen">✕</button></span></div>'
-                . '<div class="fmt nb-text">' . ($cur['text'] !== '' ? format_text($cur['text']) : '<span class="wg-muted">Leer – ✎ zum Schreiben.</span>') . '</div>'
+                . '<div class="fmt nb-text">' . ($cur['text'] !== '' ? format_text($cur['text']) : '<span class="wg-muted">Leer – zum Schreiben.</span>') . '</div>'
                 . '<form class="nb-form" data-wg-action="save" hidden><input type="hidden" name="id" value="' . e($cur['id']) . '"><input type="text" name="title" maxlength="80" value="' . e($cur['title']) . '">'
                 . '<textarea name="text" rows="8" data-format="text">' . e($cur['text']) . '</textarea><button class="btn btn-sm btn-gold">Speichern</button></form>'
                 . '<div class="wg-muted">geändert ' . e(date('d.m.Y H:i', (int)$cur['at'])) . '</div>';

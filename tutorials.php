@@ -109,7 +109,7 @@ if (isset($_GET['edit']) || isset($_GET['new'])) {
     if ($t ? !tu_can_edit($me, $t) : !$canWrite) render_notice_page(403, '⛔', 'Kein Zugriff', 'Dafür fehlt deiner Rolle das Recht „' . PERMISSIONS['tutorials.write'][0] . '“.');
     $d = $t ?? ['id' => 0, 'title' => '', 'summary' => '', 'category' => tu_categories()[0], 'difficulty' => 'leicht', 'status' => 'draft', 'review_note' => ''];
     gm_page_head($t ? 'Tutorial bearbeiten' : 'Neues Tutorial', '📘');
-    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Tutorials</div><h1>' . ($t ? '✎ <span data-no-i18n>' . e($t['title']) . '</span>' : '＋ Neues Tutorial') . '</h1>'
+    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Tutorials</div><h1>' . ($t ? '<span data-no-i18n>' . e($t['title']) . '</span>' : '＋ Neues Tutorial') . '</h1>'
         . '<div class="cm-row">' . ($t ? $stChip($t) : '') . '<span class="cm-sp"></span><a class="btn btn-sm" href="tutorials.php">← Alle Tutorials</a>' . ($t ? '<a class="btn btn-sm" href="tutorials.php?t=' . e(rawurlencode($t['slug'])) . '">Vorschau</a>' : '') . '</div>'
         . ($t && $t['status'] === 'rejected' && $t['review_note'] !== '' ? '<p class="gm-flash err" style="margin:12px 0 0">Hinweis der Redaktion: ' . e($t['review_note']) . '</p>' : '')
         . ($t && !$canReview && $t['status'] === 'published' ? '<p class="cm-hint" style="margin-top:10px">Änderungen an einem veröffentlichten Tutorial gehen erneut in die Prüfung – bis dahin ist es nicht öffentlich.</p>' : '') . '</section>';
@@ -176,7 +176,7 @@ if (isset($_GET['t'])) {
     gm_page_head($t['title'], '📘', $t['summary']);
     echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Tutorial · ' . e($t['category']) . '</div><h1 data-no-i18n>' . e($t['title']) . '</h1>'
         . ($t['summary'] !== '' ? '<p class="cm-lead" data-no-i18n>' . e($t['summary']) . '</p>' : '') . '<div class="cm-row" style="margin-top:10px">' . ($t['status'] !== 'published' ? $stChip($t) : '') . $meta($t)
-        . '<span class="cm-sp"></span><a class="btn btn-sm" href="tutorials.php">← Alle</a>' . (tu_can_edit($me, $t) ? '<a class="btn btn-sm" href="tutorials.php?edit=' . (int)$t['id'] . '">✎ Bearbeiten</a>' : '') . '</div></section>';
+        . '<span class="cm-sp"></span><a class="btn btn-sm" href="tutorials.php">← Alle</a>' . (tu_can_edit($me, $t) ? '<a class="btn btn-sm" href="tutorials.php?edit=' . (int)$t['id'] . '">Bearbeiten</a>' : '') . '</div></section>';
     if ($t['status'] !== 'published' && $canReview) echo '<section class="cm-card sz-xl"><h2>Prüfung</h2><p class="cm-hint">Vorschau – nur für Autor:in und Redaktion sichtbar. Bitte Text, Bilder und Videos prüfen (keine 18+-Inhalte, keine fremden Werke).</p>' . $reviewForm($t, $self) . '</section>';
     echo '<section class="cm-card sz-xl"><h2>Schritte</h2>';
     if (!$steps) echo '<p class="cm-empty">Noch keine Schritte.</p>';
@@ -231,7 +231,7 @@ if ($canReview && ($q = tu_queue())) {
 if ($me && $canWrite && ($mine = tu_mine((int)$me['id']))) {
     echo '<section class="cm-card sz-xl"><h2>Meine Tutorials</h2><div class="cm-tblwrap"><table class="cm-tbl"><thead><tr><th>Tutorial</th><th>Status</th><th></th></tr></thead><tbody>';
     foreach ($mine as $t) echo '<tr><td data-no-i18n>' . e($t['title']) . '</td><td>' . $stChip($t) . ($t['status'] === 'rejected' && $t['review_note'] !== '' ? '<br><span class="small muted">' . e($t['review_note']) . '</span>' : '') . '</td>'
-        . '<td><a class="btn btn-sm" href="tutorials.php?edit=' . (int)$t['id'] . '">✎ Bearbeiten</a></td></tr>';
+        . '<td><a class="btn btn-sm" href="tutorials.php?edit=' . (int)$t['id'] . '">Bearbeiten</a></td></tr>';
     echo '</tbody></table></div></section>';
 }
 if (!$list) echo '<section class="cm-card sz-xl"><p class="cm-empty">' . ($f['q'] !== '' || $f['cat'] !== '' || $f['diff'] !== '' ? 'Keine Tutorials für diese Auswahl.' : 'Noch keine Tutorials veröffentlicht.') . '</p></section>';

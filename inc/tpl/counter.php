@@ -67,7 +67,7 @@ function tpl_counter_live(array $c): string {
 function tpl_counter_render(array $c, array $page, bool $can_edit): void {
     $list = $c['counters'] ?? [];
     if ($can_edit): ?>
-        <div class="tb"><span class="muted small" style="flex: 1;">Tipp: + und − speichern sofort. Eigene Menge über ✎ → Wert.</span>
+        <div class="tb"><span class="muted small" style="flex: 1;">Tipp: + und − speichern sofort. Eigene Menge über → Wert.</span>
             <button type="button" class="btn btn-gold" data-open="cntModal" data-title="Neuer Zähler" data-fill="<?php echo tpl_fill(['id' => '', 'icon' => '🔢', 'step' => '1', 'goal' => '0', 'value' => '0', 'color' => 'cyan']); ?>">＋ Neuer Zähler</button></div>
     <?php endif; ?>
     <div class="cnt-grid">

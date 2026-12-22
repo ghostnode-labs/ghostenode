@@ -179,7 +179,7 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
                 <?php if ($a['licence'] === 'own' && $a['licence_text'] !== ''): ?><details><summary>Bedingungen der Urheberin/des Urhebers</summary><pre><?= e($a['licence_text']) ?></pre></details><?php endif; ?></div>
             <?php if ($a['tags']): ?><div class="as-chips"><?php foreach ($a['tags'] as $t): ?><a class="as-chip" href="assets.php?q=<?= e(rawurlencode($t)) ?>">#<?= e($t) ?></a><?php endforeach; ?></div><?php endif; ?>
             <div class="as-meta"><?= $r[1] ? '<span class="as-stars" title="' . e(str_replace('.', ',', (string)$r[0])) . ' von 5">★ ' . e(str_replace('.', ',', (string)$r[0])) . ' (' . (int)$r[1] . ')</span>' : '<span>noch keine Bewertung</span>' ?><span>↗ <?= (int)$a['clicks'] ?></span><span><?= gn_ui('kalender') ?> <?= date('d.m.Y', $a['updated']) ?></span><span><?= gn_ui('link') ?> <?= e($host($a['url'])) ?></span></div>
-            <div class="as-actions"><a class="btn" href="assets.php?go=<?= (int)$a['id'] ?>" target="_blank" rel="noopener nofollow ugc">↗ Zum Download / Shop</a><?php if ($own || $manage): ?><a class="btn" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen">✎ Bearbeiten</a><?php endif; ?></div>
+            <div class="as-actions"><a class="btn" href="assets.php?go=<?= (int)$a['id'] ?>" target="_blank" rel="noopener nofollow ugc">↗ Zum Download / Shop</a><?php if ($own || $manage): ?><a class="btn" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen">Bearbeiten</a><?php endif; ?></div>
             <?php if ($me && !$own): $ms = (int)($myStars[(string)$a['id']] ?? 0); ?>
             <details class="as-more"><summary>★ Bewerten · ⚑ Melden</summary>
                 <div class="as-rate" role="group" aria-label="Bewerten"><?php for ($s = 1; $s <= 5; $s++): ?><button type="button" data-rate="<?= $s ?>" data-ref="<?= (int)$a['id'] ?>" aria-pressed="<?= $ms === $s ? 'true' : 'false' ?>" aria-label="<?= $s ?> von 5 Sternen"><?= $s <= $ms ? '★' : '☆' ?></button><?php endfor; ?></div>
@@ -195,7 +195,7 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
     </div>
 
     <?php if ($me && $cfg['assets_on']): ?>
-    <h2 class="as-sec" id="eintragen"><?= $edit ? '✎ Asset bearbeiten' : '＋ Asset eintragen' ?></h2>
+    <h2 class="as-sec" id="eintragen"><?= $edit ? 'Asset bearbeiten' : '＋ Asset eintragen' ?></h2>
     <div class="as-grid">
         <section class="as-card sz-l">
             <form class="as-form" id="asForm" enctype="multipart/form-data">
