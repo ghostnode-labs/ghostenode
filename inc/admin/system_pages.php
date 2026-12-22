@@ -104,7 +104,7 @@ function zs_dienste_visible(?array $me = null): bool {
 function zs_submenu_html(array $items, string $cur): string {
     $h = zs_css() . '<nav class="zs-sub" aria-label="Dienste"><ul>';
     foreach ($items as $k => [$ic, $n, $url]) {
-        $h .= '<li><a href="' . htmlspecialchars($url) . '"' . ($k === $cur ? ' class="on" aria-current="page"' : '') . '><span aria-hidden="true">' . $ic . '</span> ' . htmlspecialchars($n) . '</a></li>';
+        $h .= '<li><a href="' . htmlspecialchars($url) . '"' . ($k === $cur ? ' class="on" aria-current="page"' : '') . '><span aria-hidden="true">' . gn_icon_html($ic, $n, 18) . '</span> ' . htmlspecialchars($n) . '</a></li>';
     }
     return $h . '</ul></nav>';
 }

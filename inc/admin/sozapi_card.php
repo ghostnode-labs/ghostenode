@@ -11,7 +11,7 @@ function sv_sozapi_card(bool $canAct = false): string {
     $s = sozapi_status();
     $when = fn(int $t) => $t > 0 ? date('d.m.Y H:i:s', $t) : '–';
     $row = fn(string $k, string $v, string $cls = '') => '<div class="sv-k"><span>' . e($k) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . $v . '</b></div>';
-    $h = '<div class="panel sv-sozapi sz-m"><div class="panel-title"><span>// 🛰 GhostSocials: Verbindung zur Webseite</span></div>';
+    $h = '<div class="panel sv-sozapi sz-m"><div class="panel-title"><span>// 🛰 ' . gn_wolf_img(18) . ' GhostSocials: Verbindung zur Webseite</span></div>';
     if (!$s['configured']) {
         return $h . '<p class="muted">Nicht eingerichtet. Die gemeinsamen Schlüssel stehen nur in <code>/etc/ghostnode/ghostsozials-web.env</code> (Webseiten-Seite) bzw. der GhostSocials-env – nie hier.</p></div>';
     }
@@ -36,7 +36,7 @@ function sv_sozapi_adult_card(?array $viewer): string {
     $rows = sozapi_adult_reports_list($viewer);
     require_once __DIR__ . '/../modules/age18acc.php';
     if (!adult_mod_ok($viewer)) return '';
-    $h = '<div class="panel sv-sozapi-adult sz-m"><div class="panel-title"><span>// 🔞 GhostSocials: gemeldete 18+-Beiträge</span></div>';
+    $h = '<div class="panel sv-sozapi-adult sz-m"><div class="panel-title"><span>// 🔞 ' . gn_wolf_img(18) . ' GhostSocials: gemeldete 18+-Beiträge</span></div>';
     if (!$rows) return $h . '<p class="muted">Keine gemeldeten Meldungen.</p></div>';
     $open = array_values(array_filter($rows, fn($r) => empty($r['done'])));
     $closed = array_values(array_filter($rows, fn($r) => !empty($r['done'])));
