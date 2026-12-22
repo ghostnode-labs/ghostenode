@@ -487,15 +487,15 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
     switch ($do) {
         case 'queue':
             $need('manage_messages');
-            $held = []; $rep = [];
+            $held = []; $rep = []; $hidden = 0;
             if (!$r['enc']) {
                 $pid = rm_pid($r);
                 $pend = $db->prepare("SELECT * FROM comm_posts WHERE room_id = ? AND status IN ('pending', 'hidden') ORDER BY id DESC LIMIT 100"); $pend->execute([$pid]); $held = nc_decorate($pend->fetchAll(PDO::FETCH_ASSOC), $who);
                 require_once __DIR__ . '/gcqueer.php'; gq_schema();
                 $rq = $db->prepare("SELECT r.id, r.post_id, r.reason, r.created, r.prio, p.author, p.text FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE p.room_id = ? AND r.status = 'open' ORDER BY r.prio DESC, r.id LIMIT 100"); $rq->execute([$pid]); $rep = $rq->fetchAll(PDO::FETCH_ASSOC);
-            } else $rep = rm_enc_reports_open($r['id']);
+            } else [$rep, $hidden] = rm_enc_reports_open($who, $r['id'], !empty($in['unverified']));
             $san = $db->prepare('SELECT s.vrc_id, s.mute_until, s.banned, s.note, a.display_name AS name FROM comm_srv_sanctions s LEFT JOIN nexus_accounts a ON a.vrc_id = s.vrc_id WHERE s.server_id = ? AND (s.banned = 1 OR s.mute_until > ?)'); $san->execute([$sid, time()]);
-            return ['held' => $held, 'reports' => $rep, 'sanctions' => $san->fetchAll(PDO::FETCH_ASSOC), 'encrypted' => (bool)$r['enc']];
+            return ['held' => $held, 'reports' => $rep, 'sanctions' => $san->fetchAll(PDO::FETCH_ASSOC), 'encrypted' => (bool)$r['enc'], 'hidden' => $hidden];
         case 'delete':
             $need('manage_messages');
             if ($r['enc']) { rm_enc_delete($who, $roomId, (int)($in['id'] ?? 0)); return ['ok' => true, 'msg' => 'Gelöscht.']; }
@@ -519,7 +519,7 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             break;
         case 'report_done':
             $need('manage_messages');
-            $db->prepare("UPDATE comm_room_enc_reports SET status = 'done', resolver = ? WHERE id = ? AND room_id = ?")->execute([$me, (int)($in['report'] ?? 0), $r['id']]);
+            rm_enc_report_done($who, $r['id'], (int)($in['report'] ?? 0));
             rm_audit($sid, $me, 'Meldung erledigt', '', '#' . (int)($in['report'] ?? 0));
             break;
         case 'timeout': case 'ban': case 'unban': case 'kick':
@@ -848,26 +848,25 @@ function rm_enc_delete(array $who, int $roomId, int $id): array {
 function rm_report_payload(int $roomId, string $mid, int $ts, string $text): string { return RM_REPORT_CTX . "\n" . $roomId . "\n" . $mid . "\n" . $ts . "\n" . hash('sha256', $text); }
 /**
  * Nachprüfbare Meldung: Mitglied schickt den entschlüsselten Text + Signatur des Absenders; die Webseite prüft sie gegen den öffentlichen
- * Geräte-Schlüssel. Lässt sie sich nicht prüfen und schickt die App `unverified: 1`, wird sie als „nicht bestätigt“ gespeichert (encreport.php).
+ * Geräte-Schlüssel (ist das Gerät abgemeldet: gegen `ik_sig` aus der App, er_device_key). Lässt sie sich nicht prüfen und schickt die App
+ * `unverified: 1`, wird sie als „nicht bestätigt“ gespeichert (encreport.php). Eine gültige Signatur zählt auch, wenn die meldende Person
+ * inzwischen kein Mitglied mehr ist – sonst ließe sich eine Meldung durch Entfernen verhindern.
  */
 function rm_enc_report(array $who, int $roomId, array $in): array {
-    $r = rm_enc_room($roomId);
-    rm_need($who, $r, 'read');
+    $r = rm_enc_room($roomId); $deny = '';
+    try { rm_need($who, $r, 'read'); } catch (NcError $x) { $deny = $x->getMessage(); }
     $e = rm_enc_row((int)($in['id'] ?? 0));
-    if (!$e || $e['room_id'] !== $r['id']) throw new NcError('Nachricht nicht gefunden.');
+    if (!$e || $e['room_id'] !== $r['id']) throw new NcError($deny !== '' ? $deny : 'Nachricht nicht gefunden.');
     $vrc = strtolower((string)$who['vrc_id']);
+    $text = (string)($in['text'] ?? ''); $ts = (int)($in['ts'] ?? 0);
+    $allow = !empty($in['unverified']);
+    $ok = strlen($text) <= RM_ENC_MAX && er_sig_ok(er_device_key((string)$e['device'], (string)$e['author'], (string)($in['ik_sig'] ?? '')), (string)($in['rsig'] ?? ''), rm_report_payload($r['id'], $e['mid'], $ts, $text));   // über den ganzen Text
+    if (!$ok && $deny !== '') throw new NcError($deny);
     if ($e['author'] === $vrc) throw new NcError('Eigene Nachrichten kannst du nicht melden.');
-    $text = mb_substr((string)($in['text'] ?? ''), 0, 4000); $ts = (int)($in['ts'] ?? 0); $sig = (string)($in['rsig'] ?? '');
     $reason = nc_cut((string)($in['reason'] ?? ''), 300);
     if ($reason === '') throw new NcError('Bitte kurz den Grund angeben.');
-    $allow = !empty($in['unverified']);
-    $intime = abs($ts - $e['created'] * 1000) <= 86400000;
-    if (!$intime && !$allow) throw new NcError('Zeitstempel passt nicht zur Nachricht.');
-    $d = rm_db()->prepare('SELECT ik_sig FROM chat_devices WHERE device_id = ? AND vrc_id = ?'); $d->execute([$e['device'], $e['author']]);
-    $pub = base64_decode((string)$d->fetchColumn(), true); $d->closeCursor(); $raw = base64_decode($sig, true);
-    $ok = $intime && $pub !== false && strlen($pub) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES && $raw !== false && strlen($raw) === SODIUM_CRYPTO_SIGN_BYTES
-        && sodium_crypto_sign_verify_detached($raw, rm_report_payload($r['id'], $e['mid'], $ts, $text), $pub);
-    if (!$ok && !$allow) throw new NcError('Signatur ungültig – die Meldung lässt sich nicht nachprüfen.');
+    if (!$ok && !$allow) throw new NcError(abs($ts - $e['created'] * 1000) > 86400000 ? 'Zeitstempel passt nicht zur Nachricht.' : 'Signatur ungültig – die Meldung lässt sich nicht nachprüfen.');
+    if (!$ok) $text = mb_substr($text, 0, 4000);
     // nicht Prüfbares nur zu Nachrichten, die die meldende Person lesen konnte (ab Beitritt)
     if (!$ok && $e['created'] < rm_base($who, $r['server'])['joined']) throw new NcError('Nachricht nicht gefunden.');
     $ids = er_ids($vrc);
@@ -885,25 +884,40 @@ function rm_enc_report(array $who, int $roomId, array $in): array {
         // Auto-Moderation nur für bestätigten Text – aus nicht bestätigtem folgt nichts automatisch
         $verdict = '';
         if ($ok) { $v = rm_automod($who, $r, $text, false); $verdict = ($v['action'] ?? 'none') . (!empty($v['reasons']) ? ':' . implode(',', $v['reasons']) : ''); }
-        if ($upgrade) er_db()->prepare("UPDATE comm_room_enc_reports SET reason = ?, plaintext = ?, verdict = ?, created = ?, status = 'open', resolver = '', unverified = 0 WHERE id = ?")->execute([$reason, $text, $verdict, time(), $upgrade]);
+        if ($upgrade) er_db()->prepare("UPDATE comm_room_enc_reports SET reason = ?, plaintext = ?, verdict = ?, created = ?, status = 'open', resolver = '', resolved = 0, unverified = 0 WHERE id = ?")->execute([$reason, $text, $verdict, time(), $upgrade]);
         else er_db()->prepare("INSERT INTO comm_room_enc_reports (room_id, enc_id, reporter, author, reason, plaintext, verdict, created, status, resolver, unverified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)")
             ->execute([$r['id'], $e['id'], $vrc, $e['author'], $reason, $text, $verdict, time(), $ok ? 0 : 1]);
     } finally { er_unlock($lk); }
-    return $ok ? ['ok' => true, 'verified' => true, 'unverified' => false, 'msg' => 'Gemeldet – die Signatur des Absenders ist bestätigt. Das Team sieht es sich an.']
-        : ['ok' => true, 'verified' => false, 'unverified' => true, 'msg' => ER_MSG_UNVERIFIED];
+    er_cleanup();
+    $staff = rm_can(rm_perms(['vrc_id' => $e['author'], '_mod' => false], $r), 'manage_messages') ? ' ' . ER_MSG_STAFF : '';
+    return $ok ? ['ok' => true, 'verified' => true, 'unverified' => false, 'msg' => 'Gemeldet – die Signatur des Absenders ist bestätigt. Das Team sieht es sich an.' . $staff]
+        : ['ok' => true, 'verified' => false, 'unverified' => true, 'msg' => ER_MSG_UNVERIFIED . $staff];
 }
 /**
- * offene Meldungen eines 🔒-Kanals für das Raum-Team: bestätigte zuerst. Bei nicht bestätigten steht der Hinweis auch im Text selbst,
- * damit ihn jede App-Fassung zeigt.
+ * offene Meldungen eines 🔒-Kanals für das Raum-Team: bestätigte zuerst, nie Meldungen über die eigene Person. Nicht bestätigte bekommen nur
+ * Apps, die das Kennzeichen anzeigen ($marks, Anfrage mit `unverified: 1`) – ältere Fassungen setzen an jede Meldung „✔ Signatur bestätigt“.
+ * Der Hinweis steht zusätzlich im Text selbst. → [Zeilen, Zahl der weggelassenen]
  */
-function rm_enc_reports_open(int $roomId): array {
-    $st = er_db()->prepare("SELECT id, enc_id, author, reason, plaintext, verdict, created, unverified FROM comm_room_enc_reports WHERE room_id = ? AND status = 'open' ORDER BY unverified, id LIMIT 100"); $st->execute([$roomId]);
-    return array_map(function ($x) {
+function rm_enc_reports_open(array $who, int $roomId, bool $marks): array {
+    er_cleanup();
+    $self = er_self_ids($who);
+    $st = er_db()->prepare("SELECT id, enc_id, author, reason, plaintext, verdict, created, unverified FROM comm_room_enc_reports WHERE room_id = ? AND status = 'open'" . ($self ? ' AND LOWER(author) NOT IN (' . er_in($self) . ')' : '') . ' ORDER BY unverified, id LIMIT 100'); $st->execute(array_merge([$roomId], $self));
+    $out = []; $hidden = 0;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) {
         $un = (int)$x['unverified'] === 1;
+        if ($un && !$marks) { $hidden++; continue; }
         $x['unverified'] = $un; $x['verified'] = !$un; $x['notice'] = $un ? ER_NOTICE : '';
         if ($un) $x['plaintext'] = ER_NOTICE . "\n\n" . $x['plaintext'];
-        return $x;
-    }, $st->fetchAll(PDO::FETCH_ASSOC));
+        $out[] = $x;
+    }
+    return [$out, $hidden];
+}
+/** Raum-Meldung erledigen – die über sich selbst ist „nicht gefunden“ */
+function rm_enc_report_done(array $who, int $roomId, int $id): void {
+    $st = er_db()->prepare('SELECT author FROM comm_room_enc_reports WHERE id = ? AND room_id = ?'); $st->execute([$id, $roomId]);
+    $a = $st->fetchColumn(); $st->closeCursor();
+    if ($a === false || in_array(strtolower((string)$a), er_self_ids($who), true)) throw new NcError('Meldung nicht gefunden.');
+    er_db()->prepare("UPDATE comm_room_enc_reports SET status = 'done', resolver = ?, resolved = ? WHERE id = ? AND status = 'open'")->execute([strtolower((string)$who['vrc_id']), time(), $id]);
 }
 
 // ---------- Community-Raum gelöscht ----------
@@ -931,7 +945,7 @@ function rm_export_vrc(string $vrc): array {
     $enc = array_map(fn($m) => ['id' => (int)$m['id'], 'channel' => $names[(int)$m['room_id']] ?? '#' . $m['room_id'], 'device' => $m['device'], 'bytes' => (int)$m['size'], 'created' => date('c', (int)$m['created'])], $en->fetchAll(PDO::FETCH_ASSOC));
     $sn = $db->prepare('SELECT server_id, mute_until, banned, note, at FROM comm_srv_sanctions WHERE vrc_id = ?'); $sn->execute([$vrc]);
     $ro = $db->prepare('SELECT r.server_id, r.name FROM comm_role_members m JOIN comm_roles r ON r.id = m.role_id WHERE m.vrc_id = ?'); $ro->execute([$vrc]);
-    return ['messages' => $msgs, 'encrypted_messages' => $enc, 'roles' => $ro->fetchAll(PDO::FETCH_ASSOC), 'sanctions' => $sn->fetchAll(PDO::FETCH_ASSOC),
+    return ['messages' => $msgs, 'encrypted_messages' => $enc, 'encrypted_reports' => er_export('comm_room_enc_reports', $vrc), 'roles' => $ro->fetchAll(PDO::FETCH_ASSOC), 'sanctions' => $sn->fetchAll(PDO::FETCH_ASSOC),
         'note' => '🌐-Kanäle sind Community-Chat (nicht Ende-zu-Ende-verschlüsselt). Von 🔒-Kanälen speichert die Webseite nur Chiffretext und Metadaten – den Inhalt kennt nur deine App.'];
 }
 function rm_count_vrc(string $vrc): int {
