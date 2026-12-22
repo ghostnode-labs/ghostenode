@@ -78,7 +78,7 @@ async function start() {
                 if (q.headers['x-csrf-token'] !== 'tok-test') return out(403, { error: 'Anfrage abgelehnt.', code: 'csrf' });
                 const b = raw ? JSON.parse(raw) : {};
                 if (x.stateFail && a === 'state') throw x.stateFail;
-                if (a === 'state') return out(200, { me: uid, preview: false, panic: false, devices: Object.entries(box.devs).filter(([, d]) => d.uid === uid).map(([device, d]) => ({ device, kind: d.kind === undefined ? 'web' : d.kind, mine: true, created: d.created, last_seen: d.created, shared: false })) });
+                if (a === 'state') return out(200, { me: uid, name: x.name || '', preview: false, panic: !!x.panic, devices: Object.entries(box.devs).filter(([, d]) => d.uid === uid).map(([device, d]) => ({ device, kind: d.kind === undefined ? 'web' : d.kind, mine: true, created: d.created, last_seen: d.created, shared: false })) });
                 if (a === 'logout') return out(200, { ok: true });
                 if (/^backup_/.test(a)) return out(200, bk(uid, a, b));
                 // Sammelabfrage (Webseite ab der nächsten Ausbaustufe): many = true → vorhanden, sonst unbekannt wie beim heutigen Server

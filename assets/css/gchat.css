@@ -67,6 +67,8 @@ details summary { cursor: pointer; min-height: 30px; font-weight: 600; }
 .gc-content { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .gc-view { flex: 1; min-height: 0; overflow: auto; }
 .gc-view-inner { height: 100%; }
+.gc-quietnote { padding: 6px 16px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); } .gc-quietnote p { margin: 0; }
+.gc-account { overflow-wrap: anywhere; }
 .gc-offline { padding: 6px 16px; background: var(--danger-bg); color: var(--text); border-bottom: 1px solid var(--line); } .gc-offline p { margin: 0 0 4px; }
 .gc-skip { position: absolute; left: -999px; top: 0; z-index: 20; padding: 10px 14px; background: var(--accent); color: var(--on-accent); }
 .gc-skip:focus { left: 8px; top: 8px; }

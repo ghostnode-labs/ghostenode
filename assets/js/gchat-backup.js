@@ -499,13 +499,13 @@
                 if (o.signal && o.signal.aborted) throw fail('aborted');
                 if (o.progress) o.progress(i / people.length, 'devices');
                 const part = people.slice(i, i + MANY_MAX);
-                for (let left = 5; ; left--) {
+                for (let left = 1; ; left--) {   // bei 429 genau einmal warten, danach aufgeben (die Person versucht es später) – keine Schleife
                     try {
                         const r = await call('devices_many', { uids: part });
                         if (r && isObj(r.items)) for (const id of part) if (own(r.items, id) && Array.isArray(r.items[id])) out[id] = devMap(r.items[id]);
                         break;
                     } catch (e) {
-                        if (e.code === 'rate' && left) { await new Promise(r => setTimeout(r, 15000)); continue; }
+                        if (e.code === 'rate' && left) { await new Promise(r => setTimeout(r, e0.waitMs === undefined ? 30000 : e0.waitMs)); continue; }
                         if (e.retry || (e.status !== 400 && e.status !== 404)) throw e;
                         return;   // gibt es dort (noch) nicht
                     }

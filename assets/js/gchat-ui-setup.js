@@ -183,6 +183,9 @@
         return { el, running: () => !!pair, cancel, focus() { el.scrollIntoView({ block: 'nearest' }); (o.code ? go : input).focus(); } };
     }
 
+    /** „Für welches Konto?“ – vor dem Einrichten und Koppeln deutlich sichtbar */
+    const accountLine = (name, me) => h('p', { class: 'gc-account' }, T('Du richtest den Chat für dieses Konto ein:'), ' ', h('strong', {}, h('bdi', {}, name || me)), name ? [' ', h('span', { class: 'gc-id' }, me)] : null);
+
     /**
      * Einrichten. o: { store, chat, bk, host, net, gone: ''|…, shared, backups, done(), wipe(), me, code?, panel(kopplung), paired(ergebnis) }
      */
@@ -224,7 +227,7 @@
         }, { class: 'primary' });
 
         const panel = canPair() ? pairPanel({ store: o.store, chat: o.chat, net: o.net, bk: o.bk, me: o.me, code: o.code, shared: () => shared, onDone: o.paired }) : null;
-        const pairBox = panel ? card('xl', T('Mit der App koppeln'), panel.el) : null;
+        const pairBox = panel ? card('xl', T('Mit der App koppeln'), accountLine(o.account, o.me), panel.el) : null;
         o.panel(panel);
 
         renderBackup();
@@ -232,6 +235,7 @@
             h('div', { class: 'gc-actions' }, button(T('Alles auf diesem Gerät löschen'), o.wipe, { class: 'danger' }))))) : null;
         host.append(h('div', { class: 'gc-page' },
             h('div', { class: 'gc-hero' }, logo(56), h('h1', { tabindex: '-1', 'data-focus': '' }, T('Verschlüsselten Chat einrichten'))),
+            accountLine(o.account, o.me),
             h('div', { class: 'gc-grid' },
                 goneText,
                 o.shared && o.gone ? card('xl', null, h('p', {}, T('Dieses Gerät war als geteilt markiert. Lösche am besten alles, wenn du fertig bist.')), button(T('Alles auf diesem Gerät löschen'), o.wipe, { class: 'danger' })) : null,
@@ -260,5 +264,5 @@
         if (f) f.focus();
     }
 
-    root.GChatUISetup = { browserProblem, canPair, pairPanel, setupScreen, lockScreen, restoreList, secretChooser, progressBar, browserName };
+    root.GChatUISetup = { browserProblem, accountLine, canPair, pairPanel, setupScreen, lockScreen, restoreList, secretChooser, progressBar, browserName };
 }(window));

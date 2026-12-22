@@ -452,7 +452,7 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
             await s.ctx.close();
         });
 
-        await t('Tätigkeit: „X-GN-Active“ nur nach echter Eingabe, nie beim Abfragen; 401 im Betrieb lädt neu; App-Gerät braucht frische Anmeldung', async () => {
+        await t('Tätigkeit: „X-GN-Active“ nur nach echter Eingabe, nie beim Abfragen; 401 im Betrieb zeigt einen Hinweis, nie von selbst neu laden; App-Gerät braucht frische Anmeldung', async () => {
             const me = F.U('5'), s = await open(me), p = s.page;
             await p.locator('input[type=checkbox]').nth(1).uncheck();
             await btn(p, 'Chat einrichten').click();
@@ -482,12 +482,36 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
             let loads = 0;
             p.on('load', () => { loads++; });
             srv.box.fail = (uid, act) => (uid === me && act === 'fetch' ? Object.assign(new Error('Bitte anmelden.'), { status: 401, code: 'locked', retry: true }) : null);
-            await p.waitForEvent('load', { timeout: 30000 });
+            await p.getByRole('heading', { name: 'Bitte neu anmelden' }).waitFor({ timeout: 30000 });
+            await p.waitForTimeout(1500);   // ein schon laufender Abruf darf zu Ende gehen
+            const calls = srv.log.length;
+            await p.waitForTimeout(8000);
+            assert.strictEqual(loads, 0, 'nie von selbst neu laden');
+            assert.deepStrictEqual(srv.log.slice(calls).filter(x => x.uid === me).map(x => x.a), [], 'kein weiteres Abfragen');
             srv.box.fail = null;
+            await btn(p, 'Neu anmelden').click();
+            await p.waitForURL(/gchat\.php\?weiter=1$/);
             await inApp(p);
-            assert.ok(loads >= 1);
+            assert.strictEqual(loads, 1);
             app.close();
             await s.ctx.close();
+        });
+
+        await t('Kontoname vor dem Einrichten, ruhiger Hinweis bei Not-Aus, Code verlässt die Adresse auch ohne Kopplung', async () => {
+            srv.name = 'Anni\u202E Test'; srv.panic = true;
+            const ctx = await browser.newContext({ locale: 'de-DE' });
+            await ctx.route('**/assets/js/gchat-pair.js*', r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+            const s = await open(F.U('4'), { ctx, hash: '#k=ABCDEFGHJKMNPQRSTVWX' }), p = s.page;
+            await p.getByRole('heading', { name: 'Verschlüsselten Chat einrichten' }).waitFor();
+            assert.strictEqual(await p.evaluate(() => location.hash), '');
+            assert.strictEqual(await p.locator('.gc-account strong').first().textContent(), 'Anni Test');
+            await p.locator('input[type=checkbox]').nth(1).uncheck();
+            await btn(p, 'Chat einrichten').click();
+            await inApp(p);
+            await p.getByText('Not-Aus: Bilder, Sprachnachrichten und Alben sind gerade gesperrt.').waitFor();
+            await noCsp(p);
+            srv.name = ''; srv.panic = false;
+            await ctx.close();
         });
 
         await t('Sprache Englisch: Oberfläche übersetzt, Fremdtext bleibt', async () => {

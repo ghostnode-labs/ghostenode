@@ -15,6 +15,8 @@
     const extra = [];
     // Kopplungs-Code aus „#k=…“: so früh wie möglich lesen und aus der Adresse nehmen
     let pairCode = root.GChatPair ? root.GChatPair.takeCode(root.location, root.history) : '';
+    // ohne Kopplung bleibt auch kein Code stehen
+    if (/^#k=/.test(root.location.hash)) root.history.replaceState(null, '', root.location.pathname + root.location.search);
     const GONE_TEXT = () => root.GChatCore.TEXT;
 
     async function boot() {
@@ -36,6 +38,8 @@
             K.setHost(body);
             body.append(h('div', { class: 'gc-center' }, logo(72), h('h1', { tabindex: '-1', 'data-focus': '' }, title), h('p', {}, text), extraNodes || null));
         };
+        // zurück über den Einlass – nur auf Klick
+        const again = () => root.location.assign('gchat.php?weiter=1');
         const homeLink = () => h('a', { class: 'gc-btn', href: home }, T('Zur Webseite'));
 
         const problem = await S.browserProblem();
@@ -44,8 +48,9 @@
         const csrf = meta('csrf-token');
         const raw = root.GChatCore.httpNet('gchatapi.php', () => csrf);
         let running = false;
-        // Sitzung dieser Adresse abgelaufen → neu laden (dann geht es über die Hauptseite); beim Start zeigt die Seite es nur an (kein Kreisen)
-        const ended = e => { if (running && e && e.status === 401) { running = false; root.location.reload(); } throw e; };
+        // Sitzung dieser Adresse abgelaufen: nie von selbst neu laden oder weiterleiten – Hinweis, der Weg erst auf Klick
+        let expired = () => {};
+        const ended = e => { if (running && e && e.status === 401) { running = false; expired(); } throw e; };
         const net = { call: (a, d, o) => raw.call(a, d, o).catch(ended), bin: (a, d) => raw.bin(a, d).catch(ended) };
         // „X-GN-Active“ nur nach echter Eingabe der Person (gegen die Leerlauf-Sperre), höchstens einmal je Minute, nie durch das Abfragen
         let activeAt = 0;
@@ -58,13 +63,24 @@
         let state;
         try { state = await net.call('state', {}); }
         catch (e) {
-            if (e.status === 401) { note(T('Bitte neu anmelden'), T('Deine Anmeldung ist abgelaufen.'), [button(T('Seite neu laden'), () => root.location.reload(), { class: 'primary' }), homeLink()]); return; }
+            if (e.status === 401) { note(T('Bitte neu anmelden'), T('Deine Anmeldung ist abgelaufen.'), [button(T('Neu anmelden'), again, { class: 'primary' }), homeLink()]); return; }
             note(T('Gerade nicht möglich'), T(e.message), [button(T('Erneut versuchen'), () => root.location.reload(), { class: 'primary' }), homeLink()]);
             return;
         }
 
         const app = { store: null, chat: null, bk: null, timer: null, delay: POLL_VISIBLE, stopped: true, view: 'chats', chats: null, unreadTotal: -1, leaving: false, dead: false };
-        const ctx = { net, me: state.me, home, prefs: { receipts: true, names: {} }, lastBackup: null };
+        // Kontoname: was die Webseite nennt (state.name bzw. meta „gchat-user“), sonst nur die Kennung
+        const ctx = { net, me: state.me, home, prefs: { receipts: true, names: {} }, lastBackup: null, account: K.safeName(state.name || meta('gchat-user')), panic: !!state.panic };
+
+        expired = () => {
+            app.leaving = true;
+            stop();
+            K.closeDialog(null);
+            note(T('Bitte neu anmelden'), T('Deine Anmeldung auf dieser Adresse ist abgelaufen. Deine Schlüssel und dein Verlauf bleiben auf diesem Gerät.'),
+                [button(T('Neu anmelden'), again, { class: 'primary' }), homeLink()]);
+            const f = body.querySelector('h1');
+            if (f) f.focus();
+        };
 
         // ------------------------------------------------------------ Namen
         const fetched = {};
@@ -87,7 +103,8 @@
         // ------------------------------------------------------------ Meldungen
         let toast = null, toastTimer = null;
         ctx.fail = e => {
-            if (!e || e.code === 'locked' && !e.message) return;
+            if (!e || e.code === 'locked' && !e.message || e.status === 401) return;   // 401 zeigt der eigene Hinweis
+            if (e.code === 'panic') e = { message: 'Not-Aus: Bilder, Sprachnachrichten und Alben sind gerade gesperrt. Text geht weiter.' };
             const text = T(e.message || 'Fehler.');
             if (!toast) return;
             clear(toast).append(h('p', {}, text), K.iconButton('schliessen', T('Meldung schließen'), () => { toast.hidden = true; }));
@@ -191,7 +208,7 @@
             toast = h('div', { class: 'gc-toast', role: 'alert', hidden: true });
             body.append(toast);
             S.setupScreen({
-                code: ctx.takePairCode(), panel: setPair, paired: ctx.paired,
+                code: ctx.takePairCode(), panel: setPair, paired: ctx.paired, account: ctx.account,
                 store: app.store, chat: app.chat, bk: app.bk, net, host: inner, me: ctx.me, gone: st.gone, goneText: GONE_TEXT()[st.gone], shared: st.shared, backups,
                 wipe: () => wipeAll(), reload: async () => showSetup(await app.chat.status()),
                 done: async msg => { await enter(); if (msg) ctx.fail({ message: msg }); },
@@ -224,7 +241,8 @@
             main = h('div', { class: 'gc-view' });
             offline = h('div', { class: 'gc-offline', role: 'status', hidden: true });
             toast = h('div', { class: 'gc-toast', role: 'alert', hidden: true });
-            content = h('div', { class: 'gc-content' }, offline, main, toast);
+            const panic = ctx.panic ? h('div', { class: 'gc-quietnote', role: 'status' }, h('p', {}, T('Not-Aus: Bilder, Sprachnachrichten und Alben sind gerade gesperrt. Text geht weiter.'))) : null;
+            content = h('div', { class: 'gc-content' }, offline, panic, main, toast);
             const items = views().map(v => {
                 const badge = v.id === 'chats' ? (badgeEl = h('span', { class: 'gc-badge', hidden: true })) : null;
                 return h('button', { type: 'button', class: 'gc-nav-item', 'data-view': v.id, onclick: () => go(v.id) }, icon(v.icon), h('span', {}, v.label), badge);
