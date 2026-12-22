@@ -45,8 +45,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try { $m = az18_set($me, (string)($_POST['az18_min'] ?? ''), !empty($_POST['az18_ok'])); }
             catch (InvalidArgumentException $e) { throw new NxError($e->getMessage()); }
             $msg = $m === 0 ? '⏱ 18+-Auszeit ist aus – du bist selbst verantwortlich, wer an deinen PC geht.' : '⏱ 18+-Auszeit: Sperre nach ' . $m . ' Minuten ohne Aktivität.';
+        } elseif ($act === 'g18f_revoke') {   // eigene Freigaben zurücknehmen – geht immer (kein 18+-Tor)
+            require_once __DIR__ . '/inc/modules/gwfeed.php';
+            gwf_share_revoke_all($me);
+            $msg = 'Freigabe zurückgenommen – wirkt ab dem nächsten Abruf.';
         } elseif ($act === 'export') {
-            $bin = a94_seal(a94_collect($uid, $vid), (string)($_POST['pass'] ?? ''));
+            $data = a94_collect($uid, $vid);
+            require_once __DIR__ . '/inc/modules/gwfeed.php';
+            if (($x = gwf_export($me)) !== null) { $data['data']['gwf'] = $x; $data['areas'][] = 'gwf'; }
+            $bin = a94_seal($data, (string)($_POST['pass'] ?? ''));
             d18_log('Daten exportiert', $me);
             header('Content-Type: application/octet-stream');
             header('Content-Disposition: attachment; filename="ghostnode-18plus-' . date('Y-m-d') . '.gn18"');
@@ -120,6 +127,13 @@ body.a94{padding:0;display:block}
         foreach ($counts as $k => $c) echo '<li>' . e($lbl[$k] ?? $k) . ': ' . (int)$c . '</li>'; ?></ul>
     <?php else: ?><p class="a94-muted">Keine 18+-Daten gespeichert.</p><?php endif; ?>
 </section>
+<?php require_once __DIR__ . '/inc/modules/ghost18feed.php'; if (g18f_has_share($me)): ?>
+<section class="a94-card sz-m">
+    <h2>Meine Freigaben</h2>
+    <p class="a94-muted">Deine Freigaben zum Zeigen deiner Beiträge bleiben bestehen, bis du sie zurücknimmst.</p>
+    <form method="post" class="a94-row"><?php echo csrf_field(); ?><input type="hidden" name="action" value="g18f_revoke"><button class="btn">Auch meine Freigaben zurücknehmen</button></form>
+</section>
+<?php endif; ?>
 <section class="a94-card sz-m">
     <h2>📦 Exportieren (verschlüsselt)</h2>
     <p class="a94-muted">Alle oben gezählten Daten als Datei, verschlüsselt mit einem Passwort, das du hier wählst (mind. 10 Zeichen, wird nicht gespeichert). Gleiches Format wie der Export in VRC Nexus.</p>

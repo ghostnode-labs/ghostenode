@@ -206,6 +206,8 @@ function strip_optin_set(array $u, bool $on): bool {
     $why = strip_off_reason() ?: dr_issue_reason($u) ?: strip_viewer_2fa_reason($u);
     if ($why !== '') throw new StripError(strip_reason_text($why), 403);
     if (strip_optin_on($uid)) return false;
+    require_once __DIR__ . '/gwfeed.php';
+    if (gwf_share_locked($uid)) throw new StripError(GWF_LOCKED_TEXT, 403);
     $full = user_load($uid);
     if (!$full || (string)($full['username'] ?? '') === '') throw new StripError(strip_reason_text('konto'), 403);
     $db->prepare('DELETE FROM strip_optin WHERE user_id = ?')->execute([$uid]);   // alte, nicht mehr passende Zeile (z. B. umbenannt)
@@ -290,11 +292,13 @@ function strip_visible_posts(?int $now = null): array {
     $ix = strip_index($now);
     if (!$ix['posts']) return [];
     $opt = strip_optin_users();
+    require_once __DIR__ . '/gwfeed.php';
+    $gone = gwf_moderated_refs('strip');   // von der Moderation ausgeblendet – gilt für alle Wege
     $ok = [];
     $out = [];
     foreach ($ix['posts'] as $p) {
         $uid = (int)$p['sub'];
-        if (!isset($opt[$uid])) continue;
+        if (!isset($opt[$uid]) || isset($gone[$p['id']])) continue;
         if (!array_key_exists($uid, $ok)) $ok[$uid] = dr_deny_reason($opt[$uid], true) === '';
         // feste Sperrliste (Minderjährige) für ALLE Wege – Bereich der NSFW-Seite, strip.php, Bild-Proxy, Galerie-Quelle, Bot (Review 2026-12-19)
         if ($ok[$uid] && !strip_text_blocked($p['name'] . "\n" . $p['caption'] . "\n" . implode("\n", array_column($p['media'], 'alt')))) $out[] = $p;
@@ -304,7 +308,7 @@ function strip_visible_posts(?int $now = null): array {
 
 /**
  * DIE Schnittstelle (für beide Verbraucher): Schlüssel + Bereich prüfen, dann freigegebene Beiträge. Fremde Schlüssel/Bereiche → StripError 403.
- * $o: limit (1–50), before (Zeit, nur ältere), id (genau ein Beitrag)
+ * $o: limit (1–50), before (Zeit, nur ältere), id (genau ein Beitrag), viewer (Konto der betrachtenden Person: blockierte Personen fehlen)
  */
 function strip_api(string $consumer, string $scope, string $key, array $o = [], ?int $now = null): array {
     if (!strip_auth($consumer, $scope, $key)) throw new StripError(strip_reason_text('zugang'), 403);
@@ -312,6 +316,7 @@ function strip_api(string $consumer, string $scope, string $key, array $o = [], 
     if ($why !== '') return ['on' => false, 'why' => $why, 'posts' => []];
     $posts = strip_visible_posts($now);
     strip_count($consumer);
+    if (!empty($o['viewer'])) $posts = strip_unblocked($o['viewer'], $posts);
     if (isset($o['id'])) return ['on' => true, 'why' => '', 'posts' => array_values(array_filter($posts, fn($p) => hash_equals($p['id'], (string)$o['id'])))];
     if (isset($o['q']) && trim((string)$o['q']) !== '') {   // Suche (nur Webseite: NSFW-Medien) – Text, #Hashtag, @Konto, -Ausschluss
         $terms = strip_query_parse((string)$o['q']);
@@ -322,6 +327,20 @@ function strip_api(string $consumer, string $scope, string $key, array $o = [], 
     if ($pos !== false) $posts = array_slice($posts, $pos + 1);   // Blättern: genau nach dem letzten gezeigten Beitrag (gleiche Zeit ⇒ nichts doppelt/verloren)
     elseif (!empty($o['before'])) $posts = array_values(array_filter($posts, fn($p) => $p['at'] < (int)$o['before']));   // Beitrag inzwischen weg ⇒ nach Zeit
     return ['on' => true, 'why' => '', 'posts' => array_slice($posts, 0, max(1, min(50, (int)($o['limit'] ?? 12))))];
+}
+
+/** ohne Beiträge von Personen, die die betrachtende Person blockiert hat oder von denen sie blockiert ist (über alle Kennungen beider). Wirft, wenn nicht prüfbar. */
+function strip_unblocked(array $viewer, array $posts): array {
+    if (!$posts || empty($viewer['id'])) return $posts;
+    require_once __DIR__ . '/ghostid.php'; require_once __DIR__ . '/nexuscomm.php';
+    return nc_person_cached(function () use ($viewer, $posts): array {
+        $bl = [];
+        foreach (nc_person_ids(gid_cid((int)$viewer['id'])) as $id) $bl += gid_block_set($id);
+        if (!$bl) return $posts;
+        $out = [];
+        foreach (array_unique(array_column($posts, 'sub')) as $sub) $out[$sub] = !array_intersect_key(array_flip(array_map('strtolower', nc_person_ids(gid_cid((int)$sub)))), $bl);
+        return array_values(array_filter($posts, fn($p) => $out[$p['sub']]));
+    });
 }
 
 /** Suchbegriffe zerlegen: „@konto“, „#hashtag“, sonst Text; „-“ davor = ausschließen. Höchstens 12, je 1–64 Zeichen. → [[art, wert, aus], …] */
@@ -381,6 +400,8 @@ function strip_viewer_reason(?array $u): string {
         if (!empty($u['preview'])) return 'vorschau';
         require_once __DIR__ . '/medien.php';
         if (medien_gate($u)['mode'] !== 'nsfw') return 'nsfw';
+        require_once __DIR__ . '/gwfeed.php'; require_once __DIR__ . '/ghostid.php';
+        foreach (gwf_author_ids((int)$u['id']) as $id) if (nx_private_on($id)) return 'nsfw';   // Ein-Klick-Privat auch an einer nur über die App verbundenen VRChat-ID (v18_allowed kennt nur die der Webseite)
         return dr_issue_reason($u) ?: strip_viewer_2fa_reason($u);
     } catch (Throwable $e) {
         error_log('strip: Prüfung fehlgeschlagen – ' . $e->getMessage());
@@ -498,8 +519,9 @@ function strip_bot_endpoint(): void {
 
 // ---------------------------------------------------------------- Ansicht (NSFW-Seite + strip.php)
 
-/** Beiträge für die Webseite (Verbraucher „web“ mit eigenem Schlüssel) – leer bei jedem Fehler */
-function strip_web_posts(array $o = []): array {
+/** Beiträge für die Webseite (Verbraucher „web“ mit eigenem Schlüssel) – leer bei jedem Fehler. $viewer: wer schaut (Blockierungen gelten) */
+function strip_web_posts(array $o = [], ?array $viewer = null): array {
+    if ($viewer) $o['viewer'] = $viewer;
     try {
         $c = strip_conf();
         if (!$c) return [];
@@ -532,17 +554,35 @@ function strip_card_html(array $p, bool $full = false): string {
 /** Freigabe-Formular (an/aus) – Text der Einwilligung steht wörtlich dabei */
 function strip_optin_form_html(int $uid, string $back = 'medien'): string {
     $on = strip_optin_on($uid);
+    if (!$on && strip_optin_locked($uid)) return '<p class="gs-optin gs-optin-locked muted" style="margin:.6rem 0">Neu freigeben kannst du gerade nicht – nur die 18+-Moderation kann es wieder erlauben.</p>';
+    $also = !$on && setting('gwf_on', '0') === '1';   // vor dem Erteilen sagen, wo die Freigabe noch gilt
     return '<form method="post" action="strip.php" class="gs-optin" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:.6rem 0">' . csrf_field()
         . '<input type="hidden" name="act" value="' . ($on ? STRIP_OPTOUT_ACT : 'optin') . '"><input type="hidden" name="back" value="' . ($back === 'strip' ? 'strip' : 'medien') . '">'
         . '<span><b>' . ($on ? '✅ Freigabe an' : 'Freigabe aus (Standard)') . '</b> – „' . htmlspecialchars(STRIP_OPTIN_TEXT, ENT_QUOTES, 'UTF-8') . '“ '
-        . '<span class="muted small">Nur deine öffentlichen Darkroom-Beiträge, nie Follower-/private Beiträge oder Nachrichten. Zurücknehmen wirkt beim nächsten Abruf.</span></span>'
-        . '<button type="submit" class="btn btn-sm' . ($on ? '' : ' btn-gold') . '" style="min-height:44px">' . ($on ? 'Freigabe zurücknehmen' : 'Meine Beiträge freigeben') . '</button></form>';
+        . '<span class="muted small">Nur deine öffentlichen Darkroom-Beiträge, nie Follower-/private Beiträge oder Nachrichten. Zurücknehmen wirkt beim nächsten Abruf.'
+        . ($also ? ' Gilt auch für „Beiträge“ im 18+-Bereich – sichtbar nur für verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung.' : '') . '</span></span>' . ($also ? '<input type="hidden" name="hinweis" value="1">' : '')
+        . '<button type="submit" class="btn btn-sm' . ($on ? '' : ' btn-gold') . '" style="min-height:44px">' . ($on ? 'Freigabe zurücknehmen' : 'Meine Beiträge freigeben') . '</button></form>'
+        . ($on ? strip_optin_hint_html($uid, $back) : '');
+}
+
+/** Neu freigeben gesperrt (gwf_share_locked)? Nicht prüfbar = gesperrt – strip_optin_set prüft es selbst noch einmal */
+function strip_optin_locked(int $uid): bool {
+    try { require_once __DIR__ . '/gwfeed.php'; return gwf_share_locked($uid); } catch (Throwable $e) { error_log('strip: Freigabe-Sperre – ' . get_class($e)); return true; }
+}
+
+/** einmaliger Hinweis, wo die bestehende Freigabe noch gilt – nur solange die Ansicht dafür an ist, sonst nichts im HTML; nie werfend */
+function strip_optin_hint_html(int $uid, string $back): string {
+    try {
+        if (setting('gwf_on', '0') !== '1') return '';
+        require_once __DIR__ . '/ghost18feed.php';
+        return g18f_strip_manage_hint($uid, $back);
+    } catch (Throwable $e) { error_log('strip: Hinweis – ' . get_class($e)); return ''; }
 }
 
 /** Abschnitt „🔞 GhostStrip“ auf der NSFW-Seite – '' (nichts im HTML), wenn das Tor nicht erfüllt ist */
 function medien_strip_html(?array $u): string {
     if (strip_viewer_reason($u) !== '') return '';
-    $posts = strip_web_posts(['limit' => 12]);
+    $posts = strip_web_posts(['limit' => 12], $u);
     $grid = '';
     foreach ($posts as $p) $grid .= strip_card_html($p);
     return '<div class="nl-grid" style="margin-top:18px"><section class="panel sz-xl gs-strip" aria-label="GhostStrip"><div class="panel-title"><span>// 🔞 GhostStrip</span></div>'
@@ -596,18 +636,81 @@ function strip_block_words(string $s): array {
 
 /**
  * true = Text enthält einen gesperrten Begriff: feste Sperrliste (NSFW_FORCED_BLACKLIST) und $own (eigene Sperrliste der Galerie) als ganzes Wort
- * bzw. Wortfolge („female_child“ = „female child“/„#female_child“), eindeutige Begriffe (STRIP_BLOCK_INFIX) auch als Wortteil. Im Zweifel sperren.
+ * bzw. Wortfolge („female_child“ = „female child“/„#female_child“), eindeutige Begriffe (STRIP_BLOCK_INFIX) auch als Wortteil, die feste Liste dazu in
+ * Schreibvarianten (strip_variant_blocked). Im Zweifel sperren.
  */
 function strip_text_blocked(string $s, array $own = []): bool {
     require_once __DIR__ . '/nsfw.php';
+    if (!mb_check_encoding($s, 'UTF-8')) return true;   // nicht prüfbar → gesperrt
     $w = strip_block_words($s);
-    if (!$w) return false;
+    if (!$w) return strip_variant_blocked($s);   // z. B. nur Flaggen-Buchstaben
     $joined = '_' . implode('_', $w) . '_';
     foreach (array_merge(NSFW_FORCED_BLACKLIST, $own) as $b) {
         $bw = strip_block_words((string)$b);
         if ($bw && str_contains($joined, '_' . implode('_', $bw) . '_')) return true;
     }
     foreach ($w as $x) foreach (STRIP_BLOCK_INFIX as $b) if (str_contains($x, $b)) return true;
+    return strip_variant_blocked($s);
+}
+
+/** gleich aussehende Buchstaben anderer Schriften (nur in Wörtern, die sie mit lateinischen mischen), Kapitälchen */
+const STRIP_BLOCK_LOOKALIKE = ['а' => 'a', 'в' => 'b', 'с' => 'c', 'ԁ' => 'd', 'е' => 'e', 'ё' => 'e', 'һ' => 'h', 'н' => 'h', 'і' => 'i', 'ј' => 'j', 'к' => 'k', 'ӏ' => 'l', 'м' => 'm',
+    'о' => 'o', 'р' => 'p', 'ѕ' => 's', 'т' => 't', 'υ' => 'u', 'ц' => 'u', 'у' => 'y', 'х' => 'x', 'α' => 'a', 'β' => 'b', 'ϲ' => 'c', 'ε' => 'e', 'η' => 'n', 'ι' => 'i', 'κ' => 'k', 'ν' => 'v',
+    'ο' => 'o', 'ρ' => 'p', 'σ' => 'o', 'τ' => 't', 'χ' => 'x', 'γ' => 'y'];
+const STRIP_BLOCK_SMALLCAPS = ['ᴀ' => 'a', 'ʙ' => 'b', 'ᴄ' => 'c', 'ᴅ' => 'd', 'ᴇ' => 'e', 'ɢ' => 'g', 'ʜ' => 'h', 'ɪ' => 'i', 'ı' => 'i', 'ᴊ' => 'j', 'ᴋ' => 'k', 'ʟ' => 'l', 'ᴍ' => 'm', 'ɴ' => 'n', 'ᴏ' => 'o',
+    'ᴘ' => 'p', 'ʀ' => 'r', 'ꜱ' => 's', 'ᴛ' => 't', 'ᴜ' => 'u', 'ʏ' => 'y', 'ł' => 'l', 'ø' => 'o', 'đ' => 'd'];
+
+/**
+ * Schreibvarianten der festen Sperrliste (nur zusätzlich, macht nie etwas wieder erlaubt): unsichtbare Zeichen und Akzente im Wort, gleich aussehende
+ * Buchstaben anderer Schriften, Ziffern/Zeichen statt Buchstaben, gedehnte Buchstaben, einzeln geschriebene Buchstaben („x y z“), Satzzeichen im Wort,
+ * Mehrzahl, dazu die japanischen Begriffe der Pixiv-Liste. Nicht erkennbar: Umschreibungen und mitten im Wort gesetzte Leerzeichen.
+ */
+function strip_variant_blocked(string $s): bool {
+    static $one = null, $long = null, $ja = null, $infix = null;
+    if ($one === null) {
+        require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA
+        $one = $long = [];
+        foreach (NSFW_FORCED_BLACKLIST as $b) { $bw = strip_block_words($b); if (count($bw) === 1) $one[$bw[0]] = strlen($bw[0]) > 2; }
+        foreach ($one as $b => $l) if ($l) $long[] = preg_quote((string)$b, '/');
+        $long = '/' . implode('|', $long) . '/';
+        $infix = '/' . implode('|', array_map(fn($b) => preg_quote($b, '/'), STRIP_BLOCK_INFIX)) . '/';
+        $ja = '/' . implode('|', array_filter(NSFW_PIXIV_BLOCK_JA, fn($b) => !preg_match('/^[a-z]+$/', $b))) . '/u';
+    }
+    $clean = fn(string $x): string => (string)preg_replace('/[\p{Cf}\x{00}-\x{08}\x{0b}\x{0c}\x{0e}-\x{1f}\x{7f}\x{034f}\x{115f}\x{1160}\x{17b4}\x{17b5}\x{180b}-\x{180e}\x{3164}\x{fe00}-\x{fe0f}\x{ffa0}]+/u', '', $x);
+    $kc = class_exists('Normalizer') ? (string)Normalizer::normalize($clean($s), Normalizer::FORM_KC) : $clean($s);
+    if (preg_match($ja, $kc)) return true;
+    $t = class_exists('Normalizer') ? (string)Normalizer::normalize($kc, Normalizer::FORM_KD) : $kc;
+    $t = mb_strtolower((string)preg_replace('/\p{M}+/u', '', $t));
+    if (preg_match('/[^\x00-\x7f]/', $t)) {
+        $t = (string)preg_replace_callback('/[\x{1f1e6}-\x{1f1ff}]/u', fn($m) => chr(mb_ord($m[0]) - 0x1f1e6 + 97), $t);   // Flaggen-Buchstaben
+        $t = strtr($t, STRIP_BLOCK_SMALLCAPS);
+        $t = (string)preg_replace_callback('/[\p{L}\p{N}]+/u', fn($m) => preg_match('/[a-z]/', $m[0]) ? strtr($m[0], STRIP_BLOCK_LOOKALIKE) : $m[0], $t);
+    }
+    $t = (string)preg_replace(['/@(?=[\p{L}\p{N}])/u', '/\$(?=\p{L})/u', '/(?<=\p{L})[!|](?=\p{L})/u'], ['a', 's', 'i'], $t) . "\n" . $t;
+    // $x als ganzes Wort (auch Mehrzahl; nicht bei „minor“: „no minors“ ist der übliche Hinweis)
+    $word = function (string $x) use ($one): bool {
+        if (isset($one[$x])) return true;
+        $st = str_ends_with($x, 'ies') ? substr($x, 0, -3) . 'y' : (str_ends_with($x, 's') ? substr($x, 0, -1) : '');
+        return $st !== 'minor' && !empty($one[$st]);
+    };
+    $forms = function (string $x): array {
+        $o = [$x];
+        if (preg_match('/(\p{L})\1{2}/u', $x)) { $o[] = (string)preg_replace('/(\p{L})\1{2,}/u', '$1', $x); $o[] = (string)preg_replace('/(\p{L})\1{2,}/u', '$1$1', $x); }
+        if (preg_match('/[013457]/', $x) && preg_match('/\p{L}/u', $x)) foreach ($o as $y) { $l = strtr($y, '03457', 'oeast'); $o[] = strtr($l, '1', 'l'); $o[] = strtr($l, '1', 'i'); }
+        return $o;
+    };
+    $run = '';
+    foreach (array_merge(preg_split('/[^\p{L}\p{N}]+/u', $t) ?: [], ['']) as $x) {
+        if (mb_strlen($x) === 1) { $run .= $x; continue; }
+        if (mb_strlen($run) > 2) foreach ($forms($run) as $y) if (preg_match($long, $y)) return true;
+        $run = '';
+        if ($x !== '') foreach ($forms($x) as $y) if ($word($y) || preg_match($infix, $y)) return true;
+    }
+    foreach (preg_split('/\s+/u', $t) ?: [] as $x) {   // Satzzeichen im Wort: nur als ganzes Wort („Screenshot-Album“ ist keins)
+        $y = (string)preg_replace('/[^\p{L}\p{N}]+/u', '', $x);
+        if ($y === $x || strlen($y) < 3 || strlen($y) > 24) continue;
+        foreach ($forms($y) as $z) if ($word($z)) return true;
+    }
     return false;
 }
 
@@ -628,7 +731,7 @@ function strip_gallery_search(?array $u, string $q, string $cursor = '', int $li
     $limit = max(1, min(48, $limit));
     $o = ['limit' => $limit + 1, 'q' => $q];
     if (preg_match('/^(\d{1,12})\.([0-9a-f]{24})$/', $cursor, $m)) $o += ['before' => (int)$m[1], 'after' => $m[2]];
-    $posts = strip_web_posts($o);
+    $posts = strip_web_posts($o, $u);
     $more = count($posts) > $limit;
     $posts = array_slice($posts, 0, $limit);
     $last = $posts ? end($posts) : null;

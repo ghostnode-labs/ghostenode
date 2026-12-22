@@ -528,7 +528,7 @@ $neutralH = g18_render_neutral('recht'); $optinH = g18_render_optin();
 $shellD = g18_render_shell(['me' => $uO, 's' => 'overview', 'owner' => true]);
 t(str_contains($shellD, 'g18-core') && !str_contains($neutralH, 'g18.php?dict') && !str_contains($optinH, 'g18.php?dict') && str_contains($shellD, '<script src="g18.php?dict=1&amp;v=')
   && strpos($shellD, 'g18.php?dict') < strpos($shellD, '</head>') && ($g18src = (string)file_get_contents($root . '/inc/modules/ghost18.php')) !== ''
-  && strpos($g18src, "if (\$dict) \$h .= '<script src=\"g18.php?dict=1") > strpos($g18src, '$h .= site_i18n_tags();'), 'Wörterbuch-Skript nur auf Seiten hinter dem Tor, im Kopf nach site-dict.js');
+  && str_contains($g18src, "strpos(\$i18n, '<script src=\"assets/js/site-i18n.js')") && str_contains($g18src, 'substr($i18n, 0, $p) . $own . substr($i18n, $p)'), 'Wörterbuch-Skript nur auf Seiten hinter dem Tor, im Kopf nach site-dict.js und vor site-i18n.js (Reihenfolge im Browser: ghost18feed_test.php)');
 t((bool)preg_match("/if \(isset\(\\\$_GET\['dict'\]\)\) \{\s*header\('Content-Type: application\/javascript; charset=utf-8'\);\s*if \(!\\\$me \|\| g18_gate\(\\\$me\) !== ''\) \{ http_response_code\(403\);/", $g18page),
   'g18.php?dict=1: nur mit bestandenem Tor, sonst 403 ohne Inhalt');
 t(in_array('g18.php', PAGE_IGNORE, true) && in_array('g18.php', SUPPORT_NEVER, true), 'g18.php nie im Seitenregister/Menü, keine Support-Einblendung');

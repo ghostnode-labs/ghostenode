@@ -227,6 +227,7 @@ function g18_delete_user(int $uid): void {
     try { user_pref_delete($uid, 'g18_toys'); user_pref_delete($uid, 'g18_remote'); user_pref_delete($uid, 'g18_tlang'); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }   // E4, E5
     try { g18r_end_all($uid, 'Konto gelöscht'); site_db()->prepare('DELETE FROM g18_remote_grant WHERE owner = ? OR partner = ?')->execute([$uid, $uid]); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }   // E5
     g18s_wipe($uid);   // E3: Schlüssel, Freigaben (von und an), Abgleich-Kopie, Opt-ins, Feld-Freigabe
+    try { require_once __DIR__ . '/gwfeed.php'; gwf_delete_user($uid); } catch (Throwable $e) { error_log('ghost18: Löschen beim Konto-Löschen – ' . get_class($e)); }
 }
 
 /** Export: nur Chiffretext (mit dem Tresor-Passwort verschlüsselt), nur mit offenem Tor. JSON-fähiges Array. */

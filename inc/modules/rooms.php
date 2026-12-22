@@ -351,6 +351,9 @@ function rm_msg_state(int $id, string $state): void {
     $map = ['visible' => 'visible', 'held' => 'pending', 'hidden' => 'hidden', 'rejected' => 'hidden'];
     $p = nc_post_row($id);
     if (!$p || $p['status'] === 'deleted' || !isset($map[$state])) return;
+    require_once __DIR__ . '/gwfmod.php';
+    if ($state === 'visible' && gwf_comm_held($id)) return;   // wegen einer 18+-Meldung ausgeblendet: nur die Entscheidung dort (oder 18+-Moderation) zeigt wieder
+    if ($state !== 'visible') gwf_comm_unmark($id);
     rm_db()->prepare('UPDATE comm_posts SET status = ? WHERE id = ?')->execute([$map[$state], $id]);
     rm_live_post($p, $state === 'visible' ? 'new' : 'del');
 }
@@ -500,7 +503,10 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             $need('manage_messages');
             if ($r['enc']) { rm_enc_delete($who, $roomId, (int)($in['id'] ?? 0)); return ['ok' => true, 'msg' => 'Gelöscht.']; }
             $x = $post();
-            $db->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]', rating = ? WHERE id = ?")->execute([nc_post_is18($x) ? 'nsfw' : 'sfw', (int)$x['id']]);   // wie nc_delete
+            require_once __DIR__ . '/gwfmod.php'; $own = gwf_comm_own($who, (int)$x['id']);
+            $keep = gwf_comm_before_delete((int)$x['id'], $own);
+            $db->prepare("UPDATE comm_posts SET status = 'deleted'" . ($keep ? '' : ", text = '', media = '[]'") . ', rating = ? WHERE id = ?')->execute([nc_post_is18($x) ? 'nsfw' : 'sfw', (int)$x['id']]);   // wie nc_delete
+            gwf_comm_decided((int)$x['id'], 'delete', nc_mod18($who), $who);
             $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$me, (int)$x['id']]);
             try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', (int)$x['id'], false, 'app'); } catch (Throwable $e) { /* egal */ }
             rm_audit($sid, $me, 'Nachricht gelöscht in ' . $r['name'], (string)$x['author'], '#' . $x['id'] . ($note ? ' – ' . $note : ''));
@@ -510,7 +516,9 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             $need('manage_messages');
             $x = $post();
             if ($x['status'] === 'deleted') throw new NcError('Schon gelöscht.');
+            require_once __DIR__ . '/gwfmod.php'; gwf_comm_guard($who, (int)$x['id']);
             $db->prepare('UPDATE comm_posts SET status = ?, mod_note = ? WHERE id = ?')->execute([$do === 'approve' ? 'visible' : 'hidden', $note, (int)$x['id']]);
+            gwf_comm_decided((int)$x['id'], $do, nc_mod18($who), $who);   // beide Stellen gleich halten (wie nc_mod)
             if ($do === 'approve') foreach (json_decode($x['media'] ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET status = 'ok' WHERE id = ? AND rating = 'sfw'")->execute([$m]);
             $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'")->execute([$me, $do, (int)$x['id']]);
             try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', (int)$x['id'], $do === 'approve', 'app'); } catch (Throwable $e) { /* egal */ }

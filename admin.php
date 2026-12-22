@@ -30,6 +30,7 @@ require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showca
 require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
 require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (feedback.manage) + Archiv (archive.manage)
 require_once __DIR__ . '/inc/admin/avatar_tab.php';  // 9.6: Profilbilder moderieren (avatars.moderate)
+require_once __DIR__ . '/inc/admin/meld18_tab.php';   // 🔞 Meldungen (nur wirksame 18+-Moderation)
 require_once __DIR__ . '/inc/admin/adultpp_tab.php';   // 🔞 18++ (NUR die Besitzerin) und 📨 Team-Tickets (feedback.manage)
 require_once __DIR__ . '/inc/admin/gsantrag_tab.php';  // 🎮 Anträge: Gameserver und mehr Speicher (gameserver.approve / Besitzerin)
 require_once __DIR__ . '/inc/admin/legal_tab.php';   // 📜 Rechtstexte: Impressum + eigene Datenschutz-Abschnitte (system.manage / Besitzerin)
@@ -263,6 +264,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
       + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + MRG_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + GB_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + VPN_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + HB18_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     $perm_for += DEBUG_ADMIN_ACTIONS;   // 🐞 Debug: jede Aktion mit ihrem eigenen debug.*-Recht
+    $perm_for += GWF_ADMIN_ACTIONS;   // 🔞 Meldungen (inc/admin/meld18_tab.php; das Modul prüft adult_mod_ok + 2FA)
     $perm_for += PP_ADMIN_ACTIONS;   // 🔞 18++ / 📨 Team-Tickets (Besitzerin bzw. Ticket-Recht prüft das Modul, Ablehnung wird protokolliert)
     $perm_for += LEGAL_ADMIN_ACTIONS;   // 📜 Rechtstexte
     $perm_for += RZ_ADMIN_ACTIONS;   // 📜 Regel-Zentrale (inc/admin/regeln_tab.php; 🔞 prüft das Modul: rz18_guard)
@@ -325,6 +327,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $act = '__done';
         }
         if (isset($perm_for[$act]) && strpos($act, 'nx_') === 0) { $msg = admin_nexus_post($act, $_POST); $act = '__done'; }
+        if (isset(GWF_ADMIN_ACTIONS[$act])) { $msg = admin_gwf_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'ps_') === 0) { $msg = admin_poster_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'sv_') === 0) { $msg = admin_server_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'vip_') === 0) { $msg = admin_vip_post($act, $_POST); $act = '__done'; }
@@ -1154,7 +1157,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (gwf_tab_visible($me) ? GWF_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
@@ -1188,6 +1191,10 @@ if ($mode === 'panel') {
     if (isset($_GET['vc_img'])) {   // 🎥 Einzelbilder der Video-Hilfe: gleiche Regeln (Besitzerin/RootAdmin + 2FA + Einmal-Link, nur im Speicher), inc/modules/videocheck.php
         [$ic, $ih, $ib] = vc_image_response($me, (string)$_GET['vc_img'], (string)($_GET['n'] ?? ''));
         http_response_code($ic); foreach ($ih as $hl) header($hl); echo $ib; exit;
+    }
+    if ($tab === 'meld18' && isset($_GET['gwf_img'])) {   // 🔞 Bild eines gemeldeten Beitrags – nur wirksame 18+-Moderation mit 2FA, nur Ansicht, nichts zwischengespeichert
+        [$mc, $mh, $mb] = gwf_mod_image_response($me, (int)($_GET['r'] ?? 0), (string)$_GET['gwf_img']);
+        http_response_code($mc); foreach ($mh as $hl) header($hl); echo $mb; exit;
     }
     if ($tab === 'nx_comm' && isset($_GET['nx_img'])) {   // Vorschau für die Bild-Freigabe (nur Admins)
         try { $m18 = nc_mod18_session(); [$mime, $bin] = nc_media_get(['vrc_id' => 'web', '_mod' => true, '_nsfw' => $m18, '_mod18' => $m18], (string)$_GET['nx_img']); }
@@ -2357,6 +2364,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_pma_view(); ?>
 <?php elseif ($tab === 'idcheck'): ?>
         <?php admin_idc_view($me); ?>
+<?php elseif ($tab === 'meld18'): ?>
+        <?php admin_gwf_view($me); ?>
 <?php elseif ($tab === 'pp18'): ?>
         <?php admin_pp_view($me); ?>
 <?php elseif ($tab === 'tickets'): ?>

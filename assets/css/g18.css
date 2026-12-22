@@ -134,3 +134,23 @@ body.g18-body { --g18-red: #ff8a8a; --g18-red-bg: rgba(255, 138, 138, 0.14); --h
 .g18r-item h4 { margin: 0; font-size: 1rem; }
 .g18r-panel { display: flex; flex-direction: column; gap: 8px; }
 .g18r-red[aria-pressed="true"] { border-color: var(--g18-red); }
+/* Ansicht mit Karten (Bilder erst nach Klick): Bild in voller Kartenbreite, Platzhalter ruhig, lange Wörter umbrechen */
+.g18-grid > .g18f-msg { margin: 0; }
+.g18f-meta { margin: -6px 0 8px; overflow-wrap: anywhere; }
+.g18f-post h3, .g18f-text { overflow-wrap: anywhere; }
+.g18f-text { white-space: pre-wrap; margin: 8px 0 0; }
+.g18f-img { display: block; width: 100%; height: auto; border-radius: 8px; margin: 0 0 8px; }
+.g18f-ph { display: flex; align-items: center; justify-content: center; min-height: 120px; border: 1px dashed var(--border-color, #3a4456); border-radius: 8px; }
+.g18f-actions { margin-top: 10px; }
+.g18f-filter { flex-wrap: wrap; gap: 8px; }
+.g18f-tab[aria-pressed="true"] { border-color: var(--g18-red); color: var(--g18-red); text-decoration: underline; }
+.g18f-tab[aria-pressed="true"]:is(:hover, :focus-visible) { background: var(--g18-red); color: #040609; }
+.g18f-share { border-top: 1px solid var(--border-color, #3a4456); margin-top: 12px; padding-top: 10px; }
+.g18f-share h4, .g18f-shares h4 { margin: 0 0 6px; font-size: 1rem; }
+.g18f-shares .g18-list { margin-top: 6px; }
+.g18f-post .g18-details select, .g18f-post .g18-details label { max-width: 100%; }
+@media (pointer: coarse) { .g18f-post :is(select, textarea) { min-height: 44px; } }
+/* verbreiterte Karten: Hochformate nicht bildschirmfüllend; „Melden“ sichtbar aufklappbar */
+.g18f-img { max-height: 70vh; object-fit: contain; }
+.g18f-post .g18-details summary::before { content: '▸'; margin-right: 6px; }
+.g18f-post .g18-details[open] summary::before { content: '▾'; }
