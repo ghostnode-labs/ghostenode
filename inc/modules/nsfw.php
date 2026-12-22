@@ -55,6 +55,52 @@ const NSFW_FORCED_BLACKLIST = ['young', 'cub', 'loli', 'lolicon', 'shota', 'shot
                                'student_(young)', 'elementary_school', 'middle_school', 'jailbait', 'cp',
                                'teen', 'teens', 'teenager', 'schoolgirl'];   // 9.7: RedGIFs u. a. führen „Teen“ als Tag – im Zweifel sperren (Besitzerin-Regel: nie Minderjährige)
 
+/**
+ * Deutsche und französische Begriffe für Minderjährige – die EINE Liste für GhostStrip/18+-Ansicht (strip_variant_blocked) und GhostMedia
+ * (Suche, Titel, Schlagwörter, Sperrlisten-Schutz). Reguläre Ausdrücke auf dem normalisierten Text (klein, ohne Akzente, ß → ss; „ae“ wie „ä“).
+ * Nur eindeutige Begriffe: „Kind“, „Mädchen“, „mineur“ (auch „geringfügig“) stehen bewusst nicht hier. PARTS zählt auch mitten im Wort
+ * (Zusammensetzungen, Hashtags), WORDS nur am Wortanfang bis zum Wortende.
+ */
+const NSFW_MINOR_DEFR_PARTS = ['minder ?jae?hr', 'schul ?mae?d(?:chen|el)', 'schul ?junge', 'schul ?kind', 'grundschue?l(?!d|lehr|pae?d|amt)', 'kinder ?porn',
+    'kindersex', 'jugend ?porn', 'kinder ?garten', 'vorschul ?kind', 'pae?dophil', 'prae?pubert', 'vor ?pubertae?r', 'pedo ?porn', 'pedoporn'];
+const NSFW_MINOR_DEFR_WORDS = ['klein ?kind(?:er[a-z]*|es|s)?', 'klein(?:e|es|er|en) mae?dchen', 'kleiner (?:junge|bube?)', 'kleinen? jungs', 'jugendlichen?', 'teenies?',
+    'ecoli(?:er|ere)s?', 'collegien(?:ne)?s?', 'lyceen(?:ne)?s?', 'fillettes?', 'garconnets?', 'petites? filles?', 'petits? garcons?', 'enfants?', 'porno(?:graphie)? infantile',
+    'pre ?ados?', 'preadolescente?s?', '(?:pre|im)puberes?', 'filles? mineures?', 'garcons? mineurs?', 'ecole primaire'];
+
+/** Schutzformeln („keine Minderjährigen“, „Minderjährige DNI“, „pas d'enfants“, „no minderjährige“) – nur sie zählen nicht, nur für die Liste oben */
+function nsfw_minor_defr_protective(): array {
+    static $rx = null;
+    if ($rx !== null) return $rx;
+    $term = '(?:(?:' . implode('|', NSFW_MINOR_DEFR_PARTS) . ')[a-z]*|(?:' . implode('|', NSFW_MINOR_DEFR_WORDS) . '|mineure?s?)(?![a-z0-9]))';
+    $neg = '(?:keine?[mnrs]?|ohne|nicht fue?r|nichts fue?r|gegen|verboten fue?r|(?:kein )?(?:zutritt|zugang) (?:verboten )?fue?r|schutz vor|no|not for|anti|stop|pas de|pas d|pas pour|aucune?|interdit aux|contre|sans)';
+    $list = $term . '(?:(?: ?, ?| (?:und|oder|noch|et|ni|ou) )(?:' . $neg . ' )?' . $term . ')*';
+    return $rx = ['/(?<![a-z0-9])' . $neg . ' ?(?:alle |jede |any )?' . $list . '/',
+        '/' . $list . '(?: sind| ist| werden)?(?: hier| bei uns| auf diesem profil)?[ :(]*(?:dni|unerwue?nscht|verboten|nicht (?:erlaubt|zugelassen|erwue?nscht)|haben keinen zutritt|blockiert|werden blockiert|interdite?s?|non admise?s?|do not interact)(?![a-z])/'];
+}
+
+/** true = der Text enthält einen deutschen/französischen Begriff für Minderjährige (Schreibvarianten wie Ziffern, gedehnt, einzeln geschrieben) */
+function nsfw_minor_defr(string $s): bool {
+    if (!mb_check_encoding($s, 'UTF-8')) return true;   // nicht prüfbar → gesperrt
+    static $rx = null;
+    $rx ??= '/(?:' . implode('|', NSFW_MINOR_DEFR_PARTS) . ')|(?<![a-z0-9])(?:' . implode('|', NSFW_MINOR_DEFR_WORDS) . ')(?![a-z0-9])/';
+    $s = (string)preg_replace('/[\p{Cf}\x{034f}\x{115f}\x{1160}\x{3164}\x{fe00}-\x{fe0f}\x{ffa0}]+/u', '', $s);
+    if (class_exists('Normalizer')) { $n = Normalizer::normalize($s, Normalizer::FORM_KD); if (is_string($n)) $s = $n; }
+    $s = str_replace('ß', 'ss', mb_strtolower((string)preg_replace('/\p{M}+/u', '', $s)));
+    $s = (string)preg_replace_callback('/[\p{L}\p{N}]+/u', fn($m) => preg_match('/[a-z]/', $m[0]) ? strtr($m[0], ['а' => 'a', 'с' => 'c', 'е' => 'e', 'һ' => 'h', 'і' => 'i', 'ј' => 'j', 'о' => 'o', 'р' => 'p', 'ѕ' => 's', 'х' => 'x', 'у' => 'y', 'ο' => 'o', 'α' => 'a', 'ε' => 'e', 'ι' => 'i']) : $m[0], $s);
+    $forms = [$s];
+    if (preg_match('/[013457@$]/', $s)) foreach (['i', 'l'] as $one)
+        $forms[] = (string)preg_replace_callback('/[\p{L}013457@$]+/u', fn($m) => preg_match('/\p{L}/u', $m[0]) ? strtr($m[0], ['0' => 'o', '1' => $one, '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's']) : $m[0], $s);
+    foreach ($forms as $f) if (preg_match('/(\p{L})\1{2}/u', $f)) array_push($forms, (string)preg_replace('/(\p{L})\1{2,}/u', '$1', $f), (string)preg_replace('/(\p{L})\1{2,}/u', '$1$1', $f));
+    foreach ($forms as $f) $forms[] = (string)preg_replace('/(?<=\p{L})[.*·_\-\/](?=\p{L})/u', '', $f);   // Zeichen mitten im Wort („min.der…“, „Schul-Mäd…“)
+    foreach (array_unique($forms) as $f) {
+        $f = (string)preg_replace(['/[.!?;|\r\n]+(?=\s|$)|[\r\n|]+/u', '/[^\p{L}\p{N},:(|]+/u', '/\s+/u'], [' | ', ' ', ' '], $f);   // Satzende trennt, sonst ist alles ein Abstand
+        $f = (string)preg_replace_callback('/(?<![\p{L}\p{N}])(?:\p{L} ){2,}\p{L}(?![\p{L}\p{N}])/u', fn($m) => str_replace(' ', '', $m[0]), $f);
+        $f = (string)preg_replace(nsfw_minor_defr_protective(), ' | ', $f);
+        if (preg_match($rx, str_replace([',', ':', '('], ' ', $f))) return true;
+    }
+    return false;
+}
+
 const NSFW_RATINGS = ['safe' => 'nur sicher (SFW)', 'nsfw' => 'nur NSFW (fragwürdig + explizit)', 'questionable' => 'fragwürdig', 'explicit' => 'explizit', 'all' => 'alles'];
 
 // ---------- Einstellungen ----------
@@ -135,6 +181,7 @@ function nsfw_minor_term(string $t): bool {
     if (class_exists('Normalizer')) { $n = Normalizer::normalize($t, Normalizer::FORM_KC); if (is_string($n)) $t = $n; }
     $t = mb_strtolower($t);
     require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA
+    if (nsfw_minor_defr($t)) return true;
     foreach (NSFW_PIXIV_BLOCK_JA as $b) if (!preg_match('/^[a-z]+$/', $b) && mb_strpos($t, $b) !== false) return true;
     $all = array_values(array_unique(array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, NSFW_MINOR_WORDS)));
     $infix = array_merge(NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE);
@@ -282,6 +329,7 @@ function nsfw_parse_tags(string $q): array {
         }
         if (preg_match('/^rating:/', $bare)) throw new NsfwError('Die Bewertung bitte über die Auswahl „Inhalt“ wählen.');
     }
+    if (nsfw_minor_defr(implode(' ', array_filter($tags, fn($t) => ltrim($t, '~')[0] !== '-')))) throw new NsfwError('Diese Suche ist gesperrt.');
     return array_slice($tags, 0, 12);
 }
 
@@ -289,6 +337,7 @@ function nsfw_parse_tags(string $q): array {
 function nsfw_allowed(array $post, string $rating): bool {
     $tags = array_flip($post['tags']);
     foreach (nsfw_blacklist() as $b) if (isset($tags[$b])) return false;
+    if (nsfw_minor_defr(implode(' | ', $post['tags']) . ' | ' . (string)($post['title'] ?? ''))) return false;
     foreach ($post['tags'] as $t) foreach (NSFW_FORCED_BLACKLIST as $b) if (strpos($t, $b . '_(') === 0) return false;
     $r = $post['rating'];
     switch ($rating) {
@@ -425,6 +474,7 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
                 // Titelwörter zusätzlich gegen die feste Sperrliste (Tags allein reichen bei Videos nicht)
                 $title = (string)($x['title'] ?? '');
                 foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($title)) ?: [] as $w) if (in_array($w, NSFW_FORCED_BLACKLIST, true)) continue 2;
+                if (nsfw_minor_defr($title)) continue;
                 $slug = preg_match('/^[A-Za-z0-9_-]{1,120}$/', (string)($x['slug'] ?? '')) ? '/' . $x['slug'] : '';
                 $page_url = 'https://www.iwara.tv/video/' . rawurlencode($id) . $slug;
                 $post = nsfw_post($p, $id, $page_url, $thumb, $thumb, 'jpg', (int)($x['file']['width'] ?? 0), (int)($x['file']['height'] ?? 0),
@@ -483,6 +533,7 @@ function nsfw_iwara_sources(string $id, bool $nsfw_ok): array {
     $tags = array_map(function ($t) { return nsfw_norm_tag((string)($t['id'] ?? '')); }, (array)($d['tags'] ?? []));
     if (!nsfw_allowed(['tags' => $tags, 'rating' => $rating], 'all')) throw new NsfwError('Dieses Video ist gesperrt.');
     foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($title)) ?: [] as $w) if (in_array($w, NSFW_FORCED_BLACKLIST, true)) throw new NsfwError('Dieses Video ist gesperrt.');
+    if (nsfw_minor_defr($title)) throw new NsfwError('Dieses Video ist gesperrt.');
     $fu = (string)($d['fileUrl'] ?? '');
     if (!nsfw_iwara_url_ok($fu)) throw new NsfwError('Für dieses Video gibt es keine Datei bei Iwara (z. B. nur eingebettet).');
     $list = nsfw_http($fu);

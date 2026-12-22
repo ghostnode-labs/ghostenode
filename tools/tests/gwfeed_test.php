@@ -150,6 +150,21 @@ $no = [$post($vB, 'Testbeitrag jugendfrei', $now, [], 'sfw'), $post($vB, 'Testbe
 t($keys(gwf_page($as($A), 'comm')) === ['comm:' . $K1], 'jugendfrei, Antwort, Raum, ausgeblendet, wartend, gelöscht, fremder Server, ohne Freigabe, leer → fehlt alles');
 $cdb->prepare('DELETE FROM comm_posts WHERE id IN (' . implode(',', array_fill(0, count($no), '?')) . ')')->execute($no);
 
+// ---------- von der Moderation auf 18+ umgestuft: nie in der gemeinsamen Ansicht ----------
+$mod = ['vrc_id' => 'usr_00000000-9999-9999-9999-000000000000', '_mod' => true, '_nsfw' => true, '_mod18' => true];
+$Z = $post($vB, 'Testbeitrag umgestuft', $now, [], 'sfw'); nc_mod($mod, 'nsfw', ['id' => (int)$Z]);
+$col = fn(string $id) => (int)$cdb->query('SELECT rated_by_mod FROM comm_posts WHERE id = ' . (int)$id)->fetchColumn();
+t($cdb->query('SELECT rating FROM comm_posts WHERE id = ' . (int)$Z)->fetchColumn() === 'nsfw' && $col($Z) === 1 && $keys(gwf_page($as($A), 'comm')) === ['comm:' . $K1] && gwf_find($as($A), 'comm', $Z) === null, 'umgestufter Beitrag: Merkmal gesetzt, nicht in der Ansicht');
+nc_mod($mod, 'nsfw', ['id' => (int)$K1]);
+t($col($K1) === 0 && $keys(gwf_page($as($A), 'comm')) === ['comm:' . $K1], 'selbst als 18+ eingestufter Beitrag bleibt trotz erneutem Umstufen sichtbar');
+// Bestand: Migration 28 trägt aus dem Protokoll nach; älter als die Protokoll-Frist = unklar
+$Y = $post($vB, 'Testbeitrag alt', $now - 500 * 86400);
+$cdb->exec('UPDATE comm_posts SET rated_by_mod = 0'); $cdb->exec('PRAGMA user_version = 27'); vrc_migrate($cdb);
+t($col($Z) === 1 && $col($K1) === 1 && $col($Y) === 2, 'Migration: Protokollzeilen nachgetragen, Altbestand ohne sichere Herkunft ausgeschlossen');
+$cdb->exec("DELETE FROM warn_log WHERE action = 'Mod: als NSFW umgestuft' AND detail = '#" . (int)$K1 . "'"); $cdb->exec('UPDATE comm_posts SET rated_by_mod = 0 WHERE id = ' . (int)$K1);
+$cdb->prepare('DELETE FROM comm_posts WHERE id IN (?, ?)')->execute([$Y, $Z]);
+t($keys(gwf_page($as($A), 'comm')) === ['comm:' . $K1], '… danach wie vorher');
+
 // ---------- Tor-Kombinationen ----------
 $closed = function (array $u) use ($K1, $sid, $m1): bool {
     $p = gwf_page($u);
@@ -231,6 +246,19 @@ $x = $src(); $priv($B, true); $y = $src(); $img = gwf_media($as($A), $m1); $priv
 t($x === $both && $y === [] && $img === null, 'Ein-Klick-Privat an einer nur über die App verbundenen VRChat-ID → beide Quellen leer');
 $x = gwf_reason($as($B)); $priv($B, true); $y = $closed($as($B)) && gwf_reason($as($B)) !== ''; $priv($B, false);
 t($x === '' && $y, '… und für die betrachtende Person: zu');
+// zentral (age18acc.php): JEDES 18+-Tor, nicht nur diese Ansicht; Ausschalten öffnet wieder
+$probe = function () use ($as, $B): array { $u = $as($B); return [v18_allowed($u), botsso_verified18($u), g18_gate($u), strip_viewer_reason($u)]; };
+$x = $probe(); $priv($B, true); $y = $probe(); $priv($B, false); $z = $probe();
+t($x === [true, true, '', ''] && $y[0] === false && $y[1] === false && $y[2] === 'alter' && $y[3] !== '' && $z === $x, 'App-Kennung privat → v18_allowed, g18_gate, strip_viewer_reason zu; danach wieder offen');
+// mehrdeutig (zweites Konto über die App an derselben VRChat-ID) → im Zweifel privat
+nx_db()->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, last_seen, gn_uid) VALUES (?, ?, ?, ?, ?, ?)')->execute(['gwf2' . $tag, $vB, 'Test', time(), time(), $ND]);
+$priv($B, true); $y = [acc18_private($B), acc18_private($ND)]; $priv($B, false);
+t($y === [true, true] && !acc18_private($B) && !acc18_private($ND), 'geteilte App-Kennung: beide privat, beide danach wieder frei');
+// tote Geräte-Zeile (VRChat-ID gehört inzwischen nur einem anderen Konto) sperrt nicht aus
+nx_db()->prepare('UPDATE nexus_devices SET vrc_id = ? WHERE token_hash = ?')->execute([$vidOf($C), 'gwf2' . $tag]);
+$priv($C, true); $y = [acc18_private($ND), acc18_private($C)]; $priv($C, false);
+t($y === [false, true], 'veraltete Geräte-Zeile an fremder VRChat-ID zählt nicht');
+nx_db()->prepare('DELETE FROM nexus_devices WHERE token_hash = ?')->execute(['gwf2' . $tag]);
 $db->exec("DELETE FROM age_manual_acc WHERE user_id = $B"); nx_db()->prepare('DELETE FROM nexus_devices WHERE token_hash = ?')->execute(['gwf' . $tag]);
 vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$B, $vB, $acc['display_name'], '', $acc['connected_at']]);
 t($src() === $both, '… danach wie vorher');

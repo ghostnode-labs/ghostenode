@@ -480,6 +480,18 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 27;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 28) {
+        // 🔞 comm_posts.rated_by_mod: die Einstufung „nsfw“ stammt nicht von der Person selbst (1 = von der Moderation umgestuft, 2 = Altbestand,
+        // bei dem das nicht mehr feststellbar ist). Solche Beiträge erscheinen nie in der gemeinsamen 18+-Ansicht (inc/modules/gwfeed.php).
+        // Bestand: aus den Protokollzeilen der Umstufung (Beitrag und Antworten); Beiträge, die älter sind als die Protokoll-Frist (400 Tage,
+        // nw_cleanup), könnten ihre Zeile schon verloren haben → unklar. Nur Zusatz, idempotent.
+        if (!in_array('rated_by_mod', db_columns($db, 'comm_posts'), true)) $db->exec('ALTER TABLE comm_posts ADD COLUMN rated_by_mod INTEGER NOT NULL DEFAULT 0');
+        $mark = $db->prepare('UPDATE comm_posts SET rated_by_mod = 1 WHERE id = ? OR parent = ?');
+        foreach ($db->query("SELECT detail FROM warn_log WHERE action = 'Mod: als NSFW umgestuft'")->fetchAll(PDO::FETCH_COLUMN) as $d)
+            if (preg_match('/^#([1-9]\d{0,17})/', (string)$d, $m)) $mark->execute([(int)$m[1], (int)$m[1]]);
+        $db->prepare("UPDATE comm_posts SET rated_by_mod = 2 WHERE rating = 'nsfw' AND rated_by_mod = 0 AND created < ?")->execute([time() - 400 * 86400]);
+        $db->exec('PRAGMA user_version = 28');
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------

@@ -178,6 +178,7 @@ function nsfw_social_blocked(array $texts, array $whole, array $extra = [], ?arr
     foreach ($texts as $t) $words = array_merge($words, nsfw_social_words(mb_substr((string)$t, 0, 4000)));
     $w = array_values(array_filter(array_map(fn($x) => nsfw_norm_tag((string)$x), $whole), 'strlen'));
     foreach ($w as $x) $words = array_merge($words, nsfw_social_words(str_replace('_', ' ', $x)));   // auch Teile von Schlagwörtern („cute_loli“)
+    if (nsfw_minor_defr(implode("\n", array_merge(array_map(fn($t) => mb_substr((string)$t, 0, 4000), array_values($texts)), $w)))) return true;   // deutsch/französisch (nsfw.php)
     $joined = '_' . implode('_', $words) . '_';
     foreach (array_merge($list ?? nsfw_blacklist(), $extra) as $b) {
         if ($b === '') continue;

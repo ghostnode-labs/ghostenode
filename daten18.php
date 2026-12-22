@@ -22,6 +22,8 @@ $uid = (int)$me['id'];
 $va = vrc_account($uid);
 $vid = strtolower((string)($va['vrc_id'] ?? ''));
 if (!nx_uid_ok($vid)) $vid = '';
+require_once __DIR__ . '/inc/modules/age18acc.php';
+$pvids = array_values(array_filter(acc18_linked_vids($uid), 'nx_uid_ok'));   // Kennungen für Ein-Klick-Privat (Webseite und App)
 $msg = ''; $bad = false;
 /** 18+-Protokoll: Details nur ins 18+-Protokoll (log_record_nsfw) – im allgemeinen Audit steht nur „🔞 ***“ */
 function d18_log(string $action, array $me, string $detail = '', string $level = 'info'): void {
@@ -36,8 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($act === 'private_on') $act = A94_PRIVATE_ON_ACT;   // alter Name (offene Seiten) – ohne 2FA-Ausnahme
         if (in_array($act, [A94_PRIVATE_ON_ACT, 'private_off'], true)) {
-            if ($vid === '') throw new NxError('Erst ein VRChat-Konto verbinden.');
-            a94_private_set($vid, $act === A94_PRIVATE_ON_ACT, 'web');
+            if (!$pvids) throw new NxError('Erst ein VRChat-Konto verbinden.');
+            foreach ($pvids as $p) a94_private_set($p, $act === A94_PRIVATE_ON_ACT, 'web');   // auch nur über die App verbundene Kennungen
             d18_log('Ein-Klick-Privat ' . ($act === A94_PRIVATE_ON_ACT ? 'an' : 'aus'), $me);
             $msg = $act === A94_PRIVATE_ON_ACT ? '🕶 Privat ist an – 18+ ist auf der Webseite aus, deine Apps übernehmen es in wenigen Minuten.' : 'Privat auf der Webseite beendet (deine Geräte beendest du je Gerät).';
         } elseif ($act === 'az18_set') {
@@ -64,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (NxError $e) { $msg = '⚠ ' . $e->getMessage(); $bad = true; }
 }
 if (az18_blocked($uid)) { header('Location: index.php', true, 303); exit; }   // nach Ein-Klick-Privat während der Auszeit: nichts von hier zeigen
-$priv = $vid !== '' && a94_private($vid);
+$priv = acc18_private($uid);
 $counts = a94_counts($uid, $vid);
 $v18 = botsso_verified18($me);
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -111,7 +113,7 @@ body.a94{padding:0;display:block}
     <p class="a94-muted">Blendet 18+ hier aus, deine Partner sehen dich als „nicht verfügbar“, und VRC Nexus auf PC, Laptop, Uhr und Handy schaltet in den Privat-Modus. Beenden geht je Gerät – hier nur für die Webseite.</p>
     <form method="post" class="a94-row">
         <?php if ($priv): ?><input type="hidden" name="action" value="private_off"><span>🕶 <b>Privat ist an</b></span><button class="btn">Privat hier beenden</button>
-        <?php else: ?><input type="hidden" name="action" value="a94_private_on"><button class="btn btn-gold"<?php echo $vid === '' ? ' disabled' : ''; ?>>🕶 Jetzt privat</button><?php endif; ?>
+        <?php else: ?><input type="hidden" name="action" value="a94_private_on"><button class="btn btn-gold"<?php echo !$pvids ? ' disabled' : ''; ?>>🕶 Jetzt privat</button><?php endif; ?>
     </form>
 </section>
 <?php echo az18_settings_card($me); ?>

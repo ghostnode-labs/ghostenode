@@ -8,7 +8,11 @@
  *   + Not-Aus/Wartung für ALLE (auch die Besitzerin). Zusätzlich je Quelle ihr eigenes Tor (gwf_sources):
  *     strip  strip_viewer_reason() === ''          Freigabe der Urheber:innen = GhostStrip-Freigabe (strip_optin, strip.php)
  *     comm   v18_allowed() ohne Community-Sperre   Freigabe = gwf_share (Standard aus)
- * Harte Grenzen (strip_text_blocked, feste Liste) gelten für alle, auch Besitzerin und RootAdmin.
+ * Harte Grenzen gelten für alle, auch Besitzerin und RootAdmin – aber mit Unterschied, was sie leisten:
+ *   Textfilter (strip_text_blocked, feste Liste) sperrt nur BEKANNTE BEGRIFFE in Name, Text und Bildbeschreibung (samt einfacher Schreibvarianten,
+ *   deutsch/englisch/französisch/japanisch). Umschreibungen erkennt er nicht, und in Bilder sieht er nicht.
+ *   Was auf Bildern ist (Alter, Einvernehmen), sichern nur die Freigabe der Urheber:innen (samt Zusicherung), bei Community-Bildern die Bild-Freigabe
+ *   der Moderation, sowie Meldeweg und Löschung.
  *
  * Schnittstellen: Ansicht → gwf_page(), gwf_media(), gwf_share_set(), gwf_share_state(), gwf_own_hide(), gwf_strip_hint_*().
  * Moderation → gwf_find(), gwf_hide(), gwf_unhide(), gwf_hidden_rows(), Tabelle gwf_reports.
@@ -68,7 +72,7 @@ function gwf_reason(?array $u): string {
         // g18_gate lässt die Besitzerin beim Not-Aus hinein (zum Aufheben) – Beiträge gibt es dann trotzdem für niemanden
         if (setting('maintenance', '0') === '1') return 'wartung';
         if (nx_panic_on()) return 'panik';
-        foreach (gwf_author_ids((int)$u['id']) as $id) if (nx_private_on($id)) return 'alter';   // Ein-Klick-Privat auch an einer nur über die App verbundenen VRChat-ID
+        if (acc18_private((int)$u['id'])) return 'alter';   // Ein-Klick-Privat an jeder Kennung (age18acc.php; g18_gate prüft das über v18_allowed auch)
         return g18_consent_has((int)$u['id'], GWF_SECTION) ? '' : 'einwilligung';
     } catch (Throwable $e) {
         error_log('gwfeed: Prüfung fehlgeschlagen – ' . $e->getMessage());
@@ -97,7 +101,6 @@ function gwf_author_ok(?array $a): bool {
         $uid = (int)$a['id'];
         if (ban_user_banned($uid) || acc18_excluded($a)) return false;
         if (!v18_allowed($a) || gwf_community_banned($uid)) return false;
-        foreach (gwf_author_ids($uid) as $id) if (nx_private_on($id)) return false;   // v18_allowed kennt nur die auf der Webseite verbundene VRChat-ID, nicht die über die App
         return true;
     } catch (Throwable $e) { return false; }
 }
@@ -349,7 +352,7 @@ function gwf_comm_media(array $p): array {
     return $out;
 }
 
-/** Community: nur 18+-Beiträge des Hauptfeeds (Raum 0), keine Antworten, nur sichtbare, nur lokale Konten mit Freigabe. $mediaId: nur Beiträge mit diesem Bild */
+/** Community: nur selbst als 18+ eingestufte Beiträge (rated_by_mod = 0) des Hauptfeeds (Raum 0), keine Antworten, nur sichtbare, nur lokale Konten mit Freigabe. $mediaId: nur Beiträge mit diesem Bild */
 function gwf_list_comm(array $ctx, ?array $after, int $limit, ?string $only, ?string $mediaId = null): array {
     $one = $only !== null ? nc_post_row((int)$only)['author'] ?? '' : ($mediaId !== null ? nc_media_row($mediaId)['owner'] ?? '' : null);   // ein Beitrag/Bild: nur diese Person prüfen
     if ($one === '') return [];
@@ -364,7 +367,7 @@ function gwf_list_comm(array $ctx, ?array $after, int $limit, ?string $only, ?st
     if ($mediaId !== null && isset($badMedia[$mediaId])) return [];
     $ids = array_keys($authors);
     do {
-        $sql = "SELECT id, author, text, media, created FROM comm_posts WHERE rating = 'nsfw' AND parent = 0 AND status = 'visible' AND room_id = 0 AND author IN (" . implode(',', array_fill(0, count($ids), '?')) . ')';
+        $sql = "SELECT id, author, text, media, created FROM comm_posts WHERE rating = 'nsfw' AND rated_by_mod = 0 AND parent = 0 AND status = 'visible' AND room_id = 0 AND author IN (" . implode(',', array_fill(0, count($ids), '?')) . ')';
         $args = $ids;
         if ($only !== null) { $sql .= ' AND id = ?'; $args[] = (int)$only; }
         if ($mediaId !== null) { $sql .= ' AND media LIKE ?'; $args[] = '%"' . $mediaId . '"%'; }

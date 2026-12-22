@@ -49,7 +49,9 @@ function a94_g18_lock_vid(string $vid): void {
     try {
         if (!function_exists('vrc_db') || !nx_uid_ok(strtolower($vid))) return;
         $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE LOWER(vrc_id) = ?'); $st->execute([strtolower($vid)]);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) a94_g18_lock((int)$uid);
+        $uids = $st->fetchAll(PDO::FETCH_COLUMN);
+        $st = nx_db()->prepare('SELECT DISTINCT gn_uid FROM nexus_devices WHERE LOWER(vrc_id) = ? AND gn_uid > 0'); $st->execute([strtolower($vid)]);   // nur über die App verbunden
+        foreach (array_unique(array_merge($uids, $st->fetchAll(PDO::FETCH_COLUMN))) as $uid) a94_g18_lock((int)$uid);
     } catch (Throwable $e) { error_log('ghost18: Tresor-Sperre (Privat) nicht gesetzt – ' . get_class($e)); }
 }
 
