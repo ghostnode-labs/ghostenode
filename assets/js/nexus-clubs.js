@@ -31,7 +31,7 @@
     function card(c) {
         return '<div class="nw-card cl-card" data-club="' + esc(c.slug) + '" style="cursor:pointer' + (c.color ? ';border-left:4px solid ' + c.color : '') + '">'
             + (c.banner ? '<div class="cl-ban" style="background-image:url(\'' + encodeURI(c.banner) + '\')"></div>' : '')
-            + (c.adult ? '<span class="cl-18">18+</span> ' : '') + (c.safe_space ? '<span class="nw-muted" title="Safe Space">🏳️‍🌈</span> ' : '') + '<b>' + esc(c.name) + '</b> <span class="nw-muted">/' + esc(c.slug) + '</span>'
+            + (c.adult ? '<span class="cl-18">18+</span> ' : '') + (c.safe_space ? '<span class="nw-muted" title="Safe Space">' + gnUi('schild') + '</span> ' : '') + '<b>' + esc(c.name) + '</b> <span class="nw-muted">/' + esc(c.slug) + '</span>'
             + '<div class="nw-muted">' + esc(meta.topics[c.topic] || c.topic) + ' · ' + esc(meta.langs[c.lang] || c.lang) + ' · ' + c.members + ' · ' + c.upcoming + ' · ' + esc(meta.join[c.join_mode] || '') + '</div>'
             + '<div class="nw-text" style="margin-top:6px">' + esc(c.descr.slice(0, 180)) + '</div>'
             + (c.my_role ? '<div class="nw-muted" style="margin-top:4px">' + (ROLE[c.my_role] || '') + '</div>' : '') + '</div>';
@@ -39,7 +39,7 @@
     // 🎙 GhostVoice: Sprachraum zum Event (offen 15 Minuten vor Beginn bis 30 Minuten nach Ende); den Haken setzt nur die Leitung
     function evVoice(e) {
         if (e.status !== 'active' || !(e.voice_until > Date.now() / 1000) || (!e.voice && !e.voice_manage)) return '';
-        return '<div class="nw-row cl-evvoice">' + (e.voice ? '<span class="nw-muted">🎙 <span>Sprachraum zum Event</span> · <span>' + (e.voice_open ? 'jetzt offen' : 'offen ab') + '</span>' + (e.voice_open ? '' : ' ' + esc(dt(e.voice_from))) + '</span>' : '')
+        return '<div class="nw-row cl-evvoice">' + (e.voice ? '<span class="nw-muted">' + gnUi('mikrofon') + ' <span>Sprachraum zum Event</span> · <span>' + (e.voice_open ? 'jetzt offen' : 'offen ab') + '</span>' + (e.voice_open ? '' : ' ' + esc(dt(e.voice_from))) + '</span>' : '')
             + (e.voice_manage ? '<button type="button" class="btn btn-sm" data-evvoice="' + (e.voice ? '0' : '1') + '">' + (e.voice ? 'Sprachraum entfernen' : 'Sprachraum dazu') + '</button>' : '') + '</div>';
     }
     function evCard(e, withClub) {
@@ -181,7 +181,7 @@
                 + '<span class="nw-muted">' + (ROLE[c.my_role] || '') + '</span>'
                 + (!d.is_member && !d.ban && c.my_role !== 'pending' && c.my_role !== 'banned' && (c.join_mode !== 'invite' || invite) ? '<button type="button" class="btn btn-sm btn-gold" data-join>' + (invite && c.join_mode !== 'open' ? 'Mit Einladung beitreten' : c.join_mode === 'apply' ? 'Bewerben' : 'Beitreten') + '</button>' : '')
                 + (d.is_member && c.my_role !== 'owner' && c.my_role !== 'site_mod' ? '<button type="button" class="btn btn-sm" data-leave>Verlassen</button>' : '')
-                + (staff ? '<button type="button" class="btn btn-sm" data-edit>' + gnUi('zahnrad') + '</button>' : '')
+                + (staff ? '<button type="button" class="btn btn-sm" data-edit title="Einstellungen" aria-label="Einstellungen">' + gnUi('zahnrad') + '</button>' : '')
                 + (c.listed ? '<a class="btn btn-sm" target="_blank" rel="noopener" href="' + site + 'nexusclubs.php?ics=' + encodeURIComponent(c.slug) + '" title="Kalender abonnieren (iCal)">iCal</a>' : '') + '</div>'
                 + '<div class="nw-muted">' + esc(meta.topics[c.topic] || c.topic) + ' · ' + esc(meta.langs[c.lang] || c.lang) + ' · ' + c.members + ' · ' + esc(meta.join[c.join_mode] || '') + '</div>'
                 + (c.descr ? '<div class="nw-text" style="margin-top:6px">' + esc(c.descr) + '</div>' : '')
@@ -209,8 +209,8 @@
                 if (t === 'feed') {
                     if (!d.posts) { pane.innerHTML = '<div class="nw-card nw-muted">Der Feed ist nur für Mitglieder sichtbar.</div>'; return; }
                     pane.innerHTML = (d.is_member ? '<div class="nw-card"><textarea maxlength="2000" rows="2" placeholder="Etwas mit dem Club teilen …" data-ptext style="width:100%"></textarea><div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-psend>Posten</button></div></div>' : '')
-                        + (d.posts.length ? d.posts.map(p => '<div class="nw-card' + (p.held ? ' cl-held' : '') + '" data-post="' + p.id + '">' + (p.held ? '<span class="nw-muted">wird geprüft · </span>' : '') + (p.pinned ? '📌 ' : '') + '<b>' + esc(p.name || p.author) + '</b> <span class="nw-muted">' + dt(p.created) + '</span><div class="nw-text">' + esc(p.text) + '</div>'
-                            + (staff || p.author === (window.NexusWebMe || '') ? '<div class="nw-row"><span class="sp"></span>' + (staff ? '<button type="button" class="btn btn-sm" data-pin>' + gnUi('anheften') + '</button>' : '') + '<button type="button" class="btn btn-sm" data-pdel>' + gnUi('loeschen') + '</button></div>' : '') + '</div>').join('')
+                        + (d.posts.length ? d.posts.map(p => '<div class="nw-card' + (p.held ? ' cl-held' : '') + '" data-post="' + p.id + '">' + (p.held ? '<span class="nw-muted">wird geprüft · </span>' : '') + (p.pinned ? gnUi('anheften') + ' ' : '') + '<b>' + esc(p.name || p.author) + '</b> <span class="nw-muted">' + dt(p.created) + '</span><div class="nw-text">' + esc(p.text) + '</div>'
+                            + (staff || p.author === (window.NexusWebMe || '') ? '<div class="nw-row"><span class="sp"></span>' + (staff ? '<button type="button" class="btn btn-sm" data-pin title="Anheften" aria-label="Anheften">' + gnUi('anheften') + '</button>' : '') + '<button type="button" class="btn btn-sm" data-pdel title="Beitrag löschen" aria-label="Beitrag löschen">' + gnUi('loeschen') + '</button></div>' : '') + '</div>').join('')
                             : '<div class="nw-muted">Noch keine Beiträge.</div>');
                     const s = $('[data-psend]', pane); if (s) s.onclick = () => call('post', { club: slug, text: $('[data-ptext]', pane).value }).then(r => { toast(r.msg); reload(); }).catch(fail);
                     $$('[data-post]', pane).forEach(el => { const id = +el.dataset.post;
@@ -241,16 +241,16 @@
                     if (!d.gallery) { pane.innerHTML = '<div class="nw-card nw-muted">Die Galerie ist nur für Mitglieder sichtbar.</div>'; return; }
                     pane.innerHTML = (d.is_member ? '<div class="nw-card nw-row"><input data-gurl placeholder="https://…/bild.png" style="flex:2;min-width:180px"><input data-gcap maxlength="140" placeholder="Bildunterschrift" style="flex:1"><button type="button" class="btn btn-sm btn-gold" data-gadd>Hinzufügen</button></div>' : '')
                         + '<div class="cl-gal">' + (d.gallery.length ? d.gallery.map(g => '<figure data-g="' + g.id + '"><a href="' + encodeURI(g.url) + '" target="_blank" rel="noopener noreferrer"><img src="' + encodeURI(g.url) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a><figcaption>' + esc(g.caption) + ' <span class="nw-muted">' + esc(g.name) + '</span>'
-                            + (staff ? ' <button type="button" class="btn btn-sm" data-gdel>' + gnUi('loeschen') + '</button>' : '') + '</figcaption></figure>').join('') : '<span class="nw-muted">Noch keine Bilder.</span>') + '</div>';
+                            + (staff ? ' <button type="button" class="btn btn-sm" data-gdel title="Löschen" aria-label="Löschen">' + gnUi('loeschen') + '</button>' : '') + '</figcaption></figure>').join('') : '<span class="nw-muted">Noch keine Bilder.</span>') + '</div>';
                     const add = $('[data-gadd]', pane); if (add) add.onclick = () => call('gallery_add', { club: slug, url: $('[data-gurl]', pane).value.trim(), caption: $('[data-gcap]', pane).value }).then(r => { toast(r.msg); reload(); }).catch(fail);
                     $$('[data-g]', pane).forEach(f => { const b = $('[data-gdel]', f); if (b) b.onclick = () => call('gallery_del', { club: slug, id: +f.dataset.g }).then(reload).catch(fail); });
                 }
                 if (t === 'members') {
                     pane.innerHTML = '<div class="nw-card">' + (staff ? '<div class="nw-row" style="margin-bottom:8px"><input data-inv placeholder="usr_… einladen" style="flex:1"><button type="button" class="btn btn-sm" data-invgo>Einladen</button></div>' : '')
                         + d.members.map(m => '<div class="nw-row cl-mem" data-m="' + esc(m.vrc_id) + '"><b>' + esc(m.name || m.vrc_id) + '</b>' + (window.NexusClubsExt ? window.NexusClubsExt.badges(m) : '') + '<span class="nw-muted">' + (ROLE[m.role] || m.role) + '</span><span class="sp"></span>'
-                            + (staff && m.role !== 'owner' ? (c.my_role === 'owner' || c.my_role === 'site_mod' ? (m.role === 'mod' ? '<button type="button" class="btn btn-sm" data-do="demote">' + gnUi('herunterladen') + '</button>' : '<button type="button" class="btn btn-sm" data-do="promote" title="Zur Moderation">' + gnUi('schild') + '</button>')
+                            + (staff && m.role !== 'owner' ? (c.my_role === 'owner' || c.my_role === 'site_mod' ? (m.role === 'mod' ? '<button type="button" class="btn btn-sm" data-do="demote" title="Zurückstufen" aria-label="Zurückstufen">' + gnUi('herunterladen') + '</button>' : '<button type="button" class="btn btn-sm" data-do="promote" title="Zur Moderation">' + gnUi('schild') + '</button>')
                                 + (c.my_role === 'owner' ? '<button type="button" class="btn btn-sm" data-do="transfer" title="Leitung übergeben">' + gnUi('krone') + '</button>' : '') : '')
-                                + '<button type="button" class="btn btn-sm" data-do="kick">Entfernen</button><button type="button" class="btn btn-sm" data-do="ban">' + gnUi('verboten') + '</button>' : '') + '</div>').join('') + '</div>';
+                                + '<button type="button" class="btn btn-sm" data-do="kick">Entfernen</button><button type="button" class="btn btn-sm" data-do="ban" title="Sperren" aria-label="Sperren">' + gnUi('verboten') + '</button>' : '') + '</div>').join('') + '</div>';
                     const ig = $('[data-invgo]', pane); if (ig) ig.onclick = () => call('manage', { club: slug, do: 'invite', target: $('[data-inv]', pane).value.trim() }).then(r => { toast(r.msg); reload(); }).catch(fail);
                     $$('[data-m]', pane).forEach(el => $$('[data-do]', el).forEach(b => b.onclick = () => {
                         if (['ban', 'transfer', 'kick'].includes(b.dataset.do) && !confirm({ ban: 'Ausschließen?', transfer: 'Leitung wirklich übergeben?', kick: 'Entfernen?' }[b.dataset.do])) return;
@@ -260,13 +260,13 @@
                     pane.innerHTML = '<span class="nw-muted">Lädt …</span>';
                     const list = () => call('tickets', { club: slug }).then(r => {
                         pane.innerHTML = (r.staff ? '' : '<div class="nw-card"><h3>Nachricht an die Club-Leitung</h3><input data-ts maxlength="100" placeholder="Betreff" style="width:100%"><textarea data-tt rows="3" maxlength="2000" placeholder="Deine Nachricht" style="width:100%;margin-top:6px"></textarea><div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-tnew>Senden</button></div></div>')
-                            + (r.items.length ? r.items.map(x => '<div class="nw-card cl-tk" data-tk="' + x.id + '" style="cursor:pointer"><div class="nw-row"><b>' + (x.status === 'open' ? '🟢 ' : '✅ ') + esc(x.subject) + '</b><span class="sp"></span><span class="nw-muted">' + (r.staff ? esc(x.name || x.author) + ' · ' : '') + esc(dt(x.updated)) + '</span></div></div>').join('') : '<div class="nw-muted">Keine Tickets.</div>');
+                            + (r.items.length ? r.items.map(x => '<div class="nw-card cl-tk" data-tk="' + x.id + '" style="cursor:pointer"><div class="nw-row"><b>' + (x.status === 'open' ? gnUi('punkt') + ' ' : gnUi('ok') + ' ') + esc(x.subject) + '</b><span class="sp"></span><span class="nw-muted">' + (r.staff ? esc(x.name || x.author) + ' · ' : '') + esc(dt(x.updated)) + '</span></div></div>').join('') : '<div class="nw-muted">Keine Tickets.</div>');
                         const nb = $('[data-tnew]', pane); if (nb) nb.onclick = () => call('ticket_new', { club: slug, subject: $('[data-ts]', pane).value, text: $('[data-tt]', pane).value }).then(x => { toast(x.msg); list(); }).catch(fail);
                         $$('[data-tk]', pane).forEach(el => el.onclick = () => openTicket(+el.dataset.tk, r.staff));
                     }).catch(e => { pane.innerHTML = '<div class="vx-error">' + esc(e.message) + '</div>'; });
                     const openTicket = (id, isStaff) => call('ticket_view', { club: slug, id }).then(r => {
                         pane.innerHTML = '<div class="nw-card"><div class="nw-row"><button type="button" class="btn btn-sm" data-tback>← Tickets</button><b>' + esc(r.ticket.subject) + '</b><span class="sp"></span><span class="nw-muted">' + (r.ticket.status === 'open' ? 'offen' : 'erledigt') + '</span></div>'
-                            + r.msgs.map(m => '<div class="cl-msg' + (m.staff ? ' staff' : '') + '"><b>' + (m.staff ? '🛡 ' : '') + esc(m.name) + '</b> <span class="nw-muted">' + esc(dt(m.created)) + '</span><div class="nw-text">' + esc(m.text) + '</div></div>').join('')
+                            + r.msgs.map(m => '<div class="cl-msg' + (m.staff ? ' staff' : '') + '"><b>' + (m.staff ? gnUi('schild') + ' ' : '') + esc(m.name) + '</b> <span class="nw-muted">' + esc(dt(m.created)) + '</span><div class="nw-text">' + esc(m.text) + '</div></div>').join('')
                             + '<textarea data-tr rows="2" maxlength="2000" placeholder="Antwort …" style="width:100%;margin-top:8px"></textarea><div class="nw-row"><span class="sp"></span>'
                             + (isStaff ? '<button type="button" class="btn btn-sm" data-tst="' + (r.ticket.status === 'open' ? 'closed' : 'open') + '">' + (r.ticket.status === 'open' ? 'Erledigt' : '↩ Wieder öffnen') + '</button>' : '') + '<button type="button" class="btn btn-sm btn-gold" data-tsend>Antworten</button></div></div>';
                         $('[data-tback]', pane).onclick = list;
@@ -309,7 +309,7 @@
                         pane.innerHTML = '<div class="nw-card"><h3>Neuer Einladungslink</h3><div class="nw-row"><select data-ih><option value="24">gilt 1 Tag</option><option value="168" selected>gilt 1 Woche</option><option value="720">gilt 30 Tage</option><option value="0">ohne Ablauf</option></select>'
                             + '<select data-im><option value="1">1 Person</option><option value="10">10 Personen</option><option value="0" selected>beliebig oft</option></select><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-igo>Erstellen</button></div>'
                             + '<p class="nw-muted">Mit dem Link kommt man direkt in den Club – auch wenn er „nur mit Einladung“ oder „mit Bewerbung“ ist.</p></div>'
-                            + (r.items.length ? r.items.map(x => '<div class="nw-card' + (x.valid ? '' : ' tg-past') + '" data-ic="' + esc(x.code) + '"><div class="nw-row"><input readonly value="' + esc(base + x.code) + '" style="flex:1;font-family:monospace;font-size:.8rem"><button type="button" class="btn btn-sm" data-icopy>' + gnUi('kopieren') + '</button><button type="button" class="btn btn-sm" data-idel>' + gnUi('loeschen') + '</button></div>'
+                            + (r.items.length ? r.items.map(x => '<div class="nw-card' + (x.valid ? '' : ' tg-past') + '" data-ic="' + esc(x.code) + '"><div class="nw-row"><input readonly value="' + esc(base + x.code) + '" style="flex:1;font-family:monospace;font-size:.8rem"><button type="button" class="btn btn-sm" data-icopy title="Link kopieren" aria-label="Link kopieren">' + gnUi('kopieren') + '</button><button type="button" class="btn btn-sm" data-idel title="Einladung löschen" aria-label="Einladung löschen">' + gnUi('loeschen') + '</button></div>'
                                 + '<div class="nw-muted">' + x.uses + (x.max ? ' / ' + x.max : '') + ' benutzt · ' + (x.expires ? 'bis ' + esc(dt(x.expires)) : 'ohne Ablauf') + (x.valid ? '' : ' · abgelaufen') + '</div></div>').join('') : '');
                         $('[data-igo]', pane).onclick = () => call('invite_new', { club: slug, hours: +$('[data-ih]', pane).value, max: +$('[data-im]', pane).value }).then(x => { toast(x.msg); show('invites'); }).catch(fail);
                         $$('[data-ic]', pane).forEach(el => {
@@ -332,7 +332,7 @@
                             + (m.can.ban ? '<details class="cl-bandet"><summary class="btn btn-sm">Sperren</summary><div class="cl-banform">' + dsel('') + '<input data-br maxlength="300" placeholder="Grund (Pflicht, sieht die Person)" aria-label="Grund der Sperre"><button type="button" class="btn btn-sm btn-gold" data-ban>Sperren</button></div></details>' : '')
                             + (!m.can.accept && !m.can.roles.length && !m.can.kick && !m.can.ban ? '<span class="nw-muted">–</span>' : '') + '</div></td></tr>';
                         pane.innerHTML = '<div class="cl-mdash nx-masonry">'
-                            + '<div class="nw-card sz-xl cl-kpis2"><span>👥 <b>' + r.counts.members + '</b> Mitglieder</span><span>⏳ <b>' + r.counts.pending + '</b> Bewerbungen</span><span>🚫 <b>' + r.counts.bans + '</b> Sperren</span><span class="nw-muted">Deine Rolle: ' + esc(RL[r.my_role] || (r.my_role === 'site_mod' ? 'Seiten-Moderation' : r.my_role)) + '</span>'
+                            + '<div class="nw-card sz-xl cl-kpis2"><span><b>' + r.counts.members + '</b> Mitglieder</span><span><b>' + r.counts.pending + '</b> Bewerbungen</span><span><b>' + r.counts.bans + '</b> Sperren</span><span class="nw-muted">Deine Rolle: ' + esc(RL[r.my_role] || (r.my_role === 'site_mod' ? 'Seiten-Moderation' : r.my_role)) + '</span>'
                             + '<span class="nw-muted">Du kannst nur Personen mit niedrigerer Rolle ändern; die Besitzer:in niemand. Alles landet im Protokoll. VRChat-Gruppen werden hier nicht verändert.</span></div>'
                             + '<div class="nw-card sz-l"><h3>Mitglieder & Rollen</h3><input type="search" data-mf placeholder="Name oder usr_… filtern" aria-label="Mitglieder filtern" style="width:100%;margin-bottom:8px">'
                             + '<div class="cl-tblwrap"><table class="cl-tbl cl-stack"><thead><tr><th>Name</th><th>Rolle</th><th>seit</th><th>Aktionen</th></tr></thead><tbody>' + r.members.map(mrow).join('') + '</tbody></table></div>'
@@ -362,8 +362,8 @@
                     pane.innerHTML = '<span class="nw-muted">Lädt …</span>';
                     call('stats', { club: slug }).then(st => {
                         const mx = Math.max(1, ...st.weeks.map(w => w.members));
-                        pane.innerHTML = '<div class="cl-kpis">' + [['👥', st.members, 'Mitglieder'], ['🆕', st.new_30, 'neu (30 Tage)'], ['📰', st.posts_30, 'Beiträge (30 Tage)'], ['📅', st.events_next, 'kommende Events'], ['🙋', st.avg_going, 'Ø Zusagen je Event'], ['🎫', st.tickets_open, 'offene Tickets'], ['📨', st.pending, 'Bewerbungen']]
-                            .map(([i, v, l]) => '<div class="nw-card"><span>' + i + '</span><b>' + esc(String(v)) + '</b><small>' + l + '</small></div>').join('') + '</div>'
+                        pane.innerHTML = '<div class="cl-kpis">' + [['personen', st.members, 'Mitglieder'], ['funke', st.new_30, 'neu (30 Tage)'], ['datei', st.posts_30, 'Beiträge (30 Tage)'], ['kalender', st.events_next, 'kommende Events'], ['person', st.avg_going, 'Ø Zusagen je Event'], ['etikett', st.tickets_open, 'offene Tickets'], ['senden', st.pending, 'Bewerbungen']]
+                            .map(([i, v, l]) => '<div class="nw-card"><span>' + gnSym(i) + '</span><b>' + esc(String(v)) + '</b><small>' + l + '</small></div>').join('') + '</div>'
                             + '<div class="nw-card"><h3>Mitglieder – letzte 12 Wochen</h3><div class="cl-spark">' + st.weeks.map(w => '<i title="' + w.members + '" style="height:' + Math.max(4, Math.round(w.members / mx * 100)) + '%"></i>').join('') + '</div></div>'
                             + (st.top.length ? '<div class="nw-card"><h3>Aktivste Mitglieder (30 Tage)</h3>' + st.top.map((x, i) => '<div class="nw-row"><span>' + (i + 1) + '. ' + esc(x.name) + '</span><span class="sp"></span><b>' + x.n + '</b></div>').join('') + '</div>' : '');
                     }).catch(fail);

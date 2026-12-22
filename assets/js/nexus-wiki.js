@@ -22,7 +22,7 @@
         $$('[data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
         return $('[data-body]');
     }
-    const card = x => '<div class="nw-card sb-card" data-k="' + esc(x.kind) + '" data-i="' + esc(x.id) + '">' + (x.image ? '<div class="sb-img" style="background-image:url(\'' + encodeURI(x.image) + '\')"></div>' : '<div class="sb-img sb-noimg">' + (x.kind === 'world' ? '🌐' : '🎭') + '</div>')
+    const card = x => '<div class="nw-card sb-card" data-k="' + esc(x.kind) + '" data-i="' + esc(x.id) + '">' + (x.image ? '<div class="sb-img" style="background-image:url(\'' + encodeURI(x.image) + '\')"></div>' : '<div class="sb-img sb-noimg">' + (gnUi(x.kind === 'world' ? 'welt' : 'maske')) + '</div>')
         + '<b>' + esc(x.name) + '</b><div class="nw-muted">' + KIND[x.kind] + (x.creator_name ? ' · ' + esc(x.creator_name) : '') + '</div>'
         + '<div>' + stars(x.avg) + ' <span class="nw-muted">' + (x.count ? x.avg + ' (' + x.count + ')' : 'noch keine Bewertung') + '</span></div>'
         + (x.tags.length ? '<div class="sb-tags">' + x.tags.map(t => '<span>#' + esc(t.tag) + '</span>').join('') + '</div>' : '') + '</div>';
@@ -62,7 +62,7 @@
                 + '<div class="nw-row" style="margin-top:8px"><input data-newtag maxlength="24" placeholder="z. B. chill, spiegel, quest" style="flex:1"><button type="button" class="btn btn-sm" data-addtag>＋ Tag</button></div><p class="nw-muted">Tippe einen Tag an, um zuzustimmen (oder es zurückzunehmen).</p></div>'
                 + '<div class="nw-card"><h3>' + (mine ? 'Deine Bewertung' : 'Bewerten') + '</h3><div class="sb-pick" data-pick>' + [1, 2, 3, 4, 5].map(i => '<button type="button" data-s="' + i + '">☆</button>').join('') + '</div>'
                 + '<textarea data-rt rows="3" maxlength="1000" placeholder="Was gefällt dir? (optional)" style="width:100%">' + esc(mine ? mine.text : '') + '</textarea>'
-                + '<div class="nw-row"><span class="sp"></span>' + (mine ? '<button type="button" class="btn btn-sm" data-rdel>' + gnUi('loeschen') + '</button>' : '') + '<button type="button" class="btn btn-sm btn-gold" data-rsend>Speichern</button></div></div>'
+                + '<div class="nw-row"><span class="sp"></span>' + (mine ? '<button type="button" class="btn btn-sm" data-rdel title="Bewertung löschen" aria-label="Bewertung löschen">' + gnUi('loeschen') + '</button>' : '') + '<button type="button" class="btn btn-sm btn-gold" data-rsend>Speichern</button></div></div>'
                 + '<div class="nw-card"><h3>Bewertungen</h3>' + (d.reviews.length ? d.reviews.map(r => '<div class="cl-msg">' + stars(r.stars) + ' <b>' + esc(r.name) + '</b> <span class="nw-muted">' + new Date(r.created * 1000).toLocaleDateString() + (r.held ? ' · wird geprüft' : '') + '</span>' + (r.text ? '<div class="nw-text">' + esc(r.text) + '</div>' : '') + '</div>').join('') : '<span class="nw-muted">Noch keine Bewertungen.</span>') + '</div>';
             let pick = mine ? mine.stars : 0;
             const paint = () => $$('[data-s]', body).forEach(b => { b.textContent = +b.dataset.s <= pick ? '★' : '☆'; });

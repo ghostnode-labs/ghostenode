@@ -77,7 +77,7 @@
         if (i.tagName !== 'IMG' || !/\bvx-/.test(i.className)) return;
         const s = document.createElement('span');
         s.className = i.className + ' vx-noimg';
-        s.textContent = '🦊';
+        s.replaceChildren(gnUiEl('pfote'));
         i.replaceWith(s);
     }, true);
     function showErr(box, msg) { box.hidden = !msg; box.textContent = msg ? '' + msg : ''; }
@@ -270,7 +270,7 @@
         if (l.kind !== 'world' && l.kind !== 'private' && l.kind !== 'traveling') { box.hidden = true; return; }
         const here = state.friends.filter(f => f.state === 'online' && f.loc && f.loc.location && f.loc.location === l.location);
         box.hidden = false;
-        box.innerHTML = '🧭 <b>Du bist gerade in:</b> ' + (l.kind === 'world' ? '<a href="#" data-world="' + esc(l.world) + '">' + esc(l.world_name || 'Welt') + '</a> <small>' + esc(l.access) + ' · ' + esc(l.region) + '</small>' : esc(l.label))
+        box.innerHTML = gnUi('ort') + ' <b>Du bist gerade in:</b> ' + (l.kind === 'world' ? '<a href="#" data-world="' + esc(l.world) + '">' + esc(l.world_name || 'Welt') + '</a> <small>' + esc(l.access) + ' · ' + esc(l.region) + '</small>' : esc(l.label))
             + (here.length ? ' · mit ' + here.map(f => '<a href="#" data-user="' + esc(f.id) + '">' + esc(f.name) + '</a>').join(', ') : '')
             + (l.kind === 'world' ? ' <button type="button" class="btn btn-sm" data-inst="' + esc(l.location) + '">Instanz-Info</button><button type="button" class="btn btn-sm" data-party="' + esc(l.location) + '">Freunde einladen</button>'
                 + '<button type="button" class="btn btn-sm" data-link="' + esc(l.location) + '">Link</button>' + (window.VRCX.discord ? '<button type="button" class="btn btn-sm" data-share="' + esc(l.location) + '">Discord</button>' : '') : '');
@@ -316,7 +316,7 @@
         return '<div class="vx-friend st-' + f.state + (f.favorite ? ' fav' : '') + (compact ? ' compact' : '') + (bp ? ' fc-ban' : '') + '" data-user="' + esc(f.id) + '" tabindex="0" role="button"'
             + (bp ? ' style="--fb:url(\'' + esc(bp.replace(/['"()\\\s]/g, encodeURIComponent)) + '\')"' : '') + '>'
             + img(f.image, 'vx-av', f.name)
-            + '<span class="vx-f-main"><span class="vx-f-name">' + statusDot(f.state === 'offline' ? 'offline' : f.status) + '<b style="color:' + esc(f.trust[1]) + '">' + esc(f.name) + '</b>' + (f.favorite ? ' ⭐' : '') + (f.fav_group ? ' <span class="vx-vfav" title="VRChat-Favorit: ' + esc((state.fav_groups || {})[f.fav_group] || f.fav_group) + '"></span>' : '') + (f.pronouns ? ' <span class="vx-pron" data-nogender>' + esc(f.pronouns) + '</span>' : '') + '</span>'
+            + '<span class="vx-f-main"><span class="vx-f-name">' + statusDot(f.state === 'offline' ? 'offline' : f.status) + '<b style="color:' + esc(f.trust[1]) + '">' + esc(f.name) + '</b>' + (f.favorite ? ' ' + gnUi('stern') : '') + (f.fav_group ? ' <span class="vx-vfav" title="VRChat-Favorit: ' + esc((state.fav_groups || {})[f.fav_group] || f.fav_group) + '"></span>' : '') + (f.pronouns ? ' <span class="vx-pron" data-nogender>' + esc(f.pronouns) + '</span>' : '') + '</span>'
             + (!compact && f.status_desc ? '<span class="vx-f-sd">' + esc(f.status_desc) + '</span>' : '')
             + (f.state === 'online' ? locLine(f.loc) : '<span class="vx-loc muted">' + (f.state === 'active' ? '' + esc(f.platform || 'Website / App') : 'Offline' + (f.since ? ' · ' + ago(f.since) : '')) + '</span>')
             + (!compact && f.note ? '<span class="vx-f-note">' + gnUi('bearbeiten') + ' ' + esc(f.note.slice(0, 60)) + '</span>' : '')
@@ -422,7 +422,7 @@
         h += '<div class="vx-kpis sm"><div><b>' + hm(s.week || 0) + '</b><span>im Spiel (7 Tage)</span></div><div><b>' + hm(s.month || 0) + '</b><span>im Spiel (30 Tage)</span></div>'
             + '<div><b>' + (s.sessions || 0) + '</b><span>Sitzungen (30 Tage)</span></div><div><b>' + (l.kind && l.kind !== 'offline' ? 'jetzt online' : s.last_seen ? esc(ago(s.last_seen)) : '–') + '</b><span>zuletzt gesehen</span></div>'
             + '<div><b>' + (s.friend_since ? esc(new Date(s.friend_since * 1000).toLocaleDateString('de-DE')) : '–') + '</b><span>Freund seit (aufgezeichnet)</span></div></div>';
-        if (s.together) h += '<div class="vx-together">🤝 <b>Mit dir zusammen:</b> ' + hm(s.together.seconds) + ' in ' + s.together.instances + ' Instanz' + (s.together.instances === 1 ? '' : 'en') + ' (30 Tage) · zuletzt ' + esc(ago(s.together.last)) + ' in <a href="#" data-world="' + esc(s.together.world) + '">' + esc(s.together.world_name) + '</a></div>';
+        if (s.together) h += '<div class="vx-together">' + gnUi('personen') + ' <b>Mit dir zusammen:</b> ' + hm(s.together.seconds) + ' in ' + s.together.instances + ' Instanz' + (s.together.instances === 1 ? '' : 'en') + ' (30 Tage) · zuletzt ' + esc(ago(s.together.last)) + ' in <a href="#" data-world="' + esc(s.together.world) + '">' + esc(s.together.world_name) + '</a></div>';
         if (s.heat && s.heat.flat().some(v => v > 0)) {
             const DN = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
             h += '<details class="vx-uheat" open><summary>Wann ist ' + esc(u.name) + ' online? <small>(30 Tage)</small></summary>' + heatmap(s.heat, 'min')
@@ -434,7 +434,7 @@
         if (u.bio_html) h += '<h4>Bio</h4><div class="fmt vx-u-bio">' + u.bio_html + '</div>';
         if (u.links && u.links.length) h += '<h4>Links</h4><ul class="vx-u-links">' + u.links.map(x => '<li><a href="' + esc(x) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(x.replace(/^https?:\/\//, '')) + '</a></li>').join('') + '</ul>';
         const mine = new Set((loaded.groupList || []).map(g => g.id));
-        if (u.groups && u.groups.length) h += '<h4>Gruppen <small>' + u.groups.filter(g => mine.has(g.id)).length + ' gemeinsam</small></h4><div class="vx-u-groups">' + u.groups.sort((a, b) => (mine.has(b.id) - mine.has(a.id)) || (b.rep - a.rep)).map(g => '<button type="button" class="vx-pill' + (g.rep ? ' rep' : '') + (mine.has(g.id) ? ' mutual' : '') + '" data-opengroup="' + esc(g.id) + '" title="' + g.members + ' Mitglieder' + (mine.has(g.id) ? ' · du bist auch Mitglied' : '') + '">' + (g.rep ? '★ ' : '') + (mine.has(g.id) ? '🤝 ' : '') + esc(g.name) + '</button>').join('') + '</div>';
+        if (u.groups && u.groups.length) h += '<h4>Gruppen <small>' + u.groups.filter(g => mine.has(g.id)).length + ' gemeinsam</small></h4><div class="vx-u-groups">' + u.groups.sort((a, b) => (mine.has(b.id) - mine.has(a.id)) || (b.rep - a.rep)).map(g => '<button type="button" class="vx-pill' + (g.rep ? ' rep' : '') + (mine.has(g.id) ? ' mutual' : '') + '" data-opengroup="' + esc(g.id) + '" title="' + g.members + ' Mitglieder' + (mine.has(g.id) ? ' · du bist auch Mitglied' : '') + '">' + (g.rep ? '★ ' : '') + (mine.has(g.id) ? gnUi('personen') + ' ' : '') + esc(g.name) + '</button>').join('') + '</div>';
         h += '<h4>Gemeinsam</h4><div id="uMutual" class="vx-umutual"><div class="vx-loading">Lade gemeinsame Freunde &amp; Gruppen …</div></div>';
         h += '<div id="uModSec"><h4>Gruppen-Moderation <small>(Gruppen, in denen du mindestens kicken darfst)</small></h4><div id="uMod" class="vx-umods" data-user="' + esc(u.id) + '" data-name="' + esc(u.name) + '"><div class="vx-loading">Prüfe deine Gruppen …</div></div></div>';
         h += '<dl class="vx-u-facts">' + (u.joined ? '<dt>Dabei seit</dt><dd>' + esc(isoDate(u.joined)) + '</dd>' : '') + (u.last_login ? '<dt>Letzter Login</dt><dd>' + esc(isoDT(u.last_login)) + '</dd>' : '')
@@ -732,7 +732,7 @@
                    friend_add: ['🤝', 'ist jetzt dein Freund'], friend_remove: ['💔', 'ist nicht mehr in deiner Freundesliste'], trust: ['🛡️', 'hat eine neue Vertrauensstufe'], self: ['🧭', 'warst du in'] };
     const locTxt = l => !l ? '' : l.kind === 'world' ? '<a href="#" data-world="' + esc(l.world) + '"><b>' + esc(l.world_name || 'Welt') + '</b></a> <small>' + esc(l.access) + ' · ' + esc(l.region) + '</small>' : esc(l.label || '');
     function feedRow(it) {
-        const [ic, txt] = FEED[it.type] || ['•', it.type];
+        const [ic0, txt] = FEED[it.type] || ['•', it.type], ic = gnSym(ic0);
         let extra = '';
         if (it.type === 'gps' || (it.type === 'online' && it.new_loc)) extra = locTxt(it.new_loc);
         if (it.type === 'offline' && it.old_loc) extra = '<small>zuletzt in ' + locTxt(it.old_loc) + '</small>';
@@ -865,7 +865,7 @@
         list.sort((a, b) => a.days - b.days);
         const newest = state.friends.filter(f => f.friend_since > 0 && Date.now() / 1000 - f.friend_since < 30 * 86400).sort((a, b) => b.friend_since - a.friend_since).slice(0, 12);
         return '<div class="panel"><div class="panel-title">Freundschafts-Jahrestage <small>(nächste 30 Tage)</small></div>'
-            + (list.length ? '<div class="vx-members">' + list.map(x => '<div class="vx-member">' + img(x.f.image, 'vx-av sm', x.f.name) + '<a href="#" data-user="' + esc(x.f.id) + '">' + esc(x.f.name) + '</a><small>' + (x.days === 0 ? '🎉 <b>heute</b>' : 'in ' + x.days + ' Tag' + (x.days === 1 ? '' : 'en')) + ' · ' + x.years + ' Jahr' + (x.years === 1 ? '' : 'e') + ' befreundet</small></div>').join('') + '</div>'
+            + (list.length ? '<div class="vx-members">' + list.map(x => '<div class="vx-member">' + img(x.f.image, 'vx-av sm', x.f.name) + '<a href="#" data-user="' + esc(x.f.id) + '">' + esc(x.f.name) + '</a><small>' + (x.days === 0 ? '<b>heute</b>' : 'in ' + x.days + ' Tag' + (x.days === 1 ? '' : 'en')) + ' · ' + x.years + ' Jahr' + (x.years === 1 ? '' : 'e') + ' befreundet</small></div>').join('') + '</div>'
                 : '<div class="vx-empty">Keine Jahrestage in den nächsten 30 Tagen' + (state.friends.some(f => f.friend_since > 0) ? '.' : ' – Freundschaften werden ab Beginn der Aufzeichnung gezählt.') + '</div>')
             + (newest.length ? '<h4 class="vx-sub">Neueste Freunde</h4><div class="vx-members">' + newest.map(f => '<div class="vx-member">' + img(f.image, 'vx-av sm', f.name) + '<a href="#" data-user="' + esc(f.id) + '">' + esc(f.name) + '</a><small>seit ' + esc(new Date(f.friend_since * 1000).toLocaleDateString('de-DE')) + '</small></div>').join('') + '</div>' : '')
             + '</div>';
@@ -945,7 +945,7 @@
         return '<div class="vx-fcard' + (fv.kind === 'friend' && (!x.state || x.state === 'offline') ? ' off' : '') + '" data-fi="' + i + '" tabindex="0">'
             + (favEdit ? '<input type="checkbox" class="vx-fchk" data-fchk="' + esc(x.id) + '"' + (favChecked.has(x.id) ? ' checked' : '') + '>' : '')
             + '<span class="vx-fimg">' + img(vrcImg(x.image), fv.kind === 'friend' ? 'vx-av' : 'vx-fthumb', x.name) + dot + '</span>'
-            + '<span class="vx-ftxt"><b' + (x.color ? ' style="color:' + esc(x.color) + '"' : '') + '>' + esc(x.name || x.id) + (x.locked ? ' 🔒' : '') + '</b><small>' + esc(x.sub || '') + '</small></span>'
+            + '<span class="vx-ftxt"><b' + (x.color ? ' style="color:' + esc(x.color) + '"' : '') + '>' + esc(x.name || x.id) + (x.locked ? ' ' + gnUi('schloss') : '') + '</b><small>' + esc(x.sub || '') + '</small></span>'
             + '<button type="button" class="vx-fmenu" data-fmenu="' + i + '" title="Optionen">⋯</button></div>';
     }
     const vrcImg = u => u || '';
@@ -1177,7 +1177,7 @@
         }
         if (name === 'invite') {
             const friends = (state ? state.friends : []).slice().sort((a, b) => a.name.localeCompare(b.name, 'de'));
-            pane.innerHTML = '<form class="vx-tools" id="gInvite"><select name="user" required><option value="">Freund auswählen …</option>' + friends.map(f => '<option value="' + esc(f.id) + '">' + esc(f.name) + (f.state !== 'offline' ? ' 🟢' : '') + '</option>').join('')
+            pane.innerHTML = '<form class="vx-tools" id="gInvite"><select name="user" required><option value="">Freund auswählen …</option>' + friends.map(f => '<option value="' + esc(f.id) + '">' + esc(f.name) + (f.state !== 'offline' ? ' (online)' : '') + '</option>').join('')
                 + '</select><button class="btn btn-gold">Einladen</button></form><p class="vx-small">Die Person bekommt eine Gruppen-Einladung in VRChat.</p>';
             $('#gInvite').addEventListener('submit', e => { e.preventDefault(); api('group_invite', { id: g.id, user: e.target.user.value }).then(r => toast(r.msg)).catch(x => toast(x.message, true)); });
             return;
@@ -1436,7 +1436,7 @@
         }
         api('search', { q }).then(d => {
             box.innerHTML = d.users.length ? '<div class="vx-grid">' + d.users.map(u => '<div class="vx-friend" data-user="' + esc(u.id) + '" tabindex="0" role="button">' + img(u.image, 'vx-av', u.name)
-                + '<span class="vx-f-main"><span class="vx-f-name">' + statusDot(u.status) + '<b style="color:' + esc(u.trust[1]) + '">' + esc(u.name) + '</b>' + (u.is_friend ? ' 🤝' : '') + '</span><span class="vx-f-sd">' + esc(u.trust[0]) + (u.status_desc ? ' · ' + esc(u.status_desc) : '') + '</span></span></div>').join('') + '</div>'
+                + '<span class="vx-f-main"><span class="vx-f-name">' + statusDot(u.status) + '<b style="color:' + esc(u.trust[1]) + '">' + esc(u.name) + '</b>' + (u.is_friend ? ' ' + gnUi('personen') : '') + '</span><span class="vx-f-sd">' + esc(u.trust[0]) + (u.status_desc ? ' · ' + esc(u.status_desc) : '') + '</span></span></div>').join('') + '</div>'
                 : '<div class="vx-empty">Niemanden gefunden.</div>';
         }).catch(fail(box));
     });
@@ -1556,9 +1556,9 @@
         api('user_mutuals', { id: u.id }).then(d => {
             const fr = d.friends || [], gr = d.groups || [];
             const chip = m => '<button type="button" class="vx-mchip" data-user="' + esc(m.id) + '">' + img(m.image, 'vx-av xs', m.name) + statusDot(m.state === 'offline' ? 'offline' : (m.status || 'offline')) + esc(m.name) + '</button>';
-            box.innerHTML = '<div class="vx-small">👥 <b>' + fr.length + '</b> gemeinsame Freunde' + (d.friends_error ? ' <span class="muted">(' + esc(d.friends_error) + ')</span>' : '') + '</div>'
+            box.innerHTML = '<div class="vx-small">' + gnUi('personen') + ' <b>' + fr.length + '</b> gemeinsame Freunde' + (d.friends_error ? ' <span class="muted">(' + esc(d.friends_error) + ')</span>' : '') + '</div>'
                 + (fr.length ? '<div class="vx-mchips">' + fr.slice(0, 40).map(chip).join('') + (fr.length > 40 ? '<span class="vx-small">… und ' + (fr.length - 40) + ' weitere</span>' : '') + '</div>' : '')
-                + '<div class="vx-small" style="margin-top:6px">🛡️ <b>' + gr.length + '</b> gemeinsame Gruppen</div>'
+                + '<div class="vx-small" style="margin-top:6px">' + gnUi('schild') + ' <b>' + gr.length + '</b> gemeinsame Gruppen</div>'
                 + (gr.length ? '<div class="vx-mchips">' + gr.map(g => '<button type="button" class="vx-mchip" data-opengroup="' + esc(g.id) + '">' + img(g.icon, 'vx-av xs', g.name) + esc(g.name) + (g.members ? ' <small>' + g.members + '</small>' : '') + '</button>').join('') + '</div>' : '');
         }).catch(x => { box.innerHTML = '<div class="vx-small muted">' + esc(x.message) + '</div>'; });
     }
@@ -1864,7 +1864,7 @@
         }
         if (!q) ACTIONS.slice(0, 8).forEach(a => palItems.push({ ic: a[0], label: a[1], run: a[2] }));
         palSel = 0;
-        $('#palList').innerHTML = palItems.map((it, i) => '<button type="button" class="vx-pal-item' + (i ? '' : ' on') + '" data-i="' + i + '" role="option"><span>' + it.ic + '</span><b>' + esc(it.label) + '</b>' + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</button>').join('')
+        $('#palList').innerHTML = palItems.map((it, i) => '<button type="button" class="vx-pal-item' + (i ? '' : ' on') + '" data-i="' + i + '" role="option"><span>' + gnSym(it.ic) + '</span><b>' + esc(it.label) + '</b>' + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</button>').join('')
             || '<div class="vx-empty">Nichts gefunden.</div>';
     }
     function runPal(i) { const it = palItems[i]; if (!it) return; closePalette(); it.run(); }

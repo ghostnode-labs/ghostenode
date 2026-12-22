@@ -41,7 +41,7 @@
     var S = coarse ? 44 : 32;
     var hasL = typeof window.L !== 'undefined' && D.w > 0 && D.h > 0 && $('gh-map');
     function pinIcon(m) {
-        var c = cats[m.cat] || { color: '#3aa0ff', icon: '📍' };
+        var c = cats[m.cat] || { color: '#3aa0ff', icon: '' };
         var el = document.createElement('div');
         el.className = 'gh-pin';
         el.style.width = el.style.height = S + 'px';

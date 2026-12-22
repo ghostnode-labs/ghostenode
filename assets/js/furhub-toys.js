@@ -96,7 +96,7 @@
         b.innerHTML = `<div class="toy-h">Pixel-Sticker <small>16×16</small></div>
             <div class="pix-wrap"><div class="pix" id="pix"></div>
             <div class="pix-side"><div class="pal" id="pal">${PAL.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" id="pixC" value="${color}"></div>
-                <div class="pix-tools"><button type="button" data-tool="pen" class="on">${gnUi('bearbeiten')}</button><button type="button" data-tool="erase">🧽</button><button type="button" data-tool="fill">🪣</button><button type="button" data-tool="pick">${gnUi('tropfen')}</button></div>
+                <div class="pix-tools"><button type="button" data-tool="pen" class="on" title="Stift" aria-label="Stift">${gnUi('bearbeiten')}</button><button type="button" data-tool="erase">🧽</button><button type="button" data-tool="fill">🪣</button><button type="button" data-tool="pick" title="Farbe aufnehmen" aria-label="Farbe aufnehmen">${gnUi('tropfen')}</button></div>
                 <label class="chk sm"><input type="checkbox" id="pixMirror" ${mirror ? 'checked' : ''}> Spiegeln</label>
                 <div class="pix-tools"><button type="button" id="pixPaw" title="Pfoten-Vorlage">${gnUi('pfote')}</button><button type="button" id="pixClear" title="Leeren">' + gnUi('loeschen') + '</button><button type="button" id="pixPng" title="Als PNG (512 px)">${gnUi('herunterladen')}</button></div></div></div>`;
         const grid = $('#pix', b);

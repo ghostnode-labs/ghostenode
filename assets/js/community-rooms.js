@@ -26,7 +26,7 @@
     }
     function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = String(text); return n; }
     function btn(text, fn, cls, title) {
-        var b = el('button', 'btn ' + (cls || ''), text); b.type = 'button'; if (title) b.title = title;
+        var b = el('button', 'btn ' + (cls || ''), text); if (String(text).charAt(0) === '@') b.replaceChildren(gnUiEl(String(text).slice(1))); b.type = 'button'; if (title) b.title = title;
         b.addEventListener('click', function () { b.disabled = true; Promise.resolve().then(fn).catch(function (e) { say('' + e.message); }).then(function () { b.disabled = false; }); });
         return b;
     }
@@ -59,7 +59,7 @@
         bar.textContent = '';
         var g = el('div', 'gr-servers'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Server');
         S.servers.forEach(function (s) {
-            var b = el('button', 'btn' + (s.id === S.server ? ' btn-gold' : ''), (s.builtin ? '🌐 ' : '🏘️ ') + s.name); b.type = 'button'; b.setAttribute('aria-pressed', s.id === S.server ? 'true' : 'false');
+            var b = el('button', 'btn' + (s.id === S.server ? ' btn-gold' : ''), s.name); b.type = 'button'; b.setAttribute('aria-pressed', s.id === S.server ? 'true' : 'false');
             b.addEventListener('click', function () { S.server = s.id; S.room = null; stopTimer(); renderAll(); });
             g.appendChild(b);
         });
@@ -92,7 +92,7 @@
             var ul = el('ul', 'gr-list');
             g.ch.forEach(function (c) {
                 var li = el('li');
-                var label = (c.enc ? '🔒 ' : (c.type === 'announce' ? '📣 ' : '')) + c.name + (c.unread ? ' (' + c.unread + (c.mention ? ' @' : '') + ')' : '');
+                var label = c.name + (c.unread ? ' (' + c.unread + (c.mention ? ' @' : '') + ')' : '');
                 var b = el('button', 'gr-chan' + (c.id === S.room ? ' on' : ''), label); b.type = 'button';
                 if (c.enc) { b.setAttribute('aria-disabled', 'true'); b.title = 'nur in der App'; b.addEventListener('click', function () { say('Verschlüsselte Kanäle gibt es nur in der App.'); }); }
                 else { if (c.id === S.room) b.setAttribute('aria-current', 'true'); b.addEventListener('click', function () { openRoom(c.id); }); }
@@ -349,12 +349,12 @@
             b.appendChild(el('h5', 'gr-grp', g.name));
             var ul = el('ul', 'gc-people');
             g.members.forEach(function (m) {
-                var li = el('li'); li.appendChild(el('span', '', (m.online ? '🟢 ' : '') + (m.name || 'Mitglied') + (m.me ? ' ' + tr('(du)') : '')));
+                var li = el('li'); li.appendChild(el('span', '', (m.name || 'Mitglied') + (m.me ? ' ' + tr('(du)') : '')));
                 if (!m.me) {
                     var row = el('span', 'gc-row');
-                    if (has(mp, 'timeout')) row.appendChild(btn('🔇', function () { return modPerson(m.vrc_id, 'timeout'); }, 'gr-small', 'Auszeit geben'));
-                    if (has(mp, 'kick') && S.server !== 0) row.appendChild(btn('🚪', function () { return modPerson(m.vrc_id, 'kick'); }, 'gr-small', 'Aus dem Server entfernen'));
-                    if (has(mp, 'ban')) row.appendChild(btn('⛔', function () { return modPerson(m.vrc_id, 'ban'); }, 'gr-small', 'Sperren'));
+                    if (has(mp, 'timeout')) row.appendChild(btn('@stumm', function () { return modPerson(m.vrc_id, 'timeout'); }, 'gr-small', 'Auszeit geben'));
+                    if (has(mp, 'kick') && S.server !== 0) row.appendChild(btn('@abmelden', function () { return modPerson(m.vrc_id, 'kick'); }, 'gr-small', 'Aus dem Server entfernen'));
+                    if (has(mp, 'ban')) row.appendChild(btn('@verboten', function () { return modPerson(m.vrc_id, 'ban'); }, 'gr-small', 'Sperren'));
                     li.appendChild(row);
                 }
                 ul.appendChild(li);

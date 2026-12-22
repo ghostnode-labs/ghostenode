@@ -78,7 +78,7 @@
             if (host) host.append(b); else { b.classList.add('gm-float'); document.body.append(b); }
             b.addEventListener('click', e => { e.stopPropagation(); menu(); });
         }
-        b.textContent = '⚧';
+        b.replaceChildren(gnUiEl('person'));
         b.title = 'Gender-Modus: ' + MODES[mode][0];
         b.setAttribute('aria-label', b.title);
         b.classList.toggle('on', mode !== 'off');

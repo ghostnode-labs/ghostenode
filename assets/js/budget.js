@@ -31,7 +31,7 @@
         const go = e.target.closest('[data-goal]');
         if (go) {
             const x = JSON.parse(go.dataset.goal), f = $('#goalModal form');
-            f.reset(); f.goal_id.value = x.goal_id || ''; f.name.value = x.name || ''; f.icon.value = x.icon || '🎯'; f.target.value = x.target || ''; f.deadline.value = x.deadline || '';
+            f.reset(); f.goal_id.value = x.goal_id || ''; f.name.value = x.name || ''; f.icon.value = x.icon || ''; f.target.value = x.target || ''; f.deadline.value = x.deadline || '';
             $('.bd-newonly', f).hidden = !!x.goal_id;
             open('goalModal');
         }

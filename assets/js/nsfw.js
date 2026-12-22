@@ -447,7 +447,7 @@
             const ok = p.rating === 's' ? r.channels : r.channels.filter(c => c.nsfw);
             if (!ok.length) { box.innerHTML = '<div class="ns-error">Kein altersbeschränkter (NSFW-)Kanal auf dem Server. In Discord: Kanal bearbeiten → „Altersbeschränkter Kanal“ einschalten.</div>'; return; }
             const lastCh = store.get('dc-ch', '');
-            box.innerHTML = '<form class="ns-dcform"><select name="channel">' + ok.map(c => '<option value="' + esc(c.id) + '"' + (c.id === lastCh ? ' selected' : '') + '>#' + esc(c.name) + (c.nsfw ? ' 🔞' : '') + '</option>').join('') + '</select>'
+            box.innerHTML = '<form class="ns-dcform"><select name="channel">' + ok.map(c => '<option value="' + esc(c.id) + '"' + (c.id === lastCh ? ' selected' : '') + '>#' + esc(c.name) + (c.nsfw ? ' (18+)' : '') + '</option>').join('') + '</select>'
                 + '<input type="text" name="note" maxlength="500" placeholder="Kommentar (optional)"><button class="btn btn-sm btn-gold">Posten</button></form>';
             $('form', box).addEventListener('submit', e => {
                 e.preventDefault();

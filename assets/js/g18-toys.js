@@ -452,7 +452,7 @@
         if (!names.length) { var tr0 = el('tr'), td0 = el('td', { colspan: '5' }, 'Noch keine.'); tr0.appendChild(td0); body.appendChild(tr0); return; }
         names.forEach(function (n) {
             var d = seen[n], tr = el('tr');
-            [d.name, d.scalars.map(function (s) { return s.type; }).join(', ') || '–', d.linear.length ? '✔' : '–', d.rotate.length ? '✔' : '–', d.sensors.map(function (s) { return s.type; }).join(', ') || '–']
+            [d.name, d.scalars.map(function (s) { return s.type; }).join(', ') || '–', d.linear.length ? 'ja' : '–', d.rotate.length ? 'ja' : '–', d.sensors.map(function (s) { return s.type; }).join(', ') || '–']
                 .forEach(function (x) { tr.appendChild(el('td', {}, x)); });
             body.appendChild(tr);
         });

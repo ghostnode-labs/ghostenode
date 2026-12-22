@@ -19,17 +19,17 @@
         ['i', '<i>I</i>', 'Kursiv (Strg+I)', ['*', '*']],
         ['u', '<u>U</u>', 'Unterstrichen (Strg+U)', ['[u]', '[/u]']],
         ['s', '<s>S</s>', 'Durchgestrichen', ['~~', '~~']],
-        ['mark', '🖍', 'Markieren', ['==', '==']],
-        ['color', '🎨', 'Textfarbe'],
+        ['mark', gnUi('bearbeiten'), 'Markieren', ['==', '==']],
+        ['color', gnUi('farbe'), 'Textfarbe'],
         ['sep'],
         ['h', 'H', 'Überschrift', 'line:## ', true],
         ['ul', '•', 'Liste', 'line:- ', true],
         ['ol', '1.', 'Nummerierte Liste', 'line:1. ', true],
-        ['task', '☑', 'Aufgabenliste', 'line:- [ ] ', true],
+        ['task', gnUi('haken'), 'Aufgabenliste', 'line:- [ ] ', true],
         ['quote', '❝', 'Zitat', 'line:> ', true],
         ['sep'],
-        ['link', '🔗', 'Link (Strg+K)'],
-        ['img', '🖼', 'Bild', null],
+        ['link', gnUi('link'), 'Link (Strg+K)'],
+        ['img', gnUi('bild'), 'Bild', null],
         ['code', '&lt;/&gt;', 'Code'],
         ['spoiler', '▒', 'Spoiler', ['||', '||']],
         ['table', '▦', 'Tabelle', null, true],
@@ -118,7 +118,7 @@
         const right = document.createElement('span');
         right.className = 'fe-right';
         const pv = document.createElement('button');
-        pv.type = 'button'; pv.innerHTML = '👁'; pv.title = 'Vorschau'; pv.setAttribute('aria-label', 'Vorschau');
+        pv.type = 'button'; pv.innerHTML = gnUi('auge'); pv.title = 'Vorschau'; pv.setAttribute('aria-label', 'Vorschau');
         const hb = document.createElement('button');
         hb.type = 'button'; hb.textContent = '?'; hb.title = 'Formatierungshilfe'; hb.setAttribute('aria-label', 'Formatierungshilfe');
         right.append(pv, hb);

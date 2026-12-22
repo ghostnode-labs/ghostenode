@@ -38,7 +38,7 @@
             D = d;
             $('#psNew').style.display = perm('posters.upload') ? '' : 'none';
             const me = d.me;
-            $('#psMe').innerHTML = me ? '👤 <b>' + esc(me.name) + '</b> · ' + (me.perms.length ? me.perms.map(p => p.replace('posters.', '')).join(', ') : 'nur öffentliche Poster')
+            $('#psMe').innerHTML = me ? gnUi('person') + ' <b>' + esc(me.name) + '</b> · ' + (me.perms.length ? me.perms.map(p => p.replace('posters.', '')).join(', ') : 'nur öffentliche Poster')
                 + (d.cfg.quota_mb ? '<div>' + kb(me.used) + ' / ' + d.cfg.quota_mb + ' MB</div><div class="ps-meter"><i style="width:' + Math.min(100, me.used / (d.cfg.quota_mb * 1048576) * 100).toFixed(1) + '%"></i></div>' : '<div>' + kb(me.used) + ' belegt</div>')
                 : 'Gast – du siehst nur öffentliche Poster. <a href="admin.php?next=poster.php">Anmelden</a>';
             const folders = [...new Set(d.slots.map(s => s.folder).filter(Boolean))].sort();
@@ -57,7 +57,7 @@
         l.forEach(s => {
             if (so === 'folder' && s.folder !== last) { h += '<div class="ps-folder">' + gnUi('ordner') + ' ' + esc(s.folder || 'Ohne Ordner') + '</div>'; last = s.folder; }
             h += '<div class="ps-card' + (s.enabled ? '' : ' off') + '" tabindex="0" data-slot="' + s.id + '">'
-                + '<div class="ps-prev"' + (s.current ? ' style="background-image:url(' + thumb(s.current) + ')"' : '') + '>' + (s.current ? '' : '🖼') + '</div>'
+                + '<div class="ps-prev"' + (s.current ? ' style="background-image:url(' + thumb(s.current) + ')"' : '') + '>' + (s.current ? '' : gnUi('bild')) + '</div>'
                 + '<button type="button" class="btn btn-sm ps-copy" data-copy="' + esc(s.url) + '" title="Poster-URL kopieren">⧉ URL</button>'
                 + '<div class="ps-cbody"><b>' + esc(s.title) + '</b><code>' + esc(s.url) + '</code><div class="ps-cmeta">'
                 + '<span class="ps-pill">' + esc((D.modes[s.mode] || s.mode)) + '</span>' + (s.enabled ? '' : '<span class="ps-pill red">aus</span>')
@@ -80,7 +80,7 @@
             .concat(can(lv, 'upload') ? [['ways', 'Upload-Wege']] : []).concat(can(lv, 'edit') ? [['stats', 'Statistik & Verlauf']] : []);
         if (!tabs.some(t => t[0] === tab)) tab = 'images';
         const ci = cur.images.find(i => i.id === s.current);
-        $('#psBody').innerHTML = '<div class="ps-dhead"><div class="ps-prev"' + (ci ? ' style="background-image:url(' + thumb(ci.id) + ')"' : '') + '>' + (ci ? '' : '🖼') + '</div>'
+        $('#psBody').innerHTML = '<div class="ps-dhead"><div class="ps-prev"' + (ci ? ' style="background-image:url(' + thumb(ci.id) + ')"' : '') + '>' + (ci ? '' : gnUi('bild')) + '</div>'
             + '<div class="ps-dinfo"><h2 id="psTitle">' + esc(s.title) + (s.enabled ? '' : ' <span class="ps-pill red">aus</span>') + '</h2>'
             + '<div class="ps-url"><input type="text" readonly value="' + esc(s.url) + '" aria-label="Poster-URL"><button type="button" class="btn btn-sm btn-gold" data-copy="' + esc(s.url) + '">⧉ Kopieren</button><a class="btn btn-sm" href="' + esc(s.url) + '" target="_blank" rel="noopener">↗ Öffnen</a></div>'
             + '<div class="ps-cmeta"><span class="ps-pill">' + esc(D.modes[s.mode]) + (s.mode === 'rotate' ? ' · alle ' + s.interval_min + ' min' : '') + '</span><span class="ps-pill">' + esc(D.vis[s.visibility]) + '</span>'
@@ -108,12 +108,12 @@
                 return '<div class="ps-img' + (act ? ' active' : '') + (i.live_now ? '' : ' dim') + '" data-img="' + i.id + '"' + (can(lv, 'edit') ? ' draggable="true"' : '') + '>'
                     + '<div class="ps-prev" data-zoom="' + i.id + '" style="background-image:url(' + thumb(i.id) + ')"></div><div class="ps-ib">'
                     + '<b title="' + esc(i.title) + '">' + (can(lv, 'edit') ? '<span class="ps-grip" title="Ziehen zum Sortieren">⠿</span> ' : '') + '#' + (n) + ' ' + esc(i.title || 'Bild ' + i.id) + '</b>'
-                    + '<span class="muted">' + i.w + '×' + i.h + ' · ' + kb(i.size) + (i.source ? ' · ' + esc({ upload: '⬆', url: '🔗', ftp: '📂', api: '🔌' }[i.source] || i.source) : '') + (i.live ? ' · live' : '') + '</span>'
+                    + '<span class="muted">' + i.w + '×' + i.h + ' · ' + kb(i.size) + (i.source ? ' · ' + ({ upload: gnUi('hochladen'), url: gnUi('link'), ftp: gnUi('ordner'), api: gnUi('chip') }[i.source] || esc(i.source)) : '') + (i.live ? ' · live' : '') + '</span>'
                     + (i.owner_name ? '<span class="muted">' + gnUi('person') + ' ' + esc(i.owner_name) + ' · ' + when(i.created) + '</span>' : '')
                     + '<div class="ps-cmeta">' + (act ? '<span class="ps-pill gold">★ aktiv</span>' : '') + (s.fallback_image === i.id ? '<span class="ps-pill">Ersatz</span>' : '') + (i.enabled ? '' : '<span class="ps-pill red">aus</span>')
                     + (i.start_at || i.end_at ? '<span class="ps-pill">' + gnUi('kalender') + ' ' + (i.start_at ? when(i.start_at) : '…') + ' – ' + (i.end_at ? when(i.end_at) : '…') + '</span>' : '') + (i.visibility !== 'inherit' ? '<span class="ps-pill">' + esc((D.vis[i.visibility] || '').split(' ')[0]) + '</span>' : '') + '</div>'
                     + '<div class="ps-ia">' + (can(lv, 'edit') && !act ? '<button type="button" class="btn btn-sm btn-gold" data-iact="activate">★ Aktiv</button>' : '')
-                    + (ed ? '<button type="button" class="btn btn-sm" data-iact="edit">' + gnUi('bearbeiten') + '</button>' : '') + '<a class="btn btn-sm" href="' + esc(s.url.replace(/\?.*$/, '') + '?i=' + n) + '" target="_blank" rel="noopener" title="Feste Adresse nur für dieses Bild (#' + n + ' der gerade gültigen)">#</a>'
+                    + (ed ? '<button type="button" class="btn btn-sm" data-iact="edit" title="Bearbeiten" aria-label="Bearbeiten">' + gnUi('bearbeiten') + '</button>' : '') + '<a class="btn btn-sm" href="' + esc(s.url.replace(/\?.*$/, '') + '?i=' + n) + '" target="_blank" rel="noopener" title="Feste Adresse nur für dieses Bild (#' + n + ' der gerade gültigen)">#</a>'
                     + (ed ? '<button type="button" class="btn btn-sm btn-danger" data-iact="del" title="Löschen">' + gnUi('loeschen') + '</button>' : '') + '</div>'
                     + (ed ? '<details class="ps-ied small"><summary>Bearbeiten</summary><form data-iform="' + i.id + '" class="ps-form" style="margin-top:8px">'
                         + '<label class="wide">Titel<input type="text" name="title" value="' + esc(i.title) + '" maxlength="120"></label>'
@@ -394,13 +394,13 @@
                         const cont = x.start && x.start < s0, time = cal.mode === 'week' ? (x.start >= s0 ? hm(x.start) : '…') + '–' + (x.end && x.end <= s1 ? hm(x.end) : '…') + ' ' : (!cont && x.start ? hm(x.start) + ' ' : '');
                         const full = (slotT[x.slot] || '') + ' · ' + x.title + ' (' + (x.start ? when(x.start) : 'offen') + ' – ' + (x.end ? when(x.end) : 'offen') + ')' + (bad.has(x.id) ? ' – Konflikt' : '') + (x.enabled ? '' : ' – aus');
                         return '<button type="button" class="ps-chip' + (bad.has(x.id) ? ' conf' : '') + (x.enabled ? '' : ' off') + (cont ? ' cont' : '') + '" data-pi="' + x.id + '" data-ps="' + x.slot + '"' + (x.edit ? ' draggable="true"' : '') + ' title="' + esc(full) + '" aria-label="' + esc(full) + '">'
-                            + (bad.has(x.id) ? '⚠ ' : '') + esc(time) + '<b>' + esc(slotT[x.slot] || '') + '</b> · ' + esc(x.title) + '</button>';
+                            + (bad.has(x.id) ? gnUi('warnung') + ' ' : '') + esc(time) + '<b>' + esc(slotT[x.slot] || '') + '</b> · ' + esc(x.title) + '</button>';
                     }).join('') + '</div>';
             }
             h += '</div>';
         }
         $('#psCal').innerHTML = h + '</div>' + (d.items.length ? '' : '<p class="muted">In diesem Zeitraum ist nichts geplant.</p>');
-        $('#psConf').innerHTML = d.conflicts.length ? '<ul class="ps-conflist">' + d.conflicts.map(c => '<li class="' + (c.type === 'overlap' ? 'bad' : 'hint') + '">' + (c.type === 'overlap' ? '⚠ ' : 'ℹ ') + '<b>' + esc(slotT[c.slot] || '') + '</b>: ' + esc(c.text)
+        $('#psConf').innerHTML = d.conflicts.length ? '<ul class="ps-conflist">' + d.conflicts.map(c => '<li class="' + (c.type === 'overlap' ? 'bad' : 'hint') + '">' + (gnUi(c.type === 'overlap' ? 'warnung' : 'info') + ' ') + '<b>' + esc(slotT[c.slot] || '') + '</b>: ' + esc(c.text)
             + (c.type === 'overlap' ? ' <span class="muted">(' + when(c.from) + ' – ' + (c.to ? when(c.to) : 'offen') + ')</span>' : '') + '</li>').join('') + '</ul>' : '<p class="muted">Keine Konflikte im gewählten Zeitraum.</p>';
     }
     function planImgs(sel) {

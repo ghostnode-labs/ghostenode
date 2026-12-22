@@ -296,7 +296,7 @@
     // 🎙 „n im Sprachraum – beitreten“: l kommt vom Server (gcvoice.php gv_room_lines); der Link wählt den Kanal nur vor, er verbindet nicht
     function voiceLine(l, name) {
         var p = el('p', 'gc-row gc-vline'), t = el('span', 'muted');
-        t.appendChild(el('span', '', '🎙 ')); t.appendChild(el('span', '', l.n === null ? 'Sprachraum' : l.n + ' im Sprachraum'));
+        t.appendChild(gnUiEl('mikrofon')); t.appendChild(el('span', '', l.n === null ? 'Sprachraum' : l.n + ' im Sprachraum'));
         p.appendChild(t);
         var a = el('a', 'btn', l.join ? 'Beitreten' : 'Zu den Sprachräumen'); a.href = l.url;
         var id = 'gcv' + (voiceLines += 1); t.id = id; a.setAttribute('aria-describedby', id);
@@ -323,7 +323,7 @@
             if (!items.length) return fill('calendar', [flt, empty(prideOnly ? 'Keine Pride-Termine im gewählten Zeitraum.' : (calFilter === 'con' ? 'Keine Cons in den nächsten 180 Tagen.' : 'Keine Termine in den nächsten 60 Tagen.'))]);
             var ul = el('ul', 'gc-events');
             items.forEach(function (ev) {
-                var li = el('li'), h = el('p', 'gc-name'); h.appendChild(el('b', '', (ev.con ? '🎪 ' : '') + ev.title)); if (ev.pride) h.appendChild(el('span', 'gc-badge', ' Pride'));
+                var li = el('li'), h = el('p', 'gc-name'); h.appendChild(el('b', '', ev.title)); if (ev.pride) h.appendChild(el('span', 'gc-badge', ' Pride'));
                 h.appendChild(el('span', 'muted', ' · ' + when(ev.starts) + (ev.club ? ' · ' + ev.club.name : '') + ' · ' + ev.going + ' dabei' + (ev.mine ? ' · du: ' + (RSVP[ev.mine] || ev.mine) : '')));
                 li.appendChild(h);
                 if (ev.place) li.appendChild(el('p', 'muted', '' + ev.place));
@@ -334,7 +334,7 @@
                 });
                 li.appendChild(row);
                 if (ev.voice && ev.voice_until > Date.now() / 1000) {
-                    var vl = el('p', 'muted'); vl.appendChild(el('span', '', '🎙 ')); vl.appendChild(el('span', '', 'Sprachraum zum Event')); vl.appendChild(el('span', '', ' · '));
+                    var vl = el('p', 'muted'); vl.appendChild(gnUiEl('mikrofon')); vl.appendChild(el('span', '', 'Sprachraum zum Event')); vl.appendChild(el('span', '', ' · '));
                     vl.appendChild(el('span', '', ev.voice_open ? 'jetzt offen' : 'offen ab')); if (!ev.voice_open) vl.appendChild(el('span', '', ' ' + when(ev.voice_from)));
                     li.appendChild(vl);
                     if (ev.voice_line) li.appendChild(voiceLine(ev.voice_line, ev.title));

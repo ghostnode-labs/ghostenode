@@ -93,7 +93,7 @@ function g18t_beat(?array $me, string $s): array {
 /** Steuerleiste – auf JEDER Spielzeug-Seite, auch auf der Einwilligungs-Karte: ALLES STOPPEN geht immer */
 function g18t_bar_html(string $s, array $cfg, array $st, bool $full, bool $panic): string {
     $h = '<section class="panel sz-xl g18t-bar" aria-label="Spielzeug-Steuerung"><div class="g18-row g18t-barrow">'
-        . '<button type="button" class="btn g18t-stop" data-g18t="stop" aria-keyshortcuts="Escape">ALLES STOPPEN</button>'
+        . '<button type="button" class="btn g18t-stop" data-g18t="stop" aria-keyshortcuts="Escape">' . gn_ui('stopp') . ' ALLES STOPPEN</button>'
         . '<span class="g18-chip" data-g18t="state" role="status" aria-live="polite">Nicht verbunden</span>';
     if ($full && !$panic) {
         $h .= '<button type="button" class="btn btn-sm" data-g18t="connect">Verbinden</button>'

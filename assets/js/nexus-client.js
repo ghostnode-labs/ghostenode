@@ -181,7 +181,7 @@
         });
         // Spiel-Log
         const kinds = $('#ncKind');
-        Object.entries(KIND()).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v[0] + ' ' + v[1]; kinds.append(o); });
+        Object.entries(KIND()).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v[1]; kinds.append(o); });
         let qt;
         ['#ncKind', '#ncDay'].forEach(s => $(s).addEventListener('change', () => loadLog(true)));
         $('#ncQ').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => loadLog(true), 300); });
@@ -274,19 +274,19 @@
         const st = data.stats, t = st.today;
         $('#ncKpis').innerHTML = [['🌐', t.worlds, 'Welten heute'], ['👋', t.players, 'Begegnungen heute'], ['⏱️', hm(t.playtime), 'Spielzeit heute'], ['📸', t.screenshots, 'Screenshots heute'],
             ['🧑‍🤝‍🧑', num(st.people), 'Leute insgesamt'], ['📜', num(st.total), 'Log-Einträge' + (st.since ? ' seit ' + new Date(st.since * 1000).toLocaleDateString('de-DE') : '')]]
-            .map(([i, v, l]) => '<div class="nc-kpi"><span>' + i + '</span><b>' + esc(String(v)) + '</b><small>' + esc(l) + '</small></div>').join('');
+            .map(([i, v, l]) => '<div class="nc-kpi"><span>' + gnSym(i) + '</span><b>' + esc(String(v)) + '</b><small>' + esc(l) + '</small></div>').join('');
     }
 
     function renderOsc() {
         const ST = { pending: ['⏳', 'wartet'], sent: ['📤', 'abgeholt'], done: ['✔', 'ausgeführt'], failed: ['✖', 'fehlgeschlagen'], expired: ['⌛', 'verfallen'] };
         const desc = o => o.kind === 'chatbox' ? '„' + esc(o.payload.text) + '“' : o.kind === 'typing' ? 'Tipp-Anzeige ' + (o.payload.on ? 'an' : 'aus')
             : o.kind === 'param' ? '' + esc(o.payload.name) + ' = <b>' + esc(String(o.payload.value)) + '</b>' : '' + esc(o.payload.name);
-        $('#ncOsc').innerHTML = data.osc.length ? data.osc.map(o => '<div class="nc-oscrow s-' + esc(o.status) + '"><span class="mono small">' + dt(o.created).slice(-8) + '</span><span>' + desc(o) + '</span><span class="small" title="' + esc(o.result) + '">' + (ST[o.status] || ['', o.status]).join(' ') + '</span></div>').join('')
+        $('#ncOsc').innerHTML = data.osc.length ? data.osc.map(o => '<div class="nc-oscrow s-' + esc(o.status) + '"><span class="mono small">' + dt(o.created).slice(-8) + '</span><span>' + desc(o) + '</span><span class="small" title="' + esc(o.result) + '">' + (x => (x[0] ? gnSym(x[0]) + ' ' : '') + esc(x[1]))(ST[o.status] || ['', o.status]) + '</span></div>').join('')
             : '<div class="muted small">Noch nichts gesendet.</div>';
     }
 
     function renderPresets() {
-        $('#ncPresets').innerHTML = data.presets.length ? data.presets.map(p => '<span class="nc-preset"><button type="button" class="btn btn-sm" data-preset="' + p.id + '" title="' + esc(p.kind === 'chatbox' ? p.payload.text : (p.payload.name || '') + ' = ' + p.payload.value) + '">' + (p.kind === 'chatbox' ? '💬 ' : p.kind === 'param' ? '🎛️ ' : '🎮 ') + esc(p.label) + '</button><button type="button" class="nc-x" data-pdel="' + p.id + '" title="Entfernen">×</button></span>').join('')
+        $('#ncPresets').innerHTML = data.presets.length ? data.presets.map(p => '<span class="nc-preset"><button type="button" class="btn btn-sm" data-preset="' + p.id + '" title="' + esc(p.kind === 'chatbox' ? p.payload.text : (p.payload.name || '') + ' = ' + p.payload.value) + '">' + (gnUi(p.kind === 'chatbox' ? 'chat' : p.kind === 'param' ? 'zahnrad' : 'controller') + ' ') + esc(p.label) + '</button><button type="button" class="nc-x" data-pdel="' + p.id + '" title="Entfernen">×</button></span>').join('')
             : '<div class="muted small">Unter Chatbox oder Parameter „☆ als Schnellknopf speichern“.</div>';
     }
 

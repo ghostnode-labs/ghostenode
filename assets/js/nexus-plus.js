@@ -16,7 +16,7 @@
     function batt(d) {
         if (d.battery === null || d.battery === undefined) return '<span class="nw-muted">kein Akku-Wert</span>';
         const c = d.low ? 'low' : d.battery < 50 ? 'mid' : 'ok';
-        return '<span class="nxp-batt ' + c + '" title="' + d.battery + ' %"><i style="width:' + d.battery + '%"></i></span> <b>' + d.battery + ' %</b>' + (d.charging ? ' ⚡' : '');
+        return '<span class="nxp-batt ' + c + '" title="' + d.battery + ' %"><i style="width:' + d.battery + '%"></i></span> <b>' + d.battery + ' %</b>' + (d.charging ? ' ' + gnUi('blitz') : '');
     }
     function devices() {
         const b = box();
@@ -31,7 +31,7 @@
                     + '<div class="nw-muted">' + esc(x.label.replace(/^\S+\s/, '')) + (x.via ? ' · ' + esc(x.via) : '') + (x.connected ? '' : ' · getrennt') + '</div><div>' + batt(x) + '</div></div></div>').join('') + '</div>'
                     : '<p class="nw-muted">Keine Geräte gemeldet. VRC Nexus (Desktop) zeigt hier Uhr, Tracker und Controller mit Akkustand, sobald sie verbunden sind.</p>')
                 + '<p class="nw-muted">Unter Push-Benachrichtigungen (Konto &amp; Einstellungen) kannst du dich bei schwachem Akku (unter ' + d.low + ' %) erinnern lassen.</p></div>'
-                + '<div class="nw-card"><h3>PCs mit Desktop-Client</h3>' + (d.clients.length ? d.clients.map(c => '<div class="nw-row nxp-line"><b>' + (c.online ? '🟢 ' : '⚪ ') + esc(c.name) + '</b><span class="nw-muted">' + esc([c.platform, c.version && 'v' + c.version].filter(Boolean).join(' · ')) + '</span><span class="sp"></span><span class="nw-muted">' + (c.last_seen ? esc(ago(c.last_seen)) : 'noch nie') + '</span></div>').join('')
+                + '<div class="nw-card"><h3>PCs mit Desktop-Client</h3>' + (d.clients.length ? d.clients.map(c => '<div class="nw-row nxp-line"><b>' + gnUi(c.online ? 'punkt' : 'kreis') + ' ' + esc(c.name) + '</b><span class="nw-muted">' + esc([c.platform, c.version && 'v' + c.version].filter(Boolean).join(' · ')) + '</span><span class="sp"></span><span class="nw-muted">' + (c.last_seen ? esc(ago(c.last_seen)) : 'noch nie') + '</span></div>').join('')
                     : '<p class="nw-muted">Noch kein PC verbunden – unter „Spiel &amp; OSC“ ein Geräte-Token erstellen.</p>') + '</div>'
                 + '<div class="nw-card"><h3>Mit deinem Nexus-Konto angemeldet</h3>' + (d.nexus.length ? d.nexus.map(n => '<div class="nw-row nxp-line"><b>' + esc(n.name) + '</b><span class="nw-muted">seit ' + esc(day(n.created)) + '</span><span class="sp"></span><span class="nw-muted">' + esc(ago(n.last_seen)) + '</span><button type="button" class="btn btn-sm" data-devrm="' + esc(n.id) + '">Abmelden</button></div>').join('')
                     : '<p class="nw-muted">Keine App-Geräte angemeldet.</p>') + '<p class="nw-muted">Ein abgemeldetes Gerät muss sich in der App neu mit dem Nexus-Konto verbinden.</p></div>';
@@ -126,7 +126,7 @@
                     + (w.note ? '<div class="nw-text">' + esc(w.note) + '</div>' : '')
                     + '<div class="nw-row" style="margin-top:6px"><a class="btn btn-sm" href="https://vrchat.com/home/world/' + encodeURIComponent(w.world_id) + '" target="_blank" rel="noopener noreferrer">↗ VRChat</a>'
                     + '<button type="button" class="btn btn-sm" data-wv="' + (w.visited ? 0 : 1) + '">' + (w.visited ? '↺ wieder offen' : 'besucht') + '</button>'
-                    + '<button type="button" class="btn btn-sm" data-wp>⇅ Priorität</button><button type="button" class="btn btn-sm" data-wn>Notiz</button><button type="button" class="btn btn-sm btn-danger" data-wdel>' + gnUi('loeschen') + '</button></div></div></div>').join('') + '</div>'
+                    + '<button type="button" class="btn btn-sm" data-wp>⇅ Priorität</button><button type="button" class="btn btn-sm" data-wn>Notiz</button><button type="button" class="btn btn-sm btn-danger" data-wdel title="Löschen" aria-label="Löschen">' + gnUi('loeschen') + '</button></div></div></div>').join('') + '</div>'
                     : '<div class="nw-muted nxp-empty">' + (wishOpen ? 'Noch nichts geplant – füge oben eine Welt hinzu.' : 'Noch keine besuchten Welten.') + '</div>');
             const v = k => $('[data-w="' + k + '"]', b).value;
             $('[data-wadd]', b).onclick = () => {

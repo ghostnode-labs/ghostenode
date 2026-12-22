@@ -10,7 +10,7 @@
     var drv = G.current, D = box.dataset, meta = document.querySelector('meta[name="csrf-token"]'), csrf = meta ? meta.getAttribute('content') : '';
     function q(k) { return document.querySelector('[data-g18r="' + k + '"]'); }
     function el(tag, attrs, text) { var e = document.createElement(tag); Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); }); if (text !== undefined) e.textContent = text; return e; }
-    function btn(text, fn, cls) { var b = el('button', { type: 'button', class: 'btn btn-sm' + (cls ? ' ' + cls : '') }, text); b.addEventListener('click', fn); return b; }
+    function btn(text, fn, cls) { var b = el('button', { type: 'button', class: 'btn btn-sm' + (cls ? ' ' + cls : '') }, text); if (/\bg18t-stop\b/.test(cls || '') && window.gnUiEl) b.prepend(window.gnUiEl('stopp'), ' '); b.addEventListener('click', fn); return b; }
     var msgEl = document.querySelector('[data-g18t="msg"]');
     function say(t) { if (msgEl) msgEl.textContent = t || ''; }
     function api(method, params) {

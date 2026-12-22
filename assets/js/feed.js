@@ -267,7 +267,7 @@
         const row = s => '<tr class="' + (s.enabled ? '' : 'off') + '"><td>' + favicon(s) + '</td><td><b>' + esc(s.title) + '</b><small>' + esc(s.url) + '</small></td><td>' + esc(s.category) + '</td><td>' + s.total + '</td>'
             + '<td class="' + (s.error ? 'bad' : 'good') + '">' + (s.error ? '' + esc(s.error) : s.last_ok ? '✓ ' + esc(ago(s.last_ok)) : '–') + '</td>'
             + '<td class="fd-macts"><button type="button" data-m="refresh" data-id="' + s.id + '" title="Jetzt laden">⟳</button><button type="button" data-m="edit" data-id="' + s.id + '" title="Bearbeiten">' + gnUi('bearbeiten') + '</button>'
-            + '<button type="button" data-m="toggle" data-id="' + s.id + '" title="' + (s.enabled ? 'Pausieren' : 'Aktivieren') + '">' + (s.enabled ? '⏸' : '▶') + '</button><button type="button" class="bad" data-m="delete" data-id="' + s.id + '" title="Entfernen"></button></td></tr>';
+            + '<button type="button" data-m="toggle" data-id="' + s.id + '" title="' + (s.enabled ? 'Pausieren' : 'Aktivieren') + '">' + (s.enabled ? gnUi('pause') : gnUi('play')) + '</button><button type="button" class="bad" data-m="delete" data-id="' + s.id + '" title="Entfernen"></button></td></tr>';
         openModal('<div class="panel-title">Quellen verwalten <span>' + sources.length + ' Quellen</span></div>'
             + '<div class="fd-mtools"><button type="button" class="btn btn-sm btn-gold" id="mAdd">＋ Quelle</button><a class="btn btn-sm" href="feed.php?opml=1">OPML-Export</a>'
             + '<label class="btn btn-sm">OPML-Import<input type="file" id="opmlFile" accept=".opml,.xml,text/xml" hidden></label><input type="search" id="mFilter" placeholder="Filtern …"></div>'

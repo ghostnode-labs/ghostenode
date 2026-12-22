@@ -57,7 +57,7 @@
             + '<label>Tempo <select data-pspd><option value="0.6">langsam</option><option value="1" selected>normal</option><option value="1.6">schnell</option></select></label>'
             + '<button type="button" class="btn btn-sm btn-gold" data-pgo>Muster starten</button>'
             + (surprise ? '<button type="button" class="btn btn-sm" data-surp>Überraschung</button>' : '')
-            + '<button type="button" class="btn btn-sm" data-ping>Test</button><button type="button" class="btn btn-sm btn-danger" data-stop>Stopp</button></div></div>';
+            + '<button type="button" class="btn btn-sm" data-ping>Test</button><button type="button" class="btn btn-sm btn-danger" data-stop>' + gnUi('stopp') + ' Stopp</button></div></div>';
     }
     function bindCtl(el) {
         const target = el.dataset.target, r = $('[data-lv]', el), out = $('output', el);
@@ -105,7 +105,7 @@
             return '<div class="nw-card nxp-link' + (focus === l.id ? ' nxp-hit' : '') + '" data-lid="' + esc(l.id) + '"><div class="nw-row"><b>' + gnUi('herz') + ' ' + esc(l.owner_name || l.owner) + '</b><span class="nw-muted">' + (STATUS[l.status] || esc(l.status)) + '</span>'
                 + (l.reachable ? '' : '<span class="nw-muted">· App gerade nicht erreichbar</span>') + '<span class="sp"></span>' + (['active', 'paused'].includes(l.status) ? '<span class="nw-muted" data-left="' + l.expires + '">noch ' + left(l.left) + '</span>' : '') + '</div>'
                 + '<div class="nw-muted">Obergrenze <b>' + l.cap + ' %</b>' + (l.patterns.length ? ' · Muster: ' + l.patterns.map(p => esc(d.patterns[p] || p)).join(', ') : '') + '</div>'
-                + '<div class="nxp-terms">' + (l.limits ? '<div>🚫 <b>Grenzen:</b> ' + esc(l.limits) + '</div>' : '<div class="nw-muted">Keine Grenzen angegeben – fragt im Zweifel nach.</div>') + (l.safeword ? '<div>🛑 <b>Safeword:</b> ' + esc(l.safeword) + ' – sofort Not-Stopp.</div>' : '') + '</div>'
+                + '<div class="nxp-terms">' + (l.limits ? '<div>' + gnUi('verboten') + ' <b>Grenzen:</b> ' + esc(l.limits) + '</div>' : '<div class="nw-muted">Keine Grenzen angegeben – fragt im Zweifel nach.</div>') + (l.safeword ? '<div>' + gnUi('stopp') + ' <b>Safeword:</b> ' + esc(l.safeword) + ' – sofort Not-Stopp.</div>' : '') + '</div>'
                 + (open && !l.accepted ? '<label class="cl-chk"><input type="checkbox" data-agree> Ich habe die Grenzen und das Safeword gelesen und halte mich daran.</label><button type="button" class="btn btn-sm btn-gold" data-do="accept" disabled>Bestätigen</button>' : '')
                 + (open && l.accepted ? patternForm(l.id, l.patterns, l.cap, l.surprise) : '')
                 + '<div class="nw-row" style="margin-top:6px"><span class="sp"></span>' + (['active', 'paused'].includes(l.status) ? '<button type="button" class="btn btn-sm btn-danger" data-do="end">' + gnUi('stopp') + ' Beenden</button>' : '') + '<button type="button" class="btn btn-sm" data-log>Protokoll</button></div></div>';

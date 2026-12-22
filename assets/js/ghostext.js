@@ -27,7 +27,7 @@
         var url = null;
         try { url = new URL(u); } catch (e) { url = null; }
         if (!url || url.protocol !== 'https:' || url.hostname !== host || url.username || url.password || url.port) { msg.textContent = 'Dieses Widget zeigt nur Seiten von ' + host + '.'; return; }
-        if (n) $('gx-title').textContent = (kind === 'pad' ? '📝 ' : '☁️ ') + n.slice(0, 60);
+        if (n) $('gx-title').textContent = n.slice(0, 60);
         var open = $('gx-open'); open.href = url.href; open.hidden = false;
         if (kind === 'pad') {
             var f = document.createElement('iframe');

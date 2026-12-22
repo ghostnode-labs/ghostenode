@@ -120,7 +120,7 @@ function admin_w94_archive(): void {
         $link = 'archiv.php?p=' . rawurlencode($n['product']) . '&v=' . rawurlencode($n['slug']);
         echo '<tr><td>' . e(date('d.m.Y', (int)$n['ts'])) . '</td><td>' . e(AR_PRODUCTS[$n['product']][1] ?? $n['product']) . '</td><td>' . e($n['title']) . '</td><td><a href="' . e($link) . '">' . e($n['slug']) . '</a></td>'
             . '<td>' . ((int)$n['published'] ? 'veröffentlicht' : 'Entwurf') . '</td><td><div class="w9-actions" style="margin:0"><a class="btn btn-sm" href="admin.php?tab=archive&amp;edit=' . (int)$n['id'] . '">Bearbeiten</a>'
-            . w94_form('ar_delete', 'archive', '<input type="hidden" name="id" value="' . (int)$n['id'] . '">') . '<button class="btn btn-sm" onclick="return confirm(\'Eintrag löschen?\')">' . gn_ui('loeschen') . '</button></form></div></td></tr>';
+            . w94_form('ar_delete', 'archive', '<input type="hidden" name="id" value="' . (int)$n['id'] . '">') . '<button class="btn btn-sm" title="Löschen" aria-label="Löschen" onclick="return confirm(\'Eintrag löschen?\')">' . gn_ui('loeschen') . '</button></form></div></td></tr>';
     }
     echo '</table></div></div></div>';
 }

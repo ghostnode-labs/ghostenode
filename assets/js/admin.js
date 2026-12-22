@@ -264,7 +264,7 @@
             const g = tr.dataset.vipStyle;
             const c = hex(tr.querySelector('[name=color]').value) || '#38d5e6', t = hex(tr.querySelector('[name=text]').value) || auto(c), a = tr.querySelector('[name=anim]').value;
             const r = ratio(c, bg), chip = tr.querySelector('[data-vip-ratio]');
-            chip.textContent = (r >= 4.5 ? '✔ ' : '✖ ') + r.toFixed(1).replace('.', ',') + ':1'; chip.className = 'vip-chip ' + (r >= 4.5 ? 'ok' : 'bad');
+            chip.textContent = (r >= 4.5 ? 'ok ' : 'zu wenig ') + r.toFixed(1).replace('.', ',') + ':1'; chip.className = 'vip-chip ' + (r >= 4.5 ? 'ok' : 'bad');
             board.querySelectorAll('[data-vip-prev="' + CSS.escape(g) + '"] .vip-badge').forEach(b => { b.style.setProperty('--vb-c', c); b.style.setProperty('--vb-t', t); b.className = 'vip-badge vb-' + a; });
         });
     }

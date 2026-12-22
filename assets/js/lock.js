@@ -154,7 +154,7 @@
         lo.addEventListener('click', logout);
         out.appendChild(lo);
         if (cfg.panic) {
-            var st = el('button', { type: 'button', 'class': 'gl-stop' }, '' + T('Not-Aus (18+ aus)'));
+            var st = el('button', { type: 'button', 'class': 'gl-stop' }, T('Not-Aus (18+ aus)')); if (window.gnUiEl) st.prepend(window.gnUiEl('stopp'), ' ');
             st.addEventListener('click', panic);
             out.appendChild(st);
         }

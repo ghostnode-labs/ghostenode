@@ -64,7 +64,7 @@
             clearTimeout(tmr); const q = inp.value.trim();
             if (q.length < 2) return hide();
             tmr = setTimeout(() => api('rp_auto', { q }).then(d => {
-                sug.innerHTML = d.items.map(s => '<button type="button" role="option" class="rp-opt" data-v="' + esc(s.value) + '">' + (s.nsfw ? '🔞 ' : '') + 'r/' + esc(s.value) + (s.followers ? ' <span class="nw-muted">' + num(s.followers) + '</span>' : '') + '</button>').join('');
+                sug.innerHTML = d.items.map(s => '<button type="button" role="option" class="rp-opt" data-v="' + esc(s.value) + '">' + (s.nsfw ? '18+ ' : '') + 'r/' + esc(s.value) + (s.followers ? ' <span class="nw-muted">' + num(s.followers) + '</span>' : '') + '</button>').join('');
                 sug.hidden = !d.items.length; inp.setAttribute('aria-expanded', String(!sug.hidden));
             }).catch(hide), 250);
         });

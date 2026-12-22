@@ -93,7 +93,7 @@ $mine = $u ? tc_list('pending', 50, (int)$u['id']) : [];
             <tr><td data-no-i18n><?= e($s['src']) ?><?= isset($src[$s['src']]) ? '' : ' <span class="tc-comm">neu</span>' ?></td>
                 <td data-no-i18n><?= TC_LANGS[$s['lang']][0] ?> <b><?= e($s['text']) ?></b><?= $old !== '' ? '<br><small class="muted">bisher: ' . e($old) . '</small>' : '' ?></td>
                 <td data-no-i18n><?= e($s['username'] ?? '?') ?></td>
-                <td><form method="post" style="display:flex;gap:4px"><input type="hidden" name="id" value="<?= (int)$s['id'] ?>"><button class="btn btn-sm btn-gold" name="action" value="approve"><?= gn_ui('ok') ?></button><button class="btn btn-sm btn-danger" name="action" value="reject"><?= gn_ui('kreuz') ?></button></form></td></tr>
+                <td><form method="post" style="display:flex;gap:4px"><input type="hidden" name="id" value="<?= (int)$s['id'] ?>"><button class="btn btn-sm btn-gold" name="action" value="approve" title="Freigeben" aria-label="Freigeben"><?= gn_ui('ok') ?></button><button class="btn btn-sm btn-danger" name="action" value="reject" title="Ablehnen" aria-label="Ablehnen"><?= gn_ui('kreuz') ?></button></form></td></tr>
         <?php endforeach; ?></table><?php endif; ?>
         <p><a class="btn btn-sm" href="?export=1">site.tsv exportieren</a> <small class="muted">Wörterbuch + Freigaben, zum dauerhaften Übernehmen ins Repository (danach <code>php tools/i18n-build.php</code>).</small></p>
     </section>

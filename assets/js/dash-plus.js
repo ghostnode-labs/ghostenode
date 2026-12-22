@@ -42,7 +42,7 @@
 
     // ---------- Bereich „Meins“ ----------
     const mine = $('#idxMine');
-    const chip = t => '<a class="mine-chip' + (t.locked ? ' locked' : '') + '" href="' + esc(t.href) + '" data-mine="' + esc(t.id) + '"><span>' + esc(t.icon) + '</span>' + esc(t.title) + '</a>';
+    const chip = t => '<a class="mine-chip' + (t.locked ? ' locked' : '') + '" href="' + esc(t.href) + '" data-mine="' + esc(t.id) + '"><span>' + gnSym(t.icon) + '</span>' + esc(t.title) + '</a>';
     const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'gerade' : m < 60 ? 'vor ' + m + ' min' : m < 1440 ? 'vor ' + Math.round(m / 60) + ' Std.' : 'vor ' + Math.round(m / 1440) + ' Tg.'; };
     function paintMine() {
         if (!mine) return;

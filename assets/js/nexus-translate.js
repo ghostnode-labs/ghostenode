@@ -68,7 +68,7 @@
             if (!t || !st || !st.provider || (st.prefs && st.prefs.select_button === false)) return;
             const r = window.getSelection().getRangeAt(0).getBoundingClientRect();
             bubble = document.createElement('button');
-            bubble.type = 'button'; bubble.className = 'tr-bubble'; bubble.textContent = '🌐'; bubble.title = 'Übersetzen (Alt+T)';
+            bubble.type = 'button'; bubble.className = 'tr-bubble'; bubble.replaceChildren(window.gnUiEl ? window.gnUiEl('welt') : document.createTextNode('A/B')); bubble.title = 'Übersetzen (Alt+T)';
             bubble.style.left = (window.scrollX + r.right + 4) + 'px'; bubble.style.top = (window.scrollY + r.top - 6) + 'px';
             bubble.onmousedown = ev => ev.preventDefault();
             bubble.onclick = () => { hideBubble(); showPopup(t, window.scrollX + r.left, window.scrollY + r.bottom); };

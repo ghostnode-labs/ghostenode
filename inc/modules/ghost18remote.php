@@ -515,7 +515,7 @@ function g18r_section_html(array $st, array $me, bool $panic): string {
     // Empfangen
     $h .= '<section class="panel sz-m" aria-labelledby="g18rr"><h3 id="g18rr">📥 <span>Empfangen</span></h3><p class="g18-small">' . g18_text_html('remote_recv_hint', $st) . '</p>'
         . '<div class="g18-row"><button type="button" class="btn btn-gold" data-g18r="recv" aria-pressed="false">Fernsteuerung empfangen</button>'
-        . '<button type="button" class="btn btn-sm g18r-red" data-g18r="red">Rot (Safeword)</button></div>'
+        . '<button type="button" class="btn btn-sm g18r-red" data-g18r="red">' . gn_ui('stopp') . ' Rot (Safeword)</button></div>'
         . '<p class="g18-chip" data-g18r="recvstate" role="status" aria-live="polite">Empfang aus</p>'
         . '<p class="g18-small" data-g18r="apphint">Empfang läuft auch in der App, wenn sie verbunden ist – beide führen aus.</p>'
         . '<form class="g18-form" data-g18r="rmaxform"><div class="g18-row"><label>Fern-Höchststärke (%) <input type="number" name="rmax" min="0" max="100" step="5" value="' . (int)$rc['rmax'] . '" required></label>'
