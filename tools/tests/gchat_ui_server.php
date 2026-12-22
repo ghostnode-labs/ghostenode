@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 const GCS_PART = 'gchat_ui_server.js';
 $base = dirname(__DIR__, 2);
 $list = [];
-foreach (file($base . '/inc/data/gchat-ui-files.txt', FILE_IGNORE_NEW_LINES) as $line) if (preg_match('/^(css|js|img) (\S+)$/', $line, $m)) $list[] = [$m[1], $m[2]];
+foreach (file($base . '/inc/data/gchat-files.txt', FILE_IGNORE_NEW_LINES) as $line) if (preg_match('/^(css|js|img) (\S+)$/', $line, $m)) $list[] = [$m[1], $m[2]];
 // Die Seite wie gchat.php: dieselbe strenge Richtlinie, Skripte aus der Liste; Dateien nur aus dieser Liste
 define('GCS_ROUTER', '$ui = ' . var_export($list, true) . '; $here = ' . var_export($base, true) . ';
 $csp = "default-src \'none\'; script-src \'self\'; worker-src \'self\'; style-src \'self\'; img-src \'self\' blob:; media-src blob:; connect-src \'self\'; font-src \'self\'; form-action \'none\'; base-uri \'none\'; object-src \'none\'; frame-ancestors \'none\'; require-trusted-types-for \'script\'; trusted-types gn-scrypt";
@@ -22,7 +22,6 @@ foreach ($ui as [$k, $f]) if ($p === "/" . $f) {
     $file = $here . "/" . $f;
     if (strpos($f, "assets/img/pages/") === 0 && getenv("GCHAT_PAGES")) $file = getenv("GCHAT_PAGES") . "/" . basename($f);
     if (strpos($f, "assets/img/brand/") === 0 && getenv("GCHAT_BRAND")) $file = getenv("GCHAT_BRAND") . "/" . basename($f);
-    if ($f === "assets/js/gchat-pair.js" && getenv("GCHAT_PAIR")) $file = getenv("GCHAT_PAIR");
     if (!is_file($file)) { http_response_code(404); exit; }
     header("Content-Type: " . ["js" => "text/javascript; charset=utf-8", "css" => "text/css; charset=utf-8", "svg" => "image/svg+xml", "png" => "image/png"][pathinfo($f, PATHINFO_EXTENSION)]); readfile($file); exit; }');
 require __DIR__ . '/gchat_core_server.php';

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // GhostCommunity E5-B7 – kleines Gerüst für die Oberflächen-Prüfungen: Seite wie gchat.php (gleiche strenge Richtlinie, Skripte aus
-// inc/data/gchat-ui-files.txt) und gchatapi.php über den Schein-Briefkasten (gchat_fake.js) samt Sicherungen. Nur Testdaten, nur 127.0.0.1.
+// inc/data/gchat-files.txt) und gchatapi.php über den Schein-Briefkasten (gchat_fake.js) samt Sicherungen. Nur Testdaten, nur 127.0.0.1.
 'use strict';
 const fs = require('fs');
 const http = require('http');
@@ -11,7 +11,7 @@ const assert = require('assert');
 const ROOT = path.join(__dirname, '..', '..');
 const CSP = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self'; font-src 'self'; "
     + "form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types gn-scrypt";
-const FILES = fs.readFileSync(path.join(ROOT, 'inc/data/gchat-ui-files.txt'), 'utf8').split('\n').filter(l => /^(css|js|img) /.test(l)).map(l => l.split(' '));
+const FILES = fs.readFileSync(path.join(ROOT, 'inc/data/gchat-files.txt'), 'utf8').split('\n').filter(l => /^(css|js|img) /.test(l)).map(l => l.split(' '));
 const TYPES = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png' };
 
 /** Wörterbuch wie tools/i18n-build.php (die erzeugte Datei liegt nicht im Repo) */
@@ -28,7 +28,6 @@ function dict() {
 
 /** Datei aus dem Repo; Seitenbilder und Logo kommen ggf. aus einem anderen Arbeitsbaum (GCHAT_PAGES, GCHAT_BRAND) */
 function resolve(rel) {
-    if (rel === 'assets/js/gchat-pair.js' && process.env.GCHAT_PAIR) return process.env.GCHAT_PAIR;   // Kopplung aus ihrem Zweig, solange er nicht hier ist
     if (rel.startsWith('assets/img/pages/') && process.env.GCHAT_PAGES) return path.join(process.env.GCHAT_PAGES, path.basename(rel));
     if (rel.startsWith('assets/img/brand/') && process.env.GCHAT_BRAND) return path.join(process.env.GCHAT_BRAND, path.basename(rel));
     return path.join(ROOT, rel);

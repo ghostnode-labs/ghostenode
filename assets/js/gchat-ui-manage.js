@@ -28,7 +28,10 @@
             if (!(await K.confirm(self ? T('Diesen Browser entfernen?') : T('Gerät entfernen?'), text, T('Entfernen'), true))) return;
             try {
                 const r = await chat.removeDevice(d.device);
-                if (!r.gone) await K.info(T('Gerät entfernt'), [T('Eine ältere App kann sich dort von selbst wieder anmelden.'), T('Melde auf der Webseite alle GhostID-Geräte ab, damit das nicht passiert.')]);
+                const notes = [];
+                if (r.told === false) notes.push(T('Deine Kontakte konnten nicht benachrichtigt werden, bitte sag ihnen Bescheid.'));
+                if (!r.gone) notes.push(T('Eine ältere App kann sich dort von selbst wieder anmelden.'), T('Melde auf der Webseite alle GhostID-Geräte ab, damit das nicht passiert.'));
+                if (notes.length) await K.info(T('Gerät entfernt'), notes);
             } catch (e) { fail(e); }
             if (!self) await redo();
         }

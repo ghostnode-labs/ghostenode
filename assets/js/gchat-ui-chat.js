@@ -454,6 +454,7 @@
                 h('ul', { class: 'gc-devlist' }, r.devices.map(d => h('li', {}, devShort(d.device) + ' – ' + (status[d.st] || d.st)))),
             ];
             const acts = [{ label: T('Schließen'), value: null }];
+            if (r.wait) acts.push({ label: T('Zu den Geräten'), primary: true, run: () => { root.setTimeout(() => ctx.go('devices'), 0); return true; } });
             if (r.verified) acts.push({ label: T('Häkchen entfernen'), run: async () => { await chat.verify(id, false); sigBanner = ''; await refresh(); return true; } });
             else if (r.number) acts.push({ label: T('Stimmt überein'), primary: true, run: async () => { try { await chat.verify(id, true, r.shown); } catch (e) { ctx.fail(e); return false; } K.announce(T('Bestätigt.')); sigBanner = ''; await refresh(); return true; } });
             K.dialog({ title: T('Sicherheitsnummer'), body, actions: acts });

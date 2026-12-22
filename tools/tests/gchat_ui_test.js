@@ -45,13 +45,13 @@ t('Jeder Text der Oberfläche und der Module ist übersetzt', () => {
     assert.strictEqual(missing.length, 0, missing.length + ' ohne Übersetzung: ' + missing.join(' | '));
 });
 t('Dateiliste: jedes Skript und Bild vorhanden bzw. aus seinem Zweig, Reihenfolge stimmt', () => {
-    const list = fs.readFileSync(path.join(ROOT, 'inc/data/gchat-ui-files.txt'), 'utf8').split('\n').filter(l => /^(css|js|img) /.test(l)).map(l => l.split(' ')[1]);
+    const list = fs.readFileSync(path.join(ROOT, 'inc/data/gchat-files.txt'), 'utf8').split('\n').filter(l => /^(css|js|img) /.test(l)).map(l => l.split(' ')[1]);
     for (const f of UI) assert.ok(list.includes('assets/js/' + f), f + ' fehlt in der Liste');
     const at = f => list.indexOf('assets/js/' + f);
     assert.ok(at('gchat-backup.js') < at('gchat-pair.js') && at('gchat-pair.js') < at('gchat-ui.js'));
     for (const f of UI.filter(x => x !== 'gchat-ui.js')) assert.ok(at(f) < at('gchat-ui.js'), f);
     // Seitenbilder, Logo und Kopplung kommen aus anderen Zweigen; alles Eigene muss da sein
-    for (const f of list.filter(x => !/assets\/img\/(pages|brand)\/|site-dict\.js|gchat-pair\.js|gchat-start\.js/.test(x))) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
+    for (const f of list.filter(x => !/assets\/img\/(pages|brand)\//.test(x))) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
 });
 
 console.log((n - fails) + '/' + n + ' Tests bestanden');
