@@ -404,7 +404,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                         <div class="tile-wrap" data-id="<?php echo (int)$p['id']; ?>" <?php echo $edit ? 'draggable="true"' : ''; ?> id="page-<?php echo (int)$p['id']; ?>">
                             <a href="<?php echo e($p['href']); ?>" class="tile search-item node-item <?php echo $p['locked'] ? 'locked' : ''; ?> <?php echo $p['hidden'] ? 'is-hidden' : ''; ?>"
                                <?php echo $external ? 'target="_blank" rel="noopener noreferrer"' : ''; ?>
-                               data-search-text="<?php echo e(mb_strtolower($p['title'] . ' ' . $p['description'] . ' ' . $g['cat']['name'] . ' ' . $p['live'], 'UTF-8')); ?>">
+                               data-search-text="<?php echo e(mb_strtolower(gn_klar($p['title'] . ' ' . $p['description'] . ' ' . $g['cat']['name'] . ' ' . $p['live']), 'UTF-8')); ?>">
                                 <span class="tile-icon"><?php echo gn_page_icon_html($p, 32); ?></span>
                                 <span class="tile-body">
                                     <span class="tile-title"><?php echo e($p['title']); ?>

@@ -935,7 +935,7 @@ tpl_modal_open('wishModal', 'Wunsch', 'wish_save'); ?>
     </div>
     <div class="pm-row">
         <div style="flex: 1;"><label class="field">Wichtigkeit</label><select name="prio"><option value="1">Muss haben</option><option value="2">Wäre toll</option><option value="3">Vielleicht</option></select></div>
-        <div style="flex: 1;"><label class="field">Kategorie</label><select name="cat"><?php foreach (['merch', 'art', 'suit', 'other'] as $k): ?><option value="<?php echo $k; ?>"><?php echo CON_CATS[$k][0] . ' ' . e(CON_CATS[$k][1]); ?></option><?php endforeach; ?></select></div>
+        <div style="flex: 1;"><label class="field">Kategorie</label><select name="cat"><?php foreach (['merch', 'art', 'suit', 'other'] as $k): ?><option value="<?php echo $k; ?>"><?php echo e(CON_CATS[$k][1]); ?></option><?php endforeach; ?></select></div>
     </div>
     <label class="field">Link (Shop, Galerie)</label><input type="text" name="link" maxlength="500" inputmode="url">
     <label class="field">Notiz</label><input type="text" name="note" maxlength="300" data-format="inline">

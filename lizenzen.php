@@ -66,7 +66,7 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
         <div class="lz-chips" role="group" aria-label="Art filtern">
             <button type="button" data-kind="" aria-pressed="true">Alle (<?= (int)$total ?>)</button>
             <?php foreach (LZ_KINDS as $k => [$ico, $title]): if (!$groups[$k] && $k !== 'code') continue; ?>
-            <button type="button" data-kind="<?= e($k) ?>" aria-pressed="false"><?= e($ico . ' ' . $title) ?></button>
+            <button type="button" data-kind="<?= e($k) ?>" aria-pressed="false"><?= gn_sym((string)$ico) . ' ' . e($title) ?></button>
             <?php endforeach; ?>
         </div>
     </div>

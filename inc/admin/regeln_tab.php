@@ -178,7 +178,7 @@ function rz_form_head(string $ansicht, string $dienst, string $bereich): string 
 /** Stand-Zeile eines Ziels: Symbol + Wort (nie nur Farbe) */
 function rz_state_html(array $s): string {
     $m = ['aktuell' => ['✅', 'aktuell', 'green'], 'veraltet' => ['⚠', 'veraltet', 'gold'], 'nie' => ['⚠', 'noch nie verteilt', 'gold'], 'fehler' => ['❌', 'Fehler', 'red'], 'angefragt' => ['⏳', 'angefragt', '']][$s['state']] ?? ['?', '?', ''];
-    return '<span class="badge ' . $m[2] . '">' . $m[0] . ' ' . e($m[1]) . '</span>';
+    return '<span class="badge ' . $m[2] . '">' . gn_sym((string)$m[0]) . ' ' . e($m[1]) . '</span>';
 }
 /** Sprach-Abdeckung als kleine Abzeichen: DE ist die Quelle, EN/FR/JP aktuell | veraltet | teilweise | fehlt */
 function rz_langs_html(array $st): string {

@@ -162,7 +162,7 @@ function provstatus_card_html(?array $res = null): string {
         $h .= '<div><h3 class="ps-group">' . provstatus_ext($g['name']) . '</h3><ul class="ps-list">';
         foreach ($g['monitors'] as $m) {
             [$mi, $mt] = PROVSTATUS_MON_TXT[$m['status']];
-            $h .= '<li class="ps-mon ps-m-' . $m['status'] . '"><span class="ps-name">' . provstatus_ext($m['name']) . '</span><span class="ps-st"><span aria-hidden="true">' . $mi . '</span> <span>' . $mt . '</span></span>'
+            $h .= '<li class="ps-mon ps-m-' . $m['status'] . '"><span class="ps-name">' . provstatus_ext($m['name']) . '</span><span class="ps-st"><span aria-hidden="true">' . gn_sym((string)$mi) . '</span> <span>' . $mt . '</span></span>'
                 . '<span class="ps-up">' . ($m['up24'] !== null ? provstatus_ext(number_format($m['up24'], 1, ',', '') . ' %') . ' <span>24 h</span>' : '–') . '</span></li>';
         }
         $h .= '</ul></div>';

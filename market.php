@@ -413,7 +413,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
                 <form class="mk-report" data-kind="<?= e($i['type']) ?>" data-ref="<?= e($i['ref']) ?>">
                     <select name="reason" aria-label="Grund der Meldung" required><option value="">Grund wählen …</option><?php foreach (MKT_REPORT_REASONS as $rk => $rl): ?><option value="<?= e($rk) ?>"><?= e($rl) ?></option><?php endforeach; ?></select>
                     <input name="detail" maxlength="1000" placeholder="Was ist los? (optional)" aria-label="Details zur Meldung">
-                    <button class="btn btn-sm btn-danger">⚑ Melden</button>
+                    <button class="btn btn-sm btn-danger">Melden</button>
                 </form>
             </details>
             <?php endif; ?>

@@ -51,7 +51,7 @@ $categories = [
             "title" => "ConFuzzled (Großbritannien)",
             "url" => "https://confuzzled.org.uk",
             "desc" => "Die traditionsreichste und größte britische Furry-Convention.",
-            "icon" => "🇬🇧"
+            "icon" => "welt"
         ],
         [
             "title" => "Scotiacon (Schottland)",
@@ -87,7 +87,7 @@ $categories = [
             "title" => "Furest / Fauntastic (Frankreich)",
             "url" => "https://fauntastic.eu",
             "desc" => "Die größte französische Furry-Convention in der Nähe von Lyon.",
-            "icon" => "🇫🇷"
+            "icon" => "welt"
         ]
     ],
 

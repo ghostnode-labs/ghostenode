@@ -1227,7 +1227,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
     <div class="rm-vers">
     <?php foreach (array_slice($rm_rel, 0, 40) as $i => $r): [$t, $h] = rm_release_highlights((string)($r['body'] ?? '')); ?>
         <details class="rm-ver" id="ver<?= e($r['v']) ?>"<?= $i < 2 ? ' open' : '' ?>>
-            <summary><span class="rm-v"><?= e(cl_ver($r['v'])) ?></span><b><?= e($t !== '' ? $t : 'VRC Nexus ' . cl_ver($r['v'])) ?></b><small><?= e(!empty($r['date']) ? date('d.m.Y', (int)strtotime((string)$r['date'])) : '') ?></small></summary>
+            <summary><span class="rm-v"><?= e(cl_ver($r['v'])) ?></span><b><?= gn_klar(e($t !== '' ? $t : 'VRC Nexus ' . cl_ver($r['v']))) ?></b><small><?= e(!empty($r['date']) ? date('d.m.Y', (int)strtotime((string)$r['date'])) : '') ?></small></summary>
             <div class="rm-vbody"><?= $h !== '' ? gn_klar($h) : '<p class="rm-note">Keine Kurzbeschreibung.</p>' ?><a href="changelog.php#v<?= e($r['v']) ?>">Alle Details und Downloads im Changelog →</a></div>
         </details>
     <?php endforeach; ?>
