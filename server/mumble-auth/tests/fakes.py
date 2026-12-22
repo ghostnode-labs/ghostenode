@@ -65,6 +65,13 @@ class FakeServer:
         self.kicked.append((session, reason))
         self.users = [u for u in self.users if u.session != session]
 
+    def set_state(self, session, **changes):
+        self.calls.append(('set', session, changes))
+        self.users = [u._replace(**changes) if u.session == session else u for u in self.users]
+
+    def send(self, session, text):
+        self.calls.append(('send', session, text))
+
 
 class FakeSite:
     def __init__(self, data=None, consume_ok=True, down=False):
@@ -73,6 +80,17 @@ class FakeSite:
         self.down = down
         self.consumed = []
         self.maps = []
+        self.lives = []          # empfangene live-Meldungen
+        self.cmds = []           # Befehle für die nächste Antwort
+        self.live_ok = True
+
+    def live(self, payload):
+        if self.down:
+            from gnauth.website import SyncError
+            raise SyncError('down')
+        self.lives.append(json.loads(json.dumps(payload)))
+        cmds, self.cmds = (self.cmds, []) if self.live_ok else ([], self.cmds)
+        return {'ok': self.live_ok, 'cmds': cmds}
 
     def consume(self, jti, uid):
         if self.down:

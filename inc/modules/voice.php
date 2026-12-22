@@ -497,7 +497,7 @@ function vo_group_labels(): array {
     return $out;
 }
 
-/** Was der Authenticator braucht: Server-Einstellungen, Kanalbaum mit fertiger ACL, Gruppen je Person (Konten mit Token der letzten 24 h) */
+/** Was der Authenticator braucht: Server-Einstellungen, Kanalbaum mit fertiger ACL, Gruppen je Person (Konten mit Token der letzten 24 h und alle gerade Verbundenen) */
 function vo_sync_export(): array {
     vo_schema();
     vo_auto_maybe();
@@ -516,7 +516,9 @@ function vo_sync_export(): array {
     $users = [];
     $st = vo_db()->prepare('SELECT DISTINCT user_id FROM voice_tokens WHERE created > ? ORDER BY user_id LIMIT 500');
     $st->execute([time() - 86400]);
-    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+    // dazu alle Anwesenden: wer länger verbunden ist, als sein Token in der Liste bleibt, muss weiter geprüft werden
+    require_once __DIR__ . '/gcvoice.php';
+    foreach (array_unique(array_merge(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), array_keys(gv_presence()))) as $uid) {
         $u = site_db()->prepare('SELECT * FROM users WHERE id = ?'); $u->execute([(int)$uid]);
         $row = $u->fetch(PDO::FETCH_ASSOC);
         $active = $row && (!isset($row['active']) || (int)$row['active']);

@@ -3,7 +3,7 @@
 """api.php?r=voice/sync der Webseite (Server zu Server).
 
 Signatur wie vo_sync_sign(): X-GN-Voice-Time = Unix-Zeit, X-GN-Voice-Signature = hex(HMAC-SHA256(GN_VOICE_SYNC_SECRET,
-Zeit "\\n" Methode "\\n" "voice/sync" "\\n" Inhalt)). GET → Kanalbaum/ACL/Gruppen/Einstellungen, POST {op:map|consume}.
+Zeit "\\n" Methode "\\n" "voice/sync" "\\n" Inhalt)). GET → Kanalbaum/ACL/Gruppen/Einstellungen, POST {op:map|consume|live}.
 Optional GN_VOICE_SYNC_CONNECT=127.0.0.1:443: Verbindung lokal, Zertifikat und Host trotzdem die der Webseite.
 """
 import hashlib
@@ -81,13 +81,13 @@ def http_transport(method, url, headers, body, timeout, connect=''):
 
 
 class Website:
-    def __init__(self, url, secret, connect='', transport=None, clock=time.time, timeout=15.0, consume_timeout=3.0):
+    def __init__(self, url, secret, connect='', transport=None, clock=time.time, timeout=15.0, consume_timeout=3.0, live_timeout=3.0):
         if not url:
             raise SyncError('GN_VOICE_SYNC_URL fehlt')
         self.url, self.secret, self.connect = url, secret, connect
         self.transport = transport or http_transport
         self.clock = clock
-        self.timeout, self.consume_timeout = timeout, consume_timeout
+        self.timeout, self.consume_timeout, self.live_timeout = timeout, consume_timeout, live_timeout
 
     def _call(self, method, payload=None, timeout=None):
         raw = b'' if payload is None else json.dumps(payload, separators=(',', ':')).encode('utf-8')
@@ -120,6 +120,10 @@ class Website:
     def consume(self, jti, uid):
         """Einmal-Nutzung bestätigen lassen → True nur bei {"ok": true}. Jeder Fehler → Ausnahme bzw. False."""
         return self._call('POST', {'op': 'consume', 'jti': jti, 'uid': uid}, self.consume_timeout).get('ok') is True
+
+    def live(self, payload):
+        """Anwesenheit melden, Bestätigungen abgeben, offene Befehle holen → {ok, cmds}."""
+        return self._call('POST', dict(payload, op='live'), self.live_timeout)
 
     def report_map(self, mapping):
         return self._call('POST', {'op': 'map', 'map': mapping})

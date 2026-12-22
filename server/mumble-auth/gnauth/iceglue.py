@@ -235,11 +235,26 @@ class IceServer:
         self._s.setConf(key, value)
 
     def get_users(self):
-        return [core.UserInfo(int(u.session), int(u.userid), u.name, int(u.channel), getattr(u, 'release', ''), getattr(u, 'os', ''))
-                for u in self._s.getUsers().values()]
+        return [_user_info(u) for u in self._s.getUsers().values()]
 
     def kick(self, session, reason):
         self._s.kickUser(session, reason)
+
+    def set_state(self, session, **changes):
+        """Felder eines verbundenen Benutzers ändern (mute, deaf, channel)."""
+        st = self._s.getState(session)
+        for k, v in changes.items():
+            setattr(st, k, v)
+        self._s.setState(st)
+
+    def send(self, session, text):
+        self._s.sendMessage(session, text)
+
+
+def _user_info(u):
+    return core.UserInfo(int(u.session), int(u.userid), u.name, int(u.channel), getattr(u, 'release', ''), getattr(u, 'os', ''),
+                         bool(getattr(u, 'mute', False) or getattr(u, 'selfMute', False) or getattr(u, 'suppress', False)),
+                         bool(getattr(u, 'deaf', False) or getattr(u, 'selfDeaf', False)))
 
 
 def _make_auth(M, core_):
@@ -267,8 +282,7 @@ def _make_auth(M, core_):
 
 def _make_callback(M, on_event):
     """Ereignisse nur in eine Warteschlange legen – Ice-Aufrufe (kick) macht die Hauptschleife, nicht der Rückruf-Thread."""
-    def user(u):
-        return core.UserInfo(int(u.session), int(u.userid), u.name, int(u.channel), getattr(u, 'release', ''), getattr(u, 'os', ''))
+    user = _user_info
 
     class Callback(M.ServerCallback):
         def userConnected(self, state, current=None):

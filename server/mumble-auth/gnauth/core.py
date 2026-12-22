@@ -47,7 +47,9 @@ P_REQUIRE_DENY = P_SEE | P_TALK | P_MOVE        # wer die Pflicht-Gruppe (gn_v18
 # Eine ACL-Zeile (wie MumbleServer.ACL ohne „inherited“; userid immer -1 = Gruppen-Eintrag)
 Acl = namedtuple('Acl', 'apply_here apply_subs group allow deny')
 # Ein Benutzer am Server (Auszug aus MumbleServer.User)
-UserInfo = namedtuple('UserInfo', 'session userid name channel release os')
+UserInfo = namedtuple('UserInfo', 'session userid name channel release os mute deaf', defaults=(False, False))
+
+PENDING = 60        # Sekunden, die ein Name nach der Anmeldung reserviert bleibt, bis die Sitzung gemeldet ist
 
 
 def is_nexus(release):
@@ -125,7 +127,9 @@ class Core:
         self.users = {}                        # GhostNode-ID → {'active': bool, 'groups': [...]} aus dem letzten Abgleich
         self.synced = False
         self.sessions = {}                     # Mumble-user_id → Gruppen beim Anmelden (aus dem Token)
-        self.names = {}                        # vergebener Anzeigename → Mumble-user_id
+        self.names = {}                        # vergebener Anzeigename (casefold, wie murmur ohne Groß/Klein) → Mumble-user_id
+        self.live = {}                         # Mumble-user_id → laufende Sitzungen
+        self._pending = {}                     # Mumble-user_id → bis wann eine neue Sitzung erwartet wird
         self._seen = {}                        # jti → Ablaufzeit (Einmal-Nutzung, auch wenn die Webseite zweimal „ok“ sagen würde)
         self._lock = threading.Lock()
 
@@ -185,13 +189,9 @@ class Core:
         groups = tk.clean_groups(p.get('groups'))
         mid = offset + uid
         with self._lock:
-            disp = tk.clean_name(p.get('name')) or 'gn-%d' % uid
-            other = self.names.get(disp)
-            if other is not None and other != mid:
-                disp = (disp[:30] + ' #%d' % uid)
-            for k in [k for k, v in self.names.items() if v == mid]:
-                del self.names[k]
-            self.names[disp] = mid
+            disp = self._free_name(tk.clean_name(p.get('name')) or 'gn-%d' % uid, mid, uid)
+            self.names[disp.casefold()] = mid
+            self._pending[mid] = now + PENDING
             self.sessions[mid] = groups
         log.info('Anmeldung ok: Konto %d (%d Gruppen)', uid, len(groups))
         return mid, disp, groups
@@ -200,11 +200,55 @@ class Core:
         for j in [j for j, e in self._seen.items() if e < now]:
             del self._seen[j]
 
+    def _free_name(self, name, mid, uid):
+        """Name, den kein anderes Konto belegt – murmur würde sonst dessen Verbindung beenden. „SuperUser“ ist nie frei."""
+        cand, n = name, 1
+        while cand.casefold() == SUPERUSER.casefold() or self.names.get(cand.casefold(), mid) != mid:
+            cand = name[:30] + ' #%d' % uid + ('' if n == 1 else '.%d' % n)
+            n += 1
+        return cand
+
+    def _release(self, mid):
+        """Namen eines Kontos freigeben – erst, wenn keine Sitzung läuft und keine neue erwartet wird (Sperre hält der Aufrufer)."""
+        if self.live.get(mid) or self._pending.get(mid, 0) > self.clock():
+            return
+        self.live.pop(mid, None)
+        self._pending.pop(mid, None)
+        for k in [k for k, v in self.names.items() if v == mid]:
+            del self.names[k]
+
+    def _join(self, user):
+        if user.userid < self.uid_offset:
+            return
+        running = self.live.setdefault(user.userid, set())
+        if user.session not in running:
+            running.add(user.session)
+            self._pending.pop(user.userid, None)
+        if user.name:                          # auch nach einem Neustart des Dienstes sind laufende Namen belegt
+            self.names.setdefault(user.name.casefold(), user.userid)
+
     # ------------------------------------------------------------------ Prüfung je Sitzung (Abgleich + Ereignisse)
-    def forget(self, userid):
+    def joined(self, user):
+        """murmur meldet eine Sitzung (verbunden oder geändert)."""
         with self._lock:
-            for k in [k for k, v in self.names.items() if v == userid]:
-                del self.names[k]
+            self._join(user)
+
+    def forget(self, userid, session):
+        """Eine Sitzung ist beendet. Läuft noch eine andere desselben Kontos (neu verbunden), bleibt der Name belegt."""
+        with self._lock:
+            self.live.get(userid, set()).discard(session)
+            self._release(userid)
+
+    def observe(self, users):
+        """Vollständige Liste vom Server: gleicht aus, was durch verlorene Ereignisse oder abgebrochene Anmeldungen fehlt."""
+        with self._lock:
+            present = {(u.userid, u.session) for u in users}
+            for mid in list(self.live):
+                self.live[mid] = {s for s in self.live[mid] if (mid, s) in present}
+            for u in users:
+                self._join(u)
+            for mid in set(self.names.values()) | set(self.live):
+                self._release(mid)
 
     def session_groups(self, userid):
         with self._lock:

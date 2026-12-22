@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # GhostNode Mumble-Authenticator – Copyright (C) 2026 GhostNode. Lizenz: GPL-2.0-or-later (siehe COPYING).
-"""Hauptschleife: Ice verbinden, Authenticator anhängen, alle 60 s voice/sync holen und anwenden, Ereignisse prüfen.
+"""Hauptschleife: Ice verbinden, Authenticator anhängen, alle 3 s Anwesenheit und Befehle (live.py), alle 60 s voice/sync holen und
+anwenden, Ereignisse prüfen.
 
 Konfiguration nur aus der Umgebung (systemd EnvironmentFile /etc/ghostnode/mumble-auth.env, root-only):
   GN_VOICE_AUTH_SECRET, GN_VOICE_SYNC_SECRET (verschieden, je ≥ 32 Zeichen), GN_VOICE_HOST, GN_VOICE_SYNC_URL,
@@ -17,7 +18,7 @@ import sys
 import threading
 import time
 
-from . import core, reconcile, website
+from . import core, live, reconcile, website
 
 log = logging.getLogger('gnauth')
 EX_CONFIG = 78          # systemd: RestartPreventExitStatus=78 (falsche Einrichtung → nicht endlos neu starten)
@@ -101,6 +102,7 @@ class Service:
         self.server_factory = server_factory
         self.core = core.Core(cfg['auth_secret'], cfg['host'], site.consume, clock)
         self.state = State(cfg['state_dir'])
+        self.live = live.Live(self.core, site, clock)
         self.rec = None
         self.events = queue.Queue()
         self.stop = threading.Event()
@@ -125,6 +127,7 @@ class Service:
         self.connected = True
         self.last_attach = int(self.clock())
         self._uptime = None
+        self.live.reset()
 
     def _sync(self):
         data = self.site.fetch()
@@ -157,9 +160,10 @@ class Service:
                 break
         for kind, u in items:
             if kind == 'user' and self.rec is not None and u is not None:
+                self.core.joined(u)
                 self.rec.sessions([u])          # fremdes Programm / 18+-Kanal ohne gn_v18 → sofort trennen
             elif kind == 'gone' and u is not None:
-                self.core.forget(u.userid)
+                self.core.forget(u.userid, u.session)
 
     def run(self):
         backoff = 5
@@ -174,6 +178,8 @@ class Service:
                     self._heartbeat()
                     self.state.status(ok=True, module=getattr(self.link, 'module', ''), attached=self.last_attach, synced=self.last_sync)
                     next_hb = self.clock() + 5
+                # vor dem Abgleich: nach einem Neustart kennt die Webseite so schon alle Verbundenen
+                self.live.tick(self.rec.s, self.rec.require, self._fatal)
                 if self.clock() >= next_sync:
                     try:
                         self._sync()
