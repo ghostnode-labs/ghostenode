@@ -394,17 +394,31 @@ function al_photo_delete(array $who, int $id, int $photo): array {
     $p = al_photo_row($a['id'], $photo);
     $lead = al_is_lead($a, $who) || !empty($who['_mod']);
     if ($p['author'] !== $v && !$lead) throw new AlbumError('Nur eigene Bilder (oder als Leitung des Albums).');
-    @unlink(al_file($p['id']));
-    al_db()->prepare("UPDATE album_photos SET status = 'deleted', meta = '' WHERE id = ?")->execute([$p['id']]);
+    al_photo_remove($p['id']);
     // Löscht die Leitung/Moderation, ist die Meldung erledigt und der Beweis nicht mehr nötig. Löscht die gemeldete Person selbst, bleibt sie offen (samt
     // geprüftem Bild, höchstens ER_OPEN_DAYS) – sonst könnte sie jede Meldung über sich wegräumen.
-    if (!in_array(strtolower((string)$p['author']), er_ids($v), true)) {
-        $rs = al_db()->prepare("SELECT id FROM album_reports WHERE photo_id = ? AND status = 'open'"); $rs->execute([$p['id']]);
-        foreach (array_map('intval', $rs->fetchAll(PDO::FETCH_COLUMN)) as $rid) @unlink(al_file($rid, 'r'));
-        al_db()->prepare("UPDATE album_reports SET status = 'done', resolver = ?, resolved = ?, size = 0 WHERE photo_id = ? AND status = 'open'")->execute([$v, time(), $p['id']]);
-    }
+    if (!in_array(strtolower((string)$p['author']), er_ids($v), true)) al_photo_reports_close($p['id'], $v);
     if ($p['author'] !== $v && $a['club_id']) { try { $c = al_club($a['club_id']); if ($c && function_exists('cl3_log')) cl3_log($c, $who, '📸 Album-Bild gelöscht', $p['author'], $a['name'] . ' #' . $p['id']); } catch (Throwable $e) { /* Protokoll egal */ } }
     return ['ok' => true, 'msg' => 'Bild gelöscht.'];
+}
+
+function al_photo_remove(int $pid): void {
+    @unlink(al_file($pid));
+    al_db()->prepare("UPDATE album_photos SET status = 'deleted', meta = '' WHERE id = ?")->execute([$pid]);
+}
+function al_photo_reports_close(int $pid, string $resolver): void {
+    $rs = al_db()->prepare("SELECT id FROM album_reports WHERE photo_id = ? AND status = 'open'"); $rs->execute([$pid]);
+    foreach (array_map('intval', $rs->fetchAll(PDO::FETCH_COLUMN)) as $rid) @unlink(al_file($rid, 'r'));
+    al_db()->prepare("UPDATE album_reports SET status = 'done', resolver = ?, resolved = ?, size = 0 WHERE photo_id = ? AND status = 'open'")->execute([$resolver, time(), $pid]);
+}
+/** Entfernen durch das Team der Webseite (Zentrale), auch wenn das Album schon weg ist → false = war schon weg */
+function al_team_remove(int $pid): bool {
+    $st = al_db()->prepare("SELECT id FROM album_photos WHERE id = ? AND status = 'active'"); $st->execute([$pid]);
+    $have = (bool)$st->fetchColumn(); $st->closeCursor();
+    if (!$have) return false;
+    al_photo_remove($pid);
+    al_photo_reports_close($pid, 'web');
+    return true;
 }
 
 // ---------------------------------------------------------------- Melden ohne Bruch der Verschlüsselung
@@ -416,6 +430,7 @@ function al_report_payload(int $album, string $pid, int $ts, string $sha): strin
  * (ist das Gerät abgemeldet: gegen `ik_sig` aus der App, er_device_key). Eine gültige Signatur zählt auch, wenn die meldende Person kein Mitglied
  * mehr oder das Bild schon gelöscht ist. Lässt es sich nicht prüfen und schickt die App `unverified: 1`, wird die Meldung als „nicht bestätigt“
  * gespeichert – ohne Bild: sonst könnte jede Person dem Team beliebige (auch strafbare oder 18+) Bilder unter fremdem Namen vorlegen.
+ * Optional `category: "minor"`: die Meldung geht zusätzlich an das Team der Webseite (ebenso, wenn der Grund diesen Verdacht nennt).
  */
 function al_report(array $who, int $id, array $in): array {
     $a = al_row($id); $v = al_vrc($who); $deny = '';
@@ -435,29 +450,44 @@ function al_report(array $who, int $id, array $in): array {
     if ($reason === '') throw new AlbumError('Bitte kurz den Grund angeben.');
     if (!$ok && !$allow) throw new AlbumError($img === '' ? 'Bild fehlt.' : (abs($ts - (int)$p['created'] * 1000) > 86400000 ? 'Zeitstempel passt nicht zum Bild.' : 'Signatur ungültig – die Meldung lässt sich nicht nachprüfen.'));
     $mime = $ok ? al_mime($img) : ''; $size = $ok ? strlen($img) : 0; if (!$ok) $sha = '';
+    $cat = er_category($in['category'] ?? ''); $hint = false;
+    $team = fn(int $rid, string $why, string $bin, bool $verified) => er_team_put('album', $rid, ['place' => $a['id'], 'item' => (int)$p['id'], 'author' => strtolower((string)$p['author']), 'reporter' => $v,
+        'reason' => $why, 'bin' => $bin, 'mime' => $bin !== '' ? al_mime($bin) : '', 'verified' => $verified]);
     $ids = er_ids($v);
     $lk = er_lock($v);
     try {
-        $ex = er_db()->prepare('SELECT id, unverified FROM album_reports WHERE photo_id = ? AND reporter IN (' . er_in($ids) . ') ORDER BY unverified'); $ex->execute(array_merge([(int)$p['id']], $ids));
+        $ex = er_db()->prepare('SELECT id, unverified, reason, category FROM album_reports WHERE photo_id = ? AND reporter IN (' . er_in($ids) . ') ORDER BY unverified'); $ex->execute(array_merge([(int)$p['id']], $ids));
         $old = $ex->fetch(PDO::FETCH_ASSOC); $ex->closeCursor();
         $rid = 0;
         if ($old) {   // je Konto und Bild genau einmal – nur eine nicht bestätigte darf später bestätigt werden
             $un = (int)$old['unverified'] === 1;
-            if (!$ok || !$un) return ['ok' => true, 'verified' => !$un, 'unverified' => $un, 'msg' => 'Schon gemeldet.'];
+            if (!$ok || !$un) {   // nur der Verdacht kommt neu dazu: Meldung an das Team der Webseite nachreichen
+                if ($cat !== '') er_db()->prepare('UPDATE album_reports SET category = ? WHERE id = ?')->execute([$cat, (int)$old['id']]);
+                if (er_urgent($reason, $cat)) {
+                    $bin = $ok ? $img : (!$un && is_file(al_file((int)$old['id'], 'r')) ? (string)file_get_contents(al_file((int)$old['id'], 'r')) : '');
+                    if ($team((int)$old['id'], $reason, $bin, $ok || !$un)) gwf_urgent();
+                }
+                return ['ok' => true, 'verified' => !$un, 'unverified' => $un, 'msg' => 'Schon gemeldet.'];
+            }
             $rid = (int)$old['id'];
         }
         if (!$ok && er_day_full($ids)) throw new AlbumError(er_day_msg());
         $op = er_db()->prepare("SELECT COUNT(*) FROM album_reports WHERE reporter = ? AND status = 'open'"); $op->execute([$v]);
         if ((int)$op->fetchColumn() >= AL_REPORTS_OPEN) throw new AlbumError('Zu viele offene Meldungen – bitte warten, bis die Leitung sie bearbeitet hat.');
         if ($ok && al_used($v) + $size > al_quota($v)) throw new AlbumError('Speicher voll – Beweisbilder zählen zu deinem Kontingent, bis die Meldung erledigt ist.');
-        if ($rid) er_db()->prepare("UPDATE album_reports SET reason = ?, sha = ?, mime = ?, size = ?, created = ?, status = 'open', resolver = '', resolved = 0, unverified = 0 WHERE id = ?")->execute([$reason, $sha, $mime, $size, time(), $rid]);
+        $before = $rid ? $old : null;
+        if ($rid) er_db()->prepare("UPDATE album_reports SET reason = ?, sha = ?, mime = ?, size = ?, created = ?, status = 'open', resolver = '', resolved = 0, unverified = 0, category = ? WHERE id = ?")->execute([$reason, $sha, $mime, $size, time(), $cat !== '' ? $cat : (string)$old['category'], $rid]);
         else {
-            er_db()->prepare("INSERT INTO album_reports (album_id, photo_id, reporter, author, reason, sha, mime, size, created, status, resolver, unverified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)")
-                ->execute([$a['id'], (int)$p['id'], $v, $p['author'], $reason, $sha, $mime, $size, time(), $ok ? 0 : 1]);
+            er_db()->prepare("INSERT INTO album_reports (album_id, photo_id, reporter, author, reason, sha, mime, size, created, status, resolver, unverified, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?, ?)")
+                ->execute([$a['id'], (int)$p['id'], $v, $p['author'], $reason, $sha, $mime, $size, time(), $ok ? 0 : 1, $cat]);
             $rid = (int)er_db()->lastInsertId();
         }
         if ($ok) @file_put_contents(al_file($rid, 'r'), $img);   // Beweis: nur dieses eine Bild, nur für die Leitung/Moderation
+        set_setting('er_used', '1');
+        if (er_urgent($reason, $cat)) $hint = $team($rid, $reason, $ok ? $img : '', $ok);
+        elseif ($before && er_urgent((string)$before['reason'], (string)$before['category'])) $hint = $team($rid, (string)$before['reason'], $ok ? $img : '', $ok);
     } finally { er_unlock($lk); }
+    if ($hint) gwf_urgent();
     $staff = al_is_lead($a, ['vrc_id' => $p['author']]) ? ' ' . ER_MSG_STAFF : '';
     return $ok ? ['ok' => true, 'verified' => true, 'unverified' => false, 'msg' => 'Gemeldet – die Signatur der Autorin/des Autors ist bestätigt. Die Leitung des Albums sieht es sich an.' . $staff]
         : ['ok' => true, 'verified' => false, 'unverified' => true, 'msg' => ER_MSG_UNVERIFIED_PHOTO . $staff];
@@ -526,6 +556,7 @@ function al_cleanup(?int $now = null): int {
     $db->prepare("UPDATE album_reports SET status = 'done', resolver = 'abgelaufen', resolved = ? WHERE status = 'open' AND created < ? AND (unverified = 1 OR photo_id NOT IN (SELECT id FROM album_photos WHERE status = 'active'))")->execute([$now - AL_EVIDENCE_DAYS * 86400 - 1, $now - ER_OPEN_DAYS * 86400]);
     $st = $db->prepare("SELECT id FROM album_reports WHERE status = 'done' AND resolved > 0 AND resolved < ? AND size > 0"); $st->execute([$now - AL_EVIDENCE_DAYS * 86400]);
     foreach (array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)) as $rid) { @unlink(al_file($rid, 'r')); $db->prepare('UPDATE album_reports SET size = 0 WHERE id = ?')->execute([$rid]); $n++; }
+    $db->prepare("UPDATE album_reports SET reason = '' WHERE status = 'done' AND resolved > 0 AND resolved < ? AND reason <> ''")->execute([$now - AL_EVIDENCE_DAYS * 86400]);
     return $n;
 }
 

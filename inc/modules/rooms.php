@@ -852,11 +852,22 @@ function rm_enc_delete(array $who, int $roomId, int $id): array {
     if (!$e || $e['room_id'] !== $r['id']) throw new NcError('Nachricht nicht gefunden.');
     $vrc = strtolower((string)$who['vrc_id']);
     if ($e['author'] !== $vrc && !$a['mod']) throw new NcError('Nur eigene Nachrichten.');
+    rm_enc_remove($r, $e, $vrc);
+    return ['ok' => true, 'msg' => 'Gelöscht.'];
+}
+function rm_enc_remove(array $r, array $e, string $actor): void {
+    $id = (int)$e['id'];
     rm_db()->prepare("UPDATE comm_room_enc SET status = 'deleted', env = '' WHERE id = ?")->execute([$id]);
     rm_db()->prepare('DELETE FROM comm_pins WHERE room_id = ? AND ref = ?')->execute([$r['id'], 'e' . $id]);
-    if ($e['author'] !== $vrc) rm_audit($r['server'], $vrc, '🔒 Nachricht gelöscht in ' . $r['name'], $e['author'], '#' . $id);
+    if ($e['author'] !== $actor) rm_audit($r['server'], $actor, '🔒 Nachricht gelöscht in ' . $r['name'], $e['author'], '#' . $id);
     rm_live($r, 'del', $id);
-    return ['ok' => true, 'msg' => 'Gelöscht.'];
+}
+/** Entfernen durch das Team der Webseite (Zentrale) → false = war schon weg */
+function rm_team_remove(int $roomId, int $id): bool {
+    $r = rm_room($roomId); $e = rm_enc_row($id);
+    if (!$r || !$e || $e['room_id'] !== $roomId || $e['status'] !== 'visible') return false;
+    rm_enc_remove($r, $e, 'web');
+    return true;
 }
 /** Text, den der Absender signiert (Ed25519 mit dem Identitätsschlüssel seines Chat-Geräts) – Grundlage nachprüfbarer Meldungen */
 function rm_report_payload(int $roomId, string $mid, int $ts, string $text): string { return RM_REPORT_CTX . "\n" . $roomId . "\n" . $mid . "\n" . $ts . "\n" . hash('sha256', $text); }
@@ -865,6 +876,7 @@ function rm_report_payload(int $roomId, string $mid, int $ts, string $text): str
  * Geräte-Schlüssel (ist das Gerät abgemeldet: gegen `ik_sig` aus der App, er_device_key). Lässt sie sich nicht prüfen und schickt die App
  * `unverified: 1`, wird sie als „nicht bestätigt“ gespeichert (encreport.php). Eine gültige Signatur zählt auch, wenn die meldende Person
  * inzwischen kein Mitglied mehr ist – sonst ließe sich eine Meldung durch Entfernen verhindern.
+ * Optional `category: "minor"`: die Meldung geht zusätzlich an das Team der Webseite (ebenso, wenn der Grund diesen Verdacht nennt).
  */
 function rm_enc_report(array $who, int $roomId, array $in): array {
     $r = rm_enc_room($roomId); $deny = '';
@@ -883,25 +895,43 @@ function rm_enc_report(array $who, int $roomId, array $in): array {
     if (!$ok) $text = mb_substr($text, 0, 4000);
     // nicht Prüfbares nur zu Nachrichten, die die meldende Person lesen konnte (ab Beitritt)
     if (!$ok && $e['created'] < rm_base($who, $r['server'])['joined']) throw new NcError('Nachricht nicht gefunden.');
+    $cat = er_category($in['category'] ?? ''); $hint = false; $already = null;
+    $team = fn(int $rid, string $why, string $content, bool $verified) => er_team_put('room', $rid, ['place' => $r['id'], 'item' => $e['id'], 'author' => $e['author'], 'reporter' => $vrc,
+        'reason' => $why, 'content' => $content, 'verified' => $verified]);
     $ids = er_ids($vrc);
     $lk = er_lock($vrc);
     try {
-        $ex = er_db()->prepare('SELECT id, unverified, status FROM comm_room_enc_reports WHERE enc_id = ? AND reporter IN (' . er_in($ids) . ')'); $ex->execute(array_merge([$e['id']], $ids));
-        $upgrade = 0;
+        $ex = er_db()->prepare('SELECT id, unverified, status, reason, plaintext, category FROM comm_room_enc_reports WHERE enc_id = ? AND reporter IN (' . er_in($ids) . ')'); $ex->execute(array_merge([$e['id']], $ids));
+        $upgrade = 0; $before = null;
         foreach ($ex->fetchAll(PDO::FETCH_ASSOC) as $x) {
             $open = $x['status'] === 'open'; $un = (int)$x['unverified'] === 1;
-            if (!$ok) return ['ok' => true, 'verified' => !$un, 'unverified' => $un, 'msg' => 'Schon gemeldet.'];   // nicht bestätigt: je Person und Nachricht einmal
-            if ($open && !$un) return ['ok' => true, 'verified' => true, 'unverified' => false, 'msg' => 'Schon gemeldet.'];
-            if ($un) $upgrade = (int)$x['id'];
+            if (!$ok || ($open && !$un)) { $already = $x; break; }   // nicht bestätigt: je Person und Nachricht einmal
+            if ($un) { $upgrade = (int)$x['id']; $before = $x; }
         }
+        if ($already) {   // nur der Verdacht kommt neu dazu: Meldung an das Team der Webseite nachreichen
+            $un = (int)$already['unverified'] === 1;
+            if ($cat !== '') er_db()->prepare('UPDATE comm_room_enc_reports SET category = ? WHERE id = ?')->execute([$cat, (int)$already['id']]);
+            if (er_urgent($reason, $cat)) {
+                $stored = !$ok && (string)$already['plaintext'] !== '';
+                $hint = $team((int)$already['id'], $reason, $stored ? (string)$already['plaintext'] : $text, $ok || ($stored && !$un));
+            }
+        } else {
         if (!$ok && er_day_full($ids)) throw new NcError(er_day_msg());
         // Auto-Moderation nur für bestätigten Text – aus nicht bestätigtem folgt nichts automatisch
         $verdict = '';
         if ($ok) { $v = rm_automod($who, $r, $text, false); $verdict = ($v['action'] ?? 'none') . (!empty($v['reasons']) ? ':' . implode(',', $v['reasons']) : ''); }
-        if ($upgrade) er_db()->prepare("UPDATE comm_room_enc_reports SET reason = ?, plaintext = ?, verdict = ?, created = ?, status = 'open', resolver = '', resolved = 0, unverified = 0 WHERE id = ?")->execute([$reason, $text, $verdict, time(), $upgrade]);
-        else er_db()->prepare("INSERT INTO comm_room_enc_reports (room_id, enc_id, reporter, author, reason, plaintext, verdict, created, status, resolver, unverified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)")
-            ->execute([$r['id'], $e['id'], $vrc, $e['author'], $reason, $text, $verdict, time(), $ok ? 0 : 1]);
+        if ($upgrade) er_db()->prepare("UPDATE comm_room_enc_reports SET reason = ?, plaintext = ?, verdict = ?, created = ?, status = 'open', resolver = '', resolved = 0, unverified = 0, category = ? WHERE id = ?")->execute([$reason, $text, $verdict, time(), $cat !== '' ? $cat : (string)$before['category'], $upgrade]);
+        else er_db()->prepare("INSERT INTO comm_room_enc_reports (room_id, enc_id, reporter, author, reason, plaintext, verdict, created, status, resolver, unverified, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?, ?)")
+            ->execute([$r['id'], $e['id'], $vrc, $e['author'], $reason, $text, $verdict, time(), $ok ? 0 : 1, $cat]);
+        $rid = $upgrade ?: (int)er_db()->lastInsertId();
+        set_setting('er_used', '1');
+        $urgent = er_urgent($reason, $cat);
+        if ($urgent) $hint = $team($rid, $reason, $text, $ok);
+        elseif ($before && er_urgent((string)$before['reason'], (string)$before['category'])) $hint = $team($rid, (string)$before['reason'], $text, $ok);
+        }
     } finally { er_unlock($lk); }
+    if ($hint) gwf_urgent();
+    if ($already) { $un = !$ok && (int)$already['unverified'] === 1; return ['ok' => true, 'verified' => !$un, 'unverified' => $un, 'msg' => 'Schon gemeldet.']; }
     er_cleanup();
     $staff = rm_can(rm_perms(['vrc_id' => $e['author'], '_mod' => false], $r), 'manage_messages') ? ' ' . ER_MSG_STAFF : '';
     return $ok ? ['ok' => true, 'verified' => true, 'unverified' => false, 'msg' => 'Gemeldet – die Signatur des Absenders ist bestätigt. Das Team sieht es sich an.' . $staff]

@@ -4,11 +4,15 @@
  * Melden aus 🔒-Kanälen (rooms.php) und Foto-Alben (albums.php): bestätigt / „nicht bestätigt“ (encreport.php) – nur Testkonten, Attrappen.
  *   php tools/tests/enc_report_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/enc_report_test.php     (lokales Test-MySQL/MariaDB)
+ * Zweiter Teil: dringende Meldungen (Verdacht auf Minderjährige) an das Team der Webseite.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $tmp = sys_get_temp_dir() . '/gnencrep-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
+define('SV_DIR', $tmp . '/sv'); mkdir(SV_DIR, 0700, true);
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+require_once __DIR__ . '/_2fa.php';
 $_SERVER['REMOTE_ADDR'] = '127.0.0.' . random_int(2, 250);
 require __DIR__ . '/../../inc/core/pages.php';
 require_once __DIR__ . '/../../inc/modules/nexuscomm.php';
@@ -16,6 +20,13 @@ require_once __DIR__ . '/../../inc/modules/spaces.php';
 require_once __DIR__ . '/../../inc/modules/vrchat.php';
 require_once __DIR__ . '/../../inc/modules/albums.php';
 require_once __DIR__ . '/../../inc/modules/automod.php';
+require_once __DIR__ . '/../../inc/modules/nexusacct.php';
+require_once __DIR__ . '/../../inc/modules/inbox.php';
+require_once __DIR__ . '/../../inc/admin/server_tab.php';
+require_once __DIR__ . '/../../inc/admin/meld18_tab.php';
+require_once __DIR__ . '/../../inc/modules/konto_loeschen.php';
+require_once __DIR__ . '/../../inc/core/tasks.php';
+test_2fa_boot($tmp); ob_start();
 
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
@@ -231,6 +242,215 @@ t($rows($m14['id'])[0]['status'] === 'done' && $rows($m13['id'])[0]['status'] ==
 // ---------- Export ----------
 $xr = rm_export_vrc($C)['encrypted_reports']; $xa = al_export_vrc($C)['reports'];
 t(count($xr) >= 3 && count(array_filter($xr, fn($x) => !$x['verified'])) >= 1 && $xa && isset($xa[0]['verified'], $xa[0]['album']) && !rm_export_vrc($X)['encrypted_reports'] && !str_contains(json_encode(rm_export_vrc($A)), 'dreizehn'), 'Export: eigene Meldungen mit Kennzeichen; gemeldete Personen erfahren nichts');
+
+// =================================================================================================================================
+// Dringende Meldungen an das Team der Webseite (category „minor“ bzw. Grund)
+// =================================================================================================================================
+foreach (['comm_room_enc_reports', 'album_reports'] as $tb) $db->exec('DELETE FROM ' . $tb);
+if (db_is_mysql()) { foreach (['gwf_notify', 'inbox_mail'] as $tb) { try { $sdb->exec('DELETE FROM ' . $tb); } catch (Throwable $e) { /* noch nicht da */ } } $db->exec('DELETE FROM comm_team_reports'); }
+gwf_schema();
+t(in_array('category', db_columns($db, 'comm_room_enc_reports'), true) && in_array('category', db_columns($db, 'album_reports'), true) && in_array('comm_team_reports', db_tables($db), true), 'Spalte category und Tabelle für das Team (' . $engine . ')');
+set_setting('discord_nsfw_off', ''); set_setting('maintenance', '0'); set_setting('er_team', '0');
+
+// ---------- Konten: 18+-Moderation, ohne Recht, RootAdmin ----------
+$PW = 'Test-Passwort-123!'; $tag = bin2hex(random_bytes(3));
+if (roles_owner_id() <= 0) auth_create('erown' . $tag, $PW, 1, 'Besitzerin');
+$owner = roles_owner_id();
+$mkrole = function (array $perms) use ($sdb): int { $sdb->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['ErR' . bin2hex(random_bytes(4))]); $id = (int)$sdb->lastInsertId();
+    foreach ($perms as $p) $sdb->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
+$RM = $mkrole(['adult.moderate', 'admin.access']); $RN = $mkrole(['admin.access', 'nexus.community']);
+$mk = function (string $k, int $r, string $vrc) use ($tag, $PW, $db): int {
+    $id = auth_create('erm' . $k . $tag, $PW, $r, ucfirst($k)); test_2fa_account($id);
+    vrc_db()->prepare("INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, '', '', ?)")->execute([$id, $vrc, time()]);
+    $db->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$vrc, ucfirst($k), time(), time(), time(), time() + 86400]);
+    $db->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vrc]);
+    return $id;
+};
+$MOD = $mk('mod', $RM, $u('1')); $NO = $mk('no', $RN, $u('2')); $SU = $mk('su', $RN, $u('3'));
+file_put_contents(SV_SUPERUSERS_FILE, "# Test\nermsu$tag\n");
+$as = function (int $uid): array { unset($_SESSION['auth']); test_2fa_session($uid); current_user(true); return user_load($uid); };
+$anon = function (): void { unset($_SESSION['auth']); current_user(true); };
+$mails = function (int $uid): int { return count(array_filter(inbox_list($uid, 100), fn($m) => $m['subject'] === GWF_URGENT_SUBJECT)); };
+$gap = function () use ($sdb) { $sdb->exec('UPDATE gwf_notify SET at = at - ' . (GWF_URGENT_GAP + 1) . ' WHERE at > 0'); };
+$team = fn(string $kind, int $item) => $db->query("SELECT * FROM comm_team_reports WHERE kind = '$kind' AND item = $item ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+$logs = fn(string $what) => (int)$sdb->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Raum/Album – $what'")->fetchColumn();
+$fails18 = fn(callable $f) => (function () use ($f) { try { $f(); return 0; } catch (GwfError $e) { return $e->getCode() ?: 1; } })();
+foreach (['comm_room_enc_reports', 'album_reports'] as $tb) $db->prepare("UPDATE $tb SET created = ? WHERE reporter = ?")->execute([time() - 90000, $C]);
+$anon();
+
+// ---------- category ----------
+$n1 = $msg($room, 'harmlos');
+rm_enc_report($w($C), $room, $n1 + ['category' => 'etwas']);
+t($rows($n1['id'])[0]['category'] === '' && !$team('room', $n1['id']) && $mails($MOD) === 0, 'unbekannter Wert wird ignoriert: nicht dringend, kein Hinweis');
+$n2 = $msg($room, 'alte App');
+rm_enc_report($w($C), $room, $n2);
+t($rows($n2['id'])[0]['category'] === '' && !$team('room', $n2['id']), 'ohne Feld (alte App): unverändert');
+$n3 = $msg($room, 'dringend eins');
+$r = rm_enc_report($w($C), $room, ['category' => 'minor'] + $n3);
+$x = $team('room', $n3['id']);
+t($r['verified'] === true && $rows($n3['id'])[0]['category'] === 'minor' && count($x) === 1 && $x[0]['content'] === 'dringend eins' && (int)$x[0]['verified'] === 1 && $x[0]['status'] === 'open' && $x[0]['author'] === $A, 'category=minor → eigene offene Meldung für das Team mit Inhalt');
+t($mails($MOD) === 1 && $mails($NO) === 0, 'Hinweis nur an die 18+-Moderation');
+$body = json_encode(inbox_list($MOD, 10), JSON_UNESCAPED_UNICODE);
+t(!str_contains($body, 'dringend eins') && !str_contains($body, 'Beleidigung'), 'Hinweis ohne Inhalt und Grund');
+rm_enc_report($w($C), $room, ['category' => 'minor'] + $n3);
+t(count($team('room', $n3['id'])) === 1 && $mails($MOD) === 1, 'erneut gemeldet: keine zweite Zeile, kein zweiter Hinweis');
+$gap();
+rm_enc_report($w($C), $room, ['reason' => 'ist unter 18'] + $n2);
+t(count($team('room', $n2['id'])) === 1 && $mails($MOD) === 2, 'Verdacht kommt später dazu (nur im Grund) → nachgereicht, mit Hinweis');
+
+// ---------- nicht bestätigt ----------
+$gap();
+$n4 = $msg($room, 'echt');
+$r = rm_enc_report($w($C), $room, ['category' => 'minor'] + $bad($n4));
+$x = $team('room', $n4['id']);
+t($r['unverified'] === true && count($x) === 1 && (int)$x[0]['verified'] === 0 && $x[0]['content'] === 'erfundener Text' && $mails($MOD) === 3, 'nicht bestätigt: ebenfalls an das Team, gekennzeichnet, mit Hinweis');
+$gap();
+rm_enc_report($w($C), $room, $n4);
+$x = $team('room', $n4['id']);
+t(count($x) === 1 && (int)$x[0]['verified'] === 1 && $x[0]['content'] === 'echt' && $mails($MOD) === 3, 'später bestätigt: Inhalt ersetzt, kein zweiter Hinweis');
+
+// ---------- Berechtigung, Anzeige, Öffnen ----------
+$me = $as($MOD);
+$st0 = gwf_other_urgent($me);
+t($st0['raeume'] === 3 && gwf_open_count($me) >= 3 && gwf_urgent_latest() > 0, 'Zähler und Nachholen zählen offene Meldungen mit');
+$h = admin_gwf_html($me);
+t(str_contains($h, 'Raum · ') && str_contains($h, '✔ bestätigt') && str_contains($h, 'Inhalt öffnen') && !str_contains($h, 'dringend eins') && !str_contains($h, $C) && !str_contains($h, 'Cleo'), 'Karte: Art, Grund, Kennzeichen; kein Text vor dem Öffnen, nie die meldende Person');
+$id3 = (int)$team('room', $n3['id'])[0]['id'];
+$lg = $logs('Inhalt geöffnet');
+$h = admin_gwf_html($me, $id3);
+t(str_contains($h, 'dringend eins') && !str_contains($h, '>echt<') && $logs('Inhalt geöffnet') === $lg + 1 && !str_contains($h, 'download'), 'Öffnen zeigt nur diesen Text, steht im 18+-Protokoll, kein Download');
+$no = $as($NO);
+t(admin_gwf_html($no, $id3) === '' && er_team_view($no, $id3) === null && $fails18(fn() => er_team_decide($no, $id3, 'done', 'x')) === 403 && gwf_open_count($no) === 0 && str_contains((string)$fails18(fn() => er_team_decide($no, $id3, 'remove')), '403'), 'ohne 18+-Recht: nichts');
+$me = $as($MOD); test_2fa_off(); current_user(true);
+t(er_team_view(user_load($MOD), $id3) === null, 'ohne 2FA-Anmeldung: nichts');
+$me = $as($MOD);
+t($fails18(fn() => er_team_decide($me, $id3, 'done', '  ')) === 400 && $team('room', $n3['id'])[0]['status'] === 'open', '„erledigt“ braucht einen Vermerk');
+
+// ---------- unabhängig vom Raum-Team ----------
+$anon();
+rm_mod($w($M), $room, 'report_done', ['report' => (int)$rows($n3['id'])[0]['id']]);
+er_cleanup(time() + (ER_DONE_DAYS + 1) * 86400);
+t($rows($n3['id'])[0]['plaintext'] === '' && $team('room', $n3['id'])[0]['status'] === 'open' && $team('room', $n3['id'])[0]['content'] === 'dringend eins', 'Raum-Team erledigt: für das Team der Webseite bleibt sie offen, samt Inhalt');
+$me = $as($MOD);
+t(er_team_decide($me, $id3, 'done', 'geprüft') !== '' && ($x = $team('room', $n3['id'])[0])['status'] === 'done' && $x['content'] === '' && $x['reason'] === '' && $x['note'] === 'geprüft' && (int)$x['resolver_uid'] === $MOD && $logs('erledigt') === 1, 'erledigt: Vermerk, Inhalt gelöscht, Protokoll');
+t($fails18(fn() => er_team_decide($me, $id3, 'done', 'x')) === 404, 'nicht zweimal');
+$id4 = (int)$team('room', $n4['id'])[0]['id'];
+er_team_decide($me, $id4, 'remove');
+t(rm_enc_row($n4['id'])['status'] === 'deleted' && $team('room', $n4['id'])[0]['status'] === 'done' && $team('room', $n4['id'])[0]['content'] === '' && $logs('Beitrag entfernt') === 1 && $rows($n4['id'])[0]['status'] === 'open', '„Beitrag entfernen“: Raum-Nachricht weg, Meldung beim Raum-Team unberührt');
+
+// ---------- eigene Fälle ----------
+$own = $msg($room, 'egal');
+$put = fn(int $rid, string $author, string $reporter) => er_team_put('room', $rid, ['place' => $room, 'item' => $rid, 'author' => $author, 'reporter' => $reporter, 'reason' => 'minor', 'content' => 'x', 'verified' => true]);
+$put(900001, $u('1'), $C); $put(900002, 'gn_' . $MOD, $C); $put(900003, $C, $u('1')); $put(900004, $u('3'), $C);
+$idOf = fn(int $item) => (int)$team('room', $item)[0]['id'];
+$me = $as($MOD);
+$h = admin_gwf_html($me, $idOf(900001));
+t(!str_contains($h, 'id="er-' . $idOf(900001) . '"') && !str_contains($h, 'id="er-' . $idOf(900002) . '"') && !str_contains($h, 'id="er-' . $idOf(900003) . '"') && str_contains($h, 'id="er-' . $idOf(900004) . '"'), 'eigene Fälle (alle Kennungen, auch eigene Meldung) sind nicht sichtbar');
+t($fails18(fn() => er_team_decide($me, $idOf(900001), 'done', 'x')) === 404 && $fails18(fn() => er_team_decide($me, $idOf(900002), 'remove')) === 404 && $team('room', 900001)[0]['status'] === 'open', '… und nicht entscheidbar');
+t(gwf_other_urgent($me)['raeume'] === gwf_other_urgent()['raeume'] - 3, '… und nicht im eigenen Zähler');
+$su = $as($SU);
+t(gwf_mod_may($su) && er_team_row($su, $idOf(900004)) !== null && er_team_decide($su, $idOf(900004), 'done', 'root') !== '', 'RootAdmin entscheidet auch über sich selbst');
+$o = $as($owner);
+t(er_team_row($o, $idOf(900001)) !== null, 'Besitzerin sieht alle');
+$db->exec("DELETE FROM comm_team_reports WHERE item >= 900000");
+// Raum-Team: Besitzerin UND RootAdmin sind ausgenommen (eigene Web-Sitzung), sonst niemand
+$anon();
+$sv = $msg($room, 'über Anna'); rm_enc_report($w($C), $room, $sv);
+$mine = fn() => array_column(rm_mod($w($A), $room, 'queue', ['unverified' => 1])['reports'], 'enc_id');
+$seen0 = in_array($sv['id'], array_map('intval', $mine()), true);
+$an = (string)$sdb->query('SELECT username FROM users WHERE id = ' . $UID[$A])->fetchColumn();
+file_put_contents(SV_SUPERUSERS_FILE, "ermsu$tag\n$an\n");
+$seen1 = in_array($sv['id'], array_map('intval', $mine()), true);
+$as($UID[$A]);
+$seen2 = in_array($sv['id'], array_map('intval', $mine()), true);
+t(!$seen0 && !$seen1 && $seen2, 'Raum-Team: RootAdmin in eigener Sitzung ist ausgenommen, ohne Sitzung nicht');
+file_put_contents(SV_SUPERUSERS_FILE, "ermsu$tag\n"); $anon();
+
+// ---------- Album ----------
+foreach (['comm_room_enc_reports', 'album_reports'] as $tb) $db->prepare("UPDATE $tb SET created = ? WHERE reporter IN (?, ?)")->execute([time() - 90000, $C, $E]);
+$gap(); $mailsBefore = $mails($MOD);
+$alb3 = (int)al_create($w($A), ['name' => 'Drittes', 'kind' => 'friends', 'members' => [$C, $E]])['id'];
+al_accept($w($C), $alb3, true); al_accept($w($E), $alb3, true);
+$a1 = $photo($alb3); $a2 = $photo($alb3); $a3 = $photo($alb3); $a4 = $photo($alb3);
+al_report($w($C), $alb3, $a1);
+t(!$team('album', $a1['photo']), 'Album ohne Verdacht: nicht für das Team');
+al_report($w($C), $alb3, ['category' => 'minor'] + $a1);
+$x = $team('album', $a1['photo']);
+t(count($x) === 1 && (int)$x[0]['size'] === strlen($plain) && file_get_contents(al_file((int)$x[0]['id'], 't')) === $plain && $areps($a1['photo'])[0]['category'] === 'minor' && $mails($MOD) === $mailsBefore + 1, 'Album: Verdacht nachgereicht → Kopie des geprüften Bildes, Hinweis');
+al_report($w($C), $alb3, ['category' => 'minor'] + $a2);
+al_report($w($E), $alb3, ['category' => 'minor'] + $fake($a3));
+$x = $team('album', $a3['photo'])[0];
+t((int)$x['verified'] === 0 && (int)$x['size'] === 0 && !is_file(al_file((int)$x['id'], 't')), 'Album nicht bestätigt: kein Bild, nur der Verweis');
+$i1 = (int)$team('album', $a1['photo'])[0]['id']; $i2 = (int)$team('album', $a2['photo'])[0]['id']; $i3 = (int)$x['id'];
+$me = $as($MOD);
+$lg = $logs('Bild angesehen');
+$img = gwf_er_image_response($me, $i1);
+t($img[0] === 200 && $img[2] === $plain && in_array('Content-Disposition: inline', $img[1], true) && gwf_er_image_response($me, $i1)[0] === 200 && $logs('Bild angesehen') === $lg + 2, 'Bild nur inline, jeder Aufruf im 18+-Protokoll');
+t(gwf_er_image_response($me, $i3)[0] === 404 && gwf_er_image_response($as($NO), $i1)[0] === 404 && $logs('Bild angesehen') === $lg + 2, 'ohne Bild bzw. ohne Recht: 404');
+$h = admin_gwf_html($as($MOD), $i3);
+t(str_contains($h, 'Album · ') && str_contains($h, '⚠ nicht bestätigt') && str_contains($h, 'Kein Bild gespeichert'), 'Karte Album: Kennzeichen und Verweis');
+// Leitung räumt auf bzw. löscht das Album
+$anon();
+al_report_resolve($mod, (int)$areps($a2['photo'])[0]['id'], 'delete');
+$me = $as($MOD);
+t(gwf_er_image_response($me, $i2)[2] === $plain && $team('album', $a2['photo'])[0]['status'] === 'open', 'Leitung löscht Bild und erledigt: die Kopie für das Team bleibt');
+$anon();
+al_delete($w($A), $alb3);
+$me = $as($MOD);
+t(al_db()->query('SELECT status FROM album_albums WHERE id = ' . $alb3)->fetchColumn() === 'deleted' && $team('album', $a1['photo'])[0]['status'] === 'open' && gwf_er_image_response($me, $i1)[2] === $plain, 'Album gelöscht: dringende Meldung bleibt samt Bild');
+er_team_decide($me, $i1, 'done', 'ok');
+t(!is_file(al_file($i1, 't')) && gwf_er_image_response($me, $i1)[0] === 404, 'nach der Entscheidung ist das Bild gelöscht');
+$alb4 = (int)al_create($w($A), ['name' => 'Viertes', 'kind' => 'friends', 'members' => [$C]])['id']; al_accept($w($C), $alb4, true);
+$anon();
+foreach (['comm_room_enc_reports', 'album_reports'] as $tb) $db->prepare("UPDATE $tb SET created = ? WHERE reporter = ?")->execute([time() - 90000, $C]);
+$b1 = $photo($alb4); al_report($w($C), $alb4, ['reason' => 'minderjährig'] + $b1);
+$j1 = (int)$team('album', $b1['photo'])[0]['id'];
+er_team_decide($as($MOD), $j1, 'remove');
+t(al_db()->query('SELECT status FROM album_photos WHERE id = ' . $b1['photo'])->fetchColumn() === 'deleted' && $areps($b1['photo'])[0]['status'] === 'done' && !is_file(al_file($j1, 't')), '„Beitrag entfernen“ beim Bild: Bild weg, Meldungen erledigt');
+
+// ---------- Raum gelöscht, Konto gelöscht ----------
+$anon();
+foreach (['comm_room_enc_reports', 'album_reports'] as $tb) $db->prepare("UPDATE $tb SET created = ? WHERE reporter = ?")->execute([time() - 90000, $C]);
+$g1 = $msg($room, 'bleibt nach Raumlöschung'); rm_enc_report($w($C), $room, ['category' => 'minor'] + $g1);
+$g2 = $msg($room, 'gewöhnlich'); rm_enc_report($w($C), $room, $g2);
+$b2 = $photo($alb4); al_report($w($C), $alb4, ['category' => 'minor'] + $b2);
+$k = $msg($other, 'anderer Kanal'); rm_enc_report($w($C), $other, ['category' => 'minor'] + $k);
+rm_channel_delete($w($A), $other);
+t($team('room', $k['id'])[0]['content'] === 'anderer Kanal', 'Kanal geschlossen: bleibt');
+rm_space_gone($sid);
+t(!$rows($g1['id']) && $team('room', $g1['id'])[0]['status'] === 'open' && $team('room', $g1['id'])[0]['content'] === 'bleibt nach Raumlöschung', 'Community-Raum gelöscht: dringende Meldung samt Text bleibt');
+$me = $as($MOD);
+t(er_team_decide($me, (int)$team('room', $k['id'])[0]['id'], 'remove') !== '' && str_contains(er_team_decide($me, (int)$team('room', $g1['id'])[0]['id'], 'remove'), 'schon entfernt'), '„Beitrag entfernen“ geht auch, wenn der Raum schon weg ist');
+// Konto der beschuldigten Person
+$anon();
+$db->prepare("INSERT INTO comm_room_enc_reports (room_id, enc_id, reporter, author, reason, plaintext, verdict, created, status, resolver, unverified) VALUES (1, 800001, ?, ?, 'Grund', 'Text', '', ?, 'open', '', 0)")->execute([$C, $A, time()]);
+$db->prepare("INSERT INTO album_reports (album_id, photo_id, reporter, author, reason, created, status, resolver) VALUES (1, 800002, ?, ?, 'Grund', ?, 'open', '')")->execute([$C, $A, time()]);
+$put(800003, $A, $C);
+$i = $idOf(800003);
+set_setting('er_team', '1');
+al_delete_vrc($A); kl_tabellen('vrchat', ['uid' => $UID[$A], 'cids' => [$A, 'gn_' . $UID[$A]], 'name' => '', 'namen' => [], 'anzeige' => '', 'email' => '', 'email_ok' => false, 'vids' => [$A], 'pub' => '']);
+$r1 = $rows(800001)[0]; $r2 = $areps(800002)[0];
+t($r1['status'] === 'done' && $r1['reason'] === '' && $r1['plaintext'] === '' && $r1['author'] === '' && $r2['status'] === 'done' && $r2['reason'] === '' && $r2['author'] === '', 'Konto gelöscht: gewöhnliche Meldungen geschlossen, Grund und Text leer');
+$x = $team('room', 800003)[0];
+t($x['status'] === 'open' && $x['reason'] === 'minor' && $x['content'] === 'x' && $x['author'] === '', 'Konto gelöscht: dringende bleibt bis zur Entscheidung, ohne Kontobezug');
+
+// ---------- Fristen ----------
+$b3 = $put(700001, $C, $E); $j = $idOf(700001);
+$db->prepare('UPDATE comm_team_reports SET created = ? WHERE id = ?')->execute([time() - ER_OPEN_DAYS * 86400 + 3600, $j]);
+er_cleanup();
+t($team('room', 700001)[0]['status'] === 'open', 'kurz vor ' . ER_OPEN_DAYS . ' Tagen noch offen');
+$db->prepare('UPDATE comm_team_reports SET created = ? WHERE id = ?')->execute([time() - ER_OPEN_DAYS * 86400 - 60, $j]);
+$db->prepare('UPDATE comm_team_reports SET created = ? WHERE id = ?')->execute([time() - ER_OPEN_DAYS * 86400 - 60, $i2]);
+task_run('cleanup');
+$x = $team('room', 700001)[0];
+t($x['status'] === 'done' && $x['content'] === '' && $x['reason'] === '' && $x['note'] === 'abgelaufen' && !is_file(al_file($i2, 't')) && $team('album', $a2['photo'])[0]['status'] === 'done', 'nach ' . ER_OPEN_DAYS . ' Tagen geschlossen, Inhalt und Bild gelöscht (Aufgabe „Aufräumen“)');
+$db->prepare("UPDATE album_reports SET resolved = ?, reason = 'Grund' WHERE photo_id = 800002")->execute([time() - (AL_EVIDENCE_DAYS + 1) * 86400]);
+al_cleanup();
+t($areps(800002)[0]['reason'] === '', 'erledigte Album-Meldung: Grund nach ' . AL_EVIDENCE_DAYS . ' Tagen leer');
+
+// ---------- Nachholen ----------
+$sdb->exec('DELETE FROM gwf_notify'); $sdb->exec('DELETE FROM inbox_mail'); $anon();
+t(gwf_urgent_retry() >= 1 && $mails($MOD) === 1 && gwf_urgent_retry() === 0, 'Aufgabe „teamhinweis“ holt den Hinweis für offene Meldungen nach, nur einmal');
 
 echo "\n" . ($n - $fails) . "/$n ok" . ($fails ? " – $fails FEHLER" : '') . "\n";
 exit($fails ? 1 : 0);

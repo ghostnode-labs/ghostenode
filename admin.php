@@ -1196,6 +1196,10 @@ if ($mode === 'panel') {
         [$mc, $mh, $mb] = gwf_mod_image_response($me, (int)($_GET['r'] ?? 0), (string)$_GET['gwf_img']);
         http_response_code($mc); foreach ($mh as $hl) header($hl); echo $mb; exit;
     }
+    if ($tab === 'meld18' && isset($_GET['er_img'])) {   // 🔞 geprüftes Bild einer Album-Meldung – gleiche Regeln
+        [$mc, $mh, $mb] = gwf_er_image_response($me, (int)$_GET['er_img']);
+        http_response_code($mc); foreach ($mh as $hl) header($hl); echo $mb; exit;
+    }
     if ($tab === 'nx_comm' && isset($_GET['nx_img'])) {   // Vorschau für die Bild-Freigabe (nur Admins)
         try { $m18 = nc_mod18_session(); [$mime, $bin] = nc_media_get(['vrc_id' => 'web', '_mod' => true, '_nsfw' => $m18, '_mod18' => $m18], (string)$_GET['nx_img']); }
         catch (Throwable $e) { http_response_code(404); exit; }
