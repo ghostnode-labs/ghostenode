@@ -259,6 +259,8 @@ t(!preg_match('/nsfw|18\+|18plus|adult|rating|🔞/i', $out), 'keine 18+-Spur in
 $n0 = count(rm_enc_member_ids(rm_room($ENC)));
 for ($i = 1; $i <= RM_ENC_MEMBERS; $i++) $db->prepare("INSERT INTO cs_members (space_id, user_id, role, status, joined) VALUES (?, ?, 'member', 'active', ?)")->execute([$SID, 900000 + $i, time()]);
 $ids = rm_enc_member_ids(rm_room($ENC));
+$t0 = microtime(true); rm_enc_member_ids(rm_room($ENC)); $q1 = microtime(true) - $t0;
+t($q1 < 1.0, 'große Server: Mitgliederliste bleibt schnell (' . round($q1 * 1000) . ' ms)');
 t($n0 === 4 && count($ids) === 3 && in_array($VRC['vic'], $ids, true) && in_array($VRC['ann'], $ids, true) && in_array($vBob, $ids, true) && err(fn() => $A('ann', 'enc_members', ['room' => $ENC])) === '', 'über 100: gn ohne Gerät fallen weg, der Kanal bleibt nutzbar');
 $db->prepare('DELETE FROM cs_members WHERE space_id = ? AND user_id > 900000')->execute([$SID]);
 

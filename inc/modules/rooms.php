@@ -805,7 +805,8 @@ function rm_enc_members(array $who, int $roomId): array {
 }
 /**
  * Mitglieder eines 🔒-Kanals (interne Kennungen), auch Konten ohne VRChat (gn_<Konto>). Apps, die solche Kennungen nicht kennen, überspringen sie.
- * Würde nur ihretwegen die Grenze überschritten, fallen die ohne Chat-Gerät weg – sie könnten ohnehin nichts lesen.
+ * Hat der Server mehr als RM_ENC_MEMBERS Mitglieder, fallen Konten ohne VRChat und ohne Chat-Gerät weg – sie könnten ohnehin nichts lesen. Das
+ * passiert in Sammelabfragen vor der Rechteprüfung: sonst dauerte jede Nachricht auf großen Servern Sekunden.
  */
 function rm_enc_member_ids(array $r): array {
     return nc_person_cached(fn() => rm_enc_member_ids_x($r));   // Kennungen je Person nur einmal auflösen
@@ -813,14 +814,23 @@ function rm_enc_member_ids(array $r): array {
 function rm_enc_member_ids_x(array $r): array {
     require_once __DIR__ . '/ghostid.php';   // gid_ident: App und Web müssen dieselbe Liste (und Epoche) bekommen
     $ids = [];
-    foreach (rm_space_uids($r['server']) as $u) { $v = rm_vrc_of_uid($u, true); if ($v !== '' && (rm_perms(['vrc_id' => $v, '_mod' => false, '_gid' => $u], $r) & RM_P['view'])) $ids[] = $v; }
+    foreach (rm_enc_candidates(rm_space_uids($r['server'])) as $u) { $v = rm_vrc_of_uid($u, true); if ($v !== '' && (rm_perms(['vrc_id' => $v, '_mod' => false, '_gid' => $u], $r) & RM_P['view'])) $ids[] = $v; }
     $ids = array_values(array_unique($ids)); sort($ids, SORT_STRING);
-    if (count($ids) > RM_ENC_MEMBERS) {
-        $st = rm_db()->prepare('SELECT DISTINCT vrc_id FROM chat_devices WHERE vrc_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $st->execute($ids);
-        $dev = array_flip(array_map('strtolower', $st->fetchAll(PDO::FETCH_COLUMN)));
-        $ids = array_values(array_filter($ids, fn($v) => !nx_gn_ok($v) || isset($dev[$v])));
-    }
     return $ids;
+}
+/** Konten, die für die Mitgliederliste eines 🔒-Kanals in Frage kommen (siehe rm_enc_member_ids) */
+function rm_enc_candidates(array $uids): array {
+    if (count($uids) <= RM_ENC_MEMBERS) return $uids;
+    $keep = [];
+    foreach (array_chunk($uids, 500) as $part) {
+        $q = implode(',', array_fill(0, count($part), '?'));
+        foreach ([['SELECT user_id FROM accounts WHERE user_id IN (' . $q . ')', $part], ['SELECT DISTINCT gn_uid FROM nexus_devices WHERE gn_uid IN (' . $q . ')', $part],
+            ['SELECT DISTINCT vrc_id FROM chat_devices WHERE vrc_id IN (' . $q . ')', array_map(fn($u) => 'gn_' . $u, $part)]] as [$sql, $args]) {
+            $st = rm_db()->prepare($sql); $st->execute($args);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) $keep[(int)preg_replace('/^gn_/', '', (string)$x)] = true;
+        }
+    }
+    return array_values(array_filter($uids, fn($u) => isset($keep[(int)$u])));
 }
 /** Epoche über die öffentlichen Kennungen – aus der Prüfsumme ließe sich sonst die Konto-Nummer eines gn-Kontos erraten */
 function rm_epoch(int $roomId, array $members): string {
