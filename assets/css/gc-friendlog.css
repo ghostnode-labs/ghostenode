@@ -1,0 +1,12 @@
+/* GhostCommunity – Freundes-Log (inc/views/gc/friendlog.php). Text >= 12px, Ziele >= 28px (44px bei Touch). */
+.fl-tools { margin-bottom: 10px; }
+.fl-tools label { font-size: .85rem; color: var(--text-muted); }
+.fl-select, .gc-form select.fl-select { width: auto; min-width: 12em; min-height: 36px; padding: 4px 10px; font: inherit; font-size: .9rem; color: var(--text-main); background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 8px; max-width: 100%; }
+.gc-form select option, .fl-select option { color: var(--text-main); background: var(--bg-color, #040609); }
+.fl-select:focus-visible, .fl-who:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.fl-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fl-items > li { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; padding: 6px 10px; border: 1px solid var(--border-color); }
+.fl-when { font-size: .8rem; color: var(--text-muted); min-width: 10.5em; font-variant-numeric: tabular-nums; }
+.gc .fl-what { margin: 0; flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+.fl-who { display: inline-flex; align-items: center; min-height: 28px; color: var(--accent-cyan); font-weight: 600; }
+@media (pointer: coarse) { .fl-select, .fl-who, .fl-tools .btn { min-height: 44px; } }
