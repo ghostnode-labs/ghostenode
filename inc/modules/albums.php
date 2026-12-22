@@ -453,12 +453,13 @@ function al_photo_delete(array $who, int $id, int $photo): array {
     $a = al_row($id); $v = al_vrc($who);
     $p = al_photo_row($a['id'], $photo);
     $lead = al_is_lead($a, $who) || !empty($who['_mod']);
-    if ($p['author'] !== $v && !$lead) throw new AlbumError('Nur eigene Bilder (oder als Leitung des Albums).');
+    $own = in_array(strtolower((string)$p['author']), er_own_ids($who), true);   // auch Bilder von vor dem Verbinden mit VRChat (gn_<Konto>)
+    if (!$own && !$lead) throw new AlbumError('Nur eigene Bilder (oder als Leitung des Albums).');
     al_photo_remove($p['id']);
     // Löscht die Leitung/Moderation, ist die Meldung erledigt und der Beweis nicht mehr nötig. Löscht die gemeldete Person selbst, bleibt sie offen (samt
     // geprüftem Bild, höchstens ER_OPEN_DAYS) – sonst könnte sie jede Meldung über sich wegräumen.
     if (!in_array(strtolower((string)$p['author']), er_ids($v), true)) al_photo_reports_close($p['id'], $v);
-    if ($p['author'] !== $v && $a['club_id']) { try { $c = al_club($a['club_id']); if ($c && function_exists('cl3_log')) cl3_log($c, $who, '📸 Album-Bild gelöscht', $p['author'], $a['name'] . ' #' . $p['id']); } catch (Throwable $e) { /* Protokoll egal */ } }
+    if (!$own && $a['club_id']) { try { $c = al_club($a['club_id']); if ($c && function_exists('cl3_log')) cl3_log($c, $who, '📸 Album-Bild gelöscht', $p['author'], $a['name'] . ' #' . $p['id']); } catch (Throwable $e) { /* Protokoll egal */ } }
     return ['ok' => true, 'msg' => 'Bild gelöscht.'];
 }
 
@@ -509,7 +510,7 @@ function al_report(array $who, int $id, array $in): array {
     $ok = $img !== '' && er_sig_ok(er_device_key((string)$p['device'], (string)$p['author'], (string)($in['ik_sig'] ?? '')), (string)($in['rsig'] ?? ''), al_report_payload($a['id'], $p['pid'], $ts, $sha));
     if (!$ok && $deny !== '') throw new AlbumError($deny);
     if (!$ok && $p['status'] !== 'active') throw new AlbumError('Bild nicht gefunden.');   // ohne Signatur und ohne Bild gäbe es nichts zu prüfen
-    if ($p['author'] === $v) throw new AlbumError('Eigene Bilder kannst du nicht melden – lösche sie einfach.');
+    if (in_array(strtolower((string)$p['author']), er_own_ids($who), true)) throw new AlbumError('Eigene Bilder kannst du nicht melden – lösche sie einfach.');
     $reason = nc_cut((string)($in['reason'] ?? ''), 300);
     if ($reason === '') throw new AlbumError('Bitte kurz den Grund angeben.');
     if (!$ok && !$allow) throw new AlbumError($img === '' ? 'Bild fehlt.' : (abs($ts - (int)$p['created'] * 1000) > 86400000 ? 'Zeitstempel passt nicht zum Bild.' : 'Signatur ungültig – die Meldung lässt sich nicht nachprüfen.'));

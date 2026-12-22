@@ -319,6 +319,18 @@ t($errOf($web($anna, 'create', ['kind' => 'club', 'club' => $club])) === $errOf(
     && $errOf($web($anna, 'create', ['kind' => 'event', 'event' => $ev])) === $errOf($web($anna, 'create', ['kind' => 'event', 'event' => 999999])), '18+: anlegen antwortet wie bei unbekanntem Club bzw. Event');
 $adb->prepare('UPDATE clubs SET adult = 0 WHERE id = ?')->execute([$club]);
 
+// ---------- VRChat-ID wechselt das Konto: fremde Bilder bleiben fremd ----------
+$dora = $mk('dora', true); $emil = $mk('emil', false); $x = $dora['id'];
+$da = (int)$web($dora, 'create', ['name' => 'Doras Album', 'mv' => 2, 'members' => [$emil['pub'], $ben['id']]])['id'];
+foreach ([$emil, $ben] as $p) $web($p, 'accept', ['album' => $da]);
+$adb->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$dora['uid']]); set_setting('vrc_last_' . $dora['uid'], $x);   // dora hat getrennt …
+vrc_save_account($emil['uid'], ['id' => $x, 'displayName' => 'VR neu'], ['auth' => 'x']);   // … die ID gehört jetzt zu emils Konto
+$adb->prepare('INSERT INTO album_members (album_id, vrc_id, added, accepted) VALUES (?, ?, ?, 1)')->execute([$da, $dora['id'] = 'gn_' . $dora['uid'], time()]);
+$ne = $web($emil, 'put', ['album' => $da, 'pid' => bin2hex(random_bytes(16)), 'kid' => bin2hex(random_bytes(8)), 'epoch' => $web($emil, 'members', ['album' => $da])['epoch'], 'dev' => $dora['dev'], 'meta' => base64_encode(random_bytes(60))], random_bytes(300));
+t(($ne['ok'] ?? false) && al_photo_row($da, (int)$ne['id'])['author'] === $x && gid_ident($dora['uid'])[0] === $dora['id'], 'Ausgangslage: Bild unter der gewechselten VRChat-ID' . $errOf($ne));
+t(str_contains($errOf($web($dora, 'photo_delete', ['album' => $da, 'photo' => $ne['id']])), 'Nur eigene'), 'früheres Konto kann das Bild nicht löschen');
+t(($web($dora, 'report', ['album' => $da, 'photo' => $ne['id'], 'unverified' => 1, 'reason' => 'Test'])['ok'] ?? false) === true, '… aber melden');
+
 // ---------- gesperrt, Panik ----------
 $adb->prepare('INSERT INTO comm_sanctions (vrc_id, mute_until, banned, by_id, note, at) VALUES (?, 0, 1, ?, ?, ?)')->execute([$ben['id'], 'web', 'Test', $now]);
 t(str_contains($errOf($put($ben, $alb)), 'gesperrt') && str_contains($errOf($web($ben, 'create', ['name' => 'Nein'])), 'gesperrt') && str_contains($errOf($web($ben, 'invite', ['album' => $alb, 'vrc_id' => $cora['id']])), 'gesperrt'), 'Community-Sperre: nicht hochladen, anlegen, einladen');

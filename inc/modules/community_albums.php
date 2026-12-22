@@ -12,8 +12,9 @@
 require_once __DIR__ . '/albums.php';
 require_once __DIR__ . '/ghostid.php';
 
-const GCA_READ = ['list', 'targets', 'members', 'photos', 'photo', 'get', 'reports', 'report_image'];
-const GCA_WRITE = ['create', 'invite', 'accept', 'decline', 'remove', 'leave', 'delete', 'upgrade', 'put', 'photo_delete', 'report', 'report_resolve'];
+/** nur lesen; alles andere (auch Meldungen und das gemeldete Bild = Moderation) nie in „Ansicht als Rolle“ */
+const GCA_READ = ['list', 'targets', 'members', 'photos', 'photo', 'get'];
+const GCA_WRITE = ['reports', 'report_image', 'create', 'invite', 'accept', 'decline', 'remove', 'leave', 'delete', 'upgrade', 'put', 'photo_delete', 'report', 'report_resolve'];
 
 function gca_action(array $who, string $sub, array $in, array $user): array {
     $write = in_array($sub, GCA_WRITE, true);
