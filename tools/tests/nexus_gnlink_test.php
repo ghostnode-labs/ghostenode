@@ -251,8 +251,10 @@ vrc_save_account($U['ann'], ['id' => $vid('7'), 'displayName' => 'Ann2'], ['auth
 t(throws(fn() => nx_auth($t3)), 'VRChat-Konto gewechselt → GN-Geräte des alten widerrufen');
 vrc_save_account($U['ann'], ['id' => $V['ann'], 'displayName' => 'Ann'], ['auth' => 'x']);
 // Sperren über die Web-API / Bann rufen den Widerruf auf (Quelltext-Prüfung der Stellen)
-foreach (['admin.php' => 4, 'inc/modules/webapi.php' => 1, 'inc/modules/bans.php' => 1, 'inc/modules/me.php' => 1] as $f => $min)
-    t(substr_count((string)file_get_contents($root . '/' . $f), 'vrc_nexus_revoke_gn(') >= $min, $f . ': Sperren/Löschen widerruft GN-Geräte');
+foreach (['admin.php' => 2, 'inc/modules/webapi.php' => 1, 'inc/modules/bans.php' => 1] as $f => $min)
+    t(substr_count((string)file_get_contents($root . '/' . $f), 'vrc_nexus_revoke_gn(') >= $min, $f . ': Sperren widerruft GN-Geräte');
+// Löschen: der gemeinsame Weg entfernt alle Geräte-Zeilen dieses Kontos
+t(str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), "['u', 'gn_uid', null]"), 'Konto löschen entfernt GN-Geräte');
 // Lösen einer Doppelten widerruft die GN-Geräte des gelösten Kontos (G2: nur genau diese Zeile)
 $vdb->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, ?, \'\', ?, \'{}\', ?)')->execute([$U['dup2'], $V['dup'], 'Dup alt', vrc_encrypt(['auth' => 'y']), time()]);
 $tD1 = nx_device_token($V['dup'], 'GN1', $U['dup1']); $tD2 = nx_device_token($V['dup'], 'GN2', $U['dup2']);

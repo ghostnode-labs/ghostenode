@@ -173,8 +173,7 @@ t(g18v_meta($B) !== [] && g18_optin_on($B), 'Konto B hat Tresor + Opt-in');
 g18_delete_user($B);
 $cB = $db->prepare('SELECT COUNT(*) FROM g18_consent WHERE user_id = ?'); $cB->execute([$B]);
 t(g18v_meta($B) === [] && !g18_optin_on($B) && (int)$cB->fetchColumn() === 0, 'Konto löschen: Tresor, Opt-in, Einwilligungen weg');
-$meSrc = (string)file_get_contents($root . '/inc/modules/me.php'); $adSrc = (string)file_get_contents($root . '/admin.php');
-t(str_contains($meSrc, 'g18_delete_user($uid)') && substr_count($adSrc, 'g18_delete_user($uid)') === 2, 'me_delete und beide Lösch-Wege in admin.php rufen g18_delete_user');
+t(substr_count((string)file_get_contents($root . '/admin.php'), 'konto_loeschen($u)') === 2 && str_contains((string)file_get_contents($root . '/inc/modules/me.php'), 'konto_loeschen($u)') && str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), "'g18_delete_user'"), 'me_delete und beide Lösch-Wege in admin.php rufen g18_delete_user (über konto_loeschen)');
 
 // ---------- Endpunkt + Seite (Quelltext) ----------
 $api = (string)file_get_contents($root . '/g18api.php');

@@ -550,9 +550,9 @@ function sozapi_relevant(int $uid): bool {
     try { return in_array('social.access', roles_user_permissions($uid), true); } catch (Throwable $e) { return false; }
 }
 /** Haken: Konto geändert (Bann, Rolle, Sitzungen beendet …) → user.changed einreihen. $field ∈ SOZAPI_FIELDS_USER. Wirft nie, tut ohne Konfiguration nichts. */
-function sozapi_user_changed(int $uid, string $field = 'sessions'): void {
+function sozapi_user_changed(int $uid, string $field = 'sessions', bool $relevant = false): void {
     try {
-        if ($uid <= 0 || !sozapi_enabled() || !in_array($field, SOZAPI_FIELDS_USER, true) || !sozapi_relevant($uid)) return;
+        if ($uid <= 0 || !sozapi_enabled() || !in_array($field, SOZAPI_FIELDS_USER, true) || (!$relevant && !sozapi_relevant($uid))) return;   // $relevant: vom Aufrufer schon geprüft (Konto inzwischen gelöscht)
         $ok = sozapi_enqueue('user.changed', ['sub' => (string)$uid, 'field' => $field], 'u' . $uid . ':' . $field);
         if ($ok && $field === 'deleted') site_db()->prepare('DELETE FROM sozapi_fp WHERE uid = ?')->execute([$uid]);   // gemeldet → der Abgleich meldet es nicht noch einmal
     } catch (Throwable $e) { error_log('sozapi: user.changed – ' . $e->getMessage()); }

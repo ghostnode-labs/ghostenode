@@ -263,7 +263,8 @@ details.cs-more summary{cursor:pointer;min-height:28px;display:flex;align-items:
 <?php $renderPost = function (array $p, bool $top) use ($hid, $dt, $canMod, $uid): string {
     $h = '<div class="' . ($top ? 'cs-post' : 'cs-comment') . '" id="p' . $p['id'] . '"><div class="cs-row"><b data-no-i18n>' . e($p['author']) . '</b><span class="cs-muted">' . e($dt($p['created'])) . '</span>'
         . ($p['state'] !== 'visible' ? '<span class="cs-tag gold">' . e(['held' => 'wartet auf Prüfung', 'hidden' => 'ausgeblendet bis zur Prüfung', 'rejected' => 'ausgeblendet'][$p['state']] ?? $p['state']) . '</span>' : '') . '</div>'
-        . '<p class="cs-text" data-no-i18n>' . e($p['body']) . '</p>';
+        . (!empty($p['gone']) ? '<p class="cs-text cs-muted">🗑 Beitrag gelöscht</p></div>' : '<p class="cs-text" data-no-i18n>' . e($p['body']) . '</p>');
+    if (!empty($p['gone'])) return $h;   // Konto gelöscht: nur Platzhalter, die Antworten darunter bleiben
     if ($p['notice'] !== '') $h .= '<div class="cs-note">Nur für dich sichtbar: ' . e($p['notice']) . ' · <a href="moderation.php">Moderations-Hinweise</a></div>';
     $h .= '<div class="cs-acts" style="margin-top:6px">';
     if ($p['own']) $h .= '<form method="POST" action="spaces.php">' . $hid('post_delete', ['id' => $p['id']]) . '<button class="btn btn-sm">🗑 Löschen</button></form>';

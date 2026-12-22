@@ -434,7 +434,11 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <div class="me-card"><h3>📦 Meine Daten</h3><p class="muted">Alles, was die Webseite zu deinem Konto speichert, als JSON-Datei – ohne Passwort-Prüfsumme und ohne Zwei-Faktor-Geheimnis.</p>
 <a class="btn" href="me.php?export=1">⬇ Daten herunterladen</a></div>
 <form method="POST" class="me-card" onsubmit="return confirm('Konto wirklich endgültig löschen?')"><input type="hidden" name="tab" value="privacy"><input type="hidden" name="action" value="delete"><h3 style="color:var(--accent-red)">🗑 Konto löschen</h3>
-<p class="muted">Löscht dein Konto, deine Sitzungen, Einstellungen und die VRChat-Verbindung der Webseite. Einträge im Protokoll bleiben ohne IP-Adresse erhalten. Das lässt sich nicht rückgängig machen.</p>
+<p class="muted">Löscht dein Konto auf der Webseite endgültig: Profil, Einstellungen, Sitzungen, Beiträge, Nachrichten, Alben, Marktplatz-Einträge und die VRChat-Verbindung. Das lässt sich nicht rückgängig machen.</p>
+<ul class="muted small"><li>Haben andere auf einen Beitrag geantwortet, bleiben ihre Antworten; dein Beitrag wird zu „Beitrag gelöscht“ ohne Namen.</li>
+<li>Clubs und Community-Räume gehen an ein anderes Mitglied. Gibt es keins, werden sie gelöscht.</li>
+<li>Protokolle bleiben ohne deinen Namen und ohne IP-Adresse. Bestehende Sperren bleiben wirksam.</li>
+<li>GhostSocials löscht dein Konto dort nach 30 Tagen. In den anderen Diensten (z. B. GhostPictures, GhostChat, GhostCloud, GhostMail) wird es nur stillgelegt – die Daten dort löscht das Team auf Anfrage.</li></ul>
 <?php if (!empty($me['role_is_system'])): ?><p class="muted">Das Besitzer-Konto kann nicht gelöscht werden.</p><?php else: ?>
 <div class="me-row"><label>Benutzername zur Bestätigung</label><input type="text" name="confirm" autocomplete="off" required></div>
 <?php if ((string)(user_load($uid)['password_hash'] ?? '') !== ''): ?><div class="me-row"><label>Passwort</label><input type="password" name="password" autocomplete="current-password" required></div><?php endif; ?>

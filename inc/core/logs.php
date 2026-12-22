@@ -6,7 +6,7 @@
  *  • Ereignis-Log (event_log): Betrieb, Dienste, Sicherheit, Fehler – einheitliches Format: Zeit, Bereich, Aktion, wer, Ziel, Ergebnis,
  *    Stufe (info|warn|error). Jeder bisherige audit()-Aufruf landet automatisch auch hier (Bereich wird aus dem Text abgeleitet).
  *  • Audit-Log (admin_audit): wer hat was in der Verwaltung getan (Rechte, Rollen, Banne, Einstellungen, Freigaben). NUR ANHÄNGEN:
- *    dieser Code ändert und löscht dort nie etwas; jede Zeile trägt eine SHA-256-Kette (prev_hash → row_hash), log_audit_verify()
+ *    dieser Code ändert und löscht dort nichts (einzige Ausnahme: Pseudonymisieren bei einer Kontolöschung, log_audit_pseudonym); jede Zeile trägt eine SHA-256-Kette (prev_hash → row_hash; wird nie neu berechnet), log_audit_verify()
  *    zeigt nachträgliche Änderungen an. Zeilen kommen aus log_admin() und aus audit()-Aufrufen bei Verwaltungs-Aktionen in admin.php.
  *  • Das alte Protokoll (audit_log) bleibt unverändert bestehen – alte Einträge gehen nicht verloren, die Ansicht „📜 Protokoll“ bleibt.
  *
@@ -183,17 +183,101 @@ function log_admin(string $area, string $action, array $o = []): int {
     return 0;
 }
 
-/** Kette des Audit-Logs prüfen → ['ok' => bool, 'rows' => n, 'bad' => erste auffällige id oder 0] */
+/** Nachweise der Pseudonymisierung (nur anhängen): je geänderter Zeile die neue Prüfsumme und der Audit-Eintrag, der sie festhält – keine Personendaten */
+function log_audit_red_schema(): void {
+    $db = site_db();
+    $db->exec('CREATE TABLE IF NOT EXISTS admin_audit_red (id INTEGER PRIMARY KEY AUTOINCREMENT, audit_id INTEGER NOT NULL, entry_id INTEGER NOT NULL, hash TEXT NOT NULL)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_admin_audit_red ON admin_audit_red (entry_id, audit_id)');
+}
+const LOG_RED_ACTION = 'Audit-Log pseudonymisiert (Kontolöschung)';
+/** Felder einer Zeile, die in die Prüfsumme eingehen */
+function log_audit_fields(array $row): array {
+    return ['ts' => (int)$row['ts'], 'area' => (string)$row['area'], 'action' => (string)$row['action'], 'actor_id' => $row['actor_id'] === null ? null : (int)$row['actor_id'],
+            'actor' => (string)$row['actor'], 'target' => (string)$row['target'], 'result' => (string)$row['result'], 'level' => (string)$row['level'], 'detail' => (string)$row['detail'], 'nsfw' => (int)$row['nsfw']];
+}
+/** Prüfsumme über alle Zeilen eines Vorgangs [audit_id => hash] (in Blöcken, damit log_scrub sie nicht für ein Geheimnis hält) */
+function log_audit_red_sum(array $rows): string {
+    ksort($rows); $s = '';
+    foreach ($rows as $id => $h) $s .= $id . ':' . $h . "\n";
+    return implode(' ', str_split(hash('sha256', $s), 16));
+}
+
+/**
+ * EINZIGE Ausnahme vom „nur anhängen“ (Art. 17 DSGVO, inc/modules/konto_loeschen.php): Name/ID eines gelöschten Kontos durch ein Pseudonym ersetzen.
+ * Die Kette wird dabei NIE neu berechnet: prev_hash/row_hash jeder Zeile bleiben die ursprünglichen Werte (ein früher notiertes Kettenende gilt weiter).
+ * Geändert wird nur der Text der betroffenen Zeilen; ihre neue Prüfsumme steht in admin_audit_red, und ein neuer, selbst verketteter Eintrag hält Zahl und
+ * Gesamt-Prüfsumme fest. log_audit_verify() nimmt eine geänderte Zeile nur mit diesem Nachweis an. Passte eine Zeile schon vorher nicht zu ihrer Prüfsumme,
+ * bekommt sie keinen Nachweis und bleibt auffällig (nichts überdecken).
+ * $map bekommt jede Zeile und gibt sie (geändert) zurück; $where/$args grenzen die Zeilen vorab ein. Wirft bei Fehlern (nichts geändert) → Zahl der Zeilen.
+ */
+function log_audit_pseudonym(callable $map, string $label, string $where = '1 = 1', array $args = []): int {
+    log_audit_red_schema();   // vor der Transaktion (MySQL: CREATE beendet sie)
+    $db = site_db();
+    $mysql = db_is_mysql();
+    $lock = $mysql ? 'gn_audit_' . substr(sha1($db->globalPrefix ?? ''), 0, 12) : '';
+    $own = false; $locked = false; $n = 0; $red = [];
+    try {
+        if ($mysql) {
+            $st = $db->rawQuery("SELECT GET_LOCK('" . $lock . "', 10)"); $locked = (int)$st->fetchColumn() === 1; $st->closeCursor();
+            if (!$locked) throw new RuntimeException('Audit-Log gerade belegt');
+        }
+        if (!$db->inTransaction()) { $db->beginTransaction(); $own = true; }
+        $db->exec('UPDATE admin_audit_red SET hash = hash WHERE id = 0');   // SQLite: Schreibsperre holen, bevor gelesen wird
+        $st = $db->prepare('SELECT * FROM admin_audit WHERE ' . $where . ' ORDER BY id'); $st->execute($args);
+        $up = $db->prepare('UPDATE admin_audit SET action = ?, actor_id = ?, actor = ?, target = ?, detail = ? WHERE id = ?');
+        $last = $db->prepare('SELECT hash FROM admin_audit_red WHERE audit_id = ? ORDER BY id DESC LIMIT 1');
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $r = log_audit_fields($row);
+            $new = $map($r);
+            if ($new === $r) continue;
+            $up->execute([$new['action'], $new['actor_id'], $new['actor'], $new['target'], $new['detail'], $row['id']]); $n++;
+            $h = log_audit_hash((string)$row['prev_hash'], $r);
+            if ($h !== (string)$row['row_hash']) { $last->execute([$row['id']]); $l = (string)$last->fetchColumn(); $last->closeCursor(); if ($h !== $l) continue; }
+            $red[(int)$row['id']] = log_audit_hash((string)$row['prev_hash'], $new);
+        }
+        if ($n > 0) {
+            $eid = log_admin('system', LOG_RED_ACTION, ['actor' => 'System', 'actor_id' => null, 'target' => $label, 'level' => count($red) === $n ? 'info' : 'warn',
+                'detail' => $n . ' Zeile(n) · Prüfsumme ' . log_audit_red_sum($red) . (count($red) === $n ? '' : ' · ' . ($n - count($red)) . ' davon passten schon vorher nicht zur Kette')]);
+            if ($eid <= 0) throw new RuntimeException('Audit-Log: Nachweis ließ sich nicht schreiben');
+            $ins = $db->prepare('INSERT INTO admin_audit_red (audit_id, entry_id, hash) VALUES (?, ?, ?)');
+            foreach ($red as $id => $h) $ins->execute([$id, $eid, $h]);
+        }
+        if ($own) { $db->commit(); $own = false; }
+    } catch (Throwable $e) {
+        if ($own) { try { $db->rollBack(); } catch (Throwable $x) { /* schon zu */ } }
+        throw $e;
+    } finally {
+        if ($locked) { try { $db->rawQuery("SELECT RELEASE_LOCK('" . $lock . "')")->closeCursor(); } catch (Throwable $x) { /* egal */ } }
+    }
+    return $n;
+}
+
+/**
+ * Kette des Audit-Logs prüfen → ['ok' => bool, 'rows' => n, 'bad' => erste auffällige id oder 0, 'red' => belegt pseudonymisierte Zeilen].
+ * Eine Zeile, deren Text nicht zur ursprünglichen Prüfsumme passt, gilt nur mit Nachweis (log_audit_pseudonym) – und nur, wenn alle Nachweise dieses Vorgangs
+ * zusammen die Gesamt-Prüfsumme ergeben, die im verketteten Eintrag steht.
+ */
 function log_audit_verify(): array {
-    $prev = ''; $n = 0;
+    $prev = ''; $n = 0; $bad = 0; $used = 0; $last = []; $sets = []; $entry = [];
+    try {
+        foreach (site_db()->query('SELECT audit_id, entry_id, hash FROM admin_audit_red ORDER BY id') as $x) {
+            $last[(int)$x['audit_id']] = (string)$x['hash']; $sets[(int)$x['entry_id']][(int)$x['audit_id']] = (string)$x['hash'];
+        }
+    } catch (Throwable $e) { /* noch nie pseudonymisiert */ }
     foreach (site_db()->query('SELECT * FROM admin_audit ORDER BY id') as $row) {
-        $n++;
-        $r = ['ts' => (int)$row['ts'], 'area' => (string)$row['area'], 'action' => (string)$row['action'], 'actor_id' => $row['actor_id'] === null ? null : (int)$row['actor_id'],
-              'actor' => (string)$row['actor'], 'target' => (string)$row['target'], 'result' => (string)$row['result'], 'level' => (string)$row['level'], 'detail' => (string)$row['detail'], 'nsfw' => (int)$row['nsfw']];
-        if ((string)$row['prev_hash'] !== $prev || !hash_equals(log_audit_hash($prev, $r), (string)$row['row_hash'])) return ['ok' => false, 'rows' => $n, 'bad' => (int)$row['id']];
+        $n++; $id = (int)$row['id'];
+        $h = log_audit_hash((string)$row['prev_hash'], log_audit_fields($row));
+        $own = hash_equals($h, (string)$row['row_hash']);
+        if (!$own && isset($last[$id]) && hash_equals($last[$id], $h)) $used++;
+        elseif (!$own) $bad = $id;
+        if ((string)$row['prev_hash'] !== $prev) $bad = $id;
+        if ($bad) return ['ok' => false, 'rows' => $n, 'bad' => $bad, 'red' => $used];
+        if (isset($sets[$id]) && $own && (string)$row['action'] === LOG_RED_ACTION) $entry[$id] = (string)$row['detail'];
         $prev = (string)$row['row_hash'];
     }
-    return ['ok' => true, 'rows' => $n, 'bad' => 0];
+    foreach ($sets as $eid => $rows)
+        if (!isset($entry[$eid]) || max(array_keys($rows)) >= $eid || !str_contains($entry[$eid], log_audit_red_sum($rows))) return ['ok' => false, 'rows' => $n, 'bad' => (int)min(array_keys($rows)), 'red' => $used];
+    return ['ok' => true, 'rows' => $n, 'bad' => 0, 'red' => $used];
 }
 
 /** Verwaltungs-Aktion? (POST mit „action“ in admin.php, nicht der eigene Bereich „Mein Konto“) */

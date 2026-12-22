@@ -41,6 +41,10 @@
     // =====================================================================
     const cs = { sub: 'feed', rating: 'sfw', q: '', tag: '', items: [], end: false, author: '', box: null };
     function postHtml(p, reply) {
+        // Platzhalter eines gelöschten Kontos: nichts anklickbar außer den Antworten anderer
+        if (p.status === 'deleted' && !p.author) return '<article class="nw-post" data-id="' + p.id + '" data-author=""><div class="nw-ava">–</div><div>'
+            + '<div class="nw-head"><b>' + esc(p.name || 'Gelöschtes Konto') + '</b><time>' + when(p.created) + '</time></div><div class="nw-text nw-muted">🗑 Beitrag gelöscht</div>'
+            + (reply ? '' : '<div class="nw-acts"><button type="button" data-thread>💬 ' + (p.replies || 0) + '</button></div>') + '<div class="nw-thread" hidden></div></div></article>';
         const name = p.name || p.author.slice(0, 12);
         const reacts = (me.reactions || []).map(e => { const n = (p.reactions || {})[e] || 0, on = (p.mine || []).includes(e); return n || on ? '<button type="button" data-react="' + e + '" class="' + (on ? 'on' : '') + '">' + e + ' ' + n + '</button>' : ''; }).join('');
         return '<article class="nw-post' + (p.rating === 'nsfw' ? ' nsfw' : '') + (p.status === 'pending' ? ' pending' : '') + '" data-id="' + p.id + '" data-author="' + esc(p.author) + '">'
@@ -105,8 +109,8 @@
         if (!box.hidden) { box.hidden = true; return; }
         box.hidden = false; box.innerHTML = '<div class="vx-loading">Lade …</div>';
         const load = () => api('nw_thread', { id: art.dataset.id }).then(d => {
-            box.innerHTML = '<div class="nw-replies">' + d.replies.map(r => postHtml(r, true)).join('') + '</div>' + composer(d.post.rating, d.post.id);
-            bindComposer($('.nw-compose', box), load);
+            box.innerHTML = '<div class="nw-replies">' + d.replies.map(r => postHtml(r, true)).join('') + '</div>' + (d.post.status === 'deleted' ? '' : composer(d.post.rating, d.post.id));
+            if ($('.nw-compose', box)) bindComposer($('.nw-compose', box), load);
             const c = $('[data-thread]', art); if (c) c.textContent = '💬 ' + d.replies.length;
         }).catch(x => { box.innerHTML = '<div class="vx-error">' + esc(x.message) + '</div>'; });
         load();

@@ -700,23 +700,11 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($uid === (int)$me['id']) throw new InvalidArgumentException('Du kannst dich nicht selbst löschen.');
                 $assert_can_touch($u);
                 if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
-                require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower
-                av_delete_user($uid);   // 9.6: Profilbild samt Dateien
-                if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostDrop: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
-                idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg
-                pp_delete_user($uid); acc18_delete_user($uid);   // 🔞 18++, Team-Tickets, Verified 18+ am Konto
-                try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
-                try { require_once __DIR__ . '/inc/modules/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie */ }
-                try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
-                try { require_once __DIR__ . '/inc/modules/ghostid.php'; gid_forget_user($uid); } catch (Throwable $e) { /* Datenschutz: Zuordnung kürzen, Sperren bleiben */ }
-                try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); msl_forget((int)$uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen; VRChat-Verbindung weg wie bei me_delete (Zuordnung sichert gid_forget_user vorher)
-                try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
-                try { require_once __DIR__ . '/inc/modules/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
-                try { require_once __DIR__ . '/inc/modules/ghost18.php'; g18_delete_user($uid); } catch (Throwable $e) { /* 🔞 Ghost18: Tresor (Chiffretext), Einwilligungen, Opt-in weg */ }
-                try { require_once __DIR__ . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'deleted'); } catch (Throwable $e) { /* GhostSocials: der Abgleich holt es nach */ }
-                $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
-                audit('Benutzer gelöscht', $u['username'], 'security');
-                $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.';
+                require_once __DIR__ . '/inc/modules/konto_loeschen.php';
+                if ($why = kl_verboten($uid)) throw new InvalidArgumentException($why);
+                $open = konto_loeschen($u);
+                audit('Benutzer gelöscht', kl_pseudonym($uid), 'security');
+                $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.' . ($open ? ' Ein Teil der Daten ließ sich noch nicht entfernen – wird automatisch nachgeholt (Ereignis-Log).' : '');
                 break;
 
             case 'user_pw_link':   // 🔑 Neues Passwort senden: Einmal-Link an die eigenen Kanäle des Kontos (inc/modules/pwlink.php) – der Admin sieht weder Token noch Passwort
@@ -739,7 +727,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))));
                 $op = (string)($_POST['op'] ?? '');
                 if (!$ids) throw new InvalidArgumentException('Bitte zuerst Benutzer auswählen.');
-                $done = 0;
+                $done = 0; $remove = []; $open = 0;
                 $db->beginTransaction();
                 foreach ($ids as $uid) {
                     $u = user_load($uid);
@@ -770,29 +758,19 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         case 'delete':
                             if ($self) continue 2;
                             if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
-                            av_delete_user($uid);   // 9.6: Profilbild samt Dateien
-                            if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostDrop: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
-                            idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht
-                            pp_delete_user($uid); acc18_delete_user($uid);   // 🔞 18++, Team-Tickets, Verified 18+ am Konto
-                            try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames */ }
-                            try { require_once __DIR__ . '/inc/modules/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie */ }
-                            try { require_once __DIR__ . '/inc/modules/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Anträge */ }
-                            try { require_once __DIR__ . '/inc/modules/ghostid.php'; gid_forget_user($uid); } catch (Throwable $e) { /* Datenschutz: Zuordnung kürzen, Sperren bleiben */ }
-                            try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); msl_forget((int)$uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostID verbundene Nexus-Geräte widerrufen; VRChat-Verbindung weg wie bei me_delete (Zuordnung sichert gid_forget_user vorher)
-                            try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
-                            try { require_once __DIR__ . '/inc/modules/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
-                            try { require_once __DIR__ . '/inc/modules/ghost18.php'; g18_delete_user($uid); } catch (Throwable $e) { /* 🔞 Ghost18: Tresor (Chiffretext), Einwilligungen, Opt-in weg */ }
-                            try { require_once __DIR__ . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'deleted'); } catch (Throwable $e) { /* GhostSocials: der Abgleich holt es nach */ }
-                            $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
+                            require_once __DIR__ . '/inc/modules/konto_loeschen.php';
+                            if ($why = kl_verboten($uid)) throw new InvalidArgumentException($why);
+                            $remove[] = $u;   // erst nach dem Prüfen ALLER Konten und außerhalb der Transaktion löschen
                             break;
                         default: throw new InvalidArgumentException('Unbekannte Aktion.');
                     }
                     $done++;
                 }
                 $db->commit();
+                foreach ($remove as $u) if (konto_loeschen($u)) $open++;
                 $labels = ['activate' => 'aktiviert', 'deactivate' => 'deaktiviert', 'logout' => 'abgemeldet', 'must_change' => 'müssen Passwort ändern', 'role' => 'Rolle hinzugefügt', 'expire' => 'Ablaufdatum gesetzt', 'delete' => 'gelöscht'];
                 audit('Sammelaktion Benutzer', $done . ' × ' . ($labels[$op] ?? $op), 'security');
-                $msg = $done . ' Benutzer: ' . ($labels[$op] ?? $op) . '.';
+                $msg = $done . ' Benutzer: ' . ($labels[$op] ?? $op) . '.' . ($open ? ' Bei ' . $open . ' ließ sich ein Teil der Daten noch nicht entfernen – wird automatisch nachgeholt (Ereignis-Log).' : '');
                 break;
 
             case 'user_2fa_reset':

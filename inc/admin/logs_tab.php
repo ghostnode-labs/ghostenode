@@ -33,7 +33,7 @@ function admin_logs_view(string $tab): void {
     echo '<div class="grid"><div class="panel sz-xl"><div class="panel-title"><span>// ' . ($stream === 'audit' ? 'Audit-Log – Verwaltung (nur anhängen)' : 'Ereignis-Log – Betrieb, Dienste, Sicherheit') . ' · ' . (int)$r['total'] . ' Einträge</span></div>';
     if ($stream === 'audit') {
         $v = log_audit_verify();
-        echo '<p class="small" role="status">' . ($v['ok'] ? '✔ Prüfsummen-Kette vollständig (' . (int)$v['rows'] . ' Einträge) – nichts wurde nachträglich geändert oder gelöscht.' : '⚠ Prüfsummen-Kette unterbrochen bei Eintrag #' . (int)$v['bad'] . ' – das Audit-Log wurde außerhalb der Webseite verändert.') . '</p>';
+        echo '<p class="small" role="status">' . ($v['ok'] ? '✔ Prüfsummen-Kette vollständig (' . (int)$v['rows'] . ' Einträge) – nichts wurde nachträglich geändert oder gelöscht' . ($v['red'] ? ', außer ' . (int)$v['red'] . ' Einträgen, in denen Namen gelöschter Konten belegt durch ein Pseudonym ersetzt sind' : '') . '.' : '⚠ Prüfsummen-Kette unterbrochen bei Eintrag #' . (int)$v['bad'] . ' – das Audit-Log wurde außerhalb der Webseite verändert.') . '</p>';
     }
     echo '<form method="GET" action="admin.php" class="lg-f"><input type="hidden" name="tab" value="' . $h($tab) . '">'
         . '<label>Suche<input type="search" name="q" value="' . $h($f['q'] ?? '') . '"></label><label>Bereich<select name="area"><option value="">alle</option>';

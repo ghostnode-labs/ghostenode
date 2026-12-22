@@ -238,7 +238,7 @@ $_SESSION = $saveS; $_SERVER['REMOTE_ADDR'] = '127.0.0.1'; unset($GLOBALS['__vpn
 // ---------- Konto gelöscht → Zustimmung weg ----------
 $db->prepare('INSERT INTO chat18_optin (user_id, created) VALUES (?, ?)')->execute([$NV, time()]);
 ch18_delete_user($NV);
-t(ch18_optin_time($NV) === 0 && substr_count((string)file_get_contents($root . '/admin.php'), 'ch18_delete_user($uid)') === 2 && str_contains((string)file_get_contents($root . '/inc/modules/me.php'), 'ch18_delete_user($uid)'),
+t(ch18_optin_time($NV) === 0 && substr_count((string)file_get_contents($root . '/admin.php'), 'konto_loeschen($u)') === 2 && str_contains((string)file_get_contents($root . '/inc/modules/me.php'), 'konto_loeschen($u)') && str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), "'ch18_delete_user'"),
     'Konto gelöscht (Zentrale, Mehrfachauswahl, selbst) → Zustimmung entfernt');
 
 // ---------- Dateien ----------

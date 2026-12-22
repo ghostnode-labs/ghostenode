@@ -493,9 +493,11 @@ function nc_media_get(array $who, string $id): array {
 }
 
 // ---------- Beiträge ----------
+/** Platzhalter eines gelöschten Kontos (konto_loeschen.php): leerer Beitrag ohne Autor, unter dem Antworten anderer erreichbar bleiben */
+function nc_placeholder(array $p): bool { return $p['status'] === 'deleted' && (string)$p['author'] === ''; }
 function nc_row(array $p, array $who, array $names): array {
-    $media = json_decode($p['media'] ?: '[]', true) ?: [];
-    return ['id' => (int)$p['id'], 'author' => $p['author'], 'name' => $names[$p['author']] ?? '', 'rating' => $p['rating'], 'text' => $p['status'] === 'deleted' ? '' : $p['text'],
+    $media = json_decode($p['media'] ?: '[]', true) ?: []; $weg = nc_placeholder($p);
+    return ['id' => (int)$p['id'], 'author' => $p['author'], 'name' => $weg ? 'Gelöschtes Konto' : ($names[$p['author']] ?? ''), 'rating' => $p['rating'], 'text' => $weg ? 'Beitrag gelöscht' : ($p['status'] === 'deleted' ? '' : $p['text']),
         'media' => $p['status'] === 'deleted' ? [] : $media, 'parent' => (int)$p['parent'], 'created' => (int)$p['created'], 'edited' => (int)$p['edited'], 'status' => $p['status'],
         'replies' => (int)($p['replies'] ?? 0), 'reactions' => $p['_reactions'] ?? [], 'mine' => $p['_mine'] ?? [], 'own' => $p['author'] === $who['vrc_id'], 'saved' => !empty($p['_saved']), 'tags' => $p['status'] === 'deleted' ? [] : nc_tags($p['text'])];
 }
@@ -526,7 +528,8 @@ function nc_decorate(array $rows, array $who): array {
 function nc_feed(array $who, string $rating, int $before = 0, string $author = '', array $opt = []): array {
     [$rsql, $rargs] = rm_feed_scope($who, $opt + ['author' => $author], $rating);   // 9.5 Chaträume: Raum (nur SFW) oder alter Feed
     if ($rating === 'nsfw') nc_need_nsfw($who); else $rating = 'sfw';
-    $sql = "SELECT p.* FROM comm_posts p WHERE p.rating = ? AND p.parent = 0 AND (p.status = 'visible' OR (p.status = 'pending' AND p.author = ?))" . $rsql;
+    $sql = "SELECT p.* FROM comm_posts p WHERE p.rating = ? AND p.parent = 0 AND (p.status = 'visible' OR (p.status = 'pending' AND p.author = ?)"
+        . " OR (p.status = 'deleted' AND p.author = '' AND EXISTS (SELECT 1 FROM comm_posts k WHERE k.parent = p.id AND k.status = 'visible'" . (empty($who['_nsfw']) ? " AND k.rating = 'sfw'" : '') . ")))" . $rsql;   // letzteres: Platzhalter
     $args = array_merge([$rating, $who['vrc_id']], $rargs);
     if ($before > 0) { $sql .= ' AND p.id < ?'; $args[] = $before; }
     if ($author !== '' && nx_cid_ok(nx_cid_norm($author))) { $sql .= ' AND p.author = ?'; $args[] = nx_cid_norm($author); }
@@ -550,17 +553,18 @@ function nc_tags(string $text): array {
     return array_values(array_unique(array_map('mb_strtolower', $m[1])));
 }
 function nc_post_row(int $id): ?array { $st = nc_db()->prepare('SELECT * FROM comm_posts WHERE id = ?'); $st->execute([$id]); return $st->fetch(PDO::FETCH_ASSOC) ?: null; }
-function nc_visible(array $who, array $p): void {
+function nc_visible(array $who, array $p, bool $placeholder = false): void {   // $placeholder: nur zum Lesen des Verlaufs unter einem gelöschten Beitrag
     if ($p['rating'] === 'nsfw') nc_need_nsfw($who);
     $room = rm_of_post($p);   // 9.5: Raum lesen dürfen (Community-Räume nur Mitglieder, ausgeschlossen = kein Zugriff)
     if (!$room) throw new NcError('Beitrag nicht verfügbar.');
     $acc = rm_need($who, $room, 'read');
+    if ($placeholder && nc_placeholder($p)) return;
     if ($p['status'] !== 'visible' && $p['author'] !== $who['vrc_id'] && (!$acc['mod'] || (nc_post_is18($p) && !nc_mod18($who)))) throw new NcError('Beitrag nicht verfügbar.');
 }
 function nc_thread(array $who, int $id): array {
     $p = nc_post_row($id);
     if (!$p) throw new NcError('Beitrag nicht gefunden.');
-    nc_visible($who, $p);
+    nc_visible($who, $p, true);
     $st = nc_db()->prepare("SELECT * FROM comm_posts WHERE parent = ? AND (status = 'visible' OR author = ?)" . (empty($who['_nsfw']) ? " AND rating = 'sfw'" : '') . ' ORDER BY id LIMIT 200');   // 🔞 Antworten (einzeln umgestuft oder Beitrag zurück zu SFW) nur mit 18+-Freigabe
     $st->execute([$id, $who['vrc_id']]);
     return ['post' => nc_decorate([$p], $who)[0], 'replies' => nc_decorate($st->fetchAll(PDO::FETCH_ASSOC), $who)];

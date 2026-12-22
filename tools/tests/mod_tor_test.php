@@ -205,6 +205,9 @@ t(count(nc_thread(['_nsfw' => true] + $X, $tp)['replies']) === 2, '… mit 18+-F
 $tq = $post('sfw'); $mq = $media('sfw', 'ok'); $rq1 = $reply($tq, 'sfw', [$mq]);
 t(msg(fn() => admin_nexus_post('nx_comm', ['do' => 'nsfw', 'id' => $tq])) === '' && $col('SELECT rating FROM comm_media WHERE id = ?', [$mq]) === 'nsfw' && $col('SELECT rating FROM comm_posts WHERE id = ?', [$rq1]) === 'nsfw', 'ganzer Beitrag umgestuft: auch die Bilder der Antworten sind 18+');
 $as('mod18'); t(msg(fn() => admin_nexus_post('nx_cadm', ['do' => 'sfw', 'id' => $tq])) === '' && nc_thread($X, $tq)['replies'] === [], 'Beitrag zurück zu SFW: 18+-Antworten bleiben für alle ohne Freigabe verborgen');
+$ph = $post('sfw'); $phr = $reply($ph, 'nsfw'); $v->prepare("UPDATE comm_posts SET status = 'deleted', author = '', text = '' WHERE id = ?")->execute([$ph]);   // Platzhalter eines gelöschten Kontos
+$inFeed = fn(array $w) => in_array($ph, array_map('intval', array_column(nc_feed($w, 'sfw')['posts'] ?? nc_feed($w, 'sfw'), 'id')), true);
+t(!$inFeed($X) && nc_thread($X, $ph)['replies'] === [] && $inFeed(['_nsfw' => true] + $X), 'Platzhalter mit nur 18+-Antworten erscheint ohne 18+-Freigabe weder im Feed noch mit Antworten');
 $mx = $post('sfw', 'visible', [$media('nsfw', 'ok')]); $mxr = $report($mx, 'GEMISCHT' . $tag);
 $as('mod18'); t(msg(fn() => admin_nexus_post('nx_comm', ['do' => 'delete', 'id' => $mx])) === '' && $st($mx) === 'deleted' && $rst($mxr) === 'done', '18+-Moderator: löschen schließt die offene Meldung');
 $mx2 = $post('sfw', 'visible', [$media('nsfw', 'ok')]); $report($mx2, 'GEMISCHT' . $tag); $v->prepare('UPDATE comm_posts SET author = ? WHERE id = ?')->execute([$X['vrc_id'], $mx2]); nc_delete($X, $mx2);

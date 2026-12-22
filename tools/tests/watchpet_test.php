@@ -305,7 +305,7 @@ $tokE = $pair($E, '198.51.100.42');
 me_delete(user_load($E), 'wpe' . $tag, 'Test-Passwort-123!');
 t((int)$q1('SELECT COUNT(*) FROM watch_devices WHERE user_id = ?', [$E]) === 0 && (int)$q1('SELECT COUNT(*) FROM pets WHERE user_id = ?', [$E]) === 0 && (int)$q1('SELECT COUNT(*) FROM pet_backup WHERE user_id = ?', [$E]) === 0, 'Konto löschen (me_delete): Uhren, Haustier-Stand und Sicherungen weg');
 $asrc = (string)file_get_contents($root . '/admin.php');
-t(substr_count($asrc, 'wp_revoke_user($uid)') === 2 && substr_count($asrc, 'wp_delete_user($uid)') === 2 && substr_count($asrc, 'vrc_nexus_revoke_gn($uid)') === 4, 'admin.php: Deaktivieren (2×) widerruft Uhren, Löschen (2×) löscht Uhren + Haustier');
+t(substr_count($asrc, 'wp_revoke_user($uid)') === 2 && substr_count($asrc, 'konto_loeschen($u)') === 2 && str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), "'wp_delete_user'") && substr_count($asrc, 'vrc_nexus_revoke_gn($uid)') === 2, 'admin.php: Deaktivieren (2×) widerruft Uhren, Löschen (2×) löscht Uhren + Haustier');
 t(str_contains((string)file_get_contents($root . '/inc/modules/bans.php'), 'wp_revoke_user($uid)'), 'bans.php: Bann widerruft Uhren');
 t(str_contains((string)file_get_contents($root . '/inc/modules/webapi.php'), 'wp_revoke_user($id)'), 'webapi.php: Sperren über die App widerruft Uhren');
 t(str_contains($asrc, "wp_revoke((int)\$me['id'], max(1, (int)(\$_POST['id'] ?? 0)))"), 'Trennen in Mein Konto: nie „alle“ über id 0');

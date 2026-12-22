@@ -388,7 +388,7 @@ upl_delete_user($bid);
 t((int)$db->query("SELECT COUNT(*) FROM upload_files WHERE status = 'active' AND (user_id = $bid OR id LIKE 'B0%')")->fetchColumn() === 0, 'Kontolöschung löscht alle (auch > 1000)');
 t((int)$db->query("SELECT COUNT(*) FROM upload_reports WHERE user_id = $bid OR contact = 'mail@example.org'")->fetchColumn() === 0, 'Kontolöschung: eigene Meldungen ohne Konto und Kontakt');
 $adm = (string)file_get_contents($root . '/admin.php');
-t(substr_count($adm, "upl_delete_user(\$uid)") === 2, 'admin.php: Löschen und Sammel-Löschen entfernen auch die Uploads');
+t(substr_count($adm, 'konto_loeschen($u)') === 2 && str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), "'upl_delete_user'"), 'admin.php: Löschen und Sammel-Löschen entfernen auch die Uploads');
 // G10: Lösch-Schlüssel nur im Fragment
 t(str_contains((string)file_get_contents($root . '/assets/js/upload.js'), 'location.hash') && !str_contains((string)file_get_contents($root . '/upload.php'), "\$_GET['t']"), 'Lösch-Schlüssel im Fragment (#t=…), nie aus der Adresse gelesen');
 

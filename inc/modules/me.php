@@ -573,36 +573,11 @@ function me_delete(array $u, string $confirm, string $password): void {
     if (mb_strtolower(trim($confirm)) !== mb_strtolower((string)$u['username'])) throw new RuntimeException('Zur Bestätigung deinen Benutzernamen eintippen.');
     if ((string)($u['password_hash'] ?? '') !== '' && !password_verify($password, (string)$u['password_hash'])) throw new RuntimeException('Passwort falsch.');
     $uid = (int)$u['id'];
-    audit('Konto gelöscht', 'auf eigenen Wunsch', 'warn', $u);
-    me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower, Schlüssel nach der Zustellung weg
-    try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/albums.php'; al_delete_vrc($vid); } } catch (Throwable $e) { /* 9.9: 📸 eigene Alben + eigene Bilder (vor dem Trennen der VRChat-Verbindung) */ }
-    try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/chatwait.php'; cw_delete_vrc($vid); } } catch (Throwable $e) { /* 9.9: Warte-Einträge + eigene Blockliste */ }
-    try { require_once __DIR__ . '/dcsync.php'; dcs_delete_user($uid); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand, Aufträge, Vermerke */ }
-    try { require_once __DIR__ . '/ghostid.php'; gid_forget_user($uid); } catch (Throwable $e) { /* Datenschutz: Zuordnung/Sicherung kürzen (Sperren bleiben wirksam) – vor dem Trennen der VRChat-Verbindung */ }
-    try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); msl_forget((int)$uid); vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat */ }
-    try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
-    try { require_once APP_ROOT . '/inc/modules/pageblocks.php'; pb_user_deleted($uid); } catch (Throwable $e) { /* 9.9: Seiten-Baukasten */ }
-    try { require_once __DIR__ . '/collab.php'; cb_delete_user($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
-    try { require_once __DIR__ . '/avatarbasen.php'; ab_delete_user($uid); } catch (Throwable $e) { /* 🧩 Avatar-Basen & Favoriten */ }
-    try { require_once __DIR__ . '/newsletter.php'; news_delete_user($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
-    try { require_once __DIR__ . '/kofirole.php'; kr_delete_user($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }
-    try { require_once __DIR__ . '/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Gameserver-/Speicher-Anträge */ }
-    try { require_once __DIR__ . '/roadmapvote.php'; rv_db()->prepare('DELETE FROM roadmap_votes WHERE user_id = ?')->execute([$uid]); rv_db()->prepare('DELETE FROM roadmap_vote_log WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* 9.4: Roadmap-Stimmen */ }
-    try { require_once __DIR__ . '/feedback.php'; fb_delete_user($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center (Meldungen, Stimmen, Screenshots) */ }
-    try { require_once __DIR__ . '/spaces.php'; cs_delete_user($uid); am_delete_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume (eigene Räume übertragen/löschen), Auto-Moderation */ }
-    try { require_once __DIR__ . '/avatar.php'; av_delete_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild samt Dateien */ }
-    try { require_once __DIR__ . '/upload.php'; upl_delete_user($uid); } catch (Throwable $e) { /* 📤 GhostDrop: alle Dateien weg (410) */ }
-    try { require_once __DIR__ . '/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames: Merkliste, Stimmen, Meldungen weg; Beiträge anonym/weg */ }
-    try { require_once __DIR__ . '/ghostmovie_lib.php'; mv_delete_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Löschung ' . get_class($e)); /* 🎬 GhostMovie: Merkliste, Fortschritt, Einstellungen, Feed-Adressen weg */ }
-    try { require_once __DIR__ . '/idcheck.php'; idc_delete_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg */ }
-    try { require_once __DIR__ . '/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* ⌚ Uhren, Fluffogotchi-Stand und Sicherungen */ }
-    try { require_once __DIR__ . '/chat18.php'; ch18_delete_user($uid); } catch (Throwable $e) { /* 🔞 GhostStrip Chat: Zustimmung weg */ }
-    try { require_once __DIR__ . '/ghost18.php'; g18_delete_user($uid); } catch (Throwable $e) { /* 🔞 Ghost18: Tresor (Chiffretext), Einwilligungen, Opt-in weg */ }
-    try { site_db()->prepare('DELETE FROM tg_links WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* Anmeldung mit Telegram: Verknüpfung weg */ }
-    try { require_once __DIR__ . '/sozapi.php'; sozapi_user_changed($uid, 'deleted'); } catch (Throwable $e) { /* GhostSocials: der Abgleich holt es nach */ }
-    $db = site_db();
-    foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
-        try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }
+    require_once __DIR__ . '/konto_loeschen.php';
+    if (!empty($u['preview'])) throw new RuntimeException('Nicht während „Ansicht als Rolle“.');
+    if ($why = kl_verboten($uid)) throw new RuntimeException($why);
+    audit('Konto gelöscht', 'auf eigenen Wunsch', 'warn', $u);   // wird beim Löschen mit pseudonymisiert
+    konto_loeschen($u);   // alle Daten; Fehlgeschlagenes holt die Aufgabe „cleanup“ nach
 }
 
 /** 9.5: VRChat-ID des Kontos (Chaträume laufen über das Nexus-Konto mit dieser ID) – '' ohne Verbindung */
