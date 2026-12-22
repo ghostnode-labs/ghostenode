@@ -501,20 +501,21 @@ function vrc_migrate(PDO $db): void {
     if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 29) {
         // GhostCommunity E5: verschlüsselter Chat im Browser (inc/modules/gcchat.php). Nur Zusätze, idempotent; bestehende App-Geräte: kind ''.
         // chat_devices: kind 'web' = Browser · inst = Prüfsumme der Instanz-Kennung · seq = höchster Sendezähler · shared = geteiltes Gerät (24 h)
-        //   · cert_* = Geräte-Zertifikat. chat_dev_gone = entfernte Geräte (melden sich nie selbst neu an). gcc_backup / gcc_pair: nur versiegelt.
+        //   · cert_* = Geräte-Zertifikat · sent = Prüfsumme + Zahl der letzten Sendung (Wiederholung nach verlorener Antwort) · opk_top = höchste je
+        //   gespeicherte Einmal-Schlüssel-Nummer (Browser) · gone = App versteht „entfernt“ (410). chat_dev_gone = entfernte Geräte (melden sich nie selbst neu an). gcc_backup / gcc_pair: nur versiegelt.
         $have = db_columns($db, 'chat_devices');
         foreach (['kind' => "TEXT NOT NULL DEFAULT ''", 'inst' => "TEXT NOT NULL DEFAULT ''", 'seq' => 'INTEGER NOT NULL DEFAULT 0', 'shared' => 'INTEGER NOT NULL DEFAULT 0',
-                  'cert_by' => "TEXT NOT NULL DEFAULT ''", 'cert_sig' => "TEXT NOT NULL DEFAULT ''", 'cert_at' => 'INTEGER NOT NULL DEFAULT 0'] as $col => $def) {
+                  'cert_by' => "TEXT NOT NULL DEFAULT ''", 'cert_sig' => "TEXT NOT NULL DEFAULT ''", 'cert_at' => 'INTEGER NOT NULL DEFAULT 0',
+                  'sent' => "TEXT NOT NULL DEFAULT ''", 'opk_top' => 'INTEGER NOT NULL DEFAULT 0', 'gone' => 'INTEGER NOT NULL DEFAULT 0'] as $col => $def) {
             if (in_array($col, $have, true)) continue;
             try { $db->exec("ALTER TABLE chat_devices ADD COLUMN $col $def"); }
             catch (Throwable $e) { if (!in_array($col, db_columns($db, 'chat_devices'), true)) throw $e; }   // zwei Aufrufe gleichzeitig: der andere war schneller
         }
         $db->exec("
         CREATE TABLE IF NOT EXISTS chat_dev_gone (device_id TEXT NOT NULL, vrc_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (device_id, vrc_id));
-        CREATE TABLE IF NOT EXISTS gcc_backup (device_id TEXT PRIMARY KEY, vrc_id TEXT NOT NULL, user_id INTEGER NOT NULL, ver INTEGER NOT NULL, data TEXT NOT NULL,
-                                created INTEGER NOT NULL, updated INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS gcc_backup (user_id INTEGER NOT NULL, device_id TEXT NOT NULL, vrc_id TEXT NOT NULL, ver INTEGER NOT NULL, data TEXT NOT NULL,
+                                created INTEGER NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, device_id));
         CREATE INDEX IF NOT EXISTS idx_gcc_backup_vrc ON gcc_backup(vrc_id);
-        CREATE INDEX IF NOT EXISTS idx_gcc_backup_user ON gcc_backup(user_id);
         CREATE TABLE IF NOT EXISTS gcc_pair (pid TEXT PRIMARY KEY, vrc_id TEXT NOT NULL, app_device TEXT NOT NULL, state INTEGER NOT NULL DEFAULT 0,
                                 m1 TEXT NOT NULL DEFAULT '', m2 TEXT NOT NULL DEFAULT '', m3 TEXT NOT NULL DEFAULT '', m4 TEXT NOT NULL DEFAULT '', m5 TEXT NOT NULL DEFAULT '',
                                 created INTEGER NOT NULL, expires INTEGER NOT NULL);

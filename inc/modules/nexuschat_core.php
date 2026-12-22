@@ -4,7 +4,16 @@
  * Nexus-Privat-Chat: der gemeinsame Kern des Briefkastens. Zwei Hüllen rufen ch_action():
  *   nexuschat.php  – die App (Konto-Token, nx_auth); Anfragen und Antworten sind unverändert.
  *   gchatapi.php   – der Browser (GhostCommunity, Sitzung; Regeln in inc/modules/gcchat.php).
- * $acc = Konto-Zeile; im Browser zusätzlich '_web' => ['uid' => Konto-Nummer, 'preview' => bool].
+ * $acc = Konto-Zeile; im Browser zusätzlich '_web' => ['uid' => Konto-Nummer, 'preview' => bool, 'linked' => bool, 'fresh' => bool].
+ *
+ * Regeln für Clients, die einen Sendezähler führen (Browser immer; App freiwillig):
+ *   send     immer nur EINE Anfrage gleichzeitig, seq steigt. Keine Antwort/5xx/429 → dieselbe Anfrage (gleiche seq, gleicher Chiffretext)
+ *            wiederholen, bis eine Antwort da ist: wurde sie schon angenommen, kommt {ok, again: true} und nichts wird doppelt zugestellt.
+ *            409 „rueckgespult“ = eine ANDERE Nachricht trug diese Nummer schon (kopierter oder alter Stand): Sitzungen verwerfen, NEUE Instanz-
+ *            Kennung, publish mit reset, dann neu verschlüsseln.
+ *   publish  reset nur mit neuer Instanz-Kennung; dieselbe Anfrage darf beliebig wiederholt werden. opk.id steigt immer: Nummern, die der Server
+ *            schon einmal hatte, nimmt er nicht wieder an (sonst bekämen zwei Personen denselben Einmal-Schlüssel).
+ * Entfernte Geräte (chat_dev_gone): Browser immer; App-Geräte nur, wenn die App mit publish gone = 1 meldet, dass sie 410 „removed“ versteht.
  * Der Server sieht nie Klartext, private Schlüssel oder Passwörter.
  */
 require_once __DIR__ . '/nexusacct.php';
@@ -24,7 +33,7 @@ const CH_OPK_MAX = 200;           // gespeicherte Einmal-Schlüssel je Gerät (d
 const CH_APP_DEVICES = 10;
 const CH_WEB_DEVICES = 4;
 const CH_WEB_NEW_PER_DAY = 5;
-const CH_WEB_BUNDLES_PER_HOUR = 60;   // je Zielperson
+const CH_BUNDLES_PER_HOUR = 60;   // Einmal-Schlüssel je Zielperson (nie für eigene Geräte): Browser danach 429, App danach Pakete ohne Einmal-Schlüssel
 const CH_REMOVE_PER_HOUR = 20;
 const CH_GONE_KEEP = 400 * 86400;
 const CH_WEB_IDLE = 60 * 86400;
@@ -116,8 +125,8 @@ function ch_dev(array $acc, string $dev, array $in = []): array {
     $d = $st->fetch(PDO::FETCH_ASSOC);
     $st->closeCursor();
     if (!$d || (!$web && (string)$d['kind'] !== '')) {
-        if (!$d && ch_gone(ch_db(), (string)$acc['vrc_id'], $dev)) throw new CcError($web ? 410 : 400, 'Dieses Gerät wurde entfernt.', 'removed');
-        throw new NxError('Gerät nicht registriert.');
+        if (!$d && ch_gone(ch_db(), (string)$acc['vrc_id'], $dev)) throw new CcError(410, 'Dieses Gerät wurde entfernt.', 'removed');
+        throw $web ? new CcError(404, 'Gerät nicht registriert.', 'unreg') : new NxError('Gerät nicht registriert.');   // unreg: einfach neu anmelden (publish)
     }
     if ($web) {
         if ((string)$d['kind'] !== 'web' || (int)$d['gn_uid'] !== $web['uid']) throw new CcError(403, 'Dieses Gerät gehört nicht zu dieser Anmeldung.', 'foreign');
@@ -172,11 +181,11 @@ function ch_sig_publish(PDO $db, string $dev, string $iks, array $sig, array $pr
     foreach (array_slice((array)($sig['kybers'] ?? []), 0, max(0, min(40, 60 - $n['sig_kybers']))) as $o)
         $ik2->execute([$dev, (int)($o['id'] ?? 0), base64_encode(ch_bin((string)($o['pub'] ?? ''), 1000, 2000, 'Kyber-Pre-Key')), base64_encode(ch_bin((string)($o['sig'] ?? ''), 64, 64, 'Kyber-Signatur'))]);
 }
-/** libsignal-Paket für ein Gerät; verbraucht je einen Einmal-EC- und Einmal-Kyber-Schlüssel (sonst Last-Resort-Kyber) */
-function ch_sig_bundle(PDO $db, array $d): array {
+/** libsignal-Paket für ein Gerät; verbraucht je einen Einmal-EC- und Einmal-Kyber-Schlüssel (sonst bzw. mit $take = false: Last-Resort-Kyber) */
+function ch_sig_bundle(PDO $db, array $d, bool $take = true): array {
     $dev = $d['device_id'];
-    $opk = ch_take($db, 'chat_sig_opks', 'opk_id', 'opk_id, pub', $dev);
-    $ky = ch_take($db, 'chat_kyber_keys', 'key_id', 'key_id, pub, sig', $dev);
+    $opk = $take ? ch_take($db, 'chat_sig_opks', 'opk_id', 'opk_id, pub', $dev) : null;
+    $ky = $take ? ch_take($db, 'chat_kyber_keys', 'key_id', 'key_id, pub, sig', $dev) : null;
     $ky = $ky ? ['id' => (int)$ky['key_id'], 'pub' => $ky['pub'], 'sig' => $ky['sig']] : json_decode((string)$d['sig_kyber'], true);
     return ['reg' => (int)$d['reg_id'], 'ik' => $d['sig_ik'], 'bind' => $d['sig_bind'], 'spk' => json_decode((string)$d['sig_spk'], true), 'kyber' => $ky,
         'opk' => $opk ? ['id' => (int)$opk['opk_id'], 'pub' => $opk['pub']] : null];
@@ -209,23 +218,40 @@ function ch_action(array $acc, string $a, array $in): array {
             $inst = $web ? ch_inst($in) : '';
             $reset = !empty($in['reset']);
             $spkId = (int)($spk['id'] ?? 0);
-            $cert = isset($in['cert']) ? ch_cert($db, $vrc, $dev, $iks, $ikd, $in['cert']) : null;
-            ch_locked($vrc, function () use ($db, $acc, $in, $web, $vrc, $dev, $inst, $reset, $spkId, $ikd, $iks, $sp, $sig, $cert) {
-                if (ch_gone($db, $vrc, $dev)) throw new CcError(410, 'Dieses Gerät wurde entfernt – bitte den Chat neu einrichten.', 'removed');
-                $ex = $db->prepare('SELECT vrc_id, kind, gn_uid, inst, shared, created FROM chat_devices WHERE device_id = ?'); $ex->execute([$dev]);
+            if ($web && (!is_int($spk['id'] ?? null) || $spkId < 1)) throw new CcError(400, 'Pre-Key-Nummer ungültig.', 'spk');
+            // Einmal-Schlüssel vorher lesen; ein ungültiger bricht ab, die davor zählen (App wie bisher: das Gerät ist trotzdem angemeldet)
+            $opks = []; $opkErr = null;
+            foreach (array_slice((array)($in['opks'] ?? []), 0, 100) as $o) {
+                try { $opks[] = [(int)($o['id'] ?? 0), base64_encode(ch_key((string)($o['pub'] ?? '')))]; }
+                catch (NxError $e) { $opkErr = $e; break; }
+                if ($web && (!is_int($o['id'] ?? null) || $o['id'] < 1)) $opkErr = new CcError(400, 'Einmal-Schlüssel ungültig.', 'opks');
+            }
+            if ($web) { if ($opkErr) throw $opkErr; usort($opks, fn($x, $y) => $x[0] <=> $y[0]); }
+            ch_locked($vrc, function () use ($db, $acc, $in, $web, $vrc, $dev, $inst, $reset, $spkId, $ikd, $iks, $sp, $sig, $opks) {
+                if (ch_gone($db, $vrc, $dev)) {
+                    if ($web || !empty($in['gone'])) throw new CcError(410, 'Dieses Gerät wurde entfernt – bitte den Chat neu einrichten.', 'removed');
+                    $db->prepare('DELETE FROM chat_dev_gone WHERE device_id = ? AND vrc_id = ?')->execute([$dev, $vrc]);   // ältere App-Version auf diesem Gerät: wie bisher
+                }
+                $ex = $db->prepare('SELECT vrc_id, kind, gn_uid, inst, shared, created, cert_by, cert_sig, cert_at, opk_top FROM chat_devices WHERE device_id = ?'); $ex->execute([$dev]);
                 $row = $ex->fetch(PDO::FETCH_ASSOC); $ex->closeCursor();
                 $owner = (string)($row['vrc_id'] ?? '');
-                if ($owner !== '' && $owner !== $vrc) throw new NxError('Gerät gehört zu einem anderen Konto.');
+                if ($owner !== '' && $owner !== $vrc) throw $web ? new CcError(403, 'Gerät gehört zu einem anderen Konto.', 'foreign') : new NxError('Gerät gehört zu einem anderen Konto.');
                 if ($row && (($row['kind'] === 'web') !== (bool)$web || ($web && (int)$row['gn_uid'] !== $web['uid']))) throw new CcError(403, 'Dieses Gerät gehört nicht zu dieser Anmeldung.', 'foreign');
-                if ($row && $web && !$reset && !hash_equals((string)$row['inst'], $inst)) throw new CcError(409, 'Dieses Gerät wird inzwischen an anderer Stelle benutzt.', 'anderswo');
+                $same = $row && $web && hash_equals((string)$row['inst'], $inst);
+                if ($row && $web && !$reset && !$same) throw new CcError(409, 'Dieses Gerät wird inzwischen an anderer Stelle benutzt.', 'anderswo');
                 if ($row && !empty($row['shared']) && (int)$row['created'] < time() - CH_SHARED_TTL) {
                     ch_expire_shared($db, $vrc, $dev);
                     throw new CcError(410, 'Die Anmeldung auf diesem geteilten Gerät ist abgelaufen.', 'removed');
                 }
+                // dasselbe Zertifikat noch einmal (Wiederholung): schon geprüft – der Aussteller darf inzwischen entfernt sein
+                $cert = $in['cert'] ?? null;
+                if ($cert !== null && !($row && is_array($cert) && $row['cert_by'] !== '' && [$cert['by'] ?? null, $cert['sig'] ?? null, $cert['at'] ?? null] === [$row['cert_by'], $row['cert_sig'], (int)$row['cert_at']]))
+                    $cert = ch_cert($db, $vrc, $dev, $iks, $ikd, $cert);
+                else $cert = null;
                 $gn = $web ? $web['uid'] : cw_gn_uid($acc);   // 9.9: über welche GhostID zuletzt angemeldet
                 if (!$row) {
                     if ($web) {
-                        $c = $db->prepare("SELECT COUNT(*) FROM chat_devices WHERE vrc_id = ? AND kind = 'web'"); $c->execute([$vrc]);
+                        $c = $db->prepare("SELECT COUNT(*) FROM chat_devices WHERE vrc_id = ? AND kind = 'web' AND (shared = 0 OR created > ?)"); $c->execute([$vrc, time() - CH_SHARED_TTL]);
                         $have = (int)$c->fetchColumn(); $c->closeCursor();
                         if ($have >= CH_WEB_DEVICES) throw new CcError(400, 'Höchstens ' . CH_WEB_DEVICES . ' Browser – erst einen alten entfernen.', 'limit');
                         if (cw_day_over($db, 'gccd|' . hash('sha256', 'new|' . $web['uid']), CH_WEB_NEW_PER_DAY)) throw new CcError(429, 'Heute sind keine weiteren neuen Browser möglich.', 'rate');
@@ -234,22 +260,32 @@ function ch_action(array $acc, string $a, array $in): array {
                         $have = (int)$c->fetchColumn(); $c->closeCursor();
                         if ($have >= CH_APP_DEVICES) throw new NxError('Höchstens 10 Geräte – erst ein altes entfernen.');
                     }
-                    $db->prepare('INSERT INTO chat_devices (device_id, vrc_id, ik_dh, ik_sig, spk_id, spk_pub, spk_sig, created, last_seen, gn_uid, kind, inst, shared) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                        ->execute([$dev, $vrc, base64_encode($ikd), base64_encode($iks), $spkId, base64_encode($sp), base64_encode($sig), time(), time(), $gn, $web ? 'web' : '', $inst, $web && !empty($in['shared']) ? 1 : 0]);
-                    nw_log($vrc, 'Chat-Gerät angemeldet', $vrc, $dev . ($web ? ' (Browser)' : ''));
-                } else {
-                    $db->prepare('UPDATE chat_devices SET spk_id = ?, spk_pub = ?, spk_sig = ?, last_seen = ?, gn_uid = ? WHERE device_id = ?')->execute([$spkId, base64_encode($sp), base64_encode($sig), time(), $gn, $dev]);
-                    if ($web) $db->prepare('UPDATE chat_devices SET inst = ? WHERE device_id = ?')->execute([$inst, $dev]);
                 }
-                if ($cert) $db->prepare('UPDATE chat_devices SET cert_by = ?, cert_sig = ?, cert_at = ? WHERE device_id = ?')->execute([$cert[0], $cert[1], $cert[2], $dev]);
-                if ($reset) {
-                    foreach (['chat_opks', 'chat_sig_opks', 'chat_kyber_keys'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE device_id = ?')->execute([$dev]);
-                    $db->prepare('UPDATE chat_devices SET seq = 0 WHERE device_id = ?')->execute([$dev]);   // Sendezähler beginnt neu
-                }
+                // Ab hier nur noch schreiben (SQLite: die Schreibsperre gleich mit dem ersten Befehl) – alles oder nichts
+                $db->beginTransaction();
+                try {
+                    if (!$row) {
+                        $db->prepare('INSERT INTO chat_devices (device_id, vrc_id, ik_dh, ik_sig, spk_id, spk_pub, spk_sig, created, last_seen, gn_uid, kind, inst, shared) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                            ->execute([$dev, $vrc, base64_encode($ikd), base64_encode($iks), $spkId, base64_encode($sp), base64_encode($sig), time(), time(), $gn, $web ? 'web' : '', $inst, $web && !empty($in['shared']) ? 1 : 0]);
+                    } else $db->prepare('UPDATE chat_devices SET spk_id = ?, spk_pub = ?, spk_sig = ?, last_seen = ?, gn_uid = ? WHERE device_id = ?')->execute([$spkId, base64_encode($sp), base64_encode($sig), time(), $gn, $dev]);
+                    $db->prepare('UPDATE chat_devices SET inst = ?, gone = ? WHERE device_id = ?')->execute([$inst, !$web && !empty($in['gone']) ? 1 : 0, $dev]);
+                    if ($cert) $db->prepare('UPDATE chat_devices SET cert_by = ?, cert_sig = ?, cert_at = ? WHERE device_id = ?')->execute([$cert[0], $cert[1], $cert[2], $dev]);
+                    $top = $row ? (int)$row['opk_top'] : 0;
+                    if ($reset && !$same) {   // Browser mit derselben Instanz = Wiederholung nach verlorener Antwort: schon erledigt
+                        foreach (['chat_opks', 'chat_sig_opks', 'chat_kyber_keys'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE device_id = ?')->execute([$dev]);
+                        $db->prepare("UPDATE chat_devices SET seq = 0, sent = '' WHERE device_id = ?")->execute([$dev]);   // Sendezähler beginnt neu
+                        $top = 0;
+                    }
+                    if ($web) $opks = array_values(array_filter($opks, fn($o) => $o[0] > $top));   // schon einmal gespeicherte (vielleicht vergebene) Nummern nie wieder
+                    $opks = array_slice($opks, 0, max(0, CH_OPK_MAX - ch_opks($dev)));
+                    $ins = $db->prepare('INSERT OR IGNORE INTO chat_opks (device_id, opk_id, pub) VALUES (?, ?, ?)');
+                    foreach ($opks as $o) $ins->execute([$dev, $o[0], $o[1]]);
+                    if ($web) $db->prepare('UPDATE chat_devices SET opk_top = ? WHERE device_id = ?')->execute([$opks ? $opks[count($opks) - 1][0] : $top, $dev]);
+                    $db->commit();
+                } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+                if (!$row) nw_log($vrc, 'Chat-Gerät angemeldet', $vrc, $dev . ($web ? ' (Browser)' : ''));
             });
-            $room = max(0, CH_OPK_MAX - ch_opks($dev));
-            $ins = $db->prepare('INSERT OR IGNORE INTO chat_opks (device_id, opk_id, pub) VALUES (?, ?, ?)');
-            foreach (array_slice((array)($in['opks'] ?? []), 0, min(100, $room)) as $o) $ins->execute([$dev, (int)($o['id'] ?? 0), base64_encode(ch_key((string)($o['pub'] ?? '')))]);
+            if ($opkErr) throw $opkErr;
             if ($web) unset($in['sig']);   // libsignal gibt es nur auf dem Desktop
             // 8.3: Protokoll-Liste + signal-v1-Schlüssel (fehlen bei alten Clients und auf Android → bleibt wie es war)
             if (isset($in['protos']) || isset($in['sig'])) {
@@ -265,7 +301,7 @@ function ch_action(array $acc, string $a, array $in): array {
             }
             $st = $db->prepare('SELECT * FROM chat_devices WHERE device_id = ?'); $st->execute([$dev]);
             $row = (array)$st->fetch(PDO::FETCH_ASSOC);
-            return ['device' => $dev, 'opks' => ch_opks($dev), 'protos' => ch_protos_out($row)] + ch_sig_counts($dev) + (!empty($sigErr) ? ['sig_error' => $sigErr] : []) + ($reset ? ['reset' => true] : []);
+            return ['device' => $dev, 'opks' => ch_opks($dev), 'protos' => ch_protos_out($row)] + ch_sig_counts($dev) + (!empty($sigErr) ? ['sig_error' => $sigErr] : []) + ($reset ? ['reset' => true] : []) + ($web ? ['seq' => (int)($row['seq'] ?? 0)] : []);
         }
         case 'turn': {
             // Konfiguration NICHT im Repo: Umgebungsvariablen NEXUS_TURN_URLS / NEXUS_TURN_SECRET oder data/keys/turn.json {"urls":[…],"secret":"…"}
@@ -298,7 +334,10 @@ function ch_action(array $acc, string $a, array $in): array {
             $uid = strtolower((string)($in['uid'] ?? ''));
             if (!nx_uid_ok($uid)) throw new NxError('Ungültige VRChat-User-ID.');
             if (!nx_account($uid)) throw new CcError(400, 'Diese Person hat (noch) kein Nexus-Konto.', 'NODEV');
-            if (!empty($acc['_web']) && ch_over($db, 'bundles', $acc['vrc_id'] . '|' . $uid, CH_WEB_BUNDLES_PER_HOUR, 3600)) throw new CcError(429, 'Zu viele Anfragen für diese Person – später noch einmal.', 'rate');
+            // Fremde Einmal-Schlüssel nicht leerziehen lassen. Die App bekommt danach weiter Pakete, nur ohne Einmal-Schlüssel (wie bei leerem Vorrat) – Senden scheitert nie daran
+            $web = $acc['_web'] ?? null;
+            $over = $uid !== strtolower((string)$acc['vrc_id']) && ch_over($db, $web ? 'bundles' : 'bundles_app', $acc['vrc_id'] . '|' . $uid, CH_BUNDLES_PER_HOUR, 3600);
+            if ($over && $web) throw new CcError(429, 'Zu viele Anfragen für diese Person – später noch einmal.', 'rate');
             $skip = array_map('strval', (array)($in['skip'] ?? []));
             $wantSig = !empty($in['sig']);   // Abfragender kann signal-v1
             $res = [];
@@ -306,11 +345,11 @@ function ch_action(array $acc, string $a, array $in): array {
                 if (in_array($d['device_id'], $skip, true)) continue;
                 $useSig = $wantSig && ch_sig_ok($d);
                 $opk = false;
-                if (!$useSig) {   // nexus-v1-Einmal-Schlüssel nur verbrauchen, wenn er gebraucht wird
+                if (!$useSig && !$over) {   // nexus-v1-Einmal-Schlüssel nur verbrauchen, wenn er gebraucht wird
                     $opk = ch_take($db, 'chat_opks', 'opk_id', 'opk_id, pub', $d['device_id']);
                 }
                 $res[] = ['device' => $d['device_id'], 'ik_dh' => $d['ik_dh'], 'ik_sig' => $d['ik_sig'], 'spk' => ['id' => (int)$d['spk_id'], 'pub' => $d['spk_pub'], 'sig' => $d['spk_sig']],
-                    'opk' => $opk ? ['id' => (int)$opk['opk_id'], 'pub' => $opk['pub']] : null, 'protos' => ch_protos($d)] + ($useSig ? ['sig' => ch_sig_bundle($db, $d)] : []);
+                    'opk' => $opk ? ['id' => (int)$opk['opk_id'], 'pub' => $opk['pub']] : null, 'protos' => ch_protos($d)] + ($useSig ? ['sig' => ch_sig_bundle($db, $d, !$over)] : []);
             }
             return ['bundles' => $res];
         }
@@ -319,37 +358,50 @@ function ch_action(array $acc, string $a, array $in): array {
             $msgs = (array)($in['msgs'] ?? []);
             if (!$msgs || count($msgs) > 50) throw new NxError('1 bis 50 Nachrichten je Aufruf.');
             $n = $db->prepare('SELECT COUNT(*) FROM chat_inbox WHERE from_uid = ? AND created > ?'); $n->execute([$acc['vrc_id'], time() - 3600]);
-            if ((int)$n->fetchColumn() > 3000) throw new NxError('Zu viele Nachrichten – kurz Pause.');
+            $sentHour = (int)$n->fetchColumn(); $n->closeCursor();
+            if ($sentHour > 3000) throw empty($acc['_web']) ? new NxError('Zu viele Nachrichten – kurz Pause.') : new CcError(429, 'Zu viele Nachrichten – kurz Pause.', 'rate');
             // Sendezähler (Browser immer, sonst freiwillig): ein zurückgespielter Stand würde Schlüssel und Nonce noch einmal benutzen
-            if (isset($in['seq']) || !empty($acc['_web'])) {
-                $seq = $in['seq'] ?? null;
-                if (!is_int($seq) || $seq < 1) throw new CcError(400, 'Sendezähler fehlt.', 'seq');
-                $up = $db->prepare('UPDATE chat_devices SET seq = ? WHERE device_id = ? AND seq < ?'); $up->execute([$seq, $from['device_id'], $seq]);
-                if ($up->rowCount() !== 1) throw new CcError(409, 'Dieser Stand ist veraltet – die Sitzungen werden neu aufgebaut.', 'rueckgespult');
-            }
+            $seq = $in['seq'] ?? null; $useSeq = $seq !== null || !empty($acc['_web']);
+            if ($useSeq && (!is_int($seq) || $seq < 1)) throw new CcError(400, 'Sendezähler fehlt.', 'seq');
             $chk = $db->prepare('SELECT * FROM chat_devices WHERE device_id = ? AND vrc_id = ?');
             $ins = $db->prepare('INSERT INTO chat_inbox (to_device, to_uid, from_uid, from_device, body, created) VALUES (?, ?, ?, ?, ?, ?)');
-            $ok = 0; $blk = []; $poke = []; $ment = [];
+            $ok = 0; $blk = []; $poke = []; $ment = []; $put = []; $eph = [];
             $me = strtolower((string)$acc['vrc_id']);
-            $ephOver = null;   // Chat-Paket 1: Grenze für flüchtige Ereignisse (Aufrufe je Minute) erst prüfen, wenn welche dabei sind
             foreach ($msgs as $m) {
                 $to = strtolower((string)($m['to'] ?? '')); $dev = (string)($m['dev'] ?? ''); $body = (string)($m['body'] ?? '');
                 if (!nx_uid_ok($to) || $body === '' || strlen($body) > 30000) continue;
                 $chk->execute([$dev, $to]);
                 $drow = $chk->fetch(PDO::FETCH_ASSOC); $chk->closeCursor();
                 if (!$drow) continue;   // erst die Geräteprüfung – sonst verriete „ok“ bei erfundenen Geräten die Blockierung
+                $ok++;
                 // 9.9: hat mich der Empfänger blockiert, wird still verworfen (zählt als „ok“ wie eine Zustellung – der Absender erfährt nichts)
                 if (!isset($blk[$to])) $blk[$to] = cw_blocked($to, (string)$acc['vrc_id']);
-                if ($blk[$to]) { $ok++; continue; }
-                if (!empty($m['eph'])) {   // flüchtig: nie in den Briefkasten; nicht zustellbar (offline/zu viele) = still verworfen
-                    if ($ephOver === null) $ephOver = nw_rate_over('che|' . $me, CH_EPH_RATE);
-                    if (!$ephOver && ch_eph_put($db, $acc, $from, $drow, $body) && $to !== $me) $poke[$to] = 'chat_typing';
-                    $ok++; continue;
-                }
-                $ins->execute([$dev, $to, $acc['vrc_id'], $from['device_id'], $body, time()]);
+                if ($blk[$to]) continue;
+                if (!empty($m['eph'])) { $eph[] = [$to, $drow, $body]; continue; }
+                $put[] = [$dev, $to, $acc['vrc_id'], $from['device_id'], $body, time()];
                 if ($to !== $me) { $poke[$to] = 'chat'; if (!empty($m['mention'])) $ment[$to] = true; }
-                $ok++;
             }
+            if ($useSeq) {
+                // Zähler und Nachrichten zusammen oder gar nicht: bricht etwas dazwischen ab, gilt die Nummer nicht als verbraucht
+                $sum = substr(hash('sha256', serialize(array_map(fn($m) => [$m['to'] ?? '', $m['dev'] ?? '', $m['body'] ?? ''], $msgs))), 0, 32);
+                $db->beginTransaction();
+                try {
+                    $up = $db->prepare('UPDATE chat_devices SET seq = ?, sent = ? WHERE device_id = ? AND seq < ?'); $up->execute([$seq, $sum . ' ' . $ok, $from['device_id'], $seq]);
+                    $new = $up->rowCount() === 1;
+                    if ($new) foreach ($put as $p) $ins->execute($p);
+                    $db->commit();
+                } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+                if (!$new) {
+                    $st = $db->prepare('SELECT seq, sent FROM chat_devices WHERE device_id = ?'); $st->execute([$from['device_id']]);
+                    $was = $st->fetch(PDO::FETCH_ASSOC) ?: []; $st->closeCursor();
+                    [$wasSum, $wasOk] = explode(' ', ($was['sent'] ?? '') . ' ');
+                    if ((int)($was['seq'] ?? 0) === $seq && hash_equals($wasSum, $sum)) return ['ok' => (int)$wasOk, 'again' => true];   // Antwort ging verloren: schon zugestellt
+                    throw new CcError(409, 'Dieser Stand ist veraltet – die Sitzungen werden neu aufgebaut.', 'rueckgespult');
+                }
+            } else foreach ($put as $p) $ins->execute($p);
+            // Flüchtig („schreibt gerade …“): nie in den Briefkasten; nicht zustellbar (offline/zu viele) = still verworfen
+            if ($eph && !nw_rate_over('che|' . $me, CH_EPH_RATE))
+                foreach ($eph as [$to, $drow, $body]) if (ch_eph_put($db, $acc, $from, $drow, $body) && $to !== $me) $poke[$to] = $poke[$to] ?? 'chat_typing';
             foreach (array_keys($ment) as $to) ch_mention_note($db, $me, $to);
             foreach ($poke as $to => $kind) ch_live_notify((string)$to, $kind);
             return ['ok' => $ok];
@@ -374,7 +426,7 @@ function ch_action(array $acc, string $a, array $in): array {
             foreach (array_slice((array)($in['allow'] ?? []), 0, 60) as $u) { $u = strtolower((string)$u); if (nx_uid_ok($u)) $allow[$u] = true; }
             $allow[strtolower($acc['vrc_id'])] = true;
             $n = $db->prepare('SELECT COALESCE(SUM(size), 0) FROM chat_blobs WHERE owner = ? AND created > ?'); $n->execute([$acc['vrc_id'], time() - 86400]);
-            if ((int)$n->fetchColumn() + strlen($bin) > 200 * 1048576) throw new NxError('Tageslimit für Bilder erreicht (200 MB).');
+            if ((int)$n->fetchColumn() + strlen($bin) > 200 * 1048576) throw empty($acc['_web']) ? new NxError('Tageslimit für Bilder erreicht (200 MB).') : new CcError(429, 'Tageslimit für Bilder erreicht (200 MB).', 'rate');
             $id = bin2hex(random_bytes(16));
             if (@file_put_contents(ch_blob_dir() . '/' . $id . '.bin', $bin) === false) throw new NxError('Speichern fehlgeschlagen.');
             $db->prepare('INSERT INTO chat_blobs (id, owner, allow, size, created) VALUES (?, ?, ?, ?, ?)')->execute([$id, $acc['vrc_id'], implode(',', array_keys($allow)), strlen($bin), time()]);
@@ -415,15 +467,21 @@ function ch_action(array $acc, string $a, array $in): array {
         case 'block': return cw_block($db, $acc, (string)($in['uid'] ?? ''), !empty($in['on']));
         case 'remove': {
             $dev = (string)($in['device'] ?? '');
-            $own = $db->prepare('SELECT 1 FROM chat_devices WHERE device_id = ? AND vrc_id = ?'); $own->execute([$dev, $acc['vrc_id']]);
-            $found = (bool)$own->fetchColumn(); $own->closeCursor();
-            if (!$found) throw new NxError('Gerät nicht gefunden.');
+            $web = $acc['_web'] ?? null;
+            $own = $db->prepare('SELECT kind, gone FROM chat_devices WHERE device_id = ? AND vrc_id = ?'); $own->execute([$dev, $acc['vrc_id']]);
+            $row = $own->fetch(PDO::FETCH_ASSOC); $own->closeCursor();
+            if (!$row) throw $web ? new CcError(404, 'Gerät nicht gefunden.', 'unreg') : new NxError('Gerät nicht gefunden.');
+            $app = (string)$row['kind'] === '';
+            // eine offene oder übernommene Browser-Sitzung allein soll keine App stilllegen
+            if ($app && $web && !$web['fresh']) throw new CcError(403, 'Um ein App-Gerät zu entfernen, melde dich bitte noch einmal an.', 'confirm');
             if (ch_over($db, 'remove', (string)$acc['vrc_id'], CH_REMOVE_PER_HOUR, 3600)) throw new CcError(429, 'Zu viele Entfernungen – später noch einmal.', 'rate');
-            // Vermerk: ein entferntes Gerät meldet sich nie von selbst wieder an
-            $db->prepare('INSERT OR IGNORE INTO chat_dev_gone (device_id, vrc_id, at) VALUES (?, ?, ?)')->execute([$dev, $acc['vrc_id'], time()]);
-            ch_delete_device($db, $dev);
+            $gone = !$app || (int)$row['gone'] === 1;   // Apps, die 410 nicht verstehen, dürfen sich wie bisher wieder anmelden
+            ch_locked((string)$acc['vrc_id'], function () use ($db, $acc, $dev, $gone) {
+                if ($gone) $db->prepare('INSERT OR IGNORE INTO chat_dev_gone (device_id, vrc_id, at) VALUES (?, ?, ?)')->execute([$dev, $acc['vrc_id'], time()]);
+                ch_delete_device($db, $dev);
+            });
             nw_log($acc['vrc_id'], 'Chat-Gerät entfernt', $acc['vrc_id'], $dev);
-            return ['ok' => true];
+            return ['ok' => true] + ($web ? ['gone' => $gone] : []);   // gone = false: diese App kann sich von selbst wieder anmelden
         }
         // ---- Kopplung App ↔ Browser (inc/modules/gcchat.php): die App zeigt den Code, beide Seiten desselben Kontos ----
         case 'pair_open': case 'pair_cancel': case 'pair_put': case 'pair_get':

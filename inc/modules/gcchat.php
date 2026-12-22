@@ -15,6 +15,9 @@ const GCC_HOST_PREFIX = 'dm.';                 // die EINE Stelle für den Namen
 const GCC_COOKIE = '__Host-gn-gchat';          // eigenes Cookie der Chat-Adresse (Einlass: B10)
 const GCC_SETTING = 'gchat_enabled';
 const GCC_REQ_PER_MIN = 240;
+const GCC_FRESH = 600;                         // so lange gilt eine Anmeldung als „frisch“ (App-Gerät aus dem Browser entfernen)
+/** größte JSON-Anfrage je Aktion (sonst 1 MB): Anhang 7 MB bzw. gemeldetes Album-Bild (Klartext) als Base64 */
+const GCC_BODY_MAX = ['blob_put' => 10 * 1048576, 'album_report' => 18 * 1048576];
 const GCC_BACKUP_MAX = 262144;                 // Byte (entschlüsselt aus Base64)
 const GCC_BACKUP_COUNT = 4;
 const GCC_BACKUP_PUT_PER_DAY = 60;
@@ -33,12 +36,12 @@ const GCC_PREVIEW_ACTS = ['state', 'devices', 'blocks', 'backup_list'];
 
 function gcc_enabled(): bool { return setting(GCC_SETTING, '0') === '1'; }
 
-/** Name der Chat-Adresse ('' = nicht eingerichtet → Schnittstelle gibt es nicht) */
+/** Name der Chat-Adresse ('' = nicht eingerichtet → Schnittstelle gibt es nicht). Nie die Hauptadresse der Webseite, auch nicht durch eine falsche Einstellung. */
 function gcc_host(): string {
+    $d = preg_replace('/^www\./', '', strtolower((string)parse_url((string)setting('site_url', ''), PHP_URL_HOST)));
     $h = strtolower(trim((string)getenv('GN_GCHAT_HOST')));
-    if ($h !== '') return $h;
-    $d = strtolower((string)parse_url((string)setting('site_url', ''), PHP_URL_HOST));
-    return $d === '' ? '' : GCC_HOST_PREFIX . preg_replace('/^www\./', '', $d);
+    if ($h === '') return $d === '' ? '' : GCC_HOST_PREFIX . $d;
+    return $d !== '' && preg_replace('/^www\.|:\d+$/', '', $h) === $d ? '' : $h;
 }
 
 /** Kommt die Anfrage von einer Seite dieser Adresse? Origin ist Pflicht, Sec-Fetch-Site (falls da) muss „same-origin“ sein. */
@@ -49,20 +52,22 @@ function gcc_origin_ok(): bool {
 }
 
 /**
- * Anmeldung dieser Anfrage: ['user' => current_user()|null, 'csrf' => erwartetes Token]. Die eigene Adresse bekommt das Cookie der Hauptseite
- * nie – dort meldet ein Einlass (B10, wie beim Darkroom) an und stellt gcc_tor_session() bereit. Nur hier wird das entschieden.
+ * Anmeldung dieser Anfrage: ['user' => Konto wie current_user() | null, 'csrf' => erwartetes Token, 'fresh' => Zeitpunkt der letzten echten
+ * Anmeldung (Passwort/2FA/Passkey) auf der Hauptseite]. Die eigene Adresse bekommt das Cookie der Hauptseite nie – dort meldet ein Einlass
+ * (B10, wie beim Darkroom) an und stellt gcc_tor_session() bereit. Ohne ihn kommt niemand hinein; das Cookie der Hauptseite zählt hier nie.
  */
 function gcc_session(): array {
-    if (function_exists('gcc_tor_session')) return gcc_tor_session();
-    $u = current_user();
-    return ['user' => $u, 'csrf' => $u ? csrf_token() : ''];
+    $s = function_exists('gcc_tor_session') ? gcc_tor_session() : [];
+    $u = $s['user'] ?? null;
+    if (!is_array($u) || empty($u['id']) || empty($u['active']) || user_expired($u)) $u = null;
+    return ['user' => $u, 'csrf' => $u ? (string)($s['csrf'] ?? '') : '', 'fresh' => (int)($s['fresh'] ?? 0)];
 }
 
 /**
  * „Wer fragt?“ im Browser: angemeldet, community.use, kein Dienst-Konto, VRChat verbunden, nicht gesperrt.
- * → Konto wie bei nx_auth plus '_web' => ['uid', 'preview'].
+ * → Konto wie bei nx_auth plus '_web' => ['uid', 'preview', 'linked' = VRChat jetzt verbunden, 'fresh' = gerade erst angemeldet (RootAdmin: immer)].
  */
-function gcc_who(array $user): array {
+function gcc_who(array $user, int $freshAt = 0): array {
     try { gid_need_person($user); }
     catch (GidError $e) { throw new CcError(empty($user['active']) ? 401 : 403, $e->getMessage(), empty($user['active']) ? 'locked' : 'forbidden'); }
     $uid = (int)$user['id'];
@@ -75,10 +80,13 @@ function gcc_who(array $user): array {
     }
     if ($vid === '') throw new CcError(403, 'Verbinde zuerst dein VRChat-Konto (Dashboard → VRC Nexus → mit VRChat anmelden).', 'need_vrc');
     $a = nx_account($vid);
-    if (($a && !empty($a['banned'])) || nc_person_banned($vid)) throw new CcError(403, 'Dieses Konto ist gesperrt.', 'locked');
+    try { $ban = ($a && !empty($a['banned'])) || nc_person_banned($vid); }
+    catch (NcError $e) { throw new CcError(503, $e->getMessage(), 'busy'); }   // Sperren gerade nicht prüfbar: kein Zugang, aber später noch einmal
+    if ($ban) throw new CcError(403, 'Dieses Konto ist gesperrt.', 'locked');
     if ($linked && !$preview) { gid_who($user); $a = nx_account($vid); }   // Konto anlegen/abgleichen wie überall in GhostCommunity
     elseif ($a && !$preview) ch_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([time(), $vid]);
-    return ['vrc_id' => $vid, '_web' => ['uid' => $uid, 'preview' => $preview, 'linked' => $linked]] + ($a ?: []);
+    $fresh = roles_is_superuser($user) || ($freshAt > time() - GCC_FRESH && $freshAt <= time());
+    return ['vrc_id' => $vid, '_web' => ['uid' => $uid, 'preview' => $preview, 'linked' => $linked, 'fresh' => $fresh]] + ($a ?: []);
 }
 
 /** Aktion der Browser-Schnittstelle (ohne enc_/album_). Rückgabe wie ch_action. */
@@ -110,11 +118,12 @@ function gcc_state(PDO $db, array $acc): array {
 
 // ---------------------------------------------------------------- Sicherungen (nur Chiffretext)
 
+/** Alle Sicherungen des Kontos; other = gehört zu einem früher verbundenen VRChat-Konto (nur noch löschbar, zählt aber mit) */
 function gcc_backup_list(PDO $db, int $uid, string $vid): array {
-    $st = $db->prepare('SELECT device_id, ver, created, updated, data FROM gcc_backup WHERE user_id = ? AND vrc_id = ? ORDER BY created');
-    $st->execute([$uid, $vid]);
+    $st = $db->prepare('SELECT device_id, vrc_id, ver, created, updated, LENGTH(data) AS len FROM gcc_backup WHERE user_id = ? ORDER BY created');   // ohne den Block selbst: state fragt oft
+    $st->execute([$uid]);
     return array_map(fn($r) => ['device' => $r['device_id'], 'ver' => (int)$r['ver'], 'created' => (int)$r['created'], 'updated' => (int)$r['updated'],
-        'size' => strlen((string)base64_decode((string)$r['data']))], $st->fetchAll(PDO::FETCH_ASSOC));
+        'size' => intdiv((int)$r['len'], 4) * 3] + ((string)$r['vrc_id'] !== $vid ? ['other' => true] : []), $st->fetchAll(PDO::FETCH_ASSOC));
 }
 function gcc_dev_id(array $in): string {
     $d = $in['device'] ?? '';
@@ -135,14 +144,20 @@ function gcc_backup_put(PDO $db, array $acc, array $in): array {
     $bin = base64_decode($data, true);
     if ($bin === false) throw new CcError(400, 'Sicherung ungültig.', 'format');
     gcc_backup_check($bin, $dev);
+    $data = base64_encode($bin);
     if (cw_day_over($db, 'gccd|' . hash('sha256', 'bput|' . $uid), GCC_BACKUP_PUT_PER_DAY)) throw new CcError(429, 'Zu viele Änderungen an der Sicherung heute.', 'rate');
-    return ch_locked('bak|' . $vid, function () use ($db, $uid, $vid, $dev, $data, $base): array {
-        $st = $db->prepare('SELECT user_id, vrc_id, ver FROM gcc_backup WHERE device_id = ?'); $st->execute([$dev]);
+    return ch_locked('bak|' . $uid, function () use ($db, $uid, $vid, $dev, $data, $base): array {
+        $st = $db->prepare('SELECT vrc_id, ver FROM gcc_backup WHERE user_id = ? AND device_id = ?'); $st->execute([$uid, $dev]);
         $row = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
-        if ($row && ((int)$row['user_id'] !== $uid || (string)$row['vrc_id'] !== $vid)) throw new CcError(403, 'Diese Sicherung gehört zu einem anderen Konto.', 'foreign');
+        if ($row && (string)$row['vrc_id'] !== $vid) throw new CcError(403, 'Diese Sicherung gehört zu einem früher verbundenen VRChat-Konto.', 'foreign');
         $have = $row ? (int)$row['ver'] : 0;
+        if ($base !== $have && $have === $base + 1) {   // Wiederholung nach verlorener Antwort: genau dieser Block liegt schon da
+            $st = $db->prepare('SELECT data FROM gcc_backup WHERE user_id = ? AND device_id = ?'); $st->execute([$uid, $dev]);
+            $old = (string)$st->fetchColumn(); $st->closeCursor();
+            if (hash_equals($old, $data)) return ['ver' => $have];
+        }
         if ($base !== $have) throw new CcError(409, 'Die Sicherung wurde inzwischen geändert – neu laden.', 'conflict', ['ver' => $have]);
-        if ($row) $db->prepare('UPDATE gcc_backup SET data = ?, ver = ?, updated = ? WHERE device_id = ? AND ver = ?')->execute([$data, $have + 1, time(), $dev, $have]);
+        if ($row) $db->prepare('UPDATE gcc_backup SET data = ?, ver = ?, updated = ? WHERE user_id = ? AND device_id = ? AND ver = ?')->execute([$data, $have + 1, time(), $uid, $dev, $have]);
         else {
             $c = $db->prepare('SELECT COUNT(*) FROM gcc_backup WHERE user_id = ?'); $c->execute([$uid]);
             $n = (int)$c->fetchColumn(); $c->closeCursor();
@@ -188,7 +203,10 @@ function gcc_notify(int $uid, string $subject, string $text): void {
 
 // ---------------------------------------------------------------- Kopplung (nexus-pair-v1): der Server reicht nur versiegelte Nachrichten weiter
 
-/** App: pair_open {device, pid}, pair_cancel {pid}; beide: pair_put {pid, step 1–5, msg}, pair_get {pid}. Schritte 1, 3, 5 Browser; 2, 4 App. */
+/**
+ * App: pair_open {device, pid}, pair_cancel {pid} (Abbruch, und nach Schritt 5 zum Wegräumen); beide: pair_put {pid, step 1–5, msg}, pair_get {pid}.
+ * Schritte 1, 3, 5 Browser; 2, 4 App (mit device). Jeder Aufruf darf nach verlorener Antwort genau so wiederholt werden; nach 3 Minuten ist alles weg.
+ */
 function gcc_pair(PDO $db, array $acc, string $a, array $in): array {
     $web = $acc['_web'] ?? null;
     if (!gcc_enabled()) throw new CcError(503, 'Der Browser-Chat ist noch nicht freigeschaltet.', 'off');
@@ -209,6 +227,7 @@ function gcc_pair(PDO $db, array $acc, string $a, array $in): array {
         return ['ok' => true, 'expires' => time() + GCC_PAIR_TTL];
     }
     if ($a === 'pair_cancel') {
+        $st = $db->prepare('DELETE FROM gcc_pair WHERE pid = ? AND vrc_id = ? AND state = 5'); $st->execute([$pid, $vid]);   // fertig, nur aufräumen
         $st = $db->prepare('DELETE FROM gcc_pair WHERE pid = ? AND vrc_id = ?'); $st->execute([$pid, $vid]);
         if ($st->rowCount()) nw_log($vid, 'Chat-Kopplung abgebrochen', $vid, '');
         return ['ok' => true];
@@ -222,7 +241,6 @@ function gcc_pair(PDO $db, array $acc, string $a, array $in): array {
     if ($a === 'pair_get') {
         $msgs = [];
         for ($i = 1; $i <= 5; $i++) if ($row['m' . $i] !== '') $msgs[(string)$i] = (string)$row['m' . $i];
-        if ($isApp && (int)$row['state'] === 5) $db->prepare('DELETE FROM gcc_pair WHERE pid = ?')->execute([$pid]);   // letzte Nachricht abgeholt
         return ['state' => (int)$row['state'], 'expires' => (int)$row['expires'], 'msgs' => (object)$msgs];
     }
     $step = $in['step'] ?? null; $msg = $in['msg'] ?? null;
@@ -231,7 +249,12 @@ function gcc_pair(PDO $db, array $acc, string $a, array $in): array {
     if ($appStep ? !$isApp : !$web) throw new CcError(403, 'Dieser Schritt gehört zur anderen Seite.', 'side');
     $up = $db->prepare('UPDATE gcc_pair SET m' . $step . ' = ?, state = ? WHERE pid = ? AND vrc_id = ? AND state = ? AND expires > ?');   // $step ist geprüft (1–5)
     $up->execute([$msg, $step, $pid, $vid, $step - 1, time()]);
-    if ($up->rowCount() !== 1) throw new CcError(409, 'Dieser Code wurde schon benutzt.', 'used');
+    if ($up->rowCount() !== 1) {
+        $st = $db->prepare('SELECT m' . $step . ' FROM gcc_pair WHERE pid = ? AND vrc_id = ? AND state >= ?'); $st->execute([$pid, $vid, $step]);
+        $old = $st->fetchColumn(); $st->closeCursor();
+        if (is_string($old) && hash_equals($old, $msg)) return ['ok' => true, 'state' => $step];   // dieselbe Nachricht noch einmal (Antwort ging verloren)
+        throw new CcError(409, 'Dieser Code wurde schon benutzt.', 'used');
+    }
     if ($step === 5) nw_log($vid, 'Chat-Kopplung fertig', $vid, '');
     return ['ok' => true, 'state' => $step];
 }

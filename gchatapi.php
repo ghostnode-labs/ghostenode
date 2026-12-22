@@ -39,7 +39,7 @@ try {
     if (!gcc_origin_ok()) gca_err(403, 'Anfrage abgelehnt (fremde Herkunft).', 'csrf');
     $s = gcc_session();
     $user = $s['user'] ?? null;
-    if (!$user || empty($user['id']) || empty($user['active'])) gca_err(401, 'Bitte anmelden.', 'locked');
+    if (!$user) gca_err(401, 'Bitte anmelden.', 'locked');
     $given = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     if ((string)$s['csrf'] === '' || !hash_equals((string)$s['csrf'], $given)) gca_err(403, 'Anfrage abgelehnt – bitte die Seite neu laden.', 'csrf');
     if (!empty($user['must_change_pw']) && empty($user['preview'])) gca_err(403, 'Bitte zuerst dein Passwort ändern.', 'forbidden');
@@ -56,7 +56,7 @@ try {
     $multi = stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data') === 0;
     if ($multi) { $in = $_POST; unset($in['_files']); if ($_FILES) $in['_files'] = $_FILES; }
     else {
-        $in = json_decode((string)file_get_contents('php://input', false, null, 0, $a === 'blob_put' ? 10 * 1048576 : 1048576), true);
+        $in = json_decode((string)file_get_contents('php://input', false, null, 0, GCC_BODY_MAX[$a] ?? 1048576), true);
         if (!is_array($in)) gca_err(400, 'JSON erwartet.', 'format');
         unset($in['_files']);
     }
@@ -67,7 +67,7 @@ try {
         if (!empty($user['preview'])) gca_err(403, 'Nicht während „Ansicht als Rolle“.', 'preview');
         gca_out(gcc_backup_del(ch_db(), $uid, $vid !== '' ? $vid : 'gn_' . $uid, $in));
     }
-    $acc = gcc_who($user);
+    $acc = gcc_who($user, $s['fresh']);
     if ($pack !== '') {   // verschlüsselte Räume und Alben: dieselbe Weiche wie community.php (Rechte, „Ansicht als Rolle“ dort)
         // ohne laufende VRChat-Verbindung wäre man hier eine andere Kennung als im Chat
         if (!$acc['_web']['linked']) gca_err(403, 'Melde dich auf der Webseite neu mit VRChat an (Dashboard → VRC Nexus).', 'need_vrc');
