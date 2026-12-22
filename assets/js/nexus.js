@@ -1077,7 +1077,7 @@
         const sorter = (a, b) => gPrefs.sort === 'members' ? b.members - a.members : gPrefs.sort === 'short' ? String(a.short).localeCompare(String(b.short), 'de') : a.name.localeCompare(b.name, 'de');
         const list = all.filter(g => !q || (g.name + ' ' + g.short).toLowerCase().includes(q));
         const tile = g => '<button type="button" class="vx-gtile' + (g.mod ? ' mod' : '') + '" data-group="' + esc(g.id) + '">' + (pic(g.banner) ? '<span class="vx-gtile-ban" style="background-image:url(\'' + esc(pic(g.banner).replace(/['"()\\\s]/g, encodeURIComponent)) + '\')"></span>' : '<span class="vx-gtile-ban none"></span>')
-            + img(g.icon, 'vx-g-icon', '') + '<b>' + esc(g.name) + '</b><small>' + esc(g.short) + ' · ' + Number(g.members).toLocaleString('de-DE') + '</small>'
+            + img(g.icon, 'vx-g-icon', '') + '<b>' + esc(g.name) + '</b><small>' + esc(g.short) + ' · ' + Number(g.members).toLocaleString('de-DE') + ' Mitglieder</small>'
             + '<span class="vx-grow-b">' + (g.owner ? '<span class="vx-pill" style="--pc:#f3c262">Besitzer</span>' : g.mod ? '<span class="vx-pill" style="--pc:#50fa7b">Mod</span>' : g.staff ? '<span class="vx-pill" style="--pc:#8be9fd" title="Moderationsrechte ohne Kick">Teilrechte</span>' : '') + (g.rep ? '<span class="vx-pill rep">★</span>' : '') + '</span></button>';
         const row = g => gPrefs.view === 'grid' ? tile(g) : '<button type="button" class="vx-grow' + (g.mod ? ' mod' : '') + '" data-group="' + esc(g.id) + '">' + img(g.icon, 'vx-g-icon', '')
             + '<span class="vx-grow-n"><b>' + esc(g.name) + '</b><small>' + esc(g.short) + '</small></span>'
@@ -1397,7 +1397,7 @@
         }).catch(fail(box));
         if (!loaded.hot) api('hot_worlds').then(d => {
             loaded.hot = true;
-            $('#hotWorlds').innerHTML = d.worlds.length ? '<div class="gl-worlds">' + d.worlds.map((w, i) => '<a href="#" class="gl-w" data-world="' + esc(w.id) + '">' + img(w.thumb, 'gl-wimg', '') + '<span class="gl-rank">' + (i + 1) + '</span><b>' + esc(w.name) + '</b><small>' + gnUi('personen') + ' ' + num(w.occupants) + ' · ' + num(w.favorites) + ' · von ' + esc(w.author) + '</small></a>').join('') + '</div>' : '<div class="vx-empty">Keine Daten.</div>';
+            $('#hotWorlds').innerHTML = d.worlds.length ? '<div class="gl-worlds">' + d.worlds.map((w, i) => '<a href="#" class="gl-w" data-world="' + esc(w.id) + '">' + img(w.thumb, 'gl-wimg', '') + '<span class="gl-rank">' + (i + 1) + '</span><b>' + esc(w.name) + '</b><small>' + gnUi('personen') + ' ' + num(w.occupants) + ' · ' + num(w.favorites) + ' Favoriten · von ' + esc(w.author) + '</small></a>').join('') + '</div>' : '<div class="vx-empty">Keine Daten.</div>';
         }).catch(fail($('#hotWorlds')));
     }
     $('#globalBox').addEventListener('click', e => { const b = e.target.closest('[data-gdays]'); if (b) { gDays = +b.dataset.gdays; loadGlobal(); } });
@@ -1641,7 +1641,7 @@
                 + '<div class="vx-cal-main"><b>' + esc(e.title) + (live ? ' <span class="vx-pill" style="--pc:#50fa7b">läuft gerade</span>' : '') + '</b>'
                 + '<small>' + gnUi('uhr') + ' ' + esc(new Date(e.start * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) + '–' + esc(new Date(e.end * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))
                 + ' · <a href="#" data-opengroup="' + esc(e.group) + '">' + esc(e.group_name || 'Gruppe') + '</a> · ' + esc(CAT[e.category] || e.category || '') + (e.access === 'public' ? ' · öffentlich' : ' · Gruppe')
-                + ' · ' + e.interested + (e.platforms.length ? ' · ' + e.platforms.map(p => ({ standalonewindows: 'PC', android: 'Quest', ios: 'iOS' }[p] || p)).join('/') : '') + '</small>'
+                + ' · ' + e.interested + ' interessiert' + (e.platforms.length ? ' · ' + e.platforms.map(p => ({ standalonewindows: 'PC', android: 'Quest', ios: 'iOS' }[p] || p)).join('/') : '') + '</small>'
                 + (e.html ? '<details><summary>Beschreibung</summary><div class="fmt">' + e.html + '</div></details>' : '') + '</div>'
                 + '<span class="vx-m-acts"><button type="button" class="btn btn-sm' + (e.following ? ' btn-gold' : '') + '" data-calfollow="' + esc(e.id) + '" data-g="' + esc(e.group) + '" data-on="' + (e.following ? '' : '1') + '">' + (e.following ? '★ Interessiert' : '☆ Interessiert') + '</button>'
                 + '<a class="btn btn-sm" href="https://vrchat.com/home/group/' + encodeURIComponent(e.group) + '/calendar/' + encodeURIComponent(e.id) + '" target="_blank" rel="noopener noreferrer">↗</a>'

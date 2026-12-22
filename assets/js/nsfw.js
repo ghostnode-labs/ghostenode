@@ -62,7 +62,7 @@
 
     // =============== Suche ===============
     const form = $('#searchForm'), prov = $('#provider');
-    prov.innerHTML = Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.name) + '' + '</option>').join('');
+    prov.innerHTML = Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.name) + (p.needs_key ? ' (Schlüssel nötig)' : '') + '</option>').join('');
     $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && NS.providers[last.provider] ? last.provider : NS.default;

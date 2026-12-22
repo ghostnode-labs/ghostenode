@@ -51,7 +51,7 @@
             + (e.plan_board ? '<div class="nw-muted"><a href="' + esc(e.plan_board) + '" target="_blank" rel="noopener noreferrer">Planungs-Board öffnen ↗</a></div>' : '')
             + (e.place ? '<div class="nw-muted">' + gnUi('ort') + ' ' + esc(e.place) + '</div>' : '') + (e.descr ? '<div class="nw-text">' + esc(e.descr) + '</div>' : '')
             + evVoice(e)
-            + '<div class="nw-row" style="margin-top:6px"><span class="nw-muted">' + gnUi('personen') + ' ' + e.going + (e.capacity ? ' / ' + e.capacity : '') + (e.wait ? ' · ' + e.wait : '') + (e.maybe ? ' · ' + e.maybe : '') + '</span><span class="sp"></span>'
+            + '<div class="nw-row" style="margin-top:6px"><span class="nw-muted">' + gnUi('personen') + ' ' + e.going + (e.capacity ? ' / ' + e.capacity : '') + (e.wait ? ' · Warteliste ' + e.wait : '') + (e.maybe ? ' · vielleicht ' + e.maybe : '') + '</span><span class="sp"></span>'
             + (st ? '<span class="nw-muted">' + st + '</span>' : '')
             + (e.status === 'active' && e.ends > Date.now() / 1000 ? (e.mine === 'going' || e.mine === 'wait' ? '' : '<button type="button" class="btn btn-sm" data-rsvp="going">' + (full ? 'Auf Warteliste' : 'Dabei') + '</button>') + (e.mine === 'maybe' ? '' : '<button type="button" class="btn btn-sm" data-rsvp="maybe" title="Vielleicht">' + gnUi('frage') + '</button>')
                 + (e.mine ? '<button type="button" class="btn btn-sm" data-rsvp="no">Abmelden</button>' : '') : '') + '</div></div>';
@@ -183,7 +183,7 @@
                 + (d.is_member && c.my_role !== 'owner' && c.my_role !== 'site_mod' ? '<button type="button" class="btn btn-sm" data-leave>Verlassen</button>' : '')
                 + (staff ? '<button type="button" class="btn btn-sm" data-edit title="Einstellungen" aria-label="Einstellungen">' + gnUi('zahnrad') + '</button>' : '')
                 + (c.listed ? '<a class="btn btn-sm" target="_blank" rel="noopener" href="' + site + 'nexusclubs.php?ics=' + encodeURIComponent(c.slug) + '" title="Kalender abonnieren (iCal)">iCal</a>' : '') + '</div>'
-                + '<div class="nw-muted">' + esc(meta.topics[c.topic] || c.topic) + ' · ' + esc(meta.langs[c.lang] || c.lang) + ' · ' + c.members + ' · ' + esc(meta.join[c.join_mode] || '') + '</div>'
+                + '<div class="nw-muted">' + esc(meta.topics[c.topic] || c.topic) + ' · ' + esc(meta.langs[c.lang] || c.lang) + ' · ' + c.members + ' Mitglieder · ' + esc(meta.join[c.join_mode] || '') + '</div>'
                 + (c.descr ? '<div class="nw-text" style="margin-top:6px">' + esc(c.descr) + '</div>' : '')
                 + (d.plan && d.plan.board ? '<div class="nw-muted" style="margin-top:6px"><a href="' + esc(d.plan.board) + '" target="_blank" rel="noopener noreferrer">Planungs-Board öffnen ↗</a></div>' : '')
                 + (d.partners && d.partners.filter(x => x.status === 'active').length ? '<div class="nw-muted" style="margin-top:6px">Partner: ' + d.partners.filter(x => x.status === 'active').map(x => '<a href="#" data-goclub="' + esc(x.slug) + '">' + esc(x.name) + '</a>').join(', ') + '</div>' : '')

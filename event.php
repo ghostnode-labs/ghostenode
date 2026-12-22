@@ -55,7 +55,7 @@ body.ev{padding:0;display:block}.ev-wrap{box-sizing:border-box;max-width:820px;m
 <p><b><?= gn_ui('uhr') ?> <?php echo e($WD[(int)date('w', $ev['starts'])] . ', ' . date('d.m.Y H:i', $ev['starts']) . ' – ' . date('H:i', $ev['ends'])); ?></b></p>
 <?php if ($ev['place'] !== ''): ?><p><?= gn_ui('ort') ?> <?php echo e($ev['place']); ?></p><?php endif; ?>
 <?php if ($ev['descr'] !== ''): ?><p style="white-space:pre-wrap"><?php echo e($ev['descr']); ?></p><?php endif; ?>
-<p class="muted"><?= gn_ui('personen') ?> <?php echo (int)$ev['going'] . ($ev['capacity'] ? ' / ' . (int)$ev['capacity'] . ((int)$ev['going'] >= (int)$ev['capacity'] ? ' · ausgebucht (Warteliste ' . (int)$ev['wait'] . ')' : '') : ''); ?><?php if ($ev['maybe']) echo ' · ' . (int)$ev['maybe']; ?></p>
+<p class="muted"><?= gn_ui('personen') ?> <?php echo (int)$ev['going'] . ($ev['capacity'] ? ' / ' . (int)$ev['capacity'] . ((int)$ev['going'] >= (int)$ev['capacity'] ? ' · ausgebucht (Warteliste ' . (int)$ev['wait'] . ')' : '') : ''); ?><?php if ($ev['maybe']) echo ' · vielleicht ' . (int)$ev['maybe']; ?></p>
 <?php if ($msg): ?><p class="ev-ok" role="status"><?php echo e($msg); ?></p><?php endif; ?>
 <?php if ($err): ?><p class="ev-bad" role="alert"><?php echo e($err); ?></p><?php endif; ?>
 <div class="ev-row">

@@ -40,7 +40,7 @@ return [
         [$mi, $mn] = sm_moon_name($p);
         $illum = (int)round((1 - cos($p * 2 * M_PI)) / 2 * 100);
         $h = '<div class="sm-sun"><div class="sm-arc" style="--p:' . round($prog, 1) . '"><i></i></div><div class="sm-times"><span title="Sonnenaufgang">' . gn_ui('sonne') . ' Auf ' . ($rise ? date('H:i', $rise) : '–') . '</span><span>' . ($len ? intdiv($len, 3600) . ' h ' . sprintf('%02d', intdiv($len % 3600, 60)) . ' min Tag' : '') . '</span><span title="Sonnenuntergang">' . gn_ui('mond') . ' Unter ' . ($set ? date('H:i', $set) : '–') . '</span></div></div>';
-        $h .= '<div class="sm-moon"><span class="sm-mi">' . gn_sym($mi) . '</span><div><b>' . e($mn) . '</b><small>' . $illum . ' % beleuchtet</small><small>in ' . round(sm_days_to($p, 0.5)) . ' T · in ' . round(sm_days_to($p, 0.0)) . ' T</small></div></div>';
+        $h .= '<div class="sm-moon"><span class="sm-mi">' . gn_sym($mi) . '</span><div><b>' . e($mn) . '</b><small>' . $illum . ' % beleuchtet</small><small>Vollmond in ' . round(sm_days_to($p, 0.5)) . ' T · Neumond in ' . round(sm_days_to($p, 0.0)) . ' T</small></div></div>';
         return $h . '<div class="wg-muted">' . gn_ui('ort') . ' ' . e($w->cfg['place']) . '</div>';
     },
 ];

@@ -235,7 +235,7 @@
         if (e.target.id === 'psDel') { if (!confirm('Slot „' + cur.slot.title + '“ mit allen Bildern löschen? Die Poster-URL funktioniert danach nicht mehr.')) return; return api('delete', { id: cur.slot.id }).then(r => { toast(r.msg); close(); load(); }).catch(x => toast(x.message, true)); }
         if (e.target.id === 'psAclAdd') return api('acl_set', { id: cur.slot.id, user: $('#psAclUser').value, level: $('#psAclLvl').value }).then(r => { cur.acl = r.acl; draw(); toast('Freigegeben.'); }).catch(x => toast(x.message, true));
         if (e.target.id === 'psOwner') { if (!confirm('Besitz übertragen? Du verlierst dann die Besitzer-Rechte (außer mit „alle Slots verwalten“).')) return; return api('owner_set', { id: cur.slot.id, user: $('#psAclUser').value }).then(r => { toast(r.msg); return reload(); }).catch(x => toast(x.message, true)); }
-        if (e.target.id === 'psFtp') return api('ftp', { id: cur.slot.id }).then(r => { toast(r.msg + (r.errors.length ? '' + r.errors.join(' · ') : ''), !!r.errors.length); return reload(); }).catch(x => toast(x.message, true));
+        if (e.target.id === 'psFtp') return api('ftp', { id: cur.slot.id }).then(r => { toast(r.msg + (r.errors.length ? ' · ' + r.errors.join(' · ') : ''), !!r.errors.length); return reload(); }).catch(x => toast(x.message, true));
         if (e.target.id === 'psTok') {
             if (cur.slot.has_token && !confirm('Neuen Token erzeugen? Programme mit dem alten Token können dann nicht mehr hochladen.')) return;
             return api('token', { id: cur.slot.id }).then(r => {
