@@ -164,7 +164,7 @@ function gcc_backup_put(PDO $db, array $acc, array $in): array {
             $n = (int)$c->fetchColumn(); $c->closeCursor();
             if ($n >= GCC_BACKUP_COUNT) throw new CcError(400, 'Höchstens ' . GCC_BACKUP_COUNT . ' Sicherungen – erst eine löschen.', 'limit');
             $db->prepare('INSERT INTO gcc_backup (device_id, vrc_id, user_id, ver, data, created, updated) VALUES (?, ?, ?, 1, ?, ?, ?)')->execute([$dev, $vid, $uid, $data, time(), time()]);
-            nw_log($vid, 'Chat-Sicherung angelegt', $vid, $dev);
+            nw_log($vid, 'Chat-Sicherung angelegt', '', $dev);
         }
         return ['ver' => $have + 1];
     });
@@ -176,7 +176,7 @@ function gcc_backup_get(PDO $db, array $acc, array $in): array {
     $row = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
     if (!$row) throw new CcError(404, 'Keine Sicherung gefunden.', 'missing');
     if (cw_day_over($db, 'gccd|' . hash('sha256', 'bget|' . $uid), GCC_BACKUP_GET_PER_DAY)) throw new CcError(429, 'Sicherungen lassen sich nur ' . GCC_BACKUP_GET_PER_DAY . '-mal am Tag abrufen.', 'rate');
-    nw_log($vid, 'Chat-Sicherung abgerufen', $vid, $dev);
+    nw_log($vid, 'Chat-Sicherung abgerufen', '', $dev);
     gcc_notify($uid, 'Chat-Sicherung abgerufen', "Gerade wurde die verschlüsselte Sicherung deines Browser-Chats abgerufen.\n\nWarst du das nicht? Melde alle Sitzungen ab, ändere dein Passwort und erneuere im Chat deinen Schlüssel.");
     return ['data' => (string)$row['data'], 'ver' => (int)$row['ver']];
 }
@@ -187,7 +187,7 @@ function gcc_backup_del(PDO $db, int $uid, string $actor, array $in): array {
     if (!$all) { $sql .= ' AND device_id = ?'; $p[] = gcc_dev_id($in); }
     $st = $db->prepare($sql); $st->execute($p);
     $n = $st->rowCount();
-    if ($n) nw_log($actor, 'Chat-Sicherung gelöscht', $actor, (string)$n);
+    if ($n) nw_log($actor, 'Chat-Sicherung gelöscht', '', (string)$n);
     return ['deleted' => $n];
 }
 /** Hinweis ins interne Postfach; Fehler halten nichts auf */
@@ -224,13 +224,13 @@ function gcc_pair(PDO $db, array $acc, string $a, array $in): array {
             $st->execute([$pid, $vid, $dev['device_id'], time(), time() + GCC_PAIR_TTL]);
             if ($st->rowCount() !== 1) throw new CcError(409, 'Dieser Code ist schon vergeben – bitte neu erzeugen.', 'used');
         });
-        nw_log($vid, 'Chat-Kopplung begonnen', $vid, $dev['device_id']);
+        nw_log($vid, 'Chat-Kopplung begonnen', '', $dev['device_id']);
         return ['ok' => true, 'expires' => time() + GCC_PAIR_TTL];
     }
     if ($a === 'pair_cancel') {
         $st = $db->prepare('DELETE FROM gcc_pair WHERE pid = ? AND vrc_id = ? AND state = 5'); $st->execute([$pid, $vid]);   // fertig, nur aufräumen
         $st = $db->prepare('DELETE FROM gcc_pair WHERE pid = ? AND vrc_id = ?'); $st->execute([$pid, $vid]);
-        if ($st->rowCount()) nw_log($vid, 'Chat-Kopplung abgebrochen', $vid, '');
+        if ($st->rowCount()) nw_log($vid, 'Chat-Kopplung abgebrochen', '', '');
         return ['ok' => true];
     }
     if ($a === 'pair_get' && nw_rate_over('gccp|' . $vid, GCC_PAIR_GET_PER_MIN)) throw new CcError(429, 'Zu viele Anfragen – kurz warten.', 'rate');
@@ -256,6 +256,6 @@ function gcc_pair(PDO $db, array $acc, string $a, array $in): array {
         if (is_string($old) && hash_equals($old, $msg)) return ['ok' => true, 'state' => $step];   // dieselbe Nachricht noch einmal (Antwort ging verloren)
         throw new CcError(409, 'Dieser Code wurde schon benutzt.', 'used');
     }
-    if ($step === 5) nw_log($vid, 'Chat-Kopplung fertig', $vid, '');
+    if ($step === 5) nw_log($vid, 'Chat-Kopplung fertig', '', '');
     return ['ok' => true, 'state' => $step];
 }

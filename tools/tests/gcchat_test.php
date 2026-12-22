@@ -249,7 +249,7 @@ try {
     app('bob', 'ack', ['device' => $kB['dev'], 'ids' => array_column(app('bob', 'fetch', ['device' => $kB['dev']])['msgs'], 'id')]);
     $m1 = [$msg($V['bob'], $kB['dev']), $msg($V['ann'], $kApp['dev']), $msg($V['ann'], str_repeat('0', 16))];
     $a1 = $send(['seq' => 10, 'msgs' => $m1]); $a2 = $send(['seq' => 10, 'msgs' => $m1]);
-    t($a1['ok'] === 2 && !isset($a1['again']) && $a2['ok'] === 2 && $a2['again'] === true && $inbox($kB['dev']) === 1, 'gleiche Sendung noch einmal → wie beim ersten Mal ok, nur einmal zugestellt');
+    t($a1['ok'] === 2 && $a1['miss'] === [str_repeat('0', 16)] && $a2['miss'] === $a1['miss'] && !isset($a1['again']) && $a2['ok'] === 2 && $a2['again'] === true && $inbox($kB['dev']) === 1, 'gleiche Sendung noch einmal → wie beim ersten Mal ok, nur einmal zugestellt');
     t($send(['seq' => 10])['code'] === 'rueckgespult' && $send(['seq' => 9, 'msgs' => $m1])['code'] === 'rueckgespult' && $inbox($kB['dev']) === 1, 'andere Nachricht unter derselben oder älteren Nummer → rueckgespult');
     $mh = curl_multi_init(); $hs = []; $m2 = [$msg($V['bob'], $kB['dev'])];
     for ($i = 0; $i < 12; $i++) { $hs[$i] = curl_of((string)$PORT['tor'], 'gchatapi.php?a=send', json_encode(['device' => $kW['dev'], 'inst' => $iA, 'seq' => 11, 'msgs' => $m2]), webhead('ann')); curl_multi_add_handle($mh, $hs[$i]); }
@@ -263,6 +263,40 @@ try {
     if (db_is_mysql()) $nc->rawExec('DROP TRIGGER gcc_t_boom'); else $nc->exec('DROP TRIGGER gcc_t_boom');
     t($r['_code'] === 500 && !empty($r['retry']) && (int)$q('SELECT seq FROM chat_devices WHERE device_id = ?', [$kW['dev']]) === 11 && $inbox($kB['dev']) === 2, 'Abbruch mitten in der Sendung → weder Zähler noch halbe Zustellung');
     t($send(['seq' => 12])['ok'] === 1, '… danach geht dieselbe Nummer');
+
+    // Festlegung mit dem Browser-Speicher (gchat-store.js): Nummer je Versuch NEU, Lücken erlaubt, nach „rueckgespult“ ohne neues Anmelden weiter
+    $n0 = $inbox($kB['dev']); $m3 = [$msg($V['bob'], $kB['dev'])];
+    $x = [$send(['seq' => 20, 'msgs' => $m3]), $send(['seq' => 21, 'msgs' => $m3]), $send(['seq' => 500, 'msgs' => $m3])];
+    t(array_column($x, 'ok') === [1, 1, 1] && $inbox($kB['dev']) === $n0 + 1 && (int)$q('SELECT seq FROM chat_devices WHERE device_id = ?', [$kW['dev']]) === 500, 'derselbe Body unter neuer Nummer und mit Lücke: angenommen, einmal zugestellt');
+    t($send(['seq' => 600])['ok'] === 1 && ($r = $send(['seq' => 601, 'msgs' => $m3]))['ok'] === 1 && !isset($r['again']) && $inbox($kB['dev']) === $n0 + 3, 'älterer Body noch einmal: wird angenommen (der Empfänger verwirft Doppelte)');
+    $rs = multi(array_map(fn($i) => ['ann', 'send', ['device' => $kW['dev'], 'inst' => $iA, 'seq' => 700 + $i, 'msgs' => $m3]], range(0, 9)));
+    t(!array_diff(array_column($rs, '_code'), [200, 409]) && in_array(200, array_column($rs, '_code'), true), 'zehn Versuche gleichzeitig: nur 200 oder 409');
+    $r = $send(['seq' => 58]); $n1 = $inbox($kB['dev']);
+    t($r['code'] === 'rueckgespult' && $r['seq'] === 709 && $send(['seq' => 59])['code'] === 'rueckgespult' && $inbox($kB['dev']) === $n1, 'alter Stand: 409 nennt den verbrauchten Zähler, nichts zugestellt, auch nicht beim nächsten Versuch');
+    t($send(['seq' => $r['seq'] + 1])['ok'] === 1 && isset(web('ann', 'fetch', ['device' => $kW['dev'], 'inst' => $iA])['msgs']) && $inbox($kB['dev']) === $n1 + 1, '… danach geht es ohne neues Anmelden weiter');
+    $long = fn(int $n) => ['body' => str_repeat('x', $n)] + $m3[0];
+    t($send(['seq' => 720, 'msgs' => [$long(30000)]])['ok'] === 1, 'Body mit 30 000 Zeichen geht');
+    $r = $send(['seq' => 721, 'msgs' => [$m3[0], $long(30001)]]);
+    t($r['_code'] === 400 && $r['code'] === 'long' && empty($r['retry']) && (int)$q('SELECT seq FROM chat_devices WHERE device_id = ?', [$kW['dev']]) === 720 && $inbox($kB['dev']) === $n1 + 2, 'ein Zeichen mehr → „long“, nichts zugestellt, Zähler unverändert');
+    app('bob', 'ack', ['device' => $kB['dev'], 'ids' => array_column(app('bob', 'fetch', ['device' => $kB['dev']])['msgs'], 'id')]);
+    // Zufallslauf wie der Client: Antworten gehen verloren (Nummer je Versuch neu), dazwischen alter Stand und Wiederherstellen → jede Nachricht kommt an
+    mt_srand(7); $sq = 720; $want = $have = []; $lost = $rew = $res = $steps = 0; $opk = 10000;
+    for ($i = 0; $i < 60; $i++) {
+        if ($i % 20 === 13) { $sq = max(0, $sq - 30); $rew++; }                                                                    // alter Stand eingespielt
+        if ($i % 25 === 17) { $iA = $inst(); $sq = 0; $res++; $bd = ['inst' => $iA, 'reset' => 1] + pubb($kW, 3, $opk += 10); web('ann', 'publish', $bd); if (web('ann', 'publish', $bd)['seq'] !== 0) break; }   // Antwort auf den ersten Versuch verloren
+        $body = 'n' . $i; $want[] = $i;
+        for ($try = 0; $try < 8; $try++) {
+            $steps++; $r = $send(['seq' => ++$sq, 'inst' => $iA, 'msgs' => [['body' => $body . '.' . str_repeat('z', 5)] + $m3[0]]]);
+            if (($r['code'] ?? '') === 'rueckgespult') { $sq = max($sq, $r['seq']); $body .= '+'; continue; }                        // neu verschlüsselt
+            if (mt_rand(1, 100) <= 40) { $lost++; continue; }                                                                       // Antwort verloren
+            break;
+        }
+    }
+    $st = $nc->prepare('SELECT body FROM chat_inbox WHERE to_device = ? ORDER BY id'); $st->execute([$kB['dev']]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $b) $have[] = $b;
+    $nums = array_map(fn($b) => (int)substr($b, 1), $have);
+    t(array_values(array_unique($nums)) === $want && count($have) === count(array_unique($have)), "Zufallslauf: 60 Nachrichten, $steps Versuche, $lost Antworten verloren, {$rew}× alter Stand, {$res}× wiederhergestellt – alle da, in Reihenfolge, keine doppelt (" . count($have) . ')');
+    app('bob', 'ack', ['device' => $kB['dev'], 'ids' => array_column(app('bob', 'fetch', ['device' => $kB['dev']])['msgs'], 'id')]);
 
     // ---------- Wiederherstellen ----------
     $iA2 = $inst();
@@ -349,6 +383,7 @@ try {
     web('ann', 'remove', ['device' => $kW['dev']]);
     $r = web('ann', 'fetch', ['device' => $kW['dev'], 'inst' => $iA]);
     t($r['_code'] === 410 && $r['code'] === 'removed' && web('ann', 'publish', ['inst' => $iA, 'reset' => 1] + pubb($kW))['_code'] === 410, 'entfernter Browser → 410, auch mit reset');
+    t(app('ann', 'publish', pubb($kW))['_code'] === 410 && web('ann', 'publish', ['inst' => $iA] + pubb($kW))['_code'] === 410, 'eine App hebt den Vermerk eines Browsers nicht auf');
     for ($i = 0, $hit = false; $i < CH_REMOVE_PER_HOUR && !$hit; $i++) { $k = keys(); app('bob', 'publish', pubb($k)); $hit = (app('bob', 'remove', ['device' => $k['dev']])['_code'] === 429); }
     t($hit, 'höchstens 20 Entfernungen je Stunde');
 

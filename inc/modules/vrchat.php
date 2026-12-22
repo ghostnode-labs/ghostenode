@@ -512,7 +512,7 @@ function vrc_migrate(PDO $db): void {
             catch (Throwable $e) { if (!in_array($col, db_columns($db, 'chat_devices'), true)) throw $e; }   // zwei Aufrufe gleichzeitig: der andere war schneller
         }
         $db->exec("
-        CREATE TABLE IF NOT EXISTS chat_dev_gone (device_id TEXT NOT NULL, vrc_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (device_id, vrc_id));
+        CREATE TABLE IF NOT EXISTS chat_dev_gone (device_id TEXT NOT NULL, vrc_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT '', PRIMARY KEY (device_id, vrc_id));
         CREATE TABLE IF NOT EXISTS gcc_backup (user_id INTEGER NOT NULL, device_id TEXT NOT NULL, vrc_id TEXT NOT NULL, ver INTEGER NOT NULL, data TEXT NOT NULL,
                                 created INTEGER NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, device_id));
         CREATE INDEX IF NOT EXISTS idx_gcc_backup_vrc ON gcc_backup(vrc_id);
