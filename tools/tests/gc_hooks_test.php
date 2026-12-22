@@ -274,8 +274,8 @@ t($c === 200 && ($j['got'] ?? '') === 'CHIFFRE' && ($j['spoof'] ?? true) === fal
 [$c, $hd, $b] = $http('/community.php?v=friendlog');
 t(stripos($hd, 'X-Test-Head: 1') !== false && !str_contains($b, 'HEADTEXT') && str_contains($b, 'assets/css/gc-friendlog.css?v=') && str_contains($b, 'assets/js/community-app.js?v='), 'HTTP: Kopfzeilen-Datei, Stylesheet und Grundskript der Ansicht');
 t($c === 200 && str_contains($b, 'id="TESTVIEW"') && !str_contains($b, 'id="s-friendlog"') && str_contains($b, 'assets/js/gc-friendlog.js?v='), 'HTTP: eigene Ansicht und Skript statt Platzhalter');
-[$c, , $b] = $http('/community.php?v=network');
-t($c === 200 && str_contains($b, 'id="s-network"') && !str_contains($b, 'gc-net.js'), 'HTTP: ohne Ansicht/Skript bleibt der Platzhalter');
+[$c, , $b] = $http('/community.php?v=chat');
+t($c === 200 && str_contains($b, 'id="s-chat"') && !str_contains($b, 'gc-net.js'), 'HTTP: ohne Ansicht/Skript bleibt der Platzhalter');
 [$c, , $b] = $http('/community.php?v=together');
 t($c === 200 && !str_contains($b, 'HALB') && !str_contains($b, 'geheim-intern') && str_contains($b, 'lässt sich gerade nicht laden') && str_contains($b, '</body>'), 'HTTP: Fehler in einer Ansicht → nur Hinweis, Seite bleibt ganz');
 [$c, , $b] = $http('/community.php?v=albums');

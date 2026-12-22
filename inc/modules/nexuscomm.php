@@ -128,6 +128,7 @@ function nc_gid_merges_schema(): void { vrc_gid_merges_schema(); }
  * Nie über ein weiteres GhostID-Konto hinaus (keine Ketten: Unbeteiligte werden nie mitgesperrt); innerhalb eines Kontos ist die Menge für jede
  * Kennung gleich, also sieht beim Aufheben über eine Kennung jede andere dasselbe. Alle Quellen stammen aus verifizierten VRChat-Anmeldungen.
  * Lesefehler → NcError (fail closed: lieber ablehnen als eine Sperre übersehen).
+ * Dieselbe Regel gibt es gebündelt für Listen im Modul „Gemeinsames Netzwerk“ der GhostCommunity – Änderungen hier dort nachziehen (dessen Test vergleicht beide).
  * $GLOBALS['__nc_person_cache'] (nur als Array gesetzt, z. B. in rm_members) merkt sich Ergebnisse für lange Listen innerhalb eines Aufrufs.
  */
 function nc_person_ids(string $id): array {
