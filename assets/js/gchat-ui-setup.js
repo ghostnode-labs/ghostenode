@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /*
  * GhostCommunity E5-B7 – Einrichten, Wiederherstellen, „Gerät entfernt“ und Sperrbildschirm; dazu die Wahl des Sicherungs-Geheimnisses
- * (auch für „Passwort ändern“). Vorher laden: gchat-ui-kit.js. Die Kopplung (B8) hängt sich über window.GChatPair ein.
+ * (auch für „Passwort ändern“). Vorher laden: gchat-ui-kit.js. Die Kopplung mit der App (window.GChatPair, gchat-pair.js) zeigt pairPanel.
  */
 (function (root) {
     'use strict';
@@ -114,8 +114,77 @@
         return list;
     }
 
+    const canPair = () => !!(root.GChatPair && typeof root.GChatPair.create === 'function');
+
     /**
-     * Einrichten. o: { store, chat, bk, host, net, gone: ''|…, shared, backups, done(), wipe(), me }
+     * Kopplung mit der App VRC Nexus: die App zeigt den Code, dieser Browser nimmt ihn an und zeigt die Zahl, die IN DER APP eingetippt wird.
+     * o: { store, chat, net, bk, me, code?, shared() → bool, onDone(ergebnis) } → { el, running(), cancel(), focus() }. Je Versuch eine neue Instanz.
+     */
+    function pairPanel(o) {
+        let pair = null, answer = null;
+        const input = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: '40', value: o.code || '' });
+        const status = h('div', { class: 'gc-pair-status', role: 'status' }), ask = h('div', {}), err = h('p', { class: 'gc-error', role: 'alert' });
+        const stop = button(T('Kopplung abbrechen'), () => cancel(), { hidden: true });
+        const go = button(T('Koppeln'), run, { class: 'primary' });
+        const form = h('div', {}, field(T('Code aus der App'), input, T('20 Zeichen. Trennstriche und Kleinschreibung sind egal.')), go);
+        const el = h('div', {},
+            h('p', {}, T('In VRC Nexus „Browser koppeln“ wählen und den Code hier eingeben. Deine Kontakte sehen dann keine Warnung.')),
+            h('p', { class: 'gc-warn' }, T('Koppeln nur, wenn du gerade selbst in der App einen Code erzeugt hast. Niemand vom Team fragt nach diesem Code.')),
+            h('p', { class: 'gc-hint' }, T('Den Verlauf der letzten 30 Tage (nur Text) kannst du in der App mitschicken. Dort ist das zuerst ausgeschaltet. Auf einem fremden Rechner läge er dann auch dort.')),
+            form, status, ask, stop, err);
+
+        /** nur bei noch nicht eingerichtetem Browser, gefragt von gchat-pair.js (vor der Verbindung zur App): „Sicherung anlegen?“ → null = ohne */
+        const backup = previous => new Promise(resolve => {
+            const chooser = secretChooser([o.me]);
+            const end = v => { answer = null; chooser.wipe(); clear(ask); resolve(v); };
+            answer = () => end(null);
+            const problems = previous ? h('p', { class: 'gc-error', role: 'alert' }, (previous.problems || [previous.message]).map(x => T(x)).join(' ')) : null;
+            const yes = button(T('Sicherung anlegen'), async () => {
+                const s = await chooser.take();
+                if (s && answer) end({ bk: o.bk, secret: s.secret, kind: s.kind, names: [o.me], name: browserName() });
+            }, { class: 'primary' });
+            clear(ask).append(...[h('h3', {}, T('Sicherung anlegen?')), problems, chooser.el, h('div', { class: 'gc-actions' }, yes, button(T('Ohne Sicherung'), () => end(null)))].filter(Boolean));
+            yes.focus();
+        });
+        function show(z) {
+            clear(status);
+            if (z.step === 'connect') status.append(h('p', {}, T('Warte auf die App …')));
+            else if (z.step === 'number') status.append(h('p', {}, T('Tippe diese Zahl in der App ein:')), h('p', { class: 'gc-code gc-number' }, String(z.number).replace(/^(\d{3})(\d{3})$/, '$1 $2')));
+            else if (z.step === 'install') status.append(h('p', {}, T('Wird übernommen …')));
+        }
+        async function run() {
+            if (pair) return;
+            err.textContent = '';
+            const code = root.GChatPair.normalizeCode(input.value);
+            if (!code) { err.textContent = T('Das ist kein gültiger Code (20 Zeichen).'); input.focus(); return; }
+            const shared = !!o.shared();
+            let mine = null;
+            try { mine = pair = root.GChatPair.create(Object.assign({ store: o.store, chat: o.chat, net: o.net, onState: z => { if (mine === pair) show(z); }, name: browserName(), shared }, shared ? {} : { backup })); }
+            catch (e) { pair = null; err.textContent = T(e.message); return; }
+            root.GChatStore.persist();
+            form.hidden = true;
+            stop.hidden = false;
+            const z = await mine.run(code);
+            if (mine !== pair) return;
+            pair = null;
+            answer = null;
+            clear(ask); clear(status);
+            form.hidden = false;
+            stop.hidden = true;
+            input.value = '';
+            if (z.step === 'done') await o.onDone(z.result);
+            else if (z.step === 'error') { err.textContent = T(z.error); input.focus(); }
+        }
+        function cancel() {
+            if (!pair) return;
+            if (pair.cancel() === false) return;   // die Übernahme läuft schon
+            if (answer) answer();
+        }
+        return { el, running: () => !!pair, cancel, focus() { el.scrollIntoView({ block: 'nearest' }); (o.code ? go : input).focus(); } };
+    }
+
+    /**
+     * Einrichten. o: { store, chat, bk, host, net, gone: ''|…, shared, backups, done(), wipe(), me, code?, panel(kopplung), paired(ergebnis) }
      */
     function setupScreen(o) {
         const host = clear(o.host);
@@ -126,7 +195,6 @@
             T('Dann gibt es keine Sicherung, der Chat vergisst dieses Gerät beim Abmelden und die Webseite entfernt es nach 24 Stunden.'));
         const backupBox = check(T('Sicherung anlegen'), true, on => { withBackup = on; renderBackup(); },
             T('Damit ist dieser Browser nach dem Löschen der Website-Daten wieder dasselbe Gerät. Ohne Sicherung geht das später nicht.'));
-        const area = h('div', {});
         const renderBackup = () => {
             backupBox.hidden = shared;
             chooser.el.hidden = shared || !withBackup;
@@ -155,12 +223,9 @@
             } finally { go.disabled = false; bar.stop(); }
         }, { class: 'primary' });
 
-        const pairing = root.GChatPair && typeof root.GChatPair.open === 'function';
-        let history = false;
-        const pairBox = pairing ? card('xl', T('Mit der App koppeln'),
-            h('p', {}, T('Wenn du VRC Nexus hast, bestätigt die App diesen Browser. Deine Kontakte sehen dann keine Warnung.')),
-            check(T('Auch den Verlauf der letzten 30 Tage übertragen (nur Text)'), false, on => { history = on; }, T('Auf einem fremden Rechner läge er dann auch dort.')),
-            button(T('Koppeln starten'), () => root.GChatPair.open({ store: o.store, chat: o.chat, bk: o.bk, net: o.net, history, shared, host: area, onDone: () => o.done('') }))) : null;
+        const panel = canPair() ? pairPanel({ store: o.store, chat: o.chat, net: o.net, bk: o.bk, me: o.me, code: o.code, shared: () => shared, onDone: o.paired }) : null;
+        const pairBox = panel ? card('xl', T('Mit der App koppeln'), panel.el) : null;
+        o.panel(panel);
 
         renderBackup();
         const goneText = o.gone ? card('xl', null, h('div', { class: 'gc-banner warn', role: 'alert' }, icon('warn'), h('div', {}, h('p', {}, T(o.goneText)), h('p', {}, T('Dein Verlauf in diesem Browser bleibt.')),
@@ -177,8 +242,10 @@
                 card('s', T('Gut zu wissen'),
                     h('p', {}, T('Privates Fenster: Nach dem Schließen ist hier alles weg.')),
                     h('p', {}, T('Manche Browser löschen Website-Daten nach längerer Pause. Mit Sicherung richtest du dann alles wieder ein.'))),
+                o.code ? pairBox : null,
                 o.backups.length ? card('xl', T('Sicherung wiederherstellen'), restoreList(o.backups, { bk: o.bk, onRestored: o.restored, onChanged: o.reload })) : null,
-                pairBox, area)));
+                o.code ? null : pairBox)));
+        if (panel && o.code) panel.focus();
         return host;
     }
 
@@ -193,5 +260,5 @@
         if (f) f.focus();
     }
 
-    root.GChatUISetup = { browserProblem, setupScreen, lockScreen, restoreList, secretChooser, progressBar, browserName };
+    root.GChatUISetup = { browserProblem, canPair, pairPanel, setupScreen, lockScreen, restoreList, secretChooser, progressBar, browserName };
 }(window));

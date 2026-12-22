@@ -9,6 +9,7 @@ js assets/js/gchat-store.js
 js assets/js/gchat-trust.js
 js assets/js/gchat-core.js
 js assets/js/gchat-backup.js
+js assets/js/gchat-pair.js
 js assets/js/gc-e2e-bridge.js
 js assets/js/site-dict.js
 js assets/js/gchat-ui-kit.js

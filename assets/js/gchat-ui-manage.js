@@ -47,13 +47,12 @@
         }
         const warn = notices.filter(n => n.why === 'bad' || n.why === 'nokey').map(n => h('div', { class: 'gc-banner warn', role: 'alert' }, icon('warn'),
             h('p', {}, T('Die Schlüssel eines Geräts ({geraet}) passen nicht zusammen. Dorthin wird nichts gesendet.', { geraet: devShort(n.device) }))));
-        const pair = root.GChatPair && typeof root.GChatPair.open === 'function';
-        const area = h('div', {});
+        const panel = S.canPair() ? S.pairPanel({ store, chat, net, bk: ctx.bk, me: ctx.me, code: ctx.takePairCode(), shared: () => !!st.shared, onDone: ctx.paired }) : null;
+        ctx.setPair(panel);
         clear(host).append(page(T('Geräte'),
             card('xl', T('Deine Geräte'), warn, list, h('p', { class: 'gc-hint' }, T('Jeder Browser ist ein eigenes Gerät mit eigenem Schlüssel.'))),
-            pair ? card('m', T('Mit der App koppeln'), h('p', {}, T('Bestätige diesen Browser mit VRC Nexus.')), button(T('Koppeln starten'), () => root.GChatPair.open({ store, chat, bk: ctx.bk, net, history: false, host: area, onDone: redo }))) : null,
-            area,
-            card(pair ? 'm' : 'xl', T('Gerät verloren?'), h('p', {}, T('Entferne es oben. Melde dich außerdem auf der Webseite überall ab und lösche die Sicherung dieses Geräts.')), h('a', { class: 'gc-btn', href: ctx.home }, T('Zur Webseite')))));
+            panel ? card('xl', T('Mit der App koppeln'), panel.el) : null,
+            card('xl', T('Gerät verloren?'), h('p', {}, T('Entferne es oben. Melde dich außerdem auf der Webseite überall ab und lösche die Sicherung dieses Geräts.')), h('a', { class: 'gc-btn', href: ctx.home }, T('Zur Webseite')))));
     }
 
     // ---------------------------------------------------------------- Sicherung
@@ -68,7 +67,7 @@
         let items = [];
         try { items = await bk.list(); } catch (e) { trouble = trouble || e; }
         const err = h('p', { class: 'gc-error', role: 'alert' });
-        const run = fn => async () => { err.textContent = ''; try { await fn(); } catch (e) { if (e.code === 'retry' || e.retry) { await bk.refresh().catch(() => {}); } if (e.code !== 'aborted') err.textContent = T(e.message); return; } await redo(); };
+        const run = fn => async () => { err.textContent = ''; try { await fn(); } catch (e) { if (e.retry) { await bk.refresh().catch(() => {}); } if (e.code !== 'aborted') err.textContent = T(e.message); return; } await redo(); };
 
         const damaged = trouble && (trouble.code === 'damaged' || trouble.code === 'local');
         const people = list => list.map(ctx.nameOf).join(', ');

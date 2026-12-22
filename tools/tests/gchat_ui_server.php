@@ -22,6 +22,7 @@ foreach ($ui as [$k, $f]) if ($p === "/" . $f) {
     $file = $here . "/" . $f;
     if (strpos($f, "assets/img/pages/") === 0 && getenv("GCHAT_PAGES")) $file = getenv("GCHAT_PAGES") . "/" . basename($f);
     if (strpos($f, "assets/img/brand/") === 0 && getenv("GCHAT_BRAND")) $file = getenv("GCHAT_BRAND") . "/" . basename($f);
-    if (!is_file($file)) break;
+    if ($f === "assets/js/gchat-pair.js" && getenv("GCHAT_PAIR")) $file = getenv("GCHAT_PAIR");
+    if (!is_file($file)) { http_response_code(404); exit; }
     header("Content-Type: " . ["js" => "text/javascript; charset=utf-8", "css" => "text/css; charset=utf-8", "svg" => "image/svg+xml", "png" => "image/png"][pathinfo($f, PATHINFO_EXTENSION)]); readfile($file); exit; }');
 require __DIR__ . '/gchat_core_server.php';

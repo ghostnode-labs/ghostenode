@@ -9,10 +9,11 @@
     const K = root.GChatUIKit, { T, h, clear, icon, iconButton, button, safeText, safeName } = K;
     const HUNG_MS = 10 * 60000, TEXT_MAX = 4000, PERSON = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/;
     const EMOJI_PICK = ['😀', '😂', '🙂', '😉', '😊', '😍', '🤔', '😮', '😢', '😭', '😡', '👍', '👎', '👏', '🙏', '🎉', '🔥', '✨', '❤️', '💜', '🦊', '🐺', '🐾', '☕'];
-    const views = {};   // Entwurf je Person lebt im verschlüsselten Speicher (kv „draft:…“), nie in localStorage
+    const views = {};   // Entwurf je Person lebt im verschlüsselten Speicher (kv „draft:…“), nie offen im Browser
 
     function create(ctx, host) {
         const { store, chat } = ctx;
+        const seenUpTo = {};
         let current = '', sigList = '', sigMsgs = '', sigBanner = '', reply = null, editing = null, draftTimer = null, busy = false, reading = false, query = '';
         const listBox = h('ul', { class: 'gc-convs' });
         const search = h('input', { type: 'search', class: 'gc-search', 'aria-label': T('Unterhaltungen durchsuchen'), placeholder: T('Suchen …'), autocomplete: 'off', oninput: e => { query = e.target.value.toLowerCase(); sigList = ''; refresh(); } });
@@ -321,7 +322,7 @@
 
         // ------------------------------------------------------------ Verlauf zeichnen
         const sysText = m => {
-            let t = safeText(m.text).replace(/^\s*⚠\s*/, '');
+            let t = safeText(m.text).replace(/^\s*\u26A0\s*/, '');
             const a = t.match(/^Nachricht konnte nicht entschlüsselt werden \((.*)\)\.$/);
             if (a) return T('Nachricht konnte nicht entschlüsselt werden ({grund}).', { grund: T(a[1]) });
             const b = t.match(/^(\d+) Nachricht\(en\) aus der Zeit vor der Wiederherstellung sind hier nicht lesbar\. Neue Nachrichten kommen wieder an\.$/);
@@ -450,7 +451,10 @@
             reading = true;
             try {
                 const unread = (await chat.unread())[id];
-                if (unread || (await store.history(id)).some(m => !m.me && !m.sys && !m.deleted)) {
+                const last = (await store.history(id)).filter(m => !m.me && !m.sys && !m.deleted).pop();
+                // je neuester Nachricht nur einmal: sonst schriebe und fragte jeder Abruf, auch wenn das Senden gerade nicht geht
+                if (unread || (last && seenUpTo[id] !== last.id)) {
+                    if (last) seenUpTo[id] = last.id;
                     if (ctx.prefs.receipts) await chat.sendRead(id); else if (unread) await chat.markRead(id);
                     if (unread) { sigList = ''; await refresh(); ctx.badge(); }
                 }

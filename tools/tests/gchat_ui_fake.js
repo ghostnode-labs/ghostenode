@@ -28,6 +28,7 @@ function dict() {
 
 /** Datei aus dem Repo; Seitenbilder und Logo kommen ggf. aus einem anderen Arbeitsbaum (GCHAT_PAGES, GCHAT_BRAND) */
 function resolve(rel) {
+    if (rel === 'assets/js/gchat-pair.js' && process.env.GCHAT_PAIR) return process.env.GCHAT_PAIR;   // Kopplung aus ihrem Zweig, solange er nicht hier ist
     if (rel.startsWith('assets/img/pages/') && process.env.GCHAT_PAGES) return path.join(process.env.GCHAT_PAGES, path.basename(rel));
     if (rel.startsWith('assets/img/brand/') && process.env.GCHAT_BRAND) return path.join(process.env.GCHAT_BRAND, path.basename(rel));
     return path.join(ROOT, rel);

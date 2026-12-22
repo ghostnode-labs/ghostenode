@@ -389,24 +389,66 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
             await s.ctx.close();
         });
 
-        await t('Kopplung: Einstieg mit Verlaufs-Häkchen (Standard aus), Code verlässt die Adresse', async () => {
+        await t('Kopplung: Code aus der Adresse, Warnung, Zahl, Sicherungsfrage, Abbruch, Fehler (Schnittstelle von gchat-pair.js)', async () => {
             const ctx = await browser.newContext({ locale: 'de-DE' });
-            await ctx.addInitScript(() => { window.GChatPair = { open: o => { window.__pair = { history: o.history, code: o.code || '' }; } }; });
-            const s = await open(F.U('d'), { ctx }), p = s.page;
-            const box = p.getByLabel('Auch den Verlauf der letzten 30 Tage übertragen (nur Text)');
-            assert.strictEqual(await box.isChecked(), false);
-            await btn(p, 'Koppeln starten').click();
-            assert.deepStrictEqual(await p.evaluate(() => window.__pair), { history: false, code: '' });
-            await box.check();
-            await btn(p, 'Koppeln starten').click();
-            assert.strictEqual(await p.evaluate(() => window.__pair.history), true);
-            await p.goto(srv.url + 'gchat.php#k=ABCDEFGHJKMNPQRSTVWX');
-            await p.reload();
-            await p.goto('about:blank');
-            await p.goto(srv.url + 'gchat.php#k=ABCDEFGHJKMNPQRSTVWX');
-            await p.waitForFunction(() => window.__pair && window.__pair.code);
+            // Stellvertreter mit genau der Schnittstelle: die Schritte löst der Test selbst aus
+            const stub = () => {
+                window.__log = [];
+                window.GChatPair = {
+                    normalizeCode: t => { const x = String(t).toUpperCase().replace(/[\s-]/g, ''); return /^[0-9A-HJKMNP-TV-Z]{20}$/.test(x) ? x : ''; },
+                    takeCode: (loc, hist) => { const m = /^#k=(.*)$/.exec(loc.hash); if (!m) return ''; hist.replaceState(null, '', loc.pathname); return window.GChatPair.normalizeCode(m[1]); },
+                    create: o => {
+                        let end;
+                        const done = z => { end(z); return z; };
+                        window.__pair = { step: z => { o.onState(z); }, done, ask: async () => { const r = await o.backup(null); window.__log.push(r ? 'backup ' + r.kind + ' ' + !!r.bk : 'ohne'); } };
+                        window.__log.push('create ' + o.shared + ' ' + typeof o.backup);
+                        return { run: code => { window.__log.push('run ' + code); o.onState({ step: 'connect' }); return new Promise(res => { end = res; }); }, cancel: () => { window.__log.push('cancel'); done({ step: 'cancelled' }); return true; }, state: () => ({}) };
+                    },
+                };
+            };
+            // die echte Datei darf den Stellvertreter nicht überschreiben
+            await ctx.route('**/assets/js/gchat-pair.js*', r => r.fulfill({ contentType: 'text/javascript', body: '(' + stub + ')();' }));
+            const s = await open(F.U('d'), { ctx, hash: '#k=ABCDEFGHJKMNPQRSTVWX' }), p = s.page;
+            const input = p.getByLabel('Code aus der App');
+            await input.waitFor();
             assert.strictEqual(await p.evaluate(() => location.hash), '');
+            assert.strictEqual(await input.inputValue(), 'ABCDEFGHJKMNPQRSTVWX');
+            assert.ok(await p.getByText('Koppeln nur, wenn du gerade selbst in der App einen Code erzeugt hast.').isVisible());
+            assert.deepStrictEqual(await p.evaluate(() => window.__log), [], 'nie von selbst koppeln');
+            await btn(p, 'Koppeln').click();
+            await p.getByText('Warte auf die App').waitFor();
+            await p.evaluate(() => window.__pair.step({ step: 'number', number: '123456' }));
+            await p.getByText('123 456').waitFor();
+            await p.evaluate(() => { window.__pair.ask(); });
+            await btn(p, 'Sicherung anlegen').click();
+            const c = await p.locator('.gc-dialog .gc-code').textContent();
+            await dialog(p).locator('input').fill(c.slice(-4));
+            await btn(p, 'Weiter').click();
+            await p.waitForFunction(() => window.__log.some(x => x === 'backup code true'));
+            await btn(p, 'Kopplung abbrechen').click();
+            await input.waitFor();
+            await input.fill('zu kurz');
+            await btn(p, 'Koppeln').click();
+            await p.getByText('Das ist kein gültiger Code').waitFor();
+            await input.fill('ABCD-EFGH-JKMN-PQRS-TVWX');
+            await btn(p, 'Koppeln').click();
+            await p.evaluate(() => window.__pair.done({ step: 'error', code: 'expired', error: 'Der Code ist abgelaufen. Erzeuge in der App einen neuen.' }));
+            await p.getByText('Der Code ist abgelaufen.').waitFor();
+            assert.deepStrictEqual(await p.evaluate(() => window.__log), ['create false function', 'run ABCDEFGHJKMNPQRSTVWX', 'backup code true', 'cancel', 'create false function', 'run ABCDEFGHJKMNPQRSTVWX']);
+            await noCsp(p);
             await ctx.close();
+        });
+
+        await t('Kopplung mit der echten gchat-pair.js: lädt unter der Richtlinie, unbekannter Code → verständliche Meldung', async () => {
+            if (!process.env.GCHAT_PAIR && !fs.existsSync(path.join(__dirname, '..', '..', 'assets/js/gchat-pair.js'))) return 'gchat-pair.js nicht vorhanden – übersprungen';
+            const s = await open(F.U('6')), p = s.page;
+            await p.getByLabel('Code aus der App').fill('ABCDEFGHJKMNPQRSTVWX');
+            await btn(p, 'Koppeln').click();
+            await btn(p, 'Ohne Sicherung').click({ timeout: 5000 }).catch(() => { /* je nach Stand wird erst später gefragt */ });
+            assert.ok(!(await p.locator('#gchat').innerText()).includes('null'));
+            await p.locator('.gc-card', { hasText: 'Code aus der App' }).locator('.gc-error:not(:empty)').last().waitFor({ timeout: 30000 });
+            await noCsp(p);
+            await s.ctx.close();
         });
 
         await t('Sprache Englisch: Oberfläche übersetzt, Fremdtext bleibt', async () => {

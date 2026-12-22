@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /*
  * GhostCommunity E5-B7 – Start und Rahmen der Chat-Oberfläche: Browser prüfen, Speicher öffnen, Ablauf und Sicherung verbinden,
- * Navigation, Abruf-Takt, Sperren. Zuletzt laden (nach gchat-ui-kit.js, -chat.js, -setup.js, -manage.js).
+ * Navigation, Abruf-Takt, Sperren. Zuletzt laden (nach gchat-pair.js, gchat-ui-kit.js, -chat.js, -setup.js, -manage.js).
  *
  * Weitere Bereiche (Räume, Alben) melden sich vor DOMContentLoaded an:
  *   GChatUI.registerView({ id, label, icon, render(host, ctx) })      icon = Name aus assets/img/pages bzw. assets/img/gchat
- * Kopplung (B8, optional): window.GChatPair.open({ store, chat, bk, net, history, shared, code?, host, onDone() }).
+ * Kopplung (optional): window.GChatPair aus gchat-pair.js; die Oberfläche dafür steht in gchat-ui-setup.js (pairPanel).
  * Namen (optional): window.GChatPeople.names([ids]) → Promise({ id: Name }); sonst nur selbst vergebene Namen.
  */
 (function (root) {
@@ -13,6 +13,8 @@
     const K = root.GChatUIKit, S = root.GChatUISetup, M = root.GChatUIManage, { T, h, clear, icon, logo, button } = K;
     const POLL_VISIBLE = 5000, POLL_HIDDEN = 30000, POLL_MAX = 300000;
     const extra = [];
+    // Kopplungs-Code aus „#k=…“: so früh wie möglich lesen und aus der Adresse nehmen
+    let pairCode = root.GChatPair ? root.GChatPair.takeCode(root.location, root.history) : '';
     const GONE_TEXT = () => root.GChatCore.TEXT;
 
     async function boot() {
@@ -25,7 +27,7 @@
         const body = h('div', { class: 'gc-app' });
         clear(host).append(body, live);
         K.setHost(body);
-        // der Code hinter „#“ verlässt die Adresse sofort (Kopplung), „#to=“ öffnet eine Unterhaltung
+        // nichts hinter „#“ bleibt in der Adresse; „#to=“ öffnet eine Unterhaltung
         const hash = root.location.hash.slice(1);
         if (hash) root.history.replaceState(null, '', root.location.pathname + root.location.search);
 
@@ -96,7 +98,22 @@
             ctx.me = state.me;
             Object.assign(ctx, { store: app.store, chat: app.chat, bk: app.bk });
         }
+        /** laufende Kopplung beenden, bevor die Seite neu gezeichnet oder gesperrt wird */
+        const setPair = panel => { if (app.pair && app.pair !== panel) app.pair.cancel(); app.pair = panel; };
+        ctx.setPair = setPair;
+        ctx.takePairCode = () => { const c = pairCode; pairCode = ''; return c; };
+        ctx.paired = async r => {
+            await enter();
+            const lines = [T('Dieser Browser ist jetzt mit der App gekoppelt.')];
+            if (r.history) lines.push(T('{n} Nachrichten aus dem Verlauf übernommen.', { n: r.history }));
+            if (r.backup === 'saved') lines.push(T('Die Sicherung ist angelegt.'));
+            if (r.backup === 'pending') lines.push(T('Das Gerät ist eingerichtet. Die Sicherung wird nachgeholt.'));
+            if (r.clashes && r.clashes.length) lines.push(T('Bei diesen Personen widersprachen sich zwei Stände. Es gilt der strengere: {namen}', { namen: Array.from(new Set(r.clashes)).map(nameOf).join(', ') }));
+            if (!r.published) lines.push(T('Die Webseite kennt die neuen Schlüssel noch nicht. Das wird nachgeholt.'));
+            await K.info(T('Fertig'), lines);
+        };
         function stop() {
+            setPair(null);
             app.stopped = true;
             root.clearTimeout(app.timer);
             if (app.bk) app.bk.stop();
@@ -162,6 +179,7 @@
             toast = h('div', { class: 'gc-toast', role: 'alert', hidden: true });
             body.append(toast);
             S.setupScreen({
+                code: ctx.takePairCode(), panel: setPair, paired: ctx.paired,
                 store: app.store, chat: app.chat, bk: app.bk, net, host: inner, me: ctx.me, gone: st.gone, goneText: GONE_TEXT()[st.gone], shared: st.shared, backups,
                 wipe: () => wipeAll(), reload: async () => showSetup(await app.chat.status()),
                 done: async msg => { await enter(); if (msg) ctx.fail({ message: msg }); },
@@ -207,6 +225,7 @@
             go(app.view, true);
         }
         async function go(id, quiet) {
+            setPair(null);
             K.closeDialog(null);
             const v = views().find(x => x.id === id) || views()[0];
             app.view = v.id;
@@ -250,7 +269,7 @@
             if (what === 'devices') app.bk.changed();
             const view = app.chats;   // die Ansicht kann während des Wartens wechseln
             if (view) { await view.refresh(); view.markSeen(); }
-            else if (what === 'devices' && app.view === 'devices' && !K.dialogOpen()) go('devices', true);
+            else if (what === 'devices' && app.view === 'devices' && !K.dialogOpen() && !(app.pair && app.pair.running())) go('devices', true);
             await updateBadge();
         }
 
@@ -295,6 +314,8 @@
         root.addEventListener('pagehide', () => { if (app.chats) app.chats.flush(); });
 
         // ------------------------------------------------------------ Sperren, Abmelden, Löschen
+        /** ging doch nicht: Abruf wieder anwerfen und den Grund zeigen */
+        const resume = e => { app.leaving = false; ctx.fail(e); if (nav && nav.isConnected) { app.stopped = false; tick(); } };
         ctx.lock = () => app.store.lock().catch(e => ctx.fail(e));
         ctx.signOut = async () => {
             const st = await app.chat.status();
@@ -305,7 +326,7 @@
                 if (st.shared && st.setup) await app.chat.removeDevice(st.device).catch(() => {});
                 if (st.shared) await app.store.wipe(); else await app.store.signOut();
                 await net.call('logout', {}).catch(() => {});
-            } catch (e) { app.leaving = false; ctx.fail(e); return; }
+            } catch (e) { resume(e); return; }
             note(T('Abgemeldet'), st.shared ? T('Auf diesem Gerät ist alles gelöscht.') : T('Du bist auf dieser Adresse abgemeldet.'), homeLink());
         };
         async function wipeAll() {
@@ -322,7 +343,7 @@
             try {
                 if (unregister) await app.chat.removeDevice(st.device);
                 await app.store.wipe();
-            } catch (e) { app.leaving = false; ctx.fail(e); return; }
+            } catch (e) { resume(e); return; }
             note(T('Gelöscht'), T('Der Chat wurde in diesem Browser gelöscht.'), [button(T('Seite neu laden'), () => root.location.reload(), { class: 'primary' }), homeLink()]);
         }
         ctx.wipeAll = wipeAll;
@@ -330,8 +351,8 @@
         await start(false);
         const to = hash.match(/^to=([0-9a-z_-]{10,40})$/);
         if (to && app.chats) await app.chats.open(to[1], true);
-        const code = hash.match(/^k=([0-9A-HJKMNP-TV-Z]{20})$/);
-        if (code && root.GChatPair && app.store) root.GChatPair.open({ store: app.store, chat: app.chat, bk: app.bk, net, history: false, shared: false, code: code[1], host: body, onDone: () => enter() });
+        // schon eingerichtet: der Code wartet in „Geräte“ auf den Klick der Person (nie von selbst koppeln: der Link könnte von anderen stammen)
+        if (pairCode && app.view === 'chats' && app.chats) { await go('devices', true); if (app.pair) app.pair.focus(); }
     }
 
     root.GChatUI = { registerView: v => { extra.push(v); } };

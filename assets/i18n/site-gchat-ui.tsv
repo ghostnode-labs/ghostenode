@@ -111,10 +111,6 @@ Chat einrichten	Set up the chat	Configurer la discussion	チャットを設定
 Schlüssel werden erzeugt …	Creating keys …	Création des clés …	鍵を作成しています…
 Das Gerät ist eingerichtet. Die Sicherung wird nachgeholt.	The device is set up. The backup will be made later.	L’appareil est configuré. La sauvegarde sera faite plus tard.	端末を設定しました。バックアップは後で作成されます。
 Mit der App koppeln	Pair with the app	Associer avec l’application	アプリとペアリング
-Wenn du VRC Nexus hast, bestätigt die App diesen Browser. Deine Kontakte sehen dann keine Warnung.	If you have VRC Nexus, the app confirms this browser. Your contacts then see no warning.	Si vous avez VRC Nexus, l’application confirme ce navigateur. Vos contacts ne voient alors aucun avertissement.	VRC Nexus があれば、アプリがこのブラウザーを確認します。相手に警告は表示されません。
-Auch den Verlauf der letzten 30 Tage übertragen (nur Text)	Also transfer the history of the last 30 days (text only)	Transférer aussi l’historique des 30 derniers jours (texte seul)	直近 30 日の履歴も転送（テキストのみ）
-Auf einem fremden Rechner läge er dann auch dort.	On someone else’s computer it would then be there too.	Sur l’ordinateur d’autrui, il s’y trouverait alors aussi.	他人のパソコンでは、そこにも履歴が残ります。
-Koppeln starten	Start pairing	Lancer l’association	ペアリングを開始
 Dein Verlauf in diesem Browser bleibt.	Your history in this browser stays.	Votre historique dans ce navigateur reste.	このブラウザーの履歴は残ります。
 Alles auf diesem Gerät löschen	Delete everything on this device	Tout supprimer sur cet appareil	この端末のすべてを削除
 Verschlüsselten Chat einrichten	Set up the encrypted chat	Configurer la discussion chiffrée	暗号化チャットを設定
@@ -150,7 +146,6 @@ Das bin ich nicht	That is not me	Ce n’est pas moi	自分ではありません
 Diesen Browser entfernen	Remove this browser	Retirer ce navigateur	このブラウザーを削除
 Deine Geräte	Your devices	Vos appareils	あなたの端末
 Jeder Browser ist ein eigenes Gerät mit eigenem Schlüssel.	Each browser is its own device with its own key.	Chaque navigateur est un appareil à part avec sa propre clé.	ブラウザーごとに独自の鍵を持つ別の端末になります。
-Bestätige diesen Browser mit VRC Nexus.	Confirm this browser with VRC Nexus.	Confirmez ce navigateur avec VRC Nexus.	VRC Nexus でこのブラウザーを確認します。
 Gerät verloren?	Lost a device?	Appareil perdu ?	端末を紛失しましたか？
 Entferne es oben. Melde dich außerdem auf der Webseite überall ab und lösche die Sicherung dieses Geräts.	Remove it above. Also sign out everywhere on the website and delete the backup of that device.	Retirez-le ci-dessus. Déconnectez-vous aussi partout sur le site et supprimez sa sauvegarde.	上で削除してください。ウェブサイトで全端末をサインアウトし、その端末のバックアップも削除してください。
 Sicherung ersetzen?	Replace backup?	Remplacer la sauvegarde ?	バックアップを置き換えますか？
@@ -294,3 +289,26 @@ Geräte-Zertifikat ungültig.	Device certificate invalid.	Certificat d’apparei
 Gerät nicht gefunden.	Device not found.	Appareil introuvable.	端末が見つかりません。
 Ohne Sicherheitsnummer gibt es nichts zu bestätigen.	There is nothing to confirm without a safety number.	Rien à confirmer sans numéro de sécurité.	安全番号がないため確認するものがありません。
 Gerät fehlt.	Device missing.	Appareil manquant.	端末がありません。
+Kopplung abbrechen	Cancel pairing	Annuler l’association	ペアリングを中止
+Koppeln	Pair	Associer	ペアリング
+Code aus der App	Code from the app	Code de l’application	アプリのコード
+20 Zeichen. Trennstriche und Kleinschreibung sind egal.	20 characters. Dashes and lower case do not matter.	20 caractères. Tirets et minuscules sans importance.	20 文字。ハイフンや小文字は区別しません。
+In VRC Nexus „Browser koppeln“ wählen und den Code hier eingeben. Deine Kontakte sehen dann keine Warnung.	Choose “Pair browser” in VRC Nexus and enter the code here. Your contacts then see no warning.	Choisissez « Associer un navigateur » dans VRC Nexus et saisissez le code ici. Vos contacts ne voient alors aucun avertissement.	VRC Nexus で「ブラウザーをペアリング」を選び、コードをここに入力してください。相手に警告は表示されません。
+Koppeln nur, wenn du gerade selbst in der App einen Code erzeugt hast. Niemand vom Team fragt nach diesem Code.	Only pair if you just created a code in the app yourself. Nobody from the team asks for this code.	N’associez que si vous venez de créer vous-même un code dans l’application. Personne de l’équipe ne demande ce code.	自分でアプリでコードを作成した直後にのみペアリングしてください。運営がこのコードを尋ねることはありません。
+Den Verlauf der letzten 30 Tage (nur Text) kannst du in der App mitschicken. Dort ist das zuerst ausgeschaltet. Auf einem fremden Rechner läge er dann auch dort.	You can send the history of the last 30 days (text only) from the app. It is off there by default. On someone else’s computer it would then be there too.	Vous pouvez envoyer depuis l’application l’historique des 30 derniers jours (texte seul). C’est désactivé par défaut. Sur l’ordinateur d’autrui, il s’y trouverait alors aussi.	直近 30 日の履歴（テキストのみ）はアプリから送れます。初期設定はオフです。他人のパソコンでは、そこにも履歴が残ります。
+Sicherung anlegen?	Create a backup?	Créer une sauvegarde ?	バックアップを作成しますか？
+Ohne Sicherung	Without a backup	Sans sauvegarde	バックアップなし
+Warte auf die App …	Waiting for the app …	En attente de l’application …	アプリを待っています…
+Tippe diese Zahl in der App ein:	Type this number into the app:	Saisissez ce nombre dans l’application :	この番号をアプリに入力してください:
+Wird übernommen …	Applying …	Reprise en cours …	反映しています…
+Das ist kein gültiger Code (20 Zeichen).	That is not a valid code (20 characters).	Ce code n’est pas valide (20 caractères).	有効なコードではありません（20 文字）。
+Dieser Browser ist jetzt mit der App gekoppelt.	This browser is now paired with the app.	Ce navigateur est maintenant associé à l’application.	このブラウザーはアプリとペアリングされました。
+{n} Nachrichten aus dem Verlauf übernommen.	{n} messages taken over from the history.	{n} messages de l’historique repris.	履歴から {n} 件のメッセージを引き継ぎました。
+Die Sicherung ist angelegt.	The backup has been created.	La sauvegarde a été créée.	バックアップを作成しました。
+Dieser Code wurde schon benutzt. Erzeuge in der App einen neuen.	This code was already used. Create a new one in the app.	Ce code a déjà été utilisé. Créez-en un nouveau dans l’application.	このコードは使用済みです。アプリで新しく作成してください。
+Diesen Code gibt es nicht (mehr). Erzeuge in der App einen neuen.	This code does not exist (any more). Create a new one in the app.	Ce code n’existe pas (ou plus). Créez-en un nouveau dans l’application.	このコードは（もう）ありません。アプリで新しく作成してください。
+Der Code ist abgelaufen. Erzeuge in der App einen neuen.	The code has expired. Create a new one in the app.	Le code a expiré. Créez-en un nouveau dans l’application.	コードの有効期限が切れました。アプリで新しく作成してください。
+Die Antwort passt nicht zu diesem Code. Zur Sicherheit wurde abgebrochen.	The answer does not match this code. It was aborted for safety.	La réponse ne correspond pas à ce code. Abandon par sécurité.	応答がこのコードと一致しないため、安全のため中止しました。
+Die Bestätigung der App ist ungültig. Zur Sicherheit wurde nichts übernommen.	The confirmation from the app is invalid. For safety nothing was taken over.	La confirmation de l’application n’est pas valide. Rien n’a été repris par sécurité.	アプリの確認が無効なため、安全のため何も反映していません。
+In diesem Browser wurde inzwischen ein anderes Gerät eingerichtet. Bitte neu koppeln.	Another device was set up in this browser in the meantime. Please pair again.	Un autre appareil a été configuré entre-temps dans ce navigateur. Recommencez l’association.	その間にこのブラウザーで別の端末が設定されました。もう一度ペアリングしてください。
+Die Kopplung ist fehlgeschlagen.	Pairing failed.	L’association a échoué.	ペアリングに失敗しました。
