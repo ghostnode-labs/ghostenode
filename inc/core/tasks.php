@@ -27,6 +27,7 @@ const TASKS = [
     'federation' => ['🛰', 'Föderation', 'Öffentliche Clubs und Profile der Partner-Server abgleichen (Admin → System → Föderation).', 60, true],
     'activitypub' => ['🐘', 'Fediverse (ActivityPub)', 'Beiträge, Profil-Änderungen, Annahmen und Löschungen an Follower im Fediverse zustellen (Wiederholung mit Wartezeit, nach 3 Tagen aufgeben) und abgemeldete Profile/zurückgezogene Beiträge abgleichen.', 1, true],
     'vipgist'   => ['⭐', 'VIP-Listen → Gist', 'VIP-Listen ins GitHub-Gist spiegeln, wenn sich etwas geändert hat (auch abgelaufene Einträge). Nur mit Gist-Token.', 15, true],
+    'gccare'    => ['🫂', 'GhostCommunity aufräumen', 'Abgelaufene Einträge von GhostCommunity löschen (Einwilligungs-Nachweise nach 1 Jahr).', 1440, true],
     'voice'     => ['🎙', 'Sprachräume', 'Abgelaufene Sprach-Tokens löschen, VRChat-Gruppen zwischenspeichern und die automatischen Kanäle (je Club, Gruppe, Rolle) abgleichen.', 15, true],
     'newsletter' => ['📰', 'Newsletter-Versand', 'Gestartete Newsletter-Ausgaben in Teilen verschicken (Obergrenze je Lauf und Stunde, Admin → Newsletter) und unbestätigte Anmeldungen nach 48 Std. löschen.', 5, true],
     'collab'    => ['🤝', 'Kollab-Suche', 'Gesuche nach 60 Tagen ablaufen lassen, alte geschlossene Gesuche (90 Tage) und abgelehnte Anfragen (30 Tage) löschen.', 60, true],
@@ -122,6 +123,9 @@ function task_run(string $id): string {
         case 'ext':   // 9.6: optionale Zusatzmodule (inc/modules/ext.php)
             require_once APP_ROOT . '/inc/modules/ext.php';
             return ext_tasks_run();
+        case 'gccare':   // GhostCommunity (inc/modules/gchooks.php)
+            require_once APP_ROOT . '/inc/modules/gchooks.php';
+            return gch_care();
         case 'voice':
             require_once APP_ROOT . '/inc/modules/voice.php';
             return vo_task();

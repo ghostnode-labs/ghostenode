@@ -25,16 +25,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['gcweb']) && 
     $me = current_user();
     session_write_close();
     require_once __DIR__ . '/inc/modules/ghostid.php';
+    require_once __DIR__ . '/inc/modules/gchooks.php';
     $code = 200;
     try {
-        if (nw_rate_over('gc|' . (int)$me['id'], 240)) { $code = 429; throw new GidError('Zu viele Anfragen – kurz warten.'); }
+        $in = $_POST; unset($in['_files']); if ($_FILES) $in['_files'] = $_FILES;   // Datei-Uploads (z. B. Chiffretext) für die Module
+        [$bucket, $perMin] = GC_RATE[gch_prefix((string)($_POST['act'] ?? ''))] ?? ['gc', 240];
+        if (nw_rate_over($bucket . '|' . (int)$me['id'], $perMin)) { $code = 429; throw new GidError('Zu viele Anfragen – kurz warten.'); }
         if ((string)($_POST['act'] ?? '') === 'voiceweb_token') {   // 🎙 Sprachraum (Test): Einmal-Token für die Brücke (inc/modules/voiceweb.php)
             require_once __DIR__ . '/inc/modules/voiceweb.php';
             $out = vw_issue($me, (int)($_POST['channel'] ?? 0));
         } elseif ((string)($_POST['act'] ?? '') === 'voiceweb_channels') {   // Kanalbaum zur Auswahl (nur freigegebene Kanäle, nie 18+)
             require_once __DIR__ . '/inc/modules/voiceweb.php';
             $out = vw_channels($me);
-        } else $out = gid_action($me, (string)($_POST['act'] ?? ''), $_POST);
+        } else $out = gid_action($me, (string)($_POST['act'] ?? ''), $in);
     } catch (WaError $e) {
         $out = ['error' => $e->getMessage()]; $code = $e->status;
     } catch (NcError | NxError $e) {
@@ -44,6 +47,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['gcweb']) && 
         $out = ['error' => 'Serverfehler.']; $code = 500;
     }
     http_response_code($code);
+    if (isset($out['__bin'])) { gch_send_bin((array)$out['__bin']); exit; }
     echo json_encode($out, JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -95,6 +99,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['gcfury'])) {
     } catch (FyDenied | FyError | GidError $e) { $fyErr = $e->getMessage(); $fyIn = $_POST;
     } catch (Throwable $e) { error_log('community.php furry: ' . $e->getMessage()); $fyErr = 'Speichern fehlgeschlagen.'; $fyIn = $_POST; }
 }
+require_once __DIR__ . '/inc/modules/gchooks.php';
 $menu = gc_menu();
 $view = gc_view_id((string)($_GET['v'] ?? ''));
 $cur = $view !== '' ? gc_item($view) : null;
@@ -204,7 +209,9 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
     <?php else: $id = $cur['id']; $ic = $cur['icon']; $l = $cur['label']; $d = $cur['desc']; $sz = 'sz-xl'; ?>
     <section class="gc-sec gc-view" aria-label="<?= e($l) ?>">
       <div class="gc-grid nx-masonry">
-        <?php if ($cur['kind'] === 'soon'): ?>
+        <?php $gcView = $canUse ? gch_view_file($id) : ''; // eigene Ansicht eines Pakets (inc/views/gc/<id>.php) statt der Standardkarte
+        if ($gcView !== ''): include $gcView; ?>
+        <?php elseif ($cur['kind'] === 'soon'): ?>
           <div class="gc-card gc-soon sz-xl" id="s-<?= e($id) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p><span class="gc-badge"><?= e($stage($cur['to'])) ?></span></p><p class="muted">Dieser Bereich ist noch in Arbeit und wird hier freigeschaltet, sobald er fertig ist.</p></div></div>
         <?php elseif ($cur['kind'] === 'app'): ?>
           <?php if ($id === 'profile'): ?>
@@ -421,6 +428,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
 </div>
 <script src="assets/js/community.js?v=<?= filemtime(__DIR__ . '/assets/js/community.js') ?>"></script>
 <?php if ($canUse && $isApp): ?><script src="assets/js/community-app.js?v=<?= filemtime(__DIR__ . '/assets/js/community-app.js') ?>"></script>
-<?php if ($view === 'rooms'): ?><script src="assets/js/community-rooms.js?v=<?= filemtime(__DIR__ . '/assets/js/community-rooms.js') ?>"></script><?php endif; endif; ?>
+<?php endif; if ($canUse && $view !== ''): foreach (gch_scripts($view) as $gcJs => $gcMt): ?><script src="<?= e($gcJs) ?>?v=<?= $gcMt ?>"></script>
+<?php endforeach; endif; if ($canUse && $isApp): ?><?php if ($view === 'rooms'): ?><script src="assets/js/community-rooms.js?v=<?= filemtime(__DIR__ . '/assets/js/community-rooms.js') ?>"></script><?php endif; endif; ?>
 <?php if ($canUse && $vwReady && $view === 'voice'): ?><script src="assets/js/voiceweb.js?v=<?= filemtime(__DIR__ . '/assets/js/voiceweb.js') ?>"></script><?php endif; ?>
 </body></html>

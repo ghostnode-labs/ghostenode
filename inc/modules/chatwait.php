@@ -182,6 +182,7 @@ function cw_block(PDO $db, array $acc, string $uid, bool $on): array {
         $db->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute([$me, $uid, time()]);
         $db->prepare("UPDATE chat_wait SET state = 'no', acc_gn = 0 WHERE from_uid = ? AND to_uid = ?")->execute([$uid, $me]);
     }
+    require_once __DIR__ . '/gchooks.php'; gch_fire('block', $me, $uid, $on);   // App und GhostCommunity laufen beide hier durch
     return cw_blocks($db, $acc);
 }
 /** Absender: Eintrag zurückziehen (abgebrochen) oder erledigt (zugestellt). Grabsteine (abgelehnt/blockiert) bleiben bis zum Ablauf. */
