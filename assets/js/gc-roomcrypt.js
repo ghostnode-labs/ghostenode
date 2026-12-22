@@ -18,7 +18,7 @@
     'use strict';
 
     const ROTATE_N = 100, ROTATE_MS = 7 * 86400000, MAX_STEPS = 2000;
-    const MAX_TEXT = 4000, MAX_REF = 16, MAX_EMOJI = 8, MAX_ENV = 65536, MAX_PEERS = 500, MAX_SENDER = 100, MAX_SEEN = 5000, MAX_CACHE = 2000;
+    const MAX_TEXT = 4000, MAX_REF = 16, MAX_EMOJI = 8, MAX_ENV = 65536, MAX_PEERS = 500, MAX_SENDER = 100, MAX_NEW = 100, MAX_SEEN = 5000, MAX_CACHE = 2000;
     const REPORT_MS = 86400000;   // größere Abweichung zwischen signierter und Server-Zeit nimmt die Webseite bei Meldungen nicht an
     const HEX16 = /^[0-9a-f]{16}$/;
     const BATCH = 20, PAUSE = 20000, AGAIN_MS = 10 * 60000;   // Nachreichen: Schübe von 20, Pause dazwischen
@@ -63,7 +63,6 @@
             this.d = Object.assign({ now: () => Date.now(), random: C.random, newSigningKey: C.newSigningKey, pauseMs: PAUSE, againMs: AGAIN_MS }, deps || {});
             this.cache = new Map();   // entschlüsselte Nachrichten nur im Arbeitsspeicher (für Melden)
             this.flushing = new Map();   // Kanal → laufendes Nachreichen
-            this.denied = new Map();   // Kanäle ohne Zugriff, für die Schlüssel kamen
             this.stopped = 0;
         }
         rid() { return C.hex(this.d.random(8)); }
@@ -122,20 +121,33 @@
         async onKey(from, p) {
             if (typeof from !== 'string' || !from || !validKey(p)) return false;
             const { me } = await this.b.identity();
-            if (!(await this.reachable(p.room))) return false;
-            await this.remember(p.room, from.toLowerCase() + '|' + p.sid, {
+            from = from.toLowerCase();
+            if (from !== me) await this.limitNew(p.room, from);
+            await this.remember(p.room, from + '|' + p.sid, {
                 ck0: p.ck, idx0: p.idx || 0, sigPub: p.sigPub, dev: typeof p.dev === 'string' ? p.dev.slice(0, 16) : '',
                 epoch: typeof p.epoch === 'string' ? p.epoch.slice(0, 32) : '', at: this.d.now(),
             }, me);
             return true;
         }
-        /** Schlüssel für einen noch unbekannten Kanal nur annehmen, wenn ich dort bin – sonst ließe sich der Speicher mit erfundenen Kanälen füllen */
-        async reachable(room) {
-            const s = await this.readState(room);
-            if (s.known || Object.keys(s.peers).length) return true;
-            if (this.d.now() - (this.denied.get(room) || 0) < AGAIN_MS) return false;
-            try { await this.members(room); return true; }
-            catch (e) { if (e && (e.retry === true || e.code === 'locked')) throw e; this.denied.set(room, this.d.now()); return false; }
+        /**
+         * Schlüssel für Kanäle, die hier noch nie offen waren: je Person höchstens MAX_NEW solcher Kanäle, die ältesten fallen weg – sonst ließe
+         * sich der Speicher mit erfundenen Kanälen füllen. Nicht verwerfen, wenn ich gerade kein Mitglied bin: nach der Rückkehr gilt dieselbe Kette.
+         */
+        async limitNew(room, from) {
+            await this.b.lock('rc-new', async () => {
+                if ((await this.readState(room)).known) return;
+                const l = (await this.b.load('rc_new')) || [];
+                if (l.some(x => x[0] === room && x[1] === from)) return;
+                l.push([room, from]);
+                const drop = l.filter(x => x[1] === from).slice(0, -MAX_NEW);
+                for (const [r] of drop) await this.b.lock('rc-read:' + r, async () => {
+                    const s = await this.readState(r);
+                    if (s.known) return;
+                    for (const x of Object.keys(s.peers)) if (x.startsWith(from + '|')) delete s.peers[x];
+                    if (Object.keys(s.peers).length) await this.b.save('rc_read:' + r, s); else await this.b.drop('rc_read:' + r);
+                });
+                await this.b.save('rc_new', l.filter(x => !drop.includes(x)));
+            });
         }
 
         async members(room) {

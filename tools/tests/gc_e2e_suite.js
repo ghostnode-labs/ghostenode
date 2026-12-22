@@ -1037,16 +1037,26 @@
             eq((await w.c.room.history(7)).items[0].status, 'unconfirmed', 'Anzeige');
             eq([(await w.c.room.report(7, 1, 'g')).verified, (await w.c.album.report(5, 1, 'g')).verified], [true, true], 'bestätigt');
         });
-        await t('Schlüssel für unbekannte Kanäle: nur wenn ich dort bin; vorübergehender Fehler → nicht verwerfen', async () => {
-            const w = await world(), x = C.b64(new Uint8Array(32).fill(7)), key = room => ({ room, sid: '1'.repeat(16), ck: x, sigPub: x });
-            w.web.rooms[8] = [PERSON.c];
-            for (let i = 0; i < 5; i++) eq(await w.a.room.onKey(PERSON.c, key(8)), false, 'fremd');
-            eq([w.a.fake.json.size, w.web.calls.filter(a => a === 'enc_members').length], [0, 1], 'nichts abgelegt, einmal gefragt');
-            let down = true;
-            const real = w.web.net(PERSON.a), room = new R.RoomCrypt(B.create(w.a.fake, { call: async (a, d) => { if (down) throw Object.assign(new C.GcError('Kein Netz.'), { retry: true }); return real.call(a, d); } }));
-            await rejects(() => room.onKey(PERSON.c, key(7)), 'Netz');
-            down = false;
-            eq(await room.onKey(PERSON.c, key(7)), true, 'angenommen');
+        await t('Schlüssel für nie geöffnete Kanäle: je Person begrenzt, geöffnete und fremde bleiben', async () => {
+            const w = await world(), x = C.b64(new Uint8Array(32).fill(7)), key = (room, sid) => ({ room, sid: (sid || '1').repeat(16), ck: x, sigPub: x });
+            await w.a.room.history(7);
+            await w.a.room.onKey(PERSON.c, key(7));
+            await w.a.room.onKey(PERSON.d, key(100, '2'));
+            for (let i = 0; i < 130; i++) await w.a.room.onKey(PERSON.c, key(100 + i));
+            const has = n => JSON.parse(w.a.fake.json.get('rc_read:' + n) || '{"peers":{}}').peers;
+            eq([...w.a.fake.json.keys()].filter(k => k.startsWith('rc_read:')).length, 102, 'Zahl');
+            eq([Object.keys(has(7)), Object.keys(has(100)), Object.keys(has(129)), Object.keys(has(130)).length], [[PERSON.c + '|' + '1'.repeat(16)], [PERSON.d + '|' + '2'.repeat(16)], [], 1], 'Inhalt');
+        });
+        await t('Kurz nicht Mitglied: ein in dieser Zeit angekommener Schlüssel gilt nach der Rückkehr weiter', async () => {
+            const w = await world();
+            const inbox = [];
+            w.d.fake.handlers.rkey = (from, p) => { inbox.push([from, p]); };
+            await w.a.room.send(7, { text: '1' });
+            w.web.rooms[7] = [PERSON.a, PERSON.c];
+            for (const [from, p] of inbox) eq(await w.d.room.onKey(from, p), true, 'angenommen');
+            w.web.rooms[7] = Object.values(PERSON);
+            await w.a.room.send(7, { text: '2' });
+            eq([w.web.msgs[0].env.s === w.web.msgs[1].env.s, (await w.d.room.history(7)).items.map(m => m.status)], [true, ['ok', 'ok']], 'lesbar');
         });
         await t('Angeheftete Nachrichten: geöffnet, neueste zuerst', async () => {
             const w = await world();

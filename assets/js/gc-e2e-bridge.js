@@ -60,6 +60,7 @@
  *   rcsend:<raum>     EIGENE Sende-Kette (+ CryptoKey gleichen Namens)           → NIE sichern oder zurückspielen: ein alter Stand
  *                     würde denselben AES-Schlüssel mit demselben IV noch einmal benutzen.
  *   rcsend:index      Kanäle mit eigener Sende-Kette und offene „hello“ (für das Nachreichen nach dem Neuladen) → NIE sichern
+ *   rc_new            Merkliste noch nie geöffneter Kanäle (Mengen-Grenze)          → muss nicht in die Sicherung
  *   Beim Einspielen einer Sicherung nur Namen anlegen, die es noch nicht gibt; vorhandene nie überschreiben. Danach „trust“ ändern.
  *
  * Fehlt dem Browser ein Verfahren (Ed25519, X25519 …), scheitert jede Aktion mit GcError code „unsupported“ und klarem Text.
