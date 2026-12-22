@@ -173,7 +173,7 @@ class Reconciler:
         self.core.apply_sync(data)
         report = self.channels(data)
         self.settings(data)
+        self.sessions()                                # vor der Rückmeldung: scheitert sie, werden Gesperrte trotzdem getrennt
         if report and website is not None:
             website.report_map(report)
-        self.sessions()
         return report

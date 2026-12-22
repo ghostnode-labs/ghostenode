@@ -149,6 +149,13 @@ class ReconcileTest(unittest.TestCase):
         self.s.stop_listening = gone
         self.assertEqual(self.r.sessions([user(1, 1000042), user(2, 1000043)]), [2])   # ein Fehler stoppt die Prüfung der übrigen nicht
 
+    def test_report_failure_does_not_skip_sessions(self):
+        self.s.users = [user(2, 1000043)]
+        self.site.report_map = lambda m: (_ for _ in ()).throw(OSError('weg'))
+        with self.assertRaises(OSError):
+            self.r.run(sample(), self.site)
+        self.assertEqual([x for x, _ in self.s.kicked], [2])
+
     def test_event_groups_do_not_pile_up(self):
         d = sample()
         d['groups']['gn_ev_5'] = 'Event'
