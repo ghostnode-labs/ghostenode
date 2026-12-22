@@ -213,7 +213,7 @@ function clv_access(int $uid): array {
     foreach ($open as $eid => $e) {
         $cid = (int)$e['club_id'];
         if ($isBanned($cid) || (!empty($e['adult']) && !nx_uid_ok($id))) continue;
-        if (!empty($out['clubs'][$cid]) || (isset($going[$eid]) && (empty($e['members_only']) || isset($out['clubs'][$cid])))) $out['events'][] = $eid;
+        if (!empty($out['clubs'][$cid]) || (isset($going[$eid]) && (!cl_event_closed($e, $e) || isset($out['clubs'][$cid])))) $out['events'][] = $eid;
     }
     return $out;
 }

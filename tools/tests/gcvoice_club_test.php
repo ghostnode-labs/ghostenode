@@ -237,6 +237,18 @@ foreach (['title' => 'CSD-Vorglühen', 'descr' => 'Treffen der Selbsthilfegruppe
     $cdb->prepare("UPDATE club_events SET $f = ? WHERE id = ?")->execute([$was, $e1]);
 }
 $sync(); t($srv($ce['id']) === 'Tanzabend', 'danach wieder Klarname');
+// Nicht gelistet bzw. „nur Mitglieder“: Zusage nur für Mitglieder, Fremde erfahren weder Titel noch Termin
+$setc('listed', 0);
+t($has('gn', $g1) && !$has('out', $g1) && $has('mod', $g1), 'Club nicht gelistet: alte Zusage ohne Mitgliedschaft öffnet den Raum nicht mehr');
+t(err(fn() => $act('outv', 'rsvp', ['id' => $e1, 'status' => 'maybe'])) === 'Nur für Mitglieder.' && $act('gn', 'rsvp', ['id' => $e1, 'status' => 'going'])['status'] === 'going', 'Club nicht gelistet: nur Mitglieder sagen zu');
+$cdb->prepare('DELETE FROM club_rsvp WHERE event_id = ? AND vrc_id = ?')->execute([$e1, $P['outv']['id']]);
+t(err(fn() => $act('outv', 'rsvp', ['id' => $e1, 'status' => 'no'])) === 'Nur für Mitglieder.', 'Abmelden ohne Zusage verrät das Event nicht');
+t($act('out', 'rsvp', ['id' => $e1, 'status' => 'no'])['msg'] === 'Abgemeldet.', 'eigene alte Zusage lässt sich zurücknehmen');
+$setc('listed', 1); $rsvp($e1, 'out'); $rsvp($e1, 'outv');
+$eM = $ev($open, 'Internes Treffen', time() + 86400, 3600, ['members_only' => 1]);
+$seen = fn(?string $k): string => json_encode($k ? [$act($k, 'view', ['club' => (string)$open]), $act($k, 'calendar', [])] : [cl_calendar(null, [])], JSON_UNESCAPED_UNICODE);
+t(!str_contains($seen('out'), 'Internes') && !str_contains($seen('outv'), 'Internes') && !str_contains($seen(null), 'Internes') && str_contains($seen('out'), 'Tanzabend') && str_contains($seen('gn'), 'Internes'), '„nur Mitglieder“: Club-Seite und Kalender zeigen Fremden keinen Titel');
+$cdb->exec('DELETE FROM club_events WHERE id = ' . $eM);
 $cdb->prepare('INSERT INTO club_bans (club_id, vrc_id, reason, until, by_id, created) VALUES (?, ?, ?, ?, ?, ?)')->execute([$open, $P['outv']['id'], 'x', 0, $P['boss']['id'], time()]);
 t(!$has('outv', $g1), 'im Club gesperrt: auch kein Event-Raum');
 $cdb->exec('DELETE FROM club_bans');

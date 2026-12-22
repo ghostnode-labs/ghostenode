@@ -324,12 +324,18 @@ function cl_promote(int $id): int {
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) { cl_db()->prepare("UPDATE club_rsvp SET status = 'going' WHERE event_id = ? AND vrc_id = ?")->execute([$id, $v]); $n++; } }
     return $n;
 }
+/** Zusagen nur für Mitglieder: „nur Mitglieder“ oder Club nicht gelistet (Event-Nummern sind erratbar) – gilt auch für den Event-Sprachraum */
+function cl_event_closed(array $ev, array $c): bool { return !empty($ev['members_only']) || empty($c['listed']); }
 function cl_rsvp(array $who, int $id, string $want): array {
     cl_need_ok($who); $ev = cl_event_row($id); $c = cl_get((string)$ev['club_id']);
     if ($ev['status'] !== 'active') throw new NcError('Dieses Event ist abgesagt.');
     if ((int)$ev['ends'] < time()) throw new NcError('Das Event ist vorbei.');
-    if ($ev['members_only']) cl_need_member($c, $who);
     $db = cl_db();
+    if (cl_event_closed($ev, $c)) {   // abmelden geht mit eigener Zusage weiter; sonst verriete schon die Antwort das Event
+        $own = false;
+        if ($want === 'no') { $st = $db->prepare('SELECT COUNT(*) FROM club_rsvp WHERE event_id = ? AND vrc_id = ?'); $st->execute([$id, $who['vrc_id']]); $own = (int)$st->fetchColumn() > 0; $st->closeCursor(); }
+        if (!$own) cl_need_member($c, $who);
+    }
     if ($want === 'no') { $db->prepare('DELETE FROM club_rsvp WHERE event_id = ? AND vrc_id = ?')->execute([$id, $who['vrc_id']]); $p = cl_promote($id); return ['msg' => 'Abgemeldet.' . ($p ? ' (Warteliste rückt nach)' : ''), 'event' => cl_event_pub($ev, $who)]; }
     if (!in_array($want, ['going', 'maybe'], true)) throw new NcError('Unbekannt.');
     $cur = $db->prepare('SELECT status FROM club_rsvp WHERE event_id = ? AND vrc_id = ?'); $cur->execute([$id, $who['vrc_id']]); $cur = (string)$cur->fetchColumn();
@@ -349,7 +355,8 @@ function cl_event_pub(array $e, ?array $who, ?array $club = null): array {
 }
 function cl_events_of(?array $who, array $c, bool $past): array {
     $st = cl_db()->prepare('SELECT * FROM club_events WHERE club_id = ? AND ' . ($past ? 'ends < ? ORDER BY starts DESC LIMIT 50' : "ends >= ? AND status <> 'cancelled' ORDER BY starts LIMIT 50")); $st->execute([$c['id'], time()]);
-    return array_map(fn($e) => cl_event_pub($e, $who), $st->fetchAll(PDO::FETCH_ASSOC));
+    $all = $who && in_array(cl_role($c, $who), ['owner', 'mod', 'member', 'site_mod'], true);   // „nur Mitglieder“: für andere kein Titel, kein Termin
+    return array_map(fn($e) => cl_event_pub($e, $who), array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($e) => $all || empty($e['members_only']))));
 }
 /** öffentlicher Kalender: kommende Events aller gelisteten Clubs (ohne „nur Mitglieder“) mit Filter */
 function cl_calendar(?array $who, array $f): array {
