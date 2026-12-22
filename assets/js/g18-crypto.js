@@ -58,15 +58,17 @@
     async function pbkdf2(pass, salt, bytes) {
         var S = subtle();
         var k = await S.importKey('raw', pass.length ? pass : new Uint8Array(1), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-        var n = Math.ceil(bytes / 32), jobs = [], i, m;
+        var n = Math.ceil(bytes / 32), jobs = [], msgs = [], i, m;
         for (i = 1; i <= n; i++) {
             m = new Uint8Array(salt.length + 4); m.set(salt, 0);
             m[salt.length] = i >>> 24; m[salt.length + 1] = i >>> 16; m[salt.length + 2] = i >>> 8; m[salt.length + 3] = i;
-            jobs.push(S.sign('HMAC', k, m));
+            msgs.push(m); jobs.push(S.sign('HMAC', k, m));
         }
         var parts = await Promise.all(jobs), out = new Uint8Array(n * 32);
-        for (i = 0; i < n; i++) out.set(new Uint8Array(parts[i]), i * 32);
-        return out.slice(0, bytes);
+        for (i = 0; i < n; i++) { m = new Uint8Array(parts[i]); out.set(m, i * 32); m.fill(0); msgs[i].fill(0); }   // Zwischenkopien (Schlüsselteile) nicht liegen lassen
+        if (out.length === bytes) return out;
+        var cut = out.slice(0, bytes); out.fill(0);
+        return cut;
     }
 
     /** Salsa20/8-Kern auf 16 Wörtern (RFC 7914, Abschnitt 3) – x wird ersetzt */
@@ -157,7 +159,8 @@
 
     /** Passwort + Salz → nicht exportierbarer AES-GCM-Schlüssel */
     async function deriveKey(pass, salt, logN, r, p, progress) {
-        var raw = await scrypt(utf8(pass), salt, Math.pow(2, logN), r, p, 32, progress);
+        var pw = utf8(pass), raw;
+        try { raw = await scrypt(pw, salt, Math.pow(2, logN), r, p, 32, progress); } finally { pw.fill(0); }
         try { return await subtle().importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']); }
         finally { raw.fill(0); }
     }
