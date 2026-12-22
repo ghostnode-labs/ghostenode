@@ -206,6 +206,8 @@ function strip_optin_set(array $u, bool $on): bool {
     $why = strip_off_reason() ?: dr_issue_reason($u) ?: strip_viewer_2fa_reason($u);
     if ($why !== '') throw new StripError(strip_reason_text($why), 403);
     if (strip_optin_on($uid)) return false;
+    require_once __DIR__ . '/gwfeed.php';
+    if (gwf_share_locked($uid)) throw new StripError(GWF_LOCKED_TEXT, 403);
     $full = user_load($uid);
     if (!$full || (string)($full['username'] ?? '') === '') throw new StripError(strip_reason_text('konto'), 403);
     $db->prepare('DELETE FROM strip_optin WHERE user_id = ?')->execute([$uid]);   // alte, nicht mehr passende Zeile (z. B. umbenannt)
