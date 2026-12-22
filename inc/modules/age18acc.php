@@ -20,7 +20,7 @@ require_once __DIR__ . '/nexusacct.php';
 
 class Acc18Error extends RuntimeException {}
 
-const ACC18_OWNER_ONLY = 'Nur die Besitzerin kann 18+ manuell vergeben; alle anderen bestätigen selbst über VRChat.';
+const ACC18_OWNER_ONLY = 'Nur die Besitzerin und RootAdmins können 18+ manuell vergeben (Login mit 2FA); alle anderen bestätigen selbst über VRChat.';
 
 function acc18_now(): int { return (int)($GLOBALS['__acc18_now'] ?? time()); }   // Tests: $GLOBALS['__acc18_now']
 

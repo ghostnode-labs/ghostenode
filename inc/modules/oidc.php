@@ -133,6 +133,8 @@ function oidc_picture(array $u): string {
  * Nextcloud user_oidc (mapping-uid = sub, nicht angefragt), CryptPad-SSO 1.0.0 (protocols/oidc.js: id = sub), Roundcube (gn_mail_address).
  * NICHT in der Liste: „pelican“ und „mastodon“ (Tor aus) – beide nutzen die E-Mail bei der ersten Anmeldung gegen vorhandene Konten (mit
  * einer anderen Adresse könnte ein zweites Konto entstehen) – und alle fremden Apps (dev.php).
+ * Panel v1.0.0 legt neue Konten nur mit „email_verified“ an (heute scheitert das also). Erst freischalten, wenn alle vorhandenen Panel-
+ * Konten im Panel-Profil mit GhostID verknüpft sind – sonst bekäme dieselbe Person beim ersten Anmelden ein zweites Konto.
  */
 const OIDC_INTERNAL_MAIL_APPS = ['ghostsozials', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'docs', 'roundcube'];
 /** Kennung der Dienst-App (Schlüssel in OIDC_SERVICE_APPS) oder '' – nur Apps ohne Besitzer-Konto */
