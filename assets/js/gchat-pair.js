@@ -13,13 +13,19 @@
  *   th = SHA-256("nexus-pair-v1|t|" + b1 + "|" + b2 + "|" + b3)
  *   Kab ‖ Kba ‖ Ks = HKDF(X25519(eA, eB), Salz = Km, "nexus-pair-v1|key|" + hex(th), 96)       Zahl = uint40BE(Ks[0..5]) mod 10^6
  *
+ * REGEL (strenge Form): m1, m2 und m3 dürfen kein einziges freies Byte haben. Ihr „b“ muss genau Base64(JSON.stringify) der Felder aus Plan 5.2
+ * in deren Reihenfolge sein, mit richtigen Typen und kanonischem Base64 fester Länge. Die Zahl hängt an b1–b3 und cb bindet nur die BYTES von
+ * eB und nB: ein frei wählbarer Rest ließe sich durchprobieren, bis die Zahl passt. Der Browser prüft so m2, die App m1 und m3.
+ * Eine neue Kopplung hebt ein früheres „abgelehnt“ für das Gerät der App bewusst auf (die Person hat die Zahl eben selbst bestätigt).
+ *
  * ---------------------------------------------------------------- Schnittstelle für die Oberfläche
  *   GChatPair.normalizeCode(text) → 20 Zeichen oder ''        (Trennstriche, Leerzeichen, klein, O/I/L erlaubt)
  *   GChatPair.takeCode(location, history) → Code oder ''      liest „#k=…“ und entfernt es SOFORT aus der Adresse (auch ungültige)
  *   GChatPair.create({ store, chat, net, onState?, name?, shared?, backup?, now?, pollMs? }) → pair
  *       store = offene GChatStore-Instanz, chat = GChatCore.create(...) darauf, net = dieselbe wie im Chat
  *       backup?: async (fehler) → { bk, secret, kind: 'code'|'password', names?, name? } | null
- *           Frage „Sicherung anlegen?“ – nur, wenn in diesem Browser noch kein Gerät eingerichtet ist; nach der bestätigten Zahl. null = ohne.
+ *           Frage „Sicherung anlegen?“ – nur, wenn in diesem Browser noch kein Gerät eingerichtet ist; VOR der ersten Nachricht an die App
+ *           (Schritt noch nicht 'connect'), damit ohne Sicherung nie auslesbare Schlüssel entstehen. null = ohne. Die 3 Minuten laufen mit.
  *           fehler = Ergebnis des vorigen Versuchs (z. B. code 'weak' mit problems) → noch einmal fragen. bk = GChatBackup.create(...) zum selben store.
  *           Danach bk.resume() / bk.changed() wie gewohnt. Ohne diese Funktion lässt sich die Sicherung erst nach „neu einrichten“ anlegen.
  *       onState(z): z = { step, expires_in?, number?, error?, code?, result? }
@@ -92,6 +98,22 @@
             if (!obj(o) || o.v !== 1) throw 0;
             return { b: m.b, obj: o };
         } catch (e) { throw fail('mac'); }
+    }
+    /** die eine erlaubte Schreibweise einer Nachricht 1–3 (bekannte Felder, feste Reihenfolge, richtige Typen) – sonst null */
+    function canonical(step, x) {
+        const key = v => !!bytes(v, 32), text = (v, max) => typeof v === 'string' && v.length <= max;
+        if (step === 3) return key(x.eb) && key(x.nb) ? { v: 1, eb: x.eb, nb: x.nb } : null;
+        const s = x.spk;
+        if (!text(x.uid, 64) || !key(x.ik_dh) || !key(x.ik_sig) || !s || !Number.isSafeInteger(s.id) || s.id < 0 || !key(s.pub) || !bytes(s.sig, 64) || !text(x.name, 120)) return null;
+        const head = { v: 1, uid: x.uid, ik_dh: x.ik_dh, ik_sig: x.ik_sig, spk: { id: s.id, pub: s.pub, sig: s.sig }, name: x.name };
+        if (step === 1) return key(x.cb) ? Object.assign(head, { cb: x.cb }) : null;
+        return key(x.ea) && key(x.na) ? Object.assign(head, { ea: x.ea, na: x.na }) : null;
+    }
+    /** m = Ergebnis von unwrap(): genau diese Bytes und keine anderen, sonst 'mac' */
+    function strict(step, m) {
+        const o = canonical(step, m.obj);
+        if (!o || m.b !== C.b64(C.utf8(JSON.stringify(o)))) throw fail('mac');
+        return o;
     }
     const commit = async (eb, nb) => C.b64(await C.sha256(C.concat(C.utf8(NS + '|cb'), eb, nb)));
     async function derive(shared, km, b1, b2, b3) {
@@ -173,23 +195,39 @@
             }
         }
         const locked = fn => root.navigator.locks.request('gchat-core:' + me, () => Promise.resolve().then(fn).then(v => ({ v }), e => ({ e }))).then(r => { if ('e' in r) throw r.e; return r.v; });
-        /** Ed25519-Schlüssel nicht auslesbar neu laden (das auslesbare Paar ist nur für die Sicherung da) */
+        /** Ed25519-Schlüssel nicht auslesbar neu laden (das auslesbare Paar ist nur für die Sicherung da) – umhüllen und auspacken wie
+         *  adoptKey in gchat-store.js, der private Schlüssel liegt dabei nie als Bytes im Skript */
         async function sealKey(key) {
-            const der = new Uint8Array(await root.crypto.subtle.exportKey('pkcs8', key));
-            try { return await root.crypto.subtle.importKey('pkcs8', der, { name: 'Ed25519' }, false, ['sign']); } finally { der.fill(0); }
+            const s = root.crypto.subtle, once = await s.generateKey({ name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']), alg = { name: 'AES-GCM', iv: C.random(12) };
+            return s.unwrapKey('pkcs8', await s.wrapKey('pkcs8', key, once, alg), once, alg, { name: 'Ed25519' }, false, ['sign']);
+        }
+        /** die Frage nach der Sicherung; ein zu schwaches Passwort wird gleich hier noch einmal erfragt */
+        async function askBackup() {
+            let choice = await o.backup(null);
+            while (choice && choice.kind === 'password') {
+                const check = B.checkPassword(choice.secret, { names: choice.names });
+                if (check.ok) break;
+                const e = fail('weak', 'Das Passwort ist zu schwach.');
+                e.problems = check.problems;
+                alive();
+                choice = await o.backup(e);
+            }
+            alive();
+            return choice || null;
         }
         /** das eigene Gerät: das vorhandene, sonst ein neues, das erst nach m4 gespeichert wird */
         async function ownDevice() {
             const rec = await store.get('dev', 'self');
             if (rec) return { rec, core: rec.core, id: rec.id };
             let identity, pair = null;
-            if (o.backup) {
+            const choice = o.backup ? await askBackup() : null;
+            if (choice) {
                 const x = await P.newBackupPair('X25519'), s = await P.newBackupPair('Ed25519');
                 identity = { idDh: { pub: x.pub, priv: await store.keys.adopt(x.priv) }, idSig: { pub: s.pub, priv: await sealKey(s.priv) } };
                 pair = { x, s };
             }
             const core = await P.newDevice({ keys: store.keys, identity, randomIds: true, now: now() });
-            return { rec: null, core, pair, id: await P.deviceId(core.idSig.pub) };
+            return { rec: null, core, pair, choice, id: await P.deviceId(core.idSig.pub) };
         }
 
         /** m4: alles prüfen, bevor irgendetwas gespeichert wird */
@@ -281,9 +319,8 @@
             const m1 = await wrap(km, 1, pid, { v: 1, uid: me, ik_dh: core.idDh.pub, ik_sig: core.idSig.pub, spk: { id: core.spk.id, pub: core.spk.pub, sig: core.spk.sig },
                 name: C.cut(str(o.name) || 'Browser', 60), cb: await commit(eb, nb) });
             await call('pair_put', { pid, step: 1, msg: m1 });
-            const m2 = await unwrap(km, 2, pid, await waitFor(pid, 2)), x = m2.obj, spk = x.spk || {}, ea = bytes(x.ea, 32);
-            if (str(x.uid).toLowerCase() !== me.toLowerCase() || !bytes(x.ik_dh, 32) || !bytes(x.ik_sig, 32) || !bytes(spk.pub, 32) || !bytes(spk.sig, 64) || !ea || !bytes(x.na, 32)
-                || !(await P.verifySpk(x))) throw fail('mac');
+            const m2 = await unwrap(km, 2, pid, await waitFor(pid, 2)), x = strict(2, m2), ea = bytes(x.ea, 32);
+            if (x.uid.toLowerCase() !== me.toLowerCase() || !(await P.verifySpk(x))) throw fail('mac');
             const app = { id: await P.deviceId(x.ik_sig), ik_sig: x.ik_sig, ik_dh: x.ik_dh };
             if (app.id === mine.id || C.crashy(ea)) throw fail('mac');
             const m3 = await wrap(km, 3, pid, { v: 1, eb: C.b64(eb), nb: C.b64(nb) });
@@ -295,11 +332,9 @@
             const m4 = await unwrap(km, 4, pid, await waitFor(pid, 4));
             const data = await check(await open(k.kab, 4, pid, m4.obj), mine, app);
             alive();
-            const choice = !mine.rec && o.backup ? await o.backup(null) : null;
-            if (stopped) throw fail('cancelled', 'Abgebrochen.');
             installing = true;
             emit({ step: 'install' });
-            const result = await install(data, mine, app, choice);
+            const result = await install(data, mine, app, mine.choice || null);
             mine.pair = null;
             // erst jetzt die Rückmeldung; ist die Zeile schon weg (lange überlegt), erkennt die App das Gerät am Zertifikat
             try { await net.call('pair_put', { pid, step: 5, msg: await wrap(km, 5, pid, await seal(k.kba, 5, pid, { ok: 1 })) }); result.confirmed = true; }
@@ -332,5 +367,5 @@
         };
     }
 
-    return { create, normalizeCode, takeCode, keys, wrap, unwrap, commit, derive, seal, open, pinRecord, TTL_MS, TEXT: Object.freeze(Object.assign({}, TEXT)) };
+    return { create, normalizeCode, takeCode, keys, wrap, unwrap, strict, commit, derive, seal, open, pinRecord, TTL_MS, TEXT: Object.freeze(Object.assign({}, TEXT)) };
 }));

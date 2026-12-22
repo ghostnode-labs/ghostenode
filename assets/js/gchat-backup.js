@@ -595,6 +595,11 @@
                 const { kw, kd } = await subKeys(base, head);
                 const dh = await wrap(x.priv, kw, head, 'dh'), sig = await wrap(s.priv, kw, head, 'sig');
                 x = null; s = null;
+                if (ready) {   // die Umhüllung gehört zu genau diesem Eintrag und lässt sich wirklich wieder öffnen
+                    if (ready.record.core.idSig.pub !== pub.sig) throw fail('args');
+                    await unwrap(sig, kw, head, 'sig', false);
+                    await store.keys.restore({ data: dh.data, iv: dh.iv, aad: aadOf(head, 'dh'), key: kw });
+                }
                 const extra = { backup: Object.assign(material(head, dh, sig, kd), { ver: 0, rev: 0, hash: '', at: 0, off: '', name: String(o.name || '').slice(0, 80) }) };
                 const rec = ready ? Object.assign({}, ready.record, extra) : await newRecord({
                     idDh: { pub: pub.dh, priv: await store.keys.restore({ data: dh.data, iv: dh.iv, aad: aadOf(head, 'dh'), key: kw }) },

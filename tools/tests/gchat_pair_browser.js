@@ -262,6 +262,20 @@ async function fakeServer() {
                 await c.ctx.close();
             }
         });
+        await t('m2 mit freien Bytes, aber richtigem Siegel (wer den Code kennt) → Abbruch ohne Zahl', async () => {
+            const G = require('../../assets/js/gchat-pair.js'), C = require('../../assets/js/gc-e2ecore.js');
+            const c = await tab(ann), s = await app.pair.start({}), k = await G.keys(codeOf(s));
+            await c.page.route('**/gchatapi.php?a=pair_get', async r => {
+                const res = await r.fetch(), d = await res.json();
+                if (d.msgs && d.msgs['2']) { const m = await G.unwrap(k.km, 2, k.pid, d.msgs['2']); d.msgs['2'] = await G.wrap(k.km, 2, k.pid, Object.assign({}, m.obj, { x: 1 })); }
+                await r.fulfill({ response: res, json: d });
+            });
+            await c.start(codeOf(s));
+            await drive(app, 'connect', 'number');
+            const x = await c.result();
+            assert.deepStrictEqual([x.step, x.code, (await c.states()).includes('number'), await c.setUp()], ['error', 'mac', false, false], JSON.stringify(x));
+            await app.pair.cancel(); await c.ctx.close();
+        });
         await t('Ablauf: nach 3 Minuten ist der Code auf beiden Seiten tot', async () => {
             const c = await tab(ann), s = await app.pair.start({});
             app.pair.now = () => Date.now() + 181000;
@@ -278,7 +292,14 @@ async function fakeServer() {
         await t('Mit Sicherung: erst zu schwaches Passwort (noch einmal gefragt), dann gespeichert; Schlüssel wie in m1', async () => {
             const catApp = appClient(cat);
             await catApp.device();
-            const c = await tab(cat), x = await pairUp(catApp, c, { backup: ['kurz', 'ein langes Test-Passwort 2026!'] });
+            const c = await tab(cat), s = await catApp.pair.start({});
+            await c.start(codeOf(s), { backup: ['kurz', 'ein langes Test-Passwort 2026!'] });
+            await drive(catApp, 'number', 'failed');
+            const number = await c.number();
+            assert.deepStrictEqual(await c.run(() => [asked, z[0].step]), [['', 'weak'], 'connect'], 'gefragt vor der ersten Nachricht');
+            await catApp.pair.number(number);
+            await drive(catApp, 'done', 'failed');
+            const x = { r: await c.result() };
             assert.strictEqual(x.r.step, 'done', JSON.stringify(x.r));
             assert.deepStrictEqual([x.r.result.backup, await c.run(() => asked)], ['saved', ['', 'weak']]);
             const id = await c.run(async () => (await chat.status()).device);
@@ -302,6 +323,31 @@ async function fakeServer() {
             assert.deepStrictEqual([await c.run(async () => (await chat.status()).device), catApp.trust.pin(cat.vrc, id).st], [id, 'ok']);
             assert.ok((await c.run(w => net.call('devices', { uid: w }), cat.vrc)).devices.find(d => d.device === id).cert.by);
             await c.ctx.close();
+        });
+        await t('Sicherung: fertiger Eintrag, der nicht zu den Schlüsseln passt, wird abgelehnt', async () => {
+            const c = await tab(bob);
+            const code = await c.run(async () => {
+                const P = GChatProto, x = await P.newBackupPair('X25519'), s = await P.newBackupPair('Ed25519'), core = await P.newDevice({ keys: store.keys });
+                core.idDh.pub = x.pub;
+                const bk = GChatBackup.create({ store, net, publish: () => chat.publish() });
+                try { await bk.create({ secret: 'ein langes Test-Passwort 2026!', kind: 'password', prepared: { x, s, record: { v: 1, core, id: await P.deviceId(s.pub) } } }); return 'gespeichert'; }
+                catch (e) { return [e.code, await store.isSetUp()]; }
+            });
+            assert.deepStrictEqual(code, ['args', false]);
+            await c.ctx.close();
+        });
+        await t('Im Browser entfernt („devrev“): die App beliefert das Gerät nicht mehr', async () => {
+            const catApp = appClient(cat);
+            await catApp.device();
+            const one = await tab(cat), two = await tab(cat);
+            assert.strictEqual((await pairUp(catApp, one)).r.step, 'done');
+            assert.strictEqual((await pairUp(catApp, two)).r.step, 'done');
+            const id = await two.run(async () => (await chat.status()).device);
+            assert.strictEqual(catApp.trust.pin(cat.vrc, id).st, 'ok');
+            await one.run(async d => { await chat.poll(); await chat.ownDevices(); await chat.removeDevice(d); await chat.flush(); }, id);
+            await catApp.sync();
+            assert.deepStrictEqual([catApp.trust.pin(cat.vrc, id).st, catApp.trust.pin(cat.vrc, id).how], ['no', 'rev']);
+            await one.ctx.close(); await two.ctx.close();
         });
         await t('App wurde anderswo entfernt (410): Meldung, Schlüssel verworfen, Verlauf bleibt, neu nur auf Klick', async () => {
             app2 = appClient(ann);

@@ -12,6 +12,7 @@ const T = require('../../assets/js/gchat-trust.js');
 
 const file = path.join(__dirname, 'fixtures', 'chat-e2e', 'pair.json');
 const EXPECTED = 'a90b40dda5b84ef0ad0a7a01b676b615146fd696da0837ba183683a5f48bb7a5';
+const DEVREV = '7d1111aa069dfd53c578c918c9b08eddd8908cd32ba3bc2536c10d8dfdd377c3';
 
 (async () => {
     const raw = fs.readFileSync(file), v = JSON.parse(raw);
@@ -51,5 +52,20 @@ const EXPECTED = 'a90b40dda5b84ef0ad0a7a01b676b615146fd696da0837ba183683a5f48bb7
     assert.strictEqual(url, '/x', 'auch Ungültiges verschwindet aus der Adresse');
     const rec = await G.pinRecord({ verified: true, dev: { [v.app.id]: { ik_sig: v.app.ik_sig, ik_dh: v.app.ik_dh, st: 'ok', how: 'pair', at: 1 }, '0000000000000000': { ik_sig: v.app.ik_sig, st: 'ok', how: 'pair' }, x: {} } });
     assert.deepStrictEqual([Object.keys(rec.dev), rec.verified], [[v.app.id], true], 'Kennung muss zum Schlüssel passen');
+    // strenge Form: nichts Freies in m1–m3, auch mit richtigem Siegel
+    for (const i of [1, 2, 3]) {
+        const o = msgs[i].obj, form = async text => G.unwrap(k.km, i, k.pid, await (async () => { const b = C.b64(C.utf8(text)); return JSON.stringify({ b, mac: C.b64(await C.hmac(k.km, C.utf8('nexus-pair-v1|m' + i + '|' + k.pid + '|' + b))) }); })());
+        assert.ok(G.strict(i, msgs[i]));
+        for (const text of [JSON.stringify(Object.assign({}, o, { x: 1 })), JSON.stringify(o, null, 1), JSON.stringify(o) + ' ', JSON.stringify(Object.fromEntries(Object.entries(o).reverse())), JSON.stringify(o).replace('"v":1', '"v":1,"v":1')]) {
+            const m = await form(text);
+            assert.throws(() => G.strict(i, m), e => e.code === 'mac', 'm' + i + ' ' + text.slice(0, 40));
+        }
+    }
+    // „devrev“: dieselbe Wirkung wie in der App
+    const rawRev = fs.readFileSync(path.join(__dirname, 'fixtures', 'chat-e2e', 'devrev.json')), r = JSON.parse(rawRev);
+    assert.strictEqual(crypto.createHash('sha256').update(rawRev).digest('hex'), DEVREV);
+    const mem = { pin: { [r.person]: JSON.parse(JSON.stringify(r.pins)) } };
+    await T.revoke({ get: async (s, id) => mem[s] && mem[s][id], put: (s, id, val) => { mem[s][id] = val; } }, { person: r.person, keys: r.payload.ik, now: r.payload.at, self: { id: r.self.device } });
+    assert.deepStrictEqual(Object.fromEntries(Object.entries(mem.pin[r.person].dev).map(([id, p]) => [id, [p.st, p.how]])), r.expect);
     console.log('ok   Kopplung: Vektoren, Verfälschungen, Code aus der Adresse, Vertrauensliste');
 })().catch(e => { console.error('FAIL ' + e.stack); process.exit(1); });
