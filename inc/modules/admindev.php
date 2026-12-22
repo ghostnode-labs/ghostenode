@@ -32,7 +32,7 @@ const ADM_SCOPES = [
     'confirm'   => 'Einfache Bestätigungen (Backup starten, eigene Geräte sperren)',
     'manage'    => 'Verwalten (Wartungsmodus, Geräte anderer sperren)',
     'dangerous' => 'Gefährliche Aktionen (Bann, Sperre, Firewall)',
-    'approve'   => 'Freigaben bestätigen (🔐 Server-Aufträge; nur RootAdmins, Schlüssel muss root auf dem Server eintragen)',
+    'approve'   => 'Freigaben bestätigen (Server-Aufträge; nur RootAdmins, Schlüssel muss root auf dem Server eintragen)',
 ];
 const ADM_KINDS = ['phone' => 'Handy', 'watch' => 'Uhr'];
 const ADM_WATCH_DEFAULT = ['read', 'panic', 'confirm', 'approve'];   // 🔐 approve: wirkt nur für RootAdmin und erst, wenn root den Schlüssel einträgt
@@ -486,7 +486,7 @@ function adm_action(string $a, array $dev, array $u, array $in): array {
             case 'panic':
                 if (!is_bool($in['on'] ?? null)) throw new AdmError(400, 'Feld „on“ (true/false) fehlt.');
                 require_once __DIR__ . '/botlink.php';
-                if ($in['on']) { $r = botlink_nsfw_set(false, $u); return ['ok' => true, 'panic' => true, 'pushed' => !empty($r['pushed']), 'message' => '🛑 Panik: 18+ ist überall aus.']; }
+                if ($in['on']) { $r = botlink_nsfw_set(false, $u); return ['ok' => true, 'panic' => true, 'pushed' => !empty($r['pushed']), 'message' => 'Panik: 18+ ist überall aus.']; }
                 // wieder erlauben nur wie in der Zentrale: discord.manage + Verified 18+ mit NSFW-Recht
                 if (!adm_can($u, 'discord.manage') || !botsso_nsfw18($u, true)) throw new AdmError(403, 'Wieder einschalten geht nur mit dem Recht „discord.manage“, Verified 18+ und dem NSFW-Recht.');
                 botlink_nsfw_set(true, $u);
@@ -502,7 +502,7 @@ function adm_action(string $a, array $dev, array $u, array $in): array {
                     if ($until > 0 && $until <= adm_now()) set_setting('maintenance_until', '');
                 }
                 log_record('einstellung', $on ? 'Wartungsmodus EIN' : 'Wartungsmodus AUS', ['actor_id' => (int)$u['id'], 'actor' => (string)$u['username'], 'level' => 'warn'], true);
-                return ['ok' => true, 'maintenance' => $on, 'message' => $on ? '🛠️ Wartungsmodus ist an.' : 'Wartungsmodus ist aus.'];
+                return ['ok' => true, 'maintenance' => $on, 'message' => $on ? 'Wartungsmodus ist an.' : 'Wartungsmodus ist aus.'];
             case 'ban':
                 $id = ban_create($u, ['who' => $s('who', 80), 'label' => $s('label', 80), 'discord' => $s('discord', 30), 'vrc' => $s('vrc', 60), 'alts' => $s('alts', 300),
                     'kind' => ($in['kind'] ?? 'perm') === 'temp' ? 'temp' : 'perm', 'preset' => $s('preset', 10), 'until' => $s('until', 20), 'category' => $s('category', 30),

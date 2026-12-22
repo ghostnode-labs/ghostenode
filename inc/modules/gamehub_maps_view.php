@@ -28,7 +28,7 @@ function gh_dot(array $c): string { return '<span class="gh-dot" style="--c:' . 
 function gh_maps_game_card(array $g, ?array $me, string $self): string {
     $qid = (int)$g['qid'];
     $maps = gh_maps_for_game($qid);
-    $h = '<h2>🗺 Interaktive Karten</h2>';
+    $h = '<h2>Interaktive Karten</h2>';
     if (!$maps) $h .= '<p class="cm-empty">Noch keine Karten für dieses Spiel.</p>';
     else {
         $h .= '<ul class="gh-maplist">';
@@ -52,27 +52,27 @@ function gh_maps_game_card(array $g, ?array $me, string $self): string {
 
 /** Eine Zeile „Marker“ in der Prüf-Warteschlange (Moderation) */
 function gh_marker_review_card(array $k, string $backTo): string {
-    $h = '<article class="gh-cheat" id="mk' . (int)$k['id'] . '"><div class="cm-row"><span class="cm-chip gold">⏳ Marker wartet auf Prüfung</span>'
+    $h = '<article class="gh-cheat" id="mk' . (int)$k['id'] . '"><div class="cm-row"><span class="cm-chip gold">Marker wartet auf Prüfung</span>'
         . '<span class="cm-chip on" data-no-i18n>' . e(trim((string)($k['cat_icon'] ?? '') . ' ' . (string)($k['cat_name'] ?? ''))) . '</span>' . ((int)$k['spoiler'] === 1 ? '<span class="cm-chip bad">Spoiler</span>' : '') . '</div>'
         . '<h3><a href="gamehub.php?map=' . (int)$k['map'] . '" data-no-i18n>' . e((string)($k['map_name'] ?? '')) . '</a> · <span data-no-i18n>' . e($k['title']) . '</span></h3>'
         . ((string)$k['body'] !== '' ? '<p class="gh-tip" data-no-i18n>' . e($k['body']) . '</p>' : '')
         . '<div class="cm-meta"><span>von <span data-no-i18n>' . e(gm_user_name((int)$k['author'])) . '</span></span><span data-no-i18n>x ' . (int)$k['x'] . ' · y ' . (int)$k['y'] . '</span><span data-no-i18n>' . e(date('d.m.Y H:i', (int)$k['created'])) . '</span></div>';
-    $h .= '<div class="cm-row">' . gm_form('marker_moderate', ['id' => (int)$k['id'], 'map' => (int)$k['map'], 'decision' => 'approve', 'back' => $backTo]) . '<button class="btn btn-gold">✅ Freigeben</button></form>'
-        . gm_form('marker_delete', ['id' => (int)$k['id'], 'map' => (int)$k['map'], 'back' => $backTo], ' data-confirm="Diesen Marker endgültig löschen?"') . '<button class="btn btn-sm btn-danger">🗑 Löschen</button></form></div>'
+    $h .= '<div class="cm-row">' . gm_form('marker_moderate', ['id' => (int)$k['id'], 'map' => (int)$k['map'], 'decision' => 'approve', 'back' => $backTo]) . '<button class="btn btn-gold">Freigeben</button></form>'
+        . gm_form('marker_delete', ['id' => (int)$k['id'], 'map' => (int)$k['map'], 'back' => $backTo], ' data-confirm="Diesen Marker endgültig löschen?"') . '<button class="btn btn-sm btn-danger">Löschen</button></form></div>'
         . gm_form('marker_moderate', ['id' => (int)$k['id'], 'map' => (int)$k['map'], 'decision' => 'reject', 'back' => $backTo], ' class="cm-row"')
-        . '<input name="note" maxlength="300" required placeholder="Grund der Ablehnung" aria-label="Grund der Ablehnung"><button class="btn btn-sm btn-danger">✖ Ablehnen</button></form></article>';
+        . '<input name="note" maxlength="300" required placeholder="Grund der Ablehnung" aria-label="Grund der Ablehnung"><button class="btn btn-sm btn-danger">Ablehnen</button></form></article>';
     return $h;
 }
 /** Prüf-Karte für einen Kartenvorschlag (mit Vorschau des Bildes) */
 function gh_map_review_card(array $m, string $backTo): string {
-    $h = '<article class="gh-cheat" id="kp' . (int)$m['id'] . '"><div class="cm-row"><span class="cm-chip gold">⏳ Karte wartet auf Prüfung</span><span class="cm-chip" data-no-i18n>' . (int)$m['w'] . '×' . (int)$m['h'] . '</span></div>'
+    $h = '<article class="gh-cheat" id="kp' . (int)$m['id'] . '"><div class="cm-row"><span class="cm-chip gold">Karte wartet auf Prüfung</span><span class="cm-chip" data-no-i18n>' . (int)$m['w'] . '×' . (int)$m['h'] . '</span></div>'
         . '<h3><a href="gamehub.php?g=' . gh_qid_label((int)$m['game']) . '" data-no-i18n>' . e((string)$m['game_title']) . '</a> · <span data-no-i18n>' . e($m['name']) . '</span></h3>'
         . '<p class="cm-hint">Quelle/Lizenz laut Einreichung: <span data-no-i18n>' . e($m['source']) . '</span></p>'
         . '<a class="gh-prev" href="gamehub.php?mapimg=' . (int)$m['id'] . '" target="_blank" rel="noopener noreferrer"><img src="gamehub.php?mapimg=' . (int)$m['id'] . '" alt="Vorschau der vorgeschlagenen Karte ' . e($m['name']) . '" loading="lazy" decoding="async" width="' . (int)$m['w'] . '" height="' . (int)$m['h'] . '"></a>'
         . '<div class="cm-meta"><span>von <span data-no-i18n>' . e(gm_user_name((int)$m['author'])) . '</span></span><span data-no-i18n>' . e(date('d.m.Y H:i', (int)$m['created'])) . '</span></div>'
-        . '<div class="cm-row">' . gm_form('map_moderate', ['id' => (int)$m['id'], 'decision' => 'approve', 'back' => $backTo]) . '<button class="btn btn-gold">✅ Freigeben</button></form></div>'
+        . '<div class="cm-row">' . gm_form('map_moderate', ['id' => (int)$m['id'], 'decision' => 'approve', 'back' => $backTo]) . '<button class="btn btn-gold">Freigeben</button></form></div>'
         . gm_form('map_moderate', ['id' => (int)$m['id'], 'decision' => 'reject', 'back' => $backTo], ' class="cm-row"')
-        . '<input name="note" maxlength="300" required placeholder="Grund der Ablehnung" aria-label="Grund der Ablehnung"><button class="btn btn-sm btn-danger">✖ Ablehnen</button></form></article>';
+        . '<input name="note" maxlength="300" required placeholder="Grund der Ablehnung" aria-label="Grund der Ablehnung"><button class="btn btn-sm btn-danger">Ablehnen</button></form></article>';
     return $h;
 }
 
@@ -181,7 +181,7 @@ function gh_map_view(int $id, ?array $me): void {
     // Moderation dieser Karte
     if ($mod) {
         $q = gh_marker_queue($id);
-        echo '<section class="cm-card sz-xl" id="moderation"><h2>🔎 Moderation dieser Karte</h2><h3>Marker in Prüfung · ' . count($q) . '</h3>';
+        echo '<section class="cm-card sz-xl" id="moderation"><h2>Moderation dieser Karte</h2><h3>Marker in Prüfung · ' . count($q) . '</h3>';
         if (!$q) echo '<p class="cm-empty">Nichts zu prüfen.</p>'; else { echo '<div class="gh-queue">'; foreach ($q as $k) echo gh_marker_review_card($k, $self . '#moderation'); echo '</div>'; }
         echo '<h3 style="margin-top:16px">Kategorien</h3><p class="cm-hint">Name, Farbe und Symbol (ein Emoji) je Kategorie. Eine Kategorie lässt sich nur löschen, wenn kein Marker mehr darin liegt.</p>';
         if ($cats) {

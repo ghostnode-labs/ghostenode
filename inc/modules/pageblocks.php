@@ -236,7 +236,7 @@ function pb_block_html(int $uid, array $b): string {
                 . (($b['caption'] ?? '') !== '' ? '<figcaption class="muted user-content">' . e((string)$b['caption']) . '</figcaption>' : '') . '</figure>';
         case 'links':
             $o = '';
-            foreach ((array)$b['items'] as $i) if (cr_link_ok((string)$i['url'])) $o .= '<a href="' . e((string)$i['url']) . '" target="_blank" rel="noopener noreferrer nofollow ugc">🔗 <span class="user-content">' . e((string)$i['label']) . '</span></a>';
+            foreach ((array)$b['items'] as $i) if (cr_link_ok((string)$i['url'])) $o .= '<a href="' . e((string)$i['url']) . '" target="_blank" rel="noopener noreferrer nofollow ugc"><span class="user-content">' . e((string)$i['label']) . '</span></a>';
             return $o === '' ? '' : $h . '<div class="up-links">' . $o . '</div>';
         case 'events':
             $today = date('Y-m-d', time() - 86400);
@@ -332,10 +332,10 @@ function pb_fields_html(int $uid, array $b, string $pfx): string {
 function pb_editor_html(int $uid, string $slug, bool $public): string {
     $page = pb_get('profile', (string)$uid);
     $hid = fn(array $kv) => implode('', array_map(fn($k, $v) => '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">', array_keys($kv), $kv));
-    $h = '<div class="me-card"><h3>🧱 Seiten-Baukasten</h3><p class="muted">Baue unter deinem öffentlichen Profil eigene Karten aus Blöcken: Text, Bild, Links, Events und Galerie. Es gibt kein freies HTML und keine Skripte – nur diese festen Bausteine. Bilder kommen aus deinen <a href="upload.php">Uploads</a>. Texte laufen durch die Auto-Moderation.</p>';
+    $h = '<div class="me-card"><h3>Seiten-Baukasten</h3><p class="muted">Baue unter deinem öffentlichen Profil eigene Karten aus Blöcken: Text, Bild, Links, Events und Galerie. Es gibt kein freies HTML und keine Skripte – nur diese festen Bausteine. Bilder kommen aus deinen <a href="upload.php">Uploads</a>. Texte laufen durch die Auto-Moderation.</p>';
     if (!$public || $slug === '') $h .= '<p class="bad">Dein Profil ist noch nicht öffentlich. Schalte es unter <a href="me.php?tab=profile">Öffentliches Profil</a> ein und lege eine Adresse fest – dann erscheint die Seite dort.</p>';
     elseif ($page['published']) $h .= '<p class="ok">✓ Veröffentlicht auf <a href="u.php?n=' . e(rawurlencode($slug)) . '">deiner Profilseite</a>.</p>';
-    if (pb_held($page)) $h .= '<p class="bad">⏳ Ein Text wartet auf die Prüfung durch die Moderation – bis dahin ist die Seite nicht zu sehen.</p>';
+    if (pb_held($page)) $h .= '<p class="bad">Ein Text wartet auf die Prüfung durch die Moderation – bis dahin ist die Seite nicht zu sehen.</p>';
     $h .= '<form method="POST" class="me-row">' . $hid(['tab' => 'blocks', 'action' => 'pb']) . ($page['published'] ? '<button class="btn" name="do" value="unpublish">Seite verbergen</button>' : '<button class="btn btn-gold" name="do" value="publish">Seite veröffentlichen</button>') . '</form></div>';
     $last = count($page['blocks']) - 1;
     foreach ($page['blocks'] as $i => $b) {

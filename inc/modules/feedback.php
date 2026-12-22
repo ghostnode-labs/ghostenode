@@ -26,7 +26,7 @@ const FB_MAX_NEW_DAY = 5;
 const FB_MAX_VOTES_DAY = 60;
 const FB_SHOT_KEEP_DAYS = 90;
 const FB_SHOT_MAX_PX = 1600;
-const FB_KINDS = ['idea' => '💡 Idee', 'bug' => '🐞 Fehler'];
+const FB_KINDS = ['idea' => 'Idee', 'bug' => 'Fehler'];
 const FB_PRODUCTS = ['vrc' => 'VRC Nexus (Windows)', 'android' => 'VRC Nexus (Android)', 'watch' => 'Nexus Watch', 'd2' => 'D2 Nexus', 'bot' => 'Discord-Bot', 'web' => 'Webseite', 'api' => 'API & Entwickler', 'other' => 'Sonstiges'];
 const FB_STATUS = ['new' => 'neu', 'checked' => 'geprüft', 'planned' => 'geplant', 'done' => 'erledigt', 'rejected' => 'abgelehnt'];
 /** hold: 0 = normal, 1 = vom Wortfilter zurückgehalten, 2 = vom Team ausgeblendet */

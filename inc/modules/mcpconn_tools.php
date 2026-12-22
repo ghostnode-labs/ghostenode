@@ -46,7 +46,7 @@ function mccs_status(): array {
     $data = ['ok' => (bool)$s['ok'], 'down' => (int)$s['down'], 'degraded' => (int)$s['degraded'], 'checked' => mccs_iso((int)$s['checked']), 'stale' => (bool)$s['stale'], 'services' => $svc,
         'incidents' => array_map(fn($i) => ['service' => (string)$i['name'], 'start' => mccs_iso((int)$i['start']), 'end' => mccs_iso((int)$i['end'])], array_slice($s['incidents'], 0, 10)),
         'notes' => array_map(fn($n) => ['title' => mb_substr((string)($n['title'] ?? ''), 0, 200), 'state' => (string)($n['state'] ?? '')], array_slice((array)$s['notes'], 0, 10))];
-    $txt = ($s['ok'] ? '✅ Alle Dienste erreichbar' : '⚠ ' . (int)$s['down'] . ' Dienst(e) gestört') . ($s['degraded'] ? ', ' . (int)$s['degraded'] . ' langsam' : '') . ($s['stale'] ? ' (Prüfung veraltet)' : '') . '.';
+    $txt = ($s['ok'] ? 'Alle Dienste erreichbar' : '' . (int)$s['down'] . ' Dienst(e) gestört') . ($s['degraded'] ? ', ' . (int)$s['degraded'] . ' langsam' : '') . ($s['stale'] ? ' (Prüfung veraltet)' : '') . '.';
     return ['text' => $txt, 'data' => $data];
 }
 function mccs_backup(): array {
@@ -121,7 +121,7 @@ const MCCM_PROVIDERS = [
     'youtube'  => ['YouTube', 'Kanal @name oder UC…-Kennung'],
 ];
 /** feste Sperrliste (zusätzlich zu nsfw === false): Treffer in Suche, Titel oder Text ⇒ verworfen */
-const MCCM_BLOCK_RX = '/🔞|\b18\s*\+|\bnsfw\b|\bnsfl\b|\bporn|\bhentai\b|\bnude|\bnudes\b|\bnackt|\blewd|\bexplicit\b|\berotik|\bfetisch|\bfetish|\bkink|\bxxx\b|\br18\b|\bonlyfans\b|\bfansly\b|\brule\s*34\b|\bsex(y|ual)?\b|\bgore\b/iu';
+const MCCM_BLOCK_RX = '/|\b18\s*\+|\bnsfw\b|\bnsfl\b|\bporn|\bhentai\b|\bnude|\bnudes\b|\bnackt|\blewd|\bexplicit\b|\berotik|\bfetisch|\bfetish|\bkink|\bxxx\b|\br18\b|\bonlyfans\b|\bfansly\b|\brule\s*34\b|\bsex(y|ual)?\b|\bgore\b/iu';
 
 function mccm_tools(): array {
     $ro = ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => true];

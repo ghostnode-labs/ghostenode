@@ -475,7 +475,7 @@ function nx_web_verify18(int $uid): array {
     $until = nx_now() + nx_age_valid();
     nx_db()->prepare('UPDATE nexus_accounts SET age_status = ?, age_checked = ?, age_until = ?, age_src = ?, age_manual_until = 0 WHERE vrc_id = ?')->execute(['18+', nx_now(), $until, 'web', $vid]);
     nw_log($vid, 'Verified 18+ bestätigt (Profil)', $vid, 'bis ' . date('d.m.Y', $until));
-    return ['ok' => true, 'msg' => '✔ Verified 18+ bestätigt – gültig bis ' . date('d.m.Y', $until) . '. NSFW schaltest du in der App oder in Nexus Web selbst ein.', 'until' => $until];
+    return ['ok' => true, 'msg' => 'Verified 18+ bestätigt – gültig bis ' . date('d.m.Y', $until) . '. NSFW schaltest du in der App oder in Nexus Web selbst ein.', 'until' => $until];
 }
 /** Stand für die Profilseite (ohne Netz) */
 function nx_web_age_state(int $uid): array {

@@ -7,7 +7,7 @@
  * oder private Daten anderer – alles Ausgegebene läuft durch dbg_mask(). Nur lesen bzw. Vorschau (nichts wird gesendet).
  */
 const DEBUG_PERMS = ['debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags'];
-const DEBUG_ADULT_WARNING = '⚠ Nur zum Testen in deiner eigenen Vorschau. Echte Gäste sehen nie 18+ – eine reine Ja/Nein-Frage ist nach deutschem Jugendmedienschutz (JMStV) keine ausreichende Altersprüfung. Schaltet sich nach 2 Stunden automatisch aus.';
+const DEBUG_ADULT_WARNING = 'Nur zum Testen in deiner eigenen Vorschau. Echte Gäste sehen nie 18+ – eine reine Ja/Nein-Frage ist nach deutschem Jugendmedienschutz (JMStV) keine ausreichende Altersprüfung. Schaltet sich nach 2 Stunden automatisch aus.';
 
 /** Not-Aus der Webseite – direkt aus der Einstellung (die Modul-Funktion ist nicht überall geladen → nie „aus“ raten, Fehler = an) */
 function dbg_panic(): bool { try { return setting('discord_nsfw_off', '') === '1'; } catch (Throwable $e) { return true; } }
@@ -98,7 +98,7 @@ function dbg_perm_explain(array $actor, array $u, string $perm): string {
     elseif (function_exists('roles_is_superuser') && roles_is_superuser($u)) $why[] = 'RootAdmin: alle Rechte';
     foreach ((array)($u['role_ids'] ?? []) as $rid) { $r = role_row((int)$rid); if ($r && in_array($perm, role_permissions((int)$rid, (bool)(int)$r['is_system']), true)) $why[] = 'Rolle „' . $r['name'] . '“ gibt es'; }
     if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true) && !$why) $why[] = 'nur RootAdmin/Besitzerin vergeben dieses Recht';
-    if (in_array($perm, ROLE_NSFW_PERMS, true)) $why[] = '🔞 zusätzlich Tor: Verified 18+, NSFW an, kein Not-Aus';
+    if (in_array($perm, ROLE_NSFW_PERMS, true)) $why[] = 'zusätzlich Tor: Verified 18+, NSFW an, kein Not-Aus';
     return ($has ? 'erlaubt' : 'verboten') . ($why ? ' – ' . implode('; ', $why) : ' – keine Rolle gibt es');
 }
 /** 🐞 Leiste: nur mit debug.panel UND selbst eingeschaltet (Sitzung, Standard aus) */
@@ -118,7 +118,7 @@ function dbg_panel_html(?array $u): string {
     $st = 'background:#0b121b;color:#e2e8f0;border:1px solid #3a4456;border-radius:12px;font:.75rem/1.4 system-ui,sans-serif';
     return '<details class="dbg-panel" style="position:fixed;left:8px;bottom:8px;z-index:40;max-width:min(92vw,420px);' . $st . '"><summary aria-label="Debug-Leiste öffnen" title="Debug" style="cursor:pointer;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;list-style:none">🐞</summary>'
         . '<div style="padding:8px 12px;max-height:40vh;overflow:auto"><b>Debug</b> · Seite ' . $ms . ' ms · DB-Abfragen ' . htmlspecialchars($q) . ' · Rollen: ' . htmlspecialchars(implode(', ', $roles) ?: '–') . ' · ' . count((array)($u['permissions'] ?? [])) . ' Rechte'
-        . '<form method="POST" action="admin.php?tab=debug" style="margin-top:6px">' . (function_exists('csrf_field') ? csrf_field() : '') . '<input type="hidden" name="tab" value="debug"><input type="hidden" name="action" value="dbg_panel"><input type="hidden" name="on" value="0"><button style="min-height:32px;cursor:pointer">🐞 Debug-Leiste aus</button></form></div></details>';
+        . '<form method="POST" action="admin.php?tab=debug" style="margin-top:6px">' . (function_exists('csrf_field') ? csrf_field() : '') . '<input type="hidden" name="tab" value="debug"><input type="hidden" name="action" value="dbg_panel"><input type="hidden" name="on" value="0"><button style="min-height:32px;cursor:pointer">Debug-Leiste aus</button></form></div></details>';
 }
 function dbg_inject(string $buf): string {
     try {
@@ -175,7 +175,7 @@ function roles_guest_adult_debug_passed(?array $viewer): bool {
 function roles_guest_adult_debug_interstitial(?array $viewer, string $target): string {
     if (!roles_guest_adult_debug_for($viewer)) return '';
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
-    return '<main class="dbg-18" style="max-width:640px;margin:40px auto;padding:0 16px"><p role="note" style="border:1px solid #f3c262;border-radius:10px;padding:10px 12px">🐞 Debug-Vorschau – echte Gäste bekommen diese Frage nie, für sie bleibt 18+ gesperrt (Ja/Nein reicht nach JMStV nicht).</p>'
+    return '<main class="dbg-18" style="max-width:640px;margin:40px auto;padding:0 16px"><p role="note" style="border:1px solid #f3c262;border-radius:10px;padding:10px 12px">Debug-Vorschau – echte Gäste bekommen diese Frage nie, für sie bleibt 18+ gesperrt (Ja/Nein reicht nach JMStV nicht).</p>'
         . '<h1>Bist du schon 18?</h1><form method="POST" style="display:flex;gap:12px"><input type="hidden" name="dbg18_target" value="' . $h($target) . '">'
         . '<button name="dbg18" value="1" class="btn btn-gold" style="min-height:44px;min-width:120px">JA</button><button name="dbg18" value="0" class="btn" style="min-height:44px;min-width:120px">NEIN</button></form></main>';
 }

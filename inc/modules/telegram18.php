@@ -209,7 +209,7 @@ function t18_zentrale_card(array $me, array $st): string {
     $groups = t18_groups();
     $left = t18_left($uid);
     $owner = t18_can_config($me);
-    $h = '<section class="panel sz-xl" id="g18tg" aria-labelledby="g18tgh"><h3 id="g18tgh"><span aria-hidden="true">✈️</span> <span>Telegram 18+</span></h3>'
+    $h = '<section class="panel sz-xl" id="g18tg" aria-labelledby="g18tgh"><h3 id="g18tgh"><span aria-hidden="true">' . gn_ui('senden') . '</span> <span>Telegram 18+</span></h3>'
         . '<p>' . g18_text_html('zentrale_telegram', $st) . '</p>';
     // verknüpftes Telegram (nur Name/Benutzername – nie die Telegram-ID)
     if ($link) {

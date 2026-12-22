@@ -253,7 +253,7 @@ function g18v_schema(string $kind): array {
     $cats = array_combine(G18V_LIMIT_CATS, G18V_LIMIT_CATS);
     $S = [
         'limits' => ['max' => 200, 'idp' => 'l', 'add' => '+ Grenze', 'items' => [
-            ['label', 'text', 'Grenze', 60, null, true], ['cat', 'select', 'Bereich', 0, $cats], ['level', 'select', 'Stufe', 0, ['yes' => '🟢 Ja', 'maybe' => '🟡 Vielleicht', 'no' => '🔴 Nein']],
+            ['label', 'text', 'Grenze', 60, null, true], ['cat', 'select', 'Bereich', 0, $cats], ['level', 'select', 'Stufe', 0, ['yes' => 'Ja', 'maybe' => 'Vielleicht', 'no' => 'Nein']],
             ['note', 'text', 'Notiz', 200]],
             'settings' => [['safeword.word', 'text', 'Safeword', 40]]],
         'fantasy' => ['max' => 50, 'idp' => 'f', 'add' => '+ Fantasie', 'items' => [
@@ -297,21 +297,21 @@ function g18v_section_html(string $s, array $st, int $uid): string {
 function g18v_card_html(string $kind, array $st): string {
     $id = 'g18v-' . $kind;
     return '<section class="panel sz-xl g18v" id="' . $id . '" data-g18v-kind="' . e($kind) . '" data-g18v-schema="' . e((string)json_encode(g18v_schema($kind), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '" aria-labelledby="' . $id . '-h">'
-        . '<h3 id="' . $id . '-h">🔐 <span>Tresor</span></h3><p>' . g18_text_html('vault_' . $kind, $st) . '</p>'
+        . '<h3 id="' . $id . '-h"><span>Tresor</span></h3><p>' . g18_text_html('vault_' . $kind, $st) . '</p>'
         . '<noscript><p class="g18-msg g18-warn">Der Tresor braucht JavaScript – entschlüsselt wird nur in deinem Browser.</p></noscript>'
         . '<form class="g18-form g18v-lock" data-g18v-lock autocomplete="off"><div class="g18-row">'
         . '<label>Tresor-Passwort <input type="password" name="pw" autocomplete="current-password" required minlength="1" maxlength="200"></label>'
         . '<label class="g18v-new" hidden>Passwort wiederholen <input type="password" name="pw2" autocomplete="new-password" maxlength="200"></label>'
-        . '<button type="submit" class="btn btn-gold">🔓 Entsperren</button></div>'
+        . '<button type="submit" class="btn btn-gold">Entsperren</button></div>'
         . '<p class="g18-small">Empfehlung: dasselbe Passwort wie für den Abgleich in VRC Nexus – dann lesen App und Webseite dieselben Daten.</p>'
         . '<p class="g18-small g18v-new" hidden>Neuer Tresor: mindestens 10 Zeichen. Das Passwort wird nirgends gespeichert.</p>'
         . '<progress class="g18v-prog" max="1" value="0" hidden></progress>'
         . '<div class="g18v-foreign" hidden><p class="g18-msg g18-warn">Dieser Bereich ist noch mit einem anderen Passwort verschlüsselt. Gib es oben ein – der Bereich wird dann mit deinem Tresor-Schlüssel neu verschlüsselt (nichts wird gelöscht).</p>'
-        . '<button type="button" class="btn btn-sm" data-g18v="drop">🗑 Nur diesen Bereich löschen</button></div></form>'
+        . '<button type="button" class="btn btn-sm" data-g18v="drop">Nur diesen Bereich löschen</button></div></form>'
         . '<div class="g18v-edit" hidden><div class="g18v-settings"></div><ul class="g18-list g18v-items"></ul>'
         . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18v="add"></button>'
-        . '<button type="button" class="btn btn-sm btn-gold" data-g18v="save">💾 Verschlüsselt speichern</button>'
-        . '<button type="button" class="btn btn-sm" data-g18v="lock">🔒 Jetzt sperren</button></div></div>'
+        . '<button type="button" class="btn btn-sm btn-gold" data-g18v="save">Verschlüsselt speichern</button>'
+        . '<button type="button" class="btn btn-sm" data-g18v="lock">Jetzt sperren</button></div></div>'
         . '<p class="g18-small g18v-status" role="status" aria-live="polite"></p></section>';
 }
 
@@ -334,7 +334,7 @@ function g18v_bar_html(?array $u, bool $unlock): string {
             . ($dauer ? '<label class="g18-check"><input type="radio" name="g18v_mode" value="dauer"> <span>Dauerhaft offen (dieses Gerät)</span></label>' : '')
             . '</fieldset>';
     }
-    return $h . '<button type="button" class="btn btn-sm" data-g18v-lockall>🔒 Jetzt sperren</button></div>'
+    return $h . '<button type="button" class="btn btn-sm" data-g18v-lockall>Jetzt sperren</button></div>'
         . '<p class="g18-small">Ein Passwort öffnet alle Bereiche. Not-Aus, Ein-Klick-Privat, Abmelden, Ausschalten und „Jetzt sperren“ sperren sofort.</p></section>';
 }
 
@@ -348,9 +348,9 @@ function g18v_manage_html(array $st, int $uid): string {
         foreach ($meta as $k => $m) $h .= '<tr><td>' . e(G18_SECTIONS[G18V_KINDS[$k][0]][2]) . '</td><td>' . (int)$m['ver'] . '</td><td>' . e(number_format($m['bytes'] / 1024, 1, ',', '.')) . ' KB</td><td>' . e(date('d.m.Y H:i', $m['updated'])) . '</td></tr>';
         $h .= '</tbody></table>';
     }
-    return $h . '<div class="g18-row"><form method="post" action="g18api.php" class="g18-inline"><input type="hidden" name="act" value="g18v_export"><button type="submit" class="btn btn-sm">⬇ Verschlüsselt exportieren</button></form></div>'
+    return $h . '<div class="g18-row"><form method="post" action="g18api.php" class="g18-inline"><input type="hidden" name="act" value="g18v_export"><button type="submit" class="btn btn-sm">Verschlüsselt exportieren</button></form></div>'
         . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18v_wipe"><input type="hidden" name="s" value="sicherheit">'
         . '<div class="g18-row"><label class="g18-check"><input type="checkbox" name="sure" value="1" required> <span>Ganzen Tresor unwiderruflich löschen</span></label>'
         . '<label>„LÖSCHEN“ eintippen <input type="text" name="confirm" autocomplete="off" required maxlength="20"></label>'
-        . '<button type="submit" class="btn btn-sm g18-panic">🗑 Tresor löschen</button></div></form></section>';
+        . '<button type="submit" class="btn btn-sm g18-panic">Tresor löschen</button></div></form></section>';
 }

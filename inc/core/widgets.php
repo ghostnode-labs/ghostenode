@@ -260,7 +260,7 @@ function widgets_apply_prefs(array $layout, array $prefs): array {
 function widget_body(array $inst): string {
     $m = widgets_available()[$inst['type']] ?? null;
     if (!$m) return '<div class="wg-error">Widget „' . e($inst['type']) . '“ ist nicht (mehr) installiert. Ordner <code>widgets/' . e($inst['type']) . '</code> fehlt.</div>';
-    if (!empty($m['error'])) return '<div class="wg-error">⚠ ' . e($m['error']) . '</div>';
+    if (!empty($m['error'])) return '<div class="wg-error">' . gn_ui('warnung') . ' ' . e($m['error']) . '</div>';
     try {
         ob_start();
         $html = ($m['render'])(widget_ctx($inst));
@@ -268,7 +268,7 @@ function widget_body(array $inst): string {
         return $echoed . (string)$html;
     } catch (Throwable $e) {
         if (ob_get_level()) ob_end_clean();
-        return '<div class="wg-error">⚠ ' . e($e->getMessage()) . '</div>';
+        return '<div class="wg-error">' . gn_ui('warnung') . ' ' . e($e->getMessage()) . '</div>';
     }
 }
 
@@ -284,11 +284,11 @@ function widget_card(array $inst, bool $edit, array $flags = []): string {
     if ($edit) {
         $h .= '<span class="wg-tools"><span class="wg-drag" title="Ziehen zum Sortieren">⠿</span>'
             . '<button type="button" class="ic" data-wg-size title="Größe ändern (' . e(WIDGET_SIZES[$size]) . ')">⇔</button>'
-            . '<button type="button" class="ic" data-wg-settings title="Einstellungen">⚙</button>'
+            . '<button type="button" class="ic" data-wg-settings title="Einstellungen">' . gn_ui('zahnrad') . '</button>'
             . '<button type="button" class="ic danger" data-wg-remove title="Entfernen">✕</button></span>';
     } else {
         $h .= '<span class="wg-tools wg-own"><span class="wg-drag" title="Ziehen zum Sortieren (nur für dich)">⠿</span>'
-            . '<button type="button" class="ic" data-wg-hide title="Für mich ausblenden" aria-label="Ausblenden">👁</button></span>'
+            . '<button type="button" class="ic" data-wg-hide title="Für mich ausblenden" aria-label="Ausblenden">' . gn_ui('auge') . '</button></span>'
             . '<button type="button" class="wg-min" title="Einklappen" aria-label="Einklappen">–</button>';
     }
     // ausgeblendete Widgets erst beim Einblenden laden (spart Abrufe fremder Dienste)
@@ -299,7 +299,7 @@ function widget_card(array $inst, bool $edit, array $flags = []): string {
 /** Einstellungs-Schema für den Dialog im Bearbeiten-Modus */
 function widget_settings_schema(array $m): array {
     $s = ['_title' => ['label' => 'Eigener Titel (leer = Standard)', 'type' => 'text', 'default' => ''],
-          '_vis' => ['label' => 'Wer sieht das?', 'type' => 'select', 'default' => 'all', 'options' => ['all' => '🌍 alle', 'login' => '🔒 nur Angemeldete', 'guests' => '👋 nur Gäste (nicht angemeldet)']]];
+          '_vis' => ['label' => 'Wer sieht das?', 'type' => 'select', 'default' => 'all', 'options' => ['all' => 'alle', 'login' => 'nur Angemeldete', 'guests' => 'nur Gäste (nicht angemeldet)']]];
     foreach ((array)($m['settings'] ?? []) as $k => $d) $s[$k] = $d + ['type' => 'text', 'label' => $k, 'default' => ''];
     return $s;
 }

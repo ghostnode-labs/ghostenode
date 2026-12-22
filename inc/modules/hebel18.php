@@ -136,7 +136,7 @@ function hb18_warn_html(?array $me, string $script): string {
         . '.hb18-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.hb18-row .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;text-decoration:none}'
         . '.hb18-muted{color:var(--text-muted,#8696ab);font-size:.8125rem}</style></head>'
         . '<body class="hb18"><main class="hb18-wrap" id="main"><section class="hb18-card" role="alert" aria-labelledby="hb18t">'
-        . '<h1 id="hb18t">🔞 Ab hier 18+ – Zugang nur nach Altersprüfung</h1>'
+        . '<h1 id="hb18t">Ab hier 18+ – Zugang nur nach Altersprüfung</h1>'
         . '<p>Dieser Bereich ist nur für volljährige Personen mit bestandener Altersprüfung. Ohne Prüfung gibt es hier nichts zu sehen.</p>'
         . ($guest ? '<p class="hb18-muted">Du brauchst ein GhostNode-Konto. Danach prüfst du dein Alter (über VRChat oder per Ausweis mit Video-Prüfung).</p>'
             : '<p class="hb18-muted">Dein Konto hat noch keine bestandene Altersprüfung. Du kannst sie unter „Mein Bereich“ starten.</p>')

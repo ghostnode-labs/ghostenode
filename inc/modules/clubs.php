@@ -19,8 +19,8 @@ require_once __DIR__ . '/clubs4.php';   // 9.9: Aufgabenliste, Ziele, Punkte, Ch
 require_once __DIR__ . '/clubvoice.php';   // GhostVoice: Club- und Event-Sprachräume
 
 const CL_JOIN = ['open' => 'offen', 'apply' => 'mit Bewerbung', 'invite' => 'nur mit Einladung'];
-const CL_TOPICS = ['allgemein' => '💬 Allgemein', 'furry' => '🦊 Furry', 'musik' => '🎵 Musik & DJ', 'rp' => '🎭 Rollenspiel', 'tanz' => '💃 Tanzen', 'kunst' => '🎨 Kunst & Avatare', 'chill' => '😌 Chillen', 'games' => '🎮 Spiele', 'lernen' => '📚 Lernen & Sprache', 'events' => '🎉 Partys'];
-const CL_LANGS = ['de' => '🇩🇪 Deutsch', 'en' => '🇬🇧 English', 'fr' => '🇫🇷 Français', 'ja' => '🇯🇵 日本語', 'multi' => '🌐 gemischt'];
+const CL_TOPICS = ['allgemein' => 'Allgemein', 'furry' => 'Furry', 'musik' => 'Musik & DJ', 'rp' => 'Rollenspiel', 'tanz' => 'Tanzen', 'kunst' => 'Kunst & Avatare', 'chill' => 'Chillen', 'games' => 'Spiele', 'lernen' => 'Lernen & Sprache', 'events' => 'Partys'];
+const CL_LANGS = ['de' => 'Deutsch', 'en' => 'English', 'fr' => 'Français', 'ja' => '日本語', 'multi' => 'gemischt'];
 
 function cl_schema(): void {
     static $done = false;
@@ -136,7 +136,7 @@ function cl_create(array $who, array $in): array {
     $id = (int)$db->lastInsertId();
     if ($adult) $db->prepare('UPDATE clubs SET adult = 1 WHERE id = ?')->execute([$id]);
     $db->prepare("INSERT INTO club_members (club_id, vrc_id, role, status, joined) VALUES (?, ?, 'owner', 'active', ?)")->execute([$id, $who['vrc_id'], time()]);
-    return ['club' => cl_pub(cl_get((string)$id), $who), 'msg' => '🏠 Club erstellt.'];
+    return ['club' => cl_pub(cl_get((string)$id), $who), 'msg' => 'Club erstellt.'];
 }
 function cl_update(array $who, string $key, array $in): array {
     $c = cl_get($key); cl_need_staff($c, $who);
@@ -212,7 +212,7 @@ function cl_join(array $who, string $key, array $answers, string $code = ''): ar
     $status = $c['join_mode'] === 'open' || $invited ? 'active' : 'pending';
     cl_db()->prepare('INSERT OR REPLACE INTO club_members (club_id, vrc_id, role, status, answers, joined) VALUES (?, ?, \'member\', ?, ?, ?)')->execute([$c['id'], $who['vrc_id'], $status, json_encode($ans, JSON_UNESCAPED_UNICODE), time()]);
     if ($rulesAt) cl_db()->prepare('UPDATE club_members SET rules_at = ? WHERE club_id = ? AND vrc_id = ?')->execute([$rulesAt, $c['id'], $who['vrc_id']]);
-    return ['msg' => $status === 'active' ? '🎉 Willkommen im Club!' : '📨 Bewerbung gesendet – die Club-Leitung meldet sich.', 'status' => $status];
+    return ['msg' => $status === 'active' ? '🎉 Willkommen im Club!' : 'Bewerbung gesendet – die Club-Leitung meldet sich.', 'status' => $status];
 }
 function cl_leave(array $who, string $key): array {
     $c = cl_get($key);
@@ -250,7 +250,7 @@ function cl_post(array $who, string $key, string $text): array {
     if (nw_rate_over('clp|' . $who['vrc_id'], 20)) throw new NcError('Zu viele Beiträge – kurz warten.');
     $held = !cl_is_staff($c, $who) && cl2_filtered($c, $t);
     cl_db()->prepare('INSERT INTO club_posts (club_id, author, text, created, status) VALUES (?, ?, ?, ?, ?)')->execute([$c['id'], $who['vrc_id'], $t, time(), $held ? 'pending' : 'ok']);
-    return ['msg' => $held ? '⏳ Dein Beitrag wird von der Club-Leitung geprüft (Wortfilter).' : 'Gepostet.'];
+    return ['msg' => $held ? 'Dein Beitrag wird von der Club-Leitung geprüft (Wortfilter).' : 'Gepostet.'];
 }
 function cl_post_mod(array $who, string $key, int $id, string $do): array {
     $c = cl_get($key); $st = cl_db()->prepare('SELECT * FROM club_posts WHERE id = ? AND club_id = ?'); $st->execute([$id, $c['id']]); $p = $st->fetch(PDO::FETCH_ASSOC);
@@ -263,7 +263,7 @@ function cl_gallery_add(array $who, string $key, string $url, string $caption): 
     cl_need_ok($who); $c = cl_get($key); cl_need_member($c, $who);
     if (!preg_match('#^https://[^\s<>"\']{8,400}\.(png|jpe?g|webp|gif)(\?[^\s<>"\']*)?$#i', $url)) throw new NcError('Nur https-Bildadressen (png, jpg, webp, gif).');
     cl_db()->prepare('INSERT INTO club_gallery (club_id, url, caption, author, created) VALUES (?, ?, ?, ?, ?)')->execute([$c['id'], $url, nc_cut($caption, 140), $who['vrc_id'], time()]);
-    return ['msg' => '🖼 Bild hinzugefügt.'];
+    return ['msg' => 'Bild hinzugefügt.'];
 }
 function cl_gallery_del(array $who, string $key, int $id): array {
     $c = cl_get($key); $st = cl_db()->prepare('SELECT author FROM club_gallery WHERE id = ? AND club_id = ?'); $st->execute([$id, $c['id']]); $a = $st->fetchColumn();
@@ -303,7 +303,7 @@ function cl_event_save(array $who, string $key, array $in): array {
     if (array_key_exists('con', $in)) $db->prepare('UPDATE club_events SET con = ? WHERE id = ?')->execute([!empty($in['con']) && $in['con'] !== '0' ? 1 : 0, $id]);   // Tag „Con“ (nur wenn mitgeschickt)
     gq_mark_events((int)$c['id']);
     clv_dirty();
-    return ['msg' => '📅 Event gespeichert.', 'id' => $id];
+    return ['msg' => 'Event gespeichert.', 'id' => $id];
 }
 function cl_event_cancel(array $who, int $id): array {
     $ev = cl_event_row($id); $c = cl_get((string)$ev['club_id']); cl_need_staff($c, $who);
@@ -342,7 +342,7 @@ function cl_rsvp(array $who, int $id, string $want): array {
     $status = $want;
     if ($want === 'going' && $cur !== 'going' && (int)$ev['capacity'] > 0 && cl_counts($id)['going'] >= (int)$ev['capacity']) $status = 'wait';
     $db->prepare('INSERT OR REPLACE INTO club_rsvp (event_id, vrc_id, status, created) VALUES (?, ?, ?, ?)')->execute([$id, $who['vrc_id'], $status, $cur !== '' && $cur === $status ? time() : time()]);
-    return ['msg' => $status === 'wait' ? '⏳ Ausgebucht – du stehst auf der Warteliste.' : ($status === 'going' ? '✅ Angemeldet.' : '🤔 Vielleicht.'), 'status' => $status, 'event' => cl_event_pub(cl_event_row($id), $who)];
+    return ['msg' => $status === 'wait' ? '⏳ Ausgebucht – du stehst auf der Warteliste.' : ($status === 'going' ? '✅ Angemeldet.' : 'Vielleicht.'), 'status' => $status, 'event' => cl_event_pub(cl_event_row($id), $who)];
 }
 function cl_event_pub(array $e, ?array $who, ?array $club = null): array {
     $n = cl_counts((int)$e['id']); $mine = '';

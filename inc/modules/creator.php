@@ -21,7 +21,7 @@ require_once APP_ROOT . '/inc/modules/me.php';
 
 const CR_SCHEMA = '1';
 /** feste Kategorien für Portfolio und Board – eigene Kategorien kommen je Creator dazu */
-const CR_CATS = ['avatar' => '🧍 Avatar', 'world' => '🌍 Welt', 'art' => '🎨 Kunst', 'asset' => '📦 Asset', 'other' => '✨ Sonstiges'];
+const CR_CATS = ['avatar' => 'Avatar', 'world' => 'Welt', 'art' => 'Kunst', 'asset' => 'Asset', 'other' => 'Sonstiges'];
 const CR_LINK_KINDS = ['booth' => ['🛍', 'Booth'], 'gumroad' => ['🛒', 'Gumroad'], 'kofi' => ['☕', 'Ko-fi'], 'patreon' => ['🎗', 'Patreon'], 'jinxxy' => ['🧩', 'Jinxxy'],
     'payhip' => ['💳', 'Payhip'], 'itch' => ['🎮', 'itch.io'], 'site' => ['🌐', 'Eigene Webseite'], 'other' => ['🔗', 'Shop']];
 /** Hostnamen → Shop-Art (nur zur Vorauswahl „automatisch“) */
@@ -186,7 +186,7 @@ function cr_clean_cats($raw): array {
 /** alle Kategorien eines Creators: Schlüssel => Anzeige (eigene mit Präfix „x:“) */
 function cr_cats(array $page): array {
     $all = CR_CATS;
-    foreach ($page['custom'] as $c) $all['x:' . $c] = '🏷 ' . $c;
+    foreach ($page['custom'] as $c) $all['x:' . $c] = '' . $c;
     return $all;
 }
 function cr_page_save(int $uid, array $in): array {

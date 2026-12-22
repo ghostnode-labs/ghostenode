@@ -156,7 +156,7 @@ function provstatus_card_html(?array $res = null): string {
             . ($i['since'] ? ' <span class="ps-muted"><span>seit</span> ' . provstatus_ext(date('d.m.Y H:i', $i['since']) . ' Uhr') . '</span>' : '')
             . ($i['text'] !== '' ? '<p>' . provstatus_ext($i['text']) . '</p>' : '') . '</div>';
     }
-    foreach ($d['maintenance'] as $w) $h .= '<div class="ps-evt"><span aria-hidden="true">🛠</span> <b>' . provstatus_ext($w['title']) . '</b></div>';
+    foreach ($d['maintenance'] as $w) $h .= '<div class="ps-evt"><span aria-hidden="true">' . gn_ui('werkzeug') . '</span> <b>' . provstatus_ext($w['title']) . '</b></div>';
     $h .= '<div class="ps-groups">';
     foreach ($d['groups'] as $g) {
         $h .= '<div><h3 class="ps-group">' . provstatus_ext($g['name']) . '</h3><ul class="ps-list">';

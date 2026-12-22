@@ -4,10 +4,10 @@
 function tpl_kanban_start(): array {
     $col = function ($name, $color, $cards = []) { return ['id' => tpl_id('k'), 'name' => $name, 'color' => $color, 'cards' => $cards]; };
     return ['columns' => [
-        $col('💡 Ideen', 'purple'),
-        $col('📋 To-do', 'cyan', [['id' => tpl_id('c'), 'title' => 'Erste Karte', 'body' => "Karten lassen sich mit der Maus **verschieben** – oder mit ◀ ▶.\n\n- [ ] Ausprobieren", 'color' => 'gold', 'due' => '', 'labels' => ['Info'], 'created' => time()]]),
-        $col('⚙️ In Arbeit', 'gold'),
-        $col('✅ Erledigt', 'green'),
+        $col('Ideen', 'purple'),
+        $col('To-do', 'cyan', [['id' => tpl_id('c'), 'title' => 'Erste Karte', 'body' => "Karten lassen sich mit der Maus **verschieben** – oder mit ◀ ▶.\n\n- [ ] Ausprobieren", 'color' => 'gold', 'due' => '', 'labels' => ['Info'], 'created' => time()]]),
+        $col('In Arbeit', 'gold'),
+        $col('Erledigt', 'green'),
     ]];
 }
 
@@ -125,7 +125,7 @@ function tpl_kanban_render(array $c, array $page, bool $can_edit): void {
                             <?php if (trim($card['body']) !== ''): ?><div class="fmt kb-body clamp sm"><?php echo format_text($card['body']); ?></div><?php endif; ?>
                             <?php if ($due !== '' || $can_edit): ?>
                                 <div class="kb-foot">
-                                    <?php if ($due !== ''): ?><span class="kb-due <?php echo $due < $today ? 'late' : ($due === $today ? 'today' : ''); ?>" title="Fällig">📅 <?php echo e(date('d.m.Y', strtotime($due))); ?></span><?php endif; ?>
+                                    <?php if ($due !== ''): ?><span class="kb-due <?php echo $due < $today ? 'late' : ($due === $today ? 'today' : ''); ?>" title="Fällig"><?php echo e(date('d.m.Y', strtotime($due))); ?></span><?php endif; ?>
                                     <?php if ($can_edit): ?>
                                         <span class="acts">
                                             <?php if ($ci > 0) echo tpl_button('card_step', ['id' => $card['id'], 'dir' => -1], '◀', 'In vorherige Spalte'); ?>
@@ -168,7 +168,7 @@ function tpl_kanban_render(array $c, array $page, bool $can_edit): void {
     tpl_modal_open('colModal', 'Neue Spalte', 'col_save'); ?>
         <input type="hidden" name="id" value="">
         <label class="field">Name *</label>
-        <input type="text" name="name" maxlength="60" required placeholder="z. B. 🧪 Testen">
+        <input type="text" name="name" maxlength="60" required placeholder="z. B. Testen">
         <label class="field">Farbe</label>
         <?php tpl_color_picker(); ?>
     <?php tpl_modal_close(); ?>

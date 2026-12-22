@@ -110,5 +110,5 @@ function cl_event_plan(array $who, int $id, array $in): array {
     $plan = plan_prepare($c, $who, $in);
     if ($plan === null) throw new NcError('Kein Link angegeben.');
     plan_store_event($c, $who, $id, $plan);
-    return ['msg' => $plan === '' ? '📋 Planungs-Board entfernt.' : '📋 Planungs-Board gespeichert.'];
+    return ['msg' => $plan === '' ? '📋 Planungs-Board entfernt.' : 'Planungs-Board gespeichert.'];
 }

@@ -207,7 +207,7 @@ function adult_stepup_require(array $me, array $in, string $what): void {
     if (!sv_stepup_ok($me)) throw new Acc18Error(twofa_admin_reason($me));
     if (!adult_mod_ok($me)) {
         acc18_log('18+-Verwaltung abgelehnt (kein 18+-Moderator)', ['actor_id' => (int)($me['id'] ?? 0) ?: null, 'actor' => (string)($me['username'] ?? '?'), 'detail' => $what, 'level' => 'warn', 'result' => 'abgelehnt']);
-        throw new Acc18Error('Dafür brauchst du das Recht „🔞 18+-Moderator“ (vergibt nur RootAdmin) und selbst ein gültiges Verified 18+ – nötig für ' . $what . '.');
+        throw new Acc18Error('Dafür brauchst du das Recht „18+-Moderator“ (vergibt nur RootAdmin) und selbst ein gültiges Verified 18+ – nötig für ' . $what . '.');
     }
 }
 
@@ -284,12 +284,12 @@ function acc18_grant(?array $me, array $in, ?int $now = null): string {
         try { $r = fg_create($me, FG_ACC18_ACTION, acc18_fg_arg($uid, $days, $note), true, ['acc18' => ['uid' => $uid, 'days' => $days, 'note' => $note, 'by' => $by]]); }
         catch (InvalidArgumentException $e) { throw new Acc18Error($e->getMessage()); }
         acc18_log('Konto: 18+ manuell angefragt (Geräte-Freigabe)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $uid, 'detail' => $days . ' Tage · ' . $note, 'level' => 'warn']);
-        return '🔐 Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann wird Verified 18+ eingetragen.';
+        return 'Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann wird Verified 18+ eingetragen.';
     }
     $until = acc18_apply($uid, $days, $note, $by, $now);
     acc18_log('Konto: 18+ manuell vergeben (Besitzerin)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $uid,
         'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note, 'level' => 'warn']);
-    return '🔞 Verified 18+ für ' . user_label($u) . ' manuell freigegeben bis ' . date('d.m.Y', $until) . '. NSFW schaltet die Person selbst ein.';
+    return 'Verified 18+ für ' . user_label($u) . ' manuell freigegeben bis ' . date('d.m.Y', $until) . '. NSFW schaltet die Person selbst ein.';
 }
 /** Ziel prüfen → Konto */
 function acc18_target(int $uid): array {
@@ -381,5 +381,5 @@ function acc18_set_service(?array $me, int $uid, bool $on): string {
     }
     acc18_sync_role($uid);
     audit($on ? 'Konto als Dienst-/Bot-Konto gekennzeichnet' : 'Dienst-/Bot-Kennzeichen entfernt', '@' . (string)$u['username'], 'security', $me);
-    return $on ? '🤖 @' . $u['username'] . ' ist jetzt als Dienst-/Bot-Konto gekennzeichnet – nie Verified 18+.' : 'Kennzeichen „Dienst-/Bot-Konto“ entfernt.';
+    return $on ? '@' . $u['username'] . ' ist jetzt als Dienst-/Bot-Konto gekennzeichnet – nie Verified 18+.' : 'Kennzeichen „Dienst-/Bot-Konto“ entfernt.';
 }

@@ -94,7 +94,7 @@ function ch_mention_push(PDO $db, string $vrc_id): array {
         $up->execute([(int)$r['id']]);
         if (cw_blocked($vrc_id, (string)$r['from_uid'])) continue;   // inzwischen blockiert → still
         $name = trim((string)($r['display_name'] ?? ''));
-        $out[] = ['title' => '📣 Erwähnung im Nexus-Chat', 'body' => ($name !== '' ? $name : 'Jemand') . ' hat dich in einem Gruppenchat erwähnt.', 'tag' => 'chatmention-' . substr(hash('sha256', (string)$r['from_uid']), 0, 12), 'url' => 'nexus.php'];
+        $out[] = ['title' => 'Erwähnung im Nexus-Chat', 'body' => ($name !== '' ? $name : 'Jemand') . ' hat dich in einem Gruppenchat erwähnt.', 'tag' => 'chatmention-' . substr(hash('sha256', (string)$r['from_uid']), 0, 12), 'url' => 'nexus.php'];
     }
     return $out;
 }

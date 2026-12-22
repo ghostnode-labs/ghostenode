@@ -6,12 +6,12 @@
 require_once __DIR__ . '/vrchat.php';
 
 const TR_LANGS = [
-    'DE' => ['de', '🇩🇪 Deutsch'], 'EN-US' => ['en', '🇺🇸 Englisch (US)'], 'EN-GB' => ['en', '🇬🇧 Englisch (UK)'], 'JA' => ['ja', '🇯🇵 Japanisch'], 'KO' => ['ko', '🇰🇷 Koreanisch'],
-    'ZH-HANS' => ['zh-CN', '🇨🇳 Chinesisch (vereinfacht)'], 'ZH-HANT' => ['zh-TW', '🇹🇼 Chinesisch (traditionell)'], 'FR' => ['fr', '🇫🇷 Französisch'], 'ES' => ['es', '🇪🇸 Spanisch'],
-    'PT-BR' => ['pt', '🇧🇷 Portugiesisch (BR)'], 'IT' => ['it', '🇮🇹 Italienisch'], 'NL' => ['nl', '🇳🇱 Niederländisch'], 'PL' => ['pl', '🇵🇱 Polnisch'], 'RU' => ['ru', '🇷🇺 Russisch'],
-    'UK' => ['uk', '🇺🇦 Ukrainisch'], 'TR' => ['tr', '🇹🇷 Türkisch'], 'SV' => ['sv', '🇸🇪 Schwedisch'], 'DA' => ['da', '🇩🇰 Dänisch'], 'NB' => ['no', '🇳🇴 Norwegisch'], 'FI' => ['fi', '🇫🇮 Finnisch'],
-    'CS' => ['cs', '🇨🇿 Tschechisch'], 'HU' => ['hu', '🇭🇺 Ungarisch'], 'RO' => ['ro', '🇷🇴 Rumänisch'], 'EL' => ['el', '🇬🇷 Griechisch'], 'ID' => ['id', '🇮🇩 Indonesisch'],
-    'AR' => ['ar', '🇸🇦 Arabisch'], 'TH' => ['th', '🇹🇭 Thai'], 'VI' => ['vi', '🇻🇳 Vietnamesisch'],
+    'DE' => ['de', 'Deutsch'], 'EN-US' => ['en', 'Englisch (US)'], 'EN-GB' => ['en', 'Englisch (UK)'], 'JA' => ['ja', 'Japanisch'], 'KO' => ['ko', 'Koreanisch'],
+    'ZH-HANS' => ['zh-CN', 'Chinesisch (vereinfacht)'], 'ZH-HANT' => ['zh-TW', 'Chinesisch (traditionell)'], 'FR' => ['fr', 'Französisch'], 'ES' => ['es', 'Spanisch'],
+    'PT-BR' => ['pt', 'Portugiesisch (BR)'], 'IT' => ['it', 'Italienisch'], 'NL' => ['nl', 'Niederländisch'], 'PL' => ['pl', 'Polnisch'], 'RU' => ['ru', 'Russisch'],
+    'UK' => ['uk', 'Ukrainisch'], 'TR' => ['tr', 'Türkisch'], 'SV' => ['sv', 'Schwedisch'], 'DA' => ['da', 'Dänisch'], 'NB' => ['no', 'Norwegisch'], 'FI' => ['fi', 'Finnisch'],
+    'CS' => ['cs', 'Tschechisch'], 'HU' => ['hu', 'Ungarisch'], 'RO' => ['ro', 'Rumänisch'], 'EL' => ['el', 'Griechisch'], 'ID' => ['id', 'Indonesisch'],
+    'AR' => ['ar', 'Arabisch'], 'TH' => ['th', 'Thai'], 'VI' => ['vi', 'Vietnamesisch'],
 ];
 const TR_DEFAULTS = ['provider' => 'auto', 'chat_target' => 'EN-US', 'chat_mode' => 'both', 'ui_target' => 'DE', 'chat_default' => false, 'select_button' => true];
 

@@ -28,21 +28,21 @@ function mks_schema(): void {
 /** Dateiname → [Gruppe, Beschriftung] oder null (Meta-Dateien). Gruppe: vrc | watch | deck | twitch | pet | woltlab | unity:<Name> | other */
 function mks_classify(string $n): ?array {
     if (preg_match('/\.(sig|blockmap|yml|yaml|sha256|sha256sum|txt)$/i', $n) || sigl_is_list_name($n)) return null;   // Begleitdateien (.sig, -signaturen.json) sind keine Downloads
-    if (preg_match('/\.unitypackage$/i', $n)) return ['unity:' . substr($n, 0, -13), '📦 Unity-Paket'];
-    if (preg_match('/WatchFace/i', $n) && preg_match('/\.apk$/i', $n)) return ['watch', '🕒 Zifferblatt (Wear OS)'];
-    if (preg_match('/Watch/i', $n) && preg_match('/\.apk$/i', $n)) return ['watch', '⌚ Uhr-App (Wear OS)'];
-    if (preg_match('/^Nexus-Pet.*\.apk$/i', $n)) return ['pet', '🐾 Android'];
-    if (preg_match('/Twitch-Extension.*\.zip$/i', $n)) return ['twitch', '🟣 Erweiterung (ZIP)'];
-    if (preg_match('/^GhostNode-WoltLab-Style-.*\.tar$/i', $n)) return ['woltlab', '🎨 Style ' . trim(preg_replace('/(?<=[a-z])(?=[A-Z])/', ' ', (string)preg_replace('/^GhostNode-WoltLab-Style-|\.tar$/i', '', $n)))];
-    if (preg_match('/^GhostNode-WoltLab-.*\.tar$/i', $n)) return ['woltlab', '🧩 Plugin ' . str_replace('-', ' ', (string)preg_replace('/^GhostNode-WoltLab-|\.tar$/i', '', $n))];
-    if (preg_match('/\.streamDeckPlugin$/i', $n)) return ['deck', '🎛 Stream-Deck-Plugin'];
-    if (preg_match('/-Setup\.exe$/i', $n)) return ['vrc', '🪟 Windows – Installer'];
-    if (preg_match('/-portable\.exe$/i', $n)) return ['vrc', '🧳 Windows – portable'];
-    if (preg_match('/\.AppImage$/i', $n)) return ['vrc', '🐧 Linux – AppImage'];
-    if (preg_match('/linux.*\.tar\.gz$/i', $n)) return ['vrc', '🐧 Linux – tar.gz'];
-    if (preg_match('/\.dmg$/i', $n)) return ['vrc', preg_match('/arm64/i', $n) ? '🍎 macOS – Apple Silicon' : '🍎 macOS – Intel'];
-    if (preg_match('/android\.apk$/i', $n)) return ['vrc', '📱 Android'];
-    return ['other', '📄 Datei'];
+    if (preg_match('/\.unitypackage$/i', $n)) return ['unity:' . substr($n, 0, -13), 'Unity-Paket'];
+    if (preg_match('/WatchFace/i', $n) && preg_match('/\.apk$/i', $n)) return ['watch', 'Zifferblatt (Wear OS)'];
+    if (preg_match('/Watch/i', $n) && preg_match('/\.apk$/i', $n)) return ['watch', 'Uhr-App (Wear OS)'];
+    if (preg_match('/^Nexus-Pet.*\.apk$/i', $n)) return ['pet', 'Android'];
+    if (preg_match('/Twitch-Extension.*\.zip$/i', $n)) return ['twitch', 'Erweiterung (ZIP)'];
+    if (preg_match('/^GhostNode-WoltLab-Style-.*\.tar$/i', $n)) return ['woltlab', 'Style ' . trim(preg_replace('/(?<=[a-z])(?=[A-Z])/', ' ', (string)preg_replace('/^GhostNode-WoltLab-Style-|\.tar$/i', '', $n)))];
+    if (preg_match('/^GhostNode-WoltLab-.*\.tar$/i', $n)) return ['woltlab', 'Plugin ' . str_replace('-', ' ', (string)preg_replace('/^GhostNode-WoltLab-|\.tar$/i', '', $n))];
+    if (preg_match('/\.streamDeckPlugin$/i', $n)) return ['deck', 'Stream-Deck-Plugin'];
+    if (preg_match('/-Setup\.exe$/i', $n)) return ['vrc', 'Windows – Installer'];
+    if (preg_match('/-portable\.exe$/i', $n)) return ['vrc', 'Windows – portable'];
+    if (preg_match('/\.AppImage$/i', $n)) return ['vrc', 'Linux – AppImage'];
+    if (preg_match('/linux.*\.tar\.gz$/i', $n)) return ['vrc', 'Linux – tar.gz'];
+    if (preg_match('/\.dmg$/i', $n)) return ['vrc', preg_match('/arm64/i', $n) ? 'macOS – Apple Silicon' : 'macOS – Intel'];
+    if (preg_match('/android\.apk$/i', $n)) return ['vrc', 'Android'];
+    return ['other', 'Datei'];
 }
 
 function mks_unity_title(string $base): string { return trim(preg_replace('/[-_]+/', ' ', preg_replace('/^GhostNode[-_]/i', '', $base)) ?? $base); }
@@ -94,7 +94,7 @@ function mks_auto_cards(array $status, ?callable $listFor = null): array {
         $card($id, $ic, $title, $desc, $r);
         foreach ($r['assets'] as $a) {
             if (!mks_classify($a['name'])) continue;
-            $cards[$id]['files'][] = ['label' => '⬇ ' . preg_replace('/^.*\./', '.', $a['name'])] + mks_file($a, $names, $list);
+            $cards[$id]['files'][] = ['label' => '' . preg_replace('/^.*\./', '.', $a['name'])] + mks_file($a, $names, $list);
             if ($list && $listUrl !== '') $cards[$id]['list_url'] = $listUrl;
         }
     }
@@ -108,7 +108,7 @@ function mks_fdroid_card(?array $fd = null): ?array {
     $n = count($fd['apps']);
     return ['key' => 'fdroid', 'icon' => '📦', 'title' => 'F-Droid-Paketquelle', 'desc' => 'Alle GhostNode-Android-Apps über die F-Droid-App: einmal hinzufügen (QR-Code), Updates kommen automatisch'
         . ($n ? ' – ' . $n . ' App' . ($n === 1 ? '' : 's') . '.' : '.'), 'version' => '', 'date' => (int)$fd['updated'], 'rel_url' => '', 'manual' => false, 'id' => 0,
-        'files' => [['label' => '📦 F-Droid', 'name' => 'Paketquelle hinzufügen', 'url' => 'fdroid.php', 'size' => 0, 'sig' => false, 'sig_url' => '']]];
+        'files' => [['label' => 'F-Droid', 'name' => 'Paketquelle hinzufügen', 'url' => 'fdroid.php', 'size' => 0, 'sig' => false, 'sig_url' => '']]];
 }
 
 function mks_rows(string $kind = ''): array {
@@ -181,7 +181,7 @@ function mks_cards(bool $admin = false, ?array $status = null): array {
     foreach (mks_rows('manual') as $m) {
         if (!mks_url_ok((string)$m['url']) || mkt_adult_hit($m['title'], $m['description'])) continue;
         $cards[] = ['key' => $m['ref'], 'icon' => '⬇', 'title' => $m['title'], 'desc' => $m['description'], 'version' => '', 'date' => (int)$m['created'], 'rel_url' => '', 'manual' => true, 'id' => (int)$m['id'],
-            'files' => [['label' => '⬇ Download', 'name' => $m['title'], 'url' => $m['url'], 'size' => 0, 'sig' => false, 'sig_url' => '']]];
+            'files' => [['label' => 'Download', 'name' => $m['title'], 'url' => $m['url'], 'size' => 0, 'sig' => false, 'sig_url' => '']]];
     }
     $pin = array_column(mks_rows('pin'), 'ref'); $hide = array_column(mks_rows('hide'), 'ref');
     foreach ($cards as &$c) { $c['pinned'] = in_array($c['key'], $pin, true); $c['hidden'] = in_array($c['key'], $hide, true); }

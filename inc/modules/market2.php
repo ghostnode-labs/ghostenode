@@ -49,18 +49,18 @@ const MKT_RESERVED = ['__proto__', 'prototype', 'constructor'];
 const MKT_JS_WS = '[\x{0009}-\x{000D}\x{0020}\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]';
 /** Steuerzeichen, Richtungs-Umschalter und Null-Breite-Zeichen (wie BAD_TEXT in oscshare.js) */
 const MKT_SCENE_BAD_TEXT = '/[\x{0000}-\x{001f}\x{007f}-\x{009f}\x{200b}-\x{200f}\x{202a}-\x{202e}\x{2066}-\x{2069}\x{feff}]/u';
-const MKT_SCENE_CATS = ['emote' => '😊 Ausdruck & Emote', 'motion' => '🕺 Bewegung & Tanz', 'outfit' => '👕 Outfit & Aussehen', 'fx' => '✨ Effekte', 'tool' => '🛠 Werkzeug', 'other' => '🧩 Sonstiges'];
+const MKT_SCENE_CATS = ['emote' => 'Ausdruck & Emote', 'motion' => 'Bewegung & Tanz', 'outfit' => 'Outfit & Aussehen', 'fx' => 'Effekte', 'tool' => 'Werkzeug', 'other' => 'Sonstiges'];
 /** VRChat-eigene Parameter (avatarparams.js BUILTIN) – gehören in keine geteilte Szene */
 const MKT_VRC_BUILTIN = ['IsLocal', 'PreviewMode', 'Viseme', 'Voice', 'GestureLeft', 'GestureRight', 'GestureLeftWeight', 'GestureRightWeight', 'AngularY', 'VelocityX', 'VelocityY',
     'VelocityZ', 'VelocityMagnitude', 'Upright', 'Grounded', 'Seated', 'AFK', 'TrackingType', 'VRMode', 'MuteSelf', 'InStation', 'Earmuffs', 'IsOnFriendsList', 'AvatarVersion',
     'ScaleModified', 'ScaleFactor', 'ScaleFactorInverse', 'EyeHeightAsMeters', 'EyeHeightAsPercent', 'IsAnimatorEnabled'];
 const MKT_AUTO_MAX_RULES = 50;
 const MKT_TRIGGERS = [
-    'player_join' => '👋 Spieler kommt', 'player_leave' => '🚪 Spieler geht', 'world_join' => '🌐 Welt betreten', 'avatar_change' => '🎭 Avatar gewechselt',
-    'afk_on' => '💤 AFK an', 'afk_off' => '☀️ AFK aus', 'param' => '🎚 Parameter = Wert', 'time' => '🕒 Uhrzeit', 'interval' => '🔁 Alle N Minuten',
-    'vrc_start' => '▶️ VRChat gestartet', 'vrc_quit' => '⏹️ VRChat beendet', 'screenshot' => '📸 Screenshot', 'warn_join' => '⚠ Gewarnter Spieler kommt',
-    'heart_high' => '💓 Puls über', 'heart_low' => '💙 Puls unter', 'friend_online' => '🟢 Freund kommt online', 'friend_offline' => '⚫ Freund geht offline',
-    'sleep_on' => '💤 Schlafmodus an', 'sleep_off' => '⏰ Schlafmodus aus', 'music_change' => '🎵 Neuer Song', 'manual' => '🎛 Stream Deck / Knopf',
+    'player_join' => 'Spieler kommt', 'player_leave' => 'Spieler geht', 'world_join' => 'Welt betreten', 'avatar_change' => 'Avatar gewechselt',
+    'afk_on' => 'AFK an', 'afk_off' => 'AFK aus', 'param' => 'Parameter = Wert', 'time' => 'Uhrzeit', 'interval' => 'Alle N Minuten',
+    'vrc_start' => '▶️ VRChat gestartet', 'vrc_quit' => 'VRChat beendet', 'screenshot' => 'Screenshot', 'warn_join' => 'Gewarnter Spieler kommt',
+    'heart_high' => 'Puls über', 'heart_low' => 'Puls unter', 'friend_online' => 'Freund kommt online', 'friend_offline' => 'Freund geht offline',
+    'sleep_on' => 'Schlafmodus an', 'sleep_off' => 'Schlafmodus aus', 'music_change' => 'Neuer Song', 'manual' => 'Stream Deck / Knopf',
 ];
 /** erlaubte Makro-Schritte in geteilten Automationen (macros.js kennt dazu noch „webhook“ – der bleibt lokal) */
 const MKT_MACRO_KINDS = ['chatbox' => 'Chatbox', 'param' => 'Parameter setzen', 'toggle' => 'Parameter umschalten', 'wait' => 'Warten', 'input' => 'Eingabe',
@@ -68,9 +68,9 @@ const MKT_MACRO_KINDS = ['chatbox' => 'Chatbox', 'param' => 'Parameter setzen', 
     'notify' => 'Benachrichtigung', 'preset' => 'Avatar-Preset'];
 const MKT_REPORT_REASONS = ['broken' => 'Funktioniert nicht', 'malicious' => 'Schädlich oder irreführend', 'adult' => '18+-Inhalt', 'license' => 'Lizenz / Urheberrecht verletzt', 'spam' => 'Spam / Werbung', 'other' => 'Sonstiges'];
 const MKT_REPORT_KINDS = ['plugin', 'widget', 'theme', 'automation', 'scene', 'discord-layout', 'asset'];
-const MKT_STATUS = ['pending' => '⏳ wartet auf Prüfung', 'approved' => '✅ freigegeben', 'rejected' => '⛔ abgelehnt', 'hidden' => '🙈 gesperrt (Meldungen)'];
+const MKT_STATUS = ['pending' => 'wartet auf Prüfung', 'approved' => 'freigegeben', 'rejected' => 'abgelehnt', 'hidden' => 'gesperrt (Meldungen)'];
 /** 18+ hat im Marktplatz keinen Platz (es gibt hier kein 18+-Tor) – solche Pakete werden abgelehnt */
-const MKT_ADULT_RE = '/(\bnsfw\b|18\s*\+|\badult\b|\bporn|\blewd\b|\bhentai\b|\bsex(?:ual|y)?\b|\bnude\b|\blovense\b|\bbuttplug\b|\bintiface\b|oscgoesbrrr|(^|[\s\/])ogb\/|\btoy(?:s|bridge)?\b|🔞)/iu';
+const MKT_ADULT_RE = '/(\bnsfw\b|18\s*\+|\badult\b|\bporn|\blewd\b|\bhentai\b|\bsex(?:ual|y)?\b|\bnude\b|\blovense\b|\bbuttplug\b|\bintiface\b|oscgoesbrrr|(^|[\s\/])ogb\/|\btoy(?:s|bridge)?\b|)/iu';
 
 require_once __DIR__ . '/mklayout.php';
 
@@ -387,7 +387,7 @@ function mkt_describe(string $kind, array $d, int $max = 40): array {
         if (!$d) return ['Szene konnte nicht gelesen werden.'];
         $end = $d['steps'] ? (int)end($d['steps'])[0] : 0;
         $motion = $d['kind'] === 'motion';
-        $l[] = ($motion ? '🕺 Bewegung: ' : '🎛 Szene: ') . count($d['params']) . ' Avatar-Parameter, ' . count($d['steps']) . ' Schritte' . ($motion ? ', Dauer ' . mkt_ms($end) : ' (alle Werte auf einmal)') . '.';
+        $l[] = ($motion ? 'Bewegung: ' : 'Szene: ') . count($d['params']) . ' Avatar-Parameter, ' . count($d['steps']) . ' Schritte' . ($motion ? ', Dauer ' . mkt_ms($end) : ' (alle Werte auf einmal)') . '.';
         $l[] = 'Parameter: ' . implode(', ', array_map(fn($p) => $p['n'] . ' (' . $p['t'] . ')', array_slice($d['params'], 0, 10))) . (count($d['params']) > 10 ? ' …' : '');
         foreach (array_slice($d['steps'], 0, max(1, $max - 4)) as $st) $l[] = mkt_ms((int)$st[0]) . ' → ' . ($d['params'][$st[1]]['n'] ?? '?') . ' = ' . mkt_val_text($st[2]);
         if (count($d['steps']) > $max - 4) $l[] = '… und ' . (count($d['steps']) - ($max - 4)) . ' weitere Schritte.';
@@ -792,7 +792,7 @@ function mkt_catalog(?array $viewer = null): array {
     foreach (tm_load() as $t) {
         if (($t['status'] ?? '') !== 'approved') continue;
         $out[] = ['type' => 'theme', 'ref' => (string)$t['id'], 'name' => $t['name'], 'icon' => '🎨', 'description' => ($t['scheme'] === 'light' ? 'Helles' : 'Dunkles') . ' Farbschema für VRC Nexus (PC und Handy).',
-            'author' => $t['author'], 'owner' => (int)$t['owner'], 'tags' => [$t['scheme'] === 'light' ? 'hell' : 'dunkel'], 'category' => $t['scheme'] === 'light' ? '☀️ hell' : '🌙 dunkel',
+            'author' => $t['author'], 'owner' => (int)$t['owner'], 'tags' => [$t['scheme'] === 'light' ? 'hell' : 'dunkel'], 'category' => $t['scheme'] === 'light' ? '☀️ hell' : 'dunkel',
             'updated' => (int)$t['uploaded'], 'downloads' => (int)($t['installs'] ?? 0), 'rating' => $rat['theme'][$t['id']] ?? [0, 0], 'extra' => ['theme' => $t]];
     }
     foreach (widgets_available() as $type => $m) {
@@ -819,7 +819,7 @@ function mkt_mine(int $uid): array {
     foreach (mk_load() as $p) if ((int)$p['owner'] === $uid) foreach (array_reverse($p['versions']) as $v)
         $out[] = ['type' => 'plugin', 'ref' => (string)$p['id'], 'name' => $v['icon'] . ' ' . $v['name'], 'version' => $v['version'], 'status' => $v['status'], 'note' => $v['note'] ?? '', 'id' => 0];
     foreach (tm_load() as $t) if ((int)$t['owner'] === $uid)
-        $out[] = ['type' => 'theme', 'ref' => (string)$t['id'], 'name' => '🎨 ' . $t['name'], 'version' => '', 'status' => $t['status'], 'note' => $t['note'] ?? '', 'id' => 0];
+        $out[] = ['type' => 'theme', 'ref' => (string)$t['id'], 'name' => '' . $t['name'], 'version' => '', 'status' => $t['status'], 'note' => $t['note'] ?? '', 'id' => 0];
     foreach (mkt_pkgs('', '', $uid) as $p)
         $out[] = ['type' => $p['kind'], 'ref' => $p['slug'], 'name' => MKT_TYPES[$p['kind']][0] . ' ' . $p['name'], 'version' => 'Rev. ' . $p['rev'], 'status' => $p['status'], 'note' => $p['note'], 'id' => $p['id']];
     return $out;
@@ -836,8 +836,8 @@ const MKT_LICENCES = [   // Schlüssel => [Kurzname, Hinweis, Link zum Lizenztex
     'own' => ['Eigene Bedingungen', 'Es gelten die Bedingungen der Urheberin/des Urhebers (Text unten). Bitte vor der Nutzung lesen.', ''],
     'view-only' => ['Nur ansehen', 'Nur zum Ansehen – keine Nutzung, Bearbeitung oder Weitergabe ohne ausdrückliche Erlaubnis.', ''],
 ];
-const MKT_ASSET_CATS = ['avatar' => '🧍 Avatar & Avatar-Teile', 'world' => '🌐 Welt & Umgebung', 'prop' => '📦 Objekt / 3D-Modell', 'texture' => '🖌 Textur & Material',
-    'shader' => '✨ Shader', 'animation' => '🕺 Animation', 'audio' => '🎵 Audio & Musik', 'font' => '🔤 Schrift', 'tool' => '🛠 Werkzeug / Skript', 'other' => '🧩 Sonstiges'];
+const MKT_ASSET_CATS = ['avatar' => 'Avatar & Avatar-Teile', 'world' => 'Welt & Umgebung', 'prop' => 'Objekt / 3D-Modell', 'texture' => 'Textur & Material',
+    'shader' => 'Shader', 'animation' => 'Animation', 'audio' => 'Audio & Musik', 'font' => 'Schrift', 'tool' => 'Werkzeug / Skript', 'other' => 'Sonstiges'];
 const MKT_ASSET_IMG_MAX = 512000;   // 500 KB je Vorschaubild
 const MKT_ASSET_IMG_DIM = 640;
 
@@ -965,7 +965,7 @@ function mkt_asset_save(array $user, array $in, ?string $img = null): array {
     // Bearbeitet die Verwaltung ein fremdes Verkaufs-Angebot, zählt das Recht der Eigentümerin/des Eigentümers – sonst würde sell_hidden = 0 es wieder einblenden
     if ($keepSale) { require_once __DIR__ . '/marktverkauf.php'; msl_enforce($uid); }
     elseif ($sale && $old && $old['owner'] !== $uid) { require_once __DIR__ . '/marktverkauf.php'; msl_enforce($old['owner']); }
-    audit('Asset-Sammlung: gespeichert', '#' . $id . ' ' . $title . ' (' . $lic . ')' . ($sale ? ' 🛒 Verkauf' : ''), 'info', $user);
+    audit('Asset-Sammlung: gespeichert', '#' . $id . ' ' . $title . ' (' . $lic . ')' . ($sale ? ' Verkauf' : ''), 'info', $user);
     return ['id' => $id, 'status' => $status];
 }
 /** „Als kostenlos weiterführen“: ein Verkaufs-Angebot ohne Verkaufsrecht wird ausdrücklich ein kostenloser Eintrag (for_sale = 0, wieder sichtbar) – nur Eigentümer/in oder Verwaltung */

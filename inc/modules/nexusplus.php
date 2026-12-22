@@ -21,14 +21,14 @@ const NXP_HEART_GAP = 20;                 // höchstens ein Pulswert je 20 s
 const NXP_HEART_KEEP = 30 * 86400;        // Puls 30 Tage aufbewahren
 const NXP_HEART_RANGES = ['day' => [86400, 300], 'week' => [7 * 86400, 3600], 'month' => [30 * 86400, 6 * 3600]];   // Zeitraum, Balkenbreite
 const NXP_HEART_ZONES = [['ruhig', 0, 90], ['leicht', 90, 110], ['aktiv', 110, 135], ['hoch', 135, 999]];
-const NXP_DEV_KINDS = ['watch' => '⌚ Uhr', 'phone' => '📱 Handy', 'tracker' => '📍 Tracker', 'controller' => '🎮 Controller', 'headset' => '🥽 Headset',
-                       'heart' => '💓 Pulsmesser', 'toy' => '🔞 Spielzeug', 'other' => '🔌 Gerät'];
+const NXP_DEV_KINDS = ['watch' => 'Uhr', 'phone' => 'Handy', 'tracker' => 'Tracker', 'controller' => 'Controller', 'headset' => 'Headset',
+                       'heart' => 'Pulsmesser', 'toy' => '18+ Spielzeug', 'other' => 'Gerät'];
 const NXP_BATT_LOW = 20;
 const NXP_WISH_MAX = 300;
 // Muster der App (backend/toys.js) – nur die Kennungen; die App kennt die Kurven selbst
-const NXP_TOY_PATTERNS = ['welle' => '🌊 Welle', 'puls' => '💥 Puls', 'herz' => '💓 Herzschlag', 'treppe' => '📶 Treppe', 'zufall' => '🎲 Zufall', 'gewitter' => '⛈ Gewitter',
-    'necken' => '😈 Necken', 'achterbahn' => '🎢 Achterbahn', 'atem' => '🫁 Atem', 'saege' => '🪚 Sägezahn', 'klopfen' => '🚪 Klopfen', 'crescendo' => '📈 Crescendo',
-    'sos' => '🆘 Morse', 'kante' => '🎯 Kantenritt', 'hoehepunkt' => '💥 Höhepunkt'];
+const NXP_TOY_PATTERNS = ['welle' => 'Welle', 'puls' => 'Puls', 'herz' => 'Herzschlag', 'treppe' => 'Treppe', 'zufall' => 'Zufall', 'gewitter' => 'Gewitter',
+    'necken' => 'Necken', 'achterbahn' => 'Achterbahn', 'atem' => 'Atem', 'saege' => 'Sägezahn', 'klopfen' => 'Klopfen', 'crescendo' => 'Crescendo',
+    'sos' => 'Morse', 'kante' => 'Kantenritt', 'hoehepunkt' => 'Höhepunkt'];
 const NXP_TOY_CMDS = ['ping', 'set', 'pattern', 'surprise', 'stop'];
 const NXP_TOY_RATE = 90;                  // Befehle je Konto und Minute (Regler-Lebenszeichen alle 5 s + Bedienung)
 const NXP_LINK_MAX = 10;                  // gleichzeitig offene Partner-Links je Besitzer:in
@@ -222,7 +222,7 @@ function nxp_wish_add(int $uid, array $in): array {
     if (!preg_match('~^https://[\w.\-/%?=&]+$~', $image)) $image = '';
     vrc_db()->prepare('INSERT OR IGNORE INTO web_wish (user_id, world_id, name, image, author, note, prio, tag, created, visited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)')
         ->execute([$uid, $wid, $name ?: $wid, mb_substr($image, 0, 400), $author, nc_cut((string)($in['note'] ?? ''), 300), max(0, min(2, (int)($in['prio'] ?? 1))), nc_cut(ltrim((string)($in['tag'] ?? ''), '#'), 24), time()]);
-    return nxp_wish_list($uid) + ['msg' => '🗺 Auf der Wunschliste.'];
+    return nxp_wish_list($uid) + ['msg' => 'Auf der Wunschliste.'];
 }
 function nxp_wish_update(int $uid, array $in): array {
     $r = nxp_wish_row($uid, (int)($in['id'] ?? 0));
@@ -296,7 +296,7 @@ function nxp_push_extra(int $uid, string $vrc_id, array $p, int $now): array {
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) {
             if (in_array((int)$e['id'], $done, true) || ((int)$e['adult'] && !$adult)) continue;
             $done[] = (int)$e['id'];
-            $msgs[] = ['title' => '🏠 ' . $e['title'], 'body' => 'beginnt um ' . date('H:i', (int)$e['starts']) . ' · ' . $e['club'] . ($e['place'] !== '' ? ' · ' . mb_substr((string)$e['place'], 0, 60) : ''), 'tag' => 'club-ev-' . $e['id'], 'url' => 'nexus.php'];
+            $msgs[] = ['title' => '' . $e['title'], 'body' => 'beginnt um ' . date('H:i', (int)$e['starts']) . ' · ' . $e['club'] . ($e['place'] !== '' ? ' · ' . mb_substr((string)$e['place'], 0, 60) : ''), 'tag' => 'club-ev-' . $e['id'], 'url' => 'nexus.php'];
         }
         set_setting('push_cle_' . $uid, json_encode(array_slice($done, -200)));
     }
@@ -309,7 +309,7 @@ function nxp_push_extra(int $uid, string $vrc_id, array $p, int $now): array {
             $k = md5($d['kind'] . '|' . $d['name']);
             $now_low[$k] = 1;
             if (!empty($warned[$k])) continue;   // je Gerät nur einmal, bis es wieder geladen wurde
-            $msgs[] = ['title' => '🔋 Akku schwach: ' . $d['name'], 'body' => 'Noch ' . (int)$d['battery'] . ' % – bald laden.', 'tag' => 'batt-' . $k, 'url' => 'nexus.php'];
+            $msgs[] = ['title' => 'Akku schwach: ' . $d['name'], 'body' => 'Noch ' . (int)$d['battery'] . ' % – bald laden.', 'tag' => 'batt-' . $k, 'url' => 'nexus.php'];
         }
         set_setting('push_batt_' . $uid, json_encode($now_low));
     }
@@ -399,7 +399,7 @@ function nxp_link_create(array $who, array $in): array {
     $db->prepare("INSERT INTO toy_links (id, owner, partner, cap, patterns, surprise, limits, safeword, status, accepted, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?)")
         ->execute([$id, $me, $partner, $cap, json_encode($pats), $cap >= 90 && !empty($in['surprise']) && $in['surprise'] !== '0' ? 1 : 0, nc_cut((string)($in['limits'] ?? ''), 500), nc_cut((string)($in['safeword'] ?? ''), 40), time(), time() + $min * 60]);
     nxp_toy_log($id, $me, $me, 'create', 'max. ' . $cap . ' %, ' . $min . ' min' . ($pats ? ', Muster: ' . implode(', ', $pats) : ', alle Muster'));
-    return nxp_toy_status($who) + ['msg' => '🔗 Partner-Link erstellt – dein Gegenüber bestätigt zuerst deine Grenzen.', 'created' => $id];
+    return nxp_toy_status($who) + ['msg' => 'Partner-Link erstellt – dein Gegenüber bestätigt zuerst deine Grenzen.', 'created' => $id];
 }
 /** Link holen und prüfen, ob ich dabei bin */
 function nxp_link_mine(array $who, string $id): array {
@@ -418,7 +418,7 @@ function nxp_link_do(array $who, string $id, string $do): array {
             if ($own || $l['status'] !== 'active') throw new NcError('Nichts zu bestätigen.');
             $db->prepare('UPDATE toy_links SET accepted = ? WHERE id = ?')->execute([time(), $id]);
             nxp_toy_log($id, $l['owner'], $me, 'accept', 'Grenzen & Safeword gelesen und bestätigt');
-            $msg = '✅ Bestätigt – du kannst jetzt steuern.';
+            $msg = 'Bestätigt – du kannst jetzt steuern.';
             break;
         case 'pause': case 'resume':
             if (!$own || !$open) throw new NcError('Nur die Besitzerin/der Besitzer eines offenen Links.');
@@ -432,7 +432,7 @@ function nxp_link_do(array $who, string $id, string $do): array {
             $db->prepare("UPDATE toy_links SET status = 'ended', ended = ? WHERE id = ?")->execute([time(), $id]);
             try { nxp_toy_deliver($me, $l['owner'], 'stop', []); } catch (Throwable $e) { /* nicht erreichbar */ }
             nxp_toy_log($id, $l['owner'], $me, 'end', $own ? 'von der Besitzerin/dem Besitzer beendet' : 'vom Gegenüber beendet');
-            $msg = '🛑 Link beendet – Spielzeug gestoppt.';
+            $msg = 'Link beendet – Spielzeug gestoppt.';
             break;
         default: throw new NcError('Unbekannte Aktion.');
     }
@@ -463,11 +463,11 @@ function nxp_toy_send(array $who, string $target, string $cmd, array $in): array
     $own = $l['owner'] === $me;
     if ($cmd === 'stop') {
         try { nxp_toy_deliver($me, $l['owner'], 'stop', []); }
-        finally { nxp_toy_log($l['id'], $l['owner'], $me, 'stop', '🛑 Not-Stopp'); nc_db()->prepare('UPDATE toy_links SET last_lv = 0 WHERE id = ?')->execute([$l['id']]); }
-        return ['ok' => true, 'msg' => '🛑 Gestoppt.', 'lv' => 0];
+        finally { nxp_toy_log($l['id'], $l['owner'], $me, 'stop', 'Not-Stopp'); nc_db()->prepare('UPDATE toy_links SET last_lv = 0 WHERE id = ?')->execute([$l['id']]); }
+        return ['ok' => true, 'msg' => 'Gestoppt.', 'lv' => 0];
     }
     if ($own) throw new NcError('Über deinen eigenen Link steuert nur dein Gegenüber – nutze „Meine Spielzeuge“.');
-    if ($l['status'] === 'paused') throw new NcError('⏸ Der Link ist gerade pausiert.');
+    if ($l['status'] === 'paused') throw new NcError('Der Link ist gerade pausiert.');
     if ($l['status'] !== 'active') throw new NcError('Der Link ist ' . ($l['status'] === 'expired' ? 'abgelaufen' : 'beendet') . '.');
     if (!(int)$l['accepted']) throw new NcError('Bitte zuerst die Grenzen bestätigen.');
     $oa = nx_account($l['owner']);
@@ -498,7 +498,7 @@ function nxp_pattern_args(array $in, int $cap, int $left): array {
 function nxp_cmd_text(string $cmd, array $a): string {
     if ($cmd === 'set') return 'Stärke ' . (int)round(($a['lv'] ?? 0) * 100) . ' %';
     if ($cmd === 'pattern') return (NXP_TOY_PATTERNS[$a['id']] ?? $a['id']) . ' · ' . $a['strength'] . ' % · ' . $a['seconds'] . ' s';
-    return ['ping' => 'Verbindungstest', 'surprise' => '🎁 Überraschung', 'stop' => '🛑 Stopp'][$cmd] ?? $cmd;
+    return ['ping' => 'Verbindungstest', 'surprise' => 'Überraschung', 'stop' => 'Stopp'][$cmd] ?? $cmd;
 }
 /** Protokoll – nur für die Beteiligten (Link: Besitzer:in + Gegenüber; „self“: nur ich) */
 function nxp_toy_log_get(array $who, string $id): array {

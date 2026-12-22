@@ -20,7 +20,7 @@ require_once __DIR__ . '/nexuscomm.php';
 const ER_UNVERIFIED_DAY = 5;
 const ER_DONE_DAYS = 30;   // erledigte Raum-Meldung: Text und Begründung so lange, danach leer (Alben: AL_EVIDENCE_DAYS)
 const ER_OPEN_DAYS = 90;   // offen, aber nicht bestätigt oder Bild schon gelöscht: so lange, danach geschlossen und geleert
-const ER_NOTICE = '⚠ Nicht bestätigt – der Text stammt von der meldenden Person und kann gefälscht sein';
+const ER_NOTICE = 'Nicht bestätigt – der Text stammt von der meldenden Person und kann gefälscht sein';
 const ER_MSG_UNVERIFIED = 'Gemeldet – als „nicht bestätigt“. Die Webseite konnte den Inhalt nicht prüfen; das Team sieht diesen Hinweis.';
 const ER_MSG_UNVERIFIED_PHOTO = 'Gemeldet – als „nicht bestätigt“. Die Webseite konnte das Bild nicht prüfen und speichert es deshalb nicht; das Team sieht nur den Verweis auf das Bild im Album und deine Begründung.';
 const ER_MSG_STAFF = 'Die gemeldete Person gehört selbst zum Team – sie sieht diese Meldung nicht. Wende dich in schweren Fällen bitte zusätzlich direkt an GhostNode.';

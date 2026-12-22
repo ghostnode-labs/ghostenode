@@ -192,7 +192,7 @@ function tgl_finish(array $state, array $data): array {
             if (!$cur) return ['admin.php', 'Bitte zuerst anmelden.', true];
             tgl_link((int)$cur['id'], $d);
             audit('Telegram verknüpft', tgl_label($d) . ' · ID ' . $d['id'], 'security', $cur);
-            return ['admin.php?tab=account&k=verknuepfungen#tglink', '🔗 Telegram „' . tgl_label($d) . '“ verknüpft.', false];
+            return ['admin.php?tab=account&k=verknuepfungen#tglink', 'Telegram „' . tgl_label($d) . '“ verknüpft.', false];
         }
         $uid = tgl_uid_by_tg((string)$d['id']);
         $u = $uid ? user_load($uid) : null;

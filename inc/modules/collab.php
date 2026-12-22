@@ -28,8 +28,8 @@ const CB_MAX_NEW_DAY = 3;      // neue Gesuche je 24 Std.
 const CB_MAX_REQ_DAY = 10;     // Kontaktanfragen je 24 Std.
 const CB_AUTOHIDE = 3;         // offene Meldungen bis zum automatischen Ausblenden
 const CB_ROLES = [
-    'modeller' => '🧊 3D-Modelling', 'rigger' => '🦴 Rigging', 'scripter' => '💻 Scripting (Udon/C#)', 'world' => '🌍 Welten-Bau',
-    'artist' => '🎨 Kunst & Texturen', 'musician' => '🎵 Musik & Sound', 'tester' => '🧪 Testen', 'other' => '✨ Sonstiges',
+    'modeller' => '3D-Modelling', 'rigger' => 'Rigging', 'scripter' => 'Scripting (Udon/C#)', 'world' => 'Welten-Bau',
+    'artist' => 'Kunst & Texturen', 'musician' => 'Musik & Sound', 'tester' => 'Testen', 'other' => 'Sonstiges',
 ];
 const CB_TIMES = ['asap' => 'so bald wie möglich', 'week' => 'in den nächsten Tagen', 'month' => 'innerhalb eines Monats', 'quarter' => 'in den nächsten 3 Monaten', 'open' => 'ohne festen Zeitraum'];
 const CB_COMP = ['free' => 'unbezahlt / Hobby', 'paid' => 'bezahlt', 'trade' => 'Tausch / Gegenleistung'];

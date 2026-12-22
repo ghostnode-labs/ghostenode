@@ -507,15 +507,15 @@ function g18r_app_incoming(array $acc): array {
 function g18r_section_html(array $st, array $me, bool $panic): string {
     $uid = (int)$me['id']; $cfg = g18t_cfg($uid); $rc = g18r_cfg($uid); $cons = g18t_consents($uid);
     $h = g18t_bar_html('remote', $cfg, $st, true, $panic);
-    $h .= '<section class="panel sz-xl g18-hero" aria-labelledby="g18rh"><h2 id="g18rh"><span aria-hidden="true">🌐</span> Fernsteuerung</h2>'
+    $h .= '<section class="panel sz-xl g18-hero" aria-labelledby="g18rh"><h2 id="g18rh"><span aria-hidden="true">' . gn_ui('welt') . '</span> Fernsteuerung</h2>'
         . '<div class="g18-intro">' . g18_text_html('remote_hint', $st) . '</div>'
-        . (!$cons['toys'] ? '<p class="g18-small">Für echte Geräte zusätzlich die Einwilligung <a href="g18.php?s=toys">🎮 Spielzeug</a> geben – der Test-Modus geht ohne.</p>' : '')
+        . (!$cons['toys'] ? '<p class="g18-small">Für echte Geräte zusätzlich die Einwilligung <a href="g18.php?s=toys">Spielzeug</a> geben – der Test-Modus geht ohne.</p>' : '')
         . '</section>';
     $bases = ''; foreach (G18R_BASIS as $k => $v) $bases .= '<option value="' . e($k) . '">' . e($v) . '</option>';
     // Empfangen
     $h .= '<section class="panel sz-m" aria-labelledby="g18rr"><h3 id="g18rr">📥 <span>Empfangen</span></h3><p class="g18-small">' . g18_text_html('remote_recv_hint', $st) . '</p>'
-        . '<div class="g18-row"><button type="button" class="btn btn-gold" data-g18r="recv" aria-pressed="false">📥 Fernsteuerung empfangen</button>'
-        . '<button type="button" class="btn btn-sm g18r-red" data-g18r="red">🔴 Rot (Safeword)</button></div>'
+        . '<div class="g18-row"><button type="button" class="btn btn-gold" data-g18r="recv" aria-pressed="false">Fernsteuerung empfangen</button>'
+        . '<button type="button" class="btn btn-sm g18r-red" data-g18r="red">Rot (Safeword)</button></div>'
         . '<p class="g18-chip" data-g18r="recvstate" role="status" aria-live="polite">Empfang aus</p>'
         . '<p class="g18-small" data-g18r="apphint">Empfang läuft auch in der App, wenn sie verbunden ist – beide führen aus.</p>'
         . '<form class="g18-form" data-g18r="rmaxform"><div class="g18-row"><label>Fern-Höchststärke (%) <input type="number" name="rmax" min="0" max="100" step="5" value="' . (int)$rc['rmax'] . '" required></label>'

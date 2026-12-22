@@ -93,7 +93,7 @@ function dcwidget_card_html(string $join, ?array $res = null): string {
     $d = $res['data'] ?? null;
     $e = fn(string $s) => '<span data-no-i18n>' . e($s) . '</span>';
     $link = ($d['invite'] ?? '') !== '' ? $d['invite'] : $join;
-    $h = '<section class="dc-card sz-xl" id="discord" aria-labelledby="dcTitle"><h3 id="dcTitle" class="dc-title">💬 ' . ($d ? $e($d['name']) : 'Discord-Server') . '</h3>';
+    $h = '<section class="dc-card sz-xl" id="discord" aria-labelledby="dcTitle"><h3 id="dcTitle" class="dc-title">' . gn_ui('chat') . ' ' . ($d ? $e($d['name']) : 'Discord-Server') . '</h3>';
     if (!$d) {
         $h .= '<p class="dc-muted">Server-Status gerade nicht abrufbar.</p>';
     } else {
@@ -114,10 +114,10 @@ function dcwidget_card_html(string $join, ?array $res = null): string {
             if (count($online) > DCWIDGET_SHOW) $h .= '<p class="dc-muted">+ ' . (count($online) - DCWIDGET_SHOW) . ' <span>weitere online</span></p>';
         }
         foreach ($voice as $ch => $names) {
-            $h .= '<p class="dc-voice"><span aria-hidden="true">🔊</span> ' . $e($ch) . ': ' . $e(implode(', ', array_slice($names, 0, 8))) . '</p>';
+            $h .= '<p class="dc-voice"><span aria-hidden="true">' . gn_ui('ton') . '</span> ' . $e($ch) . ': ' . $e(implode(', ', array_slice($names, 0, 8))) . '</p>';
         }
     }
-    $h .= '<p class="dc-join"><a class="btn" href="' . e($link) . '" target="_blank" rel="noopener noreferrer">💬 Discord beitreten</a></p>';
+    $h .= '<p class="dc-join"><a class="btn" href="' . e($link) . '" target="_blank" rel="noopener noreferrer">Discord beitreten</a></p>';
     $h .= '<div class="dc-live" data-dc-live data-guild="' . e(dcwidget_guild()) . '"><p class="dc-note">Lädt Inhalte von Discord (US-Anbieter, CLOUD Act) – dabei wird deine IP-Adresse an Discord übertragen.</p>'
         . '<button type="button" class="btn" data-dc-load>Live-Widget von Discord laden</button></div></section>';
     return $h;

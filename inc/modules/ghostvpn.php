@@ -348,7 +348,7 @@ function vpn_is_elevated(array $u): bool {
 /** Hinweis für die Zentrale ('' = keiner) */
 function vpn_banner(?array $u): string {
     if (vpn_front_missing_for($u)) {
-        $t = '🛡 GhostVPN wird gerade nicht erkannt: am Server fehlt der Nachweis „Anfrage kam über nginx“. Als root ausführen: ghostnode update – bis dahin gilt die normale Anmeldung mit Passwort + 2FA.';
+        $t = 'GhostVPN wird gerade nicht erkannt: am Server fehlt der Nachweis „Anfrage kam über nginx“. Als root ausführen: ghostnode update – bis dahin gilt die normale Anmeldung mit Passwort + 2FA.';
         // Wand „Pflicht“: ohne Nachweis sind RootAdmin/SuperAdmin herabgestuft (Besitzerin nie) – Konsolen-Ausweg nennen
         if ((int)$u['id'] !== vpn_owner_id() && vpn_mode_effective() === 'pflicht') $t .= ' Wegen „Pflicht“ sind RootAdmin- und SuperAdmin-Funktionen bis dahin gesperrt (Ausweg an der Konsole: ghostnode vpn wand aus).';
         return $t;
@@ -356,8 +356,8 @@ function vpn_banner(?array $u): string {
     if (!$u || empty($u['id']) || !empty($u['preview']) || (int)$u['id'] === vpn_owner_id() || !vpn_is_elevated($u)) return '';
     $m = vpn_mode_effective();
     if ($m === 'aus' || vpn_own_peer($u)) return '';
-    if ($m === 'pflicht') return '🛡 Nur über GhostVPN: die Zentrale ist ohne dein GhostVPN-Gerät gesperrt. Verbinde es und lade die Seite neu.';
-    return '🛡 Hinweis: Du bist nicht über dein GhostVPN-Gerät verbunden. Bei Lockdown, Modus „Pflicht“ oder einer Rolle mit GhostVPN-Pflicht geht die Zentrale nur noch über GhostVPN.';
+    if ($m === 'pflicht') return 'Nur über GhostVPN: die Zentrale ist ohne dein GhostVPN-Gerät gesperrt. Verbinde es und lade die Seite neu.';
+    return 'Hinweis: Du bist nicht über dein GhostVPN-Gerät verbunden. Bei Lockdown, Modus „Pflicht“ oder einer Rolle mit GhostVPN-Pflicht geht die Zentrale nur noch über GhostVPN.';
 }
 /** GhostVPN eingerichtet, aber der Nachweis „über nginx“ fehlt (alter Stand) – Hinweis nur für Besitzerin, RootAdmin, SuperAdmin */
 function vpn_front_missing_for(?array $u): bool {
@@ -386,7 +386,7 @@ function vpn_mail_owner(string $subject, string $text): bool {
         $o = auth_account();
         $to = trim((string)($o['email'] ?? ''));
         if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
-        $text .= "\n\nZeit: " . date('d.m.Y H:i', vpn_now()) . "\nWarst du das nicht? Dann sofort in der Zentrale prüfen (🖥 Server → 🛡 GhostVPN) bzw. auf dem Server: ghostnode vpn wand an\n\nGhostNode · GhostVPN";
+        $text .= "\n\nZeit: " . date('d.m.Y H:i', vpn_now()) . "\nWarst du das nicht? Dann sofort in der Zentrale prüfen (Server → GhostVPN) bzw. auf dem Server: ghostnode vpn wand an\n\nGhostNode · GhostVPN";
         if (isset($GLOBALS['__vpn_mail']) && is_callable($GLOBALS['__vpn_mail'])) return (bool)($GLOBALS['__vpn_mail'])($to, $subject, $text);
         require_once __DIR__ . '/pwlink.php';
         return pwl_mail_default($to, $subject, $text);
@@ -415,7 +415,7 @@ function vpn_set_mode(?array $me, string $mode, ?int $hours = null): string {
     vpn_require_mfa($me, 'den GhostVPN-Schalter', !$raises);
     if ($mode === 'pflicht' && !vpn_own_peer($me)) throw new VpnError('„Pflicht“ schaltest du nur über dein eigenes GhostVPN-Gerät ein – so ist sicher, dass das VPN funktioniert.');
     if ($rank[$mode] < $rank[$old] && $old === 'pflicht' && !vpn_own_peer($me))
-        throw new VpnError('Die Wand senkst du nur über dein GhostVPN-Gerät – ohne VPN: „🛡 VPN-Wand ausschalten (3FA)“.');
+        throw new VpnError('Die Wand senkst du nur über dein GhostVPN-Gerät – ohne VPN: „VPN-Wand ausschalten (3FA)“.');
     if ($hours !== null) {
         if ($hours < 1 || $hours > VPN_WAND_STD_MAX) throw new VpnError('Notfall-Dauer: 1 bis ' . VPN_WAND_STD_MAX . ' Stunden.');
         set_setting('vpn_wand_stunden', (string)$hours);
@@ -538,7 +538,7 @@ function vpn_notfall_off(?array $me, array $in): string {
     vpn_rate_note($full, true, 'ok');
     vpn_log('GhostVPN: Wand per Notfall-Login (3FA) aus', $full, 'Passwort + TOTP + Notfallcode · bis ' . date('d.m.Y H:i', $until));
     vpn_mail_owner('GhostVPN: Wand per Notfall-Login ausgeschaltet', 'Die VPN-Wand wurde mit Passwort + TOTP + Notfallcode (ohne VPN) bis ' . date('d.m.Y H:i', $until) . ' ausgeschaltet. Danach geht sie von selbst wieder an.');
-    return '🛡 VPN-Wand aus bis ' . date('d.m.Y H:i', $until) . ' – danach geht sie von selbst wieder an. Der Notfallcode ist verbraucht (neuer: ghostnode vpn notfallcode).';
+    return 'VPN-Wand aus bis ' . date('d.m.Y H:i', $until) . ' – danach geht sie von selbst wieder an. Der Notfallcode ist verbraucht (neuer: ghostnode vpn notfallcode).';
 }
 /** Konsole: Wand aus für N Stunden (root = Vertrauen, ohne Rückfrage) */
 function vpn_console_wand_off(int $hours): int {

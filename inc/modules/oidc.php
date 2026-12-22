@@ -20,24 +20,24 @@ require_once __DIR__ . '/oauth.php';
 const OIDC_SCOPES = ['openid', 'profile', 'email'];
 const OIDC_TTL = 600;
 /** feste Kennung der Panel-App (Einstellung „pelican_oidc_client“ zeigt auf die client_id) */
-const OIDC_PELICAN_NAME = '🎮 GhostNode-Gameserver-Panel';
+const OIDC_PELICAN_NAME = 'GhostNode-Gameserver-Panel';
 /** feste Kennung der Mastodon-App (Einstellung „mastodon_oidc_client“) */
-const OIDC_MASTODON_NAME = '🐘 GhostNode-Mastodon';
-const OIDC_GHOSTSOZIALS_NAME = '🐘 GhostSocials';
+const OIDC_MASTODON_NAME = 'GhostNode-Mastodon';
+const OIDC_GHOSTSOZIALS_NAME = 'GhostSocials';
 /** feste Kennung der Webmail-App (Roundcube, Einstellung „roundcube_oidc_client“, Recht mail.webmail – inc/modules/mailprog.php) */
-const OIDC_ROUNDCUBE_NAME = '🌐 GhostNode-Webmail';
+const OIDC_ROUNDCUBE_NAME = 'GhostNode-Webmail';
 /** feste Kennung der Mailcow-App (Mailcow-Oberfläche + SOGo, Einstellung „mailcow_oidc_client“ – inc/modules/mailcow.php) */
-const OIDC_MAILCOW_NAME = '✉️ GhostNode-Mail (Mailcow)';
+const OIDC_MAILCOW_NAME = 'GhostNode-Mail (Mailcow)';
 /** feste Kennung der Dokumente-App (CryptPad mit dem offiziellen SSO-Plugin, Einstellung „docs_oidc_client“, Recht docs.access – inc/modules/docs.php) */
-const OIDC_DOCS_NAME = '📝 GhostNode-GhostPad (CryptPad)';
+const OIDC_DOCS_NAME = 'GhostNode-GhostPad (CryptPad)';
 /** feste Kennung der Nextcloud-App (App user_oidc, Einstellung „nextcloud_oidc_client“, Recht cloud.access – server/module/61-nextcloud.sh) */
-const OIDC_NEXTCLOUD_NAME = '☁️ GhostNode-GhostCloud (Nextcloud)';
+const OIDC_NEXTCLOUD_NAME = 'GhostNode-GhostCloud (Nextcloud)';
 /** feste Kennung der Pixelfed-App (Einstellung „pixelfed_oidc_client“, Recht pixelfed.access – server/module/66-pixelfed.sh) */
-const OIDC_PIXELFED_NAME = '📸 GhostNode-Bilder (Pixelfed)';
+const OIDC_PIXELFED_NAME = 'GhostNode-Bilder (Pixelfed)';
 /** feste Kennung der Darkroom-App (zweite Pixelfed-Instanz, 18+; Einstellung „darkroom_oidc_client“, Recht darkroom.access – server/module/68-darkroom.sh) */
-const OIDC_DARKROOM_NAME = '🔞 GhostNode-Darkroom (Pixelfed 18+)';
+const OIDC_DARKROOM_NAME = 'GhostNode-Darkroom (Pixelfed 18+)';
 /** feste Kennung der Chat-App (Matrix/Synapse, Einstellung „matrix_oidc_client“, Recht chat.access – server/module/71-matrix.sh) */
-const OIDC_MATRIX_NAME = '💬 GhostChat (Matrix)';
+const OIDC_MATRIX_NAME = 'GhostChat (Matrix)';
 const OIDC_WEBMAIL_TTL = 43200;   // = MP_WEBMAIL_TTL: so lange gilt eine Roundcube-Sitzung (Roundcube beendet sie nach „expires_in“)
 
 /** Zusatz-Spalten für OIDC (additiv, SQLite + MySQL): oauth_codes.oidc (Nonce + Scopes), oauth_apps.req_perm */

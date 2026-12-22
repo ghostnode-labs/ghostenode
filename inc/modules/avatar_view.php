@@ -23,42 +23,42 @@ function av_me_view(array $me): void {
     echo '<div class="grid av-grid">';
 
     // 1) aktuelles Bild
-    echo '<section class="card sz-m av-card" aria-labelledby="av-now"><h3 id="av-now">🖼 Dein Profilbild</h3><div class="av-now">'
+    echo '<section class="card sz-m av-card" aria-labelledby="av-now"><h3 id="av-now">Dein Profilbild</h3><div class="av-now">'
         . '<img class="av-big" src="' . $h(user_avatar_url($uid, 512)) . '" width="128" height="128" alt="Dein aktuelles Profilbild">'
         . '<img class="av-mid" src="' . $h(user_avatar_url($uid, 128)) . '" width="64" height="64" alt="">'
         . '<img class="av-sm" src="' . $h(user_avatar_url($uid, 64)) . '" width="32" height="32" alt="">'
         . '<div class="av-meta"><b>' . $h(AV_SOURCES[$st['source']] ?? $st['source']) . '</b><span class="muted">Noch ' . $left . ' von ' . AV_DAY_LIMIT . ' Wechseln in 24 Stunden.</span></div></div>';
-    if ($rem) echo '<p class="av-warn" role="status">⚠ Die Moderation hat dein letztes Bild am ' . $h(date('d.m.Y', $rem['at'])) . ' entfernt. Grund: ' . $h($rem['reason']) . '</p>';
-    if ($st['file'] !== '') echo $form('av_reset') . '<button class="btn">👻 Zurück zum Geistling</button></form>';
+    if ($rem) echo '<p class="av-warn" role="status">' . gn_ui('warnung') . ' Die Moderation hat dein letztes Bild am ' . $h(date('d.m.Y', $rem['at'])) . ' entfernt. Grund: ' . $h($rem['reason']) . '</p>';
+    if ($st['file'] !== '') echo $form('av_reset') . '<button class="btn">Zurück zum Geistling</button></form>';
     echo '</section>';
 
     // 2) eigenes Bild hochladen + zuschneiden
-    echo '<section class="card sz-m av-card" aria-labelledby="av-up"><h3 id="av-up">📤 Eigenes Bild</h3>'
+    echo '<section class="card sz-m av-card" aria-labelledby="av-up"><h3 id="av-up">Eigenes Bild</h3>'
         . $form('av_upload', ' enctype="multipart/form-data" id="av-form"')
         . '<input type="hidden" name="cx" value="0"><input type="hidden" name="cy" value="0"><input type="hidden" name="cs" value="0"><input type="hidden" name="src" value="upload">'
         . '<label class="av-file"><span>Bild wählen (PNG, JPG, WebP oder GIF, höchstens 5 MB)</span><input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif" required' . $dis . '></label>'
         . '<div class="av-crop" hidden><div class="av-stage" tabindex="0" role="application" aria-label="Zuschnitt: mit den Pfeiltasten verschieben, mit Plus und Minus zoomen"><img alt="Vorschau des gewählten Bildes"><div class="av-box" aria-hidden="true"></div></div>'
         . '<label class="av-zoom">Zoom <input type="range" min="0" max="100" value="0" aria-label="Zoom"></label>'
         . '<p class="muted small">Ziehen oder Pfeiltasten verschieben den Ausschnitt, Plus/Minus und der Regler zoomen. Gespeichert wird ein Quadrat (512 × 512).</p></div>'
-        . '<button class="btn btn-gold"' . $dis . '>💾 Als Profilbild speichern</button></form>'
+        . '<button class="btn btn-gold"' . $dis . '>Als Profilbild speichern</button></form>'
         . '<p class="muted small">Das Bild wird auf dem Server neu erstellt (WebP + PNG, Metadaten wie Ort und Kamera werden entfernt). Ohne JavaScript wird mittig quadratisch zugeschnitten.</p></section>';
 
     // 3) andere Quellen
-    echo '<section class="card sz-m av-card" aria-labelledby="av-src"><h3 id="av-src">🔁 Aus anderen Quellen</h3><div class="av-srcs">';
-    echo '<div class="av-src"><span>🦊 Fursona (Furry Hub)</span>' . ($furl !== ''
+    echo '<section class="card sz-m av-card" aria-labelledby="av-src"><h3 id="av-src">Aus anderen Quellen</h3><div class="av-srcs">';
+    echo '<div class="av-src"><span>Fursona (Furry Hub)</span>' . ($furl !== ''
         ? '<button type="button" class="btn" data-act="av-fursona" data-src="' . $h($furl) . '"' . $dis . '>Übernehmen</button>'
         : '<a class="btn" href="furhub.php?tab=avatar">Im Furry Hub zeichnen</a>') . '</div>';
-    echo '<div class="av-src"><span>💬 Discord</span>' . ($src['discord']
+    echo '<div class="av-src"><span>Discord</span>' . ($src['discord']
         ? $form('av_source') . '<input type="hidden" name="src" value="discord"><button class="btn"' . $dis . '>Übernehmen</button></form>'
         : '<a class="btn" href="admin.php?tab=account&amp;k=verknuepfungen#dlink">Discord verbinden</a>') . '</div>';
-    echo '<div class="av-src"><span>🟦 VRChat</span>' . ($src['vrchat']
+    echo '<div class="av-src"><span>VRChat</span>' . ($src['vrchat']
         ? $form('av_source') . '<input type="hidden" name="src" value="vrchat"><button class="btn"' . $dis . '>Übernehmen</button></form>'
         : '<a class="btn" href="nexus.php">VRChat verbinden</a>') . '</div>';
     echo '</div><p class="muted small">Übernommen wird eine Kopie – spätere Änderungen bei Discord oder VRChat kommen nicht automatisch nach. Jede Übernahme zählt als Wechsel.</p></section>';
 
     // 4) wo es erscheint
-    echo '<section class="card sz-m av-card" aria-labelledby="av-where"><h3 id="av-where">🌐 Wo erscheint es?</h3><ul class="av-list">'
-        . '<li>Menü oben, Zentrale, Postfach, Nexus Web und dein öffentliches Profil</li><li>🐘 Mastodon und 🎮 Gameserver-Panel (wenn du dort mit GhostID angemeldet bist)</li>'
+    echo '<section class="card sz-m av-card" aria-labelledby="av-where"><h3 id="av-where">Wo erscheint es?</h3><ul class="av-list">'
+        . '<li>Menü oben, Zentrale, Postfach, Nexus Web und dein öffentliches Profil</li><li>Mastodon und Gameserver-Panel (wenn du dort mit GhostID angemeldet bist)</li>'
         . '<li>Apps mit „Mit GhostID anmelden“ und die VRC-Nexus-App</li></ul>'
         . '<p class="muted small"><b>GhostNode ist die einzige Quelle:</b> Bilder, die du direkt in Mastodon oder im Panel änderst, werden beim nächsten Abgleich wieder durch dieses Bild ersetzt. '
         . 'Profilbilder sind öffentlich sichtbar – <b>nie 18+</b>. Gemeldete Bilder prüft die Moderation und kann sie entfernen.</p></section>';

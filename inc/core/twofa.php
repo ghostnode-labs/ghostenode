@@ -75,14 +75,14 @@ const TWOFA_GATE_EXEMPT = ['nsfw_off', 'tf_stepup', 'sv_reauth', 'rl_stepup', 'v
  * 🛡 #115 (Besitzerin 2026-12-18): als zweiter Faktor zählt hier auch das eigene GhostVPN-Gerät (Passwort bleibt) – außer beim 2FA-Hebel selbst.
  */
 const TWOFA_HARD_FLOOR = [   // Stand 2026-12-19: überall „Konto mit 2FA + Anmeldung mit 2FA“ (twofa_admin_ok) – keine erneute Abfrage
-    '🔞 Verified 18+ manuell vergeben (Besitzerin bzw. RootAdmin)' => 'Nexus → Konten (nx_age_grant): 2FA-Anmeldung, 🔞 18+-Moderator, Nachweis-Notiz, max. NX_MANUAL_MAX_DAYS (183) Tage, Panik, Protokoll',
-    '🔞 Darkroom-Tor und Darkroom-Anmeldung' => 'Zwei-Faktor dieser Anmeldung, darkroom.php / oauth.php',
-    '🗄 phpMyAdmin / direkter Datenbank-Zugriff' => 'pma.php (2FA-Anmeldung)',
-    '👑 RootAdmin und SuperAdmin ändern' => 'Server → RootAdmin, Rollen → SuperAdmin (2FA-Anmeldung)',
-    '📱 Admin-Geräte / Freigabe-Geräte' => 'Admin-Geräte ausstellen (2FA-Anmeldung); Freigabe-Geräte nur als root',
-    '💾 Backups herunterladen und wiederherstellen' => 'backup.php, Backup → Wiederherstellen (2FA-Anmeldung)',
-    '🧩 Dienste und Server-Aufträge' => 'Dienste, RootAdmin, Backup-Ziele/Cloud-Zugänge (2FA-Anmeldung)',
-    '🔐 Dieser 2FA-Hebel selbst' => 'nur die Besitzerin bzw. RootAdmin (2FA-Anmeldung)',
+    'Verified 18+ manuell vergeben (Besitzerin bzw. RootAdmin)' => 'Nexus → Konten (nx_age_grant): 2FA-Anmeldung, 18+-Moderator, Nachweis-Notiz, max. NX_MANUAL_MAX_DAYS (183) Tage, Panik, Protokoll',
+    '18+ Darkroom-Tor und Darkroom-Anmeldung' => 'Zwei-Faktor dieser Anmeldung, darkroom.php / oauth.php',
+    'phpMyAdmin / direkter Datenbank-Zugriff' => 'pma.php (2FA-Anmeldung)',
+    'RootAdmin und SuperAdmin ändern' => 'Server → RootAdmin, Rollen → SuperAdmin (2FA-Anmeldung)',
+    'Admin-Geräte / Freigabe-Geräte' => 'Admin-Geräte ausstellen (2FA-Anmeldung); Freigabe-Geräte nur als root',
+    'Backups herunterladen und wiederherstellen' => 'backup.php, Backup → Wiederherstellen (2FA-Anmeldung)',
+    'Dienste und Server-Aufträge' => 'Dienste, RootAdmin, Backup-Ziele/Cloud-Zugänge (2FA-Anmeldung)',
+    'Dieser 2FA-Hebel selbst' => 'nur die Besitzerin bzw. RootAdmin (2FA-Anmeldung)',
 ];
 
 require_once __DIR__ . '/twofa_lock.php';   // 🔒 Sperre nach Leerlauf statt Abmelden
@@ -422,7 +422,7 @@ function twofa_apply(array $c, ?array $actor, string $via): string {
         set_setting('twofa_perms', json_encode(array_values(array_intersect(array_keys(PERMISSIONS), $new))));
     }
     audit('2FA-Hebel geändert', twofa_change_label($c) . ' · ' . $via, 'security', $actor);
-    return '✔ ' . twofa_change_label($c) . '.';
+    return '' . twofa_change_label($c) . '.';
 }
 
 /**
@@ -454,7 +454,7 @@ function twofa_request(?array $me, string $arg): string {
     $r = fg_create($me, TWOFA_FG_ACTION, $arg, true);
     if (!empty($r['existing'])) return 'Diese Änderung wartet schon auf deine Freigabe in der Admin-App (bis ' . date('H:i', (int)$r['expires']) . ').';
     audit('2FA-Hebel: Senken angefragt', twofa_change_label($c) . ' – wartet auf die Geräte-Freigabe der Besitzerin (Anfrage ' . $r['rid'] . ')', 'security', $me);
-    return '🔐 Schutz senken: bitte in der Admin-App auf deinem Gerät bestätigen („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann gilt: ' . twofa_change_label($c) . '.';
+    return 'Schutz senken: bitte in der Admin-App auf deinem Gerät bestätigen („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann gilt: ' . twofa_change_label($c) . '.';
 }
 
 /**

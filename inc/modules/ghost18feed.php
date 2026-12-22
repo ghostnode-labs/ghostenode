@@ -301,7 +301,7 @@ function g18f_section_html(array $me, array $st, string $cursor = ''): string {
     // Hinweis & Regeln
     $h .= '<section class="panel sz-m g18f-rules" aria-labelledby="g18fr"><h3 id="g18fr">Hinweis & Regeln</h3><div>' . g18_text_html('beitraege_intro', $st) . '</div>'
         . '<p class="g18-small">' . g18_text_html('beitraege_report_hint', $st) . '</p><div class="g18-row">'
-        . (g18_rules_open($me) ? '<a class="btn btn-sm" href="regeln18.php">📜 Regeln 18+</a>' : '')
+        . (g18_rules_open($me) ? '<a class="btn btn-sm" href="regeln18.php">Regeln 18+</a>' : '')
         . '<form method="post" action="g18.php" class="g18-inline">' . csrf_field() . '<input type="hidden" name="act" value="g18_revoke"><input type="hidden" name="s" value="' . e(GWF_SECTION) . '">'
         . '<button type="submit" class="btn btn-sm">Einwilligung widerrufen</button></form></div></section>';
     if (!$page['items']) $h .= '<section class="panel sz-xl g18f-empty"><p>' . g18_text_html('beitraege_empty', $st) . '</p></section>';
@@ -324,7 +324,7 @@ function g18f_switch_card(array $me): string {
     $msg = g18f_msg_take();
     return '<section class="panel sz-xl" id="g18fsw" aria-labelledby="g18fswh"><h3 id="g18fswh">Ansicht „Beiträge“</h3>'
         . ($msg !== '' ? '<p class="g18-msg" role="status">' . e($msg) . '</p>' : '')
-        . '<p><span class="g18-chip' . ($on ? ' ok">✔ <span>Eingeschaltet' : '">○ <span>Ausgeschaltet') . '</span></span></p>'
+        . '<p><span class="g18-chip' . ($on ? ' ok"><span>Eingeschaltet' : '">○ <span>Ausgeschaltet') . '</span></span></p>'
         . '<p class="g18-small">Gemeinsame Ansicht der freigegebenen 18+-Beiträge. Nur du und RootAdmins sehen diesen Schalter. Erst einschalten, wenn der Meldeweg in der Zentrale besetzt ist.</p>'
         . g18f_form('g18f_switch', ['on' => $on ? '0' : '1'], g18f_button($on ? 'Ansicht ausschalten' : 'Ansicht einschalten'), 'g18-inline') . '</section>';
 }

@@ -34,7 +34,7 @@ const VO_MAX_LIST = 50;               // Gruppen je Liste (sehen/sprechen/moderi
 const VO_SYNC_MAX_BODY = 800000;      // Byte: größte Anfrage an voice/sync (VO_LIVE_MAX_USERS Personen zu je ~100 Byte + Bestätigungen; unter 1 MB = nginx-Vorgabe)
 const VO_LIVE_MAX_USERS = 5000;       // Personen je „live“-Meldung (wie max_users höchstens)
 const VO_LIVE_MAX_DONE = 500;         // Befehls-Bestätigungen je „live“-Meldung
-const VO_KINDS = ['public' => 'Öffentlich', 'club' => 'Club', 'event' => 'Event', 'vrcgroup' => 'VRChat-Gruppe', 'role' => 'Webseiten-Rolle', 'adult' => '🔞 18+', 'manual' => 'Eigener Kanal'];
+const VO_KINDS = ['public' => 'Öffentlich', 'club' => 'Club', 'event' => 'Event', 'vrcgroup' => 'VRChat-Gruppe', 'role' => 'Webseiten-Rolle', 'adult' => '18+', 'manual' => 'Eigener Kanal'];
 const VO_PANIC = ['mute' => 'Mikro stumm + 18+-Kanäle verlassen (Standard)', 'disconnect' => 'Voice ganz trennen'];
 const VO_DEFAULTS = [
     'enabled' => '1', 'host' => '', 'port' => '64738', 'panic_default' => 'mute',
@@ -535,7 +535,7 @@ function vo_sync_auth(string $method, string $path, string $raw): void {
 
 /** Gruppen-Beschreibungen für Admin-Oberfläche und Abgleich */
 function vo_group_labels(): array {
-    $out = ['gn_user' => 'Alle GhostIDs', 'gn_admin' => 'Voice-Admins (Recht voice.admin)', 'gn_mod' => 'Voice-Moderation (voice.moderate)', 'gn_v18' => '🔞 Verified 18+ und NSFW-Freigabe'];
+    $out = ['gn_user' => 'Alle GhostIDs', 'gn_admin' => 'Voice-Admins (Recht voice.admin)', 'gn_mod' => 'Voice-Moderation (voice.moderate)', 'gn_v18' => 'Verified 18+ und NSFW-Freigabe'];
     foreach (site_db()->query('SELECT id, name FROM roles ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $r) $out['gn_role_' . (int)$r['id']] = 'Rolle „' . $r['name'] . '“';
     foreach (vo_channels_all() as $c) {
         if ($c['kind'] === 'event' && ctype_digit($c['ref'])) $out['gn_ev_' . $c['ref']] = 'Event „' . $c['name'] . '“';

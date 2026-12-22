@@ -154,7 +154,7 @@ function gid_block(array $who, string $target, bool $on): array {
     if ($on && nw_is_owner($t)) throw new GidError('Die Besitzerin lässt sich nicht blockieren – melde Probleme bitte an das Team.');
     $r = cw_block(nx_db(), $who, $t, $on);
     if ($on) nc_db()->prepare('DELETE FROM comm_follows WHERE (vrc_id = ? AND target = ?) OR (vrc_id = ? AND target = ?)')->execute([$me, $t, $t, $me]);
-    return $r + ['msg' => $on ? '🚫 Blockiert.' : 'Nicht mehr blockiert.'];
+    return $r + ['msg' => $on ? 'Blockiert.' : 'Nicht mehr blockiert.'];
 }
 
 // ---------------------------------------------------------------- Freunde (ohne VRChat): gegenseitiges Folgen

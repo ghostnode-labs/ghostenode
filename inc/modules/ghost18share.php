@@ -33,7 +33,7 @@ const G18S_HEAD = 37;            // Magic(4) + Version(1) + Fingerabdrücke(8+8)
 const G18S_MIN = 65;             // + IV(12) + Tag(16)
 const G18S_MAX = 32768;
 const G18S_P256_SPKI = '3059301306072a8648ce3d020106082a8648ce3d030107034200';   // DER-Kopf SubjectPublicKeyInfo für P-256, unkomprimierter Punkt
-const G18P_LEVELS = ['aus' => 'aus', 'paar' => '💞 Paar', 'freunde' => '👥 Freunde', 'alle18' => '🔞 Alle (nur Verified 18+)'];
+const G18P_LEVELS = ['aus' => 'aus', 'paar' => 'Paar', 'freunde' => 'Freunde', 'alle18' => 'Alle (nur Verified 18+)'];
 /** Felder des Ghost18Profils (aus dem 18+-Steckbrief und dem Paar-Profil) */
 const G18P_FIELDS = ['position' => 'Rolle', 'behavior' => 'Verhalten', 'open_contact' => 'Offen für Kontakte', 'safer' => 'Safer Sex', 'can_host' => 'Kann Gastgeber sein',
     'nsfw_bio' => 'Profiltext', 'avatars' => 'Avatare', 'worlds' => 'Welten', 'couple' => 'Paar-Profil'];
@@ -463,10 +463,10 @@ function g18s_community_block_html(?array $me, string $cid): string {
     $peer = $cid !== '' ? g18s_uid_of($cid) : 0;
     $v = $peer > 0 ? g18s_public_view($me, $peer) : null;
     if (!$v) return '';
-    $h = '<div class="gc-card gc-xprof sz-xl" id="gc-xprof"><div class="bd"><details class="gc-xdet"><summary><span aria-hidden="true">🔞</span> Ghost18Profil</summary>'
+    $h = '<div class="gc-card gc-xprof sz-xl" id="gc-xprof"><div class="bd"><details class="gc-xdet"><summary><span aria-hidden="true">18+</span> Ghost18Profil</summary>'
         . '<dl class="gc-xdl">';
     foreach ($v as [$l, $x]) $h .= '<dt>' . e($l) . '</dt><dd data-no-i18n>' . nl2br(e($x), false) . '</dd>';
-    return $h . '</dl><p><a class="btn btn-sm" href="g18.php?s=profil&amp;p=' . $peer . '">🪪 Volle Ansicht im Ghost18</a></p></details></div></div>';
+    return $h . '</dl><p><a class="btn btn-sm" href="g18.php?s=profil&amp;p=' . $peer . '">Volle Ansicht im Ghost18</a></p></details></div></div>';
 }
 const G18S_VIEW_MAX = 30;    // höchstens so viele verschiedene fremde Ghost18Profile je Betrachter …
 const G18S_VIEW_WIN = 600;   // … in diesem Zeitfenster (Sekunden)
@@ -550,14 +550,14 @@ function g18p_revoke_html(string $s, string $note): string {
 function g18p_optin_form(int $peer, bool $on, string $back): string {
     return '<form method="post" action="g18.php" class="g18-inline"><input type="hidden" name="act" value="g18k_optin"><input type="hidden" name="s" value="profil">'
         . '<input type="hidden" name="peer" value="' . $peer . '"><input type="hidden" name="on" value="' . ($on ? '0' : '1') . '"><input type="hidden" name="back" value="' . e($back) . '">'
-        . '<button type="submit" class="btn btn-sm">' . ($on ? 'Abgleich zurücknehmen' : '🔀 Abgleich erlauben') . '</button></form>';
+        . '<button type="submit" class="btn btn-sm">' . ($on ? 'Abgleich zurücknehmen' : 'Abgleich erlauben') . '</button></form>';
 }
 /** Tresor-Entsperren für Kinks/Schlüssel (dasselbe Passwort wie der übrige Tresor) */
 function g18p_lock_html(): string {
     return '<form class="g18-form g18v-lock" data-g18k-lock autocomplete="off"><div class="g18-row">'
         . '<label>Tresor-Passwort <input type="password" name="pw" autocomplete="current-password" required minlength="1" maxlength="200"></label>'
         . '<label class="g18v-new" hidden>Passwort wiederholen <input type="password" name="pw2" autocomplete="new-password" maxlength="200"></label>'
-        . '<button type="submit" class="btn btn-gold">🔓 Entsperren</button></div>'
+        . '<button type="submit" class="btn btn-gold">Entsperren</button></div>'
         . '<p class="g18-small g18v-new" hidden>Neuer Tresor: mindestens 10 Zeichen. Das Passwort wird nirgends gespeichert.</p>'
         . '<progress class="g18v-prog" max="1" value="0" hidden></progress></form>';
 }
@@ -576,8 +576,8 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
     if (g18s_reason($me) !== '' && $s === 'profil') return '';
     $pp = g18s_pp_me($me);
     if ($s === 'vorlagen') {
-        return '<section class="panel sz-xl g18-hero" aria-labelledby="g18tp"><h2 id="g18tp"><span aria-hidden="true">📚</span> Vorlagen</h2><div class="g18-intro">' . g18_text_html('vorlagen_intro', $st) . '</div>'
-            . '<p class="g18-row"><a class="btn btn-sm" href="nexus.php">📚 Vorlagen in Nexus Web öffnen</a><a class="btn btn-sm" href="g18.php?s=fantasie">🎭 Fantasien (Tresor)</a></p>'
+        return '<section class="panel sz-xl g18-hero" aria-labelledby="g18tp"><h2 id="g18tp"><span aria-hidden="true">' . gn_ui('buch') . '</span> Vorlagen</h2><div class="g18-intro">' . g18_text_html('vorlagen_intro', $st) . '</div>'
+            . '<p class="g18-row"><a class="btn btn-sm" href="nexus.php">Vorlagen in Nexus Web öffnen</a><a class="btn btn-sm" href="g18.php?s=fantasie">Fantasien (Tresor)</a></p>'
             . '<p class="g18-small">Vorlagen liegen weiter in Nexus Web (18+ / ERP → Vorlagen) – dort mit Prüfung, Lizenz-Hinweis und Meldeweg.</p></section>'
             . g18p_revoke_html('vorlagen', 'Widerrufen nimmt den Bereich aus deinem Ghost18.');
     }
@@ -590,9 +590,9 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
         $ok = $pUid > 0 && !nx_panic_on() && g18s_peer_ok($pUid);
         $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18pa"><h2 id="g18pa"><span aria-hidden="true">💞</span> Paar-Profil</h2><div class="g18-intro">' . g18_text_html('paar_intro', $st) . '</div></section>'
             . '<section class="panel sz-m" aria-labelledby="g18pa2"><h3 id="g18pa2">Euer Paar-Profil</h3><ul class="g18-list"><li><b data-no-i18n>' . e($name !== '' ? $name : '–') . '</b></li><li class="g18-small">' . e($state) . '</li>'
-            . ($ok ? '<li>Mit <b data-no-i18n>' . e(g18s_name($pUid)) . '</b> · <a class="btn btn-sm" href="g18.php?s=profil&amp;p=' . $pUid . '">🪪 Ghost18Profil ansehen</a></li>' : '')
-            . '</ul><p class="g18-row"><a class="btn btn-sm" href="nexus.php">💞 In Nexus Web verwalten</a></p></section>'
-            . '<section class="panel sz-m" aria-labelledby="g18pa3" data-g18k-partner="' . ($ok ? $pUid : 0) . '"' . g18p_names_attr($pp) . '><h3 id="g18pa3">⛔ Harte Grenzen deines Paares</h3>';
+            . ($ok ? '<li>Mit <b data-no-i18n>' . e(g18s_name($pUid)) . '</b> · <a class="btn btn-sm" href="g18.php?s=profil&amp;p=' . $pUid . '">Ghost18Profil ansehen</a></li>' : '')
+            . '</ul><p class="g18-row"><a class="btn btn-sm" href="nexus.php">In Nexus Web verwalten</a></p></section>'
+            . '<section class="panel sz-m" aria-labelledby="g18pa3" data-g18k-partner="' . ($ok ? $pUid : 0) . '"' . g18p_names_attr($pp) . '><h3 id="g18pa3">Harte Grenzen deines Paares</h3>';
         if (!$ok) $h .= '<p class="g18-small">Erscheint, sobald ihr ein bestätigtes Paar seid und beide das Ghost18Profil eingeschaltet habt.</p>';
         elseif (!g18_consent_has($uid, 'profil')) $h .= '<p class="g18-small">Dafür braucht es deine Einwilligung im <a href="g18.php?s=profil">Ghost18Profil</a> (dort liegt dein Schlüssel).</p>';
         else $h .= '<p class="g18-small">Ende-zu-Ende verschlüsselt – nur mit deinem Tresor-Passwort lesbar.</p>' . g18p_lock_html() . '<ul class="g18-list g18k-out" aria-live="polite"></ul><p class="g18-small g18k-status" role="status"></p>';
@@ -602,9 +602,9 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
     if ($peer > 0 && $peer !== $uid) {
         // Abfragebremse: für jede fremde Kennung gleich (auch nicht vorhandene) – die Meldung verrät nichts über die Person
         if (!g18s_relation($uid, $peer)['freunde'] && !g18s_view_budget($uid, $peer))
-            return '<section class="panel sz-xl"><h2>🪪 Ghost18Profil</h2><p>Du hast in kurzer Zeit sehr viele Profile geöffnet. Bitte versuche es in ein paar Minuten noch einmal – Profile deiner Freunde und deines Paares gehen weiterhin.</p><p><a class="btn btn-sm" href="g18.php?s=profil">Zurück</a></p></section>';
+            return '<section class="panel sz-xl"><h2>Ghost18Profil</h2><p>Du hast in kurzer Zeit sehr viele Profile geöffnet. Bitte versuche es in ein paar Minuten noch einmal – Profile deiner Freunde und deines Paares gehen weiterhin.</p><p><a class="btn btn-sm" href="g18.php?s=profil">Zurück</a></p></section>';
         $view = g18s_profile_view($me, $peer);
-        if ($view === null) return '<section class="panel sz-xl"><h2>🪪 Ghost18Profil</h2><p>Dieses Profil ist für dich nicht verfügbar.</p><p><a class="btn btn-sm" href="g18.php?s=profil">Zurück</a></p></section>';
+        if ($view === null) return '<section class="panel sz-xl"><h2>Ghost18Profil</h2><p>Dieses Profil ist für dich nicht verfügbar.</p><p><a class="btn btn-sm" href="g18.php?s=profil">Zurück</a></p></section>';
         $name = g18s_name($peer);
         $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18pv"><h2 id="g18pv"><span aria-hidden="true">🪪</span> <span data-no-i18n>' . e($name) . '</span></h2>'
             . '<p class="g18-row"><a class="btn btn-sm" href="g18.php?s=profil">← Mein Ghost18Profil</a></p></section>';
@@ -614,7 +614,7 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
         $h .= '</section>';
         if (!g18s_relation($uid, $peer)['freunde']) return $h;   // Fremde (nur „Alle“-Felder): kein Abgleich, keine Freigaben
         $m = g18s_match($me, $peer);
-        $h .= '<section class="panel sz-m" aria-labelledby="g18pm"><h3 id="g18pm">🔀 Kink-Abgleich</h3><p class="g18-small">' . g18_text_html('match_hint', $st) . '</p>';
+        $h .= '<section class="panel sz-m" aria-labelledby="g18pm"><h3 id="g18pm">Kink-Abgleich</h3><p class="g18-small">' . g18_text_html('match_hint', $st) . '</p>';
         if ($m === null) {
             $mine = g18s_optin_has($uid, $peer);
             $h .= '<p>' . ($mine ? 'Du hast den Abgleich erlaubt – es fehlt noch die Zustimmung der anderen Person.' : 'Ihr habt den Abgleich noch nicht beide erlaubt.') . '</p>'
@@ -629,7 +629,7 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
             $h .= '<p class="g18-row">' . g18p_optin_form($peer, true, 'p') . '</p>';
         }
         $h .= '</section>';
-        $h .= '<section class="panel sz-xl" aria-labelledby="g18ps" data-g18k-view="' . $peer . '"' . g18p_names_attr($pp) . '><h3 id="g18ps">🔐 Mit dir geteilt</h3>'
+        $h .= '<section class="panel sz-xl" aria-labelledby="g18ps" data-g18k-view="' . $peer . '"' . g18p_names_attr($pp) . '><h3 id="g18ps">Mit dir geteilt</h3>'
             . '<p class="g18-small">Ende-zu-Ende verschlüsselt – nur mit deinem Tresor-Passwort lesbar.</p>' . g18p_lock_html()
             . '<ul class="g18-list g18k-out" aria-live="polite"></ul><p class="g18-small g18k-status" role="status"></p></section>';
         return $h;
@@ -642,12 +642,12 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
         . e((string)json_encode(['cats' => $cat, 'levels' => G18K_LEVELS, 'roles' => G18K_ROLES, 'vis' => G18K_VIS], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '">'
         . '<h3 id="g18kh">🔐 <span>Kinks</span></h3><p>' . g18_text_html('kinks_intro', $st) . '</p><p class="g18-small">' . g18_text_html('kinks_vis_hint', $st) . '</p>'
         . '<noscript><p class="g18-msg g18-warn">Braucht JavaScript – verschlüsselt wird nur in deinem Browser.</p></noscript>' . g18p_lock_html()
-        . '<div class="g18k-edit" hidden><div class="g18k-cats"></div><div class="g18-row"><button type="button" class="btn btn-sm" data-g18k="legacy">⤵ Aus dem 18+-Steckbrief übernehmen</button>'
-        . '<button type="button" class="btn btn-sm btn-gold" data-g18k="save">💾 Verschlüsselt speichern &amp; teilen</button><button type="button" class="btn btn-sm" data-g18k="lock">🔒 Sperren</button></div></div>'
+        . '<div class="g18k-edit" hidden><div class="g18k-cats"></div><div class="g18-row"><button type="button" class="btn btn-sm" data-g18k="legacy">Aus dem 18+-Steckbrief übernehmen</button>'
+        . '<button type="button" class="btn btn-sm btn-gold" data-g18k="save">Verschlüsselt speichern &amp; teilen</button><button type="button" class="btn btn-sm" data-g18k="lock">Sperren</button></div></div>'
         . '<p class="g18-small g18k-status" role="status" aria-live="polite"></p></section>';
     // Personen + Abgleich
     $peers = g18s_peers($me);
-    $h .= '<section class="panel sz-m" aria-labelledby="g18pp"><h3 id="g18pp">👥 Bekannte Personen</h3><p class="g18-small">' . g18_text_html('peers_hint', $st) . '</p>';
+    $h .= '<section class="panel sz-m" aria-labelledby="g18pp"><h3 id="g18pp">Bekannte Personen</h3><p class="g18-small">' . g18_text_html('peers_hint', $st) . '</p>';
     if (!$peers) $h .= '<p class="g18-small">Noch niemand: Freunde (gegenseitig folgen oder 18+-Verbindung) bzw. dein Paar erscheinen hier, sobald sie Ghost18 und das Ghost18Profil eingeschaltet haben.</p>';
     else {
         $h .= '<ul class="g18-list">';

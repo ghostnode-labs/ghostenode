@@ -254,7 +254,7 @@ function mxa_reason_text(string $why): string {
         'panik' => 'Der Not-Aus der Webseite ist aktiv – der GhostChat-Admin ist geschlossen.',
         'recht' => 'Der GhostChat-Admin ist nur für RootAdmins (RootAdmin-Liste des Servers) und die Besitzerin.',
         'synapse_liste' => 'Synapse-Admin vergibt der Abgleich nur an Namen auf der RootAdmin-Liste des Servers – als root eintragen: ghostnode rootadmin add <Name>. Die Eintragung als Besitzerin allein reicht dafür noch nicht.',
-        'synapse_recht' => 'Deinem Konto fehlt das Recht „💬 GhostChat“ – ohne das wird dein Matrix-Konto kein Synapse-Admin, und der GhostChat-Admin bleibt zu.',
+        'synapse_recht' => 'Deinem Konto fehlt das Recht „GhostChat“ – ohne das wird dein Matrix-Konto kein Synapse-Admin, und der GhostChat-Admin bleibt zu.',
         'synapse_18' => 'Synapse-Admin (und damit der GhostChat-Admin) bekommen nur RootAdmins, die selbst die 18+-Prüfung der Webseite bestehen (Verified 18+, nicht gesperrt oder gebannt) – Entscheidung der Besitzerin. Dein Konto erfüllt das gerade nicht.',
         'zweifaktor' => 'Der GhostChat-Admin geht nur mit Zwei-Faktor-Anmeldung. Richte sie unter „Mein Konto → Zwei-Faktor“ ein.',
         'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte abmelden und mit 2FA neu anmelden.',
@@ -522,7 +522,7 @@ function mxa_target_guard(array $c, array $u, array $cur, string $target, string
 
 /** Entsperren/Wieder-Aktivieren erlaubt? '' = ja: verknüpfte GhostID aktiv, nicht abgelaufen/gebannt, Recht chat.access. Fehler → nein. */
 function mxa_unlock_reason(array $c, array $cur): string {
-    $no = 'Entsperren nur für Konten, die GhostChat laut Webseite nutzen dürfen (aktiv, nicht gebannt, Recht „💬 GhostChat“) – sonst sperrt der Abgleich sie ohnehin wieder. Bann/Recht auf der Webseite ändern.';
+    $no = 'Entsperren nur für Konten, die GhostChat laut Webseite nutzen dürfen (aktiv, nicht gebannt, Recht „GhostChat“) – sonst sperrt der Abgleich sie ohnehin wieder. Bann/Recht auf der Webseite ändern.';
     try {
         $sub = mxa_target_sub($c, $cur);
         $w = $sub > 0 ? user_load($sub) : null;
@@ -577,7 +577,7 @@ function mxa_audit(?array $u, string $method, string $path, string $query, int $
     audit('GhostChat-Admin: ' . $method . ' ' . mb_substr($masked, 0, 90), mb_substr($masked . $q, 0, 400) . ' → ' . $code . ($note !== '' ? ' · ' . $note : ''),
         $write || $code === 403 ? 'security' : 'info', $u);
     if ($adultIds) {
-        try { require_once __DIR__ . '/chat18.php'; ch18_log('🔞 GhostChat-Admin: ' . $method, $path . $q . ' → ' . $code, 'security', $u); } catch (Throwable $e) { /* Protokoll ist kein Tor */ }
+        try { require_once __DIR__ . '/chat18.php'; ch18_log('18+ GhostChat-Admin: ' . $method, $path . $q . ' → ' . $code, 'security', $u); } catch (Throwable $e) { /* Protokoll ist kein Tor */ }
     }
 }
 
@@ -732,8 +732,8 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
     $adultOk = mxa_adult_ok($u);
     $excl = (in_array($kind, ['room', 'dir'], true) || in_array($kind, MXA_ROOMLIST, true)) ? mxa_excluded($c) : [];
     if ($excl === null && !$adultOk) {
-        mxa_audit($u, $method, $logPath, $query, 503, [], '🔞-Ausschluss-Liste nicht lesbar');
-        return mxa_deny(503, 'Raum-Funktionen sind gesperrt: die 🔞-Ausschluss-Liste ist nicht lesbar (ghostnode matrix strip status).', 'M_UNKNOWN');
+        mxa_audit($u, $method, $logPath, $query, 503, [], '18+-Ausschluss-Liste nicht lesbar');
+        return mxa_deny(503, 'Raum-Funktionen sind gesperrt: die 18+-Ausschluss-Liste ist nicht lesbar (ghostnode matrix strip status).', 'M_UNKNOWN');
     }
     $adultIds = [];
     if ($kind === 'room' || $kind === 'dir') {
@@ -742,8 +742,8 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
         if ($a) {
             $adultIds = [$par['room']];
             if (!$adultOk || $kind === 'dir') {   // ins öffentliche Raumverzeichnis nie – auch nicht durch die Besitzerin
-                mxa_audit($u, $method, $logPath, $query, 403, $adultIds, '🔞-Raum');
-                return mxa_deny(403, '🔞-Räume sind im GhostChat-Admin gesperrt.');
+                mxa_audit($u, $method, $logPath, $query, 403, $adultIds, '18+-Raum');
+                return mxa_deny(403, '18+-Räume sind im GhostChat-Admin gesperrt.');
             }
         }
     }
@@ -754,8 +754,8 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
         if ($st0 !== 200 && $st0 !== 0) { mxa_audit($u, $method, $logPath, $query, $st0, []); return [$st0, ['Content-Type: application/json', 'Cache-Control: no-store'], $b0]; }
         $rid = is_array($r0) && is_string($r0['room_id'] ?? null) ? $r0['room_id'] : '';
         if ($rid === '' || mxa_room_adult($c, $rid, $excl, $tok) !== false) {
-            mxa_audit($u, $method, $logPath, $query, 403, [], 'Bericht aus 🔞-Raum oder nicht prüfbar');
-            return mxa_deny(403, '🔞-Räume sind im GhostChat-Admin gesperrt.');
+            mxa_audit($u, $method, $logPath, $query, 403, [], 'Bericht aus 18+-Raum oder nicht prüfbar');
+            return mxa_deny(403, '18+-Räume sind im GhostChat-Admin gesperrt.');
         }
     }
     [$st, $b] = mxa_http($c, $method, $fwd, $tok, $send);
@@ -787,9 +787,9 @@ function mxa_api(array $s, string $method, string $uri, array $hdr, string $body
         elseif ($kind === 'joined') { $j['joined_rooms'] = $filter((array)($j['joined_rooms'] ?? []), '', 'always'); $j['total'] = count($j['joined_rooms']); }
         elseif ($kind === 'reports') { $j['event_reports'] = $filter((array)($j['event_reports'] ?? []), 'room_id', 'always'); if (isset($j['total'])) $j['total'] = max(0, (int)$j['total'] - $drop); }
         elseif ($kind === 'dest') { $j['rooms'] = $filter((array)($j['rooms'] ?? []), 'room_id', 'none'); if (isset($j['total'])) $j['total'] = max(0, (int)$j['total'] - $drop); }
-        elseif ($kind === 'report' && isset($j['room_id']) && (string)$j['room_id'] !== $rid) return mxa_deny(403, '🔞-Räume sind im GhostChat-Admin gesperrt.');   // Antwort passt nicht zur Prüfung
+        elseif ($kind === 'report' && isset($j['room_id']) && (string)$j['room_id'] !== $rid) return mxa_deny(403, '18+-Räume sind im GhostChat-Admin gesperrt.');   // Antwort passt nicht zur Prüfung
         $out = json_encode($j, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        mxa_audit($u, $method, $logPath, $query, $st, [], $drop ? $drop . ' 🔞 ausgeblendet' : '');
+        mxa_audit($u, $method, $logPath, $query, $st, [], $drop ? $drop . ' 18+ ausgeblendet' : '');
     } else {
         mxa_audit($u, $method, $logPath, $query, $st, $adultIds);
     }

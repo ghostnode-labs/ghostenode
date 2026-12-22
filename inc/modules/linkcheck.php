@@ -204,5 +204,5 @@ function link_badge(string $url): string {
     $r = $results[$url] ?? null;
     if (!$r || $r['status'] === 'ok' || $r['status'] === 'blocked') return '';
     $label = $r['status'] === 'dead' ? 'nicht erreichbar' : 'Fehler ' . $r['code'];
-    return '<span class="link-warn" title="Link-Check: ' . e($r['error'] ?: 'HTTP ' . $r['code']) . '">⚠ ' . e($label) . '</span>';
+    return '<span class="link-warn" title="Link-Check: ' . e($r['error'] ?: 'HTTP ' . $r['code']) . '">' . e($label) . '</span>';
 }

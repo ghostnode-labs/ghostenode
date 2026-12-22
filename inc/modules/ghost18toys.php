@@ -93,17 +93,17 @@ function g18t_beat(?array $me, string $s): array {
 /** Steuerleiste – auf JEDER Spielzeug-Seite, auch auf der Einwilligungs-Karte: ALLES STOPPEN geht immer */
 function g18t_bar_html(string $s, array $cfg, array $st, bool $full, bool $panic): string {
     $h = '<section class="panel sz-xl g18t-bar" aria-label="Spielzeug-Steuerung"><div class="g18-row g18t-barrow">'
-        . '<button type="button" class="btn g18t-stop" data-g18t="stop" aria-keyshortcuts="Escape">⏹ ALLES STOPPEN</button>'
+        . '<button type="button" class="btn g18t-stop" data-g18t="stop" aria-keyshortcuts="Escape">ALLES STOPPEN</button>'
         . '<span class="g18-chip" data-g18t="state" role="status" aria-live="polite">Nicht verbunden</span>';
     if ($full && !$panic) {
-        $h .= '<button type="button" class="btn btn-sm" data-g18t="connect">🔌 Verbinden</button>'
-            . '<button type="button" class="btn btn-sm" data-g18t="scan" hidden>🔍 Geräte suchen</button>'
+        $h .= '<button type="button" class="btn btn-sm" data-g18t="connect">Verbinden</button>'
+            . '<button type="button" class="btn btn-sm" data-g18t="scan" hidden>Geräte suchen</button>'
             . '<label class="g18-check g18t-test"><input type="checkbox" data-g18t="test"> <span>Test-Modus (ohne Gerät)</span></label>'
             . '<label class="g18t-range"><span>Höchststärke</span> <input type="range" min="0" max="' . (int)$cfg['max'] . '" step="5" value="' . (int)$cfg['max'] . '" data-g18t="max" aria-describedby="g18tMaxOut">'
             . ' <output id="g18tMaxOut" data-g18t="maxout">' . (int)$cfg['max'] . ' %</output></label>';
     }
     $h .= '</div>';
-    if ($panic) $h .= '<p class="g18-msg g18-warn" role="alert">⚠ Not-Aus aktiv – Spielzeug ist gesperrt, bis er aufgehoben ist.</p>';
+    if ($panic) $h .= '<p class="g18-msg g18-warn" role="alert">' . gn_ui('warnung') . ' Not-Aus aktiv – Spielzeug ist gesperrt, bis er aufgehoben ist.</p>';
     $h .= '<p class="g18-small g18t-msg" data-g18t="msg" role="alert"></p><div class="g18t-meters" data-g18t="meters" hidden></div></section>';
     // Hinweis + Hilfe darunter (nicht mitlaufend – die Leiste bleibt beim Blättern klein)
     return $h . '<section class="panel sz-xl g18t-info" aria-label="Hinweise zur Steuerung"><p class="g18-small">' . g18_text_html('toys_stop_hint', $st) . '</p>' . g18t_help_html($cfg) . '</section>';
@@ -111,7 +111,7 @@ function g18t_bar_html(string $s, array $cfg, array $st, bool $full, bool $panic
 
 /** Hilfe, wenn der Browser die Verbindung zur lokalen Brücke blockiert (neutral, kein 18+-Inhalt) */
 function g18t_help_html(array $cfg): string {
-    return '<details class="g18-details" data-g18t="help"><summary>❓ Verbindung klappt nicht?</summary><ul class="g18t-help">'
+    return '<details class="g18-details" data-g18t="help"><summary>Verbindung klappt nicht?</summary><ul class="g18t-help">'
         . '<li>Intiface Central auf diesem Rechner öffnen und „Start Server“ drücken. Adresse hier: <code data-no-i18n>ws://' . e($cfg['host']) . ':' . (int)$cfg['port'] . '</code> – Port in Intiface und hier gleich einstellen.</li>'
         . '<li>Chrome / Edge: neuere Versionen fragen, ob die Seite auf Geräte im lokalen Netzwerk zugreifen darf – „Zulassen“ wählen. Abgelehnt? Schloss-Symbol neben der Adresse → Website-Einstellungen → lokalen Netzwerkzugriff erlauben, dann neu laden.</li>'
         . '<li>Firefox: Verbindungen zu 127.0.0.1 sind erlaubt. Klappt „localhost“ nicht, in den Einstellungen 127.0.0.1 wählen.</li>'
@@ -127,7 +127,7 @@ function g18t_section_html(string $s, array $st, array $me, bool $panic): string
     $h = g18t_bar_html($s, $cfg, $st, true, $panic);
     $h .= '<section class="panel sz-xl g18-hero" aria-labelledby="g18th"><h2 id="g18th"><span aria-hidden="true">' . $ic . '</span> ' . e($name) . '</h2>'
         . '<div class="g18-intro">' . g18_text_html('toys_hint_' . $s, $st) . '</div>'
-        . ($s !== 'toys' && !$cons['toys'] ? '<p class="g18-small">Für echte Geräte zusätzlich die Einwilligung <a href="g18.php?s=toys">🎮 Spielzeug</a> geben – der Test-Modus geht ohne.</p>' : '')
+        . ($s !== 'toys' && !$cons['toys'] ? '<p class="g18-small">Für echte Geräte zusätzlich die Einwilligung <a href="g18.php?s=toys">Spielzeug</a> geben – der Test-Modus geht ohne.</p>' : '')
         . '</section>';
     $h .= match ($s) {
         'toys' => g18t_toys_cards($cfg),
@@ -140,7 +140,7 @@ function g18t_section_html(string $s, array $st, array $me, bool $panic): string
     };
     // eigene Muster: verschlüsselt im Tresor (Bereich „toys“ gehört zur Einwilligung „Labor“)
     $h .= $cons['labor'] ? g18v_card_html('toys', $st)
-        : '<section class="panel sz-xl" aria-label="Eigene Muster"><p class="g18-small">Eigene Muster werden verschlüsselt im Tresor gespeichert – dafür die Einwilligung <a href="g18.php?s=labor">🧪 Labor</a> geben.</p></section>';
+        : '<section class="panel sz-xl" aria-label="Eigene Muster"><p class="g18-small">Eigene Muster werden verschlüsselt im Tresor gespeichert – dafür die Einwilligung <a href="g18.php?s=labor">Labor</a> geben.</p></section>';
     // Daten für die Ansicht (keine Inhalte): Bereich, Brücke, Höchststärke, Einwilligungen, Not-Aus
     $h .= '<div hidden id="g18Toys" data-s="' . e($s) . '" data-host="' . e($cfg['host']) . '" data-port="' . (int)$cfg['port'] . '" data-max="' . (int)$cfg['max'] . '"'
         . ' data-auto="' . ($cfg['auto'] ? '1' : '0') . '" data-panic="' . ($panic ? '1' : '0') . '" data-every="' . G18T_BEAT_MS . '"'
@@ -178,13 +178,13 @@ function g18t_toys_cards(array $cfg): string {
         . '<section class="panel sz-m" aria-labelledby="g18tzm"><h3 id="g18tzm">🧭 <span>Höchststärke</span></h3>'
         . '<p><span>Grenze aus der 18+-Zentrale:</span> <strong>' . (int)$cfg['max'] . ' %</strong></p>'
         . '<p class="g18-small">Gilt für alle Geräte, Muster und Quellen. Der Regler oben kann sie für diese Seite nur weiter senken.</p>'
-        . '<p class="g18-row"><a class="btn btn-sm" href="g18.php?s=zentrale#g18tz">🧭 In der Zentrale ändern</a></p></section>';
+        . '<p class="g18-row"><a class="btn btn-sm" href="g18.php?s=zentrale#g18tz">In der Zentrale ändern</a></p></section>';
 }
 
 function g18t_play_row(string $prefix): string {
     return '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="' . $prefix . 'play">▶ Abspielen</button>'
         . '<button type="button" class="btn btn-sm" data-g18t="' . $prefix . 'stop">■ Anhalten</button>'
-        . '<button type="button" class="btn btn-sm" data-g18t="' . $prefix . 'save">🔐 In den Tresor</button></div>';
+        . '<button type="button" class="btn btn-sm" data-g18t="' . $prefix . 'save">In den Tresor</button></div>';
 }
 
 function g18t_spiel_cards(): string {
@@ -195,10 +195,10 @@ function g18t_spiel_cards(): string {
         . g18t_range('tempo', 'Tempo', 25, 400, 25, 100, '%') . g18t_range('strength', 'Stärke', 0, 100, 5, 60, '%')
         . g18t_range('secs', 'Dauer (0 = endlos)', 0, 600, 10, 0, 's') . '</section>'
         . '<section class="panel sz-xl" aria-labelledby="g18tgm"><h3 id="g18tgm">🎲 <span>Spiele</span></h3>'
-        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="dice">🎲 Würfel</button>'
-        . '<button type="button" class="btn btn-sm" data-g18t="roulette">🎰 Roulette</button>'
-        . '<button type="button" class="btn btn-sm" data-g18t="edge">🎯 Edging-Spiel</button>'
-        . '<button type="button" class="btn btn-sm" data-g18t="hold" hidden>✋ Halt!</button></div>'
+        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="dice">Würfel</button>'
+        . '<button type="button" class="btn btn-sm" data-g18t="roulette">Roulette</button>'
+        . '<button type="button" class="btn btn-sm" data-g18t="edge">Edging-Spiel</button>'
+        . '<button type="button" class="btn btn-sm" data-g18t="hold" hidden>Halt!</button></div>'
         . '<p class="g18-small">Würfel: zufällige Stärke und Dauer · Roulette: ein zufälliges Gerät · Edging: die Stärke steigt – rechtzeitig „Halt!“ gibt Punkte, über die verdeckte Grenze kostet die Runde.</p>'
         . '<p data-g18t="game" aria-live="polite"></p></section>';
 }
@@ -228,9 +228,9 @@ function g18t_editor_cards(): string {
         . '<label>Übergang (gewählter Punkt) <select data-g18t="edshape"><option value="lin">linear</option><option value="ease">weich</option><option value="step">Stufe</option></select></label>'
         . '<label class="g18-check"><input type="checkbox" data-g18t="edloop" checked> <span>In Schleife</span></label></div>'
         . '<p class="g18-small" data-g18t="edsel" aria-live="polite"></p>'
-        . '<div class="g18-row"><span>Erzeugen:</span> <button type="button" class="btn btn-sm" data-g18t="gen" data-gen="sine">〰 Welle</button>'
-        . '<button type="button" class="btn btn-sm" data-g18t="gen" data-gen="ramp">📈 Rampe</button><button type="button" class="btn btn-sm" data-g18t="gen" data-gen="pulse">💥 Puls</button>'
-        . '<button type="button" class="btn btn-sm" data-g18t="gen" data-gen="stairs">📶 Treppe</button><button type="button" class="btn btn-sm" data-g18t="gen" data-gen="clear">🧹 Leeren</button></div>'
+        . '<div class="g18-row"><span>Erzeugen:</span> <button type="button" class="btn btn-sm" data-g18t="gen" data-gen="sine">Welle</button>'
+        . '<button type="button" class="btn btn-sm" data-g18t="gen" data-gen="ramp">Rampe</button><button type="button" class="btn btn-sm" data-g18t="gen" data-gen="pulse">Puls</button>'
+        . '<button type="button" class="btn btn-sm" data-g18t="gen" data-gen="stairs">Treppe</button><button type="button" class="btn btn-sm" data-g18t="gen" data-gen="clear">Leeren</button></div>'
         . '<label>Muster-Code <textarea data-g18t="edcode" rows="2" maxlength="2000" spellcheck="false" data-no-i18n></textarea></label>'
         . g18t_play_row('ed') . '<p class="g18-small" data-g18t="edmsg" aria-live="polite"></p></div></section>';
 }
@@ -248,7 +248,7 @@ function g18t_extras_cards(): string {
         . '<progress data-g18t="fsprog" max="1" value="0" aria-label="Fortschritt"></progress></div></section>'
         . '<section class="panel sz-m" aria-labelledby="g18trc"><h3 id="g18trc">⏺ <span>Aufnahme → Muster</span></h3>'
         . '<div class="g18-form">' . g18t_range('rclevel', 'Stärke von Hand', 0, 100, 1, 0, '%')
-        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="rcstart">⏺ Aufnahme starten</button><button type="button" class="btn btn-sm" data-g18t="rcend">⏹ Aufnahme beenden</button></div>'
+        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="rcstart">Aufnahme starten</button><button type="button" class="btn btn-sm" data-g18t="rcend">Aufnahme beenden</button></div>'
         . '<p class="g18-small">Der Regler steuert die Geräte direkt; während der Aufnahme wird der Verlauf (höchstens 10 Minuten, 60 Punkte) zu einem Muster.</p>'
         . '<label>Name <input type="text" data-g18t="rcname" maxlength="40" value="Aufnahme"></label>'
         . '<label>Muster-Code <textarea data-g18t="rccode" rows="2" maxlength="2000" spellcheck="false" data-no-i18n></textarea></label>'
@@ -259,18 +259,18 @@ function g18t_kreativ_cards(): string {
     return '<section class="panel sz-m" aria-labelledby="g18tkt"><h3 id="g18tkt">🧪 <span>Test-Modus</span></h3>'
         . '<p>Virtuelles Spielzeug statt echter Geräte: Vibration (2 Motoren), Hub und Rotation. Die Anzeige erscheint oben in der Steuerleiste.</p>'
         . '<p class="g18-small">Alle Grenzen gelten genauso (Höchststärke, Stopp, Totmann). Für den Test-Modus reicht die Einwilligung dieser Funktion.</p>'
-        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="teston">🧪 Test-Modus starten</button></div>'
+        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="teston">Test-Modus starten</button></div>'
         . '<div class="g18-row g18t-pats" data-g18t="patterns" role="group" aria-label="Muster zum Ausprobieren"></div></section>'
         . '<section class="panel sz-m" aria-labelledby="g18tpk"><h3 id="g18tpk">📦 <span>Muster-Packs</span></h3>'
         . '<p class="g18-small">Ein Pack ist eine Datei mit Muster-Codes. Export und Import passieren nur in deinem Browser; beim Import wird jedes Muster geprüft.</p>'
         . '<div class="g18-form"><label>Name des Packs <input type="text" data-g18t="pkname" maxlength="60" value="Mein Pack"></label>'
-        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="pkexport">⬇ Eigene Muster exportieren</button></div>'
+        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="pkexport">Eigene Muster exportieren</button></div>'
         . '<label>Pack importieren <input type="file" accept=".json,application/json" data-g18t="pkfile"></label>'
         . '<p class="g18-small" data-g18t="pkmsg" aria-live="polite"></p></div></section>'
         . '<section class="panel sz-xl" aria-labelledby="g18tls"><h3 id="g18tls">📋 <span>Geräte-Liste</span></h3>'
         . '<p class="g18-small">Alle Geräte, die in diesem Tab verbunden waren, mit ihren Funktionen – nur lokal, als Datei exportierbar.</p>'
         . '<table class="g18-table"><thead><tr><th>Gerät</th><th>Vibration/Stärke</th><th>Hub</th><th>Rotation</th><th>Sensoren</th></tr></thead><tbody data-g18t="compat"><tr><td colspan="5">Noch keine.</td></tr></tbody></table>'
-        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="compatexport">⬇ Liste exportieren</button></div></section>';
+        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18t="compatexport">Liste exportieren</button></div></section>';
 }
 
 /** Karte in der 18+-Zentrale: Höchststärke für Spielzeug */

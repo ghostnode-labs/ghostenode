@@ -3,12 +3,12 @@
 
 function tpl_notes_start(): array {
     return ['notes' => [[
-        'id' => tpl_id('n'), 'title' => 'Willkommen 👋', 'color' => 'gold', 'pinned' => true, 'tags' => ['Info'], 'created' => time(), 'updated' => time(),
+        'id' => tpl_id('n'), 'title' => 'Willkommen', 'color' => 'gold', 'pinned' => true, 'tags' => ['Info'], 'created' => time(), 'updated' => time(),
         'body' => "Das ist deine erste Notiz. Du kannst beliebig viele anlegen – oben auf **＋ Neue Notiz**.\n\n"
                 . "- **Markdown**: `**fett**`, `*kursiv*`, `# Überschrift`, `- Liste`\n"
                 . "- [b]BBCode[/b]: `[b]`, `[color=gold]`, `[quote]`, `[spoiler]`\n"
                 . "- <mark>HTML</mark>: `<b>`, `<span style=\"…\">`, `<table>`\n\n"
-                . "> Tipp: Mit 📌 bleibt eine Notiz immer oben.\n\n||Spoiler: Klick mich!|| :paw:",
+                . "> Tipp: Mit bleibt eine Notiz immer oben.\n\n||Spoiler: Klick mich!|| :paw:",
     ]]];
 }
 
@@ -87,7 +87,7 @@ function tpl_notes_render(array $c, array $page, bool $can_edit): void {
                      data-updated="<?php echo (int)$n['updated']; ?>" data-created="<?php echo (int)$n['created']; ?>" data-title="<?php echo e(mb_strtolower($n['title'])); ?>" data-color="<?php echo e($n['color']); ?>">
                 <header>
                     <h3><?php echo $n['title'] !== '' ? e($n['title']) : '<span class="muted">Ohne Titel</span>'; ?></h3>
-                    <?php if (!empty($n['pinned'])): ?><span class="note-pin" title="Angeheftet">📌</span><?php endif; ?>
+                    <?php if (!empty($n['pinned'])): ?><span class="note-pin" title="Angeheftet"><?= gn_ui('anheften') ?></span><?php endif; ?>
                 </header>
                 <div class="fmt note-body clamp"><?php echo format_text($n['body']); ?></div>
                 <footer>
@@ -119,7 +119,7 @@ function tpl_notes_render(array $c, array $page, bool $can_edit): void {
             <div><label class="field">Farbe</label><?php tpl_color_picker(); ?></div>
             <div style="flex: 1;"><label class="field">Tags (mit Komma trennen)</label><input type="text" name="tags" maxlength="300" placeholder="Arbeit, Con, Wichtig"></div>
         </div>
-        <label class="chk"><input type="checkbox" name="pinned" value="1"> 📌 Oben anheften</label>
+        <label class="chk"><input type="checkbox" name="pinned" value="1"> Oben anheften</label>
         <?php tpl_modal_close();
     endif;
 }
