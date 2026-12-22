@@ -45,7 +45,7 @@
  *       Die Webseite wird nach den Geräten der Vertrauensliste gefragt (progress(anteil, 'devices')); was dort fehlt oder einen anderen Schlüssel
  *       hat, gilt danach als offen (opened = Zahl). Abbruchsicher: bis zur einen Speicher-Transaktion ändert sich nichts. Solange im Eintrag
  *       reset steht, NICHTS senden → bk.resume(). error.code 'removed': Gerät wurde entfernt, die Schlüssel sind hier wieder verworfen und
- *       diese Sicherung taugt nur noch zum Löschen → bk.create(). Der Verlauf in diesem Browser bleibt in jedem Fall.
+ *       diese Sicherung taugt nur noch zum Löschen → bk.create(); 'foreign': gehört zu einer anderen Anmeldung, ebenso. Der Verlauf in diesem Browser bleibt in jedem Fall.
  *   bk.resume() → { published }      nach jedem Öffnen rufen: holt „publish mit reset“ nach (wiederholbar)
  *       Die „hello“ stehen in store.hellos(); der Ablauf sendet sie NACH dem publish. restoredAt für „n Nachrichten nicht lesbar“, backupAt = Stand.
  *   bk.probe({ device, secret, progress?, signal? }) → { device, created, at, rev, name, kind, pins, kv, thisDevice }   ändert nichts
@@ -385,6 +385,8 @@
                 const out = fail(code === 'limit' ? 'server' : code, code === 'limit' || code === 'server' ? String((e && e.message) || TEXT.server).slice(0, 200) : undefined);
                 if (code === 'limit') out.code = 'limit';
                 if (e && Number.isInteger(e.ver)) out.ver = e.ver;
+                out.status = (e && e.status) || 0;
+                if (out.status === 403 && ['csrf', 'need_vrc', 'forbidden'].includes(e.code)) out.retry = true;   // liegt an der Anmeldung, nicht an der Sicherung
                 throw out;
             }
         }
@@ -486,7 +488,7 @@
                         break;
                     } catch (e) {
                         if (e.code === 'rate' && left) { await new Promise(r => setTimeout(r, 15000)); continue; }
-                        if (e.retry) throw e;
+                        if (e.retry || (e.status !== 400 && e.status !== 404)) throw e;   // abgelehnt (Anmeldung, Ansicht als Rolle): sonst gälte fälschlich alles als unbekannt
                         out[people[i]] = {}; break;
                     }
                 }

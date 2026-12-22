@@ -282,6 +282,9 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 w.fail.devices = [503, 'x'];
                 assert.strictEqual((await restoreOn(b, a.device, CODE)).code, 'net');
                 assert.strictEqual((await state(b)).setUp, false);
+                w.fail.devices = [403, 'preview'];   // abgelehnt ist nicht „unbekannt“
+                assert.strictEqual((await restoreOn(b, a.device, CODE)).code, 'server');
+                assert.strictEqual((await state(b)).setUp, false);
                 w.fail = {};
                 const r = good(await restoreOn(b, a.device, CODE)), s = await state(b);
                 assert.deepStrictEqual([r.opened, r.at], [2, at]);

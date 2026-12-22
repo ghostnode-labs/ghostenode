@@ -12,7 +12,7 @@
             const r = await fetch('/api/' + action + '?w=' + T.world, { method: 'POST', body: JSON.stringify(data) });
             const j = await r.json();
             if (action === 'devices' && data.uid === 'usr_eve') T.reached = 'listed';
-            if (!r.ok) throw Object.assign(new Error(j.error || 'x'), { code: j.code, ver: j.ver, retry: r.status === 429 || r.status >= 500 });
+            if (!r.ok) throw Object.assign(new Error(j.error || 'x'), { code: j.code, ver: j.ver, status: r.status, retry: r.status === 429 || r.status >= 500 });
             return j;
         },
     };
