@@ -623,7 +623,7 @@ function kl_club_weg(PDO $db, int $cid, array $have): void {
     kl_kinder($db, ['club_ticket_msgs' => 'ticket_id'], kl_ids($db, 'club_tickets', 'club_id', [$cid]));
     $map = [];
     foreach (['club_members', 'club_posts', 'club_gallery', 'club_events', 'club_tickets', 'club_invites', 'club_modlog', 'club_tasks', 'club_goals', 'club_attend_opt', 'club_points',
-              'club_chat_link', 'club_partners', 'club_bans'] as $t) $map[$t] = 'club_id';
+              'club_chat_link', 'club_partners', 'club_bans', 'club_voice', 'club_voice_rooms'] as $t) $map[$t] = 'club_id';
     kl_kinder($db, $map + ['clubs' => 'id'], [$cid]);
     if (isset($have['club_partners'])) $db->prepare('DELETE FROM club_partners WHERE partner_id = ?')->execute([$cid]);
     try { require_once __DIR__ . '/clubfedi.php'; cfd_notify($cid); } catch (Throwable $e) { /* Fediverse: der Abgleich holt es nach */ }
