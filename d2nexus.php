@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $k = trim((string)($_POST['d2_key'] ?? ''));
     if (($_POST['action'] ?? '') === 'd2_key') {
         if ($k !== '' && !preg_match('/^[a-f0-9]{32}$/i', $k)) $msg = 'Der API-Key hat 32 Zeichen (0-9, a-f).';
-        else { set_setting('d2_bungie_key', $k); audit('D2 Nexus: Bungie-API-Key ' . ($k === '' ? 'entfernt' : 'gespeichert'), '', 'security'); @unlink(d2_cache_dir() . '/overview.json'); $msg = $k === '' ? '✔ Key entfernt.' : 'Key gespeichert.'; }
+        else { set_setting('d2_bungie_key', $k); audit('D2 Nexus: Bungie-API-Key ' . ($k === '' ? 'entfernt' : 'gespeichert'), '', 'security'); @unlink(d2_cache_dir() . '/overview.json'); $msg = $k === '' ? 'Key entfernt.' : 'Key gespeichert.'; }
     }
     if (($_POST['action'] ?? '') === 'd2_oauth') {
         $id = trim((string)($_POST['d2_cid'] ?? '')); $sec = trim((string)($_POST['d2_csec'] ?? ''));

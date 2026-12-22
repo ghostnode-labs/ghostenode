@@ -254,7 +254,7 @@ function nct_card(string $card, bool $can, bool $su, string $paused, bool $code,
     $conf = $card === 'lesen' ? '' : ' data-confirm="' . e('Nextcloud-Werkzeug wirklich ausführen? Es verändert Nextcloud auf dem Server.') . '"';
     return '<div class="panel sz-m nct-card nct-' . $card . '"><div class="panel-title"><span>// ' . e($title) . '</span></div>'
         . ($note !== '' ? '<p class="muted small">' . $note . '</p>' : '')
-        . ($card !== 'lesen' && $paused !== '' ? '<p class="sv-warn small" role="status">⏸ ' . e($paused) . '</p>' : '')
+        . ($card !== 'lesen' && $paused !== '' ? '<p class="sv-warn small" role="status">' . gn_ui('pause') . ' ' . e($paused) . '</p>' : '')
         . '<form method="POST" class="nct-form" data-nct-form' . $conf . '>' . zs_tab_fields() . '<input type="hidden" name="action" value="nct_do">'
         . '<label class="nct-f"><span>Aufgabe</span><select name="tool" id="' . $id . '-tool" required>' . $opts . '</select></label>'
         . nct_fields($card, $id, $code)

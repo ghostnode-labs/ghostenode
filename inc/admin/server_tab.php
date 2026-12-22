@@ -385,7 +385,7 @@ function sv_fg_card(): string {
         if ($open) {
             $h .= '<div class="panel-title" style="margin-top:10px"><span>// Offen – in der Admin-App bestätigen</span></div><table class="sv-t">';
             $drok = null;
-            foreach ($open as $r) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(fg_dr_dienst($r) && !($drok ??= fg_dr_viewer_ok($me)) ? 'darkroom …' : mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] === FG_SELF_CLAUDE ? ' (🔌 Claude – entscheidet nur die Besitzerin)' : ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '')) . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
+            foreach ($open as $r) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(fg_dr_dienst($r) && !($drok ??= fg_dr_viewer_ok($me)) ? 'darkroom …' : mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] === FG_SELF_CLAUDE ? ' (Claude – entscheidet nur die Besitzerin)' : ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '')) . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
             $h .= '</table>';
         }
     }
@@ -394,7 +394,7 @@ function sv_fg_card(): string {
         $h .= '<div class="panel-title" style="margin-top:10px"><span>// Deine Anfragen</span></div><table class="sv-t" aria-live="polite">';
         foreach ($mine as $r) {
             $st = (string)$r['status'];
-            $ag = $r['agent_state'] === 'angenommen' ? ' · Server: ✔ angenommen' : ($r['agent_state'] === 'abgelehnt' ? ' · Server: ✖ abgelehnt' . ($r['agent_note'] !== '' ? ' (' . $r['agent_note'] . ')' : '') : ($st === 'freigegeben' ? ' · Server prüft …' : ''));
+            $ag = $r['agent_state'] === 'angenommen' ? ' · Server: angenommen' : ($r['agent_state'] === 'abgelehnt' ? ' · Server: abgelehnt' . ($r['agent_note'] !== '' ? ' (' . $r['agent_note'] . ')' : '') : ($st === 'freigegeben' ? ' · Server prüft …' : ''));
             $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">' . e(date('d.m. H:i', (int)$r['created']))
                 . ($r['decided_by'] !== '' ? ' · ' . e((string)$r['decided_by']) : '') . e($ag) . '</span></td><td style="text-align:right" class="' . ($st === 'freigegeben' ? 'sv-ok' : ($st === 'offen' ? 'sv-warn' : 'sv-bad')) . '">' . e(FG_STATES[$st] ?? $st) . '</td></tr>';
         }
@@ -644,7 +644,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
             <?php if (!$ssh || !empty($ssh['error'])): ?><p class="muted">Noch keine SSH-Angaben – nach dem nächsten Update des Servers verfügbar.</p><?php else: ?>
             <div class="sv-k"><span>Port</span><b><?= e($ssh['port'] ?: '22') ?></b></div>
             <div class="sv-k"><span>Anmeldung als root</span><b><?= e(['yes' => 'erlaubt', 'prohibit-password' => 'nur mit Schlüssel', 'without-password' => 'nur mit Schlüssel', 'no' => 'aus'][$ssh['root']] ?? ($ssh['root'] ?: '?')) ?></b></div>
-            <div class="sv-k"><span>Passwort-Login</span><b class="<?= $ssh['password'] === 'no' ? 'sv-ok' : 'sv-warn' ?>"><?= $ssh['password'] === 'no' ? 'aus (nur Schlüssel) ✔' : 'an' ?></b></div>
+            <div class="sv-k"><span>Passwort-Login</span><b class="<?= $ssh['password'] === 'no' ? 'sv-ok' : 'sv-warn' ?>"><?= $ssh['password'] === 'no' ? 'aus (nur Schlüssel)' : 'an' ?></b></div>
             <div class="sv-k"><span>Fehlversuche (24 h)</span><b class="<?= (int)($ssh['failed_24h'] ?? 0) > 50 ? 'sv-warn' : '' ?>"><?= $ssh['failed_24h'] === null ? '–' : (int)$ssh['failed_24h'] ?></b></div>
             <div class="sv-actions" style="margin:10px 0">
                 <?= $ssh['password'] === 'no' ? $btn('ssh_password', 'Passwort-Login wieder erlauben', 'Passwort-Login per SSH wieder erlauben?', 'on')

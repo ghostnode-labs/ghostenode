@@ -152,7 +152,7 @@ function cl2_ticket_reply(array $who, array $c, int $id, string $text, string $s
     if ($tx !== '') $db->prepare('INSERT INTO club_ticket_msgs (ticket_id, author, staff, text, created) VALUES (?, ?, ?, ?, ?)')->execute([$id, $who['vrc_id'], $staff && $t['author'] !== $who['vrc_id'] ? 1 : 0, $tx, time()]);
     $st = in_array($status, ['open', 'closed'], true) ? $status : ($tx !== '' && !$staff ? 'open' : $t['status']);
     $db->prepare('UPDATE club_tickets SET status = ?, updated = ? WHERE id = ?')->execute([$st, time(), $id]);
-    return ['msg' => $st === 'closed' ? '✅ Ticket erledigt.' : 'Gesendet.'];
+    return ['msg' => $st === 'closed' ? 'Ticket erledigt.' : 'Gesendet.'];
 }
 
 // ---------- Partnerschaften ----------

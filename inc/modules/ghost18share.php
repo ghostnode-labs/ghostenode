@@ -606,7 +606,7 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
         $view = g18s_profile_view($me, $peer);
         if ($view === null) return '<section class="panel sz-xl"><h2>Ghost18Profil</h2><p>Dieses Profil ist für dich nicht verfügbar.</p><p><a class="btn btn-sm" href="g18.php?s=profil">Zurück</a></p></section>';
         $name = g18s_name($peer);
-        $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18pv"><h2 id="g18pv"><span aria-hidden="true">🪪</span> <span data-no-i18n>' . e($name) . '</span></h2>'
+        $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18pv"><h2 id="g18pv"><span aria-hidden="true">' . gn_ui('person') . '</span> <span data-no-i18n>' . e($name) . '</span></h2>'
             . '<p class="g18-row"><a class="btn btn-sm" href="g18.php?s=profil">← Mein Ghost18Profil</a></p></section>';
         $h .= '<section class="panel sz-m" aria-labelledby="g18pf"><h3 id="g18pf">Profil</h3>';
         if (!$view) $h .= '<p class="g18-small">Keine Felder für dich freigegeben.</p>';
@@ -636,7 +636,7 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
     }
     // ---------- eigenes Ghost18Profil ----------
     $cat = g18k_catalog($pp);
-    $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18pr"><h2 id="g18pr"><span aria-hidden="true">🪪</span> Ghost18Profil</h2><div class="g18-intro">' . g18_text_html('profil_intro', $st) . '</div>'
+    $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18pr"><h2 id="g18pr"><span aria-hidden="true">' . gn_ui('person') . '</span> Ghost18Profil</h2><div class="g18-intro">' . g18_text_html('profil_intro', $st) . '</div>'
         . '<p class="g18-small">' . ($pp ? '✔ <span>18++ aktiv – zusätzliche Kategorien sichtbar.</span>' : g18_text_html('pp_hint', $st) . ' <a href="antrag.php?kat=pp">18++ beantragen</a>') . '</p></section>';
     $h .= '<section class="panel sz-xl" id="g18k" aria-labelledby="g18kh" data-g18k-editor data-g18k-pp="' . ($pp ? 1 : 0) . '" data-g18k-catalog="'
         . e((string)json_encode(['cats' => $cat, 'levels' => G18K_LEVELS, 'roles' => G18K_ROLES, 'vis' => G18K_VIS], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '">'
@@ -653,7 +653,7 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
         $h .= '<ul class="g18-list">';
         foreach ($peers as $p) $h .= '<li><b data-no-i18n>' . e($p['name']) . '</b> <span class="g18-chip">' . ($p['paar'] ? '💞 <span>Paar</span>' : '👥 <span>Freunde</span>') . '</span>'
             . ($p['optin_me'] && $p['optin_them'] ? ' <span class="g18-chip ok">🔀 <span>Abgleich an</span></span>' : '')
-            . ($p['fp'] !== '' ? ' <span class="g18-small" title="Schlüssel-Fingerabdruck – zum Vergleichen mit der Person" data-no-i18n>🔑 ' . e(g18s_fp_show($p['fp'])) . '</span>' : '')
+            . ($p['fp'] !== '' ? ' <span class="g18-small" title="Schlüssel-Fingerabdruck – zum Vergleichen mit der Person" data-no-i18n>' . gn_ui('schluessel') . ' ' . e(g18s_fp_show($p['fp'])) . '</span>' : '')
             . ' <a class="btn btn-sm" href="g18.php?s=profil&amp;p=' . (int)$p['uid'] . '">Ansehen</a> ' . g18p_optin_form((int)$p['uid'], $p['optin_me'], '') . '</li>';
         $h .= '</ul>';
     }

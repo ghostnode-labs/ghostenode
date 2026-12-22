@@ -110,7 +110,7 @@ $cardOf = function (array $r) use ($status) {
     return '<a class="cr-req" href="creatorboard.php?r=' . $r['id'] . '"><b class="user-content">' . e($r['title']) . '</b>'
         . '<span>' . e(CR_CATS[$r['category']] ?? '') . '</span> ' . $status($r)
         . ($r['budget'] !== '' ? '<span class="cr-chip">💶 <span class="user-content">' . e($r['budget']) . '</span></span>' : '')
-        . ($r['deadline'] !== '' ? '<span class="cr-chip">⏰ bis ' . e(date('d.m.Y', strtotime($r['deadline']))) . '</span>' : '')
+        . ($r['deadline'] !== '' ? '<span class="cr-chip">bis ' . e(date('d.m.Y', strtotime($r['deadline']))) . '</span>' : '')
         . '<p class="muted user-content">' . e($r['descr']) . '</p>'
         . '<small class="muted"><span data-no-i18n>' . e($r['name']) . '</span> · ' . e(date('d.m.Y', $r['created'])) . ' · ' . ((int)$r['offers'] === 1 ? '1 Angebot' : (int)$r['offers'] . ' Angebote') . '</small></a>';
 };

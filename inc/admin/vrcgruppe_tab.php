@@ -85,7 +85,7 @@ function admin_vg_view(?array $me = null): void {
         . vg_h_kv('Letzter Lauf', vg_h_time((int)($s['last_run'] ?? 0)));
     foreach (VG_FEATURES + ['dcsync' => ['🔁', 'Discord × VRChat']] as $f => [$ic, $name]) {
         $on = !empty($c['features'][$f]);
-        $t = $on ? vg_h_time((int)($s['run_' . $f] ?? 0)) . ' · ' . ((string)($s['err_' . $f] ?? '') !== '' ? '✖ ' . $s['err_' . $f] : (string)($s['res_' . $f] ?? '')) : 'aus';
+        $t = $on ? vg_h_time((int)($s['run_' . $f] ?? 0)) . ' · ' . ((string)($s['err_' . $f] ?? '') !== '' ? '' . $s['err_' . $f] : (string)($s['res_' . $f] ?? '')) : 'aus';
         echo vg_h_kv($ic . ' ' . $name, $t);
     }
     if (!empty($c['features']['dcsync'])) {   // 9.9: verknüpfte Discord-Server und offene Rollen-Aufträge
@@ -165,7 +165,7 @@ function admin_vg_view(?array $me = null): void {
     else {
         echo '<div class="vg-scroll"><table class="tbl"><tr><th>Name</th><th>VRChat-ID</th><th>Seit</th><th>Bewertung</th></tr>';
         foreach ($rows as $r) echo '<tr><td>' . e($r['display_name']) . '</td><td class="mono small">' . e($r['vrc_user']) . '</td><td>' . e(vg_h_time((int)$r['requested_at'])) . '</td><td>'
-            . ($r['verdict'] === 'accept' ? '<span class="bdg ok">✔ eindeutig</span>' : '<span class="bdg warn">von Hand</span>') . '<div class="vg-why">' . e(implode(' · ', (array)json_decode((string)$r['reasons'], true))) . '</div></td></tr>';
+            . ($r['verdict'] === 'accept' ? '<span class="bdg ok">eindeutig</span>' : '<span class="bdg warn">von Hand</span>') . '<div class="vg-why">' . e(implode(' · ', (array)json_decode((string)$r['reasons'], true))) . '</div></td></tr>';
         echo '</table></div>';
     }
     if (vg_can_moderate($me)) echo '<p class="small"><a href="admin.php?tab=vrcg_mod">Zur Gruppen-Moderation</a></p>';
@@ -198,7 +198,7 @@ function admin_vg_view(?array $me = null): void {
         echo '<div class="vg-scroll"><table class="tbl"><tr><th>Eintrag</th><th>Stand</th></tr>';
         foreach ($posts as $p) echo '<tr><td>' . e($p['title']) . '<div class="vg-why muted">' . e(VG_POST_SOURCES[$p['src']] ?? $p['src']) . '</div></td><td>'
             . e(['seen' => 'gemerkt (alt)', 'queued' => 'in der Warteschlange', 'sent' => 'gesendet ' . vg_h_time((int)$p['sent_at']), 'skipped' => 'übersprungen (18+)', 'sending' => 'Zustellung unklar – in VRChat prüfen', 'gone' => 'nicht mehr vorhanden', 'error' => 'aufgegeben'][$p['state']] ?? $p['state'])
-            . ($p['error'] !== '' ? '<div class="vg-why">✖ ' . e($p['error']) . '</div>' : '') . '</td></tr>';
+            . ($p['error'] !== '' ? '<div class="vg-why">' . gn_ui('kreuz') . ' ' . e($p['error']) . '</div>' : '') . '</td></tr>';
         echo '</table></div>';
     }
     echo '</div></div>';

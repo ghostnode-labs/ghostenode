@@ -81,7 +81,7 @@ function admin_pp_view(?array $me = null): void {
         $id = (int)$r['id']; $uid = (int)$r['user_id'];
         $v18 = pp_v18_label($uid);
         echo '<details class="pp-item"><summary>Antrag #' . $id . ' · ' . pp_h_user($uid) . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . ' · ' . ($v18 !== '' ? e($v18) : '<span class="red">kein gültiges Verified 18+</span>')
-            . ((string)$r['status'] === 'wartet' ? ' · 🔐 wartet auf Geräte-Freigabe' : '') . '</summary>'
+            . ((string)$r['status'] === 'wartet' ? ' · wartet auf Geräte-Freigabe' : '') . '</summary>'
             . '<p class="pp-body">' . e((string)$r['body']) . '</p><p class="muted small">Regeln bestätigt (Fassung ' . (int)$r['rules_ok'] . ').</p>';
         if ((string)$r['status'] === 'offen')
             echo pp_h_form('pp18', 'pp_accept', '<input type="hidden" name="id" value="' . $id . '">' . pp_h_grant_fields($me, 'ppa' . $id) . '<button class="btn btn-gold">Annehmen = 18++ vergeben</button>', '18++ für dieses Konto vergeben?');

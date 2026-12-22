@@ -353,7 +353,7 @@ function admin_nexus_view(string $tab): void {
         echo '<div class="panel"><div class="panel-title"><span>// Meldungen</span></div>' . nc_mod18_hint($m18);
         if (!$q['reports']) echo '<p class="muted">Keine offenen Meldungen.</p>';
         foreach ($q['reports'] as $r) {
-            echo '<div class="nx-item"><div class="muted small">Beitrag #' . (int)$r['post_id'] . ' · ' . e(nx_adm_when($r['created'])) . ' · Grund: ' . e($r['reason']) . ($r['rating'] === 'nsfw' ? ' · 🔞' : '') . ' · von <code>' . e($r['author']) . '</code></div>'
+            echo '<div class="nx-item"><div class="muted small">Beitrag #' . (int)$r['post_id'] . ' · ' . e(nx_adm_when($r['created'])) . ' · Grund: ' . e($r['reason']) . ($r['rating'] === 'nsfw' ? ' · 18+' : '') . ' · von <code>' . e($r['author']) . '</code></div>'
                 . '<p>' . nl2br(e(mb_substr((string)$r['text'], 0, 500))) . '</p><div class="tools">'
                 . $mod('hide', 'Ausblenden', ['id' => $r['post_id']]) . ($r['rating'] !== 'nsfw' ? $mod('nsfw', 'Als NSFW umstufen', ['id' => $r['post_id']]) : '')
                 . $mod('delete', 'Löschen', ['id' => $r['post_id']], 'btn-danger', 'Beitrag löschen?') . $mod('mute', '24 h', ['vrc_id' => $r['author'], 'hours' => 24])

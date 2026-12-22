@@ -180,7 +180,7 @@ details.cb-det summary{cursor:pointer;min-height:28px;display:flex;align-items:c
     <?php if ($post['status'] !== 'hidden'): ?><a class="btn" href="collab.php?edit=<?php echo $pid; ?>">Bearbeiten</a><?php endif; ?>
     <form method="POST"><input type="hidden" name="action" value="owner"><input type="hidden" name="id" value="<?php echo $pid; ?>">
         <?php if (in_array($post['status'], ['open', 'review'], true)): ?><button class="btn" name="do" value="close" style="width:100%">Schließen</button><?php endif; ?>
-        <?php if ($post['status'] !== 'hidden'): ?><button class="btn" name="do" value="extend" style="width:100%;margin-top:8px"><?php echo $post['status'] === 'open' ? '⏳ Auf ' . CB_DAYS . ' Tage verlängern' : '↺ Wieder öffnen (' . CB_DAYS . ' Tage)'; ?></button><?php endif; ?>
+        <?php if ($post['status'] !== 'hidden'): ?><button class="btn" name="do" value="extend" style="width:100%;margin-top:8px"><?php echo $post['status'] === 'open' ? 'Auf ' . CB_DAYS . ' Tage verlängern' : '↺ Wieder öffnen (' . CB_DAYS . ' Tage)'; ?></button><?php endif; ?>
     </form>
     <form method="POST" onsubmit="return confirm('Gesuch mit allen Anfragen löschen?')"><input type="hidden" name="action" value="owner"><input type="hidden" name="id" value="<?php echo $pid; ?>"><button class="btn" name="do" value="delete" style="width:100%;border-color:var(--accent-red);color:var(--accent-red)">Löschen</button></form>
     </div>

@@ -92,7 +92,7 @@ $canWrite = gm_can($me, 'tutorials.write');
 $canReview = gm_can($me, 'tutorials.review');
 $stChip = function (array $t): string { [$i, $l] = TU_STATUS[$t['status']] ?? ['', $t['status']]; $cls = ['published' => ' on', 'review' => ' gold', 'rejected' => ' bad'][$t['status']] ?? ''; return '<span class="cm-chip' . $cls . '">' . gn_sym((string)$i) . ' ' . e($l) . '</span>'; };
 $meta = fn(array $t): string => '<div class="cm-meta"><span>' . e(TU_DIFF[$t['difficulty']] ?? $t['difficulty']) . '</span><span>' . e($t['category']) . '</span><span>von <span data-no-i18n>' . e(gm_user_name((int)$t['author_id'])) . '</span></span>'
-    . ($t['status'] === 'published' ? '<span>👁 ' . (int)$t['views'] . '</span><span>👍 ' . (int)$t['helpful_yes'] . '</span>' : '') . '</div>';
+    . ($t['status'] === 'published' ? '<span>' . gn_ui('auge') . ' ' . (int)$t['views'] . '</span><span>👍 ' . (int)$t['helpful_yes'] . '</span>' : '') . '</div>';
 $reviewForm = function (array $t, string $backTo) {
     $h = '<div class="cm-form">';
     if ($t['status'] !== 'published') $h .= gm_form('tu_review', ['tid' => (int)$t['id'], 'decision' => 'publish', 'back' => $backTo]) . '<button class="btn btn-gold">Veröffentlichen</button></form>';
@@ -139,7 +139,7 @@ if (isset($_GET['edit']) || isset($_GET['new'])) {
         foreach ($steps as $i => $s) {
             $vid = $s['video'] !== '' ? (str_starts_with($s['video'], 'youtube:') ? 'https://www.youtube.com/watch?v=' . substr($s['video'], 8) : 'https://vimeo.com/' . substr($s['video'], 6)) : '';
             echo '<details class="cm-editstep" id="s' . (int)$s['id'] . '"' . (($_GET['open'] ?? '') === (string)$s['id'] ? ' open' : '') . '><summary><span class="cm-chip">' . ($i + 1) . '</span> <span data-no-i18n>' . e($s['title'] !== '' ? $s['title'] : gm_plain($s['body'], 60)) . '</span>'
-                . ($s['image'] !== '' ? ' <span class="cm-chip">🖼</span>' : '') . ($s['video'] !== '' ? ' <span class="cm-chip">▶</span>' : '') . '</summary>'
+                . ($s['image'] !== '' ? ' <span class="cm-chip">' . gn_ui('bild') . '</span>' : '') . ($s['video'] !== '' ? ' <span class="cm-chip">▶</span>' : '') . '</summary>'
                 . gm_form('step_save', ['tid' => (int)$t['id'], 'step' => (int)$s['id']], ' class="cm-form" style="margin-top:10px"', true)
                 . '<label class="field" for="st' . (int)$s['id'] . '">Titel</label><input id="st' . (int)$s['id'] . '" name="title" maxlength="100" value="' . e($s['title']) . '">'
                 . '<label class="field" for="sb' . (int)$s['id'] . '">Text</label><textarea id="sb' . (int)$s['id'] . '" name="body" rows="5" maxlength="8000">' . e($s['body']) . '</textarea>'

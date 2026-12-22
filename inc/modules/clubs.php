@@ -212,7 +212,7 @@ function cl_join(array $who, string $key, array $answers, string $code = ''): ar
     $status = $c['join_mode'] === 'open' || $invited ? 'active' : 'pending';
     cl_db()->prepare('INSERT OR REPLACE INTO club_members (club_id, vrc_id, role, status, answers, joined) VALUES (?, ?, \'member\', ?, ?, ?)')->execute([$c['id'], $who['vrc_id'], $status, json_encode($ans, JSON_UNESCAPED_UNICODE), time()]);
     if ($rulesAt) cl_db()->prepare('UPDATE club_members SET rules_at = ? WHERE club_id = ? AND vrc_id = ?')->execute([$rulesAt, $c['id'], $who['vrc_id']]);
-    return ['msg' => $status === 'active' ? '🎉 Willkommen im Club!' : 'Bewerbung gesendet – die Club-Leitung meldet sich.', 'status' => $status];
+    return ['msg' => $status === 'active' ? 'Willkommen im Club!' : 'Bewerbung gesendet – die Club-Leitung meldet sich.', 'status' => $status];
 }
 function cl_leave(array $who, string $key): array {
     $c = cl_get($key);
@@ -342,7 +342,7 @@ function cl_rsvp(array $who, int $id, string $want): array {
     $status = $want;
     if ($want === 'going' && $cur !== 'going' && (int)$ev['capacity'] > 0 && cl_counts($id)['going'] >= (int)$ev['capacity']) $status = 'wait';
     $db->prepare('INSERT OR REPLACE INTO club_rsvp (event_id, vrc_id, status, created) VALUES (?, ?, ?, ?)')->execute([$id, $who['vrc_id'], $status, $cur !== '' && $cur === $status ? time() : time()]);
-    return ['msg' => $status === 'wait' ? '⏳ Ausgebucht – du stehst auf der Warteliste.' : ($status === 'going' ? '✅ Angemeldet.' : 'Vielleicht.'), 'status' => $status, 'event' => cl_event_pub(cl_event_row($id), $who)];
+    return ['msg' => $status === 'wait' ? 'Ausgebucht – du stehst auf der Warteliste.' : ($status === 'going' ? 'Angemeldet.' : 'Vielleicht.'), 'status' => $status, 'event' => cl_event_pub(cl_event_row($id), $who)];
 }
 function cl_event_pub(array $e, ?array $who, ?array $club = null): array {
     $n = cl_counts((int)$e['id']); $mine = '';

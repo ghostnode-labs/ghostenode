@@ -88,7 +88,7 @@
         const L = $('#list');
         L.dataset.mode = st.mode;
         $('#moreBtn').hidden = !more;
-        if (!items.length) { L.innerHTML = '<div class="fd-empty">' + (st.q ? 'Keine Treffer für „' + esc(st.q) + '“.' : st.unreadOnly || st.view === 'unread' ? '🎉 Alles gelesen!' : st.view === 'starred' ? 'Noch nichts gemerkt – im Artikel ⭐ drücken.' : 'Keine Artikel. ⟳ aktualisieren?') + '</div>'; return; }
+        if (!items.length) { L.innerHTML = '<div class="fd-empty">' + (st.q ? 'Keine Treffer für „' + esc(st.q) + '“.' : st.unreadOnly || st.view === 'unread' ? 'Alles gelesen!' : st.view === 'starred' ? 'Noch nichts gemerkt – im Artikel drücken.' : 'Keine Artikel. ⟳ aktualisieren?') + '</div>'; return; }
         let lastDay = '';
         L.innerHTML = items.map((it, i) => {
             const day = new Date(it.ts * 1000).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });

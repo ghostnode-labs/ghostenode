@@ -473,7 +473,7 @@ function bk_plan_card(array $s, array $pend): string {
         . (sv_is_superuser() ? '' : '<p class="muted small">Eine kürzere Aufbewahrung dürfen nur RootAdmins.</p>')
         . bk_otp_field('backup_plan') . '<button class="btn btn-sm" onclick="return confirm(' . e(json_encode('Plan speichern? Wird die Aufbewahrung kürzer, löscht der nächste Lauf ältere Archive auf dem Server.', JSON_UNESCAPED_UNICODE)) . ')">Plan speichern</button></form>';
     $h .= '<div class="sv-k" style="margin-top:10px"><span>Letzte Prüfung</span><b class="' . (!$v ? 'muted' : ($v['rc'] === 0 ? 'sv-ok' : ($v['rc'] === 2 ? 'sv-warn' : 'sv-bad'))) . '">'
-        . ($v ? bk_when($v['time']) . ' · ' . ($v['rc'] === 0 ? '✔ ok' : ($v['rc'] === 2 ? '▲ Warnung' : 'Fehler')) : 'noch keine') . '</b></div>';
+        . ($v ? bk_when($v['time']) . ' · ' . ($v['rc'] === 0 ? 'ok' : ($v['rc'] === 2 ? '▲ Warnung' : 'Fehler')) : 'noch keine') . '</b></div>';
     if ($v) $h .= '<p class="small muted">' . e($v['file']) . ($v['msg'] !== '' ? ' – ' . e($v['msg']) : '') . (($arch[0]['name'] ?? '') !== '' && $v['file'] !== $arch[0]['name'] ? ' <span class="sv-warn">(nicht das neueste Archiv)</span>' : '') . '</p>';
     if ($can) $h .= '<div class="bk-row"><form method="POST"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_do"><input type="hidden" name="do" value="verify">'
         . '<button class="btn btn-sm">Neuestes Archiv prüfen</button></form>' . (array_filter($pend, fn($p) => ($p['action'] ?? '') === 'backup_verify') ? '<span class="sv-warn small">wartet</span>' : '') . '</div>';

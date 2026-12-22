@@ -713,7 +713,7 @@ function me_age_card(int $uid, array $ag, string $tab): string {
     if ($id && $open) $o .= '<p class="me-age-st">Deine Ausweis-Anfrage vom ' . e(date('d.m.Y H:i', (int)$open['created'])) . ' ist <b>offen</b> – die Besitzerin oder ein RootAdmin prüft persönlich, spätestens am ' . e(date('d.m.Y', (int)$open['created'] + IDC_KEEP_DAYS * 86400)) . ' wird die Kopie gelöscht.</p>';
     elseif ($id && $last && $last['status'] === 'rejected') $o .= '<p class="me-age-st bad">Ausweis-Anfrage abgelehnt (' . e(date('d.m.Y', (int)$last['decided_at'])) . '): ' . e((string)$last['reason']) . ' – Kopie und Video sind gelöscht.</p>';
     $o .= '<div class="me-age-acts"><button class="btn btn-gold me-age-btn">18+ über VRChat bestätigen</button>';
-    if ($id) $o .= $closed !== '' ? '<span class="btn me-age-btn" aria-disabled="true">🪪 Per Ausweis prüfen (mit Video)</span>'
+    if ($id) $o .= $closed !== '' ? '<span class="btn me-age-btn" aria-disabled="true">Per Ausweis prüfen (mit Video)</span>'
         : '<a class="btn me-age-btn" href="alter18.php">' . ($open ? 'Ausweis-Anfrage ansehen' : 'Per Ausweis prüfen (mit Video)') . '</a>';
     $o .= '</div>';
     if ($id && $closed !== '') $o .= '<p class="muted">' . e($closed) . '</p>';

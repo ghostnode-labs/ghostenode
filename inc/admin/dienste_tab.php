@@ -276,7 +276,7 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
         . '<label class="dst-f"><span>Rolle (nur „Rolle setzen“)</span><select name="rolle">' . dst_sel($roles, 'keine') . '</select></label>'
         . '<p class="muted small">' . ($svc === 'mastodon' ? 'Owner bleibt unberührt. ' : 'Das Notfall-Konto bleibt Admin. ')
         . 'Rollen, die der Abgleich der Webseite vergibt (RootAdmin → Admin), entzieht der Server nicht – dann erscheint ein Hinweis. Vom Bann-Abgleich gesperrte Konten bleiben gesperrt.'
-        . ($svc === 'darkroom' ? ' 🔞 Admin nur für Konten, die über GhostID verknüpft sind und gerade durchs Tor dürfen (Verified 18+) – das prüft der Server selbst; sonst keine Rolle.' : '')
+        . ($svc === 'darkroom' ? ' Admin nur für Konten, die über GhostID verknüpft sind und gerade durchs Tor dürfen (Verified 18+) – das prüft der Server selbst; sonst keine Rolle.' : '')
         . ' Passwörter nie hier.</p>' . '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Auftrag senden</button></div></form></details>';
     // Pflege
     $pf = ['zahlen', 'cache', 'medien', 'abgleich'];

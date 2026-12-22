@@ -70,7 +70,7 @@ $plan5 = [
         'Nexus Watch für Wear OS: Puls vom Handgelenk, Hauptmenü, Themen, Hintergrund aus der Uhr-Galerie, Auto-Updater',
         'Handy ↔ PC direkt im Heimnetz (Kopplung per Code, feste Aktionsliste)',
         'Nexus Pulse: Reddit wieder verfügbar über die offizielle API (Weg über die GhostNode-Webseite)',
-        'NSFW-Ausbau (Details im NSFW-Changelog)',
+        '🔞 NSFW-Ausbau (Details im NSFW-Changelog)',
     ]],
     '5.0 – Plattform & Plugin-Marktplatz' => ['🧩', 'Plugins finden, prüfen und mit einem Klick installieren – sicher und abgeschottet.', [
         'Plugin-Marktplatz in der App (Suchen, Kategorien, Bewertungen, Screenshots)',
@@ -130,7 +130,7 @@ $plan5 = [
         'Smart-Home: Licht reagiert auf Welt, Puls oder Panik (z. B. Hue)',
         'Barrierefreiheit: Schriftgröße, Kontrast, Bildschirmleser',
     ]],
-    '5.8 – NSFW 2.0' => ['🔞', 'Nur mit 18+-Freigabe sichtbar – Details stehen im NSFW-Changelog der App.', [
+    '5.8 – 🔞 NSFW 2.0' => ['🔞', 'Nur mit 18+-Freigabe sichtbar – Details stehen im NSFW-Changelog der App.', [
         'Erweiterungen für Spielzeug, Szenen und Avatar-Systeme',
         'Mehr Privatsphäre- und Sicherheitsfunktionen',
         'Weitere Integrationen (nur nach 18+-Freigabe)',
@@ -197,7 +197,7 @@ $rm_default = [
     'Stabilität: Absturz-Protokoll, schnellere Datenbank, Schutz vor Endlosfehlern' => 'done',
     'Nexus Watch für Wear OS: Puls vom Handgelenk, Hauptmenü, Themen, Hintergrund aus der Uhr-Galerie, Auto-Updater' => 'done',
     'Handy ↔ PC direkt im Heimnetz (Kopplung per Code, feste Aktionsliste)' => 'done',
-    'Nexus Pulse: Reddit wieder verfügbar über die offizielle API (Weg über die GhostNode-Webseite)' => 'done', 'NSFW-Ausbau (Details im NSFW-Changelog)' => 'done',
+    'Nexus Pulse: Reddit wieder verfügbar über die offizielle API (Weg über die GhostNode-Webseite)' => 'done', '🔞 NSFW-Ausbau (Details im NSFW-Changelog)' => 'done',
     // Plattform & Marktplatz (seit 4.4)
     'Plugin-Marktplatz in der App (Suchen, Kategorien, Bewertungen, Screenshots)' => 'wip', 'Nur signierte, geprüfte Pakete; Rechte werden vor der Installation angezeigt' => 'done',
     'Automatische Plugin-Updates mit Änderungsprotokoll' => 'done', 'Plugin-SDK mit Vorlagen, Dokumentation und lokalem Test-Modus' => 'done',
@@ -559,7 +559,7 @@ $ideas_done = ['Wallpaper Engine: Wallpaper je Welt oder Uhrzeit', 'Twitch/YouTu
 // =====================================================================================================
 $planFuture = [
     '6.0 – „Verbunden“: Plattform, Baukasten & Anfragen' => ['🔌', 'Nexus wird zur Plattform: alles per API steuerbar, Dashboard, Stream Deck und Automationen frei zusammenstellbar. Geplant in Schritten 6.0 – 6.5.', [
-        'Client' => [
+        '🖥 Client' => [
             'Nexus Client-API über WebSocket (lokal, mit Schlüssel und Rechten je App)',
             'Rechte je verbundener App (nur lesen / Chatbox / Avatar / alles) mit Freigabe-Dialog',
             'Stream Deck 2.0: Ordner, Mehrfach-Aktionen, Live-Anzeigen (Puls, Spieler, Welt) direkt auf den Tasten',
@@ -584,7 +584,7 @@ $planFuture = [
             'Chatbox-Studio: Vorschau wie in VRChat, Vorlagen, Platzhalter-Hilfe',
             'Leistungs-Anzeige: Speicher, CPU und Netzwerk von VRC Nexus im Blick',
         ],
-        'Webseite' => [
+        '🌐 Webseite' => [
             'Web-API (PHP) mit API-Schlüsseln, Limits und Dokumentations-Seite',
             'Webhooks: Webseite meldet Ereignisse (neuer Beitrag, Event, Release) an eigene Adressen',
             'Dashboard-Baukasten: Widgets per Drag & Drop, Sichtbarkeit je Gast / angemeldet / Rolle',
@@ -606,7 +606,7 @@ $planFuture = [
             'Kontolöschung und Datenexport (DSGVO) mit einem Klick',
             'Seiten-Baukasten: eigene Seiten aus Blöcken zusammenstellen',
         ],
-        'NSFW-Major' => [
+        '🔞 NSFW-Major' => [
             'Profil-Anfragen: Ghost18Profile können sich gegenseitig anfragen – nur mit beidseitiger Zustimmung sichtbar',
             'Privater Vorlieben-Abgleich zwischen freigegebenen Profilen',
             'Fantasie- & Szenen-Baukasten: Ablauf, Rollen und Grenzen gemeinsam festlegen',
@@ -628,7 +628,7 @@ $planFuture = [
         ],
     ]],
     '7.0 – „Gemeinsam“: Clubs, Events & Erlebnisse' => ['🫂', 'Aus der Community werden Clubs und Treffen – planen, erleben, erinnern. Geplant in Schritten 7.0 – 7.5.', [
-        'Client' => [
+        '🖥 Client' => [
             'Event-Planer mit Zusagen, Erinnerungen und gemeinsamer Instanz',
             'Clubs im Client: eigener Feed, Chat, Mitgliederliste und Rollen',
             'Gruppen-Sprachräume (eigener Server, Rollen, Push-to-Talk)',
@@ -649,7 +649,7 @@ $planFuture = [
             'Anwesenheit & Punkte für Club-Mitglieder (freiwillig)',
             'Event-Modus: Status, Chatbox und Overlay automatisch fürs Event',
         ],
-        'Webseite' => [
+        '🌐 Webseite' => [
             'Clubs & Gruppen mit eigenem Feed, Regeln und Moderatoren',
             'Event-Seiten mit Anmeldung, Warteliste und Kalender-Abo',
             'Öffentlicher Event-Kalender aller Clubs mit Filter (Sprache, Uhrzeit, Thema)',
@@ -669,7 +669,7 @@ $planFuture = [
             'Spenden- und Unterstützer-Ziele für Clubs (Links, keine Provision)',
             'Club-Archiv: frühere Events mit Fotos und Teilnehmerzahl',
         ],
-        'NSFW-Major' => [
+        '🔞 NSFW-Major' => [
             'Private 18+-Clubs mit eigenen Einlassregeln',
             'Gemeinsame Szenen für Paare und Gruppen, synchron über mehrere Geräte',
             'Vorlagen-Bibliothek für Szenen: teilen, bewerten, anpassen',
@@ -690,7 +690,7 @@ $planFuture = [
         ],
     ]],
     '8.0 – „Überall“: Geräte, Föderation & Komfort' => ['🛰', 'Nexus läuft auf allen Geräten und spricht mit anderen Diensten – ohne Kontrolle abzugeben.', [
-        'Client' => [
+        '🖥 Client' => [
             'VR-Overlay 2.0 mit Handmenü',
             'Begleiter für Steam Deck und Standalone-Headsets',
             'Linux- und macOS-Version des Clients',
@@ -709,7 +709,7 @@ $planFuture = [
             'Barrierefreie Tastatur-Bedienung überall',
             'Portable Version mit allen Daten auf einem Stick',
         ],
-        'Webseite' => [
+        '🌐 Webseite' => [
             'Installierbare Web-App (PWA) mit Offline-Ansicht',
             'Status-Seite für alle Dienste',
             'Mehrsprachig (Deutsch, Englisch, Französisch, Japanisch)',
@@ -727,7 +727,7 @@ $planFuture = [
             'Übersetzungs-Werkzeug für die Community',
             'Datenschutz-Center mit allen Einstellungen an einem Ort',
         ],
-        'NSFW-Major' => [
+        '🔞 NSFW-Major' => [
             'Unterstützung für Wearables und weitere Haptik',
             'Synchronisation mit Audio und Musik',
             'Lokaler Szenen-Begleiter ohne Cloud',
@@ -746,7 +746,7 @@ $planFuture = [
         ],
     ]],
     '9.0 – „Kreativ“: Creator-Studio & Marktplatz 2.0' => ['🎨', 'Werkzeuge für Leute, die Welten, Avatare und Events bauen – vom ersten Entwurf bis zum Verkauf.', [
-        'Client' => [
+        '🖥 Client' => [
             'Creator-Studio: Avatar-Parameter, Menüs und OSC-Funktionen visuell planen und testen',
             'Welt-Statistiken für eigene Welten (Besuche, Favoriten, Trends, Spitzenzeiten)',
             'Avatar-Test-Bank: Presets, Ausdrücke und Parameter automatisch durchspielen',
@@ -783,7 +783,7 @@ $planFuture = [
             'DNS-Ausweichweg: App bleibt verbunden, wenn die Domain ausfällt',
             'Nexus-Konto mit GhostID verbinden (ohne Bio-Code)',
         ],
-        'Webseite' => [
+        '🌐 Webseite' => [
             'Marktplatz 2.0: Plugins, Widgets, Themes, Automationen und Szenen an einem Ort',
             'Creator-Seiten mit Portfolio, Aufträgen und Warteliste',
             'Poster 2.0: Zeitplan-Kalender, Statistiken, Freigaben für Gruppen',
@@ -806,7 +806,7 @@ $planFuture = [
             'VIP-Tafel 2.0: Abzeichen-Farben je Gruppe und Animationen',
             'Profil-Widgets im 4er-Raster frei anordnen',
         ],
-        'NSFW-Major' => [
+        '🔞 NSFW-Major' => [
             'Werkzeuge für 18+-Creator (Avatar-Systeme prüfen und testen)',
             'Eigene 18+-Szenen und Vorlagen im Marktplatz – nur freigeschaltet sichtbar',
             'Kompatibilitäts-Liste für Avatar-Systeme und Geräte',
@@ -828,7 +828,7 @@ $planFuture = [
         ],
     ]],
     '10.0 – „Nexus OS“: alles aus einem Guss' => ['🌌', 'Langfristiges Ziel: ein zusammenhängendes System aus Client, Webseite, Uhr, Handy und Bot.', [
-        'Client' => [
+        '🖥 Client' => [
             'Neue Oberfläche aus einem Guss für PC, Handy, Uhr und VR',
             'Plugins 2.0: abgeschottet, mit eigener Oberfläche im Client und auf der Webseite',
             'Lokaler Assistent (ohne Cloud) für Fragen, Einstellungen und Automationen',
@@ -844,7 +844,7 @@ $planFuture = [
             'Familien-/Gruppen-Freigaben für geteilte PCs',
             'Nexus-Begleiter in VR (Handmenü mit allen Funktionen)',
         ],
-        'Webseite' => [
+        '🌐 Webseite' => [
             'Webseite und Client teilen dieselben Bausteine und dasselbe Design-System',
             'Community-Verwaltung für fremde Gruppen und Clubs (als Dienst)',
             'Offene Dokumentation aller Schnittstellen mit Spielwiese zum Ausprobieren',
@@ -859,7 +859,7 @@ $planFuture = [
             'Öffentliche Roadmap mit Abstimmung',
             'Rückmelde-Center für Ideen und Fehler',
         ],
-        'NSFW-Major' => [
+        '🔞 NSFW-Major' => [
             'Ein durchgehendes 18+-Erlebnis über alle Geräte mit denselben Grenzen und Einstellungen',
             'Privatsphäre zuerst: alles Intime bleibt verschlüsselt und auf Wunsch nur lokal',
             'Einheitliche 18+-Einstellungen für App, Uhr, Handy und Webseite',
@@ -938,7 +938,7 @@ $modules = [
 'Website & Dienste'=>['Landing-Page','VRChat-Poster mit festen Adressen','HypeRate-Weiterleitung','Nexus Pulse (News & Reddit, Opt-in)','Discord-Bot','Fediverse'],
 'Android & Mobile'=>['Gemeinsame Codebasis','Nexus-Knöpfe (lokale Stream-Deck-Alternative, Idee von Natsu)','Handy-OSC','Push-Benachrichtigungen','Homescreen-Widget','Voice Chat'],
 'Design & Sprachen'=>['Startseite mit Tabs','Modernisierte Kacheln und Widgets','VR-Overlay im Theme','Deutsch, Englisch, Französisch, Japanisch','Alle sichtbaren Texte übersetzt'],
-'NSFW (nur mit 18+-Freigabe)'=>['18+-Freigabe über den VRChat-Altersstatus','Spielzeug (Buttplug/Intiface)','Panik-Knopf mit Wallpaper Engine und Entwarnung'],
+'🔞 NSFW (nur mit 18+-Freigabe)'=>['18+-Freigabe über den VRChat-Altersstatus','Spielzeug (Buttplug/Intiface)','Panik-Knopf mit Wallpaper Engine und Entwarnung'],
 ];
 // noch nicht umgesetzt → werden nach 5.x übernommen bzw. sind dort eingeplant
 $open34 = ['Gruppen-Sprachchats (SFU)', 'Admin-PC-Registrierung', 'Fediverse', 'Push-Benachrichtigungen', 'Voice Chat'];   // erledigt seitdem: Discord-Bot, Homescreen-Widget, Boob-Funktion
@@ -1004,7 +1004,7 @@ arsort($rm_top); $rm_top = array_slice($rm_top, 0, 10, true);
 $rm_v18 = false;
 if ($rm_user) { try { require_once __DIR__ . '/inc/modules/botsso.php'; $rm_v18 = botsso_verified18($rm_user); } catch (Throwable $e) { $rm_v18 = false; } }
 if ($rm_v18 && !headers_sent()) header('Cache-Control: private, no-store');
-$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? ($rm_v18 ? '18+ ' . e($it) : '18+ ***') : e($it);
+$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? ($rm_v18 ? '18+ ' . gn_klar(e($it)) : '18+ ***') : gn_klar(e($it));
 /** Stimmen-Knopf bzw. -Anzeige je Punkt (nicht für 18+) */
 $voteUi = function (string $k, string $s) use ($rm_adult, $rm_votable, $rm_counts, $rm_mine, $rm_locks, $rm_user, $rm_sort, $edit_mode): string {
     if (isset($rm_adult[$k])) return '';
@@ -1061,7 +1061,7 @@ $rm_topics = function (string $state) use ($rm_cols, $rm_adult, $rm_v18, $edit_m
         $allAdult = count($t['rows']) > 0 && count(array_filter($t['rows'], fn($r) => isset($rm_adult[$r[2]]))) === count($t['rows']);
         $title = ($allAdult && !$rm_v18) ? '***' : $label;   // 🔞 steht schon als Symbol davor
         $open = $state !== 'done';
-        $h .= '<details class="rm-topic"' . ($open ? ' open' : '') . ' data-o="' . ($open ? '1' : '0') . '"><summary><span class="ic" aria-hidden="true">' . ($allAdult && !$rm_v18 ? '18+' : gn_sym((string)$t['ic'])) . '</span><b>' . e($title) . '</b><small>' . count($t['rows']) . '</small></summary><ul class="rm-l1">';
+        $h .= '<details class="rm-topic"' . ($open ? ' open' : '') . ' data-o="' . ($open ? '1' : '0') . '"><summary><span class="ic" aria-hidden="true">' . ($allAdult && !$rm_v18 ? '18+' : gn_sym((string)$t['ic'])) . '</span><b>' . gn_klar(e($title)) . '</b><small>' . count($t['rows']) . '</small></summary><ul class="rm-l1">';
         foreach ($rows as $r) $h .= $rm_li($r);
         if ($adultN) $h .= '<li class="s-' . $state . '" data-s="' . $state . '"><span class="t">18+ ***</span><small class="rm-cnt">' . $adultN . ' ' . ($adultN === 1 ? 'Punkt' : 'Punkte') . '</small></li>';
         $h .= '</ul></details>';
@@ -1175,11 +1175,11 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 </div>
 
 <nav class="rm-tabs" role="tablist" aria-label="Bereiche der Roadmap">
-    <button type="button" class="on" data-tab="board">Übersicht</button>
-    <button type="button" data-tab="versions">Versionen</button>
-    <button type="button" data-tab="web">Webseite</button>
-    <button type="button" data-tab="ideas">Ideen-Pool</button>
-    <button type="button" data-tab="rules">Grundsätze</button>
+    <button type="button" class="on" data-tab="board">🗺 Übersicht</button>
+    <button type="button" data-tab="versions">📦 Versionen</button>
+    <button type="button" data-tab="web">🌐 Webseite</button>
+    <button type="button" data-tab="ideas">💡 Ideen-Pool</button>
+    <button type="button" data-tab="rules">🧭 Grundsätze</button>
 </nav>
 
 <section class="rm-pane" data-pane="board">
@@ -1220,7 +1220,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 </section>
 
 <section class="rm-pane" data-pane="versions" hidden>
-    <p class="rm-note">Welche Versionen von VRC Nexus erschienen sind und was jeweils drinsteckt – neueste zuerst. Die ganze Liste mit Downloads steht im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a>. 18+-Inhalte stehen hier nie im Klartext.</p>
+    <p class="rm-note">Welche Versionen von VRC Nexus erschienen sind und was jeweils drinsteckt – neueste zuerst. Die ganze Liste mit Downloads steht im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a>. 🔞-Inhalte stehen hier nie im Klartext.</p>
     <?php if (!$rm_rel): ?>
         <p class="rm-note">Die Versionsliste ist gerade nicht geladen – bitte direkt im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a> nachsehen.</p>
     <?php else: ?>
@@ -1240,7 +1240,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
     <p class="rm-note">Die GhostNode-Website in Etappen. Die einzelnen Punkte stehen mit ihrem Stand auch in der Übersicht – hier sind sie nach Themen zusammengefasst.</p>
     <?php foreach ($planWeb as $rel => [$ic, $desc, $items]): $r = $rowsWeb[$rel]; $d = count(array_filter($r, fn($x) => $x[1] === 'done')); ?>
         <article class="rm-phase">
-            <header><span aria-hidden="true"><?= gn_sym((string)$ic) ?></span><h3><?= e(rm_topic_label($rel)) ?></h3><small><?= $d ?>/<?= count($r) ?> fertig</small></header>
+            <header><span aria-hidden="true"><?= gn_sym((string)$ic) ?></span><h3><?= gn_klar(e(rm_topic_label($rel))) ?></h3><small><?= $d ?>/<?= count($r) ?> fertig</small></header>
             <p><?= e($desc) ?></p>
             <ul><?php foreach ($r as [$it, $s, $k]): ?><li><span><?= $txt($it, $k) ?></span><?= $chip($s) ?></li><?php endforeach; ?></ul>
         </article>
@@ -1248,11 +1248,11 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 </section>
 
 <section class="rm-pane" data-pane="ideas" hidden>
-    <h3 class="rm-sub">Für die Zukunft geplant</h3>
-    <div class="rm-list"><?php foreach ($planned as $p): ?><div><?= gn_ui('anheften') ?> <?= e($p) ?></div><?php endforeach; ?></div>
-    <h3 class="rm-sub">Ideen-Pool</h3>
+    <h3 class="rm-sub">🗓 Für die Zukunft geplant</h3>
+    <div class="rm-list"><?php foreach ($planned as $p): ?><div><?= gn_ui('anheften') ?> <?= gn_klar(e($p)) ?></div><?php endforeach; ?></div>
+    <h3 class="rm-sub">💡 Ideen-Pool</h3>
     <p class="rm-note">Ideen ohne festen Termin – Wünsche gern im <a href="feedback.php" style="color:var(--accent-cyan)">Rückmelde-Center</a> oder im Discord melden.</p>
-    <div class="rm-list"><?php foreach ($ideas as $p): ?><div><?= in_array($p, $ideas_done, true) ? gn_ui('ok') . ' <s>' . e($p) . '</s> <small>schon drin</small>' : '' . e($p) ?></div><?php endforeach; ?></div>
+    <div class="rm-list"><?php foreach ($ideas as $p): ?><div><?= in_array($p, $ideas_done, true) ? gn_ui('ok') . ' <s>' . gn_klar(e($p)) . '</s> <small>schon drin</small>' : gn_klar(e($p)) ?></div><?php endforeach; ?></div>
 </section>
 
 <section class="rm-pane" data-pane="rules" hidden>
@@ -1285,7 +1285,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
             if (!d.ok) throw new Error(d.error || 'Fehler');
             b.dataset.s = to; b.className = 'rm-st rm-st-' + to; b.textContent = LABEL[to];
             const li = b.closest('li'); li.dataset.s = to; li.className = 's-' + to;
-        }).catch(er => toast('' + er.message)).finally(() => { b.disabled = false; });
+        }).catch(er => toast('⚠ ' + er.message)).finally(() => { b.disabled = false; });
     });
 <?php endif; ?>
 })();

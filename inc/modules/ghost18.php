@@ -988,7 +988,7 @@ function g18_render_shell(array $ctx): string {
             $h .= g18v_section_html($s, $st, $uid);   // E2 Tresor (Grenzen, Fantasien, Sicherheit, Vertrauen & Fürsorge)
         } else {
             $h .= '<section class="panel sz-xl" aria-labelledby="g18p"><h2 id="g18p"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . '</h2>'
-                . '<p><span aria-hidden="true">🚧</span> <span>In Arbeit</span> · <span>Etappe</span> ' . e($stage) . '</p><p>' . g18_text_html('soon_hint', $st) . '</p>'
+                . '<p><span aria-hidden="true">' . gn_ui('warnung') . '</span> <span>In Arbeit</span> · <span>Etappe</span> ' . e($stage) . '</p><p>' . g18_text_html('soon_hint', $st) . '</p>'
                 . ($kind === 'feature' ? '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_revoke"><input type="hidden" name="s" value="' . e($s) . '">'
                     . '<button type="submit" class="btn btn-sm">Einwilligung widerrufen</button></form>' : '')
                 . '</section>';
@@ -1042,7 +1042,7 @@ function g18_overview_html(array $me, array $st, bool $owner, array $consents, a
     }
     $h .= '</section>';
     // Schnellwege: Zentrale, Regeln (nur bei offenem Tor), Daten, weitere Bereiche mit offenem eigenen Tor
-    $links = ['<a class="btn btn-sm" href="g18.php?s=zentrale"><span aria-hidden="true">🧭</span> <span>18+-Zentrale</span></a>'];
+    $links = ['<a class="btn btn-sm" href="g18.php?s=zentrale"><span aria-hidden="true">' . gn_ui('ort') . '</span> <span>18+-Zentrale</span></a>'];
     if ($rules) $links[] = '<a class="btn btn-sm" href="regeln18.php"><span aria-hidden="true">' . gn_ui('datei') . '</span> <span>Regeln</span></a>';
     $links[] = '<a class="btn btn-sm" href="daten18.php"><span aria-hidden="true">' . gn_ui('schloss') . '</span> <span>Daten & Privat</span></a>';
     foreach ($more as [$ic, $name, $href]) $links[] = '<a class="btn btn-sm" href="' . e($href) . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . '</a>';

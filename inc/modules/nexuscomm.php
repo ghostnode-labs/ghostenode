@@ -1106,7 +1106,7 @@ function nc_sess_end(array $who, int $id, string $reason): array {
     if (!in_array($s['status'], ['proposed', 'ready'], true)) return ['msg' => 'Schon beendet.'];
     $reason = in_array($reason, ['safeword', 'done', 'cancel'], true) ? $reason : 'done';
     nc_db()->prepare("UPDATE comm_sessions SET status = 'ended', ended = ?, ended_by = ?, end_reason = ? WHERE id = ?")->execute([time(), $who['vrc_id'], $reason, $id]);
-    return ['msg' => $reason === 'safeword' ? '🛑 Safeword – beendet.' : 'Beendet.'];
+    return ['msg' => $reason === 'safeword' ? 'Safeword – beendet.' : 'Beendet.'];
 }
 
 // 9.5 Chaträume (Feed = Raum „#allgemein“)

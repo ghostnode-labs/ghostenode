@@ -318,7 +318,7 @@
             + img(f.image, 'vx-av', f.name)
             + '<span class="vx-f-main"><span class="vx-f-name">' + statusDot(f.state === 'offline' ? 'offline' : f.status) + '<b style="color:' + esc(f.trust[1]) + '">' + esc(f.name) + '</b>' + (f.favorite ? ' ⭐' : '') + (f.fav_group ? ' <span class="vx-vfav" title="VRChat-Favorit: ' + esc((state.fav_groups || {})[f.fav_group] || f.fav_group) + '"></span>' : '') + (f.pronouns ? ' <span class="vx-pron" data-nogender>' + esc(f.pronouns) + '</span>' : '') + '</span>'
             + (!compact && f.status_desc ? '<span class="vx-f-sd">' + esc(f.status_desc) + '</span>' : '')
-            + (f.state === 'online' ? locLine(f.loc) : '<span class="vx-loc muted">' + (f.state === 'active' ? '💻 ' + esc(f.platform || 'Website / App') : 'Offline' + (f.since ? ' · ' + ago(f.since) : '')) + '</span>')
+            + (f.state === 'online' ? locLine(f.loc) : '<span class="vx-loc muted">' + (f.state === 'active' ? '' + esc(f.platform || 'Website / App') : 'Offline' + (f.since ? ' · ' + ago(f.since) : '')) + '</span>')
             + (!compact && f.note ? '<span class="vx-f-note">' + gnUi('bearbeiten') + ' ' + esc(f.note.slice(0, 60)) + '</span>' : '')
             + '</span><span class="vx-f-side"><span class="vx-f-since" title="seit">' + esc(f.state === 'offline' ? '' : dur(f.since)) + '</span>'
             + (f.state === 'online' && joinable(f.loc) ? '<a class="vx-join" href="' + esc(launch(f.loc.location)) + '" title="Beitreten (öffnet VRChat)">▶</a>' : '') + '</span></div>';
@@ -1041,7 +1041,7 @@
         head.insertAdjacentElement('afterend', box);
         api('fav_status', { kind, id }).then(d => {
             const cur = d.current;
-            const remote = kind === 'friend' && !isFriend ? '' : '<label>♥ VRChat-Favorit <select data-fpremote><option value="">– keiner –</option>' + d.groups.map(g => '<option value="' + esc(g.name) + '"' + (cur && cur.group === g.name ? ' selected' : '') + '>' + esc(g.display) + '</option>').join('') + '</select></label>';
+            const remote = kind === 'friend' && !isFriend ? '' : '<label>VRChat-Favorit <select data-fpremote><option value="">– keiner –</option>' + d.groups.map(g => '<option value="' + esc(g.name) + '"' + (cur && cur.group === g.name ? ' selected' : '') + '>' + esc(g.display) + '</option>').join('') + '</select></label>';
             box.innerHTML = remote + '<span class="vx-fplocal">Lokal: ' + d.local_groups.map(g => '<button type="button" class="vx-fpchip' + (d.local.includes(g.name) ? ' on' : '') + '" data-fplocal="' + esc(g.name) + '">' + (d.local.includes(g.name) ? '✓ ' : '＋ ') + esc(g.name) + '</button>').join('') + '<button type="button" class="vx-fpchip new" data-fpnew>＋ neue Gruppe</button></span>';
             const sel = box.querySelector('[data-fpremote]');
             if (sel) sel.addEventListener('change', () => {
@@ -1290,7 +1290,7 @@
                         + '<span>' + (n.image ? img(n.image, 'nf-img', '') : '') + '</span>'
                         + '<span class="nf-msg" title="' + esc(n.message) + '">' + msg + '</span>'
                         + '<span class="nf-acts">' + acts.join('') + '</span></div>';
-                }).join('') + '</div>' : '<div class="vx-empty">' + (nfView === 'open' ? 'Keine offenen Benachrichtigungen. 🎉' : 'Noch nichts im Verlauf.') + '</div>');
+                }).join('') + '</div>' : '<div class="vx-empty">' + (nfView === 'open' ? 'Keine offenen Benachrichtigungen.' : 'Noch nichts im Verlauf.') + '</div>');
             $('[data-tab=notifs]').innerHTML = '<span>' + gnUi('glocke') + '</span><em>Benachrichtigungen</em>' + (d.unseen ? ' <b class="vx-badge">' + d.unseen + '</b>' : '');
         }).catch(fail(box));
     }
@@ -1452,7 +1452,7 @@
             info = d;
             for (const k of ['watch', 'favorites', 'notifs', 'events', 'clubs', 'battery', 'mentions']) pp[k].checked = !!d.prefs[k];
             pp.events_min.value = d.prefs.events_min; pp.quiet_from.value = d.prefs.quiet_from; pp.quiet_to.value = d.prefs.quiet_to;
-            $('#pushDev').innerHTML = (!supported ? 'Dieser Browser kann keine Push-Meldungen.' : Notification.permission === 'denied' ? '⚠ Benachrichtigungen sind für diese Seite im Browser blockiert.' : '')
+            $('#pushDev').innerHTML = (!supported ? 'Dieser Browser kann keine Push-Meldungen.' : Notification.permission === 'denied' ? 'Benachrichtigungen sind für diese Seite im Browser blockiert.' : '')
                 + (d.subs.length ? '<div>' + d.subs.map(s => '' + esc(s.ua || 'Gerät') + ' · seit ' + new Date(s.created * 1000).toLocaleDateString('de-DE') + (s.last_ok ? ' · zuletzt zugestellt ' + new Date(s.last_ok * 1000).toLocaleString('de-DE') : '') + ' <a href="#" data-pushdel="' + s.id + '">abmelden</a>').join('<br>') + '</div>' : '<div>Noch kein Gerät angemeldet.</div>');
             $('#pushOn').textContent = mine ? 'Auf diesem Gerät aktiv' : 'Auf diesem Gerät aktivieren';
             $('#pushTask').innerHTML = d.task_on ? 'Hintergrund-Prüfung läuft alle 15 min' + (d.tasks_mode === 'pseudo' ? ' – <b>aber nur, wenn jemand die Seite besucht</b>. Für Meldungen rund um die Uhr in Admin → System → Aufgaben einen echten Cron einrichten.' : '.') + (d.task_last ? ' Zuletzt: ' + new Date(d.task_last * 1000).toLocaleTimeString('de-DE') + '.' : '')
@@ -1639,7 +1639,7 @@
             h += '<div class="vx-cal' + (e.following ? ' fav' : '') + (live ? ' live' : '') + '">' + (e.image ? img(e.image, 'vx-cal-img', '') : '<span class="vx-cal-img vx-noimg">' + gnUi('kalender') + '</span>')
                 + '<div class="vx-cal-main"><b>' + esc(e.title) + (live ? ' <span class="vx-pill" style="--pc:#50fa7b">läuft gerade</span>' : '') + '</b>'
                 + '<small>' + gnUi('uhr') + ' ' + esc(new Date(e.start * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) + '–' + esc(new Date(e.end * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))
-                + ' · <a href="#" data-opengroup="' + esc(e.group) + '">' + esc(e.group_name || 'Gruppe') + '</a> · ' + esc(CAT[e.category] || e.category || '') + (e.access === 'public' ? ' · 🌍 öffentlich' : ' · Gruppe')
+                + ' · <a href="#" data-opengroup="' + esc(e.group) + '">' + esc(e.group_name || 'Gruppe') + '</a> · ' + esc(CAT[e.category] || e.category || '') + (e.access === 'public' ? ' · öffentlich' : ' · Gruppe')
                 + ' · ' + e.interested + (e.platforms.length ? ' · ' + e.platforms.map(p => ({ standalonewindows: 'PC', android: 'Quest', ios: 'iOS' }[p] || p)).join('/') : '') + '</small>'
                 + (e.html ? '<details><summary>Beschreibung</summary><div class="fmt">' + e.html + '</div></details>' : '') + '</div>'
                 + '<span class="vx-m-acts"><button type="button" class="btn btn-sm' + (e.following ? ' btn-gold' : '') + '" data-calfollow="' + esc(e.id) + '" data-g="' + esc(e.group) + '" data-on="' + (e.following ? '' : '1') + '">' + (e.following ? '★ Interessiert' : '☆ Interessiert') + '</button>'

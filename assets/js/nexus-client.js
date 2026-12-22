@@ -279,8 +279,8 @@
 
     function renderOsc() {
         const ST = { pending: ['⏳', 'wartet'], sent: ['📤', 'abgeholt'], done: ['✔', 'ausgeführt'], failed: ['✖', 'fehlgeschlagen'], expired: ['⌛', 'verfallen'] };
-        const desc = o => o.kind === 'chatbox' ? '💬 „' + esc(o.payload.text) + '“' : o.kind === 'typing' ? '⌨️ Tipp-Anzeige ' + (o.payload.on ? 'an' : 'aus')
-            : o.kind === 'param' ? '🎛️ ' + esc(o.payload.name) + ' = <b>' + esc(String(o.payload.value)) + '</b>' : '' + esc(o.payload.name);
+        const desc = o => o.kind === 'chatbox' ? '„' + esc(o.payload.text) + '“' : o.kind === 'typing' ? 'Tipp-Anzeige ' + (o.payload.on ? 'an' : 'aus')
+            : o.kind === 'param' ? '' + esc(o.payload.name) + ' = <b>' + esc(String(o.payload.value)) + '</b>' : '' + esc(o.payload.name);
         $('#ncOsc').innerHTML = data.osc.length ? data.osc.map(o => '<div class="nc-oscrow s-' + esc(o.status) + '"><span class="mono small">' + dt(o.created).slice(-8) + '</span><span>' + desc(o) + '</span><span class="small" title="' + esc(o.result) + '">' + (ST[o.status] || ['', o.status]).join(' ') + '</span></div>').join('')
             : '<div class="muted small">Noch nichts gesendet.</div>';
     }

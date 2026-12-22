@@ -138,7 +138,7 @@ function admin_market_view(): void {
                     <?= $p['description'] !== '' ? '<p class="muted small">' . nl2br(e($p['description'])) . '</p>' : '' ?>
                     <div class="mka-sha">SHA-256 <?= e(substr($p['sha256'], 0, 24)) ?>… · <?= max(1, (int)round($p['size'] / 1024)) ?> KB</div></td>
                     <td><?= $p['kind'] === 'scene' ? mkt_scene_timeline_html($d) : '' ?><ul class="mka-prev"><?php foreach (mkt_describe($p['kind'], $d, 25) as $l): ?><li><?= e($l) ?></li><?php endforeach; ?></ul>
-                        <a class="btn btn-sm" href="market.php?api=pkg&amp;kind=<?= e($p['kind']) ?>&amp;id=<?= e(rawurlencode($p['slug'])) ?>&amp;dl=1"><?= $p['kind'] === 'scene' ? '⬇ .nxscene' : 'JSON' ?></a></td>
+                        <a class="btn btn-sm" href="market.php?api=pkg&amp;kind=<?= e($p['kind']) ?>&amp;id=<?= e(rawurlencode($p['slug'])) ?>&amp;dl=1"><?= $p['kind'] === 'scene' ? '.nxscene' : 'JSON' ?></a></td>
                     <td><?= mkt_admin_decide(['type' => $p['kind'], 'id' => $p['id']]) ?></td></tr>
             <?php endforeach; ?>
             </tbody></table>

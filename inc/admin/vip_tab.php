@@ -365,7 +365,7 @@ function vip_settings_view(array $lists, array $kc, string $base, bool $gist_on,
         . '<div class="vip-sync"><span>Letzter Abgleich: <b>' . e(setting('vip_gist_result', '–') ?: '–') . '</b></span>' . (setting('vip_gist_dirty', '0') === '1' ? vip_chip('Änderungen warten', 'warn') : '') . '</div>'
         . ($gist_tok === '' ? '<p class="muted small">Ohne Token: Gist von Hand auf gist.github.com anlegen, je Liste den Text mit „⧉ Text kopieren“ (im Reiter der Liste) einfügen und die „Raw“-Adresse (ohne Commit-Kennung) in Unity eintragen.</p>' : '')
         . '<div class="vip-actions"><button class="btn btn-gold">Speichern</button>'
-        . ($gist_on && $gist_tok !== '' ? '<button class="btn" form="vipSync">🔄 Jetzt abgleichen</button>' : '') . '</div></form>';
+        . ($gist_on && $gist_tok !== '' ? '<button class="btn" form="vipSync">Jetzt abgleichen</button>' : '') . '</div></form>';
 
     vip_kr_view();
 
@@ -486,7 +486,7 @@ function vip_kr_view(?array $me = null): void {
         . 'Nur Euro wird automatisch gewertet – andere Währungen werden nie umgerechnet und landen als „Betrag unklar“ unten zur Prüfung. Unter dem Mindestbetrag: keine Rolle, nur ein Dank im Protokoll. Zugeordnet wird nur sicher: Verknüpfungs-Code aus „Mein Bereich → Ko-fi“ in der Ko-fi-Nachricht, '
         . 'eine früher verknüpfte Ko-fi-E-Mail (nur als Prüfsumme gespeichert) oder von Hand hier – nie über Namen oder Konto-/Newsletter-E-Mails. Fehlt der Zeitstempel oder ist er älter als 40 Tage, wartet die Zahlung auf Prüfung. '
         . 'Besitzerin und Admins bekommen nur einen Vermerk; während des Not-Aus wird vorgemerkt. Entzogen wird nur die Rolle, die Ko-fi selbst vergeben hat.</p>'
-        . ($rwhy !== '' ? '<div class="vip-warnbox"><b>⚠ Es wird keine Rolle vergeben:</b> ' . e($rwhy) . '</div>' : '')
+        . ($rwhy !== '' ? '<div class="vip-warnbox"><b>' . gn_ui('warnung') . ' Es wird keine Rolle vergeben:</b> ' . e($rwhy) . '</div>' : '')
         . ($role && $rwhy === '' ? '<p>' . vip_chip('Nur Dank-Abzeichen', 'ok') . ' <span class="muted small">Freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung: die Rolle gibt keine Rechte und keinen Gameserver/Speicher. Beides gibt es nur auf Antrag (Admin → Anträge).</span></p>' : '')
         . ($pan ? '<p>' . vip_chip('' . count($pan) . ' wegen Not-Aus vorgemerkt', 'warn') . ' <span class="muted small">werden beim nächsten Abgleich nach dem Not-Aus angewendet.</span></p>' : '');
     if ($can) echo vip_form('vip_kr_settings', [], ' class="f2" autocomplete="off"')

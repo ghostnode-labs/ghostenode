@@ -95,7 +95,7 @@ function admin_upl_view(): void {
         $id = $r['id'];
         $img = $base !== '' && $r['thumb_ext'] !== '' && $r['status'] === 'active' ? '<img src="' . $h($base . '/t/' . $id . '.' . $r['thumb_ext']) . '" alt="Vorschau der gemeldeten Datei ' . $h($id) . '" width="88" height="88" loading="lazy">'
             : '<span class="upa-ph">' . ($r['status'] === 'blocked' ? '451' : $h(strtoupper($r['ext'] ?: '?'))) . '</span>';
-        echo '<div class="upa-row">' . $img . '<div><b data-no-i18n>' . $h($id . '.' . $r['ext']) . '</b> <small class="muted">' . ($r['status'] === 'blocked' ? '⛔ gesperrt · ' : '') . 'von '
+        echo '<div class="upa-row">' . $img . '<div><b data-no-i18n>' . $h($id . '.' . $r['ext']) . '</b> <small class="muted">' . ($r['status'] === 'blocked' ? 'gesperrt · ' : '') . 'von '
             . ($r['owner'] ? '@' . $h($r['username'] ?: '#' . $r['owner']) . ' (#' . (int)$r['owner'] . ')' : 'gelöschtem Konto') . ' · ' . count($r['reports']) . ' Meldung(en)</small>'
             . ($base !== '' && $r['status'] === 'active' ? ' · <a href="' . $h($base . '/v/' . $id) . '" target="_blank" rel="noopener noreferrer">ansehen</a>' : '') . '<ul>';
         foreach (array_slice($r['reports'], 0, 8) as $rp) echo '<li>' . $h($rp['reason']) . ($rp['note'] !== '' ? ' – „' . $h($rp['note']) . '“' : '') . ($rp['contact'] !== '' ? ' · Kontakt: <span data-no-i18n>' . $h($rp['contact']) . '</span>' : '') . ' <small class="muted">' . $h(date('d.m.Y H:i', $rp['created'])) . ($rp['by_user'] ? ' · angemeldet' : '') . '</small></li>';

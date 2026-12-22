@@ -823,7 +823,7 @@ function nsfw_discord_payload(array $p, string $note = '', bool $more_button = f
     $P = nsfw_provider($p['provider']);
     $artists = $p['artists'] ? implode(', ', array_slice($p['artists'], 0, 3)) : '';
     $e = ['title' => $P['icon'] . ' ' . $P['name'] . ' #' . $p['id'], 'url' => $p['page'], 'color' => ['s' => 0x3ba55d, 'q' => 0xf3c262, 'e' => 0xed4245][$p['rating']] ?? 0x5865f2,
-          'footer' => ['text' => NSFW_RATING_LABEL[$p['rating']] . ($p['score'] ? ' · ' . $p['score'] : '') . ($artists !== '' ? ' · 🎨 ' . $artists : '')]];
+          'footer' => ['text' => NSFW_RATING_LABEL[$p['rating']] . ($p['score'] ? ' · ' . $p['score'] : '') . ($artists !== '' ? ' · ' . $artists : '')]];
     if ($note !== '') $e['description'] = mb_substr($note, 0, 1000);
     if (!$p['video']) $e['image'] = ['url' => $p['sample'] ?: $p['url']];
     $payload = ['embeds' => [$e], 'allowed_mentions' => ['parse' => []]];

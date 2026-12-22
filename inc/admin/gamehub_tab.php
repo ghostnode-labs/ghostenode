@@ -77,7 +77,7 @@ function admin_gh_view(): void {
     echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// Spiele-Datenbank (Wikidata, CC0)</span></div>'
         . '<p class="muted small" style="margin-top:0">Letzter Lauf: ' . ($l ? e(date('d.m.Y H:i', (int)$l['started']) . ' · ' . $l['status'] . ' · ' . $l['n_games'] . ' Spiele · ' . $l['note']) : 'noch keiner') . '<br>'
         . 'Letzter erfolgreicher Import: ' . ($ok ? e(date('d.m.Y H:i', (int)$ok['finished'])) : 'noch keiner') . ' · entfernt markiert: ' . (int)$st['deleted'] . '</p>'
-        . (setting('gh_import_req', '') !== '' ? '<p class="muted small">⏳ Import angefordert (' . e(date('H:i', (int)setting('gh_import_req'))) . ') – der Server startet ihn gleich.</p>' : '')
+        . (setting('gh_import_req', '') !== '' ? '<p class="muted small">Import angefordert (' . e(date('H:i', (int)setting('gh_import_req'))) . ') – der Server startet ihn gleich.</p>' : '')
         . gh_admin_form('gh_import') . '<button class="btn btn-gold"' . ($l && $l['status'] === 'running' ? ' disabled' : '') . '>Import starten</button></form>'
         . '<p class="muted small">Der Server holt die Daten selbst (nie die Besucher): wöchentlicher Voll-Import, danach nur neue und geänderte Spiele. Auf dem Server: <code>ghostnode gamehub status|import|news</code>.</p></div>';
     echo gh_admin_form('gh_settings', [], ' class="panel"') . '<div class="panel-title"><span>// Schalter</span></div>'

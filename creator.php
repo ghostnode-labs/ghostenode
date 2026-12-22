@@ -395,7 +395,7 @@ else:
     echo '<h1 style="margin:0">Creator-Studio</h1>';
     if (!$isCreator) {
         echo '<div class="cr-grid nx-masonry" style="margin-top:16px">' . $fill([[4, '<h2>Noch keine Creator-Rechte</h2><p>' . (cr_on() ? (cr_banned($uid) ? 'Dein Konto ist für den Creator-Bereich gesperrt. Bei Fragen wende dich an die Moderation.'
-            : 'Eine Creator-Seite bekommen Konten mit dem Recht „Creator-Seite“ (Rolle)' . (cr_cfg('who') === 'perm_tag' ? ' oder mit dem Nexus-Tag „🎨 Creator“ am verbundenen VRChat-Konto' : '') . '. Frag gern im Team nach.')
+            : 'Eine Creator-Seite bekommen Konten mit dem Recht „Creator-Seite“ (Rolle)' . (cr_cfg('who') === 'perm_tag' ? ' oder mit dem Nexus-Tag „Creator“ am verbundenen VRChat-Konto' : '') . '. Frag gern im Team nach.')
             : 'Der Creator-Bereich ist gerade ausgeschaltet.') . '</p><p><a class="btn" href="creator.php">Alle Creator</a>' . (cr_on('board') ? ' <a class="btn" href="creatorboard.php">Auftrags-Board</a>' : '') . '</p>']]) . '</div>';
     } else {
         $p = cr_page($uid);

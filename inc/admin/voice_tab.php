@@ -113,7 +113,7 @@ function vo_channel_form(?array $c, array $all): string {
     }
     $h .= '<div class="vo-row vo-row2"><div><label for="' . $p . 'position">Reihenfolge</label><input id="' . $p . 'position" type="number" name="position" min="-1000" max="1000" value="' . (int)($c['position'] ?? 0) . '"></div>'
         . '<div><label for="' . $p . 'descr">Beschreibung</label><input id="' . $p . 'descr" type="text" name="descr" maxlength="200" value="' . e($c['descr'] ?? '') . '"></div></div>';
-    $h .= '<div class="vo-checks">' . vo_check('adult', !empty($c['adult']) || ($c['kind'] ?? '') === 'adult', '🔞 18+', 'nur Verified 18+ mit NSFW-Freigabe (gilt auch für Admins), am Server neutral benannt', ($c['kind'] ?? '') === 'adult')
+    $h .= '<div class="vo-checks">' . vo_check('adult', !empty($c['adult']) || ($c['kind'] ?? '') === 'adult', '18+', 'nur Verified 18+ mit NSFW-Freigabe (gilt auch für Admins), am Server neutral benannt', ($c['kind'] ?? '') === 'adult')
         . ($c ? vo_check('archived', !empty($c['archived']), 'Archiviert', 'unsichtbar, nur gn_admin kommt hinein') : '') . '</div>';
     $h .= '<button class="btn btn-sm btn-gold">' . ($c ? 'Speichern' : '＋ Kanal anlegen') . '</button></form>';
     return $h;

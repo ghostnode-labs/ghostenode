@@ -167,7 +167,7 @@ function admin_bans_detail(array $b, callable $form, callable $dt, callable $cat
 
     $jobs = ban_jobs_open($id);
     echo '<div class="sz-m"><b>Offene Aufträge</b>' . (!$jobs ? '<p class="muted small">Keine.</p>' : '<ul class="bn-log">');
-    foreach ($jobs as $j) echo '<li' . ((int)$j['done'] === BAN_JOB_MANUAL ? ' class="bn-manual" role="alert"' : '') . '>' . ((int)$j['done'] === BAN_JOB_MANUAL ? '<b>⚠ Manuell nötig</b> · ' : '') . $h(ucfirst($j['target']) . ': ' . $j['action'] . ($j['target'] === 'mastodon' && $j['action'] === 'suspend' ? ' (Löschung: ' . ban_mstdn_delete_date((int)(json_decode((string)$j['payload'], true)['delete_at'] ?? 0)) . ')' : '') . ($j['tries'] ? ' · ' . $j['tries'] . ' Versuch(e)' : '') . ($j['err'] !== '' ? ' · ' . $j['err'] : ''))
+    foreach ($jobs as $j) echo '<li' . ((int)$j['done'] === BAN_JOB_MANUAL ? ' class="bn-manual" role="alert"' : '') . '>' . ((int)$j['done'] === BAN_JOB_MANUAL ? '<b>' . gn_ui('warnung') . ' Manuell nötig</b> · ' : '') . $h(ucfirst($j['target']) . ': ' . $j['action'] . ($j['target'] === 'mastodon' && $j['action'] === 'suspend' ? ' (Löschung: ' . ban_mstdn_delete_date((int)(json_decode((string)$j['payload'], true)['delete_at'] ?? 0)) . ')' : '') . ($j['tries'] ? ' · ' . $j['tries'] . ' Versuch(e)' : '') . ($j['err'] !== '' ? ' · ' . $j['err'] : ''))
         . ((int)$j['done'] === BAN_JOB_MANUAL ? $form('ban_job_retry', $id, 'bn-inline') . '<input type="hidden" name="job" value="' . (int)$j['id'] . '"><button class="btn btn-sm">Erneut versuchen</button></form>' : '') . '</li>';
     echo ($jobs ? '</ul>' : '') . '</div>';
     echo '<div class="sz-m"><b>Bann-Protokoll</b><ul class="bn-log">';

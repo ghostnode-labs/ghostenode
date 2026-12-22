@@ -40,11 +40,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (in_array($act, [A94_PRIVATE_ON_ACT, 'private_off'], true)) {
             a94_private_person($uid, $act === A94_PRIVATE_ON_ACT, 'web');   // alle eigenen Kennungen (GhostID, Webseite, App) – geht auch ohne VRChat-Konto
             d18_log('Ein-Klick-Privat ' . ($act === A94_PRIVATE_ON_ACT ? 'an' : 'aus'), $me);
-            $msg = $act === A94_PRIVATE_ON_ACT ? '🕶 Privat ist an – 18+ ist auf der Webseite aus, deine Apps übernehmen es in wenigen Minuten.' : 'Privat auf der Webseite beendet (deine Geräte beendest du je Gerät).';
+            $msg = $act === A94_PRIVATE_ON_ACT ? 'Privat ist an – 18+ ist auf der Webseite aus, deine Apps übernehmen es in wenigen Minuten.' : 'Privat auf der Webseite beendet (deine Geräte beendest du je Gerät).';
         } elseif ($act === 'az18_set') {
             try { $m = az18_set($me, (string)($_POST['az18_min'] ?? ''), !empty($_POST['az18_ok'])); }
             catch (InvalidArgumentException $e) { throw new NxError($e->getMessage()); }
-            $msg = $m === 0 ? '⏱ 18+-Auszeit ist aus – du bist selbst verantwortlich, wer an deinen PC geht.' : '18+-Auszeit: Sperre nach ' . $m . ' Minuten ohne Aktivität.';
+            $msg = $m === 0 ? '18+-Auszeit ist aus – du bist selbst verantwortlich, wer an deinen PC geht.' : '18+-Auszeit: Sperre nach ' . $m . ' Minuten ohne Aktivität.';
         } elseif ($act === 'g18f_revoke') {   // eigene Freigaben zurücknehmen – geht immer (kein 18+-Tor)
             require_once __DIR__ . '/inc/modules/gwfeed.php';
             gwf_share_revoke_all($me);

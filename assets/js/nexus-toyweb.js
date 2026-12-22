@@ -98,7 +98,7 @@
             + ' · ' + (l.accepted ? 'Grenzen bestätigt' : 'wartet auf Bestätigung') + (l.last_used ? ' · zuletzt ' + esc(when(l.last_used)) : '') + '</div>'
             + (l.limits ? '<div class="nw-text">' + gnUi('verboten') + ' ' + esc(l.limits) + '</div>' : '') + (l.safeword ? '<div class="nw-muted">' + gnUi('stopp') + ' Safeword: <b>' + esc(l.safeword) + '</b></div>' : '')
             + '<div class="nw-row" style="margin-top:6px">' + (['active', 'paused'].includes(l.status) ? '<button type="button" class="btn btn-sm" data-copy="' + esc(linkUrl(l.id)) + '">Link kopieren</button>'
-                + (l.status === 'active' ? '<button type="button" class="btn btn-sm" data-do="pause">⏸ Pausieren</button>' : '<button type="button" class="btn btn-sm" data-do="resume">▶ Fortsetzen</button>')
+                + (l.status === 'active' ? '<button type="button" class="btn btn-sm" data-do="pause">Pausieren</button>' : '<button type="button" class="btn btn-sm" data-do="resume">▶ Fortsetzen</button>')
                 + '<button type="button" class="btn btn-sm btn-danger" data-do="end">' + gnUi('stopp') + ' Beenden</button>' : '') + '<button type="button" class="btn btn-sm" data-log>Protokoll</button></div></div>').join('');
         const shared = d.shared.map(l => {
             const open = l.status === 'active';

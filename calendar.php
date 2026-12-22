@@ -586,7 +586,7 @@ $flash_err = $_GET['error'] ?? '';
                             <div class="sub-head">
                                 <b><?php echo e($sb['name'] ?: 'Abo'); ?></b>
                                 <span class="sub-state <?php echo $sb['last_status'] === 'fehler' ? 'bad' : ''; ?>" title="<?php echo e($sb['last_error']); ?>">
-                                    <?php echo !$sb['enabled'] ? 'pausiert' : ($sb['last_status'] === 'fehler' ? '⚠ Fehler' : (int)$sb['event_count'] . ' Termine'); ?>
+                                    <?php echo !$sb['enabled'] ? 'pausiert' : ($sb['last_status'] === 'fehler' ? 'Fehler' : (int)$sb['event_count'] . ' Termine'); ?>
                                 </span>
                             </div>
                             <small>

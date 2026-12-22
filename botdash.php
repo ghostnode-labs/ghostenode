@@ -97,7 +97,7 @@ $ready = botsso_ready();
             <input id="bd-url" name="url" value="<?= e(setting('botsso_url', '')) ?>" placeholder="https://discord.ghostnode-labs.dev" style="flex:1;min-width:240px">
             <button class="btn">Speichern</button></form>
         <p class="muted">Die Adresse, unter der der Bot sein Dashboard zeigt – mit Domain (empfohlen) oder vorerst direkt <code>http://IP:Port</code> aus Pterodactyl.</p>
-        <p>Gemeinsamer Schlüssel: <?= botsso_secret_source() === 'env' ? '<span class="ok">✔ aus GN_BOT_SSO_SECRET</span>' : (botsso_secret_source() === 'admin' ? '<span class="ok">✔ gesetzt</span>' : '<span class="bad">fehlt</span>') ?></p>
+        <p>Gemeinsamer Schlüssel: <?= botsso_secret_source() === 'env' ? '<span class="ok">aus GN_BOT_SSO_SECRET</span>' : (botsso_secret_source() === 'admin' ? '<span class="ok">gesetzt</span>' : '<span class="bad">fehlt</span>') ?></p>
         <?php if ($newKey !== ''): ?>
             <p class="bd-msg">Neuer Schlüssel – <strong>wird nur jetzt angezeigt</strong>. Im Bot als Variable <code>BOT_SSO_SECRET</code> eintragen (Pterodactyl → Server → Startup) und den Bot neu starten:</p>
             <p class="bd-key"><?= e($newKey) ?></p>

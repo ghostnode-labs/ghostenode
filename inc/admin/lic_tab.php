@@ -136,7 +136,7 @@ function admin_lic_view(): void {
             . 'Plesk/anderes Hosting: Umgebungsvariable <code>GN_NEXUS_LIC_KEY</code> mit 32 zufälligen Bytes (base64) setzen – nie ins Git, nie in die Datenbank.</p>';
     } else {
         $cs = nl_cert_status();
-        $chip = $cs['state'] === 'ok' ? '<span class="lic-st lic-st-valid">✔ von der Besitzerin bestätigt bis ' . e(date('d.m.Y', $cs['exp'])) . '</span>'
+        $chip = $cs['state'] === 'ok' ? '<span class="lic-st lic-st-valid">von der Besitzerin bestätigt bis ' . e(date('d.m.Y', $cs['exp'])) . '</span>'
             : (nl_server_pinned() ? '<span class="lic-st lic-st-valid">in der App angeheftet</span>'
             : '<span class="lic-st lic-st-expiring">' . gn_ui('warnung') . ' ' . e($cs['state'] === 'other' ? 'Zertifikat gilt für einen anderen Schlüssel' : ($cs['state'] === 'none' ? 'noch nicht bestätigt' : $cs['reason'])) . '</span>');
         echo '<p class="small">' . $chip . '</p><p class="small">Öffentlicher Schlüssel (darf jeder sehen), Fingerabdruck <code>' . e(nl_fingerprint($pub)) . '</code>:</p>'

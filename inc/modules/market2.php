@@ -792,7 +792,7 @@ function mkt_catalog(?array $viewer = null): array {
     foreach (tm_load() as $t) {
         if (($t['status'] ?? '') !== 'approved') continue;
         $out[] = ['type' => 'theme', 'ref' => (string)$t['id'], 'name' => $t['name'], 'icon' => '🎨', 'description' => ($t['scheme'] === 'light' ? 'Helles' : 'Dunkles') . ' Farbschema für VRC Nexus (PC und Handy).',
-            'author' => $t['author'], 'owner' => (int)$t['owner'], 'tags' => [$t['scheme'] === 'light' ? 'hell' : 'dunkel'], 'category' => $t['scheme'] === 'light' ? '☀️ hell' : 'dunkel',
+            'author' => $t['author'], 'owner' => (int)$t['owner'], 'tags' => [$t['scheme'] === 'light' ? 'hell' : 'dunkel'], 'category' => $t['scheme'] === 'light' ? 'hell' : 'dunkel',
             'updated' => (int)$t['uploaded'], 'downloads' => (int)($t['installs'] ?? 0), 'rating' => $rat['theme'][$t['id']] ?? [0, 0], 'extra' => ['theme' => $t]];
     }
     foreach (widgets_available() as $type => $m) {

@@ -64,7 +64,7 @@ function gc_ann_post(array $me, array $data): string {
 function gc_ann_card(): string {
     $cfg = ca_cfg(); $info = ca_rooms_info(); $pause = ca_paused_reason();
     $out = '';
-    $state = $pause !== '' ? '🔴 pausiert – ' . $pause : ($cfg['room'] !== '' ? '🟢 aktiv' : 'aus');
+    $state = $pause !== '' ? 'pausiert – ' . $pause : ($cfg['room'] !== '' ? 'aktiv' : 'aus');
     $out .= gc_card('Stand', '<p>' . e($state) . '</p><p>Letzter Lauf: ' . e(setting('chatann_last', '–') ?: '–') . '</p><p>Offene Aufträge am Server: ' . (int)ca_spool_pending() . '</p>'
         . '<p>Gesendet wird als Systemkonto, nur kurze Hinweise mit Link. Nie 18+, nie bei Not-Aus oder Wartung.</p>');
     if (!gc_writable()) return $out . gc_card('Einstellung', '<p>Zum Ändern zuerst bestätigen (siehe oben).</p>', 'xl');

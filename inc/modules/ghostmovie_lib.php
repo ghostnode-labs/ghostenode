@@ -479,7 +479,7 @@ function mv_lib_view(?array $me, array $q): string {
         $m = mv_lib_meta($mt, $id, $prefs['lang'], $net);
         $back = 'ghostmovie.php?v=bibliothek' . ($s !== '' ? '&s=' . $s : '') . ($p > 1 ? '&p=' . $p : '');
         $o .= '<section class="cm-card sz-m mv-item"><h2><a href="' . e(mv_lib_title_url($mt, $id)) . '">' . e($m['title']) . '</a>' . ($m['year'] !== '' ? ' <span class="mv-n">(' . e($m['year']) . ')</span>' : '') . '</h2>'
-            . '<p class="mv-muted">' . ($mt === 'tv' ? '📺 Serie' : 'Film') . ' · ' . e(MV_LIB_STATUS[$r['status']] ?? $r['status']) . ((int)$r['favorite'] ? ' · ★ Favorit' : '') . ((int)$r['rating'] > 0 ? ' · Bewertung ' . (int)$r['rating'] . '/10' : '') . (!$m['known'] ? ' · bei TMDB nicht (mehr) abrufbar' : '') . '</p>'
+            . '<p class="mv-muted">' . ($mt === 'tv' ? 'Serie' : 'Film') . ' · ' . e(MV_LIB_STATUS[$r['status']] ?? $r['status']) . ((int)$r['favorite'] ? ' · ★ Favorit' : '') . ((int)$r['rating'] > 0 ? ' · Bewertung ' . (int)$r['rating'] . '/10' : '') . (!$m['known'] ? ' · bei TMDB nicht (mehr) abrufbar' : '') . '</p>'
             . mv_lib_item_form($mt, $id, $r, $back)
             . ($mt === 'tv' ? '<p><a href="ghostmovie.php?v=bibliothek&amp;t=serie&amp;id=' . $id . '">Fortschritt je Folge →</a></p>' : '') . '</section>';
     }

@@ -391,7 +391,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
             <?php if (isset(MKT_PKG_KINDS[$i['type']])): ?>
                 <?php if (($x['timeline'] ?? '') !== ''): ?><?= $x['timeline'] ?><?php endif; ?>
                 <details><summary>Vorschau: Was macht das Paket?</summary><ul class="mk-prev"><?php foreach ($x['summary'] as $line): ?><li><?= e($line) ?></li><?php endforeach; ?></ul>
-                    <p class="mk-sha">SHA-256 <?= e($x['sha256']) ?> · <?= $fmtSize($x['size']) ?> · Rev. <?= (int)$x['rev'] ?><?= $x['fp'] !== '' ? ' · 🔏 ' . e($x['fp']) : '' ?></p></details>
+                    <p class="mk-sha">SHA-256 <?= e($x['sha256']) ?> · <?= $fmtSize($x['size']) ?> · Rev. <?= (int)$x['rev'] ?><?= $x['fp'] !== '' ? ' · ' . e($x['fp']) : '' ?></p></details>
             <?php elseif ($i['type'] === 'plugin' && ($x['changelog'] ?? '') !== ''): ?>
                 <details><summary>Neu in <?= e($x['version']) ?></summary><p class="mk-note"><?= nl2br(e($x['changelog'])) ?></p></details>
             <?php endif; ?>

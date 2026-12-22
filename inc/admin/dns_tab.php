@@ -446,7 +446,7 @@ function dns_zones_card(array $st, string $sel, bool $can): string {
     $h .= '<div class="sv-p-scroll"><table class="sv-t dns-t"><thead><tr><th scope="col">Domain</th><th scope="col">Serial ns1</th><th scope="col">ns2</th>' . ($ext ? '<th scope="col">extern</th>' : '') . '<th scope="col">DNSSEC</th></tr></thead><tbody>';
     foreach ($zones as $d => $z) {
         $s1 = (string)($z['serial'] ?? ''); $s2 = (string)($z['serial_ns2'] ?? '');
-        $sync = ($st['peer_ip'] ?? '') === '' ? '<span class="muted">–</span>' : ($s2 === '' ? '<span class="sv-bad">✖ keine Antwort</span>' : ($s2 === $s1 ? '<span class="sv-ok">✔ ' . e($s2) . '</span>' : '<span class="sv-warn">' . gn_ui('warnung') . ' ' . e($s2) . '</span>'));
+        $sync = ($st['peer_ip'] ?? '') === '' ? '<span class="muted">–</span>' : ($s2 === '' ? '<span class="sv-bad">keine Antwort</span>' : ($s2 === $s1 ? '<span class="sv-ok">' . gn_ui('ok') . ' ' . e($s2) . '</span>' : '<span class="sv-warn">' . gn_ui('warnung') . ' ' . e($s2) . '</span>'));
         $ex = '';
         foreach ($ext as $n => $_) { [$c, $tx] = dns_ext_badge((string)(((array)($z['ext'] ?? []))[$n] ?? ''), $s1); $ex .= '<div class="small"><span class="muted">' . e($n) . '</span> <span class="' . $c . '">' . e($tx) . '</span></div>'; }
         $h .= '<tr' . ($d === $sel ? ' class="dns-sel"' : '') . '><td><a href="admin.php?tab=dns&amp;zone=' . e(rawurlencode($d)) . '"' . ($d === $sel ? ' aria-current="true"' : '') . '>' . e($d) . '</a></td><td><code>' . e($s1 !== '' ? $s1 : '–') . '</code></td><td>' . $sync . '</td>' . ($ext ? '<td>' . $ex . '</td>' : '') . '<td>' . (!empty($z['dnssec']) ? 'an' : 'aus') . '</td></tr>';

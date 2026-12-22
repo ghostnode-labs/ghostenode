@@ -331,7 +331,7 @@ function cl4_stage_grant(array $who, array $c, int $eventId, string $target, str
     $db->prepare('DELETE FROM club_stage WHERE event_id = ? AND vrc_id = ?')->execute([$eventId, $t]);
     $db->prepare('INSERT INTO club_stage (event_id, vrc_id, role, hand, hand_at) VALUES (?, ?, ?, 0, 0)')->execute([$eventId, $t, $role]);   // Sprechrecht gibt die Hand zurück
     cl3_log($c, $who, $role === 'speaker' ? 'Sprechrecht gegeben' : 'Sprechrecht entzogen', $t, 'Event #' . $eventId);
-    return ['msg' => $role === 'speaker' ? '🎤 Sprechrecht gegeben.' : 'Wieder Zuhörer.'] + cl4_stage($who, $c, $eventId);
+    return ['msg' => $role === 'speaker' ? 'Sprechrecht gegeben.' : 'Wieder Zuhörer.'] + cl4_stage($who, $c, $eventId);
 }
 /** Für Clients: bin ich auf der Bühne eines laufenden Events Zuhörer? → { event, listener } (Stummschaltung setzt der Client um) */
 function cl4_stage_now(array $who): array {

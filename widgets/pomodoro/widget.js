@@ -21,7 +21,7 @@ Widgets.register('pomodoro', function (el, w) {
         let left = s.running ? Math.max(0, Math.round((s.end - Date.now()) / 1000)) : s.left;
         if (s.running && left <= 0) {
             beep();
-            if ('Notification' in window && Notification.permission === 'granted') try { new Notification('Fokus-Timer', { body: s.phase === 'work' ? 'Zeit für eine Pause! ☕' : 'Weiter geht\'s!' }); } catch (e) {}
+            if ('Notification' in window && Notification.permission === 'granted') try { new Notification('Fokus-Timer', { body: s.phase === 'work' ? 'Zeit für eine Pause!' : 'Weiter geht\'s!' }); } catch (e) {}
             next(); left = s.left;
         }
         box.querySelector('.pd-time').textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');

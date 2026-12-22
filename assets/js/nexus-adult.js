@@ -34,7 +34,7 @@
                     + (m.draft ? '<div class="nw-card gnx-draft"><b>Vorgeschlagene Änderung</b><div><b>' + esc(m.draft.name) + '</b></div><div class="nw-text">' + esc(m.draft.bio) + '</div>' + (m.draft.looking ? '<div class="nw-muted">' + gnUi('suchen') + ' ' + esc(m.draft.looking) + '</div>' : '') + '</div>' : '')
                     + '<div class="nw-row" style="margin-top:8px"><span class="sp"></span>'
                     + (m.waiting_for_me ? '<button type="button" class="btn btn-sm btn-gold" data-cyes>Bestätigen</button><button type="button" class="btn btn-sm" data-cno>Ablehnen</button>' : '')
-                    + (m.status === 'active' ? '<button type="button" class="btn btn-sm" data-cedit>✏ Ändern</button>' : '')
+                    + (m.status === 'active' ? '<button type="button" class="btn btn-sm" data-cedit>Ändern</button>' : '')
                     + '<button type="button" class="btn btn-sm btn-danger" data-cend>' + (m.status === 'pending' ? 'Zurückziehen' : 'Löschen') + '</button></div><div data-cform></div></div>';
             }
             const list = d.items.filter(x => !x.mine);
@@ -67,7 +67,7 @@
             + '<p class="nw-muted">Fantasien und Szenen aus der Community – vor dem Spielen immer mit dem Gegenüber absprechen. ' + (APP ? 'Eigene teilst du in „Grenzen &amp; Sicherheit → Fantasien“ bzw. im Szenen-Baukasten mit „Teilen“.' : 'Teilen geht aus der Desktop-App (Fantasien und Szenen-Baukasten).') + '</p><div data-list class="nw-muted">Lade …</div></div>';
         const rd = () => call('tpl_list', filt).then(d => {
             $('[data-list]', box).innerHTML = d.items.length ? d.items.map(t => '<div class="nw-card gnx-tpl" data-t="' + t.id + '" style="cursor:pointer"><div class="nw-row"><b>' + esc(KIND[t.kind] || '') + ' · ' + esc(t.title) + '</b>'
-                + (t.status !== 'ok' ? ' <span class="nw-muted">⏳ wird geprüft</span>' : '') + '<span class="sp"></span><span class="gnx-stars">' + stars(t.avg) + '</span> <span class="nw-muted">(' + t.count + ') · ' + t.uses + '</span></div>'
+                + (t.status !== 'ok' ? ' <span class="nw-muted">wird geprüft</span>' : '') + '<span class="sp"></span><span class="gnx-stars">' + stars(t.avg) + '</span> <span class="nw-muted">(' + t.count + ') · ' + t.uses + '</span></div>'
                 + (t.descr ? '<div class="nw-text">' + esc(t.descr) + '</div>' : '') + '<div class="nw-muted">von ' + esc(t.author || '?') + (t.license_label ? ' · ' + esc(t.license_label) : '') + '</div></div>').join('') : 'Nichts gefunden.';
             $$('[data-t]', box).forEach(el => el.onclick = () => one(box, +el.dataset.t));
         }).catch(e => { $('[data-list]', box).innerHTML = '<div class="vx-error">' + esc(e.message) + '</div>'; });

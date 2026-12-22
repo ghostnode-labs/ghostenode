@@ -49,8 +49,8 @@
         const reacts = (me.reactions || []).map(e => { const n = (p.reactions || {})[e] || 0, on = (p.mine || []).includes(e); return n || on ? '<button type="button" data-react="' + e + '" class="' + (on ? 'on' : '') + '">' + e + ' ' + n + '</button>' : ''; }).join('');
         return '<article class="nw-post' + (p.rating === 'nsfw' ? ' nsfw' : '') + (p.status === 'pending' ? ' pending' : '') + '" data-id="' + p.id + '" data-author="' + esc(p.author) + '">'
             + '<div class="nw-ava">' + (p.avatar_url ? '<img src="' + esc(p.avatar_url) + '" alt="" loading="lazy">' : esc(name.slice(0, 1).toUpperCase())) + '</div><div>'
-            + '<div class="nw-head"><b data-prof="' + esc(p.author) + '">' + esc(name) + '</b><time>' + when(p.created) + (p.edited ? ' · bearbeitet' : '') + '</time>' + (p.status === 'pending' ? '<span class="nw-muted">⏳ wartet auf Freigabe</span>' : '') + '</div>'
-            + (p.status === 'deleted' ? '<div class="nw-text nw-muted">🗑 gelöscht</div>' : '<div class="nw-text">' + rich(p.text) + '</div>')
+            + '<div class="nw-head"><b data-prof="' + esc(p.author) + '">' + esc(name) + '</b><time>' + when(p.created) + (p.edited ? ' · bearbeitet' : '') + '</time>' + (p.status === 'pending' ? '<span class="nw-muted">wartet auf Freigabe</span>' : '') + '</div>'
+            + (p.status === 'deleted' ? '<div class="nw-text nw-muted">gelöscht</div>' : '<div class="nw-text">' + rich(p.text) + '</div>')
             + (p.media && p.media.length ? '<div class="nw-media">' + p.media.map(m => '<img src="' + media(m) + '" alt="" loading="lazy" data-big="' + esc(m) + '">').join('') + '</div>' : '')
             + '<div class="nw-acts">' + reacts + '<button type="button" data-addreact>＋</button>'
             + (reply ? '' : '<button type="button" data-thread>' + gnUi('chat') + ' ' + (p.replies || 0) + '</button><button type="button" data-save class="' + (p.saved ? 'on' : '') + '">' + (p.saved ? ' gemerkt' : '') + '</button>')
@@ -60,7 +60,7 @@
     }
     function composer(rating, parent) {
         return '<div class="nw-card nw-compose" data-rating="' + rating + '"' + (parent ? ' data-parent="' + parent + '"' : '') + '>'
-            + '<textarea maxlength="2000" placeholder="' + (parent ? 'Antworten …' : rating === 'nsfw' ? '🔞 Etwas im NSFW-Feed teilen … (#Hashtags gehen auch)' : 'Was gibt\'s Neues? #Hashtags, Links und VRChat-IDs gehen auch') + '"></textarea>'
+            + '<textarea maxlength="2000" placeholder="' + (parent ? 'Antworten …' : rating === 'nsfw' ? 'Etwas im NSFW-Feed teilen … (#Hashtags gehen auch)' : 'Was gibt\'s Neues? #Hashtags, Links und VRChat-IDs gehen auch') + '"></textarea>'
             + '<div class="nw-row" style="margin-top:8px"><label class="btn btn-sm" style="cursor:pointer">Bild<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-file></label>'
             + '<span class="nw-muted" data-files></span><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-send>' + (parent ? 'Antworten' : 'Posten') + '</button></div></div>';
     }
@@ -158,7 +158,7 @@
         const before = cs.items.length ? cs.items[cs.items.length - 1].id : 0;
         api('nw_feed', { rating: cs.rating, before, q: cs.q, tag: cs.tag, mode: cs.mode || '', author: cs.author || '' }).then(d => {
             cs.items = cs.items.concat(d.items); cs.end = d.items.length < 30;
-            list.innerHTML = cs.items.length ? cs.items.map(p => postHtml(p)).join('') : '<div class="vx-empty">' + (cs.mode === 'following' ? 'Du folgst noch niemandem – im Profil einer Person auf ⭐ Folgen tippen.' : cs.mode === 'saved' ? 'Noch nichts gemerkt – bei einem Beitrag auf 🔖 tippen.' : 'Keine Beiträge gefunden.') + '</div>';
+            list.innerHTML = cs.items.length ? cs.items.map(p => postHtml(p)).join('') : '<div class="vx-empty">' + (cs.mode === 'following' ? 'Du folgst noch niemandem – im Profil einer Person auf Folgen tippen.' : cs.mode === 'saved' ? 'Noch nichts gemerkt – bei einem Beitrag auf tippen.' : 'Keine Beiträge gefunden.') + '</div>';
             $('#nwMore', cs.box).hidden = cs.end;
         }).catch(x => { list.innerHTML = '<div class="vx-error">' + esc(x.message) + '</div>'; });
     }
@@ -272,7 +272,7 @@
         api('nw_pulse', { src: ps.src, sort: ps.sort }).then(d => {
             const items = ps.src === 'vrchat' && ps.kind !== 'all' ? d.items.filter(x => x.kind === ps.kind) : d.items;
             $('#nwPGrid', box).innerHTML = items.length ? items.map(x => '<div class="nw-pitem">' + (x.img ? '<img src="' + esc(x.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '')
-                + '<div class="in"><span class="nw-kind ' + esc(x.kind) + '">' + esc(KINDS[x.kind] || (x.src === 'erp' ? '🔞 r/' : 'r/') + (x.sub || 'VRChat')) + '</span>'
+                + '<div class="in"><span class="nw-kind ' + esc(x.kind) + '">' + esc(KINDS[x.kind] || (x.src === 'erp' ? '18+ r/' : 'r/') + (x.sub || 'VRChat')) + '</span>'
                 + '<a class="t" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + esc(x.title) + '</a>'
                 + (x.text ? '<span class="nw-muted">' + esc(x.text.slice(0, 220)) + '</span>' : '')
                 + '<span class="nw-muted">' + esc(x.author) + ' · ' + when(x.ts) + '</span>'
@@ -291,7 +291,7 @@
     function linkBar(p) {
         const l = p.link18, b = (a, t, g) => '<button type="button" class="btn btn-sm' + (g ? ' btn-gold' : '') + '" data-l18="' + a + '" data-vrc="' + esc(p.vrc_id) + '"' + (l.id ? ' data-rid="' + l.id + '"' : '') + '>' + t + '</button>';
         return '<div class="nw-row" style="margin-top:8px">' + (l.state === 'none' ? b('send', '18+-Anfrage senden', true)
-            : l.state === 'sent' ? '<span class="chip on">⏳ Anfrage gesendet</span>' + b('withdraw', 'Zurückziehen')
+            : l.state === 'sent' ? '<span class="chip on">Anfrage gesendet</span>' + b('withdraw', 'Zurückziehen')
             : l.state === 'received' ? b('open', 'Anfrage beantworten', true)
             : '<span class="chip on">Verbunden</span>' + b('open', 'Consent-Check & Kompatibilität', true)) + '</div>';
     }

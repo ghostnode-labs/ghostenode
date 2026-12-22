@@ -11,7 +11,7 @@ auth_require_setup();
 require_once __DIR__ . '/inc/modules/wiki.php';
 
 $st = fn(float $n) => '<span class="st">' . str_repeat('★', (int)round($n)) . str_repeat('☆', 5 - (int)round($n)) . '</span>';
-$kind = fn(string $k) => $k === 'world' ? '🌐 Welt' : 'Avatar';
+$kind = fn(string $k) => $k === 'world' ? 'Welt' : 'Avatar';
 $cardHtml = function (array $x) use ($st, $kind) {
     return '<a class="wk-card" href="wiki.php?w=' . e($x['id']) . '">' . ($x['image'] ? '<span class="wk-img" style="background-image:url(\'' . e($x['image']) . '\')"></span>' : '<span class="wk-img wk-no">' . ($x['kind'] === 'world' ? '🌐' : '🎭') . '</span>')
         . '<b>' . e($x['name']) . '</b><span class="muted">' . $kind($x['kind']) . ($x['creator_name'] ? ' · ' . e($x['creator_name']) : '') . '</span><span>' . $st($x['avg']) . ' <span class="muted">' . ($x['count'] ? $x['avg'] . ' (' . $x['count'] . ')' : '–') . '</span></span></a>';

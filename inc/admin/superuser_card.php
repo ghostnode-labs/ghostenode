@@ -154,7 +154,7 @@ function sv_su_card(): string {
                 . ($self ? '<input name="confirm_self" required autocomplete="off" placeholder="eigenen Namen eintippen" aria-label="Zum Bestätigen deinen Benutzernamen eintippen" style="width:11em"> ' : '')
                 . '<button class="btn btn-sm btn-danger">Entfernen</button></form>';
         }
-        $h .= '<tr><td><b>' . e($u ? (string)$u['username'] : $n) . '</b>' . $tags . ($why !== '' ? '<br><span class="sv-warn small">⚠ ' . e($why) . '</span>' : '') . '</td><td style="text-align:right">' . $act . '</td></tr>';
+        $h .= '<tr><td><b>' . e($u ? (string)$u['username'] : $n) . '</b>' . $tags . ($why !== '' ? '<br><span class="sv-warn small">' . gn_ui('warnung') . ' ' . e($why) . '</span>' : '') . '</td><td style="text-align:right">' . $act . '</td></tr>';
     }
     $h .= '</tbody></table>';
     if ($pend) $h .= '<p class="sv-warn small">Wartet: ' . e(implode(', ', array_map(fn($p) => ($p['action'] === 'superuser_add' ? 'ernennen ' : 'entfernen ') . (string)($p['arg'] ?? ''), $pend))) . ' – der Server holt den Auftrag innerhalb einer Minute ab.</p>';

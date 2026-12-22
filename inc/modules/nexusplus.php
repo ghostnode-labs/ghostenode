@@ -425,7 +425,7 @@ function nxp_link_do(array $who, string $id, string $do): array {
             $db->prepare('UPDATE toy_links SET status = ? WHERE id = ?')->execute([$do === 'pause' ? 'paused' : 'active', $id]);
             if ($do === 'pause') { try { nxp_toy_deliver($me, $me, 'stop', []); } catch (Throwable $e) { /* nicht erreichbar – pausiert trotzdem */ } }
             nxp_toy_log($id, $l['owner'], $me, $do, $do === 'pause' ? 'pausiert (Spielzeug gestoppt)' : 'fortgesetzt');
-            $msg = $do === 'pause' ? '⏸ Pausiert – Spielzeug gestoppt.' : '▶ Fortgesetzt.';
+            $msg = $do === 'pause' ? 'Pausiert – Spielzeug gestoppt.' : '▶ Fortgesetzt.';
             break;
         case 'end':
             if (!$open) throw new NcError('Der Link ist schon beendet.');
@@ -457,7 +457,7 @@ function nxp_toy_send(array $who, string $target, string $cmd, array $in): array
         if ($cmd === 'pattern') { $a = nxp_pattern_args($in, 100, 600); }
         nxp_toy_deliver($me, $me, $cmd, $a);
         if ($cmd !== 'set') nxp_toy_log('self', $me, $me, $cmd, nxp_cmd_text($cmd, $a));
-        return ['ok' => true, 'msg' => $cmd === 'stop' ? '🛑 Gestoppt.' : 'Gesendet.', 'lv' => $cmd === 'set' ? (int)round($lv * 100) : null];
+        return ['ok' => true, 'msg' => $cmd === 'stop' ? 'Gestoppt.' : 'Gesendet.', 'lv' => $cmd === 'set' ? (int)round($lv * 100) : null];
     }
     $l = nxp_link_mine($who, $target);
     $own = $l['owner'] === $me;

@@ -123,7 +123,7 @@ function bk_speicher_import_card(?array $s, int $now): string {
     $c = $si['check'];
     if ($c['time']) {
         $h .= '<div class="sv-k"><span>Prüfung</span><b class="' . ($c['ok'] === 1 ? 'sv-ok' : 'sv-bad') . '">'
-            . ($c['ok'] === 1 ? '✔ vollständig – 0 Unterschiede' : '' . (int)$c['missing'] . ' fehlen, ' . (int)$c['differ'] . ' abweichend, ' . (int)$c['errors'] . ' Fehler') . ' · ' . bk_when($c['time']) . '</b></div>';
+            . ($c['ok'] === 1 ? 'vollständig – 0 Unterschiede' : '' . (int)$c['missing'] . ' fehlen, ' . (int)$c['differ'] . ' abweichend, ' . (int)$c['errors'] . ' Fehler') . ' · ' . bk_when($c['time']) . '</b></div>';
         if ($c['src_count'] !== null && $c['dst_count'] !== null)
             $h .= '<p class="muted small">Quelle ' . (int)$c['src_count'] . ' Dateien / ' . e(sv_bytes((float)$c['src_bytes'])) . ' · Box ' . (int)$c['dst_count'] . ' Dateien / ' . e(sv_bytes((float)$c['dst_bytes'])) . '</p>';
         if ($c['ok'] === 1) $h .= '<p class="small">Jetzt den Zugang löschen: <code>ghostnode speicher import entfernen</code> – und die App-Freigabe beim Anbieter widerrufen.</p>';

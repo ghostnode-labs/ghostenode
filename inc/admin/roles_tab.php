@@ -425,7 +425,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
             foreach ($perms as $pk => $label) {
                 $has = in_array($pk, $rp, true);
                 if ($k === 'gast' && roles_guest_hard_stop($pk)) {   // 🔞 harte Grenze: nie für Gäste (keine Altersprüfung) – auch nicht für RootAdmin
-                    echo '<div class="rl-perm rl-perm-info" data-q="' . e(mb_strtolower((ROLE_PERM_TITLES[$pk] ?? $pk) . ' ' . $label . ' ' . $pk)) . '"><span class="rl-ptext"><b>' . rl_pe($pk, ROLE_PERM_TITLES[$pk] ?? $pk) . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</b><small>' . e($label) . '</small><small class="rl-info">' . (strpos($pk, 'debug.') === 0 ? '🐞 nie für Gäste – Debug nur für Konten' : '18+ nie für Gäste – Altersprüfung nötig') . '</small></span></div>';
+                    echo '<div class="rl-perm rl-perm-info" data-q="' . e(mb_strtolower((ROLE_PERM_TITLES[$pk] ?? $pk) . ' ' . $label . ' ' . $pk)) . '"><span class="rl-ptext"><b>' . rl_pe($pk, ROLE_PERM_TITLES[$pk] ?? $pk) . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</b><small>' . e($label) . '</small><small class="rl-info">' . (strpos($pk, 'debug.') === 0 ? 'nie für Gäste – Debug nur für Konten' : '18+ nie für Gäste – Altersprüfung nötig') . '</small></span></div>';
                     continue;
                 }
                 $nsfwLock = (string)$r['slug'] === 'verified18' && in_array($pk, ROLE_NSFW_PERMS, true);
@@ -563,7 +563,7 @@ function admin_roles_access_pane(array $me, array $r, array $roles, bool $show, 
         $names = array_map(fn($o) => $o['name'] . ((int)$o['is_system'] ? ' (System)' : ''), $who[$pk] ?? []);
         $names[] = $toggle ? 'Besitzerin (immer) · RootAdmin: nur über eine Rolle' : 'Besitzerin · RootAdmin (immer)';
         echo '<div class="rl-perm"' . ($why !== '' && $edit ? ' title="' . e($why) . '"' : '') . '><label class="rl-switch rl-pswitch" for="' . $pid . '"><span class="rl-ptext"><b>' . rl_pe($pk, $title) . e($title) . '</b><small id="' . $pid . '_d">' . e($desc) . ' · <code>' . e($pk) . '</code></small>'
-            . '<small class="rl-who">An bei: <span data-no-i18n>' . e(implode(', ', $names)) . '</span></small>' . ($why !== '' && $edit ? '<small class="rl-why">' . e($why) . '</small>' : '') . ($gInfo !== '' ? '<small class="rl-info">' . e($gInfo) . '</small>' : '') . ($why !== '' && $edit && ($wl = dbg_why_line($me, $pk)) !== '' ? '<small class="rl-info">🔍 ' . e($wl) . '</small>' : '') . '</span>'
+            . '<small class="rl-who">An bei: <span data-no-i18n>' . e(implode(', ', $names)) . '</span></small>' . ($why !== '' && $edit ? '<small class="rl-why">' . e($why) . '</small>' : '') . ($gInfo !== '' ? '<small class="rl-info">' . e($gInfo) . '</small>' : '') . ($why !== '' && $edit && ($wl = dbg_why_line($me, $pk)) !== '' ? '<small class="rl-info">' . gn_ui('suchen') . ' ' . e($wl) . '</small>' : '') . '</span>'
             . '<input type="checkbox" role="switch" id="' . $pid . '" name="perms[]" value="' . e($pk) . '"' . ($on ? ' checked' : '') . ($off ? ' disabled' : '') . ' aria-describedby="' . $pid . '_d"><span class="rl-sw" aria-hidden="true"></span></label></div>';
         // gesperrte, aber gesetzte Rechte bleiben erhalten (roles_set_perms behält Rechte, die man nicht vergeben darf)
         if ($on && $off && !$sys) echo '<input type="hidden" name="perms[]" value="' . e($pk) . '">';
@@ -579,7 +579,7 @@ function admin_roles_pseudo_detail(array $me, string $key): void {
     [$n, $c, $ic] = roles_pseudo_style($key);
     $why = roles_pseudo_edit_why($me, $key); $edit = $why === '';
     echo '<div class="rl-dhead"><a class="btn btn-sm rl-back" href="admin.php?tab=roles">← Rollen</a><h2 id="rlTitle">Fester Rang – <span style="--rc: ' . e($c) . ';" class="rl-hname" data-no-i18n><span aria-hidden="true">' . e($ic) . '</span> ' . e($n) . '</span></h2></div>';
-    echo '<p class="rl-banner" role="note">' . ($key === 'owner' ? '👑 Die Besitzerin steht über allem: ' : 'RootAdmin kommt vom Server (<code>ghostnode rootadmin</code>): ')
+    echo '<p class="rl-banner" role="note">' . ($key === 'owner' ? 'Die Besitzerin steht über allem: ' : 'RootAdmin kommt vom Server (<code>ghostnode rootadmin</code>): ')
         . 'Alle Rechte – fest, nicht änderbar. Mitglieder werden nie hier vergeben. Nur die Optik (Name, Farbe, Symbol) ist änderbar.</p>';
     echo '<form method="POST" action="admin.php?tab=roles" class="rl-form"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="rl_pseudo_save"><input type="hidden" name="rank" value="' . e($key) . '">';
     $dis = $edit ? '' : ' disabled';

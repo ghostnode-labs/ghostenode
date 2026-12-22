@@ -1115,7 +1115,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                                         <?php if (!$is_done): ?><span class="badge open"><?php echo $sec_key === 'income' ? 'Erwartet' : 'Offen'; ?></span><?php endif; ?>
                                         <?php if (!empty($entry['template_id'])): ?><span title="Automatisch aus Vorlage übernommen">↻ Vorlage</span><?php endif; ?>
                                         <?php $imp = !empty($entry['import_key']) || preg_match('/^(CSV-Import|Bank-Sync)/', (string)($entry['docs'] ?? '')); ?>
-                                        <?php if ($imp): ?><span title="<?php echo e($entry['docs'] ?? ''); ?>"><?php echo strpos((string)($entry['import_key'] ?? ''), 'eb_') === 0 || strpos((string)($entry['docs'] ?? ''), 'Bank-Sync') === 0 ? '🏦 Bank' : 'CSV'; ?></span><?php endif; ?>
+                                        <?php if ($imp): ?><span title="<?php echo e($entry['docs'] ?? ''); ?>"><?php echo strpos((string)($entry['import_key'] ?? ''), 'eb_') === 0 || strpos((string)($entry['docs'] ?? ''), 'Bank-Sync') === 0 ? 'Bank' : 'CSV'; ?></span><?php endif; ?>
                                     </div>
                                     <?php if (!empty($entry['docs']) && !$imp): ?><div class="bd-enote"><?php echo e($entry['docs']); ?></div><?php endif; ?>
                                 </div>

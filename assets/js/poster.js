@@ -76,7 +76,7 @@
     function close() { $('#psModal').hidden = true; document.body.style.overflow = ''; cur = null; }
     function draw() {
         const s = cur.slot, lv = s.level;
-        const tabs = [['images', 'Bilder (' + cur.images.length + ')']].concat(can(lv, 'edit') ? [['settings', 'Einstellungen']] : []).concat(lv === 'manage' ? [['acl', '👥 Rechte']] : [])
+        const tabs = [['images', 'Bilder (' + cur.images.length + ')']].concat(can(lv, 'edit') ? [['settings', 'Einstellungen']] : []).concat(lv === 'manage' ? [['acl', 'Rechte']] : [])
             .concat(can(lv, 'upload') ? [['ways', 'Upload-Wege']] : []).concat(can(lv, 'edit') ? [['stats', 'Statistik & Verlauf']] : []);
         if (!tabs.some(t => t[0] === tab)) tab = 'images';
         const ci = cur.images.find(i => i.id === s.current);
@@ -143,7 +143,7 @@
             + '<label>Zwischenspeichern (Sekunden)<input type="number" name="cache_s" min="0" max="86400" value="' + s.cache_s + '"><small>Wie lange Browser/Proxys das Bild behalten dürfen. 0 = immer frisch.</small></label>'
             + '<label class="wide">Notiz (z. B. welche Welt)<textarea name="note" rows="2" maxlength="500">' + esc(s.note) + '</textarea></label>'
             + '<label class="chk"><input type="checkbox" name="enabled" value="1"' + (s.enabled ? ' checked' : '') + '> Slot an (Poster-URL liefert ein Bild)</label>'
-            + '<div class="wide ps-ia"><button class="btn btn-gold">Speichern</button>' + (s.level === 'manage' ? '<button type="button" class="btn btn-danger" id="psDel">🗑 Slot löschen</button>' : '') + '</div></form>',
+            + '<div class="wide ps-ia"><button class="btn btn-gold">Speichern</button>' + (s.level === 'manage' ? '<button type="button" class="btn btn-danger" id="psDel">Slot löschen</button>' : '') + '</div></form>',
         acl: s => {
             const users = D.users || [];
             return '<p class="muted small">Zusätzlich zu den Rollenrechten: wer darf in <b>diesem</b> Slot was? Die Rolle begrenzt nach oben (ohne „Poster hochladen“ bleibt es beim Ansehen). Gäste sehen nur öffentliche Slots.</p>'
@@ -209,7 +209,7 @@
         // Bild-Rechte nachladen, wenn „Bearbeiten“ aufgeklappt wird
         $$('details.ps-ied', box).forEach(d => d.addEventListener('toggle', () => {
             const el = $('[data-iacl]', d); if (!d.open || !el) return;
-            api('image_acl', { img: el.dataset.iacl }).then(r => { el.innerHTML = r.acl.length ? r.acl.map(a => esc(a.name) + ': ' + (a.level === 'edit' ? 'bearbeiten' : '👁 sehen')).join(' · ') : 'keine (es gelten die Slot-Rechte)'; }).catch(x => { el.textContent = x.message; });
+            api('image_acl', { img: el.dataset.iacl }).then(r => { el.innerHTML = r.acl.length ? r.acl.map(a => esc(a.name) + ': ' + (a.level === 'edit' ? 'bearbeiten' : 'sehen')).join(' · ') : 'keine (es gelten die Slot-Rechte)'; }).catch(x => { el.textContent = x.message; });
         }));
     }
 
@@ -230,7 +230,7 @@
             if (a === 'del') { if (!confirm('Bild endgültig löschen?')) return; return api('image_delete', { img: id }).then(r => { toast(r.msg); return reload(); }).catch(x => toast(x.message, true)); }
         }
         const iadd = e.target.closest('[data-iacladd]');
-        if (iadd) { const f = iadd.closest('form'), img = +f.dataset.iform; return api('image_acl_set', { img, user: $('[data-iacluser]', f).value, level: $('[data-iacllvl]', f).value }).then(r => { $('[data-iacl]', f).innerHTML = r.acl.length ? r.acl.map(a => esc(a.name) + ': ' + (a.level === 'edit' ? 'bearbeiten' : '👁 sehen')).join(' · ') : 'keine'; toast('Gespeichert.'); }).catch(x => toast(x.message, true)); }
+        if (iadd) { const f = iadd.closest('form'), img = +f.dataset.iform; return api('image_acl_set', { img, user: $('[data-iacluser]', f).value, level: $('[data-iacllvl]', f).value }).then(r => { $('[data-iacl]', f).innerHTML = r.acl.length ? r.acl.map(a => esc(a.name) + ': ' + (a.level === 'edit' ? 'bearbeiten' : 'sehen')).join(' · ') : 'keine'; toast('Gespeichert.'); }).catch(x => toast(x.message, true)); }
         if (e.target.id === 'psNew') return newSlot();
         if (e.target.id === 'psDel') { if (!confirm('Slot „' + cur.slot.title + '“ mit allen Bildern löschen? Die Poster-URL funktioniert danach nicht mehr.')) return; return api('delete', { id: cur.slot.id }).then(r => { toast(r.msg); close(); load(); }).catch(x => toast(x.message, true)); }
         if (e.target.id === 'psAclAdd') return api('acl_set', { id: cur.slot.id, user: $('#psAclUser').value, level: $('#psAclLvl').value }).then(r => { cur.acl = r.acl; draw(); toast('Freigegeben.'); }).catch(x => toast(x.message, true));
@@ -284,7 +284,7 @@
         const o = cur.group_opts || { roles: [], clubs: [], on: false };
         if (!o.on) return '<h4>Mit Gruppen teilen</h4><p class="muted small">Gruppen-Freigaben sind in den Admin-Einstellungen ausgeschaltet.</p>';
         const G = { view: 'Ansehen', upload: 'Hochladen', edit: 'Bearbeiten' };
-        const rows = (cur.groups || []).map(g => '<tr><td>' + (g.kind === 'role' ? '🎭 Rolle' : '🏠 Club') + ' · ' + esc(g.name) + '</td><td><select data-gacl="' + g.kind + ':' + g.ref + '" aria-label="Stufe für ' + esc(g.name) + '">' + opts(G, g.level) + '<option value="none">✕ entfernen</option></select></td></tr>').join('');
+        const rows = (cur.groups || []).map(g => '<tr><td>' + (g.kind === 'role' ? 'Rolle' : 'Club') + ' · ' + esc(g.name) + '</td><td><select data-gacl="' + g.kind + ':' + g.ref + '" aria-label="Stufe für ' + esc(g.name) + '">' + opts(G, g.level) + '<option value="none">✕ entfernen</option></select></td></tr>').join('');
         const sel = '<select id="psGrpRef" aria-label="Gruppe">' + (o.roles.length ? '<optgroup label="Rollen der Webseite">' + o.roles.map(r => '<option value="role:' + r.id + '">' + esc(r.name) + '</option>').join('') + '</optgroup>' : '')
             + (o.clubs.length ? '<optgroup label="Nexus-Clubs">' + o.clubs.map(c => '<option value="club:' + c.id + '">' + esc(c.name) + '</option>').join('') + '</optgroup>' : '') + '</select>';
         return '<h4>Mit Gruppen teilen</h4><p class="muted small">Alle Mitglieder einer Rolle oder eines Nexus-Clubs (über das verbundene VRChat-Konto) bekommen die gewählte Stufe – höchstens „Bearbeiten“. '

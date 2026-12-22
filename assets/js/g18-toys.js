@@ -167,10 +167,10 @@
         list.forEach(function (d) {
             var card = el('div', { class: 'g18t-dev', role: 'group', 'aria-label': d.name });
             card.appendChild(el('h4', {}, d.name));
-            var bat = el('span', { class: 'g18-small' }, d.battery === null ? '' : '🔋 ' + d.battery + ' %');
+            var bat = el('span', { class: 'g18-small' }, d.battery === null ? '' : '' + d.battery + ' %');
             if (d.sensors.some(function (x) { return x.type === 'Battery'; })) {
                 var bb = el('button', { type: 'button', class: 'btn btn-sm' }, 'Akku');
-                bb.addEventListener('click', function () { c.battery(d.index).then(function (v) { bat.textContent = v === null ? '' : '🔋 ' + v + ' %'; }, function (e) { say(e.message); }); });
+                bb.addEventListener('click', function () { c.battery(d.index).then(function (v) { bat.textContent = v === null ? '' : '' + v + ' %'; }, function (e) { say(e.message); }); });
                 var row0 = el('div', { class: 'g18-row' }); row0.appendChild(bb); row0.appendChild(bat); card.appendChild(row0);
             }
             d.scalars.forEach(function (s) { card.appendChild(slider(s.type + ' ' + (s.index + 1) + (s.desc ? ' (' + s.desc + ')' : ''), function (v) { return drv.command({ src: 'toys', device: d.index, type: 'scalar', actuator: s.index, value: v }); })); });
