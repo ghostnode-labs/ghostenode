@@ -10,7 +10,7 @@
  * damit tauchen sie weder in Suche, Feed, öffentlichen Profilen (u.php, ActivityPub), siteapi/webapi/MCP noch in Bot-Ausgaben auf.
  * Fremde bekommen sie nur über gq_view() (Aktion queer_view der angemeldeten Community). Export (me_export) enthält sie, Kontolöschung
  * (gid_forget_user) löscht sie samt Protokoll.
- * Schema nur additiv und idempotent (wie clubs/adult): neue Tabellen + clubs.safe_space, club_events.pride, comm_reports.prio.
+ * Schema nur additiv und idempotent (wie clubs/adult): neue Tabellen + clubs.safe_space, club_events.pride, club_events.nolog, comm_reports.prio.
  *
  * NIE FÖDERIEREN (Prüfung 2026-12-19): gc_queer/gc_queer_log und alles aus gq_*() gehören NIE in ActivityPub (ap.php, inc/modules/activitypub.php,
  * die GhostCommunity-Föderation), GhostNode-Föderation (fed.php, federation.php), siteapi/webapi/MCP, Bot, Suche, Feeds oder öffentliche Profile –
@@ -37,7 +37,7 @@ function gq_schema(): void {
     static $done = false;
     if ($done) return;
     $done = true;
-    if (setting('gcq_schema', '0') === '1') return;
+    if (setting('gcq_schema', '0') === '2') return;
     $db = nc_db();
     if (function_exists('cl_schema')) cl_schema();   // clubs + club_events müssen vor dem ALTER existieren
     $db->exec("
@@ -47,10 +47,39 @@ function gq_schema(): void {
         CREATE TABLE IF NOT EXISTS gc_queer_log (id INTEGER PRIMARY KEY AUTOINCREMENT, vrc_id TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_gc_queer_log ON gc_queer_log(vrc_id);
     ");
-    foreach ([['clubs', 'safe_space'], ['club_events', 'pride'], ['comm_reports', 'prio']] as [$t, $c]) {
+    foreach ([['clubs', 'safe_space'], ['club_events', 'pride'], ['club_events', 'nolog'], ['comm_reports', 'prio']] as [$t, $c]) {
         try { if (!in_array($c, db_columns($db, $t), true)) $db->exec("ALTER TABLE $t ADD COLUMN $c INTEGER NOT NULL DEFAULT 0"); } catch (Throwable $e) { /* gibt es schon */ }
     }
-    set_setting('gcq_schema', '1');
+    set_setting('gcq_schema', '2');
+}
+
+// ---------------------------------------------------------------- Sensible Events nie in Logs anderer Personen (Art. 9 DSGVO)
+
+/**
+ * Hinweise auf sensible Themen in Event-Titel/-Text und Club-Name/-Text: zweites Netz neben den Merkmalen „Safe Space“ und „Pride“, weil Clubs sie
+ * vergessen können. Lieber ein Eintrag zu wenig. Erkennt nicht alles – entscheidend bleibt das Merkmal.
+ */
+const GQ_SENSITIVE = '~queer|lgbt|lsbt|pride|\bcsd\b|\bgay|schwul|lesb|sapphic|bisex|pansex|asexu|\btrans\b|trans[ *_-]?(gender|ident|sex|frau|mann|mädchen|masc|fem)|\benby\b|non[ -]?bin|nicht[ -]?bin|coming[ -]?out'
+    . '|selbsthilfe|self[ -]?help|therap|depress|sui[zc]id|psychisch|mental health|\bhiv\b|autis|\badh[sd]\b|addict|\bsucht(hilfe|beratung|kranke)|traumati|essstörung'
+    . '|gottesdienst|\bgebet|bibel|islam|muslim|moschee|christlich|jüdisch|jewish|gewerkschaft|[\x{1F3F3}\x{1F308}\x{26A7}]~iu';
+
+/** Darf dieses Event in ein Log? $e = Event mit club_name, club_descr, safe_space, adult, listed (GQ_LOG_COLS). Text nicht prüfbar → nein */
+function gq_loggable(array $e): bool {
+    return empty($e['nolog']) && empty($e['pride']) && empty($e['safe_space']) && empty($e['adult']) && !empty($e['listed'])
+        && preg_match(GQ_SENSITIVE, implode("\n", [$e['title'], $e['descr'], $e['club_name'], $e['club_descr']])) === 0;
+}
+/** Auswahl für gq_loggable(); $e und $c sind die Aliase in „FROM club_events e JOIN clubs c“ */
+const GQ_LOG_COLS = 'e.id, e.title, e.descr, e.ends, e.pride, e.nolog, c.name AS club_name, c.descr AS club_descr, c.safe_space, c.adult, c.listed';
+/**
+ * Merkt dauerhaft (club_events.nolog), welche Events eines Clubs nie in ein Log dürfen. clubs.php ruft das VOR und NACH jeder Änderung an Club oder
+ * Event auf – so bleibt ein Event gesperrt, auch wenn „Safe Space“, „Pride“, 18+ oder ein eindeutiger Titel später verschwindet.
+ * Nicht gelistet sperrt nur schon beendete Events (ein Club darf vor der Veröffentlichung planen).
+ */
+function gq_mark_events(int $clubId): void {
+    $db = gq_db();
+    $st = $db->prepare('SELECT ' . GQ_LOG_COLS . ' FROM club_events e JOIN clubs c ON c.id = e.club_id WHERE e.club_id = ? AND e.nolog = 0'); $st->execute([$clubId]);
+    $up = $db->prepare('UPDATE club_events SET nolog = 1 WHERE id = ?');
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) if (!gq_loggable(['listed' => (int)$e['ends'] >= time() ? 1 : $e['listed']] + $e)) $up->execute([(int)$e['id']]);
 }
 
 function gq_clean(string $s, int $n): string { return nc_cut(preg_replace('/[\x00-\x08\x0B-\x1F\x7F]+/u', '', $s) ?? '', $n); }

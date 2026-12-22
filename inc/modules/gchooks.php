@@ -28,7 +28,7 @@ const GC_ACTS = [
     'flog_' => ['gcfriendlog.php', 'gf_action'], 'net_' => ['gcnetwork.php', 'gnet_action'], 'voice_' => ['gcvoice.php', 'gv_action'],
 ];
 /** Eigene Anfrage-Bremse je Präfix statt der allgemeinen (240/min): [Zähler-Name, je Minute] */
-const GC_RATE = ['album_' => ['gcalb', 600], 'priv_' => ['gcpriv', 60], 'net_' => ['gcnet', 10]];
+const GC_RATE = ['album_' => ['gcalb', 600], 'priv_' => ['gcpriv', 60], 'flog_' => ['gcflog', 60], 'net_' => ['gcnet', 10]];
 /** Erlaubte Arten einer Binärantwort – nie etwas, das ein Browser als Seite ausführt; alles andere geht als application/octet-stream hinaus */
 const GC_BIN_MIME = ['application/octet-stream', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 /** Menü-ID => Skripte aus assets/js (in dieser Reihenfolge; noch fehlende werden übergangen) */
