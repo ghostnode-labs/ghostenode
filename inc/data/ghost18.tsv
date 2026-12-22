@@ -88,7 +88,6 @@ Ort	Place	Lieu	場所
 Stimmung	Mood	Ambiance	雰囲気
 Grenzen	Limits	Limites	境界
 VRChat-ID (usr_…)	VRChat ID (usr_…)	ID VRChat (usr_…)	VRChat ID（usr_…）
-Vielleicht	Maybe	Peut-être	たぶん
 Partner	Partner	Partenaire	パートナー
 Vertraut	Trusted	De confiance	信頼
 Bekannt	Known	Connu	知り合い
@@ -126,10 +125,7 @@ Ungültige VRChat-ID: 	Invalid VRChat ID: 	ID VRChat invalide : 	無効な VRCha
 ALLES STOPPEN	STOP EVERYTHING	TOUT ARRÊTER	すべて停止
 ALLES STOPPEN	STOP EVERYTHING	TOUT ARRÊTER	すべて停止
 Nicht verbunden	Not connected	Non connecté	未接続
-Verbinden	Connect	Connecter	接続
-Trennen	Disconnect	Déconnecter	切断
 Geräte suchen	Search devices	Chercher des appareils	デバイスを検索
-Suche beenden	Stop search	Arrêter la recherche	検索を終了
 Test-Modus (ohne Gerät)	Test mode (no device)	Mode test (sans appareil)	テストモード（デバイスなし）
 Höchststärke	Maximum strength	Intensité maximale	最大強度
 Spielzeug-Steuerung	Toy control	Contrôle des jouets	トイ操作
@@ -395,7 +391,6 @@ Notiz (freiwillig)	Note (optional)	Note (facultative)	メモ（任意）
 Bilder zeigen	Show images	Afficher les images	画像を表示
 Bilder verbergen	Hide images	Masquer les images	画像を隠す
 Hinweis & Regeln	Notice & rules	Remarques & règles	注意とルール
-Regeln 18+	18+ rules	Règles 18+	18+ ルール
 Blättern	Browse pages	Parcourir	ページ送り
 Zum Anfang	Back to start	Retour au début	先頭へ
 Ältere Beiträge	Older posts	Publications plus anciennes	以前の投稿

@@ -5,7 +5,7 @@
  *
  * Namen (Besitzerin 2026-12-18): Systemname G18_SYS („Ghost18“) überall außerhalb des Tors (Pfade, Rechte, Tabellen, Menüs, Suche, Startseite,
  * OG/Social, README). Anzeigename G18_DISPLAY nur in HTML, das NACH g18_gate() entsteht (g18_render_shell). Alle neutralen Seiten
- * (g18_render_neutral, g18_render_optin) nennen nur „Ghost18“ bzw. „🔞 ***“ – ein Test sucht den Anzeigenamen in allen Ausgaben ohne Tor.
+ * (g18_render_neutral, g18_render_optin) nennen nur „Ghost18“ bzw. „18+ ***“ – ein Test sucht den Anzeigenamen in allen Ausgaben ohne Tor.
  *
  * EIN Tor: g18_gate() – alles 18+ dieser Funktion geht da durch (Seite g18.php, später g18api.php, jede Aktion, jede Anfrage neu, fail closed).
  *   g18_gate_base()  Konto + Sitzung: angemeldet, keine Vorschau, aktiv, nicht abgelaufen/gebannt, kein Dienst-/Bot-Konto, keine Wartung,
@@ -760,10 +760,20 @@ function g18_optout_form(): string {
 /** Sperr-Signal für den Browser (Tor zu): assets/js/g18-tresor.js verwirft den gespeicherten Tresor-Schlüssel und sagt es den anderen Tabs */
 const G18_LOCK_SIGNAL = '<div hidden data-g18v-cfg="{&quot;v&quot;:1,&quot;lock&quot;:1}"></div>';
 
+/**
+ * Konto ohne das Recht: die Seite verrät nichts und antwortet wie jede andere verborgene Seite mit „nicht gefunden“ (beendet den Aufruf).
+ * Wer noch etwas zurücknehmen kann (eingeschaltet oder eigene Freigaben), bekommt weiter die neutrale Karte – Widerruf geht immer.
+ */
+function g18_hidden_exit(?array $me, string $why, string $exitBox): void {
+    if ($why !== 'recht' || !$me || $exitBox !== '' || g18_optin_on((int)$me['id'])) return;
+    render_notice_page(404, '', 'Nicht gefunden', 'Diese Seite gibt es hier nicht.');
+    exit;
+}
+
 /** neutrale Seite (kein Tor): nur Grund + Wege – nie Anzeigename, nie 18+-Inhalt, nie Anzahlen */
 function g18_render_neutral(string $why, bool $optedIn = false, string $extra = ''): string {
     $h = g18_html_head(G18_SYS, 'sicherheit', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
-        . '<h1 id="g18t">🔞 ***</h1><p>' . e(g18_reason_text($why)) . '</p><p class="g18-row">';
+        . '<h1 id="g18t">18+ ***</h1><p>' . e(g18_reason_text($why)) . '</p><p class="g18-row">';
     if ($why === 'login') $h .= '<a class="btn btn-gold" href="admin.php?next=g18.php">Anmelden</a>';
     elseif (in_array($why, ['zweifaktor', 'zweifaktor_anmeldung', 'sicherheit', 'passwort'], true)) $h .= '<a class="btn btn-gold" href="' . e(DR_2FA_SETUP) . '">Mein Konto</a>';
     elseif ($why === 'alter') $h .= '<a class="btn btn-gold" href="me.php#age">Mein Bereich</a>';
