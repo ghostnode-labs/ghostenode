@@ -199,6 +199,10 @@ function a11y_fix(string $buf): string {
         $dv = static fn(string $f) => (int)(@filemtime(APP_ROOT . '/' . $f) ?: 1);
         $head = substr($head, 0, $hp) . '<link rel="stylesheet" href="assets/css/tokens.css?v=' . $dv('assets/css/tokens.css') . '"><link rel="stylesheet" href="assets/css/components.css?v=' . $dv('assets/css/components.css') . '">' . substr($head, $hp);
     }
+    // Bedien-Zeichen (inc/core/uiicons.php): Größe, Zeichen vor Meldungen und die Hilfe für Skripte – vor allen Seiten-Skripten
+    if (strpos($head, 'assets/js/ui-icons.js') === false && ($hp = strripos($head, '</head>')) !== false) {
+        $head = substr($head, 0, $hp) . '<link rel="stylesheet" href="assets/css/ui.css"><script src="assets/js/ui-icons.js"></script>' . substr($head, $hp);
+    }
     // Optionales Thema „Warm“: Auswahl vor dem ersten Zeichnen anwenden (localStorage „gnSiteTheme“) + Styles. Standard bleibt der dunkle GhostNode-Look.
     if (strpos($head, 'theme-warm.css') === false && ($hp = strripos($head, '</head>')) !== false) {
         $tv = (int)(@filemtime(APP_ROOT . '/assets/css/theme-warm.css') ?: 1);
