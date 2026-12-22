@@ -158,7 +158,7 @@
         $('#cardTheme').innerHTML = Object.entries(THEMES).map(([k, [l, a, b]]) => `<button type="button" data-theme="${k}" class="${card.theme === k ? 'on' : ''}" style="--a:${a};--b:${b}">${l}</button>`).join('');
         $('#cardAbilities').hidden = card.tpl !== 'trading';
         $('#cardAbilities').innerHTML = '<div class="sub">Fähigkeiten</div>' + card.abilities.map((a, i) => `<div class="abil"><input data-ab="${i}:cost" value="${esc(a.cost)}" maxlength="8" class="ab-cost"><input data-ab="${i}:name" value="${esc(a.name)}" maxlength="30" placeholder="Name"><input data-ab="${i}:dmg" value="${esc(a.dmg)}" maxlength="6" class="ab-dmg" placeholder="Schaden"><textarea data-ab="${i}:text" rows="2" maxlength="120">${esc(a.text)}</textarea></div>`).join('')
-            + '<button type="button" class="fh-btn sm" id="abRand">🎲 Fähigkeiten würfeln</button>';
+            + '<button type="button" class="fh-btn sm" id="abRand">Fähigkeiten würfeln</button>';
         $('#cardStats').hidden = card.tpl === 'badge';
         $('#cardStats').innerHTML = '<div class="sub">Werte (0–10)</div>' + card.stats.map((st, i) => `<div class="stat-row"><input data-st="${i}:label" value="${esc(st.label)}" maxlength="20"><input type="range" min="0" max="10" data-st="${i}:value" value="${st.value}"><b>${st.value}</b></div>`).join('');
         $('#cardFields').hidden = card.tpl !== 'profile';
