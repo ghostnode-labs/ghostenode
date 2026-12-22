@@ -54,4 +54,16 @@ $r = $req('/g18.php', $jar, ['act' => 'g18f_switch', 'on' => '0', '_csrf' => $cs
 t($r['code'] === 303 && g18f_on(), 'HTTP: Mitglied kann den Schalter nicht bedienen');
 $r = $req('/g18.php', $jar, ['act' => 'g18f_images', 'on' => '0'], false);
 t($r['code'] === 403, 'HTTP: ohne Herkunft/CSRF abgelehnt');
+// Melden: nur mit CSRF-Token der Sitzung und von der eigenen Seite
+$K7 = $post($vC, 'Testbeitrag HTTP-Meldung', $now - 2);
+$rep = ['act' => 'g18f_report', 's' => 'beitraege', 'src' => 'comm', 'ref' => $K7, 'reason' => 'other', 'note' => ''];
+$count = function () use ($db, $K7): int { $st = $db->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = 'comm' AND ref = ?"); $st->execute([$K7]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n; };
+$r1 = $req('/g18.php', $jar, $rep); $r2 = $req('/g18.php', $jar, $rep + ['_csrf' => str_repeat('x', 43)]);
+t($r1['code'] === 403 && $r2['code'] === 403 && $count() === 0, 'HTTP: Melden ohne bzw. mit falschem Token abgelehnt, nichts gespeichert');
+$ch = curl_init('http://127.0.0.1:' . $port . '/g18.php');
+curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => ['Origin: https://fremd.test'], CURLOPT_COOKIEFILE => $jar, CURLOPT_POSTFIELDS => http_build_query($rep + ['_csrf' => $csrf])]);
+curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); unset($ch);
+t($code === 403 && $count() === 0, 'HTTP: Melden von fremder Herkunft trotz Token abgelehnt');
+$r = $req('/g18.php', $jar, $rep + ['_csrf' => $csrf]);
+t($r['code'] === 303 && $count() === 1, 'HTTP: Melden mit Token von der eigenen Seite angenommen');
 proc_terminate($proc); proc_close($proc);

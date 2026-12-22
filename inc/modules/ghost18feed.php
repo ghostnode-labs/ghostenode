@@ -130,14 +130,21 @@ function g18f_media_response(?array $me, string $id): array {
 
 // ---------------------------------------------------------------- Ansicht
 
+/** darf die Person gerade nicht neu freigeben? (Sperre nach entzogenen Freigaben, gwf_share_locked) – nicht prüfbar = gesperrt */
+function g18f_locked(int $uid): bool {
+    try { return function_exists('gwf_share_locked') && gwf_share_locked($uid); } catch (Throwable $e) { error_log('gwfeed: Freigabe-Sperre – ' . get_class($e)); return true; }
+}
+
 /** „Meine Freigaben“ (Karte). Zurücknehmen ist ein Klick; Erteilen ein Haken + ein Klick (nichts vorausgewählt). */
 function g18f_shares_html(array $me, array $st, array $open, string $cursor = '', string $cls = 'sz-m'): string {
     $uid = (int)$me['id'];
     $state = gwf_share_state($me);
     $h = '<section class="panel ' . $cls . ' g18f-shares" id="g18fs" aria-labelledby="g18fsh"><h3 id="g18fsh">Meine Freigaben</h3><p class="g18-small">' . g18_text_html('beitraege_optin_hint', $st) . '</p>';
     $rows = 0;
+    $locked = g18f_locked($uid);   // dann kein Erteilen mehr – Zurücknehmen bleibt
+    if ($locked) $h .= '<p class="g18-msg g18f-locked">Neu freigeben kannst du gerade nicht – nur die 18+-Moderation kann es wieder erlauben.</p>';
     // GhostStrip: nur mit offener Quelle bzw. bestehender Freigabe
-    if ($state['strip'] || in_array('strip', $open, true)) {
+    if ($state['strip'] || (!$locked && in_array('strip', $open, true))) {
         $rows++;
         $h .= '<div class="g18f-share" data-g18f-src="strip"><h4>GhostStrip</h4>';
         $h .= $state['strip']
@@ -147,7 +154,7 @@ function g18f_shares_html(array $me, array $st, array $open, string $cursor = ''
     }
     foreach (GWF_SHARE_SOURCES as $s) {
         $on = !empty($state[$s]);
-        if (!$on && !in_array($s, $open, true)) continue;
+        if (!$on && ($locked || !in_array($s, $open, true))) continue;
         $rows++;
         $h .= '<div class="g18f-share" data-g18f-src="' . e($s) . '"><h4>' . e(G18F_SRC_LABEL[$s]) . '</h4>';
         if ($on) $h .= '<p><span class="g18-chip ok">✔ <span>Freigabe an</span></span></p><p class="g18-small">' . e(gwf_share_text($s)) . '</p>'
@@ -156,7 +163,7 @@ function g18f_shares_html(array $me, array $st, array $open, string $cursor = ''
             '<label class="g18-check"><input type="checkbox" name="ok" value="1" required> <span>' . e(gwf_share_text($s)) . '</span></label><p class="g18-row">' . g18f_button('Freigeben') . '</p>', 'g18-form', 'g18fs');
         $h .= '</div>';
     }
-    if (!$rows) $h .= '<p class="g18-small">Du hast nichts freigegeben.</p>';
+    if (!$rows && !$locked) $h .= '<p class="g18-small">Du hast nichts freigegeben.</p>';
     // eigene „Hier nicht zeigen“ – zurückholen geht nur mit offenem Tor
     if (gwf_reason($me) === '') {
         $st2 = site_db()->prepare('SELECT src, ref, at FROM gwf_hidden WHERE author_uid = ? AND reason = ? ORDER BY at DESC, ref LIMIT 20'); $st2->execute([$uid, GWF_HIDE_SELF]);

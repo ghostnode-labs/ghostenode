@@ -260,6 +260,24 @@ g18f_post($as($B), 'g18f_revoke', ['src' => 'comm']);
 t($media404($A, $m1), 'nach Widerruf sofort weg');
 g18f_post($as($B), 'g18f_share', ['src' => 'comm', 'ok' => '1']);
 
+// ---------- Freigabe gesperrt (gwf_share_locked) ----------
+if (!function_exists('gwf_share_locked')) { function gwf_share_locked(int $uid): bool { return !empty($GLOBALS['__g18f_locked'][$uid]); } }
+$lock = function (int $uid, bool $on) use ($db) {
+    if (!in_array('gwf_strike', db_tables($db), true)) { $GLOBALS['__g18f_locked'][$uid] = $on; return; }
+    $db->prepare('DELETE FROM gwf_strike WHERE user_id = ?')->execute([$uid]);
+    if ($on) foreach ([1, 2] as $i) $db->prepare("INSERT INTO gwf_strike (src, ref, user_id, at) VALUES ('comm', ?, ?, ?)")->execute([(string)(900000 + $i), $uid, time()]);
+};
+g18f_post($as($C), 'g18f_revoke', ['src' => '']); strip_optin_set($as($C), true);
+$lock($C, true);
+$h = $page($C);
+t(str_contains($h, 'g18f-locked') && !str_contains($h, 'value="g18f_share"') && !str_contains($h, 'In GhostStrip freigeben') && !str_contains($h, 'data-g18f-src="comm"'), 'gesperrt: Hinweis statt Erteilen');
+t(str_contains($h, 'data-g18f-src="strip"') && str_contains($h, 'value="g18f_revoke"'), 'gesperrt: eine noch aktive Freigabe bleibt zurücknehmbar');
+g18f_post($as($C), 'g18f_revoke', ['src' => 'strip']);
+$h = $page($C);
+t(!strip_optin_on($C) && str_contains($h, 'g18f-locked') && !str_contains($h, 'data-g18f-src=') && !str_contains($h, 'Du hast nichts freigegeben.'), 'gesperrt ohne Freigabe: nur der Hinweis');
+$lock($C, false);
+t(!str_contains($page($C), 'g18f-locked') && str_contains($page($C), 'value="g18f_share"'), 'Sperre aufgehoben: wieder wie vorher');
+
 // ---------- Schalter aus / Ghost18 aus: Zurücknehmen geht immer ----------
 set_setting(GWF_ON_SETTING, '0');
 $h = $page($B);
