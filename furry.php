@@ -69,19 +69,19 @@ $categories = [
             "title" => "Awoostria (Österreich)",
             "url" => "https://awoostria.at",
             "desc" => "Die österreichische Hotel-Convention im Herzen von Wien.",
-            "icon" => "🇦🇹"
+            "icon" => "welt"
         ],
         [
             "title" => "Furizon (Italien)",
             "url" => "https://furizon.net",
             "desc" => "Italienische Resort-Convention mit Fokus auf Urlaub, Community und Strand/Berge.",
-            "icon" => "🇮🇹"
+            "icon" => "welt"
         ],
         [
             "title" => "CESFUR (Tschechien)",
             "url" => "https://cesfur.org",
             "desc" => "Die älteste und bekannteste tschechische Furry-Convention.",
-            "icon" => "🇨🇿"
+            "icon" => "welt"
         ],
         [
             "title" => "Furest / Fauntastic (Frankreich)",

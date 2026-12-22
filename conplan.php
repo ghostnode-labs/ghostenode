@@ -394,14 +394,14 @@ function con_donut(array $parts, float $total): string {
         <?php foreach ($data['cons'] as $x): $xd = con_days($x); ?>
             <a href="conplan.php?c=<?php echo e(urlencode($x['id'])); ?>" class="cn-pick<?php echo $x['id'] === $con['id'] ? ' on' : ''; ?> st-<?php echo e($x['status']); ?>">
                 <span class="cn-pick-ic"><?php echo gn_sym((string)$x['icon']); ?></span>
-                <span><b><?php echo e($x['name']); ?></b><small><?php echo e(CON_STATUS[$x['status']][0] . ' ' . ($x['start'] ? date('d.m.Y', strtotime($x['start'])) : CON_STATUS[$x['status']][1])); ?><?php echo $xd['phase'] === 'before' ? ' · in ' . $xd['until'] . ' T.' : ''; ?></small></span>
+                <span><b><?php echo e($x['name']); ?></b><small><?php echo gn_sym(CON_STATUS[$x['status']][0]) . ' ' . e(($x['start'] ? date('d.m.Y', strtotime($x['start'])) : CON_STATUS[$x['status']][1])); ?><?php echo $xd['phase'] === 'before' ? ' · in ' . $xd['until'] . ' T.' : ''; ?></small></span>
             </a>
         <?php endforeach; ?>
     </div>
 
     <header class="cn-head">
         <div>
-            <div class="hud-tag">Con-Rechner // <?php echo e(CON_STATUS[$con['status']][0] . ' ' . CON_STATUS[$con['status']][1]); ?></div>
+            <div class="hud-tag">Con-Rechner // <?php echo gn_sym(CON_STATUS[$con['status']][0]) . ' ' . e(CON_STATUS[$con['status']][1]); ?></div>
             <h1><span class="cn-icon"><?php echo gn_sym((string)$con['icon']); ?></span><?php echo e($con['name']); ?></h1>
             <div class="cn-sub">
                 <?php if ($when): ?><span><?= gn_ui('kalender') ?> <?php echo e($when); ?><?php echo $d['days'] ? ' · ' . $d['days'] . ' Tage / ' . $d['nights'] . ' Nächte' : ''; ?></span><?php endif; ?>
@@ -762,7 +762,7 @@ function con_donut(array $parts, float $total): string {
             <?php foreach ($wl as $w): ?>
                 <div class="cn-wish<?php echo !empty($w['bought']) ? ' bought' : ''; ?> p<?php echo (int)$w['prio']; ?>">
                     <span class="cn-prio" title="<?php echo e($prio[$w['prio']][1]); ?>"><?php echo $prio[$w['prio']][0]; ?></span>
-                    <div><b><?php echo e($w['title']); ?></b><small><?php echo e(CON_CATS[$w['cat']][0] . ' ' . ($w['shop'] ?: CON_CATS[$w['cat']][1])); ?><?php if ($w['link']): ?> · <a href="<?php echo e($w['link']); ?>" target="_blank" rel="noopener noreferrer">Link ↗</a><?php endif; ?></small>
+                    <div><b><?php echo e($w['title']); ?></b><small><?php echo gn_sym(CON_CATS[$w['cat']][0]) . ' ' . e($w['shop'] ?: CON_CATS[$w['cat']][1]); ?><?php if ($w['link']): ?> · <a href="<?php echo e($w['link']); ?>" target="_blank" rel="noopener noreferrer">Link ↗</a><?php endif; ?></small>
                         <?php if ($w['note'] !== ''): ?><small class="muted"><?php echo format_inline($w['note']); ?></small><?php endif; ?></div>
                     <b class="cn-amt"><?php echo (float)$w['price'] > 0 ? con_money((float)$w['price']) : '–'; ?></b>
                     <span class="acts always">

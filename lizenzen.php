@@ -73,7 +73,7 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
     <div id="lz-grid">
         <?php foreach (LZ_KINDS as $k => [$ico, $title, $intro]): $list = $groups[$k]; if (!$list && $k !== 'code') continue; ?>
         <div class="lz-group" data-kind="<?= e($k) ?>">
-        <h2><?= e($ico . ' ' . $title) ?></h2>
+        <h2><?= gn_sym((string)$ico) . ' ' . e($title) ?></h2>
         <p><?= e($intro) ?></p>
         <?php if (!$list): ?><p class="lz-empty">Noch keine Einträge – kommt mit GhostCommunity (Teile aus Mastodon und Pixelfed, AGPL-3.0).</p><?php endif; ?>
         <div class="lz-grid nx-masonry">

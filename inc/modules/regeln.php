@@ -1055,7 +1055,7 @@ function rz_sets_18(): array {
 }
 /** Anzeigename eines Satzes */
 function rz_set_name(string $d, string $b): string {
-    return RZ_DIENSTE[$d][0] . ' ' . RZ_DIENSTE[$d][1] . ($b === 'sfw' ? '' : ' · ' . RZ_BEREICHE[$b]);
+    return RZ_DIENSTE[$d][1] . ($b === 'sfw' ? '' : ' · ' . RZ_BEREICHE[$b]);
 }
 /** Sprach-Abdeckung eines Satzes: ['en' => ['ok', 'veraltet', 'fehlt', 'gesamt'], …] (18+: nur Regeln mit Text) */
 function rz_set_tr_stand(string $dienst, string $bereich): array {

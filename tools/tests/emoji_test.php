@@ -67,10 +67,18 @@ $pages = ['index.php', 'downloads.php', 'changelog.php', 'Roadmap.php', 'market.
     'admin.php', 'admin.php?tab=overview', 'admin.php?tab=users', 'admin.php?tab=roles', 'admin.php?tab=invites', 'admin.php?tab=sessions', 'admin.php?tab=security', 'admin.php?tab=pages', 'admin.php?tab=audit',
     'admin.php?tab=database', 'admin.php?tab=system', 'admin.php?tab=account', 'admin.php?tab=account&k=verknuepfungen', 'admin.php?tab=dienste', 'admin.php?tab=server', 'admin.php?tab=backup', 'admin.php?tab=legal', 'admin.php?tab=regeln', 'admin.php?tab=vip'];
 
+/**
+ * Ausnahmen (begründet): Inhalte, die Menschen wählen oder schreiben – nie Bedienung.
+ *  - .user-content / .emoji-wahl: Texte von Leuten, Emoji-Auswahl für selbst gewählte Zeichen
+ *  - <input name="icon">: Eingabefeld für ein selbst gewähltes Zeichen (Vorgabewert)
+ *  - data-…="{…}": Datensätze für Dialoge (nicht sichtbar)
+ *  - .dc-av / .dc-name: Beispiel-Mitgliederliste der Startseite (nachgestellte Profilnamen mit eigenen Zeichen)
+ */
 /** Ausgabe auf das Eigene reduzieren: Skripte, Stile, Kommentare und Inhalte von Menschen zählen hier nicht */
 function emoji_strip(string $html): string {
     $html = preg_replace('#<!--.*?-->|<(script|style)\b[^>]*>.*?</\1>#is', '', $html) ?? $html;
     $html = preg_replace('#\sdata-[a-z-]+="(?:\{|\[|&quot;)[^"]*"#', '', $html) ?? $html;
+    $html = preg_replace('#<input\b[^>]*\bname="icon"[^>]*>|<span class="dc-(?:av|name)"[^>]*>(?:<span[^>]*>[^<]*</span>|[^<])*</span>#i', '', $html) ?? $html;
     return preg_replace('#<(\w+)\b[^>]*(?:class="[^"]*\b(?:user-content|emoji-wahl)\b[^"]*"|data-user-content)[^>]*>.*?</\1>#is', '', $html) ?? $html;
 }
 $found = []; $seen = 0; $broken = [];
