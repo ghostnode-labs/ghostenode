@@ -1,0 +1,29 @@
+/* GhostCommunity – Gemeinsames Netzwerk (inc/views/gc/network.php). Text >= 12px, Ziele >= 28px (44px bei Touch). */
+/* Zweispaltig: die Liste (S) nimmt die ganze Breite, sonst bliebe rechts eine Lücke. masonry.js setzt grid-column direkt, daher !important. */
+.gc-grid.nxm-c2 > .gn-side { grid-column: 1 / -1 !important; }
+.gn-graph { width: 100%; height: clamp(280px, 56vh, 560px); border: 1px solid var(--border-color); overflow: hidden; }
+.gn-graph:empty { display: none; }
+.gn-graph svg { display: block; width: 100%; height: 100%; }
+.gn-graph line { stroke: var(--text-muted); stroke-width: 1; opacity: .45; }
+.gn-graph circle { fill: var(--panel-bg); stroke: var(--accent-cyan); stroke-width: 2; }
+.gn-graph text { fill: var(--text-main); font-size: 12px; text-anchor: middle; }
+.gn-graph g.gn-node text.gn-extra { display: none; }
+.gn-graph svg.gn-pick line { opacity: .08; }
+.gn-graph svg.gn-pick g.gn-node { opacity: .25; }
+.gn-graph svg.gn-pick line.gn-hit { opacity: 1; stroke: var(--accent-gold); stroke-width: 2; }
+.gn-graph svg.gn-pick g.gn-hit { opacity: 1; }
+.gn-graph svg.gn-pick g.gn-hit text { display: inline; }
+.gn-graph g.gn-self circle { stroke: var(--accent-gold); stroke-width: 4; }
+.gn-scroll { max-height: clamp(280px, 56vh, 560px); overflow-y: auto; padding: 2px; }
+.gn-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gn-items > li { padding: 6px 10px; border: 1px solid var(--border-color); overflow-wrap: anywhere; }
+.gn-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; justify-content: space-between; }
+.gn-who { display: inline-flex; align-items: center; min-height: 28px; color: var(--accent-cyan); font-weight: 600; }
+.gn-show { min-height: 28px; font-size: .8rem; padding: 2px 8px; }
+.gn-show[aria-pressed="true"] { border-color: var(--accent-gold); text-decoration: underline; }
+.gn-items summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; font-size: .85rem; }
+.gn-items .muted { margin: 0; }
+.gn-clubs { margin-top: 12px; }
+.gn-clubs p { margin: 2px 0 0; font-size: .85rem; }
+.gn-who:focus-visible, .gn-show:focus-visible, .gn-items summary:focus-visible, .gn-scroll:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+@media (pointer: coarse) { .gn-who, .gn-show, .gn-items summary { min-height: 44px; } }

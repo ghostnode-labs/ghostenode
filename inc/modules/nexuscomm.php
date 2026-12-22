@@ -128,6 +128,7 @@ function nc_gid_merges_schema(): void { vrc_gid_merges_schema(); }
  * Nie über ein weiteres GhostID-Konto hinaus (keine Ketten: Unbeteiligte werden nie mitgesperrt); innerhalb eines Kontos ist die Menge für jede
  * Kennung gleich, also sieht beim Aufheben über eine Kennung jede andere dasselbe. Alle Quellen stammen aus verifizierten VRChat-Anmeldungen.
  * Lesefehler → NcError (fail closed: lieber ablehnen als eine Sperre übersehen).
+ * Dieselbe Regel gibt es gebündelt für Listen im Modul „Gemeinsames Netzwerk“ der GhostCommunity – Änderungen hier dort nachziehen (dessen Test vergleicht beide).
  * $GLOBALS['__nc_person_cache'] (nur als Array gesetzt, z. B. in rm_members) merkt sich Ergebnisse für lange Listen innerhalb eines Aufrufs.
  */
 function nc_person_ids(string $id): array {
@@ -819,8 +820,9 @@ function nc_follow(array $who, string $target, bool $on): array {
         if (!nx_account($target)) throw new NcError('Diese Person hat (noch) kein Nexus-Konto.');
         $n = nc_db()->prepare('SELECT COUNT(*) FROM comm_follows WHERE vrc_id = ?'); $n->execute([$who['vrc_id']]);
         if ((int)$n->fetchColumn() >= 1000) throw new NcError('Du folgst schon 1000 Leuten.');
-        nc_db()->prepare('INSERT OR IGNORE INTO comm_follows (vrc_id, target, created) VALUES (?, ?, ?)')->execute([$who['vrc_id'], $target, time()]);
-    } else nc_db()->prepare('DELETE FROM comm_follows WHERE vrc_id = ? AND target = ?')->execute([$who['vrc_id'], $target]);
+        $st = nc_db()->prepare('INSERT OR IGNORE INTO comm_follows (vrc_id, target, created) VALUES (?, ?, ?)'); $st->execute([$who['vrc_id'], $target, time()]);
+    } else { $st = nc_db()->prepare('DELETE FROM comm_follows WHERE vrc_id = ? AND target = ?'); $st->execute([$who['vrc_id'], $target]); }
+    require_once __DIR__ . '/gchooks.php'; gch_fire('follow', (string)$who['vrc_id'], $target, $on, $st->rowCount() > 0);
     return ['following' => $on, 'msg' => $on ? '⭐ Du folgst jetzt.' : 'Nicht mehr gefolgt.'];
 }
 function nc_follows(array $who): array {

@@ -193,7 +193,11 @@ function gid_need_sfw_post(int $id): void {
 }
 
 /** Öffentliche Einstiege: alle Kennungen in der Antwort erscheinen als öffentliche GhostID-Kennung (nx_out_public); Eingaben nehmen beide Formen */
-function gid_action(?array $user, string $act, array $in): array { return nx_out_public(gid_action_raw($user, $act, $in)); }
+function gid_action(?array $user, string $act, array $in): array {
+    require_once __DIR__ . '/gchooks.php';
+    $r = gid_action_raw($user, $act, $in);
+    return isset($r['__bin']) && gch_prefix($act) !== '' ? $r : nx_out_public($r);   // Binärantwort der Pakete unverändert durchreichen
+}
 function gid_action_raw(?array $user, string $act, array $in): array {
     if (in_array($act, GID_VRC_ACTS, true)) throw new GidError('Das gehört zu VRChat und gibt es in GhostCommunity nicht – dafür ist VRC Nexus da.');
     $who = gid_who($user);
@@ -204,6 +208,8 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         require_once __DIR__ . '/community_rooms.php';
         return nw_room_action($who, $act, $in);
     }
+    require_once __DIR__ . '/gchooks.php';
+    if (gch_prefix($act) !== '') return gch_route($who, $act, $in, (array)$user);   // enc_, album_, priv_, flog_, net_, voice_ (inc/modules/gchooks.php)
     if (strpos($act, 'fursona') === 0 || strpos($act, 'furry_') === 0) {   // GhostCommunity Furry (inc/modules/furry.php): Fursona, Suche, Cons, Furry-Clubs – nie 18+
         require_once __DIR__ . '/furry.php';
         return fy_action($who, $act, $in, (array)$user);
@@ -311,7 +317,12 @@ const GID_MERGE_COLS = [
     'club_tasks' => ['assignee', 'done_by', 'created_by'], 'club_goals' => ['created_by'], 'club_events' => ['created_by'], 'clubs' => ['owner'],
     'comm_role_members' => ['vrc_id'], 'comm_srv_sanctions' => ['vrc_id'], 'comm_room_seen' => ['vrc_id'], 'comm_pins' => ['by_id'],
     'comm_audit' => ['actor', 'target'], 'comm_overwrites' => ['target'], 'sb_reviews' => ['vrc_id'], 'sb_tags' => ['vrc_id'],
+    'album_albums' => ['owner'], 'album_members' => ['vrc_id'], 'album_photos' => ['author'], 'album_reports' => ['reporter', 'author', 'resolver'],
+    // kommen mit den Ausbaustufen (fehlende Tabellen werden übergangen); comm_room_enc behält bewusst die alte Kennung (Schlüssel hängen daran)
+    'gc_friendlog' => ['vrc_id', 'other'], 'club_voice_rooms' => ['created_by'],
 ];
+/** Daten mit eigener kurzer Frist bzw. sofortigem Löschen bei Widerruf: nie in die dauerhafte Sicherung gid_merges */
+const GID_MERGE_NOSNAP = ['gc_friendlog'];
 const GID_CLUB_RANK = ['member' => 1, 'mod' => 2, 'owner' => 3];   // wie CL3_RANK (clubs3.php)
 
 function gid_merge_schema(): void { nc_gid_merges_schema(); }
@@ -426,10 +437,11 @@ function gid_merge(int $uid, string $vid): int {
     $gn = gid_cid($uid); $vid = strtolower($vid);
     if ($uid <= 0 || !nx_uid_ok($vid) || !nx_account($gn)) return 0;
     gid_merge_schema();
+    try { require_once __DIR__ . '/gcprivacy.php'; gp_schema(); } catch (Throwable $e) { error_log('gid_merge (privacy schema): ' . get_class($e)); }
     try { require_once __DIR__ . '/gcqueer.php'; gq_schema(); } catch (Throwable $e) { error_log('gid_merge (queer schema): ' . get_class($e)); }   // DDL VOR der Transaktion (MySQL: CREATE/ALTER beendet sie sonst still)
     $db = nx_db();
     $tables = array_flip(db_tables($db));
-    $snap = [];
+    $snap = []; $ended = [];
     $own = $db->inTransaction() ? false : $db->beginTransaction();
     try {
         $gacc = nx_account($gn);
@@ -456,6 +468,9 @@ function gid_merge(int $uid, string $vid): int {
             $moved++;
         }
         try { require_once __DIR__ . '/gcqueer.php'; gq_merge($gn, $vid); } catch (Throwable $e) { error_log('gid_merge (queer): ' . $e->getMessage()); }   // 🏳️‍🌈 freiwillige Angaben folgen der Person (Ziel hat schon welche → Ziel gewinnt)
+        // Einwilligungen (gcprivacy.php): galten für die Kennung gn_… und enden hier – unter der VRChat-ID wird neu gefragt (nie Zustimmung übernehmen, auch
+        // nicht, wenn dort noch nie gefragt wurde). Scheitert das, wirken sie trotzdem nicht mehr (gp_bound).
+        try { require_once __DIR__ . '/gcprivacy.php'; $ended = gp_settle($uid, $vid); } catch (Throwable $e) { error_log('gid_merge (privacy): ' . $e->getMessage()); }
         if (isset($tables['comm_sanctions']) && ($g = $rows('comm_sanctions', 'vrc_id'))) {
             $snap['comm_sanctions'] = $g; $g = $g[0]; $v = $db->prepare('SELECT * FROM comm_sanctions WHERE vrc_id = ?'); $v->execute([$vid]); $v = $v->fetch(PDO::FETCH_ASSOC) ?: [];   // nur die Zeile der VRChat-ID (nc_sanction fasst schon alle Kennungen zusammen → Notiz doppelt)
             $note = trim(trim((string)($v['note'] ?? '')) . ' ' . trim((string)$g['note']));
@@ -537,7 +552,7 @@ function gid_merge(int $uid, string $vid): int {
             $s = $db->prepare("SELECT * FROM $t WHERE $where"); $s->execute(array_fill(0, count($cols), $gn));
             $list = $s->fetchAll(PDO::FETCH_ASSOC);
             if (!$list) continue;
-            $snap[$t] = $list;
+            if (!in_array($t, GID_MERGE_NOSNAP, true)) $snap[$t] = $list;
             if (in_array('id', $have, true) || $t === 'comm_media') {   // eigener Schlüssel (id) – Umschreiben kann nicht kollidieren
                 foreach ($cols as $c) $db->prepare("UPDATE $t SET $c = ? WHERE $c = ?")->execute([$vid, $gn]);
                 $moved += count($list);
@@ -562,6 +577,7 @@ function gid_merge(int $uid, string $vid): int {
         error_log('gid_merge: ' . $e->getMessage());
         throw new GidError('Zusammenführen fehlgeschlagen – nichts wurde geändert. Bitte später erneut versuchen.');
     }
+    if ($ended) gp_fire_ended(array_map(fn($x) => [$x[0] === $gn ? $vid : $x[0], $x[1], $x[2]], $ended));   // die Daten von gn_… liegen jetzt unter der VRChat-ID
     nw_log($vid, 'GhostCommunity zusammengeführt', $vid, $gn . ' · ' . $moved . ' Einträge');
     if (function_exists('audit')) audit('GhostCommunity: Daten zusammengeführt', $gn . ' → ' . $vid . ' · ' . $moved . ' Einträge', 'info');
     return $moved;

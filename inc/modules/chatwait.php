@@ -161,6 +161,7 @@ function cw_answer(PDO $db, array $acc, string $from, string $answer, string $no
     if ($answer === 'decline') return ['ok' => true, 'msg' => 'Abgelehnt.'];
     $db->prepare('DELETE FROM chat_blocks WHERE owner = ? AND blocked = ?')->execute([$me, $from]);
     $db->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, ?, ?)')->execute([$me, $from, $answer === 'report' ? 1 : 0, time()]);
+    require_once __DIR__ . '/gchooks.php'; gch_fire('block', $me, $from, true);
     if ($answer === 'report') {
         // Meldung ans Team: nur wer wen gemeldet hat + kurze Notiz der meldenden Person – der Server hat keinen Nachrichteninhalt
         nw_log($me, 'Chat-Anfrage gemeldet', $from, mb_substr(trim(preg_replace('/\s+/u', ' ', $note)), 0, 300));
@@ -182,6 +183,7 @@ function cw_block(PDO $db, array $acc, string $uid, bool $on): array {
         $db->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute([$me, $uid, time()]);
         $db->prepare("UPDATE chat_wait SET state = 'no', acc_gn = 0 WHERE from_uid = ? AND to_uid = ?")->execute([$uid, $me]);
     }
+    require_once __DIR__ . '/gchooks.php'; gch_fire('block', $me, $uid, $on);   // App und GhostCommunity laufen beide hier durch (Anfrage blockieren: cw_answer oben)
     return cw_blocks($db, $acc);
 }
 /** Absender: Eintrag zurückziehen (abgebrochen) oder erledigt (zugestellt). Grabsteine (abgelehnt/blockiert) bleiben bis zum Ablauf. */

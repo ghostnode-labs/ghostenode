@@ -219,9 +219,12 @@ t(throws(fn() => admin_nexus_vrc_unlink($uAdm, ['vrc_id' => $V['dup'], 'user_id'
 t(throws(fn() => admin_nexus_vrc_unlink($uOwner + ['preview' => ['role' => 'x']], ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/Besitzerin oder RootAdmin/'), '„Ansicht als Rolle“: abgelehnt');
 t(throws(fn() => admin_nexus_vrc_unlink($uOwner, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/ohne zweiten Faktor|Zwei-Faktor/') && count(vrc_users_for($V['dup'])) === 2, 'Besitzerin ohne 2FA-Anmeldung: abgelehnt');
 t(throws(fn() => admin_nexus_vrc_unlink($uOwner, ['vrc_id' => $V['ann'], 'user_id' => $U['ann']]), '/nicht mehr\) doppelt/') && vrc_account($U['ann']) !== null, 'nicht doppelte ID: nichts gelöst');
+require_once $root . '/inc/modules/gcprivacy.php';
+gp_put($U['dup2'], $V['dup'], 'log_on', '1');   // GhostCommunity-Einwilligung aus der Zeit vor der Doppel-Verbindung
 test_2fa_session((int)(int)$uSup['id']);
 $msg = admin_nexus_vrc_unlink($uSup, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]);
 t(str_contains($msg, 'gelöst') && vrc_users_for($V['dup']) === [$U['dup1']] && vrc_account($U['dup1']) !== null && vrc_duplicates() === [], 'RootAdmin mit 2FA-Anmeldung: Verbindung gelöst, die andere bleibt');
+t(!array_filter(gp_account_rows($U['dup2']), fn($r) => $r['k'] === 'log_on'), 'Verbindung gelöst → Einwilligung des gelösten Kontos sofort beendet (gp_settle)');
 t((int)$one($db, "SELECT COUNT(*) FROM audit_log WHERE action = 'Nexus: doppelte VRChat-Verbindung gelöst' AND level = 'security'") === 1 && (int)$one($db, "SELECT COUNT(*) FROM audit_log WHERE action = 'Nexus: VRChat-Verbindung lösen abgelehnt'") >= 2, 'Audit: gelöst + abgelehnte Versuche');
 t(admin_nexus_dup_panel($uOwner) === '', 'keine Doppelten mehr → keine Liste');
 t(throws(fn() => admin_nexus_vrc_unlink($uSup, ['vrc_id' => $V['dup'], 'user_id' => $U['dup1']]), '/nicht mehr\) doppelt/') && vrc_account($U['dup1']) !== null, 'letzte Verbindung lässt sich hier nicht lösen');
