@@ -21,6 +21,7 @@
  * Eigene Umsetzung für GhostNode. Tabellen im Modul „vrchat“ (Migration 23).
  */
 require_once __DIR__ . '/nexuscomm.php';
+require_once __DIR__ . '/encreport.php';
 
 // ---------- Rechte-Bits ----------
 const RM_P = ['view' => 1, 'send' => 2, 'links' => 4, 'mention_all' => 8, 'manage_messages' => 16, 'pin' => 32, 'timeout' => 64, 'kick' => 128, 'ban' => 256,
@@ -492,7 +493,7 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
                 $pend = $db->prepare("SELECT * FROM comm_posts WHERE room_id = ? AND status IN ('pending', 'hidden') ORDER BY id DESC LIMIT 100"); $pend->execute([$pid]); $held = nc_decorate($pend->fetchAll(PDO::FETCH_ASSOC), $who);
                 require_once __DIR__ . '/gcqueer.php'; gq_schema();
                 $rq = $db->prepare("SELECT r.id, r.post_id, r.reason, r.created, r.prio, p.author, p.text FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE p.room_id = ? AND r.status = 'open' ORDER BY r.prio DESC, r.id LIMIT 100"); $rq->execute([$pid]); $rep = $rq->fetchAll(PDO::FETCH_ASSOC);
-            } else { $rq = $db->prepare("SELECT id, enc_id, author, reason, plaintext, verdict, created FROM comm_room_enc_reports WHERE room_id = ? AND status = 'open' ORDER BY id LIMIT 100"); $rq->execute([$r['id']]); $rep = $rq->fetchAll(PDO::FETCH_ASSOC); }
+            } else $rep = rm_enc_reports_open($r['id']);
             $san = $db->prepare('SELECT s.vrc_id, s.mute_until, s.banned, s.note, a.display_name AS name FROM comm_srv_sanctions s LEFT JOIN nexus_accounts a ON a.vrc_id = s.vrc_id WHERE s.server_id = ? AND (s.banned = 1 OR s.mute_until > ?)'); $san->execute([$sid, time()]);
             return ['held' => $held, 'reports' => $rep, 'sanctions' => $san->fetchAll(PDO::FETCH_ASSOC), 'encrypted' => (bool)$r['enc']];
         case 'delete':
@@ -845,7 +846,10 @@ function rm_enc_delete(array $who, int $roomId, int $id): array {
 }
 /** Text, den der Absender signiert (Ed25519 mit dem Identitätsschlüssel seines Chat-Geräts) – Grundlage nachprüfbarer Meldungen */
 function rm_report_payload(int $roomId, string $mid, int $ts, string $text): string { return RM_REPORT_CTX . "\n" . $roomId . "\n" . $mid . "\n" . $ts . "\n" . hash('sha256', $text); }
-/** Nachprüfbare Meldung: Mitglied schickt den entschlüsselten Text + Signatur des Absenders; die Webseite prüft sie gegen den öffentlichen Geräte-Schlüssel */
+/**
+ * Nachprüfbare Meldung: Mitglied schickt den entschlüsselten Text + Signatur des Absenders; die Webseite prüft sie gegen den öffentlichen
+ * Geräte-Schlüssel. Lässt sie sich nicht prüfen und schickt die App `unverified: 1`, wird sie als „nicht bestätigt“ gespeichert (encreport.php).
+ */
 function rm_enc_report(array $who, int $roomId, array $in): array {
     $r = rm_enc_room($roomId);
     rm_need($who, $r, 'read');
@@ -856,18 +860,50 @@ function rm_enc_report(array $who, int $roomId, array $in): array {
     $text = mb_substr((string)($in['text'] ?? ''), 0, 4000); $ts = (int)($in['ts'] ?? 0); $sig = (string)($in['rsig'] ?? '');
     $reason = nc_cut((string)($in['reason'] ?? ''), 300);
     if ($reason === '') throw new NcError('Bitte kurz den Grund angeben.');
-    if (abs($ts - $e['created'] * 1000) > 86400000) throw new NcError('Zeitstempel passt nicht zur Nachricht.');
+    $allow = !empty($in['unverified']);
+    $intime = abs($ts - $e['created'] * 1000) <= 86400000;
+    if (!$intime && !$allow) throw new NcError('Zeitstempel passt nicht zur Nachricht.');
     $d = rm_db()->prepare('SELECT ik_sig FROM chat_devices WHERE device_id = ? AND vrc_id = ?'); $d->execute([$e['device'], $e['author']]);
     $pub = base64_decode((string)$d->fetchColumn(), true); $d->closeCursor(); $raw = base64_decode($sig, true);
-    $ok = $pub !== false && strlen($pub) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES && $raw !== false && strlen($raw) === SODIUM_CRYPTO_SIGN_BYTES
+    $ok = $intime && $pub !== false && strlen($pub) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES && $raw !== false && strlen($raw) === SODIUM_CRYPTO_SIGN_BYTES
         && sodium_crypto_sign_verify_detached($raw, rm_report_payload($r['id'], $e['mid'], $ts, $text), $pub);
-    if (!$ok) throw new NcError('Signatur ungültig – die Meldung lässt sich nicht nachprüfen.');
-    $ex = rm_db()->prepare("SELECT COUNT(*) FROM comm_room_enc_reports WHERE enc_id = ? AND reporter = ? AND status = 'open'"); $ex->execute([$e['id'], $vrc]);
-    if ((int)$ex->fetchColumn()) return ['ok' => true, 'verified' => true, 'msg' => 'Schon gemeldet.'];
-    $v = rm_automod($who, $r, $text, false);
-    rm_db()->prepare("INSERT INTO comm_room_enc_reports (room_id, enc_id, reporter, author, reason, plaintext, verdict, created, status, resolver) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', '')")
-        ->execute([$r['id'], $e['id'], $vrc, $e['author'], $reason, $text, ($v['action'] ?? 'none') . (!empty($v['reasons']) ? ':' . implode(',', $v['reasons']) : ''), time()]);
-    return ['ok' => true, 'verified' => true, 'msg' => 'Gemeldet – die Signatur des Absenders ist bestätigt. Das Team sieht es sich an.'];
+    if (!$ok && !$allow) throw new NcError('Signatur ungültig – die Meldung lässt sich nicht nachprüfen.');
+    // nicht Prüfbares nur zu Nachrichten, die die meldende Person lesen konnte (ab Beitritt)
+    if (!$ok && $e['created'] < rm_base($who, $r['server'])['joined']) throw new NcError('Nachricht nicht gefunden.');
+    $ids = er_ids($vrc);
+    $lk = er_lock($vrc);
+    try {
+        $ex = er_db()->prepare('SELECT id, unverified, status FROM comm_room_enc_reports WHERE enc_id = ? AND reporter IN (' . er_in($ids) . ')'); $ex->execute(array_merge([$e['id']], $ids));
+        $upgrade = 0;
+        foreach ($ex->fetchAll(PDO::FETCH_ASSOC) as $x) {
+            $open = $x['status'] === 'open'; $un = (int)$x['unverified'] === 1;
+            if (!$ok) return ['ok' => true, 'verified' => !$un, 'unverified' => $un, 'msg' => 'Schon gemeldet.'];   // nicht bestätigt: je Person und Nachricht einmal
+            if ($open && !$un) return ['ok' => true, 'verified' => true, 'unverified' => false, 'msg' => 'Schon gemeldet.'];
+            if ($un) $upgrade = (int)$x['id'];
+        }
+        if (!$ok && er_day_full($ids)) throw new NcError(er_day_msg());
+        // Auto-Moderation nur für bestätigten Text – aus nicht bestätigtem folgt nichts automatisch
+        $verdict = '';
+        if ($ok) { $v = rm_automod($who, $r, $text, false); $verdict = ($v['action'] ?? 'none') . (!empty($v['reasons']) ? ':' . implode(',', $v['reasons']) : ''); }
+        if ($upgrade) er_db()->prepare("UPDATE comm_room_enc_reports SET reason = ?, plaintext = ?, verdict = ?, created = ?, status = 'open', resolver = '', unverified = 0 WHERE id = ?")->execute([$reason, $text, $verdict, time(), $upgrade]);
+        else er_db()->prepare("INSERT INTO comm_room_enc_reports (room_id, enc_id, reporter, author, reason, plaintext, verdict, created, status, resolver, unverified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)")
+            ->execute([$r['id'], $e['id'], $vrc, $e['author'], $reason, $text, $verdict, time(), $ok ? 0 : 1]);
+    } finally { er_unlock($lk); }
+    return $ok ? ['ok' => true, 'verified' => true, 'unverified' => false, 'msg' => 'Gemeldet – die Signatur des Absenders ist bestätigt. Das Team sieht es sich an.']
+        : ['ok' => true, 'verified' => false, 'unverified' => true, 'msg' => ER_MSG_UNVERIFIED];
+}
+/**
+ * offene Meldungen eines 🔒-Kanals für das Raum-Team: bestätigte zuerst. Bei nicht bestätigten steht der Hinweis auch im Text selbst,
+ * damit ihn jede App-Fassung zeigt.
+ */
+function rm_enc_reports_open(int $roomId): array {
+    $st = er_db()->prepare("SELECT id, enc_id, author, reason, plaintext, verdict, created, unverified FROM comm_room_enc_reports WHERE room_id = ? AND status = 'open' ORDER BY unverified, id LIMIT 100"); $st->execute([$roomId]);
+    return array_map(function ($x) {
+        $un = (int)$x['unverified'] === 1;
+        $x['unverified'] = $un; $x['verified'] = !$un; $x['notice'] = $un ? ER_NOTICE : '';
+        if ($un) $x['plaintext'] = ER_NOTICE . "\n\n" . $x['plaintext'];
+        return $x;
+    }, $st->fetchAll(PDO::FETCH_ASSOC));
 }
 
 // ---------- Community-Raum gelöscht ----------
