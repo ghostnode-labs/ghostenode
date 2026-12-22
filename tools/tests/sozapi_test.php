@@ -573,7 +573,7 @@ file_put_contents($script, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' require ' . var_export(__DIR__ . '/../../inc/core/pages.php', true) . '; require ' . var_export(__DIR__ . '/../../inc/modules/sozapi.php', true) . '; sozapi_schema(); echo "ok:" . setting("sozapi_schema", "0");');
 $procs = []; for ($i = 0; $i < 4; $i++) { $pp = null; $pr = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $procs[] = [$pr, $pp]; }
 $outs = []; foreach ($procs as [$pr, $pp]) { $outs[] = stream_get_contents($pp[1]) . stream_get_contents($pp[2]); proc_close($pr); }
-t($outs === array_fill(0, 4, 'ok:4'), 'Schema: vier gleichzeitige Aufrufe ergänzen die Spalten ohne Fehler (' . implode(' | ', array_unique($outs)) . ')');
+t($outs === array_fill(0, 4, 'ok:5'), 'Schema: vier gleichzeitige Aufrufe ergänzen die Spalten ohne Fehler (' . implode(' | ', array_unique($outs)) . ')');
 t($row(6000) === ['cnt' => 3, 'urgent' => 0, 'urgent_ts' => 0] && (int)$one('SELECT done FROM sozapi_adult_reports WHERE rid = 6000') === 0, '… alte Zeile bleibt, nicht dringend, offen');
 // nur die Bausteine von sozapi.php geladen (ohne Zentrale/Testumgebung): Hinweis kommt trotzdem an
 $db->exec('DELETE FROM gwf_notify'); $db->exec('DELETE FROM inbox_mail');
@@ -612,7 +612,30 @@ $step(); $ra(['rid' => 7002, 'cnt' => 1, 'urg' => 1, 'done' => 0]);
 t($m0 === 2 && count($mails($AM)) === 3, 'schon erledigt eingetroffen: kein Hinweis; später offen + dringend: Hinweis');
 $ra(['rid' => 7003, 'cnt' => 1]); $ra(['rid' => 7004, 'cnt' => 1, 'done' => 1]);
 t(array_map(fn($r) => (int)$r['rid'], sozapi_adult_reports_list(user_load($AM))) === [7002, 7001, 7003, 7004], 'Liste: offene dringende, offene, dann erledigte');
-unset($GLOBALS['__g18_now']);
+// verspätet ausgeführte Aufrufe: der jüngste signierte Stand gilt, in beide Richtungen
+$step(); $m0 = count($mails($AM)); $l0 = $logs();
+$ra(['rid' => 7010, 'cnt' => 1, 'urg' => 1, 'done' => 0]); $ra(['rid' => 7010, 'cnt' => 1, 'urg' => 1, 'done' => 1], ['ts' => $NOW - 30]);
+t($done(7010) === 0 && count($mails($AM)) === $m0 + 1, 'älteres done=1 nach neuerem done=0: bleibt offen und dringend');
+$step(); $ra(['rid' => 7010, 'cnt' => 1, 'urg' => 1, 'done' => 1]); $ra(['rid' => 7010, 'cnt' => 1, 'urg' => 1, 'done' => 0], ['ts' => $NOW - 30]);
+t($done(7010) === 1 && count($mails($AM)) === $m0 + 1 && $logs() === $l0 + 1, 'älteres done=0 nach neuerem done=1: bleibt erledigt, kein Hinweis');
+$ra(['rid' => 7010, 'cnt' => 1, 'urg' => 1, 'done' => 0], ['ts' => $NOW + 1]);
+t($done(7010) === 0 && $logs() === $l0 + 2, '… neueres done=0 öffnet wieder');
+$ra(['rid' => 7011, 'cnt' => 1, 'done' => 0]); $ra(['rid' => 7011, 'cnt' => 1, 'urg' => 1, 'done' => 0], ['ts' => $NOW - 30]);
+t($row(7011)['urgent'] === 1 && $row(7011)['urgent_ts'] === $NOW && $logs() === $l0 + 3, 'dringend geht auch verspätet nicht verloren und wird gemeldet');
+// Aufräumen: offene dringende bleiben, andere fallen nach 400 Tagen weg
+$db->exec('UPDATE sozapi_adult_reports SET last_ts = ' . ($NOW - 500 * 86400) . ' WHERE rid IN (7002, 7003, 7004)');
+sozapi_adult_reports_prune($NOW);
+t($row(7002) !== null && $row(7003) === null && $row(7004) === null && $row(7001) !== null, 'Aufräumen: offene dringende Meldung bleibt auch nach 400 Tagen');
+// echt gleichzeitig: ein Hinweis, ein Protokolleintrag
+unset($GLOBALS['__g18_now']); $db->exec('DELETE FROM gwf_notify'); $db->exec('DELETE FROM inbox_mail'); $l0 = $logs();
+foreach ([0, 1] as $round) {   // 0 = neue Zeile, 1 = erledigt → wieder offen
+    if ($round) { $db->exec('DELETE FROM gwf_notify'); $db->exec('UPDATE sozapi_adult_reports SET done = 1, state_ts = 0 WHERE rid = 7020'); }
+    file_put_contents($script, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); $c = json_decode(' . var_export(json_encode($GLOBALS['__db_cfg'] ?? null), true) . ', true); if ($c) $GLOBALS["__db_cfg"] = $c;'
+        . ' require ' . var_export(__DIR__ . '/../../inc/core/pages.php', true) . '; require ' . var_export(__DIR__ . '/../../inc/modules/sozapi.php', true) . '; site_db(); while (microtime(true) < ' . (microtime(true) + 1.5) . ') usleep(500); echo json_encode(sozapi_report_adult(["rid" => 7020, "cnt" => 1, "urg" => 1, "done" => 0], time()));');
+    $procs = []; for ($i = 0; $i < 5; $i++) { $pp = null; $pr = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $procs[] = [$pr, $pp]; }
+    $outs = []; foreach ($procs as [$pr, $pp]) { $outs[] = stream_get_contents($pp[1]) . stream_get_contents($pp[2]); proc_close($pr); }
+    t($outs === array_fill(0, 5, '{"ok":true}') && $logs() === $l0 + $round + 1 && count($mails($AM)) === $round + 1 && $done(7020) === 0, 'fünf gleichzeitige Aufrufe (' . ($round ? 'wieder offen' : 'neu') . '): genau ein Hinweis und ein Protokolleintrag (' . substr(implode(' | ', array_unique($outs)), 0, 200) . ')');
+}
 
 // ---------- Recht + OIDC ----------
 t(isset(PERMISSIONS['social.access']) && isset(PERMISSIONS['federation.moderate']) && isset(PERMISSION_META['federation.moderate']) && isset(PERMISSION_CATEGORIES[PERMISSION_META['federation.moderate'][0]]) && isset(PERMISSION_META['social.access']), 'Rechte social.access + federation.moderate mit Kategorie und Emoji');
