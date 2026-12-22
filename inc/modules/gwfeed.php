@@ -111,7 +111,8 @@ function gwf_author_ok(?array $a): bool {
 function gwf_share_text(string $src): string {
     if (!isset(GWF_SHARE_LABEL[$src])) return '';
     return 'Meine öffentlichen, als 18+ markierten Beiträge aus ' . GWF_SHARE_LABEL[$src] . ' dürfen in der gemeinsamen 18+-Ansicht gezeigt werden. '
-        . 'Ich bin auf allen Bildern volljährig, und alle Abgebildeten sind volljährig und einverstanden.';
+        . 'Ich bin auf allen Bildern volljährig, und alle Abgebildeten sind volljährig und einverstanden. '
+        . 'Sehen können sie nur verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung, im 18+-Bereich der GhostNode-Webseite unter „Beiträge“.';
 }
 
 /** gültige Freigabe (Konto-Nummer UND Benutzername wie beim Erteilen, aktueller Text) */
@@ -493,23 +494,27 @@ function gwf_delete_user(int $uid): void {
     }
 }
 
-/** eigene Daten dieser Ansicht – nur mit offenem Tor (g18_gate), sonst bzw. ohne Daten null. Nie Angaben über andere. */
+/**
+ * eigene Daten dieser Ansicht: mit offenem Tor (g18_gate) alles Eigene; ohne (z. B. Ghost18 ausgeschaltet) nur die eigenen Freigaben und ihre
+ * Nachweise – Auskunft über das, was noch gilt, muss immer gehen. Ohne Daten bzw. „Ansicht als Rolle“ null. Nie Angaben über andere.
+ */
 function gwf_export(?array $u): ?array {
     try {
-        gwf_deps();
-        if (g18_gate($u) !== '') return null;
-        gwf_schema(); strip_schema();
-        $uid = (int)$u['id'];
+        $uid = gwf_self($u);
+        gwf_deps(); gwf_schema(); strip_schema();
+        $full = g18_gate($u) === '';
         $q = function (string $sql) use ($uid): array { $st = site_db()->prepare($sql); $st->execute([$uid]); return $st->fetchAll(PDO::FETCH_ASSOC); };
-        $out = array_filter([
+        $out = [
             'freigaben' => $q('SELECT src, ver, created FROM gwf_share WHERE user_id = ? ORDER BY src'),
             'ghoststrip_freigabe' => $q('SELECT created FROM strip_optin WHERE user_id = ?'),
             'nachweise' => $q('SELECT src, action, ver, at FROM gwf_share_log WHERE user_id = ? ORDER BY id'),
+        ];
+        if ($full) $out += [
             'ausgeblendet' => $q("SELECT src, ref, at FROM gwf_hidden WHERE author_uid = ? AND reason = '" . GWF_HIDE_SELF . "' ORDER BY at, ref"),
             'meldungen' => $q('SELECT src, ref, reason, note, created, status FROM gwf_reports WHERE reporter_uid = ? ORDER BY id'),
-        ]);
-        return $out ?: null;
-    } catch (Throwable $e) { error_log('gwfeed: Export – ' . $e->getMessage()); return null; }
+        ];
+        return array_filter($out) ?: null;
+    } catch (Throwable $e) { if (!$e instanceof GwfError) error_log('gwfeed: Export – ' . $e->getMessage()); return null; }
 }
 
 /** Fristen (Aufgabe „cleanup“): erledigte Meldungen und Nachweise widerrufener Freigaben nach einem Jahr → Zahl der Zeilen */

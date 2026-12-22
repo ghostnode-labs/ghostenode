@@ -25,6 +25,12 @@ if ($method === 'POST') {
     guard_post();   // angemeldet + CSRF + eigene Herkunft, sonst 403
     $act = (string)($_POST['act'] ?? '');
     $back = ($_POST['back'] ?? '') === 'strip' ? 'strip.php' : 'medien.php';
+    if ($act === 'g18f_hint') {   // Hinweis zur Freigabe gesehen
+        require_once __DIR__ . '/inc/modules/gwfeed.php';
+        gwf_strip_hint_seen($me);
+        header('Location: ' . $back, true, 303);
+        exit;
+    }
     try {
         if ($act !== 'optin' && $act !== STRIP_OPTOUT_ACT && $act !== 'optout') throw new StripError('Unbekannte Aktion.', 400);
         strip_optin_set($me, $act === 'optin');

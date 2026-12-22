@@ -63,6 +63,7 @@ const G18_SECTIONS = [
     'fantasie'   => ['profile', '🎭', 'Fantasien',            'feature', 'E2'],
     'paar'       => ['profile', '💞', 'Paar-Profil',          'feature', 'E3'],
     'vorlagen'   => ['profile', '📚', 'Vorlagen',             'feature', 'E3'],
+    'beitraege'  => ['profile', '🗞', 'Beiträge',             'feature', 'X3'],   // inc/modules/ghost18feed.php, sichtbar nur mit g18f_visible()
     'zentrale'   => ['safety',  '🧭', '18+-Zentrale',         'safe',    'E1'],
     'grenzen'    => ['safety',  '🛡', 'Grenzen & Sicherheit', 'safe',    'E2'],
     'vertrauen'  => ['safety',  '💗', 'Vertrauen & Fürsorge', 'feature', 'E2'],
@@ -88,6 +89,8 @@ const G18_TEXT_GROUPS = [
                    'remote control page (E5): toys from browser to browser – receive, grant, control, app partner links'],
     'spielzeug' => ['Spielzeug', 'Spielzeug im Browser (E4): Seiten Spielzeug, Spielereien, Labor, Editoren, Extras, Kreativ – jeweils ein kurzer Einleitungstext',
                    'toys in the browser (E4): pages toys, games, lab, editors, extras, creative – one short intro each'],
+    'beitraege' => ['Beiträge', 'gemeinsame Ansicht der Beiträge, die Erwachsene selbst freigegeben haben (GhostStrip, 18+-Beiträge der Community): Bilder erst nach Klick, Freigaben, Melden',
+                    'shared view of posts adults have released themselves (GhostStrip, 18+ community posts): images only after a click, sharing permissions, reporting'],
     'profil'   => ['Profil & Inhalte', 'Ghost18Profil mit Kink-Liste (Stufe, Rolle, wer es sieht), Abgleich mit bekannten Personen, Sammlung, Paar-Profil, Vorlagen',
                    'Ghost18 profile with kink list (level, role, who sees it), match with people you know, collection, couple profile, templates'],
 ];
@@ -157,6 +160,13 @@ const G18_TEXT_KEYS = [
     'remote_grant_hint' => ['line',  'Karte „Wer darf mich steuern“: ein Satz (Paar oder Vertrauensliste, Dauer, Obergrenze)', '“who may control me” card: one sentence (couple or trust list, duration, cap)', 'fern'],
     'remote_ctl_hint'  => ['line',   'Karte „Ich steuere“: ein Satz (Einladung annehmen, achtsam steuern)', '“I control” card: one sentence (accept invitation, control mindfully)', 'fern'],
     'remote_app_hint'  => ['line',   'Karte Partner-Links der App: ein Satz', 'app partner links card: one sentence', 'fern'],
+    // gemeinsame Ansicht der freigegebenen Beiträge (inc/modules/ghost18feed.php)
+    'beitraege_title'       => ['title', 'Überschrift der Ansicht Beiträge', 'heading of the posts view', 'beitraege'],
+    'beitraege_intro'       => ['block', 'Karte Hinweis & Regeln: was hier erscheint, 2–3 Sätze', 'notice & rules card: what appears here, 2–3 sentences', 'beitraege'],
+    'beitraege_optin_hint'  => ['line',  'Karte Meine Freigaben: freiwillig, je Quelle einzeln, jederzeit zurücknehmbar', 'my sharing card: voluntary, per source, can be withdrawn at any time', 'beitraege'],
+    'beitraege_empty'       => ['line',  'Hinweis, wenn es keine Beiträge gibt', 'hint when there are no posts', 'beitraege'],
+    'beitraege_report_hint' => ['line',  'wann und wie man einen Beitrag meldet, ein Satz', 'when and how to report a post, one sentence', 'beitraege'],
+    'consent_beitraege'     => ['line',  'Einwilligung: Beiträge anderer Erwachsener ansehen', 'consent: viewing posts of other adults', 'beitraege'],
 ];
 const G18_TEXT_MAX = ['title' => 80, 'line' => 200, 'footer' => 400, 'block' => 800];
 /**
@@ -182,6 +192,7 @@ const G18_TEXT_SEX_LOCKED = [
     'vault_intro', 'vault_limits', 'vault_block', 'vault_trust', 'vault_manage',
     'kinks_vis_hint', 'match_hint', 'fields_hint', 'pp_hint', 'peers_hint',   // peers_hint: mit wem geteilt werden kann (Sichtbarkeit)
     'remote_hint', 'remote_recv_hint', 'remote_grant_hint', 'remote_ctl_hint', 'remote_app_hint',   // remote_app_hint: Partner-Links = Fernsteuer-Freigabe über die App
+    'consent_beitraege', 'beitraege_intro', 'beitraege_optin_hint', 'beitraege_report_hint',
 ];
 /** feste Schutzsätze (nicht abschaltbar) – vom Code angehängt, nie Teil des bearbeitbaren Texts */
 const G18_TEXT_CORE = [
@@ -201,6 +212,12 @@ const G18_TEXT_CORE = [
                          'en' => 'Only what fits for both of you is shown – never the other entries.'],
     'remote_recv_hint' => ['de' => 'Empfangen geht nur, solange diese Seite offen und sichtbar ist. Stopp, Rot, Not-Aus, Widerruf oder ein verborgener Tab halten sofort alles an – gesteuert wird nie über deiner eigenen Grenze.',
                          'en' => 'Receiving only works while this page is open and visible. Stop, red, emergency stop, revoking or a hidden tab halt everything at once – nobody can go above your own limit.'],
+    'beitraege_intro'       => ['de' => 'Hier erscheint nur, was Erwachsene selbst freigegeben haben. Inhalte mit Minderjährigen (auch gezeichnet oder jugendlich wirkend), Gewalt- und Tierpornografie, heimliche oder nicht einvernehmliche Aufnahmen und Gewaltverherrlichung sind ausnahmslos verboten.',
+                                'en' => 'Only what adults have released themselves appears here. Content involving minors (including drawn or youthful-looking), violent or animal pornography, hidden or non-consensual recordings and glorification of violence are strictly forbidden.'],
+    'beitraege_optin_hint'  => ['de' => 'Ohne deine Freigabe erscheint nichts von dir. Zurücknehmen geht jederzeit und wirkt beim nächsten Abruf.',
+                                'en' => 'Nothing of yours appears without your permission. You can withdraw it at any time; it takes effect on the next request.'],
+    'beitraege_report_hint' => ['de' => 'Bei Verdacht auf Minderjährige oder fehlendes Einverständnis sofort melden und nichts speichern oder weitergeben.',
+                                'en' => 'If you suspect a minor or missing consent, report at once and do not save or pass on anything.'],
     'vault_intro'    => ['de' => 'Verschlüsselt wird nur in deinem Browser – der Server sieht nie Inhalt, Passwort oder Schlüssel. Passwort vergessen heißt: Daten weg, es gibt keinen Wiederherstellungs-Weg.',
                          'en' => 'Encryption happens only in your browser – the server never sees content, password or key. Forgotten password means the data is gone; there is no recovery.'],
 ];
@@ -217,7 +234,7 @@ function g18_now(): int { return (int)($GLOBALS['__g18_now'] ?? time()); }   // 
  * Referrer „same-origin“ statt „no-referrer“: bei „no-referrer“ schicken Browser bei Formularen „Origin: null“ → guard_post lehnt jedes Formular ab
  * (auch Ein-Klick-Privat und Ausschalten, wie postfach.php). Nach außen (Darkroom, fremde Seiten) geht weiterhin nie ein Referrer. */
 function g18_header_list(): array {
-    return ['Cache-Control: no-store, max-age=0', 'Pragma: no-cache', 'X-Robots-Tag: noindex, nofollow, noarchive, noimageindex', 'Referrer-Policy: same-origin',
+    return ['Cache-Control: no-store, private, max-age=0', 'Pragma: no-cache', 'X-Robots-Tag: noindex, nofollow, noarchive, noimageindex', 'Referrer-Policy: same-origin',
         'X-Content-Type-Options: nosniff', 'X-Frame-Options: DENY', 'Content-Security-Policy: ' . G18_CSP,
         'Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=(), interest-cohort=()'];
 }
@@ -429,7 +446,10 @@ function g18_consent_set(?array $u, string $section, bool $on, string $device = 
 }
 
 /** Funktionen mit Einwilligung (Reihenfolge der Seitenleiste) */
-function g18_consent_features(): array { return array_keys(array_filter(G18_SECTIONS, fn($d) => $d[3] === 'feature')); }
+function g18_consent_features(): array {
+    $k = array_keys(array_filter(G18_SECTIONS, fn($d) => $d[3] === 'feature'));
+    return g18f_on() ? $k : array_values(array_diff($k, [GWF_SECTION]));   // Ansicht „Beiträge“ aus: keine Einwilligung abfragen
+}
 
 /**
  * Einwilligungen auf EINER Seite: genau die gewählten Funktionen einwilligen (nur bekannte mit Einwilligung, nur mit vollem Tor wie
@@ -613,6 +633,10 @@ function g18_text_prompt(string $group = ''): string {
         '- Nur Einvernehmliches: Einwilligung (Consent), Grenzen und Safeword betonen; nichts verharmlosen, was ohne Einwilligung geschieht / consent only: stress consent, limits and safeword.',
         '- Keine Tiere (Furry/Fursona-Avatare sind keine Tiere und dürfen erwähnt werden), nichts Illegales / no animals (furry avatars are not animals), nothing illegal.',
         '- Keine Links, kein HTML, kein Markdown / no links, no HTML, no markdown.',
+        ...(in_array('beitraege', $groups, true) ? [
+            '- Seite „Beiträge“ (beitraege_…, consent_beitraege): nur sachliche Bedien- und Schutztexte, nie Inhalte, Personen oder Beispiele beschreiben, keine Zahlen; auch nichts Gezeichnetes oder jugendlich Wirkendes, keine Gewalt- oder Tierpornografie, keine heimlichen oder nicht einvernehmlichen Aufnahmen, keine Gewaltverherrlichung, nichts Menschenunwürdiges / posts page: factual interface and safety texts only, never describe content, people or examples, no numbers; nothing drawn or youthful-looking, no violent or animal pornography, no hidden or non-consensual recordings, no glorification of violence, nothing degrading.',
+            '- Klar sagen: gesehen wird es nur von verifizierten Erwachsenen (Verified 18+) mit eigener Einwilligung im 18+-Bereich; freigeben ist freiwillig und jederzeit zurücknehmbar / say clearly: only verified adults with their own consent can see it, in the 18+ area; sharing is voluntary and can be withdrawn at any time.',
+        ] : []),
         '- Die Schutzsätze (Panik, Verbot von Minderjährigen/ohne Einwilligung/Tieren/Illegalem, Widerruf jederzeit, Ein-Klick-Privat, eigener Zugang je Bereich) hängt die Seite selbst an – nicht wiederholen / these safety sentences are appended automatically – do not repeat them.',
         '',
         'Antworte NUR mit gültigem JSON genau in dieser Form, mit genau diesen Schlüsseln in beiden Sprachen / reply ONLY with valid JSON in exactly this form, with exactly these keys in both languages:',
@@ -731,7 +755,7 @@ function g18_optout_form(): string {
 const G18_LOCK_SIGNAL = '<div hidden data-g18v-cfg="{&quot;v&quot;:1,&quot;lock&quot;:1}"></div>';
 
 /** neutrale Seite (kein Tor): nur Grund + Wege – nie Anzeigename, nie 18+-Inhalt, nie Anzahlen */
-function g18_render_neutral(string $why, bool $optedIn = false): string {
+function g18_render_neutral(string $why, bool $optedIn = false, string $extra = ''): string {
     $h = g18_html_head(G18_SYS, '🔞', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
         . '<h1 id="g18t">🔞 ***</h1><p>' . e(g18_reason_text($why)) . '</p><p class="g18-row">';
     if ($why === 'login') $h .= '<a class="btn btn-gold" href="admin.php?next=g18.php">🔒 Anmelden</a>';
@@ -739,11 +763,12 @@ function g18_render_neutral(string $why, bool $optedIn = false): string {
     elseif ($why === 'alter') $h .= '<a class="btn btn-gold" href="me.php#age">Mein Bereich</a>';
     $h .= '<a class="btn" href="index.php">Zur Startseite</a></p>';
     if ($optedIn) $h .= g18_optout_form();
+    $h .= $extra;   // nur das neutrale Zurücknehmen eigener Freigaben (g18f_exit_box)
     return $h . '</section></main></body></html>';
 }
 
 /** Opt-in (Konto-Tor bestanden, noch nicht eingeschaltet): neutral, mit Volljährigkeits-Bestätigung */
-function g18_render_optin(string $msg = ''): string {
+function g18_render_optin(string $msg = '', string $extra = ''): string {
     return g18_html_head(G18_SYS, '🔞', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
         . '<h1 id="g18t">🔞 Ghost18</h1>'
         . ($msg !== '' ? '<p class="g18-msg" role="alert">' . e($msg) . '</p>' : '')
@@ -751,7 +776,7 @@ function g18_render_optin(string $msg = ''): string {
         . '<p>Ausschalten geht jederzeit – dabei werden auch alle Einwilligungen gelöscht.</p>'
         . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_optin">'
         . '<label class="g18-check"><input type="checkbox" name="adult_ok" value="1" required> <span>Ich bin volljährig (18+) und schalte den Bereich bewusst für mein Konto ein.</span></label>'
-        . '<p class="g18-row"><button type="submit" class="btn btn-gold">Ghost18 einschalten</button><a class="btn" href="regeln18.php">📜 Regeln 18+</a><a class="btn" href="daten18.php">🕶 Ein-Klick-Privat</a></p></form>'
+        . '<p class="g18-row"><button type="submit" class="btn btn-gold">Ghost18 einschalten</button><a class="btn" href="regeln18.php">📜 Regeln 18+</a><a class="btn" href="daten18.php">🕶 Ein-Klick-Privat</a></p></form>' . $extra
         . '</section></main></body></html>';
 }
 
@@ -868,9 +893,10 @@ function g18_fill_sizes(int $n): array {
 }
 
 /** Seitenleiste (nur hinter dem Tor). $more: g18_more_areas, $rules: g18_rules_open */
-function g18_sidebar_html(string $active, bool $owner, array $more = [], bool $rules = true): string {
+function g18_sidebar_html(string $active, bool $owner, array $more = [], bool $rules = true, bool $feed = false): string {
     $groups = [];
     foreach (G18_SECTIONS as $k => [$g, $ic, $name, $kind, $stage]) {
+        if ($k === GWF_SECTION && !$feed) continue;
         if ($k === 'regeln' && !$rules) continue;   // eigenes Tor der Regeln-Seite zu → kein Eintrag
         $href = $kind === 'link' ? $stage : 'g18.php?s=' . $k;
         $cur = $k === $active ? ' aria-current="page"' : '';
@@ -899,6 +925,7 @@ function g18_render_shell(array $ctx): string {
     $owner = !empty($ctx['owner']) && acc18_is_owner($me);
     if ($s === 'texte' && !$owner) $s = 'overview';
     if ($s !== 'texte' && $s !== G18_CONSENT_PAGE && !isset(G18_SECTIONS[$s])) $s = 'overview';
+    if ($s === GWF_SECTION && !g18f_visible($me)) $s = 'overview';   // aus und nichts zurückzunehmen → wie ein unbekannter Bereich
     $st = g18_text_stored();
     $uid = (int)$me['id'];
     $tl = g18_text_style(g18_tlang_get($uid));   // „de Sexuel“: gilt nur für diese Seite hinter dem Tor
@@ -909,9 +936,9 @@ function g18_render_shell(array $ctx): string {
     $e3 = in_array($s, G18P_SECTIONS, true);   // E3: Ghost18Profil, Paar-Profil, Vorlagen – eigene Ansicht (g18p_section_html, assets/js/g18-kink.js)
     $remote = $s === 'remote';   // E5: Fernsteuerung (Treiber + Live-Weg; Tresor nur für die Vertrauensliste, wenn „Vertrauen & Fürsorge“ eingewilligt)
     $vault = !$e3 && ((bool)g18v_kinds_of($s) || ($toys && g18_consent_has($uid, 'labor')) || ($remote && g18_consent_has($uid, 'remote') && g18_consent_has($uid, 'vertrauen')));
-    $js = $remote ? ['g18-toys-core', 'g18-toys', 'g18-remote-core', 'g18-remote'] : ($toys ? ['g18-toys-core', 'g18-toys'] : ($e3 && in_array($s, ['profil', 'paar'], true) ? ['g18-crypto', 'g18-kink'] : []));
+    $js = $remote ? ['g18-toys-core', 'g18-toys', 'g18-remote-core', 'g18-remote'] : ($toys ? ['g18-toys-core', 'g18-toys'] : ($e3 && in_array($s, ['profil', 'paar'], true) ? ['g18-crypto', 'g18-kink'] : ($s === GWF_SECTION ? ['g18-feed'] : [])));
     $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, array_merge($js, ['g18-tresor'])) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
-        . g18_sidebar_html($s, $owner, $more, $rules) . '<main class="hs-main" id="main">' . g18_tlang_form($s, $tl);
+        . g18_sidebar_html($s, $owner, $more, $rules, g18f_visible($me)) . '<main class="hs-main" id="main">' . g18_tlang_form($s, $tl);
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
     $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>🔞 ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
         . g18_private_html($uid) . g18_optout_form() . '</div></div>';
@@ -924,7 +951,9 @@ function g18_render_shell(array $ctx): string {
     elseif ($s === G18_CONSENT_PAGE) $h .= g18_consent_page_html($uid, $st, (string)($ctx['back'] ?? ''));
     else {
         [, $ic, $name, $kind, $stage] = G18_SECTIONS[$s];
-        if ($kind === 'feature' && !g18_consent_has($uid, $s)) {
+        if ($s === GWF_SECTION && (!g18f_on() || g18_consent_has($uid, $s))) {
+            $h .= g18f_section_html($me, $st, (string)($ctx['c'] ?? ''));   // gemeinsame Ansicht der freigegebenen Beiträge
+        } elseif ($kind === 'feature' && !g18_consent_has($uid, $s)) {
             if ($toys || $remote) $h .= g18t_consent_bar_html($s, $me, $st);   // ALLES STOPPEN auch ohne Einwilligung
             // Einwilligungen auf EINER Seite (Besitzerin 2026-12-19): solange noch keine gegeben ist, statt der Einzel-Karte die Liste aller Funktionen
             if (!g18_consent_list($uid)) $h .= g18_consent_page_html($uid, $st, $s);
@@ -933,6 +962,7 @@ function g18_render_shell(array $ctx): string {
                 . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_consent"><input type="hidden" name="s" value="' . e($s) . '">'
                 . '<button type="submit" class="btn btn-gold">Einwilligen</button></form>'
                 . '<p class="g18-small"><a href="g18.php?s=' . G18_CONSENT_PAGE . '&amp;back=' . e(rawurlencode($s)) . '">Alle offenen Einwilligungen auf einer Seite</a></p></section>';
+            if ($s === GWF_SECTION && g18f_has_share($me)) $h .= g18f_shares_html($me, $st, [], '', 'sz-xl');   // Zurücknehmen braucht keine Einwilligung
         } elseif ($toys) {
             $h .= g18t_section_html($s, $st, $me, g18t_panic());   // E4 Spielzeug im Browser
         } elseif ($e3) {
@@ -1028,7 +1058,7 @@ function g18_zentrale_html(array $me, array $st, array $more, bool $rules): stri
     }
     $tg = '';
     try { require_once __DIR__ . '/telegram18.php'; $tg = t18_zentrale_card($me, $st); } catch (Throwable $e) { error_log('ghost18: Telegram-Karte – ' . $e->getMessage()); }
-    return $h . g18t_zentrale_card($uid, $st) . $tg;   // E4: Höchststärke für Spielzeug · 🔞 *** Telegram 18+ (Einladung über die Webseite)
+    return $h . g18t_zentrale_card($uid, $st) . $tg . g18f_switch_card($me);   // E4: Höchststärke für Spielzeug · 🔞 *** Telegram 18+ (Einladung über die Webseite)
 }
 
 /**
@@ -1085,3 +1115,4 @@ require_once __DIR__ . '/ghost18vault.php';   // E2 Tresor (nach allen Definitio
 require_once __DIR__ . '/ghost18toys.php';    // E4 Spielzeug im Browser
 require_once __DIR__ . '/ghost18share.php';   // E3 Ghost18Profil, Teilen, Abgleich
 require_once __DIR__ . '/ghost18remote.php';  // E5 Fernsteuerung im Browser
+require_once __DIR__ . '/ghost18feed.php';    // gemeinsame Ansicht der freigegebenen Beiträge

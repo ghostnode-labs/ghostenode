@@ -372,3 +372,47 @@ Gespeichert werden nur die Verknüpfung deines Telegram-Kontos mit deiner GhostI
 Gruppen einrichten (nur du)	Set up groups (only you)	Configurer les groupes (toi seul·e)	グループを設定（あなただけ）
 Einladungs-Link	Invite link	Lien d’invitation	招待リンク
 Die Gruppen selbst kommen aus der Server-Einstellung (ghostnode secrets → GN_BOT_TELEGRAM_CHATS18). Einladungs-Links nur mit „Beitrittsanfrage“ anlegen.	The groups themselves come from the server setting (ghostnode secrets → GN_BOT_TELEGRAM_CHATS18). Create invite links only with “Request to join”.	Les groupes eux-mêmes viennent du réglage serveur (ghostnode secrets → GN_BOT_TELEGRAM_CHATS18). Crée les liens d’invitation uniquement avec « Demande d’adhésion ».	グループ自体はサーバー設定から読み込まれます（ghostnode secrets → GN_BOT_TELEGRAM_CHATS18）。招待リンクは「参加リクエスト」付きでのみ作成してください。
+Beiträge	Posts	Publications	投稿
+Meine Freigaben	My sharing	Mes partages	自分の公開許可
+Freigabe an	Sharing on	Partage activé	公開許可：オン
+Freigabe aus	Sharing off	Partage désactivé	公開許可：オフ
+Freigabe zurücknehmen	Withdraw sharing	Retirer le partage	公開許可を取り消す
+In GhostStrip freigeben	Share in GhostStrip	Partager dans GhostStrip	GhostStrip で許可する
+Du hast nichts freigegeben.	You have not shared anything.	Vous n’avez rien partagé.	公開を許可したものはありません。
+Meine öffentlichen, als 18+ markierten Beiträge aus der Community dürfen in der gemeinsamen 18+-Ansicht gezeigt werden. Ich bin auf allen Bildern volljährig, und alle Abgebildeten sind volljährig und einverstanden. Sehen können sie nur verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung, im 18+-Bereich der GhostNode-Webseite unter „Beiträge“.	My public community posts marked 18+ may be shown in the shared 18+ view. I am of legal age in all images, and everyone shown is of legal age and consents. Only verified adults (Verified 18+) who have given their own consent can see them, in the 18+ area of the GhostNode website under “Posts”.	Mes publications publiques de la communauté marquées 18+ peuvent être affichées dans la vue 18+ commune. Je suis majeur·e sur toutes les images, et toutes les personnes représentées sont majeures et consentantes. Seuls des adultes vérifiés (Verified 18+) ayant donné leur propre consentement peuvent les voir, dans l’espace 18+ du site GhostNode sous « Publications ».	18+ の印を付けた自分の公開コミュニティ投稿を、共通の 18+ 画面に表示することを許可します。すべての画像で私は成人であり、写っている全員が成人で同意しています。閲覧できるのは、本人が同意した認証済みの成人（Verified 18+）だけで、GhostNode サイトの 18+ エリアの「投稿」にあります。
+Hier nicht gezeigt	Not shown here	Non affichées ici	ここでは非表示
+Hier nicht zeigen	Don’t show here	Ne pas afficher ici	ここに表示しない
+Wieder zeigen	Show again	Afficher à nouveau	再び表示
+Deine GhostStrip-Freigabe gilt auch für „Beiträge“ im 18+-Bereich. Sehen können sie dort nur verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung.	Your GhostStrip sharing also applies to “Posts” in the 18+ area. Only verified adults (Verified 18+) who have given their own consent can see them there.	Votre partage GhostStrip vaut aussi pour « Publications » dans l’espace 18+. Seuls des adultes vérifiés (Verified 18+) ayant consenti peuvent les y voir.	GhostStrip の公開許可は 18+ エリアの「投稿」にも適用されます。そこで閲覧できるのは、本人が同意した認証済みの成人（Verified 18+）だけです。
+Verstanden	Got it	Compris	了解
+Bitte wählen	Please choose	Veuillez choisir	選択してください
+möglicherweise minderjährig	possibly a minor	possiblement mineur·e	未成年の可能性
+ohne Einverständnis/heimlich	without consent/hidden	sans consentement/à l’insu	同意なし・隠し撮り
+Gewalt	Violence	Violence	暴力
+mit Tieren	involving animals	avec des animaux	動物を含む
+Notiz (freiwillig)	Note (optional)	Note (facultative)	メモ（任意）
+Bilder zeigen	Show images	Afficher les images	画像を表示
+Bilder verbergen	Hide images	Masquer les images	画像を隠す
+Hinweis & Regeln	Notice & rules	Remarques & règles	注意とルール
+📜 Regeln 18+	📜 18+ rules	📜 Règles 18+	📜 18+ ルール
+Blättern	Browse pages	Parcourir	ページ送り
+Zum Anfang	Back to start	Retour au début	先頭へ
+Ältere Beiträge	Older posts	Publications plus anciennes	以前の投稿
+Die Ansicht ist ausgeschaltet. Deine Freigaben kannst du hier zurücknehmen.	The view is switched off. You can withdraw your sharing here.	La vue est désactivée. Vous pouvez retirer vos partages ici.	この画面はオフです。公開許可はここで取り消せます。
+Ansicht „Beiträge“	“Posts” view	Vue « Publications »	「投稿」画面
+Ausgeschaltet	Turned off	Désactivé	オフ
+Gemeinsame Ansicht der freigegebenen 18+-Beiträge. Nur du und RootAdmins sehen diesen Schalter. Erst einschalten, wenn der Meldeweg in der Zentrale besetzt ist.	Shared view of released 18+ posts. Only you and RootAdmins see this switch. Turn it on only once reports are being handled in the control centre.	Vue commune des publications 18+ partagées. Seuls vous et les RootAdmins voyez cet interrupteur. N’activez que si les signalements sont traités dans la centrale.	公開が許可された 18+ 投稿の共通画面です。このスイッチはあなたと RootAdmin だけに表示されます。管理画面で報告に対応できる状態になってから有効にしてください。
+Ansicht einschalten	Turn view on	Activer la vue	画面をオンにする
+Ansicht ausschalten	Turn view off	Désactiver la vue	画面をオフにする
+Ansicht „Beiträge“ ist eingeschaltet.	The “Posts” view is on.	La vue « Publications » est activée.	「投稿」画面をオンにしました。
+Ansicht „Beiträge“ ist ausgeschaltet.	The “Posts” view is off.	La vue « Publications » est désactivée.	「投稿」画面をオフにしました。
+Freigabe erteilt.	Sharing enabled.	Partage activé.	公開を許可しました。
+Freigabe zurückgenommen – wirkt ab dem nächsten Abruf.	Sharing withdrawn – effective from the next request.	Partage retiré – effectif dès la prochaine requête.	公開許可を取り消しました。次の読み込みから反映されます。
+Bitte bestätige zuerst den Einwilligungstext.	Please confirm the consent text first.	Veuillez d’abord confirmer le texte de consentement.	先に同意文を確認してください。
+Dieser Beitrag wird hier nicht mehr gezeigt.	This post is no longer shown here.	Cette publication n’est plus affichée ici.	この投稿はここに表示されなくなりました。
+Dieser Beitrag wird wieder gezeigt.	This post is shown again.	Cette publication est de nouveau affichée.	この投稿を再び表示します。
+Beitrag nicht gefunden.	Post not found.	Publication introuvable.	投稿が見つかりません。
+Bitte einen Grund wählen.	Please choose a reason.	Veuillez choisir un motif.	理由を選んでください。
+Danke – deine Meldung ist eingegangen.	Thank you – your report has been received.	Merci – votre signalement a été reçu.	ありがとうございます。報告を受け付けました。
+Deine Freigaben zum Zeigen deiner Beiträge bleiben bestehen, bis du sie zurücknimmst.	Your permissions to show your posts stay in place until you withdraw them.	Vos autorisations d’affichage de vos publications restent actives tant que vous ne les retirez pas.	投稿の公開許可は、取り消すまで有効です。
+Auch meine Freigaben zurücknehmen	Also withdraw my sharing	Retirer aussi mes partages	公開許可もすべて取り消す

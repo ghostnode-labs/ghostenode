@@ -4,6 +4,8 @@
  * 🔞 Ghost18 – Einstieg (Etappe E0). Logik und Tor: inc/modules/ghost18.php (g18_gate – EIN Tor für alles 18+ dieser Funktion).
  *   GET  ?dict=1        Wörterbuch der Seiten hinter dem Tor als JS (nur mit bestandenem Tor, sonst 403 ohne Inhalt)
  *   GET  ?s=<bereich>   Seite hinter dem Tor (Seitenleiste, Bereich); ohne Tor nur eine neutrale Karte (403) bzw. der Opt-in (Konto-Tor ok)
+ *   GET  ?gwm=<id>      Community-Bild der Ansicht „Beiträge“ (?s=beitraege&c=<Blättermarke>): volles Tor je Abruf, sonst 404 ohne Inhalt
+ *   POST act=g18f_…      Ansicht „Beiträge“ (inc/modules/ghost18feed.php: Filter, Bilder zeigen, Freigaben, Melden, Ausblenden, Schalter)
  *   POST act=g18_optin  einschalten (Konto-Tor + Volljährigkeit bestätigt)          act=g18_optout  ausschalten (geht immer, löscht Einwilligungen)
  *        act=g18_consent Einwilligung geben (volles Tor)                              act=g18_revoke  Einwilligung widerrufen (geht immer)
  *        act=g18_consent_all  Einwilligungen auf EINER Seite (?s=einwilligungen): all=1 → alle aufgeführten, sonst genau die angehakten f[] (volles Tor, nichts vorausgewählt), nichts wird widerrufen
@@ -36,10 +38,11 @@ if ($method === 'POST') {
     $s = (string)($_POST['s'] ?? '');
     $back = 'g18.php' . (isset(G18_SECTIONS[$s]) ? '?s=' . rawurlencode($s) : '');
     $tg = (string)($_POST['g'] ?? ''); $texte = 'g18.php?s=texte' . (isset(G18_TEXT_GROUPS[$tg]) ? '&g=' . rawurlencode($tg) : '');
+    if (str_starts_with($act, 'g18f_')) { header('Location: ' . g18f_post($me, $act, $_POST), true, 303); exit; }
     try {
         switch ($act) {
             case 'g18_optin':   g18_optin_set($me, true, ($_POST['adult_ok'] ?? '') === '1'); $back = 'g18.php?s=' . G18_CONSENT_PAGE; break;
-            case 'g18_optout':  g18_optin_set($me, false); try { require_once __DIR__ . '/inc/modules/telegram18.php'; t18_unlock_end($me, 'Ghost18 ausgeschaltet'); } catch (Throwable $e) { /* Ausschalten geht immer */ } $back = 'index.php'; break;
+            case 'g18_optout':  g18_optin_set($me, false); try { require_once __DIR__ . '/inc/modules/telegram18.php'; t18_unlock_end($me, 'Ghost18 ausgeschaltet'); } catch (Throwable $e) { /* Ausschalten geht immer */ } $back = g18f_has_share($me) ? 'g18.php' : 'index.php'; break;   // bestehende Freigaben bleiben – die Opt-in-Seite sagt das
             case 'g18_consent': g18_consent_set($me, $s, true); break;
             case 'g18_revoke':  g18_consent_set($me, $s, false); break;
             case 'g18_consent_all':   // Einwilligungen auf EINER Seite: genau die angehakten (volles Tor) – zurück zur Funktion, von der man kam
@@ -110,7 +113,7 @@ if ($method === 'POST') {
         else {
             $why = g18_gate_base($me);
             http_response_code(403);
-            echo $act === 'g18_optin' && $why === '' ? g18_render_optin($e->getMessage()) : g18_render_neutral($why === '' ? 'einwilligung' : $why, $me ? g18_optin_on((int)$me['id']) : false);
+            echo $act === 'g18_optin' && $why === '' ? g18_render_optin($e->getMessage()) : g18_render_neutral($why === '' ? 'einwilligung' : $why, $me ? g18_optin_on((int)$me['id']) : false, g18f_exit_box($me));
             exit;
         }
     }
@@ -126,15 +129,25 @@ if (isset($_GET['dict'])) {
     echo g18_dict_js();
     exit;
 }
+// Community-Bilder der Ansicht „Beiträge“ – jede Ablehnung ist dieselbe leere 404 (nie eine Warn- oder Sperrseite)
+if (isset($_GET['gwm'])) {
+    require_once __DIR__ . '/inc/modules/nexuswarn.php';
+    if (nw_rate_over('g18f-img|' . client_ip(), 600)) { http_response_code(429); header('Retry-After: 30'); exit; }
+    [$code, $head, $body] = g18f_media_response($me, is_string($_GET['gwm']) ? $_GET['gwm'] : '');
+    http_response_code($code);
+    foreach ($head as $hh) header($hh, true);
+    if ($method !== 'HEAD') echo $body;
+    exit;
+}
 require_once __DIR__ . '/inc/modules/hebel18.php';
 if (!$me) { hb18_warn_exit($me, 'g18.php'); header('Location: admin.php?next=' . urlencode('g18.php'), true, 302); exit; }   // 🔞 Stufe 3: Gäste bekommen die Warnseite (kein Inhalt)
 $why = g18_gate($me);
 if (in_array($why, ['recht', 'alter'], true)) hb18_warn_exit($me, 'g18.php');   // Stufe 3: angemeldet, aber ohne Altersprüfung → Warnseite mit Weg zur Prüfung
-if ($why === 'optin') { echo g18_render_optin(); exit; }
+if ($why === 'optin') { echo g18_render_optin('', g18f_exit_box($me)); exit; }
 if ($why !== '') {
     if (!in_array($why, ['login', 'vorschau'], true)) g18_log('Zugang verweigert', $me, $why, 'warn');
     http_response_code(403);
-    echo g18_render_neutral($why, g18_optin_on((int)$me['id']));
+    echo g18_render_neutral($why, g18_optin_on((int)$me['id']), g18f_exit_box($me));
     exit;
 }
 $msg = (string)($_SESSION['g18_msg'] ?? ''); unset($_SESSION['g18_msg']);
@@ -146,4 +159,4 @@ if (g18t_is((string)($_GET['s'] ?? '')) && !headers_sent()) header('Content-Secu
 if ((string)($_GET['s'] ?? '') === 'remote' && !headers_sent()) header('Content-Security-Policy: ' . g18r_csp(g18t_cfg((int)$me['id'])), true);
 echo g18_render_shell(['me' => $me, 's' => (string)($_GET['s'] ?? 'overview'), 'owner' => $owner, 'panic' => $owner && nx_panic_on(),
     'consents' => g18_consent_list((int)$me['id']), 'msg' => $msg, 'preview' => $owner ? $preview : null, 'g' => (string)($_GET['g'] ?? ''), 'p' => (int)($_GET['p'] ?? 0),
-    'back' => (string)($_GET['back'] ?? '')]);
+    'back' => (string)($_GET['back'] ?? ''), 'c' => is_string($_GET['c'] ?? null) ? $_GET['c'] : '']);

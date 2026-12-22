@@ -538,7 +538,17 @@ function strip_optin_form_html(int $uid, string $back = 'medien'): string {
         . '<input type="hidden" name="act" value="' . ($on ? STRIP_OPTOUT_ACT : 'optin') . '"><input type="hidden" name="back" value="' . ($back === 'strip' ? 'strip' : 'medien') . '">'
         . '<span><b>' . ($on ? '✅ Freigabe an' : 'Freigabe aus (Standard)') . '</b> – „' . htmlspecialchars(STRIP_OPTIN_TEXT, ENT_QUOTES, 'UTF-8') . '“ '
         . '<span class="muted small">Nur deine öffentlichen Darkroom-Beiträge, nie Follower-/private Beiträge oder Nachrichten. Zurücknehmen wirkt beim nächsten Abruf.</span></span>'
-        . '<button type="submit" class="btn btn-sm' . ($on ? '' : ' btn-gold') . '" style="min-height:44px">' . ($on ? 'Freigabe zurücknehmen' : 'Meine Beiträge freigeben') . '</button></form>';
+        . '<button type="submit" class="btn btn-sm' . ($on ? '' : ' btn-gold') . '" style="min-height:44px">' . ($on ? 'Freigabe zurücknehmen' : 'Meine Beiträge freigeben') . '</button></form>'
+        . ($on ? strip_optin_hint_html($uid, $back) : '');
+}
+
+/** einmaliger Hinweis, wo die bestehende Freigabe noch gilt – nur solange die Ansicht dafür an ist, sonst nichts im HTML; nie werfend */
+function strip_optin_hint_html(int $uid, string $back): string {
+    try {
+        if (setting('gwf_on', '0') !== '1') return '';
+        require_once __DIR__ . '/ghost18feed.php';
+        return g18f_strip_manage_hint($uid, $back);
+    } catch (Throwable $e) { error_log('strip: Hinweis – ' . get_class($e)); return ''; }
 }
 
 /** Abschnitt „🔞 GhostStrip“ auf der NSFW-Seite – '' (nichts im HTML), wenn das Tor nicht erfüllt ist */
