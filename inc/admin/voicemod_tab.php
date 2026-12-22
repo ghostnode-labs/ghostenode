@@ -78,12 +78,18 @@ function admin_voicemod_view(): void {
         $sight = vm_sight($me);
         $present = vm_present($sight);
         $users = [];
+        gv_person_forget();
         foreach (array_keys($present) as $uid) if ($u = user_load($uid)) $users[$uid] = $u;
         uasort($users, fn($a, $b) => [(string)($sight['all'][$present[(int)$a['id']]['channel_id']]['name'] ?? ''), mb_strtolower(user_label($a))] <=> [(string)($sight['all'][$present[(int)$b['id']]['channel_id']]['name'] ?? ''), mb_strtolower(user_label($b))]);
 
+        $locks = vm_locks($sight);
+        // Alle Konten aller gezeigten Personen in einem Zug auflösen statt je Person (gilt für Verbundene und Sperren)
+        gv_person_prime(array_merge(array_keys($users), array_map(fn($l) => (int)$l['user_id'], $locks)));
+        $GLOBALS['__gv_users'] = $users;   // schon geladen
+
         echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🎙 Verbunden (' . count($users) . ')</span><a class="btn btn-sm" href="admin.php?tab=voicemod">↻ Aktualisieren</a></div>';
         if (!empty($me['preview'])) echo '<p class="muted vm-note">„Ansicht als Rolle“: nur ansehen, keine Aktionen.</p>';
-        if (!vm_service_alive()) echo '<p class="vm-note" role="status">⚠ Der Sprachdienst meldet sich gerade nicht – Anwesende fehlen, Befehle verfallen nach einer Minute. Sprach-Sperren gelten trotzdem.</p>';
+        if (!gv_live_fresh()) echo '<p class="vm-note" role="status">⚠ Der Sprachdienst meldet sich gerade nicht – Anwesende fehlen, Befehle verfallen nach einer Minute. Sprach-Sperren gelten trotzdem.</p>';
         if (!$users) echo '<p class="muted">Gerade ist niemand in deinen Kanälen verbunden.</p>';
         else {
             echo '<ul class="vm-list">';
@@ -92,7 +98,6 @@ function admin_voicemod_view(): void {
         }
         echo '</div>';
 
-        $locks = vm_locks($sight);
         echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔒 Sprach-Sperren</span></div>';
         if (!$locks) echo '<p class="muted">Keine aktiven Sperren.</p>';
         else {
@@ -131,6 +136,6 @@ function admin_voicemod_view(): void {
     } catch (Throwable $e) {
         error_log('voicemod: ' . get_class($e) . ' ' . $e->getMessage());
         echo '<div class="panel sz-xl"><p>Die Sprach-Moderation ist gerade nicht verfügbar – bitte später noch einmal.</p></div>';
-    }
+    } finally { gv_person_forget(); }
     echo '</div>';
 }

@@ -152,6 +152,9 @@ function vw_channels(array $user): array {
         if (!empty($c['adult']) || (int)$c['mumble_id'] < 0) continue;
         $rows[(int)$c['id']] = ['id' => (int)$c['id'], 'parent' => (int)$c['parent'], 'name' => (string)$c['name'], 'can_speak' => (bool)$c['can_speak'], 'default' => (int)$c['id'] === $def];
     }
+    // Sammelkanal „Events“ ohne hier wählbaren Raum darunter weglassen (wie in „Wer ist da?“): leer verriete er, dass gerade ein geschützter Raum offen ist
+    $all = vo_channels_all(false); $kids = array_flip(array_column($rows, 'parent'));
+    foreach (array_keys($rows) as $id) if (($all[$id]['kind'] ?? '') === 'event' && ($all[$id]['ref'] ?? '') === 'root' && !isset($kids[$id])) unset($rows[$id]);
     foreach ($rows as &$r) if ($r['parent'] && !isset($rows[$r['parent']])) $r['parent'] = 0;   // Eltern ausgeblendet → oberste Ebene
     unset($r);
     return ['channels' => array_values($rows), 'default' => $def];

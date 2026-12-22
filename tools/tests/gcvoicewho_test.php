@@ -176,8 +176,10 @@ $rootEv = $chan('Events', ['kind' => 'event', 'ref' => 'root']);
 $evAdult = $chan('Geheimtreff', ['kind' => 'event', 'ref' => '8', 'adult' => 1, 'parent' => $rootEv]);
 $d = $who($me);
 t(!isset($d['by'][$rootEv]) && !str_contains(json_encode($d), 'Geheimtreff') && $line($me, 'event', '8') === null, 'Sammelkanal ohne jugendfreien Raum darunter erscheint nicht (kein Hinweis auf 18+)');
+t(!in_array($rootEv, array_column(vw_channels($user($me))['channels'], 'id'), true), '… auch nicht in der Kanalwahl des Browser-Sprachraums');
 $evOk = $chan('Spieleabend', ['kind' => 'event', 'ref' => '9', 'parent' => $rootEv]);
 t(isset($who($me)['by'][$rootEv], $who($me)['by'][$evOk]), '… mit sichtbarem Raum schon');
+t(!array_diff([$rootEv, $evOk], array_column(vw_channels($user($me))['channels'], 'id')), '… in der Kanalwahl ebenso');
 $db->exec('DELETE FROM voice_channels WHERE id IN (' . "$rootEv, $evAdult, $evOk)");
 
 // ---------- Sperren über alle Kennungen, gebündelt ----------

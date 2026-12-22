@@ -44,17 +44,36 @@ function gv_lock(int $uid): ?array {
 }
 
 /**
- * Alle Konto-Nummern derselben Person: das eigene und jede GhostID derselben VRChat-ID (nc_person_ids), auch gelöschte Konten
- * mit behaltener Zuordnung (gid_merges). Wirft bei Lesefehlern.
+ * Alle Konto-Nummern derselben Person, für viele Konten mit fester Abfragezahl: [Konto => [Konto-Nummern]] – das eigene und jede GhostID
+ * derselben VRChat-ID (nc_person_ids_many), auch gelöschte Konten mit behaltener Zuordnung (gid_merges). Wirft bei Lesefehlern.
  */
-function gv_person_uids(int $uid): array {
+function gv_person_uids_many(array $uids): array {
     require_once __DIR__ . '/nexuscomm.php';
-    $out = [$uid => true];
-    $ids = nc_person_ids('gn_' . $uid);
-    foreach ($ids as $x) if (strpos($x, 'gn_') !== 0) $ids = array_merge($ids, nc_person_ids($x));
-    foreach ($ids as $x) if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $x, $m)) $out[(int)$m[1]] = true;
-    return array_keys($out);
+    $uids = array_values(array_unique(array_map('intval', $uids)));
+    $first = nc_person_ids_many(array_map(fn($u) => 'gn_' . $u, $uids));
+    $vrc = array_values(array_unique(array_filter(array_merge([], ...array_values($first)), fn($x) => strpos($x, 'gn_') !== 0)));
+    $second = $vrc ? nc_person_ids_many($vrc) : [];
+    $out = [];
+    foreach ($uids as $uid) {
+        $ids = $first['gn_' . $uid] ?? [];
+        foreach ($ids as $x) if (strpos($x, 'gn_') !== 0) $ids = array_merge($ids, $second[$x] ?? []);
+        $set = [$uid => true];
+        foreach ($ids as $x) if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $x, $m)) $set[(int)$m[1]] = true;
+        $out[$uid] = array_keys($set);
+    }
+    return $out;
 }
+
+/** Wie gv_person_uids_many für ein Konto; in einer Liste vorher mit gv_person_prime() geladen. Wirft bei Lesefehlern. */
+function gv_person_uids(int $uid): array {
+    return $GLOBALS['__gv_person'][$uid] ?? gv_person_uids_many([$uid])[$uid];
+}
+/** Nur zum ANZEIGEN langer Listen (danach gv_person_forget): vor einer Aktion wird immer frisch gelesen. Geht es nicht, liest jede Zeile selbst. */
+function gv_person_prime(array $uids): void {
+    try { $GLOBALS['__gv_person'] = gv_person_uids_many($uids); }
+    catch (Throwable $e) { error_log('voice: Personen nicht gebündelt lesbar (' . get_class($e) . ')'); gv_person_forget(); }
+}
+function gv_person_forget(): void { unset($GLOBALS['__gv_person'], $GLOBALS['__gv_users']); }
 
 /**
  * Aktive Sprach-Sperren, strengste zuerst: [user_id, until, reason, gone, …]. gone = 1 (Konto gelöscht) zählt nur, solange es die Nummer nicht
@@ -95,13 +114,10 @@ function gv_blocking_lock(int $uid): ?array {
 function gv_locked_uids(): array {
     try { $locks = gv_active_locks(); $owner = auth_owner_id(); }
     catch (Throwable $e) { error_log('voice: Sprach-Sperren nicht lesbar (' . get_class($e) . ')'); return []; }
-    if ($locks) require_once __DIR__ . '/nexuscomm.php';
     $out = [];
-    foreach ($locks as $l) {
-        $uid = (int)$l['user_id']; $out[$uid] = true;
-        try { foreach (nc_person_cached(fn() => gv_person_uids($uid)) as $p) $out[$p] = true; }
-        catch (Throwable $e) { error_log('voice: Person zu einer Sprach-Sperre nicht ermittelbar (' . get_class($e) . ')'); }
-    }
+    foreach ($locks as $l) $out[(int)$l['user_id']] = true;
+    try { foreach ($locks ? gv_person_uids_many(array_keys($out)) : [] as $person) foreach ($person as $p) $out[$p] = true; }
+    catch (Throwable $e) { error_log('voice: Personen zu den Sprach-Sperren nicht ermittelbar (' . get_class($e) . ')'); }
     unset($out[$owner]);
     return $out;
 }

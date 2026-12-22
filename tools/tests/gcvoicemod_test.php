@@ -76,7 +76,7 @@ vo_set(['auto_last' => (string)time()]);
 $here = function (array $list) use ($db) {
     $db->exec('DELETE FROM voice_presence');
     foreach ($list as [$uid, $ch, $client]) $db->prepare('INSERT INTO voice_presence (user_id, session, channel_id, client, muted, deaf, since, seen) VALUES (?, ?, ?, ?, 0, 0, ?, ?)')->execute([$uid, 100 + $uid, $ch, $client, time() - 60, time()]);
-    $db->prepare("DELETE FROM voice_settings WHERE k = 'live_ts'")->execute(); $db->prepare("INSERT INTO voice_settings (k, v) VALUES ('live_ts', ?)")->execute([sprintf('%012d', time())]);
+    $db->prepare("DELETE FROM voice_settings WHERE k = 'live_at'")->execute(); $db->prepare("INSERT INTO voice_settings (k, v) VALUES ('live_at', ?)")->execute([sprintf('%012d', time())]);
 };
 $std = fn() => $here([[$mem, $lobby, 'app'], [$web, $lobby, 'web'], [$sec, $hidden, 'mumble'], [$ad, $child, 'app'], [$high, $lobby, 'app'], [$owner, $lobby, 'app']]);
 $std();

@@ -27,6 +27,13 @@ function vm_may(?array $me): bool {
     return $me !== null && array_intersect(VM_PERMS, empty($me['preview']) ? wa_permissions($me) : (array)$me['permissions']) !== [];   // Vorschau: Rechte der Rolle
 }
 
+/** user_load je Konto nur einmal, solange eine Liste geladen ist (gv_person_prime) – vor einer Aktion immer frisch */
+function vm_user(int $uid): ?array {
+    if (!isset($GLOBALS['__gv_person'])) return user_load($uid);
+    if (!array_key_exists($uid, $GLOBALS['__gv_users'] ?? [])) $GLOBALS['__gv_users'][$uid] = user_load($uid);
+    return $GLOBALS['__gv_users'][$uid];
+}
+
 /**
  * Darf $actor gegen das Konto $uid handeln? Gilt für die ganze Person (eine Sperre trifft alle ihre Konten):
  * nie man selbst, nie die Besitzerin; Besitzerin/RootAdmin ohne Rangprüfung; sonst nur mit höherem Rang als jedes Konto der Person.
@@ -40,7 +47,7 @@ function vm_can_target(array $actor, int $uid): bool {
         if (roles_is_owner($actor)) return true;
         $mine = roles_rank($actor);
         foreach ($person as $p) {
-            if (($u = user_load($p)) && (roles_is_superuser($u) || roles_rank($u) >= $mine)) return false;
+            if (($u = vm_user($p)) && (roles_is_superuser($u) || roles_rank($u) >= $mine)) return false;
         }
         return true;
     } catch (Throwable $e) { error_log('voicemod: Rang nicht prüfbar (' . get_class($e) . ')'); return false; }
@@ -70,7 +77,7 @@ function vm_present(array $sight): array {
 
 /** Kanäle, in die $uid verschoben werden kann: sichtbar für die Moderation UND von der Zielperson betretbar → [id => Name] */
 function vm_move_targets(array $sight, int $uid, int $current): array {
-    $u = user_load($uid);
+    $u = vm_user($uid);
     if (!$u) return [];
     $ctx = vo_user_ctx($u);
     $out = [];
@@ -100,14 +107,6 @@ function vm_recent(array $sight, int $max = 20): array {
         if (count($out) >= $max) break;
     }
     return $out;
-}
-
-/** Meldet sich der Sprachdienst? (live_ts = Zeit der letzten angenommenen Meldung, gcvoicelive.php) */
-function vm_service_alive(): bool {
-    vo_schema();
-    $st = vo_db()->query("SELECT v FROM voice_settings WHERE k = 'live_ts'");
-    $v = (int)$st->fetchColumn(); $st->closeCursor();
-    return $v >= time() - GV_STALE;
 }
 
 function vm_reason(string $s): string {

@@ -49,58 +49,17 @@ function gnet_aliases(array $ids): array {
     require_once __DIR__ . '/ghostid.php';
     nc_gid_merges_schema();
     $db = nc_db(); $low = fn($v) => strtolower(trim((string)$v));
-    $gn = $vr = [];
-    foreach ($ids as $id) if ($u = gid_uid_of($id)) $gn[$id] = $u; else $vr[] = $id;
+    $many = nc_person_ids_many($ids);
+    $alias = $gn = $vr = [];
+    foreach ($ids as $id) { $alias[$id] = $many[$low($id)] ?? [$id]; if ($u = gid_uid_of($id)) $gn[$id] = $u; else $vr[] = $id; }
 
-    $uids = $now = [];   // VRChat-ID => [uid => true] (mit Geschichte / nur heute)
-    if ($vr) {
-        foreach (['SELECT vrc_id, user_id FROM accounts WHERE LOWER(vrc_id) IN (?)', 'SELECT vrc_id, gn_uid FROM nexus_devices WHERE gn_uid > 0 AND LOWER(vrc_id) IN (?)'] as $sql)
-            foreach (gnet_in($db, $sql, $vr) as [$v, $u]) if ((int)$u > 0) { $uids[$low($v)][(int)$u] = true; $now[$low($v)][(int)$u] = true; }
-        foreach (gnet_in($db, 'SELECT vrc_id, user_id FROM gid_merges WHERE user_id > 0 AND LOWER(vrc_id) IN (?)', $vr) as [$v, $u]) $uids[$low($v)][(int)$u] = true;
-    }
-    $last = [];   // uid => zuletzt verbundene VRChat-ID
-    foreach (setting_cache() as $k => $v) if (strncmp((string)$k, 'vrc_last_', 9) === 0 && preg_match('/^[1-9][0-9]{0,9}$/', substr((string)$k, 9))) $last[(int)substr((string)$k, 9)] = $low($v);
-    $want = array_flip($vr);
-    foreach ($last as $u => $v) if (isset($want[$v])) $uids[$v][$u] = true;
-
-    $allUids = array_values($gn);
-    foreach ($uids as $set) $allUids = array_merge($allUids, array_keys($set));
-    $allUids = array_values(array_unique($allUids));
-    $vids = []; $alive = [];
-    if ($allUids) {
-        foreach (['SELECT user_id, vrc_id FROM accounts WHERE user_id IN (?)', 'SELECT gn_uid, vrc_id FROM nexus_devices WHERE gn_uid IN (?)', 'SELECT user_id, vrc_id FROM gid_merges WHERE user_id IN (?)'] as $sql)
-            foreach (gnet_in($db, $sql, $allUids) as [$u, $v]) $vids[(int)$u][] = $low($v);
-        foreach ($allUids as $u) if (isset($last[$u])) $vids[$u][] = $last[$u];
-        $alive = gnet_alive($allUids);
-    }
-    // Gelöschte Konten: ihre Zuordnung steht mit user_id = 0 unter der alten gn_-Kennung
-    $goneOf = $old = [];
-    if ($vr) foreach (gnet_in($db, 'SELECT vrc_id, gn_id FROM gid_merges WHERE user_id = 0 AND LOWER(vrc_id) IN (?)', $vr) as [$v, $g]) if (gid_uid_of($low($g))) $goneOf[$low($v)][$low($g)] = true;
-    $gids = array_keys($gn);
-    foreach ($goneOf as $set) $gids = array_merge($gids, array_keys($set));
-    if ($gids) foreach (gnet_in($db, 'SELECT gn_id, vrc_id FROM gid_merges WHERE user_id = 0 AND gn_id IN (?)', array_unique($gids)) as [$g, $v]) $old[$low($g)][] = $low($v);
-    $extra = array_values(array_diff(array_map('gid_uid_of', array_unique($gids)), array_keys($alive)));
-    if ($extra) $alive += gnet_alive($extra);
-
-    $alias = $cur = [];
-    foreach ($ids as $id) {
-        $al = [$id];
-        if (isset($gn[$id])) {
-            $u = $gn[$id];
-            $al = array_merge($al, $vids[$u] ?? []);
-            if (!isset($alive[$u])) $al = array_merge($al, $old[$id] ?? []);
-            $cur[$id] = [$u];
-        } else {
-            foreach (array_keys($goneOf[$id] ?? []) as $g) {
-                if (!isset($alive[gid_uid_of($g)])) $al[] = $g;
-                $al = array_merge($al, $old[$g] ?? []);
-            }
-            foreach (array_keys($uids[$id] ?? []) as $u) { $al[] = 'gn_' . $u; $al = array_merge($al, $vids[$u] ?? []); }
-            $cur[$id] = array_keys($now[$id] ?? []);
-        }
-        $alias[$id] = array_values(array_unique(array_filter($al, fn($x) => $x !== '' && nx_cid_ok($x))));
-    }
-    return [$alias, ['uids' => $cur, 'active' => $alive]];
+    // Welche Konten tragen die VRChat-ID heute? (ohne Geschichte: nur dafür zählt „Konto aus“)
+    $now = [];
+    foreach (['SELECT vrc_id, user_id FROM accounts WHERE LOWER(vrc_id) IN (?)', 'SELECT vrc_id, gn_uid FROM nexus_devices WHERE gn_uid > 0 AND LOWER(vrc_id) IN (?)'] as $sql)
+        foreach (gnet_in($db, $sql, $vr) as [$v, $u]) if ((int)$u > 0) $now[$low($v)][(int)$u] = true;
+    $cur = []; $all = [];
+    foreach ($ids as $id) { $cur[$id] = isset($gn[$id]) ? [$gn[$id]] : array_keys($now[$id] ?? []); $all = array_merge($all, $cur[$id]); }
+    return [$alias, ['uids' => $cur, 'active' => gnet_alive(array_values(array_unique($all)))]];
 }
 
 /** Verbindungen nicht zeigen (gesperrt an irgendeiner Kennung der Person, Konto deaktiviert, abgelaufen oder gelöscht): [Kennung => true]. Lesefehler werfen. */
