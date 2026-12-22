@@ -225,6 +225,36 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
             bob2.close();
         });
 
+        await t('Widerruf und geänderte Nummer: je Grund ein Satz, „Neu vergleichen“; nach einem Widerruf bleibt der Hinweis', async () => {
+            const p = a.page;
+            // Zustand wie nach einem „devrev“ des Kontakts, direkt im Speicher dieses Browsers gesetzt
+            const set = why => p.evaluate(async ([uid, who, why2]) => {
+                const store = await GChatStore.open({ uid, confirmedAt: Date.now() });
+                await store.tx(async tx => {
+                    const info = (await tx.get('info', who)) || { changed: false, why: '', warn: {}, ses2: {}, created: {}, listed: [] };
+                    info.changed = true; info.why = why2;
+                    tx.put('info', who, info);
+                    if (why2 === 'rev') tx.message(who, { id: 'rev:test', sys: true, kind: 'rev', from: who, text: 'Diese Person hat ein Gerät entfernt – neue Sicherheitsnummer.', at: Date.now() });
+                });
+                store.close();
+            }, [A, B, why]);
+            await set('rev');
+            const banner = p.locator('.gc-banner', { hasText: 'Ein Gerät wurde entfernt' });
+            await banner.waitFor({ timeout: 30000 });
+            await p.locator('.gc-sys', { hasText: 'Diese Person hat ein Gerät entfernt' }).waitFor();
+            assert.strictEqual(await banner.getByRole('button', { name: 'Verstanden' }).count(), 0);
+            await banner.getByRole('button', { name: 'Neu vergleichen' }).click();
+            await dialog(p).getByText('Ein Gerät wurde entfernt').waitFor();
+            await p.keyboard.press('Escape');
+            await set('cert');
+            await p.locator('.gc-banner', { hasText: 'Ein bestätigtes Gerät ist dazugekommen.' }).waitFor({ timeout: 30000 });
+            await set('');
+            const added = p.locator('.gc-banner', { hasText: 'Ein neues Gerät ist dazugekommen.' });
+            await added.waitFor({ timeout: 30000 });
+            await added.getByRole('button', { name: 'Verstanden' }).click();
+            await added.waitFor({ state: 'detached' });
+        });
+
         await t('Gruppen-/App-Hinweise: „in der App ansehen“', async () => {
             await bob.chat.e2e.sendPayload(A, { t: 'call', op: 'offer', id: 'c1', at: Date.now() });
             await a.page.locator('.gc-sys', { hasText: 'Anruf – das geht nur in der App.' }).waitFor({ timeout: 30000 });

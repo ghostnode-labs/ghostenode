@@ -330,7 +330,7 @@
             return T(t) + (m.n > 1 ? ' (' + m.n + '×)' : '');
         };
         function message(id, m, q, byId) {
-            if (m.sys) return h('div', { class: 'gc-sys' }, icon(m.kind ? 'geraete' : 'warn', 20), h('span', {}, sysText(m)), h('span', { class: 'gc-time' }, K.short(m.at)));
+            if (m.sys) return h('div', { class: 'gc-sys' }, icon(m.kind ? 'geraete' : 'warn', 20), m.kind === 'rev' ? h('span', { class: 'gc-sr' }, T('Hinweis')) : null, h('span', {}, sysText(m)), h('span', { class: 'gc-time' }, K.short(m.at)));
             const who = m.me ? T('Du') : nameOf(id), st = m.me ? stateOf(m, q) : null;
             const body = [];
             if (m.reply && !m.deleted) {
@@ -419,12 +419,26 @@
                 h('div', {}, h('p', {}, text), when ? h('p', { class: 'gc-hint' }, T('Gerät angemeldet: {zeit}', { zeit: when })) : null,
                     why ? h('details', {}, h('summary', {}, T('Was bedeutet das?')), h('p', {}, why)) : null, h('div', { class: 'gc-actions' }, buttons)));
         }
+        /** ein Satz je Grund, warum die Sicherheitsnummer neu ist ('' = neues Gerät, 'cert' = bestätigtes Gerät, 'rev' = entfernt) */
+        const changedText = why => (why === 'rev' ? T('Ein Gerät wurde entfernt. Die Sicherheitsnummer ist neu.')
+            : why === 'cert' ? T('Ein bestätigtes Gerät ist dazugekommen. Die Sicherheitsnummer ist neu.') : T('Ein neues Gerät ist dazugekommen. Die Sicherheitsnummer hat sich geändert.'));
+        function changedBanner(id, info) {
+            return h('div', { class: 'gc-banner' + (info.why === 'cert' ? '' : ' warn'), role: 'status' }, icon('geraete'),
+                h('div', {}, h('p', {}, changedText(info.why)), h('div', { class: 'gc-actions' },
+                    button(T('Neu vergleichen'), () => safety(id), { class: 'primary' }),
+                    // nach einem Widerruf bleibt der Hinweis, bis die Nummer neu verglichen ist
+                    info.why === 'rev' ? null : button(T('Verstanden'), act(() => chat.dismiss(id))))));
+        }
         async function renderBanners(id) {
-            const list = id === 'system' ? [] : await chat.notices(id);
-            const sig = JSON.stringify([K.lang(), nameOf(id), list]);
+            const all = id === 'system' ? [] : await chat.notices(id);
+            const info = id === 'system' ? null : await store.get('info', id);
+            const changed = info && info.changed ? { why: info.why || '' } : null;
+            // die Zeilen je Gerät („dazugekommen“) stecken im Sammel-Hinweis
+            const list = changed ? all.filter(n => n.why !== 'cert' && n.why !== 'added') : all;
+            const sig = JSON.stringify([K.lang(), nameOf(id), list, changed]);
             if (!el || el.id !== id || sig === sigBanner) return;
             sigBanner = sig;
-            clear(el.banners).append(...list.map(n => banner(id, n)));
+            clear(el.banners).append(...(changed ? [changedBanner(id, changed)] : []), ...list.map(n => banner(id, n)));
         }
         async function safety(id) {
             let r;
@@ -434,6 +448,7 @@
             const body = [
                 r.number ? h('p', {}, T('Vergleicht diese Nummer persönlich oder in einem Anruf. Ist sie bei euch beiden gleich, liest niemand heimlich mit.'))
                     : h('p', {}, r.wait ? T('Entscheide zuerst über deine eigenen neuen Geräte (Bereich „Geräte“).') : T('Es gibt gerade keine Nummer: Ein Gerät lässt sich nicht prüfen.')),
+                r.changed ? h('p', { class: 'gc-warn' }, changedText(r.why)) : null,
                 r.number ? h('p', { class: 'gc-safety', 'aria-label': groups.join(' ') }, groups.map(g => h('span', {}, g))) : null,
                 r.verified ? h('p', { class: 'gc-ok' }, T('Du hast diese Nummer bestätigt.')) : null,
                 h('ul', { class: 'gc-devlist' }, r.devices.map(d => h('li', {}, devShort(d.device) + ' – ' + (status[d.st] || d.st)))),
