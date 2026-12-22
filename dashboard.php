@@ -405,7 +405,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                             <a href="<?php echo e($p['href']); ?>" class="tile search-item node-item <?php echo $p['locked'] ? 'locked' : ''; ?> <?php echo $p['hidden'] ? 'is-hidden' : ''; ?>"
                                <?php echo $external ? 'target="_blank" rel="noopener noreferrer"' : ''; ?>
                                data-search-text="<?php echo e(mb_strtolower($p['title'] . ' ' . $p['description'] . ' ' . $g['cat']['name'] . ' ' . $p['live'], 'UTF-8')); ?>">
-                                <span class="tile-icon"><?php echo e($p['icon'] ?: '📄'); ?></span>
+                                <span class="tile-icon"><?php echo gn_icon_html($p['icon'] ?: '📄', (string)$p['href'], 30); ?></span>
                                 <span class="tile-body">
                                     <span class="tile-title"><?php echo e($p['title']); ?>
                                         <?php if ($access_icon[$p['access']]): ?><span class="badge-acc" title="<?php echo e(PAGE_ACCESS[$p['access']]); ?>"><?php echo $access_icon[$p['access']]; ?></span><?php endif; ?>
@@ -525,7 +525,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
 <?php
 // 9.0: Befehlspalette (Strg+K) – Seiten, die die Person öffnen darf, plus Aktionen
 $cmd = [];
-foreach ($groups as $g) foreach ($g['pages'] as $p) if (!$p['locked']) $cmd[] = ['i' => $p['icon'] ?: '📄', 't' => $p['title'], 's' => $g['cat']['name'], 'h' => $p['href']];
+foreach ($groups as $g) foreach ($g['pages'] as $p) if (!$p['locked']) $cmd[] = ['i' => $p['icon'] ?: '📄', 't' => $p['title'], 's' => $g['cat']['name'], 'h' => $p['href']] + (gn_is_wolf((string)$p['href']) ? ['w' => 1] : []);
 foreach ([['🔍', 'Globale Suche', 'search.php', null], ['⬇', 'Downloads', 'downloads.php', null], ['📜', 'Changelog', 'changelog.php', null], ['🩺', 'Status der Dienste', 'status.php', null],
           ['👤', 'Mein Bereich', 'me.php', 'login'], ['🔔', 'Benachrichtigungen', 'me.php?tab=notes', 'login'], ['🔐', 'Mein Konto (Passwort, 2FA, Geräte)', 'admin.php?tab=account', 'login'],
           ['👥', 'Admin: Benutzer', 'admin.php?tab=users', 'users.view'], ['📋', 'Admin: Protokoll', 'admin.php?tab=audit', 'audit.view'], ['🛡', 'Admin: Sicherheit', 'admin.php?tab=security', 'security.manage'],

@@ -194,7 +194,7 @@ t(($p2['ok'] ?? false) === true, 'gn-Konto lädt hoch' . $errOf($p2));
 $lw = $web($anna, 'photos', ['album' => $alb]); $lg = $web($gina, 'list');
 t($lw['items'][0]['author'] === $gina['pub'] && $lg['albums'][0]['id'] === $alb && $lg['albums'][0]['mv'] === 2 && $lg['quota']['used'] === 300, 'Autor öffentlich, Liste und Kontingent für gn-Konten');
 $all = json_encode([$m2, $lw, $lg, $web($anna, 'list')]);
-t(!preg_match('/gn_\d/', $all), 'nirgends die interne gn_<Nummer>');
+t(!preg_match('/gn_[0-9]{1,10}(?![a-z0-9])/', $all), 'nirgends die interne gn_<Nummer>');   // öffentliche Kennungen (gn_ + 12 Zeichen) dürfen mit einer Ziffer beginnen
 $js = (getenv('GC_JS_DIR') ?: $root . '/assets/js') . '/gc-albumcrypt.js';
 $node = trim((string)shell_exec('command -v node'));
 if (is_file($js) && $node !== '') {

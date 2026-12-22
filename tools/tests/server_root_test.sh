@@ -626,6 +626,8 @@ echo; echo "--- 🖥 GhostDesktop (xrdp nur über GhostVPN, Konto, Lockdown)"
 teil desktop_root_test bash "$HERE/desktop_root_test.sh"
 echo; echo "--- 🎙 Sprachraum im Browser (GhostVoice Web: Brücke, nginx, Unit, Schlüssel, Apache-Mikrofon, Node-Tests mit Schein-mumble-server)"
 teil voiceweb_root_test bash "$HERE/voiceweb_root_test.sh"
+echo; echo "--- 💬 Browser-Chat (eigene Adresse dm.<domain>: nginx nur Chat-Dateien, ohne DNS nur Hinweis, echter nginx-Lauf)"
+teil gchat_root_test bash "$HERE/gchat_root_test.sh"
 
 # ---- Gesamtergebnis: EINE Bedingung. Jeder Teiltest läuft über „teil“ (sammelt Fehlschläge); eine neue Datei *_root_test.sh, die niemand aufruft, ist selbst ein Fehler.
 for f in "$HERE"/*_root_test.sh; do

@@ -341,6 +341,8 @@ $(sa_sources_help)
                     „an“/„aus“ schalten Punkte (ohne Angabe alle 6), Einstellungen /etc/ghostnode/tempo.conf, „ghostnode update“ wendet an Punkte erneut an
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur RootAdmins stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
+  gchat [status|einrichten|update|entfernen]  💬 Browser-Chat auf eigener Adresse (dm.<domain>, --host=NAME): nginx liefert dort nur die Chat-Dateien
+                    (sonst 404, kein Zugriffsprotokoll); ohne DNS-Eintrag nur ein Hinweis; Schalter getrennt in der Zentrale (Server, Standard aus)
   voice web [status|install|update|remove]  🎙 Sprachraum im Browser (GhostVoice Web, Test): Brücke ghostnode-voiceweb nur 127.0.0.1:18105,
                     wss://voiceweb.<domain>/ws über nginx, je Browser eine Mumble-Verbindung mit Einmal-Token der Webseite (kein Passwort im Browser);
                     --host=NAME (Standard voiceweb.<domain>) · --mumble=HOST:PORT (Sprachserver später auf einem zweiten Host) · --mumble-name=NAME
@@ -427,7 +429,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -515,6 +517,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = admin ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
+    elif [ "$prev" = gchat ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status einrichten update entfernen" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sperre passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -699,6 +703,7 @@ for a in "$@"; do
            [ "$CMD" = tempo ] && continue       # status|check|an [punkt…]|aus [punkt…]|reset
            [ "$CMD" = nitter ] && continue      # status|install|update|konto [liste|entfernen NR] --stdin|entfernen
            [ "$CMD" = mcp ] && continue         # status|install|update|token neu NAME --nur-lesen|token liste|token sperren ID|deploykey|remove
+           [ "$CMD" = gchat ] && continue      # 💬 status|einrichten|update|entfernen --host= (Block „gn-gchat“)
            case "$CMD" in voice|ghostvoice) continue ;; esac   # 🎙 web status|install|update|remove --host= --mumble= --mumble-name= (Block „gn-voiceweb“)
            case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
            [ "$CMD" = admin-geraet ] && continue   # neu|liste|sperren @konto handy|uhr --name= --tage= --rechte= --uhr-gefaehrlich
@@ -834,6 +839,7 @@ gn_modul_ok 73-vpn.sh && . "$GN_MOD_DIR/73-vpn.sh"   # gn-vpn (🛡 GhostVPN: Wi
 gn_modul_ok 74-voiceweb.sh && . "$GN_MOD_DIR/74-voiceweb.sh"   # gn-voiceweb (🎙 Sprachraum im Browser: GhostVoice Web, Brücke zu mumble-server)
 gn_modul_ok 75-lockdown.sh && . "$GN_MOD_DIR/75-lockdown.sh"   # gn-lockdown (🚨 Lockdown: SSH neuer Port, Firewall zu, Web 503, Totmann)
 gn_modul_ok 76-desktop.sh && . "$GN_MOD_DIR/76-desktop.sh"   # gn-desktop (🖥 GhostDesktop: XFCE/KDE per Remotedesktop, nur über GhostVPN)
+gn_modul_ok 77-gchat.sh && . "$GN_MOD_DIR/77-gchat.sh"   # gn-gchat (💬 Browser-Chat: eigene Adresse dm.<domain>, nur die Chat-Dateien)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -874,6 +880,7 @@ case "$CMD" in
         want ftp  && setup_ftp
         want cron && setup_cron
         want tls  && setup_tls
+        want web && [ "$RUN_MODE" = systemd ] && { gch_auto || true; }   # 💬 Browser-Chat (dm.<domain>): nur, wenn der DNS passt; sonst ein Hinweis – bricht nie ab
         want fw   && setup_firewall
         weblog_rotation || true   # nginx-Protokolle mit IP-Adressen: 14 Tage (Block „gn-weblogs“)
         { want web && want postfach; } && { setup_postbox || warn "Postfach nicht eingerichtet – erneut: $0 postfach an"; }   # 9.6: internes Postfach (Postfix, nur lokal)
@@ -932,6 +939,7 @@ case "$CMD" in
         want bot && setup_bot
         want voice && voice_update   # Voice 2.0: Ice-Einstellungen + Authenticator (mumble-server nur bei Änderung neu starten)
         want voice && vw_installed && { vw_update || warn "Sprachraum im Browser: nicht aktualisiert – Details: $0 voice web status"; }   # 🎙 nur wenn eingerichtet (ghostnode voice web install)
+        want web && [ "$RUN_MODE" = systemd ] && { gch_auto || true; }   # 💬 Browser-Chat: nginx-Block und Dateiliste nachziehen (ohne DNS nur ein Hinweis) – bricht nie ab
         want cron && setup_cron   # Wächter/Backup/Auto-Update mit dem neuesten Stand
         [ -f "$SP_CONF" ] && { ( sp_refresh ) || warn "Zusatzspeicher: Dienst-Dateien nicht aktualisiert – Details: $0 speicher status"; }   # 🗄 nur wenn eingerichtet
         want fw   && setup_firewall   # nur hinzufügen, nie zurücksetzen; fail2ban mit passender Protokollquelle
@@ -1071,6 +1079,7 @@ case "$CMD" in
     tempo) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_tempo ;;   # ⚡ Speedboost (Block „gn-tempo“)
     nitter) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_nitter ;;   # 🐦 eigene Nitter-Instanz (Block „gn-nitter“), Grauzone, nur Besitzerin
     mcp) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_mcp ;;
+    gchat) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite ist auf diesem Server abgewählt (--skip=web / Rolle)."; cmd_gchat ;;   # 💬 Browser-Chat (Block „gn-gchat“)
     voice|ghostvoice) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want voice || die "Voice ist auf diesem Server abgewählt (--skip=voice / Rolle)."; cmd_voice ;;   # 🎙 Sprachraum im Browser (Block „gn-voiceweb“)   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;

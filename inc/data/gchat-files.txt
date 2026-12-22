@@ -1,0 +1,26 @@
+# GhostCommunity E5: alles, was die Chat-Adresse (dm.<domain>) ausliefert – DIE EINE Stelle. Sonst gibt es dort nur 404.
+# Zeilen „art pfad“: php = Skript (nur diese werden ausgeführt), js = Skript in Ladereihenfolge (gchat.php), css = Stil, img = Bild.
+# Gelesen von inc/modules/gchat_tor.php (Seitengerüst) und server/module/77-gchat.sh (nginx); nach Änderungen: ghostnode update.
+# Noch fehlende Dateien sind erlaubt (kommen mit späteren Etappen): die Seite überspringt sie, nginx antwortet 404.
+php gchat.php
+php gchat-einlass.php
+php gchatapi.php
+css assets/css/hig.css
+css assets/css/gchat.css
+js assets/js/gchat-start.js
+js assets/js/gc-e2ecore.js
+js assets/js/gchat-proto.js
+js assets/js/gn-scrypt.js
+js assets/js/gchat-store.js
+js assets/js/gchat-trust.js
+js assets/js/gchat-core.js
+js assets/js/gchat-backup.js
+js assets/js/gc-e2e-bridge.js
+js assets/js/gc-roomcrypt.js
+js assets/js/gc-imgstrip.js
+js assets/js/gc-albumcrypt.js
+js assets/js/gchat-pair.js
+js assets/js/gchat-ui.js
+img assets/img/brand/wolf-32.png
+img assets/img/brand/wolf-128.png
+img assets/img/brand/wolf-256.png

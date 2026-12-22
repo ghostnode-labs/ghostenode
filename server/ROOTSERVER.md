@@ -516,6 +516,21 @@ Die Brücke `server/voiceweb/` (Node.js, nur eingebaute Module) läuft als eigen
 
 **Späterer Umzug auf einen zweiten Host:** `ghostnode voice web install --mumble=voice.example.org:64738 [--mumble-name=voice.example.org]` – die Ziel-Adresse bleibt in `voiceweb.env`. Auf dem Sprachserver dann `autobanSuccessfulConnections=false` selbst setzen und die IP der Brücke im Admin → Sprachräume („Abgleich-Adressen“) eintragen.
 
+## Browser-Chat (💬 `ghostnode gchat`)
+
+Der verschlüsselte Chat im Browser läuft auf einer **eigenen Adresse** (`dm.<domain>`): die Schlüssel liegen im Speicher des Browsers und sind an
+diese Adresse gebunden. Sie liegt auf diesem Server und nutzt die vorhandene Webseite; nginx liefert dort nur die Dateien aus
+`inc/data/gchat-files.txt`, alles andere ist 404. Kein Zugriffsprotokoll für diese Adresse.
+
+1. **DNS:** A-Eintrag `dm` → IP dieses Servers (oder Wildcard). Andere Adresse: `--host=NAME`.
+2. **Befehl:** `ghostnode gchat einrichten` (wiederholbar; auch Teil von `ghostnode update`, sobald der DNS stimmt).
+3. **Prüfen:** `ghostnode gchat status`
+4. **Einschalten:** Admin-Zentrale → Server → „Browser-Chat“ → „Prüfen und einschalten“. Standard ist aus; eingeschaltet wird nur, wenn der
+   Selbsttest besteht (Adresse erreichbar, Zertifikat gültig, strenge Kopfzeilen, andere Seiten gesperrt). Möglich sind Fehlalarme „gehört nicht zu
+   diesem Server“: hinter NAT, wenn `/etc/hosts` den eigenen Namen auf `127.0.1.1` legt, oder wenn nur `dm` einen IPv6-Eintrag (AAAA) hat.
+
+Entfernen: `ghostnode gchat entfernen` (Schalter aus, nginx-Block und das eigene Zertifikat weg, `update` richtet nichts wieder ein; Daten bleiben).
+
 ## Feinabstimmung (PHP-FPM und MariaDB)
 
 `ghostnode install` und jedes `ghostnode update` stellen PHP-FPM (Pool `ghostnode`) und MariaDB nach Kernen und RAM ein. Geändert wird nur, wenn sich ein Wert ändert; vorher wird geprüft (`php-fpmX.Y -t`, `mariadbd --help --verbose` bzw. `mysqld --validate-config`). Ist die neue Einstellung ungültig, bleibt der alte Stand. Sicherungen liegen daneben als `*.bak-ghostnode-<Zeit>` (die letzten 3).

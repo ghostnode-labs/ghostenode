@@ -39,7 +39,7 @@ file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export(realpath(__DIR__ . '/../..'), true) . '); require "nexuschat.php";');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
-$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
+$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '6'] + getenv());
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 function call(string $a, array $body): array {
     global $port;
@@ -150,6 +150,21 @@ try {
     $bad = sig_part($kb); $bad['kyber']['pub'] = base64_encode(random_bytes(5000));
     $r = call('publish', ['token' => $tok['b'], 'protos' => ['nexus-v1', 'signal-v1'], 'sig' => $bad] + nexus_publish($kb));
     t(isset($r['sig_error']) && $r['protos'] === ['nexus-v1'], 'publish: ungültiger Kyber-Schlüssel → sig_error, Rückfall');
+    // gleichzeitige Anfragen: jeder Einmal-Schlüssel genau einmal, kein „database is locked“
+    $kc = nexus_keys(); $pc = nexus_publish($kc);
+    $pc['opks'] = array_map(fn($i) => ['id' => 5000 + $i, 'pub' => base64_encode(random_bytes(32))], range(1, 40));
+    $devC2 = call('publish', ['token' => $tok['c']] + $pc)['device'];
+    $devA2 = call('publish', ['token' => $tok['a']] + nexus_publish(nexus_keys()))['device'];
+    $mh = curl_multi_init(); $hs = [];
+    for ($i = 0; $i < 48; $i++) {
+        [$act, $bd] = $i % 2 ? ['bundles', ['token' => $tok['a'], 'uid' => $users['c']]] : ['send', ['token' => $tok['a'], 'device' => $devA2, 'msgs' => [['to' => $users['c'], 'dev' => $devC2, 'body' => 'x' . $i]]]];
+        $h = curl_init('http://127.0.0.1:' . $port . '/nexuschat.php?a=' . $act);
+        curl_setopt_array($h, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($bd), CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60]); curl_multi_add_handle($mh, $h); $hs[] = [$act, $h];
+    }
+    do { curl_multi_exec($mh, $run); curl_multi_select($mh, 0.2); } while ($run > 0);
+    $got = []; $bad = 0;
+    foreach ($hs as [$act, $h]) { $r = json_decode((string)curl_multi_getcontent($h), true); if (!is_array($r) || isset($r['error'])) $bad++; elseif ($act === 'bundles') foreach ($r['bundles'] as $x) if ($x['device'] === $devC2) $got[] = $x['opk']['id'] ?? 0; }
+    t($bad === 0 && count($got) === 24 && count(array_unique($got)) === 24 && !in_array(0, $got, true), 'gleichzeitig: jeder Einmal-Schlüssel genau einmal, keine Fehler (' . $bad . ' Fehler, ' . count(array_unique($got)) . '/' . count($got) . ')');
     // 10) entfernen löscht auch die neuen Tabellen
     call('publish', ['token' => $tok['b'], 'protos' => ['nexus-v1', 'signal-v1'], 'sig' => sig_part($kb) + []] + nexus_publish($kb));
     $q = fn(string $t) => (function () use ($t, $db, $devB) { $s = $db->prepare('SELECT COUNT(*) FROM ' . $t . ' WHERE device_id = ?'); $s->execute([$devB]); return (int)$s->fetchColumn(); })();

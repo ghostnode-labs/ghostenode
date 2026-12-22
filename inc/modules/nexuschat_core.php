@@ -38,17 +38,24 @@ const CH_WEB_DEVICES = 4;
 const CH_WEB_NEW_PER_DAY = 5;
 const CH_BUNDLES_PER_HOUR = 60;   // Einmal-Schlüssel je Zielperson (nie für eigene Geräte): Browser danach 429, App danach Pakete ohne Einmal-Schlüssel
 const CH_REMOVE_PER_HOUR = 20;
+const CH_DEVICES_MANY = 50;       // Personen je devices_many
+const CH_LOOKUPS_PER_MIN = 1500;  // abgefragte Personen (devices + devices_many) je Konto
 const CH_BODY_MAX = 30000;        // eine Nachricht (wie BODY_MAX in assets/js/gchat-store.js)
 const CH_GONE_KEEP = 400 * 86400;
 const CH_WEB_IDLE = 60 * 86400;
 /** Kurzzeit-Zähler (Fenster in Sekunden) in chat_wait_rate; Schlüssel nur als Prüfsumme (keine Kontaktlisten). true = über $max */
-function ch_over(PDO $db, string $what, string $subject, int $max, int $window): bool {
+function ch_over(PDO $db, string $what, string $subject, int $max, int $window, int $add = 1): bool {
     $win = intdiv(time(), $window);
     $k = 'gcc' . $window . '|' . substr(hash('sha256', $what . '|' . $subject), 0, 40);
     $db->prepare('INSERT OR IGNORE INTO chat_wait_rate (k, day, n) VALUES (?, ?, 0)')->execute([$k, $win]);
-    $st = $db->prepare('UPDATE chat_wait_rate SET n = CASE WHEN day = ? THEN n + 1 ELSE 1 END, day = ? WHERE k = ? AND (day <> ? OR n < ?)');
-    $st->execute([$win, $win, $k, $win, $max]);
+    // $add auf einmal: nur wenn ALLE noch hineinpassen (sonst nichts gezählt). Grenze vorher abgezogen – „n + ?“ vergliche SQLite als Text
+    $st = $db->prepare('UPDATE chat_wait_rate SET n = CASE WHEN day = ? THEN n + ' . $add . ' ELSE ' . $add . ' END, day = ? WHERE k = ? AND (day <> ? OR n <= ?)');
+    $st->execute([$win, $win, $k, $win, $max - $add]);
     return $st->rowCount() < 1;
+}
+/** Geräte-Abfragen: gezählt werden Personen (devices = 1, devices_many = Anzahl), für Web und App eines Kontos gemeinsam */
+function ch_lookup_brake(PDO $db, array $acc, int $persons): void {
+    if (ch_over($db, 'lookup', strtolower((string)$acc['vrc_id']), CH_LOOKUPS_PER_MIN, 60, $persons)) throw new CcError(429, 'Zu viele Geräte-Abfragen – kurz warten.', 'rate');
 }
 /** Nacheinander ausführen (Zählen + Anlegen ohne Lücke), über alle PHP-Prozesse dieses Servers */
 function ch_locked(string $name, callable $fn) {
@@ -101,7 +108,7 @@ function ch_web_cleanup(): int {
     $st = $db->prepare("SELECT device_id FROM chat_devices WHERE kind = 'web' AND last_seen < ?"); $st->execute([$now - CH_WEB_IDLE]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $dev) { ch_delete_device($db, (string)$dev); $n++; }
     $st = $db->prepare('DELETE FROM chat_dev_gone WHERE at < ?'); $st->execute([$now - CH_GONE_KEEP]); $n += $st->rowCount();
-    $db->prepare("DELETE FROM chat_wait_rate WHERE k LIKE 'gcc3600|%' AND day < ?")->execute([intdiv($now, 3600) - 1]);
+    foreach ([60, 600, 3600] as $w) $db->prepare("DELETE FROM chat_wait_rate WHERE k LIKE 'gcc" . $w . "|%' AND day < ?")->execute([intdiv($now, $w) - 1]);
     return $n;
 }
 /** Instanz-Kennung eines Browsers (Zufall, liegt nur dort): gespeichert wird die Prüfsumme */
@@ -213,6 +220,21 @@ function ch_sig_bundle(PDO $db, array $d, bool $take = true): array {
     return ['reg' => (int)$d['reg_id'], 'ik' => $d['sig_ik'], 'bind' => $d['sig_bind'], 'spk' => json_decode((string)$d['sig_spk'], true), 'kyber' => $ky,
         'opk' => $opk ? ['id' => (int)$opk['opk_id'], 'pub' => $opk['pub']] : null];
 }
+/** Geräte mehrerer Personen in EINER Abfrage – dieselben Bedingungen wie ch_devices() */
+function ch_devices_of(array $uids): array {
+    if (!$uids) return [];
+    $st = ch_db()->prepare('SELECT * FROM chat_devices WHERE vrc_id IN (' . implode(',', array_fill(0, count($uids), '?')) . ') AND last_seen > ? AND (shared = 0 OR created > ?) ORDER BY created');
+    $st->execute(array_merge($uids, [time() - 60 * 86400, time() - CH_SHARED_TTL]));
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+/** öffentliche Angaben eines Geräts (devices / devices_many); „zuletzt aktiv“ nur für die eigenen ($own) */
+function ch_device_out(array $d, bool $own): array {
+    return ['device' => $d['device_id'], 'ik_dh' => $d['ik_dh'], 'ik_sig' => $d['ik_sig'],
+        'spk' => ['id' => (int)$d['spk_id'], 'pub' => $d['spk_pub'], 'sig' => $d['spk_sig']], 'created' => (int)$d['created'], 'protos' => ch_protos_out($d)] + ($own ? ['last_seen' => (int)$d['last_seen']] : [])
+        + (ch_sig_ok($d) ? ['sig_ik' => $d['sig_ik'], 'sig_bind' => $d['sig_bind'], 'reg' => (int)$d['reg_id']] : [])
+        + ($d['kind'] !== '' ? ['kind' => $d['kind']] : [])
+        + ($d['cert_by'] !== '' ? ['cert' => ['by' => $d['cert_by'], 'sig' => $d['cert_sig'], 'at' => (int)$d['cert_at']]] : []);
+}
 /** $gn !== null: nur Geräte, die über diese GhostID angemeldet wurden (9.9 Warte-Zustellung) */
 function ch_devices(string $uid, ?int $gn = null): array {
     $st = ch_db()->prepare('SELECT * FROM chat_devices WHERE vrc_id = ? AND last_seen > ? AND (shared = 0 OR created > ?)' . ($gn !== null ? ' AND gn_uid = ?' : '') . ' ORDER BY created');
@@ -321,7 +343,7 @@ function ch_action(array $acc, string $a, array $in): array {
                 if ($sigErr !== '' || !is_array($in['sig'] ?? null)) $db->prepare('UPDATE chat_devices SET protos = ? WHERE device_id = ?')->execute([implode(',', array_diff($protos, ['signal-v1'])), $dev]);
             }
             $st = $db->prepare('SELECT * FROM chat_devices WHERE device_id = ?'); $st->execute([$dev]);
-            $row = (array)$st->fetch(PDO::FETCH_ASSOC);
+            $row = (array)$st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
             return ['device' => $dev, 'opks' => ch_opks($dev), 'protos' => ch_protos_out($row)] + ch_sig_counts($dev) + (!empty($sigErr) ? ['sig_error' => $sigErr] : []) + ($reset ? ['reset' => true] : []) + ($web ? ['seq' => (int)($row['seq'] ?? 0)] : []);
         }
         case 'turn': {
@@ -345,11 +367,25 @@ function ch_action(array $acc, string $a, array $in): array {
             $uid = strtolower((string)($in['uid'] ?? ''));
             if (!nx_uid_ok($uid)) throw new NxError('Ungültige VRChat-User-ID.');
             $own = $uid === strtolower((string)$acc['vrc_id']);   // „zuletzt aktiv“ nur für die eigenen Geräte (3.4 Geräte-Übersicht)
-            return (['devices' => array_map(fn($d) => ['device' => $d['device_id'], 'ik_dh' => $d['ik_dh'], 'ik_sig' => $d['ik_sig'],
-                'spk' => ['id' => (int)$d['spk_id'], 'pub' => $d['spk_pub'], 'sig' => $d['spk_sig']], 'created' => (int)$d['created'], 'protos' => ch_protos_out($d)] + ($own ? ['last_seen' => (int)$d['last_seen']] : [])
-                + (ch_sig_ok($d) ? ['sig_ik' => $d['sig_ik'], 'sig_bind' => $d['sig_bind'], 'reg' => (int)$d['reg_id']] : [])
-                + ($d['kind'] !== '' ? ['kind' => $d['kind']] : [])
-                + ($d['cert_by'] !== '' ? ['cert' => ['by' => $d['cert_by'], 'sig' => $d['cert_sig'], 'at' => (int)$d['cert_at']]] : []), ch_devices_for($db, $acc, $uid, $in))]);
+            ch_lookup_brake($db, $acc, 1);
+            return ['devices' => array_map(fn($d) => ch_device_out($d, $own), ch_devices_for($db, $acc, $uid, $in))];
+        }
+        case 'devices_many': {   // wie „devices“ für bis zu CH_DEVICES_MANY Personen in EINER Abfrage (ohne wait); ohne Gerät/unbekannt = leere Liste
+            $uids = $in['uids'] ?? null;
+            if (!is_array($uids) || !$uids || count($uids) > CH_DEVICES_MANY) throw new CcError(400, '1 bis ' . CH_DEVICES_MANY . ' Personen je Aufruf.', 'format');
+            $items = []; $ask = [];
+            foreach ($uids as $u) {
+                $u = is_string($u) ? strtolower($u) : '';
+                if (nx_uid_ok($u)) $ask[$u] = true; elseif (!gid_pub_ok($u)) throw new NxError('Ungültige VRChat-User-ID.');   // GhostID ohne VRChat: kein Chat-Gerät
+                $items[$u] = [];
+            }
+            ch_lookup_brake($db, $acc, count($items));
+            $me = strtolower((string)$acc['vrc_id']);
+            foreach (ch_devices_of(array_map('strval', array_keys($ask))) as $d) {
+                $u = strtolower((string)$d['vrc_id']);
+                $items[$u][] = ch_device_out($d, $u === $me);
+            }
+            return ['items' => (object)$items];
         }
         case 'bundles': {
             $uid = strtolower((string)($in['uid'] ?? ''));
@@ -450,7 +486,8 @@ function ch_action(array $acc, string $a, array $in): array {
             foreach (array_slice((array)($in['allow'] ?? []), 0, 60) as $u) { $u = strtolower((string)$u); if (nx_uid_ok($u)) $allow[$u] = true; }
             $allow[strtolower($acc['vrc_id'])] = true;
             $n = $db->prepare('SELECT COALESCE(SUM(size), 0) FROM chat_blobs WHERE owner = ? AND created > ?'); $n->execute([$acc['vrc_id'], time() - 86400]);
-            if ((int)$n->fetchColumn() + strlen($bin) > 200 * 1048576) throw empty($acc['_web']) ? new NxError('Tageslimit für Bilder erreicht (200 MB).') : new CcError(429, 'Tageslimit für Bilder erreicht (200 MB).', 'rate');
+            $day = (int)$n->fetchColumn(); $n->closeCursor();   // offener Lesezeiger sperrt unter SQLite das folgende Schreiben
+            if ($day + strlen($bin) > 200 * 1048576) throw empty($acc['_web']) ? new NxError('Tageslimit für Bilder erreicht (200 MB).') : new CcError(429, 'Tageslimit für Bilder erreicht (200 MB).', 'rate');
             $id = bin2hex(random_bytes(16));
             if (@file_put_contents(ch_blob_dir() . '/' . $id . '.bin', $bin) === false) throw new NxError('Speichern fehlgeschlagen.');
             $db->prepare('INSERT INTO chat_blobs (id, owner, allow, size, created) VALUES (?, ?, ?, ?, ?)')->execute([$id, $acc['vrc_id'], implode(',', array_keys($allow)), strlen($bin), time()]);

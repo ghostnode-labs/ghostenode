@@ -253,6 +253,7 @@ t(isset($A('ann', 'room_list', [], $pv)['servers']) && (int)$nc->query("SELECT C
 // ---------- 18+: nie, auch keine Spur ----------
 $nc->prepare("UPDATE nexus_accounts SET nsfw_on = 1, age_status = '18+', age_checked = ?, age_until = ? WHERE vrc_id = ?")->execute([time(), time() + 86400, $VRC['ann']]);
 $out = json_encode([$A('ann', 'enc_members', ['room' => $ENC]), $A('ann', 'enc_history', ['room' => $ENC]), $A('ann', 'enc_pins', ['room' => $ENC]), $A('ann', 'enc_queue', ['room' => $ENC]), $A('ann', 'room_list', ['e2e' => '1'])], JSON_UNESCAPED_UNICODE);
+$out = preg_replace('~(?:[A-Za-z0-9+]|\\\\?/){20,}={0,2}~', '…', $out);   // zufällige Base64-Blöcke (Umschläge, Schlüssel) enthalten sonst gelegentlich „18+“
 t(!preg_match('/nsfw|18\+|18plus|adult|rating|🔞/i', $out), 'keine 18+-Spur in den Antworten (auch mit Verified 18+)');
 
 // ---------- Grenze 100: nur gn-Konten ohne Gerät fallen weg ----------

@@ -31,7 +31,7 @@ t((int)$nc->query('PRAGMA user_version')->fetchColumn() >= 29, 'Migration: Schem
 t(count(array_intersect(['kind', 'inst', 'seq', 'shared', 'cert_by', 'cert_sig', 'cert_at', 'sent', 'opk_top', 'gone'], db_columns($nc, 'chat_devices'))) === 10, 'Migration: neue Spalten');
 t(count(array_intersect(['chat_dev_gone', 'gcc_backup', 'gcc_pair'], db_tables($nc))) === 3, 'Migration: neue Tabellen');
 $nc->exec('PRAGMA user_version = 28'); vrc_migrate($nc);
-t((int)$nc->query('PRAGMA user_version')->fetchColumn() === 29, 'Migration ist wiederholbar');
+t((int)$nc->query('PRAGMA user_version')->fetchColumn() === 30 && in_array('size', db_columns($nc, 'gcc_backup'), true), 'Migration ist wiederholbar, Größen-Spalte da');
 
 // ---------- Testkonten ----------
 $mkRole = function (string $name, array $perms) use ($db, $tag): int {
@@ -352,6 +352,8 @@ try {
     $ch = curl_of((string)$PORT['tor'], 'gchatapi.php?a=blob_get', json_encode(['id' => $id]), webhead('ann')); $bin = (string)curl_exec($ch); curl_close($ch);
     t(strlen($id) === 32 && strlen($bin) === 100, 'Bild hoch und zurück (Binärantwort)');
     set_setting('discord_nsfw_off', '1');
+    $r = web('ann', 'album_get', ['album' => 1, 'photo' => 1]); t($r['_code'] === 503 && $r['code'] === 'panic', 'Not-Aus: Album-Bilder wie blob_get gesperrt');
+    t(web('ann', 'backup_list')['_code'] === 200 && (web('ann', 'album_photos', ['album' => 999999])['code'] ?? '') !== 'panic', 'Not-Aus: Sicherung und übriges bleiben offen');
     t(web('ann', 'blob_get', ['id' => $id])['code'] === 'panic' && web('ann', 'blob_put', ['data' => ''])['code'] === 'panic' && web('ann', 'state')['panic'] === true, 'Not-Aus: Bilder gesperrt, state meldet es');
     t(web('ann', 'fetch', ['device' => $kW['dev'], 'inst' => $iA])['_code'] === 200, 'Not-Aus: Text-Chat bleibt');
     set_setting('discord_nsfw_off', '0');
@@ -397,6 +399,35 @@ try {
     for ($i = 0, $hit = false; $i < CH_REMOVE_PER_HOUR && !$hit; $i++) { $k = keys(); app('bob', 'publish', pubb($k)); $hit = (app('bob', 'remove', ['device' => $k['dev']])['_code'] === 429); }
     t($hit, 'höchstens 20 Entfernungen je Stunde');
 
+    // ---------- viele Personen auf einmal ----------
+    $usrX = 'usr_eeeeeeee-1111-2222-3333-444444444444'; $gnX = 'gn_abcdefghijkl';
+    $m = web('ann', 'devices_many', ['uids' => [$V['bob'], strtoupper($V['bob']), $V['ann'], $V['cat'], $usrX, $gnX]]);
+    $one = fn(string $k, string $u) => web($k, 'devices', ['uid' => $u])['devices'] ?? [];
+    t($m['_code'] === 200 && count($m['items']) === 5 && $m['items'][$V['bob']] === $one('ann', $V['bob']) && $m['items'][$V['ann']] === $one('ann', $V['ann']) && $m['items'][$V['bob']] !== [],
+        'devices_many: je Person genau wie devices ' . $m['_code']);
+    t($m['items'][$usrX] === [] && $m['items'][$gnX] === [] && $m['items'][$V['cat']] === $one('ann', $V['cat']), 'devices_many: unbekannt / ohne Gerät / GhostID ohne VRChat → leer');
+    t(isset($m['items'][$V['ann']][0]['last_seen']) && !isset($m['items'][$V['bob']][0]['last_seen']), 'devices_many: „zuletzt aktiv“ nur für die eigenen');
+    t(app('ann', 'devices_many', ['uids' => [$V['bob']]])['items'][$V['bob']] === app('ann', 'devices', ['uid' => $V['bob']])['devices'], 'devices_many geht auch für die App');
+    $many = fn(int $n) => array_map(fn($i) => sprintf('usr_%08d-1111-2222-3333-444444444444', $i), range(1, $n));
+    t(count(web('ann', 'devices_many', ['uids' => $many(50)])['items']) === 50, 'devices_many: 50 Personen');
+    foreach (['51 Personen' => $many(51), 'keine' => [], 'ungültige Kennung' => [$V['bob'], 'x'], 'keine Liste' => 'x'] as $why => $bad)
+        t(web('ann', 'devices_many', ['uids' => $bad])['_code'] === 400, "devices_many: $why → 400");
+    t(web('nob', 'devices_many', ['uids' => [$V['bob']]])['_code'] === 403 && web('gnn', 'devices_many', ['uids' => [$V['bob']]])['code'] === 'need_vrc', 'devices_many: gleiche Zugangsprüfungen');
+
+    // ---------- Bremse: Personen zählen, nicht Anfragen (Web und App gemeinsam) ----------
+    $reset = fn() => $nc->exec("DELETE FROM chat_wait_rate WHERE k LIKE 'gcc60|%'");
+    $fill = function () use ($nc, $reset, $many) { $reset(); for ($i = 0; $i < 29; $i++) web('ann', 'devices_many', ['uids' => $many(50)]); };   // 1450 Personen
+    while ((int)date('s') > 35) sleep(1);   // alles in EINER Minute
+    $fill();
+    t(web('ann', 'devices_many', ['uids' => $many(40)])['_code'] === 200, 'Bremse: 1490 Personen je Minute gehen');
+    $r = web('ann', 'devices_many', ['uids' => $many(11)]);
+    t($r['_code'] === 429 && $r['code'] === 'rate' && !isset($r['items']), 'Bremse: was nicht ganz passt → 429, nichts teilweise');
+    t(web('ann', 'devices_many', ['uids' => $many(9)])['_code'] === 200, 'Bremse: der abgelehnte Aufruf zählte nicht');
+    t(web('ann', 'devices', ['uid' => $V['bob']])['_code'] === 200 && web('ann', 'devices', ['uid' => $V['bob']])['_code'] === 429, 'Bremse: devices zählt als eine Person (1500 ist die Grenze)');
+    $r = app('ann', 'devices', ['uid' => $V['bob']]); t($r['_code'] === 429 && app('ann', 'devices_many', ['uids' => [$V['bob']]])['_code'] === 429, 'Bremse: App und Web zählen gemeinsam');
+    t(web('bob', 'devices', ['uid' => $V['ann']])['_code'] === 200, 'Bremse: je Konto');
+    $reset();
+
     // ---------- Sicherung ----------
     $dev = bin2hex(random_bytes(8));
     $blk = fn(string $dev, int $logN = 17, int $len = 300) => base64_encode('GCB1' . chr($logN) . chr(8) . chr(1) . chr(2) . chr(0) . random_bytes(16) . hex2bin($dev) . pack('J', time()) . random_bytes($len));
@@ -407,6 +438,18 @@ try {
     $r = web('ann', 'backup_put', ['device' => $dev, 'base' => 0, 'data' => $blk($dev)]);
     t($r['_code'] === 409 && $r['code'] === 'conflict' && $r['ver'] === 1, 'veraltete Version → 409 conflict');
     t(web('ann', 'backup_put', ['device' => $dev, 'base' => 1, 'data' => $d1])['ver'] === 2, 'neue Version');
+    $dBig = bin2hex(random_bytes(8)); $big = $blk($dBig, 17, GCC_BACKUP_MAX - 41);   // Kopf 41 Byte → genau 2 MB
+    t(GCC_BACKUP_MAX === 2097152 && web('bob', 'backup_put', ['device' => $dBig, 'base' => 0, 'data' => $big])['ver'] === 1 && web('bob', 'backup_get', ['device' => $dBig])['data'] === $big, 'Sicherung mit genau 2 MB geht und kommt vollständig zurück');
+    $st = web('bob', 'state'); $lb = array_column(web('bob', 'backup_list')['items'], null, 'device');
+    t(!str_contains(json_encode([$st, $lb]), substr($big, 100, 60)) && abs($lb[$dBig]['size'] - GCC_BACKUP_MAX) <= 3 && $st['limits']['backup_bytes'] === GCC_BACKUP_MAX, 'state und backup_list: nur Größe, nie der Block');
+    if (db_is_mysql()) t((string)$q("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE '%gcc_backup' AND COLUMN_NAME = 'data'") === 'mediumtext', 'MySQL: Spalte fasst 2 MB (mediumtext)');
+    web('bob', 'backup_del', ['device' => $dBig]);
+    $dOld = bin2hex(random_bytes(8)); $old = $blk($dOld);
+    web('bob', 'backup_put', ['device' => $dOld, 'base' => 0, 'data' => $old]);
+    $nc->prepare('UPDATE gcc_backup SET size = 0 WHERE device_id = ?')->execute([$dOld]);   // Altbestand vor Migration 30
+    t(web('bob', 'backup_list')['items'][0]['size'] === strlen(base64_decode($old)) && (int)$q('SELECT size FROM gcc_backup WHERE device_id = ?', [$dOld]) === strlen(base64_decode($old)), 'Größe: exakt, Altbestand beim ersten Gebrauch nachgetragen');
+    t(!str_contains((string)file_get_contents($root . '/inc/modules/gcchat.php'), 'LENGTH(data)'), 'state/backup_list rechnen nie über den Block');
+    web('bob', 'backup_del', ['device' => $dOld]);
     $l = web('ann', 'backup_list')['items'];
     t(count($l) === 1 && array_keys($l[0]) === ['device', 'ver', 'created', 'updated', 'size'], 'Liste ohne Inhalt');
     t(web('bob', 'backup_get', ['device' => $dev])['code'] === 'missing' && web('bob', 'backup_put', ['device' => $dev, 'base' => 2, 'data' => $blk($dev)])['ver'] === 0 && web('bob', 'backup_del', ['device' => $dev])['deleted'] === 0, 'fremde Sicherung: weder lesen noch ändern noch löschen');
@@ -500,7 +543,8 @@ try {
     t(web('ann', 'album_create', [], $pv)['_code'] >= 400, 'Alben: in „Ansicht als Rolle“ kein Anlegen');
     $r = web('ann', 'album_report', ['album' => 999999, 'photo' => 1, 'plain' => base64_encode(random_bytes(3 * 1048576))]);
     t($r['_code'] === 400 && ($r['code'] ?? '') !== 'format', 'gemeldetes Bild (4 MB JSON) kommt an ' . json_encode($r));
-    t(web('ann', 'room_list')['_code'] === 400, 'andere community.php-Aktionen nicht hier');
+    t(web('ann', 'room_send')['_code'] === 400 && web('ann', 'feed')['_code'] === 400, 'andere community.php-Aktionen nicht hier');
+    t(isset(web('ann', 'room_list', ['e2e' => 1])['servers']), 'Kanal-Liste lesend (für die 🔒-Ansichten)');
 
     // ---------- abgelaufene VRChat-Sitzung: vorhandenes Browser-Gerät zählt weiter ----------
     $kC2 = keys(); $i2 = $inst();

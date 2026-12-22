@@ -524,6 +524,14 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 29;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 30) {
+        // Browser-Chat: Größe der Sicherung als eigene Spalte (Listen lesen den bis 2 MB großen Block nie). Altbestand: 0, beim ersten Gebrauch nachgetragen.
+        if (!in_array('size', db_columns($db, 'gcc_backup'), true)) {
+            try { $db->exec('ALTER TABLE gcc_backup ADD COLUMN size INTEGER NOT NULL DEFAULT 0'); }
+            catch (Throwable $e) { if (!in_array('size', db_columns($db, 'gcc_backup'), true)) throw $e; }
+        }
+        $db->exec('PRAGMA user_version = 30');
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------

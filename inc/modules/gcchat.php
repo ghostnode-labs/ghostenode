@@ -12,13 +12,13 @@ require_once __DIR__ . '/nexuschat_core.php';
 require_once __DIR__ . '/ghostid.php';
 
 const GCC_HOST_PREFIX = 'dm.';                 // die EINE Stelle für den Namen der Chat-Adresse
-const GCC_COOKIE = '__Host-gn-gchat';          // eigenes Cookie der Chat-Adresse (Einlass: B10)
+const GCC_COOKIE = '__Host-gn-gchat';          // eigenes Cookie der Chat-Adresse (Einlass: inc/modules/gchat_tor.php)
 const GCC_SETTING = 'gchat_enabled';
 const GCC_REQ_PER_MIN = 240;
 const GCC_FRESH = 600;                         // so lange gilt eine Anmeldung als „frisch“ (App-Gerät aus dem Browser entfernen)
-/** größte JSON-Anfrage je Aktion (sonst 1 MB): Anhang 7 MB bzw. gemeldetes Album-Bild (Klartext) als Base64 */
-const GCC_BODY_MAX = ['blob_put' => 10 * 1048576, 'album_report' => 18 * 1048576];
-const GCC_BACKUP_MAX = 262144;                 // Byte (entschlüsselt aus Base64)
+/** größte JSON-Anfrage je Aktion (sonst 1 MB): Anhang 7 MB, gemeldetes Album-Bild (Klartext) bzw. Sicherung 2 MB als Base64 */
+const GCC_BODY_MAX = ['blob_put' => 10 * 1048576, 'album_report' => 18 * 1048576, 'backup_put' => 4 * 1048576];
+const GCC_BACKUP_MAX = 2097152;                // Byte (entschlüsselt aus Base64); Spalte: TEXT → unter MySQL MEDIUMTEXT
 const GCC_BACKUP_COUNT = 4;
 const GCC_BACKUP_PUT_PER_DAY = 60;
 const GCC_BACKUP_GET_PER_DAY = 10;
@@ -29,10 +29,12 @@ const GCC_PAIR_MSG_MAX = 16384;
 const GCC_PAIR_M4_MAX = 524288;
 
 /** Aktionen der Browser-Schnittstelle (Räume/Alben: enc_…/album_… kommen über gid_action) */
-const GCC_WEB_ACTS = ['state', 'publish', 'devices', 'bundles', 'send', 'fetch', 'ack', 'remove', 'blob_put', 'blob_get', 'blob_del', 'blocks', 'block',
+const GCC_WEB_ACTS = ['state', 'publish', 'devices', 'devices_many', 'bundles', 'send', 'fetch', 'ack', 'remove', 'blob_put', 'blob_get', 'blob_del', 'blocks', 'block',
     'pair_put', 'pair_get', 'backup_list', 'backup_put', 'backup_get', 'backup_del'];
+/** Server-/Kanal-Liste für die 🔒-Ansichten (nur lesen; läuft wie in community.php über gid_action) */
+const GCC_ROOM_ACTS = ['room_list'];
 /** in „Ansicht als Rolle“ erlaubt (nichts wird verändert, verbraucht oder gelesen, was Inhalt ist) */
-const GCC_PREVIEW_ACTS = ['state', 'devices', 'blocks', 'backup_list'];
+const GCC_PREVIEW_ACTS = ['state', 'devices', 'devices_many', 'blocks', 'backup_list'];
 
 function gcc_enabled(): bool { return setting(GCC_SETTING, '0') === '1'; }
 
@@ -54,7 +56,7 @@ function gcc_origin_ok(): bool {
 /**
  * Anmeldung dieser Anfrage: ['user' => Konto wie current_user() | null, 'csrf' => erwartetes Token, 'fresh' => Zeitpunkt der letzten echten
  * Anmeldung (Passwort/2FA/Passkey) auf der Hauptseite]. Die eigene Adresse bekommt das Cookie der Hauptseite nie – dort meldet ein Einlass
- * (B10, wie beim Darkroom) an und stellt gcc_tor_session() bereit. Ohne ihn kommt niemand hinein; das Cookie der Hauptseite zählt hier nie.
+ * (inc/modules/gchat_tor.php, wie beim Darkroom) an und stellt gcc_tor_session() bereit. Ohne ihn kommt niemand hinein; das Cookie der Hauptseite zählt hier nie.
  */
 function gcc_session(): array {
     $s = function_exists('gcc_tor_session') ? gcc_tor_session() : [];
@@ -121,10 +123,20 @@ function gcc_state(PDO $db, array $acc): array {
 
 /** Alle Sicherungen des Kontos; other = gehört zu einem früher verbundenen VRChat-Konto (nur noch löschbar, zählt aber mit) */
 function gcc_backup_list(PDO $db, int $uid, string $vid): array {
-    $st = $db->prepare('SELECT device_id, vrc_id, ver, created, updated, LENGTH(data) AS len FROM gcc_backup WHERE user_id = ? ORDER BY created');   // ohne den Block selbst: state fragt oft
+    gcc_backup_sizes($db, $uid);
+    $st = $db->prepare('SELECT device_id, vrc_id, ver, created, updated, size FROM gcc_backup WHERE user_id = ? ORDER BY created');   // ohne den Block selbst: state fragt oft
     $st->execute([$uid]);
     return array_map(fn($r) => ['device' => $r['device_id'], 'ver' => (int)$r['ver'], 'created' => (int)$r['created'], 'updated' => (int)$r['updated'],
-        'size' => intdiv((int)$r['len'], 4) * 3] + ((string)$r['vrc_id'] !== $vid ? ['other' => true] : []), $st->fetchAll(PDO::FETCH_ASSOC));
+        'size' => (int)$r['size']] + ((string)$r['vrc_id'] !== $vid ? ['other' => true] : []), $st->fetchAll(PDO::FETCH_ASSOC));
+}
+/** Altbestand ohne Größe (vor Migration 30) einmal nachtragen */
+function gcc_backup_sizes(PDO $db, int $uid): void {
+    $st = $db->prepare('SELECT device_id FROM gcc_backup WHERE user_id = ? AND size = 0'); $st->execute([$uid]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $dev) {
+        $one = $db->prepare('SELECT data FROM gcc_backup WHERE user_id = ? AND device_id = ?'); $one->execute([$uid, $dev]);
+        $len = strlen((string)base64_decode((string)$one->fetchColumn(), true)); $one->closeCursor();
+        $db->prepare('UPDATE gcc_backup SET size = ? WHERE user_id = ? AND device_id = ? AND size = 0')->execute([$len, $uid, $dev]);
+    }
 }
 function gcc_dev_id(array $in): string {
     $d = $in['device'] ?? '';
@@ -147,7 +159,8 @@ function gcc_backup_put(PDO $db, array $acc, array $in): array {
     gcc_backup_check($bin, $dev);
     $data = base64_encode($bin);
     if (cw_day_over($db, 'gccd|' . hash('sha256', 'bput|' . $uid), GCC_BACKUP_PUT_PER_DAY)) throw new CcError(429, 'Zu viele Änderungen an der Sicherung heute.', 'rate');
-    return ch_locked('bak|' . $uid, function () use ($db, $uid, $vid, $dev, $data, $base): array {
+    $size = strlen($bin);
+    return ch_locked('bak|' . $uid, function () use ($db, $uid, $vid, $dev, $data, $base, $size): array {
         $st = $db->prepare('SELECT vrc_id, ver FROM gcc_backup WHERE user_id = ? AND device_id = ?'); $st->execute([$uid, $dev]);
         $row = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
         if ($row && (string)$row['vrc_id'] !== $vid) throw new CcError(403, 'Diese Sicherung gehört zu einem früher verbundenen VRChat-Konto.', 'foreign');
@@ -158,12 +171,12 @@ function gcc_backup_put(PDO $db, array $acc, array $in): array {
             if (hash_equals($old, $data)) return ['ver' => $have];
         }
         if ($base !== $have) throw new CcError(409, 'Die Sicherung wurde inzwischen geändert – neu laden.', 'conflict', ['ver' => $have]);
-        if ($row) $db->prepare('UPDATE gcc_backup SET data = ?, ver = ?, updated = ? WHERE user_id = ? AND device_id = ? AND ver = ?')->execute([$data, $have + 1, time(), $uid, $dev, $have]);
+        if ($row) $db->prepare('UPDATE gcc_backup SET data = ?, size = ?, ver = ?, updated = ? WHERE user_id = ? AND device_id = ? AND ver = ?')->execute([$data, $size, $have + 1, time(), $uid, $dev, $have]);
         else {
             $c = $db->prepare('SELECT COUNT(*) FROM gcc_backup WHERE user_id = ?'); $c->execute([$uid]);
             $n = (int)$c->fetchColumn(); $c->closeCursor();
             if ($n >= GCC_BACKUP_COUNT) throw new CcError(400, 'Höchstens ' . GCC_BACKUP_COUNT . ' Sicherungen – erst eine löschen.', 'limit');
-            $db->prepare('INSERT INTO gcc_backup (device_id, vrc_id, user_id, ver, data, created, updated) VALUES (?, ?, ?, 1, ?, ?, ?)')->execute([$dev, $vid, $uid, $data, time(), time()]);
+            $db->prepare('INSERT INTO gcc_backup (device_id, vrc_id, user_id, ver, data, size, created, updated) VALUES (?, ?, ?, 1, ?, ?, ?, ?)')->execute([$dev, $vid, $uid, $data, $size, time(), time()]);
             nw_log($vid, 'Chat-Sicherung angelegt', '', $dev);
         }
         return ['ver' => $have + 1];
@@ -258,4 +271,73 @@ function gcc_pair(PDO $db, array $acc, string $a, array $in): array {
     }
     if ($step === 5) nw_log($vid, 'Chat-Kopplung fertig', '', '');
     return ['ok' => true, 'state' => $step];
+}
+
+// ---------------------------------------------------------------- Datenexport (me_export)
+
+/**
+ * Alles zum verschlüsselten Chat dieses Kontos: Geräte (öffentliche Angaben), Sicherungen (nur der verschlüsselte Block), Entfern-Vermerke,
+ * Kopplungen, Anhänge (Metadaten – Inhalte sind Ende-zu-Ende verschlüsselt), Sitzungen auf der Chat-Adresse. Inhalte kennt der Server nicht.
+ * Angaben, die an der VRChat-Kennung hängen, nur für die JETZT verbundene; Browser-Geräte und Sicherungen gehören zum Konto selbst.
+ */
+function gcc_export(int $uid): array {
+    $vid = '';
+    try { $vid = gid_linked_vid($uid); } catch (Throwable $e) { /* Verbindung uneindeutig: nur was am Konto hängt */ }
+    $db = ch_db();
+    $rows = function (string $sql, array $p) use ($db): array { $st = $db->prepare($sql); $st->execute($p); return $st->fetchAll(PDO::FETCH_ASSOC); };
+    $out = [
+        'devices' => $rows('SELECT device_id, kind, created, last_seen, shared, protos, cert_by, cert_at FROM chat_devices WHERE gn_uid = ? OR (? <> \'\' AND vrc_id = ?) ORDER BY created', [$uid, $vid, $vid]),
+        'backups' => $rows('SELECT device_id, ver, created, updated, data FROM gcc_backup WHERE user_id = ? ORDER BY created', [$uid]),
+        'removed_devices' => $vid === '' ? [] : $rows('SELECT device_id, kind, at FROM chat_dev_gone WHERE vrc_id = ? ORDER BY at', [$vid]),
+        'pairings' => $vid === '' ? [] : $rows('SELECT app_device, state, created, expires FROM gcc_pair WHERE vrc_id = ?', [$vid]),
+        'attachments' => $vid === '' ? [] : $rows('SELECT id, size, created FROM chat_blobs WHERE owner = ? ORDER BY created', [$vid]),
+    ];
+    if (setting('gchat_schema', '0') === '1') {
+        $st = site_db()->prepare('SELECT created, seen FROM gct_sessions WHERE user_id = ?'); $st->execute([$uid]);
+        $out['chat_address_sessions'] = $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+    if (!array_filter($out)) return [];
+    return $out + ['note' => 'Nachrichten sind Ende-zu-Ende verschlüsselt und liegen nur bis zur Zustellung auf dem Server; die Sicherung ist nur mit deinem Sicherungs-Passwort lesbar.'];
+}
+
+// ---------------------------------------------------------------- Löschen auf der Hauptseite (Mein Bereich → Datenschutz), unabhängig vom Schalter
+
+/** Liegen Daten des Browser-Chats bei diesem Konto? → ['devices' => Browser-Geräte, 'backups' => Sicherungen] (App-Geräte zählen nicht) */
+function gcc_web_data(int $uid): array {
+    $db = ch_db(); $n = [];
+    foreach (['devices' => "SELECT COUNT(*) FROM chat_devices WHERE gn_uid = ? AND kind = 'web'", 'backups' => 'SELECT COUNT(*) FROM gcc_backup WHERE user_id = ?'] as $k => $sql) {
+        $st = $db->prepare($sql); $st->execute([$uid]); $n[$k] = (int)$st->fetchColumn(); $st->closeCursor();
+    }
+    return $n;
+}
+/** Liegen überhaupt noch Daten des Browser-Chats auf dem Server? (Datenschutzabschnitt bleibt dann sichtbar) */
+function gcc_data_stored(): bool {
+    try {
+        $db = ch_db();
+        foreach (['SELECT 1 FROM gcc_backup LIMIT 1', "SELECT 1 FROM chat_devices WHERE kind = 'web' LIMIT 1"] as $sql) {
+            $st = $db->query($sql); $v = $st->fetchColumn(); $st->closeCursor();
+            if ($v !== false) return true;
+        }
+        return false;
+    } catch (Throwable $e) { error_log('gcc_data_stored: ' . get_class($e)); return true; }   // lieber beschreiben als verschweigen
+}
+/** Browser-Geräte (mit Briefkasten), alle Sicherungen und die Anmeldungen auf der Chat-Adresse löschen; App-Geräte bleiben → gelöschte Zahlen */
+function gcc_web_erase(int $uid): array {
+    $db = ch_db(); $n = ['devices' => 0, 'backups' => 0];
+    // zuerst die Anmeldungen auf der Chat-Adresse: sonst legte ein offener Tab während des Löschens wieder etwas an
+    if (setting('gchat_schema', '0') === '1') foreach (['gct_sessions', 'gct_tickets'] as $t) site_db()->prepare('DELETE FROM ' . $t . ' WHERE user_id = ?')->execute([$uid]);
+    $st = $db->prepare("SELECT device_id, vrc_id FROM chat_devices WHERE gn_uid = ? AND kind = 'web'"); $st->execute([$uid]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        ch_locked((string)$r['vrc_id'], function () use ($db, $r, &$n) {
+            // Vermerk wie beim Entfernen: der Browser meldet sich nicht von selbst wieder an
+            $db->prepare("INSERT OR IGNORE INTO chat_dev_gone (device_id, vrc_id, at, kind) VALUES (?, ?, ?, 'web')")->execute([$r['device_id'], $r['vrc_id'], time()]);
+            ch_delete_device($db, (string)$r['device_id']);
+            $n['devices']++;
+        });
+    }
+    ch_locked('bak|' . $uid, function () use ($db, $uid, &$n) {
+        $st = $db->prepare('DELETE FROM gcc_backup WHERE user_id = ?'); $st->execute([$uid]); $n['backups'] = $st->rowCount();
+    });
+    if ($n['devices'] || $n['backups']) gcc_notify($uid, 'Chat-Daten gelöscht', "Gerade wurden deine Browser-Geräte und Sicherungen des verschlüsselten Chats gelöscht (" . $n['devices'] . " Geräte, " . $n['backups'] . " Sicherungen).\n\nWarst du das nicht? Melde alle Sitzungen ab und ändere dein Passwort.");
+    return $n;
 }

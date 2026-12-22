@@ -247,7 +247,7 @@ grep -q '^DIE Daten löschen geht nur im Terminal' "$OUT"; t $(( $? == 0 )) "…
 # ---- GhostNode-Look (eigenes CSS): Datei, Kontrast, Übergabe nur über stdin, markierter Abschnitt
 CSSF="$HERE/../../server/themes/mastodon-ghostnode.css"; MSTDN_THEME_CSS=$CSSF
 [ -s "$CSSF" ]; t $(( $? == 0 )) "Theme: server/themes/mastodon-ghostnode.css vorhanden"
-! grep -qiE '@import|url\(' "$CSSF"; t $(( $? == 0 )) "Theme: kein @import, keine url() (nichts von fremden Servern)"
+! sed -E 's#url\("data:image/webp;base64,[A-Za-z0-9+/=]+"\)##g' "$CSSF" | grep -qiE '@import|url\('; t $(( $? == 0 )) "Theme: kein @import, url() nur als eingebettetes Bild (nichts von fremden Servern)"
 ! grep -qiE '(pass(wor[dt])?|secret|token|api[-_]?key)[[:space:]]*[:=]|BEGIN [A-Z ]*PRIVATE KEY' "$CSSF"; t $(( $? == 0 )) "Theme: keine Geheimnisse"
 ! grep -qF -e '>>> ghostnode-theme */' -e '<<< ghostnode-theme */' -e '</' "$CSSF"; t $(( $? == 0 )) "Theme: enthält keine Abschnitts-Marken und kein „</“"
 grep -q '#38d5e6' "$CSSF" && grep -q '#f3c262' "$CSSF" && grep -q '#8696ab' "$CSSF" && grep -q -- '--color-text-error: #ff5555' "$CSSF"; t $(( $? == 0 )) "Theme: Werte der Website-Tokens (Cyan, Gold, Muted, Rot bleibt Rot)"

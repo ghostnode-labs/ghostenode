@@ -149,7 +149,7 @@ $szOf = fn($s) => 'sz-' . (in_array($s, ['s', 'm', 'l', 'xl'], true) ? $s : 'm')
 $next = $view === '' ? '' : '?v=' . rawurlencode($view);
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= e($title) ?> · GhostNode</title>
 <meta name="description" content="<?= e(GC_NAME) ?> – Profil, Freunde, Clubs, Events und die Communities Furry und LGBTQIA+ an einem Ort, mit deiner GhostID.">
-<?php echo emoji_favicon('🫂'); ?>
+<?php echo wolf_favicon(); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/format.css">
 <link rel="stylesheet" href="assets/css/hubside.css?v=<?= filemtime(__DIR__ . '/assets/css/hubside.css') ?>">
@@ -169,7 +169,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
         <ul id="gcRes" class="gc-res" aria-label="Treffer" hidden></ul>
         <p class="gc-hint" id="gcHint" role="status" aria-live="polite"></p>
       </div>
-      <a href="<?= e(gc_url()) ?>" data-gc-id=""<?= $view === '' ? ' aria-current="page"' : '' ?>><span aria-hidden="true">🫂</span><b>Übersicht</b></a>
+      <a href="<?= e(gc_url()) ?>" data-gc-id=""<?= $view === '' ? ' aria-current="page"' : '' ?>><span aria-hidden="true"><?= gn_wolf_img(20) ?></span><b>Übersicht</b></a>
       <?php foreach ($menu as $gk => [$gi, $gl, $items]): ?>
       <div class="hs-sgroup" role="group" aria-labelledby="hsSg-<?= e($gk) ?>">
         <div class="hs-shead" id="hsSg-<?= e($gk) ?>"><span aria-hidden="true"><?= $gi ?></span><?= e($gl) ?></div>
@@ -183,7 +183,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
   <main class="hs-main" id="gcMain">
     <?php if (!$cur): ?>
     <div class="gc-hero" id="top">
-      <span class="gc-logo" aria-hidden="true">🫂</span>
+      <span class="gc-logo"><?= gn_wolf_img(72) ?></span>
       <div class="grow">
         <h1><?= e(GC_NAME) ?></h1>
         <p class="muted">Profil, Freunde, Clubs und Events an einem Ort – mit deiner GhostID, dazu Platz für Furry und LGBTQIA+. Wähle links oder hier einen Bereich.</p>
@@ -211,7 +211,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
     $socUrl = '';
     if ($view === '' || in_array($view, ['following', 'saved'], true)) { try { require_once __DIR__ . '/inc/core/sitenav.php'; $socUrl = (string)(sitenav_service_urls()['social'] ?? ''); } catch (Throwable $e) { $socUrl = ''; } }
     if ($socUrl !== ''): ?>
-    <div class="gc-note" role="note"><b>🐘 Kurze Beiträge und Fotos schreibst du jetzt in GhostSocials.</b> Der öffentliche Beitragsstrom der Community lebt dort im Fediverse – mit deiner GhostID, ohne neues Konto. Alte Beiträge hier bleiben lesbar.
+    <div class="gc-note" role="note"><b><?= gn_wolf_img(22) ?> Kurze Beiträge und Fotos schreibst du jetzt in GhostSocials.</b> Der öffentliche Beitragsstrom der Community lebt dort im Fediverse – mit deiner GhostID, ohne neues Konto. Alte Beiträge hier bleiben lesbar.
       <a class="btn btn-gold" href="<?= e($socUrl) ?>" rel="noopener">Zu GhostSocials</a></div>
     <?php endif; ?>
     <?php if ($gpErr !== ''): ?><div class="gc-note" role="alert"><?= e($gpErr) ?></div><?php endif; ?>
