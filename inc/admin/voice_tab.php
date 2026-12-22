@@ -200,7 +200,7 @@ function admin_voice_view(): void {
         . '<form method="GET"><input type="hidden" name="tab" value="voice"><div class="vo-row"><label for="vo-view">Sicht</label><select id="vo-view" name="vview">';
     $opts = ['all' => 'alle Kanäle (Admin)', 'self' => 'meine eigenen Rechte', 'member' => 'normales Mitglied'];
     foreach (site_db()->query('SELECT id, name FROM roles ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $r) $opts['role:' . (int)$r['id']] = 'Rolle „' . $r['name'] . '“';
-    foreach ($all as $c) { if ($c['kind'] === 'club') $opts['club:' . $c['ref']] = 'Mitglied im Club „' . $c['name'] . '“'; if ($c['kind'] === 'vrcgroup') $opts['vrcgroup:' . $c['ref']] = 'VRChat-Gruppe „' . $c['name'] . '“'; }
+    foreach ($all as $c) { if ($c['kind'] === 'club' && ctype_digit($c['ref'])) $opts['club:' . $c['ref']] = 'Mitglied im Club „' . $c['name'] . '“'; if ($c['kind'] === 'vrcgroup') $opts['vrcgroup:' . $c['ref']] = 'VRChat-Gruppe „' . $c['name'] . '“'; }
     foreach ($opts as $k => $l) echo '<option value="' . e($k) . '"' . ($k === $view ? ' selected' : '') . '>' . e($l) . '</option>';
     echo '</select></div><button class="btn btn-sm">Anzeigen</button></form>';
     if ($perr !== '') echo '<p class="muted">' . e($perr) . '</p>';

@@ -138,6 +138,7 @@ class ForeignClientTest(unittest.TestCase):
         self.c.authenticate('x', tok())
         self.assertIsNone(self.c.check_user(user(1, 1000042)))
         d = sample()
+        d['time'] = NOW + 5                      # Abgleich nach dem Ausstellen des Tokens
         d['users'][0]['groups'] = ['gn_user', 'gn_role_3', 'gn_club_7']     # 18+ entzogen
         self.c.apply_sync(d)
         self.assertIn('Rechte', self.c.check_user(user(1, 1000042)))
@@ -145,20 +146,84 @@ class ForeignClientTest(unittest.TestCase):
         self.c.apply_sync(d)
         self.assertEqual(self.c.check_user(user(1, 1000042)), 'Zugang entzogen.')
 
-    def test_missing_entry_keeps_session(self):
-        # Webseite kann Rechte gerade nicht lesen und lässt den Eintrag weg (voice.php vo_sync_export): der Stand der Anmeldung gilt weiter
-        self.c.authenticate('luna-42', tok(groups=['gn_user', 'gn_club_7']))
+    def test_stale_entry_keeps_session(self):
+        """Webseite kann Rechte gerade nicht lesen (stale): Stand der Anmeldung gilt weiter, auch über viele Abgleiche; „active: false“ trennt immer."""
+        self.c.authenticate('luna-42', tok(groups=['gn_user', 'gn_club_7', 'gn_ev_5'], iat=NOW - 60))
         d = sample()
-        d['users'] = [u for u in d['users'] if u['uid'] != 42]
+        d['time'] = NOW
+        d['users'] = [{'uid': 42, 'active': True, 'groups': ['gn_user'], 'stale': True}]
         self.c.apply_sync(d)
-        self.assertIsNone(self.c.check_user(user(1, 1000042)))
-        d['users'].append({'uid': 42, 'active': False, 'groups': []})
+        u = user(1, 1000042, channel=9)
+        self.assertIsNone(self.c.check_user(u, {9: ['gn_ev_5']}))
+        self.assertIsNotNone(self.c.check_user(u, {9: ['gn_v18']}))
+        for _ in range(core.UNLISTED_MAX + 1):
+            self.assertEqual(self.c.unverifiable([u]), set())
+        for bad in ({'stale': False}, {'stale': 1}, {'stale': True, 'active': False}):
+            d['users'] = [dict({'uid': 42, 'active': True, 'groups': ['gn_user']}, **bad)]
+            self.c.apply_sync(d)
+            self.assertIsNotNone(self.c.check_user(u))
+
+    def test_locked_beats_everything(self):
+        """Sprach-Sperre (active: false) trennt auch bei neuerem Token, nach einem Neustart und ohne bekannten Anmeldestand."""
+        self.c.authenticate('luna-42', tok(iat=NOW))
+        d = sample()
+        d['time'] = NOW - 40
+        d['users'] = [{'uid': 42, 'active': False, 'groups': []}]
         self.c.apply_sync(d)
-        self.assertIsNotNone(self.c.check_user(user(1, 1000042)))
+        self.assertEqual(self.c.check_user(user(1, 1000042)), 'Zugang entzogen.')
+        for state in (self.c.dump_sessions(), {}):
+            fresh = core.Core(AUTH, HOST, self.site.consume, clock=lambda: NOW)
+            fresh.restore(state)
+            fresh.apply_sync(d)
+            self.assertEqual(fresh.check_user(user(1, 1000042)), 'Zugang entzogen.')
+        self.assertEqual(self.c.authenticate('luna-42', tok(jti='Q' * 22))[0], -1)
+
+    def test_token_newer_than_sync(self):
+        """Beigetreten bzw. zugesagt und gleich neu verbunden: der ältere Abgleich darf niemanden hinauswerfen, der nächste schon."""
+        d = sample()
+        d['users'][0]['groups'] = ['gn_user']
+        for iat, stand, ok in ((NOW, NOW - 40, True), (NOW, NOW, True), (NOW - 1, NOW, False), (NOW, None, False)):
+            self.setUp()
+            self.c.authenticate('x', tok(iat=iat, groups=['gn_user', 'gn_club_7', 'gn_ev_5']))
+            d['time'] = stand
+            self.c.apply_sync(d)
+            self.assertEqual(self.c.check_user(user(1, 1000042, channel=9), {9: ['gn_ev_5']}) is None, ok, (iat, stand))
+        fresh = core.Core(AUTH, HOST, self.site.consume, clock=lambda: NOW)
+        fresh.restore(self.c.dump_sessions())
+        d['time'] = NOW - 40
+        fresh.apply_sync(d)
+        self.assertIn('Rechte', fresh.check_user(user(1, 1000042)))      # nach einem Neustart zählt immer der Abgleich
+
     def test_adult_channel_requirement(self):
         self.c.authenticate('y', tok(uid=1, jti='O' * 22, groups=['gn_user', 'gn_admin']))   # Admin OHNE gn_v18
         self.assertIsNotNone(self.c.check_user(user(2, 1000001, channel=9), {9: ['gn_v18']}))
         self.assertIsNone(self.c.check_user(user(2, 1000001, channel=8), {9: ['gn_v18']}))
+
+    def test_event_end_only_hits_people_inside(self):
+        """Verlust einer gn_ev_-Gruppe trennt nur, wer in diesem Event-Raum sitzt – niemanden aus seinem Club-Kanal."""
+        self.c.authenticate('x', tok(groups=['gn_user', 'gn_club_7', 'gn_ev_5']))
+        d = sample()
+        d['time'] = NOW + 5
+        d['users'][0]['groups'] = ['gn_user', 'gn_club_7', 'gn_ev_5']
+        self.c.apply_sync(d)
+        require = {9: ['gn_ev_5']}
+        self.assertIsNone(self.c.check_user(user(1, 1000042, channel=9), require))
+        d['users'][0]['groups'] = ['gn_user', 'gn_club_7']                 # Event vorbei
+        self.c.apply_sync(d)
+        self.assertIsNone(self.c.check_user(user(1, 1000042, channel=3), require))
+        self.assertEqual(self.c.check_user(user(1, 1000042, channel=9), require), 'Das Event ist vorbei.')
+        d['users'][0]['groups'] = ['gn_user']                              # zusätzlich Club verlassen → wie bisher überall
+        self.c.apply_sync(d)
+        self.assertIn('Rechte', self.c.check_user(user(1, 1000042, channel=3), require))
+
+    def test_recycled_event_channel(self):
+        """Derselbe Kanal für ein neues Event: wer noch mit der alten Gruppe drin sitzt, wird getrennt."""
+        self.c.authenticate('x', tok(groups=['gn_user', 'gn_ev_5']))
+        d = sample()
+        d['users'][0]['groups'] = ['gn_user', 'gn_ev_5']
+        self.c.apply_sync(d)
+        self.assertIsNotNone(self.c.check_user(user(1, 1000042, channel=9), {9: ['gn_ev_6']}))
+        self.assertIsNone(self.c.check_user(user(1, 1000042, channel=9), {9: ['gn_ev_5']}))
 
 
 if __name__ == '__main__':

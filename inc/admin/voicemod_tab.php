@@ -48,7 +48,7 @@ function vm_person(array $me, array $sight, array $u, array $p): string {
     $moves = $p['client'] === 'web' ? [] : vm_move_targets($sight, $uid, $p['channel_id']);
     $h .= '<details><summary>Aktionen<span class="vm-sr"> für ' . $name . '</span></summary>' . vm_form_open($uid)
         . '<label>Grund (Pflicht, 3–200 Zeichen)<input type="text" name="reason" minlength="3" maxlength="200" required autocomplete="off"></label>'
-        . '<p class="muted vm-note">Beim Hinauswerfen und Sperren sieht die Person den Grund. Bei „Nachricht“ ist er die Nachricht.</p>'
+        . '<p class="muted vm-note">Beim Hinauswerfen und Sperren sieht die Person den Grund. Bei „Nachricht“ ist er die Nachricht. „Stumm“ gilt nur bis zum Neuverbinden – länger wirkt nur die Sprach-Sperre.</p>'
         . '<div class="vm-row">' . vm_button($p['muted'] ? 'unmute' : 'mute', true) . vm_button($p['muted'] ? 'mute' : 'unmute') . vm_button('text') . vm_button('kick') . '</div>';
     if ($moves) {
         $h .= '<div class="vm-row"><label>Zielkanal<select name="channel">';

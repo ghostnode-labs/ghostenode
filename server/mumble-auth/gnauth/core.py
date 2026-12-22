@@ -17,6 +17,7 @@ log = logging.getLogger('gnauth')
 
 SUPERUSER = 'SuperUser'
 UID_OFFSET_DEFAULT = 1000000
+EVENT_GROUP = 'gn_ev_'       # Event-Räume: endet das Event, trifft das nur, wer in diesem Raum sitzt
 
 # Rechte-Bits aus der Slice-Datei von mumble-server (MumbleServer.ice / Murmur.ice, „Permission…“-Konstanten)
 P_WRITE = 0x01
@@ -39,16 +40,19 @@ P_RESETUSERCONTENT = 0x100000
 P_ALL = (P_WRITE | P_TRAVERSE | P_ENTER | P_SPEAK | P_MUTEDEAFEN | P_MOVE | P_MAKECHANNEL | P_LINKCHANNEL | P_WHISPER
          | P_TEXTMESSAGE | P_MAKETEMPCHANNEL | P_LISTEN | P_KICK | P_BAN | P_REGISTER | P_SELFREGISTER | P_RESETUSERCONTENT)
 
-P_SEE = P_TRAVERSE | P_ENTER | P_LISTEN
+# Bewusst ohne P_LISTEN: „Kanal mithören“ (ab 1.4) prüft murmur nur beim Anmelden des Mithörers, danach nie wieder – es übersteht den Verlust der
+# Rechte, die Wiederverwendung eines Raums und sogar das Neuverbinden (Test 1.5.517). Mithören gibt es deshalb für niemanden (siehe reconcile.sessions).
+P_SEE = P_TRAVERSE | P_ENTER
 P_TALK = P_SPEAK | P_WHISPER | P_TEXTMESSAGE
 P_MOD = P_MUTEDEAFEN | P_MOVE | P_KICK
-P_REQUIRE_DENY = P_SEE | P_TALK | P_MOVE        # wer die Pflicht-Gruppe (gn_v18) nicht hat: weder rein noch reden noch hineinziehen
+P_REQUIRE_DENY = P_SEE | P_LISTEN | P_TALK | P_MOVE        # wer die Pflicht-Gruppe (gn_v18) nicht hat: weder rein noch reden noch hineinziehen
 
 # Eine ACL-Zeile (wie MumbleServer.ACL ohne „inherited“; userid immer -1 = Gruppen-Eintrag)
 Acl = namedtuple('Acl', 'apply_here apply_subs group allow deny')
 # Ein Benutzer am Server (Auszug aus MumbleServer.User)
 UserInfo = namedtuple('UserInfo', 'session userid name channel release os mute deaf', defaults=(False, False))
 
+UNLISTED_MAX = 3    # so viele Abgleiche hintereinander darf eine verbundene Person in der Liste der Webseite fehlen
 PENDING = 60        # Sekunden, die ein Name nach der Anmeldung reserviert bleibt, bis die Sitzung gemeldet ist
 
 
@@ -129,6 +133,10 @@ class Core:
         self.sessions = {}                     # Mumble-user_id → Gruppen beim Anmelden (aus dem Token)
         self.names = {}                        # vergebener Anzeigename (casefold, wie murmur ohne Groß/Klein) → Mumble-user_id
         self.live = {}                         # Mumble-user_id → laufende Sitzungen
+        self.issued = {}                       # Mumble-user_id → Ausstellungszeit des Tokens (nur seit dem Start des Dienstes)
+        self.sync_time = 0                     # Stand der Abgleich-Daten (Uhr der Webseite, wie iat)
+        self.sessions_dirty = False            # sessions geändert, seit sie gespeichert wurden (service.py)
+        self._unlisted = {}                    # Mumble-user_id → Abgleiche in Folge ohne Eintrag der Webseite
         self._pending = {}                     # Mumble-user_id → bis wann eine neue Sitzung erwartet wird
         self._seen = {}                        # jti → Ablaufzeit (Einmal-Nutzung, auch wenn die Webseite zweimal „ok“ sagen würde)
         self._lock = threading.Lock()
@@ -141,7 +149,9 @@ class Core:
         users = {}
         for u in data.get('users') or []:
             if isinstance(u, dict) and isinstance(u.get('uid'), int):
-                users[u['uid']] = {'active': u.get('active') is True, 'groups': tk.clean_groups(u.get('groups')) if u.get('active') is True else []}
+                on = u.get('active') is True
+                # stale: die Webseite kann die Rechte gerade nicht lesen → groups None = nicht vergleichen, der Stand der Anmeldung gilt weiter
+                users[u['uid']] = {'active': on, 'groups': None if on and u.get('stale') is True else tk.clean_groups(u.get('groups')) if on else []}
         off = srv.get('uid_offset')
         with self._lock:
             self.enabled = srv.get('enabled') is True
@@ -149,6 +159,8 @@ class Core:
             if isinstance(off, int) and not isinstance(off, bool) and off >= 1000:
                 self.uid_offset = off
             self.users = users
+            t = data.get('time')
+            self.sync_time = t if isinstance(t, int) and not isinstance(t, bool) else 0
             self.synced = True
 
     # ------------------------------------------------------------------ murmur: authenticate(name, pw, …)
@@ -193,6 +205,8 @@ class Core:
             self.names[disp.casefold()] = mid
             self._pending[mid] = now + PENDING
             self.sessions[mid] = groups
+            self.issued[mid] = int(p['iat'])
+            self.sessions_dirty = True
         log.info('Anmeldung ok: Konto %d (%d Gruppen)', uid, len(groups))
         return mid, disp, groups
 
@@ -214,6 +228,9 @@ class Core:
             return
         self.live.pop(mid, None)
         self._pending.pop(mid, None)
+        self.issued.pop(mid, None)
+        if self.sessions.pop(mid, None) is not None:
+            self.sessions_dirty = True
         for k in [k for k, v in self.names.items() if v == mid]:
             del self.names[k]
 
@@ -247,8 +264,35 @@ class Core:
                 self.live[mid] = {s for s in self.live[mid] if (mid, s) in present}
             for u in users:
                 self._join(u)
-            for mid in set(self.names.values()) | set(self.live):
+            for mid in set(self.names.values()) | set(self.live) | set(self.sessions):
                 self._release(mid)
+
+    def restore(self, sessions):
+        """Nach einem Neustart des Dienstes: womit sich die noch Verbundenen angemeldet haben. murmur behält ihre Gruppen – ohne diesen Stand
+        fiele ein Recht, das währenddessen oder danach entzogen wurde, nie auf."""
+        with self._lock:
+            for k, v in sessions.items() if isinstance(sessions, dict) else ():
+                if isinstance(k, str) and k.isascii() and k.isdigit() and isinstance(v, list):
+                    self.sessions.setdefault(int(k), tk.clean_groups(v))
+
+    def dump_sessions(self):
+        """Stand für restore() (nur Nummern und Gruppen) und Merker zurücksetzen."""
+        with self._lock:
+            self.sessions_dirty = False
+            return {str(k): v for k, v in self.sessions.items()}
+
+    def unverifiable(self, users):
+        """Je vollem Abgleich einmal: Mumble-user_ids, deren Rechte sich nicht (mehr) prüfen lassen → neu verbinden. Entweder ist unbekannt, womit sie
+        sich angemeldet haben (Zustand verloren), oder die Webseite nennt sie nicht mehr (über 24 h verbunden, während „live“ gestört ist)."""
+        with self._lock:
+            out, missing = set(), {}
+            for mid in {u.userid for u in users if u.userid >= self.uid_offset}:
+                if mid - self.uid_offset not in self.users:
+                    missing[mid] = self._unlisted.get(mid, 0) + 1
+                if mid not in self.sessions or missing.get(mid, 0) >= UNLISTED_MAX:
+                    out.add(mid)
+            self._unlisted = missing
+            return out
 
     def session_groups(self, userid):
         with self._lock:
@@ -267,20 +311,24 @@ class Core:
             gid = user.userid - offset
             sync_u = self.users.get(gid) if user.userid >= offset else None
             auth_g = self.sessions.get(user.userid)
+            newer = self.issued.get(user.userid, -1) >= self.sync_time > 0
         if user.userid < offset:
             return 'Nur mit GhostID (VRC Nexus).'
         if synced and not enabled:
             return 'Die Sprachräume sind gerade ausgeschaltet.'
         if sync_u is not None and not sync_u['active']:
             return 'Zugang entzogen.'
-        groups = auth_g if auth_g is not None else (sync_u['groups'] if sync_u else [])
+        groups = auth_g if auth_g is not None else (sync_u and sync_u['groups'] or [])
         if not is_nexus(user.release) and not foreign_allowed(groups, policy):
             return 'Bitte mit VRC Nexus verbinden (andere Mumble-Programme nur für Admins).'
-        if auth_g is not None and sync_u is not None:
+        # Token jünger als der letzte Abgleich (gerade beigetreten oder zugesagt und neu verbunden): erst der nächste kann etwas darüber sagen
+        if auth_g is not None and sync_u is not None and sync_u['groups'] is not None and not newer:
             lost = [g for g in auth_g if g not in sync_u['groups']]
-            if lost:
+            if any(not g.startswith(EVENT_GROUP) for g in lost):
                 return 'Deine Rechte haben sich geändert – bitte neu verbinden.'
+            groups = [g for g in groups if g not in lost]
         need = (channel_require or {}).get(user.channel) or []
-        if any(g not in groups for g in need):
-            return 'Kein Zugang zu diesem Kanal.'
+        missing = [g for g in need if g not in groups]
+        if missing:
+            return 'Das Event ist vorbei.' if all(g.startswith(EVENT_GROUP) for g in missing) else 'Kein Zugang zu diesem Kanal.'
         return None

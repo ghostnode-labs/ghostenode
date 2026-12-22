@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Anwesenheit und Befehle (live.py), belegte Namen (core.py) – nur Attrappen."""
 import logging
+import os
+import tempfile
 import unittest
 
 from gnauth import core, live, reconcile
@@ -69,11 +71,23 @@ class PresenceTest(Base):
                 self.tick()
         self.assertEqual(len(logs.output), 1)                 # nur einmal je Minute
         self.site.down = False
-        self.tick()
+        self.tick(live.SLOW)
         self.assertIn('users', self.site.lives[-1])
         self.assertEqual(self.site.lives[-1]['done'], [{'id': 1, 'ok': True}])
         self.tick()
         self.assertNotIn('done', self.site.lives[-1])
+
+    def test_hanging_website_slows_down(self):
+        calls = []
+
+        def hang(payload):
+            calls.append(self.t - NOW)
+            raise live.SyncError('Zeitüberschreitung')
+        self.site.live = hang
+        with self.assertLogs('gnauth', logging.WARNING):
+            for _ in range(20):
+                self.tick()
+        self.assertEqual(calls, [3, 6, 12, 24, 39, 54])       # Abstand höchstens 15 s
 
     def test_not_accepted_is_resent(self):
         self.site.live_ok = False
@@ -156,6 +170,12 @@ class CommandTest(Base):
         self.assertEqual(self.done(), {1: 'web', 2: 'channel', 3: 'denied', 4: 'empty'})
         self.assertEqual([c for c in self.srv.calls if c[0] == 'set'], [])
 
+    def test_no_move_before_first_sync(self):
+        self.cmd(1, 'move', ch=1)
+        self.t += 3
+        self.live.tick(self.srv, None, nofatal)
+        self.assertEqual(self.done(), {1: 'channel'})
+
     def test_ice_refuses_one(self):
         def boom(session, **kw):
             raise ValueError('nein')
@@ -224,6 +244,64 @@ class NameTest(Base):
         self.t += core.PENDING + 1
         self.c.observe([])
         self.assertEqual(self.login(3, 'Mia', 'C')[1], 'Mia')
+
+
+class RestartTest(unittest.TestCase):
+    """Neustart des Dienstes bei laufenden Sitzungen: murmur behält Verbindungen und Gruppen."""
+
+    def service(self, site, srv, state_dir):
+        class Link:
+            module = 'x'
+            uptime = staticmethod(lambda: 1)
+            connect = staticmethod(lambda core_, on_event: None)
+            close = staticmethod(lambda: None)
+        svc = Service({'auth_secret': AUTH, 'host': HOST, 'state_dir': state_dir, 'interval': 60}, Link(), site, clock=lambda: NOW, server_factory=lambda link: srv)
+        svc._events = lambda timeout=0.0: svc.stop.set()
+        return svc
+
+    def test_rights_lost_while_restarting(self):
+        for keep_state in (True, False):
+            with tempfile.TemporaryDirectory() as d:
+                site, srv = FakeSite(sample()), FakeServer()
+                svc = self.service(site, srv, d)
+                p = {'v': 1, 'uid': 42, 'name': 'Mia', 'groups': sample()['users'][0]['groups'], 'iat': NOW, 'exp': NOW + 120, 'jti': 'A' * 22, 'aud': HOST}
+                self.assertEqual(svc.core.authenticate('x', tk.make(p, AUTH))[0], OFF + 42)
+                srv.users = [user(7, OFF + 42)]
+                svc.run()
+                self.assertEqual(srv.kicked, [])
+                if not keep_state:
+                    os.unlink(os.path.join(d, 'state.json'))
+                svc = self.service(site, srv, d)
+                svc.run()
+                if not keep_state:                                 # womit angemeldet? unbekannt → neu verbinden
+                    self.assertEqual(srv.kicked, [(7, 'Bitte neu verbinden.')])
+                    continue
+                self.assertEqual(srv.kicked, [])                   # normaler Neustart stört niemanden
+                with open(os.path.join(d, 'state.json'), encoding='utf-8') as f:
+                    self.assertNotIn('Mia', f.read())
+                site.data['users'][0]['groups'] = ['gn_user']      # Club verlassen, während der Dienst stand
+                svc = self.service(site, srv, d)
+                svc.run()
+                self.assertEqual(srv.kicked, [(7, 'Deine Rechte haben sich geändert – bitte neu verbinden.')])
+                srv.users = []
+                svc.rec.run(sample())
+                svc._save()
+                svc.core._pending.clear()
+                self.assertEqual(svc.state.load_sessions(), {})    # beendete Sitzungen bleiben nicht liegen
+
+    def test_unlisted_person_must_reconnect(self):
+        """Über 24 h verbunden und „live“ gestört: die Webseite nennt die Person nicht mehr, ein Bann fiele nie auf."""
+        site, srv = FakeSite(sample()), FakeServer()
+        c = core.Core(AUTH, HOST, site.consume, clock=lambda: NOW)
+        c.restore({str(OFF + 42): ['gn_user'], str(OFF + 77): ['gn_user'], 'x': 1})
+        rec = reconcile.Reconciler(srv, c)
+        srv.users = [user(7, OFF + 42), user(8, OFF + 77), user(9, 0, release='Mumble')]
+        rec.run(sample())
+        rec.sessions([user(8, OFF + 77)])                          # Ereignisse zählen nicht
+        rec.run(sample())
+        self.assertEqual(srv.kicked, [])
+        rec.run(sample())
+        self.assertEqual(srv.kicked, [(8, 'Bitte neu verbinden.')])
 
 
 class ServiceLiveTest(unittest.TestCase):

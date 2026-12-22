@@ -240,6 +240,14 @@ class IceServer:
     def kick(self, session, reason):
         self._s.kickUser(session, reason)
 
+    def stop_listening(self, session):
+        """Alle „Mithörer“ dieser Sitzung abmelden (murmur stellt gespeicherte beim Verbinden ungeprüft wieder her). Bis 1.3 gibt es das nicht."""
+        get = getattr(self._s, 'getListeningChannels', None)
+        chans = [int(c) for c in get(session)] if get else []
+        for c in chans:
+            self._s.stopListening(session, c)
+        return chans
+
     def set_state(self, session, **changes):
         """Felder eines verbundenen Benutzers ändern (mute, deaf, channel)."""
         st = self._s.getState(session)

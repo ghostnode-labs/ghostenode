@@ -163,6 +163,38 @@ $r = vm_recent(vm_sight($as($mod)));
 t(count($r) === 1 && (int)$r[0]['user_id'] === $mem && $trace($view($mod)) === [] && !str_contains($view($mod), '-18'), 'letzte Aktionen: nichts aus unsichtbaren Kanälen');
 t(count(vm_recent(vm_sight($as($a18)))) === 3 && count(vm_recent(vm_sight($as($vad)))) === 2, 'je nach Sicht');
 
+// ---------- 4b. Verschieben nur in Kanäle, die die Zielperson betreten darf (der Dienst prüft nur Pflicht-Gruppen, murmur gar nichts) ----------
+$clear(); $std(); $cdb = cl_db();
+$club = function (string $name, array $set, array $members) use ($cdb, $tag): int {
+    $cdb->prepare('INSERT INTO clubs (slug, name, owner, created) VALUES (?, ?, ?, ?)')->execute([strtolower($name) . $tag, $name, 'gn_0', time()]); $id = (int)$cdb->lastInsertId();
+    foreach ($set as $k => $v) $cdb->prepare("UPDATE clubs SET $k = ? WHERE id = ?")->execute([$v, $id]);
+    foreach ($members as $u) $cdb->prepare("INSERT INTO club_members (club_id, vrc_id, role, status, joined) VALUES (?, ?, 'member', 'active', 1)")->execute([$id, gid_ident($u)[0]]);
+    return $id;
+};
+foreach ([$mem, $web, $mod, $vad, $ad, $a18] as $u) nx_account_ensure(gid_ident($u)[0], 'x', 'Test');
+$cOwn = $club('Eigenclub', [], [$mod, $mem]); $cSec = $club('Geheimclub', ['listed' => 0], [$mod, $web]); $cMem = $club('Fremdclub', ['listed' => 0], [$mem]);
+$ev = function (int $c, string $title, array $set = []) use ($cdb): int {
+    $cdb->prepare("INSERT INTO club_events (club_id, title, starts, ends, created_by, created) VALUES (?, ?, ?, ?, 'gn_0', 1)")->execute([$c, $title, time() - 60, time() + 3600]); $id = (int)$cdb->lastInsertId();
+    foreach ($set + ['voice' => 1] as $k => $v) $cdb->prepare("UPDATE club_events SET $k = ? WHERE id = ?")->execute([$v, $id]);
+    return $id;
+};
+$going = fn(int $e, int $u) => $cdb->prepare("INSERT INTO club_rsvp (event_id, vrc_id, status, created) VALUES (?, ?, 'going', 1)")->execute([$e, gid_ident($u)[0]]);
+$eBoth = $ev($cOwn, 'Beide zugesagt'); $eMod = $ev($cOwn, 'Nur Moderation'); $going($eBoth, $mem); $going($eBoth, $mod); $going($eMod, $mod);
+vo_auto_sync(); $db->exec('UPDATE voice_channels SET mumble_id = id + 1000 WHERE mumble_id < 0');
+$cid = fn(string $kind, string $ref) => (int)$db->query("SELECT id FROM voice_channels WHERE archived = 0 AND kind = '$kind' AND ref = '$ref'")->fetchColumn();
+$targets = vm_move_targets(vm_sight($as($mod)), $mem, $lobby);
+t(isset($targets[$cid('club', (string)$cOwn)], $targets[$cid('event', (string)$eBoth)]), 'gemeinsamer Club und gemeinsames Event: angeboten');
+t(!isset($targets[$cid('club', (string)$cSec)]) && !isset($targets[$cid('event', (string)$eMod)]), 'nicht gelisteter Club bzw. Event ohne Zusage der Zielperson: nicht angeboten');
+t(!isset($targets[$cid('club', (string)$cMem)]) && !str_contains($view($mod), 'Fremdclub'), 'Club, den nur die Zielperson sieht: verrät die Auswahl nicht');
+$n0 = count($cmds());
+foreach ([['club', $cSec], ['event', $eMod], ['club', $cMem]] as [$k, $r]) t($cid($k, (string)$r) > 0 && str_contains(err(fn() => $do($mod, 'move', $mem, ['channel' => $cid($k, (string)$r)])), 'In diesen Kanal kann die Person nicht') && count($cmds()) === $n0, "von Hand gesendetes Ziel ($k) abgelehnt, gleiche Meldung");
+t(err(fn() => $do($mod, 'move', $mem, ['channel' => 999999])) === err(fn() => $do($mod, 'move', $mem, ['channel' => $cid('club', (string)$cMem)])), 'verborgenes Ziel wie ein unbekanntes');
+$tv = vm_move_targets(vm_sight($as($vad)), $mem, $lobby);
+t(isset($tv[$cid('club', (string)$cMem)]) && !isset($tv[$cid('club', (string)$cSec)]) && !isset($tv[$cid('event', (string)$eMod)]), 'Voice-Admin sieht alles, die Grenze der Zielperson gilt trotzdem');
+$cdb->prepare("UPDATE club_members SET status = 'left' WHERE club_id = ? AND vrc_id = ?")->execute([$cOwn, gid_ident($mem)[0]]);
+t(!isset(vm_move_targets(vm_sight($as($mod)), $mem, $lobby)[$cid('club', (string)$cOwn)]), 'ausgetreten: sofort kein Ziel mehr');
+foreach (['clubs', 'club_members', 'club_events', 'club_rsvp'] as $tb) $cdb->exec("DELETE FROM $tb"); vo_auto_sync(); $db->exec("DELETE FROM voice_channels WHERE archived = 1");
+
 // ---------- 5. Sprach-Sperre ----------
 $clear(); $std();
 $vMem = $vid('mem'); $link($mem, $vMem); $two = $mk('two', $rMem, 'Mia Zweit'); vrc_link_history_note($two, $vMem);
@@ -273,8 +305,11 @@ t(gv_blocking_lock($web)['unreadable'] === true && str_contains(err(fn() => vo_i
 t(gv_blocking_lock($mem)['reason'] === 'Zu laut am Abend' && gv_blocking_lock($owner) === null, 'direkte Sperre bleibt lesbar; Besitzerin nie');
 $here([[$mem, $lobby, 'app'], [$web, $lobby, 'web'], [$ad, $child, 'app']]);
 $exp = array_column(vo_sync_export()['users'], null, 'uid');
-t($exp[$mem]['active'] === false && !isset($exp[$web]), 'Community-DB gestört: direkt Gesperrte werden getrennt, andere nicht (Eintrag fehlt → Dienst behält den Stand der Anmeldung)');
-t(isset($exp[$ad]) && !in_array('gn_v18', $exp[$ad]['groups'], true), '… im 18+-Kanal weiter streng: ohne lesbare Freigabe kein 18+');
+t($exp[$mem]['active'] === false && !isset($exp[$mem]['stale']) && $exp[$web]['active'] === true && ($exp[$web]['stale'] ?? null) === true, 'Community-DB gestört: direkt Gesperrte werden getrennt, andere als „stale“ gemeldet (Dienst behält den Stand der Anmeldung)');
+t(!isset($exp[$ad]['stale']) && !in_array('gn_v18', $exp[$ad]['groups'], true), '… im 18+-Kanal weiter streng: ohne lesbare Freigabe kein 18+');
+$here([]); $db->prepare('DELETE FROM voice_tokens WHERE user_id = ?')->execute([$mem]);
+t((array_column(vo_sync_export()['users'], 'active', 'uid')[$mem] ?? null) === false, 'Gesperrte stehen immer im Abgleich (Neustart des Dienstes, „live“ gestört, Token älter als 24 h)');
+$here([[$mem, $lobby, 'app'], [$web, $lobby, 'web']]);
 $k = array_column(vw_check(['uids' => [$mem, $web]])['kick'], 'reason', 'uid');
 t(array_keys($k) === [$mem] && str_contains($k[$mem], 'Zu laut am Abend'), 'Browser: bestehende Verbindungen bleiben, direkt Gesperrte nicht');
 $std();

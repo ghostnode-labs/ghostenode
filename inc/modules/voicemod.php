@@ -160,7 +160,7 @@ function vm_act(array $me, array $in): string {
         $st = vo_db()->prepare('DELETE FROM voice_locks WHERE user_id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')' . ($sight['adult'] ? '' : ' AND adult = 0'));
         $st->execute($ids);
         vm_log($me, $op, $uid, 'Sprach-Sperre aufgehoben', $reason, (bool)(int)$rows[$uid]['adult']);
-        return 'Sprach-Sperre aufgehoben.';   // nicht „kann sich wieder verbinden“: eine verborgene Sperre an einem Zweitkonto kann weiter gelten
+        return 'Sprach-Sperre aufgehoben – das wirkt spätestens nach einer Minute.';   // erst der nächste Abgleich sagt es dem Dienst; nicht „kann sich wieder verbinden“: eine verborgene Sperre an einem Zweitkonto kann weiter gelten
     }
 
     // Sichtbarkeit zuerst: für unsichtbare Kanäle dieselbe Antwort wie für „nicht verbunden“
@@ -200,5 +200,5 @@ function vm_act(array $me, array $in): string {
         $id = vm_command($by, $op, $uid, $p['session'], 0, $src, $reason, $adult);
         vm_log($me, $op, $uid, 'Befehl #' . $id, $reason, $adult);
     }
-    return 'Befehl an den Sprachdienst übergeben – das Ergebnis steht unter „Letzte Aktionen“.';
+    return 'Befehl an den Sprachdienst übergeben – das Ergebnis steht unter „Letzte Aktionen“.' . ($op === 'mute' ? ' Stumm gilt nur bis zum Neuverbinden.' : '');
 }

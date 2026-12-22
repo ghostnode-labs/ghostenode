@@ -76,6 +76,18 @@ a.gc-card:focus-visible, .gc-card:focus-visible, .gc-links a:focus-visible, .gc-
 .gc-form input, .gc-form textarea { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; font: inherit; font-size: .9rem; color: var(--text-main); background: rgba(255, 255, 255, .05); border: 1px solid var(--border-color); border-radius: 8px; }
 .gc-form .gc-row { margin-top: 8px; }
 @media (pointer: coarse) { .gc-row .btn, .gc-who, .gc-form input { min-height: 44px; } }
+/* 🎙 GhostVoice je Club (community-app.js) */
+.gc-voice > summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.gc-voice > summary::before { content: '▸'; } .gc-voice[open] > summary::before { content: '▾'; }
+.gc-voice-b { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.gc-voice-b p { margin: 0; }
+.gc-voice-b a.btn { display: inline-flex; align-items: center; min-height: 28px; text-decoration: none; }
+.gc-voice-room { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.gc-voice-room label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 140px; min-width: 0; font-size: .8rem; color: var(--text-muted); }
+.gc-voice-room input, .gc-voice-room select { box-sizing: border-box; width: 100%; min-height: 32px; padding: 4px 8px; font: inherit; font-size: .9rem; color: var(--text-main); background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 8px; }
+.gc-voice-room .btn { min-height: 32px; }
+.gc-voice > summary:focus-visible, .gc-voice-room input:focus-visible, .gc-voice-room select:focus-visible, .gc-voice-b a:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+@media (pointer: coarse) { .gc-voice > summary, .gc-voice-b a.btn, .gc-voice-room input, .gc-voice-room select, .gc-voice-room .btn { min-height: 44px; } }
 /* 🎙 Sprachraum (Test) – GhostVoice Web, Etappe 3 (assets/js/voiceweb.js): Zustand immer als Text, nie nur über Farbe */
 .vw-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .vw-bar .btn { min-height: 36px; }
