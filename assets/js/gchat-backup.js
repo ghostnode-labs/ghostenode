@@ -43,10 +43,12 @@
  *   bk.resume() → { published }      nach jedem Öffnen rufen: holt „publish mit reset“ nach (wiederholbar)
  *       Die „hello“ stehen in store.hellos(); der Ablauf sendet sie NACH dem publish. restoredAt für „n Nachrichten nicht lesbar“, backupAt = Stand.
  *   bk.probe({ device, secret, progress?, signal? }) → { device, created, at, rev, name, kind, pins, kv, thisDevice }   ändert nichts
- *   bk.changePassword({ oldSecret, newSecret, kind, names?, progress?, signal? }) → { ver }
+ *   bk.changePassword({ oldSecret, newSecret, kind, names?, progress?, signal? }) → { ver, conflicts }
  *       Fehler mit retry (Antwort verloren): offen, welches Passwort gilt → bk.refresh(): passwordChanged = true heißt das neue, sonst das alte.
- *   bk.reconnect({ secret }) → { ver }   nach „password“: Passwort wurde anderswo geändert (gleiches Gerät)
+ *   bk.reconnect({ secret }) → { ver, conflicts }   nach „password“: Passwort wurde anderswo geändert (gleiches Gerät). 'older': die Webseite liefert
+ *       eine Fassung von VOR der letzten hiesigen Sicherung (alter Stand, vielleicht mit einem früheren Passwort) – wird nie übernommen.
  *   bk.refresh({ force?, recreate? }) → { state: 'none'|'current'|'saved'|'deleted'|'password'|'off', ver?, trimmed?, added?, conflicts?, passwordChanged? }
+ *       recreate (nur nach Klick): nach „deleted“ wieder anlegen; nach „password“ oder „damaged“ die Fassung der Webseite durch die hiesige ersetzen.
  *       trimmed: ab 200 KB weggelassen – erst 'prefs' (Einstellungen), dann 'seen' (Merkliste gegen doppelte Kanal-Nachrichten); nie Schlüssel oder Vertrauen.
  *       conflicts: Personen, bei denen zwei Stände sich widersprachen (es gilt der strengere) → anzeigen.
  *   bk.changed()   nach Änderungen an Vertrauen oder Raum-/Album-Schlüsseln (und nach dem Öffnen): sichert gebremst (höchstens 1× je Minute,
@@ -87,6 +89,7 @@
         local: 'Ein gespeicherter Eintrag des Chats in diesem Browser ist beschädigt. Die Sicherung auf der Webseite bleibt unverändert.',
         newer: 'Diese Sicherung stammt aus einer neueren Version. Lade die Seite neu.',
         older: 'Diese Sicherung ist zu alt für diese Version.',
+        rollback: 'Die Webseite liefert eine ältere Fassung, als dieser Browser zuletzt gesichert hat. Sie wird nicht übernommen.',
         toobig: 'Diese Sicherung verlangt mehr Arbeitsspeicher, als ein Browser verlässlich hat. Sie lässt sich hier nicht öffnen.',
         params: 'Die Werte der Sicherung sind ungültig oder zu schwach.',
         account: 'Diese Sicherung gehört zu einem anderen Konto.',
@@ -142,26 +145,26 @@
         'ghost', 'chat', 'sicherung', 'backup', 'test', 'super', 'schalke', 'bayern', 'berlin', 'hamburg', 'fussball', 'football', 'computer', 'internet',
         'start', 'danke'];
     const ROWS = ['1234567890', 'abcdefghijklmnopqrstuvwxyz', 'qwertzuiopü', 'qwertyuiop', 'asdfghjklöä', 'yxcvbnm', 'zxcvbnm', '1qay2wsx3edc4rfv5tgb6zhn7ujm8ik9ol0p',
-        '1qaz2wsx3edc4rfv5tgb6yhn7ujm8ik9ol0p', '1q2w3e4r5t6z7u8i9o0p', '1q2w3e4r5t6y7u8i9o0p', 'q1w2e3r4t5z6u7i8o9p0', 'q1w2e3r4t5y6u7i8o9p0'];
+        '1qaz2wsx3edc4rfv5tgb6yhn7ujm8ik9ol0p', '1q2w3e4r5t6z7u8i9o0p', '1q2w3e4r5t6y7u8i9o0p', 'q1w2e3r4t5z6u7i8o9p0', 'q1w2e3r4t5y6u7i8o9p0', 'a1b2c3d4e5f6g7h8i9j0'];
     const WALKS = ROWS.concat(ROWS.map(r => Array.from(r).reverse().join('')));
     const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i', '€': 'e' };
     /** Zahl der verschiedenen Zeichen, die nach Abzug von Häufigem, Namen, Reihen und Jahreszahlen übrig bleiben */
     function remaining(low, names) {
-        const chars = Array.from(low), gone = new Array(chars.length).fill(false), plain = chars.map(c => LEET[c] || c);
+        const chars = Array.from(low.replace(/[\s\-_.,]/g, '')), gone = new Array(chars.length).fill(false), plain = chars.map(c => LEET[c] || c);
         const hide = (list, word) => { const w = Array.from(word); for (let i = 0; i + w.length <= list.length; i++) if (w.every((c, k) => list[i + k] === c)) gone.fill(true, i, i + w.length); };
-        for (const w of COMMON.concat(names)) { hide(chars, w); hide(plain, w); }
+        for (const w of COMMON.concat(names.map(n => n.replace(/[\s\-_.,]/g, '')).filter(Boolean))) { hide(chars, w); hide(plain, w); }
         for (let i = 0; i + 4 <= chars.length; i++) {
             const part = chars.slice(i, i + 4).join('');
             if (WALKS.some(r => r.includes(part)) || /^(19|20)\d\d$/.test(part)) gone.fill(true, i, i + 4);
         }
-        return new Set(chars.filter((c, i) => !gone[i] && !/\s/.test(c))).size;
+        return new Set(chars.filter((c, i) => !gone[i])).size;
     }
     /** Offline-Raten: ein, zwei Wörter mit Jahreszahl hält auch scrypt nicht auf. Also drei verschiedene Wörter oder ein echtes Durcheinander */
     function mixed(pw) {
         const words = new Set((pw.match(/\p{Lu}?\p{Ll}{2,}|\p{Lu}{3,}/gu) || []).filter(w => w.length > 2).map(w => w.toLowerCase()));
         const tokens = (pw.match(/\p{Lu}?\p{Ll}+|\p{Lu}+|\p{Nd}+|[^\p{L}\p{Nd}]+/gu) || []).length;
         const wide = new Set((pw.match(/\p{Lo}|\p{Extended_Pictographic}/gu) || [])).size;   // Schriften ohne Groß/klein, Bildzeichen
-        return words.size >= 3 || tokens >= 8 || wide >= 8;
+        return words.size >= 3 || tokens >= 7 || wide >= 8;
     }
     function checkPassword(password, opts) {
         const pw = typeof password === 'string' ? password.normalize('NFKC') : '', low = pw.toLowerCase(), chars = Array.from(pw), problems = [];
@@ -171,7 +174,7 @@
         const names = ((opts && opts.names) || []).map(n => String(n || '').normalize('NFKC').toLowerCase().trim()).filter(n => n.length >= 3);
         const repeated = /^(.{1,8}?)\1+.{0,7}$/su.test(low);
         if (new Set(Array.from(low)).size < 6 || repeated) problems.push('Zu eintönig: keine Wiederholungen.');
-        else if (remaining(low, names) < 7) problems.push('Zu leicht zu erraten: nicht nur häufige Wörter, Namen, Jahreszahlen und Reihen wie „123456“ oder „qwertz“.');
+        else if (remaining(low, names) < 8) problems.push('Zu leicht zu erraten: nicht nur häufige Wörter, Namen, Jahreszahlen und Reihen wie „123456“ oder „qwertz“.');
         else if (!mixed(pw)) problems.push('Ein Wort mit Zahlen reicht nicht: nimm mindestens drei Wörter, die nichts miteinander zu tun haben, oder lass dir einen Code erzeugen.');
         return { ok: problems.length === 0, problems };
     }
@@ -383,9 +386,11 @@
             if (!/^[0-9a-f]{16}$/.test(String(device))) throw fail('args');
             const r = await call('backup_get', { device });
             if (!r || typeof r.data !== 'string' || !Number.isInteger(r.ver) || r.ver < 1) throw fail('server');
-            const bytes = fromB64(r.data);
-            if (parse(bytes).device !== device) throw fail('damaged');   // vertauschte Sicherungen: erkannt, bevor gerechnet wird
-            return { bytes, ver: r.ver };
+            try {
+                const bytes = fromB64(r.data);
+                if (parse(bytes).device !== device) throw fail('damaged');   // vertauschte Sicherungen: erkannt, bevor gerechnet wird
+                return { bytes, ver: r.ver };
+            } catch (e) { e.ver = r.ver; throw e; }
         }
         const self = () => store.get('dev', 'self');
         const ownId = rec => P.deviceId(rec.core.idSig.pub);
@@ -537,13 +542,19 @@
                     await update(x => { if (x && x.day) { over = (x.day.g || 0) >= AUTO_GETS; if (!over) x.day.g = (x.day.g || 0) + 1; } });
                     if (over) throw Object.assign(fail('conflict'), { later: true });
                 }
-                const got = await fetchBlob(device), x = parse(got.bytes), head = C.b64(x.head);
-                let use = null;
+                let use = null, got, x, head, payload;
+                try { got = await fetchBlob(device); x = parse(got.bytes); head = C.b64(x.head); }
+                catch (e) { if (!o.recreate || !Number.isInteger(e.ver)) throw e; got = { ver: e.ver }; }   // unlesbar, die Person ersetzt sie
                 if (head === b.head) use = b;
                 else if (b.next && head === b.next.head) { use = b.next; more.passwordChanged = true; }   // Passwortwechsel kam an, nur die Antwort nicht
-                if (!use) { await update(y => { if (y) y.off = 'password'; }); return { state: 'password' }; }
-                const payload = await openData(use.kd, x.head, x.data);
-                if (payload.uid.toLowerCase() !== uid || payload.device !== device) throw fail('damaged');
+                if (!use && !o.recreate) { await update(y => { if (y) y.off = 'password'; }); return { state: 'password' }; }
+                if (use) {
+                    try {
+                        payload = await openData(use.kd, x.head, x.data);
+                        if (payload.uid.toLowerCase() !== uid || payload.device !== device) throw fail('damaged');
+                    } catch (e) { if (!o.recreate) throw e; payload = null; }
+                }
+                if (!payload) { delete more.passwordChanged; await update(y => { if (y) Object.assign(y, { ver: got.ver, off: '', hash: '' }); }); continue; }   // ausdrücklich ersetzen
                 const merged = await mergeIn(payload, b), theirs = await contentHash(payload);
                 more.added = merged.added; more.conflicts = merged.conflicts;
                 await update(y => {
@@ -600,7 +611,7 @@
                     await change(async t => {
                         for (const h of helloFor(pins, p.device)) await t.hello(h.person, h.device);
                         const rec = await t.get('dev', 'self'), b = rec.backup;
-                        if (!b || b.off) { rec.backup = Object.assign({}, backup, { hash: '', core: '', rev: Math.max(b ? b.rev : 0, p.rev) }); t.put('dev', 'self', rec); }
+                        if (!b || (b.off && p.rev >= b.rev)) { rec.backup = Object.assign({}, backup, { hash: '', core: '', rev: Math.max(b ? b.rev : 0, p.rev) }); t.put('dev', 'self', rec); }
                     });
                     return Object.assign({ mode: 'merged', added: merged.added, conflicts: merged.conflicts, opened: merged.opened }, done, await finish());
                 }
@@ -638,10 +649,11 @@
                 // Moment 3: kurz auslesbar, sofort neu umhüllt
                 const rewrap = async (part, what) => wrap(await unwrap(part, u.kw, u.info.head, what, true), k.kw, head, what);
                 const mat = material(head, await rewrap(u.info.dh, 'dh'), await rewrap(u.info.sig, 'sig'), k.kd);
+                const conflicts = new Set();
                 let payload = u.payload;
                 for (let round = 0; ; round++) {
                     const b0 = (await self()).backup;
-                    await mergeIn(payload, b0);
+                    for (const x of (await mergeIn(payload, b0)).conflicts) conflicts.add(x);
                     const r2 = await self(), { content, trimmed } = await collect(r2.backup.name), rev = Math.max(r2.backup.rev, payload.rev) + 1, hash = await contentHash(content);
                     const data = C.b64(assemble(mat, await sealData(k.kd, head, payloadOf(r2.core, device, content, rev))));
                     await update(x => { x.next = mat; x.known = (x.known || []).slice(-3).concat(hash); });   // falls die Antwort verloren geht
@@ -657,7 +669,7 @@
                     last = null;
                     const core = await coreHash(content);
                     await update(x => { Object.assign(x, mat, { ver: r.ver, rev, hash, core, known: [hash], at: now(), off: '', trimmed }); delete x.next; });
-                    return { ver: r.ver };
+                    return { ver: r.ver, conflicts: [...conflicts] };
                 }
             }),
 
@@ -666,13 +678,15 @@
                 if (!rec) throw fail('setup');
                 const device = await ownId(rec), got = await fetchBlob(device), u = await unlock(got.bytes, o.secret, uid, e0, o);
                 if (u.payload.device !== device) throw fail('device');
-                await mergeIn(u.payload, rec.backup);
+                // eine untergeschobene alte Fassung würde sonst ein abgelegtes (vielleicht bekanntes) Passwort wieder in Kraft setzen
+                if (rec.backup && u.payload.rev < rec.backup.rev) throw fail('older', TEXT.rollback);
+                const merged = await mergeIn(u.payload, rec.backup);
                 const mat = material(u.info.head, u.info.dh, u.info.sig, u.kd), hash = await contentHash(u.payload);
                 await update((b, r) => {
                     r.backup = Object.assign({}, mat, { ver: got.ver, rev: Math.max(b ? b.rev : 0, u.payload.rev), hash: '', core: '', known: [hash], at: b ? b.at : 0, off: '', name: b ? b.name : u.payload.name }, b && b.day ? { day: b.day, tried: b.tried } : {});
                 });
                 last = null;
-                return { ver: got.ver };
+                return { ver: got.ver, conflicts: merged.conflicts };
             }),
 
             refresh: opts => lock(() => push(Object.assign({}, opts, { auto: false }))),

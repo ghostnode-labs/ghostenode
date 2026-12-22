@@ -99,7 +99,7 @@ function probe(blob, secret, device, uid) {
             await code(() => probe(x.blob, pw, x.device), want, JSON.stringify(over));
         }
     });
-    await t('Code: 24 Zeichen Crockford, Gruppen, Prüfung der letzten Gruppe', () => {
+    await t('Code: 24 Zeichen Crockford, Gruppen, Prüfung der letzten Gruppe', async () => {
         const all = new Set();
         for (let i = 0; i < 200; i++) {
             const x = B.generateCode();
@@ -110,13 +110,14 @@ function probe(blob, secret, device, uid) {
         assert.strictEqual(B.normalizeCode(' oil0-4567 89ab cdef ghjk mnpq '), '01104567' + '89ABCDEFGHJKMNPQ');
         assert.strictEqual(B.normalizeCode('U123456789ABCDEFGHJKMNPQ'), '');
         const x = '0123-4567-89AB-CDEF-GHJK-MNPQ';
+        await code(() => B.create({ store: { uid: 'usr_x', tx: () => {}, get: async () => null }, net: { call: () => {} } }).create({ kind: 'code', secret: 'A'.repeat(24) }), 'args', 'ausgedachter Code');
         assert.ok(B.lastGroupOk(x, 'mnpq') && !B.lastGroupOk(x, 'MNPR') && !B.lastGroupOk(x, '') && !B.lastGroupOk(x, 'MNPQQ'));
     });
     await t('Passwortstärke', () => {
         const names = { names: ['Mondkatze', 'mk_2001'] };
         for (const bad of ['kurz', '13zeichen!!ab', 'aaaaaaaaaaaaaaaa', 'abababababababab', '12345678901234567', 'abcdefghijklmnop', 'passwort passwort1', 'Sommer2024Sommer!', 'qwertzqwertz123456', 'ghostnode123456!', 'Mondkatze1234567', 'mk_2001mk_2001mk', 'hallohallohallo!', undefined,
             // ein Wort mit Zahlen, Leetspeak, Tastatur-Reihen, Datum, zwei Wörter
-            'Deutschland2024!', 'P@ssw0rt12345678', 'Passw0rd!!2025xy', 'qwertzuiopasdfgh', '1qay2wsx3edc4rfv', '1q2w3e4r5t6z7u8i', 'poiuztrewqlkjhgf', '15.08.1987 Berlin', '0151 23456789 01', 'Schmetterling1987', 'fussballverein04', 'Kirschbaum wandert', 'hund hund hund katze'.slice(0, 15)]) {
+            'Deutschland2024!', 'P@ssw0rt12345678', 'Passw0rd!!2025xy', 'qwertzuiopasdfgh', '1qay2wsx3edc4rfv', '1q2w3e4r5t6z7u8i', 'poiuztrewqlkjhgf', '15.08.1987 Berlin', '0151 23456789 01', 'Schmetterling1987', 'fussballverein04', 'Kirschbaum wandert', 'ich liebe dich 1234', 'I love you forever 1', 'a1b2c3d4e5f6g7h8', 'Anna-Berlin-2024!', 'Hallo Welt 2025!', 'Passwort ist geheim']) {
             const r = B.checkPassword(bad, names);
             assert.ok(!r.ok && r.problems.length, 'angenommen: ' + bad);
         }

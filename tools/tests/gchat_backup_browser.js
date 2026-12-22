@@ -342,11 +342,21 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 await run(b, async () => { await s.module.put('rc_read:raum1', { peers: { b: 1 } }); await T.set('usr_neu_b', '0000000000000002', T.dev(9)); await T.set('usr_bob', T.AA, T.dev(1, { st: 'new', how: 'user' })); });
                 good(await run(b, () => T.run(() => bk.refresh())));
                 await run(a.p, async () => { await s.module.put('rc_read:raum1', { peers: { a: 1 } }); });
-                await run(a.p, u => T.open(u[0], u[1], false, { mergePin: async () => { if (!window.once) { window.once = 1; await s.module.put('rc_read:raum1', { peers: { a: 1, spaet: 1 } }); window.reject = T.set('usr_bob', T.BB, T.dev(3, { st: 'no', how: 'user' })); await new Promise(r => setTimeout(r, 50)); } } }), [a.uid, a.w]);
+                await run(a.p, u => T.open(u[0], u[1], false, { mergePin: async () => { if (!window.once) { window.once = 1; window.reject = T.set('usr_bob', T.BB, T.dev(3, { st: 'no', how: 'user' })); await new Promise(r => setTimeout(r, 50)); } } }), [a.uid, a.w]);
+                // genau zwischen Lesen und Schreiben des Zusammenführens legt der Kanal einen Schlüssel ab
+                await run(a.p, () => {
+                    const tx = s.tx;
+                    s.tx = fn => tx(t => fn(Object.assign({}, t, { get: async (space, id) => {
+                        const v = await t.get(space, id);
+                        if (id === 'rc_read:raum1' && !window.late) { window.late = 1; await s.module.put(id, { peers: { a: 1, spaet: 1 } }); }
+                        return v;
+                    } })));
+                });
                 assert.strictEqual(good(await run(a.p, () => T.run(() => bk.refresh()))).state, 'saved');
                 await run(a.p, () => window.reject);
                 const s = await state(a.p);
                 assert.deepStrictEqual(Object.keys(s.kv['rc_read:raum1'].peers).sort(), ['a', 'b', 'spaet']);
+                assert.strictEqual(await run(a.p, () => window.late), 1);
                 assert.deepStrictEqual([s.pins.usr_bob.dev[AA].st, s.pins.usr_bob.dev[BB].st], ['new', 'no']);
             });
 
@@ -414,6 +424,25 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 const c = await page(engine, a.uid, a.w);
                 assert.strictEqual((await restoreOn(c, a.device, PW1)).code, 'password');
                 assert.strictEqual(good(await restoreOn(c, a.device, PW2)).mode, 'restored');
+                // Webseite schiebt die Fassung mit dem alten Passwort unter: nie wieder in Kraft setzen; auf Klick ersetzt die hiesige sie
+                w.items.set(a.device, { data: keep.toString('base64'), ver: 90 });
+                await run(b, async () => { await s.module.put('al_zuletzt', 1); });
+                assert.strictEqual(good(await run(b, () => T.run(() => bk.refresh()))).state, 'password');
+                assert.strictEqual((await run(b, o => T.run(() => bk.reconnect({ secret: o })), PW1)).code, 'older');
+                assert.strictEqual(good(await run(b, () => T.run(() => bk.refresh()))).state, 'password');
+                assert.ok(blobOf(a.w, a.device).equals(keep));
+                assert.deepStrictEqual(good(await run(b, () => T.run(() => bk.refresh({ recreate: true })))), { state: 'saved', ver: 91 });
+                assert.strictEqual(V.read(blobOf(a.w, a.device), PW2).payload.kv.al_zuletzt, 1);
+                // auf der Webseite beschädigt: bleibt liegen, bis die Person sie ersetzt
+                for (const cut of [d => d.slice(0, 400), d => 'R0NCMQ' + d.slice(6, -8) + 'AAAAAAA=']) {
+                    const x = w.items.get(a.device), n = x.ver + 5;
+                    w.items.set(a.device, { data: cut(x.data), ver: n });
+                    await run(b, i => s.module.put('al_kaputt', i), n);
+                    assert.strictEqual((await run(b, () => T.run(() => bk.refresh()))).code, 'damaged');
+                    assert.strictEqual(w.items.get(a.device).ver, n);
+                    assert.strictEqual(good(await run(b, () => T.run(() => bk.refresh({ recreate: true })))).state, 'saved');
+                    assert.strictEqual(V.read(blobOf(a.w, a.device), PW2).payload.kv.al_kaputt, n);
+                }
                 assert.strictEqual((await state(c)).ik_sig, (await state(a.p)).ik_sig);
             });
 
@@ -453,6 +482,12 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 await run(p, async () => { await s.tx(async t => { const d = await t.get('dev', 'self'); d.backup.day = { from: Date.now(), n: 40, g: 0 }; t.put('dev', 'self', d); }); await s.module.put('al_spaet', 1); bk.changed(); });
                 await p.waitForTimeout(3000);
                 assert.strictEqual(puts(), n2, 'Tagesmenge');
+                // Widerspruch im Hintergrund: höchstens 3 Abrufe am Tag, die übrigen gehören dem Einspielen
+                const gets = () => x.log.filter(a => a === 'backup_get').length, g0 = gets(), it = x.items.get(made.device);
+                x.items.set(made.device, { data: it.data, ver: it.ver + 1 });
+                await run(p, async () => { bk.stop(); await s.tx(async t => { const d = await t.get('dev', 'self'); d.backup.day = { from: Date.now(), n: 1, g: 3 }; d.backup.tried = 0; t.put('dev', 'self', d); }); T.states.length = 0; bk.changed(); });
+                await p.waitForTimeout(3000);
+                assert.deepStrictEqual([gets() - g0, puts() - n2, (await run(p, () => T.states)).map(y => y.code)], [0, 1, ['conflict']]);
                 await run(p, () => bk.stop());
                 // löschen
                 assert.deepStrictEqual(good(await run(p, d => T.run(() => bk.remove({ device: d })), made.device)), { deleted: 1 });
