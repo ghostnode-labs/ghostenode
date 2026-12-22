@@ -714,10 +714,14 @@ function g18_html_head(string $title, string $icon = '🔞', bool $dict = false,
     // EIN Tresor (g18-tresor.js) direkt nach der Verschlüsselung und vor den Seiten-Skripten, die ihn benutzen (alle „defer“ – Reihenfolge bleibt)
     if (($i = array_search('g18-crypto', $list, true)) !== false) { $list = array_values(array_diff($list, ['g18-tresor'])); array_splice($list, $i + 1, 0, ['g18-tresor']); }
     foreach ($list as $j) $h .= '<script src="assets/js/' . $j . '.js' . g18_asset_v('assets/js/' . $j . '.js') . '" defer></script>';
-    if (function_exists('site_i18n_tags')) $h .= site_i18n_tags();
-    // eigenes Wörterbuch nur auf Seiten hinter dem Tor (nach site-dict.js, vor dem Start von site-i18n.js – alle „defer“, Reihenfolge bleibt)
-    if ($dict) $h .= '<script src="g18.php?dict=1&amp;v=' . (int)@filemtime(G18_DICT_FILE) . '" defer></script>';
-    return $h . '</head>';
+    $i18n = function_exists('site_i18n_tags') ? site_i18n_tags() : '';
+    // eigenes Wörterbuch nur auf Seiten hinter dem Tor – zwischen site-dict.js und site-i18n.js (das übersetzt sofort beim Laden; alle „defer“, Reihenfolge bleibt)
+    if ($dict) {
+        $own = '<script src="g18.php?dict=1&amp;v=' . (int)@filemtime(G18_DICT_FILE) . '" defer></script>';
+        $p = strpos($i18n, '<script src="assets/js/site-i18n.js');
+        $i18n = $p === false ? $own . $i18n : substr($i18n, 0, $p) . $own . substr($i18n, $p);
+    }
+    return $h . $i18n . '</head>';
 }
 function g18_asset_v(string $f): string { $t = (int)@filemtime(dirname(__DIR__, 2) . '/' . $f); return $t ? '?v=' . $t : ''; }
 

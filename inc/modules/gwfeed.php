@@ -116,7 +116,8 @@ function gwf_share_text(string $src): string {
     if (!isset(GWF_SHARE_LABEL[$src])) return '';
     return 'Meine öffentlichen, als 18+ markierten Beiträge aus ' . GWF_SHARE_LABEL[$src] . ' dürfen in der gemeinsamen 18+-Ansicht gezeigt werden. '
         . 'Ich bin auf allen Bildern volljährig, und alle Abgebildeten sind volljährig und einverstanden. '
-        . 'Sehen können sie nur verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung, im 18+-Bereich der GhostNode-Webseite unter „Beiträge“.';
+        . 'Sehen können sie nur verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung, im 18+-Bereich der GhostNode-Webseite unter „Beiträge“. '
+        . 'Gezeigt werden Anzeigename, Zeitpunkt, Text und Bilder. Ich kann die Freigabe jederzeit zurücknehmen; das wirkt beim nächsten Abruf.';
 }
 
 /** gültige Freigabe (Konto-Nummer UND Benutzername wie beim Erteilen, aktueller Text) */

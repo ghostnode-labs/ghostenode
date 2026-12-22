@@ -157,7 +157,7 @@ foreach ([$A, $B, $C, $SU, $owner] as $x) g18_consent_set($as($x), GWF_SECTION, 
 foreach ([$B, $C] as $x) { g18f_post($as($x), 'g18f_share', ['src' => 'comm', 'ok' => '1']); strip_optin_set($as($x), true); }
 $h = $page($A);
 t(str_contains($h, 'Testbeitrag K1') && str_contains($h, 'Testbeitrag S1'), 'beide Quellen in der Ansicht');
-t(!str_contains($h, '<img') && !str_contains($h, 'gwm=') && !str_contains($h, 'strip.php?m=') && substr_count($h, '>Bilder zeigen</button>') === 3, 'vor dem Klick keine einzige Bildadresse');
+t(!str_contains($h, '<img') && !str_contains($h, 'gwm=') && !str_contains($h, 'strip.php?m=') && substr_count($h, '>Bilder zeigen</button>') === 3 && preg_match_all('/id="(g18f-[a-z]+-\w+)-h".*?aria-describedby="\1-h"/s', $h) === 2, 'vor dem Klick keine einzige Bildadresse');
 g18f_post($as($A), 'g18f_images', ['on' => '1']);
 $h = $page($A);
 t(str_contains($h, 'src="g18.php?gwm=' . $m1 . '"') && str_contains($h, 'src="strip.php?m=') && str_contains($h, 'Bilder verbergen') && !str_contains($h, $mPend) && !str_contains($h, $mRej), 'nach dem Klick: nur freigegebene Bilder, mit alt');
@@ -174,11 +174,11 @@ t($bad === 0, 'Kartenbreiten füllen die Reihen immer auf');
 t($noInline($h) && !str_contains($h, 'og:') && str_contains($h, 'data-no-sitenav') && str_contains($h, 'assets/js/g18-feed.js'), 'keine Inline-Skripte, keine OG-Daten');
 t(str_contains($h, '[[Platzhalter: beitraege_title') && str_contains($h, '[[Platzhalter: beitraege_intro') && str_contains($h, G18_TEXT_CORE['beitraege_intro']['de'])
     && str_contains($h, G18_TEXT_CORE['beitraege_report_hint']['de']) && str_contains($h, G18_TEXT_CORE['beitraege_optin_hint']['de']), 'Platzhalter und feste Schutzsätze');
-t(str_contains($h, '<input type="hidden" name="act" value="g18f_report">') && str_contains($h, 'value="minor"') && str_contains($h, 'value="consent"') && substr_count($h, '<summary>Melden</summary>') === 2
+t(str_contains($h, '<input type="hidden" name="act" value="g18f_report">') && str_contains($h, 'value="minor"') && str_contains($h, 'value="consent"') && preg_match_all('/<summary aria-describedby="g18f-[a-z]+-\w+-h">Melden<\/summary>/', $h) === 2
     && !preg_match('/Gef(ä|ae)llt mir|Kommentieren|>Teilen</u', $h) && !preg_match('/\d+ Beiträge/', $h), 'Melden an jeder fremden Karte; kein Gefällt-mir, Kommentar, Teilen, Zähler');
 t(str_contains($h, 'href="strip.php?p=' . $sid(1) . '"') && str_contains($h, 'href="nexus.php#t=community:feed"'), '„Öffnen“ führt zur Quelle');
 $hb = $page($B);
-t(substr_count($hb, '>Hier nicht zeigen</button>') === 2 && substr_count($hb, '<summary>Melden</summary>') === 0, 'eigene Beiträge: ausblenden statt melden');
+t(substr_count($hb, '>Hier nicht zeigen</button>') === 2 && !str_contains($hb, '>Melden</summary>'), 'eigene Beiträge: ausblenden statt melden');
 $xss = $post($vB, 'Testbeitrag <script>x</script> "q"', $now - 2);
 t(!str_contains($page($A), '<script>x') && str_contains($page($A), '&lt;script&gt;x'), 'Text maskiert');
 $cdb->prepare('DELETE FROM comm_posts WHERE id = ?')->execute([(int)$xss]);
@@ -198,6 +198,7 @@ g18f_post($as($C), 'g18f_revoke', ['src' => 'comm']); g18f_post($as($C), 'g18f_r
 $h = $page($C);
 t(!gwf_share_on($C, 'comm') && !strip_optin_on($C) && str_contains($h, 'name="act" value="g18f_share"') && str_contains($h, 'name="ok" value="1" required') && !str_contains($h, 'checked') && str_contains($h, 'href="strip.php">In GhostStrip freigeben'), 'zurückgenommen; Erteilen mit leerem Haken');
 t(str_contains($h, e(gwf_share_text('comm'))) && str_contains(gwf_share_text('comm'), 'Verified 18+') && str_contains(gwf_share_text('comm'), 'unter „Beiträge“') && str_contains(gwf_share_text('comm'), 'im 18+-Bereich der GhostNode-Webseite'), 'Einwilligungstext sagt, wer es sieht und wo');
+t(str_contains(gwf_share_text('comm'), 'Anzeigename, Zeitpunkt, Text und Bilder') && str_contains(gwf_share_text('comm'), 'jederzeit zurücknehmen') && isset(g18_dict()['en'][gwf_share_text('comm')]), '… was gezeigt wird und dass Widerruf jederzeit geht (übersetzt)');
 g18f_post($as($C), 'g18f_share', ['src' => 'comm']);
 t(!gwf_share_on($C, 'comm') && str_contains($page($C), 'Bitte bestätige zuerst'), 'ohne Haken keine Freigabe, mit Meldung');
 g18f_post($as($B), 'g18f_hide', ['src' => 'comm', 'ref' => $K1, 'on' => '1']);
@@ -219,6 +220,17 @@ $as($B);
 t(!str_contains($page($B), 'id="g18fh"'), 'nach „Verstanden“ nicht mehr (Ansicht)');
 $as($B); t(!str_contains(strip_optin_form_html($B, 'strip'), 'gs-optin-hint'), '… und nicht mehr an der GhostStrip-Freigabe');
 $as($A); t(!str_contains(strip_optin_form_html($A, 'strip'), 'gs-optin-hint'), 'ohne Freigabe nie ein Hinweis');
+
+// vor dem Erteilen steht am Formular, wo die Freigabe noch gilt; ohne eingeschaltete Ansicht nichts davon
+$as($A); $x = strip_optin_form_html($A, 'strip'); set_setting(GWF_ON_SETTING, '0'); $y = strip_optin_form_html($A, 'strip'); set_setting(GWF_ON_SETTING, '1');
+t(str_contains($x, 'Gilt auch für „Beiträge“') && str_contains($x, 'name="hinweis" value="1"') && !str_contains($y, 'Beiträge“') && !str_contains($y, 'hinweis'), 'GhostStrip-Freigabe: Hinweis schon vor dem Erteilen, nur bei eingeschalteter Ansicht');
+
+// ---------- Blockierungen in GhostStrip selbst (Seite, Übersicht, Bild) ----------
+$blk = fn(string $a, string $b) => nx_db()->prepare('INSERT INTO chat_blocks (owner, blocked, created) VALUES (?, ?, ?)')->execute([$a, $b, time()]);
+$see = fn(): array => [count(strip_web_posts(['id' => $sid(1)], user_load($A))), count(strip_web_posts(['limit' => 50], user_load($A))), count(strip_gallery_search($as($A), '')['posts'] ?? []), (int)str_contains(medien_strip_html($as($A)), $sid(1))];
+$s0 = $see(); $blk($vidOf($A), 'gn_' . $B); $s1 = $see(); nx_db()->exec('DELETE FROM chat_blocks'); $blk($vB, 'gn_' . $A); $s2 = $see();
+t($s0 === [1, 1, 1, 1] && $s1 === [0, 0, 0, 0] && $s2 === [0, 0, 0, 0] && count(strip_web_posts(['id' => $sid(1)])) === 1 && count(strip_web_posts(['id' => $sid(1)], user_load($C))) === 1, 'GhostStrip: blockiert (beide Richtungen) → Beitrag und Bild fehlen, für andere nicht');
+nx_db()->exec('DELETE FROM chat_blocks');
 
 // ---------- Tore: Seite, Bild, Blättermarke ----------
 for ($i = 1; $i <= 30; $i++) $post($vB, 'Testbeitrag P' . $i, $now - 1000 - $i);
@@ -274,6 +286,8 @@ t(str_contains($h, 'g18f-locked') && !str_contains($h, 'value="g18f_share"') && 
 t(str_contains($h, 'data-g18f-src="strip"') && str_contains($h, 'value="g18f_revoke"'), 'gesperrt: eine noch aktive Freigabe bleibt zurücknehmbar');
 g18f_post($as($C), 'g18f_revoke', ['src' => 'strip']);
 $h = $page($C);
+$as($C); $x = strip_optin_form_html($C, 'strip') . strip_optin_form_html($C);
+t(substr_count($x, 'gs-optin-locked') === 2 && !str_contains($x, '<form') && !str_contains($x, 'Meine Beiträge freigeben') && throws(fn() => strip_optin_set($as($C), true), '/gesperrt/'), 'gesperrt: auch in GhostStrip und den Medien ein ruhiger Hinweis statt des Knopfs');
 t(!strip_optin_on($C) && str_contains($h, 'g18f-locked') && !str_contains($h, 'data-g18f-src=') && !str_contains($h, 'Du hast nichts freigegeben.'), 'gesperrt ohne Freigabe: nur der Hinweis');
 $lock($C, false);
 t(!str_contains($page($C), 'g18f-locked') && str_contains($page($C), 'value="g18f_share"'), 'Sperre aufgehoben: wieder wie vorher');
@@ -299,6 +313,21 @@ set_setting('discord_nsfw_off', '1');
 g18f_post($as($B), 'g18f_revoke', ['src' => '']);
 t(!gwf_share_on($B, 'comm') && !strip_optin_on($B) && g18f_exit_box($as($B)) === '<p class="g18-msg" role="status">' . e('Freigabe zurückgenommen – wirkt ab dem nächsten Abruf.') . '</p>', 'alle zurücknehmen (auch bei Not-Aus), danach kein Kasten mehr');
 set_setting('discord_nsfw_off', '');
+
+// ---------- neutrale Seiten: nur Meldungen zum Zurücknehmen; Bilder nach geschlossenem Tor wieder verborgen ----------
+$as($C); $_SESSION['g18f_msg'] = GWF_REPORT_THANKS; $_SESSION['g18f_show'] = $C; $_SESSION['g18f_filter'] = 'comm';
+t(g18f_exit_box(user_load($C)) === '' && !isset($_SESSION['g18f_msg'], $_SESSION['g18f_show']) && !isset($_SESSION['g18f_filter']), 'Tor zu: Meldungen der Ansicht erscheinen nicht, „Bilder zeigen“ ist zurückgesetzt');
+// welche Formular-Aktionen gibt es für wen?
+$acc = fn(?array $u): array => array_values(array_filter(array_merge(G18F_ACTS, ['g18f_gibtsnicht']), fn($a) => g18f_accepts($u, $a)));
+$consent($C);
+t($acc(null) === [] && $acc($as($NG)) === [] && $acc(array_merge($as($A), ['preview' => 1])) === [] && $acc($as($A)) === array_values(array_diff(G18F_ACTS, ['g18f_switch'])) && $acc($as($SU)) === G18F_ACTS, 'Aktionen: Gast, ohne Recht, Rollen-Vorschau keine; Mitglied ohne Schalter; RootAdmin alle');
+set_setting(GWF_ON_SETTING, '0');
+$x = $acc($as($A)); g18f_post($as($A), 'g18f_share', ['src' => 'comm', 'ok' => '1']);
+$db->prepare('INSERT INTO gwf_share (user_id, src, uname, ver, created) VALUES (?, ?, ?, ?, ?)')->execute([$C, 'comm', (string)user_load($C)['username'], GWF_SHARE_VER, time()]);
+$y = $acc($as($C)); $u = $as($C); $b = g18f_post($u, 'g18f_revoke', ['src' => 'comm']);
+t($x === [] && !gwf_share_on($A, 'comm') && $y === ['g18f_revoke', 'g18f_hint', 'g18f_hide'] && !gwf_share_on($C, 'comm') && $b === 'g18.php' && ($_SESSION['g18_msg'] ?? '') === G18F_REVOKED && !isset($_SESSION['g18f_msg']), 'Schalter aus: nur Zurücknehmen; danach Übersicht mit Meldung, keine Adresse der Ansicht');
+unset($_SESSION['g18_msg']); set_setting(GWF_ON_SETTING, '1');
+t(g18f_post($as($A), 'g18f_filter', ['src' => ['x'], 'c' => ['y']]) === G18F_URL, 'Felder als Liste statt Text: kein Fehler');
 
 // ---------- Melden ----------
 g18f_post($as($C), 'g18f_share', ['src' => 'comm', 'ok' => '1']);
