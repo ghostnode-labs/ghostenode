@@ -14,10 +14,10 @@ const GV_LOCK_KEEP = 90 * 86400;        // abgelaufene Sperren
 
 function gv_db(): PDO { vo_schema(); return vo_db(); }
 
-/** Aktuelle Anwesenheit: Konto-Nummer => Zeile; $uid > 0 = nur dieses Konto. Ungefiltert – wer was sehen darf, entscheidet der Aufrufer. */
-function gv_presence(int $uid = 0): array {
-    $st = gv_db()->prepare('SELECT user_id, session, channel_id, client, muted, deaf, since, seen FROM voice_presence WHERE seen >= ?' . ($uid > 0 ? ' AND user_id = ?' : '') . ' ORDER BY user_id');
-    $st->execute($uid > 0 ? [time() - GV_STALE, $uid] : [time() - GV_STALE]);
+/** Aktuelle Anwesenheit: Konto-Nummer => Zeile; $uid = nur dieses Konto (0/unbekannt → leer), null = alle. Ungefiltert – wer was sehen darf, entscheidet der Aufrufer. */
+function gv_presence(?int $uid = null): array {
+    $st = gv_db()->prepare('SELECT user_id, session, channel_id, client, muted, deaf, since, seen FROM voice_presence WHERE seen >= ?' . ($uid !== null ? ' AND user_id = ?' : '') . ' ORDER BY user_id');
+    $st->execute($uid !== null ? [time() - GV_STALE, $uid] : [time() - GV_STALE]);
     $out = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
         foreach (['user_id', 'session', 'channel_id', 'muted', 'deaf', 'since', 'seen'] as $k) $r[$k] = (int)$r[$k];

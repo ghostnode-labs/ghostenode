@@ -29,7 +29,7 @@ const VO_SYNC_WINDOW = 300;           // erlaubte Uhrabweichung beim Abgleich (S
 const VO_PAYLOAD_MAX = 2900;          // Länge des base64url-Payloads (App prüft ≤ 3000)
 const VO_GROUP_RX = '/^gn_[a-z0-9_]{1,60}$/';
 const VO_MAX_LIST = 50;               // Gruppen je Liste (sehen/sprechen/moderieren)
-const VO_SYNC_MAX_BODY = 200000;      // Byte: größte Anfrage an voice/sync
+const VO_SYNC_MAX_BODY = 800000;      // Byte: größte Anfrage an voice/sync (VO_LIVE_MAX_USERS Personen zu je ~100 Byte + Bestätigungen; unter 1 MB = nginx-Vorgabe)
 const VO_LIVE_MAX_USERS = 5000;       // Personen je „live“-Meldung (wie max_users höchstens)
 const VO_LIVE_MAX_DONE = 500;         // Befehls-Bestätigungen je „live“-Meldung
 const VO_KINDS = ['public' => 'Öffentlich', 'club' => 'Club', 'vrcgroup' => 'VRChat-Gruppe', 'role' => 'Webseiten-Rolle', 'adult' => '🔞 18+', 'manual' => 'Eigener Kanal'];
@@ -69,16 +69,19 @@ function vo_schema(): void {
     // Zwischenspeicher: VRChat-Gruppen je Konto (VRChat-API beim Ausstellen wäre zu langsam/rate-limitiert; Aufgabe „voice“ füllt ihn)
     $db->exec("CREATE TABLE IF NOT EXISTS voice_vrcgroups (user_id INTEGER NOT NULL, grp_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, grp_id))");
     // Migration 2 (rein ergänzend). Anwesenheit: nur der Jetzt-Zustand, nie ein Verlauf (gcvoice.php gv_presence). channel_id = voice_channels.id
+    // Eine Zeile je Konto genügt: murmur lässt je user_id nur eine Verbindung zu und trennt die ältere („Disconnecting ghost“), auch App ↔ Browser.
+    // Im Moment des Wechsels kann eine Meldung beide Sitzungen enthalten → beim Schreiben ersetzen, nie doppelt einfügen.
     $db->exec("CREATE TABLE IF NOT EXISTS voice_presence (user_id INTEGER PRIMARY KEY, session INTEGER NOT NULL DEFAULT 0, channel_id INTEGER NOT NULL DEFAULT 0, client TEXT NOT NULL DEFAULT '',
         muted INTEGER NOT NULL DEFAULT 0, deaf INTEGER NOT NULL DEFAULT 0, since INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0)");
+    // Befehle: session = 0 heißt „jede Sitzung dieses Kontos“ (Sperre: trifft auch, wer gerade neu verbunden hat), sonst nur genau diese Sitzung
     $db->exec("CREATE TABLE IF NOT EXISTS voice_commands (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, action TEXT NOT NULL,
         user_id INTEGER NOT NULL DEFAULT 0, session INTEGER NOT NULL DEFAULT 0, channel_id INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'new',
         result TEXT NOT NULL DEFAULT '', done_at INTEGER NOT NULL DEFAULT 0)");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_voice_commands_state ON voice_commands (state, id)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_voice_commands_user ON voice_commands (user_id, created)');
     $db->exec("CREATE TABLE IF NOT EXISTS voice_locks (user_id INTEGER PRIMARY KEY, until INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '', by_id INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0)");
-    require_once __DIR__ . '/clubs.php';
-    cl_db();   // club_voice, club_voice_rooms, club_events.voice (Community-DB)
+    // club_voice, club_voice_rooms, club_events.voice (Community-DB) legt cl_db() selbst an (cl_voice_schema) – bewusst nicht hier: ist die
+    // Community-DB gestört, müssen Anmeldung und Abgleich der Sprachräume weiterlaufen
     set_setting('voice_schema', VO_SCHEMA);
 }
 
@@ -528,8 +531,8 @@ function vo_sync_export(): array {
                      'token_ttl' => VO_TTL, 'uid_offset' => VO_UID_OFFSET, 'panic_default' => vo_panic_default()],
         'groups' => vo_group_labels(), 'channels' => $ch, 'users' => $users];
 }
-/** POST voice/sync: {op:"map", map:[{id, mumble_id}]} | {op:"consume", jti, uid} | {op:"live", users?, done?} (→ gcvoicelive.php gv_live) */
-function vo_sync_post(array $in): array {
+/** POST voice/sync: {op:"map", map:[{id, mumble_id}]} | {op:"consume", jti, uid} | {op:"live", users?, done?} (→ gcvoicelive.php gv_live). $ts = signierte Zeit der Anfrage */
+function vo_sync_post(array $in, int $ts = 0): array {
     vo_schema();
     $db = vo_db();
     switch ((string)($in['op'] ?? '')) {
@@ -554,7 +557,9 @@ function vo_sync_post(array $in): array {
         case 'live': {   // Anwesenheit und Befehle: Logik in gcvoicelive.php; ohne die Datei wie eine unbekannte Aktion
             require_once __DIR__ . '/gchooks.php';
             if (!($fn = gch_fn(['gcvoicelive.php', 'gv_live']))) break;
-            $live = ['op' => 'live'];
+            // ts: gv_live muss in seiner Transaktion nur Neueres als zuletzt annehmen – sonst überschreibt eine verspätete oder wiederholte
+            // Anfrage (Fenster VO_SYNC_WINDOW) den Stand und verbraucht Befehle
+            $live = ['op' => 'live', 'ts' => $ts];
             // fehlendes „users“ heißt „unverändert“, eine leere Liste „niemand da“ – beides so weiterreichen
             foreach (['users' => VO_LIVE_MAX_USERS, 'done' => VO_LIVE_MAX_DONE] as $k => $max) {
                 if (!array_key_exists($k, $in) || $in[$k] === null) continue;
@@ -580,7 +585,7 @@ function vo_api(string $method, string $path, ?array $key, string $raw): array {
             vo_sync_auth($method, $path, $raw);
             $in = json_decode($raw, true);
             if (!is_array($in)) throw new VoError('JSON erwartet.', 400);
-            return vo_sync_post($in);
+            return vo_sync_post($in, (int)($_SERVER['HTTP_X_GN_VOICE_TIME'] ?? 0));
         }
     }
     throw new VoError('Unbekannter Endpunkt: ' . $method . ' /' . $path, 404);

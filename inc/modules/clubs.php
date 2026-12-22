@@ -67,7 +67,10 @@ function cl_voice_schema(): void {
             sort INTEGER NOT NULL DEFAULT 0, created_by TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS idx_club_voice_rooms ON club_voice_rooms(club_id, sort);
     ");
-    if (!in_array('voice', db_columns($db, 'club_events'), true)) $db->exec('ALTER TABLE club_events ADD COLUMN voice INTEGER NOT NULL DEFAULT 0');
+    if (!in_array('voice', db_columns($db, 'club_events'), true)) {
+        try { $db->exec('ALTER TABLE club_events ADD COLUMN voice INTEGER NOT NULL DEFAULT 0'); }
+        catch (PDOException $e) { if (!in_array('voice', db_columns($db, 'club_events'), true)) throw $e; }   // gleichzeitiger Aufruf war schneller (SQLite)
+    }
     set_setting('clubs_voice', '1');
 }
 function cl_need_ok(array $who): void { $s = nc_sanction($who['vrc_id']); if (!empty($s['banned']) || (int)($s['mute_until'] ?? 0) > time()) throw new NcError('Dein Konto ist für die Community gerade gesperrt.'); }

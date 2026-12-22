@@ -52,6 +52,7 @@ t(VO_SCHEMA === '2' && setting('voice_schema') === '2', 'VO_SCHEMA 2 gemerkt (' 
 t(!array_diff(['user_id', 'session', 'channel_id', 'client', 'muted', 'deaf', 'since', 'seen'], db_columns($db, 'voice_presence')), 'voice_presence');
 t(!array_diff(['id', 'created', 'by_id', 'action', 'user_id', 'session', 'channel_id', 'reason', 'state', 'result', 'done_at'], db_columns($db, 'voice_commands')), 'voice_commands');
 t(!array_diff(['user_id', 'until', 'reason', 'by_id', 'created'], db_columns($db, 'voice_locks')), 'voice_locks');
+cl_db();   // Community-Teil legt clubs.php selbst an, nicht vo_schema()
 t(!array_diff(['club_id', 'enabled', 'updated'], db_columns(nc_db(), 'club_voice'))
     && !array_diff(['id', 'club_id', 'name', 'speak', 'sort', 'created_by', 'created'], db_columns(nc_db(), 'club_voice_rooms')), 'club_voice, club_voice_rooms (Community-DB)');
 t($count(nc_db(), "SELECT voice FROM club_events WHERE title = 'Alt'") === 0, 'club_events.voice, vorhandenes Event bleibt (0)');
@@ -61,10 +62,31 @@ t((vo_channel($oldCh)['name'] ?? '') === 'Alt' && vo_channel($oldCh)['mumble_id'
 set_setting('voice_schema', '1'); set_setting('clubs_voice', '0');
 $boot = '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); ' . (db_is_mysql() ? '$GLOBALS["__db_cfg"] = ' . var_export(db_config(), true) . '; ' : '')
     . '$_SERVER["REMOTE_ADDR"] = "127.0.0.1"; chdir(' . var_export($root, true) . '); ';
-file_put_contents($tmp . '/again.php', $boot . 'require "inc/core/pages.php"; require "inc/modules/voice.php"; vo_schema(); echo setting("voice_schema"), "|", setting("clubs_voice");');
+file_put_contents($tmp . '/again.php', $boot . 'require "inc/core/pages.php"; require "inc/modules/voice.php"; vo_schema(); echo function_exists("cl_db") ? "clubs|" : ""; require_once "inc/modules/clubs.php"; cl_db(); echo setting("voice_schema"), "|", setting("clubs_voice");');
 $out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($tmp . '/again.php') . ' 2>&1');
-t($out === '2|1', 'Migration wiederholbar' . ($out === '2|1' ? '' : ': ' . $out));
+t($out === '2|1', 'Migration wiederholbar, vo_schema() fasst die Community-DB nicht an' . ($out === '2|1' ? '' : ': ' . $out));
 t($count($db, 'SELECT COUNT(*) FROM voice_channels') === 1 && $count(nc_db(), 'SELECT COUNT(*) FROM club_events') === 1, 'nach Wiederholung nichts doppelt/verloren');
+
+// gleichzeitiger Umzug: mehrere Anfragen treffen auf Schema 1 ohne Community-Teil
+set_setting('voice_schema', '1'); set_setting('clubs_voice', '0');
+nc_db()->exec('ALTER TABLE club_events DROP COLUMN voice');
+file_put_contents($tmp . '/race.php', $boot . 'require "inc/core/pages.php"; require_once "inc/modules/clubs.php"; require_once "inc/modules/voice.php"; site_db(); nc_db();'
+    . ' while (microtime(true) < (float)$argv[1]) usleep(50); try { vo_schema(); cl_db(); echo "ok"; } catch (Throwable $e) { echo $e->getMessage(); }');
+$at = (string)(microtime(true) + 1); $ps = [];
+for ($i = 0; $i < 8; $i++) { $ps[$i] = [proc_open([PHP_BINARY, $tmp . '/race.php', $at], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'a']], $pp), $pp[1]]; }
+$res = array_map(function ($p) { $o = stream_get_contents($p[1]); fclose($p[1]); proc_close($p[0]); return $o; }, $ps);
+t(array_unique($res) === ['ok'] && in_array('voice', db_columns(nc_db(), 'club_events'), true), 'acht gleichzeitige Umzüge ohne Fehler' . (array_unique($res) === ['ok'] ? '' : ': ' . implode(' | ', array_unique($res))));
+
+// Community-DB gestört, Umzug steht noch aus: Sprach-Anmeldung und Abgleich laufen weiter (nur ohne Club-Rechte)
+if (!db_is_mysql()) {
+    mkdir($tmp . '/kaputt/db', 0700, true);
+    file_put_contents($tmp . '/kaputt.php', '<?php define("DATA_DIR", ' . var_export($tmp . '/kaputt', true) . '); $_SERVER["REMOTE_ADDR"] = "127.0.0.1"; chdir(' . var_export($root, true) . '); ini_set("error_log", "/dev/null");'
+        . ' require "inc/core/pages.php"; require "inc/modules/voice.php"; $id = auth_create("kaputt", "Test-Passwort-123!", 1, "K"); set_setting("voice_schema", "1");'
+        . ' file_put_contents(db_sqlite_file("vrchat"), str_repeat("keine Datenbank ", 400));'
+        . ' $r = vo_issue(user_load($id)); echo substr($r["password"], 0, 5), "|", setting("voice_schema"), "|", count(vo_sync_export()["users"]);');
+    $out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($tmp . '/kaputt.php') . ' 2>&1');
+    t($out === 'gnv1.|2|1', 'Community-DB gestört: Sprach-Zugang und Abgleich gehen weiter' . ($out === 'gnv1.|2|1' ? '' : ': ' . $out));
+}
 
 // ---------- 2. Anwesenheit, Sperre, Aufräumen ----------
 auth_create('gvowner' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', 1, 'Owner');
@@ -78,6 +100,7 @@ $cmd = fn(int $u, int $by, int $created) => $db->prepare("INSERT INTO voice_comm
 
 $pres($a, time()); $pres($b, time() - GV_STALE - 5);
 t(array_keys(gv_presence()) === [$a] && gv_presence($b) === [] && gv_presence($a)[$a]['muted'] === 1, 'Anwesenheit älter als 90 s gilt als leer');
+t(gv_presence(0) === [], 'Konto-Nummer 0 (nicht angemeldet) liefert nie die ganze Liste');
 $lock($a, 0, 'Störung A'); $lock($b, time() - 10, 'Alt B');
 t(gv_lock($a)['active'] === true && gv_lock($b)['active'] === false && gv_lock($mod) === null, 'Sperre: dauerhaft aktiv, abgelaufen inaktiv, sonst keine');
 
@@ -124,10 +147,10 @@ $post = function (string $body, ?string $secret, ?int $ts = null) use ($port): a
 $seen = function () use ($tmp) { $r = is_file($tmp . '/seen.json') ? json_decode(file_get_contents($tmp . '/seen.json'), true) : null; @unlink($tmp . '/seen.json'); return $r; };
 try {
     $body = json_encode(['op' => 'live', 'users' => [['session' => 1, 'uid' => $b]], 'done' => [], 'extra' => 'x']);
-    [$c, $r] = $post($body, $SYNC);
-    t($c === 200 && $r === ['ok' => true, 'cmds' => []] && $seen() === ['op' => 'live', 'users' => [['session' => 1, 'uid' => $b]], 'done' => []], 'signiert: weitergeleitet (nur op, users, done)' . ($c === 200 ? '' : " ($c)"));
-    [$c] = $post('{"op":"live"}', $SYNC);
-    t($c === 200 && $seen() === ['op' => 'live'], 'ohne users: „unverändert“ bleibt erkennbar');
+    [$c, $r] = $post($body, $SYNC, $ts = time() - 5);
+    t($c === 200 && $r === ['ok' => true, 'cmds' => []] && $seen() === ['op' => 'live', 'ts' => $ts, 'users' => [['session' => 1, 'uid' => $b]], 'done' => []], 'signiert: weitergeleitet (nur op, users, done und die signierte Zeit)' . ($c === 200 ? '' : " ($c)"));
+    [$c] = $post('{"op":"live"}', $SYNC, $ts);
+    t($c === 200 && $seen() === ['op' => 'live', 'ts' => $ts], 'ohne users: „unverändert“ bleibt erkennbar');
     [$c] = $post($body, null);
     t($c === 401 && $seen() === null, 'ohne Signatur: 401, nichts kommt an');
     [$c] = $post($body, $AUTH);
@@ -138,6 +161,11 @@ try {
     t($c === 400 && $seen() === null, 'users keine Liste: 400');
     [$c] = $post(json_encode(['op' => 'live', 'done' => array_fill(0, VO_LIVE_MAX_DONE + 1, 1)]), $SYNC);
     t($c === 400 && $seen() === null, 'zu viele Bestätigungen: 400');
+    $one = ['session' => 4294967295, 'uid' => 2147483647, 'ch' => 2147483647, 'client' => 'mumble', 'mute' => false, 'deaf' => false];
+    [$c] = $post(json_encode(['op' => 'live', 'users' => array_fill(0, VO_LIVE_MAX_USERS, $one)]), $SYNC);
+    t($c === 200 && count($seen()['users'] ?? []) === VO_LIVE_MAX_USERS, 'volle Liste (' . VO_LIVE_MAX_USERS . ' Personen) passt in die Größengrenze' . ($c === 200 ? '' : " ($c)"));
+    [$c] = $post(json_encode(['op' => 'live', 'users' => array_fill(0, VO_LIVE_MAX_USERS + 1, 1)]), $SYNC);
+    t($c === 400 && $seen() === null, 'eine Person zu viel: 400');
     [$c] = $post('{"op":"live","x":"' . str_repeat('a', VO_SYNC_MAX_BODY) . '"}', $SYNC);
     t($c === 413 && $seen() === null, 'zu große Anfrage: 413');
 } finally {
