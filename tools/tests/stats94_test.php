@@ -4,14 +4,14 @@
  *   php tools/tests/stats94_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/stats94_test.php     (MySQL/MariaDB: $GLOBALS['__db_cfg'] vorher setzen, siehe README)
  */
-require __DIR__ . '/_w94b.php';
-require $root . '/inc/modules/stats.php';
-require $root . '/inc/modules/nexusacct.php';
-require $root . '/inc/modules/clubs.php';
-require $root . '/inc/modules/market2.php';
-require $root . '/inc/modules/feedback.php';
-require $root . '/inc/modules/webapi.php';
-require $root . '/inc/core/tasks.php';
+require_once __DIR__ . '/_w94b.php';
+require_once $root . '/inc/modules/stats.php';
+require_once $root . '/inc/modules/nexusacct.php';
+require_once $root . '/inc/modules/clubs.php';
+require_once $root . '/inc/modules/market2.php';
+require_once $root . '/inc/modules/feedback.php';
+require_once $root . '/inc/modules/webapi.php';
+require_once $root . '/inc/core/tasks.php';
 stc_schema(); mkt_schema(); fb_schema(); wa_schema();
 
 // ---------- Rechte, Aufgabe, Tabelle ----------

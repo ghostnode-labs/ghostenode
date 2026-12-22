@@ -63,7 +63,7 @@ R=$(newroot); mkbackup "$R" ""
 mk sicher "$R/etc/ghostnode/backup.d" ok.sh 'echo hook > "$W/hook-ok.txt"'$'\n'
 rc=$(runbk "$R"); arc=$(ls "$R"/bk/ghostnode-*.tar 2>/dev/null | head -n1)
 t $(( rc == 0 )) "Backup sicher: Code 0 (ist $rc: $(tail -n 3 "$R/out" | tr '\n' ' '))"
-[ -n "$arc" ] && tar -tf "$arc" | grep -qx './hook-ok.txt'; t $(( $? == 0 )) "Backup sicher: Hook ausgeführt, Ergebnis im Archiv"
+[ -n "$arc" ] && grep -qx './hook-ok.txt' <<<"$(tar -tf "$arc")"; t $(( $? == 0 )) "Backup sicher: Hook ausgeführt, Ergebnis im Archiv"
 ! grep -q 'Unsichere Datei' "$R/out"; t $(( $? == 0 )) "Backup sicher: keine Warnung"
 [ "$(cat "$T/up.args" 2>/dev/null)" = "--auto 0" ]; t $(( $? == 0 )) "Backup sicher: Cloud-Kopie mit Code 0"
 
@@ -77,10 +77,10 @@ for c in "${CASES_BAD[@]}"; do
     rc=$(runbk "$R"); arc=$(ls "$R"/bk/ghostnode-*.tar 2>/dev/null | head -n1)
     [ ! -e "$R/BOESE" ]; t $(( $? == 0 )) "Backup $c: unsicherer Hook NICHT ausgeführt"
     t $(( rc == 4 )) "Backup $c: Code 4 (gespeichert, unvollständig) (ist $rc: $(tail -n 3 "$R/out" | tr '\n' ' '))"
-    [ -n "$arc" ] && tar -tf "$arc" | grep -qx './einstellungen.tar.gz'; t $(( $? == 0 )) "Backup $c: Archiv trotzdem geschrieben"
+    [ -n "$arc" ] && grep -qx './einstellungen.tar.gz' <<<"$(tar -tf "$arc")"; t $(( $? == 0 )) "Backup $c: Archiv trotzdem geschrieben"
     grep -q "WARNUNG: Unsichere Datei $R/etc/ghostnode/backup.d/b-boese.sh (Backup-Hook – übersprungen)" "$R/out" && grep -q '^WARNUNG: Backup gespeichert, aber unvollständig – unsichere Datei(en) ausgelassen: .*b-boese.sh' "$R/out"
     t $(( $? == 0 )) "Backup $c: laut gemeldet (Warnung + Zusammenfassung) $(head -c 300 "$R/out")"
-    if [ "$c" != ordner ]; then tar -tf "$arc" | grep -qx './hook-ok.txt'; t $(( $? == 0 )) "Backup $c: sicherer Hook daneben lief"; fi
+    if [ "$c" != ordner ]; then grep -qx './hook-ok.txt' <<<"$(tar -tf "$arc")"; t $(( $? == 0 )) "Backup $c: sicherer Hook daneben lief"; fi
     [ "$(cat "$T/up.args" 2>/dev/null)" = "--auto 4" ]; t $(( $? == 0 )) "Backup $c: Cloud-Kopie mit Code 4 (hochladen erlaubt)"
 done
 
