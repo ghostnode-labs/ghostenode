@@ -25,7 +25,7 @@ grep -q '^gn_modul_ok 71-matrix.sh && \. "\$GN_MOD_DIR/71-matrix.sh"   # gn-matr
 grep -qE '^    matrix\|chat\|ghostchat\) \[ -f "\$CONF" \] \|\| die .*cmd_matrix ;;' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode matrix“ (nur nach ghostnode install)"
 grep -qE 'if mx_installed; then \( mx_install "\$\{UPD_STAND:-pflege\}" \)' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ pflegt GhostChat (Modus pflege: nie Versionswechsel)"
 grep -qE 'case "\$CMD" in matrix\|chat\|ghostchat\) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Optionen von „matrix“ werden durchgereicht"
-grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen admin backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen aufbewahrung admin backup remove logs"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 grep -qE 'matrix\|chat\|ghostchat\) case "\$sub" in wache\|strip\|18\) return 0' "$RSRC"; t $(( $? == 0 )) "Not-Aus-Wache läuft ohne globale Sperre (eigene Sperre)"
 grep -qE 'mx_admin_sync_now \|\| rc=1' "$RSRC"; t $(( $? == 0 )) "„ghostnode sso admin-sync“ gleicht GhostChat-Admins sofort ab"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
@@ -352,6 +352,27 @@ t $(( $? == 0 )) "kein Geheimnis in Stand, Compose, Element-Konfiguration, Ausga
 : > "$LOG"; : > "$OUT"
 ( ARGS=(install); mx_install neu ) >/dev/null; is "$?" 0 "zweiter Lauf ok"
 ! grep -q 'curl element' "$LOG" && ! grep -q -- '--rotate' "$LOG" && [ "$(mx_env_get MX_ADMIN_TOKEN)" = "$TOK" ] && [ "$(mx_env_get MX_DB_PASS)" = "$DBP" ]; t $(( $? == 0 )) "idempotent: kein Download, kein neues Geheimnis, Token bleibt"
+# ---- 🧹 Aufbewahrung: Standard IPs 7 Tage + fremde Medien 90 Tage; eigene Medien/Nachrichten nie von selbst
+HSR=$MX_DATA/synapse/homeserver.yaml
+has "$HSR" '^user_ips_max_age: 7d$' && has "$HSR" '^  remote_media_lifetime: 90d$' && ! has "$HSR" 'local_media_lifetime' && ! has "$HSR" '^retention:'; t $(( $? == 0 )) "Aufbewahrung Standard: IPs 7 T, fremde Medien 90 T, eigene Medien + Nachrichten bleiben"
+: > "$OUT"; ( ARGS=(aufbewahrung nachrichten 365); cmd_matrix ) < /dev/null > "$T/ret" 2>&1; t $(( $? != 0 )) "nachrichten ohne Terminal und ohne --ja → abgelehnt"
+grep -q 'ENDGÜLTIG' "$T/ret" && ! has "$HSR" '^retention:'; t $(( $? == 0 )) "… mit Hinweis „endgültig“, nichts geändert"
+( ARGS=(aufbewahrung nachrichten 1 --ja); cmd_matrix ) >/dev/null 2>&1; t $(( $? != 0 )) "nachrichten: unter 7 Tagen abgelehnt"
+( ARGS=(aufbewahrung ips aus); cmd_matrix ) >/dev/null 2>&1; t $(( $? != 0 )) "ips aus gibt es nicht"
+: > "$ARGV"; ( ARGS=(aufbewahrung nachrichten 365 --ja); cmd_matrix ) > "$T/ret" 2>&1; is "$?" 0 "nachrichten 365 --ja"
+( ARGS=(aufbewahrung medien 180 --ja); cmd_matrix ) >/dev/null 2>&1
+has "$HSR" '^retention:$' && has "$HSR" '^    max_lifetime: 365d$' && has "$HSR" '^  allowed_lifetime_max: 365d$' && has "$HSR" '^  local_media_lifetime: 180d$' && grep -q "^MX_RET_MSG_DAYS='365'$" "$MX_CONF"; t $(( $? == 0 )) "ausdrücklich eingeschaltet: Löschfristen in homeserver.yaml + gespeichert"
+grep -q 'compose .* restart synapse' "$ARGV"; t $(( $? == 0 )) "Synapse wird neu gestartet (liest die Fristen beim Start)"
+command python3 -I -c 'import sys
+try: import yaml
+except ImportError: sys.exit(0)
+d=yaml.safe_load(open(sys.argv[1])); assert d["retention"]["enabled"] is True and d["media_retention"]=={"remote_media_lifetime":"90d","local_media_lifetime":"180d"} and d["user_ips_max_age"]=="7d"' "$HSR"; t $(( $? == 0 )) "homeserver.yaml bleibt gültiges YAML"
+( mx_install pflege ) >/dev/null; has "$HSR" '^    max_lifetime: 365d$'; t $(( $? == 0 )) "Pflege (ghostnode update) behält die Fristen der Besitzerin"
+( ARGS=(aufbewahrung nachrichten aus); cmd_matrix ) >/dev/null 2>&1; ( ARGS=(aufbewahrung medien aus); cmd_matrix ) >/dev/null 2>&1; ( ARGS=(aufbewahrung fremdmedien aus); cmd_matrix ) >/dev/null 2>&1; ( ARGS=(aufbewahrung ips 14); cmd_matrix ) >/dev/null 2>&1
+( mx_install pflege ) >/dev/null
+has "$HSR" '^user_ips_max_age: 14d$' && ! has "$HSR" '^media_retention:' && ! has "$HSR" '^retention:'; t $(( $? == 0 )) "ausschalten/ändern bleibt auch nach update (fremde Medien aus, IPs 14 T)"
+( ARGS=(aufbewahrung fremdmedien 90); cmd_matrix ) >/dev/null 2>&1; ( ARGS=(aufbewahrung ips 7); cmd_matrix ) >/dev/null 2>&1
+cp "$HSR" "$T/hs.ret"; ( mx_install pflege ) >/dev/null; cmp -s "$HSR" "$T/hs.ret"; t $(( $? == 0 )) "zweiter Lauf ändert nichts"
 # Pflege mit neuem Pin: nie wechseln (nur Hinweis); update wechselt mit Backup
 : > "$LOG"; : > "$OUT"
 ( MX_IMAGE=docker.io/matrixdotorg/synapse:v1.168.0@sha256:$(printf 'f%.0s' {1..64}); MX_VERSION=v1.168.0; ARGS=(--warten=5); mx_install pflege >/dev/null; mx_load; echo "$MX_IMAGE_RUN" > "$T/img" )
@@ -785,7 +806,7 @@ strip status > "$T/ststatus"; grep -q 'GhostStrip Chat' "$T/ststatus" && grep -q
 splan false false 2 '[]' '[]' '[]' false '[]'
 
 # ---- 📞 Anrufe 1:1 über den eigenen TURN-Server (coturn) – fail closed ohne TURN, Geheimnis nie in argv/Protokoll/Stand
-grep -q 'anrufe|anruf|calls) mx_calls_cmd' "$MOD" && grep -q 'anrufe \[status|an|aus\]' <<<"$HELP" && grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen admin backup remove logs"' "$RSRC"
+grep -q 'anrufe|anruf|calls) mx_calls_cmd' "$MOD" && grep -q 'anrufe \[status|an|aus\]' <<<"$HELP" && grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen aufbewahrung admin backup remove logs"' "$RSRC"
 t $(( $? == 0 )) "📞 Befehl „ghostnode matrix anrufe“ + Hilfe + Vervollständigung"
 grep -qE 'anrufe\|anruf\|calls\) \[ "\$\{ARGS\[1\]:-status\}" = status \] && return 0' "$RSRC"; t $(( $? == 0 )) "📞 „anrufe status“ liest nur (ohne globale Sperre), an/aus sperren"
 mx_load; : > "$OUT"; : > "$ARGV"
@@ -854,6 +875,13 @@ grep -q "^MX_CALLS='1'" "$MX_CONF" && has "$HS" 'turn_shared_secret_path' && [ -
     && command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["setting_defaults"]["UIFeature.voip"] is True' "$MX_WEB_ROOT/current/config.json"
 t $(( $? == 0 )) "📞 an: TURN-Adressen, Geheimnis-Datei, Element mit Anruf-Knopf, Synapse neu gestartet"
 ( ARGS=(anrufe status); mx_calls_cmd ) > "$T/cstat"; grep -q 'an – nur über den eigenen TURN-Server turn.gn.example' "$T/cstat" && grep -q 'Gruppen:     aus' "$T/cstat"; t $(( $? == 0 )) "📞 status: an, TURN, Gruppen aus"
+# 🏠 „matrix standard“ schreibt homeserver.yaml neu – Anrufe (turn_uris) müssen dabei bleiben
+cp "$MX_CONF" "$T/mxconf.std"
+( mx_load; MX_STD_ID='!std:gn.example'; MX_STD_AUTO=1; mx_save ); : > "$ARGV"
+( unset MX_CALLS_OK MX_CALLS_SEC_CHANGED MX_RAUM_CHANGED; ARGS=(standard aus); cmd_matrix ) >/dev/null 2>&1   # wie ein eigener Aufruf: nichts aus früheren Läufen übrig
+has "$HS" '^auto_join_rooms: \[\]$' && has "$HS" '^turn_shared_secret_path: /data/turn.secret$' && has "$HS" '^  - "turn:turn.gn.example:3478\?transport=udp"$' && ! has "$HS" '^turn_uris: \[\]$' && grep -q 'restart synapse' "$ARGV"
+t $(( $? == 0 )) "🏠 standard aus: neue homeserver.yaml behält die Anrufe (turn_uris)"
+cp "$T/mxconf.std" "$MX_CONF"; ( mx_files ) >/dev/null
 mx_status > "$T/mxstat"; grep -q 'Anrufe 1:1:' "$T/mxstat"; t $(( $? == 0 )) "📞 ghostnode matrix status nennt die Anrufe"
 ! grep -qF "$TSEC" "$ARGV" "$MX_LOG" "$MX_STATE" "$OUT" "$T/cstat" "$T/mxstat" "$MX_WEB_ROOT/current/config.json" "$MX_COMPOSE_DIR/docker-compose.yml" "$MX_CONF" "$MX_ENV"
 t $(( $? == 0 )) "📞 TURN-Geheimnis nie in argv, Protokoll, Stand, Ausgaben, Element-Konfiguration, Compose, Einstellungen"

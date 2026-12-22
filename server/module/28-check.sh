@@ -33,6 +33,46 @@ platz_check() {   # /tmp > 80 % voll → Warnung; Docker-Bau-Zwischenspeicher > 
         else ok "Docker-Bau-Zwischenspeicher: $(( bytes / 1000000000 )) GB"; fi
     fi
 }
+# O-13: Backup ohne Schlüssel läuft weiter (lieber unverschlüsselt als gar keins) – aber laut, mit den Befehlen zum Einrichten. Archive werden nie angefasst.
+bk_crypt_why() {   # leer = Backups werden verschlüsselt, sonst der Grund
+    local r=$BACKUP_RECIPIENTS
+    command -v age >/dev/null 2>&1 || { echo "das Programm „age“ fehlt"; return 0; }
+    [ -s "$r" ] || { echo "kein Schlüssel in $r"; return 0; }
+    grep -qE '^(age1[0-9a-z]{58}|ssh-(ed25519|rsa) )' "$r" || { echo "$r enthält keinen gültigen öffentlichen Schlüssel"; return 0; }
+    ( conf_source_ok "$r" ) >/dev/null 2>&1 || echo "$r (oder sein Ordner) ist für andere änderbar und wird nicht verwendet"
+}
+bk_crypt_check() {
+    local why d=${BACKUP_ARCH_DIR:-/var/backups/ghostnode} f n=0 bad=0 o m
+    why=$(bk_crypt_why)
+    if [ -z "$why" ]; then ok "Backups verschlüsselt (age, Empfänger: $BACKUP_RECIPIENTS)"
+    else
+        warn "BACKUPS UNVERSCHLÜSSELT ($why): jedes neue Archiv enthält Datenbank, Uploads und Geheimnisse (/etc/ghostnode) im Klartext. Schlüssel einrichten: 1) am eigenen PC: age-keygen -o ghostnode-backup.key (Datei offline aufbewahren, nie auf den Server) und age-keygen -y ghostnode-backup.key (zeigt age1…) · 2) hier als root: apt-get install -y age && echo 'age1…' >> $BACKUP_RECIPIENTS && chmod 600 $BACKUP_RECIPIENTS · 3) ghostnode backup && ghostnode check"
+    fi
+    for f in "$d"/*.tar; do
+        [ -f "$f" ] && [ ! -L "$f" ] || continue
+        n=$((n + 1))
+        o=$(stat -c %u -- "$f" 2>/dev/null) || o="?"; m=$(stat -c %a -- "$f" 2>/dev/null) || m="?"
+        { [ "$o" = "${BK_ROOT_UID:-0}" ] && { [ "$m" = 600 ] || [ "$m" = 400 ]; }; } || bad=$((bad + 1))
+    done
+    [ "$n" = 0 ] && return 0
+    if [ "$bad" != 0 ]; then fail "$bad von $n unverschlüsselten Backup-Archiven in $d sind nicht nur für root lesbar – beheben: chown root:root $d/*.tar && chmod 600 $d/*.tar"
+    else ok "$n ältere unverschlüsselte Archive in $d sind nur für root lesbar (0600)"; fi
+    warn "In $d liegen $n unverschlüsselte Backup-Archive (mit Geheimnissen) – sie werden nicht automatisch verändert; das tägliche Backup löscht ghostnode-*.tar erst nach der Aufbewahrungsfrist. Wenn verschlüsselte Backups da sind, von Hand löschbar: rm $d/ghostnode-*.tar"
+}
+# O-14: ohne PHP-Erweiterung openssl speichert inc/core/crypto.php Geheimnisse nur Base64-kodiert
+php_openssl_check() {
+    command -v php >/dev/null 2>&1 || return 0
+    local pv fpm mods fehlt=''
+    pv=$(php_ver 2>/dev/null || true)
+    php -r 'exit(extension_loaded("openssl") && function_exists("openssl_encrypt") ? 0 : 1);' </dev/null >/dev/null 2>&1 || fehlt=CLI
+    fpm=php-fpm$pv
+    if [ -n "$pv" ] && command -v "$fpm" >/dev/null 2>&1; then
+        mods=$("$fpm" -m </dev/null 2>/dev/null) || mods=''
+        [ -z "$mods" ] || grep -qix openssl <<<"$mods" || fehlt="${fehlt:+$fehlt und }PHP-FPM"
+    fi
+    if [ -z "$fehlt" ]; then ok "PHP-Erweiterung openssl vorhanden (Geheimnisse werden verschlüsselt)"
+    else fail "PHP-Erweiterung openssl fehlt ($fehlt) – Geheimnisse (VRChat-Sitzungen, 2FA, API-Schlüssel) würden nur Base64-kodiert gespeichert. Beheben: apt-get install -y php${pv}-cli php${pv}-fpm && phpenmod openssl && systemctl restart php${pv}-fpm"; fi
+}
 check_all() {
     step "Prüfung"
     FAILS=0
@@ -52,7 +92,9 @@ check_all() {
         [ -e "$UPK_LOCK" ] && warn "Update-Sperre ist an (Not-Aus gesehen) – Update-Freigaben per Passkey gesperrt; aufheben: ghostnode freigabe sperre aus"
     fi
     if declare -F upl_check >/dev/null; then upl_check; fi   # 📤 GhostDrop: DNS „up“, Einrichtung, statisch + kein PHP (Block „gn-upload“)
-    [ -s "$BACKUP_RECIPIENTS" ] && command -v age >/dev/null && ok "Backups verschlüsselt (age, Empfänger: $BACKUP_RECIPIENTS)" || warn "Backups unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen"
+    bk_crypt_check
+    want web && php_openssl_check
+    if declare -F weblog_check >/dev/null; then weblog_check; fi
     [ -f "$CONF_DIR/agent-otp.key" ] && ok "Server-Code für Admin-Aufträge eingeschaltet (aus: ghostnode agent-2fa aus)" || ok "Server-Code aus (optional)"
     if [ -d /etc/letsencrypt/live/ghostnode ]; then   # HTTPS: leitet ein Name auf sich selbst um? (Schleife)
         local h u r

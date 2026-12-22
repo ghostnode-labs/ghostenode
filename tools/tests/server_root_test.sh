@@ -9,6 +9,11 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
+FEHL=(); TEILE=0
+teil() {   # teil NAME PROGRAMM DATEI – jeder Teiltest läuft nur hierüber; Rückgabe ≠ 0 landet in FEHL (Gesamtergebnis am Ende)
+    local n=$1; shift; TEILE=$((TEILE + 1))
+    "$@" < /dev/null || FEHL+=("$n (Rückgabe $?)")
+}
 
 # ---- Syntax
 bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
@@ -477,145 +482,155 @@ grep -E '^\s*for v in HYPERATE_API_KEY .*; do' "$RSRC" | grep -q 'GN_TELEGRAM_LO
 grep -n 'GN_TELEGRAM_LOGIN_TOKEN' "$RSRC" | grep -vE 'SECRET_VARS|for v in|save_kv|GN_BOT_MATRIX_HS' | grep -qE 'echo|printf.*TELEGRAM_LOGIN_TOKEN\}'; t $(( $? != 0 )) "Telegram-Anmeldung: Token wird nirgends ausgegeben"
 echo "server_root_test: $PASS ok, $FAILN Fehler"
 # optionale Mastodon-Rolle (eigene Datei, gleiche Regeln: nur Mocks)
-bash "$HERE/mastodon_root_test.sh"; MR=$?
+teil mastodon_root_test bash "$HERE/mastodon_root_test.sh"
 # Mastodon-Quelle GhostNode-Fork (quelle/bauen: nur signierte Quelle, gleiche Version, Bau mit RAM/Platz-Prüfung, Umschalten mit Backup + Rücknahme)
-bash "$HERE/mstdnfork_root_test.sh" < /dev/null; MFR=$?
+teil mstdnfork_root_test bash "$HERE/mstdnfork_root_test.sh"
 # optionale Cloud-Kopie der Backups (eigene Datei, nur Mocks)
-bash "$HERE/cloud_root_test.sh"; CR=$?
+teil cloud_root_test bash "$HERE/cloud_root_test.sh"
 # internes Postfach (Block „gn-postfach“: Postfix nur lokal, Port 25 nie öffentlich, SASL 0600)
-bash "$HERE/postfach_root_test.sh"; PR=$?
+teil postfach_root_test bash "$HERE/postfach_root_test.sh"
 # 9.7: öffentlicher Mailserver (Block „gn-mail“: kein offenes Relay, postscreen, rspamd/DKIM 0600, Port 25 nur mit „mail an“)
-bash "$HERE/mail_root_test.sh"; MLR=$?
+teil mail_root_test bash "$HERE/mail_root_test.sh"
 # 9.6: optionale Instagram-Brücke (Block „gn-instagram“: Deploy-Key 0600, nur öffentlicher Schlüssel, feste GitHub-Host-Schlüssel)
-bash "$HERE/instagram_root_test.sh"; IR=$?
+teil instagram_root_test bash "$HERE/instagram_root_test.sh"
 # 9.6: eigene F-Droid-Paketquelle (Block „gn-fdroid“: Schlüssel 0600, Passwort nie auf argv, nur geprüfte APKs, atomar veröffentlicht)
-bash "$HERE/fdroid_root_test.sh"; FR=$?
+teil fdroid_root_test bash "$HERE/fdroid_root_test.sh"
 # GhostNode-Anmeldung als Standard (Panel + Mastodon), RootAdmin → Admin, Agent-Aufträge für die eigene Anmeldung (Block „gn-sso“)
-bash "$HERE/sso_root_test.sh"; SR=$?
+teil sso_root_test bash "$HERE/sso_root_test.sh"
 # 9.8: Firewall (Block „gn-fw“: Eingaben, geschützte Ports, nur gn-fw-Regeln auf ufw + Docker-Kette, Pelican-Abgleich, Agent-Aufträge)
-bash "$HERE/fw_root_test.sh"; FWR=$?
+teil fw_root_test bash "$HERE/fw_root_test.sh"
 # 9.6: Panel-Grenzen je Rolle + Sperren bei entzogenem Panel-Recht (Block „gn-pellimits“, Panel-PHP gegen Platzhalter-Klassen)
-bash "$HERE/pellimits_root_test.sh"; PLR=$?
+teil pellimits_root_test bash "$HERE/pellimits_root_test.sh"
 # eigenes Panel-Plugin „GhostNode Subuser Picker“ (Block „gn-pelsub“: einspielen/aktivieren/zurücknehmen, Befehl subuser-picker an|aus)
-bash "$HERE/pelsub_root_test.sh"; PSR=$?
+teil pelsub_root_test bash "$HERE/pelsub_root_test.sh"
 # Panel hängt im Wartungsmodus (artisan down ohne up): Selbstheilung + „pelican wartung“
-bash "$HERE/pelup_root_test.sh"; PUR=$?
+teil pelup_root_test bash "$HERE/pelup_root_test.sh"
 # Update-Signaturschlüssel: Ordner statt Datei / ohne gültigen Eintrag → nicht eingerichtet, Fehler in „check“
-bash "$HERE/signers_root_test.sh"; SGR=$?
+teil signers_root_test bash "$HERE/signers_root_test.sh"
 # 9.6: Mail-Programme + Webmailer (Block „gn-mailprog“: Dovecot nur TLS/kein PAM, Submission nur angemeldet, Roundcube mit Prüfsumme + Signatur)
-bash "$HERE/mailprog_root_test.sh"; MPR=$?
+teil mailprog_root_test bash "$HERE/mailprog_root_test.sh"
 # 9.6: Profilbilder → Mastodon + Gameserver-Panel (Block „gn-avatar“: GhostNode ist die einzige Quelle, nur bei Änderung, Bild über stdin)
-bash "$HERE/avatar_root_test.sh"; AVR=$?
+teil avatar_root_test bash "$HERE/avatar_root_test.sh"
 # 9.6: Mailcow statt eigenem Mail-Stack (Block „gn-mailcow“: fester Tag + Commit, Stufen parallel → umschalten → zurueck, Geheimnisse nie auf argv, nichts wird gelöscht)
-bash "$HERE/mailcow_root_test.sh"; MCR=$?
+teil mailcow_root_test bash "$HERE/mailcow_root_test.sh"
 # GhostSocial API (Block „gn-socialapi“: nur 127.0.0.1, Schlüssel je Aufrufer nur als SHA-256 im Dienst, Grauzone nur Besitzerin, Schlüssel nie auf argv/Bildschirm)
-bash "$HERE/socialapi_root_test.sh"; SAR=$?
+teil socialapi_root_test bash "$HERE/socialapi_root_test.sh"
 # 🐦 eigene Nitter-Instanz (Block „gn-nitter“: nur 127.0.0.1:18100, feste Abbilder, Cookies nur unsichtbar/stdin und 0600, nie auf Bildschirm/argv)
-bash "$HERE/nitter_root_test.sh" < /dev/null; NTR=$?
+teil nitter_root_test bash "$HERE/nitter_root_test.sh"
 # ⚡ Speedboost „ghostnode tempo“ (Block „gn-tempo“: OPcache, BBR, Brotli, Mastodon-Größen, zram, Slow-Logs – alles mit Rückbau und Prüfung vor dem Neuladen)
-bash "$HERE/tempo_root_test.sh" < /dev/null; TPR=$?
+teil tempo_root_test bash "$HERE/tempo_root_test.sh"
 # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“: Aufträge der Webseite, Hooks nur mit declare -F, nie vor dem Löschdatum, Grund bereinigt)
-bash "$HERE/bann_root_test.sh"; BNR=$?
-bash "$HERE/admindev_root_test.sh"; ADR=$?
+teil bann_root_test bash "$HERE/bann_root_test.sh"
+teil admindev_root_test bash "$HERE/admindev_root_test.sh"
 # 🔄 Updater für die fest eingetragenen Werkzeuge (Block „gn-versionen“: versions.env nur gelesen/geprüft, nur Terminal, „ja“/„hauptversion“, Backup vorher, Rücknahme, Agent prüft nur)
-bash "$HERE/versionen_root_test.sh"; VRR=$?
+teil versionen_root_test bash "$HERE/versionen_root_test.sh"
 # MCP-Server für den Obsidian-Vault (Block „gn-mcp“: nur 127.0.0.1 + nginx mit TLS, Tokens nur als SHA-256, Deploy-Key nur öffentlich angezeigt)
-bash "$HERE/mcp_root_test.sh"; MCR2=$?
+teil mcp_root_test bash "$HERE/mcp_root_test.sh"
 # Sylvan Club: WoltLab-Forum auf der alten Projekt-Domain (Block „gn-sylvan“: eigener Pool/DB/nginx, Import mit Sicherung, Zugang nur root)
-bash "$HERE/sylvan_root_test.sh"; SYR=$?
+teil sylvan_root_test bash "$HERE/sylvan_root_test.sh"
 # Notzugang (Block „gn-zugang“): nur root + Terminal + SSH-Schlüssel-Sitzung (Passwörter am SSH-Server aus), Protokoll ohne Geheimnis
-bash "$HERE/zugang_root_test.sh"; ZGR=$?
+teil zugang_root_test bash "$HERE/zugang_root_test.sh"
 # eigene Nameserver (Block „gn-dns“: Knot DNS, Einträge streng geprüft, kzonecheck vor dem Aktivieren, TSIG nie auf argv/Bildschirm, Kopplung 0600)
-bash "$HERE/dns_root_test.sh" < /dev/null; DNR=$?
+teil dns_root_test bash "$HERE/dns_root_test.sh"
 # 🌐 dauerhafte Zweit-Domain (Block „gn-zweitdomain“: nur bei passendem DNS, nginx-Block ohne Umleitung auf die Hauptdomain, eigenes Zertifikat, GN_ALT_DOMAIN nur aus der Server-Einstellung, Mastodon ALTERNATE_DOMAINS, Rückbau bei nginx-Fehler)
-bash "$HERE/zweitdomain_root_test.sh" < /dev/null; ZDR=$?
+teil zweitdomain_root_test bash "$HERE/zweitdomain_root_test.sh"
 # 👑 RootAdmin (Block „gn-superuser“ + Agent „gn-superuser-agent“): Namen wie auf der Webseite, letzter nur mit --force, nur RootAdmins (normale Admins auch mit Server-Code nie)
-bash "$HERE/superuser_root_test.sh"; SUR=$?
+teil superuser_root_test bash "$HERE/superuser_root_test.sh"
 # 🔐 Freigabe-Anfragen (Block „gn-freigabe“ + Agent approval_check): echte P-256-Signaturen, Liste nur root (0700/0600), einmalig, Ablauf
-bash "$HERE/freigabe_root_test.sh" < /dev/null; FGR=$?
+teil freigabe_root_test bash "$HERE/freigabe_root_test.sh"
 # 🔌 Claude-Konnektor „Server-Aktionen“ (Agent-Block „gn-claude-agent“): via=claude nur feste Liste, ändernde nur mit Geräte-Freigabe, alles andere nie
-bash "$HERE/aktionen_root_test.sh" < /dev/null; AKR=$?
+teil aktionen_root_test bash "$HERE/aktionen_root_test.sh"
 # ⬆️ Update-Freigabe per Passkey (Agent-Block „gn-update-agent“ + Einmal-Pin in gn_git_update + „ghostnode freigabe passkey“): WebAuthn-Prüfung im Agent, nur vorwärts auf dem Zweig
-bash "$HERE/updfreigabe_root_test.sh" < /dev/null; UFR=$?
+teil updfreigabe_root_test bash "$HERE/updfreigabe_root_test.sh"
 # 🗄 Zusatzspeicher (Block „gn-speicher“: nie derselbe Zugang wie die Backups, Schlüssel 0600, kopieren + prüfen + umschalten mit Rücknahme, fail closed)
-bash "$HERE/speicher_root_test.sh" < /dev/null; SPR=$?
+teil speicher_root_test bash "$HERE/speicher_root_test.sh"
 # 📥 Umzug aus einer Cloud (Block „gn-speicherimport“: eigener Sub-Account, Token nie in argv/Protokoll, nur copy, Prüfung)
-bash "$HERE/speicherimport_root_test.sh" < /dev/null; SIR=$?
+teil speicherimport_root_test bash "$HERE/speicherimport_root_test.sh"
 # Zweitserver für ns2 (server/ghostnode-ns2.sh): Hauptserver-Schlüssel nur von seiner IP, nie Aussperren, Firewall SSH zuerst
-bash "$HERE/ns2_root_test.sh" < /dev/null; N2R=$?
+teil ns2_root_test bash "$HERE/ns2_root_test.sh"
 # Basis-Blöcke (gn-web/gn-db/gn-unit/gn-tls): nginx-/Apache-Vhosts, systemd-Härtung, data/config.php 0600, Verlängerungs-Hook
-bash "$HERE/basis_root_test.sh" < /dev/null; BAR=$?
+teil basis_root_test bash "$HERE/basis_root_test.sh"
 # 🛰 externer Wächter (Block „gn-waechter“): Ausfall erst nach 2 Fehlschlägen, Erinnerung stündlich, eigenes Netz gestört → still, Zugänge nie in argv/conf/Ausgabe
-bash "$HERE/waechter_root_test.sh" < /dev/null; WAR=$?
+teil waechter_root_test bash "$HERE/waechter_root_test.sh"
 # 📝 Dokumente: CryptPad (Block „gn-docs“: feste Version + Commit, Bau als gn-docs, nur 127.0.0.1, gehärtete Unit, Geheimnis nur in Dateien 0600, CryptPad-Passwort Pflicht)
-bash "$HERE/docs_root_test.sh" < /dev/null; DOR=$?
+teil docs_root_test bash "$HERE/docs_root_test.sh"
 # ☁️ Nextcloud (Block „gn-nextcloud“: Abbilder fest per Tag + Digest, eigene Datenbank über den MariaDB-Socket, Geheimnisse nie in argv, Update mit Sicherungspunkt + Rücknahme, nie mehr als eine Hauptversion)
-bash "$HERE/nextcloud_root_test.sh" < /dev/null; NCR=$?
+teil nextcloud_root_test bash "$HERE/nextcloud_root_test.sh"
 # 🪟 Windows-App (Block „gn-uikatalog“): Katalog = nur vorhandene Befehle, ui-status-JSON, logs nur verwaltete Dienste, Geheimnisse geschwärzt
-bash "$HERE/uikatalog_root_test.sh" < /dev/null; UKR=$?
+teil uikatalog_root_test bash "$HERE/uikatalog_root_test.sh"
 # Basis-Blöcke (gn-pelican/pelcmd, gn-migrate, gn-scripts, gn-ssh, gn-check, gn-pma, gn-cron …): Marken, Pins + SHA-256, pel_ver_ge, Umzugs-Archiv, script_meta, ssh_valid_key, http_code
-bash "$HERE/basis2_root_test.sh" < /dev/null; B2R=$?
+teil basis2_root_test bash "$HERE/basis2_root_test.sh"
 # 🧪 Golden-Tests: Hilfe, Tab-Vervollständigung und Fingerabdruck des Scripts (tools/tests/golden/; Aktualisieren: --update)
-bash "$HERE/golden_root_test.sh" < /dev/null; GOR=$?
+teil golden_root_test bash "$HERE/golden_root_test.sh"
 # 🧩 Modul-Aufteilung (server/module/NN-NAME.sh): jedes Modul genau einmal an fester Stelle, fehlendes Modul → Abbruch, Rechte als root korrigiert
-bash "$HERE/modul_root_test.sh" < /dev/null; MOR=$?
+teil modul_root_test bash "$HERE/modul_root_test.sh"
 # 📦 Programme in server/libexec (ghostnode-agent/-backup/-cron/-run/-watchdog): Syntax, Platzhalter, gleich der alten Heredoc-Ausgabe (bis auf die genannten S2-Änderungen)
-bash "$HERE/libexec_root_test.sh" < /dev/null; LXR=$?
+teil libexec_root_test bash "$HERE/libexec_root_test.sh"
 # 🔒 S2: libexec-Programme laden/führen nur Dateien aus, die nur root (bzw. der ausführende Benutzer) ändern kann – Backup/Wächter melden laut und laufen weiter
-bash "$HERE/libexec_trust_root_test.sh" < /dev/null; LTR=$?
+teil libexec_trust_root_test bash "$HERE/libexec_trust_root_test.sh"
 # 🔒 Sicherheits-Kern (ERR-Trap ohne Befehlstext, Konfiguration nur aus sicheren Dateien, Geheimnisse nicht exportiert, globale Sperre, NodeSource-Fingerabdruck, Zustand von install/update)
-bash "$HERE/kern_root_test.sh" < /dev/null; KRR=$?
+teil kern_root_test bash "$HERE/kern_root_test.sh"
 # 🤖 FediFetcher für Mastodon (Block „gn-fedifetcher“: fester Commit + Hashes, Token nur 0600/LoadCredential, nur lesen, Not-Aus überspringt, Widerruf bei aus)
-bash "$HERE/fedifetcher_root_test.sh" < /dev/null; FFR=$?
+teil fedifetcher_root_test bash "$HERE/fedifetcher_root_test.sh"
 # 💾 SQLite-Kopie im Backup (ersetzt den Spiegel in die alte MySQL): Export als Web-Benutzer, im verschlüsselten Archiv, Fehler → Code 3, Hinweis OLD_DB_MIRROR
-bash "$HERE/backupsqlite_root_test.sh" < /dev/null; BSR=$?
+teil backupsqlite_root_test bash "$HERE/backupsqlite_root_test.sh"
 # 🪟 Windows-Wächter: kein verfolgter Pfad mit reserviertem Namen (con, nul, aux …) oder ungültigen Zeichen – das Repository muss unter Windows auscheckbar sein
-php "$HERE/winpaths_test.php" < /dev/null; WPR=$?
+teil winpaths_test php "$HERE/winpaths_test.php"
 # 🪧 Anmeldebild (Block „gn-motd“ + libexec/ghostnode-motd.py): an/aus stellt Ubuntus Zustand exakt wieder her, idempotent, Warnungen, keine Farben ohne Terminal/mit NO_COLOR, < 1 s, immer Code 0
-bash "$HERE/motd_root_test.sh" < /dev/null; MTR=$?
-bash "$HERE/emptyset_root_test.sh" < /dev/null; EMR=$?
+teil motd_root_test bash "$HERE/motd_root_test.sh"
+teil emptyset_root_test bash "$HERE/emptyset_root_test.sh"
 # 📤 GhostDrop (Block „gn-upload“): Einrichtung mit Attrappen + echter Server-Block in einem Wegwerf-nginx (Köpfe, 451/410/404, kein PHP, nur GET/HEAD)
-bash "$HERE/upload_root_test.sh" < /dev/null; UPR=$?
+teil upload_root_test bash "$HERE/upload_root_test.sh"
 # 🎥 Video-Hilfe der 18+-Prüfung (Block „gn-videocheck“ + libexec/ghostnode-videocheck.py): feste Pakete/Modelle, Härtung, Einrichtung mit Attrappen, Python-Logik
-bash "$HERE/videocheck_root_test.sh" < /dev/null; VCR=$?
+teil videocheck_root_test bash "$HERE/videocheck_root_test.sh"
 # 🔐 Login-IP (Block „gn-loginip“): IP-Prüfung, echter Wegwerf-nginx mit zwei Adressen (Auswahlregel, nur Anmelde-Pfade), ufw ganz oben, Docker DOCKER-USER, an/aus
-bash "$HERE/loginip_root_test.sh" < /dev/null; LIR=$?
+teil loginip_root_test bash "$HERE/loginip_root_test.sh"
 # 📸 Pixelfed (Block „gn-pixelfed“): Pin (Tag + Commit), Pool/nginx/Valkey/Dienste, .env ohne Registrierung, Idempotenz, Update mit Rücknahme, Not-Aus-Wache, Abgleich, kein Geheimnis in argv
-bash "$HERE/pixelfed_root_test.sh" < /dev/null; PXR=$?
+teil pixelfed_root_test bash "$HERE/pixelfed_root_test.sh"
 # 🔞 Darkroom (Block „gn-darkroom“): Tor (auth_request) vor jedem Ort inkl. Medien, echter nginx -t, Föderation/Registrierung/Mail aus, eigene Namen, Tor-Schlüssel 0640, fail closed, Backup nur verschlüsselt
-bash "$HERE/darkroom_root_test.sh" < /dev/null; DRR=$?
+teil darkroom_root_test bash "$HERE/darkroom_root_test.sh"
 # 🔞 *** (Block „gn-darkroom“, Export für die geschlossene GhostStrip-API): Schlüssel, sicheres Kopieren, fail closed
-bash "$HERE/strip_root_test.sh" < /dev/null; STR=$?
+teil strip_root_test bash "$HERE/strip_root_test.sh"
 # 🧩 Dienste (Block „gn-dienste“ + Agent „gn-dienste-agent“): Whitelist/Werte, nur-RootAdmin, Darkroom ohne Föderation, Admin nur mit Tor-Liste, Abgleich-Rollen/Bann-Sperren bleiben
-bash "$HERE/dienste_root_test.sh" < /dev/null; DSR=$?
+teil dienste_root_test bash "$HERE/dienste_root_test.sh"
 # 🐳 Docker-Adressbereich (pel_docker_pools): automatisch angelegte Netze nie im Bereich von Mailcow/Wings/Nextcloud/Postfach, daemon.json behutsam ergänzt
-bash "$HERE/dockerpool_root_test.sh" < /dev/null; DPR=$?
+teil dockerpool_root_test bash "$HERE/dockerpool_root_test.sh"
 # 🎮 Game Hub (Block „gn-gamehub“): Befehle, Zeitplan (Cron), install/update, check, Sperre, Einbindung – nur Attrappen
-bash "$HERE/gamehub_root_test.sh" < /dev/null; GHR=$?
+teil gamehub_root_test bash "$HERE/gamehub_root_test.sh"
 # 🎬 GhostMovie (Block „gn-movie“): Befehle, Zugang (Schlüssel nie sichtbar, 0640), Zeitplan, install/update, check, Sperre, Einbindung – nur Attrappen
-bash "$HERE/movie_root_test.sh" < /dev/null; MVR=$?
+teil movie_root_test bash "$HERE/movie_root_test.sh"
 # 🎮 Zweiter Knoten „nur Wings“ (Block „gn-wings“): Eingaben, YAML-Prüfung (falsche Panel-URL, kaputte YAML, Token nie sichtbar), Firewall mit SSH zuerst (Aussperr-Schutz), Hooks (Port 80 nur für ACME), ganzer Ablauf auf Debian 12 + Ubuntu im Mount-Namespace (falsche SHA-256 → nichts eingebaut)
-bash "$HERE/wings_root_test.sh" < /dev/null; WGR=$?
+teil wings_root_test bash "$HERE/wings_root_test.sh"
 # 💬 GhostChat (Block „gn-matrix“): Pins (Tag + Digest, SHA-256), Föderation aus als Standard, OIDC-Anmeldung, Einrichten mit Attrappe der Synapse-Admin-API, Abgleich (Sperren/Admin), Not-Aus, kein Geheimnis in argv
-bash "$HERE/matrix_root_test.sh" < /dev/null; MXR=$?
+teil matrix_root_test bash "$HERE/matrix_root_test.sh"
 echo; echo "--- GhostChat-Brücken (Discord/Telegram)"
-bash "$HERE/matrixbruecke_root_test.sh" < /dev/null; MBR=$?
+teil matrixbruecke_root_test bash "$HERE/matrixbruecke_root_test.sh"
 echo; echo "--- GhostChat-Ankündigungen"
-bash "$HERE/matrixank_root_test.sh" < /dev/null; MAR=$?
+teil matrixank_root_test bash "$HERE/matrixank_root_test.sh"
+echo; echo "--- GhostChat-Räume"
+teil matrixraum_root_test bash "$HERE/matrixraum_root_test.sh"
 echo; echo "--- GhostChat-Standard-Space"
-bash "$HERE/matrixstandard_root_test.sh" < /dev/null; MSR=$?
+teil matrixstandard_root_test bash "$HERE/matrixstandard_root_test.sh"
+# Datenschutz: nginx-Protokolle 14 Tage, Backup ohne Schlüssel laut, PHP ohne openssl = Fehler
+teil datenschutz_root_test bash "$HERE/datenschutz_root_test.sh"
 # ⬆️ ghostnode update <dienst> | dienste | server (Block „gn-update“): Namen/Aliase, richtige Funktion je Dienst, kein apt bei Dienst/dienste, nur apt bei server, Agent + Webseite
-bash "$HERE/update_root_test.sh" < /dev/null; UPR=$?
+teil update_root_test bash "$HERE/update_root_test.sh"
 # 📜 Regel-Zentrale (Block „gn-regeln“): Export streng geprüft (18+ nie an jugendfreie Ziele), Regeltext nur über stdin, GhostChat-Regel-Raum/🔞-Räume mit Attrappe
 echo; echo "--- Regel-Zentrale"
-bash "$HERE/regeln_root_test.sh" < /dev/null; RZR=$?
+teil regeln_root_test bash "$HERE/regeln_root_test.sh"
 echo; echo "--- 🛡 GhostVPN (WireGuard, Peers je Konto, Wand)"
-bash "$HERE/vpn_root_test.sh" < /dev/null; VPR=$?
+teil vpn_root_test bash "$HERE/vpn_root_test.sh"
 echo; echo "--- 🚨 Lockdown (SSH neuer Port, Firewall mangle, Web 503, Totmann)"
-bash "$HERE/lockdown_root_test.sh" < /dev/null; LDR=$?
+teil lockdown_root_test bash "$HERE/lockdown_root_test.sh"
 echo; echo "--- 🖥 GhostDesktop (xrdp nur über GhostVPN, Konto, Lockdown)"
-bash "$HERE/desktop_root_test.sh" < /dev/null; DKR=$?
+teil desktop_root_test bash "$HERE/desktop_root_test.sh"
 echo; echo "--- 🎙 Sprachraum im Browser (GhostVoice Web: Brücke, nginx, Unit, Schlüssel, Apache-Mikrofon, Node-Tests mit Schein-mumble-server)"
-bash "$HERE/voiceweb_root_test.sh" < /dev/null; VWR=$?
-[ "$FAILN" = 0 ] && [ "$VWR" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$PUR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$NTR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$UFR" = 0 ] && [ "$SPR" = 0 ] && [ "$SIR" = 0 ] && [ "$UPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$DOR" = 0 ] && [ "$UKR" = 0 ] && [ "$B2R" = 0 ] && [ "$BAR" = 0 ] && [ "$GOR" = 0 ] && [ "$MOR" = 0 ] && [ "$LXR" = 0 ] && [ "$LTR" = 0 ] && [ "$KRR" = 0 ] && [ "$TPR" = 0 ] && [ "$FFR" = 0 ] && [ "$BSR" = 0 ] && [ "$MTR" = 0 ] && [ "$WPR" = 0 ] && [ "$NCR" = 0 ] && [ "$EMR" = 0 ] && [ "$VCR" = 0 ] && [ "$LIR" = 0 ] && [ "$ZDR" = 0 ] && [ "$GHR" = 0 ] && [ "$MVR" = 0 ]
-[ "$FAILN" = 0 ] && [ "$VWR" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$MFR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$PUR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$NTR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$UFR" = 0 ] && [ "$AKR" = 0 ] && [ "$SPR" = 0 ] && [ "$SIR" = 0 ] && [ "$UPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$DOR" = 0 ] && [ "$UKR" = 0 ] && [ "$B2R" = 0 ] && [ "$BAR" = 0 ] && [ "$GOR" = 0 ] && [ "$MOR" = 0 ] && [ "$LXR" = 0 ] && [ "$LTR" = 0 ] && [ "$KRR" = 0 ] && [ "$TPR" = 0 ] && [ "$SGR" = 0 ] && [ "$BSR" = 0 ] && [ "$MTR" = 0 ] && [ "$WPR" = 0 ] && [ "$NCR" = 0 ] && [ "$EMR" = 0 ] && [ "$VCR" = 0 ] && [ "$LIR" = 0 ] && [ "$ZDR" = 0 ] && [ "$PXR" = 0 ] && [ "$DRR" = 0 ] && [ "$DPR" = 0 ] && [ "$GHR" = 0 ] && [ "$WGR" = 0 ] && [ "$DSR" = 0 ] && [ "$MXR" = 0 ] && [ "$STR" = 0 ] && [ "$MBR" = 0 ] && [ "$MAR" = 0 ] && [ "$MSR" = 0 ] && [ "$RZR" = 0 ] && [ "$UPR" = 0 ] && [ "$MVR" = 0 ] && [ "$VPR" = 0 ] && [ "$LDR" = 0 ] && [ "$DKR" = 0 ]
+teil voiceweb_root_test bash "$HERE/voiceweb_root_test.sh"
+
+# ---- Gesamtergebnis: EINE Bedingung. Jeder Teiltest läuft über „teil“ (sammelt Fehlschläge); eine neue Datei *_root_test.sh, die niemand aufruft, ist selbst ein Fehler.
+for f in "$HERE"/*_root_test.sh; do
+    f=${f##*/}; [ "$f" = server_root_test.sh ] && continue
+    grep -qE "^[^#]*\\\$HERE/$f\"" "$HERE"/*_root_test.sh || FEHL+=("${f%.sh} (wird nirgends aufgerufen)")
+done
+[ "$FAILN" = 0 ] || FEHL+=("server_root_test (eigene Prüfungen: $FAILN)")
+if [ "${#FEHL[@]}" = 0 ]; then echo; echo "server_root_test gesamt: alles ok ($TEILE Teiltests)"; else echo; echo "✖ server_root_test gesamt: ${#FEHL[@]} fehlgeschlagen:"; printf '  ✖ %s\n' "${FEHL[@]}"; exit 1; fi

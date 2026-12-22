@@ -100,6 +100,10 @@ MSEC=$(mstdn_env_get GHOSTSOZIALS_MEDIA_SECRET)
 [[ "$MSEC" =~ ^[0-9a-f]{64}$ ]] && grep -qx 'GHOSTSOZIALS_PRIVATE_MEDIA_ROOT=/mastodon/private_media' "$MSTDN_ENV"; t $(( $? == 0 )) "R5d: GHOSTSOZIALS_MEDIA_SECRET (32 Byte Zufall, 64 Hex) + GHOSTSOZIALS_PRIVATE_MEDIA_ROOT in mastodon.env"
 ! grep -qF "$MSEC" <<<"$shown$(cat "$OUT")"; t $(( $? == 0 )) "R5d: Medien-Geheimnis nie auf dem Bildschirm"
 ! grep -qF "$MSEC" "$MSTDN_DB_ENV"; t $(( $? == 0 )) "R5d: Medien-Geheimnis nicht in mastodon-db.env (PostgreSQL sieht es nie)"
+grep -qx 'IP_RETENTION_PERIOD=7776000' "$MSTDN_ENV" && grep -qx 'SESSION_RETENTION_PERIOD=7776000' "$MSTDN_ENV"; t $(( $? == 0 )) "Datenschutz: IP-Adressen und Sitzungen 90 Tage"
+cp "$MSTDN_ENV" "$T/env.0"; sed -i 's/^IP_RETENTION_PERIOD=.*/IP_RETENTION_PERIOD=1209600/' "$MSTDN_ENV"; mstdn_env_ensure >/dev/null 2>&1
+grep -qx 'IP_RETENTION_PERIOD=1209600' "$MSTDN_ENV" && [ "$(grep -c '^IP_RETENTION_PERIOD=' "$MSTDN_ENV")" = 1 ]; t $(( $? == 0 )) "eigene Aufbewahrungsfrist der Besitzerin bleibt"
+cp "$T/env.0" "$MSTDN_ENV"
 cp "$MSTDN_ENV" "$T/env.1"; cp "$MSTDN_DB_ENV" "$T/dbenv.1"
 SMTP_HOST=anders.example.org; mstdn_env_ensure >/dev/null 2>&1; rc=$?
 is "$rc" "1" "zweiter Lauf: unverändert"

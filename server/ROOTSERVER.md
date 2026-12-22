@@ -626,6 +626,19 @@ Später geht das mit: `… olddb` (erneut versuchen), `… olddb --force` (neu h
 
 In Plesk muss beim Datenbank-Benutzer der Fernzugriff erlaubt sein, entweder von der IP des neuen Servers oder von „beliebig“.
 
+## Aufbewahrung der Protokolle und Daten (Datenschutz)
+
+`ghostnode update` legt an (eigene, schon vorhandene Werte bleiben):
+
+- `/etc/logrotate.d/ghostnode-nginx`: `/var/log/nginx/ghostnode-*.log` täglich, 14 Tage, komprimiert (logrotate ≥ 3.21).
+- Mastodon (`mastodon.env`): `IP_RETENTION_PERIOD` und `SESSION_RETENTION_PERIOD` = 7776000 (90 Tage).
+- Nextcloud: `log_rotate_size` 10 MB. Löschfristen (`trashbin_retention_obligation` `30, 60`, `versions_retention_obligation` `auto, 180`) von selbst nur bei
+  Neuinstallation; im Bestand erst mit `ghostnode nextcloud aufbewahrung einrichten` (zeigt vorher Anzahl/Größe, fragt nach), `… aus` nimmt sie zurück.
+- GhostChat: siehe „GhostChat: Löschfristen“.
+- Pixelfed hat keine Einstellung für IP-Fristen; Sitzungen löscht es selbst nach 3 Monaten (`gc:sessions`).
+
+Ohne gültigen age-Schlüssel läuft das Backup weiter, aber unverschlüsselt; `ghostnode check` und `ghostnode bericht` warnen mit den Befehlen zum Einrichten.
+
 ## SQLite-Kopie im Backup
 
 Jedes Backup (täglich und `ghostnode backup`) enthält zusätzlich zum MariaDB-Dump (`datenbank.sql.gz`) die ganze Webseiten-Datenbank als **SQLite-Dateien** unter `datenbank-sqlite/webseite/` – im selben Archiv, also mit age verschlüsselt, genauso lange aufbewahrt (14 Tage bzw. `backup einstellen`) und in der Cloud-Kopie dabei.
@@ -1827,6 +1840,18 @@ ghostnode matrix standard [status|einrichten [--name=TEXT]|raum-dazu '!RAUM-ID'|
   Räume der Ausschlussliste und Spaces darin nie. Der Space selbst steht nie in der Ausschlussliste (sonst verweigert `einrichten`).
 - `aus` leert `auto_join_rooms`; der Space und seine Mitglieder bleiben. `status` zeigt Space-ID, Name, Mitglieder, Kind-Räume, automatischen Beitritt.
 - Not-Aus der Webseite: solange er an ist, legt `einrichten`/`raum-dazu` nichts an.
+
+### GhostChat: Löschfristen (`ghostnode matrix aufbewahrung`)
+
+| Was | Standard | Befehl |
+|---|---|---|
+| IP-Adressen und „zuletzt gesehen“ | 7 Tage | `ghostnode matrix aufbewahrung ips TAGE` (1–365) |
+| Kopien von Medien fremder Server (ohne Abruf) | 90 Tage | `… fremdmedien TAGE\|aus` |
+| Eigene Medien der Mitglieder (ohne Abruf, auch Profilbilder) | **aus** | `… medien TAGE\|aus` (7–3650) |
+| Nachrichten aller Räume, auch Direktnachrichten | **aus** | `… nachrichten TAGE\|aus` (7–3650) |
+
+`medien` und `nachrichten` müssen bestätigt werden (`LOESCHEN` oder `--ja`). Was dann gelöscht wird, ist **endgültig** weg, auch Vorhandenes.
+Zustandsereignisse und die letzte Nachricht eines Raums bleiben (so arbeitet Synapse). Die Werte stehen in `matrix.conf` und bleiben bei `update`.
 
 ## GhostChat-Brücken – Discord und Telegram (🔗 optional, `ghostnode matrix bruecke`)
 
