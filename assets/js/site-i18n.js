@@ -16,10 +16,18 @@
         const h = (t.match(HEAD) || [''])[0], rest = t.slice(h.length);
         const tl = (rest.match(TAIL) || [''])[0], core = rest.slice(0, rest.length - tl.length);
         if (core && d[core] !== undefined) return h + d[core] + tl;
+        if (bare(d)[t] !== undefined) return bare(d)[t];
         const nums = []; const k = (core || t).replace(/\d+(?:[.,:]\d+)*/g, m => { nums.push(m); return '#'; });
         if (nums.length && d[k] !== undefined) { let i = 0; return (core ? h : '') + d[k].replace(/#/g, () => nums[i++] ?? '') + (core ? tl : ''); }
         if (depth < 2 && core.includes(' · ')) { let hit = false; const parts = core.split(' · ').map(p => { const x = tr(p, depth + 1); if (x !== null) hit = true; return x === null ? p : x; }); if (hit) return h + parts.join(' · ') + tl; }
         return null;
+    }
+    // Überschriften mit Seitenbild statt Emoji: Schlüssel, die im Wörterbuch noch mit Emoji stehen, auch ohne finden
+    const BARE = new WeakMap();
+    function bare(d) {
+        let b = BARE.get(d);
+        if (!b) { b = Object.create(null); for (const k in d) { const h = (k.match(HEAD) || [''])[0]; if (h && !/[\p{L}\p{N}]/u.test(h)) b[k.slice(h.length)] = String(d[k]).replace(HEAD, ''); } BARE.set(d, b); }
+        return b;
     }
     window.gnT = s => (lang === 'de' ? s : tr(s) || s);
     const ORIG = new WeakMap(), ATTR = ['placeholder', 'title', 'aria-label', 'alt'];

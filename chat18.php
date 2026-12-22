@@ -73,7 +73,7 @@ body.c18{padding:0;display:block}
 <main class="wrapper c18-wrap" id="main">
 <div class="c18-grid nx-masonry">
 <section class="c18-card sz-xl">
-    <h1>🔞 GhostChat-Räume</h1>
+    <h1><?php echo gn_img('z6', 32); ?> GhostChat-Räume</h1>
     <p class="c18-muted" style="margin:0">Eigener Space „<?php echo e(CH18_NAME); ?>“ in GhostChat – nur für verifizierte Erwachsene, nur auf Einladung, Ende-zu-Ende-verschlüsselt, ohne Föderation. Eingeladen wird nur, wer hier zustimmt und durchs Darkroom-Tor kommt.</p>
 </section>
 <?php if ($msg !== ''): ?><section class="c18-card sz-xl" role="<?php echo $bad ? 'alert' : 'status'; ?>"><p class="c18-msg<?php echo $bad ? ' bad' : ''; ?>"><?php echo e($msg); ?></p></section><?php endif; ?>

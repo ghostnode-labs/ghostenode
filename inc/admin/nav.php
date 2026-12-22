@@ -62,6 +62,14 @@ function admin_member_links(?array $u, bool $tiles = false): array {
     return $l;
 }
 
+/** Bild eines Eintrags in „Mein Bereich“: nach Ziel (Seite oder Dienst), sonst wie übergeben (Wolfskopf ist schon HTML) */
+function gn_member_icon(string $icon, string $href, int $px): string {
+    if ($icon !== '' && $icon[0] === '<') return $icon;
+    $byIcon = ['💬' => '@chat', '🎮' => '@panel', '📝' => '@docs', '📸' => '@pixel'];
+    $key = $href === 'me.php' ? 'GhostProfile' : (gn_img_key($href) !== null ? $href : ($byIcon[$icon] ?? $href));
+    return gn_icon_html($icon, $key, $px);
+}
+
 /** Name der Gruppe eines Bereichs (für die Brotkrume über der Überschrift) */
 function admin_nav_group_of(array $groups, string $tab): string {
     $tab = ADMIN_NAV_PARENT[$tab] ?? $tab;
@@ -171,7 +179,7 @@ function admin_info_view(array $info, array $settings): void {
     echo '<section class="ai-sec" aria-labelledby="aiOpen"><h2 id="aiOpen">Offen</h2>';
     if ($info['open']) {
         echo '<ul class="ai-list">';
-        foreach ($info['open'] as $tab => [$ic, $label, $n]) echo '<li><a href="admin.php?tab=' . $h($tab) . '"><span class="ai-ic" aria-hidden="true">' . $ic . '</span><span class="ai-t">' . $h($label) . '</span><span class="gna-badge">' . (int)$n . '</span></a></li>';
+        foreach ($info['open'] as $tab => [$ic, $label, $n]) echo '<li><a href="admin.php?tab=' . $h($tab) . '"><span class="ai-ic" aria-hidden="true">' . gn_icon_html($ic, 'tab:' . $tab, 20) . '</span><span class="ai-t">' . $h($label) . '</span><span class="gna-badge">' . (int)$n . '</span></a></li>';
         echo '</ul>';
     } else echo '<p class="ai-empty">✓ Nichts offen</p>';
     echo '</section>';
@@ -200,7 +208,7 @@ function admin_info_view(array $info, array $settings): void {
     $qa = admin_quick_actions();
     if ($qa) {
         echo '<section class="ai-sec" aria-labelledby="aiQa"><h2 id="aiQa">Schnellaktionen</h2><ul class="ai-qa">';
-        foreach ($qa as [$ic, $label, $href]) echo '<li><a href="' . $h($href) . '"><span aria-hidden="true">' . $ic . '</span>' . $h($label) . '</a></li>';
+        foreach ($qa as [$ic, $label, $href]) echo '<li><a href="' . $h($href) . '"><span aria-hidden="true">' . gn_emoji_img($ic, 20) . '</span>' . $h($label) . '</a></li>';
         echo '</ul></section>';
     }
     echo '</div>';

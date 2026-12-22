@@ -104,7 +104,7 @@ body.a94{padding:0;display:block}
 <main class="wrapper a94-wrap" id="main">
 <div class="a94-grid nx-masonry">
 <section class="a94-card sz-xl">
-    <h1>🔒 18+: Privatsphäre & Daten</h1>
+    <h1><?php echo gn_img('z7', 32); ?> 18+: Privatsphäre & Daten</h1>
     <p class="a94-muted" style="margin:0">Deine 18+-Grenzen und Einstellungen liegen nicht hier, sondern Ende-zu-Ende-verschlüsselt in deinen Apps – die Webseite sieht davon nur Zufallsdaten. Hier steuerst du „Privat“ für alle Geräte und verwaltest, was die Webseite selbst an 18+-Daten zu deinem Konto hat.</p>
 </section>
 <?php if ($msg !== ''): ?><section class="a94-card sz-xl" role="status"><p class="a94-msg<?php echo $bad ? ' bad' : ''; ?>"><?php echo e($msg); ?></p></section><?php endif; ?>

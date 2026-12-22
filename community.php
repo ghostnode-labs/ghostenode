@@ -144,9 +144,9 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
       <a href="<?= e(gc_url()) ?>" data-gc-id=""<?= $view === '' ? ' aria-current="page"' : '' ?>><span aria-hidden="true"><?= gn_wolf_img(20) ?></span><b>Übersicht</b></a>
       <?php foreach ($menu as $gk => [$gi, $gl, $items]): ?>
       <div class="hs-sgroup" role="group" aria-labelledby="hsSg-<?= e($gk) ?>">
-        <div class="hs-shead" id="hsSg-<?= e($gk) ?>"><span aria-hidden="true"><?= $gi ?></span><?= e($gl) ?></div>
+        <div class="hs-shead" id="hsSg-<?= e($gk) ?>"><span aria-hidden="true"><?= gn_icon_html($gi, 'gcg:' . $gk, 20) ?></span><?= e($gl) ?></div>
         <?php foreach ($items as [$id, $ic, $l, $t, $kind, $d, $perm]): ?>
-        <a href="<?= e(gc_url($id)) ?>" data-gc-id="<?= e($id) ?>"<?= $id === $view ? ' aria-current="page"' : '' ?>><span aria-hidden="true"><?= $ic ?></span><b><?= e($l) ?></b><?php if ($kind === 'soon'): ?><small class="gc-tag">bald</small><?php endif; ?></a>
+        <a href="<?= e(gc_url($id)) ?>" data-gc-id="<?= e($id) ?>"<?= $id === $view ? ' aria-current="page"' : '' ?>><span aria-hidden="true"><?= gn_icon_html($ic, 'gc:' . $id, 20) ?></span><b><?= e($l) ?></b><?php if ($kind === 'soon'): ?><small class="gc-tag">bald</small><?php endif; ?></a>
         <?php endforeach; ?>
       </div>
       <?php endforeach; ?>
@@ -163,7 +163,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
     </div>
     <?php else: ?>
     <div class="gc-hero gc-hero-sm" id="top">
-      <span class="gc-logo" aria-hidden="true"><?= $cur['icon'] ?></span>
+      <span class="gc-logo" aria-hidden="true"><?= gn_img(gn_img_key('gc:' . $cur['id']) ?? 'seite', 56, '', '', false) ?></span>
       <div class="grow">
         <p class="gc-crumb"><a href="<?= e(gc_url()) ?>">← <?= e(GC_NAME) ?></a> · <?= e($cur['group']) ?></p>
         <h1><?= e($cur['label']) ?></h1>
@@ -191,17 +191,17 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
     <?php if (!$cur): ?>
     <?php foreach ($menu as $gk => [$gi, $gl, $items]): $sizes = gc_tile_sizes(count($items)); ?>
     <section class="gc-sec" id="g-<?= e($gk) ?>" aria-labelledby="gh-<?= e($gk) ?>">
-      <h2 class="sec" id="gh-<?= e($gk) ?>"><span aria-hidden="true"><?= $gi ?></span> <?= e($gl) ?></h2>
+      <h2 class="sec" id="gh-<?= e($gk) ?>"><span aria-hidden="true"><?= gn_icon_html($gi, 'gcg:' . $gk, 24) ?></span> <?= e($gl) ?></h2>
       <div class="gc-grid nx-masonry">
         <?php foreach ($items as $n => [$id, $ic, $l, $t, $kind, $d, $perm]): ?>
-        <a class="gc-card <?= $szOf($sizes[$n]) ?><?= $kind === 'soon' ? ' gc-soon' : '' ?>" href="<?= e(gc_url($id)) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p>
+        <a class="gc-card <?= $szOf($sizes[$n]) ?><?= $kind === 'soon' ? ' gc-soon' : '' ?>" href="<?= e(gc_url($id)) ?>"><div class="bd"><h3><span aria-hidden="true"><?= gn_icon_html($ic, 'gc:' . $id, 24) ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p>
           <p class="gc-go"><?php if ($kind === 'soon'): ?><span class="gc-badge"><?= e($stage($t)) ?></span><?php elseif (($kind === 'app' || $perm === 'login') && !$canUse): ?>🔒 <?= $me ? 'Recht nötig' : 'Anmeldung nötig' ?> →<?php else: ?>Öffnen →<?php endif; ?></p></div></a>
         <?php endforeach; ?>
       </div>
     </section>
     <?php endforeach; ?>
 
-    <?php else: $id = $cur['id']; $ic = $cur['icon']; $l = $cur['label']; $d = $cur['desc']; $sz = 'sz-xl'; ?>
+    <?php else: $id = $cur['id']; $ic = gn_img(gn_img_key('gc:' . $cur['id']) ?? 'seite', 24); $l = $cur['label']; $d = $cur['desc']; $sz = 'sz-xl'; ?>
     <section class="gc-sec gc-view" aria-label="<?= e($l) ?>">
       <div class="gc-grid nx-masonry">
         <?php if ($cur['kind'] === 'soon'): ?>
@@ -209,7 +209,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
         <?php elseif ($cur['kind'] === 'app'): ?>
           <?php if ($id === 'profile'): ?>
           <div class="gc-card gc-appcard sz-xl" id="a-profile" tabindex="-1" aria-labelledby="ah-profile"><div class="bd">
-            <h3 id="ah-profile"><span aria-hidden="true">👤</span> Community-Profil</h3>
+            <h3 id="ah-profile"><span aria-hidden="true"><?= gn_emoji_img('👤', 22) ?></span> Community-Profil</h3>
             <p class="muted">Dein <?= e(GC_PROFILE) ?> mit der GhostID – das sehen andere in der Community und in der App.</p>
             <?php if ($canUse): ?>
             <div class="gc-pane" data-pane="profile" aria-busy="true"><p class="muted">Lädt …</p></div>
@@ -219,7 +219,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
           </div></div>
           <?= $xBlock ?>
           <div class="gc-card gc-webprofile sz-xl" id="webprofile" tabindex="-1" aria-labelledby="ah-web"><div class="bd">
-            <h3 id="ah-web"><span aria-hidden="true">🌐</span> Profilseite der Webseite</h3>
+            <h3 id="ah-web"><span aria-hidden="true"><?= gn_emoji_img('🌐', 22) ?></span> Profilseite der Webseite</h3>
             <p class="muted">Deine freiwillige, öffentliche Profilseite auf GhostNode (dieselbe wie unter „Mein Bereich → Öffentliches Profil“) – hier ansehen und bearbeiten. Das ist eine eigene Seite mit eigenen Angaben, getrennt vom Community-Profil.</p>
             <?php if (!$me): ?>
             <p class="gc-go">🔒 Anmeldung nötig</p>
@@ -246,7 +246,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
           <?php endif; ?>
         <?php elseif ($id === 'lgbtq'): ?>
           <div class="gc-card sz-xl" id="lgbtqia" tabindex="-1" aria-labelledby="lgbtqiaH"><div class="bd">
-            <h3 id="lgbtqiaH"><span aria-hidden="true">🏳️‍🌈</span> LGBTQIA+ – Safe Space</h3>
+            <h3 id="lgbtqiaH"><span aria-hidden="true"><?= gn_img('gc-regenbogen', 22) ?></span> LGBTQIA+ – Safe Space</h3>
             <p>Hier gilt: Du bist willkommen, so wie du bist. Niemand muss etwas über sich verraten – Angaben zu Identität oder Pronomen sind immer freiwillig und werden später pro Feld nur so weit gezeigt, wie du es wählst.</p>
             <ul class="gc-list">
               <li>Kein Outing: Persönliches anderer wird nicht ohne deren Einverständnis weitergegeben.</li>
@@ -291,7 +291,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
             $fyVis = is_array($fyIn) ? (string)($fyIn['vis'] ?? 'private') : (string)($fyOwn['vis'] ?? 'private');
             $fySw = function (string $hex): string { return preg_match('/^#[0-9a-f]{6}$/i', $hex) ? '<svg class="fy-sw" width="18" height="18" viewBox="0 0 18 18" role="img" aria-label="Farbe ' . e($hex) . '"><rect width="18" height="18" rx="4" fill="' . e($hex) . '" stroke="currentColor" stroke-opacity=".4"/></svg>' : ''; }; ?>
           <div class="gc-card sz-xl" id="fursona" tabindex="-1" aria-labelledby="fursonaH"><div class="bd">
-            <h3 id="fursonaH"><span aria-hidden="true">🦊</span> Meine Fursona</h3>
+            <h3 id="fursonaH"><span aria-hidden="true"><?= gn_img('fuchs', 22) ?></span> Meine Fursona</h3>
             <p class="muted">Dieselbe Fursona wie im Furry Hub – hier legst du fest, wer sie in GhostCommunity sieht. Standard ist „nur ich“. Im Furry Hub bleibt deine Fursona dort sichtbar, wo du sie schon veröffentlicht hast. Alles hier ist jugendfrei.</p>
             <?php if (isset(GC_FY_MSG[$_GET['fm'] ?? '']) && $fyErr === ''): ?><p class="gc-ok-msg" role="status">✓ <?= e(GC_FY_MSG[$_GET['fm']]) ?></p><?php endif; ?>
             <?php if ($fyErr !== ''): ?><p class="gc-err" role="alert">⚠ <?= e($fyErr) ?></p><?php endif; ?>
@@ -335,7 +335,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
           </div></div>
 
           <div class="gc-card sz-xl" id="fursuche" tabindex="-1" aria-labelledby="fursucheH"><div class="bd">
-            <h3 id="fursucheH"><span aria-hidden="true">🔍</span> Fursona-Suche</h3>
+            <h3 id="fursucheH"><span aria-hidden="true"><?= gn_emoji_img('🔍', 22) ?></span> Fursona-Suche</h3>
             <p class="muted">Findet nur Fursonas, deren Besitzer „Alle angemeldeten Nutzer“ gewählt haben. Höchstens <?= (int)FY_SEARCH_MAX ?> Treffer, <?= (int)FY_SEARCH_PER_MIN ?> Suchen pro Minute.</p>
             <?php if (!$canUse): ?>
             <p class="gc-go"><?= $me ? '🔒 Recht „GhostCommunity“ nötig' : '🔒 Anmeldung mit GhostID nötig' ?></p>
@@ -362,7 +362,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
           </div></div>
 
           <div class="gc-card sz-m" id="furclubs" tabindex="-1" aria-labelledby="furclubsH"><div class="bd">
-            <h3 id="furclubsH"><span aria-hidden="true">🐾</span> Furry-Clubs</h3>
+            <h3 id="furclubsH"><span aria-hidden="true"><?= gn_emoji_img('🐾', 22) ?></span> Furry-Clubs</h3>
             <?php if (!$canUse): ?><p class="gc-go"><?= $me ? '🔒 Recht „GhostCommunity“ nötig' : '🔒 Anmeldung mit GhostID nötig' ?></p>
             <?php elseif (!$fyClubs): ?><p class="muted">Noch kein Club mit dem Thema „Furry“. Lege unter <a href="community.php?v=clubs">Clubs</a> einen an und wähle das Thema „🦊 Furry“.</p>
             <?php else: ?><ul class="gc-clubs"><?php foreach ($fyClubs as $c): ?>
@@ -371,7 +371,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
           </div></div>
 
           <div class="gc-card sz-m" id="furcons" tabindex="-1" aria-labelledby="furconsH"><div class="bd">
-            <h3 id="furconsH"><span aria-hidden="true">🎪</span> Nächste Cons</h3>
+            <h3 id="furconsH"><span aria-hidden="true"><?= gn_emoji_img('🎪', 22) ?></span> Nächste Cons</h3>
             <?php if (!$canUse): ?><p class="gc-go"><?= $me ? '🔒 Recht „GhostCommunity“ nötig' : '🔒 Anmeldung mit GhostID nötig' ?></p>
             <?php else: ?>
               <?php if ($fyCons): ?><ul class="gc-events"><?php foreach (array_slice($fyCons, 0, 8) as $ev): ?>
@@ -384,7 +384,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
             <?php endif; ?>
           </div></div>
 
-          <a class="gc-card sz-xl" href="furhub.php"><div class="bd"><h3><span aria-hidden="true">🐾</span> Furry Hub öffnen</h3><p class="muted">Fursona-Baukasten, Spiele, Fluffogotchi, Cons und Community-Links.</p><p class="gc-go">Öffnen →</p></div></a>
+          <a class="gc-card sz-xl" href="furhub.php"><div class="bd"><h3><span aria-hidden="true"><?= gn_emoji_img('🐾', 22) ?></span> Furry Hub öffnen</h3><p class="muted">Fursona-Baukasten, Spiele, Fluffogotchi, Cons und Community-Links.</p><p class="gc-go">Öffnen →</p></div></a>
         <?php else: /* reuse: vorhandene Seite – eigene Ansicht mit Einstiegen */ ?>
           <?php $links = $id === 'furry'
               ? [['🐾', 'Furry Hub öffnen', 'Fursona, Spiele, Cons und Fluffogotchi.', 'furhub.php'], ['🔗', 'Community-Links', 'Gruppen, Server und Seiten der Furry-Community.', 'furhub.php#community']]

@@ -424,7 +424,7 @@ function mv_cal_view_html(array $q, ?int $now = null): string {
     $now = $now ?? time(); $today = mv_cal_today($now);
     $f = mv_cal_filters($q, $now);
     $last = mv_cal_last_run();
-    $out = '<section class="cm-card sz-xl"><div class="cm-eyebrow">Release-Kalender</div><h1>📅 Kalender</h1>'
+    $out = '<section class="cm-card sz-xl"><div class="cm-eyebrow">Release-Kalender</div><h1>' . gn_img('m-kalender', 32) . ' Kalender</h1>'
         . '<p class="cm-lead">Kino, Digital, Serienstarts und neue Folgen – Termine ohne Uhrzeit, Region Deutschland.</p>';
     $out .= '<form class="mv-cfilter" method="get" action="ghostmovie.php"><input type="hidden" name="v" value="kalender">'
         . '<label>Art <select name="art">';

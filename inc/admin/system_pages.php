@@ -75,6 +75,7 @@ function zs_dienst_subs(?array $me = null): array {
     // 🔞 GhostStrip: gleiche Regel wie die Karten (sv_darkroom_card: nie in „Ansicht als Rolle“, nur eingerichtet; sv_chat18_card: nur Besitzerin) – sonst kein Hinweis, dass es ihn gibt
     $dr = empty($me['preview']) && ((function_exists('dr_conf') && dr_conf()) || (function_exists('dr_card_is_owner') && dr_card_is_owner($me)) || (function_exists('hb18_card_visible') && hb18_card_visible($me)));   // + 🔞 18+-Sperre (Besitzerin/RootAdmin)
     if (!$dr) unset($out['darkroom']);
+    else gn_img_register('zs:darkroom', 'z1');
     return $out;
 }
 /** Gültige Unterseite aus ?d= (sonst die erste sichtbare); '' wenn die Person keine eigene Unterseite hat */
@@ -104,7 +105,7 @@ function zs_dienste_visible(?array $me = null): bool {
 function zs_submenu_html(array $items, string $cur): string {
     $h = zs_css() . '<nav class="zs-sub" aria-label="Dienste"><ul>';
     foreach ($items as $k => [$ic, $n, $url]) {
-        $h .= '<li><a href="' . htmlspecialchars($url) . '"' . ($k === $cur ? ' class="on" aria-current="page"' : '') . '><span aria-hidden="true">' . gn_icon_html($ic, $n, 18) . '</span> ' . htmlspecialchars($n) . '</a></li>';
+        $h .= '<li><a href="' . htmlspecialchars($url) . '"' . ($k === $cur ? ' class="on" aria-current="page"' : '') . '><span aria-hidden="true">' . gn_icon_html($ic, isset(ZS_DIENSTE[$k]) ? 'zs:' . $k : 'tab:' . $k, 18) . '</span> ' . htmlspecialchars($n) . '</a></li>';
     }
     return $h . '</ul></nav>';
 }

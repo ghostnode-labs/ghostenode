@@ -100,7 +100,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <div class="ld-grid">
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">◈</span><h2 id="h-bedeutung" class="ld-mean-h"><?php echo e(GN_MEANING_TITLE); ?></h2></div>
         <?php foreach (GN_MEANING as [$mi, $mw, $mt]): ?>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?php echo e($mi); ?></span><b><?php echo e($mw); ?></b><p><?php echo e($mt); ?></p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?php echo gn_img(['Ghost' => 'ghostvpn', 'Node' => 'verknuepfungen', 'Labs' => 'labor'][$mw] ?? 'startseite', 36); ?></span><b><?php echo e($mw); ?></b><p><?php echo e($mt); ?></p></div>
         <?php endforeach; ?>
     </div>
 </section>
@@ -146,19 +146,19 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <div class="ld-grid">
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-vrc', 'Die Desktop-App VRC Nexus mit Freunden, Welten und Verlauf', '🥽', '#38d5e6'); ?>
-            <h3><span aria-hidden="true">🥽</span> VRC Nexus</h3>
+            <h3><span aria-hidden="true"><?php echo gn_img('nexus', 24); ?></span> VRC Nexus</h3>
             <p>Der Begleiter für VRChat. Am PC, auf dem Handy und an der Uhr.</p>
             <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Downloads →</a></div>
         </article>
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-d2', 'Die App D2 Nexus für Destiny 2', '💠', '#6a9bcc'); ?>
-            <h3><span aria-hidden="true">💠</span> D2 Nexus</h3>
+            <h3><span aria-hidden="true"><?php echo gn_img('d2nexus', 24); ?></span> D2 Nexus</h3>
             <p>Inventar, Loadouts und Builds für Destiny 2.</p>
             <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Downloads →</a></div>
         </article>
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-bot', 'Das Dashboard des GhostNode-Bots für Discord', '🤖', '#8b95ff'); ?>
-            <h3><span aria-hidden="true">🤖</span> Discord-Bot</h3>
+            <h3><span aria-hidden="true"><?php echo gn_img('ghostbot', 24); ?></span> Discord-Bot</h3>
             <p>Willkommen, Rollen, Level und Moderation für euren Discord-Server.</p>
             <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Mehr →</a></div>
         </article>

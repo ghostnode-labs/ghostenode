@@ -13,6 +13,7 @@
  * Hochladen: gm_img_store() aus inc/modules/gnmedia.php (nur PNG/JPEG/WebP, mit GD neu kodiert, Metadaten weg, Auslieferung über media.php).
  */
 require_once __DIR__ . '/gnmedia.php';
+require_once __DIR__ . '/../core/brand.php';
 
 /** Dienste: Schlüssel => [Name, Symbol, Farbe (nur Platzhalter), Satz, Projekt, Lizenz, Projekt-Adresse, Quelle]
  *  Quelle: 'svc:<Schlüssel>' = Adresse aus sitenav_service_urls(); 'page:<Datei>' = eigene Seite der Webseite */
@@ -63,7 +64,7 @@ function landing_shot_html(string $k, string $alt, string $icon, string $color):
     if ($id !== '') { $t = gm_img_tag($id, $alt, 'ld-shot-img'); if ($t !== '') return '<div class="ld-shot">' . $t . '</div>'; }
     $f = landing_static_shot($k);
     if ($f !== '') return '<div class="ld-shot">' . img_pic($f, $alt, 'lazy', 'class="ld-shot-img"') . '</div>';
-    return '<div class="ld-shot ld-shot-ph" style="--svc:' . e($color) . '" aria-hidden="true"><span>' . ($k === 'social' ? gn_wolf_img(96) : e($icon)) . '</span></div>';
+    return '<div class="ld-shot ld-shot-ph" style="--svc:' . e($color) . '" aria-hidden="true"><span>' . ($k === 'social' ? gn_wolf_img(96) : gn_icon_html($icon, $k === 'upload' ? 'upload.php' : ($k === 'gamehub' ? 'gamehub.php' : (LANDING_SERVICES[$k][0] ?? (LANDING_APP_SLOTS[$k][0] ?? $k))), 96)) . '</span></div>';
 }
 
 /**

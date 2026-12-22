@@ -122,7 +122,7 @@ function sitenav_model(?array $u): array {
             $href = page_href($p);
             if (in_array($href, SITENAV_NOT_IN_MORE, true) || isset($cand[$href])) continue;
             $cand[$href] = ['href' => $href, 'icon' => (string)(($p['icon'] ?? '') !== '' ? $p['icon'] : '📄'), 'title' => (string)$p['title'], 'desc' => (string)($p['description'] ?? ''),
-                'lock' => !$u && ($p['access'] ?? '') !== 'public', 'private' => $p['kind'] === 'file' && in_array($p['slug'], PAGE_OWNER_ONLY, true)];
+                'lock' => !$u && ($p['access'] ?? '') !== 'public', 'private' => $p['kind'] === 'file' && in_array($p['slug'], PAGE_OWNER_ONLY, true), 'img' => $p['kind'] === 'file' ? null : gn_page_img_name($p)];
         }
     } catch (Throwable $e) { /* Seitenverwaltung nicht verfügbar */ }
     // noch nicht im Register (z. B. frische Installation vor dem ersten Index-Aufruf): öffentliche Standardseiten der Gruppen trotzdem zeigen;
@@ -138,7 +138,7 @@ function sitenav_model(?array $u): array {
     // 🔞 Darkroom: nur, wenn das Tor diese Person jetzt einlassen würde (inc/modules/darkroom.php dr_link_url, auch Sperre hart/weich) – sonst nicht im HTML
     if ($u && (in_array('darkroom.access', (array)($u['permissions'] ?? []), true) || setting('darkroom_sperre', 'hart') === 'weich')) {
         require_once __DIR__ . '/../modules/darkroom.php';
-        if (($t = dr_link_url($u)) !== '') $cand['@darkroom'] = ['href' => $t, 'icon' => '🔞', 'title' => 'GhostStrip', 'desc' => 'Geschützter Bereich nur für verifizierte Erwachsene', 'lock' => false, 'private' => false];
+        if (($t = dr_link_url($u)) !== '') $cand['@darkroom'] = ['img' => 'z1', 'href' => $t, 'icon' => '🔞', 'title' => 'GhostStrip', 'desc' => 'Geschützter Bereich nur für verifizierte Erwachsene', 'lock' => false, 'private' => false];
     }
     $cand += ['wiki.php' =>['href' => 'wiki.php', 'icon' => '📚', 'title' => 'Steckbriefe', 'desc' => '', 'lock' => false, 'private' => false]];
     // Einträge der Leiste stehen in „Mehr“ nur als Doppel (sichtbar, wenn sie bei Platzmangel aus der Leiste wandern)
@@ -157,10 +157,22 @@ function sitenav_model(?array $u): array {
         $out[$g] = [$meta[0], $meta[1], $meta[2], array_map(fn($i) => $i + ['short' => SITENAV_SHORT[$i['key']] ?? ($i['desc'] !== '' ? mb_strimwidth($i['desc'], 0, 48, '…') : '')], $groups[$g])];
     }
     $search = [];
-    foreach ($main as $m) $search[] = ['h' => $m['href'], 'i' => $m['icon'], 't' => $m['title'], 'd' => SITENAV_SHORT[$m['key']] ?? ''] + (gn_is_wolf($m['key']) ? ['w' => 1] : []);
-    foreach ($out as [, , , $items]) foreach ($items as $i) if (!$i['dup']) $search[] = ['h' => $i['href'], 'i' => $i['icon'], 't' => $i['title'], 'd' => $i['desc'] !== '' ? $i['desc'] : $i['short']] + (gn_is_wolf($i['key']) ? ['w' => 1] : []);
-    if ($u) $search[] = ['h' => 'admin.php', 'i' => '🏠', 't' => 'Zentrale', 'd' => 'Dein Konto, Sicherheit und Verwaltung'];
+    foreach ($main as $m) $search[] = ['h' => $m['href'], 'i' => $m['icon'], 't' => $m['title'], 'd' => SITENAV_SHORT[$m['key']] ?? ''] + sitenav_search_img($m);
+    foreach ($out as [, , , $items]) foreach ($items as $i) if (!$i['dup']) $search[] = ['h' => $i['href'], 'i' => $i['icon'], 't' => $i['title'], 'd' => $i['desc'] !== '' ? $i['desc'] : $i['short']] + sitenav_search_img($i);
+    if ($u) $search[] = ['h' => 'admin.php', 'i' => '🏠', 't' => 'Zentrale', 'd' => 'Dein Konto, Sicherheit und Verwaltung', 'm' => gn_img_url('zentrale')];
     return ['main' => $main, 'groups' => $out, 'search' => $search];
+}
+
+/** Bild eines Suchtreffers: 'w' = Wolfskopf, 'm' = Bildadresse; ohne beides zeigt die Suche das gewählte Emoji */
+function sitenav_search_img(array $i): array {
+    $key = (string)$i['key'];
+    if (gn_is_wolf($key)) return ['w' => 1];
+    $n = $i['img'] ?? gn_img_key($key) ?? (in_array($i['icon'], ['', '📄'], true) ? 'seite' : null);
+    return $n !== null ? ['m' => gn_img_url($n)] : [];
+}
+/** Symbol eines Menüeintrags (Leiste und Kacheln) */
+function sitenav_icon(array $m, int $px): string {
+    return isset($m['img']) ? gn_img($m['img'], $px) : gn_icon_html($m['icon'], $m['key'], $px);
 }
 
 function sitenav_start(): void {
@@ -200,6 +212,8 @@ function a11y_fix(string $buf): string {
         'regeln.php', 'furhub.php', 'gamehub.php', 'search.php'], true) && ($hp = strripos($head, '</head>')) !== false) {
         $head = substr($head, 0, $hp) . '<link rel="stylesheet" href="assets/css/public-targets.css">' . substr($head, $hp);
     }
+    // Seitenbilder in Überschriften (inc/core/pageicons.php): h1 = Bild der Seite, auf Einstellungs-Seiten auch die Kartentitel
+    $body = sitenav_heads($body, $page);
     // Hauptbereich
     $target = '';
     if (preg_match('/<main\b[^>]*\bid="([^"]+)"/i', $body, $m)) $target = $m[1];
@@ -230,6 +244,17 @@ function a11y_fix(string $buf): string {
     }
     if (function_exists('support_inject')) $out = support_inject($out, basename((string)($_SERVER['SCRIPT_NAME'] ?? '')));   // ☕ Tip Us + Hoster-Fußzeile (inc/core/support.php)
     return $out;
+}
+
+/** Seiten, deren erste h1 ihr Bild bekommt (nicht: Seiten, die das selbst tun, oder deren h1 ein Inhalt ist) und Seiten, deren Kartentitel Bilder bekommen */
+const SITENAV_NO_H1 = ['page.php', 'admin.php', 'community.php', 'me.php', 'conplan.php', 'ghostmovie.php', 'u.php', 'event.php', 'strip.php', 'chat18.php', 'daten18.php', 'regeln18.php', 'auszeit18.php', 'nsfw.php', 'g18.php', 'oauth.php'];
+const SITENAV_CARD_HEADS = ['admin.php', 'me.php', 'dashboard.php'];
+function sitenav_heads(string $body, string $page): string {
+    $h1 = in_array($page, SITENAV_NO_H1, true) ? '' : (string)gn_img_key($page);
+    // 18+-Ansichten setzen ihr Bild selbst (nie das der jugendfreien Seite darüber)
+    if (strpos($body, 'class="ns-body"') !== false) $h1 = '';
+    $cards = in_array($page, SITENAV_CARD_HEADS, true);
+    return $h1 === '' && !$cards ? $body : gn_heads($body, $h1, $cards);
 }
 
 function sitenav_inject(string $buf): string {
@@ -271,18 +296,18 @@ function sitenav_html(): string {
     $o = '<nav class="gn-nav" aria-label="Hauptmenü"><a class="gn-brand" href="index.php"><span>◈</span> GHOST<b>NODE</b></a>'
         . '<button type="button" class="gn-burger" aria-label="Menü" aria-expanded="false">☰</button><div class="gn-menu">';
     foreach ($model['main'] as $m) $o .= '<a href="' . $h($m['href']) . '"' . ($m['hide'] ? ' data-h="' . $m['hide'] . '"' : '') . ($ext($m['href']) ? ' rel="noreferrer"' : '')
-        . ($here === $m['href'] ? ' class="on" aria-current="page"' : '') . '>' . gn_icon_html($m['icon'], $m['key'], 18) . ' ' . $h($m['title']) . '</a>';
+        . ($here === $m['href'] ? ' class="on" aria-current="page"' : '') . '>' . sitenav_icon($m, 18) . ' ' . $h($m['title']) . '</a>';
     {
         // Kachel-Popup mit allen weiteren Seiten, gruppiert (Filter, Esc schließt); im Burger-Menü dieselben Gruppen
         $o .= '<div class="gn-more"><button type="button" aria-expanded="false" aria-haspopup="dialog">Mehr ▾</button><div class="gn-drop" role="dialog" aria-label="Weitere Seiten">'
             . '<div class="gn-drop-h"><b>◈ Alle Seiten</b><input type="search" class="gn-drop-q" placeholder="Filtern …" aria-label="Seiten filtern" autocomplete="off"><button type="button" class="gn-drop-x" aria-label="Schließen">✕</button></div>';
         foreach ($model['groups'] as $g => [$gi, $gt, $gd, $items]) {
-            $o .= '<section class="gn-grp gn-grp-' . $h($g) . '" aria-labelledby="gn-grp-' . $h($g) . '"><div class="gn-grp-h"><h2 id="gn-grp-' . $h($g) . '"><span aria-hidden="true">' . $gi . '</span> ' . $h($gt) . '</h2><span>' . $h($gd) . '</span></div><div class="gn-tiles">';
+            $o .= '<section class="gn-grp gn-grp-' . $h($g) . '" aria-labelledby="gn-grp-' . $h($g) . '"><div class="gn-grp-h"><h2 id="gn-grp-' . $h($g) . '"><span aria-hidden="true">' . gn_icon_html($gi, 'grp:' . $g, 22) . '</span> ' . $h($gt) . '</h2><span>' . $h($gd) . '</span></div><div class="gn-tiles">';
             foreach ($items as $m) {
                 // Menüpunkte, die bei schmalen Fenstern aus der Leiste wandern, stehen dann hier (sonst ausgeblendet: gn-dup)
                 $o .= '<a class="gn-tile' . ($m['dup'] ? ' gn-dup' : '') . ($here === $m['href'] ? ' on' : '') . '"' . ($m['dup'] ? ' data-h="' . (int)$m['dup'] . '"' : '') . ' href="' . $h($m['href']) . '"'
                     . ($ext($m['href']) ? ' rel="noreferrer"' : '') . ($m['desc'] !== '' ? ' title="' . $h($m['desc']) . '"' : '') . ' data-q="' . $h(mb_strtolower($m['title'] . ' ' . $m['short'] . ' ' . $m['desc'] . ' ' . $gt)) . '">'
-                    . '<span class="gi" aria-hidden="true">' . gn_icon_html($m['icon'], $m['key'], 28) . '</span><span class="gt">' . $h($m['title']) . ($m['lock'] ? ' <i title="Nur nach Anmeldung">🔒</i>' : '') . '</span>'
+                    . '<span class="gi" aria-hidden="true">' . sitenav_icon($m, 28) . '</span><span class="gt">' . $h($m['title']) . ($m['lock'] ? ' <i title="Nur nach Anmeldung">🔒</i>' : '') . '</span>'
                     . ($m['short'] !== '' ? '<small>' . $h($m['short']) . '</small>' : '') . '</a>';
             }
             $o .= '</div></section>';
@@ -295,13 +320,13 @@ function sitenav_html(): string {
     if ($u) {   // 📬 Postfach: für Mitglieder immer da, Zähler nur bei ungelesenen Mails (9.6)
         $pf = 0;
         try { require_once APP_ROOT . '/inc/modules/inbox.php'; $pf = inbox_unread((int)$u['id']); } catch (Throwable $e) { /* ohne Zähler */ }
-        $o .= '<a class="gn-mail' . ($here === 'postfach.php' ? ' on' : '') . '" href="postfach.php" title="Postfach" aria-label="' . ($pf > 0 ? 'Postfach: ' . $pf . ' ungelesen' : 'Postfach') . '"' . ($here === 'postfach.php' ? ' aria-current="page"' : '') . '>📬'
+        $o .= '<a class="gn-mail' . ($here === 'postfach.php' ? ' on' : '') . '" href="postfach.php" title="Postfach" aria-label="' . ($pf > 0 ? 'Postfach: ' . $pf . ' ungelesen' : 'Postfach') . '"' . ($here === 'postfach.php' ? ' aria-current="page"' : '') . '>' . gn_img('postfach', 20, '', '', false)
             . ($pf > 0 ? '<b>' . ($pf > 99 ? '99+' : $pf) . '</b>' : '') . '</a>';
     }
     // EIN hervorgehobenes Element rechts: angemeldet die 🏠 Zentrale (admin.php = Konto, Sicherheit, Verwaltung je nach Recht), sonst „Anmelden“
     // 9.6: mit eigenem Profilbild (inc/modules/avatar.php) statt 🏠 – fehlt das Modul, bleibt das Symbol
-    $zav = '🏠 ';
-    if ($u) { try { require_once APP_ROOT . '/inc/modules/avatar.php'; $zav = user_avatar_img((int)$u['id'], 22, 'gn-av', ''); } catch (Throwable $e) { $zav = '🏠 '; } }
+    $zav = gn_img('zentrale', 22, '', 'gn-av', false);
+    if ($u) { try { require_once APP_ROOT . '/inc/modules/avatar.php'; $zav = user_avatar_img((int)$u['id'], 22, 'gn-av', ''); } catch (Throwable $e) { $zav = gn_img('zentrale', 22, '', 'gn-av', false); } }
     $o .= $u ? '<a class="gn-user' . ($here === 'admin.php' ? ' on' : '') . '" href="admin.php" title="Zentrale · ' . $h(function_exists('user_label') ? user_label($u) : ($u['username'] ?? '')) . ' (' . $h(function_exists('user_rank') ? user_rank($u)['label'] : ($u['role_name'] ?? '')) . ')"'
                 . ($here === 'admin.php' ? ' aria-current="page"' : '') . '>' . $zav . 'Zentrale</a>'
              : '<a class="gn-user" href="admin.php?next=' . $h(urlencode($here)) . '">🔒 Anmelden</a>';
@@ -400,10 +425,10 @@ CSS
     let sel = 0, hits = [];
     const WEB = [['Google', 'https://www.google.com/search?q='], ['DuckDuckGo', 'https://duckduckgo.com/?q='], ['Ecosia', 'https://www.ecosia.org/search?q='], ['Bing', 'https://www.bing.com/search?q=']];
     // Dashboard: die Kacheln & Links der Seite gehören mit zur Suche (lokale Suche, früher eigenes Suchfeld)
-    const local = () => [...document.querySelectorAll('.tile[data-search-text], .sub-item[data-search-text]')].map(a => ({ h: a.getAttribute('href') || '#', i: a.classList.contains('tile') ? '🧩' : '🔗', t: (a.querySelector('.tile-title, b, span') || a).textContent.trim().slice(0, 60), d: a.classList.contains('tile') ? 'Dashboard' : 'Link', q: a.dataset.searchText || '' }));
+    const local = () => [...document.querySelectorAll('.tile[data-search-text], .sub-item[data-search-text]')].map(a => ({ h: a.getAttribute('href') || '#', i: a.classList.contains('tile') ? '🧩' : '🔗', m: a.querySelector('.tile-icon img.gn-pi')?.getAttribute('src'), w: a.querySelector('.tile-icon img.gn-wolf') ? 1 : 0, t: (a.querySelector('.tile-title, b, span') || a).textContent.trim().slice(0, 60), d: a.classList.contains('tile') ? 'Dashboard' : 'Link', q: a.dataset.searchText || '' }));
     const draw = () => { const q = inp.value.trim().toLowerCase(); if (!q) { res.hidden = true; return; }
         const seen = new Set(); hits = [...ITEMS.filter(i => (i.t + ' ' + i.d).toLowerCase().includes(q)), ...local().filter(i => q.split(/\s+/).every(w => (i.q + ' ' + i.t).toLowerCase().includes(w)))].filter(i => !seen.has(i.h) && seen.add(i.h)).slice(0, 14); sel = 0;
-        res.innerHTML = (hits.length ? hits.map((i, n) => '<a href="' + esc(i.h) + '"' + (n === sel ? ' class="sel"' : '') + '>' + (i.w ? '<img class="gn-wolf" src="assets/img/brand/wolf-64.png" width="18" height="18" alt="" style="vertical-align:middle">' : esc(i.i)) + ' ' + esc(i.t) + (i.d ? '<small>' + esc(i.d) + '</small>' : '') + '</a>').join('') : '')
+        res.innerHTML = (hits.length ? hits.map((i, n) => '<a href="' + esc(i.h) + '"' + (n === sel ? ' class="sel"' : '') + '>' + (i.w ? '<img class="gn-wolf" src="assets/img/brand/wolf-64.png" width="18" height="18" alt="" style="vertical-align:middle">' : i.m ? '<img class="gn-pi" src="' + esc(i.m) + '" width="18" height="18" alt="">' : esc(i.i)) + ' ' + esc(i.t) + (i.d ? '<small>' + esc(i.d) + '</small>' : '') + '</a>').join('') : '')
             + '<a href="search.php?q=' + encodeURIComponent(inp.value.trim()) + '">🔍 Alles durchsuchen: „' + esc(inp.value.trim()) + '“<small>Changelog, Termine, Plugins, Seiten</small></a>'
             + '<div class="gn-web">🌐 Im Web: ' + WEB.map(([n, u]) => '<a href="' + u + encodeURIComponent(inp.value.trim()) + '" target="_blank" rel="noopener">' + n + '</a>').join('') + '</div>';
         res.hidden = false; };

@@ -1392,7 +1392,7 @@ if ($mode === 'panel') {
 
     // Befehlspalette (Strg+K)
     $palette = [];
-    foreach ($TABS as $k => [$ic, $label]) $palette[] = ['icon' => $ic, 'label' => $label, 'hint' => 'Bereich', 'href' => 'admin.php?tab=' . $k];
+    foreach ($TABS as $k => [$ic, $label]) $palette[] = ['icon' => $ic, 'label' => $label, 'hint' => 'Bereich', 'href' => 'admin.php?tab=' . $k] + (($n = gn_img_key('tab:' . $k)) ? ['img' => gn_img_url($n)] : []);
     if (can('users.manage')) $palette[] = ['icon' => '➕', 'label' => 'Benutzer anlegen', 'hint' => 'Aktion', 'href' => 'admin.php?tab=users#new'];
     if (can('invites.manage')) $palette[] = ['icon' => '🎟️', 'label' => 'Einladung erstellen', 'hint' => 'Aktion', 'href' => 'admin.php?tab=invites'];
     if (can('security.manage')) $palette[] = ['icon' => '🚫', 'label' => 'IP sperren', 'hint' => 'Aktion', 'href' => 'admin.php?tab=security#ipblock'];
@@ -1403,7 +1403,7 @@ if ($mode === 'panel') {
         $palette[] = ['icon' => '✎', 'label' => 'Index bearbeiten & sortieren', 'hint' => 'Aktion', 'href' => 'dashboard.php?edit=1'];
     }
     foreach ($db->query('SELECT * FROM pages ORDER BY title') as $p) {
-        if (page_access_ok($p) && page_visible_in_index($p, false)) $palette[] = ['icon' => $p['icon'] ?: '📄', 'label' => $p['title'], 'hint' => 'Seite', 'href' => page_href($p)];   // Rechte + private Seiten wie im Menü
+        if (page_access_ok($p) && page_visible_in_index($p, false)) $palette[] = ['icon' => $p['icon'] ?: '📄', 'label' => $p['title'], 'hint' => 'Seite', 'href' => page_href($p)] + (($n = gn_page_img_name($p)) ? ['img' => gn_img_url($n)] : []);   // Rechte + private Seiten wie im Menü
     }
 
     // Aufbau wie die App: Menü-Gruppen links, Schnellinfo rechts; eingeklappt/ausgeblendet merkt sich der Browser (Cookie, nur Darstellung)
@@ -1480,7 +1480,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 <div class="wrapper">
     <div class="gate">
         <div class="gate-box">
-            <div class="gate-orbit"><div class="gate-icon"><?php echo $gate[0]; ?></div></div>
+            <div class="gate-orbit"><div class="gate-icon" aria-hidden="true"><?php echo gn_img(['setup' => 'rootadmin', 'login' => 'anmeldung', 'totp' => 'sicherheit', 'register' => 'einladungen', 'signup' => 'benutzer'][$mode] ?? 'sicherheit', 56, '', '', false); ?></div></div>
             <div class="hud-tag" style="justify-content: center;"><?php echo $gate[1]; ?></div>
             <h1><?php echo $gate[2]; ?></h1>
             <p class="subtitle"><?php echo $gate[3]; ?></p>
@@ -1596,16 +1596,16 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </div>
         <nav aria-label="Bereiche">
             <?php $mgmt_head = false; foreach ($nav_groups as $gid => [$gic, $gname, $keys]): ?>
-                <?php if (!$mgmt_head && !in_array($gid, ADMIN_NAV_MINE, true)): $mgmt_head = true; ?><div class="gna-super" role="presentation"><span class="gna-sec-ic" aria-hidden="true">⚙️</span><span class="gna-sec-t">Verwaltung</span></div><?php endif; ?>
+                <?php if (!$mgmt_head && !in_array($gid, ADMIN_NAV_MINE, true)): $mgmt_head = true; ?><div class="gna-super" role="presentation"><span class="gna-sec-ic" aria-hidden="true"><?php echo gn_img('einstellungen', 20); ?></span><span class="gna-sec-t">Verwaltung</span></div><?php endif; ?>
                 <?php $g_open = in_array($tab, $keys, true) || in_array(ADMIN_NAV_PARENT[$tab] ?? '', $keys, true) || ($gid === 'account' && !isset($TABS[$tab])); $g_n = count($keys) + ($gid === 'account' ? count($member_links) : 0); ?>
                 <div class="gna-g<?php echo $g_open ? ' open' : ''; ?>" data-g="<?php echo e($gid); ?>">
-                <button type="button" class="gna-sec gna-sec-btn" id="adg-<?php echo e($gid); ?>" data-gna-act="grp" aria-expanded="<?php echo $g_open ? 'true' : 'false'; ?>" aria-controls="adl-<?php echo e($gid); ?>" title="<?php echo e($gname); ?>"><span class="gna-sec-ic" aria-hidden="true"><?php echo $gic; ?></span><span class="gna-sec-t"><?php echo e($gname); ?></span><span class="gna-sec-n" aria-label="<?php echo $g_n; ?> Einträge"><?php echo $g_n; ?></span><i class="gna-chev" aria-hidden="true">▸</i></button>
+                <button type="button" class="gna-sec gna-sec-btn" id="adg-<?php echo e($gid); ?>" data-gna-act="grp" aria-expanded="<?php echo $g_open ? 'true' : 'false'; ?>" aria-controls="adl-<?php echo e($gid); ?>" title="<?php echo e($gname); ?>"><span class="gna-sec-ic" aria-hidden="true"><?php echo gn_icon_html($gic, 'adg:' . $gid, 20); ?></span><span class="gna-sec-t"><?php echo e($gname); ?></span><span class="gna-sec-n" aria-label="<?php echo $g_n; ?> Einträge"><?php echo $g_n; ?></span><i class="gna-chev" aria-hidden="true">▸</i></button>
                 <ul class="gna-grp" id="adl-<?php echo e($gid); ?>" aria-labelledby="adg-<?php echo e($gid); ?>">
                 <?php foreach ($keys as $k): [$ic, $label] = $TABS[$k]; $lk = $locked_ui && $k !== 'account'; $nb = $info['open'][$k][2] ?? 0; ?>
-                    <li><a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k || (ADMIN_NAV_PARENT[$tab] ?? '') === $k ? 'active' : ''; ?><?php echo $lk ? ' locked' : ''; ?>"<?php echo $tab === $k || (ADMIN_NAV_PARENT[$tab] ?? '') === $k ? ' aria-current="page"' : ''; ?><?php echo $lk ? ' aria-disabled="true" tabindex="-1"' : ''; ?> title="<?php echo e($label); ?>"><span class="ni" aria-hidden="true"><?php echo $ic; ?></span><span class="nt"><?php echo e($label); ?></span><?php if ($nb): ?><span class="gna-badge" aria-label="<?php echo (int)$nb; ?> offen"><?php echo (int)$nb; ?></span><?php endif; ?></a></li>
+                    <li><a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k || (ADMIN_NAV_PARENT[$tab] ?? '') === $k ? 'active' : ''; ?><?php echo $lk ? ' locked' : ''; ?>"<?php echo $tab === $k || (ADMIN_NAV_PARENT[$tab] ?? '') === $k ? ' aria-current="page"' : ''; ?><?php echo $lk ? ' aria-disabled="true" tabindex="-1"' : ''; ?> title="<?php echo e($label); ?>"><span class="ni" aria-hidden="true"><?php echo gn_icon_html($ic, 'tab:' . $k, 22); ?></span><span class="nt"><?php echo e($label); ?></span><?php if ($nb): ?><span class="gna-badge" aria-label="<?php echo (int)$nb; ?> offen"><?php echo (int)$nb; ?></span><?php endif; ?></a></li>
                 <?php endforeach; ?>
                 <?php if ($gid === 'account') foreach ($member_links as [$lic, $llabel, $lhref]): ?>
-                    <li><a href="<?php echo e($lhref); ?>" class="gna-link<?php echo $locked_ui ? ' locked' : ''; ?>"<?php echo $locked_ui ? ' aria-disabled="true" tabindex="-1"' : ''; ?><?php echo strpos($lhref, 'https://') === 0 ? ' rel="noreferrer"' : ''; ?> title="<?php echo e($llabel); ?>"><span class="ni" aria-hidden="true"><?php echo $lic; ?></span><span class="nt"><?php echo e($llabel); ?></span><?php if (strpos($lhref, 'https://') === 0): ?><span class="gna-ext" aria-label="(eigener Dienst)">↗</span><?php endif; ?></a></li>
+                    <li><a href="<?php echo e($lhref); ?>" class="gna-link<?php echo $locked_ui ? ' locked' : ''; ?>"<?php echo $locked_ui ? ' aria-disabled="true" tabindex="-1"' : ''; ?><?php echo strpos($lhref, 'https://') === 0 ? ' rel="noreferrer"' : ''; ?> title="<?php echo e($llabel); ?>"><span class="ni" aria-hidden="true"><?php echo gn_member_icon($lic, $lhref, 22); ?></span><span class="nt"><?php echo e($llabel); ?></span><?php if (strpos($lhref, 'https://') === 0): ?><span class="gna-ext" aria-label="(eigener Dienst)">↗</span><?php endif; ?></a></li>
                 <?php endforeach; ?>
                 </ul>
                 </div>
@@ -1622,7 +1622,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <button type="button" class="gna-ibtn gna-menu-btn" data-gna-act="nav" aria-controls="adSide" aria-expanded="false" title="Bereiche der Zentrale"><span aria-hidden="true">▦</span> <span>Bereiche</span></button>
             <div class="gna-title">
                 <div class="hud-tag gna-crumb">Zentrale<?php echo $nav_group !== '' && $nav_group !== $TABS[$tab][1] ? ' › ' . e($nav_group) : ''; ?></div>
-                <h1><span aria-hidden="true"><?php echo $TABS[$tab][0]; ?></span> <?php echo e($TABS[$tab][1]); ?></h1>
+                <h1><span aria-hidden="true"><?php [$h1t, $h1s] = in_array($tab, ['account', 'system'], true) ? kp_ctx() : ['', ''];
+                    $h1k = $h1s !== '' && $h1t === $tab ? 'kp:' . $h1s : ($tab === 'dienste' ? 'zs:' . zs_dienst_sub((string)($_GET['d'] ?? ''), $me) : 'tab:' . $tab);
+                    echo gn_icon_html($TABS[$tab][0], gn_img_key($h1k) !== null ? $h1k : 'tab:' . $tab, 32); ?></span> <?php echo e($TABS[$tab][1]); ?></h1>
             </div>
             <div class="gna-tools user-bar">
                 <button type="button" class="btn btn-sm gna-search" data-gna-act="palette" title="Befehle und Bereiche suchen (Strg K)"><span aria-hidden="true">⌕</span><span class="gna-st"> Suchen</span> <kbd>Strg K</kbd></button>
@@ -1648,14 +1650,14 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 <?php if (isset(ZS_DIENST_TABS[$tab])) echo zs_submenu_html(zs_dienst_items($me), $tab); ?>
 <?php if ($tab === 'overview'): $open_tabs = $info['open'] ?? []; $open_first = array_key_first($open_tabs); ?>
         <div class="gna-grid nx-masonry">
-            <a class="kpi sz-s" href="<?php echo isset($TABS['users']) ? 'admin.php?tab=users' : '#'; ?>"><span class="k">Benutzer</span><span class="v" data-count="<?php echo $stats['users']; ?>">0</span><span class="s"><?php echo $stats['users_all'] - $stats['users']; ?> deaktiviert · <?php echo count($roles); ?> Rollen</span><i aria-hidden="true">👥</i></a>
-            <a class="kpi sz-s" href="<?php echo can('sessions.manage') ? 'admin.php?tab=sessions' : '#'; ?>"><span class="k">Gerade online</span><span class="v" data-count="<?php echo $stats['online']; ?>">0</span><span class="s"><?php echo $stats['sessions']; ?> Sitzungen · 🔐 2FA <?php echo $stats['tfa']; ?>/<?php echo $stats['users']; ?></span><i aria-hidden="true">🟢</i></a>
-            <a class="kpi sz-s <?php echo $open_tabs ? 'warn' : ''; ?>" href="<?php echo $open_first ? 'admin.php?tab=' . e($open_first) : '#'; ?>"><span class="k">Offen</span><span class="v" data-count="<?php echo $open_n; ?>">0</span><span class="s"><?php echo $open_tabs ? count($open_tabs) . ' Bereich' . (count($open_tabs) === 1 ? '' : 'e') . ' · ' . e($open_tabs[$open_first][1]) : '✓ nichts zu prüfen'; ?></span><i aria-hidden="true">📥</i></a>
-            <div class="kpi sz-s <?php echo $stats['fails24'] ? 'alert' : ''; ?>"><span class="k">Sicherheit</span><span class="v" data-count="<?php echo $stats['fails24']; ?>">0</span><span class="s">Fehlversuche (24 Std.) · <?php echo $stats['locked']; ?> IP gesperrt</span><i aria-hidden="true">🛡️</i></div>
-            <a class="kpi sz-s" href="<?php echo isset($TABS['pages']) ? 'admin.php?tab=pages' : '#'; ?>"><span class="k">Seiten</span><span class="v" data-count="<?php echo $stats['pages']; ?>">0</span><span class="s"><?php echo $stats['custom']; ?> eigene · <?php echo $stats['protected']; ?> geschützt</span><i aria-hidden="true">🗂️</i></a>
-            <a class="kpi sz-s" href="linkcheck.php"><span class="k">Links</span><span class="v" data-count="<?php echo count($links); ?>">0</span><span class="s <?php echo $lc_bad ? 'red' : ''; ?>"><?php echo $lc['checked_at'] ? ($lc_bad ? "⚠ $lc_bad kaputt" : '✓ alle erreichbar') : 'noch nicht geprüft'; ?></span><i aria-hidden="true">🔗</i></a>
-            <a class="kpi sz-s" href="calendar.php"><span class="k">Termine</span><span class="v" data-count="<?php echo $cal_events; ?>">0</span><span class="s"><?php echo $cal_subs; ?> Abos · <?php echo $upcoming ? e($upcoming[0]['title'] . ' ' . relative_days($upcoming[0]['ts'])) : 'kein Countdown'; ?></span><i aria-hidden="true">📅</i></a>
-            <div class="kpi sz-s"><span class="k">Status</span><span class="v small <?php echo $settings['maintenance'] ? 'gold' : 'green'; ?>"><?php echo $settings['maintenance'] ? 'Wartung' : 'Online'; ?></span><span class="s">NSFW-Links anzeigen (nur für Verified 18+): <?php echo $settings['show_nsfw'] ? 'an' : 'aus'; ?><?php echo $stats['blocked'] ? ' · 🚫 ' . $stats['blocked'] . ' IP-Sperren' : ''; ?></span><i aria-hidden="true">🛰️</i></div>
+            <a class="kpi sz-s" href="<?php echo isset($TABS['users']) ? 'admin.php?tab=users' : '#'; ?>"><span class="k">Benutzer</span><span class="v" data-count="<?php echo $stats['users']; ?>">0</span><span class="s"><?php echo $stats['users_all'] - $stats['users']; ?> deaktiviert · <?php echo count($roles); ?> Rollen</span><i aria-hidden="true"><?php echo gn_emoji_img('👥', 28); ?></i></a>
+            <a class="kpi sz-s" href="<?php echo can('sessions.manage') ? 'admin.php?tab=sessions' : '#'; ?>"><span class="k">Gerade online</span><span class="v" data-count="<?php echo $stats['online']; ?>">0</span><span class="s"><?php echo $stats['sessions']; ?> Sitzungen · 🔐 2FA <?php echo $stats['tfa']; ?>/<?php echo $stats['users']; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('🟢', 28); ?></i></a>
+            <a class="kpi sz-s <?php echo $open_tabs ? 'warn' : ''; ?>" href="<?php echo $open_first ? 'admin.php?tab=' . e($open_first) : '#'; ?>"><span class="k">Offen</span><span class="v" data-count="<?php echo $open_n; ?>">0</span><span class="s"><?php echo $open_tabs ? count($open_tabs) . ' Bereich' . (count($open_tabs) === 1 ? '' : 'e') . ' · ' . e($open_tabs[$open_first][1]) : '✓ nichts zu prüfen'; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('📥', 28); ?></i></a>
+            <div class="kpi sz-s <?php echo $stats['fails24'] ? 'alert' : ''; ?>"><span class="k">Sicherheit</span><span class="v" data-count="<?php echo $stats['fails24']; ?>">0</span><span class="s">Fehlversuche (24 Std.) · <?php echo $stats['locked']; ?> IP gesperrt</span><i aria-hidden="true"><?php echo gn_emoji_img('🛡️', 28); ?></i></div>
+            <a class="kpi sz-s" href="<?php echo isset($TABS['pages']) ? 'admin.php?tab=pages' : '#'; ?>"><span class="k">Seiten</span><span class="v" data-count="<?php echo $stats['pages']; ?>">0</span><span class="s"><?php echo $stats['custom']; ?> eigene · <?php echo $stats['protected']; ?> geschützt</span><i aria-hidden="true"><?php echo gn_emoji_img('🗂️', 28); ?></i></a>
+            <a class="kpi sz-s" href="linkcheck.php"><span class="k">Links</span><span class="v" data-count="<?php echo count($links); ?>">0</span><span class="s <?php echo $lc_bad ? 'red' : ''; ?>"><?php echo $lc['checked_at'] ? ($lc_bad ? "⚠ $lc_bad kaputt" : '✓ alle erreichbar') : 'noch nicht geprüft'; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('🔗', 28); ?></i></a>
+            <a class="kpi sz-s" href="calendar.php"><span class="k">Termine</span><span class="v" data-count="<?php echo $cal_events; ?>">0</span><span class="s"><?php echo $cal_subs; ?> Abos · <?php echo $upcoming ? e($upcoming[0]['title'] . ' ' . relative_days($upcoming[0]['ts'])) : 'kein Countdown'; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('📅', 28); ?></i></a>
+            <div class="kpi sz-s"><span class="k">Status</span><span class="v small <?php echo $settings['maintenance'] ? 'gold' : 'green'; ?>"><?php echo $settings['maintenance'] ? 'Wartung' : 'Online'; ?></span><span class="s">NSFW-Links anzeigen (nur für Verified 18+): <?php echo $settings['show_nsfw'] ? 'an' : 'aus'; ?><?php echo $stats['blocked'] ? ' · 🚫 ' . $stats['blocked'] . ' IP-Sperren' : ''; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('🛰️', 28); ?></i></div>
 
             <?php if (can('announce.manage')): ?>
             <form method="POST" class="panel announce sz-xl" id="announce">

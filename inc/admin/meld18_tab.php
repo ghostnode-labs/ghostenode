@@ -7,6 +7,8 @@
 require_once __DIR__ . '/../modules/gwfmod.php';
 
 const GWF_ADMIN_TABS = ['meld18' => ['🔞', 'Meldungen', 'adult.moderate']];
+require_once __DIR__ . '/../core/common.php';
+gn_img_register('tab:meld18', 'z5');   // neutrales Bild, nur serverseitig zugeordnet
 const GWF_ADMIN_ACTIONS = ['gwf_mod' => 'adult.moderate'];
 const GWF_SRC_LABEL = ['strip' => 'GhostStrip', 'comm' => 'Community', 'social' => 'GhostSocials'];
 const GWF_MINOR_HINT = 'Verdacht auf Minderjährige: nichts weitergeben – nicht herunterladen, nicht speichern, keine Bildschirmfotos, nicht weiterleiten und nicht vervielfältigen.';

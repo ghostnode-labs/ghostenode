@@ -9,6 +9,7 @@
  */
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/format.php';
+require_once __DIR__ . '/brand.php';
 
 const WIDGETS_DIR = APP_ROOT . '/widgets';
 const WIDGET_SIZES = ['s' => 'klein', 'm' => 'mittel', 'l' => 'breit', 'xl' => 'ganze Zeile'];
@@ -277,9 +278,9 @@ function widget_card(array $inst, bool $edit, array $flags = []): string {
     $title = trim((string)($inst['cfg']['_title'] ?? '')) ?: $m['name'];
     $size = isset(WIDGET_SIZES[$inst['size'] ?? '']) ? $inst['size'] : ($m['size'] ?? 's');
     $group = widget_group($inst['type'], $m);
-    $h = '<section class="wg wg-' . e($size) . ' wg-type-' . e($inst['type']) . (!empty($flags['hidden']) ? ' is-off' : '') . (!empty($flags['min']) ? ' min' : '') . '" data-uid="' . e($inst['uid']) . '" data-type="' . e($inst['type']) . '" data-group="' . e($group) . '" data-name="' . e($title) . '" data-icon="' . e($m['icon']) . '" data-refresh="' . (int)($m['refresh'] ?? 0) . '"'
+    $h = '<section class="wg wg-' . e($size) . ' wg-type-' . e($inst['type']) . (!empty($flags['hidden']) ? ' is-off' : '') . (!empty($flags['min']) ? ' min' : '') . '" data-uid="' . e($inst['uid']) . '" data-type="' . e($inst['type']) . '" data-group="' . e($group) . '" data-name="' . e($title) . '" data-icon="' . e($m['icon']) . '"' . (isset(GN_EMOJI_IMAGES[str_replace("\u{FE0F}", '', $m['icon'])]) ? ' data-img="' . e(gn_img_url(GN_EMOJI_IMAGES[str_replace("\u{FE0F}", '', $m['icon'])])) . '"' : '') . ' data-refresh="' . (int)($m['refresh'] ?? 0) . '"'
         . ($edit ? ' draggable="true"' : '') . (!empty($flags['hidden']) ? ' hidden' : '') . '>';
-    $h .= '<header class="wg-head"><span class="wg-icon">' . e($m['icon']) . '</span><h3>' . e($title) . '</h3>';
+    $h .= '<header class="wg-head"><span class="wg-icon" aria-hidden="true">' . gn_emoji_img($m['icon'], 22) . '</span><h3>' . e($title) . '</h3>';
     if ($edit) {
         $h .= '<span class="wg-tools"><span class="wg-drag" title="Ziehen zum Sortieren">⠿</span>'
             . '<button type="button" class="ic" data-wg-size title="Größe ändern (' . e(WIDGET_SIZES[$size]) . ')">⇔</button>'

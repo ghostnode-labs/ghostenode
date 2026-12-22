@@ -51,7 +51,7 @@ $LANGS = array_keys(RZ_SPRACHEN);
 $v = function (string $l, string $html, string $tl = ''): string { return '<div class="rz-v rz-v-' . e($l) . '" lang="' . e($tl !== '' ? $tl : $l) . '" data-no-i18n>' . $html . '</div>'; };
 $T = fn(string $k, string $l) => RZ_18_SEITE_TR[$k][$l] ?? RZ_18_SEITE_TR[$k]['de'];
 $hdr = '';
-foreach ($LANGS as $l) $hdr .= $v($l, '<h1>' . e($T('h1', $l)) . '</h1><p class="r18-muted">' . e($T('intro', $l)) . '</p>');
+foreach ($LANGS as $l) $hdr .= $v($l, '<h1>' . gn_img('z9', 32) . ' ' . e($T('h1', $l)) . '</h1><p class="r18-muted">' . e($T('intro', $l)) . '</p>');
 ?>
 <section class="r18-card sz-xl"><?php echo $hdr; ?></section>
 <?php

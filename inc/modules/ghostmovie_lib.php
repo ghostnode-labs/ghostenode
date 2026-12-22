@@ -453,7 +453,7 @@ function mv_lib_post(?array $me, array $in): string {
 /** Karten der Bibliothek (HTML-Text; alles ausgegeben über e()) */
 function mv_lib_view(?array $me, array $q): string {
     if (!mv_enabled()) return '<section class="cm-card sz-xl"><h2>Gerade ausgeschaltet</h2><p class="cm-empty">GhostMovie ist im Moment ausgeschaltet.</p></section>';
-    if (!$me) return '<section class="cm-card sz-xl"><div class="cm-eyebrow">Bibliothek</div><h1>📚 Bibliothek</h1><p class="cm-lead">Deine Merkliste, dein Fortschritt und dein privater Kalender-Feed gehören zu deinem GhostNode-Konto (GhostID).</p>'
+    if (!$me) return '<section class="cm-card sz-xl"><div class="cm-eyebrow">Bibliothek</div><h1>' . gn_img('m-bibliothek', 32) . ' Bibliothek</h1><p class="cm-lead">Deine Merkliste, dein Fortschritt und dein privater Kalender-Feed gehören zu deinem GhostNode-Konto (GhostID).</p>'
         . '<p><a class="btn" href="admin.php?next=ghostmovie.php%3Fv%3Dbibliothek">Anmelden</a></p><p class="cm-empty">Ohne Konto kannst du Titel weiter ansehen – nur das Merken braucht ein Konto. Deine Liste ist privat.</p></section>';
     $uid = (int)$me['id'];
     $prefs = mv_prefs($uid);
@@ -468,7 +468,7 @@ function mv_lib_view(?array $me, array $q): string {
 
     $counts = mv_wl_counts($uid);
     [$rows, $total] = mv_wl_list($uid, $s, $p);
-    $o .= '<section class="cm-card sz-xl"><div class="cm-eyebrow">Privat – nur für dich sichtbar</div><h1>📚 Bibliothek</h1><nav class="mv-pills" aria-label="Status">';
+    $o .= '<section class="cm-card sz-xl"><div class="cm-eyebrow">Privat – nur für dich sichtbar</div><h1>' . gn_img('m-bibliothek', 32) . ' Bibliothek</h1><nav class="mv-pills" aria-label="Status">';
     $tabs = ['' => 'Alle', 'fav' => '★ Favoriten'] + MV_LIB_STATUS;
     foreach ($tabs as $k => $l) $o .= '<a href="ghostmovie.php?v=bibliothek' . ($k !== '' ? '&amp;s=' . e($k) : '') . '"' . ($k === $s ? ' aria-current="page" class="active"' : '') . '>' . e($l) . ' <span class="mv-n">' . (int)($counts[$k] ?? 0) . '</span></a>';
     $o .= '</nav></section>';

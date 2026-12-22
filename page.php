@@ -81,7 +81,7 @@ $wide = in_array($tpl, ['kanban', 'table', 'gallery', 'notes'], true);
     <header class="page-head">
         <div>
             <div class="hud-tag">Seite // <?php echo e(PAGE_TEMPLATES[$tpl][1] ?? 'Eigene Seite'); ?></div>
-            <h1><span class="page-icon"><?php echo e($icon); ?></span><?php echo e($page['title']); ?></h1>
+            <h1><span class="page-icon" aria-hidden="true"><?php echo gn_page_icon_html($page, 32, false); ?></span> <?php echo e($page['title']); ?></h1>
             <?php if ($page['description'] !== ''): ?><p class="subtitle fmt-inline"><?php echo format_inline($page['description']); ?></p><?php endif; ?>
             <div class="page-meta"><?php echo e(PAGE_ACCESS[$page['access']]); ?> &bull; zuletzt geändert <?php echo e(date('d.m.Y H:i', strtotime($page['updated_at']))); ?></div>
             <?php if ($tpl === 'links'): ?>

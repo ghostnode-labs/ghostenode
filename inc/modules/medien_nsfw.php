@@ -245,7 +245,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     <header class="ns-head">
         <div>
             <div class="hud-tag">Medien // NSFW</div>
-            <h1>NSFW-Galerie</h1>
+            <h1><?php echo gn_img('z3', 32); ?> NSFW-Galerie</h1>
         </div>
         <?php echo $switch; ?>
         <?php echo medien_owner_filter_html($G); ?>
@@ -453,7 +453,7 @@ function medien_age_page(string $switch): void {
 <body class="ns-body">
 <?php auth_corner(); ?>
 <div class="wrapper">
-    <header class="ns-head"><div><div class="hud-tag">Medien // NSFW</div><h1>Medien</h1></div><?php echo $switch; ?></header>
+    <header class="ns-head"><div><div class="hud-tag">Medien // NSFW</div><h1><?php echo gn_img('z3', 32); ?> Medien</h1></div><?php echo $switch; ?></header>
     <div class="ns-gate panel">
         <div class="ns-gate-icon">🔞</div>
         <h2>Nur für Erwachsene</h2>

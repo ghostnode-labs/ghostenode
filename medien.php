@@ -168,7 +168,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
     <div data-pane="start" class="cm-grid nx-masonry">
 <?php foreach ($sources as $id => $s): ?>
         <section class="cm-card sz-s md-src">
-            <h2><?php echo e($s['icon'] . ' ' . $s['name']); ?></h2>
+            <h2><?php echo gn_img('medien', 22) . ' ' . e($s['name']); ?></h2>
             <p class="muted small"><?php echo e($s['hint']); ?></p>
             <button type="button" class="btn btn-sm" data-src="<?php echo e($id); ?>">Durchsuchen</button>
         </section>
@@ -220,7 +220,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
             <p class="muted small">Quellen der GhostSocial API – nur öffentliche, jugendfreie Beiträge, nur lesen.</p>
             <ul>
 <?php foreach ($gsOwn as $gid => [$gname, $gicon, $ghint]): $gon = !empty($gsRows[$gid]['enabled']); ?>
-                <li><span aria-hidden="true"><?php echo gn_icon_html($gicon, $gname, 22); ?></span> <strong><?php echo e($gname); ?></strong> · <?php echo $gon ? 'verfügbar' : 'nicht eingerichtet'; ?><br><span class="muted small"><?php echo e($ghint); ?></span></li>
+                <li><span aria-hidden="true"><?php echo gn_img(gn_img_key($gname) ?? 'medien', 22); ?></span> <strong><?php echo e($gname); ?></strong> · <?php echo $gon ? 'verfügbar' : 'nicht eingerichtet'; ?><br><span class="muted small"><?php echo e($ghint); ?></span></li>
 <?php endforeach; ?>
             </ul>
         </section>

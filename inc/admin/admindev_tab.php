@@ -129,7 +129,7 @@ function admin_wa_panic_card(array $me, callable $h, callable $form): string {
             foreach ($cand as $k) $opt .= '<option value="' . (int)$k['id'] . '">#' . (int)$k['id'] . ' ' . $h($k['name']) . ' (@' . $h($k['username']) . ', ' . $h($k['prefix']) . '…)</option>';
             $o .= $form('wa_panic_grant') . '<label>Schlüssel (mit Recht „Admin“)<select name="key" required>' . $opt . '</select></label>'
                 . sv_stepup_fields($me)   /* 🔐 2026-12-19: keine erneute Abfrage – '' bei 2FA-Anmeldung, sonst Hinweis */
-                . '<button class="btn btn-danger">🛑 Not-Aus-Recht vergeben</button></form>';
+                . '<button class="btn btn-danger">' . gn_img('stopp', 20) . ' Not-Aus-Recht vergeben</button></form>';
         }
     }
     return $o . '</div>';

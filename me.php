@@ -204,11 +204,11 @@ body.me{padding:0;display:block}
 code{background:rgba(255,255,255,.06);padding:1px 6px}
 </style></head><body class="me">
 <div class="me-wrap">
-<h1 style="margin:0">👤 Mein Bereich</h1>
+<h1 style="margin:0"><?php echo gn_icon_html($TABS[$tab][0], 'me:' . $tab, 32); ?> Mein Bereich</h1>
 <p class="muted"><b data-no-i18n>GhostID <?php echo $uid; ?></b> <button type="button" class="btn btn-sm" data-copy-ghostid="<?php echo $uid; ?>" aria-label="GhostID kopieren">Kopieren</button></p>
 <p class="muted">Die feste Nummer deines Kontos – sie ändert sich nie und steht nur dir in „Mein Bereich“.</p>
 <p class="muted">Angemeldet als <b><?php echo e(user_label($me)); ?></b> · Passwort, Zwei-Faktor und Geräte findest du unter <a href="admin.php?tab=account">Mein Konto</a>.</p>
-<nav class="me-tabs"><?php foreach ($TABS as $k => [$i, $l]) echo '<a href="me.php?tab=' . $k . '"' . ($k === $tab ? ' class="on"' : '') . '>' . $i . ' ' . e($l) . '</a>'; ?></nav>
+<nav class="me-tabs"><?php foreach ($TABS as $k => [$i, $l]) echo '<a href="me.php?tab=' . $k . '"' . ($k === $tab ? ' class="on"' : '') . '>' . gn_icon_html($i, 'me:' . $k, 20) . ' ' . e($l) . '</a>'; ?></nav>
 <?php if ($msg): ?><div class="me-card ok">✓ <?php echo e($msg); ?></div><?php endif; ?>
 <?php if ($err): ?><div class="me-card bad">⚠ <?php echo e($err); ?></div><?php endif; ?>
 

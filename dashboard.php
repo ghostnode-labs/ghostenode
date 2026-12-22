@@ -388,7 +388,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
         <?php foreach ($groups as $cid => $g): if (!$g['pages'] && !$edit) continue; ?>
             <section class="cat-section" data-cat="<?php echo (int)$cid; ?>">
                 <div class="cat-head">
-                    <h2><span class="cat-icon"><?php echo e($g['cat']['icon'] ?: '📁'); ?></span><?php echo e($g['cat']['name']); ?> <small><?php echo count($g['pages']); ?></small></h2>
+                    <h2><span class="cat-icon" aria-hidden="true"><?php $cn = ['Link-Hubs' => ['🔗', 'linksammlung'], 'Planung' => ['🗓️', 'kalender'], 'Finanzen' => ['💶', 'budget'], 'System' => ['⚙️', 'einstellungen'], 'Eigene Seiten' => ['✨', 'seite'], 'Weitere Seiten' => ['📁', 'g-weitere'], 'Community' => ['🥽', 'g-community'], 'Ohne Kategorie' => ['📁', 'g-weitere']][$g['cat']['name']] ?? null; echo $cn && in_array($g['cat']['icon'], ['', $cn[0]], true) ? gn_img($cn[1], 24) : ($g['cat']['icon'] !== '' ? e($g['cat']['icon']) : gn_img('g-weitere', 24)); ?></span><?php echo e($g['cat']['name']); ?> <small><?php echo count($g['pages']); ?></small></h2>
                     <?php if ($edit && $cid): ?>
                         <span class="cat-tools">
                             <button type="button" class="ic" data-move-cat="up" title="Nach oben">▲</button>
@@ -405,7 +405,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                             <a href="<?php echo e($p['href']); ?>" class="tile search-item node-item <?php echo $p['locked'] ? 'locked' : ''; ?> <?php echo $p['hidden'] ? 'is-hidden' : ''; ?>"
                                <?php echo $external ? 'target="_blank" rel="noopener noreferrer"' : ''; ?>
                                data-search-text="<?php echo e(mb_strtolower($p['title'] . ' ' . $p['description'] . ' ' . $g['cat']['name'] . ' ' . $p['live'], 'UTF-8')); ?>">
-                                <span class="tile-icon"><?php echo gn_icon_html($p['icon'] ?: '📄', (string)$p['href'], 30); ?></span>
+                                <span class="tile-icon"><?php echo gn_page_icon_html($p, 32); ?></span>
                                 <span class="tile-body">
                                     <span class="tile-title"><?php echo e($p['title']); ?>
                                         <?php if ($access_icon[$p['access']]): ?><span class="badge-acc" title="<?php echo e(PAGE_ACCESS[$p['access']]); ?>"><?php echo $access_icon[$p['access']]; ?></span><?php endif; ?>
@@ -433,7 +433,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
 
     <!-- Alle Links aus allen Hubs – nur bei der Suche sichtbar -->
     <section class="cat-section" id="linkResults" hidden>
-        <div class="cat-head"><h2><span class="cat-icon">🔎</span>Links aus den Hubs <small id="linkCount"></small></h2></div>
+        <div class="cat-head"><h2><span class="cat-icon" aria-hidden="true"><?php echo gn_img('suche', 24); ?></span>Links aus den Hubs <small id="linkCount"></small></h2></div>
         <div class="link-list">
             <?php foreach ($global_links as $l): ?>
                 <a href="<?php echo e($l['url']); ?>" target="_blank" rel="noopener noreferrer" class="sub-item search-item" hidden
@@ -525,7 +525,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
 <?php
 // 9.0: Befehlspalette (Strg+K) – Seiten, die die Person öffnen darf, plus Aktionen
 $cmd = [];
-foreach ($groups as $g) foreach ($g['pages'] as $p) if (!$p['locked']) $cmd[] = ['i' => $p['icon'] ?: '📄', 't' => $p['title'], 's' => $g['cat']['name'], 'h' => $p['href']] + (gn_is_wolf((string)$p['href']) ? ['w' => 1] : []);
+foreach ($groups as $g) foreach ($g['pages'] as $p) if (!$p['locked']) $cmd[] = ['i' => $p['icon'] ?: '📄', 't' => $p['title'], 's' => $g['cat']['name'], 'h' => $p['href']] + (gn_is_wolf((string)$p['href']) ? ['w' => 1] : (($n = gn_page_img_name($p)) ? ['m' => gn_img_url($n)] : []));
 foreach ([['🔍', 'Globale Suche', 'search.php', null], ['⬇', 'Downloads', 'downloads.php', null], ['📜', 'Changelog', 'changelog.php', null], ['🩺', 'Status der Dienste', 'status.php', null],
           ['👤', 'Mein Bereich', 'me.php', 'login'], ['🔔', 'Benachrichtigungen', 'me.php?tab=notes', 'login'], ['🔐', 'Mein Konto (Passwort, 2FA, Geräte)', 'admin.php?tab=account', 'login'],
           ['👥', 'Admin: Benutzer', 'admin.php?tab=users', 'users.view'], ['📋', 'Admin: Protokoll', 'admin.php?tab=audit', 'audit.view'], ['🛡', 'Admin: Sicherheit', 'admin.php?tab=security', 'security.manage'],
