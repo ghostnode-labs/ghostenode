@@ -194,6 +194,8 @@ $r = $enf('antrag.php', $NAV, null, ['kat' => 'pp']);
 t(is_array($r) && $r['code'] === 303, 'gesperrt: antrag.php?kat=pp (18++) → Startseite');
 t($enf('antrag.php', $NAV, null, ['kat' => 'allgemein']) === null && $enf('index.php', $NAV) === null && $enf('me.php', $NAV) === null, 'gesperrt: normale Seiten bleiben erreichbar');
 t($enf('daten18.php', $NAV, ['action' => A94_PRIVATE_ON_ACT]) === null, 'gesperrt: Ein-Klick-Privat (schaltet nur ab) geht weiter');
+t($enf('strip.php', $NAV, ['act' => 'strip_optout']) === null && $enf('daten18.php', $NAV, ['action' => 'g18f_revoke']) === null
+    && is_array($enf('strip.php', $NAV, ['act' => 'optin'])) && is_array($enf('g18.php', $NAV, ['act' => 'g18f_revoke'])) && is_array($enf('strip.php', $NAV, null, ['act' => 'strip_optout'])), 'gesperrt: eigene Freigaben zurücknehmen geht weiter, Erteilen nicht');
 t(is_array($enf('daten18.php', $NAV, ['action' => 'export', 'pass' => 'x'])), 'gesperrt: Export auf daten18.php abgelehnt');
 t(is_array($enf('daten18.php', $NAV, ['action' => 'az18_set', 'az18_min' => 'aus', 'az18_ok' => '1'])) && az18_minutes($uW) === 30, 'gesperrt: Auszeit ausschalten geht nicht (erst wieder öffnen)');
 $GLOBALS['__az18_page'] = true;

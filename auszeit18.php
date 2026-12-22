@@ -6,6 +6,7 @@ declare(strict_types=1);
  * zeigt nie 18+-Inhalt, nur ein Passwort-Feld (neutral, auch wenn ein Kind die Seite sieht).
  *   GET                     gesperrt → Formular „Wieder öffnen“; nicht gesperrt → daten18.php#auszeit
  *   POST action=open        Passwort → offen (Bremse: je Sperre + Login-Bremse je IP/Konto), danach zur 18+-Seite aus ?next (nur bekannte Seiten)
+ *   POST action=g18f_revoke  eigene Freigaben zurücknehmen (geht auch gesperrt; Knopf nur für Personen mit einer Freigabe)
  *   POST ?a=ping            „Ich bin aktiv“ (nur bei echter Interaktion, höchstens 1/min, sonst 429) → {ok, locked, left, min}
  *   POST ?a=lock            Browser-Timer abgelaufen → sofort sperren
  * Jede POST-Anfrage: angemeldet, gleiche Herkunft + CSRF-Token.
@@ -37,13 +38,20 @@ guard_post();
 $next = (string)($_POST['next'] ?? $_GET['next'] ?? '');
 if (!in_array($next, AZ18_SCRIPTS, true) || $next === 'darkroom-gate.php') $next = '';
 $msg = '';
+require_once __DIR__ . '/inc/modules/ghost18.php';
 if ($post) {
     try {
+        if (($_POST['action'] ?? '') === 'g18f_revoke' && g18f_any_row((int)$me['id'])) {
+            gwf_share_revoke_all($me);
+            header('Location: auszeit18.php' . ($next !== '' ? '?next=' . rawurlencode($next) : ''), true, 303);
+            exit;
+        }
         if ((string)($_POST['action'] ?? '') !== 'open') throw new InvalidArgumentException('Unbekannte Aktion.');
         az18_reopen($me, (string)($_POST['pass'] ?? ''));
         header('Location: ' . ($next !== '' ? $next : 'daten18.php#auszeit'), true, 303);
         exit;
     } catch (InvalidArgumentException $e) { $msg = $e->getMessage(); }
+    catch (Throwable $e) { error_log('auszeit18: ' . get_class($e)); $msg = 'Gerade nicht möglich – bitte später erneut versuchen.'; }
 }
 if (!az18_blocked((int)$me['id'])) { header('Location: ' . ($next !== '' ? $next : 'daten18.php#auszeit'), true, 303); exit; }
 $full = user_load((int)$me['id']) ?: $me;
@@ -83,6 +91,10 @@ body.az18{padding:0;display:block}
         <button class="btn btn-gold">Wieder öffnen</button></form>
     <?php else: ?>
     <p class="az18-muted">Dein Konto hat kein eigenes Passwort – bitte abmelden und neu anmelden.</p>
+    <?php endif; ?>
+    <?php if (g18f_has_share($me)): ?>
+    <form method="post" action="auszeit18.php" class="az18-row"><input type="hidden" name="action" value="g18f_revoke"><input type="hidden" name="next" value="<?php echo e($next); ?>">
+        <button class="btn">Meine Freigaben zurücknehmen</button></form>
     <?php endif; ?>
     <p class="az18-muted"><a href="index.php">Zur Startseite</a></p>
 </section>

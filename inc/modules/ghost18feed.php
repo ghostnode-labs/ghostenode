@@ -11,6 +11,9 @@ const G18F_URL = 'g18.php?s=beitraege';
 const G18F_SRC_LABEL = ['strip' => 'GhostStrip', 'comm' => 'Community'];
 /** Formular-Aktion „Freigaben zurücknehmen“ – steht in TWOFA_NO2FA_FREE (Schutz steigt: geht auch aus einer Anmeldung ohne 2FA) */
 const G18F_REVOKE_ACT = 'g18f_revoke';
+const G18F_ACTS = ['g18f_filter', 'g18f_images', 'g18f_share', G18F_REVOKE_ACT, 'g18f_hint', 'g18f_hide', 'g18f_report', 'g18f_switch'];
+const G18F_REVOKED = 'Freigabe zurückgenommen – wirkt ab dem nächsten Abruf.';
+const G18F_ERROR = 'Die Prüfung ist gerade nicht möglich – bitte später erneut versuchen.';
 
 function g18f_on(): bool {
     try { return setting(GWF_ON_SETTING, '0') === '1'; } catch (Throwable $e) { return false; }
@@ -48,6 +51,30 @@ function g18f_has_share(?array $me): bool {
     } catch (Throwable $e) { return false; }
 }
 
+/** gibt es irgendeine Freigabe-Zeile dieses Kontos – auch eine gerade nicht gültige (umbenannt, älterer Text)? Nicht lesbar → ja */
+function g18f_any_row(int $uid): bool {
+    try {
+        gwf_deps(); gwf_schema(); strip_schema();
+        foreach (['gwf_share', 'strip_optin'] as $t) {
+            $st = site_db()->prepare('SELECT COUNT(*) FROM ' . $t . ' WHERE user_id = ?'); $st->execute([$uid]);
+            $n = (int)$st->fetchColumn(); $st->closeCursor();
+            if ($n > 0) return true;
+        }
+        return false;
+    } catch (Throwable $e) { error_log('gwfeed: Freigaben – ' . get_class($e)); return true; }
+}
+
+/**
+ * Gibt es diese Formular-Aktion für diese Person? Nein → g18.php antwortet wie auf jede unbekannte Aktion (kein Hinweis auf die Ansicht).
+ * Mit offenem Tor und eingeschalteter Ansicht: alles Bekannte. Sonst nur, was den Schutz erhöht, und nur für Personen, die etwas freigegeben haben.
+ */
+function g18f_accepts(?array $me, string $act): bool {
+    if (!in_array($act, G18F_ACTS, true) || empty($me['id']) || !empty($me['preview'])) return false;
+    if ($act === 'g18f_switch') return g18f_can_switch($me);
+    if (g18f_on() && g18_gate($me) === '') return true;
+    return in_array($act, [G18F_REVOKE_ACT, 'g18f_hide', 'g18f_hint'], true) && g18f_any_row((int)$me['id']);
+}
+
 // ---------------------------------------------------------------- kleine Bausteine
 
 /** Formular auf g18.php (CSRF + versteckte Felder) */
@@ -65,8 +92,9 @@ function g18f_images_on(int $uid): bool { return (int)($_SESSION['g18f_show'] ??
 
 // ---------------------------------------------------------------- Formulare
 
-/** eine Formular-Aktion „g18f_…“ (CSRF prüft g18.php) → Ziel der Weiterleitung. Meldungen landen in der Sitzung. */
+/** eine Formular-Aktion „g18f_…“ (CSRF und g18f_accepts prüft g18.php) → Ziel der Weiterleitung. Meldungen landen in der Sitzung. */
 function g18f_post(?array $me, string $act, array $in): string {
+    $in = array_filter($in, 'is_string');
     $c = gwf_cursor_make(gwf_cursor_parse((string)($in['c'] ?? '')));   // nur eine gültige Blättermarke kommt zurück in die Adresse
     $back = G18F_URL . ($c !== '' ? '&c=' . rawurlencode($c) : '');
     $src = (string)($in['src'] ?? ''); $ref = (string)($in['ref'] ?? '');
@@ -87,7 +115,7 @@ function g18f_post(?array $me, string $act, array $in): string {
                 break;
             case G18F_REVOKE_ACT:
                 if ($src === '') gwf_share_revoke_all($me); else gwf_share_set($me, $src, false);
-                $msg = 'Freigabe zurückgenommen – wirkt ab dem nächsten Abruf.';
+                $msg = G18F_REVOKED;
                 break;
             case 'g18f_hint':
                 gwf_strip_hint_seen($me);
@@ -97,7 +125,7 @@ function g18f_post(?array $me, string $act, array $in): string {
                 $msg = ($in['on'] ?? '') === '1' ? 'Dieser Beitrag wird hier nicht mehr gezeigt.' : 'Dieser Beitrag wird wieder gezeigt.';
                 break;
             case 'g18f_report':
-                $msg = gwf_report($me, $src, $ref, (string)($in['reason'] ?? ''), is_string($in['note'] ?? null) ? $in['note'] : '');
+                $msg = gwf_report($me, $src, $ref, (string)($in['reason'] ?? ''), (string)($in['note'] ?? ''));
                 break;
             case 'g18f_switch':
                 g18f_switch($me, ($in['on'] ?? '') === '1');
@@ -108,7 +136,12 @@ function g18f_post(?array $me, string $act, array $in): string {
         }
     } catch (GwfError $e) { $msg = $e->getMessage(); }
     catch (StripError $e) { $msg = $e->getMessage(); }
-    catch (Throwable $e) { error_log('gwfeed: Formular – ' . get_class($e)); $msg = 'Die Prüfung ist gerade nicht möglich – bitte später erneut versuchen.'; }
+    catch (Throwable $e) { error_log('gwfeed: Formular – ' . get_class($e)); $msg = G18F_ERROR; }
+    if ($act !== 'g18f_switch') {   // Ansicht für diese Person nicht (mehr) da: nie auf sie weiterleiten; ihre Meldung zeigt dann die Übersicht bzw. Einwilligungs-Seite
+        $open = !empty($me['id']) && g18_gate($me) === ''; $there = $open && g18f_visible($me);
+        if (!$there) $back = 'g18.php';
+        if ($open && $msg !== '' && (!$there || (g18f_on() && !g18_consent_has((int)$me['id'], GWF_SECTION)))) { $_SESSION['g18_msg'] = $msg; $msg = ''; }
+    }
     if ($msg !== '') $_SESSION['g18f_msg'] = $msg;
     return $back;
 }
@@ -160,7 +193,7 @@ function g18f_shares_html(array $me, array $st, array $open, string $cursor = ''
         if ($on) $h .= '<p><span class="g18-chip ok">✔ <span>Freigabe an</span></span></p><p class="g18-small">' . e(gwf_share_text($s)) . '</p>'
             . g18f_form(G18F_REVOKE_ACT, ['src' => $s, 'c' => $cursor], g18f_button('Freigabe zurücknehmen'), 'g18-inline', 'g18fs');
         else $h .= '<p><span class="g18-chip">○ <span>Freigabe aus</span></span></p>' . g18f_form('g18f_share', ['src' => $s, 'c' => $cursor],
-            '<label class="g18-check"><input type="checkbox" name="ok" value="1" required> <span>' . e(gwf_share_text($s)) . '</span></label><p class="g18-row">' . g18f_button('Freigeben') . '</p>', 'g18-form', 'g18fs');
+            '<label class="g18-check"><input type="checkbox" name="ok" value="1" required> <span>' . e(gwf_share_text($s)) . '</span></label><p class="g18-row">' . g18f_button('Beiträge freigeben') . '</p>', 'g18-form', 'g18fs');
         $h .= '</div>';
     }
     if (!$rows && !$locked) $h .= '<p class="g18-small">Du hast nichts freigegeben.</p>';
@@ -203,6 +236,7 @@ function g18f_card_html(array $i, string $size, bool $show, string $cursor): str
     $src = $i['src']; $ref = $i['ref'];
     $who = $i['name'] !== '' ? $i['name'] : $i['user'];
     $id = 'g18f-' . $src . '-' . $ref;
+    $by = ' aria-describedby="' . e($id) . '-h"';   // gleichnamige Knöpfe je Karte: Vorleser nennen dazu, zu wem sie gehören
     $h = '<article class="panel ' . $size . ' g18f-post" id="' . e($id) . '" aria-labelledby="' . e($id) . '-h">'
         . '<h3 id="' . e($id) . '-h" data-no-i18n>' . e($who !== '' ? $who : G18F_SRC_LABEL[$src]) . '</h3>'
         . '<p class="g18-small g18f-meta" data-no-i18n>' . ($i['user'] !== '' ? e('@' . $i['user']) . ' · ' : '') . e(date('d.m.Y H:i', $i['at'])) . ' · ' . e(G18F_SRC_LABEL[$src]) . '</p>';
@@ -214,21 +248,21 @@ function g18f_card_html(array $i, string $size, bool $show, string $cursor): str
                 $h .= '<img class="g18f-img" src="' . e($url) . '" alt="' . e($alt) . '"' . ($m['w'] && $m['h'] ? ' width="' . (int)$m['w'] . '" height="' . (int)$m['h'] . '"' : '')
                     . ' loading="lazy" decoding="async" referrerpolicy="no-referrer" data-no-i18n>';
             }
-        } else $h .= '<div class="g18f-ph">' . g18f_form('g18f_images', ['on' => '1', 'c' => $cursor], g18f_button('Bilder zeigen'), 'g18-inline', $id) . '</div>';
+        } else $h .= '<div class="g18f-ph">' . g18f_form('g18f_images', ['on' => '1', 'c' => $cursor], g18f_button('Bilder zeigen', '', $by), 'g18-inline', $id) . '</div>';
     }
     if ($i['text'] !== '') $h .= '<p class="g18f-text" data-no-i18n>' . e($i['text']) . '</p>';
     $h .= '<div class="g18-row g18f-actions">';
     // „Öffnen“ führt zur Quelle, die selbst wieder prüft (die Community hat keine Adresse je Beitrag)
-    $h .= '<a class="btn btn-sm" rel="noreferrer" href="' . e($src === 'strip' ? 'strip.php?p=' . rawurlencode($ref) : 'nexus.php#t=community:feed') . '">Öffnen</a>';
-    if ($i['own']) $h .= g18f_form('g18f_hide', ['src' => $src, 'ref' => $ref, 'on' => '1', 'c' => $cursor], g18f_button('Hier nicht zeigen'));
+    $h .= '<a class="btn btn-sm" rel="noreferrer"' . $by . ' href="' . e($src === 'strip' ? 'strip.php?p=' . rawurlencode($ref) : 'nexus.php#t=community:feed') . '">Öffnen</a>';
+    if ($i['own']) $h .= g18f_form('g18f_hide', ['src' => $src, 'ref' => $ref, 'on' => '1', 'c' => $cursor], g18f_button('Hier nicht zeigen', '', $by));
     $h .= '</div>';
     if (!$i['own']) {
         $opts = '<option value="">Bitte wählen</option>';
         foreach (GWF_REPORT_REASONS as $k => $l) $opts .= '<option value="' . e($k) . '">' . e($l) . '</option>';
-        $h .= '<details class="g18-details"><summary>Melden</summary>' . g18f_form('g18f_report', ['src' => $src, 'ref' => $ref, 'c' => $cursor],
+        $h .= '<details class="g18-details"><summary' . $by . '>Melden</summary>' . g18f_form('g18f_report', ['src' => $src, 'ref' => $ref, 'c' => $cursor],
             '<label>Grund <select name="reason" required>' . $opts . '</select></label>'
             . '<label>Notiz (freiwillig) <textarea name="note" rows="2" maxlength="' . GWF_REPORT_NOTE_MAX . '"></textarea></label>'
-            . '<p class="g18-row">' . g18f_button('Meldung senden') . '</p>', 'g18-form') . '</details>';
+            . '<p class="g18-row">' . g18f_button('Meldung senden', '', $by) . '</p>', 'g18-form') . '</details>';
     }
     return $h . '</article>';
 }
@@ -297,7 +331,9 @@ function g18f_switch_card(array $me): string {
 
 /** neutrale Stellen ohne 18+-Tor (Opt-in-Seite, Sperrseite): Freigaben zurücknehmen – '' für alle ohne eigene Freigabe */
 function g18f_exit_box(?array $me): string {
+    unset($_SESSION['g18f_show'], $_SESSION['g18f_filter']);   // Tor zu: nach dem Wiederöffnen sind Bilder wieder verborgen
     $msg = g18f_msg_take();
+    if (!in_array($msg, [G18F_REVOKED, G18F_ERROR], true)) $msg = '';   // andere Meldungen gehören hinter das Tor
     $h = $msg !== '' ? '<p class="g18-msg" role="status">' . e($msg) . '</p>' : '';
     if (!g18f_has_share($me)) return $h;
     return $h . '<p class="g18-small">Deine Freigaben zum Zeigen deiner Beiträge bleiben bestehen, bis du sie zurücknimmst.</p>'

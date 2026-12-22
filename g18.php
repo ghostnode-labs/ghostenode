@@ -38,7 +38,7 @@ if ($method === 'POST') {
     $s = (string)($_POST['s'] ?? '');
     $back = 'g18.php' . (isset(G18_SECTIONS[$s]) ? '?s=' . rawurlencode($s) : '');
     $tg = (string)($_POST['g'] ?? ''); $texte = 'g18.php?s=texte' . (isset(G18_TEXT_GROUPS[$tg]) ? '&g=' . rawurlencode($tg) : '');
-    if (str_starts_with($act, 'g18f_')) { header('Location: ' . g18f_post($me, $act, $_POST), true, 303); exit; }
+    if (g18f_accepts($me, $act)) { header('Location: ' . g18f_post($me, $act, $_POST), true, 303); exit; }
     try {
         switch ($act) {
             case 'g18_optin':   g18_optin_set($me, true, ($_POST['adult_ok'] ?? '') === '1'); $back = 'g18.php?s=' . G18_CONSENT_PAGE; break;
