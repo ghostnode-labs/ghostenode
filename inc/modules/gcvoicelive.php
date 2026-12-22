@@ -23,7 +23,7 @@ function gv_live(array $in): array {
     $ts = $in['ts'] ?? 0;
     if (!is_int($ts) || $ts <= 0) return ['ok' => false, 'cmds' => []];
     $db = gv_db();
-    $db->prepare("INSERT OR IGNORE INTO voice_settings (k, v) VALUES ('live_ts', '')")->execute();
+    $db->prepare("INSERT OR IGNORE INTO voice_settings (k, v) VALUES ('live_ts', ''), ('live_at', '')")->execute();
     $now = time();
     $db->beginTransaction();
     try {
@@ -33,6 +33,8 @@ function gv_live(array $in): array {
         $new = sprintf('%012d', $ts);
         $st->execute([$new, $new, sprintf('%012d', $now + VO_SYNC_WINDOW)]);
         if ($st->rowCount() !== 1) { $db->rollBack(); return ['ok' => false, 'cmds' => []]; }
+        // Eigene Uhr, nur für „kommt der Dienst noch durch?“ (gv_live_fresh): die Reihenfolge der Meldungen entscheidet allein die signierte Zeit oben
+        $db->prepare("UPDATE voice_settings SET v = ? WHERE k = 'live_at'")->execute([sprintf('%012d', $now)]);
         if (is_array($in['users'] ?? null)) gv_live_presence($db, $in['users'], $now);
         if (is_array($in['done'] ?? null)) gv_live_done($db, $in['done'], $now);
         gv_commands_expire($now);

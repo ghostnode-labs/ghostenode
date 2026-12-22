@@ -78,7 +78,7 @@ $event = $chan('Abendrunde', ['kind' => 'event', 'ref' => '3', 'see' => ['gn_rol
 $adult = $chan('Geheim18', ['kind' => 'adult', 'adult' => 1]); $adultSub = $chan('Geheim18Unter', ['parent' => $adult]);
 
 // ---------- Anwesenheit ----------
-$live = fn(int $ts) => $db->prepare("INSERT INTO voice_settings (k, v) VALUES ('live_ts', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")->execute([sprintf('%012d', $ts)]);
+$live = fn(int $ts) => $db->prepare("INSERT INTO voice_settings (k, v) VALUES ('live_at', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")->execute([sprintf('%012d', $ts)]);
 $put = function (array $p, int $ch, ?int $seen = null) use ($db) {
     $db->prepare('DELETE FROM voice_presence WHERE user_id = ?')->execute([$p['uid']]);
     $db->prepare("INSERT INTO voice_presence (user_id, session, channel_id, client, muted, deaf, since, seen) VALUES (?, ?, ?, 'app', 0, 0, ?, ?)")->execute([$p['uid'], $p['uid'], $ch, time(), $seen ?? time()]);
@@ -99,6 +99,7 @@ $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$P['aus']['ui
 gp_db()->prepare("UPDATE gc_privacy SET ver = 'alt' WHERE vrc_id = ? AND k = 'voice_show'")->execute([$P['alt']['id']]);
 
 $who = function (array $p, array $extra = []) use ($act): array { $r = $act($p, 'voice_who', [], $extra); $r['by'] = array_column($r['channels'], null, 'id'); return $r; };
+$line = fn(array $p, string $k, string $r) => $act($p, 'voice_line', ['kind' => $k, 'ref' => $r])['line'];
 $d = $who($me);
 $o = $d['by'][$open];
 $COUNT = 1 + count($P);
@@ -143,8 +144,20 @@ t($who($me)['by'][$lobby]['n'] === 0, 'Zeile älter als 90 s zählt nicht');
 $live(time() - GV_STALE - 5);
 $s = $who($me);
 t($s['state'] === 'stale' && !array_filter($s['channels'], fn($c) => $c['n'] || $c['names'] || $c['me']) && count($s['channels']) > 3, 'Meldung älter als 90 s: leer, „keine Angabe“, Kanäle bleiben');
-$db->exec("DELETE FROM voice_settings WHERE k = 'live_ts'");
+$db->exec("DELETE FROM voice_settings WHERE k = 'live_at'");
 t($who($me)['state'] === 'stale', 'noch nie eine Meldung → keine Angabe');
+$live(time() + 4000); t($who($me)['state'] === 'stale', 'Empfangszeit weit in der Zukunft (Uhr zurückgestellt) → keine Angabe');
+// Uhr des Dienstes geht 200 s nach: seine Meldungen gelten trotzdem; verspätete ändern weder Stand noch Frische
+require_once $root . '/inc/modules/gcvoicelive.php';
+$rows = $db->query('SELECT * FROM voice_presence')->fetchAll(PDO::FETCH_ASSOC);
+$db->exec("DELETE FROM voice_settings WHERE k IN ('live_ts', 'live_at')");
+$msg = fn(int $ts, int $ch) => gv_live(['ts' => $ts, 'users' => [['session' => 1, 'uid' => $me['uid'], 'ch' => $ch, 'client' => 'app', 'mute' => false, 'deaf' => false]]])['ok'];
+$openMid = (int)$db->query('SELECT mumble_id FROM voice_channels WHERE id = ' . $open)->fetchColumn();
+t($msg(time() - 200, $openMid) && ($s = $who($me))['state'] === 'ok' && $s['by'][$open]['me'], 'Uhr des Sprachdienstes geht nach: Stand gilt ab Empfang');
+$live(time() - GV_STALE - 5);
+t(!$msg(time() - 201, 42) && !$msg(time() - 230, 42) && ($s = $who($me))['state'] === 'stale' && (int)$db->query('SELECT channel_id FROM voice_presence')->fetchColumn() === $open, 'verspätete Meldung: Anwesenheit bleibt, gilt nicht als frisch');
+$db->exec('DELETE FROM voice_presence');
+foreach ($rows as $w) $db->prepare('INSERT INTO voice_presence (' . implode(', ', array_keys($w)) . ') VALUES (' . implode(', ', array_fill(0, count($w), '?')) . ')')->execute(array_values($w));
 $live(time());
 vo_set(['enabled' => '0']); $s = $who($me);
 t($s['state'] === 'off' && $s['channels'] === [], 'Sprachräume aus: keine Kanäle'); vo_set(['enabled' => '1']);
@@ -158,6 +171,42 @@ $browser = array_column(vw_channels($user($me))['channels'], 'id');
 t(!array_diff(array_column(array_filter($d['channels'], fn($c) => $c['join']), 'id'), $browser), 'jeder „beitreten“-Kanal steht auch in der Kanalwahl des Sprachraums');
 set_setting('voiceweb_enabled', '0'); t(!array_filter($who($me)['channels'], fn($c) => $c['join']), 'Sprachraum im Browser aus: kein „beitreten“'); set_setting('voiceweb_enabled', '1');
 
+// ---------- Sammelkanal „Events“ mit nur einem geschützten Raum ----------
+$rootEv = $chan('Events', ['kind' => 'event', 'ref' => 'root']);
+$evAdult = $chan('Geheimtreff', ['kind' => 'event', 'ref' => '8', 'adult' => 1, 'parent' => $rootEv]);
+$d = $who($me);
+t(!isset($d['by'][$rootEv]) && !str_contains(json_encode($d), 'Geheimtreff') && $line($me, 'event', '8') === null, 'Sammelkanal ohne jugendfreien Raum darunter erscheint nicht (kein Hinweis auf 18+)');
+$evOk = $chan('Spieleabend', ['kind' => 'event', 'ref' => '9', 'parent' => $rootEv]);
+t(isset($who($me)['by'][$rootEv], $who($me)['by'][$evOk]), '… mit sichtbarem Raum schon');
+$db->exec('DELETE FROM voice_channels WHERE id IN (' . "$rootEv, $evAdult, $evOk)");
+
+// ---------- Sperren über alle Kennungen, gebündelt ----------
+$pub = nx_cid_out($P['kanal']['id']);
+$gone = 'gn_' . (900000 + random_int(1, 9999)); $goneV = 'usr_dddddddd-1111-2222-3333-' . substr(md5('weg' . $tag), 0, 12); $reuse = 'usr_eeeeeeee-1111-2222-3333-' . substr(md5('neu' . $tag), 0, 12);
+nc_gid_merges_schema();
+foreach ([[0, $gone, $goneV], [0, $P['still']['id'], $reuse], [$P['fremd']['uid'], $P['fremd']['id'], 'USR_FFFFFFFF-1111-2222-3333-' . substr(md5('alt' . $tag), 0, 12)]] as [$u, $g, $v])
+    nc_db()->prepare("INSERT INTO gid_merges (user_id, gn_id, vrc_id, snapshot, at) VALUES (?, ?, ?, '', 1)")->execute([$u, $g, $v]);
+set_setting('vrc_last_' . $P['still']['uid'], 'usr_abababab-1111-2222-3333-' . substr(md5('zuletzt' . $tag), 0, 12));
+$ids = array_merge([$me['id'], 'gn_' . $me['uid'], $pub, strtoupper($P['vrckanal']['id']), 'gn_' . $P['vrckanal']['uid'], $P['freund']['vid'], $gone, $goneV, $reuse, strtolower('usr_ffffffff-1111-2222-3333-' . substr(md5('alt' . $tag), 0, 12)),
+    (string)setting('vrc_last_' . $P['still']['uid']), 'gn_999999999', 'usr_00000000-0000-0000-0000-000000000000', 'quatsch', ''], array_column($P, 'id'), array_column($P, 'vid'));
+$many = nc_person_ids_many($ids); $diff = [];
+foreach ($ids as $id) { $a = nc_person_ids($id); $b = $many[strtolower($id)] ?? null; sort($a); if ($b !== null) sort($b); if ($a !== $b) $diff[] = $id; }
+t(!$diff, 'nc_person_ids_many = nc_person_ids für jede Kennung (' . count($ids) . ')' . ($diff ? ': ' . implode(', ', $diff) : ''));
+$names = fn(array $p) => $who($p)['by'][$open]['names'];
+$vk = $P['vrckanal'];
+t(in_array($vk['name'], $names($P['still']), true), 'Vorbedingung: Name sichtbar');
+$bl = fn(string $a, string $b, bool $on) => $on ? nx_db()->prepare('INSERT INTO chat_blocks (owner, blocked, created) VALUES (?, ?, ?)')->execute([$a, $b, time()]) : nx_db()->prepare('DELETE FROM chat_blocks WHERE owner = ? AND blocked = ?')->execute([$a, $b]);
+$bl($P['still']['id'], 'gn_' . $vk['uid'], true);
+t(!in_array($vk['name'], $names($P['still']), true) && $who($P['still'])['by'][$open]['n'] === $who($me)['by'][$open]['n'], 'unter früherer Kennung blockiert → kein Name, Zahl gleich'); $bl($P['still']['id'], 'gn_' . $vk['uid'], false);
+$bl($vk['id'], (string)setting('vrc_last_' . $P['still']['uid']), true);
+t(!in_array($vk['name'], $names($P['still']), true), 'hat eine frühere Kennung von mir blockiert → kein Name'); $bl($vk['id'], (string)setting('vrc_last_' . $P['still']['uid']), false);
+$db->prepare("INSERT INTO bans (user_id, label, kind, state, created) VALUES (0, 'Test', 'perm', 'active', ?)")->execute([time()]); $ban = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'vrc', ?, ?)")->execute([$ban, $vk['id'], time()]);
+t(!in_array($vk['name'], $names($P['still']), true), 'GhostNode-Bann über die VRChat-ID → kein Name'); $db->exec("UPDATE bans SET state = 'lifted' WHERE id = $ban");
+$db->prepare('UPDATE users SET expires_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 86400), $vk['uid']]);
+t(!in_array($vk['name'], $names($P['still']), true), 'abgelaufenes Konto → kein Name'); $db->prepare('UPDATE users SET expires_at = NULL WHERE id = ?')->execute([$vk['uid']]);
+t(in_array($vk['name'], $names($P['still']), true), 'danach wieder sichtbar');
+
 // ---------- „Ansicht als Rolle“ ----------
 $prev = ['preview' => ['role' => 'x', 'real_role' => 'y'], 'role_id' => $rOther, 'permissions' => ['community.use']];
 $d = $who($me, $prev);
@@ -167,7 +216,6 @@ t(err(fn() => $act($me, 'priv_set', ['k' => 'voice_show', 'v' => 'channel'], $pr
 
 // ---------- Zeile für Clubs und Events ----------
 $put($P['kanal'], $club); $put($P['fremd'], $sub); $put($P['alt'], $other70);
-$line = fn(array $p, string $k, string $r) => $act($p, 'voice_line', ['kind' => $k, 'ref' => $r])['line'];
 $l = $line($me, 'club', '7');
 t($l !== null && $l['n'] === 2 && $l['ch'] === $club && $l['join'] === true && $l['url'] === 'community.php?v=voice&join=' . $club . '#voiceweb', 'Club-Zeile: Unterräume zählen mit, Club 70 nicht, Link wählt den Hauptkanal vor');
 $put($P['still'], $event); $l = $line($me, 'event', '3');
@@ -199,6 +247,8 @@ $http = function (string $path, ?array $post = null, array $head = []) use ($por
 [, $csrf] = $http('/__login?uid=' . $me['uid']);
 $head = ['X-CSRF-Token: ' . trim($csrf), 'Origin: http://127.0.0.1:' . $port, 'Accept: application/json'];
 [$c, $b] = $http('/community.php?v=voice');
+$js = (string)file_get_contents($root . '/assets/js/gc-voice.js');
+t(!preg_match('/vwConnect|vwPtt|getUserMedia|\.click\(|innerHTML/', $js), 'Skript berührt weder „Verbinden“ noch Mikrofon');
 t($c === 200 && str_contains($b, 'id="a-voice"') && str_contains($b, 'id="gvShow"') && str_contains($b, 'assets/css/gc-voice.css') && str_contains($b, 'assets/js/gc-voice.js') && str_contains($b, 'id="voiceweb"')
     && strpos($b, 'gc-voice.js') < strpos($b, 'assets/js/voiceweb.js') && str_contains($b, 'das ist in Mumble so eingebaut') && !str_contains($b, $P['vrckanal']['name']), 'Seite: Ansicht + Sprachraum, Hinweis neben dem Schalter, keine Namen im HTML');
 [$c] = $http('/community.php', ['act' => 'voice_who']);
