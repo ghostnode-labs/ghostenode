@@ -23,7 +23,7 @@
         if (!it) return;
         const m = $('#detailModal');
         $('#dType').textContent = (typeLabel[it.type] || '') + (it.category && it.type === 'event' ? ' · ' + it.category : '') + (it.private ? ' · privat' : '') + (it.cancelled ? ' · ABGESAGT' : '');
-        $('#dTitle').textContent = (it.icon ? it.icon + ' ' : '') + it.title;
+        $('#dTitle').textContent = (window.gnKlar(it.icon) ? window.gnKlar(it.icon) + ' ' : '') + it.title;
         $('#dTitle').classList.toggle('cancelled', !!it.cancelled);
         $('#dTitle').style.setProperty('--dc', it.color);
         $('#dWhen').textContent = it.when;
@@ -83,7 +83,7 @@
         $('#dayTitle').textContent = '// ' + fmtDay(day);
         $('#dayList').innerHTML = keys.length ? keys.map(k => {
             const it = C.items[k];
-            return '<button type="button" class="side-item" style="--c:' + esc(it.color) + '" data-key="' + esc(k) + '"><span>' + esc(it.when) + '</span><b>' + esc((it.icon ? it.icon + ' ' : '') + it.title) + '</b></button>';
+            return '<button type="button" class="side-item" style="--c:' + esc(it.color) + '" data-key="' + esc(k) + '"><span>' + esc(it.when) + '</span><b>' + esc((window.gnKlar(it.icon) ? it.icon + ' ' : '') + it.title) + '</b></button>';
         }).join('') : '<div class="side-empty">Keine Einträge.</div>';
         const nb = $('#dayNew');
         if (nb) nb.onclick = () => openForm({ start_date: day, end_date: day }, true);

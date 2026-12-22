@@ -30,7 +30,7 @@
         if (d < 86400 * 7) return 'vor ' + Math.round(d / 86400) + ' T.';
         return new Date(ts * 1000).toLocaleDateString('de-DE');
     };
-    const favicon = s => s.icon ? '<span class="fd-fav e">' + esc(s.icon) + '</span>' : (s.host ? '<img class="fd-fav" src="https://icons.duckduckgo.com/ip3/' + esc(s.host) + '.ico" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'fd-fav e\',textContent:\'\'}))">' : '<span class="fd-fav e">' + gnUi('datei') + '</span>');
+    const favicon = s => s.icon ? '<span class="fd-fav e">' + gnSym(s.icon) + '</span>' : (s.host ? '<img class="fd-fav" src="https://icons.duckduckgo.com/ip3/' + esc(s.host) + '.ico" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'fd-fav e\',textContent:\'\'}))">' : '<span class="fd-fav e">' + gnUi('datei') + '</span>');
 
     // ---------- Zustand ----------
     const st = Object.assign({ view: 'all', source: 0, category: '', q: '', sort: 'new', unreadOnly: false, mode: 'list', font: 1 }, store.get('state', {}), { q: '', source: 0, category: '' });
@@ -96,7 +96,7 @@
             lastDay = day;
             const img = it.image && st.mode !== 'compact' ? '<img class="fd-thumb" src="' + esc(it.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '';
             return sep + '<div class="fd-item' + (it.read ? ' read' : '') + (it.starred ? ' starred' : '') + (i === cur ? ' cur' : '') + '" data-i="' + i + '" tabindex="0">'
-                + (st.mode === 'cards' ? img : '') + '<div class="fd-ibody"><div class="fd-imeta"><span class="fd-isrc">' + (it.icon ? esc(it.icon) + ' ' : '') + esc(it.source) + '</span><span>' + esc(ago(it.ts)) + '</span>' + (it.author ? '<span>' + esc(it.author) + '</span>' : '') + '</div>'
+                + (st.mode === 'cards' ? img : '') + '<div class="fd-ibody"><div class="fd-imeta"><span class="fd-isrc">' + (it.icon ? gnSym(it.icon) + ' ' : '') + esc(it.source) + '</span><span>' + esc(ago(it.ts)) + '</span>' + (it.author ? '<span>' + esc(it.author) + '</span>' : '') + '</div>'
                 + '<b class="fd-ititle">' + esc(it.title) + '</b>' + (st.mode !== 'compact' && it.summary ? '<p>' + esc(it.summary) + '</p>' : '') + '</div>'
                 + (st.mode === 'list' ? img : '') + '<span class="fd-iacts">' + (F.user ? '<button type="button" data-star="' + i + '" title="Merken">' + (it.starred ? '★' : '☆') + '</button><button type="button" data-read="' + i + '" title="' + (it.read ? 'Als ungelesen' : 'Als gelesen') + '">' + (it.read ? '○' : '●') + '</button>' : '')
                 + '<a href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer" title="Original" data-ext="' + i + '">↗</a></span></div>';
@@ -149,7 +149,7 @@
             const a = r.item;
             if (!it.read && F.user) { it.read = true; const s = sources.find(x => x.id === it.sid); if (s) s.unread--; renderSources(); if (row) row.classList.add('read'); }
             const hasImg = a.image && !a.content.includes(a.image);
-            $('#rbody').innerHTML = '<div class="fd-rmeta">' + (a.icon ? esc(a.icon) + ' ' : '') + '<b>' + esc(a.source) + '</b> · ' + esc(new Date(a.ts * 1000).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })) + (a.author ? ' · ' + esc(a.author) : '') + ' · ' + a.minutes + ' Min. Lesezeit</div>'
+            $('#rbody').innerHTML = '<div class="fd-rmeta">' + (a.icon ? gnSym(a.icon) + ' ' : '') + '<b>' + esc(a.source) + '</b> · ' + esc(new Date(a.ts * 1000).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })) + (a.author ? ' · ' + esc(a.author) : '') + ' · ' + a.minutes + ' Min. Lesezeit</div>'
                 + '<h2><a href="' + esc(a.link) + '" target="_blank" rel="noopener noreferrer">' + esc(a.title) + '</a></h2>'
                 + (hasImg ? '<img class="fd-hero" src="' + esc(a.image) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()">' : '')
                 + '<div class="fd-content">' + a.content + '</div>'

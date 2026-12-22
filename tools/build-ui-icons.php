@@ -1,13 +1,14 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Erzeugt die kleinen Bedien-Zeichen: assets/img/ui.svg (Sprite mit <symbol>) und assets/css/ui.css.
+ * Erzeugt die kleinen Bedien-Zeichen: assets/img/ui.svg (Sprite mit <symbol>), assets/css/ui.css und assets/js/ui-icons.js.
  * Eigene Zeichnungen (keine fremden Sets oder Marken), 24×24, einfarbig in Textfarbe, kantig wie die Seitenbilder, ohne Kachel.
  *   php tools/build-ui-icons.php            schreibt beide Dateien
  *   php tools/build-ui-icons.php --blatt F  zusätzlich Kontaktbogen (HTML) nach F
  * Schreibweise: Flächen durch „;“ getrennt (Überlappungen in EINER Fläche werden ausgespart), Kürzel @c @r @o wie bei den Seitenbildern.
  */
 require_once __DIR__ . '/build-page-icons.php';   // nur pi_path(); der Lauf dort startet nur bei direktem Aufruf
+require_once __DIR__ . '/../inc/core/uiicons.php';
 
 const UI_MOTIVE = [
     // Aktionen
@@ -139,6 +140,10 @@ function ui_sprite(): string {
     foreach (UI_MOTIVE as $n => $m) $o .= "\n" . '<symbol id="' . $n . '" viewBox="0 0 24 24">' . ui_paths($m) . '</symbol>';
     return $o . "\n</svg>\n";
 }
+/** Skript für den Browser: Vorlage tools/ui-icons.tpl.js + Zuordnung aus inc/core/uiicons.php */
+function ui_js(): string {
+    return str_replace('/*MAP*/{}', json_encode(['n' => array_keys(UI_MOTIVE), 'e' => GN_UI_EMOJI], JSON_UNESCAPED_UNICODE), file_get_contents(__DIR__ . '/ui-icons.tpl.js'));
+}
 /** Stile: Größe der Zeichen und das Zeichen vor Meldungen (Status = Farbe + Zeichen + Text) */
 function ui_css(): string {
     $mask = static fn(string $n) => 'url("data:image/svg+xml,' . str_replace(['%20', '%22', '%3D', '%3A', '%2F'], [' ', "'", '=', ':', '/'], rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' . ui_paths(UI_MOTIVE[$n]) . '</svg>')) . '")';
@@ -152,6 +157,7 @@ if (PHP_SAPI === 'cli' && realpath($argv[0] ?? '') === __FILE__) {
     $root = dirname(__DIR__);
     file_put_contents("$root/assets/img/ui.svg", ui_sprite());
     file_put_contents("$root/assets/css/ui.css", ui_css());
+    file_put_contents("$root/assets/js/ui-icons.js", ui_js());
     echo count(UI_MOTIVE) . " Zeichen geschrieben\n";
     if (($i = array_search('--blatt', $argv, true)) !== false && isset($argv[$i + 1])) {
         $svg = static fn(string $n, int $px) => '<svg width="' . $px . '" height="' . $px . '" viewBox="0 0 24 24" fill="currentColor">' . ui_paths(UI_MOTIVE[$n]) . '</svg>';

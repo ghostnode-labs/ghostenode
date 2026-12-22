@@ -230,7 +230,7 @@
         shown = window.PALETTE.map(i => [i, score(i, q)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]);
         sel = Math.min(sel, Math.max(0, shown.length - 1));
         list.innerHTML = shown.map((i, n) => '<a href="' + i.href.replace(/"/g, '&quot;') + '" class="' + (n === sel ? 'sel' : '') + '"><span></span><span></span><small></small></a>').join('') || '<div class="palette-foot">Nichts gefunden.</div>';
-        $$('a', list).forEach((a, n) => { if (shown[n].img) { const m = document.createElement('img'); m.className = 'gn-pi'; m.src = shown[n].img; m.width = 20; m.height = 20; m.alt = ''; a.children[0].replaceChildren(m); } else a.children[0].textContent = shown[n].icon; a.children[1].textContent = shown[n].label; a.children[2].textContent = shown[n].hint; });
+        $$('a', list).forEach((a, n) => { if (shown[n].img) { const m = document.createElement('img'); m.className = 'gn-pi'; m.src = shown[n].img; m.width = 20; m.height = 20; m.alt = ''; a.children[0].replaceChildren(m); } else a.children[0].innerHTML = window.gnSym(shown[n].icon); a.children[1].textContent = shown[n].label; a.children[2].textContent = shown[n].hint; });
     }
     const openPal = () => { pal.hidden = false; input.value = ''; sel = 0; render(); input.focus(); };
     const closePal = () => { pal.hidden = true; };

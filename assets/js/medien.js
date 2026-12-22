@@ -52,14 +52,14 @@
 
     // ---------- Suche
     const form = $('#mdForm'), prov = $('#mdProv');
-    prov.innerHTML = Object.entries(SRC).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.icon + ' ' + p.name) + '</option>').join('');
+    prov.innerHTML = Object.entries(SRC).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && SRC[last.provider] ? last.provider : (D.default || Object.keys(SRC)[0] || '');
     if (last && SRC[last.provider]) { form.q.value = last.q || ''; form.order.value = last.order || 'new'; }
     function provChanged() {
         const p = SRC[prov.value];
         if (!p) return;
-        $('#mdHint').textContent = p.icon + ' ' + p.hint;
+        $('#mdHint').textContent = p.hint;
         const cats = $('#mdCats');
         if (p.cats) {
             cats.hidden = false;

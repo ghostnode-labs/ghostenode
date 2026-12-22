@@ -122,7 +122,7 @@
             info = j;
             if (!j.room_ok) { say(j.room_why || 'In diesem Raum gibt es keine Erweiterungen.', true); return; }
             if (!(j.kinds || []).length) { say('Auf diesem Server ist weder GhostPad noch GhostCloud eingerichtet.', true); return; }
-            j.kinds.forEach(function (k) { var o = document.createElement('option'); o.value = k.kind; o.textContent = k.icon + ' ' + k.label; kindSel.appendChild(o); });
+            j.kinds.forEach(function (k) { var o = document.createElement('option'); o.value = k.kind; o.textContent = k.label; kindSel.appendChild(o); });
             hint();
             $('gx-add').hidden = false; $('gx-list').hidden = false;
             say(q.get('screen') && q.get('screen').indexOf('type_m.stickerpicker') === 0 ? 'Sticker gibt es in GhostExtensions noch nicht.' : 'Angemeldet als ' + j.user_id + '.');

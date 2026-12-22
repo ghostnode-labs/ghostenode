@@ -62,8 +62,8 @@
 
     // =============== Suche ===============
     const form = $('#searchForm'), prov = $('#provider');
-    prov.innerHTML = Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.icon + ' ' + p.name) + (p.needs_key ? ' 🔑' : '') + '</option>').join('');
-    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.icon + ' ' + p.name) + '</option>').join('');
+    prov.innerHTML = Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.name) + '' + '</option>').join('');
+    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && NS.providers[last.provider] ? last.provider : NS.default;
     if (last) { form.q.value = last.q || ''; form.rating.value = last.rating || 'nsfw'; form.order.value = last.order || 'new'; }
@@ -78,7 +78,7 @@
     function provChanged() {
         const p = NS.providers[prov.value];
         const isRd = prov.value === 'reddit' && RD, isX = prov.value === 'x' && XS, isRg = prov.value === 'redgifs' && RG, isPx = prov.value === 'pixiv' && PX, isGs = isStrip(prov.value);
-        $('#provHint').innerHTML = esc(p.icon + ' ' + p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>API-Schlüssel eintragen</a>' : '')
+        $('#provHint').innerHTML = esc(p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>API-Schlüssel eintragen</a>' : '')
             + (isRd && !RD.ready ? '<br>' + esc(RD.hint) : '') + (isRd && !RD.subs.length ? ' – <a href="#" data-gosettings>Subreddits eintragen</a>' : '')
             + (isX && !XS.ready && XS.acc_on && XS.accounts.length ? '<br>' + esc(XS.hint) : '') + (isX && !XS.accounts.length && !(XS.tags || []).length ? ' – <a href="#" data-gosettings>𝕏 Konten oder Hashtags eintragen</a>' : '')
             + (isX && (XS.tags || []).length && !XS.tags_on ? '<br>' + esc(XS.tags_hint) : '')

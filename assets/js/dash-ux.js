@@ -152,7 +152,7 @@
         hits = cmds.map(c => [score(c, q), c]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 12).map(x => x[1]);
         if (q.length >= 2) hits.push({ i: '🌐', t: 'Überall suchen: „' + q + '“', s: 'Globale Suche', h: 'search.php?q=' + encodeURIComponent(q) });
         sel = Math.min(sel, Math.max(0, hits.length - 1));
-        $('.cmd-list', pal).innerHTML = hits.map((c, i) => '<li role="option" data-i="' + i + '" class="' + (i === sel ? 'on' : '') + '" aria-selected="' + (i === sel) + '"><span class="cmd-ic">' + (c.w ? '<img src="assets/img/brand/wolf-64.png" width="20" height="20" alt="">' : c.m ? '<img class="gn-pi" src="' + esc(c.m) + '" width="20" height="20" alt="">' : esc(c.i)) + '</span><span class="cmd-t">' + esc(c.t) + '</span><small>' + esc(c.s) + '</small></li>').join('')
+        $('.cmd-list', pal).innerHTML = hits.map((c, i) => '<li role="option" data-i="' + i + '" class="' + (i === sel ? 'on' : '') + '" aria-selected="' + (i === sel) + '"><span class="cmd-ic">' + (c.w ? '<img src="assets/img/brand/wolf-64.png" width="20" height="20" alt="">' : c.m ? '<img class="gn-pi" src="' + esc(c.m) + '" width="20" height="20" alt="">' : gnSym(c.i)) + '</span><span class="cmd-t">' + esc(c.t) + '</span><small>' + esc(c.s) + '</small></li>').join('')
             || '<li class="cmd-none">Nichts gefunden.</li>';
     }
     function run(c) {

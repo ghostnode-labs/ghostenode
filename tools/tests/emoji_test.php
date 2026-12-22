@@ -24,7 +24,7 @@ $list = in_array('--liste', $argv, true);
 const EMOJI_RE = '/(?![©®™‼⁉↔↕↖↗↘↙↩↪▪▫▶◀◻◼◽◾✓✕✗★☆])(?:\p{Extended_Pictographic}|[\x{1F1E6}-\x{1F1FF}])/u';
 
 // ---------- Sprite ----------
-t(file_get_contents("$root/assets/img/ui.svg") === ui_sprite() && file_get_contents("$root/assets/css/ui.css") === ui_css(), 'Sprite und Stile entsprechen dem Generator (php tools/build-ui-icons.php)');
+t(file_get_contents("$root/assets/img/ui.svg") === ui_sprite() && file_get_contents("$root/assets/css/ui.css") === ui_css() && file_get_contents("$root/assets/js/ui-icons.js") === ui_js(), 'Sprite, Stile und Skript entsprechen dem Generator (php tools/build-ui-icons.php)');
 t(count(UI_MOTIVE) >= 80 && count(UI_MOTIVE) <= 130 && @simplexml_load_string(ui_sprite()) !== false && !preg_match('/<(script|image|text)\b|href=/i', ui_sprite()), count(UI_MOTIVE) . ' Bedien-Zeichen, gültiges SVG ohne Skript/Text/Verweise');
 $missing = [];
 foreach (array_merge(glob("$root/*.php"), glob("$root/inc/*/*.php"), glob("$root/widgets/*/*.php"), glob("$root/assets/js/*.js")) as $f)

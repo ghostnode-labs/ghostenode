@@ -2028,7 +2028,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                             <td><?php echo $p['kind'] === 'file' ? '<span class="muted">Datei</span>' : e(PAGE_TEMPLATES[$p['template']][0] . ' ' . PAGE_TEMPLATES[$p['template']][1]); ?><?php echo $p['hidden'] ? ' <span class="muted small">· versteckt</span>' : ''; ?></td>
                             <td><?php echo e(PAGE_ACCESS[$p['access']]); ?><?php if ($p['access'] === 'roles'): ?><small class="muted"> · <?php echo e(implode(', ', array_map(function ($id) use ($role_names) { return $role_names[$id] ?? '?'; }, array_filter(explode(',', $p['allowed_roles']))))); ?></small><?php endif; ?></td>
                             <td><?php echo e(ago($p['updated_at'])); ?><?php echo $p['creator'] ? '<small class="muted"> · ' . e($p['creator']) . '</small>' : ''; ?></td>
-                            <td class="actions"><a href="<?php echo e(page_href($p)); ?>" class="btn btn-sm" <?php echo $p['template'] === 'external' ? 'target="_blank" rel="noopener"' : ''; ?>>Öffnen</a> <a href="dashboard.php?edit=1#page-<?php echo (int)$p['id']; ?>" class="btn btn-sm btn-gold">✎</a></td>
+                            <td class="actions"><a href="<?php echo e(page_href($p)); ?>" class="btn btn-sm" <?php echo $p['template'] === 'external' ? 'target="_blank" rel="noopener"' : ''; ?>>Öffnen</a> <a href="dashboard.php?edit=1#page-<?php echo (int)$p['id']; ?>" class="btn btn-sm btn-gold" title="Bearbeiten" aria-label="Bearbeiten"><?php echo gn_ui('bearbeiten'); ?></a></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
