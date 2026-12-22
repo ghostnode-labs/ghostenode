@@ -1,4 +1,5 @@
 /* GhostCommunity – Freundes-Log (inc/views/gc/friendlog.php). Text >= 12px, Ziele >= 28px (44px bei Touch). */
+.gc-form select + p, .gc-form + p { margin-top: 12px; }   /* Erklärung nicht direkt am Auswahlfeld */
 .fl-tools { margin-bottom: 10px; }
 .fl-tools label { font-size: .85rem; color: var(--text-muted); }
 .fl-select, .gc-form select.fl-select { width: auto; min-width: 12em; min-height: 36px; padding: 4px 10px; font: inherit; font-size: .9rem; color: var(--text-main); background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 8px; max-width: 100%; }

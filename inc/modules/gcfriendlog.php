@@ -105,8 +105,8 @@ function gf_prune(string $id, int $days, int $since): int {
     return $n;
 }
 /** Eintrag schreiben – nur aufrufen, wenn die Einwilligungen geprüft sind ($c = die der Besitzerperson) */
-function gf_add(string $id, array $c, string $kind, string $other, int $at, int $ref = 0): void {
-    gf_run('INSERT INTO gc_friendlog (vrc_id, at, kind, other, ref) VALUES (?, ?, ?, ?, ?)', [$id, $at, $kind, $other, $ref]);
+function gf_add(string $id, array $c, string $kind, string $other, int $at): void {
+    gf_run('INSERT INTO gc_friendlog (vrc_id, at, kind, other) VALUES (?, ?, ?, ?)', [$id, $at, $kind, $other]);
     gf_prune($id, $c['days'], $c['log_on'][0]);
 }
 function gf_has(string $id, string $other, array $kinds): bool {

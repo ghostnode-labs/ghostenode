@@ -144,7 +144,7 @@ gf_care(); t($raw($A['id']) === 2, 'gf_care löscht Abgelaufenes');
 foreach ([100, 200] as $d) $ins->execute([$A['id'], time() - $d * 86400, $B['id']]);
 $set($A, 'log_days', '365'); t(count($log($A)) === 4 && $act($A, 'flog_get')['settings']['log_days'] === 365, '365 Tage');
 $set($A, 'log_days', '30'); t($raw($A['id']) === 1, 'kürzere Frist wirkt sofort');
-for ($k = 0; $k < GF_MAX + 5; $k++) $ins->execute([$A['id'], time() - 100 - $k, $B['id']]);
+$t0 = time(); for ($k = 0; $k < GF_MAX + 5; $k++) $ins->execute([$A['id'], $t0 - 100 - $k, $B['id']]);
 $follow($A, $C);
 t($raw($A['id']) === GF_MAX && count($log($A)) === GF_MAX && $kinds($A)[0] === 'follow_out' && $log($A)[0]['other'] === nx_cid_out($C['id']), 'höchstens 500, die ältesten fallen weg');
 $ins->execute([$A['id'], time() - 500 * 86400, $B['id']]);
@@ -310,6 +310,11 @@ t((int)$st->fetchColumn() === 0 && $raw($B['id']) === 0 && $raw($C['id']) === 1,
 // ---------- Ansicht ----------
 $h = gch_view('friendlog', ['id' => 'friendlog', 'ic' => '📜', 'l' => 'Freundes-Log', 'd' => '', 'me' => $user($B)]);
 t(str_contains($h, 'sz-m') && substr_count($h, 'sz-m') === 2 && str_contains($h, 'sz-xl') && substr_count($h, 'data-fl=') === 4 && !preg_match('~<input[^>]+checked~', $h) && str_contains($h, 'trennst oder wechselst') && !str_contains($h, '<script'), 'Ansicht: zwei M, eine XL, vier Schalter, nichts vorausgewählt, Hinweis zum VRChat-Wechsel');
+preg_match_all('~aria-describedby="([^"]+)"~', $h, $dd);
+t(count($dd[1]) === 3 && !array_filter($dd[1], fn($x) => !str_contains($h, 'id="' . $x . '"')) && str_contains($h, 'Freundschaft auch ohne diesen Schalter') && str_contains($h, 'Safe-Space-Clubs werden nie notiert'), 'Ansicht: Erklärung je Schalter verknüpft, Ausnahmen genannt');
+$tsv = (string)file_get_contents($root . '/assets/i18n/site-gc-e7log.tsv');
+preg_match_all('~<p class="muted"[^>]*>([^<]+)</p>~', $h, $pp);
+t($pp[1] && !array_filter($pp[1], fn($x) => $x !== 'Lädt …' && !str_contains("\n" . $tsv, "\n" . $x . "\t")) && !array_filter(explode("\n", trim($tsv)), fn($l) => substr_count($l, "\t") !== 3), 'Erklärtexte übersetzt (EN, FR, JA)');
 t(str_contains(gch_view('friendlog', ['id' => 'friendlog', 'ic' => '', 'l' => '', 'd' => '', 'me' => ['preview' => 5]]), 'nur lesen'), 'Ansicht als Rolle: Hinweis');
 t(isset(gch_scripts('friendlog')['assets/js/gc-friendlog.js'], gch_styles('friendlog')['assets/css/gc-friendlog.css']), 'Skript und Stylesheet eingehängt');
 t(!preg_match('~innerHTML|insertAdjacentHTML|outerHTML~', (string)file_get_contents($root . '/assets/js/gc-friendlog.js')), 'Namen und Titel nur als Text (kein HTML)');

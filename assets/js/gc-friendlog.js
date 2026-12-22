@@ -4,7 +4,7 @@
 (function () {
     var app = window.GcApp, list = document.getElementById('flList');
     if (!app || !list) return;
-    var el = app.el;
+    var el = app.el, T = function (s) { return typeof window.gnT === 'function' ? window.gnT(s) : s; };
     var filter = document.getElementById('flFilter'), clear = document.getElementById('flClear');
     var fields = Array.prototype.slice.call(document.querySelectorAll('[data-fl]'));
     var data = null;
@@ -51,7 +51,7 @@
     fields.forEach(function (f) {
         f.addEventListener('change', function () {
             var k = f.getAttribute('data-fl'), v = f.type === 'checkbox' ? (f.checked ? '1' : '0') : f.value;
-            if (k === 'log_on' && v === '0' && (data.items || []).length && !window.confirm('Dein Freundes-Log wird jetzt gelöscht. Ausschalten?')) { f.checked = true; return; }
+            if (k === 'log_on' && v === '0' && (data.items || []).length && !window.confirm(T('Dein Freundes-Log wird jetzt gelöscht. Ausschalten?'))) { f.checked = true; return; }
             f.disabled = true;
             app.api('flog_set', { k: k, v: v }).then(apply).catch(function (e) { app.say('⚠ ' + e.message); return load().catch(fail); }).then(function () { if (!data.preview) f.focus(); });
         });
@@ -59,9 +59,9 @@
     Array.prototype.forEach.call(document.querySelectorAll('.gc-form'), function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); }); });
     filter.addEventListener('change', function () { if (data) render(); });
     clear.addEventListener('click', function () {
-        if (!window.confirm('Wirklich den ganzen Verlauf löschen? Das lässt sich nicht rückgängig machen.')) return;
+        if (!window.confirm(T('Wirklich den ganzen Verlauf löschen? Das lässt sich nicht rückgängig machen.'))) return;
         clear.disabled = true;
-        app.api('flog_clear', {}).then(apply).catch(function (e) { app.say('⚠ ' + e.message); clear.disabled = false; });
+        app.api('flog_clear', {}).then(function (r) { apply(r); if (clear.disabled) filter.focus(); }).catch(function (e) { app.say('⚠ ' + e.message); clear.disabled = false; });
     });
     load().catch(fail);
 })();
