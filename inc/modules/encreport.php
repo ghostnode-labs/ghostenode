@@ -98,11 +98,15 @@ function er_cleanup(?int $now = null): void {
     $db->prepare("UPDATE comm_room_enc_reports SET status = 'done', resolver = 'abgelaufen', resolved = ?, plaintext = '', reason = '' WHERE status = 'open' AND unverified = 1 AND created < ?")->execute([$now, $now - ER_OPEN_DAYS * 86400]);
     $db->prepare("UPDATE comm_room_enc_reports SET plaintext = '', reason = '' WHERE status = 'done' AND ((resolved > 0 AND resolved < ?) OR (resolved = 0 AND created < ?)) AND (plaintext <> '' OR reason <> '')")->execute([$now - ER_DONE_DAYS * 86400, $now - ER_DONE_DAYS * 86400]);
 }
-/** eigene Meldungen für den Datenexport (nur die Seite der meldenden Person) */
+/** eigene Meldungen für den Datenexport (nur die Seite der meldenden Person); ist die Quell-Meldung mit dem Raum gelöscht, aus der Kopie für das Team */
 function er_export(string $table, string $vrc): array {
     $st = er_db()->prepare('SELECT * FROM ' . $table . ' WHERE reporter = ? ORDER BY id'); $st->execute([strtolower($vrc)]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC); $room = $table === 'comm_room_enc_reports';
+    $st = er_db()->prepare('SELECT * FROM comm_team_reports WHERE reporter = ? AND kind = ? AND report_id NOT IN (SELECT id FROM ' . $table . ') ORDER BY id'); $st->execute([strtolower($vrc), $room ? 'room' : 'album']);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $t) $rows[] = ['id' => $t['report_id'], $room ? 'room_id' : 'album_id' => $t['place'], $room ? 'enc_id' : 'photo_id' => $t['item'], 'reason' => $t['reason'], 'category' => 'minor',
+        'plaintext' => $t['content'], 'unverified' => (int)$t['verified'] ? 0 : 1, 'created' => $t['created'], 'status' => $t['status']];
     return array_map(fn($r) => array_filter(['id' => (int)$r['id'], 'channel' => (int)($r['room_id'] ?? 0), 'message' => (int)($r['enc_id'] ?? 0), 'album' => (int)($r['album_id'] ?? 0), 'photo' => (int)($r['photo_id'] ?? 0)])
-        + ['reason' => $r['reason'], 'category' => (string)($r['category'] ?? ''), 'text' => (string)($r['plaintext'] ?? ''), 'verified' => !(int)$r['unverified'], 'created' => date('c', (int)$r['created']), 'status' => $r['status']], $st->fetchAll(PDO::FETCH_ASSOC));
+        + ['reason' => $r['reason'], 'category' => (string)($r['category'] ?? ''), 'text' => (string)($r['plaintext'] ?? ''), 'verified' => !(int)$r['unverified'], 'created' => date('c', (int)$r['created']), 'status' => $r['status']], $rows);
 }
 
 // ---------------------------------------------------------------- Team der Webseite (Zentrale → 🔞 Meldungen)
@@ -132,7 +136,9 @@ function er_team_put(string $kind, int $reportId, array $d): bool {
     }
     if ($bin !== '') {
         require_once __DIR__ . '/albums.php';
-        if (@file_put_contents(al_file($id, 't'), $bin) !== strlen($bin)) { error_log('encreport: Kopie zur Meldung nicht gespeichert'); $db->prepare('UPDATE comm_team_reports SET size = 0 WHERE id = ?')->execute([$id]); }
+        $f = al_file($id, 't');
+        if (@file_put_contents($f, $bin) !== strlen($bin)) { error_log('encreport: Kopie zur Meldung nicht gespeichert'); $db->prepare('UPDATE comm_team_reports SET size = 0 WHERE id = ?')->execute([$id]); @unlink($f); }
+        else @chmod($f, 0600);
     }
     return $new;
 }
@@ -151,19 +157,54 @@ function er_team_cleanup(?int $now = null): void {
     $st = er_db()->prepare("SELECT id FROM comm_team_reports WHERE status = 'open' AND created < ?"); $st->execute([$now - ER_OPEN_DAYS * 86400]);
     foreach (array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)) as $id) er_team_close($id, 0, 'abgelaufen', $now);
 }
-/** Geht die Meldung die Person selbst an (gemeldet oder gemeldet worden)? Besitzerin/RootAdmin: nie. Nicht prüfbar → ja. */
-function er_team_own(array $me, array $r): bool {
-    require_once __DIR__ . '/gwfmod.php';
-    if (roles_is_owner($me)) return false;
-    try { $cids = gwf_mod_cids($me)[0]; } catch (Throwable $e) { error_log('encreport: eigener Fall – ' . get_class($e)); return true; }
-    return in_array(strtolower((string)$r['author']), $cids, true) || in_array(strtolower((string)$r['reporter']), $cids, true);
+/** Bilddateien ohne offene Meldung löschen (z. B. ließ sich eine Datei beim Entscheiden nicht löschen) – läuft mit der Aufgabe „Aufräumen“ → Zahl */
+function er_team_sweep(): int {
+    require_once __DIR__ . '/albums.php';
+    $open = array_flip(array_map('intval', er_db()->query("SELECT id FROM comm_team_reports WHERE status = 'open' AND size > 0")->fetchAll(PDO::FETCH_COLUMN))); $n = 0;
+    foreach (glob(al_dir() . '/t/*/*.bin') ?: [] as $f) if (!isset($open[(int)basename($f, '.bin')]) && (int)@filemtime($f) < time() - 3600 && @unlink($f)) $n++;
+    return $n;
 }
-/** offene Zeilen ohne die eigenen Fälle von $me (null = alle, nur zum Zählen) */
+/**
+ * Einmalig: schon vorhandene offene Meldungen mit Verdacht auf Minderjährige (vor dieser Funktion eingegangen) an das Team der Webseite geben.
+ * Läuft mit der Aufgabe „teamhinweis“ → Zahl. Abgebrochen → beim nächsten Mal weiter (je Meldung höchstens eine Zeile).
+ */
+function er_adopt(): int {
+    if (setting('er_adopt', '0') === '1') return 0;
+    require_once __DIR__ . '/albums.php';
+    $db = er_db(); al_db(); $n = 0;
+    foreach (['room' => ['comm_room_enc_reports', 'room_id', 'enc_id'], 'album' => ['album_reports', 'album_id', 'photo_id']] as $kind => [$t, $place, $item]) {
+        $rows = $db->query('SELECT * FROM ' . $t . " WHERE status = 'open' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows || (int)$db->query('SELECT COUNT(*) FROM ' . $t)->fetchColumn() > 0) set_setting('er_used', '1');   // Fristen gelten auch für die alten
+        foreach ($rows as $r) {
+            if (!er_urgent((string)$r['reason'], (string)$r['category'])) continue;
+            $bin = $kind === 'album' && !(int)$r['unverified'] && (int)$r['size'] > 0 ? (string)@file_get_contents(al_file((int)$r['id'], 'r')) : '';
+            if (er_team_put($kind, (int)$r['id'], ['place' => $r[$place], 'item' => $r[$item], 'author' => strtolower((string)$r['author']), 'reporter' => strtolower((string)$r['reporter']), 'reason' => $r['reason'],
+                'content' => (string)($r['plaintext'] ?? ''), 'bin' => $bin, 'mime' => (string)($r['mime'] ?? ''), 'verified' => !(int)$r['unverified']])) $n++;
+        }
+    }
+    set_setting('er_adopt', '1');
+    return $n;
+}
+/** ohne die Meldungen, die die Person selbst angehen (gemeldet oder gemeldet worden; alle Kennungen). Besitzerin/RootAdmin: alle. Nicht prüfbar → keine. */
+function er_team_foreign(array $me, array $rows): array {
+    require_once __DIR__ . '/gwfmod.php';
+    if (!$rows || roles_is_owner($me)) return $rows;
+    try { $cids = array_map('strtolower', gwf_mod_cids($me)[0]); } catch (Throwable $e) { error_log('encreport: eigener Fall – ' . get_class($e)); return []; }
+    return array_values(array_filter($rows, fn($r) => !in_array(strtolower((string)$r['author']), $cids, true) && !in_array(strtolower((string)$r['reporter']), $cids, true)));
+}
+/**
+ * offene Zeilen (ohne den gemeldeten Text) ohne die eigenen Fälle von $me (null = alle, nur zum Zählen). Reihenfolge: je meldender Person die ersten
+ * zehn zuerst – viele Meldungen einer Person schieben die der anderen nicht nach hinten –, darin bestätigte vor nicht bestätigten, ältere zuerst.
+ */
 function er_team_open(?array $me): array {
     if (setting('er_team', '0') !== '1') return [];
     er_cleanup();
-    $rows = er_db()->query("SELECT * FROM comm_team_reports WHERE status = 'open' ORDER BY created, id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
-    return $me ? array_values(array_filter($rows, fn($r) => !er_team_own($me, $r))) : $rows;
+    $rows = er_db()->query("SELECT id, kind, report_id, place, item, author, reporter, reason, mime, size, verified, created, status FROM comm_team_reports WHERE status = 'open' ORDER BY created, id")->fetchAll(PDO::FETCH_ASSOC);
+    if (!$me) return $rows;
+    $rows = er_team_foreign($me, $rows); $n = [];
+    foreach ($rows as $i => $r) { $who = (string)$r['reporter']; $n[$who] = ($n[$who] ?? -1) + 1; $rows[$i]['_o'] = [intdiv($n[$who], 10), 1 - (int)$r['verified'], (int)$r['created'], (int)$r['id']]; }
+    usort($rows, fn($a, $b) => $a['_o'] <=> $b['_o']);
+    return $rows;
 }
 /** → ['n' => wartende Inhalte, 'latest' => Zeit der neuesten] */
 function er_team_stat(?array $me = null): array {
@@ -175,8 +216,26 @@ function er_team_stat(?array $me = null): array {
 function er_team_row(?array $me, int $id): ?array {
     require_once __DIR__ . '/gwfmod.php';
     if (!gwf_mod_may($me)) return null;
-    foreach (er_team_open($me) as $r) if ((int)$r['id'] === $id) return $r;
-    return null;
+    er_cleanup();
+    $st = er_db()->prepare("SELECT * FROM comm_team_reports WHERE id = ? AND status = 'open'"); $st->execute([$id]);
+    $r = $st->fetch(PDO::FETCH_ASSOC) ?: null; $st->closeCursor();
+    return $r ? (er_team_foreign($me, [$r])[0] ?? null) : null;
+}
+/**
+ * das gemeldete Konto (nur zur geöffneten Meldung) → ['name', 'user' => Benutzername oder '', 'links' => [Text => Adresse]]. Links und Kennung nur
+ * mit dem Recht der jeweiligen Seite; über die meldende Person gibt es hier nie etwas.
+ */
+function er_team_account(array $me, array $r): array {
+    $cid = strtolower((string)$r['author']); $may = fn(string ...$p) => (bool)array_intersect($p, (array)($me['permissions'] ?? []));
+    if ($cid === '') return ['name' => 'Konto gelöscht', 'user' => '', 'links' => []];
+    require_once __DIR__ . '/rooms.php';
+    $uid = rm_site_uid($cid); $u = $uid > 0 ? user_load($uid) : null;
+    $name = trim((string)(nx_account($cid)['display_name'] ?? '')) ?: (string)(($u['display_name'] ?? '') ?: ($u['username'] ?? ''));
+    $l = [];
+    if ($u && $may('users.view', 'users.manage')) $l['Nutzerkonto'] = 'admin.php?tab=users&user=' . $uid;
+    if ($may('bans.manage')) $l['Banne'] = 'admin.php?tab=bans&state=all&q=' . rawurlencode($u ? '#' . $uid : $cid);
+    if ($may('admin.access') && !nx_gn_ok($cid)) $l['Nexus-Konten'] = 'admin.php?tab=nx_accounts';
+    return ['name' => $name !== '' ? $name : 'ohne Namen', 'user' => $u ? (string)$u['username'] : '', 'links' => $l];
 }
 /** bewusstes Öffnen des Inhalts (protokolliert) */
 function er_team_view(?array $me, int $id): ?array {

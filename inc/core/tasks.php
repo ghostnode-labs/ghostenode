@@ -102,7 +102,7 @@ function task_run(string $id): string {
                 if (setting('gwf_schema', '0') !== '0') { require_once APP_ROOT . '/inc/modules/gwfeed.php'; $n = gwf_cleanup(); if ($n) $out .= ' · ' . $n . ' abgelaufene Einträge entfernt'; }
             } catch (Throwable $e) { error_log('gwf_cleanup: ' . $e->getMessage()); }
             try {   // Fristen der Meldungen aus verschlüsselten Räumen und Alben (inc/modules/encreport.php)
-                if (setting('er_used', '0') === '1') { require_once APP_ROOT . '/inc/modules/albums.php'; er_cleanup(); al_cleanup(); }
+                if (setting('er_used', '0') === '1') { require_once APP_ROOT . '/inc/modules/albums.php'; er_cleanup(); al_cleanup(); er_team_sweep(); }
             } catch (Throwable $e) { error_log('er_cleanup: ' . $e->getMessage()); }
             return $out;
         case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
@@ -121,6 +121,9 @@ function task_run(string $id): string {
             require_once APP_ROOT . '/inc/admin/backup_tab.php';
             return bk_watch_task();
         case 'teamhinweis':   // 🔔 inc/modules/gwfmod.php (nur wenn eingerichtet)
+            try {   // einmalig: ältere offene Meldungen aus Räumen und Alben mit Verdacht auf Minderjährige übernehmen
+                if (setting('er_adopt', '0') !== '1') { require_once APP_ROOT . '/inc/modules/albums.php'; er_adopt(); }
+            } catch (Throwable $e) { error_log('er_adopt: ' . $e->getMessage()); }
             if (setting('gwf_schema', '0') === '0' && setting('sozapi_schema', '0') === '0' && setting('er_team', '0') === '0') return 'nichts zu tun';   // oder dringend aus GhostSocials bzw. Räumen/Alben
             require_once APP_ROOT . '/inc/modules/gwfmod.php';
             return gwf_urgent_retry() . ' nachgeholt';

@@ -40,6 +40,7 @@ const AL_ALBUMS_MAX = 50;                 // eigene Alben je Konto
 const AL_REPORT_CTX = 'nexus-album-v1';
 const AL_PAGE = 100;                      // Bilder je Seite
 const AL_REPORTS_OPEN = 20;               // offene Meldungen je meldendem Konto
+const AL_URGENT_EXTRA = 5;
 const AL_EVIDENCE_DAYS = 30;              // Beweisbild nach „bleibt“ so lange, danach gelöscht
 const AL_DEFAULTS = ['album_quota_mb' => '200', 'album_max_mb' => '12'];
 
@@ -155,6 +156,9 @@ function al_used(string $vrc): int {
     $st = al_db()->prepare("SELECT (SELECT COALESCE(SUM(size), 0) FROM album_photos WHERE author = ? AND status = 'active') + (SELECT COALESCE(SUM(size), 0) FROM album_reports WHERE reporter = ? AND status = 'open')");
     $st->execute([strtolower($vrc), strtolower($vrc)]);
     $n = (int)$st->fetchColumn(); $st->closeCursor();
+    // … und die Kopien für das Team der Webseite, deren Quell-Meldung schon erledigt ist (sonst wüchse der Speicher durch wiederholtes Melden unbegrenzt)
+    $st = er_db()->prepare("SELECT COALESCE(SUM(size), 0) FROM comm_team_reports WHERE kind = 'album' AND reporter = ? AND status = 'open' AND report_id NOT IN (SELECT id FROM album_reports WHERE status = 'open')"); $st->execute([strtolower($vrc)]);
+    $n += (int)$st->fetchColumn(); $st->closeCursor();
     return $n;   // eigene Bilder + Beweisbilder offener eigener Meldungen
 }
 /** Sperre je Schlüssel (flock) – Kontingent-Prüfung und Eintrag passieren atomar */
@@ -411,14 +415,18 @@ function al_photo_reports_close(int $pid, string $resolver): void {
     foreach (array_map('intval', $rs->fetchAll(PDO::FETCH_COLUMN)) as $rid) @unlink(al_file($rid, 'r'));
     al_db()->prepare("UPDATE album_reports SET status = 'done', resolver = ?, resolved = ?, size = 0 WHERE photo_id = ? AND status = 'open'")->execute([$resolver, time(), $pid]);
 }
-/** Entfernen durch das Team der Webseite (Zentrale), auch wenn das Album schon weg ist → false = war schon weg */
+/**
+ * Entfernen durch das Team der Webseite (Zentrale), auch wenn das Album schon weg ist → false = war schon weg. Alle Beweisbilder zu diesem Bild gehen
+ * mit, auch die schon erledigter Meldungen („bleibt“) und auch, wenn das Bild selbst schon gelöscht war.
+ */
 function al_team_remove(int $pid): bool {
     $st = al_db()->prepare("SELECT id FROM album_photos WHERE id = ? AND status = 'active'"); $st->execute([$pid]);
     $have = (bool)$st->fetchColumn(); $st->closeCursor();
-    if (!$have) return false;
-    al_photo_remove($pid);
+    if ($have) al_photo_remove($pid);
     al_photo_reports_close($pid, 'web');
-    return true;
+    $rs = al_db()->prepare('SELECT id FROM album_reports WHERE photo_id = ? AND size > 0'); $rs->execute([$pid]);
+    foreach (array_map('intval', $rs->fetchAll(PDO::FETCH_COLUMN)) as $rid) { @unlink(al_file($rid, 'r')); al_db()->prepare('UPDATE album_reports SET size = 0 WHERE id = ?')->execute([$rid]); }
+    return $have;
 }
 
 // ---------------------------------------------------------------- Melden ohne Bruch der Verschlüsselung
@@ -474,7 +482,8 @@ function al_report(array $who, int $id, array $in): array {
         if (!$ok && er_day_full($ids)) throw new AlbumError(er_day_msg());
         $op = er_db()->prepare("SELECT COUNT(*) FROM album_reports WHERE reporter = ? AND status = 'open'"); $op->execute([$v]);
         if ((int)$op->fetchColumn() >= AL_REPORTS_OPEN) throw new AlbumError('Zu viele offene Meldungen – bitte warten, bis die Leitung sie bearbeitet hat.');
-        if ($ok && al_used($v) + $size > al_quota($v)) throw new AlbumError('Speicher voll – Beweisbilder zählen zu deinem Kontingent, bis die Meldung erledigt ist.');
+        // dringend: auch bei vollem Speicher noch einige Bilder (AL_URGENT_EXTRA) – sonst ginge gerade diese Meldung nicht
+        if ($ok && al_used($v) + $size > al_quota($v) + (er_urgent($reason, $cat) ? AL_URGENT_EXTRA * al_set('album_max_mb') * 1048576 : 0)) throw new AlbumError('Speicher voll – Beweisbilder zählen zu deinem Kontingent, bis die Meldung erledigt ist.');
         $before = $rid ? $old : null;
         if ($rid) er_db()->prepare("UPDATE album_reports SET reason = ?, sha = ?, mime = ?, size = ?, created = ?, status = 'open', resolver = '', resolved = 0, unverified = 0, category = ? WHERE id = ?")->execute([$reason, $sha, $mime, $size, time(), $cat !== '' ? $cat : (string)$old['category'], $rid]);
         else {

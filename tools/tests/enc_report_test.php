@@ -249,6 +249,12 @@ t(count($xr) >= 3 && count(array_filter($xr, fn($x) => !$x['verified'])) >= 1 &&
 foreach (['comm_room_enc_reports', 'album_reports'] as $tb) $db->exec('DELETE FROM ' . $tb);
 if (db_is_mysql()) { foreach (['gwf_notify', 'inbox_mail'] as $tb) { try { $sdb->exec('DELETE FROM ' . $tb); } catch (Throwable $e) { /* noch nicht da */ } } $db->exec('DELETE FROM comm_team_reports'); }
 gwf_schema();
+// Übersetzung von VARCHAR(n) mit weiteren Angaben (database.php)
+$db->exec("CREATE TABLE IF NOT EXISTS er_vc_test (id INTEGER PRIMARY KEY AUTOINCREMENT, a VARCHAR(40) NOT NULL DEFAULT 'x', b VARCHAR (8) NOT NULL UNIQUE, c varchar(5))");
+$db->prepare('INSERT INTO er_vc_test (b, c) VALUES (?, ?)')->execute(['Ü1', str_repeat('z', 20)]);
+$v = $db->query('SELECT a, b, c FROM er_vc_test')->fetch(PDO::FETCH_NUM);
+t($v === ['x', 'Ü1', str_repeat('z', 20)], 'VARCHAR(n) mit NOT NULL, DEFAULT, UNIQUE (' . $engine . ')');
+$db->exec('DROP TABLE er_vc_test');
 t(in_array('category', db_columns($db, 'comm_room_enc_reports'), true) && in_array('category', db_columns($db, 'album_reports'), true) && in_array('comm_team_reports', db_tables($db), true), 'Spalte category und Tabelle für das Team (' . $engine . ')');
 set_setting('discord_nsfw_off', ''); set_setting('maintenance', '0'); set_setting('er_team', '0');
 
@@ -408,6 +414,66 @@ $j1 = (int)$team('album', $b1['photo'])[0]['id'];
 er_team_decide($as($MOD), $j1, 'remove');
 t(al_db()->query('SELECT status FROM album_photos WHERE id = ' . $b1['photo'])->fetchColumn() === 'deleted' && $areps($b1['photo'])[0]['status'] === 'done' && !is_file(al_file($j1, 't')), '„Beitrag entfernen“ beim Bild: Bild weg, Meldungen erledigt');
 
+// ---------- gemeldetes Konto in der geöffneten Ansicht ----------
+$db->prepare("UPDATE nexus_accounts SET display_name = 'Anna <b>' WHERE vrc_id = ?")->execute([$A]);
+$put(910001, $A, $C); $q = $idOf(910001); $aUser = (string)$sdb->query('SELECT username FROM users WHERE id = ' . $UID[$A])->fetchColumn();
+$me = $as($MOD);
+t(!str_contains(admin_gwf_html($me), 'Anna'), 'gemeldetes Konto: vor dem Öffnen nicht genannt');
+$h = admin_gwf_html($me, $q);
+t(str_contains($h, 'Gemeldetes Konto: <b data-no-i18n>Anna &lt;b&gt;</b>') && str_contains($h, '@' . $aUser) && str_contains($h, 'tab=nx_accounts') && !str_contains($h, 'tab=users&amp;user=') && !str_contains($h, 'tab=bans') && !str_contains($h, $C) && !str_contains($h, 'Cleo'), '… geöffnet: Name; Verweise nur mit Recht, nie die meldende Person');
+$h = admin_gwf_html($as($SU), $q);
+t(str_contains($h, 'tab=users&amp;user=' . $UID[$A]) && str_contains($h, 'tab=bans&amp;state=all&amp;q=%23' . $UID[$A]), '… mit den Rechten: Nutzer- und Bannseite');
+$put(910002, 'usr_00000000-0000-4000-8000-0000000fffff', $C);
+$l = er_team_account(user_load($SU), ['author' => 'usr_00000000-0000-4000-8000-0000000fffff']);
+t($l['name'] === 'ohne Namen' && !isset($l['links']['Nutzerkonto']) && er_team_account(user_load($SU), ['author' => ''])['name'] === 'Konto gelöscht', '… ohne GhostID bzw. gelöscht: kein Verweis auf ein Nutzerkonto');
+
+// ---------- viele Meldungen einer Person ----------
+$db->exec('DELETE FROM comm_team_reports WHERE item >= 900000');
+for ($i = 0; $i < 70; $i++) { $put(920000 + $i, $A, $E); $db->exec('UPDATE comm_team_reports SET created = created - 1000 WHERE item = ' . (920000 + $i)); }
+$put(920100, $A, $C); er_team_put('room', 920101, ['place' => $room, 'item' => 920101, 'author' => $A, 'reporter' => $C, 'reason' => 'minor', 'content' => 'y', 'verified' => false]);
+$me = $as($MOD);
+$pos = array_flip(array_map(fn($r) => (int)$r['item'], er_team_open($me)));
+t($pos[920100] < $pos[920101] && $pos[920101] < $pos[920010] && $pos[920009] < $pos[920101] && !isset(er_team_open($me)[0]['content']), 'viele Meldungen einer Person schieben die der anderen nicht nach hinten; bestätigte zuerst');
+$h = admin_gwf_html($me, $idOf(920069));
+t(substr_count($h, 'id="er-') === GWF_ER_SHOW && str_contains($h, 'id="er-' . $idOf(920069) . '"') && preg_match('/⚠ \d+ weitere dringende Meldungen/u', $h) === 1, '… begrenzte Zahl von Karten mit Hinweis, die geöffnete ist dabei');
+$db->exec('DELETE FROM comm_team_reports WHERE item >= 900000');
+
+// ---------- schon vorhandene Meldungen übernehmen ----------
+$anon();
+$ins = fn(int $enc, string $reason, string $status, int $un = 0) => $db->prepare("INSERT INTO comm_room_enc_reports (room_id, enc_id, reporter, author, reason, plaintext, verdict, created, status, resolver, unverified) VALUES (?, ?, ?, ?, ?, 'alter Text', '', ?, ?, '', ?)")->execute([$room, $enc, $C, $A, $reason, time() - 5 * 86400, $status, $un]);
+$ins(930001, 'die Person ist minderjährig', 'open'); $ins(930002, 'Beleidigung', 'open'); $ins(930003, 'minderjährig', 'done'); $ins(930004, 'unter 18', 'open', 1);
+$db->prepare("INSERT INTO album_reports (album_id, photo_id, reporter, author, reason, mime, size, created, status, resolver) VALUES (1, 930005, ?, ?, 'ein Kind', 'image/png', ?, ?, 'open', '')")->execute([$C, $A, strlen($plain), time() - 5 * 86400]);
+$old = (int)$db->lastInsertId(); file_put_contents(al_file($old, 'r'), $plain);
+set_setting('er_adopt', '0'); set_setting('er_team', '0'); set_setting('er_used', '0'); $gap(); $mb = $mails($MOD);
+task_run('teamhinweis');
+t(($x = $team('room', 930001)) && $x[0]['content'] === 'alter Text' && (int)$x[0]['verified'] === 1 && $x[0]['author'] === $A && !$team('room', 930002) && !$team('room', 930003) && (int)$team('room', 930004)[0]['verified'] === 0
+    && ($y = $team('album', 930005)) && file_get_contents(al_file((int)$y[0]['id'], 't')) === $plain, 'ältere offene Meldungen mit Verdacht: einmalig übernommen, samt Inhalt und Kennzeichen; andere nicht');
+t($mails($MOD) === $mb + 1 && setting('er_adopt') === '1' && setting('er_used') === '1', '… mit einem gemeinsamen Hinweis');
+$me = $as($MOD);
+er_team_decide($me, $idOf(930001), 'done', 'ok'); $c0 = (int)$db->query('SELECT COUNT(*) FROM comm_team_reports')->fetchColumn();
+set_setting('er_adopt', '0'); er_adopt();
+t((int)$db->query('SELECT COUNT(*) FROM comm_team_reports')->fetchColumn() === $c0 && $team('room', 930001)[0]['status'] === 'done' && er_adopt() === 0, '… ein zweiter Lauf legt nichts doppelt an und öffnet nichts wieder');
+
+// ---------- Bilddateien: Entfernen, Rechte, Aufräumen, Kontingent ----------
+$tid = (int)$team('album', 930005)[0]['id'];
+t((fileperms(al_file($tid, 't')) & 0777) === 0600 && (fileperms(dirname(al_file($tid, 't'))) & 0077) === 0, 'Bilddatei nur für die Webseite lesbar');
+$db->prepare("UPDATE album_reports SET status = 'done', resolved = ? WHERE id = ?")->execute([time(), $old]);
+er_team_decide($me, $tid, 'remove');
+t(!is_file(al_file($tid, 't')) && !is_file(al_file($old, 'r')) && (int)$areps(930005)[0]['size'] === 0, '„Beitrag entfernen“ löscht auch Beweisbilder erledigter Meldungen und wenn das Bild selbst schon weg ist');
+file_put_contents(al_file(987654, 't'), 'rest'); touch(al_file(987654, 't'), time() - 7200);
+file_put_contents(al_file(987655, 't'), 'neu');
+task_run('cleanup');
+t(!is_file(al_file(987654, 't')) && is_file(al_file(987655, 't')), 'Aufgabe „Aufräumen“ löscht Bilddateien ohne offene Meldung (nicht gerade erst geschriebene)');
+@unlink(al_file(987655, 't'));
+$anon(); $used = al_used($C);
+er_team_put('album', 940001, ['place' => 1, 'item' => 940001, 'author' => $A, 'reporter' => $C, 'reason' => 'minor', 'bin' => $plain, 'mime' => 'image/png', 'verified' => true]);
+t(al_used($C) === $used + strlen($plain), 'Kopie ohne offene Quell-Meldung zählt zum Kontingent der meldenden Person');
+$db->exec('DELETE FROM comm_team_reports WHERE item >= 900000');
+$full = $photo($alb4); $full2 = $photo($alb4);
+$db->prepare("INSERT INTO album_photos (album_id, author, device, pid, kid, meta, size, created, status) VALUES (?, ?, '', ?, '', '', ?, ?, 'active')")->execute([$alb4, $C, bin2hex(random_bytes(16)), al_quota($C) - al_used($C), time()]); $fill = (int)$db->lastInsertId();
+t(err(fn() => al_report($w($C), $alb4, $full), 'Speicher voll') && al_report($w($C), $alb4, ['category' => 'minor'] + $full2)['verified'] === true, 'voller Speicher: gewöhnliche Meldung mit Bild geht nicht, eine dringende schon');
+$db->exec('DELETE FROM album_photos WHERE id = ' . $fill);
+
 // ---------- Raum gelöscht, Konto gelöscht ----------
 $anon();
 foreach (['comm_room_enc_reports', 'album_reports'] as $tb) $db->prepare("UPDATE $tb SET created = ? WHERE reporter = ?")->execute([time() - 90000, $C]);
@@ -419,6 +485,10 @@ rm_channel_delete($w($A), $other);
 t($team('room', $k['id'])[0]['content'] === 'anderer Kanal', 'Kanal geschlossen: bleibt');
 rm_space_gone($sid);
 t(!$rows($g1['id']) && $team('room', $g1['id'])[0]['status'] === 'open' && $team('room', $g1['id'])[0]['content'] === 'bleibt nach Raumlöschung', 'Community-Raum gelöscht: dringende Meldung samt Text bleibt');
+$me = $as($MOD);
+$anon();
+$x = array_values(array_filter(rm_export_vrc($C)['encrypted_reports'], fn($r) => ($r['message'] ?? 0) === $g1['id']));
+t(count($x) === 1 && $x[0]['text'] === 'bleibt nach Raumlöschung' && $x[0]['category'] === 'minor' && $x[0]['verified'] === true && $x[0]['channel'] === $room && !str_contains(json_encode(rm_export_vrc($A)), 'Raumlöschung'), 'Export der meldenden Person enthält die Meldung auch nach Löschung des Raums, der der gemeldeten nicht');
 $me = $as($MOD);
 t(er_team_decide($me, (int)$team('room', $k['id'])[0]['id'], 'remove') !== '' && str_contains(er_team_decide($me, (int)$team('room', $g1['id'])[0]['id'], 'remove'), 'schon entfernt'), '„Beitrag entfernen“ geht auch, wenn der Raum schon weg ist');
 // Konto der beschuldigten Person
