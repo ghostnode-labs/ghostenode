@@ -308,7 +308,7 @@ function strip_visible_posts(?int $now = null): array {
 
 /**
  * DIE Schnittstelle (für beide Verbraucher): Schlüssel + Bereich prüfen, dann freigegebene Beiträge. Fremde Schlüssel/Bereiche → StripError 403.
- * $o: limit (1–50), before (Zeit, nur ältere), id (genau ein Beitrag)
+ * $o: limit (1–50), before (Zeit, nur ältere), id (genau ein Beitrag), viewer (Konto der betrachtenden Person: blockierte Personen fehlen)
  */
 function strip_api(string $consumer, string $scope, string $key, array $o = [], ?int $now = null): array {
     if (!strip_auth($consumer, $scope, $key)) throw new StripError(strip_reason_text('zugang'), 403);
@@ -316,6 +316,7 @@ function strip_api(string $consumer, string $scope, string $key, array $o = [], 
     if ($why !== '') return ['on' => false, 'why' => $why, 'posts' => []];
     $posts = strip_visible_posts($now);
     strip_count($consumer);
+    if (!empty($o['viewer'])) $posts = strip_unblocked($o['viewer'], $posts);
     if (isset($o['id'])) return ['on' => true, 'why' => '', 'posts' => array_values(array_filter($posts, fn($p) => hash_equals($p['id'], (string)$o['id'])))];
     if (isset($o['q']) && trim((string)$o['q']) !== '') {   // Suche (nur Webseite: NSFW-Medien) – Text, #Hashtag, @Konto, -Ausschluss
         $terms = strip_query_parse((string)$o['q']);
@@ -326,6 +327,20 @@ function strip_api(string $consumer, string $scope, string $key, array $o = [], 
     if ($pos !== false) $posts = array_slice($posts, $pos + 1);   // Blättern: genau nach dem letzten gezeigten Beitrag (gleiche Zeit ⇒ nichts doppelt/verloren)
     elseif (!empty($o['before'])) $posts = array_values(array_filter($posts, fn($p) => $p['at'] < (int)$o['before']));   // Beitrag inzwischen weg ⇒ nach Zeit
     return ['on' => true, 'why' => '', 'posts' => array_slice($posts, 0, max(1, min(50, (int)($o['limit'] ?? 12))))];
+}
+
+/** ohne Beiträge von Personen, die die betrachtende Person blockiert hat oder von denen sie blockiert ist (über alle Kennungen beider). Wirft, wenn nicht prüfbar. */
+function strip_unblocked(array $viewer, array $posts): array {
+    if (!$posts || empty($viewer['id'])) return $posts;
+    require_once __DIR__ . '/ghostid.php'; require_once __DIR__ . '/nexuscomm.php';
+    return nc_person_cached(function () use ($viewer, $posts): array {
+        $bl = [];
+        foreach (nc_person_ids(gid_cid((int)$viewer['id'])) as $id) $bl += gid_block_set($id);
+        if (!$bl) return $posts;
+        $out = [];
+        foreach (array_unique(array_column($posts, 'sub')) as $sub) $out[$sub] = !array_intersect_key(array_flip(array_map('strtolower', nc_person_ids(gid_cid((int)$sub)))), $bl);
+        return array_values(array_filter($posts, fn($p) => $out[$p['sub']]));
+    });
 }
 
 /** Suchbegriffe zerlegen: „@konto“, „#hashtag“, sonst Text; „-“ davor = ausschließen. Höchstens 12, je 1–64 Zeichen. → [[art, wert, aus], …] */
@@ -385,6 +400,8 @@ function strip_viewer_reason(?array $u): string {
         if (!empty($u['preview'])) return 'vorschau';
         require_once __DIR__ . '/medien.php';
         if (medien_gate($u)['mode'] !== 'nsfw') return 'nsfw';
+        require_once __DIR__ . '/gwfeed.php'; require_once __DIR__ . '/ghostid.php';
+        foreach (gwf_author_ids((int)$u['id']) as $id) if (nx_private_on($id)) return 'nsfw';   // Ein-Klick-Privat auch an einer nur über die App verbundenen VRChat-ID (v18_allowed kennt nur die der Webseite)
         return dr_issue_reason($u) ?: strip_viewer_2fa_reason($u);
     } catch (Throwable $e) {
         error_log('strip: Prüfung fehlgeschlagen – ' . $e->getMessage());
@@ -502,8 +519,9 @@ function strip_bot_endpoint(): void {
 
 // ---------------------------------------------------------------- Ansicht (NSFW-Seite + strip.php)
 
-/** Beiträge für die Webseite (Verbraucher „web“ mit eigenem Schlüssel) – leer bei jedem Fehler */
-function strip_web_posts(array $o = []): array {
+/** Beiträge für die Webseite (Verbraucher „web“ mit eigenem Schlüssel) – leer bei jedem Fehler. $viewer: wer schaut (Blockierungen gelten) */
+function strip_web_posts(array $o = [], ?array $viewer = null): array {
+    if ($viewer) $o['viewer'] = $viewer;
     try {
         $c = strip_conf();
         if (!$c) return [];
@@ -536,12 +554,20 @@ function strip_card_html(array $p, bool $full = false): string {
 /** Freigabe-Formular (an/aus) – Text der Einwilligung steht wörtlich dabei */
 function strip_optin_form_html(int $uid, string $back = 'medien'): string {
     $on = strip_optin_on($uid);
+    if (!$on && strip_optin_locked($uid)) return '<p class="gs-optin gs-optin-locked muted" style="margin:.6rem 0">Neu freigeben kannst du gerade nicht – nur die 18+-Moderation kann es wieder erlauben.</p>';
+    $also = !$on && setting('gwf_on', '0') === '1';   // vor dem Erteilen sagen, wo die Freigabe noch gilt
     return '<form method="post" action="strip.php" class="gs-optin" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:.6rem 0">' . csrf_field()
         . '<input type="hidden" name="act" value="' . ($on ? STRIP_OPTOUT_ACT : 'optin') . '"><input type="hidden" name="back" value="' . ($back === 'strip' ? 'strip' : 'medien') . '">'
         . '<span><b>' . ($on ? '✅ Freigabe an' : 'Freigabe aus (Standard)') . '</b> – „' . htmlspecialchars(STRIP_OPTIN_TEXT, ENT_QUOTES, 'UTF-8') . '“ '
-        . '<span class="muted small">Nur deine öffentlichen Darkroom-Beiträge, nie Follower-/private Beiträge oder Nachrichten. Zurücknehmen wirkt beim nächsten Abruf.</span></span>'
+        . '<span class="muted small">Nur deine öffentlichen Darkroom-Beiträge, nie Follower-/private Beiträge oder Nachrichten. Zurücknehmen wirkt beim nächsten Abruf.'
+        . ($also ? ' Gilt auch für „Beiträge“ im 18+-Bereich – sichtbar nur für verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung.' : '') . '</span></span>' . ($also ? '<input type="hidden" name="hinweis" value="1">' : '')
         . '<button type="submit" class="btn btn-sm' . ($on ? '' : ' btn-gold') . '" style="min-height:44px">' . ($on ? 'Freigabe zurücknehmen' : 'Meine Beiträge freigeben') . '</button></form>'
         . ($on ? strip_optin_hint_html($uid, $back) : '');
+}
+
+/** Neu freigeben gesperrt (gwf_share_locked)? Nicht prüfbar = gesperrt – strip_optin_set prüft es selbst noch einmal */
+function strip_optin_locked(int $uid): bool {
+    try { require_once __DIR__ . '/gwfeed.php'; return gwf_share_locked($uid); } catch (Throwable $e) { error_log('strip: Freigabe-Sperre – ' . get_class($e)); return true; }
 }
 
 /** einmaliger Hinweis, wo die bestehende Freigabe noch gilt – nur solange die Ansicht dafür an ist, sonst nichts im HTML; nie werfend */
@@ -556,7 +582,7 @@ function strip_optin_hint_html(int $uid, string $back): string {
 /** Abschnitt „🔞 GhostStrip“ auf der NSFW-Seite – '' (nichts im HTML), wenn das Tor nicht erfüllt ist */
 function medien_strip_html(?array $u): string {
     if (strip_viewer_reason($u) !== '') return '';
-    $posts = strip_web_posts(['limit' => 12]);
+    $posts = strip_web_posts(['limit' => 12], $u);
     $grid = '';
     foreach ($posts as $p) $grid .= strip_card_html($p);
     return '<div class="nl-grid" style="margin-top:18px"><section class="panel sz-xl gs-strip" aria-label="GhostStrip"><div class="panel-title"><span>// 🔞 GhostStrip</span></div>'
@@ -705,7 +731,7 @@ function strip_gallery_search(?array $u, string $q, string $cursor = '', int $li
     $limit = max(1, min(48, $limit));
     $o = ['limit' => $limit + 1, 'q' => $q];
     if (preg_match('/^(\d{1,12})\.([0-9a-f]{24})$/', $cursor, $m)) $o += ['before' => (int)$m[1], 'after' => $m[2]];
-    $posts = strip_web_posts($o);
+    $posts = strip_web_posts($o, $u);
     $more = count($posts) > $limit;
     $posts = array_slice($posts, 0, $limit);
     $last = $posts ? end($posts) : null;

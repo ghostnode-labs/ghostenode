@@ -229,8 +229,8 @@ nx_db()->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, 
 $db->prepare("INSERT INTO age_manual_acc (user_id, status, valid_until, granted_at, granted_by, nsfw_on) VALUES (?, 'aktiv', ?, ?, 'Test', 1)")->execute([$B, time() + 86400, time()]);
 $x = $src(); $priv($B, true); $y = $src(); $img = gwf_media($as($A), $m1); $priv($B, false);
 t($x === $both && $y === [] && $img === null, 'Ein-Klick-Privat an einer nur über die App verbundenen VRChat-ID → beide Quellen leer');
-$x = gwf_reason($as($B)); $priv($B, true); $y = $closed($as($B)) && gwf_reason($as($B)) !== ''; $priv($B, false);
-t($x === '' && $y, '… und für die betrachtende Person: zu');
+$x = gwf_reason($as($B)) . strip_viewer_reason($as($B)); $priv($B, true); $y = $closed($as($B)) && gwf_reason($as($B)) !== '' && strip_viewer_reason($as($B)) !== ''; $priv($B, false);
+t($x === '' && $y, '… und für die betrachtende Person: zu (auch GhostStrip und seine Bilder)');
 $db->exec("DELETE FROM age_manual_acc WHERE user_id = $B"); nx_db()->prepare('DELETE FROM nexus_devices WHERE token_hash = ?')->execute(['gwf' . $tag]);
 vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$B, $vB, $acc['display_name'], '', $acc['connected_at']]);
 t($src() === $both, '… danach wie vorher');

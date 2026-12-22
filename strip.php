@@ -4,6 +4,7 @@
  * 🔞 GhostStrip (Darkroom-Beiträge mit Freigabe) – Ansicht für Besucher der Webseite. Logik: inc/modules/strip.php.
  *   GET ?m=<datei>&p=<id>  Bild-Proxy: nur mit vollem Tor (NSFW-Modus + Darkroom-Tor inkl. Zwei-Faktor), nur Dateien freigegebener Beiträge,
  *                          kein Zwischenspeicher (no-store) – Freigabe zurück, Not-Aus oder gelöschter Beitrag wirken sofort bzw. nach dem Export.
+ *                          Blockierungen (beide Richtungen) gelten für Seite, Übersicht und Bild; jede Ablehnung hinter dem Tor ist dieselbe 404
  *   GET ?p=<id>            ein Beitrag (Ziel der Links aus Discord) – nur mit vollem Tor
  *   GET                    Übersicht; ohne Tor nur der Knopf „Freigabe zurücknehmen“ (falls an) – sonst nichts 18+
  *   POST act=optin|strip_optout  Freigabe an (nur mit Tor) / aus (immer, für sich selbst – auch aus einer Anmeldung ohne 2FA: TWOFA_NO2FA_FREE)
@@ -25,7 +26,7 @@ if ($method === 'POST') {
     guard_post();   // angemeldet + CSRF + eigene Herkunft, sonst 403
     $act = (string)($_POST['act'] ?? '');
     $back = ($_POST['back'] ?? '') === 'strip' ? 'strip.php' : 'medien.php';
-    if ($act === 'g18f_hint') {   // Hinweis zur Freigabe gesehen
+    if ($act === 'g18f_hint' && $me && strip_optin_on((int)$me['id'])) {   // Hinweis zur Freigabe gesehen – ohne eigene Freigabe eine unbekannte Aktion wie jede andere
         require_once __DIR__ . '/inc/modules/gwfeed.php';
         gwf_strip_hint_seen($me);
         header('Location: ' . $back, true, 303);
@@ -34,6 +35,10 @@ if ($method === 'POST') {
     try {
         if ($act !== 'optin' && $act !== STRIP_OPTOUT_ACT && $act !== 'optout') throw new StripError('Unbekannte Aktion.', 400);
         strip_optin_set($me, $act === 'optin');
+        if ($act === 'optin' && ($_POST['hinweis'] ?? '') === '1' && setting('gwf_on', '0') === '1') {   // stand schon am Formular: nicht noch einmal fragen
+            require_once __DIR__ . '/inc/modules/gwfeed.php';
+            gwf_strip_hint_seen($me);
+        }
         header('Location: ' . $back, true, 303);
     } catch (StripError $e) {
         render_notice_page($e->getCode() === 400 ? 400 : 403, '⛔', 'GhostStrip', $e->getMessage());
@@ -49,7 +54,7 @@ if (isset($_GET['m'])) {
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
     require_once __DIR__ . '/inc/modules/nexuswarn.php';
     if (nw_rate_over('strip-img|' . client_ip(), 600)) { http_response_code(429); header('Retry-After: 30'); exit; }
-    $posts = $why === '' ? strip_web_posts(['id' => (string)($_GET['p'] ?? '')]) : [];
+    $posts = $why === '' ? strip_web_posts(['id' => (string)($_GET['p'] ?? '')], $me) : [];
     $file = $posts ? strip_media_file($posts, (string)$_GET['m']) : null;
     if (!$file) { http_response_code($why === '' ? 404 : 403); header('Content-Type: text/plain; charset=utf-8'); exit; }
     header('Content-Type: ' . $file['mime']);
@@ -78,7 +83,7 @@ if ($why !== '') {
     exit;
 }
 $one = isset($_GET['p']) ? (string)$_GET['p'] : '';
-$posts = $one !== '' ? (preg_match('/^[0-9a-f]{24}$/', $one) ? strip_web_posts(['id' => $one]) : []) : strip_web_posts(['limit' => 50]);
+$posts = $one !== '' ? (preg_match('/^[0-9a-f]{24}$/', $one) ? strip_web_posts(['id' => $one], $me) : []) : strip_web_posts(['limit' => 50], $me);
 if ($one !== '' && !$posts) { render_notice_page(404, '🔞', 'GhostStrip', 'Diesen Beitrag gibt es nicht (mehr) – gelöscht oder nicht mehr freigegeben.'); exit; }
 ?>
 <!DOCTYPE html>
