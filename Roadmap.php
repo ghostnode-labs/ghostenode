@@ -1061,7 +1061,7 @@ $rm_topics = function (string $state) use ($rm_cols, $rm_adult, $rm_v18, $edit_m
         $allAdult = count($t['rows']) > 0 && count(array_filter($t['rows'], fn($r) => isset($rm_adult[$r[2]]))) === count($t['rows']);
         $title = ($allAdult && !$rm_v18) ? '***' : $label;   // 🔞 steht schon als Symbol davor
         $open = $state !== 'done';
-        $h .= '<details class="rm-topic"' . ($open ? ' open' : '') . ' data-o="' . ($open ? '1' : '0') . '"><summary><span class="ic" aria-hidden="true">' . ($allAdult && !$rm_v18 ? '🔞' : $t['ic']) . '</span><b>' . e($title) . '</b><small>' . count($t['rows']) . '</small></summary><ul class="rm-l1">';
+        $h .= '<details class="rm-topic"' . ($open ? ' open' : '') . ' data-o="' . ($open ? '1' : '0') . '"><summary><span class="ic" aria-hidden="true">' . ($allAdult && !$rm_v18 ? '18+' : gn_sym((string)$t['ic'])) . '</span><b>' . e($title) . '</b><small>' . count($t['rows']) . '</small></summary><ul class="rm-l1">';
         foreach ($rows as $r) $h .= $rm_li($r);
         if ($adultN) $h .= '<li class="s-' . $state . '" data-s="' . $state . '"><span class="t">🔞 ***</span><small class="rm-cnt">' . $adultN . ' ' . ($adultN === 1 ? 'Punkt' : 'Punkte') . '</small></li>';
         $h .= '</ul></details>';

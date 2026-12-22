@@ -175,7 +175,7 @@ function admin_idc_vc_card(array $me, string $rid, array $v): void {
     if ($res) {
         $sum = vc_summary($res);
         echo '<p class="vc-head">' . e($sum['short']) . '</p><ul class="vc-rows">';
-        foreach ($sum['rows'] as [$ic, $txt, $cls]) echo '<li><span class="vc-ic vc-' . e($cls) . '" aria-hidden="true">' . e($ic) . '</span><span>' . e($txt) . '</span></li>';
+        foreach ($sum['rows'] as [$ic, $txt, $cls]) echo '<li><span class="vc-ic vc-' . e($cls) . '" aria-hidden="true">' . gn_sym((string)$ic) . '</span><span>' . e($txt) . '</span></li>';
         echo '</ul><p class="muted small">Details: ' . (int)($res['one_face'] ?? 0) . ' von ' . (int)($res['frames'] ?? 0) . ' Bildern mit genau einem Gesicht · erkannte Bewegungen: '
             . e($res['seen'] ? implode(' → ', array_map(fn($m) => VC_MOVES[$m][1], $res['seen'])) : 'keine') . ($res['match'] ? ' · Ähnlichkeit (Kosinus) ' . e(number_format((float)$res['match']['cos'], 2, ',', '')) : '')
             . ($res['same_min'] !== null ? ' · gleiche Person über die Bilder ab ' . e(number_format((float)$res['same_min'], 2, ',', '')) : '') . '.</p>';

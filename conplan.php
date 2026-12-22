@@ -480,8 +480,8 @@ function con_donut(array $parts, float $total): string {
                     <input type="text" name="title" placeholder="Wofür? z. B. Hotel, Badge, Pizza …" required maxlength="120">
                     <div class="cn-row">
                         <input type="text" name="amount" placeholder="Betrag" inputmode="decimal" required>
-                        <select name="category"><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select>
-                        <select name="status"><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>" <?php echo $k === 'paid' ? 'selected' : ''; ?>><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select>
+                        <select name="category"><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select>
+                        <select name="status"><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>" <?php echo $k === 'paid' ? 'selected' : ''; ?>><?php echo e($n); ?></option><?php endforeach; ?></select>
                     </div>
                     <button class="btn btn-gold">＋ Hinzufügen</button>
                     <button type="button" class="btn" data-open="expModal" data-title="Neue Ausgabe" data-fill="<?php echo tpl_fill(['id' => '', 'status' => 'paid', 'category' => 'other', 'currency' => 'EUR', 'payer' => $r['me'], 'date' => date('Y-m-d')]); ?>">Mit allen Details …</button>
@@ -519,8 +519,8 @@ function con_donut(array $parts, float $total): string {
     <section class="cn-pane" data-pane="expenses" hidden>
         <div class="tb">
             <input type="search" class="tb-search" placeholder="Ausgaben durchsuchen …" data-filter="#expList > .cn-exp">
-            <select id="expCat" aria-label="Kategorie"><option value="">Alle Kategorien</option><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select>
-            <select id="expStatus" aria-label="Status"><option value="">Jeder Status</option><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select>
+            <select id="expCat" aria-label="Kategorie"><option value="">Alle Kategorien</option><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select>
+            <select id="expStatus" aria-label="Status"><option value="">Jeder Status</option><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select>
             <select id="expSort" aria-label="Sortierung"><option value="date">Neueste zuerst</option><option value="amount">Teuerste zuerst</option><option value="cat">Nach Kategorie</option><option value="due">Nach Fälligkeit</option></select>
             <button type="button" class="btn btn-gold" data-open="expModal" data-title="Neue Ausgabe" data-fill="<?php echo tpl_fill(['id' => '', 'status' => 'paid', 'category' => 'other', 'currency' => 'EUR', 'payer' => $r['me'], 'date' => date('Y-m-d')]); ?>">＋ Ausgabe</button>
         </div>
@@ -858,7 +858,7 @@ tpl_modal_open('conModal', 'Con bearbeiten', 'con_save', false, '640px'); ?>
     <div class="pm-row">
         <div style="width: 80px;"><label class="field">Icon</label><input type="text" name="icon" maxlength="8"></div>
         <div style="flex: 1;"><label class="field">Name *</label><input type="text" name="name" maxlength="80" required placeholder="z. B. Eurofurence 30"></div>
-        <div><label class="field">Status</label><select name="status"><?php foreach (CON_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select></div>
+        <div><label class="field">Status</label><select name="status"><?php foreach (CON_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select></div>
     </div>
     <div class="pm-row">
         <div style="flex: 1;"><label class="field">Beginn</label><input type="date" name="start"></div>
@@ -883,10 +883,10 @@ tpl_modal_open('expModal', 'Ausgabe', 'exp_save', false, '640px'); ?>
     <div class="pm-row">
         <div style="flex: 1;"><label class="field">Betrag *</label><input type="text" name="amount" inputmode="decimal" required></div>
         <div><label class="field">Währung</label><select name="currency"><option value="EUR">EUR €</option><?php if ($con['currency'] !== 'EUR'): ?><option value="<?php echo e($con['currency']); ?>"><?php echo e($con['currency'] . ' ' . $cur_sym); ?></option><?php endif; ?></select></div>
-        <div style="flex: 1;"><label class="field">Kategorie</label><select name="category"><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select></div>
+        <div style="flex: 1;"><label class="field">Kategorie</label><select name="category"><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select></div>
     </div>
     <div class="pm-row">
-        <div style="flex: 1;"><label class="field">Status</label><select name="status"><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select></div>
+        <div style="flex: 1;"><label class="field">Status</label><select name="status"><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select></div>
         <div style="flex: 1;"><label class="field">Datum</label><input type="date" name="date"></div>
         <div style="flex: 1;"><label class="field">Fällig am (wenn offen)</label><input type="date" name="due"></div>
     </div>

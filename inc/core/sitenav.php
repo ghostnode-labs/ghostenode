@@ -283,7 +283,7 @@ function sitenav_inject(string $buf): string {
  */
 function sitenav_theme_switch(bool $save): string {
     return '<div class="gn-theme" role="group" aria-label="Seiten-Thema"' . ($save ? ' data-save="1"' : '') . '>'
-        . '<button type="button" data-t="ghostnode" aria-pressed="true" title="GhostNode (dunkel)"><span class="gi" aria-hidden="true">☾</span><span class="gt">GhostNode</span></button>'
+        . '<button type="button" data-t="ghostnode" aria-pressed="true" title="GhostNode (dunkel)"><span class="gi" aria-hidden="true">' . gn_ui('mond') . '</span><span class="gt">GhostNode</span></button>'
         . '<button type="button" data-t="warm" aria-pressed="false" title="Warm (hell)"><span class="gi" aria-hidden="true">' . gn_ui('sonne') . '</span><span class="gt">Warm</span></button></div>';
 }
 

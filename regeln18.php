@@ -73,7 +73,7 @@ foreach ($secs as [$d, $b, $label]):
         foreach ($LANGS as $l) {
             $x = $by[$l][$i] ?? $it;
             if (($x['tr'] ?? '') === 'fehlt') $missing[$l] = true;
-            $ch .= '<div class="rz-v rz-v-' . e($l) . '" lang="' . e($l) . '"><div lang="' . e($x['lang'] ?? 'de') . '" data-no-i18n><h2>' . e($x['icon']) . ' ' . $n . '. ' . e($x['titel']) . '</h2><p>' . nl2br(e($x['text']), false) . '</p></div>'
+            $ch .= '<div class="rz-v rz-v-' . e($l) . '" lang="' . e($l) . '"><div lang="' . e($x['lang'] ?? 'de') . '" data-no-i18n><h2>' . gn_sym((string)$x['icon']) . ' ' . $n . '. ' . e($x['titel']) . '</h2><p>' . nl2br(e($x['text']), false) . '</p></div>'
                 . (($x['tr'] ?? '') === 'veraltet' ? '<p class="r18-muted" data-no-i18n>' . e($T('veraltet', $l)) . '</p>' : '') . '</div>';
         } ?>
 <section class="r18-card <?php echo count($rules) % 2 && $i === count($rules) - 1 ? 'sz-xl' : 'sz-m'; ?>" id="r<?php echo $n; ?>"><?php echo $ch; ?></section>

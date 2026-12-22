@@ -88,7 +88,7 @@ function gc_items(): array {
 
 /** Daten für den Direkt-Zugriff im Browser (nur Beschriftung + Ziel, nichts Persönliches) */
 function gc_direct_data(): array {
-    return array_map(fn($i) => ['id' => $i['id'], 'g' => $i['group'], 'i' => $i['icon'], 'l' => $i['label'], 'h' => $i['href']] + (($n = gn_img_key('gc:' . $i['id'])) ? ['m' => gn_img_url($n)] : []), gc_items());
+    return array_map(fn($i) => ['id' => $i['id'], 'g' => $i['group'], 'i' => gn_img_key('gc:' . $i['id']) !== null ? '' : $i['icon'], 'l' => $i['label'], 'h' => $i['href']] + (($n = gn_img_key('gc:' . $i['id'])) ? ['m' => gn_img_url($n)] : []), gc_items());
 }
 
 /** Seriöse öffentliche Stellen (DE/EU) für den LGBTQIA+-Bereich; reine Links ohne Skripte/Tracking, Prüfung der Adressen: siehe docs. */

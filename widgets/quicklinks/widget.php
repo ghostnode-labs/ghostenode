@@ -17,7 +17,7 @@ return [
         $h = '<div class="ql">';
         foreach ($links as $i => $l) {
             $host = parse_url($l['u'], PHP_URL_HOST) ?: '';
-            $h .= '<span class="ql-i"><a href="' . e($l['u']) . '"' . ($w->cfg['newtab'] ? ' target="_blank" rel="noopener noreferrer"' : '') . ' title="' . e($host) . '"><i>' . e($l['i'] ?: '🔗') . '</i><span>' . e($l['t']) . '</span></a>'
+            $h .= '<span class="ql-i"><a href="' . e($l['u']) . '"' . ($w->cfg['newtab'] ? ' target="_blank" rel="noopener noreferrer"' : '') . ' title="' . e($host) . '"><i>' . gn_sym((string)($l['i'] ?: 'link')) . '</i><span>' . e($l['t']) . '</span></a>'
                 . ($edit ? '<button type="button" class="ql-x" data-wg-action="delete" data-i="' . $i . '" title="Entfernen">×</button>' : '') . '</span>';
         }
         $h .= '</div>';

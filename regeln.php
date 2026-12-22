@@ -30,7 +30,7 @@ $card = function (array $byLang, string $cls = 'sz-m') use (&$missing) {
         foreach ($byLang as $l => $items) {
             $it = $items[$i] ?? $de;
             if (($it['tr'] ?? '') === 'fehlt') $missing[$l] = true;
-            $h .= '<div class="rz-v rz-v-' . e($l) . '" lang="' . e($l) . '"><div lang="' . e($it['lang'] ?? 'de') . '" data-no-i18n><h2>' . e(trim($it['icon'] . ' ' . ($it['titel'] !== '' ? $it['titel'] : 'Regel'))) . '</h2><p>' . nl2br(e($it['text']), false) . '</p>'
+            $h .= '<div class="rz-v rz-v-' . e($l) . '" lang="' . e($l) . '"><div lang="' . e($it['lang'] ?? 'de') . '" data-no-i18n><h2>' . gn_sym((string)$it['icon']) . ' ' . e($it['titel'] !== '' ? $it['titel'] : 'Regel') . '</h2><p>' . nl2br(e($it['text']), false) . '</p>'
                 . ($it['hint'] !== '' ? '<p class="rg-muted">' . nl2br(e($it['hint']), false) . '</p>' : '') . '</div>'
                 . (($it['tr'] ?? '') === 'veraltet' ? '<p class="rg-muted rz-alt">Übersetzung veraltet – maßgeblich ist die deutsche Fassung.</p>' : '') . '</div>';
         }

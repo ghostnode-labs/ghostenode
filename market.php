@@ -348,11 +348,11 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
 
         <h2>Neu im Marktplatz</h2>
         <div class="mk-hl"><?php foreach ($hl['new'] as $i): ?>
-            <a class="mk-card" href="market.php?type=<?= e($i['type']) ?>&amp;q=<?= e(rawurlencode($i['name'])) ?>"><span class="mk-type"><?= MKT_TYPES[$i['type']][0] ?> <?= e(MKT_TYPES[$i['type']][2]) ?></span><h3><?= e($i['name']) ?></h3><span class="mk-meta"><?= e($mkDate((int)$i['updated'])) ?></span></a>
+            <a class="mk-card" href="market.php?type=<?= e($i['type']) ?>&amp;q=<?= e(rawurlencode($i['name'])) ?>"><span class="mk-type"><?= gn_sym(MKT_TYPES[$i['type']][0]) ?> <?= e(MKT_TYPES[$i['type']][2]) ?></span><h3><?= e($i['name']) ?></h3><span class="mk-meta"><?= e($mkDate((int)$i['updated'])) ?></span></a>
         <?php endforeach; if (!$hl['new']): ?><p class="mk-note">Noch nichts veröffentlicht.</p><?php endif; ?></div>
         <?php if ($hl['popular']): ?><h2>Beliebt</h2>
         <div class="mk-hl"><?php foreach ($hl['popular'] as $i): ?>
-            <a class="mk-card" href="market.php?type=<?= e($i['type']) ?>&amp;q=<?= e(rawurlencode($i['name'])) ?>"><span class="mk-type"><?= MKT_TYPES[$i['type']][0] ?> <?= e(MKT_TYPES[$i['type']][2]) ?></span><h3><?= e($i['name']) ?></h3><span class="mk-meta"><?= (int)$i['downloads'] ?> Installationen</span></a>
+            <a class="mk-card" href="market.php?type=<?= e($i['type']) ?>&amp;q=<?= e(rawurlencode($i['name'])) ?>"><span class="mk-type"><?= gn_sym(MKT_TYPES[$i['type']][0]) ?> <?= e(MKT_TYPES[$i['type']][2]) ?></span><h3><?= e($i['name']) ?></h3><span class="mk-meta"><?= (int)$i['downloads'] ?> Installationen</span></a>
         <?php endforeach; ?></div><?php endif; ?>
         <?php if ($hl['assets']): ?><h2>Neue Assets</h2>
         <div class="mk-hl"><?php foreach ($hl['assets'] as $a): ?>
@@ -375,7 +375,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
         <article class="mk-card sz-s" <?= $i['type'] === 'plugin' ? 'id="' . e($i['ref']) . '"' : '' ?> data-type="<?= e($i['type']) ?>" data-tags="<?= e(implode(' ', $i['tags'])) ?>" data-dl="<?= (int)$i['downloads'] ?>" data-rating="<?= e((string)($i['rating'][0] * 1000 + $i['rating'][1])) ?>" data-upd="<?= (int)$i['updated'] ?>" data-name="<?= e(mb_strtolower($i['name'])) ?>"
             data-q="<?= e(mb_strtolower($i['name'] . ' ' . $i['description'] . ' ' . $i['author'] . ' ' . ($i['owner'] ? mkt_author($i['owner'])['name'] : '') . ' ' . $i['ref'] . ' ' . $i['category'] . ' ' . $kindLabel[1] . ' ' . implode(' ', $i['tags']))) ?>">
             <header><span class="ic" aria-hidden="true"><?= gn_sym((string)$i['icon']) ?></span><div><h3><?= e($i['name']) ?></h3>
-                <div class="mk-sub"><span class="mk-type"><?= $kindLabel[0] ?> <?= e($kindLabel[2]) ?></span><?= isset($x['version']) && $i['type'] === 'plugin' ? e($x['version']) . ' · ' : '' ?><?= $authorLink($i) ?><?= $i['category'] !== '' ? ' · ' . e($i['category']) : '' ?></div></div></header>
+                <div class="mk-sub"><span class="mk-type"><?= gn_sym((string)$kindLabel[0]) ?> <?= e($kindLabel[2]) ?></span><?= isset($x['version']) && $i['type'] === 'plugin' ? e($x['version']) . ' · ' : '' ?><?= $authorLink($i) ?><?= $i['category'] !== '' ? ' · ' . e($i['category']) : '' ?></div></div></header>
             <?php if ($i['type'] === 'theme'): ?><?= tm_preview_html($x['theme']) ?><?php endif; ?>
             <?php if ($i['description'] !== ''): ?><p><?= nl2br(e($i['description'])) ?></p><?php endif; ?>
             <?php if ($i['type'] === 'plugin'): ?><div class="mk-chips"><?= $v2Chips($x) ?><?= $appChips($x['apps']) ?></div><div class="mk-chips"><?= $permChips($x['permissions']) ?></div><?php endif; ?>
@@ -407,7 +407,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
                 <?php else: ?><a class="btn" href="market.php?api=pkg&amp;kind=<?= e($i['type']) ?>&amp;id=<?= e(rawurlencode($i['ref'])) ?>&amp;dl=1">JSON herunterladen</a><?php endif; ?>
             </div>
             <?php if ($me && !$own): $mineS = (int)($myStars[$i['type']][$i['ref']] ?? 0); ?>
-            <details class="mk-more"><summary>★ Bewerten · ⚑ Melden</summary>
+            <details class="mk-more"><summary>★ Bewerten · Melden</summary>
                 <div class="mk-rate" role="group" aria-label="Bewerten"><?php for ($s = 1; $s <= 5; $s++): ?><button type="button" data-rate="<?= $s ?>" data-kind="<?= e($i['type']) ?>" data-ref="<?= e($i['ref']) ?>" aria-pressed="<?= $mineS === $s ? 'true' : 'false' ?>" aria-label="<?= $s ?> von 5 Sternen"><?= $s <= $mineS ? '★' : '☆' ?></button><?php endfor; ?>
                     <?php if ($mineS): ?><button type="button" data-rate="0" data-kind="<?= e($i['type']) ?>" data-ref="<?= e($i['ref']) ?>" aria-label="Bewertung zurücknehmen">✕</button><?php endif; ?></div>
                 <form class="mk-report" data-kind="<?= e($i['type']) ?>" data-ref="<?= e($i['ref']) ?>">

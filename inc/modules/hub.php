@@ -197,7 +197,7 @@ function hub_category_actions(string $name, int $pos, int $total): void {
     if (!can('links.edit')) return; ?>
     <span class="hub-cat-actions">
         <button type="button" class="hub-icon-btn" title="Link in diese Kategorie" data-hub-open="link" data-category="<?php echo e($name); ?>">＋</button>
-        <button type="button" class="hub-icon-btn" title="Umbenennen" data-hub-rename="<?php echo e($name); ?>">✎</button>
+        <button type="button" class="hub-icon-btn" title="Umbenennen" data-hub-rename="<?php echo e($name); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
         <?php foreach ([['up', '▲', 'Nach oben', $pos > 0], ['down', '▼', 'Nach unten', $pos < $total - 1]] as [$dir, $sym, $label, $enabled]): if (!$enabled) continue; ?>
             <form method="POST" class="hub-inline"><input type="hidden" name="hub_action" value="move_category"><input type="hidden" name="name" value="<?php echo e($name); ?>"><input type="hidden" name="direction" value="<?php echo $dir; ?>"><button type="submit" class="hub-icon-btn" title="<?php echo $label; ?>"><?php echo $sym; ?></button></form>
         <?php endforeach; ?>

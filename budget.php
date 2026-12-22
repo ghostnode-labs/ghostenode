@@ -953,7 +953,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             <header class="bd-head">
                 <div>
                     <div class="hud-tag">System // Monthly Financial Terminal</div>
-                    <h1><?php echo e($data['month_name']); ?> <button type="button" class="bd-iconbtn" data-open="monthModal" title="Monat umbenennen">✎</button></h1>
+                    <h1><?php echo e($data['month_name']); ?> <button type="button" class="bd-iconbtn" data-open="monthModal" title="Monat umbenennen"><?php echo gn_ui('bearbeiten'); ?></button></h1>
                     <div class="bd-sub"><?php echo $sum['count']; ?> Buchungen<?php if ($is_now): ?> · noch <?php echo $days_left; ?> Tag<?php echo $days_left === 1 ? '' : 'e'; ?> im Monat<?php endif; ?></div>
                 </div>
                 <div class="bd-headacts">
@@ -1096,7 +1096,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             ?>
                 <div class="panel bd-section <?php echo $meta['class']; ?>" id="sec-<?php echo $sec_key; ?>">
                     <div class="panel-title">
-                        <button type="button" class="bd-collapse" aria-expanded="true"><?php echo $meta['icon'] . ' ' . $meta['title']; ?></button>
+                        <button type="button" class="bd-collapse" aria-expanded="true"><?php echo gn_sym((string)$meta['icon']) . ' ' . $meta['title']; ?></button>
                         <span class="bd-sechead"><?php if ($open_n): ?><form method="POST" style="margin:0"><input type="hidden" name="b_action" value="mark_all_paid"><input type="hidden" name="section" value="<?php echo $sec_key; ?>"><button class="btn btn-sm" title="Alle offenen als erledigt markieren">✓ alle <?php echo $sec_key === 'income' ? 'erhalten' : 'bezahlt'; ?> (<?php echo $open_n; ?>)</button></form><?php endif; ?>
                             <span class="money"><?php echo $sec_key === 'income' ? '+' : '−'; ?><?php echo eur($totals[$sec_key]); ?> €</span> · <?php echo count($list); ?></span>
                     </div>

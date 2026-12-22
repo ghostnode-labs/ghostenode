@@ -436,7 +436,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                     <label>Untertitel / Con <input name="subtitle" maxlength="60"></label>
                 </div>
                 <div class="f3">
-                    <label>Typ-Symbol <input name="type" maxlength="4" placeholder="🔥"></label>
+                    <label>Typ-Symbol <input name="type" maxlength="4" placeholder="Zeichen"></label>
                     <label>Flausch-Punkte <input name="hp" type="number" min="0" max="999"></label>
                     <label>Seltenheit <select name="rarity"><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select></label>
                 </div>
@@ -444,7 +444,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                 <div class="sub">Bild</div>
                 <div class="img-pick">
                     <select name="imgsrc" aria-label="Bildquelle"><option value="sona">Meine Fursona</option><option value="upload">Eigenes Bild hochladen</option><option value="none">Kein Bild</option></select>
-                    <select name="imgemo" aria-label="Stimmung"><?php foreach ($EMO as $k => [$ic, $l]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($l); ?></option><?php endforeach; ?></select>
+                    <select name="imgemo" aria-label="Stimmung"><?php foreach ($EMO as $k => [$ic, $l]): ?><option value="<?php echo $k; ?>"><?php echo e($l); ?></option><?php endforeach; ?></select>
                     <button type="button" class="fh-btn sm" id="cardUpload">Bild wählen</button>
                     <input type="file" id="cardFile" aria-label="Bild für die Karte wählen" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
                 </div>
