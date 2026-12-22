@@ -112,7 +112,16 @@ if command -v openssl >/dev/null 2>&1; then
     mkcert 'DNS:dm.example.org'; echo "ssl_certificate $GCH_LE_LIVE/live/dm.example.org/fullchain.pem;" > "$GCH_NGINX_DIR/sites-enabled/x.conf"; : > "$LOG"; gch_cert_remove dm.example.org
     ! has "$LOG" '^certbot delete'; t $(( $? == 0 )) "von einem anderen Block benutzt: bleibt"
     rm -f "$GCH_NGINX_DIR/sites-enabled/x.conf"
+    # wie auf dem Server: sites-enabled enthält nur eine Verknüpfung
+    echo "ssl_certificate $GCH_LE_LIVE/live/dm.example.org/fullchain.pem;" > "$GCH_NGINX_DIR/sites-available/fremd.conf"
+    ln -s "$GCH_NGINX_DIR/sites-available/fremd.conf" "$GCH_NGINX_DIR/sites-enabled/fremd.conf"; : > "$LOG"; gch_cert_remove dm.example.org
+    ! has "$LOG" '^certbot delete'; t $(( $? == 0 )) "Block nur als Verknüpfung in sites-enabled: Zertifikat bleibt"
+    rm -f "$GCH_NGINX_DIR/sites-enabled/fremd.conf" "$GCH_NGINX_DIR/sites-available/fremd.conf"
 fi
+# entfernen mit fremdem --host: nichts anfassen
+cp "$GCH_ENV" "$T/env.before"; : > "$LOG"; : > "$OUT"
+( ARGS=(entfernen --host=shop.example.org); cmd_gchat ) >/dev/null 2>&1; [ $? != 0 ] && cmp -s "$GCH_ENV" "$T/env.before" && cmp -s "$NG" "$T/ng.live" && ! has "$LOG" '^certbot delete|^switch-off' && has "$OUT" 'gilt nur für die eingerichtete Adresse dm\.example\.org'; t $(( $? == 0 )) "entfernen --host=fremd: abgelehnt, nichts geändert"
+( GCH_ENV=$CONF_DIR/leer.env; : > "$LOG"; ARGS=(entfernen); cmd_gchat ) >/dev/null 2>&1; [ $? != 0 ] && [ ! -e "$CONF_DIR/leer.env" ] && [ -e "$NG" ]; t $(( $? == 0 )) "entfernen ohne gespeicherte Adresse: nichts entfernt"
 : > "$LOG"; : > "$OUT"
 ( ARGS=(entfernen); cmd_gchat ) >/dev/null 2>&1; is "$?" "0" "entfernen"
 has "$LOG" '^switch-off$'; t $(( $? == 0 )) "entfernen schaltet den Schalter aus"

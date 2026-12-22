@@ -352,6 +352,9 @@ JS;
     t($left() === [0, 1], 'gelöscht: Browser-Geräte und Sicherungen; das App-Gerät bleibt');
     $st = $db->prepare("SELECT detail FROM audit_log WHERE user_id = ? AND action = 'Datenschutz' ORDER BY id DESC LIMIT 1"); $st->execute([$U['ann']]); $detail = (string)$st->fetchColumn(); $st->closeCursor();
     t($detail === 'Chat-Sicherungen und Browser-Geräte gelöscht (1 Geräte, 1 Sicherungen)', 'Audit ohne Inhalte: ' . $detail);
+    $mail = (int)$q("SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND subject = 'Chat-Daten gelöscht'", [$U['ann']]);
+    t($mail === 1, 'Nachricht ins interne Postfach nach dem Löschen (' . $mail . ')');
+    t(GCT_COOKIE_AGE === 7 * 86400 && str_contains(gct_cookie_header('x'), 'Max-Age=604800'), 'Merker-Cookie höchstens 7 Tage');
     t(!str_contains(req($mine, 'site.test', '/me.php?tab=privacy')[2], 'Chat-Sicherungen und Geräte löschen'), 'danach kein Knopf mehr');
     $gone = req($anon, 'site.test', '/datenschutz.php'); t(!str_contains($gone[2], 'browser-chat'), 'Datenschutz: aus und nichts gespeichert → Abschnitt weg');
 

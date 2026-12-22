@@ -28,7 +28,7 @@ const GCT_IDLE = 900;               // so lange ganz ohne Anfrage (Tab zu) → n
 const GCT_MAX = 43200;              // spätestens nach 12 h neu über die Hauptseite
 const GCT_SEEN_STEP = 30;
 const GCT_TICKETS_PER_10MIN = 20;   // Einlass-Tickets je Konto
-const GCT_COOKIE_AGE = 2592000;    // so lange merkt sich der Browser, dass er angemeldet war (gültig bleibt die Sitzung höchstens GCT_MAX): ohne Klick kein neuer Einlass
+const GCT_COOKIE_AGE = 604800;     // so lange merkt sich der Browser, dass er angemeldet war (gültig bleibt die Sitzung höchstens GCT_MAX): ohne Klick kein neuer Einlass
 const GCT_ACTIVE_HEADER = 'HTTP_X_GN_ACTIVE';   // „die Person hat gerade etwas getan“ (B7); Abrufe im Hintergrund zählen nie
 /** Richtlinie der Chat-Seite: nur eigene Dateien, keine Inline-Skripte/-Stile, Trusted Types (einzige Policy: gn-scrypt für den Worker) */
 const GCT_CSP = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self'; font-src 'self'; "

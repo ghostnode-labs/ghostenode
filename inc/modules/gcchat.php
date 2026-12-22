@@ -135,7 +135,7 @@ function gcc_backup_sizes(PDO $db, int $uid): void {
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $dev) {
         $one = $db->prepare('SELECT data FROM gcc_backup WHERE user_id = ? AND device_id = ?'); $one->execute([$uid, $dev]);
         $len = strlen((string)base64_decode((string)$one->fetchColumn(), true)); $one->closeCursor();
-        $db->prepare('UPDATE gcc_backup SET size = ? WHERE user_id = ? AND device_id = ?')->execute([$len, $uid, $dev]);
+        $db->prepare('UPDATE gcc_backup SET size = ? WHERE user_id = ? AND device_id = ? AND size = 0')->execute([$len, $uid, $dev]);
     }
 }
 function gcc_dev_id(array $in): string {
@@ -324,6 +324,8 @@ function gcc_data_stored(): bool {
 /** Browser-Geräte (mit Briefkasten), alle Sicherungen und die Anmeldungen auf der Chat-Adresse löschen; App-Geräte bleiben → gelöschte Zahlen */
 function gcc_web_erase(int $uid): array {
     $db = ch_db(); $n = ['devices' => 0, 'backups' => 0];
+    // zuerst die Anmeldungen auf der Chat-Adresse: sonst legte ein offener Tab während des Löschens wieder etwas an
+    if (setting('gchat_schema', '0') === '1') foreach (['gct_sessions', 'gct_tickets'] as $t) site_db()->prepare('DELETE FROM ' . $t . ' WHERE user_id = ?')->execute([$uid]);
     $st = $db->prepare("SELECT device_id, vrc_id FROM chat_devices WHERE gn_uid = ? AND kind = 'web'"); $st->execute([$uid]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
         ch_locked((string)$r['vrc_id'], function () use ($db, $r, &$n) {
@@ -336,6 +338,6 @@ function gcc_web_erase(int $uid): array {
     ch_locked('bak|' . $uid, function () use ($db, $uid, &$n) {
         $st = $db->prepare('DELETE FROM gcc_backup WHERE user_id = ?'); $st->execute([$uid]); $n['backups'] = $st->rowCount();
     });
-    if (setting('gchat_schema', '0') === '1') foreach (['gct_sessions', 'gct_tickets'] as $t) site_db()->prepare('DELETE FROM ' . $t . ' WHERE user_id = ?')->execute([$uid]);
+    if ($n['devices'] || $n['backups']) gcc_notify($uid, 'Chat-Daten gelöscht', "Gerade wurden deine Browser-Geräte und Sicherungen des verschlüsselten Chats gelöscht (" . $n['devices'] . " Geräte, " . $n['backups'] . " Sicherungen).\n\nWarst du das nicht? Melde alle Sitzungen ab und ändere dein Passwort.");
     return $n;
 }

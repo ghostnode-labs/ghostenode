@@ -289,7 +289,7 @@ $ownCards = function (string $pos) use ($own, $pv): void {
                 <li><b>Protokolle:</b> Für diese Adresse führt der Webserver kein Zugriffsprotokoll. Ohne Inhalt und ohne Gegenüber festgehalten werden: Gerät an- und abgemeldet, Kopplung, Sicherung angelegt, abgerufen, gelöscht; dazu im Protokoll der Webseite Ein- und Ausschalten des Dienstes und ein verweigerter Einlass (Konto, IP-Adresse, Grund) (Protokoll-Fristen siehe <a href="#sicherung">Protokolle</a>).</li>
                 <li><b>Auskunft und Löschung:</b> Geräte, Sicherungen (verschlüsselt), Vermerke, Kopplungen und Anhänge stehen im Datenexport (Mein Profil → Datenschutz); mit dem Konto werden sie gelöscht.</li>
                 <li><b>Blockierliste:</b> wen du im Chat blockiert hast (deine und die blockierte Kennung, Zeitpunkt), bis du die Blockierung aufhebst oder dein Konto gelöscht wird.</li>
-                <li><b>Server-Sicherungen:</b> Gelöschte Chat-Daten sind in den verschlüsselten Server-Sicherungen noch bis zu 14 Tage enthalten.</li>
+                <li><b>Server-Sicherungen:</b> Gelöschte Chat-Daten sind in den Server-Sicherungen noch bis zu 14 Tage enthalten (siehe <a href="#sicherung">Sicherungen</a>).</li>
                 <li><b>Selbst löschen:</b> Browser-Geräte und Sicherungen kannst du jederzeit unter <a href="me.php?tab=privacy">Mein Bereich → Datenschutz</a> löschen, auch wenn der Dienst abgeschaltet ist.</li>
             </ul>
         </section>

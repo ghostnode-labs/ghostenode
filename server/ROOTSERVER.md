@@ -526,7 +526,8 @@ diese Adresse gebunden. Sie liegt auf diesem Server und nutzt die vorhandene Web
 2. **Befehl:** `ghostnode gchat einrichten` (wiederholbar; auch Teil von `ghostnode update`, sobald der DNS stimmt).
 3. **Prüfen:** `ghostnode gchat status`
 4. **Einschalten:** Admin-Zentrale → Server → „Browser-Chat“ → „Prüfen und einschalten“. Standard ist aus; eingeschaltet wird nur, wenn der
-   Selbsttest besteht (Adresse erreichbar, Zertifikat gültig, strenge Kopfzeilen, andere Seiten gesperrt).
+   Selbsttest besteht (Adresse erreichbar, Zertifikat gültig, strenge Kopfzeilen, andere Seiten gesperrt). Möglich sind Fehlalarme „gehört nicht zu
+   diesem Server“: hinter NAT, wenn `/etc/hosts` den eigenen Namen auf `127.0.1.1` legt, oder wenn nur `dm` einen IPv6-Eintrag (AAAA) hat.
 
 Entfernen: `ghostnode gchat entfernen` (Schalter aus, nginx-Block und das eigene Zertifikat weg, `update` richtet nichts wieder ein; Daten bleiben).
 

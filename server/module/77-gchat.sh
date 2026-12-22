@@ -230,12 +230,17 @@ gch_cert_remove() {   # nur das eigene Zertifikat: gleicher Name, gilt nur für 
     local host=$1 pem="$GCH_LE_LIVE/$1/fullchain.pem" names used
     [ -e "$pem" ] || return 0
     names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u)
-    used=$(grep -rlF "/live/$host/" "$GCH_NGINX_DIR/sites-enabled" "$GCH_NGINX_DIR/conf.d" "${GCH_APACHE_DIR:-/etc/apache2/sites-enabled}" 2>/dev/null | head -n 1)
+    used=$(grep -RlF "/live/$host/" "$GCH_NGINX_DIR/sites-enabled" "$GCH_NGINX_DIR/conf.d" "${GCH_APACHE_DIR:-/etc/apache2/sites-enabled}" 2>/dev/null | head -n 1)
     if [ "$host" != ghostnode ] && [ "$names" = "DNS:$host" ] && [ -z "$used" ] && certbot delete --non-interactive --cert-name "$host" >/dev/null 2>&1; then ok "Zertifikat für $host gelöscht"
     else warn "Zertifikat für $host bleibt (geteilt, noch benutzt${used:+ in $used} oder nicht eindeutig) – bei Bedarf von Hand: certbot delete --cert-name $host"; fi
 }
 gch_remove() {   # Schalter aus, vhost, Werte der Webseite und eigenes Zertifikat weg; Daten in der Datenbank bleiben
-    local host; host=$(gch_host) || return 1; [ -n "$host" ] || return 1
+    # Nur die GESPEICHERTE Adresse: ein abweichendes --host= dürfte sonst ein fremdes Zertifikat treffen
+    local host a; host=$(gch_val GCHAT_HOST)
+    [[ "$host" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || { warn "Browser-Chat: keine gespeicherte Adresse ($GCH_ENV) – nichts entfernt."; return 1; }
+    for a in "${ARGS[@]}"; do
+        case "$a" in --host=*) [ "$(printf '%s' "${a#--host=}" | tr 'A-Z' 'a-z')" = "$host" ] || die "„entfernen“ gilt nur für die eingerichtete Adresse $host – nichts geändert." ;; esac
+    done
     step "💬 Browser-Chat entfernen"
     if [ -f "$GCH_NGINX_DIR/sites-available/$GCH_NAME.conf" ]; then
         rm -f "$GCH_NGINX_DIR/sites-enabled/$GCH_NAME.conf" "$GCH_NGINX_DIR/sites-available/$GCH_NAME.conf"
