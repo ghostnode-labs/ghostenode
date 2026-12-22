@@ -850,9 +850,8 @@ function g18_factor_label(array $me): string {
     return '–';
 }
 
-/** Ein-Klick-Privat: echter Ein-Klick (POST an daten18.php, CSRF über das Formular) mit verbundenem VRChat-Konto, sonst Link dorthin */
+/** Ein-Klick-Privat: echter Ein-Klick (POST an daten18.php, CSRF über das Formular) – auch ohne verbundenes VRChat-Konto (Eintrag an gn_<Konto>) */
 function g18_private_html(int $uid, string $cls = 'btn g18-panic'): string {
-    if (g18_own_vid($uid) === '') return '<a class="' . e($cls) . '" href="daten18.php">🕶 Ein-Klick-Privat</a>';
     return '<form method="post" action="daten18.php" class="g18-inline"><input type="hidden" name="action" value="' . A94_PRIVATE_ON_ACT . '">'
         . '<button type="submit" class="' . e($cls) . '">🕶 Ein-Klick-Privat</button></form>';
 }
@@ -1013,7 +1012,7 @@ function g18_zentrale_html(array $me, array $st, array $more, bool $rules): stri
         . '<div class="g18-intro">' . g18_text_html('zentrale_intro', $st) . '</div></section>';
     $cards = [];
     if ($rules) $cards[] = ['📜', 'Regeln 18+', 'regeln18.php', '', 'zentrale_rules', ''];
-    $cards[] = ['🔒', 'Daten & Privat', 'daten18.php', g18_own_vid($uid) === '' ? 'Ein-Klick-Privat braucht ein verbundenes VRChat-Konto' : 'Ein-Klick-Privat: aus', 'zentrale_data', ''];
+    $cards[] = ['🔒', 'Daten & Privat', 'daten18.php', 'Ein-Klick-Privat: aus', 'zentrale_data', ''];
     foreach ($more as $k => [$ic, $name, $href, $state, $tk]) $cards[] = [$ic, $name, $href, $state, $tk, $k];
     if (!$more) $cards[] = ['ℹ', 'Weitere Bereiche', '', '', 'zentrale_empty', ''];
     $sizes = g18_fill_sizes(count($cards));

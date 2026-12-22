@@ -265,6 +265,16 @@ t($y === [true, true] && !acc18_private($B) && !acc18_private($ND), 'geteilte Ap
 nx_db()->prepare('UPDATE nexus_devices SET vrc_id = ? WHERE token_hash = ?')->execute([$vidOf($C), 'gwf2' . $tag]);
 $priv($C, true); $y = [acc18_private($ND), acc18_private($C)]; $priv($C, false);
 t($y === [false, true], 'veraltete Geräte-Zeile an fremder VRChat-ID zählt nicht');
+// eigener Eintrag an gn_<Konto>: bleibt, wenn ein anderes Konto mit derselben VRChat-ID seinen Privat-Modus beendet oder die Verbindung wegfällt
+nx_db()->prepare('UPDATE nexus_devices SET vrc_id = ? WHERE token_hash = ?')->execute([$vB, 'gwf2' . $tag]);
+require_once __DIR__ . '/../../inc/modules/adult94.php';
+a94_private_person($B, true, 'test'); $x = [acc18_private($B), acc18_private($ND), nx_private_on(gid_cid($B)), nx_private_on($vB)];
+a94_private_person($ND, false, 'test'); $y = [acc18_private($B), acc18_private($ND), nx_private_on($vB)];
+t($x === [true, true, true, true] && $y === [true, false, false] && v18_allowed($as($B)) === false, 'fremdes Beenden an der geteilten Kennung hebt den eigenen Privat-Modus nicht auf; niemand bleibt fremd gesperrt');
+nx_db()->prepare('UPDATE nexus_devices SET gn_uid = 0 WHERE token_hash = ?')->execute(['gwf' . $tag]);
+$y = acc18_private($B) && !v18_allowed($as($B)); nx_db()->prepare('UPDATE nexus_devices SET gn_uid = ? WHERE token_hash = ?')->execute([$B, 'gwf' . $tag]);
+a94_private_person($B, false, 'test');
+t($y && !acc18_private($B) && v18_allowed($as($B)), 'Verbindung weg → bleibt privat; selbst beenden öffnet wieder');
 nx_db()->prepare('DELETE FROM nexus_devices WHERE token_hash = ?')->execute(['gwf2' . $tag]);
 $db->exec("DELETE FROM age_manual_acc WHERE user_id = $B"); nx_db()->prepare('DELETE FROM nexus_devices WHERE token_hash = ?')->execute(['gwf' . $tag]);
 vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$B, $vB, $acc['display_name'], '', $acc['connected_at']]);

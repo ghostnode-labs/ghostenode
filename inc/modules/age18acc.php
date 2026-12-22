@@ -118,7 +118,8 @@ function v18_valid_uid(int $uid): bool {
 function acc18_linked_vids(int $uid): array {
     require_once __DIR__ . '/ghostid.php';
     $ids = [gid_cid($uid) => true];
-    $web = strtolower(trim((string)((vrc_account($uid) ?: [])['vrc_id'] ?? '')));
+    $st = nx_db()->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?'); $st->execute([$uid]);   // ohne vrc_account(): läuft in Listen je Person
+    $web = strtolower(trim((string)$st->fetchColumn())); $st->closeCursor();
     if ($web !== '') $ids[$web] = true;
     $st = nx_db()->prepare('SELECT DISTINCT vrc_id FROM nexus_devices WHERE gn_uid = ?'); $st->execute([$uid]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) {
