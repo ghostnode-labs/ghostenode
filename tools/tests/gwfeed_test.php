@@ -157,10 +157,17 @@ $col = fn(string $id) => (int)$cdb->query('SELECT rated_by_mod FROM comm_posts W
 t($cdb->query('SELECT rating FROM comm_posts WHERE id = ' . (int)$Z)->fetchColumn() === 'nsfw' && $col($Z) === 1 && $keys(gwf_page($as($A), 'comm')) === ['comm:' . $K1] && gwf_find($as($A), 'comm', $Z) === null, 'umgestufter Beitrag: Merkmal gesetzt, nicht in der Ansicht');
 nc_mod($mod, 'nsfw', ['id' => (int)$K1]);
 t($col($K1) === 0 && $keys(gwf_page($as($A), 'comm')) === ['comm:' . $K1], 'selbst als 18+ eingestufter Beitrag bleibt trotz erneutem Umstufen sichtbar');
+$whoB = nx_account($vB) + ['_mod' => false, '_nsfw' => true];
+$db->prepare("UPDATE users SET active = 1 WHERE id = ?")->execute([$B]);
+try { nc_edit($whoB, (int)$Z, 'Testbeitrag geändert'); $x = ''; } catch (Throwable $e) { $x = $e->getMessage(); }
+t($x === '' && $col($Z) === 1 && gwf_find($as($A), 'comm', $Z) === null, 'Bearbeiten durch die Verfasser:in hebt das Merkmal nicht auf' . $x);
+$cdb->prepare("UPDATE comm_posts SET rating = 'sfw' WHERE id = ?")->execute([(int)$Z]); $x = gwf_find($as($A), 'comm', $Z) === null; nc_mod($mod, 'nsfw', ['id' => (int)$Z]);
+t($x && $col($Z) === 1 && gwf_find($as($A), 'comm', $Z) === null, 'Rückstufung und erneutes Umstufen: weiter nicht in der Ansicht');
 // Bestand: Migration 28 trägt aus dem Protokoll nach; älter als die Protokoll-Frist = unklar
 $Y = $post($vB, 'Testbeitrag alt', $now - 500 * 86400);
 $cdb->exec('UPDATE comm_posts SET rated_by_mod = 0'); $cdb->exec('PRAGMA user_version = 27'); vrc_migrate($cdb);
-t($col($Z) === 1 && $col($K1) === 1 && $col($Y) === 2, 'Migration: Protokollzeilen nachgetragen, Altbestand ohne sichere Herkunft ausgeschlossen');
+$x = [$col($Z), $col($K1), $col($Y)]; $cdb->exec('PRAGMA user_version = 27'); vrc_migrate($cdb);
+t($x === [1, 1, 2] && [$col($Z), $col($K1), $col($Y)] === $x, 'Migration (zweimal): Protokollzeilen nachgetragen, Altbestand ohne sichere Herkunft ausgeschlossen');
 $cdb->exec("DELETE FROM warn_log WHERE action = 'Mod: als NSFW umgestuft' AND detail = '#" . (int)$K1 . "'"); $cdb->exec('UPDATE comm_posts SET rated_by_mod = 0 WHERE id = ' . (int)$K1);
 $cdb->prepare('DELETE FROM comm_posts WHERE id IN (?, ?)')->execute([$Y, $Z]);
 t($keys(gwf_page($as($A), 'comm')) === ['comm:' . $K1], '… danach wie vorher');
