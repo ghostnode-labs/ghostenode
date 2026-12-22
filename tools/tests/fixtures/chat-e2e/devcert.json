@@ -1,0 +1,17 @@
+{
+  "about": "Geräte-Zertifikat (Plan E5 5.3); feste Testschlüssel, keine echten Daten",
+  "uid": "usr_AAAAaaaa-0000-4000-8000-000000000001",
+  "at": 1766400000000,
+  "issuer": {
+    "device": "31eec62630cdbf02",
+    "ik_sig": "wFK1B7ce4Xbxg+gG/DGe9eDv1+TUrM3s5ewsdPQtkzM=",
+    "pkcs8": "MC4CAQAwBQYDK2VwBCIEIMLQ5ec9o74w8jPu7g6GA9hb2ERFMFOcwjpLipre7r6z"
+  },
+  "device": {
+    "device": "6c8e1887e7b2497b",
+    "ik_sig": "DEZTqocKpb8/sIb+IgExUnToYiLkPr+NnU00yuLWasc=",
+    "ik_dh": "9T9Hrng2Ls9Qu93upMgdBwEMnCpAZqRjN+KVISohMXE="
+  },
+  "data": "6e657875732d646576636572742d763100287573725f61616161616161612d303030302d343030302d383030302d303030303030303030303031c052b507b71ee176f183e806fc319ef5e0efd7e4d4accdece5ec2c74f42d93330c4653aa870aa5bf3fb086fe2201315274e86222e43ebf8d9d4d34cae2d66ac7f53f47ae78362ecf50bbddeea4c81d07010c9c2a4066a46337e295212a2131710000019b45a50000",
+  "sig": "2wamwPyW0FuE9AXHESVCVPUECkPA32FFkzslh5THskPw895nVrVZvH54nwK1spHQQlIxIS6mJWjQI42S/59vAw=="
+}

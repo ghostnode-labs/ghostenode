@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// GhostCommunity E5-B5 – Attrappen für Node: „Browser“ (IndexedDB im Speicher, Web Locks, BroadcastChannel) zum Laden der echten
+// Dateien aus assets/js, und ein Schein-Briefkasten wie inc/modules/nexuschat_core.php (Browser- UND App-Seite). Nur Testdaten.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const JS = path.join(__dirname, '..', '..', 'assets', 'js');
+const FILES = ['gc-e2ecore.js', 'gchat-proto.js', 'gchat-store.js', 'gchat-trust.js', 'gchat-core.js', 'gc-e2e-bridge.js', 'gc-roomcrypt.js', 'gc-imgstrip.js', 'gc-albumcrypt.js'];
+const CODE = FILES.map(f => new Function('self', 'module', fs.readFileSync(path.join(JS, f), 'utf8')));
+
+// ---------------------------------------------------------------- IndexedDB im Speicher (nur was gchat-store.js braucht)
+const cmp = (a, b) => {
+    const x = Array.isArray(a), y = Array.isArray(b);
+    if (x !== y) return x ? 1 : -1;
+    if (!x) return a < b ? -1 : a > b ? 1 : 0;
+    for (let i = 0; i < Math.min(a.length, b.length); i++) { const c = cmp(a[i], b[i]); if (c) return c; }
+    return a.length - b.length;
+};
+class Range { constructor(l, u) { this.l = l; this.u = u; } has(k) { return cmp(k, this.l) >= 0 && cmp(k, this.u) <= 0; } static bound(l, u) { return new Range(l, u); } }
+const enc = k => JSON.stringify(k);
+
+function fakeIdb() {
+    const dbs = new Map();   // Name → { stores: Map(name → Map(enc(key) → { key, value })), queue: Promise }
+    const request = () => ({ onsuccess: null, onerror: null, result: undefined });
+    function connection(data) {
+        const db = {
+            objectStoreNames: { contains: n => data.stores.has(n) },
+            createObjectStore: n => { data.stores.set(n, new Map()); },
+            close() { this.closed = true; },
+            transaction(names, mode) {
+                if (this.closed) { const e = new Error('closed'); e.name = 'InvalidStateError'; throw e; }
+                const list = [].concat(names), ops = [];
+                let aborted = false, work = null;
+                const tx = { oncomplete: null, onabort: null, onerror: null, error: null, abort() { aborted = true; },
+                    objectStore(n) {
+                        const op = (fn) => { const r = request(); ops.push(() => { r.result = fn(work.get(n)); if (r.onsuccess) r.onsuccess({ target: r }); }); return r; };
+                        const rows = (m, range) => [...m.values()].filter(x => range.has(x.key)).sort((a, b) => cmp(a.key, b.key));
+                        return {
+                            get: key => op(m => { const x = m.get(enc(key)); return x ? structuredClone(x.value) : undefined; }),
+                            put: (value, key) => { const v = structuredClone(value), k = structuredClone(key); return op(m => { m.set(enc(k), { key: k, value: v }); return k; }); },
+                            delete: key => op(m => { if (key instanceof Range) for (const x of rows(m, key)) m.delete(enc(x.key)); else m.delete(enc(key)); }),
+                            getAll: range => op(m => rows(m, range).map(x => structuredClone(x.value))),
+                            getAllKeys: range => op(m => rows(m, range).map(x => x.key)),
+                        };
+                    },
+                };
+                data.queue = data.queue.then(() => new Promise(done => setImmediate(() => {
+                    work = new Map(list.map(n => [n, new Map(data.stores.get(n))]));
+                    while (!aborted && ops.length) { try { ops.shift()(); } catch (e) { tx.error = e; aborted = true; } }
+                    if (aborted) { if (tx.onabort) tx.onabort(); } else {
+                        if (mode === 'readwrite') for (const [n, m] of work) data.stores.set(n, m);
+                        if (tx.oncomplete) tx.oncomplete();
+                    }
+                    done();
+                })));
+                return tx;
+            },
+        };
+        return db;
+    }
+    return {
+        dbs,
+        open(name) {
+            const r = request();
+            setImmediate(() => {
+                const fresh = !dbs.has(name);
+                if (fresh) dbs.set(name, { stores: new Map(), queue: Promise.resolve() });
+                r.result = connection(dbs.get(name));
+                if (fresh && r.onupgradeneeded) r.onupgradeneeded();
+                r.onsuccess();
+            });
+            return r;
+        },
+        deleteDatabase(name) { const r = request(); setImmediate(() => { dbs.delete(name); r.onsuccess(); }); return r; },
+    };
+}
+
+/** ein Browser: eigene Datenbank und Sperren; load() = eine neue Seite (Tab) darin */
+function browser() {
+    const indexedDB = fakeIdb(), queues = new Map(), channels = new Set();
+    const locks = { request(name, fn) { const p = (queues.get(name) || Promise.resolve()).then(fn); queues.set(name, p.then(() => {}, () => {})); return p; } };
+    class Channel {
+        constructor() { this.onmessage = null; channels.add(this); }
+        postMessage(data) { for (const c of channels) if (c !== this) setImmediate(() => { if (channels.has(c) && c.onmessage) c.onmessage({ data }); }); }
+        close() { channels.delete(this); }
+    }
+    return {
+        indexedDB,
+        load() {
+            const self = { indexedDB, IDBKeyRange: Range, navigator: { locks }, BroadcastChannel: Channel, crypto: crypto.webcrypto, DOMException, TextEncoder, TextDecoder, AbortSignal, FormData, Blob, fetch: (...a) => self.fetchFn(...a) };
+            for (const run of CODE) run(self, undefined);
+            return self;
+        },
+    };
+}
+
+// ---------------------------------------------------------------- Schein-Briefkasten
+const copy = x => JSON.parse(JSON.stringify(x));
+const idOf = ik => crypto.createHash('sha256').update(Buffer.from(ik, 'base64')).digest('hex').slice(0, 16);
+const err = (status, code, message) => Object.assign(new Error(message || code), { status, code, retry: status === 429 || status === 401 || status >= 500 });
+
+function mailbox() {
+    const x = { devs: {}, inbox: [], nextId: 1, gone: new Set(), calls: [], fail: null, view: null, blocked: null };
+    const of = uid => Object.entries(x.devs).filter(([, d]) => d.uid === uid);
+    const mine = (uid, b) => {
+        const d = x.devs[b.device];
+        if (!d || d.uid !== uid) throw x.gone.has(b.device) ? err(410, 'removed') : err(404, 'unreg');
+        if (b.inst !== undefined && d.inst !== b.inst) throw err(409, 'anderswo');
+        return d;
+    };
+    const handlers = {
+        publish(uid, b) {
+            const id = idOf(b.ik_sig);
+            if (x.gone.has(id)) throw err(410, 'removed');
+            const ok = crypto.verify(null, Buffer.concat([Buffer.from('spk'), Buffer.from(b.spk.pub, 'base64'), Buffer.from(b.ik_dh, 'base64')]),
+                crypto.createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(b.ik_sig, 'base64')]), format: 'der', type: 'spki' }), Buffer.from(b.spk.sig, 'base64'));
+            if (!ok) throw err(400, 'spk');
+            let d = x.devs[id];
+            if (d && d.uid !== uid) throw err(403, 'foreign');
+            if (d && b.inst !== undefined && !b.reset && d.inst !== b.inst) throw err(409, 'anderswo');
+            const same = d && d.inst === b.inst;
+            // wie der Server: neues Zertifikat nur von einem gerade angemeldeten Gerät desselben Kontos
+            const cert = b.cert && !(d && d.cert && d.cert.sig === b.cert.sig) ? b.cert : null;
+            if (cert && !of(uid).some(([k]) => k === cert.by)) throw err(400, 'cert');
+            d = x.devs[id] = d || { uid, opks: [], seq: 0, sent: '', top: 0, created: Math.floor(Date.now() / 1000) };
+            Object.assign(d, { ik_dh: b.ik_dh, ik_sig: b.ik_sig, spk: b.spk, inst: b.inst, protos: b.protos || d.protos || ['nexus-v1'] });
+            if (cert) d.cert = cert;
+            if (b.reset && !same) { d.opks = []; d.seq = 0; d.sent = ''; d.top = 0; }
+            for (const o of b.opks || []) if (b.inst === undefined ? !d.opks.some(y => y.id === o.id) : o.id > d.top) d.opks.push(o);
+            d.top = d.opks.reduce((n, o) => Math.max(n, o.id), d.top);
+            return { device: id, opks: d.opks.length, protos: d.protos, seq: d.seq };
+        },
+        devices(uid, b) { return { devices: of(b.uid).map(([device, d]) => Object.assign({ device, ik_dh: d.ik_dh, ik_sig: d.ik_sig, spk: d.spk, protos: d.protos, created: d.created }, d.cert ? { cert: d.cert } : {})) }; },
+        bundles(uid, b) { return { bundles: of(b.uid).filter(([id]) => !(b.skip || []).includes(id)).map(([device, d]) => ({ device, ik_dh: d.ik_dh, ik_sig: d.ik_sig, spk: d.spk, opk: d.opks.shift() || null, protos: d.protos })) }; },
+        send(uid, b) {
+            const d = mine(uid, b);
+            const miss = [], put = () => {
+                let ok = 0;
+                for (const m of b.msgs) {
+                    const to = x.devs[m.dev];
+                    if (!to || to.uid !== m.to) { miss.push(m.dev); continue; }
+                    assertBody(m.body);
+                    ok++;
+                    x.inbox.push({ id: x.nextId++, to: m.dev, from: uid, from_dev: b.device, body: m.body, at: Math.floor(Date.now() / 1000) });
+                }
+                return ok;
+            };
+            if (b.seq === undefined && b.inst === undefined) return { ok: put() };
+            const sum = JSON.stringify(b.msgs), again = d.sent === sum;
+            if (!(b.seq > d.seq)) {
+                if (b.seq === d.seq && again) return { ok: b.msgs.length, again: true };
+                throw Object.assign(err(409, 'rueckgespult'), { seq: d.seq });
+            }
+            d.seq = b.seq; d.sent = sum;
+            return again ? { ok: b.msgs.length, again: true, miss } : { ok: put(), miss };
+        },
+        fetch(uid, b) { const d = mine(uid, b); return { msgs: x.inbox.filter(m => m.to === b.device).slice(0, 200).map(m => ({ id: m.id, from: m.from, from_dev: m.from_dev, body: m.body, at: m.at })), opks: d.opks.length, sig_opks: 99, sig_kybers: 99 }; },
+        ack(uid, b) { mine(uid, b); x.inbox = x.inbox.filter(m => !(m.to === b.device && b.ids.includes(m.id))); return { ok: true }; },
+        remove(uid, b) { if (!x.devs[b.device] || x.devs[b.device].uid !== uid) throw err(404, 'unreg'); delete x.devs[b.device]; x.gone.add(b.device); x.inbox = x.inbox.filter(m => m.to !== b.device); return { ok: true }; },
+    };
+    function assertBody(body) { if (typeof body !== 'string' || !body || body.length > 30000) throw new Error('Body-Grenze verletzt'); }
+    /**
+     * Aufruf wie vom Konto uid. x.fail(uid, aktion, daten) → Fehler zum Werfen (vor der Ausführung) oder 'lost' (ausgeführt, Antwort weg);
+     * x.view(uid, aktion, antwort, daten) → verfälschte Antwort (bösartiger Server)
+     */
+    x.api = uid => async (a, b0) => {
+        const b = copy(b0 || {});
+        x.calls.push({ uid, a, b });
+        const f = x.fail && x.fail(uid, a, b);
+        if (f && f !== 'lost') throw f;
+        if (!handlers[a]) throw err(400, 'unknown', 'unbekannte Aktion ' + a);
+        let out = copy(handlers[a](uid, b));
+        if (f === 'lost') throw Object.assign(new Error('Antwort verloren'), { net: true, retry: true });
+        if (x.view) out = x.view(uid, a, out, b) || out;
+        return out;
+    };
+    x.net = uid => ({ call: x.api(uid) });
+    return x;
+}
+
+const U = c => 'usr_' + c.repeat(8) + '-0000-4000-8000-000000000001';
+
+/** ein Browser-Client mit echtem Speicher, Kern und Ablauf. o: { browser (vorhandener = zweiter Tab), shared, noSetup } */
+async function client(box, uid, o) {
+    const x = o || {}, br = x.browser || browser(), self = br.load();
+    const store = await self.GChatStore.open({ uid, confirmedAt: Date.now() });
+    const chat = self.GChatCore.create({ store, net: box.net(uid), now: x.now });
+    if (!x.noSetup) await chat.setup();
+    const c = {
+        uid, br, self, store, chat,
+        id: async () => (await chat.status()).device,
+        texts: async peer => (await store.history(peer)).filter(m => !m.sys && !m.me && !m.deleted).map(m => m.text),
+        mine: async peer => (await store.history(peer)).filter(m => !m.sys && m.me && !m.deleted).map(m => m.text),
+        errors: async () => { const out = []; for (const i of await store.list('msg')) if (i.value.sys) out.push(i.value.text); return out; },
+        /** abholen und warten, bis der Eingang zugestellt ist */
+        async sync() { const n = await chat.poll(); await store.deliver(); return n; },
+        close() { store.close(); },
+    };
+    return c;
+}
+
+module.exports = { browser, mailbox, client, U, err, idOf, copy, fakeIdb };
