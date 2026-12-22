@@ -17,6 +17,7 @@ log = logging.getLogger('gnauth')
 
 SUPERUSER = 'SuperUser'
 UID_OFFSET_DEFAULT = 1000000
+EVENT_GROUP = 'gn_ev_'       # Event-Räume: endet das Event, trifft das nur, wer in diesem Raum sitzt
 
 # Rechte-Bits aus der Slice-Datei von mumble-server (MumbleServer.ice / Murmur.ice, „Permission…“-Konstanten)
 P_WRITE = 0x01
@@ -234,9 +235,11 @@ class Core:
             return 'Bitte mit VRC Nexus verbinden (andere Mumble-Programme nur für Admins).'
         if auth_g is not None and sync_u is not None:
             lost = [g for g in auth_g if g not in sync_u['groups']]
-            if lost:
+            if any(not g.startswith(EVENT_GROUP) for g in lost):
                 return 'Deine Rechte haben sich geändert – bitte neu verbinden.'
+            groups = [g for g in groups if g not in lost]
         need = (channel_require or {}).get(user.channel) or []
-        if any(g not in groups for g in need):
-            return 'Kein Zugang zu diesem Kanal.'
+        missing = [g for g in need if g not in groups]
+        if missing:
+            return 'Das Event ist vorbei.' if all(g.startswith(EVENT_GROUP) for g in missing) else 'Kein Zugang zu diesem Kanal.'
         return None

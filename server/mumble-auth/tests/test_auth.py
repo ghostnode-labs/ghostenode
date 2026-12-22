@@ -150,6 +150,31 @@ class ForeignClientTest(unittest.TestCase):
         self.assertIsNotNone(self.c.check_user(user(2, 1000001, channel=9), {9: ['gn_v18']}))
         self.assertIsNone(self.c.check_user(user(2, 1000001, channel=8), {9: ['gn_v18']}))
 
+    def test_event_end_only_hits_people_inside(self):
+        """Verlust einer gn_ev_-Gruppe trennt nur, wer in diesem Event-Raum sitzt – niemanden aus seinem Club-Kanal."""
+        self.c.authenticate('x', tok(groups=['gn_user', 'gn_club_7', 'gn_ev_5']))
+        d = sample()
+        d['users'][0]['groups'] = ['gn_user', 'gn_club_7', 'gn_ev_5']
+        self.c.apply_sync(d)
+        require = {9: ['gn_ev_5']}
+        self.assertIsNone(self.c.check_user(user(1, 1000042, channel=9), require))
+        d['users'][0]['groups'] = ['gn_user', 'gn_club_7']                 # Event vorbei
+        self.c.apply_sync(d)
+        self.assertIsNone(self.c.check_user(user(1, 1000042, channel=3), require))
+        self.assertEqual(self.c.check_user(user(1, 1000042, channel=9), require), 'Das Event ist vorbei.')
+        d['users'][0]['groups'] = ['gn_user']                              # zusätzlich Club verlassen → wie bisher überall
+        self.c.apply_sync(d)
+        self.assertIn('Rechte', self.c.check_user(user(1, 1000042, channel=3), require))
+
+    def test_recycled_event_channel(self):
+        """Derselbe Kanal für ein neues Event: wer noch mit der alten Gruppe drin sitzt, wird getrennt."""
+        self.c.authenticate('x', tok(groups=['gn_user', 'gn_ev_5']))
+        d = sample()
+        d['users'][0]['groups'] = ['gn_user', 'gn_ev_5']
+        self.c.apply_sync(d)
+        self.assertIsNotNone(self.c.check_user(user(1, 1000042, channel=9), {9: ['gn_ev_6']}))
+        self.assertIsNone(self.c.check_user(user(1, 1000042, channel=9), {9: ['gn_ev_5']}))
+
 
 if __name__ == '__main__':
     unittest.main()

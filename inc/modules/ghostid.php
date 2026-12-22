@@ -182,7 +182,7 @@ const GID_CLUB_ACTS = ['list', 'view', 'create', 'update', 'join', 'leave', 'man
     'event_cancel', 'event_plan', 'rsvp', 'calendar', 'ban', 'unban', 'appeal', 'appeal_decide', 'queue', 'queue_decide', 'wordfilter', 'ticket_new',
     'tickets', 'ticket_view', 'ticket_reply', 'partners', 'partner_request', 'partner_answer', 'invite_new', 'invites', 'invite_delete', 'stats',
     'moddash', 'mod_role', 'mod_ban', 'mod_unban', 'task_list', 'task_add', 'task_set', 'task_delete', 'goals', 'goal_save', 'goal_delete',
-    'attend', 'attend_set', 'event_ics'];
+    'attend', 'attend_set', 'event_ics', 'voice_info', 'voice_set', 'voice_room', 'voice_room_del', 'event_voice'];
 /** Aktionen, die VRChat brauchen – gibt es in GhostCommunity nicht (klare Ablehnung statt „unbekannt“) */
 const GID_VRC_ACTS = ['vrc_friends', 'friends_vrc', 'locations', 'location', 'instance', 'instances', 'invite_vrc', 'world', 'world_note', 'groups', 'group', 'pulse'];
 
@@ -220,6 +220,7 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         $data = $J('data');
         unset($data['adult']);   // 18+-Clubs nie über diesen Weg (ad_club_flag würde ohnehin ablehnen)
         require_once __DIR__ . '/clubs.php';
+        if (in_array($sub, CLV_ACTIONS, true) && $sub !== 'voice_info') gch_need_real((array)$user);   // Sprachräume ändern: nicht in „Ansicht als Rolle“
         return cl_action($who, $sub, $data);
     }
     switch ($act) {
