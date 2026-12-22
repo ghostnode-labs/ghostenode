@@ -1,0 +1,22 @@
+// GhostCommunity V5 „Code für Mumble-Programm“ – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
+Code für Mumble-Programm	Code for a Mumble client	Code pour un logiciel Mumble	Mumbleアプリ用コード
+Für ein gewöhnliches Mumble-Programm, z. B. unter Linux oder auf dem iPhone. Der Code gilt 5 Minuten und für eine Anmeldung.	For a regular Mumble client, e.g. on Linux or iPhone. The code is valid for 5 minutes and one sign-in.	Pour un logiciel Mumble ordinaire, par exemple sous Linux ou sur iPhone. Le code est valable 5 minutes et pour une seule connexion.	LinuxやiPhoneなどで使う通常のMumbleアプリ向けです。コードは5分間有効で、1回のログインにのみ使えます。
+Nach jeder Trennung brauchst du einen neuen Code.	After every disconnect you need a new code.	Après chaque déconnexion, il vous faut un nouveau code.	切断するたびに新しいコードが必要です。
+Pro Konto geht nur eine Verbindung: Verbindest du dich mit Mumble, wird deine Verbindung in VRC Nexus oder im Browser getrennt – und umgekehrt.	Only one connection per account: connecting with Mumble disconnects you in VRC Nexus or the browser – and vice versa.	Une seule connexion par compte : en vous connectant avec Mumble, votre connexion dans VRC Nexus ou dans le navigateur est coupée – et inversement.	接続はアカウントごとに1つだけです。Mumbleで接続すると、VRC Nexusやブラウザの接続は切断されます（逆も同様です）。
+In Mumble fragt das Programm nach dem Passwort: Dort fügst du den Code ein. Ist Mumble schon mit dem Server verbunden, trenne zuerst.	Mumble asks for a password: paste the code there. If Mumble is already connected to the server, disconnect first.	Mumble demande un mot de passe : collez-y le code. Si Mumble est déjà connecté au serveur, déconnectez-vous d’abord.	Mumbleがパスワードを尋ねたら、コードを貼り付けてください。すでにサーバーに接続している場合は、先に切断してください。
+Aufnehmen nur mit Zustimmung aller.	Record only with everyone’s consent.	Enregistrez uniquement avec l’accord de tous.	録音は全員の同意がある場合のみ行ってください。
+Gib den Code niemandem: Wer ihn hat, ist unter deinem Namen im Sprachraum.	Do not give the code to anyone: whoever has it is in the voice room under your name.	Ne donnez ce code à personne : celui qui l’a se trouve dans le salon vocal sous votre nom.	コードを誰にも渡さないでください。持っている人はあなたの名前でボイスルームに入れます。
+Du findest dort nur Räume, die es auch im Browser gibt.	There you will only find rooms that are also available in the browser.	Vous n’y trouverez que les salons également disponibles dans le navigateur.	そこではブラウザーでも利用できるルームだけが表示されます。
+Code holen	Get code	Obtenir un code	コードを取得
+Code (Passwort)	Code (password)	Code (mot de passe)	コード（パスワード）
+In Mumble öffnen	Open in Mumble	Ouvrir dans Mumble	Mumbleで開く
+Klappt „In Mumble öffnen“ nicht, kopiere die Angaben von Hand.	If “Open in Mumble” does not work, copy the details by hand.	Si « Ouvrir dans Mumble » ne fonctionne pas, copiez les informations à la main.	「Mumbleで開く」が使えない場合は、情報を手動でコピーしてください。
+Der Code ist abgelaufen – hol dir einen neuen.	The code has expired – get a new one.	Le code a expiré – obtenez-en un nouveau.	コードの有効期限が切れました。新しいコードを取得してください。
+Neuer Code bereit.	New code ready.	Nouveau code prêt.	新しいコードを発行しました。
+Bitte mit Strg+C bzw. über das Menü kopieren.	Please copy with Ctrl+C or via the menu.	Copiez avec Ctrl+C ou via le menu.	Ctrl+Cまたはメニューからコピーしてください。
+Gültig noch #:#	Valid for #:# more	Encore valable #:#	残り #:#
+Kopiert.	Copied.	Copié.	コピーしました。
+Zu viele Codes – bitte eine Minute warten.	Too many codes – please wait a minute.	Trop de codes – veuillez patienter une minute.	コードの取得が多すぎます。1分お待ちください。
+Andere Mumble-Programme sind ausgeschaltet.	Third-party Mumble clients are switched off.	Les autres logiciels Mumble sont désactivés.	他のMumbleアプリは無効になっています。
+Verschieben …	Move …	Déplacer …	移動 …
+Kein Kanal, in den verschoben werden kann.	No channel to move to.	Aucun salon de destination.	移動先のチャンネルはありません。

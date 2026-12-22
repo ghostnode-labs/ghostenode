@@ -36,6 +36,12 @@
             + '<div class="nw-text" style="margin-top:6px">' + esc(c.descr.slice(0, 180)) + '</div>'
             + (c.my_role ? '<div class="nw-muted" style="margin-top:4px">' + (ROLE[c.my_role] || '') + '</div>' : '') + '</div>';
     }
+    // 🎙 GhostVoice: Sprachraum zum Event (offen 15 Minuten vor Beginn bis 30 Minuten nach Ende); den Haken setzt nur die Leitung
+    function evVoice(e) {
+        if (e.status !== 'active' || !(e.voice_until > Date.now() / 1000) || (!e.voice && !e.voice_manage)) return '';
+        return '<div class="nw-row cl-evvoice">' + (e.voice ? '<span class="nw-muted">🎙 <span>Sprachraum zum Event</span> · <span>' + (e.voice_open ? 'jetzt offen' : 'offen ab') + '</span>' + (e.voice_open ? '' : ' ' + esc(dt(e.voice_from))) + '</span>' : '')
+            + (e.voice_manage ? '<button type="button" class="btn btn-sm" data-evvoice="' + (e.voice ? '0' : '1') + '">' + (e.voice ? 'Sprachraum entfernen' : '🎙 Sprachraum dazu') + '</button>' : '') + '</div>';
+    }
     function evCard(e, withClub) {
         const full = e.capacity && e.going >= e.capacity;
         const st = { going: '✅ angemeldet', wait: '⏳ Warteliste', maybe: '🤔 vielleicht' }[e.mine] || '';
@@ -44,6 +50,7 @@
             + (withClub && e.club ? '<div class="nw-muted">🏠 <a href="#" data-goclub="' + esc(e.club.slug) + '">' + esc(e.club.name) + '</a> · ' + esc(meta.topics[e.club.topic] || '') + ' · ' + esc(meta.langs[e.club.lang] || '') + '</div>' : '')
             + (e.plan_board ? '<div class="nw-muted">📋 <a href="' + esc(e.plan_board) + '" target="_blank" rel="noopener noreferrer">Planungs-Board öffnen ↗</a></div>' : '')
             + (e.place ? '<div class="nw-muted">📍 ' + esc(e.place) + '</div>' : '') + (e.descr ? '<div class="nw-text">' + esc(e.descr) + '</div>' : '')
+            + evVoice(e)
             + '<div class="nw-row" style="margin-top:6px"><span class="nw-muted">👥 ' + e.going + (e.capacity ? ' / ' + e.capacity : '') + (e.wait ? ' · ⏳ ' + e.wait : '') + (e.maybe ? ' · 🤔 ' + e.maybe : '') + '</span><span class="sp"></span>'
             + (st ? '<span class="nw-muted">' + st + '</span>' : '')
             + (e.status === 'active' && e.ends > Date.now() / 1000 ? (e.mine === 'going' || e.mine === 'wait' ? '' : '<button type="button" class="btn btn-sm" data-rsvp="going">' + (full ? '⏳ Auf Warteliste' : '✅ Dabei') + '</button>') + (e.mine === 'maybe' ? '' : '<button type="button" class="btn btn-sm" data-rsvp="maybe" title="Vielleicht">🤔</button>')
@@ -52,8 +59,35 @@
     function bindEv(root) {
         $$('[data-ev]', root).forEach(el => $$('[data-rsvp]', el).forEach(b => b.onclick = () => call('rsvp', { id: +el.dataset.ev, status: b.dataset.rsvp })
             .then(d => { toast(d.msg); el.outerHTML = evCard(d.event, false); bindEv(root); }).catch(fail)));
+        $$('[data-ev]', root).forEach(el => { const b = $('[data-evvoice]', el); if (b) b.onclick = () => call('event_voice', { id: +el.dataset.ev, on: +b.dataset.evvoice })
+            .then(d => { toast(d.msg); el.outerHTML = evCard(d.event, false); bindEv(root); }).catch(fail); });
         $$('[data-goclub]', root).forEach(a => a.onclick = ev => { ev.preventDefault(); openClub(a.dataset.goclub); });
         if (staffNow) $$('[data-ev]', root).forEach(el => { if ($('[data-door]', el)) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm'; b.dataset.door = '1'; b.textContent = '🚪 Einlass-Liste'; b.onclick = () => door(+el.dataset.ev, el); const row = el.querySelector('.nw-row:last-child') || el; row.appendChild(b); });
+    }
+    /** 🎙 GhostVoice: Club-Sprachraum mit bis zu 3 Unterräumen – Rechte prüft der Server bei jeder Anfrage */
+    function voiceTab(pane, v, slug) {
+        const speak = sel => Object.entries(v.speak).map(([k, t]) => '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + esc(t) + '</option>').join('');
+        const roomForm = (r, i) => '<div class="cl-vroom" data-room="' + (r ? r.id : 0) + '"><label><span>' + (r ? 'Raumname' : 'Neuer Raum') + '</span><input data-rn maxlength="' + v.name_max + '" value="' + esc(r ? r.name : '') + '"></label>'
+            + '<label><span>Sprechen dürfen</span><select data-rs>' + speak(r ? r.speak : 'all') + '</select></label>'
+            + '<button type="button" class="btn btn-sm" data-rsave>' + (r ? 'Speichern' : '➕ Anlegen') + '</button>' + (r ? '<button type="button" class="btn btn-sm" data-rdel>Entfernen</button>' : '') + '</div>';
+        pane.innerHTML = '<div class="cl-mdash cl-voice"><div class="nw-card sz-m"><h3>🎙 Sprachraum</h3>'
+            + '<p><b>' + (v.enabled ? '✅ eingeschaltet' : '⏸ ausgeschaltet') + '</b></p>'
+            + (v.available ? '' : '<p class="nw-muted">Die Sprachräume sind auf dieser Webseite gerade nicht verfügbar.</p>')
+            + '<p class="nw-muted">Alle Mitglieder kommen hinein. Wer den Club verlässt, verliert den Zugang.</p>'
+            + '<p class="nw-muted">Wer schon mit einem Sprachraum verbunden ist, bekommt neue Zugänge erst beim nächsten Verbinden.</p>'
+            + (v.hidden_name ? '<p class="nw-muted">Im Sprachprogramm steht nur eine Nummer statt des Club-Namens, weil dort alle Verbundenen die Kanalliste sehen.</p>' : '')
+            + '<div class="nw-row">' + (APP ? '' : '<a class="btn btn-sm btn-gold" href="community.php?v=voice">Zu den Sprachräumen</a>')
+            + (v.can_manage ? '<button type="button" class="btn btn-sm" data-von="' + (v.enabled ? '0' : '1') + '">' + (v.enabled ? 'Ausschalten' : 'Einschalten') + '</button>' : '') + '</div></div>'
+            + '<div class="nw-card sz-m"><h3>Unterräume</h3>'
+            + (v.can_manage ? v.rooms.map(roomForm).join('') + (v.rooms.length < v.max ? roomForm(null) : '<p class="nw-muted">Höchstens 3 Unterräume.</p>')
+                : (v.rooms.length ? v.rooms.map(r => '<div class="nw-row cl-mem"><b>' + esc(r.name) + '</b><span class="nw-muted">' + (r.speak === 'lead' ? 'nur Leitung' : 'alle Mitglieder') + '</span></div>').join('') : '<p class="nw-muted">Keine Unterräume.</p>'))
+            + '</div></div>';
+        const done = d => { toast(d.msg); Object.assign(v, d.voice); voiceTab(pane, v, slug); };
+        const on = $('[data-von]', pane); if (on) on.onclick = () => call('voice_set', { club: slug, on: +on.dataset.von }).then(done).catch(fail);
+        $$('[data-room]', pane).forEach(el => {
+            $('[data-rsave]', el).onclick = () => call('voice_room', { club: slug, id: +el.dataset.room, name: $('[data-rn]', el).value, speak: $('[data-rs]', el).value }).then(done).catch(fail);
+            const del = $('[data-rdel]', el); if (del) del.onclick = () => confirm('Raum entfernen?') && call('voice_room_del', { club: slug, id: +el.dataset.room }).then(done).catch(fail);
+        });
     }
     /** 7.3.2: Einlass-Liste – Zusagen beim Einlass abhaken (bei 18+-Clubs nur mit gültiger Freigabe) */
     function door(id, el) {
@@ -160,6 +194,7 @@
                 + '<div data-joinbox></div></div>';
             const tabs = [['feed', '📰 Feed'], ['events', '📅 Events'], ['gallery', '🖼 Galerie'], ['rules', '📜 Regeln']];
             if (d.is_member) tabs.push(['members', '👥 Mitglieder'], ['archive', '🗄 Archiv']);
+            if (d.voice) tabs.push(['voice', '🎙 Sprachraum']);
             if (staff) tabs.push(['apps', '📨 Bewerbungen' + (d.applications && d.applications.length ? ' (' + d.applications.length + ')' : '')]);
             tabs.push(['tickets', '🎫 ' + (staff ? 'Tickets' + (d.tickets_open ? ' (' + d.tickets_open + ')' : '') : 'Kontakt')]);   // 7.2
             if (staff) tabs.push(['dash', '🧭 Mod-Dashboard'], ['mod', '🛡 Moderation' + (d.queue ? ' (' + d.queue + ')' : '')], ['partner', '🤝 Partner'], ['invites', '🔗 Einladen'], ['stats', '📊 Statistik']);
@@ -169,6 +204,7 @@
             const show = t => {
                 tab = t; $$('[data-t]', body).forEach(b => b.classList.toggle('btn-gold', b.dataset.t === t));
                 if (window.NexusClubsExt && window.NexusClubsExt.owns(t)) { window.NexusClubsExt.render(t, pane, { d, c, slug, staff, call, reload, esc, toast, fail, dt, APP, site: () => site }); return; }   // 9.9
+                if (t === 'voice') voiceTab(pane, d.voice, slug);
                 if (t === 'rules') pane.innerHTML = '<div class="nw-card"><div class="nw-text">' + (c.rules ? esc(c.rules) : '<span class="nw-muted">Keine Regeln eingetragen.</span>') + '</div></div>';
                 if (t === 'feed') {
                     if (!d.posts) { pane.innerHTML = '<div class="nw-card nw-muted">Der Feed ist nur für Mitglieder sichtbar.</div>'; return; }
@@ -187,6 +223,7 @@
                         + '<label class="cl-wide">Titel<input data-e="title" maxlength="80"></label><label>Beginn<input type="datetime-local" data-e="starts" value="' + dIn(Math.ceil(Date.now() / 3600000 + 24) * 3600) + '"></label>'
                         + '<label>Ende<input type="datetime-local" data-e="ends"></label><label class="cl-wide">Ort (Welt / Instanz)<input data-e="place" maxlength="160"></label><label>Plätze (0 = offen)<input type="number" min="0" max="500" data-e="capacity" value="0"></label>'
                         + '<label class="cl-chk"><input type="checkbox" data-e="members_only"> nur für Mitglieder</label><label class="cl-chk"><input type="checkbox" data-e="pride"> 🏳️‍🌈 Pride-Termin</label>'
+                        + '<label class="cl-chk"><input type="checkbox" data-e="voice"> 🎙 Sprachraum zum Event</label>'
                         + (d.plan && d.plan.ok ? '<label class="cl-wide">📋 Planungs-Board (CryptPad-Link, optional)<input data-e="plan_board" maxlength="600" placeholder="https://…/kanban/#/…"></label>' : '') + '<label class="cl-wide">Beschreibung<textarea data-e="descr" rows="2" maxlength="2000"></textarea></label></div>'
                         + '<div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-evsave>Event anlegen</button></div></details>' : '')
                         + (list.length ? list.map(e => evCard(e, false) + (staff && t === 'events' ? '<div class="nw-row" style="margin:-6px 0 8px"><span class="sp"></span>' + (d.plan && d.plan.ok ? '<button type="button" class="btn btn-sm" data-evplan="' + e.id + '" data-cur="' + esc(e.plan_board || '') + '">📋 Board</button>' : '') + '<button type="button" class="btn btn-sm" data-evcancel="' + e.id + '">❌ Absagen</button></div>' : '')).join('')
@@ -194,7 +231,7 @@
                     bindEv(pane);
                     const sv = $('[data-evsave]', pane);
                     if (sv) sv.onclick = () => { const g = k => $('[data-e="' + k + '"]', pane); const ts = s => s ? Math.floor(new Date(s).getTime() / 1000) : 0;
-                        call('event_save', Object.assign({ club: slug, title: g('title').value, starts: ts(g('starts').value), ends: ts(g('ends').value), place: g('place').value, capacity: +g('capacity').value || 0, members_only: g('members_only').checked ? 1 : 0, pride: g('pride').checked ? 1 : 0, descr: g('descr').value }, g('plan_board') ? { plan_board: g('plan_board').value.trim() } : {}))
+                        call('event_save', Object.assign({ club: slug, title: g('title').value, starts: ts(g('starts').value), ends: ts(g('ends').value), place: g('place').value, capacity: +g('capacity').value || 0, members_only: g('members_only').checked ? 1 : 0, pride: g('pride').checked ? 1 : 0, voice: g('voice').checked ? 1 : 0, descr: g('descr').value }, g('plan_board') ? { plan_board: g('plan_board').value.trim() } : {}))
                             .then(r => { toast(r.msg); reload(); }).catch(fail); };
                     $$('[data-evplan]', pane).forEach(b => b.onclick = () => { const v = prompt('Link zum Planungs-Board (CryptPad). Am besten ein Link mit Leserechten. Leer = entfernen:', b.dataset.cur || ''); if (v === null) return;
                         call('event_plan', { id: +b.dataset.evplan, plan_board: v.trim() }).then(r => { toast(r.msg); reload(); }).catch(fail); });

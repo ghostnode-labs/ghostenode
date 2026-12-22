@@ -46,6 +46,8 @@ class Reconciler:
         mapping, used, report, require = {}, set(), [], {}
         groups = set(['gn_user', 'gn_admin', 'gn_mod'])
         groups.update(g for g in (data.get('groups') or {}) if isinstance(g, str) and core.tk.GROUP_RX.match(g))
+        for u in data.get('users') or []:                       # auch Gruppen, deren Kanal erst beim nächsten Abgleich kommt
+            groups.update(core.tk.clean_groups(u.get('groups')) if isinstance(u, dict) else ())
 
         def depth(c, n=0):
             p = byid.get(c.get('parent') or 0)
@@ -114,7 +116,8 @@ class Reconciler:
         if root_groups is None:
             want_groups = list(cur_groups)                       # vorhandene Gruppen des Kanals behalten
         else:
-            want_groups = sorted(set(cur_groups) | set(root_groups))   # Wurzel: alle gn_-Gruppen anlegen (Authenticator füllt sie je Sitzung)
+            # Wurzel: alle gn_-Gruppen anlegen (Authenticator füllt sie je Sitzung). Gruppen vergangener Events fallen weg, sonst kämen mit jedem Event welche dazu
+            want_groups = sorted({g for g in cur_groups if not g.startswith(core.EVENT_GROUP)} | set(root_groups))
         if not inherit and _norm_acl(cur_acls) == _norm_acl(acls) and set(cur_groups) == set(want_groups):
             return False
         self.s.set_acl(cid, acls, want_groups, False)
@@ -141,8 +144,14 @@ class Reconciler:
     def sessions(self, users=None):
         """Alle verbundenen Personen prüfen (gesperrt, Rechte weg, fremdes Programm, 18+-Kanal ohne gn_v18) → Liste gekickter Sitzungen."""
         kicked = []
-        for u in users if users is not None else self.s.get_users():
-            why = self.core.check_user(u, self.require)
+        if users is None:
+            users = self.s.get_users()
+            self.core.observe(users)
+            lost = self.core.unverifiable(users) if self.core.synced else ()
+        else:
+            lost = ()
+        for u in users:
+            why = self.core.check_user(u, self.require) or ('Bitte neu verbinden.' if u.userid in lost else None)
             if why:
                 try:
                     self.s.kick(u.session, why)
@@ -164,7 +173,7 @@ class Reconciler:
         self.core.apply_sync(data)
         report = self.channels(data)
         self.settings(data)
+        self.sessions()                                # vor der Rückmeldung: scheitert sie, werden Gesperrte trotzdem getrennt
         if report and website is not None:
             website.report_map(report)
-        self.sessions()
         return report

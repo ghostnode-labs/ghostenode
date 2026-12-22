@@ -34,8 +34,8 @@ function gc_menu_base(): array {
         ]],
         'freunde' => ['👥', 'Freunde', [
             ['friends',   '👥', 'Freundesliste',          '#a-friends',  'app',  'Leute, denen du folgst und die dir folgen.', 'community.use', 'm'],
-            ['friendlog', '📜', 'Freundes-Log',           'Etappe 7',    'soon', 'Verlauf: neue Freundschaften und Folgende.', '', 's'],
-            ['network',   '🕸️', 'Gemeinsames Netzwerk',   'Etappe 7',    'soon', 'Gemeinsame Freunde als Netz.', '', 's'],
+            ['friendlog', '📜', 'Freundes-Log',           '#a-friendlog', 'app', 'Verlauf: neue Freundschaften und Folgende.', 'community.use', 's'],
+            ['network',   '🕸️', 'Gemeinsames Netzwerk',   '#a-network',  'app',  'Gemeinsame Freunde als Netz.', 'community.use', 's'],
             ['blocked',   '🚫', 'Blockiert & stumm',      '#a-blocked',  'app',  'Wen du blockiert hast – gilt in beide Richtungen.', 'community.use', 'xl'],
         ]],
         'gruppen' => ['🏠', 'Clubs & Events', [
@@ -50,7 +50,7 @@ function gc_menu_base(): array {
         'austausch' => ['💬', 'Austausch', [
             ['rooms',  '🏘️', 'Chaträume',    '#a-rooms',   'app',  'Server, Kanäle, Rollen und Moderation – Text-Kanäle im Browser, 🔒 verschlüsselte Kanäle nur in der App.', 'community.use', 'xl'],
             ['chat',   '💬', 'Chat',         'Etappe 5',   'soon', 'Verschlüsselte Einzelchats im Browser.', '', 'm'],
-            ['voice',  '🎙️', 'Sprachräume',  'Etappe 3–4', 'soon', 'GhostVoice im Browser.', '', 's'],
+            ['voice',  '🎙️', 'Sprachräume',  '#a-voice',   'app',  'Wer ist da? und Sprachraum im Browser (GhostVoice).', 'community.use', 's'],
             ['albums', '🖼️', 'Foto-Alben',   'Etappe 6',   'soon', 'Verschlüsselte gemeinsame Alben.', '', 's'],
         ]],
     ];

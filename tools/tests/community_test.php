@@ -29,14 +29,14 @@ $must = ['GhostProfile (Mein Profil)', 'Folge ich', 'Gemerkt', 'Freundesliste', 
 t(!array_diff($must, $labels) && count($labels) === count($must), 'Menü: alle 16 Punkte vorhanden, keine zusätzlichen (keine VRChat-Gruppen)');
 t(!preg_match('~vrchat|nexus-konto~i', json_encode(gc_menu_base(), JSON_UNESCAPED_UNICODE)), 'Menü: keine VRChat-Texte, kein „Nexus-Konto“');
 $app = array_column(array_filter(gc_items(), fn($i) => $i['kind'] === 'app'), 'id');
-t($app === ['profile', 'following', 'saved', 'friends', 'blocked', 'clubs', 'calendar', 'rooms'] && !array_filter(gc_items(), fn($i) => $i['kind'] === 'app' && $i['perm'] !== 'community.use'), 'Bereiche über die GhostID (Recht community.use): Profil, Folge ich, Gemerkt, Freunde, Blockiert, Clubs, Kalender');
+t($app === ['profile', 'following', 'saved', 'friends', 'friendlog', 'network', 'blocked', 'clubs', 'calendar', 'rooms', 'voice'] && !array_filter(gc_items(), fn($i) => $i['kind'] === 'app' && $i['perm'] !== 'community.use'), 'Bereiche über die GhostID (Recht community.use): Profil, Folge ich, Gemerkt, Freunde, Freundes-Log, Netzwerk, Blockiert, Clubs, Kalender, Sprachräume');
 $cols = []; foreach (gc_menu_base() as [$gi, $gl, $items]) { $w = 0; foreach ($items as $it) $w += ['s' => 1, 'm' => 2, 'l' => 3, 'xl' => 4][$it[7]] + ($it[0] === 'lgbtq' ? 4 : 0); $cols[] = $w % 4; }
 t(!array_filter($cols), 'Raster: jede Gruppe füllt volle Zeilen (4 Spalten, keine Lücken)');
 $ids = array_column(gc_items(), 'id');
 t(count($ids) === count(array_unique($ids)), 'Menü: Kennungen eindeutig');
 t(GC_NAME === 'GhostCommunity' && GC_PROFILE === 'GhostProfile', 'Name als Konstante (ein Ort)');
 $soon = array_column(array_filter(gc_items(), fn($i) => $i['kind'] === 'soon'), 'id');
-t($soon === ['friendlog', 'network', 'together', 'chat', 'voice', 'albums'], 'Platzhalter: Log, Netzwerk, Gemeinsam, Chat, Sprache, Alben (Chaträume seit Etappe 2 ein Bereich)');
+t($soon === ['together', 'chat', 'albums'], 'Platzhalter: Gemeinsam, Chat, Alben (Chaträume seit Etappe 2, Sprachräume seit V3 ein Bereich)');
 $bad = 0;
 foreach (gc_items() as $i) if (preg_match('~nsfw|18|erp|darkroom|strip|adult|chat18~i', $i['to'] . ' ' . $i['href'])) $bad++;
 t($bad === 0, 'Menü: kein Ziel verweist auf 18+ (nsfw, erp, darkroom, strip …)');
@@ -150,10 +150,14 @@ foreach (['profile', 'following', 'saved', 'friends', 'blocked', 'clubs', 'calen
     [$cv, , $bv] = $http('/community.php?v=' . $vid, 'j2');
     t(substr_count($bv, 'data-pane="') === 1 && str_contains($bv, 'data-pane="' . $vid . '"') && str_contains($bv, 'assets/js/community-app.js') && !str_contains($bv, 'community-rooms.js'), 'Ansicht ?v=' . $vid . ' (mit Recht): nur dieser Bereich + Skript');
 }
+[$cv, , $bv] = $http('/community.php?v=friendlog', 'j2');
+t(str_contains($bv, 'id="flList"') && str_contains($bv, 'assets/js/community-app.js') && str_contains($bv, 'assets/js/gc-friendlog.js') && str_contains($bv, 'assets/css/gc-friendlog.css') && !str_contains($bv, 'data-pane=') && !preg_match('~data-fl="[a-z_]+" checked~', $bv), 'Ansicht Freundes-Log: eigene Ansicht, Skripte, nichts vorausgewählt');
 [$cv, , $bv] = $http('/community.php?v=rooms', 'j2');
 t(str_contains($bv, 'data-pane="rooms"') && str_contains($bv, 'assets/js/community-rooms.js') && str_contains($bv, 'assets/js/community-app.js') && substr_count($bv, 'data-pane="') === 1, 'Ansicht Chaträume: Bereich + beide Skripte');
+[$cv, , $bv] = $http('/community.php?v=network', 'j2');
+t(str_contains($bv, 'id="gnList"') && str_contains($bv, 'assets/js/community-app.js') && str_contains($bv, 'assets/js/gc-net.js') && str_contains($bv, 'assets/css/gc-network.css') && !str_contains($bv, 'data-pane=') && !preg_match('~id="gnOn"[^>]*checked~', $bv) && str_contains($bv, 'aria-hidden="true"></div>'), 'Ansicht Netzwerk: eigene Ansicht, Skripte, nichts vorausgewählt, Netzbild aria-hidden');
 [$cv, , $bv] = $http('/community.php?v=voice', 'j2');
-t(str_contains($bv, 'id="voiceweb"') && str_contains($bv, 'id="s-voice"') && !str_contains($bv, 'data-pane='), 'Ansicht Sprachräume: Platzhalter + Sprachraum (Test)');
+t(str_contains($bv, 'id="voiceweb"') && str_contains($bv, 'id="a-voice"') && str_contains($bv, 'id="gvShow"') && str_contains($bv, 'assets/js/gc-voice.js') && !str_contains($bv, 'data-pane='), 'Ansicht Sprachräume: „Wer ist da?“, Wahl des Namens + Sprachraum (Test)');
 [$cv, , $bv] = $http('/community.php?v=profile', 'j2');
 t(str_contains($bv, 'data-pane="profile"') && str_contains($bv, 'id="webprofile"') && str_contains($bv, 'name="gcweb"') && str_contains($bv, 'Community-Profil') && str_contains($bv, 'Profilseite der Webseite') && !preg_match('~VRChat|Nexus-Konto~', (string)strstr($bv, '<main')), 'Profil-Ansicht: Community-Profil und Webseiten-Profil getrennt, ohne VRChat-Felder');
 t(!str_contains($b, 'Community-Moderation') && !str_contains($b, '🔒 Anmeldung nötig'), 'angemeldet: ohne nexus.community keine Moderation, kein Schloss-Hinweis');

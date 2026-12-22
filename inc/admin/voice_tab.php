@@ -27,7 +27,7 @@ function admin_voice_post(string $act, array $in): string {
                 'welcome' => mb_substr(trim(preg_replace('/[\x00-\x09\x0B-\x1F\x7F]+/u', '', (string)($in['welcome'] ?? '')) ?? ''), 0, 1000),
                 'bandwidth' => (string)max(8000, min(320000, (int)($in['bandwidth'] ?? 72000))), 'max_users' => (string)max(1, min(5000, (int)($in['max_users'] ?? 100))),
                 'token_rate' => (string)max(1, min(120, (int)($in['token_rate'] ?? 10))), 'sync_ips' => $ips,
-                'foreign_clients' => ($in['foreign_clients'] ?? '') === 'none' ? 'none' : 'admin',
+                'foreign_clients' => in_array($in['foreign_clients'] ?? '', ['none', 'members'], true) ? $in['foreign_clients'] : 'admin',
             ]);
             vo_auto_sync();
             vo_audit((int)(current_user()['id'] ?? 0), 'settings', 'Einstellungen gespeichert');
@@ -174,8 +174,8 @@ function admin_voice_view(): void {
         . '<div class="vo-row"><label for="vo-welcome">Willkommenstext</label><textarea id="vo-welcome" name="welcome" rows="2" maxlength="1000">' . e($s['welcome']) . '</textarea></div>'
         . '<div class="vo-row vo-row2"><div><label for="vo-max">Max. Nutzer</label><input id="vo-max" type="number" name="max_users" min="1" max="5000" value="' . (int)$s['max_users'] . '"></div>'
         . '<div><label for="vo-bw">Bandbreite je Person (Bit/s)</label><input id="vo-bw" type="number" name="bandwidth" min="8000" max="320000" step="1000" value="' . (int)$s['bandwidth'] . '"></div></div>'
-        . '<div class="vo-row"><label for="vo-foreign">Andere Mumble-Programme <small>Kennung ist fälschbar – Schutz vor Versehen</small></label><select id="vo-foreign" name="foreign_clients">'
-        . '<option value="admin"' . ($s['foreign_clients'] !== 'none' ? ' selected' : '') . '>nur Voice-Admins</option><option value="none"' . ($s['foreign_clients'] === 'none' ? ' selected' : '') . '>niemand (nur VRC Nexus)</option></select></div>'
+        . '<div class="vo-row"><label for="vo-foreign">Andere Mumble-Programme <small>„alle Mitglieder“ erst einschalten, wenn die Sprach-Moderation läuft. Wirkt nach höchstens einer Minute; 18+-Räume bleiben dort immer zu.</small></label><select id="vo-foreign" name="foreign_clients">'
+        . '<option value="admin"' . (!in_array($s['foreign_clients'], ['none', 'members'], true) ? ' selected' : '') . '>nur Voice-Admins</option><option value="members"' . ($s['foreign_clients'] === 'members' ? ' selected' : '') . '>alle Mitglieder (GhostCommunity)</option><option value="none"' . ($s['foreign_clients'] === 'none' ? ' selected' : '') . '>niemand (nur VRC Nexus und Browser)</option></select></div>'
         . '<div class="vo-row vo-row2"><div><label for="vo-rate">Tokens je Minute</label><input id="vo-rate" type="number" name="token_rate" min="1" max="120" value="' . (int)$s['token_rate'] . '"></div>'
         . '<div><label for="vo-ips">Abgleich erlaubt von <small>IP-Adressen, * = alle; eigener Host immer</small></label><input id="vo-ips" type="text" name="sync_ips" value="' . e($s['sync_ips']) . '"></div></div>'
         . vo_check('guests', false, 'Gäste ohne GhostID', 'immer aus (Entscheidung der Besitzerin) – nicht einstellbar', true)
@@ -200,7 +200,7 @@ function admin_voice_view(): void {
         . '<form method="GET"><input type="hidden" name="tab" value="voice"><div class="vo-row"><label for="vo-view">Sicht</label><select id="vo-view" name="vview">';
     $opts = ['all' => 'alle Kanäle (Admin)', 'self' => 'meine eigenen Rechte', 'member' => 'normales Mitglied'];
     foreach (site_db()->query('SELECT id, name FROM roles ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $r) $opts['role:' . (int)$r['id']] = 'Rolle „' . $r['name'] . '“';
-    foreach ($all as $c) { if ($c['kind'] === 'club') $opts['club:' . $c['ref']] = 'Mitglied im Club „' . $c['name'] . '“'; if ($c['kind'] === 'vrcgroup') $opts['vrcgroup:' . $c['ref']] = 'VRChat-Gruppe „' . $c['name'] . '“'; }
+    foreach ($all as $c) { if ($c['kind'] === 'club' && ctype_digit($c['ref'])) $opts['club:' . $c['ref']] = 'Mitglied im Club „' . $c['name'] . '“'; if ($c['kind'] === 'vrcgroup') $opts['vrcgroup:' . $c['ref']] = 'VRChat-Gruppe „' . $c['name'] . '“'; }
     foreach ($opts as $k => $l) echo '<option value="' . e($k) . '"' . ($k === $view ? ' selected' : '') . '>' . e($l) . '</option>';
     echo '</select></div><button class="btn btn-sm">Anzeigen</button></form>';
     if ($perr !== '') echo '<p class="muted">' . e($perr) . '</p>';

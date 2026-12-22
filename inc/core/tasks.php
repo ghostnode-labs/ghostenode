@@ -27,6 +27,7 @@ const TASKS = [
     'federation' => ['🛰', 'Föderation', 'Öffentliche Clubs und Profile der Partner-Server abgleichen (Admin → System → Föderation).', 60, true],
     'activitypub' => ['🐘', 'Fediverse (ActivityPub)', 'Beiträge, Profil-Änderungen, Annahmen und Löschungen an Follower im Fediverse zustellen (Wiederholung mit Wartezeit, nach 3 Tagen aufgeben) und abgemeldete Profile/zurückgezogene Beiträge abgleichen.', 1, true],
     'vipgist'   => ['⭐', 'VIP-Listen → Gist', 'VIP-Listen ins GitHub-Gist spiegeln, wenn sich etwas geändert hat (auch abgelaufene Einträge). Nur mit Gist-Token.', 15, true],
+    'gccare'    => ['🫂', 'GhostCommunity aufräumen', 'Abgelaufene Einträge von GhostCommunity löschen (Einwilligungs-Nachweise nach 1 Jahr).', 1440, true],
     'voice'     => ['🎙', 'Sprachräume', 'Abgelaufene Sprach-Tokens löschen, VRChat-Gruppen zwischenspeichern und die automatischen Kanäle (je Club, Gruppe, Rolle) abgleichen.', 15, true],
     'newsletter' => ['📰', 'Newsletter-Versand', 'Gestartete Newsletter-Ausgaben in Teilen verschicken (Obergrenze je Lauf und Stunde, Admin → Newsletter) und unbestätigte Anmeldungen nach 48 Std. löschen.', 5, true],
     'collab'    => ['🤝', 'Kollab-Suche', 'Gesuche nach 60 Tagen ablaufen lassen, alte geschlossene Gesuche (90 Tage) und abgelehnte Anfragen (30 Tage) löschen.', 60, true],
@@ -101,6 +102,9 @@ function task_run(string $id): string {
             try {   // Fristen der internen Ansicht (inc/modules/gwfeed.php)
                 if (setting('gwf_schema', '0') !== '0') { require_once APP_ROOT . '/inc/modules/gwfeed.php'; $n = gwf_cleanup(); if ($n) $out .= ' · ' . $n . ' abgelaufene Einträge entfernt'; }
             } catch (Throwable $e) { error_log('gwf_cleanup: ' . $e->getMessage()); }
+            try {   // Fristen der Meldungen aus verschlüsselten Räumen und Alben (inc/modules/encreport.php)
+                if (setting('er_used', '0') === '1') { require_once APP_ROOT . '/inc/modules/albums.php'; er_cleanup(); al_cleanup(); er_team_sweep(); }
+            } catch (Throwable $e) { error_log('er_cleanup: ' . $e->getMessage()); }
             return $out;
         case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
             require_once APP_ROOT . '/inc/modules/mailcow.php';
@@ -118,7 +122,10 @@ function task_run(string $id): string {
             require_once APP_ROOT . '/inc/admin/backup_tab.php';
             return bk_watch_task();
         case 'teamhinweis':   // 🔔 inc/modules/gwfmod.php (nur wenn eingerichtet)
-            if (setting('gwf_schema', '0') === '0' && setting('sozapi_schema', '0') === '0') return 'nichts zu tun';   // oder dringend aus GhostSocials
+            try {   // einmalig: ältere offene Meldungen aus Räumen und Alben mit Verdacht auf Minderjährige übernehmen
+                if (setting('er_adopt', '0') !== '1') { require_once APP_ROOT . '/inc/modules/albums.php'; er_adopt(); }
+            } catch (Throwable $e) { error_log('er_adopt: ' . $e->getMessage()); }
+            if (setting('gwf_schema', '0') === '0' && setting('sozapi_schema', '0') === '0' && setting('er_team', '0') === '0') return 'nichts zu tun';   // oder dringend aus GhostSocials bzw. Räumen/Alben
             require_once APP_ROOT . '/inc/modules/gwfmod.php';
             return gwf_urgent_retry() . ' nachgeholt';
         case 'logs':   // 9.6: Logs → Discord (inc/core/logs.php)
@@ -130,6 +137,9 @@ function task_run(string $id): string {
         case 'ext':   // 9.6: optionale Zusatzmodule (inc/modules/ext.php)
             require_once APP_ROOT . '/inc/modules/ext.php';
             return ext_tasks_run();
+        case 'gccare':   // GhostCommunity (inc/modules/gchooks.php)
+            require_once APP_ROOT . '/inc/modules/gchooks.php';
+            return gch_care();
         case 'voice':
             require_once APP_ROOT . '/inc/modules/voice.php';
             return vo_task();

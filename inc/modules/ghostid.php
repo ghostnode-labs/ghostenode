@@ -182,7 +182,7 @@ const GID_CLUB_ACTS = ['list', 'view', 'create', 'update', 'join', 'leave', 'man
     'event_cancel', 'event_plan', 'rsvp', 'calendar', 'ban', 'unban', 'appeal', 'appeal_decide', 'queue', 'queue_decide', 'wordfilter', 'ticket_new',
     'tickets', 'ticket_view', 'ticket_reply', 'partners', 'partner_request', 'partner_answer', 'invite_new', 'invites', 'invite_delete', 'stats',
     'moddash', 'mod_role', 'mod_ban', 'mod_unban', 'task_list', 'task_add', 'task_set', 'task_delete', 'goals', 'goal_save', 'goal_delete',
-    'attend', 'attend_set', 'event_ics'];
+    'attend', 'attend_set', 'event_ics', 'voice_info', 'voice_set', 'voice_room', 'voice_room_del', 'event_voice'];
 /** Aktionen, die VRChat brauchen – gibt es in GhostCommunity nicht (klare Ablehnung statt „unbekannt“) */
 const GID_VRC_ACTS = ['vrc_friends', 'friends_vrc', 'locations', 'location', 'instance', 'instances', 'invite_vrc', 'world', 'world_note', 'groups', 'group', 'pulse'];
 
@@ -193,7 +193,11 @@ function gid_need_sfw_post(int $id): void {
 }
 
 /** Öffentliche Einstiege: alle Kennungen in der Antwort erscheinen als öffentliche GhostID-Kennung (nx_out_public); Eingaben nehmen beide Formen */
-function gid_action(?array $user, string $act, array $in): array { return nx_out_public(gid_action_raw($user, $act, $in)); }
+function gid_action(?array $user, string $act, array $in): array {
+    require_once __DIR__ . '/gchooks.php';
+    $r = gid_action_raw($user, $act, $in);
+    return isset($r['__bin']) && gch_prefix($act) !== '' ? $r : nx_out_public($r);   // Binärantwort der Pakete unverändert durchreichen
+}
 function gid_action_raw(?array $user, string $act, array $in): array {
     if (in_array($act, GID_VRC_ACTS, true)) throw new GidError('Das gehört zu VRChat und gibt es in GhostCommunity nicht – dafür ist VRC Nexus da.');
     $who = gid_who($user);
@@ -204,6 +208,8 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         require_once __DIR__ . '/community_rooms.php';
         return nw_room_action($who, $act, $in);
     }
+    require_once __DIR__ . '/gchooks.php';
+    if (gch_prefix($act) !== '') return gch_route($who, $act, $in, (array)$user);   // enc_, album_, priv_, flog_, net_, voice_ (inc/modules/gchooks.php)
     if (strpos($act, 'fursona') === 0 || strpos($act, 'furry_') === 0) {   // GhostCommunity Furry (inc/modules/furry.php): Fursona, Suche, Cons, Furry-Clubs – nie 18+
         require_once __DIR__ . '/furry.php';
         return fy_action($who, $act, $in, (array)$user);
@@ -214,7 +220,11 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         $data = $J('data');
         unset($data['adult']);   // 18+-Clubs nie über diesen Weg (ad_club_flag würde ohnehin ablehnen)
         require_once __DIR__ . '/clubs.php';
-        return cl_action($who, $sub, $data);
+        if (clv_writes($sub, $data)) gch_need_real((array)$user);   // Sprachräume ändern: nicht in „Ansicht als Rolle“
+        $res = cl_action($who, $sub, $data);
+        if ($sub !== 'list' && $sub !== 'calendar') return $res;
+        require_once __DIR__ . '/gcvoice.php';
+        return gv_club_lines($who, (array)$user, $sub, $res);   // „🎙 n im Sprachraum“ je eigenem Club bzw. Event
     }
     switch ($act) {
         case 'me':
@@ -311,7 +321,12 @@ const GID_MERGE_COLS = [
     'club_tasks' => ['assignee', 'done_by', 'created_by'], 'club_goals' => ['created_by'], 'club_events' => ['created_by'], 'clubs' => ['owner'],
     'comm_role_members' => ['vrc_id'], 'comm_srv_sanctions' => ['vrc_id'], 'comm_room_seen' => ['vrc_id'], 'comm_pins' => ['by_id'],
     'comm_audit' => ['actor', 'target'], 'comm_overwrites' => ['target'], 'sb_reviews' => ['vrc_id'], 'sb_tags' => ['vrc_id'],
+    'album_albums' => ['owner'], 'album_members' => ['vrc_id'], 'album_photos' => ['author'], 'album_reports' => ['reporter', 'author', 'resolver'],
+    // kommen mit den Ausbaustufen (fehlende Tabellen werden übergangen); comm_room_enc behält bewusst die alte Kennung (Schlüssel hängen daran)
+    'gc_friendlog' => ['vrc_id', 'other'], 'club_voice_rooms' => ['created_by'],
 ];
+/** Daten mit eigener kurzer Frist bzw. sofortigem Löschen bei Widerruf: nie in die dauerhafte Sicherung gid_merges */
+const GID_MERGE_NOSNAP = ['gc_friendlog'];
 const GID_CLUB_RANK = ['member' => 1, 'mod' => 2, 'owner' => 3];   // wie CL3_RANK (clubs3.php)
 
 function gid_merge_schema(): void { nc_gid_merges_schema(); }
@@ -349,6 +364,17 @@ function gid_ids_sanctioned(array $al): bool {
 function gid_person_sanctioned(string $gn): bool {
     return gid_ids_sanctioned(nc_person_ids($gn));   // nc_person_ids wirft NcError, wenn sich Sperren nicht prüfen lassen (fail closed)
 }
+/**
+ * Muss die Zuordnung GhostID ↔ VRChat eines gelöschten Kontos bleiben? Ja bei jeder Sanktion und zusätzlich bei einer aktiven Sprach-Sperre
+ * (voice_locks, hängt an der Konto-Nummer): sonst höbe Löschen + Neuanlegen sie auf. Nur dafür – eine Sprach-Sperre sperrt allein die Sprache und
+ * zählt deshalb NICHT in gid_ids_sanctioned() (Fursona, freiwillige Angaben …). Lesefehler werfen.
+ */
+function gid_keep_link(array $al): bool {
+    if (gid_ids_sanctioned($al)) return true;
+    require_once __DIR__ . '/gcvoice.php';
+    foreach (gv_active_locks() as $l) if (in_array('gn_' . (int)$l['user_id'], $al, true)) return true;
+    return false;
+}
 function gid_forget_user(int $uid): void {
     if ($uid <= 0) return;
     try { require_once __DIR__ . '/gcqueer.php'; gq_delete_user($uid); } catch (Throwable $e) { error_log('gid_forget_user (queer): ' . $e->getMessage()); }   // 🏳️‍🌈 Art.-9-Angaben + Einwilligungsprotokoll weg (vor dem Trennen der VRChat-Verbindung)
@@ -362,7 +388,7 @@ function gid_forget_user(int $uid): void {
         $db = nc_db();
         $gn = 'gn_' . $uid;
         try {
-            $keep = gid_person_sanctioned($gn);
+            $keep = gid_keep_link(nc_person_ids($gn));
         } catch (Throwable $e) { error_log('gid_forget_user: ' . $e->getMessage()); $keep = true; }
         if ($keep) {
             // Zuordnung aus den direkten Quellen sichern, bevor Konto/Geräte/vrc_last wegfallen (auch wenn die Sperrenprüfung gescheitert ist)
@@ -391,7 +417,7 @@ function gid_orphans_cron(): int {
         $alive = function (int $u) use ($st): bool { $st->execute([$u]); $x = (int)$st->fetchColumn() > 0; $st->closeCursor(); return $x; };
         foreach ($db->query('SELECT DISTINCT user_id FROM gid_merges WHERE user_id > 0')->fetchAll(PDO::FETCH_COLUMN) as $u) {   // Altbestand
             $u = (int)$u; if ($u <= 0 || $alive($u)) continue;
-            try { $keep = gid_person_sanctioned('gn_' . $u); } catch (Throwable $e) { continue; }
+            try { $keep = gid_keep_link(nc_person_ids('gn_' . $u)); } catch (Throwable $e) { continue; }
             if ($keep) $db->prepare('UPDATE gid_merges SET snapshot = ?, user_id = 0, gn_id = ? WHERE user_id = ?')->execute(['{"verbindung":"frueher"}', 'gn_' . $u, $u]);
             else { $db->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$u]); $n++; }
         }
@@ -402,7 +428,7 @@ function gid_orphans_cron(): int {
                 $q = $db->prepare('SELECT DISTINCT vrc_id FROM gid_merges WHERE user_id = 0 AND gn_id = ?'); $q->execute([$g]); $vs = $q->fetchAll(PDO::FETCH_COLUMN); $q->closeCursor();
                 // gibt es die Nummer wieder (neues Konto), zählt nur die gelöschte Person: ihre VRChat-IDs samt deren echten Verbindungen, nie gn_<K> selbst
                 $al = $alive((int)$m[1]) ? array_merge(...array_map(fn($v) => nc_person_ids((string)$v), $vs ?: [])) : nc_person_ids($g);
-                if (gid_ids_sanctioned($al)) continue;
+                if (gid_keep_link($al)) continue;
             } catch (Throwable $e) { continue; }
             $db->prepare('DELETE FROM gid_merges WHERE user_id = 0 AND gn_id = ?')->execute([$g]);
             $n++;
@@ -426,10 +452,11 @@ function gid_merge(int $uid, string $vid): int {
     $gn = gid_cid($uid); $vid = strtolower($vid);
     if ($uid <= 0 || !nx_uid_ok($vid) || !nx_account($gn)) return 0;
     gid_merge_schema();
+    try { require_once __DIR__ . '/gcprivacy.php'; gp_schema(); } catch (Throwable $e) { error_log('gid_merge (privacy schema): ' . get_class($e)); }
     try { require_once __DIR__ . '/gcqueer.php'; gq_schema(); } catch (Throwable $e) { error_log('gid_merge (queer schema): ' . get_class($e)); }   // DDL VOR der Transaktion (MySQL: CREATE/ALTER beendet sie sonst still)
     $db = nx_db();
     $tables = array_flip(db_tables($db));
-    $snap = [];
+    $snap = []; $ended = [];
     $own = $db->inTransaction() ? false : $db->beginTransaction();
     try {
         $gacc = nx_account($gn);
@@ -456,6 +483,9 @@ function gid_merge(int $uid, string $vid): int {
             $moved++;
         }
         try { require_once __DIR__ . '/gcqueer.php'; gq_merge($gn, $vid); } catch (Throwable $e) { error_log('gid_merge (queer): ' . $e->getMessage()); }   // 🏳️‍🌈 freiwillige Angaben folgen der Person (Ziel hat schon welche → Ziel gewinnt)
+        // Einwilligungen (gcprivacy.php): galten für die Kennung gn_… und enden hier – unter der VRChat-ID wird neu gefragt (nie Zustimmung übernehmen, auch
+        // nicht, wenn dort noch nie gefragt wurde). Scheitert das, wirken sie trotzdem nicht mehr (gp_bound).
+        try { require_once __DIR__ . '/gcprivacy.php'; $ended = gp_settle($uid, $vid); } catch (Throwable $e) { error_log('gid_merge (privacy): ' . $e->getMessage()); }
         if (isset($tables['comm_sanctions']) && ($g = $rows('comm_sanctions', 'vrc_id'))) {
             $snap['comm_sanctions'] = $g; $g = $g[0]; $v = $db->prepare('SELECT * FROM comm_sanctions WHERE vrc_id = ?'); $v->execute([$vid]); $v = $v->fetch(PDO::FETCH_ASSOC) ?: [];   // nur die Zeile der VRChat-ID (nc_sanction fasst schon alle Kennungen zusammen → Notiz doppelt)
             $note = trim(trim((string)($v['note'] ?? '')) . ' ' . trim((string)$g['note']));
@@ -537,7 +567,7 @@ function gid_merge(int $uid, string $vid): int {
             $s = $db->prepare("SELECT * FROM $t WHERE $where"); $s->execute(array_fill(0, count($cols), $gn));
             $list = $s->fetchAll(PDO::FETCH_ASSOC);
             if (!$list) continue;
-            $snap[$t] = $list;
+            if (!in_array($t, GID_MERGE_NOSNAP, true)) $snap[$t] = $list;
             if (in_array('id', $have, true) || $t === 'comm_media') {   // eigener Schlüssel (id) – Umschreiben kann nicht kollidieren
                 foreach ($cols as $c) $db->prepare("UPDATE $t SET $c = ? WHERE $c = ?")->execute([$vid, $gn]);
                 $moved += count($list);
@@ -562,6 +592,7 @@ function gid_merge(int $uid, string $vid): int {
         error_log('gid_merge: ' . $e->getMessage());
         throw new GidError('Zusammenführen fehlgeschlagen – nichts wurde geändert. Bitte später erneut versuchen.');
     }
+    if ($ended) gp_fire_ended(array_map(fn($x) => [$x[0] === $gn ? $vid : $x[0], $x[1], $x[2]], $ended));   // die Daten von gn_… liegen jetzt unter der VRChat-ID
     nw_log($vid, 'GhostCommunity zusammengeführt', $vid, $gn . ' · ' . $moved . ' Einträge');
     if (function_exists('audit')) audit('GhostCommunity: Daten zusammengeführt', $gn . ' → ' . $vid . ' · ' . $moved . ' Einträge', 'info');
     return $moved;

@@ -946,8 +946,8 @@ class Db extends PDO {
         $col = $m[1];
         $rest = $m[2];
         $type = '';
-        if (preg_match('/^(INTEGER|INT|BIGINT|TEXT|REAL|BLOB|NUMERIC|BOOLEAN|FLOAT|DOUBLE|VARCHAR\s*\(\s*\d+\s*\)|DATETIME)\b/i', $rest, $t)) {
-            $type = strtoupper(preg_replace('/\s+/', '', $t[1]));
+        if (preg_match('/^((?:INTEGER|INT|BIGINT|TEXT|REAL|BLOB|NUMERIC|BOOLEAN|FLOAT|DOUBLE|DATETIME)\b|VARCHAR\s*\(\s*\d+\s*\))/i', $rest, $t)) {
+            $type = strtoupper(preg_replace('/\s+/', '', $t[1]));   // VARCHAR(n) wie TEXT: SQLite prüft die Länge nicht
             $rest = substr($rest, strlen($t[0]));
         }
         // Fremdschlüssel

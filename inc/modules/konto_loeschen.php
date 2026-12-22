@@ -121,6 +121,8 @@ const KL_REGELN = [
     'site.user_sessions' => [['u', 'user_id', null]],
     'site.voice_audit' => [['u', 'user_id', null]], 'site.voice_tokens' => [['u', 'user_id', null]], 'site.voice_vrcgroups' => [['u', 'user_id', null]],
     'site.voiceweb_tokens' => [['u', 'user_id', null]],
+    'site.voice_presence' => [['u', 'user_id', null]],
+    'site.voice_commands' => [['u', 'user_id', null], ['u', 'by_id', ['by_id' => 0]]],
     'site.vpn_entzug' => [['u', 'konto_id', ['konto_id' => 0, 'name' => '@']], ['u', 'by_uid', ['by_uid' => 0]]],   // der gesperrte Schlüssel bleibt gesperrt
     'site.vpn_versuche' => [['u', 'user_id', null]],
     'site.vrcg_account' => [['u', 'connected_by', ['connected_by' => 0]]],
@@ -136,7 +138,7 @@ const KL_REGELN = [
     'vrchat.adult_tpl_reports' => [['c', 'vrc_id', ['vrc_id' => '']]],
     'vrchat.album_albums' => [['c', 'owner', ['owner' => '']]], 'vrchat.album_members' => [['c', 'vrc_id', null]],
     'vrchat.album_photos' => [['c', 'author', ['author' => '']]],
-    'vrchat.album_reports' => [['c', 'author', ['author' => '']], ['c', 'reporter', ['reporter' => '']], ['c', 'resolver', ['resolver' => '']]],
+    'vrchat.album_reports' => [['c', 'author', ['author' => '', 'reason' => '', 'status' => 'done']], ['c', 'reporter', ['reporter' => '']], ['c', 'resolver', ['resolver' => '']]],
     'vrchat.chat_blobs' => [['c', 'owner', null]], 'vrchat.chat_blocks' => [['c', 'owner', null]],
     'vrchat.chat_devices' => [['c', 'vrc_id', null], ['u', 'gn_uid', null]],
     'vrchat.chat_eph' => [['c', 'from_uid', null]], 'vrchat.chat_inbox' => [['c', 'from_uid', null], ['c', 'to_uid', null]],
@@ -153,6 +155,7 @@ const KL_REGELN = [
     'vrchat.club_stage' => [['c', 'vrc_id', null]], 'vrchat.club_stage_state' => [['c', 'opened_by', ['opened_by' => '']]],
     'vrchat.club_tasks' => [['c', 'assignee', ['assignee' => '']], ['c', 'done_by', ['done_by' => '']], ['c', 'created_by', ['created_by' => '']]],
     'vrchat.club_ticket_msgs' => [['c', 'author', null]], 'vrchat.club_tickets' => [['c', 'author', null]],
+    'vrchat.club_voice_rooms' => [['c', 'created_by', ['created_by' => '']]],
     'vrchat.clubs' => [['c', 'owner', ['owner' => '']]],   // Übertragen/Löschen: Schritt „clubs“
     'vrchat.comm_audit' => [['c', 'actor', ['actor' => '']], ['c', 'target', ['target' => '', 'detail' => '']]],
     'vrchat.comm_follows' => [['c', 'vrc_id', null], ['c', 'target', null]],
@@ -163,15 +166,19 @@ const KL_REGELN = [
     'vrchat.comm_reports' => [['c', 'reporter', ['reporter' => '']], ['c', 'resolver', ['resolver' => '']]],
     'vrchat.comm_requests' => [['c', 'from_id', null], ['c', 'to_id', null]],
     'vrchat.comm_role_members' => [['c', 'vrc_id', null]], 'vrchat.comm_room_enc' => [['c', 'author', null]],
-    'vrchat.comm_room_enc_reports' => [['c', 'author', ['author' => '', 'plaintext' => '']], ['c', 'reporter', ['reporter' => '']], ['c', 'resolver', ['resolver' => '']]],
+    'vrchat.comm_room_enc_reports' => [['c', 'author', ['author' => '', 'plaintext' => '', 'reason' => '', 'status' => 'done']], ['c', 'reporter', ['reporter' => '']], ['c', 'resolver', ['resolver' => '']]],
     'vrchat.comm_room_seen' => [['c', 'vrc_id', null]], 'vrchat.comm_rooms' => [['c', 'by_id', ['by_id' => '']]],
     'vrchat.comm_sanctions' => [['c', 'by_id', ['by_id' => '']]],
+    // dringende Meldungen an das Team der Webseite: offene behalten Inhalt und Grund bis zur Entscheidung (höchstens 90 Tage), ohne Kontobezug
+    'vrchat.comm_team_reports' => [['c', 'author', ['author' => '']], ['c', 'reporter', ['reporter' => '']], ['u', 'resolver_uid', ['resolver_uid' => 0]]],
     'vrchat.comm_saves' => [['c', 'vrc_id', null]], 'vrchat.comm_seen' => [['c', 'vrc_id', null]],
     'vrchat.comm_sessions' => [['c', 'a_id', null], ['c', 'b_id', null], ['c', 'ended_by', ['ended_by' => '']]],
     'vrchat.comm_srv_sanctions' => [['c', 'by_id', ['by_id' => '']]],
     'vrchat.comm_world_notes' => [['c', 'author', null]],
     'vrchat.feed' => [['u', 'user_id', null]], 'vrchat.friend_banners' => [['u', 'user_id', null]], 'vrchat.friends' => [['u', 'user_id', null]],
     'vrchat.game_log' => [['u', 'user_id', null]],
+    'vrchat.gc_privacy' => [['u', 'uid', null], ['c', 'vrc_id', null]], 'vrchat.gc_privacy_log' => [['u', 'uid', null], ['c', 'vrc_id', null]],
+    'vrchat.gc_friendlog' => [['c', 'vrc_id', null], ['c', 'other', null]],
     'vrchat.gc_queer' => [['c', 'vrc_id', null]], 'vrchat.gc_queer_log' => [['c', 'vrc_id', null]],
     'vrchat.lic_devices' => [['c', 'removed_by', ['removed_by' => '']], ['w', 'removed_by', ['removed_by' => '@']]],
     'vrchat.lic_keys' => [['c', 'uid', ['name' => '@', 'note' => '']], ['n', 'issued_by', ['issued_by' => '@']], ['w', 'issued_by', ['issued_by' => '@']]],
@@ -247,6 +254,8 @@ const KL_BLEIBT = [
     'site.vrcg_account.display_name' => 'Dienstkonto der VRChat-Gruppe',
     'site.vrcg_requests.display_name' => 'Zeile wird über vrc_user gelöscht',
     'site.voiceweb_tokens.channel_id' => 'Sprachkanal, keine Person',
+    'site.voice_locks' => 'Sanktion (Sprach-Sperre): aktive bleiben, abgelaufene und „von wem“ räumt der Schritt „sprachsperren“',
+    'site.voice_presence.channel_id' => 'Sprachkanal, keine Person', 'site.voice_commands.channel_id' => 'Sprachkanal, keine Person',
     'site.tg_links.username' => 'Zeile wird über user_id gelöscht',
     'site.strip_optin.uname' => 'Zeile wird über user_id gelöscht',
     'feed.items.author' => 'Autor eines RSS-Beitrags von außen',
@@ -466,6 +475,7 @@ function kl_schritte(): array {
         'clubs' => 'kl_clubs',
         'inhalte' => 'kl_inhalte',
     ];
+    $s['sprachsperren'] = $mod('gcvoice.php', 'gv_forget_locks');   // nach „ghostid“: dort zählt die Sperre noch als Sanktion
     foreach (array_keys(DB_MODULES) as $m) $s['tabellen.' . $m] = fn($x) => kl_tabellen($m, $x);
     $s += [
         'bilder' => 'kl_bilder',
@@ -623,7 +633,7 @@ function kl_club_weg(PDO $db, int $cid, array $have): void {
     kl_kinder($db, ['club_ticket_msgs' => 'ticket_id'], kl_ids($db, 'club_tickets', 'club_id', [$cid]));
     $map = [];
     foreach (['club_members', 'club_posts', 'club_gallery', 'club_events', 'club_tickets', 'club_invites', 'club_modlog', 'club_tasks', 'club_goals', 'club_attend_opt', 'club_points',
-              'club_chat_link', 'club_partners', 'club_bans'] as $t) $map[$t] = 'club_id';
+              'club_chat_link', 'club_partners', 'club_bans', 'club_voice', 'club_voice_rooms'] as $t) $map[$t] = 'club_id';
     kl_kinder($db, $map + ['clubs' => 'id'], [$cid]);
     if (isset($have['club_partners'])) $db->prepare('DELETE FROM club_partners WHERE partner_id = ?')->execute([$cid]);
     try { require_once __DIR__ . '/clubfedi.php'; cfd_notify($cid); } catch (Throwable $e) { /* Fediverse: der Abgleich holt es nach */ }

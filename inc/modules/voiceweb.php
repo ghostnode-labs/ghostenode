@@ -91,23 +91,33 @@ function vw_token_verify(string $tok, string $secret, string $aud, ?int $now = n
 
 // ---------------------------------------------------------------- Wer darf?
 
-/** Grund, warum dieses Konto Voice-Web gerade NICHT nutzen darf ('' = darf). $user mit permissions (user_load / current_user). */
-function vw_blocked(?array $user): string {
+/**
+ * Grund, warum dieses Konto Voice-Web gerade NICHT nutzen darf ('' = darf). $user mit permissions (user_load / current_user).
+ * $laufend = Prüfung einer BESTEHENDEN Verbindung (vw_check): Was sich gerade nicht prüfen lässt, trennt nicht; lesbare Gründe trennen immer.
+ */
+function vw_blocked(?array $user, bool $laufend = false): string {
+    if (($why = vw_gate($user, 'community.use', $laufend)) !== '') return $why;
+    return vw_enabled() ? '' : 'Der Sprachraum im Browser ist gerade ausgeschaltet.';
+}
+/** Die Prüfungen, die für jeden Weg in die Sprachräume von außerhalb der App gelten (Browser, Code für Mumble-Programme: voiceext.php) */
+function vw_gate(?array $user, string $perm, bool $laufend = false): string {
     if (!$user || empty($user['id'])) return 'Bitte anmelden.';
     if (empty($user['active']) || (function_exists('user_expired') && user_expired($user))) return 'Dein Konto ist gesperrt.';
     $perms = (array)($user['permissions'] ?? []);
-    if (!in_array('community.use', $perms, true)) return 'Dafür fehlt dir das Recht „GhostCommunity“.';
+    if (!in_array($perm, $perms, true)) return $perm === 'voice.admin' ? 'Dafür fehlt dir das Recht „Sprachräume verwalten“.' : 'Dafür fehlt dir das Recht „GhostCommunity“.';
     try { require_once __DIR__ . '/bans.php'; if (ban_user_banned((int)$user['id'])) return 'Dein Konto ist gesperrt.'; }
-    catch (Throwable $e) { return 'Sperrliste nicht lesbar – bitte später noch einmal.'; }   // fail closed
+    catch (Throwable $e) { if (!$laufend) return 'Sperrliste nicht lesbar – bitte später noch einmal.'; }   // neu: fail closed
+    require_once __DIR__ . '/gcvoice.php';
+    if (($lock = gv_blocking_lock((int)$user['id'])) && !($laufend && $lock['unreadable'])) return gv_lock_message($lock);
     try {
         require_once __DIR__ . '/ghostid.php';
         $w = gid_viewer($user);   // Dienst-Konten, gesperrte Nexus-Konten → Fehler
         if (!empty($w['vrc_id']) && !empty(nc_sanction((string)$w['vrc_id'])['banned'])) return 'Du bist in der Community gesperrt.';
-    } catch (Throwable $e) { return function_exists('gid_msg') ? gid_msg($e->getMessage()) : 'Zugang nicht möglich.'; }
+    } catch (GidError $e) { return gid_msg($e->getMessage()); }
+    catch (Throwable $e) { if (!$laufend) return function_exists('gid_msg') ? gid_msg($e->getMessage()) : 'Zugang nicht möglich.'; }
     if (vw_panic()) return 'Der Not-Aus der Webseite ist aktiv – der Sprachraum ist gerade geschlossen.';
     if (vw_maintenance() && !in_array('admin.access', $perms, true)) return 'Wartung – der Sprachraum ist gerade geschlossen.';
     if (!vo_on('enabled')) return 'Die Sprachräume sind gerade ausgeschaltet.';
-    if (!vw_enabled()) return 'Der Sprachraum im Browser ist gerade ausgeschaltet.';
     return '';
 }
 
@@ -146,6 +156,9 @@ function vw_channels(array $user): array {
         if (!empty($c['adult']) || (int)$c['mumble_id'] < 0) continue;
         $rows[(int)$c['id']] = ['id' => (int)$c['id'], 'parent' => (int)$c['parent'], 'name' => (string)$c['name'], 'can_speak' => (bool)$c['can_speak'], 'default' => (int)$c['id'] === $def];
     }
+    // Sammelkanal „Events“ ohne hier wählbaren Raum darunter weglassen (wie in „Wer ist da?“): leer verriete er, dass gerade ein geschützter Raum offen ist
+    $all = vo_channels_all(false); $kids = array_flip(array_column($rows, 'parent'));
+    foreach (array_keys($rows) as $id) if (($all[$id]['kind'] ?? '') === 'event' && ($all[$id]['ref'] ?? '') === 'root' && !isset($kids[$id])) unset($rows[$id]);
     foreach ($rows as &$r) if ($r['parent'] && !isset($rows[$r['parent']])) $r['parent'] = 0;   // Eltern ausgeblendet → oberste Ebene
     unset($r);
     return ['channels' => array_values($rows), 'default' => $def];
@@ -210,10 +223,11 @@ function vw_redeem(array $in): array {
 
 /** Welche verbundenen Konten müssen getrennt werden? (Bann, Recht weg, Not-Aus, Wartung, Voice aus) */
 function vw_check(array $in): array {
+    require_once __DIR__ . '/nexuscomm.php';
     $kick = [];
     foreach (array_slice(array_values(array_unique(array_map('intval', (array)($in['uids'] ?? [])))), 0, 1000) as $uid) {
         if ($uid <= 0) continue;
-        $why = vw_blocked(user_load($uid));
+        $why = nc_person_cached(fn() => vw_blocked(user_load($uid), true));
         if ($why !== '') { $kick[] = ['uid' => $uid, 'reason' => $why]; vo_audit($uid, 'web_kick', $why); }
     }
     return ['ok' => true, 'kick' => $kick];

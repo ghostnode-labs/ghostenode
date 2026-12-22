@@ -20,6 +20,7 @@ require_once __DIR__ . '/inc/admin/pma_tab.php';   // phpMyAdmin über die Anmel
 require_once __DIR__ . '/inc/admin/vrcgruppe_tab.php';   // 👥 VRChat-Gruppenkonto (Besitzerin + Step-up) und 🛡 Gruppen-Moderation (vrcgroup.moderate / vrcgroup.ban)
 require_once __DIR__ . '/inc/admin/idcheck_tab.php';   // 🪪 Ausweis-Prüfung (18+ per Ausweis-Kopie, nur Besitzerin und RootAdmins mit 2FA-Anmeldung)
 require_once __DIR__ . '/inc/admin/voice_tab.php';   // Voice 2.0: Sprachräume (Recht voice.admin)
+require_once __DIR__ . '/inc/admin/voicemod_tab.php';   // 🔇 Sprach-Moderation (voice.moderate oder voice.admin)
 require_once __DIR__ . '/inc/admin/market_tab.php';   // 9.3: Marktplatz 2.0 – Prüfung, Meldungen, Einstellungen (Recht market.manage)
 require_once __DIR__ . '/inc/admin/creator_tab.php';   // 9.3: Creator-Seiten & Auftrags-Board (Recht creator.moderate)
 require_once __DIR__ . '/inc/admin/community_tab.php';   // 9.3: Newsletter (newsletter.manage) + Kollab-Suche (collab.moderate)
@@ -263,6 +264,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate') + array_fill_keys(CR_VERIFY_ACTIONS, 'creator.verify')
       + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + MRG_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + GB_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + VPN_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + HB18_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
+    $perm_for += array_fill_keys(VM_ADMIN_ACTIONS, can('voice.moderate') ? 'voice.moderate' : 'voice.admin');   // 🔇 eines der beiden Rechte genügt
     $perm_for += DEBUG_ADMIN_ACTIONS;   // 🐞 Debug: jede Aktion mit ihrem eigenen debug.*-Recht
     $perm_for += GWF_ADMIN_ACTIONS;   // 🔞 Meldungen (inc/admin/meld18_tab.php; das Modul prüft adult_mod_ok + 2FA)
     $perm_for += PP_ADMIN_ACTIONS;   // 🔞 18++ / 📨 Team-Tickets (Besitzerin bzw. Ticket-Recht prüft das Modul, Ablehnung wird protokolliert)
@@ -333,6 +335,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($perm_for[$act]) && strpos($act, 'vip_') === 0) { $msg = admin_vip_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'lic_') === 0) { $msg = admin_lic_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'vo_') === 0) { $msg = admin_voice_post($act, $_POST); $act = '__done'; }
+        if (in_array($act, VM_ADMIN_ACTIONS, true)) { $msg = admin_voicemod_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'mkt_') === 0) { $msg = admin_market_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'cr_') === 0) { $msg = admin_creator_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && (strpos($act, 'news_') === 0 || strpos($act, 'cb_') === 0)) { $msg = admin_community_post($act, $_POST); $act = '__done'; }
@@ -1157,7 +1160,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (gwf_tab_visible($me) ? GWF_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (gwf_tab_visible($me) ? GWF_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + VM_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
@@ -1194,6 +1197,10 @@ if ($mode === 'panel') {
     }
     if ($tab === 'meld18' && isset($_GET['gwf_img'])) {   // 🔞 Bild eines gemeldeten Beitrags – nur wirksame 18+-Moderation mit 2FA, nur Ansicht, nichts zwischengespeichert
         [$mc, $mh, $mb] = gwf_mod_image_response($me, (int)($_GET['r'] ?? 0), (string)$_GET['gwf_img']);
+        http_response_code($mc); foreach ($mh as $hl) header($hl); echo $mb; exit;
+    }
+    if ($tab === 'meld18' && isset($_GET['er_img'])) {   // 🔞 geprüftes Bild einer Album-Meldung – gleiche Regeln
+        [$mc, $mh, $mb] = gwf_er_image_response($me, (int)$_GET['er_img']);
         http_response_code($mc); foreach ($mh as $hl) header($hl); echo $mb; exit;
     }
     if ($tab === 'nx_comm' && isset($_GET['nx_img'])) {   // Vorschau für die Bild-Freigabe (nur Admins)
@@ -2380,6 +2387,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_vip_view(); ?>
 <?php elseif (isset(VO_ADMIN_TABS[$tab])): ?>
         <?php admin_voice_view(); ?>
+<?php elseif (isset(VM_ADMIN_TABS[$tab])): ?>
+        <?php admin_voicemod_view(); ?>
 <?php elseif (isset(MKT_ADMIN_TABS[$tab])): ?>
         <?php admin_market_view(); ?>
 <?php elseif (isset(CR_ADMIN_TABS[$tab])): ?>

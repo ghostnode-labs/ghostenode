@@ -7,13 +7,23 @@
     var live = document.getElementById('gcLive');
     var me = null;
     function say(t) { if (live) live.textContent = t || ''; }
-    function api(act, data) {
+    function send(act, data) {
         var fd = new FormData();
         fd.append('act', act);
-        Object.keys(data || {}).forEach(function (k) { var v = data[k]; fd.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); });
-        return fetch('community.php', { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        Object.keys(data || {}).forEach(function (k) { var v = data[k]; if (v instanceof Blob) fd.append(k, v, 'blob'); else fd.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); });
+        return fetch('community.php', { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    }
+    function api(act, data) {
+        return send(act, data)
             .then(function (r) { return r.json().catch(function () { return { error: r.status === 403 ? 'Kein Zugriff – bitte neu anmelden.' : 'Serverfehler.' }; }); })
             .then(function (j) { if (j && j.error) throw new Error(j.error); if (j && j.msg) say(j.msg); return j || {}; });
+    }
+    // Binärantwort (gchooks.php „__bin“) als ArrayBuffer; Fehler kommen als JSON
+    function bin(act, data) {
+        return send(act, data).then(function (r) {
+            if (r.ok && !/json/.test(r.headers.get('Content-Type') || '')) return r.arrayBuffer();
+            return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || 'Serverfehler.'); });
+        });
     }
     function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = String(text); return n; }
     function btn(text, fn, cls) {
@@ -26,6 +36,8 @@
     function fail(id, e) { fill(id, [el('p', 'gc-err', '⚠ ' + e.message)]); }
     function when(ts) { try { return new Date(ts * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return ''; } }
     function empty(t) { return el('p', 'muted', t); }
+    window.GcApp = { api: api, bin: bin, el: el, btn: btn, say: say, when: when, empty: empty };   // für die Ansichten der Pakete (inc/views/gc, gchooks.php)
+    if (!document.querySelector('.gc-pane')) return;
     function who(id, name) {
         var a = el('button', 'gc-who', name || id); a.type = 'button';
         a.addEventListener('click', function () {
@@ -243,11 +255,55 @@
                 if (!c.my_role) row.appendChild(btn(c.join_mode === 'open' ? 'Beitreten' : (c.join_mode === 'apply' ? 'Bewerben' : 'Nur mit Einladung'), function () { return api('club_join', { data: { club: c.slug } }).then(function () { loadClubs(); loadCalendar(); }); }, 'btn-gold'));
                 else if (c.my_role !== 'owner' && c.my_role !== 'banned') row.appendChild(btn('Verlassen', function () { return api('club_leave', { data: { club: c.slug } }).then(function () { loadClubs(); loadCalendar(); }); }));
                 li.appendChild(row);
+                if (c.voice_line) li.appendChild(voiceLine(c.voice_line, c.name));
+                if (['owner', 'mod', 'member'].indexOf(c.my_role) >= 0) li.appendChild(voiceBox(c));
                 ul.appendChild(li);
             });
             fill('clubs', [flt, ul]);
         }).catch(function (e) { fail('clubs', e); });
     }
+    // 🎙 GhostVoice je Club: Stand für Mitglieder, Schalter und Unterräume für die Leitung. Rechte prüft der Server.
+    function voiceBox(c) {
+        var d = el('details', 'gc-voice'), body = el('div', 'gc-voice-b'); d.appendChild(el('summary', '', '🎙 Sprachraum')); d.appendChild(body);
+        var call = function (a, data) { return api('club_' + a, { data: Object.assign({ club: c.slug }, data) }).then(function (r) { draw(r.voice); }); };
+        function room(v, r) {
+            var f = el('div', 'gc-voice-room');
+            var ln = el('label', '', r ? 'Raumname' : 'Neuer Raum'), n = el('input'); n.type = 'text'; n.maxLength = v.name_max; n.value = r ? r.name : ''; ln.appendChild(n);
+            var ls = el('label', '', 'Sprechen dürfen'), s = el('select'); Object.keys(v.speak).forEach(function (k) { var o = el('option', '', v.speak[k]); o.value = k; o.selected = !!r && r.speak === k; s.appendChild(o); }); ls.appendChild(s);
+            f.appendChild(ln); f.appendChild(ls);
+            f.appendChild(btn(r ? 'Speichern' : '➕ Anlegen', function () { return call('voice_room', { id: r ? r.id : 0, name: n.value, speak: s.value }); }));
+            if (r) f.appendChild(btn('Entfernen', function () { if (window.confirm('Raum entfernen?')) return call('voice_room_del', { id: r.id }); }));
+            return f;
+        }
+        function draw(v) {
+            body.textContent = '';
+            body.appendChild(el('p', '', v.enabled ? '✅ eingeschaltet' : '⏸ ausgeschaltet'));
+            if (!v.available) body.appendChild(empty('Die Sprachräume sind auf dieser Webseite gerade nicht verfügbar.'));
+            if (v.hidden_name) body.appendChild(empty('Im Sprachprogramm steht nur eine Nummer statt des Club-Namens, weil dort alle Verbundenen die Kanalliste sehen.'));
+            var row = el('div', 'gc-row'), a = el('a', 'btn', 'Zu den Sprachräumen'); a.href = 'community.php?v=voice'; row.appendChild(a);
+            if (v.can_manage) row.appendChild(btn(v.enabled ? 'Ausschalten' : 'Einschalten', function () { return call('voice_set', { on: v.enabled ? '0' : '1' }); }));
+            body.appendChild(row);
+            if (v.can_manage) {
+                v.rooms.forEach(function (r) { body.appendChild(room(v, r)); });
+                if (v.rooms.length < v.max) body.appendChild(room(v, null)); else body.appendChild(empty('Höchstens 3 Unterräume.'));
+            } else if (v.rooms.length) {
+                var ul = el('ul', 'gc-list'); v.rooms.forEach(function (r) { ul.appendChild(el('li', '', r.name)); }); body.appendChild(ul);
+            }
+        }
+        d.addEventListener('toggle', function () { if (d.open && !body.firstChild) call('voice_info', {}).catch(function (e) { say('⚠ ' + e.message); }); });
+        return d;
+    }
+    // 🎙 „n im Sprachraum – beitreten“: l kommt vom Server (gcvoice.php gv_room_lines); der Link wählt den Kanal nur vor, er verbindet nicht
+    function voiceLine(l, name) {
+        var p = el('p', 'gc-row gc-vline'), t = el('span', 'muted');
+        t.appendChild(el('span', '', '🎙 ')); t.appendChild(el('span', '', l.n === null ? 'Sprachraum' : l.n + ' im Sprachraum'));
+        p.appendChild(t);
+        var a = el('a', 'btn', l.join ? 'Beitreten' : 'Zu den Sprachräumen'); a.href = l.url;
+        var id = 'gcv' + (voiceLines += 1); t.id = id; a.setAttribute('aria-describedby', id);
+        if (name) a.title = name;
+        p.appendChild(a); return p;
+    }
+    var voiceLines = 0;
     var RSVP = { going: '✅ dabei', maybe: '🤔 vielleicht', wait: '⏳ Warteliste' };
     var calFilter = ''; // '' = alle, 'furry' = Furry-Clubs, 'con' = nur Cons (Tag „Con“)
     function calFilters() {
@@ -277,6 +333,13 @@
                     row.appendChild(btn(o[1], function () { return api('club_rsvp', { data: { id: ev.id, status: o[0] } }).then(loadCalendar); }, o[0] === 'going' ? 'btn-gold' : ''));
                 });
                 li.appendChild(row);
+                if (ev.voice && ev.voice_until > Date.now() / 1000) {
+                    var vl = el('p', 'muted'); vl.appendChild(el('span', '', '🎙 ')); vl.appendChild(el('span', '', 'Sprachraum zum Event')); vl.appendChild(el('span', '', ' · '));
+                    vl.appendChild(el('span', '', ev.voice_open ? 'jetzt offen' : 'offen ab')); if (!ev.voice_open) vl.appendChild(el('span', '', ' ' + when(ev.voice_from)));
+                    li.appendChild(vl);
+                    if (ev.voice_line) li.appendChild(voiceLine(ev.voice_line, ev.title));
+                }
+                if (ev.voice_manage) row.appendChild(btn(ev.voice ? 'Sprachraum entfernen' : '🎙 Sprachraum dazu', function () { return api('club_event_voice', { data: { id: ev.id, on: ev.voice ? '0' : '1' } }).then(loadCalendar); }));
                 ul.appendChild(li);
             });
             fill('calendar', [flt, ul]);

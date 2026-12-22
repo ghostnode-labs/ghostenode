@@ -128,6 +128,7 @@ function nc_gid_merges_schema(): void { vrc_gid_merges_schema(); }
  * Nie über ein weiteres GhostID-Konto hinaus (keine Ketten: Unbeteiligte werden nie mitgesperrt); innerhalb eines Kontos ist die Menge für jede
  * Kennung gleich, also sieht beim Aufheben über eine Kennung jede andere dasselbe. Alle Quellen stammen aus verifizierten VRChat-Anmeldungen.
  * Lesefehler → NcError (fail closed: lieber ablehnen als eine Sperre übersehen).
+ * Dieselbe Regel gibt es gebündelt für Listen im Modul „Gemeinsames Netzwerk“ der GhostCommunity – Änderungen hier dort nachziehen (dessen Test vergleicht beide).
  * $GLOBALS['__nc_person_cache'] (nur als Array gesetzt, z. B. in rm_members) merkt sich Ergebnisse für lange Listen innerhalb eines Aufrufs.
  */
 function nc_person_ids(string $id): array {
@@ -176,6 +177,81 @@ function nc_person_ids(string $id): array {
     $out = array_values(array_unique(array_filter($out, fn($x) => $x !== '' && nx_cid_ok($x))));
     if (is_array($GLOBALS['__nc_person_cache'] ?? null)) $GLOBALS['__nc_person_cache'][$id] = $out;
     return $out;
+}
+/** Zeilen einer Abfrage mit einer „(?)“-Liste, in Teilen zu 500 Werten */
+function nc_rows_in(PDO $db, string $sql, array $vals): array {
+    $out = [];
+    foreach (array_chunk(array_values(array_unique($vals)), 500) as $part) {
+        $st = $db->prepare(str_replace('(?)', '(' . implode(', ', array_fill(0, count($part), '?')) . ')', $sql)); $st->execute($part);
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as $r) $out[] = $r;
+    }
+    return $out;
+}
+/**
+ * nc_person_ids() für viele Kennungen mit einer festen Zahl von Abfragen: [Kennung (klein geschrieben) => alle Kennungen derselben Person].
+ * Gleiche Regeln und Quellen wie dort – wer eine Quelle ändert, ändert beide (gcvoicewho_test.php vergleicht sie). Lesefehler → NcError.
+ */
+function nc_person_ids_many(array $ids): array {
+    $low = fn($v) => strtolower(trim((string)$v));
+    $gnUid = fn(string $x): int => preg_match('/^gn_([1-9][0-9]{0,9})$/', $x, $m) ? (int)$m[1] : 0;
+    $key = [];   // gefragte Kennung => gespeicherte Kennung
+    foreach ($ids as $x) $key[$low($x)] = nx_cid_norm((string)$x);
+    $gn = $vr = [];
+    foreach ($key as $id) if (nx_cid_ok($id)) { if ($u = $gnUid($id)) $gn[$id] = $u; else $vr[$id] = true; }
+    try {
+        $db = nc_db();
+        nc_gid_merges_schema();
+        $last = [];   // Konto => zuletzt auf der Webseite verbundene VRChat-ID
+        foreach (setting_cache() as $k => $v) if (strncmp((string)$k, 'vrc_last_', 9) === 0 && ($u = $gnUid('gn_' . substr((string)$k, 9)))) $last[$u] = $low($v);
+        $uids = [];   // VRChat-ID => [Konto => true], jetzt oder früher
+        foreach (['SELECT vrc_id, user_id FROM accounts WHERE LOWER(vrc_id) IN (?)', 'SELECT vrc_id, gn_uid FROM nexus_devices WHERE gn_uid > 0 AND LOWER(vrc_id) IN (?)',
+            'SELECT vrc_id, user_id FROM gid_merges WHERE user_id > 0 AND LOWER(vrc_id) IN (?)'] as $sql)
+            foreach (nc_rows_in($db, $sql, array_keys($vr)) as [$v, $u]) if ((int)$u > 0) $uids[$low($v)][(int)$u] = true;
+        foreach ($last as $u => $v) if (isset($vr[$v])) $uids[$v][$u] = true;
+        $all = $gn;
+        foreach ($uids as $set) $all = array_merge($all, array_keys($set));
+        $vids = [];   // Konto => VRChat-IDs
+        foreach (['SELECT user_id, vrc_id FROM accounts WHERE user_id IN (?)', 'SELECT gn_uid, vrc_id FROM nexus_devices WHERE gn_uid IN (?)', 'SELECT user_id, vrc_id FROM gid_merges WHERE user_id IN (?)'] as $sql)
+            foreach (nc_rows_in($db, $sql, $all) as [$u, $v]) $vids[(int)$u][] = $low($v);
+        foreach ($all as $u) if (isset($last[$u])) $vids[$u][] = $last[$u];
+        // gelöschte Konten: Zuordnung mit user_id = 0 unter der alten gn_-Kennung; die zählt nur, solange es die Nummer nicht wieder gibt
+        $goneOf = $gone = $alive = [];
+        foreach (nc_rows_in($db, 'SELECT vrc_id, gn_id FROM gid_merges WHERE user_id = 0 AND LOWER(vrc_id) IN (?)', array_keys($vr)) as [$v, $g]) if ($gnUid($low($g))) $goneOf[$low($v)][$low($g)] = true;
+        $gids = array_keys($gn);
+        foreach ($goneOf as $set) $gids = array_merge($gids, array_keys($set));
+        foreach (nc_rows_in($db, 'SELECT gn_id, vrc_id FROM gid_merges WHERE user_id = 0 AND gn_id IN (?)', $gids) as [$g, $v]) $gone[$low($g)][] = $low($v);
+        foreach (nc_rows_in(site_db(), 'SELECT id FROM users WHERE id IN (?)', array_map($gnUid, array_keys($gone))) as [$u]) $alive['gn_' . (int)$u] = true;
+    } catch (Throwable $e) {
+        error_log('nc_person_ids_many: ' . $e->getMessage());
+        throw new NcError('Sperren lassen sich gerade nicht prüfen – bitte später erneut versuchen.');
+    }
+    $out = [];
+    foreach ($key as $ask => $id) {
+        if (!nx_cid_ok($id)) { $out[$ask] = $id === '' ? [] : [$id]; continue; }
+        $al = [$id];
+        if (isset($gn[$id])) {
+            $al = array_merge($al, $vids[$gn[$id]] ?? []);
+            if (!isset($alive[$id])) $al = array_merge($al, $gone[$id] ?? []);
+        } else {
+            foreach (array_keys($goneOf[$id] ?? []) as $g) { if (!isset($alive[$g])) $al[] = $g; $al = array_merge($al, $gone[$g] ?? []); }
+            foreach (array_keys($uids[$id] ?? []) as $u) { $al[] = 'gn_' . $u; $al = array_merge($al, $vids[$u] ?? []); }
+        }
+        $out[$ask] = array_values(array_unique(array_filter($al, fn($x) => $x !== '' && nx_cid_ok($x))));
+    }
+    return $out;
+}
+/**
+ * Den Merker von nc_person_cached() für viele Kennungen vorab füllen (auch für die dabei gefundenen VRChat-IDs): feste Zahl von Abfragen,
+ * dieselben Ergebnisse wie einzeln (nc_person_ids_many). Nur innerhalb von nc_person_cached wirksam; nicht lesbar → jede Kennung liest selbst.
+ */
+function nc_person_prime(array $ids): void {
+    if (!is_array($GLOBALS['__nc_person_cache'] ?? null)) return;
+    try {
+        $all = nc_person_ids_many($ids);
+        $more = array_values(array_unique(array_filter(array_merge([], ...array_values($all)), fn($x) => !isset($all[$x]))));
+        if ($more) $all += nc_person_ids_many($more);
+        foreach ($all as $id => $persons) $GLOBALS['__nc_person_cache'][nx_cid_norm((string)$id)] = $persons;
+    } catch (NcError $e) { error_log('nc_person_prime: ' . $e->getMessage()); }
 }
 /** $f mit Merker für nc_person_ids ausführen (lange Listen: Mitglieder, Kanäle) – verschachtelt sicher, danach wieder ohne Merker */
 function nc_person_cached(callable $f) {
@@ -819,8 +895,9 @@ function nc_follow(array $who, string $target, bool $on): array {
         if (!nx_account($target)) throw new NcError('Diese Person hat (noch) kein Nexus-Konto.');
         $n = nc_db()->prepare('SELECT COUNT(*) FROM comm_follows WHERE vrc_id = ?'); $n->execute([$who['vrc_id']]);
         if ((int)$n->fetchColumn() >= 1000) throw new NcError('Du folgst schon 1000 Leuten.');
-        nc_db()->prepare('INSERT OR IGNORE INTO comm_follows (vrc_id, target, created) VALUES (?, ?, ?)')->execute([$who['vrc_id'], $target, time()]);
-    } else nc_db()->prepare('DELETE FROM comm_follows WHERE vrc_id = ? AND target = ?')->execute([$who['vrc_id'], $target]);
+        $st = nc_db()->prepare('INSERT OR IGNORE INTO comm_follows (vrc_id, target, created) VALUES (?, ?, ?)'); $st->execute([$who['vrc_id'], $target, time()]);
+    } else { $st = nc_db()->prepare('DELETE FROM comm_follows WHERE vrc_id = ? AND target = ?'); $st->execute([$who['vrc_id'], $target]); }
+    require_once __DIR__ . '/gchooks.php'; gch_fire('follow', (string)$who['vrc_id'], $target, $on, $st->rowCount() > 0);
     return ['following' => $on, 'msg' => $on ? '⭐ Du folgst jetzt.' : 'Nicht mehr gefolgt.'];
 }
 function nc_follows(array $who): array {

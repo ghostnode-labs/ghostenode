@@ -18,23 +18,31 @@ auth_require_setup();
 require_once __DIR__ . '/inc/modules/community.php';
 
 // ---------- Schnittstelle für assets/js/community-app.js ----------
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['gcweb']) && !isset($_POST['gcfury'])) {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['gcweb']) && !isset($_POST['gcfury']) && !isset($_POST['gcpriv'])) {
     guard_post('community.use');   // angemeldet, eigene Herkunft + CSRF-Token, Recht – sonst Abbruch
+    // Code für ein Mumble-Programm: dort moderiert das Konto mit seinen Sprach-Rechten außerhalb der Webseite → deren 2FA-Regel gilt schon hier
+    if (($_POST['act'] ?? '') === 'voiceext_code') foreach (['voice.admin', 'voice.moderate'] as $p) if (can($p)) guard_post($p);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     $me = current_user();
     session_write_close();
     require_once __DIR__ . '/inc/modules/ghostid.php';
+    require_once __DIR__ . '/inc/modules/gchooks.php';
     $code = 200;
     try {
-        if (nw_rate_over('gc|' . (int)$me['id'], 240)) { $code = 429; throw new GidError('Zu viele Anfragen – kurz warten.'); }
+        $in = $_POST; unset($in['_files']); if ($_FILES) $in['_files'] = $_FILES;   // Datei-Uploads (z. B. Chiffretext) für die Module
+        [$bucket, $perMin] = GC_RATE[gch_prefix((string)($_POST['act'] ?? ''))] ?? ['gc', 240];
+        if (nw_rate_over($bucket . '|' . (int)$me['id'], $perMin)) { $code = 429; throw new GidError('Zu viele Anfragen – kurz warten.'); }
         if ((string)($_POST['act'] ?? '') === 'voiceweb_token') {   // 🎙 Sprachraum (Test): Einmal-Token für die Brücke (inc/modules/voiceweb.php)
             require_once __DIR__ . '/inc/modules/voiceweb.php';
             $out = vw_issue($me, (int)($_POST['channel'] ?? 0));
+        } elseif ((string)($_POST['act'] ?? '') === 'voiceext_code') {   // 🎙 Code für ein Mumble-Programm (inc/modules/voiceext.php); Antwort no-store, der Code wird nirgends gespeichert
+            require_once __DIR__ . '/inc/modules/voiceext.php';
+            $out = vx_issue($me);
         } elseif ((string)($_POST['act'] ?? '') === 'voiceweb_channels') {   // Kanalbaum zur Auswahl (nur freigegebene Kanäle, nie 18+)
             require_once __DIR__ . '/inc/modules/voiceweb.php';
             $out = vw_channels($me);
-        } else $out = gid_action($me, (string)($_POST['act'] ?? ''), $_POST);
+        } else $out = gid_action($me, (string)($_POST['act'] ?? ''), $in);
     } catch (WaError $e) {
         $out = ['error' => $e->getMessage()]; $code = $e->status;
     } catch (NcError | NxError $e) {
@@ -44,6 +52,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['gcweb']) && 
         $out = ['error' => 'Serverfehler.']; $code = 500;
     }
     http_response_code($code);
+    if (isset($out['__bin'])) { gch_send_bin((array)$out['__bin']); exit; }
     echo json_encode($out, JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -95,6 +104,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['gcfury'])) {
     } catch (FyDenied | FyError | GidError $e) { $fyErr = $e->getMessage(); $fyIn = $_POST;
     } catch (Throwable $e) { error_log('community.php furry: ' . $e->getMessage()); $fyErr = 'Speichern fehlgeschlagen.'; $fyIn = $_POST; }
 }
+// Einwilligungen widerrufen – auch gesperrt oder ohne Recht „community.use“ (gcprivacy.php, gp_revoke_all); Konto nur aus der Sitzung
+$gpErr = '';
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['gcpriv'])) {
+    guard_post();
+    try {
+        require_once __DIR__ . '/inc/modules/gcprivacy.php';
+        gp_revoke_all((array)$me);
+        header('Location: community.php?gpr=1', true, 303); exit;
+    } catch (NcError $e) { $gpErr = $e->getMessage();
+    } catch (Throwable $e) { error_log('community.php revoke: ' . $e->getMessage()); $gpErr = 'Speichern fehlgeschlagen.'; }
+}
+require_once __DIR__ . '/inc/modules/gchooks.php';
 $menu = gc_menu();
 $view = gc_view_id((string)($_GET['v'] ?? ''));
 $cur = $view !== '' ? gc_item($view) : null;
@@ -117,7 +138,17 @@ $direct = json_encode(gc_direct_data(), $json);
 $stage = fn(string $t) => str_starts_with($t, 'Etappe') ? 'kommt in ' . $t : 'geplant';
 $vwReady = false;
 if ($canUse && $view === 'voice') { try { require_once __DIR__ . '/inc/modules/voiceweb.php'; $vwReady = vw_ready(); } catch (Throwable $e) { $vwReady = false; } }
-$isApp = $cur && $cur['kind'] === 'app';
+$gcView = $canUse && $view !== '' && gch_view_file($view) !== '';   // eigene Ansicht eines Pakets (inc/views/gc/<id>.php) statt der Standardkarte
+$gcHead = !$gcView || gch_view_head($view);                       // deren Kopfzeilen; gescheitert → Hinweis statt Ansicht, keine Skripte
+$isApp = $cur && ($cur['kind'] === 'app' || $gcView);
+// Schalter nicht erreichbar (gesperrt, ohne Recht), aber noch Einwilligungen erteilt → Karte zum Widerrufen
+$gpOpen = [];
+if ($me && empty($me['preview'])) {
+    try {
+        require_once __DIR__ . '/inc/modules/gcprivacy.php';
+        if (($gpOpen = gp_open((int)$me['id'])) && $canUse) { try { gid_viewer($me); $gpOpen = []; } catch (GidError $e) { /* gesperrt */ } }
+    } catch (Throwable $e) { error_log('community.php consents: ' . get_class($e)); }
+}
 $title = $cur ? $cur['label'] . ' · ' . GC_NAME : GC_NAME;
 $szOf = fn($s) => 'sz-' . (in_array($s, ['s', 'm', 'l', 'xl'], true) ? $s : 'm');
 $next = $view === '' ? '' : '?v=' . rawurlencode($view);
@@ -128,6 +159,8 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
 <link rel="stylesheet" href="assets/css/format.css">
 <link rel="stylesheet" href="assets/css/hubside.css?v=<?= filemtime(__DIR__ . '/assets/css/hubside.css') ?>">
 <link rel="stylesheet" href="assets/css/ghostcommunity.css?v=<?= filemtime(__DIR__ . "/assets/css/ghostcommunity.css") ?>">
+<?php if ($gcView) foreach (gch_styles($view) as $gcCss => $gcMt): ?><link rel="stylesheet" href="<?= e($gcCss) ?>?v=<?= $gcMt ?>">
+<?php endforeach; ?>
 </head><body class="gc hs-page" data-gc-app="<?= $canUse ? '1' : '0' ?>" data-gc-view="<?= e($view) ?>">
 <?php auth_corner(); ?>
 <div class="wrapper gc-wrap hs-wrap">
@@ -186,6 +219,14 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
     <div class="gc-note" role="note"><b><?= gn_wolf_img(22) ?> Kurze Beiträge und Fotos schreibst du jetzt in GhostSocials.</b> Der öffentliche Beitragsstrom der Community lebt dort im Fediverse – mit deiner GhostID, ohne neues Konto. Alte Beiträge hier bleiben lesbar.
       <a class="btn btn-gold" href="<?= e($socUrl) ?>" rel="noopener">Zu GhostSocials</a></div>
     <?php endif; ?>
+    <?php if ($gpErr !== ''): ?><div class="gc-note" role="alert"><?= e($gpErr) ?></div><?php endif; ?>
+    <?php if (isset($_GET['gpr']) && $me && !$gpOpen): ?><div class="gc-note gc-ok" role="status">Deine Einwilligungen sind widerrufen.</div><?php endif; ?>
+    <?php if ($gpOpen): ?>
+    <form class="gc-note" id="gcRevoke" method="post" action="community.php"><?= csrf_field() ?>
+      <p><b>Deine Einwilligungen in GhostCommunity gelten noch.</b> Du kannst sie jederzeit widerrufen, auch ohne Zugang zu den Bereichen:</p>
+      <ul><?php foreach ($gpOpen as $gpK): ?><li><?= e(GP_LABELS[$gpK]) ?></li><?php endforeach; ?></ul>
+      <button class="btn btn-gold" name="gcpriv" value="off">Alle widerrufen</button></form>
+    <?php endif; ?>
     <p class="gc-live" id="gcLive" role="status" aria-live="polite"></p>
 
     <?php if (!$cur): ?>
@@ -204,7 +245,8 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
     <?php else: $id = $cur['id']; $ic = gn_img(gn_img_key('gc:' . $cur['id']) ?? 'seite', 24); $l = $cur['label']; $d = $cur['desc']; $sz = 'sz-xl'; ?>
     <section class="gc-sec gc-view" aria-label="<?= e($l) ?>">
       <div class="gc-grid nx-masonry">
-        <?php if ($cur['kind'] === 'soon'): ?>
+        <?php if ($gcView): echo $gcHead ? gch_view($id, ['id' => $id, 'ic' => $ic, 'l' => $l, 'd' => $d, 'me' => $me]) : gch_view_error(); ?>
+        <?php elseif ($cur['kind'] === 'soon'): ?>
           <div class="gc-card gc-soon sz-xl" id="s-<?= e($id) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p><span class="gc-badge"><?= e($stage($cur['to'])) ?></span></p><p class="muted">Dieser Bereich ist noch in Arbeit und wird hier freigeschaltet, sobald er fertig ist.</p></div></div>
         <?php elseif ($cur['kind'] === 'app'): ?>
           <?php if ($id === 'profile'): ?>
@@ -421,6 +463,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
 </div>
 <script src="assets/js/community.js?v=<?= filemtime(__DIR__ . '/assets/js/community.js') ?>"></script>
 <?php if ($canUse && $isApp): ?><script src="assets/js/community-app.js?v=<?= filemtime(__DIR__ . '/assets/js/community-app.js') ?>"></script>
-<?php if ($view === 'rooms'): ?><script src="assets/js/community-rooms.js?v=<?= filemtime(__DIR__ . '/assets/js/community-rooms.js') ?>"></script><?php endif; endif; ?>
+<?php endif; if ($canUse && $view !== '' && $gcHead): foreach (gch_scripts($view) as $gcJs => $gcMt): ?><script src="<?= e($gcJs) ?>?v=<?= $gcMt ?>"></script>
+<?php endforeach; endif; if ($canUse && $isApp): ?><?php if ($view === 'rooms'): ?><script src="assets/js/community-rooms.js?v=<?= filemtime(__DIR__ . '/assets/js/community-rooms.js') ?>"></script><?php endif; endif; ?>
 <?php if ($canUse && $vwReady && $view === 'voice'): ?><script src="assets/js/voiceweb.js?v=<?= filemtime(__DIR__ . '/assets/js/voiceweb.js') ?>"></script><?php endif; ?>
 </body></html>

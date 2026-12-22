@@ -16,6 +16,7 @@ require_once __DIR__ . '/clubplan.php'; // Planungs-Board (CryptPad-Link) an Clu
 
 require_once __DIR__ . '/clubfedi.php'; // R7: Clubs/Events im Fediverse (GhostSocials-Dienstkonto je Club), club.list/club.events/club.sync
 require_once __DIR__ . '/clubs4.php';   // 9.9: Aufgabenliste, Ziele, Punkte, Chat-Link, Bühne, Abzeichen, Einzel-iCal
+require_once __DIR__ . '/clubvoice.php';   // GhostVoice: Club- und Event-Sprachräume
 
 const CL_JOIN = ['open' => 'offen', 'apply' => 'mit Bewerbung', 'invite' => 'nur mit Einladung'];
 const CL_TOPICS = ['allgemein' => '💬 Allgemein', 'furry' => '🦊 Furry', 'musik' => '🎵 Musik & DJ', 'rp' => '🎭 Rollenspiel', 'tanz' => '💃 Tanzen', 'kunst' => '🎨 Kunst & Avatare', 'chill' => '😌 Chillen', 'games' => '🎮 Spiele', 'lernen' => '📚 Lernen & Sprache', 'events' => '🎉 Partys'];
@@ -42,7 +43,7 @@ function cl_schema(): void {
     ");
     set_setting('clubs_schema', '1');
 }
-function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); cfd_schema(); require_once __DIR__ . '/gcqueer.php'; gq_schema(); cl_con_schema(); return nc_db(); }
+function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); cfd_schema(); require_once __DIR__ . '/gcqueer.php'; gq_schema(); cl_con_schema(); cl_voice_schema(); return nc_db(); }
 /** GhostCommunity Furry: Tag „Con“ an Events (club_events.con, additiv, idempotent). Clubs tragen das Thema „furry“ schon in clubs.topic. */
 function cl_con_schema(): void {
     static $done = false;
@@ -52,6 +53,26 @@ function cl_con_schema(): void {
     $db = nc_db();
     if (!in_array('con', db_columns($db, 'club_events'), true)) $db->exec('ALTER TABLE club_events ADD COLUMN con INTEGER NOT NULL DEFAULT 0');
     set_setting('clubs_con', '1');
+}
+/** GhostVoice: Schalter und Unterräume je Club, Haken „Sprachraum zum Event“ (club_events.voice) – additiv, idempotent. speak: 'all' | 'lead' */
+function cl_voice_schema(): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    if (setting('clubs_voice', '0') === '1') return;
+    cl_schema();
+    $db = nc_db();
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS club_voice (club_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, updated INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS club_voice_rooms (id INTEGER PRIMARY KEY AUTOINCREMENT, club_id INTEGER NOT NULL, name TEXT NOT NULL, speak TEXT NOT NULL DEFAULT 'all',
+            sort INTEGER NOT NULL DEFAULT 0, created_by TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_club_voice_rooms ON club_voice_rooms(club_id, sort);
+    ");
+    if (!in_array('voice', db_columns($db, 'club_events'), true)) {
+        try { $db->exec('ALTER TABLE club_events ADD COLUMN voice INTEGER NOT NULL DEFAULT 0'); }
+        catch (PDOException $e) { if (!in_array('voice', db_columns($db, 'club_events'), true)) throw $e; }   // gleichzeitiger Aufruf war schneller (SQLite)
+    }
+    set_setting('clubs_voice', '1');
 }
 function cl_need_ok(array $who): void { $s = nc_sanction($who['vrc_id']); if (!empty($s['banned']) || (int)($s['mute_until'] ?? 0) > time()) throw new NcError('Dein Konto ist für die Community gerade gesperrt.'); }
 function cl_get(string $key): array {
@@ -123,9 +144,12 @@ function cl_update(array $who, string $key, array $in): array {
     $d = cl_clean($in + $old, false); // fehlende Felder behalten ihren alten Wert
     $adult = ad_club_flag($who, $in, $d, $c);
     $plan = plan_prepare($c, $who, $in);   // prüft vor jeder Änderung (null = Feld fehlt → unverändert)
+    gq_mark_events((int)$c['id']);   // Events sensibler Clubs bleiben für Logs gesperrt, auch wenn das Merkmal jetzt wegfällt (gcqueer.php)
     cl_db()->prepare('UPDATE clubs SET name=?, descr=?, rules=?, lang=?, topic=?, join_mode=?, questions=?, banner=?, color=?, listed=?, safe_space=? WHERE id = ?')
         ->execute([$d['name'], $d['descr'], $d['rules'], $d['lang'], $d['topic'], $d['join_mode'], $d['questions'], $d['banner'], $d['color'], $d['listed'], $d['safe_space'], $c['id']]);
     cl_db()->prepare('UPDATE clubs SET adult = ? WHERE id = ?')->execute([$adult, $c['id']]);
+    gq_mark_events((int)$c['id']);
+    clv_dirty();   // Name, 18+ und „gelistet“ sofort auch im Sprachraum
     plan_store_club($c, $who, $plan);
     return ['club' => cl_pub(cl_get((string)$c['id']), $who), 'msg' => 'Gespeichert.'];
 }
@@ -162,6 +186,7 @@ function cl_view(array $who, string $key): array {
         $bad = cl4_badges(array_column($rows, 'vrc_id'));   // 9.9: Abzeichen Mod/Creator/Supporter
         $out['members'] = array_map(fn($r) => ['vrc_id' => $r['vrc_id'], 'name' => (string)($names[$r['vrc_id']] ?? ''), 'role' => $r['role'], 'joined' => (int)$r['joined'], 'badges' => $bad[strtolower($r['vrc_id'])] ?? []], $rows);
         $out['archive'] = cl_events_of($who, $c, true);
+        $out['voice'] = clv_info($who, $c);
     }
     if ($out['is_staff']) {
         $a = $db->prepare("SELECT vrc_id, answers, joined FROM club_members WHERE club_id = ? AND status = 'pending' ORDER BY joined"); $a->execute([$c['id']]);
@@ -260,17 +285,30 @@ function cl_event_save(array $who, string $key, array $in): array {
     $d = [$title, nc_cut((string)($in['descr'] ?? ''), 2000), $s, $e, nc_cut((string)($in['place'] ?? ''), 160), max(0, min(500, (int)($in['capacity'] ?? 0))), !empty($in['members_only']) ? 1 : 0];
     $id = (int)($in['id'] ?? 0); $db = cl_db();
     $plan = plan_prepare($c, $who, $in);
-    if ($id) { $chk = $db->prepare('SELECT 1 FROM club_events WHERE id = ? AND club_id = ?'); $chk->execute([$id, $c['id']]); if (!$chk->fetch()) throw new NcError('Event nicht gefunden.');
-        $db->prepare('UPDATE club_events SET title=?, descr=?, starts=?, ends=?, place=?, capacity=?, members_only=? WHERE id = ?')->execute(array_merge($d, [$id])); cl_promote($id); }
-    else { $db->prepare('INSERT INTO club_events (title, descr, starts, ends, place, capacity, members_only, club_id, created_by, created) VALUES (?,?,?,?,?,?,?,?,?,?)')->execute(array_merge($d, [$c['id'], $who['vrc_id'], time()])); $id = (int)$db->lastInsertId(); }
-    if (array_key_exists('pride', $in)) $db->prepare('UPDATE club_events SET pride = ? WHERE id = ?')->execute([!empty($in['pride']) ? 1 : 0, $id]);   // 🏳️‍🌈 Kategorie „Pride“ (fehlt das Feld → unverändert)
+    $voice = array_key_exists('voice', $in) ? !empty($in['voice']) && $in['voice'] !== '0' : null;   // „Sprachraum zum Event“ (fehlt → unverändert)
+    $hasVoice = $voice;
+    if ($id && $voice === null) { $st = $db->prepare('SELECT voice FROM club_events WHERE id = ? AND club_id = ?'); $st->execute([$id, $c['id']]); $hasVoice = (bool)(int)$st->fetchColumn(); $st->closeCursor(); }
+    gq_mark_events((int)$c['id']);   // vor und nach der Änderung: einmal sensibel = nie in Logs (gcqueer.php)
+    $save = function () use ($db, $c, $who, $in, $d, $s, $e, $id, $voice, $hasVoice): int {
+        if ($hasVoice) clv_event_check((int)$c['id'], $id, $s, $e);   // vor jeder Änderung prüfen
+        if ($id) { $chk = $db->prepare('SELECT 1 FROM club_events WHERE id = ? AND club_id = ?'); $chk->execute([$id, $c['id']]); if (!$chk->fetch()) throw new NcError('Event nicht gefunden.');
+            $db->prepare('UPDATE club_events SET title=?, descr=?, starts=?, ends=?, place=?, capacity=?, members_only=? WHERE id = ?')->execute(array_merge($d, [$id])); cl_promote($id); }
+        else { $db->prepare('INSERT INTO club_events (title, descr, starts, ends, place, capacity, members_only, club_id, created_by, created) VALUES (?,?,?,?,?,?,?,?,?,?)')->execute(array_merge($d, [$c['id'], $who['vrc_id'], time()])); $id = (int)$db->lastInsertId(); }
+        if (array_key_exists('pride', $in)) $db->prepare('UPDATE club_events SET pride = ? WHERE id = ?')->execute([!empty($in['pride']) ? 1 : 0, $id]);   // 🏳️‍🌈 Kategorie „Pride“ (fehlt das Feld → unverändert)
+        if ($voice !== null) clv_event_flag($id, $voice);   // zuletzt: erst mit allen Merkmalen darf ein Raum (und sein Name) entstehen
+        return $id;
+    };
+    $id = $hasVoice ? clv_locked((int)$c['id'], $save) : $save();
     plan_store_event($c, $who, $id, $plan);
     if (array_key_exists('con', $in)) $db->prepare('UPDATE club_events SET con = ? WHERE id = ?')->execute([!empty($in['con']) && $in['con'] !== '0' ? 1 : 0, $id]);   // Tag „Con“ (nur wenn mitgeschickt)
+    gq_mark_events((int)$c['id']);
+    clv_dirty();
     return ['msg' => '📅 Event gespeichert.', 'id' => $id];
 }
 function cl_event_cancel(array $who, int $id): array {
     $ev = cl_event_row($id); $c = cl_get((string)$ev['club_id']); cl_need_staff($c, $who);
     cl_db()->prepare("UPDATE club_events SET status = 'cancelled' WHERE id = ?")->execute([$id]);
+    clv_dirty();   // Absage schließt den Event-Sprachraum
     return ['msg' => 'Event abgesagt.'];
 }
 function cl_event_row(int $id): array { $st = cl_db()->prepare('SELECT * FROM club_events WHERE id = ?'); $st->execute([$id]); $e = $st->fetch(PDO::FETCH_ASSOC); if (!$e) throw new NcError('Event nicht gefunden.'); return $e; }
@@ -286,12 +324,18 @@ function cl_promote(int $id): int {
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) { cl_db()->prepare("UPDATE club_rsvp SET status = 'going' WHERE event_id = ? AND vrc_id = ?")->execute([$id, $v]); $n++; } }
     return $n;
 }
+/** Zusagen nur für Mitglieder: „nur Mitglieder“ oder Club nicht gelistet (Event-Nummern sind erratbar) – gilt auch für den Event-Sprachraum */
+function cl_event_closed(array $ev, array $c): bool { return !empty($ev['members_only']) || empty($c['listed']); }
 function cl_rsvp(array $who, int $id, string $want): array {
     cl_need_ok($who); $ev = cl_event_row($id); $c = cl_get((string)$ev['club_id']);
     if ($ev['status'] !== 'active') throw new NcError('Dieses Event ist abgesagt.');
     if ((int)$ev['ends'] < time()) throw new NcError('Das Event ist vorbei.');
-    if ($ev['members_only']) cl_need_member($c, $who);
     $db = cl_db();
+    if (cl_event_closed($ev, $c)) {   // abmelden geht mit eigener Zusage weiter; sonst verriete schon die Antwort das Event
+        $own = false;
+        if ($want === 'no') { $st = $db->prepare('SELECT COUNT(*) FROM club_rsvp WHERE event_id = ? AND vrc_id = ?'); $st->execute([$id, $who['vrc_id']]); $own = (int)$st->fetchColumn() > 0; $st->closeCursor(); }
+        if (!$own) cl_need_member($c, $who);
+    }
     if ($want === 'no') { $db->prepare('DELETE FROM club_rsvp WHERE event_id = ? AND vrc_id = ?')->execute([$id, $who['vrc_id']]); $p = cl_promote($id); return ['msg' => 'Abgemeldet.' . ($p ? ' (Warteliste rückt nach)' : ''), 'event' => cl_event_pub($ev, $who)]; }
     if (!in_array($want, ['going', 'maybe'], true)) throw new NcError('Unbekannt.');
     $cur = $db->prepare('SELECT status FROM club_rsvp WHERE event_id = ? AND vrc_id = ?'); $cur->execute([$id, $who['vrc_id']]); $cur = (string)$cur->fetchColumn();
@@ -305,12 +349,14 @@ function cl_event_pub(array $e, ?array $who, ?array $club = null): array {
     if ($who) { $st = cl_db()->prepare('SELECT status FROM club_rsvp WHERE event_id = ? AND vrc_id = ?'); $st->execute([$e['id'], $who['vrc_id']]); $mine = (string)$st->fetchColumn(); }
     $o = ['id' => (int)$e['id'], 'club_id' => (int)$e['club_id'], 'title' => $e['title'], 'descr' => $e['descr'], 'starts' => (int)$e['starts'], 'ends' => (int)$e['ends'], 'place' => $e['place'],
         'capacity' => (int)$e['capacity'], 'members_only' => (bool)$e['members_only'], 'status' => $e['status'], 'pride' => !empty($e['pride']), 'con' => !empty($e['con']), 'going' => $n['going'], 'wait' => $n['wait'], 'maybe' => $n['maybe'], 'mine' => $mine];
+    if ($who) $o += clv_event_pub($e, $who);
     if ($club) $o += ['club' => ['slug' => $club['slug'], 'name' => $club['name'], 'lang' => $club['lang'], 'topic' => $club['topic'], 'color' => $club['color']]];
     return $o;
 }
 function cl_events_of(?array $who, array $c, bool $past): array {
     $st = cl_db()->prepare('SELECT * FROM club_events WHERE club_id = ? AND ' . ($past ? 'ends < ? ORDER BY starts DESC LIMIT 50' : "ends >= ? AND status <> 'cancelled' ORDER BY starts LIMIT 50")); $st->execute([$c['id'], time()]);
-    return array_map(fn($e) => cl_event_pub($e, $who), $st->fetchAll(PDO::FETCH_ASSOC));
+    $all = $who && in_array(cl_role($c, $who), ['owner', 'mod', 'member', 'site_mod'], true);   // „nur Mitglieder“: für andere kein Titel, kein Termin
+    return array_map(fn($e) => cl_event_pub($e, $who), array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($e) => $all || empty($e['members_only']))));
 }
 /** öffentlicher Kalender: kommende Events aller gelisteten Clubs (ohne „nur Mitglieder“) mit Filter */
 function cl_calendar(?array $who, array $f): array {
@@ -378,5 +424,6 @@ function cl_action_base(array $who, string $a, array $in): array {
         case 'calendar': return cl_calendar($who, $in);
     }
     if (($r = cl4_action($who, $a, $in)) !== null) return $r;   // 9.9
+    if (in_array($a, CLV_ACTIONS, true)) return clv_action($who, $a, $in);   // Sprachräume
     return cl2_action($who, $a, $in);   // 7.2
 }

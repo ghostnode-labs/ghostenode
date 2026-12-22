@@ -198,12 +198,33 @@ function gwf_own_case(string $src, string $ref, array $cids, array $uids): bool 
 /** dasselbe für die 18+-Moderation der Zentrale */
 function gwf_mod_own(array $me, string $src, string $ref): bool {
     if (roles_is_owner($me)) return false;
-    try {
-        require_once __DIR__ . '/nexuscomm.php';
-        $uids = gwf_person_uids((int)$me['id']); $cids = [];
-        foreach ($uids as $x) $cids = array_merge($cids, nc_person_ids('gn_' . $x));
-        return gwf_own_case($src, $ref, $cids, $uids);
-    } catch (Throwable $e) { error_log('gwfeed: eigener Fall – ' . get_class($e)); return true; }
+    try { [$cids, $uids] = gwf_mod_cids($me); return gwf_own_case($src, $ref, $cids, $uids); }
+    catch (Throwable $e) { error_log('gwfeed: eigener Fall – ' . get_class($e)); return true; }
+}
+/** Community-Kennungen und Konto-Nummern der Person in der Zentrale → [cids, uids] */
+function gwf_mod_cids(array $me): array {
+    require_once __DIR__ . '/nexuscomm.php';
+    $uids = gwf_person_uids((int)$me['id']); $cids = [];
+    foreach ($uids as $x) $cids = array_merge($cids, nc_person_ids('gn_' . $x));
+    return [$cids, $uids];
+}
+/** von „eigenen Fällen“ ausgenommen: Besitzerin und RootAdmin ($who aus App oder Webseite) */
+function gwf_exempt(array $who): bool {
+    require_once __DIR__ . '/../core/roles.php';
+    $me = function_exists('current_user') ? current_user() : null;
+    return nw_is_owner((string)($who['vrc_id'] ?? '')) || ($me && roles_is_owner($me));
+}
+/** … dasselbe wie gwf_mod_cids für $who */
+function gwf_who_ids(array $who): array {
+    require_once __DIR__ . '/nexuscomm.php';
+    $me = function_exists('current_user') ? current_user() : null;
+    $uids = $me ? [(int)$me['id']] : [];
+    if (!empty($who['_uid'])) $uids[] = (int)$who['_uid'];
+    $cids = nc_person_ids((string)($who['vrc_id'] ?? ''));
+    foreach ($cids as $c) if (preg_match('/^gn_([1-9][0-9]{0,9})$/D', $c, $m)) $uids[] = (int)$m[1];
+    foreach (array_unique($uids) as $u) $uids = array_merge($uids, gwf_person_uids($u));
+    foreach (array_unique($uids) as $u) $cids = array_merge($cids, nc_person_ids('gn_' . $u));
+    return [$cids, $uids];
 }
 /** … und für die Community-Moderation ($who aus App oder Webseite): gemeldeter 18+-Beitrag, der die handelnde Person selbst angeht? */
 function gwf_comm_own(array $who, int $id): bool {
@@ -211,14 +232,8 @@ function gwf_comm_own(array $who, int $id): bool {
     gwf_schema();
     if (!gwf_comm_reported($id, true) && !gwf_comm_held($id)) return false;
     try {
-        $me = function_exists('current_user') ? current_user() : null;
-        if (nw_is_owner((string)($who['vrc_id'] ?? '')) || ($me && roles_is_owner($me))) return false;
-        $uids = $me ? [(int)$me['id']] : [];
-        if (!empty($who['_uid'])) $uids[] = (int)$who['_uid'];
-        $cids = nc_person_ids((string)($who['vrc_id'] ?? ''));
-        foreach ($cids as $c) if (preg_match('/^gn_([1-9][0-9]{0,9})$/D', $c, $m)) $uids[] = (int)$m[1];
-        foreach (array_unique($uids) as $u) $uids = array_merge($uids, gwf_person_uids($u));
-        foreach (array_unique($uids) as $u) $cids = array_merge($cids, nc_person_ids('gn_' . $u));
+        if (gwf_exempt($who)) return false;
+        [$cids, $uids] = gwf_who_ids($who);
         return gwf_own_case('comm', (string)$id, $cids, $uids);
     } catch (Throwable $e) { error_log('gwfeed: eigener Fall – ' . get_class($e)); return true; }
 }
@@ -320,7 +335,8 @@ function gwf_urgent_latest(): int {
  */
 function gwf_urgent_retry(): int {
     require_once __DIR__ . '/sozapi.php';
-    if (setting('gwf_schema', '0') === '0' && !sozapi_urgent_latest()) return 0;   // GhostSocials meldet auch ohne eingerichtete interne Ansicht
+    // GhostSocials und Räume/Alben melden auch ohne eingerichtete interne Ansicht
+    if (setting('gwf_schema', '0') === '0' && setting('er_team', '0') === '0' && !sozapi_urgent_latest()) return 0;
     gwf_schema();
     $t = gwf_urgent_latest();
     return $t > 0 ? gwf_urgent_send($t) : 0;
@@ -373,8 +389,13 @@ function gwf_mod_need(?array $me): void {
 }
 
 /** Zähler anderer Stellen mit dringenden Meldungen (nur Zahlen) und die Zeit der neuesten */
-function gwf_other_urgent(): array {
-    $o = ['community' => 0, 'vorlagen' => 0, 'latest' => 0];
+function gwf_other_urgent(?array $me = null): array {
+    $o = ['community' => 0, 'vorlagen' => 0, 'raeume' => 0, 'latest' => 0];
+    try {   // verschlüsselte Räume und Alben; mit $me ohne die eigenen Fälle
+        require_once __DIR__ . '/encreport.php';
+        $x = er_team_stat($me);
+        $o['raeume'] = $x['n']; $o['latest'] = $x['latest'];
+    } catch (Throwable $e) { error_log('gwfeed: Zähler – ' . get_class($e)); }
     try {
         require_once __DIR__ . '/nexuscomm.php';
         require_once __DIR__ . '/rooms.php';
@@ -396,9 +417,9 @@ function gwf_open_count(?array $me): int {
     if (!gwf_mod_may($me)) return 0;
     gwf_schema();
     $n = (int)site_db()->query("SELECT COUNT(*) FROM (SELECT src, ref FROM gwf_reports WHERE status = 'open' GROUP BY src, ref) x")->fetchColumn();
-    $o = gwf_other_urgent();
+    $o = gwf_other_urgent($me);
     require_once __DIR__ . '/sozapi.php';
-    return $n + $o['community'] + $o['vorlagen'] + sozapi_urgent_open();
+    return $n + $o['community'] + $o['vorlagen'] + $o['raeume'] + sozapi_urgent_open();
 }
 
 /** Stand des gemeldeten Beitrags (nichts wird gespeichert) → ['exists', 'status', 'text', 'user', 'media' => [Kennung], 'edited' => Zeit] */
@@ -461,7 +482,7 @@ function gwf_mod_data(?array $me): array {
     foreach ($db->query('SELECT user_id, at FROM gwf_report_block ORDER BY at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC) as $r) $blocked[] = ['key' => gwf_block_key((int)$r['user_id']), 'at' => (int)$r['at']];
     $locked = array_map(fn($r) => ['user_id' => (int)$r['user_id'], 'n' => (int)$r['n'], 'at' => (int)$r['at']],
         $db->query('SELECT user_id, COUNT(*) AS n, MAX(at) AS at FROM gwf_strike GROUP BY user_id HAVING COUNT(*) >= ' . GWF_STRIKES . ' ORDER BY at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC));
-    return ['open' => $open, 'hidden' => $hidden, 'blocked' => $blocked, 'locked' => $locked, 'other' => gwf_other_urgent()];
+    return ['open' => $open, 'hidden' => $hidden, 'blocked' => $blocked, 'locked' => $locked, 'other' => gwf_other_urgent($me)];
 }
 /** undurchsichtiger Schlüssel einer Meldesperre – die Konto-Nummer steht nie im HTML */
 function gwf_block_key(int $uid): string { return substr(hash_hmac('sha256', 'gwf-block|' . $uid, crypto_key('csrf')), 0, 32); }
