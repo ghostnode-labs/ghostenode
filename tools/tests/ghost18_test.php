@@ -240,8 +240,7 @@ t(!g18_optin_on($N), 'Ausschalten geht immer (auch ohne Tor)');
 $as($A); g18_optin_set($uA, true, true);
 
 // ---------- ohne Recht: verborgene Seite (nicht gefunden), außer es gibt noch etwas zurückzunehmen ----------
-$hid = (string)file_get_contents($root . '/inc/modules/ghost18.php'); $gp = (string)file_get_contents($root . '/g18.php');
-t(str_contains($hid, "render_notice_page(404, '', 'Nicht gefunden', 'Diese Seite gibt es hier nicht.')") && substr_count($gp, 'g18_hidden_exit($me, $why, $box);') === 2, 'ohne Recht: g18.php antwortet wie eine verborgene Seite (404)');
+// der echte Aufruf (Status 404, auch bei Not-Aus, Wartung und „Nur Team“) steht in g18_404_test.php
 
 // ---------- Anzeigename nur hinter dem Tor, Kopfzeilen, kein Inline-Code ----------
 $neutral = '';

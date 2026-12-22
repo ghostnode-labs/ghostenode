@@ -48,7 +48,7 @@
             const list = cats[c], un = list.filter(s => s.enabled).reduce((a, s) => a + s.unread, 0);
             return '<div class="fd-cat' + (collapsed[c] ? ' closed' : '') + '" data-cat="' + esc(c) + '"><div class="fd-cathead"><button type="button" class="fd-catcol" aria-label="Ein-/Ausklappen">▾</button><button type="button" class="fd-catname' + (st.category === c ? ' on' : '') + '" data-pickcat="' + esc(c) + '">' + esc(c) + '</button>' + (F.user && un ? '<b>' + un + '</b>' : '') + '</div>'
                 + '<div class="fd-catitems">' + list.map(s => '<button type="button" class="fd-src' + (st.source === s.id ? ' on' : '') + (s.enabled ? '' : ' off') + (s.error ? ' err' : '') + '" data-src="' + s.id + '" title="' + esc(s.title + (s.error ? ' – Fehler: ' + s.error : '') + (s.last_ok ? ' · zuletzt ' + ago(s.last_ok) : '')) + '">'
-                    + favicon(s) + '<span>' + esc(s.title) + '</span>' + (s.error ? '<i title="' + esc(s.error) + '"></i>' : '') + (F.user && s.unread && s.enabled ? '<b>' + s.unread + '</b>' : '') + '</button>').join('') + '</div></div>';
+                    + favicon(s) + '<span>' + esc(s.title) + '</span>' + (s.error ? '<i class="gn-st gn-st-warn" role="img" aria-label="Fehler: ' + esc(s.error) + '" title="' + esc(s.error) + '">' + gnUi('warnung') + '</i>' : '') + (F.user && s.unread && s.enabled ? '<b>' + s.unread + '</b>' : '') + '</button>').join('') + '</div></div>';
         }).join('') || '<div class="fd-empty">Noch keine Quellen.' + (F.canEdit ? ' Mit „＋ Quelle“ hinzufügen.' : '') + '</div>';
     }
     function reloadSources() { return api('sources').then(r => { sources = r.sources; renderSources(); }); }
@@ -267,7 +267,7 @@
         const row = s => '<tr class="' + (s.enabled ? '' : 'off') + '"><td>' + favicon(s) + '</td><td><b>' + esc(s.title) + '</b><small>' + esc(s.url) + '</small></td><td>' + esc(s.category) + '</td><td>' + s.total + '</td>'
             + '<td class="' + (s.error ? 'bad' : 'good') + '">' + (s.error ? '' + esc(s.error) : s.last_ok ? '✓ ' + esc(ago(s.last_ok)) : '–') + '</td>'
             + '<td class="fd-macts"><button type="button" data-m="refresh" data-id="' + s.id + '" title="Jetzt laden">⟳</button><button type="button" data-m="edit" data-id="' + s.id + '" title="Bearbeiten">' + gnUi('bearbeiten') + '</button>'
-            + '<button type="button" data-m="toggle" data-id="' + s.id + '" title="' + (s.enabled ? 'Pausieren' : 'Aktivieren') + '">' + (s.enabled ? gnUi('pause') : gnUi('play')) + '</button><button type="button" class="bad" data-m="delete" data-id="' + s.id + '" title="Entfernen"></button></td></tr>';
+            + '<button type="button" data-m="toggle" data-id="' + s.id + '" title="' + (s.enabled ? 'Pausieren' : 'Aktivieren') + '">' + (s.enabled ? gnUi('pause') : gnUi('play')) + '</button><button type="button" class="bad" data-m="delete" data-id="' + s.id + '" title="Entfernen" aria-label="Entfernen">' + gnUi('loeschen') + '</button></td></tr>';
         openModal('<div class="panel-title">Quellen verwalten <span>' + sources.length + ' Quellen</span></div>'
             + '<div class="fd-mtools"><button type="button" class="btn btn-sm btn-gold" id="mAdd">＋ Quelle</button><a class="btn btn-sm" href="feed.php?opml=1">OPML-Export</a>'
             + '<label class="btn btn-sm">OPML-Import<input type="file" id="opmlFile" accept=".opml,.xml,text/xml" hidden></label><input type="search" id="mFilter" placeholder="Filtern …"></div>'

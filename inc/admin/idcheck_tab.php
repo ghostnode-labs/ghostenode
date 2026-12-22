@@ -162,7 +162,7 @@ function idc_h_vc_badge(?array $v, bool $stepup = false): string {
     if (!$stepup) return '<span class="small">' . gn_ui('video') . ' ' . ($v['status'] === 'done' ? 'ja' : 'wartet') . '</span>';   // vor dem Step-up keine Werte
     if ($v['status'] === 'done' && ($res = vc_result($v))) {
         $m = $res['match'] ?? null;
-        return $m ? '<span title="Video-Hilfe: Gesicht ' . e(VC_AMPEL[$m['ampel']][1]) . '">' . VC_AMPEL[$m['ampel']][0] . ' ' . (int)$m['pct'] . ' %</span>' : '<span class="small">ohne Abgleich</span>';
+        return $m ? '<span title="Video-Hilfe: Gesicht ' . e(VC_AMPEL[$m['ampel']][1]) . '">' . gn_sym(VC_AMPEL[$m['ampel']][0]) . ' ' . (int)$m['pct'] . ' %</span>' : '<span class="small">ohne Abgleich</span>';
     }
     return $v['status'] === 'error' ? '<span class="small red">Fehler</span>' : '<span class="small">wartet</span>';
 }

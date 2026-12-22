@@ -155,7 +155,7 @@ function pages_sync(): void {
         }
     }
     // alte, automatisch erzeugte Titel der Roadmap (aus <title>) einmal auf den Standard bringen
-    $db->prepare("UPDATE pages SET title = ?, icon = ?, description = ?, category_id = COALESCE(?, category_id) WHERE slug = 'Roadmap.php' AND kind = 'file' AND icon = ''")
+    $db->prepare("UPDATE pages SET title = ?, icon = ?, description = ?, category_id = COALESCE(?, category_id) WHERE slug = 'Roadmap.php' AND kind = 'file' AND icon = '📄'")
        ->execute([PAGE_DEFAULTS['Roadmap.php'][0], PAGE_DEFAULTS['Roadmap.php'][1], PAGE_DEFAULTS['Roadmap.php'][2], is_file(APP_ROOT . '/Roadmap.php') ? page_category_id('Community') : null]);
     // Discord-Zentrale → „Discord“ (einmal; vom Admin selbst vergebene Titel bleiben)
     $db->prepare("UPDATE pages SET title = ?, icon = ?, description = ? WHERE slug = 'discord.php' AND kind = 'file' AND title = 'Discord-Zentrale'")

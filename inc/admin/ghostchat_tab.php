@@ -65,7 +65,7 @@ function gc_ann_card(): string {
     $cfg = ca_cfg(); $info = ca_rooms_info(); $pause = ca_paused_reason();
     $out = '';
     $state = $pause !== '' ? 'pausiert – ' . $pause : ($cfg['room'] !== '' ? 'aktiv' : 'aus');
-    $out .= gc_card('Stand', '<p>' . e($state) . '</p><p>Letzter Lauf: ' . e(setting('chatann_last', '–') ?: '–') . '</p><p>Offene Aufträge am Server: ' . (int)ca_spool_pending() . '</p>'
+    $out .= gc_card('Stand', '<p>' . gn_dot($pause !== '' ? 'bad' : ($cfg['room'] !== '' ? 'ok' : 'off'), $pause !== '' ? 'pausiert' : ($cfg['room'] !== '' ? 'aktiv' : 'aus')) . ' ' . e($state) . '</p><p>Letzter Lauf: ' . e(setting('chatann_last', '–') ?: '–') . '</p><p>Offene Aufträge am Server: ' . (int)ca_spool_pending() . '</p>'
         . '<p>Gesendet wird als Systemkonto, nur kurze Hinweise mit Link. Nie 18+, nie bei Not-Aus oder Wartung.</p>');
     if (!gc_writable()) return $out . gc_card('Einstellung', '<p>Zum Ändern zuerst bestätigen (siehe oben).</p>', 'xl');
     $opts = '<option value="">– aus –</option>';
@@ -127,7 +127,7 @@ function gc_content(GhostChatAdmin $api, string $area, array $get): string {
     $q = mb_substr(gc_input($get, 'q'), 0, 100);
     if ($area === 'home') {
         $h = $api->health();
-        $out = gc_card('Gesundheit und Statistik', $h['filter'] ? 'Bereit' : 'Raumfunktionen gesperrt', 'xl');
+        $out = gc_card('Gesundheit und Statistik', gn_dot($h['filter'] ? 'ok' : 'warn', $h['filter'] ? 'bereit' : 'gesperrt') . ' ' . ($h['filter'] ? 'Bereit' : 'Raumfunktionen gesperrt'), 'xl');
         foreach (['Synapse'=>$h['version'], 'Raumfilter'=>$h['filter'] ? 'Aktiv' : 'Gesperrt',
             'Konten'=>$h['users'], 'Konten mit Medien'=>$h['uploaders']] as $label=>$value) {
             $out .= gc_card($label, '<div class="gc-value">' . e($value) . '</div>', 's');
@@ -223,7 +223,7 @@ function gc_view(array $me, array $get): void {
         echo $area === 'ann' ? gc_ann_card() : ($area === 'strip' ? gc_card('18+ GhostStrip Chat', '<p>wird separat gebaut</p>')
             : gc_content(new GhostChatAdmin($me), $area, $get));
     } catch (Throwable) {
-        echo gc_card('GhostChat', '<p>Ansicht nicht verfügbar. Bitte Zugang und Serverstatus prüfen.</p>', 'xl');
+        echo gc_card('GhostChat', '<p>' . gn_dot('bad', 'gestört') . ' Ansicht nicht verfügbar. Bitte Zugang und Serverstatus prüfen.</p>', 'xl');
     }
     echo '</div>';
 }

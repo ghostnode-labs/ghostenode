@@ -73,7 +73,7 @@
         else if (!c || !c.connected()) t = c && c.state === 'verbinde' ? 'Verbinde …' : 'Nicht verbunden';
         else {
             var n = c.list().length;
-            t = (c.virtual ? 'Test-Modus' : '' + (c.server ? c.server.name : 'Intiface')) + ' · ' + n + (n === 1 ? ' Gerät' : ' Geräte');
+            t = (c.virtual ? 'Test-Modus' : 'Verbunden: ' + (c.server ? c.server.name : 'Intiface')) + ' · ' + n + (n === 1 ? ' Gerät' : ' Geräte');
             if (!drv.beatFresh()) t += ' · wartet auf die Webseite'; else cls = ' ok';
         }
         stateEl.textContent = t; stateEl.className = 'g18-chip' + cls;

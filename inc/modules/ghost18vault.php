@@ -309,7 +309,7 @@ function g18v_card_html(string $kind, array $st): string {
         . '<div class="g18v-foreign" hidden><p class="g18-msg g18-warn">Dieser Bereich ist noch mit einem anderen Passwort verschlüsselt. Gib es oben ein – der Bereich wird dann mit deinem Tresor-Schlüssel neu verschlüsselt (nichts wird gelöscht).</p>'
         . '<button type="button" class="btn btn-sm" data-g18v="drop">Nur diesen Bereich löschen</button></div></form>'
         . '<div class="g18v-edit" hidden><div class="g18v-settings"></div><ul class="g18-list g18v-items"></ul>'
-        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18v="add"></button>'
+        . '<div class="g18-row"><button type="button" class="btn btn-sm" data-g18v="add">Hinzufügen</button>'
         . '<button type="button" class="btn btn-sm btn-gold" data-g18v="save">Verschlüsselt speichern</button>'
         . '<button type="button" class="btn btn-sm" data-g18v="lock">Jetzt sperren</button></div></div>'
         . '<p class="g18-small g18v-status" role="status" aria-live="polite"></p></section>';

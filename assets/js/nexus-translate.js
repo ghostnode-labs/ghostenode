@@ -103,7 +103,7 @@
                 + '<label class="field">Was in die Chatbox kommt</label><select name="chat_mode"><option value="only">nur die Übersetzung</option><option value="both"' + (p.chat_mode === 'both' ? ' selected' : '') + '>Original / Übersetzung</option><option value="both_nl"' + (p.chat_mode === 'both_nl' ? ' selected' : '') + '>Original und Übersetzung in zwei Zeilen</option></select>'
                 + '<label class="field">Texte in VRC Nexus übersetzen nach</label><select name="ui_target">' + langOpts(p.ui_target || 'DE') + '</select>'
                 + '<label class="vx-auto"><input type="checkbox" name="chat_default"' + (p.chat_default ? ' checked' : '') + '> Chatbox-Nachrichten standardmäßig übersetzen</label>'
-                + '<label class="vx-auto"><input type="checkbox" name="select_button"' + (p.select_button !== false ? ' checked' : '') + '>-Knopf beim Markieren von Text (sonst nur Alt+T)</label>'
+                + '<label class="vx-auto"><input type="checkbox" name="select_button"' + (p.select_button !== false ? ' checked' : '') + '> Übersetzen-Knopf beim Markieren von Text (sonst nur Alt+T)</label>'
                 + '</form><p class="vx-small">Tipp: Text irgendwo markieren → klicken oder <kbd>Alt</kbd>+<kbd>T</kbd>.</p>';
             box.querySelector('.tr-prefs').addEventListener('change', e => {
                 const f = e.currentTarget, d = {};

@@ -200,8 +200,8 @@
     function socialBadge(p) {
         const m = p.media || [], f = m[0] || {};
         let b = f.t === 'video' ? '▶ Video' + (f.dur ? ' ' + dur(f.dur) : '') : f.t === 'gif' ? 'GIF' : p.rg ? '▶ RedGIFs' : '';
-        if (m.length > 1) b += (b ? ' · ' : '') + '' + m.length;
-        else if (p.provider === 'pixiv' && p.pages > 1) b += (b ? ' · ' : '') + '' + p.pages;
+        if (m.length > 1) b += (b ? ' · ' : '') + m.length + ' Bilder';
+        else if (p.provider === 'pixiv' && p.pages > 1) b += (b ? ' · ' : '') + p.pages + ' Seiten';
         if (p.provider === 'pixiv' && p.tags.includes('ugoira')) b += (b ? ' · ' : '') + '▶ Ugoira';
         return b ? '<b>' + esc(b) + '</b>' : '';
     }
@@ -495,7 +495,7 @@
     // =============== Gespeicherte Suchen ===============
     function renderSaved(items) {
         $('#savedBox').innerHTML = items.length ? items.map(s => { const P = NS.providers[s.provider] || {}; return '<div class="ns-saved"><b>' + esc(s.name) + '</b><small>' + esc((P.icon || '') + ' ' + (P.name || s.provider)) + ' · ' + esc(s.q || '(ohne Tags)') + ' · ' + esc(s.rating) + ' · ' + esc(s.order) + '</small>'
-            + '<span><button type="button" class="btn btn-sm btn-gold" data-run="' + esc(s.id) + '">Öffnen</button><button type="button" class="btn btn-sm btn-danger" data-sdel="' + esc(s.id) + '"></button></span></div>'; }).join('')
+            + '<span><button type="button" class="btn btn-sm btn-gold" data-run="' + esc(s.id) + '">Öffnen</button><button type="button" class="btn btn-sm btn-danger" data-sdel="' + esc(s.id) + '" aria-label="Suche löschen" title="Suche löschen">' + gnUi('loeschen') + '</button></span></div>'; }).join('')
             : '<div class="ns-empty">Noch nichts gespeichert – in der Suche auf klicken.</div>';
         $('#savedBox')._items = items;
     }
@@ -560,7 +560,7 @@
             $('#rdList').innerHTML = rdSubs.length ? rdSubs.map((s, i) => '<div class="ns-rdrow"><b>r/' + esc(s.name) + '</b>'
                 + '<label>Sortierung <select data-rdsort="' + i + '">' + Object.entries(RD.sorts).map(([k, l]) => '<option value="' + esc(k) + '"' + (s.sort === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>'
                 + '<label class="ns-check"><input type="checkbox" data-rdnsfw="' + i + '"' + (s.nsfw_only ? ' checked' : '') + '> nur NSFW-Posts</label>'
-                + '<button type="button" class="btn btn-sm btn-danger" data-rddel="' + i + '" aria-label="r/' + esc(s.name) + ' entfernen"></button></div>').join('')
+                + '<button type="button" class="btn btn-sm btn-danger" data-rddel="' + i + '" aria-label="r/' + esc(s.name) + ' entfernen" title="Entfernen">' + gnUi('loeschen') + '</button></div>').join('')
                 : '<div class="ns-empty">Noch keine Subreddits.</div>';
         };
         const rdAdd = () => {
@@ -594,7 +594,7 @@
         let xAcc = XS.accounts.map(a => Object.assign({}, a)), xTags = (XS.tags || []).slice();
         const xTagsRender = () => {
             $('#xTags').innerHTML = xTags.length ? xTags.map((t, i) => '<div class="ns-rdrow"><b>#' + esc(t) + '</b>'
-                + '<button type="button" class="btn btn-sm btn-danger" data-xtdel="' + i + '" aria-label="#' + esc(t) + ' entfernen"></button></div>').join('')
+                + '<button type="button" class="btn btn-sm btn-danger" data-xtdel="' + i + '" aria-label="#' + esc(t) + ' entfernen" title="Entfernen">' + gnUi('loeschen') + '</button></div>').join('')
                 : '<div class="ns-empty">Noch keine Hashtags.</div>';
         };
         const xTagAdd = () => {
@@ -613,7 +613,7 @@
         const xRender = () => {
             $('#xList').innerHTML = xAcc.length ? xAcc.map((a, i) => '<div class="ns-rdrow"><b>@' + esc(a.name) + '</b>'
                 + '<label class="ns-check"><input type="checkbox" data-xmedia="' + i + '"' + (a.media_only ? ' checked' : '') + '> nur Beiträge mit Bild/Video</label>'
-                + '<button type="button" class="btn btn-sm btn-danger" data-xdel="' + i + '" aria-label="@' + esc(a.name) + ' entfernen"></button></div>').join('')
+                + '<button type="button" class="btn btn-sm btn-danger" data-xdel="' + i + '" aria-label="@' + esc(a.name) + ' entfernen" title="Entfernen">' + gnUi('loeschen') + '</button></div>').join('')
                 : '<div class="ns-empty">Noch keine X-Konten.</div>';
         };
         const xAdd = () => {

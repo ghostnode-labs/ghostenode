@@ -158,7 +158,7 @@ details.cs-more summary{cursor:pointer;min-height:28px;display:flex;align-items:
     <div class="cs-row"><div><h1>Community-Räume</h1>
     <p class="cs-muted" style="margin:0">Ein verwalteter Raum für eure VRChat-Gruppe oder euren Club – auch wenn ihr nicht zu GhostNode gehört: Mitglieder und Team-Rollen nur für euren Raum, Termine, Regeln, Beitritts-Anfragen, Pinnwand, Moderations-Protokoll und Einladungslinks. Eure Daten gehören euch: jederzeit exportieren und löschen.</p></div>
     <span class="sp"></span>
-    <?php if ($cfg['enabled'] && $uid): ?><a class="btn btn-gold" href="spaces.php?new=1">＋ Raum anlegen</a><?php elseif ($cfg['enabled']): ?><a class="btn btn-gold" href="admin.php?next=<?php echo e(urlencode('spaces.php?new=1')); ?>">Anmelden &amp; Raum anlegen</a><?php endif; ?></div>
+    <?php if ($cfg['enabled'] && $uid): ?><a class="btn btn-gold" href="spaces.php?new=1">Community-Raum anlegen</a><?php elseif ($cfg['enabled']): ?><a class="btn btn-gold" href="admin.php?next=<?php echo e(urlencode('spaces.php?new=1')); ?>">Anmelden &amp; Raum anlegen</a><?php endif; ?></div>
     <?php if (!$cfg['enabled']): ?><p class="cs-note">Neue Räume können gerade nicht angelegt werden – der Dienst ist auf dieser Webseite noch nicht eingeschaltet.</p><?php endif; ?>
 </section>
 <?php if ($mine): ?><section class="cs-card sz-xl"><h2>Meine Räume</h2><div class="cs-row">
@@ -193,7 +193,7 @@ details.cs-more summary{cursor:pointer;min-height:28px;display:flex;align-items:
     Die Auto-Moderation hält auffällige Beiträge nur zur Prüfung an; entscheiden müsst ihr selbst. Ihr könnt jederzeit alles exportieren und den Raum samt allen Daten löschen.
     Eine VRChat-Gruppen-ID wird nicht geprüft und nur angezeigt.</div>
     <label class="cs-check"><input type="checkbox" name="terms" value="1" required> Ich habe die Bedingungen gelesen und lege den Raum für meine Community an.</label>
-    <button class="btn btn-gold" style="margin-top:12px"<?php echo $cfg['enabled'] ? '' : ' disabled'; ?>>Raum anlegen</button>
+    <button class="btn btn-gold" style="margin-top:12px"<?php echo $cfg['enabled'] ? '' : ' disabled'; ?>>Community-Raum anlegen</button>
 </form>
 
 <?php elseif ($view === 'invite'): ?>

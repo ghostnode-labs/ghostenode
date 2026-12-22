@@ -41,7 +41,7 @@ const STRIP_WINDOW = 120;
 const STRIP_MAX_BODY = 4096;
 /** Formular-Aktion „Freigabe zurücknehmen“ – eigener Name, steht in TWOFA_NO2FA_FREE (Schutz steigt: geht auch aus einer Anmeldung ohne 2FA) */
 const STRIP_OPTOUT_ACT = 'strip_optout';
-const STRIP_OPTIN_TEXT = 'Meine Beiträge dürfen im 18+-Bereich der GhostNode-Webseite und im-Discord gezeigt werden.';
+const STRIP_OPTIN_TEXT = 'Meine Beiträge dürfen im 18+-Bereich der GhostNode-Webseite und im 18+-Discord gezeigt werden.';
 
 final class StripError extends RuntimeException {}
 

@@ -434,7 +434,7 @@ function log_queue(string $stream, int $id, array $r): void {
  * Antworten auf Anträge, Vorlagen-Meldungen mit Melder-ID, über audit() als 18+ erkannte Einträge, künftige Aufrufer …) gehen ohne „detail“
  * hinaus – fail closed: Neues kommt erst nach Prüfung auf diese Liste.
  */
-const LOG_NSFW_DETAIL_OK = ['Ghost18: ', '18+-Auszeit: ', 'Telegram 18+: ', 'Regeln 18+: ', '18+ GhostStrip Chat: ', 'GhostBot Telegram: '];
+const LOG_NSFW_DETAIL_OK = ['Ghost18: ', '18+-Auszeit: ', 'Telegram 18+: ', 'Regeln 18+: ', '18+ GhostStrip Chat: ', '🔞 GhostStrip Chat: ', 'GhostBot Telegram: '];
 function log_nsfw_detail_ok(string $action): bool {
     foreach (LOG_NSFW_DETAIL_OK as $p) if (strncmp($action, $p, strlen($p)) === 0) return true;
     return false;

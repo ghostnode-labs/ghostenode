@@ -102,7 +102,7 @@ body.c18{padding:0;display:block}
             <form method="post" action="chat18.php" onsubmit="return confirm('Aus allen 18+-Räumen austreten und keine Einladungen mehr bekommen?')"><?php echo csrf_field(); ?><input type="hidden" name="action" value="leave"><button class="btn btn-danger">Austreten (Zustimmung widerrufen)</button></form>
         </div>
     <?php else: ?>
-        <p class="c18-muted" style="margin:0">Mit „-Räume beitreten“ stimmst du zu, in die 18+-Räume eingeladen zu werden. Du kannst jederzeit austreten.</p>
+        <p class="c18-muted" style="margin:0">Mit „18+-Räume beitreten“ stimmst du zu, in die 18+-Räume eingeladen zu werden. Du kannst jederzeit austreten.</p>
         <div class="c18-row"><form method="post" action="chat18.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="join"><button class="btn btn-gold">18+-Räume beitreten</button></form></div>
     <?php endif; ?>
 </section>

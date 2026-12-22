@@ -53,7 +53,7 @@
             + (p.status === 'deleted' ? '<div class="nw-text nw-muted">gelöscht</div>' : '<div class="nw-text">' + rich(p.text) + '</div>')
             + (p.media && p.media.length ? '<div class="nw-media">' + p.media.map(m => '<img src="' + media(m) + '" alt="" loading="lazy" data-big="' + esc(m) + '">').join('') + '</div>' : '')
             + '<div class="nw-acts">' + reacts + '<button type="button" data-addreact>＋</button>'
-            + (reply ? '' : '<button type="button" data-thread>' + gnUi('chat') + ' ' + (p.replies || 0) + '</button><button type="button" data-save class="' + (p.saved ? 'on' : '') + '">' + (p.saved ? ' gemerkt' : '') + '</button>')
+            + (reply ? '' : '<button type="button" data-thread>' + gnUi('chat') + ' ' + (p.replies || 0) + '</button><button type="button" data-save class="' + (p.saved ? 'on' : '') + '" aria-pressed="' + (p.saved ? 'true' : 'false') + '">' + gnUi('lesezeichen') + (p.saved ? ' Gemerkt' : ' Merken') + '</button>')
             + (p.own ? '<button type="button" data-edit title="Bearbeiten" aria-label="Bearbeiten">' + gnUi('bearbeiten') + '</button><button type="button" data-del title="Löschen" aria-label="Löschen">' + gnUi('loeschen') + '</button>' : '<button type="button" data-report title="Melden">' + gnUi('warnung') + '</button>')
             + (me.mod && !p.own ? '<button type="button" data-modhide title="Ausblenden (Moderation)">' + gnUi('schild') + '</button>' : '')
             + '</div><div class="nw-thread" hidden></div></div></article>';
@@ -96,7 +96,7 @@
                 pick.innerHTML = (me.reactions || []).map(x => '<button type="button" data-react="' + x + '">' + x + '</button>').join('');
                 b.replaceWith(pick); return;
             }
-            if (b.hasAttribute('data-save')) return api('nw_save', { id, on: b.classList.contains('on') ? '' : '1' }).then(d => { toast(d.msg); b.classList.toggle('on', d.saved); b.textContent = (d.saved ? 'gemerkt' : ''); }).catch(x => toast('' + x.message, true));
+            if (b.hasAttribute('data-save')) return api('nw_save', { id, on: b.classList.contains('on') ? '' : '1' }).then(d => { toast(d.msg); b.classList.toggle('on', d.saved); b.innerHTML = gnUi('lesezeichen') + (d.saved ? ' Gemerkt' : ' Merken'); b.setAttribute('aria-pressed', d.saved ? 'true' : 'false'); }).catch(x => toast('' + x.message, true));
             if (b.hasAttribute('data-thread')) return toggleThread(art);
             if (b.hasAttribute('data-del')) { if (confirm('Beitrag löschen?')) api('nw_delete', { id }).then(reload).catch(x => toast('' + x.message, true)); return; }
             if (b.hasAttribute('data-edit')) { const old = $('.nw-text', art).textContent; const t = prompt('Beitrag bearbeiten:', old); if (t != null && t !== old) api('nw_edit', { id, text: t }).then(reload).catch(x => toast('' + x.message, true)); return; }
@@ -111,7 +111,7 @@
         const load = () => api('nw_thread', { id: art.dataset.id }).then(d => {
             box.innerHTML = '<div class="nw-replies">' + d.replies.map(r => postHtml(r, true)).join('') + '</div>' + (d.post.status === 'deleted' ? '' : composer(d.post.rating, d.post.id));
             if ($('.nw-compose', box)) bindComposer($('.nw-compose', box), load);
-            const c = $('[data-thread]', art); if (c) c.textContent = '' + d.replies.length;
+            const c = $('[data-thread]', art); if (c) c.innerHTML = gnUi('chat') + ' ' + d.replies.length;
         }).catch(x => { box.innerHTML = '<div class="vx-error">' + esc(x.message) + '</div>'; });
         load();
     }
@@ -147,7 +147,7 @@
         }).catch(x => { const t = $('#nwTrends', box); if (t) t.textContent = x.message; });
         api('nw_inbox', { seen: '1' }).then(d => {
             const t = $('#nwInbox', box); if (!t) return;
-            t.innerHTML = d.items.length ? d.items.slice(0, 8).map(r => '<button type="button" data-open="' + r.parent + '">' + (r.id > d.seen ? gnUi('punkt') + ' ' : '') + esc((r.name || '') + ': ' + (r.text || 'Bild').slice(0, 70)) + '</button>').join('') : '<span>Noch keine Antworten.</span>';
+            t.innerHTML = d.items.length ? d.items.slice(0, 8).map(r => '<button type="button" data-open="' + r.parent + '">' + (r.id > d.seen ? gnDot('info', 'neu') + ' ' : '') + esc((r.name || '') + ': ' + (r.text || 'Bild').slice(0, 70)) + '</button>').join('') : '<span>Noch keine Antworten.</span>';
             t.onclick = e => { const o = e.target.closest('[data-open]'); if (o) openSingle(+o.dataset.open); };
             inboxBadge();
         }).catch(() => {});
@@ -286,7 +286,7 @@
     // =====================================================================
     let erpSub = 'feed';
     // ---------- 6.0: 18+-Anfragen, Verbindungen, Kompatibilität, Consent-Check ----------
-    const LIGHT = { green: '🟢', yellow: '🟡', red: '🔴' };
+    const LIGHT = { green: gnDot('ok', 'Grün'), yellow: gnDot('warn', 'Gelb'), red: gnDot('bad', 'Rot') };
     let compatOf = null, consentFor = '';
     function linkBar(p) {
         const l = p.link18, b = (a, t, g) => '<button type="button" class="btn btn-sm' + (g ? ' btn-gold' : '') + '" data-l18="' + a + '" data-vrc="' + esc(p.vrc_id) + '"' + (l.id ? ' data-rid="' + l.id + '"' : '') + '>' + t + '</button>';
@@ -298,7 +298,7 @@
     function l18Do(b, again) {
         const a = b.dataset.l18, rid = b.dataset.rid, vrc = b.dataset.vrc, sid = b.dataset.sid;
         const ok = d => { if (d && d.msg) toast(d.msg); again(); }, bad = x => toast('' + x.message, true);
-        if (a === 'send') { const m = prompt('Kurze Nachricht zur Anfrage (optional):', ''); if (m === null) return; const lim = prompt('Grenzen-Vorschau mitschicken? (optional, z. B. „Kuscheln · Blut“ – leer lassen für keine)', ''); if (lim === null) return; return api('nw_req_send', { id: vrc, message: m, limits: lim }).then(ok).catch(bad); }
+        if (a === 'send') { const m = prompt('Kurze Nachricht zur Anfrage (optional):', ''); if (m === null) return; const lim = prompt('Grenzen-Vorschau mitschicken? (optional, z. B. „Grün: Kuscheln · Rot: Blut“ – leer lassen für keine)', ''); if (lim === null) return; return api('nw_req_send', { id: vrc, message: m, limits: lim }).then(ok).catch(bad); }
         if (a === 'open') { erpSub = 'links'; if (window.NexusTab) window.NexusTab('erp'); return openErp(); }
         if (a === 'accept' || a === 'decline') return api('nw_req_answer', { id: rid, accept: a === 'accept' ? '1' : '' }).then(ok).catch(bad);
         if (a === 'withdraw') return api('nw_req_withdraw', { id: rid }).then(ok).catch(bad);
@@ -313,7 +313,7 @@
         api('nw_req_list').then(d => {
             const nm = x => '<a href="#" data-prof="' + esc(x.vrc_id) + '"><b>' + esc(x.name || x.vrc_id.slice(0, 12)) + '</b></a>';
             const dt = ts => new Date(ts * 1000).toLocaleDateString('de-DE');
-            const terms = t => t ? LIGHT[t.light] + ' · ' + t.minutes + ' min · „' + esc(t.safeword) + '“' + (t.toys ? ' · Spielzeug' : '') + (t.limits ? '<div class="nw-muted">' + gnUi('verboten') + ' ' + esc(t.limits) + '</div>' : '') : '–';
+            const terms = t => t ? LIGHT[t.light] + ' · ' + t.minutes + ' min · Safeword: „' + esc(t.safeword) + '“' + (t.toys ? ' · Spielzeug' : '') + (t.limits ? '<div class="nw-muted">' + gnUi('verboten') + ' Grenzen: ' + esc(t.limits) + '</div>' : '') : '–';
             const form = (id, sid) => '<form class="nw-card nw-consent" data-cf="' + esc(id) + '"' + (sid ? ' data-sid="' + sid + '"' : '') + '><div class="nw-row">'
                 + ['green', 'yellow', 'red'].map(l => '<label class="vx-auto"><input type="radio" name="light" value="' + l + '"' + (l === 'green' ? ' checked' : '') + '> ' + LIGHT[l] + ' ' + { green: 'Bereit', yellow: 'Vorsichtig', red: 'Heute nicht' }[l] + '</label>').join('') + '</div>'
                 + '<input type="text" name="limits" maxlength="500" placeholder="Grenzen für heute (optional)"><div class="nw-row"><input type="text" name="safeword" maxlength="40" value="Rot" style="width:140px" placeholder="Safeword">'
@@ -377,7 +377,7 @@
         body.innerHTML = '<div class="nw-tiles">' + [
             ['🤝', 'Einverständnis zuerst', 'Klärt Grenzen vorher. „Nein“ und Safewords gelten sofort – auch mitten in einer Szene.'],
             ['🔒', 'Privatsphäre', 'Keine echten Namen, Adressen oder Gesichtsbilder posten. Screenshots anderer nur mit deren Erlaubnis.'],
-            ['🚫', 'Klare Grenzen', 'Nichts mit Minderjährigen, nichts ohne Einverständnis, keine echte Gewalt – sofort melden ().'],
+            ['🚫', 'Klare Grenzen', 'Nichts mit Minderjährigen, nichts ohne Einverständnis, keine echte Gewalt – sofort melden.'],
             ['🛡', 'Melden & Blockieren', 'Jeder Beitrag hat Melden. Die Moderation sieht Meldungen sofort.'],
             ['🆘', 'Panik in der App', 'In der Desktop-App beendet der Panik-Knopf (auch von der Uhr) sofort alles NSFW.'],
         ].map(([i, t, s]) => '<div class="nw-tile"><span>' + gnSym(i) + '</span><b>' + t + '</b><span class="nw-muted" style="font-size:.8rem">' + s + '</span></div>').join('') + '</div>';

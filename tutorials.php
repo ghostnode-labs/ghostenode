@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $canWrite = gm_can($me, 'tutorials.write');
 $canReview = gm_can($me, 'tutorials.review');
 $stChip = function (array $t): string { [$i, $l] = TU_STATUS[$t['status']] ?? ['', $t['status']]; $cls = ['published' => ' on', 'review' => ' gold', 'rejected' => ' bad'][$t['status']] ?? ''; return '<span class="cm-chip' . $cls . '">' . gn_sym((string)$i) . ' ' . e($l) . '</span>'; };
-$meta = fn(array $t): string => '<div class="cm-meta"><span>' . e(TU_DIFF[$t['difficulty']] ?? $t['difficulty']) . '</span><span>' . e($t['category']) . '</span><span>von <span data-no-i18n>' . e(gm_user_name((int)$t['author_id'])) . '</span></span>'
+$meta = fn(array $t): string => '<div class="cm-meta"><span>' . gn_dot(['leicht' => 'ok', 'mittel' => 'warn', 'schwer' => 'bad'][$t['difficulty']] ?? 'off', 'Schwierigkeit') . ' ' . e(TU_DIFF[$t['difficulty']] ?? $t['difficulty']) . '</span><span>' . e($t['category']) . '</span><span>von <span data-no-i18n>' . e(gm_user_name((int)$t['author_id'])) . '</span></span>'
     . ($t['status'] === 'published' ? '<span>' . gn_ui('auge') . ' ' . (int)$t['views'] . '</span><span>👍 ' . (int)$t['helpful_yes'] . '</span>' : '') . '</div>';
 $reviewForm = function (array $t, string $backTo) {
     $h = '<div class="cm-form">';

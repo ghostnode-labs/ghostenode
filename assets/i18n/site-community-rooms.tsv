@@ -24,7 +24,7 @@ nur mit Einladung	invitation only	sur invitation uniquement	招待のみ
 nicht gelistet	not listed	non listé	一覧に載せない
 Ich übernehme die Verantwortung für Inhalte und Mitglieder-Daten meines Raums.	I take responsibility for the content and member data of my room.	J'assume la responsabilité du contenu et des données des membres de mon salon.	ルームのコンテンツとメンバーデータに責任を持ちます。
 Ein Raum ist ein eigener Server mit Kanälen, Rollen und Team. Keine 18+-Inhalte.	A room is its own server with channels, roles and a team. No 18+ content.	Un salon est un serveur à part avec canaux, rôles et équipe. Aucun contenu 18+.	ルームはチャンネル、ロール、チームを備えた独自のサーバーです。18歳以上向けコンテンツは不可。
-Wähle links einen Kanal. verschlüsselte Kanäle gibt es nur in der App.	Pick a channel on the left. encrypted channels exist only in the app.	Choisissez un canal à gauche. Les canaux chiffrés n'existent que dans l'application.	左のチャンネルを選んでください。暗号化チャンネルはアプリのみです。
+Wähle links einen Kanal. Verschlüsselte Kanäle gibt es nur in der App.	Pick a channel on the left. encrypted channels exist only in the app.	Choisissez un canal à gauche. Les canaux chiffrés n'existent que dans l'application.	左のチャンネルを選んでください。暗号化チャンネルはアプリのみです。
 Ankündigungs-Kanal	Announcement channel	Canal d'annonces	お知らせチャンネル
 Noch keine Nachrichten.	No messages yet.	Pas encore de messages.	メッセージはまだありません。
 Ältere laden	Load older	Charger les plus anciens	以前のメッセージを読み込む
@@ -74,7 +74,7 @@ Nachricht löschen?	Delete this message?	Supprimer ce message ?	メッセージ�
 Grund (optional)	Reason (optional)	Motif (facultatif)	理由（任意）
 Warum meldest du die Nachricht?	Why are you reporting this message?	Pourquoi signales-tu ce message ?	このメッセージを報告する理由を教えてください。
 Auszeit – Minuten (1 bis 40320)	Timeout in minutes (1 to 40320)	Durée de l’exclusion temporaire en minutes (1 à 40320)	タイムアウトの長さ（1～40320分）
-gesperrt	banned	banni	参加禁止
+gesperrt	blocked	bloqué	ブロック中
 Auszeit bis	Timed out until	Exclusion temporaire jusqu’au	タイムアウト終了日時
 Auszeit geben	Time out member	Exclure temporairement	タイムアウトを設定
 Aus dem Server entfernen	Remove from server	Expulser du serveur	サーバーから退出させる

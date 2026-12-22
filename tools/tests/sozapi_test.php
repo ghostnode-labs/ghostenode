@@ -539,10 +539,10 @@ $ra(['rid' => 5003, 'cnt' => 1]);
 $list = sozapi_adult_reports_list(user_load($AM));
 t((int)$list[0]['rid'] === 5001 && (int)$list[0]['urgent'] === 1 && (int)$list[1]['rid'] === 5003, 'Liste: dringend zuerst (auch wenn andere neuer sind)');
 $card = sv_sozapi_adult_card(user_load($AM));
-t(str_contains($card, 'DRINGEND') && str_contains($card, 'Dringend: 1 Meldung –') && strpos($card, '#5001') < strpos($card, '#5003') && substr_count($card, 'DRINGEND') === 1, 'Karte: deutlich mit Text + Symbol, nur bei der dringenden Zeile');
+t(preg_match('/#warnung"><\/use><\/svg> DRINGEND/', $card) === 1 && str_contains($card, 'Dringend: 1 Meldung –') && strpos($card, '#5001') < strpos($card, '#5003') && substr_count($card, 'DRINGEND') === 1, 'Karte: deutlich mit Text + Symbol, nur bei der dringenden Zeile');
 foreach ([user_load($VNO), user_load($AMN), user_load($MOD), null] as $vw) t(sv_sozapi_adult_card($vw) === '' && !str_contains(admin_gwf_html($vw), 'DRINGEND'), 'Karte/Meldungen-Tab: ohne wirksame 18+-Moderation nichts');
 test_2fa_login($AM);
-t(str_contains(admin_gwf_html(user_load($AM)), 'DRINGEND'), 'Tab „Meldungen“: dringende GhostSocials-Meldung sichtbar');
+t(preg_match('/(?:#warnung"><\/use><\/svg>|▲) ?DRINGEND/', admin_gwf_html(user_load($AM))) === 1, 'Tab „Meldungen“: dringende GhostSocials-Meldung sichtbar');
 // Bündelung + Nachholen
 $T0 = $NOW; $db->exec('DELETE FROM gwf_notify'); $db->exec('DELETE FROM inbox_mail');
 $ra(['rid' => 5004, 'cnt' => 1, 'urg' => 1]); $NOW += 60; $GLOBALS['__g18_now'] = $NOW; $ra(['rid' => 5005, 'cnt' => 1, 'urg' => 1]);

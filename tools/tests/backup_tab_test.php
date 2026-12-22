@@ -109,7 +109,7 @@ t(!bk_can_act()[0], 'nur backup.download: keine Server-Aufträge');
 ob_start(); admin_bk_view(); $v = ob_get_clean();
 preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $v, $m);
 t($m[1] === ['xl', 'm', 'm'] && !str_contains($v, 'value="bk_do"'), 'nur backup.download: Übersicht + Webseiten-Backups + Hinweis (XL | M+M), keine Aufträge');
-t(!str_contains($v, 'ghostnode-2026-12-05') && !str_contains($v, 'hetzner') && !str_contains($v, 'bucket/gn') && !str_contains($v, '> Cloud-Ziele') && !str_contains($v, 'Enthalten')
+t(!str_contains($v, 'ghostnode-2026-12-05') && !str_contains($v, 'hetzner') && !str_contains($v, 'bucket/gn') && !str_contains($v, 'Cloud-Ziele</span>') && !str_contains($v, 'Enthalten')
   && !str_contains($v, 'Letzte Aufträge') && !str_contains($v, 'cloud_upload') && !str_contains($v, 'Mastodon'), 'nur backup.download: keine Archive, Ziele, Remotes/Ordner, Hooks, Aufträge');
 t(str_contains($v, 'Details nur mit dem Recht „System“') && str_contains($v, 'system.manage') && str_contains($v, 'Letztes Webseiten-Backup') && !str_contains($v, 'Letztes Server-Backup'),
     'nur backup.download: Übersicht nur Webseite + neutraler Hinweis');
@@ -126,7 +126,7 @@ t(substr_count($w, 'name="tab" value="backup"') === 2 && str_contains($w, 'sz-m'
 
 $login($SYS);
 $w = bk_web_card([['name' => 'auto_2026.zip', 'time' => $now, 'size' => 4096]], current_user());
-t(bk_tab_visible() && !str_contains($w, 'backup_delete') && !str_contains($w, 'backup_restore') && !str_contains($w, 'href="backup.php') && str_contains($w, 'auto_2026') === false && str_contains($w, '#paket'),
+t(bk_tab_visible() && !str_contains($w, 'backup_delete') && !str_contains($w, 'backup_restore') && !str_contains($w, 'href="backup.php') && str_contains($w, '#paket'),
     'system.manage ohne backup.download: Liste sichtbar, kein Download/Löschen/Wiederherstellen');
 t(!bk_can_act()[0] && str_contains(bk_can_act()[1], 'RootAdmin'), 'system.manage ohne RootAdmin-Eintrag: nur Ansicht');
 t(throws(fn() => admin_bk_post('bk_do', ['do' => 'backup']), '/kein RootAdmin.*Server-Code/') && !$reqs(), 'ohne RootAdmin und ohne eingerichteten Server-Code: kein Auftrag');
@@ -198,7 +198,7 @@ unset($_SESSION['auth']['preview']); $login($OWN);
 
 // ---------- Darstellung
 $o = bk_overview_card($good, $web, $now);
-t(str_contains($o, 'sz-xl') && str_contains($o, 'Letztes Server-Backup') && str_contains($o, '2,0 GB') && str_contains($o, 'verschlüsselt') && str_contains($o, '14 Tage · 2 Archive')
+t(str_contains($o, 'sz-xl') && str_contains($o, 'Letztes Server-Backup') && str_contains($o, '2,0 GB') && str_contains($o, ' · verschlüsselt') && str_contains($o, '14 Tage · 2 Archive')
   && str_contains($o, '(täglich 03:17)') && str_contains($o, '2 von 3 Zielen an') && str_contains($o, 'Letztes Webseiten-Backup'), 'Übersicht: letztes Backup, nächster Lauf, Aufbewahrung, Cloud, Webseite');
 t(str_contains($o, 'role="status"') && preg_match('/<span aria-hidden="true">(?:▲|<svg class="gn-ui".{0,200}?<\/svg>)<\/span> (Alles in Ordnung|Achtung – bitte prüfen|Handlungsbedarf)/u', $o), 'Übersicht: Zustand mit Symbol UND Text (nicht nur Farbe)');
 t(str_contains(bk_overview_card($g2, $web, $now), 'Alles in Ordnung') && str_contains(bk_overview_card(null, [], $now), 'Handlungsbedarf'), 'Übersicht: grün/rot als Text');

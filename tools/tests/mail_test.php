@@ -274,7 +274,7 @@ t(str_contains($h, '● aus') && str_contains($h, 'data-do="mail_server" data-ar
 $h = sv_mail_card(['on' => true, 'domain' => 'example.org', 'relay' => false, 'tls' => true, 'dkim' => true, 'dkim_selector' => 'gn2026', 'postfix' => true, 'rspamd' => false, 'queue' => 3,
     'last24' => ['in' => 5, 'out' => 2, 'rejected' => 9, 'bounced' => 1], 'dns' => ['mx' => 'ok', 'spf' => 'falsch', 'dkim' => 'fehlt'], 'dns_time' => $now], $btn, ['in' => 4, 'spam' => 2, 'sent' => 7, 'bounce' => 1]);
 t(str_contains($h, '● an') && str_contains($h, 'Selektor gn2026') && str_contains($h, '3 Mail(s)') && str_contains($h, '5 an, 2 raus, 9 abgewiesen, 1 unzustellbar') && str_contains($h, '2 als Spam markiert')
-    && str_contains($h, 'passt') && str_contains($h, 'stimmt nicht') && str_contains($h, 'fehlt') && str_contains($h, 'data-arg="aus"') && str_contains($h, 'nicht prüfen'), 'Karte an: Dienste, Warteschlange, 24 h, DNS-Prüfung, Knopf „ausschalten“');
+    && str_contains($h, '>passt</b>') && str_contains($h, '>stimmt nicht</b>') && str_contains($h, '>fehlt</b>') && str_contains($h, 'data-arg="aus"') && str_contains($h, 'nicht prüfen'), 'Karte an: Dienste, Warteschlange, 24 h, DNS-Prüfung, Knopf „ausschalten“');
 $h = sv_mail_card(['on' => true, 'domain' => '<script>x</script>', 'dkim_selector' => '"><b>', 'queue' => '<i>'], null);
 t(!str_contains($h, '<script>') && !str_contains($h, '"><b>') && !str_contains($h, '<i>') && !str_contains($h, 'data-do'), 'Karte: fremde Werte maskiert, ohne RootAdmin kein Knopf');
 $tab = (string)file_get_contents($root . '/inc/admin/server_tab.php');

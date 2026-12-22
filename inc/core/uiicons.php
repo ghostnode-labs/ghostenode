@@ -20,12 +20,23 @@ const GN_UI_EMOJI = [
 /** führendes/enthaltenes Bildzeichen (ohne typografische Zeichen) samt Ketten (Hautton, ZWJ, Flaggen) */
 const GN_EMOJI_SEQ = '(?:(?![©®™‼⁉↔↕↖↗↘↙↩↪▪▫▶◀◻◼◽◾✓✕✗★☆])\p{Extended_Pictographic}|[\x{1F1E6}-\x{1F1FF}])(?:\x{FE0F}|[\x{1F3FB}-\x{1F3FF}]|\x{20E3}|\x{200D}\p{Extended_Pictographic}|[\x{1F1E6}-\x{1F1FF}])*';
 
+/** Zustand → Zeichen: Farbe (Klasse gn-st-…, ui.css) UND eigene Form UND Name für Screenreader – nie nur ein gleicher Punkt in zwei Farben */
+const GN_DOT_ICONS = ['ok' => 'punkt', 'warn' => 'warnung', 'bad' => 'fehler', 'off' => 'kreis', 'info' => 'info'];
+/** farbige Kreise aus Listen: Zustand und Farbname als Beschriftung */
+const GN_DOT_EMOJI = ['🟢' => ['ok', 'grün'], '🟡' => ['warn', 'gelb'], '🟠' => ['warn', 'orange'], '🔴' => ['bad', 'rot'], '⚫' => ['off', 'schwarz'], '⚪' => ['off', 'grau'], '🟣' => ['info', 'violett']];
+function gn_dot(string $state, string $label): string {
+    if (!isset(GN_DOT_ICONS[$state])) $state = 'off';
+    $l = htmlspecialchars($label, ENT_QUOTES, 'UTF-8');
+    return '<span class="gn-st gn-st-' . $state . '" role="img" aria-label="' . $l . '" title="' . $l . '">' . gn_ui(GN_DOT_ICONS[$state]) . '</span>';
+}
+
 /**
  * Zeichen eines Listeneintrags → HTML: Name eines Bedien-Zeichens oder bekanntes Emoji → Zeichen; alles andere (selbst gewählt) als
  * maskierter Text. Ersetzt htmlspecialchars($eintrag['icon']) an der Ausgabestelle.
  */
 function gn_sym(string $icon, string $class = ''): string {
     $k = preg_replace('/[\x{FE0F}]|[\x{1F3FB}-\x{1F3FF}]/u', '', $icon) ?? $icon;
+    if (isset(GN_DOT_EMOJI[$k])) return gn_dot(...GN_DOT_EMOJI[$k]);
     if (isset(GN_UI_EMOJI[$k])) return gn_ui(GN_UI_EMOJI[$k], $class);
     if (in_array($k, GN_UI_EMOJI, true)) return gn_ui($k, $class);
     return htmlspecialchars($icon, ENT_QUOTES, 'UTF-8');

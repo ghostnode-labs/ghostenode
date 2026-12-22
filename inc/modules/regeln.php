@@ -282,7 +282,7 @@ function rz18_prompt(string $lang = 'de'): string {
     $keys = [];
     foreach (RZ_18_KEYS as $k => [, , , $ti]) $keys[] = '- "' . $k . '" – ' . $ti . ': ' . (RZ_18_HINTS[$k][0] ?? '') . ' / ' . (RZ_18_HINTS[$k][1] ?? '');
     $L = [
-        'Du schreibst die Community-Regeln für den 18+-Bereich von GhostNode (VRChat-Community; GhostStrip = 18+-Bilder, GhostChat--Räume, GhostBot-18+-Bereich im Discord, später Ghost18 und die Stufe 18++). Ton: klar, freundlich, erwachsen, ohne Fachjargon, Deutsch, „du“.',
+        'Du schreibst die Community-Regeln für den 18+-Bereich von GhostNode (VRChat-Community; GhostStrip = 18+-Bilder, GhostChat-18+-Räume, GhostBot-18+-Bereich im Discord, später Ghost18 und die Stufe 18++). Ton: klar, freundlich, erwachsen, ohne Fachjargon, Deutsch, „du“.',
         'You write the community rules for the 18+ area of GhostNode (a VRChat community). Write the texts in German (Deutsch, informal "du") – English is only the language of these instructions.',
         '',
         'Harte Grenzen – gelten immer und dürfen in keinem Text aufgeweicht werden / hard limits – always apply, never soften them:',

@@ -143,5 +143,28 @@ foreach (array_merge(glob($root . '/*.php'), glob($root . '/inc/core/*.php'), gl
 foreach (array_merge(glob($root . '/assets/js/*.js'), glob($root . '/*.js'), glob($root . '/*.webmanifest')) as $f) if (preg_match('#pages/z\d|[\'"]z[1-9]\.svg#', (string)file_get_contents($f))) $hit[] = basename($f);
 t(!$hit, 'keine Zuordnung in öffentlichen Seiten, Skripten, Service-Worker oder Manifest ' . implode(' ', $hit));
 
+// ---------- Übersetzung: Texte neben Bildern und Zeichen stehen ohne Emoji im Wörterbuch ----------
+$js = $tmp . '/i18n.js';
+file_put_contents($js, <<<'JS'
+const fs = require('fs'), vm = require('vm'), root = process.argv[2];
+const w = {}; vm.runInNewContext(fs.readFileSync(root + '/assets/js/site-dict.js', 'utf8'), { window: w });
+const src = fs.readFileSync(root + '/assets/js/site-i18n.js', 'utf8').replace('if (document.readyState', 'if (1) {} else if (document.readyState');
+const bad = [];
+for (const lang of ['en', 'fr', 'ja']) {
+    const win = { SiteDict: w.SiteDict };
+    vm.runInNewContext(src, { window: win, document: {}, navigator: { language: lang }, localStorage: { getItem: () => lang }, WeakMap, MutationObserver: class {}, NodeFilter: {} });
+    for (const s of ['Hinweise', 'Einstellungen', 'Darstellung', 'Altersfreigabe', 'Öffentliches Profil', 'Sperren', 'Protokoll', 'gesperrt', 'Start']) {
+        const d = w.SiteDict[lang][s];
+        if (d === undefined || win.gnT(' ' + s) !== d) bad.push(lang + ':' + s);
+    }
+    if (win.gnT('constructor') !== 'constructor' || win.gnT('Xq Spielername') !== 'Xq Spielername') bad.push(lang + ':frei');
+    for (const k of Object.keys(w.SiteDict[lang])) if (/^\p{Extended_Pictographic}/u.test(k) && !/^[©®™↔↕↖↗↘↙↩↪▶◀★☆✓✕✗]/u.test(k)) bad.push(lang + ':Schlüssel ' + k);
+}
+console.log(bad.length ? bad.slice(0, 12).join(' | ') : 'ok');
+JS);
+$node = trim((string)shell_exec('command -v node'));
+if ($node === '') echo "übersprungen: node fehlt\n";
+else { $aus = trim((string)shell_exec(escapeshellarg($node) . ' ' . escapeshellarg($js) . ' ' . escapeshellarg($root) . ' 2>&1')); t($aus === 'ok', 'Beschriftungen neben Bildern werden in EN/FR/JA übersetzt, keine Emoji-Schlüssel' . ($aus === 'ok' ? '' : ': ' . $aus)); }
+
 echo "\n" . ($n - $fails) . " von $n Tests ok\n";
 exit($fails ? 1 : 0);

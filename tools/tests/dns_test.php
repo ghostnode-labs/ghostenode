@@ -276,11 +276,11 @@ t(!str_contains($h, $SECRET), 'Ansicht: TSIG-Schlüssel erscheint nie (auch wenn
 t(!str_contains($h, '<script>alert(1)</script>') && str_contains($h, '&lt;script&gt;alert(1)&lt;/script&gt;'), 'Ansicht: Werte maskiert (kein HTML aus Einträgen)');
 t(str_contains($h, 'gna-grid nx-masonry') && preg_match_all('/class="panel sz-(s|m|l|xl)"/', $h) >= 7 && !preg_match('/class="panel"(?! )/', str_replace('<div class="panel"><div class="panel-title"><span>// Bestätigung', '', $h)), 'Ansicht: 4-Spalten-Raster, jede Karte mit sz-*');
 t(substr_count($h, 'btn-gold') === 1, 'Ansicht: eine hervorgehobene Aktion');
-t(str_contains($h, '2026120503') && str_contains($h, '2026120400') && str_contains($h, 'gn.example. DS 4242 13 2 abab') && str_contains($h, '1. Nameserver umstellen'), 'Ansicht: Serial ns1/ns2 (ungleich markiert), DS-Eintrag, Registrar-Schritte');
+t(str_contains($h, '2026120503') && preg_match('/sv-warn[^<>]*>(?:<[^<>]*>)*[^<>]*2026120400/', $h) === 1 && str_contains($h, 'gn.example. DS 4242 13 2 abab') && str_contains($h, '1. Nameserver umstellen'), 'Ansicht: Serial ns1/ns2 (ungleich markiert), DS-Eintrag, Registrar-Schritte');
 t(str_contains($h, 'Vorschau take.example') && str_contains($h, 'Platzhalter <code>*</code> erkannt'), 'Ansicht: Übernahme-Vorschau');
 t(str_contains($h, 'name="ds_removed"') && str_contains($h, 'name="confirm"') && str_contains($h, 'enctype="multipart/form-data"'), 'Ansicht: DNSSEC-aus mit Häkchen, Entfernen mit Bestätigung, Upload-Formular');
 t(!preg_match('/<script\b/i', $h), 'Ansicht: keine Inline-Skripte');
-t(str_contains($h, 'Externe Sekundär-Nameserver') && str_contains($h, 'ns1.hoster.example') && str_contains($h, '192.0.2.53 2001:db8::53') && str_contains($h, 'TSIG') && str_contains($h, 'nur IP')
+t(str_contains($h, 'Externe Sekundär-Nameserver') && str_contains($h, 'ns1.hoster.example') && str_contains($h, '192.0.2.53 2001:db8::53') && str_contains($h, '<td>TSIG</td>') && str_contains($h, '</svg> nur IP</span>')
   && str_contains($h, 'name="do" value="ext_add"') && str_contains($h, 'name="ohne_ok"') && str_contains($h, 'name="do" value="ext_del"'), 'Ansicht: externe Nameserver mit Schutz, Eintragen/Entfernen');
 t(str_contains($h, '2026120502 (nicht synchron)') && str_contains($h, 'lehnt ab (REFUSED)') && str_contains($h, 'Schlüsseldatei für den Anbieter liegt noch auf dem Server'), 'Ansicht: Serial-Stand der externen je Zone, Hinweis auf die Schlüsseldatei');
 t(str_contains($h, '<code>ns1.hoster.example.</code> (automatisch)') && str_contains($h, 'ns1.gn.example · ns2.gn.example · ns1.hoster.example · ns2.hoster.example'), 'Ansicht: NS-Satz in Einträgen und Übersicht');

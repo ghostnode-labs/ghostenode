@@ -765,7 +765,14 @@ const G18_LOCK_SIGNAL = '<div hidden data-g18v-cfg="{&quot;v&quot;:1,&quot;lock&
  * Wer noch etwas zurücknehmen kann (eingeschaltet oder eigene Freigaben), bekommt weiter die neutrale Karte – Widerruf geht immer.
  */
 function g18_hidden_exit(?array $me, string $why, string $exitBox): void {
-    if ($why !== 'recht' || !$me || $exitBox !== '' || g18_optin_on((int)$me['id'])) return;
+    // Das fehlende Recht wird hier selbst geprüft: Not-Aus, Wartung, „Nur Team“ oder Auszeit kommen im Tor früher und dürfen die Seite nicht verraten
+    if (!$me || $exitBox !== '') return;
+    try {
+        $full = user_load((int)($me['id'] ?? 0));
+        if ($full && acc18_is_real_owner($full) && empty($me['preview'])) return;
+        $perms = isset($me['permissions']) ? (array)$me['permissions'] : roles_user_permissions((int)$me['id']);
+        if (in_array(G18_PERM, $perms, true) || g18_optin_on((int)$me['id'])) return;   // wer schon eingeschaltet hatte, muss noch zurücknehmen können
+    } catch (Throwable $e) { error_log('ghost18: Rechteprüfung – ' . $e->getMessage()); }
     render_notice_page(404, '', 'Nicht gefunden', 'Diese Seite gibt es hier nicht.');
     exit;
 }

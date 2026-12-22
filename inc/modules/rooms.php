@@ -990,7 +990,7 @@ function rm_export_vrc(string $vrc): array {
     $sn = $db->prepare('SELECT server_id, mute_until, banned, note, at FROM comm_srv_sanctions WHERE vrc_id = ?'); $sn->execute([$vrc]);
     $ro = $db->prepare('SELECT r.server_id, r.name FROM comm_role_members m JOIN comm_roles r ON r.id = m.role_id WHERE m.vrc_id = ?'); $ro->execute([$vrc]);
     return ['messages' => $msgs, 'encrypted_messages' => $enc, 'encrypted_reports' => er_export('comm_room_enc_reports', $vrc), 'roles' => $ro->fetchAll(PDO::FETCH_ASSOC), 'sanctions' => $sn->fetchAll(PDO::FETCH_ASSOC),
-        'note' => '-Kanäle sind Community-Chat (nicht Ende-zu-Ende-verschlüsselt). Von-Kanälen speichert die Webseite nur Chiffretext und Metadaten – den Inhalt kennt nur deine App.'];
+        'note' => 'Offene Kanäle sind Community-Chat (nicht Ende-zu-Ende-verschlüsselt). Von verschlüsselten Kanälen speichert die Webseite nur Chiffretext und Metadaten – den Inhalt kennt nur deine App.'];
 }
 function rm_count_vrc(string $vrc): int {
     $st = rm_db()->prepare("SELECT (SELECT COUNT(*) FROM comm_posts WHERE author = ? AND rating = 'sfw' AND status <> 'deleted') + (SELECT COUNT(*) FROM comm_room_enc WHERE author = ? AND status = 'visible')"); $st->execute([strtolower($vrc), strtolower($vrc)]);

@@ -69,7 +69,7 @@
     var recvBtn = q('recv'), redBtn = q('red'), recvState = q('recvstate');
     function renderRecv() {
         if (recvBtn) { recvBtn.textContent = recvWanted ? 'Empfang beenden' : 'Fernsteuerung empfangen'; recvBtn.setAttribute('aria-pressed', recvWanted ? 'true' : 'false'); recvBtn.disabled = gone; }
-        if (redBtn) { redBtn.textContent = rec.red ? 'Grün (wieder freigeben)' : 'Rot (Safeword)'; redBtn.setAttribute('aria-pressed', rec.red ? 'true' : 'false'); }
+        if (redBtn) { redBtn.textContent = rec.red ? 'Grün (wieder freigeben)' : 'Rot (Safeword)'; if (window.gnUiEl) redBtn.prepend(window.gnUiEl(rec.red ? 'ok' : 'stopp'), ' '); redBtn.setAttribute('aria-pressed', rec.red ? 'true' : 'false'); }
         if (!recvState) return;
         var t = 'Empfang aus';
         if (recvWanted) {
@@ -79,6 +79,7 @@
             else t = 'Bereit – wartet auf freigegebene Personen';
         }
         recvState.textContent = t;
+        if (recvWanted && window.gnDotEl) recvState.prepend(window.gnDotEl(rec.red ? 'bad' : (live.ready() ? (rec.active ? 'ok' : 'info') : 'off'), rec.red ? 'Rot' : (live.ready() ? (rec.active ? 'aktiv' : 'bereit') : 'nicht verbunden')), ' ');
     }
     rec.onEv('state', renderRecv); rec.onEv('log', function (l) { if (l[0]) say(l[0].t); });
     if (recvBtn) recvBtn.addEventListener('click', function () {
@@ -124,7 +125,7 @@
             li.appendChild(el('strong', {}, g.name || 'Unbekannt'));
             li.appendChild(el('span', { class: 'g18-small' }, ' · ' + (g.basis === 'paar' ? 'Paar' : 'Vertrauensliste') + ' · max. ' + g.cap + ' % · ' + ({ offen: 'wartet auf Annahme', aktiv: g.ready ? 'aktiv' : 'gerade nicht möglich', beendet: 'beendet', abgelaufen: 'abgelaufen' }[g.status] || g.status)
                 + (g.status === 'aktiv' || g.status === 'offen' ? ' · ' + left(g.left) : '')));
-            if (g.kid) li.appendChild(el('div', { class: 'g18-small', 'data-no-i18n': '' }, '' + fp(g.kid)));
+            if (g.kid) li.appendChild(el('div', { class: 'g18-small', 'data-no-i18n': '' }, 'Schlüssel: ' + fp(g.kid)));
             if (g.status === 'aktiv' || g.status === 'offen') li.appendChild(btn('Widerrufen', function () { endGrant(g.id); }));
             ul.appendChild(li);
         });
@@ -158,7 +159,7 @@
     function accept(g) {
         R.genKey().then(function (k) {
             return keys.put(g.id, { priv: k.priv, pub: k.pub }).then(function () { delete signers[g.id]; return post('r_accept', { id: g.id, pub: k.pub }); });
-        }).then(function (j) { say('Schlüssel erzeugt (' + fp(j.kid) + ') – vergleicht den Fingerabdruck am besten kurz miteinander.'); load(); }, function (e) { say(e.message); });
+        }).then(function (j) { say('Schlüssel erzeugt (Fingerabdruck ' + fp(j.kid) + ') – vergleicht den Fingerabdruck am besten kurz miteinander.'); load(); }, function (e) { say(e.message); });
     }
     function ctlPanel(g, root) {
         var wrap = el('div', { class: 'g18r-panel', role: 'group', 'aria-label': 'Steuerung für ' + (g.name || '') });

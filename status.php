@@ -44,7 +44,10 @@ $dayLabel = ['-1' => 'keine Messung', '0' => 'alles in Ordnung', '1' => 'zeitwei
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>STATUS · GHOST NODE</title>
-<?php echo emoji_favicon($level === 'ok' ? '🟢' : '🟠'); ?>
+<?php // Tab-Zeichen: Zustand in Farbe und Form (Kreis mit Haken = in Ordnung, Dreieck = Störung), ohne Emoji
+echo '<link rel="icon" href="data:image/svg+xml,' . ($level === 'ok'
+    ? '<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><circle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%2334d399%22/><path d=%22M9 17l5 5 9-11%22 fill=%22none%22 stroke=%22%23062018%22 stroke-width=%224%22/></svg>'
+    : '<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><path d=%22M16 2l15 27H1z%22 fill=%22%23f59e0b%22/><path d=%22M16 11v9M16 23v3%22 stroke=%22%23201400%22 stroke-width=%224%22/></svg>') . '">' . favicon_watch(); ?>
 <meta http-equiv="refresh" content="120">
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/providerstatus.css">

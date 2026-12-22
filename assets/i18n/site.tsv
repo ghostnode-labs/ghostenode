@@ -677,7 +677,7 @@ Abgemeldet	Unsubscribed	Désabonné	登録解除しました
 Bestätigt	Confirmed	Confirmé	確認済み
 Mod-Dashboard	Mod dashboard	Tableau de modération	モデレーション画面
 Mitglieder & Rollen	Members & roles	Membres et rôles	メンバーと役割
-Sperren	Bans	Bannissements	BAN
+Sperren	Ban	Bannir	利用停止
 Moderations-Protokoll	Moderation log	Journal de modération	モデレーションログ
 Rolle setzen	Set role	Définir le rôle	役割を設定
 Aufnehmen	Admit	Admettre	承認
@@ -1109,7 +1109,7 @@ täglich aktualisiert	updated daily	mis à jour chaque jour	毎日更新
 Direkt-Downloads	Direct downloads	Téléchargements directs	直接ダウンロード
 Apps in der Paketquelle	Apps in the repository	Applis du dépôt	リポジトリ内のアプリ
 Noch keine Apps veröffentlicht	No apps published yet	Aucune appli publiée pour l’instant	まだアプリは公開されていません
-Hinweise wie „nicht freier Netzdienst“ zeigt auch F-Droid an. 🔞 *** gibt es in VRC Nexus nur nach Altersprüfung.	F-Droid also shows notes such as “non-free network service”. 🔞 *** in VRC Nexus only after age verification.	F-Droid affiche aussi des mentions comme « service réseau non libre ». 🔞 *** dans VRC Nexus uniquement après vérification de l’âge.	F-Droid にも「非フリーのネットワークサービス」などの注意が表示されます。VRC Nexus の 🔞 *** は年齢確認後のみです。
+Hinweise wie „nicht freier Netzdienst“ zeigt auch F-Droid an. 18+ *** gibt es in VRC Nexus nur nach Altersprüfung.	F-Droid also shows notes such as “non-free network service”. 18+ *** in VRC Nexus only after age verification.	F-Droid affiche aussi des mentions comme « service réseau non libre ». 18+ *** dans VRC Nexus uniquement après vérification de l’âge.	F-Droid にも「非フリーのネットワークサービス」などの注意が表示されます。VRC Nexus の 18+ *** は年齢確認後のみです。
 nicht freier Netzdienst	non-free network service	service réseau non libre	非フリーのネットワークサービス
 Alle GhostNode-Android-Apps (VRC Nexus, Nexus Watch, Zifferblatt, Nexus Pet) über die F-Droid-App: einmal per QR-Code hinzufügen, Updates kommen automatisch	All GhostNode Android apps (VRC Nexus, Nexus Watch, watch face, Nexus Pet) via the F-Droid app: add once with the QR code, updates arrive automatically	Toutes les applis Android GhostNode (VRC Nexus, Nexus Watch, cadran, Nexus Pet) via l’appli F-Droid : à ajouter une fois par code QR, les mises à jour arrivent automatiquement	GhostNode の全 Android アプリ（VRC Nexus、Nexus Watch、ウォッチフェイス、Nexus Pet）を F-Droid アプリで：QR コードで一度追加すれば、更新は自動で届きます
 Die F-Droid-Paketquelle ist gerade nicht verfügbar – die APKs oben funktionieren wie gewohnt	The F-Droid repository is currently unavailable – the APKs above work as usual	Le dépôt F-Droid n’est pas disponible pour le moment – les APK ci-dessus fonctionnent comme d’habitude	F-Droid リポジトリは現在利用できません。上の APK は通常どおり使えます
@@ -1212,7 +1212,7 @@ Monatsbudget und Sparziele	Monthly budget and savings goals	Budget mensuel et ob
 Con-Budget und Planung	Con budget and planning	Budget et planning de convention	コンベンションの予算と計画
 // 🧱 Firewall (9.8: Admin → Server, inc/admin/fw_card.php)
 Port	Port	Port	ポート
-Protokoll	Protocol	Protocole	プロトコル
+Protokoll	Log	Journal	ログ
 Quelle	Source	Source	送信元
 Kommentar	Comment	Commentaire	コメント
 Herkunft	Origin	Origine	由来
@@ -1480,7 +1480,7 @@ Alle öffentlichen Dienste prüfen (Website, Datenbank, Nexus, Live, Mastodon, M
 // Mastodon (9.6): Altersfrage, Rollen, IP-Sperre, Sperrliste
 Bevor du Mastodon nutzt, brauchen wir eine kurze Angabe:	Before you use Mastodon we need a short confirmation:	Avant d'utiliser Mastodon, nous avons besoin d'une courte confirmation :	Mastodon を使う前に、簡単な確認が必要です:
 Bist du mindestens 18 Jahre alt?	Are you at least 18 years old?	As-tu au moins 18 ans ?	あなたは18歳以上ですか?
-Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends-Inhalte frei.	This is only for Mastodon and is not an age verification (Verified 18+) – it unlocks no content anywhere.	Cela ne concerne que Mastodon et ne remplace pas la vérification d'âge (Verified 18+) – cela ne débloque aucun contenu.	これは Mastodon 専用で、年齢確認(Verified 18+)の代わりにはならず、コンテンツは一切解除されません。
+Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends 18+-Inhalte frei.	This is only for Mastodon and is not an age verification (Verified 18+) – it unlocks no 18+ content anywhere.	Cela ne concerne que Mastodon et ne remplace pas la vérification d'âge (Verified 18+) – cela ne débloque aucun contenu 18+.	これは Mastodon 専用で、年齢確認(Verified 18+)の代わりにはならず、18+コンテンツは一切解除されません。
 Bei „Nein“ bleibt Mastodon für dein Konto dauerhaft aus; zum Schutz vor Umgehung merken wir uns deine Verbindung für begrenzte Zeit nur als nicht rückrechenbaren Hash. Bitte antworte ehrlich.	With “No”, Mastodon stays off for your account permanently; to prevent circumvention we remember your connection for a limited time only as a hash that cannot be reversed. Please answer honestly.	Avec « Non », Mastodon reste désactivé pour ton compte ; pour éviter les contournements, nous conservons ta connexion un temps limité, uniquement sous forme de hachage irréversible. Réponds honnêtement.	「いいえ」の場合、あなたのアカウントでは Mastodon が恒久的に無効になります。回避防止のため、接続情報は元に戻せないハッシュとして一定期間のみ保存します。正直にお答えください。
 Hilfe und Regeln	Help and rules	Aide et règles	ヘルプとルール
 Nein	No	Non	いいえ
@@ -2498,3 +2498,4 @@ IP-Adresse und Browser-Kennung im Protokoll werden nach 90 Tagen geleert. Das Au
 Darstellung	Appearance	Apparence	表示
 Altersfreigabe	Age rating	Classification d’âge	年齢制限
 Öffentliches Profil	Public profile	Profil public	公開プロフィール
+Community-Raum anlegen	Create space	Créer un espace	スペースを作成

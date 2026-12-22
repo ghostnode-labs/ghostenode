@@ -61,8 +61,8 @@
                 + '<button type="button" class="btn btn-sm ps-copy" data-copy="' + esc(s.url) + '" title="Poster-URL kopieren">⧉ URL</button>'
                 + '<div class="ps-cbody"><b>' + esc(s.title) + '</b><code>' + esc(s.url) + '</code><div class="ps-cmeta">'
                 + '<span class="ps-pill">' + esc((D.modes[s.mode] || s.mode)) + '</span>' + (s.enabled ? '' : '<span class="ps-pill red">aus</span>')
-                + '<span class="ps-pill' + (s.visibility === 'public' ? ' green' : s.visibility === 'private' ? ' red' : '') + '">' + esc((D.vis[s.visibility] || '').split(' ')[0]) + '</span>'
-                + (D.me ? '<span>' + gnUi('trend') + ' ' + s.hits + '</span>' : '') + (s.owner_name ? '<span>' + gnUi('person') + ' ' + esc(s.owner_name) + '</span>' : '') + (can(s.level, 'upload') ? '<span class="ps-pill gold">' + esc((D.levels[s.level] || s.level).split(' ')[0]) + '</span>' : '') + '</div></div></div>';
+                + '<span class="ps-pill' + (s.visibility === 'public' ? ' green' : s.visibility === 'private' ? ' red' : '') + '">' + esc({ public: 'Öffentlich', users: 'Angemeldete', private: 'Privat' }[s.visibility] || '') + '</span>'
+                + (D.me ? '<span>' + gnUi('trend') + ' ' + s.hits + '</span>' : '') + (s.owner_name ? '<span>' + gnUi('person') + ' ' + esc(s.owner_name) + '</span>' : '') + (can(s.level, 'upload') ? '<span class="ps-pill gold">' + esc(D.levels[s.level] || s.level) + '</span>' : '') + '</div></div></div>';
         });
         $('#psGrid').innerHTML = h;
     }
@@ -111,7 +111,7 @@
                     + '<span class="muted">' + i.w + '×' + i.h + ' · ' + kb(i.size) + (i.source ? ' · ' + ({ upload: gnUi('hochladen'), url: gnUi('link'), ftp: gnUi('ordner'), api: gnUi('chip') }[i.source] || esc(i.source)) : '') + (i.live ? ' · live' : '') + '</span>'
                     + (i.owner_name ? '<span class="muted">' + gnUi('person') + ' ' + esc(i.owner_name) + ' · ' + when(i.created) + '</span>' : '')
                     + '<div class="ps-cmeta">' + (act ? '<span class="ps-pill gold">★ aktiv</span>' : '') + (s.fallback_image === i.id ? '<span class="ps-pill">Ersatz</span>' : '') + (i.enabled ? '' : '<span class="ps-pill red">aus</span>')
-                    + (i.start_at || i.end_at ? '<span class="ps-pill">' + gnUi('kalender') + ' ' + (i.start_at ? when(i.start_at) : '…') + ' – ' + (i.end_at ? when(i.end_at) : '…') + '</span>' : '') + (i.visibility !== 'inherit' ? '<span class="ps-pill">' + esc((D.vis[i.visibility] || '').split(' ')[0]) + '</span>' : '') + '</div>'
+                    + (i.start_at || i.end_at ? '<span class="ps-pill">' + gnUi('kalender') + ' ' + (i.start_at ? when(i.start_at) : '…') + ' – ' + (i.end_at ? when(i.end_at) : '…') + '</span>' : '') + (i.visibility !== 'inherit' ? '<span class="ps-pill">' + esc({ public: 'Öffentlich', users: 'Angemeldete', private: 'Privat' }[i.visibility] || '') + '</span>' : '') + '</div>'
                     + '<div class="ps-ia">' + (can(lv, 'edit') && !act ? '<button type="button" class="btn btn-sm btn-gold" data-iact="activate">★ Aktiv</button>' : '')
                     + (ed ? '<button type="button" class="btn btn-sm" data-iact="edit" title="Bearbeiten" aria-label="Bearbeiten">' + gnUi('bearbeiten') + '</button>' : '') + '<a class="btn btn-sm" href="' + esc(s.url.replace(/\?.*$/, '') + '?i=' + n) + '" target="_blank" rel="noopener" title="Feste Adresse nur für dieses Bild (#' + n + ' der gerade gültigen)">#</a>'
                     + (ed ? '<button type="button" class="btn btn-sm btn-danger" data-iact="del" title="Löschen">' + gnUi('loeschen') + '</button>' : '') + '</div>'

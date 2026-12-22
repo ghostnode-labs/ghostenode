@@ -317,7 +317,7 @@ function cal_chip(array $it, string $day, bool $admin, bool $compact = true): st
     $json_items[$it['key']] = cal_item_json($it, $day);
     $time = $it['all_day'] ? '' : '<span class="t">' . e(cal_time_label($it, $day) === 'ganztägig' ? '' : $it['start']->format('H:i')) . '</span>';
     $drag = $admin && $it['type'] === 'event' && $it['recurrence'] === 'none' && empty($it['source']) ? ' draggable="true" data-id="' . (int)$it['id'] . '"' : '';
-    $icon = $it['type'] === 'countdown' ? gn_sym((string)$it['icon']) . ' ' : ($it['type'] === 'holiday' ? '★ ' : (!empty($it['source']) ? '📡 ' : (!empty($it['private']) && $admin ? '🔒 ' : '')));
+    $icon = $it['type'] === 'countdown' ? gn_sym((string)$it['icon']) . ' ' : ($it['type'] === 'holiday' ? '★ ' : (!empty($it['source']) ? gn_ui('server') . ' ' : (!empty($it['private']) && $admin ? gn_ui('schloss') . ' ' : '')));
     return '<button type="button" class="chip ' . $it['type'] . ($it['all_day'] ? ' allday' : '') . (!empty($it['cancelled']) ? ' cancelled' : '') . '" style="--c: ' . e($it['color']) . ';" data-key="' . e($it['key']) . '" data-cat="' . e(cal_filter_key($it)) . '" data-layer="' . $it['type'] . '"' . $drag . ' title="' . e($it['title'] . (!empty($it['cancelled']) ? ' (abgesagt)' : '')) . '">'
         . $time . '<span class="n">' . $icon . e($it['title']) . '</span></button>';
 }

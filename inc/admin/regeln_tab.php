@@ -184,7 +184,7 @@ function rz_state_html(array $s): string {
 function rz_langs_html(array $st): string {
     $h = '<ul class="rz-langs" aria-label="Sprachen"><li><span class="badge green" title="Deutsch ist die Quelle">DE</span></li>';
     foreach ($st as $l => $c) {
-        $lab = RZ_SPRACHEN[$l][1] . ' ' . ($l === 'ja' ? 'JP' : strtoupper($l));
+        $lab = RZ_SPRACHEN[$l][1];
         if ($c['gesamt'] === 0) { $h .= '<li><span class="badge">' . e($lab) . ' –</span></li>'; continue; }
         if ($c['veraltet'] > 0) { $cls = 'gold'; $tx = $c['veraltet'] . ' veraltet'; }
         elseif ($c['fehlt'] === $c['gesamt']) { $cls = ''; $tx = '– fehlt'; }
@@ -236,7 +236,7 @@ function rz_overview(?array $me): void {
         . ($stale ? '' : '<span class="muted small">' . ($pendingSfw ? 'Verteilung angefragt.' : 'Alles aktuell.') . '</span>')
         . (!$mayDist ? '<span class="muted small">Verteilen braucht zusätzlich Server-Rechte (RootAdmin oder „System“ mit Server-Code).</span>' : '')
         . '</form>'
-        . (!$owner ? '<p class="muted small">18+-Regeln (GhostStrip, GhostChat--Räume, GhostBot-18+-Bereich, 18++) bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.</p>' : '') . '</div>';
+        . (!$owner ? '<p class="muted small">18+-Regeln (GhostStrip, GhostChat-18+-Räume, GhostBot-18+-Bereich, 18++) bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.</p>' : '') . '</div>';
 
     // ---- je Dienst eine Karte (jugendfrei)
     foreach (RZ_SFW_DIENSTE as $d) echo rz_set_card($d, 'sfw');
@@ -306,7 +306,7 @@ function rz18_view(array $me): void {
 
     echo '<div class="panel sz-xl" id="rz18"><div class="panel-title"><span>// 18+-Regeln (nur Besitzerin)</span><a class="small" href="regeln18.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
         . '<p class="muted small">Feste Schlüssel – leere Texte erscheinen als Platzhalter und gehen nie an einen Dienst. Der Schutzsatz „' . e(RZ_18_SCHUTZ) . '“ wird immer per Code angehängt. '
-        . '18+-Regeln gehen nur an GhostStrip, die-Räume von GhostChat, den 18+-Bereich von GhostBot und regeln18.php – nie an jugendfreie Ziele. Bearbeiten und Speichern mit 2FA-Anmeldung und dem Recht „18+-Moderator“ – ohne erneute Abfrage.</p></div>';
+        . '18+-Regeln gehen nur an GhostStrip, die 18+-Räume von GhostChat, den 18+-Bereich von GhostBot und regeln18.php – nie an jugendfreie Ziele. Bearbeiten und Speichern mit 2FA-Anmeldung und dem Recht „18+-Moderator“ – ohne erneute Abfrage.</p></div>';
     foreach (rz_sets_18() as [$d, $b]) echo rz_set_card($d, $b);
 
     // Vorlagen & Aufträge (eingeklappt)
@@ -332,7 +332,7 @@ function rz18_view(array $me): void {
     }
     echo '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>' . gn_img('domains', 22) . ' 18+-Übersetzung einfügen (JSON)</h3>'
         . '<p class="muted small">Englisch, Französisch, Japanisch – Text je fester Schlüssel; Überschriften und Schutzsatz übersetzt der Code. Fehlt eine Übersetzung, steht der deutsche Text. '
-        . 'Geht nur an regeln18.php und den 18+-Bereich des GhostBot (GhostStrip und die-Räume von GhostChat bleiben deutsch).</p>'
+        . 'Geht nur an regeln18.php und den 18+-Bereich des GhostBot (GhostStrip und die 18+-Räume von GhostChat bleiben deutsch).</p>'
         . rz_tr_stand_html(rz_tr_stand(true))
         . rz_tr_form_html('rz18tr_check', 'rz18tr-json', 'JSON: {"a18_alter": "…", …} oder { "en": {…}, "fr": {…}, "ja": {…} }', rz_step_html($me)) . '</form>'
         . '<div class="rz-tool"><h3>' . gn_img('ghostbot', 22) . ' Übersetzungs-Auftrag für Grok</h3><p class="muted small">Mit den harten Grenzen und den aktuellen deutschen Texten:</p>' . rz_tr_prompts_html('rz18_prompt', 'Auftrag') . '</div>';
@@ -357,7 +357,7 @@ function rz_sub_view(string $a, string $d, string $b, ?array $me): void {
     $owner = rz18_may_view($me);
     $titles = ['json' => '{ } JSON', 'editor' => 'Regel-Editor', 'fassungen' => 'Fassungen'];
     $deny = '';
-    if ($r18 && !$owner) $deny = '-Regeln bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.';
+    if ($r18 && !$owner) $deny = '18+-Regeln bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.';
     elseif ($r18 && rz_panic()) $deny = 'Not-Aus ist an – 18+-Regeln sind gesperrt, bis die Besitzerin ihn aufhebt.';
     elseif (!$r18 && !rz_may_sfw($me)) $deny = 'Dafür fehlt das Recht „Regeln“ (rules.manage).';
     // Der Editor ist selbst das Raster (Formular = grid2): so liegen die Karten direkt im Raster – sz-m = 2 nebeneinander
@@ -427,7 +427,7 @@ function rz_rule_card(string $d, $i, array $it, int $num): string {
         . '<div class="rz-act" role="group" aria-label="Regel bewegen oder löschen">'
         . '<button type="button" class="btn btn-sm rz-ib" data-act="rz-up" data-rz-lab="nach oben" aria-label="Regel ' . $num . ' nach oben" title="Nach oben">↑</button>'
         . '<button type="button" class="btn btn-sm rz-ib" data-act="rz-down" data-rz-lab="nach unten" aria-label="Regel ' . $num . ' nach unten" title="Nach unten">↓</button>'
-        . '<button type="button" class="btn btn-sm btn-danger rz-ib" data-act="rz-del" data-rz-lab="löschen" aria-label="Regel ' . $num . ' löschen" title="Regel löschen"></button></div></div>'
+        . '<button type="button" class="btn btn-sm btn-danger rz-ib" data-act="rz-del" data-rz-lab="löschen" aria-label="Regel ' . $num . ' löschen" title="Regel löschen">' . gn_ui('loeschen') . '</button></div></div>'
         . '<div class="rz-body"><div class="rz-f"><label class="field" for="' . $id . '-x">Text</label><textarea id="' . $id . '-x" name="r_text[' . $i . ']" rows="2" maxlength="' . RZ_MAX_TEXT . '" data-rz-grow>' . e($it['text']) . '</textarea></div>'
         . '<details class="rz-hint"' . ($it['hint'] !== '' ? ' open' : '') . '><summary>＋ Hinweis</summary><label class="field" for="' . $id . '-h">Hinweis (optional)</label>'
         . '<textarea id="' . $id . '-h" name="r_hint[' . $i . ']" rows="1" maxlength="' . RZ_MAX_HINT . '" data-rz-grow>' . e($it['hint']) . '</textarea></details></div></div>';

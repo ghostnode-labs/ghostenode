@@ -22,16 +22,18 @@
         const b = box();
         api('nxp_devices').then(d => {
             const s = d.state;
-            const live = s ? (s.fresh ? 'Desktop-Client verbunden' + (s.running ? ' · VRChat läuft' + (s.world ? ' – ' + esc(s.world) : '') : '') : 'Client zuletzt ' + esc(ago(s.updated))) : 'Noch kein Desktop-Client gemeldet';
+            const live = s ? (s.fresh ? gnDot('ok', 'verbunden') + ' Desktop-Client verbunden' + (s.running ? ' · VRChat läuft' + (s.world ? ' – ' + esc(s.world) : '') : '') : 'Client zuletzt ' + esc(ago(s.updated))) : 'Noch kein Desktop-Client gemeldet';
+            // Geräte-Text vom Desktop-Client: ein führendes Bildzeichen wird zum Bedien-Zeichen, sonst bleibt der Text ganz
+            const devIcon = t => { const m = String(t || '').match(/^((?:\p{Extended_Pictographic}|\uFE0F|\u200D)+)\s*(.*)$/u); return m ? [gnSym(m[1]), m[2]] : [gnUi('batterie'), String(t || '')]; };
             const low = d.devices.filter(x => x.low);
             b.innerHTML = '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">Geräte &amp; Uhr</h3><span class="sp"></span><span class="nw-muted">' + live + '</span></div>'
                 + (s && s.heart ? '<p>Puls gerade <b>' + s.heart + ' bpm</b>' + (s.heart_src ? ' <span class="nw-muted">(' + esc(s.heart_src) + ')</span>' : '') + '</p>' : '')
                 + (low.length ? '<div class="nxp-warn">Bald laden: ' + low.map(x => esc(x.name) + ' (' + x.battery + ' %)').join(', ') + '</div>' : '')
-                + (d.devices.length ? '<div class="nxp-devs">' + d.devices.map(x => '<div class="nxp-dev' + (x.connected ? '' : ' off') + '"><span class="nxp-ico">' + esc(x.label.split(' ')[0]) + '</span><div><b>' + esc(x.name) + '</b>'
-                    + '<div class="nw-muted">' + esc(x.label.replace(/^\S+\s/, '')) + (x.via ? ' · ' + esc(x.via) : '') + (x.connected ? '' : ' · getrennt') + '</div><div>' + batt(x) + '</div></div></div>').join('') + '</div>'
+                + (d.devices.length ? '<div class="nxp-devs">' + d.devices.map(x => '<div class="nxp-dev' + (x.connected ? '' : ' off') + '"><span class="nxp-ico">' + devIcon(x.label)[0] + '</span><div><b>' + esc(x.name) + '</b>'
+                    + '<div class="nw-muted">' + esc(devIcon(x.label)[1]) + (x.via ? ' · ' + esc(x.via) : '') + (x.connected ? '' : ' · getrennt') + '</div><div>' + batt(x) + '</div></div></div>').join('') + '</div>'
                     : '<p class="nw-muted">Keine Geräte gemeldet. VRC Nexus (Desktop) zeigt hier Uhr, Tracker und Controller mit Akkustand, sobald sie verbunden sind.</p>')
                 + '<p class="nw-muted">Unter Push-Benachrichtigungen (Konto &amp; Einstellungen) kannst du dich bei schwachem Akku (unter ' + d.low + ' %) erinnern lassen.</p></div>'
-                + '<div class="nw-card"><h3>PCs mit Desktop-Client</h3>' + (d.clients.length ? d.clients.map(c => '<div class="nw-row nxp-line"><b>' + gnUi(c.online ? 'punkt' : 'kreis') + ' ' + esc(c.name) + '</b><span class="nw-muted">' + esc([c.platform, c.version && 'v' + c.version].filter(Boolean).join(' · ')) + '</span><span class="sp"></span><span class="nw-muted">' + (c.last_seen ? esc(ago(c.last_seen)) : 'noch nie') + '</span></div>').join('')
+                + '<div class="nw-card"><h3>PCs mit Desktop-Client</h3>' + (d.clients.length ? d.clients.map(c => '<div class="nw-row nxp-line"><b>' + gnDot(c.online ? 'ok' : 'off', c.online ? 'online' : 'offline') + ' ' + esc(c.name) + '</b><span class="nw-muted">' + esc([c.platform, c.version && 'v' + c.version].filter(Boolean).join(' · ')) + '</span><span class="sp"></span><span class="nw-muted">' + (c.last_seen ? esc(ago(c.last_seen)) : 'noch nie') + '</span></div>').join('')
                     : '<p class="nw-muted">Noch kein PC verbunden – unter „Spiel &amp; OSC“ ein Geräte-Token erstellen.</p>') + '</div>'
                 + '<div class="nw-card"><h3>Mit deinem Nexus-Konto angemeldet</h3>' + (d.nexus.length ? d.nexus.map(n => '<div class="nw-row nxp-line"><b>' + esc(n.name) + '</b><span class="nw-muted">seit ' + esc(day(n.created)) + '</span><span class="sp"></span><span class="nw-muted">' + esc(ago(n.last_seen)) + '</span><button type="button" class="btn btn-sm" data-devrm="' + esc(n.id) + '">Abmelden</button></div>').join('')
                     : '<p class="nw-muted">Keine App-Geräte angemeldet.</p>') + '<p class="nw-muted">Ein abgemeldetes Gerät muss sich in der App neu mit dem Nexus-Konto verbinden.</p></div>';

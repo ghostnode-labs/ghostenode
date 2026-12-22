@@ -66,7 +66,7 @@ function admin_poster_view(): void {
     echo '<div class="panel"><div class="panel-title"><span>// Alle Slots (' . count($slots) . ')</span></div><div class="tbl-wrap"><table class="tbl"><tr><th>Slot</th><th>Ordner</th><th>Besitzer</th><th>Bilder</th><th>Speicher</th><th>Abrufe</th><th>Zuletzt</th><th>Sichtbar</th><th></th></tr>';
     foreach ($slots as $s) {
         echo '<tr><td><b>' . e($s['title']) . '</b><br><a href="' . e(ps_public_url($s)) . '" target="_blank" rel="noopener"><code>' . e($s['slug']) . '</code></a></td><td>' . e($s['folder']) . '</td><td>' . e(ps_user_name((int)$s['owner'])) . '</td><td>' . (int)$s['n'] . '</td><td>' . $mb((int)$s['bytes']) . '</td>'
-            . '<td>' . (int)$s['hits'] . '</td><td>' . ($s['last_hit'] ? e(date('d.m. H:i', (int)$s['last_hit'])) : '–') . '</td><td>' . e(explode(' ', PS_VIS[$s['visibility']] ?? $s['visibility'])[0]) . '</td>'
+            . '<td>' . (int)$s['hits'] . '</td><td>' . ($s['last_hit'] ? e(date('d.m. H:i', (int)$s['last_hit'])) : '–') . '</td><td>' . e(PS_VIS[$s['visibility']] ?? $s['visibility']) . '</td>'
             . '<td><form method="POST"><input type="hidden" name="tab" value="posters"><input type="hidden" name="action" value="ps_slot_toggle"><input type="hidden" name="id" value="' . (int)$s['id'] . '"><button class="btn btn-sm' . ((int)$s['enabled'] ? '' : ' btn-gold') . '">' . ((int)$s['enabled'] ? 'Aus' : '▶ An') . '</button></form></td></tr>';
     }
     echo '</table></div></div>';

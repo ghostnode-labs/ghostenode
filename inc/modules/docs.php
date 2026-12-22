@@ -60,9 +60,9 @@ function docs_widget_html(?array $u, ?string $base = null): string {
     $a = fn(string $path, string $inner, string $cls, string $label) => '<a class="' . $cls . '" href="' . e($base . $path) . '" target="_blank" rel="noopener noreferrer" aria-label="' . e($label) . ' (neuer Tab)">' . $inner . '</a>';
     $types = docs_types();
     $h = '<div class="docs-quick" role="list" aria-label="Schnell anlegen">';
-    foreach (DOCS_QUICK as $path => $label) if (isset($types[$path])) $h .= '<span role="listitem">' . $a($path . '/', e($label), 'btn btn-sm docs-q', trim(preg_replace('/^\S+\s/u', '', $label))) . '</span>';
+    foreach (DOCS_QUICK as $path => $label) if (isset($types[$path])) $h .= '<span role="listitem">' . $a($path . '/', e($label), 'btn btn-sm docs-q', $label) . '</span>';
     $h .= '</div><div class="docs-new" role="list">';
-    foreach (docs_types() as $path => [$icon, $name]) $h .= '<span role="listitem">' . $a($path . '/', '<i aria-hidden="true">' . e($icon) . '</i><span>' . e($name) . '</span>', 'docs-type', 'Neu: ' . $name) . '</span>';
+    foreach (docs_types() as $path => [$icon, $name]) $h .= '<span role="listitem">' . $a($path . '/', '<i aria-hidden="true">' . gn_sym((string)$icon) . '</i><span>' . e($name) . '</span>', 'docs-type', 'Neu: ' . $name) . '</span>';
     $h .= '</div>';
     $h .= '<h4 class="docs-sub">Vorlagen</h4><ul class="docs-tpl">';
     foreach (DOCS_TEMPLATES as $file => $name) $h .= '<li><a href="' . e($base . DOCS_TEMPLATES_PATH . rawurlencode($file)) . '" download target="_blank" rel="noopener noreferrer" aria-label="Vorlage ' . e($name) . ' herunterladen">' . e($name) . '</a></li>';

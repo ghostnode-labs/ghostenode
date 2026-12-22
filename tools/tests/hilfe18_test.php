@@ -18,7 +18,7 @@ $md = "Oben\n\n:::18+\n## Geheim\nGEHEIM-1\n:::\n\nMitte\n:::18+\nGEHEIM-2\n:::\
 t(!str_contains(hw18_strip($md), 'GEHEIM') && str_contains(hw18_strip($md), 'Oben') && str_contains(hw18_strip($md), 'Mitte') && str_contains(hw18_strip($md), 'Unten')
     && !str_contains(hw18_strip($md), ':::'), 'hw18_strip: Blöcke und Marker weg, Rest bleibt');
 $off = hw_md_guide($md, false);
-t(!str_contains($off, 'GEHEIM') && !str_contains($off, 'hw-18') && !str_contains($off, '18+') && !str_contains($off, '<!--') && str_contains($off, 'Unten'), 'ohne Tor: kein Block, kein Hinweis, kein Kommentar');
+t(!str_contains($off, 'GEHEIM') && !str_contains($off, 'hw-18') && !str_contains($off, '18+') && !str_contains($off, '🔞') && !str_contains($off, '<!--') && str_contains($off, 'Unten'), 'ohne Tor: kein Block, kein Hinweis, kein Kommentar');
 $on = hw_md_guide($md, true);
 t(str_contains($on, 'GEHEIM-1') && str_contains($on, 'GEHEIM-2') && substr_count($on, '<section class="hw-18"') === 2 && str_contains($on, 'Nur für Verified 18+')
     && !str_contains($on, ':::'), 'mit Tor: beide Blöcke gerahmt mit Überschrift');
@@ -120,7 +120,7 @@ foreach ($with18 as $g) {
     preg_match('/<meta name="description" content="([^"]*)"/', $r['body'], $m);
     $desc = html_entity_decode($m[1] ?? '');
     $leak = false; foreach ($secret[$g] ?? [] as $s) if (str_contains($desc, $s)) $leak = true;
-    t(isset($m[1]) && !$leak && !str_contains($desc, '18+'), $g . ': Beschreibung (OG/Meta) ohne Block, auch für Berechtigte');
+    t(isset($m[1]) && !$leak && !str_contains($desc, '18+') && !str_contains($desc, '🔞'), $g . ': Beschreibung (OG/Meta) ohne Block, auch für Berechtigte');
 }
 set_setting('discord_nsfw_off', '1');
 foreach ($with18 as $g) t(!$has($page($g, $jOk), $g) && !$has($page($g, $jMan), $g), $g . ': Not-Aus → niemand sieht den Block');

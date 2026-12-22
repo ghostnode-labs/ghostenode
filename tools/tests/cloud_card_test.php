@@ -30,7 +30,7 @@ $c = ['configured' => true, 'enabled' => true, 'remote' => 'gdrive', 'type' => '
       'ok_time' => $now - 3600, 'count' => 14];
 $h = sv_cloud_card($c, $now);
 t(str_contains($h, '● an') && str_contains($h, 'Google Drive') && str_contains($h, '<code class="small">gdrive:ghostnode-backups</code>') && str_contains($h, '<b>1</b>'), 'alter Agent: ein Ziel „1“ mit Anbieter und Ziel');
-t(str_contains($h, '14 / 14') && str_contains($h, 'ok') && str_contains($h, '<td>–</td>'), 'letzter Lauf, Anzahl/Aufbewahren, ohne Gesamtgröße „–“');
+t(str_contains($h, '14 / 14') && str_contains($h, '● an · ok') && str_contains($h, '<td>–</td>'), 'letzter Lauf, Anzahl/Aufbewahren, ohne Gesamtgröße „–“');
 t(!str_contains($h, 'role="alert"') && substr_count($h, '<div') === substr_count($h, '</div>') && str_contains($h, 'sz-m'), 'frischer Erfolg → keine Warnung, Tags geschlossen, Größe M');
 t(str_contains($h, '<th scope="col">Letzter Erfolg</th>') && str_contains($h, '<th scope="col">Größe</th>') && str_contains($h, 'sv-p-scroll'), 'Tabelle mit Spaltenköpfen, waagerecht scrollbar');
 
@@ -54,11 +54,11 @@ $h = sv_cloud_card($m3, $now);
 t(str_contains($h, '<b>1</b>: Google Drive nutzt die Standard-client_id') && str_contains($h, 'role="alert"'), 'Drive mit Standard-client_id → Warnung');
 $m4 = $m; $m4['targets'][1]['ok_time'] = $now - 3 * 86400; $m4['targets'][1]['last']['rc'] = 1; $m4['targets'][1]['last']['msg'] = 'Hochladen fehlgeschlagen: x';
 $h = sv_cloud_card($m4, $now);
-t(str_contains($h, '<b>s3</b>: <span>Hochladen fehlgeschlagen: x</span>') && str_contains($h, '<b>s3</b>: Seit mehr als 2 Tagen keine erfolgreiche Cloud-Kopie') && str_contains($h, 'Fehler')
+t(str_contains($h, '<b>s3</b>: <span>Hochladen fehlgeschlagen: x</span>') && str_contains($h, '<b>s3</b>: Seit mehr als 2 Tagen keine erfolgreiche Cloud-Kopie') && str_contains($h, '● an · Fehler')
   && !str_contains($h, '<b>1</b>: Seit'), 'Fehler bei einem Ziel → Warnung nur für dieses Ziel');
 $m5 = $m; $m5['targets'][0]['last'] = ['time' => $now - 60, 'rc' => 2, 'msg' => 'abgelehnt: neuestes Backup ist unverschlüsselt']; $m5['targets'][0]['ok_time'] = null;
 $h = sv_cloud_card($m5, $now);
-t(str_contains($h, 'abgelehnt') && str_contains($h, 'neuestes Backup ist unverschlüsselt') && str_contains($h, 'noch nie'), 'unverschlüsselt abgelehnt → rot, Grund, „noch nie“');
+t(str_contains($h, '● an · abgelehnt') && str_contains($h, 'neuestes Backup ist unverschlüsselt') && str_contains($h, 'noch nie'), 'unverschlüsselt abgelehnt → rot, Grund, „noch nie“');
 $m6 = $m; $m6['rclone'] = false;
 t(str_contains(sv_cloud_card($m6, $now), 'rclone fehlt'), 'rclone fehlt → Hinweis');
 $h = sv_cloud_card(['configured' => true, 'targets' => []], $now);

@@ -21,9 +21,9 @@ return [
         if (!nc_tokens($uid)) return '<div class="wg-empty">Noch kein Desktop-Client verbunden. <a href="nexus.php">VRC Nexus → Client →</a></div>';
         $h = '<div class="vl">';
         if (!$s || !$s['fresh']) {
-            $h .= '<div class="vl-off">Client offline' . ($s ? ' · zuletzt ' . e(date('d.m. H:i', $s['updated'])) : '') . '</div>';
+            $h .= '<div class="vl-off">' . gn_dot('off', 'offline') . ' Client offline' . ($s ? ' · zuletzt ' . e(date('d.m. H:i', $s['updated'])) : '') . '</div>';
         } elseif (empty($s['running'])) {
-            $h .= '<div class="vl-off">Client verbunden · VRChat ist zu</div>';
+            $h .= '<div class="vl-off">' . gn_dot('ok', 'verbunden') . ' Client verbunden · VRChat ist zu</div>';
         } else {
             $mins = $s['since'] ? (int)floor((time() - $s['since']) / 60) : 0;
             $h .= '<div class="vl-world">🌐 <b>' . e($s['world_name'] ?: 'Unterwegs …') . '</b><small>' . ($mins >= 60 ? floor($mins / 60) . ' h ' . ($mins % 60) . ' min' : $mins . ' min')

@@ -124,7 +124,7 @@ $features = ab_features_all();
 // ---------- Bausteine ----------
 $img = function (array $p, string $cls = 'ab-img') {
     $id = (string)($p['image'] ?? '');
-    return ab_img_id_ok($id) ? '<img class="' . $cls . '" src="avatarbasen.php?img=' . e($id) . '" alt="" loading="lazy" decoding="async">' : '<div class="' . $cls . ' ab-noimg" aria-hidden="true"></div>';
+    return ab_img_id_ok($id) ? '<img class="' . $cls . '" src="avatarbasen.php?img=' . e($id) . '" alt="" loading="lazy" decoding="async">' : '<div class="' . $cls . ' ab-noimg" aria-hidden="true">' . gn_ui('puzzle') . '</div>';
 };
 $badges = function (array $r) use ($features) {
     $o = '<div class="ab-chips">';

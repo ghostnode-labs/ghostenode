@@ -26,7 +26,7 @@ return [
         $h .= '</ul>' . (count($notes) > (int)$w->cfg['limit'] ? '<div class="wg-muted">+' . (count($notes) - (int)$w->cfg['limit']) . ' weitere (Suche nutzen)</div>' : '') . '</div><div class="nb-main">';
         if (!$cur) $h .= '<div class="wg-empty">Noch keine Notiz – links eine anlegen. Nur du siehst sie.</div>';
         else {
-            $h .= '<div class="nb-head"><b>' . e($cur['title']) . '</b><span><button type="button" class="ic" data-wg-action="pin" data-id="' . e($cur['id']) . '" title="' . (!empty($cur['pin']) ? 'Lösen' : 'Anheften') . '"></button>'
+            $h .= '<div class="nb-head"><b>' . e($cur['title']) . '</b><span><button type="button" class="ic" data-wg-action="pin" data-id="' . e($cur['id']) . '" title="' . (!empty($cur['pin']) ? 'Lösen' : 'Anheften') . '" aria-label="' . (!empty($cur['pin']) ? 'Lösen' : 'Anheften') . '">' . gn_ui('anheften') . '</button>'
                 . '<button type="button" class="ic nb-edit" title="Bearbeiten">' . gn_ui('bearbeiten') . '</button><button type="button" class="ic danger" data-wg-action="delete" data-id="' . e($cur['id']) . '" data-confirm="Notiz löschen?" title="Löschen">✕</button></span></div>'
                 . '<div class="fmt nb-text">' . ($cur['text'] !== '' ? format_text($cur['text']) : '<span class="wg-muted">Leer – zum Schreiben.</span>') . '</div>'
                 . '<form class="nb-form" data-wg-action="save" hidden><input type="hidden" name="id" value="' . e($cur['id']) . '"><input type="text" name="title" maxlength="80" value="' . e($cur['title']) . '">'

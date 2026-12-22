@@ -142,7 +142,7 @@ function ui_sprite(): string {
 }
 /** Skript für den Browser: Vorlage tools/ui-icons.tpl.js + Zuordnung aus inc/core/uiicons.php */
 function ui_js(): string {
-    return str_replace('/*MAP*/{}', json_encode(['n' => array_keys(UI_MOTIVE), 'e' => GN_UI_EMOJI], JSON_UNESCAPED_UNICODE), file_get_contents(__DIR__ . '/ui-icons.tpl.js'));
+    return str_replace('/*MAP*/{}', json_encode(['n' => array_keys(UI_MOTIVE), 'e' => GN_UI_EMOJI, 'd' => GN_DOT_EMOJI, 'i' => GN_DOT_ICONS], JSON_UNESCAPED_UNICODE), file_get_contents(__DIR__ . '/ui-icons.tpl.js'));
 }
 /** Stile: Größe der Zeichen und das Zeichen vor Meldungen (Status = Farbe + Zeichen + Text) */
 function ui_css(): string {
@@ -151,6 +151,9 @@ function ui_css(): string {
     foreach (['ok' => 'ok', 'err' => 'fehler', 'warn' => 'warnung'] as $class => $icon)
         $css .= ".flash.$class::before{content:\"\";display:inline-block;width:1.05em;height:1.05em;margin-right:.45em;vertical-align:-.16em;background:currentColor;-webkit-mask:{$mask($icon)} center/contain no-repeat;mask:{$mask($icon)} center/contain no-repeat}\n";
     $css .= ".rl-cnt::before{content:\"\";display:inline-block;width:1em;height:1em;margin-right:.3em;vertical-align:-.14em;background:currentColor;-webkit-mask:{$mask('person')} center/contain no-repeat;mask:{$mask('person')} center/contain no-repeat}\n";
+    // Zustände: je eine Farbe (mindestens 3:1 auf dunklem und hellem Grund) – die Form unterscheidet sich zusätzlich
+    $css .= ".gn-st{display:inline-flex;align-items:center;vertical-align:-.14em}\n";
+    foreach (['ok' => '#2f9e55', 'warn' => '#b07d00', 'bad' => '#e0454a', 'off' => '#7a8494', 'info' => '#8a6cf0'] as $s => $c) $css .= ".gn-st-$s{color:$c}\n";
     return $css;
 }
 

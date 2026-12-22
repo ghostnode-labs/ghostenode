@@ -71,9 +71,9 @@
         const draw = r => {
             $('[data-list]', pane).innerHTML = (r.total ? '<div class="nw-muted">' + r.done + ' / ' + r.total + ' ' + esc(T('erledigt')) + '</div>' : '<div class="nw-muted">' + esc(T('Noch keine Aufgaben.')) + '</div>')
                 + r.items.map(i => '<div class="nw-row cl-task" data-id="' + i.id + '"><label class="cl-chk"><input type="checkbox" data-done' + (i.done ? ' checked' : '') + '> <span' + (i.done ? ' style="text-decoration:line-through"' : '') + '>' + esc(i.title) + '</span></label>'
-                    + '<span class="sp"></span><span class="nw-muted">' + (i.assignee ? '' + esc(i.assignee_name || i.assignee) : '') + '</span>'
+                    + '<span class="sp"></span><span class="nw-muted">' + (i.assignee ? gnUi('person') + ' ' + esc(i.assignee_name || i.assignee) : '') + '</span>'
                     + (i.mine ? '<button type="button" class="btn btn-sm" data-free>' + esc(T('Abgeben')) + '</button>' : !i.assignee ? '<button type="button" class="btn btn-sm" data-take>' + esc(T('Übernehmen')) + '</button>' : '')
-                    + (r.staff || i.own ? '<button type="button" class="btn btn-sm" data-del aria-label="' + esc(T('Löschen')) + '"></button>' : '') + '</div>').join('');
+                    + (r.staff || i.own ? '<button type="button" class="btn btn-sm" data-del aria-label="' + esc(T('Löschen')) + '">' + gnUi('loeschen') + '</button>' : '') + '</div>').join('');
             $$('.cl-task', pane).forEach(el => { const id = +el.dataset.id;
                 $('[data-done]', el).onchange = e => call('task_set', { club: slug, id, done: e.target.checked ? 1 : 0 }).then(draw).catch(fail);
                 const tk = $('[data-take]', el); if (tk) tk.onclick = () => call('task_set', { club: slug, id, assignee: 'me' }).then(draw).catch(fail);

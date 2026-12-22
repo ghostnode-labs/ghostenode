@@ -120,7 +120,7 @@ set_setting('discord_nsfw_off', '');
 // ---------- Anzeige ----------
 t(v18_admin_label($K) === 'Verified 18+ (* bis ' . date('d.m.Y', (int)$r['valid_until']) . ')', 'Zentrale: „Verified 18+ (* bis …)“');
 $card = me_age_card($K, ['linked' => false], 'age');
-t(strpos($card, 'Verified 18+') !== false && strpos($card, '(*') === false && strpos($card, 'manuell') === false, 'Mein Bereich: wie normales Verified 18+ (kein Stern, kein „manuell“)');
+t(strpos($card, '<span class="ok">Verified 18+</span>') !== false && strpos($card, '(*') === false && strpos($card, 'manuell') === false, 'Mein Bereich: wie normales Verified 18+ (kein Stern, kein „manuell“)');
 $_GET = ['age_grant_user' => (string)$L]; test_2fa_session((int)($O));
 ob_start(); admin_nexus_view('nx_accounts'); $h = ob_get_clean();
 t(strpos($h, 'nx_age_grant_acc') !== false && strpos($h, 'Verified 18+ (* bis') !== false, 'Zentrale (Besitzerin): Formular für Konto ohne Nexus + Liste mit Stern');

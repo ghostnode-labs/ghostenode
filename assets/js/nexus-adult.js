@@ -55,7 +55,7 @@
     // ---------------- Vorlagen-Bibliothek ----------------
     function bodyText(t) {
         const b = t.body || {};
-        if (t.kind === 'fantasy') return [b.place && '' + b.place, b.mood && '' + b.mood, ...(b.roles || []).map(r => '' + r.name + (r.desc ? ': ' + r.desc : '')), b.limits && '' + b.limits, b.safeword && 'Safeword: ' + b.safeword].filter(Boolean).join('\n');
+        if (t.kind === 'fantasy') return [b.place && 'Ort: ' + b.place, b.mood && 'Stimmung: ' + b.mood, ...(b.roles || []).map(r => 'Rolle: ' + r.name + (r.desc ? ': ' + r.desc : '')), b.limits && 'Grenzen: ' + b.limits, b.safeword && 'Safeword: ' + b.safeword].filter(Boolean).join('\n');
         const steps = b.steps || [];
         return steps.map((s, i) => (i + 1) + '. ' + (s.pause ? 'Pause' : '' + s.pattern + ' · ' + s.strength + ' % · ×' + s.speed) + ' · ' + s.seconds + ' s').join('\n') + '\n' + (b.rounds || 1) + ' Runde(n)' + (b.ramp ? ' · +' + b.ramp + ' % je Runde' : '');
     }

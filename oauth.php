@@ -223,7 +223,7 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
     <h1><?= gn_wolf_img(36) ?> GhostSocials</h1>
     <p>Bevor du Mastodon nutzt, brauchen wir eine kurze Angabe:</p>
     <p><b>Bist du mindestens 18 Jahre alt?</b></p>
-    <p class="oa-note">Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends-Inhalte frei.</p>
+    <p class="oa-note">Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends 18+-Inhalte frei.</p>
     <p class="oa-note">Bei „Nein“ bleibt Mastodon für dein Konto dauerhaft aus; zum Schutz vor Umgehung merken wir uns deine Verbindung für begrenzte Zeit nur als nicht rückrechenbaren Hash. Bitte antworte ehrlich.</p>
     <p class="oa-note"><a href="datenschutz.php" target="_blank" rel="noopener">Datenschutz</a> · <a href="hilfe.php" target="_blank" rel="noopener">Hilfe und Regeln</a></p>
     <form method="post" class="oa-btns">

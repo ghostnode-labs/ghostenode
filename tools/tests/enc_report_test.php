@@ -320,7 +320,7 @@ $me = $as($MOD);
 $st0 = gwf_other_urgent($me);
 t($st0['raeume'] === 3 && gwf_open_count($me) >= 3 && gwf_urgent_latest() > 0, 'Zähler und Nachholen zählen offene Meldungen mit');
 $h = admin_gwf_html($me);
-t(str_contains($h, 'Raum · ') && str_contains($h, 'bestätigt') && str_contains($h, 'Inhalt öffnen') && !str_contains($h, 'dringend eins') && !str_contains($h, $C) && !str_contains($h, 'Cleo'), 'Karte: Art, Grund, Kennzeichen; kein Text vor dem Öffnen, nie die meldende Person');
+t(str_contains($h, 'Raum · ') && str_contains($h, '<p>bestätigt</p>') && str_contains($h, 'Inhalt öffnen') && !str_contains($h, 'dringend eins') && !str_contains($h, $C) && !str_contains($h, 'Cleo'), 'Karte: Art, Grund, Kennzeichen; kein Text vor dem Öffnen, nie die meldende Person');
 $id3 = (int)$team('room', $n3['id'])[0]['id'];
 $lg = $logs('Inhalt geöffnet');
 $h = admin_gwf_html($me, $id3);
@@ -394,7 +394,7 @@ $img = gwf_er_image_response($me, $i1);
 t($img[0] === 200 && $img[2] === $plain && in_array('Content-Disposition: inline', $img[1], true) && gwf_er_image_response($me, $i1)[0] === 200 && $logs('Bild angesehen') === $lg + 2, 'Bild nur inline, jeder Aufruf im 18+-Protokoll');
 t(gwf_er_image_response($me, $i3)[0] === 404 && gwf_er_image_response($as($NO), $i1)[0] === 404 && $logs('Bild angesehen') === $lg + 2, 'ohne Bild bzw. ohne Recht: 404');
 $h = admin_gwf_html($as($MOD), $i3);
-t(str_contains($h, 'Album · ') && str_contains($h, 'nicht bestätigt') && str_contains($h, 'Kein Bild gespeichert'), 'Karte Album: Kennzeichen und Verweis');
+t(str_contains($h, 'Album · ') && str_contains($h, '</svg> nicht bestätigt</b>') && !str_contains($h, '<p>bestätigt</p><p class="muted small">Kein Bild') && str_contains($h, 'Kein Bild gespeichert'), 'Karte Album: Kennzeichen und Verweis');
 // Leitung räumt auf bzw. löscht das Album
 $anon();
 al_report_resolve($mod, (int)$areps($a2['photo'])[0]['id'], 'delete');

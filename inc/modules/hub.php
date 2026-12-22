@@ -147,7 +147,7 @@ function hub_handle_post(string $hub_file, array $categories, ?string $redirect 
                 $keep = [];
                 foreach ((array)$categories[$name] as $l) if (is_array($l) && is_nsfw_link($l, (string)$name) && !nsfw_visible($l, (string)$name)) { $l['nsfw'] = true; $keep[] = $l; }
                 unset($categories[$name]);
-                if ($keep) { $k18 = 'Adult 18+'; $categories[$k18] = array_merge((array)($categories[$k18] ?? []), $keep); }
+                if ($keep) { $k18 = '🔞 Adult 18+'; $categories[$k18] = array_merge((array)($categories[$k18] ?? []), $keep); }
                 $msg = 'Kategorie „' . $name . '“ gelöscht.';
             }
             break;

@@ -317,7 +317,7 @@ function mcca_status(array $u, string $id): array {
             if ($out !== '') {
                 if ((string)$row['action'] === 'check' && $status !== 'vom_server_abgelehnt') {
                     [$txt, $cut, $f, $w] = mcca_check_summary($out);
-                    $data += ['output' => $txt, 'output_truncated' => $cut, 'failed' => $f, 'warnings' => $w, 'output_kind' => 'nur/-Zeilen'];
+                    $data += ['output' => $txt, 'output_truncated' => $cut, 'failed' => $f, 'warnings' => $w, 'output_kind' => 'nur Fehler- und Warnzeilen'];
                 } else {
                     [$txt, $cut] = mcca_cap($out, (int)$row['zeilen'] > 0 ? (int)$row['zeilen'] : MCCA_OUT_LINES);
                     $data += ['output' => $txt, 'output_truncated' => $cut];
@@ -348,7 +348,7 @@ function mcca_tools(array $user, array $ctx): array {
         ['name' => 'speicher', 'title' => 'Speicher und RAM', 'scope' => 'aktionen.read', 'annotations' => $ro, 'inputSchema' => $none, 'handler' => fn($a) => mcca_speicher($user),
          'description' => 'RAM, Swap, Plattenbelegung je Dateisystem, Last und Laufzeit. Nur lesen.'],
         ['name' => 'pruefung', 'title' => 'Prüfung starten', 'scope' => 'aktionen.read', 'annotations' => $job, 'inputSchema' => $none, 'handler' => $r('pruefung'),
-         'description' => 'Startet „ghostnode check“ (ändert nichts). Ergebnis mit status_anfrage: nur die/-Zeilen und die Schlusszeile.'],
+         'description' => 'Startet „ghostnode check“ (ändert nichts). Ergebnis mit status_anfrage: nur die Fehler- und Warnzeilen und die Schlusszeile.'],
         ['name' => 'protokoll', 'title' => 'Protokoll lesen', 'scope' => 'aktionen.read', 'annotations' => $job, 'handler' => $r('protokoll'),
          'inputSchema' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['dienst'],
             'properties' => ['dienst' => $svc, 'zeilen' => ['type' => 'integer', 'minimum' => 1, 'maximum' => MCCA_OUT_LINES, 'description' => 'letzte Zeilen (1–' . MCCA_OUT_LINES . ', Standard 40)']]],

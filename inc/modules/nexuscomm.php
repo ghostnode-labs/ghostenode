@@ -670,7 +670,7 @@ function nc_create(array $who, array $in): array {
     if ($parent) { $pp = nc_post_row($parent); if (!$pp || $pp['parent']) throw new NcError('Antwort nicht möglich.'); nc_visible($who, $pp); $rating = $pp['rating']; }   // Antworten erben die Einstufung
     [$room, $roomPid] = rm_before_post($who, $in, $pp);   // 9.5: Raum, Rechte, Langsam-Modus, Raten
     if ($roomPid === 0 && $rating === 'sfw' && nc_microblog_frozen()) throw new NcError(nc_microblog_msg());   // R6b
-    if ($roomPid !== 0 && $rating === 'nsfw') throw new NcError('Chaträume sind nie 18+ –-Beiträge gehören in den getrennten NSFW-Feed.');
+    if ($roomPid !== 0 && $rating === 'nsfw') throw new NcError('Chaträume sind nie 18+ – 18+-Beiträge gehören in den getrennten NSFW-Feed.');
     if ($rating === 'nsfw') nc_need_nsfw($who);
     $pending = false;
     foreach ($media as $m) {

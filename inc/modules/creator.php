@@ -177,7 +177,7 @@ function cr_clean_cats($raw): array {
     foreach (is_array($raw) ? $raw : preg_split('/[,\n]+/', (string)$raw) as $c) {
         $c = cr_text($c, 24);
         if (mb_strlen($c) < 2 || isset(CR_CATS[mb_strtolower($c)]) || in_array(mb_strtolower($c), array_map('mb_strtolower', $out), true)) continue;
-        foreach (CR_CATS as $l) if (mb_strtolower(trim(preg_replace('/^\S+\s/u', '', $l))) === mb_strtolower($c)) continue 2;
+        foreach (CR_CATS as $l) if (mb_strtolower($l) === mb_strtolower($c)) continue 2;
         $out[] = $c;
         if (count($out) >= 8) break;
     }

@@ -43,8 +43,8 @@ return [
             $h .= '<div class="wt-days">';
             $wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
             foreach ((array)($d['daily']['time'] ?? []) as $i => $day) {
-                [$di] = WG_WEATHER_CODES[(int)($d['daily']['weather_code'][$i] ?? 0)] ?? ['🌡️'];
-                $h .= '<div><span>' . ($i === 0 ? 'Heute' : $wd[(int)date('w', strtotime($day))]) . '</span><i>' . $di . '</i><b>' . round((float)$d['daily']['temperature_2m_max'][$i]) . '°</b><small>' . round((float)$d['daily']['temperature_2m_min'][$i]) . '°'
+                [$di, $dt] = WG_WEATHER_CODES[(int)($d['daily']['weather_code'][$i] ?? 0)] ?? ['🌡️', ''];
+                $h .= '<div><span>' . ($i === 0 ? 'Heute' : $wd[(int)date('w', strtotime($day))]) . '</span><i role="img" aria-label="' . e($dt) . '" title="' . e($dt) . '">' . gn_sym($di) . '</i><b>' . round((float)$d['daily']['temperature_2m_max'][$i]) . '°</b><small>' . round((float)$d['daily']['temperature_2m_min'][$i]) . '°'
                     . ((int)($d['daily']['precipitation_probability_max'][$i] ?? 0) >= 30 ? ' ·' . (int)$d['daily']['precipitation_probability_max'][$i] . '%' : '') . '</small></div>';
             }
             $h .= '</div>';

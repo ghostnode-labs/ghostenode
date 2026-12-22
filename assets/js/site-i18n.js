@@ -12,12 +12,12 @@
     function tr(text, depth = 0) {
         const d = D(); if (!d || !text) return null;
         const t = text.trim().replace(/\s+/g, ' '); if (!t) return null;
-        if (d[t] !== undefined) return d[t];
+        if (Object.hasOwn(d, t)) return d[t];
         const h = (t.match(HEAD) || [''])[0], rest = t.slice(h.length);
         const tl = (rest.match(TAIL) || [''])[0], core = rest.slice(0, rest.length - tl.length);
-        if (core && d[core] !== undefined) return h + d[core] + tl;
+        if (core && Object.hasOwn(d, core)) return h + d[core] + tl;
         const nums = []; const k = (core || t).replace(/\d+(?:[.,:]\d+)*/g, m => { nums.push(m); return '#'; });
-        if (nums.length && d[k] !== undefined) { let i = 0; return (core ? h : '') + d[k].replace(/#/g, () => nums[i++] ?? '') + (core ? tl : ''); }
+        if (nums.length && Object.hasOwn(d, k)) { let i = 0; return (core ? h : '') + d[k].replace(/#/g, () => nums[i++] ?? '') + (core ? tl : ''); }
         if (depth < 2 && core.includes(' · ')) { let hit = false; const parts = core.split(' · ').map(p => { const x = tr(p, depth + 1); if (x !== null) hit = true; return x === null ? p : x; }); if (hit) return h + parts.join(' · ') + tl; }
         return null;
     }

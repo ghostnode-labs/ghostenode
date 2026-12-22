@@ -32,7 +32,7 @@
         return '<div class="nw-card cl-card" data-club="' + esc(c.slug) + '" style="cursor:pointer' + (c.color ? ';border-left:4px solid ' + c.color : '') + '">'
             + (c.banner ? '<div class="cl-ban" style="background-image:url(\'' + encodeURI(c.banner) + '\')"></div>' : '')
             + (c.adult ? '<span class="cl-18">18+</span> ' : '') + (c.safe_space ? '<span class="nw-muted" title="Safe Space">' + gnUi('schild') + '</span> ' : '') + '<b>' + esc(c.name) + '</b> <span class="nw-muted">/' + esc(c.slug) + '</span>'
-            + '<div class="nw-muted">' + esc(meta.topics[c.topic] || c.topic) + ' · ' + esc(meta.langs[c.lang] || c.lang) + ' · ' + c.members + ' · ' + c.upcoming + ' · ' + esc(meta.join[c.join_mode] || '') + '</div>'
+            + '<div class="nw-muted">' + esc(meta.topics[c.topic] || c.topic) + ' · ' + esc(meta.langs[c.lang] || c.lang) + ' · ' + c.members + ' Mitglieder · ' + c.upcoming + ' Events · ' + esc(meta.join[c.join_mode] || '') + '</div>'
             + '<div class="nw-text" style="margin-top:6px">' + esc(c.descr.slice(0, 180)) + '</div>'
             + (c.my_role ? '<div class="nw-muted" style="margin-top:4px">' + (ROLE[c.my_role] || '') + '</div>' : '') + '</div>';
     }
@@ -260,7 +260,7 @@
                     pane.innerHTML = '<span class="nw-muted">Lädt …</span>';
                     const list = () => call('tickets', { club: slug }).then(r => {
                         pane.innerHTML = (r.staff ? '' : '<div class="nw-card"><h3>Nachricht an die Club-Leitung</h3><input data-ts maxlength="100" placeholder="Betreff" style="width:100%"><textarea data-tt rows="3" maxlength="2000" placeholder="Deine Nachricht" style="width:100%;margin-top:6px"></textarea><div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-tnew>Senden</button></div></div>')
-                            + (r.items.length ? r.items.map(x => '<div class="nw-card cl-tk" data-tk="' + x.id + '" style="cursor:pointer"><div class="nw-row"><b>' + (x.status === 'open' ? gnUi('punkt') + ' ' : gnUi('ok') + ' ') + esc(x.subject) + '</b><span class="sp"></span><span class="nw-muted">' + (r.staff ? esc(x.name || x.author) + ' · ' : '') + esc(dt(x.updated)) + '</span></div></div>').join('') : '<div class="nw-muted">Keine Tickets.</div>');
+                            + (r.items.length ? r.items.map(x => '<div class="nw-card cl-tk" data-tk="' + x.id + '" style="cursor:pointer"><div class="nw-row"><b>' + (x.status === 'open' ? gnDot('info', 'offen') + ' ' : gnDot('ok', 'erledigt') + ' ') + esc(x.subject) + '</b><span class="sp"></span><span class="nw-muted">' + (r.staff ? esc(x.name || x.author) + ' · ' : '') + esc(dt(x.updated)) + '</span></div></div>').join('') : '<div class="nw-muted">Keine Tickets.</div>');
                         const nb = $('[data-tnew]', pane); if (nb) nb.onclick = () => call('ticket_new', { club: slug, subject: $('[data-ts]', pane).value, text: $('[data-tt]', pane).value }).then(x => { toast(x.msg); list(); }).catch(fail);
                         $$('[data-tk]', pane).forEach(el => el.onclick = () => openTicket(+el.dataset.tk, r.staff));
                     }).catch(e => { pane.innerHTML = '<div class="vx-error">' + esc(e.message) + '</div>'; });

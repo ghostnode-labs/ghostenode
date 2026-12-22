@@ -116,7 +116,7 @@ auth_require_setup();
     <ul>
         <li>Freunde, Favoriten, Verlauf, Suche, Welten, Avatare, Gruppen mit Moderation und Kalender, Galerie und Inventar.</li>
         <li>Benachrichtigungen als Android-Benachrichtigung; Exporte (CSV, ICS, JSON) über „Teilen“.</li>
-        <li>Übersetzen mit DeepL oder Google (Text markieren, dann).</li>
+        <li>Übersetzen mit DeepL oder Google (Text markieren, dann den Übersetzen-Knopf drücken).</li>
         <li>PC-Fernbedienung: Chatbox, Eingaben und Avatar-Parameter am PC über das Dashboard steuern.</li>
         <li>Nicht dabei, weil sie den PC mit VRChat brauchen: Spiel-Log, OSC und Chatbox, Stream Deck, VR-Overlay und weitere PC-Funktionen.</li>
     </ul>

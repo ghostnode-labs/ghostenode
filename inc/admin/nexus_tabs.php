@@ -375,7 +375,7 @@ function admin_nexus_view(string $tab): void {
         $subs = np_subs_all(); for ($i = 0; $i < 3; $i++) $subs[] = ['key' => '', 'name' => '', 'adult' => false, 'enabled' => true];
         $rows = ''; foreach ($subs as $i => $s) $rows .= '<tr><td>r/ <input type="text" name="pn[' . $i . ']" value="' . e($s['name']) . '" maxlength="21" pattern="[A-Za-z0-9_]{2,21}" placeholder="Name" style="width:170px"></td>'
             . '<td><label><input type="checkbox" name="pa[' . $i . ']" value="1"' . ($s['adult'] ? ' checked' : '') . '> 18+</label></td><td><label><input type="checkbox" name="pe[' . $i . ']" value="1"' . ($s['enabled'] ? ' checked' : '') . '> an</label></td></tr>';
-        echo '<div class="panel"><div class="panel-title"><span>// Nexus Pulse: Subreddits</span></div><p class="muted small">Diese Liste nutzen App, Nexus Web, Widget und Web-API.-Einträge erscheinen nur mit Nexus-Konto + Verified 18+ + NSFW an – nie öffentlich und nie im RSS. Name leer = Eintrag entfernen. Quelle: Reddit-API (mit Schlüssel) oder Open RSS.</p>'
+        echo '<div class="panel"><div class="panel-title"><span>// Nexus Pulse: Subreddits</span></div><p class="muted small">Diese Liste nutzen App, Nexus Web, Widget und Web-API. 18+-Einträge erscheinen nur mit Nexus-Konto + Verified 18+ + NSFW an – nie öffentlich und nie im RSS. Name leer = Eintrag entfernen. Quelle: Reddit-API (mit Schlüssel) oder Open RSS.</p>'
             . nx_adm_form('nx_comm', 'nx_pulse_subs', '<table class="tbl"><tbody>' . $rows . '</tbody></table> <button class="btn btn-gold">Speichern</button>', '');
         $pub = array_filter(np_subs(false));
         echo '<p class="muted small" style="margin-top:10px">Für Discord: Bot-Dashboard → Auto-Posts → RSS → Adresse …</p>';

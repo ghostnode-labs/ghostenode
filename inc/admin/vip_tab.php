@@ -453,7 +453,7 @@ function vip_styles_view(array $cur, array $rows): void {
         $ok = vip_contrast($c, $bg) >= VIP_MIN_CONTRAST;
         echo '</select></td><td><span class="vip-chip ' . ($ok ? 'ok' : 'bad') . '" data-vip-ratio>' . ($ok ? '✔ ' : '✖ ') . $ratio($c, $bg) . '</span></td><td class="vip-act">'
             . vip_form('vip_style_save', ['list' => $id, 'grp' => $g], ' id="' . $fid . '"') . '<label class="check vip-fix"><input type="checkbox" name="fix" value="1" checked> anpassen</label><button class="btn btn-sm btn-gold">Speichern</button></form>'
-            . ($s ? vip_form('vip_style_delete', ['list' => $id, 'grp' => $g]) . '<button class="btn btn-sm" title="Abzeichen entfernen" aria-label="Abzeichen ' . e($g) . ' entfernen"></button></form>' : '') . '</td></tr>';
+            . ($s ? vip_form('vip_style_delete', ['list' => $id, 'grp' => $g]) . '<button class="btn btn-sm" title="Abzeichen entfernen" aria-label="Abzeichen ' . e($g) . ' entfernen">' . gn_ui('loeschen') . '</button></form>' : '') . '</td></tr>';
     }
     echo '</tbody></table></div>';
     // Vorschau: so ungefähr sieht die Tafel aus

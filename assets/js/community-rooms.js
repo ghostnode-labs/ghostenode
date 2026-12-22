@@ -66,7 +66,7 @@
         bar.appendChild(g);
         var row = el('div', 'gr-tools');
         row.appendChild(btn('＋ Beitreten', function () { showJoin(); }));
-        row.appendChild(btn('＋ Raum anlegen', function () { showCreate(); }));
+        row.appendChild(btn('Community-Raum anlegen', function () { showCreate(); }));
         row.appendChild(btn('↻ Aktualisieren', function () { return load(true); }));
         bar.appendChild(row);
     }
@@ -94,6 +94,7 @@
                 var li = el('li');
                 var label = c.name + (c.unread ? ' (' + c.unread + (c.mention ? ' @' : '') + ')' : '');
                 var b = el('button', 'gr-chan' + (c.id === S.room ? ' on' : ''), label); b.type = 'button';
+                if (c.enc || c.type === 'announce') { var sym = gnUiEl(c.enc ? 'schloss' : 'glocke'); sym.removeAttribute('aria-hidden'); sym.setAttribute('role', 'img'); sym.setAttribute('aria-label', c.enc ? 'verschlüsselt' : 'Ankündigungen'); b.prepend(sym, ' '); }
                 if (c.enc) { b.setAttribute('aria-disabled', 'true'); b.title = 'nur in der App'; b.addEventListener('click', function () { say('Verschlüsselte Kanäle gibt es nur in der App.'); }); }
                 else { if (c.id === S.room) b.setAttribute('aria-current', 'true'); b.addEventListener('click', function () { openRoom(c.id); }); }
                 li.appendChild(b);
@@ -173,12 +174,12 @@
         var tl = el('label', 'gr-check'); var tc = el('input'); tc.type = 'checkbox'; tc.id = 'grNTerms'; tl.appendChild(tc);
         tl.appendChild(el('span', '', 'Ich übernehme die Verantwortung für Inhalte und Mitglieder-Daten meines Raums.')); f.appendChild(tl);
         var row = el('div', 'gc-row');
-        row.appendChild(btn('Raum anlegen', function () {
+        row.appendChild(btn('Community-Raum anlegen', function () {
             return api('room_server_create', { name: name.value, slug: slug.value, descr: descr.value, join_mode: jm.value, visibility: vis.value, terms: tc.checked ? '1' : '' })
                 .then(function (r) { return load(false).then(function () { S.server = r.server; renderAll(); }); });
         }, 'btn-gold'));
         f.appendChild(row); f.addEventListener('submit', function (e) { e.preventDefault(); });
-        dialog('Raum anlegen', [el('p', 'muted', 'Ein Raum ist ein eigener Server mit Kanälen, Rollen und Team. Keine 18+-Inhalte.'), f]);
+        dialog('Community-Raum anlegen', [el('p', 'muted', 'Ein Raum ist ein eigener Server mit Kanälen, Rollen und Team. Keine 18+-Inhalte.'), f]);
     }
 
     // ---------- Kanal ----------
@@ -201,7 +202,7 @@
     function renderMain() {
         main.textContent = ''; msgBox = null;
         var c = curChannel();
-        if (!c || !S.room || !S.head) { main.appendChild(el('p', 'muted', 'Wähle links einen Kanal. verschlüsselte Kanäle gibt es nur in der App.')); return; }
+        if (!c || !S.room || !S.head) { main.appendChild(el('p', 'muted', 'Wähle links einen Kanal. Verschlüsselte Kanäle gibt es nur in der App.')); return; }
         var h = el('div', 'gr-head'); h.appendChild(el('h3', 'gr-h', S.head.name));
         if (S.head.topic) h.appendChild(el('p', 'muted', S.head.topic));
         if (S.head.slow) h.appendChild(el('p', 'muted', 'Langsam-Modus: ' + S.head.slow + ' s zwischen Nachrichten'));
@@ -349,7 +350,8 @@
             b.appendChild(el('h5', 'gr-grp', g.name));
             var ul = el('ul', 'gc-people');
             g.members.forEach(function (m) {
-                var li = el('li'); li.appendChild(el('span', '', (m.name || 'Mitglied') + (m.me ? ' ' + tr('(du)') : '')));
+                var li = el('li'); if (m.online) li.appendChild(gnDotEl('ok', 'online'));
+                li.appendChild(el('span', '', (m.name || 'Mitglied') + (m.me ? ' ' + tr('(du)') : '')));
                 if (!m.me) {
                     var row = el('span', 'gc-row');
                     if (has(mp, 'timeout')) row.appendChild(btn('@stumm', function () { return modPerson(m.vrc_id, 'timeout'); }, 'gr-small', 'Auszeit geben'));

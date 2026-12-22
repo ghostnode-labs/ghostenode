@@ -187,7 +187,7 @@ function admin_lic_view(): void {
         $mod = in_array('mod', $r['tags'], true);
         $live = in_array($r['status'], ['valid', 'expiring'], true);
         $web = ($r['src'] ?? 'app') === 'web';
-        echo '<tr class="lic-' . e($r['status']) . '"><td><b>' . e($r['name'] ?: '–') . '</b> <a class="lic-who" href="admin.php?tab=nx_lic&amp;q=' . e(rawurlencode((string)$r['uid'])) . '" title="Alle Schlüssel dieser Person"></a><br><code class="small">' . e($r['uid']) . '</code>'
+        echo '<tr class="lic-' . e($r['status']) . '"><td><b>' . e($r['name'] ?: '–') . '</b> <a class="lic-who" href="admin.php?tab=nx_lic&amp;q=' . e(rawurlencode((string)$r['uid'])) . '" title="Alle Schlüssel dieser Person" aria-label="Alle Schlüssel dieser Person">' . gn_ui('person') . '</a><br><code class="small">' . e($r['uid']) . '</code>'
             . ($r['note'] !== '' ? '<br><small class="muted">' . e($r['note']) . '</small>' : '') . '</td>'
             . '<td>' . implode(' ', array_map('lic_badge', $r['tags'])) . '</td>'
             . '<td>' . lic_status_chip($r['status']) . ($r['status'] === 'revoked' && $r['revoked_src'] ? '<br><small class="muted">' . ($r['revoked_src'] === 'web' ? 'auf der Webseite' : 'in der App') . '</small>' : '')

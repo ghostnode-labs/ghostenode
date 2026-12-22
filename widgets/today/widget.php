@@ -26,7 +26,7 @@ return [
         try {
             require_once APP_ROOT . '/inc/modules/wiki.php';
             $sb = sb_db()->prepare('SELECT kind, id, name FROM sb_items WHERE created > ? ORDER BY created DESC LIMIT 3'); $sb->execute([time() - 7 * 86400]);
-            if ($rows = $sb->fetchAll(PDO::FETCH_ASSOC)) $h .= '<div class="tdy-h">Neue Steckbriefe</div><p>' . implode(' · ', array_map(fn($x) => '<a href="wiki.php?w=' . e($x['id']) . '">' . ($x['kind'] === 'world' ? '🌐 ' : '🎭 ') . e($x['name']) . '</a>', $rows)) . '</p>';
+            if ($rows = $sb->fetchAll(PDO::FETCH_ASSOC)) $h .= '<div class="tdy-h">Neue Steckbriefe</div><p>' . implode(' · ', array_map(fn($x) => '<a href="wiki.php?w=' . e($x['id']) . '">' . gn_ui($x['kind'] === 'world' ? 'welt' : 'maske') . ' ' . e($x['name']) . '</a>', $rows)) . '</p>';
         } catch (Throwable $e) { /* Steckbriefe noch nicht eingerichtet */ }
         try {
             require_once APP_ROOT . '/inc/modules/changelog.php';
