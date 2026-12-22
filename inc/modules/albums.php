@@ -309,9 +309,11 @@ function al_purge(int $id): int {
     foreach ($ids as $p) @unlink(al_file($p));
     $db->prepare("UPDATE album_photos SET status = 'deleted', meta = '' WHERE album_id = ?")->execute([$id]);
     $db->prepare('DELETE FROM album_members WHERE album_id = ?')->execute([$id]);
-    $rs = $db->prepare('SELECT id FROM album_reports WHERE album_id = ? AND size > 0'); $rs->execute([$id]);
-    foreach (array_map('intval', $rs->fetchAll(PDO::FETCH_COLUMN)) as $rid) @unlink(al_file($rid, 'r'));
-    $db->prepare("UPDATE album_reports SET size = 0, status = 'done', resolved = ? WHERE album_id = ? AND status = 'open'")->execute([time(), $id]);
+    // offene Meldungen über die Besitzerin/den Besitzer bleiben für die Community-Moderation (höchstens ER_OPEN_DAYS) – sonst räumte sie das Löschen des Albums weg
+    $ow = $db->prepare('SELECT owner FROM album_albums WHERE id = ?'); $ow->execute([$id]); $own = strtolower((string)$ow->fetchColumn()); $ow->closeCursor();
+    $rs = $db->prepare("SELECT id FROM album_reports WHERE album_id = ? AND size > 0 AND NOT (status = 'open' AND author = ?)"); $rs->execute([$id, $own]);
+    foreach (array_map('intval', $rs->fetchAll(PDO::FETCH_COLUMN)) as $rid) { @unlink(al_file($rid, 'r')); $db->prepare('UPDATE album_reports SET size = 0 WHERE id = ?')->execute([$rid]); }
+    $db->prepare("UPDATE album_reports SET status = 'done', resolved = ? WHERE album_id = ? AND status = 'open' AND author <> ?")->execute([time(), $id, $own]);
     $db->prepare("UPDATE album_albums SET status = 'deleted' WHERE id = ?")->execute([$id]);
     return count($ids);
 }
@@ -394,9 +396,13 @@ function al_photo_delete(array $who, int $id, int $photo): array {
     if ($p['author'] !== $v && !$lead) throw new AlbumError('Nur eigene Bilder (oder als Leitung des Albums).');
     @unlink(al_file($p['id']));
     al_db()->prepare("UPDATE album_photos SET status = 'deleted', meta = '' WHERE id = ?")->execute([$p['id']]);
-    $rs = al_db()->prepare("SELECT id FROM album_reports WHERE photo_id = ? AND status = 'open'"); $rs->execute([$p['id']]);
-    foreach (array_map('intval', $rs->fetchAll(PDO::FETCH_COLUMN)) as $rid) @unlink(al_file($rid, 'r'));   // Bild gelöscht → Beweis nicht mehr nötig
-    al_db()->prepare("UPDATE album_reports SET status = 'done', resolver = ?, resolved = ?, size = 0 WHERE photo_id = ? AND status = 'open'")->execute([$v, time(), $p['id']]);
+    // Löscht die Leitung/Moderation, ist die Meldung erledigt und der Beweis nicht mehr nötig. Löscht die gemeldete Person selbst, bleibt sie offen (samt
+    // geprüftem Bild, höchstens ER_OPEN_DAYS) – sonst könnte sie jede Meldung über sich wegräumen.
+    if (!in_array(strtolower((string)$p['author']), er_ids($v), true)) {
+        $rs = al_db()->prepare("SELECT id FROM album_reports WHERE photo_id = ? AND status = 'open'"); $rs->execute([$p['id']]);
+        foreach (array_map('intval', $rs->fetchAll(PDO::FETCH_COLUMN)) as $rid) @unlink(al_file($rid, 'r'));
+        al_db()->prepare("UPDATE album_reports SET status = 'done', resolver = ?, resolved = ?, size = 0 WHERE photo_id = ? AND status = 'open'")->execute([$v, time(), $p['id']]);
+    }
     if ($p['author'] !== $v && $a['club_id']) { try { $c = al_club($a['club_id']); if ($c && function_exists('cl3_log')) cl3_log($c, $who, '📸 Album-Bild gelöscht', $p['author'], $a['name'] . ' #' . $p['id']); } catch (Throwable $e) { /* Protokoll egal */ } }
     return ['ok' => true, 'msg' => 'Bild gelöscht.'];
 }
@@ -406,30 +412,33 @@ function al_photo_delete(array $who, int $id, int $photo): array {
 /** Text, den die Autorin/der Autor beim Hochladen signiert (Ed25519, Identitätsschlüssel des Chat-Geräts) */
 function al_report_payload(int $album, string $pid, int $ts, string $sha): string { return AL_REPORT_CTX . "\n" . $album . "\n" . $pid . "\n" . $ts . "\n" . $sha; }
 /**
- * Mitglied legt das entschlüsselte Bild + Signatur vor; die Webseite prüft sha256(Bild) + Signatur gegen den öffentlichen Geräte-Schlüssel.
- * Lässt sich das nicht prüfen und schickt die App `unverified: 1`, wird die Meldung als „nicht bestätigt“ gespeichert (encreport.php).
+ * Mitglied legt das entschlüsselte Bild + Signatur vor; die Webseite prüft sha256(Bild) + Signatur gegen den öffentlichen Geräte-Schlüssel
+ * (ist das Gerät abgemeldet: gegen `ik_sig` aus der App, er_device_key). Eine gültige Signatur zählt auch, wenn die meldende Person kein Mitglied
+ * mehr oder das Bild schon gelöscht ist. Lässt es sich nicht prüfen und schickt die App `unverified: 1`, wird die Meldung als „nicht bestätigt“
+ * gespeichert – ohne Bild: sonst könnte jede Person dem Team beliebige (auch strafbare oder 18+) Bilder unter fremdem Namen vorlegen.
  */
 function al_report(array $who, int $id, array $in): array {
-    $a = al_row($id); al_need_member($a, $who); $v = al_vrc($who);
-    $p = al_photo_row($a['id'], (int)($in['photo'] ?? 0));
+    $a = al_row($id); $v = al_vrc($who); $deny = '';
+    try { al_need_member($a, $who); } catch (AlbumError $x) { $deny = $x->getMessage(); }
+    $st = al_db()->prepare('SELECT * FROM album_photos WHERE id = ? AND album_id = ?'); $st->execute([(int)($in['photo'] ?? 0), $a['id']]);
+    $p = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    if (!$p) throw new AlbumError($deny !== '' ? $deny : 'Bild nicht gefunden.');
+    $allow = !empty($in['unverified']); $ts = (int)($in['ts'] ?? 0);
+    $img = (string)base64_decode((string)($in['plain'] ?? ''), true);
+    if (strlen($img) > al_set('album_max_mb') * 1048576) $img = '';
+    $sha = hash('sha256', $img);
+    $ok = $img !== '' && er_sig_ok(er_device_key((string)$p['device'], (string)$p['author'], (string)($in['ik_sig'] ?? '')), (string)($in['rsig'] ?? ''), al_report_payload($a['id'], $p['pid'], $ts, $sha));
+    if (!$ok && $deny !== '') throw new AlbumError($deny);
+    if (!$ok && $p['status'] !== 'active') throw new AlbumError('Bild nicht gefunden.');   // ohne Signatur und ohne Bild gäbe es nichts zu prüfen
     if ($p['author'] === $v) throw new AlbumError('Eigene Bilder kannst du nicht melden – lösche sie einfach.');
     $reason = nc_cut((string)($in['reason'] ?? ''), 300);
     if ($reason === '') throw new AlbumError('Bitte kurz den Grund angeben.');
-    $img = base64_decode((string)($in['plain'] ?? ''), true); $ts = (int)($in['ts'] ?? 0); $sig = base64_decode((string)($in['rsig'] ?? ''), true);
-    if ($img === false || $img === '' || strlen($img) > al_set('album_max_mb') * 1048576) throw new AlbumError('Bild fehlt.');
-    $allow = !empty($in['unverified']);
-    $intime = abs($ts - $p['created'] * 1000) <= 86400000;
-    if (!$intime && !$allow) throw new AlbumError('Zeitstempel passt nicht zum Bild.');
-    $sha = hash('sha256', $img);
-    $d = al_db()->prepare('SELECT ik_sig FROM chat_devices WHERE device_id = ? AND LOWER(vrc_id) = ?'); $d->execute([$p['device'], $p['author']]);
-    $pub = base64_decode((string)$d->fetchColumn(), true); $d->closeCursor();
-    $ok = $intime && $pub !== false && strlen($pub) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES && $sig !== false && strlen($sig) === SODIUM_CRYPTO_SIGN_BYTES
-        && sodium_crypto_sign_verify_detached($sig, al_report_payload($a['id'], $p['pid'], $ts, $sha), $pub);
-    if (!$ok && !$allow) throw new AlbumError('Signatur ungültig – die Meldung lässt sich nicht nachprüfen.');
+    if (!$ok && !$allow) throw new AlbumError($img === '' ? 'Bild fehlt.' : (abs($ts - (int)$p['created'] * 1000) > 86400000 ? 'Zeitstempel passt nicht zum Bild.' : 'Signatur ungültig – die Meldung lässt sich nicht nachprüfen.'));
+    $mime = $ok ? al_mime($img) : ''; $size = $ok ? strlen($img) : 0; if (!$ok) $sha = '';
     $ids = er_ids($v);
     $lk = er_lock($v);
     try {
-        $ex = er_db()->prepare('SELECT id, unverified FROM album_reports WHERE photo_id = ? AND reporter IN (' . er_in($ids) . ') ORDER BY unverified'); $ex->execute(array_merge([$p['id']], $ids));
+        $ex = er_db()->prepare('SELECT id, unverified FROM album_reports WHERE photo_id = ? AND reporter IN (' . er_in($ids) . ') ORDER BY unverified'); $ex->execute(array_merge([(int)$p['id']], $ids));
         $old = $ex->fetch(PDO::FETCH_ASSOC); $ex->closeCursor();
         $rid = 0;
         if ($old) {   // je Konto und Bild genau einmal – nur eine nicht bestätigte darf später bestätigt werden
@@ -440,18 +449,18 @@ function al_report(array $who, int $id, array $in): array {
         if (!$ok && er_day_full($ids)) throw new AlbumError(er_day_msg());
         $op = er_db()->prepare("SELECT COUNT(*) FROM album_reports WHERE reporter = ? AND status = 'open'"); $op->execute([$v]);
         if ((int)$op->fetchColumn() >= AL_REPORTS_OPEN) throw new AlbumError('Zu viele offene Meldungen – bitte warten, bis die Leitung sie bearbeitet hat.');
-        if (al_used($v) + strlen($img) > al_quota($v)) throw new AlbumError('Speicher voll – Beweisbilder zählen zu deinem Kontingent, bis die Meldung erledigt ist.');
-        $mime = al_mime($img);
-        if ($rid) er_db()->prepare("UPDATE album_reports SET reason = ?, sha = ?, mime = ?, size = ?, created = ?, status = 'open', resolver = '', resolved = 0, unverified = 0 WHERE id = ?")->execute([$reason, $sha, $mime, strlen($img), time(), $rid]);
+        if ($ok && al_used($v) + $size > al_quota($v)) throw new AlbumError('Speicher voll – Beweisbilder zählen zu deinem Kontingent, bis die Meldung erledigt ist.');
+        if ($rid) er_db()->prepare("UPDATE album_reports SET reason = ?, sha = ?, mime = ?, size = ?, created = ?, status = 'open', resolver = '', resolved = 0, unverified = 0 WHERE id = ?")->execute([$reason, $sha, $mime, $size, time(), $rid]);
         else {
             er_db()->prepare("INSERT INTO album_reports (album_id, photo_id, reporter, author, reason, sha, mime, size, created, status, resolver, unverified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)")
-                ->execute([$a['id'], $p['id'], $v, $p['author'], $reason, $sha, $mime, strlen($img), time(), $ok ? 0 : 1]);
+                ->execute([$a['id'], (int)$p['id'], $v, $p['author'], $reason, $sha, $mime, $size, time(), $ok ? 0 : 1]);
             $rid = (int)er_db()->lastInsertId();
         }
-        @file_put_contents(al_file($rid, 'r'), $img);   // Beweis: nur dieses eine Bild, nur für die Leitung/Moderation
+        if ($ok) @file_put_contents(al_file($rid, 'r'), $img);   // Beweis: nur dieses eine Bild, nur für die Leitung/Moderation
     } finally { er_unlock($lk); }
-    return $ok ? ['ok' => true, 'verified' => true, 'unverified' => false, 'msg' => 'Gemeldet – die Signatur der Autorin/des Autors ist bestätigt. Die Leitung des Albums sieht es sich an.']
-        : ['ok' => true, 'verified' => false, 'unverified' => true, 'msg' => ER_MSG_UNVERIFIED];
+    $staff = al_is_lead($a, ['vrc_id' => $p['author']]) ? ' ' . ER_MSG_STAFF : '';
+    return $ok ? ['ok' => true, 'verified' => true, 'unverified' => false, 'msg' => 'Gemeldet – die Signatur der Autorin/des Autors ist bestätigt. Die Leitung des Albums sieht es sich an.' . $staff]
+        : ['ok' => true, 'verified' => false, 'unverified' => true, 'msg' => ER_MSG_UNVERIFIED_PHOTO . $staff];
 }
 function al_mime(string $b): string {
     if (strncmp($b, "\x89PNG\r\n\x1a\n", 8) === 0) return 'image/png';
@@ -459,29 +468,42 @@ function al_mime(string $b): string {
     if (strlen($b) >= 12 && substr($b, 0, 4) === 'RIFF' && substr($b, 8, 4) === 'WEBP') return 'image/webp';
     return 'application/octet-stream';
 }
-/** offene Meldungen eines Albums (Leitung) bzw. aller Alben (Community-Moderation, NXK1 „mod“) */
+/**
+ * offene Meldungen eines Albums (Leitung) bzw. aller Alben (Community-Moderation, NXK1 „mod“) – nie die über die eigene Person.
+ * image = ein geprüftes Bild liegt vor (report_image) · gone = die Autorin/der Autor hat das Bild inzwischen aus dem Album gelöscht
+ */
 function al_reports(array $who, int $id): array {
     er_schema();
-    if ($id > 0) { $a = al_row($id); if (!al_is_lead($a, $who) && empty($who['_mod'])) throw new AlbumError('Nur für die Leitung des Albums.'); $st = al_db()->prepare("SELECT * FROM album_reports WHERE album_id = ? AND status = 'open' ORDER BY unverified, id DESC LIMIT 100"); $st->execute([$a['id']]); }
-    else { if (empty($who['_mod'])) throw new AlbumError('Nur für die Community-Moderation.'); $st = al_db()->query("SELECT * FROM album_reports WHERE status = 'open' ORDER BY unverified, id DESC LIMIT 100"); }
+    $w = "r.status = 'open'"; $args = [];
+    if ($id > 0) { $a = al_row($id); if (!al_is_lead($a, $who) && empty($who['_mod'])) throw new AlbumError('Nur für die Leitung des Albums.'); $w .= ' AND r.album_id = ?'; $args[] = $a['id']; }
+    elseif (empty($who['_mod'])) throw new AlbumError('Nur für die Community-Moderation.');
+    $self = er_self_ids($who);
+    if ($self) { $w .= ' AND LOWER(r.author) NOT IN (' . er_in($self) . ')'; $args = array_merge($args, $self); }
+    $st = al_db()->prepare('SELECT r.*, p.status AS photo_status FROM album_reports r LEFT JOIN album_photos p ON p.id = r.photo_id WHERE ' . $w . ' ORDER BY r.unverified, r.id DESC LIMIT 100'); $st->execute($args);
     return ['items' => array_map(fn($r) => ['id' => (int)$r['id'], 'album' => (int)$r['album_id'], 'photo' => (int)$r['photo_id'], 'reporter' => $r['reporter'], 'author' => $r['author'],
         'reason' => (int)$r['unverified'] ? ER_NOTICE . ' · ' . $r['reason'] : $r['reason'], 'sha' => $r['sha'], 'mime' => $r['mime'], 'created' => (int)$r['created'],
-        'verified' => !(int)$r['unverified'], 'unverified' => (bool)(int)$r['unverified'], 'notice' => (int)$r['unverified'] ? ER_NOTICE : ''], $st->fetchAll(PDO::FETCH_ASSOC))];
+        'verified' => !(int)$r['unverified'], 'unverified' => (bool)(int)$r['unverified'], 'notice' => (int)$r['unverified'] ? ER_NOTICE : '',
+        'image' => !(int)$r['unverified'] && (int)$r['size'] > 0, 'gone' => $r['photo_status'] !== 'active'], $st->fetchAll(PDO::FETCH_ASSOC))];
 }
 function al_report_row(array $who, int $rid): array {
     $st = al_db()->prepare('SELECT * FROM album_reports WHERE id = ?'); $st->execute([$rid]);
     $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
-    if (!$r) throw new AlbumError('Meldung nicht gefunden.');
+    if (!$r || in_array(strtolower((string)$r['author']), er_self_ids($who), true)) throw new AlbumError('Meldung nicht gefunden.');   // über sich selbst: wie „gibt es nicht“
     $ok = !empty($who['_mod']);
     if (!$ok) { try { $ok = al_is_lead(al_row((int)$r['album_id']), $who); } catch (AlbumError $e) { $ok = false; } }
     if (!$ok) throw new AlbumError('Nur für die Leitung des Albums.');
     return $r;
 }
-/** gemeldetes Bild (Klartext, den das meldende Mitglied vorgelegt hat) → [mime, bytes] */
+/**
+ * gemeldetes Bild (geprüfter Klartext, den das meldende Mitglied vorgelegt hat) → [mime, bytes]. Die Leitung sieht es wie im Album; die
+ * Community-Moderation gehört nicht zum Album und ein gemeldetes Bild kann 18+ sein – dort nur mit wirksamem Verified 18+ und NSFW an.
+ */
 function al_report_image(array $who, int $rid): array {
-    $r = al_report_row($who, $rid);
+    $r = al_report_row($who, $rid); $lead = false;
+    try { $lead = al_is_lead(al_row((int)$r['album_id']), $who); } catch (AlbumError $e) { /* Album weg */ }
+    if (!$lead && empty($who['_nsfw'])) throw new AlbumError('Gemeldete Bilder darf nur ansehen, wer ein gültiges Verified 18+ hat und 18+ eingeschaltet hat.');
     $bin = @file_get_contents(al_file((int)$r['id'], 'r'));
-    if ($bin === false) throw new AlbumError('Beweisbild nicht mehr vorhanden.');
+    if ($bin === false) throw new AlbumError((int)($r['unverified'] ?? 0) ? 'Zu dieser nicht bestätigten Meldung gibt es kein Bild – sieh im Album selbst nach.' : 'Beweisbild nicht mehr vorhanden.');
     return [$r['mime'] ?: 'application/octet-stream', $bin];
 }
 /** Meldung erledigen: „keep“ (Bild bleibt) oder „delete“ (Bild weg) */
@@ -495,11 +517,15 @@ function al_report_resolve(array $who, int $rid, string $do): array {
     return ['ok' => true, 'msg' => $do === 'delete' ? 'Bild gelöscht, Meldung erledigt.' : 'Meldung erledigt – Bild bleibt.'];
 }
 
-/** Beweisbilder erledigter Meldungen nach AL_EVIDENCE_DAYS löschen (läuft beim Bearbeiten und über al_list gelegentlich mit) */
+/**
+ * Fristen: Beweisbilder erledigter Meldungen nach AL_EVIDENCE_DAYS löschen; offene Meldungen, die nicht bestätigt sind oder deren Bild schon aus dem
+ * Album gelöscht ist, nach ER_OPEN_DAYS schließen (samt Beweisbild). Läuft beim Bearbeiten und über al_list gelegentlich mit.
+ */
 function al_cleanup(?int $now = null): int {
-    $now = $now ?? time(); $n = 0;
-    $st = al_db()->prepare("SELECT id FROM album_reports WHERE status = 'done' AND resolved > 0 AND resolved < ? AND size > 0"); $st->execute([$now - AL_EVIDENCE_DAYS * 86400]);
-    foreach (array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)) as $rid) { @unlink(al_file($rid, 'r')); al_db()->prepare('UPDATE album_reports SET size = 0 WHERE id = ?')->execute([$rid]); $n++; }
+    $now = $now ?? time(); $n = 0; $db = al_db(); er_schema();
+    $db->prepare("UPDATE album_reports SET status = 'done', resolver = 'abgelaufen', resolved = ? WHERE status = 'open' AND created < ? AND (unverified = 1 OR photo_id NOT IN (SELECT id FROM album_photos WHERE status = 'active'))")->execute([$now - AL_EVIDENCE_DAYS * 86400 - 1, $now - ER_OPEN_DAYS * 86400]);
+    $st = $db->prepare("SELECT id FROM album_reports WHERE status = 'done' AND resolved > 0 AND resolved < ? AND size > 0"); $st->execute([$now - AL_EVIDENCE_DAYS * 86400]);
+    foreach (array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)) as $rid) { @unlink(al_file($rid, 'r')); $db->prepare('UPDATE album_reports SET size = 0 WHERE id = ?')->execute([$rid]); $n++; }
     return $n;
 }
 
@@ -511,7 +537,7 @@ function al_export_vrc(string $vrc): array {
     $albums = array_map(fn($a) => ['id' => (int)$a['id'], 'name' => $a['name'], 'kind' => $a['kind'], 'created' => date('c', (int)$a['created'])], $st->fetchAll(PDO::FETCH_ASSOC));
     $st = $db->prepare("SELECT id, album_id, size, created FROM album_photos WHERE author = ? AND status = 'active' ORDER BY id"); $st->execute([$vrc]);
     $photos = array_map(fn($p) => ['id' => (int)$p['id'], 'album' => (int)$p['album_id'], 'bytes' => (int)$p['size'], 'created' => date('c', (int)$p['created']), 'note' => 'Ende-zu-Ende verschlüsselt – Inhalt nur in der App lesbar.'], $st->fetchAll(PDO::FETCH_ASSOC));
-    return ['albums' => $albums, 'photos' => $photos];
+    return ['albums' => $albums, 'photos' => $photos, 'reports' => er_export('album_reports', $vrc)];
 }
 /** Konto-Löschung: eigene Alben (samt aller Bilder darin), eigene Bilder in fremden Alben, Mitgliedschaften. Meldungen bleiben (Moderations-Nachweis). */
 function al_delete_vrc(string $vrc): int {

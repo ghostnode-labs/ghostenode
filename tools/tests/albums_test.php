@@ -36,6 +36,7 @@ foreach ([$A => 'Anna', $B => 'Ben', $C => 'Cleo', $D => 'Dora', $E => 'Emil', $
     $db->prepare("INSERT INTO chat_devices (device_id, vrc_id, ik_dh, ik_sig, spk_id, spk_pub, spk_sig, created, last_seen) VALUES (?, ?, 'x', ?, 1, 'x', 'x', ?, ?)")->execute([$KEYS[$id]['dev'], $id, base64_encode($KEYS[$id]['pk']), time(), time()]);
 }
 $w = fn(string $id, bool $mod = false) => ['vrc_id' => $id, '_mod' => $mod, '_nsfw' => false];
+$mod18 = ['_nsfw' => true] + $w($F, true);   // Community-Moderation mit wirksamem Verified 18+
 $ct = fn(int $len = 300) => random_bytes($len);
 /** Attrappe der App: Chiffretext hochladen (der Inhalt ist für den Server undurchsichtig) */
 $put = function (string $who, int $album, ?string $bin = null, ?string $epoch = null) use ($w, $KEYS, $ct) {
@@ -117,23 +118,30 @@ $rep = al_report($w($B), $alb, ['photo' => $p4['id'], 'plain' => base64_encode($
 t($rep['verified'] === true, 'Melden: Signatur der Autorin über sha256(Bild) bestätigt');
 t(al_report($w($B), $alb, ['photo' => $p4['id'], 'plain' => base64_encode($plain), 'ts' => $ts, 'rsig' => $sig, 'reason' => 'x'])['msg'] === 'Schon gemeldet.', 'Doppelte Meldung zählt einmal');
 t(al_used($B) >= strlen($plain), 'Beweisbild zählt zum Kontingent der meldenden Person, solange offen (L2)');
-$reps = al_reports($w($A), $alb)['items'];
-t(count($reps) === 1 && $reps[0]['sha'] === hash('sha256', $plain) && $reps[0]['mime'] === 'image/png', 'Leitung sieht die Meldung (Hash, Art)');
+t(!al_reports($w($A), $alb)['items'], 'Die gemeldete Person sieht Meldungen über sich nicht, auch nicht als Besitzerin des Albums');
+$reps = al_reports($w($F, true), $alb)['items'];
+t(count($reps) === 1 && $reps[0]['sha'] === hash('sha256', $plain) && $reps[0]['mime'] === 'image/png' && $reps[0]['image'] && !$reps[0]['gone'], 'Moderation sieht die Meldung (Hash, Art, Bild vorhanden)');
 t(err(fn() => al_reports($w($B), $alb), 'Leitung') && err(fn() => al_report_image($w($B), $reps[0]['id']), 'Leitung'), 'Mitglieder sehen Meldungen nicht');
-t(al_report_image($w($A), $reps[0]['id'])[1] === $plain && al_report_image($w($F, true), $reps[0]['id'])[1] === $plain, 'Beweisbild für Leitung und Community-Moderation');
+t(err(fn() => al_report_image($w($A), $reps[0]['id']), 'Meldung nicht gefunden') && err(fn() => al_report_resolve($w($A), $reps[0]['id'], 'keep'), 'Meldung nicht gefunden'), 'Gemeldete Person kann die Meldung über sich weder ansehen noch erledigen');
+t(al_report_image($mod18, $reps[0]['id'])[1] === $plain && err(fn() => al_report_image($w($F, true), $reps[0]['id']), 'Verified 18+'), 'Beweisbild für die Community-Moderation nur mit wirksamem Verified 18+');
 t(err(fn() => al_reports($w($F), 0), 'Moderation') && count(al_reports($w($F, true), 0)['items']) >= 1, 'Alle Meldungen nur für die Community-Moderation');
-al_report_resolve($w($A), $reps[0]['id'], 'delete');
-t(err(fn() => al_photo_row($alb, (int)$p4['id'])) && !al_reports($w($A), $alb)['items'], 'Meldung erledigt: Bild gelöscht');
-t(!is_file(al_file($reps[0]['id'], 'r')) && err(fn() => al_report_image($w($A), $reps[0]['id']), 'nicht mehr'), 'Beweisbild nach „löschen“ sofort weg (L1)');
-t(err(fn() => al_report($w($B), $alb, ['photo' => $p4['id'], 'plain' => base64_encode($plain), 'ts' => $ts, 'rsig' => $sig, 'reason' => 'nochmal']), 'nicht gefunden'), 'Gelöschtes Bild lässt sich nicht erneut melden');
+al_report_resolve($w($F, true), $reps[0]['id'], 'delete');
+t(err(fn() => al_photo_row($alb, (int)$p4['id'])) && !al_reports($w($F, true), $alb)['items'], 'Meldung erledigt: Bild gelöscht');
+t(!is_file(al_file($reps[0]['id'], 'r')) && err(fn() => al_report_image($mod18, $reps[0]['id']), 'nicht mehr'), 'Beweisbild nach „löschen“ sofort weg (L1)');
+t(al_report($w($B), $alb, ['photo' => $p4['id'], 'plain' => base64_encode($plain), 'ts' => $ts, 'rsig' => $sig, 'reason' => 'nochmal'])['msg'] === 'Schon gemeldet.' && !al_reports($w($F, true), $alb)['items'], 'Gelöschtes Bild lässt sich nicht erneut melden');
 // „bleibt“: Beweis noch 30 Tage, dann weg; dieselbe Person meldet dasselbe Bild nie zweimal
 $p5 = $put($A, $alb); $r5 = al_photo_row($alb, (int)$p5['id']); $ts5 = $r5['created'] * 1000;
 $sig5 = base64_encode(sodium_crypto_sign_detached(al_report_payload($alb, $r5['pid'], $ts5, hash('sha256', $plain)), $KEYS[$A]['sk']));
 al_report($w($B), $alb, ['photo' => $p5['id'], 'plain' => base64_encode($plain), 'ts' => $ts5, 'rsig' => $sig5, 'reason' => 'x']);
-$rk = al_reports($w($A), $alb)['items'][0]['id'];
-al_report_resolve($w($A), $rk, 'keep');
+$rk = al_reports($w($F, true), $alb)['items'][0]['id'];
+al_report_resolve($w($F, true), $rk, 'keep');
 t(al_report($w($B), $alb, ['photo' => $p5['id'], 'plain' => base64_encode($plain), 'ts' => $ts5, 'rsig' => $sig5, 'reason' => 'nochmal'])['msg'] === 'Schon gemeldet.', 'Je Konto und Bild nur eine Meldung – auch nach dem Erledigen (L2)');
 t(is_file(al_file($rk, 'r')) && al_cleanup(time() + 31 * 86400) >= 1 && !is_file(al_file($rk, 'r')), 'Beweisbild nach „bleibt“ 30 Tage, dann gelöscht (L1)');
+// Meldung durch die Leitung bearbeitet, wenn sie nicht selbst gemeldet ist
+$pb = $put($B, $alb); $rb = al_photo_row($alb, (int)$pb['id']); $tb = $rb['created'] * 1000;
+al_report($w($C), $alb, ['photo' => $pb['id'], 'plain' => base64_encode($plain), 'ts' => $tb, 'reason' => 'x', 'rsig' => base64_encode(sodium_crypto_sign_detached(al_report_payload($alb, $rb['pid'], $tb, hash('sha256', $plain)), $KEYS[$B]['sk']))]);
+$rl = al_reports($w($A), $alb)['items'];
+t(count($rl) === 1 && al_report_image($w($A), $rl[0]['id'])[1] === $plain && al_report_resolve($w($A), $rl[0]['id'], 'delete')['ok'] && !is_file(al_file($rl[0]['id'], 'r')), 'Leitung sieht und erledigt Meldungen über andere');
 // Seitenweise Liste + einzelnes Bild
 $pg = al_photos($w($A), $alb);
 t($pg['more'] === false && $pg['next'] === 0 && al_photo($w($B), $alb, (int)$p5['id'])['item']['pid'] === $r5['pid'], 'Liste mit Seiten-Kennung, einzelnes Bild abrufbar (L7)');
