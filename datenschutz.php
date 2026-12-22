@@ -273,6 +273,22 @@ $ownCards = function (string $pos) use ($own, $pv): void {
             <div data-no-i18n><?php echo $table($WEB); ?></div>
         </section>
 
+        <?php if (setting('gchat_enabled', '0') === '1'): require_once __DIR__ . '/inc/modules/gchat_tor.php'; if (gcc_host() !== ''): // nur, wenn eingeschaltet; Fristen aus dem Code ?>
+        <section class="ds-card sz-xl" id="browser-chat" data-no-i18n>
+            <h2>Verschlüsselter Chat im Browser (<?php echo e(gcc_host()); ?>)</h2>
+            <ul>
+                <li><b>Freiwillig:</b> Einzelchats im Browser auf einer eigenen Adresse unseres Servers, nur mit verbundenem VRChat-Konto. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Dienst, den du nutzen möchtest), Protokolle nach lit. f.</li>
+                <li><b>Verschlüsselung:</b> Nachrichten werden in deinem Browser verschlüsselt und liegen auf dem Server nur unlesbar. Im Browser kommt das Programm bei jedem Öffnen von unserem Server – du vertraust darauf, dass wir es nicht verändern. In der App ist es fest installiert. Wer wem wann schreibt und wie viel, sieht der Server technisch immer.</li>
+                <li><b>Was der Server speichert:</b> je Browser ein Gerät mit öffentlichen Schlüsseln und Zeitpunkten; verschlüsselte Nachrichten bis zur Zustellung, höchstens 30 Tage; verschlüsselte Anhänge höchstens 30 Tage; Vermerke über entfernte Geräte <?php echo (int)(CH_GONE_KEEP / 86400); ?> Tage; eine Kopplung mit der App (nur versiegelte Nachrichten) höchstens <?php echo (int)(GCC_PAIR_TTL / 60); ?> Minuten.</li>
+                <li><b>Geräte:</b> höchstens <?php echo (int)CH_WEB_DEVICES; ?> Browser; ein Browser ohne Nutzung wird nach <?php echo (int)(CH_WEB_IDLE / 86400); ?> Tagen entfernt, ein als „geteilt“ gekennzeichneter nach <?php echo (int)(CH_SHARED_TTL / 3600); ?> Stunden.</li>
+                <li><b>Sicherung (freiwillig):</b> nur ein mit deinem Sicherungs-Passwort verschlüsselter Block (höchstens <?php echo (int)GCC_BACKUP_COUNT; ?> Sicherungen). Passwort und Schlüssel kennt der Server nie. Sie läuft nicht von selbst ab: du kannst sie jederzeit löschen, sonst bleibt sie bis zur Löschung deines Kontos.</li>
+                <li><b>Anmeldung auf dieser Adresse:</b> ein Einlass-Ticket (einmalig, höchstens <?php echo (int)GCT_TICKET_TTL; ?> Sekunden) und zwei eigene Cookies (<code>__Host-gn-gchat-bind</code>, <?php echo (int)(GCT_BIND_TTL / 60); ?> Minuten; <code>__Host-gn-gchat</code>, höchstens <?php echo (int)(GCT_MAX / 3600); ?> Stunden, endet nach <?php echo (int)(GCT_IDLE / 60); ?> Minuten ohne Abruf und mit dem Abmelden auf der Webseite). Gespeichert werden nur Prüfsummen. Der Verlauf liegt verschlüsselt im Speicher deines Browsers (IndexedDB), nicht in Cookies.</li>
+                <li><b>Protokolle:</b> Für diese Adresse führt der Webserver kein Zugriffsprotokoll. Ohne Inhalt und ohne Gegenüber festgehalten werden: Gerät an- und abgemeldet, Kopplung, Sicherung angelegt, abgerufen, gelöscht; dazu im Protokoll der Webseite Ein- und Ausschalten des Dienstes und ein verweigerter Einlass (Konto, IP-Adresse, Grund) (Protokoll-Fristen siehe <a href="#sicherung">Protokolle</a>).</li>
+                <li><b>Auskunft und Löschung:</b> Geräte, Sicherungen (verschlüsselt), Vermerke, Kopplungen und Anhänge stehen im Datenexport (Mein Profil → Datenschutz); mit dem Konto werden sie gelöscht.</li>
+            </ul>
+        </section>
+        <?php endif; endif; ?>
+
         <section class="ds-card sz-xl" id="vrc-nexus">
             <h2>VRC Nexus (Windows, Android, Wear OS)</h2>
             <div data-no-i18n><?php echo $table($NEXUS); ?>

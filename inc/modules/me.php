@@ -533,6 +533,7 @@ function me_export(array $u): array {
         'sessions' => $sess->fetchAll(), 'activity' => $log->fetchAll()];
     try { require_once __DIR__ . '/gcqueer.php'; $out['lgbtqia'] = gq_export_user($uid); } catch (Throwable $e) { /* 🏳️‍🌈 freiwillige Angaben + Einwilligungsprotokoll */ }
     try { require_once __DIR__ . '/gchooks.php'; $out['ghostcommunity'] = gch_export($uid); } catch (Throwable $e) { error_log('me_export (ghostcommunity): ' . get_class($e)); }   // Einwilligungen, Alben, 🔒-Metadaten, Log
+    try { require_once __DIR__ . '/gcchat.php'; if ($c = gcc_export($uid)) $out['browser_chat'] = $c; } catch (Throwable $e) { error_log('me_export (browser_chat): ' . get_class($e)); }   // 💬 Geräte, Sicherungen (nur Chiffretext), Vermerke, Kopplungen, Anhänge
     try { require_once __DIR__ . '/collab.php'; $out['collab'] = cb_export($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
     try { require_once __DIR__ . '/avatarbasen.php'; $out['avatarbasen'] = ab_export_user($uid); } catch (Throwable $e) { /* 🧩 Avatar-Basen & Favoriten */ }
     try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_export($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }

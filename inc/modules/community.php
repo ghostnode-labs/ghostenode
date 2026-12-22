@@ -22,6 +22,12 @@ function gc_menu(): array {
     // Community-Moderation (VRC Nexus Web, Reiter „mod“) nur mit dem vorhandenen Recht nexus.community – Recht bleibt unverändert
     if (function_exists('can') && can('nexus.community'))
         $m['gruppen'][2][] = ['modq', '🛡', 'Community-Moderation', 'nexus.php#t=community:mod', 'reuse', 'Beiträge und Meldungen der Community moderieren.', 'nexus.community', 'xl'];
+    // 💬 Browser-Chat (eigene Adresse): nur eingeschaltet wird aus dem Platzhalter ein Link dorthin
+    if (function_exists('setting') && setting('gchat_enabled', '0') === '1') {
+        require_once __DIR__ . '/gcchat.php';
+        if (gcc_host() !== '') foreach ($m['austausch'][2] as $i => $e)
+            if ($e[0] === 'chat') $m['austausch'][2][$i] = ['chat', '💬', 'Chat', 'https://' . gcc_host() . '/gchat.php', 'reuse', 'Verschlüsselte Einzelchats im Browser (eigene Adresse).', 'community.use', 'm'];
+    }
     return $m;
 }
 

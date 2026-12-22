@@ -30,6 +30,7 @@ require_once __DIR__ . '/pixelfed_card.php';   // 📸 Pixelfed – Anzeige + Au
 require_once __DIR__ . '/matrix_card.php';   // 💬 GhostChat – Anzeige + Aufträge matrix_update/matrix_backup (prüft system.manage selbst)
 require_once __DIR__ . '/matrix_bruecken_card.php';   // 🔗 GhostChat-Brücken Discord/Telegram (Auftrag matrix_bruecke; nur RootAdmins/Besitzerin + Step-up)
 require_once __DIR__ . '/hebel18_card.php';   // 🔞 18+-Sperre: dreistufiger Hebel (Besitzerin/RootAdmin)
+require_once __DIR__ . '/gchat_card.php';   // 💬 Browser-Chat: Schalter mit Selbsttest
 require_once __DIR__ . '/darkroom_card.php';   // 🔞 Darkroom – Sperre hart/weich (nur die Besitzerin, Passwort + 2FA; weich zusätzlich Geräte-Freigabe)
 require_once __DIR__ . '/nextcloud_card.php';   // ☁️ Nextcloud – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/nextcloud_tools.php';   // ☁️ Nextcloud → Werkzeuge: feste occ-Aufgaben (Auftrag nc_tool, Agent-Block gn-nctool-agent)
@@ -261,6 +262,7 @@ function admin_server_post(string $act, array $in): string {
         return sv_request('fw_open', $arg, (string)($in['otp'] ?? ''));
     }
     if ($act === 'sv_hb18') return admin_hb18_post(current_user(), $in);   // 🔞 18+-Sperre: nur Besitzerin/RootAdmin (hb18_set prüft und protokolliert)
+    if ($act === 'sv_gchat') return admin_gchat_post(current_user(), $in);   // 💬 Browser-Chat an/aus (an nur mit bestandenem Selbsttest)
     if ($act === 'sv_dr_sperre') return admin_darkroom_sperre_post(current_user(), $in);   // 🔞 nur die Besitzerin (prüft die Karte)
     if ($act === 'sv_dr_strip') return admin_darkroom_strip_post(current_user(), $in);   // 🔞 GhostStrip: an nur die Besitzerin (Passwort + 2FA), aus jede Person mit system.manage
     if ($act === 'sv_ch18') return admin_chat18_post(current_user(), $in);   // 🔞 GhostStrip Chat: nur die Besitzerin (prüft die Karte)
@@ -588,6 +590,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
         </div>
         <?= sv_versionen_card(is_array($s['available_updates'] ?? null) ? $s['available_updates'] : null, isset($s['versions_checked']) ? (int)$s['versions_checked'] : null) ?>
         <?= sv_upd_card() ?>
+        <?= sv_gchat_card($cu) ?>
     <div class="panel sz-m"><div class="panel-title"><span>// Aufträge aus dem Admin-Panel</span></div>
         <?php if (!$res): ?><p class="muted">Noch keine.</p><?php endif; ?>
         <?php foreach ($res as $r): $st = (string)($r['state'] ?? ''); ?>
