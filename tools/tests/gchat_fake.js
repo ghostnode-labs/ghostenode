@@ -102,7 +102,7 @@ const idOf = ik => crypto.createHash('sha256').update(Buffer.from(ik, 'base64'))
 const err = (status, code, message) => Object.assign(new Error(message || code), { status, code, retry: status === 429 || status === 401 || status >= 500 });
 
 function mailbox() {
-    const x = { devs: {}, inbox: [], nextId: 1, gone: new Set(), calls: [], fail: null, view: null, blocked: null };
+    const x = { devs: {}, inbox: [], nextId: 1, gone: new Set(), calls: [], fail: null, view: null, blocked: null, pairs: {}, pairTtl: 180000 };
     const of = uid => Object.entries(x.devs).filter(([, d]) => d.uid === uid);
     const mine = (uid, b) => {
         const d = x.devs[b.device];
@@ -158,25 +158,49 @@ function mailbox() {
         },
         fetch(uid, b) { const d = mine(uid, b); return { msgs: x.inbox.filter(m => m.to === b.device).slice(0, 200).map(m => ({ id: m.id, from: m.from, from_dev: m.from_dev, body: m.body, at: m.at })), opks: d.opks.length, sig_opks: 99, sig_kybers: 99 }; },
         ack(uid, b) { mine(uid, b); x.inbox = x.inbox.filter(m => !(m.to === b.device && b.ids.includes(m.id))); return { ok: true }; },
+        // Kopplung wie gcc_pair() (inc/modules/gcchat.php): App öffnet und räumt ab, Schritte 1/3/5 Browser, 2/4 App; web = über gchatapi.php
+        pair_open(uid, b, web) {
+            if (web) throw err(400, 'unknown');
+            mine(uid, { device: b.device });
+            for (const [p, r] of Object.entries(x.pairs)) if (r.uid === uid) delete x.pairs[p];
+            if (x.pairs[b.pid]) throw err(409, 'used');
+            x.pairs[b.pid] = { uid, dev: b.device, state: 0, msgs: {}, expires: Date.now() + x.pairTtl };
+            return { ok: true };
+        },
+        pair_cancel(uid, b, web) { if (web) throw err(400, 'unknown'); if (x.pairs[b.pid] && x.pairs[b.pid].uid === uid) delete x.pairs[b.pid]; return { ok: true }; },
+        pair_get(uid, b) { const r = pairRow(uid, b.pid); return { state: r.state, expires: Math.floor(r.expires / 1000), msgs: r.msgs }; },
+        pair_put(uid, b, web) {
+            const r = pairRow(uid, b.pid), app = b.step === 2 || b.step === 4;
+            if (app ? web || b.device !== r.dev : !web) throw err(403, 'side');
+            if (r.state !== b.step - 1) { if (r.state >= b.step && r.msgs[b.step] === b.msg) return { ok: true, state: b.step }; throw err(409, 'used'); }
+            r.msgs[b.step] = b.msg; r.state = b.step;
+            return { ok: true, state: b.step };
+        },
         remove(uid, b) { if (!x.devs[b.device] || x.devs[b.device].uid !== uid) throw err(404, 'missing'); delete x.devs[b.device]; x.gone.add(b.device); x.inbox = x.inbox.filter(m => m.to !== b.device); return { ok: true }; },
     };
+    function pairRow(uid, pid) {
+        const r = x.pairs[pid];
+        if (!r || r.uid !== uid) throw err(404, 'gone');
+        if (r.expires <= Date.now()) { delete x.pairs[pid]; throw err(410, 'expired'); }
+        return r;
+    }
     function assertBody(body) { if (typeof body !== 'string' || !body || body.length > 30000) throw new Error('Body-Grenze verletzt'); }
     /**
      * Aufruf wie vom Konto uid. x.fail(uid, aktion, daten) → Fehler zum Werfen (vor der Ausführung) oder 'lost' (ausgeführt, Antwort weg);
      * x.view(uid, aktion, antwort, daten) → verfälschte Antwort (bösartiger Server)
      */
-    x.api = uid => async (a, b0) => {
+    x.api = (uid, web) => async (a, b0) => {
         const b = copy(b0 || {});
         x.calls.push({ uid, a, b });
         const f = x.fail && x.fail(uid, a, b);
         if (f && f !== 'lost') throw f;
         if (!handlers[a]) throw err(400, 'unknown', 'unbekannte Aktion ' + a);
-        let out = copy(handlers[a](uid, b));
+        let out = copy(handlers[a](uid, b, web));
         if (f === 'lost') throw Object.assign(new Error('Antwort verloren'), { net: true, retry: true });
         if (x.view) out = x.view(uid, a, out, b) || out;
         return out;
     };
-    x.net = uid => ({ call: x.api(uid) });
+    x.net = uid => ({ call: x.api(uid, true) });
     return x;
 }
 
