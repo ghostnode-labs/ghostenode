@@ -565,7 +565,6 @@ function vo_sync_export(): array {
                       'require' => array_merge($adult ? ['gn_v18'] : [], $c['kind'] === 'event' && ctype_digit($c['ref']) ? ['gn_ev_' . $c['ref']] : [])]];
     }
     $users = [];
-    require_once __DIR__ . '/nexuscomm.php';
     $st = vo_db()->prepare('SELECT DISTINCT user_id FROM voice_tokens WHERE created > ? ORDER BY user_id LIMIT 500');
     $st->execute([time() - 86400]);
     // dazu alle Anwesenden: wer länger verbunden ist, als sein Token in der Liste bleibt, muss weiter geprüft werden – und alle mit Sprach-Sperre,
@@ -574,19 +573,25 @@ function vo_sync_export(): array {
     $here = gv_presence(); $locked = gv_locked_uids();
     require_once __DIR__ . '/voiceext.php';
     $members = vx_policy() === 'members';
-    foreach (array_unique(array_merge(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), array_keys($here), array_keys($locked))) as $uid) {
-        $u = site_db()->prepare('SELECT * FROM users WHERE id = ?'); $u->execute([(int)$uid]);
-        $row = $u->fetch(PDO::FETCH_ASSOC);
-        $active = $row && (!isset($row['active']) || (int)$row['active']) && !isset($locked[(int)$uid]);   // Sprach-Sperre → Dienst trennt
-        $ctx = $active ? vo_user_ctx($row) : null;
-        // Rechte gerade nicht lesbar (Community-DB gestört): „stale“ = der Dienst prüft weiter gegen den Stand der Anmeldung und trennt nicht (core.py).
-        // Nur wer in einem 18+-Kanal ist, geht den strengen Weg: ohne lesbare Freigabe kein 18+.
-        $stale = $ctx && $ctx['unreadable'] && !(($c = $all[$here[(int)$uid]['channel_id'] ?? 0] ?? null) && vo_is_adult($c, $all));
-        // „ext“: false = dieses Konto darf (nicht mehr) per Code in einem fremden Programm sein (Recht, Community-Sperre, Bann). Nicht lesbar →
-        // nicht melden (trennt niemanden). Bei „nur Admins“ genügt die Prüfung der Admins: alle anderen trennt schon die Regel.
-        $noExt = $ctx && vx_policy() !== 'none' && ($members || $ctx['admin']) && ($full = user_load((int)$uid)) && nc_person_cached(fn() => vx_blocked($full, true)) !== '';
-        $users[] = ['uid' => (int)$uid, 'mumble_uid' => VO_UID_OFFSET + (int)$uid, 'active' => $active, 'name' => $ctx['name'] ?? '', 'groups' => $ctx['groups'] ?? []] + ($stale ? ['stale' => true] : []) + ($noExt ? ['ext' => false] : []);
-    }
+    $uids = array_values(array_unique(array_merge(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), array_keys($here), array_keys($locked))));
+    require_once __DIR__ . '/nexuscomm.php';
+    // Die Kennungen je Person brauchen mehrere Prüfungen je Konto: einmal gebündelt lesen und für diesen Abgleich merken (gleiche Ergebnisse)
+    nc_person_cached(function () use (&$users, $uids, $all, $here, $locked, $members) {
+        nc_person_prime(array_map(fn($u) => 'gn_' . $u, $uids));
+        foreach ($uids as $uid) {
+            $u = site_db()->prepare('SELECT * FROM users WHERE id = ?'); $u->execute([(int)$uid]);
+            $row = $u->fetch(PDO::FETCH_ASSOC);
+            $active = $row && (!isset($row['active']) || (int)$row['active']) && !isset($locked[(int)$uid]);   // Sprach-Sperre → Dienst trennt
+            $ctx = $active ? vo_user_ctx($row) : null;
+            // Rechte gerade nicht lesbar (Community-DB gestört): „stale“ = der Dienst prüft weiter gegen den Stand der Anmeldung und trennt nicht (core.py).
+            // Nur wer in einem 18+-Kanal ist, geht den strengen Weg: ohne lesbare Freigabe kein 18+.
+            $stale = $ctx && $ctx['unreadable'] && !(($c = $all[$here[(int)$uid]['channel_id'] ?? 0] ?? null) && vo_is_adult($c, $all));
+            // „ext“: false = dieses Konto darf (nicht mehr) per Code in einem fremden Programm sein (Recht, Community-Sperre, Bann). Nicht lesbar →
+            // nicht melden (trennt niemanden). Bei „nur Admins“ genügt die Prüfung der Admins: alle anderen trennt schon die Regel.
+            $noExt = $ctx && vx_policy() !== 'none' && ($members || $ctx['admin']) && ($full = user_load((int)$uid)) && vx_blocked($full, true) !== '';
+            $users[] = ['uid' => (int)$uid, 'mumble_uid' => VO_UID_OFFSET + (int)$uid, 'active' => $active, 'name' => $ctx['name'] ?? '', 'groups' => $ctx['groups'] ?? []] + ($stale ? ['stale' => true] : []) + ($noExt ? ['ext' => false] : []);
+        }
+    });
     $s = vo_settings();
     vo_set(['last_sync' => (string)time()]);
     return ['v' => 1, 'time' => $t0,

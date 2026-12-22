@@ -34,19 +34,21 @@ function vm_button(string $op, bool $primary = false): string {
 }
 
 /** Eine verbundene Person mit ihren Aktionen */
-function vm_person(array $me, array $sight, array $u, array $p): string {
+function vm_person(array $me, array $sight, array $u, array $p, int $moveFor = 0): string {
     $uid = (int)$u['id'];
     $name = vm_name($u);
     $ch = $p['channel_id'] ? e((string)($sight['all'][$p['channel_id']]['name'] ?? '')) : 'Eingangsbereich';
-    $h = '<li class="vm-person"><div class="vm-head"><b>' . $name . '</b> <span class="vm-chip">' . $ch . '</span>'
+    $h = '<li class="vm-person" id="vm-' . $uid . '"><div class="vm-head"><b>' . $name . '</b> <span class="vm-chip">' . $ch . '</span>'
         . (vm_is_adult($sight, $p['channel_id']) ? ' <span class="vm-chip bad">🔞 18+</span>' : '')
         . ' <span class="vm-chip">' . e(VM_CLIENT_LABELS[$p['client']] ?? $p['client']) . '</span>'
         . ($p['muted'] ? ' <span class="vm-chip bad">🔇 stumm</span>' : '') . ($p['deaf'] ? ' <span class="vm-chip bad">🔈 hört nichts</span>' : '')
         . ' <span class="muted vm-since">seit ' . e(date(date('Ymd', $p['since']) === date('Ymd') ? 'H:i' : 'd.m. H:i', $p['since'])) . '</span></div>';
     if (!empty($me['preview'])) return $h . '</li>';
     if (!vm_can_target($me, $uid)) return $h . '<p class="muted vm-note">' . ($uid === (int)$me['id'] ? 'Das bist du.' : 'Keine Aktionen: Besitzerin oder gleich hohe bzw. höhere Rolle.') . '</p></li>';
-    $moves = $p['client'] === 'web' ? [] : vm_move_targets($sight, $uid, $p['channel_id'], $p['client']);
-    $h .= '<details><summary>Aktionen<span class="vm-sr"> für ' . $name . '</span></summary>' . vm_form_open($uid)
+    // Zielkanäle brauchen die Rechte der Person (viele Abfragen) → nur für die, bei der „Verschieben …“ gewählt wurde (&move=<Konto>)
+    $open = $moveFor === $uid && $p['client'] !== 'web';
+    $moves = $open ? vm_move_targets($sight, $uid, $p['channel_id'], $p['client']) : [];
+    $h .= '<details' . ($open ? ' open' : '') . '><summary>Aktionen<span class="vm-sr"> für ' . $name . '</span></summary>' . vm_form_open($uid)
         . '<label>Grund (Pflicht, 3–200 Zeichen)<input type="text" name="reason" minlength="3" maxlength="200" required autocomplete="off"></label>'
         . '<p class="muted vm-note">Beim Hinauswerfen und Sperren sieht die Person den Grund. Bei „Nachricht“ ist er die Nachricht. „Stumm“ gilt nur bis zum Neuverbinden – länger wirkt nur die Sprach-Sperre.</p>'
         . '<div class="vm-row">' . vm_button($p['muted'] ? 'unmute' : 'mute', true) . vm_button($p['muted'] ? 'mute' : 'unmute') . vm_button('text') . vm_button('kick') . '</div>';
@@ -55,6 +57,8 @@ function vm_person(array $me, array $sight, array $u, array $p): string {
         foreach ($moves as $id => $label) $h .= '<option value="' . $id . '">' . e($label) . '</option>';
         $h .= '</select></label>' . vm_button('move') . '</div>';
     } elseif ($p['client'] === 'web') $h .= '<p class="muted vm-note">Verschieben geht im Browser nicht.</p>';
+    elseif ($open) $h .= '<p class="muted vm-note">Kein Kanal, in den verschoben werden kann.</p>';
+    else $h .= '<div class="vm-row"><a class="btn btn-sm" href="admin.php?tab=voicemod&amp;move=' . $uid . '#vm-' . $uid . '">↪ Verschieben …<span class="vm-sr">: ' . $name . '</span></a></div>';
     $h .= '<div class="vm-row"><label>Dauer der Sperre<select name="duration">';
     foreach (VM_DURATIONS as $k => [, $label]) $h .= '<option value="' . $k . '">' . e($label) . '</option>';
     return $h . '</select></label>' . vm_button('lock') . '</div></form></details></li>';
@@ -66,7 +70,7 @@ function admin_voicemod_view(): void {
         . '.vm-chip{display:inline-block;padding:2px 8px;font-size:.75rem;border:1px solid rgba(56,213,230,.35);border-radius:999px}.vm-chip.bad{border-color:#ff5d7388;color:#ff8a9a}'
         . '.vm-since,.vm-note{font-size:.8rem}.vm-note{margin:4px 0}.vm-list summary{cursor:pointer;line-height:32px;width:max-content;max-width:100%}'
         . '.vm-form{display:flex;flex-direction:column;gap:8px;margin:6px 0 0;min-width:0}.vm-form label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;min-width:0}.vm-row label{flex:1 1 200px}'
-        . '.vm-form input[type=text],.vm-form select{width:100%;box-sizing:border-box;min-height:36px}.vm-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.vm-row .btn{min-height:36px}'
+        . '.vm-form input[type=text],.vm-form select{width:100%;box-sizing:border-box;min-height:36px}.vm-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.vm-row .btn{min-height:36px;display:inline-flex;align-items:center}.vm-list>li{scroll-margin-top:80px}'
         . '.vm-reason{overflow-wrap:anywhere;margin:4px 0;font-size:.88rem}.vm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}'
         . '@media (pointer:coarse){.vm-form input[type=text],.vm-form select,.vm-row .btn{min-height:44px}.vm-list summary{line-height:44px}}</style>';
     echo '<div class="grid2">';
@@ -93,7 +97,11 @@ function admin_voicemod_view(): void {
         if (!$users) echo '<p class="muted">Gerade ist niemand in deinen Kanälen verbunden.</p>';
         else {
             echo '<ul class="vm-list">';
-            nc_person_cached(function () use ($users, $me, $sight, $present) { foreach ($users as $uid => $u) echo vm_person($me, $sight, $u, $present[$uid]); });
+            nc_person_cached(function () use ($users, $me, $sight, $present) {
+                nc_person_prime(array_map(fn($u) => 'gn_' . $u, array_keys($users)));   // Kennungen aller Gezeigten in einem Zug
+                $move = (int)($_GET['move'] ?? 0);
+                foreach ($users as $uid => $u) echo vm_person($me, $sight, $u, $present[$uid], $move);
+            });
             echo '</ul>';
         }
         echo '</div>';

@@ -120,6 +120,19 @@ $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?'
 [, $u] = $sync();
 t(($u[$mem]['ext'] ?? null) === false, 'community.use entzogen: „ext“ false');
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rMem, 'community.use']);
+// gebündelt gelesene Kennungen (nc_person_prime) ändern kein Ergebnis: je Konto wie einzeln berechnet, auch bei Sperre an einer früheren VRChat-ID
+$old = $mk('alt', $rMem); gid_who($L($old)); $vOld = 'usr_12121212-1111-2222-3333-' . substr(md5('alt' . $tag), 0, 12);
+vrc_save_account($old, ['id' => $vOld, 'displayName' => 'Alt'], ['auth' => 'x']); nx_account_ensure($vOld, 'Alt', 'Test');
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$old]);   // getrennt: die Verbindungs-Geschichte bleibt
+nc_db()->prepare("INSERT INTO comm_sanctions (vrc_id, mute_until, banned, note, by_id, at) VALUES (?, 0, 1, '', '', ?)")->execute([$vOld, time()]);
+$db->prepare("INSERT INTO voice_tokens (jti_hash, user_id, host, created, expires) VALUES (?, ?, '', ?, ?)")->execute([hash('sha256', 'y' . $old), $old, time(), time()]);
+[, $u] = $sync(); $diff = [];
+foreach ($u as $id => $x) {
+    if (!$x['active']) continue;
+    $g = vo_user_ctx($db->query('SELECT * FROM users WHERE id = ' . (int)$id)->fetch(PDO::FETCH_ASSOC))['groups'];
+    if ($g !== $x['groups'] || (vx_blocked($L($id), true) !== '') !== isset($x['ext'])) $diff[] = $id;
+}
+t(!$diff && ($u[$old]['ext'] ?? null) === false && count($u) > 5, 'Abgleich gebündelt = je Konto einzeln (' . count($u) . ' Konten)' . ($diff ? ': ' . implode(',', $diff) : ''));
 vo_set(['foreign_clients' => 'admin']);
 [$srv, $u] = $sync();
 t($srv['foreign_clients'] === 'admin' && !isset($u[$mem]['ext']), 'admin: Mitglieder trennt schon die Regel');

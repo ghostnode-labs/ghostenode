@@ -186,6 +186,8 @@ $targets = vm_move_targets(vm_sight($as($mod)), $mem, $lobby);
 t(isset($targets[$cid('club', (string)$cOwn)], $targets[$cid('event', (string)$eBoth)]), 'gemeinsamer Club und gemeinsames Event: angeboten');
 t(!isset($targets[$cid('club', (string)$cSec)]) && !isset($targets[$cid('event', (string)$eMod)]), 'nicht gelisteter Club bzw. Event ohne Zusage der Zielperson: nicht angeboten');
 t(!isset($targets[$cid('club', (string)$cMem)]) && !str_contains($view($mod), 'Fremdclub'), 'Club, den nur die Zielperson sieht: verrät die Auswahl nicht');
+$plain = $view($mod); $_GET['move'] = (string)$mem; $open = $view($mod); $_GET['move'] = '999999'; $none = $view($mod); unset($_GET['move']);
+t(!str_contains($plain, 'name="channel"') && str_contains($plain, 'tab=voicemod&amp;move=' . $mem . '#vm-' . $mem) && substr_count($open, 'name="channel"') === 1 && str_contains($open, 'value="' . $cid('club', (string)$cOwn) . '"') && !str_contains($open, 'Fremdclub') && !str_contains($none, 'name="channel"'), 'Zielkanäle erst bei „Verschieben …“ und nur für diese Person');
 $n0 = count($cmds());
 foreach ([['club', $cSec], ['event', $eMod], ['club', $cMem]] as [$k, $r]) t($cid($k, (string)$r) > 0 && str_contains(err(fn() => $do($mod, 'move', $mem, ['channel' => $cid($k, (string)$r)])), 'In diesen Kanal kann die Person nicht') && count($cmds()) === $n0, "von Hand gesendetes Ziel ($k) abgelehnt, gleiche Meldung");
 t(err(fn() => $do($mod, 'move', $mem, ['channel' => 999999])) === err(fn() => $do($mod, 'move', $mem, ['channel' => $cid('club', (string)$cMem)])), 'verborgenes Ziel wie ein unbekanntes');

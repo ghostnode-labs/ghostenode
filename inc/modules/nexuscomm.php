@@ -240,6 +240,19 @@ function nc_person_ids_many(array $ids): array {
     }
     return $out;
 }
+/**
+ * Den Merker von nc_person_cached() für viele Kennungen vorab füllen (auch für die dabei gefundenen VRChat-IDs): feste Zahl von Abfragen,
+ * dieselben Ergebnisse wie einzeln (nc_person_ids_many). Nur innerhalb von nc_person_cached wirksam; nicht lesbar → jede Kennung liest selbst.
+ */
+function nc_person_prime(array $ids): void {
+    if (!is_array($GLOBALS['__nc_person_cache'] ?? null)) return;
+    try {
+        $all = nc_person_ids_many($ids);
+        $more = array_values(array_unique(array_filter(array_merge([], ...array_values($all)), fn($x) => !isset($all[$x]))));
+        if ($more) $all += nc_person_ids_many($more);
+        foreach ($all as $id => $persons) $GLOBALS['__nc_person_cache'][nx_cid_norm((string)$id)] = $persons;
+    } catch (NcError $e) { error_log('nc_person_prime: ' . $e->getMessage()); }
+}
 /** $f mit Merker für nc_person_ids ausführen (lange Listen: Mitglieder, Kanäle) – verschachtelt sicher, danach wieder ohne Merker */
 function nc_person_cached(callable $f) {
     if (is_array($GLOBALS['__nc_person_cache'] ?? null)) return $f();
