@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 declare(strict_types=1);
 /**
- * 🪪 18+ per Ausweis-Upload mit MANUELLER Prüfung durch die Besitzerin (Besitzerin 2026-12-11).
+ * 🪪 18+ per Ausweis-Upload mit MANUELLER Prüfung durch die Besitzerin oder einen RootAdmin (Besitzerin 2026-12-11; RootAdmin seit der Hauptregel 2026-12-19).
  *
  * Ablauf
  *  1. alter18.php (angemeldet, VRChat verbunden, nicht bei Panik/Not-Aus): Erklärung + Einwilligung (§ 20 PAuswG, Art. 6 Abs. 1 lit. a DSGVO).
@@ -44,7 +44,12 @@ require_once __DIR__ . '/upload.php';      // upl_sniff, upl_jpeg_orientation, u
 require_once __DIR__ . '/nexusacct.php';   // nx_*, vrc_account, nx_panic_on
 
 if (!defined('IDC_DIR')) define('IDC_DIR', (string)(getenv('GN_IDCHECK_DIR') ?: DATA_DIR . '/idcheck'));
-const IDC_SCHEMA = '1';
+const IDC_SCHEMA = '2';
+/**
+ * Fassung der Einwilligung zur Ausweis-Kopie (Spalte consent_ver). Fassung 1 nannte „nur die Besitzerin“ und wurde nicht gespeichert (Wert 0);
+ * Fassung 2 nennt Besitzerin und RootAdmins. Anfragen mit älterem/fehlendem Wert öffnet weiterhin NUR die Besitzerin (idc_may_open).
+ */
+const IDC_CONSENT_VER = 2;
 const IDC_METHOD = 'ausweis_upload';
 const IDC_MAX_BYTES = 8 * 1048576;   // hochgeladenes Canvas-Bild (JPEG/PNG/WebP)
 const IDC_MAX_SIDE = 6000;           // Kantenlänge laut Kopfdaten (vor dem Dekodieren)
@@ -91,8 +96,10 @@ function idc_schema(): void {
         decided_at  INTEGER NOT NULL DEFAULT 0,
         decided_by  TEXT NOT NULL DEFAULT '',
         reason      TEXT NOT NULL DEFAULT '',
-        valid_until INTEGER NOT NULL DEFAULT 0
+        valid_until INTEGER NOT NULL DEFAULT 0,
+        consent_ver INTEGER NOT NULL DEFAULT 0
     )");
+    if (!in_array('consent_ver', db_columns($db, 'idcheck_requests'), true)) $db->exec('ALTER TABLE idcheck_requests ADD COLUMN consent_ver INTEGER NOT NULL DEFAULT 0');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_idcheck_user ON idcheck_requests (user_id, status)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_idcheck_status ON idcheck_requests (status, created)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_idcheck_rid ON idcheck_requests (rid)');
@@ -241,7 +248,7 @@ function idc_count_24h(int $uid): int {
     return (int)$st->fetchColumn();
 }
 function idc_open_list(): array {
-    return idc_db()->query("SELECT id, rid, user_id, vrc_id, created, views FROM idcheck_requests WHERE status = 'open' ORDER BY created ASC")->fetchAll(PDO::FETCH_ASSOC);
+    return idc_db()->query("SELECT id, rid, user_id, vrc_id, created, views, consent_ver FROM idcheck_requests WHERE status = 'open' ORDER BY created ASC")->fetchAll(PDO::FETCH_ASSOC);
 }
 function idc_open_count(): int { try { return (int)idc_db()->query("SELECT COUNT(*) FROM idcheck_requests WHERE status = 'open'")->fetchColumn(); } catch (Throwable $e) { return 0; } }
 function idc_recent(int $n = 20): array {
@@ -270,7 +277,7 @@ function idc_block_reason(?array $u): string {
     if (empty($st['linked'])) return 'Verbinde zuerst dein VRChat-Konto mit der Webseite – „Verified 18+“ hängt an deinem Nexus-Konto (VRChat-ID).';
     if (!empty($st['banned'])) return 'Dein Nexus-Konto ist gesperrt.';
     if (!empty($st['verified'])) return 'Du bist schon „Verified 18+“ – eine Ausweis-Prüfung ist nicht nötig.';
-    if (idc_open_for($uid)) return 'Du hast schon eine offene Anfrage – sie wird von der Besitzerin geprüft (höchstens ' . IDC_KEEP_DAYS . ' Tage).';
+    if (idc_open_for($uid)) return 'Du hast schon eine offene Anfrage – sie wird persönlich geprüft (höchstens ' . IDC_KEEP_DAYS . ' Tage).';
     if (idc_count_24h($uid) >= IDC_DAY_LIMIT) return 'Höchstens ' . IDC_DAY_LIMIT . ' Anfragen in 24 Stunden – bitte morgen noch einmal.';
     return '';
 }
@@ -320,7 +327,7 @@ function idc_submit_upload(array $u, array $in, array $file, string $ip): array 
  * → ['rid' => …, 'msg' => Text, 'video' => bool]. Wirft IdcError.
  */
 function idc_submit(array $u, array $in, string $bytes, string $ip = ''): array {
-    if (empty($in['consent'])) throw new IdcError('Bitte willige ein, dass die Kopie zur Altersprüfung gespeichert und von der Besitzerin angesehen wird.');
+    if (empty($in['consent'])) throw new IdcError('Bitte willige ein, dass die Kopie zur Altersprüfung gespeichert und von der Besitzerin oder einem RootAdmin angesehen wird.');
     if (empty($in['own'])) throw new IdcError('Bitte bestätige, dass es dein eigener Ausweis ist.');
     if (($in['canvas'] ?? '') !== '1') throw new IdcError('Bitte das Bild im Bearbeitungsfeld vorbereiten (JavaScript nötig) – nur das bearbeitete Bild wird hochgeladen.');
     if (idc_closed_reason() !== '') throw new IdcError(IDC_CLOSED, 503);   // 🎥 Video ist Pflicht – ohne Dienst kein Ausweis-Weg
@@ -351,8 +358,9 @@ function idc_submit(array $u, array $in, string $bytes, string $ip = ''): array 
         umask($old);
         if ($okw !== strlen($blob) || !@rename($path . '.tmp', $path)) { @unlink($path . '.tmp'); throw new IdcError('Speichern fehlgeschlagen.', 500); }
         @chmod($path, 0600);
-        idc_db()->prepare("INSERT INTO idcheck_requests (rid, user_id, vrc_id, created, status, method, file, wkey, size) VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?)")
-            ->execute([$rid, $uid, $vid, idc_now(), IDC_METHOD, $file, crypto_encrypt('idcheck', base64_encode($key)), strlen($blob)]);
+        $ver = (string)($in['consent_ver'] ?? '') === (string)IDC_CONSENT_VER ? IDC_CONSENT_VER : 0;   // altes Formular (vor der neuen Fassung geladen) → nur Besitzerin
+        idc_db()->prepare("INSERT INTO idcheck_requests (rid, user_id, vrc_id, created, status, method, file, wkey, size, consent_ver) VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)")
+            ->execute([$rid, $uid, $vid, idc_now(), IDC_METHOD, $file, crypto_encrypt('idcheck', base64_encode($key)), strlen($blob), $ver]);
         // 🎥 Einzelbilder verschlüsselt an dieselbe Anfrage – scheitert das, wird die ganze Anfrage zurückgenommen (nie eine Kopie ohne Video)
         try { vc_store((int)idc_row($rid)['id'], $uid, $video); }
         catch (Throwable $e) {
@@ -362,11 +370,11 @@ function idc_submit(array $u, array $in, string $bytes, string $ip = ''): array 
         }
         $video = true;
     } finally { if ($lock) { flock($lock, LOCK_UN); fclose($lock); } }
-    idc_log('Ausweis-Prüfung: Anfrage gestellt', ['actor_id' => $uid, 'actor' => (string)($u['username'] ?? ''), 'target' => '#' . $rid, 'detail' => 'wartet auf die Besitzerin' . ($video ? ' · mit Video-Hilfe' : '')], false);
+    idc_log('Ausweis-Prüfung: Anfrage gestellt', ['actor_id' => $uid, 'actor' => (string)($u['username'] ?? ''), 'target' => '#' . $rid, 'detail' => 'wartet auf die Prüfung' . ($video ? ' · mit Video-Hilfe' : '')], false);
     idc_notify(idc_owner_id(), 'Neue Ausweis-Prüfung wartet', "Konto @" . ($u['username'] ?? '?') . " hat eine Ausweis-Kopie zur 18+-Prüfung hochgeladen.\n\n"
-        . "Ansehen und entscheiden: Zentrale → 🥽 Nexus & Apps → 🪪 Ausweis-Prüfung (nur du, mit Passwort + 2FA).\n"
+        . "Ansehen und entscheiden: Zentrale → 🥽 Nexus & Apps → 🪪 Ausweis-Prüfung (Besitzerin oder RootAdmin, Anmeldung mit 2FA).\n"
         . "Ohne Entscheidung wird das Bild nach " . IDC_KEEP_DAYS . " Tagen automatisch gelöscht.");
-    return ['rid' => $rid, 'video' => (bool)$video, 'msg' => 'Hochgeladen und verschlüsselt. Die Besitzerin prüft deine Kopie' . ($video ? ' (mit Video-Hilfe)' : '') . ' persönlich – spätestens nach ' . IDC_KEEP_DAYS . ' Tagen wird ' . ($video ? 'alles' : 'sie') . ' gelöscht, mit oder ohne Entscheidung.'];
+    return ['rid' => $rid, 'video' => (bool)$video, 'msg' => 'Hochgeladen und verschlüsselt. Die Besitzerin oder ein RootAdmin prüft deine Kopie' . ($video ? ' (mit Video-Hilfe)' : '') . ' persönlich – spätestens nach ' . IDC_KEEP_DAYS . ' Tagen wird ' . ($video ? 'alles' : 'sie') . ' gelöscht, mit oder ohne Entscheidung.'];
 }
 
 // ---------------------------------------------------------------- Löschen
@@ -469,18 +477,34 @@ function idc_task_maybe(): void {
     try { if ((int)setting('idc_task_last', '0') < idc_now() - 300) idc_task(); } catch (Throwable $e) { /* Seite läuft weiter */ }
 }
 
-// ---------------------------------------------------------------- Besitzerin: prüfen, ansehen, entscheiden
+// ---------------------------------------------------------------- Besitzerin/RootAdmin: prüfen, ansehen, entscheiden
 /** abgelehnter Zugriff → protokollieren + IdcError 403 */
 function idc_deny(?array $me, string $what, string $rid = ''): void {
-    $why = !$me ? 'nicht angemeldet' : (!empty($me['preview']) ? 'während „Ansicht als Rolle“' : 'nicht die Besitzerin');
+    $why = !$me ? 'nicht angemeldet' : (!empty($me['preview']) ? 'während „Ansicht als Rolle“' : 'weder Besitzerin noch RootAdmin');
     $key = 'idcdeny|' . (isset($me['id']) ? 'u' . (int)$me['id'] : client_ip());
     if (!nw_rate_over($key, 20)) idc_log('Ausweis-Prüfung: Zugriff abgelehnt', ['actor_id' => isset($me['id']) ? (int)$me['id'] : null, 'actor' => (string)($me['username'] ?? 'unbekannt'),
         'target' => $rid !== '' ? '#' . $rid : '', 'detail' => $what . ' – ' . $why, 'level' => 'warn', 'result' => 'abgelehnt']);
-    throw new IdcError('Nur die Besitzerin prüft Ausweis-Kopien.', 403);
+    throw new IdcError('Nur die Besitzerin und RootAdmins prüfen Ausweis-Kopien.', 403);
 }
 function idc_is_owner(?array $me): bool {
     if (!function_exists('nx_age_is_owner')) require_once __DIR__ . '/../admin/nexus_tabs.php';
     return nx_age_is_owner($me);
+}
+/** Die Besitzerin selbst (ältestes Administrator-Konto), nicht nur ein RootAdmin */
+function idc_real_owner(?array $me): bool {
+    if (!idc_is_owner($me)) return false;
+    $o = auth_account();
+    return $o !== null && (int)$o['id'] === (int)$me['id'];
+}
+/** Darf $me Kopie/Video DIESER Anfrage öffnen? Alte oder unbekannte Einwilligungs-Fassung → nur die Besitzerin. Zusätzlich gilt idc_need_owner(). */
+function idc_may_open(?array $me, array $r): bool {
+    return idc_is_owner($me) && ((int)($r['consent_ver'] ?? 0) >= IDC_CONSENT_VER || idc_real_owner($me));
+}
+function idc_need_consent(?array $me, array $r, string $what): void {
+    if (idc_may_open($me, $r)) return;
+    idc_log('Ausweis-Prüfung: Zugriff abgelehnt', ['actor_id' => (int)($me['id'] ?? 0) ?: null, 'actor' => (string)($me['username'] ?? 'unbekannt'), 'target' => '#' . $r['rid'],
+        'detail' => $what . ' – ältere Einwilligung, nur Besitzerin', 'level' => 'warn', 'result' => 'abgelehnt']);
+    throw new IdcError('Diese Anfrage wurde unter der früheren Einwilligung gestellt – öffnen und bestätigen kann sie nur die Besitzerin.', 403);
 }
 function idc_need_owner(?array $me, string $what, string $rid = '', bool $stepup = true): void {
     if (!idc_is_owner($me)) idc_deny($me, $what, $rid);
@@ -499,7 +523,7 @@ function idc_open_row(string $rid): array {
 /** Einmal-Link zum Ansehen erzeugen (an die Sitzung gebunden, IDC_VIEW_TTL Sekunden, ein Abruf) → Nonce */
 function idc_view_token(?array $me, string $rid): string {
     idc_need_owner($me, 'Ansehen vorbereiten', $rid);
-    idc_open_row($rid);
+    idc_need_consent($me, idc_open_row($rid), 'Ansehen vorbereiten');
     $n = bin2hex(random_bytes(16));
     $v = array_filter((array)($_SESSION['idc_view'] ?? []), fn($x) => (int)($x['until'] ?? 0) > idc_now());
     $v[$rid] = ['n' => hash('sha256', $n), 'until' => idc_now() + IDC_VIEW_TTL];
@@ -521,6 +545,7 @@ function idc_image_response(?array $me, string $rid, string $nonce): array {
         if (!is_array($v) || (int)$v['until'] < idc_now() || !preg_match('/^[0-9a-f]{32}$/', $nonce) || !hash_equals((string)$v['n'], hash('sha256', $nonce)))
             throw new IdcError('Der Ansichts-Link ist abgelaufen – bitte die Seite neu laden.', 403);
         $r = idc_open_row($rid);
+        idc_need_consent($me, $r, 'Bild ansehen');
         $key = idc_row_key($r);
         $blob = $key ? @file_get_contents(idc_path((string)$r['file'])) : false;
         $jpg = is_string($blob) && $key ? idc_decrypt($blob, $key, idc_aad($rid, (int)$r['user_id'])) : null;
@@ -530,6 +555,9 @@ function idc_image_response(?array $me, string $rid, string $nonce): array {
         return [200, array_merge($base, ['Content-Type: image/jpeg', 'Content-Disposition: inline', 'Content-Length: ' . strlen($jpg)]), $jpg];
     } catch (IdcError $e) { return $fail($e->http, $e->getMessage()); }
 }
+
+/** Funktion der prüfenden Person für „Prüfer:in“ */
+function idc_who(array $me): string { return idc_real_owner($me) ? 'Besitzerin' : 'RootAdmin'; }
 
 /** Gültige Tage für die Bestätigung (1–NX_MANUAL_MAX_DAYS, Standard: Höchstwert) */
 function idc_days(array $in): int {
@@ -542,6 +570,7 @@ function idc_approve(?array $me, string $rid, array $in): string {
     idc_need_owner($me, 'bestätigen', $rid);
     if (nx_panic_on()) throw new IdcError('Not-Aus (Panik) ist an – solange werden keine 18+-Freigaben vergeben. Ablehnen geht.', 423);
     $r = idc_open_row($rid);
+    idc_need_consent($me, $r, 'bestätigen');
     $days = idc_days($in);
     if (empty($in['confirm'])) throw new IdcError('Bitte bestätigen, dass du das Alter auf der Kopie selbst geprüft hast (mindestens 18 Jahre, Ausweis gültig).');
     if ((int)$r['views'] < 1) throw new IdcError('Bitte die Kopie zuerst ansehen – bestätigt wird nur, was du gesehen hast.', 409);
@@ -562,12 +591,12 @@ function idc_approve_claimed(array $me, array $r, string $rid, int $days): strin
     catch (InvalidArgumentException $e) { throw new IdcError($e->getMessage(), 409); }
     $a = nx_account($vid);
     $until = $a && nx_verified18($a) && ($a['age_src'] ?? '') === 'manual' ? (int)$a['age_manual_until'] : 0;   // 0 = wartet auf die Geräte-Freigabe
-    idc_purge_file($r, 'approved', ['decided_at' => idc_now(), 'decided_by' => 'Besitzerin (' . user_label($me) . ')', 'valid_until' => $until, 'reason' => $until ? '' : 'wartet auf Geräte-Freigabe']);
+    idc_purge_file($r, 'approved', ['decided_at' => idc_now(), 'decided_by' => idc_who($me) . ' (' . user_label($me) . ')', 'valid_until' => $until, 'reason' => $until ? '' : 'wartet auf Geräte-Freigabe']);
     idc_log('Ausweis-Prüfung: 18+ bestätigt', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $rid,
         'detail' => 'Konto #' . (int)$r['user_id'] . ' · ' . $days . ' Tage · ' . ($until ? 'bis ' . date('d.m.Y', $until) : 'wartet auf Geräte-Freigabe') . ' · Bild gelöscht', 'level' => 'warn']);
     idc_notify((int)$r['user_id'], 'Ausweis-Prüfung: 18+ bestätigt', $until
-        ? "Die Besitzerin hat deine Ausweis-Kopie geprüft: Verified 18+ gilt bis " . date('d.m.Y', $until) . ".\nDie Kopie ist gelöscht. NSFW schaltest du selbst in der App oder in Nexus Web ein."
-        : "Die Besitzerin hat deine Ausweis-Kopie geprüft. Verified 18+ wird eingetragen, sobald sie es auf ihrem Gerät bestätigt hat.\nDie Kopie ist gelöscht.");
+        ? (idc_real_owner($me) ? 'Die Besitzerin' : 'Ein RootAdmin') . " hat deine Ausweis-Kopie geprüft: Verified 18+ gilt bis " . date('d.m.Y', $until) . ".\nDie Kopie ist gelöscht. NSFW schaltest du selbst in der App oder in Nexus Web ein."
+        : (idc_real_owner($me) ? 'Die Besitzerin' : 'Ein RootAdmin') . " hat deine Ausweis-Kopie geprüft. Verified 18+ wird eingetragen, sobald die Besitzerin es auf ihrem Gerät bestätigt hat.\nDie Kopie ist gelöscht.");
     return $msg . ' · Die Ausweis-Kopie ist gelöscht.';
 }
 /** ❌ ablehnen (mit Grund) → Bild sofort löschen, Hinweis an das Konto */
@@ -579,8 +608,8 @@ function idc_reject(?array $me, string $rid, array $in): string {
     if (preg_match('~data:[a-z]+/|base64,|[A-Za-z0-9+/=]{120,}|\b\d{1,2}\.\d{1,2}\.\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b~i', $why) || preg_match('~[A-Z0-9]{9,}~', $why))
         throw new IdcError('Nur einen Grund – keine Ausweisdaten (kein Datum, keine Ausweis- oder Zugangsnummer) in den Text.');
     if (!idc_claim($r)) throw new IdcError(IDC_BUSY, 409);
-    idc_purge_file($r, 'rejected', ['decided_at' => idc_now(), 'decided_by' => 'Besitzerin (' . user_label($me) . ')', 'reason' => $why]);
+    idc_purge_file($r, 'rejected', ['decided_at' => idc_now(), 'decided_by' => idc_who($me) . ' (' . user_label($me) . ')', 'reason' => $why]);
     idc_log('Ausweis-Prüfung: abgelehnt', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $rid, 'detail' => 'Konto #' . (int)$r['user_id'] . ' · ' . $why . ' · Bild gelöscht', 'level' => 'warn']);
-    idc_notify((int)$r['user_id'], 'Ausweis-Prüfung: nicht bestätigt', "Die Besitzerin konnte dein Alter mit der hochgeladenen Kopie nicht bestätigen.\nGrund: " . $why . "\n\nDie Kopie ist gelöscht. Du kannst es unter „18+ verifizieren“ erneut versuchen oder dich über VRChat bestätigen.");
+    idc_notify((int)$r['user_id'], 'Ausweis-Prüfung: nicht bestätigt', (idc_real_owner($me) ? 'Die Besitzerin' : 'Ein RootAdmin') . " konnte dein Alter mit der hochgeladenen Kopie nicht bestätigen.\nGrund: " . $why . "\n\nDie Kopie ist gelöscht. Du kannst es unter „18+ verifizieren“ erneut versuchen oder dich über VRChat bestätigen.");
     return 'Abgelehnt – die Ausweis-Kopie ist gelöscht, die Person bekommt den Grund.';
 }

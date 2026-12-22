@@ -1,24 +1,24 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Zentrale → 🥽 Nexus & Apps → „🪪 Ausweis-Prüfung“ – NUR die Besitzerin (nx_age_is_owner: nie weitere Admins, RootAdmin, „Ansicht
+ * Zentrale → 🥽 Nexus & Apps → „🪪 Ausweis-Prüfung“ – nur Besitzerin und RootAdmins (nx_age_is_owner: nie weitere Admins, „Ansicht
  * als Rolle“, Admin-App, Bot oder API; der Bereich ist für alle anderen unsichtbar, die Aktionen lehnen zusätzlich ab und protokollieren).
  * Liste offener Anfragen (Konto, Datum, Restzeit) · Ansehen erst nach frischem Step-up (Passwort + 2FA, 5 Minuten) über einen
  * Einmal-Link · ✅ bestätigen (bestehender manueller Weg, höchstens NX_MANUAL_MAX_DAYS = 183 Tage) / ❌ ablehnen mit Grund → Bild sofort gelöscht.
  * 🎥 Video-Hilfe (inc/modules/videocheck.php): Ergebnis-Karte mit Ampel und Klartext neben der Kopie, Einzelbilder als Übersichtsbild über
  * einen eigenen Einmal-Link (gleiche Regeln), „Jetzt auswerten“ – nur eine Hilfe, bestätigt wird weiter über den bestehenden Weg.
  * 🎥 Das Video ist PFLICHT (Besitzerin 2026-12-13): ohne Auswerte-Dienst ist der Ausweis-Weg geschlossen. „👁 Formular-Vorschau“ öffnet
- * alter18.php?vorschau=1 (nur die Besitzerin, Hochladen/Video-Senden aus, auch ohne verbundenes VRChat-Konto).
+ * alter18.php?vorschau=1 (nur Besitzerin/RootAdmin, Hochladen/Video-Senden aus, auch ohne verbundenes VRChat-Konto).
  * Logik: inc/modules/idcheck.php. Kein Inline-Skript: Rückfragen über form[data-confirm] (assets/js/roles.js), Passkey über webauthn.js.
  */
 require_once __DIR__ . '/../modules/idcheck.php';
 require_once __DIR__ . '/../modules/videocheck.php';
 
 const IDC_ADMIN_TABS = ['idcheck' => ['🪪', 'Ausweis-Prüfung', 'admin.access']];
-/** Aktionen → Recht für admin.php ($perm_for); dass es die Besitzerin ist, prüft admin_idc_post / das Modul selbst */
+/** Aktionen → Recht für admin.php ($perm_for); dass es Besitzerin oder RootAdmin ist, prüft admin_idc_post / das Modul selbst */
 const IDC_ADMIN_ACTIONS = ['idc_stepup' => 'admin.access', 'idc_approve' => 'admin.access', 'idc_reject' => 'admin.access', 'idc_vc_analyse' => 'admin.access'];
 
-/** Bereich nur für die Besitzerin sichtbar */
+/** Bereich nur für Besitzerin und RootAdmins sichtbar */
 function idc_tab_visible(?array $me = null): bool { return idc_is_owner($me ?? current_user()); }
 
 function admin_idc_post(string $act, #[\SensitiveParameter] array $in): string {
@@ -58,7 +58,7 @@ function admin_idc_view(?array $me = null): void {
     $me = $me ?? current_user();
     echo IDC_CSS . '<div class="grid2 idc-grid">';
     if (!idc_is_owner($me)) {
-        echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🪪 Ausweis-Prüfung</span></div><p>Nur die Besitzerin prüft Ausweis-Kopien – nie andere Admins, RootAdmin, Bot, Admin-App oder API.</p></div></div>';
+        echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🪪 Ausweis-Prüfung</span></div><p>Nur die Besitzerin und RootAdmins prüfen Ausweis-Kopien – nie andere Admins, Bot, Admin-App oder API.</p></div></div>';
         return;
     }
     idc_task_maybe();   // Ablauf nach 7 Tagen auch, wenn der Aufgabenplaner ruht (gedrosselt)
@@ -78,15 +78,15 @@ function admin_idc_view(?array $me = null): void {
         foreach ($open as $r) {
             $u = user_load((int)$r['user_id']);
             echo '<tr><td>' . e($u ? '@' . $u['username'] : 'Konto #' . (int)$r['user_id']) . '</td><td>' . e(date('d.m.Y H:i', (int)$r['created'])) . '</td><td>' . e(idc_h_left((int)$r['created'])) . '</td><td>' . (int)$r['views'] . '</td>'
-                . '<td>' . idc_h_vc_badge(vc_for_request((int)$r['id']), $ok) . '</td>'
-                . '<td>' . ($ok ? '<a class="btn btn-sm" href="admin.php?tab=idcheck&amp;idc=' . e($r['rid']) . '#idc-view">Ansehen</a>' : '<span class="muted small">erst bestätigen</span>') . '</td></tr>';
+                . '<td>' . idc_h_vc_badge(vc_for_request((int)$r['id']), $ok && idc_may_open($me, $r)) . '</td>'
+                . '<td>' . ($ok ? '<a class="btn btn-sm" href="admin.php?tab=idcheck&amp;idc=' . e($r['rid']) . '#idc-view">' . (idc_may_open($me, $r) ? 'Ansehen' : 'nur Besitzerin') . '</a>' : '<span class="muted small">erst bestätigen</span>') . '</td></tr>';
         }
         echo '</tbody></table></div>';
     }
     echo '<p class="muted small">Ohne Entscheidung wird jede Kopie nach ' . IDC_KEEP_DAYS . ' Tagen automatisch gelöscht; die Person bekommt einen Hinweis.</p></div>';
 
     // ---- Bestätigung
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔐 Bestätigung</span><span class="muted small">nur Besitzerin</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔐 Bestätigung</span><span class="muted small">Besitzerin und RootAdmins</span></div>';
     echo '<p class="small"><a class="btn btn-sm" href="alter18.php?vorschau=1">👁 Formular-Vorschau</a> <span class="muted">so sieht alter18.php für Personen aus – Hochladen und Video-Senden sind dort abgeschaltet.</span></p>';
     if ($ok) echo '<p class="small">✓ Anmeldung mit 2FA – keine erneute Abfrage.</p>';
     else echo '<p class="small">Ausweis-Kopien siehst du nur aus einer Anmeldung mit 2FA. Jeder Abruf steht im Protokoll.</p>'
@@ -101,7 +101,10 @@ function admin_idc_view(?array $me = null): void {
     echo '</div>';
 
     // ---- Ansicht einer Anfrage
-    if ($ok && $sel !== '' && ($r = idc_row($sel)) && $r['status'] === 'open' && !idc_expired($r)) {
+    if ($ok && $sel !== '' && ($r = idc_row($sel)) && $r['status'] === 'open' && !idc_expired($r) && !idc_may_open($me, $r)) {
+        echo '<div class="panel sz-xl" id="idc-view"><div class="panel-title"><span>// 🪪 Anfrage #' . e(substr($sel, 0, 8)) . '</span></div>'
+            . '<p role="status">Diese Anfrage wurde unter der früheren Einwilligung („nur die Besitzerin“) gestellt. Kopie und Video öffnen und bestätigen kann nur die Besitzerin.</p></div>';
+    } elseif ($ok && $sel !== '' && ($r = idc_row($sel)) && $r['status'] === 'open' && !idc_expired($r)) {
         $u = user_load((int)$r['user_id']);
         $acc = vrc_account((int)$r['user_id']);
         $vidNow = strtolower((string)($acc['vrc_id'] ?? ''));
@@ -136,7 +139,7 @@ function admin_idc_view(?array $me = null): void {
 
     // ---- letzte Entscheidungen (nur Ergebnis-Daten)
     $rec = idc_recent(20);
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🧾 Zuletzt entschieden</span><span class="muted small">gespeichert: Ergebnis, Methode, Datum, Prüferin, Ablauf</span></div>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🧾 Zuletzt entschieden</span><span class="muted small">gespeichert: Ergebnis, Methode, Datum, prüfende Person, Ablauf</span></div>';
     if (!$rec) echo '<p class="muted">Noch nichts.</p>';
     else {
         echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Konto</th><th>Ergebnis</th><th>Datum</th><th>Von</th><th>Gültig bis / Grund</th></tr></thead><tbody>';
@@ -187,5 +190,5 @@ function admin_idc_vc_card(array $me, string $rid, array $v): void {
     if ($n !== '') echo '<img class="idc-img" src="admin.php?vc_img=' . e($rid) . '&amp;n=' . e($n) . '" alt="Einzelbilder des Videos der Anfrage ' . e(substr($rid, 0, 8)) . ' (nur für die Prüfung)" referrerpolicy="no-referrer" decoding="async">'
         . '<p class="muted small">' . (int)$v['nframes'] . ' Einzelbilder · Link gilt einmal und ' . (IDC_VIEW_TTL / 60) . ' Minuten.</p>';
     echo '<p class="small vc-note"><b>Nur eine Hilfe, kein Beweis.</b> „Aufgabe erfüllt“ ist nur ein Hinweis (kein Beweis für eine lebende Person), der Gesichtsabgleich kann irren (altes Passbild, Licht, Brille). '
-        . 'Prüfe Geburtsdatum, Gültigkeit und Foto selbst – bestätigt wird wie bisher nur von dir. Video, Gesichtsdaten und Ergebnis werden mit deiner Entscheidung gelöscht.</p></div>';
+        . 'Prüfe Geburtsdatum, Gültigkeit und Foto selbst – bestätigt wird nur von Hand (Besitzerin oder RootAdmin). Video, Gesichtsdaten und Ergebnis werden mit deiner Entscheidung gelöscht.</p></div>';
 }

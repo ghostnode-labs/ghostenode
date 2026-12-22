@@ -219,7 +219,7 @@ function audit(string $action, string $detail = '', string $level = 'info', ?arr
             $u['id'] ?? null, $u['username'] ?? '', mb_substr($action, 0, 120), mb_substr($detail, 0, 500), $level,
             client_ip(), mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 160),
         ]);
-        // Protokoll begrenzen (auch ohne Cron): IP nach 90 Tagen leeren, Einträge nach der eingestellten Frist löschen
+        // Protokoll begrenzen (auch ohne Cron): IP und Browser-Kennung nach 90 Tagen leeren, Einträge nach der eingestellten Frist löschen
         if (random_int(1, 50) === 1) { require_once __DIR__ . '/logs.php'; log_prune_audit(); }
     } catch (Throwable $e) { /* Protokoll darf nie die Seite stoppen */ }
     // 9.6: zusätzlich ins einheitliche Ereignis-Log und – bei Verwaltungs-Aktionen – ins Audit-Log (inc/core/logs.php); das alte Protokoll bleibt

@@ -46,7 +46,7 @@ const LOG_LEVEL_NAMES = ['info' => 'Info', 'warn' => 'Warnung', 'error' => 'Fehl
 const LOG_RESULTS = ['ok', 'fehler', 'abgelehnt'];
 const LOG_DIGEST_STEPS = [0 => 'sofort', 5 => 'alle 5 min', 15 => 'alle 15 min', 60 => 'stündlich', 1440 => 'täglich'];
 const LOG_GIVE_UP = 3 * 86400;
-const LOG_IP_KEEP_DAYS = 90;   // altes Protokoll (audit_log): volle IP-Adresse nach so vielen Tagen leeren (Speicherbegrenzung, Art. 5 Abs. 1 lit. e DSGVO)
+const LOG_IP_KEEP_DAYS = 90;   // altes Protokoll (audit_log): volle IP-Adresse und Browser-Kennung nach so vielen Tagen leeren (Speicherbegrenzung, Art. 5 Abs. 1 lit. e DSGVO)
 
 /** Bereich aus dem Text eines alten audit()-Aufrufs ableiten (erste passende Regel gewinnt) */
 function log_area_guess(string $action, string $detail = ''): string {
@@ -451,10 +451,10 @@ function log_outbox_stats(): array {
 /** Aufbewahrung von Ereignis-Log und altem Protokoll in Tagen (Einstellung „audit_keep_days“, mindestens 30) */
 function log_keep_days(): int { return max(30, (int)setting('audit_keep_days', '365')); }
 
-/** Altes Protokoll (audit_log): IP-Adresse nach LOG_IP_KEEP_DAYS leeren, Einträge nach der eingestellten Frist löschen → gelöschte Zeilen */
+/** Altes Protokoll (audit_log): IP-Adresse und Browser-Kennung nach LOG_IP_KEEP_DAYS leeren, Einträge nach der eingestellten Frist löschen → gelöschte Zeilen */
 function log_prune_audit(): int {
     $db = site_db();
-    $db->exec("UPDATE audit_log SET ip = '' WHERE ip <> '' AND ts < datetime('now','localtime','-" . LOG_IP_KEEP_DAYS . " days')");
+    $db->exec("UPDATE audit_log SET ip = '', agent = '' WHERE (ip <> '' OR agent <> '') AND ts < datetime('now','localtime','-" . LOG_IP_KEEP_DAYS . " days')");
     return (int)$db->exec("DELETE FROM audit_log WHERE ts < datetime('now','localtime','-" . log_keep_days() . " days')");
 }
 

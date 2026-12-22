@@ -213,7 +213,7 @@ function tasks_cleanup(): string {
     $db = site_db();
     $st = $db->prepare("DELETE FROM user_sessions WHERE last_seen < datetime('now','localtime','-31 days')"); $st->execute(); $n['Sitzungen'] = $st->rowCount();
     $st = $db->prepare('DELETE FROM login_attempts WHERE last < ?'); $st->execute([time() - 86400]); $n['Sperren'] = $st->rowCount();
-    try { require_once __DIR__ . '/logs.php'; $n['Protokoll'] = log_prune_audit(); } catch (Throwable $e) { /* IP nach 90 Tagen leeren, Einträge nach der Frist */ }
+    try { require_once __DIR__ . '/logs.php'; $n['Protokoll'] = log_prune_audit(); } catch (Throwable $e) { /* IP und Browser-Kennung nach 90 Tagen leeren, Einträge nach der Frist */ }
     try {
         require_once APP_ROOT . '/inc/modules/vrchat.php';
         $st = vrc_db()->prepare('DELETE FROM osc_queue WHERE created < ?'); $st->execute([time() - 7 * 86400]); $n['OSC'] = $st->rowCount();

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 declare(strict_types=1);
 /**
- * 🔞 18+ verifizieren – per Ausweis-Kopie mit persönlicher Prüfung durch die Besitzerin (Rückfall-Weg neben VRChat).
+ * 🔞 18+ verifizieren – per Ausweis-Kopie mit persönlicher Prüfung durch die Besitzerin oder einen RootAdmin (Rückfall-Weg neben VRChat).
  * <title>18+ verifizieren</title>
  *   alter18.php            Erklärung, Einwilligung, Schwärzen im Browser (assets/js/alter18.js), Hochladen, Stand der eigenen Anfrage
  *   POST action=submit     Bild (nur das im Browser bearbeitete Canvas-Bild) + consent/own/canvas → verschlüsselt gespeichert
@@ -10,13 +10,13 @@ declare(strict_types=1);
  *   POST action=vc_task    (JSON) 🎥 Video (PFLICHT seit 2026-12-13): zufällige Aufgabe für die Aufnahme (inc/modules/videocheck.php); die
  *                          Einzelbilder kommen mit action=submit (vc=1, vc_consent, vc_task, vc_frames) und werden danach lokal ausgewertet.
  *                          Ohne Video nimmt der Server nichts an; ohne Auswerte-Dienst ist der Ausweis-Weg geschlossen (IDC_CLOSED).
- *   ?vorschau=1|vrchat|zu  nur die Besitzerin (nx_age_is_owner): Formular-Vorschau – alles sichtbar, Hochladen/Video-Senden abgeschaltet,
+ *   ?vorschau=1|vrchat|zu  nur Besitzerin und RootAdmins (nx_age_is_owner): Formular-Vorschau – alles sichtbar, Hochladen/Video-Senden abgeschaltet,
  *                          auch ohne verbundenes VRChat-Konto; „vrchat“/„zu“ zeigen die Karte ohne VRChat bzw. bei geschlossenem Weg.
  * Aufbau (4-Spalten-Raster): Kopf (XL) · darunter .a18-split (XL, innen 4 Spalten): links sz-m die EINE Hauptaktion (Formular bzw.
  * „VRChat verbinden“ / Stand), rechts sz-m die Info-Karten. Beide Spalten sind immer gleich hoch (Grid stretch, letzte Karte jeder Spalte
  * wächst mit) – keine Lücke, auch wenn das Formular beim Schwärzen oder mit Kamera wächst. Schmal/Handy: Hauptaktion zuerst, darunter Info.
  * Nur angemeldet, mit verbundenem VRChat-Konto, nie während Not-Aus (Panik). Logik und Regeln: inc/modules/idcheck.php.
- * Prüfung: Zentrale → 🪪 Ausweis-Prüfung (nur die Besitzerin).
+ * Prüfung: Zentrale → 🪪 Ausweis-Prüfung (Besitzerin und RootAdmins; Anfragen mit älterer Einwilligung nur die Besitzerin).
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
@@ -33,11 +33,11 @@ header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
 header('X-Robots-Tag: noindex, nofollow');
 $vcOn = vc_available();
-// 👁 Vorschau nur für die Besitzerin (nie bei POST; alle anderen sehen mit ?vorschau die normale Seite)
+// 👁 Vorschau nur für Besitzerin und RootAdmins (nie bei POST; alle anderen sehen mit ?vorschau die normale Seite)
 $pv = $isPost ? '' : (string)($_GET['vorschau'] ?? '');
 $preview = in_array($pv, ['1', 'vrchat', 'zu'], true) && idc_is_owner($me);
 if (!$preview) $pv = '';   // alle anderen: ?vorschau wirkt nirgends (auch nicht auf Hinweise)
-// 🎥 Kamera nur auf dieser Seite und nur, wenn die Video-Hilfe eingerichtet ist oder die Besitzerin die Vorschau ansieht (sonst bleibt camera=() wie überall)
+// 🎥 Kamera nur auf dieser Seite und nur, wenn die Video-Hilfe eingerichtet ist oder Besitzerin/RootAdmin die Vorschau ansehen (sonst bleibt camera=() wie überall)
 if ($vcOn || $preview) header('Permissions-Policy: camera=(self), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()');
 
 if ($isPost) {
@@ -104,7 +104,7 @@ $video = $vcOn || $preview;
 
 <section class="a18-card sz-xl a18-hero">
     <h1>🪪 18+ verifizieren</h1>
-    <p>Ausweis-Prüfung mit kurzem Video durch die Besitzerin von GhostNode – ein <b>freiwilliger Rückfall-Weg</b>, falls die Bestätigung über VRChat bei dir nicht klappt.</p>
+    <p>Ausweis-Prüfung mit kurzem Video durch die Besitzerin oder einen RootAdmin von GhostNode – ein <b>freiwilliger Rückfall-Weg</b>, falls die Bestätigung über VRChat bei dir nicht klappt.</p>
     <p class="a18-state">
     <?php if ($preview): ?><span class="a18-muted">Vorschau – hier steht sonst der Stand der eigenen Anfrage.</span>
     <?php elseif (!empty($st['verified'])): ?><span class="a18-ok">✔ Du bist Verified 18+ – gültig bis <?php echo $h(date('d.m.Y', (int)$st['until'])); ?>.</span>
@@ -121,14 +121,14 @@ $info = []; ?>
 <?php ob_start(); ?>
 <section class="a18-card">
     <h2>Wozu?</h2>
-    <p>„Verified 18+“ schaltet – nur wenn du es selbst willst – den 18+-Bereich auf der Webseite, in VRC Nexus und im Discord-Bot frei. Normalerweise bestätigst du das über VRChats eigene Altersverifizierung (<a href="me.php?tab=age#age">Mein Bereich → Altersfreigabe</a>). Wenn das nicht geht, kann die Besitzerin dein Alter <b>persönlich</b> anhand einer Ausweis-Kopie und eines kurzen Videos prüfen.</p>
+    <p>„Verified 18+“ schaltet – nur wenn du es selbst willst – den 18+-Bereich auf der Webseite, in VRC Nexus und im Discord-Bot frei. Normalerweise bestätigst du das über VRChats eigene Altersverifizierung (<a href="me.php?tab=age#age">Mein Bereich → Altersfreigabe</a>). Wenn das nicht geht, kann die Besitzerin oder ein RootAdmin dein Alter <b>persönlich</b> anhand einer Ausweis-Kopie und eines kurzen Videos prüfen.</p>
     <p>Andere Wege bleiben: VRChat-Verifizierung jederzeit, später auch die EU-Wallet (EUDI). Die Ausweis-Prüfung ist <b>freiwillig</b>.</p>
 </section>
 <?php $info['wozu'] = ob_get_clean(); ?>
 <?php ob_start(); ?>
 <section class="a18-card">
     <h2>Ehrlich gesagt</h2>
-    <p>Eine Sichtprüfung einer Ausweis-Kopie ist <b>kein</b> von der KJM anerkanntes Altersverifikationssystem. Sie ist die persönliche Prüfung der Besitzerin – sie trägt dafür die Verantwortung. Das Video und seine automatische Auswertung sind nur eine Hilfe für sie; „Verified 18+“ vergibt <b>nur die Besitzerin</b>, nie ein Programm. Wer sich als 18+ ausgibt, ohne es zu sein, wird gesperrt.</p>
+    <p>Eine Sichtprüfung einer Ausweis-Kopie ist <b>kein</b> von der KJM anerkanntes Altersverifikationssystem. Sie ist die persönliche Prüfung durch die Besitzerin oder einen RootAdmin. Das Video und seine automatische Auswertung sind nur eine Hilfe dafür; „Verified 18+“ vergibt nach der Prüfung <b>nur ein Mensch</b> (Besitzerin oder RootAdmin), nie ein Programm. Wer sich als 18+ ausgibt, ohne es zu sein, wird gesperrt.</p>
     <p>Nach dem Personalausweisgesetz (§ 20) darf eine Kopie nur mit deiner Einwilligung gemacht werden, muss als Kopie erkennbar sein, und du darfst alles schwärzen, was nicht gebraucht wird.</p>
 </section>
 <?php $info['ehrlich'] = ob_get_clean(); ?>
@@ -138,10 +138,10 @@ $info = []; ?>
     <ul class="a18-list">
         <li>Nur die <b>Vorderseite</b>, so wie du sie im Browser geschwärzt hast, mit dem Aufdruck „<?php echo $h(IDC_WATERMARK); ?>“.</li>
         <li>Auf dem Server neu erzeugt (keine Metadaten, kein Standort) und <b>sofort verschlüsselt</b> (AES-256-GCM, eigener Schlüssel je Anfrage). Unverschlüsselt nur kurz als Zwischendatei beim Hochladen, die sofort gelöscht wird. Nicht in Backups.</li>
-        <li>Das <b>kurze Video</b> (Pflicht, ca. 7 Sekunden, eigene Einwilligung): 10–20 Einzelbilder, lokal auf unserem Server ausgewertet, ohne US-Cloud – nur als Hilfe für die Besitzerin, verschlüsselt und gelöscht wie die Kopie.</li>
-        <li>Ansehen kann <b>nur die Besitzerin</b> – nach erneuter Anmeldung mit Passwort + 2FA; jeder Abruf wird protokolliert. Keine automatische Freigabe, keine Weitergabe.</li>
+        <li>Das <b>kurze Video</b> (Pflicht, ca. 7 Sekunden, eigene Einwilligung): 10–20 Einzelbilder, lokal auf unserem Server ausgewertet, ohne US-Cloud – nur als Hilfe für die prüfende Person, verschlüsselt und gelöscht wie die Kopie.</li>
+        <li>Ansehen können <b>nur die Besitzerin und RootAdmins</b> (RootAdmins nur mit eigenem gültigem Verified 18+), aus einer Anmeldung mit zweitem Faktor; jeder Abruf wird protokolliert. Keine automatische Freigabe, keine Weitergabe.</li>
         <li>Gelöscht <b>sofort nach der Entscheidung</b>, spätestens nach <b><?php echo IDC_KEEP_DAYS; ?> Tagen</b>, beim Zurückziehen oder bei Kontolöschung.</li>
-        <li>Danach bleibt nur: Ergebnis, Methode „Ausweis-Upload“, Datum, Prüferin und Ablaufdatum (höchstens <?php echo NX_MANUAL_MAX_DAYS; ?> Tage).</li>
+        <li>Danach bleibt nur: Ergebnis, Methode „Ausweis-Upload“, Datum, prüfende Person und Ablaufdatum (höchstens <?php echo NX_MANUAL_MAX_DAYS; ?> Tage).</li>
     </ul>
     <p class="a18-muted">Mehr: <a href="datenschutz.php#ausweis">Datenschutz → Ausweis-Prüfung</a></p>
 </section>
@@ -165,7 +165,7 @@ $info = []; ?>
     <p>„Verified 18+“ hängt an deinem Nexus-Konto (VRChat-ID). Verbinde dein VRChat-Konto mit der Webseite – danach hast du zwei Wege:</p>
     <ul class="a18-list">
         <li><b>Über VRChat</b> (empfohlen): VRChats eigene Altersverifizierung übernehmen – ohne Ausweis, ein Klick in Mein Bereich.</li>
-        <li><b>Per Ausweis mit Video</b> (hier): geschwärzte Vorderseite + kurzes Video, die Besitzerin prüft persönlich.</li>
+        <li><b>Per Ausweis mit Video</b> (hier): geschwärzte Vorderseite + kurzes Video, die Besitzerin oder ein RootAdmin prüft persönlich.</li>
     </ul>
     <p class="a18-act"><a class="btn btn-gold a18-big" href="nexus.php">VRChat verbinden</a></p>
     <?php if ($closed !== '' || $pv === 'zu'): ?><p class="a18-muted">Hinweis: <?php echo $h(IDC_CLOSED); ?></p><?php endif; ?>
@@ -181,7 +181,7 @@ $info = []; ?>
 <section class="a18-card a18-main" id="a18-main">
     <h2>Dein Stand</h2>
     <?php if (!empty($st['verified'])): ?><p class="a18-ok">✔ Du bist schon „Verified 18+“ – eine Ausweis-Prüfung ist nicht nötig.</p><p class="a18-act"><a class="btn a18-big" href="me.php?tab=age#age">Zu Mein Bereich → Altersfreigabe</a></p>
-    <?php elseif ($open): ?><p class="a18-wait">⏳ Deine Anfrage wartet auf die persönliche Prüfung durch die Besitzerin (höchstens <?php echo IDC_KEEP_DAYS; ?> Tage). Du bekommst Bescheid im Postfach.</p>
+    <?php elseif ($open): ?><p class="a18-wait">⏳ Deine Anfrage wartet auf die persönliche Prüfung durch die Besitzerin oder einen RootAdmin (höchstens <?php echo IDC_KEEP_DAYS; ?> Tage). Du bekommst Bescheid im Postfach.</p>
     <form method="POST" action="alter18.php" data-a18-confirm="Anfrage zurückziehen und Kopie + Video sofort löschen?"><input type="hidden" name="action" value="withdraw"><button class="btn btn-danger">Anfrage zurückziehen &amp; Kopie löschen</button></form>
     <?php else: ?><p class="a18-bad" role="alert">⚠ <?php echo $h($why); ?></p><p class="a18-act"><a class="btn a18-big" href="me.php?tab=age#age">Zu Mein Bereich → Altersfreigabe</a></p><?php endif; ?>
 </section>
@@ -190,7 +190,7 @@ $info = []; ?>
 <form class="a18-card a18-tool a18-main" id="a18-form" method="POST" action="alter18.php" enctype="multipart/form-data" hidden data-max="<?php echo IDC_MAX_BYTES; ?>" data-mark="<?php echo $h(IDC_WATERMARK); ?>"<?php echo $preview ? ' data-preview="1"' : ''; ?>>
     <h2>Ausweis-Vorderseite vorbereiten</h2>
     <p class="a18-small">Vier Schritte: Bild wählen, schwärzen, einwilligen, kurzes Video aufnehmen – dann hochladen. <b>Das Video ist Pflicht.</b></p>
-    <input type="hidden" name="action" value="submit"><input type="hidden" name="canvas" value="1">
+    <input type="hidden" name="action" value="submit"><input type="hidden" name="canvas" value="1"><input type="hidden" name="consent_ver" value="<?php echo IDC_CONSENT_VER; ?>">
     <label class="a18-file"><span>1. Bild auswählen (JPEG, PNG oder WebP – bleibt bis zum Hochladen nur in deinem Browser)</span><input type="file" id="a18-file" accept="image/jpeg,image/png,image/webp"></label>
     <div class="a18-bar" role="toolbar" aria-label="Werkzeuge zum Schwärzen">
         <button type="button" class="btn btn-sm" data-a18="undo" disabled>↶ Rückgängig</button>
@@ -201,13 +201,13 @@ $info = []; ?>
     <div class="a18-stage"><canvas id="a18-canvas" tabindex="0" role="img" aria-label="Ausweis-Vorschau. Mit der Maus oder dem Finger Rechtecke zum Schwärzen aufziehen. Tastatur: Pfeiltasten verschieben den Rahmen, Umschalt + Pfeiltasten ändern die Größe, Eingabe schwärzt." aria-describedby="a18-help"></canvas><p class="a18-empty" id="a18-empty">Noch kein Bild ausgewählt.</p></div>
     <p class="a18-muted" id="a18-help">2. Rechtecke aufziehen = schwärzen. Tastatur: Bild anwählen, Pfeiltasten verschieben den Rahmen, Umschalt + Pfeiltasten ändern die Größe, Eingabe schwärzt.</p>
     <fieldset class="a18-consent"><legend>3. Einwilligung zur Ausweis-Kopie</legend>
-        <label><input type="checkbox" name="consent" value="1" required> <span>Ich willige ein, dass GhostNode diese als Kopie gekennzeichnete Ausweis-Kopie verschlüsselt speichert und die Besitzerin sie <b>nur zur Altersprüfung</b> ansieht (§ 20 PAuswG, Art. 6 Abs. 1 lit. a DSGVO). Gelöscht wird sie nach der Entscheidung, spätestens nach <?php echo IDC_KEEP_DAYS; ?> Tagen. Ich kann die Einwilligung jederzeit widerrufen (Anfrage zurückziehen).</span></label>
+        <label><input type="checkbox" name="consent" value="1" required> <span>Ich willige ein, dass GhostNode diese als Kopie gekennzeichnete Ausweis-Kopie verschlüsselt speichert und die Besitzerin oder ein RootAdmin sie <b>nur zur Altersprüfung</b> ansieht (§ 20 PAuswG, Art. 6 Abs. 1 lit. a DSGVO). Gelöscht wird sie nach der Entscheidung, spätestens nach <?php echo IDC_KEEP_DAYS; ?> Tagen. Ich kann die Einwilligung jederzeit widerrufen (Anfrage zurückziehen).</span></label>
         <label><input type="checkbox" name="own" value="1" required> <span>Es ist mein eigener, gültiger Ausweis (Personalausweis, Reisepass oder Führerschein).</span></label>
     </fieldset>
 <?php if ($video): ?>
     <fieldset class="a18-consent a18-vc" id="a18-vc"<?php echo $preview ? " data-moves='" . $h(json_encode(VC_MOVES, JSON_UNESCAPED_UNICODE)) . "'" : ''; ?>>
         <legend>4. Kurzes Video (Pflicht, ca. 7 Sekunden)</legend>
-        <p class="a18-small">Ohne Video wird keine Kopie angenommen. Du nimmst mit deiner Kamera etwa 7 Sekunden auf und machst drei <b>zufällige</b> Kopfbewegungen zu Zeitpunkten, die der Server vorgibt (höchstens <?php echo VC_TASK_DAY; ?> Aufgaben in 24 Stunden). Unser eigener Server prüft daraus <b>lokal, ohne US-Cloud</b>: ob du die Aufgabe erfüllt hast (nur ein Hinweis, kein Beweis), ob dein Gesicht zum Foto auf der Kopie passt, und er liest das Geburtsdatum. Die Besitzerin sieht nur das Ergebnis (z. B. „Gesicht passt, Aufgabe erfüllt, 23 Jahre“) und auf Wunsch die Einzelbilder – entscheiden tut <b>nur sie</b>.</p>
+        <p class="a18-small">Ohne Video wird keine Kopie angenommen. Du nimmst mit deiner Kamera etwa 7 Sekunden auf und machst drei <b>zufällige</b> Kopfbewegungen zu Zeitpunkten, die der Server vorgibt (höchstens <?php echo VC_TASK_DAY; ?> Aufgaben in 24 Stunden). Unser eigener Server prüft daraus <b>lokal, ohne US-Cloud</b>: ob du die Aufgabe erfüllt hast (nur ein Hinweis, kein Beweis), ob dein Gesicht zum Foto auf der Kopie passt, und er liest das Geburtsdatum. Die prüfende Person (Besitzerin oder RootAdmin) sieht das Ergebnis (z. B. „Gesicht passt, Aufgabe erfüllt, 23 Jahre“) und auf Wunsch die Einzelbilder – entscheiden tut <b>nur sie selbst</b>, nie das Programm.</p>
         <p class="a18-small">Gespeichert werden 10–20 Einzelbilder (kein Ton, keine Videodatei), sofort verschlüsselt, gelöscht mit der Kopie: nach der Entscheidung, spätestens nach <?php echo IDC_KEEP_DAYS; ?> Tagen. Möchtest du kein Video: bestätige über VRChat (<a href="me.php?tab=age#age">Mein Bereich → Altersfreigabe</a>). Mehr: <a href="datenschutz.php#ausweis-video">Datenschutz → Video</a></p>
         <label><input type="checkbox" name="vc_consent" value="1" id="a18-vc-consent" required> <span>Ich willige <b>ausdrücklich</b> ein, dass GhostNode die Einzelbilder meines Gesichts und das Foto auf der Kopie <b>automatisch vergleicht</b> (biometrische Daten, Art. 9 Abs. 2 lit. a DSGVO) und das Geburtsdatum ausliest – nur zur Altersprüfung, nur auf dem eigenen Server, ohne Weitergabe. Freiwillig; widerrufen kann ich jederzeit (Anfrage zurückziehen = alles gelöscht).</span></label>
         <div class="a18-bar" role="toolbar" aria-label="Video">

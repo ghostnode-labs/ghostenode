@@ -45,7 +45,16 @@ function throws(callable $f, string $rx = '', int $http = 0): bool {
 }
 $engine = db_is_mysql() ? 'MySQL' : 'SQLite';
 $db = site_db(); $nx = nx_db();
+// Altbestand (Schema 1, ohne consent_ver) samt offener Anfrage – idc_schema() muss die Spalte ergänzen, der alte Wert bleibt 0
+$db->exec('DROP TABLE IF EXISTS idcheck_requests');
+$db->exec("CREATE TABLE idcheck_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, rid TEXT NOT NULL DEFAULT '', user_id INTEGER NOT NULL DEFAULT 0, vrc_id TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'open', method TEXT NOT NULL DEFAULT 'ausweis_upload', file TEXT NOT NULL DEFAULT '', wkey TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0,
+    decided_at INTEGER NOT NULL DEFAULT 0, decided_by TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', valid_until INTEGER NOT NULL DEFAULT 0)");
+$db->prepare('INSERT INTO idcheck_requests (rid, user_id, created) VALUES (?, ?, ?)')->execute([str_repeat('a', 20), 999999, time()]);
+set_setting('idc_schema', '1');
 acc_schema(); fg_schema(); idc_schema();
+t(in_array('consent_ver', db_columns($db, 'idcheck_requests'), true) && (int)idc_row(str_repeat('a', 20))['consent_ver'] === 0, 'Migration: Spalte consent_ver ergänzt, Altbestand = 0 (nur Besitzerin)');
+$db->exec('DELETE FROM idcheck_requests');
 set_setting('discord_nsfw_off', '');
 file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => false, 'approvers' => ['state' => 'aus', 'count' => 0, 'fps' => [], 'error' => '']]));
 $one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
@@ -414,6 +423,43 @@ auth_start_session(user_load((int)$M4['id'])); current_user(true);
 me_delete(user_load((int)$M4['id']), $M4['username'], $PW);
 t(!is_file($p4) && $row($r4['rid']) === null && !user_load((int)$M4['id']), 'Kontolöschung: offene Kopie sofort gelöscht, Einträge weg');
 auth_start_session($uO); current_user(true);
+// ---------- Einwilligungs-Fassung: alte Anfragen öffnet nur die Besitzerin, neue auch ein RootAdmin ----------
+require_once __DIR__ . '/../../inc/modules/age18acc.php';
+acc18_apply($S, 30, 'Testfreigabe für den RootAdmin', 'Test');   // RootAdmin braucht eigenes Verified 18+ (adult_mod_ok)
+$asRoot = function () use ($S, $uS) { auth_start_session($uS); current_user(true); test_2fa_session($S); return current_user(true); };
+$asOwner = function () use ($O, $uO) { auth_start_session($uO); current_user(true); test_2fa_session($O); return current_user(true); };
+$M5 = $mk('icold' . $sfx, $vid('7')); $M6 = $mk('icnew' . $sfx, $vid('8'));
+$rl(); $old = idc_submit($M5, $okv($M5, ['consent_ver' => '1']), $img(), '203.0.113.75');
+$rl(); $new = idc_submit($M6, $okv($M6, ['consent_ver' => (string)IDC_CONSENT_VER]), $img(), '203.0.113.76');
+t(IDC_CONSENT_VER === 2 && (int)$row($old['rid'])['consent_ver'] === 0 && (int)$row($new['rid'])['consent_ver'] === 2, 'Fassung gespeichert: ohne/alte Angabe → 0, aktuelle → 2');
+$uR = $asRoot();
+t(idc_is_owner($uR) && !idc_real_owner($uR) && adult_mod_ok($uR), 'Testperson: wirksamer RootAdmin, nicht die Besitzerin');
+$ref = $events('Ausweis-Prüfung: Zugriff abgelehnt');
+t(throws(fn() => idc_view_token($uR, $old['rid']), '/früheren Einwilligung/', 403) && throws(fn() => vc_view_token($uR, $old['rid']), '/früheren Einwilligung/', 403), 'alte Fassung: RootAdmin bekommt keinen Ansichts-Link (Kopie und Video)');
+t(throws(fn() => idc_approve($uR, $old['rid'], ['confirm' => '1', 'days' => '30']), '/früheren Einwilligung/', 403) && throws(fn() => vc_analyse_now($uR, $old['rid']), '/früheren Einwilligung/', 403), 'alte Fassung: RootAdmin kann weder bestätigen noch auswerten');
+$n1 = str_repeat('b', 32);
+$_SESSION['idc_view'][$old['rid']] = ['n' => hash('sha256', $n1), 'until' => time() + 60]; $_SESSION['vc_view'][$old['rid']] = ['n' => hash('sha256', $n1), 'until' => time() + 60];
+[$c1, , $b1] = idc_image_response($uR, $old['rid'], $n1); [$c2, , $b2] = vc_image_response($uR, $old['rid'], $n1);
+t($c1 === 403 && $c2 === 403 && strpos($b1 . $b2, "\xFF\xD8") === false, 'alte Fassung: auch mit gültigem Einmal-Link kein Bild (serverseitig)');
+t($events('Ausweis-Prüfung: Zugriff abgelehnt') > $ref, 'Ablehnung protokolliert');
+$_GET['idc'] = $old['rid']; ob_start(); admin_idc_view($uR); $hv = ob_get_clean();
+t(strpos($hv, 'früheren Einwilligung') !== false && strpos($hv, 'idc_img') === false && strpos($hv, 'vc_img') === false && strpos($hv, 'value="idc_approve"') === false, 'Zentrale (RootAdmin, alte Fassung): nur Hinweis, kein Bild');
+$_GET['idc'] = $new['rid']; ob_start(); admin_idc_view($uR); $hv = ob_get_clean(); unset($_GET['idc']);
+t(strpos($hv, 'idc_img=' . $new['rid']) !== false && strpos($hv, 'value="idc_approve"') !== false, 'Zentrale (RootAdmin, neue Fassung): Ansicht mit Einmal-Link');
+$nn = idc_view_token($uR, $new['rid']); [$c] = idc_image_response($uR, $new['rid'], $nn);
+t($c === 200, 'neue Fassung: RootAdmin sieht die Kopie');
+$uO = $asOwner();
+$nn = idc_view_token($uO, $old['rid']); [$c] = idc_image_response($uO, $old['rid'], $nn);
+t($c === 200 && vc_view_token($uO, $old['rid']) !== '', 'alte Fassung: Besitzerin sieht Kopie und Video weiterhin');
+$uR = $asRoot();
+idc_approve($uR, $new['rid'], ['confirm' => '1', 'days' => '30']);
+t($row($new['rid'])['status'] === 'approved' && strpos((string)$row($new['rid'])['decided_by'], 'RootAdmin (') === 0, 'RootAdmin bestätigt (neue Fassung): als RootAdmin festgehalten');
+$uO = $asOwner();
+idc_reject($uO, $old['rid'], ['reason' => 'Testlauf beendet']);
+$a18p = (string)file_get_contents(__DIR__ . '/../../alter18.php');
+t(strpos($a18p, 'name="consent_ver" value="<?php echo IDC_CONSENT_VER; ?>"') !== false && strpos($a18p, 'die Besitzerin oder ein RootAdmin sie <b>nur zur Altersprüfung</b>') !== false
+    && !preg_match('/<b>nur die Besitzerin<\/b>|nach erneuter Anmeldung/', $a18p), 'alter18.php: neuer Einwilligungstext samt Fassung, keine „nur die Besitzerin“-Aussage');
+
 $src = (string)file_get_contents(__DIR__ . '/../../admin.php');
 t(substr_count($src, 'idc_delete_user($uid);') === 2, 'Admin löscht Konto (einzeln + Sammelaktion) → Ausweis-Kopie mit weg');
 

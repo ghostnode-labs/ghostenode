@@ -4,7 +4,7 @@
 // 🎥 PFLICHT (Besitzerin 2026-12-13): kurzes Video (#a18-vc – ohne Dienst zeigt der Server gar kein Formular): zufällige Aufgabe vom Server (3 Bewegungen mit vom Server vorgegebenen
 // Einsatzfenstern), ca. 7 s Kamera (getUserMedia, ohne Ton), bis 20 JPEG-Einzelbilder (≤ 640 px, Zeit in ms) nur im Arbeitsspeicher; die Kamera geht nach der Aufnahme sofort aus. Nichts wird im Browser
 // gespeichert (kein Browser-Speicher); die Bilder gehen nur zusammen mit der Kopie und nur mit Einwilligung an den Server. Hochladen erst mit Bild UND Video
-// (der Server prüft das ebenfalls). 👁 Vorschau der Besitzerin (data-preview): Aufgabe nur im Browser gewürfelt, nichts wird gesendet oder gezählt.
+// (der Server prüft das ebenfalls). 👁 Vorschau für Besitzerin/RootAdmin (data-preview): Aufgabe nur im Browser gewürfelt, nichts wird gesendet oder gezählt.
 (function () {
   'use strict';
   var form = document.getElementById('a18-form');
