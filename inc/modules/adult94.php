@@ -27,10 +27,24 @@ const A94_PRIVATE_ON_ACT = 'a94_private_on';
 function a94_private(string $vid): bool { return nx_private_on($vid); }
 function a94_private_set(string $vid, bool $on, string $by): void {
     $vid = strtolower($vid);
-    if (!nx_uid_ok($vid)) throw new NxError('Ungültige VRChat-User-ID.');
+    if (!nx_cid_ok($vid)) throw new NxError('Ungültige VRChat-User-ID.');
     set_setting('nx_priv_' . $vid, $on ? json_encode(['on' => 1, 'at' => time(), 'by' => mb_substr($by, 0, 30)]) : '');
     if ($on) a94_g18_lock_vid($vid);   // Ghost18-Tresor: gespeicherte Schlüssel in allen Browsern verwerfen (auch wenn Privat über die App kam)
     if (function_exists('nw_log')) nw_log($vid, $on ? '18+: Ein-Klick-Privat an' : '18+: Privat aus', $vid, $by);
+}
+/**
+ * Ein-Klick-Privat für eine Person (GhostID-Konto) – an bzw. aus an JEDER eigenen Kennung (acc18_linked_vids) samt gn_<Konto>. Der Eintrag an
+ * gn_<Konto> gehört nur diesem Konto: Er bleibt, wenn die VRChat-Verbindung der Webseite abläuft oder getrennt wird, und niemand sonst kann ihn
+ * lösen – beendet ein anderes Konto mit derselben (geteilten/alten) VRChat-ID seinen Privat-Modus, bleibt diese Person hier privat. Beenden
+ * kann sie ihn immer selbst (keine fremde Kennung nötig). $extra = Kennung des App-Geräts.
+ */
+function a94_private_person(int $uid, bool $on, string $by, string $extra = ''): void {
+    require_once __DIR__ . '/age18acc.php';
+    if ($uid <= 0 && $extra === '') throw new NxError('Nicht angemeldet.');
+    $ids = $uid > 0 ? array_filter(acc18_linked_vids($uid), 'nx_cid_ok') : [];   // gn_<Konto> steht an erster Stelle
+    if ($extra !== '') $ids[] = strtolower($extra);
+    foreach (array_unique($ids) as $id) a94_private_set($id, $on, $by);
+    if ($on) a94_g18_lock($uid);   // auch ohne jede VRChat-Verbindung
 }
 
 /**
@@ -49,7 +63,9 @@ function a94_g18_lock_vid(string $vid): void {
     try {
         if (!function_exists('vrc_db') || !nx_uid_ok(strtolower($vid))) return;
         $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE LOWER(vrc_id) = ?'); $st->execute([strtolower($vid)]);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) a94_g18_lock((int)$uid);
+        $uids = $st->fetchAll(PDO::FETCH_COLUMN);
+        $st = nx_db()->prepare('SELECT DISTINCT gn_uid FROM nexus_devices WHERE LOWER(vrc_id) = ? AND gn_uid > 0'); $st->execute([strtolower($vid)]);   // nur über die App verbunden
+        foreach (array_unique(array_merge($uids, $st->fetchAll(PDO::FETCH_COLUMN))) as $uid) a94_g18_lock((int)$uid);
     } catch (Throwable $e) { error_log('ghost18: Tresor-Sperre (Privat) nicht gesetzt – ' . get_class($e)); }
 }
 
@@ -150,9 +166,10 @@ function a94_delete(int $uid, string $vid, string $by = 'web'): array {
             try { $st = nx_db()->prepare($del); $st->execute($p); $n[$k] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle gibt es hier nicht */ }
         }
         try { nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vid]); } catch (Throwable $e) { /* kein Konto */ }
-        set_setting('nx_priv_' . $vid, '');
+        set_setting('nx_priv_' . $vid, '');   // NSFW ist hier eben ausgeschaltet; der Eintrag an gn_<Konto> bleibt, bis die Person ihn selbst beendet
         if (function_exists('nw_log')) nw_log($vid, '18+: alle 18+-Daten gelöscht', $vid, $by);
     }
+    if ($uid > 0) try { site_db()->prepare('UPDATE age_manual_acc SET nsfw_on = 0 WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { error_log('adult94: Konto-Schalter – ' . get_class($e)); }   // NSFW-Schalter der Konto-Freigabe
     foreach (a94_site_keys($uid) as $k) if ((string)setting($k, '') !== '') { set_setting($k, ''); $n[$k] = 1; }
     if ($uid > 0) try { require_once __DIR__ . '/gwfeed.php'; gwf_share_wipe($uid); /* nicht in $n: die Schlüssel landen mit Namen im Protokoll */ } catch (Throwable $e) { error_log('adult94: Freigaben – ' . get_class($e)); }
     a94_g18_lock($uid);   // Ghost18-Tresor: gespeicherte Schlüssel in allen Browsern verwerfen

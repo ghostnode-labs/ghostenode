@@ -723,7 +723,8 @@ function nc_mod(array $who, string $do, array $in): array {
             break;
         case 'nsfw':   // falsch als SFW gepostet → in den NSFW-Feed (inkl. Antworten und Bilder)
             if (!$p) throw new NcError('Beitrag nicht gefunden.');
-            $db->prepare("UPDATE comm_posts SET rating = 'nsfw' WHERE id = ? OR parent = ?")->execute([$id, $id]);
+            // rated_by_mod zuerst setzen (MySQL wertet SET von links aus): was die Person nicht selbst als 18+ eingestuft hat, bleibt aus der gemeinsamen Ansicht
+            $db->prepare("UPDATE comm_posts SET rated_by_mod = CASE WHEN rating <> 'nsfw' THEN 1 ELSE rated_by_mod END, rating = 'nsfw' WHERE id = ? OR parent = ?")->execute([$id, $id]);
             $rm = $db->prepare('SELECT media FROM comm_posts WHERE id = ? OR parent = ?'); $rm->execute([$id, $id]);
             foreach ($rm->fetchAll(PDO::FETCH_COLUMN) as $ms) foreach (json_decode((string)$ms ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET rating = 'nsfw' WHERE id = ?")->execute([$m]);
             nw_log($who['vrc_id'], 'Mod: als NSFW umgestuft', $p['author'], '#' . $id);

@@ -480,6 +480,24 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 27;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 28) {
+        // 🔞 comm_posts.rated_by_mod: die Einstufung „nsfw“ stammt nicht von der Person selbst (1 = von der Moderation umgestuft, 2 = Altbestand,
+        // bei dem das nicht mehr feststellbar ist). Solche Beiträge erscheinen nie in der gemeinsamen 18+-Ansicht (inc/modules/gwfeed.php).
+        // Bestand: aus den Protokollzeilen der Umstufung (Beitrag und Antworten); Beiträge, die älter sind als die Protokoll-Frist (400 Tage,
+        // nw_cleanup), könnten ihre Zeile schon verloren haben → unklar. Nur Zusatz, idempotent.
+        if (!in_array('rated_by_mod', db_columns($db, 'comm_posts'), true)) {
+            try { $db->exec('ALTER TABLE comm_posts ADD COLUMN rated_by_mod INTEGER NOT NULL DEFAULT 0'); }
+            catch (Throwable $e) { if (!in_array('rated_by_mod', db_columns($db, 'comm_posts'), true)) throw $e; }   // zwei Aufrufe gleichzeitig: der andere war schneller
+        }
+        $ids = [];
+        $st = $db->query("SELECT detail FROM warn_log WHERE action = 'Mod: als NSFW umgestuft'");
+        while (($d = $st->fetchColumn()) !== false) if (preg_match('/^#([1-9]\d{0,17})/', (string)$d, $m)) $ids[(int)$m[1]] = true;
+        $st->closeCursor();
+        foreach (array_chunk(array_keys($ids), 400) as $c) foreach (['id', 'parent'] as $col)   // getrennt, damit beide Indizes greifen (große Tabellen)
+            $db->prepare("UPDATE comm_posts SET rated_by_mod = 1 WHERE $col IN (" . implode(',', array_fill(0, count($c), '?')) . ')')->execute($c);
+        $db->prepare("UPDATE comm_posts SET rated_by_mod = 2 WHERE rating = 'nsfw' AND rated_by_mod = 0 AND created < ?")->execute([time() - 400 * 86400]);
+        $db->exec('PRAGMA user_version = 28');
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------

@@ -75,7 +75,7 @@ if (isset($_GET['a'])) {
             case 'nsfw': $out(['account' => $pp(nx_set_nsfw($acc, !empty($in['on'])))]);
             case 'private': {   // 9.4 Ein-Klick-Privat von einem Gerät (an breitet sich auf alle Geräte aus; aus nur bewusst)
                 require_once __DIR__ . '/inc/modules/adult94.php';
-                a94_private_set((string)$acc['vrc_id'], !empty($in['on']), 'app');
+                a94_private_person((int)($acc['_gn_uid'] ?? 0), !empty($in['on']), 'app', (string)$acc['vrc_id']);   // Person hinter dem Gerät: alle eigenen Kennungen
                 $out(['account' => $pp(nx_public(nx_account((string)$acc['vrc_id'])))]);
             }
             case 'recheck': $out(['account' => $pp(nx_recheck($acc))]);

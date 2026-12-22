@@ -663,9 +663,11 @@ const STRIP_BLOCK_SMALLCAPS = ['ᴀ' => 'a', 'ʙ' => 'b', 'ᴄ' => 'c', 'ᴅ' =>
 /**
  * Schreibvarianten der festen Sperrliste (nur zusätzlich, macht nie etwas wieder erlaubt): unsichtbare Zeichen und Akzente im Wort, gleich aussehende
  * Buchstaben anderer Schriften, Ziffern/Zeichen statt Buchstaben, gedehnte Buchstaben, einzeln geschriebene Buchstaben („x y z“), Satzzeichen im Wort,
- * Mehrzahl, dazu die japanischen Begriffe der Pixiv-Liste. Nicht erkennbar: Umschreibungen und mitten im Wort gesetzte Leerzeichen.
+ * Mehrzahl, dazu die japanischen Begriffe der Pixiv-Liste und die deutschen/französischen (nsfw_minor_defr, nsfw.php). Nicht erkennbar: Umschreibungen und mitten im Wort gesetzte Leerzeichen.
  */
 function strip_variant_blocked(string $s): bool {
+    require_once __DIR__ . '/nsfw.php';
+    if (nsfw_minor_defr($s)) return true;   // deutsche und französische Begriffe: dieselbe Liste wie GhostMedia
     static $one = null, $long = null, $ja = null, $infix = null;
     if ($one === null) {
         require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA

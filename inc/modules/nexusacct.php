@@ -321,6 +321,7 @@ function nx_auth(string $token): array {
     nx_db()->prepare('UPDATE nexus_devices SET last_seen = ? WHERE token_hash = ?')->execute([nx_now(), $h]);
     nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $id]);
     $a['_token_hash'] = $h;
+    $a['_gn_uid'] = max(0, (int)($dev['gn_uid'] ?? 0));   // GhostID, über die das Gerät angemeldet wurde (oben mit nx_gn_device_ok geprüft; 0 = altes Gerät)
     return $a;
 }
 
