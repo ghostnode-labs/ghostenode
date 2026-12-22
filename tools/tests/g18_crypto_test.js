@@ -179,6 +179,17 @@ const rejects = async (p, rx) => { try { await p; } catch (e) { if (rx && !rx.te
         const P = C.shareParse(b1); assert.strictEqual(P.from, await C.fp(x.pub)); assert.strictEqual(P.to, await C.fp(y.pub));
     });
 
+    await t('scrypt: läuft auch mit der Firefox-Grenze (PBKDF2 über 256 Byte abgelehnt), leeres Passwort wie Node', async () => {
+        const S = globalThis.crypto.subtle, orig = S.deriveBits;
+        S.deriveBits = function (a, k, bits) { if (a && a.name === 'PBKDF2' && bits > 2048) return Promise.reject(new Error('OperationError')); return orig.call(S, a, k, bits); };
+        try {
+            for (const pw of ['Passwort-äöü', '', 'x'.repeat(100)]) {
+                const k = Buffer.from(await C.scrypt(Buffer.from(pw), new Uint8Array(16).fill(7), 1024, 8, 1, 70)).toString('hex');
+                assert.strictEqual(k, nc.scryptSync(pw, Buffer.alloc(16, 7), 70, { N: 1024, r: 8, p: 1 }).toString('hex'));
+            }
+        } finally { delete S.deriveBits; if (S.deriveBits !== orig) S.deriveBits = orig; }
+    });
+
     console.log('\n' + (fails ? fails + ' von ' + n + ' Tests FEHLGESCHLAGEN' : 'Alle ' + n + ' Tests bestanden'));
     process.exit(fails ? 1 : 0);
 })();

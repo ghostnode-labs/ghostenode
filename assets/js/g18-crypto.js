@@ -8,7 +8,7 @@
  *   Schlüssel = scrypt(Passwort als UTF-8, Salz, N = 2^logN, r = 8, p, 32 Byte) → AES-256-GCM. Standard wie die App: logN 17, r 8, p 1 (128 MiB).
  *   Öffnen nur mit logN 17…20, r = 8, p 1…4 (wie die App: schwache Werte von einem manipulierten Server werden abgelehnt).
  * WebCrypto kennt kein scrypt: scrypt ist hier selbst geschrieben nach der Spezifikation RFC 7914 (Salsa20/8, BlockMix, ROMix; PBKDF2-HMAC-SHA-256
- * mit einer Runde über WebCrypto). Geprüft gegen Node crypto.scryptSync und Blöcke, die mit der App-Umsetzung erzeugt wurden.
+ * mit einer Runde über WebCrypto-HMAC). Geprüft gegen Node crypto.scryptSync und Blöcke, die mit der App-Umsetzung erzeugt wurden.
  * Schlüssel: nur als nicht exportierbarer CryptoKey (Schlüsselbund), nie zum Server. Das Passwort wird nach dem Ableiten nicht aufbewahrt.
  * EIN Tresor (assets/js/g18-tresor.js): Keyring.snapshot()/restore() geben die CryptoKeys (nicht exportierbar) für IndexedDB weiter – restore()
  * nimmt nur nicht exportierbare AES-GCM-Schlüssel an. unlockAll() prüft ein Passwort an allen Salzen auf einmal.
@@ -50,10 +50,25 @@
 
     // ---------------------------------------------------------------- scrypt (RFC 7914)
 
+    /**
+     * PBKDF2-HMAC-SHA-256 mit genau einer Runde, Block für Block über HMAC (RFC 8018, Abschnitt 5.2: T_i = HMAC(Passwort, Salz || INT32BE(i))).
+     * Nicht über deriveBits: Firefox bricht dort bei mehr als 256 Byte ab, scrypt braucht aber p * 128 * r = 1024 Byte. Das Ergebnis ist identisch.
+     * Leeres Passwort: HMAC füllt den Schlüssel mit Nullen auf, ein Null-Byte ist also gleichwertig (WebCrypto lehnt leere HMAC-Schlüssel ab).
+     */
     async function pbkdf2(pass, salt, bytes) {
         var S = subtle();
-        var k = await S.importKey('raw', pass, { name: 'PBKDF2' }, false, ['deriveBits']);
-        return new Uint8Array(await S.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: 1 }, k, bytes * 8));
+        var k = await S.importKey('raw', pass.length ? pass : new Uint8Array(1), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+        var n = Math.ceil(bytes / 32), jobs = [], msgs = [], i, m;
+        for (i = 1; i <= n; i++) {
+            m = new Uint8Array(salt.length + 4); m.set(salt, 0);
+            m[salt.length] = i >>> 24; m[salt.length + 1] = i >>> 16; m[salt.length + 2] = i >>> 8; m[salt.length + 3] = i;
+            msgs.push(m); jobs.push(S.sign('HMAC', k, m));
+        }
+        var parts = await Promise.all(jobs), out = new Uint8Array(n * 32);
+        for (i = 0; i < n; i++) { m = new Uint8Array(parts[i]); out.set(m, i * 32); m.fill(0); msgs[i].fill(0); }   // Zwischenkopien (Schlüsselteile) nicht liegen lassen
+        if (out.length === bytes) return out;
+        var cut = out.slice(0, bytes); out.fill(0);
+        return cut;
     }
 
     /** Salsa20/8-Kern auf 16 Wörtern (RFC 7914, Abschnitt 3) – x wird ersetzt */
@@ -144,7 +159,8 @@
 
     /** Passwort + Salz → nicht exportierbarer AES-GCM-Schlüssel */
     async function deriveKey(pass, salt, logN, r, p, progress) {
-        var raw = await scrypt(utf8(pass), salt, Math.pow(2, logN), r, p, 32, progress);
+        var pw = utf8(pass), raw;
+        try { raw = await scrypt(pw, salt, Math.pow(2, logN), r, p, 32, progress); } finally { pw.fill(0); }
         try { return await subtle().importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']); }
         finally { raw.fill(0); }
     }
