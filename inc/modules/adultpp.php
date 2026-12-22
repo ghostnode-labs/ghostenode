@@ -22,7 +22,7 @@
  *    Nie an die Adresse der Besitzerin. Die Person bekommt Entscheidungen neutral ins interne Postfach (ohne 18+-Einzelheiten).
  *
  * Texte der 18++-Antragsseite: feste Schlüssel (PP_TEXT_KEYS) mit sichtbaren Platzhaltern; die Besitzerin füllt sie als JSON
- * („✎ Texte bearbeiten“ im Reiter 🔞 18++), ein fester Schutzsatz (PP_TEXT_CORE) wird vom Code angehängt.
+ * („Texte bearbeiten“ im Reiter 🔞 18++), ein fester Schutzsatz (PP_TEXT_CORE) wird vom Code angehängt.
  * Datenbank: Tabellen adult_pp und team_tickets aus Migration 16 (inc/core/site.php) – SQLite und MySQL/MariaDB.
  */
 require_once __DIR__ . '/../core/roles.php';

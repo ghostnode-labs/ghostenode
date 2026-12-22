@@ -300,7 +300,7 @@ function rz18_prompt(string $lang = 'de'): string {
     return implode("\n", array_merge($L, $keys, ['', 'Antworte NUR mit dem JSON-Objekt (Schlüssel → Text) / reply ONLY with the JSON object (key → text):',
         (string)json_encode($tpl, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)])) . "\n";
 }
-function rz18_placeholder(string $key): string { return '［Platzhalter ' . $key . ' – Text folgt (✎ Texte bearbeiten → JSON einfügen)］'; }
+function rz18_placeholder(string $key): string { return '［Platzhalter ' . $key . ' – Text folgt (Texte bearbeiten → JSON einfügen)］'; }
 
 /** letzte Fassungen eines Satzes (neueste zuerst) */
 function rz_versions(string $dienst, string $bereich, int $limit = 15): array {

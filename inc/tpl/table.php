@@ -164,7 +164,7 @@ function tpl_table_render(array $c, array $page, bool $can_edit): void {
                         <?php endforeach; ?>
                         <?php if ($can_edit): ?>
                             <td class="dt-acts"><span class="acts">
-                                <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="rowModal" data-title="Zeile bearbeiten" data-fill="<?php echo tpl_fill($fill); ?>">✎</button>
+                                <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="rowModal" data-title="Zeile bearbeiten" data-fill="<?php echo tpl_fill($fill); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                                 <?php if ($ri > 0) echo tpl_button('row_move', ['id' => $r['id'], 'dir' => -1], '↑', 'Nach oben');
                                       if ($ri < count($rows) - 1) echo tpl_button('row_move', ['id' => $r['id'], 'dir' => 1], '↓', 'Nach unten');
                                       echo tpl_button('row_dup', ['id' => $r['id']], '⧉', 'Kopieren');

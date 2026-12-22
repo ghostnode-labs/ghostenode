@@ -187,7 +187,7 @@ function admin_help_view(): void {
         $cur = $texts[$lang] ?? null;
         $v = $cur ?: ['title' => '', 'summary' => '', 'keywords' => '', 'body' => '', 'rev' => 0];
         $back = 'a=' . ($slug !== '' ? $slug : '') . '&l=' . $lang;
-        echo '<div class="panel sz-xl"><div class="panel-title"><span>// ✎ ' . ($a ? 'Artikel „' . e($a['slug']) . '“ – ' . e(HW_LANGS[$lang]) : 'Neuer Artikel') . '</span></div>';
+        echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . ($a ? 'Artikel „' . e($a['slug']) . '“ – ' . e(HW_LANGS[$lang]) : 'Neuer Artikel') . '</span></div>';
         if ($a) { echo '<div class="w9-actions" style="margin:0 0 8px">'; foreach (HW_LANGS as $l => $n) echo '<a class="btn btn-sm' . ($l === $lang ? ' btn-gold' : '') . '" href="admin.php?tab=help&amp;a=' . e($a['slug']) . '&amp;l=' . $l . '">' . e($n) . (isset($texts[$l]) ? '' : ' (neu)') . '</a>'; echo '<a class="btn btn-sm" href="hilfe.php?a=' . e($a['slug']) . '&amp;l=' . $lang . '" target="_blank" rel="noopener">Ansehen ↗</a></div>'; }
         echo w94b_form('hw_save', 'help', $back)
             . '<div class="w9-row"><label>Kennung (Adresse, a–z 0–9 -)' . '<input type="text" name="slug" maxlength="60" required value="' . e($a['slug'] ?? '') . '"' . ($a ? ' readonly' : '') . ' pattern="[a-z0-9-]+"></label></div>'

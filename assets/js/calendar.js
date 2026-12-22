@@ -50,7 +50,7 @@
             a.innerHTML += '<button type="button" class="btn btn-sm btn-gold" data-act="dup" title="Als eigenen, bearbeitbaren Termin kopieren">⧉ Als eigenen Termin kopieren</button>';
             a.onclick = e => { if ((e.target.closest('[data-act]') || {}).dataset?.act === 'dup') openForm(Object.assign({}, it, { rec: 'none', recur_byday: '', recur_count: '' }), true); };
         } else if (it.type === 'event' && C.admin) {
-            a.innerHTML += '<button type="button" class="btn btn-sm btn-gold" data-act="edit">✎ Bearbeiten</button>'
+            a.innerHTML += '<button type="button" class="btn btn-sm btn-gold" data-act="edit">Bearbeiten</button>'
                 + '<button type="button" class="btn btn-sm" data-act="dup">⧉ Duplizieren</button>'
                 + (it.rec !== 'none' ? '<button type="button" class="btn btn-sm btn-danger" data-act="del-one">Nur diesen Termin löschen</button>' : '')
                 + '<button type="button" class="btn btn-sm btn-danger" data-act="del-all">' + (it.rec !== 'none' ? 'Ganze Serie löschen' : 'Löschen') + '</button>';

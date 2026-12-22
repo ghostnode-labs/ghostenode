@@ -21,7 +21,7 @@ return [
         if ($w->can_edit()) {
             $h .= '<form class="nt-form" data-wg-action="save" hidden><textarea name="text" rows="6" data-format="text">' . e($text) . '</textarea>'
                 . '<div class="nt-btns"><button class="btn btn-sm btn-gold">Speichern</button><button type="button" class="btn btn-sm nt-cancel">Abbrechen</button></div></form>'
-                . '<button type="button" class="btn btn-sm nt-edit">✎ Bearbeiten</button>';
+                . '<button type="button" class="btn btn-sm nt-edit">Bearbeiten</button>';
         }
         return $h . '</div>';
     },

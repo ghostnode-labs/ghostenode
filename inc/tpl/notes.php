@@ -96,7 +96,7 @@ function tpl_notes_render(array $c, array $page, bool $can_edit): void {
                     <?php if ($can_edit): ?>
                         <span class="acts">
                             <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="noteModal" data-title="Notiz bearbeiten"
-                                    data-fill="<?php echo tpl_fill(['id' => $n['id'], 'title' => $n['title'], 'body' => $n['body'], 'color' => $n['color'], 'pinned' => !empty($n['pinned']), 'tags' => implode(', ', $n['tags'])]); ?>">✎</button>
+                                    data-fill="<?php echo tpl_fill(['id' => $n['id'], 'title' => $n['title'], 'body' => $n['body'], 'color' => $n['color'], 'pinned' => !empty($n['pinned']), 'tags' => implode(', ', $n['tags'])]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                             <?php echo tpl_button('note_pin', ['id' => $n['id']], '📌', !empty($n['pinned']) ? 'Lösen' : 'Anheften');
                                   echo tpl_button('note_dup', ['id' => $n['id']], '⧉', 'Kopieren');
                                   echo tpl_button('note_delete', ['id' => $n['id']], '🗑', 'Löschen', 'ic danger', 'Notiz „' . ($n['title'] ?: 'ohne Titel') . '“ wirklich löschen?'); ?>

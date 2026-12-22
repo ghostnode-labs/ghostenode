@@ -113,7 +113,7 @@
                     + '<div class="ps-cmeta">' + (act ? '<span class="ps-pill gold">★ aktiv</span>' : '') + (s.fallback_image === i.id ? '<span class="ps-pill">Ersatz</span>' : '') + (i.enabled ? '' : '<span class="ps-pill red">aus</span>')
                     + (i.start_at || i.end_at ? '<span class="ps-pill">' + gnUi('kalender') + ' ' + (i.start_at ? when(i.start_at) : '…') + ' – ' + (i.end_at ? when(i.end_at) : '…') + '</span>' : '') + (i.visibility !== 'inherit' ? '<span class="ps-pill">' + esc((D.vis[i.visibility] || '').split(' ')[0]) + '</span>' : '') + '</div>'
                     + '<div class="ps-ia">' + (can(lv, 'edit') && !act ? '<button type="button" class="btn btn-sm btn-gold" data-iact="activate">★ Aktiv</button>' : '')
-                    + (ed ? '<button type="button" class="btn btn-sm" data-iact="edit">✎</button>' : '') + '<a class="btn btn-sm" href="' + esc(s.url.replace(/\?.*$/, '') + '?i=' + n) + '" target="_blank" rel="noopener" title="Feste Adresse nur für dieses Bild (#' + n + ' der gerade gültigen)">#</a>'
+                    + (ed ? '<button type="button" class="btn btn-sm" data-iact="edit">' + gnUi('bearbeiten') + '</button>' : '') + '<a class="btn btn-sm" href="' + esc(s.url.replace(/\?.*$/, '') + '?i=' + n) + '" target="_blank" rel="noopener" title="Feste Adresse nur für dieses Bild (#' + n + ' der gerade gültigen)">#</a>'
                     + (ed ? '<button type="button" class="btn btn-sm btn-danger" data-iact="del" title="Löschen">' + gnUi('loeschen') + '</button>' : '') + '</div>'
                     + (ed ? '<details class="ps-ied small"><summary>Bearbeiten</summary><form data-iform="' + i.id + '" class="ps-form" style="margin-top:8px">'
                         + '<label class="wide">Titel<input type="text" name="title" value="' + esc(i.title) + '" maxlength="120"></label>'
@@ -123,7 +123,7 @@
                         + (i.source_url ? '<label class="chk"><input type="checkbox" name="live" value="1"' + (i.live ? ' checked' : '') + '> live halten</label><span class="muted wide" style="word-break:break-all">' + gnUi('link') + ' ' + esc(i.source_url) + '</span>' : '')
                         + '<div class="wide ps-ia"><button class="btn btn-sm btn-gold">Speichern</button>' + (can(lv, 'edit') ? '<button type="button" class="btn btn-sm" data-iact="fallback">Als Ersatzbild</button>' : '')
                         + (D.slots.filter(x => x.id !== s.id && can(x.level, 'upload')).length ? '<select data-move><option value="">→ in Slot verschieben …</option>' + D.slots.filter(x => x.id !== s.id && can(x.level, 'upload')).map(x => '<option value="' + x.id + '">' + esc(x.title) + '</option>').join('') + '</select>' : '') + '</div>'
-                        + (can(lv, 'edit') && users.length ? '<div class="wide"><b>Rechte nur für dieses Bild</b><div data-iacl="' + i.id + '" class="muted">…</div><div class="ps-ia"><select data-iacluser>' + users.map(u => '<option value="' + u.id + '">' + esc(u.name) + '</option>').join('') + '</select><select data-iacllvl><option value="view">darf sehen</option><option value="edit">✎ darf bearbeiten</option><option value="none">✕ entfernen</option></select><button type="button" class="btn btn-sm" data-iacladd>Setzen</button></div></div>' : '')
+                        + (can(lv, 'edit') && users.length ? '<div class="wide"><b>Rechte nur für dieses Bild</b><div data-iacl="' + i.id + '" class="muted">…</div><div class="ps-ia"><select data-iacluser>' + users.map(u => '<option value="' + u.id + '">' + esc(u.name) + '</option>').join('') + '</select><select data-iacllvl><option value="view">darf sehen</option><option value="edit">darf bearbeiten</option><option value="none">✕ entfernen</option></select><button type="button" class="btn btn-sm" data-iacladd>Setzen</button></div></div>' : '')
                         + '</form></details>' : '')
                     + '</div></div>';
             }).join('') + '</div>' + (can(lv, 'edit') && cur.images.length > 1 ? '<p class="muted small">Reihenfolge per Ziehen ändern – gilt für Rotation und für die festen Adressen …?i=0, ?i=1 … Ausgegraute Bilder sind gerade nicht gültig (aus oder außerhalb des Zeitfensters).</p>' : '');
@@ -209,7 +209,7 @@
         // Bild-Rechte nachladen, wenn „Bearbeiten“ aufgeklappt wird
         $$('details.ps-ied', box).forEach(d => d.addEventListener('toggle', () => {
             const el = $('[data-iacl]', d); if (!d.open || !el) return;
-            api('image_acl', { img: el.dataset.iacl }).then(r => { el.innerHTML = r.acl.length ? r.acl.map(a => esc(a.name) + ': ' + (a.level === 'edit' ? '✎ bearbeiten' : '👁 sehen')).join(' · ') : 'keine (es gelten die Slot-Rechte)'; }).catch(x => { el.textContent = x.message; });
+            api('image_acl', { img: el.dataset.iacl }).then(r => { el.innerHTML = r.acl.length ? r.acl.map(a => esc(a.name) + ': ' + (a.level === 'edit' ? 'bearbeiten' : '👁 sehen')).join(' · ') : 'keine (es gelten die Slot-Rechte)'; }).catch(x => { el.textContent = x.message; });
         }));
     }
 
@@ -230,7 +230,7 @@
             if (a === 'del') { if (!confirm('Bild endgültig löschen?')) return; return api('image_delete', { img: id }).then(r => { toast(r.msg); return reload(); }).catch(x => toast(x.message, true)); }
         }
         const iadd = e.target.closest('[data-iacladd]');
-        if (iadd) { const f = iadd.closest('form'), img = +f.dataset.iform; return api('image_acl_set', { img, user: $('[data-iacluser]', f).value, level: $('[data-iacllvl]', f).value }).then(r => { $('[data-iacl]', f).innerHTML = r.acl.length ? r.acl.map(a => esc(a.name) + ': ' + (a.level === 'edit' ? '✎ bearbeiten' : '👁 sehen')).join(' · ') : 'keine'; toast('Gespeichert.'); }).catch(x => toast(x.message, true)); }
+        if (iadd) { const f = iadd.closest('form'), img = +f.dataset.iform; return api('image_acl_set', { img, user: $('[data-iacluser]', f).value, level: $('[data-iacllvl]', f).value }).then(r => { $('[data-iacl]', f).innerHTML = r.acl.length ? r.acl.map(a => esc(a.name) + ': ' + (a.level === 'edit' ? 'bearbeiten' : '👁 sehen')).join(' · ') : 'keine'; toast('Gespeichert.'); }).catch(x => toast(x.message, true)); }
         if (e.target.id === 'psNew') return newSlot();
         if (e.target.id === 'psDel') { if (!confirm('Slot „' + cur.slot.title + '“ mit allen Bildern löschen? Die Poster-URL funktioniert danach nicht mehr.')) return; return api('delete', { id: cur.slot.id }).then(r => { toast(r.msg); close(); load(); }).catch(x => toast(x.message, true)); }
         if (e.target.id === 'psAclAdd') return api('acl_set', { id: cur.slot.id, user: $('#psAclUser').value, level: $('#psAclLvl').value }).then(r => { cur.acl = r.acl; draw(); toast('Freigegeben.'); }).catch(x => toast(x.message, true));
@@ -283,7 +283,7 @@
     function groupsPane() {
         const o = cur.group_opts || { roles: [], clubs: [], on: false };
         if (!o.on) return '<h4>Mit Gruppen teilen</h4><p class="muted small">Gruppen-Freigaben sind in den Admin-Einstellungen ausgeschaltet.</p>';
-        const G = { view: 'Ansehen', upload: 'Hochladen', edit: '✎ Bearbeiten' };
+        const G = { view: 'Ansehen', upload: 'Hochladen', edit: 'Bearbeiten' };
         const rows = (cur.groups || []).map(g => '<tr><td>' + (g.kind === 'role' ? '🎭 Rolle' : '🏠 Club') + ' · ' + esc(g.name) + '</td><td><select data-gacl="' + g.kind + ':' + g.ref + '" aria-label="Stufe für ' + esc(g.name) + '">' + opts(G, g.level) + '<option value="none">✕ entfernen</option></select></td></tr>').join('');
         const sel = '<select id="psGrpRef" aria-label="Gruppe">' + (o.roles.length ? '<optgroup label="Rollen der Webseite">' + o.roles.map(r => '<option value="role:' + r.id + '">' + esc(r.name) + '</option>').join('') + '</optgroup>' : '')
             + (o.clubs.length ? '<optgroup label="Nexus-Clubs">' + o.clubs.map(c => '<option value="club:' + c.id + '">' + esc(c.name) + '</option>').join('') + '</optgroup>' : '') + '</select>';

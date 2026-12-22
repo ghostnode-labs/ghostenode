@@ -108,7 +108,7 @@ function tpl_kanban_render(array $c, array $page, bool $can_edit): void {
                     <span class="kb-count"><?php echo count($col['cards']); ?></span>
                     <?php if ($can_edit): ?>
                         <span class="acts">
-                            <button type="button" class="ic" title="Spalte bearbeiten" aria-label="Spalte bearbeiten" data-open="colModal" data-title="Spalte bearbeiten" data-fill="<?php echo tpl_fill(['id' => $col['id'], 'name' => $col['name'], 'color' => $col['color']]); ?>">✎</button>
+                            <button type="button" class="ic" title="Spalte bearbeiten" aria-label="Spalte bearbeiten" data-open="colModal" data-title="Spalte bearbeiten" data-fill="<?php echo tpl_fill(['id' => $col['id'], 'name' => $col['name'], 'color' => $col['color']]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                             <?php if ($ci > 0) echo tpl_button('col_move', $cf + ['dir' => -1], '◀', 'Spalte nach links');
                                   if ($ci < count($cols) - 1) echo tpl_button('col_move', $cf + ['dir' => 1], '▶', 'Spalte nach rechts');
                                   if ($col['cards']) echo tpl_button('col_clear', $cf, '🧹', 'Alle Karten der Spalte entfernen', 'ic', 'Alle ' . count($col['cards']) . ' Karten in „' . format_plain($col['name']) . '“ löschen?');
@@ -130,7 +130,7 @@ function tpl_kanban_render(array $c, array $page, bool $can_edit): void {
                                         <span class="acts">
                                             <?php if ($ci > 0) echo tpl_button('card_step', ['id' => $card['id'], 'dir' => -1], '◀', 'In vorherige Spalte'); ?>
                                             <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="cardModal" data-title="Karte bearbeiten"
-                                                    data-fill="<?php echo tpl_fill(['id' => $card['id'], 'col' => $col['id'], 'title' => $card['title'], 'body' => $card['body'], 'color' => $card['color'], 'due' => $due, 'labels' => implode(', ', $card['labels'])]); ?>">✎</button>
+                                                    data-fill="<?php echo tpl_fill(['id' => $card['id'], 'col' => $col['id'], 'title' => $card['title'], 'body' => $card['body'], 'color' => $card['color'], 'due' => $due, 'labels' => implode(', ', $card['labels'])]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                                             <?php echo tpl_button('card_delete', ['id' => $card['id']], '✕', 'Löschen', 'ic danger', 'Karte „' . format_plain($card['title']) . '“ löschen?');
                                                   if ($ci < count($cols) - 1) echo tpl_button('card_step', ['id' => $card['id'], 'dir' => 1], '▶', 'In nächste Spalte'); ?>
                                         </span>

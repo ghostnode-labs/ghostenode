@@ -665,7 +665,7 @@
         const rs = e.target.closest('[data-runsaved]');
         if (rs) { const s = (ST.saved || []).find(x => x.id === rs.dataset.runsaved); if (s && NS.providers[s.provider]) { form.rating.value = s.rating; form.order.value = s.order; openSource(s.provider, s.q, true); } }
     });
-    // ✎ Texte bearbeiten (nur Besitzerin; prüft und speichert der Server)
+    // Texte bearbeiten (nur Besitzerin; prüft und speichert der Server)
     const ed = $('#nlEditor');
     if (ed && ST.owner) {
         const msg = (t, bad) => { const m = $('#nlEdMsg'); m.textContent = t; m.classList.toggle('bad', !!bad); };

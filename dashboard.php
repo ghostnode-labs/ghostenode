@@ -393,7 +393,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                         <span class="cat-tools">
                             <button type="button" class="ic" data-move-cat="up" title="Nach oben">▲</button>
                             <button type="button" class="ic" data-move-cat="down" title="Nach unten">▼</button>
-                            <button type="button" class="ic" data-cat-edit="<?php echo e(json_encode(['id' => $cid, 'name' => $g['cat']['name'], 'icon' => $g['cat']['icon'], 'members_only' => (int)($g['cat']['members_only'] ?? 0)])); ?>" title="Bearbeiten">✎</button>
+                            <button type="button" class="ic" data-cat-edit="<?php echo e(json_encode(['id' => $cid, 'name' => $g['cat']['name'], 'icon' => $g['cat']['icon'], 'members_only' => (int)($g['cat']['members_only'] ?? 0)])); ?>" title="Bearbeiten"><?php echo gn_ui('bearbeiten'); ?></button>
                             <form method="POST" onsubmit="return confirm('Kategorie löschen? Ihre Seiten bleiben erhalten (ohne Kategorie).');"><input type="hidden" name="action" value="category_delete"><input type="hidden" name="id" value="<?php echo (int)$cid; ?>"><button class="ic danger" title="Kategorie löschen">✕</button></form>
                         </span>
                     <?php endif; ?>
@@ -420,7 +420,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                             <?php if ($edit): ?>
                                 <span class="tile-tools">
                                     <span class="drag" title="Ziehen zum Sortieren">⠿</span>
-                                    <button type="button" class="ic" title="Bearbeiten" data-page-edit="<?php echo e(json_encode(array_intersect_key($p, array_flip(['id', 'kind', 'template', 'title', 'description', 'icon', 'category_id', 'access', 'allowed_roles', 'hidden', 'show_live', 'url', 'slug'])))); ?>">✎</button>
+                                    <button type="button" class="ic" title="Bearbeiten" data-page-edit="<?php echo e(json_encode(array_intersect_key($p, array_flip(['id', 'kind', 'template', 'title', 'description', 'icon', 'category_id', 'access', 'allowed_roles', 'hidden', 'show_live', 'url', 'slug'])))); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                                 </span>
                             <?php endif; ?>
                         </div>

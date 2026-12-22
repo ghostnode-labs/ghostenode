@@ -544,7 +544,7 @@ function con_donut(array $parts, float $total): string {
                         <span class="acts always">
                             <?php foreach (CON_EXP_STATUS as $sk => [$si, $sn]) if ($sk !== $e['status']) echo tpl_button('exp_status', $cf + ['id' => $e['id'], 'status' => $sk], $si, 'Status: ' . $sn); ?>
                             <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="expModal" data-title="Ausgabe bearbeiten"
-                                    data-fill="<?php echo tpl_fill(['id' => $e['id'], 'title' => $e['title'], 'amount' => number_format((float)$e['amount'], 2, ',', ''), 'currency' => $e['currency'], 'category' => $e['category'], 'status' => $e['status'], 'date' => $e['date'], 'due' => $e['due'], 'method' => $e['method'], 'payer' => $e['payer'], 'docs' => $e['docs'], 'split[]' => $split]); ?>">✎</button>
+                                    data-fill="<?php echo tpl_fill(['id' => $e['id'], 'title' => $e['title'], 'amount' => number_format((float)$e['amount'], 2, ',', ''), 'currency' => $e['currency'], 'category' => $e['category'], 'status' => $e['status'], 'date' => $e['date'], 'due' => $e['due'], 'method' => $e['method'], 'payer' => $e['payer'], 'docs' => $e['docs'], 'split[]' => $split]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                             <?php echo tpl_button('exp_dup', $cf + ['id' => $e['id']], '⧉', 'Kopieren') . tpl_button('exp_delete', $cf + ['id' => $e['id']], '✕', 'Löschen', 'ic danger', 'Ausgabe „' . $e['title'] . '“ löschen?'); ?>
                         </span>
                     </div>
@@ -568,7 +568,7 @@ function con_donut(array $parts, float $total): string {
                         <span class="cn-person-n">bezahlt <?php echo con_money($r['paid_by'][$p['id']] ?? 0); ?> · Anteil <?php echo con_money($r['share'][$p['id']] ?? 0); ?></span>
                         <span class="cn-bal <?php echo ($r['balance'][$p['id']] ?? 0) >= 0 ? 'pos' : 'neg'; ?>"><?php echo ($r['balance'][$p['id']] ?? 0) >= 0 ? '+' : ''; ?><?php echo con_money($r['balance'][$p['id']] ?? 0); ?></span>
                         <span class="acts always">
-                            <form method="POST" class="inl" data-prompt="Neuer Name:" data-prompt-field="name" data-prompt-value="<?php echo e($p['name']); ?>"><input type="hidden" name="action" value="person_save"><input type="hidden" name="con" value="<?php echo e($con['id']); ?>"><input type="hidden" name="id" value="<?php echo e($p['id']); ?>"><input type="hidden" name="name"><button class="ic" title="Umbenennen">✎</button></form>
+                            <form method="POST" class="inl" data-prompt="Neuer Name:" data-prompt-field="name" data-prompt-value="<?php echo e($p['name']); ?>"><input type="hidden" name="action" value="person_save"><input type="hidden" name="con" value="<?php echo e($con['id']); ?>"><input type="hidden" name="id" value="<?php echo e($p['id']); ?>"><input type="hidden" name="name"><button class="ic" title="Umbenennen"><?php echo gn_ui('bearbeiten'); ?></button></form>
                             <?php if (empty($p['me'])) echo tpl_button('person_delete', $cf + ['id' => $p['id']], '✕', 'Entfernen', 'ic danger', $p['name'] . ' entfernen? Ausgaben, die diese Person bezahlt hat, zählen dann für dich.'); ?>
                         </span>
                     </div>
@@ -698,7 +698,7 @@ function con_donut(array $parts, float $total): string {
                             <?php if (trim($s['note']) !== ''): ?><div class="fmt cn-docs"><?php echo format_text($s['note']); ?></div><?php endif; ?></div>
                         <span class="acts always">
                             <?php echo tpl_button('sched_fav', $cf + ['id' => $s['id']], $s['fav'] ? '★' : '☆', $s['fav'] ? 'Favorit entfernen' : 'Als Favorit markieren', 'ic'); ?>
-                            <button type="button" class="ic" title="Bearbeiten" data-open="schedModal" data-title="Programmpunkt bearbeiten" data-fill="<?php echo tpl_fill(['id' => $s['id'], 'date' => $s['date'], 'time' => $s['time'], 'end' => $s['end'], 'title' => $s['title'], 'place' => $s['place'], 'note' => $s['note'], 'fav' => $s['fav']]); ?>">✎</button>
+                            <button type="button" class="ic" title="Bearbeiten" data-open="schedModal" data-title="Programmpunkt bearbeiten" data-fill="<?php echo tpl_fill(['id' => $s['id'], 'date' => $s['date'], 'time' => $s['time'], 'end' => $s['end'], 'title' => $s['title'], 'place' => $s['place'], 'note' => $s['note'], 'fav' => $s['fav']]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                             <?php echo tpl_button('sched_delete', $cf + ['id' => $s['id']], '✕', 'Löschen', 'ic danger', 'Programmpunkt löschen?'); ?>
                         </span>
                     </div>
@@ -771,7 +771,7 @@ function con_donut(array $parts, float $total): string {
                                 <input type="hidden" name="action" value="wish_buy"><input type="hidden" name="con" value="<?php echo e($con['id']); ?>"><input type="hidden" name="id" value="<?php echo e($w['id']); ?>"><input type="hidden" name="price">
                                 <button class="btn btn-sm btn-gold" title="Gekauft – wird als Ausgabe eingetragen">✓ Gekauft</button></form>
                         <?php else: echo tpl_button('wish_unbuy', $cf + ['id' => $w['id']], '↺', 'Doch nicht gekauft (Ausgabe wird entfernt)'); endif; ?>
-                        <button type="button" class="ic" title="Bearbeiten" data-open="wishModal" data-title="Wunsch bearbeiten" data-fill="<?php echo tpl_fill(['id' => $w['id'], 'title' => $w['title'], 'shop' => $w['shop'], 'price' => number_format((float)$w['price'], 2, ',', ''), 'prio' => (string)$w['prio'], 'cat' => $w['cat'], 'link' => $w['link'], 'note' => $w['note']]); ?>">✎</button>
+                        <button type="button" class="ic" title="Bearbeiten" data-open="wishModal" data-title="Wunsch bearbeiten" data-fill="<?php echo tpl_fill(['id' => $w['id'], 'title' => $w['title'], 'shop' => $w['shop'], 'price' => number_format((float)$w['price'], 2, ',', ''), 'prio' => (string)$w['prio'], 'cat' => $w['cat'], 'link' => $w['link'], 'note' => $w['note']]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                         <?php echo tpl_button('wish_delete', $cf + ['id' => $w['id']], '✕', 'Löschen', 'ic danger', 'Wunsch „' . $w['title'] . '“ löschen?'); ?>
                     </span>
                 </div>

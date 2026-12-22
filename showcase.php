@@ -72,7 +72,7 @@ foreach ($items as $i => $it) {
         . '<a class="cm-title" href="' . e($it['url']) . '"' . ($ext ? ' target="_blank" rel="noopener noreferrer nofollow"' : '') . '><h3 data-no-i18n>' . e($it['title']) . ($ext ? ' ↗' : '') . '</h3></a>'
         . ($it['description'] !== '' ? '<p class="small muted" style="margin:0" data-no-i18n>' . e($it['description']) . '</p>' : '');
     if ($canEdit) {
-        $h .= '<details><summary class="small">✎ Bearbeiten</summary>' . gm_form('sc_save', ['id' => (int)$it['id'], 'src' => $it['src'], 'kind' => $it['kind']], ' class="cm-form" style="margin-top:8px"', true)
+        $h .= '<details><summary class="small">Bearbeiten</summary>' . gm_form('sc_save', ['id' => (int)$it['id'], 'src' => $it['src'], 'kind' => $it['kind']], ' class="cm-form" style="margin-top:8px"', true)
             . '<label class="field" for="hw' . (int)$it['id'] . '">Woche</label><input id="hw' . (int)$it['id'] . '" name="week" value="' . e($it['week']) . '" pattern="\d{4}-W\d{2}" required>'
             . '<label class="field" for="ht' . (int)$it['id'] . '">Titel</label><input id="ht' . (int)$it['id'] . '" name="title" maxlength="100" value="' . e($it['title']) . '" required>'
             . '<label class="field" for="hd' . (int)$it['id'] . '">Beschreibung</label><input id="hd' . (int)$it['id'] . '" name="description" maxlength="300" value="' . e($it['description']) . '">'

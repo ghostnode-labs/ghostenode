@@ -596,7 +596,7 @@ $flash_err = $_GET['error'] ?? '';
                             </small>
                             <div class="sub-actions">
                                 <form method="POST"><input type="hidden" name="action" value="sub_sync"><input type="hidden" name="sid" value="<?php echo (int)$sb['id']; ?>"><input type="hidden" name="view" value="<?php echo $view; ?>"><input type="hidden" name="date" value="<?php echo $anchor->format('Y-m-d'); ?>"><button type="submit" class="btn btn-sm" title="Jetzt abgleichen">⟳</button></form>
-                                <button type="button" class="btn btn-sm" title="Bearbeiten" data-sub-edit="<?php echo e(json_encode(array_intersect_key($sb, array_flip(['id', 'name', 'url', 'color', 'enabled', 'private', 'refresh_minutes', 'skip_past_days'])))); ?>">✎</button>
+                                <button type="button" class="btn btn-sm" title="Bearbeiten" data-sub-edit="<?php echo e(json_encode(array_intersect_key($sb, array_flip(['id', 'name', 'url', 'color', 'enabled', 'private', 'refresh_minutes', 'skip_past_days'])))); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                                 <form method="POST" onsubmit="return confirm('Abo „<?php echo e(addslashes($sb['name'])); ?>“ und alle seine Termine entfernen?');"><input type="hidden" name="action" value="sub_delete"><input type="hidden" name="sid" value="<?php echo (int)$sb['id']; ?>"><input type="hidden" name="view" value="<?php echo $view; ?>"><input type="hidden" name="date" value="<?php echo $anchor->format('Y-m-d'); ?>"><button type="submit" class="btn btn-sm btn-danger" title="Entfernen">✕</button></form>
                             </div>
                         </div>

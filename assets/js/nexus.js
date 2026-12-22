@@ -1004,10 +1004,10 @@
         const l = favLists().find(x => x.key === key);
         if (!l) return;
         if (l.remote) popMenu(btn, [
-            { label: '✎ Umbenennen', fn: () => { const n = prompt('Neuer Name (max. 30 Zeichen):', l.title); if (n) api('fav_group_rename', { kind: fv.kind, group: l.remote.name, name: n }).then(r => { toast(r.msg); loadFavs(); }).catch(e => toast(e.message, true)); } },
+            { label: 'Umbenennen', fn: () => { const n = prompt('Neuer Name (max. 30 Zeichen):', l.title); if (n) api('fav_group_rename', { kind: fv.kind, group: l.remote.name, name: n }).then(r => { toast(r.msg); loadFavs(); }).catch(e => toast(e.message, true)); } },
             { head: 'Sichtbarkeit' }, ...['private', 'friends', 'public'].map(v => ({ label: (l.vis === v ? '● ' : '○ ') + VIS[v], fn: () => api('fav_group_rename', { kind: fv.kind, group: l.remote.name, visibility: v }).then(r => { toast(r.msg); loadFavs(); }).catch(e => toast(e.message, true)) }))]);
         if (l.local) popMenu(btn, [
-            { label: '✎ Umbenennen', fn: () => { const n = prompt('Neuer Name:', l.title); if (n && n !== l.title) api('local_group', { kind: fv.kind, op: 'rename', old: l.title, name: n }).then(r => { toast(r.msg); fv.sel = 'l:' + n; loadFavs(); }).catch(e => toast(e.message, true)); } },
+            { label: 'Umbenennen', fn: () => { const n = prompt('Neuer Name:', l.title); if (n && n !== l.title) api('local_group', { kind: fv.kind, op: 'rename', old: l.title, name: n }).then(r => { toast(r.msg); fv.sel = 'l:' + n; loadFavs(); }).catch(e => toast(e.message, true)); } },
             { label: 'Gruppe löschen', bad: true, fn: () => { if (confirm('Lokale Gruppe „' + l.title + '“ mit ' + l.count + ' Einträgen löschen?')) api('local_group', { kind: fv.kind, op: 'delete', old: l.title }).then(r => { toast(r.msg); loadFavs(); }).catch(e => toast(e.message, true)); } }]);
         if (l.history) popMenu(btn, [{ label: 'Verlauf leeren', bad: true, fn: () => { if (confirm('Verlauf leeren?')) api('history_clear', { kind: fv.kind }).then(r => { toast(r.msg); loadFavs(); }).catch(e => toast(e.message, true)); } }]);
     }

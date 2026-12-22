@@ -266,7 +266,7 @@
     function manage() {
         const row = s => '<tr class="' + (s.enabled ? '' : 'off') + '"><td>' + favicon(s) + '</td><td><b>' + esc(s.title) + '</b><small>' + esc(s.url) + '</small></td><td>' + esc(s.category) + '</td><td>' + s.total + '</td>'
             + '<td class="' + (s.error ? 'bad' : 'good') + '">' + (s.error ? '' + esc(s.error) : s.last_ok ? '✓ ' + esc(ago(s.last_ok)) : '–') + '</td>'
-            + '<td class="fd-macts"><button type="button" data-m="refresh" data-id="' + s.id + '" title="Jetzt laden">⟳</button><button type="button" data-m="edit" data-id="' + s.id + '" title="Bearbeiten">✎</button>'
+            + '<td class="fd-macts"><button type="button" data-m="refresh" data-id="' + s.id + '" title="Jetzt laden">⟳</button><button type="button" data-m="edit" data-id="' + s.id + '" title="Bearbeiten">' + gnUi('bearbeiten') + '</button>'
             + '<button type="button" data-m="toggle" data-id="' + s.id + '" title="' + (s.enabled ? 'Pausieren' : 'Aktivieren') + '">' + (s.enabled ? '⏸' : '▶') + '</button><button type="button" class="bad" data-m="delete" data-id="' + s.id + '" title="Entfernen"></button></td></tr>';
         openModal('<div class="panel-title">Quellen verwalten <span>' + sources.length + ' Quellen</span></div>'
             + '<div class="fd-mtools"><button type="button" class="btn btn-sm btn-gold" id="mAdd">＋ Quelle</button><a class="btn btn-sm" href="feed.php?opml=1">OPML-Export</a>'
@@ -290,7 +290,7 @@
             if (m === 'toggle') api('source_toggle', { id: s.id }).then(r => { toast(r.msg); reloadSources().then(manage); load(false); }).catch(x => toast(x.message, true));
             if (m === 'delete' && confirm('Quelle „' + s.title + '“ mit allen Artikeln entfernen?')) api('source_delete', { id: s.id }).then(r => { toast(r.msg); reloadSources().then(manage); if (st.source === s.id) select({ source: 0 }); else load(false); }).catch(x => toast(x.message, true));
             if (m === 'edit') {
-                openModal('<div class="panel-title">✎ ' + esc(s.title) + '</div><form id="editForm" class="fd-form"><div class="fd-row"><div style="max-width:80px"><label class="field">Icon</label><input type="text" name="icon" maxlength="4" value="' + esc(s.icon) + '"></div><div><label class="field">Name</label><input type="text" name="title" value="' + esc(s.title) + '" required></div></div>'
+                openModal('<div class="panel-title">' + esc(s.title) + '</div><form id="editForm" class="fd-form"><div class="fd-row"><div style="max-width:80px"><label class="field">Icon</label><input type="text" name="icon" maxlength="4" value="' + esc(s.icon) + '"></div><div><label class="field">Name</label><input type="text" name="title" value="' + esc(s.title) + '" required></div></div>'
                     + '<label class="field">Feed-Adresse</label><input type="url" name="url" value="' + esc(s.url) + '" required><label class="field">Kategorie</label><input type="text" name="category" list="catList2" value="' + esc(s.category) + '" required><datalist id="catList2">' + cats().map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>'
                     + (s.error ? '<div class="fd-error">Letzter Fehler: ' + esc(s.error) + '</div>' : '') + '<div class="fd-row" style="margin-top:12px"><button class="btn btn-gold">Speichern</button><button type="button" class="btn" id="backBtn">Zurück</button></div></form>');
                 $('#backBtn').addEventListener('click', manage);

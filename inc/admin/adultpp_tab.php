@@ -4,7 +4,7 @@
  * Zentrale → „🔞 18++“ (NUR die Besitzerin – für alle anderen unsichtbar; die Aktionen lehnen zusätzlich ab und protokollieren) und
  * „📨 Team-Tickets“ (allgemeine Tickets: Besitzerin oder Recht feedback.manage). Logik: inc/modules/adultpp.php.
  * 🔞 18++: offene Anträge (annehmen = Vergabe mit Passwort + 2FA, Nachweis-Notiz, Ablauf; ablehnen mit optionaler Begründung),
- * aktive Stufen („18++ bis TT.MM.JJJJ“ – diese Anzeige gibt es nur hier), direkte Vergabe, Entziehen, ✎ Texte bearbeiten → JSON (mit
+ * aktive Stufen („18++ bis TT.MM.JJJJ“ – diese Anzeige gibt es nur hier), direkte Vergabe, Entziehen, Texte bearbeiten → JSON (mit
  * Vorschau) und der fertige Grok-Auftrag. Kein Inline-Skript: Rückfragen über form[data-confirm] (assets/js/roles.js).
  */
 require_once __DIR__ . '/../modules/adultpp.php';
@@ -123,7 +123,7 @@ function admin_pp_view(?array $me = null): void {
 
     // ---- Texte
     $stored = pp_texts_stored();
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ✎ Texte der 18++-Antragsseite</span><span class="muted small">nur du · Deutsch + Englisch</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Schlüssel</th><th>Deutsch</th><th>Englisch</th></tr></thead><tbody>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Texte der 18++-Antragsseite</span><span class="muted small">nur du · Deutsch + Englisch</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Schlüssel</th><th>Deutsch</th><th>Englisch</th></tr></thead><tbody>';
     foreach (PP_TEXT_KEYS as $k => $_) {
         $cell = fn(string $l) => isset($stored[$l][$k]) ? '<span class="pp-body">' . e(pp_text($k, $l, $stored)) . '</span>' : '<span class="pp-ph">' . e(pp_text($k, $l, $stored)) . '</span>';
         echo '<tr><td><code data-no-i18n>' . e($k) . '</code></td><td>' . $cell('de') . '</td><td>' . $cell('en') . '</td></tr>';
@@ -135,7 +135,7 @@ function admin_pp_view(?array $me = null): void {
         foreach (PP_TEXT_LANGS as $l) foreach ((array)($pv['p']['texts'][$l] ?? []) as $k => $v) echo '<tr><td><code data-no-i18n>' . e($l . '.' . $k) . '</code></td><td class="pp-body">' . e($v) . '</td></tr>';
         echo '</tbody></table></div>';
     }
-    echo '<details' . ($pv ? ' open' : '') . '><summary class="btn btn-sm">✎ Texte bearbeiten → JSON einfügen</summary>'
+    echo '<details' . ($pv ? ' open' : '') . '><summary class="btn btn-sm">Texte bearbeiten → JSON einfügen</summary>'
         . pp_h_form('pp18', 'pp_texts', '<label for="pp-json">JSON {"de": {…}, "en": {…}} – nur bekannte Schlüssel, nur Text (HTML wird entfernt)</label><textarea id="pp-json" name="json" rows="10" maxlength="50000" spellcheck="false" data-no-i18n>' . e($pv['json'] ?? '') . '</textarea>'
             . '<div class="pp-row"><button class="btn btn-sm" name="do" value="preview">Prüfen &amp; Vorschau</button><button class="btn btn-sm btn-gold" name="do" value="save">Speichern</button></div>')
         . '</details>';

@@ -9,7 +9,7 @@
  *    ausgegeben wird immer maskiert (e()). Unbekannte Schlüssel oder Sprachen werden abgelehnt.
  *  - safety_footer und panic_notice bekommen einen festen Kernsatz vom Code angehängt, den kein Text entfernen kann.
  *  - Gespeichert in der Einstellung „nsfw_start_texts“ (SQLite und MySQL/MariaDB über setting()/set_setting()), Änderungen im Audit-Log.
- *  - Bearbeiten nur die Besitzerin (nsfw_social_owner(): RootAdmin-Sitzung) – ✎ Texte bearbeiten auf der Startansicht.
+ *  - Bearbeiten nur die Besitzerin (nsfw_social_owner(): RootAdmin-Sitzung) – Texte bearbeiten auf der Startansicht.
  * Sprache: der Browser zeigt Deutsch oder Englisch nach der Sprachwahl der Seite (localStorage „gnLang“, sonst Browsersprache);
  * alles außer Englisch fällt auf Deutsch zurück. Ohne JavaScript bleibt Deutsch sichtbar.
  */
@@ -208,7 +208,7 @@ function nsfw_start_render(array $providers, array $ctx): string {
         . '<li class="nl-chip ok">Panik aus</li>'
         . '<li class="nl-chip">deine Sperrliste: ' . count($own) . ' Begriff' . (count($own) === 1 ? '' : 'e') . ' (+ ' . count(NSFW_FORCED_BLACKLIST) . ' feste)</li></ul>'
         . '<div class="nl-acts"><button type="button" class="btn btn-gold nl-go" data-tabgo="search">Zur Suche</button>'
-        . (!empty($ctx['owner']) ? '<button type="button" class="btn btn-sm" id="nlEditBtn" aria-expanded="false" aria-controls="nlEditor">✎ Texte bearbeiten</button>' : '') . '</div></section>';
+        . (!empty($ctx['owner']) ? '<button type="button" class="btn btn-sm" id="nlEditBtn" aria-expanded="false" aria-controls="nlEditor">Texte bearbeiten</button>' : '') . '</div></section>';
     // Schnellstarts (M)
     $h .= '<section class="panel sz-m nl-quick" aria-labelledby="nlQ"><h3 id="nlQ">Schnellstart</h3><p class="ns-small">' . $T('quickstart_hint') . '</p>';
     $saved = array_slice(array_values(array_filter((array)($ctx['saved'] ?? []), fn($s) => is_array($s) && isset($providers[$s['provider'] ?? '']))), 0, 6);
@@ -299,7 +299,7 @@ function nsfw_start_editor_html(): string {
         }
         $rows .= '</div>';
     }
-    return '<section class="panel sz-xl nl-editor" id="nlEditor" hidden aria-labelledby="nlEd"><h3 id="nlEd">✎ Texte der Startansicht (nur du)</h3>'
+    return '<section class="panel sz-xl nl-editor" id="nlEditor" hidden aria-labelledby="nlEd"><h3 id="nlEd">Texte der Startansicht (nur du)</h3>'
         . '<p class="ns-small">Nur reiner Text – HTML wird entfernt. Leeres Feld = Platzhalter. Der Kernsatz bei safety_footer und panic_notice wird immer angehängt.</p>'
         . '<label class="field" for="nlJson">JSON einfügen (de/en)</label>'
         . '<textarea id="nlJson" rows="6" spellcheck="false" placeholder="{&quot;de&quot;: {&quot;hero_title&quot;: &quot;…&quot;}, &quot;en&quot;: {&quot;hero_title&quot;: &quot;…&quot;}}"></textarea>'

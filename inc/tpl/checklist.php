@@ -76,7 +76,7 @@ function tpl_checklist_render(array $c, array $page, bool $can_edit): void {
                               echo tpl_button('clear_done', $gf, '🧹', 'Erledigte entfernen', 'ic', 'Alle erledigten Punkte dieser Gruppe entfernen?'); ?>
                         <form method="POST" class="inl" data-prompt="Neuer Name der Gruppe:" data-prompt-field="name" data-prompt-value="<?php echo e($g['name']); ?>">
                             <input type="hidden" name="action" value="rename_group"><input type="hidden" name="group" value="<?php echo e($g['id']); ?>"><input type="hidden" name="name">
-                            <button class="ic" title="Umbenennen" aria-label="Umbenennen">✎</button></form>
+                            <button class="ic" title="Umbenennen" aria-label="Umbenennen"><?php echo gn_ui('bearbeiten'); ?></button></form>
                         <?php echo tpl_button('delete_group', $gf, '✕', 'Gruppe löschen', 'ic danger', 'Gruppe „' . $g['name'] . '“ samt Einträgen löschen?'); ?>
                     </span>
                 <?php endif; ?>
@@ -91,7 +91,7 @@ function tpl_checklist_render(array $c, array $page, bool $can_edit): void {
                         <span class="acts">
                             <form method="POST" class="inl" data-prompt="Eintrag ändern:" data-prompt-field="text" data-prompt-value="<?php echo e($it['text']); ?>">
                                 <input type="hidden" name="action" value="edit_item"><input type="hidden" name="item" value="<?php echo e($it['id']); ?>"><input type="hidden" name="text">
-                                <button class="ic" title="Bearbeiten" aria-label="Bearbeiten">✎</button></form>
+                                <button class="ic" title="Bearbeiten" aria-label="Bearbeiten"><?php echo gn_ui('bearbeiten'); ?></button></form>
                             <?php echo tpl_button('delete_item', ['item' => $it['id']], '✕', 'Löschen', 'ic danger'); ?>
                         </span>
                     <?php endif; ?>

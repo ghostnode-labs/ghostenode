@@ -23,7 +23,7 @@ $sel = fn(string $a, string $b) => $a === $b ? ' selected' : '';
                 <?php if ($i > 0): ?><form method="POST" action="postfach.php"><input type="hidden" name="action" value="rule_up"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm" aria-label="Nach oben">↑</button></form><?php endif; ?>
                 <?php if ($i < count($rules) - 1): ?><form method="POST" action="postfach.php"><input type="hidden" name="action" value="rule_down"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm" aria-label="Nach unten">↓</button></form><?php endif; ?>
                 <a class="btn btn-sm" href="postfach.php?ordner=filter&amp;test=<?php echo (int)$r['id']; ?>">Testen</a>
-                <a class="btn btn-sm" href="postfach.php?ordner=filter&amp;regel=<?php echo (int)$r['id']; ?>">✎ Ändern</a>
+                <a class="btn btn-sm" href="postfach.php?ordner=filter&amp;regel=<?php echo (int)$r['id']; ?>">Ändern</a>
                 <form method="POST" action="postfach.php"><input type="hidden" name="action" value="rule_delete"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-danger" aria-label="Regel löschen"><?= gn_ui('loeschen') ?></button></form>
             </span></li>
     <?php endforeach; ?>

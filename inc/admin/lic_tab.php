@@ -199,7 +199,7 @@ function admin_lic_view(): void {
             . (($dn = (int)($devCount[$id] ?? 0)) ? '<br><small class="muted">' . gn_ui('monitor') . ' ' . $dn . ' Gerät' . ($dn === 1 ? '' : 'e') . '</small>' : '') . '</td><td class="lic-act">'
             . lic_form('lic_revoke', ['id' => $id, 'on' => $r['revoked'] ? '0' : '1'], $r['revoked'] ? '' : ' onsubmit="return confirm(\'Schlüssel sperren? Das gilt in jeder App.\')"')
             . '<button class="btn btn-sm' . ($r['revoked'] ? '' : ' btn-danger') . '">' . ($r['revoked'] ? 'Entsperren' : 'Sperren') . '</button></form>'
-            . '<details class="lic-more"><summary class="btn btn-sm">✎ Bearbeiten</summary><div class="lic-pop">'
+            . '<details class="lic-more"><summary class="btn btn-sm">Bearbeiten</summary><div class="lic-pop">'
             . lic_form('lic_note', ['id' => $id], ' class="lic-row"') . '<input type="text" name="name" value="' . e($r['name']) . '" maxlength="60" placeholder="Name" aria-label="Name"><input type="text" name="note" value="' . e($r['note']) . '" maxlength="80" placeholder="Notiz (intern)" aria-label="Notiz"><button class="btn btn-sm">' . gn_ui('speichern') . '</button></form>'
             . (!$web ? '<p class="muted small">Name/Notiz bei App-Schlüsseln überschreibt der nächste Abgleich der Besitzer-App.</p>' : '');
         if ($mod) echo '<p class="muted small">Moderator-Schlüssel: verlängern und Tags ändern nur in der App der Besitzerin.</p>';

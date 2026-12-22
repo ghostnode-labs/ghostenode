@@ -108,7 +108,7 @@ a.hw-card:hover,a.hw-card:focus-visible{border-color:var(--accent-cyan)}
 <?php elseif ($art): $t = $art['text']; $cat = null; foreach ($cats as $c) if ($c['slug'] === $art['article']['cat']) $cat = $c; ?>
 <article class="hw-card sz-l">
     <div class="hw-row" style="margin-bottom:6px"><a class="btn btn-sm" href="<?php echo e($self()); ?>">← Alle Artikel</a><?php if ($cat): ?><span class="hw-muted"><?php echo gn_sym((string)$cat['icon']) . ' ' . e($cat['title']); ?></span><?php endif; ?><span class="sp"></span>
-        <?php if ($canEdit): ?><a class="btn btn-sm" href="admin.php?tab=help&amp;a=<?php echo e($art['article']['slug']); ?>&amp;l=<?php echo e($art['lang']); ?>">✎ Bearbeiten</a><?php endif; ?></div>
+        <?php if ($canEdit): ?><a class="btn btn-sm" href="admin.php?tab=help&amp;a=<?php echo e($art['article']['slug']); ?>&amp;l=<?php echo e($art['lang']); ?>">Bearbeiten</a><?php endif; ?></div>
     <h1 data-no-i18n><?php echo e(($art['article']['icon'] !== '' ? $art['article']['icon'] . ' ' : '') . $t['title']); ?></h1>
     <?php if (!empty($art['article']['hidden'])): ?><div class="hw-note">Dieser Artikel ist versteckt – nur du siehst ihn (Recht „Hilfe-Wiki bearbeiten“).</div><?php endif; ?>
     <?php if ($art['fallback']): ?><div class="hw-note" role="status">Dieser Artikel gibt es noch nicht auf <b><?php echo e(HW_LANGS[$lang]); ?></b> – hier die Fassung auf <b><?php echo e(HW_LANGS[$art['lang']]); ?></b>.</div><?php endif; ?>

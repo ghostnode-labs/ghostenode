@@ -294,7 +294,7 @@ function rz_set_card(string $d, string $b): string {
     return '<div class="panel sz-m rz-set" id="' . e($id) . '"><div class="panel-title"><span>// ' . e($ic . ' ' . $nm . ($b === 'sfw' ? ($d === 'allgemein' ? '' : ' – Ergänzung') : ' · ' . RZ_BEREICHE[$b])) . '</span><span class="muted small">' . e($sub) . '</span></div>'
         . '<p class="rz-meta"><strong>' . e($count) . '</strong> · ' . ($set['version'] ? 'Fassung ' . $set['version'] : 'Vorgabe') . '<br><span class="muted small">' . $when . '</span></p>'
         . rz_langs_html(rz_set_tr_stand($d, $b))
-        . '<p class="rz-btns"><a class="btn btn-sm" href="' . rz_url('json', $d, $b) . '">{ } JSON</a> <a class="btn btn-sm" href="' . rz_url('editor', $d, $b) . '">✎ Editor</a> <a class="btn btn-sm" href="' . rz_url('fassungen', $d, $b) . '">Fassungen</a></p></div>';
+        . '<p class="rz-btns"><a class="btn btn-sm" href="' . rz_url('json', $d, $b) . '">{ } JSON</a> <a class="btn btn-sm" href="' . rz_url('editor', $d, $b) . '">Editor</a> <a class="btn btn-sm" href="' . rz_url('fassungen', $d, $b) . '">Fassungen</a></p></div>';
 }
 
 /** 🔞-Abschnitt (nur Besitzerin, ohne Not-Aus): Karten je Satz + eingeklappte Vorlagen/Aufträge */
@@ -311,7 +311,7 @@ function rz18_view(array $me): void {
 
     // Vorlagen & Aufträge (eingeklappt)
     echo '<div class="panel sz-xl" id="rz18-tools"><details' . ($draft || $trd ? ' open' : '') . '><summary class="rz-sum">' . gn_img('marktplatz', 22) . ' Vorlagen &amp; Aufträge für Grok – alle 18+-Texte auf einmal</summary>'
-        . '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>✎ Texte bearbeiten → JSON einfügen</h3>'
+        . '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>Texte bearbeiten → JSON einfügen</h3>'
         . '<label class="field" for="rz18-json">JSON von Grok: <code>{"schlüssel": "Text", …}</code> – nur die festen Schlüssel</label>'
         . '<textarea id="rz18-json" class="rz-json" name="json" maxlength="' . RZ_MAX_JSON . '" placeholder="{&quot;a18_alter&quot;: &quot;…&quot;}"></textarea>'
         . '<p>' . rz_step_html($me) . ' <button class="btn" name="action" value="rz18_check">Prüfen &amp; Vorschau</button></p></form>';
@@ -355,7 +355,7 @@ function rz18_view(array $me): void {
 function rz_sub_view(string $a, string $d, string $b, ?array $me): void {
     $r18 = rz_is_18($b);
     $owner = rz18_may_view($me);
-    $titles = ['json' => '{ } JSON', 'editor' => '✎ Regel-Editor', 'fassungen' => 'Fassungen'];
+    $titles = ['json' => '{ } JSON', 'editor' => 'Regel-Editor', 'fassungen' => 'Fassungen'];
     $deny = '';
     if ($r18 && !$owner) $deny = '-Regeln bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.';
     elseif ($r18 && rz_panic()) $deny = 'Not-Aus ist an – 18+-Regeln sind gesperrt, bis die Besitzerin ihn aufhebt.';
@@ -394,7 +394,7 @@ function rz_json_view(string $d, string $b, array $me): void {
         . '<p>' . ($r18 ? rz_step_html($me) . ' ' : '') . '<button class="btn" name="action" value="rzj_check">Prüfen &amp; Vorschau</button></p></form>';
     if ($draft) {
         $data = (array)$draft['data']; $sum = rz_json_summary($data);
-        $lab = ['neu' => 'neu', 'geaendert' => '✎ geändert', 'gleich' => '= gleich'];
+        $lab = ['neu' => 'neu', 'geaendert' => 'geändert', 'gleich' => '= gleich'];
         echo '<form method="POST" class="panel sz-xl" id="rzj-vorschau">' . rz_form_head('json', $d, $b) . '<div class="panel-title"><span>// 3 · Vorschau (nicht gespeichert)</span></div>';
         if ($b === 'sfw') echo '<input type="hidden" name="vorschau" value="' . e($draft['vorschau'] ?? '') . '">';
         if ($sum['de'] !== null) {

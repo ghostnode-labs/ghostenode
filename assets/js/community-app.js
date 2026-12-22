@@ -165,7 +165,7 @@
             var note = el('p', 'muted', me && me.linked ? 'Verbunden mit der App VRC Nexus – dieselben Daten wie dort.' : 'Deine Kennung: ' + p.vrc_id + ' (GhostID).');
             nodes.push(note);
             var row = el('div', 'gc-row');
-            row.appendChild(btn('✎ Bearbeiten', function () { fill('profile', [profileForm(p)]); var b = document.getElementById('gcp-bio'); if (b) b.focus(); }, 'btn-gold'));
+            row.appendChild(btn('Bearbeiten', function () { fill('profile', [profileForm(p)]); var b = document.getElementById('gcp-bio'); if (b) b.focus(); }, 'btn-gold'));
             nodes.push(row);
             fill('profile', nodes);
         }).catch(function (e) { fail('profile', e); });

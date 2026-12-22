@@ -907,7 +907,7 @@ function g18_sidebar_html(string $active, bool $owner, array $more = [], bool $r
         $cur = $k === $active ? ' aria-current="page"' : '';
         $groups[$g][] = '<a href="' . e($href) . '"' . $cur . '><span aria-hidden="true">' . gn_sym((string)$ic) . '</span>' . e($name) . '</a>';
     }
-    if ($owner) $groups['start'][] = '<a href="g18.php?s=texte"' . ($active === 'texte' ? ' aria-current="page"' : '') . '><span aria-hidden="true">✎</span>Texte bearbeiten</a>';
+    if ($owner) $groups['start'][] = '<a href="g18.php?s=texte"' . ($active === 'texte' ? ' aria-current="page"' : '') . '><span aria-hidden="true">' . gn_ui('bearbeiten') . '</span>Texte bearbeiten</a>';
     foreach ($more as [$ic, $name, $href]) $groups['more'][] = '<a href="' . e($href) . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span>' . e($name) . '</a>';
     $h = '<aside class="hs-side" aria-label="' . e(G18_DISPLAY) . '"><button type="button" class="hs-side-toggle" id="g18SideToggle" aria-expanded="false" aria-controls="g18Tabs">'
         . '<span aria-hidden="true">☰</span> <b>Menü</b></button><nav class="hs-tabs" id="g18Tabs" aria-label="Bereiche">';
@@ -1036,7 +1036,7 @@ function g18_overview_html(array $me, array $st, bool $owner, array $consents, a
     if ($rules) $links[] = '<a class="btn btn-sm" href="regeln18.php"><span aria-hidden="true">' . gn_ui('datei') . '</span> <span>Regeln</span></a>';
     $links[] = '<a class="btn btn-sm" href="daten18.php"><span aria-hidden="true">' . gn_ui('schloss') . '</span> <span>Daten & Privat</span></a>';
     foreach ($more as [$ic, $name, $href]) $links[] = '<a class="btn btn-sm" href="' . e($href) . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . '</a>';
-    if ($owner) $links[] = '<a class="btn btn-sm" href="g18.php?s=texte"><span aria-hidden="true">✎</span> <span>Texte bearbeiten</span></a>';
+    if ($owner) $links[] = '<a class="btn btn-sm" href="g18.php?s=texte"><span aria-hidden="true">' . gn_ui('bearbeiten') . '</span> <span>Texte bearbeiten</span></a>';
     return $h . '<section class="panel sz-m" aria-labelledby="g18q"><h3 id="g18q">Schnellwege</h3><p class="g18-row g18-quick">' . implode('', $links) . '</p>'
         . '<p class="g18-small">' . g18_text_html('quick_hint', $st) . '</p></section>';
 }

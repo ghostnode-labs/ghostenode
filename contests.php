@@ -100,7 +100,7 @@ if (isset($_GET['edit']) || isset($_GET['new'])) {
         'sub_end' => strtotime('+15 days 18:00'), 'vote_end' => strtotime('+22 days 18:00'), 'max_entries' => 1, 'points' => 1, 'status' => 'draft', 'image' => ''];
     $cats = $c ? implode("\n", array_column(ct_categories((int)$c['id']), 'name')) : 'Gesamt';
     gm_page_head($c ? 'Wettbewerb bearbeiten' : 'Neuer Wettbewerb', '🏆');
-    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Wettbewerbe &amp; Game-Jams</div><h1>' . ($c ? '✎ ' . e($c['title']) : '＋ Neuer Wettbewerb') . '</h1>'
+    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Wettbewerbe &amp; Game-Jams</div><h1>' . ($c ? '' . e($c['title']) : '＋ Neuer Wettbewerb') . '</h1>'
         . '<div class="cm-row"><a class="btn btn-sm" href="contests.php">← Alle Wettbewerbe</a>' . ($c ? '<a class="btn btn-sm" href="contests.php?c=' . e(rawurlencode($c['slug'])) . '">Ansehen</a>' : '') . '</div></section>';
     echo '<section class="cm-card sz-l">' . gm_form('ct_save', ['id' => (int)$d['id']], ' class="cm-form"', true)
         . '<h2>Angaben</h2><div class="cm-f2"><div><label class="field" for="f-title">Titel</label><input id="f-title" name="title" maxlength="100" required value="' . e($d['title']) . '"></div>'
@@ -175,7 +175,7 @@ if (isset($_GET['c'])) {
     echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">' . e(CT_KINDS[$c['kind']][1]) . '</div><h1 data-no-i18n>' . e($c['title']) . '</h1>'
         . ($c['theme'] !== '' ? '<p class="cm-lead">Thema: <b data-no-i18n>' . e($c['theme']) . '</b></p>' : '')
         . '<div class="cm-row" style="margin-top:10px">' . $phaseChip($c) . ($c['status'] === 'draft' ? '<span class="cm-chip bad">Entwurf</span>' : '') . '<span class="cm-chip">' . count($entries) . ' Einreichungen</span>'
-        . '<span class="cm-sp"></span><a class="btn btn-sm" href="contests.php">← Alle</a>' . (ct_can_edit($me, $c) ? '<a class="btn btn-sm" href="contests.php?edit=' . (int)$c['id'] . '">✎ Bearbeiten</a>' : '') . '</div></section>';
+        . '<span class="cm-sp"></span><a class="btn btn-sm" href="contests.php">← Alle</a>' . (ct_can_edit($me, $c) ? '<a class="btn btn-sm" href="contests.php?edit=' . (int)$c['id'] . '">Bearbeiten</a>' : '') . '</div></section>';
     if ($c['image'] !== '') echo '<section class="cm-card sz-m">' . gm_img_tag((string)$c['image'], 'Titelbild: ' . $c['title'], 'cm-img tall', 'eager') . '</section>';
     echo '<section class="cm-card ' . ($c['image'] !== '' ? 'sz-m' : 'sz-l') . '"><h2>Regeln</h2><div class="cm-fmt">' . (gm_format((string)$c['rules']) ?: '<p class="muted">Keine besonderen Regeln.</p>') . '</div>'
         . '<p class="cm-hint">Immer gilt: nur eigene Werke, keine 18+-Inhalte, kein Spam. Verstöße führen zur Disqualifikation.</p></section>';
@@ -187,7 +187,7 @@ if (isset($_GET['c'])) {
     if ($phase === 'submit' && $c['status'] === 'published') {
         $editId = (int)($_GET['entry'] ?? 0);
         $ed = null; foreach ($mine as $m) if ((int)$m['id'] === $editId && $m['status'] === 'ok') $ed = $m;
-        echo '<section class="cm-card sz-xl" id="einreichen"><h2>' . ($ed ? '✎ Einreichung bearbeiten' : 'Einreichen') . '</h2>';
+        echo '<section class="cm-card sz-xl" id="einreichen"><h2>' . ($ed ? 'Einreichung bearbeiten' : 'Einreichen') . '</h2>';
         if (!$me) echo '<p class="cm-empty">Zum Einreichen bitte <a href="admin.php?next=' . e(rawurlencode($self)) . '">anmelden</a>.</p>';
         elseif (!$ed && count($mine) >= (int)$c['max_entries']) echo '<p class="cm-empty">Du hast schon ' . count($mine) . ' von ' . (int)$c['max_entries'] . ' möglichen Einreichungen. Bearbeiten oder zurückziehen kannst du sie unten.</p>';
         elseif (gm_account_days($me) < ct_min_age('submit')) echo '<p class="cm-empty">Dein Konto ist noch zu neu – einreichen geht ab ' . ct_min_age('submit') . ' Tagen Kontoalter.</p>';
@@ -262,7 +262,7 @@ if (isset($_GET['c'])) {
             $h = '<article class="cm-tile" id="e' . (int)$en['id'] . '">' . gm_img_tag((string)$en['image'], $en['title'], 'cm-img') . '<h3 data-no-i18n>' . e($en['title']) . '</h3>'
                 . '<div class="cm-meta"><span>von <span data-no-i18n>' . e(gm_user_name((int)$en['user_id'])) . '</span></span>' . ($own ? '<span class="cm-chip on">deine</span>' : '') . ($en['status'] !== 'ok' ? '<span class="cm-chip bad">disqualifiziert: ' . e($en['dq_reason']) . '</span>' : '') . '</div>'
                 . ($en['description'] !== '' ? '<div class="cm-fmt small">' . gm_format((string)$en['description']) . '</div>' : '') . $links($en);
-            if ($own && $phase === 'submit' && $en['status'] === 'ok') $h .= '<div class="cm-row"><a class="btn btn-sm" href="' . e($self) . '&amp;entry=' . (int)$en['id'] . '#einreichen">✎ Bearbeiten</a>'
+            if ($own && $phase === 'submit' && $en['status'] === 'ok') $h .= '<div class="cm-row"><a class="btn btn-sm" href="' . e($self) . '&amp;entry=' . (int)$en['id'] . '#einreichen">Bearbeiten</a>'
                 . gm_form('entry_withdraw', ['contest' => (int)$c['id'], 'id' => (int)$en['id']], ' data-confirm="Einreichung zurückziehen? Bild und Text werden gelöscht."') . '<button class="btn btn-sm btn-danger">Zurückziehen</button></form></div>';
             if ($me && !$own) $h .= gm_report_form('entry', (int)$en['id'], $self);
             $cards[] = $h . '</article>';

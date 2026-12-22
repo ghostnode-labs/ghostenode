@@ -209,7 +209,7 @@ function hub_category_actions(string $name, int $pos, int $total): void {
 function hub_link_actions(string $category, int $index, array $link): void {
     if (!can('links.edit')) return; ?>
     <div class="hub-card-actions">
-        <button type="button" class="hub-icon-btn" title="Bearbeiten" data-hub-edit="<?php echo e(json_encode($link + ['category' => $category, 'index' => $index])); ?>">✎</button>
+        <button type="button" class="hub-icon-btn" title="Bearbeiten" data-hub-edit="<?php echo e(json_encode($link + ['category' => $category, 'index' => $index])); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
         <form method="POST" class="hub-inline" onsubmit="return confirm(<?php echo e(json_encode('Link „' . $link['title'] . '“ löschen?', JSON_UNESCAPED_UNICODE)); ?>);"><input type="hidden" name="hub_action" value="delete_link"><input type="hidden" name="orig_category" value="<?php echo e($category); ?>"><input type="hidden" name="orig_index" value="<?php echo $index; ?>"><button type="submit" class="hub-icon-btn danger" title="Löschen">✕</button></form>
     </div>
 <?php }

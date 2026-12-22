@@ -313,7 +313,7 @@ function admin_vip_view(): void {
         . '<div class="vip-actions"><button type="button" class="btn btn-sm" data-copy="#vipt' . $id . '">⧉ Text kopieren (für ein Gist von Hand)</button>'
         . '<a class="btn btn-sm" href="' . e($direct) . '" target="_blank" rel="noopener">↗ Vorschau</a></div></div>';
 
-    echo vip_form('vip_list_save', ['id' => $id], ' class="panel"') . '<div class="panel-title"><span>// ✎ Liste bearbeiten</span></div>'
+    echo vip_form('vip_list_save', ['id' => $id], ' class="panel"') . '<div class="panel-title"><span>// Liste bearbeiten</span></div>'
         . '<label class="field">Name</label><input type="text" name="title" value="' . e($cur['title']) . '" maxlength="80" required>'
         . '<div class="f2"><div><label class="field">Kurzadresse</label><input type="text" name="slug" value="' . e($cur['slug']) . '" maxlength="40" pattern="[a-z0-9-]+" required title="Ändert die Adresse in der Welt"></div>'
         . '<div><label class="field">Standardgruppe</label><input type="text" name="grp" value="' . e($cur['grp']) . '" maxlength="20"></div></div>'

@@ -549,7 +549,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <section class="fh-panel" data-panel="pet" hidden>
         <div class="pet-layout">
             <div class="fh-card pet-stage">
-                <div class="pet-name"><b id="petName"></b> <button type="button" class="fh-btn sm" id="petRename" title="Umbenennen">✎</button><span class="pet-lvl" id="petLvl"></span></div>
+                <div class="pet-name"><b id="petName"></b> <button type="button" class="fh-btn sm" id="petRename" title="Umbenennen"><?php echo gn_ui('bearbeiten'); ?></button><span class="pet-lvl" id="petLvl"></span></div>
                 <div class="pet-face" id="petFace"></div>
                 <div class="pet-say" id="petSay"></div>
                 <div class="pet-actions">
