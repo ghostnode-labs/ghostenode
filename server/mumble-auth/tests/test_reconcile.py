@@ -133,6 +133,21 @@ class ReconcileTest(unittest.TestCase):
         kicked = self.r.sessions()
         self.assertEqual(sorted(kicked), [1, 2, 4])                  # gesperrt, Mitglied mit Mumble, Admin ohne 18+ im 18+-Kanal
 
+    def test_listeners_stopped(self):
+        """Mithören gibt es für niemanden, vorhandene Mithörer werden abgemeldet."""
+        self.r.run(sample(), self.site)
+        for cid in self.s.acl:
+            self.assertFalse([a for a in self.s.acl[cid][0] if a.allow & core.P_LISTEN], cid)
+        self.s.users = [user(1, 1000042), user(2, 1000043)]
+        self.s.listening = {1: [2, 3], 2: [2]}
+        self.assertEqual(self.r.sessions(), [2])                     # Gesperrte fliegen ohnehin
+        self.assertNotIn(1, self.s.listening)
+
+        def gone(session):
+            raise ValueError('Sitzung weg')
+        self.s.stop_listening = gone
+        self.assertEqual(self.r.sessions([user(1, 1000042), user(2, 1000043)]), [2])   # ein Fehler stoppt die Prüfung der übrigen nicht
+
     def test_one_bad_channel_does_not_stop_the_rest(self):
         orig = self.s.add_channel
 
