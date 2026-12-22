@@ -68,16 +68,33 @@ function gf_allowed(array $row, array $c, array $o): bool {
         default => false,
     };
 }
-/** Person nicht anzeigen: gesperrt (Nexus oder Community) oder Konto deaktiviert */
+/** Person nicht anzeigen: gesperrt (Nexus oder Community) oder kein aktives Konto mehr. Mehrfach je Person aufrufen vermeiden (mehrere Abfragen) */
 function gf_hidden(string $id): bool {
-    if (nc_person_banned($id) || !empty(nc_sanction($id)['banned'])) return true;
-    require_once __DIR__ . '/ghostid.php';
-    require_once __DIR__ . '/vrchat.php';
-    $uids = ($u = gid_uid_of($id)) ? [$u] : vrc_users_for($id);
-    if (!$uids) return false;
+    $own = !is_array($GLOBALS['__nc_person_cache'] ?? null);
+    if ($own) $GLOBALS['__nc_person_cache'] = [];   // alle Kennungen der Person nur einmal ermitteln
+    try {
+        if (nc_person_banned($id) || !empty(nc_sanction($id)['banned'])) return true;
+        require_once __DIR__ . '/vrchat.php';
+        $uids = nc_site_uids($id);   // auch nur über die App verknüpfte Konten
+    } finally { if ($own) unset($GLOBALS['__nc_person_cache']); }
+    if (!$uids) return false;   // Person nur aus der App, ohne GhostID
     $st = site_db()->prepare('SELECT COUNT(*) FROM users WHERE active <> 0 AND id IN (' . implode(', ', array_fill(0, count($uids), '?')) . ')');
     $st->execute($uids); $n = (int)$st->fetchColumn(); $st->closeCursor();
     return $n === 0;
+}
+/**
+ * „meet“-Einträge einer Kennung, die noch stimmen: [Zeilen-Nummer => Event-Titel]. Weg fallen: Event gelöscht, abgesagt oder in die Zukunft verlegt,
+ * Club gelöscht/nicht gelistet/18+, sensibles Event, Zusage einer der beiden Personen nicht mehr da.
+ */
+function gf_meets(string $id): array {
+    require_once __DIR__ . '/clubs.php';
+    cl_db();
+    $out = [];
+    foreach (gf_run('SELECT ' . GQ_LOG_COLS . ", l.id AS row_id FROM gc_friendlog l JOIN club_events e ON e.id = l.ref JOIN clubs c ON c.id = e.club_id
+        JOIN club_rsvp a ON a.event_id = e.id AND a.vrc_id = l.vrc_id AND a.status = 'going' JOIN club_rsvp b ON b.event_id = e.id AND b.vrc_id = l.other AND b.status = 'going'
+        WHERE l.vrc_id = ? AND l.kind = 'meet' AND e.status = 'active' AND c.status = 'active' AND e.ends < ?", [$id, time()])->fetchAll(PDO::FETCH_ASSOC) as $e)
+        if (gq_loggable($e)) $out[(int)$e['row_id']] = (string)$e['title'];
+    return $out;
 }
 
 /** Fristen und Obergrenze einer Person anwenden; $since = Beginn der geltenden Einwilligung. Rückgabe: gelöschte Zeilen */
@@ -142,56 +159,64 @@ function gf_on_privacy(string $id, string $field, string $old, string $new): voi
 
 // ---------------------------------------------------------------- Aufräumen (täglich, „gccare“)
 
-/** „meet“ für Events, die in den letzten 48 h endeten (nur gelistete, jugendfreie Clubs); Wiederholung erkennt ref + other */
+/** „meet“ für Events, die in den letzten 48 h endeten (nur gq_loggable); Wiederholung erkennt ref + other. Läuft nie doppelt (Sperre in tasks_run) */
 function gf_meet(): int {
     require_once __DIR__ . '/clubs.php';
-    $db = cl_db(); $now = time(); $n = 0;
-    $st = $db->prepare("SELECT e.id, e.ends FROM club_events e JOIN clubs c ON c.id = e.club_id WHERE e.status = 'active' AND c.status = 'active' AND c.listed = 1 AND c.adult = 0 AND e.ends < ? AND e.ends >= ?");
+    $db = cl_db(); $now = time(); $n = 0; $hidden = $block = $clear = $touched = [];
+    $st = $db->prepare('SELECT ' . GQ_LOG_COLS . " FROM club_events e JOIN clubs c ON c.id = e.club_id WHERE e.status = 'active' AND c.status = 'active' AND c.listed = 1 AND c.adult = 0 AND e.ends < ? AND e.ends >= ?");
     $st->execute([$now, $now - GF_MEET_WINDOW]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $ev) {
+        if (!gq_loggable($ev)) continue;
         $end = (int)$ev['ends']; $ref = (int)$ev['id'];
         $q = $db->prepare("SELECT vrc_id FROM club_rsvp WHERE event_id = ? AND status = 'going'"); $q->execute([$ref]);
-        $going = array_map(fn($x) => strtolower((string)$x), $q->fetchAll(PDO::FETCH_COLUMN));
-        $c = array_filter(gf_consents($going), fn($x) => isset($x['meet_on']) && $end >= $x['meet_on'][0]);
+        $c = array_filter(gf_consents($q->fetchAll(PDO::FETCH_COLUMN)), fn($x) => isset($x['meet_on']) && $end >= $x['meet_on'][0]);
         if (count($c) < 2) continue;
         foreach ($c as $me => $mine) {
             $me = (string)$me;
-            if (!isset($mine['log_on']) || $end < $mine['log_on'][0] || $end < time() - $mine['days'] * 86400) continue;
-            $m = gf_run("SELECT COUNT(*) FROM gc_friendlog WHERE vrc_id = ? AND kind = 'clear' AND at >= ?", [$me, $end]); $cleared = (int)$m->fetchColumn() > 0; $m->closeCursor();
-            if ($cleared) continue;
+            if (!isset($mine['log_on']) || $end < $mine['log_on'][0] || $end < $now - $mine['days'] * 86400) continue;
+            $clear[$me] ??= (int)gf_run("SELECT COALESCE(MAX(at), 0) FROM gc_friendlog WHERE vrc_id = ? AND kind = 'clear'", [$me])->fetchAll(PDO::FETCH_COLUMN)[0];
+            if ($clear[$me] >= $end) continue;
             // befreundet zum Event-Ende: beide Folgen-Richtungen bestanden da schon
             $f = nc_db()->prepare('SELECT f.target FROM comm_follows f JOIN comm_follows g ON g.vrc_id = f.target AND g.target = f.vrc_id WHERE f.vrc_id = ? AND f.created <= ? AND g.created <= ?');
             $f->execute([$me, $end, $end]);
-            foreach ($f->fetchAll(PDO::FETCH_COLUMN) as $other) {
-                $other = strtolower((string)$other);
-                if ($other === $me || !isset($c[$other]) || gch_blocked($me, $other) || gf_hidden($other)) continue;
-                $h = gf_run("SELECT COUNT(*) FROM gc_friendlog WHERE vrc_id = ? AND kind = 'meet' AND ref = ? AND other = ?", [$me, $ref, $other]); $has = (int)$h->fetchColumn() > 0; $h->closeCursor();
-                if ($has) continue;
-                gf_add($me, $mine, 'meet', $other, $end, $ref); $n++;
+            $new = array_filter(array_map('strtolower', $f->fetchAll(PDO::FETCH_COLUMN)), fn($o) => $o !== $me && isset($c[$o]));
+            if (!$new) continue;
+            $new = array_diff($new, gf_run("SELECT other FROM gc_friendlog WHERE vrc_id = ? AND kind = 'meet' AND ref = ?", [$me, $ref])->fetchAll(PDO::FETCH_COLUMN));
+            $block[$me] ??= gid_block_set($me);
+            foreach ($new as $other) {
+                if (isset($block[$me][$other]) || ($hidden[$other] ??= gf_hidden($other))) continue;
+                gf_run('INSERT INTO gc_friendlog (vrc_id, at, kind, other, ref) VALUES (?, ?, ?, ?, ?)', [$me, $end, 'meet', $other, $ref]);
+                $touched[$me] = $mine; $n++;
             }
         }
     }
+    foreach ($touched as $me => $mine) gf_prune((string)$me, $mine['days'], $mine['log_on'][0]);
     return $n;
 }
+/** In Gruppen von 50 Logs (je höchstens 500 Einträge), damit Speicher und Abfragen auch bei vielen Mitgliedern klein bleiben */
 function gf_care(): int {
     gf_schema();
-    $n = 0;
-    $ids = gf_run('SELECT DISTINCT vrc_id FROM gc_friendlog')->fetchAll(PDO::FETCH_COLUMN);
-    $others = gf_run("SELECT DISTINCT other FROM gc_friendlog WHERE other <> ''")->fetchAll(PDO::FETCH_COLUMN);
-    $c = gf_consents(array_merge($ids, $others));
-    foreach ($ids as $id) {   // ohne gültiges log_on alles weg, sonst Fristen und Obergrenze
-        $x = $c[strtolower((string)$id)] ?? [];
-        if (!isset($x['log_on'])) $n += gf_run('DELETE FROM gc_friendlog WHERE vrc_id = ?', [$id])->rowCount();
-        else $n += gf_prune((string)$id, $x['days'], $x['log_on'][0]);
+    require_once __DIR__ . '/ghostid.php';
+    $n = 0; $now = time();
+    foreach (array_chunk(gf_run('SELECT DISTINCT vrc_id FROM gc_friendlog')->fetchAll(PDO::FETCH_COLUMN), 50) as $ids) {
+        // erst die Einträge, dann die Einwilligungen lesen: ein Widerruf dazwischen kann so nie übersehen werden
+        $logs = [];
+        foreach (gf_run('SELECT id, vrc_id, at, kind, other FROM gc_friendlog WHERE vrc_id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ') ORDER BY at DESC, id DESC', $ids)->fetchAll(PDO::FETCH_ASSOC) as $r) $logs[(string)$r['vrc_id']][] = $r;
+        $c = gf_consents(array_merge($ids, ...array_map(fn($x) => array_column($x, 'other'), array_values($logs))));
+        foreach ($logs as $id => $rows) {
+            $id = (string)$id; $me = strtolower($id); $mine = $c[$me] ?? []; $gone = []; $keep = 0;
+            $block = gid_block_set($me);
+            $meets = in_array('meet', array_column($rows, 'kind'), true) ? gf_meets($id) : [];
+            foreach ($rows as $r) {
+                $o = strtolower((string)$r['other']); $at = (int)$r['at']; $kind = (string)$r['kind'];
+                $ok = gf_allowed($r, $mine, $c[$o] ?? []) && $at >= $now - $mine['days'] * 86400;
+                if ($kind === 'clear') $ok = $ok && $at >= $now - GF_MEET_WINDOW - 86400;
+                else $ok = $ok && $o !== '' && $o !== $me && !isset($block[$o]) && ($kind !== 'meet' || isset($meets[(int)$r['id']])) && ++$keep <= GF_MAX;
+                if (!$ok) $gone[] = (int)$r['id'];
+            }
+            foreach (array_chunk($gone, 500) as $part) $n += gf_run('DELETE FROM gc_friendlog WHERE id IN (' . implode(', ', array_fill(0, count($part), '?')) . ')', $part)->rowCount();
+        }
     }
-    $blocked = [];
-    foreach (gf_run("SELECT id, vrc_id, at, kind, other FROM gc_friendlog WHERE kind <> 'clear'")->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $me = strtolower((string)$r['vrc_id']); $o = strtolower((string)$r['other']);
-        $pair = $me . '|' . $o;
-        $blocked[$pair] ??= $me === $o || gch_blocked($me, $o);
-        if ($blocked[$pair] || !gf_allowed($r, $c[$me] ?? [], $c[$o] ?? [])) $n += gf_run('DELETE FROM gc_friendlog WHERE id = ?', [(int)$r['id']])->rowCount();
-    }
-    $n += gf_run("DELETE FROM gc_friendlog WHERE kind = 'clear' AND at < ?", [time() - GF_MEET_WINDOW - 86400])->rowCount();
     return $n + gf_meet();
 }
 
@@ -203,27 +228,22 @@ function gf_visible(string $id, int $uid): array {
     if (!gf_exists()) return [];
     $mine = gf_consents([$id])[$id];
     if (!isset($mine['log_on']) || $mine['log_on'][1] !== $uid) return [];
-    $rows = gf_run("SELECT at, kind, other, ref FROM gc_friendlog WHERE vrc_id = ? AND at >= ? AND kind <> 'clear' ORDER BY at DESC, id DESC LIMIT " . GF_MAX,
+    $rows = gf_run("SELECT id, at, kind, other FROM gc_friendlog WHERE vrc_id = ? AND at >= ? AND kind <> 'clear' ORDER BY at DESC, id DESC LIMIT " . GF_MAX,
         [$id, max($mine['log_on'][0], time() - $mine['days'] * 86400)])->fetchAll(PDO::FETCH_ASSOC);
     if (!$rows) return [];
     require_once __DIR__ . '/ghostid.php';
     $c = gf_consents(array_column($rows, 'other'));
-    $block = gid_block_set($id); $hidden = []; $events = [];
-    $refs = array_values(array_unique(array_map(fn($r) => (int)$r['ref'], array_filter($rows, fn($r) => $r['kind'] === 'meet'))));
-    if ($refs) {   // nur, solange das Event nicht abgesagt und der Club gelistet und jugendfrei ist
-        require_once __DIR__ . '/clubs.php';
-        $st = cl_db()->prepare("SELECT e.id, e.title FROM club_events e JOIN clubs c ON c.id = e.club_id WHERE e.status = 'active' AND c.status = 'active' AND c.listed = 1 AND c.adult = 0 AND e.id IN (" . implode(', ', array_fill(0, count($refs), '?')) . ')');
-        $st->execute($refs);
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) $events[(int)$e['id']] = (string)$e['title'];
-    }
+    $block = gid_block_set($id); $hidden = $seen = [];
+    $events = in_array('meet', array_column($rows, 'kind'), true) ? gf_meets($id) : [];
     $out = [];
     foreach ($rows as $r) {
-        $o = strtolower((string)$r['other']);
+        $o = strtolower((string)$r['other']); $kind = (string)$r['kind'];
         if ($o === '' || $o === $id || isset($block[$o]) || !gf_allowed($r, $mine, $c[$o] ?? [])) continue;
+        if ($kind === 'meet' && !isset($events[(int)$r['id']])) continue;
         if ($hidden[$o] ??= gf_hidden($o)) continue;
-        $e = ['at' => (int)$r['at'], 'kind' => (string)$r['kind'], 'other' => $o];
-        if ($r['kind'] === 'meet') { if (!isset($events[(int)$r['ref']])) continue; $e['event'] = $events[(int)$r['ref']]; }
-        $out[] = $e;
+        $e = ['at' => (int)$r['at'], 'kind' => $kind, 'other' => $o] + ($kind === 'meet' ? ['event' => $events[(int)$r['id']]] : []);
+        if (isset($seen[$key = implode('|', $e)])) continue;   // beide folgen sich im selben Moment → nur einmal zeigen
+        $seen[$key] = true; $out[] = $e;
     }
     return $out;
 }

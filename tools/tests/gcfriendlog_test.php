@@ -144,7 +144,7 @@ gf_care(); t($raw($A['id']) === 2, 'gf_care löscht Abgelaufenes');
 foreach ([100, 200] as $d) $ins->execute([$A['id'], time() - $d * 86400, $B['id']]);
 $set($A, 'log_days', '365'); t(count($log($A)) === 4 && $act($A, 'flog_get')['settings']['log_days'] === 365, '365 Tage');
 $set($A, 'log_days', '30'); t($raw($A['id']) === 1, 'kürzere Frist wirkt sofort');
-for ($k = 0; $k < GF_MAX + 5; $k++) $ins->execute([$A['id'], time() - 100, $B['id']]);
+for ($k = 0; $k < GF_MAX + 5; $k++) $ins->execute([$A['id'], time() - 100 - $k, $B['id']]);
 $follow($A, $C);
 t($raw($A['id']) === GF_MAX && count($log($A)) === GF_MAX && $kinds($A)[0] === 'follow_out' && $log($A)[0]['other'] === nx_cid_out($C['id']), 'höchstens 500, die ältesten fallen weg');
 $ins->execute([$A['id'], time() - 500 * 86400, $B['id']]);
@@ -227,6 +227,64 @@ $follow($B, $A); nc_db()->exec('UPDATE comm_follows SET created = created - 8640
 $r = $act($A, 'flog_clear'); gf_care();
 t($r['items'] === [] && $log($A) === [] && count($meets($B)) === 1, '„Alles löschen“ leert nur mein Log; gf_care trägt das Event nicht neu ein');
 
+// ---------- Gemeinsame Events: was später passiert ----------
+/** A und B befreundet, beide mit Log und meet_on seit gestern, ein beendetes Event; $clubSql/$evSql ändern Club bzw. Event vor dem Aufräumen */
+$both = function (string $title = 'Treffen', string $clubSql = '', string $evSql = '') use ($setup, $follow, $age, $club, $event, $A, $B): array {
+    $setup([$A, $B], [$A, $B]); $follow($A, $B); $follow($B, $A); $age(86400);
+    $cid = $club(1, 0, 's' . bin2hex(random_bytes(3)));
+    if ($clubSql) cl_db()->exec("UPDATE clubs SET $clubSql WHERE id = $cid");
+    $eid = $event($cid, time() - 3600, [$A, $B], $title);
+    if ($evSql) cl_db()->exec("UPDATE club_events SET $evSql WHERE id = $eid");
+    return [$cid, $eid];
+};
+$rawMeet = fn(): int => (int)gf_run("SELECT COUNT(*) FROM gc_friendlog WHERE kind = 'meet'")->fetchAll(PDO::FETCH_COLUMN)[0];
+foreach (['Zusage zurückgezogen' => "DELETE FROM club_rsvp WHERE vrc_id = '{$B['id']}'", 'Event abgesagt' => "UPDATE club_events SET status = 'cancelled'", 'Event gelöscht' => 'DELETE FROM club_events',
+    'Event in die Zukunft verlegt' => 'UPDATE club_events SET ends = ends + 86400', 'Club nicht mehr gelistet' => 'UPDATE clubs SET listed = 0', 'Club jetzt 18+' => 'UPDATE clubs SET adult = 1', 'Club gelöscht' => 'DELETE FROM clubs',
+    'Club jetzt Safe Space' => 'UPDATE clubs SET safe_space = 1', 'Event jetzt Pride' => 'UPDATE club_events SET pride = 1', 'Titel jetzt sensibel' => "UPDATE club_events SET title = 'Queerer Abend'"] as $name => $sql) {
+    $both(); gf_care(); $was = $rawMeet(); cl_db()->exec($sql);
+    $hid = $meets($A) === [] && $meets($B) === [] && !str_contains(json_encode(gf_export([$A['id']], $A['uid'])), 'meet'); gf_care();
+    t($was === 2 && $hid && $rawMeet() === 0, "$name: Eintrag auf beiden Seiten sofort weg, gf_care löscht ihn");
+}
+
+// ---------- Sensible Clubs und Events (Art. 9 DSGVO): nie im Log ----------
+foreach (['Safe Space' => ['Treffen', 'safe_space = 1', ''], 'Pride' => ['Treffen', '', 'pride = 1'], 'gesperrt' => ['Treffen', '', 'nolog = 1'], 'Titel' => ['LGBTQIA+ Stammtisch', '', ''], 'Flagge im Titel' => ['Treffen 🏳️‍🌈', '', ''],
+    'Club-Name' => ['Treffen', "name = 'Schwul und Pelz'", ''], 'Club-Text' => ['Treffen', "descr = 'Selbsthilfe bei Depression'", ''], 'Event-Text' => ['Treffen', '', "descr = 'für trans Menschen'"]] as $name => $x) {
+    $both(...$x); gf_care(); t($rawMeet() === 0, "sensibel ($name): kein Eintrag");
+}
+foreach (['Transport-Runde', 'Trance Nacht', 'Traumabend', 'Rainbow Six', 'Partyabend', 'Christmas Party'] as $x) { $both($x); gf_care(); t(count($meets($A)) === 1, "unverfänglich: „{$x}“ wird notiert"); }
+// Merkmal fällt später weg (über die echten Wege in clubs.php): bleibt gesperrt, auch innerhalb der 48 h
+$who = gid_who($user($A));
+$own = function (int $cid) use ($A) { cl_db()->prepare("UPDATE clubs SET owner = ? WHERE id = ?")->execute([$A['id'], $cid]); cl_db()->prepare("INSERT OR IGNORE INTO club_members (club_id, vrc_id, role, status, joined) VALUES (?, ?, 'owner', 'active', 1)")->execute([$cid, $A['id']]); };
+$nolog = fn(int $eid): int => (int)cl_event_row($eid)['nolog'];
+foreach (['Safe Space' => ['safe_space = 1', ['safe_space' => 0]], '18+' => ['adult = 1', null], 'nicht gelistet' => ['listed = 0', ['listed' => 1]], 'Name' => ["name = 'Queer Lounge'", ['name' => 'Lounge']]] as $name => [$sql, $in]) {
+    [$cid, $eid] = $both('Treffen', $sql); $own($cid);
+    if ($in) cl_update($who, (string)$cid, $in); else { $GLOBALS['cl_adult_ok'] = true; cl_update($who, (string)$cid, ['adult' => 0]); unset($GLOBALS['cl_adult_ok']); }
+    gf_care(); $c = cl_get((string)$cid);
+    t($nolog($eid) === 1 && $rawMeet() === 0 && empty($c['safe_space']) && empty($c['adult']) && !empty($c['listed']), "Merkmal „{$name}“ nach dem Event entfernt: kein Eintrag");
+}
+[$cid, $eid] = $both('Treffen', '', 'pride = 1'); $own($cid);
+cl_event_save($who, (string)$cid, ['id' => $eid, 'title' => 'Abend', 'starts' => time() - 60, 'ends' => time() + 60, 'pride' => 0]);
+t($nolog($eid) === 1 && (int)cl_event_row($eid)['pride'] === 0, '„Pride“ am Event entfernt: bleibt gesperrt');
+[$cid, $eid] = $both(); $own($cid); gf_care(); cl_update($who, (string)$cid, ['safe_space' => 1, 'rules' => 'Seid nett zueinander.']); cl_update($who, (string)$cid, ['safe_space' => 0]);
+t($nolog($eid) === 1 && $meets($B) === [], 'Merkmal nur kurz gesetzt: schon notierte Events verschwinden dauerhaft');
+[$cid, $eid] = $both('Treffen', 'listed = 0', 'ends = ends + 90000'); $own($cid); cl_update($who, (string)$cid, ['listed' => 1]);
+t($nolog($eid) === 0, 'vor der Veröffentlichung geplantes Event bleibt möglich');
+
+// ---------- Gleichzeitig gefolgt, viele Logs, deaktiviert, doppelte Verbindung ----------
+$reset(); $set($A, 'log_on', '1'); $age(100);
+foreach ([1, 2] as $x) gf_run("INSERT INTO gc_friendlog (vrc_id, at, kind, other) VALUES (?, ?, 'friend', ?)", [$A['id'], time() - 5, $B['id']]);
+t($kinds($A) === ['friend'], 'im selben Moment gefolgt: nur einmal in der Ansicht');
+for ($k = 1; $k <= 120; $k++) gf_run("INSERT INTO gc_friendlog (vrc_id, at, kind, other) VALUES (?, ?, 'friend', ?)", ['gn_9' . (100000 + $k), time(), $B['id']]);
+t(gf_care() === 120 && $raw() === 2, 'gf_care räumt über mehrere Gruppen auf');
+$F = $mk('f'); $follow($A, $F); site_db()->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$F['uid']]);
+t(!in_array(nx_cid_out($F['id']), array_column($log($A), 'other'), true) && !isset($GLOBALS['__nc_person_cache']), 'deaktiviertes GhostID-Konto ausgeblendet, Zwischenspeicher wieder weg');
+$reset(); $G = $mk('g', true); $set($G, 'log_on', '1'); $set($G, 'follow_visible', '1'); $set($A, 'log_on', '1'); $follow($G, $A); $follow($G, $C);
+$H = $mk('h', true); vrc_db()->prepare('UPDATE accounts SET vrc_id = ? WHERE user_id = ?')->execute([$G['vid'], $H['uid']]);   // Altbestand: neu geht das nicht mehr
+t(err(fn() => $log($G)) !== '' && err(fn() => $log($H)) !== '' && gf_visible($G['vid'], $G['uid']) === [] && gf_visible($G['vid'], $H['uid']) === [] && $kinds($A) === [], 'VRChat-ID an zwei Konten: kein Log, bei anderen kein „folgt dir“');
+gf_care(); t($raw() === 0, '… und gf_care löscht beides');
+vrc_disconnect($H['uid'], false); vrc_disconnect($G['uid'], false);
+t(GC_RATE['flog_'][1] <= 60, 'eigene Mengenbremse');
+
 // ---------- Kennungswechsel ----------
 $reset(); $D = $mk('d'); $set($D, 'log_on', '1'); $set($B, 'log_on', '1'); $set($D, 'follow_visible', '1'); $follow($D, $B); $follow($D, $C);
 t($raw($D['id']) === 2 && $raw($B['id']) === 1, 'vorher');
@@ -254,6 +312,7 @@ $h = gch_view('friendlog', ['id' => 'friendlog', 'ic' => '📜', 'l' => 'Freunde
 t(str_contains($h, 'sz-m') && substr_count($h, 'sz-m') === 2 && str_contains($h, 'sz-xl') && substr_count($h, 'data-fl=') === 4 && !preg_match('~<input[^>]+checked~', $h) && str_contains($h, 'trennst oder wechselst') && !str_contains($h, '<script'), 'Ansicht: zwei M, eine XL, vier Schalter, nichts vorausgewählt, Hinweis zum VRChat-Wechsel');
 t(str_contains(gch_view('friendlog', ['id' => 'friendlog', 'ic' => '', 'l' => '', 'd' => '', 'me' => ['preview' => 5]]), 'nur lesen'), 'Ansicht als Rolle: Hinweis');
 t(isset(gch_scripts('friendlog')['assets/js/gc-friendlog.js'], gch_styles('friendlog')['assets/css/gc-friendlog.css']), 'Skript und Stylesheet eingehängt');
+t(!preg_match('~innerHTML|insertAdjacentHTML|outerHTML~', (string)file_get_contents($root . '/assets/js/gc-friendlog.js')), 'Namen und Titel nur als Text (kein HTML)');
 foreach (['api.php', 'search.php', 'inc/modules/webapi.php', 'inc/modules/activitypub.php', 'botapi.php'] as $f) if (is_file($root . '/' . $f)) t(!preg_match('~gc_friendlog|gf_visible|gcfriendlog~', (string)file_get_contents($root . '/' . $f)), "Log kommt nicht in $f vor");
 
 echo "\n$n Prüfungen, $fails Fehler\n";
