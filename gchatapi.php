@@ -69,6 +69,8 @@ try {
     }
     $acc = gcc_who($user);
     if ($pack !== '') {   // verschlüsselte Räume und Alben: dieselbe Weiche wie community.php (Rechte, „Ansicht als Rolle“ dort)
+        // ohne laufende VRChat-Verbindung wäre man hier eine andere Kennung als im Chat
+        if (!$acc['_web']['linked']) gca_err(403, 'Melde dich auf der Webseite neu mit VRChat an (Dashboard → VRC Nexus).', 'need_vrc');
         $r = gid_action($user, $a, $in);
         if (isset($r['__bin'])) { json_guard_clean(); gch_send_bin((array)$r['__bin']); exit; }
         gca_out($r);

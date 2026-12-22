@@ -53,7 +53,7 @@ if (!is_array($in)) $out(['error' => 'JSON erwartet.'], 400);
 try {
     $acc = nx_auth((string)($in['token'] ?? ''));
     $db = ch_db();
-    if (mt_rand(1, 100) === 1) { $db->prepare('DELETE FROM chat_inbox WHERE created < ?')->execute([time() - 30 * 86400]); ch_blob_cleanup($db); cw_cleanup($db); ch_events_cleanup($db); require_once __DIR__ . '/inc/modules/gcchat.php'; gcc_cron(); }
+    if (mt_rand(1, 100) === 1) { $db->prepare('DELETE FROM chat_inbox WHERE created < ?')->execute([time() - 30 * 86400]); ch_blob_cleanup($db); cw_cleanup($db); ch_events_cleanup($db); ch_web_cleanup(); }
     $r = ch_action($acc, $a, $in);
     if (isset($r['__blob'])) { header('Content-Type: application/octet-stream'); header('Content-Length: ' . strlen($r['__blob'])); echo $r['__blob']; exit; }
     $out($r);

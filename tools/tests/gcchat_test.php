@@ -322,6 +322,7 @@ try {
     vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U['cat']]);
     $nc->prepare('DELETE FROM nexus_devices WHERE gn_uid = ?')->execute([$U['cat']]);
     t(web('cat', 'fetch', ['device' => $kC2['dev'], 'inst' => $i2])['_code'] === 200, 'Webseiten-VRChat-Sitzung weg → Browser-Gerät arbeitet weiter');
+    t(web('cat', 'album_list')['code'] === 'need_vrc', 'Räume/Alben dann erst nach neuer VRChat-Anmeldung');
     vrc_nexus_revoke_gn($U['cat'], $V['cat']);
     t(web('cat', 'state')['code'] === 'need_vrc' && (int)$q('SELECT COUNT(*) FROM chat_devices WHERE device_id = ?', [$kC2['dev']]) === 0, 'Trennen/Bann (revoke) entfernt das Browser-Gerät');
 
@@ -335,10 +336,18 @@ try {
     $old = $mk('web', $now - 90 * 86400, $now - 61 * 86400, 0); $sh = $mk('web', $now - 90000, $now, 1); $keep = $mk('web', $now, $now, 1); $appOld = $mk('', $now - 90 * 86400, $now - 70 * 86400, 0);
     $nc->prepare('INSERT INTO chat_dev_gone (device_id, vrc_id, at) VALUES (?, ?, ?)')->execute(['00000000000000aa', $V['bob'], $now - 401 * 86400]);
     t(!in_array($sh, array_column(app('ann', 'devices', ['uid' => $V['bob']])['devices'], 'device'), true), 'abgelaufenes geteiltes Gerät wird sofort nicht mehr beliefert');
-    gcc_cron();
+    ch_web_cleanup();
     $has = fn(string $d) => (int)$q('SELECT COUNT(*) FROM chat_devices WHERE device_id = ?', [$d]);
     t($has($old) === 0 && $has($sh) === 0 && $has($keep) === 1 && $has($appOld) === 1, 'Aufgabe: Browser nach 60 Tagen / geteilt nach 24 h weg, App unberührt');
     t((int)$q("SELECT COUNT(*) FROM chat_dev_gone WHERE device_id = '00000000000000aa'") === 0, 'alte Entfern-Vermerke weg');
+    t((int)$q('SELECT COUNT(*) FROM chat_dev_gone WHERE device_id = ?', [$sh]) === 1, 'abgelaufenes geteiltes Gerät ist vermerkt');
+    $kS = keys(); $iS = $inst();
+    web('bob', 'publish', ['inst' => $iS, 'shared' => 1] + pubb($kS));
+    $nc->prepare('UPDATE chat_devices SET created = ? WHERE device_id = ?')->execute([time() - 90000, $kS['dev']]);
+    t(web('bob', 'publish', ['inst' => $iS, 'shared' => 1] + pubb($kS))['_code'] === 410 && web('bob', 'publish', ['inst' => $iS] + pubb($kS))['_code'] === 410, 'geteiltes Gerät nach 24 h: 410, kein Wiederanmelden');
+
+    require_once $root . '/inc/core/tasks.php';
+    t(str_contains(task_run('nexuschat'), 'Einträge entfernt'), 'Aufgabe „nexuschat“ läuft');
 
     // ---------- Konto löschen ----------
     $kD = keys(); $iD = $inst(); web('bob', 'publish', ['inst' => $iD] + pubb($kD));

@@ -24,8 +24,6 @@ const GCC_PAIR_OPEN_PER_HOUR = 10;
 const GCC_PAIR_GET_PER_MIN = 120;
 const GCC_PAIR_MSG_MAX = 16384;
 const GCC_PAIR_M4_MAX = 524288;
-const GCC_GONE_KEEP = 400 * 86400;
-const GCC_WEB_IDLE = 60 * 86400;
 
 /** Aktionen der Browser-Schnittstelle (Räume/Alben: enc_…/album_… kommen über gid_action) */
 const GCC_WEB_ACTS = ['state', 'publish', 'devices', 'bundles', 'send', 'fetch', 'ack', 'remove', 'blob_put', 'blob_get', 'blob_del', 'blocks', 'block',
@@ -80,7 +78,7 @@ function gcc_who(array $user): array {
     if (($a && !empty($a['banned'])) || nc_person_banned($vid)) throw new CcError(403, 'Dieses Konto ist gesperrt.', 'locked');
     if ($linked && !$preview) { gid_who($user); $a = nx_account($vid); }   // Konto anlegen/abgleichen wie überall in GhostCommunity
     elseif ($a && !$preview) ch_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([time(), $vid]);
-    return ['vrc_id' => $vid, '_web' => ['uid' => $uid, 'preview' => $preview]] + ($a ?: []);
+    return ['vrc_id' => $vid, '_web' => ['uid' => $uid, 'preview' => $preview, 'linked' => $linked]] + ($a ?: []);
 }
 
 /** Aktion der Browser-Schnittstelle (ohne enc_/album_). Rückgabe wie ch_action. */
@@ -90,7 +88,7 @@ function gcc_web_action(array $acc, string $a, array $in): array {
     if ($web['preview'] && !in_array($a, GCC_PREVIEW_ACTS, true)) throw new CcError(403, 'Nicht während „Ansicht als Rolle“.', 'preview');
     if (in_array($a, ['blob_put', 'blob_get'], true) && nx_panic_on()) throw new CcError(503, 'Not-Aus: Bilder und Sprachnachrichten sind gerade gesperrt.', 'panic');
     $db = ch_db();
-    if (mt_rand(1, 100) === 1) { ch_blob_cleanup($db); ch_events_cleanup($db); cw_cleanup($db); $db->prepare('DELETE FROM chat_inbox WHERE created < ?')->execute([time() - 30 * 86400]); gcc_cron(); }
+    if (mt_rand(1, 100) === 1) { ch_blob_cleanup($db); ch_events_cleanup($db); cw_cleanup($db); $db->prepare('DELETE FROM chat_inbox WHERE created < ?')->execute([time() - 30 * 86400]); ch_web_cleanup(); }
     switch ($a) {
         case 'state': return gcc_state($db, $acc);
         case 'backup_list': return ['items' => gcc_backup_list($db, $web['uid'], (string)$acc['vrc_id'])];
@@ -236,18 +234,4 @@ function gcc_pair(PDO $db, array $acc, string $a, array $in): array {
     if ($up->rowCount() !== 1) throw new CcError(409, 'Dieser Code wurde schon benutzt.', 'used');
     if ($step === 5) nw_log($vid, 'Chat-Kopplung fertig', $vid, '');
     return ['ok' => true, 'state' => $step];
-}
-
-// ---------------------------------------------------------------- Aufräumen (Aufgabe „nexuschat“)
-
-/** Abgelaufene Kopplungen, geteilte Browser nach 24 h, Browser nach 60 Tagen Stille, Entfern-Vermerke nach 400 Tagen. Sicherungen laufen nicht ab. */
-function gcc_cron(): int {
-    $db = ch_db(); $n = 0; $now = time();
-    $st = $db->prepare('DELETE FROM gcc_pair WHERE expires < ?'); $st->execute([$now]); $n += $st->rowCount();
-    $st = $db->prepare("SELECT device_id FROM chat_devices WHERE kind = 'web' AND (last_seen < ? OR (shared = 1 AND created < ?))");
-    $st->execute([$now - GCC_WEB_IDLE, $now - CH_SHARED_TTL]);
-    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $dev) { ch_delete_device($db, (string)$dev); $n++; }
-    $st = $db->prepare('DELETE FROM chat_dev_gone WHERE at < ?'); $st->execute([$now - GCC_GONE_KEEP]); $n += $st->rowCount();
-    $db->prepare("DELETE FROM chat_wait_rate WHERE k LIKE 'gcc3600|%' AND day < ?")->execute([intdiv($now, 3600) - 1]);
-    return $n;
 }

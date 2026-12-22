@@ -26,6 +26,8 @@ const CH_WEB_DEVICES = 4;
 const CH_WEB_NEW_PER_DAY = 5;
 const CH_WEB_BUNDLES_PER_HOUR = 60;   // je Zielperson
 const CH_REMOVE_PER_HOUR = 20;
+const CH_GONE_KEEP = 400 * 86400;
+const CH_WEB_IDLE = 60 * 86400;
 /** Kurzzeit-Zähler (Fenster in Sekunden) in chat_wait_rate; Schlüssel nur als Prüfsumme (keine Kontaktlisten). true = über $max */
 function ch_over(PDO $db, string $what, string $subject, int $max, int $window): bool {
     $win = intdiv(time(), $window);
@@ -51,6 +53,24 @@ function ch_gone(PDO $db, string $vrc, string $dev): bool {
 /** Gerät samt Schlüsseln und Briefkasten entfernen */
 function ch_delete_device(PDO $db, string $dev): void {
     foreach (['chat_opks WHERE device_id', 'chat_sig_opks WHERE device_id', 'chat_kyber_keys WHERE device_id', 'chat_inbox WHERE to_device', 'chat_eph WHERE to_device', 'chat_devices WHERE device_id'] as $t) $db->prepare('DELETE FROM ' . $t . ' = ?')->execute([$dev]);
+}
+/** Geteiltes Gerät nach 24 h: weg und vermerkt (kommt nicht von selbst zurück) */
+function ch_expire_shared(PDO $db, string $vrc, string $dev): void {
+    $db->prepare('INSERT OR IGNORE INTO chat_dev_gone (device_id, vrc_id, at) VALUES (?, ?, ?)')->execute([$dev, $vrc, time()]);
+    ch_delete_device($db, $dev);
+}
+/** Browser-Teil aufräumen: abgelaufene Kopplungen, geteilte Browser nach 24 h, Browser nach 60 Tagen Stille, Entfern-Vermerke nach 400 Tagen.
+ *  Sicherungen laufen nicht ab. (Aufgabe „nexuschat“ und gelegentlich beim Aufruf.) */
+function ch_web_cleanup(): int {
+    $db = ch_db(); $n = 0; $now = time();
+    $st = $db->prepare('DELETE FROM gcc_pair WHERE expires < ?'); $st->execute([$now]); $n += $st->rowCount();
+    $st = $db->prepare("SELECT device_id, vrc_id FROM chat_devices WHERE kind = 'web' AND shared = 1 AND created < ?"); $st->execute([$now - CH_SHARED_TTL]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { ch_expire_shared($db, (string)$r['vrc_id'], (string)$r['device_id']); $n++; }
+    $st = $db->prepare("SELECT device_id FROM chat_devices WHERE kind = 'web' AND last_seen < ?"); $st->execute([$now - CH_WEB_IDLE]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $dev) { ch_delete_device($db, (string)$dev); $n++; }
+    $st = $db->prepare('DELETE FROM chat_dev_gone WHERE at < ?'); $st->execute([$now - CH_GONE_KEEP]); $n += $st->rowCount();
+    $db->prepare("DELETE FROM chat_wait_rate WHERE k LIKE 'gcc3600|%' AND day < ?")->execute([intdiv($now, 3600) - 1]);
+    return $n;
 }
 /** Instanz-Kennung eines Browsers (Zufall, liegt nur dort): gespeichert wird die Prüfsumme */
 function ch_inst(array $in): string {
@@ -102,7 +122,7 @@ function ch_dev(array $acc, string $dev, array $in = []): array {
     if ($web) {
         if ((string)$d['kind'] !== 'web' || (int)$d['gn_uid'] !== $web['uid']) throw new CcError(403, 'Dieses Gerät gehört nicht zu dieser Anmeldung.', 'foreign');
         if (!hash_equals((string)$d['inst'], ch_inst($in))) throw new CcError(409, 'Dieses Gerät wird inzwischen an anderer Stelle benutzt.', 'anderswo');
-        if (!empty($d['shared']) && (int)$d['created'] < time() - CH_SHARED_TTL) { ch_delete_device(ch_db(), $dev); throw new CcError(410, 'Die Anmeldung auf diesem geteilten Gerät ist abgelaufen.', 'removed'); }
+        if (!empty($d['shared']) && (int)$d['created'] < time() - CH_SHARED_TTL) { ch_expire_shared(ch_db(), (string)$acc['vrc_id'], $dev); throw new CcError(410, 'Die Anmeldung auf diesem geteilten Gerät ist abgelaufen.', 'removed'); }
     }
     ch_db()->prepare('UPDATE chat_devices SET last_seen = ? WHERE device_id = ?')->execute([time(), $dev]);
     return $d;
@@ -192,12 +212,16 @@ function ch_action(array $acc, string $a, array $in): array {
             $cert = isset($in['cert']) ? ch_cert($db, $vrc, $dev, $iks, $ikd, $in['cert']) : null;
             ch_locked($vrc, function () use ($db, $acc, $in, $web, $vrc, $dev, $inst, $reset, $spkId, $ikd, $iks, $sp, $sig, $cert) {
                 if (ch_gone($db, $vrc, $dev)) throw new CcError(410, 'Dieses Gerät wurde entfernt – bitte den Chat neu einrichten.', 'removed');
-                $ex = $db->prepare('SELECT vrc_id, kind, gn_uid, inst FROM chat_devices WHERE device_id = ?'); $ex->execute([$dev]);
+                $ex = $db->prepare('SELECT vrc_id, kind, gn_uid, inst, shared, created FROM chat_devices WHERE device_id = ?'); $ex->execute([$dev]);
                 $row = $ex->fetch(PDO::FETCH_ASSOC); $ex->closeCursor();
                 $owner = (string)($row['vrc_id'] ?? '');
                 if ($owner !== '' && $owner !== $vrc) throw new NxError('Gerät gehört zu einem anderen Konto.');
                 if ($row && (($row['kind'] === 'web') !== (bool)$web || ($web && (int)$row['gn_uid'] !== $web['uid']))) throw new CcError(403, 'Dieses Gerät gehört nicht zu dieser Anmeldung.', 'foreign');
                 if ($row && $web && !$reset && !hash_equals((string)$row['inst'], $inst)) throw new CcError(409, 'Dieses Gerät wird inzwischen an anderer Stelle benutzt.', 'anderswo');
+                if ($row && !empty($row['shared']) && (int)$row['created'] < time() - CH_SHARED_TTL) {
+                    ch_expire_shared($db, $vrc, $dev);
+                    throw new CcError(410, 'Die Anmeldung auf diesem geteilten Gerät ist abgelaufen.', 'removed');
+                }
                 $gn = $web ? $web['uid'] : cw_gn_uid($acc);   // 9.9: über welche GhostID zuletzt angemeldet
                 if (!$row) {
                     if ($web) {
