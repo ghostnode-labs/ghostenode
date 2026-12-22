@@ -11,7 +11,7 @@
  *    sie auch – ein Unterschied zwischen beiden Listen würde die Sperre verraten.
  *  - Kante B–C: nur bei gegenseitigem Folgen, net_on (gcprivacy.php) bei B UND C und ohne Blockierung zwischen den beiden.
  *  - Club-Gruppen: nur Clubs, in denen ich und die Person aktiv Mitglied sind, nur Personen mit net_on; nie 18+, nie nicht gelistet, nie mit
- *    queerem oder anderem sensiblen Bezug (Art. 9 DSGVO; eine Erkennung für alles: gq_club_sensitive und der Merker nolog in gcqueer.php).
+ *    queerem oder anderem sensiblen Bezug (Art. 9 DSGVO; eine Erkennung für alles: gq_club_sensitive und der Merker club_events.nolog).
  *  - Die Antwort sagt nichts darüber, wer net_on aus hat oder gesperrt ist (keine Zahl verborgener Einträge, beides sieht gleich aus).
  *  - Fail closed: Lässt sich eine Sperre oder Blockierung nicht prüfen, gibt es einen Fehler statt eines Netzes.
  * Abfragen sind gebündelt (je 500 Kennungen eine Runde); nur die öffentliche Kennung wird je Person gelesen und beim allerersten Mal angelegt.
