@@ -40,6 +40,7 @@ file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $x = fn($v) => var_export($v, true);
 file_put_contents($tmp . '/router.php', '<?php define("DATA_DIR", ' . $x(DATA_DIR) . '); $c = json_decode(file_get_contents(' . $x($tmp . '/cfg.json') . '), true); if ($c) $GLOBALS["__db_cfg"] = $c;
 $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
+' . (defined('GCS_ROUTER') ? GCS_ROUTER : '') . '
 if ($p === "/") { header("Content-Type: text/html; charset=utf-8"); header("Content-Security-Policy: default-src \'none\'; script-src \'self\'; worker-src \'self\'; connect-src \'self\'; require-trusted-types-for \'script\'");
     echo "<!doctype html><meta charset=utf-8><title>t</title>"; foreach (["gc-e2ecore", "gchat-proto", "gchat-store", "gchat-trust", "gchat-core", "gn-scrypt", "gchat-backup"] as $f) echo "<script src=/assets/js/$f.js></script>"; exit; }
 if (preg_match("#^/assets/js/g[a-z0-9-]+\.js$#D", $p)) { header("Content-Type: text/javascript; charset=utf-8"); readfile(' . $x($here) . ' . $p); exit; }
