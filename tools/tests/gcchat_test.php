@@ -500,7 +500,8 @@ try {
     t(web('ann', 'album_create', [], $pv)['_code'] >= 400, 'Alben: in „Ansicht als Rolle“ kein Anlegen');
     $r = web('ann', 'album_report', ['album' => 999999, 'photo' => 1, 'plain' => base64_encode(random_bytes(3 * 1048576))]);
     t($r['_code'] === 400 && ($r['code'] ?? '') !== 'format', 'gemeldetes Bild (4 MB JSON) kommt an ' . json_encode($r));
-    t(web('ann', 'room_list')['_code'] === 400, 'andere community.php-Aktionen nicht hier');
+    t(web('ann', 'room_send')['_code'] === 400 && web('ann', 'feed')['_code'] === 400, 'andere community.php-Aktionen nicht hier');
+    t(isset(web('ann', 'room_list', ['e2e' => 1])['servers']), 'Kanal-Liste lesend (für die 🔒-Ansichten)');
 
     // ---------- abgelaufene VRChat-Sitzung: vorhandenes Browser-Gerät zählt weiter ----------
     $kC2 = keys(); $i2 = $inst();
