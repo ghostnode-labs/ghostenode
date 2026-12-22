@@ -1,11 +1,14 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * „Ansicht als Rolle“ ($u['preview']) ist in GhostCommunity, Nexus Web und im Furry Hub NUR LESEN (sonst würde mit dem echten Konto geschrieben).
- * EINE Sperre: vo_gate() – läuft am Ende von guard_post() (nach CSRF und Recht, vor jedem Verteiler) und für furhub.php?api=….
- * Es gilt eine Erlaubnisliste (VO_READ): alles, was nicht darin steht, ist in der Vorschau verboten – neue Aktionen also von selbst (fail closed).
- * Wer eine neue reine Lese-Aktion baut, trägt sie hier ein (und in tools/tests/viewonly_test.php). Beenden der Vorschau, Abmelden, Not-Aus,
- * Sprache und Design laufen über admin.php, me.php, discord.php … und sind davon nicht berührt. Apps, Bot und API ohne Web-Sitzung: unverändert.
+ * „Ansicht als Rolle“ ($u['preview']) ist auf den Mitglieder-Seiten NUR LESEN (sonst würde mit dem echten Konto geschrieben).
+ * EINE Sperre: vo_gate() – läuft in current_user() für jede Anfrage, die nicht GET/HEAD/OPTIONS ist, also auf JEDER Seite mit Web-Sitzung,
+ * auch auf neuen (fail closed). Zusätzlich furhub.php?api=… (auch GET) und wenige GET-Wege, die etwas anlegen (oauth.php, auth-discord.php,
+ * auth-telegram.php, budget.php Bank-Rückkehr) – dort steht vo_active().
+ * Erlaubt ist nur, was unten ausdrücklich steht: reine Lese-Aktionen (VO_READ/VO_CLUB_READ) und Aktionen, bei denen der Schutz steigt
+ * (Stopp, Not-Aus, Privat, 18+ aus, Widerrufe) oder die nur die eigene Anmeldung/Darstellung betreffen (vo_other). Wer eine neue Aktion
+ * freigibt, trägt sie hier ein (und in tools/tests/viewonly_test.php). admin.php ist ausgenommen (VO_EXEMPT): dort gelten die simulierten
+ * Rechte. Apps, Bot und API ohne Web-Sitzung: unverändert.
  * Stilles Schreiben beim Ansehen (gelesen-/gesehen-Marken, Anwesenheit, Verlauf) stellt vo_quiet() bzw. vo_active() im jeweiligen Modul ab.
  */
 const VO_MSG = 'Nicht während „Ansicht als Rolle“.';
@@ -13,6 +16,18 @@ const VO_MSG = 'Nicht während „Ansicht als Rolle“.';
 /** Club-Unteraktionen (cl_action), die nur lesen – gilt für community.php (club_…) und nexus.php (nw_club_…) */
 const VO_CLUB_READ = ['list', 'view', 'calendar', 'queue', 'tickets', 'ticket_view', 'partners', 'invites', 'stats', 'moddash', 'task_list', 'goals',
     'event_ics', 'voice_info', 'attend', 'chat', 'stage', 'stage_now', 'couple_list', 'tpl_list', 'tpl_meta'];
+
+/** Seiten ganz ohne Sperre */
+const VO_EXEMPT = [
+    'admin.php',     // Zentrale: simulierte Rechte gelten schon; „Vorschau beenden“ und Abmelden
+    'sperre.php',    // Bildschirmsperre: sperren/entsperren
+    'session.php',   // eigene Anmeldung verlängern
+    'preview.php',   // Formatierungs-Vorschau, speichert nichts
+];
+
+/** me.php → Datenschutz-Center (action=priv, do=…): nur Widerrufe/Abschalten */
+const VO_ME_REVOKE = ['public_off', 'device_revoke', 'watch_revoke', 'devices_all', 'sessions_others', 'apps_all', 'app_revoke', 'mcc_all', 'mcc_revoke',
+    'dc_sync_off', 'dc_online_off', 'dc_supporter_off', 'dc_warn_off', 'newsletter_off', 'hooks_off'];
 
 /** Seite => Aktionen, die nur lesen (community.php/nexus.php: POST act · furhub.php: ?api) */
 const VO_READ = [
@@ -48,14 +63,60 @@ function vo_active(): bool {
     return !empty($u['preview']);
 }
 
-/** Seiten, für die die Sperre gilt; jede weitere nexus*.php fällt von selbst darunter */
+/** Seitenname, wenn die Sperre dort gilt, sonst '' */
 function vo_page(string $script): string {
     $p = basename($script);
-    return isset(VO_READ[$p]) || preg_match('/^nexus[a-z0-9_]*\.php$/D', $p) ? $p : '';
+    return in_array($p, VO_EXEMPT, true) ? '' : $p;
+}
+
+/**
+ * Freigaben der übrigen Seiten. Jede Regel liest GENAU die Felder, nach denen die Seite selbst verteilt – sonst ließe sich die Sperre mit
+ * einem zweiten Feld ablenken.
+ */
+function vo_other(string $page, array $in, array $get): bool {
+    $s = fn(string $k) => is_string($in[$k] ?? null) ? $in[$k] : '';
+    $action = $s('action'); $act = $s('act');
+    switch ($page) {
+        case 'me.php':
+            if ($action === 'look' || $action === 'sitetheme') return true;   // Darstellung, Design
+            if ($action === 'age18_nsfw') return $s('on') !== '1';   // 18+ ausschalten
+            if ($action === 'newsletter') return $s('do') === 'off';
+            return $action === 'priv' && in_array($s('do'), VO_ME_REVOKE, true);
+        case 'daten18.php': return in_array($action, ['a94_private_on', 'private_on', 'g18f_revoke'], true);   // Ein-Klick-Privat, Freigaben zurück
+        case 'auszeit18.php':   // ?a= geht vor action
+            $a = is_string($get['a'] ?? null) ? $get['a'] : '';
+            return $a !== '' ? in_array($a, ['ping', 'lock'], true) : $action === 'g18f_revoke';   // Jetzt sperren; Freigaben zurück – nie wieder öffnen
+        case 'g18.php':
+            if (in_array($act, ['g18_optout', 'g18_revoke', 'g18_tg_end', 'g18f_revoke'], true)) return true;
+            if ($act === 'g18k_optin') return $s('on') !== '1';
+            return $act === 'g18_tlang' && $s('v') !== 'sex';
+        case 'g18api.php':
+            if ($act === 'g18k_share_del' || $act === 'r_end') return true;
+            return $act === 'r_app_do' && in_array($s('do'), ['end', 'stop', 'pause'], true);
+        case 'strip.php': return $act === 'optout';
+        case 'chat18.php': return $action === 'leave';
+        case 'alter18.php': return $action === 'withdraw';
+        case 'discord.php': return $act === 'nsfw_off';   // 18+-Not-Aus
+        case 'postfach.php': return $action === 'apppw_revoke';
+        case 'api.php': return $action === 'key_revoke';
+        case 'newsletter.php':   // ?u= Abmelde-Link · ?c= Bestätigen (= Einwilligung) · sonst do=off
+            if (isset($get['u'])) return true;
+            return !isset($get['c']) && $s('do') === 'off';
+        case 'medien.php': return in_array($act, ['search', 'favs', 'saved'], true) || ($act === 'mode_set' && $s('mode') !== 'nsfw');
+        case 'widgets.php':   // verteilt nach $_POST + $_GET
+            $m = $in + $get;
+            return in_array($m['act'] ?? '', ['render', 'catalog', 'layout_export', 'prefs_export'], true);
+        case 'feed.php': return in_array($act, ['sources', 'items', 'item'], true);
+        case 'webauthn.php': return in_array($get['a'] ?? '', ['stepup_options', 'stepup_finish'], true);   // nur die eigene Anmeldung bestätigen
+    }
+    return false;
 }
 
 /** Darf diese Anfrage in der Vorschau laufen? $in = POST-Felder */
-function vo_allowed(string $page, string $act, array $in): bool {
+function vo_allowed(string $page, string $act, array $in, ?array $get = null): bool {
+    if (!isset(VO_READ[$page])) return vo_other($page, $in, $get ?? $_GET);
+    // furhub.php verteilt POSTs zuerst nach „hub_action“ (hub_handle_post), dann nach ?api – Links bearbeiten also nie
+    if ($page === 'furhub.php' && isset($in['hub_action'])) return false;
     // Not-Stopp geht immer: Spielzeug stoppen, Partner-Link pausieren/beenden, Session per Safeword beenden
     if ($page === 'nexus.php') {
         if ($act === 'nxp_toy_send') return ($in['c'] ?? '') === 'stop';
@@ -83,17 +144,22 @@ function vo_quiet(string $page, string $act, array &$in): void {
     if ($page === 'nexus.php' && $act === 'state') unset($in['refresh'], $in['force']);
     if ($page === 'nexus.php' && $act === 'calendar') unset($in['refresh']);
     if ($page === 'nexus.php' && $act === 'notifications') $in['cached'] = '1';
+    if ($page === 'feed.php' && $act === 'item') $in['keep_unread'] = '1';
 }
 
-/** Die Sperre. Außerhalb der Vorschau und auf anderen Seiten passiert nichts. */
+/** Die Sperre. Außerhalb der Vorschau und auf den ausgenommenen Seiten passiert nichts. */
 function vo_gate(?string $api = null): void {
     if (!vo_active()) return;
     $page = vo_page((string)($_SERVER['SCRIPT_NAME'] ?? ''));
     if ($page === '') return;
-    $act = $api ?? (is_string($_POST['act'] ?? null) ? $_POST['act'] : '');
-    // furhub.php verteilt POSTs nach „hub_action“ (hub_handle_post) bzw. ?api – „act“ liest dort niemand: ohne ausdrückliches $api immer sperren
-    if (!($page === 'furhub.php' && $api === null) && vo_allowed($page, $act, $_POST)) { vo_quiet($page, $act, $_POST); return; }
-    if ($api !== null || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false || isset($_POST['act'])) {
+    // der Name, nach dem die Seite verteilt: furhub.php nach ?api, sonst POST „act“
+    $key = $page === 'furhub.php' ? ($api ?? ($_GET['api'] ?? '')) : ($_POST['act'] ?? '');
+    $act = is_string($key) ? $key : '';
+    if (vo_allowed($page, $act, $_POST)) { vo_quiet($page, $act, $_POST); return; }
+    $json = $api !== null || isset($_POST['act']) || isset($_POST['ajax']) || isset($_GET['api']) || isset($_GET['a'])
+        || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
+        || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false;
+    if ($json) {
         http_response_code(403);
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');

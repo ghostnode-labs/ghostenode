@@ -20,6 +20,8 @@ require_once $root . '/inc/modules/nexusplus.php';
 require_once $root . '/inc/modules/ghostid.php';
 require_once $root . '/inc/modules/clubs.php';
 require_once $root . '/inc/modules/furhub.php';
+require_once $root . '/inc/modules/adult94.php';
+const A94_ON = A94_PRIVATE_ON_ACT;
 require_once __DIR__ . '/_csrf.php';
 
 $fails = 0; $n = 0;
@@ -107,7 +109,8 @@ foreach ($all as $page => $acts) {
 }
 // Regeln der Sperre selbst
 t(!vo_allowed('community.php', 'ganz_neu', []) && !vo_allowed('nexus.php', 'club_list', []) && !vo_allowed('community.php', 'nw_club_list', [])
-    && !vo_allowed('nexusneu.php', 'state', []) && vo_page('/x/nexusneu.php') === 'nexusneu.php' && vo_page('/admin.php') === '' && vo_page('/me.php') === '', 'unbekannt = gesperrt, andere Seiten unberührt');
+    && !vo_allowed('nexusneu.php', 'state', []) && !vo_allowed('ganzneu.php', 'me', ['action' => 'look']) && vo_page('/x/nexusneu.php') === 'nexusneu.php'
+    && vo_page('/ganzneu.php') === 'ganzneu.php' && vo_page('/admin.php') === '' && vo_page('/sperre.php') === '', 'unbekannt = gesperrt, auch auf neuen Seiten; Zentrale und Sperrschirm ausgenommen');
 t(!vo_allowed('community.php', 'me', ['gcweb' => 'profile']) && !vo_allowed('community.php', 'me', ['gcpriv' => 'off']), 'Formular-POST bleibt gesperrt, auch mit Lese-act');
 t(vo_allowed('nexus.php', 'nxp_toy_send', ['c' => 'stop']) && !vo_allowed('nexus.php', 'nxp_toy_send', ['c' => 'set']) && vo_allowed('nexus.php', 'nxp_toy_link', ['do' => 'end'])
     && !vo_allowed('nexus.php', 'nxp_toy_link', ['do' => 'accept']) && vo_allowed('nexus.php', 'nw_sess_end', []), 'Stopp/Safeword gehen immer');
@@ -157,7 +160,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' chdir(' . var_export($root, true) . '); $u = (string)parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); $f = ltrim($u, "/");'
     . ' if ($f === "__login") { require_once "inc/core/common.php"; require_once "inc/core/auth.php"; auth_start_session(user_load((int)$_GET["uid"])); echo "ok"; exit; }'
     . ' if ($f === "__preview") { require_once "inc/core/common.php"; require_once "inc/core/auth.php"; auth_session(); if ((int)$_GET["rid"]) $_SESSION["auth"]["preview"] = (int)$_GET["rid"]; else unset($_SESSION["auth"]["preview"]); echo "ok"; exit; }'
-    . ' if (in_array($f, ["community.php", "nexus.php", "furhub.php", "admin.php"], true)) { $_SERVER["SCRIPT_NAME"] = "/" . $f; $_SERVER["SCRIPT_FILENAME"] = ' . var_export($root . '/', true) . ' . $f; require $f; exit; }'
+    . ' if (preg_match("~^[A-Za-z0-9_-]+\\.php$~", $f) && is_file(' . var_export($root . '/', true) . ' . $f)) { $_SERVER["SCRIPT_NAME"] = "/" . $f; $_SERVER["SCRIPT_FILENAME"] = ' . var_export($root . '/', true) . ' . $f; require $f; exit; }'
     . ' http_response_code(404);');
 $dead = ['http_proxy' => 'http://127.0.0.1:1', 'https_proxy' => 'http://127.0.0.1:1', 'HTTPS_PROXY' => 'http://127.0.0.1:1', 'ALL_PROXY' => 'http://127.0.0.1:1', 'no_proxy' => '127.0.0.1', 'NO_PROXY' => '127.0.0.1'];
 $start = function (int $p, string $script) use ($tmp, $dead) {
@@ -305,5 +308,67 @@ t($c === 200, 'Vorschau beendet (admin.php) → Schreiben geht wieder');
 [$c] = $http('/admin.php', ['action' => 'logout'], 'jG');
 [$c2] = $http('/community.php', ['act' => 'me'], 'jG');
 t($c < 400 && in_array($c2, [302, 403], true), 'Abmelden geht in der Vorschau');
+
+// ---------------------------------------------------------------- 4. übrige Mitglieder-Seiten: jede PHP-Eingangsdatei mit POST-Verarbeitung
+// web = Web-Sitzung, Sperre greift in current_user() · offen = VO_EXEMPT · ohne = keine Web-Sitzung (Token, Signatur, E-Mail-Link)
+$klass = [
+    'web' => $words('1linkseite 2VRchat Roadmap alter18 antrag api assets auszeit18 auth-telegram avatar avatarbasen botdash budget calendar chat18
+        chatadmin-gate collab community conplan contests countdown creator creatorboard d2nexus darkroom-gate dashboard daten18 dev discord event feed
+        feedback furhub g18 g18api gamehub ghostmovie linkcheck mailconfig market mcpconn me medien moderation newsletter nexus nexusacct nexuswarn
+        nsfw oauth page pma poster postfach showcase socialbot spaces strip themes tutorials u uebersetzen upload webauthn widgets'),
+    'offen' => $words('admin preview session sperre'),
+    'ohne' => $words('adminapi ap bann client d2auth d2chat fed freigabe-ablage g18live ghostext kofi mailauth nexusalbum nexuschat nexusclubs nexuscomm
+        nexuslic nexuspulse nexuswiki p passwort-neu toyrelay twitchext'),
+];
+$entries = [];
+foreach (glob($root . '/*.php') as $f) if (preg_match("~\\\$_POST|\\\$_REQUEST|\\\$_FILES|php://input|'POST'|guard_post|hub_handle_post~", (string)file_get_contents($f))) $entries[] = basename($f, '.php');
+$known = array_merge(...array_values($klass));
+t(count($entries) > 80 && !($new = array_diff($entries, $known)), 'jede PHP-Eingangsdatei mit POST ist eingeordnet (' . count($entries) . ')' . (empty($new) ? '' : ' – NEU: ' . implode(', ', $new)));
+t(!array_diff($klass['offen'], array_map(fn($p) => basename($p, '.php'), VO_EXEMPT)) && count(VO_EXEMPT) === count($klass['offen']), 'ausgenommen sind genau die geführten Seiten');
+$noGate = array_filter($klass['web'], fn($p) => !preg_match('~current_user\(|guard_post\(|require_permission\(|require_login\(|is_logged_in\(|\bcan\(|hub_handle_post\(~', $src("$p.php")) && $p !== 'nsfw');
+t(!$noGate, 'jede Web-Seite fragt die Sitzung ab (sonst griffe die Sperre nicht)' . ($noGate ? ' – ' . implode(', ', $noGate) : ''));
+
+// jede Web-Seite einmal mit einem POST in der Vorschau: abgewiesen, nichts geändert
+$http('/__login?uid=' . $U, null, 'jB');
+foreach ($klass['web'] as $p) $http("/$p.php", null, 'jB');   // Aufwärmen ohne Vorschau (Tabellen)
+$http('/__preview?rid=' . $PR, null, 'jB');
+$before = $snap(); $passed = [];
+foreach ($klass['web'] as $p) {
+    $r = $http("/$p.php" . (['avatar' => '?do=report', 'webauthn' => '?a=reg_finish'][$p] ?? ''), ['act' => 'zzz', 'action' => 'zzz', 'do' => 'zzz', 'id' => '1', 'name' => 'x', 'text' => 'x', 'status' => 'going'], 'jB');
+    if (!$blocked($r)) $passed[$p] = $r[0];
+}
+// Seiten, die schon vor der Anmeldung umleiten oder „nicht gefunden“ sagen (hier nicht eingerichtet bzw. ohne passenden Aufruf)
+$early = ['auth-telegram' => 302, 'chatadmin-gate' => 404, 'darkroom-gate' => 404, 'mailconfig' => 404, 'mcpconn' => 404, 'nsfw' => 307, 'pma' => 302];
+t($passed == $early, 'jede Web-Seite weist den POST ab' . ($passed == $early ? '' : ' – durch: ' . json_encode($passed)));
+$d = $diff($before, $snap());
+t(!$d, 'dabei ändert sich nichts in der Datenbank' . ($d ? ' – ' . implode(', ', $d) : ''));
+
+// Freigaben: was den Schutz erhöht oder nur die eigene Anmeldung/Darstellung betrifft – und das Gegenstück dazu gesperrt
+$rules = [['me.php', ['action' => 'look'], ['action' => 'profile']], ['me.php', ['action' => 'sitetheme'], ['action' => 'delete']],
+    ['me.php', ['action' => 'age18_nsfw', 'on' => '0'], ['action' => 'age18_nsfw', 'on' => '1']], ['me.php', ['action' => 'priv', 'do' => 'sessions_others'], ['action' => 'priv', 'do' => 'rooms_delete']],
+    ['me.php', ['action' => 'priv', 'do' => 'dc_sync_off'], ['action' => 'priv', 'do' => 'dc_sync_on']], ['me.php', ['action' => 'newsletter', 'do' => 'off'], ['action' => 'newsletter', 'do' => 'on']],
+    ['daten18.php', ['action' => A94_ON], ['action' => 'private_off']], ['daten18.php', ['action' => 'g18f_revoke'], ['action' => 'delete']],
+    ['auszeit18.php', ['action' => 'g18f_revoke'], ['action' => 'open']], ['g18.php', ['act' => 'g18_optout'], ['act' => 'g18_optin']],
+    ['g18.php', ['act' => 'g18_revoke'], ['act' => 'g18_consent']], ['g18.php', ['act' => 'g18k_optin', 'on' => '0'], ['act' => 'g18k_optin', 'on' => '1']],
+    ['g18api.php', ['act' => 'g18k_share_del'], ['act' => 'g18k_share_put']], ['g18api.php', ['act' => 'r_app_do', 'do' => 'stop'], ['act' => 'r_app_do', 'do' => 'accept']],
+    ['strip.php', ['act' => 'optout'], ['act' => 'optin']], ['chat18.php', ['action' => 'leave'], ['action' => 'join']], ['alter18.php', ['action' => 'withdraw'], ['action' => 'submit']],
+    ['discord.php', ['act' => 'nsfw_off'], ['act' => 'nsfw_on']], ['postfach.php', ['action' => 'apppw_revoke'], ['action' => 'apppw_create']], ['api.php', ['action' => 'key_revoke'], ['action' => 'key_create']],
+    ['newsletter.php', ['do' => 'off'], ['email' => 'a@example.org', 'consent' => '1']], ['medien.php', ['act' => 'mode_set', 'mode' => 'sfw'], ['act' => 'mode_set', 'mode' => 'nsfw']],
+    ['widgets.php', ['act' => 'render'], ['act' => 'add']], ['feed.php', ['act' => 'items'], ['act' => 'mark_all']]];
+$bad = [];
+foreach ($rules as [$p, $yes, $no]) {
+    if (!vo_allowed($p, '', $yes, [])) $bad[] = "$p soll gehen " . json_encode($yes);
+    if (vo_allowed($p, '', $no, [])) $bad[] = "$p soll gesperrt sein " . json_encode($no);
+}
+t(!$bad, 'Freigaben und Gegenstücke' . ($bad ? ' – ' . implode('; ', $bad) : ''));
+// Die Sperre liest dieselben Felder wie die Seite: zweites Feld lenkt nicht ab
+t(!vo_allowed('widgets.php', 'render', ['widget' => 'x'], ['act' => 'add']) && !vo_allowed('widgets.php', 'render', ['act' => 'add'], ['act' => 'render'])
+    && !vo_allowed('auszeit18.php', '', ['action' => 'open'], []) && !vo_allowed('auszeit18.php', '', ['action' => 'g18f_revoke'], ['a' => 'zzz']) && vo_allowed('auszeit18.php', '', [], ['a' => 'lock'])
+    && !vo_allowed('newsletter.php', '', ['do' => 'off'], ['c' => 'tok']) && !vo_allowed('furhub.php', 'stats', ['hub_action' => 'add_link']) && !vo_allowed('me.php', 'look', ['action' => 'delete', 'act' => 'look'], []), 'kein Ablenken mit einem zweiten Feld');
+// echte Seiten: eine Freigabe kommt durch die Sperre
+$stuck = [];
+foreach (['me.php' => ['action' => 'look'], 'daten18.php' => ['action' => A94_ON], 'discord.php' => ['act' => 'nsfw_off'], 'chat18.php' => ['action' => 'leave'], 'feed.php' => ['act' => 'sources']] as $p => $f)
+    if (str_contains($http('/' . $p, $f, 'jB')[1], 'Nur ansehen') || str_contains($http('/' . $p, $f, 'jB')[1], VO_MSG . '"}')) $stuck[] = $p;
+t(!$stuck, 'Freigaben erreichen die Seite' . ($stuck ? ' – ' . implode(', ', $stuck) : ''));
 
 echo "\n$n Prüfungen, $fails Fehler\n"; exit($fails ? 1 : 0);

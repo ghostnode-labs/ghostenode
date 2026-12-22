@@ -137,6 +137,8 @@ function current_user(bool $refresh = false): ?array {
     if (function_exists('twofa_lock_enforce')) twofa_lock_enforce($user);
     // 🔞 18+-Auszeit (inc/modules/auszeit18.php): 18+-Seite + nach Inaktivität gesperrt → Startseite bzw. 403; Seitenaufruf = Aktivität
     if (PHP_SAPI !== 'cli' || !empty($GLOBALS['__az18_test'])) { require_once dirname(__DIR__) . '/modules/auszeit18.php'; az18_enforce($user); }
+    // „Ansicht als Rolle“: nur lesen (inc/core/viewonly.php) – zentral für jede ändernde Anfrage jeder Seite, vor deren Verteiler
+    if (PHP_SAPI !== 'cli' && !empty($user['preview']) && !in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) vo_gate();
     return $user;
 }
 
@@ -640,8 +642,6 @@ function guard_post(?string $permission = null): void {
         header('Location: admin.php?tab=account&error=' . urlencode($why) . '#tfa-session');
         exit;
     }
-    // „Ansicht als Rolle“: GhostCommunity, Nexus Web und Furry Hub nur lesen (inc/core/viewonly.php) – zentral, vor jedem Verteiler
-    vo_gate();
 }
 
 // ---------- NSFW ----------

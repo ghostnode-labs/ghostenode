@@ -143,7 +143,9 @@ $ob_flash = function (string $type, string $text) { $_SESSION['ob_flash'] = [$ty
 
 // Rückkehr von der Bank (Enable Banking leitet mit ?code=…&state=… bzw. ?error=… auf budget.php zurück)
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && (isset($_GET['code']) || (isset($_GET['error']) && isset($_GET['state'])))) {
-    if (isset($_GET['error'])) {
+    if (vo_active()) {   // „Ansicht als Rolle“: keine Bank verbinden (auch nicht per GET)
+        $ob_flash('err', VO_MSG);
+    } elseif (isset($_GET['error'])) {
         $ob_flash('err', 'Die Bank-Freigabe wurde abgebrochen: ' . ($_GET['error_description'] ?? $_GET['error']));
     } else {
         try {
