@@ -90,12 +90,21 @@ foreach (['pelican', 'mastodon', 'fremd'] as $svc) {
     t(!isset($info($svc, $A)['email']), "$svc: userinfo wie bisher ohne E-Mail");
 }
 
+// ---------- fremde Postfach-Adresse als „eigene“ E-Mail eingetragen (frei wählbares Feld) ----------
+$C = $mk('oc', 'U' . $B . '@Post.Site.Test'); $D = $mk('od', 'u' . $B . '+x@post.site.test');
+foreach (['pelican', 'mastodon', 'fremd'] as $svc) foreach ([$C, $D] as $x)
+    t($token($svc, $x)['email'] === 'u' . $x . '@post.site.test', "$svc: Adresse der Postfach-Domain im Profil zählt nie – immer die interne Adresse des eigenen Kontos");
+$E = $mk('oe', 'jemand@xpost.site.test');
+t($token('fremd', $E)['email'] === 'jemand@xpost.site.test', 'andere Domain bleibt unverändert');
+
 // ---------- Mailcow: nur die Postfach-Adresse ----------
 $tk = $token('mailcow', $A);
 t(!isset($tk['email']) && !isset($tk['email_verified']) && !isset($info('mailcow', $A)['email']), 'mailcow ohne Postfach: weder id_token noch userinfo mit E-Mail');
 $db->prepare('INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, 1, ?, ?)')->execute([$A, 'oa@mail.test', time(), time()]);
 $tk = $token('mailcow', $A); $i = $info('mailcow', $A);
 t(($tk['email'] ?? '') === 'oa@mail.test' && ($tk['email_verified'] ?? null) === true && ($i['email'] ?? '') === 'oa@mail.test', 'mailcow mit Postfach: beide die Postfach-Adresse');
+
+t(!array_diff(['email', 'email_verified', 'picture', 'preferred_username'], oidc_discovery()['claims_supported']), 'Discovery nennt email und email_verified');
 
 // ---------- ohne E-Mail-Scope, ohne gültige Domain, nur eigene Apps ----------
 $t0 = oidc_id_token(oa_app_by_client($cid['pixelfed']), user_load($A), ['s' => ['openid'], 'n' => '']);

@@ -90,7 +90,7 @@ function oidc_discovery(): array {
     return ['issuer' => $b, 'authorization_endpoint' => $b . '/oauth/authorize', 'token_endpoint' => $b . '/oauth/token', 'userinfo_endpoint' => $b . '/oauth/userinfo',
         'jwks_uri' => $b . '/oauth/jwks', 'revocation_endpoint' => $b . '/oauth/revoke', 'response_types_supported' => ['code'], 'grant_types_supported' => ['authorization_code'],
         'subject_types_supported' => ['public'], 'id_token_signing_alg_values_supported' => ['RS256'], 'scopes_supported' => array_merge(OIDC_SCOPES, array_keys(WA_SCOPES)),
-        'claims_supported' => ['sub', 'iss', 'aud', 'exp', 'iat', 'nonce', 'name', 'nickname', 'preferred_username', 'picture', 'email'],
+        'claims_supported' => ['sub', 'iss', 'aud', 'exp', 'iat', 'nonce', 'name', 'nickname', 'preferred_username', 'picture', 'email', 'email_verified'],
         'code_challenge_methods_supported' => ['S256'], 'token_endpoint_auth_methods_supported' => ['client_secret_basic', 'client_secret_post', 'none']];
 }
 
@@ -106,11 +106,13 @@ function oidc_request(array $q): ?array {
 /**
  * E-Mail für das id_token: eigene (falls gesetzt und gültig), sonst die interne Postfach-Adresse u<ID>@post.<domain> (9.6) –
  * stabil je Konto (ID, nicht Name); Mails der Dienste landen dann im „📬 Postfach“ der Webseite statt verloren zu gehen.
+ * Die eigene Adresse ist frei eintragbar: steht dort eine Adresse der Postfach-Domain (z. B. u<fremde ID>@post.<domain>), gilt immer die
+ * interne Adresse DIESES Kontos – sonst könnte jemand bei Apps die Adresse eines anderen Kontos belegen oder vorzeigen.
  */
 function oidc_email(array $u): string {
     $m = trim((string)($u['email'] ?? ''));
-    if (filter_var($m, FILTER_VALIDATE_EMAIL)) return $m;
     require_once __DIR__ . '/inbox.php';
+    if (filter_var($m, FILTER_VALIDATE_EMAIL) && strcasecmp(substr((string)strrchr($m, '@'), 1), inbox_domain()) !== 0) return $m;
     return inbox_address((int)$u['id']);
 }
 
