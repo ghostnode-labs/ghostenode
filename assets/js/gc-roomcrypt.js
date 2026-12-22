@@ -358,14 +358,24 @@
             if (!posInt(room)) throw new C.GcError('Ungültiger Kanal.', 'format');
             const o = opts || {}, id = await this.b.identity();
             const [h, info] = await Promise.all([this.b.call('roomHistory', { room, before: o.before || 0, quiet: o.quiet ? 1 : 0 }), this.members(room)]);
-            const devices = Object.create(null);
-            for (const m of info.members) devices[m.vrc_id.toLowerCase()] = m.devices || [];
-            const rows = await this.openRows(room, h.items || [], devices);
+            const rows = await this.openRows(room, h.items || [], RoomCrypt.devicesOf(info));
             const news = await this.note(room, info, id.me, true);
             return {
                 items: RoomCrypt.fold(rows), rows, newMembers: news.newMembers, newDevices: news.newDevices, discarded: rows.filter(r => r.status === 'duplicate').length,
                 members: info.members.map(m => ({ vrc_id: m.vrc_id.toLowerCase(), devices: (m.devices || []).length })), epoch: info.epoch,
             };
+        }
+        static devicesOf(info) {
+            const devices = Object.create(null);
+            for (const m of info.members) devices[m.vrc_id.toLowerCase()] = m.devices || [];
+            return devices;
+        }
+        /** angeheftete Nachrichten, geöffnet, neueste zuerst. Der Text ist die ursprüngliche Fassung; Bearbeitungen stehen nur im Verlauf */
+        async pins(room) {
+            if (!posInt(room)) throw new C.GcError('Ungültiger Kanal.', 'format');
+            await this.b.identity();
+            const [p, info] = await Promise.all([this.b.call('roomPins', { room }), this.members(room)]);
+            return (await this.openRows(room, p.items || [], RoomCrypt.devicesOf(info))).filter(m => m.status !== 'duplicate').reverse();
         }
         /**
          * Steuernachrichten anwenden. Bearbeiten nur durch dieselbe Person; eine unbestätigte Bearbeitung macht die Nachricht unbestätigt.

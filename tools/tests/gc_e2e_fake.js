@@ -96,6 +96,7 @@
                     return { ok: true, id: row.id };
                 }
                 if (a === 'enc_history') return { items: JSON.parse(JSON.stringify(w.msgs.filter(m => m.room === d.room))) };
+                if (a === 'enc_pins') return { encrypted: true, items: JSON.parse(JSON.stringify(w.msgs.filter(m => m.room === d.room && m.pin))) };
                 if (a === 'enc_report') {
                     const m = w.msgs.find(x => x.id === d.id);
                     const ok = await C.verify(await deviceKey(m.author, m.device, d.ik_sig), C.utf8('nexus-room-v1\n' + d.room + '\n' + m.mid + '\n' + d.ts + '\n' + await C.sha256hex(d.text)), d.rsig);

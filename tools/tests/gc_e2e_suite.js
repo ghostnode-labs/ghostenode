@@ -1048,6 +1048,12 @@
             down = false;
             eq(await room.onKey(PERSON.c, key(7)), true, 'angenommen');
         });
+        await t('Angeheftete Nachrichten: geöffnet, neueste zuerst', async () => {
+            const w = await world();
+            for (const text of ['a', 'b', 'c']) await w.a.room.send(7, { text });
+            w.web.msgs[0].pin = w.web.msgs[2].pin = true;
+            eq((await w.c.room.pins(7)).map(m => [m.id, m.status, m.text]), [[3, 'ok', 'c'], [1, 'ok', 'a']], 'Liste');
+        });
         await t('Viele Ketten: die eigenen bleiben lesbar', async () => {
             const w = await world(), x = C.b64(new Uint8Array(32).fill(7));
             await w.a.room.send(7, { text: 'alt' });

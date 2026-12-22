@@ -82,7 +82,7 @@
     'use strict';
 
     const ACTIONS = Object.freeze({
-        roomMembers: 'enc_members', roomHistory: 'enc_history', roomSend: 'enc_send', roomReport: 'enc_report',
+        roomMembers: 'enc_members', roomHistory: 'enc_history', roomSend: 'enc_send', roomReport: 'enc_report', roomPins: 'enc_pins',
         albumMembers: 'album_members', albumPhotos: 'album_photos', albumPhoto: 'album_photo', albumGet: 'album_get', albumPut: 'album_put', albumReport: 'album_report',
     });
     const NEED = ['open', 'sendPayload', 'on', 'sign', 'pinnedKey', 'knownKey', 'learn'], STORE = ['get', 'put', 'del', 'getKey', 'putKey', 'delKey'];
