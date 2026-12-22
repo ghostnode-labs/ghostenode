@@ -121,7 +121,7 @@ const MCCM_PROVIDERS = [
     'youtube'  => ['YouTube', 'Kanal @name oder UC…-Kennung'],
 ];
 /** feste Sperrliste (zusätzlich zu nsfw === false): Treffer in Suche, Titel oder Text ⇒ verworfen */
-const MCCM_BLOCK_RX = '/|\b18\s*\+|\bnsfw\b|\bnsfl\b|\bporn|\bhentai\b|\bnude|\bnudes\b|\bnackt|\blewd|\bexplicit\b|\berotik|\bfetisch|\bfetish|\bkink|\bxxx\b|\br18\b|\bonlyfans\b|\bfansly\b|\brule\s*34\b|\bsex(y|ual)?\b|\bgore\b/iu';
+const MCCM_BLOCK_RX = '/🔞|\b18\s*\+|\bnsfw\b|\bnsfl\b|\bporn|\bhentai\b|\bnude|\bnudes\b|\bnackt|\blewd|\bexplicit\b|\berotik|\bfetisch|\bfetish|\bkink|\bxxx\b|\br18\b|\bonlyfans\b|\bfansly\b|\brule\s*34\b|\bsex(y|ual)?\b|\bgore\b/iu';
 
 function mccm_tools(): array {
     $ro = ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => true];
