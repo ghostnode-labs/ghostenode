@@ -150,9 +150,8 @@ t(!preg_match('~localStorage|sessionStorage|console\.|indexedDB~', $js) && str_c
 
 // ---------- Sperrliste nicht lesbar (zuletzt) ----------
 vo_set(['foreign_clients' => 'members']); $reset();
-nc_db()->exec('ALTER TABLE comm_sanctions RENAME TO comm_sanctions_weg');
+nc_db()->exec('DROP TABLE comm_sanctions');   // letzter Test, nichts wiederherzustellen
 t(err(fn() => $code($mem))[0] !== 0, 'Community-Sperren nicht lesbar: kein Code');
-nc_db()->exec('ALTER TABLE comm_sanctions_weg RENAME TO comm_sanctions');
 
 echo "\n$n Tests, $fails Fehler ($engine)\n";
 exit($fails ? 1 : 0);
